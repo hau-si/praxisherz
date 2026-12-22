@@ -1,5 +1,44 @@
 [
   {
+    "version": "0.22.0-beta.447",
+    "punkte": [
+      {
+        "titel": "Alles zum Patienten auf einer Seite",
+        "text": "Ein Klick auf den Patienten zeigt, was noch offen ist und was zuletzt war. Rechts schreiben Sie eine Notiz oder eine Aufgabe.",
+        "link": "/verwaltung/patienten"
+      },
+      {
+        "titel": "Rückrufliste",
+        "text": "Verpasste Anrufe stehen in einer Liste und lassen sich mit einem Klick zurückrufen.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Anliegen vom Band sofort sichtbar",
+        "text": "Neue Anliegen erscheinen auch dann gleich, wenn die KI gerade nicht erreichbar ist.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Fragebogen: neuer Editor und feste Links",
+        "text": "Fragebögen lassen sich leichter bearbeiten. Ein fester Link oder QR-Code passt auf Homepage und Aushang.",
+        "link": "/fragebogen/",
+        "modul": "fragebogen"
+      },
+      {
+        "titel": "Bereitschaftsdienst bei Urlaub",
+        "text": "An Wochenenden und Feiertagen im Praxisurlaub steht der Bereitschaftsdienst von selbst dabei.",
+        "link": "/verwaltung/zeiten?ansicht=dienst",
+        "admin": true
+      },
+      {
+        "titel": "Schnellere Seiten",
+        "text": "Viele Seiten öffnen sich deutlich schneller, vor allem mit großem Patientenverzeichnis.",
+        "link": "/"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.446",
     "punkte": [
       {

@@ -61,23 +61,37 @@ final class Qr {
             }
             $up = !$up;
         }
-        $best = null; $bestScore = PHP_INT_MAX;
+        // Ab hier jede Zeile als Zeichenkette aus 0 und 1: Maskieren und Bewerten gehen dann zeilenweise statt Punkt für Punkt.
+        $rows = array_map(static fn(array $row): string => implode('', array_map(static fn(bool $c): string => $c ? '1' : '0', $row)), $cells);
+        $best = []; $bestScore = PHP_INT_MAX;
         for ($mask = $force ?? 0; $mask < ($force === null ? 8 : $force + 1); $mask++) {
-            $candidate = $cells;
-            for ($y = 0; $y < $size; $y++) for ($x = 0; $x < $size; $x++) {
-                if ($reserved[$y][$x]) continue;
-                $flip = match ($mask) {
+            $candidate = [];
+            foreach (self::maskRows($version, $size, $mask, $reserved) as $y => $flip) $candidate[$y] = $rows[$y] ^ $flip;
+            self::formatBits($candidate, $size, $mask);
+            $score = $force === null ? self::penalty($candidate, $size) : 0;
+            if ($score < $bestScore) { $bestScore = $score; $best = $candidate; }
+        }
+        return array_map(static fn(string $row): array => array_map(static fn(string $c): bool => $c === '1', str_split($row)), $best);
+    }
+
+    /** Muster einer Maske je Zeile („\1“ = umdrehen), feste Felder ausgenommen; je Version und Maske nur einmal berechnet. @param list<list<bool>> $reserved @return list<string> */
+    private static function maskRows(int $version, int $size, int $mask, array $reserved): array {
+        static $known = [];
+        if (isset($known[$version][$mask])) return $known[$version][$mask];
+        $out = [];
+        for ($y = 0; $y < $size; $y++) {
+            $row = '';
+            for ($x = 0; $x < $size; $x++) {
+                $flip = !$reserved[$y][$x] && match ($mask) {
                     0 => ($x + $y) % 2 === 0, 1 => $y % 2 === 0, 2 => $x % 3 === 0, 3 => ($x + $y) % 3 === 0,
                     4 => (intdiv($y, 2) + intdiv($x, 3)) % 2 === 0, 5 => ($x * $y) % 2 + ($x * $y) % 3 === 0,
                     6 => (($x * $y) % 2 + ($x * $y) % 3) % 2 === 0, default => (($x + $y) % 2 + ($x * $y) % 3) % 2 === 0,
                 };
-                if ($flip) $candidate[$y][$x] = !$candidate[$y][$x];
+                $row .= $flip ? "\1" : "\0";
             }
-            self::formatBits($candidate, $size, $mask);
-            $score = self::penalty($candidate, $size);
-            if ($score < $bestScore) { $bestScore = $score; $best = $candidate; }
+            $out[] = $row;
         }
-        return $best;
+        return $known[$version][$mask] = $out;
     }
 
     /** Pfad (Einheit: ein Modul, ohne Ruhezone) und Kantenlänge der Matrix. */
@@ -100,15 +114,20 @@ final class Qr {
 
     private static function reedSolomon(array $data, int $ecLen): array {
         [$exp, $log] = self::tables();
-        $generator = [1];
-        for ($i = 0; $i < $ecLen; $i++) {
-            $next = array_fill(0, count($generator) + 1, 0);
-            foreach ($generator as $j => $coefficient) {
-                $next[$j] ^= $coefficient;
-                $next[$j + 1] ^= $coefficient === 0 ? 0 : $exp[($log[$coefficient] + $i) % 255];
+        static $generators = [];
+        if (!isset($generators[$ecLen])) {
+            $generator = [1];
+            for ($i = 0; $i < $ecLen; $i++) {
+                $next = array_fill(0, count($generator) + 1, 0);
+                foreach ($generator as $j => $coefficient) {
+                    $next[$j] ^= $coefficient;
+                    $next[$j + 1] ^= $coefficient === 0 ? 0 : $exp[($log[$coefficient] + $i) % 255];
+                }
+                $generator = $next;
             }
-            $generator = $next;
+            $generators[$ecLen] = $generator;
         }
+        $generator = $generators[$ecLen];
         $remainder = array_fill(0, $ecLen, 0);
         foreach ($data as $word) {
             $factor = $word ^ array_shift($remainder); $remainder[] = 0;
@@ -126,6 +145,8 @@ final class Qr {
     }
     /** @return array{0: list<list<bool>>, 1: list<list<bool>>} */
     private static function functionPatterns(int $version, int $size): array {
+        static $known = [];   // für viele Codes auf einer Seite (Etiketten)
+        if (isset($known[$version])) return $known[$version];
         $cells = array_fill(0, $size, array_fill(0, $size, false));
         $reserved = $cells;
         $set = static function (int $x, int $y, bool $dark) use (&$cells, &$reserved, $size): void {
@@ -156,35 +177,35 @@ final class Qr {
                 $set($a, $b, $bit); $set($b, $a, $bit);
             }
         }
-        return [$cells, $reserved];
+        return $known[$version] = [$cells, $reserved];
     }
+    /** @param list<string> $cells */
     private static function formatBits(array &$cells, int $size, int $mask): void {
         $data = (0b00 << 3) | $mask; $rest = $data << 10;
         for ($i = 14; $i >= 10; $i--) if ($rest & (1 << $i)) $rest ^= 0x537 << ($i - 10);
         $bits = (($data << 10) | $rest) ^ 0x5412;
         for ($i = 0; $i < 15; $i++) {
-            $bit = (bool)(($bits >> $i) & 1);
+            $bit = (string)(($bits >> $i) & 1);
             // Um das obere linke Suchmuster
             if ($i < 6) $cells[$i][8] = $bit; elseif ($i < 8) $cells[$i + 1][8] = $bit; elseif ($i === 8) $cells[8][7] = $bit; else $cells[8][14 - $i] = $bit;
             // Zweite Kopie
             if ($i < 8) $cells[8][$size - 1 - $i] = $bit; else $cells[$size - 15 + $i][8] = $bit;
         }
     }
-    private static function penalty(array $cells, int $size): int {
+    /** Bewertung einer Maske: lange gleiche Folgen, gleichfarbige 2×2-Blöcke, Anteil dunkler Punkte. @param list<string> $rows */
+    private static function penalty(array $rows, int $size): int {
         $score = 0;
-        for ($pass = 0; $pass < 2; $pass++) {
-            for ($a = 0; $a < $size; $a++) {
-                $run = 1;
-                for ($b = 1; $b < $size; $b++) {
-                    $same = ($pass === 0 ? $cells[$a][$b] === $cells[$a][$b - 1] : $cells[$b][$a] === $cells[$b - 1][$a]);
-                    if ($same) { $run++; if ($run === 5) $score += 3; elseif ($run > 5) $score++; } else $run = 1;
-                }
-            }
+        $columns = array_map('implode', array_map(null, ...array_map('str_split', $rows)));
+        // Folge aus n ≥ 5 gleichen Punkten: 3 für die ersten fünf, 1 für jeden weiteren.
+        preg_match_all('/0{5,}|1{5,}/', implode("\n", $rows) . "\n" . implode("\n", $columns), $runs);
+        foreach ($runs[0] as $run) $score += strlen($run) - 2;
+        // Block: Punkt gleich dem rechten Nachbarn und beide gleich den Punkten darunter.
+        for ($y = 0; $y < $size - 1; $y++) {
+            $right = $rows[$y] ^ substr($rows[$y], 1);
+            $below = $rows[$y] ^ $rows[$y + 1];
+            $score += 3 * substr_count($right | substr($below, 0, -1) | substr($below, 1), "\0");
         }
-        for ($y = 0; $y < $size - 1; $y++) for ($x = 0; $x < $size - 1; $x++) {
-            if ($cells[$y][$x] === $cells[$y][$x + 1] && $cells[$y][$x] === $cells[$y + 1][$x] && $cells[$y][$x] === $cells[$y + 1][$x + 1]) $score += 3;
-        }
-        $dark = 0; foreach ($cells as $row) foreach ($row as $cell) if ($cell) $dark++;
+        $dark = substr_count(implode('', $rows), '1');
         return $score + 10 * intdiv(abs(20 * $dark - 10 * $size * $size), $size * $size);
     }
 }

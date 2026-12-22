@@ -8,6 +8,8 @@ namespace PraxisherzFragebogen;
  */
 final class Postfach {
     public static function adresse(): string { return Speicher::wert('bk_url'); }
+    /** Fassung des Briefkastens aus dem letzten gelungenen Abgleich ('' = noch nicht bekannt). */
+    public static function fassung(): string { return Speicher::wert('bk_version'); }
     public static function eingerichtet(): bool { return self::adresse() !== '' && Speicher::wert('bk_schluessel') !== ''; }
 
     /** https://name[:port][/pfad] ohne Zugangsdaten, Abfrage oder Anker (http nur für 127.0.0.1 in Tests). */
@@ -31,6 +33,7 @@ final class Postfach {
         $schluessel = strtolower(trim($schluessel));
         if ($schluessel !== '' && !preg_match('/^[0-9a-f]{64}$/D', $schluessel)) throw new \InvalidArgumentException('Der Verbindungsschlüssel hat nicht das richtige Format (64 Zeichen 0–9 und a–f).');
         if ($schluessel === '' && Speicher::wert('bk_schluessel') === '') throw new \InvalidArgumentException('Bitte den Verbindungsschlüssel aus der Einrichtung des Briefkastens eintragen.');
+        if ($url !== self::adresse()) Speicher::setzen('bk_version', '');      // anderer Briefkasten: Fassung kommt mit dem nächsten Abgleich
         Speicher::setzen('bk_url', $url);
         if ($schluessel !== '') Speicher::setzen('bk_schluessel', $k->verschluesseln($schluessel, 'briefkasten'));
     }
@@ -86,6 +89,7 @@ final class Postfach {
     public static function trennen(): void {
         Speicher::setzen('bk_url', '');
         Speicher::setzen('bk_schluessel', '');
+        Speicher::setzen('bk_version', '');
     }
 
     /**
@@ -117,7 +121,11 @@ final class Postfach {
         $fehler = curl_error($c);
         $c = null;
         $j = json_decode($roh, true);
-        if ($code === 200 && is_array($j) && ($j['ok'] ?? false) === true) return [true, $j, ''];
+        if ($code === 200 && is_array($j) && ($j['ok'] ?? false) === true) {
+            $v = is_string($j['version'] ?? null) && preg_match('/^\d+\.\d+\.\d+[A-Za-z0-9.-]{0,20}$/D', $j['version']) ? $j['version'] : '';
+            if ($v !== self::fassung()) Speicher::setzen('bk_version', $v);
+            return [true, $j, ''];
+        }
         $grund = is_array($j) && is_string($j['fehler'] ?? null) ? mb_substr($j['fehler'], 0, 160) : '';
         return [false, [], match (true) {
             $zuGross => 'Die Antwort des Briefkastens war zu groß.',

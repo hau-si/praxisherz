@@ -60,7 +60,8 @@ try {
         try { if (Speicher::pdo()->query("SELECT 1 FROM faxe WHERE status = 'wartet' AND dokument > 0 LIMIT 1")->fetchColumn()) Faxen::abgleichen(); } catch (Throwable) { /* kommt mit dem Dienst */ }
     };
 
-    if ($rel === '/patient-karte') PraxisherzKarte::beantworten($k, static fn(array $p, string $vorgang): array => \PraxisherzDokumente\Karte::zeilen($r, $wer['login'], $p, $vorgang), mehrzahl: 'Dokumente');
+    if ($rel === '/patient-karte') PraxisherzKarte::beantworten(...[$k, static fn(array $p, string $vorgang): array => \PraxisherzDokumente\Karte::zeilen($r, $wer['login'], $p, $vorgang), 'mehrzahl' => 'Dokumente']
+        + (defined('PraxisherzKarte::MAX_VERLAUF') ? ['uebersicht' => static fn(array $p): array => \PraxisherzDokumente\Uebersicht::daten($r, $wer['login'], $p)] : []));      // Übersicht des Patienten: kennt erst die neuere Basis
     if ($rel === '/hinweise') {
         // Für „Mein Überblick“ und die Zähler der Seitenleiste (docs/MODUL-SCHNITTSTELLE.md): nur Zahlen, nie Namen oder Inhalte.
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
@@ -501,7 +502,7 @@ try {
                     Ki::vorherWeg($id);
                     Ki::vorherMerken($d);          // „neu lesen“ darf Vorhandenes überschreiben, aber nicht, was ab jetzt eingetragen wird (und nie eine selbst geschriebene Zusammenfassung)
                     Dokumente::vermerken($id, $wer['name'], 'Neu lesen lassen');
-                    if ($k->kiRuht(Ki::laden()['anbieter'])) { Ki::erfassen($k, $id, true); dk_weiter($zurueck, 'neu-lesen-spaeter'); }
+                    if (Ki::ruht($k)) { Ki::erfassen($k, $id, true); dk_weiter($zurueck, 'neu-lesen-spaeter'); }
                     dk_weiter($zurueck, 'neu-lesen');
                 case 'aufgabe':
                     $f = Dokumente::aufgabeNeu($id, $text('text'), $text('fuer'), $text('faellig'), $wer, $personen);

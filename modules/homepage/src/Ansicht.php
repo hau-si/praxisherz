@@ -239,6 +239,7 @@ final class Ansicht {
             $liste = $d['punkte'] ? (($d['liste'] ?? '') !== '' ? '<p class="hp-v-liste">' . hp_h($d['liste']) . '</p>' : '') . '<ul><li>' . implode('</li><li>', array_map('hp_h', $d['punkte'])) . '</li></ul>' : '';
             $text = $d['text'] !== '' ? '<p>' . nl2br(hp_h($d['text'])) . '</p>' : '';
             $o .= ($d['liste'] ?? '') !== '' ? $text . $liste : $liste . $text;
+            if ($d['bereitschaft'] ?? []) $o .= '<p class="hp-v-liste">' . hp_h(Texte::text('oe_dienst')) . ':</p><ul><li>' . implode('</li><li>', array_map('hp_h', $d['bereitschaft'])) . '</li></ul>';
             return $o . '</div>';
         };
         $o = '<div class="hp-seite">';
@@ -410,7 +411,7 @@ final class Ansicht {
         $wp = (string)$p['version'];
         if (!($p['ok'] ?? true)) return '<p class="error">Plugin in WordPress: Version ' . self::h($wp) . '; automatische Aktualisierung auf ' . self::h($neu) . ' fehlgeschlagen: ' . self::h((string)$p['meldung']) . ' Bitte von Hand ersetzen.</p>';
         if (version_compare($wp, $neu, '<')) return '<p class="error">Plugin in WordPress: Version ' . self::h($wp) . ', neu ist ' . self::h($neu) . '. '
-            . (($p['auto'] ?? false) ? 'Wird bei der nächsten Übertragung eingespielt.' : 'Automatische Aktualisierung ist in WordPress ausgeschaltet – bitte von Hand ersetzen.') . '</p>';
+            . (($p['auto'] ?? false) ? 'Praxisherz spielt sie in den nächsten Minuten von selbst ein; sofort geht es mit „Jetzt übertragen“.' : 'Automatische Aktualisierung ist in WordPress ausgeschaltet – bitte von Hand ersetzen.') . '</p>';
         return '<p class="muted hp-klein">Plugin in WordPress: Version ' . self::h($wp) . ' (aktuell)' . (isset($p['aktualisiert']) ? ', automatisch aktualisiert am ' . self::h(date('d.m.Y, H:i', (int)$p['aktualisiert'])) . ' Uhr' : '')
             . (($p['auto'] ?? false) ? '. Neue Versionen spielt Praxisherz selbst ein.' : '. Automatische Aktualisierung ist in WordPress ausgeschaltet.') . '</p>';
     }
@@ -434,22 +435,25 @@ final class Ansicht {
     }
 
     /** Einrichtung der Online-Anfrage (Rezept, Überweisung, Sonstiges); die Anfragen erscheinen im Modul Telefon unter „Anliegen“. */
-    /** Stellen und Bewerbungen: nur Anzeige (ausgeschrieben wird im Modul Personal unter Team → Bewerbungen). */
+    /** Stellen und Bewerbungen: nur Anzeige (ausgeschrieben wird im Modul Personal unter Team → Homepage). */
     private static function stellenKarte(): string {
-        $o = '<section class="card" id="stellen" data-symbol="team"><h2>Stellen und Bewerbungen</h2>';
-        if (!Bewerbungen::da()) return $o . '<p class="muted">Stellen schreiben Sie im Modul <b>Personal</b> unter Team → Bewerbungen aus. Das Modul Personal ist nicht installiert.</p></section>';
+        $o = '<section class="card" id="stellen" data-symbol="team"><h2>Stellen, Lehrpraxis und Bewerbungen</h2>';
+        if (!Bewerbungen::da()) return $o . '<p class="muted">Stellen und Lehrplätze schreiben Sie im Modul <b>Personal</b> unter Team → Homepage aus. Das Modul Personal ist nicht installiert.</p></section>';
         $stellen = Bewerbungen::stellen();
-        $o .= '<p>Offene Stellen mit dem Haken „Auf der Homepage zeigen“ kommen aus dem Modul <b>Personal</b> (Team → Bewerbungen). Auf einer Seite der Homepage den Kurzcode '
-            . '<code>[praxisherz_stellen]</code> einsetzen: Er zeigt die Liste, je Stelle eine eigene Ansicht mit maschinenlesbaren Angaben für die Jobsuche (z. B. Google) und ein Bewerbungsformular. '
-            . 'Name, Kontakt und bis zu ' . Bewerbungen::MAX_DATEIEN . ' PDF-Dateien (je höchstens 5 MB) werden im Browser verschlüsselt; WordPress sieht nur Geheimtext. '
+        $plaetze = Bewerbungen::lehre()['plaetze'];
+        $o .= '<p>Texte, freie Wochen und Ein/Aus stehen im Modul <a href="/personal/team?ansicht=homepage">Personal → Team → Homepage</a>, Überschriften und Fragen des Formulars unter <a href="#texte-stellen">Texte</a>.</p>'
+            . '<ul><li><code>[praxisherz_stellen]</code> zeigt die offenen Stellen (mit Angaben für die Jobsuche, z. B. Google) und darunter die Lehrpraxis.</li>'
+            . '<li><code>[praxisherz_lehrpraxis]</code> zeigt nur die Lehrpraxis, für eine eigene Seite. Bei den Stellen dann <code>[praxisherz_stellen lehrpraxis="nein"]</code>.</li></ul>'
+            . '<p class="muted hp-klein">Alle Angaben und bis zu ' . Bewerbungen::MAX_DATEIEN . ' PDF-Dateien (je höchstens 5 MB) werden im Browser verschlüsselt; WordPress sieht nur Geheimtext. '
             . 'Der Praxisserver holt die Bewerbungen jede Minute ab und legt sie im Modul Personal ab.</p>'
             . '<p>' . ($stellen ? '<span class="tag ok">' . count($stellen) . (count($stellen) === 1 ? ' Stelle' : ' Stellen') . ' auf der Homepage</span> ' . self::h(implode(' · ', array_column($stellen, 'titel')))
-                : '<span class="tag">keine Stelle auf der Homepage</span>') . '</p>';
+                : '<span class="tag">keine Stelle auf der Homepage</span>') . '</p>'
+            . '<p>' . ($plaetze ? '<span class="tag ok">Lehrpraxis auf der Homepage</span> ' . self::h(implode(' · ', array_column($plaetze, 'titel'))) : '<span class="tag">keine Lehrplätze auf der Homepage</span>') . '</p>';
         $p = Bewerbungen::praxis();
         if ($stellen && ($p['strasse'] === '' || $p['ort'] === '')) $o .= '<p class="hp-klein muted">Für die Jobsuche fehlt die Anschrift der Praxis (Einrichtung → Praxisdaten in Praxisherz).</p>';
         $s = Bewerbungen::stand();
         if ($s && $s['meldung'] !== 'aus') $o .= '<p class="' . ($s['ok'] ? 'muted' : 'error') . '">Zuletzt abgeholt: ' . self::h(date('d.m.Y, H:i', (int)$s['zeit'])) . ' Uhr' . ($s['ok'] ? '' : ' – ' . self::h((string)$s['meldung'])) . '</p>';
-        return $o . '<p class="muted hp-klein">Bitte die Datenschutzerklärung der Homepage um das Bewerbungsformular ergänzen. Ab Plugin-Version 0.11.0 (aktualisiert sich selbst).</p></section>';
+        return $o . '<p class="muted hp-klein">Bitte die Datenschutzerklärung der Homepage um das Bewerbungsformular ergänzen.</p></section>';
     }
 
     private static function anfrageKarte(): string {

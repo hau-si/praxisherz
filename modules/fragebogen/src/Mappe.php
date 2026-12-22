@@ -99,7 +99,7 @@ final class Mappe {
     }
 
     /**
-     * Größe und Gewicht, die der Patient selbst in einem Fragebogen angegeben hat (jüngster ausgefüllter Bogen), übernehmen, wenn sie neuer
+     * Größe, Gewicht und Raucherstatus, die der Patient selbst in einem Fragebogen angegeben hat (jüngster ausgefüllter Bogen), übernehmen, wenn sie neuer
      * sind als das Gemerkte. T2med selbst lässt Messwerte nicht lesen.
      */
     public static function ausFragebogen(\PraxisherzModul $k, array $p): void {
@@ -124,7 +124,8 @@ final class Mappe {
                 continue;
             }
             if (!is_array($bogen) || !is_array($inhalt)) continue;
-            foreach (Boegen::messwerte($bogen, (array)($inhalt['antworten'] ?? [])) as $art => $w) {
+            $antworten = (array)($inhalt['antworten'] ?? []);
+            foreach (Boegen::messwerte($bogen, $antworten) + Fachbaustein::angaben($bogen, $antworten) as $art => $w) {
                 if (isset($neu[$art]) || !isset(Scores::ANGABEN[$art]) || (int)$e['ausgefuellt'] <= ($alt[$art]['z'] ?? 0)) continue;
                 if ($w < Scores::ANGABEN[$art][3] || $w > Scores::ANGABEN[$art][4]) continue;
                 $neu[$art] = (float)$w;

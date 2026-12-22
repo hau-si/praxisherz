@@ -16,14 +16,29 @@ namespace Praxisherz\Core;
  */
 final class Verzeichnis {
     public const MAX_PATIENTEN = 200000;
-    public const FASSUNG = 6;
+    public const FASSUNG = 8;
+    /** Kennung eines neuen Eintrags: höher als jede, die es gibt oder gab (meta rid_max, Auslöser patient_rid). */
+    private const RID_NEU = "(SELECT MAX(COALESCE((SELECT MAX(rid) FROM patienten), 0), COALESCE((SELECT CAST(v AS INTEGER) FROM meta WHERE k = 'rid_max'), 0)) + 1)";
     /** Wünsche des Patienten: Rechnungen, Dokumente, Passwort der verschlüsselten E-Mail. */
     public const RECHNUNG = ['' => 'Nicht festgelegt', 'post' => 'Post', 'postdup' => 'Post + Duplikat', 'mail' => 'E-Mail'];
     public const DOKUMENTE = ['' => 'Nicht festgelegt', 'nein' => 'Nur in der Praxis', 'mail' => 'Per E-Mail'];
     public const PASSWORT = ['' => 'Nicht festgelegt', 'sms' => 'Per SMS', 'geb' => 'Geburtsdatum'];
     /** Einwilligung in den Versand per E-Mail: Stand und woher. Ohne Rückfrage versenden die Module nur mit „ja“ aus Fragebogen oder Signatur. */
     public const EINW = ['' => 'Keine', 'geschickt' => 'Fragebogen geschickt', 'ja' => 'Eingewilligt', 'nein' => 'Abgelehnt'];
+    /** Merker der Basis, bis zu welchem Stand sie die Datei umgestellt hat; der Teil nach dem Punkt zählt nachgereichte Indizes (neueDb). */
+    public const UMGESTELLT = self::FASSUNG . '.1';
     public const EINW_QUELLE = ['fragebogen' => 'Fragebogen', 'signatur' => 'Unterschrift am Pad', 'muendlich' => 'Mündlich', 'hand' => 'Von Hand'];
+    /**
+     * Die drei Einwilligungen des Patienten (Fassung 7): Kennung => [Spalte des Stands (dazu _quelle, _zeit, _wer), Name, Feld der Meldung]. „email“ ist die
+     * bisherige Einwilligung (einw), nur sie kennt den Stand „geschickt“. Module lesen sie über einwilligungen().
+     */
+    public const EINW_ARTEN = ['email' => ['einw', 'Versand per E-Mail', 'einwilligung'], 'sms' => ['einw_sms', 'Nachrichten per SMS', 'einwilligung_sms'],
+        'erinnerung' => ['einw_erinnerung', 'Erinnerungen', 'einwilligung_erinnerung']];
+    /** Versicherung (Fassung 7): nur von Hand oder durch eine ausdrückliche Meldung, nie aus Rechnungen geschlossen (die gibt es auch für gesetzlich Versicherte). */
+    public const VERSICHERUNG = ['' => 'Nicht festgelegt', 'privat' => 'Privat', 'gesetzlich' => 'Gesetzlich'];
+    /** Patientendaten erneut prüfen nach so vielen Monaten (0 = nie). */
+    public const PRUEFUNG_VORGABE = 12;
+    public const PRUEFUNG_MAX = 60;
     /** Warum das Modul Fragebogen einen angeforderten Fragebogen zur Einwilligung nicht schicken konnte (anfrage_stand). */
     public const ANFRAGE_GRUND = ['adresse' => 'Keine E-Mail-Adresse und keine Handynummer', 'bogen' => 'Im Fragebogen ist kein Bogen zur Einwilligung eingestellt',
         'versand' => 'Versand gescheitert (E-Mail/SMS der Basis prüfen)', 'daten' => 'Name oder Geburtsdatum fehlt'];
@@ -152,6 +167,9 @@ final class Verzeichnis {
         // Nachgereichte Indizes (keine neue FASSUNG: Lesen geht auch ohne sie): Patient zur Patientennummer ohne führende Nullen und zur E-Mail-Adresse.
         $pdo->exec("CREATE INDEX IF NOT EXISTS patienten_nr0 ON patienten(ltrim(nummer, '0'))");
         $pdo->exec('CREATE INDEX IF NOT EXISTS patienten_email ON patienten(email)');
+        // Geburtsdatum: Zuordnen über Name + Geburtsdatum (finden), etwa je offener Rechnung der Kasse. Bewusst kein Index auf art:
+        // fast alle Einträge sind Patienten, SQLite nähme ihn sonst für jede Suche und würde langsamer.
+        $pdo->exec('CREATE INDEX IF NOT EXISTS patienten_geburt ON patienten(geburt)');
         @chmod($datei, 0640);                                   // Gruppe ph-patienten: Module mit der Verbindung „patienten“ lesen
         return $pdo;
     }
@@ -171,14 +189,18 @@ final class Verzeichnis {
      * bereiche = Wege je Einrichtung: pos 0 = die Einrichtung selbst, pos ≥ 1 = Bereich (name, kurz, notiz), je Zeile telefon, fax, email, kim
      * (wie eingegeben). Die Tabelle telefone bleibt das Suchregister über die Nummer (Anrufername, Suche) und wird für feste Einträge aus den
      * Bereichen neu geschrieben (art = Bereich bzw. „Fax …“).
+     * Fassung 7 (Wunsch des Nutzers 22.12.2026, „Daten prüfen“): Einwilligungen für SMS (einw_sms) und Erinnerungen (einw_erinnerung) je mit _quelle,
+     * _zeit, _wer; geprueft = Zeit, zu der der Patient seine Daten zuletzt bestätigt hat, geprueft_quelle (fragebogen | signatur | hand); versicherung.
      */
     private static function schema(\PDO $pdo): void {
         if ((int)$pdo->query('PRAGMA user_version')->fetchColumn() >= self::FASSUNG) return;
         $hat = static fn(string $tabelle): array => array_column($pdo->query("PRAGMA table_info($tabelle)")->fetchAll(), 'name');
         $p = $hat('patienten');
         foreach (['art' => "'patient'", 'quelle' => "'t2med'", 'hand' => '0', 'gruppe' => "''", 'notiz' => "''", 't2stand' => "''", 'email' => "''", 'handy' => "''", 'rechnung' => "''",
-            'dokumente' => "''", 'passwort' => "''", 'einw' => "''", 'einw_quelle' => "''", 'einw_zeit' => '0', 'einw_wer' => "''", 'herkunft' => "''", 'geaendert' => '0', 'anfrage' => '0', 'anfrage_stand' => "''", 'kurz' => "''", 'symbol' => "''"] as $spalte => $vorgabe) {
-            if (!in_array($spalte, $p, true)) $pdo->exec("ALTER TABLE patienten ADD COLUMN $spalte " . (in_array($spalte, ['hand', 'einw_zeit', 'geaendert', 'anfrage'], true) ? 'INTEGER' : 'TEXT') . " NOT NULL DEFAULT $vorgabe");
+            'dokumente' => "''", 'passwort' => "''", 'einw' => "''", 'einw_quelle' => "''", 'einw_zeit' => '0', 'einw_wer' => "''", 'herkunft' => "''", 'geaendert' => '0', 'anfrage' => '0', 'anfrage_stand' => "''", 'kurz' => "''", 'symbol' => "''",
+            'einw_sms' => "''", 'einw_sms_quelle' => "''", 'einw_sms_zeit' => '0', 'einw_sms_wer' => "''", 'einw_erinnerung' => "''", 'einw_erinnerung_quelle' => "''", 'einw_erinnerung_zeit' => '0',
+            'einw_erinnerung_wer' => "''", 'geprueft' => '0', 'geprueft_quelle' => "''", 'versicherung' => "''"] as $spalte => $vorgabe) {
+            if (!in_array($spalte, $p, true)) $pdo->exec("ALTER TABLE patienten ADD COLUMN $spalte " . ($vorgabe === '0' ? 'INTEGER' : 'TEXT') . " NOT NULL DEFAULT $vorgabe");
         }
         $pdo->exec('CREATE TABLE IF NOT EXISTS verlauf (rid INTEGER NOT NULL, zeit INTEGER NOT NULL, wer TEXT NOT NULL, text TEXT NOT NULL)');
         $pdo->exec('CREATE INDEX IF NOT EXISTS verlauf_rid ON verlauf(rid)');
@@ -198,6 +220,14 @@ final class Verzeichnis {
             $t->execute([$rid]);
             self::bereicheSchreiben($pdo, (int)$rid, self::bereicheAusNummern($t->fetchAll()));
         }
+        // Fassung 8: Notizzettel am Patienten. Der Auslöser nimmt Zettel und Verlauf auf jedem Weg mit (von Hand, alle, beim Einlesen entfernt) – sonst
+        // stünden sie später bei einem neuen Patienten, der dieselbe Kennung bekommt.
+        $pdo->exec("CREATE TABLE IF NOT EXISTS notizen (nid INTEGER PRIMARY KEY AUTOINCREMENT, rid INTEGER NOT NULL, zeit INTEGER NOT NULL, wer TEXT NOT NULL, text TEXT NOT NULL, sendung TEXT NOT NULL DEFAULT '')");
+        $pdo->exec('CREATE INDEX IF NOT EXISTS notizen_rid ON notizen(rid)');
+        $pdo->exec('CREATE TRIGGER IF NOT EXISTS patient_weg AFTER DELETE ON patienten BEGIN DELETE FROM notizen WHERE rid = OLD.rid; DELETE FROM verlauf WHERE rid = OLD.rid; END');
+        // Eine Kennung wird nie wieder vergeben (RID_NEU): Offene Seiten, Verlauf und Lesezeichen des Browsers zeigten sonst auf eine andere Person.
+        $pdo->exec("CREATE TRIGGER IF NOT EXISTS patient_rid AFTER DELETE ON patienten WHEN OLD.rid > COALESCE((SELECT MAX(rid) FROM patienten), 0)
+            BEGIN INSERT OR REPLACE INTO meta (k, v) VALUES ('rid_max', MAX(OLD.rid, COALESCE((SELECT CAST(v AS INTEGER) FROM meta WHERE k = 'rid_max'), 0))); END");
         $pdo->exec('PRAGMA user_version = ' . self::FASSUNG);
     }
 
@@ -288,7 +318,7 @@ final class Verzeichnis {
         return self::db() ?? (self::$lesen = self::neueDb(self::datei()));
     }
 
-    public static function zuruecksetzen(): void { self::$lesen = null; }
+    public static function zuruecksetzen(): void { self::$lesen = null; self::$namen = []; self::$namenssuchen = 0; }
 
     /** Stand des Verzeichnisses: anzahl, zeit (0 = keins). */
     public static function stand(): array {
@@ -314,10 +344,12 @@ final class Verzeichnis {
 
     private static function mitTelefonen(array $zeilen): array {
         $db = self::db();
-        $st = $db->prepare('SELECT original, art FROM telefone WHERE rid = ?');
+        $nummern = [];
+        foreach (array_chunk(array_map(static fn($z): int => (int)$z['rid'], $zeilen), 500) as $teil) {   // je 500 Einträge eine Abfrage statt einer je Zeile
+            foreach ($db->query('SELECT rid, original, art FROM telefone WHERE rid IN (' . implode(',', $teil) . ') ORDER BY rid, rowid')->fetchAll() as $t) $nummern[(int)$t['rid']][] = $t;
+        }
         foreach ($zeilen as &$z) {
-            $st->execute([$z['rid']]);
-            $t = $st->fetchAll();
+            $t = $nummern[(int)$z['rid']] ?? [];
             $z['telefone'] = array_column($t, 'original');
             $z['telefon_arten'] = array_map(fn($x) => (string)$x['art'], $t);   // gleiche Reihenfolge; „Fax …“ = Faxnummer eines festen Eintrags
             unset($z['suchname']);
@@ -350,14 +382,49 @@ final class Verzeichnis {
         } else {
             $woerter = array_slice(array_filter(preg_split('/[\s,]+/u', self::suchname($q, '')) ?: [], fn($w) => $w !== ''), 0, 5);
             if (!$woerter) return [];
-            $sql = 'SELECT * FROM patienten WHERE ' . ($art !== '' ? 'art = ? AND ' : '') . implode(' AND ', array_fill(0, count($woerter), "suchname LIKE ? ESCAPE '\\'")) . ' ORDER BY nachname, vorname LIMIT ' . (int)$max;
-            $st = $db->prepare($sql);
-            $st->execute([...($art !== '' ? [$art] : []), ...array_map(fn($w) => '%' . addcslashes($w, '%_\\') . '%', $woerter)]);
+            $rids = self::namensRids($db, $woerter, $art);
+            if ($rids === []) return [];
+            if ($rids !== null) $st = $db->query('SELECT * FROM patienten WHERE rid IN (' . implode(',', $rids) . ') ORDER BY nachname, vorname LIMIT ' . (int)$max);
+            else {
+                $sql = 'SELECT * FROM patienten WHERE ' . ($art !== '' ? 'art = ? AND ' : '') . implode(' AND ', array_fill(0, count($woerter), "suchname LIKE ? ESCAPE '\\'")) . ' ORDER BY nachname, vorname LIMIT ' . (int)$max;
+                $st = $db->prepare($sql);
+                $st->execute([...($art !== '' ? [$art] : []), ...array_map(fn($w) => '%' . addcslashes($w, '%_\\') . '%', $woerter)]);
+            }
             foreach ($st->fetchAll() as $z) $treffer[$z['rid']] = $z;
         }
         $liste = array_values($art === '' ? $treffer : array_filter($treffer, fn($z) => $z['art'] === $art));
         usort($liste, fn($a, $b) => [$a['nachname'], $a['vorname']] <=> [$b['nachname'], $b['vorname']]);
         return self::mitTelefonen(array_slice($liste, 0, $max));
+    }
+
+    /** Alle Suchnamen je Art als ein Text („Kennung<Tab>Suchname“ je Zeile), nur für die Dauer dieses Aufrufs und nur im Speicher. @var array<string,string> */
+    private static array $namen = [];
+    private static int $namenssuchen = 0;
+
+    /**
+     * Viele Namenssuchen in einem Aufruf (ein Modul ordnet nach einer Änderung im Verzeichnis alle Anliegen neu zu): ab der vierten in einem Text
+     * nachsehen, statt jedes Mal alle Einträge der Datei zu lesen. Gleiche Treffer wie LIKE. null = wie sonst über die Datenbank suchen.
+     * @param non-empty-list<string> $woerter @return list<int>|null
+     */
+    private static function namensRids(\PDO $db, array $woerter, string $art): ?array {
+        if (!self::$nurLesen || $art === '' || ++self::$namenssuchen <= 3) return null;
+        if (!isset(self::$namen[$art])) {
+            $st = $db->prepare("SELECT group_concat(rid || char(9) || replace(suchname, char(10), ' '), char(10)) FROM patienten WHERE art = ?");
+            $st->execute([$art]);
+            self::$namen[$art] = "\n" . $st->fetchColumn() . "\n";
+        }
+        $text = self::$namen[$art];
+        usort($woerter, static fn($a, $b) => strlen($b) <=> strlen($a));
+        $rids = [];
+        for ($pos = 0; ($pos = strpos($text, $woerter[0], $pos)) !== false; $pos = $ende) {
+            $anfang = (int)strrpos($text, "\n", $pos - strlen($text)) + 1;
+            $ende = (int)strpos($text, "\n", $pos);
+            [$rid, $name] = explode("\t", substr($text, $anfang, $ende - $anfang), 2);
+            foreach ($woerter as $w) if (!str_contains($name, $w)) continue 2;
+            $rids[] = (int)$rid;
+            if (count($rids) > 2000) return null;   // sehr häufiger Namensteil: die Datenbank sortiert und begrenzt selbst
+        }
+        return $rids;
     }
 
     /**
@@ -537,7 +604,7 @@ final class Verzeichnis {
 
     /** Filter der Patientenliste (Seite Praxis → Verzeichnis). */
     public const FILTER = ['email' => ['E-Mail', "email <> ''"], 'wunsch' => ['Wunsch E-Mail', "(rechnung = 'mail' OR dokumente = 'mail')"],
-        'einw' => ['Einwilligung', "einw = 'ja'"], 'hand' => ['von Hand', "(quelle = 'hand' OR hand = 1)"]];
+        'einw' => ['Einwilligung', "einw = 'ja'"], 'privat' => ['Privat', "versicherung = 'privat'"], 'hand' => ['von Hand', "(quelle = 'hand' OR hand = 1)"]];
 
     /** Zahl der Patienten je Filter (und alle). */
     public static function zahlen(): array {
@@ -732,7 +799,7 @@ final class Verzeichnis {
                 ->execute([$nr, $vor, $nach, $geb, self::suchname($vor, $nach), $gruppe, $notiz, $mail, $alt['quelle'] === 't2med' ? 1 : (int)$alt['hand'], $handy, $rechnung, $dokumente, $passwort,
                     (string)json_encode($herkunft), $jetzt, $rid]);
         } else {
-            $db->prepare("INSERT INTO patienten (id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, gruppe, notiz, email, handy, rechnung, dokumente, passwort, herkunft, geaendert) VALUES (?, ?, ?, ?, ?, ?, ?, 'hand', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            $db->prepare("INSERT INTO patienten (rid, id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, gruppe, notiz, email, handy, rechnung, dokumente, passwort, herkunft, geaendert) VALUES (" . self::RID_NEU . ", ?, ?, ?, ?, ?, ?, ?, 'hand', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                 ->execute(['h:' . bin2hex(random_bytes(8)), $nr, $vor, $nach, $geb, self::suchname($vor, $nach), $art, $gruppe, $notiz, $mail, $handy, $rechnung, $dokumente, $passwort, (string)json_encode($herkunft), $jetzt]);
             $rid = (int)$db->lastInsertId();
             $was = ['Angelegt'];
@@ -847,24 +914,100 @@ final class Verzeichnis {
     }
 
     /**
-     * Einwilligung in den Versand per E-Mail von Hand setzen (ja | nein | '' = zurücksetzen), z. B. nach mündlicher Zustimmung (quelle
-     * muendlich) oder einem Papierformular (hand). Fragebogen und Signatur melden sie selbst (meldungen()).
+     * Eine Einwilligung von Hand setzen (ja | nein | '' = zurücksetzen), z. B. nach mündlicher Zustimmung (quelle muendlich) oder einem Papierformular
+     * (hand). $art = email | sms | erinnerung (EINW_ARTEN). Fragebogen und Signatur melden sie selbst (meldungen()). Eine schriftliche Zustimmung wird
+     * nie durch eine mündliche ersetzt.
      */
-    public static function einwilligungSetzen(int $rid, string $stand, string $quelle, string $wer, ?int $zeit = null): void {
+    public static function einwilligungSetzen(int $rid, string $stand, string $quelle, string $wer, ?int $zeit = null, string $art = 'email'): void {
         $e = self::eintrag($rid);
         if (!$e || $e['art'] !== 'patient') throw new \InvalidArgumentException('Diesen Patienten gibt es nicht mehr.');
-        if (!array_key_exists($stand, self::EINW) || ($stand !== '' && !isset(self::EINW_QUELLE[$quelle]))) throw new \InvalidArgumentException('Ungültige Auswahl.');
+        if (!isset(self::EINW_ARTEN[$art]) || !array_key_exists($stand, self::EINW) || ($stand === 'geschickt' && $art !== 'email') || ($stand !== '' && !isset(self::EINW_QUELLE[$quelle]))) throw new \InvalidArgumentException('Ungültige Auswahl.');
+        if ($stand === 'ja' && !in_array($quelle, self::EINW_MODULE, true) && self::einwilligungen($e)[$art]['schriftlich']) throw new \InvalidArgumentException('Der Patient hat schon schriftlich eingewilligt.');
         $zeit ??= time();
+        $sp = self::EINW_ARTEN[$art][0];
         $db = self::schreiben();
         $h = self::herkunft($e);
-        $h['einw'] = [$stand === '' ? 'hand' : $quelle, $zeit];
+        $h[$sp] = [$stand === '' ? 'hand' : $quelle, $zeit];
         $db->beginTransaction();
-        $db->prepare('UPDATE patienten SET einw = ?, einw_quelle = ?, einw_zeit = ?, einw_wer = ?, herkunft = ?, geaendert = ? WHERE rid = ?')
+        $db->prepare("UPDATE patienten SET $sp = ?, {$sp}_quelle = ?, {$sp}_zeit = ?, {$sp}_wer = ?, herkunft = ?, geaendert = ? WHERE rid = ?")
             ->execute([$stand, $stand === '' ? '' : $quelle, $stand === '' ? 0 : $zeit, $stand === '' ? '' : mb_substr($wer, 0, 80), (string)json_encode($h), $zeit, $rid]);
         // Wer ablehnt oder widerruft, bekommt auch keine schon angeforderte Bitte um Einwilligung mehr.
-        if ($stand === 'nein') $db->prepare("UPDATE patienten SET anfrage = 0, anfrage_stand = '' WHERE rid = ?")->execute([$rid]);
-        self::vermerk($db, $rid, $wer, match ($stand) { '' => 'Einwilligung zurückgesetzt', 'nein' => 'Einwilligung abgelehnt (' . self::EINW_QUELLE[$quelle] . ')',
-            'geschickt' => 'Fragebogen zur Einwilligung geschickt', default => 'Einwilligung (' . self::EINW_QUELLE[$quelle] . ')' }, $zeit);
+        if ($stand === 'nein' && $art === 'email') $db->prepare("UPDATE patienten SET anfrage = 0, anfrage_stand = '' WHERE rid = ?")->execute([$rid]);
+        self::vermerk($db, $rid, $wer, self::einwText($art, $stand, $quelle), $zeit);
+        $db->commit();
+    }
+
+    /** Wortlaut für den Verlauf. */
+    private static function einwText(string $art, string $stand, string $quelle): string {
+        $was = $art === 'email' ? 'Einwilligung' : 'Einwilligung ' . self::EINW_ARTEN[$art][1];
+        return match ($stand) { '' => $was . ' zurückgesetzt', 'nein' => $was . ' abgelehnt (' . self::EINW_QUELLE[$quelle] . ')',
+            'geschickt' => 'Fragebogen zur Einwilligung geschickt', default => $was . ' (' . self::EINW_QUELLE[$quelle] . ')' };
+    }
+
+    /**
+     * Die drei Einwilligungen eines Eintrags: email | sms | erinnerung => [stand '' | geschickt (nur email) | ja | nein, quelle, zeit, wer, schriftlich].
+     * schriftlich = „ja“ aus Fragebogen oder Signatur (der Patient hat selbst gewählt und unterschrieben).
+     * @return array<string, array{stand:string, quelle:string, zeit:int, wer:string, schriftlich:bool}>
+     */
+    public static function einwilligungen(array $e): array {
+        $o = [];
+        foreach (self::EINW_ARTEN as $art => [$sp]) {
+            $stand = (string)($e[$sp] ?? ''); $quelle = (string)($e[$sp . '_quelle'] ?? '');
+            $o[$art] = ['stand' => $stand, 'quelle' => $quelle, 'zeit' => (int)($e[$sp . '_zeit'] ?? 0), 'wer' => (string)($e[$sp . '_wer'] ?? ''),
+                'schriftlich' => $stand === 'ja' && in_array($quelle, self::EINW_MODULE, true)];
+        }
+        return $o;
+    }
+
+    /** Versicherung setzen (privat | gesetzlich | '' = Marke entfernen). */
+    public static function versicherungSetzen(int $rid, string $wert, string $wer): void {
+        $e = self::eintrag($rid);
+        if (!$e || $e['art'] !== 'patient') throw new \InvalidArgumentException('Diesen Patienten gibt es nicht mehr.');
+        if (!isset(self::VERSICHERUNG[$wert])) throw new \InvalidArgumentException('Ungültige Auswahl.');
+        if ($wert === (string)$e['versicherung']) return;
+        $db = self::schreiben();
+        $jetzt = time();
+        $h = ['versicherung' => ['hand', $jetzt]] + self::herkunft($e);
+        $db->beginTransaction();
+        $db->prepare('UPDATE patienten SET versicherung = ?, herkunft = ?, geaendert = ? WHERE rid = ?')->execute([$wert, (string)json_encode($h), $jetzt, $rid]);
+        self::vermerk($db, $rid, $wer, self::versText($wert), $jetzt);
+        $db->commit();
+    }
+
+    private static function versText(string $wert): string {
+        return $wert === '' ? 'Marke „Privat“ entfernt' : ($wert === 'privat' ? 'Als privat versichert markiert' : 'Als gesetzlich versichert vermerkt');
+    }
+
+    // ---- Daten prüfen ------------------------------------------------------------------------------------------------
+    /** Patientendaten erneut prüfen nach so vielen Monaten (Praxis → Verzeichnis → Einstellungen); 0 = nie. */
+    public static function pruefMonate(): int {
+        $w = ($db = self::db()) ? $db->query("SELECT v FROM meta WHERE k = 'pruefung'")->fetchColumn() : false;
+        return is_string($w) && ctype_digit($w) ? min(self::PRUEFUNG_MAX, (int)$w) : self::PRUEFUNG_VORGABE;
+    }
+
+    /** Formular: Zahl und Einheit (monate | jahre | nie). */
+    public static function pruefungSpeichern(string $zahl, string $einheit): void {
+        if (!in_array($einheit, ['monate', 'jahre', 'nie'], true) || ($einheit !== 'nie' && !preg_match('/^\d{1,2}$/D', trim($zahl)))) throw new \InvalidArgumentException('Bitte eine ganze Zahl eintragen.');
+        $m = $einheit === 'nie' ? 0 : (int)trim($zahl) * ($einheit === 'jahre' ? 12 : 1);
+        if ($m > self::PRUEFUNG_MAX) throw new \InvalidArgumentException('Höchstens ' . self::PRUEFUNG_MAX . ' Monate (5 Jahre).');
+        self::schreiben()->prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)')->execute(['pruefung', (string)$m]);
+    }
+
+    /** Sollen die Daten dieses Patienten (wieder) geprüft werden? Nie geprüft oder zu lange her; bei „nie“ immer false. */
+    public static function pruefungFaellig(array $e, ?int $jetzt = null): bool {
+        $m = self::pruefMonate();
+        return $m > 0 && (int)($e['geprueft'] ?? 0) <= (int)strtotime("-$m months", $jetzt ?? time());
+    }
+
+    /** Von Hand vermerken, dass die Daten mit dem Patienten geprüft sind. */
+    public static function geprueftSetzen(int $rid, string $wer, ?int $zeit = null): void {
+        $e = self::eintrag($rid);
+        if (!$e || $e['art'] !== 'patient') throw new \InvalidArgumentException('Diesen Patienten gibt es nicht mehr.');
+        $zeit ??= time();
+        $db = self::schreiben();
+        $db->beginTransaction();
+        $db->prepare("UPDATE patienten SET geprueft = ?, geprueft_quelle = 'hand', geaendert = ? WHERE rid = ?")->execute([$zeit, $zeit, $rid]);
+        self::vermerk($db, $rid, $wer, 'Daten geprüft (Von Hand)', $zeit);
         $db->commit();
     }
 
@@ -1093,7 +1236,7 @@ final class Verzeichnis {
         if (!$e) {
             if (($m['anlegen'] ?? false) !== true || $nach === '' || $geb === '') return 'unbekannt';
             if ($nr !== '' && self::nachPatientennummer($nr)) return 'nummer';
-            $db->prepare("INSERT INTO patienten (id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, herkunft, geaendert) VALUES (?, ?, ?, ?, ?, ?, 'patient', 'hand', 0, ?, ?)")
+            $db->prepare("INSERT INTO patienten (rid, id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, herkunft, geaendert) VALUES (" . self::RID_NEU . ", ?, ?, ?, ?, ?, ?, 'patient', 'hand', 0, ?, ?)")
                 ->execute(['m:' . bin2hex(random_bytes(8)), $nr, $vor, $nach, $geb, self::suchname($vor, $nach), (string)json_encode(['angelegt' => [$modul, $jetzt]]), $jetzt]);
             $e = self::eintrag((int)$db->lastInsertId());
             $neu = true;
@@ -1120,17 +1263,37 @@ final class Verzeichnis {
             if ($w !== '' && array_key_exists($w, $erlaubt) && $w !== $e[$f]) { $felder[$f] = $w; $wunsch = true; }
         }
         if ($wunsch) { $h['wunsch'] = [$modul, $jetzt]; $was[] = 'Wünsche'; }
-        $einw = is_string($m['einwilligung'] ?? null) ? $m['einwilligung'] : '';
-        if ($einw !== '' && isset(self::EINW[$einw])) {
-            $quelle = in_array($modul, self::EINW_MODULE, true) ? $modul : (($m['einw_quelle'] ?? '') === 'muendlich' ? 'muendlich' : '');
+        $alle = self::einwilligungen($e);
+        // Wann der Patient geantwortet hat (freiwillig): Die Meldung kann verspätet kommen, z. B. weil der Briefkasten nicht erreichbar war.
+        $mitZeit = is_int($m['zeit'] ?? null) && $m['zeit'] > 0;
+        $seit = $mitZeit ? min($jetzt, $m['zeit']) : $jetzt;
+        $spaet = false;
+        foreach (self::EINW_ARTEN as $art => [$sp, , $feld]) {
+            $einw = is_string($m[$feld] ?? null) ? $m[$feld] : '';
+            if ($einw === '' || !isset(self::EINW[$einw]) || ($einw === 'geschickt' && $art !== 'email')) continue;
+            // „ja“ schriftlich nur aus Fragebogen und Signatur, sonst nur ausdrücklich mündlich; ein „nein“ des Patienten gilt immer
+            // (der Fragebogen meldet „mündlich“, wenn der Kontakt eines festen Links nicht belegt ist)
+            $quelle = in_array($modul, self::EINW_MODULE, true) && !($einw === 'ja' && ($m['einw_quelle'] ?? '') === 'muendlich') ? $modul : (($m['einw_quelle'] ?? '') === 'muendlich' || $einw === 'nein' ? 'muendlich' : '');
             // „geschickt“ überschreibt keine erteilte Einwilligung; mündlich keine schriftliche
-            $schriftlich = $e['einw'] === 'ja' && in_array($e['einw_quelle'], self::EINW_MODULE, true);
-            if ($quelle !== '' && !($einw === 'geschickt' && $e['einw'] === 'ja') && !($quelle === 'muendlich' && $schriftlich)) {
-                $felder += ['einw' => $einw, 'einw_quelle' => $quelle, 'einw_zeit' => $jetzt, 'einw_wer' => self::text($m['wer'] ?? '', 80)];
-                if ($einw !== 'geschickt' && (int)$e['anfrage'] > 0) $felder += ['anfrage' => 0, 'anfrage_stand' => ''];   // beantwortet: nichts mehr zu schicken
-                $h['einw'] = [$modul, $jetzt];
-                $was[] = $einw === 'geschickt' ? 'Fragebogen zur Einwilligung geschickt' : ($einw === 'ja' ? 'Einwilligung' : 'Einwilligung abgelehnt') . ' (' . self::EINW_QUELLE[$quelle] . ')';
+            if ($quelle === '' || ($einw === 'geschickt' && $alle[$art]['stand'] === 'ja') || ($einw === 'ja' && $quelle === 'muendlich' && $alle[$art]['schriftlich'])) continue;
+            // Ein älteres „Ja“ hebt nie einen Widerruf auf, der danach vermerkt wurde (auch nicht „zurückgesetzt“); ein „Nein“ gilt immer.
+            if ($einw === 'ja' && $mitZeit && in_array($alle[$art]['stand'], ['nein', ''], true) && max($alle[$art]['zeit'], (int)($h[$sp][1] ?? 0)) >= $seit) {
+                $was[] = self::EINW_ARTEN[$art][1] . ': „Ja“ vom ' . date('d.m.Y H:i', $seit) . ' nicht übernommen, danach geändert';
+                $spaet = true;
+                continue;
             }
+            $felder += [$sp => $einw, $sp . '_quelle' => $quelle, $sp . '_zeit' => $seit, $sp . '_wer' => self::text($m['wer'] ?? '', 80)];
+            if ($art === 'email' && $einw !== 'geschickt' && (int)$e['anfrage'] > 0) $felder += ['anfrage' => 0, 'anfrage_stand' => ''];   // beantwortet: nichts mehr zu schicken
+            $h[$sp] = [$modul, $seit];
+            $was[] = self::einwText($art, $einw, $quelle);
+        }
+        $vers = is_string($m['versicherung'] ?? null) ? $m['versicherung'] : '';
+        // „privat“ setzt die Marke; „gesetzlich“ (nur aus einem Bogen) füllt sie, solange nichts vermerkt ist – „privat“ nimmt nur jemand von Hand weg
+        if ($vers !== '' && isset(self::VERSICHERUNG[$vers]) && $vers !== $e['versicherung'] && ($vers === 'privat' || (string)$e['versicherung'] === '')) { $felder['versicherung'] = $vers; $h['versicherung'] = [$modul, $jetzt]; $was[] = self::versText($vers); }
+        // „Daten prüfen“: Der Patient hat seine Angaben am Tablet oder Pad bestätigt.
+        if (($m['geprueft'] ?? false) === true && in_array($modul, self::EINW_MODULE, true)) {
+            if ($seit >= (int)$e['geprueft']) $felder += ['geprueft' => $seit, 'geprueft_quelle' => $modul];
+            $was[] = 'Daten geprüft (' . self::EINW_QUELLE[$modul] . ')';
         }
         // Fragebogen zur Einwilligung anfordern (jedes Modul, z. B. Dokumente mit einem Klick) bzw. Rückmeldung des Fragebogens dazu
         if (($m['anfordern'] ?? false) === true && !self::ohneRueckfrage($e) && ((int)$e['anfrage'] === 0 || (string)$e['anfrage_stand'] !== '')) {
@@ -1146,7 +1309,10 @@ final class Verzeichnis {
             $felder['anfrage_stand'] = $antwort === 'fehler' ? (string)$m['anfrage_grund'] : '';
             if ($antwort === 'fehler') $was[] = 'Fragebogen zur Einwilligung nicht geschickt: ' . self::ANFRAGE_GRUND[(string)$m['anfrage_grund']];
         }
-        if (!$felder && $telSchluessel === '') return $neu ? 'neu' : 'gleich';
+        if (!$felder && $telSchluessel === '') {
+            if ($spaet) self::vermerk($db, $rid, 'Modul ' . $modul, implode(', ', $was), $jetzt);      // nur im Verlauf: warum das „Ja“ nicht gilt
+            return $neu ? 'neu' : 'gleich';
+        }
         $felder['herkunft'] = (string)json_encode($h);
         $felder['geaendert'] = $jetzt;
         $db->beginTransaction();
@@ -1201,6 +1367,67 @@ final class Verzeichnis {
         $db->prepare('DELETE FROM patienten WHERE rid = ?')->execute([$rid]);
         $db->commit();
         self::vorschauVerwerfen();
+    }
+
+    // ---- Notizzettel am Patienten (Übersicht des Patienten, klein an der Patientenkarte) ------------------------------------
+    public const NOTIZ_MAX = 200;
+    public const NOTIZEN_MAX = 10;
+
+    /** Notizzettel eines Patienten, neueste zuerst: nid, zeit, wer, text. @return list<array> */
+    public static function notizen(int $rid): array {
+        $db = self::db();
+        if (!$db) return [];
+        $st = $db->prepare('SELECT nid, zeit, wer, text FROM notizen WHERE rid = ? ORDER BY zeit DESC, nid DESC LIMIT ' . self::NOTIZEN_MAX);
+        $st->execute([$rid]);
+        return $st->fetchAll();
+    }
+
+    /** Notizzettel schreiben. $sendung = Zufallskennung des Formulars: Kommt sie noch einmal (Doppelklick), bleibt es bei einem Zettel. Liefert seine Kennung. */
+    public static function notizSpeichern(int $rid, string $text, string $wer, string $sendung = '', ?int $zeit = null): int {
+        $text = self::text($text, 2000);
+        if ($text === '') throw new \InvalidArgumentException('Bitte erst etwas aufschreiben.');
+        if (mb_strlen($text) > self::NOTIZ_MAX) throw new \InvalidArgumentException('Ein Notizzettel hat höchstens ' . self::NOTIZ_MAX . ' Zeichen.');
+        $sendung = preg_match('/^[a-f0-9]{32}$/D', $sendung) ? $sendung : '';
+        $db = self::schreiben();
+        $db->exec('BEGIN IMMEDIATE');
+        try {
+            $st = $db->prepare('SELECT nid FROM notizen WHERE rid = ? AND sendung = ?');
+            $st->execute([$rid, $sendung]);
+            $nid = $sendung !== '' ? (int)$st->fetchColumn() : 0;
+            if ($nid === 0) {
+                $st = $db->prepare("SELECT (SELECT COUNT(*) FROM patienten WHERE rid = ? AND art = 'patient') AS da, (SELECT COUNT(*) FROM notizen WHERE rid = ?) AS n");
+                $st->execute([$rid, $rid]);
+                $z = $st->fetch();
+                if ((int)$z['da'] !== 1) throw new \InvalidArgumentException('Diesen Patienten gibt es im Verzeichnis nicht mehr.');
+                if ((int)$z['n'] >= self::NOTIZEN_MAX) throw new \InvalidArgumentException('Höchstens ' . self::NOTIZEN_MAX . ' Notizzettel je Patient. Bitte erst einen entfernen.');
+                $db->prepare('INSERT INTO notizen (rid, zeit, wer, text, sendung) VALUES (?, ?, ?, ?, ?)')->execute([$rid, $zeit ?? time(), mb_substr($wer, 0, 80), $text, $sendung]);
+                $nid = (int)$db->lastInsertId();
+                self::vermerk($db, $rid, $wer, 'Notizzettel geschrieben', $zeit);
+            }
+            $db->exec('COMMIT');
+        } catch (\Throwable $e) {
+            $db->exec('ROLLBACK');
+            throw $e;
+        }
+        return $nid;
+    }
+
+    /** Notizzettel entfernen; false = war schon weg. */
+    public static function notizEntfernen(int $rid, int $nid, string $wer): bool {
+        $db = self::schreiben();
+        $db->exec('BEGIN IMMEDIATE');
+        $st = $db->prepare('DELETE FROM notizen WHERE rid = ? AND nid = ?');
+        $st->execute([$rid, $nid]);
+        $da = $st->rowCount() > 0;
+        if ($da) self::vermerk($db, $rid, $wer, 'Notizzettel entfernt');
+        $db->exec('COMMIT');
+        return $da;
+    }
+
+    /** Angaben aller Patienten zum Vergleichen (nummer, vorname, nachname, geburt), damit Module Aufbewahrtes zu gelöschten Patienten finden; null = Verzeichnis nicht bereit. */
+    public static function allePatienten(): ?iterable {
+        $db = self::db();
+        return $db ? $db->query("SELECT nummer, vorname, nachname, geburt FROM patienten WHERE art = 'patient'") : null;
     }
 
     // ---- Liste aus T2med einlesen (CSV aus der Patientensuche) ------------------------------------------------------------
@@ -1480,7 +1707,7 @@ final class Verzeichnis {
                 $db->exec("DELETE FROM patienten WHERE rid IN (SELECT p.rid $fehlt)");
             }
         }
-        $neuP = $db->prepare("INSERT INTO patienten (id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, t2stand, email) VALUES (?, ?, ?, ?, ?, ?, 'patient', 't2med', 0, ?, ?)");
+        $neuP = $db->prepare("INSERT INTO patienten (rid, id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, t2stand, email) VALUES (" . self::RID_NEU . ", ?, ?, ?, ?, ?, ?, 'patient', 't2med', 0, ?, ?)");
         $aendern = $db->prepare("UPDATE patienten SET vorname = ?, nachname = ?, geburt = ?, suchname = ?, quelle = 't2med', hand = ?, t2stand = ?, email = ?, herkunft = ? WHERE rid = ?");
         $merken = $db->prepare("UPDATE patienten SET quelle = 't2med', hand = ?, t2stand = ? WHERE rid = ?");
         $telefone = $db->prepare('SELECT original, art FROM telefone WHERE rid = ? ORDER BY rowid');

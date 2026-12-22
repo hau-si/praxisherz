@@ -184,7 +184,8 @@
     "frage": "Ist Ihr Immunsystem geschwächt (z. B. durch Kortison, Rheuma-Medikamente, Chemotherapie, HIV, entfernte Milz)?",
     "kurz": "Immunschwäche",
     "pflicht": false,
-    "akte": true
+    "akte": true,
+    "arzt": "hinweis"
    },
    {
     "id": "med",
@@ -204,7 +205,8 @@
     "wenn": {
      "id": "med",
      "wert": "ja"
-    }
+    },
+    "arzt": "blutverduenner"
    },
    {
     "id": "gerinn",
@@ -212,7 +214,8 @@
     "frage": "Nehmen Sie Blutverdünner oder haben Sie eine Blutungsneigung?",
     "kurz": "Blutverdünner/Blutung",
     "pflicht": false,
-    "akte": true
+    "akte": true,
+    "arzt": "hinweis"
    },
    {
     "id": "all",
@@ -220,7 +223,8 @@
     "frage": "Haben Sie Allergien (z. B. gegen Hühnereiweiß, Antibiotika, frühere Impfstoffe)?",
     "kurz": "ALLERGIEN",
     "pflicht": false,
-    "akte": true
+    "akte": true,
+    "arzt": "allergie"
    },
    {
     "id": "allw",
@@ -232,7 +236,8 @@
     "wenn": {
      "id": "all",
      "wert": "ja"
-    }
+    },
+    "arzt": "allergie"
    },
    {
     "id": "impfreakt",
@@ -268,15 +273,18 @@
      },
      {
       "text": "Schwanger",
-      "punkte": 0
+      "punkte": 0,
+      "arzt": true
      },
      {
       "text": "Ich stille",
-      "punkte": 0
+      "punkte": 0,
+      "arzt": true
      },
      {
       "text": "Schwangerschaft geplant",
-      "punkte": 0
+      "punkte": 0,
+      "arzt": true
      }
     ],
     "nur": {
@@ -285,7 +293,8 @@
      ],
      "alter_min": 14,
      "alter_max": 55
-    }
+    },
+    "arzt": "hinweis"
    },
    {
     "id": "akut",

@@ -194,4 +194,46 @@ check(count($auftraege()) === 1, 'wartet');
 Ki::speichern($k, ['anbieter' => '']);
 check($auftraege() === [] && Dokumente::eins($f)['status'] === 'offen' && Dokumente::eins($f)['ki_stand'] === '', 'KI aus: Schlange leer, Dokument offen');
 
+// Ersatz bei Ausfall (22.12.2026): extern nur mit Zustimmung und nie mit „Nur KI im Praxisnetz“
+$v = json_decode((string)file_get_contents("$dir/verbindungen/dokumente.json"), true);
+$v['ki']['anbieter'][0]['ersatz'] = ['id' => '0a0a0a0a', 'name' => 'Wolke', 'extern' => true];
+$v['ki']['anbieter'][] = ['id' => '0a0a0a0a', 'name' => 'Wolke', 'art' => 'openai', 'extern' => true, 'modell' => 'gpt-4.1', 'modell_ton' => '', 'bereit' => true];
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode($v));
+file_put_contents("$dir/ki/schlange.stand", json_encode(['zeit' => time(), 'anbieter' => ['a1b2c3d4' => ['grund' => 'aus', 'ab' => 0, 'seit' => time() - 900, 'ersatz' => '0a0a0a0a']]]));
+$k = $neu();
+$m = Ki::speichern($k, ['anbieter' => 'a1b2c3d4', 'modell' => 'eigenes']);
+check(str_contains($m, 'solange Ihre Zustimmung fehlt') && Ki::an($k) && Ki::ersatz($k) === false && Ki::ruht($k) && str_contains(Ki::ersatzHinweis($k), '„Wolke“ ist als Ersatz'), "ohne Zustimmung kein externer Ersatz: $m");
+$g = $dok('Brief G');
+Ki::lauf($k);
+check(json_decode((string)file_get_contents($auftraege()[0]), true)['ersatz'] === false, 'Auftrag verbietet den Ersatz');
+Ki::speichern($k, ['anbieter' => 'a1b2c3d4', 'modell' => 'eigenes', 'datenschutz' => '1']);
+check(Ki::ersatz($k) === false, 'der allgemeine Haken stimmt dem Ersatz nicht zu');
+$mit = ['anbieter' => 'a1b2c3d4', 'modell' => 'eigenes', 'ersatz_ja' => ['0a0a0a0a']];
+Ki::speichern($k, $mit);
+$k = $neu();
+$ja = ['anbieter' => '0a0a0a0a', 'extern' => true, 'modell' => ''];
+check(Ki::ersatz($k) === $ja && !Ki::ruht($k) && Ki::ersatzHinweis($k) === '' && Ki::laden()['ersatz_ja']['0a0a0a0a']['anbieter'] === 'Wolke' && Ki::laden()['zugestimmt'] === null, 'mit Zustimmung');
+Ki::lauf($k);
+check(count($auftraege()) === 1 && json_decode((string)file_get_contents($auftraege()[0]), true)['ersatz'] === $ja, 'Auftrag erlaubt den Ersatz, ohne das eigene Modell');
+Ki::speichern($k, $mit);
+check(Ki::ersatz($k) === $ja && count($auftraege()) === 1, 'Zustimmung und Wartendes bleiben');
+Ki::speichern($k, $mit + ['nur_lokal' => '1']);
+check($auftraege() === [], 'Wartendes darf ab sofort nicht mehr zum externen Ersatz');
+Ki::lauf($k);
+check(count($auftraege()) === 1 && json_decode((string)file_get_contents($auftraege()[0]), true)['ersatz'] === false && Dokumente::eins($g)['ki_stand'] === 'wartet', 'neu angelegt, ohne Ersatz');
+check(Ki::ersatz($k) === false && Ki::an($k) && str_contains(Ki::ersatzHinweis($k), 'außerhalb der Praxis'), '„Nur KI im Praxisnetz“ schließt den externen Ersatz aus');
+Ki::speichern($k, $mit);
+check(Ki::ersatz($k) === $ja, 'wieder erlaubt');
+Ki::speichern($k, ['anbieter' => 'a1b2c3d4', 'modell' => 'eigenes']);
+check(Ki::ersatz($k) === false && Ki::laden()['ersatz_ja'] === [], 'Haken weg: Zustimmung zurückgenommen');
+// Der Vermerk nennt immer den richtigen Anbieter: Zustimmung zum Ersatz und zum gewählten Anbieter stehen getrennt
+Ki::speichern($k, $mit);
+$fehler = '';
+try { Ki::speichern($k, ['anbieter' => '0a0a0a0a', 'ersatz_ja' => ['0a0a0a0a']]); } catch (InvalidArgumentException $x) { $fehler = $x->getMessage(); }
+check(str_contains($fehler, 'externer Dienst') && Ki::laden()['anbieter'] === 'a1b2c3d4', 'als Hauptanbieter braucht er eine eigene Zustimmung');
+Ki::speichern($k, ['anbieter' => '0a0a0a0a', 'datenschutz' => '1']);
+check(Ki::laden()['zugestimmt']['anbieter_name'] === 'Wolke' && Ki::laden()['ersatz_ja'] === [], 'Vermerk');
+Ki::speichern($k, ['anbieter' => '']);
+check(Ki::ersatz($k) === null, 'KI aus');
+
 echo "dokumente: KI-Warteschlange ok\n";

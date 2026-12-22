@@ -28,13 +28,16 @@
      },
      {
       "text": "Schon bei leichter Belastung",
-      "punkte": 0
+      "punkte": 0,
+      "arzt": true
      },
      {
       "text": "Auch in Ruhe",
-      "punkte": 0
+      "punkte": 0,
+      "arzt": true
      }
-    ]
+    ],
+    "arzt": "warnzeichen"
    },
    {
     "id": "apverlauf",
@@ -118,9 +121,11 @@
      },
      {
       "text": "In Ruhe oder nachts im Liegen",
-      "punkte": 0
+      "punkte": 0,
+      "arzt": true
      }
-    ]
+    ],
+    "arzt": "warnzeichen"
    },
    {
     "id": "beine",

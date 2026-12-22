@@ -54,6 +54,7 @@ final class Zentral {
         }
         if (!$m || $nach === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb)) return false;
         $patient = ['nummer' => (string)($v['nummer'] ?? ''), 'vorname' => $vor, 'nachname' => $nach, 'geburtsdatum' => $geb];
+        if ((int)($v['unterschrieben'] ?? 0) > 0) $m['zeit'] = (int)$v['unterschrieben'];     // ein späterer Widerruf geht vor, auch wenn die Meldung erst danach ankommt
         try { return \PraxisherzPatienten::melden(['patient' => $patient, 'anlegen' => true, 'wer' => 'Patient (Unterschrift am Pad)'] + $m); }
         catch (\Throwable) { return false; }
     }

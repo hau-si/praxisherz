@@ -135,9 +135,10 @@
     function bogen(a) {
       leeren();
       var b = el('section', 'tb-bild');
-      b.appendChild(el('p', 'tb-klein', 'Fragebogen für'));
+      var daten = a.art === 'daten';
+      b.appendChild(el('p', 'tb-klein', daten ? 'Kurze Prüfung Ihrer Daten für' : 'Fragebogen für'));
       b.appendChild(el('p', 'tb-uhr', a.initialen || ''));
-      b.appendChild(el('p', 'tb-klein', a.titel || ''));
+      if (!daten) b.appendChild(el('p', 'tb-klein', a.titel || ''));
       b.appendChild(el('p', 'tb-frage', 'Bitte tippen Sie Ihr Geburtsdatum ein.'));
       var f = el('form', 'tb-datum');
       f.setAttribute('autocomplete', 'off');
@@ -173,8 +174,9 @@
         var ok = false;
         try { ok = await gebStimmt(geb, a); } catch (e) { ok = false; }
         if (ok) {
-          try { window.sessionStorage.setItem('ph-tablet', JSON.stringify({zurueck: location.href, geb: geb})); } catch (e) { /* ohne Rückkehr */ }
-          location.href = basis + '/f/' + a.einladung + '#' + a.abdruck;
+          // Art „daten“: Die Angaben bleiben verschlüsselt (erst mit dem Geburtsdatum lesbar); daten.js entschlüsselt sie auf der nächsten Seite.
+          try { window.sessionStorage.setItem('ph-tablet', JSON.stringify(daten ? {zurueck: location.href, geb: geb, tabletId: id, token: z.token, daten: a.daten} : {zurueck: location.href, geb: geb})); } catch (e) { /* ohne Rückkehr */ }
+          location.href = basis + (daten ? '/d/' : '/f/') + a.einladung + '#' + a.abdruck;
           return;
         }
         z.versuche++;
@@ -188,7 +190,7 @@
           ruhe();
           return;
         }
-        meld.textContent = 'Das Geburtsdatum stimmt nicht. Ist der Fragebogen für Sie? Sonst wenden Sie sich bitte an die Anmeldung.';
+        meld.textContent = 'Das Geburtsdatum stimmt nicht. ' + (daten ? 'Sind Sie gemeint?' : 'Ist der Fragebogen für Sie?') + ' Sonst wenden Sie sich bitte an die Anmeldung.';
         felder.forEach(function (e) { e.value = ''; });
         felder[0].focus();
       };

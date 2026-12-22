@@ -38,9 +38,18 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.446 (Agent 2.20.0), Dokumente (`dokumente`) 0.1.0-beta.69, Sono (`sono`) 0.1.0-beta.51, Personal (`personal`) 0.1.0-beta.68, Fragebogen (`fragebogen`) 0.1.0-beta.89, Briefkasten 0.1.0-beta.17, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.154, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.105, Telefon 0.1.0-beta.190, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.48, Homepage (`homepage`) 0.1.0-beta.51, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.447 (Agent 2.21.0), Dokumente (`dokumente`) 0.1.0-beta.70, Sono (`sono`) 0.1.0-beta.52, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.90, Briefkasten 0.1.0-beta.18, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.155, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.106, Telefon 0.1.0-beta.191, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Patientenübersicht, Daten prüfen, Bereitschaftsdienst bei Schließung, Fragebogen-Umbau, Tempo (Basis beta.447, Agent 2.21.0, Telefon beta.191, Fragebogen beta.90, Homepage beta.52 mit Plugin 0.13.0, Personal beta.69, Dokumente beta.70, Signatur beta.106, Sono beta.52, Kasse beta.155, Aufgaben beta.49, Briefkasten beta.18; Wünsche des Nutzers 22.12.2026)
+
+- **Patientenübersicht** (Wahl: Entwurf A mit Filterblasen aus B): `/verwaltung/patienten?id=<Kennung>&ansicht=uebersicht` (nie die Patientennummer in der Adresse). Module antworten über `PraxisherzKarte::beantworten(…, uebersicht, nur)` und `PraxisherzKarte::eintrag()`, je Modul `src/Uebersicht.php` (Kasse `PatientUebersicht.php`): nur Art, Datum, Stand, wer. **Neues Modul mit Patient ⇒ genauso anbinden.** Verzeichnis Fassung 8 (Notizzettel); Kennungen werden nie wieder vergeben. Telefon `Kurzverlauf.php` (verschlüsselt, Prüfwert statt Nummer), `PatientIndex.php`.
+- **Tempo:** Überblick und Rollen je Anfrage einmal; Schleifen über Tage oder Personen lesen Zeiträume auf einmal. Test `tests/php/tempo.php` zählt Abfragen. Telefon `vorgaenge-zwischen` = verschlüsselt gemerkte Inhaltsschlüssel, nie Inhalte.
+- **Bereitschaftsdienst:** `Zeiten::bereitschaft|diensteAm|dienstFrei`, `DIENST_LAND` (Bayern: 24./31.12. wie Feiertag), Dienst-Eintrag `jaehrlich`, Paketfeld `bereitschaft` je Schließung. Rosenmontag und Brückentage sind kein Dienst-Feiertag.
+- **Telefon:** `Vorgaenge::vomBand|textErgaenzen` (Anliegen nie wegen fehlender Umwandlung zurückhalten), `src/Anrufer.php` (Rückrufliste, letzte Anrufer, `/telefon/anrufer/oeffnen/<Code>`). **KI-Ersatz** in `ki.py`; externer Ersatz braucht im Modul eigene Zustimmung (`ersatz_ja`).
+- **Fragebogen:** `Wege.php`, `Kurzfassung.php`, `FesteLinks.php` (nie von selbst zuordnen), `Entwurf.php`, `editor.js`; `patient.js|css` sind Kopien des Briefkastens (`scripts/briefkasten-soll.py --pruefen`). **Personal:** `HomepageAnsicht.php`, `Verdacht.php`, `Textvorlagen.php`.
+- Nur Tests und Vorschau: nicht VM, T2med, Windows/Mac, echter Anruf, echtes WordPress. Offen: Anliegen kennen vom gewählten Patienten nur die Nummer; wird sie berichtigt und neu vergeben, zeigt ein altes Anliegen auf den neuen Patienten.
 
 ### Seite bleibt an ihrer Stelle, Hilfetexte als Sprechblase (Basis beta.434, Kasse beta.147; Meldungen des Nutzers 21.12.2026)
 

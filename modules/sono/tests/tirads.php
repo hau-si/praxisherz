@@ -64,11 +64,18 @@ check($vo(3, 30, false, false, true) === $j35 && $vo(4, 30, false, false, true) 
 // --- Einstellungen ---
 check(!Tirads::an() && Tirads::einstellung()['werte'] === Tirads::VORGABE, 'Vorgabe aus');
 wirft(static fn() => Tirads::speichern(true, null, false, $wer), 'Einschalten ohne „fachlich geprüft“');
+wirft(static fn() => Tirads::speichern(true, null, true, $wer), 'Einschalten ohne Zustimmung zum Testbetrieb');
+Speicher::setzen('tirads', json_encode(['an' => true, 'werte' => Tirads::VORGABE, 'frei' => ['wer' => $wer, 'zeit' => 1]]));
+check(!Tirads::an(), 'früher eingeschaltet, aber ohne Zustimmung: aus');
+Tirads::speichern(true, null, true, $wer, 1780000000, true);
+check(Tirads::einstellung()['test'] === ['wer' => $wer, 'zeit' => 1780000000], 'Zustimmung mit Name und Tag');
+Tirads::speichern(false, null, false, 'Andere Person');
 Tirads::speichern(true, null, true, $wer, 1780000000);
+check(Tirads::an() && Tirads::einstellung()['test']['wer'] === $wer, 'Zustimmung bleibt, einmal genügt');
 check(Tirads::an() && Tirads::einstellung()['frei'] === ['wer' => $wer, 'zeit' => 1780000000] && !Tirads::einstellung()['eigen'], 'eingeschaltet, Name und Tag gemerkt');
 wirft(static fn() => Tirads::speichern(true, ['g4' => '12'] + Tirads::VORGABE, false, $wer), 'andere Werte ohne „fachlich geprüft“');
 foreach ([['g4' => '0'], ['g4' => '1,5'], ['g4' => 'x'], ['g3a' => '30'], ['i4' => ['5', '3', 'J']], ['i4' => ['1', '1', 'T']], ['i4' => 'x']] as $falsch) wirft(static fn() => Tirads::wertePruefen($falsch + Tirads::VORGABE), 'unmöglicher Wert ' . json_encode($falsch));
-Speicher::setzen('tirads', json_encode(['an' => true, 'werte' => ['g4' => 'kaputt'] + Tirads::VORGABE, 'frei' => ['wer' => $wer, 'zeit' => 1]]));
+Speicher::setzen('tirads', json_encode(['an' => true, 'werte' => ['g4' => 'kaputt'] + Tirads::VORGABE, 'frei' => ['wer' => $wer, 'zeit' => 1], 'test' => ['wer' => $wer, 'zeit' => 1]]));
 check(!Tirads::an(), 'beschädigte Werte: lieber nicht rechnen');
 Tirads::speichern(true, null, true, $wer);
 

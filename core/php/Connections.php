@@ -88,6 +88,14 @@ final class Connections {
             $d['plaetze'] = (int)$plaetze;
         }
         if ($d['id'] !== '' && !preg_match('/^[a-f0-9]{8}$/D', $d['id'])) throw new Problem('Unbekannter KI-Anbieter.', 422);
+        // Ersatz bei Ausfall (Wunsch des Nutzers 22.12.2026)
+        if (($e = trim((string)($in['ersatz'] ?? ''))) !== '') {
+            if (!preg_match('/^[a-f0-9]{8}$/D', $e)) throw new Problem('Unbekannter Ersatz.', 422);
+            if ($e === $d['id']) throw new Problem('Ein KI-Anbieter kann nicht sein eigener Ersatz sein.', 422);
+            $nach = trim((string)($in['ersatz_nach'] ?? ''));
+            if ($nach !== '' && !isset(KiSeite::ERSATZ_NACH[$nach])) throw new Problem('Ersatz nehmen nach: bitte eine der angebotenen Zeiten wählen.', 422);
+            $d += ['ersatz' => $e, 'ersatz_nach' => $nach];
+        }
         if (!isset(KiSeite::ARTEN[$d['art']])) throw new Problem('Bitte die Art des Anbieters wählen.', 422);
         $d = KiSeite::vorgaben($d);
         if ($d['modell'] === '') throw new Problem('Modell für Texte fehlt.', 422);
@@ -127,6 +135,15 @@ final class Connections {
         foreach ((array)($d['anbieter'] ?? []) as $id => $x) {
             if (is_array($x) && (int)($x['n'] ?? 0) > 0) $out[(string)$id] = ['n' => (int)$x['n'], 'seit' => (int)($x['seit'] ?? 0), 'grund' => (string)($x['grund'] ?? ''), 'ab' => (int)($x['ab'] ?? 0)];
         }
+        return $out;
+    }
+
+    /** Welcher Ersatz gerade einspringt (Stand des KI-Dienstes): [Kennung des ausgefallenen Anbieters => ['id' => Kennung des Ersatzes, 'seit']]. */
+    public function kiErsatz(): array {
+        $d = json_decode((string)@file_get_contents(dirname(self::$kiStand) . '/schlange.json'), true);
+        if (!is_array($d) || (int)($d['zeit'] ?? 0) < time() - 600) return [];
+        $out = [];
+        foreach ((array)($d['ersatz'] ?? []) as $id => $x) if (is_array($x) && is_string($x['id'] ?? null)) $out[(string)$id] = ['id' => $x['id'], 'seit' => (int)($x['seit'] ?? 0)];
         return $out;
     }
 

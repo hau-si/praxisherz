@@ -13,7 +13,8 @@ final class Auskunft {
         $tage = static fn(string $w): string => (int)$w > 0 ? ((int)$w === 1 ? '1 Tag' : (int)$w . ' Tagen') : '';
         $z = Ki::zustand();
         $a = $z['anbieter'];
-        $ki = ['anbieter' => $a['name'] ?? '', 'modell' => $a ? (Ki::modell($a, (string)Ki::laden()['modell']) ?: (string)($a['modell'] ?? '')) : '', 'extern' => $a['extern'] ?? null, 'an' => $z['an'], 'grund' => $z['grund']];
+        $x = $a ? Ki::ersatz(dk_modul()) : null;       // springt bei Ausfall ein; extern nur mit Zustimmung
+        $ki = ['anbieter' => ($a['name'] ?? '') . (is_array($x) ? ' (Ersatz: ' . $a['ersatz']['name'] . ')' : ''), 'modell' => $a ? (Ki::modell($a, (string)Ki::laden()['modell']) ?: (string)($a['modell'] ?? '')) : '', 'extern' => $a ? $a['extern'] || ($x['extern'] ?? false) : null, 'an' => $z['an'], 'grund' => $z['grund']];
         $aus = Speicher::wert('mail_sortieren', 'vorschlag') === 'aus';
         return (($t = Textbausteine::uebergabe()) !== null ? ['texte' => $t] : []) + ['fristen' => [
             ['was' => 'Erledigte Dokumente', 'nach' => $tage(Speicher::wert('aufbewahren')), 'link' => $hier . '#ablauf'],

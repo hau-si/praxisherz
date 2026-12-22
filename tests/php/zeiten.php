@@ -535,4 +535,252 @@ function test_vertretung_ueber_fragebogen(): void {
     Zeiten::$heute = null;
 }
 
+/** Bereitschaftsdienst an Wochenenden und Feiertagen einer Schließung: eine Rechnung in der Basis, eigenes Feld im Paket, Ansage, Seiten. */
+function test_bereitschaft_bei_schliessung(): void {
+    $env = new Env();
+    Zeiten::$heute = '2026-12-01';
+    $z = new Zeiten($env->db);
+    $z->feiertageSpeichern('BY', [], [], true, true);
+    $k = $z->praxisSpeichern(['name' => 'Bereitschaftspraxis Musterstadt', 'strasse' => 'Klinikweg 1,', 'ort' => ', 12345 Musterstadt', 'telefon' => '01234 11611']);
+    $v = $z->praxisSpeichern(['name' => 'Praxis Dr. med. Erika Beispiel', 'strasse' => 'Beispielstr. 1, , Hinterhaus ,']);
+    check($z->praxis($k)['strasse'] === 'Klinikweg 1' && $z->praxis($k)['ort'] === '12345 Musterstadt' && $z->praxis($v)['strasse'] === 'Beispielstr. 1, Hinterhaus', 'Kommas der Anschrift bereinigt');
+    // Früher gespeicherte Anschriften werden beim Lesen bereinigt
+    $roh = json_decode((string)$env->db->setting('zeiten.praxen'), true);
+    foreach ($roh as &$p) if ($p['id'] === $k) $p['strasse'] = 'Klinikweg 1,';
+    unset($p);
+    $env->db->store('zeiten.praxen', json_encode($roh));
+    check($z->praxis($k)['strasse'] === 'Klinikweg 1', 'alter Bestand bereinigt');
+    $id = $z->ereignisSpeichern(['art' => 'urlaub', 'titel' => 'Weihnachtsurlaub', 'von' => '2026-12-23', 'bis' => '2027-01-03', 'homepage' => '1', 'telefon' => '1',
+        'v_praxis' => [$v], 'v_von' => [''], 'v_bis' => ['']]);
+    $kurz = fn(?array $e = null): array => array_map(fn($b) => Zeiten::dienstZeile($b, false), $z->bereitschaft($e ?? $z->ereignis($id)));
+    $feld = fn(): array => array_column($z->paket()['ereignisse'], 'bereitschaft', 'id')[$id];
+    check($kurz() === [] && $feld() === [] && !str_contains($z->ansage($z->ereignis($id), []), 'übernimmt'), 'ohne eingetragenen Dienst keine Vermutung');
+    $dienst = fn(string $wann, string $von, string $bis, string $p, string $datum = ''): string => $z->dienstSpeichern(['wann' => $wann, 'datum' => $datum, 'von' => $von, 'bis' => $bis, 'praxis' => $p]);
+    $dienst('mi', '14:00', '21:00', $k);
+    check($kurz() === [], 'Dienst nur an einem Werktag: nichts');
+    $sa = $dienst('sa', '9:00', '21:00', $k); $so = $dienst('so', '9:00', '21:00', $k);
+    // Ohne Eintrag „an Feiertagen“ gilt der Wochentag: 26.12. (Sa) ist mit dabei, 25.12. und 01.01. (Freitag) haben keinen Dienst
+    check($kurz() === ['Am Wochenende und am 26.12.: Bereitschaftspraxis Musterstadt, 9–21 Uhr'], 'ohne Feiertagsregel: ' . implode(' | ', $kurz()));
+    $ft = $dienst('feiertag', '9:00', '21:00', $k);
+    $e = $z->ereignis($id);
+    $b = $z->bereitschaft($e);
+    check(count($b) === 1 && Zeiten::dienstZeile($b[0]) === 'Am Wochenende und an Feiertagen: Bereitschaftspraxis Musterstadt, Klinikweg 1, 12345 Musterstadt, 9–21 Uhr', 'eine Zeile: ' . json_encode($b, JSON_UNESCAPED_UNICODE));
+    $pk = array_column($z->paket()['ereignisse'], null, 'id')[$id];
+    check($pk['bereitschaft'] === [['wann' => 'Am Wochenende und an Feiertagen', 'zeit' => '9–21 Uhr', 'praxis' => $k]] && count($pk['vertretung']) === 1 && $pk['vertretung'][0]['praxen'][0]['name'] === 'Praxis Dr. med. Erika Beispiel',
+        'eigenes Feld im Paket, Vertretung bleibt');
+    $a = $pk['ansage'];
+    check(str_contains($a, 'vertritt uns Praxis Dr. med. Erika Beispiel') && str_contains($a, ' Am Wochenende und an Feiertagen übernimmt den ärztlichen Bereitschaftsdienst von 9 Uhr bis 21 Uhr: '
+        . 'Bereitschaftspraxis Musterstadt, Klinikweg 1, 1 2 3 4 5 Musterstadt, Telefon 0 1 2 3 4, 1 1 6 1 1. In dringenden Fällen') && substr_count($a, 'Bereitschaftspraxis') === 1, 'Ansage: ' . $a);
+    // Nur Wochenende, nur Feiertage, ein Tag, Werktage, stundenweise, Sonderöffnung
+    $probe = fn(string $von, string $bis, array $mehr = []): array => $kurz($mehr + ['art' => 'geschlossen', 'von' => $von, 'bis' => $bis, 'stunden' => '']);
+    check($probe('2027-01-11', '2027-01-24')[0] === 'Am Wochenende: Bereitschaftspraxis Musterstadt, 9–21 Uhr', 'nur Wochenende');
+    check($probe('2026-12-24', '2026-12-26')[0] === 'An Feiertagen: Bereitschaftspraxis Musterstadt, 9–21 Uhr', 'nur Feiertage');
+    check($probe('2026-12-25', '2026-12-25', ['art' => 'feiertag'])[0] === 'Am 25.12.: Bereitschaftspraxis Musterstadt, 9–21 Uhr', 'ein Feiertag');
+    check($probe('2027-01-11', '2027-01-15') === [] && $probe('2026-12-25', '2026-12-26', ['stunden' => '08:00-12:00']) === [] && $probe('2026-12-26', '2026-12-26', ['art' => 'sonder']) === [], 'Werktage, stundenweise, Sonderöffnung: nichts');
+    $fp = array_column($z->paket()['ereignisse'], null, 'id')['f-drei-koenige-2027'] ?? null;
+    check($fp !== null && $fp['bereitschaft'][0]['wann'] === 'Am 06.01.', 'einzelner Feiertag im Paket');
+    // Andere Zeiten am Sonntag, zwei Zeiten am Samstag, Datum geht vor, über Nacht
+    $z->dienstSpeichern(['id' => $so, 'wann' => 'so', 'von' => '10:30', 'bis' => '18:00', 'praxis' => $k]);
+    $sa2 = $dienst('sa', '22:00', '8:00', $k);
+    check($probe('2027-01-11', '2027-01-24') === ['Samstags: Bereitschaftspraxis Musterstadt, 9–21 und 22–8 Uhr', 'Sonntags: Bereitschaftspraxis Musterstadt, 10:30–18 Uhr'], 'Samstag und Sonntag verschieden: ' . implode(' | ', $probe('2027-01-11', '2027-01-24')));
+    check($probe('2027-01-15', '2027-01-18') === ['Am 16.01.: Bereitschaftspraxis Musterstadt, 9–21 und 22–8 Uhr', 'Am 17.01.: Bereitschaftspraxis Musterstadt, 10:30–18 Uhr'], 'ein Wochenende mit Datum');
+    $z->dienstLoeschen($sa2);
+    $z->dienstSpeichern(['id' => $so, 'wann' => 'so', 'von' => '9:00', 'bis' => '21:00', 'praxis' => $k]);
+    $dt = $dienst('datum', '8:00', '20:00', $v, '2026-12-25');
+    check($kurz() === ['Am 25.12.: Praxis Dr. med. Erika Beispiel, 8–20 Uhr', 'Am Wochenende, am 26.12. und 01.01.: Bereitschaftspraxis Musterstadt, 9–21 Uhr']
+        || $kurz() === ['Am 25.12.: Praxis Dr. med. Erika Beispiel, 8–20 Uhr', 'Am Wochenende und am 26.12. und 01.01.: Bereitschaftspraxis Musterstadt, 9–21 Uhr'], 'Datum geht vor, chronologisch: ' . implode(' | ', $kurz()));
+    $z->dienstLoeschen($dt);
+    // Bis Mitternacht: „8–24 Uhr“, nicht „8–0 Uhr“
+    $z->dienstSpeichern(['id' => $sa, 'wann' => 'sa', 'von' => '8', 'bis' => '0', 'praxis' => $k]);
+    $b = $z->bereitschaft(['art' => 'geschlossen', 'von' => '2027-01-16', 'bis' => '2027-01-16']);
+    check($b[0]['zeit'] === '8–24 Uhr' && str_ends_with($b[0]['ansage'], 'von 8 Uhr bis 24 Uhr'), 'bis Mitternacht: ' . json_encode($b, JSON_UNESCAPED_UNICODE));
+    $z->dienstSpeichern(['id' => $sa, 'wann' => 'sa', 'von' => '9', 'bis' => '21', 'praxis' => $k]);
+    // Lange Ansage: die Notrufnummern am Ende bleiben immer
+    for ($i = 1; $i <= 20; $i++) $dienst('datum', '9:00', '21:00', $i % 2 ? $k : $v, Zeiten::plus('2027-02-06', 7 * $i));
+    $lang = $z->ansage(['art' => 'geschlossen', 'titel' => '', 'von' => '2027-02-01', 'bis' => '2027-05-30', 'hinweis' => str_repeat('Hinweis ', 25), 'vertretung' => []], []);
+    check(mb_strlen($lang) <= 2000 && str_ends_with($lang, 'wählen Sie 1 1 2.'), 'Ansage höchstens 2000 Zeichen: ' . mb_strlen($lang));
+    Zeiten::$heute = null;
+}
+
+/** Viele Dienste: Die Ansage nennt Anschrift und Telefon je Praxis einmal, wird sonst kürzer, lässt den Dienst aber nie ganz weg. */
+function test_bereitschaft_lange_ansage(): void {
+    $env = new Env();
+    Zeiten::$heute = '2027-08-01';
+    $z = new Zeiten($env->db);
+    $ps = [];
+    foreach (range(1, 6) as $i) $ps[] = $z->praxisSpeichern(['name' => 'Hausarztpraxis Dr. med. Muster ' . $i, 'strasse' => 'Klinikweg 1', 'ort' => '12345 Musterstadt', 'telefon' => '01234 11611']);
+    $e = ['art' => 'urlaub', 'titel' => '', 'von' => '2027-08-07', 'bis' => '2027-08-22', 'hinweis' => '', 'vertretung' => []];
+    $ansage = fn(array $e): string => $z->ansage($e, array_column($z->praxen(), null, 'id'));
+    $tag = 0;
+    $dienst = function (string $d, string $von, string $bis) use ($z, $ps, &$tag): void { $z->dienstSpeichern(['wann' => 'datum', 'datum' => $d, 'von' => $von, 'bis' => $bis, 'praxis' => $ps[$tag++ % 6]]); };
+    foreach (['2027-08-07', '2027-08-08', '2027-08-14'] as $d) $dienst($d, '9', '21');
+    $z->dienstSpeichern(['wann' => 'datum', 'datum' => '2027-08-15', 'von' => '10', 'bis' => '12', 'praxis' => $ps[0]]);
+    $a = $ansage($e);
+    check(substr_count($a, 'Muster 1') === 2 && substr_count($a, 'Klinikweg 1') === 3 && substr_count($a, 'Telefon') === 3, 'Anschrift und Telefon je Praxis einmal: ' . $a);
+    $a = $ansage(['vertretung' => [['von' => $e['von'], 'bis' => $e['bis'], 'praxen' => [$ps[1]]]]] + $e);
+    check(substr_count($a, 'Muster 2') === 2 && substr_count($a, 'Telefon') === 3, 'in der Vertretung genannte Praxis nur noch mit Namen: ' . $a);
+    foreach (['2027-08-07', '2027-08-08', '2027-08-14', '2027-08-15', '2027-08-21', '2027-08-22'] as $d) foreach ([['8', '9'], ['22', '23']] as [$von, $bis]) $dienst($d, $von, $bis);
+    $a = $ansage(['hinweis' => str_repeat('Hinweis ', 25)] + $e);
+    check(mb_strlen($a) <= 2000 && str_contains($a, 'Muster 6') && !str_contains($a, 'Klinikweg'), 'zu lang: nur die Namen: ' . $a);
+    for ($i = 1; $i <= 10; $i++) foreach ([0, 1] as $t) $dienst(Zeiten::plus('2027-08-21', 7 * $i + $t), 8 + $i . ':15', '21');
+    $a = $ansage(['bis' => '2027-10-31'] + $e);
+    check(mb_strlen($a) <= 2000 && str_contains($a, 'Den ärztlichen Bereitschaftsdienst übernehmen im Wechsel in dieser Zeit: Hausarztpraxis Dr. med. Muster ') && str_contains($a, 'Muster 6') && str_ends_with($a, 'wählen Sie 1 1 2.'), 'sehr lang: ein Satz: ' . $a);
+    Zeiten::$heute = null;
+}
+
+/** „Jedes Jahr wiederholen“: Tag und Monat in jedem Jahr, genaues Datum geht vor, fällt nie weg, im Paket fertig mit Datum. */
+function test_dienst_jedes_jahr(): void {
+    $env = new Env();
+    Zeiten::$heute = '2026-12-01';
+    $z = new Zeiten($env->db);
+    $z->feiertageSpeichern('NW', [], [], true, true);
+    $k = $z->praxisSpeichern(['name' => 'Bereitschaftspraxis Musterstadt']);
+    $v = $z->praxisSpeichern(['name' => 'Praxis Dr. med. Erika Beispiel']);
+    $dienst = fn(string $wann, string $von, string $datum = '', array $mehr = []): string => $z->dienstSpeichern($mehr + ['wann' => $wann, 'datum' => $datum, 'von' => $von, 'bis' => '21', 'praxis' => $k]);
+    $am = fn(string $d): array => array_column($z->diensteAm($d), 'von');
+    $paket = fn(string $mt): array => array_column(array_filter($z->paket()['dienste'], fn($x) => str_ends_with($x['datum'], $mt)), 'von', 'datum');
+    $kurz = fn(string $von, string $bis): array => array_map(fn($b) => Zeiten::dienstZeile($b, false), $z->bereitschaft(['art' => 'urlaub', 'von' => $von, 'bis' => $bis]));
+    foreach (['sa' => '9', 'so' => '9', 'feiertag' => '9', 'do' => '18', 'fr' => '16'] as $w => $von) $dienst($w, $von, '', ['jaehrlich' => '1']);
+    check(!array_filter(array_column($z->dienste(), 'jaehrlich')), 'Haken gilt nur bei „an einem Datum“');
+    $id = $dienst('datum', '10', '2020-12-24', ['jaehrlich' => '1']);
+    check($z->dienst($id)['jaehrlich'] === true && Zeiten::wannText('datum', '2020-12-24', true) === 'jedes Jahr am 24.12.' && Zeiten::wannText('datum', '2026-12-24') === 'Do, 24.12.2026', 'Text der Liste');
+    check($am('2026-12-24') === ['10:00'] && $am('2027-12-24') === ['10:00'] && $am('2026-12-31') === ['18:00'], 'jedes Jahr, auch vor und nach dem eingetragenen Jahr');
+    check($paket('-12-24') === ['2026-12-24' => '10:00', '2027-12-24' => '10:00', '2028-12-24' => '10:00'] && $paket('-12-31') === [], 'im Paket fertig mit Datum');
+    foreach ($z->paket()['dienste'] as $x) check(array_keys($x) === ['wann', 'datum', 'von', 'bis', 'praxis'], 'Aufbau im Paket unverändert');
+    // Ersetzt auch einen Feiertag; ein genaues Datum geht vor
+    $dienst('datum', '11', '2026-12-25', ['jaehrlich' => '1']);
+    check($am('2026-12-25') === ['11:00'] && $am('2026-12-26') === ['09:00'], 'ersetzt den Feiertag');
+    $genau = $dienst('datum', '12', '2027-12-24', ['praxis' => $v]);
+    check($am('2027-12-24') === ['12:00'] && $am('2026-12-24') === ['10:00'] && $paket('-12-24') == ['2026-12-24' => '10:00', '2027-12-24' => '12:00', '2028-12-24' => '10:00'], 'genaues Datum geht vor: ' . json_encode($paket('-12-24')));
+    $z->dienstLoeschen($genau);
+    check($kurz('2026-12-23', '2026-12-27') === ['Am 24.12.: Bereitschaftspraxis Musterstadt, 10–21 Uhr', 'Am 25.12.: Bereitschaftspraxis Musterstadt, 11–21 Uhr', 'Am Wochenende und am 26.12.: Bereitschaftspraxis Musterstadt, 9–21 Uhr'], 'Schließung: ' . implode(' | ', $kurz('2026-12-23', '2026-12-27')));
+    // Fällt nach dem Datum nicht weg, einmalige schon
+    $alt = $dienst('datum', '9', '2026-12-05');
+    $schalt = $dienst('datum', '13', '2024-02-29', ['jaehrlich' => '1']);
+    Zeiten::$heute = '2027-06-01';
+    $dienst('mi', '14');
+    check($z->dienst($id) !== null && $z->dienst($schalt) !== null && $z->dienst($alt) === null, 'Wiederholtes bleibt, Vergangenes fällt weg');
+    check($paket('-12-24') === ['2027-12-24' => '10:00', '2028-12-24' => '10:00', '2029-12-24' => '10:00'], 'im nächsten Jahr weiter: ' . json_encode($paket('-12-24')));
+    // 29.02. nur in Schaltjahren
+    check($paket('-02-29') === ['2028-02-29' => '13:00'] && $am('2028-02-29') === ['13:00'] && $am('2027-02-28') === ['09:00'] && $am('2027-03-01') === [], '29.02. nur im Schaltjahr: ' . json_encode($paket('-02-29')));
+    // Haken wieder entfernt
+    $z->dienstSpeichern(['id' => $id, 'wann' => 'datum', 'datum' => '2027-12-24', 'von' => '10', 'bis' => '21', 'praxis' => $k]);
+    check($z->dienst($id)['jaehrlich'] === false && $paket('-12-24') === ['2027-12-24' => '10:00'], 'ohne Haken nur einmal');
+    Zeiten::$heute = null;
+}
+
+/** 24.12. und 31.12.: in Bayern Feiertag auch für den Dienst, wenn die Praxis sie gewählt hat; in anderen Ländern der Wochentag. */
+function test_dienst_heiligabend_bayern(): void {
+    foreach (['BY' => true, 'NW' => false] as $land => $feiertag) {
+        $env = new Env();
+        Zeiten::$heute = '2026-12-01';
+        $z = new Zeiten($env->db);
+        $k = $z->praxisSpeichern(['name' => 'Bereitschaftspraxis Musterstadt']);
+        foreach (['mi' => '16', 'fr' => '16', 'sa' => '9', 'so' => '9', 'feiertag' => '9'] as $w => $von) $z->dienstSpeichern(['wann' => $w, 'von' => $von, 'bis' => '21', 'praxis' => $k]);
+        $z->feiertageSpeichern($land, [], [], true, true);
+        $am = fn(string $d): array => array_column($z->diensteAm($d), 'von');
+        $tage = fn(): array => array_values(array_filter(array_column($z->paket()['dienste'], 'datum')));
+        $kurz = fn(): string => implode(' | ', array_map(fn($b) => $b['wann'], $z->bereitschaft(['art' => 'urlaub', 'von' => '2026-12-23', 'bis' => '2027-01-03'])));
+        check($am('2026-12-24') === [] && $tage() === [] && $am('2026-12-25') === ['09:00'] && $kurz() === 'Am Wochenende und an Feiertagen', "$land: nicht gewählt: " . $kurz());
+        $z->feiertageSpeichern($land, ['heiligabend', 'silvester'], ['heiligabend', 'silvester'], true, true);
+        check($am('2026-12-24') === ($feiertag ? ['09:00'] : []) && $am('2027-12-31') === ($feiertag ? ['09:00'] : ['16:00']), "$land: gewählt");
+        check($tage() === ($feiertag ? ['2026-12-24', '2026-12-31', '2027-12-24', '2027-12-31', '2028-12-24', '2028-12-31'] : []), "$land: im Paket " . json_encode($tage()));
+        check($kurz() === ($feiertag ? 'Am Wochenende, an Feiertagen und am 24.12. und 31.12.' : 'Am Wochenende und am 25.12., 26.12. und 01.01.'), "$land: Schließung: " . $kurz());
+        // Rosenmontag gewählt: Praxis zu, der Bereitschaftsdienst läuft wie an jedem Montag
+        $z->dienstSpeichern(['wann' => 'mo', 'von' => '18', 'bis' => '21', 'praxis' => $k]);
+        $z->feiertageSpeichern($land, ['rosenmontag'], ['rosenmontag', 'heiligabend', 'silvester'], true, true);
+        $rm = array_column($z->paket()['feiertage']['tage'], null, 'datum');
+        check($am('2027-02-08') === ['18:00'] && $rm['2027-02-08']['dienst'] === false && !isset($rm['2026-12-25']['dienst']), "$land: Rosenmontag");
+        $z->feiertageSpeichern($land, ['heiligabend', 'silvester'], ['rosenmontag', 'heiligabend', 'silvester'], true, true);
+        // Eintrag mit Datum bzw. „jedes Jahr“ geht vor
+        $z->dienstSpeichern(['wann' => 'datum', 'datum' => '2026-12-24', 'jaehrlich' => '1', 'von' => '14', 'bis' => '20', 'praxis' => $k]);
+        $z->dienstSpeichern(['wann' => 'datum', 'datum' => '2027-12-24', 'von' => '15', 'bis' => '20', 'praxis' => $k]);
+        check($am('2026-12-24') === ['14:00'] && $am('2027-12-24') === ['15:00'], "$land: Datum geht vor");
+        $n = array_count_values($tage());
+        check($n['2026-12-24'] === 1 && $n['2027-12-24'] === 1 && $n['2028-12-24'] === 1, "$land: je Tag einmal");
+    }
+    Zeiten::$heute = null;
+}
+
+/** Bereitschaftspraxis steht noch von Hand als Vertretung da: am selben Tag nur einmal genannt, Hinweis auf der Seite. */
+function test_bereitschaft_schon_als_vertretung(): void {
+    $env = new Env();
+    Zeiten::$heute = '2026-12-01';
+    $z = new Zeiten($env->db);
+    $z->feiertageSpeichern('BY', [], [], true, true);
+    $k = $z->praxisSpeichern(['name' => 'Bereitschaftspraxis Musterstadt', 'telefon' => '01234 11611']);
+    $v = $z->praxisSpeichern(['name' => 'Praxis Dr. med. Erika Beispiel']);
+    foreach (['sa', 'so', 'feiertag'] as $w) $z->dienstSpeichern(['wann' => $w, 'von' => '9', 'bis' => '21', 'praxis' => $k]);
+    $e = fn(array $zeilen): array => $z->ereignis($z->ereignisSpeichern(['art' => 'urlaub', 'von' => '2026-12-23', 'bis' => '2027-01-03', 'v_praxis' => array_column($zeilen, 0), 'v_von' => array_column($zeilen, 1), 'v_bis' => array_column($zeilen, 2)]));
+    $praxen = array_column($z->praxen(), null, 'id');
+    $a = $e([[$k, '2026-12-24', '2026-12-27'], [$k, '2026-12-31', '2027-01-03']]);
+    check($z->bereitschaft($a) === [] && $z->dienstDoppelt($a) === [] && substr_count($z->ansage($a, $praxen), 'Bereitschaftspraxis') === 2, 'je Tag einmal; kein Hinweis, weil der 24.12. und der 31.12. sonst unvertreten wären');
+    $b = $e([[$k, '2026-12-25', '2026-12-27'], [$v, '2026-12-28', '2026-12-30']]);
+    check(array_column($z->bereitschaft($b), 'wann') === ['Am 01.01., 02.01. und 03.01.'] && $z->dienstDoppelt($b) === ['Bereitschaftspraxis Musterstadt'], 'nur die übrigen Tage: ' . json_encode($z->bereitschaft($b), JSON_UNESCAPED_UNICODE));
+    // Eine Vertretung, die nur an einem Tag auch Dienst hat, bleibt mit ihrem Dienst genannt
+    $z->dienstSpeichern(['wann' => 'datum', 'datum' => '2026-12-25', 'von' => '8', 'bis' => '20', 'praxis' => $v]);
+    $c = $e([[$v, '', '']]);
+    check($z->dienstDoppelt($c) === [] && $z->bereitschaft($c)[0]['wann'] === 'Am 25.12.' && count($z->bereitschaft($c)) === 2, 'beides genannt');
+    foreach ($z->ereignisse() as $x) if ($x['id'] !== $b['id']) $z->ereignisLoeschen($x['id']);
+    foreach ($z->dienste() as $x) if ($x['wann'] === 'datum') $z->dienstLoeschen($x['id']);
+    [$br] = admin_browser($env);
+    check(str_contains($br->get('/verwaltung/zeiten')->body, 'Ihr Eintrag bei der Vertretung kann entfallen: Bereitschaftspraxis Musterstadt'), 'Hinweis auf der Seite');
+    Zeiten::$heute = null;
+}
+
+/** Das Paket bleibt auch mit vielen Schließungen und Feiertagen unter der Grenze des root-Dienstes (ZEITEN_MAX in verbindungen.py). */
+function test_bereitschaft_paketgroesse(): void {
+    $env = new Env();
+    Zeiten::$heute = '2026-12-01';
+    $z = new Zeiten($env->db);
+    $z->feiertageSpeichern('BY', [], [], true, true);
+    $k = $z->praxisSpeichern(['name' => 'Ärztliche Bereitschaftspraxis am Klinikum Musterstadt', 'strasse' => 'Lange Klinikstraße 123', 'ort' => '12345 Musterstadt am See', 'telefon' => '01234 567890']);
+    foreach (['sa', 'so', 'feiertag'] as $w) $z->dienstSpeichern(['wann' => $w, 'von' => '9:00', 'bis' => '21:00', 'praxis' => $k]);
+    $v = $z->praxisSpeichern(['name' => 'Gemeinschaftspraxis Dres. Muster und Beispiel', 'strasse' => 'Lange Musterstraße 123', 'ort' => '12345 Musterstadt am See', 'telefon' => '01234 567891']);
+    for ($i = 1; $i <= 90; $i++) $z->dienstSpeichern(['wann' => 'datum', 'datum' => Zeiten::plus('2027-03-01', $i), 'jaehrlich' => '1', 'von' => '9', 'bis' => '21', 'praxis' => $k]);
+    for ($i = 0; $i < Zeiten::MAX_EREIGNISSE; $i++) $z->ereignisSpeichern(['art' => 'urlaub', 'titel' => 'Urlaub ' . $i, 'von' => Zeiten::plus('2027-01-11', 14 * $i), 'bis' => Zeiten::plus('2027-01-24', 14 * $i), 'homepage' => '1', 'telefon' => '1',
+        'v_praxis' => [$v], 'v_von' => [''], 'v_bis' => ['']]);
+    $n = mb_strlen((string)json_encode($z->paket('Praxis Beispiel'), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    check(preg_match('/^ZEITEN_MAX = ([\d_]+)/m', (string)file_get_contents(dirname(__DIR__, 2) . '/core/lib/praxisherz/verbindungen.py'), $m) === 1 && $n > 60000 && $n < (int)str_replace('_', '', $m[1]), 'Paketgröße: ' . $n);
+    Zeiten::$heute = null;
+}
+
+/** Nach einem Update mit neuem Aufbau verteilt der erste Seitenaufruf neu, nicht erst der nächste Tag. */
+function test_neue_fassung_wird_verteilt(): void {
+    [$env, $c] = con_env([]);
+    $z = new Zeiten($env->db);
+    $env->db->store('zeiten.verteilt', 'alt|' . Zeiten::heute());   // heute schon verteilt, aber von der Fassung vor dem Update
+    check($z->ausstehend() && $z->taeglich($c, fn() => true) && req_v($env)['action'] === 'zeiten', 'nach dem Update neu verteilt');
+    check(!$z->ausstehend() && !$z->taeglich($c, fn() => true, '', time() + 3600), 'danach Ruhe');
+}
+
+/** Seiten: „Jedes Jahr wiederholen“ auf „Bereitschaftsdienst“, Karten im Kalender, Auswahl, Reiter „Vertretung“ und Liste. */
+function test_bereitschaft_seiten(): void {
+    $env = new Env();
+    Zeiten::$heute = '2026-12-01';
+    $z = new Zeiten($env->db);
+    $z->wocheSpeichern(array_fill_keys(['mo', 'di', 'mi', 'do', 'fr'], '8-12'), []);
+    $z->feiertageSpeichern('BY', [], [], true, true);
+    $k = $z->praxisSpeichern(['name' => 'Bereitschaftspraxis Musterstadt', 'fax' => '030 1234571']);
+    foreach (['sa', 'so', 'feiertag'] as $w) $z->dienstSpeichern(['wann' => $w, 'von' => '9:00', 'bis' => '21:00', 'praxis' => $k]);
+    $id = $z->ereignisSpeichern(['art' => 'urlaub', 'titel' => 'Weihnachtsurlaub', 'von' => '2026-12-23', 'bis' => '2027-01-03']);
+    [$b] = admin_browser($env);
+    $s = $b->get('/verwaltung/zeiten?ansicht=dienst')->body;
+    check(str_contains($s, 'name="jaehrlich" value="1"> Jedes Jahr wiederholen') && str_contains($s, '<div class="zt-nur-datum">') && str_contains($s, 'In Bayern haben die Bereitschaftspraxen am 24.12. und 31.12. meist Feiertagszeiten (116117.de)')
+        && !str_contains($s, 'wie ein Feiertag'), 'Haken „Jedes Jahr wiederholen“, Vorgabe aus');
+    $r = $b->post('/verwaltung/zeiten', ['aktion' => 'dienst', 'wann' => 'datum', 'datum' => '2026-12-24', 'jaehrlich' => '1', 'von' => '09:00', 'bis' => '21:00', 'praxis' => $k]);
+    $d = array_values(array_filter($z->dienste(), fn($x) => $x['jaehrlich']))[0]['id'];
+    check($r->status === 303 && str_contains($b->follow()->body, '<td>jedes Jahr am 24.12.</td>') && str_contains($b->get('/verwaltung/zeiten?ansicht=dienst&d=' . $d)->body, 'name="jaehrlich" value="1" checked'), 'gespeichert, in der Liste und im Formular');
+    $r = $b->post('/verwaltung/zeiten', ['aktion' => 'dienst', 'wann' => 'datum', 'datum' => '', 'jaehrlich' => '1', 'von' => '09:00', 'bis' => '21:00', 'praxis' => $k]);
+    check($r->status === 422 && str_contains($r->body, 'name="jaehrlich" value="1" checked'), 'Haken bleibt nach einem Fehler');
+    $z->dienstLoeschen($d);
+    $zeile = '<strong>Bereitschaftsdienst</strong><ul><li>Am Wochenende und an Feiertagen: Bereitschaftspraxis Musterstadt, 9–21 Uhr</li>';
+    $s = $b->get('/verwaltung/zeiten')->body;
+    check(str_contains($s, $zeile) && str_contains($s, '0 von 6 Praxistagen vertreten'), 'Karte: Dienst gezeigt, Praxistage zählen wie bisher');
+    foreach (['?ansicht=vertretung', '?ansicht=urlaube'] as $q) check(str_contains($b->get('/verwaltung/zeiten' . $q)->body, $zeile), 'Dienst auf ' . $q);
+    $s = $b->get('/verwaltung/zeiten?von=2027-01-15&bis=2027-01-18')->body;
+    check(str_contains($s, '<strong>Bereitschaftsdienst</strong><ul><li>Am Wochenende: Bereitschaftspraxis Musterstadt, 9–21 Uhr</li>'), 'Auswahl im Jahreskalender');
+    Zeiten::$heute = null;
+}
+
 run_tests();

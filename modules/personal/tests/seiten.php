@@ -26,7 +26,7 @@ function aufruf(string $dir, string $uri, string $wer, string $rechte, string $r
         . ' $GLOBALS["pe_test_modul"] = new PraxisherzModul("personal", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . "\n#ORT=" . ($GLOBALS["pe_ort"] ?? ""); });'
         . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $env = ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_PERSONAL_AUSTAUSCH' => "$dir/austausch", 'PATH' => '/usr/bin:/bin'] + (isset($GLOBALS['jetzt']) ? ['PRAXISHERZ_PERSONAL_JETZT' => (string)$GLOBALS['jetzt']] : []);
+    $env = ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_PERSONAL_AUSTAUSCH' => "$dir/austausch", 'PRAXISHERZ_PERSONAL_AUSTAUSCH_HOMEPAGE' => "$dir/homepage_personal", 'PATH' => '/usr/bin:/bin'] + (isset($GLOBALS['jetzt']) ? ['PRAXISHERZ_PERSONAL_JETZT' => (string)$GLOBALS['jetzt']] : []);
     $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
@@ -1224,12 +1224,13 @@ check(str_contains(aufruf($dir, $bw, 'ben', 'eigenes,akte'), '#CODE=200') && !st
 $o = aufruf($dir, '/personal/team', 'ben', 'eigenes,bewerbungen');
 check(str_contains($o, '#CODE=200') && str_contains($o, 'Stelle ausschreiben') && !str_contains($o, 'Neue Akte anlegen'), 'nur Recht „Bewerbungen“: gleich die Bewerbungen');
 $bwPost = static fn(array $f) => aufruf($dir, $bw, 'ben', 'eigenes,bewerbungen', 'mitarbeiter', ['praxisherz-csrf' => str_repeat('b', 64)] + $f);
-$o = aufruf($dir, $bw . '&st=neu&vorlage=mfa', 'ben', 'eigenes,bewerbungen');
+$hpS = '/personal/team?ansicht=homepage';
+$o = aufruf($dir, $hpS . '&w=neu&vorlage=mfa', 'ben', 'eigenes,bewerbungen');
 check(str_contains($o, 'Medizinische Fachangestellte (m/w/d)') && str_contains($o, 'name="aufgaben"'), 'Stelle aus Vorlage');
-$o = $bwPost(['aktion' => 'stelle', 'id' => '0', 'titel' => 'Medizinische Fachangestellte (m/w/d)', 'art' => 'mfa', 'umfang' => 'teil', 'text' => 'Wir suchen Verstärkung.', 'aufgaben' => "Empfang\nLabor"]);
+$o = $bwPost(['aktion' => 'stelle', 'id' => '0', 'titel' => 'Medizinische Fachangestellte (m/w/d)', 'art' => 'mfa', 'umfang' => 'teil', 'online' => '1', 'text' => 'Wir suchen Verstärkung.', 'aufgaben' => "Empfang\nLabor"]);
 $sid = (int)db($dir)->query('SELECT MAX(id) FROM stellen')->fetchColumn();
-check($sid > 0 && str_contains(ort($o), 'st=' . $sid) && str_contains(ort($o), 'info='), 'Stelle gespeichert: ' . ort($o));
-$o = aufruf($dir, $bw . '&st=' . $sid, 'ben', 'eigenes,bewerbungen');
+check($sid > 0 && str_contains(ort($o), 'ansicht=homepage&w=s' . $sid) && str_contains(ort($o), 'info='), 'Stelle gespeichert: ' . ort($o));
+$o = aufruf($dir, $hpS . '&w=s' . $sid, 'ben', 'eigenes,bewerbungen');
 check(str_contains($o, 'data-pe-kopiertext') && str_contains($o, '- Empfang'), 'Text für Stellenbörsen zum Kopieren');
 $o = $bwPost(['aktion' => 'bewerbung-neu', 'stelle' => (string)$sid, 'vorname' => 'Lina', 'nachname' => 'Beispiel', 'email' => 'lina@example.org', 'quelle' => 'post']);
 $bid = (int)db($dir)->query('SELECT MAX(id) FROM bewerbungen')->fetchColumn();
@@ -1250,5 +1251,70 @@ $akte = (int)db($dir)->query("SELECT akte FROM bewerbungen WHERE id = $bid")->fe
 check($akte > 0 && str_contains(ort($o), 'id=' . $akte) && (int)db($dir)->query("SELECT COUNT(*) FROM dokumente WHERE mitarbeiter = $akte")->fetchColumn() === 1, 'eingestellt: Akte mit Unterlage');
 check(str_contains($bwPost(['aktion' => 'stelle-loeschen', 'id' => (string)$sid]), 'Archiv'), 'Stelle mit Bewerbung nicht löschbar');
 check(str_contains(ort($bwPost(['aktion' => 'stelle-archiv', 'id' => (string)$sid, 'archiv' => '1'])), 'info=') && (int)db($dir)->query("SELECT archiv FROM stellen WHERE id = $sid")->fetchColumn() === 1, 'Stelle im Archiv');
+
+// ---- Team → Homepage: Texte, E-Mails, Wochen, Vorlagen, Verdacht (Entwurf C) ----
+mkdir("$dir/homepage_personal", 0770);
+$hpPost = static fn(array $f, string $rechte = 'eigenes,akte', string $q = '&w=famulatur') => aufruf($dir, $hpS . $q, 'ben', $rechte, 'mitarbeiter', ['praxisherz-csrf' => str_repeat('b', 64)] + $f);
+$stand = static fn(): array => json_decode((string)file_get_contents("$dir/homepage_personal/stellen.json"), true);
+$o = aufruf($dir, $hpS, 'ben', 'eigenes,akte');
+check(str_contains($o, 'Auf der Homepage') && str_contains($o, 'data-vs="text"') && str_contains($o, 'name="knopf"') && str_contains($o, '>Wochen</a>') && !str_contains($o, 'Stelle ausschreiben') && str_contains($o, '/homepage/einrichtung#texte-stellen'), 'mit „akte“ nur die Lehrplätze');
+$o = aufruf($dir, $hpS . '&w=famulatur', 'ben', 'eigenes,bewerbungen');
+check(!str_contains($o, 'Blockpraktikum') && str_contains($o, 'Stelle ausschreiben'), 'mit „bewerbungen“ nur die Stellen');
+check(!str_contains(aufruf($dir, $hpS, 'ben', 'eigenes,zeiten'), 'pe-hpl'), 'ohne beide Rechte keine Seite');
+check(str_contains(ort($hpPost(['aktion' => 'hp-platz-an', 'id' => 'famulatur', 'an' => '1'])), 'w=famulatur') && array_column($stand()['lehre']['plaetze'], 'art') === ['famulatur'] && $stand()['lehre']['wochen'] !== [], 'Schalter: Famulatur auf der Homepage');
+check(str_contains(urldecode(ort($hpPost(['aktion' => 'hp-platz-an', 'id' => 'pj', 'an' => '1'], 'eigenes,bewerbungen'))), 'fehlt Ihnen das Recht'), 'Lehrplatz nur mit „akte“');
+check(str_contains(urldecode(ort($hpPost(['aktion' => 'hp-platz', 'platz' => 'famulatur', 'text' => 'Noch nicht', 'knopf' => 'x', 'behalten' => '1', 'vorlage_name' => '']))), 'Name der Vorlage') && $stand()['lehre']['plaetze'][0]['text'] !== 'Noch nicht'
+    && str_contains(urldecode(ort($hpPost(['aktion' => 'hp-mail', 'mail' => 'lehr_eingang', 'betreff' => 'Noch nicht', 'text' => 'x', 'behalten' => '1']))), 'Name der Vorlage') && db($dir)->query("SELECT COUNT(*) FROM einstellungen WHERE wert = 'Noch nicht'")->fetchColumn() == 0, 'ohne Namen der Vorlage wird nichts gespeichert');
+$hpPost(['aktion' => 'hp-platz', 'platz' => 'famulatur', 'text' => 'Kommen Sie <b>zu uns</b>.', 'knopf' => 'Jetzt bewerben', 'vorlage_name' => 'Sommer']);
+$o = aufruf($dir, $hpS . '&w=famulatur', 'ben', 'eigenes,akte');
+check($stand()['lehre']['plaetze'][0]['knopf'] === 'Jetzt bewerben' && str_contains($o, 'Kommen Sie &lt;b&gt;zu uns&lt;/b&gt;.') && !str_contains($o, '<b>zu uns') && str_contains($o, '>Sommer</option>') && str_contains($o, 'nächste freie Woche ab'), 'Text, Vorschau und eigene Vorlage');
+$vid = (int)db($dir)->query('SELECT id FROM textvorlagen')->fetchColumn();
+check(str_contains(urldecode(ort($hpPost(['aktion' => 'hp-vorlage-weg', 'id' => (string)$vid], 'eigenes,bewerbungen'))), 'fehlt Ihnen das Recht'), 'fremde Vorlage nicht löschbar');
+$hpPost(['aktion' => 'hp-vorlage-name', 'id' => (string)$vid, 'name' => 'Winter']);
+check(db($dir)->query('SELECT name FROM textvorlagen')->fetchColumn() === 'Winter', 'Vorlage umbenannt');
+$hpPost(['aktion' => 'hp-vorlage-weg', 'id' => (string)$vid]);
+check((int)db($dir)->query('SELECT COUNT(*) FROM textvorlagen')->fetchColumn() === 0, 'Vorlage gelöscht');
+$o = aufruf($dir, $hpS . '&w=famulatur&r=mails', 'ben', 'eigenes,akte');
+check(str_contains($o, 'Ihre Bewerbung: Famulatur') && str_contains($o, 'name="auto" value="1" checked') && str_contains($o, '>Zusage</a>'), 'E-Mails des Lehrplatzes mit Vorschau');
+$o = ort($hpPost(['aktion' => 'hp-mail', 'mail' => 'lehr_eingang', 'betreff' => 'Danke', 'text' => 'Hallo {vorname}.'], 'eigenes,akte', '&w=famulatur&r=mails'));
+check(str_contains($o, 'r=mails') && str_contains(aufruf($dir, $hpS . '&w=famulatur&r=mails', 'ben', 'eigenes,akte'), 'Hallo Lena.') && !str_contains(aufruf($dir, $hpS . '&w=famulatur&r=mails', 'ben', 'eigenes,akte'), 'value="1" checked'), 'E-Mail und Schalter gespeichert');
+check(str_contains(urldecode(ort($hpPost(['aktion' => 'hp-mail', 'mail' => 'absage', 'betreff' => 'x', 'text' => 'y']))), 'fehlt Ihnen das Recht') && str_contains(urldecode(ort($hpPost(['aktion' => 'hp-mail', 'mail' => 'quatsch', 'betreff' => 'x', 'text' => 'y']))), 'fehlt Ihnen das Recht'), 'E-Mails der Stellen nur mit „bewerbungen“');
+$o = aufruf($dir, $hpS . '&w=famulatur&r=wochen', 'ben', 'eigenes,akte');
+check(str_contains($o, 'class="pe-wochen"') && str_contains($o, 'name="lehr_max"') && str_contains($o, 'name="heim" value="famulatur"') && str_contains($o, 'Umbau'), 'Wochen mit Sperren und Höchstzahl');
+$frueher = $stand()['lehre']['wochen'][0];
+$o = ort($hpPost(['aktion' => 'lehr-sperre', 'heim' => 'famulatur', 'von' => $frueher, 'bis' => $frueher, 'grund' => 'Inventur']));
+check(str_contains($o, 'ansicht=homepage') && str_contains($o, 'r=wochen') && str_contains(aufruf($dir, $hpS . '&w=famulatur&r=wochen', 'ben', 'eigenes,akte'), 'Inventur') && $stand()['lehre']['wochen'][0] !== $frueher, 'Sperre von hier, Homepage gleich aktuell: ' . $o);
+// Bewerbungen von der Homepage: eine echte, zwei auffällige
+@mkdir("$dir/homepage_personal/bewerbung", 0770);
+foreach (['aaaaaaaaaaaaaaaa' => ['platz' => 'famulatur', 'vorname' => 'Lena', 'nachname' => 'Muster', 'email' => 'lena@example.org', 'uni' => 'Universität Musterstadt', 'famulatur' => 3, 'ziele' => 'Ultraschall <üben>', 'wochen' => [$stand()['lehre']['wochen'][20]]],
+    'bbbbbbbbbbbbbbbb' => ['platz' => 'block', 'vorname' => 'Max', 'nachname' => 'Angebot', 'nachricht' => 'www.example.org'], 'cccccccccccccccc' => ['stelle' => 0, 'vorname' => 'Eva', 'nachname' => 'Reklame', 'nachricht' => 'Bitcoin für alle']] as $kn => $f)
+    file_put_contents("$dir/homepage_personal/bewerbung/$kn.json", json_encode(['format' => 1, 'kennung' => $kn] + $f));
+$o = aufruf($dir, $lp, 'ben', 'eigenes,akte');
+check(str_contains($o, 'Lena Muster') && !str_contains($o, 'Max Angebot') && str_contains($o, '>Verdacht <span class="n">1</span>'), 'Lehrbewerbung übernommen, Verdacht getrennt');
+$lena = (int)db($dir)->query("SELECT id FROM lehr_personen WHERE vorname = 'Lena'")->fetchColumn();
+$o = aufruf($dir, $lp . '&p=' . $lena, 'ben', 'eigenes,akte');
+check(str_contains($o, '3. Famulatur') && str_contains($o, 'Ultraschall &lt;üben&gt;') && str_contains($o, 'über die Homepage'), 'Karte zeigt Famulatur, Ziele und Herkunft');
+$o = aufruf($dir, $lp . '&p=' . $lena . '&aendern=1', 'ben', 'eigenes,akte');
+check(str_contains($o, '<option value="3" selected>3. Famulatur') && str_contains($o, 'name="ziele"'), 'beides änderbar');
+$o = aufruf($dir, $hpS . '&w=verdacht', 'ben', 'eigenes,akte');
+check(str_contains($o, 'Max Angebot') && str_contains($o, 'Internetadresse') && !str_contains($o, 'Eva Reklame') && str_contains($o, 'Ist echt') && str_contains($o, 'von selbst gelöscht'), 'Verdacht der Lehrpraxis');
+$veva = (int)db($dir)->query("SELECT id FROM verdacht WHERE platz = ''")->fetchColumn();
+$vmax = (int)db($dir)->query("SELECT id FROM verdacht WHERE platz = 'block'")->fetchColumn();
+check(str_contains(urldecode(ort($hpPost(['aktion' => 'verdacht-weg', 'id' => (string)$veva], 'eigenes,akte', '&w=verdacht'))), 'fehlt Ihnen das Recht'), 'Verdacht zu Stellen braucht „bewerbungen“');
+$hpPost(['aktion' => 'verdacht-weg', 'id' => (string)$veva], 'eigenes,bewerbungen', '&w=verdacht');
+$hpPost(['aktion' => 'verdacht-echt', 'id' => (string)$vmax], 'eigenes,akte', '&w=verdacht');
+check((int)db($dir)->query('SELECT COUNT(*) FROM verdacht')->fetchColumn() === 0 && (int)db($dir)->query("SELECT COUNT(*) FROM lehr_personen WHERE vorname = 'Max' AND offen = 1")->fetchColumn() === 1
+    && (int)db($dir)->query("SELECT COUNT(*) FROM bewerbungen WHERE vorname = 'Eva'")->fetchColumn() === 0, 'gelöscht bzw. übernommen');
+
+// Bewerbung ohne Zeitraum: Zusage geht erst mit Zeitraum hinaus; doppelt angefragte Woche ist an der Person zu sehen
+$max = (int)db($dir)->query("SELECT id FROM lehr_personen WHERE vorname = 'Max' AND offen = 1")->fetchColumn();
+db($dir)->exec("UPDATE lehr_personen SET email = 'max@example.org' WHERE id = $max");
+$o = aufruf($dir, $lp . '&zusage=' . $max, 'ben', 'eigenes,akte');
+check(str_contains($o, 'Es ist noch kein Zeitraum eingetragen') && str_contains($o, 'Wird ohne Zusage am'), 'Zusage ohne Zeitraum: Hinweis und Löschfrist');
+$o = ort($hpPost(['aktion' => 'lehr-zusage', 'id' => (string)$max, 'betreff' => 'Zusage', 'text' => 'Ihr Zeitraum: (Zeitraum bitte eintragen)']));
+check(str_contains(urldecode($o), 'zuerst den Zeitraum') && str_contains($o, 'zusage=' . $max) && (int)db($dir)->query('SELECT zusage FROM lehr_personen WHERE id = ' . $max)->fetchColumn() === 0, 'Zusage ohne Zeitraum nicht verschickt: ' . $o);
+$z = db($dir)->query("SELECT von, bis FROM lehr_zeiten WHERE person = $lena")->fetch(PDO::FETCH_ASSOC);
+db($dir)->exec("INSERT INTO lehr_zeiten (person, von, bis, status) VALUES ($max, '{$z['von']}', '{$z['bis']}', 'anfrage')");
+check(str_contains(aufruf($dir, $lp . '&p=' . $lena, 'ben', 'eigenes,akte'), 'Für diese Zeit liegt schon eine Anfrage vor.'), 'doppelt angefragte Woche: Hinweis an der Person');
 
 echo "personal: Seiten in Ordnung\n";

@@ -126,7 +126,7 @@ Verbindungen. Ändert der Admin etwas, wird die Datei neu geschrieben; Module le
 | `postfaecher` (core_api 15) | `faecher`: Liste je Postfach zum Empfangen: `id` (8 Hex), `art` (`email`/`kim`), `an`, `name`, `adresse`, `protokoll` (`imap`/`pop3`), `host`, `port`, `sicher` (`tls`/`starttls`/`ohne`), `abdruck` (bestätigtes Zertifikat), `nutzer`, `passwort`, `ordner`, `alles` (vorhandene Nachrichten mit holen); bei KIM dazu `fachdienst`, `mandant`, `client`, `platz`, `smtp_port`, `smtp_fachdienst`. Umgang mit den Nachrichten und Merklisten führt das Modul selbst, je `id` |
 | `ablage` | `ausgang` (Ordner für Aufträge), `ziele` (Liste mit `id` und `name`, **ohne** Zugangsdaten) |
 | `texte` (core_api 18) | Texte aus Praxis → Texte und Signatur, siehe „Texte und Signatur“; ohne Geheimnisse und Patientendaten |
-| `zeiten` | Öffnungszeiten aus Praxis → Öffnungszeiten (keine Geheimnisse): `format` (1), `stand` (Prüfsumme, ändert sich mit jedem Inhalt), `feiertage` (`von`, `bis`, `tage` mit `datum`/`name`: alle gewählten Feiertage vom Vorjahr bis zwei Jahre voraus, auch vergangene und solche in einer Schließung), `praxis`, `woche` (`sprech`/`telefon` je Tag `mo`…`so` als Liste „08:00-12:00“; Telefonzeiten schon aufgelöst), `ereignisse` (kommende Schließungen, Sonderöffnungen und gewählte Feiertage der nächsten drei Jahre: `id`, `art` = `urlaub`/`fortbildung`/`geschlossen`/`sonder`/`feiertag`, `titel`, `von`, `bis`, `zeiten`, `homepage`, `telefon`, `google` (soll dort erscheinen), `personal` (true = Praxisurlaub: das Modul Personal trägt den Zeitraum bei allen Mitarbeitern als Urlaub ein; nur Art `urlaub`, ganztags), `satz` (Text für die Homepage), `hinweis`, `ansage` (Text zum Vorlesen), `vertretung` (Liste mit `von`, `bis`, `praxen` mit `name`, `strasse`, `ort`, `telefon`, `zusatz`)), `praxen` (alle Vertretungspraxen aus Praxis → Öffnungszeiten mit `id`, `name`, `strasse`, `ort`, `telefon`, `zusatz`; Module pflegen keine eigene Liste; E-Mail, Fax und HZV gehen nicht mit), `vertreten` (seit Basis 0.22.0-beta.374: Zeiträume ab heute, in denen wir andere Praxen vertreten – `von`, `bis`, `praxis` = Name; unsere Praxis ist dabei geöffnet). Die Basis schreibt die Datei nach jeder Änderung und spätestens beim nächsten Öffnen der Seite an einem neuen Tag neu; Module vergleichen `stand` und reagieren z. B. mit einer `.path`-Einheit auf die Datei |
+| `zeiten` | Öffnungszeiten aus Praxis → Öffnungszeiten (keine Geheimnisse): `format` (1), `stand` (Prüfsumme, ändert sich mit jedem Inhalt), `feiertage` (`von`, `bis`, `tage` mit `datum`/`name`, `dienst` = false, wenn der Bereitschaftsdienst dort wie an einem Wochentag läuft (Rosenmontag, Brückentage): alle gewählten Feiertage vom Vorjahr bis zwei Jahre voraus, auch vergangene und solche in einer Schließung), `praxis`, `woche` (`sprech`/`telefon` je Tag `mo`…`so` als Liste „08:00-12:00“; Telefonzeiten schon aufgelöst), `ereignisse` (kommende Schließungen, Sonderöffnungen und gewählte Feiertage der nächsten drei Jahre: `id`, `art` = `urlaub`/`fortbildung`/`geschlossen`/`sonder`/`feiertag`, `titel`, `von`, `bis`, `zeiten`, `homepage`, `telefon`, `google` (soll dort erscheinen), `personal` (true = Praxisurlaub: das Modul Personal trägt den Zeitraum bei allen Mitarbeitern als Urlaub ein; nur Art `urlaub`, ganztags), `satz` (Text für die Homepage), `hinweis`, `ansage` (Text zum Vorlesen), `vertretung` (Liste mit `von`, `bis`, `praxen` mit `name`, `strasse`, `ort`, `telefon`, `zusatz`), `bereitschaft` (Bereitschaftsdienst an den Wochenenden und Feiertagen einer ganztägigen Schließung, von der Basis fertig ausgerechnet, chronologisch, leer ohne eingetragenen Dienst: Liste mit `wann` = „Am Wochenende und an Feiertagen“, `zeit` = „9–21 Uhr“, `praxis` = Kennung aus `praxen`; bewusst nicht unter `vertretung`; eine Praxis, die dort schon als Vertretung steht und jeden Dienst des Zeitraums hat, fehlt hier; `ansage` nennt ihn schon; ältere Basis: Feld fehlt)), `dienste` (Bereitschaftsdienst: `wann` = `mo`…`so`/`feiertag`/`datum`, `datum`, `von`, `bis` (vor `von` = bis zum Folgetag), `praxis` = Kennung; je Tag gilt Datum vor Feiertag vor Wochentag, ohne Eintrag `feiertag` der Wochentag; Einträge mit „Jedes Jahr wiederholen“ stehen für dieses und die nächsten zwei Jahre fertig mit Datum in der Liste; der 24.12. und der 31.12. zählen für Module nie als Feiertag – gilt dort in Bayern der Feiertagsdienst, stehen auch sie mit Datum in der Liste), `notdienst` (Hinweistext), `praxen` (alle Vertretungspraxen aus Praxis → Öffnungszeiten mit `id`, `name`, `strasse`, `ort`, `telefon`, `zusatz`; Module pflegen keine eigene Liste; E-Mail, Fax und HZV gehen nicht mit), `vertreten` (seit Basis 0.22.0-beta.374: Zeiträume ab heute, in denen wir andere Praxen vertreten – `von`, `bis`, `praxis` = Name; unsere Praxis ist dabei geöffnet). Die Basis schreibt die Datei nach jeder Änderung und einmal am Tag bzw. nach einem Update mit geändertem Aufbau (`Zeiten::FASSUNG`) beim ersten Seitenaufruf neu; Module vergleichen `stand` und reagieren z. B. mit einer `.path`-Einheit auf die Datei |
 
 ```php
 $fhir = $k->verbindung('t2med');      // null, wenn nicht eingerichtet
@@ -489,6 +489,67 @@ Jede SMS trägt `sendung` (32 Hex-Zeichen): Kommt dieselbe Sendung noch einmal, 
 einem Schritt, bleibt der Schritt trotzdem erfolgreich. Ein Schritt darf eine Zuordnung
 mit `rueckgaengig` {aktion, kennung, sekunden} zurückgeben; die Karte zeigt dann „Rückgängig“ und schickt `aktion` mit `kennung` an dieselbe Route. Nach einem Anruf aus der Karte meldet sie das Ereignis `ph-angerufen` (Dokumente vermerkt damit das Telefonat).
 
+Die Angaben aus dem Verzeichnis (Einwilligungen für E-Mail, SMS und Erinnerungen, „Privat“, „Daten geprüft …“) zeichnet die Karte selbst; hat der Patient SMS abgelehnt, fragt sie vor dem Senden nach.
+
+### Übersicht des Patienten (Praxis → Verzeichnis)
+
+`/verwaltung/patienten?id=<Kennung>&ansicht=uebersicht` zeigt die Patientenkarte, „Noch offen“, „Zuletzt“ und „Notiz oder Aufgabe“. Sie fragt dieselbe Route wie die Karte, je Modul einmal, mit
+`"umfang": "uebersicht"`. Die Basis liest und speichert davon nichts; die Antworten stehen nur im Speicher der Seite. Freiwillig liefert das Modul dazu über `uebersicht` zwei Listen:
+
+```php
+PraxisherzKarte::beantworten($k, $zeilen, mehrzahl: 'Untersuchungen', uebersicht: static fn(array $patient): array => ['offen' => [...], 'verlauf' => [...]]);
+PraxisherzKarte::eintrag($zeit, 'Sono Abdomen', ['text' => 'von Carla', 'stand' => 'Befund fehlt', 'stufe' => 'warn', 'symbol' => 'sono-abdomen', 'link' => $adresse, 'bereich' => 'Sono']);
+```
+
+- `offen` höchstens 20, `verlauf` höchstens 60 Zeilen, neueste zuerst. `stufe`: '' grau, `warn` gelb, `info` blau, `ok` grün, `err` rot. `bereich` = Filterblase über „Zuletzt“ (leer = `mehrzahl`).
+  `link` nur in das eigene Modul und ohne Angaben zum Patienten; leer, wenn es den Vorgang nicht mehr gibt.
+- **Nur Art, Datum, Stand und wer** – keine Befundtexte, Diagnosen, Betreffzeilen. Zugehörigkeit nur über `PraxisherzKarte::passt`, Rechte prüft das Modul. Ziel unter 100 ms: gezielt fragen, nicht alles entschlüsseln.
+- Es liefern: Telefon, Sono, Dokumente, Fragebogen, Signatur (je `src/Uebersicht.php`) und Kasse (`src/PatientUebersicht.php`). Module ohne diese Felder: Die Übersicht nimmt die Zeilen der Karte als „Noch offen“. Ein Modul übergibt `uebersicht` nur, wenn `defined('PraxisherzKarte::MAX_VERLAUF')` (ältere Basis).
+- Telefon zusätzlich: `aufgabe` {ziele [{id, name, art ich|platz|arzt|person}], tage [{tag, text}], ab, bis, max} für das Formular, Schritte `aufgabe` {text, fuer, wann, sendung} und `aufgabe-zurueck` {kennung};
+  `anruf` ({text, wo} oder `null`), alle drei Sekunden einzeln mit `"nur": "anruf"` (Parameter `nur` von `beantworten`). Nach einem Schritt mit `umfang` kommen beide Listen frisch mit.
+- **Notizzettel** gehören der Basis (Verzeichnis, Tabelle `notizen`): `POST /patienten/karte` mit `aktion` `notiz` {text, sendung} bzw. `notiz-weg` {kennung}. Die Antwort nennt im Feld `verzeichnis` `notizen` und
+  `uebersicht` (Adresse); beides zeigt die Karte in jedem Modul, nur mit dem Recht auf das Verzeichnis.
+
+### „Daten prüfen“ (Tablet und Unterschriftenpad)
+
+Der Patient bestätigt am Gerät Handynummer und E-Mail, wählt bei „Privat“ den Weg der Rechnungen und beantwortet die noch offenen Einwilligungen. Den Knopf zeichnet die
+Karte; das Modul liefert über den Parameter `pruefen` von `PraxisherzKarte::beantworten` das Feld `pruefen` (`null` = gerade kein Gerät eingerichtet):
+
+```php
+PraxisherzKarte::beantworten($k, $zeilen, aktionen: ['pruefen' => fn($patient, $in) => …, 'pruefen-weg' => …, 'pruefen-uebernehmen' => …, 'pruefen-verwerfen' => …],
+    pruefen: static fn(array $patient): ?array => ['ziele' => [['id' => 'tablet:Ab12', 'name' => 'iPad Anmeldung', 'bereit' => true]], 'laeuft' => null, 'vergleich' => null]);
+```
+
+| Feld | Inhalt |
+|---|---|
+| `ziele` | Geräte des Moduls: `id` = `tablet:<Kennung>` (Fragebogen) bzw. `pad:<Kennung>` (Signatur), Kennung `[A-Za-z0-9_-]{1,40}`; `name`; `bereit` (`false` = Auswahl nennt nur den Grund); `hinweis` (kurzer Grund, z. B. „Briefkasten aktualisieren“) |
+| `laeuft` | `null` oder `{wo, kennung}`: Der Auftrag dieses Patienten liegt am Gerät `wo` (mit Zusatz, wenn es sich nicht meldet). Solange das so ist, fragt die Karte alle vier Sekunden leise nach. `fertig: true` = der Patient ist fertig, seine Antwort aber noch nicht gemeldet: kein „Abbrechen“ mehr |
+| `ende` | freiwillig, `{text, zeit}`: Die letzte Prüfung dieses Patienten endete ohne Antwort (am Gerät abgebrochen, Zeit abgelaufen). Die Karte zeigt den Satz, solange nichts läuft und seit `zeit` nicht geprüft wurde; das Modul nennt es höchstens zwei Stunden |
+| `vergleich` | `null` oder `{kennung, zeilen: [{was, bisher, neu}]}` aus `PraxisherzDaten::vergleich`; bleibt, bis jemand „Übernehmen“ oder „Verwerfen“ drückt |
+
+Schritte an derselben Route: `pruefen` {ziel}, `pruefen-weg` {kennung}, `pruefen-uebernehmen` {kennung}, `pruefen-verwerfen` {kennung}. Die Antwort enthält den neuen Stand (`pruefen`) von selbst.
+Die Nachfrage kommt mit `"nur": "pruefen"`; `beantworten` antwortet dann nur mit diesem Feld. Feld und Schritte gibt es **nur mit dem Recht auf das Verzeichnis** (`$k->darfPatienten()`);
+das prüft `beantworten`. Kennungen muss das Modul gegen `$patient` prüfen.
+
+Eine schon gegebene Antwort darf nie verloren gehen: Vor `pruefen-weg` und vor einem neuen `pruefen` holt das Modul Fertiges ab und sagt dann in der Meldung, dass der Patient schon fertig war. Liegt am Gerät
+noch der Auftrag eines anderen Patienten, lehnt `pruefen` ab. Den `vergleich` rechnet das Modul bei jeder Nachfrage frisch; ein alter bleibt, bis die neue Antwort da ist.
+Weil Basis und Module getrennt aktualisiert werden, gibt ein Modul den benannten Parameter `pruefen` nur mit, wenn es `PraxisherzDaten` gibt.
+
+Wortlaut und Regeln stehen einmal in `PraxisherzDaten` (Modulhilfe):
+
+| Methode | Zweck |
+|---|---|
+| `auftrag($patient): ?array` | Was das Gerät zeigt; `null` = kein sicherer Treffer. `patient`, `name`, `gruss`, `titel`, `handy`, `handy_anzeige`, `email`, `fragen` (`email`, `sms`, `erinnerung` => Wortlaut, nur offene, **nie vorwählen**), `email_stand` ja/nein/offen, `rechnung` (`null` oder `{wert, wahl}`, nur bei „Privat“, `wert` vorbelegen), `unterschrift` (Fragen offen), `alles_da`, `knopf` „Alles stimmt“/„Fertig“, `hinweis` |
+| `pruefen($auftrag, $roh): array` | `{antwort: {handy, email, fragen, rechnung}, fehler: {feld: Hinweis}}`; leer = unverändert bzw. unbeantwortet |
+| `rechnungHinweis($auftrag, $antwort): string` | kurzer Hinweis bei „per E-Mail“ ohne Adresse oder mit „Nein“; erzwingt nichts |
+| `vergleich($auftrag, $antwort): array` | geänderte Angaben als Zeilen; `$auftrag` frisch holen |
+| `meldung($auftrag, $antwort, $unterschrieben, $wer, $zeit): array` | gleich nach der Antwort melden: `geprueft` und die Antworten („ja“ nur mit Unterschrift, „nein“ immer); `$zeit` = wann der Patient geantwortet hat |
+| `meldungAenderungen($auftrag, $antwort, $wer): ?array` | bei „Übernehmen“ melden: nur Handy, E-Mail, Rechnungsweg |
+| `geraeteMelden($k, $geraete): bool` | Geräteliste für Einrichtung → Arbeitsplätze → PCs |
+
+`auftrag` enthält Patientendaten: im Modul nur verschlüsselt aufbewahren, nie in Adresse oder Protokoll. Offen ist eine Frage, solange weder ein schriftliches „ja“ noch ein „nein“ vorliegt;
+nur mündlich Bestätigtes wird also noch einmal gefragt. Die Meldungen übernimmt die Basis einen Augenblick später: Nach „Übernehmen“ muss das Modul seinen `vergleich` selbst vergessen.
+
 ## Verschlüsselung der Fragebogen-Antworten (Praxisserver ↔ Briefkasten ↔ Browser)
 
 - **Fassung 1 (bisher, Ersatzverfahren):** Schlüssel der Einladung = SPKI P-256 (91 Byte). Paket `{v:1, epk (65 Byte, unkomprimiert), iv (12), ct}`;
@@ -556,17 +617,19 @@ Einzige Art bisher: `anruf` (Modul Telefon, `lib/telefon-ereignisse`):
  "patienten": [{"nummer": "4711", "name": "Mustermann, Max", "geburtsdatum": "1960-02-01"}]}
 ```
 
-- `patienten`: 1 bis 3 Einträge (`Arbeitsplaetze::ANRUF_MAX`), `nummer` = Patientennummer in T2med (ohne führende 0), `name` höchstens 60 Zeichen,
+- `patienten`: 1 bis 3 Einträge (`Arbeitsplaetze::ANRUF_MAX`), `nummer` = Patientennummer in T2med (ohne führende 0; leer nur mit `oeffnen`), `name` höchstens 60 Zeichen,
   `geburtsdatum` leer oder JJJJ-MM-TT. Mehr Treffer oder unbekannte Nummer: keine Datei.
 - `bis` > jetzt und höchstens 1 h nach `zeit`; das Modul löscht die Datei, sobald das Telefon nicht mehr klingelt bzw. aufgelegt ist.
-- Der Agent bekommt `anruf` {kennung, titel, patienten [{text, gdt}]} – den GDT-Satz (6301) baut die Basis, der Agent schreibt ihn nach einem Klick.
+- Freiwillig `"oeffnen": true` und je Patient `rid` (Nummer im Verzeichnis, liest nur das Modul Telefon selbst): Das Fenster zeigt dann auch „In Praxisherz öffnen“ (unten).
+- Der Agent bekommt `anruf` {kennung, titel, patienten [{text, gdt}], praxisherz} (`praxisherz` nur bei `oeffnen`, `gdt` leer ohne Patientennummer) – den GDT-Satz (6301) baut die Basis, der Agent schreibt ihn nach einem Klick.
 
 ## Bereiche und Telefon je PC (Basis ab 0.22.0-beta.432, core_api 14)
 
 Bereiche (Empfang, Labor …) führt die Basis unter Einrichtung → Arbeitsplätze → Bereiche; je PC gibt es dort einen Bereich und ein Telefon
 (`core/php/Bereiche.php`). Module bekommen beides mit dem Kopf `X-Praxisherz-Arbeitsplatz` (auch ohne erkannten PC):
 `$k->bereiche()` = `['liste' => [['id', 'name', 'farbe' 0–20]], 'uebernommen' => bool]` oder null (keine Liste, ältere Basis);
-`$k->arbeitsplatz()` liefert zusätzlich `bereich` (Kennung, 0 = keiner) und `telefon` (Nebenstelle, '' = keines).
+`$k->arbeitsplatz()` liefert zusätzlich `bereich` (Kennung, 0 = keiner), `telefon` (Nebenstelle, '' = keines) und `pruefgeraet`
+(`tablet:<Kennung>` | `pad:<Kennung>`, '' = keines; Auswahl „Daten prüfen an“ je PC, auch ohne Bereiche).
 
 Austausch im Ordner der Verbindung `arbeitsplatz` (atomar ersetzen, kein Verweis, keine Patientendaten):
 
@@ -575,6 +638,8 @@ Austausch im Ordner der Verbindung `arbeitsplatz` (atomar ersetzen, kein Verweis
   Aufgaben nicht löschen. Erst danach (`uebernommen`) übernimmt Aufgaben die Liste der Basis. Neue Bereiche der Basis haben Kennungen ab 1000.
 - `telefon/telefone.json` (Telefon → Basis): `{"format": 1, "telefone": [{"nummer", "name"}], "plaetze": {"<PC>": "<Nebenstelle>"}}` – Auswahl für
   den Reiter „PCs“, `plaetze` einmal übernommen.
+- `fragebogen/pruefgeraete.json`, `signatur/pruefgeraete.json` (Modul → Basis, über `PraxisherzDaten::geraeteMelden`): `{"format": 1, "geraete": [{"id", "name"}]}` –
+  Tablets (`tablet:…`) bzw. Unterschriftenpads (`pad:…`) für die Auswahl „Daten prüfen an“; bei jeder Änderung der Geräte neu schreiben.
 - `tasks/verzeichnis.json` (Basis → Aufgaben, 0644): `{"format": 1, "eintraege": {"<Eintrag>|<Bereich>": {"name", "telefon", "fax", "email", "gruppe"}}}` – feste
   Einträge aus Praxis → Verzeichnis (Lieferanten, Praxen …), **nie Patienten**. So wählt ein Modul Einrichtungen aus, ohne Zugang zum
   Verzeichnis mit den Patienten zu brauchen. Gemerkt wird der Schlüssel; Name und Nummern kommen immer aus der Datei. Neu geschrieben bei der ersten
@@ -586,6 +651,12 @@ Austausch im Ordner der Verbindung `arbeitsplatz` (atomar ersetzen, kein Verweis
   „Akte öffnen“ aus dem Fenster des Agenten. Die Basis macht beim nächsten Abruf dieses PCs einen GDT-Aufruf daraus und löscht die Datei; nach 60 Sekunden
   verfällt sie. Nur das Modul Telefon, nur für Anrufer seiner Tagesliste. Der Agent selbst bekommt nie eine Patientennummer genannt, nur Namen und Kennungen.
 
+Agent ↔ Telefon (`POST /starter/telefon`, Kopf `X-Praxisherz-Weg: tel`): `{"action": "anrufer"}` liefert je Anrufer `akten` (Namen mit Patientennummer, für ältere Agents)
+und `patienten` [{name, t2med, pruef}] – gleiche Stellen wie `akten`, danach Patienten ohne Patientennummer (`t2med: false`). `{"action": "akte", "id", "nr", "pruef"}` öffnet T2med,
+`{"action": "praxisherz", "id", "nr", "pruef"}` (`id` auch die Kennung des klingelnden Anrufs, dann ohne `pruef`) antwortet `{ok, url}`: ein Link `/telefon/anrufer/oeffnen/<Zufallscode>`, 10 Minuten
+gültig (im Pfad, weil die Weiterleitung zur Anmeldung keine Abfrage mitnimmt). `pruef` ist ein Prüfwert je Name: Er bestimmt den Patienten, nicht die Stelle; passt er zu
+keinem mehr (Verzeichnis geändert), lehnt der Server ab. Ältere Agents schicken bei `akte` nur die Stelle. Erst dort, nach der Anmeldung, bestimmt der Server das Ziel: die Übersicht des Patienten; ohne Recht auf das Verzeichnis sein offenes Anliegen.
+
 Die Anrufhinweise (`<Arbeitsplatz-ID>.json`, oben) liegen im selben Ordner; beim Start löscht `telefon-ereignisse` nur Dateien mit `"art": "anruf"`.
 
 ## Stellen und Bewerbungen (Personal ↔ Homepage)
@@ -593,14 +664,64 @@ Die Anrufhinweise (`<Arbeitsplatz-ID>.json`, oben) liegen im selben Ordner; beim
 Austauschordner `homepage_personal` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen).
 Die Hintergrunddienste beider Module tragen ihn in `ReadWritePaths`.
 
-- Personal schreibt `stellen.json`, wenn sich etwas geändert hat: `{"format": 1, "stellen": [{"id": 4, "titel": "…", "art": "mfa|wba|arzt|azubi|sonst",
-  "umfang": "Vollzeit …", "arbeitszeit": ["FULL_TIME", "PART_TIME"], "stunden": "…", "beginn": "JJJJ-MM-TT|", "bis": "JJJJ-MM-TT|", "seit": "JJJJ-MM-TT",
-  "text": "…", "aufgaben": ["…"], "profil": ["…"], "bieten": ["…"], "kontakt": "…"}]}` – nur Stellen mit dem Haken „Auf der Homepage zeigen“,
-  höchstens 20, nie Bewerbungen. Homepage liest nur, prüft jeden Wert und überträgt die Stellen bei einer Änderung an WordPress.
-- Homepage schreibt je abgeholter Bewerbung erst `bewerbung/<16 Hex>-<n>.pdf` (n = 0…2, je höchstens 5 MB, geprüft auf `%PDF-`), zuletzt
-  `bewerbung/<16 Hex>.json`: `{"format": 1, "kennung": "<16 Hex>", "stelle": 4, "vorname": "…", "nachname": "…", "email": "…", "telefon": "…",
-  "nachricht": "…", "dateien": [{"name": "…"}]}` (`stelle` 0 = ohne Stelle). Personal prüft jeden Wert, übernimmt sie (nie doppelt: Kennung in
-  `bewerbungen.extern`), schickt auf Wunsch die Eingangsbestätigung und löscht die Dateien.
+**Hin: `stellen.json` (Personal → Homepage).** Personal schreibt die Datei, wenn sich etwas geändert hat; Homepage liest nur, prüft jeden Wert und
+überträgt bei einer Änderung an WordPress. Nie Namen oder Bewerbungen, belegte Zeiten nur als fehlende Woche.
+
+```json
+{"format": 1,
+ "stellen": [{"id": 4, "titel": "…", "art": "mfa|wba|arzt|azubi|sonst", "umfang": "voll|teil|voll_teil|minijob|ausbildung", "arbeitszeit": ["FULL_TIME", "PART_TIME"], "stunden": "…",
+              "beginn": "JJJJ-MM-TT", "bis": "JJJJ-MM-TT", "seit": "JJJJ-MM-TT", "text": "…", "aufgaben": ["…"], "profil": ["…"], "bieten": ["…"],
+              "kontakt": "…", "knopf": "Bewerbung schicken"}],
+ "lehre": {"plaetze": [{"art": "famulatur", "titel": "Famulatur", "text": "…", "knopf": "Bewerbung schicken", "zeitraum": "wochen"}],
+           "wochen": ["2027-03-01", "2027-03-08"]}}
+```
+
+- `stellen`: nur eingeschaltete und nicht abgelaufene, höchstens 20; `beginn` leer = ab sofort, `bis` leer = offen; Listen eine Zeile je Punkt (höchstens 20).
+- `lehre.plaetze`: nur eingeschaltete Lehrplätze, Reihenfolge und Werte von `art`: `block`, `famulatur`, `pj` (jede höchstens einmal). `text` bis 3000 Zeichen
+  mit `\n`, `knopf` 1–40 Zeichen. Leere Liste = keine Lehrpraxis auf der Homepage. Lehrplätze bekommen kein JobPosting.
+- `lehre.wochen`: Montage freier Wochen (Mo–Fr), aufsteigend, höchstens 60, für alle Lehrplätze gleich; leer, wenn kein Lehrplatz eingeschaltet ist. Die
+  Anzeige lässt Montage weg, die nicht mehr in der Zukunft liegen.
+- `zeitraum`: `wochen` = Auswahl nur aus `lehre.wochen`, in der Zeile „nächste freie Woche ab <erster Montag>“; `text` = freies Feld (höchstens 200 Zeichen),
+  in der Zeile „auf Anfrage“ (PJ immer, die anderen, wenn nichts frei ist).
+
+**Zurück: `bewerbung/` (Homepage → Personal).** Je abgeholter Bewerbung erst die PDFs `bewerbung/<16 Hex>-<n>.pdf` (n = 0…2, je höchstens 5 MB, geprüft
+auf `%PDF-`), zuletzt `bewerbung/<16 Hex>.json` (höchstens 64 KB), für Stellen und Lehrplätze dasselbe Format:
+
+```json
+{"format": 1, "kennung": "<16 Hex>", "platz": "famulatur", "stelle": 0,
+ "vorname": "…", "nachname": "…", "email": "…", "telefon": "…", "nachricht": "…",
+ "uni": "…", "semester": "…", "adresse": "…", "famulatur": 2, "ziele": "…", "wochen": ["2027-03-01"], "zeitraum": "…",
+ "dateien": [{"name": "Lebenslauf.pdf"}]}
+```
+
+| Feld | Bedeutung |
+|---|---|
+| `platz` | `block`, `famulatur`, `pj` = Lehrpraxis; `""` oder fehlend = Bewerbung auf eine Stelle |
+| `stelle` | Zahl aus `stellen[].id`; 0 = ohne Stelle (Initiativbewerbung) und bei Lehrplätzen |
+| `vorname`, `nachname` | Pflicht, je 60 Zeichen; `email` bis 254 (auch ungültig, dann nur als Vermerk), `telefon` bis 40, `nachricht` bis 4000 (Zeilen mit `\n`) |
+| `uni`, `semester`, `adresse` | nur Lehrpraxis: 120, 40 und 200 Zeichen; `uni` Pflicht im Formular, `adresse` mit `\n` |
+| `famulatur` | nur `platz = famulatur`: 1–4 = die wievielte, 5 = weitere; sonst 0 oder weglassen (Zahl, kein Text) |
+| `ziele` | nur Famulatur und Blockpraktikum: persönliche Ziele, freiwillig, höchstens 1000 Zeichen |
+| `wochen` | gewählte Montage (bei `zeitraum = wochen`), sonst `[]`; je Bewerbung höchstens 2 (Blockpraktikum) bzw. 6 (Famulatur), `Lehrpraxis::MAX_WUNSCH`, weitere nur in der Notiz; `zeitraum` = freier Text bis 200 Zeichen, sonst `""` |
+
+| `fach`, `ab` | nur Stellen der Art `wba` und `arzt`, freiwillig: Fachgebiet (80 Zeichen) und gewünschter Beginn als Text (60 Zeichen) |
+| `umfang` | wie `fach`: `voll` oder `teil` |
+| `monate` | nur `wba`: bisherige Weiterbildung in Monaten, Zahl 0–240; dort gibt es auch `ziele` |
+
+Bei Stellen fehlen die Felder der Lehrpraxis und nicht Ausgefülltes; Personal legt `fach`, `monate`, `ab`, `umfang`, `ziele` in `bewerbungen.angaben` ab und schlägt ein Datum in `ab` beim
+Einstellen als Eintritt vor. Personal prüft jeden Wert, übernimmt jede Kennung nur einmal und löscht die Dateien. Lehrbewerbungen
+werden eine Person der Lehrpraxis mit den Wochen als Anfrage; nicht mehr freie Wochen stehen in der Notiz (jede Woche einzeln geprüft), bei ausgeschaltetem Lehrplatz alle.
+Unbestätigte Anfragen der Homepage nehmen keine freie Woche weg. Ohne Zusage löscht Personal sie nach sechs Monaten (abgesagt, im Archiv oder Wunsch verstrichen), nie bearbeitete ohne Zeitraum nach einem Jahr. Danach geht auf Wunsch die Eingangsbestätigung hinaus.
+
+**Keine Internetadressen, Verdacht.** In keinem Textfeld sind Internetadressen erlaubt (auch E-Mail-Adressen nur im E-Mail-Feld). Das Formular meldet es am
+Feld. Weil sich das im Browser umgehen lässt, prüft Personal nach dem Entschlüsseln noch einmal; Homepage verwirft deswegen nichts, sondern gibt die
+Bewerbung unverändert weiter. Personal legt Auffälliges unter „Verdacht“ ab (Internetadresse auch in Dateinamen, Werbewörter, überwiegend fremde Schrift, unmöglicher Name, wortgleich mit einer
+früheren), ohne Bestätigung, und löscht es nach 30 Tagen. Die Regeln für Adressen stehen in `PraxisherzPersonal\Verdacht` (`LINK`, `ADRESSE`, `GETRENNT`; gleichlautend in `anfrage.js`, Test);
+davor entfernt `Verdacht::hatLink` unsichtbare Zeichen, macht Zeichen in voller Breite normal und aus `[.]`, `(dot)`, `(punkt)` einen Punkt – das Formular genauso; die Beispiele in `modules/personal/tests/links.json` (`links` = abgelehnt, `frei` = erlaubt) gelten für Personal und das Formular.
+
+**In WordPress:** Option `praxisherz_stellen` = `{schluessel, stellen, lehre, praxis}` wie oben (jeder Wert im Plugin noch einmal geprüft). `[praxisherz_stellen]` zeigt Stellen und
+darunter die Lehrpraxis (`lehrpraxis="nein"` lässt sie weg), `[praxisherz_lehrpraxis]` nur die Lehrpraxis; Ansichten `?ph_stelle=<id>` und `?ph_platz=<art>`, Formular `#ph-bewerben`.
+
 - Im Browser: zufälliger AES-256-GCM-Schlüssel K je Bewerbung, je PDF eigener IV, Zusatzdaten `praxisherz-bewerbung-datei-v1|<n>`; Angaben + K +
   IVs wie die Online-Anfrage verschlüsselt (Fassung 1/2, Info `praxisherz-bewerbung-v1` bzw. `-v2`, eigenes Schlüsselpaar `bewerbung`). Hochladen
   in Teilen zu höchstens 1 MB an `bewerbung`, `bewerbung/teil`, `bewerbung/fertig`; Abholen über die unterschriebene Route `bewerbungen`.
@@ -613,7 +734,8 @@ Austauschordner `fragebogen_personal` (beide Module melden ihn mit `[[exchange]]
   "wochen": ["JJJJ-MM-TT", …]}` – nur die Montage freier Wochen, nie Namen oder belegte Zeiten. Fragebogen liest nur und setzt die Wochen
   beim Schicken als Antworten in Bausteine der Art Mehrfachauswahl mit `quelle = lehrwochen` ein (höchstens 60).
 - Fragebogen schreibt nach dem Ausfüllen `anmeldung/<16 Hex>.json`: `{"format": 1, "zeit": …, "name": "…", "art": "block|famulatur|pj",
-  "uni": "…", "semester": "…", "telefon": "…", "email": "…", "adresse": "…", "notiz": "…", "wochen": ["JJJJ-MM-TT", …]}` (`adresse` seit
+  "uni": "…", "semester": "…", "telefon": "…", "email": "…", "adresse": "…", "notiz": "…", "famulatur": 0–5, "ziele": "…", "wochen": ["JJJJ-MM-TT", …]}` (`famulatur`
+  und `ziele` wie oben bei der Homepage, aus den Fragen `lpfamu` und `lpziel`; fehlen sie in einem vorhandenen Bogen, ergänzt Fragebogen sie beim Schicken; `adresse` seit
   Fragebogen beta.69, bis 200 Zeichen, Zeilen mit `\n`). Name und Anschrift kommen aus dem Bogen (`lpname`, `lpadr`); die Praxis gibt beim Schicken
   nur die E-Mail-Adresse an, ein Geburtsdatum gibt es nicht (der Briefkasten bekommt im Bogen `ohne_geb: true` und fragt nicht danach).
   Fragebogen meldet gleich nach dem Eingang. Personal prüft jeden Wert, legt Person und Zeiträume im Stand „Anfrage“ an und löscht die Datei.
@@ -718,8 +840,8 @@ Dateien mit 0660. Die Anhänge selbst verlassen den Datenordner von Dokumente ni
 ## Patientenverzeichnis (Verbindung `patienten`, ab `core_api = "11"`, Basis ab 0.22.0-beta.358)
 
 Praxis → Verzeichnis ist das eine Verzeichnis für alle Module: Telefonbuch (Patienten aus der CSV-Liste der T2med-Patientensuche oder von
-Hand, feste Nummern wie Apotheke und Labor), Handy, E-Mail, Wünsche für Rechnungen und Dokumente und die Einwilligung in den Versand
-per E-Mail. Bis Telefon 0.1.0-beta.127 lag das Telefonbuch im Modul Telefon; die Basis hat die Datei beim Update einmal übernommen.
+Hand, feste Nummern wie Apotheke und Labor), Handy, E-Mail, Wünsche für Rechnungen und Dokumente, die Marke „Privat“ und die Einwilligungen
+für E-Mail, SMS und Erinnerungen. Bis Telefon 0.1.0-beta.127 lag das Telefonbuch im Modul Telefon; die Basis hat die Datei beim Update einmal übernommen.
 
 - **Anmelden:** `[[connections]] id = "patienten"` (Zweck nennen). Die Modulverwaltung nimmt den Modulbenutzer in die Gruppe
   `ph-patienten` auf und erlaubt PHP und den Diensten des Moduls den Ordner der Datei (lesen) und den der Meldungen (schreiben).
@@ -746,13 +868,21 @@ per E-Mail. Bis Telefon 0.1.0-beta.127 lag das Telefonbuch im Modul Telefon; die
 
   Alles außer `format` und `patient` ist freiwillig; leere oder ungültige Werte ändern nichts. `anfordern: false` = gleich danach zurücknehmen. `anfordern: true` (jedes Modul, z. B. Dokumente
   mit einem Klick) fordert den Fragebogen „Versand und Einwilligung“ an; nur das Modul Fragebogen meldet dazu `anfrage: "erledigt"` bzw.
-  `anfrage: "fehler"` mit `anfrage_grund` adresse|bogen|versand|daten (Basis ab 0.22.0-beta.359). `rechnung` post|postdup|mail,
+  `anfrage: "fehler"` mit `anfrage_grund` adresse|bogen|versand|daten (Basis ab 0.22.0-beta.359).
+  Seit Fassung 7 des Verzeichnisses außerdem `einwilligung_sms` und `einwilligung_erinnerung` (ja|nein, Regeln wie `einwilligung`), `geprueft: true` (nur `fragebogen` und
+  `signatur`: Der Patient hat seine Daten bestätigt) und `versicherung` privat|gesetzlich. `zeit` (Unix-Zeit, freiwillig) = wann der Patient geantwortet hat, wenn die Meldung später kommen kann:
+  Ein älteres „ja“ hebt dann einen seither vermerkten Widerruf nicht auf, und `geprueft` geht nie zurück; ein „nein“ gilt immer. `rechnung` post|postdup|mail,
   `dokumente` nein|mail, `passwort` sms|geb, `einwilligung` geschickt|ja|nein. Den Patienten sucht die Basis wie `finden`; unbekannt
   bleibt die Meldung ohne Wirkung, außer `anlegen` ist `true` (dann mit Nachname und Geburtsdatum als Eintrag „Von Hand“).
 - **Einwilligung:** Als schriftlich gilt sie nur aus den Modulen `fragebogen` und `signatur` (der Patient hat dort selbst gewählt und
-  unterschrieben); nur dann ist `ohneRueckfrage()` wahr. Andere Module melden eine Zustimmung nur mit `einw_quelle = muendlich` und `wer`;
+  unterschrieben); nur dann ist `ohneRueckfrage()` wahr. Schickt eines der beiden trotzdem `einw_quelle = muendlich` (Fragebogen: fester Link, dessen Kontakt das
+  Verzeichnis nicht belegt), gilt auch ihr „ja“ nur als mündlich. Andere Module melden eine Zustimmung nur mit `einw_quelle = muendlich` und `wer`;
   sie überschreibt keine schriftliche. `geschickt` (Fragebogen zur Einwilligung verschickt) überschreibt kein erteiltes „ja“. Ohne
   schriftliche Einwilligung darf ein Modul per E-Mail nur nach einer Warnung an die Person am Bildschirm verschicken.
+- **Drei Einwilligungen (Fassung 7):** `Verzeichnis::einwilligungen($e)` liefert `email`, `sms`, `erinnerung`, je `{stand '' | geschickt (nur email) | ja | nein, quelle, zeit, wer, schriftlich}`.
+  „Mündlich“ ersetzt nie „schriftlich“; ein „nein“ des Patienten gilt immer. Erinnerungen verschickt Praxisherz noch nicht, die Einwilligung wird nur gespeichert.
+- **Daten geprüft, Privat (Fassung 7):** `$e['geprueft']` (Zeit, 0 = nie), `$e['geprueft_quelle']` fragebogen|signatur|hand, `Verzeichnis::pruefungFaellig($e)` nach dem Zeitraum unter Praxis → Verzeichnis →
+  Einstellungen (0 = nie, höchstens 60 Monate, Vorgabe 12). `$e['versicherung']` '' | privat | gesetzlich: nur ausdrücklich gesetzt, nie aus einer Rechnung geschlossen.
 - **Fragebogen zur Einwilligung (Basis ab 0.22.0-beta.359):** Der Knopf unter Praxis → Verzeichnis bzw. die Meldung `anfordern` setzt am Eintrag
   `anfrage` (Zeit). Das Modul Fragebogen liest `Verzeichnis::anfragen()` jede Minute, legt eine Einladung mit dem eingestellten Bogen an
   (Vorgabe: Muster „Versand und Einwilligung“), schickt sie per E-Mail, ohne E-Mail-Adresse per SMS, und meldet `einwilligung: "geschickt"` +
@@ -780,7 +910,7 @@ beliebig viele **Bereiche** (Wohnbereich, Station, Stockwerk) mit eigenem Namen,
 ## KI-Anbieter der Basis (Verbindung `ki`, ab `core_api = "7"`)
 
 Die Zugänge zu KI-Diensten liegen nur in der Basis (Einrichtung → Verbindungen → KI-Anbieter). Ein Modul mit der Verbindung `ki` bekommt in
-seiner Verbindungsdatei `ki` = `{"ausgang": "<Ordner>", "anbieter": [{"id", "name", "art": lokal|ionos|openai, "extern", "modell", "modell_ton", "bereit", "plaetze"}]}`
+seiner Verbindungsdatei `ki` = `{"ausgang": "<Ordner>", "anbieter": [{"id", "name", "art": lokal|ionos|openai, "extern", "modell", "modell_ton", "bereit", "plaetze", "ersatz"}]}`
 – nie Adresse oder Schlüssel. `extern` = der Anbieter steht außerhalb des Praxisnetzes; `bereit` = eingerichtet und (bei externen) in der
 Basis bestätigt. Ob Inhalte an einen externen Anbieter gehen dürfen, entscheidet zusätzlich das Modul (eigene Zustimmung je Aufgabe).
 
@@ -793,6 +923,27 @@ Reihenfolge der Module einstellbar, Vorgabe Telefon zuerst; je Modul höchstens 
 In PHP: `$k->kiAnbieter()`, `$job = $k->kiText($anbieter, $anweisung, $text, ['modell' => '', 'json' => false])`,
 `$k->kiTon($anbieter, $datei, ['sprache' => 'de'])`, `$k->kiWarten($job, $sekunden)` (liefert den Text, wirft bei Fehler; bei Zeitablauf
 enthält die Meldung „beschäftigt“ – dann später erneut versuchen und nicht als Fehlversuch zählen), `$k->kiErgebnis($job)`, `$k->kiAbbrechen($job)`.
+
+**Ersatz bei Ausfall** (freiwillig, seit 22.12.2026): Die Praxis stellt in der Basis je Anbieter einen Ersatz und eine Zeit ein („Ersatz nehmen nach“, seit
+Beginn der Störung). Fällt der Anbieter aus, gehen eilige Aufträge und alles, worauf jemand wartet, sofort an den Ersatz, die Warteschlange nach dieser Zeit;
+ist er planmäßig aus (nur zu den Praxiszeiten an), wartet alles wie bisher. Eine inhaltliche Ablehnung geht nie an den Ersatz. `kiAnbieter()` nennt ihn als
+`ersatz` = `{"id", "name", "extern"}` oder `null`. **Ein Ersatz im Praxisnetz gilt ohne Zutun des Moduls, ein externer nur, wenn das Modul ihn am Auftrag
+erlaubt** – also nach eigener Zustimmung für genau diesen Anbieter:
+
+```php
+$ersatz = $k->kiErsatz($anbieter, 'lang', $zugestimmt);   // Aufgabe kurz|lang|gespraech|ton; null = keiner eingetragen, false = extern ohne Zustimmung
+$auftrag['ersatz'] = $ersatz;                             // kiSchlange; bei kiText und kiTon als Option 'ersatz'
+```
+
+Im Auftrag steht dann `"ersatz": {"anbieter": "<id>", "extern": true|false, "modell": "<Empfehlung für den Ersatz oder leer>"}` bzw. `false` (nie). Ein im Modul
+gewähltes Modell gilt nur beim Hauptanbieter. Hat der Ersatz kein Modell für Aufnahmen, übernimmt er nur Texte. Dieselbe Angabe bekommen `kiRuht`, `kiFolgt`
+und `kiAusfallSeit` (seit wann nichts mehr geht, 0 = alles gut) als zweites Argument, `true` als drittes für Aufnahmen. `kiErsatzFehlt($anbieter, $zugestimmt)`
+liefert den Hinweis für die Einstellungen, wenn die Zustimmung fehlt; fehlt nur sie, bleibt die KI selbst nutzbar.
+
+Die Zustimmung zum Ersatz ist ein eigener Haken je Anbieter (`kiErsatzHaken`, Feld `ersatz_ja[]`), der den gespeicherten Stand zeigt: `kiErsatzZustimmung`
+rechnet beim Speichern den neuen Stand aus (`[Kennung => {anbieter, von, name, zeit}]`), Abwählen nimmt sie zurück. Danach `kiSchlangeOhneErsatz($bereich)`
+rufen, damit auch schon Wartendes nicht mehr an den externen Ersatz geht; der nächste Lauf legt es ohne ihn neu an.
+
 **Eilige Aufträge** (für Abläufe, bei denen ein Mensch wartet, z. B. das Gespräch am Telefon): Name beginnt mit `eil-`. Sie kommen vor allen
 anderen, haben kurze Fristen (Text 25 s, Ton 20 s), verfallen nach 20 s ohne Bearbeitung, werden getrennt gezählt (3000 je Stunde und Modul)
 und halten danach 20 s einen Platz des Anbieters frei. Nur dafür verwenden; alles andere bleibt ein gewöhnlicher Auftrag.
@@ -826,7 +977,8 @@ if ($antwort !== null) { /* prüfen und speichern */ $k->kiSchlangeWeg('dok', (s
   Aufräumen mit `kiSchlangeNur` unter eine gemeinsame Sperre, sonst wirft ein laufender Dienst einen eben bestellten Auftrag weg.
 
 Format: `w-<40 Hex>.json` (dazu `.ton`; leere Datei `.vor` = jemand wartet am Bildschirm). Der Dienst schreibt alle 30 Sekunden `schlange.stand` in den
-Ordner des Moduls: `{"zeit", "anbieter": {"<id>": {"grund": aus|schlaeft|grenze|stunde|fehler|beschaeftigt, "ab": Unix-Zeit|0}}}`.
+Ordner des Moduls: `{"zeit", "anbieter": {"<id>": {"grund": aus|schlaeft|grenze|stunde|fehler|beschaeftigt, "ab": Unix-Zeit|0, "seit": Beginn
+eines Ausfalls|0, "ersatz": "<id des Ersatzes, der einspringen kann>"|"", "ersatz_ab": ab wann er auch Wartendes übernimmt|0}}}`.
 
 Tests stellen den Dienst mit `PraxisherzModul::$kiNachbau = fn(array $auftrag, ?string $ton): string` nach. Personenfelder gehören nie in einen Auftrag.
 

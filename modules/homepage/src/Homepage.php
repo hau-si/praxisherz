@@ -290,6 +290,27 @@ final class Homepage {
      * Plugin in WordPress aktuell halten (ab Plugin 0.5.0): meldet WordPress eine ältere Version und ist die automatische Aktualisierung dort
      * eingeschaltet, die eigenen Dateien des Plugins schicken (unterschrieben). Ältere Plugins melden keine Version (einmal von Hand ersetzen).
      */
+    /** So lange nach einem Versuch, das Plugin von selbst zu erneuern, bis zum nächsten (Sekunden). */
+    private const PLUGIN_PAUSE = 6 * 3600;
+
+    /**
+     * Neue Fassung des Plugins ohne Zutun einspielen: Dienst „anfragen“ (jede Minute) ruft das auf. Übertragen wird nur, wenn WordPress eine ältere
+     * Fassung gemeldet hat und die automatische Aktualisierung dort an ist; je Fassung höchstens ein Versuch in PLUGIN_PAUSE Sekunden.
+     * @return string '' = nichts zu tun, sonst das Ergebnis fürs Protokoll
+     */
+    public static function pluginNachziehen(\PraxisherzModul $k): string {
+        if (!self::eingerichtet()) return '';
+        $p = self::pluginStand();
+        $wp = (string)($p['version'] ?? '');
+        $neu = self::pluginVersion();
+        if ($wp === '' || ($p['auto'] ?? false) !== true || !version_compare($wp, $neu, '<')) return '';
+        [$fuer, $wann] = explode('|', Speicher::wert('plugin_versuch') . '|');
+        if ($fuer === $neu && abs(time() - (int)$wann) < self::PLUGIN_PAUSE) return '';
+        Speicher::setzen('plugin_versuch', $neu . '|' . time());
+        $e = self::uebertragen($k);
+        return $e['ok'] && (self::pluginStand()['version'] ?? '') === $neu ? 'auf ' . $neu . ' aktualisiert' : 'Aktualisierung auf ' . $neu . ' gescheitert, neuer Versuch in 6 Stunden';
+    }
+
     /** @return bool true = Plugin wurde eben erneuert */
     public static function pluginPruefen(\PraxisherzModul $k, array $antwort): bool {
         $wp = is_string($antwort['plugin'] ?? null) && preg_match('/^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$/D', $antwort['plugin']) ? $antwort['plugin'] : '';

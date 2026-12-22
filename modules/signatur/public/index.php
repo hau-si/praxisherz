@@ -5,7 +5,7 @@ declare(strict_types=1);
  * (auth_request) und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzSignatur\{Ablage, Ansicht, Pad, Seite, Speicher, Start};
+use PraxisherzSignatur\{Ablage, Ansicht, Daten, Pad, Seite, Speicher, Start};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -188,8 +188,16 @@ try {
             $antwort(['error' => 'Import nicht möglich (' . get_class($e) . ').'], 500);
         }
     }
-    if ($rel === '/patient-karte') PraxisherzKarte::beantworten($k, static fn(array $p, string $vorgang): array => \PraxisherzSignatur\Karte::zeilen($darfVorgang, sg_basis(), $p, $vorgang),
-        static fn(array $p): array => \PraxisherzSignatur\Karte::mehr($darfVorgang, sg_basis(), $p), ['widerrufen' => static fn(array $p): string => \PraxisherzSignatur\Karte::widerrufen($darfVorgang, $p)], 'Unterschriften');
+    if ($rel === '/patient-karte') PraxisherzKarte::beantworten(...[$k, static fn(array $p, string $vorgang): array => \PraxisherzSignatur\Karte::zeilen($darfVorgang, sg_basis(), $p, $vorgang),
+        static fn(array $p): array => \PraxisherzSignatur\Karte::mehr($darfVorgang, sg_basis(), $p), [
+            'widerrufen' => static fn(array $p): string => \PraxisherzSignatur\Karte::widerrufen($darfVorgang, $p),
+            'pruefen' => static fn(array $p, array $in): string => Daten::starten($k, $darfVorgang, $p, is_string($in['ziel'] ?? null) ? $in['ziel'] : ''),
+            'pruefen-weg' => static fn(array $p, array $in): string => Daten::abbrechen($k, $darfVorgang, $p, is_string($in['kennung'] ?? null) ? $in['kennung'] : ''),
+            'pruefen-uebernehmen' => static fn(array $p, array $in): string => Daten::uebernehmen($k, $darfVorgang, $p, is_string($in['kennung'] ?? null) ? $in['kennung'] : '', static fn() => sg_fhir()),
+            'pruefen-verwerfen' => static fn(array $p, array $in): string => Daten::verwerfen($k, $darfVorgang, $p, is_string($in['kennung'] ?? null) ? $in['kennung'] : ''),
+        ], 'Unterschriften', static fn(array $p): ?array => Daten::stand($k, $darfVorgang, $p)]
+        // Übersicht des Patienten: kennt erst die neuere Basis; Basis und Module werden getrennt aktualisiert
+        + (defined('PraxisherzKarte::MAX_VERLAUF') ? ['uebersicht' => static fn(array $p): array => \PraxisherzSignatur\Uebersicht::daten($darfVorgang, sg_basis(), $p)] : []));
     if ($rel === '/einwilligungen') {
         // Gültige/abgelaufene Einwilligungen eines Patienten (für die Dokumentliste). Nur Lesen, nur mit Recht auf Vorgänge.
         header('Content-Type: application/json; charset=utf-8');
@@ -408,6 +416,7 @@ try {
     if ($k->istAdmin() && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') Ansicht::$padBearbeiten = (int)($_GET['pad'] ?? 0);
     Ansicht::$editorVorlage = (string)($_GET['vorlage'] ?? '');
     Seite::aufraeumen();
+    try { Daten::einsammeln($k); Daten::melden($k); } catch (Throwable $e) { error_log('signatur daten: ' . get_class($e)); }   // Antworten vom Pad, Geräteliste für die Basis
     \PraxisherzSignatur\Uebergabe::aufraeumen();   // nicht eingelöste Übergaben an die Kasse (mit T2med-Zugang) nach kurzer Frist entfernen
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');

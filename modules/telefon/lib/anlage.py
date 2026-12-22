@@ -2075,13 +2075,14 @@ def kanaele_beenden() -> dict:
 
 
 def status() -> dict:
+    from concurrent.futures import ThreadPoolExecutor   # nur hier gebraucht, sonst startet das Programm unnötig langsamer
     # Die erste Abfrage zeigt zugleich, ob die Anlage läuft (kein eigener Aufruf dafür: die Seiten fragen den Zustand oft ab).
     code, reg = rx('pjsip show registrations')
     if code != 0:
         return {'laeuft': False}
-    _, con = rx('pjsip show contacts')
-    _, chans = rx('core show channels count')
-    _, queue = rx('queue show praxis')
+    # Die übrigen drei gleichzeitig: Die Seiten warten auf diese Auskunft, und jede startet einen eigenen Prozess.
+    with ThreadPoolExecutor(3) as gleichzeitig:
+        (_, con), (_, chans), (_, queue) = gleichzeitig.map(rx, ('pjsip show contacts', 'core show channels count', 'queue show praxis'))
     m = re.search(r'(\d+) active call', chans)
     q = re.search(r'has (\d+) calls?', queue)
     return {'laeuft': True, 'leitungen': parse_registrations(reg), 'telefone': parse_contacts(con), 'adressen': parse_contact_addresses(con),
@@ -2171,6 +2172,12 @@ def protokoll_kuerzen(pfad: Path, now: float, tage: int = WAHLPROTOKOLL_TAGE, ho
     return weg
 
 
+def _offen(vorgang: str) -> bool:
+    """Liegt zu diesem Anruf ein offenes Anliegen (auch übernommen oder beim Arzt) oder ein Text, der noch keines ist? Dann bleibt seine Aufnahme."""
+    o = KZF_DATA / 'vorgaenge'
+    return any((o / d / f'{vorgang}.json.enc').is_file() for d in ('', 'text'))
+
+
 def pflege(now: float | None = None) -> int:
     """Protokolle älter als 7 Tage und liegengebliebene Empfangsdateien löschen; Wahlprotokolle auf WAHLPROTOKOLL_TAGE kürzen."""
     now = now or time.time()
@@ -2183,19 +2190,24 @@ def pflege(now: float | None = None) -> int:
     # nach 2 Tagen, fehlgeschlagene nach 7 Tagen.
     # Spool von Kienzlefon: Tonaufnahmen (zum Anhören auf der Seite „Vorgänge“) nach TON_TAGE Tagen; die Klartext-Abschrift
     # (call.json, steht verschlüsselt im Vorgang) fertig verarbeiteter Anrufe schon nach 2 Tagen. Alter aus der Vorgangs-ID (Anrufzeit).
-    for folder in (KZF_DATA / 'spool' / 'ready', KZF_DATA / 'spool' / 'error'):
+    # Nie vor der Bearbeitung: Solange das Anliegen offen ist, bleibt die Aufnahme. Was noch auf die Umwandlung wartet (queue, processing),
+    # wird nur gelöscht, wenn es schon als Anliegen da war (Marke „angezeigt“) und dieses nicht mehr offen ist.
+    for folder in (KZF_DATA / 'spool' / s for s in ('ready', 'error', 'queue', 'processing')):
         for p in folder.glob('*') if folder.is_dir() else []:
             try:
                 if not p.is_dir() or p.is_symlink():
                     continue
                 m = re.match(r'^(\d{8}_\d{6})_', p.name)
                 beginn = time.mktime(time.strptime(m.group(1), '%Y%m%d_%H%M%S')) if m else p.stat().st_mtime
+                wartet = folder.name in ('queue', 'processing')
                 if beginn < now - TON_TAGE * 86400:
+                    if _offen(p.name) or (wartet and not (p / 'angezeigt').is_file()):
+                        continue
                     shutil.rmtree(p)
                     removed += 1
                 elif folder.name == 'ready' and beginn < now - 2 * 86400:
                     for f in p.iterdir():
-                        if f.is_file() and not f.is_symlink():
+                        if f.is_file() and not f.is_symlink() and f.name not in ('angezeigt', 'geloescht'):
                             f.unlink()
                             removed += 1
             except (OSError, ValueError):

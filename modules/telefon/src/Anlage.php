@@ -194,6 +194,22 @@ final class Anlage {
         return $s;
     }
 
+    /** Wie eine frische Auskunft nach der Antwort eingeholt wird (Tests setzen einen eigenen Weg); null = nur unter php-fpm. */
+    public static ?\Closure $nachher = null;
+
+    /**
+     * Zustand für Seiten, die davon nur eine Marke zeigen: Die letzte Auskunft (höchstens STATUS_ALT alt) gilt sofort; ist sie älter als STATUS_FRIST,
+     * fragt dieser Aufruf erst nach seiner Antwort frisch, die nächste Seite hat dann den neuen Stand. Ohne brauchbare Auskunft wie status().
+     */
+    public static function statusGleich(): array {
+        if (($s = self::statusGemerkt(self::STATUS_FRIST)) !== null) return $s;
+        $nachher = self::$nachher ?? (PHP_SAPI === 'fpm-fcgi' && function_exists('fastcgi_finish_request')
+            ? static function (\Closure $f): void { register_shutdown_function(static function () use ($f): void { fastcgi_finish_request(); $f(); }); } : null);
+        if ($nachher === null || ($s = self::statusGemerkt(self::STATUS_ALT)) === null) return self::status();
+        $nachher(static fn() => self::status());
+        return $s;
+    }
+
     /** Datei in einem Schritt ersetzen (tmp + rename im selben Ordner). Ohne $modus bleiben die Rechte der vorhandenen Datei (sonst 0600). */
     public static function atomar(string $ziel, string $inhalt, ?int $modus = null): void {
         $modus ??= is_file($ziel) ? (fileperms($ziel) & 0777) : 0600;
@@ -641,7 +657,11 @@ final class Anlage {
 
     /** Was die angemeldeten Telefone selbst nennen (Modell, Firmware, eigene Adresse), je Nummer; leer, wenn die Anlage nicht läuft. */
     public static function telefonDetails(): array {
-        try { $d = self::python('telefone-details', null); } catch (\Throwable) { return []; }
+        // Der Generator merkt sich das Ergebnis eine Minute (anlage.py kontakt_details): so lange gleich lesen statt das Programm zu starten.
+        $f = self::$data . '/telefon-details.json';
+        $alter = time() - (int)@filemtime($f);
+        $d = $alter >= 0 && $alter < 60 ? ['telefone' => json_decode((string)@file_get_contents($f), true)] : [];
+        if (!is_array($d['telefone'] ?? null)) try { $d = self::python('telefone-details', null); } catch (\Throwable) { return []; }
         $out = [];
         foreach ((array)($d['telefone'] ?? []) as $nr => $x) {
             if (is_array($x)) $out[(string)$nr] = ['modell' => (string)($x['modell'] ?? ''), 'firmware' => (string)($x['firmware'] ?? ''), 'eigene' => filter_var((string)($x['eigene'] ?? ''), FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ?: ''];
@@ -875,7 +895,7 @@ final class Anlage {
 
     // ---- Aufruf des Generators -----------------------------------------------------------------------------------
     /** Aufrufe, die an der Anlage nichts ändern (alle anderen verwerfen den gemerkten Zustand). */
-    private const NUR_LESEN = ['status', 'pruefen', 'kanaele', 'sprachmenue-lesen', 'rufgruppen-lesen'];
+    private const NUR_LESEN = ['status', 'pruefen', 'kanaele', 'telefone-details', 'sprachmenue-lesen', 'rufgruppen-lesen'];
 
     public static function python(string $aktion, ?array $eingabe): array {
         if (!in_array($aktion, self::NUR_LESEN, true)) self::statusVergessen();

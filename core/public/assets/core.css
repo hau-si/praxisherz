@@ -558,6 +558,59 @@ button.pk-einw:hover { background: var(--grau-2); }
 .pk-schritte { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .pk-schritte button, .pk-schritte a.button { min-height: 0; padding: 7px 11px; font-size: 13px; margin: 0; }
 .pk-schritte .loeschen-frage button { padding: 0; }
+/* „Daten prüfen“ und Marken in der Patientenkarte: „Privat“ (Klick setzt oder entfernt sie), „Daten geprüft …“, Vergleich „Bisher | Neu“ */
+.pk-unten { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin-top: 2px; }
+.patient-karte.eng .pk-einw-titel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.pk-unten button.pk-einw { margin-top: 0; align-self: center; }
+.pk-marken { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+.pk-text .pk-marken .pk-ja span { color: inherit; }
+.pk-text .pk-marken .pk-ja.ok, .pk-text .pk-marken .pk-ja.ok span { color: var(--gruen-10); }
+.pk-text .pk-marken .pk-ja.warn, .pk-text .pk-marken .pk-ja.warn span { color: var(--gelb-5); }
+.pk-marken .pk-ja { font-size: 13px; }
+/* Schmale Karte: der grüne Knopf „Daten prüfen“ steht direkt daneben und sagt dasselbe */
+.schmal .pk-reihe:has(> .pk-pruef:not(.laeuft)) .pk-marken .pk-ja.warn { display: none; }
+.schmal .pk-reihe > .pk-pruef, .schmal .pk-reihe > .pk-marken { order: 2; }
+button.pk-privat, .pk-knoepfe form.inline button.pk-privat:not(.danger):not(.primary) { width: auto; min-height: 0; margin: 0; padding: 1px 8px; border: 1px dashed var(--grau-6); border-radius: 999px; background: none; color: var(--grau-9); font: inherit; font-size: 12px; font-weight: 600; line-height: 1.5; }
+button.pk-privat:hover, .pk-knoepfe form.inline button.pk-privat:not(.danger):not(.primary):hover { border-color: var(--gruen-9); color: var(--gruen-9); }
+button.pk-privat.an, .pk-knoepfe form.inline button.pk-privat.an:not(.danger):not(.primary) { border: 1px solid var(--blau-5); background: var(--blau-1); color: var(--blau-5); font-weight: 700; }
+.pk-pruef { display: inline-flex; align-items: center; gap: 1px; flex: none; }
+.pk-pruef button { width: auto; min-height: 34px; margin: 0; padding: 6px 12px; font-size: 14px; }
+.pk-reihe > .pk-pruef button { min-height: 30px; padding: 4px 10px; font-size: 13px; }
+.pk-pruef button.pk-pfeil { padding: 6px 8px; }
+.pk-pruef button:not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.pk-pruef button.pk-pfeil:not(:first-child) { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.pk-pruef.laeuft { gap: 8px; flex: 0 1 auto; font-size: 13px; color: var(--gelb-5); font-weight: 600; }
+.pk-geraete { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.pk-geraete button { width: auto; min-height: 0; margin: 0; padding: 7px 12px; font-size: 14px; }
+.pk-geraete button .tag { margin: 0; }
+.pk-geraete button.nicht-bereit { color: var(--grau-9); }
+.pk-geraete .pk-stand { flex: 1 0 100%; }
+.pk-vergleich { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 6px 0 4px; padding: 8px 12px; border: 1px solid var(--gelb-3); border-radius: 10px; background: var(--gelb-1); }
+.pk-vergleich table { flex: 1 1 260px; width: auto; min-width: 0; margin: 0; display: table; font-size: 14px; }
+.pk-vergleich caption { padding: 0 0 2px; text-align: left; font-size: 13px; font-weight: 600; color: var(--gelb-5); }
+.pk-vergleich :is(th, td) { padding: 3px 10px 3px 0; border: 0; background: none; text-align: left; white-space: normal; overflow-wrap: break-word; }
+.pk-vergleich thead th { font-size: 12px; color: var(--grau-9); font-weight: 600; }
+.pk-vergleich td.neu { font-weight: 700; color: var(--gruen-10); }
+.pk-vergleich .pk-stand { flex: 1 0 100%; }
+/* Schmale Karte: Bisher und Neu untereinander, sonst brechen Nummer und Adresse mitten im Wort um */
+.schmal .pk-vergleich table { flex: 1 1 100%; }
+.schmal .pk-vergleich :is(table, caption, tbody, tr, tbody th) { display: block; }
+.schmal .pk-vergleich thead { display: none; }
+.schmal .pk-vergleich td { display: flex; gap: 6px; padding: 1px 0; min-width: 0; overflow-wrap: anywhere; }
+.schmal .pk-vergleich td::before { content: attr(data-was); flex: 0 0 48px; font-size: 12px; font-weight: 600; line-height: 1.7; color: var(--grau-9); }
+@media (max-width: 640px) { .pk-pruef button, .pk-reihe > .pk-pruef button, .pk-geraete button { min-height: 38px; } .pk-pruef.laeuft { flex: 1 1 100%; justify-content: space-between; } }
+/* Praxis → Verzeichnis → Einstellungen: „erneut prüfen nach [Zahl] [Einheit]“ in einer Zeile */
+.vz-pruefung { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.vz-pruefung input[type="number"][name] { width: 84px; min-width: 0; margin: 0; }
+/* Praxis → Verzeichnis, Karte „Einwilligungen“: je Art eine Zeile (Name | Stand | Knöpfe) */
+.vz-einw { display: grid; grid-template-columns: 170px minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 8px 0; border-top: 1px solid var(--grau-4); font-size: 14px; }
+.vz-einw :is(h4, p) { margin: 0; font-size: 14px; }
+.vz-einw .vz-reihe { justify-content: flex-end; }
+.vz-einw .vz-reihe button { min-height: 34px; margin: 0; padding: 6px 11px; font-size: 13px; }
+.vz-einw .vz-reihe .loeschen-frage button { padding: 0; }
+.vz-einw-mehr { grid-column: 1 / -1; }
+@media (max-width: 1200px) { .vz-einw { grid-template-columns: 1fr; } .vz-einw .vz-reihe { justify-content: flex-start; } }
+.vz-pruefung select { width: auto; margin: 0; }
 @media (max-width: 1000px) { .pk-tafel .pk-zeile { grid-template-columns: 1fr; padding-bottom: 8px; border-bottom: 1px solid var(--grau-3); } .pk-schritte { justify-content: flex-start; } }
 @media (max-width: 640px) {
   .pk-schritte button, .pk-schritte a.button { min-height: 40px; }
@@ -627,6 +680,9 @@ ul.pk-zeilen a:hover span { text-decoration: underline; }
 .zt-stand { margin: 0 0 4px; color: var(--muted); text-align: left; } .zt-fehlt { color: var(--rot-10); }
 ul.zt-praxen { list-style: none; margin: 4px 0; padding: 0; font-size: 13px; }
 ul.zt-praxen li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; }
+.zt-bereit { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: var(--gelb-1); color: var(--grau-11); }
+.zt-bereit ul { list-style: none; margin: 0; padding: 0; }
+form:has(select[name=wann]):not(:has(option[value=datum]:checked)) .zt-nur-datum { display: none; }
 .zt-urlaub-knoepfe { margin: 8px 0 0; display: flex; gap: 6px; flex-wrap: wrap; }
 ul.zt-wir li { display: flex; justify-content: space-between; gap: 8px; }
 details.plus-menue { position: relative; }
@@ -1648,6 +1704,8 @@ section.card:has(> details.fold:only-child) { padding: 4px 24px; }
   table.zt-matrix tr { display: block; padding: 12px 0; border-bottom: 1px solid var(--line); } table.zt-matrix tr:first-child { display: none; }
   table.zt-matrix td { display: block; padding: 4px 0; border: 0; } table.zt-matrix td[data-t]::before { content: attr(data-t); display: block; color: var(--muted); font-size: 12px; font-weight: 600; }
   .zt-zs .n { position: sticky; left: 0; z-index: 1; }
+  table.zt-dienste th, table.zt-dienste td { padding-left: 4px; padding-right: 4px; } table.zt-dienste td { overflow-wrap: anywhere; hyphens: auto; }
+  table.zt-dienste tr > :last-child { width: 40px; padding-right: 0; }
 }
 
 /* „Kopieren“ je Tag: schmale Fenster zeigen nur das Symbol, die Zeitfelder bekommen die Breite */
@@ -1774,4 +1832,72 @@ form.box.wide > h2 { margin: 28px 0 12px; }
   .tx-auf .tx-zurueck { display: inline-flex; }
   #text .tx-leiste { bottom: calc(64px + env(safe-area-inset-bottom)); }
   #text .tx-speichern { width: 100%; }
+}
+
+/* Übersicht des Patienten (Praxis → Verzeichnis, Entwurf A): Offenes | Zuletzt | Notiz oder Aufgabe; schmal Offenes, Notiz, Zuletzt untereinander */
+.pu-zurueck { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 14px; font-weight: 650; text-decoration: none; }
+.pu-zurueck .ico { width: 16px; height: 16px; }
+.pu-anruf { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 12px; padding: 12px 18px; border-radius: 14px; background: var(--gruen-8); color: var(--weiss); font-size: 15px; }
+.pu-anruf[hidden] { display: none; }
+.pu-anruf .ico { width: 20px; height: 20px; }
+.pu-raster { display: grid; grid-template-columns: minmax(0, 32fr) minmax(0, 42fr) minmax(0, 26fr); gap: 14px; align-items: start; }
+.pu-raster > .card { margin: 0; padding: 16px; min-width: 0; grid-row: 1; }
+.pu-raster > .card > h2 { margin: 0 0 10px; }
+.pu-offen { grid-column: 1; } .pu-zuletzt { grid-column: 2; } .pu-notiz { grid-column: 3; }
+.pu-offen.da { border-color: var(--gelb-3); }
+.pu-zahl { display: inline-grid; place-items: center; min-width: 24px; height: 24px; margin-left: 6px; padding: 0 7px; border-radius: 999px; background: var(--gelb-3); color: var(--gelb-6); font-size: 13px; vertical-align: 2px; }
+.pu-zahl[hidden] { display: none; }
+.pu-leer { margin: 0; font-size: 14px; }
+.pu-laedt { margin: 10px 0 0; font-size: 13px; }
+.pu-fehlt { margin: 10px 0 0; font-size: 13px; color: var(--gelb-5); }
+.pu-liste { list-style: none; margin: 0; padding: 0; }
+.pu-liste li + li { border-top: 1px solid var(--grau-4); }
+.pu-z { display: flex; align-items: center; gap: 10px; padding: 9px 6px; border-radius: 8px; color: inherit; text-decoration: none; }
+a.pu-z:hover, a.pu-z:focus-visible { background: var(--gruen-1); }
+.pu-z > .ico { width: 18px; height: 18px; flex: none; color: var(--gruen-9); }
+.pu-t { flex: 1; min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
+.pu-t strong { display: block; font-size: 15px; line-height: 1.3; }
+.pu-t small { display: block; font-size: 13px; color: var(--grau-9); }
+.pu-z .tag { flex: none; letter-spacing: 0; white-space: nowrap; }
+.tag.info { background: var(--blau-1); color: var(--blau-5); }
+.pu-wann { flex: 0 0 96px; font-size: 13px; color: var(--grau-9); }
+.pu-zuletzt .vg-chips { margin: 0 0 8px; }
+.pu-mehr { width: 100%; margin: 10px 0 0; }
+.pu-form textarea { width: 100%; margin: 0; font-size: 16px; }
+.pu-form > small { display: block; margin: 4px 0 12px; }
+.pu-form > .primary { width: 100%; margin: 4px 0 8px; }
+.pu-frage { display: block; margin: 0 0 6px; font-size: 14px; font-weight: 650; }
+.pu-reihe { margin: 0 0 12px; }
+.pu-wem[hidden], .pu-form input[hidden] { display: none; }
+.pu-reihe label.vg-chip { position: relative; display: inline-flex; align-items: center; margin: 0; padding: 6px 12px; font-size: 13px; }
+.pu-reihe label.vg-chip input { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; opacity: 0; }
+.pu-reihe label.vg-chip:has(input:focus-visible) { outline: 2px solid var(--blau-3); outline-offset: 2px; }
+.pu-reihe input[type="date"], .pu-wem select { width: 100%; margin: 8px 0 0; }
+.pu-wem select { margin: 0 0 12px; }
+.pu-n { margin: 12px 0 0; padding: 10px 12px; border: 1px solid var(--gelb-3); border-radius: 10px; background: var(--gelb-1); }
+.pu-n p { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.pu-n-fuss { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.pu-n-fuss small { font-size: 12px; color: var(--gelb-6); }
+.pu .pk-reihe { min-height: 0; } /* Offenes steht hier darunter: keine freigehaltene Zeile */
+.pu .pk-reihe:empty, .pu .pk-mehr:not(:has(> :not([hidden], .pk-reihe:empty))) { display: none; }
+/* Klein an der Patientenkarte der Module: neuester Notizzettel, Weg zur Übersicht */
+.pk-ueb { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 3px 6px; border-radius: 10px; font-size: 13px; font-weight: 650; color: var(--teal); text-decoration: none; }
+.pk-ueb:hover, .pk-ueb:focus-visible { background: var(--gruen-1); }
+.pk-ueb .ico { width: 15px; height: 15px; }
+.schmal .pk-ueb { min-width: 34px; justify-content: center; border: 1px solid var(--grau-5); } .schmal .pk-ueb span { display: none; } .schmal .pk-ueb .ico { width: 18px; height: 18px; }
+.pk-notiz { display: flex; align-items: center; gap: 6px; flex: 1 1 200px; order: 5; min-width: 0; padding: 2px 8px; border-radius: 8px; background: var(--gelb-1); color: var(--gelb-6); font-size: 13px; text-decoration: none; }
+.pk-notiz span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-notiz small { flex: none; font-size: 12px; }
+.pk-notiz .ico { width: 15px; height: 15px; flex: none; }
+@media (max-width: 1240px) {
+  .pu-raster { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .pu-raster > .card { grid-row: auto; }
+  .pu-notiz { grid-column: 2; } .pu-zuletzt { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .pu-raster { grid-template-columns: minmax(0, 1fr); }
+  .pu-raster > .card { grid-column: 1; }
+  .pu-wann { flex-basis: 84px; }
+  .pu-z { min-height: 44px; }
+  .pu-reihe label.vg-chip { min-height: 36px; }
 }

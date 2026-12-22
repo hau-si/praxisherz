@@ -71,7 +71,9 @@ $server = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", __DIR__ . '/wp-server.
     $rohr, __DIR__, ['WP_OPTIONEN' => $optionen, 'WP_PLUGIN_DIR' => $ordner, 'PATH' => '/usr/bin:/bin']);
 for ($t = 0; $t < 50 && !@fsockopen('127.0.0.1', $port); $t++) usleep(100000);
 Homepage::einrichten($k, "http://127.0.0.1:$port", $schluessel);
+check(Homepage::pluginNachziehen($k) === '', 'ohne bekannte Fassung wird nichts von selbst übertragen');
 check(Homepage::uebertragen($k)['ok'], 'übertragen');
+check(Homepage::pluginNachziehen($k) === '' && Speicher::wert('plugin_versuch') === '', 'in WordPress ausgeschaltet: kein Versuch von selbst');
 $p = Homepage::pluginStand();
 check($p['version'] === '0.4.9' && $p['auto'] === false && (string)file_get_contents("$ordner/praxisherz-hinweise.php") === $alt, 'ausgeschaltet: nichts eingespielt');
 check((json_decode((string)file_get_contents($optionen), true)['praxisherz_hinweise_signaturschluessel'] ?? '') === $oeffentlich, 'WordPress merkt sich den Signaturschlüssel der ersten Übertragung');
@@ -93,8 +95,15 @@ check(str_contains(Ansicht::einrichtung(''), 'Automatische Aktualisierung ist in
 $o = json_decode((string)file_get_contents($optionen), true);
 $o['praxisherz_hinweise_auto'] = '1';
 file_put_contents($optionen, json_encode($o));
-check(Homepage::uebertragen($k)['ok'], 'erneut übertragen');
+// Von selbst (Dienst jede Minute), ohne dass jemand etwas ändert: erst Pause nach einem Versuch, danach eingespielt, dann Ruhe
+Speicher::setzen('plugin_wp', (string)json_encode(['auto' => true] + Homepage::pluginStand()));
+Speicher::setzen('plugin_versuch', $neu . '|' . (time() - 60));
+check(Homepage::pluginNachziehen($k) === '' && Homepage::pluginStand()['version'] === '0.4.9', 'nach einem Versuch Pause');
+check(str_contains(Ansicht::einrichtung(''), 'in den nächsten Minuten von selbst'), 'Hinweis: kommt von selbst');
+Speicher::setzen('plugin_versuch', '0.4.9|' . (time() - 60));   // Versuch für eine frühere Fassung zählt nicht
+check(Homepage::pluginNachziehen($k) === 'auf ' . $neu . ' aktualisiert', 'von selbst eingespielt');
 $p = Homepage::pluginStand();
+check(Homepage::pluginNachziehen($k) === '', 'aktuell: nichts mehr zu tun');
 check($p['ok'] && $p['version'] === $neu && $p['von'] === '0.4.9' && isset($p['aktualisiert']), 'eingespielt: ' . json_encode($p));
 foreach (Homepage::PLUGIN_DATEIEN as $f) check(file_get_contents("$ordner/$f") === file_get_contents("$quelle/$f"), "Datei $f ersetzt");
 $wpOpt = json_decode((string)file_get_contents($optionen), true);

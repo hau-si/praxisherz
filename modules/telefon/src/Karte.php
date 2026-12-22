@@ -19,14 +19,9 @@ final class Karte {
     public static function zeilen(\PraxisherzModul $k, array $patient, string $vorgang): array {
         if (!$k->recht('vorgaenge')) return [];
         $out = [];
-        foreach (Vorgaenge::liste($k, 'offen') as $v) {
-            if (isset($v['fehler']) || $v['id'] === $vorgang) continue;
+        foreach (Uebersicht::offene($k, $patient) as $v) {
+            if ($v['id'] === $vorgang || $v['typ'] === 'aufgelegt') continue;
             $d = (array)($v['daten'] ?? []);
-            $w = static fn(string $f): string => is_scalar($d[$f] ?? null) ? trim((string)$d[$f]) : '';
-            $g = Vorgaenge::gewaehlt($k, $v);
-            $wer = $g ? ['nummer' => (string)$g['nummer'], 'vorname' => (string)$g['vorname'], 'nachname' => (string)$g['nachname'], 'geburtsdatum' => (string)$g['geburt']]
-                : ['vorname' => $w('vorname'), 'nachname' => $w('nachname'), 'geburtsdatum' => $w('geburtsdatum')];
-            if (!\PraxisherzKarte::passt($patient, $wer)) continue;
             $s = (array)$v['stand'];
             $zeit = strtotime((string)($v['zeit'] ?? '')) ?: (int)($v['geaendert'] ?? 0);
             $kurz = match ((string)($v['typ'] ?? '')) { 'rezeptbestellung' => 'Rezept', 'ueb_req' => 'Überweisung', 'termin' => 'Termin', 'email' => 'E-Mail', 'rueckruf_details', 'rueckruf_tel_grund' => 'Rückruf',
@@ -102,9 +97,10 @@ final class Karte {
         if ($ziel === null) throw new \InvalidArgumentException('Die Handynummer im Verzeichnis hat sich geändert. Bitte die Seite neu laden.');
         $text = is_string($ein['text'] ?? null) ? trim($ein['text']) : '';
         $warten = method_exists($k, 'rueckWarten') ? $k->rueckWarten() : 0;
-        $los = static function () use ($k, $t2med, $ziel, $text, $e, $warten): array {
+        $los = static function () use ($k, $t2med, $ziel, $text, $e, $warten, $patient): array {
             $zeit = time();
             $meldung = Sms::senden($k, $t2med, $ziel[0], $text, false, '', null, trim($e['vorname'] . ' ' . $e['nachname']), $warten, $job);
+            Kurzverlauf::sms($k, (string)$job, $patient, $zeit);
             return ['zeit' => $zeit, 'meldung' => $meldung] + ($warten > 0 ? ['job' => (string)$job] : []);
         };
         $antwort = static fn(array $g): string|array => is_string($g['job'] ?? null) && method_exists($k, 'rueckRest') && ($s = $k->rueckRest((int)$g['zeit'])) > 0

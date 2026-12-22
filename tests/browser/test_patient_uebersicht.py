@@ -1,0 +1,403 @@
+"""Übersicht des Patienten im echten Browser (Chromium über Playwright) gegen die Vorschau mit erfundenen Daten: Offenes und Zuletzt aus den Modulen,
+Notiz und Aufgabe ohne neues Laden, Rückgängig, Handy ohne seitliches Rollen; der Patient nie in einer Adresse oder im Speicher des Browsers.
+Aufruf: python3 -B -m unittest -v tests/browser/test_patient_uebersicht.py"""
+import contextlib
+import os
+import pathlib
+import shutil
+import socket
+import sqlite3
+import subprocess
+import tempfile
+import time
+import unittest
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:  # pragma: no cover
+    sync_playwright = None
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+BROWSER = next((c for c in ('/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser') if os.path.exists(c)), None)
+
+
+@unittest.skipUnless(sync_playwright and shutil.which('php'), 'Playwright oder php fehlt')
+class PatientUebersicht(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix='ph-ueb-')
+        cls.server = None
+        env = dict(os.environ, VORSCHAU_DATEN=f'{cls.tmp}/kasse', VORSCHAU_VERSAND='1', OMP_THREAD_LIMIT='1')
+        still = {'cwd': ROOT, 'check': True, 'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL}
+        subprocess.run(['php', 'scripts/kasse-vorschau/init.php'], env=env, **still)
+        env = dict(env, VORSCHAU_DATEN=f'{cls.tmp}/module', VORSCHAU_KASSE=f'{cls.tmp}/kasse', PHP_CLI_SERVER_WORKERS='3')
+        subprocess.run(['php', 'scripts/modul-vorschau/init.php'], env=env, **still)
+        subprocess.run(['php', 'scripts/modul-vorschau/init-karte.php', f'{cls.tmp}/module', f'{cls.tmp}/kasse'], env=env, **still)
+        with contextlib.closing(sqlite3.connect(f'{cls.tmp}/module/patienten/patienten.sqlite')) as db:
+            cls.rid = db.execute("SELECT rid FROM patienten WHERE nummer = '4711'").fetchone()[0]
+        with socket.socket() as s:
+            s.bind(('127.0.0.1', 0))
+            port = s.getsockname()[1]
+        cls.url = f'http://127.0.0.1:{port}'
+        cls.server = subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', 'scripts/modul-vorschau/router.php'], cwd=ROOT, env=env, start_new_session=True,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(100):
+            try:
+                socket.create_connection(('127.0.0.1', port), timeout=0.2).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        cls.pw = sync_playwright().start()
+        try:
+            cls.browser = cls.pw.chromium.launch(args=['--no-proxy-server', '--no-sandbox'], **({'executable_path': BROWSER} if BROWSER else {}))
+        except Exception as e:  # kein Browser installiert
+            cls.tearDownClass()
+            raise unittest.SkipTest(f'Kein Browser: {e}') from None
+
+    @classmethod
+    def tearDownClass(cls):
+        if getattr(cls, 'browser', None):
+            cls.browser.close()
+        if getattr(cls, 'pw', None):
+            cls.pw.stop()
+        if cls.server:
+            os.killpg(cls.server.pid, 15)   # eigene Gruppe: Server und seine Arbeiter
+            cls.server.wait(timeout=10)
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def oeffnen(self, breite=1440, hoehe=1000):
+        pg = self.browser.new_page(viewport={'width': breite, 'height': hoehe})
+        self.addCleanup(pg.close)
+        self.fehler, self.adressen, self.gesendet = [], [], []
+        pg.on('pageerror', lambda e: self.fehler.append(str(e)))
+        pg.on('console', lambda m: self.fehler.append(m.text) if m.type == 'error' and 'Content Security' in m.text else None)
+        pg.on('request', lambda r: self.adressen.append(r.url))
+        pg.on('request', lambda r: self.gesendet.append(r.post_data or '') if r.method == 'POST' and 'karte' in r.url else None)
+        pg.goto(f'{self.url}/verwaltung/patienten?id={self.rid}&ansicht=uebersicht')
+        pg.locator('.pu-zuletzt .pu-liste li').first.wait_for()
+        pg.locator('.pu-offen .pu-liste li').first.wait_for()
+        pg.wait_for_timeout(600)
+        self.bild(pg, f'uebersicht-{breite}')
+        return pg
+
+    @staticmethod
+    def bild(pg, name):
+        if os.environ.get('PH_BILDER'):
+            pg.screenshot(path=f"{os.environ['PH_BILDER']}/{name}.png", full_page=True)
+
+    def fertig(self, pg):
+        self.assertEqual(self.fehler, [])
+        self.assertFalse([a for a in self.adressen if any(w in a for w in ('ustermann', '4711', '1970'))], 'Angaben zum Patienten in einer Adresse')
+        speicher = pg.evaluate('JSON.stringify([Object.assign({}, localStorage), Object.assign({}, sessionStorage)])')
+        for wort in ('Hört schlecht', 'Rezept', 'Überweisung', 'bereitlegen'):
+            self.assertNotIn(wort, speicher)
+
+    def test_ueberblick(self):
+        for breite in (1440, 1100, 390):
+            pg = self.oeffnen(breite)
+            self.assertEqual(pg.locator('.pu-karte, #pu-karte').count(), 1)
+            self.assertEqual(int(pg.locator('.pu-zahl').inner_text()), pg.locator('.pu-offen .pu-liste li').count())
+            self.assertIn('Am Telefon', pg.locator('.pu-anruf').inner_text())
+            self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0)
+            oben = [pg.locator(f'.pu-{t}').bounding_box() for t in ('offen', 'notiz', 'zuletzt')]
+            if breite == 390:
+                self.assertTrue(oben[0]['y'] < oben[1]['y'] < oben[2]['y'], 'am Handy: Offen, Notiz, Zuletzt')
+            if breite == 1440:
+                self.assertTrue(oben[0]['x'] < oben[2]['x'] < oben[1]['x'] and oben[0]['y'] == oben[1]['y'], 'drei Spalten')
+            # alles nur einmal je Modul gefragt (dazu die leise Nachfrage nach dem Anruf)
+            self.assertEqual(len([g for g in self.gesendet if 'umfang' in g and '"uebersicht"' in g]), 6)
+            self.fertig(pg)
+
+    def test_zuletzt_filtern(self):
+        pg = self.oeffnen()
+        liste = pg.locator('.pu-zuletzt .pu-liste li')
+        self.assertEqual(liste.count(), 8)
+        pg.locator('.pu-zuletzt .pu-mehr').click()
+        self.assertGreater(liste.count(), 8)
+        pg.locator('.pu-zuletzt .vg-chip', has_text='Anrufe').click()
+        self.assertTrue(all('Anruf' in t for t in liste.all_inner_texts()))
+        self.assertEqual(pg.locator('.pu-zuletzt .pu-liste div.pu-z').count(), 4, 'Kurzzeilen ohne Link')
+        self.fertig(pg)
+
+    def test_alle_module(self):
+        """Jedes Modul liefert Offenes und Verlauf: eigene Filterblase, nichts doppelt, jeder Link öffnet genau diesen Vorgang."""
+        pg = self.oeffnen()
+        offen = ' | '.join(pg.locator('.pu-offen .pu-liste li').all_inner_texts())
+        for wort in ('Sono Abdomen', 'Krankenhausbrief', 'ausgefüllt', 'Patientenaufklärung', 'Rechnung', 'Befund fehlt'):
+            self.assertIn(wort, offen)
+        blasen = pg.locator('.pu-zuletzt .vg-chip')
+        for name, wort in (('Sono', 'Sono Schilddrüse'), ('Dokumente', 'Facharztbrief Kardiologie'), ('Fragebögen', 'Aufnahmebogen'), ('Unterschriften', 'Datenschutz'),
+                           ('Rechnungen', 'Rechnung 84,20 €'), ('Anrufe', 'Anruf'), ('Anliegen', '')):
+            blasen.filter(has_text=name).click()
+            self.assertIn(wort, ' | '.join(pg.locator('.pu-zuletzt .pu-liste li').all_inner_texts()), name)
+        blasen.first.click()
+        while pg.locator('.pu-zuletzt .pu-mehr').is_visible():
+            pg.locator('.pu-zuletzt .pu-mehr').click()
+        zeilen = pg.locator('.pu-offen .pu-liste li, .pu-zuletzt .pu-liste li').all_inner_texts()
+        self.assertEqual(len(zeilen), len(set(zeilen)), 'nichts doppelt')
+        self.bild(pg, 'uebersicht-alles')
+        ziele = {a.split('?')[0].split('#')[0]: a for a in pg.eval_on_selector_all('.pu-offen a.pu-z, .pu-zuletzt a.pu-z', 'l => l.map((a) => a.getAttribute("href"))')}
+        self.assertEqual({z.split('/')[1] for z in ziele}, {'telefon', 'sono', 'dokumente', 'fragebogen', 'signatur', 'kasse'})
+        self.fertig(pg)
+        for z in ziele.values():
+            if '/ansehen/' in z:
+                continue
+            antwort = pg.goto(self.url + z)
+            self.assertEqual(antwort.status, 200, z)
+            if 'tag=' in z:
+                self.assertEqual(pg.locator('#vg-date').input_value(), z.split('tag=')[1])
+
+    def test_notiz(self):
+        pg = self.oeffnen()
+        form = pg.locator('.pu-form')
+        self.assertFalse(pg.get_by_text('Für wen?').is_visible())
+        self.assertTrue(form.get_by_role('button', name='Speichern').is_disabled())
+        form.locator('textarea').fill('Kommt mit <b>Rollstuhl</b>')
+        form.get_by_role('button', name='Speichern').dblclick()
+        pg.locator('.pu-n', has_text='Kommt mit <b>Rollstuhl</b>').wait_for()
+        self.assertEqual(pg.locator('.pu-n').count(), 2)
+        self.bild(pg, 'uebersicht-notiz')
+        form.get_by_role('button', name='Rückgängig').click()
+        pg.locator('.pu-n', has_text='Rollstuhl').wait_for(state='detached')
+        self.assertEqual(form.locator('textarea').input_value(), 'Kommt mit <b>Rollstuhl</b>', 'der Text ist wieder da')
+        weg = pg.locator('.pu-n .rot').first
+        weg.click()
+        self.assertEqual(pg.locator('.pu-n').count(), 1, 'erst fragen')
+        self.fertig(pg)
+
+    def test_aufgabe(self):
+        pg = self.oeffnen()
+        form, offen = pg.locator('.pu-form'), pg.locator('.pu-offen .pu-liste li')
+        vorher = offen.count()
+        form.locator('textarea').fill('Rezept bereitlegen')
+        form.locator('.vg-chip', has_text='heute').click()
+        self.assertTrue(pg.get_by_text('Für wen?').is_visible())
+        self.bild(pg, 'uebersicht-aufgabe')
+        form.get_by_role('button', name='Speichern').dblclick()
+        pg.locator('.pu-offen li', has_text='Rezept bereitlegen').wait_for()
+        self.assertEqual(offen.count(), vorher + 1)
+        self.assertEqual(int(pg.locator('.pu-zahl').inner_text()), vorher + 1)
+        form.get_by_role('button', name='Rückgängig').click()
+        pg.locator('.pu-offen li', has_text='Rezept bereitlegen').wait_for(state='detached')
+        self.assertEqual(offen.count(), vorher)
+        self.fertig(pg)
+
+    def test_modul_antwortet_nicht(self):
+        pg = self.browser.new_page(viewport={'width': 1440, 'height': 900})
+        self.addCleanup(pg.close)
+        pg.route('**/sono/patient-karte', lambda r: r.fulfill(status=500, body='x'))
+        pg.goto(f'{self.url}/verwaltung/patienten?id={self.rid}&ansicht=uebersicht')
+        pg.locator('.pu-fehlt').wait_for()
+        self.assertIn('Sono', pg.locator('.pu-fehlt').inner_text())
+        self.assertGreater(pg.locator('.pu-offen .pu-liste li').count(), 0)
+
+    def seite(self, *wege, breite=1440):
+        """Übersicht mit eigenen Antworten: wege = (Muster, Funktion)."""
+        pg = self.browser.new_page(viewport={'width': breite, 'height': 900})
+        self.addCleanup(pg.close)
+        for muster, f in wege:
+            pg.route(muster, f)
+        pg.goto(f'{self.url}/verwaltung/patienten?id={self.rid}&ansicht=uebersicht')
+        return pg
+
+    def geladen(self, pg):
+        pg.locator('.pu-form .vg-chip').first.wait_for()
+        pg.locator('.pu-offen .pu-liste li', has_text='Sono').first.wait_for()
+        pg.wait_for_timeout(500)
+
+    def aufgabe(self, pg, text, tag='heute'):
+        form = pg.locator('.pu-form')
+        form.locator('textarea').fill(text)
+        form.locator('.vg-chip', has_text=tag).click()
+        form.get_by_role('button', name='Speichern').click()
+
+    def zurueck(self, pg):
+        pg.locator('.pu-form').get_by_role('button', name='Rückgängig').click()
+        pg.locator('.pu-form', has_text='Zurückgenommen.').wait_for()
+
+    def test_anruf_zu_ende_dann_aufgabe(self):
+        """Nach dem Anruf lädt die Übersicht leise neu; eine danach gespeicherte Aufgabe steht trotzdem sofort da."""
+        stand = {'aus': False, 'neu': 0}
+
+        def telefon(r):
+            daten = r.request.post_data or ''
+            if '"nur"' in daten:
+                stand['aus'] = True
+                r.fulfill(json={'anruf': None})
+            elif stand['aus'] and 'aktion' not in daten:
+                stand['neu'] += 1
+                r.fulfill(json=dict(r.fetch().json(), anruf=None))
+            else:
+                r.continue_()
+        pg = self.seite(('**/telefon/patient-karte', telefon))
+        self.geladen(pg)
+        pg.locator('.pu-form textarea').fill('Nach dem An')
+        pg.locator('.pu-anruf').wait_for(state='hidden')
+        pg.wait_for_timeout(1500)
+        self.assertEqual((stand['neu'], pg.locator('.pu-form textarea').input_value()), (1, 'Nach dem An'))
+        zahl = int(pg.locator('.pu-zahl').inner_text())
+        self.aufgabe(pg, 'Nach dem Anruf Rezept')
+        pg.locator('.pu-offen li', has_text='Nach dem Anruf Rezept').wait_for(timeout=4000)
+        self.assertEqual(int(pg.locator('.pu-zahl').inner_text()), zahl + 1)
+        self.zurueck(pg)
+        self.assertEqual(int(pg.locator('.pu-zahl').inner_text()), zahl)
+
+    def test_telefon_antwortet_spaet(self):
+        """Die Auswahl kommt dazu, ohne dass beim Tippen Text oder Cursor verloren gehen."""
+        halt = []
+        pg = self.seite(('**/telefon/patient-karte', lambda r: halt.append(r) if 'umfang' in (r.request.post_data or '') else r.continue_()))
+        pg.locator('.pu-form textarea').click()
+        pg.keyboard.type('Bitte zur')
+        halt[0].continue_()
+        pg.locator('.pu-form .vg-chip').first.wait_for()
+        pg.keyboard.type('ückrufen')
+        self.assertEqual(pg.locator('.pu-form textarea').input_value(), 'Bitte zurückrufen')
+        self.assertIn('ansicht=uebersicht', pg.url)
+
+    def test_telefon_faellt_aus(self):
+        """Fällt das Telefon nach dem Anruf aus, bleiben Auswahl und Zeilen stehen; sobald es wieder antwortet, ist der Hinweis weg."""
+        stand = {'aus': False}
+
+        def telefon(r):
+            daten = r.request.post_data or ''
+            if '"nur"' in daten:
+                stand['aus'] = not stand['aus']
+                r.fulfill(json={'anruf': None})
+            elif stand['aus']:
+                r.fulfill(status=502, body='')
+            else:
+                r.continue_()
+        pg = self.seite(('**/telefon/patient-karte', telefon))
+        self.geladen(pg)
+        zahl = pg.locator('.pu-zahl').inner_text()
+        form = pg.locator('.pu-form')
+        form.locator('textarea').fill('Rezept bis heute')
+        form.locator('.vg-chip', has_text='heute').click()
+        pg.locator('.pu-fehlt', has_text='Telefon').wait_for()
+        self.assertTrue(form.get_by_text('Für wen?').is_visible())
+        self.assertTrue(form.locator('.vg-chip', has_text='heute').locator('input').is_checked())
+        self.assertEqual(pg.locator('.pu-zahl').inner_text(), zahl)
+        pg.locator('.pu-fehlt').wait_for(state='detached', timeout=9000)
+        self.assertEqual(form.locator('textarea').input_value(), 'Rezept bis heute')
+        self.assertTrue(form.locator('.vg-chip', has_text='heute').locator('input').is_checked())
+
+    def test_modul_langsam(self):
+        """Ein hängendes Modul wird genannt und hält den Anruf nicht auf."""
+        pg = self.seite(('**/sono/patient-karte', lambda r: None))
+        pg.locator('.pu-laedt').wait_for(timeout=4000)
+        self.assertEqual(pg.locator('.pu-laedt').inner_text(), 'Sono wird noch geladen …')
+        self.assertIn('Am Telefon', pg.locator('.pu-anruf').inner_text(timeout=1500))
+        pg.locator('.pu-fehlt', has_text='Sono').wait_for(timeout=10000)
+        self.assertEqual(pg.locator('.pu-laedt').count(), 0)
+
+    def test_unklar_gespeichert(self):
+        """Die Antwort geht verloren: dieselbe Eingabe legt nichts doppelt an, eine geänderte ist etwas Neues."""
+        def einmal(wort):
+            weg = []
+
+            def f(r):
+                if wort in (r.request.post_data or '') and not weg:
+                    weg.append(1)
+                    r.fetch()
+                    r.fulfill(status=502, body='')
+                else:
+                    r.continue_()
+            return f
+        pg = self.seite(('**/telefon/patient-karte', einmal('"aufgabe"')), ('**/patienten/karte', einmal('"notiz"')))
+        self.geladen(pg)
+        form, offen = pg.locator('.pu-form'), pg.locator('.pu-offen li')
+        self.aufgabe(pg, 'Rezept Probe')
+        form.get_by_text('Unklar').wait_for()
+        self.aufgabe(pg, 'Rezept Muster', 'morgen')
+        offen.filter(has_text='Rezept Muster').wait_for()
+        self.assertEqual(offen.filter(has_text='Rezept Probe').count(), 1)
+        form.locator('.vg-chip', has_text='nur Notiz').click()
+        form.locator('textarea').fill('Zettel eins')
+        form.get_by_role('button', name='Speichern').click()
+        form.get_by_text('Unklar').wait_for()
+        form.get_by_role('button', name='Speichern').click()
+        pg.locator('.pu-n', has_text='Zettel eins').wait_for()
+        self.assertEqual(pg.locator('.pu-n', has_text='Zettel eins').count(), 1, 'nichts doppelt')
+        self.zurueck(pg)
+        pg.locator('.pu-n', has_text='Zettel eins').wait_for(state='detached')
+
+    def test_rueckgaengig_scheitert(self):
+        for wieder in (True, False):
+            weg = []
+
+            def telefon(r, wieder=wieder, weg=weg):
+                if 'aufgabe-zurueck' in (r.request.post_data or '') and (not weg or not wieder):
+                    weg.append(1)
+                    r.fulfill(status=502, body='')
+                else:
+                    r.continue_()
+            pg = self.seite(('**/telefon/patient-karte', telefon))
+            self.geladen(pg)
+            self.aufgabe(pg, f'Probe zurück {wieder}')
+            knopf, zeile = pg.locator('.pu-form').get_by_role('button', name='Rückgängig'), pg.locator('.pu-offen li', has_text=f'Probe zurück {wieder}')
+            knopf.click()
+            pg.get_by_text('Noch nicht zurückgenommen').wait_for()
+            if wieder:
+                knopf.click()
+                zeile.wait_for(state='detached')
+            else:
+                pg.get_by_text('Rückgängig hat nicht geklappt. Die Aufgabe steht unter „Noch offen“').wait_for(timeout=9000)
+                self.assertEqual((knopf.count(), zeile.count()), (0, 1))
+
+    def test_viele_offen(self):
+        def sono(r):
+            j = r.fetch().json()
+            if 'offen' in j:
+                j['offen'] = [dict(j['offen'][0], titel=f'Untersuchung {i}', stufe='') for i in range(20)]
+            r.fulfill(json=j)
+        pg = self.seite(('**/sono/patient-karte', sono), breite=390)
+        pg.locator('.pu-offen .pu-mehr').wait_for()
+        pg.locator('.pu-laedt').wait_for(state='detached')
+        pg.wait_for_timeout(500)
+        zahl = int(pg.locator('.pu-zahl').inner_text())
+        self.assertGreater(zahl, 20)
+        self.assertEqual(pg.locator('.pu-offen .pu-liste li').count(), 8)
+        self.assertLess(pg.locator('.pu-notiz').bounding_box()['y'], 1300)
+        self.bild(pg, 'uebersicht-viele-390')
+        pg.locator('.pu-offen .pu-mehr').click()
+        self.assertEqual(pg.locator('.pu-offen .pu-liste li').count(), zahl)
+        self.assertTrue(pg.evaluate("document.activeElement === document.querySelectorAll('.pu-offen .pu-liste li')[8].querySelector('a')"))
+
+    def test_zurueck_zur_suche(self):
+        pg = self.browser.new_page(viewport={'width': 1440, 'height': 900})
+        self.addCleanup(pg.close)
+        # Die Vorschau kennt nur die Übersicht: die Liste davor nachgestellt
+        ziel = f'/verwaltung/patienten?id={self.rid}&amp;ansicht=uebersicht'
+
+        def liste(r):
+            if 'ansicht=' in r.request.url:
+                r.continue_()
+            else:
+                r.fulfill(content_type='text/html', body=f'<a class="vz-zeile" href="{ziel}">x</a>')
+        pg.route('**/verwaltung/patienten*', liste)
+        pg.goto(f'{self.url}/verwaltung/patienten?q=muster')
+        pg.locator('.vz-zeile').click()
+        pg.wait_for_url('**ansicht=uebersicht')
+        self.assertEqual(pg.locator('.pu-zurueck').get_attribute('href'), '/verwaltung/patienten')
+        pg.locator('.pu-zurueck').click()
+        pg.wait_for_url('**/verwaltung/patienten?q=muster')
+        # ohne Liste davor: das Verzeichnis
+        pg = self.seite(('**/verwaltung/patienten', liste))
+        pg.locator('.pu-zurueck').click()
+        pg.wait_for_url('**/verwaltung/patienten')
+
+    def test_weg_aus_dem_modul(self):
+        for breite in (1440, 390):
+            pg = self.browser.new_page(viewport={'width': breite, 'height': 900})
+            self.addCleanup(pg.close)
+            pg.goto(f'{self.url}/sono/?id=3')
+            pg.locator('.pk-notiz').wait_for()
+            self.assertIn('Hört schlecht', pg.locator('.pk-notiz').inner_text())
+            self.bild(pg, f'karte-{breite}')
+            pg.locator('.pk-ueb').click()
+            pg.wait_for_url(f'**/verwaltung/patienten?id={self.rid}&ansicht=uebersicht')
+            self.assertEqual(pg.locator('.pk-ueb, .pk-notiz').count(), 0, 'auf der Übersicht kein Knopf zu sich selbst')
+
+
+if __name__ == '__main__':
+    unittest.main()

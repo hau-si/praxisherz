@@ -190,7 +190,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Geräte | `geraet` | `gerät` |
 | Google-Unternehmensprofil | `arztpraxis` | `google`, `praxis und` |
 | Versand | `senden` | `versand` |
-| Verbindung ins Internet, Homepage | `link` | `verbindung`, `briefkasten` |
+| Verbindung ins Internet, Homepage | `link` | `feste links`, `verbindung`, `briefkasten` |
 | Fortbildungen und Nachweise | `dokument` | `fortbildung`, `nachweis` |
 | Telefon | `telefon` | `^telefon` |
 | Alles andere | `einstellungen` | `einrichten` |
@@ -425,7 +425,7 @@ und `Praxisherz.patientWeg()`. Mit Patientennummer, Modul und CSRF öffnet core.
 ganzen Arbeitsfläche (bei drei Spalten über Mitte und rechter Spalte), nie klein in einer Seitenkarte.
 **Anrufen, SMS, Einwilligungen und „Offen für diesen Patienten“ ergänzt die Basis in jeder Karte** (`docs/MODUL-SCHNITTSTELLE.md`, „Patientenkarte“): keine eigenen Knöpfe
 dafür in den Modulen; hat eine Seite sie schon (Anliegen im Telefon), mit `ohne` abwählen. Die Karte bleibt flach (am PC höchstens etwa 60 px mehr als ohne): Anrufen und SMS rund neben
-dem Namen, je Modul ein kurzes Feld, Einwilligungen als eine Textzeile zum Aufklappen. Farbe nur, wo heute etwas zu tun ist (gelb) oder etwas dringend ist (rot). core.js setzt `.schmal` nach der Breite der
+dem Namen, je Modul ein kurzes Feld, dahinter „Übersicht“ (alles zum Patienten), der neueste Notizzettel als gelbe Zeile, Einwilligungen als eine Textzeile zum Aufklappen. Farbe nur, wo heute etwas zu tun ist (gelb) oder etwas dringend ist (rot). core.js setzt `.schmal` nach der Breite der
 Karte (unter 600 px), nicht des Fensters. Weitere Knöpfe des Moduls in der Karte rund (`.ib`), „Patient ändern“ mit Stift. Nur die Kasse (Umschalter, Rechnung aus dem Eingang)
 und Signatur (Namensfeld in der Karte) bauen sie noch selbst, mit denselben Klassen.
 

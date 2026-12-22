@@ -77,7 +77,7 @@ final class Ki {
     private static function autoStand(): string { return Anlage::$data . '/ki-auto.json'; }
 
     public static function leer(): array {
-        return ['zusammen' => '', 'modell_text' => '', 'umwandeln' => '', 'modell_ton' => '', 'ton' => 'lokal', 'prompt' => '', 'zugestimmt' => null, 'automatisch' => '', 'auto_seit' => 0, 'namen' => false, 'antwort' => '', 'antwort_seit' => 0];
+        return ['zusammen' => '', 'modell_text' => '', 'umwandeln' => '', 'modell_ton' => '', 'ton' => 'lokal', 'prompt' => '', 'zugestimmt' => null, 'automatisch' => '', 'auto_seit' => 0, 'namen' => false, 'antwort' => '', 'antwort_seit' => 0, 'ersatz_ja' => []];
     }
 
     public static function laden(): array {
@@ -95,7 +95,7 @@ final class Ki {
     public static function zustand(?\PraxisherzModul $k = null): array {
         $e = self::laden();
         $k ??= tf_modul();
-        $out = ['zusammen' => false, 'umwandeln' => false, 'antwort' => false, 'grund' => '', 'gruende' => ['zusammen' => '', 'umwandeln' => '', 'antwort' => ''], 'anbieter' => ['zusammen' => null, 'umwandeln' => null, 'antwort' => null]];
+        $out = ['zusammen' => false, 'umwandeln' => false, 'antwort' => false, 'grund' => '', 'ersatz_fehlt' => [], 'gruende' => ['zusammen' => '', 'umwandeln' => '', 'antwort' => ''], 'anbieter' => ['zusammen' => null, 'umwandeln' => null, 'antwort' => null]];
         $ok = is_array($e['zugestimmt']) ? array_values(array_filter((array)($e['zugestimmt']['anbieter'] ?? []), 'is_string')) : [];
         foreach (self::AUFGABEN as $aufgabe => $titel) {
             if ($e[$aufgabe] === '') continue;
@@ -106,11 +106,54 @@ final class Ki {
                 : ($a['extern'] && !in_array($a['id'], $ok, true) ? '„' . $a['name'] . '“ ist ein externer Dienst: Bitte unten die Hinweise lesen und zustimmen.'
                 : ($aufgabe === 'umwandeln' && $e['modell_ton'] === '' && $a['modell_ton'] === '' ? 'Für „' . $a['name'] . '“ ist kein Modell für Aufnahmen eingetragen (in der Basis oder hier).' : '')));
             $out['gruende'][$aufgabe] = $grund;
-            if ($grund === '') $out[$aufgabe] = true;
+            if ($grund === '') {
+                $out[$aufgabe] = true;
+                $x = $k->kiErsatzFehlt($a['id'], isset($e['ersatz_ja'][$a['ersatz']['id'] ?? '']));
+                if ($x !== '' && !in_array($x, $out['ersatz_fehlt'], true)) $out['ersatz_fehlt'][] = $x;
+            }
             elseif ($out['grund'] === '') $out['grund'] = $grund;
         }
         return $out;
     }
+
+    /** Angabe zum Ersatz bei Ausfall für einen Auftrag dieser Aufgabe (null = keiner eingetragen, false = extern und hier nicht zugestimmt). */
+    public static function ersatz(\PraxisherzModul $k, string $aufgabe, ?array $e = null): array|false|null {
+        $e ??= self::laden();
+        $a = $e[$aufgabe] === '' ? null : $k->kiAnbieterMit($e[$aufgabe]);
+        if (!$a) return null;
+        return $k->kiErsatz($a['id'], $aufgabe === 'umwandeln' ? 'ton' : 'kurz', isset($e['ersatz_ja'][$a['ersatz']['id'] ?? '']));
+    }
+
+    /** Externe Anbieter, die laut Basis als Ersatz für eine gewählte Aufgabe eingetragen sind: [Kennung => Name]. */
+    public static function ersatzExterne(\PraxisherzModul $k, array $e): array {
+        $aus = [];
+        foreach (array_keys(self::AUFGABEN) as $f) if ($e[$f] !== '' && ($x = ($k->kiAnbieterMit($e[$f]) ?? [])['ersatz'] ?? null) && $x['extern']) $aus[$x['id']] = $x['name'];
+        return $aus;
+    }
+
+    /**
+     * Zeile auf der Startseite ('' = keine): Die KI fehlt seit mehr als AUSFALL Sekunden, kein Ersatz springt ein, und es ist Praxiszeit. Die Anliegen selbst
+     * hängen nie an der KI, sie erscheinen immer sofort.
+     */
+    public static function ausfallText(\PraxisherzModul $k, ?int $jetzt = null): string {
+        $jetzt ??= time();
+        if (!Wiedervorlage::praxiszeit(Wiedervorlage::paket($k), $jetzt)) return '';
+        $e = self::laden();
+        $z = self::zustand($k);
+        $weg = [];
+        foreach (['zusammen', 'umwandeln'] as $aufgabe) {
+            if (!$z[$aufgabe]) continue;
+            $seit = $k->kiAusfallSeit($e[$aufgabe], self::ersatz($k, $aufgabe, $e), $aufgabe === 'umwandeln');
+            if ($seit > 0 && $jetzt - $seit > self::AUSFALL) $weg[$aufgabe] = true;
+        }
+        // Fehlt nur das Umwandeln, laufen Zusammenfassung und Dringlichkeit weiter – außer sie brauchen genau diesen Text.
+        if (isset($weg['zusammen']) || (isset($weg['umwandeln']) && $z['zusammen'] && $e['ton'] === 'anbieter')) return self::AUSFALL_TEXT;
+        return $weg ? self::AUSFALL_TON : '';
+    }
+    public const AUSFALL = 600;
+    public const AUSFALL_TEXT = 'Die KI ist ausgefallen. Neue Anliegen kommen trotzdem an, Zusammenfassung und Dringlichkeit fehlen vorerst.';
+
+    public const AUSFALL_TON = 'Die KI wandelt gerade keine Aufnahmen in Text um. Neue Anliegen kommen trotzdem an, die Aufnahmen lassen sich anhören.';
 
     /** Ist irgendeine KI-Aufgabe bereit? */
     public static function an(?\PraxisherzModul $k = null): bool { $z = self::zustand($k); return $z['zusammen'] || $z['umwandeln']; }
@@ -164,16 +207,19 @@ final class Ki {
         $e['prompt'] = $prompt === self::PROMPT ? '' : $prompt;
         // Datenschutz: externer Dienst nur mit ausdrücklicher Zustimmung im Modul; kommt ein externer Anbieter hinzu, erneut.
         $meldung = 'Gespeichert.';
-        if ($externe) {
-            $bisher = is_array($alt['zugestimmt']) ? (array)($alt['zugestimmt']['anbieter'] ?? []) : [];
-            if (array_diff(array_keys($externe), $bisher)) {
-                if (empty($p['datenschutz'])) throw new \InvalidArgumentException('Externer KI-Dienst (' . implode(', ', $externe) . '): Bitte zuerst die Hinweise lesen und zustimmen.');
-                $e['zugestimmt'] = ['anbieter' => array_keys($externe), 'namen' => array_values($externe), 'von' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'zeit' => time()];
-                $meldung = 'Gespeichert. Ihre Zustimmung ist mit Name und Zeit vermerkt.';
-            }
+        $bisher = is_array($alt['zugestimmt']) ? array_combine((array)($alt['zugestimmt']['anbieter'] ?? []), array_pad((array)($alt['zugestimmt']['namen'] ?? []), count((array)($alt['zugestimmt']['anbieter'] ?? [])), '')) : [];
+        $ja = !empty($p['datenschutz']);
+        if (array_diff_key($externe, $bisher) && !$ja) throw new \InvalidArgumentException('Externer KI-Dienst (' . implode(', ', $externe) . '): Bitte zuerst die Hinweise lesen und zustimmen.');
+        if ($ja && array_diff_key($externe, $bisher)) {
+            $e['zugestimmt'] = ['anbieter' => array_map('strval', array_keys($externe)), 'namen' => array_values($externe), 'von' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'zeit' => time()];
+            $meldung = 'Gespeichert. Ihre Zustimmung ist mit Name und Zeit vermerkt.';
         } else {
-            $e['zugestimmt'] = null;
+            $bleibt = array_intersect_key($bisher, $externe);      // wer nicht mehr gebraucht wird, verliert die Zustimmung
+            $e['zugestimmt'] = $bleibt ? ['anbieter' => array_map('strval', array_keys($bleibt)), 'namen' => array_values($bleibt)] + $alt['zugestimmt'] : null;
         }
+        // Für einen externen Ersatz (Basis) ein eigener Haken je Anbieter; ohne ihn springt er nur nicht ein.
+        [$e['ersatz_ja'], $m, $entzogen] = $k->kiErsatzZustimmung(self::ersatzExterne($k, $e), $alt['ersatz_ja'], $p['ersatz_ja'] ?? null);
+        if ($m !== '') $meldung .= ' ' . $m;
         $e['namen'] = !empty($p['namen']);
         $auto = (string)($p['automatisch'] ?? '');
         $e['automatisch'] = isset(self::AUTOMATISCH[$auto]) ? $auto : '';
@@ -185,6 +231,7 @@ final class Ki {
         $json = json_encode($e, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n";
         Anlage::atomar(self::datei(), $json, 0600);
         self::markeSetzen($k);
+        if ($entzogen) $k->kiSchlangeOhneErsatz(self::BEREICH);       // was schon wartet, darf auch nicht mehr hinaus
         return $meldung;
     }
 
@@ -292,13 +339,14 @@ final class Ki {
     /** Vermerk am Anliegen, solange ein Ergebnis noch auf die KI wartet („KI folgt, sobald der KI-Rechner an ist.“), sonst ''. */
     public static function folgt(\PraxisherzModul $k, string $art, string $id): string {
         if (!is_file(self::wunschDatei($art, $id)) && !$k->kiSchlangeWartet(self::BEREICH, "$art:$id")) return '';
-        return $k->kiFolgt((string)self::laden()[self::ART_AUFGABE[$art]]);
+        $aufgabe = self::ART_AUFGABE[$art];
+        return $k->kiFolgt((string)self::laden()[$aufgabe], self::ersatz($k, $aufgabe), $aufgabe === 'umwandeln');
     }
 
     /** Ist keine der eingeschalteten KI-Aufgaben gerade bedienbar (Rechner aus usw.)? Dann muss der Dienst nicht auf Antworten warten. */
     public static function ruht(\PraxisherzModul $k): bool {
         $e = self::laden();
-        foreach (array_unique(array_filter([$e['zusammen'], $e['umwandeln'], $e['antwort']])) as $a) if (!$k->kiRuht((string)$a)) return false;
+        foreach (array_keys(self::AUFGABEN) as $a) if ($e[$a] !== '' && !$k->kiRuht($e[$a], self::ersatz($k, $a, $e), $a === 'umwandeln')) return false;
         return true;
     }
 
@@ -360,7 +408,7 @@ final class Ki {
         }
         foreach ($teile as $t) $zeilen[] = $t['label'] . ': ' . ($t['art'] === 'ton' ? trim((string)$texte[basename($t['datei'])]) : $t['text']);
         $a = self::fragen($k, $art, $id, ['' => ['art' => 'text', 'anbieter' => $e['zusammen'], 'anweisung' => $anweisung, 'text' => implode("\n", $zeilen),
-            'modell' => self::modell($k, $e['zusammen'], $e['modell_text'], 'kurz')]], $sekunden > 0 ? max(1, $sekunden - (time() - $start)) : 0);
+            'modell' => self::modell($k, $e['zusammen'], $e['modell_text'], 'kurz'), 'ersatz' => self::ersatz($k, 'zusammen', $e)]], $sekunden > 0 ? max(1, $sekunden - (time() - $start)) : 0);
         if ($a === null) return null;
         $antwort = trim($a['']);
         self::ablegen($k, $v, $art, $art === 'kidring' && !self::dringend($antwort) ? 'Auf Dringlichkeit geprüft: nicht dringend.' : mb_substr($antwort, 0, 1900));
@@ -372,7 +420,7 @@ final class Ki {
     }
 
     private static function tonAuftrag(\PraxisherzModul $k, array $e, string $datei): array {
-        return ['art' => 'ton', 'anbieter' => $e['umwandeln'], 'datei' => $datei, 'modell' => self::modell($k, $e['umwandeln'], $e['modell_ton'], 'ton'), 'sprache' => 'de'];
+        return ['art' => 'ton', 'anbieter' => $e['umwandeln'], 'datei' => $datei, 'modell' => self::modell($k, $e['umwandeln'], $e['modell_ton'], 'ton'), 'sprache' => 'de', 'ersatz' => self::ersatz($k, 'umwandeln', $e)];
     }
 
     /** Eingetragenes Modell, sonst die Empfehlung der Basis für die Aufgabe (bei IONOS), sonst '' = Modell des Anbieters. */
@@ -446,7 +494,7 @@ final class Ki {
         $betreff = $mail && is_scalar($v['daten']['betreff'] ?? null) ? trim((string)$v['daten']['betreff']) : '';
         if ($betreff !== '') array_unshift($zeilen, 'Betreff: ' . mb_substr($betreff, 0, 150));
         $a = self::fragen($k, 'kisms', $id, ['' => ['art' => 'text', 'anbieter' => $e['antwort'], 'anweisung' => $mail ? self::ANTWORT_PROMPT_MAIL : self::ANTWORT_PROMPT, 'text' => implode("\n", $zeilen),
-            'json' => true, 'modell' => self::modell($k, $e['antwort'], '', 'kurz')]], $sekunden);
+            'json' => true, 'modell' => self::modell($k, $e['antwort'], '', 'kurz'), 'ersatz' => self::ersatz($k, 'antwort', $e)]], $sekunden);
         if ($a === null) return null;
         $liste = self::antwortenLesen($a[''], $mail ? self::ANTWORT_MAIL_MAX : Antworttexte::MAX_TEXT);
         if (!$liste) {

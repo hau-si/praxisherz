@@ -206,7 +206,8 @@ class AnrufAmArbeitsplatz(unittest.TestCase):
         self.klingeln('01701234567')
         d = json.loads((self.ordner / 'platz-empfang.json').read_text())
         self.assertEqual((d['format'], d['art'], d['nummer'], d['zeit'], d['bis']), (1, 'anruf', '01701234567', 1_700_000_000, 1_700_000_000 + 900))
-        self.assertEqual(d['patienten'], [{'nummer': '4711', 'name': 'Mustermann, Max', 'geburtsdatum': '1970-01-01'}])
+        self.assertEqual(d['patienten'], [{'rid': 1, 'nummer': '4711', 'name': 'Mustermann, Max', 'geburtsdatum': '1970-01-01'}])
+        self.assertIs(d['oeffnen'], True)
         self.assertTrue((self.ordner / 'platz-labor.json').exists(), 'beide Arbeitsplätze mit diesem Telefon')
         self.assertEqual(sorted(f.name for f in self.ordner.iterdir()), ['platz-empfang.json', 'platz-labor.json'], 'nicht für Personen oder ungültige Namen')
         self.h.ereignis({'event': 'DialEnd', 'destuniqueid': '1700000000.11', 'dialstatus': 'ANSWER'})
@@ -245,6 +246,17 @@ class AnrufAmArbeitsplatz(unittest.TestCase):
         for _ in range(20):
             self.klingeln('0309999999')
         self.assertEqual(len(json.loads((self.t / 'anruf-stand.json').read_text())), ereignisse.STAND_MAX)
+
+    def test_ohne_patientennummer(self):
+        # Die Akte in T2med geht dann nicht, „In Praxisherz öffnen“ schon: angeboten ohne Nummer
+        con = sqlite3.connect(self.t / 'zentral' / 'patienten.sqlite')
+        con.execute('INSERT INTO patienten VALUES (?, ?, ?, ?, ?, ?)', (9, '', 'Nora', 'Neu', '', 'patient'))
+        con.execute('INSERT INTO telefone VALUES (?, ?, ?)', (9, '040 2222222', '49402222222'))
+        con.commit()
+        con.close()
+        self.klingeln('0402222222')
+        d = json.loads((self.ordner / 'platz-empfang.json').read_text())
+        self.assertEqual(d['patienten'], [{'rid': 9, 'nummer': '', 'name': 'Neu, Nora', 'geburtsdatum': ''}])
 
     def test_anderer_anruf_bleibt(self):
         self.klingeln('01701234567', kanal='a.1')

@@ -87,4 +87,30 @@ check(Vorgaenge::typText(['typ' => 'sonstiges', 'daten' => ['_kienzlefon' => ['i
     && Vorgaenge::typText(['typ' => 'termin', 'daten' => ['_kienzlefon' => ['ivr_kategorie' => 'termin', 'ki_gespraech' => true]]]) === 'Termin · KI-Gespräch'
     && Vorgaenge::typText(['typ' => 'termin', 'daten' => ['_kienzlefon' => ['ivr_kategorie' => 'termin']]]) === 'Termin', 'Marke „KI-Gespräch“');
 
+// ---- Ersatz bei Ausfall: extern nur mit Zustimmung; ohne sie bleibt das Gespräch bereit, nur der Ersatz springt nicht ein ----
+$v = json_decode((string)file_get_contents("$dir/verbindungen/telefon.json"), true);
+$v['ki']['anbieter'][0]['ersatz'] = ['id' => '0a0a0a0a', 'name' => 'OpenAI', 'extern' => true];
+file_put_contents("$dir/verbindungen/telefon.json", json_encode($v));
+$GLOBALS['tf_test_modul'] = $k = new PraxisherzModul('telefon', $server, "$dir/verbindungen", "$dir/schluessel");
+$p = ['an' => '1', 'anbieter' => 'a1b2c3d4', 'anbieter_ton' => 'a1b2c3d4', 'runden' => '8'];
+$python = static function () use ($dir): array {
+    $py = 'import sys, json; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import kzf_live; e = kzf_live.lesen(Path(sys.argv[2])); v = json.loads(Path(sys.argv[3]).read_text())["ki"];'
+        . ' print(json.dumps([kzf_live.ersatz(e, v, e["anbieter"], "gespraech"), kzf_live.ersatz(e, v, e["anbieter_ton"], "ton")]))';
+    return (array)json_decode((string)shell_exec(implode(' ', array_map('escapeshellarg', ['python3', '-B', '-c', $py, dirname(__DIR__) . '/lib', "$dir/daten", "$dir/verbindungen/telefon.json"]))), true);
+};
+$m = Live::speichern($k, $p);
+check(str_contains($m, 'solange Ihre Zustimmung fehlt') && Live::grund($k, $cfg) === '' && count(Live::ersatzFehlt(Live::laden(), $k)) === 1 && $python() === [false, false], 'ohne Zustimmung kein externer Ersatz: ' . $m);
+$html = EinstAnsicht::einstellungen(Ansicht::$cfg, [], 'c' . str_repeat('0', 31), true, null, null, 'telefon.example.org', null, null);
+check(str_contains($html, 'als Ersatz für „KI-Server“ eingetragen') && str_contains($html, 'name="ersatz_ja[]" value="0a0a0a0a">') && !str_contains($html, ' style='), 'Hinweis und leerer Haken auf der Karte');
+Live::speichern($k, $p + ['datenschutz' => '1']);
+check(Live::laden()['ersatz_ja'] === [], 'der allgemeine Haken stimmt dem Ersatz nicht zu');
+$m = Live::speichern($k, $p + ['ersatz_ja' => ['0a0a0a0a', 'ffffffff']]);
+check(str_contains($m, 'mit Name und Zeit vermerkt'), $m);
+$e = Live::laden();
+check(array_keys($e['ersatz_ja']) === ['0a0a0a0a'] && $e['ersatz_ja']['0a0a0a0a']['name'] === 'Erika Beispiel' && Live::ersatzFehlt($e, $k) === [] && $python() === [$k->kiErsatz('a1b2c3d4', 'gespraech', true), $k->kiErsatz('a1b2c3d4', 'ton', true)], 'mit Zustimmung, im Telefon dieselben Regeln');
+$html = EinstAnsicht::einstellungen(Ansicht::$cfg, [], 'c' . str_repeat('0', 31), true, null, null, 'telefon.example.org', null, null);
+check(str_contains($html, 'name="ersatz_ja[]" value="0a0a0a0a" checked') && str_contains($html, 'ohne Haken endet die Zustimmung'), 'Haken zeigt den Stand');
+Live::speichern($k, $p);
+check(Live::laden()['ersatz_ja'] === [] && $python() === [false, false], 'abgewählt: Zustimmung zurückgenommen');
+
 echo "Telefon Gespräch mit der KI: alles in Ordnung.\n";

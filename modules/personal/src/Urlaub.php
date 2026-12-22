@@ -319,12 +319,12 @@ final class Urlaub {
         return $w ?: range(1, max(1, min(7, (int)$v['tage'])));
     }
 
-    /** Vertragsstand, der an diesem Tag gilt (aus dem Zwischenspeicher dieses Aufrufs). */
+    /** Vertragsstand, der an diesem Tag gilt (aus dem Zwischenspeicher dieses Aufrufs), dazu „woche“ = Soll-Minuten je Wochentag. */
     public static function stand(int $ma, string $tag): ?array {
         if (!isset(self::$staende[$ma])) {
             $l = Personal::vertraege($ma);
             usort($l, fn($a, $b) => strcmp((string)$a['ab'], (string)$b['ab']));
-            self::$staende[$ma] = $l;
+            self::$staende[$ma] = array_map(static fn(array $v): array => $v + ['woche' => self::wochensoll($v)], $l);
         }
         $treffer = null;
         foreach (self::$staende[$ma] as $v) if ($v['ab'] <= $tag) $treffer = $v;
@@ -368,10 +368,14 @@ final class Urlaub {
         if (($m['eintritt'] !== '' && $tag < $m['eintritt']) || ($m['austritt'] !== '' && $tag > $m['austritt'])) return 0;
         $v = self::stand((int)$m['id'], $tag);
         if (!$v) return 0;
-        $n = (int)date('N', strtotime($tag . ' 12:00:00'));
-        if ($ts = self::tagstunden($v)) return $ts[$n] ?? 0;
+        return $v['woche'][(int)date('N', strtotime($tag . ' 12:00:00'))] ?? 0;
+    }
+
+    /** Soll-Minuten je Wochentag eines Vertragsstands (Wochentag → Minuten). @return array<int,int> */
+    private static function wochensoll(array $v): array {
+        if ($ts = self::tagstunden($v)) return $ts;
         $w = self::wochentage($v);
-        return in_array($n, $w, true) ? (int)round((float)$v['stunden'] * 60 / count($w)) : 0;
+        return array_fill_keys($w, (int)round((float)$v['stunden'] * 60 / count($w)));
     }
 
     /** Arbeitet die Person an diesem Tag? Ohne Vertragsstand gilt Montag bis Freitag (für Plan und Urlaubstage; ein Soll gibt es dann nicht). */

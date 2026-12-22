@@ -8,7 +8,7 @@ use InvalidArgumentException;
  * Stellen ausschreiben und Bewerbungen bis zur Einstellung (Recht „bewerbungen“; Auftrag des Nutzers 13.12.2026, Übersicht Entwurf C,
  * einzelne Bewerbung Entwurf B). Schritte: Eingang → Gespräch → Probearbeiten → Angebot → Eingestellt; daneben Absage.
  * Stellen mit „auf der Homepage“ gehen über den Austauschordner homepage_personal an das Modul Homepage (stellen.json); Bewerbungen von der
- * Homepage kommen dort als bewerbung/<kennung>.json mit PDFs zurück. Abgesagte Bewerbungen werden nach LOESCHEN_TAGE gelöscht (AGG-Frist).
+ * Homepage (auch für die Lehrpraxis, `platz`) kommen dort als bewerbung/<kennung>.json mit PDFs zurück; Auffälliges liegt zuerst unter „Verdacht“. Abgesagte Bewerbungen werden nach LOESCHEN_TAGE gelöscht (AGG-Frist).
  */
 final class Bewerbungen {
     public static string $austausch = '/var/spool/praxisherz/austausch/homepage_personal';
@@ -27,6 +27,13 @@ final class Bewerbungen {
     public const MAX_DATEIEN = 10;
     public const MAX_STELLEN = 20;
     public const TEXT_MAX = 3000;
+    public const KNOPF = 'Bewerbung schicken';
+    public const KNOPF_MAX = 40;
+    /** Stehen auf der Seite „Homepage“ von Anfang an ausgeschaltet in der Liste. */
+    public const FERTIG = ['wba', 'arzt'];
+    /** Zusätzliche freiwillige Angaben bei ärztlichen Stellen (Formular der Homepage) → höchste Länge; Umfang: voll | teil. */
+    public const ANGABEN = ['fach' => 80, 'ab' => 60, 'ziele' => Lehrpraxis::ZIELE_MAX];
+    public const MONATE_MAX = 240;
 
     /** Vorlagen zum Ausschreiben (eigene Texte, ohne Gewähr; die Praxis passt sie an). */
     public const VORLAGEN = [
@@ -40,6 +47,11 @@ final class Bewerbungen {
             'aufgaben' => "Eigene Sprechstunde mit Rückhalt durch erfahrene Kolleginnen und Kollegen\nHausbesuche und Betreuung in Pflegeheimen\nVorsorge, Impfungen, Chronikerprogramme\nSonographie und Funktionsdiagnostik",
             'profil' => "Approbation als Ärztin oder Arzt\nInteresse an der hausärztlichen Versorgung\nTeamgeist und Verantwortungsbewusstsein",
             'bieten' => "Strukturierte Weiterbildung mit festen Besprechungen\nVergütung angelehnt an den Tarifvertrag; Förderung der Weiterbildung Allgemeinmedizin\nFlexible Arbeitszeitmodelle\nFortbildungen und Kurse"],
+        'arzt' => ['titel' => 'Fachärztin/Facharzt für Allgemeinmedizin oder Innere Medizin (m/w/d)', 'art' => 'arzt', 'umfang' => 'voll_teil',
+            'text' => 'Für unsere Praxis suchen wir ärztliche Verstärkung. Zeitpunkt, Umfang und Schwerpunkte besprechen wir gern persönlich.',
+            'aufgaben' => "Eigene Sprechstunde\nHausbesuche und Betreuung in Pflegeheimen\nVorsorge, Impfungen, Chronikerprogramme\nSonographie und Funktionsdiagnostik",
+            'profil' => "Facharztanerkennung für Allgemeinmedizin oder Innere Medizin\nFreude an der hausärztlichen Versorgung\nKollegiale Zusammenarbeit im Team",
+            'bieten' => "Ein eingespieltes Praxisteam\nKollegialer Austausch und gemeinsame Fallbesprechungen\nArbeitszeiten nach Absprache\nZeit für Fortbildungen"],
         'azubi' => ['titel' => 'Ausbildung zur/zum Medizinischen Fachangestellten (m/w/d)', 'art' => 'azubi', 'umfang' => 'ausbildung',
             'text' => 'Sie möchten einen Beruf mit Menschen und Medizin lernen? Wir bilden Medizinische Fachangestellte aus.',
             'aufgaben' => "Empfang und Terminvergabe kennenlernen\nAssistenz bei Untersuchungen\nLabor, Blutentnahmen und Hygiene\nPraxisorganisation und Abrechnung",
@@ -99,7 +111,8 @@ final class Bewerbungen {
             'bis' => Personal::datum($d['bis'] ?? '', 'Ausgeschrieben bis'), 'text' => Personal::text($d['text'] ?? '', 'Einleitung', self::TEXT_MAX),
             'aufgaben' => Personal::text($d['aufgaben'] ?? '', 'Aufgaben', self::TEXT_MAX), 'profil' => Personal::text($d['profil'] ?? '', 'Profil', self::TEXT_MAX),
             'bieten' => Personal::text($d['bieten'] ?? '', 'Wir bieten', self::TEXT_MAX), 'kontakt' => Personal::zeile($d['kontakt'] ?? '', 'Ansprechperson', 150, true),
-            'online' => !empty($d['online']) ? 1 : 0];
+            'knopf' => Personal::zeile($d['knopf'] ?? '', 'Knopf', self::KNOPF_MAX, true),
+            'online' => array_key_exists('online', $d) || $id === 0 ? (int)!empty($d['online']) : self::stelle($id)['online']];
         if ($w['text'] === '' && $w['aufgaben'] === '') throw new InvalidArgumentException('Bitte eine Einleitung oder die Aufgaben beschreiben.');
         if ($w['bis'] !== '' && $w['bis'] < date('Y-m-d', self::jetzt())) throw new InvalidArgumentException('„Ausgeschrieben bis“ liegt in der Vergangenheit.');
         if ($id === 0 && count(self::stellen()) >= self::MAX_STELLEN) throw new InvalidArgumentException('Höchstens ' . self::MAX_STELLEN . ' offene Stellen. Bitte alte ins Archiv legen.');
@@ -117,6 +130,14 @@ final class Bewerbungen {
         }
         self::stellenMelden();
         return $id;
+    }
+
+    /** Stellen aus FERTIG einmal ausgeschaltet anlegen; nicht, wenn es schon eine dieser Art gibt. Gelöschte kommen nicht wieder. */
+    public static function fertigeStellen(): void {
+        if (Speicher::einstellung('stellen_fertig', '') !== '') return;
+        Speicher::einstellen('stellen_fertig', '1');
+        $da = self::pdo()->query('SELECT DISTINCT art FROM stellen')->fetchAll(\PDO::FETCH_COLUMN);
+        foreach (array_diff(self::FERTIG, $da) as $art) if (count(self::stellen()) < self::MAX_STELLEN) self::stelleSpeichern(0, self::VORLAGEN[$art]);
     }
 
     public static function stelleOnline(int $id, bool $an): void {
@@ -163,7 +184,7 @@ final class Bewerbungen {
 
     /**
      * Offene Stellen mit „auf der Homepage“ an das Modul Homepage melden (stellen.json, nur wenn sich etwas geändert hat). Nur Texte der
-     * Ausschreibung, nie Bewerbungen.
+     * Ausschreibung, nie Bewerbungen. Dazu die eingeschalteten Lehrplätze mit den freien Wochen (nur Montage, nie Namen).
      */
     public static function stellenMelden(): void {
         if (!self::homepageDa()) return;
@@ -173,9 +194,10 @@ final class Bewerbungen {
             if (!$s['online'] || ($s['bis'] !== '' && $s['bis'] < $heute)) continue;
             $liste[] = ['id' => $s['id'], 'titel' => $s['titel'], 'art' => $s['art'], 'umfang' => $s['umfang'], 'arbeitszeit' => self::UMFANG_SCHEMA[$s['umfang']],
                 'stunden' => $s['stunden'], 'beginn' => $s['beginn'], 'bis' => $s['bis'], 'seit' => date('Y-m-d', (int)$s['online_seit'] ?: self::jetzt()),
-                'text' => $s['text'], 'aufgaben' => self::punkte($s['aufgaben']), 'profil' => self::punkte($s['profil']), 'bieten' => self::punkte($s['bieten']), 'kontakt' => $s['kontakt']];
+                'text' => $s['text'], 'aufgaben' => self::punkte($s['aufgaben']), 'profil' => self::punkte($s['profil']), 'bieten' => self::punkte($s['bieten']), 'kontakt' => $s['kontakt'],
+                'knopf' => $s['knopf'] !== '' ? $s['knopf'] : self::KNOPF];
         }
-        $inhalt = json_encode(['format' => 1, 'stellen' => $liste], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $inhalt = json_encode(['format' => 1, 'stellen' => $liste, 'lehre' => Lehrpraxis::fuerHomepage()], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $datei = self::$austausch . '/stellen.json';
         if (@is_file($datei) && (string)@file_get_contents($datei) === $inhalt) return;
         $tmp = self::$austausch . '/.stellen.' . bin2hex(random_bytes(4));
@@ -204,9 +226,26 @@ final class Bewerbungen {
 
     private static function form(array $r): array {
         foreach (['id', 'stelle', 'eingang', 'bestaetigt', 'bewertung', 'akte', 'abgesagt', 'dateien'] as $f) $r[$f] = (int)($r[$f] ?? 0);
+        $r['angaben'] = (array)json_decode((string)($r['angaben'] ?? ''), true);
         $r['name'] = trim($r['vorname'] . ' ' . $r['nachname']);
         $r['stelle_titel'] = (string)($r['stelle_titel'] ?? '') !== '' ? (string)$r['stelle_titel'] : 'Initiativbewerbung';
         return $r;
+    }
+
+    /** @return array<int,int> neue Bewerbungen je Stelle */
+    public static function neueJeStelle(): array {
+        return array_map('intval', self::pdo()->query("SELECT stelle, COUNT(*) FROM bewerbungen WHERE stand = 'eingang' AND gesehen = 0 GROUP BY stelle")->fetchAll(\PDO::FETCH_KEY_PAIR));
+    }
+
+    /** Angaben zu ärztlichen Stellen als [Bezeichnung => Text], nur Ausgefülltes. */
+    public static function angabenText(array $a): array {
+        return array_filter(['Fachgebiet' => (string)($a['fach'] ?? ''), 'Bisherige Weiterbildung' => is_int($a['monate'] ?? null) ? $a['monate'] . ($a['monate'] === 1 ? ' Monat' : ' Monate') : '',
+            'Ab wann' => (string)($a['ab'] ?? ''), 'Umfang' => self::UMFANG[$a['umfang'] ?? ''] ?? '', 'Persönliche Ziele' => (string)($a['ziele'] ?? '')], static fn($t) => $t !== '');
+    }
+
+    /** Genannter Beginn als JJJJ-MM-TT, wenn er ein Datum ist („01.04.2027“), sonst ''. */
+    public static function eintrittVorschlag(array $a): string {
+        return preg_match('/(?<!\d)(\d{1,2})\.(\d{1,2})\.(20\d{2})(?!\d)/', (string)($a['ab'] ?? ''), $m) && checkdate((int)$m[2], (int)$m[1], (int)$m[3]) ? sprintf('%s-%02d-%02d', $m[3], $m[2], $m[1]) : '';
     }
 
     /** Neue (unbestätigte) Bewerbungen für Zähler und Hinweise. */
@@ -265,9 +304,9 @@ final class Bewerbungen {
         return ['', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][(int)date('N', (int)strtotime("$m[1]-$m[2]-$m[3] 12:00:00"))] . " $m[3].$m[2].$m[1], $m[4] Uhr";
     }
 
-    /** Mailvorlage mit eingesetzten Platzhaltern: [Betreff, Text]. */
-    public static function mail(string $art, array $b, string $praxis, string $termin = ''): array {
-        $v = self::vorlagen()[$art] ?? self::MAILS['eingang'];
+    /** Mailvorlage (oder $v = [Betreff, Text]) mit eingesetzten Platzhaltern: [Betreff, Text]. */
+    public static function mail(string $art, array $b, string $praxis, string $termin = '', ?array $v = null): array {
+        $v ??= self::vorlagen()[$art] ?? self::MAILS['eingang'];
         $ersetzen = ['{vorname}' => $b['vorname'], '{nachname}' => $b['nachname'], '{stelle}' => $b['stelle_titel'] === 'Initiativbewerbung' ? 'Initiativbewerbung' : $b['stelle_titel'],
             '{termin}' => $termin !== '' ? self::terminText($termin) : '(Termin folgt)', '{praxis}' => $praxis !== '' ? $praxis : 'Ihre Praxis'];
         return [mb_substr(strtr($v[0], $ersetzen), 0, 150), strtr($v[1], $ersetzen)];
@@ -281,15 +320,12 @@ final class Bewerbungen {
         return $o;
     }
 
-    public static function vorlagenSpeichern(array $d): void {
-        $o = [];
-        foreach (self::MAILS as $k => $_) {
-            $betreff = Personal::zeile($d['betreff_' . $k] ?? '', 'Betreff', 150);
-            $text = Personal::text($d['text_' . $k] ?? '', 'Text', 6000);
-            if ($text === '') throw new InvalidArgumentException('Bitte jeden Text ausfüllen.');
-            $o[$k] = [$betreff, $text];
-        }
-        Speicher::einstellen('bw_mails', json_encode($o, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+    public static function mailSpeichern(string $art, mixed $betreff, mixed $text): void {
+        if (!isset(self::MAILS[$art])) throw new InvalidArgumentException('Diese E-Mail gibt es nicht.');
+        $betreff = Personal::zeile($betreff, 'Betreff', 150);
+        $text = Personal::text($text, 'Text', 6000);
+        if ($text === '') throw new InvalidArgumentException('Der Text der E-Mail fehlt.');
+        Speicher::einstellen('bw_mails', json_encode([$art => [$betreff, $text]] + self::vorlagen(), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
     }
 
     /** Automatische Eingangsbestätigung per E-Mail (Vorgabe an). */
@@ -360,6 +396,8 @@ final class Bewerbungen {
 
     /** Abgesagte Bewerbungen nach LOESCHEN_TAGE löschen (Haken „erinnern“ und Seitenaufruf). @return int Zahl */
     public static function aufraeumen(): int {
+        Verdacht::aufraeumen();
+        Lehrpraxis::aufraeumen();
         $st = self::pdo()->prepare("SELECT id FROM bewerbungen WHERE stand = 'abgesagt' AND abgesagt > 0 AND abgesagt < ?");
         $st->execute([self::jetzt() - self::LOESCHEN_TAGE * 86400]);
         $ids = array_map('intval', $st->fetchAll(\PDO::FETCH_COLUMN));
@@ -414,53 +452,88 @@ final class Bewerbungen {
 
     /**
      * Bewerbungen aus dem Austauschordner übernehmen (bewerbung/<kennung>.json zuletzt geschrieben, PDFs daneben). Jeder Wert wird geprüft;
-     * Unlesbares wird verworfen. Nach der Übernahme auf Wunsch die Eingangsbestätigung per E-Mail ($senden).
-     * @return int Zahl der neuen Bewerbungen
+     * Unlesbares wird verworfen, Auffälliges (Internetadressen, Werbung …) landet ohne Bestätigung unter „Verdacht“. Sonst auf Wunsch die
+     * Eingangsbestätigung per E-Mail ($senden). @return int Zahl der neuen Bewerbungen (Stellen und Lehrpraxis, ohne Verdacht)
      */
     public static function einsammeln(?callable $senden = null, string $praxis = ''): int {
-        if (!self::homepageDa()) return 0;
+        if (!self::homepageDa() || !glob(self::$austausch . '/bewerbung/*.json')) return 0;
+        // Jede Hinweis-Abfrage ruft das auf: Arbeitet schon jemand daran, ist hier nichts zu tun (sonst doppelte Bewerbungen und Bestätigungen).
+        return (int)self::gesperrt(static fn(): int => self::einsammelnOhneSperre($senden, $praxis), false);
+    }
+
+    /** Nur einer gleichzeitig übernimmt Bewerbungen. Ohne $warten: null, wenn gerade jemand dabei ist. */
+    public static function gesperrt(callable $f, bool $warten = true): mixed {
+        self::pdo();   // legt den Datenordner an
+        $h = fopen(Speicher::$data . '/bewerbungen.sperre', 'c');
+        if ($h === false) throw new \RuntimeException('Sperre nicht anlegbar.');
+        try {
+            if (!flock($h, $warten ? LOCK_EX : LOCK_EX | LOCK_NB)) return null;
+            return $f();
+        } finally { fclose($h); }
+    }
+
+    private static function einsammelnOhneSperre(?callable $senden, string $praxis): int {
         $n = 0;
-        $wer = ['login' => 'homepage', 'name' => 'Homepage'];
         foreach (array_slice(glob(self::$austausch . '/bewerbung/*.json') ?: [], 0, 20) as $datei) {
             $k = basename($datei, '.json');
             $d = preg_match('/^[0-9a-f]{16}$/D', $k) && !is_link($datei) && filesize($datei) <= 65536 ? json_decode((string)file_get_contents($datei), true) : null;
             $pdfs = glob(self::$austausch . '/bewerbung/' . $k . '-*.pdf') ?: [];
             $weg = static function () use ($datei, $pdfs): void { @unlink($datei); foreach ($pdfs as $p) @unlink($p); };
-            if (!is_array($d) || ($d['format'] ?? 0) !== 1 || ($d['kennung'] ?? '') !== $k) { $weg(); continue; }
-            $schon = self::pdo()->prepare('SELECT COUNT(*) FROM bewerbungen WHERE extern = ?');
-            $schon->execute([$k]);
-            if ((int)$schon->fetchColumn() > 0) { $weg(); continue; }
+            if (!is_array($d) || ($d['format'] ?? 0) !== 1 || ($d['kennung'] ?? '') !== $k || self::bekannt($k)) { $weg(); continue; }
+            $d = Verdacht::felder($d);
+            $unterlagen = [];
+            foreach ($d['dateien'] as $i => $name) {
+                $pfad = self::$austausch . '/bewerbung/' . $k . '-' . $i . '.pdf';
+                if (@is_file($pfad) && !is_link($pfad) && filesize($pfad) <= Dokumente::MAX) $unterlagen[] = ['name' => $name, 'inhalt' => (string)file_get_contents($pfad)];
+            }
             try {
-                self::pdo()->beginTransaction();
-                $id = self::anlegen(['stelle' => (int)($d['stelle'] ?? 0), 'vorname' => $d['vorname'] ?? '', 'nachname' => $d['nachname'] ?? '', 'email' => $d['email'] ?? '',
-                    'telefon' => $d['telefon'] ?? '', 'nachricht' => $d['nachricht'] ?? ''], $wer, 'homepage', $k);
-                foreach (array_slice(is_array($d['dateien'] ?? null) ? $d['dateien'] : [], 0, 3) as $i => $f) {
-                    $pfad = self::$austausch . '/bewerbung/' . $k . '-' . (int)$i . '.pdf';
-                    if (!is_array($f) || !@is_file($pfad) || is_link($pfad) || filesize($pfad) > Dokumente::MAX) continue;
-                    $titel = is_string($f['name'] ?? null) && trim($f['name']) !== '' ? mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $f['name'])), 0, 100) : 'Unterlagen ' . ((int)$i + 1);
-                    try { self::dateiSpeichern($id, $titel, (string)file_get_contents($pfad)); } catch (InvalidArgumentException) { self::verlauf($id, 'Eine Datei war kein lesbares PDF und wurde verworfen', $wer); }
-                }
-                self::pdo()->commit();
-            } catch (InvalidArgumentException $e) {
-                if (self::pdo()->inTransaction()) self::pdo()->rollBack();
-                $weg();
+                if ($gruende = Verdacht::gruende($d)) Verdacht::ablegen($k, $d, $gruende, $unterlagen);
+                else { self::uebernehmen($k, $d, $unterlagen, $senden, $praxis); $n++; }
+            } catch (InvalidArgumentException) {
                 error_log('personal: Bewerbung von der Homepage verworfen');
-                continue;
             }
             $weg();
-            $n++;
-            $b = self::bewerbung($id);
-            if ($senden !== null && self::autoEingang() && $b && $b['email'] !== '') {
-                try {
-                    [$betreff, $text] = self::mail('eingang', $b, $praxis);
-                    $senden($b['email'], $betreff, $text);
-                    self::pdo()->prepare('UPDATE bewerbungen SET bestaetigt = ? WHERE id = ?')->execute([self::jetzt(), $id]);
-                    self::verlauf($id, 'Eingang automatisch per E-Mail bestätigt', $wer);
-                } catch (\Throwable) {
-                    self::verlauf($id, 'Eingangsbestätigung nicht verschickt (E-Mail-Versand)', $wer);
-                }
-            }
         }
         return $n;
+    }
+
+    private static function bekannt(string $k): bool {
+        $st = self::pdo()->prepare('SELECT 1 FROM bewerbungen WHERE extern = :k UNION SELECT 1 FROM lehr_personen WHERE extern = :k UNION SELECT 1 FROM verdacht WHERE kennung = :k');
+        $st->execute(['k' => $k]);
+        return $st->fetchColumn() !== false;
+    }
+
+    /**
+     * Geprüfte Angaben (Verdacht::felder) eintragen: `platz` = Lehrplatz → Lehrpraxis, sonst Bewerbung auf eine Stelle; mit Eingangsbestätigung.
+     * @param list<array{name:string, inhalt:string}> $unterlagen
+     */
+    public static function uebernehmen(string $k, array $d, array $unterlagen, ?callable $senden, string $praxis): void {
+        if ($d['platz'] !== '') { Lehrpraxis::bewerbungUebernehmen($k, $d, $unterlagen, $senden, $praxis); return; }
+        $wer = ['login' => 'homepage', 'name' => 'Homepage'];
+        self::pdo()->beginTransaction();
+        try {
+            $mailOk = $d['email'] === '' || filter_var($d['email'], FILTER_VALIDATE_EMAIL) !== false;
+            $id = self::anlegen(['email' => $mailOk ? $d['email'] : ''] + $d, $wer, 'homepage', $k);
+            if (!$mailOk) self::verlauf($id, 'E-Mail laut Bewerbung nicht gültig: ' . $d['email'], $wer);
+            $angaben = array_filter(array_intersect_key($d, self::ANGABEN + ['monate' => 1, 'umfang' => 1]), static fn($w) => $w !== '' && $w !== null);
+            self::pdo()->prepare('UPDATE bewerbungen SET pruef = ?, angaben = ? WHERE id = ?')->execute([Verdacht::pruefwert($d), $angaben ? json_encode($angaben, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) : '', $id]);
+            foreach ($unterlagen as $f) {
+                try { self::dateiSpeichern($id, $f['name'], $f['inhalt']); } catch (InvalidArgumentException) { self::verlauf($id, 'Eine Datei war kein lesbares PDF und wurde verworfen', $wer); }
+            }
+            self::pdo()->commit();
+        } catch (\Throwable $e) {
+            if (self::pdo()->inTransaction()) self::pdo()->rollBack();
+            throw $e;
+        }
+        $b = self::bewerbung($id);
+        if ($senden === null || !self::autoEingang() || $b['email'] === '') return;
+        try {
+            [$betreff, $text] = self::mail('eingang', $b, $praxis);
+            $senden($b['email'], $betreff, $text);
+            self::pdo()->prepare('UPDATE bewerbungen SET bestaetigt = ? WHERE id = ?')->execute([self::jetzt(), $id]);
+            self::verlauf($id, 'Eingang automatisch per E-Mail bestätigt', $wer);
+        } catch (\Throwable) {
+            self::verlauf($id, 'Eingangsbestätigung nicht verschickt (E-Mail-Versand)', $wer);
+        }
     }
 }

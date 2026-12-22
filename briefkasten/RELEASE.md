@@ -1,5 +1,14 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.18
+
+- **Neue Bausteine:** „Rauchen“, „Größe und Gewicht“ und „Auf Bild zeichnen“ (Finger, Stift oder Maus, Farben mit Bedeutung, Rückgängig), feste Texte in
+  elf Sprachen; Skala mit großen Feldern. Ein Doppeltipp überspringt keine Frage mehr, vor dem Absenden werden alle Pflichtfragen noch einmal geprüft.
+- **„Stimmen Ihre Daten?“ am Tablet der Praxis** (`/d/<Kennung>`, `daten.js`, `daten.css`): Handynummer, E-Mail, Rechnungsweg und offene Einwilligungen auf
+  einer Seite. Der Briefkasten kennt keine dieser Angaben. Nimmt die Praxis den Auftrag zurück, verschwindet die Seite von selbst.
+- **Muss auf dem Webspace aktualisiert werden;** bis dahin hält Praxisherz Bögen mit den neuen Bausteinen zurück und bietet „Daten prüfen“ am Tablet nicht an.
+  Nicht auf einem echten iPad oder Handy und nicht auf dem Webspace geprüft.
+
 ## 0.1.0-beta.17
 
 - SMS-Code: Auch viele gleichzeitige Anfragen bekommen zusammen nur fünf Versuche; ein leerer oder richtiger Code zählt nicht als Fehlversuch.

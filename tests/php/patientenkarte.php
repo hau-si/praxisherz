@@ -75,6 +75,20 @@ check(($an['rueckgaengig'] ?? null) === ['aktion' => 'anfordern-zurueck', 'sekun
 $zur = json_decode($frage($a, ['aktion' => 'anfordern-zurueck'])->body, true);
 check(str_contains($zur['meldung'] ?? '', 'nichts verschickt') && ($zur['verzeichnis']['mail']['anfragen'] ?? false) === true && (int)Verzeichnis::eintrag($rid)['anfrage'] === 0, 'zurückgenommen, wieder anfragbar');
 check($frage($a, ['aktion' => 'anfordern-zurueck'])->status === 422, 'zweites Mal: zu spät');
+// SMS, Erinnerungen, Privat, zuletzt geprüft
+$v = json_decode($frage($a, [])->body, true)['verzeichnis'];
+check($v['sms']['stufe'] === 'warn' && $v['erinnerung']['muendlich'] && $v['privat'] === false && $v['geprueft']['stufe'] === 'warn' && $v['geprueft']['nie'], 'noch nichts gefragt, nie geprüft: ' . json_encode($v));
+$v = json_decode($frage($a, ['aktion' => 'widerrufen', 'fuer' => 'sms'])->body, true)['verzeichnis'];
+check($v['sms']['stufe'] === 'err' && $v['sms']['marke'] === 'Keine SMS' && $v['mail']['stufe'] === 'err' && $v['erinnerung']['stufe'] === 'warn', 'nur SMS abgelehnt');
+$v = json_decode($frage($a, ['aktion' => 'muendlich', 'fuer' => 'erinnerung'])->body, true)['verzeichnis'];
+check($v['erinnerung']['stufe'] === 'ok' && $v['erinnerung']['wer'] !== '', 'Erinnerung mündlich');
+check($frage($a, ['aktion' => 'muendlich', 'fuer' => 'post'])->status === 422, 'unbekannte Art');
+check(json_decode($frage($a, ['aktion' => 'privat'])->body, true)['verzeichnis']['privat'] === true && json_decode($frage($a, ['aktion' => 'privat-weg'])->body, true)['verzeichnis']['privat'] === false, 'Privat gesetzt und entfernt');
+check($frage($b, ['aktion' => 'privat'])->status === 422 && Verzeichnis::eintrag($rid)['versicherung'] === '', 'ohne Recht auf das Verzeichnis keine Marke');
+$jetzt = strtotime('2026-12-22 15:00');
+$g = static fn(string $wann): array => PatientenKarte::geprueft(['geprueft' => strtotime($wann)], $jetzt);
+check($g('2026-12-22 09:12')['marke'] === 'Daten geprüft heute 09:12' && $g('2026-12-22 09:12')['stufe'] === 'ok' && $g('2026-03-04 10:00')['marke'] === 'Daten geprüft 04.03.2026'
+    && $g('2025-10-20 10:00') === ['stufe' => 'warn', 'marke' => 'Daten geprüft vor 14 Monaten', 'zeit' => strtotime('2025-10-20 10:00'), 'nie' => false] && $g('2023-01-02 10:00')['marke'] === 'Daten geprüft vor 3 Jahren', 'Wortlaut der Marke');
 check(!preg_match('/4711|Mustermann|example\.org/', (string)@file_get_contents($env->dir . '/audit.log')), 'keine Patientendaten im Protokoll');
 
 // ---- Module (jede Anfrage in einem eigenen PHP-Prozess über die Vorschau) ------------------------------------------------------
@@ -111,6 +125,15 @@ foreach ($module as $m => [$text, $recht]) {
         check(($ruf($m, ['patient' => $p])[1]['zeilen'] ?? []) === [], "$m: fremder Patient");
     check($ruf($m, ['patient' => ['nummer' => '', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '']])[0] === 422, "$m: nur der Name genügt nicht");
     check(($ruf($m, ['patient' => ['nummer' => '', 'nachname' => 'Mustermann, Max', 'geburtsdatum' => '1970-04-01']])[1]['zeilen'] ?? []) !== [], "$m: ganzer Name in einem Feld");
+}
+// Übersicht des Patienten: Offenes und Verlauf je Modul, nur mit Recht, Links nur ins eigene Modul, kein Inhalt und keine Angaben zum Patienten
+foreach (['kasse' => 'Rechnung 84,20 €', 'telefon' => 'Überweisung', 'dokumente' => 'Facharztbrief Kardiologie', 'fragebogen' => 'Aufnahmebogen', 'signatur' => 'Datenschutz', 'sono' => 'Sono Schilddrüse'] as $m => $titel) {
+    [$c, $j, $roh] = $ruf($m, ['umfang' => 'uebersicht']);
+    check($c === 200 && ($j['offen'] ?? []) !== [] && str_contains(implode('|', array_column($j['verlauf'] ?? [], 'titel')), $titel), "$m: Übersicht: $roh");
+    foreach ([...$j['offen'], ...$j['verlauf']] as $z) check(($z['link'] === '' || str_starts_with($z['link'], "/$m/")) && $z['bereich'] !== '' && $z['zeit'] > 0 && !preg_match('/4711|ustermann|1970/', json_encode($z)), "$m: Zeile der Übersicht: " . json_encode($z, JSON_UNESCAPED_UNICODE));
+    [, $j, $roh] = $ruf($m, ['umfang' => 'uebersicht'], 'mitarbeiter', 'gibtsnicht');
+    check(($j['offen'] ?? []) === [] && ($j['verlauf'] ?? []) === [], "$m: ohne Recht keine Übersicht: $roh");
+    check(!isset($ruf($m, [])[1]['verlauf']), "$m: die Karte bleibt schlank");
 }
 // Eigener Vorgang nicht noch einmal
 $id = static fn(string $m, string $muster): string => preg_match($muster, $ruf($m, [])[1]['zeilen'][0]['link'], $t) ? $t[1] : '';

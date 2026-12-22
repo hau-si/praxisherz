@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -34,15 +35,25 @@ const zweiAnrufer = `{"ok":true,"an":true,"telefon":{"nummer":"201","name":"Empf
  {"id":"../boese","zeit":"09:31","name":"Falsch","text":"","ton":"","waehlen":true,"akten":[]},
  {"id":"cccccccccccccccc","zeit":"09:20","name":"Nummer unterdrückt","text":"hat aufgelegt","ton":"rot","waehlen":false,"akten":[]}]}`
 
+const mitPatienten = `{"ok":true,"an":true,"telefon":{"nummer":"201","name":"Empfang 1","schlange":"an"},"anrufer":[
+ {"id":"aaaaaaaaaaaaaaaa","zeit":"09:41","name":"Beispiel, Berta","text":"angenommen","ton":"gut","waehlen":true,"akten":["Beispiel, Berta"],"patienten":[{"name":"Beispiel, Berta","t2med":true,"pruef":"1111111111111111"}]},
+ {"id":"bbbbbbbbbbbbbbbb","zeit":"09:32","name":"0305550143","text":"hat aufgelegt","ton":"rot","waehlen":true,"akten":["Muster, Erik, 01.02.1960"],"patienten":[{"name":"Muster, Erik, 01.02.1960","t2med":true,"pruef":"1111111111111111"},{"name":"Muster, Erika, 02.03.1961","t2med":false,"pruef":"2222222222222222"}]},
+ {"id":"cccccccccccccccc","zeit":"09:20","name":"Nummer unterdrückt","text":"hat aufgelegt","ton":"rot","waehlen":false,"akten":[],"patienten":[]}]}`
+
 func TestTelAnrufer(t *testing.T) {
 	code, text := 200, zweiAnrufer
 	srv, cfg, gesehen := telServer(t, func(map[string]any) (int, string) { return code, text })
 	s, err := telAnrufer(cfg, srv.Client())
-	if err != nil || !s.An || len(s.Anrufer) != 3 || s.Anrufer[0].Name != "Beispiel, Berta" || len(s.Anrufer[1].Akten) != 2 || (*gesehen)[0]["arbeitsplatz"] != "0123456789abcdef" {
+	if err != nil || !s.An || len(s.Anrufer) != 3 || s.Anrufer[0].Name != "Beispiel, Berta" || len(s.Anrufer[1].Patienten) != 2 || !s.Anrufer[1].Patienten[1].T2med || s.Anrufer[1].Patienten[1].Praxisherz || (*gesehen)[0]["arbeitsplatz"] != "0123456789abcdef" {
 		t.Fatalf("Anrufer: %+v %v", s, err)
 	}
 	if s.TelefonText() != "Telefon Empfang 1 · nehme Anrufe an" {
 		t.Fatal(s.TelefonText())
+	}
+	// Neuer Server: Patienten statt Akten, einer ohne Patientennummer
+	text = mitPatienten
+	if s, err = telAnrufer(cfg, srv.Client()); err != nil || s.Anrufer[0].Patienten[0] != (AnruferPatient{"Beispiel, Berta", true, true, "1111111111111111"}) || s.Anrufer[1].Patienten[1] != (AnruferPatient{"Muster, Erika, 02.03.1961", false, true, "2222222222222222"}) || len(s.Anrufer[2].Patienten) != 0 {
+		t.Fatalf("Patienten: %+v %v", s, err)
 	}
 	// Älteres Telefon-Modul kennt die Abfrage nicht: nur das Wählfeld, kein Fehler
 	code, text = 404, `{"error":"Unbekannte Aktion aus T2med."}`
@@ -73,19 +84,20 @@ func TestTelAuftrag(t *testing.T) {
 		}
 		return 200, `{"ok":true}`
 	})
-	if link, err := telAuftrag(cfg, "waehlen", "aaaaaaaaaaaaaaaa", 0, srv.Client()); err != nil || link != "" {
+	if link, err := telAuftrag(cfg, "waehlen", "aaaaaaaaaaaaaaaa", 0, "", srv.Client()); err != nil || link != "" {
 		t.Fatal(link, err)
 	}
 	if d := (*gesehen)[0]; d["id"] != "aaaaaaaaaaaaaaaa" || d["nummer"] != nil {
 		t.Fatalf("nur die Kennung: %v", d)
 	}
-	if _, err := telAuftrag(cfg, "akte", "aaaaaaaaaaaaaaaa", 1, srv.Client()); err == nil || !strings.Contains(err.Error(), "nicht mehr in der Liste") || (*gesehen)[1]["nr"] != float64(1) {
+	if _, err := telAuftrag(cfg, "akte", "aaaaaaaaaaaaaaaa", 1, "", srv.Client()); err == nil || !strings.Contains(err.Error(), "nicht mehr in der Liste") || (*gesehen)[1]["nr"] != float64(1) {
 		t.Fatal(err)
 	}
 	for _, falsch := range []func() (string, error){
-		func() (string, error) { return telAuftrag(cfg, "akte", "x", 0, srv.Client()) },
-		func() (string, error) { return telAuftrag(cfg, "anrufer", "aaaaaaaaaaaaaaaa", 0, srv.Client()) },
-		func() (string, error) { return telAuftrag(cfg, "akte", "aaaaaaaaaaaaaaaa", 3, srv.Client()) },
+		func() (string, error) { return telAuftrag(cfg, "akte", "x", 0, "", srv.Client()) },
+		func() (string, error) { return telAuftrag(cfg, "anrufer", "aaaaaaaaaaaaaaaa", 0, "", srv.Client()) },
+		func() (string, error) { return telAuftrag(cfg, "akte", "aaaaaaaaaaaaaaaa", 3, "", srv.Client()) },
+		func() (string, error) { return telAuftrag(cfg, "akte", "aaaaaaaaaaaaaaaa", 0, "4711", srv.Client()) },
 	} {
 		if _, err := falsch(); err == nil {
 			t.Fatal("angenommen")
@@ -127,7 +139,7 @@ func TestFensterInhalt(t *testing.T) {
 	f := &Fenster{Ansicht: gut, Telefon: true, Stand: &s}
 	teile, h := f.Teile()
 	tx, ak := texte(teile), aktionen(teile)
-	if !strings.Contains(tx, "alles in Ordnung|") || strings.Contains(tx, "Zertifikat") || !strings.Contains(tx, "Beispiel, Berta|09:41 · angenommen|") || ak["zurueck"] != 2 || ak["akte"] != 1 || ak["namen"] != 1 || ak["start"] != 1 {
+	if !strings.Contains(tx, "alles in Ordnung|") || strings.Contains(tx, "Zertifikat") || !strings.Contains(tx, "Beispiel, Berta|09:41 · angenommen|") || ak["zurueck"] != 2 || ak["akte"] != 1 || ak["namen"] != 1 || ak["start"] != 1 || ak["praxisherz"] != 0 || !strings.Contains(tx, "In T2med öffnen|") {
 		t.Fatalf("Entwurf A: %s %v", tx, ak)
 	}
 	for _, k := range teile {
@@ -135,11 +147,16 @@ func TestFensterInhalt(t *testing.T) {
 			t.Fatalf("Teil außerhalb des Fensters: %+v", k)
 		}
 	}
-	// Mehrere Namen: erst wählen
-	f.Namen = "bbbbbbbbbbbbbbbb"
+	// Mehrere Namen: erst wählen, dann dieselben Knöpfe für den gewählten Namen
+	f.NamenWaehlen("bbbbbbbbbbbbbbbb", -1)
 	teile, _ = f.Teile()
-	if aktionen(teile)["akte"] != 3 || !strings.Contains(texte(teile), "Akte: Muster, Erika|") {
-		t.Fatal("Auswahl der Namen fehlt")
+	if ak = aktionen(teile); ak["akte"] != 1 || ak["namen"] != 3 || !strings.Contains(texte(teile), "Muster, Erika|") {
+		t.Fatalf("Auswahl der Namen fehlt: %v", ak)
+	}
+	f.NamenWaehlen("bbbbbbbbbbbbbbbb", 1)
+	teile, _ = f.Teile()
+	if aktionen(teile)["akte"] != 2 {
+		t.Fatal("Knopf zum gewählten Namen fehlt")
 	}
 	for i := range teile {
 		if teile[i].Aktion == "akte" && teile[i].Nr == 1 {
@@ -179,6 +196,129 @@ func TestFensterInhalt(t *testing.T) {
 	}
 }
 
+func ueberlappt(t *testing.T, teile []Teil) {
+	t.Helper()
+	for i, a := range teile {
+		for _, b := range teile[i+1:] {
+			if a.Aktion != "" && b.Aktion != "" && a.X < b.X+b.W && b.X < a.X+a.W && a.Y < b.Y+b.H && b.Y < a.Y+a.H {
+				t.Fatalf("Knöpfe überlappen: %+v und %+v", a, b)
+			}
+		}
+	}
+}
+
+// „In T2med öffnen“ und „In Praxisherz öffnen“ (Wunsch des Nutzers 22.12.2026)
+func TestFensterPatientOeffnen(t *testing.T) {
+	srv, cfg, _ := telServer(t, func(map[string]any) (int, string) { return 200, mitPatienten })
+	s, _ := telAnrufer(cfg, srv.Client())
+	f := &Fenster{Telefon: true, Stand: &s}
+	teile, h := f.Teile()
+	ueberlappt(t, teile)
+	if ak := aktionen(teile); ak["akte"] != 1 || ak["praxisherz"] != 1 || ak["namen"] != 1 || ak["zurueck"] != 2 || !strings.Contains(texte(teile), "2 Patienten – wählen  ▾|") {
+		t.Fatalf("%v %s", ak, texte(teile))
+	}
+	for _, k := range teile {
+		if k.X < 0 || k.X+k.W > fensterWeite || k.Y+k.H > h+1 {
+			t.Fatalf("Teil außerhalb des Fensters: %+v", k)
+		}
+	}
+	f.NamenWaehlen("bbbbbbbbbbbbbbbb", -1)
+	f.NamenWaehlen("bbbbbbbbbbbbbbbb", 1) // ohne Patientennummer: nur Praxisherz
+	teile, _ = f.Teile()
+	ueberlappt(t, teile)
+	n := 0
+	for _, k := range teile {
+		if k.ID == "bbbbbbbbbbbbbbbb" && k.Aktion == "praxisherz" && k.Nr == 1 && k.Pruef == "2222222222222222" {
+			n++
+		}
+		if k.ID == "bbbbbbbbbbbbbbbb" && k.Aktion == "akte" {
+			t.Fatal("T2med ohne Patientennummer")
+		}
+	}
+	if n != 1 {
+		t.Fatal("In Praxisherz öffnen fehlt")
+	}
+	// Neue Liste: gleiche Namen behalten die Wahl, geänderte nicht
+	gleich, _ := telAnrufer(cfg, srv.Client())
+	if f.StandSetzen(&gleich); f.Name != 2 {
+		t.Fatal("Wahl verloren")
+	}
+	anders, _ := telAnrufer(cfg, srv.Client())
+	anders.Anrufer[1].Patienten = anders.Anrufer[1].Patienten[:1]
+	if f.StandSetzen(&anders); f.Name != 0 || f.Namen != "" {
+		t.Fatal("Wahl gilt für einen anderen Patienten")
+	}
+}
+
+// Kleiner Bildschirm: Der Eintrag, den man aufklappt, bleibt zu sehen – mit seinen Namen und Knöpfen.
+func TestFensterKleinerBildschirm(t *testing.T) {
+	s := TelStand{An: true, Telefon: &TelAnschluss{Nummer: "201"}}
+	for i := 0; i < 12; i++ {
+		s.Anrufer = append(s.Anrufer, Anrufer{ID: fmt.Sprintf("%016x", i), Name: "0305550100", Waehlen: true, Patienten: []AnruferPatient{{Name: "A", T2med: true, Praxisherz: true}, {Name: "B", Praxisherz: true}, {Name: "C", Praxisherz: true}}})
+	}
+	for _, platz := range []float64{0, 480, 540, 576, 700, 1000} {
+		for _, alle := range []bool{false, true} {
+			f := &Fenster{Telefon: true, Stand: &s, Platz: platz, Alle: alle}
+			f.Teile()
+			for i := 0; i < f.zahl; i++ {
+				g := &Fenster{Telefon: true, Stand: &s, Platz: platz, Alle: alle}
+				g.NamenWaehlen(s.Anrufer[i].ID, -1)
+				g.NamenWaehlen(s.Anrufer[i].ID, 2)
+				teile, h := g.Teile()
+				ueberlappt(t, teile)
+				namen, knoepfe := 0, 0
+				for _, k := range teile {
+					if k.ID == s.Anrufer[i].ID && k.Aktion == "namen" {
+						namen++
+					}
+					if k.ID == s.Anrufer[i].ID && k.Aktion == "praxisherz" {
+						knoepfe++
+					}
+				}
+				if namen != 4 || knoepfe != 1 || (platz > 0 && h > platz) || g.Ab != 0 {
+					t.Fatalf("Platz %v, alle %v, Eintrag %d: %d Namen, %d Knöpfe, Höhe %v", platz, alle, i, namen, knoepfe, h)
+				}
+			}
+		}
+	}
+	// Schon drei Einträge passen nicht: Der dritte ist trotzdem erreichbar
+	s.Anrufer = s.Anrufer[:3]
+	f := &Fenster{Telefon: true, Stand: &s, Platz: 400}
+	if teile, _ := f.Teile(); aktionen(teile)["mehr"] != 1 || !strings.Contains(texte(teile), "Alle 3 anzeigen") {
+		t.Fatal(texte(teile))
+	}
+}
+
+// Wessen Akte? Steht der Anrufer nicht mit dem Namen des Patienten da, nennt die Zeile ihn; das Geburtsdatum hat ein eigenes Feld.
+func TestFensterNamen(t *testing.T) {
+	lang := "Freifrau von Musterhausen-Beispielberg, Maximiliane Alexandra"
+	s := TelStand{An: true, Telefon: &TelAnschluss{Nummer: "201"}, Anrufer: []Anrufer{
+		{ID: "aaaaaaaaaaaaaaaa", Name: "0305550100", Patienten: []AnruferPatient{{Name: "Heimbewohner, Paula", T2med: true, Praxisherz: true}}},
+		{ID: "bbbbbbbbbbbbbbbb", Name: "Beispiel, Berta", Patienten: []AnruferPatient{{Name: "Beispiel, Berta", T2med: true, Praxisherz: true}}},
+		{ID: "cccccccccccccccc", Name: "0305550101", Patienten: []AnruferPatient{{Name: lang + ", 01.02.1960"}, {Name: lang + ", 03.04.1990"}}}}}
+	f := &Fenster{Telefon: true, Stand: &s, Namen: "cccccccccccccccc"}
+	teile, _ := f.Teile()
+	ueberlappt(t, teile)
+	tx := texte(teile)
+	if !strings.Contains(tx, "Patient: Heimbewohner, Paula|In T2med öffnen|") || strings.Contains(tx, "Patient: Beispiel") || !strings.Contains(tx, "|01.02.1960|") || !strings.Contains(tx, "|03.04.1990|") {
+		t.Fatal(tx)
+	}
+	for text, soll := range map[string][2]string{"Muster, Max · geb. 01.02.1960": {"Muster, Max", "01.02.1960"}, "Muster, Max": {"Muster, Max", ""}, "Muster, Max, 01.02.1960": {"Muster, Max", "01.02.1960"}} {
+		if n, g := nameGeburt(text); n != soll[0] || g != soll[1] {
+			t.Fatal(text, n, g)
+		}
+	}
+	for _, k := range func() []AnrufTeil {
+		a, _ := AnrufTeile(AnrufAnzeige{Patienten: []string{lang + " · geb. 01.02.1960"}})
+		return a
+	}() {
+		if k.Text == "geb. 01.02.1960" {
+			return
+		}
+	}
+	t.Fatal("Geburtsdatum im Fenster „Anruf“")
+}
+
 func TestFensterSuchen(t *testing.T) {
 	f := &Fenster{Telefon: true, Such: "030 5550142"}
 	if n, s := f.Eingabe(); n != "0305550142" || s {
@@ -211,7 +351,15 @@ func TestFensterSuchen(t *testing.T) {
 		s.Anrufer = append(s.Anrufer, Anrufer{ID: strings.Repeat("a", 16), Name: "Beispiel", Zeit: "10:00"})
 	}
 	f = &Fenster{Telefon: true, Stand: s}
-	f.Teile()
+	teile, klein := f.Teile()
+	if ak := aktionen(teile); ak["mehr"] != 1 || ak["alle"] != 0 || strings.Count(texte(teile), "Beispiel|") != 3 || !strings.Contains(texte(teile), "Alle 12 anzeigen") {
+		t.Fatalf("nur drei Anrufer, Rest auf Klick: %v %s", ak, texte(teile))
+	}
+	f.Alle = true
+	teile, gross := f.Teile()
+	if ak := aktionen(teile); ak["mehr"] != 1 || ak["alle"] != 1 || strings.Count(texte(teile), "Beispiel|") != 7 || gross <= klein {
+		t.Fatalf("aufgeklappt: %v %s", ak, texte(teile))
+	}
 	if !f.Blaettern(1) || f.Ab != 1 || !f.Blaettern(99) || f.Ab != 5 || f.Blaettern(1) || !f.Blaettern(-99) || f.Ab != 0 {
 		t.Fatal(f.Ab)
 	}
@@ -222,12 +370,15 @@ func TestFensterSuchen(t *testing.T) {
 }
 
 func TestTelSkript(t *testing.T) {
+	link := ""
 	srv, cfg, gesehen := telServer(t, func(d map[string]any) (int, string) {
 		switch d["action"] {
 		case "anrufer":
 			return 200, zweiAnrufer
 		case "suche":
 			return 200, `{"treffer":[]}`
+		case "praxisherz":
+			return 200, `{"ok":true,"url":"` + link + `"}`
 		}
 		return 200, `{"ok":true}`
 	})
@@ -258,6 +409,17 @@ func TestTelSkript(t *testing.T) {
 	}
 	if r := ruf("", "zurueck", "aaaaaaaaaaaaaaaa"); r["ok"] != true || r["text"] != "Ihr Telefon wählt." {
 		t.Fatalf("%v", r)
+	}
+	if r := ruf("", "praxisherz", "aaaaaaaaaaaaaaaa", "1"); r["ok"] != false || auf != "" { // Server ohne Link
+		t.Fatalf("%v %s", r, auf)
+	}
+	link = srv.URL + "/telefon/anrufer/oeffnen/0123"
+	if r := ruf("", "praxisherz", "aaaaaaaaaaaaaaaa", "1", "1111111111111111"); r["ok"] != true || r["text"] != "" || auf != link || (*gesehen)[len(*gesehen)-1]["nr"] != float64(1) || (*gesehen)[len(*gesehen)-1]["pruef"] != "1111111111111111" {
+		t.Fatalf("%v %s", r, auf)
+	}
+	auf, link = "", "https://fremd.example.org/x"
+	if r := ruf("", "praxisherz", "aaaaaaaaaaaaaaaa", "0"); r["ok"] != false || auf != "" {
+		t.Fatalf("fremder Link: %v %s", r, auf)
 	}
 	ruf("Muster", "suchen")
 	if !strings.HasSuffix(auf, "/verwaltung/patienten?q=Muster") {

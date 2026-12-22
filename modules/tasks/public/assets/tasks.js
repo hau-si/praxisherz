@@ -132,7 +132,7 @@
 (() => {
   'use strict';
   const SUCHWAHL_AB = 8;
-  document.querySelectorAll('select[data-suchwahl]').forEach((wahl) => {
+  const suchfelder = (wurzel) => wurzel.querySelectorAll('select[data-suchwahl]').forEach((wahl) => {
     if (wahl.options.length < SUCHWAHL_AB) return;
     const vorlage = Array.from(wahl.children).map((k) => k.cloneNode(true));
     const text = (o) => (o.dataset.suche || '') + ' ' + o.textContent.toLowerCase();
@@ -179,6 +179,8 @@
     feld.addEventListener('input', filtern);
     feld.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); wahl.focus(); } });
   });
+  suchfelder(document);
+  document.addEventListener('tk-inhalt', (e) => suchfelder(e.target));
 })();
 
 // Handscanner (verhält sich wie eine Tastatur) in Feldern mit data-scanfeld:
@@ -204,7 +206,7 @@
     return '';
   };
   const istCode = (text) => /artikel=\d+/.test(text) || /^(\]|\[\)>|-\d{7,8}$|\d{7,}$|01\d{14})/.test(text) || /[\u241d\u241e\u001d]/.test(text);
-  document.querySelectorAll('input[data-scanfeld]').forEach((feld) => {
+  const scanfelder = (wurzel) => wurzel.querySelectorAll('input[data-scanfeld]').forEach((feld) => {
     let erste = 0;
     let letzte = 0;
     let tasten = 0;
@@ -237,6 +239,22 @@
       }
     });
   });
+  scanfelder(document);
+  document.addEventListener('tk-inhalt', (e) => scanfelder(e.target));
+})();
+
+// Inhalt langer Listen (Artikel): <template data-tk-inhalt> in einem <details> erst beim Aufklappen einsetzen. Der Klick kommt vor dem
+// Aufklappen (kein Flackern), „toggle“ fängt alle anderen Wege (Sprungziel, wiederhergestellte Stelle).
+(() => {
+  'use strict';
+  const einsetzen = (d) => {
+    const t = d && d.querySelector(':scope > template[data-tk-inhalt]');
+    if (!t) return;
+    t.replaceWith(t.content);
+    d.dispatchEvent(new CustomEvent('tk-inhalt', { bubbles: true }));
+  };
+  document.addEventListener('click', (e) => { const s = e.target.closest && e.target.closest('summary'); if (s) einsetzen(s.parentElement); }, true);
+  document.addEventListener('toggle', (e) => { if (e.target.open) einsetzen(e.target); }, true);
 })();
 
 // Warteliste der Scans bei „Leer melden“: Jeder Scan kommt in die Liste (sessionStorage, übersteht Neuladen) und wird der Reihe nach an

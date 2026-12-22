@@ -34,6 +34,7 @@ class Ablage {
             else self::setzen($vid, $v['status'], 'fehler', 'Kasse: ' . $meldung);
             $log[] = "Vorgang $vid: Antwort der Kasse " . ($ok ? 'abgelegt' : 'Fehler');
         }
+        array_push($log, ...Daten::einsammeln($k ?? sg_modul(), $jetzt));
         $st = Speicher::pdo()->query("SELECT * FROM vorgaenge WHERE status='unterschrieben' AND ablage='' ORDER BY id LIMIT 20");
         foreach ($st->fetchAll() as $v) {
             $vid = (int)$v['id'];
@@ -47,9 +48,10 @@ class Ablage {
                 } catch (\Throwable $e) { self::setzen($vid, 'unterschrieben', 'fehler', mb_substr($e->getMessage(), 0, 300)); }
                 continue;
             }
-            Seite::einwilligungMerken($v, $jetzt);
-            if (Rechnungsversand::melden($v)) $log[] = "Vorgang $vid: Rechnungsversand an die Kasse gemeldet";
-            if (Zentral::melden($v)) $log[] = "Vorgang $vid: Wünsche und Einwilligung an das Verzeichnis gemeldet";
+            $eigen = $v['quelle'] !== Daten::ART;                     // „Daten prüfen“ hat seine Antworten schon selbst gemeldet
+            if ($eigen) Seite::einwilligungMerken($v, $jetzt);
+            if ($eigen && Rechnungsversand::melden($v)) $log[] = "Vorgang $vid: Rechnungsversand an die Kasse gemeldet";
+            if ($eigen && Zentral::melden($v)) $log[] = "Vorgang $vid: Wünsche und Einwilligung an das Verzeichnis gemeldet";
             try {
                 if ($v['quelle'] === 'kasse') {
                     if (!self::anKasse($v, (string)file_get_contents($pdf), $jetzt)) { self::setzen($vid, 'unterschrieben', 'manuell', 'Die Kasse ist nicht erreichbar (Austauschordner fehlt). Das PDF liegt in der Signatur.'); continue; }

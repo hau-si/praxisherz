@@ -12,6 +12,7 @@ $fk = new PraxisherzModul('fragebogen', ['PRAXISHERZ_BENUTZER' => 'anna'], "$zie
 Boegen::musterAnlegen();
 Speicher::setzen('bk_url', 'https://fragebogen.example.org');
 Speicher::setzen('bk_schluessel', $fk->verschluesseln(str_repeat('0', 64), 'briefkasten'));
+Speicher::setzen('bk_version', '9.9.9');   // erfundener Briefkasten kann alle Bausteine
 Speicher::setzen('bk_stand', json_encode(['zeit' => time() - 40, 'ok' => true, 'meldung' => '', 'neu' => 0]));
 $boegen = [];
 foreach (Boegen::alle() as $b) $boegen[$b['muster']] = $b;
@@ -33,7 +34,32 @@ $neu('aufnahme', 'Paul Platzhalter', '1961-07-12', 'abgelegt', 4 * 86400, ['grun
 $neu('checkup', 'Lena Probe', '1992-03-03', 'offen', 2 * 86400, [], 1, 'sms');
 $neu('datenschutz', 'Hans Beispiel', '1949-11-22', 'offen', 86400, [], 1, 'qr');
 $neu('aufnahme', 'Erika Musterfrau', '1958-08-12', 'ausgefuellt', 6000, ['grund' => 'Rückenschmerzen seit drei Wochen', 'med' => 'ja', 'medw' => 'Ibuprofen 400 mg bei Bedarf', 'all' => 'nein', 'rauch' => 1], 0);
+// Zeichnung: erfundene Striche auf dem Kopf, dazu zwei frühere Bögen derselben erfundenen Patientin
+$bogenstrich = static function (int $f, int $x, int $y, int $rx, int $ry, float $von, float $bis): array {
+    $s = [$f];
+    for ($i = 0; $i <= 12; $i++) { $w = $von + ($bis - $von) * $i / 12; $s[] = (int)round($x + $rx * cos($w)); $s[] = (int)round($y + $ry * sin($w)); }
+    return $s;
+};
+Boegen::einschalten($boegen['kopfschmerz']['id'], true, 'anna');
+foreach ([[26, 'abgelegt', [$bogenstrich(1, 250, 190, 60, 20, 3.4, 6.0)]], [12, 'abgelegt', [$bogenstrich(0, 320, 150, 26, 30, 0, 5.5)]],
+    [0.1, 'ausgefuellt', [$bogenstrich(0, 320, 150, 26, 30, 0, 5.5), $bogenstrich(1, 750, 270, 90, 35, 0.4, 2.7), $bogenstrich(0, 860, 640, 25, 30, 0, 5.5), [2, 180, 600]]]] as [$tage, $stand, $striche]) {
+    $neu('kopfschmerz', 'Nina Beispiel', '1988-06-17', $stand, (int)($tage * 86400) + 7000, ['seit' => 2, 'tage' => 9, 'staerke' => 6, 'warn' => [], 'zeichnen' => ['striche' => $striche]]);
+}
+Boegen::einschalten($boegen['kopfschmerz']['id'], false, 'anna');
 $neu('cat', 'Max Mustermann', '1970-04-01', 'ausgefuellt', 3600, ['c1' => 3, 'c2' => 2, 'c3' => 2, 'c4' => 4, 'c5' => 2, 'c6' => 1, 'c7' => 2, 'c8' => 2]);
+// Fester Link (erfundener Briefkasten kann ihn) mit drei Eingängen ohne Patient: gefunden, neu, „schon Patient“, aber nicht gefunden
+use PraxisherzFragebogen\FesteLinks;
+Speicher::setzen('bk_feste', '1');
+Boegen::einschalten($boegen['reise']['id'], true, 'anna');
+FesteLinks::schalten($fk, $boegen['reise']['id'], true);
+$pdo->exec("UPDATE feste_links SET monat = '" . date('Y-m') . "', zahl = 12");
+foreach ([['Erik', 'Musterfrau', '1983-09-30', false, 5400], ['Frieda', 'Neuling', '1990-05-04', true, 9000], ['Karl', 'Schonda', '1950-01-02', false, 90000]] as $i => [$vor, $nach, $geb, $istNeu, $her]) {
+    $stamm = ['neu' => $istNeu, 'vorname' => $vor, 'nachname' => $nach, 'geburtsdatum' => $geb, 'geschlecht' => $istNeu ? 'w' : '', 'strasse' => $istNeu ? 'Beispielweg 1' : '', 'plz' => $istNeu ? '12345' : '', 'ort' => $istNeu ? 'Musterstadt' : '',
+        'handy' => $istNeu ? '0170 7654321' : '', 'email' => $istNeu ? 'frieda@example.org' : '', 'versicherung' => $istNeu ? 'gesetzlich' : ''];
+    $pdo->prepare("INSERT INTO einladungen (id, bogen_id, titel, bogen, name, geburtsdatum, telefon, email, schluessel, geheim, status, wege, ablauf, erstellt, erstellt_von, ausgefuellt, antworten, geb_ok, geaendert, vertretung, fest)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', '', 'ausgefuellt', 'link', 0, ?, 'Fester Link', ?, ?, -1, ?, ?, ?)")->execute([str_repeat((string)($i + 1), 22), $boegen['reise']['id'], $boegen['reise']['titel'], json_encode($boegen['reise']['daten']), "$vor $nach", $geb,
+        $istNeu ? $stamm['handy'] : ($i === 0 ? '0170 7654322' : ''), $stamm['email'], time() - $her, time() - $her, $fk->verschluesseln(json_encode(['antworten' => ['land' => 'Thailand'], 'geburtsdatum' => $geb, 'stamm' => $stamm]), 'antworten'), time(), FesteLinks::MARKE, json_encode(['neu' => $istNeu])]);
+}
 // Scores: das Modul liefert keine mit. Für die Vorschau drei erfundene Beispiele (keine echten klinischen Scores) und ein Verlauf.
 use PraxisherzFragebogen\{Mappe, Scores};
 $sc = [];

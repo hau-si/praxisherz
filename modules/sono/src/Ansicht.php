@@ -289,7 +289,7 @@ final class Ansicht {
         $fehlt = $e['hand'] ? array_values(array_intersect($e['fehlt'], ['alle drei Maße', 'Lymphknoten'])) : $e['fehlt'];
         if ($e['widerspruch'] !== '') $o .= '<p class="so-pruefen">' . self::ico('warnung') . '<span>' . sono_h($e['widerspruch']) . '</span></p>';
         elseif ($fehlt) $o .= '<p class="hinweis">' . ($e['hand'] ? 'Für einen Vorschlag' : 'Für die Stufe') . ' fehlt noch: ' . sono_h(implode(', ', $fehlt)) . '.</p>';
-        return $o . '<p class="hinweis so-quelle">' . ($einst['eigen'] ? '<strong>Werte der Praxis</strong> (Größen und Abstände weichen von der Leitlinie ab)' : 'Quelle: ' . Tirads::QUELLE) . '. Nur ein Vorschlag – die Entscheidung liegt bei Ihnen.</p></div>';
+        return $o . '<p class="hinweis so-quelle">' . ($einst['eigen'] ? '<strong>Werte der Praxis</strong> (Größen und Abstände weichen von der Leitlinie ab)' : 'Quelle: ' . Tirads::QUELLE) . '. <strong>Nur zum Testen, kein geprüftes Medizinprodukt.</strong> Die Entscheidung liegt bei Ihnen.</p></div>';
     }
 
     /** Ein Herd zum Ausfüllen: drei Maße, Lage, Vergleich mit der letzten Untersuchung, bei Schilddrüsenknoten die Merkmale. */

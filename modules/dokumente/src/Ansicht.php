@@ -538,7 +538,7 @@ class Ansicht {
 
     /** Ruhiger Vermerk an einem Dokument, das auf die KI wartet: Es lässt sich ganz normal bearbeiten. */
     protected static function kiFolgt(): string {
-        return '<p class="dk-klein dk-kifolgt">' . self::ico('uhr') . dk_h(dk_modul()->kiFolgt(Ki::laden()['anbieter'])) . ' Was Sie selbst eintragen, bleibt.</p>';
+        return '<p class="dk-klein dk-kifolgt">' . self::ico('uhr') . dk_h(dk_modul()->kiFolgt(Ki::laden()['anbieter'], Ki::ersatz(dk_modul()))) . ' Was Sie selbst eintragen, bleibt.</p>';
     }
 
     /** Hinweise über die ganze Breite: was jetzt zählt (Dringend, Vorlage, Wiedervorlage, Vidiert, Doppelt, Fehler). */
@@ -1021,6 +1021,7 @@ class Ansicht {
         $o .= '<details class="fold" id="ki" data-symbol="ki"><summary><h2>KI</h2>' . ($zustand['an'] ? '<span class="tag ok">an</span>' : ($zustand['grund'] !== '' ? '<span class="tag warn">nicht bereit</span>' : '<span class="tag">aus</span>')) . '</summary><div class="fold-body">'
             . '<p>Die KI liest den Text jedes Dokuments und schlägt Art, Absender, Zusammenfassung, Patient und Dringlichkeit vor. Sie entscheidet nichts: Alles lässt sich ändern, und abgelegt wird nur auf Knopfdruck.</p>'
             . ($zustand['grund'] !== '' ? '<p class="error">' . dk_h($zustand['grund']) . '</p>' : '')
+            . ($zustand['an'] && ($x = Ki::ersatzHinweis($k)) !== '' ? '<p class="notice warn">' . dk_h($x) . '</p>' : '')
             . (!$liste ? '<p class="dk-klein">Noch ist kein KI-Anbieter eingerichtet. Ein Admin trägt ihn unter <a href="/verwaltung/verbindungen?v=ki">Einrichtung → Verbindungen → KI-Anbieter</a> ein '
                 . '(eigener Server im Praxisnetz, IONOS, STACKIT, noirdoc oder OpenAI); danach lässt er sich hier wählen.</p>'
                 : '<p class="dk-klein">Anbieter, Adresse und Schlüssel stehen unter <a href="/verwaltung/verbindungen?v=ki">Einrichtung → Verbindungen → KI-Anbieter</a>. '
@@ -1037,7 +1038,9 @@ class Ansicht {
                 . self::haken('prompt_vorgabe', 'Vorgabe wiederherstellen', false) . '</details>'
                 . '<label class="dk-feld"><span>Zusätzliche Anweisung für diese Praxis (freiwillig)</span><textarea name="zusatz" rows="3" maxlength="' . Ki::ZUSATZ_MAX . '" placeholder="z. B. Befunde des Labors Beispielstadt sind nie dringend.">' . dk_h((string)$ki['zusatz']) . '</textarea></label>'
                 . ($extern ? '<div class="dk-warnung"><strong>Externer Dienst</strong><p>' . dk_h(Ki::WARNUNG) . '</p>' . self::haken('datenschutz', 'Ich habe die Hinweise gelesen und bin für die Praxis berechtigt, das zu entscheiden (nötig, wenn ein externer Anbieter gewählt ist).', false)
-                    . (is_array($zu) ? '<p class="dk-klein">Zugestimmt von ' . dk_h((string)($zu['name'] ?? '')) . ' am ' . dk_h(self::zeit((int)($zu['zeit'] ?? 0))) . ' für „' . dk_h((string)($zu['anbieter_name'] ?? '')) . '“.</p>' : '') . '</div>' : '')
+                    . (is_array($zu) ? '<p class="dk-klein">Zugestimmt von ' . dk_h((string)($zu['name'] ?? '')) . ' am ' . dk_h(self::zeit((int)($zu['zeit'] ?? 0))) . ' für „' . dk_h((string)($zu['anbieter_name'] ?? '')) . '“.</p>' : '')
+                    . implode('', array_map(fn($x) => '<label class="dk-haken"><input type="checkbox" name="ersatz_ja[]" value="' . dk_h($x['id']) . '"' . ($x['an'] ? ' checked' : '') . '> ' . dk_h($x['text']) . '</label>',
+                        \PraxisherzModul::kiErsatzHaken(Ki::ersatzExterne($k, $ki), $ki['ersatz_ja']))) . '</div>' : '')
                 . '<button class="button secondary">Speichern</button>') . '</div></details>';
 
         $o .= self::benennung();

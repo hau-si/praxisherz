@@ -478,7 +478,7 @@ final class Mailarchiv {
         $e = Ki::laden();
         $namen = array_map(fn($o) => $o['name'], array_filter(self::ordner(), fn($o) => $o['fest'] === ''));
         $auftrag = ['art' => 'text', 'anbieter' => $e['anbieter'], 'anweisung' => self::PROMPT . "\nOrdner dieser Praxis: " . ($namen ? implode('; ', $namen) : '(keine eigenen)'),
-            'text' => 'Betreff: ' . ($d['betreff'] !== '' ? $d['betreff'] : '(ohne)') . "\n\nText:\n" . mb_substr($m['inhalt'] !== '' ? $m['inhalt'] : (string)$d['text'], 0, 6000), 'modell' => Ki::modell($z['anbieter'], $e['modell']), 'json' => true];
+            'text' => 'Betreff: ' . ($d['betreff'] !== '' ? $d['betreff'] : '(ohne)') . "\n\nText:\n" . mb_substr($m['inhalt'] !== '' ? $m['inhalt'] : (string)$d['text'], 0, 6000), 'modell' => Ki::modell($z['anbieter'], $e['modell']), 'json' => true, 'ersatz' => Ki::ersatz($k)];
         $vorher = $d['ki_stand'];
         $antwort = $k->kiSchlange(self::KI_BEREICH, (string)$id, $auftrag, '', $sekunden > 0);
         if ($antwort === null) {

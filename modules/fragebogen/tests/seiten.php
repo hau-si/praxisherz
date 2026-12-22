@@ -19,11 +19,11 @@ function aufruf(string $dir, string $uri, string $rechte, string $rolle = 'mitar
         'PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))];
     $get = [];
     parse_str((string)parse_url($uri, PHP_URL_QUERY), $get);
-    $code = 'require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . '; $_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; $_POST = ' . var_export($post ?? [], true) . ';'
+    $code = 'require ' . var_export($GLOBALS['fb_hilfe'] ?? dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . '; $_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; $_POST = ' . var_export($post ?? [], true) . ';'
         . ' $GLOBALS["fb_test_modul"] = new PraxisherzModul("fragebogen", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . "\n#ORT=" . ($GLOBALS["fb_ort"] ?? ""); });'
         . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $env = ['PRAXISHERZ_FRAGEBOGEN_SCORES' => $GLOBALS['fb_scores'] ?? "$dir/keine-scores", 'PRAXISHERZ_DATEN' => "$dir/daten", 'PATH' => '/usr/bin:/bin', 'PRAXISHERZ_AUSTAUSCH_SIGNATUR' => "$dir/austausch"];
+    $env = ['PRAXISHERZ_FRAGEBOGEN_SCORES' => $GLOBALS['fb_scores'] ?? "$dir/keine-scores", 'PRAXISHERZ_DATEN' => "$dir/daten", 'PATH' => '/usr/bin:/bin', 'PRAXISHERZ_AUSTAUSCH_SIGNATUR' => "$dir/austausch", 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten"];
     $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
@@ -167,6 +167,17 @@ $o = aufruf($dir, '/fragebogen/vorlagen/import', 'vorlagen', 'mitarbeiter', null
 check(str_contains($o, '"ok":true') && (int)db($dir)->query("SELECT COUNT(*) FROM boegen WHERE titel = 'Raucherbogen' AND aktiv = 0")->fetchColumn() === 1, 'Import (ausgeschaltet)');
 check(str_contains(aufruf($dir, '/fragebogen/vorlagen/import', 'vorlagen', 'mitarbeiter', null, ['HTTP_X_PRAXISHERZ_CSRF' => CSRF], '{"x":1}'), '#CODE=422'), 'fremde Datei abgelehnt');
 check(str_contains(aufruf($dir, '/fragebogen/vorlagen/import', 'vorlagen', 'mitarbeiter', null, [], $export), '#CODE=403'), 'Import ohne CSRF');
+// Eigenes Bild zum Zeichnen: roh, geprüft und verkleinert zurück
+$bild = imagecreatetruecolor(1200, 800);
+ob_start();
+imagepng($bild);
+$bild = (string)ob_get_clean();
+$o = aufruf($dir, '/fragebogen/vorlagen/bild', 'vorlagen', 'mitarbeiter', null, ['HTTP_X_PRAXISHERZ_CSRF' => CSRF], $bild);
+check(str_contains($o, '#CODE=200') && str_contains($o, '"ok":true') && str_contains(stripslashes($o), 'data:image/jpeg;base64,'), 'Bild hochgeladen');
+$o = aufruf($dir, '/fragebogen/vorlagen/bild', 'vorlagen', 'mitarbeiter', null, ['HTTP_X_PRAXISHERZ_CSRF' => CSRF], '<?php echo 1;');
+check(str_contains($o, '#CODE=422') && str_contains($o, 'PNG oder JPEG'), 'keine andere Datei');
+check(str_contains(aufruf($dir, '/fragebogen/vorlagen/bild', 'vorlagen', 'mitarbeiter', null, [], $bild), '#CODE=403'), 'Bild ohne CSRF');
+check(str_contains(aufruf($dir, '/fragebogen/vorlagen/bild', 'einladen,lesen', 'mitarbeiter', null, ['HTTP_X_PRAXISHERZ_CSRF' => CSRF], $bild), '#CODE=403'), 'Bild nur mit Recht');
 $o = aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-loeschen', 'id' => (string)$neu['id']]));
 check(str_contains(ort($o), 'ok=bogen-weg'), 'Bogen gelöscht');
 
@@ -470,5 +481,158 @@ check(substr_count($o, 'name="aktion" value="score-aktiv"') === 51 && !str_conta
 $o = aufruf($dir, '/fragebogen/scores', 'scores');
 check(str_contains($o, 'Noch kein Score eingeschaltet') && str_contains($o, 'zunächst alle ausgeschaltet'), 'Score-Seite: Hinweis auf die ausgeschalteten Scores');
 unset($GLOBALS['fb_scores']);
+
+// ---- Für wen der Bogen ist, Einwilligungen im Editor, Hervorhebung beim Schicken, „Daten prüfen“ ----
+$o = aufruf($dir, '/fragebogen/', 'einladen');
+check(preg_match('/data-fb-bogen="' . $bogen . '"[^>]*data-fb-vers="gesetzlich"/', $o) === 1, 'Aufnahmebogen als „gesetzlich“ gekennzeichnet');
+$o = aufruf($dir, '/fragebogen/vorlagen?id=' . $bogen, 'vorlagen');
+check(str_contains($o, 'Dieser Bogen ist für') && str_contains($o, '<option value="gesetzlich" selected>') && !str_contains($o, 'noch nicht festgelegt') && str_contains($o, 'Einwilligungen einfügen') && str_contains($o, 'einwilligung_erinnerung'), 'Editor: für wen, fertige Einwilligungen');
+$dat = json_encode(['bausteine' => [['id' => 'a', 'typ' => 'text', 'frage' => 'Sind Sie privat versichert?']]]);
+$sp = static fn(string $v): string => aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-speichern', 'id' => '0', 'titel' => 'Eigener Bogen ' . $v, 'daten' => $dat, 'versicherung' => $v]));
+foreach (['-' => null, '' => '', 'privat' => 'privat'] as $v => $soll) {
+    $sp((string)$v);
+    $z = db($dir)->query('SELECT id, daten FROM boegen ORDER BY id DESC LIMIT 1')->fetch();
+    check((json_decode($z['daten'], true)['versicherung'] ?? null) === $soll, "gespeichert: „{$v}“");
+    if ($v === '-') check(str_contains(aufruf($dir, '/fragebogen/vorlagen?id=' . $z['id'], 'vorlagen'), 'value="-" selected'), 'eigener Bogen: noch nicht festgelegt');
+}
+$karte = static fn(string $rechte, array $d): array => (array)json_decode(strtok(aufruf($dir, '/fragebogen/patient-karte', $rechte, 'mitarbeiter', null, ['HTTP_X_PRAXISHERZ_CSRF' => CSRF], json_encode(['patient' => ['nummer' => '77', 'nachname' => 'Beispiel', 'vorname' => 'Eva', 'geburtsdatum' => '1980-05-06']] + $d)), "\n"), true);
+$j = $karte('einladen,lesen', []);
+check(isset($j['zeilen']) && ($j['pruefen'] ?? null) === null, 'ohne Briefkasten kein Gerät: ' . json_encode($j));
+// Ältere Basis ohne „Daten prüfen“ (Basis und Module werden getrennt aktualisiert): Die Karte antwortet trotzdem
+$hilfe = str_replace(['?callable $pruefen = null): never {', 'final class PraxisherzDaten ', 'dirname(__DIR__)'], ['$ungenutzt = null): never { $pruefen = null;', 'final class PraxisherzDatenSpaeter ', var_export(dirname(__DIR__, 3) . '/core/php', true)], (string)file_get_contents(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php'), $n);
+check($n > 2 && !str_contains($hilfe, 'class PraxisherzDaten ') && !str_contains($hilfe, '$pruefen = null): never'), 'Modulhilfe ohne „Daten prüfen“ nachgestellt');
+file_put_contents("$dir/hilfe-alt.php", $hilfe);
+$GLOBALS['fb_hilfe'] = "$dir/hilfe-alt.php";
+$j = $karte('einladen,lesen', []);
+check(isset($j['zeilen']) && $j['mehrzahl'] === 'Fragebögen' && !isset($j['pruefen']), 'ältere Basis: ' . json_encode($j));
+unset($GLOBALS['fb_hilfe']);
+
+// ---- Wege und Kurzfassung für den Arzt ---------------------------------------------------------------------------------------------
+$wDaten = json_encode(['bausteine' => [['id' => 'grund', 'typ' => 'text', 'frage' => 'Weshalb kommen Sie?'], ['id' => 'allw', 'typ' => 'text', 'frage' => 'Welche Allergien?', 'kurz' => 'Allergien', 'arzt' => 'allergie'],
+    ['id' => 'strasse', 'typ' => 'text', 'frage' => 'Straße', 'nur' => ['versicherung' => ['privat'], 'vertretung' => 'nein'], 'immer_privat' => true]]], JSON_UNESCAPED_UNICODE);
+$o = aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-speichern', 'id' => '0', 'titel' => 'Wege Test', 'aktiv' => '1', 'akte' => '1', 'versicherung' => '', 'daten' => $wDaten, 'faelle' => ['vertretung' => ['titel' => 'Vertretung kurz']]]));
+$wb = db($dir)->query("SELECT * FROM boegen WHERE titel = 'Wege Test'")->fetch() ?: [];
+$wb['daten'] = json_decode((string)($wb['daten'] ?? ''), true);
+check(isset($wb['id']) && $wb['daten']['faelle'] === ['vertretung' => ['titel' => 'Vertretung kurz']] && $wb['daten']['bausteine'][2]['immer_privat'] === true, 'Wege im Editor gespeichert: ' . substr($o, -300));
+$wid = (string)$wb['id'];
+$o = aufruf($dir, '/fragebogen/vorlagen', 'vorlagen');
+check(str_contains($o, 'Privat unvollständig') && str_contains($o, 'bekommen nicht immer: Straße'), 'geschützte Frage fehlt bei Privat: Marke in der Liste');
+$o = aufruf($dir, '/fragebogen/vorlagen?id=' . $wid, 'vorlagen');
+check(str_contains($o, 'name="faelle[vertretung][titel]" maxlength="80" value="Vertretung kurz"') && str_contains($o, '"arzttypen"'), 'Felder im Editor');
+$o = aufruf($dir, '/fragebogen/', 'einladen');
+check(str_contains($o, 'name="vers[' . $wid . ']" value="fragen"') && str_contains($o, 'name="vertr[' . $wid . ']" value="1"') && !str_contains($o, 'name="vers[' . $bogen . ']"'), 'Wahl nur in der Zeile, die sie braucht');
+$wPost = static fn(array $d): array => $post($d + ['aktion' => 'einladen', 'boegen' => [$wid], 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'weg' => 'qr']);
+check(str_contains(urldecode(ort(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $wPost([])))), 'wählen: Gesetzlich, Privat oder Patient fragen'), 'ohne Wahl der Versicherung wird nichts verschickt');
+preg_match('/[?&]id=([A-Za-z0-9_-]{22})/', ort(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $wPost(['vers' => [$wid => 'privat'], 'vertr' => [$wid => '1']]))), $wm);
+$we = db($dir)->query('SELECT * FROM einladungen WHERE id = ' . db($dir)->quote($wm[1] ?? ''))->fetch() ?: null;
+check($we !== null && $we['titel'] === 'Vertretung kurz' && (json_decode((string)$we['bogen'], true)['weg'] ?? null) === ['versicherung' => 'privat', 'vertretung' => true], 'Einladung mit Wahl');
+db($dir)->prepare('UPDATE einladungen SET status = \'ausgefuellt\', ausgefuellt = ?, antworten = ?, geb_ok = 1 WHERE id = ?')->execute([time(), $fk->verschluesseln((string)json_encode(['antworten' => ['grund' => 'Husten', 'allw' => 'Penicillin <b>']]), 'antworten'), $we['id']]);
+$o = aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $we['id'], 'einladen,lesen');
+check(str_contains($o, '<p class="gross">ALLERGIEN: PENICILLIN &lt;B&gt;</p>') && str_contains($o, 'Privat · Vertretung') && strpos($o, 'class="fb-arzt') < strpos($o, 'class="fb-antworten"'), 'Kurzfassung steht über den Antworten');
+db($dir)->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$we['id']]);
+db($dir)->prepare('DELETE FROM boegen WHERE id = ?')->execute([$wid]);
+
+// ---- Feste Links: „Ohne Patient“ nur mit Recht „lesen“, vor dem Zuordnen geht nichts in eine Akte ------------------------------------------
+$foId = str_repeat('Z', 22);
+$foB = db($dir)->query('SELECT id, titel, daten FROM boegen LIMIT 1')->fetch();
+db($dir)->prepare("INSERT INTO einladungen (id, bogen_id, titel, bogen, name, geburtsdatum, schluessel, geheim, status, ablauf, erstellt, erstellt_von, ausgefuellt, antworten, geb_ok, geaendert, vertretung, fest) VALUES (?, ?, ?, ?, 'Frieda <b>Neuling', '1990-05-04', '', '', 'ausgefuellt', 0, ?, 'Fester Link', ?, ?, -1, 0, 'link', ?)")
+    ->execute([$foId, $foB['id'], $foB['titel'], $foB['daten'], time(), time(), $fk->verschluesseln((string)json_encode(['antworten' => [], 'geburtsdatum' => '1990-05-04', 'stamm' => ['neu' => true, 'vorname' => 'Frieda', 'nachname' => '<b>Neuling', 'geburtsdatum' => '1990-05-04', 'ort' => 'Musterstadt']]), 'antworten'), '{"neu":true}']);
+$o = aufruf($dir, '/fragebogen/?reiter=ohne&id=' . $foId, 'einladen,lesen');
+check(str_contains($o, 'Ohne Patient') && str_contains($o, 'Musterstadt') && str_contains($o, 'Frieda &lt;b&gt;Neuling') && !str_contains($o, '<b>Neuling') && !str_contains($o, 'data-ph-oeffnet') && !str_contains($o, 'data-fb-ablegen'), 'Angaben ohne Patient, maskiert, ohne Ablegen');
+$o = aufruf($dir, '/fragebogen/?reiter=ohne&id=' . $foId, 'einladen');
+check(!str_contains($o, 'Musterstadt') && !str_contains($o, 'Neuling'), 'ohne Recht „lesen“ nichts zu sehen');
+foreach (['ablegen', 'freigeben', 'archivieren'] as $x) check(str_contains(urldecode(ort(aufruf($dir, '/fragebogen/', 'einladen,lesen', 'mitarbeiter', $post(['aktion' => $x, 'id' => $foId])))), 'zuerst einem Patienten zuordnen'), "$x erst nach dem Zuordnen");
+check(str_contains(urldecode(ort(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'fest-zuordnen', 'id' => $foId, 'name' => 'Frieda Neuling', 'geburtsdatum' => '1990-05-04'])))), 'Recht'), 'Zuordnen braucht „lesen“');
+check(str_contains(ort(aufruf($dir, '/fragebogen/', 'einladen,lesen', 'mitarbeiter', $post(['aktion' => 'fest-zuordnen', 'id' => $foId, 'name' => 'Frieda Neuling', 'geburtsdatum' => '1990-05-04', 'nummer' => '99']))), 'ok=zugeordnet')
+    && db($dir)->query("SELECT nummer || '|' || vertretung || '|' || geb_ok FROM einladungen WHERE id = '$foId'")->fetchColumn() === '99||1', 'zugeordnet');
+db($dir)->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$foId]);
+
+// Kontakt weicht vom Verzeichnis ab: kein Zuordnen mit einem Klick, an allen drei Stellen sichtbar
+require_once dirname(__DIR__, 3) . '/core/php/Verzeichnis.php';
+$vz = \Praxisherz\Core\Verzeichnis::class;
+$vz::$ordner = "$dir/patienten"; $vz::$nurLesen = false; $vz::zuruecksetzen();
+$vz::speichern(0, ['nummer' => '99', 'vorname' => 'Frieda', 'nachname' => 'Neuling', 'geburt' => '04.05.1990', 'email' => 'frieda@example.org'], 'patient', 'Test');
+$vz::zuruecksetzen();
+$foNeu = static function (string $mail) use ($dir, $foId, $fk): void {
+    db($dir)->exec("DELETE FROM einladungen WHERE id = '$foId'");
+    db($dir)->prepare("INSERT INTO einladungen (id, bogen_id, titel, bogen, name, geburtsdatum, schluessel, geheim, status, ablauf, erstellt, erstellt_von, ausgefuellt, antworten, geb_ok, geaendert, vertretung, fest) VALUES (?, 0, 'Reise', ?, 'Frieda Neuling', '1990-05-04', '', '', 'ausgefuellt', 0, ?, 'Fester Link', ?, ?, -1, 0, 'link', '{}')")
+        ->execute([$foId, json_encode(['bausteine' => [['id' => 'mail', 'typ' => 'email', 'frage' => 'E-Mail?']]]), time(), time(), $fk->verschluesseln((string)json_encode(['antworten' => ['mail' => $mail]]), 'antworten')]);
+};
+$foNeu('fremd@example.org');
+$foListe = static fn(string $id = '') => aufruf($dir, '/fragebogen/?reiter=ohne' . ($id !== '' ? '&id=' . $id : ''), 'einladen,lesen,patienten');
+$foKarte = static fn(array $m = []) => aufruf($dir, '/fragebogen/wartend', 'einladen,lesen', 'mitarbeiter', null, ['HTTP_X_PRAXISHERZ_CSRF' => CSRF], (string)json_encode($m + ['nummer' => '99', 'name' => 'Frieda Neuling', 'geburtsdatum' => '1990-05-04']));
+$o = $foKarte();
+check(str_contains($o, '"stand":"anders"') && str_contains($o, 'fremd@example.org') && str_contains($o, 'frieda@example.org'), 'Karte unter dem Patienten nennt die abweichende E-Mail: ' . $o);
+check(str_contains($foKarte(['vergleich' => $foId]), '"stand":"anders"') && str_contains($foKarte(['vergleich' => $foId, 'nummer' => '', 'name' => 'Nie Da']), '"stand":""'), 'Vergleich für die Suche');
+$o = $foListe();
+check(str_contains($o, 'E-Mail weicht ab') && str_contains($o, '>Vergleichen</a>') && !str_contains($o, 'name="vorschlag"'), 'Liste: Marke statt Zuordnen mit einem Klick');
+$o = $foListe($foId);
+check(str_contains($o, 'im Verzeichnis: frieda@example.org') && preg_match('/<input type="checkbox" name="kontakt" value="1">/', $o) === 1, 'Einzelansicht: beide Angaben, Haken nicht gesetzt');
+$foNeu('Frieda@example.org');
+$o = $foListe();
+check(str_contains($o, 'name="vorschlag"') && !str_contains($o, 'weicht ab') && !str_contains($foListe($foId), 'name="kontakt"'), 'gleiche Adresse: weiter ein Klick');
+$foNeu('fremd@example.org');
+$foPost = static fn(array $m = []) => ort(aufruf($dir, '/fragebogen/', 'einladen,lesen', 'mitarbeiter', $post($m + ['aktion' => 'fest-zuordnen', 'id' => $foId, 'name' => 'Frieda Neuling', 'geburtsdatum' => '1990-05-04', 'nummer' => '99'])));
+check(str_contains($foPost(), 'ok=zugeordnet-ohne') && str_contains(aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $foId, 'einladen,lesen'), 'wurden nicht übernommen'), 'ohne Haken zugeordnet: Kontakt nicht übernommen, steht am Bogen');
+$foNeu('fremd@example.org');
+check(str_ends_with($foPost(['kontakt' => '1']), 'ok=zugeordnet') && !str_contains(aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $foId, 'einladen,lesen'), 'wurden nicht übernommen'), 'mit Haken');
+db($dir)->exec("DELETE FROM einladungen WHERE id = '$foId'");
+
+// Editor: Entwurf speichert von selbst, gilt erst nach „Übernehmen“
+$edF = static fn(array $m) => $post($m + ['id' => '0', 'entwurf' => '0', 'stand' => '0', 'version' => '0', 'titel' => 'Editorprobe', 'aktiv' => '1', 'als_vers' => 'gesetzlich', 'als_vertr' => '0']);
+$edB = static fn(array $b) => json_encode(['bausteine' => $b], JSON_UNESCAPED_UNICODE);
+$edJ = static function (string $o): array { check((bool)preg_match('/\{.*\}/s', $o, $m), 'Antwort als JSON: ' . substr($o, 0, 200)); return (array)json_decode($m[0], true); };
+$ed1 = [['id' => 'eins', 'typ' => 'janein', 'frage' => 'Rauchen Sie?', 'abschnitt' => 'Gesundheit'], ['id' => 'zwei', 'typ' => 'auswahl', 'frage' => 'Was?', 'optionen' => [['text' => 'Pfeife']]]];
+$edP = '/fragebogen/vorlagen/entwurf';
+check(str_contains(aufruf($dir, $edP, 'einladen', 'mitarbeiter', $edF(['daten' => $edB($ed1)])), '#CODE=403'), 'Entwurf braucht das Recht „vorlagen“');
+check(str_contains(aufruf($dir, $edP, 'vorlagen', 'mitarbeiter', ['praxisherz-csrf' => 'falsch'] + $edF(['daten' => $edB($ed1)])), '#CODE=403'), 'Entwurf braucht die CSRF-Marke');
+check(str_contains(aufruf($dir, $edP, 'vorlagen'), '#CODE=405'), 'Entwurf nur per POST');
+$n0 = (int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn();
+$j = $edJ(aufruf($dir, $edP, 'vorlagen', 'mitarbeiter', $edF(['daten' => $edB($ed1)])));
+check($j['ok'] && $j['entwurf']['stand'] === 1 && str_starts_with($j['fehler'], 'Baustein 2:') && count($j['bogen']['bausteine']) === 2 && !isset($j['bogen']['bausteine'][0]['abschnitt']), 'halbfertig gespeichert, Vorschau trotzdem da');
+$edId = (string)$j['entwurf']['id'];
+check((int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn() === $n0, 'Entwurf legt keinen Bogen an');
+$o = aufruf($dir, '/fragebogen/vorlagen', 'vorlagen');
+check(str_contains($o, 'entwurf=' . $edId) && str_contains($o, 'noch nicht übernommen'), 'neuer Entwurf steht in der Liste');
+check(!str_contains(aufruf($dir, '/fragebogen/', 'einladen,lesen'), 'Editorprobe'), 'Entwurf lässt sich nicht schicken');
+$j = $edJ(aufruf($dir, $edP, 'vorlagen', 'mitarbeiter', $edF(['entwurf' => $edId, 'stand' => '0', 'daten' => $edB($ed1)])));
+check(!isset($j['ok']) && str_contains($j['error'], 'neu laden'), 'veralteter Stand überschreibt nichts');
+$o = aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $edF(['aktion' => 'bogen-speichern', 'entwurf' => $edId, 'stand' => '1', 'daten' => $edB($ed1)]));
+check(str_contains(ort($o), 'entwurf=' . $edId) && (int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn() === $n0, 'halbfertig wird nicht übernommen, der Entwurf bleibt');
+$edS = (string)db($dir)->query('SELECT stand FROM entwuerfe WHERE id = ' . (int)$edId)->fetchColumn();
+$ed1[1]['optionen'][] = ['text' => 'Zigarre'];
+check(str_contains(ort(aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $edF(['aktion' => 'bogen-speichern', 'entwurf' => $edId, 'stand' => $edS, 'daten' => $edB($ed1)]))), 'ok=bogen'), 'Übernehmen');
+$edBogen = db($dir)->query("SELECT * FROM boegen WHERE titel = 'Editorprobe'")->fetch();
+check($edBogen && !db($dir)->query('SELECT COUNT(*) FROM entwuerfe WHERE id = ' . (int)$edId)->fetchColumn() && json_decode($edBogen['daten'], true)['bausteine'][0]['abschnitt'] === 'Gesundheit', 'übernommen, Entwurf weg, Abschnitt bleibt');
+// Änderung am übernommenen Bogen: Patienten bekommen weiter die alte Fassung; Verwerfen stellt nichts um
+$ed2 = $ed1; $ed2[0]['frage'] = 'Neue Fassung?';
+$edV = ['id' => (string)$edBogen['id'], 'version' => (string)$edBogen['version']];
+$j = $edJ(aufruf($dir, $edP, 'vorlagen', 'mitarbeiter', $edF($edV + ['daten' => $edB($ed2)])));
+check($j['ok'] && $j['fehler'] === '' && $j['bogen']['bausteine'][0]['frage'] === 'Neue Fassung?', 'Vorschau zeigt den Entwurf');
+check(!str_contains((string)db($dir)->query('SELECT daten FROM boegen WHERE id = ' . (int)$edBogen['id'])->fetchColumn(), 'Neue Fassung'), 'gültig bleibt die alte Fassung');
+$o = aufruf($dir, '/fragebogen/vorlagen?id=' . $edBogen['id'], 'vorlagen');
+check(str_contains($o, 'Neue Fassung?') && str_contains($o, 'Patienten bekommen bis zum Übernehmen die bisherige Fassung') && str_contains($o, 'data-fb-uebernehmen'), 'Editor öffnet den Entwurf');
+check(str_contains(ort(aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'entwurf-weg', 'entwurf' => (string)$j['entwurf']['id'], 'zurueck' => 'editor']))), 'ok=entwurf-weg')
+    && !str_contains(aufruf($dir, '/fragebogen/vorlagen?id=' . $edBogen['id'], 'vorlagen'), 'Neue Fassung?'), 'verworfen');
+$j = $edJ(aufruf($dir, $edP, 'vorlagen', 'mitarbeiter', $edF(['nur' => 'ansicht', 'daten' => $edB($ed1)] + $edV)));
+check($j['ok'] && !isset($j['entwurf']) && !db($dir)->query('SELECT COUNT(*) FROM entwuerfe WHERE bogen_id = ' . (int)$edBogen['id'])->fetchColumn(), 'nur Ansicht speichert nichts');
+check(str_contains(ort(aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-kopieren', 'id' => (string)$edBogen['id']]))), 'ok=bogen-kopie')
+    && (int)db($dir)->query("SELECT aktiv FROM boegen WHERE titel = 'Editorprobe (Kopie)'")->fetchColumn() === 0, 'Kopie, ausgeschaltet');
+// Schalter in der Liste, während der Bogen im Editor offen ist: kein Konflikt, der Schalter gilt; von Hand umgestellt zählt der Editor
+$edAn = static fn(string $an) => aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-aktiv', 'id' => (string)$edBogen['id'], 'an' => $an]));
+$j = $edJ(aufruf($dir, $edP, 'vorlagen', 'mitarbeiter', $edF($edV + ['daten' => $edB($ed2), 'aktiv_vorher' => '1'])));
+$edE = ['entwurf' => (string)$j['entwurf']['id'], 'stand' => '1', 'daten' => $edB($ed2), 'aktiv_vorher' => '1'];
+$edAn('0');
+$j = $edJ(aufruf($dir, $edP, 'vorlagen', 'mitarbeiter', $edF($edV + $edE)));
+check(($j['ok'] ?? false) && $j['aktiv'] === false && $j['entwurf']['stand'] === 2, 'Schalter in der Liste sperrt den Editor nicht aus: ' . json_encode($j['error'] ?? ''));
+$j = $edJ(aufruf($dir, $edP, 'vorlagen', 'mitarbeiter', $edF(['stand' => '2', 'aktiv_vorher' => '0'] + $edV + $edE)));
+check($j['aktiv'] === true, 'im Editor eingeschaltet');
+$edAn('0');
+check(str_contains(ort(aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $edF(['aktion' => 'bogen-speichern', 'stand' => '3'] + $edV + $edE))), 'ok=bogen')
+    && db($dir)->query('SELECT aktiv FROM boegen WHERE id = ' . (int)$edBogen['id'])->fetchColumn() == 0, 'Übernehmen schaltet nicht wieder ein');
+$o = aufruf($dir, '/fragebogen/vorlagen/vorschau', 'vorlagen');
+check(str_contains($o, 'data-vorschau') && str_contains($o, '/assets/patient.js?v=') && !str_contains($o, 'Editorprobe'), 'Vorschau ohne Daten');
+check(str_contains(aufruf($dir, '/fragebogen/vorlagen/vorschau', 'einladen'), '#CODE=403'), 'Vorschau braucht das Recht');
+db($dir)->exec("DELETE FROM boegen WHERE titel LIKE 'Editorprobe%'");
 
 echo "Fragebogen-Seiten: alle Tests bestanden\n";

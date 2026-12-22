@@ -15,6 +15,7 @@ final class Auskunft {
         return ['internet' => array_filter(Postfach::rechtlichesEigen()), 'fristen' => [
             ['was' => 'In T2med abgelegte Fragebögen', 'nach' => $e['behalten_tage'] . ' Tagen', 'link' => $hier . '#schutz'],
             ['was' => 'Abgelaufene Einladungen', 'nach' => $e['abgelaufen_tage'] . ' Tagen', 'link' => $hier . '#schutz'],
+            ['was' => 'Über feste Links ausgefüllt und keinem Patienten zugeordnet', 'nach' => $e['ohne_tage'] . ' Tagen', 'link' => $hier . '#feste'],
             ['was' => 'Verlauf der Scores', 'nach' => $s['verlauf_tage'] . ' Tagen', 'link' => $hier . '#scores'],
             ['was' => 'Gemerkte Angaben für die Scores', 'nach' => Mappe::angabenTage() . ' Tagen', 'link' => $hier . '#scores'],
             ['was' => 'Ausgefüllte, noch nicht abgelegte Fragebögen', 'nach' => '', 'link' => ''],

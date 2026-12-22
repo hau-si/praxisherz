@@ -15,11 +15,23 @@ if ($path === '/patienten/karte') {
     $ein = (array)json_decode((string)file_get_contents('php://input'), true);
     $karte = new Praxisherz\Core\PatientenKarte(true, true);
     header('Content-Type: application/json');
+    $rid = ($ein['modul'] ?? '') === 'core' && is_int($ein['rid'] ?? null) ? $ein['rid'] : 0;
     try {
-        if (($ein['aktion'] ?? '') !== '') { echo json_encode(['ok' => true] + $karte->aktion($ein, 'Anna Beispiel'), JSON_UNESCAPED_UNICODE); return true; }
+        if (($ein['aktion'] ?? '') !== '') { echo json_encode(['ok' => true] + $karte->aktion($ein, 'Anna Beispiel', $rid), JSON_UNESCAPED_UNICODE); return true; }
         $da = array_values(array_filter(['kasse', 'telefon', 'dokumente', 'fragebogen', 'signatur', 'sono'], static fn(string $m): bool => $m !== 'kasse' || (string)getenv('VORSCHAU_KASSE') !== ''));
-        echo json_encode(['module' => array_map(static fn(string $m): array => ['id' => $m, 'name' => ucfirst($m), 'pfad' => '/' . $m, 'csrf' => 'x'], $da), 'verzeichnis' => $karte->stand((array)($ein['patient'] ?? []))], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['module' => array_map(static fn(string $m): array => ['id' => $m, 'name' => ucfirst($m), 'pfad' => '/' . $m, 'csrf' => 'x'], $da), 'verzeichnis' => $rid ? $karte->standVon($rid, (array)($ein['patient'] ?? [])) : $karte->stand((array)($ein['patient'] ?? []))], JSON_UNESCAPED_UNICODE);
     } catch (InvalidArgumentException $e) { http_response_code(422); echo json_encode(['error' => $e->getMessage()], JSON_UNESCAPED_UNICODE); }
+    return true;
+}
+// Übersicht des Patienten (Seite der Basis)
+if ($path === '/verwaltung/patienten' && ($_GET['ansicht'] ?? '') === 'uebersicht') {
+    date_default_timezone_set('Europe/Berlin');
+    spl_autoload_register(static function (string $c) use ($root): void { if (str_starts_with($c, 'Praxisherz\\Core\\') && is_file($f = $root . '/core/php/' . substr($c, 16) . '.php')) require $f; });
+    $v = Praxisherz\Core\Verzeichnis::class; $v::$ordner = $daten . '/patienten';
+    $seite = new Praxisherz\Core\PatientenSeite('x', true);
+    echo Praxisherz\Core\View::page('Patient', $seite->uebersicht((array)$v::eintrag((int)($_GET['id'] ?? 0))),
+        ['admin' => true, 'apps' => ['/telefon/' => 'Telefon', '/sono/' => 'Sono'], 'appmeta' => ['/telefon/' => ['id' => 'telefon'], '/sono/' => ['id' => 'sono']], 'name' => 'Anna Beispiel', 'login' => 'anna', 'farbe' => 3, 'csrf' => 'x', 'pfad' => $path], 'Praxis Dr. Beispiel', null,
+        ['werkzeuge' => Praxisherz\Core\PatientenSeite::werkzeuge('', 'patient'), 'breit' => true]);
     return true;
 }
 // Kasse unter derselben Adresse (Daten aus scripts/kasse-vorschau/init.php in $VORSCHAU_KASSE)
@@ -60,6 +72,7 @@ putenv('PRAXISHERZ_DOKUMENTE_TELEFON=' . $daten . '/austausch/dokumente_telefon'
 putenv('PRAXISHERZ_AUSTAUSCH_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_qm');   // QM liest die Zahlen der Patientenbefragung
 putenv('PRAXISHERZ_PERSONAL_AUSTAUSCH=' . $daten . '/austausch/personal_tasks');
 putenv('PRAXISHERZ_TASKS_AUSTAUSCH=' . $daten . '/austausch/personal_tasks');
+putenv('PRAXISHERZ_PERSONAL_AUSTAUSCH_HOMEPAGE=' . $daten . '/austausch/homepage_personal');   // Stellen, Lehrplätze und Bewerbungen
 putenv('PRAXISHERZ_DOKUMENTE_PERSONAL=' . $daten . '/austausch/dokumente_personal');   // dasselbe für Dokumente
 putenv('PRAXISHERZ_TELEFON_PERSONAL=' . $daten . '/austausch/personal_telefon');   // wer heute fehlt
 putenv('PRAXISHERZ_ASTERISK=' . $root . '/scripts/modul-vorschau/asterisk-vorschau');   // Ersatz: meldet eine laufende Anlage (erfunden)
@@ -84,6 +97,9 @@ if ($modul === 'homepage') {
     // Öffnungszeiten der Basis aus $daten/verbindungen/homepage.json (von init.php erfunden)
     require_once $root . '/core/php/modul/Praxisherz.php';
     $GLOBALS['hp_test_modul'] = new PraxisherzModul('homepage', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel');
+    $austausch = $daten . '/austausch/homepage_personal';   // vor bootstrap.php merken: es belegt $daten neu
+    require_once $root . '/modules/homepage/src/bootstrap.php';
+    PraxisherzHomepage\Bewerbungen::$austausch = $austausch;
 }
 if ($modul === 'personal') {
     require_once $root . '/core/php/modul/Praxisherz.php';

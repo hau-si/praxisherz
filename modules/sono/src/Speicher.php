@@ -11,7 +11,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/sono';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 8;
+    public const VERSION = 9;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/sono.db';
@@ -162,6 +162,11 @@ final class Speicher {
         }
         // Wie der Befund in die Akte kam, wenn nicht einfach über den Aufruf („per GDT, weil …“)
         if ($v < 8 && !in_array('akte_weg', array_column($pdo->query('PRAGMA table_info(studien)')->fetchAll(), 'name'), true)) $pdo->exec("ALTER TABLE studien ADD COLUMN akte_weg TEXT NOT NULL DEFAULT ''");
+        if ($v < 9) {
+            // Patientenkarte und Übersicht des Patienten suchen über Nummer und Geburtsdatum, ohne alle Untersuchungen zu lesen
+            $pdo->exec("CREATE INDEX IF NOT EXISTS studien_nummer ON studien (ltrim(nummer, '0'))");
+            $pdo->exec('CREATE INDEX IF NOT EXISTS studien_geb ON studien (geburtsdatum)');
+        }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
     }

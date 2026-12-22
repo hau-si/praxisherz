@@ -168,7 +168,9 @@ final class PraxisherzModul {
         // core_api 14: Bereich (Kennung aus bereiche()) und Telefon (Nebenstelle), die unter Einrichtung → Arbeitsplätze diesem PC zugeordnet sind
         return ['id' => $d['id'], 'name' => $d['name'], 'online' => ($d['online'] ?? false) === true,
             'bereich' => is_int($d['bereich'] ?? null) && $d['bereich'] > 0 ? $d['bereich'] : 0,
-            'telefon' => is_string($d['telefon'] ?? null) && preg_match('/^[0-9]{2,8}$/D', $d['telefon']) ? $d['telefon'] : ''];
+            'telefon' => is_string($d['telefon'] ?? null) && preg_match('/^[0-9]{2,8}$/D', $d['telefon']) ? $d['telefon'] : '',
+            // Gerät dieses PCs für „Daten prüfen“: tablet:<Kennung> | pad:<Kennung> | '' = keines festgelegt
+            'pruefgeraet' => is_string($d['pruefgeraet'] ?? null) && preg_match('/^(tablet|pad):[A-Za-z0-9_-]{1,40}$/D', $d['pruefgeraet']) ? $d['pruefgeraet'] : ''];
     }
 
     /**
@@ -386,6 +388,9 @@ final class PraxisherzModul {
         return [$name !== '' ? $name : trim((string)($v['name'] ?? '')), $telefon !== '' ? $telefon : (string)($v['telefon'] ?? '')];
     }
 
+    /** Darf diese Person das Verzeichnis sehen (Recht der Basis „patienten“)? */
+    public function darfPatienten(): bool { $m = $this->menue(); return (bool)$m['admin'] || in_array('patienten', (array)$m['basis'], true); }
+
     /** Darf diese Person Texte und Signatur ändern (Recht der Basis „texte“)? */
     public function darfTexte(): bool { $m = $this->menue(); return (bool)$m['admin'] || in_array('texte', (array)$m['basis'], true); }
 
@@ -597,7 +602,7 @@ final class PraxisherzModul {
      * Es legt Aufträge in seinen Ausgang, der Dienst ph-ki fragt den Anbieter und legt das Ergebnis daneben. Je Anbieter laufen höchstens so viele
      * Anfragen gleichzeitig, wie in der Basis eingestellt (plaetze); welches Modul zuerst bedient wird, stellt die Basis ein. Welche Inhalte hinausgehen, verantwortet das Modul – bei
      * Anbietern mit extern = true nur nach eigener Zustimmung in den Einstellungen des Moduls.
-     * @return list<array{id: string, name: string, art: string, extern: bool, modell: string, modell_ton: string, bereit: bool, plaetze: int}>
+     * @return list<array{id: string, name: string, art: string, extern: bool, modell: string, modell_ton: string, bereit: bool, plaetze: int, ersatz: ?array{id: string, name: string, extern: bool}}>
      */
     public function kiAnbieter(): array {
         $n = $this->verbindung('ki');
@@ -605,7 +610,8 @@ final class PraxisherzModul {
         foreach ((array)($n['anbieter'] ?? []) as $a) {
             if (!is_array($a) || !preg_match('/^[a-f0-9]{8}$/D', (string)($a['id'] ?? ''))) continue;
             $out[] = ['id' => (string)$a['id'], 'name' => (string)($a['name'] ?? ''), 'art' => (string)($a['art'] ?? ''), 'extern' => (bool)($a['extern'] ?? true),
-                'modell' => (string)($a['modell'] ?? ''), 'modell_ton' => (string)($a['modell_ton'] ?? ''), 'bereit' => (bool)($a['bereit'] ?? false), 'plaetze' => max(1, min(8, (int)($a['plaetze'] ?? 1)))];
+                'modell' => (string)($a['modell'] ?? ''), 'modell_ton' => (string)($a['modell_ton'] ?? ''), 'bereit' => (bool)($a['bereit'] ?? false), 'plaetze' => max(1, min(8, (int)($a['plaetze'] ?? 1))),
+                'ersatz' => is_array($e = $a['ersatz'] ?? null) && preg_match('/^[a-f0-9]{8}$/D', (string)($e['id'] ?? '')) ? ['id' => (string)$e['id'], 'name' => (string)($e['name'] ?? ''), 'extern' => (bool)($e['extern'] ?? true)] : null];
         }
         return $out;
     }
@@ -654,17 +660,94 @@ final class PraxisherzModul {
         return trim($eigenes) !== '' ? trim($eigenes) : self::kiEmpfehlung($a, $aufgabe);
     }
 
-    /** Text an die KI: $anweisung = Auftrag an das Modell, $text = Inhalt. Optionen: modell (sonst das des Anbieters), json (Antwort als JSON erbitten). Liefert die Auftragskennung. */
+    /**
+     * Ersatz bei Ausfall (stellt die Basis je Anbieter ein): Angabe für einen Auftrag ('ersatz' in kiSchlange, kiText und kiTon). null = es gibt keinen;
+     * false = nicht erlaubt; sonst mit dem Modell, das für diese Aufgabe beim Ersatz empfohlen ist (ein im Modul gewähltes gilt nur beim Hauptanbieter).
+     * $zugestimmt: Hat die Praxis in den Einstellungen des Moduls zugestimmt, dass die Inhalte an diesen externen Anbieter gehen? Ohne Angabe im
+     * Auftrag nimmt der Dienst nur einen Ersatz im Praxisnetz.
+     */
+    public function kiErsatz(string $anbieter, string $aufgabe, bool $zugestimmt): array|false|null {
+        $e = ($this->kiAnbieterMit($anbieter) ?? [])['ersatz'] ?? null;
+        if ($e === null) return null;
+        if ($e['extern'] && !$zugestimmt) return false;
+        return ['anbieter' => $e['id'], 'extern' => $e['extern'], 'modell' => self::kiEmpfehlung($this->kiAnbieterMit($e['id']), $aufgabe)];
+    }
+
+    /** Hinweis für die Einstellungen des Moduls, wenn für einen externen Ersatz die Zustimmung fehlt, sonst ''. */
+    public function kiErsatzFehlt(string $anbieter, bool $zugestimmt): string {
+        $a = $this->kiAnbieterMit($anbieter);
+        return $a && ($a['ersatz']['extern'] ?? false) && !$zugestimmt
+            ? '„' . $a['ersatz']['name'] . '“ ist als Ersatz für „' . $a['name'] . '“ eingetragen und ein externer Dienst. Ohne Ihre Zustimmung hier springt er nicht ein; bei einem Ausfall warten die Aufträge.' : '';
+    }
+
+    /**
+     * Zustimmung zu externen Ersatzanbietern beim Speichern der Einstellungen: ein Haken je Anbieter, ohne Haken entfällt sie. $ersatz = [Kennung => Name]
+     * der jetzt eingetragenen externen, $alt = bisher gespeichert, $ja = angekreuzte Kennungen aus dem Formular (ersatz_ja[]).
+     * @return array{0: array<string, array{anbieter: string, von: string, name: string, zeit: int}>, 1: string, 2: bool} neuer Stand, Meldung ('' = nichts zu sagen), etwas entzogen
+     */
+    public function kiErsatzZustimmung(array $ersatz, array $alt, mixed $ja): array {
+        $ja = is_array($ja) ? $ja : [];
+        $neu = $fehlt = [];
+        $frisch = false;
+        foreach ($ersatz as $id => $name) {
+            if (!in_array((string)$id, $ja, true)) { $fehlt[] = $name; continue; }
+            $frisch = $frisch || !isset($alt[$id]);
+            $neu[$id] = $alt[$id] ?? ['anbieter' => $name, 'von' => $this->benutzer(), 'name' => $this->name() ?: $this->benutzer(), 'zeit' => time()];
+        }
+        $weg = array_diff_key($alt, $neu) !== [];
+        $m = trim(($frisch ? 'Ihre Zustimmung zum Ersatz ist mit Name und Zeit vermerkt.' : '')
+            . ($fehlt ? ' Der Ersatz „' . implode('“, „', $fehlt) . '“ springt hier nicht ein, solange Ihre Zustimmung fehlt.' : ''));
+        return [$neu, $m, $weg];
+    }
+
+    /** Haken dazu für die Einstellungen (name="ersatz_ja[]", value = id). @return list<array{id: string, an: bool, text: string}> */
+    public static function kiErsatzHaken(array $ersatz, array $stand): array {
+        $aus = [];
+        foreach ($ersatz as $id => $name) {
+            $z = $stand[$id] ?? null;
+            $aus[] = ['id' => (string)$id, 'an' => $z !== null, 'text' => 'Bei einem Ausfall darf „' . $name . '“ (extern) einspringen. Ich habe die Hinweise gelesen und stimme für die Praxis zu.'
+                . ($z ? ' Zugestimmt von ' . ($z['name'] ?? '') . ' am ' . date('d.m.Y', (int)($z['zeit'] ?? 0)) . '; ohne Haken endet die Zustimmung.' : '')];
+        }
+        return $aus;
+    }
+
+    /** Nach dem Entzug der Zustimmung: wartende Aufträge dieses Bereichs zurückziehen, die noch an einen externen Ersatz dürften. Der nächste Lauf legt sie ohne ihn neu an. */
+    public function kiSchlangeOhneErsatz(string $bereich): void {
+        foreach ($this->kiSchlangeDateien(self::kiSchlangeName($bereich), 'json') as $f) {
+            $a = json_decode((string)@file_get_contents($f), true);
+            if (($a['ersatz']['extern'] ?? false) !== true) continue;
+            foreach (['json', 'ton', 'vor'] as $endung) @unlink(substr($f, 0, -4) . $endung);
+        }
+    }
+
+    /** Springt der Ersatz für Aufträge mit dieser Angabe (kiErsatz) gerade ein, wenn der Anbieter ausfällt? $ton = Aufnahmen. */
+    public function kiErsatzHilft(string $anbieter, array|false|null $ersatz = null, bool $ton = false): bool {
+        $e = ($this->kiAnbieterMit($anbieter) ?? [])['ersatz'] ?? null;
+        if ($e === null || $ersatz === false || ($e['extern'] && (!is_array($ersatz) || ($ersatz['anbieter'] ?? '') !== $e['id']))) return false;
+        if ($ton && (string)($ersatz['modell'] ?? '') === '' && (string)(($this->kiAnbieterMit($e['id']) ?? [])['modell_ton'] ?? '') === '') return false;
+        return $this->kiWartegrund($anbieter)['ersatz'] === $e['id'];
+    }
+
+    /** Seit wann die KI für solche Aufträge ausgefallen ist und kein Ersatz einspringt (Unix-Zeit), 0 = sie ist da oder planmäßig aus. */
+    public function kiAusfallSeit(string $anbieter, array|false|null $ersatz = null, bool $ton = false): int {
+        $w = $this->kiWartegrund($anbieter);
+        if (($this->kiStandGelesen['steht'] ?? 0) > 0) return $this->kiStandGelesen['steht'];      // der KI-Dienst der Basis selbst läuft nicht
+        return $w['seit'] > 0 && ($w['ersatz_ab'] > time() || !$this->kiErsatzHilft($anbieter, $ersatz, $ton)) ? $w['seit'] : 0;
+    }
+
+    /** Text an die KI: $anweisung = Auftrag an das Modell, $text = Inhalt. Optionen: modell (sonst das des Anbieters), json (Antwort als JSON erbitten), ersatz (kiErsatz). Liefert die Auftragskennung. */
     public function kiText(string $anbieter, string $anweisung, string $text, array $opt = []): string {
         if (trim($anweisung) === '' || mb_strlen($anweisung) > 8000) throw new InvalidArgumentException('Anweisung an die KI fehlt oder ist zu lang.');
         if (trim($text) === '' || mb_strlen($text) > 400000) throw new InvalidArgumentException('Text für die KI fehlt oder ist zu lang.');
-        return $this->kiAblegen(['art' => 'text', 'anbieter' => $anbieter, 'anweisung' => $anweisung, 'text' => $text, 'modell' => (string)($opt['modell'] ?? ''), 'json' => !empty($opt['json'])], null);
+        return $this->kiAblegen(['art' => 'text', 'anbieter' => $anbieter, 'anweisung' => $anweisung, 'text' => $text, 'modell' => (string)($opt['modell'] ?? ''), 'json' => !empty($opt['json'])]
+            + (isset($opt['ersatz']) ? ['ersatz' => $opt['ersatz']] : []), null);
     }
 
-    /** Aufnahme (WAV, höchstens 25 MB) in Text umwandeln lassen. Optionen: modell (sonst das des Anbieters), sprache (Vorgabe de). */
+    /** Aufnahme (WAV, höchstens 25 MB) in Text umwandeln lassen. Optionen: modell (sonst das des Anbieters), sprache (Vorgabe de), ersatz (kiErsatz). */
     public function kiTon(string $anbieter, string $datei, array $opt = []): string {
         if (!is_file($datei) || filesize($datei) < 1 || filesize($datei) > 25 * 1024 * 1024) throw new InvalidArgumentException('Aufnahme fehlt oder ist zu groß.');
-        return $this->kiAblegen(['art' => 'ton', 'anbieter' => $anbieter, 'modell' => (string)($opt['modell'] ?? ''), 'sprache' => (string)($opt['sprache'] ?? 'de')], $datei);
+        return $this->kiAblegen(['art' => 'ton', 'anbieter' => $anbieter, 'modell' => (string)($opt['modell'] ?? ''), 'sprache' => (string)($opt['sprache'] ?? 'de')]
+            + (isset($opt['ersatz']) ? ['ersatz' => $opt['ersatz']] : []), $datei);
     }
 
     private function kiAblegen(array $auftrag, ?string $ton, ?string $name = null): string {
@@ -775,7 +858,7 @@ final class PraxisherzModul {
      * kiSchlangeWeg() es abholt (also erst speichern, dann kiSchlangeWeg); wird nicht mehr gewartet (gelöscht, erledigt), ebenfalls kiSchlangeWeg().
      * $bereich = Aufgabe des Moduls (z. B. „dok“), $vorgang = Kennung darin, $teil = Teilauftrag desselben Vorgangs.
      * $auftrag: ['art' => 'text', 'anbieter', 'anweisung', 'text', 'modell' => '', 'json' => false] oder
-     *           ['art' => 'ton', 'anbieter', 'datei' => Pfad, 'modell' => '', 'sprache' => 'de'].
+     *           ['art' => 'ton', 'anbieter', 'datei' => Pfad, 'modell' => '', 'sprache' => 'de']; dazu freiwillig 'ersatz' => kiErsatz(…).
      * $vor = jemand wartet am Bildschirm darauf: vor den übrigen wartenden Aufträgen des Moduls bedienen.
      */
     public function kiSchlange(string $bereich, string $vorgang, array $auftrag, string $teil = '', bool $vor = false): ?string {
@@ -790,6 +873,7 @@ final class PraxisherzModul {
             if (trim($a['anweisung']) === '' || mb_strlen($a['anweisung']) > 8000) throw new InvalidArgumentException('Anweisung an die KI fehlt oder ist zu lang.');
             if (trim($a['text']) === '' || mb_strlen($a['text']) > 400000) throw new InvalidArgumentException('Text für die KI fehlt oder ist zu lang.');
         }
+        if (isset($auftrag['ersatz'])) $a['ersatz'] = $auftrag['ersatz'];
         if (self::$kiNachbau !== null) {
             try { return (string)(self::$kiNachbau)($a, $ton); }
             catch (RuntimeException $x) { if (str_contains($x->getMessage(), 'beschäftigt')) return null; throw $x; }
@@ -833,7 +917,7 @@ final class PraxisherzModul {
     public function kiSchlangeWarten(string $bereich, string $vorgang, array $auftrag, string $teil = '', int $sekunden = 50): ?string {
         $ende = microtime(true) + $sekunden;
         while (($t = $this->kiSchlange($bereich, $vorgang, $auftrag, $teil, true)) === null && self::$kiNachbau === null
-            && microtime(true) < $ende && !$this->kiRuht((string)($auftrag['anbieter'] ?? ''))) usleep(400000);
+            && microtime(true) < $ende && !$this->kiRuht((string)($auftrag['anbieter'] ?? ''), $auftrag['ersatz'] ?? null, ($auftrag['art'] ?? 'text') === 'ton')) usleep(400000);
         return $t;
     }
 
@@ -858,24 +942,29 @@ final class PraxisherzModul {
         return $this->kiSchlangeDateien(self::kiSchlangeName($bereich, $vorgang), 'json') !== [];
     }
 
-    /** Warum der Dienst Aufträge an diesen Anbieter liegen lässt: ['grund' => ''|aus|schlaeft|grenze|stunde|fehler|beschaeftigt, 'ab' => Unix-Zeit|0]. */
+    /** Warum der Dienst Aufträge an diesen Anbieter liegen lässt: ['grund' => ''|aus|schlaeft|grenze|stunde|fehler|beschaeftigt, 'ab' => Unix-Zeit|0,
+     *  'seit' => Beginn eines Ausfalls|0, 'ersatz' => Kennung des Ersatzes, der einspringen kann|'', 'ersatz_ab' => ab wann er auch Wartendes übernimmt|0]. */
     public function kiWartegrund(string $anbieter): array {
         $dir = $this->kiAusgang();
         if (($this->kiStandGelesen['gelesen'] ?? 0) < time() - 5) {
             $d = $dir === '' ? null : json_decode((string)@file_get_contents("$dir/schlange.stand"), true);
-            $this->kiStandGelesen = ['gelesen' => time(), 'd' => is_array($d) && (int)($d['zeit'] ?? 0) > time() - 600 ? (array)($d['anbieter'] ?? []) : []];
+            $frisch = is_array($d) && (int)($d['zeit'] ?? 0) > time() - 600;
+            $this->kiStandGelesen = ['gelesen' => time(), 'd' => $frisch ? (array)($d['anbieter'] ?? []) : [], 'steht' => is_array($d) && !$frisch ? (int)($d['zeit'] ?? 0) : 0];
         }
         $x = $this->kiStandGelesen['d'][$anbieter] ?? null;
-        return ['grund' => is_array($x) ? (string)($x['grund'] ?? '') : '', 'ab' => is_array($x) ? (int)($x['ab'] ?? 0) : 0];
+        return ['grund' => is_array($x) ? (string)($x['grund'] ?? '') : '', 'ab' => is_array($x) ? (int)($x['ab'] ?? 0) : 0,
+            'seit' => is_array($x) ? (int)($x['seit'] ?? 0) : 0, 'ersatz' => is_array($x) ? (string)($x['ersatz'] ?? '') : '', 'ersatz_ab' => is_array($x) ? (int)($x['ersatz_ab'] ?? 0) : 0];
     }
 
-    /** Ist die KI gerade gar nicht da (aus, außerhalb der Praxiszeiten, Grenze erreicht)? Dann lohnt es nicht, auf ein Ergebnis zu warten. */
-    public function kiRuht(string $anbieter): bool {
-        return in_array($this->kiWartegrund($anbieter)['grund'], ['aus', 'schlaeft', 'grenze', 'stunde'], true);
+    /** Ist die KI gerade gar nicht da (aus, außerhalb der Praxiszeiten, Grenze erreicht) und springt auch kein Ersatz ein? Dann lohnt es nicht, auf ein Ergebnis zu warten. */
+    public function kiRuht(string $anbieter, array|false|null $ersatz = null, bool $ton = false): bool {
+        $g = $this->kiWartegrund($anbieter)['grund'];
+        return in_array($g, ['schlaeft', 'grenze', 'stunde'], true) || ($g === 'aus' && !$this->kiErsatzHilft($anbieter, $ersatz, $ton));
     }
 
     /** Ruhiger Vermerk für die Seite, z. B. „KI folgt, sobald der KI-Rechner an ist.“ */
-    public function kiFolgt(string $anbieter): string {
+    public function kiFolgt(string $anbieter, array|false|null $ersatz = null, bool $ton = false): string {
+        if (in_array($this->kiWartegrund($anbieter)['grund'], ['aus', 'fehler'], true) && $this->kiErsatzHilft($anbieter, $ersatz, $ton)) return 'KI folgt über den Ersatz.';
         ['grund' => $g, 'ab' => $ab] = $this->kiWartegrund($anbieter);
         $extern = (bool)($this->kiAnbieterMit($anbieter)['extern'] ?? false);
         return 'KI folgt' . match (true) {
@@ -2368,7 +2457,8 @@ final class PraxisherzPatienten {
     /**
      * Änderung melden (Kontakt, Wünsche, Einwilligung). $m = ['patient' => [nummer, vorname, nachname, geburtsdatum], 'email', 'handy',
      * 'rechnung' (post|postdup|mail), 'dokumente' (nein|mail), 'passwort' (sms|geb), 'einwilligung' (geschickt|ja|nein), 'einw_quelle'
-     * ('muendlich' bei mündlicher Zustimmung), 'wer' (Name der Person), 'anlegen' (true = unbekannten Patienten anlegen)]. Schriftliche
+     * ('muendlich' bei mündlicher Zustimmung), 'einwilligung_sms' und 'einwilligung_erinnerung' (ja|nein, gleiche Regeln), 'geprueft' (true, nur Fragebogen
+     * und Signatur: der Patient hat seine Daten bestätigt), 'versicherung' (privat|gesetzlich), 'wer' (Name der Person), 'anlegen' (true = unbekannten Patienten anlegen)]. Schriftliche
      * Einwilligungen nimmt die Basis nur von Fragebogen und Signatur an. false = Ordner fehlt (Verbindung nicht angemeldet).
      */
     public static function melden(array $m): bool {
@@ -2392,13 +2482,27 @@ final class PraxisherzPatienten {
 final class PraxisherzKarte {
     /** So viele Vorgänge nennt ein Modul höchstens einzeln; „anzahl“ sagt, wie viele es wirklich sind. */
     public const MAX = 6;
+    /** Übersicht des Patienten: höchstens so viele offene Vorgänge und Zeilen „Zuletzt“ je Modul. */
+    public const MAX_OFFEN = 20;
+    public const MAX_VERLAUF = 60;
 
     /**
      * Anfrage beantworten und beenden. $zeilen: fn(array $patient, string $vorgang): array – Liste aus zeile(), Dringendes zuerst. $mehr: fn(array $patient): array –
      * weitere Felder (Telefon: anrufen, sms; Signatur: datenschutz). $aktionen: Name → fn(array $patient, array $eingabe): string|array (Meldung).
      * $mehrzahl: Wort für mehrere Vorgänge des Moduls – die Karte fasst sie zusammen („3 Anliegen“).
+     * $pruefen: fn(array $patient): ?array – Feld „pruefen“ für „Daten prüfen“ (ziele, laeuft, vergleich, ende; docs/MODUL-SCHNITTSTELLE.md). Dieses Feld und die
+     * Schritte pruefen* gibt es nur mit dem Recht auf das Verzeichnis; null = das Modul hat gerade kein Gerät.
+     * $uebersicht: fn(array $patient): array{offen: list, verlauf: list} – je Zeile aus eintrag(), nur für die Übersicht des Patienten (Anfrage mit
+     * umfang = „uebersicht“); weitere Felder gehen unverändert mit. $nur: Name → fn(array $patient): mixed – ein einzelnes Feld, das die Übersicht
+     * öfter nachfragt (Telefon: anruf). Beides ist freiwillig; ohne nennt die Übersicht die Zeilen der Karte.
      */
-    public static function beantworten(PraxisherzModul $k, callable $zeilen, ?callable $mehr = null, array $aktionen = [], string $mehrzahl = 'Vorgänge'): never {
+    public static function beantworten(PraxisherzModul $k, callable $zeilen, ?callable $mehr = null, array $aktionen = [], string $mehrzahl = 'Vorgänge', ?callable $pruefen = null, ?callable $uebersicht = null, array $nur = []): never {
+        if ($pruefen !== null) {
+            $darf = $k->darfPatienten(); $alt = $mehr;
+            $stand = static function (array $patient) use ($pruefen, $darf): array { $d = $darf ? $pruefen($patient) : null; return is_array($d) ? ['pruefen' => $d + ['ziele' => [], 'laeuft' => null, 'vergleich' => null]] : []; };
+            $mehr = static fn(array $patient): array => ($alt ? $alt($patient) : []) + $stand($patient);
+            if (!$darf) $aktionen = array_filter($aktionen, static fn($a) => !str_starts_with((string)$a, 'pruefen'), ARRAY_FILTER_USE_KEY);
+        }
         $senden = static function (array $d, int $code = 200): never {
             http_response_code($code);
             header('Content-Type: application/json; charset=utf-8');
@@ -2412,6 +2516,11 @@ final class PraxisherzKarte {
         $in = is_array($in) ? $in : [];
         $patient = self::patient(is_array($in['patient'] ?? null) ? $in['patient'] : []);
         if ($patient === null) $senden(['error' => 'Patient nicht eindeutig.'], 422);
+        $breit = static function () use ($uebersicht, $in, $patient): array {
+            if ($uebersicht === null || ($in['umfang'] ?? '') !== 'uebersicht') return [];
+            $u = $uebersicht($patient);
+            return ['offen' => array_slice(array_values($u['offen'] ?? []), 0, self::MAX_OFFEN), 'verlauf' => array_slice(array_values($u['verlauf'] ?? []), 0, self::MAX_VERLAUF)] + $u;
+        };
         try {
             $aktion = is_string($in['aktion'] ?? null) ? $in['aktion'] : '';
             if ($aktion !== '') {
@@ -2421,15 +2530,18 @@ final class PraxisherzKarte {
                 $meldung = is_array($erg) ? (string)($erg['meldung'] ?? '') : (string)$erg;
                 $rueck = is_array($erg) && is_array($erg['rueckgaengig'] ?? null) && (int)($erg['rueckgaengig']['sekunden'] ?? 0) > 0 ? ['rueckgaengig' => $erg['rueckgaengig']] : [];
                 // Der Schritt ist getan (z. B. SMS im Ausgang): Ein Fehler beim Nachladen darf das nicht verdecken – sonst schickt jemand noch einmal.
-                try { $dazu = $mehr ? $mehr($patient) : []; } catch (Throwable $e) {
+                try { $dazu = ($mehr ? $mehr($patient) : []) + $breit(); } catch (Throwable $e) {
                     error_log($k->id . ' patient-karte: ' . get_class($e));
                     $dazu = [];
                 }
                 $senden(['ok' => true, 'meldung' => $meldung] + $rueck + $dazu);
             }
+            // Nachfragen, solange etwas am Gerät läuft: nur dieses Feld, ohne die offenen Vorgänge
+            if (($in['nur'] ?? '') === 'pruefen') $senden($pruefen !== null ? $stand($patient) : []);
+            if (is_string($in['nur'] ?? null) && isset($nur[$in['nur']])) $senden([$in['nur'] => $nur[$in['nur']]($patient)]);
             $vorgang = is_scalar($in['vorgang'] ?? null) ? mb_substr((string)$in['vorgang'], 0, 80) : '';
             $alle = array_values($zeilen($patient, $vorgang));
-            $senden(['zeilen' => array_slice($alle, 0, self::MAX), 'anzahl' => count($alle), 'mehrzahl' => $mehrzahl] + ($mehr ? $mehr($patient) : []));
+            $senden(['zeilen' => array_slice($alle, 0, self::MAX), 'anzahl' => count($alle), 'mehrzahl' => $mehrzahl] + ($mehr ? $mehr($patient) : []) + $breit());
         } catch (InvalidArgumentException $e) {
             $senden(['error' => $e->getMessage()], 422);
         } catch (Throwable $e) {
@@ -2477,6 +2589,18 @@ final class PraxisherzKarte {
         return ['text' => mb_substr($text, 0, 90), 'kurz' => mb_substr($kurz !== '' ? $kurz : $text, 0, 40), 'link' => $link, 'symbol' => $symbol, 'stufe' => in_array($stufe, ['warn', 'err'], true) ? $stufe : ''];
     }
 
+    /**
+     * Eine Zeile der Übersicht des Patienten („Noch offen“ oder „Zuletzt“): $titel = was („Rezeptanfrage“), $o: text = kleine Zeile darunter (woher, bei
+     * wem), stand = Bearbeitungsstand als Marke, stufe = '' (grau) | warn (gelb) | info (blau) | ok (grün) | err (rot), symbol, link = Adresse im Modul ohne
+     * Angaben zum Patienten ('' = den Vorgang gibt es nicht mehr), bereich = Filterblase („Anrufe“; leer = Wort für mehrere Vorgänge des Moduls).
+     * Nur Art, Datum, Stand und wer – nie Befundtexte, Diagnosen oder Betreffzeilen.
+     */
+    public static function eintrag(int $zeit, string $titel, array $o = []): array {
+        $t = static fn(string $f, int $max): string => mb_substr((string)($o[$f] ?? ''), 0, $max);
+        return ['zeit' => $zeit, 'wann' => self::wann($zeit), 'titel' => mb_substr($titel, 0, 80), 'text' => $t('text', 140), 'stand' => $t('stand', 40),
+            'stufe' => in_array($o['stufe'] ?? '', ['warn', 'info', 'ok', 'err'], true) ? $o['stufe'] : '', 'symbol' => $t('symbol', 30), 'link' => $t('link', 200), 'bereich' => $t('bereich', 30)];
+    }
+
     /** Zeit für den kurzen Wortlaut: heute nur die Uhrzeit, sonst „gestern“ oder das Datum. */
     public static function wannKurz(int $zeit): string {
         $w = self::wann($zeit);
@@ -2487,6 +2611,137 @@ final class PraxisherzKarte {
     public static function wann(int $zeit): string {
         return match (true) { $zeit <= 0 => '', date('Y-m-d', $zeit) === date('Y-m-d') => 'heute ' . date('H:i', $zeit), date('Y-m-d', $zeit) === date('Y-m-d', strtotime('-1 day')) => 'gestern ' . date('H:i', $zeit),
             date('Y', $zeit) === date('Y') => date('d.m.', $zeit), default => date('d.m.Y', $zeit) };
+    }
+}
+
+/**
+ * „Daten prüfen“ (docs/MODUL-SCHNITTSTELLE.md): Der Patient bestätigt am Tablet (Fragebogen) oder Unterschriftenpad (Signatur) Handynummer und E-Mail und
+ * beantwortet, was noch offen ist. Hier stehen Wortlaut, Vorbelegung, Prüfung, Vergleich und Meldung einmal für beide Module.
+ */
+final class PraxisherzDaten {
+    public const TITEL = 'Stimmen Ihre Daten?';
+    /** Fragen mit Ja/Nein, nie vorgewählt; Schlüssel wie Verzeichnis::EINW_ARTEN. */
+    public const FRAGEN = [
+        'email' => 'Dürfen wir Ihnen Unterlagen und Rechnungen per E-Mail schicken? (verschlüsselt)',
+        'sms' => 'Dürfen wir Ihnen Nachrichten per SMS schicken, z. B. wenn Ihr Rezept fertig ist?',
+        'erinnerung' => 'Dürfen wir Sie per SMS oder E-Mail an Termine und Vorsorge erinnern?',
+    ];
+    public const HINWEIS = 'Freiwillig, jederzeit für die Zukunft widerrufbar. E-Mail und SMS laufen über andere Anbieter.';
+    public const RECHNUNG = ['mail' => 'Per E-Mail', 'post' => 'Per Post', 'postdup' => 'Per Post mit Duplikat'];
+    public const RECHNUNG_ADRESSE = 'Für Rechnungen per E-Mail brauchen wir Ihre E-Mail-Adresse.';
+    public const RECHNUNG_NEIN = 'Ohne Ihr „Ja“ zu E-Mails fragen wir vor jeder Rechnung noch einmal nach.';
+
+    /**
+     * Was das Gerät für diesen Patienten zeigt; null = nicht sicher im Verzeichnis. $patient wie in PraxisherzKarte (nummer, vorname, nachname, geburtsdatum).
+     * Liefert patient, name, handy (+49…), handy_anzeige, email, fragen [Schlüssel => Wortlaut, nur offene], email_stand (ja|nein|offen),
+     * rechnung (null, außer bei Privatpatienten: ['wert' => mail|post|postdup|'', 'wahl' => RECHNUNG]), unterschrift (Fragen offen), alles_da
+     * („Alles stimmt“ mit einem Tipp), knopf, titel, gruss, hinweis. Offen ist eine Frage, solange es weder ein schriftliches Ja noch ein Nein gibt.
+     */
+    public static function auftrag(array $patient): ?array {
+        $v = PraxisherzPatienten::verzeichnis();
+        if (!$v) return null;
+        $e = $v::sicher($patient);
+        if (!$e) return null;
+        $fragen = []; $einw = $v::einwilligungen($e);
+        foreach (self::FRAGEN as $art => $text) if (!$einw[$art]['schriftlich'] && $einw[$art]['stand'] !== 'nein') $fragen[$art] = $text;
+        $name = trim($e['vorname'] . ' ' . $e['nachname']);
+        $handy = $v::handyVon($e);
+        $wert = isset(self::RECHNUNG[$e['rechnung']]) ? (string)$e['rechnung'] : '';
+        $rechnung = $e['versicherung'] === 'privat' ? ['wert' => $wert, 'wahl' => self::RECHNUNG] : null;
+        $da = !$fragen && ($rechnung === null || $wert !== '');
+        return ['patient' => ['nummer' => (string)$e['nummer'], 'vorname' => (string)$e['vorname'], 'nachname' => (string)$e['nachname'], 'geburtsdatum' => (string)$e['geburt']],
+            'name' => $name, 'handy' => $handy, 'handy_anzeige' => self::handyAnzeige($handy), 'email' => (string)$e['email'], 'fragen' => $fragen,
+            'email_stand' => isset($fragen['email']) ? 'offen' : $einw['email']['stand'], 'rechnung' => $rechnung, 'unterschrift' => $fragen !== [], 'alles_da' => $da,
+            'knopf' => $da ? 'Alles stimmt' : 'Fertig', 'titel' => self::TITEL, 'gruss' => 'Guten Tag ' . $name, 'hinweis' => $fragen ? self::HINWEIS : ''];
+    }
+
+    /** +491701234567 → 0170 1234567; andere Länder unverändert. */
+    public static function handyAnzeige(string $handy): string {
+        return preg_match('/^\+49(\d{3})(\d+)$/D', $handy, $m) ? "0$m[1] $m[2]" : $handy;
+    }
+
+    /**
+     * Antwort vom Gerät prüfen. $roh = ['handy' => …, 'email' => …, 'fragen' => ['email' => 'ja'|'nein', …], 'rechnung' => …]; leer oder fehlend = unverändert
+     * bzw. unbeantwortet. Liefert ['antwort' => bereinigt, 'fehler' => [Feld => Hinweis für den Patienten]]; Ungültiges steht nie in „antwort“.
+     */
+    public static function pruefen(array $auftrag, array $roh): array {
+        PraxisherzPatienten::verzeichnis();
+        $k = 'Praxisherz\\Core\\Verzeichnis';
+        $text = static fn(string $f): string => is_string($roh[$f] ?? null) ? mb_substr(trim($roh[$f]), 0, 120) : '';
+        $a = ['handy' => '', 'email' => '', 'fragen' => [], 'rechnung' => '']; $fehler = [];
+        if (($t = $text('handy')) !== '' && ($a['handy'] = $k::handy($t)) === '') $fehler['handy'] = 'Das ist keine Handynummer (z. B. 0170 1234567).';
+        if (($t = $text('email')) !== '' && ($a['email'] = $k::email($t)) === '') $fehler['email'] = 'Die E-Mail-Adresse stimmt so nicht.';
+        foreach (array_keys($auftrag['fragen'] ?? []) as $art) {
+            $w = is_array($roh['fragen'] ?? null) ? ($roh['fragen'][$art] ?? '') : '';
+            if ($w === 'ja' || $w === 'nein') $a['fragen'][$art] = $w;
+        }
+        $w = $text('rechnung');
+        if (is_array($auftrag['rechnung'] ?? null) && isset(self::RECHNUNG[$w])) {
+            if ($w === 'mail' && $a['email'] === '' && (string)($auftrag['email'] ?? '') === '') $fehler['rechnung'] = self::RECHNUNG_ADRESSE;
+            else $a['rechnung'] = $w;
+        }
+        return ['antwort' => $a, 'fehler' => $fehler];
+    }
+
+    /** Kurzer Hinweis unter „Rechnungen“ ('' = keiner): E-Mail gewählt, aber keine Adresse oder „Nein“ zu E-Mails. Erzwingt nichts. */
+    public static function rechnungHinweis(array $auftrag, array $antwort): string {
+        $wahl = (string)($antwort['rechnung'] ?? '') ?: (string)($auftrag['rechnung']['wert'] ?? '');
+        if (!is_array($auftrag['rechnung'] ?? null) || $wahl !== 'mail') return '';
+        if ((string)($antwort['email'] ?? '') === '' && (string)($auftrag['email'] ?? '') === '') return self::RECHNUNG_ADRESSE;
+        return ($antwort['fragen']['email'] ?? $auftrag['email_stand'] ?? '') === 'nein' ? self::RECHNUNG_NEIN : '';
+    }
+
+    /**
+     * Geänderte Angaben (Handy, E-Mail, Rechnungen) als Zeilen für die Patientenkarte: list<['was', 'bisher', 'neu']>; leer = nichts zu übernehmen.
+     * $auftrag am besten frisch über auftrag(), damit „Bisher“ dem heutigen Stand entspricht; $antwort aus pruefen().
+     */
+    public static function vergleich(array $auftrag, array $antwort): array {
+        $o = [];
+        if (($antwort['handy'] ?? '') !== '' && $antwort['handy'] !== $auftrag['handy']) $o[] = ['was' => 'Handy', 'bisher' => self::handyAnzeige($auftrag['handy']), 'neu' => self::handyAnzeige($antwort['handy'])];
+        if (($antwort['email'] ?? '') !== '' && $antwort['email'] !== mb_strtolower($auftrag['email'])) $o[] = ['was' => 'E-Mail', 'bisher' => $auftrag['email'], 'neu' => $antwort['email']];
+        $bisher = (string)($auftrag['rechnung']['wert'] ?? '');
+        if (is_array($auftrag['rechnung'] ?? null) && ($antwort['rechnung'] ?? '') !== '' && $antwort['rechnung'] !== $bisher)
+            $o[] = ['was' => 'Rechnungen', 'bisher' => self::RECHNUNG[$bisher] ?? '', 'neu' => self::RECHNUNG[$antwort['rechnung']]];
+        return $o;
+    }
+
+    /**
+     * Meldung gleich nach der Antwort (PraxisherzPatienten::melden): „geprüft“ und die beantworteten Fragen. „Ja“ nur mit Unterschrift, „Nein“ immer.
+     * Geänderte Angaben stehen bewusst nicht darin – die übernimmt die MFA am PC (meldungAenderungen). $zeit = wann der Patient geantwortet hat: Kommt die
+     * Meldung verspätet an, überschreibt ihr „Ja“ keinen Widerruf, der inzwischen vermerkt wurde.
+     */
+    public static function meldung(array $auftrag, array $antwort, bool $unterschrieben, string $wer = '', int $zeit = 0): array {
+        $m = ['patient' => $auftrag['patient'], 'geprueft' => true] + ($wer !== '' ? ['wer' => $wer] : []) + ($zeit > 0 ? ['zeit' => $zeit] : []);
+        foreach (['email' => 'einwilligung', 'sms' => 'einwilligung_sms', 'erinnerung' => 'einwilligung_erinnerung'] as $art => $feld) {
+            $w = $antwort['fragen'][$art] ?? '';
+            if ($w === 'nein' || ($w === 'ja' && $unterschrieben)) $m[$feld] = $w;
+        }
+        return $m;
+    }
+
+    /** Meldung für „Übernehmen“: nur die geänderten Angaben (handy, email, rechnung); null = nichts zu melden. */
+    public static function meldungAenderungen(array $auftrag, array $antwort, string $wer): ?array {
+        $m = [];
+        foreach (self::vergleich($auftrag, $antwort) as $z) {
+            $f = ['Handy' => 'handy', 'E-Mail' => 'email', 'Rechnungen' => 'rechnung'][$z['was']];
+            $m[$f] = $antwort[$f];
+        }
+        return $m ? ['patient' => $auftrag['patient'], 'wer' => $wer] + $m : null;
+    }
+
+    /**
+     * Geräte für „Einrichtung → Arbeitsplätze → PCs“ melden: pruefgeraete.json im Ordner der Verbindung „arbeitsplatz“. $geraete = list<['id' =>
+     * 'tablet:<Kennung>' (Fragebogen) | 'pad:<Kennung>' (Signatur), 'name' => …]>. Schreibt nur bei einer Änderung; false = Verbindung fehlt.
+     */
+    public static function geraeteMelden(PraxisherzModul $k, array $geraete): bool {
+        $ordner = (string)($k->verbindung('arbeitsplatz')['ordner'] ?? '');
+        if ($ordner === '' || !@is_dir($ordner)) return false;
+        $neu = (string)json_encode(['format' => 1, 'geraete' => array_map(static fn(array $g): array => ['id' => (string)$g['id'], 'name' => (string)$g['name']], array_values($geraete))], JSON_UNESCAPED_UNICODE);
+        $datei = $ordner . '/pruefgeraete.json';
+        if ((string)@file_get_contents($datei) === $neu) return true;
+        if (@file_put_contents($datei . '.neu', $neu) !== strlen($neu)) return false;
+        @chmod($datei . '.neu', 0640);                // Gruppe ph-core: die Basis liest sie
+        return @rename($datei . '.neu', $datei);
     }
 }
 

@@ -1,5 +1,12 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.69
+
+- Stellen und Lehrpraxis: Texte frei wählbar, eigene Seite „Homepage“ unter Team, Weiterbildung und Ärzte als Stellen, Zahl der bisherigen
+  Famulaturen und persönliche Ziele in der Anmeldung. Verdächtige Bewerbungen (zum Beispiel mit Links) werden markiert.
+- Schneller: Urlaubsplan mit den Konten des Teams, Zeiten und Stundenkonto lesen Zeiträume auf einmal. Löschfristen und Texte nicht rechtlich
+  geprüft.
+
 ## 0.1.0-beta.68
 
 - Kennung „pe-heute“ behebt Skriptfehler auf Start- und Zeitenseite; Druckseiten zu Fortbildungen am Handy rollbar.

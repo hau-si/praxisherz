@@ -26,7 +26,7 @@ final class App {
     private const STARTLINK_SEKUNDEN = 300;
 
     /** Zustände, in denen eine Zahlung läuft oder erfolgreich war (für SQL-Abfragen). */
-    private const AKTIV_SQL = "'starting','pending','unknown','cancel_requested','successful'";
+    public const AKTIV_SQL = "'starting','pending','unknown','cancel_requested','successful'";
 
     /** Hinweis, solange SumUp einen angefragten Abbruch noch nicht bestätigt hat. */
     private const ABBRUCH_ANGEFRAGT = 'Abbruch angefragt; Ergebnis wird geprüft.';
@@ -575,7 +575,7 @@ final class App {
     }
     /** Was ansteht, für Seitenleiste und Startseite der Basis: offene Rechnungen im Eingang (ohne zurückgestellte und überwiesene). Nur Zahlen. */
     public function hinweise(string $base): array {
-        $offen = array_filter($this->openInbox(), static fn($i) => empty($i['parked']) && empty($i['transfer']) && empty($i['printed']) && ($i['letter']['status'] ?? '') !== 'sent' && !in_array($i['mail']['status'] ?? '', ['sent', 'simulated'], true));
+        $offen = array_filter($this->config->get('invoice_inbox', 'enabled', false) ? $this->offenerEingang(false) : [], static fn($i) => empty($i['parked']) && empty($i['transfer']) && empty($i['printed']) && ($i['letter']['status'] ?? '') !== 'sent' && !in_array($i['mail']['status'] ?? '', ['sent', 'simulated'], true));
         $n = count($offen);
         // Die Zahl am Menüeintrag zählt nur offene Rechnungen (Wunsch des Nutzers): übrige Hinweise mit zahl 0 (stehen weiter im Überblick).
         $liste = array_map(static fn(array $h): array => ['zahl' => 0] + $h, $this->kartenHinweise($base));
@@ -603,7 +603,8 @@ final class App {
         if (!$this->config->get('invoice_inbox', 'enabled', false)) return [];
         return $this->rechnungMail->mitSmsStand(fn(): array => $this->offenerEingang());
     }
-    private function offenerEingang(): array {
+    /** $anzeige = false: nur für die Zahl der offenen Rechnungen (Hinweise jede Minute in jedem Tab) – ohne Versandplan und T2med-Besuch je Patient. */
+    private function offenerEingang(bool $anzeige = true): array {
         $this->versand->uebernehmen();   // Versandwahl der Patienten aus dem Fragebogen
         // Eigene Abfrage ohne Obergrenze: alle offenen Rechnungen innerhalb der Frist. (Die Übersicht der Einstellungen
         // zeigt nur die letzten 30 Zeilen samt bezahlter; darüber verschwanden ältere offene Rechnungen von der Startseite.)
@@ -618,16 +619,19 @@ final class App {
               AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.t2med_invoice = i.invoice_number AND p.storno_at IS NULL AND p.payment_status IN (" . self::AKTIV_SQL . "))
             ORDER BY i.received_at DESC", [$frist])->fetchAll();
         $out = [];
-        $ausT2med = [];
-        $offeneBesuche = $zeilen ? $this->t2medBesuche() : [];   // einmal je Abfrage statt je Patient
+        $ausT2med = $wahl = [];
+        $offeneBesuche = $zeilen && $anzeige ? $this->t2medBesuche() : [];   // einmal je Abfrage statt je Patient
         foreach ($zeilen as $row) {
             $person = $row['patient_name'] . "\n" . $row['patient_birthdate'];
-            $ausT2med[$person] ??= $this->linkedVisit((string)$row['patient_name'], (string)$row['patient_birthdate'], $offeneBesuche) !== null;
+            if ($anzeige) {
+                $ausT2med[$person] ??= $this->linkedVisit((string)$row['patient_name'], (string)$row['patient_birthdate'], $offeneBesuche) !== null;
+                $wahl[$person] ??= $this->versand->wahl($row);   // hängt nur an Name und Geburtsdatum: einmal je Patient
+            }
             $out[] = ['id' => $row['id'], 'number' => $row['invoice_number'], 'invoice_date' => $row['invoice_date'], 'amount_cents' => (int)$row['amount_cents'],
                 'patient' => $row['patient_name'], 'birthdate' => $row['patient_birthdate'],
-                'postable' => $row['pdf'] !== null, 'letter' => Letterxpress::state($row), 'mail' => RechnungMail::state($row), 'versand' => $this->versand->planKurz($row),
+                'postable' => $row['pdf'] !== null, 'letter' => Letterxpress::state($row), 'mail' => RechnungMail::state($row), 'versand' => $anzeige ? $this->versand->planKurz($row, $wahl[$person]) : [],
                 'received_at' => (int)$row['received_at'], 'parked' => $row['parked_at'] !== null, 'transfer' => $row['transfer_at'] !== null, 'printed' => $row['printed_at'] !== null,
-                't2med' => $ausT2med[$person]];
+                't2med' => $ausT2med[$person] ?? false];
         }
         return $out;
     }

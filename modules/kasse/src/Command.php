@@ -114,6 +114,7 @@ final class Command {
 
     /** Wartet, bis der Prozess endet; bricht bei Zeitablauf oder zu großer Ausgabe ab. */
     private static function warten($prozess, $aus, $fehler, float $ende, int $maxOutput): array {
+        $takt = 1000;   // anfangs kurz warten (viele Aufrufe sind nach wenigen Millisekunden fertig), dann bis 50 ms steigend
         while (true) {
             $stand = proc_get_status($prozess);
             $zuGross = fstat($aus)['size'] > $maxOutput || fstat($fehler)['size'] > self::FEHLER_MAX;
@@ -121,7 +122,8 @@ final class Command {
                 throw new Problem('Das Hilfsprogramm hat zu lange gebraucht oder zu viel ausgegeben.', 502);
             }
             if (!$stand['running']) return $stand;
-            usleep(50000);
+            usleep($takt);
+            $takt = min(50000, $takt * 2);
         }
     }
 }

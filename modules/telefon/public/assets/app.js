@@ -37,9 +37,24 @@
       o.start(); o.stop(ctx.currentTime + 0.25);
     } catch (e) { /* Ton ist nur eine Hilfe */ }
   };
+  // Offenes Anliegen vom Band, dessen Text noch fehlt: mitfragen und am Ende nur anbieten, damit Eingaben bleiben.
+  const zeile = seite.querySelector('[data-umwandlung-id]');
+  let warten = zeile !== null;
+  const text = (stand) => {
+    if (!warten || !stand || stand === 'folgt') return;
+    warten = false;
+    const feld = zeile.querySelector('[role=status]');
+    feld.textContent = stand === 'leer' ? 'Aufnahme leer, das Anliegen wurde entfernt.' : (stand === 'weg' ? 'Dieses Anliegen gibt es nicht mehr.' : 'Umwandlung fertig. ');
+    if (stand !== 'fertig') return;
+    const a = document.createElement('a');
+    a.href = seite.dataset.anzahl.replace(/vorgaenge\/anzahl$/, '') + '?id=' + encodeURIComponent(zeile.dataset.umwandlungId);
+    a.textContent = 'Anzeigen';
+    feld.appendChild(a);
+  };
   setInterval(() => {
-    fetch(seite.dataset.anzahl, {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1'}}).then(r => r.ok ? r.json() : null).then(d => {
+    fetch(seite.dataset.anzahl + (warten ? '?text=' + encodeURIComponent(zeile.dataset.umwandlungId) : ''), {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1'}}).then(r => r.ok ? r.json() : null).then(d => {
       if (!d || typeof d.neu !== 'number') return;
+      text(d.text);
       if (d.neu > neu && hinweis) { hinweis.hidden = false; piep(); document.title = '(' + d.neu + ') ' + document.title.replace(/^\(\d+\) /, ''); }
       neu = d.neu;
     }).catch(() => {});

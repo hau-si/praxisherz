@@ -19,7 +19,8 @@ final class Zentral {
 
     /**
      * Angaben des Patienten für das Verzeichnis, leer ohne passende Fragen. Schlüssel wie in der Meldung: rechnung (post|postdup|mail),
-     * passwort (sms|geb), dokumente (mail|nein), einwilligung (ja|nein), email, handy.
+     * passwort (sms|geb), dokumente (mail|nein), einwilligung, einwilligung_sms, einwilligung_erinnerung (ja|nein), email, handy, versicherung (privat|gesetzlich,
+     * Feld des Bogens), geprueft (true, wenn der Patient nach Telefonnummer und E-Mail-Adresse gefragt wurde – wegen einer Bedingung ausgeblendete Fragen zählen nicht).
      */
     public static function wahl(array $e, array $inhalt): array {
         $antworten = is_array($inhalt['antworten'] ?? null) ? $inhalt['antworten'] : [];
@@ -37,23 +38,36 @@ final class Zentral {
             if (($b['typ'] ?? '') !== 'auswahl' || !is_int($w)) continue;
             $d = (string)($b['dokversand'][$w] ?? '');
             if (isset(Boegen::DOKVERSAND[$d]) && !isset($m['dokumente'])) $m['dokumente'] = $d;
-            $x = (string)($b['einwilligung'][$w] ?? '');
-            if (isset(Boegen::EINWILLIGUNG[$x]) && !isset($m['einwilligung'])) $m['einwilligung'] = $x;
+            foreach (array_keys(Boegen::EINW_FELDER) as $feld) {
+                $x = (string)($b[$feld][$w] ?? '');
+                if (isset(Boegen::EINWILLIGUNG[$x]) && !isset($m[$feld])) $m[$feld] = $x;
+            }
         }
         // Ohne Unterschrift ist ein „Ja“ keine schriftliche Einwilligung: dann nur die Wünsche melden.
-        if (($m['einwilligung'] ?? '') === 'ja' && !$unterschrieben) unset($m['einwilligung']);
-        // Kontakt: zuerst die Angaben zur Versandfrage (Rechnungsversand::wahl), sonst die erste E-Mail-Adresse bzw. Handynummer des Bogens.
+        foreach (array_keys(Boegen::EINW_FELDER) as $feld) if (($m[$feld] ?? '') === 'ja' && !$unterschrieben) unset($m[$feld]);
+        // Kontakt: zuerst die Angaben zur Versandfrage (Rechnungsversand::wahl), sonst die erste E-Mail-Adresse bzw. Handynummer des Bogens;
+        // die Nummer des Notfallkontakts zählt nie.
+        $fragt = [];
         $mail = $rv['email'] ?? ''; $handy = $rv['handy'] ?? '';
         foreach ($bausteine as $b) {
+            if (Boegen::fremderKontakt($b)) continue;
+            if (Boegen::sichtbar($b, $antworten)) $fragt[$b['typ'] ?? ''] = true;
             $w = $antworten[$b['id'] ?? ''] ?? null;
             if (!is_string($w) || $w === '') continue;
             if (($b['typ'] ?? '') === 'email' && $mail === '') $mail = $w;
             if (($b['typ'] ?? '') === 'telefon' && $handy === '' && Rechnungsversand::mobil($w)) $handy = $w;
         }
-        if (!$m) return [];
+        // Neue Patienten am festen Link geben Handynummer und E-Mail bei den Angaben zur Person an
+        if (($inhalt['stamm']['neu'] ?? false) === true) {
+            $fragt += ['email' => true, 'telefon' => true];
+            if ($mail === '') $mail = (string)($inhalt['stamm']['email'] ?? '');
+            if ($handy === '' && Rechnungsversand::mobil((string)($inhalt['stamm']['handy'] ?? ''))) $handy = (string)$inhalt['stamm']['handy'];
+        }
+        if (isset($fragt['email'], $fragt['telefon'])) $m['geprueft'] = true;
+        if (($v = Wege::versicherung($e['bogen'] ?? [], $antworten)) !== '') $m['versicherung'] = $v;      // Wahl beim Schicken oder Antwort des Patienten
         if ($mail !== '') $m['email'] = $mail;
         if ($handy !== '') $m['handy'] = $handy;
-        return $m;
+        return FesteLinks::filtern($e, $m);      // fester Link: nichts Unbestätigtes
     }
 
     /** Patient der Einladung für die Meldung (Name „Vorname Nachname“: das letzte Wort gilt als Nachname). */
@@ -62,6 +76,8 @@ final class Zentral {
         $nach = (string)array_pop($teile);
         $geb = (string)($e['geburtsdatum'] ?? '') !== '' ? (string)$e['geburtsdatum'] : (string)($inhalt['geburtsdatum'] ?? '');
         if ($nach === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb)) return null;
+        $s = $inhalt['stamm'] ?? null;      // am festen Link stehen Vor- und Nachname getrennt
+        if (is_array($s) && $s['vorname'] . ' ' . $s['nachname'] === (string)$e['name']) { $nach = $s['nachname']; $teile = [$s['vorname']]; }
         return ['nummer' => (string)($e['nummer'] ?? ''), 'vorname' => implode(' ', $teile), 'nachname' => $nach, 'geburtsdatum' => $geb];
     }
 
@@ -69,10 +85,11 @@ final class Zentral {
      * Handynummer und E-Mail aus dem Verzeichnis der Basis, zum Vorbelegen beim Schicken (Wunsch des Nutzers 19.12.2026).
      * Gesucht wird über die Patientennummer, sonst über Name und Geburtsdatum (nur ein eindeutiger Treffer). Ohne eigenes Handyfeld
      * gilt die erste Handynummer unter den Telefonnummern. Leer, wenn es nichts gibt oder das Verzeichnis fehlt.
-     * @return array{telefon: string, email: string}
+     * versicherung = privat | gesetzlich | '' (die passenden Aufnahmebögen werden hervorgehoben).
+     * @return array{telefon: string, email: string, versicherung: string}
      */
     public static function kontakt(string $nummer, string $name, string $geburtsdatum): array {
-        $leer = ['telefon' => '', 'email' => ''];
+        $leer = ['telefon' => '', 'email' => '', 'versicherung' => ''];
         $nummer = ltrim(trim($nummer), '0');
         if (!class_exists('PraxisherzPatienten') || ($nummer !== '' && !preg_match('/^[0-9]{1,12}$/D', $nummer))) return $leer;
         try { $z = \PraxisherzPatienten::finden($nummer, '', trim(mb_substr($name, 0, 160)), $geburtsdatum); } catch (\Throwable) { return $leer; }
@@ -80,7 +97,8 @@ final class Zentral {
         $handy = Einladungen::handy((string)($z['handy'] ?? ''));
         if ($handy === '') foreach ((array)($z['telefone'] ?? []) as $t) { if (($handy = Einladungen::handy((string)$t)) !== '') break; }
         $mail = trim((string)($z['email'] ?? ''));
-        return ['telefon' => $handy, 'email' => filter_var($mail, FILTER_VALIDATE_EMAIL) !== false ? $mail : ''];
+        return ['telefon' => $handy, 'email' => filter_var($mail, FILTER_VALIDATE_EMAIL) !== false ? $mail : '',
+            'versicherung' => in_array($z['versicherung'] ?? '', ['privat', 'gesetzlich'], true) ? $z['versicherung'] : ''];
     }
 
     /**
@@ -92,6 +110,7 @@ final class Zentral {
         $m = self::wahl($e, $inhalt);
         $p = self::patient($e, $inhalt);
         if (!$m || !$p) return false;
+        if ((int)($e['ausgefuellt'] ?? 0) > 0) $m['zeit'] = (int)$e['ausgefuellt'];      // ein späterer Widerruf geht vor, auch wenn die Meldung erst danach ankommt
         try { return \PraxisherzPatienten::melden(['patient' => $p, 'anlegen' => true, 'wer' => 'Patient (Fragebogen)'] + $m); }
         catch (\Throwable) { return false; }
     }
@@ -184,9 +203,14 @@ final class Zentral {
         return $n;
     }
 
-    /** Ist das der Bogen zur Einwilligung (für den Text der E-Mail bzw. SMS)? */
+    /** Ist das der Bogen zur Einwilligung (für den Text der E-Mail bzw. SMS)? Er fragt nur nach Versand, Einwilligung und Kontakt – Aufnahmebögen mit denselben Fragen nicht. */
     public static function istEinwilligung(array $bogen): bool {
-        foreach (is_array($bogen['bausteine'] ?? null) ? $bogen['bausteine'] : [] as $b) if (is_array($b['einwilligung'] ?? null)) return true;
-        return false;
+        $einw = false;
+        foreach (is_array($bogen['bausteine'] ?? null) ? $bogen['bausteine'] : [] as $b) {
+            if (in_array($b['typ'] ?? '', ['info', 'email', 'telefon', 'unterschrift'], true)) continue;
+            if (!array_intersect_key($b, Boegen::EINW_FELDER + ['versand' => 1, 'dokversand' => 1])) return false;
+            $einw = $einw || is_array($b['einwilligung'] ?? null);
+        }
+        return $einw;
     }
 }

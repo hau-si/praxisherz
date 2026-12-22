@@ -28,6 +28,10 @@ try {
             // Liegengebliebene Meldungen an das Verzeichnis (Einwilligung, Versandwunsch) nachholen.
             $nach = PraxisherzFragebogen\Zentral::nachholen(fb_modul());
             if ($nach > 0) echo 'Verzeichnis: ' . $nach . " nachgemeldet\n";
+            // „Daten prüfen“: Tablets für die Auswahl je PC, Liegengebliebenes nachholen.
+            PraxisherzFragebogen\Daten::geraeteMelden(fb_modul());
+            $nach = PraxisherzFragebogen\Daten::nachholen(fb_modul(), fb_fhir());
+            if ($nach > 0) echo 'Daten prüfen: ' . $nach . " nach T2med\n";
             if ($s['neu'] > 0 || $s['verworfen'] > 0 || !$s['ok']) echo ($s['ok'] ? 'Fragebögen: ' . $s['neu'] . ' neu, ' . $s['verworfen'] . ' verworfen' : 'Briefkasten: ' . $s['meldung']) . "\n";
         } catch (Throwable $x) {
             $abgleichFehler = $x;

@@ -1,0 +1,98 @@
+/* Praxisherz-Briefkasten: Fragebogen für Patienten (eine Frage je Bildschirm, große Knöpfe) und Einrichtungsseite. */
+*{box-sizing:border-box}
+:root{--gruen:#12695d;--dunkel:#10241f;--linie:#cfdcd8;--sanft:#e3f1ec;--grau:#5c6f6a}
+/* Alle Maße hängen an rem: Die Schriftgröße (Wahl im Kopf, auf Tablets von vornherein größer) vergrößert die ganze Seite mit. */
+html{-webkit-text-size-adjust:100%;font-size:100%}
+html.gr-1{font-size:120%}html.gr-2{font-size:145%}
+body{margin:0;font:1.0625rem/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#eef3f1;color:var(--dunkel)}
+main{max-width:34rem;margin:0 auto;min-height:100vh;background:#fff;display:flex;flex-direction:column}
+body.verwaltung main,main>h1{padding:1.5rem 1rem}
+.kopf{background:var(--gruen);color:#fff;padding:1.4rem 1.25rem 1rem}
+.kopf b{display:block;font-size:1.05rem}.kopf .titel{display:block;opacity:.92}.kopf small{display:block;opacity:.85;margin-top:.15rem}
+.fort{height:6px;background:#ffffff44;border-radius:3px;margin-top:.7rem;overflow:hidden}.fort i{display:block;height:6px;background:#fff;border-radius:3px;transition:width .2s}
+.inhalt{padding:1.4rem 1.25rem;flex:1}
+.inhalt h2{font-size:1.35rem;line-height:1.3;margin:0 0 .8rem}
+.text{margin:0 0 .8rem}.hinweis{color:var(--grau);font-size:.95rem;margin:0 0 1rem}
+.feld{display:block;font-weight:650;margin:1rem 0}.feld span{display:block;margin-bottom:.3rem}
+input,textarea,.eingabe{display:block;width:100%;font:inherit;padding:.75rem .8rem;border:1.5px solid var(--linie);border-radius:12px;background:#fff;color:inherit}
+input:focus,textarea:focus{outline:3px solid #12695d55;border-color:var(--gruen)}
+.einheit{color:var(--grau);font-size:.95rem}
+.wahl{display:flex;flex-direction:column;gap:.55rem}.wahl.reihe{flex-direction:row}
+.option{display:flex;gap:.7rem;align-items:center;width:100%;min-height:3.3rem;text-align:left;font:inherit;font-weight:600;padding:.75rem 1rem;border:1.5px solid var(--linie);border-radius:14px;background:#fff;color:inherit;cursor:pointer}
+.option.halb{justify-content:center;font-size:1.1rem}
+.wahl.status{flex-direction:row;flex-wrap:wrap}.wahl.status .option{flex:1 0 0;width:auto;min-width:min-content;justify-content:center;text-align:center;padding:.75rem .4rem}
+/* Skala: große Felder nebeneinander, am Handy ab sieben Stufen zwei Zeilen */
+.skala{display:grid;gap:.45rem;grid-template-columns:repeat(6,1fr)}
+.skala.sk-2{grid-template-columns:repeat(2,1fr)}.skala.sk-3{grid-template-columns:repeat(3,1fr)}.skala.sk-4,.skala.sk-7,.skala.sk-8{grid-template-columns:repeat(4,1fr)}
+.skala.sk-5,.skala.sk-9,.skala.sk-10{grid-template-columns:repeat(5,1fr)}
+.stufe{min-width:0;min-height:3.4rem;padding:0;font:inherit;font-size:1.3rem;font-weight:750;border:1.5px solid var(--linie);border-radius:14px;background:#fff;color:inherit;cursor:pointer}
+.stufe[aria-pressed=true]{background:var(--gruen);border-color:var(--gruen);color:#fff}
+.stufe:focus-visible,.option:focus-visible{outline:3px solid #12695d55;outline-offset:2px}
+.enden{display:flex;justify-content:space-between;gap:1rem;margin:.6rem 0 1rem;color:var(--grau);font-size:.95rem}.enden span+span{text-align:end}
+/* Fachbausteine: mehrere Zahlen auf einer Karte */
+.teile{margin-top:1rem}.teile.zwei{display:flex;gap:1rem}.teile.zwei .teil{flex:1;min-width:0;margin:0}
+.teil .teil-zeile{display:flex;align-items:center;gap:.6rem;margin:0}.teil .teil-zeile .einheit{margin:0;font-weight:400}
+.teil input{min-width:0;font-size:1.3rem}.teile:not(.zwei) .teil input{max-width:9rem}
+/* Auf Bild zeichnen: Farben und Werkzeuge, darunter (im Querformat daneben) das Bild; Farben wie ZEICHNEN in formular.js */
+.z-farben{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 .6rem}
+.z-farbe{display:flex;align-items:center;gap:.5rem;min-height:2.9rem;padding:.4rem 1rem;font:inherit;font-weight:700;border:3px solid transparent;border-radius:999px;background:var(--sanft);color:inherit;cursor:pointer;max-width:100%}
+.z-farbe span{overflow-wrap:anywhere;min-width:0;text-align:start}
+.z-farbe i{flex:none;width:1.1rem;height:1.1rem;border-radius:50%;background:currentColor}
+.z-farbe-0 i{color:#d23b2a}.z-farbe-1 i{color:#1c5fa8}.z-farbe-2 i{color:#e0a100}.z-farbe-3 i{color:#111}
+.z-farbe[aria-pressed=true]{background:#fff}.z-farbe-0[aria-pressed=true]{border-color:#d23b2a}.z-farbe-1[aria-pressed=true]{border-color:#1c5fa8}.z-farbe-2[aria-pressed=true]{border-color:#e0a100}.z-farbe-3[aria-pressed=true]{border-color:#111}
+.z-farbe:focus-visible{outline:3px solid #12695d55;outline-offset:2px}
+.z-werkzeug{display:flex;gap:.6rem}.z-werkzeug button.klein{flex:1;margin:0 0 .6rem;min-height:2.75rem;border:1.5px solid var(--linie);border-radius:12px;padding:.3rem .5rem}.z-werkzeug button:disabled{opacity:.45;cursor:default}
+.z-voll{margin:0 0 .6rem;color:#a3271b}
+.z-bild{display:block;width:100%;height:auto;max-height:max(20rem,56vh);touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border:1.5px solid var(--linie);border-radius:14px;background:#fff;font-family:inherit}
+@media(min-width:900px) and (orientation:landscape){.zeichnen{display:grid;grid-template-columns:minmax(12rem,1fr) 2fr;gap:1rem;align-items:start}.z-farben{flex-direction:column}.z-farbe{width:100%}.z-werkzeug{flex-direction:column;gap:0}.z-bild{max-height:max(20rem,60vh)}}
+/* Handy quer: Bild ganz sichtbar, Werkzeuge daneben; neben dem Bild bleibt Platz zum Rollen der Seite */
+@media(max-height:500px) and (orientation:landscape){.zeichnen{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem;align-items:start}.z-bild{width:auto;height:70vh;max-width:100%;max-height:none;margin:0 auto}}
+.option[aria-pressed=true]{border-color:var(--gruen);background:var(--sanft)}
+.option.mehr[aria-pressed=true]::after{content:"✓";margin-left:auto;color:var(--gruen);font-weight:800}
+.unterschrift{position:relative;border:1.5px dashed #9bb3ad;border-radius:14px;background:#fbfdfc;touch-action:none}
+.unterschrift canvas{display:block;width:100%;height:200px;touch-action:none;cursor:crosshair}
+.unterschrift .linie{position:absolute;left:1rem;right:1rem;bottom:2.2rem;border-top:1px solid #c5d3cf;font-size:.8rem;color:#8aa09a;padding-top:.2rem;pointer-events:none}
+button.klein{margin-top:.6rem;font:inherit;font-size:.95rem;font-weight:650;background:none;border:0;color:var(--gruen);padding:.3rem 0;cursor:pointer}
+.schloss{margin:0 1.25rem 1rem;font-size:.85rem;color:#315f53;background:#e8f1ee;padding:.6rem .8rem;border-radius:10px}
+.schloss::before{content:"🔒 "}
+.unten{position:sticky;bottom:0;display:flex;gap:.6rem;padding:.9rem 1.25rem 1.2rem;background:#fff;border-top:1px solid #e2eae7}
+.unten button{flex:1;min-width:0;font:inherit;font-weight:700;min-height:3.1rem;padding:.4rem .6rem;overflow-wrap:anywhere;border-radius:12px;border:0;cursor:pointer}
+@media(max-width:360px){.unten button{padding-left:.5rem;padding-right:.5rem}.unten .haupt{flex-grow:1.5}}   /* „Überspringen“ in eine Zeile */
+.unten .haupt{background:var(--gruen);color:#fff}.unten .zweit{background:#edf2f0;color:var(--dunkel)}
+.unten button:disabled{opacity:.6}
+.fehler{background:#fbe9e7;color:#a12a1c;padding:.7rem .9rem;border-radius:10px;font-weight:600}
+.ok{background:#e3f5e8;color:#1d6b37;padding:.7rem .9rem;border-radius:10px;font-weight:600}
+.status{font-weight:600;color:var(--gruen)}
+.pruef{list-style:none;margin:0;padding:0}.pruef li{border-top:1px solid #e2eae7}
+.pruef .zeile{display:flex;flex-direction:column;align-items:flex-start;gap:.1rem;width:100%;text-align:left;background:none;border:0;font:inherit;padding:.65rem 0;color:inherit;cursor:pointer}
+.pruef .f{font-size:.9rem;color:var(--grau)}.pruef .a{font-weight:650}
+.fertig h2{color:var(--gruen)}
+.laden,.klein{color:var(--grau);padding:1.5rem 1.25rem}
+.karte{border:1px solid #dfe3e8;border-radius:10px;padding:1rem;margin:0 1rem 1rem}
+.karte label{display:block;font-weight:600;margin:0 0 .8rem}.karte small{display:block;font-weight:400;color:var(--grau)}
+.karte button{font:inherit;font-weight:700;padding:.6rem 1.2rem;border:0;border-radius:8px;background:var(--gruen);color:#fff}
+pre.schluessel{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f5f7;padding:.7rem;border-radius:6px;font:600 .95rem ui-monospace,monospace;user-select:all}
+body.verwaltung .fehler,body.verwaltung .ok{margin:0 1rem 1rem}
+@media(min-width:40rem){.skala.skala{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}main{margin:1rem auto;min-height:calc(100vh - 2rem);min-height:calc(100dvh - 2rem);border-radius:18px;overflow:hidden;box-shadow:0 10px 30px #1d3a3322}}
+/* Tablets und große Bildschirme: größere Schrift und die Breite nutzen, kein schmaler Kasten in der Mitte */
+@media(min-width:700px){html{font-size:125%}html.gr-1{font-size:150%}html.gr-2{font-size:180%}main{max-width:min(46rem,calc(100vw - 2rem))}.unterschrift canvas{height:280px}}
+.schrift{float:right;display:flex;gap:.3rem;margin:-.2rem 0 .4rem .8rem}
+main[dir=rtl] .schrift{float:left;margin:-.2rem .8rem .4rem 0}
+.schrift button{display:flex;align-items:center;justify-content:center;width:min(2.6rem,48px);height:min(2.6rem,48px);padding:0;font:inherit;font-weight:700;line-height:1;color:#fff;background:#ffffff22;border:1.5px solid #ffffff66;border-radius:10px;cursor:pointer}
+.schrift .gr0{font-size:.85rem}.schrift .gr1{font-size:1.1rem}.schrift .gr2{font-size:1.4rem}
+.schrift button[aria-pressed=true]{background:#fff;color:var(--gruen);border-color:#fff}
+.schrift button:focus-visible{outline:3px solid #ffffffaa;outline-offset:2px}
+.sprachen{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 1rem}
+.sprachen .sprache{font:inherit;font-size:.9rem;font-weight:600;padding:.35rem .8rem;border:1.5px solid var(--linie);border-radius:999px;background:#fff;color:inherit;cursor:pointer}
+.sprachen .sprache[aria-pressed=true]{border-color:var(--gruen);background:var(--sanft)}
+main[dir=rtl] .option{text-align:right}
+main[dir=rtl] .schloss::before{content:""}
+/* Zwischenspeichern auf dem Handy; Angaben zur Person am festen Link */
+.merken{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 1rem;margin:-.4rem 1.25rem .6rem;font-size:.9rem;color:var(--grau)}
+.merken button.klein{margin:0;min-height:2.75rem;font-size:.9rem;text-align:start}
+.schon{font-size:1.2rem;line-height:1.35;margin:1.4rem 0 .8rem}
+.feld small{font-weight:400;color:var(--grau)}
+.paar{display:grid;grid-template-columns:minmax(6.5rem,1fr) 2fr;gap:.8rem;align-items:end}.paar .feld{margin:0 0 1rem;min-width:0}
+/* Fußzeile: Datenschutz und Impressum der Praxis */
+footer.rechtliches{max-width:34rem;margin:0 auto;padding:.8rem 1.25rem 1.4rem;text-align:center;font-size:.85rem;color:var(--grau)}
+footer.rechtliches a{color:var(--grau);text-decoration:underline;text-underline-offset:2px;padding:.3rem .2rem}

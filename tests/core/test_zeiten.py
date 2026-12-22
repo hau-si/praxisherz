@@ -50,10 +50,27 @@ class Zeiten(unittest.TestCase):
         v.set_zeiten(c, dict(PAKET))
         self.assertEqual(c['zeiten']['stand'], 'ab' * 16)
         for bad in ({**PAKET, 'format': 2}, {**PAKET, 'stand': 'x'}, {**PAKET, 'fremd': 1}, {**PAKET, 'ereignisse': 'nein'}, {**PAKET, 'ereignisse': [1]},
-                    {**PAKET, 'ereignisse': [{'titel': 'x' * 70000}]}, 'nein'):
+                    {**PAKET, 'ereignisse': [{'titel': 'x' * (v.ZEITEN_MAX + 1)}]}, 'nein'):
             with self.assertRaises(v.Fehler):
                 v.set_zeiten({}, bad)
         self.assertIn('zeiten', manifest.CONNECTIONS)
+
+    def test_grosse_auftraege(self):
+        # Viele Schließungen mit Bereitschaftsdienst (über 64 KB) und ein Praxislogo müssen auch durch die Auftragsdatei passen.
+        import os
+        import tempfile
+        gross = {**PAKET, 'ereignisse': [{'titel': 'ü' * 1500}] * 60}
+        v.set_zeiten({}, gross)
+        self.assertGreater(v.AUFTRAG_MAX, v.BRIEFKOPF_MAX * 4 / 3 + 1000)
+        with tempfile.TemporaryDirectory() as t:
+            f = Path(t) / 'verbindungen-1.json'
+            f.write_text(json.dumps({'action': 'zeiten', 'daten': gross}, ensure_ascii=False), encoding='utf-8')
+            self.assertGreater(f.stat().st_size, 150_000)
+            self.assertEqual(json.loads(v._lesen(f, os.getuid()))['daten'], gross)
+            self.assertFalse(f.exists())
+            f.write_bytes(b'x' * (v.AUFTRAG_MAX + 1))
+            self.assertIsNone(v._lesen(f, os.getuid()))
+            self.assertFalse(f.exists())
 
     def test_felder_wie_php(self):
         # Jedes Feld, das Zeiten::paket (PHP) schickt, muss der Dienst annehmen – sonst lehnt er jedes Paket ab

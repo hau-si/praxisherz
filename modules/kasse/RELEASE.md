@@ -1,5 +1,10 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.155
+
+- Patientenübersicht: offene Rechnungen und Zahlungen (nur mit dem Recht „kassieren“); die Vorgänge lassen sich für einen bestimmten Tag öffnen.
+- Schneller: Hinweise und offene Rechnungen bei großem Patientenverzeichnis (gemessen 5 bis 20 statt rund 700 Millisekunden).
+
 ## 2.3.4-beta.154
 
 - „Rückgängig“ nach dem Verschicken von Rechnungen und Belegen per E-Mail oder Post, auch beim Sammelversand. Erst nach Ablauf der eingestellten

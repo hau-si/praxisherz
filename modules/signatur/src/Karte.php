@@ -27,10 +27,8 @@ final class Karte {
     public static function zeilen(bool $darf, string $base, array $patient, string $vorgang): array {
         if (!$darf) return [];
         $out = [];
-        foreach (Seite::vorgaenge(true, 1000) as $v) {
-            if ((string)$v['id'] === $vorgang || (int)($v['archiviert'] ?? 0) || $v['status'] === 'unterschrieben' || $v['quelle'] === 'personal') continue;
-            $ganz = (string)($v['nachname'] ?? '') === '';
-            if (!\PraxisherzKarte::passt($patient, ['nummer' => (string)($v['nummer'] ?? ''), 'vorname' => $ganz ? '' : (string)$v['vorname'], 'nachname' => $ganz ? (string)$v['patient'] : (string)$v['nachname'], 'geburtsdatum' => (string)($v['geburtsdatum'] ?? '')])) continue;
+        foreach (Uebersicht::vorgaenge($patient) as $v) {
+            if ((string)$v['id'] === $vorgang || (int)$v['archiviert'] || !in_array($v['status'], ['wartet', 'am_pad', 'fehler'], true)) continue;
             $was = $v['status'] === 'am_pad' ? 'Gerade am Pad: ' : ($v['status'] === 'fehler' ? 'Unterschrift fehlgeschlagen: ' : 'Unterschrift offen: ');
             $out[] = \PraxisherzKarte::zeile($was . mb_strimwidth((string)$v['titel'], 0, 45, '…'), $base . '/#v-' . (int)$v['id'], 'unterschrift', $v['status'] === 'fehler' ? 'err' : ($v['status'] === 'am_pad' ? 'warn' : ''),
                 $v['status'] === 'am_pad' ? 'Gerade am Pad' : ($v['status'] === 'fehler' ? 'Unterschrift fehlgeschlagen' : 'Unterschrift'));
@@ -43,7 +41,7 @@ final class Karte {
      * Vorgang war bei der Umstellung schon gelöscht) finden sich über den früheren Schlüssel: Name und Geburtsdatum oder die T2med-ID aus dem Verzeichnis.
      * @return array{0:string,1:list<string>}|null
      */
-    private static function wo(array $patient): ?array {
+    private static function wo(array $patient, bool $alle = false): ?array {
         [$nr, $person] = self::werte($patient['nummer'], $patient['vorname'], $patient['nachname'], $patient['geburtsdatum']);
         if ($patient['nur_nummer'] ?? false) $person = '';            // Namensvetter mit gleichem Geburtsdatum: nur die Nummer zählt
         if ($nr === '' && $person === '') return null;
@@ -61,7 +59,16 @@ final class Karte {
             if ($id !== '' && !str_contains($id, ':')) $alt[] = Seite::patientSchluessel($id, '', '');
         }
         if ($alt) { $teil[] = "e.nummer_hash = '' AND e.person_hash = '' AND e.schluessel IN (" . implode(', ', array_fill(0, count($alt), '?')) . ')'; $werte = [...$werte, ...$alt]; }
-        return ["e.original IN (SELECT id FROM vorlagen WHERE art = 'datenschutz') AND ((" . implode(') OR (', $teil) . '))', $werte];
+        return [($alle ? '' : "e.original IN (SELECT id FROM vorlagen WHERE art = 'datenschutz') AND ") . '((' . implode(') OR (', $teil) . '))', $werte];
+    }
+
+    /** Alle gemerkten Einwilligungen dieses Patienten (Titel und Tag, auch wenn der Vorgang schon gelöscht ist), neueste zuerst. @return list<array> */
+    public static function einwilligungen(array $patient): array {
+        $wo = self::wo($patient, true);
+        if ($wo === null) return [];
+        $s = Seite::pdo()->prepare('SELECT e.vorgang_id, e.titel, e.unterschrieben, e.widerrufen FROM einwilligungen e WHERE ' . $wo[0] . ' ORDER BY e.unterschrieben DESC LIMIT ' . \PraxisherzKarte::MAX_VERLAUF);
+        $s->execute($wo[1]);
+        return $s->fetchAll();
     }
 
     /** Letzte Datenschutzerklärung dieses Patienten. */

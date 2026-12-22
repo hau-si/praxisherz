@@ -3,7 +3,7 @@
 package main
 
 // Fenster „Anruf“ (Windows): erscheint rechts unten über der Uhr, wenn das Telefon dieses Arbeitsplatzes klingelt und die Nummer zu
-// einem bis drei Patienten passt (anruf.go). Je Patient ein Knopf „Akte öffnen“; das Fenster nimmt der laufenden Arbeit nicht den
+// einem bis drei Patienten passt (anruf.go, AnrufTeile). Je Patient „In T2med öffnen“ und „In Praxisherz öffnen“; das Fenster nimmt der laufenden Arbeit nicht den
 // Fokus (WS_EX_NOACTIVATE) und verschwindet von selbst, wenn der Anruf endet. Läuft im Prozess des Symbols (--tray).
 
 import (
@@ -27,9 +27,8 @@ const (
 	wsSysMenu        = 0x00080000
 	wsExNoActivate   = 0x08000000
 	bsPushButton     = 0x0
-	ssLeft           = 0x0
+	ssLeft           = 0x4080 // SS_ENDELLIPSIS, SS_NOPREFIX: lange Namen kürzen, „&“ zeigen
 	swShowNoActivate = 4
-	anrufSchliessen  = 99
 	anrufKnopf       = 100
 )
 
@@ -38,8 +37,9 @@ type anrufFenster struct {
 	inst        uintptr
 	hwnd        uintptr
 	kinder      []uintptr
-	kennung     string // gerade angezeigt
-	weggeklickt string // mit „Schließen“ ausgeblendet: dieser Anruf erscheint nicht wieder
+	teile       []AnrufTeil // Knopf anrufKnopf+i gehört zu teile[i]
+	kennung     string      // gerade angezeigt
+	weggeklickt string      // mit „Schließen“ ausgeblendet: dieser Anruf erscheint nicht wieder
 	schrift     uintptr
 	fett        uintptr
 }
@@ -101,16 +101,21 @@ func (f *anrufFenster) zeigen(a AnrufAnzeige) {
 		}
 		return int32(v)
 	}
-	breite, rand := px(380), px(14)
-	y := rand
-	f.kind("STATIC", a.Titel, ssLeft, 0, rand, y, breite-2*rand, px(24), f.fett)
-	y += px(30)
-	for i, p := range a.Patienten {
-		f.kind("BUTTON", "Akte öffnen: "+p, bsPushButton, uintptr(anrufKnopf+i), rand, y, breite-2*rand, px(34), f.schrift)
-		y += px(40)
+	teile, hoch := AnrufTeile(a)
+	f.teile = teile
+	breite := px(anrufWeite)
+	for i, k := range teile {
+		x, y, w, h := px(k.X), px(k.Y), px(k.W), px(k.H)
+		switch k.Art {
+		case "titel":
+			f.kind("STATIC", k.Text, ssLeft, 0, x, y, w, h, f.fett)
+		case "text":
+			f.kind("STATIC", k.Text, ssLeft, 0, x, y, w, h, f.schrift)
+		case "knopf":
+			f.kind("BUTTON", k.Text, bsPushButton, uintptr(anrufKnopf+i), x, y, w, h, f.schrift)
+		}
 	}
-	f.kind("BUTTON", "Schließen", bsPushButton, anrufSchliessen, breite-rand-px(110), y+px(4), px(110), px(30), f.schrift)
-	y += px(4+30) + rand
+	y := px(hoch)
 	rahmen, _, _ := pGetSystemMetrics.Call(4) // SM_CYCAPTION
 	h := y + int32(rahmen) + px(8)
 	var a2 rect
@@ -127,12 +132,17 @@ func anrufProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 		case wmCommand:
 			id := int(wparam & 0xFFFF)
 			kennung := f.kennung
-			if id >= anrufKnopf && id < anrufKnopf+AnrufMax && kennung != "" {
-				ordner := f.ordner
-				// Schreiben im Hintergrund (wie im Symbol-Fenster): ein langsamer Virenscanner darf das Fenster nicht anhalten.
-				go func() { _ = AnrufWahlSchreiben(ordner, kennung, id-anrufKnopf) }()
-			}
-			if id == anrufSchliessen || id >= anrufKnopf {
+			if i := id - anrufKnopf; i >= 0 && i < len(f.teile) && kennung != "" {
+				// Schreiben und Fragen im Hintergrund (wie im Symbol-Fenster): ein langsamer Virenscanner darf das Fenster nicht anhalten.
+				ordner, nr := f.ordner, f.teile[i].Nr
+				switch f.teile[i].Aktion {
+				case "akte":
+					go func() { _ = AnrufWahlSchreiben(ordner, kennung, nr) }()
+				case "praxisherz":
+					if tz != nil {
+						go praxisherzOeffnen(tz.hwnd, ordner, kennung, nr, "")
+					}
+				}
 				f.weggeklickt = kennung
 				pShowWindow.Call(hwnd, swHide)
 				f.kennung = ""

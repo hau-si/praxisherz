@@ -54,16 +54,50 @@ final class Zeiten {
         return $n === 0 ? '' : ($n === 1 ? 'Vertretungspraxis:' : 'Vertretungspraxen:');
     }
 
-    /** Eine Zeile je Vertretungspraxis (mit Zeitraum, wenn es mehrere Zeiträume gibt). */
-    private static function punkte(array $e): array {
+    /** Eine Zeile je Vertretungspraxis (mit Zeitraum, wenn es mehrere Zeiträume gibt); $nurName ohne Anschrift und Telefon. */
+    private static function punkte(array $e, bool $nurName = false): array {
         $out = [];
         $mehrere = count($e['vertretung']) > 1 || ($e['vertretung'] && ($e['vertretung'][0]['von'] !== $e['von'] || $e['vertretung'][0]['bis'] !== $e['bis']));
         foreach ($e['vertretung'] as $v) foreach ($v['praxen'] as $p) {
-            $zeile = implode(', ', array_filter([(string)($p['name'] ?? ''), (string)($p['strasse'] ?? ''), (string)($p['ort'] ?? ''),
+            $zeile = $nurName ? (string)($p['name'] ?? '') : implode(', ', array_filter([(string)($p['name'] ?? ''), (string)($p['strasse'] ?? ''), (string)($p['ort'] ?? ''),
                 ($p['telefon'] ?? '') !== '' ? 'Tel. ' . $p['telefon'] : '', (string)($p['zusatz'] ?? '')]));
             $out[] = ($mehrere ? self::spanne($v['von'], $v['bis']) . ': ' : '') . $zeile;
         }
         return $out;
+    }
+
+    /** So viele Zeilen zum Bereitschaftsdienst und Zeichen in der Leiste nimmt das Plugin an (praxisherz_hinweise_zeilen, _bereinigen; Test). */
+    public const DIENST_ZEILEN = 40;
+    public const KURZ_MAX = 600;
+
+    /** Text der Leiste; ist er für das Plugin zu lang, erst ohne Anschriften, dann nur der Satz zur Schließung – nie mitten im Wort abgeschnitten. */
+    private static function leiste(array $e): string {
+        $satz = rtrim((string)$e['satz'], '.');
+        $dienst = implode('', array_map(static fn($z) => ' ' . $z . '.', self::bereitschaft($e, true)));
+        $voll = array_map(static fn($x) => preg_replace('/, Tel\..*$/', '', $x) ?? $x, self::punkte($e));
+        foreach ([$voll, self::punkte($e, true)] as $p) {
+            $s = $satz . ($p ? '. Vertretung: ' . implode('; ', $p) : '') . '.' . $dienst;
+            if (mb_strlen($s) <= self::KURZ_MAX) return $s;
+        }
+        return $satz . '.';
+    }
+
+    /**
+     * Bereitschaftsdienst an Wochenenden und Feiertagen der Schließung, wie ihn die Basis ausrechnet (Feld „bereitschaft“; ältere Basis: keiner):
+     * „Am Wochenende und an Feiertagen: Praxis, Straße, Ort, 9–21 Uhr“, kurz ohne Anschrift. @return list<string>
+     */
+    public static function bereitschaft(array $e, bool $kurz = false): array {
+        $praxen = null;
+        $out = $namen = [];
+        foreach (is_array($e['bereitschaft'] ?? null) ? $e['bereitschaft'] : [] as $b) {
+            if (!is_array($b) || !is_string($b['wann'] ?? null) || !is_string($b['zeit'] ?? null) || !is_string($b['praxis'] ?? null)) continue;
+            $praxen ??= Praxen::nachId();
+            if (!($p = $praxen[$b['praxis']] ?? null)) continue;
+            $namen[$p['name']] = $p['name'];
+            $out[] = $b['wann'] . ': ' . implode(', ', array_filter($kurz ? [$p['name'], $b['zeit']] : [$p['name'], $p['strasse'], $p['ort'], $b['zeit']], static fn($x) => $x !== ''));
+        }
+        // Leiste: bei mehr als zwei Zeilen nur noch, wer Dienst hat (Tage und Zeiten stehen im Kasten); ebenso, wenn es mehr Zeilen wären, als das Plugin annimmt
+        return ($kurz && count($out) > 2) || count($out) > self::DIENST_ZEILEN ? ['Bereitschaftsdienst: ' . implode('; ', $namen)] : $out;
     }
 
     /**
@@ -83,11 +117,10 @@ final class Zeiten {
             $vor = $gruppe === 'feiertag' ? $s['feiertage'] : $s['vorlauf'];
             $ab = (new \DateTimeImmutable($e['von'] . ' 12:00'))->modify('-' . $vor . ' days')->format('Y-m-d');
             $punkte = self::punkte($e);
-            $kurz = rtrim((string)$e['satz'], '.') . ($punkte ? '. Vertretung: ' . implode('; ', array_map(fn($x) => preg_replace('/, Tel\..*$/', '', $x) ?? $x, $punkte)) : '') . '.';
             // Das Plugin nimmt nur „m“ + Ziffern; feste Nummer ab 900000000 aus der Kennung (eigene Mitteilungen zählen von 1 an).
             $out[] = ['id' => 'm' . (900000000 + crc32((string)$e['id']) % 100000000), 'art' => $gruppe === 'sonder' ? 'oeffnungszeiten' : ($punkte ? 'vertretung' : 'frei'),
-                'titel' => (string)$e['titel'], 'kurz' => $kurz, 'text' => trim($e['satz'] . ($e['hinweis'] !== '' ? "\n" . $e['hinweis'] : '')),
-                'punkte' => $punkte, 'liste' => self::listentitel($e), 'von' => $ab, 'bis' => $e['bis'], 'orte' => $s['orte'],
+                'titel' => (string)$e['titel'], 'kurz' => self::leiste($e), 'text' => trim($e['satz'] . ($e['hinweis'] !== '' ? "\n" . $e['hinweis'] : '')),
+                'punkte' => $punkte, 'liste' => self::listentitel($e), 'bereitschaft' => self::bereitschaft($e), 'von' => $ab, 'bis' => $e['bis'], 'orte' => $s['orte'],
                 'farbe' => $s['farbe'] !== 'standard' ? $s['farbe'] : self::ART[$gruppe][0], 'symbol' => $s['symbol'] !== 'standard' ? $s['symbol'] : self::ART[$gruppe][1],
                 'automatisch' => true, 'beginn' => $e['von']];
         }

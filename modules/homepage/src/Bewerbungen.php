@@ -5,7 +5,7 @@ namespace PraxisherzHomepage;
 /**
  * Stellen und Bewerbungen über die Homepage (Plugin ab 0.11.0). Die Stellen schreibt das Modul Personal in den Austauschordner
  * (stellen.json); dieses Modul gibt sie mit der Übertragung an WordPress (Kurzcode [praxisherz_stellen], mit maschinenlesbaren Angaben für
- * die Jobsuche). Bewerbungen verschlüsselt der Browser: Die PDFs mit einem zufälligen AES-256-GCM-Schlüssel, Angaben und dieser Schlüssel mit
+ * die Jobsuche), ebenso die Lehrplätze mit freien Wochen ([praxisherz_lehrpraxis]). Bewerbungen verschlüsselt der Browser: Die PDFs mit einem zufälligen AES-256-GCM-Schlüssel, Angaben und dieser Schlüssel mit
  * dem öffentlichen Schlüssel dieses Moduls (gleiches Verfahren wie die Online-Anfrage, eigenes Paar „bewerbung“). WordPress speichert nur
  * Geheimtext. Der Praxisserver holt ab, entschlüsselt, prüft und legt sie dem Modul Personal hin (bewerbung/<kennung>.json + PDFs).
  */
@@ -22,6 +22,10 @@ final class Bewerbungen {
     public const MAX_STELLEN = 20;
     public const ARTEN = ['mfa', 'wba', 'arzt', 'azubi', 'sonst'];
     public const ARBEITSZEIT = ['FULL_TIME', 'PART_TIME'];
+    public const UMFANG = ['voll' => 'Vollzeit', 'teil' => 'Teilzeit', 'voll_teil' => 'Vollzeit oder Teilzeit', 'minijob' => 'Minijob', 'ausbildung' => 'Ausbildung'];
+    public const KNOPF = 'Bewerbung schicken';
+    public const PLAETZE = ['block', 'famulatur', 'pj'];
+    public const MAX_WOCHEN = 60;
 
     /** Austauschordner mit dem Modul Personal. */
     public static string $austausch = '/var/spool/praxisherz/austausch/homepage_personal';
@@ -47,23 +51,49 @@ final class Bewerbungen {
         return $o;
     }
 
-    /** Stellen aus dem Austauschordner, jeder Wert geprüft. @return list<array> */
-    public static function stellen(): array {
+    /** Inhalt von stellen.json oder []. */
+    private static function melden(): array {
         $datei = self::$austausch . '/stellen.json';
         if (!@is_file($datei) || is_link($datei) || (int)@filesize($datei) > 500000) return [];
         $d = json_decode((string)@file_get_contents($datei), true);
-        if (!is_array($d) || ($d['format'] ?? null) !== 1 || !is_array($d['stellen'] ?? null)) return [];
+        return is_array($d) && ($d['format'] ?? null) === 1 ? $d : [];
+    }
+
+    private static function knopf(array $s): string { $k = self::text($s['knopf'] ?? '', 40); return $k !== '' ? $k : self::KNOPF; }
+
+    /** Stellen aus dem Austauschordner, jeder Wert geprüft. @return list<array> */
+    public static function stellen(): array {
+        $d = self::melden();
         $o = [];
-        foreach (array_slice($d['stellen'], 0, self::MAX_STELLEN) as $s) {
+        foreach (array_slice(is_array($d['stellen'] ?? null) ? $d['stellen'] : [], 0, self::MAX_STELLEN) as $s) {
             if (!is_array($s) || !is_int($s['id'] ?? null) || $s['id'] < 1 || !in_array($s['art'] ?? '', self::ARTEN, true)) continue;
             $titel = self::text($s['titel'] ?? '', 100);
             if ($titel === '') continue;
             $zeit = array_values(array_intersect(self::ARBEITSZEIT, is_array($s['arbeitszeit'] ?? null) ? $s['arbeitszeit'] : []));
-            $o[] = ['id' => $s['id'], 'titel' => $titel, 'art' => $s['art'], 'umfang' => self::text($s['umfang'] ?? '', 30), 'arbeitszeit' => $zeit ?: ['FULL_TIME'],
+            $o[] = ['id' => $s['id'], 'titel' => $titel, 'art' => $s['art'], 'umfang' => is_string($s['umfang'] ?? null) ? self::UMFANG[$s['umfang']] ?? '' : '', 'arbeitszeit' => $zeit ?: ['FULL_TIME'],
                 'stunden' => self::text($s['stunden'] ?? '', 40), 'beginn' => self::datum($s['beginn'] ?? ''), 'bis' => self::datum($s['bis'] ?? ''), 'seit' => self::datum($s['seit'] ?? ''),
                 'text' => self::text($s['text'] ?? '', 3000, true), 'aufgaben' => self::punkte($s['aufgaben'] ?? null), 'profil' => self::punkte($s['profil'] ?? null),
-                'bieten' => self::punkte($s['bieten'] ?? null), 'kontakt' => self::text($s['kontakt'] ?? '', 150)];
+                'bieten' => self::punkte($s['bieten'] ?? null), 'kontakt' => self::text($s['kontakt'] ?? '', 150), 'knopf' => self::knopf($s)];
         }
+        return $o;
+    }
+
+    /** Eingeschaltete Lehrplätze und freie Wochen (Montage), jeder Wert geprüft. @return array{plaetze:list<array>, wochen:list<string>} */
+    public static function lehre(): array {
+        $l = self::melden()['lehre'] ?? null;
+        $plaetze = [];
+        foreach (is_array($l['plaetze'] ?? null) ? array_slice($l['plaetze'], 0, 3) : [] as $p) {
+            if (!is_array($p) || !in_array($p['art'] ?? '', self::PLAETZE, true) || isset($plaetze[$p['art']]) || ($titel = self::text($p['titel'] ?? '', 60)) === '') continue;
+            $plaetze[$p['art']] = ['art' => $p['art'], 'titel' => $titel, 'text' => self::text($p['text'] ?? '', 3000, true), 'knopf' => self::knopf($p), 'zeitraum' => ($p['zeitraum'] ?? '') === 'wochen' ? 'wochen' : 'text'];
+        }
+        return ['plaetze' => array_values($plaetze), 'wochen' => $plaetze ? self::montage($l['wochen'] ?? null) : []];
+    }
+
+    /** @return list<string> gültige Montage, aufsteigend, jeder einmal */
+    private static function montage(mixed $l): array {
+        $o = [];
+        foreach (is_array($l) ? array_slice($l, 0, self::MAX_WOCHEN) : [] as $w) if (($w = self::datum($w)) !== '' && gmdate('N', (int)strtotime($w . ' 12:00:00 UTC')) === '1') $o[$w] = $w;
+        sort($o);
         return $o;
     }
 
@@ -82,16 +112,17 @@ final class Bewerbungen {
         return ['name' => self::text($p['name'] ?? '', 150), 'strasse' => self::text($p['street'] ?? '', 150), 'plz' => $plz, 'ort' => $plz !== '' ? $m[2] : $city];
     }
 
-    /** Für die Übertragung an WordPress: Schlüssel, Stellen, Praxis; null = keine Stellen (Kurzcode zeigt dann „keine offenen Stellen“). */
+    /** Für die Übertragung an WordPress: Schlüssel, Stellen, Lehrplätze, Praxis; null = weder noch (Kurzcode zeigt dann „keine offenen Stellen“). */
     public static function fuerHomepage(\PraxisherzModul $k): ?array {
         if (!self::da()) return null;
         $stellen = self::stellen();
-        if (!$stellen) return null;
-        return ['schluessel' => Anfragen::schluessel($k, 'bewerbung')['oeffentlich'], 'stellen' => $stellen, 'praxis' => self::praxis()];
+        $lehre = self::lehre();
+        if (!$stellen && !$lehre['plaetze']) return null;
+        return ['schluessel' => Anfragen::schluessel($k, 'bewerbung')['oeffentlich'], 'stellen' => $stellen, 'lehre' => $lehre, 'praxis' => self::praxis()];
     }
 
     /** Prüfwert der Stellen: ändert er sich, überträgt der Dienst neu (Haken „anfragen“, jede Minute). */
-    public static function pruefwert(): string { return hash('sha256', (string)json_encode([self::stellen(), self::praxis()])); }
+    public static function pruefwert(): string { return hash('sha256', (string)json_encode([self::stellen(), self::lehre(), self::praxis()])); }
 
     /** Neue oder geänderte Stellen übertragen (im Haken). */
     public static function abgleich(\PraxisherzModul $k): string {
@@ -118,7 +149,7 @@ final class Bewerbungen {
     }
 
     /**
-     * Angaben aus dem Browser prüfen. @return array{meta:array, k:string, dateien:list<array{name:string, iv:string, groesse:int}>}
+     * Angaben aus dem Browser prüfen. Internetadressen und Werbung werden nicht hier verworfen: Das Modul Personal legt sie unter „Verdacht“ ab. @return array{meta:array, k:string, dateien:list<array{name:string, iv:string, groesse:int}>}
      * @throws \InvalidArgumentException bei Unsinn (wird verworfen)
      */
     public static function pruefen(array $d): array {
@@ -129,11 +160,12 @@ final class Bewerbungen {
         $nachname = self::text($d['nachname'] ?? '', 60);
         if ($vorname === '' || $nachname === '') throw new \InvalidArgumentException('Name');
         $email = self::text($d['email'] ?? '', 254);
-        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) $email = '';
+        // Eine ungültige Adresse geht mit: Personal verwendet sie nicht, hält sie aber an der Bewerbung fest (Tippfehler sind sonst nicht zu finden).
         $telefon = self::text($d['telefon'] ?? '', 40);
-        if ($telefon !== '' && !preg_match('/^[0-9 +()\/.-]{3,40}$/D', $telefon)) $telefon = '';
+        $platz = in_array($d['platz'] ?? '', self::PLAETZE, true) ? $d['platz'] : '';
+        // Bei Lehrplätzen hält Personal eine unlesbare Nummer in der Notiz fest; eine Bewerbung auf eine Stelle nähme es damit nicht an.
+        if ($platz === '' && $telefon !== '' && !preg_match('/^[0-9 +()\/.-]{3,40}$/D', $telefon)) $telefon = '';
         $nachricht = self::text($d['nachricht'] ?? '', 4000, true);
-        if (preg_match_all('~https?://~i', $nachricht) > 2) throw new \InvalidArgumentException('Links');
         $dateien = [];
         foreach (array_slice(is_array($d['dateien'] ?? null) ? $d['dateien'] : [], 0, self::MAX_DATEIEN) as $f) {
             $iv = is_array($f) ? base64_decode((string)($f['iv'] ?? ''), true) : false;
@@ -142,8 +174,15 @@ final class Bewerbungen {
             $name = self::text($f['name'] ?? '', 100);
             $dateien[] = ['name' => $name !== '' ? $name : 'Unterlagen', 'iv' => $iv, 'groesse' => $g];
         }
-        $stelle = is_int($d['stelle'] ?? null) && $d['stelle'] > 0 ? $d['stelle'] : 0;
-        return ['meta' => ['stelle' => $stelle, 'vorname' => $vorname, 'nachname' => $nachname, 'email' => $email, 'telefon' => $telefon, 'nachricht' => $nachricht], 'k' => $k, 'dateien' => $dateien];
+        $stelle = $platz === '' && is_int($d['stelle'] ?? null) && $d['stelle'] > 0 ? $d['stelle'] : 0;
+        $ziele = $platz !== 'pj' ? self::text($d['ziele'] ?? '', 1000, true) : '';
+        $zahl = static fn(string $f, int $von, int $bis): ?int => is_int($d[$f] ?? null) && $d[$f] >= $von && $d[$f] <= $bis ? $d[$f] : null;
+        $mehr = $platz !== ''
+            ? ['uni' => self::text($d['uni'] ?? '', 120), 'semester' => self::text($d['semester'] ?? '', 40), 'adresse' => self::text($d['adresse'] ?? '', 200, true),
+                'famulatur' => $platz === 'famulatur' ? $zahl('famulatur', 1, 5) ?? 0 : 0, 'ziele' => $ziele, 'wochen' => self::montage($d['wochen'] ?? null), 'zeitraum' => self::text($d['zeitraum'] ?? '', 200)]
+            : array_filter(['fach' => self::text($d['fach'] ?? '', 80), 'monate' => $zahl('monate', 0, 240), 'ab' => self::text($d['ab'] ?? '', 60),
+                'umfang' => in_array($d['umfang'] ?? '', ['voll', 'teil'], true) ? $d['umfang'] : '', 'ziele' => $ziele], static fn($w) => $w !== '' && $w !== null);
+        return ['meta' => ['platz' => $platz, 'stelle' => $stelle, 'vorname' => $vorname, 'nachname' => $nachname, 'email' => $email, 'telefon' => $telefon, 'nachricht' => $nachricht] + $mehr, 'k' => $k, 'dateien' => $dateien];
     }
 
     /** Eine Datei entschlüsseln und prüfen (PDF, Größe). */

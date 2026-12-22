@@ -1,5 +1,9 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.49
+
+- Schneller: Die Artikelseite der Bestellung setzt Formulare erst beim Aufklappen ein; der Etikettenbogen entsteht zügiger.
+
 ## 0.1.0-beta.48
 
 - Ruhigere Listen mit Plus am Listenkopf, am Handy Karten statt Tabellen. Die Bestellliste zeigt Drucken, Text kopieren, Per E-Mail und Als bestellt

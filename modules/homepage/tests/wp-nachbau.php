@@ -162,7 +162,7 @@ function esc_attr($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8',
 function esc_url($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 function wp_date($f, $t = null) { return date($f, $t ?? time()); }
 function current_time($f) { return date($f); }
-function plugins_url($p, $f) { return 'https://www.example.org/wp-content/plugins/praxisherz-hinweise/' . $p; }
+function plugins_url($p, $f) { return home_url() . '/wp-content/plugins/praxisherz-hinweise/' . $p; }
 function plugin_basename($f) { return 'praxisherz-hinweise/praxisherz-hinweise.php'; }
 function is_front_page() { return $GLOBALS['wp_ist_startseite']; }
 function is_page() { return $GLOBALS['wp_ist_seite']; }
@@ -174,10 +174,10 @@ function wp_enqueue_style(...$a) {}
 function wp_enqueue_script(...$a) {}
 const HOUR_IN_SECONDS = 3600;
 const DAY_IN_SECONDS = 86400;
-function home_url($pfad = '') { return 'https://www.example.org' . $pfad; }
+function home_url($pfad = '') { return (getenv('WP_HOME') ?: 'https://www.example.org') . $pfad; }   // WP_HOME: Adresse des Testservers (Browser-Test)
 function get_bloginfo($was = '') { return 'Praxis Beispiel'; }
-/** Adresse der aktuellen Seite mit bzw. ohne einen Abfrageteil (nur Name und Wert, wie WordPress mit zwei Argumenten). */
-function add_query_arg($n, $w) { $u = (string)($GLOBALS['wp_seite'] ?? '/stellen/'); $u = remove_query_arg($n, $u); return $u . (strpos($u, '?') === false ? '?' : '&') . rawurlencode((string)$n) . '=' . rawurlencode((string)$w); }
+/** Adresse der aktuellen Seite mit bzw. ohne einen Abfrageteil (Name, Wert und wahlweise die Adresse). */
+function add_query_arg($n, $w, $u = null) { $u = remove_query_arg($n, $u); return $u . (strpos($u, '?') === false ? '?' : '&') . rawurlencode((string)$n) . '=' . rawurlencode((string)$w); }
 function remove_query_arg($n, $u = null) {
     $u = (string)($u ?? ($GLOBALS['wp_seite'] ?? '/stellen/'));
     $teile = explode('?', $u, 2);

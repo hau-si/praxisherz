@@ -92,13 +92,15 @@ class Deepl {
         foreach ($bogen['bausteine'] as $b) {
             if ($b['typ'] === 'ergebnis') continue;
             foreach (Boegen::UEBERSETZBAR as $f) if (($b[$f] ?? '') !== '') { $texte[] = (string)$b[$f]; $wo[] = [$b['id'], $f]; }
-            foreach ($b['optionen'] ?? [] as $i => $o) { $texte[] = (string)$o['text']; $wo[] = [$b['id'], 'optionen', $i]; }
+            foreach (Fachbaustein::bezeichnungen($b) as $i => $o) { $texte[] = $o; $wo[] = [$b['id'], 'optionen', $i]; }
         }
+        foreach ($bogen['faelle'] ?? [] as $f => $x) foreach ($x as $feld => $t) { $texte[] = (string)$t; $wo[] = ['faelle', $f, $feld]; }
         $neu = $this->texte($texte, $sprache);
         $aus = ['titel' => '', 'einleitung' => '', 'bausteine' => []];
         foreach ($wo as $i => $pfad) {
             $t = trim($neu[$i]);
             if ($pfad[0] === 'titel' || $pfad[0] === 'einleitung') $aus[$pfad[0]] = $t;
+            elseif ($pfad[0] === 'faelle') $aus['faelle'][$pfad[1]][$pfad[2]] = $pfad[2] === 'titel' ? mb_substr($t, 0, 80) : $t;
             elseif (isset($pfad[2])) $aus['bausteine'][$pfad[0]]['optionen'][$pfad[2]] = mb_substr($t, 0, 120);
             else $aus['bausteine'][$pfad[0]][$pfad[1]] = $t;
         }

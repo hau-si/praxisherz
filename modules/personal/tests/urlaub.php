@@ -16,7 +16,7 @@ $annaWer = ['login' => 'anna', 'name' => 'Anna Muster'];
 $jetzt = static function (string $wann): void { Zeiten::$jetzt = (int)strtotime($wann); };
 $jetzt('2027-02-01 09:00');   // Montag
 
-check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 23, 'Schema 23');
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 24, 'Schema 24');
 $a = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01'], ['anna', 'ben'], $erika);
 $b = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'mfa', 'login' => 'ben', 'geburt' => '1995-01-01', 'eintritt' => '2027-04-15', 'berufsjahre_ab' => '2018-01-01'], ['anna', 'ben'], $erika);
 Personal::vertragSpeichern($a, 0, ['ab' => '2020-03-01', 'stunden' => '30', 'tage' => '5', 'wt' => ['1', '2', '4', '5'], 'urlaub' => '24', 'modus' => 'tarif', 'gruppe' => '2', 'sonder' => 'tarif'], $erika);
@@ -633,6 +633,31 @@ check(is_file("$dir/personal_telefon/abwesend.json"), 'Telefon bekommt die Meldu
 Urlaub::$austauschTelefon = "$dir/gibt-es-nicht";
 Zeiten::$jetzt = $vorher;
 Urlaub::vergessen();
+
+// Geschwindigkeit: Zahl der Abfragen wächst nicht mit den Tagen; das Merken innerhalb eines Aufrufs zeigt nie einen alten Stand
+final class Zaehlend extends PDOStatement {
+    public static int $n = 0;
+    protected function __construct() {}
+    public function execute(?array $params = null): bool { self::$n++; return parent::execute($params); }
+}
+Speicher::pdo()->setAttribute(PDO::ATTR_STATEMENT_CLASS, [Zaehlend::class]);
+$abfragen = static function (callable $f): int { Zaehlend::$n = 0; $f(); return Zaehlend::$n; };
+$jetzt('2027-04-20 09:00');
+$kurz = $abfragen(fn() => Konto::verlauf($anna));
+$summe = array_map(fn($z) => Konto::monat($anna, $z), ['2027-03', '2027-04']);
+$jetzt('2027-12-20 09:00');
+$lang = $abfragen(fn() => Konto::verlauf($anna));
+check($lang <= $kurz + 30, "Stundenkonto über zehn statt zwei Monate: $lang statt $kurz Abfragen");
+$jetzt('2027-04-20 09:00');
+foreach (Konto::verlauf($anna)['monate'] as $i => $x) check(array_diff_key($x, ['buchungen' => 1, 'stand' => 1]) === $summe[$i], "Monat $i im Verlauf gleich wie einzeln gerechnet");
+$n1 = $abfragen(fn() => Zeiten::tage($anna, '2027-03-01', '2027-03-07'));
+$n2 = $abfragen(fn() => Zeiten::tage($anna, '2027-03-01', '2027-03-31'));
+check($n2 <= $n1 + 2, "Arbeitszeiten: Woche $n1, Monat $n2 Abfragen");
+$mindest = Urlaub::einstellung('urlaub_mindest');
+Speicher::einstellen('urlaub_mindest', '4');
+check(Urlaub::einstellung('urlaub_mindest') === '4', 'geänderte Einstellung gilt sofort');
+Speicher::einstellen('urlaub_mindest', $mindest);
+check($abfragen(function (): void { for ($i = 0; $i < 50; $i++) Urlaub::einstellung('urlaub_mindest'); }) <= 1, 'Einstellung je Aufruf einmal gelesen');
 
 // Akte löschen nimmt alles mit
 Personal::loeschen($a);

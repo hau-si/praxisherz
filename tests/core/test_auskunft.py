@@ -87,11 +87,12 @@ class Auskunft(unittest.TestCase):
     def test_telefon_werte(self):
         nach = [z['nach'] for z in self.auskunft('telefon')['auskunft']['fristen']]
         tage = [konstante('modules/telefon/lib/anlage.py', n) for n in ('ERLEDIGT_TAGE', 'TON_TAGE', 'WAHLPROTOKOLL_TAGE')]
-        self.assertEqual(nach[:3], [f'{t} Tagen' for t in tage])
+        self.assertEqual(nach[:3], [f'{tage[0]} Tagen', f'{tage[1]} Tagen, wenn erledigt', f'{tage[2]} Tagen'])   # Aufnahmen offener Anliegen bleiben
         self.assertEqual(konstante('modules/telefon/lib/telefon-ereignisse', 'AUFBEWAHREN') // (366 * 86400), 2)
         self.assertEqual(nach[3], '2 Jahren')
         fristen = {z['was']: z['nach'] for z in self.auskunft('telefon')['auskunft']['fristen']}
         self.assertEqual(fristen['Tagesliste der Anrufer (Rufnummern)'], '20 Uhr am nächsten Praxistag')
+        self.assertEqual(fristen['Kurzer Verlauf je Patient (nur Zeit, Art, wer)'], '12 Monaten')
         self.assertEqual(fristen['Offene Anliegen, auch Rückrufliste „Hat aufgelegt“'], '')
 
     def test_personal_abwesend(self):

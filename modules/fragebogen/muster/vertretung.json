@@ -63,17 +63,20 @@
      },
      {
       "text": "Ja",
-      "punkte": 0
+      "punkte": 0,
+      "arzt": true
      },
      {
       "text": "Unsicher",
-      "punkte": 0
+      "punkte": 0,
+      "arzt": true
      },
      {
       "text": "Trifft nicht zu",
       "punkte": 0
      }
-    ]
+    ],
+    "arzt": "hinweis"
    },
    {
     "id": "erkr",
@@ -145,7 +148,8 @@
     "wenn": {
      "id": "med",
      "wert": "ja"
-    }
+    },
+    "arzt": "blutverduenner"
    },
    {
     "id": "all",
@@ -153,7 +157,8 @@
     "frage": "Haben Sie Allergien oder Unverträglichkeiten?",
     "pflicht": true,
     "kurz": "ALLERGIEN",
-    "akte": true
+    "akte": true,
+    "arzt": "allergie"
    },
    {
     "id": "allw",
@@ -166,7 +171,8 @@
     "wenn": {
      "id": "all",
      "wert": "ja"
-    }
+    },
+    "arzt": "allergie"
    },
    {
     "id": "sonst",

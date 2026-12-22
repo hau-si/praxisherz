@@ -365,6 +365,15 @@ try {
     PraxisherzPatienten::$meldungen = null;
     Versand::$verzeichnis = static fn(): array => $schriftlich;
 
+    // Zähler der Seitenleiste ohne Versandplan je Rechnung: gleiche Zahl wie die Liste, das Verzeichnis wird dafür nicht gefragt.
+    $gefragt = 0;
+    Versand::$verzeichnis = static function () use (&$gefragt, $schriftlich): array { $gefragt++; return $schriftlich; };
+    $offen = count(array_filter($app->openInbox(), static fn($i) => empty($i['parked']) && empty($i['transfer']) && empty($i['printed']) && ($i['letter']['status'] ?? '') !== 'sent' && !in_array($i['mail']['status'] ?? '', ['sent', 'simulated'], true)));
+    $vorher = $gefragt;
+    $h = $app->hinweise('/kasse');
+    check($vorher > 0 && $gefragt === $vorher && array_sum(array_column($h, 'zahl')) === $offen, "Hinweise zählen $offen offene Rechnungen ohne Versandplan: " . json_encode($h));
+    Versand::$verzeichnis = static fn(): array => $schriftlich;
+
     // 7. Einstellungen: E-Mail-Rechnungen nur mit eingeschaltetem E-Mail-Versand; unbekannte Auswahl abgelehnt.
     check(isset(Settings::SCHEMA['versand']['fields']['passwort']['choices']['birthdate']) && isset(Settings::SCHEMA['versand']['fields']['standard']['choices']['post']), 'Einstellungen des Rechnungsversands fehlen');
     // 8. Kasse zeigt den hinterlegten Weg: Abzeichen am Patientennamen, „Verschicken“ nimmt ihn ohne Rückfrage nach dem Weg.

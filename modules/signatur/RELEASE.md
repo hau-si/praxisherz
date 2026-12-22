@@ -1,5 +1,9 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.106
+
+- „Daten prüfen“ am Unterschriftenpad; offene Unterschriften und Einwilligungen in der Patientenübersicht. Nicht am Pad geprüft.
+
 ## 0.1.0-beta.105
 
 - Offene Unterschriften und Datenschutzerklärung mit Quelle, Ansehen und Widerruf in der Patientenkarte; ältere Erklärungen werden wiedergefunden

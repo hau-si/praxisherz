@@ -222,6 +222,54 @@ $html = praxisherz_hinweise_html($bl[0], 'kasten', '2026-12-20');
 check(str_contains($html, '<p class="ph-liste">' . $auto[0]['liste'] . '</p><ul class="ph-punkte">') && strpos($html, 'ph-text') < strpos($html, 'ph-liste'), 'Plugin: erst Text, dann „Vertretungspraxis:“ und Liste');
 $v = Ansicht::vorschau([$auto[0]], '2026-12-20');
 check(str_contains($v, 'hp-v-liste') && str_contains($v, $auto[0]['liste']), 'Vorschau mit Überschrift der Liste');
+// Bereitschaftsdienst an Wochenenden und Feiertagen (Feld „bereitschaft“ der Basis): Leiste kurz, sonst eigener Punkt
+check($auto[0]['bereitschaft'] === [] && !str_contains($html, 'Bereitschaftsdienst'), 'ohne Dienst (oder ältere Basis) nichts');
+$mit = $paket;
+$mit['praxen'] = [['id' => 'cccccccccccccccc', 'name' => 'Bereitschaftspraxis <Musterstadt>', 'strasse' => 'Klinikweg 1', 'ort' => '12345 Musterstadt', 'telefon' => '01234 11611', 'zusatz' => '']];
+$mit['ereignisse'][0]['bereitschaft'] = [['wann' => 'Am Wochenende und an Feiertagen', 'zeit' => '9–21 Uhr', 'praxis' => 'cccccccccccccccc'], ['wann' => 'x', 'zeit' => 'y', 'praxis' => 'dddddddddddddddd'], 'Unsinn', ['wann' => 1]];
+$mit['ereignisse'][1]['bereitschaft'] = [['wann' => 'Am 01.01.', 'zeit' => '9–21 Uhr', 'praxis' => 'cccccccccccccccc']];
+Zeiten::$paket = $mit;
+$md = Zeiten::hinweise($k);
+check($md[0]['bereitschaft'] === ['Am Wochenende und an Feiertagen: Bereitschaftspraxis <Musterstadt>, Klinikweg 1, 12345 Musterstadt, 9–21 Uhr'] && $md[0]['punkte'] === $auto[0]['punkte'], 'eigenes Feld, Vertretung unverändert');
+check(str_ends_with($md[0]['kurz'], '. Am Wochenende und an Feiertagen: Bereitschaftspraxis <Musterstadt>, 9–21 Uhr.') && str_ends_with($md[1]['kurz'], 'geschlossen. Am 01.01.: Bereitschaftspraxis <Musterstadt>, 9–21 Uhr.'), 'Leiste kurz: ' . $md[0]['kurz']);
+$bl = praxisherz_hinweise_bereinigen(['format' => 1, 'hinweise' => [$md[0], ['bereitschaft' => ["a\n b", 5, '', ['x']]] + $md[1], ['bereitschaft' => 'x'] + $md[1]]]);
+check($bl[1]['bereitschaft'] === ['a b'] && $bl[2]['bereitschaft'] === [], 'Plugin prüft das Feld selbst');
+foreach (['kasten', 'fenster', 'kurzcode'] as $ort) {
+    $html = praxisherz_hinweise_html($bl[0], $ort, '2026-12-20');
+    check(str_contains($html, '<p class="ph-liste">Ärztlicher Bereitschaftsdienst:</p><ul class="ph-punkte"><li>Am Wochenende und an Feiertagen: Bereitschaftspraxis &lt;Musterstadt&gt;, Klinikweg 1, 12345 Musterstadt, 9–21 Uhr</li></ul>')
+        && strpos($html, 'Vertretungspraxen:') < strpos($html, 'Bereitschaftsdienst:'), "Plugin $ort: eigener Punkt");
+}
+$frueher = $bl[0];
+unset($frueher['bereitschaft']);
+check(!str_contains(praxisherz_hinweise_html($frueher, 'kasten', '2026-12-20'), 'Bereitschaftsdienst'), 'früher gespeicherte Daten ohne das Feld');
+check(str_contains(Ansicht::vorschau([$md[0]], '2026-12-20'), 'Ärztlicher Bereitschaftsdienst:</p><ul><li>Am Wochenende'), 'Vorschau im Modul');
+check(str_contains(PraxisherzHomepage\Google::text($md[0]), '• Am Wochenende und an Feiertagen: Bereitschaftspraxis'), 'Google-Beitrag');
+$mit['ereignisse'][0]['bereitschaft'] = array_map(fn($w) => ['wann' => $w, 'zeit' => '9–21 Uhr', 'praxis' => 'cccccccccccccccc'], ['Samstags', 'Sonntags', 'An Feiertagen']);
+Zeiten::$paket = $mit;
+check(str_ends_with(Zeiten::hinweise($k)[0]['kurz'], '. Bereitschaftsdienst: Bereitschaftspraxis <Musterstadt>.') && count(Zeiten::hinweise($k)[0]['bereitschaft']) === 3, 'Leiste bei mehr als zwei Zeilen nur die Praxis');
+// Dienstplan nach Datum: alle Zeilen kommen auf der Homepage an, auch lange; mehr als das Plugin annimmt wird zusammengefasst statt abgeschnitten
+$plan = static fn(int $n): array => array_map(static fn($i) => ['wann' => 'Am ' . sprintf('%02d.08.', $i), 'zeit' => '8–12 Uhr', 'praxis' => 'cccccccccccccccc'], range(1, $n));
+foreach ([12 => 12, Zeiten::DIENST_ZEILEN => Zeiten::DIENST_ZEILEN, Zeiten::DIENST_ZEILEN + 1 => 1] as $n => $soll) {
+    $mit['ereignisse'][0]['bereitschaft'] = $plan($n);
+    Zeiten::$paket = $mit;
+    $h0 = Zeiten::hinweise($k)[0];
+    check(count($h0['bereitschaft']) === $soll && praxisherz_hinweise_bereinigen(['format' => 1, 'hinweise' => [$h0]])[0]['bereitschaft'] === $h0['bereitschaft'], "$n Zeilen im Plugin");
+}
+$mit['ereignisse'][0]['bereitschaft'] = [['wann' => 'Am ' . implode(', ', array_fill(0, 35, '01.08.')), 'zeit' => '9–21 Uhr', 'praxis' => 'cccccccccccccccc']];
+Zeiten::$paket = $mit;
+check(str_ends_with(praxisherz_hinweise_bereinigen(['format' => 1, 'hinweise' => Zeiten::hinweise($k)])[0]['bereitschaft'][0], '9–21 Uhr'), 'lange Zeile nicht abgeschnitten');
+// Lange Leiste: erst ohne Anschriften, dann nur der Satz – nie mitten im Wort abgeschnitten
+$viele = static fn(int $n, string $name): array => [['von' => $mit['ereignisse'][0]['von'], 'bis' => $mit['ereignisse'][0]['bis'], 'praxen' => array_map(static fn($i) => ['name' => $name . ' ' . $i, 'strasse' => 'Lange Musterstraße 12' . $i, 'ort' => '12345 Musterstadt am See', 'telefon' => '01234 56789'], range(1, $n))]];
+$mit['ereignisse'][0]['bereitschaft'] = [['wann' => 'Am Wochenende und an Feiertagen', 'zeit' => '9–21 Uhr', 'praxis' => 'cccccccccccccccc']];
+$mit['ereignisse'][0]['vertretung'] = $viele(5, 'Gemeinschaftspraxis Dres. Muster und Beispiel');
+Zeiten::$paket = $mit;
+$kz = Zeiten::hinweise($k)[0]['kurz'];
+check(mb_strlen($kz) <= Zeiten::KURZ_MAX && !str_contains($kz, 'Musterstraße') && str_contains($kz, 'Beispiel 5. Am Wochenende') && str_ends_with($kz, '9–21 Uhr.'), 'Leiste ohne Anschriften: ' . $kz);
+$mit['ereignisse'][0]['vertretung'] = $viele(12, 'Gemeinschaftspraxis Dres. Muster und Beispiel');
+Zeiten::$paket = $mit;
+$h0 = Zeiten::hinweise($k)[0];
+check($h0['kurz'] === rtrim($mit['ereignisse'][0]['satz'], '.') . '.' && count($h0['punkte']) === 12 && $h0['bereitschaft'], 'sehr lang: nur der Satz: ' . $h0['kurz']);
+Zeiten::$paket = null;
 Zeiten::speichern(['aktiv' => '1', 'orte' => ['fenster'], 'farbe' => 'blau', 'symbol' => 'standard', 'vorlauf' => '7', 'feiertage' => '0']);
 $auto = Zeiten::hinweise($k);
 check($auto[0]['orte'] === ['fenster'] && $auto[0]['farbe'] === 'blau' && $auto[0]['von'] === '2026-12-16' && $auto[1]['von'] === '2027-01-01', 'Einstellungen wirken');

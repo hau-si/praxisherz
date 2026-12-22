@@ -82,6 +82,7 @@ final class Sms {
             foreach ($liste as $x) if ($job !== '' && $x['job'] === $job) $e = $x;
             if ($e === null || !method_exists($k, 'nachrichtZurueck') || !$k->nachrichtZurueck($job)) throw new \InvalidArgumentException('Zu spät: Die SMS ist schon unterwegs.');
             self::zurueckMerken($k, $job, '', 'sms', !empty($e['akte']));
+            try { Kurzverlauf::vergessen($k, ['s:' . $job]); } catch (\Throwable $x) { error_log('telefon: Kurzverlauf: ' . get_class($x)); }
             try { self::listeSchreiben($k, array_filter($liste, static fn($x) => $x['job'] !== $job)); } catch (\Throwable $x) { error_log('telefon sms-liste: ' . get_class($x)); }
             return !empty($e['akte']);
         });
@@ -147,6 +148,7 @@ final class Sms {
             array_unshift($liste, ['job' => $job, 'zeit' => $jetzt, 'name' => $name]);
             self::listeSchreiben($k, $liste);
         } catch (\Throwable $x) { error_log('telefon sms-liste: ' . get_class($x)); }
+        if ($eigene) { $p = $s['patient']; Kurzverlauf::sms($k, $job, ['nummer' => (string)($p['nummer'] ?? ''), 'vorname' => (string)$p['vorname'], 'nachname' => (string)$p['nachname'], 'geburtsdatum' => (string)($p['geburt'] ?? '')], $jetzt); }
         $meldung = $warten > 0 ? 'SMS wird gleich verschickt.' : 'SMS wird verschickt (innerhalb einer Minute).';
         if (!$akte) return $meldung;
         if ($s === null) return $meldung . ' Kein Akteneintrag: Es ist kein Patient aus T2med aufgerufen.';

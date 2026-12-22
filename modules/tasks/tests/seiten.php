@@ -327,6 +327,12 @@ aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'm
 aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', $post(['aktion' => 'artikel-speichern', 'id' => '0', 'name' => 'Tupfer steril', 'lieferant' => '1', 'einheit' => 'Packung', 'mehrzahl' => 'Packungen', 'mengen' => '5']));
 $o = aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen');
 check(str_contains($o, 'Medizinbedarf &lt;Beispiel&gt;') && !str_contains($o, '<Beispiel>') && str_contains($o, 'Handschuhe Nitril M') && str_contains($o, '/tasks/bestellung/etiketten?lieferant=1&amp;format=rolle') && !str_contains($o, ' style="'), 'Artikelseite, maskiert, Etikett-Knöpfe, keine Inline-Stile');
+// Die Formulare der Artikel liegen als Vorlage im zugeklappten Bereich (bei vielen Artikeln sonst Sekunden Rechenzeit im Browser); der Artikel aus ?a= steht offen da
+check(substr_count($o, '<template data-tk-inhalt>') === 2, 'Formulare erst beim Aufklappen');
+$o = aufruf($dir, '/tasks/bestellung?ansicht=artikel&a=2', 'ben', 'abhaken,bestellen');
+check(substr_count($o, '<template data-tk-inhalt>') === 1, 'gewählter Artikel ohne Umweg');
+$o = aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', $post(['aktion' => 'artikel-speichern', 'id' => '2', 'name' => 'Tupfer steril', 'lieferant' => '1', 'einheit' => 'Packung', 'mehrzahl' => 'Packungen', 'mengen' => '5']));
+check(str_contains($o, '#ORT=/tasks/bestellung?ansicht=artikel&') && str_contains($o, 'a=2'), 'nach dem Speichern wieder beim Artikel: ' . substr($o, -100));
 $o = aufruf($dir, '/tasks/bestellung?suche=hand', 'anna', 'abhaken');
 check(str_contains($o, 'data-suche="handschuhe nitril m 4711 medizinbedarf &lt;beispiel&gt;"') && !str_contains($o, 'Tupfer steril') && str_contains($o, 'data-artikel-suche'), 'Kacheln mit Suche (auch ohne Skript)');
 // Melden über die Kachel, doppeltes Melden führt auf die Seite des Artikels

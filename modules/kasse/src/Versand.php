@@ -45,8 +45,11 @@ final class Versand {
     }
 
     private function zeile(string $name, string $geburt): ?array {
-        return $this->db->one('SELECT * FROM patient_versand WHERE schluessel=?', [$this->schluessel($name, $geburt)])
-            ?? $this->db->one('SELECT * FROM patient_versand WHERE schluessel=?', [$this->schluesselKurz($name, $geburt)]);
+        foreach (array_unique([$this->schluessel($name, $geburt), $this->schluesselKurz($name, $geburt)]) as $s) {
+            $z = $this->db->one('SELECT * FROM patient_versand WHERE schluessel=?', [$s]);
+            if ($z !== null) return $z;
+        }
+        return null;
     }
 
     /** $passwort: Wunsch des Patienten für das Passwort der E-Mail (sms | birthdate), '' = Einstellung der Kasse; liegt verschlüsselt beim Kontakt. */
@@ -238,9 +241,9 @@ final class Versand {
         return $aus('', 'Kein Versandweg für diesen Patienten gespeichert.');
     }
 
-    /** Kurzfassung für Listen (ohne Kontaktdaten). */
-    public function planKurz(array $row): array {
-        $w = $this->wahl($row);
+    /** Kurzfassung für Listen (ohne Kontaktdaten). $w = schon ermittelte Wahl desselben Patienten. */
+    public function planKurz(array $row, ?array $w = null): array {
+        $w ??= $this->wahl($row);
         return $this->plan($row, $w) + ['wunsch' => $w['weg']];
     }
 

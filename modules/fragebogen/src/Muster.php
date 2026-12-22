@@ -9,6 +9,33 @@ namespace PraxisherzFragebogen;
 final class Muster {
     private static function wahl(array $texte): array { return array_map(static fn($t) => ['text' => $t, 'punkte' => 0], $texte); }
 
+    /** Hinweis und die drei Fragen mit dem Wortlaut der Basis (auch für den Editor: „Einwilligungen einfügen“). Ein „Ja“ gilt nur mit Unterschrift. @return list<array> */
+    public static function einwilligungen(): array {
+        if (!class_exists('PraxisherzDaten')) return [];
+        $o = [['id' => 'einwinfo', 'typ' => 'info', 'frage' => 'E-Mail, SMS und Erinnerungen', 'text' => \PraxisherzDaten::HINWEIS]];
+        foreach (['einw' => ['einwilligung', 'E-Mail'], 'einwsms' => ['einwilligung_sms', 'SMS'], 'einwerin' => ['einwilligung_erinnerung', 'Erinnerungen']] as $id => [$feld, $kurz])
+            $o[] = ['id' => $id, 'typ' => 'auswahl', 'frage' => \PraxisherzDaten::FRAGEN[Boegen::EINW_FELDER[$feld]], 'pflicht' => false, 'kurz' => 'Einwilligung ' . $kurz, 'akte' => true, 'optionen' => self::wahl(['Ja', 'Nein']), $feld => ['ja', 'nein']];
+        return $o;
+    }
+
+    /**
+     * Fertige Gruppen für den Editor: bewährte Fragen aus den mitgelieferten Bögen (gleicher Wortlaut), Rauchen und Größe/Gewicht als eigene Karten.
+     * @return list<array{name:string, bausteine:list<array>}>
+     */
+    public static function gruppen(): array {
+        $alle = self::dateien();
+        $aus = static fn(string $muster, array $ids): array => array_map(static function (array $b): array { unset($b['eintrag']); return $b; },
+            array_values(array_filter($alle[$muster]['bausteine'] ?? [], static fn($b) => in_array($b['id'] ?? '', $ids, true))));
+        $g = ['Einwilligungen (E-Mail, SMS, Erinnerungen)' => self::einwilligungen(), 'Telefon und E-Mail' => $aus('aufnahmelang', ['baszr34t', 'b78s7d2c']), 'Anschrift' => $aus('privat', ['strasse', 'plz', 'ort']),
+            'Notfallkontakt' => $aus('aufnahmelang', ['notfallname', 'notfalltel']), 'Beruf' => $aus('aufnahmelang', ['beruf', 'berufstd', 'berufhaltung']),
+            'Erkrankungen und Operationen' => $aus('aufnahmelang', ['erkr', 'erkrw', 'op', 'opw']), 'Medikamente' => $aus('aufnahmelang', ['med', 'medw']), 'Allergien' => $aus('aufnahmelang', ['all', 'allw']),
+            'Schwangerschaft' => $aus('aufnahmelang', ['schw']), 'Rauchen' => [['id' => 'rauchen', 'typ' => 'rauchen']], 'Größe und Gewicht' => [['id' => 'koerper', 'typ' => 'koerper']],
+            'Unterschrift' => $aus('aufnahmelang', ['unterschrift'])];
+        $o = [];
+        foreach ($g as $name => $liste) if ($liste) $o[] = ['name' => $name, 'bausteine' => $liste];
+        return $o;
+    }
+
     /** @return array<string, array{titel:string, kurz:string, aktiv:bool, einleitung:string, bausteine:list<array>, wertung:array}> */
     public static function alle(): array {
         return self::eingebaut() + self::dateien();
@@ -33,7 +60,7 @@ final class Muster {
 
     private static function eingebaut(): array {
         return [
-            'aufnahme' => ['titel' => 'Aufnahmebogen', 'kurz' => 'Für neue Patientinnen und Patienten, etwa 10 Minuten', 'aktiv' => true, 'kuerzel' => 'ANAM',
+            'aufnahme' => ['titel' => 'Aufnahmebogen', 'kurz' => 'Für neue Patientinnen und Patienten, etwa 10 Minuten', 'aktiv' => true, 'kuerzel' => 'ANAM', 'versicherung' => 'gesetzlich',
                 'einleitung' => "Herzlich willkommen in unserer Praxis!\n\nDamit wir uns gut auf Ihren Besuch vorbereiten können, bitten wir Sie um einige Angaben zu Ihrer Gesundheit. Fragen, die Sie nicht beantworten möchten, können Sie überspringen.",
                 'wertung' => ['aktiv' => false, 'stufen' => []],
                 'bausteine' => [
@@ -45,20 +72,23 @@ final class Muster {
                     ['id' => 'op', 'typ' => 'janein', 'frage' => 'Wurden Sie schon einmal operiert?', 'kurz' => 'OPs', 'akte' => false],
                     ['id' => 'opw', 'typ' => 'textlang', 'frage' => 'Welche Operationen (mit Jahr)?', 'wenn' => ['id' => 'op', 'wert' => 'ja'], 'kurz' => 'OPs'],
                     ['id' => 'med', 'typ' => 'janein', 'frage' => 'Nehmen Sie regelmäßig Medikamente ein?', 'pflicht' => true, 'kurz' => 'Dauermedikation'],
-                    ['id' => 'medw', 'typ' => 'textlang', 'frage' => 'Welche Medikamente nehmen Sie ein?', 'hilfe' => 'Name, Stärke und wie oft, z. B. „Ramipril 5 mg, morgens 1“', 'wenn' => ['id' => 'med', 'wert' => 'ja'], 'kurz' => 'Medikation'],
-                    ['id' => 'all', 'typ' => 'janein', 'frage' => 'Haben Sie Allergien oder Unverträglichkeiten?', 'pflicht' => true, 'kurz' => 'Allergien'],
-                    ['id' => 'allw', 'typ' => 'text', 'frage' => 'Welche Allergien oder Unverträglichkeiten?', 'hilfe' => 'Auch Medikamente, Pflaster, Latex', 'wenn' => ['id' => 'all', 'wert' => 'ja'], 'kurz' => 'Allergien'],
-                    ['id' => 'blut', 'typ' => 'janein', 'frage' => 'Nehmen Sie blutverdünnende Medikamente ein?', 'kurz' => 'Antikoagulation'],
+                    ['id' => 'medw', 'typ' => 'textlang', 'frage' => 'Welche Medikamente nehmen Sie ein?', 'hilfe' => 'Name, Stärke und wie oft, z. B. „Ramipril 5 mg, morgens 1“', 'wenn' => ['id' => 'med', 'wert' => 'ja'], 'kurz' => 'Medikation', 'arzt' => 'blutverduenner'],
+                    ['id' => 'all', 'typ' => 'janein', 'frage' => 'Haben Sie Allergien oder Unverträglichkeiten?', 'pflicht' => true, 'kurz' => 'Allergien', 'arzt' => 'allergie'],
+                    ['id' => 'allw', 'typ' => 'text', 'frage' => 'Welche Allergien oder Unverträglichkeiten?', 'hilfe' => 'Auch Medikamente, Pflaster, Latex', 'wenn' => ['id' => 'all', 'wert' => 'ja'], 'kurz' => 'Allergien', 'arzt' => 'allergie'],
+                    ['id' => 'blut', 'typ' => 'janein', 'frage' => 'Nehmen Sie blutverdünnende Medikamente ein?', 'kurz' => 'Antikoagulation', 'arzt' => 'hinweis'],
                     ['id' => 'rauch', 'typ' => 'auswahl', 'frage' => 'Rauchen Sie?', 'kurz' => 'Raucher', 'optionen' => self::wahl(['Nein, nie', 'Früher', 'Ja'])],
                     ['id' => 'groesse', 'typ' => 'zahl', 'frage' => 'Wie groß sind Sie?', 'einheit' => 'cm', 'min' => 50, 'max' => 250, 'kurz' => 'Größe', 't2med' => 'groesse'],
                     ['id' => 'gewicht', 'typ' => 'zahl', 'frage' => 'Wie viel wiegen Sie?', 'einheit' => 'kg', 'min' => 2, 'max' => 400, 'kurz' => 'Gewicht', 't2med' => 'gewicht'],
                     ['id' => 'bmi', 'typ' => 'ergebnis', 'frage' => 'BMI', 'rechnung' => 'bmi', 'groesse' => 'groesse', 'gewicht' => 'gewicht',
                         'stufen' => [['ab' => 0, 'text' => 'Untergewicht'], ['ab' => 18.5, 'text' => 'Normalgewicht'], ['ab' => 25, 'text' => 'Übergewicht'], ['ab' => 30, 'text' => 'Adipositas']]],
-                    ['id' => 'schw', 'typ' => 'auswahl', 'frage' => 'Sind Sie schwanger oder könnten Sie schwanger sein?', 'kurz' => 'Schwangerschaft', 'optionen' => self::wahl(['Nein', 'Ja', 'Unsicher']),
+                    ['id' => 'schw', 'typ' => 'auswahl', 'frage' => 'Sind Sie schwanger oder könnten Sie schwanger sein?', 'kurz' => 'Schwangerschaft', 'arzt' => 'hinweis',
+                        'optionen' => [['text' => 'Nein', 'punkte' => 0], ['text' => 'Ja', 'punkte' => 0, 'arzt' => true], ['text' => 'Unsicher', 'punkte' => 0, 'arzt' => true]],
                         'nur' => ['geschlecht' => ['w', 'd'], 'alter_min' => 12, 'alter_max' => 55]],
                     ['id' => 'sonst', 'typ' => 'textlang', 'frage' => 'Möchten Sie uns noch etwas mitteilen?', 'kurz' => 'Sonstiges'],
                     ['id' => 'handy', 'typ' => 'telefon', 'frage' => 'Unter welcher Handynummer erreichen wir Sie?', 'hilfe' => 'Für Rückfragen und Terminerinnerungen', 'kurz' => 'Handy', 'akte' => false],
                     ['id' => 'mail', 'typ' => 'email', 'frage' => 'Ihre E-Mail-Adresse', 'kurz' => 'E-Mail', 'akte' => false],
+                    ...self::einwilligungen(),
+                    ['id' => 'unterschrift', 'typ' => 'unterschrift', 'frage' => 'Bitte bestätigen Sie Ihre Angaben mit Ihrer Unterschrift', 'pflicht' => true],
                 ]],
             'datenschutz' => ['titel' => 'Datenschutzerklärung', 'kurz' => 'Information nach DSGVO mit Einwilligungen und Unterschrift', 'aktiv' => true,
                 'einleitung' => "Bitte lesen Sie unsere Datenschutzinformation und bestätigen Sie mit Ihrer Unterschrift, dass Sie sie erhalten haben.",

@@ -12,6 +12,7 @@ namespace Praxisherz\Core;
  * - tasks/bereiche.json (vom Modul Aufgaben): bisherige Arbeitsplätze, Bereich je PC und Zahl der Aufgaben je Bereich – einmal übernommen
  *   (Kennungen bleiben, damit Pläne und Aufgaben passen), die Zahlen sperren das Löschen eines Bereichs mit Aufgaben.
  * - telefon/telefone.json (vom Modul Telefon): Telefone für die Auswahl und einmal die bisherige Zuordnung PC → Telefon.
+ * - fragebogen/pruefgeraete.json, signatur/pruefgeraete.json (von den Modulen): Geräte für „Daten prüfen“ (Tablets, Unterschriftenpads) für die Auswahl.
  * - telefon/pc-telefon.json (von hier): Telefon je PC; gilt im Modul Telefon, sobald es da ist.
  * Neue Bereiche bekommen Kennungen ab START_ID, damit sie nie mit noch nicht übernommenen aus Aufgaben zusammenfallen.
  */
@@ -147,8 +148,42 @@ final class Bereiche {
         if ($this->db->setting('bereiche.telefon_importiert') === '1') $this->telefonMelden();
     }
 
+    /** Module mit Geräten für „Daten prüfen“ und die Art ihrer Kennung (Tablet im Fragebogen, Unterschriftenpad in der Signatur). */
+    private const PRUEF_MODULE = ['fragebogen' => 'tablet', 'signatur' => 'pad'];
+    private const PRUEFGERAET = '/^(tablet|pad):[A-Za-z0-9_-]{1,40}$/D';
+
+    /** Geräte für „Daten prüfen“ laut den Modulen (<modul>/pruefgeraete.json). @return list<array{id:string,name:string}> */
+    public function pruefgeraete(): array {
+        $out = [];
+        foreach (self::PRUEF_MODULE as $modul => $art) foreach (array_slice((array)(self::lesen(self::ordner($modul) . '/pruefgeraete.json')['geraete'] ?? []), 0, 50) as $g) {
+            if (!is_array($g) || !is_string($g['id'] ?? null) || !str_starts_with($g['id'], $art . ':') || !preg_match(self::PRUEFGERAET, $g['id']) || ($n = self::name($g['name'] ?? '')) === '') continue;
+            $out[] = ['id' => $g['id'], 'name' => $n];
+        }
+        return $out;
+    }
+
+    /** Gerät für „Daten prüfen“ je PC. @return array<string,string> */
+    public function pruefgeraetJePc(): array {
+        $d = json_decode((string)($this->db->setting('bereiche.pruefgeraet') ?? '[]'), true);
+        return array_filter(is_array($d) ? $d : [], fn($g, $pc) => preg_match(self::PC, (string)$pc) === 1 && is_string($g) && preg_match(self::PRUEFGERAET, $g) === 1, ARRAY_FILTER_USE_BOTH);
+    }
+
+    /** Auswahl „Daten prüfen an“ des Reiters „PCs“ ('' = keines). @param list<string> $pcs bekannte PCs @param array<string,string> $wahl */
+    public function pruefgeraetSetzen(array $pcs, array $wahl): void {
+        $da = array_column($this->pruefgeraete(), 'id');
+        $je = $this->pruefgeraetJePc();
+        foreach ($pcs as $pc) {
+            $g = (string)($wahl[$pc] ?? '');
+            if ($g === '') { unset($je[$pc]); continue; }
+            if (!in_array($g, $da, true) && ($je[$pc] ?? '') !== $g) throw new \InvalidArgumentException('Unbekanntes Gerät für „Daten prüfen“.');
+            $je[$pc] = $g;
+        }
+        $this->db->store('bereiche.pruefgeraet', (string)json_encode((object)$je));
+    }
+
     /** Ein PC wurde entfernt: seine Zuordnung geht mit. */
     public function pcEntfernt(string $id): void {
+        if (isset($this->pruefgeraetJePc()[$id])) $this->pruefgeraetSetzen([$id], [$id => '']);
         if (in_array($id, $this->ohneAnrufer(), true)) $this->anruferSetzen([$id], [$id]);
         $pc = $this->zuordnung();
         if (!isset($pc[$id])) return;
@@ -225,9 +260,11 @@ final class Bereiche {
      * Bereich und Telefon des PCs. @return array<string,mixed>
      */
     public function kopf(?string $pc): array {
-        if (!$this->gesetzt()) return [];
+        // Das Gerät für „Daten prüfen“ gilt auch ohne Liste der Bereiche.
+        $g = $pc !== null && ($id = $this->pruefgeraetJePc()[$pc] ?? '') !== '' ? ['pruefgeraet' => $id] : [];
+        if (!$this->gesetzt()) return $g;
         $z = $pc !== null ? ($this->zuordnung()[$pc] ?? null) : null;
         return ['bereiche' => $this->alle(), 'bereiche_uebernommen' => $this->db->setting('bereiche.importiert') === '1']
-            + ($z && $z['bereich'] > 0 ? ['bereich' => $z['bereich']] : []) + ($z && $z['telefon'] !== '' ? ['telefon' => $z['telefon']] : []);
+            + ($z && $z['bereich'] > 0 ? ['bereich' => $z['bereich']] : []) + ($z && $z['telefon'] !== '' ? ['telefon' => $z['telefon']] : []) + $g;
     }
 }

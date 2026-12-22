@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzPersonal\{Abschluss, Ansicht, BewerbungAnsicht, Bewerbungen, LehrAnsicht, Lehrpraxis, Luecken, Umplanen, Checklisten, Dienst, DienstAnsicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Unterschrift, Urlaub, UrlaubAnsicht, Werdegang, ZeitAnsicht, Zeiten, Zeugnis};
+use PraxisherzPersonal\{Abschluss, Ansicht, BewerbungAnsicht, Bewerbungen, HomepageAnsicht, Textvorlagen, Verdacht, LehrAnsicht, Lehrpraxis, Luecken, Umplanen, Checklisten, Dienst, DienstAnsicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Unterschrift, Urlaub, UrlaubAnsicht, Werdegang, ZeitAnsicht, Zeiten, Zeugnis};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -57,6 +57,12 @@ try {
     // Entwürfe der Arbeitszeugnisse ebenso (eigener Zweck).
     Zeugnis::$zu = static fn(string $t): string => $k->verschluesseln($t, 'zeugnis');
     Zeugnis::$auf = static fn(string $t): string => $k->entschluesseln($t, 'zeugnis');
+    $mailWeg = static fn(): ?callable => $k->nachrichtenBereit()['mail'] ? static fn(string $an, string $b, string $t) => $k->mailSenden($an, $b, $t) : null;
+    // Bewerbungen von der Homepage übernehmen (Stellen und Lehrpraxis), mit Eingangsbestätigung
+    $einsammeln = static function () use ($k, $mailWeg): void {
+        try { Bewerbungen::einsammeln($mailWeg(), $k->praxis()['name'] ?: Speicher::einstellung('praxis_name', '')); }
+        catch (\Throwable $e) { error_log('personal: Bewerbungen: ' . get_class($e)); }
+    };
     $personen = $k->personen();
     // E-Mail-Adresse und Handynummer kommen aus dem Benutzerkonto (Mein Konto); verknüpfte Akten ziehen nach.
     Personal::kontakte($personen);
@@ -86,6 +92,7 @@ try {
         exit;
     };
     if ($rel === '/hinweise') {
+        if ($r['bewerbungen'] || $r['akte']) $einsammeln();
         // Für die Karte „Mein Überblick“ auf der Startseite der Basis (docs/MODUL-SCHNITTSTELLE.md); nur lesend.
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
         if ($r['akte']) Ansicht::$melden = $gemerkt();
@@ -341,6 +348,10 @@ try {
         $ma = (int)($_POST['ma'] ?? 0);
         $akte = static fn(int $wen, string $reiter): string => $base . '/team?id=' . $wen . '&reiter=' . $reiter;
         try {
+            $hpu = $base . '/team?ansicht=homepage';
+            // „Als Vorlage behalten“ im selben Formular: Name eingetragen oder Knopf gedrückt
+            $behalten = static fn(string $gruppe): string => ($_POST['behalten'] ?? '') === '1' || trim(is_string($_POST['vorlage_name'] ?? null) ? $_POST['vorlage_name'] : '') !== ''
+                ? ' Als Vorlage „' . Textvorlagen::behalten($gruppe, $_POST['vorlage_name'] ?? '', $_POST) . '“ behalten.' : '';
             $zahl = static fn(string $feld): int => is_string($_POST[$feld] ?? null) && ctype_digit($_POST[$feld]) ? (int)$_POST[$feld] : 0;
             $weg = static function (string $ziel, int $eintrag): never {
                 [$z, $anker] = array_pad(explode('#', preg_replace('/([?&])(ok|fehler|s|info|si|weg|rueck)=[^&#]*&?/', '$1', $ziel) ?? $ziel, 2), 2, '');
@@ -874,7 +885,7 @@ try {
                 case 'bewerbung-notiz':
                 case 'bewerbung-loeschen':
                 case 'bewerbung-dok-loeschen':
-                case 'bw-mails':
+                case 'stelle-online':
                     // Stellen und Bewerbungen (Team → Bewerbungen)
                     $darf($r['bewerbungen']);
                     $bwu = $base . '/team?ansicht=bewerbungen';
@@ -882,14 +893,18 @@ try {
                     try {
                         switch ($aktion) {
                             case 'stelle':
+                                $vl = $behalten('stelle');   // zuerst: scheitert der Name der Vorlage, entsteht keine zweite Stelle beim neuen Versuch
                                 $sid = Bewerbungen::stelleSpeichern($id, $_POST);
-                                pe_weiter($bwu . '&st=' . $sid, '', '', 'Stelle gespeichert.');
+                                pe_weiter($hpu . '&w=s' . $sid, '', '', 'Stelle gespeichert.' . $vl);
+                            case 'stelle-online':
+                                Bewerbungen::stelleOnline($id, ($_POST['an'] ?? '') === '1');
+                                pe_weiter($hier, '', '', ($_POST['an'] ?? '') === '1' ? 'Die Stelle steht auf der Homepage.' : 'Die Stelle steht nicht mehr auf der Homepage.');
                             case 'stelle-archiv':
                                 Bewerbungen::stelleArchiv($id, ($_POST['archiv'] ?? '') === '1');
-                                pe_weiter($bwu, '', '', ($_POST['archiv'] ?? '') === '1' ? 'Stelle im Archiv.' : 'Stelle wieder offen.');
+                                pe_weiter($hpu, '', '', ($_POST['archiv'] ?? '') === '1' ? 'Stelle im Archiv.' : 'Stelle wieder offen.');
                             case 'stelle-loeschen':
                                 Bewerbungen::stelleLoeschen($id);
-                                pe_weiter($bwu, '', '', 'Stelle gelöscht.');
+                                pe_weiter($hpu, '', '', 'Stelle gelöscht.');
                             case 'bewerbung-neu':
                                 $neuB = Bewerbungen::anlegen($_POST, $wer, (string)($_POST['quelle'] ?? 'email'));
                                 pe_weiter($bwu . '&b=' . $neuB, '', '', 'Bewerbung eingetragen. Die Unterlagen hier als PDF ablegen.');
@@ -909,16 +924,47 @@ try {
                             case 'bewerbung-dok-loeschen':
                                 Bewerbungen::dateiLoeschen($id);
                                 pe_weiter($bwu . '&b=' . $bid, '', '', 'Dokument gelöscht.');
-                            case 'bw-mails':
-                                Bewerbungen::vorlagenSpeichern($_POST);
-                                Speicher::einstellen('bw_auto_eingang', ($_POST['auto'] ?? '') === '1' ? '1' : '0');
-                                pe_weiter($bwu . '#bw-mails', '', '', 'E-Mail-Vorlagen gespeichert.');
                         }
                     } catch (InvalidArgumentException | RuntimeException $e) {
-                        $zurueck = match ($aktion) { 'stelle' => $bwu . '&st=' . ($id > 0 ? $id : 'neu'), 'bewerbung-neu' => $bwu . '&bneu=1', 'bw-mails' => $bwu . '#bw-mails', default => $bwu . ($bid > 0 ? '&b=' . $bid : '') };
+                        $zurueck = match ($aktion) { 'stelle', 'stelle-archiv', 'stelle-loeschen', 'stelle-online' => $hpu . '&w=' . ($id > 0 ? 's' . $id : 'neu'), 'bewerbung-neu' => $bwu . '&bneu=1', default => $bwu . ($bid > 0 ? '&b=' . $bid : '') };
                         pe_weiter($zurueck, '', $e->getMessage());
                     }
                     break;
+                case 'hp-platz':
+                case 'hp-platz-an':
+                    // Lehrplätze auf der Homepage (Team → Homepage)
+                    $darf($r['akte']);
+                    $art = is_string($_POST[$aktion === 'hp-platz' ? 'platz' : 'id'] ?? null) ? $_POST[$aktion === 'hp-platz' ? 'platz' : 'id'] : '';
+                    if ($aktion === 'hp-platz-an') {
+                        Lehrpraxis::platzAn($art, ($_POST['an'] ?? '') === '1');
+                        pe_weiter($hier, '', '', Lehrpraxis::ARTEN[$art] . (($_POST['an'] ?? '') === '1' ? ' steht auf der Homepage.' : ' steht nicht mehr auf der Homepage.'));
+                    }
+                    $vl = $behalten('lehre');   // zuerst: Fehlt der Name der Vorlage, ist auch der Text noch nicht gespeichert
+                    Lehrpraxis::platzSpeichern($art, $_POST);
+                    pe_weiter($hier, '', '', 'Text gespeichert.' . $vl);
+                case 'hp-mail':
+                    $mail = is_string($_POST['mail'] ?? null) ? $_POST['mail'] : '';
+                    $recht = Textvorlagen::recht('mail:' . $mail);
+                    $darf($recht !== '' && $r[$recht]);
+                    $vl = $behalten('mail:' . $mail);
+                    if ($mail === 'lehr_zusage') Lehrpraxis::zusageVorlageSpeichern($_POST['betreff'] ?? '', $_POST['text'] ?? '');
+                    elseif ($mail === 'lehr_eingang') Lehrpraxis::eingangVorlageSpeichern($_POST['betreff'] ?? '', $_POST['text'] ?? '');
+                    else Bewerbungen::mailSpeichern($mail, $_POST['betreff'] ?? '', $_POST['text'] ?? '');
+                    if ($mail === 'eingang' || $mail === 'lehr_eingang') Speicher::einstellen($mail === 'eingang' ? 'bw_auto_eingang' : 'lehr_auto_eingang', ($_POST['auto'] ?? '') === '1' ? '1' : '0');
+                    pe_weiter($hier, '', '', 'E-Mail gespeichert.' . $vl);
+                case 'hp-vorlage-name':
+                case 'hp-vorlage-weg':
+                    $recht = Textvorlagen::recht(Textvorlagen::gruppe($id));
+                    if ($recht === '') throw new InvalidArgumentException('Diese Vorlage gibt es nicht mehr.');
+                    $darf($r[$recht]);
+                    if ($aktion === 'hp-vorlage-weg') Textvorlagen::loeschen($id); else Textvorlagen::umbenennen($id, $_POST['name'] ?? '');
+                    pe_weiter($hier, '', '', $aktion === 'hp-vorlage-weg' ? 'Vorlage gelöscht.' : 'Vorlage umbenannt.');
+                case 'verdacht-echt':
+                case 'verdacht-weg':
+                    $v = Verdacht::eintrag($id) ?? throw new InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
+                    $darf($r[$v['platz'] !== '' ? 'akte' : 'bewerbungen']);
+                    if ($aktion === 'verdacht-echt') Verdacht::echt($id, $mailWeg(), $k->praxis()['name']); else Verdacht::loeschen($id);
+                    pe_weiter($hier, '', '', $aktion === 'verdacht-echt' ? 'Bewerbung übernommen.' : 'Bewerbung gelöscht.');
                 case 'pad-unterschrift':
                     // Erklärung zu Schweigepflicht und Datenschutz am Pad (Modul Signatur); das PDF kommt von dort in die Akte zurück.
                     $darf($r['akte']);
@@ -944,6 +990,8 @@ try {
                     $jahr = is_string($_POST['ab'] ?? null) && preg_match('/^20[0-9]{2}-(0[1-9]|1[0-2])$/D', $_POST['ab']) ? '&ab=' . $_POST['ab'] : '';
                     $lehr = $base . '/team?ansicht=lehrpraxis' . $jahr . (($_POST['archiv'] ?? '') === '1' ? '&archiv=1' : '');
                     $zur = static fn(int $wen, string $anker = 'lp-person'): string => $lehr . ($wen > 0 ? '&p=' . $wen : '') . '#' . $anker;
+                    // Sperren und Höchstzahl auch auf der Seite „Homepage“ (Reiter Wochen): dorthin zurück
+                    if (is_string($_POST['heim'] ?? null) && isset(Lehrpraxis::ARTEN[$_POST['heim']])) $lehr = $hpu . '&w=' . $_POST['heim'] . '&r=wochen';
                     try {
                         switch ($aktion) {
                             case 'lehr-person':
@@ -992,6 +1040,7 @@ try {
                                     Lehrpraxis::zusageVorlageSpeichern($_POST['betreff'] ?? '', $_POST['text'] ?? '');
                                     pe_weiter($lehr . '&zusage=' . $id . '#lp-zusage', 'lehr-vorlage');
                                 }
+                                if (str_contains(($_POST['betreff'] ?? '') . ($_POST['text'] ?? ''), Lehrpraxis::ZEITRAUM_FEHLT)) pe_weiter($lehr . '&p=' . $id . '&zusage=' . $id . '#lp-zusage', '', 'Nicht verschickt: Bitte zuerst den Zeitraum eintragen.');
                                 if ($pn['email'] === '') throw new InvalidArgumentException('Für diese Person ist keine E-Mail-Adresse eingetragen.');
                                 if (!$k->nachrichtenBereit()['mail']) throw new InvalidArgumentException('Der E-Mail-Versand ist nicht eingerichtet (Einrichtung → Verbindungen → E-Mail).');
                                 $k->mailSenden((string)$pn['email'], is_string($_POST['betreff'] ?? null) ? trim($_POST['betreff']) : '', is_string($_POST['text'] ?? null) ? trim(str_replace("\r", '', $_POST['text'])) : '');
@@ -1028,10 +1077,7 @@ try {
         if (LehrAnsicht::$praxis !== '' && Speicher::einstellung('praxis_name', '') !== LehrAnsicht::$praxis) Speicher::einstellen('praxis_name', LehrAnsicht::$praxis);
         BewerbungAnsicht::$mailBereit = LehrAnsicht::$mailBereit;
         BewerbungAnsicht::$praxis = LehrAnsicht::$praxis;
-        if ($r['bewerbungen']) {
-            try { Bewerbungen::einsammeln(LehrAnsicht::$mailBereit ? static fn(string $an, string $b, string $t) => $k->mailSenden($an, $b, $t) : null, LehrAnsicht::$praxis); }
-            catch (\Throwable $e) { error_log('personal: Bewerbungen: ' . get_class($e)); }
-        }
+        if ($r['bewerbungen'] || $r['akte']) $einsammeln();
     }
     if ($rel === '/einstellungen') {
         Ansicht::$mailBereit = $k->nachrichtenBereit()['mail'];

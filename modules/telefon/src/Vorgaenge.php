@@ -154,7 +154,7 @@ final class Vorgaenge {
      * diese Funktion dort bereit. Liefert die Zahl der übernommenen Anfragen.
      */
     public static function einsammeln(): int {
-        $n = 0;
+        $n = self::vomBand();
         foreach ([self::$austauschHomepage, self::$austauschDokumente] as $ax) $n += self::einsammelnAus($ax);
         if (@is_dir(self::$austauschDokumente) && !is_link(self::$austauschDokumente)) { self::zustellfehler(self::$austauschDokumente); self::zurueckgenommen(self::$austauschDokumente); }
         return $n;
@@ -181,6 +181,276 @@ final class Vorgaenge {
         }
         return $n;
     }
+
+    // ---- Anrufbeantworter: Anliegen gleich zeigen, Text später ergänzen (Wunsch des Nutzers 22.12.2026) ---------------------------------
+    /** So lange darf die Umwandlung dauern (Sekunden), danach heißt sie „verzögert“, und Admins bekommen einen Hinweis. */
+    public const UMWANDLUNG_FRIST = 900;
+    /** Zusammen kürzere Aufnahmen (Sekunden) gelten als „ohne Ton“: gleich wieder aufgelegt. */
+    private const OHNE_TON = 0.5;
+    /** So lange unverändert (Sekunden) in spool/recording: hängen geblieben (Anlage abgebrochen, Server neu gestartet); gleich in lib/kzf_anpassung.py. */
+    public const AUFNAHME_HAENGT = 1800;
+    /** So lange (Sekunden) darf die call.json fehlen oder unlesbar sein, bevor sie aus den Aufnahmen neu entsteht. */
+    private const UNLESBAR = 300;
+    private const ANRUF_ID = '/^\d{8}_\d{6}_\d{6}$/D';
+
+    private static function spoolOrdner(): string { return Anlage::$data . '/kienzlefon/spool'; }
+    private static function textOrdner(): string { return self::ordner() . '/text'; }
+
+    /**
+     * Anrufe vom Band übernehmen, ohne auf die Umwandlung zu warten. Der Anrufbeantworter legt jeden Anruf nach spool/queue; daraus wird sofort ein
+     * Anliegen mit derselben Kennung (Stand umwandlung = folgt). Den Text schreibt der Worker nach vorgaenge/text/ (lib/kzf_anpassung.py,
+     * text_getrennt); hier kommt er in dasselbe Anliegen, wo immer es inzwischen liegt – Stand, Zuordnung, Kommentare und Handangaben bleiben.
+     * Marken im Ordner des Anrufs wandern mit ihm durch den Spool: „angezeigt“ = es gab schon ein Anliegen (kommt nie ein zweites Mal),
+     * „geloescht“ = endgültig gelöscht, während die Umwandlung lief. Bleibt ein Anruf in spool/recording hängen, zählt er nach AUFNAHME_HAENGT wie wartend.
+     * Hat sich an den Ordnern nichts geändert, bleibt es bei sechs Abfragen der Änderungszeit. Fehler stören nie die Seite. Liefert die Zahl der neuen Anliegen.
+     */
+    private static function vomBand(): int {
+        $merk = Anlage::$data . '/kienzlefon/vom-band.json';
+        $ordner = [...array_map(fn($s) => self::spoolOrdner() . '/' . $s, ['recording', 'queue', 'processing', 'ready', 'error']), self::textOrdner()];
+        $zeiten = static function () use ($ordner): array {
+            foreach ($ordner as $o) clearstatcache(true, $o);
+            return array_map(static fn(string $o): int => (int)@filemtime($o), $ordner);
+        };
+        $ist = $zeiten();
+        if (max($ist) === 0 || !is_file(self::oeffentlich())) return 0;
+        $alt = json_decode((string)@file_get_contents($merk), true);
+        // Änderungszeiten sind nur auf die Sekunde genau: erst merken, wenn die letzte Änderung sicher vor dem letzten Durchgang lag
+        if (is_array($alt) && ($alt['ist'] ?? null) === $ist && max($ist) < (int)($alt['zeit'] ?? 0) - 1 && (($alt['wieder'] ?? 0) === 0 || time() < $alt['wieder'])) return 0;
+        try {
+            return self::gesperrt(static function () use ($merk, $zeiten): int {
+                $zeit = time();
+                $ist = $zeiten();
+                $offen = false;          // noch nicht entschieden (der Worker schiebt gerade): beim nächsten Mal wieder nachsehen
+                $n = 0;
+                foreach (glob(self::textOrdner() . '/*.json.enc') ?: [] as $f) {
+                    try { $n += self::textErgaenzen($f); } catch (\Throwable $e) { $offen = true; error_log('telefon: Text vom Band: ' . get_class($e)); }     // z. B. Platte voll: der Text bleibt liegen
+                }
+                foreach (['queue', 'processing'] as $s) foreach (@scandir(self::spoolOrdner() . '/' . $s) ?: [] as $id) {
+                    if (!preg_match(self::ANRUF_ID, $id)) continue;
+                    try { $n += self::vorlaeufig($id, self::spoolOrdner() . "/$s/$id", $offen); } catch (\Throwable $e) { $offen = true; error_log('telefon: Anruf vom Band: ' . get_class($e)); }
+                }
+                $wieder = 0;
+                foreach (@scandir(self::spoolOrdner() . '/recording') ?: [] as $id) {
+                    $d = self::spoolOrdner() . "/recording/$id";
+                    if (!preg_match(self::ANRUF_ID, $id) || is_file("$d/angezeigt")) continue;
+                    if (!self::haengt($d)) { $wieder = min($wieder ?: PHP_INT_MAX, (int)@filemtime($d) + self::AUFNAHME_HAENGT); continue; }
+                    try { $n += self::vorlaeufig($id, $d, $offen); } catch (\Throwable $e) { $offen = true; error_log('telefon: Anruf vom Band: ' . get_class($e)); }
+                }
+                self::ohneText($offen);
+                foreach (glob(self::spoolOrdner() . '/{ready,error}/*/geloescht', GLOB_BRACE) ?: [] as $f) self::aufnahmenLoeschen(basename(dirname($f)));
+                Anlage::atomar($merk, (string)json_encode(['zeit' => $zeit, 'ist' => $offen ? [] : $ist, 'wieder' => $wieder]), 0600);
+                return $n;
+            });
+        } catch (\Throwable $e) {
+            error_log('telefon: Anrufe vom Band: ' . get_class($e));
+            return 0;
+        }
+    }
+
+    /** Vorläufiges Anliegen zu einem Anruf, der noch auf die Umwandlung wartet: Art aus dem Telefonmenü, Nummer, Zeit und Aufnahmen. */
+    private static function vorlaeufig(string $id, string $d, bool &$offen): int {
+        if (is_link($d) || is_file("$d/angezeigt")) return 0;
+        if (self::ort($id) !== null) { self::marke($id, 'angezeigt'); return 0; }
+        $r = json_decode((string)@file_get_contents("$d/call.json"), true);
+        if (!is_array($r) || !is_array($r['_kienzlefon'] ?? null)) {
+            if (time() - self::anrufZeit($id) < self::UNLESBAR) { $offen = true; return 0; }
+            $r = self::neuBeschreiben($id, $d);
+        }
+        if (($r['typ'] ?? '') === 'kienzlefon_error' || self::ohneTon($d, $r)) return 0;
+        // Im Gespräch mit der KI steht der Text schon an der Aufnahme
+        foreach ((array)($r['_kienzlefon']['audio'] ?? []) as $a) {
+            if (!is_array($a) || ($a['status'] ?? '') !== 'transcribed' || isset($a['anliegen_id']) || isset($a['index']) || !is_string($a['transkript'] ?? null)) continue;
+            if (array_key_exists((string)($a['feld'] ?? ''), $r)) $r[(string)$a['feld']] = $a['transkript'];
+        }
+        $zeit = (string)($r['_kienzlefon']['erstellt_am'] ?? '') ?: date('c');
+        self::ablegen(null, $id, ['typ' => (string)($r['typ'] ?? ''), 'received_at' => $zeit, 'payload' => $r],
+            ['umwandlung' => 'folgt'] + (($r['_kienzlefon']['abschluss'] ?? '') === 'ki_notfall' ? ['dringend' => true] : []));
+        self::marke($id, 'angezeigt');
+        return 1;
+    }
+
+    /** Aufnahme abgebrochen (Anlage oder Server gestoppt): seit AUFNAHME_HAENGT hat sich am Ordner des Anrufs nichts getan. */
+    private static function haengt(string $d): bool {
+        clearstatcache(true, $d);
+        return ($t = @filemtime($d)) !== false && time() - $t >= self::AUFNAHME_HAENGT;
+    }
+
+    /** call.json fehlt oder ist unlesbar (der Worker bricht daran ab): aus Kennung und Aufnahmen neu anlegen, ohne Nummer und Menüwahl. */
+    private static function neuBeschreiben(string $id, string $d): array {
+        $zeit = date('c', self::anrufZeit($id));
+        $audio = [];
+        foreach (glob("$d/audio/*.wav") ?: [] as $f) {
+            $name = basename($f, '.wav');
+            if (is_link($f) || !preg_match('/^[A-Za-z0-9_-]{1,76}$/D', $name)) continue;
+            $audio[] = ['feld' => $name === 'name' ? 'nachname' : (in_array($name, ['vorname', 'nachname', 'geburtsdatum'], true) ? $name : 'anliegen'), 'datei' => "audio/$name.wav", 'status' => 'recorded',
+                'transkript' => '', 'versuche' => 0, 'transkribieren' => filesize($f) > 44, 'datei_vorhanden' => filesize($f) > 44];
+        }
+        $r = ['typ' => 'sonstiges', 'id' => 'unbekannt', 'telefon' => 'unbekannt', 'zusammenfassung' => 'keine Zusammenfassung vorhanden', 'vorname' => '', 'nachname' => '', 'geburtsdatum' => '', 'anliegen' => '',
+            '_kienzlefon' => ['version' => '1.0', 'vorgang_id' => $id, 'erstellt_am' => $zeit, 'aktualisiert_am' => $zeit, 'ivr_kategorie' => '', 'status' => basename(dirname($d)), 'abschluss' => 'neu_beschrieben', 'audio' => $audio, 'errors' => []]];
+        self::schreiben("$d/call.json", (string)json_encode($r, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 0640);
+        return $r;
+    }
+
+    /** Gleich wieder aufgelegt: keine Aufnahme oder zusammen kürzer als OHNE_TON. Im Zweifel (technischer Fehler, Datei fehlt oder ist nicht lesbar) nein. */
+    public static function ohneTon(string $d, ?array $call = null): bool {
+        $call ??= json_decode((string)@file_get_contents("$d/call.json"), true);
+        if (!is_array($call) || ($call['_kienzlefon']['errors'] ?? []) !== []) return false;
+        $summe = 0.0;
+        foreach ((array)($call['_kienzlefon']['audio'] ?? []) as $a) {
+            if (!is_array($a) || ($a['status'] ?? '') === 'empty' || ($a['datei_vorhanden'] ?? true) === false) continue;
+            $f = "$d/audio/" . basename((string)($a['datei'] ?? ''));
+            $groesse = @filesize($f);
+            if ($groesse === false) return false;
+            if ($groesse <= 44) continue;
+            if ($groesse > 64000) return false;        // so groß ist jede Aufnahme länger; nichts weiter lesen
+            $w = Welle::lesen($f, 1);
+            if ($w === null) return false;
+            $summe += $w['dauer'];
+        }
+        return $summe < self::OHNE_TON;
+    }
+
+    private static function marke(string $id, string $name): bool {
+        for ($i = 0; $i < 3; $i++) if (($d = self::spool($id)) !== null) {
+            $alt = basename(dirname($d)) === 'recording' ? (int)@filemtime($d) : 0;
+            if (!@touch("$d/$name")) continue;      // der Worker kann den Ordner gerade verschieben
+            if ($alt > 0) @touch($d, $alt);         // er holt hängen gebliebene Aufnahmen nach diesem Alter ab
+            return true;
+        }
+        return false;
+    }
+
+    /** Text des Workers in sein Anliegen legen; ohne vorläufiges Anliegen ist es ein neues. 1 = neu. */
+    private static function textErgaenzen(string $f): int {
+        $id = substr(basename($f), 0, -strlen('.json.enc'));
+        if (!preg_match(self::ID, $id) || is_link($f) || filesize($f) > self::MAX_DATEI) { @unlink($f); return 0; }
+        $d = self::spool($id);
+        $ort = self::ort($id);
+        // Schon gelöscht oder nach dem Erledigen aufgeräumt: nicht wieder aufmachen
+        if ($d !== null && (is_file("$d/geloescht") || ($ort === null && is_file("$d/angezeigt")))) { @unlink($f); return 0; }
+        // Gleich wieder aufgelegt: wird auch über den Text kein Anliegen (steht schon als „Hat aufgelegt“ da)
+        if ($ort === null && $d !== null && self::ohneTon($d)) { @unlink($f); return 0; }
+        $ziel = self::pfad($id, $ort ?? 'offen');
+        $alt = $ort !== null ? (int)filemtime($ziel) : 0;
+        chmod($f, 0600);
+        // Erst der Stand, dann der Text: Bricht es dazwischen ab, liegt der Text noch da und kommt beim nächsten Mal
+        if ($ort !== null && ($s = self::stand($id, $ort))['umwandlung'] !== null) self::standSchreiben($id, $ort, ['umwandlung' => null] + $s);
+        if (!rename($f, $ziel)) throw new \RuntimeException('Der Text ließ sich nicht übernehmen.');
+        if ($ort === null) { self::marke($id, 'angezeigt'); return 1; }
+        if ($ort !== 'offen') touch($ziel, $alt); else touch($ziel);       // die Löschfrist erledigter Anliegen läuft weiter
+        return 0;
+    }
+
+    /**
+     * Wartende Anliegen, zu denen kein Text mehr kommt: Hat der Worker die Aufnahme als leer abgeschlossen, verschwindet das Anliegen, solange es
+     * niemand angefasst hat; sonst bleibt es mit „Aufnahme leer“. Leer ist sie nur, wenn der Worker es an jeder Aufnahme vermerkt hat.
+     */
+    private static function ohneText(bool &$offen): void {
+        foreach (array_keys(self::ORTE) as $ort) foreach (glob(self::ordner() . self::ORTE[$ort] . '/*.stand.json') ?: [] as $f) {
+            if (!str_contains((string)@file_get_contents($f), '"umwandlung":"folgt"')) continue;
+            $id = substr(basename($f), 0, -strlen('.stand.json'));
+            if (!preg_match(self::ANRUF_ID, $id) || !is_file(self::pfad($id, $ort))) continue;
+            $wo = self::spoolStand($id) ?? self::spoolStand($id);            // zweimal: Der Worker kann den Ordner gerade verschieben
+            if (in_array($wo, ['recording', 'queue', 'processing'], true)) continue;
+            if (is_file(self::textOrdner() . "/$id.json.enc")) { $offen = true; continue; }     // eben fertig geworden
+            $s = self::stand($id, $ort);
+            $leer = $wo === 'ready' && self::alleLeer($id);
+            if ($leer && self::unberuehrt($id, $ort, $s)) {
+                foreach (['.json.enc', '.stand.json'] as $e) @unlink(self::pfad($id, $ort, $e));
+                continue;
+            }
+            self::standSchreiben($id, $ort, ['umwandlung' => $leer ? 'leer' : 'fehler'] + $s);
+        }
+    }
+
+    private static function alleLeer(string $id): bool {
+        $r = json_decode((string)@file_get_contents(self::spoolOrdner() . "/ready/$id/call.json"), true);
+        if (!is_array($r['_kienzlefon']['audio'] ?? null)) return false;
+        foreach ($r['_kienzlefon']['audio'] as $a) if (($a['status'] ?? '') !== 'empty') return false;
+        return true;
+    }
+
+    /** War dies ein Anliegen vom Band, das von selbst verschwand, weil die Aufnahme leer war? */
+    public static function warLeer(string $id): bool {
+        return (bool)preg_match(self::ANRUF_ID, $id) && self::ort($id) === null && is_file(self::spoolOrdner() . "/ready/$id/angezeigt") && self::alleLeer($id);
+    }
+
+    /** Jemand bearbeitet gerade so ein Anliegen (es war auf dem Bildschirm noch offen): Es kommt mit „Aufnahme leer“ zurück, nichts Eingegebenes geht verloren. */
+    public static function leerZurueck(string $id): void {
+        self::gesperrt(static function () use ($id): void {
+            if (!self::warLeer($id)) return;
+            $r = json_decode((string)file_get_contents(self::spoolOrdner() . "/ready/$id/call.json"), true);
+            self::ablegen(null, $id, ['typ' => (string)($r['typ'] ?? ''), 'received_at' => (string)($r['_kienzlefon']['erstellt_am'] ?? ''), 'payload' => $r], ['umwandlung' => 'leer']);
+        });
+    }
+
+    /** Wo steht ein Anruf im Spool? In der Reihenfolge, in der er wandert. */
+    public static function spoolStand(string $id): ?string {
+        foreach (['recording', 'queue', 'processing', 'ready', 'error'] as $s) {
+            clearstatcache(true, self::spoolOrdner() . "/$s/$id");
+            if (is_dir(self::spoolOrdner() . "/$s/$id")) return $s;
+        }
+        return null;
+    }
+
+    private static function unberuehrt(string $id, string $ort, array $s): bool {
+        return $ort === 'offen' && $s['status'] === 'neu' && !$s['dringend'] && $s['wv'] === null && $s['patient'] === null && $s['hand'] === null && $s['akte'] === null && $s['antwort'] === null
+            && !($s['anrufe']['k'] ?? []) && !$s['anliegen'] && !is_file(self::pfad($id, $ort, '.kommentare')) && !isset(self::smsListe()[$id]);
+    }
+
+    /** Seit wann (Unixzeit) wartet die älteste Aufnahme schon zu lange auf die Umwandlung? 0 = alles in Ordnung. */
+    public static function umwandlungSteht(?int $jetzt = null): int {
+        $alt = 0;
+        foreach (['queue', 'processing'] as $s) foreach (@scandir(self::spoolOrdner() . '/' . $s) ?: [] as $id) {
+            if (!preg_match(self::ANRUF_ID, $id)) continue;
+            $t = self::anrufZeit($id);
+            if ($alt === 0 || $t < $alt) $alt = $t;
+            break;        // nach Kennung sortiert: der erste ist der älteste
+        }
+        foreach (@scandir(self::spoolOrdner() . '/recording') ?: [] as $id) {
+            if (!preg_match(self::ANRUF_ID, $id) || !self::haengt(self::spoolOrdner() . "/recording/$id")) continue;
+            if ($alt === 0 || self::anrufZeit($id) < $alt) $alt = self::anrufZeit($id);
+            break;
+        }
+        return $alt > 0 && ($jetzt ?? time()) - $alt > self::UMWANDLUNG_FRIST ? $alt : 0;
+    }
+
+    private static function anrufZeit(string $id): int { return (int)strtotime(substr($id, 0, 8) . 'T' . substr($id, 9, 6)); }
+
+    /** Umwandlung eines Anrufs vom Band: '' (fertig), folgt, verzoegert, leer, fehler oder ohne (ohne Whisper angenommen, nur Ton). */
+    public static function umwandlung(array $v, ?int $jetzt = null): string {
+        $u = (string)($v['stand']['umwandlung'] ?? '');
+        if ($u === 'folgt') return ($jetzt ?? time()) - self::anrufZeit((string)$v['id']) > self::UMWANDLUNG_FRIST ? 'verzoegert' : 'folgt';
+        if ($u !== '') return $u;
+        foreach (($v['typ'] ?? '') === 'kienzlefon_error' ? [] : (array)($v['daten']['_kienzlefon']['audio'] ?? []) as $a) if (is_array($a) && ($a['status'] ?? '') === 'error') return 'fehler';
+        $ohne = false;
+        $daten = (array)($v['daten'] ?? []);
+        array_walk_recursive($daten, static function ($t) use (&$ohne): void { $ohne = $ohne || $t === self::OHNE_TEXT; });
+        return $ohne ? 'ohne' : '';
+    }
+
+    /**
+     * Name und Art von Hand (nach dem Anhören), verschlüsselt im Stand (Zweck „vorgaenge-hand“): Sie gelten vor dem Menü und vor dem Text, auch wenn
+     * dieser erst später kommt. Beides leer hebt sie auf.
+     */
+    public static function handSetzen(\PraxisherzModul $k, string $id, string $art, string $name): void {
+        if (self::herkunft($id) !== 'anruf') throw new \InvalidArgumentException('Das geht nur bei einem Anruf vom Band.');
+        if ($art !== '' && !isset(self::HAND[$art])) throw new \InvalidArgumentException('Unbekannte Art.');
+        $name = mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f\s]+/u', ' ', $name)), 0, 120);
+        self::gesperrt(static function () use ($k, $id, $art, $name): void {
+            $ort = self::ortOderFehler($id);
+            self::standSchreiben($id, $ort, ['hand' => $art . $name === '' ? null : ['d' => $k->verschluesseln((string)json_encode(['art' => $art, 'name' => $name], JSON_UNESCAPED_UNICODE), 'vorgaenge-hand'), 'zeit' => time()]] + self::stand($id, $ort));
+        });
+        self::tat($k, $id, $art . $name === '' ? 'hat Name und Art zurückgesetzt' : 'hat eingetragen: ' . implode(', ', array_filter([$name, self::HAND[$art][1] ?? ''])));
+    }
+
+    /** @return array{art:string, name:string} */
+    public static function hand(\PraxisherzModul $k, array $stand): array {
+        $d = null;
+        if (is_string($stand['hand']['d'] ?? null)) try { $d = json_decode($k->entschluesseln($stand['hand']['d'], 'vorgaenge-hand'), true); } catch (\Throwable) { $d = null; }
+        return ['art' => isset(self::HAND[$d['art'] ?? '']) ? (string)$d['art'] : '', 'name' => is_string($d['name'] ?? null) ? $d['name'] : ''];
+    }
+
     private static function oeffentlich(): string { return Anlage::$data . '/kienzlefon/telepraxis-public.pem'; }
     private static function geheim(): string { return Anlage::$data . '/vorgaenge-schluessel'; }
 
@@ -249,7 +519,10 @@ final class Vorgaenge {
             'anrufe' => is_array($d['anrufe']['k'] ?? null) ? ['k' => array_filter($d['anrufe']['k'], 'is_int'), 'leer' => ($d['anrufe']['leer'] ?? false) === true, 'gespraech' => (int)($d['anrufe']['gespraech'] ?? 0)] : null,
             'selbst' => is_array($d['selbst'] ?? null) && is_string($d['selbst']['art'] ?? null) ? $d['selbst'] : null,
             // zuletzt verschickte SMS oder E-Mail, solange sie sich zurücknehmen lässt (zuruecknehmen): job, art, von, zeit, ab … und vor = Stand vor dem Erledigen
-            'rueck' => is_array($d['rueck'] ?? null) && is_string($d['rueck']['job'] ?? null) ? $d['rueck'] : null];
+            'rueck' => is_array($d['rueck'] ?? null) && is_string($d['rueck']['job'] ?? null) ? $d['rueck'] : null,
+            // Anruf vom Band: folgt = Text kommt noch, leer = nichts darauf, fehler = kein Text zu bekommen; hand = Name und Art von Hand (verschlüsselt)
+            'umwandlung' => in_array($d['umwandlung'] ?? null, ['folgt', 'leer', 'fehler'], true) ? $d['umwandlung'] : null,
+            'hand' => is_string($d['hand']['d'] ?? null) ? $d['hand'] : null];
     }
 
     /** Reiter eines offenen Anliegens: der Bearbeitungsstand; eine liegen gebliebene Antwort des Arztes steht für alle unter „Neu“ (Rueckfragen). */
@@ -306,14 +579,15 @@ final class Vorgaenge {
 
     /** Von Hand gewählter Patient des Anliegens (Eintrag aus dem Telefonbuch) oder null. */
     public static function gewaehlt(\PraxisherzModul $k, array $v): ?array {
+        $nummer = self::gewaehlteNummer($k, $v);
+        return $nummer !== '' ? Verzeichnis::nachPatientennummer($nummer) : null;
+    }
+
+    /** Patientennummer der Wahl, auch wenn das Verzeichnis sie gerade nicht (mehr) kennt; '' = niemand gewählt. */
+    public static function gewaehlteNummer(\PraxisherzModul $k, array $v): string {
         $n = $v['stand']['patient']['n'] ?? null;
-        if (!is_string($n) || $n === '') return null;
-        try {
-            $nummer = $k->entschluesseln($n, 'vorgaenge-patient');
-        } catch (\Throwable) {
-            return null;
-        }
-        return Verzeichnis::nachPatientennummer($nummer);
+        if (!is_string($n) || $n === '') return '';
+        try { return $k->entschluesseln($n, 'vorgaenge-patient'); } catch (\Throwable) { return ''; }
     }
 
     /**
@@ -466,7 +740,7 @@ final class Vorgaenge {
             if ($p === null && $telefonbuch) {
                 // Suche im Verzeichnis nur, wenn sich Anliegen, Kommentare (KI-Text) oder Verzeichnis geändert haben; gemerkt wird nur die Kennung des Eintrags
                 $id = (string)$v['id'];
-                $schl = substr(hash('sha256', implode('|', ['1', $id, (int)($v['geaendert'] ?? 0), (int)@filemtime(self::pfad($id, (string)($v['ort'] ?? 'offen'), '.kommentare')), count((array)($v['kommentare'] ?? [])), $verz])), 0, 24);
+                $schl = substr(hash('sha256', implode('|', ['1', $id, (int)($v['geaendert'] ?? 0), (int)@filemtime(self::pfad($id, (string)($v['ort'] ?? 'offen'), '.kommentare')), count((array)($v['kommentare'] ?? [])), $verz, (string)($v['stand']['umwandlung'] ?? ''), (string)($v['stand']['hand']['d'] ?? '')])), 0, 24);
                 $alt = $merk[$id] ?? null;
                 if ($verz !== '' && is_array($alt) && ($alt[0] ?? '') === $schl && is_int($alt[1] ?? null)) $p = $alt[1] > 0 ? Verzeichnis::eintrag($alt[1]) : null;
                 else {
@@ -537,6 +811,7 @@ final class Vorgaenge {
             if ($bereich === 'spaeter' ? !$spaeter : ($ort === 'offen' && in_array($bereich, self::STATUS, true) && ($spaeter || self::reiter($stand) !== $bereich))) continue;
             $out[] = self::lesen($k, $id, $ort, $stand, $geheim, $f);
         }
+        self::inhaltsschluesselMerken($k);
         // Offene Anliegen: älteste zuerst (wer am längsten wartet, steht oben); Erledigte und Papierkorb: neueste zuerst. Dringende immer oben.
         $alter = fn($v) => ($t = strtotime((string)$v['zeit'])) !== false ? $t : $v['geaendert'];
         $aufsteigend = $ort === 'offen';
@@ -556,7 +831,17 @@ final class Vorgaenge {
             'geaendert' => (int)filemtime($f)];
         try {
             $r = self::entschluesseln((string)file_get_contents($f, false, null, 0, self::MAX_DATEI), $geheim);
-            $p = self::nameTeilen(self::kiNamen(is_array($r['payload'] ?? null) ? $r['payload'] : [], $eintrag['kommentare']));
+            $p = is_array($r['payload'] ?? null) ? $r['payload'] : [];
+            // Der Worker schreibt „audio/name.wav“; überall sonst zählt der Dateiname
+            foreach ((array)($p['_kienzlefon']['audio'] ?? []) as $i => $a) if (is_string($a['datei'] ?? null)) $p['_kienzlefon']['audio'][$i]['datei'] = basename($a['datei']);
+            $p = self::nameTeilen(self::kiNamen($p, $eintrag['kommentare']));
+            $hand = self::hand($k, $stand);
+            if ($hand['name'] !== '') {
+                $woerter = explode(' ', $hand['name']);
+                $p['nachname'] = (string)array_pop($woerter);
+                $p['vorname'] = implode(' ', $woerter);
+            }
+            if ($hand['art'] !== '') { $r['typ'] = self::HAND[$hand['art']][0]; $p['_kienzlefon']['ivr_kategorie'] = ''; }
             return ['zeit' => (string)($p['_kienzlefon']['erstellt_am'] ?? $r['received_at'] ?? ''), 'typ' => (string)($r['typ'] ?? ''), 'daten' => $p] + $eintrag;
         } catch (\Throwable) {
             error_log('telefon: Vorgang ' . $id . ' ließ sich nicht entschlüsseln.');
@@ -577,6 +862,30 @@ final class Vorgaenge {
         sort($out);
         return array_column($out, 1);
     }
+
+    /**
+     * Anliegen eines Orts ohne sie zu lesen: Kennung → Kennzeichen aus Zeit und Größe ihrer Dateien (PatientIndex). '' = eben erst geändert oder nur eine
+     * Nummer („Hat aufgelegt“ – wem sie gehört, steht im Verzeichnis): jedes Mal neu ansehen. @return array<string, string>
+     */
+    public static function dateien(string $ort): array {
+        $out = [];
+        $frisch = time() - 1;
+        foreach (glob(self::ordner() . self::ORTE[$ort] . '/*.json.enc') ?: [] as $f) {
+            $id = substr(basename($f), 0, -strlen('.json.enc'));
+            if (!preg_match(self::ID, $id) || is_link($f)) continue;
+            $marke = ''; $neu = self::herkunft($id) === 'aufgelegt';
+            foreach (['.json.enc', '.stand.json', '.kommentare'] as $e) {
+                $x = @stat(self::pfad($id, $ort, $e));
+                $marke .= $x ? $x['mtime'] . ':' . $x['size'] . ':' . $x['ino'] . '|' : '|';
+                $neu = $neu || ($x && $x['mtime'] >= $frisch);
+            }
+            $out[$id] = $neu ? '' : $marke;
+        }
+        return $out;
+    }
+
+    /** Seit wann ein Anliegen unter „Erledigt“ liegt (Löschfrist: 7 Tage). */
+    public static function seitErledigt(string $id): int { return (int)@filemtime(self::pfad($id, 'erledigt')); }
 
     /** Ein Anliegen (wie ein Eintrag von liste()), null wenn es es nicht gibt. */
     public static function eins(\PraxisherzModul $k, string $id): ?array {
@@ -640,6 +949,12 @@ final class Vorgaenge {
         return $n;
     }
 
+    /** Stand der Umwandlung für die offene Seite (app.js): folgt, fertig, leer (Anliegen entfernt) oder weg. Nur aus dem Stand, ohne Inhalte. */
+    public static function umwandlungFertig(string $id): string {
+        if (self::ort($id) !== null) return self::stand($id)['umwandlung'] === 'folgt' ? 'folgt' : 'fertig';
+        return self::warLeer($id) ? 'leer' : 'weg';
+    }
+
     /** Für einen Benutzer: Anliegen, die zur Rücksprache bei ihm liegen, und unbesehene Antworten auf eigene Rückfragen. */
     public static function meine(string $login): array {
         $n = ['ruecksprache' => 0, 'antworten' => 0, 'dringend' => 0, 'aelteste' => 0, 'antwort_id' => ''];
@@ -662,12 +977,14 @@ final class Vorgaenge {
      * Was ansteht, für Seitenleiste und Startseite der Basis: neue Anliegen (Recht „vorgaenge“), Rücksprachen an den Benutzer
      * (Recht „ruecksprache“) und Antworten darauf. Nur Zahlen. @return list<array>
      */
-    public static function hinweise(string $base, string $login = '', bool $vorgaenge = true, bool $ruecksprache = false): array {
+    public static function hinweise(string $base, string $login = '', bool $vorgaenge = true, bool $ruecksprache = false, bool $admin = false): array {
         $n = self::anzahl();
         $m = self::meine($login);
         $out = [];
         if ($ruecksprache && $m['ruecksprache'] > 0) $out[] = ['titel' => $m['ruecksprache'] === 1 ? '1 Rückfrage an Sie' : $m['ruecksprache'] . ' Rückfragen an Sie',
             'text' => ($m['dringend'] > 0 ? $m['dringend'] . ' dringend · ' : '') . ($m['ruecksprache'] > 1 ? 'älteste ' : '') . self::seitText($m['aelteste']), 'marke' => 'rücksprache', 'stufe' => 'warn', 'zahl' => $m['ruecksprache'], 'ton' => true, 'link' => $base . '/?bereich=ruecksprache'];
+        if ($admin && ($steht = self::umwandlungSteht()) > 0) $out[] = ['titel' => 'Umwandlung der Aufnahmen steht ' . self::seitText($steht), 'text' => 'Anrufe werden weiter angenommen und stehen bei den Anliegen. Bitte anhören.',
+            'marke' => 'gestört', 'stufe' => 'err', 'zahl' => 0, 'link' => $base . '/einstellungen?b=aufnahme'];
         if (!$vorgaenge) return $out;
         if (($zf = self::zustellfehlerOffen()) > 0) $out[] = ['titel' => $zf === 1 ? '1 E-Mail kam nicht an' : $zf . ' E-Mails kamen nicht an',
             'text' => 'Antwort unzustellbar – bitte anders erreichen', 'marke' => 'unzustellbar', 'stufe' => 'err', 'zahl' => $zf, 'link' => $base . '/'];
@@ -686,7 +1003,7 @@ final class Vorgaenge {
     }
 
     /** „seit heute 9:12“, „seit gestern“, „seit 18.12.“ */
-    private static function seitText(int $zeit): string {
+    public static function seitText(int $zeit): string {
         if ($zeit <= 0) return 'offen';
         $tag = date('Y-m-d', $zeit);
         return 'seit ' . ($tag === date('Y-m-d') ? 'heute ' . date('G:i', $zeit) : ($tag === date('Y-m-d', time() - 86400) ? 'gestern' : date('d.m.', $zeit)));
@@ -726,7 +1043,7 @@ final class Vorgaenge {
 
     // ---- Tonaufnahmen (Spool von Kienzlefon, 14 Tage; lib/anlage.py pflege) --------------------------------------------
     private static function spool(string $id): ?string {
-        foreach (['ready', 'error'] as $st) {
+        foreach (['recording', 'queue', 'processing', 'ready', 'error'] as $st) {       // in dieser Reihenfolge wandert ein Anruf
             $d = Anlage::$data . "/kienzlefon/spool/$st/$id";
             if (is_dir("$d/audio") && !is_link($d) && !is_link("$d/audio")) return $d;
         }
@@ -755,6 +1072,11 @@ final class Vorgaenge {
     }
 
     private static function aufnahmenLoeschen(string $id): void {
+        if (preg_match(self::ID, $id)) @unlink(self::textOrdner() . "/$id.json.enc");       // eben fertig gewordener Text: sonst käme das Anliegen damit wieder
+        // Wartet der Anruf noch auf die Umwandlung, wird er ihr weggenommen; ist der Worker gerade daran, räumt vomBand() danach auf.
+        $s = preg_match(self::ANRUF_ID, $id) ? self::spoolOrdner() : '';
+        foreach ($s !== '' ? ['recording', 'queue'] : [] as $st) if (is_dir("$s/$st/$id") && !is_link("$s/$st/$id") && !is_dir("$s/ready/$id") && is_dir("$s/ready")) @rename("$s/$st/$id", "$s/ready/$id");
+        if ($s !== '' && is_dir("$s/processing/$id")) @touch("$s/processing/$id/geloescht");
         foreach (['ready', 'error'] as $st) {
             $d = Anlage::$data . "/kienzlefon/spool/$st/$id";
             if (!preg_match(self::ID, $id) || !is_dir($d) || is_link($d)) continue;
@@ -1090,8 +1412,8 @@ final class Vorgaenge {
     public static function dringlichkeitPruefen(array $v): bool { return !in_array(self::herkunft((string)($v['id'] ?? '')), ['hand', 'aufgelegt'], true) && (self::freierText($v) !== '' || self::aufnahmen($v) !== []); }
 
     /** Eigenes Anliegen verschlüsselt ablegen (Format 2 wie die Online-Anfragen); $stand kommt zuerst, damit niemand es ohne ihn sieht. */
-    private static function ablegen(\PraxisherzModul $k, string $id, array $daten, array $stand = []): void {
-        self::schluesselSicherstellen($k);
+    private static function ablegen(?\PraxisherzModul $k, string $id, array $daten, array $stand = []): void {
+        if ($k !== null) self::schluesselSicherstellen($k);
         $pub = openssl_pkey_get_public((string)@file_get_contents(self::oeffentlich()));
         $schluessel = random_bytes(32);
         $iv = random_bytes(12);
@@ -1114,7 +1436,7 @@ final class Vorgaenge {
         foreach (glob(self::ordner() . '/*.json.enc') ?: [] as $f) {
             $id = substr(basename($f), 0, -strlen('.json.enc'));
             $s = self::stand($id, 'offen');
-            $t .= $id . '|' . (int)($s['patient']['zeit'] ?? 0) . '|' . (int)self::istSpam($id, $s) . (self::herkunft($id) === 'aufgelegt' && self::inHand($s) ? '|h' : '') . "\n";
+            $t .= $id . '|' . (int)($s['patient']['zeit'] ?? 0) . '|' . (int)self::istSpam($id, $s) . (self::herkunft($id) === 'aufgelegt' && self::inHand($s) ? '|h' : '') . '|' . ($s['umwandlung'] ?? '') . '|' . (int)($s['hand']['zeit'] ?? 0) . "\n";
         }
         return substr(hash('sha256', $t), 0, 16);
     }
@@ -1124,7 +1446,20 @@ final class Vorgaenge {
         return $stand['status'] === 'ruecksprache' || $stand['wv'] !== null || (is_array($stand['antwort']) && empty($stand['antwort']['gesehen']));
     }
 
-    public static function aufgelegtDa(): bool { return (glob(self::ordner() . '/*_auf-*.json.enc') ?: []) !== []; }
+    public static function aufgelegtDa(): bool { return self::aufgelegtIds() !== []; }
+    /** @return list<string> Kennungen der offenen Einträge „Hat aufgelegt“ */
+    public static function aufgelegtIds(): array { return array_map(fn($f) => substr(basename($f), 0, -strlen('.json.enc')), array_filter(glob(self::ordner() . '/*_auf-*.json.enc') ?: [], fn($f) => !is_link($f))); }
+    /** Seit wann liegt ein offenes Anliegen an seinem Ort (verschieben setzt die Zeit der Datei)? */
+    public static function bewegt(string $id): int { return (int)@filemtime(self::pfad($id, 'offen', '.json.enc')); }
+
+    /** „Hat aufgelegt“ am Tagesende von selbst löschen (Papierkorb; Anrufer::aufraeumen). */
+    public static function tagesende(string $id, int $zeit): void {
+        self::gesperrt(static function () use ($id, $zeit): void {
+            if (self::ort($id) !== 'offen' || self::herkunft($id) !== 'aufgelegt') return;
+            self::standSchreiben($id, 'offen', ['selbst' => ['art' => 'tagesende', 'zeit' => $zeit]] + self::stand($id, 'offen'));
+            self::verschieben($id, 'papierkorb');
+        });
+    }
 
     /** Alle lesbaren offenen Anliegen ohne Spam und technische Fehler, älteste zuerst (ohne die Reihenfolge der Liste). @return list<array> */
     public static function offene(\PraxisherzModul $k): array {
@@ -1139,6 +1474,7 @@ final class Vorgaenge {
             $v = self::lesen($k, $id, 'offen', $s, $geheim, $f);
             if (!isset($v['fehler']) && $v['typ'] !== 'kienzlefon_error') $out[] = $v;
         }
+        if ($geheim !== null) self::inhaltsschluesselMerken($k);
         return $out;
     }
 
@@ -1219,7 +1555,8 @@ final class Vorgaenge {
 
     /**
      * Anliegen von Hand (am Tresen, am Telefon): verschlüsselt im selben Format wie die Online-Anfragen (Format 2), Kennung „_hand-“, Bereich
-     * „Neu“. $in: art, text, telefon, name, nummer (Patientennummer aus dem Verzeichnis), dringend. Liefert die Kennung.
+     * „Neu“. $in: art, text, telefon, name, nummer (Patientennummer aus dem Verzeichnis), dringend; nur aus dem Programm (Uebersicht): patient = Eintrag des
+     * Verzeichnisses, wenn er keine Patientennummer hat, aufgabe = true für eine Aufgabe zum Patienten. Liefert die Kennung.
      */
     public static function anlegen(\PraxisherzModul $k, array $in): string {
         $art = self::HAND[(string)($in['art'] ?? '')] ?? throw new \InvalidArgumentException('Bitte die Art antippen, z. B. Rezept oder Rückruf.');
@@ -1229,7 +1566,7 @@ final class Vorgaenge {
         $telefon = $zeile('telefon', 30);
         if ($telefon !== '' && !preg_match('/^\+?[0-9 ()\/.-]{3,30}$/D', $telefon)) throw new \InvalidArgumentException('Die Telefonnummer enthält unerlaubte Zeichen.');
         $nummer = ltrim($zeile('nummer', 12), '0');
-        $p = $nummer !== '' ? (Verzeichnis::nachPatientennummer($nummer) ?? throw new \InvalidArgumentException('Diese Patientennummer steht nicht (eindeutig) im Verzeichnis.')) : null;
+        $p = $nummer !== '' ? (Verzeichnis::nachPatientennummer($nummer) ?? throw new \InvalidArgumentException('Diese Patientennummer steht nicht (eindeutig) im Verzeichnis.')) : (is_array($in['patient'] ?? null) ? $in['patient'] : null);
         $name = $zeile('name', 120);
         if ($text === '' && $telefon === '' && $name === '' && $p === null) throw new \InvalidArgumentException('Bitte kurz aufschreiben, worum es geht.');
         $woerter = $name !== '' ? (preg_split('/\s+/u', $name) ?: []) : [];
@@ -1237,11 +1574,11 @@ final class Vorgaenge {
         $vor = $p !== null ? (string)$p['vorname'] : implode(' ', $woerter);
         $geb = $p !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)$p['geburt']) ? date('d.m.Y', (int)strtotime((string)$p['geburt'])) : '';
         $daten = ['typ' => $art[0], 'received_at' => date('c'), 'payload' => ['quelle' => 'hand', 'vorname' => $vor, 'nachname' => $nach, 'geburtsdatum' => $geb, 'telefon' => $telefon, 'anliegen' => $text,
-            '_kienzlefon' => ['erstellt_am' => date('c')]]];
+            '_kienzlefon' => ['erstellt_am' => date('c')]] + (($in['aufgabe'] ?? false) === true ? ['aufgabe' => true] : [])];
         $id = date('Ymd_His') . '_hand-' . bin2hex(random_bytes(6));
         self::ablegen($k, $id, $daten, !empty($in['dringend']) ? ['dringend' => true] : []);
-        self::tat($k, $id, 'hat das Anliegen aufgeschrieben');
-        if ($p !== null) {
+        self::tat($k, $id, ($in['aufgabe'] ?? false) === true ? 'hat die Aufgabe aufgeschrieben' : 'hat das Anliegen aufgeschrieben');
+        if ($nummer !== '') {
             self::gesperrt(static function () use ($k, $id, $nummer): void {
                 self::standSchreiben($id, 'offen', ['patient' => ['n' => $k->verschluesseln($nummer, 'vorgaenge-patient'), 'von' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'zeit' => time()]] + self::stand($id, 'offen'));
             });
@@ -1274,7 +1611,59 @@ final class Vorgaenge {
         if ($wert === false) throw new \RuntimeException('Der Schlüssel für die Vorgänge fehlt.');
         $key = openssl_pkey_get_private($k->entschluesseln(trim($wert), 'vorgaenge'));
         if ($key === false) throw new \RuntimeException('Der Schlüssel für die Vorgänge ist beschädigt.');
+        if (self::$inhaltsschluessel === null) {
+            try { $d = json_decode($k->entschluesseln(trim((string)@file_get_contents(self::zwischenDatei())), 'vorgaenge-zwischen'), true); } catch (\Throwable) { $d = null; }
+            self::$inhaltsschluesselGelesen = self::$inhaltsschluessel = is_array($d) ? array_filter($d, 'is_string') : [];
+        }
         return $key;
+    }
+
+    /**
+     * Inhaltsschlüssel schon geöffneter Anliegen (Prüfwert des verschlüsselten Schlüssels → Schlüssel, Base64). Das Öffnen mit dem geheimen RSA-Schlüssel
+     * kostet je Anliegen über eine Millisekunde, bei jeder Liste und jeder Patientenkarte für alle. Abgelegt nur verschlüsselt mit dem Modulschlüssel, der
+     * auch den RSA-Schlüssel schützt; Inhalte, Namen oder Kennungen stehen nicht darin. Fehlt die Datei oder ist sie unlesbar, wird neu geöffnet.
+     * @var array<string,string>|null
+     */
+    private static ?array $inhaltsschluessel = null;
+    private static array $inhaltsschluesselGelesen = [];   // Stand der Datei
+    private static bool $inhaltsschluesselNeu = false;
+    /** @var array<string,true> in diesem Aufruf gebraucht */
+    private static array $inhaltsschluesselGebraucht = [];
+    /** @var array{int,int} So viele bleiben mindestens gemerkt (bei mehr Anliegen eines je Anliegen) und höchstens. */
+    private static array $inhaltsschluesselGrenzen = [1500, 10000];
+    private static function zwischenDatei(): string { return Anlage::$data . '/vorgaenge-zwischen'; }
+
+    private static function inhaltsschluessel(string $ek, \OpenSSLAsymmetricKey $geheim, int $fuellung): string {
+        $marke = hash('sha256', $fuellung . '|' . $ek);
+        self::$inhaltsschluesselGebraucht[$marke] = true;
+        $schluessel = base64_decode(self::$inhaltsschluessel[$marke] ?? '', true);
+        if (is_string($schluessel) && strlen($schluessel) === 32) return $schluessel;
+        if (!openssl_private_decrypt($ek, $schluessel, $geheim, $fuellung) || strlen($schluessel) !== 32) throw new \RuntimeException('Schlüssel passt nicht.');
+        if (self::$inhaltsschluessel !== null) { self::$inhaltsschluessel[$marke] = base64_encode($schluessel); self::$inhaltsschluesselNeu = true; }
+        return $schluessel;
+    }
+
+    /**
+     * Neu geöffnete Inhaltsschlüssel merken (nach einer Liste, einmal je Aufruf). Wirft nie. Wird es zu viel, gehen zuerst die ältesten, die gerade nicht
+     * gebraucht wurden; passen selbst die gebrauchten nicht, bleiben die schon gemerkten – sonst würde bei jeder Liste ein anderer Teil neu geöffnet.
+     */
+    private static function inhaltsschluesselMerken(\PraxisherzModul $k): void {
+        if (!self::$inhaltsschluesselNeu) return;
+        self::$inhaltsschluesselNeu = false;
+        $alle = self::$inhaltsschluessel ?? [];
+        [$mindestens, $hoechstens] = self::$inhaltsschluesselGrenzen;
+        if (count($alle) > $mindestens) {
+            $da = 0;
+            foreach (self::ORTE as $o) $da += count(glob(self::ordner() . $o . '/*.json.enc') ?: []);
+            $max = min($hoechstens, max($mindestens, $da));
+            $gebraucht = array_slice(array_intersect_key($alle, self::$inhaltsschluesselGebraucht), 0, $max, true);
+            $rest = array_diff_key($alle, self::$inhaltsschluesselGebraucht);
+            $neu = array_slice($rest, max(0, count($rest) - ($max - count($gebraucht))), null, true) + $gebraucht;
+            $vorher = self::$inhaltsschluesselGelesen;
+            self::$inhaltsschluessel = $neu;
+            if (count($neu) === count($vorher) && !array_diff_key($neu, $vorher)) return;   // nichts dazugekommen: Datei bleibt
+        }
+        try { self::schreiben(self::zwischenDatei(), $k->verschluesseln((string)json_encode(self::$inhaltsschluessel), 'vorgaenge-zwischen'), 0600); self::$inhaltsschluesselGelesen = self::$inhaltsschluessel ?? []; } catch (\Throwable $x) { error_log('telefon vorgaenge-zwischen: ' . get_class($x)); }
     }
 
     /**
@@ -1287,7 +1676,7 @@ final class Vorgaenge {
             $teil = static fn(string $f): string|false => base64_decode((string)($w[$f] ?? ''), true);
             [$ek, $iv, $ct, $tag] = [$teil('ek'), $teil('iv'), $teil('ct'), $teil('tag')];
             if (($w['cipher'] ?? '') !== 'AES-256-GCM' || $ek === false || $iv === false || $ct === false || $tag === false || strlen($iv) !== 12 || strlen($tag) !== 16) throw new \RuntimeException('Unbekanntes Format.');
-            if (!openssl_private_decrypt($ek, $schluessel, $geheim, OPENSSL_PKCS1_OAEP_PADDING) || strlen($schluessel) !== 32) throw new \RuntimeException('Schlüssel passt nicht.');
+            $schluessel = self::inhaltsschluessel($ek, $geheim, OPENSSL_PKCS1_OAEP_PADDING);
             $plain = openssl_decrypt($ct, 'aes-256-gcm', $schluessel, OPENSSL_RAW_DATA, $iv, $tag, 'praxisherz-vorgang-v2');
             $r = $plain === false ? null : json_decode($plain, true);
             if (!is_array($r)) throw new \RuntimeException('Inhalt beschädigt.');
@@ -1298,7 +1687,7 @@ final class Vorgaenge {
         $iv = base64_decode((string)($w['iv'] ?? ''), true);
         $ct = base64_decode((string)($w['ct'] ?? ''), true);
         if ($ek === false || $iv === false || $ct === false || strlen($iv) !== 16) throw new \RuntimeException('Unbekanntes Format.');
-        if (!openssl_private_decrypt($ek, $schluessel, $geheim, OPENSSL_PKCS1_PADDING) || strlen($schluessel) !== 32) throw new \RuntimeException('Schlüssel passt nicht.');
+        $schluessel = self::inhaltsschluessel($ek, $geheim, OPENSSL_PKCS1_PADDING);
         $plain = openssl_decrypt($ct, 'aes-256-cbc', $schluessel, OPENSSL_RAW_DATA, $iv);
         if ($plain === false || !hash_equals((string)($w['sha256'] ?? ''), hash('sha256', $plain))) throw new \RuntimeException('Inhalt beschädigt.');
         $r = json_decode($plain, true);

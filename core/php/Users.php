@@ -36,6 +36,11 @@ final class Users {
         return $out;
     }
 
+    /** Aktive Basis-Admins (nur, was der Einrichtungs-Überblick braucht; ohne die Rechte aller Konten zu laden). @return list<array{id:int,otp:bool}> */
+    public function admins(): array {
+        return array_map(static fn($u) => ['id' => (int)$u['id'], 'otp' => $u['totp_secret'] !== ''], $this->db->query('SELECT id,totp_secret FROM users WHERE admin=1 AND active=1 ORDER BY login')->fetchAll());
+    }
+
     public function count(): int { return (int)$this->db->query('SELECT COUNT(*) FROM users')->fetchColumn(); }
 
     public function create(string $login, string $display, bool $admin): int {
@@ -215,11 +220,12 @@ final class Users {
     /** Was die Rollen allein ergeben (ohne Einzeländerungen). @param list<string>|null $roles null = gespeicherte Rollen @return array<string, array{admin:bool, rights:list<string>}> alle installierten Module */
     public function baseAccess(int $id, ?array $roles = null): array {
         $groups = $this->groups()->all();
+        $roles ??= $this->roles($id);   // einmal, nicht je Modul
         $out = [];
         foreach (array_keys($this->modules->all()) as $m) {
             $admin = false;
             $has = [];
-            foreach ($roles ?? $this->roles($id) as $name) {
+            foreach ($roles as $name) {
                 if (!isset($groups[$name])) continue;
                 if (in_array($m, $groups[$name]['admin'], true)) $admin = true;
                 foreach ($groups[$name]['rechte'] as $e) if (str_starts_with($e, $m . ':')) $has[substr($e, strlen($m) + 1)] = true;
@@ -252,7 +258,9 @@ final class Users {
     public function basisRechte(int $id): array {
         $base = $this->db->one('SELECT admin FROM users WHERE id=?', [$id]);
         if ($base && (int)$base['admin'] === 1) return array_keys(Groups::BASIS_RECHTE);
-        return array_values(array_filter(array_keys(Groups::BASIS_RECHTE), fn($r) => $this->overrides($id)['core:' . $r] ?? in_array($r, $this->basisVonRollen($id), true)));
+        $over = $this->overrides($id);
+        $rollen = $this->basisVonRollen($id);
+        return array_values(array_filter(array_keys(Groups::BASIS_RECHTE), fn($r) => $over['core:' . $r] ?? in_array($r, $rollen, true)));
     }
 
     /** Rechte der Basis, die die Rollen allein ergeben. @param list<string>|null $roles @return list<string> */

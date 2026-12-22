@@ -70,7 +70,7 @@ final class Ansicht {
     }
 
     /** Schiebeschalter „an/aus“ für eine Listenzeile; schaltet sofort um (wie im Fragebogen, Klasse `schalter` der Basis). */
-    public static function schalter(string $aktion, int $id, bool $an, string $titel, string $ziel = ''): string {
+    public static function schalter(string $aktion, int|string $id, bool $an, string $titel, string $ziel = ''): string {
         $was = '„' . $titel . '“ ' . ($an ? 'ausschalten' : 'einschalten');
         return self::form($aktion, ['id' => $id, 'an' => $an ? '0' : '1'], 'pe-schaltform', $ziel) . '<button class="schalter' . ($an ? ' an' : '') . '" role="switch" aria-checked="' . ($an ? 'true' : 'false')
             . '" title="' . pe_h($was) . '" aria-label="' . pe_h($was) . '"></button><span class="pe-schaltwort" aria-hidden="true">' . ($an ? 'an' : 'aus') . '</span></form>';
@@ -355,15 +355,16 @@ final class Ansicht {
     // ---- Team ------------------------------------------------------------------------------------------------------------
 
     /** Reiter der Seite Team = große Überschrift der geöffneten Ansicht */
-    private const TEAM = ['' => 'Akten', 'fristen' => 'Fristen', 'zeiten' => 'Zeiten', 'fortbildungen' => 'Fortbildungen', 'gehalt' => 'Gehalt und Kosten', 'lehrpraxis' => 'Lehrpraxis', 'bewerbungen' => 'Bewerbungen'];
+    private const TEAM = ['' => 'Akten', 'fristen' => 'Fristen', 'zeiten' => 'Zeiten', 'fortbildungen' => 'Fortbildungen', 'gehalt' => 'Gehalt und Kosten', 'lehrpraxis' => 'Lehrpraxis', 'bewerbungen' => 'Bewerbungen', 'homepage' => 'Stellen und Lehrplätze'];
 
     /** Unterzeile der Seite Team: Akten | Fristen | Gehalt und Kosten. */
     private static function teamReiter(string $ansicht, int $dringend): string {
         $o = '<nav class="unter-reiter" aria-label="Ansichten">';
-        foreach (['' => true, 'fristen' => true, 'zeiten' => self::$r['zeiten'], 'fortbildungen' => self::$r['fortbildungen'], 'gehalt' => self::$r['gehalt'], 'lehrpraxis' => self::$r['akte'], 'bewerbungen' => self::$r['bewerbungen']] as $k => $darf) {
+        foreach (['' => true, 'fristen' => true, 'zeiten' => self::$r['zeiten'], 'fortbildungen' => self::$r['fortbildungen'], 'gehalt' => self::$r['gehalt'], 'lehrpraxis' => self::$r['akte'], 'bewerbungen' => self::$r['bewerbungen'],
+            'homepage' => self::$r['akte'] || self::$r['bewerbungen']] as $k => $darf) {
             if (!$darf) continue;
-            $text = $k === 'gehalt' ? 'Gehalt' : self::TEAM[$k];   // kurz, damit alle Ansichten auch in schmalen Fenstern in eine Zeile passen
-            $o .= '<a href="' . pe_h(self::u('/team', ['ansicht' => $k])) . '"' . ($k === $ansicht ? ' class="on" aria-current="page"' : '') . ($k === 'gehalt' ? ' title="Gehalt und Kosten"' : '') . '>' . $text . ($k === 'fristen' && $dringend > 0 ? ' <span class="zaehler">' . $dringend . '</span>' : '') . ($k === 'zeiten' && ($offen = count(Zeiten::antraegeOffen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
+            $text = ['gehalt' => 'Gehalt', 'homepage' => 'Homepage'][$k] ?? self::TEAM[$k];   // kurz, damit alle Ansichten auch in schmalen Fenstern in eine Zeile passen
+            $o .= '<a href="' . pe_h(self::u('/team', ['ansicht' => $k])) . '"' . ($k === $ansicht ? ' class="on" aria-current="page"' : '') . (in_array($k, ['gehalt', 'homepage'], true) ? ' title="' . self::TEAM[$k] . '"' : '') . '>' . $text . ($k === 'fristen' && $dringend > 0 ? ' <span class="zaehler">' . $dringend . '</span>' : '') . ($k === 'zeiten' && ($offen = count(Zeiten::antraegeOffen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
                 . ($k === 'fortbildungen' && ($offen = count(Nachweise::meldungen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
                 . ($k === 'lehrpraxis' && ($offen = Lehrpraxis::anfragen()) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
                 . ($k === 'bewerbungen' && ($offen = Bewerbungen::neue()) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '') . '</a>';
@@ -373,8 +374,8 @@ final class Ansicht {
 
     /** @param list<array{login:string,name:string}> $personen Konten der Basis */
     public static function team(string $meldung, array $get, array $personen): string {
-        $ansicht = in_array($get['ansicht'] ?? '', ['fristen', 'gehalt', 'zeiten', 'fortbildungen', 'lehrpraxis', 'bewerbungen'], true) ? (string)$get['ansicht'] : '';
-        if ($ansicht !== '' && $ansicht !== 'fristen' && !self::$r[$ansicht === 'lehrpraxis' ? 'akte' : $ansicht]) $ansicht = '';
+        $ansicht = in_array($get['ansicht'] ?? '', ['fristen', 'gehalt', 'zeiten', 'fortbildungen', 'lehrpraxis', 'bewerbungen', 'homepage'], true) ? (string)$get['ansicht'] : '';
+        if ($ansicht !== '' && $ansicht !== 'fristen' && !($ansicht === 'homepage' ? self::$r['akte'] || self::$r['bewerbungen'] : self::$r[$ansicht === 'lehrpraxis' ? 'akte' : $ansicht])) $ansicht = '';
         // Nur das Recht „Bewerbungen“: gleich dorthin (Akten und Fristen sieht diese Person nicht).
         if ($ansicht === '' && self::$r['bewerbungen'] && !self::$r['akte'] && !self::$r['gehalt'] && !self::$r['gespraeche'] && !self::$r['fortbildungen'] && !self::$r['zeiten']) $ansicht = 'bewerbungen';
         $fristen = Fristen::alle(self::fristRechte(), self::heute());
@@ -384,6 +385,7 @@ final class Ansicht {
         if ($ansicht === 'gehalt') return $o . self::gehaltSeite($get) . '</div>';
         if ($ansicht === 'zeiten') return $o . ZeitAnsicht::teamSeite($get) . '</div>';
         if ($ansicht === 'lehrpraxis') return $o . LehrAnsicht::seite($get) . '</div>';
+        if ($ansicht === 'homepage') return $o . HomepageAnsicht::seite($get) . '</div>';
         if ($ansicht === 'bewerbungen') return $o . BewerbungAnsicht::seite($get) . '</div>';
 
         $zeige = in_array($get['zeige'] ?? '', ['weg', 'alle'], true) ? (string)$get['zeige'] : '';

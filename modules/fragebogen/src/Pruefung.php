@@ -12,8 +12,8 @@ namespace PraxisherzFragebogen;
  */
 final class Pruefung {
     /** Nur diese Dateien darf eine Seite des Briefkastens laden. */
-    public const SKRIPTE = ['formular.js', 'bewertung.js', 'tablet.js', 'pq.js'];
-    public const STILE = ['formular.css', 'tablet.css'];
+    public const SKRIPTE = ['formular.js', 'bewertung.js', 'tablet.js', 'daten.js', 'pq.js'];
+    public const STILE = ['formular.css', 'tablet.css', 'daten.css'];
     public const ABSTAND_MIN = 1200;   // Sekunden bis zur nächsten Prüfung (zufällig dazwischen)
     public const ABSTAND_MAX = 5400;
     private const SEITE_MAX = 262144;
@@ -86,6 +86,9 @@ final class Pruefung {
         $abweichend = [];
         $dateien = [];   // Pfad → Name
         $versionen = [];
+        // „Stimmen Ihre Daten?“ (Tablet) gibt es erst in neueren Fassungen des Briefkastens: der letzte Abgleich sagt, ob sie da ist.
+        if (Daten::moeglich()) $seiten['d'] = $basis . '/d/' . substr($zufall(), 0, 22);
+        if (FesteLinks::moeglich()) $seiten['n'] = $basis . '/n/' . bin2hex(random_bytes(6));
         foreach ($seiten as $art => $url) {
             $a = self::holen($url, $kennung, self::SEITE_MAX);
             if ($a === null || $a['code'] !== 200) return self::ergebnis('fehler', 'Der Briefkasten ist für die Prüfung nicht erreichbar' . ($a ? ' (Antwort ' . $a['code'] . ')' : '') . '.');

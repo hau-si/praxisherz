@@ -85,6 +85,40 @@ foreach ([[$teil, $ganz], [$ganz, $teil]] as $folge) {
 }
 Zeiten::$paket = $basis;
 
+// Feiertag innerhalb eines Urlaubs: Der Urlaub deckt ihn im Paket ab, der Feiertagsdienst gilt trotzdem. 24.12. und 31.12. nur mit Eintrag mit Datum.
+$merke = Zeiten::$paket;
+Zeiten::$paket['ereignisse'] = [['id' => 'u9', 'art' => 'urlaub', 'titel' => 'Urlaub', 'von' => '2026-12-23', 'bis' => '2027-01-03', 'zeiten' => [], 'vertretung' => []]];
+Zeiten::$paket['feiertage'] = ['tage' => [['datum' => '2026-12-24', 'name' => 'Heiligabend'], ['datum' => '2026-12-25', 'name' => '1. Weihnachtstag'], ['datum' => '2026-12-31', 'name' => 'Silvester']]];
+$ft = array_map(static fn($t) => $t['feiertag'], (array)Oeffnung::fuerHomepage(null)['tage']);
+check($ft['2026-12-25'] && !$ft['2026-12-24'] && !$ft['2026-12-31'] && !$ft['2026-12-28'], 'Feiertag im Urlaub: ' . json_encode($ft));
+Zeiten::$paket['feiertage']['tage'][1]['dienst'] = false;   // wie Rosenmontag: Dienst wie am Wochentag
+check(!((array)Oeffnung::fuerHomepage(null)['tage'])['2026-12-25']['feiertag'], 'dienst = false zählt nicht als Feiertag');
+unset(Zeiten::$paket['feiertage']['tage'][1]['dienst']);
+$datei = "$dir/oeffnung.json";
+file_put_contents($datei, json_encode(praxisherz_oeffnung_bereinigen(json_decode((string)json_encode(Oeffnung::fuerHomepage(null)), true))));
+$js = 'const o=require(process.argv[1]);const d=JSON.parse(require("fs").readFileSync(process.argv[2]));'
+    . 'console.log(JSON.stringify([[25,10],[24,13],[31,10],[30,14]].map(([t,h])=>{const s=o.status(d,new Date(2026,11,t,h));return s.dienst?s.dienst.praxis.name:null})))';
+if (trim((string)shell_exec('command -v node')) !== '') {
+    $n = json_decode((string)shell_exec('node -e ' . escapeshellarg($js) . ' ' . escapeshellarg(dirname(__DIR__) . '/wordpress/praxisherz-hinweise/oeffnung.js') . ' ' . escapeshellarg($datei)), true);
+    check($n === ['Bereitschaftspraxis am Klinikum', 'Bereitschaftspraxis am Klinikum', null, 'Praxis Dr. med. Erika Beispiel'], 'Karte im Browser: ' . json_encode($n));
+    // „Jedes Jahr wiederholen“ und Bayerns 24.12./31.12. liefert die Basis fertig mit Datum: Der 31.12. (Donnerstag) hat dann den Dienst von 9 bis 21 Uhr.
+    foreach (['2026-12-31', '2027-12-31', '2028-12-31'] as $tag) Zeiten::$paket['dienste'][] = ['wann' => 'datum', 'datum' => $tag, 'von' => '09:00', 'bis' => '21:00', 'praxis' => $c];
+    $oe = praxisherz_oeffnung_bereinigen(json_decode((string)json_encode(Oeffnung::fuerHomepage(null)), true));
+    check(isset($oe['dienste']['tage']['2026-12-31'], $oe['dienste']['tage']['2027-12-31']) && !isset($oe['dienste']['tage']['2028-12-31']), 'Einträge mit Datum bis ' . Oeffnung::TAGE_VORAUS . ' Tage voraus');
+    file_put_contents($datei, json_encode($oe));
+    $n = json_decode((string)shell_exec('node -e ' . escapeshellarg($js) . ' ' . escapeshellarg(dirname(__DIR__) . '/wordpress/praxisherz-hinweise/oeffnung.js') . ' ' . escapeshellarg($datei)), true);
+    check($n[2] === 'Bereitschaftspraxis am Klinikum', 'Karte am 31.12.: ' . json_encode($n));
+}
+// Liste der Urlaube mit Bereitschaftsdienst
+Zeiten::$paket['ereignisse'][0]['bereitschaft'] = [['wann' => 'Am Wochenende und an Feiertagen', 'zeit' => '8–20 Uhr', 'praxis' => $c]];
+$u = praxisherz_urlaube_bereinigen(Oeffnung::urlaubeFuerHomepage(null));
+check($u[0]['bereitschaft'] === ['Am Wochenende und an Feiertagen: Bereitschaftspraxis am Klinikum, 12345 Musterstadt, 8–20 Uhr'], 'Urlaub mit Dienst: ' . json_encode($u, JSON_UNESCAPED_UNICODE));
+check(str_contains(praxisherz_urlaube_liste($u, 12, '', true, '2026-12-20'), '<br><span class="ph-ur-vertretung">Am Wochenende und an Feiertagen: Bereitschaftspraxis am Klinikum')
+    && !str_contains(praxisherz_urlaube_liste($u, 12, '', false, '2026-12-20'), 'Bereitschaft'), 'Urlaubsliste');
+unset($u[0]['bereitschaft']);
+check(str_contains(praxisherz_urlaube_liste($u, 12, '', true, '2026-12-20'), '23.12.2026'), 'früher gespeicherte Urlaube ohne das Feld');
+Zeiten::$paket = $merke;
+
 // ---- Praxisurlaube als Liste (Kurzcode [praxisherz_urlaube]) ----
 $heuteU = PraxisherzHomepage\Mitteilungen::heute();
 $tagU = static fn(int $n): string => date('Y-m-d', (int)strtotime($heuteU . ' 12:00:00 ' . ($n >= 0 ? '+' : '') . $n . ' days'));

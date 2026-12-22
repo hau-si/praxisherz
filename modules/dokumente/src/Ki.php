@@ -63,7 +63,7 @@ final class Ki {
     public static function marke(): string { return Speicher::$data . '/ki.an'; }
 
     public static function leer(): array {
-        return ['anbieter' => '', 'modell' => '', 'zusatz' => '', 'prompt' => '', 'zugestimmt' => null, 'nur_lokal' => false];
+        return ['anbieter' => '', 'modell' => '', 'zusatz' => '', 'prompt' => '', 'zugestimmt' => null, 'nur_lokal' => false, 'ersatz_ja' => []];
     }
 
     public static function laden(): array {
@@ -89,6 +89,30 @@ final class Ki {
             return ['an' => false, 'anbieter' => $a, 'grund' => '„' . $a['name'] . '“ ist ein externer Dienst: Bitte hier die Hinweise lesen und zustimmen.'];
         return ['an' => true, 'anbieter' => $a, 'grund' => ''];
     }
+
+    /** Angabe zum Ersatz bei Ausfall für die Aufträge: null = keiner eingetragen, false = extern und nicht erlaubt (keine Zustimmung oder „Nur KI im Praxisnetz“). */
+    public static function ersatz(\PraxisherzModul $k): array|false|null {
+        $e = self::laden();
+        return $e['anbieter'] === '' ? null : $k->kiErsatz($e['anbieter'], 'lang', self::ersatzErlaubt($e, ($k->kiAnbieterMit($e['anbieter']) ?? [])['ersatz'] ?? null));
+    }
+
+    private static function ersatzErlaubt(array $e, ?array $x): bool { return $x !== null && !$e['nur_lokal'] && isset($e['ersatz_ja'][$x['id']]); }
+
+    /** Der externe Ersatz, dem man zustimmen kann: [Kennung => Name], leer mit „Nur KI im Praxisnetz“. */
+    public static function ersatzExterne(\PraxisherzModul $k, array $e): array {
+        $x = $e['anbieter'] === '' || $e['nur_lokal'] ? null : ($k->kiAnbieterMit($e['anbieter']) ?? [])['ersatz'] ?? null;
+        return $x && $x['extern'] ? [$x['id'] => $x['name']] : [];
+    }
+
+    /** Hinweis für die Einstellungen, warum ein eingetragener Ersatz hier nicht einspringt, sonst ''. */
+    public static function ersatzHinweis(\PraxisherzModul $k): string {
+        $e = self::laden();
+        if ($e['anbieter'] === '' || self::ersatz($k) !== false) return '';
+        return $e['nur_lokal'] ? 'Der eingetragene Ersatz liegt außerhalb der Praxis. Mit „Nur KI im Praxisnetz erlauben“ springt er hier nicht ein; bei einem Ausfall warten die Dokumente.' : $k->kiErsatzFehlt($e['anbieter'], false);
+    }
+
+    /** Ist die KI gerade nicht da und springt auch kein Ersatz ein? */
+    public static function ruht(\PraxisherzModul $k): bool { return $k->kiRuht(self::laden()['anbieter'], self::ersatz($k)); }
 
     public static function an(?\PraxisherzModul $k = null): bool { return self::zustand($k)['an']; }
 
@@ -116,17 +140,22 @@ final class Ki {
             throw new \InvalidArgumentException('Anweisung an die KI: Die Feldnamen in Anführungszeichen (mindestens "art" und "patient") müssen erhalten bleiben, sonst kann Praxisherz die Antwort nicht lesen.');
         $e['prompt'] = $prompt;
         $meldung = 'Gespeichert.';
+        // Zustimmung: für den gewählten externen Anbieter Pflicht, für einen externen Ersatz (Basis) freiwillig mit eigenem Haken – ohne ihn springt er nur nicht ein.
         if ($a && $a['extern']) {
-            if (!is_array($alt['zugestimmt']) || ($alt['zugestimmt']['anbieter'] ?? '') !== $id) {
+            if (($alt['zugestimmt']['anbieter'] ?? '') !== $id) {
                 if (empty($p['datenschutz'])) throw new \InvalidArgumentException('„' . $a['name'] . '“ ist ein externer Dienst: Bitte zuerst die Hinweise lesen und zustimmen.');
                 $e['zugestimmt'] = ['anbieter' => $id, 'anbieter_name' => $a['name'], 'von' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'zeit' => time()];
                 $meldung = 'Gespeichert. Ihre Zustimmung ist mit Name und Zeit vermerkt.';
             }
         } else $e['zugestimmt'] = null;
+        [$e['ersatz_ja'], $m, $entzogen] = $k->kiErsatzZustimmung(self::ersatzExterne($k, $e), $alt['ersatz_ja'], $p['ersatz_ja'] ?? null);
+        if ($m !== '') $meldung .= ' ' . $m;
         Speicher::setzen('ki', (string)json_encode($e, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         self::markeSetzen($k);
         // Ohne KI wartet nichts mehr auf sie.
         if (!self::an($k)) self::leeren($k);
+        // Zustimmung zum Ersatz entzogen (auch durch „Nur KI im Praxisnetz“): was schon wartet, darf auch nicht mehr hinaus.
+        elseif ($entzogen) foreach ([self::BEREICH, self::ANTWORT_BEREICH, Mailarchiv::KI_BEREICH] as $b) $k->kiSchlangeOhneErsatz($b);
         return $meldung;
     }
 
@@ -221,7 +250,7 @@ final class Ki {
      * später. Gilt für alle, auch für jene, die wegen JE_LAUF noch gar nicht in der Warteschlange liegen.
      */
     private static function freigeben(\PraxisherzModul $k, int $jetzt): void {
-        $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE status = 'lesen' AND mail_ordner = 0" . ($k->kiRuht(self::laden()['anbieter']) ? ' AND CAST(? AS INTEGER) > 0'
+        $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE status = 'lesen' AND mail_ordner = 0" . (self::ruht($k) ? ' AND CAST(? AS INTEGER) > 0'
             : " AND (CASE WHEN ki_stand = 'wartet' THEN ki_zeit ELSE geaendert END) < CAST(? AS INTEGER)"));
         $s->execute([$jetzt - self::SOFORT_OFFEN]);
         foreach ($s->fetchAll() as $d) {
@@ -249,12 +278,12 @@ final class Ki {
         $e = self::laden();
         $antwort = $k->kiSchlange(self::BEREICH, (string)$id, ['art' => 'text', 'anbieter' => $e['anbieter'], 'anweisung' => self::prompt($e),
             'text' => "Eingegangen als: " . Dokumente::QUELLEN[$d['quelle']] . "\n\nText des Dokuments:\n" . mb_substr($d['text'], 0, self::TEXT_AN_KI),
-            'modell' => self::modell($z['anbieter'], $e['modell']), 'json' => true], '', $vor);
+            'modell' => self::modell($z['anbieter'], $e['modell']), 'json' => true, 'ersatz' => self::ersatz($k)], '', $vor);
         if ($antwort === null) {
             $felder = [];
             if ($d['ki_stand'] !== 'wartet') { self::vorherMerken($d); $felder = ['ki_stand' => 'wartet', 'ki_zeit' => time(), 'ki_fehler' => '']; }
             elseif ($d['ki_fehler'] !== '') $felder = ['ki_fehler' => '', 'ki_zeit' => time()];
-            if ($d['status'] === 'lesen' && $k->kiRuht($e['anbieter'])) $felder['status'] = 'offen';      // Knopf „Neu lesen lassen“; sonst siehe freigeben()
+            if ($d['status'] === 'lesen' && self::ruht($k)) $felder['status'] = 'offen';      // Knopf „Neu lesen lassen“; sonst siehe freigeben()
             Dokumente::setzen($id, $felder);
             return false;
         }
@@ -306,7 +335,7 @@ final class Ki {
     /** Auftrag für Antwortvorschläge an die KI geben (dieselbe Zustimmung wie beim Erfassen: derselbe Text geht an denselben Anbieter). Liefert die Kennung. */
     public static function antwortAuftrag(\PraxisherzModul $k, array $d): string {
         $a = self::antwortAngaben($k, $d);
-        return $k->kiText($a['anbieter'], $a['anweisung'], $a['text'], ['modell' => $a['modell'], 'json' => true]);
+        return $k->kiText($a['anbieter'], $a['anweisung'], $a['text'], ['modell' => $a['modell'], 'json' => true, 'ersatz' => $a['ersatz']]);
     }
 
     private static function antwortAngaben(\PraxisherzModul $k, array $d): array {
@@ -315,7 +344,7 @@ final class Ki {
         if (trim((string)$d['text']) === '') throw new \InvalidArgumentException('Das Fax enthält keinen lesbaren Text (Texterkennung ohne Ergebnis).');
         $e = self::laden();
         return ['art' => 'text', 'anbieter' => $e['anbieter'], 'anweisung' => self::ANTWORT_PROMPT, 'text' => "Text des Fax:\n" . mb_substr((string)$d['text'], 0, self::TEXT_AN_KI),
-            'modell' => self::modell($z['anbieter'], $e['modell']), 'json' => true];
+            'modell' => self::modell($z['anbieter'], $e['modell']), 'json' => true, 'ersatz' => self::ersatz($k)];
     }
 
     /** Gespeicherter Stand der Vorschläge: ['stand' => ''|laeuft|ok|fehler, 'job', 'zeit', 'liste']. */

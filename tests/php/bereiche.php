@@ -119,6 +119,24 @@ function test_seite_und_kopf(): void {
     $m = new PraxisherzModul('kasse', ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode((string)json_encode($kopf))]);
     check($m->arbeitsplatz()['bereich'] === (int)$id && $m->arbeitsplatz()['telefon'] === '201' && $m->bereiche() === ['liste' => [['id' => (int)$id, 'name' => 'Empfang', 'farbe' => 2]], 'uebernommen' => false], 'Modulhilfe liest Bereich und Telefon');
     check((new PraxisherzModul('kasse', []))->bereiche() === null, 'ohne Kopf: keine Bereiche');
+    // Gerät für „Daten prüfen“ je PC: Auswahl erst, wenn Fragebogen oder Signatur Geräte melden
+    $seite = static fn(): string => $b->get('/hilfe/arbeitsplatz')->body;
+    check(!str_contains($seite(), 'pruefgeraet') && !isset($kopf['pruefgeraet']) && $m->arbeitsplatz()['pruefgeraet'] === '', 'ohne Geräte keine Auswahl');
+    foreach (['fragebogen' => [['id' => 'tablet:Ab12_x', 'name' => 'iPad Anmeldung'], ['id' => 'pad:9', 'name' => 'fremde Art'], ['id' => 'tablet:"><b>', 'name' => 'böse']], 'signatur' => [['id' => 'pad:3', 'name' => 'Pad Labor']]] as $mod => $g) {
+        mkdir(Bereiche::$wurzel . '/' . $mod, 0777, true);
+        file_put_contents(Bereiche::$wurzel . "/$mod/pruefgeraete.json", json_encode(['format' => 1, 'geraete' => $g]));
+    }
+    check($be->pruefgeraete() === [['id' => 'tablet:Ab12_x', 'name' => 'iPad Anmeldung'], ['id' => 'pad:3', 'name' => 'Pad Labor']], 'geprüfte Geräteliste: ' . json_encode($be->pruefgeraete()));
+    check(str_contains($seite(), 'name="pruefgeraet[' . $p['id'] . ']"') && str_contains($seite(), 'Daten prüfen an'), 'Auswahl je PC');
+    $zu = ['aktion' => 'pc-zuordnen', 'pc' => [$p['id']], 'bereich' => [$p['id'] => $id], 'telefon' => [$p['id'] => '201']];
+    $b->post('/verwaltung/arbeitsplaetze', $zu + ['pruefgeraet_da' => '1', 'pruefgeraet' => [$p['id'] => 'pad:3']]);
+    $kopf = json_decode(rawurldecode((string)$b->get('/_auth/kasse')->header('X-Praxisherz-Arbeitsplatz')), true);
+    check(($kopf['pruefgeraet'] ?? '') === 'pad:3' && (new PraxisherzModul('kasse', ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode((string)json_encode($kopf))]))->arbeitsplatz()['pruefgeraet'] === 'pad:3', 'Kopf mit Gerät');
+    $b->post('/verwaltung/arbeitsplaetze', $zu);
+    check($be->pruefgeraetJePc() === [$p['id'] => 'pad:3'], 'Formular ohne das Feld ändert nichts');
+    check($b->post('/verwaltung/arbeitsplaetze', $zu + ['pruefgeraet_da' => '1', 'pruefgeraet' => [$p['id'] => 'pad:77']])->status === 422 && $be->pruefgeraetJePc() === [$p['id'] => 'pad:3'], 'unbekanntes Gerät abgelehnt');
+    unlink(Bereiche::$wurzel . '/signatur/pruefgeraete.json');
+    check(str_contains($seite(), 'Gerät nicht mehr da'), 'verschwundenes Gerät bleibt sichtbar');
     // Löschen mit Rückfrage am Knopf
     check(str_contains($b->get('/hilfe/arbeitsplatz?ansicht=bereiche')->body, 'data-loeschen="Bereich „Empfang“ löschen?"'), 'Löschen mit Rückfrage');
     $b->post('/verwaltung/arbeitsplaetze', ['aktion' => 'bereich-loeschen', 'id' => $id]);

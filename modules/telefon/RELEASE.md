@@ -1,5 +1,17 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.191
+
+- Anliegen vom Band erscheinen sofort, auch wenn Umwandlung oder KI gerade nicht geht; der Text wird nachgetragen. Aufnahmen offener Anliegen
+  bleiben erhalten, gelöscht wird 14 Tage nach dem Erledigen.
+- Rückrufliste und letzte Anrufer: verpasste Anrufe zum Zurückrufen, einstellbar, zum Tagesende geleert. Aus der Liste öffnet ein Klick den
+  Patienten.
+- Patientenübersicht: offene Anliegen, SMS und Anrufe des Patienten, „Ruft gerade an“, Aufgabe als Anliegen mit Wiedervorlage oder Frage an den
+  Arzt. Neuer „Kurzer Verlauf“ ohne Inhalte (aus oder 3 bis 24 Monate, Vorgabe 12), verschlüsselt.
+- Ansage bei Schließung nennt den Bereitschaftsdienst an Wochenenden und Feiertagen; Ersatz-Anbieter für die KI.
+- Schneller: Inhaltsschlüssel offener Anliegen werden verschlüsselt gemerkt, Einstellungen fragen die Anlage nur noch, wo es nötig ist (die
+  Zustandsmarke kann dort bis zu 45 Sekunden alt sein). Nicht mit echtem Anruf geprüft.
+
 ## 0.1.0-beta.190
 
 - „Rückgängig“ nach SMS aus der Patientenkarte, auf der Seite SMS und am Anliegen sowie nach E-Mail-Antworten. Ein dadurch erledigtes Anliegen ist

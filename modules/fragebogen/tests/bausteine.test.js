@@ -1,0 +1,30 @@
+// Prüft die reinen Funktionen des Editors (public/assets/bausteine.js): Abschnitte, Folgefragen, Kopieren, Antworten umstellen. Aufruf aus fragebogen.php.
+'use strict';
+const assert = require('assert');
+const F = require('../public/assets/bausteine.js');
+const liste = () => [
+  {id: 'a', typ: 'janein', frage: 'A', abschnitt: 'Eins'}, {id: 'a1', typ: 'text', frage: 'A1', wenn: {id: 'a', wert: 'ja'}}, {id: 'b', typ: 'auswahl', frage: 'B', optionen: [{text: 'x'}, {text: 'y'}, {text: 'z'}],
+    vorwahl: 2, versand: ['post', 'email', '']},
+  {id: 'c', typ: 'text', frage: 'C', abschnitt: 'Zwei', wenn: {id: 'b', wert: 1}}, {id: 'd', typ: 'text', frage: 'D', wenn: {id: 'b', wert: 0}}];
+const ids = (l) => l.map((b) => (b.abschnitt ? b.abschnitt + ':' : '') + b.id).join(' ');
+
+assert.deepStrictEqual(F.familie(liste(), 'b'), ['b', 'c', 'd']);
+// Die erste Frage wandert mit ihrer Folgefrage; der Abschnitt bleibt, wo er ist
+assert.strictEqual(ids(F.bewegen(liste(), 'a', 'd')), 'Eins:b Zwei:c a a1 d');
+assert.strictEqual(ids(F.bewegen(liste(), 'c', 'a')), 'Eins:c a a1 b Zwei:d');
+assert.strictEqual(F.bewegen(liste(), 'a', 'a1'), null, 'nie in sich selbst');
+assert.strictEqual(ids(F.abschnittBewegen(liste(), 1, 0)), 'Zwei:c d Eins:a a1 b');
+assert.strictEqual(ids(F.entfernen(liste(), ['a', 'a1'])), 'Eins:b Zwei:c d');
+assert.strictEqual(ids(F.einfuegen(liste(), 'a', [{id: 'n'}])), 'Eins:a a1 n b Zwei:c d');
+// Kopieren: neue Kennungen, Bedingungen zeigen auf die Kopie
+let l = liste(), k = F.kopieren(l, l.slice(0, 2));
+assert.ok(k[0].id !== 'a' && k[1].wenn.id === k[0].id && !k[0].abschnitt);
+assert.ok(!F.kopieren([], [liste()[1]])[0].wenn, 'Bedingung auf eine fehlende Frage entfällt');
+// Antworten umstellen: Bedeutungen, Vorbelegung und Folgefragen wandern mit
+l = liste();
+const o = l[2].optionen;
+assert.deepStrictEqual(F.antwortenSetzen(l, l[2], [{o: o[1], alt: 1}, {o: {text: 'neu'}, alt: -1}, {o: o[2], alt: 2}]), ['d'], 'Folgefrage der entfernten Antwort');
+assert.deepStrictEqual([l[2].versand, l[2].vorwahl, l[3].wenn.wert], [['email', '', ''], 2, 0]);
+// Vorschlag für Abschnitte: nichts geht verloren, Reihenfolge bleibt
+const v = F.abschnitteVorschlagen([{id: 'g', typ: 'text', frage: 'Weshalb kommen Sie?'}, {id: 'm', typ: 'email', frage: 'E-Mail?'}, {id: 'r', typ: 'rauchen', frage: 'Rauchen Sie?'}, {id: 'u', typ: 'unterschrift', frage: 'Unterschrift'}]);
+assert.strictEqual(ids(v), 'Anlass:g Kontakt:m Gesundheit:r Abschluss:u');

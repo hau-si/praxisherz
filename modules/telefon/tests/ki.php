@@ -481,4 +481,91 @@ check($liegt() === ['text'], 'wartet');
 Ki::speichern($k, []);
 check($liegt() === [] && (glob("$dir/daten/ki-wunsch/*") ?: []) === [] && !is_file(Ki::autoMarke()), 'KI aus: nichts bleibt liegen');
 
+// ---- KI-Dienst weg: Das Anliegen ist sofort da, mit Aufnahme und Knöpfen; nur die KI-Angaben fehlen (Frage des Nutzers 22.12.2026) ----
+$verb = static function (?array $ersatz) use ($dir, $server, &$k): void {
+    file_put_contents("$dir/verbindungen/telefon.json", json_encode(['ki' => ['ausgang' => "$dir/kiaus", 'anbieter' => [
+        ['id' => 'a1b2c3d4', 'name' => 'KI-Server', 'art' => 'lokal', 'extern' => false, 'modell' => 'm', 'modell_ton' => 'w', 'bereit' => true, 'ersatz' => $ersatz],
+        ['id' => '0a0a0a0a', 'name' => 'OpenAI', 'art' => 'openai', 'extern' => true, 'modell' => 'gpt-4.1', 'modell_ton' => 'gpt-4o-mini-transcribe', 'bereit' => true]]]]));
+    $GLOBALS['tf_test_modul'] = $k = new PraxisherzModul('telefon', $server, "$dir/verbindungen", "$dir/schluessel");
+};
+@mkdir("$dir/kiaus", 0700);
+PraxisherzModul::$kiNachbau = null;
+$verb(null);
+Ki::speichern($k, ['zusammen' => 'a1b2c3d4', 'umwandeln' => 'a1b2c3d4', 'automatisch' => 'beides']);
+$vid = date('Ymd') . '_091500_000009';
+$py9 = 'import sys; from pathlib import Path; from zoneinfo import ZoneInfo; sys.path.insert(0, sys.argv[1]); from kienzlefon.crypto import TelepraxisEncryptor;'
+    . ' e = TelepraxisEncryptor(Path(sys.argv[2]), Path(sys.argv[3]), ZoneInfo("Europe/Berlin")); v = sys.argv[4];'
+    . ' e.write_payload({"typ": "sonstiges", "id": "+4930123499", "telefon": "+4930123499", "nachname": "Max Mustermann", "anliegen": "(Aufnahme anhören)",'
+    . ' "_kienzlefon": {"vorgang_id": v, "ivr_kategorie": "rezept_ueberweisung", "erstellt_am": sys.argv[5], "audio": [{"feld": "anliegen", "datei": "anliegen.wav"}]}}, v)';
+$aus = [];
+exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py9, dirname(__DIR__) . '/kienzlefon', $pub, "$dir/daten/kienzlefon/vorgaenge", $vid, date('c', time() + 60)])) . ' 2>&1', $aus, $rc);
+check($rc === 0, 'Anliegen angelegt: ' . implode("\n", $aus));
+$ton = "$dir/daten/kienzlefon/spool/ready/$vid/audio";
+@mkdir($ton, 0700, true);
+file_put_contents("$ton/anliegen.wav", 'RIFF' . pack('V', 836) . 'WAVEfmt ' . pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16) . 'data' . pack('V', 800) . str_repeat("\0\1", 400));
+$seit = time() - 1800;
+$standKi = static fn(string $grund, int $seit, string $ersatz) => file_put_contents("$dir/kiaus/schlange.stand", json_encode(['zeit' => time(), 'anbieter' => ['a1b2c3d4' => ['grund' => $grund, 'ab' => 0, 'seit' => $seit, 'ersatz' => $ersatz]]]));
+$standKi('aus', $seit, '');
+Ki::automatisch($k);
+$neue = array_values(array_filter(Vorgaenge::liste($k), fn($v) => $v['id'] === $vid));
+check(count($neue) === 1 && ($neue[0]['stand']['status'] ?? 'neu') === 'neu', 'Anliegen steht sofort in der Liste, obwohl die KI fehlt');
+$html = Ansicht::start($neue, 'neu', Vorgaenge::anzahl(), $neue[0], ['csrf' => $k->csrf(), 'sms' => [], 'ich' => 'admin', 'waehlen' => true], null, null);
+check(str_contains($html, 'Mustermann') && str_contains($html, 'data-ton-audio') && str_contains($html, "/vorgaenge/ton/$vid/anliegen.wav") && str_contains($html, 'Erledigt') && str_contains($html, '+4930123499'), 'Name, Aufnahme und Knöpfe sind da');
+// Ruhige Zeile: nur zu Praxiszeiten, nach mehr als zehn Minuten, nur ohne Ersatz und nur, wenn die KI genutzt wird
+PraxisherzTelefon\Wiedervorlage::$paket = ['format' => 1, 'woche' => ['sprech' => ['mo' => ['08:00-12:00', '14:00-18:00']]], 'ereignisse' => []];
+$mo = (new DateTimeImmutable('next monday 10:00'))->getTimestamp();
+$mi = $mo + 3 * 3600;           // Mittagspause zählt mit
+file_put_contents("$dir/kiaus/schlange.stand", json_encode(['zeit' => time(), 'anbieter' => ['a1b2c3d4' => ['grund' => 'aus', 'ab' => 0, 'seit' => $mo - 601, 'ersatz' => '']]]));
+$verb(null);
+check(Ki::ausfallText($k, $mo) !== '' && Ki::ausfallText($k, $mi) !== '' && Ki::ausfallText($k, $mo - 60) === '' && Ki::ausfallText($k, $mo + 9 * 3600) === '' && Ki::ausfallText($k, $mo + 86400) === '', 'Zeile zur richtigen Zeit');
+$standKi('schlaeft', 0, '');
+$verb(null);
+check(Ki::ausfallText($k, $mo) === '', 'planmäßig aus: keine Zeile');
+$heute = ['mo', 'di', 'mi', 'do', 'fr', 'sa', 'so'][(int)date('N') - 1];
+PraxisherzTelefon\Wiedervorlage::$paket = ['format' => 1, 'woche' => ['sprech' => [$heute => ['00:00-24:00']]], 'ereignisse' => []];
+$standKi('aus', $seit, '');
+$verb(null);
+$seite = static fn(): string => Ansicht::start($neue, 'neu', Vorgaenge::anzahl(), $neue[0], ['csrf' => $k->csrf(), 'sms' => [], 'ich' => 'admin', 'waehlen' => true], null, null);
+check(str_contains($seite(), Ki::AUSFALL_TEXT) && !str_contains($seite(), Ki::AUSFALL_TON), 'Zeile auf der Startseite');
+// Ersatz: extern nur mit Zustimmung im Modul
+$verb(['id' => '0a0a0a0a', 'name' => 'OpenAI', 'extern' => true]);
+$standKi('aus', $seit, '0a0a0a0a');
+check(Ki::ersatz($k, 'zusammen') === false && Ki::ausfallText($k) !== '' && count(Ki::zustand($k)['ersatz_fehlt']) === 1 && Ki::zustand($k)['zusammen'], 'ohne Zustimmung kein externer Ersatz, die KI selbst läuft weiter');
+Ansicht::$bereich = 'ki';
+$einst = static fn(): string => EinstAnsicht::einstellungen(Anlage::laden(), [], 'c' . str_repeat('0', 31), true, null, null, 'telefon.example.org', null, null);
+check(str_contains($einst(), 'als Ersatz für „KI-Server“ eingetragen'), 'Einstellungen zeigen die fehlende Zustimmung');
+$wahl = ['zusammen' => 'a1b2c3d4', 'umwandeln' => 'a1b2c3d4', 'automatisch' => 'beides', 'modell_text' => 'eigenes'];
+$m = Ki::speichern($k, $wahl);
+check(str_contains($m, 'solange Ihre Zustimmung fehlt') && Ki::laden()['ersatz_ja'] === [] && str_contains($einst(), 'name="ersatz_ja[]" value="0a0a0a0a">'), 'Speichern geht ohne Zustimmung zum Ersatz: ' . $m);
+Ki::speichern($k, $wahl + ['datenschutz' => '1', 'ersatz_ja' => ['ffffffff']]);
+check(Ki::laden()['ersatz_ja'] === [], 'nur der angezeigte Anbieter zählt');
+$ja = $wahl + ['ersatz_ja' => ['0a0a0a0a']];
+$m = Ki::speichern($k, $ja);
+$zu = Ki::laden()['ersatz_ja']['0a0a0a0a'];
+check(str_contains($m, 'mit Name und Zeit vermerkt') && $zu['anbieter'] === 'OpenAI' && $zu['von'] === 'admin' && Ki::laden()['zugestimmt'] === null && str_contains($einst(), 'value="0a0a0a0a" checked') && !str_contains($einst(), 'als Ersatz für „KI-Server“ eingetragen'), 'Zustimmung zum Ersatz vermerkt');
+Ki::speichern($k, $ja);
+check(Ki::laden()['ersatz_ja']['0a0a0a0a'] === $zu, 'Zustimmung bleibt beim nächsten Speichern');
+check(Ki::ausfallText($k) === '' && !str_contains($seite(), Ki::AUSFALL_TEXT) && !Ki::ruht($k), 'Ersatz arbeitet: keine Zeile');
+Ki::automatisch($k);
+$hinaus = array_map(fn($f) => json_decode((string)file_get_contents($f), true), glob("$dir/kiaus/w-*.json") ?: []);
+check($hinaus !== [] && !array_filter($hinaus, fn($a) => ($a['ersatz'] ?? null) !== ['anbieter' => '0a0a0a0a', 'extern' => true, 'modell' => '']), 'jeder Auftrag nennt den erlaubten Ersatz, nie das eigene Modell: ' . json_encode(array_column($hinaus, 'ersatz')));
+// Nur das Umwandeln steht (der Ersatz hat kein Modell für Aufnahmen): eigener Text, solange die Zusammenfassung ohne diesen Text auskommt
+$v = json_decode((string)file_get_contents("$dir/verbindungen/telefon.json"), true);
+$v['ki']['anbieter'][1]['modell_ton'] = '';
+file_put_contents("$dir/verbindungen/telefon.json", json_encode($v));
+$GLOBALS['tf_test_modul'] = $k = new PraxisherzModul('telefon', $server, "$dir/verbindungen", "$dir/schluessel");
+check(Ki::ausfallText($k) === Ki::AUSFALL_TON && str_contains($seite(), 'wandelt gerade keine Aufnahmen'), 'nur Aufnahmen: ' . Ki::ausfallText($k));
+Ki::speichern($k, $ja + ['ton' => 'anbieter']);
+check(Ki::ausfallText($k) === Ki::AUSFALL_TEXT, 'die Zusammenfassung braucht den Text des Anbieters');
+// Haken weg: Zustimmung zurückgenommen, auch für das, was schon wartet
+Ki::automatisch($k);
+$darf = static fn(): int => count(array_filter(glob("$dir/kiaus/w-*.json") ?: [], fn($f) => (json_decode((string)file_get_contents($f), true)['ersatz'] ?? null) !== false));
+check($darf() > 0, 'es wartet etwas mit Erlaubnis');
+$m = Ki::speichern($k, $wahl);
+check(Ki::laden()['ersatz_ja'] === [] && Ki::ersatz($k, 'zusammen') === false && $darf() === 0, "Zustimmung entzogen: $m");
+Ki::automatisch($k);
+check((glob("$dir/kiaus/w-*.json") ?: []) !== [] && $darf() === 0, 'Wartendes ist neu angelegt, ohne den Ersatz');
+Ki::speichern($k, ['zusammen' => '', 'umwandeln' => '']);
+check(Ki::ausfallText($k) === '', 'KI ausgeschaltet: keine Zeile');
+
 echo "Telefon KI und einfacher Ablauf: alles in Ordnung.\n";

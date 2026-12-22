@@ -16,6 +16,8 @@ from kienzlefon.cli import worker_main  # noqa: E402
 import kzf_anpassung  # noqa: E402
 
 kzf_anpassung.fehlerbremse()
+kzf_anpassung.text_getrennt()
+kzf_anpassung.haengende_nachholen()
 kzf_anpassung.wahl_beobachten(kzf_anpassung.ohne_whisper())
 
 sys.exit(worker_main())

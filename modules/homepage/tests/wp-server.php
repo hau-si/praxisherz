@@ -1,12 +1,26 @@
 <?php
 declare(strict_types=1);
-// Router für „php -S“: nachgebautes WordPress mit dem Plugin; beantwortet nur die Routen /?rest_route=/praxisherz/v1/… (nur für Tests).
+// Router für „php -S“: nachgebautes WordPress mit dem Plugin; beantwortet die Routen /?rest_route=/praxisherz/v1/… und zeigt die Seiten /stellen/ und /studium/ (nur für Tests).
 require __DIR__ . '/wp-nachbau.php';
 // WP_PLUGIN_DIR: Kopie des Plugins (Test der automatischen Aktualisierung), sonst das Plugin aus dem Repository.
 require (getenv('WP_PLUGIN_DIR') ?: dirname(__DIR__) . '/wordpress/praxisherz-hinweise') . '/praxisherz-hinweise.php';
 do_action('rest_api_init');
 $pfad = (string)parse_url((string)$_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $route = (string)($_GET['rest_route'] ?? '');
+// Seiten mit den Kurzcodes für den Browser-Test (tests/browser/test_stellen_homepage.py)
+if ($pfad === '/stellen/' || $pfad === '/studium/') {
+    $GLOBALS['wp_seite'] = (string)$_SERVER['REQUEST_URI'];
+    $adresse = plugins_url('', '');
+    echo '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Praxis Dr. med. Erika Beispiel</title><link rel="stylesheet" href="' . $adresse . 'anfrage.css">'
+        . '<style>body{margin:0;background:#f7f5f0;font:16px/1.5 system-ui,sans-serif;color:#1f2a27}header{background:#fff;padding:18px 24px;font:20px Georgia,serif;border-bottom:1px solid #e4e0d6}main{max-width:800px;margin:0 auto;padding:20px 16px 60px}h2{font:26px Georgia,serif}</style></head>'
+        . '<body><header>Praxis Dr. med. Erika Beispiel</header><main>' . $GLOBALS['wp_kurzcodes'][$pfad === '/stellen/' ? 'praxisherz_stellen' : 'praxisherz_lehrpraxis']([]) . '</main><script src="' . $adresse . 'anfrage.js"></script></body></html>';
+    return true;
+}
+if (preg_match('#/(anfrage\.(?:css|js))$#D', $pfad, $m)) {
+    header('Content-Type: ' . (str_ends_with($m[1], 'css') ? 'text/css' : 'text/javascript'));
+    readfile(dirname(__DIR__) . '/wordpress/praxisherz-hinweise/' . $m[1]);
+    return true;
+}
 $def = $GLOBALS['wp_routen'][$route] ?? null;
 if ($pfad === '/weiter/') { header('Location: https://www.example.org/', true, 301); return true; }
 if ($pfad !== '/' || !$def || $_SERVER['REQUEST_METHOD'] !== ($def['methods'] ?? 'POST')) { http_response_code(404); echo '{"code":"rest_no_route"}'; return true; }

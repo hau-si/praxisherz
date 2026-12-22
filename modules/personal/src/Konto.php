@@ -35,16 +35,18 @@ final class Konto {
 
     /**
      * Ein Monat: Soll, Ist und Saldo in Minuten, nur Tage ab dem Stichtag und vor heute.
+     * $vorrat (aus verlauf): schon geladene Tage und Abwesenheiten der Person, die diesen Monat enthalten.
+     * @param array{tage:array<string,array<string,array>>, frei:list<array>}|null $vorrat Monat → Tag → Rechnung wie Zeiten::tage; Abwesenheiten wie Urlaub::liste
      * @return array{monat:string, soll:int, ist:int, saldo:int, tage:int}
      */
-    public static function monat(array $m, string $monat, ?string $heute = null): array {
+    public static function monat(array $m, string $monat, ?string $heute = null, ?array $vorrat = null): array {
         $heute ??= Zeiten::heute();
         $von = max($monat . '-01', self::ab(), (string)$m['eintritt']);
         $bis = min(date('Y-m-t', strtotime($monat . '-01 12:00:00')), Zeiten::plus($heute, -1), $m['austritt'] !== '' ? (string)$m['austritt'] : '9999-12-31');
         $out = ['monat' => $monat, 'soll' => 0, 'ist' => 0, 'saldo' => 0, 'tage' => 0];
         if (self::ab() === '' || $von > $bis) return $out;
-        $tage = Zeiten::tage($m, $von, $bis);
-        $x = self::sollTage($m, $von, $bis, $tage);
+        $tage = $vorrat ? $vorrat['tage'][$monat] ?? [] : Zeiten::tage($m, $von, $bis);
+        $x = self::sollTage($m, $von, $bis, $tage, $vorrat['frei'] ?? null);
         $out['soll'] = $x['soll'];
         $out['tage'] = $x['tage'];
         foreach ($tage as $t) $out['ist'] += (int)$t['netto'];
@@ -54,12 +56,12 @@ final class Konto {
 
     /**
      * Soll im Zeitraum (höchstens ein Monat): Urlaub, Krankheit, Fortbildung, Berufsschule und Sonderurlaub senken das Soll des Tages, ein Freizeitausgleich nicht.
-     * $tage = Zeiten::tage für denselben Zeitraum.
+     * $tage = Zeiten::tage für denselben Zeitraum; $abwesend = genehmigte Abwesenheiten der Person, wenn sie schon geladen sind (dürfen über den Zeitraum hinausgehen).
      * @return array{soll:int, tage:int}
      */
-    public static function sollTage(array $m, string $von, string $bis, array $tage): array {
+    public static function sollTage(array $m, string $von, string $bis, array $tage, ?array $abwesend = null): array {
         $frei = $fza = $krank = [];
-        foreach (Urlaub::liste((int)$m['id'], $von, $bis, ['genehmigt']) as $a) {
+        foreach ($abwesend ?? Urlaub::liste((int)$m['id'], $von, $bis, ['genehmigt']) as $a) {
             for ($d = max((string)$a['von'], $von), $i = 0; $d <= min((string)$a['bis'], $bis) && $i < 400; $d = Zeiten::plus($d, 1), $i++) {
                 $teil = $a['halb'] !== '' ? 0.5 : 1.0;
                 if ($a['art'] === 'ausgleich') { $fza[$d] = $teil; continue; }
@@ -128,9 +130,14 @@ final class Konto {
             if (substr((string)$b['datum'], 0, 7) < substr($ab, 0, 7)) $davor += (int)$b['minuten']; else $je[substr((string)$b['datum'], 0, 7)] = ($je[substr((string)$b['datum'], 0, 7)] ?? 0) + (int)$b['minuten'];
         }
         $stand = $davor;
+        // Tage und Abwesenheiten einmal für den ganzen Zeitraum laden und auf die Monate verteilen.
+        $von = max($ab, (string)$m['eintritt']);
+        $bis = min(Zeiten::plus($heute, -1), $m['austritt'] !== '' ? (string)$m['austritt'] : '9999-12-31');
+        $vorrat = ['tage' => [], 'frei' => $von <= $bis ? Urlaub::liste((int)$m['id'], $von, $bis, ['genehmigt']) : []];
+        if ($von <= $bis) foreach (Zeiten::tage($m, $von, $bis) as $tag => $t) $vorrat['tage'][substr($tag, 0, 7)][$tag] = $t;
         $ende = max(substr($heute, 0, 7), $je ? max(array_keys($je)) : '');
         for ($mo = substr($ab, 0, 7), $i = 0; $mo <= $ende && $i < 240; $mo = date('Y-m', strtotime($mo . '-15 12:00:00 +1 month')), $i++) {
-            $x = self::monat($m, $mo, $heute);
+            $x = self::monat($m, $mo, $heute, $vorrat);
             $x['buchungen'] = $je[$mo] ?? 0;
             $stand += $x['saldo'] + $x['buchungen'];
             $x['stand'] = $stand;

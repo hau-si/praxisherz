@@ -9,6 +9,8 @@ namespace Praxisherz\Core;
  */
 final class Command {
     private const FEHLER_GRENZE = 65536;
+    /** Abfragetakt: anfangs kurz (viele Programme wie „ip“ sind nach 2 ms fertig), dann bis 50 ms steigend. */
+    private const TAKT_ANFANG_US = 1000;
     private const TAKT_US = 50000;
 
     /** @return array{code:int, output:string|false, stderr:string|false} */
@@ -51,6 +53,7 @@ final class Command {
 
     /** Wartet auf das Ende des Prozesses; bricht ab, wenn die Zeit abläuft oder eine Ausgabe die Grenze überschreitet. */
     private static function abwarten($prozess, array $kanaele, float $ende, int $maxOutput): int {
+        $takt = self::TAKT_ANFANG_US;
         while (true) {
             $stand = proc_get_status($prozess);
             $zuGross = self::groesse($kanaele['aus']) > $maxOutput || self::groesse($kanaele['fehler']) > self::FEHLER_GRENZE;
@@ -58,7 +61,8 @@ final class Command {
                 throw new Problem('Aufruf hat zu lange gedauert oder zu viel ausgegeben.', 502);
             }
             if ($stand['running'] === false) return (int)$stand['exitcode'];
-            usleep(self::TAKT_US);
+            usleep($takt);
+            $takt = min(self::TAKT_US, $takt * 2);
         }
     }
 

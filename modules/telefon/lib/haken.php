@@ -43,6 +43,7 @@ try {
         // Dienst praxisherz-telefon-anrufliste (jede Minute): Anrufe übernehmen, Rückrufliste führen, Abgelaufenes löschen – auch wenn niemand eine Seite öffnet.
         PraxisherzTelefon\Anrufer::lauf(tf_modul());
         PraxisherzTelefon\Antworttexte::aufraeumen();
+        PraxisherzTelefon\Kurzverlauf::lauf(tf_modul());       // kurzer Verlauf je Patient: vor dem Löschen festhalten, Abgelaufenes entfernen
         exit(0);
     }
     if ($haken === 'remove') exit(0);   // Einstellungen bleiben im Datenordner

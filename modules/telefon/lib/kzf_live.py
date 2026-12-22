@@ -7,7 +7,8 @@ einfache Ablauf mit seinen festen Ansagen ab – diese Aufnahmen gehen nie an di
 
 Weiter wie bisher (Tastenmenü), ohne dass der Anrufer etwas merkt, wenn: das Gespräch aus ist, ein Anbieter fehlt oder nicht bereit ist,
 alle Plätze belegt sind (so viele Gespräche gleichzeitig, wie der Anbieter in der Basis Anfragen bekommt) oder die KI auf eine Probefrage
-während der Begrüßung nicht antwortet. Fällt die KI mitten im Gespräch aus, bleibt das Gesagte als Aufnahme am Anliegen (Whisper wandelt
+während der Begrüßung nicht antwortet. Ist in der Basis ein Ersatz eingetragen (extern nur mit Zustimmung), fragt der Dienst bei einem Ausfall
+im selben Auftrag ihn. Fällt die KI mitten im Gespräch aus, bleibt das Gesagte als Aufnahme am Anliegen (Whisper wandelt
 es wie sonst um). Jede Taste führt ins Tastenmenü.
 
 Die KI fragt nur der Dienst der Basis (Verbindung „ki“): Aufträge mit Namen „eil-…“ im Ausgang, er bedient sie vor allen anderen.
@@ -91,7 +92,7 @@ def pruefen(d: object) -> dict:
     """Einstellungen prüfen und vervollständigen (gleiche Regeln wie src/Live.php)."""
     d = d if isinstance(d, dict) else {}
     out = {'an': d.get('an') is True, 'anbieter': '', 'modell': '', 'anbieter_ton': '', 'modell_ton': '', 'wann': 'immer', 'runden': RUNDEN[2], 'texte': {}, 'anweisung': '',
-           'zugestimmt': None}
+           'zugestimmt': None, 'ersatz_ja': []}
     for f in ('anbieter', 'anbieter_ton'):
         v = d.get(f) or ''
         if v != '' and (not isinstance(v, str) or not ID.match(v)):
@@ -121,6 +122,8 @@ def pruefen(d: object) -> dict:
     if not isinstance(a, str) or len(a) > MAX_ANWEISUNG:
         raise Fehler(f'Hinweise für die KI: höchstens {MAX_ANWEISUNG} Zeichen.')
     out['anweisung'] = re.sub(r'[\x00-\x09\x0b-\x1f\x7f]+', ' ', a).strip()
+    if isinstance(d.get('ersatz_ja'), dict):
+        out['ersatz_ja'] = sorted(k for k in d['ersatz_ja'] if ID.match(k))
     z = d.get('zugestimmt')
     if isinstance(z, dict) and isinstance(z.get('ziele'), list):
         out['zugestimmt'] = {'ziele': sorted({str(x) for x in z['ziele'] if isinstance(x, str)}), 'von': str(z.get('von') or '')[:60], 'name': str(z.get('name') or '')[:80],
@@ -157,6 +160,18 @@ def _anbieter(verb: dict, aid: str) -> dict | None:
 def modell(eigenes: str, anbieter: dict | None, aufgabe: str) -> str:
     """Eingetragenes Modell, sonst die Empfehlung für die Aufgabe (bei IONOS), sonst '' = Modell des Anbieters."""
     return eigenes or EMPFEHLUNG.get(str((anbieter or {}).get('art') or ''), {}).get(aufgabe, '')
+
+
+def ersatz(e: dict, verb: dict, aid: str, aufgabe: str) -> dict | bool | None:
+    """Angabe zum Ersatz bei Ausfall für die Aufträge (gleiche Regeln wie PraxisherzModul::kiErsatz): None = keiner eingetragen, False = externer
+    Ersatz ohne Zustimmung in den Einstellungen (dann bleibt es beim Tastenmenü)."""
+    x = (_anbieter(verb, aid) or {}).get('ersatz')
+    if not isinstance(x, dict) or not ID.match(str(x.get('id') or '')):
+        return None
+    extern = x.get('extern', True) is not False
+    if extern and x['id'] not in e['ersatz_ja']:
+        return False
+    return {'anbieter': x['id'], 'extern': extern, 'modell': modell('', _anbieter(verb, x['id']), aufgabe)}
 
 
 def externe(e: dict, verb: dict, engine: str) -> list[str]:
@@ -260,18 +275,19 @@ class Auftraege:
         os.chmod(tmp, 0o640)       # der Dienst der Basis liest über die Gruppe; die Anlage läuft mit UMask 0077
         os.replace(tmp, self.ausgang / f'{name}.json')
 
-    def text(self, anbieter: str, anweisung: str, inhalt: str, modell: str = '', als_json: bool = False) -> str:
+    def text(self, anbieter: str, anweisung: str, inhalt: str, modell: str = '', als_json: bool = False, ersatz: dict | bool | None = None) -> str:
         name = self._name()
-        self._ablegen(name, {'art': 'text', 'anbieter': anbieter, 'anweisung': anweisung, 'text': inhalt, 'modell': modell, 'json': als_json})
+        self._ablegen(name, {'art': 'text', 'anbieter': anbieter, 'anweisung': anweisung, 'text': inhalt, 'modell': modell, 'json': als_json,
+                             **({} if ersatz is None else {'ersatz': ersatz})})
         return name
 
-    def ton(self, anbieter: str, datei: Path, modell: str = '') -> str:
+    def ton(self, anbieter: str, datei: Path, modell: str = '', ersatz: dict | bool | None = None) -> str:
         name = self._name()
         tmp = self.ausgang / f'.{name}.ton.neu'
         shutil.copyfile(datei, tmp)
         os.chmod(tmp, 0o640)
         os.replace(tmp, self.ausgang / f'{name}.ton')
-        self._ablegen(name, {'art': 'ton', 'anbieter': anbieter, 'modell': modell, 'sprache': 'de'})
+        self._ablegen(name, {'art': 'ton', 'anbieter': anbieter, 'modell': modell, 'sprache': 'de', **({} if ersatz is None else {'ersatz': ersatz})})
         return name
 
     def fertig(self, name: str) -> str | None:
@@ -327,7 +343,7 @@ def sprechen(config, daten: Path, satz: str, ziel: Path) -> Path:
         subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL, capture_output=True, timeout=25)
         subprocess.run(['ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-i', str(wav), '-ar', '8000', '-ac', '1', '-c:a', 'pcm_mulaw', '-f', 'mulaw',
                         str(ziel.with_suffix('.ulaw'))], check=True, stdin=subprocess.DEVNULL, capture_output=True, timeout=25)
-    except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
+    except Exception as exc:  # noqa: BLE001 – was auch immer fehlt: Das Gesagte wird trotzdem ein Anliegen
         raise Ausfall('Sprachausgabe fehlgeschlagen') from exc
     finally:
         wav.unlink(missing_ok=True)
@@ -382,6 +398,8 @@ class Gespraech:
         self.ki = Auftraege(Path(str(verb.get('ausgang'))))
         self.modell = modell(e['modell'], _anbieter(verb, e['anbieter']), 'gespraech')
         self.modell_ton = modell(e['modell_ton'], _anbieter(verb, e['anbieter_ton']), 'ton')
+        self.ersatz = ersatz(e, verb, e['anbieter'], 'gespraech')
+        self.ersatz_ton = ersatz(e, verb, e['anbieter_ton'], 'ton')
         self.zahl = plaetze(e, verb)
         self.platz = None
         self.probe: str | None = None
@@ -407,7 +425,7 @@ class Gespraech:
         if self.platz is None:
             return False
         try:
-            self.probe = self.ki.text(self.e['anbieter'], 'Antworten Sie nur mit dem Wort: bereit', 'Test der Verbindung.', self.modell)
+            self.probe = self.ki.text(self.e['anbieter'], 'Antworten Sie nur mit dem Wort: bereit', 'Test der Verbindung.', self.modell, ersatz=self.ersatz)
         except OSError:
             self.ende()
             return False
@@ -452,7 +470,7 @@ class Gespraech:
         zeilen = '\n'.join(f'{wer}: {was}' for wer, was in self.verlauf)
         schluss = ' Das ist der letzte Wortwechsel: Setzen Sie "fertig" auf true.' if runde >= self.e['runden'] else ''
         inhalt = f'Bisheriges Gespräch:\n{zeilen}\n\nAntworten Sie jetzt als Assistenz (Wortwechsel {runde} von höchstens {self.e["runden"]}).{schluss}'
-        name = self.ki.text(self.e['anbieter'], self._anweisung(), inhalt, self.modell, als_json=True)
+        name = self.ki.text(self.e['anbieter'], self._anweisung(), inhalt, self.modell, als_json=True, ersatz=self.ersatz)
         return antwort_lesen(self.ki.warten(name, WARTEN_TEXT))
 
     def _hoeren(self, nr: int) -> tuple[str, str]:
@@ -464,7 +482,7 @@ class Gespraech:
         if r.status == 'ERROR' or not r.present:
             return 'text', ''
         self.aufnahmen.append(pfad)
-        name = self.ki.ton(self.e['anbieter_ton'], pfad, self.modell_ton)
+        name = self.ki.ton(self.e['anbieter_ton'], pfad, self.modell_ton, self.ersatz_ton)
         gesagt = re.sub(r'\s+', ' ', STEUER.sub(' ', self.ki.warten(name, WARTEN_TON))).strip()[:MAX_WORTMELDUNG]
         if len(re.sub(r'[\W_]+', '', gesagt)) < 2 or LEER.search(gesagt):
             self.aufnahmen.pop()        # Stille oder Rauschen gehört nicht ans Anliegen

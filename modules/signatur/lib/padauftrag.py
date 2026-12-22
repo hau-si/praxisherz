@@ -13,6 +13,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import paddaten  # noqa: E402
 import padformular  # noqa: E402
 import padseiten  # noqa: E402
 import padtexte  # noqa: E402
@@ -150,6 +151,8 @@ def _bloecke(vorgang: sqlite3.Row) -> list:
 
 
 def _ablauf(c: sqlite3.Connection, vorgang: sqlite3.Row, geraet, ausgabe: str, jetzt, leerlauf: int, vorschau: Vorschau) -> str:
+    if 'art' in vorgang.keys() and vorgang['art'] == 'daten':
+        return _daten(c, vorgang, geraet, ausgabe, jetzt, leerlauf, vorschau)
     if _bloecke(vorgang):
         return _formular(c, vorgang, geraet, ausgabe, jetzt, leerlauf, vorschau)
     vid = int(vorgang['id'])
@@ -388,6 +391,106 @@ def _formular(c: sqlite3.Connection, vorgang: sqlite3.Row, geraet, ausgabe: str,
             status_setzen(c, vid, 'unterschrieben', '', zeit=int(jetzt()))
             pdf_erzeugen(c, vid, ausgabe)
             return 'unterschrieben'
+        namen = zeigen()
+
+
+def _daten(c: sqlite3.Connection, vorgang: sqlite3.Row, geraet, ausgabe: str, jetzt, leerlauf: int, vorschau: Vorschau) -> str:
+    """„Daten prüfen“ (paddaten): eine Seite, nur nach einem „Ja“ die Unterschrift. Endet als „unterschrieben“ (mit PDF als Nachweis) oder „bestaetigt“;
+    src/Daten.php übernimmt die Antworten. Abbruch und Zeitablauf beenden den Vorgang, er wartet nicht auf einen zweiten Versuch.
+    Geänderte Angaben gehen erst nach „Übernehmen“ in der Patientenkarte weiter, nie von hier aus nach T2med. Inhalte nie ins Protokoll."""
+    vid = int(vorgang['id'])
+    bloecke = _bloecke(vorgang)
+    antworten = padformular.antworten_start(bloecke)
+    sign = padseiten.unterschriftsseite('Ihre Einwilligung', vorgang['patient'])
+    beim_sign, tastatur, hinweis = False, None, ''
+    zuletzt = jetzt()
+
+    def zeigen() -> dict:
+        if tastatur is not None:
+            s, art = padformular.zeichne_tastatur(tastatur['feld'], tastatur['wert'], tastatur['modus'], tastatur['hinweis'],
+                                                  'Handynummer' if tastatur['feld'] == 'telefon' else 'E-Mail-Adresse'), 'tastatur'
+        elif beim_sign:
+            s, art = sign, 'unterschrift'
+        else:
+            s, art = paddaten.zeichne(bloecke, antworten, hinweis), 'text'
+        geraet.zeige(s['bild'])
+        vorschau.seite(s['bild'], 2 if beim_sign else 1, 2 if paddaten.ja(bloecke, antworten) else 1, art)
+        ids = geraet.knoepfe(s['knoepfe'])
+        if beim_sign:
+            geraet.unterschrift_starten(sign['feld'])
+        return {ids[n]: n for n in ids}
+
+    def fertig(status: str) -> str:
+        c.execute('UPDATE vorgaenge SET antworten=?, text=? WHERE id=?', (json.dumps(antworten, ensure_ascii=False), padformular.text_mit_antworten(bloecke, antworten), vid))
+        if not status_setzen(c, vid, status, '', zeit=int(jetzt())):
+            geraet.raeumen()                      # im selben Augenblick am PC abgebrochen
+            return 'abgebrochen'
+        if status == 'unterschrieben':
+            pdf_erzeugen(c, vid, ausgabe)
+        geraet.danke(padseiten.hinweisseite('Vielen Dank'))
+        return status
+
+    namen = zeigen()
+    while True:
+        z = c.execute('SELECT status FROM vorgaenge WHERE id=?', (vid,)).fetchone()
+        if z is None or z['status'] != 'am_pad':  # am PC abgebrochen: der Vorgang ist dann schon gelöscht
+            geraet.raeumen()
+            return 'abgebrochen'
+        if jetzt() - zuletzt > leerlauf:
+            geraet.raeumen()
+            status_setzen(c, vid, 'abgebrochen', 'Am Pad nicht bestätigt (Zeit abgelaufen).')
+            return 'zurueck'
+        ev = geraet.ereignis(1.0)
+        vorschau.punkte(int((getattr(geraet, 'stift', None) or {}).get('n', 0)))
+        taste = fern_taste(c, vid, namen) if ev is None else None
+        if ev is None and taste is None:
+            continue
+        zuletzt = jetzt()
+        if ev is not None:
+            art, wert = ev
+            if art == EV_DISCONNECT:
+                status_setzen(c, vid, 'fehler', 'Verbindung zum Pad getrennt.')
+                return 'fehler'
+            if art != EV_HOTSPOT or wert not in namen:
+                continue
+            taste = namen[wert]
+        hinweis = ''
+        if tastatur is not None:
+            if taste == 'k:Abbrechen':
+                tastatur = None
+            elif taste == 'k:OK':
+                tastatur['hinweis'] = paddaten.pruefe_eingabe(tastatur['feld'], tastatur['wert'])
+                if not tastatur['hinweis']:
+                    paddaten.eingabe(bloecke, antworten, tastatur['feld'], tastatur['wert'])
+                    tastatur = None
+            else:
+                tastatur['wert'], tastatur['modus'] = padformular.tippen(tastatur['wert'], tastatur['modus'], taste)
+                tastatur['hinweis'] = ''
+        elif taste == 'Abbrechen':
+            geraet.raeumen()
+            status_setzen(c, vid, 'abgebrochen', 'Am Pad abgebrochen.')
+            return 'zurueck'
+        elif taste.startswith('e:'):
+            feld = taste.split(':', 2)[2]
+            tastatur = {'feld': feld, 'wert': antworten['kontakt'].get(feld, ''), 'modus': 'tel' if feld == 'telefon' else 'abc', 'hinweis': ''}
+        elif taste.startswith('o:'):
+            paddaten.antippen(bloecke, antworten, taste)
+        elif taste in ('Weiter', 'Fertig'):
+            hinweis, sperrt = paddaten.rechnung_hinweis(bloecke, antworten)
+            if not sperrt:
+                if taste == 'Fertig':
+                    return fertig('bestaetigt')
+                beim_sign = True
+        elif taste == 'Zurück':
+            geraet.unterschrift_abbrechen()
+            beim_sign = False
+        elif taste == 'Löschen':
+            geraet.unterschrift_neu()
+            continue
+        elif taste == 'OK':
+            if geraet.bestaetigen(ausgabe, vid) is None:
+                continue                          # noch nichts unterschrieben: Feld bleibt stehen
+            return fertig('unterschrieben')
         namen = zeigen()
 
 

@@ -180,6 +180,42 @@ check(count($hp) === 1 && ($hp[0]['daten']['nachname'] ?? '') === 'Mustermann' &
 $html = $alle($hp, 'neu', $k->csrf());
 check(str_contains($html, 'Homepage · Rezept') && str_contains($html, 'Metformin 1000 mg') && str_contains($html, 'E-Rezept auf die Versichertenkarte') && !str_contains($html, 'Anruf von')
     && str_contains($html, 'class="tf-pruefen-hinweis"') && str_contains($html, 'Bitte prüfen: Geburtsdatum ungültig.'), 'Anfrage auf der Seite (mit Hinweis „Bitte prüfen“)');
+// Geöffnete Anliegen werden schneller wieder geöffnet: Der Zwischenspeicher liegt nur verschlüsselt da, ohne Angaben zum Patienten; beschädigt oder weg = wie vorher.
+$zw = "$dir/daten/vorgaenge-zwischen";
+$gemerkt = static fn() => (new ReflectionProperty(Vorgaenge::class, 'inhaltsschluessel'))->setValue(null, null);   // wie bei der nächsten Anfrage
+$roh1 = (string)file_get_contents($zw);
+$inhalt = $k->entschluesseln($roh1, 'vorgaenge-zwischen');
+check(str_starts_with($roh1, 'v1:') && decoct(fileperms($zw) & 0777) === '600' && !str_contains($inhalt, 'Mustermann') && !str_contains($inhalt, $hpId)
+    && count(json_decode($inhalt, true)) >= 1, 'Zwischenspeicher verschlüsselt, ohne Namen und Kennungen');
+foreach (['aus dem Zwischenspeicher' => null, 'beschädigter Zwischenspeicher' => 'v1:kaputt', 'falscher Schlüssel im Zwischenspeicher' => $k->verschluesseln('{"x":"y"}', 'vorgaenge-zwischen')] as $fall => $setzen) {
+    if ($setzen !== null) file_put_contents($zw, $setzen);
+    $gemerkt();
+    check(array_column(Vorgaenge::liste($k), 'daten', 'id') === array_column($l, 'daten', 'id'), "Liste gleich: $fall");
+}
+// Mehr Anliegen als sonst gemerkt werden: Der nächste Aufruf öffnet keines mit RSA neu und schreibt die Datei nicht noch einmal.
+$ordner = "$dir/daten/kienzlefon/vorgaenge";
+$viele = [];
+for ($i = 0; $i < 6; $i++) {
+    openssl_public_encrypt($sk, $ekN, openssl_pkey_get_public((string)file_get_contents($pub)), OPENSSL_PKCS1_OAEP_PADDING);
+    file_put_contents($viele[] = "$ordner/20261130_07130{$i}_web-0a1b2c3d.json.enc", json_encode(['ek' => base64_encode($ekN)] + $paket));
+}
+$grenzen = new ReflectionProperty(Vorgaenge::class, 'inhaltsschluesselGrenzen');
+$aufruf = static function () use ($gemerkt, $k, $zw): array {
+    $gemerkt();
+    (new ReflectionProperty(Vorgaenge::class, 'inhaltsschluesselGebraucht'))->setValue(null, []);
+    $n = count(Vorgaenge::liste($k));
+    clearstatcache();
+    return [$n, (string)file_get_contents($zw), array_keys(json_decode($k->entschluesseln((string)file_get_contents($zw), 'vorgaenge-zwischen'), true))];
+};
+foreach (['ein Schlüssel je Anliegen' => [[2, 100], 8], 'Höchstzahl erreicht' => [[2, 5], 5]] as $fall => [$g, $soll]) {
+    $grenzen->setValue(null, $g);
+    file_put_contents($zw, $k->verschluesseln('{"alt1":"eA==","alt2":"eA==","alt3":"eA=="}', 'vorgaenge-zwischen'));
+    [$n, $datei, $marken] = $aufruf();
+    check($n === count($l) + 6 && count($marken) <= $g[1] && count(array_diff($marken, ['alt1', 'alt2', 'alt3'])) === $soll, "$fall: Gebrauchte bleiben, Unbenutzte gehen zuerst: " . json_encode([$n, count($l), $marken]));
+    foreach ([1, 2] as $_) check($aufruf() === [$n, $datei, $marken], "$fall: nächster Aufruf gleich, Datei nicht neu geschrieben");
+}
+$grenzen->setValue(null, [1500, 10000]);
+array_map('unlink', $viele);
 $falsch = $paket;
 $falsch['tag'] = base64_encode(random_bytes(16));
 try {
@@ -714,6 +750,8 @@ file_put_contents("$dir/daten/status-zwischen.json", '{"zeit":' . time() . ',"st
 check(Anlage::status()['laeuft'] === true && $fragen === 6, 'Zustand: beschädigte Datei zählt nicht');
 Anlage::kanaele();
 check(Anlage::status()['laeuft'] === true && $fragen === 6, 'Zustand: Lesen der Kanäle verwirft nichts');
+Anlage::telefonDetails();
+check(Anlage::status()['laeuft'] === true && $fragen === 6, 'Zustand: Angaben der Telefone lesen verwirft nichts');
 Anlage::kanaeleBeenden();
 check(!is_file("$dir/daten/status-zwischen.json") && Anlage::status()['laeuft'] === true && $fragen === 7, 'Zustand: nach einer Änderung an der Anlage frisch');
 // Fragt gerade ein anderer Aufruf (Sperre gehalten), reicht dessen Vorgänger-Auskunft: Hängt die Anlage, stauen sich die Aufrufe nicht.
@@ -722,6 +760,15 @@ check(flock($halter, LOCK_EX), 'Sperre für den Test');
 $alt(Anlage::STATUS_FRIST + 5);
 check(Anlage::status()['gespraeche'] === 7 && $fragen === 7, 'Zustand: während ein anderer fragt, die letzte Auskunft');
 fclose($halter);
+// Einstellungsseiten, die nur eine Marke zeigen, warten nicht: alte Auskunft sofort, frische erst nach der Antwort.
+$spaeter = [];
+Anlage::$nachher = function (Closure $f) use (&$spaeter): void { $spaeter[] = $f; };
+check(Anlage::statusGleich()['gespraeche'] === 7 && $fragen === 7 && count($spaeter) === 1, 'Zustand: Marke sofort aus der letzten Auskunft');
+$spaeter[0]();
+check($fragen === 8 && Anlage::statusGleich()['gespraeche'] === 0 && $fragen === 8 && count($spaeter) === 1, 'Zustand: nach der Antwort frisch geholt, die nächste Seite zeigt ihn');
+$alt(Anlage::STATUS_ALT + 1);
+check(Anlage::statusGleich()['gespraeche'] === 0 && $fragen === 9 && count($spaeter) === 1, 'Zustand: zu alte Auskunft gilt nicht');
+Anlage::$nachher = null;
 Anlage::$runner = fn() => throw new RuntimeException('antwortet nicht');
 Anlage::statusVergessen();
 check(Anlage::status() === ['laeuft' => false], 'Zustand: Anlage antwortet nicht');

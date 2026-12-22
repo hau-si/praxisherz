@@ -58,7 +58,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Ohne Whisper:** Unter Einstellungen → Sprachmenü → Aufnahme wählbar; Anliegen kommen ohne Sprachmodell als Tonaufnahme an („(Aufnahme anhören)“), Text bei Bedarf über die KI. Namen bleiben dann nur als Aufnahme.
 - **Anliegen (Startseite):** Anrufer sprechen ihr Anliegen auf; die Spracherkennung auf dem Server macht daraus ein Anliegen (Name, Geburtsdatum,
   Rückrufnummer, Anliegen). Links die Liste (Reiter Neu, In Arbeit, Beim Arzt, Später, darunter die Ablage mit Erledigt, Papierkorb und Spam; Suche, Arten), rechts das gewählte Anliegen:
-  Zurückrufen, Erledigt, Übernehmen, Dringend, Kommentare, SMS an den Anrufer, Aufnahmen 14 Tage anhören. Oben eine Leiste mit dem Zustand der Anlage,
+  Zurückrufen, Erledigt, Übernehmen, Dringend, Kommentare, SMS an den Anrufer, Aufnahmen 14 Tage anhören (bei offenen Anliegen, bis sie erledigt sind). Oben eine Leiste mit dem Zustand der Anlage,
   Gesprächen, Warteschlange und „Nummer wählen“. Anliegen liegen verschlüsselt auf dem Server. Mit dem Modul Homepage kommen auch
   Online-Anfragen (Rezept, Überweisung, Sonstiges) von der Homepage hierher („Homepage · Rezept“).
 - **Wiedervorlage:** „Morgen wieder vorlegen“ legt ein Anliegen mit einem Klick auf den nächsten Praxistag (geschlossene Tage und Wochenenden ohne

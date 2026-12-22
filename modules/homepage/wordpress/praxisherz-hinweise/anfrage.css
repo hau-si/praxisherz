@@ -90,17 +90,45 @@
   .ph-af-knopf span { display: none; }
   .ph-af-knopf::after { content: "Anfrage"; }
 }
-/* Stellen und Bewerbungsformular (ab 0.11.0, Kurzcode [praxisherz_stellen]) */
-.ph-stellen-liste { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; max-width: 760px; }
-.ph-stellen-liste a { display: block; padding: 14px 16px; border: 1.5px solid #2f6f62; border-radius: 12px; text-decoration: none; color: #2f6f62; background: #fff; }
-.ph-stellen-liste a:hover, .ph-stellen-liste a:focus { background: #e8f1ee; }
-.ph-stellen-liste b { display: block; font-size: 18px; }
-.ph-stellen-liste small { display: block; color: #5c6b67; margin-top: 2px; }
+/* Stellen und Bewerbungsformular (ab 0.11.0, Kurzcodes [praxisherz_stellen] und [praxisherz_lehrpraxis]) */
+.ph-stellen { max-width: 760px; }
+.ph-lehre { margin-top: 28px; }
+.ph-stellen-liste { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.ph-stellen-liste li { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 0; padding: 14px 16px; border: 1.5px solid #cfdcd8; border-radius: 12px; background: #fff; }
+.ph-stellen-liste a.ph-stellen-titel { display: block; min-width: 0; text-decoration: none; color: #24352f; overflow-wrap: anywhere; }
+.ph-stellen-liste a.ph-stellen-titel:hover b, .ph-stellen-liste a.ph-stellen-titel:focus b { text-decoration: underline; }
+.ph-stellen-liste b { display: block; font-size: 18px; line-height: 1.3; }
+.ph-stellen-liste small { display: block; font-size: 14px; color: #5c6b67; margin-top: 2px; }
+.ph-stellen a.ph-bw-knopf, .ph-stelle a.ph-bw-knopf { display: inline-block; flex: none; max-width: 100%; box-sizing: border-box; padding: 11px 18px; border-radius: 9px; background: #2f6f62; color: #fff; font-weight: 600; text-align: center; text-decoration: none; }
+.ph-stellen a.ph-bw-knopf:hover, .ph-stelle a.ph-bw-knopf:hover { background: #265b50; color: #fff; }
+.ph-stellen a:focus-visible, .ph-stelle a:focus-visible { outline: 3px solid #f2b84b; outline-offset: 2px; }
 .ph-stelle { max-width: 760px; }
 .ph-stelle-kurz { color: #5c6b67; font-weight: 600; }
 .ph-bewerbung { margin-top: 24px; border-top: 1px solid #e5e1d8; padding-top: 8px; }
+.ph-bewerbung { scroll-margin-top: 20px; }
+.ph-bewerbung small { font-weight: 400; font-size: 13px; color: #5c6b67; }
+.ph-bewerbung select { width: 100%; padding: 9px 10px; border: 1px solid #b9b3a7; border-radius: 8px; font: inherit; background: #fff; color: #222; }
+.ph-bewerbung select:focus { outline: 2px solid var(--ph-af-farbe); outline-offset: 1px; }
+.ph-bewerbung .ph-af-reihe { align-items: end; }
+.ph-bw-gruppe { border: 0; padding: 0; margin: 10px 0 0; min-width: 0; }
+.ph-bw-gruppe legend { padding: 0; margin: 0 0 6px; }
+.ph-bw-wochen { display: flex; flex-wrap: wrap; gap: 8px; }
+.ph-bw-woche { position: relative; cursor: pointer; }
+.ph-bw-woche input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.ph-bw-woche span { display: block; padding: 8px 14px; border: 1.5px solid var(--ph-af-farbe); border-radius: 999px; color: var(--ph-af-farbe); background: #fff; font-size: 15px; }
+.ph-bw-woche input:checked + span { background: var(--ph-af-farbe); color: #fff; }
+.ph-bw-woche input:focus-visible + span { outline: 3px solid #f2b84b; outline-offset: 2px; }
+.ph-bw-mehr { margin-top: 8px; }
+.ph-bw-mehr summary { cursor: pointer; color: var(--ph-af-farbe); font-weight: 600; padding: 6px 0; }
+.ph-anfrage p.ph-bw-fehler { margin: 4px 0 0; color: #8a2a1d; font-size: 14px; font-weight: 600; }
+.ph-bewerbung [aria-invalid="true"]:not(fieldset) { border-color: #8a2a1d !important; }
 .ph-bw-liste { list-style: none; padding: 0; margin: 8px 0 0; font-size: 14px; }
 .ph-bw-liste li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid #eee; }
 .ph-bw-fort { display: block; width: 100%; margin-top: 10px; }
 .ph-bw-fort[hidden] { display: none; }
-@media (max-width: 560px) { .ph-bewerbung .ph-af-reihe { grid-template-columns: 1fr; } }
+@media (max-width: 560px) {
+  .ph-bewerbung .ph-af-reihe { grid-template-columns: 1fr; gap: 0; }
+  .ph-stellen-liste li { flex-direction: column; align-items: stretch; }
+  .ph-bewerbung .ph-af-senden { width: 100%; margin-top: 10px; }
+  .ph-bewerbung select { font-size: 16px; }
+}

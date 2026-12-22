@@ -139,10 +139,10 @@
     "id": "staerke",
     "typ": "skala",
     "frage": "Wie stark ist der Schmerz meistens?",
-    "kurz": "Stärke (0–10)",
-    "min": 0,
+    "kurz": "Stärke (1–10)",
+    "min": 1,
     "max": 10,
-    "links": "kein Schmerz",
+    "links": "kaum Schmerz",
     "rechts": "stärkster vorstellbarer Schmerz",
     "pflicht": false,
     "akte": true
@@ -317,38 +317,60 @@
     "optionen": [
      {
       "text": "Plötzlich einsetzender, stärkster Kopfschmerz meines Lebens",
-      "punkte": 0
+      "punkte": 0,
+      "arzt": true
      },
      {
       "text": "Fieber oder steifer Nacken",
-      "punkte": 0
+      "punkte": 0,
+      "arzt": true
      },
      {
       "text": "Lähmung, Sprach- oder Sehstörung, Verwirrtheit",
-      "punkte": 0
+      "punkte": 0,
+      "arzt": true
      },
      {
       "text": "Krampfanfall",
-      "punkte": 0
+      "punkte": 0,
+      "arzt": true
      },
      {
       "text": "Kopfschmerz nach Sturz oder Schlag auf den Kopf",
-      "punkte": 0
+      "punkte": 0,
+      "arzt": true
      },
      {
       "text": "Der Kopfschmerz ist neu oder deutlich anders als früher",
-      "punkte": 0
+      "punkte": 0,
+      "arzt": true
      },
      {
       "text": "Zunahme beim Husten, Pressen oder Bücken",
-      "punkte": 0
+      "punkte": 0,
+      "arzt": true
      },
      {
       "text": "Nichts davon",
       "punkte": 0
      }
     ],
-    "hilfe": "Bei plötzlichem stärkstem Kopfschmerz, Lähmungen oder Sprachstörungen rufen Sie bitte sofort den Notruf 112."
+    "hilfe": "Bei plötzlichem stärkstem Kopfschmerz, Lähmungen oder Sprachstörungen rufen Sie bitte sofort den Notruf 112.",
+    "arzt": "warnzeichen"
+   },
+   {
+    "id": "zeichnen",
+    "typ": "zeichnung",
+    "frage": "Wo tut es weh?",
+    "kurz": "Schmerzbild",
+    "pflicht": false,
+    "akte": true,
+    "bild": "kopf",
+    "farben": [
+     "pochend",
+     "drückend",
+     "stechend"
+    ]
    },
    {
     "id": "familie",

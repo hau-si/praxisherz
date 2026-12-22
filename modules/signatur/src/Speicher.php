@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/signatur';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 23;
+    public const VERSION = 25;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/signatur.db';
@@ -265,6 +265,13 @@ final class Speicher {
                 if (!in_array(explode(' ', $s)[0], $spalten, true)) $pdo->exec('ALTER TABLE einwilligungen ADD COLUMN ' . $s);
             $setzen = $pdo->prepare('UPDATE einwilligungen SET nummer_hash = ?, person_hash = ? WHERE vorgang_id = ?');
             foreach ($pdo->query('SELECT v.* FROM vorgaenge v JOIN einwilligungen e ON e.vorgang_id = v.id')->fetchAll() as $z) $setzen->execute([...Karte::vomVorgang($z), (int)$z['id']]);
+        }
+        // „Daten prüfen“ am Pad (src/Daten.php): Auftrag und Antwort nur verschlüsselt, stand offen | vergleich.
+        if ($v < 24) $pdo->exec('CREATE TABLE IF NOT EXISTS datenpruefung (kennung TEXT PRIMARY KEY, vorgang_id INTEGER NOT NULL, stand TEXT NOT NULL, daten TEXT NOT NULL, erstellt INTEGER NOT NULL)');
+        if ($v < 25) {
+            // Patientenkarte und Übersicht des Patienten suchen über Nummer und Geburtsdatum, ohne alle Vorgänge zu lesen
+            $pdo->exec("CREATE INDEX IF NOT EXISTS vorgaenge_nummer ON vorgaenge (ltrim(nummer, '0'))");
+            $pdo->exec('CREATE INDEX IF NOT EXISTS vorgaenge_geb ON vorgaenge (geburtsdatum)');
         }
         $pdo->exec('PRAGMA user_version=' . self::VERSION);
         $pdo->commit();

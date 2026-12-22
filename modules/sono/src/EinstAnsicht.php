@@ -216,7 +216,10 @@ final class EinstAnsicht {
         $zahl = static fn(string $name, int $wert, string $was): string => '<input name="' . $name . '" value="' . $wert . '" inputmode="numeric" maxlength="2" required aria-label="' . self::h($was) . '">';
         $o = '<section class="card" id="tirads" data-symbol="sono-schilddruese"><div class="so-kartenkopf"><h2>TIRADS-Rechner</h2><span class="tag' . ($e['an'] ? ' ok' : '') . '">' . ($e['an'] ? 'Eingeschaltet' : 'Aus') . '</span></div>'
             . '<p class="hinweis">Errechnet bei Schilddrüsenknoten aus Ihren Angaben die EU-TIRADS-Stufe und schlägt Kontrolle oder Überweisung vor. Beides kommt erst mit Ihrem Klick auf „Übernehmen“ in den Befund. Ausgeschaltet bleiben Maße, Volumen und Vergleich; die Stufe wählen Sie dann von Hand.</p>'
+            . '<p class="so-pruefen">' . Ansicht::ico('warnung') . '<span><strong>Nur zum Testen.</strong> ' . self::h(Tirads::TEST) . '</span></p>'
             . '<form method="post" action="' . self::h(Ansicht::u('/einstellungen')) . '" class="stack">' . Ansicht::csrfFeld() . '<input type="hidden" name="aktion" value="tirads">'
+            . ($e['test'] ? '<p class="hinweis">Zugestimmt für die Praxis: ' . self::h($e['test']['wer']) . ' am ' . date('d.m.Y', $e['test']['zeit']) . '.</p>'
+                : '<label class="check"><input type="checkbox" name="test" value="1"> Ich habe das gelesen und stimme für die Praxis zu: kein geprüftes Medizinprodukt, nur zu Testzwecken (einmal nötig, mit Name und Tag vermerkt)</label>')
             . '<label class="check"><input type="checkbox" name="an" value="1"' . ($e['an'] ? ' checked' : '') . '> TIRADS-Rechner einschalten</label>'
             . '<h3>Größen und Abstände ' . ($e['eigen'] ? '<span class="tag warn">Werte der Praxis</span>' : '<span class="tag">Vorgabe</span>') . '</h3><div class="so-tirads-werte">';
         foreach (Tirads::VORGABE as $n => $vorgabe) {

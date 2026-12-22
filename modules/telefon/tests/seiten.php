@@ -384,6 +384,11 @@ check(str_contains($o, 'Übernommen') && str_contains($o, 'In Arbeit<span class=
 $o = aufruf($dir, '/telefon/vorgaenge?bereich=bearbeitung', 'vorgaenge');
 check(str_contains($o, 'in Arbeit bei <strong>Ihnen</strong>') && !str_contains($o, 'value="vorgang-uebernehmen"') && str_contains($o, '>ich</span>'), 'Bearbeiter sichtbar, eigenes Anliegen ohne Übernehmen');
 aufruf($dir, '/telefon/vorgaenge?bereich=bearbeitung', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-dringend', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001', 'an' => '1']);
+check(str_contains(aufruf($dir, '/telefon/vorgaenge', 'sprachmenue', 'benutzer', ['aktion' => 'vorgang-angaben', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001', 'art' => 'termin']), '#CODE=403'), 'Name und Art ohne Recht');
+aufruf($dir, '/telefon/vorgaenge?bereich=bearbeitung', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-angaben', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001', 'art' => 'termin', 'name' => 'Lena <b>Muster']);
+$o = aufruf($dir, '/telefon/vorgaenge?bereich=bearbeitung', 'vorgaenge');
+check(str_contains($o, 'Lena &lt;b&gt;Muster') && str_contains($o, '<option value="termin" selected>') && !str_contains($o, 'Lena <b>'), 'Name und Art von Hand');
+aufruf($dir, '/telefon/vorgaenge?bereich=bearbeitung', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-angaben', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001', 'art' => '', 'name' => '']);
 $o = aufruf($dir, '/telefon/vorgaenge?bereich=bearbeitung', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-kommentar', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001', 'text' => 'Rezept liegt am Empfang']);
 check(preg_match('#<section class="tf-bearbeitung".*?</section>#s', $o, $bearb) && preg_match('#Rezept liegt am Empfang.*als dringend markiert.*hat übernommen#s', $bearb[0]) && !str_contains($bearb[0], 'ingegangen'), 'Bearbeitung offen, neueste zuerst, nur Handlungen von Menschen: ' . ($bearb[0] ?? ''));
 check(str_contains($o, 'Kommentar gespeichert') && str_contains($o, 'Rezept liegt am Empfang') && str_contains($o, 'tf-dringend'), 'Kommentar und dringend');
@@ -728,6 +733,32 @@ check(str_contains(aufruf($dir, '/telefon/anrufe/liste', 'anrufe'), 'Letzte Anru
 check(str_contains(aufruf($dir, '/telefon/einstellungen?b=rueckruf', '', 'admin'), 'name="aktion" value="rueckrufliste"'), 'Haken der Rückrufliste');
 check(str_contains(aufruf($dir, '/telefon/einstellungen?b=rueckruf', 'nebenstellen', 'benutzer', ['aktion' => 'rueckrufliste', 'praxisherz-csrf' => $csrf]), 'nur Admins'), 'Haken nur für Admins');
 aufruf($dir, '/telefon/einstellungen?b=rueckruf', '', 'admin', ['aktion' => 'rueckrufliste', 'praxisherz-csrf' => $csrf, 'zu' => '1']);
-check(json_decode((string)file_get_contents("$dir/daten/rueckrufliste.json"), true) === ['an' => false, 'zu' => true], 'Haken gespeichert');
+check(json_decode((string)file_get_contents("$dir/daten/rueckrufliste.json"), true) === ['an' => false, 'zu' => true, 'mehrfach' => false], 'Haken gespeichert');
 check(str_contains(aufruf($dir, '/telefon/', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-zusammen', 'praxisherz-csrf' => $csrf, 'id' => 'x', 'ziel' => 'y']), 'nicht mehr offen'), 'Zusammenlegen prüft beide Anliegen');
+// Anliegen vom Band, das als leer verschwand, während es noch offen auf dem Bildschirm stand
+$lid = date('Ymd_His', time() - 60) . '_000777';
+mkdir("$dir/daten/kienzlefon/spool/ready/$lid/audio", 0700, true);
+touch("$dir/daten/kienzlefon/spool/ready/$lid/angezeigt");
+file_put_contents("$dir/daten/kienzlefon/spool/ready/$lid/call.json", json_encode(['typ' => 'sonstiges', 'telefon' => '0309990077', '_kienzlefon' => ['audio' => [['feld' => 'anliegen', 'datei' => 'audio/anliegen.wav', 'status' => 'empty']]]]));
+check(str_contains(aufruf($dir, "/telefon/vorgaenge/anzahl?text=$lid", 'vorgaenge'), '"text":"leer"') && !str_contains(aufruf($dir, '/telefon/vorgaenge/anzahl', 'vorgaenge'), '"text"'), 'Abfrage der offenen Seite');
+$o = aufruf($dir, "/telefon/?bereich=neu&id=$lid", 'vorgaenge');
+check(str_contains($o, 'Die Aufnahme war leer, das Anliegen wurde entfernt.') && !str_contains($o, 'card tf-vorgang'), 'verständliche Meldung, kein fremdes Anliegen');
+$o = aufruf($dir, "/telefon/?bereich=neu&id=$lid", 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-kommentar', 'praxisherz-csrf' => $csrf, 'id' => $lid, 'text' => 'Nur Rauschen gehört']);
+check(str_contains($o, 'Kommentar gespeichert') && str_contains($o, 'Nur Rauschen gehört') && str_contains($o, 'Aufnahme leer') && !str_contains($o, 'Unbekannter Vorgang'), 'Kommentar bleibt, Anliegen kommt zurück');
+// „In Praxisherz öffnen“ am PC: Weiterleitung nach der Anmeldung, sonst eine Meldung im Rahmen statt einer Fehlerseite
+$code = str_repeat('ab', 16);
+$oeffnen = static function (int $rid) use ($dir, $code): void {
+    @mkdir("$dir/daten/oeffnen", 0700);
+    $m = new PraxisherzModul('telefon', [], "$dir/verbindungen", "$dir/schluessel");
+    file_put_contents("$dir/daten/oeffnen/" . hash('sha256', $code) . '.json', $m->verschluesseln((string)json_encode(['rid' => $rid, 'bis' => time() + 600]), 'oeffnen'));
+};
+$menue = static fn(array $basis): array => ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['basis' => $basis]))];
+$o = aufruf($dir, '/telefon/anrufer/oeffnen/' . $code, 'anrufe');
+check(str_contains($o, '#CODE=200') && str_contains($o, 'Dieser Link gilt nicht mehr') && str_contains($o, 'side-foot'), 'unbekannter Code: Meldung im Rahmen');
+$rid = 0;
+zentral("$dir/patienten", static function ($z) use (&$rid) { $rid = $z::speichern(0, ['vorname' => 'Olga', 'nachname' => 'Oeffner', 'geburt' => '04.04.1974', 'nummer' => '9471', 'tel' => ['030 9471947']], 'patient'); });
+$oeffnen($rid);
+$o = aufruf($dir, '/telefon/anrufer/oeffnen/' . $code, 'vorgaenge', 'benutzer', [], 0, $menue([]));
+check(str_contains($o, '#CODE=200') && str_contains($o, 'fehlt Ihnen das Recht „Verzeichnis“') && !str_contains($o, 'Oeffner'), 'ohne Recht auf das Verzeichnis: Meldung');
+check(str_contains(aufruf($dir, '/telefon/anrufer/oeffnen/' . $code, 'anrufe', 'benutzer', [], 0, $menue(['patienten'])), '#CODE=303'), 'mit Recht: weiter zur Seite des Patienten');
 echo "seiten.php (telefon): alles in Ordnung\n";

@@ -256,12 +256,11 @@ func (t *trayZustand) fensterAktion(k Teil) {
 	case "details":
 		t.fenster.Details = !t.fenster.Details
 		t.neu()
+	case "mehr":
+		t.fenster.Alle, t.fenster.Ab, t.fenster.Namen, t.fenster.Name = !t.fenster.Alle, 0, "", 0
+		t.neu()
 	case "namen":
-		if t.fenster.Namen == k.ID {
-			t.fenster.Namen = ""
-		} else {
-			t.fenster.Namen = k.ID
-		}
+		t.fenster.NamenWaehlen(k.ID, k.Nr)
 		t.neu()
 	case "start":
 		t.eingabe()
@@ -273,10 +272,13 @@ func (t *trayZustand) fensterAktion(k Teil) {
 		}
 	case "zurueck":
 		t.schliessen()
-		go telTun(hwnd, ordner, "Ihr Telefon wählt.", func(cfg *Config) (string, error) { return telAuftrag(cfg, "waehlen", k.ID, 0, nil) })
+		go telTun(hwnd, ordner, "Ihr Telefon wählt.", func(cfg *Config) (string, error) { return telAuftrag(cfg, "waehlen", k.ID, 0, "", nil) })
 	case "akte":
 		t.schliessen()
-		go telTun(hwnd, ordner, "", func(cfg *Config) (string, error) { return telAuftrag(cfg, "akte", k.ID, k.Nr, nil) })
+		go telTun(hwnd, ordner, "", func(cfg *Config) (string, error) { return telAuftrag(cfg, "akte", k.ID, k.Nr, k.Pruef, nil) })
+	case "praxisherz":
+		t.schliessen()
+		go praxisherzOeffnen(hwnd, ordner, k.ID, k.Nr, k.Pruef)
 	case "suchen":
 		t.imBrowserSuchen()
 	case "alle":
@@ -285,6 +287,11 @@ func (t *trayZustand) fensterAktion(k Teil) {
 			return strings.TrimRight(cfg.ServerAdresse, "/") + "/telefon/anrufe#tf-anrufer", nil
 		})
 	}
+}
+
+// praxisherzOeffnen (Hintergrund): „In Praxisherz öffnen“ zu einem Eintrag der Liste oder zum klingelnden Anruf (pruef = "").
+func praxisherzOeffnen(hwnd uintptr, ordner, kennung string, nr int, pruef string) {
+	telTun(hwnd, ordner, "", func(cfg *Config) (string, error) { return telAuftrag(cfg, "praxisherz", kennung, nr, pruef, nil) })
 }
 
 // fensterZeit: Zeitgeber des Telefon-Teils. true = war einer davon.
@@ -320,7 +327,7 @@ func fensterNachricht(t *trayZustand, nachricht, wparam, lparam uintptr) (uintpt
 				t.fenster.Treffer, t.fenster.Gesucht, t.fenster.Wahl = telErgebnisse.treffer, telErgebnisse.fertig, 0
 			}
 		} else if telErgebnisse.stand != nil {
-			t.fenster.Stand = telErgebnisse.stand
+			t.fenster.StandSetzen(telErgebnisse.stand)
 			t.fenster.Blaettern(0)
 		}
 		t.fenster.Meldung = telErgebnisse.meldung

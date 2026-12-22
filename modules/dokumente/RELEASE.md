@@ -1,5 +1,10 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.70
+
+- Patientenübersicht: offene, dringende und vorgelegte Dokumente, Wiedervorlagen und Post an den Patienten. Wer nur vidiert, sieht nur Vorgelegtes.
+- Ersatz-Anbieter für die KI, mit eigener Zustimmung bei externen Anbietern.
+
 ## 0.1.0-beta.69
 
 - „Rückgängig“ nach Dokumenten per E-Mail an Patienten und nach Antworten im E-Mail-Archiv; der Entwurf steht danach wieder da.

@@ -57,7 +57,7 @@ class Ansicht {
             ['sprachmenue', 'Sprachmenü', 'ansage', [['/sprachmenue', '', 'Ablauf', false], ['/einstellungen', 'sprachmenue', 'Stimme', true], ['/einstellungen', 'aufnahme', 'Aufnahme', true], ['/einstellungen', 'live', 'Gespräch mit der KI', true]]],
             ['zeiten', 'Zeiten und Ansagen', 'uhr', [['/sprachmenue', 'zeiten', 'Zeiten und Ansagen', false]]],
         ],
-        'Anliegen' => [['rueckruf', 'Rückrufliste', 'anruf', [['/einstellungen', 'rueckruf', 'Rückrufliste', true]]], ['rueckfragen', 'Rückfragen und Akte', 'arzt', [['/rueckfragen', '', 'Rückfragen', false], ['/rueckfragen', 'akte', 'Akteneintrag', false]]], ['ki', 'KI-Hilfe', 'ki', [['/einstellungen', 'ki', 'KI-Hilfe', true]]]],
+        'Anliegen' => [['rueckruf', 'Rückrufliste', 'anruf', [['/einstellungen', 'rueckruf', 'Rückrufliste', true]]], ['verlauf', 'Kurzer Verlauf', 'verlauf', [['/einstellungen', 'verlauf', 'Kurzer Verlauf', true]]], ['rueckfragen', 'Rückfragen und Akte', 'arzt', [['/rueckfragen', '', 'Rückfragen', false], ['/rueckfragen', 'akte', 'Akteneintrag', false]]], ['ki', 'KI-Hilfe', 'ki', [['/einstellungen', 'ki', 'KI-Hilfe', true]]]],
         'Technik' => [
             ['leitungen', 'Leitungen und Rufnummern', 'link', [['/einstellungen', 'leitungen', 'Leitungen', true], ['/einstellungen', 'rufnummern', 'Anrufe von außen', true], ['/einstellungen', 'ausgehend', 'Anrufe nach außen', true]]],
             ['fax', 'Fax-Leitung', 'fax', [['/einstellungen', 'fax', 'Fax-Leitung', true]]],
@@ -73,8 +73,11 @@ class Ansicht {
         return self::FRUEHER[$b] ?? $b;
     }
 
+    /** Einstellungsseiten, die vom Zustand der Anlage nur die Marken der Leiste zeigen: warten nicht auf eine frische Auskunft (Anlage::statusGleich). */
+    public const NUR_MARKE = ['/einstellungen', '/sprachmenue', '/rufgruppen', '/rueckfragen'];
+
     /** Bereich, in dem das Ergebnis einer Aktion steht (wenn die Adresse keinen nennt). */
-    public const BEREICH_ZUR_AKTION = ['leitung-speichern' => 'leitungen', 'leitung-loeschen' => 'leitungen', 'zwecke-speichern' => 'rufnummern', 'kanaele-speichern' => 'kanaele', 'ws-abmelden' => 'kanaele', 'rueckrufliste' => 'rueckruf', 'pc-favoriten' => 'pc', 'netz-speichern' => 'netz',
+    public const BEREICH_ZUR_AKTION = ['leitung-speichern' => 'leitungen', 'leitung-loeschen' => 'leitungen', 'zwecke-speichern' => 'rufnummern', 'kanaele-speichern' => 'kanaele', 'ws-abmelden' => 'kanaele', 'rueckrufliste' => 'rueckruf', 'kurzverlauf' => 'verlauf', 'pc-favoriten' => 'pc', 'netz-speichern' => 'netz',
         'sprachmenue-speichern' => 'sprachmenue', 'piper-einrichten' => 'sprachmenue', 'piper-entfernen' => 'sprachmenue', 'kokoro-einrichten' => 'sprachmenue', 'kokoro-entfernen' => 'sprachmenue',
         'ansagen-erzeugen' => 'sprachmenue', 'whisper-einrichten' => 'aufnahme', 'whisper-entfernen' => 'aufnahme', 'ohne-whisper' => 'aufnahme', 'nebenstellen-anlegen' => 'telefone', 'nebenstelle-speichern' => 'telefone',
         'nebenstelle-mac' => 'telefone', 'nebenstelle-geraet' => 'telefone', 'telefone-alle' => 'alle', 'firmware-quelle' => 'firmware', 'nebenstelle-loeschen' => 'telefone', 'passwort-neu' => 'telefone', 'zugang-zeigen' => 'telefone', 'telefon-neu' => 'telefone', 'firmware-link' => 'firmware', 'firmware-pruefen' => 'firmware', 'prov-speichern' => 'einrichtung', 'firmware-loeschen' => 'firmware', 'tasten-speichern' => 'alle', 'nebenstelle-tasten' => 'telefone',
@@ -217,6 +220,7 @@ class Ansicht {
             if (!Anlage::ttsBereit()) $dazu('gelb', 'sprachmenue', 'Das Sprachmenü ist an, aber es ist keine Stimme eingerichtet: Geänderte Ansagen werden nicht gesprochen.', $b . 'sprachmenue', 'Stimme einrichten');
             elseif (Anlage::ansagenAnzahl() === 0) $dazu('gelb', 'sprachmenue', 'Das Sprachmenü ist an, aber es sind noch keine Ansagen erzeugt.', $b . 'sprachmenue', 'Ansagen erzeugen');
             if (!Anlage::aufnahmeAn()) $dazu('gelb', 'sprachmenue', 'Anliegen werden nicht aufgenommen: Rezept, Termin und Rückruf landen in der Warteschlange.', $b . 'aufnahme', 'Aufnahme einschalten');
+            if (($steht = Vorgaenge::umwandlungSteht()) > 0) $dazu('rot', 'sprachmenue', 'Umwandlung der Aufnahmen steht ' . Vorgaenge::seitText($steht) . '. Anrufe werden weiter angenommen und stehen bei den Anliegen.', $b . 'aufnahme', 'Ansehen');
         }
         if (($cfg['fax']['leitung'] ?? '') !== '' && !($c['fax'] ?? true)) $dazu('gelb', 'fax', 'Eine Fax-Leitung ist gewählt, aber das Modul Dokumente fehlt. Dort werden Faxe gesendet und empfangen.', '/verwaltung/module', 'Module öffnen');
         if (!($c['sms'] ?? true)) $dazu('gelb', 'sms', 'SMS an Patienten ist noch nicht eingerichtet.', '/verwaltung/verbindungen?v=sms', 'Einrichten');
@@ -659,6 +663,10 @@ class Ansicht {
         $name = trim($w($d['vorname'] ?? '') . ' ' . $w($d['nachname'] ?? ''));
         if ($name === '' && ($d['quelle'] ?? '') === 'email') return self::wert($d['email'] ?? '') ?: 'E-Mail ohne Absender';
         if ($name === '' && ($v['typ'] ?? '') === 'aufgelegt') return self::wert($d['telefon'] ?? '');
+        if ($name === '' && !Vorgaenge::systemfehler($v)) {                    // vom Band ohne lesbaren Namen: die Nummer unterscheidet die Zeilen
+            if (($nr = $w($d['telefon'] ?? '')) !== '') return $nr;
+            if (Vorgaenge::umwandlung($v) !== '') return 'Anruf ohne Nummer';
+        }
         return $name !== '' ? $name : (Vorgaenge::systemfehler($v) ? 'Meldung der Telefonanlage' : 'Name nicht verstanden');
     }
 
@@ -723,7 +731,7 @@ class Ansicht {
         $fest = $ort !== '' ? $meldung : null;
         if ($ort !== '') $meldung = null;
         $o = '<div class="tf"' . ($nur ? '' : ' id="tf-vorgaenge"') . ' data-anzahl="' . $b . '/vorgaenge/anzahl" data-neu="' . (int)($anzahl['neu'] ?? 0) . '">' . self::kopfzeile('/') . self::meldungen($meldung, $fehler) . ($ort === 'oben' ? self::rueckgaengig((string)$fest, $c) : '') . self::bestaetigung((string)($c['hinweis_oben'] ?? ''))
-            . ($nur ? '' : '<p class="tf-neu-hinweis" hidden role="status"><strong>Neues Anliegen eingegangen.</strong> <a href="' . $b . '/?bereich=neu">Jetzt anzeigen</a></p>') . self::liveLeiste($c) . '<div class="tf-arbeit tf-zwei' . ($gewollt && ($auswahl !== null || is_array($c['aufschreiben'] ?? null)) ? ' offen' : '') . '">';
+            . ($nur ? '' : '<p class="tf-neu-hinweis" hidden role="status"><strong>Neues Anliegen eingegangen.</strong> <a href="' . $b . '/?bereich=neu">Jetzt anzeigen</a></p>' . (($weg = Ki::ausfallText(tf_modul())) !== '' ? '<p class="tf-ki-vor muted" id="tf-ki-aus" role="status">' . self::sym('uhr') . ' ' . $h($weg) . '</p>' : '')) . self::liveLeiste($c) . '<div class="tf-arbeit tf-zwei' . ($gewollt && ($auswahl !== null || is_array($c['aufschreiben'] ?? null)) ? ' offen' : '') . '">';
         // Linke Spalte
         $o .= '<aside class="vg-spalte tf-spalte"><div class="vg-kopf"><h2>Anliegen</h2><span class="vg-kopf-knoepfe">' . ($nur ? '' : '<a class="ib haupt" href="' . $b . '/?bereich=neu&amp;neu=1" title="Anliegen selbst aufschreiben" aria-label="Anliegen selbst aufschreiben" data-tasten-neu>' . self::sym('plus') . '</a>') . '<a class="ib" href="' . $b . '/?bereich=' . $h($bereich) . '" title="Aktualisieren" aria-label="Aktualisieren">'
             . self::symbol('dreh') . '</a></span></div><nav class="vg-reiter" aria-label="Bereiche">';
@@ -1013,7 +1021,7 @@ class Ansicht {
         $wann = self::kurzzeit((string)$v['zeit']);
         $zeile = $h($istMail ? mb_strtoupper(mb_substr($wann, 0, 1)) . mb_substr($wann, 1) : $zeile . ' ' . $wann);   // „E-Mail“ steht schon in der Überschrift
         $werRuft = self::anzeigename($v, (string)($c['namen'][$id] ?? ''));   // „Hat aufgelegt“ ohne Namen: das ist die Nummer selbst, sie steht nur einmal da
-        if ($da($anrufer)) $zeile .= ' · ' . $h($anrufer) . ($da($rueckNr) && Anrufe::nummerNormal($rueckNr) !== Anrufe::nummerNormal($anrufer) ? ' · Rückruf an ' . $h($rueckNr) : '');
+        if ($da($anrufer)) $zeile .= ($hatKarte || $werRuft !== $anrufer ? ' · ' . $h($anrufer) : '') . ($da($rueckNr) && Anrufe::nummerNormal($rueckNr) !== Anrufe::nummerNormal($anrufer) ? ' · Rückruf an ' . $h($rueckNr) : '');
         elseif ($da($rueckNr) && ($hatKarte || $werRuft !== $rueckNr)) $zeile .= ' · ' . $h($rueckNr);
         if ($istMail && self::wert($d['email'] ?? '') !== '') $zeile .= ' · von ' . $h(self::wert($d['email']));
         if ($offen && $st['status'] === 'bearbeitung') $zeile .= ' · in Arbeit bei <strong>' . $h($st['bearbeiter'] === $ich ? 'Ihnen' : $st['name']) . '</strong>' . (isset($c['abwesend'][$st['bearbeiter']]) ? ' (fehlt heute)' : '');
@@ -1117,6 +1125,7 @@ class Ansicht {
         $x = $st['selbst'];
         if ($x !== null && ($v['ort'] ?? '') === 'erledigt') $o .= '<p class="tf-anruf-zeile gut">' . self::sym('haken') . '<span><strong>Hat sich erledigt:</strong> ' . (($x['art'] ?? '') === 'erreicht' ? 'Die Praxis hat angerufen und gesprochen' : 'kam beim nächsten Anruf durch')
             . ' (' . $h(self::wann((int)($x['zeit'] ?? 0))) . ').</span></p>';
+        if ($x !== null && ($x['art'] ?? '') === 'tagesende' && ($v['ort'] ?? '') === 'papierkorb') $o .= '<p class="tf-anruf-zeile">' . self::sym('uhr') . '<span>Die Rückrufliste wird am Tagesende von selbst gelöscht (' . $h(self::wann((int)($x['zeit'] ?? 0))) . ').</span></p>';
         if ($x !== null && ($x['art'] ?? '') === 'zusammen' && ($v['ort'] ?? '') === 'papierkorb') $o .= '<p class="tf-anruf-zeile">' . self::sym('link') . '<span>Die Anrufe stehen jetzt bei einem anderen Anliegen. '
             . '<a href="' . $h(tf_basis()) . '/?id=' . $h((string)($x['ziel'] ?? '')) . '">Anliegen öffnen</a></span></p>';
         foreach ($nur ? [] : $vielleicht as $a) {
@@ -1396,8 +1405,10 @@ class Ansicht {
         $pruefen = self::wert($d['pruefen'] ?? '');
         $o = $pruefen !== '' ? '<p class="tf-pruefen-hinweis">' . self::tag('warn', 'Achtung') . ' ' . $h($pruefen) . '</p>' : '';
         $kitext = (array)(Akte::kiKommentar($v, 'kitext')['dateien'] ?? []);
+        $umwandlung = Vorgaenge::umwandlung($v);
         $gross = $klein = '';
         $grosse = [];
+        $fehlend = ['gross' => 0, 'klein' => 0];
         $belegt = [];
         $nr = 0;
         foreach ((array)($d['_kienzlefon']['audio'] ?? []) as $a) {
@@ -1413,7 +1424,10 @@ class Ansicht {
             elseif ($feld === 'medikamente' && isset($a['index'])) $text = (string)((preg_split('/\n+/', self::wert($d['medikamente'] ?? '')) ?: [])[(int)$a['index'] - 1] ?? '');
             else $text = self::wert($d[$feld] ?? '');
             $person = in_array($feld, ['vorname', 'nachname', 'geburtsdatum', 'telefon'], true);   // Angaben zur Person: schmale Zeile unter dem Anliegen
-            $k = self::kachel($label, $text, Welle::lesen($pfad), $b . '/vorgaenge/ton/' . $h((string)$v['id']) . '/' . $h($datei), (string)$v['id'] . '-' . $nr++, $person, isset($kitext[$datei]) ? self::kiText($v, 'kitext:' . $datei, $text, $nur) : null);
+            // die Zeile unter der Aufnahme sagt es einmal
+            $fehlt = in_array(trim($text), ['', 'unbekannt', Vorgaenge::OHNE_TEXT], true) && (in_array($umwandlung, ['folgt', 'verzoegert', 'leer'], true) || (in_array($umwandlung, ['fehler', 'ohne'], true) && $kitext === []));
+            if ($fehlt) $fehlend[$person ? 'klein' : 'gross']++;
+            $k = self::kachel($label, $text, Welle::lesen($pfad), $b . '/vorgaenge/ton/' . $h((string)$v['id']) . '/' . $h($datei), (string)$v['id'] . '-' . $nr++, $person, isset($kitext[$datei]) ? self::kiText($v, 'kitext:' . $datei, $text, $nur) : ($fehlt ? '' : null));
             if ($person) $klein .= $k; else { $gross .= $k; $grosse[] = $label; }
         }
         if (count($grosse) === 1) $gross = str_replace('<span class="tf-kachel-kopf">' . $h($grosse[0]) . '</span>', '<span class="tf-kachel-kopf">Aufnahme</span>', $gross);   // nur eine: der Name der Angabe sagt nichts
@@ -1444,9 +1458,39 @@ class Ansicht {
         }
         // Text der Aufnahme noch nicht da: ruhige Zeile gleich unter der Aufnahme (Bestellen von Hand steht unter „Mehr“)
         $folgt = $gross . $klein !== '' && !$nur && $v['typ'] !== 'kienzlefon_error' && Akte::kiKommentar($v, 'kitext') === null ? self::kiFolgt($v, 'kitext', 'Text der Aufnahme') : '';
+        if ($folgt === '' && $kitext === []) $folgt = self::umwandlungZeile($umwandlung, Vorgaenge::aufnahmen($v) !== [], (string)$v['id'], $fehlend['gross'] === 0 && $fehlend['klein'] > 0);
+        if (!$nur && ($v['ort'] ?? 'offen') === 'offen' && Vorgaenge::herkunft((string)$v['id']) === 'anruf' && $v['typ'] !== 'kienzlefon_error') $folgt .= self::handTeil($v, $formular);
         $o .= $mail . $gross . $folgt . ($einzeln !== '' ? '<div class="tf-einzelne">' . $einzeln . '</div>' : '') . $angaben . ($klein !== '' ? '<div class="tf-kacheln">' . $klein . '</div>' : '') . ($felder !== '' ? '<dl class="tf-dl">' . $felder . '</dl>' : '');
         if ($mail . $gross . $einzeln . $angaben . $klein . $felder === '' && ($v['typ'] ?? '') !== 'aufgelegt') $o .= '<p class="muted leerstand">Nichts verstanden. Bitte zurückrufen.</p>';
-        return $o . (Vorgaenge::aufnahmen($v) ? '<small class="muted">Aufnahmen werden 14 Tage nach dem Anruf gelöscht.</small>' : '');
+        return $o . (Vorgaenge::aufnahmen($v) ? '<small class="muted">Aufnahmen werden 14 Tage nach dem Anruf gelöscht, aber nie, solange das Anliegen offen ist.</small>' : '');
+    }
+
+    /**
+     * Eine ruhige Zeile unter der Aufnahme, solange oder weil der Text fehlt. $nurName: Das Anliegen steht schon da (Gespräch mit der KI). Solange der
+     * Text folgt, fragt app.js nach ihm ([data-umwandlung-id]) und bietet hier „Anzeigen“ an.
+     */
+    private static function umwandlungZeile(string $u, bool $ton, string $id, bool $nurName): string {
+        if ($u === '') return '';
+        $text = match ($u) {
+            'folgt' => Anlage::ohneWhisper() ? 'Bitte anhören' : ($nurName ? 'Name folgt' : 'Text folgt'),
+            'verzoegert' => 'Umwandlung verzögert, bitte anhören',
+            'leer' => 'Aufnahme leer',
+            'ohne' => 'Bitte anhören',
+            default => $ton ? 'Umwandlung gescheitert, bitte anhören' : 'Umwandlung gescheitert, bitte zurückrufen',
+        };
+        return '<p class="tf-ki-vor muted" data-umwandlung="' . $u . '"' . (in_array($u, ['folgt', 'verzoegert'], true) && !Anlage::ohneWhisper() ? ' data-umwandlung-id="' . tf_h($id) . '"' : '') . '>'
+            . self::sym($u === 'fehler' ? 'warnung' : 'uhr') . ' <span role="status">' . $text . '</span></p>';
+    }
+
+    /** Name und Art von Hand nach dem Anhören (Vorgaenge::handSetzen); beides bleibt, wenn später der Text kommt. */
+    private static function handTeil(array $v, \Closure $formular): string {
+        $h = 'tf_h';
+        $hand = Vorgaenge::hand(tf_modul(), $v['stand']);
+        $arten = '<option value="">wie im Menü gewählt</option>';
+        foreach (Vorgaenge::HAND as $n => [, $titel]) $arten .= '<option value="' . $n . '"' . ($hand['art'] === $n ? ' selected' : '') . '>' . $h($titel) . '</option>';
+        return '<details class="tf-hand"><summary>' . self::sym('bearbeiten') . ' Name und Art eintragen</summary>' . $formular('vorgang-angaben',
+            '<label>Name<input name="name" maxlength="120" autocomplete="off" placeholder="Vorname Nachname" value="' . $h($hand['name']) . '"></label><label>Art<select name="art">' . $arten . '</select></label>'
+            . '<button class="secondary" type="submit">Speichern</button>', 'tf-hand-form') . '</details>';
     }
 
     /**
@@ -1487,7 +1531,7 @@ class Ansicht {
         $play = '<button type="button" class="tf-play" data-ton-knopf title="' . $h($label . ' abspielen') . '" aria-label="' . $h($label . ' abspielen') . '"><span class="an">' . self::sym('abspielen') . '</span><span class="aus">' . self::sym('anhalten') . '</span></button>';
         $spur = '<div class="tf-welle-feld" data-ton-welle role="slider" tabindex="0" aria-label="' . $h('Stelle in der Aufnahme ' . $label) . '" aria-valuemin="0" aria-valuemax="' . (int)round($dauer) . '" aria-valuenow="0" aria-valuetext="0:00 von ' . $h($zeit) . '">'
             . ($welle !== null ? Welle::svg($welle['pegel'], $kennung) : '') . '</div>';
-        $worte = $fertig ?? ($text !== '' && $text !== 'unbekannt' && $text !== Vorgaenge::OHNE_TEXT ? nl2br($h($text)) : '<span class="muted">nicht verstanden – bitte anhören</span>');
+        $worte = $fertig ?? ($text !== '' && $text !== 'unbekannt' && $text !== Vorgaenge::OHNE_TEXT ? nl2br($h($text)) : '<span class="muted">' . ($text === Vorgaenge::OHNE_TEXT ? 'bitte anhören' : 'nicht verstanden – bitte anhören') . '</span>');
         $rahmen = '<div class="tf-kachel' . ($schmal ? ' schmal' : '') . '" data-ton data-dauer="' . $h((string)$dauer) . '">';
         $ton = '<audio preload="none" src="' . $url . '" data-ton-audio></audio>';
         if ($schmal) return $rahmen . $play . '<div class="tf-kachel-inhalt"><span class="tf-kachel-kopf">' . $h($label) . '</span><div class="tf-kachel-text">' . $worte . '</div></div>' . $spur . '<span class="tf-ton-zeit" data-ton-zeit>' . $h($zeit) . '</span>' . $ton . '</div>';
@@ -1839,7 +1883,7 @@ class Ansicht {
      * Tagesliste „Letzte Anrufer“ (Wunsch des Nutzers 21.12.2026): neueste zuerst, Name nur bei genau einem Eintrag im Verzeichnis, „Akte“ und
      * „Zurückrufen“ je ein Klick. $liste aus Anrufer::liste(); verschwindet am Abend des nächsten Praxistags.
      */
-    public static function anruferListe(array $liste, string $csrf, bool $waehlen, int $zeigen = 25): string {
+    public static function anruferListe(array $liste, string $csrf, bool $waehlen, int $zeigen = 3): string {
         $h = 'tf_h';
         $b = $h(tf_basis());
         $o = '<h2>Letzte Anrufer ' . self::hilfe('Alle Anrufe von außen mit Uhrzeit und Ergebnis, ohne Faxe, interne Anrufe und eigene Rückrufe. Die Liste ist verschlüsselt gespeichert und wird am Abend des nächsten Praxistags gelöscht.') . '</h2>';
@@ -1873,7 +1917,7 @@ class Ansicht {
             $z .= '</span></li>';
             if ($i < $zeigen) $zeilen .= $z; else $rest .= $z;
         }
-        return $o . '<ul class="tf-zeilen">' . $zeilen . '</ul>' . ($rest !== '' ? '<details class="how"><summary>Alle ' . count($liste) . ' Anrufe zeigen</summary><ul class="tf-zeilen">' . $rest . '</ul></details>' : '');
+        return $o . '<ul class="tf-zeilen">' . $zeilen . '</ul>' . ($rest !== '' ? '<details class="how" data-tf-alle><summary>Alle ' . count($liste) . ' anzeigen</summary><ul class="tf-zeilen">' . $rest . '</ul></details>' : '');
     }
 
     /** Live-Teil: links Warteschlange, rechts Telefone. */

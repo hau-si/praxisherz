@@ -4,7 +4,12 @@
  * dazu passen, sonst wird nichts angezeigt. Die Antworten werden hier im Browser verschlüsselt (Web Crypto: ECDH P-256 mit einem
  * Schlüssel nur für diese Sendung, HKDF-SHA-256, AES-256-GCM, Zusatzdaten = Kennung der Einladung; neue Einladungen hybrid mit
  * X25519 + ML-KEM-768, siehe verschluesseln2). Der Briefkasten sieht nur Geheimtext.
- * Alle Texte werden als Text eingefügt (nie als HTML). Kein Cookie, kein Speicher im Browser, keine fremden Dienste.
+ * Alle Texte werden als Text eingefügt (nie als HTML). Kein Cookie, keine fremden Dienste.
+ * Zwischenspeichern: Nur auf dem Handy des Patienten merkt der Browser die bisherigen Antworten (localStorage „ph-fb-…“), verschlüsselt mit einem
+ * Schlüssel aus dem Link-Anhang und dem Geburtsdatum (merkSchluessel). Unterschriften nie; gelöscht beim Absenden, mit dem Ablauf der Einladung und
+ * spätestens nach 14 Tagen. Beim Weitermachen zeigt die Seite erst nach dem richtigen Geburtsdatum etwas an.
+ * Fester Link der Praxis (/n/<name>, ohne Einladung): zuerst „Waren Sie schon einmal bei uns?“ und die Angaben zur Person; alles geht zusammen
+ * verschlüsselt an die Praxis. Ob jemand dort bekannt ist, erfährt weder diese Seite noch der Briefkasten.
  * Ausnahme Tablet der Praxis (tablet.js): Es hinterlegt für diesen Tab (sessionStorage „ph-tablet“) die Rückkehradresse und das schon
  * geprüfte Geburtsdatum; nach dem Absenden oder nach drei Minuten ohne Berührung geht es zurück zum Ruhebild.
  */
@@ -192,6 +197,53 @@
       telefon: 'Introduzca un número de teléfono.', email: 'Introduzca una dirección de correo válida.', einleitung: 'Responda a las siguientes preguntas. Puede volver atrás en cualquier momento.',
       fehlgeschlagen: 'No se pudo enviar. Inténtelo de nuevo.', sprache: 'Idioma', sonstiges: 'Otro', sonstiges_fehlt: 'Escriba brevemente lo que corresponda.'}
   };
+  /** Feste Texte der Fachbausteine (Rauchen, Größe und Gewicht): stehen nicht im Bogen, deshalb hier in allen Sprachen. */
+  var FACHWOERTER = {
+    de: {frueher: 'Früher', nie: 'Nein, nie', zig: 'Wie viele Zigaretten pro Tag?', jahre: 'Seit wie vielen Jahren?', jahre_frueher: 'Wie viele Jahre haben Sie geraucht?', seit: 'Vor wie vielen Jahren haben Sie aufgehört?', groesse: 'Größe', gewicht: 'Gewicht', rauchen: 'Rauchen Sie?', koerper: 'Wie groß und wie schwer sind Sie?', zig_kurz: 'Zigaretten pro Tag', jahre_kurz: 'Jahre geraucht', seit_kurz: 'Jahre seit dem Aufhören'},
+    en: {frueher: 'In the past', nie: 'No, never', zig: 'How many cigarettes per day?', jahre: 'For how many years?', jahre_frueher: 'For how many years did you smoke?', seit: 'How many years ago did you stop?', groesse: 'Height', gewicht: 'Weight', rauchen: 'Do you smoke?', koerper: 'What are your height and weight?', zig_kurz: 'Cigarettes per day', jahre_kurz: 'Years of smoking', seit_kurz: 'Years since stopping'},
+    tr: {frueher: 'Eskiden', nie: 'Hayır, hiç', zig: 'Günde kaç sigara?', jahre: 'Kaç yıldır?', jahre_frueher: 'Kaç yıl sigara içtiniz?', seit: 'Kaç yıl önce bıraktınız?', groesse: 'Boy', gewicht: 'Kilo', rauchen: 'Sigara içiyor musunuz?', koerper: 'Boyunuz ve kilonuz nedir?', zig_kurz: 'Günde sigara', jahre_kurz: 'Sigara içilen yıl', seit_kurz: 'Bıraktıktan sonraki yıl'},
+    ar: {frueher: 'سابقًا', nie: 'لا، أبدًا', zig: 'كم سيجارة في اليوم؟', jahre: 'منذ كم سنة؟', jahre_frueher: 'كم سنة دخّنت؟', seit: 'قبل كم سنة توقفت عن التدخين؟', groesse: 'الطول', gewicht: 'الوزن', rauchen: 'هل تدخّن؟', koerper: 'كم يبلغ طولك ووزنك؟', zig_kurz: 'عدد السجائر في اليوم', jahre_kurz: 'سنوات التدخين', seit_kurz: 'السنوات منذ التوقف'},
+    ru: {frueher: 'Раньше', nie: 'Нет, никогда', zig: 'Сколько сигарет в день?', jahre: 'Сколько лет?', jahre_frueher: 'Сколько лет вы курили?', seit: 'Сколько лет назад вы бросили?', groesse: 'Рост', gewicht: 'Вес', rauchen: 'Вы курите?', koerper: 'Какой у вас рост и вес?', zig_kurz: 'Сигарет в день', jahre_kurz: 'Лет курения', seit_kurz: 'Лет после отказа'},
+    uk: {frueher: 'Раніше', nie: 'Ні, ніколи', zig: 'Скільки сигарет на день?', jahre: 'Скільки років?', jahre_frueher: 'Скільки років ви курили?', seit: 'Скільки років тому ви кинули?', groesse: 'Зріст', gewicht: 'Вага', rauchen: 'Чи курите ви?', koerper: 'Який у вас зріст і вага?', zig_kurz: 'Сигарет на день', jahre_kurz: 'Років куріння', seit_kurz: 'Років після відмови'},
+    pl: {frueher: 'Dawniej', nie: 'Nie, nigdy', zig: 'Ile papierosów dziennie?', jahre: 'Od ilu lat?', jahre_frueher: 'Przez ile lat palił(a) Pan/Pani?', seit: 'Ile lat temu przestał(a) Pan/Pani palić?', groesse: 'Wzrost', gewicht: 'Waga', rauchen: 'Czy pali Pan/Pani?', koerper: 'Jaki jest Pana/Pani wzrost i waga?', zig_kurz: 'Papierosów dziennie', jahre_kurz: 'Lata palenia', seit_kurz: 'Lata od rzucenia'},
+    ro: {frueher: 'În trecut', nie: 'Nu, niciodată', zig: 'Câte țigări pe zi?', jahre: 'De câți ani?', jahre_frueher: 'Câți ani ați fumat?', seit: 'Acum câți ani v-ați lăsat?', groesse: 'Înălțime', gewicht: 'Greutate', rauchen: 'Fumați?', koerper: 'Ce înălțime și ce greutate aveți?', zig_kurz: 'Țigări pe zi', jahre_kurz: 'Ani de fumat', seit_kurz: 'Ani de la renunțare'},
+    fr: {frueher: 'Autrefois', nie: 'Non, jamais', zig: 'Combien de cigarettes par jour ?', jahre: 'Depuis combien d’années ?', jahre_frueher: 'Pendant combien d’années avez-vous fumé ?', seit: 'Il y a combien d’années avez-vous arrêté ?', groesse: 'Taille', gewicht: 'Poids', rauchen: 'Fumez-vous ?', koerper: 'Quels sont votre taille et votre poids ?', zig_kurz: 'Cigarettes par jour', jahre_kurz: 'Années de tabagisme', seit_kurz: 'Années depuis l’arrêt'},
+    it: {frueher: 'In passato', nie: 'No, mai', zig: 'Quante sigarette al giorno?', jahre: 'Da quanti anni?', jahre_frueher: 'Per quanti anni ha fumato?', seit: 'Quanti anni fa ha smesso?', groesse: 'Altezza', gewicht: 'Peso', rauchen: 'Lei fuma?', koerper: 'Quali sono la sua altezza e il suo peso?', zig_kurz: 'Sigarette al giorno', jahre_kurz: 'Anni di fumo', seit_kurz: 'Anni da quando ha smesso'},
+    es: {frueher: 'Antes', nie: 'No, nunca', zig: '¿Cuántos cigarrillos al día?', jahre: '¿Desde hace cuántos años?', jahre_frueher: '¿Durante cuántos años fumó?', seit: '¿Hace cuántos años lo dejó?', groesse: 'Estatura', gewicht: 'Peso', rauchen: '¿Fuma usted?', koerper: '¿Cuáles son su estatura y su peso?', zig_kurz: 'Cigarrillos al día', jahre_kurz: 'Años fumando', seit_kurz: 'Años desde que lo dejó'}
+  };
+  Object.keys(FACHWOERTER).forEach(function (c) { Object.keys(FACHWOERTER[c]).forEach(function (k) { WOERTER[c]['f_' + k] = FACHWOERTER[c][k]; }); });
+  /** Feste Texte der Zeichnung je Sprache, Reihenfolge wie ZEICHENFOLGE. Rechts und links aus Sicht des Patienten. */
+  var ZEICHENFOLGE = 'zeichnung z_malen z_ohne z_zurueck z_weg z_da z_voll z_farbe z_vorn z_hinten z_rs z_ls z_r z_l z_hl z_hr z_hruecken z_hflaeche z_fl z_fr z_foben z_fsohle z_kl z_kr'.split(' ');
+  var ZEICHENWOERTER = {
+    de: ['Wo tut es weh?', 'Bitte mit dem Finger einzeichnen.', 'Nichts einzuzeichnen? Dann einfach „{w}“.', 'Rückgängig', 'Alles löschen', 'eingezeichnet', 'Mehr passt nicht auf das Bild. Bitte etwas rückgängig machen oder weitergehen.', 'Farbe', 'vorn', 'hinten', 'rechte Seite', 'linke Seite', 'rechts', 'links', 'linke Hand', 'rechte Hand', 'Handrücken', 'Handfläche', 'linker Fuß', 'rechter Fuß', 'von oben', 'Fußsohle', 'linkes Knie', 'rechtes Knie'],
+    en: ['Where does it hurt?', 'Please draw with your finger.', 'Nothing to draw? Then just tap “{w}”.', 'Undo', 'Clear all', 'drawn in', 'No more fits on the picture. Please undo something or continue.', 'Colour', 'front', 'back', 'right side', 'left side', 'right', 'left', 'left hand', 'right hand', 'back of the hand', 'palm', 'left foot', 'right foot', 'from above', 'sole', 'left knee', 'right knee'],
+    tr: ['Nereniz ağrıyor?', 'Lütfen parmağınızla çizin.', 'Çizecek bir şey yok mu? O zaman “{w}” düğmesine dokunun.', 'Geri al', 'Tümünü sil', 'çizildi', 'Resme daha fazlası sığmıyor. Lütfen bir şeyi geri alın veya devam edin.', 'Renk', 'ön', 'arka', 'sağ taraf', 'sol taraf', 'sağ', 'sol', 'sol el', 'sağ el', 'el sırtı', 'avuç içi', 'sol ayak', 'sağ ayak', 'üstten', 'ayak tabanı', 'sol diz', 'sağ diz'],
+    ar: ['أين تشعر بالألم؟', 'يرجى الرسم بإصبعك.', 'لا شيء لترسمه؟ اضغط ببساطة على «{w}».', 'تراجع', 'مسح الكل', 'تم الرسم', 'لا يمكن إضافة المزيد إلى الصورة. يرجى التراجع عن شيء أو المتابعة.', 'اللون', 'من الأمام', 'من الخلف', 'الجانب الأيمن', 'الجانب الأيسر', 'يمين', 'يسار', 'اليد اليسرى', 'اليد اليمنى', 'ظهر اليد', 'راحة اليد', 'القدم اليسرى', 'القدم اليمنى', 'من الأعلى', 'باطن القدم', 'الركبة اليسرى', 'الركبة اليمنى'],
+    ru: ['Где у вас болит?', 'Пожалуйста, нарисуйте пальцем.', 'Нечего рисовать? Просто нажмите «{w}».', 'Отменить', 'Удалить всё', 'отмечено', 'Больше на рисунок не помещается. Отмените что-нибудь или продолжайте.', 'Цвет', 'спереди', 'сзади', 'правая сторона', 'левая сторона', 'справа', 'слева', 'левая рука', 'правая рука', 'тыльная сторона кисти', 'ладонь', 'левая стопа', 'правая стопа', 'сверху', 'подошва', 'левое колено', 'правое колено'],
+    uk: ['Де у вас болить?', 'Будь ласка, намалюйте пальцем.', 'Нічого малювати? Просто натисніть «{w}».', 'Скасувати', 'Видалити все', 'позначено', 'Більше на малюнок не вміщується. Скасуйте щось або продовжуйте.', 'Колір', 'спереду', 'ззаду', 'правий бік', 'лівий бік', 'справа', 'зліва', 'ліва рука', 'права рука', 'тильний бік кисті', 'долоня', 'ліва стопа', 'права стопа', 'зверху', 'підошва', 'ліве коліно', 'праве коліно'],
+    pl: ['Gdzie Panią/Pana boli?', 'Proszę narysować palcem.', 'Nie ma nic do narysowania? Proszę po prostu wybrać „{w}”.', 'Cofnij', 'Usuń wszystko', 'zaznaczono', 'Więcej nie zmieści się na obrazku. Proszę coś cofnąć lub przejść dalej.', 'Kolor', 'przód', 'tył', 'prawa strona', 'lewa strona', 'prawa', 'lewa', 'lewa dłoń', 'prawa dłoń', 'grzbiet dłoni', 'wnętrze dłoni', 'lewa stopa', 'prawa stopa', 'z góry', 'podeszwa', 'lewe kolano', 'prawe kolano'],
+    ro: ['Unde vă doare?', 'Vă rugăm să desenați cu degetul.', 'Nimic de desenat? Atingeți pur și simplu „{w}”.', 'Anulați ultima linie', 'Ștergeți tot', 'desenat', 'Nu mai încape nimic pe imagine. Anulați ceva sau continuați.', 'Culoare', 'din față', 'din spate', 'partea dreaptă', 'partea stângă', 'dreapta', 'stânga', 'mâna stângă', 'mâna dreaptă', 'dosul mâinii', 'palma', 'piciorul stâng', 'piciorul drept', 'de sus', 'talpa', 'genunchiul stâng', 'genunchiul drept'],
+    fr: ['Où avez-vous mal ?', 'Veuillez dessiner avec le doigt.', 'Rien à dessiner ? Appuyez simplement sur « {w} ».', 'Annuler', 'Tout effacer', 'dessiné', 'L’image est pleine. Veuillez annuler un trait ou continuer.', 'Couleur', 'de face', 'de dos', 'côté droit', 'côté gauche', 'droite', 'gauche', 'main gauche', 'main droite', 'dos de la main', 'paume', 'pied gauche', 'pied droit', 'vu de dessus', 'plante du pied', 'genou gauche', 'genou droit'],
+    it: ['Dove le fa male?', 'Disegni con il dito.', 'Niente da disegnare? Tocchi semplicemente «{w}».', 'Annulla', 'Cancella tutto', 'disegnato', 'Sull’immagine non c’è più spazio. Annulli qualcosa o continui.', 'Colore', 'davanti', 'dietro', 'lato destro', 'lato sinistro', 'destra', 'sinistra', 'mano sinistra', 'mano destra', 'dorso della mano', 'palmo', 'piede sinistro', 'piede destro', 'dall’alto', 'pianta del piede', 'ginocchio sinistro', 'ginocchio destro'],
+    es: ['¿Dónde le duele?', 'Dibuje con el dedo.', '¿Nada que dibujar? Pulse simplemente «{w}».', 'Deshacer', 'Borrar todo', 'dibujado', 'No cabe nada más en la imagen. Deshaga algo o continúe.', 'Color', 'delante', 'detrás', 'lado derecho', 'lado izquierdo', 'derecha', 'izquierda', 'mano izquierda', 'mano derecha', 'dorso de la mano', 'palma', 'pie izquierdo', 'pie derecho', 'desde arriba', 'planta del pie', 'rodilla izquierda', 'rodilla derecha']
+  };
+  Object.keys(ZEICHENWOERTER).forEach(function (c) { ZEICHENFOLGE.forEach(function (k, i) { WOERTER[c]['f_' + k] = ZEICHENWOERTER[c][i]; }); });
+  /** Zwischenspeichern (m_…, merken) und Angaben zur Person am festen Link (s_…); Reihenfolge wie MERKFOLGE. */
+  var MERKFOLGE = 'merken m_loeschen m_sicher m_da m_da_ohne m_weiter m_falsch s_schon s_neu s_wer s_angaben s_hinweis s_vorname s_nachname s_geb s_geschlecht s_w s_m s_d s_strasse s_plz s_ort s_handy s_email s_freiwillig s_vers s_gesetzlich s_privat s_fehlt'.split(' ');
+  var MERKWOERTER = {
+    de: ['Sie können später weitermachen.', 'Angaben auf diesem Handy löschen', 'Wirklich löschen?', 'Sie haben schon angefangen. Geben Sie Ihr Geburtsdatum ein, dann geht es dort weiter.', 'Sie haben schon angefangen.', 'Weitermachen', 'Das Geburtsdatum passt nicht zu den gespeicherten Angaben.', 'Waren Sie schon einmal bei uns in Behandlung?', 'Nein, ich bin neu', 'Wer sind Sie?', 'Ihre Angaben', 'Füllen Sie den Bogen für jemand anderen aus, zum Beispiel für Ihr Kind? Dann bitte dessen Angaben.', 'Vorname', 'Nachname', 'Geburtsdatum', 'Geschlecht', 'weiblich', 'männlich', 'divers', 'Straße und Hausnummer', 'Postleitzahl', 'Ort', 'Handynummer', 'E-Mail-Adresse', 'freiwillig', 'Wie sind Sie versichert?', 'Gesetzlich', 'Privat', 'Bitte noch ausfüllen: {f}'],
+    en: ['You can continue later.', 'Delete my answers from this phone', 'Really delete?', 'You have already started. Enter your date of birth to continue where you left off.', 'You have already started.', 'Continue', 'The date of birth does not match the saved answers.', 'Have you been treated at our practice before?', 'No, I am new', 'Who are you?', 'Your details', 'Are you filling this in for someone else, for example your child? Then please enter their details.', 'First name', 'Last name', 'Date of birth', 'Sex', 'female', 'male', 'diverse', 'Street and house number', 'Postcode', 'Town', 'Mobile number', 'Email address', 'optional', 'What kind of health insurance do you have?', 'Statutory', 'Private', 'Please also fill in: {f}'],
+    tr: ['Daha sonra devam edebilirsiniz.', 'Bilgilerimi bu telefondan sil', 'Gerçekten silinsin mi?', 'Zaten başladınız. Kaldığınız yerden devam etmek için doğum tarihinizi girin.', 'Zaten başladınız.', 'Devam et', 'Doğum tarihi kayıtlı bilgilerle eşleşmiyor.', 'Daha önce muayenehanemizde tedavi gördünüz mü?', 'Hayır, yeniyim', 'Kimsiniz?', 'Bilgileriniz', 'Formu başka biri için, örneğin çocuğunuz için mi dolduruyorsunuz? O zaman lütfen onun bilgilerini girin.', 'Ad', 'Soyad', 'Doğum tarihi', 'Cinsiyet', 'kadın', 'erkek', 'diğer', 'Sokak ve kapı numarası', 'Posta kodu', 'Şehir', 'Cep telefonu numarası', 'E-posta adresi', 'isteğe bağlı', 'Sağlık sigortanız nasıl?', 'Yasal', 'Özel', 'Lütfen şunu da doldurun: {f}'],
+    ar: ['يمكنك المتابعة لاحقًا.', 'حذف بياناتي من هذا الهاتف', 'هل تريد الحذف فعلًا؟', 'لقد بدأت بالفعل. أدخل تاريخ ميلادك للمتابعة من حيث توقفت.', 'لقد بدأت بالفعل.', 'متابعة', 'تاريخ الميلاد لا يطابق البيانات المحفوظة.', 'هل سبق أن تلقيت العلاج في عيادتنا؟', 'لا، أنا جديد', 'من أنت؟', 'بياناتك', 'هل تملأ الاستمارة عن شخص آخر، طفلك مثلًا؟ إذن يرجى إدخال بياناته.', 'الاسم الأول', 'اسم العائلة', 'تاريخ الميلاد', 'الجنس', 'أنثى', 'ذكر', 'آخر', 'الشارع ورقم المنزل', 'الرمز البريدي', 'المدينة', 'رقم الهاتف المحمول', 'البريد الإلكتروني', 'اختياري', 'ما نوع تأمينك الصحي؟', 'حكومي', 'خاص', 'يرجى أيضًا ملء: {f}'],
+    ru: ['Вы можете продолжить позже.', 'Удалить мои данные с этого телефона', 'Действительно удалить?', 'Вы уже начали. Введите дату рождения, чтобы продолжить с того же места.', 'Вы уже начали.', 'Продолжить', 'Дата рождения не совпадает с сохранёнными данными.', 'Вы уже лечились у нас?', 'Нет, я здесь впервые', 'Кто Вы?', 'Ваши данные', 'Вы заполняете анкету за другого человека, например за ребёнка? Тогда укажите его данные.', 'Имя', 'Фамилия', 'Дата рождения', 'Пол', 'женский', 'мужской', 'другой', 'Улица и номер дома', 'Почтовый индекс', 'Город', 'Номер мобильного телефона', 'Адрес электронной почты', 'необязательно', 'Как Вы застрахованы?', 'Государственная страховка', 'Частная страховка', 'Пожалуйста, заполните: {f}'],
+    uk: ['Ви можете продовжити пізніше.', 'Видалити мої дані з цього телефону', 'Справді видалити?', 'Ви вже почали. Введіть дату народження, щоб продовжити з того самого місця.', 'Ви вже почали.', 'Продовжити', 'Дата народження не збігається зі збереженими даними.', 'Ви вже лікувалися у нас?', 'Ні, я тут уперше', 'Хто Ви?', 'Ваші дані', 'Ви заповнюєте анкету за іншу людину, наприклад за дитину? Тоді вкажіть її дані.', 'Ім’я', 'Прізвище', 'Дата народження', 'Стать', 'жіноча', 'чоловіча', 'інша', 'Вулиця та номер будинку', 'Поштовий індекс', 'Місто', 'Номер мобільного телефону', 'Адреса електронної пошти', 'необов’язково', 'Як Ви застраховані?', 'Державне страхування', 'Приватне страхування', 'Будь ласка, заповніть: {f}'],
+    pl: ['Można dokończyć później.', 'Usuń moje dane z tego telefonu', 'Na pewno usunąć?', 'Formularz jest już rozpoczęty. Proszę podać datę urodzenia, aby kontynuować od tego miejsca.', 'Formularz jest już rozpoczęty.', 'Kontynuuj', 'Data urodzenia nie zgadza się z zapisanymi danymi.', 'Czy był(a) już Pan/Pani u nas leczony(-a)?', 'Nie, jestem tu pierwszy raz', 'Kim Pan/Pani jest?', 'Pana/Pani dane', 'Wypełnia Pan/Pani formularz za inną osobę, na przykład za dziecko? Wtedy proszę podać jej dane.', 'Imię', 'Nazwisko', 'Data urodzenia', 'Płeć', 'kobieta', 'mężczyzna', 'inna', 'Ulica i numer domu', 'Kod pocztowy', 'Miejscowość', 'Numer telefonu komórkowego', 'Adres e-mail', 'dobrowolnie', 'Jakie ma Pan/Pani ubezpieczenie?', 'Ustawowe', 'Prywatne', 'Proszę jeszcze uzupełnić: {f}'],
+    ro: ['Puteți continua mai târziu.', 'Șterge datele mele de pe acest telefon', 'Sigur ștergeți?', 'Ați început deja. Introduceți data nașterii pentru a continua de unde ați rămas.', 'Ați început deja.', 'Continuați', 'Data nașterii nu corespunde cu datele salvate.', 'Ați mai fost tratat(ă) la noi?', 'Nu, sunt pacient nou', 'Cine sunteți?', 'Datele dumneavoastră', 'Completați formularul pentru altcineva, de exemplu pentru copilul dumneavoastră? Atunci introduceți datele acelei persoane.', 'Prenume', 'Nume', 'Data nașterii', 'Sex', 'feminin', 'masculin', 'altul', 'Strada și numărul', 'Cod poștal', 'Localitate', 'Număr de telefon mobil', 'Adresă de e-mail', 'opțional', 'Ce fel de asigurare de sănătate aveți?', 'Publică', 'Privată', 'Vă rugăm să completați și: {f}'],
+    fr: ['Vous pourrez continuer plus tard.', 'Effacer mes réponses de ce téléphone', 'Vraiment effacer ?', 'Vous avez déjà commencé. Saisissez votre date de naissance pour reprendre où vous en étiez.', 'Vous avez déjà commencé.', 'Continuer', 'La date de naissance ne correspond pas aux réponses enregistrées.', 'Avez-vous déjà été soigné(e) chez nous ?', 'Non, je suis nouveau/nouvelle', 'Qui êtes-vous ?', 'Vos coordonnées', 'Remplissez-vous ce questionnaire pour une autre personne, par exemple votre enfant ? Indiquez alors ses coordonnées.', 'Prénom', 'Nom', 'Date de naissance', 'Sexe', 'féminin', 'masculin', 'autre', 'Rue et numéro', 'Code postal', 'Ville', 'Numéro de portable', 'Adresse e-mail', 'facultatif', 'Comment êtes-vous assuré(e) ?', 'Assurance publique', 'Assurance privée', 'Veuillez encore remplir : {f}'],
+    it: ['Può continuare più tardi.', 'Cancella i miei dati da questo telefono', 'Cancellare davvero?', 'Ha già iniziato. Inserisca la data di nascita per continuare da dove era rimasto/a.', 'Ha già iniziato.', 'Continua', 'La data di nascita non corrisponde ai dati salvati.', 'È già stato/a in cura da noi?', 'No, è la prima volta', 'Chi è Lei?', 'I suoi dati', 'Compila il questionario per un’altra persona, ad esempio per suo figlio? Allora inserisca i dati di quella persona.', 'Nome', 'Cognome', 'Data di nascita', 'Sesso', 'femminile', 'maschile', 'altro', 'Via e numero civico', 'CAP', 'Città', 'Numero di cellulare', 'Indirizzo e-mail', 'facoltativo', 'Che tipo di assicurazione sanitaria ha?', 'Pubblica', 'Privata', 'Compili ancora: {f}'],
+    es: ['Puede continuar más tarde.', 'Borrar mis datos de este teléfono', '¿Borrar de verdad?', 'Ya ha empezado. Introduzca su fecha de nacimiento para continuar donde lo dejó.', 'Ya ha empezado.', 'Continuar', 'La fecha de nacimiento no coincide con los datos guardados.', '¿Ha sido tratado/a alguna vez en nuestra consulta?', 'No, es la primera vez', '¿Quién es usted?', 'Sus datos', '¿Rellena el cuestionario para otra persona, por ejemplo para su hijo? Entonces indique los datos de esa persona.', 'Nombre', 'Apellidos', 'Fecha de nacimiento', 'Sexo', 'femenino', 'masculino', 'otro', 'Calle y número', 'Código postal', 'Ciudad', 'Número de móvil', 'Correo electrónico', 'opcional', '¿Qué tipo de seguro médico tiene?', 'Público', 'Privado', 'Rellene también: {f}']
+  };
+  Object.keys(MERKWOERTER).forEach(function (c) { MERKFOLGE.forEach(function (k, i) { WOERTER[c][k] = MERKWOERTER[c][i]; }); });
   var SP = 'de';
   function t(k, werte) {
     var s = (WOERTER[SP] || WOERTER.de)[k] || WOERTER.de[k] || k;
@@ -203,7 +255,10 @@
   function txt(bogen, b, feld) {
     var sp = SP !== 'de' && bogen && bogen.sprachen && bogen.sprachen[SP];
     var x = sp && sp.bausteine && sp.bausteine[b.id];
-    return (x && x[feld]) || b[feld] || '';
+    if (x && x[feld]) return x[feld];
+    // Übliche Frage eines Fachbausteins ohne Sprachfassung: feste Übersetzung statt Deutsch.
+    if (feld === 'frage' && FACH[b.typ] && b.frage === WOERTER.de['f_' + b.typ]) return t('f_' + b.typ);
+    return b[feld] || '';
   }
   function optText(bogen, b, i) {
     var sp = SP !== 'de' && bogen && bogen.sprachen && bogen.sprachen[SP];
@@ -211,31 +266,351 @@
     return (x && x.optionen && x.optionen[i]) || ((b.optionen || [])[i] || {}).text || '';
   }
 
+  // ---- Fachbausteine: mehrere Angaben auf einer Karte ----------------------------------------------------------------------
+  // Je Typ: leer(w), pruefen(b, w) = Fehlertext oder '', senden(w) = was an die Praxis geht, text(w) = Zeile in der Übersicht,
+  // zeigen(k) zeichnet die Karte und liefert die Funktion, die die Antwort liest (text und zeigen kennen auch Baustein und Bogen). Gerechnet (Packungsjahre, BMI) wird nur in der Praxis.
+  // k = {b, bogen, wert, seite (Element), setzen(w), weiter() = prüfen und weiter, weiterGehen(), knopfWeiter() = Knopf heißt „Weiter“}
+  // Gleiche Grenzen wie Fachbaustein::GRENZEN im Modul.
+  var GRENZEN = {zig: [0, 200], jahre: [0, 100], seit: [0, 100], groesse: [50, 250], gewicht: [2, 350]};
+  function FACH_STATUS(w) { return typeof w === 'object' && !Array.isArray(w) && typeof w.status === 'string'; }
+  /** Eingabe → Zahl (auf eine Nachkommastelle gerundet), NaN = keine Zahl, undefined = leer. Größe in Metern („1,78“) wird zu Zentimetern; die Einheit darf dabeistehen. */
+  var EINHEIT = {groesse: /\s*(cm|m|см|м|سم|م)\.?$/i, gewicht: /\s*(kg|kilo|кг|كجم|كغ)\.?$/i};
+  function teilZahl(feld, wert) {
+    var s = String(wert === undefined || wert === null ? '' : wert).trim().replace(',', '.');
+    if (s === '') return undefined;
+    if (EINHEIT[feld]) s = s.replace(EINHEIT[feld], '');
+    if (feld === 'groesse' && /^[12]\.\d{1,3}$/.test(s)) return Math.round(parseFloat(s) * 1000) / 10;
+    return /^\d{1,4}(\.\d{1,3})?$/.test(s) ? Math.round(parseFloat(s) * 10) / 10 : NaN;
+  }
+  function teilFehler(feld, wert, name) {
+    var n = teilZahl(feld, wert);
+    if (n === undefined) return '';
+    var g = GRENZEN[feld];
+    if (isNaN(n)) return name + ': ' + t('zahl');
+    if (n < g[0]) return name + ': ' + t('klein', {n: g[0]});
+    return n > g[1] ? name + ': ' + t('gross', {n: g[1]}) : '';
+  }
+  function teilText(n) { return SP === 'en' ? String(n) : String(n).replace('.', ','); }
+  /** Zahlenfeld mit Beschriftung und Einheit; Enter geht weiter. */
+  function teilFeld(k, name, einheit, wert) {
+    var l = el('label', 'feld teil');
+    l.appendChild(el('span', '', name));
+    var zeile = el('span', 'teil-zeile');
+    var i = el('input');
+    i.inputMode = 'decimal';
+    i.autocomplete = 'off';
+    i.maxLength = 10;
+    i.value = wert === undefined ? '' : String(wert);
+    i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); k.weiter(); } });
+    zeile.appendChild(i);
+    if (einheit) zeile.appendChild(el('span', 'einheit', einheit));
+    l.appendChild(zeile);
+    return {l: l, i: i};
+  }
+  var RAUCHTEILE = {nie: [], ja: ['zig', 'jahre'], frueher: ['zig', 'jahre', 'seit']};
+  function rauchFrage(status, f) { return t('f_' + (f === 'jahre' && status === 'frueher' ? 'jahre_frueher' : f)); }
+  var FACH = {
+    rauchen: {
+      leer: function (w) { return !w.status; },
+      pruefen: function (b, w) {
+        return (RAUCHTEILE[w.status] || []).map(function (f) { return teilFehler(f, w[f], rauchFrage(w.status, f).replace(/\s*[?？؟]$/, '').replace(/^¿/, '')); }).filter(Boolean)[0] || '';
+      },
+      senden: function (w) {
+        var o = {status: w.status};
+        (RAUCHTEILE[w.status] || []).forEach(function (f) { var n = teilZahl(f, w[f]); if (n !== undefined) o[f] = n; });
+        return o;
+      },
+      text: function (w) {
+        var teile = (RAUCHTEILE[w.status] || []).map(function (f) { var n = teilZahl(f, w[f]); return n === undefined ? '' : t('f_' + f + '_kurz') + ': ' + teilText(n); });
+        return [w.status === 'ja' ? t('ja') : t('f_' + w.status)].concat(teile.filter(Boolean)).join(' · ');
+      },
+      zeigen: function (k) {
+        var w = k.wert || {};
+        var status = w.status || '';
+        var liste = el('div', 'wahl status');
+        var kasten = el('div', 'teile');
+        var felder = {};
+        var zeichnen = function (fokus) {
+          var alt = felder;
+          felder = {};
+          while (kasten.firstChild) kasten.removeChild(kasten.firstChild);
+          (RAUCHTEILE[status] || []).forEach(function (f) {
+            felder[f] = teilFeld(k, rauchFrage(status, f), '', alt[f] ? alt[f].i.value : w[f]);
+            kasten.appendChild(felder[f].l);
+          });
+          kasten.hidden = !kasten.firstChild;
+          if (fokus && kasten.firstChild) vonSelbst(kasten.querySelector('input'));
+        };
+        ['nie', 'frueher', 'ja'].forEach(function (x) {
+          var o = el('button', 'option', x === 'ja' ? t('ja') : t('f_' + x));
+          o.type = 'button';
+          o.setAttribute('aria-pressed', String(status === x));
+          o.addEventListener('click', function () {
+            status = x;
+            liste.querySelectorAll('button').forEach(function (y) { y.setAttribute('aria-pressed', String(y === o)); });
+            zeichnen(true);
+            k.knopfWeiter();
+            if (x === 'nie') { k.setzen({status: 'nie'}); setTimeout(function () { if (status === 'nie') k.weiterGehen(); }, 220); }
+          });
+          liste.appendChild(o);
+        });
+        k.seite.appendChild(liste);
+        k.seite.appendChild(kasten);
+        zeichnen(false);
+        return function () {
+          if (!status) return undefined;
+          var o = {status: status};
+          Object.keys(felder).forEach(function (f) { var v = felder[f].i.value.trim(); if (v !== '') o[f] = v; });
+          return o;
+        };
+      }
+    },
+    koerper: {
+      leer: function (w) { return !['groesse', 'gewicht'].some(function (f) { return String(w[f] === undefined || w[f] === null ? '' : w[f]).trim() !== ''; }); },
+      pruefen: function (b, w) {
+        var f = teilFehler('groesse', w.groesse, t('f_groesse')) || teilFehler('gewicht', w.gewicht, t('f_gewicht'));
+        if (f || !b.pflicht) return f;
+        return ['groesse', 'gewicht'].filter(function (x) { return teilZahl(x, w[x]) === undefined; }).map(function (x) { return t('f_' + x) + ': ' + t('zahl'); })[0] || '';
+      },
+      senden: function (w) {
+        var o = {};
+        ['groesse', 'gewicht'].forEach(function (f) { var n = teilZahl(f, w[f]); if (n !== undefined) o[f] = n; });
+        return o;
+      },
+      text: function (w) {
+        var g = teilZahl('groesse', w.groesse);
+        var kg = teilZahl('gewicht', w.gewicht);
+        return [g === undefined ? '' : teilText(g) + ' cm', kg === undefined ? '' : teilText(kg) + ' kg'].filter(Boolean).join(', ');
+      },
+      zeigen: function (k) {
+        var w = k.wert || {};
+        var kasten = el('div', 'teile zwei');
+        var g = teilFeld(k, t('f_groesse'), 'cm', w.groesse);
+        var kg = teilFeld(k, t('f_gewicht'), 'kg', w.gewicht);
+        // „1,78“ gleich als 178 zeigen, „82,45 kg“ als 82,5: der Patient sieht, was ankommt
+        [[g, 'groesse'], [kg, 'gewicht']].forEach(function (x) { x[0].i.addEventListener('change', function () { var n = teilZahl(x[1], x[0].i.value); if (n) x[0].i.value = teilText(n); }); });
+        kasten.appendChild(g.l);
+        kasten.appendChild(kg.l);
+        k.seite.appendChild(kasten);
+        setTimeout(function () { vonSelbst(g.i); }, 0);
+        return function () {
+          var o = {};
+          if (g.i.value.trim() !== '') o.groesse = g.i.value.trim();
+          if (kg.i.value.trim() !== '') o.gewicht = kg.i.value.trim();
+          return o.groesse || o.gewicht ? o : undefined;
+        };
+      }
+    },
+    zeichnung: {
+      leer: function (w) { return !w.striche || !w.striche.length; },
+      pruefen: function () { return ''; },
+      senden: function (w) { return {striche: w.striche}; },
+      text: function (w, b, bogen) {
+        var namen = (b.farben || []).map(function (f, i) { return w.striche.some(function (s) { return s[0] === i; }) ? farbText(bogen, b, i) : ''; }).filter(Boolean);
+        return t('f_z_da') + (namen.length ? ': ' + namen.join(', ') : '');
+      },
+      zeigen: zeichnungZeigen
+    }
+  };
+
+  // ---- Auf Bild zeichnen ----------------------------------------------------------------------------------------------------
+  // Die Vorlage (Linien, Flächen, Beschriftungen oder eigenes Bild) kommt mit dem Bogen; zurück gehen nur Zahlen:
+  // striche = [[Farbe, x, y, x, y, …], …] mit x und y von 0 bis 1000. Farben und Grenzen wie Zeichenbild im Modul (Test).
+  var ZEICHNEN = {farben: ['#d23b2a', '#1c5fa8', '#e0a100', '#111111'], striche: 150, punkte: 400, gesamt: 3000};
+  function farbText(bogen, b, i) {
+    var sp = SP !== 'de' && bogen && bogen.sprachen && bogen.sprachen[SP];
+    var x = sp && sp.bausteine && sp.bausteine[b.id];
+    return (x && x.optionen && x.optionen[i]) || (b.farben || [])[i] || '';
+  }
+  /** Punkte [[x, y], …] ausdünnen: so wenige, dass der Strich höchstens tol abweicht; notfalls gröber, bis höchstens max Punkte bleiben. */
+  function ausduennen(p, max) {
+    for (var tol = 2; ; tol *= 1.25) {
+      var behalten = {0: true};
+      behalten[p.length - 1] = true;
+      var offen = [[0, p.length - 1]];
+      while (offen.length) {
+        var v = offen.pop();
+        var a = p[v[0]];
+        var dx = p[v[1]][0] - a[0];
+        var dy = p[v[1]][1] - a[1];
+        var laenge = dx * dx + dy * dy;
+        var weit = tol * tol;
+        var wo = -1;
+        for (var i = v[0] + 1; i < v[1]; i++) {
+          var n = laenge ? Math.max(0, Math.min(1, ((p[i][0] - a[0]) * dx + (p[i][1] - a[1]) * dy) / laenge)) : 0;
+          var ex = p[i][0] - a[0] - n * dx;
+          var ey = p[i][1] - a[1] - n * dy;
+          if (ex * ex + ey * ey > weit) { weit = ex * ex + ey * ey; wo = i; }
+        }
+        if (wo > 0) { behalten[wo] = true; offen.push([v[0], wo], [wo, v[1]]); }
+      }
+      var o = p.filter(function (x, i) { return behalten[i]; });
+      if (o.length <= max) return o;
+    }
+  }
+  function svgEl(name, werte) {
+    var e = document.createElementNS('http://www.w3.org/2000/svg', name);
+    Object.keys(werte || {}).forEach(function (k) { e.setAttribute(k, werte[k]); });
+    return e;
+  }
+  function zeichnungZeigen(k) {
+    var b = k.b;
+    var v = b.vorlage || {b: 360, h: 400, f: [], l: [], t: []};
+    var striche = ((k.wert || {}).striche || []).slice();
+    var vorher = [];         // Stände für „Rückgängig“ (auch nach „Alles löschen“)
+    var farbe = 0;
+    var kasten = el('div', 'zeichnen');
+    var leiste = el('div', 'z-leiste');
+    var namen = (b.farben || []).map(function (f, i) { return farbText(k.bogen, b, i); });
+    if (namen.length) {
+      var wahl = el('div', 'z-farben');
+      wahl.setAttribute('role', 'group');
+      wahl.setAttribute('aria-label', t('f_z_farbe'));
+      namen.forEach(function (name, i) {
+        var c = el('button', 'z-farbe z-farbe-' + i);
+        c.type = 'button';
+        var punkt = el('i');
+        punkt.setAttribute('aria-hidden', 'true');
+        c.appendChild(punkt);
+        c.appendChild(el('span', '', name));
+        c.setAttribute('aria-pressed', String(i === 0));
+        c.addEventListener('click', function () {
+          farbe = i;
+          wahl.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === c)); });
+        });
+        wahl.appendChild(c);
+      });
+      leiste.appendChild(wahl);
+    }
+    var svg = svgEl('svg', {viewBox: '0 0 ' + v.b + ' ' + v.h, 'class': 'z-bild', role: 'img', 'aria-label': txt(k.bogen, b, 'frage')});
+    var rand = {stroke: '#5c6e69', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round'};
+    var linie = function (d, fuellung) { var p = svgEl('path', rand); p.setAttribute('d', d); p.setAttribute('fill', fuellung); svg.appendChild(p); };
+    if (typeof v.bild === 'string' && /^data:image\/jpeg;base64,/.test(v.bild)) svg.appendChild(svgEl('image', {href: v.bild, width: v.b, height: v.h}));
+    (v.f || []).forEach(function (d) { linie(d, '#f7f3ee'); });
+    (v.l || []).forEach(function (d) { linie(d, 'none'); });
+    (v.t || []).forEach(function (x) {
+      var s = svgEl('text', {x: x[0], y: x[1], 'text-anchor': 'middle', fill: '#4f635e', 'font-size': 14});
+      s.textContent = t('f_z_' + x[2]);
+      svg.appendChild(s);
+    });
+    var ebene = svgEl('g', {fill: 'none', 'stroke-width': 13, 'stroke-opacity': 0.62, 'stroke-linejoin': 'round', 'stroke-linecap': 'round'});
+    svg.appendChild(ebene);
+    var pfad = function (f, p) {
+      var x = p.length > 1 ? p : [p[0], [p[0][0] + 0.3, p[0][1]]];      // ein Tupfer wird ein runder Punkt
+      return {stroke: ZEICHNEN.farben[f] || ZEICHNEN.farben[0], d: 'M' + x.map(function (q) { return (q[0] * v.b / 1000).toFixed(1) + ' ' + (q[1] * v.h / 1000).toFixed(1); }).join('L')};
+    };
+    var paare = function (s) { var o = []; for (var i = 1; i < s.length; i += 2) o.push([s[i], s[i + 1]]); return o; };
+    var zurueck = knopf('', 'klein', function () {
+      striche = vorher.length ? vorher.pop() : striche.slice(0, -1);
+      zeichnen();
+      if (striche.length) k.knopfWeiter();
+    });
+    zurueck.appendChild(el('span', '', '↶ ' + t('f_z_zurueck')));
+    var weg = knopf(t('f_z_weg'), 'klein', function () { vorher.push(striche); striche = []; zeichnen(); });
+    var werkzeug = el('div', 'z-werkzeug');
+    werkzeug.appendChild(zurueck);
+    werkzeug.appendChild(weg);
+    leiste.appendChild(werkzeug);
+    var voll = el('p', 'hinweis z-voll', t('f_z_voll'));
+    voll.setAttribute('role', 'status');
+    voll.hidden = true;
+    leiste.appendChild(voll);
+    var zeichnen = function () {
+      while (ebene.firstChild) ebene.removeChild(ebene.firstChild);
+      striche.forEach(function (s) { ebene.appendChild(svgEl('path', pfad(s[0], paare(s)))); });
+      zurueck.disabled = !striche.length && !vorher.length;
+      weg.disabled = !striche.length;
+      voll.hidden = true;
+    };
+    var platz = function () {
+      var n = 0;
+      striche.forEach(function (s) { n += (s.length - 1) / 2; });
+      return striche.length < ZEICHNEN.striche ? Math.min(ZEICHNEN.punkte, ZEICHNEN.gesamt - n) : 0;       // Punkte, die der nächste Strich haben darf
+    };
+    // Zeichnen mit Finger, Stift oder Maus: immer nur ein Strich gleichzeitig; der Stift geht vor (aufliegender Handballen zählt nicht).
+    var jetzt = null;        // {id, art, punkte, pfad}
+    var ort = function (e) {
+      var m = svg.getScreenCTM();
+      if (!m) return null;
+      var q = svg.createSVGPoint();
+      q.x = e.clientX;
+      q.y = e.clientY;
+      q = q.matrixTransform(m.inverse());
+      var g = function (z, von) { return Math.max(0, Math.min(1000, Math.round(z * 1000 / von))); };
+      return [g(q.x, v.b), g(q.y, v.h)];
+    };
+    var verwerfen = function () { if (jetzt) { jetzt.pfad.remove(); jetzt = null; } };
+    svg.addEventListener('pointerdown', function (e) {
+      if (e.button > 0) return;
+      e.preventDefault();
+      if (jetzt) { if (e.pointerType !== 'pen' || jetzt.art === 'pen') return; verwerfen(); }
+      if (platz() < 20) { voll.hidden = false; return; }
+      var p = ort(e);
+      if (!p) return;
+      try { svg.setPointerCapture(e.pointerId); } catch (x) { /* ohne Festhalten geht es auch */ }
+      jetzt = {id: e.pointerId, art: e.pointerType, punkte: [p], pfad: svgEl('path', pfad(farbe, [p]))};
+      ebene.appendChild(jetzt.pfad);
+    });
+    svg.addEventListener('pointermove', function (e) {
+      if (!jetzt || e.pointerId !== jetzt.id) return;
+      e.preventDefault();
+      var teile = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+      (teile.length ? teile : [e]).forEach(function (x) {
+        var p = ort(x);
+        var l = jetzt.punkte[jetzt.punkte.length - 1];
+        if (p && Math.abs(p[0] - l[0]) + Math.abs(p[1] - l[1]) >= 3 && jetzt.punkte.length < 5000) jetzt.punkte.push(p);
+      });
+      jetzt.pfad.setAttribute('d', pfad(farbe, jetzt.punkte).d);
+    });
+    svg.addEventListener('pointerup', function (e) {
+      if (!jetzt || e.pointerId !== jetzt.id) return;
+      vorher.push(striche);
+      striche = striche.concat([[farbe].concat([].concat.apply([], ausduennen(jetzt.punkte, platz())))]);
+      jetzt = null;
+      zeichnen();
+      k.knopfWeiter();       // Meldung „Bitte beantworten …“ ist erledigt
+    });
+    svg.addEventListener('pointercancel', function (e) { if (jetzt && e.pointerId === jetzt.id) verwerfen(); });
+    // Die Seite darf beim Zeichnen nicht rollen (touch-action im Stil; ältere Safari brauchen das hier).
+    svg.addEventListener('touchmove', function (e) { e.preventDefault(); }, {passive: false});
+    if (!b.hilfe) k.seite.appendChild(el('p', 'hinweis', t('f_z_malen') + (b.pflicht ? '' : ' ' + t('f_z_ohne', {w: t('weiter')}))));
+    kasten.appendChild(leiste);
+    kasten.appendChild(svg);
+    k.seite.appendChild(kasten);
+    zeichnen();
+    return function () { return striche.length ? {striche: striche} : undefined; };
+  }
+
   // ---- Logik des Fragebogens (auch unter Node testbar) -------------------------------------------------------------------
 
-  /** Ist der Baustein sichtbar? „wenn“: nur zeigen, wenn die Antwort auf einen früheren Baustein passt. */
-  function sichtbar(b, antworten) {
-    if (!b.wenn || !b.wenn.id) return true;
-    var w = antworten[b.wenn.id];
-    if (b.wenn.op) {   // freie Eingaben (Text, Zahl, Datum …): „ausgefüllt“ oder „leer“
-      var voll = w !== undefined && w !== null && !Array.isArray(w) && String(w).trim() !== '';
-      return b.wenn.op === 'leer' ? !voll : voll;
+  /** Ist der Baustein sichtbar? „wenn“: nur zeigen, wenn die Antwort auf einen früheren Baustein passt; „und“ = zweite Bedingung (Versicherung). */
+  function sichtbar(b, antworten) { return bedingung(b.wenn, antworten) && bedingung(b.und, antworten); }
+
+  function bedingung(wenn, antworten) {
+    if (!wenn || !wenn.id) return true;
+    var w = antworten[wenn.id];
+    if (wenn.op) {   // freie Eingaben (Text, Zahl, Datum …): „ausgefüllt“ oder „leer“
+      var voll = w !== undefined && w !== null && !Array.isArray(w) && (w.striche ? w.striche.length > 0 : String(w).trim() !== '');
+      return wenn.op === 'leer' ? !voll : voll;
     }
     if (w === undefined || w === null) return false;
-    if (typeof w === 'string' && typeof b.wenn.wert === 'number') return false;   // eigener Text bei „Sonstiges“ ist keine Antwortnummer
-    if (Array.isArray(w)) return w.indexOf(b.wenn.wert) >= 0;
-    return String(w) === String(b.wenn.wert);
+    if (FACH_STATUS(w)) return w.status === wenn.wert;
+    if (typeof w === 'string' && typeof wenn.wert === 'number') return false;   // eigener Text bei „Sonstiges“ ist keine Antwortnummer
+    if (Array.isArray(w)) return w.indexOf(wenn.wert) >= 0;
+    return String(w) === String(wenn.wert);
   }
 
   function folge(bogen, antworten) {
-    var o = [];
-    (bogen.bausteine || []).forEach(function (b) { if (sichtbar(b, antworten)) o.push(b); });
+    // Antworten auf inzwischen ausgeblendete Fragen zählen nicht (nach „Zurück“ anders geantwortet); der Praxisserver rechnet ebenso.
+    var o = [], gilt = {};
+    (bogen.bausteine || []).forEach(function (b) { if (sichtbar(b, gilt)) { o.push(b); if (antworten[b.id] !== undefined) gilt[b.id] = antworten[b.id]; } });
     return o;
   }
 
   function leer(b, w) {
     if (w === undefined || w === null || w === '') return true;
     if (Array.isArray(w)) return w.length === 0;
+    if (FACH[b.typ]) return FACH[b.typ].leer(w);
     return false;
   }
 
@@ -243,6 +618,7 @@
   function pruefen(b, w) {
     if (b.typ === 'info') return '';
     if (leer(b, w)) return b.pflicht ? t('pflicht') : '';
+    if (FACH[b.typ]) return FACH[b.typ].pruefen(b, w);
     if (b.typ === 'zahl') {
       var z = String(w).replace(',', '.');
       if (!/^-?\d{1,7}(\.\d{1,3})?$/.test(z)) return t('zahl');
@@ -259,15 +635,23 @@
     return '';
   }
 
+  /** Erste sichtbare Frage ohne gültige Antwort (Pflicht, Grenzen): {pos, text}, sonst null. Letzte Prüfung vor dem Absenden. */
+  function ersterFehler(bogen, antworten) {
+    var o = null;
+    folge(bogen, antworten).some(function (b, i) { var x = pruefen(b, antworten[b.id]); if (x) o = {pos: i, text: x}; return !!x; });
+    return o;
+  }
+
   /** Nur die Antworten sichtbarer Bausteine (versteckte werden nicht mitgeschickt). */
   function auswahl(bogen, antworten) {
     var o = {};
-    folge(bogen, antworten).forEach(function (b) { if (b.typ !== 'info' && !leer(b, antworten[b.id])) o[b.id] = antworten[b.id]; });
+    folge(bogen, antworten).forEach(function (b) { if (b.typ !== 'info' && !leer(b, antworten[b.id])) o[b.id] = FACH[b.typ] ? FACH[b.typ].senden(antworten[b.id]) : antworten[b.id]; });
     return o;
   }
 
   function antwortText(b, w, bogen) {
     if (leer(b, w)) return '–';
+    if (FACH[b.typ]) return FACH[b.typ].text(w, b, bogen);
     if (b.typ === 'janein') return w === 'ja' ? t('ja') : t('nein');
     var eine = function (i) { return typeof i === 'string' ? t('sonstiges') + ': ' + i : optText(bogen, b, i); };
     if (b.typ === 'auswahl') return eine(w) || '–';
@@ -277,7 +661,79 @@
     return String(w);
   }
 
+  /**
+   * Fester Link: Der Bogen enthält alle Fragen; nach den Angaben zur Person fallen die für andere Geschlechter und Altersstufen weg, samt allem, was
+   * davon abhängt (Boegen::fuerPatient im Praxisserver rechnet gleich). Geschlecht '' = nicht angegeben: nichts fällt deswegen weg.
+   */
+  function fuerPatient(bogen, geschlecht, alter) {
+    var weg = {}, o = {};
+    Object.keys(bogen).forEach(function (k) { o[k] = bogen[k]; });
+    o.bausteine = (bogen.bausteine || []).filter(function (b) {
+      var nur = b.nur || {};
+      var passt = !((geschlecht && nur.geschlecht && nur.geschlecht.indexOf(geschlecht) < 0) || (alter !== null && typeof nur.alter_min === 'number' && alter < nur.alter_min)
+        || (alter !== null && typeof nur.alter_max === 'number' && alter > nur.alter_max) || (b.wenn && weg[b.wenn.id]));
+      if (!passt) weg[b.id] = true;
+      return passt;
+    });
+    return o;
+  }
+  function alterAm(geb, heute) {
+    var g = geb.split('-').map(Number);
+    return heute.getFullYear() - g[0] - (heute.getMonth() + 1 < g[1] || (heute.getMonth() + 1 === g[1] && heute.getDate() < g[2]) ? 1 : 0);
+  }
+
+  // ---- Zwischenspeichern auf dem Handy ----------------------------------------------------------------------------------------
+
+  var MERK = 'ph-fb-';
+  var MERK_TAGE = 14;
+  var MERK_RUNDEN = 200000;
+  /** Schlüssel zum Merken: aus dem Link-Anhang (Abdruck) und dem Geburtsdatum. Am festen Link ist der Anhang öffentlich – erst das Geburtsdatum schützt dort. */
+  async function merkSchluessel(anhang, id, geb, salz) {
+    var roh = await krypto.subtle.importKey('raw', kodierer.encode('praxisherz-merken-v1|' + anhang + '|' + id + '|' + geb), 'PBKDF2', false, ['deriveKey']);
+    return krypto.subtle.deriveKey({name: 'PBKDF2', hash: 'SHA-256', salt: salz, iterations: MERK_RUNDEN}, roh, {name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']);
+  }
+  async function merkPacken(daten, schluessel) {
+    var iv = krypto.getRandomValues(new Uint8Array(12));
+    return {iv: b64(iv), ct: b64(await krypto.subtle.encrypt({name: 'AES-GCM', iv: iv}, schluessel, kodierer.encode(JSON.stringify(daten))))};
+  }
+  /** Wirft, wenn das Geburtsdatum nicht passt (AES-GCM erkennt den falschen Schlüssel). */
+  async function merkOeffnen(paket, schluessel) {
+    return JSON.parse(new TextDecoder().decode(await krypto.subtle.decrypt({name: 'AES-GCM', iv: vonB64(paket.iv)}, schluessel, vonB64(paket.ct))));
+  }
+  /** Bis wann gemerkt wird (Sekunden): 14 Tage ab dem Beginn, nie länger als die Einladung gilt. */
+  function merkBis(seit, ablauf) { return Math.min(seit + MERK_TAGE * 86400, ablauf || Infinity); }
+  /** Antworten zum Merken: ohne Unterschriften. */
+  function merkAntworten(bogen, antworten) {
+    var o = {};
+    (bogen.bausteine || []).forEach(function (b) { if (b.typ !== 'unterschrift' && !leer(b, antworten[b.id])) o[b.id] = antworten[b.id]; });
+    return o;
+  }
+  /** Weiter an der gemerkten Stelle, aber nie hinter einer Unterschrift, die noch fehlt (Unterschriften werden nicht gemerkt). */
+  function merkStelle(bogen, antworten, pos) {
+    var f = folge(bogen, antworten), n = Math.max(0, Math.min(pos, f.length));
+    for (var i = 0; i < n; i++) if (f[i].typ === 'unterschrift' && leer(f[i], antworten[f[i].id])) return i;
+    return n;
+  }
+  /** Eigenes Handy? Nur dort wird gemerkt – nie am Tablet der Praxis und nicht an größeren Geräten, die sich mehrere Leute teilen können. */
+  function eigenesHandy() {
+    try { return window.matchMedia('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) < 600; } catch (e) { return false; }
+  }
+  /** Abgelaufenes wegräumen (auch von anderen Fragebögen dieser Praxis). */
+  function merkAufraeumen() {
+    try {
+      Object.keys(window.localStorage).filter(function (k) { return k.indexOf(MERK) === 0; }).forEach(function (k) {
+        var d = null;
+        try { d = JSON.parse(window.localStorage.getItem(k)); } catch (e) { /* unlesbar: weg damit */ }
+        if (!d || !(d.bis * 1000 > Date.now())) window.localStorage.removeItem(k);
+      });
+    } catch (e) { /* gesperrt */ }
+  }
+
   // ---- Oberfläche -----------------------------------------------------------------------------------------------------------
+
+  /** Vorschau im Editor der Praxis (iframe): zeigt die echte Seite, sendet und merkt nichts und nimmt dem Editor nie den Cursor weg. */
+  var VORSCHAU = false;
+  function vonSelbst(feld) { if (!VORSCHAU || document.hasFocus()) feld.focus(); }
 
   function el(tag, klasse, text) {
     var e = document.createElement(tag);
@@ -300,11 +756,87 @@
   function start() {
     var main = document.getElementById('fb');
     if (!main) return;
+    VORSCHAU = main.hasAttribute('data-vorschau');
     var basis = main.getAttribute('data-basis') || '';
     var id = main.getAttribute('data-id') || '';
+    var fest = main.getAttribute('data-name') || '';      // fester Link der Praxis ohne Einladung; die Kennung kommt mit dem Bogen
+    var adresse = basis + (fest ? '/n/' + fest : '/f/' + id);
     var abdruckSoll = (location.hash || '').replace(/^#/, '');
-    var z = {daten: null, antworten: {}, geb: '', pos: -1, fertig: false, aufgabe: null, zahl: null};
-    var tablet = tabletLesen();
+    var z = {daten: null, antworten: {}, geb: '', pos: -1, fertig: false, aufgabe: null, zahl: null, stamm: {}, roh: {}, vorbelegt: {}, getippt: false, alle: null};
+    var tablet = VORSCHAU ? null : tabletLesen();
+    if (!VORSCHAU) merkAufraeumen();
+    // roh = Eingaben auf „Ihre Angaben“ (auch halbfertig), vorbelegt = was davon in Antworten vorgetragen wurde; m.offen = seit dem letzten Merken getippt
+    var m = {uhr: 0, offen: false, angaben: false, geht: !VORSCHAU && !tablet && eigenesHandy(), lauf: 0, kette: Promise.resolve(), da: false, seit: 0, salz: null, geb: null, schluessel: null};
+    function merkLesen() {
+      if (!m.geht) return null;
+      try {
+        var d = JSON.parse(window.localStorage.getItem(MERK + id) || 'null');
+        if (!d) return null;
+        // Der Bogen hat sich seitdem geändert: Nummern von Antworten könnten jetzt etwas anderes bedeuten – lieber neu beginnen.
+        if (d.stand !== (z.daten.stand || '') || !d.salz || !d.ct || !(merkBis(d.seit, z.daten.ablauf) * 1000 > Date.now())) { window.localStorage.removeItem(MERK + id); return null; }
+        return d;
+      } catch (e) { return null; }
+    }
+    function merkVergessen() {
+      clearTimeout(m.uhr); m.offen = m.angaben = false;
+      m.lauf++; m.da = false; m.geb = null;      // schon begonnenes Merken schreibt danach nichts mehr
+      try { window.localStorage.removeItem(MERK + id); } catch (e) { /* gesperrt */ }
+    }
+    /**
+     * Stand merken (nach jeder Karte und kurz nach dem Tippen). Auf „Ihre Angaben“ geht das, sobald das Geburtsdatum dasteht: Daraus entsteht der Schlüssel.
+     * Geht es nicht (privates Fenster, Speicher voll), läuft der Bogen einfach ohne weiter.
+     */
+    function merkSchreiben() {
+      clearTimeout(m.uhr);
+      var geb = m.angaben ? z.roh.geburtsdatum || '' : z.geb;
+      if (!m.geht || z.fertig || (m.angaben ? !gebGueltig(geb) : z.pos < 0)) return;
+      var antworten = merkAntworten(z.daten.bogen, z.antworten);
+      if (!Object.keys(antworten).length && !fest) return;
+      m.offen = false;
+      if (m.geb !== geb) { m.geb = geb; m.salz = krypto.getRandomValues(new Uint8Array(16)); m.seit = m.seit || Math.floor(Date.now() / 1000); m.schluessel = merkSchluessel(abdruckSoll, id, geb, m.salz); }
+      var lauf = m.lauf, salz = b64(m.salz), schluessel = m.schluessel, inhalt = {antworten: antworten, pos: z.pos, sprache: SP, stamm: fest ? z.stamm : undefined, roh: fest ? z.roh : undefined, vorbelegt: fest ? z.vorbelegt : undefined, angaben: m.angaben || undefined};
+      inhalt = JSON.parse(JSON.stringify(inhalt));      // Stand von jetzt, verschlüsselt wird gleich danach
+      m.kette = m.kette.then(async function () {
+        var paket = await merkPacken(inhalt, await schluessel);
+        if (lauf !== m.lauf) return;
+        window.localStorage.setItem(MERK + id, JSON.stringify({seit: m.seit, bis: merkBis(m.seit, z.daten.ablauf), stand: z.daten.stand || '', salz: salz, iv: paket.iv, ct: paket.ct}));
+        m.da = true;
+        var zeile = main.querySelector('.merken');
+        if (zeile) zeile.hidden = false;
+      }).catch(function () { m.geht = false; m.da = false; var zeile = main.querySelector('.merken'); if (zeile) zeile.remove(); });
+    }
+    /** Beim Tippen und Antippen auf dieser Seite kurz danach merken; lesen übernimmt die Eingabe. */
+    function merkBeimTippen(teil, lesen) {
+      var bald = function () {
+        if (!teil.isConnected) return;               // die Antwort hat schon zur nächsten Karte geführt
+        z.getippt = m.offen = true;
+        clearTimeout(m.uhr);
+        if (m.geht) m.uhr = setTimeout(function () { if (teil.isConnected && !z.fertig) { lesen(); merkSchreiben(); } }, 500);
+      };
+      teil.addEventListener('input', bald);
+      teil.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('button')) bald(); });
+      m.jetzt = function () { if (m.geht && m.offen && teil.isConnected && !z.fertig) { lesen(); merkSchreiben(); } };
+    }
+    document.addEventListener('visibilitychange', function () { if (document.hidden && m.jetzt) m.jetzt(); });
+    function gebGueltig(g) { return /^(19|20)\d{2}-\d{2}-\d{2}$/.test(g || '') && g <= new Date().toISOString().slice(0, 10); }
+    function merkZeile() {
+      if (!m.geht) return;
+      var p = el('p', 'merken');
+      p.appendChild(el('span', '', t('merken')));
+      p.appendChild(merkKnopf());
+      main.appendChild(p);
+    }
+    function merkKnopf() {
+      var sicher = false;
+      var k = knopf(t('m_loeschen'), 'klein', function () {
+        if (!sicher) { sicher = true; k.textContent = t('m_sicher'); setTimeout(function () { sicher = false; k.textContent = t('m_loeschen'); }, 4000); return; }
+        merkVergessen();
+        m.seit = 0;
+        z.antworten = {}; z.stamm = {}; z.roh = {}; z.vorbelegt = {}; z.getippt = false; z.geb = ''; z.pos = -1;
+        startSeite();
+      });
+      return k;
+    }
     schriftSetzen(schriftLesen(!!tablet));
     if (tablet) {
       if (/^\d{4}-\d{2}-\d{2}$/.test(tablet.geb || '')) z.geb = tablet.geb;
@@ -355,10 +887,11 @@
     }
 
     async function laden(code) {
-      var r = await fetch(basis + '/f/' + id + '/oeffnen', {method: 'POST', credentials: 'omit', cache: 'no-store', headers: {'Content-Type': 'application/json'},
+      var r = await fetch(adresse + '/oeffnen', {method: 'POST', credentials: 'omit', cache: 'no-store', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({code: code || ''})});
       var j = await r.json().catch(function () { return {}; });
       if (r.status === 403 && j.sms) { z.daten = {praxis: j.praxis || ''}; return codeSeite(j.fehler || ''); }
+      if ((r.status === 404 || r.status === 410) && !fest) merkVergessen();
       if (!r.ok) return fehler(j.fehler || 'Der Fragebogen ist gerade nicht erreichbar. Bitte später erneut versuchen.');
       var soll = await abdruck(j.schluessel);
       if (!abdruckSoll || soll !== abdruckSoll) return fehler('Dieser Link ist unvollständig oder verändert. Bitte öffnen Sie ihn genau so, wie Sie ihn von der Praxis bekommen haben (z. B. den QR-Code erneut scannen).');
@@ -366,7 +899,56 @@
       z.zahl = null;
       z.aufgabe = rechnen(j.ticket, j.bits).then(function (n) { z.zahl = n; return n; });
       z.aufgabe.catch(function () {});
-      startSeite();
+      if (fest) { id = String(j.id || ''); z.alle = j.bogen || {}; }
+      var gemerkt = merkLesen();
+      if (gemerkt) weitermachenSeite(gemerkt); else startSeite();
+    }
+
+    /** Auf diesem Handy schon angefangen: erst das Geburtsdatum, dann geht es an derselben Stelle weiter. */
+    function weitermachenSeite(d) {
+      leeren();
+      sprachAnzeigen();
+      kopf(titel());
+      var ohneGeb = (z.daten.bogen || {}).ohne_geb === true;
+      var b = el('section', 'inhalt');
+      b.appendChild(el('h2', '', titel()));
+      b.appendChild(absaetze(t(ohneGeb ? 'm_da_ohne' : 'm_da')));
+      var g = el('input');
+      if (!ohneGeb) b.appendChild(gebFeld(g, t('s_geb')));
+      var meld = el('p', 'fehler');
+      meld.hidden = true;
+      meld.setAttribute('role', 'alert');
+      b.appendChild(meld);
+      b.appendChild(merkKnopf());
+      main.appendChild(b);
+      schloss();
+      var los = async function () {
+        if (!ohneGeb && !/^\d{4}-\d{2}-\d{2}$/.test(g.value)) { meld.textContent = t('geb_fehlt'); meld.hidden = false; g.focus(); return; }
+        var geb = ohneGeb ? '' : g.value, salz = vonB64(d.salz), inhalt;
+        var schluessel = merkSchluessel(abdruckSoll, id, geb, salz);
+        try { inhalt = await merkOeffnen(d, await schluessel); } catch (e) { meld.textContent = t('m_falsch'); meld.hidden = false; g.focus(); return; }
+        m.geb = z.geb = geb; m.salz = salz; m.seit = d.seit; m.schluessel = schluessel; m.da = true;
+        sprachSetzen(inhalt.sprache);
+        sprachAnzeigen();
+        z.antworten = inhalt.antworten || {};
+        if (fest) {
+          z.stamm = inhalt.stamm || {}; z.roh = inhalt.roh || {}; z.vorbelegt = inhalt.vorbelegt || {};
+          if (gebGueltig(z.stamm.geburtsdatum)) stammAnwenden();
+          if (inhalt.angaben || !gebGueltig(z.stamm.geburtsdatum)) { stammSeite(); return; }
+        }
+        z.pos = merkStelle(z.daten.bogen, z.antworten, inhalt.pos || 0);
+        frage();
+      };
+      if (!ohneGeb) g.addEventListener('keydown', function (e) { if (e.key === 'Enter') los(); });
+      unten(null, los, t('m_weiter'));
+    }
+    function gebFeld(eingabe, text) {
+      var l = el('label', 'feld');
+      l.appendChild(el('span', '', text));
+      eingabe.type = 'date';
+      eingabe.max = new Date().toISOString().slice(0, 10);
+      l.appendChild(eingabe);
+      return l;
     }
 
     function codeSeite(meldung) {
@@ -402,7 +984,9 @@
 
     function startSeite() {
       leeren();
+      m.angaben = false; m.jetzt = null;
       sprachAnzeigen();
+      if (fest) { z.daten.bogen = z.alle; z.pos = -1; }
       var bogen = z.daten.bogen || {};
       kopf(titel());
       var b = el('section', 'inhalt');
@@ -428,18 +1012,29 @@
       var anzahl = (bogen.bausteine || []).filter(function (x) { return x.typ !== 'info'; }).length;
       var bisZu = (bogen.bausteine || []).some(function (x) { return x.wenn; });
       var datum = new Date(z.daten.ablauf * 1000).toLocaleDateString(SP === 'de' ? 'de-DE' : SP);
-      if (anzahl) b.appendChild(el('p', 'hinweis', t(bisZu ? 'bis_zu' : 'fragen', {n: anzahl}) + ' · ' + t('gueltig', {d: datum})));
+      if (anzahl) b.appendChild(el('p', 'hinweis', t(bisZu || fest ? 'bis_zu' : 'fragen', {n: anzahl}) + (fest ? '' : ' · ' + t('gueltig', {d: datum})) + (m.geht ? ' · ' + t('merken') : '')));
+      if (fest) {
+        // Fester Link: Mit dieser Antwort geht es gleich weiter; eine Rückmeldung, ob die Praxis die Person kennt, gibt es nie.
+        b.appendChild(el('h3', 'schon', t('s_schon')));
+        var schon = el('div', 'wahl');
+        [[false, t('ja')], [true, t('s_neu')]].forEach(function (x) {
+          var k = el('button', 'option', x[1]);
+          k.type = 'button';
+          k.setAttribute('aria-pressed', String(z.stamm.neu === x[0]));
+          k.addEventListener('click', function () { z.stamm.neu = x[0]; stammSeite(); });
+          schon.appendChild(k);
+        });
+        b.appendChild(schon);
+        main.appendChild(b);
+        schloss();
+        return;
+      }
       // Ohne Geburtsdatum (z. B. Anmeldung zur Lehrpraxis): die Praxis kennt es nicht und fragt nicht danach.
       var ohneGeb = bogen.ohne_geb === true;
       var g = el('input');
       if (!ohneGeb) {
-        var l = el('label', 'feld');
-        l.appendChild(el('span', '', t('geb')));
-        g.type = 'date';
-        g.max = new Date().toISOString().slice(0, 10);
+        b.appendChild(gebFeld(g, t('geb')));
         g.value = z.geb;
-        l.appendChild(g);
-        b.appendChild(l);
       }
       var meld = el('p', 'fehler');
       meld.hidden = true;
@@ -454,6 +1049,127 @@
       }, t('beginnen'));
     }
 
+    /** Bogen für die angegebene Person: passende Fragen, dazu Handynummer, E-Mail und Anschrift dort vorbelegt, wo der Bogen noch einmal danach fragt. */
+    function stammAnwenden() {
+      z.geb = z.stamm.geburtsdatum;
+      z.daten.bogen = fuerPatient(z.alle, z.stamm.geschlecht || '', alterAm(z.geb, new Date()));
+      var vor = z.alle.vorbelegen || {};
+      Object.keys(vor).forEach(function (f) {
+        // Berichtigte Angaben gelten auch für die Antwort, solange dort noch der vorgetragene Wert steht; was jemand selbst geändert hat, bleibt.
+        var da = z.antworten[vor[f]];
+        if (da !== undefined ? da !== z.vorbelegt[f] : z.vorbelegt[f] === z.stamm[f]) return;
+        if (z.stamm[f]) z.antworten[vor[f]] = z.vorbelegt[f] = z.stamm[f];
+        else if (da !== undefined) { delete z.antworten[vor[f]]; delete z.vorbelegt[f]; }
+      });
+    }
+
+    /** Fester Link: Angaben zur Person; Neue geben zusätzlich an, was die Praxis zum Anlegen braucht. */
+    function stammSeite(zurUebersicht) {
+      leeren();
+      sprachAnzeigen();
+      var neu = z.stamm.neu === true;
+      kopf(titel(), t(neu ? 's_angaben' : 's_wer'), 0);
+      var b = el('section', 'inhalt');
+      b.appendChild(el('h2', '', t(neu ? 's_angaben' : 's_wer')));
+      b.appendChild(el('p', 'hinweis', t('s_hinweis')));
+      var lesen = [];
+      m.angaben = true;
+      var alt = function (f) { var w = z.roh[f] !== undefined ? z.roh[f] : z.stamm[f]; return typeof w === 'string' ? w : ''; };
+      /** Eingaben festhalten, auch halbfertig (Zurück, Weitermachen). */
+      var festhalten = function () { lesen.forEach(function (x) { z.roh[x.f === 'geb' ? 'geburtsdatum' : x.f] = x.wert(); }); };
+      var text = function (f, auto, max, frei, typ) {
+        var i = el('input'), l;
+        i.maxLength = max;
+        i.autocomplete = auto;
+        i.name = f;
+        if (typ === 'geb') l = gebFeld(i, t('s_geb'));
+        else {
+          l = el('label', 'feld');
+          var n = el('span', '', t('s_' + f));
+          if (frei) n.appendChild(el('small', '', ' (' + t('s_freiwillig') + ')'));
+          l.appendChild(n);
+          l.appendChild(i);
+          if (typ) i.type = typ;
+          if (f === 'plz') i.inputMode = 'numeric';
+        }
+        i.value = alt(f === 'geb' ? 'geburtsdatum' : f);
+        i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); weiter(); } });
+        lesen.push({f: f, i: i, frei: frei, wert: function () { return i.value.trim(); }});
+        return l;
+      };
+      var wahl = function (f, name, liste) {
+        var g = el('div', 'feld');
+        g.appendChild(el('span', '', name));
+        var w = el('div', 'wahl status');
+        w.setAttribute('role', 'group');
+        w.setAttribute('aria-label', name);
+        var wert = alt(f);
+        liste.forEach(function (x) {
+          var k = el('button', 'option', x[1]);
+          k.type = 'button';
+          k.setAttribute('aria-pressed', String(wert === x[0]));
+          k.addEventListener('click', function () { wert = x[0]; w.querySelectorAll('button').forEach(function (y) { y.setAttribute('aria-pressed', String(y === k)); }); });
+          w.appendChild(k);
+        });
+        g.appendChild(w);
+        lesen.push({f: f, i: w.firstChild, name: name, wert: function () { return wert; }});
+        return g;
+      };
+      var paar = function (x, y) { var d = el('div', 'paar'); d.appendChild(x); d.appendChild(y); return d; };
+      b.appendChild(text('vorname', 'given-name', 60));
+      b.appendChild(text('nachname', 'family-name', 60));
+      b.appendChild(text('geb', 'bday', 10, false, 'geb'));
+      if (neu) {
+        b.appendChild(wahl('geschlecht', t('s_geschlecht'), [['w', t('s_w')], ['m', t('s_m')], ['d', t('s_d')]]));
+        b.appendChild(text('strasse', 'street-address', 100));
+        b.appendChild(paar(text('plz', 'postal-code', 10), text('ort', 'address-level2', 60)));
+        b.appendChild(text('handy', 'tel', 30, false, 'tel'));
+        b.appendChild(text('email', 'email', 254, true, 'email'));
+        if (z.alle.versicherung_fragen) b.appendChild(wahl('versicherung', t('s_vers'), [['gesetzlich', t('s_gesetzlich')], ['privat', t('s_privat')]]));
+      }
+      var meld = el('p', 'fehler');
+      meld.hidden = true;
+      meld.setAttribute('role', 'alert');
+      b.appendChild(meld);
+      main.appendChild(b);
+      schloss();
+      merkZeile();
+      var zeile = main.querySelector('.merken');
+      if (zeile) zeile.hidden = !m.da;              // erst versprechen, wenn wirklich etwas gemerkt ist (dafür muss das Geburtsdatum dastehen)
+      merkBeimTippen(b, festhalten);
+      // Am PC gleich ins erste leere Feld (am Handy ginge sofort die Tastatur auf)
+      try { if (window.matchMedia('(pointer: fine)').matches) (lesen.filter(function (x) { return !x.wert(); })[0] || lesen[0]).i.focus(); } catch (e) { /* egal */ }
+      /** Angaben prüfen: {s: …} oder {falsch: [Feld, Text]}. */
+      var angaben = function () {
+        var s = {neu: neu}, falsch = null;
+        lesen.forEach(function (x) {
+          var w = x.wert(), f = x.f === 'geb' ? 'geburtsdatum' : x.f;
+          if (falsch) return;
+          if (w === '') { if (!x.frei) falsch = [x, x.f === 'geb' ? t('geb_fehlt') : t('s_fehlt', {f: x.name || t('s_' + x.f)})]; return; }
+          var fehl = f === 'geburtsdatum' ? (gebGueltig(w) ? '' : t('geb_fehlt'))
+            : f === 'handy' ? pruefen({typ: 'telefon'}, w) : f === 'email' ? pruefen({typ: 'email'}, w)
+              : f === 'plz' && !/^[A-Za-z0-9 -]{3,10}$/.test(w) ? t('s_fehlt', {f: t('s_plz')}) : '';
+          if (fehl) falsch = [x, fehl]; else s[f] = w;
+        });
+        return {s: s, falsch: falsch};
+      };
+      var annehmen = function (s) { festhalten(); z.stamm = s; m.angaben = false; stammAnwenden(); };
+      var weiter = function () {
+        var a = angaben();
+        if (a.falsch) { meld.textContent = a.falsch[1]; meld.hidden = false; a.falsch[0].i.focus(); return; }
+        annehmen(a.s);
+        z.pos = 0;
+        if (zurUebersicht === true) uebersicht(); else frage();
+      };
+      unten(function () {
+        if (zurUebersicht !== true) { festhalten(); startSeite(); return; }
+        // Aus der Übersicht geöffnet: dorthin zurück. Vollständige Änderungen gelten (wie bei den Fragen), Halbfertiges nicht.
+        var a = angaben();
+        if (a.falsch) { z.roh = {}; m.angaben = false; } else annehmen(a.s);
+        uebersicht();
+      }, weiter, t('weiter'));
+    }
+
     function weiterGehen() {
       var f = folge(z.daten.bogen, z.antworten);
       z.pos++;
@@ -461,13 +1177,31 @@
     }
     function zurueckGehen() {
       z.pos--;
-      if (z.pos < 0) { z.pos = -1; startSeite(); } else frage();
+      if (z.pos < 0) { z.pos = -1; if (fest) stammSeite(); else startSeite(); } else frage();
     }
 
-    function frage() {
+    /** Nur Vorschau: dem Editor sagen, welche Frage gerade zu sehen ist. */
+    function melden(frageId) { if (VORSCHAU) window.parent.postMessage({typ: 'fb-vorschau-frage', id: frageId}, location.origin); }
+    /** Nur Vorschau: Bogen, Antworten auf die Fragen davor und die gezeigte Frage kommen vom Editor ('' = erste Seite). */
+    function vorschau() {
+      window.addEventListener('message', function (e) {
+        var d = e.data;
+        if (e.origin !== location.origin || e.source !== window.parent || !d || d.typ !== 'fb-vorschau') return;
+        z.daten = {praxis: d.praxis, titel: d.titel, bogen: d.bogen, ablauf: Math.floor(Date.now() / 1000) + 14 * 86400};
+        z.antworten = d.antworten || {};
+        z.pos = -1;
+        folge(z.daten.bogen, z.antworten).forEach(function (b, i) { if (b.id === d.frage) z.pos = i; });
+        if (z.pos < 0) startSeite(); else frage();
+      });
+      window.parent.postMessage({typ: 'fb-vorschau-da'}, location.origin);
+    }
+
+    /** Karte der Frage z.pos; meldung = Hinweis, warum sie noch einmal erscheint. */
+    function frage(meldung) {
       var f = folge(z.daten.bogen, z.antworten);
       if (z.pos >= f.length) { uebersicht(); return; }
       var b = f[z.pos];
+      melden(b.id);
       var fragen = f.filter(function (x) { return x.typ !== 'info'; });
       var nr = fragen.indexOf(b) + 1;
       leeren();
@@ -477,8 +1211,11 @@
       if (b.frage) s.appendChild(el('h2', '', txt(bg, b, 'frage')));
       if (b.typ === 'info') s.appendChild(absaetze(txt(bg, b, 'text')));
       if (b.hilfe) s.appendChild(el('p', 'hinweis', txt(bg, b, 'hilfe')));
-      var meld = el('p', 'fehler');
-      meld.hidden = true;
+      var meld = el('p', 'fehler', meldung || '');
+      meld.hidden = !meldung;
+      // Ein Tipp auf eine Antwort geht nach kurzer Zeit weiter: je Karte nur einmal (Doppeltipp) und nur, solange sie noch zu sehen ist.
+      var gegangen = false;
+      var einmalWeiter = function () { if (gegangen || !s.isConnected) return; gegangen = true; weiterGehen(); };
       var setzen = function (w) { if (leer(b, w)) delete z.antworten[b.id]; else z.antworten[b.id] = w; };
       // Vorbelegte Antwort der Praxis: gilt, solange der Patient nichts anderes gewählt hat.
       if (b.typ === 'auswahl' && z.antworten[b.id] === undefined && typeof b.vorwahl === 'number' && (b.optionen || [])[b.vorwahl]) setzen(b.vorwahl);
@@ -503,22 +1240,49 @@
         return k;
       };
 
-      if (b.typ === 'janein' || b.typ === 'auswahl' || b.typ === 'skala') {
+      if (FACH[b.typ]) {
+        sofort = b.typ === 'rauchen';
+        lesen = FACH[b.typ].zeigen({b: b, bogen: bg, wert: wert, seite: s,
+          setzen: setzen, weiter: function () { weiter(); }, weiterGehen: einmalWeiter,
+          knopfWeiter: function () { fuss.querySelector('.haupt').textContent = t('weiter'); meld.hidden = true; }});
+      } else if (b.typ === 'skala') {
+        // Große Felder nebeneinander (am Handy ab sieben Stufen zweizeilig); die Texte der beiden Enden stehen darunter.
+        sofort = true;
+        var smin = typeof b.min === 'number' ? b.min : 0;
+        var smax = typeof b.max === 'number' ? b.max : 5;
+        var reihe = el('div', 'skala sk-' + (smax - smin + 1));
+        reihe.setAttribute('role', 'group');
+        reihe.setAttribute('aria-label', txt(bg, b, 'frage'));
+        for (var sn = smin; sn <= smax; sn++) (function (n) {
+          var ende = n === smin ? txt(bg, b, 'links') : (n === smax ? txt(bg, b, 'rechts') : '');
+          var k = el('button', 'stufe', String(n));
+          k.type = 'button';
+          if (ende) k.setAttribute('aria-label', n + ': ' + ende);
+          k.setAttribute('aria-pressed', String(wert === n));
+          k.addEventListener('click', function () {
+            setzen(n);
+            reihe.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === k)); });
+            setTimeout(einmalWeiter, 220);
+          });
+          reihe.appendChild(k);
+        })(sn);
+        s.appendChild(reihe);
+        if (txt(bg, b, 'links') || txt(bg, b, 'rechts')) {
+          var enden = el('div', 'enden');
+          [[smin, 'links'], [smax, 'rechts']].forEach(function (x) { enden.appendChild(el('span', '', txt(bg, b, x[1]) ? x[0] + ' = ' + txt(bg, b, x[1]) : '')); });
+          enden.setAttribute('aria-hidden', 'true');
+          s.appendChild(enden);
+        }
+      } else if (b.typ === 'janein' || b.typ === 'auswahl') {
         sofort = true;
         var liste = el('div', 'wahl');
         var optionen = [];
         if (b.typ === 'janein') optionen = [{w: 'ja', t: t('ja')}, {w: 'nein', t: t('nein')}];
-        else if (b.typ === 'auswahl') optionen = (b.optionen || []).map(function (o, i) { return {w: i, t: optText(bg, b, i)}; });
-        else {
-          var min = typeof b.min === 'number' ? b.min : 0;
-          var max = typeof b.max === 'number' ? b.max : 5;
-          for (var n = min; n <= max; n++) optionen.push({w: n, t: n === min ? txt(bg, b, 'links') : (n === max ? txt(bg, b, 'rechts') : ''), zahl: String(n)});
-        }
+        else optionen = (b.optionen || []).map(function (o, i) { return {w: i, t: optText(bg, b, i)}; });
         var eigenAn = b.typ === 'auswahl' && b.sonstiges && typeof wert === 'string';
         optionen.forEach(function (o) {
           var k = el('button', 'option' + (b.typ === 'janein' ? ' halb' : ''));
           k.type = 'button';
-          if (o.zahl !== undefined) k.appendChild(el('span', 'zahl', o.zahl));
           k.appendChild(el('span', '', o.t));
           k.setAttribute('aria-pressed', String(wert === o.w));
           k.addEventListener('click', function () {
@@ -527,7 +1291,7 @@
             if (sonstFeld) sonstFeld.hidden = true;
             liste.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
             k.setAttribute('aria-pressed', 'true');
-            setTimeout(weiterGehen, 220);
+            setTimeout(function () { if (!eigenAn) einmalWeiter(); }, 220);
           });
           liste.appendChild(k);
         });
@@ -638,12 +1402,17 @@
         s.appendChild(eingabe);
         if (b.einheit) s.appendChild(el('span', 'einheit', txt(bg, b, 'einheit')));
         lesen = function () { return eingabe.value.trim(); };
-        setTimeout(function () { eingabe.focus(); }, 0);
+        setTimeout(function () { vonSelbst(eingabe); }, 0);
         if (b.typ !== 'textlang') eingabe.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); weiter(); } });
       }
       s.appendChild(meld);
       main.appendChild(s);
       schloss();
+      m.angaben = false;
+      merkZeile();
+      merkSchreiben();
+      // Unterschriften werden nie gemerkt
+      if (lesen && b.typ !== 'unterschrift') merkBeimTippen(s, function () { if (!gegangen) setzen(lesen()); }); else m.jetzt = null;
       var weiter = function () {
         sonstLeer = null;
         if (lesen) setzen(lesen());
@@ -652,7 +1421,7 @@
         if (f2) { meld.textContent = f2; meld.hidden = false; return; }
         weiterGehen();
       };
-      unten(function () { if (lesen) setzen(lesen()); zurueckGehen(); }, weiter, sofort && !b.pflicht && leer(b, wert) ? t('ueberspringen') : t('weiter'));
+      var fuss = unten(function () { if (lesen) setzen(lesen()); zurueckGehen(); }, weiter, sofort && !b.pflicht && leer(b, wert) ? t('ueberspringen') : t('weiter'));
     }
 
     function uebersicht() {
@@ -663,6 +1432,15 @@
       var s = el('section', 'inhalt');
       s.appendChild(el('h2', '', t('pruefen')));
       var dl = el('ol', 'pruef');
+      if (fest) {
+        var person = el('li'), pk = el('button', 'zeile');
+        pk.type = 'button';
+        pk.appendChild(el('span', 'f', t('s_angaben')));
+        pk.appendChild(el('span', 'a', z.stamm.vorname + ' ' + z.stamm.nachname + ', ' + antwortText({typ: 'datum'}, z.stamm.geburtsdatum)));
+        pk.addEventListener('click', function () { stammSeite(true); });
+        person.appendChild(pk);
+        dl.appendChild(person);
+      }
       f.forEach(function (b, i) {
         if (b.typ === 'info') return;
         var li = el('li');
@@ -680,18 +1458,27 @@
       s.appendChild(status);
       main.appendChild(s);
       schloss();
+      merkZeile();
+      merkSchreiben();
       var u = unten(function () { z.pos = f.length - 1; frage(); }, async function () {
+        // Fehlt noch etwas, nie absenden: Die Praxis müsste den ganzen Bogen verwerfen.
+        var offen = ersterFehler(z.daten.bogen, z.antworten);
+        if (offen) { z.pos = offen.pos; frage(offen.text); return; }
+        if (VORSCHAU) { status.textContent = 'Das ist nur die Vorschau: Hier wird nichts gesendet.'; return; }
         var k = u.querySelector('.haupt');
         k.disabled = true;
         status.textContent = t('sendet');
         try {
           var zahl = await z.aufgabe;
-          var paket = await verschluesseln({v: 1, id: id, geburtsdatum: z.geb, sprache: SP, antworten: auswahl(z.daten.bogen, z.antworten), gesendet: new Date().toISOString()}, z.daten.schluessel, id);
-          var r = await fetch(basis + '/f/' + id + '/senden', {method: 'POST', credentials: 'omit', cache: 'no-store', headers: {'Content-Type': 'application/json'},
+          var inhalt = {v: 1, id: id, geburtsdatum: z.geb, sprache: SP, antworten: auswahl(z.daten.bogen, z.antworten), gesendet: new Date().toISOString()};
+          if (fest) { inhalt.stamm = z.stamm; inhalt.stand = z.daten.stand; }
+          var paket = await verschluesseln(inhalt, z.daten.schluessel, id);
+          var r = await fetch(adresse + '/senden', {method: 'POST', credentials: 'omit', cache: 'no-store', headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({ticket: z.daten.ticket, zahl: zahl, webseite: '', paket: paket})});
           var j = await r.json().catch(function () { return {}; });
           if (!r.ok || !j.ok) throw new Error(j.fehler || t('fehlgeschlagen'));
           z.fertig = true;
+          merkVergessen();
           fertig();
         } catch (e) {
           status.textContent = e.message || t('fehlgeschlagen');
@@ -710,7 +1497,8 @@
       if (tablet) { unten(null, function () { tabletZurueck(tablet); }, 'Fertig'); z.wecken(); }
     }
 
-    window.addEventListener('beforeunload', function (e) { if (!tablet && z.pos >= 0 && !z.fertig) { e.preventDefault(); e.returnValue = ''; } });
+    if (VORSCHAU) { vorschau(); return; }
+    window.addEventListener('beforeunload', function (e) { if (!tablet && (z.pos >= 0 || z.getippt) && !z.fertig && (!m.da || m.offen)) { e.preventDefault(); e.returnValue = ''; } });
     if (!krypto || !krypto.subtle) { fehler('Ihr Browser kann die Angaben nicht verschlüsseln. Bitte öffnen Sie den Link in einem aktuellen Browser.'); return; }
     if (!/^[A-Za-z0-9_-]{22}$/.test(abdruckSoll)) { fehler('Dieser Link ist unvollständig. Bitte öffnen Sie ihn genau so, wie Sie ihn von der Praxis bekommen haben (z. B. den QR-Code erneut scannen).'); return; }
     laden('').catch(function () { fehler('Der Fragebogen ist gerade nicht erreichbar. Bitte später erneut versuchen.'); });
@@ -767,7 +1555,7 @@
 
   if (typeof window !== 'undefined') window.PraxisherzFormular = {verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, b64: b64, vonB64: vonB64, tabletLesen: tabletLesen, tabletZurueck: tabletZurueck, schriftLesen: schriftLesen, schriftSetzen: schriftSetzen, schriftWahl: schriftWahl};
   if (typeof module === 'object' && module.exports) {
-    module.exports = {verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, auswahl: auswahl, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe};
+    module.exports = {fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen};
   }
   /** Am Tablet der Praxis keine Links aus der Seite heraus: Fußzeile zeigt nur den Hinweis auf die Anmeldung. */
   function fussTablet() {

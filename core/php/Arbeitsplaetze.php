@@ -336,7 +336,7 @@ final class Arbeitsplaetze {
 
     /**
      * Klingelt gerade das Telefon dieses Arbeitsplatzes mit einem bekannten Anrufer? Liefert für den Agent Kennung, Titel und je Patient
-     * Anzeigetext und GDT-Satz, sonst null. Liest nur, prüft jedes Feld; was nicht passt, gilt als nicht vorhanden.
+     * Anzeigetext und GDT-Satz (leer ohne Patientennummer; nur, wenn das Modul „In Praxisherz öffnen“ kennt: praxisherz = true), sonst null. Liest nur, prüft jedes Feld; was nicht passt, gilt als nicht vorhanden.
      */
     public function anruf(string $platz, ?int $jetzt = null): ?array {
         if (!preg_match('/^[A-Za-z0-9_.-]{1,64}$/D', $platz)) return null;
@@ -352,16 +352,17 @@ final class Arbeitsplaetze {
             $p = $d['patienten'] ?? null;
             if (!preg_match('/^\+?[0-9]{3,20}$/D', $nummer) || !is_array($p) || !array_is_list($p) || count($p) < 1 || count($p) > self::ANRUF_MAX) continue;
             $liste = [];
+            $oeffnen = ($d['oeffnen'] ?? false) === true;
             foreach ($p as $x) {
                 $nr = is_array($x) ? (string)($x['nummer'] ?? '') : '';
                 $name = is_array($x) ? (string)($x['name'] ?? '') : '';
                 $geb = is_array($x) ? (string)($x['geburtsdatum'] ?? '') : '';
-                if (!preg_match('/^[1-9][0-9]{0,11}$/D', $nr) || $name === '' || mb_strlen($name) > 60 || preg_match('/[\x00-\x1f\x7f]/', $name) || !mb_check_encoding($name, 'UTF-8')
+                if ((!preg_match('/^[1-9][0-9]{0,11}$/D', $nr) && !($oeffnen && $nr === '')) || $name === '' || mb_strlen($name) > 60 || preg_match('/[\x00-\x1f\x7f]/', $name) || !mb_check_encoding($name, 'UTF-8')
                     || ($geb !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb))) { $liste = null; break; }
-                $liste[] = ['text' => $name . ($geb !== '' ? ' · geb. ' . substr($geb, 8, 2) . '.' . substr($geb, 5, 2) . '.' . substr($geb, 0, 4) : ''), 'gdt' => self::gdt($nr)];
+                $liste[] = ['text' => $name . ($geb !== '' ? ' · geb. ' . substr($geb, 8, 2) . '.' . substr($geb, 5, 2) . '.' . substr($geb, 0, 4) : ''), 'gdt' => $nr !== '' ? self::gdt($nr) : ''];
             }
             if (!$liste || ($beste !== null && $beste[0] >= $zeit)) continue;
-            $beste = [$zeit, ['kennung' => (string)$d['kennung'], 'titel' => 'Anruf von ' . $nummer, 'patienten' => $liste]];
+            $beste = [$zeit, ['kennung' => (string)$d['kennung'], 'titel' => 'Anruf von ' . $nummer, 'patienten' => $liste] + ($oeffnen ? ['praxisherz' => true] : [])];
         }
         return $beste[1] ?? null;
     }

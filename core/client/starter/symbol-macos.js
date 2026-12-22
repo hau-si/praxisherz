@@ -208,6 +208,7 @@ function schutzTick() {
 // Das Fenster erscheint rechts unten, nimmt der laufenden Arbeit nicht den Fokus und verschwindet, wenn der Anruf endet.
 var ANRUF_DATEI = '/Library/Application Support/Praxisherz/anruf.json';
 var anruf = { fenster: null, kennung: '', weg: '' };
+var T2MED = 'In T2med öffnen', PRAXISHERZ = 'In Praxisherz öffnen';   // gleich in fenster.go und symbol-linux.py
 
 function anrufLesen() {
   try {
@@ -216,7 +217,8 @@ function anrufLesen() {
     var d = JSON.parse(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding)) || '{}');
     if (!d || !/^[0-9a-f]{16}$/.test(d.kennung || '') || !Array.isArray(d.patienten) || d.patienten.length < 1 || d.patienten.length > 3) return null;
     for (var i = 0; i < d.patienten.length; i++) if (typeof d.patienten[i] !== 'string' || !d.patienten[i] || d.patienten[i].length > 120) return null;
-    return { kennung: d.kennung, titel: String(d.titel || 'Anruf').slice(0, 120), patienten: d.patienten };
+    return { kennung: d.kennung, titel: String(d.titel || 'Anruf').slice(0, 120), patienten: d.patienten,
+      t2med: d.patienten.map(function (p, i) { return !Array.isArray(d.t2med) || i >= d.t2med.length || d.t2med[i] === true; }), praxisherz: d.praxisherz === true };
   } catch (e) { return null; }
 }
 
@@ -227,7 +229,7 @@ function anrufSchliessen() {
 
 function anrufOeffnen(a) {
   anruf.kennung = a.kennung;
-  var breite = 420, zeile = 36, hoehe = 54 + a.patienten.length * zeile + 44;
+  var breite = 420, zeile = 64, hoehe = 54 + a.patienten.length * zeile + 44;
   var frei = $.NSScreen.mainScreen.visibleFrame;
   var ort = $.NSMakeRect(frei.origin.x + frei.size.width - breite - 24, frei.origin.y + 24, breite, hoehe);
   var f = $.NSPanel.alloc.initWithContentRectStyleMaskBackingDefer(ort, 1 | 128, 2, false);   // Titelzeile, nimmt den Fokus nicht
@@ -241,14 +243,19 @@ function anrufOeffnen(a) {
   kopf.setFrame($.NSMakeRect(16, hoehe - 34, breite - 32, 20));
   inhalt.addSubview(kopf);
   a.patienten.forEach(function (text, nr) {
-    var y = hoehe - 34 - (nr + 1) * zeile;
+    var y = hoehe - 34 - nr * zeile - 28, x = 12;
     var name = $.NSTextField.labelWithString($(text));
-    name.setFrame($.NSMakeRect(16, y, breite - 32 - 130, 20));
+    name.setFrame($.NSMakeRect(16, y, breite - 32, 20));
+    name.lineBreakMode = 5;      // in der Mitte kürzen: hinten steht das Geburtsdatum
     inhalt.addSubview(name);
-    var knopf = $.NSButton.buttonWithTitleTargetAction($('Akte öffnen'), ziel, 'anrufAkte:');
-    knopf.tag = nr;
-    knopf.setFrame($.NSMakeRect(breite - 16 - 120, y - 4, 120, 28));
-    inhalt.addSubview(knopf);
+    [[a.t2med[nr], T2MED, 'anrufAkte:'], [a.praxisherz, PRAXISHERZ, 'anrufPraxisherz:']].forEach(function (k) {
+      if (!k[0]) return;
+      var knopf = $.NSButton.buttonWithTitleTargetAction($(k[1]), ziel, k[2]);
+      knopf.tag = nr;
+      knopf.setFrame($.NSMakeRect(x, y - 32, 176, 28));
+      inhalt.addSubview(knopf);
+      x += 180;
+    });
   });
   var zu = $.NSButton.buttonWithTitleTargetAction($('Schließen'), ziel, 'anrufZu:');
   zu.setFrame($.NSMakeRect(breite - 16 - 120, 10, 120, 28));
@@ -269,7 +276,7 @@ function anrufTick() {
 // Daten holt das Starterprogramm („--telefon …“, Antwort als JSON) erst beim Öffnen und danach alle 15 Sekunden, solange das Fenster
 // offen ist. Die Aufrufe laufen nebenher (telTick sieht nach, ob einer fertig ist), damit das Symbol nie auf das Netz wartet. Beim
 // Schließen (Klick daneben, Esc, Bildschirmsperre, Sichtschutz) wird alles verworfen; Suchtexte gehen nur über die Standardeingabe.
-var tel = { fenster: null, runde: 0, stand: null, treffer: [], antwort: null, text: '', gesucht: '', ruhig: 0, namen: '', details: false, laeuft: [], aktionen: [], takt: 0, meldung: '' };
+var tel = { fenster: null, runde: 0, stand: null, treffer: [], antwort: null, text: '', gesucht: '', ruhig: 0, namen: '', name: -1, details: false, alle: false, ab: 0, platz: 0, laeuft: [], aktionen: [], takt: 0, meldung: '' };
 
 ObjC.registerSubclass({
   name: 'PraxisherzFlaeche',      // Koordinaten von oben nach unten
@@ -298,6 +305,8 @@ function telFragen(args, eingabe, fertig) {
 function telHolen() {
   telFragen(['anrufer'], '', function (r, runde) {
     if (runde !== tel.runde || !tel.fenster) return;
+    var namen = function (s) { return JSON.stringify(((s && s.anrufer) || []).filter(function (a) { return a.id === tel.namen; }).map(function (a) { return a.patienten; })); };
+    if (r.ok && tel.namen && namen(tel.stand) !== namen(r)) { tel.namen = ''; tel.name = -1; }   // Namen geändert: die Wahl gilt nicht mehr
     if (r.ok) { tel.stand = r; tel.meldung = ''; }
     else { tel.stand = tel.stand || { an: false, feld: true, anrufer: [] }; tel.meldung = r.text || 'Praxisherz ist gerade nicht erreichbar'; }
     if (!tel.text) telZeichnen();
@@ -314,7 +323,7 @@ function telSchliessen() {
   tel.runde++;
   var f = tel.fenster;
   tel.fenster = null;
-  tel.stand = null; tel.treffer = []; tel.antwort = null; tel.text = ''; tel.gesucht = ''; tel.namen = ''; tel.details = false; tel.aktionen = []; tel.meldung = '';
+  tel.stand = null; tel.treffer = []; tel.antwort = null; tel.text = ''; tel.gesucht = ''; tel.namen = ''; tel.name = -1; tel.details = false; tel.alle = false; tel.ab = 0; tel.aktionen = []; tel.meldung = '';
   if (f) { try { f.orderOut(null); f.close; } catch (e) {} }
 }
 
@@ -323,6 +332,7 @@ function telOeffnen() {
   tel.runde++;
   var frei = $.NSScreen.mainScreen.visibleFrame;
   tel.oben = frei.origin.y + frei.size.height - 8;
+  tel.platz = tel.oben - frei.origin.y - 8;   // höher darf das Fenster nicht werden
   tel.links = frei.origin.x + frei.size.width - 372 - 12;
   var f = $.PraxisherzSchutzFenster.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(tel.links, tel.oben - 200, 372, 200), 0, 2, false);
   f.releasedWhenClosed = false;
@@ -342,6 +352,30 @@ function telOeffnen() {
   app.activateIgnoringOtherApps(true);
   f.makeKeyAndOrderFront(null);
   if (ansicht.Tel) { f.makeFirstResponder(tel.feld); telHolen(); tel.takt = Date.now(); }
+}
+
+// Höhe eines Anrufers in der Liste (gleich den Abständen in telZeichnen).
+function telHoehe(a, auf, name) {
+  var p = a.patienten || [];
+  if (!p.length) return 52;
+  if (p.length === 1) return 48 + (p[0].name !== a.name ? 22 : 0) + 38;
+  return 48 + 38 + (auf ? p.length * 34 + (name >= 0 ? 38 : 0) : 0);
+}
+
+// Welche Anrufer passen? Höchstens soll Stück ab der Zeile ab und nicht höher als platz (mindestens einer); der aufgeklappte ist immer dabei.
+function telAusschnitt(liste, soll, ab, namen, name, platz) {
+  var auf = -1, bis = 0;
+  liste.forEach(function (a, i) { if (namen && a.id === namen) auf = i; });
+  ab = Math.max(0, Math.min(ab, liste.length - 1));
+  if (auf >= 0 && auf < ab) ab = auf;
+  for (;; ab++) {
+    var h = 0;
+    for (bis = ab; bis < liste.length && bis - ab < soll; bis++) {
+      h += telHoehe(liste[bis], bis === auf, name);
+      if (bis > ab && h > platz) break;
+    }
+    if (auf < bis) return { ab: ab, bis: bis };
+  }
 }
 
 function telZeichnen() {
@@ -419,20 +453,48 @@ function telZeichnen() {
       y += 24;
       var liste = tel.stand ? (tel.stand.anrufer || []) : [];
       if (!liste.length) { text(R, y, B - 2 * R, 18, tel.stand ? 'Heute hat noch niemand angerufen.' : 'Lädt …', 12, false, 0x5c6e69); y += 30; }
-      liste.slice(0, tel.details ? 3 : 7).forEach(function (a) {
-        var akten = a.akten || [];
+      var unten = 38 + 40 + (tel.details ? 24 * (ansicht.Zeilen || []).length + 62 : 0);   // „Alle anzeigen“, Fuß, Details
+      var teil = telAusschnitt(liste, tel.alle && !tel.details ? 10 : 3, tel.ab, tel.namen, tel.name, tel.platz - y - unten);
+      liste.slice(teil.ab, teil.bis).forEach(function (a) {
+        var patienten = a.patienten || [];
+        // Patient dazu: zwei beschriftete Knöpfe in einer Zeile unter dem Namen
+        function oeffner(p, nr, x) {
+          if (p.t2med) { knopf(x, y, 146, 30, T2MED, '', function () { telTun(['akte', a.id, String(nr), p.pruef || '']); }); x += 148; }
+          if (p.praxisherz) knopf(x, y, 170, 30, PRAXISHERZ, '', function () { telTun(['praxisherz', a.id, String(nr), p.pruef || '']); });
+          y += 38;
+        }
         flaeche(y, 1, 0xe5ebe8);
         text(R, y + 7, B - 2 * R - 96, 20, a.name, 14, true, 0x1d3b36);
         text(R, y + 28, B - 2 * R - 96, 16, a.zeit + ' · ' + a.text, 12, false, a.ton === 'rot' ? 0x993d2b : 0x5c6e69);
-        if (akten.length === 1) knopf(B - R - 86, y + 11, 40, 30, 'Akte öffnen', 'folder', function () { telTun(['akte', a.id, '0']); });
-        else if (akten.length > 1) knopf(B - R - 86, y + 11, 40, 30, 'Patient wählen', 'folder', function () { tel.namen = tel.namen === a.id ? '' : a.id; telZeichnen(); });
         if (a.waehlen) knopf(B - R - 40, y + 11, 40, 30, 'Zurückrufen', 'phone', function () { telTun(['zurueck', a.id]); });
-        y += 52;
-        if (tel.namen === a.id && akten.length > 1) akten.forEach(function (name, nr) {   // mehrere Patienten mit dieser Nummer: erst wählen
-          knopf(R, y, B - 2 * R, 30, 'Akte: ' + name, '', function () { telTun(['akte', a.id, String(nr)]); });
-          y += 34;
-        });
+        y += patienten.length ? 48 : 52;
+        if (patienten.length === 1) {
+          if (patienten[0].name !== a.name) {   // z. B. Pflegeheim und Bewohnerin mit derselben Nummer: wessen Akte?
+            text(R, y - 2, B - 2 * R, 18, 'Patient: ' + patienten[0].name, 13, false, 0x1d3b36);
+            y += 22;
+          }
+          oeffner(patienten[0], 0, R - 4);
+        }
+        else if (patienten.length > 1) {   // mehrere Patienten mit dieser Nummer: erst den Namen wählen
+          var auf = tel.namen === a.id;
+          knopf(R - 4, y, 190, 30, patienten.length + ' Patienten – wählen  ' + (auf ? '▴' : '▾'), '', function () { tel.namen = auf ? '' : a.id; tel.name = -1; telZeichnen(); });
+          y += 38;
+          if (auf) patienten.forEach(function (p, nr) {
+            var an = tel.name === nr;
+            knopf(R, y, B - 2 * R, 30, (an ? '✓ ' : '') + p.name, '', function () { tel.name = an ? -1 : nr; telZeichnen(); })
+              .cell.lineBreakMode = 5;   // in der Mitte kürzen: hinten steht das Geburtsdatum
+            y += 34;
+            if (an) oeffner(p, nr, R + 4);
+          });
+        }
       });
+      if (liste.length > 3 || teil.bis - teil.ab < liste.length) {
+        var zu = function (alle, ab) { return function () { tel.alle = alle; tel.ab = Math.max(0, ab); tel.namen = ''; tel.name = -1; telZeichnen(); }; };
+        knopf(R - 4, y + 2, tel.alle ? 110 : 180, 30, tel.alle ? 'Weniger  ▴' : 'Alle ' + liste.length + ' anzeigen  ▾', '', zu(!tel.alle, 0));
+        if (tel.alle && teil.ab > 0) knopf(B - R - 208, y + 2, 104, 30, '‹  Neuere', '', zu(true, teil.ab - (teil.bis - teil.ab)));
+        if (tel.alle && teil.bis < liste.length) knopf(B - R - 102, y + 2, 104, 30, 'Ältere  ›', '', zu(true, teil.bis));
+        y += 38;
+      }
     }
   }
   flaeche(y, 1, 0xe5ebe8);
@@ -526,6 +588,15 @@ ObjC.registerSubclass({
         try {
           var nr = parseInt(sender.tag, 10) || 0;
           lauf(['--anruf-wahl', anruf.kennung, String(nr)]);
+          anruf.weg = anruf.kennung; anrufSchliessen();
+        } catch (e) {}
+      }
+    },
+    'anrufPraxisherz:': {
+      types: ['void', ['id']],
+      implementation: function (sender) {
+        try {
+          telTun(['praxisherz', anruf.kennung, String(parseInt(sender.tag, 10) || 0)]);
           anruf.weg = anruf.kennung; anrufSchliessen();
         } catch (e) {}
       }

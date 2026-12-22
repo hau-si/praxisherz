@@ -51,7 +51,7 @@ check(Bewerbungen::MAX_DATEIEN === PRAXISHERZ_BEWERBUNG_DATEIEN && Bewerbungen::
 check(!Bewerbungen::da() && Bewerbungen::stellen() === [] && Bewerbungen::fuerHomepage($k) === null && Speicher::wert('bewerbung_geheim') === '', 'ohne Modul Personal nichts');
 Bewerbungen::$austausch = "$dir/personal";
 check(Bewerbungen::fuerHomepage($k) === null, 'ohne Stellen nichts (und kein Schlüssel)');
-$stelle = ['id' => 4, 'titel' => 'Medizinische Fachangestellte (m/w/d)', 'art' => 'mfa', 'umfang' => 'Vollzeit oder Teilzeit', 'arbeitszeit' => ['FULL_TIME', 'PART_TIME', 'X'],
+$stelle = ['id' => 4, 'titel' => 'Medizinische Fachangestellte (m/w/d)', 'art' => 'mfa', 'umfang' => 'voll_teil', 'arbeitszeit' => ['FULL_TIME', 'PART_TIME', 'X'],
     'stunden' => '20–38 Stunden', 'beginn' => '2027-04-01', 'bis' => '', 'seit' => '2027-03-01', 'text' => "Wir suchen Verstärkung.\nGern auch Wiedereinstieg.",
     'aufgaben' => ['Empfang', 'Labor'], 'profil' => ['Ausbildung als MFA'], 'bieten' => ['Tarif', '<b>nett</b>'], 'kontakt' => 'Dr. med. Erika Beispiel'];
 file_put_contents("$dir/personal/stellen.json", json_encode(['format' => 1, 'stellen' => [$stelle, ['id' => 'x', 'titel' => 'kaputt'], ['id' => 5, 'titel' => '', 'art' => 'mfa']]]));
@@ -71,7 +71,7 @@ check(praxisherz_stellen_bereinigen(['schluessel' => 'kaputt', 'stellen' => [$st
 update_option('praxisherz_stellen', praxisherz_stellen_bereinigen($fh));
 $kurz = $GLOBALS['wp_kurzcodes']['praxisherz_stellen'];
 $o = $kurz([]);
-check(str_contains($o, 'Offene Stellen') && str_contains($o, '?ph_stelle=4') && str_contains($o, 'ab 01.04.2027') && !str_contains($o, 'JobPosting'), 'Liste');
+check(str_contains($o, 'Offene Stellen') && str_contains($o, '?ph_stelle=4') && str_contains($o, 'Vollzeit oder Teilzeit, 20–38 Stunden · ab 01.04.2027') && str_contains($o, '>Bewerbung schicken</a>') && !str_contains($o, 'JobPosting'), 'Liste');
 $_GET['ph_stelle'] = '4';
 $o = $kurz([]);
 unset($_GET['ph_stelle']);
@@ -79,12 +79,89 @@ check(str_contains($o, '"@type":"JobPosting"') && str_contains($o, '"employmentT
     && str_contains($o, '&lt;b&gt;nett&lt;/b&gt;') && !str_contains($o, '<b>nett</b>') && str_contains($o, 'class="ph-anfrage ph-bewerbung"') && str_contains($o, 'data-stelle="4"'), 'Einzelansicht mit JobPosting und Formular');
 preg_match('~<script type="application/ld\+json">(.*?)</script>~s', $o, $ld);
 check(isset($ld[1]) && !str_contains($ld[1], '<') && json_decode($ld[1], true)['hiringOrganization']['name'] === 'Praxis Dr. med. Erika Beispiel', 'JSON-LD ohne spitze Klammern, lesbar');
+// Stellen, die noch ein älteres Plugin gespeichert hat (ohne Art und Knopf): Seite bleibt lesbar
+$altes = praxisherz_stellen_bereinigen($fh);
+unset($altes['stellen'][0]['art'], $altes['stellen'][0]['knopf'], $altes['lehre']);
+update_option('praxisherz_stellen', $altes);
+$_GET['ph_stelle'] = '4';
+check(str_contains($kurz([]), 'Bewerbung schicken') && str_contains($kurz([]), '<form'), 'ältere gespeicherte Stelle: Ansicht');
+unset($_GET['ph_stelle']);
+check(str_contains($kurz([]), '>Bewerbung schicken</a>'), 'ältere gespeicherte Stelle: Liste');
+update_option('praxisherz_stellen', praxisherz_stellen_bereinigen($fh));
 $_GET['ph_stelle'] = '99';
 check(!str_contains($kurz([]), 'JobPosting') && str_contains($kurz([]), '?ph_stelle=4'), 'unbekannte Stelle: Liste');
 unset($_GET['ph_stelle']);
 update_option('praxisherz_stellen', praxisherz_stellen_bereinigen(['stellen' => [['bis' => '2020-01-01'] + $stelle]] + $fh));
 check(str_contains($kurz([]), 'Zurzeit sind keine Stellen ausgeschrieben'), 'abgelaufene Stelle nicht gezeigt');
+
+// ---- Lehrpraxis: Bereinigen, Listen, Ansicht mit passenden Fragen ----
+$montag = static fn(int $n): string => date('Y-m-d', (int)strtotime(($n + 1) . ' weeks', (int)strtotime('monday this week 12:00:00')));
+$tag = static fn(string $d): string => date('d.m.Y', (int)strtotime("$d 12:00:00"));
+$platz = static fn(string $art, string $titel, string $zeitraum): array => ['art' => $art, 'titel' => $titel, 'text' => "Kommen Sie zu uns.\n<b>Gern</b>", 'knopf' => 'Bewerbung schicken', 'zeitraum' => $zeitraum];
+$lehre = ['plaetze' => [$platz('famulatur', 'Famulatur', 'wochen'), $platz('pj', 'Praktisches Jahr (PJ)', 'text'), $platz('famulatur', 'doppelt', 'text'), ['art' => 'x', 'titel' => 'kaputt'], 'x'],
+    'wochen' => [$montag(3), $montag(-2), $montag(0), date('Y-m-d', (int)strtotime($montag(1) . ' 12:00:00 +1 day')), '2027-13-01', 7, $montag(3)]];
+file_put_contents("$dir/personal/stellen.json", json_encode(['format' => 1, 'stellen' => [], 'lehre' => $lehre]));
+$le = Bewerbungen::lehre();
+check(array_column($le['plaetze'], 'art') === ['famulatur', 'pj'] && $le['wochen'] === [$montag(-2), $montag(0), $montag(3)], 'Lehrplätze und Montage geprüft: ' . json_encode($le));
+$nurLehre = Bewerbungen::fuerHomepage($k);
+$bereinigt = praxisherz_stellen_bereinigen(['lehre' => $lehre] + $nurLehre);
+check($nurLehre['stellen'] === [] && $bereinigt['lehre'] === $nurLehre['lehre'], 'Plugin bereinigt genauso');
+update_option('praxisherz_stellen', $bereinigt);
+$nurStudium = $GLOBALS['wp_kurzcodes']['praxisherz_lehrpraxis'];
+$o = $kurz([]);
+check(str_contains($o, 'Zurzeit sind keine Stellen ausgeschrieben') && str_contains($o, '<h2>Lehrpraxis</h2>') && str_contains($o, 'nächste freie Woche ab ' . $tag($montag(0))) && str_contains($o, '<small>auf Anfrage</small>')
+    && str_contains($o, 'href="/stellen/?ph_platz=famulatur#ph-bewerben"') && !str_contains($kurz(['lehrpraxis' => 'nein']), 'Lehrpraxis'), 'Lehrpraxis unter den Stellen: ' . $o);
+check(str_contains($nurStudium([]), 'Praktisches Jahr (PJ)') && !str_contains($nurStudium([]), 'Stellen ausgeschrieben'), 'eigener Kurzcode');
+$_GET['ph_platz'] = 'famulatur';
+$o = $nurStudium([]);
+check($o === str_replace('ph-bw' . ($GLOBALS['praxisherz_stellen_nr'] + 1), 'ph-bw' . $GLOBALS['praxisherz_stellen_nr'], $kurz([])), 'Ansicht in beiden Kurzcodes');
+check(!str_contains($o, 'JobPosting') && str_contains($o, '&lt;b&gt;Gern') && str_contains($o, 'data-stelle="0" data-platz="famulatur"') && str_contains($o, 'Die wievielte Famulatur ist es?') && str_contains($o, 'Ihre persönlichen Ziele')
+    && str_contains($o, 'data-hoechstens="6"') && substr_count($o, 'name="wochen"') === 2 && !str_contains($o, $montag(-2)) && !str_contains($o, 'name="zeitraum"') && preg_match('/name="telefon"[^>]* required/', $o) === 1 && preg_match('/name="uni"[^>]* required/', $o) === 1
+    && !str_contains($o, 'name="fach"') && str_contains($o, 'für diese Bewerbung und die Planung'), 'Formular Famulatur: ' . $o);
+$_GET['ph_platz'] = 'pj';
+$o = $nurStudium([]);
+check(str_contains($o, 'name="zeitraum"') && !str_contains($o, 'name="wochen"') && !str_contains($o, 'name="famulatur"') && !str_contains($o, 'name="ziele"'), 'Formular PJ: Zeitraum als Text');
+$_GET['ph_platz'] = 'block';
+check(!str_contains($nurStudium([]), '<form'), 'ausgeschalteter Lehrplatz: Liste');
+unset($_GET['ph_platz']);
 delete_option('praxisherz_stellen');
+check(praxisherz_stellen_bereinigen(['lehre' => ['plaetze' => []]] + $nurLehre) === null && str_contains($nurStudium([]), 'keine Lehrplätze'), 'ohne alles nichts');
+
+// ---- Ärztliche Stellen: zusätzliche Fragen ----
+update_option('praxisherz_stellen', praxisherz_stellen_bereinigen(['stellen' => [['id' => 6, 'art' => 'wba', 'titel' => 'Weiterbildung', 'knopf' => 'Melden Sie sich'] + $stelle, ['id' => 7, 'art' => 'arzt'] + $stelle, $stelle]] + $fh));
+$felder = static function (int $id) use ($kurz): array {
+    $_GET['ph_stelle'] = (string)$id;
+    preg_match_all('/<(?:input|select|textarea)[^>]* name="([a-z]+)"/', $kurz([]), $m);
+    unset($_GET['ph_stelle']);
+    return array_values(array_intersect(['fach', 'monate', 'ab', 'umfang', 'ziele', 'uni', 'nachricht'], $m[1]));
+};
+check($felder(6) === ['fach', 'monate', 'ab', 'umfang', 'ziele', 'nachricht'] && $felder(7) === ['fach', 'ab', 'umfang', 'nachricht'] && $felder(4) === ['nachricht'] && str_contains($kurz([]), '>Melden Sie sich</a>'), 'Fragen je Art der Stelle');
+delete_option('praxisherz_stellen');
+
+// ---- Keine Internetadressen: gleiche Regel im Formular und im Modul Personal, gleiche Beispiele ----
+$personal = dirname(__DIR__, 2) . '/personal';
+require "$personal/src/Verdacht.php";
+$beispiele = json_decode((string)file_get_contents("$personal/tests/links.json"), true);
+$p = proc_open(['node', '-e', 'const a = require(process.argv[1]); process.stdout.write(JSON.stringify({l: JSON.parse(process.argv[2]).map(a.hatLink), q: a.LINK.source, f: a.LINK.flags, a: a.ADRESSE.source + a.ADRESSE.flags, g: a.GETRENNT.source + a.GETRENNT.flags}))',
+    dirname(__DIR__) . '/wordpress/praxisherz-hinweise/anfrage.js', json_encode(array_merge($beispiele['links'], $beispiele['frei']))], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $rohr);
+$js = json_decode((string)stream_get_contents($rohr[1]), true);
+check(proc_close($p) === 0 && $js['l'] === array_merge(array_fill(0, count($beispiele['links']), true), array_fill(0, count($beispiele['frei']), false)), 'Beispiele im Formular: ' . json_encode($js['l']));
+require "$personal/src/Lehrpraxis.php";
+check(PRAXISHERZ_LEHRE_WAHL + ['pj' => 0] === \PraxisherzPersonal\Lehrpraxis::MAX_WUNSCH, 'gleiche Höchstzahl der Wochen im Formular und in Personal');
+foreach ($beispiele as $art => $l) foreach ($l as $t) check(\PraxisherzPersonal\Verdacht::hatLink($t) === ($art === 'links'), "Beispiel $art in Personal: $t");
+check('~' . str_replace('\/', '/', $js['q']) . '~iu' === \PraxisherzPersonal\Verdacht::LINK && $js['f'] === 'iu'
+    && '~' . str_replace('\/', '/', $js['a']) === str_replace('~u', 'u', \PraxisherzPersonal\Verdacht::ADRESSE) && '~' . str_replace('\/', '/', $js['g']) === str_replace('~u', 'gu', \PraxisherzPersonal\Verdacht::GETRENNT), 'gleiche Regeln im Formular und in Personal');
+
+// ---- Angaben nach dem Entschlüsseln ----
+$roh = ['einwilligung' => true, 'k' => base64_encode(random_bytes(32)), 'vorname' => 'Lena', 'nachname' => 'Beispiel', 'email' => 'lena@example.org', 'telefon' => 'mobil 0170', 'nachricht' => 'https://a.example https://b.example https://c.example'];
+$m = Bewerbungen::pruefen(['platz' => 'famulatur', 'stelle' => 4, 'uni' => 'Universität Musterstadt', 'semester' => '7', 'adresse' => "Weg 1\n12345 Musterstadt", 'famulatur' => 2, 'ziele' => 'Ultraschall', 'wochen' => [$montag(3), 'x', $montag(0)], 'fach' => 'x'] + $roh)['meta'];
+check($m['platz'] === 'famulatur' && $m['stelle'] === 0 && $m['famulatur'] === 2 && $m['wochen'] === [$montag(0), $montag(3)] && $m['zeitraum'] === '' && $m['telefon'] === 'mobil 0170' && !isset($m['fach']) && str_contains($m['nachricht'], 'https://c.example'), 'Lehrbewerbung geprüft, Internetadressen gehen an Personal weiter');
+check(Bewerbungen::pruefen(['platz' => 'famulatur', 'email' => 'lena@@example.org'] + $roh)['meta']['email'] === 'lena@@example.org', 'ungültige E-Mail-Adresse geht mit an Personal');
+$m = Bewerbungen::pruefen(['platz' => 'pj', 'famulatur' => 2, 'ziele' => 'x', 'zeitraum' => 'Herbst'] + $roh)['meta'];
+check($m['famulatur'] === 0 && $m['ziele'] === '' && $m['zeitraum'] === 'Herbst' && $m['wochen'] === [], 'PJ ohne Famulatur und Ziele');
+$m = Bewerbungen::pruefen(['platz' => 'x', 'stelle' => 6, 'fach' => 'Innere Medizin', 'monate' => 0, 'ab' => 'sofort', 'umfang' => 'x', 'uni' => 'x'] + $roh)['meta'];
+check($m['platz'] === '' && $m['stelle'] === 6 && $m['fach'] === 'Innere Medizin' && $m['monate'] === 0 && !isset($m['umfang'], $m['uni']) && $m['telefon'] === '', 'ärztliche Stelle');
+file_put_contents("$dir/personal/stellen.json", json_encode(['format' => 1, 'stellen' => [$stelle]]));
 
 // ---- Echt: WordPress (php -S), Bewerbung aus dem Browser in Teilen, Abholen ----
 $port = 0;

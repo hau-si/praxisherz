@@ -34,6 +34,8 @@ TEXTE = {
     'termin_menue': ('Menü: Terminwunsch', 'Termin: die {taste}.'),
     'praxis_menue': ('Menü: Mit der Praxis sprechen', 'Persönlich sprechen: die {taste}.'),
     'fach_menue': ('Menü: Medizinisches Fachpersonal', 'Fachpersonal und Rettungsdienst: die {taste}.'),
+    'fach_hinweis': ('Nach der Taste für Fachpersonal: Warnung',
+                     'Diese Leitung ist nur für Arztpraxen, Kliniken, Apotheken, Pflege und Rettungsdienst. Missbräuchliche Nutzung wird nicht bearbeitet.'),
     'hinweis': ('Hinweis auf die Aufnahme (vor den Fragen)',
                 'Ihre Angaben werden aufgezeichnet, sonst bitte auflegen. Sprechen Sie jeweils nach der Frage.'),
     'name': ('Frage: Name', 'Ihr Vor- und Nachname?'),
@@ -96,7 +98,7 @@ def ansagen(e: dict) -> dict[str, str]:
     out = {}
     for name in TEXTE:
         f = name[:-6] if name.endswith('_menue') else ''
-        if f and not e['tasten'].get(f):
+        if (f and not e['tasten'].get(f)) or (name == 'fach_hinweis' and not e['tasten'].get('fach')):
             continue
         out[name] = text(e, name).replace('{taste}', e['tasten'].get(f, '')) if f else text(e, name)
     return out
@@ -187,15 +189,21 @@ def _praxen(p: dict) -> dict[str, dict]:
 
 
 def dienste(p: dict, tag: date, frei: set[date]) -> list[tuple[datetime, datetime, dict]]:
-    """Bereitschaftsdienste, die an diesem Tag beginnen (bis vor von = über Nacht)."""
+    """Bereitschaftsdienste, die an diesem Tag beginnen (bis vor von = über Nacht). Ein Eintrag mit Datum geht vor Feiertag, Feiertag vor
+    Wochentag; ohne Eintrag „an Feiertagen“ gilt der Wochentag (gleiche Regel wie Zeiten::diensteAm der Basis und oeffnung.js der Homepage).
+    Der 24.12. und der 31.12. zählen hier nie als Feiertag: Gilt dort der Feiertagsdienst (Bayern) oder ein Eintrag „jedes Jahr“,
+    stehen sie als fertiger Eintrag mit Datum im Paket."""
     praxen = _praxen(p)
+    alle = [d for d in p.get('dienste') or [] if isinstance(d, dict) and str(d.get('praxis')) in praxen]
+    f = p.get('feiertage') if isinstance(p.get('feiertage'), dict) else {}
+    ohne = {_datum(t.get('datum')) for t in f.get('tage') or [] if isinstance(t, dict) and t.get('dienst') is False}   # Rosenmontag, Brückentage
+    feiertag = tag in frei and tag not in ohne and (tag.month, tag.day) not in ((12, 24), (12, 31))
+    gilt = ([d for d in alle if d.get('wann') == 'datum' and _datum(d.get('datum')) == tag]
+            or (feiertag and [d for d in alle if d.get('wann') == 'feiertag'])
+            or [d for d in alle if d.get('wann') == WOCHE[tag.weekday()]])
     out = []
-    for d in p.get('dienste') or []:
-        if not isinstance(d, dict) or str(d.get('praxis')) not in praxen:
-            continue
-        w = d.get('wann')
-        gilt = (w == 'datum' and _datum(d.get('datum')) == tag) or (w == 'feiertag' and tag in frei) or (w == WOCHE[tag.weekday()] and tag not in frei)
-        if not gilt or not re.fullmatch(r'\d{2}:\d{2}', str(d.get('von'))) or not re.fullmatch(r'\d{2}:\d{2}', str(d.get('bis'))):
+    for d in gilt:
+        if not re.fullmatch(r'\d{2}:\d{2}', str(d.get('von'))) or not re.fullmatch(r'\d{2}:\d{2}', str(d.get('bis'))):
             continue
         a = datetime.combine(tag, datetime.min.time()) + timedelta(minutes=_min(d['von']))
         b = datetime.combine(tag, datetime.min.time()) + timedelta(minutes=_min(d['bis']))
@@ -432,7 +440,7 @@ def erzeugen(config, kzf_daten: Path, paket: dict | None, jetzt: datetime | None
 def bereit(kzf_daten: Path) -> bool:
     """Alle festen Ansagen vorhanden? Sonst läuft das bisherige Menü von Kienzlefon."""
     e = lesen(kzf_daten)
-    return e is not None and e['an'] and all((kzf_daten / ORDNER / f'{n}.ulaw').is_file() for n in ansagen(e))
+    return e is not None and e['an'] and all((kzf_daten / ORDNER / f'{n}.ulaw').is_file() for n in ansagen(e) if n != 'fach_hinweis')
 
 
 # ---- Telefonbuch -------------------------------------------------------------------------------------------------------
@@ -582,6 +590,9 @@ def ablauf_klasse():
                 self._goto_queue()
                 return True
             if f == 'fach':
+                # Warnung (Wunsch des Nutzers 22.12.2026); jede Taste überspringt sie. Fehlt sie noch (gleich nach einem Update), geht es ohne weiter.
+                if (self.kzf / ORDNER / 'fach_hinweis.ulaw').is_file():
+                    self._sage('fach_hinweis', '0123456789*#')
                 self.channel.goto('kienzlefon-specialist,s,1')
                 return True
             if f == 'rezept':

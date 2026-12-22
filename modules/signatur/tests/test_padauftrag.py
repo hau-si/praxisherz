@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 import shutil
 import sqlite3
@@ -10,7 +11,9 @@ import unittest
 LIB = os.path.join(os.path.dirname(__file__), '..', 'lib')
 sys.path.insert(0, LIB)
 import padauftrag  # noqa: E402
+import paddaten  # noqa: E402
 import paddienst  # noqa: E402
+import padformular  # noqa: E402
 import padseiten  # noqa: E402
 
 SCHEMA = """
@@ -43,6 +46,112 @@ class Fake:
             return (padauftrag.EV_DISCONNECT, 0)
         t = self.tasten.pop(0)
         return (H, self.ids[t]) if t in self.ids else None
+
+
+class DatenTest(unittest.TestCase):
+    """„Daten prüfen“ (paddaten): eine Seite, Unterschrift nur nach einem „Ja“."""
+    KONTAKT = {'id': 'kontakt', 'typ': 'patientendaten', 'felder': ['telefon', 'email'], 'aenderbar': True, 'werte': {'telefon': '0170 1234567', 'email': 'eva@example.org'},
+               'namen': {'telefon': 'Handy'}, 'titel': 'Stimmen Ihre Daten?', 'gruss': 'Guten Tag Eva Beispiel'}
+    HINWEISE = {'adresse': 'Bitte Adresse.', 'nein': 'Trotz Nein?'}
+
+    def setUp(self):
+        self.c = sqlite3.connect(':memory:')
+        self.c.row_factory = sqlite3.Row
+        self.c.executescript(SCHEMA)
+        self.c.executescript("ALTER TABLE vorgaenge ADD COLUMN art TEXT DEFAULT 'daten'; ALTER TABLE vorgaenge ADD COLUMN bloecke TEXT;"
+                             "ALTER TABLE vorgaenge ADD COLUMN antworten TEXT;")
+        self.wurzel = tempfile.mkdtemp(prefix='sg-pad-')
+        self.addCleanup(shutil.rmtree, self.wurzel, True)
+        self.ordner = os.path.join(self.wurzel, 'unterschriften')
+        os.makedirs(self.ordner)
+
+    @staticmethod
+    def frage(art):
+        return {'id': 'einw_' + art, 'typ': 'einzel', 'frage': f'Dürfen wir {art}?', 'optionen': ['Ja', 'Nein'], 'pflicht': False}
+
+    def rechnung(self, **mehr):
+        return {'id': 'rechnung', 'typ': 'einzel', 'frage': 'Rechnungen', 'optionen': ['Per E-Mail', 'Per Post', 'Per Post mit Duplikat'], 'pflicht': False,
+                'email_stand': 'offen', 'hinweise': self.HINWEISE, **mehr}
+
+    def lauf(self, tasten, bloecke, **kw):
+        self.c.execute('DELETE FROM vorgaenge')
+        self.c.execute("INSERT INTO vorgaenge (id, titel, text, patient, status, bloecke) VALUES (1, 'Daten und Einwilligungen', '', 'Eva Beispiel', 'am_pad', ?)",
+                       (json.dumps(bloecke),))
+        self.c.commit()
+        f = Fake(tasten, **kw)
+        erg = padauftrag.ablauf(self.c, self.c.execute('SELECT * FROM vorgaenge').fetchone(), f, self.ordner)
+        z = self.c.execute('SELECT * FROM vorgaenge').fetchone()
+        return erg, f, z, json.loads(z['antworten'] or '{}')
+
+    def test_alles_stimmt_mit_einem_tipp(self):
+        for bloecke in ([self.KONTAKT], [self.KONTAKT, self.rechnung(vorwahl=1)]):
+            self.assertEqual(paddaten.hauptknopf(bloecke, padformular.antworten_start(bloecke)), ('Fertig', 'Alles stimmt'))
+            erg, f, z, _ = self.lauf(['Fertig'], bloecke)
+            self.assertEqual((erg, z['status']), ('bestaetigt', 'bestaetigt'))
+            self.assertNotIn('start', f.log)
+            self.assertIn('danke', f.log)
+            self.assertFalse(os.path.exists(os.path.join(self.ordner, '1.pdf')))
+
+    def test_nur_ein_ja_braucht_die_unterschrift(self):
+        b = [self.KONTAKT, self.frage('email'), self.frage('sms')]
+        self.assertEqual(padformular.antworten_start(b)['einw_email'], None)
+        erg, f, _, a = self.lauf(['o:einw_email:1', 'Weiter', 'OK', 'Fertig'], b)
+        self.assertEqual((erg, a['einw_email'], a['einw_sms']), ('bestaetigt', 1, None))
+        self.assertNotIn('start', f.log)
+        erg, f, z, a = self.lauf(['o:einw_email:0', 'Fertig', 'Weiter', 'Zurück', 'o:einw_sms:1', 'Weiter', 'OK'], b)
+        self.assertEqual((erg, a['einw_email'], a['einw_sms']), ('unterschrieben', 0, 1))
+        self.assertIn('stop', f.log)
+        self.assertIn('Handy: 0170 1234567', z['text'])
+        self.assertTrue(os.path.exists(os.path.join(self.ordner, '1.pdf')))
+        erg, _, _, a = self.lauf(['o:einw_email:0', 'o:einw_email:0', 'Fertig'], b)      # abgewählt = bleibt offen
+        self.assertEqual((erg, a['einw_email']), ('bestaetigt', None))
+        erg, f, _, _ = self.lauf(['o:einw_email:0', 'Weiter', 'OK'], b, unterschrieben=False)
+        self.assertEqual(erg, 'fehler')              # leeres Feld bestätigt nie
+
+    def test_angaben_aendern(self):
+        weg = ['e:kontakt:telefon'] + ['k:zurueck'] * 20
+        tasten = weg + ['k:' + z for z in '030123456'] + ['k:OK'] + ['k:zurueck'] * 20 + ['k:' + z for z in '01711112223'] + ['k:OK', 'Fertig']
+        erg, _, _, a = self.lauf(tasten, [self.KONTAKT])
+        self.assertEqual((erg, a['kontakt']), ('bestaetigt', {'telefon': '01711112223', 'email': 'eva@example.org'}))
+        _, _, _, a = self.lauf(weg + ['k:OK', 'Fertig'], [self.KONTAKT])
+        self.assertEqual(a['kontakt']['telefon'], '0170 1234567')       # leer = wieder die bisherige
+
+    def test_rechnungen(self):
+        ohne = {**self.KONTAKT, 'werte': {'telefon': '', 'email': ''}}
+        erg, _, _, _ = self.lauf(['o:rechnung:0', 'Fertig'], [ohne, self.rechnung()])
+        self.assertEqual(erg, 'fehler')              # „Per E-Mail“ ohne Adresse: Seite bleibt stehen
+        erg, _, _, a = self.lauf(['o:rechnung:0', 'Fertig', 'o:rechnung:2', 'Fertig'], [ohne, self.rechnung()])
+        self.assertEqual((erg, a['rechnung']), ('bestaetigt', 2))
+        erg, _, _, a = self.lauf(['o:rechnung:2', 'o:rechnung:2', 'Fertig'], [self.KONTAKT, self.rechnung(vorwahl=0)])
+        self.assertEqual((erg, a['rechnung']), ('bestaetigt', 0))       # abgewählt = wieder der gespeicherte
+        b = [self.KONTAKT, self.rechnung(vorwahl=0), self.frage('email')]
+        self.assertEqual(paddaten.rechnung_hinweis(b, {**padformular.antworten_start(b), 'einw_email': 1}), ('Trotz Nein?', False))
+
+    def test_abbruch_und_ferne(self):
+        erg, f, z, _ = self.lauf(['Abbrechen'], [self.KONTAKT])
+        self.assertEqual((erg, z['status']), ('zurueck', 'abgebrochen'))
+        self.assertIn('raeumen', f.log)
+        self.assertEqual(self.lauf([], [self.KONTAKT])[2]['status'], 'fehler')
+        self.c.execute("ALTER TABLE vorgaenge ADD COLUMN fern TEXT NOT NULL DEFAULT 'Fertig'")
+        self.assertEqual(self.lauf(['(nichts)', '(nichts)'], [self.KONTAKT])[2]['status'], 'fehler')     # der PC bestätigt nie
+
+        class Weg(Fake):
+            def ereignis(s, t):                      # am PC abgebrochen: Vorgang gelöscht
+                self.c.execute('DELETE FROM vorgaenge')
+                return None
+        self.c.execute("UPDATE vorgaenge SET status='am_pad'")
+        f = Weg([])
+        self.assertEqual(padauftrag.ablauf(self.c, self.c.execute('SELECT * FROM vorgaenge').fetchone(), f, self.ordner), 'abgebrochen')
+        self.assertIn('raeumen', f.log)
+
+    def test_volle_seite_passt(self):
+        lang = 'Dürfen wir Ihnen Unterlagen und Rechnungen per E-Mail schicken, wenn Sie es wünschen? (verschlüsselt)'
+        b = [self.KONTAKT, self.rechnung()] + [{**self.frage(x), 'frage': lang} for x in ('email', 'sms', 'erinnerung')] + [{'id': 'hinweis', 'typ': 'text', 'text': lang}]
+        k = list(paddaten.zeichne(b, padformular.antworten_start(b))['knoepfe'].items())
+        for i, (n, r) in enumerate(k):
+            self.assertTrue(r[0] >= 0 and r[1] >= 0 and r[0] + r[2] <= padseiten.BREITE and r[1] + r[3] <= padseiten.HOEHE, n)
+            for m, q in k[i + 1:]:
+                self.assertTrue(r[0] + r[2] <= q[0] or q[0] + q[2] <= r[0] or r[1] + r[3] <= q[1] or q[1] + q[3] <= r[1], f'{n} über {m}')
 
 
 class AblaufTest(unittest.TestCase):

@@ -38,6 +38,7 @@ final class Overview {
     }
 
     public function ignore(string $key, bool $on): void {
+        $this->seite = null;
         if (!preg_match('/^[0-9a-f]{12}$/', $key)) throw new Problem('Unbekannter Punkt.', 422);
         $l = array_diff($this->ignored(), [$key]);
         if ($on) $l[] = $key;
@@ -68,6 +69,7 @@ final class Overview {
      * (ohne Module von Hand; mit Paket über den Punkt „Praxisherz-Agent“, der ohnehin wieder offen ist).
      */
     public function nameChanged(bool $newCa): void {
+        $this->seite = null;
         $keys = ['name', 'anmeldung', 'passkeys', 'starter', 'dienste'] + ($newCa ? [9 => 'ca'] : []);
         $m = $this->manual();
         $a = $this->again();
@@ -82,6 +84,7 @@ final class Overview {
     }
 
     public function confirm(string $item, bool $done): void {
+        $this->seite = null;
         if (!isset(self::MANUAL[$item])) throw new Problem('Unbekannter Punkt.', 422);
         $m = $this->manual();
         if ($done) $m[$item] = time(); else unset($m[$item]);
@@ -132,8 +135,19 @@ final class Overview {
         'Updates: Signaturprüfung' => ['web', true, 'betrieb'],
     ];
 
+    /** @var array<string,array>|null Ergebnis von core() und modules() für die laufende Seite (siehe fuerSeite) */
+    private ?array $seite = null;
+
+    /** Eine Seite, die nur anzeigt (GET), braucht den Überblick mehrmals (Seitenleiste, Zähler, Kasten): dann einmal rechnen. Bei Aktionen immer frisch. */
+    public function fuerSeite(bool $an): void { $this->seite = $an ? [] : null; }
+
     /** Punkte der Basis, in der Reihenfolge, in der sie erledigt werden sollten, mit Ort und Kennzeichnung „optional“. */
     public function core(): array {
+        if ($this->seite === null) return $this->coreFrisch();
+        return $this->seite['core'] ??= $this->coreFrisch();
+    }
+
+    private function coreFrisch(): array {
         self::$again = $this->again();
         $items = $this->coreItems();
         $rank = static function (array $i): int {
@@ -151,7 +165,7 @@ final class Overview {
     }
 
     private function coreItems(): array {
-        $admins = array_filter($this->users->all(), fn($u) => $u['admin'] && $u['active']);
+        $admins = $this->users->admins();
         $withOtp = array_filter($admins, fn($u) => $u['otp']);
         $codes = array_filter($admins, fn($u) => $this->users->recoveryLeft((int)$u['id']) > 0);
         $manual = $this->manual();
@@ -255,6 +269,11 @@ final class Overview {
 
     /** Überblicke der Module (nur installierte mit [setup] overview). */
     public function modules(): array {
+        if ($this->seite === null) return $this->modulesFrisch();
+        return $this->seite['modules'] ??= $this->modulesFrisch();
+    }
+
+    private function modulesFrisch(): array {
         $out = [];
         foreach ($this->modules->all() as $id => $m) {
             if (empty($m['setup']['overview'])) continue;

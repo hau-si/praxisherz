@@ -467,6 +467,38 @@ class Anlage(unittest.TestCase):
         self.assertEqual(self.a.pflege(), 1)
         self.assertTrue((log / 'messages.log').exists())
 
+    def test_pflege_wartende_anrufe(self):
+        """Steht die Umwandlung tagelang, geht keine Aufnahme vor der Bearbeitung verloren; Erledigtes und Gelöschtes bleibt nicht ewig liegen."""
+        now = time.time()
+        spool, vorgaenge = self.tmp / 'kienzlefon' / 'spool', self.tmp / 'kienzlefon' / 'vorgaenge'
+        vorgaenge.mkdir(parents=True)
+        cid = {n: time.strftime('%Y%m%d_%H%M%S', time.localtime(now - 20 * 86400 + n)) + f'_00000{n}' for n in range(6)}
+
+        def anruf(n: int, ort: str, angezeigt: bool, anliegen: bool, status: str = 'neu') -> Path:
+            d = spool / ort / cid[n]
+            (d / 'audio').mkdir(parents=True)
+            (d / 'audio' / 'anliegen.wav').write_bytes(b'x')
+            (d / 'call.json').write_text('{}')
+            if angezeigt:
+                (d / 'angezeigt').touch()
+            if anliegen:
+                (vorgaenge / f'{cid[n]}.json.enc').write_text('{}')
+                (vorgaenge / f'{cid[n]}.stand.json').write_text(json.dumps({'status': status}))
+            return d
+        nie_gezeigt, offen, erledigt = anruf(0, 'queue', False, False), anruf(1, 'queue', True, True, 'bearbeitung'), anruf(2, 'processing', True, False)
+        fertig_neu, fertig_bearbeitet, fehler_neu = anruf(3, 'ready', True, True), anruf(4, 'ready', True, True, 'bearbeitung'), anruf(5, 'error', True, True)
+        self.a.pflege(now=now)
+        self.assertEqual([d.exists() for d in (nie_gezeigt, offen, erledigt, fertig_neu, fertig_bearbeitet, fehler_neu)], [True, True, False, True, True, True])
+        text = vorgaenge / 'text'
+        text.mkdir()
+        spaet = anruf(2, 'ready', False, False)                               # nach langer Pause fertig geworden, noch kein Anliegen
+        (text / f'{cid[2]}.json.enc').write_text('{}')
+        (vorgaenge / 'erledigt').mkdir()
+        (vorgaenge / f'{cid[4]}.json.enc').rename(vorgaenge / 'erledigt' / f'{cid[4]}.json.enc')
+        self.a.pflege(now=now)
+        self.assertEqual([spaet.exists(), fertig_bearbeitet.exists()], [True, False])
+        self.assertTrue((offen / 'call.json').is_file())                     # der Worker braucht sie noch
+
     def test_pflege_wahlprotokoll(self):
         """Die Wahlprotokolle von Kienzlefon (mit Rufnummern) wachsen nicht unbegrenzt: Frist und Obergrenze, Rechte bleiben."""
         import datetime
@@ -889,6 +921,11 @@ class KienzlefonBruecke(unittest.TestCase):
         self.assertTrue(neu.exists())
         self.assertFalse((bereit / 'call.json').exists())
         self.assertEqual(len(list((bereit / 'audio').glob('*.wav'))), 3)
+        self.a.pflege(now=time.time() + 15 * 86400)                           # Anliegen noch offen: Ton bleibt
+        self.assertEqual(len(list((bereit / 'audio').glob('*.wav'))), 3)
+        (ziel.parent / 'erledigt').mkdir(exist_ok=True)
+        ziel = ziel.rename(ziel.parent / 'erledigt' / ziel.name)
+        os.utime(ziel, (time.time() + 15 * 86400,) * 2)
         self.a.pflege(now=time.time() + 15 * 86400)                           # nach 14 Tagen: Ton weg
         self.assertFalse(bereit.exists())
         self.assertTrue(ziel.exists())

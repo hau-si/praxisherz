@@ -30,6 +30,7 @@ final class Web {
 
     public function handle(Request $req): Response {
         $this->req = $req;
+        $this->ov = null;
         V::$starterMap = $this->modules->starterMap();
         try {
             $response = $this->route($req);
@@ -452,9 +453,21 @@ final class Web {
                         $this->flash('Gelöscht.');
                         return Response::redirect($ziel);
                     case 'einwilligung':
-                        Verzeichnis::einwilligungSetzen($rid, $r->field('stand', 12), $r->field('quelle', 12), $wer);
+                        Verzeichnis::einwilligungSetzen($rid, $r->field('stand', 12), $r->field('quelle', 12), $wer, null, $r->field('fuer', 12) ?: 'email');
                         $this->flash('Vermerkt.');
                         return Response::redirect($p . '?id=' . $rid);
+                    case 'geprueft':
+                        Verzeichnis::geprueftSetzen($rid, $wer);
+                        $this->flash('Vermerkt: Daten geprüft.');
+                        return Response::redirect($p . '?id=' . $rid);
+                    case 'versicherung':
+                        Verzeichnis::versicherungSetzen($rid, $r->field('wert', 12), $wer);
+                        $this->flash($r->field('wert', 12) === 'privat' ? 'Als „Privat“ markiert.' : 'Marke „Privat“ entfernt.');
+                        return Response::redirect($p . '?id=' . $rid);
+                    case 'pruefung':
+                        Verzeichnis::pruefungSpeichern($r->field('zahl', 5), $r->field('einheit', 10));
+                        $this->flash('Gespeichert.');
+                        return Response::redirect($p . '?ansicht=einstellungen#pruefung');
                     case 'anfordern':
                         Verzeichnis::anfordern($rid, $wer);
                         $this->flash('Der Fragebogen wird gleich verschickt.');
@@ -496,7 +509,7 @@ final class Web {
                 $bidF = (int)$r->field('bid', 12);
                 $r = new Request('GET', $p, array_filter(['art' => $art === 'fest' ? 'fest' : '', 'id' => $rid > 0 ? (string)$rid : '', 'neu' => $rid > 0 ? '' : ($aktion === 'speichern' ? '1' : ''),
                     'b' => $aktion === 'bereich-speichern' && $bidF > 0 ? (string)$bidF : '', 'bneu' => $aktion === 'bereich-speichern' && $bidF === 0 ? '1' : '',
-                    'ansicht' => in_array($aktion, ['einstellungen', 'regeln', 'alle-loeschen', 'import-anwenden'], true) ? ($aktion === 'import-anwenden' ? 'pruefen' : 'einstellungen') : '']));
+                    'ansicht' => in_array($aktion, ['einstellungen', 'pruefung', 'regeln', 'alle-loeschen', 'import-anwenden'], true) ? ($aktion === 'import-anwenden' ? 'pruefen' : 'einstellungen') : '']));
             }
         }
         $ansicht = $r->get('ansicht', 20);
@@ -506,10 +519,12 @@ final class Web {
             try { $body = $seite->pruefen(Verzeichnis::abgleich()); } catch (\InvalidArgumentException $e) { $fehler ??= $e->getMessage(); $body = $seite->einlesen($st); }
         } elseif ($ansicht === 'einlesen' || $ansicht === 'pruefen') $body = $seite->einlesen($st);
         elseif ($ansicht === 'einstellungen') $body = $seite->einstellungen($st, array_values($this->patientenNutzer()));
-        else {
+        elseif ($ansicht === 'uebersicht') {
+            $eintrag = Verzeichnis::eintrag((int)$r->get('id', 12));
+            if (!$eintrag || $eintrag['art'] !== 'patient') throw new Problem('Diesen Patienten gibt es im Verzeichnis nicht mehr.', 404);
+            $body = $seite->uebersicht($eintrag);
+        } else {
             $id = (int)$r->get('id', 12);
-            // ?nr= = Patientennummer (Patient dieses Tabs aus einem Modul, core.js data-ph-angebot)
-            if ($id === 0 && $r->get('nr', 12) !== '' && ($p2 = Verzeichnis::nachPatientennummer($r->get('nr', 12))) !== null) $id = (int)$p2['rid'];
             $eintrag = $id > 0 ? Verzeichnis::eintrag($id) : null;
             if ($eintrag && $eintrag['art'] !== $art) $eintrag = null;
             $filter = $r->get('filter', 10);
@@ -519,8 +534,8 @@ final class Web {
             $d['liste'] = Verzeichnis::liste($art, $d['q'], $d['gruppe'], 200, $d['filter']);
             $body = $seite->liste($d);
         }
-        return Response::html(V::page('Verzeichnis', V::error($fehler) . $body, $this->nav(), $this->config->practice, 'Praxis',
-            ['werkzeuge' => PatientenSeite::werkzeuge($ansicht, $art), 'breit' => true]), $fehler ? 422 : 200);
+        return Response::html(V::page($ansicht === 'uebersicht' ? 'Patient' : 'Verzeichnis', V::error($fehler) . $body, $this->nav(), $this->config->practice, 'Praxis',
+            ['werkzeuge' => PatientenSeite::werkzeuge($ansicht === 'uebersicht' ? '' : $ansicht, $art), 'breit' => true]), $fehler ? 422 : 200);
     }
 
     private function zeiten(Request $r, bool $get, ?string $fehler = null, ?array $eingabe = null): Response {
@@ -645,7 +660,7 @@ final class Web {
                     default => ['e' => $r->field('id', 40)] };
                 $ein = match ($aktion) {
                     'woche' => ['sprech' => $this->tageListe($r->list('sprech')), 'telefon' => $this->tageListe($r->list('telefon'))],
-                    'dienst' => ['id' => $r->field('id', 40), 'wann' => $r->field('wann', 20), 'datum' => $r->field('datum', 20), 'von' => $r->field('von', 10), 'bis' => $r->field('bis', 10), 'praxis' => $r->field('praxis', 40)],
+                    'dienst' => ['id' => $r->field('id', 40), 'wann' => $r->field('wann', 20), 'datum' => $r->field('datum', 20), 'jaehrlich' => $r->field('jaehrlich') === '1', 'von' => $r->field('von', 10), 'bis' => $r->field('bis', 10), 'praxis' => $r->field('praxis', 40)],
                     'praxis' => ['vz' => $r->field('vz', 120), 'id' => $r->field('id', 40), 'name' => $r->field('name', 120), 'strasse' => $r->field('strasse', 100), 'ort' => $r->field('ort', 100), 'telefon' => $r->field('telefon', 60), 'zusatz' => $r->field('zusatz', 150),
                         'email' => $r->field('email', 140), 'fax' => $r->field('fax', 60), 'hzv' => $r->field('hzv') === '1', 'stil' => $r->field('stil', 20), 'anrede' => $r->field('anrede', 100)],
                     'ereignis' => ['id' => $r->field('id', 40), 'art' => $r->field('art', 20), 'titel' => $r->field('titel', 100), 'von' => $r->field('von', 20), 'bis' => $r->field('bis', 20),
@@ -779,7 +794,7 @@ final class Web {
         }
         $seite->drucker = $this->aushangDrucker();
         $ansicht = $r->get('ansicht', 20);
-        $body = match ($ansicht) {
+        $body = $z->amStueck(fn(): string => match ($ansicht) {
             'woche' => $seite->wocheSeite($fehler, $eingabe),
             'feiertage' => $seite->feiertageSeite($r->query, $fehler),
             'praxen' => $seite->praxenSeite($r->query, $fehler, $eingabe),
@@ -789,7 +804,7 @@ final class Web {
             'vertretung' => $seite->vertretungSeite($r->query, $fehler, new Vertretungsanfrage($z, $this->db), $this->connections !== null && $this->connections->status()['mail'] !== null,
                 $this->modules->webPath('dokumente') !== null && isset($this->users->access((int)$this->session['user_id'])['dokumente']), (string)($this->session['display'] ?: $this->session['login'])),
             default => $seite->kalenderSeite($r->query, $fehler, $eingabe),
-        };
+        });
         $reiter = in_array($ansicht, ['urlaube', 'vertretung', 'woche', 'feiertage', 'praxen', 'dienst', 'aushang'], true) ? $ansicht : '';
         return Response::html(V::page('Öffnungszeiten', $body, $this->nav(), $this->config->practice, 'Praxis', ['werkzeuge' => ZeitenSeite::werkzeuge($reiter)]), $fehler ? 422 : 200);
     }
@@ -994,7 +1009,7 @@ final class Web {
     private function address(): array {
         $d = json_decode((string)$this->db->setting('praxis.anschrift'), true);
         $out = [];
-        foreach (['street', 'city', 'contact'] as $k) $out[$k] = is_array($d) && is_string($d[$k] ?? null) ? $d[$k] : '';
+        foreach (['street', 'city', 'contact'] as $k) $out[$k] = is_array($d) && is_string($d[$k] ?? null) ? ($k === 'contact' ? $d[$k] : Zeiten::anschrift($d[$k])) : '';
         return $out;
     }
 
@@ -1102,7 +1117,7 @@ final class Web {
                 foreach (['street' => 80, 'city' => 80, 'contact' => 120] as $k => $max) {
                     $v = trim($r->field($k, $max + 1));
                     if (mb_strlen($v) > $max || preg_match('/[\x00-\x1f\x7f<>]/', $v)) throw new Problem('Anschrift: Angaben zu lang oder mit unerlaubten Zeichen.', 422);
-                    $in[$k] = $v;
+                    $in[$k] = $k === 'contact' ? $v : Zeiten::anschrift($v);
                 }
                 // „stamm“ = Name und Anschrift zusammen: der Name geht nur bei Änderung an den Root-Dienst (und wird dort geprüft), erst danach wird die Anschrift gespeichert.
                 $name = $kind === 'stamm' ? trim($r->field('praxis', 200)) : $this->config->practice;
@@ -1973,9 +1988,9 @@ final class Web {
      */
     private function verzeichnisUmstellen(): void {
         try {
-            if ($this->db->setting('verzeichnis.fassung') === (string)Verzeichnis::FASSUNG) return;
+            if ($this->db->setting('verzeichnis.fassung') === Verzeichnis::UMGESTELLT) return;
             Verzeichnis::stand();
-            $this->db->store('verzeichnis.fassung', (string)Verzeichnis::FASSUNG);
+            $this->db->store('verzeichnis.fassung', Verzeichnis::UMGESTELLT);
         } catch (\Throwable) {
             // z. B. Datei gerade gesperrt: beim nächsten Aufruf erneut
         }
@@ -3190,7 +3205,7 @@ final class Web {
         $bereich ??= (string)($this->req?->query['bereich'] ?? '');
         if (!isset($bereiche[$bereich])) $bereich = 'firewall';
         try {
-            $fwState = (string)$this->fw()->overview($this->req->remote)['status']['state'];
+            $fwState = (string)$this->fw()->status()['state'];
         } catch (Problem $e) {
             $fwState = 'off';
         }
@@ -3380,7 +3395,7 @@ final class Web {
             $punkte = $this->ov()->core();
             foreach ($this->ov()->modules() as $m) foreach ($m['items'] as $i) $punkte[] = $i;
         } catch (\Throwable) { /* ohne Überblick eben ohne Punkte */ }
-        try { $fw = (string)$this->fw()->overview($this->req->remote)['status']['state']; } catch (\Throwable) { $fw = 'unbekannt'; }
+        try { $fw = (string)$this->fw()->status()['state']; } catch (\Throwable) { $fw = 'unbekannt'; }
         $sys = [];
         try { $sys = ($this->system ?? new SystemStatus())->read(); } catch (\Throwable) { /* ohne Werte */ }
         return Diagnose::text($this->config->version(), $this->modules->all(), $sys, $punkte, $this->updates?->status(), $this->backup?->status(), $fw);
@@ -3902,7 +3917,7 @@ final class Web {
         $body .= $this->uebersetzungLokalAbschnitt($st);
         $kiModule = [];
         foreach ($st['nutzung'] as $u) if (($u['verbindung'] ?? '') === 'ki') $kiModule[(string)$u['modul']] = (string)$u['name'];
-        $body .= KiSeite::abschnitt($st['ki'], $st['tests'], $this->con()->kiFehler(), $kiModule, $this->con()->kiRechnerStand(), fn(string $a, array $x = []) => $this->hidden($a, $x), fn(array $t, string $k) => $this->testLine($t, $k), $this->con()->kiSchlange());
+        $body .= KiSeite::abschnitt($st['ki'], $st['tests'], $this->con()->kiFehler(), $kiModule, $this->con()->kiRechnerStand(), fn(string $a, array $x = []) => $this->hidden($a, $x), fn(array $t, string $k) => $this->testLine($t, $k), $this->con()->kiSchlange(), $this->con()->kiErsatz());
         // Netzwerkspeicher
         $body .= '<section><h2>Netzwerkspeicher</h2>' . $this->ablageLiegt();
         foreach ($st['ablage'] as $t) {
@@ -4167,7 +4182,8 @@ final class Web {
                 case 'uebersetzung': $c->saveUebersetzung(['api_key' => $f('api_key', 200)]); $what = 'uebersetzung'; break;
                 case 'ki':
                     $c->saveKi(['id' => $f('id', 8), 'name' => $f('name', 60), 'art' => $f('art', 10), 'url' => $f('url', 220), 'modell' => $f('modell', 90), 'modell_ton' => $f('modell_ton', 90),
-                        'plaetze' => $f('plaetze', 2), 'zeiten' => $f('zeiten', 10), 'vorlauf' => $f('vorlauf', 4), 'wol' => $f('wol', 20), 'schluessel' => $f('schluessel', 4200), 'schluessel_entfernen' => $f('schluessel_entfernen') === '1', 'datenschutz' => $f('datenschutz') === '1', 'denken' => $f('denken') === '1'],
+                        'plaetze' => $f('plaetze', 2), 'zeiten' => $f('zeiten', 10), 'vorlauf' => $f('vorlauf', 4), 'wol' => $f('wol', 20), 'schluessel' => $f('schluessel', 4200), 'schluessel_entfernen' => $f('schluessel_entfernen') === '1', 'datenschutz' => $f('datenschutz') === '1', 'denken' => $f('denken') === '1',
+                        'ersatz' => $f('ersatz', 8), 'ersatz_nach' => $f('ersatz_nach', 2)],
                         ['login' => (string)$this->session['login'], 'name' => (string)($this->session['display'] ?? '')]);
                     $what = 'ki'; break;
                 case 'ki-entfernen': $c->removeKi($f('id', 8)); $what = 'ki-entfernt'; break;
@@ -4772,13 +4788,17 @@ final class Web {
         return Response::json(['error' => 'Unbekannt.'], 404);
     }
 
+    /** Darf eine Patientenkarte unter diesem Namen fragen? Module dieser Person; „core“ = Übersicht des Patienten in der Basis (Recht auf das Verzeichnis). */
+    private function kartenModul(string $modul): bool {
+        return $modul === 'core' ? $this->darfPatienten() : preg_match('/^[a-z][a-z0-9-]{1,28}$/D', $modul) === 1 && isset($this->users->access((int)$this->session['user_id'])[$modul]);
+    }
+
     /** „Akte öffnen“: GDT-Aufruf an den Agent des PCs, an dem der Browser sitzt. Patientennummer wird nicht protokolliert. */
     private function akteOeffnen(Request $r): Response {
         $json = json_decode($r->body, true);
         $json = is_array($json) ? $json : [];
         $modul = (string)($json['modul'] ?? '');
-        $access = preg_match('/^[a-z][a-z0-9-]{1,28}$/D', $modul) ? ($this->users->access((int)$this->session['user_id'])[$modul] ?? null) : null;
-        if (!$access || !hash_equals(self::moduleCsrf((string)$this->session['csrf'], $modul), (string)($json['csrf'] ?? ''))) {
+        if (!$this->kartenModul($modul) || !hash_equals(self::moduleCsrf((string)$this->session['csrf'], $modul), (string)($json['csrf'] ?? ''))) {
             return Response::json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         }
         $platz = $this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r));
@@ -4801,20 +4821,25 @@ final class Web {
         $uid = (int)$this->session['user_id'];
         $modul = is_string($json['modul'] ?? null) ? $json['modul'] : '';
         $zugang = $this->users->access($uid);
-        if (!preg_match('/^[a-z][a-z0-9-]{1,28}$/D', $modul) || !isset($zugang[$modul]) || $this->liz()->gesperrt($modul)
+        if (!$this->kartenModul($modul) || $this->liz()->gesperrt($modul)
             || !hash_equals(self::moduleCsrf((string)$this->session['csrf'], $modul), is_string($json['csrf'] ?? null) ? $json['csrf'] : '')) {
             return Response::json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         }
         $karte = new PatientenKarte($this->darfPatienten(), isset($this->patientenNutzer()['fragebogen']) && !$this->liz()->gesperrt('fragebogen'));
         $wer = ($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
+        // Nur die Übersicht der Basis nennt den Eintrag über seine Kennung (ihr Patient steht fest, auch ohne Nummer); Module immer über den Patienten
+        $rid = $modul === 'core' && is_int($json['rid'] ?? null) ? $json['rid'] : 0;
         try {
-            if (is_string($json['aktion'] ?? null) && $json['aktion'] !== '') return Response::json(['ok' => true] + $karte->aktion($json, $wer));
+            if (is_string($json['aktion'] ?? null) && $json['aktion'] !== '') return Response::json(['ok' => true] + $karte->aktion($json, $wer, $rid));
             $module = [];
             foreach ($zugang as $id => $_) {
                 if (!$this->modules->wantsPatient($id) || ($pfad = $this->modules->webPath($id)) === null || $this->liz()->gesperrt($id)) continue;
                 $module[] = ['id' => $id, 'name' => $this->modules->name($id), 'pfad' => $pfad, 'csrf' => self::moduleCsrf((string)$this->session['csrf'], $id)];
             }
-            return Response::json(['module' => $module, 'verzeichnis' => $karte->stand(is_array($json['patient'] ?? null) ? $json['patient'] : [])]);
+            // Gerät dieses PCs für „Daten prüfen“ (Einrichtung → Arbeitsplätze → PCs)
+            $pc = $this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r));
+            $geraet = $pc ? ($this->bereiche()->pruefgeraetJePc()[$pc['id']] ?? '') : '';
+            return Response::json(['module' => $module, 'pruefgeraet' => $geraet, 'verzeichnis' => $rid > 0 ? $karte->standVon($rid, is_array($json['patient'] ?? null) ? $json['patient'] : []) : $karte->stand(is_array($json['patient'] ?? null) ? $json['patient'] : [])]);
         } catch (\InvalidArgumentException $e) {
             return Response::json(['error' => $e->getMessage()], 422);
         }
@@ -4941,7 +4966,10 @@ final class Web {
         $bereiche = $be->alle();
         $telefone = $be->telefone();
         $mitTel = $be->mitTelefon();
-        if (!$bereiche && !$mitTel) return '';
+        $geraete = $be->pruefgeraete();
+        $jePc = $be->pruefgeraetJePc();
+        $mitGeraet = $geraete || $jePc;
+        if (!$bereiche && !$mitTel && !$mitGeraet) return '';
         $zu = $be->zuordnung();
         $ohneAnrufer = $be->ohneAnrufer();
         $zeilen = '';
@@ -4953,14 +4981,23 @@ final class Web {
             foreach ($telefone as $x) $t .= '<option value="' . V::h($x['nummer']) . '"' . (($zu[$id]['telefon'] ?? '') === $x['nummer'] ? ' selected' : '') . '>' . V::h($x['nummer'] . ($x['name'] !== '' ? ' ' . $x['name'] : '')) . '</option>';
             $zeilen .= '<tr><td><strong>' . V::h($p['name']) . '</strong><input type="hidden" name="pc[]" value="' . V::h($id) . '"></td><td data-t="Bereich">' . ($bereiche ? $b . '</select>' : '<span class="muted">–</span>') . '</td>'
                 . ($mitTel ? '<td data-t="Telefon">' . $t . '</select></td><td data-t="Letzte Anrufer"><label class="checkbox"><input type="checkbox" name="anrufer[]" value="' . V::h($id) . '"' . (in_array($id, $ohneAnrufer, true) ? '' : ' checked')
-                    . ' aria-label="Letzte Anrufer an ' . V::h($p['name']) . '"> zeigen</label></td>' : '') . '</tr>';
+                    . ' aria-label="Letzte Anrufer an ' . V::h($p['name']) . '"> zeigen</label></td>' : '');
+            if ($mitGeraet) {
+                $an = $jePc[$id] ?? '';
+                $zeilen .= '<td data-t="Daten prüfen an"><select name="pruefgeraet[' . V::h($id) . ']" aria-label="Daten prüfen an ' . V::h($p['name']) . '"><option value="">– kein festes Gerät –</option>';
+                foreach ($geraete as $g) $zeilen .= '<option value="' . V::h($g['id']) . '"' . ($g['id'] === $an ? ' selected' : '') . '>' . V::h($g['name']) . '</option>';
+                if ($an !== '' && !in_array($an, array_column($geraete, 'id'), true)) $zeilen .= '<option value="' . V::h($an) . '" selected>Gerät nicht mehr da</option>';
+                $zeilen .= '</select></td>';
+            }
+            $zeilen .= '</tr>';
         }
-        return '<section class="card" id="zuordnung"><div class="kartenkopf"><h2>Bereich und Telefon je PC</h2>' . V::hilfe('Bereich: Wer sich an diesem PC anmeldet, bekommt den Bereich für heute vorgeschlagen (Modul Aufgaben). '
-                . 'Telefon: Damit wählt Praxisherz an diesem PC, und „Akte öffnen“ bei einem Anruf erscheint hier. '
-                . 'Letzte Anrufer: Das Fenster hinter dem Symbol neben der Uhr zeigt, wer heute angerufen hat, mit Rückruf und Akte. Jede Person an diesem PC sieht das ohne Anmeldung – an PCs mit Publikumsverkehr besser ausschalten.') . '</div>'
+        return '<section class="card" id="zuordnung"><div class="kartenkopf"><h2>' . ($mitGeraet ? 'Bereich, Telefon und Gerät je PC' : 'Bereich und Telefon je PC') . '</h2>' . V::hilfe('Bereich: Wer sich an diesem PC anmeldet, bekommt den Bereich für heute vorgeschlagen (Modul Aufgaben). '
+                . 'Telefon: Damit wählt Praxisherz an diesem PC, und bei einem Anruf erscheint hier das Fenster zum Öffnen des Patienten. '
+                . 'Letzte Anrufer: Das Fenster hinter dem Symbol neben der Uhr zeigt, wer heute angerufen hat, mit Rückruf und Akte. Jede Person an diesem PC sieht das ohne Anmeldung – an PCs mit Publikumsverkehr besser ausschalten.'
+                . ($mitGeraet ? ' Daten prüfen an: Auf diesem Tablet oder Unterschriftenpad erscheint die Seite „Stimmen Ihre Daten?“ nach einem Klick in der Patientenkarte.' : '')) . '</div>'
             . ($bereiche ? '' : '<p class="muted">Bereiche legen Sie im Reiter <a href="/hilfe/arbeitsplatz?ansicht=bereiche">„Bereiche“</a> an.</p>')
-            . '<form method="post" action="/verwaltung/arbeitsplaetze">' . $this->hidden('pc-zuordnen') . ($mitTel ? '<input type="hidden" name="anrufer_da" value="1">' : '')
-            . '<div class="tabelle-rollen"><table class="bereich-tabelle pc-tabelle"><thead><tr><th>PC</th><th>Bereich</th>' . ($mitTel ? '<th>Telefon</th><th>Letzte Anrufer</th>' : '') . '</tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
+            . '<form method="post" action="/verwaltung/arbeitsplaetze">' . $this->hidden('pc-zuordnen') . ($mitTel ? '<input type="hidden" name="anrufer_da" value="1">' : '') . ($mitGeraet ? '<input type="hidden" name="pruefgeraet_da" value="1">' : '')
+            . '<div class="tabelle-rollen"><table class="bereich-tabelle pc-tabelle"><thead><tr><th>PC</th><th>Bereich</th>' . ($mitTel ? '<th>Telefon</th><th>Letzte Anrufer</th>' : '') . ($mitGeraet ? '<th>Daten prüfen an</th>' : '') . '</tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
             . '<p><button class="primary">Speichern</button></p></form></section>';
     }
 
@@ -5010,7 +5047,8 @@ final class Web {
                 if ($r->field('anrufer_da', 1) === '1') $be->anruferSetzen($pcs, array_values(array_filter((array)($r->post['anrufer'] ?? []), 'is_string')));
                 $be->zuordnen($pcs, array_map('strval', array_filter((array)($r->post['bereich'] ?? []), 'is_string')),
                     array_map('strval', array_filter((array)($r->post['telefon'] ?? []), 'is_string')));
-                $this->flash('Bereich und Telefon je PC gespeichert.');
+                if ($r->field('pruefgeraet_da', 1) === '1') $be->pruefgeraetSetzen($pcs, array_filter((array)($r->post['pruefgeraet'] ?? []), 'is_string'));
+                $this->flash('Zuordnung je PC gespeichert.');
                 return Response::redirect('/hilfe/arbeitsplatz#zuordnung');
             } catch (\InvalidArgumentException $e) {
                 throw new Problem($e->getMessage(), 422);
@@ -5460,8 +5498,14 @@ final class Web {
     }
 
     // ---- Einrichtungs-Überblick ----------------------------------------------------------------------------------
+    private ?Overview $ov = null;   // je Anfrage eins, damit eine angezeigte Seite den Überblick nur einmal rechnet
+
     private function ov(): Overview {
-        return $this->overview ?? new Overview($this->db, $this->users, $this->modules, $this->firewall, $this->updates, $this->connections, $this->backup, $this->config);
+        if ($this->ov === null) {
+            $this->ov = $this->overview ?? new Overview($this->db, $this->users, $this->modules, $this->firewall, $this->updates, $this->connections, $this->backup, $this->config);
+            $this->ov->fuerSeite($this->req !== null && ($this->req->method === 'GET' || str_starts_with($this->req->path, '/_auth/')));   // die Prüfung für nginx ändert hier nichts, trägt aber die Methode der Hauptanfrage
+        }
+        return $this->ov;
     }
 
     private function overviewList(array $items): string {

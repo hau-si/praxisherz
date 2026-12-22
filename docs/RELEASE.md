@@ -1,5 +1,23 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.447
+
+- Patientenübersicht: Ein Klick auf einen Patienten (Verzeichnis, Patientenkarte, „In Praxisherz öffnen“ am PC) zeigt auf einer Seite, was noch
+  offen ist, was zuletzt war (mit Filterblasen) und wer gerade anruft. Rechts lässt sich ein Notizzettel oder eine Aufgabe erfassen. Module liefern
+  nur Art, Datum und Stand, nie Inhalte.
+- „Daten prüfen“: Handynummer, E-Mail, Rechnungsweg und Einwilligungen lassen sich am Tablet, am Pad oder in der Karte bestätigen; Abstand
+  einstellbar bis 5 Jahre oder nie (Vorgabe 12 Monate).
+- Öffnungszeiten: Bei Urlaub und Schließung steht der Bereitschaftsdienst für Wochenenden und Feiertage von selbst dabei (Homepage, Aushang,
+  Telefonansage, Google, Kalender). Neuer Haken „Jedes Jahr wiederholen“; in Bayern gelten Heiligabend und Silvester für den Dienst als Feiertag,
+  sonst nur mit eigenem Eintrag. Rosenmontag und Brückentage zählen nicht als Feiertag.
+- KI: Je Anbieter lässt sich ein Ersatz wählen, der einspringt, wenn der erste ausfällt. Aufträge warten bei einem Ausfall bis zu drei Tage, statt
+  zu scheitern; das gilt auch bei abgelehntem Schlüssel.
+- Agent 2.21.0: Im Fenster „Anruf“ öffnen Knöpfe den Patienten in T2med und in Praxisherz; dazu die letzten Anrufer (höchstens drei) und Rückrufe.
+  Nicht unter Windows und nicht am Mac ausgeführt.
+- Schneller: Einrichtungs-Überblick und Rechte werden je Seitenaufruf nur noch einmal gerechnet (Seiten der Basis mit großer Datenmenge meist unter
+  25 statt rund 100 Millisekunden, auf dem Entwicklungsrechner gemessen).
+- Nicht auf der VM, nicht mit T2med, echter Telefonanlage oder echtem KI-Ausfall geprüft.
+
 ## 0.22.0-beta.446
 
 - Die Zeit für „Rückgängig“ nach dem Verschicken ist jetzt zentral einstellbar: Praxis → Texte und Signatur, 3 bis 30 Sekunden oder aus (Vorgabe 5

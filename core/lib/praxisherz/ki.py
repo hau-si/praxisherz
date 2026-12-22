@@ -17,10 +17,13 @@ EIL_ALTER Sekunden und haben eine kurze Frist; solange ein Gespräch läuft, ble
 Wartende Aufträge (Name „w-“ + 40 Hex; Wunsch des Nutzers 21.12.2026) bleiben liegen, bis die KI wieder da ist – Rechner aus, nur zu den
 Praxiszeiten an, ausgelastet, Stunden- oder Monatsgrenze erreicht – und laufen dann in der gewohnten Reihenfolge. Näheres bei „Schlange“.
 Legt das Modul <auftrag>.vor daneben, wartet jemand am Bildschirm darauf: dann kommt er vor den übrigen wartenden Aufträgen des Moduls.
+Ersatz bei Ausfall (Wunsch des Nutzers 22.12.2026): Je Anbieter kann ein anderer einspringen („ersatz“, „ersatz_nach“ Minuten seit Beginn der
+Störung). Näheres bei „Ersatz“ und Schlange.ausweichen. An einen externen Ersatz geht ein Auftrag nur, wenn er es selbst erlaubt.
 Ins Protokoll und in den Stand (STATE/stand.json, 0644) kommen nie Inhalte, nur Modul, Anbieter-Kennung, Art, Ergebnis und Dauer.
 """
 from __future__ import annotations
 
+import hashlib
 import http.client
 import ipaddress
 import json
@@ -79,7 +82,17 @@ WARTE_ZEIT = {'text': 240, 'ton': 300}
 WARTE_GRENZE = GRENZE - 100       # wartende Aufträge je Modul und Stunde: für Knöpfe im Browser bleibt etwas übrig
 SPERRE = 60                       # Sekunden Pause, nachdem ein Anbieter nicht erreichbar oder ausgelastet war …
 SPERRE_FOLGE = (1, 2, 5, 10)      # … bei anhaltender Störung das Zwei-, Fünf- und Zehnfache davon
+NACHSEHEN = 20                    # so viele Sekunden nach dem Ende einer Pause sieht der Dienst selbst nach, wenn kein Auftrag es getan hat
 SPERRE_NEU = 600                  # so lange nach dem Ende einer Pause beginnt die Folge wieder von vorn
+ERSATZ_NACH = (0, 2, 5, 15, 60)   # Minuten seit Beginn der Störung, nach denen wartende Aufträge an den Ersatz gehen …
+ERSATZ_VORGABE = 5                # … Vorgabe
+EIL_HAUPT = {'text': 10, 'ton': 8}     # so lange hat bei eiligen Aufträgen der Hauptanbieter Zeit, wenn ein Ersatz bereitsteht (das Telefon wartet 20 bzw. 15 s)
+HAUPT = {'text': 30, 'ton': 60}   # … bei allem anderen, worauf jemand wartet (nicht im Denkmodus: der braucht seine Zeit)
+GEDULD = {True: 2, False: 30}     # Sekunden, die jemand auf einen freien Platz beim Hauptanbieter wartet, bevor der Ersatz einspringt (True = eilig)
+OHNE_ERSATZ = 6 * 3600            # so lange bekommt der Ersatz einen Auftrag nicht wieder, den er abgelehnt hat (früher, wenn der Admin ihn ändert)
+ERINNERN = 3600                   # nach einem Neustart gilt der Beginn einer Störung weiter, wenn der Dienst nicht länger als so aus war
+ERSATZ_REST = 4                   # weniger Sekunden als diese lohnen für den Ersatz nicht mehr
+ERSATZ_PLATZ = 30                 # so lange wartet ein gewöhnlicher Auftrag auf einen freien Platz beim Ersatz
 ANLAEUFE = 8                      # so oft darf ein Auftrag scheitern, während der Anbieter andere erledigt (oder der Dienst daran abstürzt)
 ANLAEUFE_ALLEIN = 24              # so oft ohne Antwort bleiben (Zeitablauf, Abbruch), wenn kein anderer zum Vergleich da ist: knapp ein Tag
 ANLAUF_PAUSE = (120, 300, 900, 3600)   # eigene Pause des Auftrags nach dem 1., 2., 3. und jedem weiteren Anlauf; andere kommen vorher dran
@@ -136,6 +149,53 @@ def plaetze(a: dict | None) -> int:
         return min(MAX_PLAETZE, max(1, int((a or {}).get('plaetze') or 1)))
     except (TypeError, ValueError):
         return 1
+
+
+def bestaetigt(a: dict) -> bool:
+    """Darf überhaupt etwas dorthin? Externe erst nach der Bestätigung der Datenschutz-Hinweise in der Basis."""
+    return not extern(a) or isinstance(a.get('bestaetigt'), dict)
+
+
+# ---- Ersatz bei Ausfall -----------------------------------------------------------------------------------------
+def ersatz(anbieter: dict, a: dict) -> dict | None:
+    """Der eingetragene Ersatz eines Anbieters. Keine Kette: Der Ersatz des Ersatzes gilt nicht."""
+    e = anbieter.get(a.get('ersatz') or '')
+    return e if e is not None and e['id'] != a['id'] else None
+
+
+def ersatz_nach(a: dict) -> int:
+    n = a.get('ersatz_nach')
+    return n if isinstance(n, int) and n in ERSATZ_NACH else ERSATZ_VORGABE
+
+
+def ersatz_fuer(anbieter: dict, a: dict, job: dict, zeiten: dict | None, now: float) -> dict | None:
+    """Der Ersatz, an den genau dieser Auftrag gehen darf, sonst None. Im Auftrag steht „ersatz“: false = nie; {anbieter, extern, modell} = das Modul
+    hat diesem Anbieter zugestimmt; ohne Angabe darf nur ein Ersatz im Praxisnetz ran. Läuft der Hauptanbieter planmäßig nicht, gibt es keinen Ersatz."""
+    e = ersatz(anbieter, a)
+    x = job.get('ersatz')
+    if e is None or x is False or not bestaetigt(e) or not ki_zeiten.wach(a, zeiten, now) or not ki_zeiten.wach(e, zeiten, now):
+        return None
+    if extern(e) and not (isinstance(x, dict) and x.get('anbieter') == e['id'] and x.get('extern') is True):
+        return None
+    if job.get('art') == 'ton' and not (ersatz_modell(e, job) or e.get('modell_ton')):
+        return None
+    return e
+
+
+def ersatz_modell(e: dict, job: dict) -> str:
+    """Modell beim Ersatz: die Empfehlung, die das Modul für ihn mitgibt, sonst '' = seine Vorgabe. Ein im Modul fest gewähltes gilt nur beim Hauptanbieter."""
+    x = job.get('ersatz')
+    return x.get('modell') or '' if isinstance(x, dict) and x.get('anbieter') == e['id'] else ''
+
+
+def wartet_jemand(ordner: Path, name: str) -> bool:
+    """Wartet jemand am Telefon oder am Bildschirm auf diesen Auftrag?"""
+    return WARTE.match(name) is None or (ordner / f'{name}.vor').exists()
+
+
+def _fassung(e: dict) -> str:
+    """Prüfwert über die Einstellungen eines Anbieters: Hat der Admin ihn geändert?"""
+    return hashlib.sha256(json.dumps(e, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def leer() -> dict:
@@ -231,6 +291,19 @@ def anbieter_setzen(ki: dict | None, d: dict, wer: dict | None = None, now: floa
         if not 1 <= n <= MAX_PLAETZE:
             raise Fehler(f'Gleichzeitige Anfragen: eine Zahl von 1 bis {MAX_PLAETZE}.')
         neu['plaetze'] = n
+    eid = str(d.get('ersatz') or '')
+    if eid:
+        if eid == neu['id']:
+            raise Fehler('Ein KI-Anbieter kann nicht sein eigener Ersatz sein.')
+        if not any(a['id'] == eid for a in ki['anbieter']):
+            raise Fehler('Den als Ersatz gewählten KI-Anbieter gibt es nicht mehr.')
+        try:
+            nach = int(d['ersatz_nach']) if d.get('ersatz_nach') not in (None, '') else ERSATZ_VORGABE
+        except (TypeError, ValueError):
+            nach = -1
+        if nach not in ERSATZ_NACH:
+            raise Fehler('Ersatz nehmen nach: bitte eine der angebotenen Zeiten wählen.')
+        neu.update({'ersatz': eid, 'ersatz_nach': nach})
     if art == 'lokal' and url.startswith('http://') and extern(neu):
         raise Fehler('Server außerhalb des Praxisnetzes nur mit https.')
     s = re.sub(r'\s+', '', str(d.get('schluessel') or ''))      # beim Kopieren mitgenommene Umbrüche und Leerzeichen
@@ -265,7 +338,7 @@ def anbieter_entfernen(ki: dict | None, aid: object) -> dict:
     ki = normal(ki)
     if not any(a['id'] == aid for a in ki['anbieter']):
         raise Fehler('Diesen KI-Anbieter gibt es nicht mehr.')
-    ki['anbieter'] = [a for a in ki['anbieter'] if a['id'] != aid]
+    ki['anbieter'] = [{k: v for k, v in a.items() if k not in ('ersatz', 'ersatz_nach')} if a.get('ersatz') == aid else a for a in ki['anbieter'] if a['id'] != aid]
     return ki
 
 
@@ -290,8 +363,10 @@ def reihenfolge(vorrang: list, module: list) -> list:
 
 def fuer_modul(ki: dict | None) -> list:
     """Was ein Modul über die Anbieter erfährt: nie Adresse oder Schlüssel."""
+    alle = _anbieter(normal(ki))
     return [{'id': a['id'], 'name': a['name'], 'art': a['art'], 'extern': extern(a), 'modell': a.get('modell', ''), 'modell_ton': a.get('modell_ton', ''),
-             'bereit': not extern(a) or isinstance(a.get('bestaetigt'), dict), 'plaetze': plaetze(a)} for a in normal(ki)['anbieter']]
+             'bereit': bestaetigt(a), 'plaetze': plaetze(a),
+             'ersatz': {'id': e['id'], 'name': e['name'], 'extern': extern(e)} if (e := ersatz(alle, a)) else None} for a in normal(ki)['anbieter']]
 
 
 def fuer_ansicht(ki: dict | None) -> dict:
@@ -299,7 +374,8 @@ def fuer_ansicht(ki: dict | None) -> dict:
     ki = normal(ki)
     return {'anbieter': [{**{k: a.get(k) for k in ('id', 'name', 'art', 'url', 'modell', 'modell_ton', 'bestaetigt')}, 'ziel': basis(a), 'extern': extern(a),
                           'zeiten': a.get('zeiten') or '', 'vorlauf': ki_zeiten.vorlauf(a), 'wol': a.get('wol') or '', 'denken': a.get('denken') is True,
-                          'schluessel_gesetzt': bool(a.get('schluessel')), 'plaetze': plaetze(a)} for a in ki['anbieter']], 'vorrang': ki['vorrang'],
+                          'schluessel_gesetzt': bool(a.get('schluessel')), 'plaetze': plaetze(a),
+                          'ersatz': a.get('ersatz') or '', 'ersatz_nach': ersatz_nach(a)} for a in ki['anbieter']], 'vorrang': ki['vorrang'],
             'rechner': ki['rechner']}
 
 
@@ -438,9 +514,13 @@ def _rufen(http, url: str, kopf: dict, koerper: bytes, zeit: int) -> tuple[int, 
             break
         _schlafen(warten)
         gewartet += warten
+    if code == 402:
+        raise Weg('Das Guthaben beim KI-Dienst ist aufgebraucht (HTTP 402); die KI ist bis dahin beschäftigt.', 'beschaeftigt')
     if code in AUSGELASTET:
         raise Weg(f'Der KI-Dienst ist gerade ausgelastet und damit beschäftigt (HTTP {code}); bitte später erneut versuchen.', 'beschaeftigt',
                   warten=r[2] if len(r) > 2 and r[2] is not None else 0.0)
+    if code in (401, 403):                 # Schlüssel abgelaufen, gesperrt oder falsch: trifft alle Aufträge, nicht nur diesen
+        raise Weg(f'Der KI-Dienst lehnt den Zugang ab, bitte den API-Schlüssel prüfen (HTTP {code}){_fehlertext(_json(roh))}', 'fehler')
     if code >= 500 or code == 408:
         # 502, 503, 504: Der Dienst dahinter ist nicht da (z. B. Vorschaltserver an, KI aus). Alles andere kann auch am Auftrag liegen.
         raise Weg(f'Der KI-Dienst ist gestört (HTTP {code}){_fehlertext(_json(roh))}', 'fehler', code not in (502, 503, 504))
@@ -510,18 +590,28 @@ def fragen(a: dict, job: dict, ton: bytes | None = None, http=None, zeit: dict |
     return t.strip()
 
 
-def pruefen_anbieter(a: dict | None, http=None) -> str:
+def pruefen_anbieter(a: dict | None, http=None, zeit: dict | None = None) -> str:
     """„Verbindung prüfen“: eine winzige Anfrage ohne Praxisdaten."""
     if not a:
         raise Fehler('Diesen KI-Anbieter gibt es nicht mehr.')
     if extern(a) and not isinstance(a.get('bestaetigt'), dict):
         raise Fehler('Die Datenschutz-Hinweise für diesen Anbieter sind noch nicht bestätigt.')
     start = time.time()
-    fragen(a, {'art': 'text', 'anweisung': 'Antworten Sie nur mit dem Wort: bereit', 'text': 'Test der Verbindung.'}, http=http)
+    fragen(a, {'art': 'text', 'anweisung': 'Antworten Sie nur mit dem Wort: bereit', 'text': 'Test der Verbindung.'}, http=http, zeit=zeit)
     return f'{a["name"]} antwortet (Modell {a.get("modell", "")}, {time.time() - start:.1f} s).'
 
 
 # ---- Dienst: Aufträge der Module --------------------------------------------------------------------------------
+def _ersatz_angabe(x: object) -> dict | bool | None:
+    """Angabe „ersatz“ im Auftrag: None = keine, False = nicht erlaubt (auch bei allem, was sich nicht lesen lässt)."""
+    if x is None:
+        return None
+    if not isinstance(x, dict) or not isinstance(x.get('anbieter'), str) or not ID.match(x['anbieter']):
+        return False
+    modell = x.get('modell') or ''
+    return {'anbieter': x['anbieter'], 'extern': x.get('extern') is True, 'modell': modell if isinstance(modell, str) and MODELL.match(modell) else ''}
+
+
 def auftrag_pruefen(job: object) -> dict:
     if not isinstance(job, dict):
         raise Fehler('Auftrag ungültig.')
@@ -536,14 +626,15 @@ def auftrag_pruefen(job: object) -> dict:
         sprache = job.get('sprache') or 'de'
         if not isinstance(sprache, str) or not re.fullmatch(r'[a-z]{2}', sprache):
             raise Fehler('Sprache ungültig.')
-        return {'art': 'ton', 'anbieter': aid, 'modell': modell, 'sprache': sprache}
+        return {'art': 'ton', 'anbieter': aid, 'modell': modell, 'sprache': sprache, 'ersatz': _ersatz_angabe(job.get('ersatz'))}
     if art == 'text':
         anweisung, text = job.get('anweisung'), job.get('text')
         if not isinstance(anweisung, str) or not anweisung.strip() or len(anweisung) > MAX_ANWEISUNG or CONTROL.search(anweisung):
             raise Fehler('Anweisung fehlt oder ist zu lang.')
         if not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT:
             raise Fehler('Text fehlt oder ist zu lang.')
-        return {'art': 'text', 'anbieter': aid, 'modell': modell, 'anweisung': anweisung, 'text': CONTROL.sub(' ', text), 'json': job.get('json') is True}
+        return {'art': 'text', 'anbieter': aid, 'modell': modell, 'anweisung': anweisung, 'text': CONTROL.sub(' ', text), 'json': job.get('json') is True,
+                'ersatz': _ersatz_angabe(job.get('ersatz'))}
     raise Fehler('Art muss „text“ oder „ton“ sein.')
 
 
@@ -734,13 +825,18 @@ class Schlange:
     nach ANLAEUFE endet er als Fehler. Ein Ausfall des Dienstes kostet also keine Aufträge. Bleibt er ohne Antwort (Zeitablauf) und ist kein
     anderer zum Vergleich da, ist nach ANLAEUFE_ALLEIN Schluss. War der Anbieter gar nicht da, gibt es weder Pause noch Anlauf.
     Die Anläufe stehen in STATE/anlaeufe.json (0600, ohne Inhalte): n = gezählt, z = ohne Antwort, v = alle, ab = Pause bis, t = letzter,
-    lief = in Arbeit. Steht „lief“ beim Start noch da, ist der Dienst dabei abgestürzt: auch das zählt. Ein ordentliches Beenden nimmt es zurück."""
+    lief = in Arbeit, bei = Anbieter des letzten Anlaufs (die Pause gilt nur für ihn), ohne = der Ersatz lehnt den Auftrag ab (k = Prüfwert
+    seiner Einstellungen, bis = dann darf er es wieder versuchen).
+    Steht „lief“ beim Start noch da, ist der Dienst dabei abgestürzt: auch das zählt.
+    Ein ordentliches Beenden nimmt es zurück."""
 
     def __init__(self):
         self.schloss = threading.RLock()
         self.gestoert: dict = {}      # Anbieter → {'bis', 'seit', 'grund': aus|schlaeft|beschaeftigt|fehler}
         self.modul: dict = {}         # Modul → Zeit, bis zu der seine wartenden Aufträge ruhen (Stundengrenze)
         self.monat = 0.0              # bis dahin ruht alles (Monatsgrenze; danach wird neu nachgesehen)
+        self.ausfall: dict = {}       # Anbieter → seit wann er ausgefallen ist (aus oder gestört; ausgelastet und planmäßig aus zählen nicht)
+        self.ersatz: dict = {}        # Hauptanbieter → {'id', 'seit'}: Sein Ersatz arbeitet
         self.erfolge: dict = {}       # (Anbieter, Art) → wann zuletzt ein Auftrag gelang
         self.beendet = False
         self._anlaeufe: dict | None = None
@@ -773,11 +869,92 @@ class Schlange:
 
     def frei(self, mid: str, name: str, aid: str, now: float) -> bool:
         with self.schloss:
-            return max(self.monat, self.modul.get(mid, 0.0), self.gestoert.get(aid, {}).get('bis', 0.0),
-                       self.anlaeufe.get(f'{mid}/{name}', {}).get('ab', 0.0)) <= now
+            return max(self.monat, self.modul.get(mid, 0.0), self.gestoert.get(aid, {}).get('bis', 0.0), self._eigene_pause(mid, name, aid)) <= now
+
+    def _eigene_pause(self, mid: str, name: str, aid: str) -> float:
+        x = self.anlaeufe.get(f'{mid}/{name}', {})
+        return x.get('ab', 0.0) if x.get('bei', aid) == aid else 0.0
+
+    def pausiert(self, aid: str, now: float) -> bool:
+        with self.schloss:
+            return self.gestoert.get(aid, {}).get('bis', 0.0) > now
+
+    def abgelehnt(self, mid: str, name: str, e: dict, now: float) -> bool:
+        """Hat der Ersatz diesen Auftrag schon abgelehnt? Gilt nicht mehr, wenn er seither geändert wurde."""
+        with self.schloss:
+            x = self.anlaeufe.get(f'{mid}/{name}', {}).get('ohne')
+            return isinstance(x, dict) and x.get('bis', 0) > now and x.get('k') == _fassung(e)
+
+    def ausweichen(self, mid: str, name: str, aid: str, e: dict, nach: int, sofort: bool, now: float, versuch: bool) -> bool:
+        """Soll der Auftrag jetzt an den Ersatz e? sofort = jemand wartet darauf; dann zählt auch „ausgelastet“. Sonst erst, wenn der Ausfall so
+        viele Minuten dauert wie eingestellt. Ist die Pause des Hauptanbieters um, sieht zuerst ein Auftrag dort nach (versuch = läuft schon).
+        Ist auch der Ersatz gestört, bleibt es beim Hauptanbieter."""
+        with self.schloss:
+            s = self.gestoert.get(aid)
+            if not s or s['grund'] == 'schlaeft' or self.pausiert(e['id'], now) or self.abgelehnt(mid, name, e, now):
+                return False
+            if s['bis'] <= now and not versuch and self._eigene_pause(mid, name, aid) <= now:
+                return False
+            return sofort or (aid in self.ausfall and now - self.ausfall[aid] >= nach * 60)
+
+    def ohne_ersatz(self, mid: str, name: str, e: dict, now: float) -> None:
+        """Der Ersatz lehnt diesen Auftrag ab: Er wartet erst einmal nur noch auf den Hauptanbieter."""
+        with self.schloss:
+            x = self.anlaeufe.setdefault(f'{mid}/{name}', {'n': 0, 'ab': 0.0})
+            x.pop('lief', None)
+            x['ohne'] = {'k': _fassung(e), 'bis': now + OHNE_ERSATZ}
+            self._merken()
+
+    def neu(self, mid: str, name: str) -> bool:
+        """Noch kein Anlauf dieses Auftrags gescheitert?"""
+        with self.schloss:
+            return not self.anlaeufe.get(f'{mid}/{name}', {}).get('v')
+
+    def aufgewacht(self, a: dict, zeiten: dict | None, now: float) -> None:
+        """Die Praxiszeit hat begonnen: Die Pause aus der Nacht gilt nicht mehr."""
+        with self.schloss:
+            if self.gestoert.get(a['id'], {}).get('grund') == 'schlaeft' and ki_zeiten.wach(a, zeiten, now):
+                del self.gestoert[a['id']]
+
+    def merken(self) -> dict:
+        """Laufende Ausfälle für den nächsten Start des Dienstes (ohne Inhalte, steht in STATE/schlange.json)."""
+        with self.schloss:
+            return {aid: {'seit': int(seit), 'grund': self.gestoert[aid]['grund'] if aid in self.gestoert else ''} for aid, seit in self.ausfall.items()}
+
+    def erinnern(self, now: float) -> None:
+        """Nach einem Neustart: Der Beginn einer Störung gilt weiter, damit die eingestellte Zeit bis zum Ersatz nicht von vorn beginnt."""
+        try:
+            d = json.loads((STATE / 'schlange.json').read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return
+        if not isinstance(d, dict) or not isinstance(d.get('zeit'), int) or not 0 <= now - d['zeit'] <= ERINNERN:
+            return
+        with self.schloss:
+            for aid, x in (d.get('ausfall') if isinstance(d.get('ausfall'), dict) else {}).items():
+                if not ID.match(aid) or not isinstance(x, dict) or not isinstance(x.get('seit'), int):
+                    continue
+                self.ausfall[aid] = float(x['seit'])
+                if x.get('grund') in ('aus', 'fehler'):
+                    self.gestoert[aid] = {'bis': now, 'seit': float(x['seit']), 'grund': x['grund'], 'n': 1}
+                    e = (d.get('ersatz') if isinstance(d.get('ersatz'), dict) else {}).get(aid)
+                    if isinstance(e, dict) and isinstance(e.get('id'), str) and isinstance(e.get('seit'), int):
+                        self.ersatz[aid] = {'id': e['id'], 'seit': e['seit']}
+
+    def ausgefallen(self, aid: str, now: float, ja: bool = True) -> None:
+        with self.schloss:
+            if ja:
+                self.ausfall.setdefault(aid, now)
+            else:
+                self.ausfall.pop(aid, None)
+
+    def eingesprungen(self, aid: str, eid: str, now: float) -> None:
+        with self.schloss:
+            if aid in self.gestoert and self.ersatz.get(aid, {}).get('id') != eid:
+                self.ersatz[aid] = {'id': eid, 'seit': int(now)}
 
     def stoerung(self, aid: str, grund: str, now: float, warten: float = 0.0) -> None:
         with self.schloss:
+            self.ausgefallen(aid, now, grund in ('aus', 'fehler'))
             x = self.gestoert.get(aid, {'bis': 0.0, 'seit': now, 'n': 0})
             n = x['n']
             if now >= x['bis']:              # mehrere Anfragen, die zugleich scheitern, sind eine Störung
@@ -787,16 +964,19 @@ class Schlange:
 
     def da(self, aid: str) -> None:
         with self.schloss:
-            self.gestoert.pop(aid, None)
+            for d in (self.gestoert, self.ausfall, self.ersatz):
+                d.pop(aid, None)
 
     def gelungen(self, aid: str, art: str, now: float) -> None:
         with self.schloss:
             self.da(aid)
             self.erfolge[(aid, art)] = now
 
-    def beginnt(self, mid: str, name: str) -> None:
+    def beginnt(self, mid: str, name: str, aid: str = '') -> None:
         with self.schloss:
             x = self.anlaeufe.setdefault(f'{mid}/{name}', {'n': 0, 'ab': 0.0})
+            if aid:
+                x['bei'] = aid
             if not self.beendet:
                 x['lief'] = True
                 self._merken()
@@ -870,10 +1050,12 @@ def verfallen(a: dict, zeiten: dict | None, alter: float, now: float) -> bool:
     return tage > WARTE_TAGE + zu
 
 
-def _wartender(a: dict, mid: str, ordner: Path, name: str, job: dict, ton: bytes | None, alter: float, frage, grenze: int, zeiten: dict | None, now: float) -> None:
-    """Einen Auftrag bearbeiten, der warten darf: Ist die KI nicht da oder eine Grenze erreicht, bleibt er einfach liegen."""
+def _wartender(a: dict, mid: str, ordner: Path, name: str, job: dict, ton: bytes | None, alter: float, frage, grenze: int, zeiten: dict | None, now: float,
+               haupt: dict, frist: dict) -> None:
+    """Einen Auftrag bearbeiten, der warten darf: Ist die KI nicht da oder eine Grenze erreicht, bleibt er einfach liegen. a = wer ihn bekommt
+    (haupt oder dessen Ersatz), frist = so lange hat er dafür Zeit."""
     aid = a['id']
-    if verfallen(a, zeiten, alter, now):
+    if verfallen(haupt, zeiten, alter, now):
         SCHLANGE.fertig(mid, name)
         _fertig(ordner, name, 'fehler', meldung=grenzen_mod.voll_text('ki', grenze) if monat_voll(grenze, now)
                 else f'Die KI war mehr als {WARTE_TAGE} Tage nicht verfügbar; der Auftrag wurde verworfen.')
@@ -901,11 +1083,11 @@ def _wartender(a: dict, mid: str, ordner: Path, name: str, job: dict, ton: bytes
         return
     monat = grenzen_mod.monat(None)
     monat_zaehlen(grenze)
-    SCHLANGE.beginnt(mid, name)
+    SCHLANGE.beginnt(mid, name, aid)
     start = time.time()
     fertig, text, meldung = False, '', ''
     try:
-        text = frage(a, job, ton, WARTE_ZEIT)
+        text = frage(a, job, ton, frist)
         fertig = True
     except Weg as e:
         ende = now + time.time() - start
@@ -932,11 +1114,17 @@ def _wartender(a: dict, mid: str, ordner: Path, name: str, job: dict, ton: bytes
         SCHLANGE.da(aid)
         with _SPERRE:
             stand_merken(aid, False, str(e))
+        if a is not haupt:                 # nur der Ersatz lehnt ab (z. B. falsches Modell): weiter auf den Hauptanbieter warten
+            SCHLANGE.ohne_ersatz(mid, name, a, now)
+            log(f'{mid}: {job["art"]} vom Ersatz {aid} abgelehnt, wartet weiter.')
+            return
         meldung = str(e)
     dauer = time.time() - start
     SCHLANGE.fertig(mid, name)
     if fertig:
         SCHLANGE.gelungen(aid, job['art'], now + dauer)
+        if a is not haupt:
+            SCHLANGE.eingesprungen(haupt['id'], aid, now + dauer)
         with _SPERRE:
             stand_merken(aid, True)
         WECKER.melden(aid, True)
@@ -944,10 +1132,11 @@ def _wartender(a: dict, mid: str, ordner: Path, name: str, job: dict, ton: bytes
     log(f'{mid}: {job["art"]} über {aid} {"fertig" if fertig else "fehlgeschlagen"} ({dauer:.1f} s).')
 
 
-def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http=None, grenze: int = 0, zeiten: dict | None = None, now: float | None = None) -> None:
+def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http=None, grenze: int = 0, zeiten: dict | None = None, now: float | None = None,
+           ziel: str = '', umbuchen=None) -> None:
     """Einen Auftrag bearbeiten. Unerwartete Fehler beenden ihn (wartende nach mehreren Anläufen), damit er nie ohne Pause wiederholt wird."""
     try:
-        _bearbeiten(anbieter, mid, ordner, name, alter, http, grenze, zeiten, now)
+        _bearbeiten(anbieter, mid, ordner, name, alter, http, grenze, zeiten, now, ziel, umbuchen)
     except Exception as e:  # noqa: BLE001
         log(f'{mid}: unerwarteter Fehler ({type(e).__name__}).')
         if WARTE.match(name) and not SCHLANGE.gescheitert(mid, name, now or time.time()):
@@ -956,8 +1145,10 @@ def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http
         _fertig(ordner, name, 'fehler', meldung='Der KI-Dienst konnte den Auftrag nicht bearbeiten.')
 
 
-def _bearbeiten(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http=None, grenze: int = 0, zeiten: dict | None = None, now: float | None = None) -> None:
-    """Einen Auftrag bearbeiten: prüfen, den Anbieter fragen, Ergebnis schreiben, Auftrag löschen."""
+def _bearbeiten(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http=None, grenze: int = 0, zeiten: dict | None = None, now: float | None = None,
+                ziel: str = '', umbuchen=None) -> None:
+    """Einen Auftrag bearbeiten: prüfen, den Anbieter fragen, Ergebnis schreiben, Auftrag löschen. ziel = Kennung dessen, der ihn bekommen soll (der
+    Ersatz nur, wenn der Auftrag ihn wirklich erlaubt); umbuchen(Ersatz, Sekunden) = dort einen freien Platz belegen."""
     eilig = name.startswith(EIL)
     try:
         job = auftrag_pruefen(json.loads(_lesen(ordner / f'{name}.json', MAX_AUFTRAG).decode('utf-8')))
@@ -975,12 +1166,18 @@ def _bearbeiten(anbieter: dict, mid: str, ordner: Path, name: str, alter: float,
         log(f'{mid}: Auftrag abgelehnt.')
         return
     a = anbieter.get(job['anbieter'])
+    e = ersatz_fuer(anbieter, a, job, zeiten, now or time.time()) if a else None
+    if ziel and ziel != job['anbieter'] and (e is None or ziel != e['id']):
+        return              # die Lage hat sich seit der Auswahl geändert (z. B. Praxisende): beim nächsten Nachsehen neu entscheiden
     if not a:
         grund = 'Den gewählten KI-Anbieter gibt es nicht mehr (Einrichtung → Verbindungen → KI).'
     elif extern(a) and not isinstance(a.get('bestaetigt'), dict):
         grund = 'Die Datenschutz-Hinweise für diesen KI-Anbieter sind noch nicht bestätigt (Einrichtung → Verbindungen → KI).'
     elif WARTE.match(name):
-        _wartender(a, mid, ordner, name, job, ton, alter, lambda a, job, ton, zeit: fragen(a, job, ton, http=http, zeit=zeit), grenze, zeiten, now or time.time())
+        an = e if e and ziel == e['id'] else a
+        kurz = an is a and wartet_jemand(ordner, name) and SCHLANGE.neu(mid, name) and _knapp(a, e, now or time.time())
+        _wartender(an, mid, ordner, name, {**job, 'modell': ersatz_modell(e, job)} if an is e else job, ton, alter,
+                   lambda a, job, ton, zeit: fragen(a, job, ton, http=http, zeit=zeit), grenze, zeiten, now or time.time(), a, HAUPT if kurz else WARTE_ZEIT)
         return
     elif not ki_zeiten.wach(a, zeiten, now or time.time()):
         grund = ki_zeiten.schlaf_text(a, zeiten, now or time.time())     # enthält „beschäftigt“: die Module versuchen es später erneut
@@ -997,25 +1194,78 @@ def _bearbeiten(anbieter: dict, mid: str, ordner: Path, name: str, alter: float,
         log(f'{mid}: {job["art"]} nicht bearbeitet.')
         return
     start = time.time()
+    art = job['art']
+    frist = (EIL_ZEIT if eilig else ZEIT)[art]
+    an, dann = (e, a) if e and ziel == e['id'] else (a, e)        # wer zuerst gefragt wird und wer danach, falls es nicht klappt
+    rest = frist
     try:
-        text = fragen(a, job, ton, http=http, zeit=EIL_ZEIT if eilig else None)
-    except Fehler as e:
+        while True:
+            try:
+                if e and not _an(an):          # nicht erst die ganze Frist auf einen ausgeschalteten Rechner warten
+                    raise Weg('KI-Server nicht erreichbar (ausgeschaltet?).')
+                if an is a and dann and _knapp(a, e, time.time()):
+                    rest = min(rest, (EIL_HAUPT if eilig else HAUPT)[art])
+                text = fragen(an, job if an is a else {**job, 'modell': ersatz_modell(e, job)}, ton, http=http, zeit={art: rest})
+                break
+            except Fehler as x:
+                # Jemand wartet darauf: gleich zum anderen, wenn die Zeit reicht, der Auftrag noch gebraucht wird und dort ein Platz frei ist.
+                # Lehnt der Hauptanbieter inhaltlich ab, ist Schluss; scheitert der Ersatz, bleibt immer noch der Hauptanbieter.
+                rest = frist - (time.time() - start)
+                if dann is None or (an is a and not isinstance(x, Weg)) or rest < ERSATZ_REST or not (ordner / f'{name}.json').exists():
+                    raise
+                if dann is e:                  # Einstellungen neu lesen: Vielleicht gibt es den Ersatz oder seine Bestätigung nicht mehr
+                    cfg = _konfig() or {}
+                    alle = _anbieter(cfg)
+                    neu = ersatz_fuer(alle, alle[a['id']], job, cfg.get('zeiten'), time.time()) if a['id'] in alle else None
+                    if neu is None or neu['id'] != e['id']:
+                        raise
+                    dann = e = neu
+                _scheitern(an, x)
+                if umbuchen and not umbuchen(dann['id'], plaetze(dann), min(rest - ERSATZ_REST, ERSATZ_PLATZ)):
+                    raise
+                if getattr(x, 'zaehlt', True) and not monat_zaehlen(grenze):      # die erste Anfrage war angenommen, dies ist eine zweite
+                    raise Weg(grenzen_mod.voll_text('ki', grenze), 'grenze') from None
+                an, dann, rest = dann, None, max(ERSATZ_REST, frist - (time.time() - start))
+    except Fehler as x:
         dauer = time.time() - start
-        with _SPERRE:
-            stand_merken(a['id'], False, str(e))
-        WECKER.melden(a['id'], False)
-        if isinstance(e, Weg):
-            SCHLANGE.stoerung(a['id'], e.grund, time.time(), e.warten)      # die wartenden Aufträge ruhen dann gleich mit
-        _fertig(ordner, name, 'fehler', meldung=str(e), dauer=dauer)
-        log(f'{mid}: {job["art"]} über {a["id"]} fehlgeschlagen ({dauer:.1f} s).')
+        if not (isinstance(x, Weg) and x.grund == 'grenze'):
+            _scheitern(an, x)
+        _fertig(ordner, name, 'fehler', meldung=str(x), dauer=dauer)
+        log(f'{mid}: {job["art"]} über {an["id"]} fehlgeschlagen ({dauer:.1f} s).')
         return
     dauer = time.time() - start
     with _SPERRE:
-        stand_merken(a['id'], True)
-    WECKER.melden(a['id'], True)
-    SCHLANGE.gelungen(a['id'], job['art'], time.time())
+        stand_merken(an['id'], True)
+    WECKER.melden(an['id'], True)
+    SCHLANGE.gelungen(an['id'], job['art'], time.time())
+    if an is e:
+        SCHLANGE.eingesprungen(a['id'], e['id'], time.time())
     _fertig(ordner, name, 'fertig', text=text, dauer=dauer)
-    log(f'{mid}: {job["art"]} über {a["id"]} fertig ({dauer:.1f} s).')
+    log(f'{mid}: {job["art"]} über {an["id"]} fertig ({dauer:.1f} s).')
+
+
+def _knapp(a: dict, e: dict | None, now: float) -> bool:
+    """Bekommt der Hauptanbieter nur einen Teil der Zeit, damit noch etwas für den Ersatz bleibt? Nicht, wenn der gerade selbst gestört ist."""
+    return e is not None and a.get('denken') is not True and not SCHLANGE.pausiert(e['id'], now)
+
+
+def _scheitern(a: dict, e: Fehler) -> None:
+    """Fehlschlag eines Anbieters vermerken; ist er nicht da, ruhen auch seine wartenden Aufträge."""
+    with _SPERRE:
+        stand_merken(a['id'], False, str(e))
+    WECKER.melden(a['id'], False)
+    if isinstance(e, Weg):
+        SCHLANGE.stoerung(a['id'], e.grund, time.time(), e.warten)
+
+
+def waehlen(anbieter: dict, mid: str, ordner: Path, name: str, k: dict, zeiten: dict | None, now: float, versuch: bool = False) -> str:
+    """Wer diesen Auftrag jetzt bekommen soll: der gewählte Anbieter oder bei dessen Ausfall der Ersatz (Kennung). k = kopf() des Auftrags,
+    versuch = Bei dem gestörten Hauptanbieter läuft schon ein Auftrag."""
+    a = anbieter.get(k['anbieter'])
+    e = ersatz_fuer(anbieter, a, k, zeiten, now) if a else None
+    if e is None:
+        return k['anbieter']
+    return e['id'] if SCHLANGE.ausweichen(mid, name, a['id'], e, ersatz_nach(a), wartet_jemand(ordner, name), now, versuch) else a['id']
 
 
 def abarbeiten(hoechstens: int = 1, http=None) -> int:
@@ -1026,24 +1276,33 @@ def abarbeiten(hoechstens: int = 1, http=None) -> int:
         return 0
     STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
     anbieter = _anbieter(cfg)
+    for a in anbieter.values():
+        SCHLANGE.aufgewacht(a, cfg.get('zeiten'), time.time())
     n = 0
     for mid, ordner, name, alter in wartend(cfg):
         if n >= hoechstens:
             break
-        if WARTE.match(name) and not SCHLANGE.frei(mid, name, kennung(ordner, name), time.time()):
+        ziel = waehlen(anbieter, mid, ordner, name, kopf(ordner, name), cfg.get('zeiten'), time.time())
+        if WARTE.match(name) and not SCHLANGE.frei(mid, name, ziel, time.time()):
             continue
         n += 1
-        _einer(anbieter, mid, ordner, name, alter, http, _grenze(cfg), cfg.get('zeiten'))
+        _einer(anbieter, mid, ordner, name, alter, http, _grenze(cfg), cfg.get('zeiten'), ziel=ziel)
     return n
 
 
-def kennung(ordner: Path, name: str) -> str:
-    """Kennung des Anbieters aus einem Auftrag ('' = unlesbar)."""
+def kopf(ordner: Path, name: str) -> dict:
+    """Anbieter, Art und Angabe zum Ersatz aus einem Auftrag (anbieter '' = unlesbar)."""
     try:
         d = json.loads(_lesen(ordner / f'{name}.json', MAX_AUFTRAG).decode('utf-8'))
-        return d['anbieter'] if isinstance(d, dict) and isinstance(d.get('anbieter'), str) else ''
     except (Fehler, OSError, ValueError):
-        return ''
+        d = None
+    d = d if isinstance(d, dict) else {}
+    return {'anbieter': d['anbieter'] if isinstance(d.get('anbieter'), str) else '', 'art': d.get('art'), 'ersatz': _ersatz_angabe(d.get('ersatz'))}
+
+
+def kennung(ordner: Path, name: str) -> str:
+    """Kennung des gewählten Anbieters aus einem Auftrag ('' = unlesbar)."""
+    return kopf(ordner, name)['anbieter']
 
 
 class Verteiler:
@@ -1054,24 +1313,59 @@ class Verteiler:
     def __init__(self, http=None):
         self.http = http
         self.laufend: dict = {}       # (modul, name) → (Kennung des Anbieters, Thread)
-        self.kennung: dict = {}       # (modul, name) → Kennung des Anbieters (aus dem Auftrag gelesen)
+        self.kennung: dict = {}       # (modul, name) → Kennung des gewählten Anbieters (aus dem Auftrag gelesen)
+        self.kopf: dict = {}          # (modul, name) → kopf()
+        self.schloss = threading.RLock()      # Plätze vergeben: der Dienst beim Starten, ein laufender Auftrag beim Wechsel zum Ersatz
         self.eil_zuletzt: dict = {}   # Kennung → Zeit des letzten eiligen Auftrags
+        self.ohne_platz: dict = {}    # (modul, name) → seit wann der Auftrag auf einen freien Platz beim Hauptanbieter wartet
 
-    def _wer(self, ordner: Path, mid: str, name: str) -> str:
+    def _kopf(self, ordner: Path, mid: str, name: str) -> dict:
         k = (mid, name)
-        if k not in self.kennung:
-            self.kennung[k] = kennung(ordner, name)
-        return self.kennung[k]
+        if k not in self.kopf:
+            self.kopf[k] = kopf(ordner, name)
+            self.kennung[k] = self.kopf[k]['anbieter']
+        return self.kopf[k]
+
+    def frei(self, aid: str, zahl: int, eilig: bool, now: float) -> bool:
+        return zahl - self.belegt(aid) - (1 if not eilig and now - self.eil_zuletzt.get(aid, 0) < EIL_RESERVE else 0) >= 1
+
+    def umbuchen(self, k: tuple, aid: str, zahl: int, sekunden: float) -> bool:
+        """Ein laufender Auftrag wechselt zum Ersatz: dort einen Platz belegen, höchstens so lange darauf warten."""
+        eilig = k[1].startswith(EIL)
+        ende = time.monotonic() + sekunden
+        while True:
+            with self.schloss:
+                if self.frei(aid, zahl, eilig, time.time()):
+                    self.laufend[k] = (aid, threading.current_thread())
+                    if eilig:
+                        self.eil_zuletzt[aid] = time.time()
+                    return True
+            if time.monotonic() >= ende:
+                return False
+            time.sleep(TAKT)
 
     def belegt(self, aid: str) -> int:
         return sum(1 for a, _ in self.laufend.values() if a == aid)
 
-    def wartende_laufen(self, aid: str) -> bool:
-        return any(a == aid and WARTE.match(name) for (_, name), (a, _) in self.laufend.items())
+    def besetzt_ersatz(self, anbieter: dict, mid: str, ordner: Path, name: str, x: dict, zeiten: dict | None, now: float) -> str:
+        """Alle Plätze beim Hauptanbieter sind belegt (vielleicht hängt er gerade): Wartet jemand schon länger als GEDULD, springt der Ersatz ein,
+        wenn dort etwas frei ist; bei bekannter Störung sofort. Liefert dessen Kennung oder ''."""
+        seit = self.ohne_platz.setdefault((mid, name), now)
+        eilig = name.startswith(EIL)
+        a = anbieter[x['anbieter']]
+        if not wartet_jemand(ordner, name) or (a['id'] not in SCHLANGE.gestoert and now - seit < GEDULD[eilig]):
+            return ''
+        e = ersatz_fuer(anbieter, a, x, zeiten, now)
+        if e is None or SCHLANGE.pausiert(e['id'], now) or SCHLANGE.abgelehnt(mid, name, e, now):
+            return ''
+        return e['id'] if self.frei(e['id'], plaetze(e), eilig, now) else ''
 
     def schritt(self, now: float | None = None) -> int:
         """Einmal nachsehen und starten, was Platz hat. Liefert, wie viele Aufträge gestartet wurden."""
-        now = now or time.time()
+        with self.schloss:
+            return self._schritt(now or time.time())
+
+    def _schritt(self, now: float) -> int:
         self.laufend = {k: v for k, v in self.laufend.items() if v[1].is_alive()}
         cfg = _konfig()
         if cfg is None:
@@ -1081,26 +1375,31 @@ class Verteiler:
         liste = wartend(cfg)
         da = {(mid, name) for mid, _, name, _ in liste}
         self.kennung = {k: v for k, v in self.kennung.items() if k in da}
+        self.kopf = {k: v for k, v in self.kopf.items() if k in da}
+        self.ohne_platz = {k: v for k, v in self.ohne_platz.items() if k in da and k not in self.laufend}
+        for a in anbieter.values():
+            SCHLANGE.aufgewacht(a, cfg.get('zeiten'), now)
         SCHLANGE.nur({f'{mid}/{name}' for mid, name in da})
         n = 0
         for mid, ordner, name, alter in liste:
             k = (mid, name)
             if k in self.laufend:
                 continue
-            aid = self._wer(ordner, mid, name)
+            x = self._kopf(ordner, mid, name)
+            aid = waehlen(anbieter, mid, ordner, name, x, cfg.get('zeiten'), now, self.belegt(x['anbieter']) > 0)
             eilig = name.startswith(EIL)
             a = anbieter.get(aid)
             if a is not None and not (eilig and alter > EIL_ALTER):      # Unbekanntes und Überfälliges gleich ablehnen lassen
-                frei = plaetze(a) - self.belegt(aid)
-                if not eilig and now - self.eil_zuletzt.get(aid, 0) < EIL_RESERVE:
-                    frei -= 1
-                if frei < 1:
-                    continue
-                if WARTE.match(name) and (not SCHLANGE.frei(mid, name, aid, now) or (aid in SCHLANGE.gestoert and self.wartende_laufen(aid))):
+                if not self.frei(aid, plaetze(a), eilig, now):
+                    aid = self.besetzt_ersatz(anbieter, mid, ordner, name, x, cfg.get('zeiten'), now) if aid == x['anbieter'] else ''
+                    if not aid:
+                        continue
+                if WARTE.match(name) and (not SCHLANGE.frei(mid, name, aid, now) or (aid in SCHLANGE.gestoert and self.belegt(aid))):
                     continue       # ruht noch, oder nach einer Störung läuft schon ein Versuch
             if eilig and a is not None:
                 self.eil_zuletzt[aid] = now
-            t = threading.Thread(target=_einer, args=(anbieter, mid, ordner, name, alter, self.http, _grenze(cfg), cfg.get('zeiten')), daemon=True)
+            t = threading.Thread(target=_einer, args=(anbieter, mid, ordner, name, alter, self.http, _grenze(cfg), cfg.get('zeiten')), daemon=True,
+                                 kwargs={'ziel': aid, 'umbuchen': lambda e, zahl, sekunden, k=k: self.umbuchen(k, e, zahl, sekunden)})
             self.laufend[k] = (aid, t)
             t.start()
             n += 1
@@ -1131,7 +1430,8 @@ def _grund(a: dict, module: set, zeiten: dict | None, voll: bool, an: bool, now:
 
 def schlange_schritt(v: Verteiler, cfg: dict, now: float) -> tuple[dict, dict]:
     """Stand der Schlange schreiben, ohne Inhalte: STATE/schlange.json für die Basis ({Anbieter: {n, seit, grund, ab}}) und je Modul
-    schlange.stand in dessen Ausgang ({Anbieter: {grund, ab}}; das Modul sagt damit, wann die KI weitermacht).
+    schlange.stand in dessen Ausgang ({Anbieter: {grund, ab, seit, ersatz}}; das Modul sagt damit, wann die KI weitermacht; seit = Beginn eines
+    Ausfalls oder 0, ersatz = Kennung des Ersatzes, der jetzt einspringen kann, oder ''). Für die Basis zusätzlich, welcher Ersatz arbeitet.
     Liefert (alle wartenden je Anbieter, die davon, die den KI-Rechner nach Praxisende noch wach halten)."""
     anbieter = _anbieter(cfg)
     zeiten = cfg.get('zeiten')
@@ -1142,6 +1442,10 @@ def schlange_schritt(v: Verteiler, cfg: dict, now: float) -> tuple[dict, dict]:
     module: dict = {}
     an = {aid: _an(a) for aid, a in anbieter.items()}
     for aid, da in an.items():
+        if not da:                           # eigener Rechner aus: zu den Praxiszeiten ein Ausfall, auch wenn noch kein Auftrag daran gescheitert ist
+            SCHLANGE.ausgefallen(aid, now, ki_zeiten.wach(anbieter[aid], zeiten, now))
+        elif aid not in SCHLANGE.gestoert:
+            SCHLANGE.ausgefallen(aid, now, False)
         if da and SCHLANGE.gestoert.get(aid, {}).get('grund') in ('aus', 'schlaeft') and anbieter[aid].get('art') == 'lokal':
             SCHLANGE.da(aid)                 # wieder an: gleich weitermachen
     for mid, ordner, name, alter in wartend(cfg):
@@ -1159,13 +1463,24 @@ def schlange_schritt(v: Verteiler, cfg: dict, now: float) -> tuple[dict, dict]:
             module.setdefault(aid, set()).add(mid)
     for aid, x in stand.items():
         x.update(_grund(anbieter[aid], module[aid], zeiten, voll, an[aid], now))
-    _schreiben(STATE / 'schlange.json', {'zeit': int(now), 'anbieter': stand}, 0o644)
+    arbeitet = {aid: x for aid, x in dict(SCHLANGE.ersatz).items() if aid in anbieter and (e := ersatz(anbieter, anbieter[aid])) and e['id'] == x['id']
+                and an[e['id']] and e['id'] not in SCHLANGE.ausfall}      # ist er selbst ausgefallen, arbeitet er nicht
+    _schreiben(STATE / 'schlange.json', {'zeit': int(now), 'anbieter': stand, 'ersatz': arbeitet, 'ausfall': SCHLANGE.merken()}, 0o644)
+
+    def springt_ein(a: dict) -> str:
+        e = ersatz(anbieter, a)
+        if not e or voll or not bestaetigt(e) or not an[e['id']] or e['id'] in SCHLANGE.ausfall:
+            return ''
+        return e['id'] if ki_zeiten.wach(a, zeiten, now) and ki_zeiten.wach(e, zeiten, now) else ''
+
+    mehr = {aid: {'seit': int(SCHLANGE.ausfall.get(aid, 0)), 'ersatz': springt_ein(a),
+                  'ersatz_ab': int(SCHLANGE.ausfall[aid]) + 60 * ersatz_nach(a) if aid in SCHLANGE.ausfall else 0} for aid, a in anbieter.items()}
     for mid in cfg.get('module', []):
         ordner = SPOOL / str(mid)
         if not MID.match(str(mid)) or not ordner.is_dir() or ordner.is_symlink():
             continue
         # Auch ohne wartende Aufträge: Ein Knopf im Browser soll gleich sagen können, dass der Rechner aus ist, statt darauf zu warten.
-        d = {aid: _grund(a, {str(mid)}, zeiten, voll, an[aid], now) for aid, a in anbieter.items()}
+        d = {aid: {**_grund(a, {str(mid)}, zeiten, voll, an[aid], now), **mehr[aid]} for aid, a in anbieter.items()}
         try:
             dateien.schreiben(ordner, 'schlange.stand', json.dumps({'zeit': int(now), 'anbieter': d}).encode('utf-8'), 0o644)
         except OSError as e:
@@ -1176,13 +1491,39 @@ def schlange_schritt(v: Verteiler, cfg: dict, now: float) -> tuple[dict, dict]:
 def rechner_schritt(v: Verteiler, steuerung: ki_rechner.Steuerung, cfg: dict, now: float) -> dict:
     """Schlange melden, KI-Rechner wecken, solange etwas auf sie wartet, bzw. nach Praxisende ausschalten."""
     alle, wach = schlange_schritt(v, cfg, now)
-    WECKER.schritt(cfg.get('anbieter') or [], cfg.get('zeiten'), now, log, set(alle), steuerung.ruhe(cfg))
+    anbieter = _anbieter(cfg)
+    vertretung = {e['id'] for aid in alle if aid in SCHLANGE.ausfall and aid in anbieter and (e := ersatz(anbieter, anbieter[aid]))}
+    # auch wecken, wen gerade sein Ersatz vertritt, und den Ersatz, auf den die Aufträge jetzt warten
+    WECKER.schritt(cfg.get('anbieter') or [], cfg.get('zeiten'), now, log, {*alle, *SCHLANGE.ersatz, *vertretung}, steuerung.ruhe(cfg))
     laufend = {a for a, t in list(v.laufend.values()) if t.is_alive()}
     return steuerung.schritt(cfg, alle, laufend, now, log, wach)
 
 
+def nachsehen(v: Verteiler, cfg: dict, now: float) -> None:
+    """Ist ein ausgefallener Anbieter wieder da? Kommt gerade kein Auftrag, der es zeigen würde, fragt der Dienst nach der Pause selbst (winzige
+    Anfrage ohne Praxisdaten wie „Verbindung prüfen“, zählt nicht im Monat). Sonst gälte ein einzelner Fehlschlag bis zum nächsten Auftrag als Ausfall."""
+    for aid, a in _anbieter(cfg).items():
+        s = SCHLANGE.gestoert.get(aid)
+        if not s or aid not in SCHLANGE.ausfall or now < s['bis'] + NACHSEHEN or v.belegt(aid) or not ki_zeiten.wach(a, cfg.get('zeiten'), now) or not _an(a):
+            continue
+        try:
+            pruefen_anbieter(a, v.http, {'text': EIL_ZEIT['text']})
+        except Weg as e:
+            _scheitern(a, e)
+            continue
+        except Fehler:                     # er antwortet, nur nicht wie gewünscht: kein Ausfall
+            SCHLANGE.da(aid)
+            continue
+        SCHLANGE.da(aid)
+        with _SPERRE:
+            stand_merken(aid, True)
+        WECKER.melden(aid, True)
+        log(f'{aid} antwortet wieder.')
+
+
 def _im_hintergrund(v: Verteiler, steuerung: ki_rechner.Steuerung, cfg: dict, now: float) -> None:
     try:
+        nachsehen(v, cfg, now)
         rechner_schritt(v, steuerung, cfg, now)
     except (OSError, ValueError, RuntimeError) as e:
         log(f'Fehler beim Prüfen der KI-Rechner: {type(e).__name__}')
@@ -1193,6 +1534,7 @@ def dienst() -> None:
     zuletzt = geweckt = 0.0
     nebenher: threading.Thread | None = None      # Schlange melden, wecken, ausschalten: wartet auf ausgeschaltete Rechner, das darf ein Gespräch nicht aufhalten
     v = Verteiler()
+    SCHLANGE.erinnern(time.time())
     steuerung = ki_rechner.Steuerung(STATE, SPOOL / '_rechner')
     ende = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: ende.set())       # Neustart des Dienstes oder Servers: die Schleife endet ordentlich

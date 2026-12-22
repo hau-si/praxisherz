@@ -37,9 +37,18 @@ final class Groups {
         return ['Admin' => ['admin' => array_keys($this->modules->all()), 'rechte' => $all], 'Arzt' => ['admin' => [], 'rechte' => $all], 'MFA' => ['admin' => [], 'rechte' => $mfa]];
     }
 
-    /** Vorgaben, überlagert mit dem, was ein Admin gespeichert hat. */
+    /** @var array{0:string,1:array}|null Zuletzt ausgewertete Einstellung (Rohwert, Ergebnis von all()) */
+    private ?array $gemerkt = null;
+
+    /** Vorgaben, überlagert mit dem, was ein Admin gespeichert hat. Gelesen wird immer frisch; neu ausgewertet nur, wenn sich der gespeicherte Wert geändert hat. */
     public function all(): array {
-        $stored = json_decode((string)$this->db->setting(self::KEY), true);
+        $roh = (string)$this->db->setting(self::KEY);
+        if ($this->gemerkt === null || $this->gemerkt[0] !== $roh) $this->gemerkt = [$roh, $this->auswerten($roh)];
+        return $this->gemerkt[1];
+    }
+
+    private function auswerten(string $roh): array {
+        $stored = json_decode($roh, true);
         $out = $this->defaults();
         if (is_array($stored)) {
             foreach ($stored as $name => $g) {

@@ -11,14 +11,7 @@ namespace PraxisherzDokumente;
 final class Karte {
     public static function zeilen(array $r, string $login, array $patient, string $vorgang): array {
         if (!$r['eingang'] && !$r['vidieren']) return [];
-        $s = Speicher::pdo()->prepare("SELECT id, art, status, arzt, dringend, wieder, eingang, p_nummer, p_vorname, p_nachname, p_geb, p_stand, kern, mail_ordner FROM dokumente
-            WHERE status != 'papierkorb' AND (p_nummer = ? OR (p_geb != '' AND p_geb = ?)) ORDER BY dringend DESC, eingang DESC LIMIT 200");
-        $s->execute([$patient['nummer'] !== '' ? $patient['nummer'] : '-', $patient['geburtsdatum']]);
-        $meine = [];
-        foreach ($s->fetchAll() as $d) {
-            if (in_array('patient', Dokumente::unsicher($d), true) || !\PraxisherzKarte::passt($patient, ['nummer' => $d['p_nummer'], 'vorname' => $d['p_vorname'], 'nachname' => $d['p_nachname'], 'geburtsdatum' => $d['p_geb']])) continue;
-            $meine[(int)$d['id']] = $d;
-        }
+        $meine = Uebersicht::dokumente($patient);
         if (!$meine) return [];
         $out = [];
         $heute = date('Y-m-d');

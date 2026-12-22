@@ -5,7 +5,7 @@ namespace PraxisherzKasse;
 /** SQLite-Datei der Kasse (payments.sqlite) mit Schema-Pflege, Transaktionen und Dateisperren. */
 final class Database {
     /** Aktueller Stand des Schemas (PRAGMA user_version). */
-    private const STAND = 35;
+    private const STAND = 36;
 
     private const TEXT = "TEXT NOT NULL DEFAULT ''";
     private const NULL_ZAHL = 'INTEGER NOT NULL DEFAULT 0';
@@ -91,6 +91,10 @@ final class Database {
             // Startseite und Aufräumen suchen nach Eingangszeit (seit Stand 33).
             $this->pdo->exec('CREATE INDEX IF NOT EXISTS invoice_inbox_received ON invoice_inbox(received_at)');
             $this->pdo->exec('CREATE INDEX IF NOT EXISTS payment_inbox ON payments(inbox_id)');
+            // Patientenkarte und Übersicht des Patienten suchen über Patientennummer und Geburtsdatum (seit Stand 36).
+            $this->pdo->exec("CREATE INDEX IF NOT EXISTS visits_nummer ON visits(ltrim(patient_nummer, '0'))");
+            $this->pdo->exec('CREATE INDEX IF NOT EXISTS visits_birthdate ON visits(patient_birthdate)');
+            $this->pdo->exec('CREATE INDEX IF NOT EXISTS invoice_inbox_birthdate ON invoice_inbox(patient_birthdate)');
             // Je Vorgang höchstens eine laufende oder erfolgreiche Zahlung. Stornierte zählen nicht (seit Stand 31):
             // sonst ließe sich nach einem Storno im selben Vorgang nicht erneut kassieren. Braucht die Spalte storno_at.
             $this->pdo->exec('DROP INDEX IF EXISTS visit_unfinished_payment');

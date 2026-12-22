@@ -9,7 +9,7 @@ namespace PraxisherzFragebogen;
  * keinen anderen Schlüssel unterschieben kann.
  */
 final class Einladungen {
-    public const REITER = ['ausgefuellt' => 'Ausgefüllt', 'verschickt' => 'Verschickt', 'abgelegt' => 'Abgelegt', 'abgelaufen' => 'Abgelaufen', 'archiv' => 'Archiv'];
+    public const REITER = ['ausgefuellt' => 'Ausgefüllt', 'ohne' => 'Ohne Patient', 'verschickt' => 'Verschickt', 'abgelegt' => 'Abgelegt', 'abgelaufen' => 'Abgelaufen', 'archiv' => 'Archiv'];
     private const STATUS = ['ausgefuellt' => ['ausgefuellt'], 'verschickt' => ['neu', 'offen'], 'abgelegt' => ['abgelegt'], 'abgelaufen' => ['abgelaufen', 'zurueckgezogen']];
     public const FAKTOREN = ['geburtsdatum' => 'Nur Geburtsdatum', 'sms' => 'Geburtsdatum und SMS-Code', 'waehlen' => 'Bei jeder Einladung wählen'];
     private const INFO = 'praxisherz-fragebogen-v1';
@@ -19,6 +19,9 @@ final class Einladungen {
     private const SPKI_P256 = '3059301306072a8648ce3d020106082a8648ce3d030107034200';
     /** Größe des Fragebogens für den Briefkasten (dort höchstens 600 000 Zeichen samt Praxis und Titel). */
     public const SAMMEL_MAX = 500000;
+    /** Größtes angenommenes Antwortpaket in Bytes (Briefkasten::ANTWORT_MAX Zeichen Base64) und so viel Bögen höchstens je Abgleich (der Briefkasten nimmt 8 MB). */
+    public const PAKET_MAX = 300000;
+    public const ABGLEICH_MAX = 5000000;
 
     // ---- Einstellungen ---------------------------------------------------------------------------------------------------------
 
@@ -32,7 +35,7 @@ final class Einladungen {
         $d = is_array($d) ? $d : [];
         $zahl = static fn(string $n, int $vor, int $min, int $max): int => is_int($d[$n] ?? null) ? max($min, min($max, $d[$n])) : $vor;
         return ['faktor' => isset(self::FAKTOREN[$d['faktor'] ?? '']) ? $d['faktor'] : 'geburtsdatum', 'link_tage' => $zahl('link_tage', 14, 1, 90),
-            'behalten_tage' => $zahl('behalten_tage', 30, 1, 365), 'abgelaufen_tage' => $zahl('abgelaufen_tage', 30, 1, 365), 'automatisch' => ($d['automatisch'] ?? true) !== false, 'pruefung_sperre' => ($d['pruefung_sperre'] ?? false) === true,
+            'behalten_tage' => $zahl('behalten_tage', 30, 1, 365), 'abgelaufen_tage' => $zahl('abgelaufen_tage', 30, 1, 365), 'ohne_tage' => $zahl('ohne_tage', 90, 7, 365), 'automatisch' => ($d['automatisch'] ?? true) !== false, 'pruefung_sperre' => ($d['pruefung_sperre'] ?? false) === true,
             'kontakt_telefon' => isset(self::KONTAKT_REGELN[$d['kontakt_telefon'] ?? '']) ? $d['kontakt_telefon'] : 'frage', 'kontakt_email' => isset(self::KONTAKT_REGELN[$d['kontakt_email'] ?? '']) ? $d['kontakt_email'] : 'frage'];
     }
 
@@ -50,7 +53,15 @@ final class Einladungen {
             if (!preg_match('/^\d{1,3}$/D', $w) || (int)$w < $min || (int)$w > $max) throw new \InvalidArgumentException($text . ': bitte ' . $min . ' bis ' . $max . ' Tage.');
             $o[$n] = (int)$w;
         }
+        $o['ohne_tage'] = self::einstellungen()['ohne_tage'];      // eigenes Formular (Feste Links)
         Speicher::setzen('einstellungen', (string)json_encode($o));
+    }
+
+    /** Löschfrist der Bögen, die über einen festen Link kamen und niemandem zugeordnet wurden. */
+    public static function ohneTageSpeichern(string $tage): void {
+        if (!preg_match('/^\d{1,3}$/D', $tage) || (int)$tage < 7 || (int)$tage > 365) throw new \InvalidArgumentException('Löschen ohne Zuordnung: bitte 7 bis 365 Tage.');
+        $d = json_decode(Speicher::wert('einstellungen'), true);
+        Speicher::setzen('einstellungen', (string)json_encode(['ohne_tage' => (int)$tage] + (is_array($d) ? $d : [])));
     }
 
     // ---- Hilfen -------------------------------------------------------------------------------------------------------------
@@ -75,7 +86,8 @@ final class Einladungen {
     // ---- Anlegen ------------------------------------------------------------------------------------------------------------
 
     /**
-     * Einladung anlegen. $patient: pid (T2med, optional), name, geburtsdatum (JJJJ-MM-TT), telefon, email.
+     * Einladung anlegen. $patient: pid (T2med, optional), name, geburtsdatum (JJJJ-MM-TT), telefon, email; wege = je Bogen (Kennung) Versicherung und
+     * Vertretung – fehlt die Versicherung, gilt die aus dem Verzeichnis, sonst fragt der Bogen den Patienten.
      * @return array{id:string, code:string} code = SMS-Code (nur zum Verschicken, wird nicht gespeichert) oder ''
      */
     public static function anlegen(\PraxisherzModul $k, int|array $boegen, array $patient, bool $sms, string $wer, ?int $jetzt = null): array {
@@ -87,6 +99,7 @@ final class Einladungen {
         foreach ($ids as $bid) {
             $b = Boegen::eins($bid);
             if (!$b || !$b['aktiv']) throw new \InvalidArgumentException('Bitte einen eingeschalteten Fragebogen wählen.');
+            $b['daten']['versicherung'] = Boegen::versicherung($b) ?? '';      // die Einladung behält ihre eigene Kopie
             $liste[] = $b;
         }
         $b = $liste[0];
@@ -126,8 +139,21 @@ final class Einladungen {
         [$schluessel, $geheimText] = self::schluesselPaar();
         $id = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
         // Fragen nur für bestimmte Patienten (Geschlecht, Alter) schon hier auswählen: der Briefkasten erfährt beides nie.
-        $teile = array_map(static fn($x) => ['bogen_id' => $x['id'], 'titel' => $x['titel'], 'bogen' => Lehranmeldung::einsetzen(Boegen::fuerPatient($x['daten'], $geschlecht, Boegen::alter($geb, $jetzt)))], $liste);
-        $titel = $b['titel'];
+        $wege = is_array($patient['wege'] ?? null) ? $patient['wege'] : [];
+        $bekannt = null;
+        $teile = [];
+        foreach ($liste as $x) {
+            $roh = $wege[$x['id']] ?? [];
+            if (Wege::wahl($x['daten'])['versicherung'] && ($roh['versicherung'] ?? '') === '') $bekannt ??= Zentral::kontakt($nummer, $name, $geb)['versicherung'] ?: Wege::FRAGEN;
+            $weg = Wege::pruefen($x['daten'], $roh, $bekannt ?? Wege::FRAGEN);
+            if ($weg['versicherung'] !== '') $x['daten']['versicherung'] = $weg['versicherung'] === Wege::FRAGEN ? '' : $weg['versicherung'];      // geht mit dem ausgefüllten Bogen ins Verzeichnis
+            $bogen = Lehranmeldung::einsetzen(Boegen::fuerPatient($x['daten'], $geschlecht, Boegen::alter($geb, $jetzt), $weg));
+            if (!$bogen['bausteine']) throw new \InvalidArgumentException('Für diese Wahl hat „' . $x['titel'] . '“ keine Fragen.');
+            $titelHier = (string)($bogen['titel'] ?? $x['titel']);
+            unset($bogen['titel']);
+            $teile[] = ['bogen_id' => $x['id'], 'titel' => $titelHier, 'bogen' => $bogen];
+        }
+        $titel = $teile[0]['titel'];
         $teileJson = '';
         if (count($teile) === 1) {
             $bogen = $teile[0]['bogen'];
@@ -137,6 +163,7 @@ final class Einladungen {
             $titel = Sammelbogen::titel(array_column($teile, 'titel'));
             $teileJson = (string)json_encode($s['teile'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         }
+        if (($sperre = Fachbaustein::sperre($bogen)) !== '') throw new \InvalidArgumentException($sperre);
         $json = (string)json_encode($bogen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if (strlen($json) > self::SAMMEL_MAX) throw new \InvalidArgumentException('Zusammen sind die Fragebögen zu groß für einen Link. Bitte weniger auf einmal schicken.');
         // PC, an dem der Bogen verschickt wird: dorthin geht das Ergebnis im Hintergrund, falls es per GDT zurück muss.
@@ -178,7 +205,7 @@ final class Einladungen {
         $rueck = $warten > 0 ? ['rueck' => $neu ? 'neu' : 'link', 'wege' => (string)$e['wege']] : [];     // „Rückgängig“: siehe zuruecknehmen()
         $ohneGeb = (string)$e['geburtsdatum'] === '';     // Anmeldung zur Lehrpraxis: kein Termin, kein Geburtsdatum
         // Fragebogen „Versand und Einwilligung“: kein Termin; der Text sagt, warum er kommt (Wunsch des Nutzers 17.12.2026).
-        $einw = Zentral::istEinwilligung((array)$e['bogen']);
+        $einw = (string)($e['erstellt_von'] ?? '') === 'Verzeichnis' || Zentral::istEinwilligung((array)$e['bogen']);
         if (in_array('sms', $wege, true)) {
             $nr = self::handy((string)$e['telefon']);
             if ($nr === '') throw new \InvalidArgumentException('Für die SMS fehlt eine gültige Handynummer.');
@@ -255,7 +282,8 @@ final class Einladungen {
         return is_array($d) ? $d : [];
     }
 
-    public static function reiter(string $status, int $archiviert = 0): string {
+    public static function reiter(string $status, int $archiviert = 0, string $vertretung = ''): string {
+        if ($vertretung === FesteLinks::MARKE) return 'ohne';
         if ($archiviert === 1) return 'archiv';
         foreach (self::STATUS as $r => $l) if (in_array($status, $l, true)) return $r;
         return 'abgelaufen';
@@ -273,6 +301,11 @@ final class Einladungen {
 
     /** @return list<array> Einladungen eines Reiters, Neueste zuerst (ohne Antworten). */
     public static function liste(string $reiter): array {
+        if ($reiter === 'ohne') {
+            $s = Speicher::pdo()->prepare('SELECT * FROM einladungen WHERE vertretung = ? AND status = \'ausgefuellt\' ORDER BY ausgefuellt DESC LIMIT 300');
+            $s->execute([FesteLinks::MARKE]);
+            return $s->fetchAll();
+        }
         $archiv = $reiter === 'archiv';
         $st = $archiv ? array_merge(...array_values(self::STATUS)) : (self::STATUS[$reiter] ?? self::STATUS['ausgefuellt']);
         $s = Speicher::pdo()->prepare('SELECT id, bogen_id, titel, name, geburtsdatum, pid, status, wege, ablauf, erstellt, ausgefuellt, abgelegt, geb_ok, punkte, telefon, email, archiviert, kontakt_offen, auto_fehler, tablet FROM einladungen WHERE vertretung = \'\' AND archiviert = '
@@ -294,6 +327,7 @@ final class Einladungen {
     public static function zaehler(): array {
         $o = array_fill_keys(array_keys(self::REITER), 0);
         foreach (Speicher::pdo()->query('SELECT status, archiviert, COUNT(*) AS n FROM einladungen WHERE vertretung = \'\' GROUP BY status, archiviert') as $z) $o[self::reiter($z['status'], (int)$z['archiviert'])] += (int)$z['n'];
+        $o['ohne'] = FesteLinks::anzahl();
         return $o;
     }
 
@@ -358,11 +392,16 @@ final class Einladungen {
     /** Telefonnummer und E-Mail-Adresse aus den Antworten (erste beantwortete Frage dieser Art), für „Kontakt in T2med übernehmen“. */
     public static function kontakt(array $e, array $inhalt): array {
         $o = ['telefon' => '', 'email' => ''];
+        if (FesteLinks::ohneKontakt($e)) return $o;       // beim Zuordnen nicht bestätigt: auch nicht nach T2med
         foreach ($e['bogen']['bausteine'] as $b) {
             $w = $inhalt['antworten'][$b['id']] ?? null;
+            if (Boegen::fremderKontakt($b)) continue;
             if ($b['typ'] === 'telefon' && $o['telefon'] === '' && is_string($w)) $o['telefon'] = $w;
             if ($b['typ'] === 'email' && $o['email'] === '' && is_string($w)) $o['email'] = $w;
         }
+        // Neue Patienten am festen Link geben beides schon bei den Angaben zur Person an
+        if ($o['telefon'] === '') $o['telefon'] = (string)($inhalt['stamm']['handy'] ?? '');
+        if ($o['email'] === '') $o['email'] = (string)($inhalt['stamm']['email'] ?? '');
         return $o;
     }
 
@@ -450,7 +489,7 @@ final class Einladungen {
         $epk = base64_decode((string)($paket['epk'] ?? ''), true);
         $iv = base64_decode((string)($paket['iv'] ?? ''), true);
         $ct = base64_decode((string)($paket['ct'] ?? ''), true);
-        if ($epk === false || $iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17) throw new \InvalidArgumentException('Unbekanntes Format.');
+        if ($epk === false || $iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17 || strlen($ct) > self::PAKET_MAX) throw new \InvalidArgumentException('Unbekanntes Format.');
         if (is_string($geheim) && !str_starts_with($geheim, '{')) {
             $geheim = openssl_pkey_get_private($geheim);
             if ($geheim === false) throw new \RuntimeException('Schlüssel');
@@ -488,6 +527,7 @@ final class Einladungen {
     /** Antwort prüfen und speichern (verschlüsselt). Wirft bei Unsinn. */
     private static function uebernehmen(\PraxisherzModul $k, array $e, array $d, int $zeit): void {
         if (($d['id'] ?? '') !== $e['id']) throw new \InvalidArgumentException('Kennung passt nicht.');
+        if (($e['vertretung'] ?? '') === Daten::MARKE) { Daten::antwort($k, $e, $d, $zeit); return; }
         $unklar = [];
         $antworten = Boegen::antwortenPruefen($e['bogen'], $d['antworten'] ?? null, $unklar);
         $geb = (string)($d['geburtsdatum'] ?? '');
@@ -509,6 +549,7 @@ final class Einladungen {
         }
         Speicher::pdo()->prepare('UPDATE einladungen SET status = \'ausgefuellt\', ausgefuellt = ?, antworten = ?, geb_ok = ?, punkte = ?, geheim = \'\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE id = ?')
             ->execute([$zeit, $k->verschluesseln((string)json_encode($inhalt, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten'), $gebOk, Boegen::punkte($e['bogen'], $antworten), time(), $e['id']]);
+        $e['ausgefuellt'] = $zeit;
         if ($gebOk === 1) { Rechnungsversand::melden($e, $inhalt); Zentral::meldenMerken($e, $inhalt); }   // Versandwahl an Kasse und Verzeichnis; bei falschem Geburtsdatum erst nach der Freigabe
         if ($gebOk !== 0) Lehranmeldung::melden($e, $inhalt);     // ohne Geburtsdatum (Lehrpraxis) gleich, sonst nur bei passendem
         if ($gebOk === -1) self::nameAusBogen($e['id'], $e, $inhalt);
@@ -562,6 +603,8 @@ final class Einladungen {
 
     /** Inhalt einer Einladung für den Briefkasten (ohne Patientendaten). */
     private static function fuerBriefkasten(array $e, string $praxis): array {
+        if (($e['vertretung'] ?? '') === Daten::MARKE) return ['id' => $e['id'], 'ablauf' => (int)$e['ablauf'], 'schluessel' => $e['schluessel'], 'sms' => '',
+            'inhalt' => ['praxis' => $praxis, 'titel' => $e['titel'], 'bogen' => ['daten' => true]]];
         return ['id' => $e['id'], 'ablauf' => (int)$e['ablauf'], 'schluessel' => $e['schluessel'], 'sms' => $e['sms_hash'],
             'inhalt' => ['praxis' => $praxis, 'titel' => $e['titel'], 'bogen' => Boegen::fuerBriefkasten($e['bogen']) + ((string)$e['geburtsdatum'] === '' ? ['ohne_geb' => true] : [])]];
     }
@@ -579,26 +622,43 @@ final class Einladungen {
         $quittung = json_decode(Speicher::wert('quittung'), true);
         $quittung = is_array($quittung) ? array_values(array_filter($quittung, 'is_string')) : [];
         $neu = $verworfen = 0;
+        $gesperrt = [];
+        $festeQuittung = json_decode(Speicher::wert('feste_quittung'), true);
+        $festeQuittung = is_array($festeQuittung) ? array_values(array_filter($festeQuittung, 'is_string')) : [];
         $bwQuittung = json_decode(Speicher::wert('bw_quittung'), true);
         $bwQuittung = is_array($bwQuittung) ? array_values(array_filter($bwQuittung, 'is_int')) : [];
         for ($runde = 0; $runde < 6; $runde++) {
             $hoch = [];
+            $gross = 0;
+            $gesperrt = [];        // Bausteine, die dieser Briefkasten (noch) nicht anzeigen kann: nie halb hinausgeben, warten bis er aktualisiert ist
             foreach ($pdo->query('SELECT * FROM einladungen WHERE status = \'neu\' LIMIT 100')->fetchAll() as $e) {
                 $e['bogen'] = (array)json_decode($e['bogen'], true);
-                $hoch[] = self::fuerBriefkasten($e, $praxis);
+                if (($sperre = Fachbaustein::sperre($e['bogen'])) !== '') { $gesperrt[$e['id']] = $sperre; continue; }
+                $hoch[] = $einladung = self::fuerBriefkasten($e, $praxis);
+                if (($gross += strlen((string)json_encode($einladung))) > self::ABGLEICH_MAX) break;      // Rest in der nächsten Runde (Bögen mit eigenen Bildern)
             }
             $weg = $pdo->query('SELECT id FROM einladungen WHERE weg_offen = 1 LIMIT 200')->fetchAll(\PDO::FETCH_COLUMN);
             // Tablets und Bewertung: Die Listen gehen jedes Mal ganz mit (klein), damit ein neu eingerichteter Briefkasten von selbst stimmt.
             $post = Tablets::wartend(time());
+            $feste = FesteLinks::fuerBriefkasten($praxis);
             [$ok, $antwort, $meldung] = Postfach::abgleich($k, ['neu' => $hoch, 'weg' => $weg, 'quittung' => $quittung, 'tablets' => Tablets::fuerBriefkasten($k, $praxis),
                 'tablet_auftrag' => $post['auftrag'], 'tablet_weg' => $post['weg'], 'umfrage' => Bewertung::fuerBriefkasten($k, $praxis), 'bewertung_quittung' => $bwQuittung,
-                'rechtliches' => Postfach::rechtliches()]);
+                'rechtliches' => Postfach::rechtliches(), 'feste' => $feste, 'feste_quittung' => $festeQuittung]);
             if (!$ok) {
                 Postfach::festhalten(false, $meldung, $neu);
                 return ['ok' => false, 'meldung' => $meldung, 'neu' => $neu, 'verworfen' => $verworfen];
             }
             $quittung = [];
             Speicher::setzen('quittung', '[]');
+            if (Speicher::wert('bk_daten') !== (($antwort['daten'] ?? false) === true ? '1' : '')) Speicher::setzen('bk_daten', ($antwort['daten'] ?? false) === true ? '1' : '');
+            // Feste Links: Eingänge ohne Patient ablegen; fehlt dort noch ein Bogen, gleich noch eine Runde
+            $festeOffen = FesteLinks::standMerken($antwort['feste'] ?? null, $feste);
+            $fl = FesteLinks::uebernehmen($k, $antwort['feste_antworten'] ?? null);
+            $festeQuittung = $fl['quittung'];
+            Speicher::setzen('feste_quittung', (string)json_encode($festeQuittung));
+            $neu += $fl['neu'];
+            $verworfen += $fl['verworfen'];
+            $festeOffen = $festeOffen || $festeQuittung || ($antwort['feste_mehr'] ?? false) === true;
             Tablets::erledigt($post['bis']);
             Tablets::standMerken($antwort['tablets'] ?? null);
             Bewertung::melden($k);
@@ -636,7 +696,14 @@ final class Einladungen {
                 }
             }
             $nochNeu = (int)$pdo->query('SELECT COUNT(*) FROM einladungen WHERE status = \'neu\' AND ablauf > ' . time())->fetchColumn();
-            if (!($antwort['mehr'] ?? false) && !$quittung && $nochNeu === 0 && !$bwQuittung) break;
+            // Zurückgehaltene zählen nur, wenn die eben gemeldete Fassung sie jetzt doch anzeigen kann (gleich noch eine Runde).
+            foreach (array_keys($gesperrt) as $id) if (($x = self::eins($id)) !== null && ($sperre = Fachbaustein::sperre($x['bogen'])) !== '') { $gesperrt[$id] = $sperre; $nochNeu--; } else unset($gesperrt[$id]);
+            if (!($antwort['mehr'] ?? false) && !$quittung && $nochNeu === 0 && !$bwQuittung && !$festeOffen) break;
+        }
+        if ($gesperrt) {
+            $sperre = (string)reset($gesperrt);
+            Postfach::festhalten(false, $sperre, $neu);
+            return ['ok' => false, 'meldung' => $sperre, 'neu' => $neu, 'verworfen' => $verworfen];
         }
         Postfach::festhalten(true, '', $neu);
         return ['ok' => true, 'meldung' => '', 'neu' => $neu, 'verworfen' => $verworfen];
@@ -650,8 +717,10 @@ final class Einladungen {
         // Der Schlüssel bleibt noch SPAET: Eine vor dem Ablauf gesendete Antwort kann so lange im Briefkasten liegen.
         $pdo->prepare('UPDATE einladungen SET status = \'abgelaufen\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE status IN (\'neu\', \'offen\') AND ablauf < ?')->execute([$jetzt, $jetzt - 600]);
         $pdo->prepare('UPDATE einladungen SET geheim = \'\' WHERE status = \'abgelaufen\' AND geheim <> \'\' AND ablauf < ?')->execute([$jetzt - self::SPAET]);
-        $pdo->prepare('DELETE FROM einladungen WHERE status = \'abgelegt\' AND abgelegt < ?')->execute([$jetzt - $e['behalten_tage'] * 86400]);
+        $pdo->prepare('DELETE FROM einladungen WHERE status = \'abgelegt\' AND daten = \'\' AND abgelegt < ?')->execute([$jetzt - $e['behalten_tage'] * 86400]);
         $pdo->prepare('DELETE FROM einladungen WHERE status IN (\'abgelaufen\', \'zurueckgezogen\') AND weg_offen = 0 AND geaendert < ?')->execute([$jetzt - $e['abgelaufen_tage'] * 86400]);
+        FesteLinks::aufraeumen($e['ohne_tage'], $jetzt);
+        Daten::aufraeumen($jetzt);
         Start::aufraeumen($pdo, $jetzt);
         $pdo->prepare('DELETE FROM starts WHERE bis < ?')->execute([$jetzt]);
     }
@@ -662,6 +731,8 @@ final class Einladungen {
         $n = (int)Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen WHERE status = \'ausgefuellt\' AND archiviert = 0 AND vertretung = \'\'')->fetchColumn();
         if ($n > 0) $o[] = ['titel' => 'Fragebogen: ' . $n . ($n === 1 ? ' ausgefüllt' : ' ausgefüllt'), 'text' => 'Bitte ansehen und in T2med ablegen', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => $n,
             'link' => $base . '/?reiter=ausgefuellt', 'ton' => true];
+        $n = FesteLinks::anzahl();
+        if ($n > 0) $o[] = ['titel' => 'Fragebogen: ' . $n . ' ohne Patient', 'text' => 'Über einen festen Link ausgefüllt – bitte zuordnen', 'marke' => 'zuordnen', 'stufe' => 'warn', 'zahl' => $n, 'link' => $base . '/?reiter=ohne', 'ton' => true];
         $kf = Uebertragung::offeneEntscheidungen();
         if ($kf > 0) $o[] = ['titel' => 'Fragebogen: neue Kontaktdaten', 'text' => 'Patient hat andere Telefonnummer oder E-Mail angegeben – in T2med übernehmen?', 'marke' => 'prüfen',
             'stufe' => 'warn', 'zahl' => $kf, 'link' => $base . '/?reiter=abgelegt'];

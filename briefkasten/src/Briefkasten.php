@@ -16,6 +16,8 @@ final class Fehler extends \RuntimeException {}
  *    hier liegt vom Tablet nur ein Prüfwert seines Zugangs.
  *  - Anonyme Bewertung der Praxis (/b): Fragen der Praxis, Antworten ebenfalls im Browser verschlüsselt, ohne Kennung und nur mit dem
  *    Tag (nicht der Uhrzeit) gespeichert; ausgeliefert in zufälliger Reihenfolge.
+ *  - Feste Links der Praxis (/n/<name>): ein Bogen für alle, mit eigenem öffentlichem Schlüssel je Link. Wer ihn ausfüllt, steht nur im Geheimtext;
+ *    begrenzt wird je Anschluss und Tag, und nach der Quittung ist der Eingang hier gelöscht.
  * Protokolliert wird nichts außer Fehlern ohne Inhalt.
  */
 final class Briefkasten {
@@ -30,6 +32,8 @@ final class Briefkasten {
     public const EINLADUNGEN_MAX = 5000;
     public const TABLETS_MAX = 20;
     public const AUFTRAG_MAX = 4 * 3600;    // so lange darf ein Auftrag am Tablet höchstens stehen
+    public const AUFTRAG_ZEICHEN = 8000;    // Geheimtext eines Auftrags (die Art „daten“ trägt die vorbelegten Angaben, doppelt verschlüsselt)
+    public const DATEN_MINDEST = 2;         // „Stimmen Ihre Daten?“: Alles stimmt mit einem Tipp – weniger Wartezeit als bei einem Fragebogen
     /** Kennung der Bewertung in Ticket und Verschlüsselung (statt der Kennung einer Einladung). */
     public const BEWERTUNG_ID = 'bewertung-------------';
     public const BEWERTUNG_MINDEST = 3;
@@ -37,6 +41,13 @@ final class Briefkasten {
     public const BEWERTUNG_PAKET = 20000;
     public const BEWERTUNGEN_MAX = 20000;
     public const FRAGEN_MAX = 12;
+    /** Feste Links (/n/<name>): ein Bogen ohne Einladung, Eingang ohne Patientenbezug; Ticket, Rechenaufgabe und Bremse wie bei der Bewertung. */
+    public const FESTE_NAME = '/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])$/D';
+    public const FESTE_MAX = 60;
+    public const FESTE_EINGANG_MAX = 2000;                    // nicht abgeholte Bögen aller festen Links zusammen …
+    public const FESTE_EINGANG_ZEICHEN = 150 * 1024 * 1024;   // … und ihr Umfang
+    public const FESTE_STUNDE = 20;
+    public const FESTE_TAG = 60;
     private const SPKI_P256 = '3059301306072a8648ce3d020106082a8648ce3d030107034200';
 
     private \PDO $pdo;
@@ -59,6 +70,8 @@ final class Briefkasten {
         if (!in_array('bw', $spalten, true)) $this->pdo->exec('ALTER TABLE tablets ADD COLUMN bw TEXT NOT NULL DEFAULT \'\'');
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS umfrage (nr INTEGER PRIMARY KEY CHECK (nr = 1), inhalt TEXT NOT NULL, schluessel TEXT NOT NULL)');
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS bewertungen (id INTEGER PRIMARY KEY AUTOINCREMENT, paket TEXT NOT NULL, tag INTEGER NOT NULL)');
+        $this->pdo->exec('CREATE TABLE IF NOT EXISTS feste (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, stand TEXT NOT NULL, inhalt TEXT NOT NULL, schluessel TEXT NOT NULL)');
+        $this->pdo->exec('CREATE TABLE IF NOT EXISTS feste_antworten (nr INTEGER PRIMARY KEY AUTOINCREMENT, link TEXT NOT NULL, kennung TEXT NOT NULL, paket TEXT NOT NULL, zeit INTEGER NOT NULL)');
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS rechtliches (nr INTEGER PRIMARY KEY CHECK (nr = 1), datenschutz TEXT NOT NULL, impressum TEXT NOT NULL)');
     }
 
@@ -171,6 +184,7 @@ final class Briefkasten {
             $this->tabletsAbgleichen($d, $jetzt);
             $this->umfrageAbgleichen($d);
             $this->rechtlichesAbgleichen($d);
+            $this->festeAbgleichen($d);
             $this->aufraeumen($jetzt);
             $this->pdo->commit();
         } catch (\Throwable $t) {
@@ -191,8 +205,19 @@ final class Briefkasten {
         // Bewertungen in zufälliger Reihenfolge (die Reihenfolge des Eingangs soll nichts verraten), höchstens 200 je Runde.
         $bewertungen = [];
         foreach ($this->pdo->query('SELECT id, paket, tag FROM bewertungen ORDER BY RANDOM() LIMIT 200') as $b) $bewertungen[] = ['id' => (int)$b['id'], 'paket' => json_decode($b['paket'], true), 'tag' => (int)$b['tag']];
+        // Bögen über feste Links: höchstens 20 je Runde; „kennung“ ist zufällig und bleibt bei jeder Lieferung gleich (der Praxisserver zählt nichts doppelt).
+        $feste = [];
+        $festeMehr = false;
+        foreach ($this->pdo->query('SELECT kennung, link, paket, zeit FROM feste_antworten ORDER BY nr') as $a) {
+            if (count($feste) >= 20 || $groesse > 3 * 1024 * 1024) { $festeMehr = true; break; }
+            $groesse += strlen($a['paket']);
+            $feste[] = ['kennung' => $a['kennung'], 'link' => $a['link'], 'paket' => json_decode($a['paket'], true), 'zeit' => (int)$a['zeit']];
+        }
         return ['ok' => true, 'antworten' => $liste, 'offen' => array_map('strval', $offen), 'mehr' => $mehr, 'tablets' => $tablets, 'bewertungen' => $bewertungen,
-            'bewertungen_mehr' => (int)$this->pdo->query('SELECT COUNT(*) FROM bewertungen')->fetchColumn() > count($bewertungen), 'umfrage' => $this->umfrage() !== null];
+            'bewertungen_mehr' => (int)$this->pdo->query('SELECT COUNT(*) FROM bewertungen')->fetchColumn() > count($bewertungen), 'umfrage' => $this->umfrage() !== null,
+            // Feste Links, die hier liegen (Kennung → Stand); fehlt das Feld, kann dieser Briefkasten keine festen Links
+            'feste' => (object)array_column($this->pdo->query('SELECT id, stand FROM feste')->fetchAll(), 'stand', 'id'), 'feste_antworten' => $feste, 'feste_mehr' => $festeMehr,
+            'daten' => true];       // kann die Seite „Stimmen Ihre Daten?“ (/d/<id>); fehlt das Feld, bietet der Praxisserver sie nicht an
     }
 
     // ---- Tablets und Bewertung: Abgleich -------------------------------------------------------------------------------------
@@ -228,7 +253,7 @@ final class Briefkasten {
             if (!is_array($a) || !is_string($a['tablet'] ?? null) || !is_string($a['einladung'] ?? null) || !preg_match(self::ID, $a['einladung'])) throw new Fehler('Auftrag für das Tablet ungültig.');
             $p = $a['paket'] ?? null;
             $iv = is_array($p) ? base64_decode((string)($p['iv'] ?? ''), true) : false;
-            $ct = is_array($p) && is_string($p['ct'] ?? null) && strlen($p['ct']) <= 4000 ? base64_decode($p['ct'], true) : false;
+            $ct = is_array($p) && is_string($p['ct'] ?? null) && strlen($p['ct']) <= self::AUFTRAG_ZEICHEN ? base64_decode($p['ct'], true) : false;
             $bis = (int)($a['bis'] ?? 0);
             if ($iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17 || $bis <= $jetzt || $bis > $jetzt + self::AUFTRAG_MAX) throw new Fehler('Auftrag für das Tablet ungültig.');
             $this->pdo->prepare('UPDATE tablets SET auftrag = ?, einladung = ?, bis = ? WHERE id = ?')
@@ -268,6 +293,37 @@ final class Briefkasten {
         $alt = $this->pdo->query('SELECT inhalt, schluessel FROM umfrage WHERE nr = 1')->fetch();
         if ($alt && $alt['inhalt'] === $json && $alt['schluessel'] === $schluessel) return;
         $this->pdo->prepare('INSERT OR REPLACE INTO umfrage (nr, inhalt, schluessel) VALUES (1, ?, ?)')->execute([$json, $schluessel]);
+    }
+
+    /**
+     * Feste Links ersetzen (nur wenn der Praxisserver die Liste mitschickt): Was nicht mehr darin steht, ist sofort zu; schon Eingegangenes bleibt bis zur
+     * Quittung liegen. Den Bogen schickt der Praxisserver nur mit, wenn hier ein anderer Stand liegt.
+     */
+    private function festeAbgleichen(array $d): void {
+        foreach (array_slice(is_array($d['feste_quittung'] ?? null) ? $d['feste_quittung'] : [], 0, 500) as $kennung) {
+            if (is_string($kennung) && preg_match(self::ID, $kennung)) $this->pdo->prepare('DELETE FROM feste_antworten WHERE kennung = ?')->execute([$kennung]);
+        }
+        if (!is_array($d['feste'] ?? null)) return;
+        $liste = [];
+        foreach (array_slice($d['feste'], 0, self::FESTE_MAX) as $f) {
+            if (!is_array($f) || !is_string($f['id'] ?? null) || !preg_match(self::ID, $f['id']) || !is_string($f['name'] ?? null) || !preg_match(self::FESTE_NAME, $f['name'])
+                || !is_string($f['stand'] ?? null) || !preg_match('/^[0-9a-f]{16}$/D', $f['stand']) || isset($liste[$f['id']])) throw new Fehler('Fester Link ungültig.');
+            $liste[$f['id']] = $f;
+        }
+        $da = array_column($this->pdo->query('SELECT id, name, stand FROM feste')->fetchAll(), null, 'id');
+        foreach ($da as $id => $alt) {
+            if (!isset($liste[$id]) || $liste[$id]['name'] !== $alt['name']) { $this->pdo->prepare('DELETE FROM feste WHERE id = ?')->execute([$id]); unset($da[$id]); }
+        }
+        foreach ($liste as $id => $f) {
+            $inhalt = $f['inhalt'] ?? null;
+            if (!is_array($inhalt) || ($da[$id]['stand'] ?? '') === $f['stand']) continue;
+            if (!is_array($inhalt['bogen'] ?? null)) throw new Fehler('Fragebogen fehlt.');
+            $json = (string)json_encode(['praxis' => mb_substr((string)($inhalt['praxis'] ?? ''), 0, 120), 'titel' => mb_substr((string)($inhalt['titel'] ?? ''), 0, 120), 'bogen' => $inhalt['bogen']],
+                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            if (strlen($json) > self::BOGEN_MAX) throw new Fehler('Fragebogen zu groß.');
+            $this->pdo->prepare('INSERT OR REPLACE INTO feste (id, name, stand, inhalt, schluessel) VALUES (?, ?, ?, ?, ?)')
+                ->execute([$id, $f['name'], $f['stand'], $json, self::schluesselPruefen($f['schluessel'] ?? null)]);
+        }
     }
 
     /** Höchstlänge einer Adresse für Datenschutz oder Impressum. */
@@ -324,7 +380,8 @@ final class Briefkasten {
     }
 
     /**
-     * Das Tablet fragt, ob etwas für es da ist (alle paar Sekunden). „fertig“ nimmt den Auftrag weg (falsches Geburtsdatum zu oft).
+     * Das Tablet fragt, ob etwas für es da ist (alle paar Sekunden). „fertig“ nimmt den Auftrag weg (falsches Geburtsdatum zu oft). „laeuft“ = Kennung der
+     * Seite „Stimmen Ihre Daten?“, die gerade offen ist: Die Antwort „gilt“ sagt, ob die Praxis sie inzwischen zurückgezogen hat.
      * @return array{0:int, 1:array}
      */
     public function tabletAbholen(string $id, mixed $d, int $jetzt): array {
@@ -341,7 +398,8 @@ final class Briefkasten {
                 $auftrag = ['einladung' => (string)$t['einladung'], 'paket' => json_decode((string)$t['auftrag'], true)];
             }
         }
-        return [200, ['ok' => true, 'name' => (string)$t['name'], 'praxis' => (string)$t['praxis'], 'bewertung' => $this->umfrage() !== null, 'auftrag' => $auftrag]
+        $gilt = is_array($d) && is_string($d['laeuft'] ?? null) ? ['gilt' => $this->einladung($d['laeuft'], $jetzt) !== null] : [];
+        return [200, ['ok' => true, 'name' => (string)$t['name'], 'praxis' => (string)$t['praxis'], 'bewertung' => $this->umfrage() !== null, 'auftrag' => $auftrag] + $gilt
             + ((string)($t['bw'] ?? '') !== '' ? ['bw' => json_decode((string)$t['bw'], true)] : [])];
     }
 
@@ -386,7 +444,57 @@ final class Briefkasten {
         return [200, ['ok' => true]];
     }
 
+    // ---- Feste Links ohne Einladung -------------------------------------------------------------------------------------------------
+
+    private const FESTE_ZU = 'Dieser Fragebogen ist zurzeit nicht geöffnet. Bitte wenden Sie sich an Ihre Praxis.';
+
+    private function fester(string $name): ?array {
+        if (!preg_match(self::FESTE_NAME, $name)) return null;
+        $s = $this->pdo->prepare('SELECT * FROM feste WHERE name = ?');
+        $s->execute([$name]);
+        return $s->fetch() ?: null;
+    }
+
+    /** Bogen eines festen Links mit eigenem Ticket (Zufallsteil: jedes gilt nur einmal). @return array{0:int, 1:array} */
+    public function festerOeffnen(string $name, int $jetzt): array {
+        $f = $this->fester($name);
+        if ($f === null) return [404, ['fehler' => self::FESTE_ZU]];
+        $t = $jetzt . '.' . $f['id'] . '.' . bin2hex(random_bytes(8));
+        return [200, (array)json_decode((string)$f['inhalt'], true) + ['id' => $f['id'], 'stand' => $f['stand'], 'schluessel' => $f['schluessel'],
+            'ticket' => $t . '.' . hash_hmac('sha256', $t, (string)$this->config['ticket']), 'bits' => self::BITS]];
+    }
+
+    /**
+     * Verschlüsselten Bogen annehmen. Der Briefkasten weiß nicht, von wem er ist, und sagt es auch nicht: Die Antwort ist für bekannte und neue Patienten
+     * gleich. @return array{0:int, 1:array}
+     */
+    public function festerSenden(string $name, mixed $d, string $anschluss, int $jetzt): array {
+        if (!is_array($d)) return [400, ['fehler' => 'Ungültige Anfrage.']];
+        if (($d['webseite'] ?? '') !== '') return [200, ['ok' => true]];
+        $f = $this->fester($name);
+        if ($f === null) return [404, ['fehler' => self::FESTE_ZU]];
+        $ticket = (string)($d['ticket'] ?? '');
+        if (!preg_match('/^(\d{9,11})\.([A-Za-z0-9_-]{22})\.([0-9a-f]{16})\.([0-9a-f]{64})$/D', $ticket, $m) || $m[2] !== $f['id']
+            || !hash_equals(hash_hmac('sha256', $m[1] . '.' . $m[2] . '.' . $m[3], (string)$this->config['ticket']), $m[4])) return [400, ['fehler' => 'Die Sitzung ist ungültig. Bitte die Seite neu öffnen.']];
+        $alter = $jetzt - (int)$m[1];
+        if ($alter < self::MINDEST) return [400, ['fehler' => 'Bitte etwas langsamer – erneut auf „Absenden“ tippen.']];
+        if ($alter > self::TICKET_DAUER) return [400, ['fehler' => 'Die Sitzung ist abgelaufen. Bitte den Link neu öffnen.']];
+        if (!self::powOk($ticket, (string)($d['zahl'] ?? ''), self::BITS)) return [400, ['fehler' => 'Die Sicherheitsprüfung ist fehlgeschlagen. Bitte erneut absenden.']];
+        $paket = $this->paketPruefen($d['paket'] ?? null, self::ANTWORT_MAX);
+        if ($paket === null) return [400, ['fehler' => 'Die Angaben sind unvollständig verschlüsselt.']];
+        $bremse = 'fl:' . $anschluss;
+        if (!$this->erlaubt($bremse, self::FESTE_STUNDE, 3600, $jetzt) || !$this->erlaubt($bremse, self::FESTE_TAG, 86400, $jetzt)) return [429, ['fehler' => 'Von hier kamen gerade sehr viele Fragebögen. Bitte später erneut.']];
+        $voll = $this->pdo->query('SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(paket)), 0) AS z FROM feste_antworten')->fetch();
+        if ((int)$voll['n'] >= self::FESTE_EINGANG_MAX || (int)$voll['z'] >= self::FESTE_EINGANG_ZEICHEN) return [503, ['fehler' => 'Das Absenden ist gerade nicht möglich. Bitte später erneut.']];
+        if (!$this->zaehlen('tk:' . substr($m[4], 0, 32), 1, self::TICKET_DAUER, $jetzt)) return [200, ['ok' => true]];             // doppelt gesendet: nur einmal annehmen
+        $this->merken($bremse, $jetzt);
+        $this->pdo->prepare('INSERT INTO feste_antworten (link, kennung, paket, zeit) VALUES (?, ?, ?, ?)')
+            ->execute([$f['id'], rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '='), (string)json_encode($paket), $jetzt]);
+        return [200, ['ok' => true]];
+    }
+
     public function aufraeumen(int $jetzt): void {
+        $this->pdo->prepare('DELETE FROM feste_antworten WHERE zeit < ?')->execute([$jetzt - self::AUFBEWAHREN]);
         $this->pdo->prepare('DELETE FROM einladungen WHERE eingegangen = 0 AND ablauf < ?')->execute([$jetzt]);
         $this->pdo->prepare('DELETE FROM antworten WHERE zeit < ?')->execute([$jetzt - self::AUFBEWAHREN]);
         $this->pdo->exec('DELETE FROM einladungen WHERE eingegangen > 0 AND id NOT IN (SELECT id FROM antworten)');
@@ -402,6 +510,11 @@ final class Briefkasten {
         if (!$e) return null;
         if ((int)$e['eingegangen'] === 0 && (int)$e['ablauf'] < $jetzt) return null;
         return $e;
+    }
+
+    /** Auftrag „Stimmen Ihre Daten?“ (nur am Tablet)? Der Inhalt sagt nur die Art, nie Angaben. */
+    private static function istDaten(array $e): bool {
+        return (json_decode((string)$e['inhalt'], true)['bogen']['daten'] ?? false) === true;
     }
 
     public function ticket(string $id, int $jetzt): string {
@@ -455,15 +568,16 @@ final class Briefkasten {
         $ticket = (string)($d['ticket'] ?? '');
         if (!preg_match('/^(\d{9,11})\.([A-Za-z0-9_-]{22})\.([0-9a-f]{64})$/D', $ticket, $m) || $m[2] !== $id
             || !hash_equals(hash_hmac('sha256', $m[1] . '.' . $m[2], (string)$this->config['ticket']), $m[3])) return [400, ['fehler' => 'Die Sitzung ist ungültig. Bitte den Link neu öffnen.']];
+        // Zuerst, ob es sie noch gibt: Wer eine zurückgezogene Seite absendet, soll nicht lesen, er sei zu schnell gewesen.
+        $e = $this->einladung($id, $jetzt);
+        if ($e === null) return [404, ['fehler' => 'Dieser Link ist abgelaufen. Bitte wenden Sie sich an Ihre Praxis.']];
+        if ((int)$e['eingegangen'] > 0) return [410, ['fehler' => 'Dieser Fragebogen wurde bereits an die Praxis geschickt.']];
         $alter = $jetzt - (int)$m[1];
-        if ($alter < self::MINDEST) return [400, ['fehler' => 'Bitte etwas langsamer – erneut auf „Absenden“ tippen.']];
+        if ($alter < self::DATEN_MINDEST || $alter < self::MINDEST && !self::istDaten($e)) return [400, ['fehler' => 'Bitte etwas langsamer – erneut auf „Absenden“ tippen.']];
         if ($alter > self::TICKET_DAUER) return [400, ['fehler' => 'Die Sitzung ist abgelaufen. Bitte den Link neu öffnen; Ihre Angaben bleiben auf dieser Seite erhalten.']];
         if (!self::powOk($ticket, (string)($d['zahl'] ?? ''), self::BITS)) return [400, ['fehler' => 'Die Sicherheitsprüfung ist fehlgeschlagen. Bitte erneut absenden.']];
         $paket = $this->paketPruefen($d['paket'] ?? null, self::ANTWORT_MAX);
         if ($paket === null) return [400, ['fehler' => 'Die Angaben sind unvollständig verschlüsselt.']];
-        $e = $this->einladung($id, $jetzt);
-        if ($e === null) return [404, ['fehler' => 'Dieser Link ist abgelaufen. Bitte wenden Sie sich an Ihre Praxis.']];
-        if ((int)$e['eingegangen'] > 0) return [410, ['fehler' => 'Dieser Fragebogen wurde bereits an die Praxis geschickt.']];
         $this->pdo->beginTransaction();
         $this->pdo->prepare('INSERT OR REPLACE INTO antworten (id, paket, zeit) VALUES (?, ?, ?)')
             ->execute([$id, (string)json_encode($paket), $jetzt]);

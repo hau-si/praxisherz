@@ -241,7 +241,7 @@ final class Vertretungsanfrage {
             if ($a['stand'] !== 'wartet' || (int)$a['seit'] < time() - self::AUFTRAG_TAGE * 86400) continue;
             $out[] = array_intersect_key($a, array_flip(['kennung', 'email', 'name', 'von', 'betreff', 'text', 'text_online', 'urlaube'])) + ['praxis' => $a['name']];
         }
-        return array_slice($out, 0, 8);   // das Paket ist auf 60 000 Zeichen begrenzt
+        return array_slice($out, 0, 8);   // das Paket ist auf 450 000 Zeichen begrenzt
     }
 
     /**

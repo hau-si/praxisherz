@@ -7,6 +7,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'kienzlefon'))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from kienzlefon.cli import agi_main  # noqa: E402
+import kzf_anpassung  # noqa: E402
+
+try:
+    kzf_anpassung.annahme_sichern()        # aufnehmen, auch wenn die Umwandlung gestört ist
+except Exception:  # noqa: BLE001 – dann wie bisher
+    pass
 
 
 def einfach() -> int | None:

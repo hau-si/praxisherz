@@ -17,21 +17,47 @@ final class PatientenKarte {
         return $e ? $this->beschreiben($e) : null;
     }
 
-    /** Schritt an der Karte ausführen: widerrufen | muendlich | anfordern | anfordern-zurueck | rechnung-post | rechnung-zurueck. Liefert Meldung und neuen Stand. */
-    public function aktion(array $in, string $wer): array {
+    /** Übersicht des Patienten (Seite der Basis, PatientenSeite::uebersicht): Dort steht der Eintrag über seine Kennung fest. */
+    public function standVon(int $rid, array $patient = []): ?array {
+        $e = $this->darf ? Verzeichnis::eintrag($rid) : null;
+        return $e && $e['art'] === 'patient' && self::passt($e, $patient) ? $this->beschreiben($e) : null;
+    }
+
+    /** Zeigt die Kennung noch auf den Patienten, den die Seite nennt? Ohne Angaben (Patient ohne Nummer und Geburtsdatum) zählt nur die Kennung. */
+    private static function passt(array $e, array $patient): bool {
+        $a = Verzeichnis::angaben($patient);
+        return implode('', $a) === '' || Verzeichnis::dieselbePerson($a, ['geburtsdatum' => $e['geburt']] + $e);
+    }
+
+    /** Schritt an der Karte ausführen: notiz (text, sendung) | notiz-weg (kennung) | widerrufen | muendlich (je mit „fuer“ = email | sms | erinnerung) | privat | privat-weg | anfordern | anfordern-zurueck | rechnung-post | rechnung-zurueck. Liefert Meldung und neuen Stand. */
+    public function aktion(array $in, string $wer, int $rid = 0): array {
         if (!$this->darf) throw new \InvalidArgumentException('Dafür fehlt das Recht auf das Verzeichnis (Praxis → Benutzer und Gruppen).');
-        $e = Verzeichnis::sicher(is_array($in['patient'] ?? null) ? $in['patient'] : []);
-        if (!$e) throw new \InvalidArgumentException('Der Patient steht nicht eindeutig im Verzeichnis.');
+        $patient = is_array($in['patient'] ?? null) ? $in['patient'] : [];
+        $e = $rid > 0 ? Verzeichnis::eintrag($rid) : Verzeichnis::sicher($patient);
+        if ($rid > 0 && (!$e || $e['art'] !== 'patient' || !self::passt($e, $patient))) throw new \InvalidArgumentException('Dieser Patient wurde inzwischen geändert oder gelöscht. Bitte die Seite neu laden.');
+        if (!$e || $e['art'] !== 'patient') throw new \InvalidArgumentException('Der Patient steht nicht eindeutig im Verzeichnis.');
         $rid = (int)$e['rid'];
+        $fuer = is_string($in['fuer'] ?? null) && $in['fuer'] !== '' ? $in['fuer'] : 'email';
         switch ($in['aktion']) {
+            case 'notiz':
+                $nid = Verzeichnis::notizSpeichern($rid, is_string($in['text'] ?? null) ? $in['text'] : '', $wer, is_string($in['sendung'] ?? null) ? $in['sendung'] : '');
+                $s = Verzeichnis::rueckSekunden();
+                return ['meldung' => 'Notiz gespeichert.', 'rueckgaengig' => $s > 0 ? ['aktion' => 'notiz-weg', 'kennung' => (string)$nid, 'sekunden' => $s] : null, 'verzeichnis' => $this->beschreiben($e)];
+            case 'notiz-weg':
+                $text = Verzeichnis::notizEntfernen($rid, is_scalar($in['kennung'] ?? null) ? (int)$in['kennung'] : 0, $wer) ? 'Notiz entfernt.' : 'Die Notiz war schon entfernt.';
+                break;
             case 'widerrufen':
-                Verzeichnis::einwilligungSetzen($rid, 'nein', 'hand', $wer);
-                $text = 'Widerruf vermerkt: E-Mails gehen nicht mehr ohne Rückfrage.';
+                Verzeichnis::einwilligungSetzen($rid, 'nein', 'hand', $wer, null, $fuer);
+                $text = match ($fuer) { 'sms' => 'Vermerkt: Der Patient möchte keine SMS.', 'erinnerung' => 'Vermerkt: Der Patient möchte keine Erinnerungen.', default => 'Widerruf vermerkt: E-Mails gehen nicht mehr ohne Rückfrage.' };
                 break;
             case 'muendlich':
-                if (Verzeichnis::ohneRueckfrage($e)) throw new \InvalidArgumentException('Der Patient hat schon schriftlich eingewilligt.');
-                Verzeichnis::einwilligungSetzen($rid, 'ja', 'muendlich', $wer);
-                $text = 'Mündliche Zustimmung vermerkt. Vor jedem Versand kommt weiter eine Rückfrage.';
+                Verzeichnis::einwilligungSetzen($rid, 'ja', 'muendlich', $wer, null, $fuer);
+                $text = 'Mündliche Zustimmung vermerkt.' . ($fuer === 'email' ? ' Vor jedem Versand kommt weiter eine Rückfrage.' : '');
+                break;
+            case 'privat':
+            case 'privat-weg':
+                Verzeichnis::versicherungSetzen($rid, $in['aktion'] === 'privat' ? 'privat' : '', $wer);
+                $text = $in['aktion'] === 'privat' ? 'Als „Privat“ markiert.' : 'Marke „Privat“ entfernt.';
                 break;
             case 'anfordern':
                 if (!$this->fragebogen) throw new \InvalidArgumentException('Das Modul Fragebogen ist nicht eingerichtet.');
@@ -84,8 +110,12 @@ final class PatientenKarte {
             $wunsch === 'mail' && !$schriftlich => ['Rechnung per E-Mail: Einwilligung fehlt', 'warn', 'Schriftliche Einwilligung fehlt'],
             default => ['Rechnung per ' . Verzeichnis::RECHNUNG[$wunsch], 'ok', ''],
         };
+        $alle = Verzeichnis::einwilligungen($e);
         return [
-            'link' => PatientenSeite::PFAD . '?id=' . (int)$e['rid'],
+            'privat' => (string)$e['versicherung'] === 'privat', 'geprueft' => self::geprueft($e),
+            'sms' => self::kurz($alle['sms'], 'SMS'), 'erinnerung' => self::kurz($alle['erinnerung'], 'Erinnerungen'),
+            'link' => PatientenSeite::PFAD . '?id=' . (int)$e['rid'], 'uebersicht' => PatientenSeite::uebersichtAdresse((int)$e['rid']),
+            'notizen' => array_map(static fn(array $n): array => ['id' => (int)$n['nid'], 'text' => (string)$n['text'], 'wer' => (string)$n['wer'], 'wann' => date('d.m.Y', (int)$n['zeit'])], Verzeichnis::notizen((int)$e['rid'])),
             'mail' => ['marke' => $marke, 'kurz' => $schriftlich ? 'E-Mail' : $marke, 'stufe' => $stufe, 'text' => $text . ($grund !== '' ? ' – letzter Versuch: ' . $grund : ''),
                 'seit' => $schriftlich || $ein !== '' ? $tag((int)$e['einw_zeit']) : ($angefragt > 0 ? $tag($angefragt) : ''), 'quelle' => $ein !== '' && $ein !== 'geschickt' ? $quelle : '',
                 'wer' => $ein !== '' && !$schriftlich ? (string)$e['einw_wer'] : '',
@@ -94,5 +124,37 @@ final class PatientenKarte {
             'rechnung' => ['marke' => $rMarke, 'kurz' => $wunsch !== '' ? 'Rechnungsweg' : $rMarke, 'stand' => $wunsch !== '' ? Verzeichnis::RECHNUNG[$wunsch] : '', 'zurueck' => $vorher ? Verzeichnis::RECHNUNG[$vorher[0]] : '', 'stufe' => $rStufe, 'text' => $rText, 'seit' => $wunsch !== '' ? $tag((int)$wz) : '', 'quelle' => $wunsch !== '' ? $wq : '',
                 'post' => $wunsch === 'mail', 'anfragen' => $anfragen && ($wunsch === '' || $wunsch === 'mail')],
         ];
+    }
+
+    /** Einwilligung in SMS bzw. Erinnerungen für Zeile und Tafel der Karte (gleiche Felder wie „mail“, ohne „anfragen“). */
+    private static function kurz(array $a, string $was): array {
+        $quelle = Verzeichnis::EINW_QUELLE[$a['quelle']] ?? '';
+        $ja = $a['stand'] === 'ja' && $quelle !== '';
+        [$marke, $stufe, $text] = match (true) {
+            $a['schriftlich'] => [$was . ' erlaubt', 'ok', 'Schriftlich'],
+            $ja => [$was . ' erlaubt', 'ok', 'Nur mündlich'],
+            $a['stand'] === 'nein' => ['Keine ' . $was, 'err', 'Abgelehnt oder widerrufen'],
+            default => [$was . ' offen', 'warn', 'Noch nicht gefragt'],
+        };
+        $fest = $ja || $a['stand'] === 'nein';
+        return ['marke' => $marke, 'kurz' => $marke, 'stufe' => $stufe, 'text' => $text, 'seit' => $fest && $a['zeit'] > 0 ? date('d.m.Y', $a['zeit']) : '', 'quelle' => $fest ? $quelle : '',
+            'wer' => $fest && !$a['schriftlich'] ? $a['wer'] : '', 'widerrufen' => $a['stand'] !== 'nein', 'muendlich' => !$ja];
+    }
+
+    /** Wann der Patient seine Daten zuletzt bestätigt hat: stufe ok | warn (fällig) | '' (nie geprüft und Erinnerung aus), marke, zeit, nie. */
+    public static function geprueft(array $e, ?int $jetzt = null): array {
+        $jetzt ??= time();
+        $z = (int)$e['geprueft'];
+        $faellig = Verzeichnis::pruefungFaellig($e, $jetzt);
+        if ($z <= 0) return ['stufe' => $faellig ? 'warn' : '', 'marke' => $faellig ? 'Daten nie geprüft' : '', 'zeit' => 0, 'nie' => true];
+        $d = (new \DateTimeImmutable('@' . $z))->diff(new \DateTimeImmutable('@' . $jetzt));
+        $m = $d->y * 12 + $d->m;
+        $wann = match (true) {
+            $faellig && $m >= 24 => 'vor ' . $d->y . ' Jahren',
+            $faellig && $m > 0 => 'vor ' . $m . ($m === 1 ? ' Monat' : ' Monaten'),
+            date('Y-m-d', $z) === date('Y-m-d', $jetzt) => 'heute ' . date('H:i', $z),
+            default => date('d.m.Y', $z),
+        };
+        return ['stufe' => $faellig ? 'warn' : 'ok', 'marke' => 'Daten geprüft ' . $wann, 'zeit' => $z, 'nie' => false];
     }
 }

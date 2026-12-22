@@ -98,7 +98,7 @@ class EinstSymbole(unittest.TestCase):
         text = (WURZEL / 'modules/telefon/src/Ansicht.php').read_text(encoding='utf-8')
         block = text.split('public const BEREICHE = [', 1)[1].split('\n    ];', 1)[0]
         punkte = re.findall(r"\['([a-z]+)', '([^']+)', '([a-z-]+)', \[\[", block)
-        self.assertEqual(len(punkte), 11)
+        self.assertEqual(len(punkte), 12)
         symbole = [s for _, _, s in punkte]
         self.assertEqual(len(symbole), len(set(symbole)), 'Ein Symbol steht für zwei Bereiche')
         for kennung, titel, symbol in punkte:

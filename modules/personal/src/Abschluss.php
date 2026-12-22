@@ -166,6 +166,8 @@ final class Abschluss {
             foreach ($t['eintraege'] as $e) {
                 if ($e['geht'] === 0) continue;
                 $tag0 = date('Y-m-d', $e['kommt']);
+                // Tagesdienst an einem gewöhnlichen Werktag zwischen 6 und 20 Uhr: nichts zu zählen.
+                if ((int)date('G', $e['kommt']) >= 6 && $e['geht'] <= (int)strtotime($tag0 . ' 20:00:00') && (int)date('N', $e['kommt']) !== 7 && !Urlaub::feiertag($tag0)) continue;
                 $mitternacht = (int)strtotime(Zeiten::plus($tag0, 1) . ' 00:00:00');   // nach der Uhr, nicht nach Minuten seit Mitternacht: stimmt auch in der Nacht der Zeitumstellung
                 $art = [];
                 foreach ([$tag0, Zeiten::plus($tag0, 1)] as $i => $d) $art[$i] = Urlaub::feiertag($d) ? 'feiertag' : ((int)date('N', (int)strtotime($d . ' 12:00:00')) === 7 ? 'sonntag' : '');

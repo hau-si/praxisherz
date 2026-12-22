@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Praxisherz-Hinweise
  * Description: Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage an: als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle des Kurzcodes [praxisherz_hinweise].
- * Version: 0.12.0
+ * Version: 0.13.0
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Praxisherz
@@ -38,7 +38,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('PRAXISHERZ_HINWEISE_VERSION', '0.12.0');
+define('PRAXISHERZ_HINWEISE_VERSION', '0.13.0');
 /** Dateien des Plugins: nur diese ersetzt die automatische Aktualisierung (ab 0.5.0). */
 define('PRAXISHERZ_HINWEISE_DATEIEN', ['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt']);
 define('PRAXISHERZ_HINWEISE_ARTEN', ['vertretung', 'impfstoff', 'oeffnungszeiten', 'frei']);
@@ -117,6 +117,12 @@ define('PRAXISHERZ_TEXTE', [
     'ur_leer' => ['Derzeit ist kein Urlaub geplant.', 200, 0],
     'st_titel' => ['Offene Stellen', 80, 1],
     'st_leer' => ['Zurzeit sind keine Stellen ausgeschrieben. Initiativbewerbungen sind willkommen.', 300, 0],
+    'le_titel' => ['Lehrpraxis', 80, 1],
+    'le_text' => ['Studierende sind bei uns herzlich willkommen.', 300, 1],
+    'le_leer' => ['Zurzeit bieten wir keine Lehrplätze an.', 300, 0],
+    'le_woche' => ['nächste freie Woche ab {datum}', 80, 0],
+    'le_anfrage' => ['auf Anfrage', 60, 0],
+    'le_alle' => ['Zur Übersicht', 60, 0],
     'st_aufgaben' => ['Ihre Aufgaben', 60, 0],
     'st_profil' => ['Ihr Profil', 60, 0],
     'st_bieten' => ['Wir bieten', 60, 0],
@@ -128,6 +134,33 @@ define('PRAXISHERZ_TEXTE', [
     'bw_hinweis' => ['Ihre Bewerbung wird in Ihrem Browser verschlüsselt; nur die Praxis kann sie lesen.', 300, 1],
     'bw_fertig' => ['Vielen Dank!', 80, 0],
     'bw_fertig_text' => ['Ihre Bewerbung ist bei uns angekommen. Wir melden uns bei Ihnen.', 300, 1],
+    'bw_vorname' => ['Vorname', 60, 0],
+    'bw_nachname' => ['Nachname', 60, 0],
+    'bw_email' => ['E-Mail', 60, 0],
+    'bw_telefon' => ['Telefon', 60, 0],
+    'bw_handy' => ['Handynummer', 60, 0],
+    'bw_uni' => ['Universität', 60, 0],
+    'bw_semester' => ['Semester', 60, 0],
+    'bw_adresse' => ['Anschrift', 60, 0],
+    'bw_famulatur' => ['Die wievielte Famulatur ist es?', 100, 0],
+    'bw_wochen' => ['Wann möchten Sie kommen? (nur freie Wochen)', 100, 0],
+    'bw_mehr' => ['Weitere Wochen', 60, 0],
+    'bw_zeitraum' => ['Wann möchten Sie kommen?', 100, 0],
+    'bw_fach' => ['Fachgebiet', 60, 0],
+    'bw_monate' => ['Wie viele Monate Weiterbildung haben Sie schon?', 100, 0],
+    'bw_ab' => ['Ab wann?', 60, 0],
+    'bw_umfang' => ['Umfang', 60, 0],
+    'bw_ziele' => ['Ihre persönlichen Ziele', 100, 0],
+    'bw_nachricht' => ['Ihre Nachricht', 100, 0],
+    'bw_dateien' => ['Lebenslauf und Zeugnisse', 100, 0],
+    'bw_unterlagen' => ['Unterlagen', 100, 0],
+    'bw_freiwillig' => ['(freiwillig)', 30, 1],
+    'le_einwilligung' => ['Ich bin einverstanden, dass die Praxis meine Angaben und Unterlagen für diese Bewerbung und die Planung des Lehrplatzes verarbeitet.', 800, 2],
+    'le_fertig_text' => ['Ihre Bewerbung ist bei uns angekommen. Wir prüfen den Zeitraum und melden uns bei Ihnen.', 300, 1],
+    'bw_link' => ['Bitte ohne Internetadressen.', 150, 0],
+    'bw_woche_fehlt' => ['Bitte mindestens eine Woche wählen.', 150, 0],
+    'bw_woche_viele' => ['Bitte höchstens {zahl} Wochen wählen.', 150, 0],
+    'bw_datei_link' => ['Bitte die Datei umbenennen, der Name sieht wie eine Internetadresse aus:', 150, 0],
     'bw_fehler' => ['Die Bewerbung ließ sich nicht senden. Bitte erneut versuchen.', 300, 0],
     'bw_voll' => ['Zurzeit sind keine Bewerbungen über die Homepage möglich. Bitte schicken Sie sie per E-Mail.', 300, 0],
     'bw_viele' => ['Von diesem Anschluss kamen heute schon mehrere Bewerbungen. Bitte schicken Sie weitere per E-Mail.', 300, 0],
@@ -230,6 +263,16 @@ function praxisherz_hinweise_datum($w): string {
     return is_string($w) && preg_match('/^20[0-9]{2}-[01][0-9]-[0-3][0-9]$/D', $w) ? $w : '';
 }
 
+/** Zeilen zum Bereitschaftsdienst (ab 0.13.0): höchstens 40 (ein Dienstplan nach Datum hat viele), je reiner Text einer Zeile. */
+function praxisherz_hinweise_zeilen($l): array {
+    $o = [];
+    foreach (is_array($l) ? array_slice($l, 0, 40) : [] as $z) {
+        $z = trim((string)preg_replace('/\s+/u', ' ', praxisherz_hinweise_text($z, 800)));
+        if ($z !== '') $o[] = $z;
+    }
+    return $o;
+}
+
 /** Empfangene Liste säubern (nur bekannte Felder, Längen begrenzt); null bei falschem Aufbau. */
 function praxisherz_hinweise_bereinigen($daten): ?array {
     if (!is_array($daten) || ($daten['format'] ?? null) !== 1 || !is_array($daten['hinweise'] ?? null)) return null;
@@ -245,7 +288,8 @@ function praxisherz_hinweise_bereinigen($daten): ?array {
             if ($p !== '') $punkte[] = $p;
         }
         $out[] = ['id' => $h['id'], 'art' => $h['art'], 'titel' => praxisherz_hinweise_text($h['titel'] ?? '', 200), 'kurz' => praxisherz_hinweise_text($h['kurz'] ?? '', 600),
-            'text' => praxisherz_hinweise_text($h['text'] ?? '', 1000), 'punkte' => $punkte, 'liste' => praxisherz_hinweise_text($h['liste'] ?? '', 60), 'von' => praxisherz_hinweise_datum($h['von'] ?? ''),
+            'text' => praxisherz_hinweise_text($h['text'] ?? '', 1000), 'punkte' => $punkte, 'liste' => praxisherz_hinweise_text($h['liste'] ?? '', 60),
+            'bereitschaft' => praxisherz_hinweise_zeilen($h['bereitschaft'] ?? null), 'von' => praxisherz_hinweise_datum($h['von'] ?? ''),
             'bis' => praxisherz_hinweise_datum($h['bis'] ?? ''), 'orte' => $orte,
             'farbe' => in_array($h['farbe'] ?? '', PRAXISHERZ_HINWEISE_FARBEN, true) ? $h['farbe'] : PRAXISHERZ_HINWEISE_FARBE_ZUR_ART[$h['art']],
             'symbol' => is_string($h['symbol'] ?? null) && array_key_exists($h['symbol'], PRAXISHERZ_HINWEISE_SYMBOLE) ? $h['symbol'] : PRAXISHERZ_HINWEISE_SYMBOL_ZUR_ART[$h['art']]];
@@ -359,7 +403,7 @@ function praxisherz_urlaube_bereinigen($d): array {
             $name = is_array($p) ? praxisherz_hinweise_text($p['name'] ?? '', 120) : '';
             if ($name !== '') $praxen[] = ['name' => $name, 'telefon' => praxisherz_hinweise_text($p['telefon'] ?? '', 40)];
         }
-        $o[] = ['von' => $von, 'bis' => $bis, 'titel' => praxisherz_hinweise_text($u['titel'] ?? '', 80), 'vertretung' => $praxen];
+        $o[] = ['von' => $von, 'bis' => $bis, 'titel' => praxisherz_hinweise_text($u['titel'] ?? '', 80), 'vertretung' => $praxen, 'bereitschaft' => praxisherz_hinweise_zeilen($u['bereitschaft'] ?? null)];
     }
     return $o;
 }
@@ -378,6 +422,8 @@ function praxisherz_urlaube_liste(array $urlaube, int $monate, string $titel, bo
             foreach ($u['vertretung'] as $p) $namen[] = esc_html($p['name']) . ($p['telefon'] !== '' ? ', Tel. ' . esc_html($p['telefon']) : '');
             $zeilen .= '<br><span class="ph-ur-vertretung">' . esc_html(praxisherz_text('ur_vertretung')) . ' ' . implode('; ', $namen) . '</span>';
         }
+        // Bereitschaftsdienst an Wochenenden und Feiertagen (fehlt in Daten, die vor 0.13.0 gespeichert wurden)
+        if ($vertretung) foreach ($u['bereitschaft'] ?? [] as $z) $zeilen .= '<br><span class="ph-ur-vertretung">' . esc_html($z) . '</span>';
         $zeilen .= '</li>';
     }
     $kopf = $titel !== '' ? '<h3 class="ph-ur-titel">' . esc_html($titel) . '</h3>' : '';
@@ -478,8 +524,11 @@ function praxisherz_hinweise_html(array $h, string $ort, ?string $heute = null):
     $liste = $h['punkte'] ? ($titel !== '' ? '<p class="ph-liste">' . esc_html($titel) . '</p>' : '') . '<ul class="ph-punkte"><li>' . implode('</li><li>', array_map('esc_html', $h['punkte'])) . '</li></ul>' : '';
     $text = $h['text'] !== '' ? '<p class="ph-text">' . nl2br(esc_html($h['text'])) . '</p>' : '';
     $inhalt .= $titel !== '' ? $text . $liste : $liste . $text;
+    // Ab 0.13.0: Bereitschaftsdienst an Wochenenden und Feiertagen als eigener Punkt (fehlt in älteren gespeicherten Daten).
+    $dienst = is_array($h['bereitschaft'] ?? null) ? $h['bereitschaft'] : [];
+    if ($dienst) $inhalt .= '<p class="ph-liste">' . esc_html(praxisherz_text('oe_dienst')) . ':</p><ul class="ph-punkte"><li>' . implode('</li><li>', array_map('esc_html', $dienst)) . '</li></ul>';
     if ($ort === 'fenster') {
-        $stand = substr(md5($h['kurz'] . $h['text'] . $titel . implode('|', $h['punkte'])), 0, 8);
+        $stand = substr(md5($h['kurz'] . $h['text'] . $titel . implode('|', $h['punkte']) . implode('|', $dienst)), 0, 8);
         return '<div' . $attr . ' data-stand="' . $stand . '" role="dialog" aria-modal="true" aria-labelledby="ph-titel-fenster-' . esc_attr($h['id']) . '">'
             . '<div class="ph-fenster-box"><button type="button" class="ph-zu" aria-label="Schließen">&times;</button>' . $inhalt . '</div></div>';
     }
@@ -637,7 +686,7 @@ function praxisherz_hinweise_seite(): void {
     $anfrage = praxisherz_anfrage_einstellungen();
     echo '<p>Online-Anfrage: ' . ($anfrage ? 'eingeschaltet, noch nicht abgeholt: ' . (int)praxisherz_anfragen_zahl() . ' (nur verschlüsselt gespeichert)' : 'ausgeschaltet') . '.</p>'
         . '<h2>Texte und Einstellungen</h2><p>Mitteilungen, Texte, Knöpfe, Online-Anfrage und der Platz des Kastens auf der Startseite werden in Praxisherz eingestellt: <strong>Homepage → Einstellungen</strong>.</p>'
-        . '<p>Kurzcodes für Seiten und Widgets: <code>' . implode('</code> <code>', ['[praxisherz_hinweise]', '[praxisherz_oeffnungszeiten]', '[praxisherz_urlaube]', '[praxisherz_anfrage]', '[praxisherz_bewertung]', '[praxisherz_stellen]']) . '</code></p>';
+        . '<p>Kurzcodes für Seiten und Widgets: <code>' . implode('</code> <code>', ['[praxisherz_hinweise]', '[praxisherz_oeffnungszeiten]', '[praxisherz_urlaube]', '[praxisherz_anfrage]', '[praxisherz_bewertung]', '[praxisherz_stellen]', '[praxisherz_lehrpraxis]']) . '</code></p>';
     echo '</div>';
 }
 
@@ -1047,7 +1096,8 @@ function praxisherz_anfrage_knopf(): string {
 
 // ---- Stellen und Bewerbungen (ab 0.11.0) ----------------------------------------------------------------------------------
 // Offene Stellen schickt der Praxisserver mit (Schlüssel „stellen“); Kurzcode [praxisherz_stellen] zeigt die Liste, je Stelle eine
-// Ansicht (?ph_stelle=<Nummer>) mit maschinenlesbaren Angaben für die Jobsuche (schema.org JobPosting) und ein Bewerbungsformular. Der
+// Ansicht (?ph_stelle=<Nummer>) mit maschinenlesbaren Angaben für die Jobsuche (schema.org JobPosting) und ein Bewerbungsformular; darunter
+// die Lehrpraxis (Blockpraktikum, Famulatur, PJ; ?ph_platz=<Art>, ohne Jobsuche), auch allein mit [praxisherz_lehrpraxis]. Der
 // Browser verschlüsselt die PDFs mit einem zufälligen Schlüssel, Angaben und diesen Schlüssel mit dem öffentlichen Schlüssel des
 // Praxisservers; hochgeladen wird in Teilen zu höchstens 1 MB. Das Plugin speichert nur Geheimtext (eigene Zeilen der Optionstabelle),
 // bis der Praxisserver abholt: unvollständige nach einer Stunde, alles nach 14 Tagen gelöscht.
@@ -1061,9 +1111,14 @@ define('PRAXISHERZ_BEWERBUNG_EINTRAG', 'praxisherz_bwe_');   // + 16 Hex; Wert: 
 define('PRAXISHERZ_BEWERBUNG_STUECK', 'praxisherz_bwt_');    // + Kennung _ Datei _ Teil; Wert: Zeit, „:“, Base64
 define('PRAXISHERZ_BEWERBUNG_FERTIG', 'praxisherz_bwf_');    // + Kennung; Wert: Zeit
 define('PRAXISHERZ_STELLEN_ZEIT', ['FULL_TIME', 'PART_TIME']);
+define('PRAXISHERZ_STELLEN_ARTEN', ['mfa', 'wba', 'arzt', 'azubi', 'sonst']);
+define('PRAXISHERZ_LEHRE_ARTEN', ['block', 'famulatur', 'pj']);
+define('PRAXISHERZ_LEHRE_WAHL', ['block' => 2, 'famulatur' => 6]);   // höchstens so viele Wochen je Bewerbung (gleich Lehrpraxis::MAX_WUNSCH)
+define('PRAXISHERZ_LEHRE_WOCHEN', 60);               // höchstens so viele freie Wochen (gleich Bewerbungen::MAX_WOCHEN)
 
 function praxisherz_stellen_bereinigen($d): ?array {
     if (!is_array($d) || !is_string($d['schluessel'] ?? null) || strlen($d['schluessel']) > 2200 || !is_array($d['stellen'] ?? null)) return null;
+    $knopf = function ($s) { $k = trim(praxisherz_hinweise_text($s['knopf'] ?? '', 40)); return $k !== '' ? $k : 'Bewerbung schicken'; };
     $der = base64_decode($d['schluessel'], true);
     $p256 = $der !== false && strlen($der) === 91 && strpos(bin2hex($der), PRAXISHERZ_ANFRAGE_SPKI) === 0;
     $hybrid = $der !== false && strlen($der) === 1220 && strncmp($der, 'PHQ1', 4) === 0;
@@ -1079,22 +1134,39 @@ function praxisherz_stellen_bereinigen($d): ?array {
         $titel = trim(praxisherz_hinweise_text($s['titel'] ?? '', 100));
         if ($titel === '') continue;
         $zeit = array_values(array_intersect(PRAXISHERZ_STELLEN_ZEIT, is_array($s['arbeitszeit'] ?? null) ? $s['arbeitszeit'] : []));
-        $stellen[] = ['id' => $s['id'], 'titel' => $titel, 'umfang' => praxisherz_hinweise_text($s['umfang'] ?? '', 30), 'arbeitszeit' => $zeit ?: ['FULL_TIME'],
+        $art = in_array($s['art'] ?? '', PRAXISHERZ_STELLEN_ARTEN, true) ? $s['art'] : 'sonst';
+        $stellen[] = ['id' => $s['id'], 'titel' => $titel, 'art' => $art, 'knopf' => $knopf($s), 'umfang' => praxisherz_hinweise_text($s['umfang'] ?? '', 30), 'arbeitszeit' => $zeit ?: ['FULL_TIME'],
             'stunden' => praxisherz_hinweise_text($s['stunden'] ?? '', 40), 'beginn' => praxisherz_hinweise_datum($s['beginn'] ?? ''), 'bis' => praxisherz_hinweise_datum($s['bis'] ?? ''),
             'seit' => praxisherz_hinweise_datum($s['seit'] ?? ''), 'text' => praxisherz_hinweise_text($s['text'] ?? '', 3000), 'aufgaben' => $punkte($s['aufgaben'] ?? null),
             'profil' => $punkte($s['profil'] ?? null), 'bieten' => $punkte($s['bieten'] ?? null), 'kontakt' => praxisherz_hinweise_text($s['kontakt'] ?? '', 150)];
     }
-    if (!$stellen) return null;
+    // Lehrplätze (ohne Angaben für die Jobsuche) und freie Wochen: nur Montage, nie belegte Zeiten
+    $l = is_array($d['lehre'] ?? null) ? $d['lehre'] : [];
+    $plaetze = [];
+    foreach (array_slice(is_array($l['plaetze'] ?? null) ? $l['plaetze'] : [], 0, 3) as $x) {
+        $titel = is_array($x) ? trim(praxisherz_hinweise_text($x['titel'] ?? '', 60)) : '';
+        if ($titel === '' || !in_array($x['art'] ?? '', PRAXISHERZ_LEHRE_ARTEN, true) || isset($plaetze[$x['art']])) continue;
+        $plaetze[$x['art']] = ['art' => $x['art'], 'titel' => $titel, 'text' => praxisherz_hinweise_text($x['text'] ?? '', 3000), 'knopf' => $knopf($x), 'zeitraum' => ($x['zeitraum'] ?? '') === 'wochen' ? 'wochen' : 'text'];
+    }
+    $wochen = [];
+    foreach (array_slice(is_array($l['wochen'] ?? null) ? $l['wochen'] : [], 0, PRAXISHERZ_LEHRE_WOCHEN) as $w) {
+        if (($w = praxisherz_hinweise_datum($w)) !== '' && gmdate('N Y-m-d', (int)strtotime($w . ' 12:00:00 UTC')) === '1 ' . $w) $wochen[$w] = $w;
+    }
+    sort($wochen);
+    if (!$stellen && !$plaetze) return null;
     $p = is_array($d['praxis'] ?? null) ? $d['praxis'] : [];
     $praxis = [];
     foreach (['name' => 150, 'strasse' => 150, 'plz' => 5, 'ort' => 120] as $k => $max) $praxis[$k] = trim(praxisherz_hinweise_text($p[$k] ?? '', $max));
     if (!preg_match('/^[0-9]{5}$/D', $praxis['plz'])) $praxis['plz'] = '';
-    return ['schluessel' => base64_encode($der), 'stellen' => $stellen, 'praxis' => $praxis];
+    return ['schluessel' => base64_encode($der), 'stellen' => $stellen, 'lehre' => ['plaetze' => array_values($plaetze), 'wochen' => $wochen], 'praxis' => $praxis];
 }
 
 function praxisherz_stellen_einstellungen(): ?array {
     $s = get_option('praxisherz_stellen', null);
-    return is_array($s) && !empty($s['schluessel']) && !empty($s['stellen']) ? $s : null;
+    if (!is_array($s) || empty($s['schluessel']) || (empty($s['stellen']) && empty($s['lehre']['plaetze']))) return null;
+    // Die gespeicherten Stellen können von einem Plugin stammen, das Art und Knopf noch nicht kannte (bis zur nächsten Übertragung).
+    foreach ($s['stellen'] as &$x) $x += ['art' => 'sonst', 'knopf' => 'Bewerbung schicken'];
+    return $s;
 }
 
 /** Offen = nicht über das Datum „ausgeschrieben bis“ hinaus (geprüft beim Anzeigen, die Liste kann älter sein). */
@@ -1102,6 +1174,19 @@ function praxisherz_stellen_offen(?string $heute = null): array {
     $s = praxisherz_stellen_einstellungen();
     $heute = $heute ?? praxisherz_hinweise_heute();
     return $s ? array_values(array_filter($s['stellen'], function ($x) use ($heute) { return $x['bis'] === '' || $x['bis'] >= $heute; })) : [];
+}
+
+/** Freie Wochen (Montage), die noch bevorstehen; geprüft beim Anzeigen, die Liste kann älter sein. */
+function praxisherz_lehre_wochen(?string $heute = null): array {
+    $s = praxisherz_stellen_einstellungen();
+    $heute = $heute ?? praxisherz_hinweise_heute();
+    return $s ? array_values(array_filter($s['lehre']['wochen'] ?? [], function ($w) use ($heute) { return $w > $heute; })) : [];
+}
+
+/** Zeile unter einem Lehrplatz: nächste freie Woche oder „auf Anfrage“. */
+function praxisherz_lehre_kurz(array $x, array $wochen): string {
+    if ($x['zeitraum'] !== 'wochen' || !$wochen) return praxisherz_text('le_anfrage');
+    return str_replace('{datum}', wp_date('d.m.Y', strtotime($wochen[0] . ' 12:00:00')), praxisherz_text('le_woche'));
 }
 
 /** Text der Stelle als HTML (Einleitung, Listen). */
@@ -1117,9 +1202,8 @@ function praxisherz_stelle_inhalt(array $s): string {
 }
 
 function praxisherz_stelle_kurz(array $s): string {
-    $t = $s['umfang'] . ($s['stunden'] !== '' ? ', ' . $s['stunden'] : '');
-    $t .= $s['beginn'] !== '' ? ' · ab ' . wp_date('d.m.Y', strtotime($s['beginn'] . ' 12:00:00')) : ' · ab sofort';
-    return $t;
+    $t = implode(', ', array_filter([$s['umfang'], $s['stunden']], 'strlen'));
+    return ($t !== '' ? $t . ' · ' : '') . ($s['beginn'] !== '' ? 'ab ' . wp_date('d.m.Y', strtotime($s['beginn'] . ' 12:00:00')) : 'ab sofort');
 }
 
 /** Maschinenlesbare Angaben für die Jobsuche (schema.org JobPosting) als JSON-LD; ohne </script> im Text. */
@@ -1135,31 +1219,117 @@ function praxisherz_stelle_jobposting(array $s, array $praxis): string {
     return '<script type="application/ld+json">' . wp_json_encode($j, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . '</script>';
 }
 
-function praxisherz_bewerbung_formular(array $s, string $schluessel, string $p): string {
+/** Wochen zum Ankreuzen („01.–05.03.2027“); die ersten acht offen, der Rest aufklappbar. */
+function praxisherz_bewerbung_wochen(array $wochen, int $hoechstens): string {
+    $o = '';
+    foreach ($wochen as $i => $w) {
+        $von = strtotime($w . ' 12:00:00');
+        $bis = strtotime($w . ' 12:00:00 +4 days');
+        $text = wp_date(wp_date('m', $von) === wp_date('m', $bis) ? 'd.' : 'd.m.', $von) . '–' . wp_date('d.m.Y', $bis);
+        if ($i === 8) $o .= '</div><details class="ph-bw-mehr"><summary>' . esc_html(praxisherz_text('bw_mehr')) . ' (' . (count($wochen) - 8) . ')</summary><div class="ph-bw-wochen">';
+        $o .= '<label class="ph-bw-woche"><input type="checkbox" name="wochen" value="' . esc_attr($w) . '"><span>' . esc_html($text) . '</span></label>';
+    }
+    return '<fieldset class="ph-bw-gruppe" data-pflicht data-hoechstens="' . $hoechstens . '"><legend class="ph-af-feld">' . esc_html(praxisherz_text('bw_wochen')) . '</legend><div class="ph-bw-wochen">' . $o . '</div>' . (count($wochen) > 8 ? '</details>' : '') . '</fieldset>';
+}
+
+/**
+ * Bewerbungsformular für eine Stelle oder einen Lehrplatz ($lehre). Alle Textfelder außer E-Mail lehnen Internetadressen ab (anfrage.js); weil
+ * WordPress den Inhalt nicht lesen kann, prüft der Praxisserver nach dem Entschlüsseln noch einmal.
+ */
+function praxisherz_bewerbung_formular(array $s, string $schluessel, string $p, bool $lehre = false): string {
     $route = home_url('/?rest_route=/praxisherz/v1');
     $datenschutz = function_exists('get_privacy_policy_url') ? (string)get_privacy_policy_url() : '';
-    $f = function (string $name, string $label, string $attr = '') use ($p) {
-        return '<label class="ph-af-feld" for="' . esc_attr($p . '-' . $name) . '">' . esc_html($label) . '</label><input id="' . esc_attr($p . '-' . $name) . '" name="' . esc_attr($name) . '" ' . $attr . '>';
+    $art = $s['art'];
+    $frei = praxisherz_text('bw_freiwillig') !== '' ? ' <small>' . esc_html(praxisherz_text('bw_freiwillig')) . '</small>' : '';
+    $marke = function (string $name, bool $pflicht, string $text = '') use ($p, $frei) {
+        return '<label class="ph-af-feld" for="' . esc_attr($p . '-' . $name) . '">' . esc_html(praxisherz_text($text !== '' ? $text : 'bw_' . $name)) . ($pflicht ? '' : $frei) . '</label>';
     };
-    return '<div class="ph-anfrage ph-bewerbung" data-route="' . esc_attr($route) . '" data-schluessel="' . esc_attr($schluessel) . '" data-stelle="' . (int)$s['id'] . '"' . praxisherz_anfrage_js_texte(['fehler' => 'bw_fehler']) . '>'
-        . '<form class="ph-bw" novalidate><h3>' . esc_html(praxisherz_text('bw_titel')) . '</h3>'
-        . '<div class="ph-af-reihe"><div>' . $f('vorname', 'Vorname', 'autocomplete="given-name" maxlength="60" required') . '</div><div>' . $f('nachname', 'Nachname', 'autocomplete="family-name" maxlength="60" required') . '</div></div>'
-        . '<div class="ph-af-reihe"><div>' . $f('email', 'E-Mail', 'type="email" autocomplete="email" maxlength="254" required') . '</div><div>' . $f('telefon', 'Telefon (freiwillig)', 'type="tel" autocomplete="tel" maxlength="40"') . '</div></div>'
-        . '<label class="ph-af-feld" for="' . esc_attr($p) . '-nachricht">Ihre Nachricht (freiwillig)</label><textarea id="' . esc_attr($p) . '-nachricht" name="nachricht" rows="5" maxlength="4000"></textarea>'
-        . '<label class="ph-af-feld" for="' . esc_attr($p) . '-dateien">Lebenslauf und Zeugnisse <small>(bis zu ' . PRAXISHERZ_BEWERBUNG_DATEIEN . ' PDF-Dateien, je höchstens 5 MB)</small></label>'
+    $f = function (string $name, bool $pflicht, string $attr, string $text = '') use ($p, $marke) {
+        return $marke($name, $pflicht, $text) . '<input id="' . esc_attr($p . '-' . $name) . '" name="' . esc_attr($name) . '" ' . $attr . ($pflicht ? ' required' : '') . '>';
+    };
+    $lang = function (string $name, int $zeilen, int $max) use ($p, $marke) {
+        return $marke($name, false) . '<textarea id="' . esc_attr($p . '-' . $name) . '" name="' . esc_attr($name) . '" rows="' . $zeilen . '" maxlength="' . $max . '"></textarea>';
+    };
+    $wahl = function (string $name, bool $pflicht, array $werte) use ($p, $marke) {
+        $o = $marke($name, $pflicht) . '<select id="' . esc_attr($p . '-' . $name) . '" name="' . esc_attr($name) . '"' . ($pflicht ? ' required' : '') . '><option value="">' . ($pflicht ? 'Bitte wählen' : 'keine Angabe') . '</option>';
+        foreach ($werte as $w => $t) $o .= '<option value="' . esc_attr((string)$w) . '">' . esc_html($t) . '</option>';
+        return $o . '</select>';
+    };
+    $reihe = function (string $a, string $b) { return '<div class="ph-af-reihe"><div>' . $a . '</div><div>' . $b . '</div></div>'; };
+    $tel = 'type="tel" autocomplete="tel" maxlength="40" pattern="\+?[0-9 \(\)\/\-]{4,40}" title="Nur Ziffern, Leerzeichen und + ( ) / -"';
+    $o = $reihe($f('vorname', true, 'autocomplete="given-name" maxlength="60"'), $f('nachname', true, 'autocomplete="family-name" maxlength="60"'))
+        . $reihe($f('email', true, 'type="email" autocomplete="email" maxlength="' . ($lehre ? 120 : 254) . '"'), $f('telefon', $lehre, $tel, $lehre ? 'bw_handy' : ''));
+    if ($lehre) {
+        $wochen = $s['zeitraum'] === 'wochen' ? praxisherz_lehre_wochen() : [];
+        $o .= $reihe($f('uni', true, 'maxlength="120"'), $f('semester', false, 'maxlength="40"')) . $f('adresse', false, 'autocomplete="street-address" maxlength="200"')
+            . ($art === 'famulatur' ? $wahl('famulatur', true, [1 => '1. Famulatur', 2 => '2. Famulatur', 3 => '3. Famulatur', 4 => '4. Famulatur', 5 => 'weitere Famulatur']) : '')
+            . ($wochen ? praxisherz_bewerbung_wochen($wochen, PRAXISHERZ_LEHRE_WAHL[$art] ?? 6) : $f('zeitraum', true, 'maxlength="200"')) . ($art !== 'pj' ? $lang('ziele', 4, 1000) : '');
+    } elseif ($art === 'wba' || $art === 'arzt') {
+        $fach = $f('fach', false, 'maxlength="80"');
+        $ab = $f('ab', false, 'maxlength="60" placeholder="z. B. 01.04.' . (int)wp_date('Y', strtotime('+1 year')) . '"');
+        $umfang = $wahl('umfang', false, ['voll' => 'Vollzeit', 'teil' => 'Teilzeit']);
+        $o .= $art === 'wba' ? $reihe($fach, $umfang) . $reihe($f('monate', false, 'type="number" min="0" max="240" step="1" inputmode="numeric"'), $ab) . $lang('ziele', 4, 1000)
+            : $fach . $reihe($ab, $umfang);
+    }
+    return '<div class="ph-anfrage ph-bewerbung" id="ph-bewerben" data-route="' . esc_attr($route) . '" data-schluessel="' . esc_attr($schluessel) . '" data-stelle="' . ($lehre ? 0 : (int)$s['id']) . '" data-platz="' . ($lehre ? esc_attr($art) : '') . '"'
+        . praxisherz_anfrage_js_texte(['fehler' => 'bw_fehler', 'link' => 'bw_link', 'woche' => 'bw_woche_fehlt', 'wochenviele' => 'bw_woche_viele', 'dateilink' => 'bw_datei_link']) . '>'
+        . '<form class="ph-bw" novalidate><h3>' . esc_html(praxisherz_text('bw_titel')) . '</h3>' . $o . $lang('nachricht', 5, 4000)
+        . '<label class="ph-af-feld" for="' . esc_attr($p) . '-dateien">' . esc_html(praxisherz_text($lehre ? 'bw_unterlagen' : 'bw_dateien')) . $frei . ' <small>bis zu ' . PRAXISHERZ_BEWERBUNG_DATEIEN . ' PDF-Dateien, je höchstens 5 MB</small></label>'
         . '<input id="' . esc_attr($p) . '-dateien" name="dateien" type="file" accept="application/pdf,.pdf" multiple>'
         . '<ul class="ph-bw-liste" hidden></ul>'
         . '<div class="ph-af-fang" aria-hidden="true"><label>Webseite <input name="webseite" tabindex="-1" autocomplete="off"></label></div>'
-        . '<label class="ph-af-check"><input type="checkbox" name="einwilligung" required> <span>' . esc_html(praxisherz_text('bw_einwilligung'))
+        . '<label class="ph-af-check"><input type="checkbox" name="einwilligung" required> <span>' . esc_html(praxisherz_text($lehre ? 'le_einwilligung' : 'bw_einwilligung'))
         . ($datenschutz !== '' ? ' <a href="' . esc_url($datenschutz) . '" target="_blank" rel="noopener">Datenschutzerklärung</a>' : '') . '</span></label>'
         . (praxisherz_text('bw_hinweis') !== '' ? '<p class="ph-af-hinweis">' . esc_html(praxisherz_text('bw_hinweis')) . '</p>' : '')
         . '<button type="submit" class="ph-af-senden">' . esc_html(praxisherz_text('bw_senden')) . '</button><progress class="ph-bw-fort" max="100" value="0" hidden></progress><p class="ph-af-status" role="status" aria-live="polite"></p></form>'
-        . '<div class="ph-af-fertig" tabindex="-1" hidden><p><b>' . esc_html(praxisherz_text('bw_fertig')) . '</b> ' . esc_html(praxisherz_text('bw_fertig_text')) . '</p></div></div>';
+        . '<div class="ph-af-fertig" tabindex="-1" hidden><p><b>' . esc_html(praxisherz_text('bw_fertig')) . '</b> ' . esc_html(praxisherz_text($lehre ? 'le_fertig_text' : 'bw_fertig_text')) . '</p></div></div>';
+}
+
+/** Adresse der Ansicht einer Stelle (ph_stelle) oder eines Lehrplatzes (ph_platz) bzw. zurück zur Liste ('' = Liste). */
+function praxisherz_stellen_adresse(string $name, string $wert = ''): string {
+    $u = remove_query_arg('ph_platz', remove_query_arg('ph_stelle'));
+    return $name === '' ? $u : add_query_arg($name, $wert, $u);
+}
+
+/** Zeile der Liste: Titel mit kleiner Zeile (öffnet die Ansicht) und Knopf „Bewerbung schicken“ (springt gleich zum Formular). */
+function praxisherz_stellen_zeile(string $adresse, string $titel, string $klein, string $knopf): string {
+    return '<li><a class="ph-stellen-titel" href="' . esc_url($adresse) . '"><b>' . esc_html($titel) . '</b><small>' . esc_html($klein) . '</small></a>'
+        . '<a class="ph-bw-knopf" href="' . esc_url($adresse . '#ph-bewerben') . '" aria-label="' . esc_attr($knopf . ': ' . $titel) . '">' . esc_html($knopf) . '</a></li>';
+}
+
+function praxisherz_stellen_knopf(string $knopf): string { return '<p><a class="ph-bw-knopf" href="#ph-bewerben">' . esc_html($knopf) . '</a></p>'; }
+
+/** Liste der Lehrplätze; ohne Lehrplätze '' bzw. der Text $leer. */
+function praxisherz_lehre_liste(string $titel, string $leer = ''): string {
+    $s = praxisherz_stellen_einstellungen();
+    $plaetze = $s['lehre']['plaetze'] ?? [];
+    if (!$plaetze && $leer === '') return '';
+    $o = '<div class="ph-stellen ph-lehre">' . ($titel !== '' ? '<h2>' . esc_html($titel) . '</h2>' : '');
+    if (!$plaetze) return $o . '<p>' . esc_html($leer) . '</p></div>';
+    $o .= (praxisherz_text('le_text') !== '' ? '<p>' . esc_html(praxisherz_text('le_text')) . '</p>' : '') . '<ul class="ph-stellen-liste">';
+    $wochen = praxisherz_lehre_wochen();
+    foreach ($plaetze as $x) $o .= praxisherz_stellen_zeile(praxisherz_stellen_adresse('ph_platz', $x['art']), $x['titel'], praxisherz_lehre_kurz($x, $wochen), $x['knopf']);
+    return $o . '</ul></div>';
+}
+
+/** Ansicht eines Lehrplatzes (?ph_platz=famulatur) mit Formular; '' = keiner gewählt. */
+function praxisherz_lehre_ansicht(string $p): string {
+    $s = praxisherz_stellen_einstellungen();
+    $wahl = isset($_GET['ph_platz']) && is_string($_GET['ph_platz']) ? $_GET['ph_platz'] : '';
+    foreach ($s['lehre']['plaetze'] ?? [] as $x) {
+        if ($x['art'] !== $wahl) continue;
+        return '<div class="ph-stelle"><p><a href="' . esc_url(praxisherz_stellen_adresse('')) . '">&larr; ' . esc_html(praxisherz_text('le_alle')) . '</a></p><h2>' . esc_html($x['titel']) . '</h2><p class="ph-stelle-kurz">'
+            . esc_html(praxisherz_lehre_kurz($x, praxisherz_lehre_wochen())) . '</p>' . ($x['text'] !== '' ? '<p>' . nl2br(esc_html($x['text'])) . '</p>' : '') . praxisherz_stellen_knopf($x['knopf'])
+            . praxisherz_bewerbung_formular($x, $s['schluessel'], $p, true) . '</div>';
+    }
+    return '';
 }
 
 $GLOBALS['praxisherz_stellen_nr'] = 0;
+// Offene Stellen, darunter die Lehrpraxis (lehrpraxis="nein" lässt sie weg, wenn sie mit [praxisherz_lehrpraxis] auf einer eigenen Seite steht).
 add_shortcode('praxisherz_stellen', function ($atts = []) {
-    $a = shortcode_atts(['titel' => praxisherz_text('st_titel'), 'leer' => praxisherz_text('st_leer')], $atts);
+    $a = shortcode_atts(['titel' => praxisherz_text('st_titel'), 'leer' => praxisherz_text('st_leer'), 'lehrpraxis' => 'ja'], $atts);
+    $lehre = $a['lehrpraxis'] !== 'nein';
     $s = praxisherz_stellen_einstellungen();
     $offen = praxisherz_stellen_offen();
     $wahl = isset($_GET['ph_stelle']) && is_string($_GET['ph_stelle']) && preg_match('/^[0-9]{1,9}$/D', $_GET['ph_stelle']) ? (int)$_GET['ph_stelle'] : 0;
@@ -1167,18 +1337,26 @@ add_shortcode('praxisherz_stellen', function ($atts = []) {
     if ($wahl > 0 && $s) {
         foreach ($offen as $x) {
             if ($x['id'] !== $wahl) continue;
-            return '<div class="ph-stelle">' . praxisherz_stelle_jobposting($x, $s['praxis']) . '<p><a href="' . esc_url(remove_query_arg('ph_stelle')) . '">&larr; ' . esc_html(praxisherz_text('st_alle')) . '</a></p>'
+            return '<div class="ph-stelle">' . praxisherz_stelle_jobposting($x, $s['praxis']) . '<p><a href="' . esc_url(praxisherz_stellen_adresse('')) . '">&larr; ' . esc_html(praxisherz_text('st_alle')) . '</a></p>'
                 . '<h2>' . esc_html($x['titel']) . '</h2><p class="ph-stelle-kurz">' . esc_html(praxisherz_stelle_kurz($x)) . '</p>' . praxisherz_stelle_inhalt($x)
-                . ($x['kontakt'] !== '' ? '<p>' . esc_html(praxisherz_text('st_kontakt')) . ' ' . esc_html($x['kontakt']) . '</p>' : '') . praxisherz_bewerbung_formular($x, $s['schluessel'], 'ph-bw' . $nr) . '</div>';
+                . ($x['kontakt'] !== '' ? '<p>' . esc_html(praxisherz_text('st_kontakt')) . ' ' . esc_html($x['kontakt']) . '</p>' : '') . praxisherz_stellen_knopf($x['knopf'])
+                . praxisherz_bewerbung_formular($x, $s['schluessel'], 'ph-bw' . $nr) . '</div>';
         }
     }
+    if ($lehre && ($o = praxisherz_lehre_ansicht('ph-bw' . $nr)) !== '') return $o;
     $o = '<div class="ph-stellen">' . ($a['titel'] !== '' ? '<h2>' . esc_html($a['titel']) . '</h2>' : '');
-    if (!$offen) return $o . '<p>' . esc_html($a['leer']) . '</p></div>';
-    $o .= '<ul class="ph-stellen-liste">';
-    foreach ($offen as $x) {
-        $o .= '<li><a href="' . esc_url(add_query_arg('ph_stelle', $x['id'])) . '"><b>' . esc_html($x['titel']) . '</b><small>' . esc_html(praxisherz_stelle_kurz($x)) . '</small></a></li>';
+    if (!$offen) $o .= '<p>' . esc_html($a['leer']) . '</p></div>';
+    else {
+        $o .= '<ul class="ph-stellen-liste">';
+        foreach ($offen as $x) $o .= praxisherz_stellen_zeile(praxisherz_stellen_adresse('ph_stelle', (string)$x['id']), $x['titel'], praxisherz_stelle_kurz($x), $x['knopf']);
+        $o .= '</ul></div>';
     }
-    return $o . '</ul></div>';
+    return $o . ($lehre ? praxisherz_lehre_liste(praxisherz_text('le_titel')) : '');
+});
+add_shortcode('praxisherz_lehrpraxis', function ($atts = []) {
+    $a = shortcode_atts(['titel' => praxisherz_text('le_titel'), 'leer' => praxisherz_text('le_leer')], $atts);
+    $o = praxisherz_lehre_ansicht('ph-bw' . ++$GLOBALS['praxisherz_stellen_nr']);
+    return $o !== '' ? $o : praxisherz_lehre_liste($a['titel'], $a['leer']);
 });
 
 /** Bewerbungen der Optionstabelle: Kennung => [zeit, paket, teile, token]. */
@@ -1259,14 +1437,14 @@ function praxisherz_bewerbung_zugang($d): ?array {
 }
 
 function praxisherz_bewerbung_ticket_route($anfrage) {
-    if (!praxisherz_stellen_einstellungen()) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Zurzeit sind keine Stellen ausgeschrieben.'], 404);
+    if (!praxisherz_stellen_einstellungen()) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Zurzeit sind keine Bewerbungen über die Homepage möglich.'], 404);
     $a = praxisherz_anfrage_anschluss((string)($_SERVER['REMOTE_ADDR'] ?? ''), time());
     if (praxisherz_anfrage_zaehlen('ph_af_k_' . $a, HOUR_IN_SECONDS, true) >= 60) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Zu viele Versuche. Bitte später erneut.'], 429);
     return praxisherz_anfrage_antwort(['ok' => true, 'ticket' => praxisherz_anfrage_ticket(time()), 'bits' => PRAXISHERZ_ANFRAGE_BITS]);
 }
 
 function praxisherz_bewerbung_empfangen($anfrage) {
-    if (!praxisherz_stellen_einstellungen()) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Zurzeit sind keine Stellen ausgeschrieben.'], 404);
+    if (!praxisherz_stellen_einstellungen()) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Zurzeit sind keine Bewerbungen über die Homepage möglich.'], 404);
     $koerper = (string)$anfrage->get_body();
     if (strlen($koerper) > 32768) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Die Angaben sind zu lang.'], 413);
     $e = praxisherz_bewerbung_pruefen(json_decode($koerper, true), time(), (string)($_SERVER['REMOTE_ADDR'] ?? ''));

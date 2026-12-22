@@ -58,7 +58,7 @@ def pdf_nachholen(c, ordner: str | None = None) -> int:
 def ablage_offen(c) -> bool:
     """Unterschriebene Vorgänge, deren PDF noch in T2med abgelegt werden muss (direkt oder über die Kasse)."""
     try:
-        if c.execute("SELECT COUNT(*) FROM vorgaenge WHERE status='unterschrieben' AND ablage IN ('','an_kasse')").fetchone()[0] > 0:
+        if c.execute("SELECT COUNT(*) FROM vorgaenge WHERE status='bestaetigt' OR (status='unterschrieben' AND ablage IN ('','an_kasse'))").fetchone()[0] > 0:
             return True
     except Exception:  # noqa: BLE001 - Spalte fehlt, solange die Datenbank noch nicht auf Schema 8 ist
         return False

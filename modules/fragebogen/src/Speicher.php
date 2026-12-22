@@ -10,7 +10,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/fragebogen';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 15;
+    public const VERSION = 18;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/fragebogen.db';
@@ -185,6 +185,26 @@ final class Speicher {
             // Ausgang der letzten Ablage ungeklärt (Zeit; 0 = nein) und PC, an dem der Bogen verschickt wurde (GDT-Datei im Hintergrund)
             if (!in_array('unklar', $spalten, true)) $pdo->exec('ALTER TABLE einladungen ADD COLUMN unklar INTEGER NOT NULL DEFAULT 0');
             if (!in_array('platz', $spalten, true)) $pdo->exec("ALTER TABLE einladungen ADD COLUMN platz TEXT NOT NULL DEFAULT ''");
+        }
+        if ($v < 16) {
+            // „Daten prüfen“ am Tablet: Auftrag und Antwort (verschlüsselt) an der internen Einladung (Daten::MARKE in „vertretung“), nie in den Listen.
+            $spalten = array_column($pdo->query('PRAGMA table_info(einladungen)')->fetchAll(), 'name');
+            if (!in_array('daten', $spalten, true)) $pdo->exec("ALTER TABLE einladungen ADD COLUMN daten TEXT NOT NULL DEFAULT ''");
+        }
+        if ($v < 17) {
+            // Feste Links ohne Patientenbezug (FesteLinks): eine Adresse je Bogen mit eigenem Schlüsselpaar, die Stände des Bogens, mit denen noch Antworten
+            // unterwegs sein können, und an der Einladung „fest“ = neuer Patient, abgelehnte Vorschläge (JSON).
+            $pdo->exec('CREATE TABLE IF NOT EXISTS feste_links (id TEXT PRIMARY KEY, bogen_id INTEGER NOT NULL UNIQUE, name TEXT NOT NULL UNIQUE, schluessel TEXT NOT NULL, geheim TEXT NOT NULL,
+                an INTEGER NOT NULL DEFAULT 1, erstellt INTEGER NOT NULL, monat TEXT NOT NULL DEFAULT \'\', zahl INTEGER NOT NULL DEFAULT 0)');
+            $pdo->exec('CREATE TABLE IF NOT EXISTS feste_staende (link TEXT NOT NULL, stand TEXT NOT NULL, titel TEXT NOT NULL, bogen TEXT NOT NULL, gesehen INTEGER NOT NULL, PRIMARY KEY (link, stand))');
+            $spalten = array_column($pdo->query('PRAGMA table_info(einladungen)')->fetchAll(), 'name');
+            if (!in_array('fest', $spalten, true)) $pdo->exec("ALTER TABLE einladungen ADD COLUMN fest TEXT NOT NULL DEFAULT ''");
+        }
+        if ($v < 18) {
+            // Entwürfe des Editors (Entwurf): gespeichert von selbst, gültig für Patienten erst nach „Übernehmen“. bogen_id 0 = neuer Bogen.
+            $pdo->exec('CREATE TABLE IF NOT EXISTS entwuerfe (id INTEGER PRIMARY KEY AUTOINCREMENT, bogen_id INTEGER NOT NULL DEFAULT 0, stand INTEGER NOT NULL DEFAULT 1, daten TEXT NOT NULL,
+                geaendert INTEGER NOT NULL, geaendert_von TEXT NOT NULL DEFAULT \'\')');
+            $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS entwurf_bogen ON entwuerfe (bogen_id) WHERE bogen_id > 0');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

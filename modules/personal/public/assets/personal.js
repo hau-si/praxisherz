@@ -311,7 +311,90 @@
   }
 })();
 
-// Stellentext für Jobbörsen kopieren (Team → Bewerbungen → Stelle)
+// Vorlagen für Anzeigentexte und E-Mails: gewählte Vorlage in die gleichnamigen Felder des Formulars einsetzen; Getipptes nur nach Rückfrage überschreiben
+(function () {
+  document.querySelectorAll('select[data-pe-vorlage]').forEach((wahl) => {
+    const kasten = wahl.closest('.pe-vl');
+    const form = wahl.closest('form');
+    const frage = kasten.querySelector('.pe-ueber');
+    const daten = JSON.parse(kasten.querySelector('script[data-pe-vorlagen]').textContent);
+    const feld = (n) => form.elements.namedItem(n);
+    const felder = Array.from(new Set([].concat(...Object.values(daten).map(Object.keys)))).filter((n) => feld(n));
+    let stand = {};
+    let zuletzt = '';
+    const merken = () => { felder.forEach((n) => { stand[n] = feld(n).value; }); };
+    // Ausgangswerte aus dem Dokument, nicht die Eingaben, die core.js nach einem Fehler zurückholt
+    felder.forEach((n) => { const f = feld(n); stand[n] = f.tagName === 'SELECT' ? (Array.from(f.options).find((o) => o.defaultSelected) || f.options[0]).value : f.defaultValue; });
+    const einsetzen = () => {
+      const v = daten[wahl.value];
+      Object.keys(v).forEach((n) => { const f = feld(n); if (f) { f.value = v[n]; f.dispatchEvent(new Event('input', { bubbles: true })); } });
+      zuletzt = wahl.value;
+      frage.hidden = true;
+      merken();
+    };
+    wahl.addEventListener('change', () => {
+      frage.hidden = true;
+      if (!daten[wahl.value]) return;
+      if (felder.some((n) => feld(n).value !== stand[n])) { frage.hidden = false; frage.querySelector('[data-pe-ja]').focus(); } else einsetzen();
+    });
+    frage.querySelector('[data-pe-ja]').addEventListener('click', einsetzen);
+    frage.querySelector('[data-pe-nein]').addEventListener('click', () => { frage.hidden = true; wahl.value = zuletzt; wahl.focus(); });
+  });
+
+  // Vorschau rechts läuft beim Tippen mit (nur Textinhalt, nie HTML)
+  const schau = document.querySelector('[data-pe-vorschau]');
+  const form = schau && document.querySelector('.pe-hpm form.pe-form');
+  if (!form) return;
+  const wert = (n) => { const f = form.elements.namedItem(n); return f ? f.value : null; };
+  const datum = (d) => d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4);
+  const zeigen = () => {
+    const mit = schau.querySelector('[data-vs-ersetzen]');
+    const ersatz = mit ? JSON.parse(mit.dataset.vsErsetzen) : {};
+    schau.querySelectorAll('[data-vs]').forEach((z) => { const w = wert(z.dataset.vs); if (w !== null) z.textContent = w.replace(/\{[a-z]+\}/g, (p) => (p in ersatz ? ersatz[p] : p)); });
+    schau.querySelectorAll('[data-vs-liste]').forEach((ul) => {
+      ul.replaceChildren(...wert(ul.dataset.vsListe).split('\n').map((z) => z.trim().replace(/^[-–•* ]+/, '')).filter(Boolean).slice(0, 20).map((z) => { const li = document.createElement('li'); li.textContent = z; return li; }));
+    });
+    schau.querySelectorAll('[data-vs-teil]').forEach((t) => { t.hidden = wert(t.dataset.vsTeil).trim() === ''; });
+    const meta = schau.querySelector('[data-vs-meta]');
+    if (meta) meta.textContent = [form.elements.namedItem('umfang').selectedOptions[0].textContent, wert('stunden'), wert('beginn') ? 'ab ' + datum(wert('beginn')) : 'ab sofort'].filter(Boolean).join(' · ');
+  };
+  form.addEventListener('input', zeigen);
+  form.addEventListener('change', zeigen);
+  zeigen();   // core.js holt nach einer Fehlermeldung die Eingaben zurück, bevor dieses Skript läuft
+
+  // Schalter, Links und andere Formulare laden die Seite neu: Ungespeichertes erst nach Rückfrage verwerfen
+  const getippt = () => Array.from(form.elements).some((f) => f.name && f.type !== 'hidden' && (f.type === 'checkbox' ? f.checked !== f.defaultChecked
+    : f.tagName === 'SELECT' ? f.value !== (Array.from(f.options).find((o) => o.defaultSelected) || f.options[0]).value : 'defaultValue' in f && f.value !== f.defaultValue));
+  const frage = document.createElement('p');
+  frage.className = 'pe-ueber';
+  frage.setAttribute('role', 'alert');
+  frage.append('Ihr Text ist noch nicht gespeichert. ');
+  const knopf = (t) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'secondary'; b.textContent = t; frage.append(b); return b; };
+  const ja = knopf('Verwerfen');
+  const nein = knopf('Zurück zum Text');
+  let weiter = null;
+  let frei = false;
+  const halt = (e, ziel, dann) => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    weiter = dann;
+    (ziel.closest('ul, nav, .pe-hplinks, .pe-plan-kopf') || ziel).insertAdjacentElement('afterend', frage);
+    ja.focus();
+  };
+  ja.addEventListener('click', () => { frei = true; weiter(); });
+  nein.addEventListener('click', () => { frage.remove(); form.querySelector('textarea, input:not([type=hidden])').focus(); });
+  window.addEventListener('submit', (e) => {
+    if (frei || e.target === form || !e.target.closest('.pe-hp') || !getippt()) return;
+    halt(e, e.target, () => e.target.requestSubmit(e.submitter));
+  }, true);
+  window.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('.pe-hp a[href]');
+    if (!a || frei || a.target === '_blank' || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || !getippt()) return;
+    halt(e, a, () => { location.href = a.href; });
+  }, true);
+})();
+
+// Stellentext für Jobbörsen kopieren (Team → Homepage → Stelle)
 (function () {
   document.querySelectorAll('[data-pe-kopieren]').forEach((knopf) => {
     knopf.addEventListener('click', () => {

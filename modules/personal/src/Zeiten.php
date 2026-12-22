@@ -72,7 +72,9 @@ final class Zeiten {
 
     /** Unter 18 Jahren am Stichtag (Jugendarbeitsschutz). */
     public static function jugend(array $m, string $tag): bool {
-        return ($m['geburt'] ?? '') !== '' && date('Y-m-d', (int)strtotime($m['geburt'] . ' +18 years')) > $tag;
+        static $ab = [];   // Geburtstag → 18. Geburtstag (wird je Tag gefragt)
+        $g = (string)($m['geburt'] ?? '');
+        return $g !== '' && ($ab[$g] ??= date('Y-m-d', (int)strtotime($g . ' +18 years'))) > $tag;
     }
 
     // ---- Lesen -----------------------------------------------------------------------------------------------------------
@@ -82,11 +84,15 @@ final class Zeiten {
         $st = self::pdo()->prepare('SELECT * FROM zeiten WHERE mitarbeiter = ? AND tag >= ? AND tag <= ?' . ($mitGeloeschten ? '' : ' AND geloescht = 0') . ' ORDER BY kommt, id');
         $st->execute([$ma, $von, $bis]);
         $alle = $st->fetchAll();
-        $p = self::pdo()->prepare('SELECT * FROM pausen WHERE zeit = ? ORDER BY von, id');
+        if (!$alle) return [];
+        // Pausen in einer Abfrage für den ganzen Zeitraum, nicht je Eintrag.
+        $st = self::pdo()->prepare('SELECT p.* FROM zeiten z JOIN pausen p ON p.zeit = z.id WHERE z.mitarbeiter = ? AND z.tag >= ? AND z.tag <= ? ORDER BY p.von, p.id');
+        $st->execute([$ma, $von, $bis]);
+        $pausen = [];
+        foreach ($st->fetchAll() as $x) $pausen[(int)$x['zeit']][] = array_map('intval', $x);
         foreach ($alle as &$e) {
             $e = array_map(fn($w) => is_numeric($w) ? (int)$w : $w, $e);
-            $p->execute([$e['id']]);
-            $e['pausen'] = array_map(fn($x) => array_map('intval', $x), $p->fetchAll());
+            $e['pausen'] = $pausen[$e['id']] ?? [];
         }
         return $alle;
     }
@@ -629,7 +635,12 @@ final class Zeiten {
         $jetzt ??= self::jetzt();
         $je = [];
         foreach (self::eintraege((int)$m['id'], $von, $bis) as $e) $je[$e['tag']][] = $e;
+        if (!$je) return [];
+        ksort($je);
+        // Letztes „Gehen“ vor dem ersten Tag einmal holen und danach mitführen (für die Ruhezeit), nicht je Tag über alle früheren Tage suchen.
         $st = self::pdo()->prepare('SELECT MAX(geht) FROM zeiten WHERE mitarbeiter = ? AND geloescht = 0 AND tag < ? AND geht > 0');
+        $st->execute([$m['id'], (string)array_key_first($je)]);
+        $vorher = (int)$st->fetchColumn();
         $rahmen = self::rahmen($m);
         $frei = $rahmen ? self::freigegeben((int)$m['id'], $von, $bis) : [];
         $auto = self::einstellung('zeit_pause_auto') === '1';
@@ -656,14 +667,12 @@ final class Zeiten {
                 if ($nachts) $t['warn'][] = ['err', 'Arbeit zwischen 20 und 6 Uhr (Mutterschutz)'];
                 if ($t['sonntag'] || $t['feiertag']) $t['warn'][] = ['err', 'Sonn- oder Feiertagsarbeit (Mutterschutz)'];
             }
-            $st->execute([$m['id'], $tag]);
-            $vorher = (int)$st->fetchColumn();
             if ($vorher > 0 && $t['von'] > 0 && $t['von'] - $vorher < self::RUHEZEIT * 60) {
                 $t['warn'][] = ['warn', 'Ruhezeit nur ' . self::hm(intdiv($t['von'] - $vorher, 60)) . ' Std.'];
             }
+            foreach ($liste as $e) $vorher = max($vorher, $e['geht']);
             $out[$tag] = $t + ['tag' => $tag, 'eintraege' => $liste];
         }
-        ksort($out);
         return $out;
     }
 

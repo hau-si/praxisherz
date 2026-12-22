@@ -7,11 +7,13 @@ WURZEL = Path(__file__).resolve().parents[2]
 STUFEN = {12, 13, 14, 15, 16, 18, 20, 24, 28, 32}
 # Ausnahmen: Leiste unten am Handy (fünf Einträge auf 390 px), einzelne große Zahlen und Überschriften mit eigener Größe.
 ERLAUBT = {10.5, 11, 16.5, 29}
+# Patientenseiten rechnen in eigenen, größeren Stufen: patient.css ist die wortgleiche Kopie aus dem Briefkasten (scripts/briefkasten-soll.py).
+MODULE = [d for d in sorted(WURZEL.glob('modules/*/public/assets/*.css')) if d.name != 'patient.css']
 
 
 class Schriftstufen(unittest.TestCase):
     def test_stufen(self):
-        dateien = [WURZEL / 'core/public/assets/core.css', *sorted(WURZEL.glob('modules/*/public/assets/*.css'))]
+        dateien = [WURZEL / 'core/public/assets/core.css', *MODULE]
         for datei in dateien:
             if 'druck' in datei.name or 'etikett' in datei.name:
                 continue
@@ -25,7 +27,7 @@ class Schriftstufen(unittest.TestCase):
 
     def test_auch_em_rem_und_kurzform(self):
         """font: … und em/rem gelten genauso (1rem = 16 px); em ist nur mit ganzer Stufe oder als 1em erlaubt."""
-        for datei in [WURZEL / 'core/public/assets/core.css', *sorted(WURZEL.glob('modules/*/public/assets/*.css'))]:
+        for datei in [WURZEL / 'core/public/assets/core.css', *MODULE]:
             name = str(datei.relative_to(WURZEL))
             if 'druck' in datei.name or 'etikett' in datei.name:
                 continue
@@ -45,7 +47,7 @@ class Schriftstufen(unittest.TestCase):
 
     def test_radien(self):
         """Einzelne Eckenradien nur in festen Stufen (4, 6, 8, 10, 12, 14, 16 px, 999 px = Pille, 50 % = Kreis)."""
-        for datei in [WURZEL / 'core/public/assets/core.css', *sorted(WURZEL.glob('modules/*/public/assets/*.css'))]:
+        for datei in [WURZEL / 'core/public/assets/core.css', *MODULE]:
             if 'druck' in datei.name or 'etikett' in datei.name:
                 continue
             for wert in set(re.findall(r'border-radius: ?([0-9.]+)px[;}]', datei.read_text(encoding='utf-8'))):
@@ -54,7 +56,7 @@ class Schriftstufen(unittest.TestCase):
 
     def test_klammern(self):
         """Eine überzählige Klammer lässt den Browser die nächste Regel stillschweigend weg."""
-        for datei in [WURZEL / 'core/public/assets/core.css', *sorted(WURZEL.glob('modules/*/public/assets/*.css'))]:
+        for datei in [WURZEL / 'core/public/assets/core.css', *MODULE]:
             tiefe = 0
             for zeichen in re.findall(r'[{}]', re.sub(r'/\*.*?\*/|"[^"\n]*"', '', datei.read_text(encoding='utf-8'), flags=re.S)):
                 tiefe += 1 if zeichen == '{' else -1
@@ -96,7 +98,7 @@ class Schriftstufen(unittest.TestCase):
         self.assertEqual(sorted(set(farbe.findall(ohne_palette))), [], 'core.css: Farbe als Einzelwert statt var(--stufe)')
         for name in set(re.findall(r'var\(--((?:weiss|grau|gruen|rot|gelb|blau)(?:-\d+)?)\)', css)):
             self.assertIn(name, stufen, f'var(--{name}) ist nicht festgelegt')
-        for datei in sorted(WURZEL.glob('modules/*/public/assets/*.css')):
+        for datei in MODULE:
             if 'druck' in datei.name or 'etikett' in datei.name:
                 continue
             fremd = sorted(set(farbe.findall(datei.read_text(encoding='utf-8'))) - set(stufen.values()))

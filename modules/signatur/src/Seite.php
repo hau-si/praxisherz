@@ -8,7 +8,7 @@ namespace PraxisherzSignatur;
  */
 final class Seite {
     public const ARTEN = ['igel' => 'IGeL-Vertrag', 'aufklaerung' => 'Patientenaufklärung', 'datenschutz' => 'Datenschutzerklärung', 'sonstige' => 'Sonstiges Dokument', 'team' => 'Team und Praktikum (Erklärung)'];
-    public const STATI = ['wartet' => 'Wartet auf Unterschrift', 'am_pad' => 'Wird am Pad unterschrieben', 'unterschrieben' => 'Unterschrieben', 'uebertragen' => 'In T2med abgelegt', 'fehler' => 'Fehler', 'abgebrochen' => 'Abgebrochen'];
+    public const STATI = ['wartet' => 'Wartet auf Unterschrift', 'am_pad' => 'Wird am Pad unterschrieben', 'unterschrieben' => 'Unterschrieben', 'uebertragen' => 'In T2med abgelegt', 'fehler' => 'Fehler', 'abgebrochen' => 'Abgebrochen', 'bestaetigt' => 'Bestätigt'];
     /** Platzhalter in Vertragstexten: {{name}} wird beim Anlegen des Vorgangs eingesetzt. */
     public const PLATZHALTER = ['patient' => 'Name des Patienten', 'datum' => 'Heutiges Datum', 'praxis' => 'Name der Praxis', 'leistung' => 'Leistung oder Thema', 'vorname' => 'Vorname des Patienten', 'nachname' => 'Nachname des Patienten', 'anrede' => 'Anrede: Herr oder Frau (nur wenn T2med das Geschlecht kennt)', 'briefanrede' => 'Briefanrede, z. B. Sehr geehrter Herr Mustermann', 'geburtsdatum' => 'Geburtsdatum des Patienten', 'telefon' => 'Telefonnummer des Patienten', 'email' => 'E-Mail-Adresse des Patienten', 'adresse' => 'Anschrift des Patienten', 'leistungen' => 'Liste der Leistungen mit Preisen (aus der Kasse, sonst die Leistung)', 'betrag' => 'Betrag in Euro'];
     public const MAX_LEISTUNGEN = 40;
@@ -593,7 +593,7 @@ final class Seite {
     /** Was ansteht, für Seitenleiste und Startseite der Basis: Vorgänge, die auf die Unterschrift warten, und solche mit Fehler. Nur Zahlen. @return list<array> */
     public static function hinweise(string $base): array {
         $n = ['wartet' => 0, 'am_pad' => 0, 'fehler' => 0];
-        foreach (self::pdo()->query('SELECT status, COUNT(*) AS n FROM vorgaenge WHERE status IN ("wartet","am_pad","fehler") GROUP BY status')->fetchAll() as $z) $n[$z['status']] = (int)$z['n'];
+        foreach (self::pdo()->query('SELECT status, COUNT(*) AS n FROM vorgaenge WHERE status IN ("wartet","am_pad","fehler") AND art <> \'daten\' GROUP BY status')->fetchAll() as $z) $n[$z['status']] = (int)$z['n'];
         $out = [];
         $offen = $n['wartet'] + $n['am_pad'];
         if ($offen > 0) $out[] = ['titel' => $offen === 1 ? '1 Unterschrift offen' : $offen . ' Unterschriften offen', 'text' => $n['am_pad'] > 0 ? 'Gerade am Pad: ' . $n['am_pad'] : 'Warten auf das Pad',

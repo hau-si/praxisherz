@@ -11,12 +11,14 @@ namespace PraxisherzSono;
 final class Tirads {
     public const FASSUNG = '1';
     public const QUELLE = 'EU-TIRADS 2017, ETA 2023';
+    /** Zustimmung eines Admins, einmal für die Praxis (Wunsch des Nutzers 22.12.2026): Ohne sie rechnet Sono nicht. */
+    public const TEST = 'Der TIRADS-Rechner ist kein geprüftes und zugelassenes Medizinprodukt. Er darf nur zu Testzwecken benutzt werden. Stufe und Vorschlag sind keine Grundlage für Diagnose oder Behandlung.';
     /** Größen in mm, Abstände [von, bis, J|M]. Vergleich: 2 bis g2 einschließlich; 3 unter g3a, bis g3b einschließlich; 4 bis g4; 5 bis g5 einschließlich. */
     public const VORGABE = ['g2' => 10, 'g3a' => 10, 'g3b' => 20, 'g4' => 15, 'g5' => 10, 'i2' => [3, 5, 'J'], 'i3' => [3, 5, 'J'], 'i4' => [1, 1, 'J'], 'i5' => [6, 12, 'M'], 'ifnp' => [3, 5, 'J']];
     public const NAMEN = ['g2' => 'Stufe 2: ohne Kontrolle bis', 'g3a' => 'Stufe 3: ohne Kontrolle unter', 'g3b' => 'Stufe 3: Punktion über', 'g4' => 'Stufe 4: Punktion über', 'g5' => 'Stufe 5: Punktion über',
         'i2' => 'Stufe 2: Kontrolle in', 'i3' => 'Stufe 3: Kontrolle in', 'i4' => 'Stufe 4: Kontrolle in', 'i5' => 'Stufe 5: Kontrolle in', 'ifnp' => 'Nach gutartiger Punktion (Stufe 3 und 4): Kontrolle in'];
 
-    /** @return array{an:bool,werte:array,eigen:bool,frei:?array} */
+    /** @return array{an:bool,werte:array,eigen:bool,frei:?array,test:?array} an nur mit „fachlich geprüft“ und der Zustimmung zum Testbetrieb */
     public static function einstellung(): array {
         $d = json_decode(Speicher::wert('tirads', ''), true);
         $d = is_array($d) ? $d : [];
@@ -27,7 +29,8 @@ final class Tirads {
             $d['an'] = false;   // beschädigte Grenzwerte: lieber nicht rechnen
         }
         $frei = is_array($d['frei'] ?? null) ? ['wer' => (string)($d['frei']['wer'] ?? ''), 'zeit' => (int)($d['frei']['zeit'] ?? 0)] : null;
-        return ['an' => !empty($d['an']) && $frei !== null, 'werte' => $werte, 'eigen' => $werte !== self::VORGABE, 'frei' => $frei];
+        $test = is_array($d['test'] ?? null) && (int)($d['test']['zeit'] ?? 0) > 0 ? ['wer' => (string)($d['test']['wer'] ?? ''), 'zeit' => (int)$d['test']['zeit']] : null;
+        return ['an' => !empty($d['an']) && $frei !== null && $test !== null, 'werte' => $werte, 'eigen' => $werte !== self::VORGABE, 'frei' => $frei, 'test' => $test];
     }
     public static function an(): bool { return self::einstellung()['an']; }
 
@@ -52,13 +55,18 @@ final class Tirads {
         return $aus;
     }
 
-    /** Einschalten und Ändern der Werte nur mit „fachlich geprüft“ (Name und Tag gemerkt); Ausschalten jederzeit. */
-    public static function speichern(bool $an, ?array $werte, bool $geprueft, string $wer, ?int $jetzt = null): void {
+    /**
+     * Einschalten nur mit der Zustimmung zum Testbetrieb (einmal, bleibt mit Name und Tag gemerkt) und – wie jede Änderung der Werte – mit
+     * „fachlich geprüft“. Ausschalten jederzeit.
+     */
+    public static function speichern(bool $an, ?array $werte, bool $geprueft, string $wer, ?int $jetzt = null, bool $test = false): void {
         $alt = self::einstellung();
         $neu = $werte === null ? self::VORGABE : self::wertePruefen($werte);
+        if ($an && !$test && $alt['test'] === null) throw new \InvalidArgumentException('Bitte zuerst zustimmen: Der TIRADS-Rechner ist kein geprüftes Medizinprodukt und nur zu Testzwecken erlaubt.');
         if ($an && !$geprueft && (!$alt['an'] || $neu !== $alt['werte'])) throw new \InvalidArgumentException('Bitte „fachlich geprüft“ anhaken: Ohne diese Bestätigung rechnet Sono nicht.');
         $frei = $an ? ($geprueft ? ['wer' => mb_substr($wer, 0, 80), 'zeit' => $jetzt ?? time()] : $alt['frei']) : null;
-        Speicher::setzen('tirads', (string)json_encode(['an' => $an, 'werte' => $neu, 'frei' => $frei], JSON_UNESCAPED_UNICODE));
+        $zu = $alt['test'] ?? ($test ? ['wer' => mb_substr($wer, 0, 80), 'zeit' => $jetzt ?? time()] : null);
+        Speicher::setzen('tirads', (string)json_encode(['an' => $an, 'werte' => $neu, 'frei' => $frei, 'test' => $zu], JSON_UNESCAPED_UNICODE));
     }
 
     public static function abstand(array $i): string {

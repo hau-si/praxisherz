@@ -32,12 +32,39 @@ final class Zeiten {
 
     public static function heute(): string { return self::$heute ?? (new \DateTimeImmutable('now', new \DateTimeZone('Europe/Berlin')))->format('Y-m-d'); }
 
+    /** @var array<string,mixed>|null Gelesenes und Ausgerechnetes, nur innerhalb von amStueck() */
+    private ?array $merk = null;
+
+    /**
+     * Viele Tage in einem Zug rechnen (Kalender, Vertretung, Paket): Einstellungen werden dabei nur einmal gelesen statt für jeden Tag neu. Jedes Speichern
+     * verwirft das Gemerkte sofort; außerhalb wird immer frisch gelesen, damit Ändern und Speichern nie auf einem alten Stand aufsetzt.
+     */
+    public function amStueck(callable $f): mixed {
+        if ($this->merk !== null) return $f();
+        $this->merk = [];
+        try {
+            return $f();
+        } finally {
+            $this->merk = null;
+        }
+    }
+
+    private function merke(string $key, callable $f): mixed {
+        if ($this->merk === null) return $f();
+        if (array_key_exists($key, $this->merk)) return $this->merk[$key];
+        $wert = $f();
+        return $this->merk[$key] = $wert;
+    }
+
     private function lesen(string $key, array $vorgabe): array {
-        $d = json_decode((string)$this->db->setting('zeiten.' . $key), true);
-        return is_array($d) ? $d : $vorgabe;
+        return $this->merke('roh:' . $key, function () use ($key, $vorgabe): array {
+            $d = json_decode((string)$this->db->setting('zeiten.' . $key), true);
+            return is_array($d) ? $d : $vorgabe;
+        });
     }
 
     private function schreiben(string $key, array $d): void {
+        if ($this->merk !== null) $this->merk = [];
         $this->db->store('zeiten.' . $key, json_encode($d, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
     }
 
@@ -52,8 +79,12 @@ final class Zeiten {
     }
 
     /** @return list<array> Vertretungspraxen (id, name, strasse, ort, telefon, zusatz), nach Name */
-    public function praxen(): array {
+    public function praxen(): array { return $this->merke('praxen', fn(): array => $this->praxenLesen()); }
+
+    private function praxenLesen(): array {
         $out = array_values(array_map(fn($p) => $p + ['email' => '', 'fax' => '', 'hzv' => false, 'stil' => 'kollegial', 'anrede' => '', 'vz' => ''], array_filter($this->lesen('praxen', []), 'is_array')));
+        foreach ($out as &$p) foreach (['strasse', 'ort'] as $f) $p[$f] = self::anschrift((string)($p[$f] ?? ''));   // auch früher gespeicherte
+        unset($p);
         usort($out, fn($a, $b) => strcasecmp((string)$a['name'], (string)$b['name']));
         return $out;
     }
@@ -64,7 +95,9 @@ final class Zeiten {
     }
 
     /** @return list<array> Schließungen und Sonderöffnungen, nach Beginn */
-    public function ereignisse(): array {
+    public function ereignisse(): array { return $this->merke('ereignisse', fn(): array => $this->ereignisseLesen()); }
+
+    private function ereignisseLesen(): array {
         $out = array_values(array_map(fn($e) => $e + ['stunden' => '', 'aushang' => '', 'google' => false, 'personal' => false], array_filter($this->lesen('ereignisse', []), 'is_array')));
         usort($out, fn($a, $b) => [$a['von'], $a['bis']] <=> [$b['von'], $b['bis']]);
         return $out;
@@ -85,8 +118,16 @@ final class Zeiten {
 
     /** Feiertage eines Jahres mit Feld „aktiv“ (geschlossen). */
     public function feiertagsliste(int $jahr): array {
-        $f = $this->feiertage();
-        return array_map(fn($t) => $t + ['aktiv' => Feiertage::aktiv($t, $f['an'], $f['aus'])], Feiertage::liste($f['land'], $jahr));
+        return $this->merke('feiertage:' . $jahr, function () use ($jahr): array {
+            $f = $this->feiertage();
+            return array_map(fn($t) => $t + ['aktiv' => Feiertage::aktiv($t, $f['an'], $f['aus'])], Feiertage::liste($f['land'], $jahr));
+        });
+    }
+
+    /** Ist der Tag ein Feiertag, an dem die Praxis geschlossen hat? */
+    private function feiertagAm(string $d): bool {
+        $jahr = (int)substr($d, 0, 4);
+        return isset($this->merke('frei:' . $jahr, fn(): array => array_flip(array_column(array_filter($this->feiertagsliste($jahr), fn($t) => $t['aktiv']), 'datum')))[$d]);
     }
 
     // ---- Prüfen und Speichern ---------------------------------------------------------------------------------------
@@ -179,8 +220,8 @@ final class Zeiten {
         $alle = $this->praxen();
         if ($id !== '' && !$this->praxis($id)) throw new Problem('Praxis nicht gefunden.', 404);
         if ($id === '' && count($alle) >= self::MAX_PRAXEN) throw new Problem('Höchstens ' . self::MAX_PRAXEN . ' Vertretungspraxen.', 422);
-        $p = ['id' => $id !== '' ? $id : bin2hex(random_bytes(8)), 'name' => self::text($in['name'] ?? '', 'Name', 100, true), 'strasse' => self::text($in['strasse'] ?? '', 'Straße', 80),
-            'ort' => self::text($in['ort'] ?? '', 'PLZ und Ort', 80), 'telefon' => self::text($in['telefon'] ?? '', 'Telefon', 40), 'zusatz' => self::text($in['zusatz'] ?? '', 'Zusatz', 120),
+        $p = ['id' => $id !== '' ? $id : bin2hex(random_bytes(8)), 'name' => self::text($in['name'] ?? '', 'Name', 100, true), 'strasse' => self::anschrift(self::text($in['strasse'] ?? '', 'Straße', 80)),
+            'ort' => self::anschrift(self::text($in['ort'] ?? '', 'PLZ und Ort', 80)), 'telefon' => self::text($in['telefon'] ?? '', 'Telefon', 40), 'zusatz' => self::text($in['zusatz'] ?? '', 'Zusatz', 120),
             // Für die Vertretungsanfrage (E-Mail mit Link zur Antwortseite oder Fax mit Ankreuzbogen); gehen nicht an die Homepage.
             'email' => mb_strtolower(self::text($in['email'] ?? '', 'E-Mail', 120)), 'fax' => self::text($in['fax'] ?? '', 'Fax', 40),
             // HZV: unsere HZV-Patienten müssen in der Vertretung dorthin (bleibt dauerhaft gesetzt, wird bei der Vertretung angezeigt).
@@ -198,20 +239,22 @@ final class Zeiten {
 
     // ---- Ärztlicher Bereitschaftsdienst (jede Woche gleich, an Feiertagen oder an einem Datum; Datum ersetzt die Regeln des Tages) ----
 
-    /** „jeden Mittwoch“, „an Feiertagen“, „Do, 24.12.2026“ */
-    public static function wannText(string $wann, string $datum = ''): string {
+    /** „jeden Mittwoch“, „an Feiertagen“, „Do, 24.12.2026“, „jedes Jahr am 24.12.“ */
+    public static function wannText(string $wann, string $datum = '', bool $jaehrlich = false): string {
         if (isset(self::TAGE[$wann])) return 'jeden ' . self::TAGE[$wann];
         if ($wann === 'feiertag') return 'an Feiertagen';
         if ($datum === '') return 'an einem Datum';
+        if ($jaehrlich) return 'jedes Jahr am ' . self::kurz($datum);
         $t = new \DateTimeImmutable($datum . ' 12:00');
         return ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][(int)$t->format('N') - 1] . ', ' . self::lang($datum);
     }
 
-    /** @return list<array{id:string,wann:string,datum:string,von:string,bis:string,praxis:string}> nach Wochentag, Feiertag, Datum und Beginn */
+    /** @return list<array{id:string,wann:string,datum:string,jaehrlich:bool,von:string,bis:string,praxis:string}> nach Wochentag, Feiertag, jedes Jahr, Datum und Beginn */
     public function dienste(): array {
         $reihe = array_flip([...array_keys(self::TAGE), 'feiertag', 'datum']);
-        $l = array_values(array_filter($this->lesen('dienste', []), 'is_array'));
-        usort($l, fn($a, $b) => [$reihe[$a['wann']] ?? 99, $a['datum'], $a['von'], $a['id']] <=> [$reihe[$b['wann']] ?? 99, $b['datum'], $b['von'], $b['id']]);
+        $l = array_values(array_map(fn($d) => $d + ['jaehrlich' => false], array_filter($this->lesen('dienste', []), 'is_array')));
+        $schluessel = static fn(array $d): array => [$reihe[$d['wann']] ?? 99, $d['jaehrlich'] ? 0 : 1, $d['jaehrlich'] ? substr($d['datum'], 5) : $d['datum'], $d['von'], $d['id']];
+        usort($l, fn($a, $b) => $schluessel($a) <=> $schluessel($b));
         return $l;
     }
 
@@ -227,7 +270,7 @@ final class Zeiten {
         return sprintf('%02d:%s', (int)$m[1], $m[2]);
     }
 
-    /** Anlegen (ohne id) oder ändern; „bis“ vor „von“ = über Nacht bis zum Folgetag. Dienste an vergangenen Tagen fallen dabei weg. */
+    /** Anlegen (ohne id) oder ändern; „bis“ vor „von“ = über Nacht bis zum Folgetag. Dienste an vergangenen Tagen fallen dabei weg, außer mit „Jedes Jahr wiederholen“. */
     public function dienstSpeichern(array $in): string {
         $id = (string)($in['id'] ?? '');
         if ($id !== '' && !$this->dienst($id)) throw new Problem('Eintrag nicht gefunden.', 404);
@@ -239,8 +282,10 @@ final class Zeiten {
         if ($von === $bis) throw new Problem('Beginn und Ende sind gleich.', 422);
         $praxis = (string)($in['praxis'] ?? '');
         if (!$this->praxis($praxis)) throw new Problem('Bitte die Praxis wählen (Liste unter „Vertretungspraxen“).', 422);
-        $d = ['id' => $id !== '' ? $id : bin2hex(random_bytes(8)), 'wann' => $wann, 'datum' => $datum, 'von' => $von, 'bis' => $bis, 'praxis' => $praxis];
-        $alle = array_values(array_filter($this->dienste(), fn($x) => $x['id'] !== $d['id'] && ($x['wann'] !== 'datum' || $x['datum'] >= self::plus(self::heute(), -7))));
+        $d = ['id' => $id !== '' ? $id : bin2hex(random_bytes(8)), 'wann' => $wann, 'datum' => $datum,
+            // „Jedes Jahr wiederholen“: gilt an Tag und Monat jedes Jahres (29.02. nur in Schaltjahren), das Jahr im Datum zählt dann nicht.
+            'jaehrlich' => $wann === 'datum' && ($in['jaehrlich'] ?? '') === '1', 'von' => $von, 'bis' => $bis, 'praxis' => $praxis];
+        $alle = array_values(array_filter($this->dienste(), fn($x) => $x['id'] !== $d['id'] && ($x['wann'] !== 'datum' || $x['jaehrlich'] || $x['datum'] >= self::plus(self::heute(), -7))));
         if (count($alle) >= self::MAX_DIENSTE) throw new Problem('Höchstens ' . self::MAX_DIENSTE . ' Einträge. Bitte alte löschen.', 422);
         $alle[] = $d;
         $this->schreiben('dienste', $alle);
@@ -251,6 +296,170 @@ final class Zeiten {
         if (!$this->dienst($id)) throw new Problem('Eintrag nicht gefunden.', 404);
         $this->schreiben('dienste', array_values(array_filter($this->dienste(), fn($x) => $x['id'] !== $id)));
     }
+
+    // ---- Bereitschaftsdienst während einer Schließung (einzige Stelle, die das ausrechnet; alle Anzeigen nutzen sie) ----
+
+    /** Heiligabend und Silvester sind keine gesetzlichen Feiertage; der Bereitschaftsdienst hat dort nur in Bayern Feiertagszeiten (Bereitschaftsdienstordnung der KVB). */
+    private const DIENST_TAGE = ['12-24', '12-31'];
+    private const DIENST_LAND = 'BY';
+
+    /**
+     * Bereitschaftsdienste eines Tages: genaues Datum vor „jedes Jahr“ vor Feiertag vor Wochentag; ohne Eintrag „an Feiertagen“ gilt der Wochentag.
+     * Gleiche Regel in oeffnung.js (Homepage) und kzf_einfach.py (Telefon); Wiederholungen und Bayerns 24.12./31.12. bekommen sie als Einträge mit Datum.
+     * @return list<array>
+     */
+    public function diensteAm(string $d): array { return self::diensteTag($d, $this->dienste(), $this->dienstFrei($this->freieTage((int)substr($d, 0, 4), (int)substr($d, 0, 4)))); }
+
+    /** @param array<string,true> $dienstFrei Tage mit Feiertagsdienst (dienstFrei()) */
+    private static function diensteTag(string $d, array $dienste, array $dienstFrei): array {
+        $nach = static fn(callable $f): array => array_values(array_filter($dienste, $f));
+        $tag = array_keys(self::TAGE)[(int)(new \DateTimeImmutable($d))->format('N') - 1];
+        return $nach(fn($x) => $x['wann'] === 'datum' && !$x['jaehrlich'] && $x['datum'] === $d)
+            ?: ($nach(fn($x) => $x['wann'] === 'datum' && $x['jaehrlich'] && substr($x['datum'], 5) === substr($d, 5))
+            ?: ((isset($dienstFrei[$d]) ? $nach(fn($x) => $x['wann'] === 'feiertag') : []) ?: $nach(fn($x) => $x['wann'] === $tag)));
+    }
+
+    /** Gewählte Feiertage der Jahre samt 24.12. und 31.12.; Rosenmontag und Brückentage nicht (dort läuft der Bereitschaftsdienst wie an jedem Wochentag). @return array<string,true> */
+    private function freieTage(int $von, int $bis): array {
+        $out = [];
+        for ($j = $von; $j <= $bis; $j++) foreach ($this->feiertagsliste($j) as $t) if ($t['aktiv'] && self::dienstFeiertag($t)) $out[$t['datum']] = true;
+        return $out;
+    }
+
+    private static function dienstFeiertag(array $t): bool { return $t['art'] !== 'zusatz' || in_array(substr($t['datum'], 5), self::DIENST_TAGE, true); }
+
+    /** Davon die Tage, an denen auch der Bereitschaftsdienst Feiertagszeiten hat: 24.12. und 31.12. nur in Bayern. @param array<string,true> $frei @return array<string,true> */
+    private function dienstFrei(array $frei): array {
+        if ($this->feiertage()['land'] === self::DIENST_LAND) return $frei;
+        return array_filter($frei, fn($d) => !in_array(substr((string)$d, 5), self::DIENST_TAGE, true), ARRAY_FILTER_USE_KEY);
+    }
+
+    /**
+     * Freie Tage einer ganztägigen Schließung (Wochenende, Feiertage, besondere Tage wie der 24.12.) und die Dienste je Tag; null = keine Aussage.
+     * @return ?array{we:list<string>, ft:list<string>, tage:list<string>, dienste:array<string,list<array>>, genannt:array<string,array<string,true>>}
+     */
+    private function dienstTage(array $e): ?array {
+        if (!in_array($e['art'], [...self::SCHLIESSUNGEN, 'feiertag'], true) || ($e['stunden'] ?? '') !== '' || !($dienste = $this->dienste())) return null;
+        $frei = $this->freieTage((int)substr($e['von'], 0, 4), (int)substr($e['bis'], 0, 4));
+        $dienstFrei = $this->dienstFrei($frei);
+        $o = ['we' => [], 'ft' => [], 'tage' => [], 'dienste' => [], 'genannt' => []];
+        for ($d = $e['von']; $d <= $e['bis']; $d = self::plus($d, 1)) {
+            $heute = self::diensteTag($d, $dienste, $dienstFrei);
+            // Eigens genannt („am 24.12.“): Heiligabend und Silvester mit eigenem oder Feiertagsdienst und jeder Tag mit „jedes Jahr“, der kein Feiertag ist.
+            $sonder = in_array(substr($d, 5), self::DIENST_TAGE, true);
+            $eigen = $sonder ? isset($dienstFrei[$d]) || ($heute && $heute[0]['wann'] === 'datum') : !isset($frei[$d]) && $heute && $heute[0]['jaehrlich'];
+            if ($eigen) $o['tage'][] = $d;
+            elseif (isset($frei[$d])) $o['ft'][] = $d;
+            elseif ((int)(new \DateTimeImmutable($d))->format('N') > 5) $o['we'][] = $d;
+            else continue;
+            $o['dienste'][$d] = $heute;
+        }
+        // Steht dieselbe Praxis schon als Vertretung da und hat in deren Zeitraum jeden Dienst, wird sie dort nicht ein zweites Mal genannt.
+        foreach ($e['vertretung'] ?? [] as $v) foreach ($v['praxen'] as $pid) {
+            $darin = array_filter($o['dienste'], fn($l, $d) => $l && $d >= $v['von'] && $d <= $v['bis'], ARRAY_FILTER_USE_BOTH);
+            if ($darin && !array_filter($darin, fn($l) => !in_array($pid, array_column($l, 'praxis'), true))) foreach ($darin as $d => $_) $o['genannt'][$pid][$d] = true;
+        }
+        return $o;
+    }
+
+    /** Namen der Praxen, die als Vertretung eingetragen sind, obwohl sie dort ohnehin Bereitschaftsdienst haben (Hinweis: Eintrag kann entfallen). @return list<string> */
+    public function dienstDoppelt(array $e): array {
+        $dienste = $this->dienstTage($e)['dienste'] ?? [];
+        $out = [];
+        // Nur wenn die Praxis an jedem Tag dieses Vertretungszeitraums Dienst hat; sonst wäre ein Tag ohne den Eintrag unvertreten.
+        foreach ($e['vertretung'] ?? [] as $v) foreach ($v['praxen'] as $pid) {
+            for ($d = $v['von'], $alle = true; $alle && $d <= $v['bis']; $d = self::plus($d, 1)) $alle = in_array($pid, array_column($dienste[$d] ?? [], 'praxis'), true);
+            if ($alle) $out[$pid] = $pid;
+        }
+        return array_values(array_intersect_key(array_column($this->praxen(), 'name', 'id'), $out));
+    }
+
+    /**
+     * Wer an den Wochenenden und Feiertagen einer ganztägigen Schließung den Bereitschaftsdienst übernimmt; gleiche Praxis und Zeit zusammengefasst,
+     * chronologisch. Ohne eingetragenen Dienst leer (keine Vermutung), ebenso bei stundenweiser Schließung und Sonderöffnung.
+     * @return list<array{wann:string, zeit:string, praxis:array, ansage:string}> „Am Wochenende und an Feiertagen“, „9–21 Uhr“, Satzanfang zum Vorlesen (ohne Praxis)
+     */
+    public function bereitschaft(array $e): array {
+        if (!($t = $this->dienstTage($e))) return [];
+        $praxen = array_column($this->praxen(), null, 'id');
+        $gruppen = [];
+        foreach ($t['dienste'] as $d => $l) foreach ($l as $x) {
+            if (isset($praxen[$x['praxis']]) && !isset($t['genannt'][$x['praxis']][$d])) $gruppen[$x['von'] . '|' . $x['bis'] . '|' . $x['praxis']][$d] = $d;
+        }
+        // Mehrere Zeiten derselben Praxis an denselben Tagen werden eine Zeile („9–12 und 16–20 Uhr“).
+        $zeilen = [];
+        foreach ($gruppen as $k => $tage) {
+            [$von, $bis, $pid] = explode('|', $k, 3);
+            $zeilen[$pid . '|' . implode(',', $tage)][] = [$von, $bis === '00:00' ? '24:00' : $bis, array_values($tage), $pid];
+        }
+        $out = [];
+        foreach ($zeilen as $z) {
+            sort($z);
+            [, , $tage, $pid] = $z[0];
+            $kurz = static fn(string $hm): string => (int)substr($hm, 0, 2) . (substr($hm, 3) !== '00' ? ':' . substr($hm, 3) : '');
+            $out[] = ['wann' => self::dienstWann($tage, $t['we'], $t['ft'], self::kurz(...)), 'zeit' => implode(' und ', array_map(fn($x) => $kurz($x[0]) . '–' . $kurz($x[1]), $z)) . ' Uhr', 'praxis' => $praxen[$pid],
+                'ansage' => self::dienstWann($tage, $t['we'], $t['ft'], self::gesprochen(...)) . ' übernimmt den ärztlichen Bereitschaftsdienst von '
+                    . implode(' und von ', array_map(fn($x) => self::uhr($x[0]) . ' bis ' . self::uhr($x[1]), $z)), 'sort' => $tage[0] . $z[0][0]];
+        }
+        usort($out, fn($a, $b) => $a['sort'] <=> $b['sort']);
+        return array_map(fn($x) => array_diff_key($x, ['sort' => 1]), $out);
+    }
+
+    /**
+     * Sätze der Telefonansage zum Bereitschaftsdienst, höchstens $platz Zeichen: Anschrift und Telefon nur beim ersten Mal ($schon = in der Vertretung
+     * genannte Praxen). Reicht das nicht, nur die Namen, zuletzt ein Satz mit allen Praxen ohne Tage – ganz weggelassen wird nichts, solange die Namen passen.
+     */
+    private static function dienstAnsage(array $liste, array $schon, int $platz): string {
+        if (!$liste) return '';
+        $namen = array_values(array_unique(array_map(fn($b) => $b['praxis']['name'], $liste)));
+        $lang = $knapp = '';
+        foreach ($liste as $b) {
+            $p = $b['praxis'];
+            $ort = array_filter([$p['strasse'], (string)preg_replace_callback('/(?<!\d)\d{5}(?!\d)/', fn($m) => implode(' ', str_split($m[0])), $p['ort'])]);
+            $lang .= ' ' . $b['ansage'] . ': ' . $p['name'] . (isset($schon[$p['id']]) ? '' : implode('', array_map(fn($x) => ', ' . $x, $ort)) . ($p['telefon'] !== '' ? ', Telefon ' . self::nummerSprechen($p['telefon']) : '')) . '.';
+            $knapp .= ' ' . $b['ansage'] . ': ' . $p['name'] . '.';
+            $schon[$p['id']] = true;
+        }
+        $alle = ' Den ärztlichen Bereitschaftsdienst ' . (count($namen) === 1 ? 'übernimmt' : 'übernehmen im Wechsel') . ' in dieser Zeit: ' . self::aufzaehlen($namen) . '.';
+        foreach ([$lang, $knapp, $alle] as $s) if (mb_strlen($s) <= $platz) return $s;
+        return '';
+    }
+
+    /** „A“, „A und B“, „A, B und C“ */
+    private static function aufzaehlen(array $l): string { return count($l) < 2 ? implode('', $l) : implode(', ', array_slice($l, 0, -1)) . ' und ' . end($l); }
+
+    /** „Am Wochenende und an Feiertagen“, „An Feiertagen“, „Samstags“, „Am 25.12.“ – nur, was für alle diese Tage der Schließung stimmt. */
+    private static function dienstWann(array $tage, array $we, array $ft, \Closure $datum): string {
+        $teile = $einzeln = [];
+        $w = array_values(array_intersect($tage, $we));
+        $f = array_values(array_intersect($tage, $ft));
+        $einzeln = array_values(array_diff($tage, $we, $ft));
+        if (count($tage) === 1) $einzeln = $tage;
+        else {
+            if ($w && $w === $we) $teile[] = 'am Wochenende';
+            elseif ($w) {
+                $n = static fn(string $d): string => (new \DateTimeImmutable($d))->format('N');
+                $gleich = array_values(array_filter($we, fn($d) => $n($d) === $n($w[0])));
+                if (count($w) > 1 && $w === $gleich) $teile[] = $n($w[0]) === '6' ? 'samstags' : 'sonntags';
+                else $einzeln = [...$einzeln, ...$w];
+            }
+            if ($f && $f === $ft) $teile[] = 'an Feiertagen';
+            else $einzeln = [...$einzeln, ...$f];
+        }
+        sort($einzeln);
+        if ($einzeln) $teile[] = 'am ' . self::aufzaehlen(array_map($datum, $einzeln));
+        $s = self::aufzaehlen($teile);
+        return mb_strtoupper(mb_substr($s, 0, 1)) . mb_substr($s, 1);
+    }
+
+    /** Eine Zeile zum Lesen: „Am Wochenende und an Feiertagen: Praxis, Straße, Ort, 9–21 Uhr“. */
+    public static function dienstZeile(array $b, bool $anschrift = true): string {
+        $p = $b['praxis'];
+        return $b['wann'] . ': ' . implode(', ', array_filter($anschrift ? [$p['name'], $p['strasse'], $p['ort'], $b['zeit']] : [$p['name'], $b['zeit']]));
+    }
+
+    /** Anschrift ohne doppelte oder hängende Kommas („Beispielstr. 1,“ → „Beispielstr. 1“). */
+    public static function anschrift(string $s): string { return trim((string)preg_replace('/\s*,(?:\s*,)*\s*/u', ', ', $s), ', '); }
 
     /** Hinweis unter der Öffnungszeiten-Karte der Homepage (immer sichtbar; leer = keiner). */
     public function notdienst(): string {
@@ -264,7 +473,7 @@ final class Zeiten {
 
     public function praxisLoeschen(string $id): void {
         foreach ($this->dienste() as $d) {
-            if ($d['praxis'] === $id) throw new Problem('Die Praxis steht noch beim Bereitschaftsdienst (' . self::wannText($d['wann'], $d['datum']) . '). Bitte dort zuerst ändern (Praxis → Öffnungszeiten → Bereitschaftsdienst).', 409);
+            if ($d['praxis'] === $id) throw new Problem('Die Praxis steht noch beim Bereitschaftsdienst (' . self::wannText($d['wann'], $d['datum'], $d['jaehrlich']) . '). Bitte dort zuerst ändern (Praxis → Öffnungszeiten → Bereitschaftsdienst).', 409);
         }
         foreach ($this->ereignisse() as $e) {
             if ($e['bis'] < self::heute()) continue;
@@ -439,12 +648,14 @@ final class Zeiten {
             elseif ($e['stunden'] === '') return [];
             else $zu = array_merge($zu, self::fenster($e['stunden'], 'Geschlossen'));
         }
-        foreach ($this->feiertagsliste((int)substr($d, 0, 4)) as $t) if ($t['aktiv'] && $t['datum'] === $d) return [];
+        if ($this->feiertagAm($d)) return [];
         return self::abziehen($f, $zu);
     }
 
     /** „Montag, 04.01.2027“ bzw. bei stundenweiser Schließung „Freitag, 05.12.2026, ab 18:00 Uhr“: wann die Praxis danach wieder geöffnet hat. */
-    public function wiederDa(array $e): string {
+    public function wiederDa(array $e): string { return $this->amStueck(fn(): string => $this->wiederDaRechnen($e)); }
+
+    private function wiederDaRechnen(array $e): string {
         $tag = static fn(string $d): string => self::TAGE[array_keys(self::TAGE)[(int)(new \DateTimeImmutable($d))->format('N') - 1]] . ', ' . self::lang($d);
         if (($e['stunden'] ?? '') !== '') {
             $ende = max(array_map(fn($f) => explode('-', $f)[1], self::fenster($e['stunden'], 'Geschlossen')));
@@ -509,6 +720,9 @@ final class Zeiten {
             $s .= ' ' . $wann . ' vertritt uns ' . implode(' oder ', array_map(fn($p) => self::praxisText($p, true), $namen)) . '.';
         }
         if (($e['hinweis'] ?? '') !== '') $s .= ' ' . rtrim($e['hinweis'], '.') . '.';
+        // Wer am Wochenende und an Feiertagen Dienst hat; das Telefon nimmt höchstens 2000 Zeichen, die Notrufnummern am Ende dürfen nie wegfallen.
+        $schon = array_fill_keys(array_merge([], ...array_map(fn($v) => array_values(array_filter($v['praxen'], fn($id) => isset($praxen[$id]))), $e['vertretung'] ?? [])), true);
+        $s .= self::dienstAnsage($this->bereitschaft($e), $schon, 1800 - mb_strlen($s));
         if ($e['art'] !== 'sonder') $s .= ' In dringenden Fällen erreichen Sie den ärztlichen Bereitschaftsdienst unter 1 1 6, 1 1 7. Bei Lebensgefahr wählen Sie 1 1 2.';
         return $s;
     }
@@ -541,7 +755,9 @@ final class Zeiten {
      * Alles, was die Module brauchen (Verbindung „zeiten“): Wochenzeiten als Listen (Telefonzeiten leer = wie Sprechzeiten),
      * kommende Schließungen/Sonderöffnungen und aktive Feiertage der nächsten Jahre mit fertigen Texten, Vertretungspraxen ausgeschrieben.
      */
-    public function paket(string $praxisName = ''): array {
+    public function paket(string $praxisName = ''): array { return $this->amStueck(fn(): array => $this->paketRechnen($praxisName)); }
+
+    private function paketRechnen(string $praxisName): array {
         $w = $this->woche();
         $woche = ['sprech' => [], 'telefon' => []];
         foreach (self::TAGE as $t => $_) {
@@ -577,20 +793,38 @@ final class Zeiten {
                 // Stundenweise Schließung: geschlossene Stunden und je Tag die verbleibenden Sprechzeiten (Homepage, Google; Telefon sperrt nur die Stunden).
                 'stunden' => ($e['stunden'] ?? '') !== '' ? explode(', ', $e['stunden']) : [], 'offen' => $this->offenJeTag($e),
                 'vertretung' => array_map(fn($v) => ['von' => $v['von'], 'bis' => $v['bis'], 'praxen' => array_values(array_map(
-                    fn($id) => array_intersect_key($praxen[$id], array_flip(['name', 'strasse', 'ort', 'telefon', 'zusatz'])), array_filter($v['praxen'], fn($id) => isset($praxen[$id]))))], $e['vertretung'])];
+                    fn($id) => array_intersect_key($praxen[$id], array_flip(['name', 'strasse', 'ort', 'telefon', 'zusatz'])), array_filter($v['praxen'], fn($id) => isset($praxen[$id]))))], $e['vertretung']),
+                // Bereitschaftsdienst an Wochenenden und Feiertagen der Schließung (eigenes Feld, keine Vertretung); Praxis als Kennung aus praxen.
+                'bereitschaft' => array_map(fn($b) => ['wann' => $b['wann'], 'zeit' => $b['zeit'], 'praxis' => $b['praxis']['id']], $this->bereitschaft($e))];
         }
         // Vertretungspraxen gibt es nur hier; Module (z. B. Bereitschaftsdienst der Homepage) wählen aus dieser Liste (Kennung id).
         $liste = array_values(array_map(fn($p) => array_intersect_key($p, array_flip(['id', 'name', 'strasse', 'ort', 'telefon', 'zusatz'])), $praxen));
         // Bereitschaftsdienst: Regeln (Woche, Feiertage) und einzelne Tage ab gestern; Praxis als Kennung aus praxen.
-        $dienste = array_values(array_map(fn($x) => array_diff_key($x, ['id' => 1]), array_filter($this->dienste(),
-            fn($x) => isset($praxen[$x['praxis']]) && ($x['wann'] !== 'datum' || $x['datum'] >= self::plus($heute, -1)))));
+        $schlicht = static fn(array $x): array => array_diff_key($x, ['id' => 1, 'jaehrlich' => 1]);
+        $alle = array_values(array_filter($this->dienste(), fn($x) => isset($praxen[$x['praxis']])));
+        $dienste = array_map($schlicht, array_values(array_filter($alle, fn($x) => $x['wann'] !== 'datum' || (!$x['jaehrlich'] && $x['datum'] >= self::plus($heute, -1)))));
+        // „Jedes Jahr“ und in Bayern 24.12./31.12. (als Feiertag gewählt): fertig ausgerechnet als Einträge mit Datum, damit alle Module dasselbe zeigen.
+        $tage = array_map(fn($x) => substr($x['datum'], 5), array_filter($alle, fn($x) => $x['jaehrlich']));
+        $dienstFrei = $this->dienstFrei($this->freieTage($jahr - 1, $jahr + self::JAHRE - 1));
+        $genau = array_column($dienste, 'datum');
+        $tage = array_unique([...$tage, ...self::DIENST_TAGE]);
+        sort($tage);
+        for ($j = $jahr - 1; $j < $jahr + self::JAHRE; $j++) foreach ($tage as $mt) {
+            $d = $j . '-' . $mt;
+            if ($d < self::plus($heute, -1) || in_array($d, $genau, true) || !checkdate((int)substr($mt, 0, 2), (int)substr($mt, 3), $j)) continue;
+            foreach (self::diensteTag($d, $alle, $dienstFrei) as $x) if (in_array($x['wann'], ['datum', 'feiertag'], true)) $dienste[] = ['wann' => 'datum', 'datum' => $d] + $schlicht($x);
+        }
         // Alle aktiven Feiertage vom Vorjahr an als schlichte Liste – auch vergangene und solche in einer Schließung (für Urlaubstage im Modul Personal).
-        $tage = [];
+        // „dienst“ = false: kein Feiertag des Bereitschaftsdienstes (Rosenmontag, Brückentage).
+        $tage = $ohne = [];
         if ($f['land'] !== '') {
-            for ($j = $jahr - 1; $j < $jahr + self::JAHRE; $j++) foreach ($this->feiertagsliste($j) as $t) if ($t['aktiv']) $tage[$t['datum']] = $t['name'];
+            for ($j = $jahr - 1; $j < $jahr + self::JAHRE; $j++) foreach ($this->feiertagsliste($j) as $t) if ($t['aktiv']) {
+                $tage[$t['datum']] = $t['name'];
+                if (!self::dienstFeiertag($t)) $ohne[$t['datum']] = true;
+            }
             ksort($tage);
         }
-        $feiertage = ['von' => ($jahr - 1) . '-01-01', 'bis' => ($jahr + self::JAHRE - 1) . '-12-31', 'tage' => array_map(fn($dt, $n) => ['datum' => (string)$dt, 'name' => $n], array_keys($tage), $tage)];
+        $feiertage = ['von' => ($jahr - 1) . '-01-01', 'bis' => ($jahr + self::JAHRE - 1) . '-12-31', 'tage' => array_map(fn($dt, $n) => ['datum' => (string)$dt, 'name' => $n] + (isset($ohne[$dt]) ? ['dienst' => false] : []), array_keys($tage), $tage)];
         // Wir vertreten andere Praxen (für Urlaubs- und Dienstplan im Modul Personal): Zeiträume ab heute mit dem Namen der Praxis.
         $vertreten = [];
         foreach ($this->vertretungen() as $v) foreach ($v['zeitraeume'] as $z) {
@@ -614,6 +848,7 @@ final class Zeiten {
         }
         $this->db->store('zeiten.ausstehend', '');
         $this->db->store('zeiten.verteilt', $p['stand'] . '|' . self::heute());
+        $this->db->store('zeiten.fassung', self::FASSUNG);
         return true;
     }
 
@@ -636,11 +871,14 @@ final class Zeiten {
         }
     }
 
-    /** Muss neu verteilt werden? (Änderung wartet oder seit dem letzten Verteilen ist ein Tag vergangen – vergangene Einträge fallen heraus.) */
+    /** Aufbau des Pakets: bei neuen Feldern oder Texten erhöhen, dann wird es nach dem Update beim ersten Aufruf von selbst neu verteilt. */
+    private const FASSUNG = '2';
+
+    /** Muss neu verteilt werden? (Änderung wartet, neue Fassung des Pakets nach einem Update oder seit dem letzten Verteilen ist ein Tag vergangen – vergangene Einträge fallen heraus.) */
     public function ausstehend(): bool {
         if ($this->db->setting('zeiten.ausstehend') === '1') return true;
         $v = (string)$this->db->setting('zeiten.verteilt');
-        return $v !== '' && !str_ends_with($v, '|' . self::heute());
+        return $v !== '' && (!str_ends_with($v, '|' . self::heute()) || $this->db->setting('zeiten.fassung') !== self::FASSUNG);
     }
     // ---- Wir vertreten andere Praxen (Zeiträume je Praxis; schließt unsere Praxis nicht) ------------------------------
 
@@ -762,8 +1000,7 @@ final class Zeiten {
     /** Montag bis Freitag ohne unsere Feiertage: an diesen Tagen zählt eine Vertretung (für „noch x Tage“). */
     public function werktag(string $d): bool {
         if ((int)(new \DateTimeImmutable($d))->format('N') > 5) return false;
-        foreach ($this->feiertagsliste((int)substr($d, 0, 4)) as $t) if ($t['aktiv'] && $t['datum'] === $d) return false;
-        return true;
+        return !$this->feiertagAm($d);
     }
 
     /**
@@ -771,7 +1008,9 @@ final class Zeiten {
      * verbleibende Werktage, ob heute vertreten wird und der nächste bzw. laufende Block (von, bis, Praxen).
      * @return array{praxen:int, namen:list<string>, tage:int, heute:bool, block:?array{von:string,bis:string,namen:list<string>,tage:int,je:array<string,int>}}
      */
-    public function vertretenLage(int $voraus = 366): array {
+    public function vertretenLage(int $voraus = 366): array { return $this->amStueck(fn(): array => $this->vertretenLageRechnen($voraus)); }
+
+    private function vertretenLageRechnen(int $voraus): array {
         $heute = self::heute();
         $ende = self::plus($heute, $voraus);
         $namen = []; $tage = [];
@@ -808,9 +1047,11 @@ final class Zeiten {
 
     /** Tage eines Urlaubs, an denen unsere Praxis sonst geöffnet hätte (ohne Feiertage und andere Schließungen). @return list<string> */
     public function praxistageIn(array $e): array {
-        $out = [];
-        for ($d = $e['von']; $d <= $e['bis']; $d = self::plus($d, 1)) if ($this->offenAm($d, $e['id'])) $out[] = $d;
-        return $out;
+        return $this->amStueck(fn(): array => $this->merke('praxistage:' . $e['id'] . '|' . $e['von'] . '|' . $e['bis'], function () use ($e): array {
+            $out = [];
+            for ($d = $e['von']; $d <= $e['bis']; $d = self::plus($d, 1)) if ($this->offenAm($d, $e['id'])) $out[] = $d;
+            return $out;
+        }));
     }
 
     /** Anfragen und Antworten am Urlaub: Liste je Praxis (praxis, stand, tage, notiz, weg, gefragt, antwort). */
@@ -832,6 +1073,7 @@ final class Zeiten {
 
     /** Neue Antworten als gesehen markieren (beim Öffnen der Übersicht „Vertretung“). */
     public function antwortenGesehen(): void {
+        if ($this->merk !== null) $this->merk = [];   // aufgerufen, während die Seite entsteht: vor dem Ändern frisch lesen
         foreach ($this->ereignisse() as $e) {
             $liste = self::anfragen($e);
             if (!array_filter($liste, fn($a) => ($a['neu'] ?? false) === true)) continue;

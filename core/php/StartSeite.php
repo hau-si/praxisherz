@@ -131,9 +131,9 @@ final class StartSeite {
      * @return ?list<array{login:string,name:string,wann:string}> null = kein Modul Personal
      */
     public function fehlt(): ?array {
-        $e = Kalenderebenen::lesen();
-        if ($e === null) return null;
         $heute = self::zeit()->format('Y-m-d');
+        $e = Kalenderebenen::lesen($heute);
+        if ($e === null) return null;
         $je = [];
         foreach (Kalenderebenen::tage($e, $heute, $heute)[$heute]['team'] ?? [] as $z) {
             if ($z['login'] !== '' && $z['login'] === $this->login) continue;
@@ -147,9 +147,9 @@ final class StartSeite {
     /** Anmeldenamen aller, die heute den ganzen Tag fehlen (für Module: Personenliste, Feld „fehlt“). @return list<string> */
     public static function ganztagsWeg(): array {
         try {
-            $e = Kalenderebenen::lesen();
-            if ($e === null) return [];
             $heute = self::zeit()->format('Y-m-d');
+            $e = Kalenderebenen::lesen($heute);
+            if ($e === null) return [];
             $out = [];
             foreach (Kalenderebenen::tage($e, $heute, $heute)[$heute]['team'] ?? [] as $z) if ($z['login'] !== '' && $z['halb'] === '') $out[] = $z['login'];
             return array_values(array_unique($out));
@@ -163,9 +163,9 @@ final class StartSeite {
      * @return ?array{platz:string,text:string}
      */
     public function arbeitsplatz(): ?array {
-        $e = $this->login !== '' ? Kalenderebenen::lesen() : null;
-        if ($e === null) return null;
         $jetzt = self::zeit();
+        $e = $this->login !== '' ? Kalenderebenen::lesen($jetzt->format('Y-m-d')) : null;
+        if ($e === null) return null;
         $m = (int)$jetzt->format('G') * 60 + (int)$jetzt->format('i');
         $bloecke = [];
         foreach ($e['dienste'] as $d) if ($d['login'] === $this->login && $d['tag'] === $jetzt->format('Y-m-d') && $d['bis'] > $m) $bloecke[] = $d;

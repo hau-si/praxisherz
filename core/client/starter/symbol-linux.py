@@ -187,6 +187,9 @@ FENSTER_STIL = b"""
 .ph-f button.ph-rund { border-radius: 999px; min-width: 32px; min-height: 32px; padding: 0; }
 .ph-f button.ph-haupt { background-color: #12695d; border-color: #12695d; color: #ffffff; border-radius: 10px; min-width: 48px; }
 .ph-f button.ph-haupt label { color: #ffffff; }
+.ph-f button.ph-auf { border-radius: 8px; min-height: 30px; padding: 0 9px; }
+.ph-f button.ph-patient { background-color: #eef4f1; border-color: transparent; border-radius: 8px; min-height: 34px; padding: 0 10px; }
+.ph-f button.ph-gewaehlt label { font-weight: 700; }
 .ph-f button.ph-flach { border-color: transparent; border-radius: 8px; padding: 6px 8px; }
 .ph-f .ph-name { font-size: 14px; font-weight: 700; } .ph-f .ph-klein { font-size: 12px; color: #5c6e69; } .ph-f .ph-klein-rot { font-size: 12px; color: #993d2b; }
 .ph-f .ph-ueber { font-size: 12px; font-weight: 700; color: #5c6e69; }
@@ -194,6 +197,7 @@ FENSTER_STIL = b"""
 .ph-f .ph-zeile-an { background-color: #eef4f1; }
 .ph-f separator { background-color: #e5ebe8; min-height: 1px; }
 """
+T2MED, PRAXISHERZ = 'In T2med öffnen', 'In Praxisherz öffnen'   # gleich in fenster.go und symbol-macos.js
 ART = ['gut', 'gelb', 'rot', 'gut', 'blau']
 
 
@@ -224,6 +228,8 @@ class Telefon:
 
     def leeren(self):
         self.stand, self.treffer, self.antwort, self.namen, self.wahl, self.suche = None, [], None, '', 0, 0
+        self.name = -1         # gewählter Name am aufgeklappten Eintrag (self.namen)
+        self.alle = False   # Liste der Anrufer aufgeklappt (sonst drei)
 
     def umschalten(self):
         if self.fenster is not None:
@@ -309,7 +315,7 @@ class Telefon:
         rolle = Gtk.ScrolledWindow()
         rolle.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         rolle.set_propagate_natural_height(True)
-        rolle.set_max_content_height(384)
+        rolle.set_max_content_height(440)
         rolle.add(self.liste)
         aussen.pack_start(rolle, False, False, 0)
         aussen.pack_start(Gtk.Separator(), False, False, 0)
@@ -450,6 +456,8 @@ class Telefon:
             if runde != self.runde or self.fenster is None:
                 return
             if r.get('ok'):
+                if self.namen and self.patienten(self.stand) != self.patienten(r):   # Namen geändert: die Wahl gilt nicht mehr
+                    self.namen, self.name = '', -1
                 self.stand = r
                 self.fuss.set_text(r.get('fuss') or self.symbol.ansicht.get('Unter') or '')
                 self.feldzeile.set_visible(r.get('feld') is not False)
@@ -459,6 +467,9 @@ class Telefon:
             if not self.feld.get_text().strip():
                 self.zeichnen()
         self.fragen(['anrufer'], fertig)
+
+    def patienten(self, stand):
+        return [a.get('patienten') for a in (stand or {}).get('anrufer') or [] if a.get('id') == self.namen]
 
     def getippt(self, _e):
         self.suche += 1
@@ -554,27 +565,75 @@ class Telefon:
                 self.satz('Lädt …')
             elif not self.stand.get('anrufer'):
                 self.satz('Heute hat noch niemand angerufen.')
-            for a in (self.stand or {}).get('anrufer') or []:
-                kennung, akten = str(a.get('id', '')), a.get('akten') or []
+            anrufer = (self.stand or {}).get('anrufer') or []
+            # aufgeklappter Eintrag bleibt zu sehen, auch wenn oben neue Anrufer dazukommen
+            ab = max([i - 2 for i, a in enumerate(anrufer) if a.get('id') == self.namen] + [0])
+            for a in anrufer if self.alle else anrufer[ab:ab + 3]:
+                kennung, patienten = str(a.get('id', '')), [p for p in a.get('patienten') or [] if isinstance(p, dict)]
                 knoepfe = []
-                if len(akten) == 1:
-                    knoepfe.append(('Akte öffnen', 'folder-symbolic', lambda k=kennung: self.tun(['akte', k, '0'])))
-                elif akten:
-                    knoepfe.append(('Patient wählen', 'folder-symbolic', lambda k=kennung: self.waehle_namen(k)))
                 if a.get('waehlen'):
                     knoepfe.append(('Zurückrufen', 'call-start-symbolic', lambda k=kennung: self.tun(['zurueck', k])))
                 self.zeile(str(a.get('name', '')), '%s · %s' % (a.get('zeit', ''), a.get('text', '')), 'ph-klein-rot' if a.get('ton') == 'rot' else 'ph-klein', knoepfe)
-                if self.namen == kennung and len(akten) > 1:   # mehrere Patienten mit dieser Nummer: erst wählen
-                    for nr, name in enumerate(akten):
-                        k = self.knopf(lambda k=kennung, n=nr: self.tun(['akte', k, str(n)]), 'ph-flach', 'Akte: ' + str(name))
-                        k.set_halign(Gtk.Align.START)
-                        k.set_margin_start(12)
-                        self.liste.pack_start(k, False, False, 0)
+                if len(patienten) == 1:
+                    if patienten[0].get('name') != a.get('name'):   # z. B. Pflegeheim und Bewohnerin mit derselben Nummer: wessen Akte?
+                        m = self.marke('Patient: %s' % patienten[0].get('name', ''), 'ph-gut')
+                        m.set_margin_start(16)
+                        m.set_margin_end(16)
+                        m.set_margin_bottom(6)
+                        self.liste.pack_start(m, False, False, 0)
+                    self.oeffner(kennung, 0, patienten[0])
+                elif patienten:      # mehrere Patienten mit dieser Nummer: erst den Namen wählen
+                    auf = self.namen == kennung
+                    self.reihe([('%d Patienten – wählen  %s' % (len(patienten), '▴' if auf else '▾'), lambda k=kennung: self.waehle_namen(k))])
+                    for nr, p in enumerate(patienten if auf else []):
+                        gewaehlt = self.name == nr
+                        k = self.knopf(lambda k=kennung, n=nr: self.waehle_namen(k, n), 'ph-patient', str(p.get('name', '')))
+                        if gewaehlt:
+                            k.get_style_context().add_class('ph-gewaehlt')
+                        k.get_child().set_xalign(0)
+                        k.get_child().set_ellipsize(2)         # in der Mitte kürzen: hinten steht das Geburtsdatum
+                        k.get_child().set_max_width_chars(1)   # der Name macht das Fenster nicht breiter
+                        k.set_margin_start(16)
+                        k.set_margin_end(16)
+                        self.liste.pack_start(k, False, False, 2)
+                        if gewaehlt:
+                            self.oeffner(kennung, nr, p, 26)
+            if len(anrufer) > 3:
+                k = self.knopf(self.mehr, 'ph-flach', 'Weniger  ▴' if self.alle else 'Alle %d anzeigen  ▾' % len(anrufer))
+                k.set_halign(Gtk.Align.START)
+                k.set_margin_start(8)
+                self.liste.pack_start(k, False, False, 4)
         self.liste.show_all()
 
-    def waehle_namen(self, kennung):
-        self.namen = '' if self.namen == kennung else kennung
+    def mehr(self):
+        self.alle, self.namen, self.name = not self.alle, '', -1
         self.zeichnen()
+
+    def waehle_namen(self, kennung, nr=-1):
+        """Auswahl der Namen auf oder zu (nr < 0) bzw. einen Namen wählen; noch einmal hebt die Wahl auf."""
+        if nr >= 0:
+            self.name = -1 if self.name == nr else nr
+        else:
+            self.namen, self.name = '' if self.namen == kennung else kennung, -1
+        self.zeichnen()
+
+    def reihe(self, knoepfe, links=16):
+        """Beschriftete Knöpfe nebeneinander unter dem Namen."""
+        z = Gtk.Box(spacing=8)
+        z.set_margin_start(links)
+        z.set_margin_bottom(9)
+        for titel, tun in knoepfe:
+            z.pack_start(self.knopf(tun, 'ph-auf', titel), False, False, 0)
+        self.liste.pack_start(z, False, False, 0)
+
+    def oeffner(self, kennung, nr, patient, links=16):
+        knoepfe = []
+        if patient.get('t2med'):
+            knoepfe.append((T2MED, lambda: self.tun(['akte', kennung, str(nr), str(patient.get('pruef', ''))])))
+        if patient.get('praxisherz'):
+            knoepfe.append((PRAXISHERZ, lambda: self.tun(['praxisherz', kennung, str(nr), str(patient.get('pruef', ''))])))
+        if knoepfe:
+            self.reihe(knoepfe, links)
 
 
 # ---- Sichtschutz -------------------------------------------------------------------------------------------------------------------
@@ -811,9 +870,10 @@ class Anruf:
             with open(os.path.join(DATEN, 'anruf.json'), encoding='utf-8') as f:
                 d = json.loads(f.read(16384))
             kennung, patienten = d.get('kennung'), d.get('patienten')
+            t2med = d.get('t2med') if isinstance(d.get('t2med'), list) else []
             if (isinstance(kennung, str) and len(kennung) == 16 and all(c in '0123456789abcdef' for c in kennung) and isinstance(patienten, list)
                     and 1 <= len(patienten) <= 3 and all(isinstance(p, str) and 0 < len(p) <= 120 for p in patienten)):
-                return kennung, str(d.get('titel') or 'Anruf')[:120], patienten
+                return kennung, str(d.get('titel') or 'Anruf')[:120], [(p, nr >= len(t2med) or t2med[nr] is True, d.get('praxisherz') is True) for nr, p in enumerate(patienten)]
         except (OSError, ValueError, TypeError, AttributeError):
             pass
         return '', '', []
@@ -841,6 +901,18 @@ class Anruf:
         lauf(['--anruf-wahl', self.kennung, str(nr)])
         self.zu()
 
+    def praxisherz(self, nr):
+        def fertig(_code, text):
+            try:
+                r = json.loads(text or '{}')
+            except ValueError:
+                r = {}
+            if not r.get('ok'):
+                hinweis('Praxisherz', r.get('text') or 'Das hat nicht geklappt.')
+            return False
+        im_hintergrund(['--telefon', 'praxisherz', self.kennung, str(nr)], fertig)
+        self.zu()
+
     def oeffnen(self, kennung, titel, patienten):
         self.kennung = kennung
         f = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
@@ -857,15 +929,22 @@ class Anruf:
         kopf.set_markup('<b>' + GLib.markup_escape_text(titel) + '</b>')
         kopf.set_xalign(0)
         kasten.pack_start(kopf, False, False, 0)
-        for nr, text in enumerate(patienten):
-            zeile = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        for nr, (text, t2med, praxisherz) in enumerate(patienten):
+            block = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
             name = Gtk.Label(label=text)
             name.set_xalign(0)
-            zeile.pack_start(name, True, True, 0)
-            knopf = Gtk.Button(label='Akte öffnen')
-            knopf.connect('clicked', lambda _b, n=nr: self.wahl(n))
-            zeile.pack_end(knopf, False, False, 0)
-            kasten.pack_start(zeile, False, False, 0)
+            name.set_ellipsize(2)         # in der Mitte kürzen: hinten steht das Geburtsdatum
+            name.set_max_width_chars(1)
+            block.pack_start(name, False, False, 0)
+            zeile = Gtk.Box(spacing=8)
+            for geht, titel, tun in ((t2med, T2MED, self.wahl), (praxisherz, PRAXISHERZ, self.praxisherz)):
+                if geht:
+                    knopf = Gtk.Button(label=titel)
+                    knopf.connect('clicked', lambda _b, n=nr, t=tun: t(n))
+                    zeile.pack_start(knopf, False, False, 0)
+            block.pack_start(zeile, False, False, 0)
+            kasten.pack_start(block, False, False, 0)
+        kasten.set_size_request(352, -1)
         f.add(kasten)
         f.show_all()
         # rechts unten auf dem Hauptbildschirm, über der Leiste

@@ -985,4 +985,7 @@ Ansicht::$editorVorlage = 'neu';
 check(str_contains(Ansicht::seite('/editor', 'tok', [], Seite::vorlagen(), true, true, null, null), 'data-ki-entwurf="'), 'Editor: Knopf „Mit KI erstellen“');
 Ansicht::$editorVorlage = '';
 Seite::vorlageLoeschen($kiId);
+// „Daten prüfen“ am Pad: eigener Prozess, weil der Test ein eigenes Patientenverzeichnis anlegt
+passthru(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/daten.php'), $rcDaten);
+check($rcDaten === 0, 'Daten prüfen am Pad');
 echo "Signatur-Tests grün.\n";

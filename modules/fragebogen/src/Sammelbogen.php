@@ -31,14 +31,22 @@ final class Sammelbogen {
         $sp = [];
         foreach ($sprachen ?? [] as $code) $sp[$code] = ['titel' => '', 'einleitung' => '', 'bausteine' => []];
         $aus = [];
+        $versfrage = '';
         foreach ($teile as $n => $t) {
             $map = [];
-            foreach ($t['bogen']['bausteine'] as $b) $map[$b['id']] = $frei($b['id']);
+            $doppelt = [];
+            foreach ($t['bogen']['bausteine'] as $b) {
+                // Frage nach der Versicherung (Wege): der Patient beantwortet sie nur einmal, die Antwort gilt für alle Bögen.
+                if (($b['versfrage'] ?? false) && $versfrage !== '') { $map[$b['id']] = $versfrage; $doppelt[$b['id']] = true; continue; }
+                $map[$b['id']] = $frei($b['id']);
+                if ($b['versfrage'] ?? false) $versfrage = $map[$b['id']];
+            }
             $trenner = $frei('teil' . ($n + 1));
             $bausteine[] = ['id' => $trenner, 'typ' => 'info', 'frage' => $t['titel'], 'text' => (string)($t['bogen']['einleitung'] ?? '')];
             foreach ($t['bogen']['bausteine'] as $b) {
+                if (isset($doppelt[$b['id']])) continue;
                 $b['id'] = $map[$b['id']];
-                if (isset($b['wenn']['id'])) $b['wenn']['id'] = $map[$b['wenn']['id']] ?? $b['wenn']['id'];
+                foreach (['wenn', 'und'] as $w) if (isset($b[$w]['id'])) $b[$w]['id'] = $map[$b[$w]['id']] ?? $b[$w]['id'];
                 if (isset($b['felder'])) $b['felder'] = array_values(array_map(static fn($f) => $map[$f] ?? $f, $b['felder']));
                 foreach (Boegen::RECHENFELDER as $felder) foreach ($felder as $f) if (isset($b[$f]) && is_string($b[$f])) $b[$f] = $map[$b[$f]] ?? $b[$f];
                 $bausteine[] = $b;

@@ -96,7 +96,7 @@ final class Oeffnung {
 
     /**
      * Praxisurlaube für die Liste auf der Homepage (Kurzcode [praxisherz_urlaube], Plugin ab 0.10.0): ganztägige Schließungen der Art „Urlaub“,
-     * die heute oder später enden, mit den Vertretungspraxen. @return list<array{von:string,bis:string,titel:string,vertretung:list<array{name:string,telefon:string}>}>
+     * die heute oder später enden, mit den Vertretungspraxen. @return list<array{von:string,bis:string,titel:string,vertretung:list<array{name:string,telefon:string}>,bereitschaft:list<string>}>
      */
     public static function urlaubeFuerHomepage(?\PraxisherzModul $k): array {
         $heute = Mitteilungen::heute();
@@ -109,7 +109,7 @@ final class Oeffnung {
             foreach (is_array($e['vertretung'] ?? null) ? $e['vertretung'] : [] as $v) foreach (is_array($v['praxen'] ?? null) ? $v['praxen'] : [] as $p) {
                 if (is_array($p) && ($p['name'] ?? '') !== '') $praxen[(string)$p['name']] = ['name' => (string)$p['name'], 'telefon' => (string)($p['telefon'] ?? '')];
             }
-            $o[] = ['von' => $e['von'], 'bis' => $e['bis'], 'titel' => mb_substr((string)($e['titel'] ?? ''), 0, 80), 'vertretung' => array_slice(array_values($praxen), 0, 6)];
+            $o[] = ['von' => $e['von'], 'bis' => $e['bis'], 'titel' => mb_substr((string)($e['titel'] ?? ''), 0, 80), 'vertretung' => array_slice(array_values($praxen), 0, 6), 'bereitschaft' => Zeiten::bereitschaft($e)];
         }
         usort($o, static fn($a, $b) => [$a['von'], $a['bis']] <=> [$b['von'], $b['bis']]);
         return array_slice($o, 0, self::URLAUBE_MAX);
@@ -152,6 +152,12 @@ final class Oeffnung {
                 $tage[$d] = ['zeiten' => $zeiten, 'grund' => $grund, 'feiertag' => ($e['art'] ?? '') === 'feiertag', 'vertretung' => $vertretung];
             }
         }
+        // „feiertag“ entscheidet im Browser nur, welcher Bereitschaftsdienst gilt: auch Feiertage innerhalb eines Urlaubs. Der 24.12. und der 31.12.
+        // zählen hier nie dazu: Gilt dort der Feiertagsdienst (Bayern), stehen sie als fertiger Dienst mit Datum im Paket der Basis.
+        $ft = is_array(Zeiten::paket($k)['feiertage']['tage'] ?? null) ? Zeiten::paket($k)['feiertage']['tage'] : [];
+        $frei = array_column($ft, 'name', 'datum');
+        $ohne = array_column(array_filter($ft, fn($t) => ($t['dienst'] ?? true) === false), 'name', 'datum');   // Rosenmontag, Brückentage
+        foreach ($tage as $d => $_) $tage[$d]['feiertag'] = ($tage[$d]['feiertag'] || isset($frei[$d])) && !isset($ohne[$d]) && !in_array(substr($d, 5), ['12-24', '12-31'], true);
         ksort($tage);
         $praxen = Praxen::nachId();
         $regeln = ['woche' => [], 'feiertag' => [], 'tage' => []];

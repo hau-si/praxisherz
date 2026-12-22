@@ -207,6 +207,8 @@ check(count(array_filter($v['liste'], fn($x) => (int)$x['id'] === $ein)) === 1 &
 $t1 = (int)strtotime('2026-11-27 10:00:00');
 check(Aufgaben::abhaken($ein, $anna, $t1)['neu'] && $finde('2026-11-27')['erledigt']['login'] === 'anna' && !$finde('2026-11-27')['ueberfaellig'], 'einmalig: abgehakt, am selben Tag mit Haken');
 check($finde('2026-11-28') === null && Aufgaben::einmaligeErledigt()[$ein] === $t1 && Aufgaben::aufgabe($ein) !== null, 'einmalig: am nächsten Tag nicht mehr in „Mein Tag“, in den Listen noch da');
+Aufgaben::anstehend(null, '2026-12-04');
+check(Aufgaben::aufgabe($ein) !== null, 'einmalig: genau 7 Tage lang noch in den Listen');
 Aufgaben::anstehend(null, '2026-12-05');
 check(Aufgaben::aufgabe($ein) === null && count(array_filter(Aufgaben::verlauf(3000), fn($x) => $x['titel'] === 'Toner bestellen')) === 1, 'einmalig: nach 7 Tagen aus den Listen, Verlauf bleibt');
 

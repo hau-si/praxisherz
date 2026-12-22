@@ -741,15 +741,16 @@ final class Ansicht {
             . self::feld('Notiz (z. B. Bestellschluss, Mindestmenge)', 'notiz', $w('notiz'), 'text', ' maxlength="300"') . '</div><p class="actions"><button class="primary">' . ($l ? 'Speichern' : 'Lieferant hinzufügen') . '</button></p></form>';
     }
 
-    private static function artikelFormular(?array $a, array $lieferanten, int $vorwahl = 0): string {
+    /** @param list<array> $gruppen Bestellung::gruppen() – einmal je Seite geladen, nicht je Artikel */
+    private static function artikelFormular(?array $a, array $lieferanten, array $gruppen, int $vorwahl = 0): string {
         $w = static fn(string $k): string => (string)($a[$k] ?? '');
         $id = (int)($a['id'] ?? 0);
         $sel = (int)($a['lieferant'] ?? $vorwahl);
-        $o = self::form('artikel-speichern', ['id' => $id], 'tk-form', self::u('/bestellung', ['ansicht' => 'artikel']) . '#artikel') . '<div class="tk-felder">'
+        $o = self::form('artikel-speichern', ['id' => $id], 'tk-form', self::u('/bestellung', ['ansicht' => 'artikel'] + ($id > 0 ? ['a' => $id] : [])) . '#artikel') . '<div class="tk-felder">'
             . self::feld('Artikel', 'name', $w('name'), 'text', ' maxlength="100" required') . '<label>Lieferant<select name="lieferant" required data-suchwahl>';
         foreach ($lieferanten as $l) $o .= '<option value="' . (int)$l['id'] . '"' . ((int)$l['id'] === $sel ? ' selected' : '') . '>' . tk_h($l['name']) . '</option>';
         $o .= '</select></label><label>Gruppe<select name="gruppe" data-suchwahl><option value="0">– ohne Gruppe –</option>';
-        foreach (Bestellung::gruppen() as $g) $o .= '<option value="' . (int)$g['id'] . '"' . ((int)$g['id'] === (int)($a['gruppe'] ?? 0) ? ' selected' : '') . '>' . tk_h($g['name']) . '</option>';
+        foreach ($gruppen as $g) $o .= '<option value="' . (int)$g['id'] . '"' . ((int)$g['id'] === (int)($a['gruppe'] ?? 0) ? ' selected' : '') . '>' . tk_h($g['name']) . '</option>';
         return $o . '</select></label>' . self::feld('Artikelnummer', 'artnr', $w('artnr'), 'text', ' maxlength="60"')
             . self::feld('Einheit (z. B. Karton, Packung, Flasche)', 'einheit', $a ? $w('einheit') : 'Packung', 'text', ' maxlength="30"')
             . self::feld('Mehrzahl (z. B. Kartons; leer = wie Einheit)', 'mehrzahl', $a ? $w('mehrzahl') : 'Packungen', 'text', ' maxlength="30"')
@@ -767,6 +768,7 @@ final class Ansicht {
     private static function artikelSeite(array $get): string {
         $lieferanten = Bestellung::lieferanten();
         $artikel = Bestellung::artikel();
+        $gruppen = Bestellung::gruppen();
         $hier = self::u('/bestellung', ['ansicht' => 'artikel']);
         $o = '<section class="card tk-mitplus" id="lieferanten"><h2>Lieferanten</h2>' . self::plusFeld('Lieferant hinzufügen', self::lieferantFormular(null), !$lieferanten, 'lieferant-neu');
         if (!$lieferanten) $o .= '<p class="muted leerstand">Noch keine Lieferanten. Zuerst einen Lieferanten anlegen, dann die Artikel.</p>';
@@ -777,7 +779,7 @@ final class Ansicht {
         }
         $o .= '</section>';
         $o .= '<section class="card" id="gruppen"><h2>Gruppen' . self::hilfe('Untergruppen der Artikel beim Melden, z. B. Medikamente, Medizinbedarf, Büro. Die Gruppe wählen Sie am Artikel.') . '</h2>';
-        foreach (Bestellung::gruppen() as $g) {
+        foreach ($gruppen as $g) {
             $zahl = count(array_filter($artikel, fn($a) => (int)$a['gruppe'] === (int)$g['id']));
             $o .= '<div class="tk-reihe">' . self::form('gruppe-speichern', ['id' => (int)$g['id']], 'inline', $hier . '#gruppen') . '<input type="text" name="name" value="' . tk_h($g['name']) . '" maxlength="40" required aria-label="Name der Gruppe">'
                 . '<button class="secondary small">Umbenennen</button></form><small class="muted">' . ($zahl === 1 ? '1 Artikel' : $zahl . ' Artikel') . '</small>'
@@ -787,13 +789,18 @@ final class Ansicht {
             . '<button class="secondary small">Gruppe hinzufügen</button></form></div></section>';
         $o .= '<section class="card' . ($lieferanten ? ' tk-mitplus' : '') . '" id="artikel"><div class="tk-kartenkopf"><h2>Artikel</h2>' . ($artikel ? self::etikettKnoepfe([], 'Alle QR-Etiketten') : '') . '</div>';
         if ($lieferanten) {
-            $o .= self::plusFeld('Artikel hinzufügen', self::artikelFormular(null, $lieferanten, (int)($get['lieferant'] ?? 0)), !$artikel, 'artikel-neu');
+            $o .= self::plusFeld('Artikel hinzufügen', self::artikelFormular(null, $lieferanten, $gruppen, (int)($get['lieferant'] ?? 0)), !$artikel, 'artikel-neu');
             $gruppe = null;
+            // Das Formular jedes Artikels liegt als <template> in der Seite; tasks.js setzt es beim Aufklappen ein. Hunderte fertige Formulare hielten den
+            // Browser beim Öffnen sekundenlang auf. Nur der zuletzt bearbeitete Artikel (?a=) steht gleich da: core.js trägt dort Eingaben und Meldung wieder ein.
+            $gleich = (int)($get['a'] ?? 0);
             foreach ($artikel as $a) {
                 if ($gruppe !== (int)$a['lieferant']) { $gruppe = (int)$a['lieferant']; $o .= '<div class="tk-kartenkopf tk-lgruppe"><h3>' . tk_h($a['lieferant_name']) . '</h3>' . self::etikettKnoepfe(['lieferant' => $gruppe]) . '</div>'; }
                 $o .= '<details class="tk-innen"><summary>' . tk_h($a['name']) . ' <small class="muted">' . tk_h(implode(' · ', array_filter([(string)$a['gruppe_name'], (int)$a['ssb'] === 1 ? 'SSB' : '', $a['artnr'] !== '' ? 'Art.-Nr. ' . $a['artnr'] : '',
                     'Standard: ' . implode(' / ', array_map(fn($m) => Bestellung::mengeText($m, $a), $a['mengen_liste']))]))) . '</small></summary>'
-                    . self::artikelFormular($a, $lieferanten) . '<p class="actions">' . self::etikettKnoepfe(['artikel' => (int)$a['id']], 'QR-Etikett') . self::form('artikel-loeschen', ['id' => (int)$a['id']], 'inline', $hier . '#artikel') . self::muell('Artikel „' . $a['name'] . '“ löschen', 'Artikel löschen?') . '</form></p></details>';
+                    . ($gleich === (int)$a['id'] ? '' : '<template data-tk-inhalt>')
+                    . self::artikelFormular($a, $lieferanten, $gruppen) . '<p class="actions">' . self::etikettKnoepfe(['artikel' => (int)$a['id']], 'QR-Etikett') . self::form('artikel-loeschen', ['id' => (int)$a['id']], 'inline', self::u('/bestellung', ['ansicht' => 'artikel', 'a' => (int)$a['id']]) . '#artikel') . self::muell('Artikel „' . $a['name'] . '“ löschen', 'Artikel löschen?') . '</form></p>'
+                    . ($gleich === (int)$a['id'] ? '' : '</template>') . '</details>';
             }
         } else $o .= '<p class="muted">Artikel lassen sich anlegen, sobald es einen Lieferanten gibt.</p>';
         return $o . '</section>';
@@ -823,7 +830,7 @@ final class Ansicht {
     private static function etikettKnoepfe(array $q, string $text = 'QR-Etiketten'): string {
         $u = static fn(string $f) => tk_basis() . '/bestellung/etiketten?' . http_build_query($q + ['format' => $f]);
         // Mit zugeordnetem Etikettendrucker druckt der Server direkt (Größe aus Praxis → Drucker); sonst Browserdruck in derselben Größe.
-        $direkt = self::$etikettDrucker ? self::form('etiketten-drucken', $q, 'inline') . '<button class="secondary small mit-icon" title="Direkt auf dem Etikettendrucker (' . tk_h(self::etikettText()) . ')">'
+        $direkt = self::$etikettDrucker ? self::form('etiketten-drucken', $q, 'inline', isset($q['artikel']) ? self::u('/bestellung', ['ansicht' => 'artikel', 'a' => (int)$q['artikel']]) : '') . '<button class="secondary small mit-icon" title="Direkt auf dem Etikettendrucker (' . tk_h(self::etikettText()) . ')">'
             . self::ico('qr') . 'Etikettendrucker</button></form>'
             : '<a class="button secondary small mit-icon" href="' . tk_h($u('rolle')) . '" target="_blank" rel="noopener" title="Im Browser drucken (' . tk_h(self::etikettText()) . ')">' . self::ico('qr') . 'Etikettendrucker</a>';
         return '<span class="tk-reihe"><a class="button secondary small mit-icon" href="' . tk_h($u('bogen')) . '" target="_blank" rel="noopener">' . self::ico('qr') . tk_h($text) . ' (A4-Bogen)</a>'

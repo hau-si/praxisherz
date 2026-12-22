@@ -285,11 +285,12 @@ class Schlange(unittest.TestCase):
     def test_dienst_endet_ordentlich(self):
         beendet = []
         ki.SCHLANGE.beenden = lambda: beendet.append(1)
+        ki.SCHLANGE.erinnern = lambda now: beendet.append(0)           # beim Start: laufende Störungen von vorher
         melder = {}
         with mock.patch.object(ki.signal, 'signal', lambda s, f: melder.update({s: f})), mock.patch.object(ki.Verteiler, 'schritt', lambda v: melder[ki.signal.SIGTERM]()), \
                 mock.patch.object(ki, '_im_hintergrund', lambda *_: None):
             ki.dienst()
-        self.assertEqual(beendet, [1])
+        self.assertEqual(beendet, [0, 1])
 
     def test_ausgeschaltet_mitten_in_der_anfrage(self):
         def weg(text):

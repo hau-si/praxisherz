@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 20;
+    public const VERSION = 21;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
     public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 'eintrag' => '1', 'kuerzel' => 'n',
@@ -246,6 +246,12 @@ final class Speicher {
         }
         // „Patient stimmt“ einmal bestätigt (Akte::patientMarke): gilt überall für dieses Dokument, bis der Patient geändert wird
         if ($v < 20) $pdo->exec("ALTER TABLE dokumente ADD COLUMN p_bestaetigt TEXT NOT NULL DEFAULT ''");
+        if ($v < 21) {
+            // Patientenkarte und Übersicht des Patienten suchen über Nummer und Geburtsdatum, ohne alle Dokumente (mit ihrem Text) zu lesen
+            $pdo->exec("CREATE INDEX IF NOT EXISTS dokumente_nummer ON dokumente (ltrim(p_nummer, '0'))");
+            $pdo->exec('CREATE INDEX IF NOT EXISTS dokumente_geb ON dokumente (p_geb)');
+            $pdo->exec("CREATE INDEX IF NOT EXISTS faxe_patient ON faxe (patient) WHERE patient != ''");
+        }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
     }

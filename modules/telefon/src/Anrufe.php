@@ -104,7 +104,8 @@ final class Anrufe {
                 $s === 'NOT_INUSE' => 'frei',
                 default => 'aus',
             };
-            $telefone[] = ['nummer' => $nr, 'name' => (string)($n['name'] ?? ''), 'art' => $art, 'partner' => $g['partner'] ?? '', 'dauer' => $art === 'belegt' ? self::dauer($g['dauer'] ?? '') : '', 'schlange' => $mitglied[$nr] ?? 'aus'];
+            $telefone[] = ['nummer' => $nr, 'name' => (string)($n['name'] ?? ''), 'art' => $art, 'partner' => $g['partner'] ?? '', 'dauer' => $art === 'belegt' ? self::dauer($g['dauer'] ?? '') : '', 'schlange' => $mitglied[$nr] ?? 'aus']
+                + ($g && $g['zustand'] === 'Ring' ? ['waehlt' => true] : []);      // „Ring“ = dieses Telefon ruft selbst an, „Ringing“ = es klingelt
         }
         $warten = [];
         foreach ($schlange as $q) {

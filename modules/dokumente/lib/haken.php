@@ -76,7 +76,7 @@ try {
             $a = Ki::lauf($k);
             $b = Mailarchiv::kiLauf($k);
             [$ok, $fehler, $mok, $mfehler] = [$ok + $a[0], $fehler + $a[1], $mok + $b[0], $mfehler + $b[1]];
-            if ((!$a[2] && !$b[2]) || $k->kiRuht(Ki::laden()['anbieter']) || time() >= $ende) break;
+            if ((!$a[2] && !$b[2]) || Ki::ruht($k) || time() >= $ende) break;
             sleep(4);
         }
         // Antwortvorschläge für Anfragen von Pflegeheim und Pflegedienst vorbereiten (nur Vorschläge, gesendet wird nie von selbst)

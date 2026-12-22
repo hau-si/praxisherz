@@ -375,8 +375,11 @@ final class Aufgaben {
 
     /** Erledigte einmalige Aufgaben nach EINMAL_TAGE aus den Listen nehmen (der Verlauf bleibt). */
     public static function einmaligeAufraeumen(?int $zeit = null): void {
-        self::pdo()->prepare("UPDATE aufgaben SET aktiv = 0 WHERE aktiv = 1 AND intervall = 'einmal' AND id IN (SELECT aufgabe FROM erledigt WHERE periode = 'einmal' AND zeit < ?)")
-            ->execute([($zeit ?? time()) - self::EINMAL_TAGE * 86400]);
+        // Läuft bei jeder Liste (auch bei der Abfrage der Hinweise jede Minute): über die Aufgaben suchen, nicht über alles je Erledigte, und nur schreiben, wenn etwas zu tun ist.
+        $st = self::pdo()->prepare("SELECT a.id FROM aufgaben a CROSS JOIN erledigt e ON e.aufgabe = a.id AND e.periode = 'einmal' WHERE a.aktiv = 1 AND a.intervall = 'einmal' AND e.zeit < CAST(? AS INTEGER)");
+        $st->execute([($zeit ?? time()) - self::EINMAL_TAGE * 86400]);
+        $weg = $st->fetchAll(\PDO::FETCH_COLUMN);
+        if ($weg) self::pdo()->exec("UPDATE aufgaben SET aktiv = 0 WHERE aktiv = 1 AND intervall = 'einmal' AND id IN (" . implode(',', array_map('intval', $weg)) . ')');
     }
 
     /** @return array<int,int> Zeitpunkt des Abhakens je erledigter einmaliger Aufgabe (für die Listen) */

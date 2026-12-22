@@ -207,6 +207,8 @@ $lp::archivieren($alt, true);
 // Stellen und Bewerbungen: zwei Stellen, drei laufende Bewerbungen in verschiedenen Schritten, eine Absage (alles erfunden)
 $bw = 'PraxisherzPersonal\Bewerbungen';
 $s1 = $bw::stelleSpeichern(0, $bw::VORLAGEN['mfa'] + ['stunden' => '20–38 Stunden', 'kontakt' => 'Dr. med. Erika Beispiel', 'online' => 1]);
+$bw::$austausch = "$ziel/austausch/homepage_personal";
+@mkdir($bw::$austausch . '/bewerbung', 0700, true);
 $s2 = $bw::stelleSpeichern(0, $bw::VORLAGEN['azubi'] + ['beginn' => (date('Y') + 1) . '-09-01']);
 $b1 = $bw::anlegen(['stelle' => $s1, 'vorname' => 'Lea', 'nachname' => 'Muster', 'email' => 'lea@example.org', 'telefon' => '0151 00000002', 'nachricht' => "Guten Tag,\nich bin seit acht Jahren MFA und suche eine neue Herausforderung."], $wer, 'homepage');
 $bw::dateiSpeichern($b1, 'Lebenslauf', "%PDF-1.4\n% erfundenes Beispiel\n%%EOF");
@@ -217,3 +219,19 @@ $b3 = $bw::anlegen(['stelle' => $s2, 'vorname' => 'Ella', 'nachname' => 'Test', 
 $bw::schritt($b3, 'eingang', [], $wer, null);
 $b4 = $bw::anlegen(['stelle' => $s1, 'vorname' => 'Kai', 'nachname' => 'Vorlage'], $wer, 'hand');
 $bw::schritt($b4, 'absage', [], $wer, null);
+
+// Homepage: Lehrplätze eingeschaltet, eine Famulatur-Bewerbung mit Zielen, eine eigene Vorlage und zwei auffällige Bewerbungen (Verdacht)
+$bw::fertigeStellen();   // Weiterbildung und Facharzt, anfangs aus
+$lp::platzAn('block', true);
+$lp::platzAn('famulatur', true);
+PraxisherzPersonal\Textvorlagen::behalten('lehre', 'Famulatur Sommer', ['text' => 'Sie begleiten die Sprechstunde, untersuchen selbst und fahren mit zu Hausbesuchen.', 'knopf' => 'Bewerbung schicken']);
+$frei = $lp::freieWochen();
+foreach ([['a1a1a1a1a1a1a1a1', ['platz' => 'famulatur', 'vorname' => 'Lena', 'nachname' => 'Beispiel', 'email' => 'lena@example.org', 'telefon' => '0170 0000000', 'uni' => 'Universität Musterstadt', 'semester' => '7',
+        'adresse' => "Beispielweg 1\n12345 Musterstadt", 'famulatur' => 2, 'ziele' => 'Ich möchte sicherer im Ultraschall des Abdomens werden und eigene Gespräche führen.', 'wochen' => array_slice($frei, 9, 4), 'nachricht' => 'Ich freue mich auf Ihre Rückmeldung.']],
+    ['b2b2b2b2b2b2b2b2', ['platz' => 'block', 'vorname' => 'Max', 'nachname' => 'Angebot', 'email' => 'max@example.org', 'telefon' => '0170 0000001', 'uni' => '–', 'nachricht' => 'Mehr Besucher für Ihre Seite: www.example.org']],
+    ['c3c3c3c3c3c3c3c3', ['platz' => '', 'stelle' => $s1, 'vorname' => 'Eva', 'nachname' => 'Werbung', 'email' => 'eva@example.org', 'nachricht' => 'Wir bringen Sie mit SEO auf die erste Seite.']],
+    ['d4d4d4d4d4d4d4d4', ['platz' => '', 'stelle' => (int)$bw::stellen()[array_search('wba', array_column($bw::stellen(), 'art'), true)]['id'], 'vorname' => 'Jana', 'nachname' => 'Beispiel', 'email' => 'jana@example.org', 'telefon' => '0170 0000002',
+        'fach' => 'Allgemeinmedizin', 'monate' => 24, 'ab' => 'ab 01.10.' . (date('Y') + 1), 'umfang' => 'teil', 'ziele' => 'Sonographie und Hausbesuche', 'nachricht' => 'Ich suche eine Praxis für meinen letzten Abschnitt der Weiterbildung.']]] as [$kennung, $d]) {
+    file_put_contents($bw::$austausch . "/bewerbung/$kennung.json", json_encode(['format' => 1, 'kennung' => $kennung] + $d));
+}
+$bw::einsammeln();

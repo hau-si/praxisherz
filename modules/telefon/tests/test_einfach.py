@@ -117,6 +117,40 @@ class Zeiten(unittest.TestCase):
         self.assertIn('übernimmt bis 19 Uhr', waehrend['text'])
         self.assertIn('Wir sind morgen ab 8 Uhr', waehrend['text'])
 
+    def test_dienst_datum_vor_feiertag_vor_wochentag(self):
+        """Gleiche Regel wie Zeiten::diensteAm der Basis und oeffnung.js der Homepage; 24.12. und 31.12. nur mit Eintrag mit Datum."""
+        def d(w, von, datum=''):
+            return {'wann': w, 'datum': datum, 'von': von, 'bis': '21:00', 'praxis': 'a1b2c3d4e5f60718'}
+        frei = {date(2026, 12, 24), date(2026, 12, 25), date(2026, 12, 26)}
+
+        def beginn(p, tag):
+            return [a.hour for a, _, _ in ke.dienste(p, tag, frei)]
+        p = paket(dienste=[d('do', '14:00'), d('fr', '15:00'), d('sa', '10:00'), d('feiertag', '09:00'), d('datum', '08:00', '2026-12-26')])
+        self.assertEqual(beginn(p, date(2026, 12, 24)), [14])   # ohne Eintrag mit Datum der Wochentag
+        self.assertEqual(beginn(p, date(2026, 12, 25)), [9])
+        self.assertEqual(beginn(p, date(2026, 12, 26)), [8])    # Datum ersetzt Feiertag und Samstag
+        self.assertEqual(beginn(p, date(2026, 12, 19)), [10])
+        p = paket(dienste=[d('fr', '15:00'), d('datum', '09:00', '2026-12-24')])
+        self.assertEqual(beginn(p, date(2026, 12, 25)), [15])   # kein Eintrag „an Feiertagen“: Wochentag
+        self.assertEqual(beginn(p, date(2026, 12, 24)), [9])
+
+    def test_dienst_im_urlaub_an_feiertag_und_heiligabend(self):
+        """Der Feiertag liegt im Urlaub (nur in der Liste „feiertage“); den 24.12. liefert die Basis fertig mit Datum („Jedes Jahr wiederholen“ bzw. Bayern)."""
+        def d(w, von, datum=''):
+            return {'wann': w, 'datum': datum, 'von': von, 'bis': '21:00', 'praxis': 'a1b2c3d4e5f60718'}
+        p = paket(dienste=[d('fr', '16:00'), d('do', '18:00'), d('feiertag', '09:00'), *(d('datum', '10:00', f'{j}-12-24') for j in (2026, 2027, 2028))],
+                  ereignisse=[{'id': 'u1', 'art': 'urlaub', 'von': '2026-12-23', 'bis': '2027-01-03', 'vertretung': []}],
+                  feiertage={'tage': [{'datum': t, 'name': 'x'} for t in ('2026-12-24', '2026-12-25', '2026-12-26', '2027-01-01')]})
+        frei = ke.feiertage(p)
+        tage = (date(2026, 12, 24), date(2026, 12, 25), date(2027, 1, 1), date(2026, 12, 31), date(2027, 12, 24))
+        self.assertEqual([[a.hour for a, _, _ in ke.dienste(p, t, frei)] for t in tage], [[10], [9], [9], [18], [10]])
+        p['feiertage']['tage'][1]['dienst'] = False   # wie Rosenmontag: geschlossen, aber Dienst wie am Wochentag
+        self.assertEqual([a.hour for a, _, _ in ke.dienste(p, date(2026, 12, 25), ke.feiertage(p))], [16])
+        del p['feiertage']['tage'][1]['dienst']
+        texte = {x['von']: x['text'] for x in ke.abschnitte(p, datetime(2026, 12, 23, 12), ke.pruefen({}), 4)}
+        self.assertIn('übernimmt bis 21 Uhr', texte[datetime(2026, 12, 24, 10)])
+        self.assertIn('übernimmt bis 21 Uhr', texte[datetime(2026, 12, 25, 9)])
+
     def test_plz_einzeln(self):
         self.assertEqual(ke.plz_sprechen('83411 Beispielstadt'), '8 3 4 1 1 Beispielstadt')
         self.assertEqual(ke.plz_sprechen('Beispielstadt 1234'), 'Beispielstadt 1234')   # nur fünfstellig
@@ -274,8 +308,17 @@ class Ablauf(unittest.TestCase):
         self.assertEqual(k.aufnahmen[-1], 'anliegen.wav')
 
     def test_taste_9_fachpersonal(self):
+        (self.kzf / 'einfach').mkdir(exist_ok=True)
+        for n in ke.ansagen(ke.pruefen({})):
+            (self.kzf / 'einfach' / f'{n}.ulaw').write_bytes(b'x')
         k = self.anruf('0309999999', {'greeting_open': '9'}, offen=True, telefon=True)
         self.assertEqual(k.ziel, 'kienzlefon-specialist,s,1')
+        self.assertEqual(k.gespielt[-1], 'fach_hinweis')             # Warnung vor missbräuchlicher Nutzung
+        (self.kzf / 'einfach' / 'fach_hinweis.ulaw').unlink()        # nach einem Update noch nicht gesprochen: der Ablauf geht trotzdem
+        self.assertTrue(ke.bereit(self.kzf))
+        k = self.anruf('0309999999', {'greeting_open': '9'}, offen=True, telefon=True)
+        self.assertEqual(k.ziel, 'kienzlefon-specialist,s,1')
+        self.assertNotIn('fach_hinweis', k.gespielt)
 
     def test_ohne_nummer_rueckruf(self):
         k = self.anruf('unknown', {'greeting_open': '1'}, offen=True, telefon=True)

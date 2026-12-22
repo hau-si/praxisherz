@@ -11,9 +11,9 @@ namespace PraxisherzFragebogen;
 final class Boegen {
     public const TYPEN = ['info' => 'Hinweistext', 'janein' => 'Ja/Nein', 'auswahl' => 'Auswahl (eine)', 'mehrfach' => 'Mehrfachauswahl', 'skala' => 'Skala (Zahlen)',
         'text' => 'Kurzer Text', 'textlang' => 'Langer Text', 'datum' => 'Datum', 'zahl' => 'Zahl', 'telefon' => 'Telefonnummer', 'email' => 'E-Mail-Adresse',
-        'unterschrift' => 'Unterschrift', 'ergebnis' => 'Rechenfeld (nur für die Praxis)'];
-    /** Freie Eingaben: Bedingungen darauf heißen „ausgefüllt“ (op gefuellt) oder „leer“ (formular.js rechnet gleich). */
-    public const FREI = ['text', 'textlang', 'datum', 'zahl', 'telefon', 'email'];
+        'unterschrift' => 'Unterschrift', 'ergebnis' => 'Rechenfeld (nur für die Praxis)'] + Fachbaustein::TYPEN;
+    /** Freie Eingaben und Zeichnung: Bedingungen darauf heißen „ausgefüllt“ (op gefuellt) oder „leer“ (formular.js rechnet gleich). */
+    public const FREI = ['text', 'textlang', 'datum', 'zahl', 'telefon', 'email', 'zeichnung'];
     /** Geschlecht für Bedingungen (aus T2med: female, male, other, unknown). */
     public const GESCHLECHTER = ['w' => 'weiblich', 'm' => 'männlich', 'd' => 'divers'];
     /** Rechenfelder: Summe der Punkte gewählter Fragen (z. B. CAT), BMI aus Größe (cm) und Gewicht (kg), Packungsjahre aus Zigaretten je Tag und Jahren. */
@@ -40,8 +40,28 @@ final class Boegen {
     public const DOKVERSAND = ['mail' => 'Dokumente per E-Mail', 'nein' => 'Dokumente nur in der Praxis'];
     /** Bedeutung einer Antwort für die Einwilligung in den Versand per E-Mail (Feld einwilligung = Liste je Antwort), geht ins Verzeichnis. */
     public const EINWILLIGUNG = ['ja' => 'Willigt ein', 'nein' => 'Willigt nicht ein'];
+    /** Felder der Einwilligungen (Liste je Antwort wie einwilligung) → Schlüssel in \PraxisherzDaten::FRAGEN. */
+    public const EINW_FELDER = ['einwilligung' => 'email', 'einwilligung_sms' => 'sms', 'einwilligung_erinnerung' => 'erinnerung'];
+    /** Für wen der Bogen ist (Feld versicherung des Bogens); mit einem ausgefüllten Bogen geht es ins Verzeichnis der Basis. */
+    public const VERSICHERUNG = ['' => 'Alle Patienten', 'privat' => 'Privatpatienten', 'gesetzlich' => 'gesetzlich Versicherte'];
+    /** Mitgelieferte Aufnahmebögen, in denen die Praxis noch nichts festgelegt hat. */
+    public const MUSTER_VERSICHERUNG = ['privat' => 'privat', 'aufnahme' => 'gesetzlich', 'aufnahmelang' => 'gesetzlich'];
 
-    private static function text(mixed $w, int $max, bool $zeilen = false): string {
+    /** Für wen ist der Bogen (Zeile aus alle()/eins())? '' = alle, null = noch nicht festgelegt. */
+    public static function versicherung(array $b): ?string {
+        $v = $b['daten']['versicherung'] ?? null;
+        return is_string($v) && isset(self::VERSICHERUNG[$v]) ? $v : (self::MUSTER_VERSICHERUNG[(string)($b['muster'] ?? '')] ?? null);
+    }
+
+    /**
+     * Fragt der Baustein nach Telefon oder E-Mail einer anderen Person (Notfallkontakt, Angehörige, Betreuer …)? Maßgeblich sind Frage, Kurztext und Kennung,
+     * nicht der Hinweis darunter. Solche Angaben gehen nie als Kontakt des Patienten hinaus.
+     */
+    public static function fremderKontakt(array $b): bool {
+        return preg_match('/notfall|dieser person|angehörig|kontaktperson|vertrauensperson|betreuer|bevollmächtig|ansprechpartner|hausarzt|hausärzt/iu', ($b['frage'] ?? '') . ' ' . ($b['kurz'] ?? '') . ' ' . ($b['id'] ?? '')) === 1;
+    }
+
+    public static function text(mixed $w, int $max, bool $zeilen = false): string {
         $w = is_string($w) ? trim($w) : (is_int($w) || is_float($w) ? (string)$w : '');
         if (!mb_check_encoding($w, 'UTF-8')) throw new \InvalidArgumentException('Ungültige Zeichen im Text.');
         $w = (string)preg_replace($zeilen ? '/[\x00-\x09\x0B-\x1F\x7F]/u' : '/[\x00-\x1F\x7F]/u', $zeilen ? '' : ' ', str_replace("\r\n", "\n", $w));
@@ -99,6 +119,11 @@ final class Boegen {
             $amax = is_numeric($nur['alter_max'] ?? null) ? max(0, min(120, (int)$nur['alter_max'])) : null;
             if ($amin !== null && $amax !== null && $amin > $amax) throw new \InvalidArgumentException($nr . ': Das Mindestalter ist größer als das Höchstalter.');
             if ($g && count($g) < 3 || $amin !== null || $amax !== null) $n['nur'] = array_filter(['geschlecht' => $g ?: null, 'alter_min' => $amin, 'alter_max' => $amax], static fn($x) => $x !== null);
+            // Versicherung und Vertretung (Wege): ebenso beim Einladen entschieden; „immer bei Privat“ warnt nur, wenn jemand die Frage dort abschaltet.
+            if ($weg = Wege::nur($nur)) $n['nur'] = ($n['nur'] ?? []) + $weg;
+            if (($b['immer_privat'] ?? false) === true) $n['immer_privat'] = true;
+            // Ordnung im Editor: Mit dieser Frage beginnt ein Abschnitt; der Patient sieht davon nichts.
+            if (($abschnitt = trim(self::text($b['abschnitt'] ?? '', 40))) !== '') $n['abschnitt'] = $abschnitt;
             if ($typ === 'auswahl' || $typ === 'mehrfach') {
                 $opt = [];
                 foreach (array_slice(is_array($b['optionen'] ?? null) ? $b['optionen'] : [], 0, 31) as $o) {
@@ -121,7 +146,7 @@ final class Boegen {
                     if (array_filter($vs)) $n['versand'] = $vs;
                 }
                 // Dokumentenversand und Einwilligung in den Versand per E-Mail: je Antwort eine Bedeutung, geht ins Verzeichnis der Basis.
-                foreach (['dokversand' => self::DOKVERSAND, 'einwilligung' => self::EINWILLIGUNG] as $feld => $erlaubt) {
+                foreach (['dokversand' => self::DOKVERSAND] + array_fill_keys(array_keys(self::EINW_FELDER), self::EINWILLIGUNG) as $feld => $erlaubt) {
                     if ($typ !== 'auswahl' || !is_array($b[$feld] ?? null)) continue;
                     $vs = [];
                     foreach (array_keys($opt) as $oi) $vs[] = isset($erlaubt[(string)($b[$feld][$oi] ?? '')]) ? (string)$b[$feld][$oi] : '';
@@ -130,12 +155,14 @@ final class Boegen {
                 // Vorbelegte Antwort (der Patient kann sie ändern); geht mit an den Briefkasten.
                 if ($typ === 'auswahl' && is_numeric($b['vorwahl'] ?? null) && (int)$b['vorwahl'] >= 0 && (int)$b['vorwahl'] < count($opt)) $n['vorwahl'] = (int)$b['vorwahl'];
             }
+            $n = Kurzfassung::felder($b, $n);      // für den Arzt hervorheben
             if ($typ === 'skala') {
                 $min = is_numeric($b['min'] ?? null) ? (int)$b['min'] : 0;
                 $max = is_numeric($b['max'] ?? null) ? (int)$b['max'] : 5;
                 if ($min < 0 || $max > 10 || $max - $min < 1) throw new \InvalidArgumentException($nr . ': Skala von 0 bis höchstens 10.');
                 $n += ['min' => $min, 'max' => $max, 'links' => self::text($b['links'] ?? '', 80), 'rechts' => self::text($b['rechts'] ?? '', 80)];
             }
+            if (Fachbaustein::ist($typ)) $n = Fachbaustein::felder($b, $n, $nr);
             if ($typ === 'ergebnis') {
                 $art = (string)($b['rechnung'] ?? 'summe');
                 if (!isset(self::RECHNUNGEN[$art])) throw new \InvalidArgumentException($nr . ': unbekannte Rechnung.');
@@ -195,6 +222,8 @@ final class Boegen {
                 } elseif ($ziel['typ'] === 'skala') {
                     if (!is_numeric($wert)) throw new \InvalidArgumentException($nr . ': Bedingung braucht eine Zahl.');
                     $wert = (int)$wert;
+                } elseif ($ziel['typ'] === 'rauchen') {
+                    $wert = Fachbaustein::bedingung($ziel, $wert) ?? throw new \InvalidArgumentException($nr . ': Bedingung passt zu keiner Antwort.');
                 } else {
                     throw new \InvalidArgumentException($nr . ': Bedingungen gehen nur nach Ja/Nein, Auswahl oder Skala.');
                 }
@@ -220,6 +249,8 @@ final class Boegen {
         $bogen['farbe'] = (is_int($farbe) || (is_string($farbe) && ctype_digit($farbe))) && (int)$farbe >= 0 && (int)$farbe <= self::FARBEN ? (int)$farbe : 0;
         $kategorie = Auswahl::kategorieText($d['kategorie'] ?? '');
         if ($kategorie !== '') $bogen['kategorie'] = $kategorie;      // Ordnung der Kacheln beim Einladen; leer = Kategorie des Musters bzw. „Weitere“
+        if (is_string($d['versicherung'] ?? null) && isset(self::VERSICHERUNG[$d['versicherung']])) $bogen['versicherung'] = $d['versicherung'];   // fehlt = noch nicht festgelegt
+        if ($faelle = Wege::faelle($d['faelle'] ?? null)) $bogen['faelle'] = $faelle;      // Titel und Einleitung je Fall
         $bogen['sprachen'] = self::sprachenPruefen(is_array($d['sprachen'] ?? null) ? $d['sprachen'] : [], $bogen);
         return $bogen;
     }
@@ -278,28 +309,34 @@ final class Boegen {
                     $w = self::text($t[$f] ?? '', $f === 'text' ? 6000 : 300, $f === 'text');
                     if ($w !== '') $x[$f] = $w;
                 }
-                if (isset($ids[$id]['optionen']) && is_array($t['optionen'] ?? null)) {
-                    $x['optionen'] = array_map(static fn($o) => self::text($o, 120), array_slice(array_values($t['optionen']), 0, count($ids[$id]['optionen'])));
+                if (($namen = count(Fachbaustein::bezeichnungen($ids[$id]))) > 0 && is_array($t['optionen'] ?? null)) {
+                    $x['optionen'] = array_map(static fn($o) => self::text($o, 120), array_slice(array_values($t['optionen']), 0, $namen));
                 }
                 if ($x) $bs[$id] = $x;
             }
             $aus[$code] = ['titel' => self::text($sp['titel'] ?? '', 80), 'einleitung' => self::text($sp['einleitung'] ?? '', 3000, true), 'bausteine' => $bs];
+            if ($faelle = array_intersect_key(Wege::faelle($sp['faelle'] ?? null), $bogen['faelle'] ?? [])) $aus[$code]['faelle'] = $faelle;
         }
         return $aus;
     }
 
     // ---- Antworten -----------------------------------------------------------------------------------------------------------
 
-    private static function sichtbar(array $b, array $antworten): bool {
-        if (!isset($b['wenn'])) return true;
-        $w = $antworten[$b['wenn']['id']] ?? null;
-        if (isset($b['wenn']['op'])) {
-            $voll = $w !== null && !is_array($w) && trim((string)$w) !== '';
-            return $b['wenn']['op'] === 'leer' ? !$voll : $voll;
+    /** Beide Bedingungen müssen passen: „wenn“ aus dem Editor und „und“ (setzt nur Wege bei „Patient fragen“). */
+    public static function sichtbar(array $b, array $antworten): bool {
+        return (!isset($b['wenn']) || self::bedingung($b['wenn'], $antworten)) && (!isset($b['und']) || self::bedingung($b['und'], $antworten));
+    }
+
+    private static function bedingung(array $wenn, array $antworten): bool {
+        $w = $antworten[$wenn['id']] ?? null;
+        if (isset($wenn['op'])) {
+            $voll = is_array($w) ? !empty($w['striche']) : $w !== null && trim((string)$w) !== '';
+            return $wenn['op'] === 'leer' ? !$voll : $voll;
         }
         if ($w === null) return false;
-        if (is_string($w) && is_int($b['wenn']['wert'])) return false;     // eigener Text bei „Sonstiges“ ist keine Antwortnummer
-        return is_array($w) ? in_array($b['wenn']['wert'], $w, true) : (string)$w === (string)$b['wenn']['wert'];
+        if (is_array($w) && isset($w['status'])) return $w['status'] === $wenn['wert'];      // Rauchen
+        if (is_string($w) && is_int($wenn['wert'])) return false;     // eigener Text bei „Sonstiges“ ist keine Antwortnummer
+        return is_array($w) ? in_array($wenn['wert'], $w, true) : (string)$w === (string)$wenn['wert'];
     }
 
     /** Freie Eingaben: Eine ungültige Eingabe hier ist ein Tippfehler des Patienten, kein Zeichen für ein verändertes Paket. */
@@ -319,6 +356,12 @@ final class Boegen {
             if ($b['typ'] === 'info' || $b['typ'] === 'ergebnis' || !self::sichtbar($b, $aus)) continue;
             $w = $roh[$b['id']] ?? null;
             if ($w === null || $w === '' || $w === []) continue;
+            if (Fachbaustein::ist($b['typ'])) {
+                $f = Fachbaustein::antwort($b, $w);
+                if ($f === null && !$nachsichtig) throw new \InvalidArgumentException('Antwort auf „' . mb_substr($b['frage'], 0, 40) . '“ ist ungültig.');
+                if ($f === null) $unklar[$b['id']] = Fachbaustein::roh($w); elseif ($f) $aus[$b['id']] = $f;
+                continue;
+            }
             $ok = match ($b['typ']) {
                 'janein' => in_array($w, ['ja', 'nein'], true),
                 'auswahl' => is_int($w) && $w >= 0 && $w < count($b['optionen']) || is_string($w) && self::sonstigesGueltig($b, $w),
@@ -352,7 +395,7 @@ final class Boegen {
             $aus[$b['id']] = $w;
         }
         foreach ($bogen['bausteine'] as $b) {
-            if (($b['pflicht'] ?? false) && self::sichtbar($b, $aus) && !array_key_exists($b['id'], $aus) && !isset($unklar[$b['id']])) throw new \InvalidArgumentException('Pflichtfrage „' . mb_substr($b['frage'], 0, 40) . '“ fehlt.');
+            if (($b['pflicht'] ?? false) && self::sichtbar($b, $aus) && (!array_key_exists($b['id'], $aus) || Fachbaustein::ist($b['typ']) && !Fachbaustein::vollstaendig($b, $aus[$b['id']])) && !isset($unklar[$b['id']])) throw new \InvalidArgumentException('Pflichtfrage „' . mb_substr($b['frage'], 0, 40) . '“ fehlt.');
         }
         return $aus;
     }
@@ -441,6 +484,7 @@ final class Boegen {
     /** Antwort als Text (Ansicht und PDF). */
     public static function antwortText(array $b, mixed $w): string {
         if ($w === null || $w === '' || $w === []) return '–';
+        if (Fachbaustein::ist($b['typ'])) return Fachbaustein::text($b, $w);
         return match ($b['typ']) {
             'janein' => $w === 'ja' ? 'Ja' : 'Nein',
             'auswahl' => self::optionText($b, $w) ?: '–',
@@ -468,9 +512,9 @@ final class Boegen {
     /**
      * Fragebogen für diesen Patienten: Bausteine mit „nur“ (Geschlecht, Alter), die nicht passen, fallen weg, ebenso Folgefragen und
      * Rechenfelder, die sich auf weggefallene beziehen. Unbekanntes Geschlecht bzw. Alter schließt nichts aus. Geschlecht und Alter selbst
-     * gehen so nie in den Briefkasten.
+     * gehen so nie in den Briefkasten. $wahl = Versicherung und Vertretung (Wege::pruefen); ohne $wahl bleibt der Bogen in diesem Punkt, wie er ist.
      */
-    public static function fuerPatient(array $bogen, string $geschlecht, ?int $alter): array {
+    public static function fuerPatient(array $bogen, string $geschlecht, ?int $alter, ?array $wahl = null): array {
         $weg = [];
         $aus = [];
         foreach ($bogen['bausteine'] as $b) {
@@ -478,15 +522,16 @@ final class Boegen {
             $passt = !(($geschlecht !== '' && isset($nur['geschlecht']) && !in_array($geschlecht, $nur['geschlecht'], true))
                 || ($alter !== null && isset($nur['alter_min']) && $alter < $nur['alter_min'])
                 || ($alter !== null && isset($nur['alter_max']) && $alter > $nur['alter_max'])
+                || ($wahl !== null && !Wege::passt($nur, $wahl))
                 || (isset($b['wenn']) && isset($weg[$b['wenn']['id']]))
                 || ($b['typ'] === 'ergebnis' && isset(self::RECHENFELDER[$b['rechnung'] ?? '']) && array_intersect(array_map(static fn($f) => $b[$f] ?? '', self::RECHENFELDER[$b['rechnung']]), array_keys($weg))));
             if (!$passt) { $weg[$b['id']] = true; continue; }
             if ($b['typ'] === 'ergebnis' && isset($b['felder'])) $b['felder'] = array_values(array_diff($b['felder'], array_keys($weg)));
-            $aus[] = $b;
+            $aus[] = Fachbaustein::ist($b['typ']) ? Fachbaustein::fuerPatient($b, $alter) : $b;
         }
         $bogen['bausteine'] = $aus;
         foreach ($bogen['sprachen'] ?? [] as $code => $sp) $bogen['sprachen'][$code]['bausteine'] = array_diff_key($sp['bausteine'], $weg);
-        return $bogen;
+        return $wahl !== null ? Wege::anwenden($bogen, $wahl) : $bogen;
     }
 
     /** Was der Briefkasten bekommt: ohne Rechenfelder, Akte-Angaben und Bedingungen nach Geschlecht/Alter (schon angewandt). */
@@ -510,6 +555,7 @@ final class Boegen {
             if ($art === 'groesse' && $w < 3) $w *= 100;
             $o[$art] = round($w, 1);
         }
+        foreach ($bogen['bausteine'] ?? [] as $b) if (Fachbaustein::ist($b['typ'] ?? '')) $o += Fachbaustein::messwerte($b, $antworten[$b['id']] ?? null);
         return $o;
     }
 
@@ -517,9 +563,10 @@ final class Boegen {
         $aus = [];
         foreach ($bogen['bausteine'] as $b) {
             if ($b['typ'] === 'ergebnis') continue;
-            unset($b['kurz'], $b['akte'], $b['eintrag'], $b['nur'], $b['t2med'], $b['versand'], $b['dokversand'], $b['einwilligung'], $b['quelle']);
+            unset($b['kurz'], $b['akte'], $b['eintrag'], $b['nur'], $b['t2med'], $b['versand'], $b['dokversand'], $b['einwilligung'], $b['einwilligung_sms'], $b['einwilligung_erinnerung'], $b['quelle'], $b['ohne_stufe'],
+                $b['immer_privat'], $b['arzt'], $b['arzt_nein'], $b['versfrage'], $b['abschnitt']);
             if (isset($b['optionen'])) $b['optionen'] = array_map(static fn($o) => ['text' => $o['text']], $b['optionen']);
-            $aus[] = $b;
+            $aus[] = Fachbaustein::fuerBriefkasten($b);
         }
         return ['einleitung' => $bogen['einleitung'], 'bausteine' => $aus, 'sprachen' => $bogen['sprachen'] ?? []];
     }
@@ -605,6 +652,7 @@ final class Boegen {
             if (self::eintragTyp($b) !== '') continue;   // steht als eigener Eintrag in der Akte (akteEintraegeTyp)
             // Größe und Gewicht immer gleich benannt und in cm/kg (damit sie später als Messwert nach T2med passen).
             if (isset($b['t2med'], $mess[$b['t2med']])) { $dazu($b['eintrag'] ?? null, self::T2MED[$b['t2med']][0] . ': ' . str_replace('.', ',', (string)$mess[$b['t2med']]) . ' ' . self::T2MED[$b['t2med']][1]); continue; }
+            if (Fachbaustein::ist($b['typ'])) { $dazu($b['eintrag'] ?? null, Fachbaustein::zeile($b, $antworten[$b['id']])); continue; }
             $t = self::antwortKurz($b, $antworten[$b['id']]);
             if (isset($uebersetzt[$b['id']]) && is_string($uebersetzt[$b['id']])) $t .= ' [Übersetzung: ' . $uebersetzt[$b['id']] . ']';
             $dazu($b['eintrag'] ?? null, ($b['kurz'] ?? $b['frage']) . ': ' . str_replace("\n", ' / ', $t));
@@ -621,7 +669,16 @@ final class Boegen {
     }
 
     public static function akteText(array $bogen, array $inhalt, string $titel): string {
-        return mb_substr($titel . "\n" . implode("\n", self::akteZeilen($bogen, $inhalt)[0]), 0, 4000);
+        $unten = $titel . "\n" . implode("\n", self::akteZeilen($bogen, $inhalt)[0]);
+        // Kurzfassung für den Arzt: immer die ersten Zeilen. Passt nicht alles hinein, wird zuerst sie gekürzt (die Antworten stehen darunter noch einmal);
+        // was dann noch fehlt, steht als Hinweis am Ende – das PDF enthält immer alles.
+        foreach ([0, 300, 120] as $je) {
+            $oben = Kurzfassung::text($bogen, $inhalt, $je);
+            $text = ($oben !== '' ? $oben . "\n" : '') . $unten;
+            if (mb_strlen($text) <= 4000) return $text;
+        }
+        $ende = "\n… gekürzt, alle Antworten im PDF";
+        return mb_substr($text, 0, 4000 - mb_strlen($ende)) . $ende;
     }
 
     /**
@@ -650,6 +707,7 @@ final class Boegen {
         foreach ($bogen['bausteine'] as $b) {
             $kz = self::eintragTyp($b);
             if ($kz === '' || !($b['akte'] ?? true) || !array_key_exists($b['id'], $antworten)) continue;
+            if (Fachbaustein::ist($b['typ'])) { $je[$kz][] = self::VON_PATIENT . Fachbaustein::zeile($b, $antworten[$b['id']]); continue; }
             $t = trim(str_replace("\n", ' / ', self::antwortKurz($b, $antworten[$b['id']])));
             if ($t === '' || $t === '–' || $antworten[$b['id']] === '' || $antworten[$b['id']] === []) continue;   // leer = kein eigener Eintrag
             if (isset($uebersetzt[$b['id']]) && is_string($uebersetzt[$b['id']])) $t .= ' [Übersetzung: ' . $uebersetzt[$b['id']] . ']';
@@ -713,8 +771,11 @@ final class Boegen {
         $titel = self::text($titel, 80);
         if ($titel === '') throw new \InvalidArgumentException('Bitte einen Titel eintragen.');
         $kurz = self::text($kurz, 120);
-        $json = (string)json_encode(self::pruefen($daten), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        if (strlen($json) > 150000) throw new \InvalidArgumentException('Der Fragebogen ist zu groß.');
+        $roh = is_array($daten['sprachen'] ?? null) ? $daten['sprachen'] : [];
+        $daten = self::pruefen($daten);
+        if ($id > 0 && $roh) $daten = Zeichenbild::sprachenNachziehen($daten, self::eins($id)['daten'] ?? [], $roh);
+        $json = (string)json_encode($daten, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if (strlen($json) > 150000 + Zeichenbild::laenge($daten)) throw new \InvalidArgumentException('Der Fragebogen ist zu groß.');
         $pdo = Speicher::pdo();
         if ($id > 0) {
             $s = $pdo->prepare('UPDATE boegen SET titel = ?, kurz = ?, aktiv = ?, daten = ?, version = version + 1, geaendert = ?, geaendert_von = ? WHERE id = ?');
@@ -729,11 +790,22 @@ final class Boegen {
     public static function loeschen(int $id): void {
         Speicher::pdo()->prepare('DELETE FROM boegen WHERE id = ?')->execute([$id]);   // verschickte Einladungen behalten ihre eigene Kopie
         Auswahl::bogenWeg($id);
+        Entwurf::bogenWeg($id);
     }
 
     /** Fragebogen ein- oder ausschalten (Schalter in der Vorlagenliste); der Inhalt bleibt unverändert. */
     public static function einschalten(int $id, bool $an, string $wer): void {
         Speicher::pdo()->prepare('UPDATE boegen SET aktiv = ?, geaendert = ?, geaendert_von = ? WHERE id = ?')->execute([$an ? 1 : 0, time(), mb_substr($wer, 0, 80), $id]);
+        Entwurf::einschalten($id, $an);
+    }
+
+    /** Kopie eines Bogens samt Sprachfassungen: ausgeschaltet, ohne festen Link. @return int neue Nummer */
+    public static function kopieren(int $id, string $wer): int {
+        $b = self::eins($id) ?? throw new \InvalidArgumentException('Fragebogen nicht gefunden.');
+        $daten = $b['daten'] + ['versicherung' => self::versicherung($b)];
+        $daten['symbol'] = self::aussehen($b)['symbol'];
+        $daten['kategorie'] = Auswahl::kategorie($b);
+        return self::speichern(0, mb_substr($b['titel'], 0, 72) . ' (Kopie)', $b['kurz'], false, $daten, $wer);
     }
 
     /** Mitgelieferte Muster (aktuelle Fassung) noch einmal hinzufügen, z. B. nach einem Update; vorhandene Bögen bleiben. @return int Anzahl */
@@ -763,11 +835,11 @@ final class Boegen {
     }
 
     /** Sprachfassung von Hand ändern ($t: Baustein-ID → Feld → Text, Optionen als Liste). */
-    public static function spracheSpeichern(int $id, string $sprache, array $t, string $titel, string $einleitung, string $wer): void {
+    public static function spracheSpeichern(int $id, string $sprache, array $t, string $titel, string $einleitung, string $wer, array $faelle = []): void {
         $b = self::eins($id);
         if (!$b || !isset(self::SPRACHEN[$sprache])) throw new \InvalidArgumentException('Fragebogen oder Sprache nicht gefunden.');
         $daten = $b['daten'];
-        $daten['sprachen'][$sprache] = ['titel' => $titel, 'einleitung' => $einleitung, 'bausteine' => $t];
+        $daten['sprachen'][$sprache] = ['titel' => $titel, 'einleitung' => $einleitung, 'bausteine' => $t, 'faelle' => $faelle];
         self::datenSetzen($id, $daten, $wer);
     }
 

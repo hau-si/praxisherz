@@ -68,6 +68,34 @@ foreach (['http://praxis.example.org/x', 'javascript:alert(1)', 'https://a@praxi
 check($bk->rechtliches()['impressum'] === 'https://praxis.example.org/impressum/', 'abgelehnter Abgleich ändert nichts');
 $bk->abgleich(['rechtliches' => []], $jetzt);
 check($bk->rechtliches() === ['datenschutz' => '', 'impressum' => ''], 'Links entfernen');
+// Feste Links: Liste ersetzt den Bestand nur, wenn sie mitkommt; Ticket einmal, Grenze je Anschluss, Quittung löscht
+$fl = ['id' => str_repeat('F', 22), 'name' => 'reise-1', 'stand' => str_repeat('a', 16), 'schluessel' => $spki, 'inhalt' => ['praxis' => 'Praxis Beispiel', 'titel' => 'Reise', 'bogen' => ['bausteine' => [['id' => 'x', 'typ' => 'text', 'frage' => 'X']]]]];
+foreach ([['name' => 'Groß'], ['name' => '../x'], ['id' => 'kurz'], ['stand' => 'x'], ['schluessel' => 'xyz']] as $falsch) {
+    try { $r = $bk->abgleich(['feste' => [$falsch + $fl]], $jetzt); check((array)$r['feste'] === [], 'ungültiger fester Link: ' . json_encode($falsch)); } catch (Fehler) {}
+}
+check((array)$bk->abgleich(['feste' => [$fl]], $jetzt)['feste'] === [$fl['id'] => $fl['stand']] && (array)$bk->abgleich([], $jetzt)['feste'] === [$fl['id'] => $fl['stand']], 'fester Link gespeichert und behalten');
+[$code, $j] = $bk->festerOeffnen('reise-1', $jetzt);
+check($code === 200 && $j['id'] === $fl['id'] && $j['titel'] === 'Reise' && $bk->festerOeffnen('gibtsnicht', $jetzt)[0] === 404, 'fester Link öffnet');
+$fPaket = ['v' => 1, 'epk' => base64_encode(random_bytes(65)), 'iv' => base64_encode(random_bytes(12)), 'ct' => base64_encode(random_bytes(40))];
+$fSende = static function (int $zeit, string $anschluss) use ($bk, $fPaket, $jetzt): array {
+    [, $j] = $bk->festerOeffnen('reise-1', $jetzt);
+    $n = 0; while (!Briefkasten::powOk($j['ticket'], (string)$n, Briefkasten::BITS)) $n++;
+    $d = ['ticket' => $j['ticket'], 'zahl' => (string)$n, 'webseite' => '', 'paket' => $fPaket];
+    return [$bk->festerSenden('reise-1', $d, $anschluss, $jetzt + $zeit), $d];
+};
+check($fSende(1, 'a')[0][0] === 400, 'zu schnell');
+[$ant, $fd] = $fSende(20, 'a');
+check($ant[0] === 200 && $bk->festerSenden('reise-1', $fd, 'a', $jetzt + 21)[0] === 200 && count($bk->abgleich([], $jetzt + 21)['feste_antworten']) === 1, 'doppelt gesendet: nur einmal angenommen ' . json_encode([$ant, $bk->festerSenden('reise-1', $fd, 'a', $jetzt + 21)]));
+for ($i = 0, $codes = []; $i < Briefkasten::FESTE_STUNDE; $i++) $codes[] = $fSende(30, 'a')[0][0];
+check(end($codes) === 429 && $fSende(30, 'b')[0][0] === 200, 'Grenze je Anschluss: ' . implode(' ', $codes));
+$r = $bk->abgleich([], $jetzt + 40);
+check(count($r['feste_antworten']) === 20 && $r['feste_mehr'] === true && $r['feste_antworten'][0]['link'] === $fl['id'], 'je Runde höchstens 20');
+$r = $bk->abgleich(['feste_quittung' => array_column($r['feste_antworten'], 'kennung')], $jetzt + 41);
+check(count($r['feste_antworten']) === 1 && $r['feste_mehr'] === false, 'Quittung löscht: ' . count($r['feste_antworten']));
+$bk->abgleich(['feste' => []], $jetzt + 42);
+check($bk->festerOeffnen('reise-1', $jetzt + 42)[0] === 404, 'Link entfernt');
+$bk->aufraeumen($jetzt + 31 * 86400 + 60);
+check($bk->abgleich([], $jetzt + 31 * 86400 + 61)['feste_antworten'] === [], 'nicht abgeholt: nach 30 Tagen gelöscht');
 check(Briefkasten::powOk('t', '0', 0) && !Briefkasten::powOk('t', 'x', 1), 'Rechenaufgabe');
 check(!$bk->erlaubt('n', 0, 10, $jetzt) && $bk->erlaubt('n', 1, 10, $jetzt), 'Bremse');
 check(strlen($bk->anschluss('192.0.2.10')) === 20 && $bk->anschluss('192.0.2.10') !== $bk->anschluss('192.0.2.11'), 'Anschluss nur als Prüfwert');
@@ -129,6 +157,29 @@ check($code === 415, 'nur JSON');
 [$code] = holen($port, '/v1/abgleich', ['zeit' => time()]);
 check($code === 403, 'Abgleich ohne Unterschrift');
 check(is_file(dirname(__DIR__) . '/daten/.htaccess') && is_file(dirname(__DIR__) . '/src/.htaccess') && str_contains((string)file_get_contents(dirname(__DIR__) . '/daten/.gitignore'), '*'), 'daten und src gesperrt');
+
+// ---- „Stimmen Ihre Daten?“ (Seite /d/<Kennung> am Tablet) ----------------------------------------------------------------
+[$code, $kopf, $body] = holen($port, '/d/' . str_repeat('D', 22));
+check($code === 200 && preg_match_all('#/([a-z]+\.(?:js|css))#', $body, $m) && array_values(array_unique($m[1])) === ['formular.css', 'daten.css', 'pq.js', 'formular.js', 'daten.js'] && !preg_match('/<script(?![^>]*\ssrc=)/', $body), 'Seite mit eigenen Dateien, ohne eingebettetes Skript: ' . json_encode($m[1] ?? null));
+check(holen($port, '/d/kurz')[0] === 404, 'falsche Kennung');
+check(!preg_match('/font(-size)?:[^;}]*\d+px/', (string)file_get_contents(dirname(__DIR__) . '/public/daten.css')), 'auch dort hängen die Schriftgrößen an rem');
+$db3 = new Briefkasten("$dir/daten/d.sqlite", $config);
+$dn = $einl($a, $jetzt + 3600); $dn['inhalt']['bogen'] = ['daten' => true];
+$r = $db3->abgleich(['neu' => [$dn, $einl($b, $jetzt + 3600)]], $jetzt);
+check($r['daten'] === true, 'meldet dem Praxisserver, dass er die Seite kann');
+foreach ([[$a, 1, true], [$a, 2, false], [$b, 2, true]] as [$id, $nach, $langsamer]) {
+    [, $j] = $db3->senden($id, ['ticket' => $db3->ticket($id, $jetzt), 'zahl' => 'x'], $jetzt + $nach);
+    check(str_contains($j['fehler'], 'langsamer') === $langsamer, "kürzere Wartezeit nur bei „Stimmen Ihre Daten?“ ($nach s): " . $j['fehler']);
+}
+// Von der Praxis zurückgezogen: Die offene Seite erfährt es beim Nachfragen und beim Absenden, nie als „langsamer“
+$tz = str_repeat('Z', 43); $tid = str_repeat('T', 22);
+$db3->abgleich(['tablets' => [['id' => $tid, 'pruef' => hash('sha256', $tz), 'name' => 'Wartezimmer']]], $jetzt);
+[$code, $j] = $db3->tabletAbholen($tid, ['token' => $tz, 'laeuft' => $a], $jetzt);
+check($code === 200 && $j['gilt'] === true && !array_key_exists('gilt', $db3->tabletAbholen($tid, ['token' => $tz], $jetzt)[1]), 'Seite gilt noch: ' . json_encode($j));
+$db3->abgleich(['weg' => [$a]], $jetzt);
+check($db3->tabletAbholen($tid, ['token' => $tz, 'laeuft' => $a], $jetzt)[1]['gilt'] === false, 'zurückgezogen');
+[$code, $j] = $db3->senden($a, ['ticket' => $db3->ticket($a, $jetzt), 'zahl' => 'x'], $jetzt + 1);
+check($code === 404 && !str_contains($j['fehler'], 'langsamer'), 'Absenden nach dem Zurückziehen: ' . $j['fehler']);
 
 // ---- Schriftgröße und Tablet-Darstellung ----------------------------------------------------------------------------------
 $css = (string)file_get_contents(dirname(__DIR__) . '/public/formular.css');

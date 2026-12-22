@@ -220,7 +220,7 @@ def patienten_grund(nummer: str) -> tuple[list[dict], str]:
     if agi.einstellungen(DATA).get('anrufakte', True) is False:
         return [], 'aus'
     try:
-        rows = agi.treffer(nummer, grenze=ANRUF_MAX + 1, nur_patienten=True)
+        rows = agi.treffer(nummer, grenze=ANRUF_MAX + 1, nur_patienten=True, mit_rid=True)
     except sqlite3.Error:
         return [], 'verzeichnis'
     if not rows:
@@ -228,12 +228,13 @@ def patienten_grund(nummer: str) -> tuple[list[dict], str]:
     if len(rows) > ANRUF_MAX:
         return [], 'viele'
     out = []
-    for nr, nach, vor, geb in rows:
+    for nr, nach, vor, geb, rid in rows:
         nr = str(nr).lstrip('0') if str(nr).isdigit() else ''
         if not PATIENTENNUMMER.fullmatch(nr):
-            return [], 'ohne_nummer'     # ohne Patientennummer lässt sich die Akte nicht öffnen
+            nr = ''                      # die Akte in T2med lässt sich damit nicht öffnen, die Seite in Praxisherz schon
         name = re.sub(r'[\x00-\x1f\x7f]', '', ', '.join(x for x in (str(nach or ''), str(vor or '')) if x))[:60].strip()
-        out.append({'nummer': nr, 'name': name or 'Patient', 'geburtsdatum': str(geb) if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(geb or '')) else ''})
+        # rid bleibt auf dem Server: Die Basis gibt dem PC nur Namen und GDT-Satz, „In Praxisherz öffnen“ löst Anrufer::klingelt auf
+        out.append({'rid': int(rid), 'nummer': nr, 'name': name or 'Patient', 'geburtsdatum': str(geb) if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(geb or '')) else ''})
     return out, ''
 
 
@@ -303,7 +304,8 @@ class Anrufhinweise:
                 return stand_merken(telefon, plaetze, grund, jetzt)
             stand_merken(telefon, plaetze, 'angeboten', jetzt)
             kennung = secrets.token_hex(8)
-            daten = json.dumps({'format': 1, 'art': 'anruf', 'kennung': kennung, 'zeit': jetzt, 'bis': jetzt + ANRUF_FRIST, 'nummer': nummer, 'patienten': patienten})
+            daten = json.dumps({'format': 1, 'art': 'anruf', 'kennung': kennung, 'zeit': jetzt, 'bis': jetzt + ANRUF_FRIST, 'nummer': nummer, 'patienten': patienten,
+                                'oeffnen': True})     # dieses Modul kennt „In Praxisherz öffnen“
             for platz in plaetze:
                 ziel_datei = self.ordner / f'{platz}.json'
                 tmp = self.ordner / f'.{platz}.{kennung}.tmp'

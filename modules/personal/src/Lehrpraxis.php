@@ -16,11 +16,27 @@ final class Lehrpraxis {
     /** Übliche Dauer in Wochen (Vorbelegung beim Eintragen und Länge der Wahl im Fragebogen). */
     public const WOCHEN = ['block' => 1, 'famulatur' => 4, 'pj' => 13];
     public const STATUS = ['anfrage' => 'Anfrage', 'geplant' => 'geplant', 'geleistet' => 'geleistet', 'abgesagt' => 'abgesagt'];
-    public const KATEGORIEN = ['datenschutz' => 'Datenschutz und Schweigepflicht', 'bewertung' => 'Bewertungsbogen', 'rechnung' => 'Rechnung', 'bescheinigung' => 'Bescheinigung', 'sonstiges' => 'Sonstiges'];
+    public const KATEGORIEN = ['datenschutz' => 'Datenschutz und Schweigepflicht', 'bewertung' => 'Bewertungsbogen', 'rechnung' => 'Rechnung', 'bescheinigung' => 'Bescheinigung', 'bewerbung' => 'Bewerbungsunterlagen', 'sonstiges' => 'Sonstiges'];
     public const VORGABEN = ['lehr_max' => '1', 'lehr_voraus' => '12'];
     public const MAX_ZEITRAEUME = 12;
     public const MAX_DOKUMENTE = 30;
     public const MAX_TAGE = 200;   // längster einzelner Zeitraum
+
+    /** Die wievielte Famulatur es ist (0 = keine Angabe). */
+    public const FAMULATUR = [0 => 'keine Angabe', 1 => '1. Famulatur', 2 => '2. Famulatur', 3 => '3. Famulatur', 4 => '4. Famulatur', 5 => 'weitere Famulatur'];
+    public const ZIELE_MAX = 1000;
+    /** Höchstens so viele freie Wochen gehen an die Homepage. */
+    public const MAX_WAHL = 60;
+    /** Höchstens so viele Wochen je Bewerbung über die Homepage werden Anfragen (gleich PRAXISHERZ_LEHRE_WAHL im Plugin); beim PJ gilt der freie Text. */
+    public const MAX_WUNSCH = ['block' => 2, 'famulatur' => 6, 'pj' => 0];
+    /** Löschfristen für Bewerbungen über die Homepage ohne Zusage: nach Absage, Archiv oder verstrichenem Wunsch; nie bearbeitete ohne Zeitraum später. */
+    public const LOESCHEN_OFFEN = 365;
+    /** Mitgelieferte Texte je Lehrplatz (Vorgabe, bis die Praxis eigene speichert). */
+    public const PLATZ_TEXTE = [
+        'block' => 'Im Blockpraktikum lernen Sie den Alltag in unserer Praxis kennen: Sie begleiten die Sprechstunde, untersuchen selbst und besprechen die Befunde mit uns.',
+        'famulatur' => 'Sie begleiten die Sprechstunde, untersuchen selbst und üben Blutentnahmen, EKG und Sonographie. Was Sie lernen möchten, besprechen wir am ersten Tag.',
+        'pj' => 'Im Praktischen Jahr betreuen Sie unter Anleitung eigene Patientinnen und Patienten, von der Anamnese bis zum Behandlungsplan, mit festen Besprechungen und Zeit zum Lernen.',
+    ];
 
     public static ?string $heute = null;   // nur Tests
 
@@ -65,14 +81,18 @@ final class Lehrpraxis {
         $mail = $frei($e['email'] ?? '', 120);
         if ($mail !== '' && filter_var($mail, FILTER_VALIDATE_EMAIL) === false) throw new InvalidArgumentException('Die E-Mail-Adresse ist nicht gültig.');
         $notiz = mb_substr(is_string($e['notiz'] ?? null) ? trim($e['notiz']) : '', 0, 1000);
+        $famulatur = $art === 'famulatur' ? (int)($e['famulatur'] ?? 0) : 0;
+        if (!isset(self::FAMULATUR[$famulatur])) throw new InvalidArgumentException('Bitte wählen, die wievielte Famulatur es ist.');
+        $ziele = Personal::text($e['ziele'] ?? '', 'Persönliche Ziele', self::ZIELE_MAX);
         $adresse = mb_substr(is_string($e['adresse'] ?? null) ? trim((string)preg_replace('/[\x00-\x09\x0B-\x1F\x7F]+/u', ' ', str_replace("\r", '', $e['adresse']))) : '', 0, self::ADRESSE_MAX);
         if ($id > 0) {
             if (!self::person($id)) throw new InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
-            self::pdo()->prepare('UPDATE lehr_personen SET vorname = ?, nachname = ?, art = ?, uni = ?, telefon = ?, email = ?, notiz = ?, adresse = ? WHERE id = ?')->execute([$vor, $nach, $art, $uni, $tel, $mail, $notiz, $adresse, $id]);
+            self::pdo()->prepare('UPDATE lehr_personen SET vorname = ?, nachname = ?, art = ?, uni = ?, telefon = ?, email = ?, notiz = ?, adresse = ?, famulatur = ?, ziele = ? WHERE id = ?')
+                ->execute([$vor, $nach, $art, $uni, $tel, $mail, $notiz, $adresse, $famulatur, $ziele, $id]);
             return $id;
         }
-        self::pdo()->prepare('INSERT INTO lehr_personen (vorname, nachname, art, uni, telefon, email, notiz, adresse, login, name, zeit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$vor, $nach, $art, $uni, $tel, $mail, $notiz, $adresse, (string)$wer['login'], (string)$wer['name'], time()]);
+        self::pdo()->prepare('INSERT INTO lehr_personen (vorname, nachname, art, uni, telefon, email, notiz, adresse, famulatur, ziele, login, name, zeit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$vor, $nach, $art, $uni, $tel, $mail, $notiz, $adresse, $famulatur, $ziele, (string)$wer['login'], (string)$wer['name'], time()]);
         return (int)self::pdo()->lastInsertId();
     }
 
@@ -81,8 +101,7 @@ final class Lehrpraxis {
         $st->execute([$id]);
         $p = $st->fetch();
         if (!$p) return null;
-        $p['id'] = (int)$p['id'];
-        $p['archiv'] = (int)$p['archiv'];
+        foreach (['id', 'archiv', 'famulatur', 'offen', 'bestaetigt', 'geschlossen', 'zusage', 'zeit'] as $f) $p[$f] = (int)$p[$f];
         $p['zeiten'] = self::zeiten($p['id']);
         return $p;
     }
@@ -105,7 +124,7 @@ final class Lehrpraxis {
             $p = self::person((int)$z['id']);
             if ($q !== '' && mb_stripos($p['vorname'] . ' ' . $p['nachname'] . ' ' . $p['uni'], $q) === false) continue;
             $gueltig = array_values(array_filter($p['zeiten'], static fn($t) => $t['status'] !== 'abgesagt'));
-            $p['anfrage'] = (bool)array_filter($gueltig, static fn($t) => $t['status'] === 'anfrage');
+            $p['anfrage'] = ($p['offen'] === 1 && !$p['zeiten']) || array_filter($gueltig, static fn($t) => $t['status'] === 'anfrage');
             $p['erster'] = $gueltig ? min(array_column($gueltig, 'von')) : '';
             $p['letzter'] = $gueltig ? max(array_column($gueltig, 'bis')) : '';
             $offen = array_values(array_filter($gueltig, static fn($t) => $t['bis'] >= self::heute()));
@@ -127,7 +146,27 @@ final class Lehrpraxis {
 
     public static function archivieren(int $id, bool $archiv): void {
         if (!self::person($id)) throw new InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
-        self::pdo()->prepare('UPDATE lehr_personen SET archiv = ? WHERE id = ?')->execute([$archiv ? 1 : 0, $id]);
+        self::pdo()->prepare('UPDATE lehr_personen SET archiv = ?, offen = 0, geschlossen = ? WHERE id = ?')->execute([$archiv ? 1 : 0, Bewerbungen::jetzt(), $id]);
+    }
+
+    /** Wann eine Bewerbung über die Homepage von selbst gelöscht wird (Unix-Zeit); null = nie (zugesagt, geleistet oder von Hand eingetragen). */
+    public static function loeschZeit(array $p): ?int {
+        if ($p['quelle'] !== 'homepage' || $p['zusage'] > 0 || array_filter($p['zeiten'], static fn($z) => $z['status'] === 'geplant' || $z['status'] === 'geleistet')) return null;
+        $frist = Bewerbungen::LOESCHEN_TAGE * 86400;
+        $anfragen = array_filter($p['zeiten'], static fn($z) => $z['status'] === 'anfrage');
+        if ($anfragen) return max($p['zeit'], (int)strtotime(max(array_column($anfragen, 'bis')) . ' 12:00:00')) + $frist;
+        if ($p['offen'] === 1 && !$p['zeiten']) return $p['zeit'] + self::LOESCHEN_OFFEN * 86400;
+        return max($p['zeit'], $p['geschlossen']) + $frist;
+    }
+
+    /** Bewerbungen über die Homepage ohne Zusage nach Ablauf der Frist samt Unterlagen löschen. @return int Zahl */
+    public static function aufraeumen(): int {
+        $n = 0;
+        foreach (self::pdo()->query("SELECT id FROM lehr_personen WHERE quelle = 'homepage' AND zusage = 0")->fetchAll(\PDO::FETCH_COLUMN) as $id) {
+            $weg = self::loeschZeit((array)self::person((int)$id));
+            if ($weg !== null && $weg < Bewerbungen::jetzt()) { self::personLoeschen((int)$id); $n++; }
+        }
+        return $n;
     }
 
     /** Löscht Person, Zeiträume und Dokumente (Dateien nur, wenn sonst niemand sie nutzt). */
@@ -243,6 +282,7 @@ final class Lehrpraxis {
             self::pdo()->prepare('INSERT INTO lehr_zeiten (person, von, bis, status) VALUES (?, ?, ?, ?)')->execute([$person, $von, $bis, $status]);
             $id = (int)self::pdo()->lastInsertId();
         }
+        if ($status === 'abgesagt') self::pdo()->prepare('UPDATE lehr_personen SET geschlossen = ? WHERE id = ?')->execute([Bewerbungen::jetzt(), $person]);
         if ($status === 'anfrage' || $status === 'geplant') self::pdo()->prepare('UPDATE lehr_personen SET archiv = 0 WHERE id = ?')->execute([$person]);
         return $id;
     }
@@ -250,8 +290,8 @@ final class Lehrpraxis {
     public static function zeitraumLoeschen(int $id): void { self::pdo()->prepare('DELETE FROM lehr_zeiten WHERE id = ?')->execute([$id]); }
 
     /**
-     * Freie Wochen (Montag bis Freitag) ab dem nächsten Montag bis `voraus()` Monate: nicht voll (Anfragen zählen mit), nicht gesperrt, kein
-     * Praxisurlaub in der Woche. Für die Wahl im Fragebogen – enthält nie Namen. @return list<string> Montage
+     * Freie Wochen (Montag bis Freitag) ab dem nächsten Montag bis `voraus()` Monate: nicht voll, nicht gesperrt, kein Praxisurlaub in der
+     * Woche. Anfragen zählen mit, außer unbestätigten von der Homepage: Dort kann sich jeder eintragen und sonst alle Wochen blockieren. Für die Wahl im Fragebogen – enthält nie Namen. @return list<string> Montage
      */
     public static function freieWochen(): array {
         $heute = self::heute();
@@ -259,12 +299,13 @@ final class Lehrpraxis {
         $ende = date('Y-m-d', (int)strtotime($heute . ' 12:00:00 +' . self::voraus() . ' months'));
         $b = self::belegung($mo, $ende);
         $max = self::max();
+        $fremd = array_flip(self::pdo()->query("SELECT id FROM lehr_personen WHERE quelle = 'homepage'")->fetchAll(\PDO::FETCH_COLUMN));
         $o = [];
         for (; self::plus($mo, 4) <= $ende; $mo = self::plus($mo, 7)) {
             $frei = true;
             for ($i = 0; $i < 5 && $frei; $i++) {
                 $e = $b[self::plus($mo, $i)] ?? null;
-                $frei = $e !== null && $e['zu'] === null && $e['sperre'] === null && count($e['fest']) + count($e['anfrage']) < $max;
+                $frei = $e !== null && $e['zu'] === null && $e['sperre'] === null && count($e['fest']) + count(array_filter($e['anfrage'], static fn($id) => !isset($fremd[$id]))) < $max;
             }
             if ($frei) $o[] = $mo;
         }
@@ -287,6 +328,7 @@ final class Lehrpraxis {
     /** Freie Wochen für den Fragebogen bereitstellen (`freie-wochen.json`: nur Montage, nie Namen). Schreibt nur bei Änderung. */
     public static function wochenMelden(): void {
         Kalender::melden();   // Ebene „Lehrpraxis“ im Praxiskalender der Basis
+        Bewerbungen::stellenMelden();   // Lehrplätze und freie Wochen auf der Homepage
         if (!self::fragebogenDa()) return;
         $wochen = self::freieWochen();
         $datei = self::$austausch . '/freie-wochen.json';
@@ -319,20 +361,11 @@ final class Lehrpraxis {
             try {
                 $id = self::personSpeichern(0, ['vorname' => $name ? implode(' ', $name) : '–', 'nachname' => $nach, 'art' => isset(self::ARTEN[$d['art'] ?? '']) ? $d['art'] : 'block', 'uni' => $text('uni', 120),
                     'telefon' => preg_match('/^\+?[0-9 ()\/-]{4,40}$/D', $tel) ? $tel : '', 'email' => filter_var($mail, FILTER_VALIDATE_EMAIL) !== false ? $mail : '',
-                    'adresse' => is_string($d['adresse'] ?? null) ? $d['adresse'] : ''], $wer);
+                    'adresse' => is_string($d['adresse'] ?? null) ? $d['adresse'] : '', 'famulatur' => is_int($d['famulatur'] ?? null) && isset(self::FAMULATUR[$d['famulatur']]) ? $d['famulatur'] : 0,
+                    'ziele' => is_string($d['ziele'] ?? null) ? mb_substr((string)preg_replace('/[\x00-\x09\x0B-\x1F\x7F]+/u', ' ', str_replace("\r", '', $d['ziele'])), 0, self::ZIELE_MAX) : ''], $wer);
             } catch (InvalidArgumentException) { continue; }
-            // Wochen (Montage) zu Zeiträumen Montag–Freitag zusammenfassen
-            $wochen = array_values(array_unique(array_filter(is_array($d['wochen'] ?? null) ? $d['wochen'] : [], static fn($w) => is_string($w) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $w))));
-            sort($wochen);
-            $bloecke = [];
-            foreach (array_slice($wochen, 0, 30) as $w) {
-                $i = count($bloecke) - 1;
-                if ($i >= 0 && self::plus($bloecke[$i][1], 3) === $w) $bloecke[$i][1] = self::plus($w, 4); else $bloecke[] = [$w, self::plus($w, 4)];
-            }
-            foreach ($bloecke as [$von, $bis]) {
-                try { self::zeitraumSpeichern(0, $id, $von, $bis, 'anfrage'); }
-                catch (InvalidArgumentException $e) { $notiz[] = 'Wunsch ' . Urlaub::spanne($von, $bis) . ' nicht eingetragen: ' . $e->getMessage(); }
-            }
+            self::pdo()->prepare("UPDATE lehr_personen SET quelle = 'fragebogen', offen = 1 WHERE id = ?")->execute([$id]);
+            array_push($notiz, ...self::wuenscheEintragen($id, is_array($d['wochen'] ?? null) ? $d['wochen'] : []));
             if ($notiz) self::pdo()->prepare('UPDATE lehr_personen SET notiz = ? WHERE id = ?')->execute([mb_substr(implode("\n", $notiz), 0, 1000), $id]);
             $n++;
         }
@@ -340,9 +373,126 @@ final class Lehrpraxis {
         return $n;
     }
 
-    /** @return int offene Anfragen (Personen mit einem Zeitraum im Stand „Anfrage“) */
-    public static function anfragen(): int {
-        return (int)self::pdo()->query("SELECT COUNT(DISTINCT z.person) FROM lehr_zeiten z JOIN lehr_personen p ON p.id = z.person WHERE z.status = 'anfrage' AND p.archiv = 0")->fetchColumn();
+    /**
+     * Gewünschte Wochen (Montage) als Anfrage eintragen, höchstens $hoechstens; jede Woche wird einzeln geprüft, aufeinanderfolgende freie werden
+     * ein Zeitraum. Liefert für nicht mehr freie und überzählige Wünsche Sätze für die Notiz. @return list<string>
+     */
+    private static function wuenscheEintragen(int $id, array $wochen, int $hoechstens = 30): array {
+        $wochen = array_values(array_unique(array_filter($wochen, static fn($w) => is_string($w) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $w, $m) && checkdate((int)$m[2], (int)$m[3], (int)$m[1])
+            && date('N', (int)strtotime($w . ' 12:00:00')) === '1')));
+        sort($wochen);
+        $bloecke = $offen = [];
+        foreach (array_slice($wochen, 0, $hoechstens) as $w) {
+            $frei = !self::pruefen($w, self::plus($w, 4))['sperrt'];
+            $i = count($bloecke) - 1;
+            if ($i >= 0 && $bloecke[$i][2] === $frei && self::plus($bloecke[$i][1], 3) === $w) $bloecke[$i][1] = self::plus($w, 4); else $bloecke[] = [$w, self::plus($w, 4), $frei];
+        }
+        foreach ($bloecke as [$von, $bis]) {
+            try { self::zeitraumSpeichern(0, $id, $von, $bis, 'anfrage'); }
+            catch (InvalidArgumentException $e) { $offen[] = 'Wunsch ' . Urlaub::spanne($von, $bis) . ' nicht eingetragen: ' . $e->getMessage(); }
+        }
+        if ($mehr = array_slice($wochen, $hoechstens, 12)) $offen[] = 'Weitere Wunschwochen: ' . implode(', ', array_map(static fn($w) => Urlaub::spanne($w, self::plus($w, 4)), $mehr))
+            . (count($wochen) > $hoechstens + 12 ? ' und ' . (count($wochen) - $hoechstens - 12) . ' weitere' : '');
+        return $offen;
+    }
+
+    /** Offene Anfragen: Personen mit einem Zeitraum im Stand „Anfrage“ oder einer noch unbearbeiteten Bewerbung ohne Zeitraum. */
+    private const OFFEN = "p.archiv = 0 AND (EXISTS (SELECT 1 FROM lehr_zeiten z WHERE z.person = p.id AND z.status = 'anfrage') OR (p.offen = 1 AND NOT EXISTS (SELECT 1 FROM lehr_zeiten z WHERE z.person = p.id)))";
+
+    public static function anfragen(): int { return array_sum(self::anfragenJeArt()); }
+
+    /** @return array<string,int> offene Anfragen je Art */
+    public static function anfragenJeArt(): array {
+        return array_map('intval', self::pdo()->query('SELECT p.art, COUNT(*) FROM lehr_personen p WHERE ' . self::OFFEN . ' GROUP BY p.art')->fetchAll(\PDO::FETCH_KEY_PAIR));
+    }
+
+    // ---- Lehrplätze auf der Homepage (Austauschordner homepage_personal, zusammen mit den Stellen) -------------------------------------------
+
+    /** @return array{art:string, titel:string, an:bool, text:string, knopf:string} */
+    public static function platz(string $art): array {
+        $d = json_decode(Speicher::einstellung('lehr_platz_' . $art, ''), true);
+        $d = is_array($d) ? $d : [];
+        return ['art' => $art, 'titel' => self::ARTEN[$art], 'an' => ($d['an'] ?? false) === true, 'text' => is_string($d['text'] ?? null) ? $d['text'] : self::PLATZ_TEXTE[$art],
+            'knopf' => is_string($d['knopf'] ?? null) && $d['knopf'] !== '' ? $d['knopf'] : Bewerbungen::KNOPF];
+    }
+
+    private static function platzSchreiben(array $p): void {
+        Speicher::einstellen('lehr_platz_' . $p['art'], json_encode(['an' => $p['an'], 'text' => $p['text'], 'knopf' => $p['knopf']], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+        Bewerbungen::stellenMelden();
+    }
+
+    public static function platzSpeichern(string $art, array $d): void {
+        if (!isset(self::ARTEN[$art])) throw new InvalidArgumentException('Diesen Lehrplatz gibt es nicht.');
+        $text = Personal::text($d['text'] ?? '', 'Einleitung', Bewerbungen::TEXT_MAX);
+        if ($text === '') throw new InvalidArgumentException('Bitte eine Einleitung schreiben.');
+        self::platzSchreiben(['text' => $text, 'knopf' => Personal::zeile($d['knopf'] ?? '', 'Knopf', Bewerbungen::KNOPF_MAX, true)] + self::platz($art));
+    }
+
+    public static function platzAn(string $art, bool $an): void {
+        if (!isset(self::ARTEN[$art])) throw new InvalidArgumentException('Diesen Lehrplatz gibt es nicht.');
+        self::platzSchreiben(['an' => $an] + self::platz($art));
+    }
+
+    /**
+     * Wie die Bewerbung nach dem Zeitraum fragt: „wochen“ = Auswahl aus den freien Wochen, „text“ = freies Feld (PJ dauert zu lange für einzelne
+     * Wochen; auch wenn gerade nichts frei ist). @param list<string> $wochen
+     */
+    public static function platzZeitraum(string $art, array $wochen): string { return $art === 'pj' || !$wochen ? 'text' : 'wochen'; }
+
+    /** Eingeschaltete Lehrplätze und freie Wochen für stellen.json – nie Namen. @return array{plaetze:list<array>, wochen:list<string>} */
+    public static function fuerHomepage(): array {
+        $an = array_values(array_filter(array_map(self::platz(...), array_keys(self::ARTEN)), static fn($p) => $p['an']));
+        $wochen = $an ? array_slice(self::freieWochen(), 0, self::MAX_WAHL) : [];
+        return ['plaetze' => array_map(static fn($p) => ['art' => $p['art'], 'titel' => $p['titel'], 'text' => $p['text'], 'knopf' => $p['knopf'], 'zeitraum' => self::platzZeitraum($p['art'], $wochen)], $an), 'wochen' => $wochen];
+    }
+
+    /**
+     * Bewerbung über die Homepage eintragen (geprüfte Angaben aus Verdacht::felder): Person mit gewünschten Wochen als Anfrage, PDFs, auf Wunsch
+     * die Eingangsbestätigung. @param list<array{name:string, inhalt:string}> $unterlagen
+     */
+    public static function bewerbungUebernehmen(string $k, array $d, array $unterlagen, ?callable $senden, string $praxis): int {
+        $wer = ['login' => 'homepage', 'name' => 'Homepage'];
+        $telOk = $d['telefon'] === '' || preg_match('/^\+?[0-9 ()\/-]{4,40}$/D', $d['telefon']);
+        $mailOk = $d['email'] === '' || filter_var($d['email'], FILTER_VALIDATE_EMAIL) !== false;
+        $notiz = array_filter([$d['semester'] !== '' ? 'Semester: ' . $d['semester'] : '', $d['zeitraum'] !== '' ? 'Wunschzeitraum: ' . $d['zeitraum'] : '',
+            $telOk ? '' : 'Telefon laut Bewerbung: ' . $d['telefon'], $mailOk ? '' : 'E-Mail laut Bewerbung: ' . $d['email']]);
+        $an = self::platz($d['platz'])['an'];
+        if (!$an) $notiz[] = self::ARTEN[$d['platz']] . ' ist auf der Homepage ausgeschaltet; gewünschte Wochen sind nicht eingetragen.';
+        self::pdo()->beginTransaction();
+        try {
+            $id = self::personSpeichern(0, ['art' => $d['platz'], 'telefon' => $telOk ? $d['telefon'] : '', 'email' => $mailOk ? $d['email'] : ''] + $d, $wer);
+            array_push($notiz, ...self::wuenscheEintragen($id, $d['wochen'], $an ? self::MAX_WUNSCH[$d['platz']] : 0));
+            foreach ($unterlagen as $f) {
+                try { self::dokumentSpeichern($id, 'bewerbung', $f['name'], $f['inhalt'], $wer); } catch (InvalidArgumentException) { $notiz[] = 'Eine Datei war kein lesbares PDF und wurde verworfen.'; }
+            }
+            self::pdo()->prepare("UPDATE lehr_personen SET notiz = ?, nachricht = ?, quelle = 'homepage', offen = 1, extern = ?, pruef = ? WHERE id = ?")
+                ->execute([mb_substr(implode("\n", $notiz), 0, 1000), $d['nachricht'], $k, Verdacht::pruefwert($d), $id]);
+            self::pdo()->commit();
+        } catch (\Throwable $e) {
+            if (self::pdo()->inTransaction()) self::pdo()->rollBack();
+            throw $e;
+        }
+        self::wochenMelden();
+        $p = self::person($id);
+        if ($senden !== null && self::autoEingang() && $p['email'] !== '') {
+            try {
+                $m = self::eingang($p, $praxis);
+                $senden($p['email'], $m['betreff'], $m['text']);
+                self::pdo()->prepare('UPDATE lehr_personen SET bestaetigt = ? WHERE id = ?')->execute([time(), $id]);
+            } catch (\Throwable) { /* steht bei der Person als „nicht bestätigt“ */ }
+        }
+        return $id;
+    }
+
+    public const EINGANG_BETREFF = 'Ihre Bewerbung: {art}';
+    public const EINGANG_TEXT = "Guten Tag {vorname} {nachname},\n\nvielen Dank für Ihre Bewerbung ({art}). Ihre Angaben sind bei uns angekommen. Wir prüfen den Zeitraum und melden uns bei Ihnen.\n\nMit freundlichen Grüßen\n{praxis}";
+
+    /** Automatische Eingangsbestätigung für Bewerbungen über die Homepage (Vorgabe an). */
+    public static function autoEingang(): bool { return Speicher::einstellung('lehr_auto_eingang', '1') === '1'; }
+
+    /** @return array{betreff:string,text:string} */
+    public static function eingangVorlage(): array {
+        return ['betreff' => Speicher::einstellung('lehr_eingang_betreff', self::EINGANG_BETREFF), 'text' => Speicher::einstellung('lehr_eingang_text', self::EINGANG_TEXT)];
     }
 
     // ---- Antwortschreiben bei Zusage ----------------------------------------------------------------------------------------------------
@@ -359,27 +509,35 @@ final class Lehrpraxis {
         return ['betreff' => Speicher::einstellung('lehr_zusage_betreff', self::ZUSAGE_BETREFF), 'text' => Speicher::einstellung('lehr_zusage_text', self::ZUSAGE_TEXT)];
     }
 
-    public static function zusageVorlageSpeichern(mixed $betreff, mixed $text): void {
+    public static function zusageVorlageSpeichern(mixed $betreff, mixed $text): void { self::mailSpeichern('zusage', $betreff, $text); }
+    public static function eingangVorlageSpeichern(mixed $betreff, mixed $text): void { self::mailSpeichern('eingang', $betreff, $text); }
+
+    private static function mailSpeichern(string $art, mixed $betreff, mixed $text): void {
         $betreff = is_string($betreff) ? trim(preg_replace('/\s+/u', ' ', $betreff)) : '';
         $text = is_string($text) ? trim(str_replace("\r", '', $text)) : '';
         if ($betreff === '' || mb_strlen($betreff) > 120) throw new InvalidArgumentException('Betreff: bitte 1 bis 120 Zeichen.');
         if ($text === '' || mb_strlen($text) > self::ZUSAGE_MAX) throw new InvalidArgumentException('Text: bitte 1 bis ' . self::ZUSAGE_MAX . ' Zeichen.');
-        Speicher::einstellen('lehr_zusage_betreff', $betreff);
-        Speicher::einstellen('lehr_zusage_text', $text);
+        Speicher::einstellen('lehr_' . $art . '_betreff', $betreff);
+        Speicher::einstellen('lehr_' . $art . '_text', $text);
     }
 
     /** Vorlage für diese Person ausgefüllt (kommende, nicht abgesagte Zeiträume je Zeile). @return array{betreff:string,text:string} */
-    public static function zusage(array $person, string $praxis): array {
+    public static function zusage(array $person, string $praxis): array { return self::ausfuellen(self::zusageVorlage(), $person, $praxis, self::ZEITRAUM_FEHLT); }
+    /** Steht in der Zusage, solange kein Zeitraum eingetragen ist (PJ über die Homepage); so lange wird sie nicht verschickt. */
+    public const ZEITRAUM_FEHLT = '(Zeitraum bitte eintragen)';
+    public static function eingang(array $person, string $praxis): array { return self::ausfuellen(self::eingangVorlage(), $person, $praxis); }
+
+    /** @param array{betreff:string,text:string} $v $ohne = Text für {zeitraum}, wenn keiner eingetragen ist */
+    public static function ausfuellen(array $v, array $person, string $praxis, string $ohne = ''): array {
         $z = array_filter($person['zeiten'], static fn($t) => $t['status'] !== 'abgesagt' && $t['bis'] >= self::heute());
         $ein = ['{vorname}' => (string)$person['vorname'], '{nachname}' => (string)$person['nachname'], '{art}' => self::ARTEN[$person['art']] ?? '', '{praxis}' => $praxis !== '' ? $praxis : 'Praxis',
-            '{zeitraum}' => implode("\n", array_map(static fn($t) => Urlaub::spanne($t['von'], $t['bis']), array_values($z)))];
-        $v = self::zusageVorlage();
+            '{zeitraum}' => implode("\n", array_map(static fn($t) => Urlaub::spanne($t['von'], $t['bis']), array_values($z))) ?: $ohne];
         return ['betreff' => mb_substr(strtr($v['betreff'], $ein), 0, 150), 'text' => strtr($v['text'], $ein)];
     }
 
-    /** Merkt, dass die Zusage verschickt wurde (Zeit und wer). */
+    /** Merkt, dass die Zusage verschickt wurde (Zeit und wer); eine Bewerbung ohne Zeitraum ist damit keine offene Anfrage mehr. */
     public static function zusageGemerkt(int $person, array $wer): void {
-        self::pdo()->prepare('UPDATE lehr_personen SET zusage = ?, zusage_name = ? WHERE id = ?')->execute([time(), (string)$wer['name'], $person]);
+        self::pdo()->prepare('UPDATE lehr_personen SET zusage = ?, zusage_name = ?, offen = 0 WHERE id = ?')->execute([time(), (string)$wer['name'], $person]);
     }
 
     // ---- Dokumente (PDF: Datenschutzerklärung, Bewertungsbogen, Rechnung …) -----------------------------------------------------------------

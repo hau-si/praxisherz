@@ -210,4 +210,5 @@ async function abhaken(flag) {
 }
 window.ksRueckPruefen(text => meldung(text));   // Versand, dessen Ergebnis vor dem Seitenwechsel niemand mehr sah
 $('vg-done').onclick = () => abhaken(true); $('vg-undone').onclick = () => abhaken(false);
-$('vg-date').value = heute(); laden();
+// ?tag=JJJJ-MM-TT: aus der Übersicht des Patienten an den Tag der Rechnung
+{ const tag = new URLSearchParams(location.search).get('tag') || ''; $('vg-date').value = /^\d{4}-\d{2}-\d{2}$/.test(tag) ? tag : ''; if (!$('vg-date').value) $('vg-date').value = heute(); laden(); }

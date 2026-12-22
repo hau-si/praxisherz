@@ -316,12 +316,12 @@ TASTATUR = {
 }
 
 
-def zeichne_tastatur(feld: str, wert: str, modus: str, hinweis: str = '') -> dict:
+def zeichne_tastatur(feld: str, wert: str, modus: str, hinweis: str = '', titel: str = '') -> dict:
     """Tastatur für E-Mail (Ebenen „abc“ und „123“) oder Telefon („tel“). Tastflächen 'k:<zeichen>', 'k:ebene', 'k:zurueck', 'k:OK',
     'k:Abbrechen'. Höchstens 32 Tastflächen."""
     bild = Image.new('RGB', (ps.BREITE, ps.HOEHE), 'white')
     d = ImageDraw.Draw(bild)
-    ps.kopfzeile(d, t(FELDER.get(feld, feld)), t('Ändern'))
+    ps.kopfzeile(d, titel or t(FELDER.get(feld, feld)), t('Ändern'))
     d.rounded_rectangle((ps.RAND, ps.KOPF, ps.BREITE - ps.RAND, ps.KOPF + 70), radius=12, outline=ps.GRUEN, width=3)
     d.text((ps.RAND + 20, ps.KOPF + 35), (wert or '') + '|', font=ps.schrift(34), fill=ps.DUNKEL, anchor='lm')
     if hinweis:
@@ -388,7 +388,7 @@ def text_mit_antworten(bloecke: list[dict], antworten: dict) -> str:
             zeilen = []
             for f in b.get('felder', []):
                 neu = (w or {}).get(f, alt.get(f, ''))
-                zeilen.append(f"{FELDER.get(f, f)}: {neu or '-'}" + (' (am Pad geändert)' if neu != alt.get(f, '') else ''))
+                zeilen.append(f"{(b.get('namen') or {}).get(f) or FELDER.get(f, f)}: {neu or '-'}" + (' (am Pad geändert)' if neu != alt.get(f, '') else ''))
             teile.append('\n'.join(zeilen))
         elif typ == 'ankreuz':
             teile.append(('[X] ' if w is True else '[ ] ') + str(b.get('text', '')))

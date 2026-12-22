@@ -100,4 +100,7 @@ $schreib(['h:3|' => ['name' => 'Anderer']]);
 Bestellung::festeNachziehen();
 check(Bestellung::lieferant($lab)['vz'] === '' && Bestellung::lieferant($lab)['name'] === 'Labor Beispiel Nord', 'gelöschter Eintrag: Lieferant bleibt, von Hand änderbar');
 unlink($vzDatei);
+// QR-Code: feste Prüfwerte (gerechnet mit der früheren, langsameren Fassung) – der Code auf dem Etikett darf sich nie ändern
+$qr = static fn(string $text): string => md5(json_encode(PraxisherzTasks\Qr::matrix($text)));
+check($qr('https://praxisherz.example.org/tasks/bestellung?artikel=12') === '54454293678f078964bb5618b969d34f' && $qr('A') === 'bc1dd6899865542b49929459b8cd9b6f', 'QR-Codes unverändert');
 echo "tasks bestellung: in Ordnung\n";

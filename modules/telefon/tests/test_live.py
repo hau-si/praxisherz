@@ -183,6 +183,7 @@ class Gespraech(unittest.TestCase):
         def sprechen(_config, _daten, satz, ziel):
             self.gesprochen.append(satz)
             return ziel
+        self.echt = kl.sprechen
         p = mock.patch.object(kl, 'sprechen', sprechen)
         p.start()
         self.addCleanup(p.stop)
@@ -303,6 +304,55 @@ class Gespraech(unittest.TestCase):
         self.assertEqual(k.aufnahmen[-1], 'grund.wav')
         self.assertTrue(self.frei())
 
+    def ersatz(self, extern: bool, zugestimmt: bool) -> None:
+        """Zweiter Anbieter als Ersatz des ersten; der erste antwortet auf nichts."""
+        eid = 'e0e0e0e0'
+        v = json.loads((self.t / 'verb.json').read_text())
+        v['ki']['anbieter'][0]['ersatz'] = {'id': eid, 'name': 'Ersatz', 'extern': extern}
+        v['ki']['anbieter'].append({'id': eid, 'name': 'Ersatz', 'art': 'ionos' if extern else 'lokal', 'extern': extern, 'bereit': True,
+                                    'modell': 'e-text', 'modell_ton': 'e-ton', 'plaetze': 2})
+        (self.t / 'verb.json').write_text(json.dumps(v))
+        c = json.loads((self.t / 'etc/ki.json').read_text())
+        c['anbieter'][0]['ersatz'] = eid
+        c['anbieter'].append({'id': eid, 'name': 'Ersatz', 'art': 'ionos', 'schluessel': 'erfunden-123',
+                              'modell': 'e-text', 'modell_ton': 'e-ton', 'plaetze': 2, 'bestaetigt': {'zeit': 1}} if extern
+                             else {'id': eid, 'name': 'Ersatz', 'art': 'lokal', 'url': 'http://192.0.2.30:11434/v1', 'modell': 'e-text', 'modell_ton': 'e-ton', 'plaetze': 2})
+        (self.t / 'etc/ki.json').write_text(json.dumps(c))
+        self.einstellen(modell='fest', ersatz_ja={eid: {'anbieter': 'Ersatz', 'name': 'Dr. med. Erika Beispiel'}} if zugestimmt else [])
+        echt = self.http
+
+        def http(url, kopf, koerper, zeit):
+            if '192.0.2.20' in url:
+                raise self.ki.Weg('KI-Dienst nicht erreichbar')
+            return echt(url, kopf, koerper, zeit)
+        self.http = http
+        for was, wert in (('SCHLANGE', self.ki.Schlange()), ('ERREICHBAR', lambda h, p: h != '192.0.2.20')):
+            p = mock.patch.object(self.ki, was, wert)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_ersatz_fuehrt_das_gespraech(self):
+        for extern in (False, True):
+            with self.subTest(extern=extern):
+                self.setUp()
+                self.ersatz(extern, True)
+                self.gehoert = ['Ich brauche Ramipril.']
+                self.antworten = [{'antwort': 'Alles notiert.', 'fertig': True, 'art': 'rezept', 'zusammenfassung': 'Rezept Ramipril', 'weiter': ''}]
+                self.dienst()
+                self.anruf(Kanal("0309999999"))
+                self.assertIn('Alles notiert.', self.gesprochen)
+                texte = [json.loads(k)['model'] for u, k in self.anfragen if u.endswith('/chat/completions')]
+                self.assertGreaterEqual(len(texte), 2)                     # Probe und Gespräch
+                self.assertNotIn('fest', texte)                            # das eigene Modell gilt nur beim Hauptanbieter
+                self.assertTrue(self.frei())
+
+    def test_externer_ersatz_ohne_zustimmung_tastenmenue(self):
+        self.ersatz(True, False)
+        self.dienst()
+        self.anruf(Kanal("0309999999"))
+        self.assertEqual((self.anfragen, self.gesprochen), ([], []))
+        self.assertTrue(self.frei())
+
     def test_taste_fuehrt_ins_menue(self):
         self.dienst()
         k = self.anruf(Kanal('0309999999', {'begruessung': '3'}))                    # Taste während der Ansage der KI: gilt gleich im Menü
@@ -340,6 +390,23 @@ class Gespraech(unittest.TestCase):
         self.assertIn('aufnahme', k.gespielt)
         eintrag = self.vorgaenge()[0]['_kienzlefon']['audio'][0]
         self.assertEqual((eintrag['datei'], eintrag['status'], eintrag['transkript']), ('audio/anliegen.wav', 'recorded', ''))   # Whisper wandelt wie sonst um
+
+    def test_sprachausgabe_faellt_aus_aufnahme_bleibt(self):
+        """Die Antwort der KI lässt sich nicht sprechen: Das Gesagte wird trotzdem ein Anliegen."""
+        self.dienst()
+        self.gehoert = ['Ich brauche ein Rezept für Ramipril.']
+        self.antworten = [{'antwort': 'Welche Stärke?', 'fertig': False, 'art': 'rezept', 'zusammenfassung': 'Rezept Ramipril.', 'weiter': ''}]
+        from kienzlefon.prompts import PromptGenerator
+        for fehler in (OSError('Programm fehlt'), KeyError('stimme')):
+            with self.subTest(type(fehler).__name__), mock.patch.object(kl, 'sprechen', self.echt), mock.patch.object(PromptGenerator, '_tts_command', side_effect=fehler):
+                self.gehoert[:] = ['Ich brauche ein Rezept für Ramipril.']
+                self.antworten[:] = [{'antwort': 'Welche Stärke?', 'fertig': False, 'art': 'rezept', 'zusammenfassung': 'Rezept Ramipril.', 'weiter': ''}]
+                vorher = len(self.vorgaenge())
+                self.anruf(Kanal('0301234567'), bekannt=True)
+                neu = self.vorgaenge()
+                self.assertEqual(len(neu), vorher + 1)
+                self.assertTrue(all('Ramipril' in v['_kienzlefon']['audio'][0]['transkript'] and v['_kienzlefon']['status'] == 'queue' for v in neu))
+                self.assertTrue(self.frei())
 
     def test_notfall(self):
         self.dienst()

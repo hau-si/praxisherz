@@ -4,6 +4,7 @@ package main
 // und passt die Nummer zu einem bis drei Patienten, meldet Praxisherz das bei der Abfrage (/agent/abholen, Feld „anruf“). Der Dienst legt
 // für das Symbol anruf.json ab (nur Kennung und Anzeigetexte, nie die GDT-Sätze); ein Klick im Fenster des Symbols legt
 // anstoss/akte ab („<Kennung> <Nr>“), und der Dienst schreibt den GDT-Satz dieses Patienten wie bei „Akte öffnen“.
+// „In Praxisherz öffnen“ läuft nicht über den Dienst: Das Fenster fragt das Telefon-Modul mit Kennung und Stelle (telAuftrag, fenster.go).
 // Bei mehr als drei passenden Patienten oder unbekannter Nummer meldet Praxisherz nichts.
 
 import (
@@ -38,6 +39,8 @@ type Anruf struct {
 	Kennung   string         `json:"kennung"`
 	Titel     string         `json:"titel"`
 	Patienten []AnrufPatient `json:"patienten"`
+	// Praxisherz: Der Server kennt „In Praxisherz öffnen“; nur dann darf ein GDT-Satz fehlen (Patient ohne Patientennummer).
+	Praxisherz bool `json:"praxisherz"`
 }
 
 // AnrufAnzeige: was das Symbol liest (anruf.json).
@@ -45,6 +48,9 @@ type AnrufAnzeige struct {
 	Kennung   string   `json:"kennung"`
 	Titel     string   `json:"titel"`
 	Patienten []string `json:"patienten"`
+	T2med     []bool   `json:"t2med"` // je Patient: „In T2med öffnen“ geht
+	// Praxisherz: „In Praxisherz öffnen“ anbieten
+	Praxisherz bool `json:"praxisherz"`
 }
 
 func anzeigeText(s string, max int) bool {
@@ -65,7 +71,7 @@ func (a *Anruf) Gueltig() bool {
 		return false
 	}
 	for _, p := range a.Patienten {
-		if !anzeigeText(p.Text, 120) || p.GDT == "" || len(p.GDT) > 4096 || !istASCII(p.GDT) {
+		if !anzeigeText(p.Text, 120) || (p.GDT == "" && !a.Praxisherz) || len(p.GDT) > 4096 || !istASCII(p.GDT) {
 			return false
 		}
 	}
@@ -73,9 +79,10 @@ func (a *Anruf) Gueltig() bool {
 }
 
 func (a *Anruf) anzeige() AnrufAnzeige {
-	v := AnrufAnzeige{Kennung: a.Kennung, Titel: a.Titel}
+	v := AnrufAnzeige{Kennung: a.Kennung, Titel: a.Titel, Praxisherz: a.Praxisherz}
 	for _, p := range a.Patienten {
 		v.Patienten = append(v.Patienten, p.Text)
+		v.T2med = append(v.T2med, p.GDT != "")
 	}
 	return v
 }
@@ -103,6 +110,48 @@ func AnrufLesen(ordner string) (AnrufAnzeige, bool) {
 		return AnrufAnzeige{}, false
 	}
 	return v, true
+}
+
+// AnrufTeil: Text oder Knopf im Fenster „Anruf“ (Punkte vor der Skalierung; gezeichnet in anruf_windows.go).
+type AnrufTeil struct {
+	Art        string // titel | text | knopf
+	X, Y, W, H float64
+	Text       string
+	Aktion     string // akte | praxisherz | zu
+	Nr         int
+}
+
+const anrufWeite = 380
+
+// AnrufTeile: je Patient der Name und darunter die beiden Knöpfe; liefert auch die Höhe des Inhalts.
+func AnrufTeile(a AnrufAnzeige) ([]AnrufTeil, float64) {
+	const rand = 14.0
+	t := []AnrufTeil{{Art: "titel", X: rand, Y: rand, W: anrufWeite - 2*rand, H: 24, Text: a.Titel}}
+	y := rand + 32
+	for i, p := range a.Patienten {
+		name, geburt := nameGeburt(p)
+		breit := anrufWeite - 2*rand
+		if geburt != "" { // eigenes Feld: ein langer Name darf das Geburtsdatum nicht verdrängen
+			breit -= 138
+			t = append(t, AnrufTeil{Art: "text", X: rand + breit + 8, Y: y, W: 130, H: 20, Text: "geb. " + geburt})
+		}
+		t = append(t, AnrufTeil{Art: "text", X: rand, Y: y, W: breit, H: 20, Text: name})
+		y += 24
+		x := rand
+		knopf := func(text, aktion string) {
+			t = append(t, AnrufTeil{Art: "knopf", X: x, Y: y, W: 170, H: 34, Text: text, Aktion: aktion, Nr: i})
+			x += 170 + 8
+		}
+		if i >= len(a.T2med) || a.T2med[i] {
+			knopf(knopfT2med, "akte")
+		}
+		if a.Praxisherz {
+			knopf(knopfPraxisherz, "praxisherz")
+		}
+		y += 34 + 12
+	}
+	t = append(t, AnrufTeil{Art: "knopf", X: anrufWeite - rand - 110, Y: y, W: 110, H: 30, Text: "Schließen", Aktion: "zu"})
+	return t, y + 30 + rand
 }
 
 func anrufWahlDatei(ordner string) string { return filepath.Join(ordner, "anstoss", "akte") }

@@ -73,15 +73,16 @@ def ortsvorwahl(db: Path | None = None) -> str:
     return vw if VORWAHL.fullmatch(vw) else ''
 
 
-def treffer(nummer: str, db: Path | None = None, grenze: int = 2, nur_patienten: bool = False) -> list[tuple]:
-    """Einträge (nummer, nachname, vorname, geburt) zu einer Telefonnummer, höchstens grenze; leer ohne Verzeichnis."""
+def treffer(nummer: str, db: Path | None = None, grenze: int = 2, nur_patienten: bool = False, mit_rid: bool = False) -> list[tuple]:
+    """Einträge (nummer, nachname, vorname, geburt[, rid]) zu einer Telefonnummer, höchstens grenze; leer ohne Verzeichnis."""
     db = db or verzeichnis()
     k = schluessel(nummer, ortsvorwahl(db))
     if k is None or not db.is_file():
         return []
     con = sqlite3.connect(f'file:{db}?mode=ro', uri=True, timeout=0.3)
     try:
-        return con.execute('SELECT DISTINCT p.nummer, p.nachname, p.vorname, p.geburt FROM patienten p JOIN telefone t ON t.rid = p.rid WHERE t.schluessel = ?'
+        return con.execute('SELECT DISTINCT p.nummer, p.nachname, p.vorname, p.geburt' + (', p.rid' if mit_rid else '')
+                           + ' FROM patienten p JOIN telefone t ON t.rid = p.rid WHERE t.schluessel = ?'
                            + (" AND p.art = 'patient'" if nur_patienten else '') + ' LIMIT ?', (k, grenze)).fetchall()
     finally:
         con.close()

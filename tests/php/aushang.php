@@ -132,4 +132,32 @@ function test_seite_und_dienst(): void {
     Zeiten::$heute = null;
 }
 
+/** Bereitschaftsdienst als eigener Kasten nach den Vertretungen; der Aushang bleibt auf einer Seite. */
+function test_bereitschaftsdienst(): void {
+    $env = new Env();
+    Zeiten::$heute = '2026-12-01';
+    $z = new Zeiten($env->db);
+    $z->feiertageSpeichern('BY', [], [], true, true);
+    $k = $z->praxisSpeichern(['name' => 'Bereitschaftspraxis Musterstadt', 'strasse' => 'Klinikweg 1,', 'ort' => '12345 Musterstadt', 'telefon' => '01234 11611']);
+    $v = $z->praxisSpeichern(['name' => 'Praxis Dr. med. Erika Beispiel', 'strasse' => 'Beispielstr. 1', 'ort' => '12345 Musterstadt', 'telefon' => '01234 56789', 'zusatz' => 'vormittags']);
+    foreach (['sa', 'so', 'feiertag'] as $w) $z->dienstSpeichern(['wann' => $w, 'von' => '9:00', 'bis' => '21:00', 'praxis' => $k]);
+    $aus = new Aushang($env->db, $z);
+    $id = $z->ereignisSpeichern(['art' => 'urlaub', 'von' => '2026-12-23', 'bis' => '2027-01-03', 'v_praxis' => [$v], 'v_von' => [''], 'v_bis' => ['']]);
+    $t = pdf_text($roh = $aus->pdf($z->ereignis($id), ['name' => 'Praxis Beispiel']));
+    check(preg_match('/VERTRETUNG Praxis Dr\. med\. Erika Beispiel .*ÄRZTLICHER BEREITSCHAFTSDIENST Am Wochenende und an Feiertagen, 9–21 Uhr Bereitschaftspraxis Musterstadt Klinikweg 1, 12345 Musterstadt · Tel\. 01234 11611 Ihr Praxisteam/u', $t) === 1, 'eigener Kasten: ' . $t);
+    check(preg_match_all('#/Type /Page\b#', $roh) === 1, 'eine Seite');
+    // Eigener Text ohne {{vertretung}}: Kasten am Ende
+    $z->ereignisSpeichern(['id' => $id, 'art' => 'urlaub', 'von' => '2026-12-23', 'bis' => '2027-01-03', 'aushang' => 'Wir machen Pause.']);
+    check(preg_match('/Wir machen Pause\. ÄRZTLICHER BEREITSCHAFTSDIENST Am Wochenende/u', pdf_text($aus->pdf($z->ereignis($id), ['name' => 'Praxis Beispiel']))) === 1, 'Kasten auch bei eigenem Text');
+    // Viele Vertretungen, große Schrift, verschiedene Dienste: weiter eine Seite
+    $aus->speichern(['vorlage' => Aushang::VORGABE, 'gross' => '1'], []);
+    $z->dienstSpeichern(['wann' => 'so', 'von' => '10:00', 'bis' => '12:00', 'praxis' => $v]);
+    $z->dienstSpeichern(['wann' => 'datum', 'datum' => '2026-12-25', 'von' => '8:00', 'bis' => '12:00', 'praxis' => $v]);
+    $tage = ['2026-12-23', '2026-12-24', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31'];
+    $z->ereignisSpeichern(['id' => $id, 'art' => 'urlaub', 'von' => '2026-12-23', 'bis' => '2027-01-03', 'hinweis' => str_repeat('Rezepte bitte vorher bestellen. ', 6), 'v_praxis' => array_fill(0, 6, $v), 'v_von' => $tage, 'v_bis' => $tage]);
+    $roh = $aus->pdf($z->ereignis($id), ['name' => 'Praxis Beispiel']);
+    check(preg_match_all('#/Type /Page\b#', $roh) === 1 && str_contains(pdf_text($roh), 'Notfall: 112') && str_contains(pdf_text($roh), 'Ihr Praxisteam'), 'viele Kästen: eine Seite');
+    Zeiten::$heute = null;
+}
+
 run_tests();

@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 23;
+    public const VERSION = 24;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -19,11 +19,12 @@ final class Speicher {
         self::migrieren($pdo);
         self::$pdo = $pdo;
         self::$pfad = $datei;
+        self::$einstellungen = [];
         return $pdo;
     }
 
     /** Für Tests: Verbindung schließen, damit ein anderer Datenordner gilt. */
-    public static function zuruecksetzen(): void { self::$pdo = null; self::$pfad = ''; }
+    public static function zuruecksetzen(): void { self::$pdo = null; self::$pfad = ''; self::$einstellungen = []; }
 
     /** Aufgaben nach dem Speichern (Kennung → Aufruf); null = gerade läuft kein gesperrt(). @var array<string,callable>|null */
     private static ?array $danach = null;
@@ -60,14 +61,25 @@ final class Speicher {
         return true;
     }
 
+    /** In diesem Aufruf schon gelesene Einstellungen (false = nicht gesetzt). @var array<string,string|false> */
+    private static array $einstellungen = [];
+
+    /** Wert einer Einstellung; je Aufruf nur einmal gelesen. In einer Transaktion immer frisch – dort zählt der Stand nach dem Warten auf die Schreibsperre. */
     public static function einstellung(string $name, string $vorgabe = ''): string {
-        $st = self::pdo()->prepare('SELECT wert FROM einstellungen WHERE name = ?');
-        $st->execute([$name]);
-        $w = $st->fetchColumn();
-        return $w === false ? $vorgabe : (string)$w;
+        $p = self::pdo();
+        $w = $p->inTransaction() ? null : (self::$einstellungen[$name] ?? null);
+        if ($w === null) {
+            $st = $p->prepare('SELECT wert FROM einstellungen WHERE name = ?');
+            $st->execute([$name]);
+            $w = $st->fetchColumn();
+            if ($w !== false) $w = (string)$w;
+            if (!$p->inTransaction()) self::$einstellungen[$name] = $w;
+        }
+        return $w === false ? $vorgabe : $w;
     }
 
     public static function einstellen(string $name, string $wert): void {
+        unset(self::$einstellungen[$name]);
         self::pdo()->prepare('INSERT INTO einstellungen (name, wert) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert')->execute([$name, $wert]);
     }
 
@@ -437,6 +449,29 @@ final class Speicher {
             // Anschrift der Studierenden in der Lehrpraxis (Personal beta.56, Wunsch des Nutzers 14.12.2026).
             $spalten = array_column($pdo->query('PRAGMA table_info(lehr_personen)')->fetchAll(\PDO::FETCH_ASSOC), 'name');
             if (!in_array('adresse', $spalten, true)) $pdo->exec("ALTER TABLE lehr_personen ADD COLUMN adresse TEXT NOT NULL DEFAULT ''");
+        }
+        if ($v < 24) {
+            // Bewerbungen für die Lehrpraxis über die Homepage, Bereich „Verdacht“ und eigene Textvorlagen (Auftrag des Nutzers 22.12.2026).
+            // lehr_personen.famulatur: 0 = keine Angabe, 1–4 = die wievielte, 5 = weitere; offen = 1: Bewerbung ohne Zeitraum, noch nicht bearbeitet;
+            // geschlossen: zuletzt abgesagt oder ins Archiv gelegt (Löschfrist).
+            // angaben: Fachgebiet, Monate Weiterbildung, Beginn, Umfang, Ziele (JSON, nur ärztliche Stellen).
+            // pruef: Prüfwert des Textes (wortgleiche Doppelte erkennen), extern: Kennung aus dem Austauschordner.
+            foreach (['lehr_personen' => ['famulatur INTEGER NOT NULL DEFAULT 0', "ziele TEXT NOT NULL DEFAULT ''", "nachricht TEXT NOT NULL DEFAULT ''", "quelle TEXT NOT NULL DEFAULT ''",
+                    "extern TEXT NOT NULL DEFAULT ''", "pruef TEXT NOT NULL DEFAULT ''", 'offen INTEGER NOT NULL DEFAULT 0', 'bestaetigt INTEGER NOT NULL DEFAULT 0', 'geschlossen INTEGER NOT NULL DEFAULT 0'],
+                'bewerbungen' => ["pruef TEXT NOT NULL DEFAULT ''", "angaben TEXT NOT NULL DEFAULT ''"], 'stellen' => ["knopf TEXT NOT NULL DEFAULT ''"]] as $t => $neu) {
+                $da = array_column($pdo->query('PRAGMA table_info(' . $t . ')')->fetchAll(\PDO::FETCH_ASSOC), 'name');
+                foreach ($neu as $s) if (!in_array(explode(' ', $s)[0], $da, true)) $pdo->exec('ALTER TABLE ' . $t . ' ADD COLUMN ' . $s);
+            }
+            // Jede Kennung von der Homepage nur einmal (falls gleichzeitige Läufe früher doppelt übernommen haben: die spätere verliert nur ihre Kennung).
+            foreach (['bewerbungen', 'lehr_personen'] as $t) {
+                $pdo->exec("UPDATE $t SET extern = '' WHERE extern <> '' AND id NOT IN (SELECT MIN(id) FROM $t GROUP BY extern)");
+                $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS {$t}_extern ON $t (extern) WHERE extern <> ''");
+            }
+            // platz: '' = Bewerbung auf eine Stelle, sonst Art des Lehrplatzes; daten = Angaben als JSON; dateien = JSON-Liste der Namen (PDFs: <daten>/verdacht/<kennung>-<n>.pdf).
+            $pdo->exec("CREATE TABLE IF NOT EXISTS verdacht (id INTEGER PRIMARY KEY AUTOINCREMENT, kennung TEXT NOT NULL UNIQUE, platz TEXT NOT NULL DEFAULT '', daten TEXT NOT NULL, dateien TEXT NOT NULL DEFAULT '[]',
+                gruende TEXT NOT NULL, pruef TEXT NOT NULL DEFAULT '', zeit INTEGER NOT NULL)");
+            // gruppe: stelle | lehre | mail:<Art der E-Mail>
+            $pdo->exec('CREATE TABLE IF NOT EXISTS textvorlagen (id INTEGER PRIMARY KEY AUTOINCREMENT, gruppe TEXT NOT NULL, name TEXT NOT NULL, daten TEXT NOT NULL, zeit INTEGER NOT NULL, UNIQUE (gruppe, name))');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

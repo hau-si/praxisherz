@@ -473,6 +473,13 @@ function test_ki_anbieter(): void {
     $a = req_v($env);
     check($r->status === 303 && $a['action'] === 'ki' && $a['daten']['name'] === 'Praxis-KI' && $a['daten']['schluessel'] === 'geheim-beispiel' && $a['daten']['datenschutz'] === false && $a['wer']['login'] !== '', 'KI: Speicher-Anfrage falsch: ' . json_encode($a));
     check(str_contains($seite, 'name="zeiten" value="praxis"') && str_contains($seite, 'name="vorlauf"') && str_contains($seite, 'name="wol"'), 'Felder „Nur zu den Praxiszeiten“ fehlen');
+    // Ersatz bei Ausfall (22.12.2026)
+    $ki = ['aktion' => 'ki', 'id' => '0a0a0a0a', 'name' => 'Extern', 'art' => 'openai', 'modell' => 'gpt-4.1', 'datenschutz' => '1'];
+    $b->post('/verwaltung/verbindungen', $ki + ['ersatz' => 'a1b2c3d4', 'ersatz_nach' => '15']);
+    $a = req_v($env);
+    check($a['daten']['ersatz'] === 'a1b2c3d4' && $a['daten']['ersatz_nach'] === '15', 'KI: Ersatz geht an die Basis: ' . json_encode($a['daten']));
+    foreach ([['ersatz' => '0a0a0a0a', 'ersatz_nach' => '5'], ['ersatz' => 'a1b2c3d4', 'ersatz_nach' => '7'], ['ersatz' => 'xyz', 'ersatz_nach' => '5']] as $falsch)
+        check($b->post('/verwaltung/verbindungen', $ki + $falsch)->status !== 303, 'KI: ungültiger Ersatz angenommen');
     // Eigener Server nur zu den Praxiszeiten (17.12.2026): Felder gehen an ki.py, ohne Wahl nicht
     check(!isset($a['daten']['zeiten']), 'zeiten ohne Wahl gesetzt');
     $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'name' => 'Keller', 'art' => 'lokal', 'url' => 'http://192.0.2.21:8000/v1', 'modell' => 'modell-a', 'zeiten' => 'praxis', 'vorlauf' => '45', 'wol' => 'AA:BB:CC:DD:EE:01']);

@@ -9,6 +9,8 @@ $haken = (string)($argv[1] ?? '');
 try {
     if ($haken === 'install' || $haken === 'update') {
         Speicher::pdo();
+        // Neue Fassung: einmal neu übertragen (Dienst „anfragen“, in der nächsten Minute), damit neue Felder nicht erst mit der nächsten Änderung ankommen.
+        if ($haken === 'update') Speicher::setzen('praxis_web_neu', '1');
         echo "Homepage bereit.\n";
         exit(0);
     }
@@ -25,11 +27,14 @@ try {
         // Beiträge im Google-Profil: neue Liste ablegen, wenn sich etwas geändert hat (auch durch den Tageswechsel).
         $g = Google::abgleich(hp_modul());
         if (str_ends_with($g, 'abgelegt') || str_contains($g, 'gescheitert')) echo 'Google-Beiträge: ' . $g . "\n";
-        // Terminbuchung in den Praxisdaten der Basis geändert (Anfragen::praxisMerken): Einstellungen neu übertragen.
+        // Terminbuchung in den Praxisdaten der Basis geändert (Anfragen::praxisMerken) oder Modul aktualisiert: neu übertragen.
         if (Speicher::wert('praxis_web_neu') === '1') {
             Speicher::setzen('praxis_web_neu', '0');
             if (Homepage::eingerichtet()) echo 'Praxisdaten: ' . (Homepage::uebertragen(hp_modul())['ok'] ? 'übertragen' : 'Übertragung gescheitert') . "\n";
         }
+        // Neue Fassung des WordPress-Plugins (kommt mit dem Modul) gleich einspielen, nicht erst bei der nächsten Änderung.
+        $w = Homepage::pluginNachziehen(hp_modul());
+        if ($w !== '') echo 'Plugin: ' . $w . "\n";
         // Stellen aus dem Modul Personal: bei Änderung neu übertragen; Bewerbungen abholen und an Personal geben.
         $st = Bewerbungen::abgleich(hp_modul());
         if ($st !== 'unverändert') echo 'Stellen: ' . $st . "\n";

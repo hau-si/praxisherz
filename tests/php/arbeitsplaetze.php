@@ -114,6 +114,12 @@ function test_agent(): void {
     check($falsch(['bis' => $jetzt - 1]) && $falsch(['patienten' => $p4]) && $falsch(['patienten' => []]) && $falsch(['kennung' => 'x'])
         && $falsch(['patienten' => [['nummer' => '0815', 'name' => 'A', 'geburtsdatum' => '']]]) && $falsch(['patienten' => [['nummer' => '1', 'name' => "A\nB", 'geburtsdatum' => '']]])
         && $falsch(['bis' => $jetzt + 7200]) && $falsch(['art' => 'anderes']), 'ungültige, abgelaufene oder zu viele Patienten: nichts anzeigen');
+    // „In Praxisherz öffnen“: nur wenn das Modul es kennt, dann auch ohne Patientennummer; der PC bekommt weder Patientennummer noch Verzeichnisnummer
+    $ohneNr = [['rid' => 987654, 'nummer' => '4711', 'name' => 'Mustermann, Max', 'geburtsdatum' => ''], ['rid' => 987655, 'nummer' => '', 'name' => 'Neu, Nora', 'geburtsdatum' => '']];
+    check($falsch(['patienten' => $ohneNr]) && !isset($r['anruf']['praxisherz']), 'ohne „oeffnen“ wie bisher');
+    check(!$falsch(['patienten' => $ohneNr, 'oeffnen' => true]), 'mit „oeffnen“');
+    $r = json_decode($roh = ap_req($b, 'POST', '/agent/abholen', ['version' => '1.0.0'], $auth)->body, true)['anruf'];
+    check($r['praxisherz'] === true && $r['patienten'][1] === ['text' => 'Neu, Nora', 'gdt' => ''] && $r['patienten'][0]['gdt'] === Arbeitsplaetze::gdt('4711') && !str_contains($roh, '98765'), 'Anruf mit „In Praxisherz öffnen“');
     unlink($ordner . '/telefon/' . $a['id'] . '.json');
     check(!isset(json_decode(ap_req($b, 'POST', '/agent/abholen', ['version' => '1.0.0'], $auth)->body, true)['anruf']), 'ohne Datei kein Anruf');
     // „Akte öffnen“ aus dem Fenster des Agenten: einmal, nur an diesem PC, nur frisch und nur vom Modul Telefon

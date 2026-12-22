@@ -1,5 +1,10 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.52
+
+- WordPress-Plugin 0.13.0: Stellen und Lehrplätze mit frei wählbaren Texten, Bewerbung für Famulatur, PJ, Blockpraktikum und Weiterbildung;
+  Bereitschaftsdienst bei Urlaub an Wochenenden und Feiertagen. Praxisherz überträgt das Plugin von selbst. Nicht mit echtem WordPress geprüft.
+
 ## 0.1.0-beta.51
 
 - Fehlende Voraussetzungen erscheinen als Hinweis statt als Fehler; eigene Symbole für Google-Beiträge und WordPress.

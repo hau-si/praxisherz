@@ -36,7 +36,7 @@ final class Live {
 
     public static function leer(): array {
         return ['an' => false, 'anbieter' => '', 'modell' => '', 'anbieter_ton' => '', 'modell_ton' => '', 'wann' => 'immer', 'runden' => self::RUNDEN[2], 'texte' => [], 'anweisung' => '',
-            'zugestimmt' => null];
+            'zugestimmt' => null, 'ersatz_ja' => []];
     }
 
     public static function laden(): array {
@@ -51,6 +51,7 @@ final class Live {
         foreach ((array)($d['texte'] ?? []) as $n => $v) if (is_string($n) && isset(self::TEXTE[$n]) && is_string($v) && $v !== '') $e['texte'][$n] = $v;
         if (is_string($d['anweisung'] ?? null)) $e['anweisung'] = mb_substr($d['anweisung'], 0, self::MAX_ANWEISUNG);
         if (is_array($d['zugestimmt'] ?? null) && is_array($d['zugestimmt']['ziele'] ?? null)) $e['zugestimmt'] = $d['zugestimmt'];
+        if (is_array($d['ersatz_ja'] ?? null)) $e['ersatz_ja'] = $d['ersatz_ja'];
         return $e;
     }
 
@@ -72,6 +73,18 @@ final class Live {
         if (self::stimme() === 'google') $out['t:google'] = 'Sprachausgabe von Google';
         ksort($out);
         return $out;
+    }
+
+    /** Externe Anbieter, die bei Ausfall einspringen würden (Einstellung der Basis): [Kennung => Name]. Ohne Zustimmung springen sie nicht ein, das Gespräch geht trotzdem. */
+    public static function ersatzExterne(array $e, \PraxisherzModul $k): array {
+        $out = [];
+        foreach ([$e['anbieter'], $e['anbieter_ton']] as $id) if (($x = ($k->kiAnbieterMit($id) ?? [])['ersatz'] ?? null) && $x['extern']) $out[$x['id']] = $x['name'];
+        return $out;
+    }
+
+    /** Hinweise, wo die Zustimmung für einen externen Ersatz fehlt. @return list<string> */
+    public static function ersatzFehlt(array $e, \PraxisherzModul $k): array {
+        return array_values(array_unique(array_filter(array_map(fn($id) => $k->kiErsatzFehlt($id, isset($e['ersatz_ja'][($k->kiAnbieterMit($id) ?? [])['ersatz']['id'] ?? ''])), [$e['anbieter'], $e['anbieter_ton']]))));
     }
 
     /** So viele Gespräche gleichzeitig: die kleinere Zahl gleichzeitiger Anfragen der beiden Anbieter (in der Basis eingestellt). */
@@ -138,16 +151,19 @@ final class Live {
         // Datenschutz: externe Dienste nur mit ausdrücklicher Zustimmung; kommt einer hinzu, erneut.
         $meldung = 'Gespeichert.';
         $externe = $e['an'] ? self::externe($e, $k) : [];
-        if ($externe) {
-            $bisher = is_array($alt['zugestimmt']) ? array_filter((array)$alt['zugestimmt']['ziele'], 'is_string') : [];
-            if (array_diff(array_keys($externe), $bisher)) {
-                if (empty($p['datenschutz'])) throw new \InvalidArgumentException('Externer Dienst (' . implode(', ', $externe) . '): Bitte zuerst die Hinweise lesen und zustimmen.');
-                $e['zugestimmt'] = ['ziele' => array_keys($externe), 'namen' => array_values($externe), 'von' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'zeit' => time()];
-                $meldung = 'Gespeichert. Ihre Zustimmung ist mit Name und Zeit vermerkt.';
-            }
+        $ziele = is_array($alt['zugestimmt']) ? array_values(array_filter((array)$alt['zugestimmt']['ziele'], 'is_string')) : [];
+        $bisher = $ziele ? array_combine($ziele, array_pad(array_slice((array)($alt['zugestimmt']['namen'] ?? []), 0, count($ziele)), count($ziele), '')) : [];
+        $ja = !empty($p['datenschutz']);
+        if (array_diff_key($externe, $bisher) && !$ja) throw new \InvalidArgumentException('Externer Dienst (' . implode(', ', $externe) . '): Bitte zuerst die Hinweise lesen und zustimmen.');
+        if ($ja && array_diff_key($externe, $bisher)) {
+            $e['zugestimmt'] = ['ziele' => array_keys($externe), 'namen' => array_values($externe), 'von' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'zeit' => time()];
+            $meldung = 'Gespeichert. Ihre Zustimmung ist mit Name und Zeit vermerkt.';
         } else {
-            $e['zugestimmt'] = null;
+            $bleibt = array_intersect_key($bisher, $externe);
+            $e['zugestimmt'] = $bleibt ? ['ziele' => array_keys($bleibt), 'namen' => array_values($bleibt)] + $alt['zugestimmt'] : null;
         }
+        [$e['ersatz_ja'], $m] = $k->kiErsatzZustimmung($e['an'] ? self::ersatzExterne($e, $k) : [], $alt['ersatz_ja'], $p['ersatz_ja'] ?? null);
+        if ($m !== '') $meldung .= ' ' . $m;
         Anlage::atomar(self::datei(), json_encode($e, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n", 0600);
         return $meldung;
     }

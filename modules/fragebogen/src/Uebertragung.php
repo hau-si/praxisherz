@@ -216,8 +216,9 @@ final class Uebertragung {
         return ($abw['telefon'] ?? '') === '' && ($abw['email'] ?? '') === '' ? [] : $abw;
     }
 
-    private static function kontaktText(array $e, string $tel, string $mail): string {
-        $zeilen = ['Kontaktdaten laut Fragebogen „' . $e['titel'] . '“ vom ' . date('d.m.Y', (int)$e['ausgefuellt']) . ' (nicht in die Patientendaten übernommen):'];
+    /** Akteneintrag mit Kontaktdaten; $e = Einladung oder die fertige erste Zeile (Daten prüfen). */
+    public static function kontaktText(array|string $e, string $tel, string $mail): string {
+        $zeilen = [is_string($e) ? $e : 'Kontaktdaten laut Fragebogen „' . $e['titel'] . '“ vom ' . date('d.m.Y', (int)$e['ausgefuellt']) . ' (nicht in die Patientendaten übernommen):'];
         if ($tel !== '') $zeilen[] = 'Telefonnummer: ' . $tel;
         if ($mail !== '') $zeilen[] = 'E-Mail-Adresse: ' . $mail;
         return implode("\n", $zeilen);

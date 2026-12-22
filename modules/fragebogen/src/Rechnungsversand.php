@@ -38,7 +38,7 @@ final class Rechnungsversand {
         $email = ['', '']; $handy = ['', ''];   // [abhängig von der Versandfrage, sonst die erste]
         foreach ($bausteine as $b) {
             $w = $antworten[$b['id']] ?? null;
-            if (!is_string($w) || $w === '') continue;
+            if (!is_string($w) || $w === '' || Boegen::fremderKontakt($b)) continue;
             $i = (string)($b['wenn']['id'] ?? '') === $frage ? 0 : 1;
             if ($i === 0 && (string)($b['wenn']['wert'] ?? '') !== $gewaehlt) continue;   // gehört zu einer anderen Antwort der Versandfrage
             if ($b['typ'] === 'email' && $email[$i] === '') $email[$i] = $w;
@@ -58,7 +58,7 @@ final class Rechnungsversand {
     public static function melden(array $e, array $inhalt): bool {
         $w = self::wahl($e, $inhalt);
         $geb = (string)($e['geburtsdatum'] ?? '');
-        if ($w === null || (string)($e['name'] ?? '') === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) || !is_dir(self::$austausch)) return false;
+        if ($w === null || !FesteLinks::anKasse($e) || (string)($e['name'] ?? '') === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) || !is_dir(self::$austausch)) return false;
         $ordner = self::$austausch . '/versand';
         if (!is_dir($ordner) && !@mkdir($ordner, 0770) && !is_dir($ordner)) return false;
         @chmod($ordner, 0770);

@@ -6,6 +6,12 @@
   dieser Konfiguration (ohne Konsolenaufrufe mit -r/-rx). Das Format bleibt „<boot-id>:<pid>:<startzeit>“ wie bei Kienzlefon.
 - Ohne Whisper (Wunsch des Nutzers 10.12.2026, Marke <daten>/whisper/ohne.json): Der Worker läuft ohne Sprachmodell, legt jedes
   Anliegen mit seinen Aufnahmen ab und schreibt statt Text OHNE_TEXT; umgewandelt wird bei Bedarf über die KI-Anbindung (Knopf am Anliegen).
+- Annahme unabhängig von Whisper und KI (Wunsch des Nutzers 22.12.2026): Kienzlefon nimmt nur auf, solange der Worker einen frischen
+  Herzschlag hat. Ist die Aufnahme eingerichtet, nimmt der Anrufbeantworter jetzt immer auf; der Anruf wartet in der Warteschlange.
+- Text getrennt vom Anliegen: Praxisherz zeigt den Anruf sofort (src/Vorgaenge.php, vomBand). Der Worker legt den Text nach vorgaenge/text/;
+  Praxisherz ergänzt ihn im selben Anliegen. Fehler zu einem Anruf stehen an ihm, nicht als eigenes Anliegen „Technischer Fehler“.
+- Hängen gebliebene Aufnahmen (Anlage oder Server mitten im Anruf gestoppt): Kienzlefon holt sie nur beim Start des Workers nach und erst nach
+  zwei Stunden; hier sieht der laufende Worker alle zehn Minuten nach.
 - Fehlerbremse des Whisper-Workers: Stürzt er beim Start ab, startet systemd ihn alle 30 Sekunden neu, und Kienzlefon legt jedes Mal
   einen Vorgang „Technischer Fehler“ an (etwa einer je Minute). Derselbe Fehler wird deshalb höchstens alle 6 Stunden gemeldet.
 """
@@ -44,6 +50,65 @@ def ohne_whisper() -> bool:
     import kienzlefon.worker as worker
     worker.FasterWhisperTranscriber = OhneUmwandlung
     return True
+
+
+def aufnahme_eingerichtet() -> bool:
+    """Wie Anlage::aufnahmeAn: Whisper ist eingerichtet oder „Ohne Whisper“ gewählt."""
+    return OHNE.is_file() or OHNE.with_name('bereit.json').is_file()
+
+
+def annahme_sichern() -> None:
+    """Vor dem Ablauf am Telefon aufrufen (kzf-bin/kienzlefon-agi): Ob der Worker gerade arbeitet, spielt für die Annahme keine Rolle."""
+    from kienzlefon.ivr import IVR
+    original = IVR._worker_healthy
+
+    def bereit(self) -> bool:
+        return aufnahme_eingerichtet() or original(self)
+
+    IVR._worker_healthy = bereit
+
+
+def text_getrennt() -> None:
+    """Vor worker_main aufrufen: Text der Anrufe nach <vorgaenge>/text, damit er ein schon angezeigtes Anliegen ergänzt statt daran zu scheitern."""
+    import kienzlefon.worker as worker
+    from kienzlefon.crypto import TelepraxisEncryptor
+
+    class Getrennt(TelepraxisEncryptor):
+        def write_payload(self, payload, basename):
+            if payload.get('typ') == 'kienzlefon_error':
+                if payload.get('ursprungstyp') == 'kienzlefon_error':
+                    return super().write_payload(payload, basename)        # Fehler eines Dienstes, nicht eines Anrufs
+                logging.getLogger('kienzlefon.worker').error('Anruf %s: %s (%s)', payload.get('vorgang_id'), payload.get('fehlercode'), payload.get('fehlerphase'))
+                return self.output_directory / f'{basename}.json.enc'
+            ziel = self.output_directory
+            self.output_directory = ziel / 'text'
+            try:
+                return super().write_payload(payload, basename)
+            finally:
+                self.output_directory = ziel
+
+    worker.TelepraxisEncryptor = Getrennt
+
+
+AUFNAHME_HAENGT = 1800      # gleich Vorgaenge::AUFNAHME_HAENGT
+
+
+def haengende_nachholen(pause: float = 600.0) -> None:
+    """Vor worker_main aufrufen: Aufnahmen, an denen sich seit AUFNAHME_HAENGT nichts tut, auch im laufenden Betrieb in die Warteschlange holen."""
+    from kienzlefon.spool import Spool
+    original = Spool.claim_next
+    zuletzt = [float('-inf')]
+
+    def holen(self):
+        if time.monotonic() - zuletzt[0] >= pause:
+            zuletzt[0] = time.monotonic()
+            try:
+                self.recover_stale_recordings(AUFNAHME_HAENGT)
+            except Exception:
+                logging.getLogger('kienzlefon.worker').exception('Hängen gebliebene Aufnahmen ließen sich nicht nachholen')
+        return original(self)
+
+    Spool.claim_next = holen
 
 
 def wahl_beobachten(ohne: bool, sekunden: float = 5.0) -> None:

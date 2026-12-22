@@ -21,6 +21,7 @@ final class Pdf {
     private string $inhalt = '';
     private float $y = 0;
     private array $bilder = [];
+    private bool $deckung = false;      // Zeichnung mit durchscheinenden Strichen: Grafikzustand /Gz nötig
 
     private static function ansi(string $s): string {
         $s = (string)preg_replace('/[\x00-\x09\x0B-\x1F\x7F]/u', ' ', $s);
@@ -116,6 +117,49 @@ final class Pdf {
         $this->inhalt .= sprintf("q %.2F 0 0 %.2F %.2F %.2F cm /Im%d Do Q\n", $breite, $hoehe, self::RAND + $einzug, $this->y, $n);
     }
 
+    /** Zeichnung auf einer Vorlage (Zeichenbild) als Linien, rechts daneben die verwendeten Farben. */
+    public function zeichnung(array $b, array $w, float $breite = 230, float $einzug = 8): void {
+        $v = Zeichenbild::vorlage($b);
+        $f = $breite / $v['b'];
+        $this->platz($v['h'] * $f + 8);
+        $oben = $this->y - 4;
+        $x0 = self::RAND + $einzug;
+        $farbe = static fn(string $hex): string => implode(' ', array_map(static fn($t) => sprintf('%.3F', hexdec($t) / 255), str_split(substr($hex, 1), 2)));
+        if (isset($v['bild'])) {
+            $jpeg = (string)base64_decode(substr((string)$v['bild'], (int)strpos((string)$v['bild'], ',') + 1), true);
+            [$bw, $bh] = @getimagesizefromstring($jpeg) ?: [1, 1];
+            $this->inhalt .= sprintf("q %.2F 0 0 %.2F %.2F %.2F cm /Im%d Do Q\n", $breite, $v['h'] * $f, $x0, $oben - $v['h'] * $f, count($this->bilder));
+            $this->bilder[] = ['daten' => $jpeg, 'w' => $bw, 'h' => $bh];
+        }
+        // Ab hier Einheiten der Vorlage: Ursprung links oben, y nach unten; abgeschnitten am Rand der Vorlage
+        $this->inhalt .= sprintf("q 1 J 1 j %.4F 0 0 %.4F %.2F %.2F cm 0 0 %d %d re W n 2 w %s RG %s rg\n", $f, -$f, $x0, $oben, $v['b'], $v['h'], $farbe('#5c6e69'), $farbe('#f7f3ee'));
+        $pfad = static fn(string $d): string => trim((string)preg_replace_callback('/([MLCZ])([^MLCZ]*)/', static fn($m) => $m[2] . ' ' . ['M' => 'm', 'L' => 'l', 'C' => 'c', 'Z' => 'h'][$m[1]] . ' ', $d));
+        foreach ($v['f'] as $d) $this->inhalt .= $pfad($d) . " B\n";
+        foreach ($v['l'] as $d) $this->inhalt .= $pfad($d) . " S\n";
+        $this->deckung = true;
+        $this->inhalt .= '/Gz gs ' . Zeichenbild::BREITE . " w\n";
+        foreach ($w['striche'] ?? [] as $s) {
+            $this->inhalt .= $farbe(Zeichenbild::FARBEN[$s[0]] ?? Zeichenbild::FARBEN[0]) . ' RG';
+            foreach (Zeichenbild::punkte($s, $v) as $i => $p) $this->inhalt .= sprintf(' %.1F %.1F %s', $p[0], $p[1], $i ? 'l' : 'm');
+            $this->inhalt .= " S\n";
+        }
+        $this->inhalt .= "Q\n";
+        foreach ($v['t'] as [$x, $y, $t]) {
+            $z = self::ansi(Zeichenbild::WORTE[$t]);
+            $this->inhalt .= sprintf("BT /F1 8.3 Tf 0.36 0.43 0.41 rg %.2F %.2F Td (%s) Tj ET\n", $x0 + $x * $f - self::breite($z, 8.3, false) / 2, $oben - $y * $f, self::esc($z));
+        }
+        $y = $oben - 14;
+        foreach (Zeichenbild::benutzt($b, $w) as $i => $name) {
+            $this->inhalt .= sprintf("q 1 J 9 w %s RG %.2F %.2F m %.2F %.2F l S Q\n", $farbe(Zeichenbild::FARBEN[$i]), $x0 + $breite + 24, $y + 3.5, $x0 + $breite + 24.1, $y + 3.5);
+            foreach (self::umbrechen($name, 11, true, self::BREIT - self::RAND - $x0 - $breite - 36) as $z) {
+                $this->inhalt .= sprintf("BT /F2 11 Tf 0 0 0 rg %.2F %.2F Td (%s) Tj ET\n", $x0 + $breite + 36, $y, self::esc($z));
+                $y -= 15;
+            }
+            $y -= 4;
+        }
+        $this->y = $oben - $v['h'] * $f - 4;
+    }
+
     public function __construct() { $this->neueSeite(); }
 
     /** Zeilen mittig setzen (für den Aushang). */
@@ -168,6 +212,27 @@ final class Pdf {
         return $p->ausgeben('Vielen Dank für Ihre Rückmeldung');
     }
 
+    /** Aushang mit dem QR-Code eines festen Links (Fragebogen ausfüllen, ohne Einladung). */
+    public static function festerLink(string $praxis, string $titel, string $link): string {
+        $p = new self();
+        $grau = '0.31 0.39 0.37';
+        $p->abstand(30);
+        $p->mitte($praxis !== '' ? $praxis : 'Ihre Praxis', 17, false, $grau);
+        $p->abstand(26);
+        $p->mitte($titel, 27, true, '0.071 0.412 0.365');
+        $p->abstand(14);
+        $p->mitte('Bitte füllen Sie diesen Fragebogen auf Ihrem Handy aus.', 15);
+        $p->abstand(26);
+        $p->qr($link, 290);
+        $p->abstand(14);
+        $p->mitte('Einfach mit der Handykamera scannen', 18, true);
+        $p->abstand(22);
+        $p->mitte('Ihre Antworten werden auf Ihrem Handy verschlüsselt; nur die Praxis kann sie lesen.', 11.5, false, $grau);
+        $p->abstand(10);
+        $p->mitte($link, 8, false, '0.45 0.5 0.5');
+        return $p->ausgeben($titel);
+    }
+
     /** PDF als Text; $fuss steht unten auf jeder Seite (mit Seitenzahl). */
     public function ausgeben(string $fuss): string {
         $this->seiten[] = $this->inhalt;
@@ -189,7 +254,7 @@ final class Pdf {
             $s .= sprintf("BT /F1 8 Tf 0.4 0.45 0.45 rg %.2F %.2F Td (%s) Tj ET\n", self::RAND, 30.0, self::esc(self::ansi($fuss . ' · Seite ' . ($i + 1) . ' von ' . $gesamt)));
             $obj[$nr] = '<< /Length ' . strlen($s) . " >>\nstream\n" . $s . "endstream";
             $obj[$nr + 1] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ' . $nr . ' 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >>'
-                . ($bildRef ? ' /XObject << ' . implode(' ', $bildRef) . ' >>' : '') . ' >> >>';
+                . ($this->deckung ? ' /ExtGState << /Gz << /Type /ExtGState /CA ' . Zeichenbild::DECKUNG . ' >> >>' : '') . ($bildRef ? ' /XObject << ' . implode(' ', $bildRef) . ' >>' : '') . ' >> >>';
             $kinder[] = ($nr + 1) . ' 0 R';
             $nr += 2;
         }
@@ -230,16 +295,24 @@ final class Pdf {
         $sprache = (string)($inhalt['sprache'] ?? 'de');
         if ($sprache !== 'de') $p->text('Ausgefüllt auf ' . (Boegen::SPRACHEN_DE[$sprache] ?? $sprache) . '; Auswahlantworten hier auf Deutsch.', 10);
         $uebersetzt = (array)($inhalt['uebersetzt'] ?? []);
+        // Kurzfassung für den Arzt: Allergien und Warnzeichen in Großschrift, darunter das Übrige
+        $kurz = Kurzfassung::zeilen($bogen, $inhalt);
+        if ($kurz['gross'] || $kurz['normal']) $p->abstand(6);
+        foreach ($kurz['gross'] as $t) $p->text($t, 12, false, 0, '0.6 0.15 0.1');
+        foreach ($kurz['normal'] as $t) $p->text($t, 11);
         $p->linie();
         foreach ($bogen['bausteine'] ?? [] as $b) {
             if ($b['typ'] === 'info' || $b['typ'] === 'ergebnis') continue;
             if (!array_key_exists($b['id'], $antworten) && isset($b['wenn'])) continue;     // ausgeblendete Folgefrage
+            $gemalt = $b['typ'] === 'zeichnung' && !empty($antworten[$b['id']]['striche']);
+            if ($gemalt) $p->platz(230 * Zeichenbild::vorlage($b)['h'] / 360 + 50);      // Frage und Bild auf dieselbe Seite
             $p->abstand(3);
             $p->text((string)$b['frage'], 10, false, 0, '0.3 0.36 0.35');
             $w = $antworten[$b['id']] ?? null;
             $offen = $inhalt['unklar'][$b['id']] ?? null;
             if (is_string($offen)) { $p->text('Eingabe nicht übernommen (bitte prüfen): „' . $offen . '“', 11, true, 8); continue; }
-            if ($b['typ'] === 'unterschrift' && is_string($w) && ($png = Boegen::png($w)) !== null) $p->bild($png, 200, 8);
+            if ($gemalt) $p->zeichnung($b, $w);
+            elseif ($b['typ'] === 'unterschrift' && is_string($w) && ($png = Boegen::png($w)) !== null) $p->bild($png, 200, 8);
             elseif ($b['typ'] === 'unterschrift' && is_string($w) && $w !== '') $p->text(self::BILD_ZU_GROSS, 10, false, 8, '0.6 0.15 0.1');   // gespeichert vor der Prüfung der Bildmaße: nie als „unterschrieben“ ausgeben
             else $p->text(Boegen::antwortText($b, $w), 11, true, 8);
             if (isset($uebersetzt[$b['id']]) && is_string($uebersetzt[$b['id']])) $p->text('Übersetzung (maschinell): ' . $uebersetzt[$b['id']], 10, false, 8, '0.1 0.3 0.55');

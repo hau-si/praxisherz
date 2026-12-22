@@ -68,7 +68,7 @@ if command -v node >/dev/null; then
 fi
 
 step 'PHP: Basis (tests/php)'
-for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/erste_einrichtung.php tests/php/firewall.php tests/php/updates.php tests/php/lizenz.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php tests/php/bereiche.php tests/php/zeiten.php tests/php/texte.php tests/php/aushang.php tests/php/karten.php tests/php/routen_rollen.php tests/php/fhir.php tests/php/uebergabe.php tests/php/modul_datei.php tests/php/gdt.php tests/php/rueckweg.php tests/php/patienten.php tests/php/ziele.php tests/php/ki_schlange.php tests/php/uebersichten.php tests/php/patientenkarte.php; do echo "-- $t"; php "$t"; done
+for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/erste_einrichtung.php tests/php/firewall.php tests/php/updates.php tests/php/lizenz.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php tests/php/bereiche.php tests/php/zeiten.php tests/php/texte.php tests/php/aushang.php tests/php/karten.php tests/php/routen_rollen.php tests/php/fhir.php tests/php/uebergabe.php tests/php/modul_datei.php tests/php/gdt.php tests/php/rueckweg.php tests/php/patienten.php tests/php/ziele.php tests/php/ki_schlange.php tests/php/uebersichten.php tests/php/patientenkarte.php tests/php/daten_pruefen.php tests/php/tempo.php; do echo "-- $t"; php "$t"; done
 
 step 'Lizenzserver (lizenzserver/tests)'
 php lizenzserver/tests/lizenzserver.php
@@ -78,7 +78,7 @@ php lizenzserver/tests/verwaltung.php
 grep -Eq "^## $(cat lizenzserver/VERSION)\$" lizenzserver/RELEASE.md || { echo 'lizenzserver/RELEASE.md: Abschnitt für die Version fehlt'; exit 1; }
 
 step 'Modul Kasse (modules/kasse/tests)'
-for t in critical reader-cancel invoice t2med-invoice letterxpress letterdrucker auto-print settings tax goae-t2med cash transfer print-format mail-mime suite fhir-error startseite review discard goae-verzeichnis signatur-ablage rechnungsvorlagen buchhaltung hoechstwert versand karte-abgleich ohne-akte schnellstart; do
+for t in critical reader-cancel invoice t2med-invoice letterxpress letterdrucker auto-print settings tax goae-t2med cash transfer print-format mail-mime suite fhir-error startseite review discard goae-verzeichnis signatur-ablage rechnungsvorlagen buchhaltung hoechstwert versand karte-abgleich ohne-akte schnellstart patient-uebersicht; do
   echo "-- $t"; php "modules/kasse/tests/$t.php"
 done
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/kasse/module.toml | head -1)" modules/kasse/VERSION || { echo 'modules/kasse/VERSION passt nicht zu module.toml'; exit 1; }
@@ -91,6 +91,7 @@ sh -n modules/terminzettel/printer/praxisherz-terminzettel && for h in modules/t
 
 step 'Modul Signatur (modules/signatur/tests)'
 php modules/signatur/tests/signatur.php
+php modules/signatur/tests/uebersicht.php
 (cd modules/signatur/tests && python3 -B -m unittest discover -s . -p 'test_*.py')
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/signatur/module.toml | head -1)" modules/signatur/VERSION || { echo 'modules/signatur/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/signatur/bin/*; do sh -n "$h"; done
@@ -108,8 +109,10 @@ php modules/telefon/tests/antworten.php
 php modules/telefon/tests/ki.php
 php modules/telefon/tests/live.php
 php modules/telefon/tests/wiedervorlage.php
+php modules/telefon/tests/uebersicht.php
 php modules/telefon/tests/anliegen.php
 php modules/telefon/tests/anrufer.php
+php modules/telefon/tests/band.php
 # Enthält einen durchgehenden Faxtest mit echtem Asterisk; ohne Asterisk wird er übersprungen.
 (cd modules/telefon/tests && python3 -B -m unittest discover -s . -p 'test_*.py')
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/telefon/module.toml | head -1)" modules/telefon/VERSION || { echo 'modules/telefon/VERSION passt nicht zu module.toml'; exit 1; }
@@ -138,6 +141,7 @@ if command -v node >/dev/null; then php modules/fragebogen/tests/fragebogen.php;
 php modules/fragebogen/tests/seiten.php
 php modules/fragebogen/tests/scores.php
 php modules/fragebogen/tests/ki.php
+php modules/fragebogen/tests/uebersicht.php
 python3 -B -m unittest -q modules/fragebogen/tests/test_mlkem.py
 if command -v node >/dev/null; then PRAXISHERZ_MLKEM_REIN=1 php modules/fragebogen/tests/fragebogen.php; fi
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/fragebogen/module.toml | head -1)" modules/fragebogen/VERSION || { echo 'modules/fragebogen/VERSION passt nicht zu module.toml'; exit 1; }
@@ -191,6 +195,7 @@ php modules/dokumente/tests/kischlange.php
 php modules/dokumente/tests/patientenpost.php
 php modules/dokumente/tests/post.php
 php modules/dokumente/tests/spamordner.php
+php modules/dokumente/tests/uebersicht.php
 python3 -B -W ignore::ResourceWarning modules/dokumente/tests/test_postabruf.py
 for f in modules/dokumente/src/*.php modules/dokumente/lib/*.php modules/dokumente/public/index.php; do php -l "$f" >/dev/null; done
 if command -v node >/dev/null; then for f in dokumente antwort; do node --check modules/dokumente/public/assets/$f.js; done; fi
@@ -201,6 +206,7 @@ step 'Modul Sono (modules/sono/tests)'
 php modules/sono/tests/sono.php
 php modules/sono/tests/tirads.php
 php modules/sono/tests/seiten.php
+php modules/sono/tests/uebersicht.php
 # Empfangsdienst: braucht pydicom, numpy und Pillow; der Test über das Netz zusätzlich DCMTK (sonst übersprungen)
 python3 -B -W ignore::ResourceWarning -m unittest discover -s modules/sono/tests -p 'test_*.py'
 if command -v ruff >/dev/null; then ruff check --no-cache --select E,F,W,B --line-length 180 modules/sono/lib modules/sono/tests; fi
@@ -216,8 +222,14 @@ step 'Browser: Kassieren, Anliegen erledigen, Fragebogen schicken'
 # Echter Browser (Chromium über Playwright für Python) gegen die Vorschau mit erfundenen Daten; ohne Playwright oder Browser übersprungen.
 if python3 -c 'import playwright' 2>/dev/null; then python3 -B -m unittest tests/browser/test_ablaeufe.py tests/browser/test_ziehen.py tests/browser/test_dienstplan.py; else echo 'Playwright nicht installiert – Browser-Tests übersprungen.'; fi
 python3 -B -m unittest tests/browser/test_patientenkarte.py
+python3 -B -m unittest tests/browser/test_patient_uebersicht.py
 python3 -B -m unittest tests/browser/test_kasse_rueck.py
+python3 -B -m unittest tests/browser/test_daten_pruefen.py
+python3 -B -m unittest tests/browser/test_fragebogen_karten.py
+python3 -B -m unittest tests/browser/test_fragebogen_zeichnung.py
 python3 -B -m unittest tests/browser/test_texte_seite.py
+python3 -B -m unittest tests/browser/test_stellen_homepage.py
+python3 -B -m unittest tests/browser/test_stellen_personal.py
 
 step 'Browser: Sono, Befundseite'
 python3 -B -m unittest tests/browser/test_sono.py

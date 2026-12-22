@@ -65,7 +65,7 @@ final class Ansicht {
         $o = '<a class="ib" href="' . sg_h(sg_basis() . '/ansehen/' . (int)$v['id']) . '" target="_blank" rel="noopener" title="' . ($pdf ? 'PDF ansehen' : 'Ansehen') . '" aria-label="' . ($pdf ? 'PDF ansehen' : 'Ansehen') . '">' . self::sym('ansehen') . '</a> ';
         $o .= self::druckKnopf($v, $pdf);
         if (in_array($v['status'], ['wartet', 'fehler'], true) && (int)($v['pad_id'] ?? 0) > 0) $o .= self::symbolKnopf($csrfFeld, 'am-pad', (int)$v['id'], self::sym('senden'), 'Zum Pad senden', '');
-        if ($v['status'] === 'am_pad') $o .= self::symbolKnopf($csrfFeld, 'vom-pad', (int)$v['id'], self::sym('rueckgaengig'), 'Vom Pad nehmen (bleibt offen)', '');
+        if ($v['status'] === 'am_pad' && $v['art'] !== Daten::ART) $o .= self::symbolKnopf($csrfFeld, 'vom-pad', (int)$v['id'], self::sym('rueckgaengig'), 'Vom Pad nehmen (bleibt offen)', '');
         if (in_array($v['kontakt_status'] ?? '', ['offen', 'fehler'], true) && in_array($v['status'], ['unterschrieben', 'uebertragen'], true)) $o .= self::knopf($csrfFeld, 'kontakt-uebernehmen', (int)$v['id'], 'Kontaktdaten in T2med übernehmen', 'secondary small', 'Telefon und E-Mail dieses Patienten in T2med ändern? Alle anderen Angaben bleiben unverändert.');
         if ($v['status'] === 'unterschrieben' && (($v['ablage'] ?? '') === 'fehler' || (($v['ablage'] ?? '') === 'manuell' && ($v['quelle'] === 'kasse' || $v['kontext'] !== ''))))
             $o .= self::knopf($csrfFeld, 'ablage-erneut', (int)$v['id'], $v['quelle'] === 'personal' ? 'Erneut an Personal geben' : ($v['ablage'] === 'fehler' ? 'Erneut in T2med ablegen' : 'In T2med ablegen'), 'secondary small');
@@ -401,7 +401,7 @@ final class Ansicht {
     }
 
     /** Kurze Statuswörter für die schmale Vorgangsspalte. */
-    private const STATUS_KURZ = ['wartet' => 'Wartet', 'am_pad' => 'Am Pad', 'unterschrieben' => 'Unterschrieben', 'uebertragen' => 'Abgelegt', 'fehler' => 'Fehler', 'abgebrochen' => 'Abgebrochen'];
+    private const STATUS_KURZ = ['wartet' => 'Wartet', 'am_pad' => 'Am Pad', 'unterschrieben' => 'Unterschrieben', 'uebertragen' => 'Abgelegt', 'fehler' => 'Fehler', 'abgebrochen' => 'Abgebrochen', 'bestaetigt' => 'Bestätigt'];
 
     /** Bereich „Unterschriftenpads“ nur für Admins: eingerichtete Pads als feste Zeilen (Stift, Mülleimer), darunter Anlegen und Suche im Netz. */
     /** Zentrale Gültigkeit von Einwilligungen (für alle Vorlagen mit „Einwilligung mit Ablauf“). */
@@ -425,7 +425,7 @@ final class Ansicht {
 
     /** Drucker-Knopf an einem Vorgang: offen = Dokument zum Mitlesen, unterschrieben = PDF mit Unterschrift; schon gedruckt ⇒ app.js fragt nach. */
     private static function druckKnopf(array $v, bool $pdf): string {
-        if (in_array($v['status'], ['abgebrochen'], true)) return '';
+        if ($v['status'] === 'abgebrochen' || ($v['art'] === Daten::ART && !$pdf)) return '';
         $zeit = (int)($v[$pdf ? 'gedruckt_nach' : 'gedruckt_vor'] ?? 0);
         $bald = $pdf && $zeit === 0 && (int)($v['druck_nachher'] ?? 0) === 1;
         $titel = $zeit > 0 ? 'Gedruckt um ' . date('H:i', $zeit) . ' – noch einmal drucken' : ($zeit < 0 ? 'Druck fehlgeschlagen – erneut drucken' : ($bald ? 'Wird gleich von selbst gedruckt' : ($pdf ? 'Unterschrieben drucken' : 'Zum Mitlesen drucken')));

@@ -29,15 +29,26 @@ final class Kalenderebenen {
     /**
      * @return ?array{personen: list<array{name:string,login:string}>, team: list<array{name:string,login:string,art:string,halb:string,von:string,bis:string}>, lehr: list<array{name:string,art:string,von:string,bis:string}>}
      *         null = keine Datei (Modul Personal fehlt oder hat noch nichts gemeldet)
+     * Mit $nur (JJJJ-MM-TT) kommen bei team, lehr und dienste nur die Einträge dieses Tages (Startseite, Personenlisten); geprüft wird dann auch nur, was gebraucht wird.
      */
-    public static function lesen(): ?array {
+    public static function lesen(string $nur = ''): ?array {
         $datei = self::datei();
         if (!@is_file($datei) || (int)@filesize($datei) > self::MAX_BYTES) return null;
-        $d = json_decode((string)@file_get_contents($datei), true);
+        $roh = (string)@file_get_contents($datei);
+        // Dieselbe Seite fragt mehrmals (wer fehlt, eigener Platz): gleicher Inhalt und gleicher Tag ⇒ dasselbe Ergebnis, ohne noch einmal zu prüfen.
+        if (self::$zuletzt === null || self::$zuletzt[0] !== $nur || self::$zuletzt[1] !== $roh) self::$zuletzt = [$nur, $roh, self::auswerten($roh, $nur)];
+        return self::$zuletzt[2];
+    }
+
+    /** @var array{0:string,1:string,2:?array}|null */
+    private static ?array $zuletzt = null;
+
+    private static function auswerten(string $roh, string $nur): ?array {
+        $d = json_decode($roh, true);
         if (!is_array($d) || ($d['format'] ?? 0) !== 1) return null;
         $o = ['team' => [], 'lehr' => [], 'personen' => [], 'dienste' => [], 'mindest' => []];
         foreach (array_slice(is_array($d['dienste'] ?? null) ? $d['dienste'] : [], 0, 6000) as $z) {
-            if (!is_array($z)) continue;
+            if (!is_array($z) || ($nur !== '' && ($z['tag'] ?? null) !== $nur)) continue;
             $tag = self::tag($z['tag'] ?? null); $name = self::text($z['name'] ?? null, 120);
             $von = $z['von'] ?? null; $bis = $z['bis'] ?? null;
             if ($tag === null || $name === '' || !is_int($von) || !is_int($bis) || $von < 0 || $bis > 1440 || $von >= $bis) continue;
@@ -54,7 +65,7 @@ final class Kalenderebenen {
         }
         foreach (['team', 'lehr'] as $ebene) {
             foreach (array_slice(is_array($d[$ebene] ?? null) ? $d[$ebene] : [], 0, self::MAX_ZEILEN) as $z) {
-                if (!is_array($z)) continue;
+                if (!is_array($z) || ($nur !== '' && (!is_string($z['von'] ?? null) || !is_string($z['bis'] ?? null) || $z['von'] > $nur || $z['bis'] < $nur))) continue;
                 $von = self::tag($z['von'] ?? null); $bis = self::tag($z['bis'] ?? null); $name = self::text($z['name'] ?? null, 120);
                 if ($von === null || $bis === null || $bis < $von || $name === '') continue;
                 if ($ebene === 'team') {

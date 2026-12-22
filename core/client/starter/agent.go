@@ -50,7 +50,7 @@ var LadenTakt = 2 * time.Second
 var DownloadStille = 60 * time.Second
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.20.0"
+const version = "2.21.0"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -663,7 +663,7 @@ func (a *Agent) anrufWahl() {
 	case a.anrufAlt != nil && a.anrufAlt.Kennung == kennung && time.Since(a.anrufEnde) <= anrufNachlauf:
 		an = a.anrufAlt
 	}
-	if an == nil || nr >= len(an.Patienten) {
+	if an == nil || nr >= len(an.Patienten) || an.Patienten[nr].GDT == "" {
 		protokoll(a.Ordner, "Anruf: Auswahl gehört zu keinem aktuellen Anruf")
 		return
 	}

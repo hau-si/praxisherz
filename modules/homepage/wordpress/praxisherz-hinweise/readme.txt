@@ -1,7 +1,7 @@
 === Praxisherz-Hinweise ===
 Requires at least: 5.3
 Requires PHP: 7.4
-Stable tag: 0.12.0
+Stable tag: 0.13.0
 License: MIT
 
 Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage der Praxis an.
@@ -35,6 +35,12 @@ Mehreres lässt sich gemeinsam ankreuzen, auch mehrere Überweisungen. Ist „Pr
 [praxisherz_oeffnungszeiten] zeigt eine Karte mit den regulären Sprechzeiten (heute hervorgehoben), darüber ob die Praxis gerade
 geöffnet hat (auch Mittagspause und „öffnet in …“), bei Urlaub die Vertretung und außerhalb der Sprechzeiten den zuständigen
 ärztlichen Bereitschaftsdienst. Andere Überschrift: titel="Sprechzeiten", ohne Überschrift: titel="".
+
+== Stellen und Lehrpraxis ==
+
+[praxisherz_stellen] zeigt die offenen Stellen und darunter die Lehrpraxis (Blockpraktikum, Famulatur, Praktisches Jahr), jeweils mit einem Knopf
+für die Bewerbung. [praxisherz_lehrpraxis] zeigt nur die Lehrpraxis; dann auf der Seite der Stellen lehrpraxis="nein" angeben. Der Browser
+verschlüsselt alle Angaben und PDF-Dateien. Internetadressen sind in den Textfeldern nicht erlaubt.
 
 == Datenschutz ==
 

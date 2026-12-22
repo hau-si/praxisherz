@@ -138,7 +138,7 @@ final class Bausteine {
         foreach ($bloecke as $b) {
             $teile[] = match ($b['typ']) {
                 'text' => self::ohneAuszeichnung((string)$b['text']),
-                'patientendaten' => implode("\n", array_map(fn($f) => self::FELDER[$f] . ': ' . (($b['werte'][$f] ?? '') !== '' ? $b['werte'][$f] : '{{' . $f . '}}'), $b['felder'])),
+                'patientendaten' => implode("\n", array_map(fn($f) => ($b['namen'][$f] ?? self::FELDER[$f]) . ': ' . (($b['werte'][$f] ?? '') !== '' ? $b['werte'][$f] : (isset($b['namen']) ? '-' : '{{' . $f . '}}')), $b['felder'])),
                 'ankreuz' => '[ ] ' . $b['text'] . ($b['pflicht'] ? ' *' : ''),
                 'einzel' => $b['frage'] . ($b['pflicht'] ? ' *' : '') . "\n" . implode("\n", array_map(fn($o) => '( ) ' . $o, $b['optionen'])),
                 'mehrfach' => $b['frage'] . ($b['pflicht'] ? ' *' : '') . "\n" . implode("\n", array_map(fn($o) => '[ ] ' . $o, $b['optionen'])),

@@ -37,6 +37,8 @@ final class KiSeite {
     public const ARTEN = ['lokal' => 'Eigener oder anderer Server (OpenAI-kompatibel)', 'ionos' => 'IONOS AI Model Hub (extern, Rechenzentrum in Deutschland)',
         'stackit' => 'STACKIT AI Model Serving (extern, Rechenzentrum in Deutschland)',
         'noirdoc' => 'noirdoc (extern, Vermittler zu vielen Modellen; Ort und § 203 je Modell prüfen)', 'openai' => 'OpenAI (extern, USA)'];
+    /** Ersatz bei Ausfall: Minuten seit Beginn der Störung (gleich ki.ERSATZ_NACH, Test). Wer wartet, bekommt den Ersatz immer sofort. */
+    public const ERSATZ_NACH = ['0' => 'sofort', '2' => '2 Minuten', '5' => '5 Minuten', '15' => '15 Minuten', '60' => '60 Minuten'];
     public const WARNUNG = 'Bei einem externen Dienst (IONOS, STACKIT, noirdoc, OpenAI oder ein Server außerhalb des Praxisnetzes) verlassen Inhalte die Praxis und werden in einem Rechenzentrum '
         . 'außerhalb Ihrer Kontrolle verarbeitet (bei OpenAI möglicherweise außerhalb der EU). Das können Gesundheitsdaten sein, je nach Modul auch Namen (z. B. in eingegangenen Arztbriefen). '
         . 'Vor dem Einschalten brauchen Sie: einen Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO) mit dem Anbieter samt geeigneter Garantien für Übermittlungen in Drittländer, '
@@ -53,24 +55,30 @@ final class KiSeite {
      * @param callable $hidden  fn(string $aktion, array $extra = []): string – CSRF und Aktion
      * @param callable $testLine fn(array $tests, string $key): string
      * @param array $schlange   wartende Aufträge je Anbieter (Connections::kiSchlange)
+     * @param array $ersatz     welcher Ersatz gerade einspringt (Connections::kiErsatz)
      */
-    public static function abschnitt(array $ki, array $tests, array $stand, array $module, array $rechner, callable $hidden, callable $testLine, array $schlange = []): string {
+    public static function abschnitt(array $ki, array $tests, array $stand, array $module, array $rechner, callable $hidden, callable $testLine, array $schlange = [], array $ersatz = []): string {
         $anbieter = array_values(array_filter((array)($ki['anbieter'] ?? []), 'is_array'));
         $o = '<section><h2>KI-Anbieter</h2><p class="muted hilfe-zeile">Welcher Anbieter welche Aufgabe erledigt, wählen Sie in den Einstellungen der Module.'
             . V::hilfe('Hier tragen Sie einen oder mehrere KI-Dienste ein. Adresse und Schlüssel kennt nur ein eigener Dienst der Basis; die Module geben ihm ihre Aufträge. '
             . 'Wie viele Anfragen ein Anbieter gleichzeitig bekommt, stellen Sie bei ihm ein; wer zuerst bedient wird, steht unten bei „Reihenfolge“.') . '</p>'
             . self::rechnerKarten($ki, $rechner, $hidden);
+        $namen = array_column($anbieter, 'name', 'id');
         foreach ($anbieter as $a) {
             $id = (string)($a['id'] ?? '');
             $extern = (bool)($a['extern'] ?? true);
             $fehler = $stand[$id] ?? null;
+            $e = (string)($a['ersatz'] ?? '');
+            $laeuft = $e !== '' && ($ersatz[$id]['id'] ?? '') === $e && !isset($stand[$e]) ? $ersatz[$id] : null;      // nur bei Ausfall, und nur wenn er selbst antwortet
             $o .= '<details class="fold"' . ($fehler ? ' open' : '') . '><summary><h3>' . V::h((string)($a['name'] ?? '')) . ' '
                 . ($extern ? '<span class="tag opt">extern</span>' : '<span class="tag ok">im Praxisnetz</span>')
                 . (($a['zeiten'] ?? '') === 'praxis' ? ' <span class="tag">nur Praxiszeiten, ab ' . (int)($a['vorlauf'] ?? 30) . ' Min. vorher</span>' : '')
-                . (isset($schlange[$id]) ? ' <span class="tag warn">' . self::anzahl($schlange[$id]['n']) . '</span>' : '') . '</h3></summary>'
+                . (isset($schlange[$id]) ? ' <span class="tag warn">' . self::anzahl($schlange[$id]['n']) . '</span>' : '')
+                . (isset($namen[$e]) ? ' <span class="tag' . ($laeuft ? ' warn' : '') . '">' . V::h($laeuft ? 'Ersatz läuft seit ' . V::date($laeuft['seit']) : 'Ersatz: ' . $namen[$e]) . '</span>' : '') . '</h3></summary>'
                 . (isset($schlange[$id]) ? '<p class="notice">' . V::h(self::schlangeText($schlange[$id], $extern)) . '</p>' : '')
-                . ($fehler ? '<p class="error">Anfragen der Module scheitern' . ($fehler['seit'] ? ' (seit ' . V::h(V::date($fehler['seit'])) . ')' : '') . ': ' . V::h($fehler['meldung']) . '</p>' : '')
-                . '<div class="verb-block">' . self::formular($a, $hidden)
+                . ($fehler && $laeuft ? '<p class="notice">Ausgefallen' . ($fehler['seit'] ? ' seit ' . V::h(V::date($fehler['seit'])) : '') . ', Ersatz arbeitet: ' . V::h((string)$namen[$e]) . '. (' . V::h($fehler['meldung']) . ')</p>' : '')
+                . ($fehler && !$laeuft ? '<p class="error">Anfragen der Module scheitern' . ($fehler['seit'] ? ' (seit ' . V::h(V::date($fehler['seit'])) . ')' : '') . ': ' . V::h($fehler['meldung']) . '</p>' : '')
+                . '<div class="verb-block">' . self::formular($a, $hidden, $anbieter)
                 . (is_array($a['bestaetigt'] ?? null) ? '<p class="muted">Datenschutz-Hinweise bestätigt von ' . V::h((string)($a['bestaetigt']['name'] ?? '')) . ' am '
                     . V::h(V::date((int)($a['bestaetigt']['zeit'] ?? 0))) . ' für ' . V::h((string)($a['bestaetigt']['ziel'] ?? '')) . '.</p>' : '')
                 . $testLine($tests, 'ki:' . $id)
@@ -79,7 +87,7 @@ final class KiSeite {
                 . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $hidden('ki-entfernen', ['id' => $id])
                 . '<button class="danger" data-loeschen="KI-Anbieter entfernen?">Entfernen</button></form></div></div></details>';
         }
-        $o .= '<details class="fold"' . (!$anbieter ? ' open' : '') . '><summary><h3>' . V::icon('plus') . ' KI-Anbieter hinzufügen</h3></summary>' . self::formular([], $hidden) . '</details>'
+        $o .= '<details class="fold"' . (!$anbieter ? ' open' : '') . '><summary><h3>' . V::icon('plus') . ' KI-Anbieter hinzufügen</h3></summary>' . self::formular([], $hidden, $anbieter) . '</details>'
             . self::liste('ki-ionos-text', self::IONOS_TEXT) . self::liste('ki-ionos-ton', self::IONOS_TON) . self::liste('ki-stackit-text', self::STACKIT_TEXT);
         if (count($module) > 1) {
             $o .= '<details class="fold"><summary><h3>Reihenfolge</h3></summary><p class="muted">Wenn mehrere Module gleichzeitig etwas von der KI wollen, kommt zuerst das Modul, das weiter oben steht '
@@ -208,7 +216,27 @@ final class KiSeite {
             . 'Ohne MAC-Adresse muss der Rechner bis dahin von selbst laufen. Ausschalten nach Praxisende macht der Rechner selbst.</p></fieldset>';
     }
 
-    private static function formular(array $a, callable $hidden): string {
+    /** „Ersatz bei Ausfall“ (Wunsch des Nutzers 22.12.2026): wer einspringt und nach welcher Zeit. */
+    private static function ersatzFelder(array $a, array $anbieter): string {
+        $andere = array_values(array_filter($anbieter, fn($x) => ($x['id'] ?? '') !== ($a['id'] ?? '')));
+        if (!$andere) return '';
+        $e = (string)($a['ersatz'] ?? '');
+        $o = '<option value="">keiner</option>';
+        foreach ($andere as $x) {
+            $o .= '<option value="' . V::h((string)$x['id']) . '"' . ($x['id'] === $e ? ' selected' : '') . '>' . V::h($x['name'] . (($x['extern'] ?? true) ? ' (extern)' : ' (im Praxisnetz)')
+                . (($x['modell_ton'] ?? '') === '' ? ' – übernimmt nur Texte' : '')) . '</option>';
+        }
+        $n = '';
+        foreach (self::ERSATZ_NACH as $k => $t) $n .= '<option value="' . $k . '"' . ((int)($a['ersatz_nach'] ?? 5) === (int)$k ? ' selected' : '') . '>' . $t . '</option>';
+        $nurText = array_filter($andere, fn($x) => $x['id'] === $e && ($x['modell_ton'] ?? '') === '');
+        return '<div class="form-zwei"><label>Ersatz bei Ausfall<select name="ersatz">' . $o . '</select></label><label>Ersatz nehmen nach<select name="ersatz_nach">' . $n . '</select></label></div>'
+            . ($nurText ? '<p class="hint">Der Ersatz übernimmt nur Texte: Bei ihm ist kein Modell für Aufnahmen eingetragen. Aufnahmen warten, bis dieser Anbieter wieder da ist.</p>' : '')
+            . '<p class="muted small hilfe-zeile">Wann springt der Ersatz ein?' . V::hilfe('Wenn dieser Anbieter nicht erreichbar oder gestört ist oder den API-Schlüssel nicht mehr annimmt. Lehnt er nur einen einzelnen Auftrag ab oder fehlt ihm das eingetragene Modell, springt der Ersatz nicht ein. Gespräche am Telefon und alles, worauf jemand wartet, gehen sofort an den Ersatz, auch wenn dieser Anbieter '
+            . 'ausgelastet ist; alles andere erst nach der gewählten Zeit. Ist er wieder da, bekommt er die neuen Aufträge. Läuft ein eigener Server planmäßig nur zu den Praxiszeiten, warten die Aufträge außerhalb wie bisher. '
+            . 'An einen externen Ersatz geht nur, was Sie im jeweiligen Modul (Telefon, Dokumente) dafür freigegeben haben. Der Ersatz des Ersatzes gilt nicht.') . '</p>';
+    }
+
+    private static function formular(array $a, callable $hidden, array $anbieter): string {
         $neu = !$a;
         $art = (string)($a['art'] ?? 'lokal');
         $liste = isset(self::VORGABEN[$art]) ? $art : 'ionos';
@@ -234,6 +262,7 @@ final class KiSeite {
             . 'die Verschwiegenheit nach § 203 StGB und einen Ort in der EU ausweist (gilt dort je Modell, nicht für alle).') . '</p>'
             . V::input('plaetze', 'Gleichzeitige Anfragen (1 bis 8)', 'number', (string)max(1, (int)($a['plaetze'] ?? 1)), 'min="1" max="8" required title="Ein eigener KI-Server schafft meist nur eine Anfrage auf einmal, mit genug Grafikspeicher auch zwei; externe Dienste mehrere. So viele Gespräche kann die KI am Telefon auch gleichzeitig führen."')
             . '</div></div>'
+            . self::ersatzFelder($a, $anbieter)
             . self::zeitenFelder($a)
             . ($gesetzt ? '<label class="check"><input type="checkbox" name="schluessel_entfernen" value="1"> Gespeicherten Schlüssel entfernen</label>' : '')
             . '<details class="how"><summary>Datenschutz-Hinweise für externe Dienste</summary><p>' . V::h(self::WARNUNG) . '</p></details>'

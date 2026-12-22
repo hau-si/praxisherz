@@ -289,7 +289,7 @@ $r = $b->post('/verwaltung/patienten', ['aktion' => 'speichern', 'art' => 'patie
 check($r->status === 303 && preg_match('/id=(\d+)/', (string)$r->header('Location'), $x) === 1, 'Patient anlegen: ' . $r->status . ' ' . substr($r->body, 0, 300));
 $mia = (int)$x[1];
 $p = $b->follow();
-check(str_contains($p->body, 'Muster, Mia</strong>') && str_contains($p->body, 'Einwilligung in den Versand') && str_contains($p->body, 'Mündlich zugestimmt') && str_contains($p->body, 'Gespeichert.'), 'Patient angezeigt');
+check(str_contains($p->body, 'Muster, Mia</strong>') && str_contains($p->body, 'id="einwilligungen"') && str_contains($p->body, 'Mündlich zugestimmt') && str_contains($p->body, 'Gespeichert.'), 'Patient angezeigt');
 $r = $b->post('/verwaltung/patienten', ['aktion' => 'einwilligung', 'rid' => (string)$mia, 'stand' => 'ja', 'quelle' => 'muendlich']);
 check($r->status === 303 && Verzeichnis::eintrag($mia)['einw_wer'] === 'Carla' && str_contains($b->follow()->body, 'vor jedem Versand per E-Mail kommt eine Warnung'), 'mündlich vermerkt mit Namen');
 $r = $b->post('/verwaltung/patienten', ['aktion' => 'speichern', 'art' => 'patient', 'rid' => (string)$mia, 'vorname' => 'Mia', 'nachname' => 'Muster', 'geburt' => '31.02.2003']);
@@ -312,7 +312,47 @@ $r = $b->post('/verwaltung/patienten', ['aktion' => 'import-anwenden', 'wahl' =>
 check($r->status === 303 && Verzeichnis::eintrag($mia)['quelle'] === 't2med' && Verzeichnis::suchen('tom')[0]['nummer'] === '6002', 'eingelesen über die Seite');
 $p = $b->get('/verwaltung/patienten?id=' . $mia);
 check(str_contains($p->body, 'data-ph-oeffnet="') && str_contains($p->body, '6001'), 'geöffneter Patient wird im Tab gewählt');
-check(($nr = $b->get('/verwaltung/patienten?nr=6002')) && in_array($nr->status, [200, 303], true) && str_contains($nr->body . $nr->header('Location'), $nr->status === 303 ? 'id=' : 'Tom'), 'Öffnen über die Patientennummer');
+// Übersicht des Patienten: Karte, drei Spalten, nur die Kennung in der Adresse; die Liste führt dorthin, „Bearbeiten“ zu den Stammdaten
+check(str_contains($p->body, 'href="/verwaltung/patienten?id=' . $mia . '&amp;ansicht=uebersicht"'), 'Liste führt zur Übersicht');
+$u = $b->get('/verwaltung/patienten?id=' . $mia . '&ansicht=uebersicht');
+check($u->status === 200 && str_contains($u->body, 'data-ph-uebersicht="' . $mia . '"') && str_contains($u->body, 'Noch offen') && str_contains($u->body, 'Notiz oder Aufgabe') && str_contains($u->body, 'Zuletzt') && str_contains($u->body, 'href="/verwaltung/patienten?id=' . $mia . '"')
+    && str_contains($u->body, 'data-pk-ohne="offen notiz uebersicht"') && !str_contains($u->body, 'class="vz-zeile') && !str_contains($u->body, 'data-unsicher'), 'Übersicht: ' . $u->status);
+check(!preg_match('#(?:href|action)="[^"]*(?:Mia|Muster|6001|2003)#', $u->body), 'keine Patientendaten in Adressen');
+check($b->get('/verwaltung/patienten?id=99999999&ansicht=uebersicht')->status === 404, 'unbekannter Eintrag');
+$fest = Verzeichnis::speichern(0, ['name' => 'Labor Beispiel', 'telefon' => '030 5550199'], 'fest', 'Test');
+check($b->get('/verwaltung/patienten?id=' . $fest . '&ansicht=uebersicht')->status === 404, 'Übersicht nur für Patienten');
+Verzeichnis::entfernen($fest);
+// Notizzettel über POST /patienten/karte (Aufrufer „core“, Eintrag über seine Kennung)
+$marke = Praxisherz\Core\Web::moduleCsrf($b->csrf, 'core');
+$karte = static function (Browser $wer, array $j, string $marke, string $modul = 'core'): array { $r = $wer->defaultWeb()->handle(new Praxisherz\Core\Request('POST', '/patienten/karte', [], [], [Praxisherz\Core\Auth::COOKIE => $wer->cookie], ['host' => $wer->host, 'origin' => 'https://' . $wer->host, 'user-agent' => 'Test', 'content-type' => 'application/json'], $wer->ip, (string)json_encode(['modul' => $modul, 'csrf' => $marke] + $j))); return [$r->status, json_decode($r->body, true)]; };
+$sendung = str_repeat('ab', 16);
+[$st, $j] = $karte($b, ['rid' => $mia, 'aktion' => 'notiz', 'text' => "Hört schlecht,\nbitte laut sprechen", 'sendung' => $sendung], $marke);
+check($st === 200 && $j['verzeichnis']['notizen'][0]['text'] === 'Hört schlecht, bitte laut sprechen' && $j['rueckgaengig']['aktion'] === 'notiz-weg', 'Notiz gespeichert: ' . $st . json_encode($j, JSON_UNESCAPED_UNICODE));
+[$st, $j] = $karte($b, ['rid' => $mia, 'aktion' => 'notiz', 'text' => 'Hört schlecht, bitte laut sprechen', 'sendung' => $sendung], $marke);
+check($st === 200 && count(Verzeichnis::notizen($mia)) === 1, 'Doppelklick legt nichts doppelt an');
+check($karte($b, ['rid' => $mia, 'aktion' => 'notiz', 'text' => '  '], $marke)[0] === 422 && $karte($b, ['rid' => $mia, 'aktion' => 'notiz', 'text' => str_repeat('x', 201)], $marke)[0] === 422, 'leer oder zu lang');
+check($karte($b, ['rid' => $mia], str_repeat('0', 64))[0] === 403, 'falsche Marke');
+[$st, $j] = $karte($b, ['patient' => ['nummer' => '6001', 'vorname' => 'Mia', 'nachname' => 'Muster', 'geburtsdatum' => '2003-02-01']], $marke);
+check($st === 200 && count($j['verzeichnis']['notizen']) === 1 && $j['verzeichnis']['uebersicht'] === '/verwaltung/patienten?id=' . $mia . '&ansicht=uebersicht', 'Karte der Module: Notiz und Weg zur Übersicht');
+check(!str_contains(implode(' ', array_column(Verzeichnis::verlauf($mia), 'text')), 'Hört'), 'Verlauf ohne Inhalt');
+[$st, $j] = $karte($b, ['rid' => $mia, 'aktion' => 'notiz-weg', 'kennung' => (string)Verzeichnis::notizen($mia)[0]['nid']], $marke);
+check($st === 200 && $j['verzeichnis']['notizen'] === [] && Verzeichnis::notizen($mia) === [], 'Notiz entfernt');
+// Offene Seite eines gelöschten Patienten: Seine Kennung wird nie wieder vergeben, und die Seite nennt ihren Patienten – nichts landet bei jemand anderem
+$alt = Verzeichnis::speichern(0, ['nummer' => '6097', 'vorname' => 'Max', 'nachname' => 'Beispiel', 'geburt' => '01.01.1980'], 'patient', 'Test');
+$wer = ['nummer' => '6097', 'vorname' => 'Max', 'nachname' => 'Beispiel', 'geburtsdatum' => '1980-01-01'];
+check($karte($b, ['rid' => $alt, 'patient' => $wer, 'aktion' => 'notiz', 'text' => 'x'], $marke)[0] === 200, 'Kennung und Patient passen');
+Verzeichnis::entfernen($alt);
+$anders = Verzeichnis::speichern(0, ['nummer' => '6098', 'vorname' => 'Erika', 'nachname' => 'Beispiel', 'geburt' => '02.02.1950'], 'patient', 'Test');
+check($anders > $alt, "Kennung nie wieder vergeben: $anders nach $alt");
+foreach ([$alt, $anders] as $nr) foreach (['notiz', 'widerrufen', 'muendlich', 'privat', 'anfordern'] as $schritt) {
+    [$st, $j] = $karte($b, ['rid' => $nr, 'patient' => $wer, 'aktion' => $schritt, 'text' => 'Hört schlecht'], $marke);
+    check($st === 422 && str_contains($j['error'], 'neu laden'), "fremder Eintrag: $schritt " . json_encode($j));
+}
+check($karte($b, ['rid' => $anders, 'patient' => $wer], $marke)[1]['verzeichnis'] === null && Verzeichnis::notizen($anders) === [] && Verzeichnis::eintrag($anders)['einw'] === '' && Verzeichnis::eintrag($anders)['versicherung'] === '', 'nichts bei der anderen Person');
+Verzeichnis::entfernen($anders);
+$weg = Verzeichnis::speichern(0, ['nummer' => '6099', 'vorname' => 'Kai', 'nachname' => 'Muster', 'geburt' => '01.01.1980'], 'patient', 'Test');
+Verzeichnis::notizSpeichern($weg, 'Klingel defekt', 'Carla'); Verzeichnis::entfernen($weg);
+check((int)(new PDO('sqlite:' . Verzeichnis::datei()))->query('SELECT count(*) FROM notizen WHERE rid = ' . $weg)->fetchColumn() === 0, 'Notizzettel verschwinden mit dem Patienten');
 $plan = static fn(string $sql): string => implode(' ', array_column((new PDO('sqlite:' . Verzeichnis::datei()))->query('EXPLAIN QUERY PLAN ' . $sql)->fetchAll(PDO::FETCH_ASSOC), 'detail'));
 check(str_contains($plan("SELECT 1 FROM patienten WHERE ltrim(nummer, '0')='6001'"), 'patienten_nr0') && str_contains($plan("SELECT 1 FROM patienten WHERE email='a@example.org'"), 'patienten_email'), 'Suche nach Nummer oder E-Mail ohne Index');
 check(str_contains($p->body, 'data-vz-nr') && str_contains($p->body, 'name="nummer_aendern"'), 'Nummer aus T2med nur nach Warnung');
@@ -325,6 +365,7 @@ $d = new Browser($env);
 $d->post('/anmelden', ['login' => 'dora', 'password' => 'Wiesen-Blume-Fahrrad-7']);
 $d->get('/konto');
 check($d->get('/verwaltung/patienten')->status === 403 && $d->get('/patienten/wahl?q=muster')->status === 403 && !str_contains($d->get('/konto')->body, 'data-verzeichnis'), 'ohne Recht kein Zugriff');
+check($d->get('/verwaltung/patienten?id=' . $mia . '&ansicht=uebersicht')->status === 403 && $karte($d, ['rid' => $mia], Praxisherz\Core\Web::moduleCsrf($d->csrf, 'core'))[0] === 403, 'ohne Recht keine Übersicht');
 
 // ---- Modulhilfe PraxisherzPatienten: nur lesen, Änderungen als Meldung ---------------------------------------------------------
 require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
@@ -516,4 +557,69 @@ $r = $b->post('/verwaltung/patienten', ['aktion' => 'bereich-loeschen', 'art' =>
 check($r->status === 303 && count(Verzeichnis::eintrag($aph)['bereiche']) === 1, 'Bereich über die Seite gelöscht');
 Verzeichnis::entfernen($aph);
 check(Verzeichnis::festWege('kirchberg') === [], 'Eintrag samt Bereichen entfernt');
+// ---- Fassung 7: drei Einwilligungen, „Daten prüfen“, Privat --------------------------------------------------------------------
+$pa = Verzeichnis::speichern(0, ['nummer' => '7101', 'vorname' => 'Ole', 'nachname' => 'Beispiel', 'geburt' => '03.03.1975', 'email' => 'ole@example.org'], 'patient', 'Test');
+Verzeichnis::einwilligungSetzen($pa, 'ja', 'fragebogen', 'Fragebogen');
+// Datei der Fassung 6 (ohne die neuen Spalten): Lesen allein sieht kein Verzeichnis, die Basis stellt um und behält alles
+$neu = ['einw_sms', 'einw_erinnerung', 'geprueft', 'versicherung'];
+$alt = new PDO('sqlite:' . Verzeichnis::datei());
+foreach (['einw_sms', 'einw_erinnerung'] as $sp) foreach (['', '_quelle', '_zeit', '_wer'] as $x) $alt->exec("ALTER TABLE patienten DROP COLUMN $sp$x");
+foreach (['geprueft', 'geprueft_quelle', 'versicherung'] as $sp) $alt->exec("ALTER TABLE patienten DROP COLUMN $sp");
+$alt->exec('PRAGMA user_version = 6'); $alt = null;
+Verzeichnis::zuruecksetzen(); Verzeichnis::$nurLesen = true;
+check(Verzeichnis::finden('7101', '', '', '') === null, 'Module: ältere Datei gilt als kein Verzeichnis');
+Verzeichnis::$nurLesen = false; Verzeichnis::zuruecksetzen();
+$e = Verzeichnis::eintrag($pa);
+check($e['einw'] === 'ja' && $e['einw_quelle'] === 'fragebogen' && $e['einw_sms'] === '' && (int)$e['geprueft'] === 0 && $e['versicherung'] === '' && (int)(new PDO('sqlite:' . Verzeichnis::datei()))->query('PRAGMA user_version')->fetchColumn() === Verzeichnis::FASSUNG, 'Fassung 6 umgestellt, Einwilligung bleibt');
+$ole = static fn(array $m, string $modul = 'fragebogen'): string => Verzeichnis::melden(['format' => 1, 'patient' => ['nummer' => '7101', 'vorname' => 'Ole', 'nachname' => 'Beispiel', 'geburtsdatum' => '1975-03-03']] + $m, $modul);
+$ew = static fn(): array => Verzeichnis::einwilligungen(Verzeichnis::eintrag($pa));
+check($ew()['email']['schriftlich'] && $ew()['sms'] === ['stand' => '', 'quelle' => '', 'zeit' => 0, 'wer' => '', 'schriftlich' => false], 'einwilligungen()');
+check($ole(['einwilligung_sms' => 'ja'], 'telefon') === 'gleich' && $ole(['einwilligung_sms' => 'geschickt']) === 'gleich' && $ew()['sms']['stand'] === '', 'andere Module nie schriftlich; „geschickt“ gibt es nur für E-Mail');
+check($ole(['einwilligung_sms' => 'ja', 'einw_quelle' => 'muendlich', 'wer' => 'Carla'], 'telefon') === 'ok' && $ew()['sms']['wer'] === 'Carla' && !$ew()['sms']['schriftlich'], 'mündlich');
+check($ole(['einwilligung_sms' => 'ja', 'einwilligung_erinnerung' => 'nein', 'geprueft' => true], 'signatur') === 'ok' && $ew()['sms']['schriftlich'] && $ew()['erinnerung']['stand'] === 'nein' && $ew()['email']['schriftlich'], 'schriftlich ersetzt mündlich, „nein“ gilt');
+check(Verzeichnis::eintrag($pa)['geprueft_quelle'] === 'signatur' && !Verzeichnis::pruefungFaellig(Verzeichnis::eintrag($pa)), 'geprüft');
+check($ole(['einwilligung_sms' => 'ja', 'einw_quelle' => 'muendlich'], 'telefon') === 'gleich' && $ew()['sms']['quelle'] === 'signatur', 'mündlich ersetzt nie eine schriftliche');
+check($ole(['geprueft' => true], 'telefon') === 'gleich' && $ole(['geprueft' => true]) === 'ok' && Verzeichnis::eintrag($pa)['geprueft_quelle'] === 'fragebogen', '„geprüft“ nur aus Fragebogen und Signatur, auch ohne sonstige Änderung');
+check($ole(['einwilligung_sms' => 'nein'], 'telefon') === 'ok' && $ew()['sms']['stand'] === 'nein', '„nein“ gilt aus jedem Modul');
+// Verspätete Antwort (Feld „zeit“ = wann der Patient geantwortet hat): Ein älteres „Ja“ hebt den Widerruf von eben nicht auf, ein späteres schon; „nein“ gilt immer
+$p0 = (int)Verzeichnis::eintrag($pa)['geprueft'];
+$ole(['einwilligung_sms' => 'ja', 'geprueft' => true, 'zeit' => time() - 3600], 'signatur');
+check($ew()['sms']['stand'] === 'nein' && (int)Verzeichnis::eintrag($pa)['geprueft'] === $p0, 'älteres „Ja“ überschreibt den Widerruf nicht, „geprüft“ geht nie zurück: ' . json_encode($ew()['sms']));
+check(str_contains(implode(' | ', array_column(Verzeichnis::verlauf($pa), 'text')), 'nicht übernommen, danach geändert'), 'und der Verlauf sagt es');
+(new PDO('sqlite:' . Verzeichnis::datei()))->exec('UPDATE patienten SET einw_sms_zeit = einw_sms_zeit - 7200, herkunft = \'{}\' WHERE rid = ' . (int)$pa); Verzeichnis::zuruecksetzen();
+check($ole(['einwilligung_sms' => 'ja', 'zeit' => time() - 3600], 'signatur') === 'ok' && $ew()['sms']['schriftlich'] && abs($ew()['sms']['zeit'] - time() + 3600) < 5, 'Widerruf war davor: „Ja“ gilt, mit der Zeit der Antwort');
+$ole(['einwilligung_sms' => 'nein', 'zeit' => time() + 86400], 'telefon');
+check($ew()['sms']['stand'] === 'nein' && $ew()['sms']['zeit'] <= time(), '„nein“ gilt, nie mit einer Zeit in der Zukunft');
+$texte = implode(' | ', array_column(Verzeichnis::verlauf($pa), 'text'));
+check(str_contains($texte, 'Nachrichten per SMS') && str_contains($texte, 'Erinnerungen abgelehnt') && str_contains($texte, 'Daten geprüft') && !str_contains($texte, 'example.org'), 'Verlauf: ' . $texte);
+// Intervall frei bis 5 Jahre
+check(Verzeichnis::pruefMonate() === 12, 'Vorgabe 12 Monate');
+$e = Verzeichnis::eintrag($pa); $t = (int)$e['geprueft'];
+check(!Verzeichnis::pruefungFaellig($e, strtotime('+11 months', $t)) && Verzeichnis::pruefungFaellig($e, strtotime('+13 months', $t)) && Verzeichnis::pruefungFaellig(['geprueft' => 0]), 'fällig nach einem Jahr oder nie geprüft');
+Verzeichnis::pruefungSpeichern('5', 'jahre'); check(Verzeichnis::pruefMonate() === 60, '5 Jahre');
+Verzeichnis::pruefungSpeichern('7', 'monate'); check(Verzeichnis::pruefMonate() === 7, '7 Monate');
+foreach ([['61', 'monate'], ['6', 'jahre'], ['x', 'monate'], ['-1', 'jahre'], ['1', 'tage']] as [$z, $eh]) { $ging = true; try { Verzeichnis::pruefungSpeichern($z, $eh); } catch (InvalidArgumentException) { $ging = false; } check(!$ging, "abgelehnt: $z $eh"); }
+Verzeichnis::pruefungSpeichern('', 'nie'); check(Verzeichnis::pruefMonate() === 0 && !Verzeichnis::pruefungFaellig(['geprueft' => 0]), 'nie');
+// Privat: nur ausdrücklich, bleibt beim Speichern und beim erneuten Einlesen, Filter
+check($ole(['versicherung' => 'privat']) === 'ok' && $ole(['versicherung' => 'privat']) === 'gleich' && $ole(['versicherung' => 'quatsch']) === 'gleich' && Verzeichnis::eintrag($pa)['versicherung'] === 'privat', 'privat gemeldet');
+check($ole(['versicherung' => 'gesetzlich']) === 'gleich' && Verzeichnis::eintrag($pa)['versicherung'] === 'privat', '„gesetzlich“ aus einem Bogen nimmt „Privat“ nie weg');
+Verzeichnis::speichern($pa, ['nummer' => '7101', 'vorname' => 'Ole', 'nachname' => 'Beispiel', 'geburt' => '03.03.1975', 'email' => 'ole@example.org'], 'patient', 'Test');
+Verzeichnis::importAblegen($csv([$zeile('7101', 'Ole', 'Beispiel', '03.03.1975', '', '0170 9998887')]));
+Verzeichnis::abgleich(true, 't2med');
+check(str_contains((string)json_encode(Verzeichnis::eintrag($pa)), '9998887') && $ew()['email']['schriftlich'] && (int)Verzeichnis::eintrag($pa)['geprueft'] === $t, 'erneutes Einlesen: Nummer neu, Einwilligungen und Prüfung bleiben');
+check(Verzeichnis::eintrag($pa)['versicherung'] === 'privat' && array_column(Verzeichnis::liste('patient', '', '', 50, 'privat'), 'rid') === [$pa] && Verzeichnis::zahlen()['privat'] === 1, 'Filter „Privat“');
+$s = $b->get('/verwaltung/patienten?id=' . $pa)->body;
+check(str_contains($s, 'class="pk-privat an"') && str_contains($s, 'Nachrichten per SMS') && str_contains($s, 'Erinnerungen') && str_contains($s, 'Daten geprüft') && str_contains($s, 'filter=privat'), 'Seite des Patienten');
+$r = $b->post('/verwaltung/patienten', ['aktion' => 'versicherung', 'rid' => (string)$pa, 'wert' => '']);
+check($r->status === 303 && Verzeichnis::eintrag($pa)['versicherung'] === '' && str_contains($b->follow()->body, '+ Privat'), 'Marke mit einem Klick entfernt');
+check($ole(['versicherung' => 'gesetzlich']) === 'ok' && Verzeichnis::eintrag($pa)['versicherung'] === 'gesetzlich' && $ole(['versicherung' => 'privat']) === 'ok' && Verzeichnis::eintrag($pa)['versicherung'] === 'privat', 'leer → gesetzlich → privat');
+Verzeichnis::versicherungSetzen($pa, '', 'Test');
+$b->post('/verwaltung/patienten', ['aktion' => 'einwilligung', 'rid' => (string)$pa, 'fuer' => 'erinnerung', 'stand' => 'ja', 'quelle' => 'muendlich']);
+check($ew()['erinnerung']['stand'] === 'ja' && $ew()['email']['schriftlich'], 'Erinnerung von Hand, E-Mail unberührt');
+check($b->post('/verwaltung/patienten', ['aktion' => 'einwilligung', 'rid' => (string)$pa, 'fuer' => 'einw', 'stand' => 'ja', 'quelle' => 'muendlich'])->status === 422, 'unbekannte Art');
+check($b->post('/verwaltung/patienten', ['aktion' => 'geprueft', 'rid' => (string)$pa])->status === 303 && Verzeichnis::eintrag($pa)['geprueft_quelle'] === 'hand', 'von Hand geprüft');
+check($b->post('/verwaltung/patienten', ['aktion' => 'pruefung', 'zahl' => '2', 'einheit' => 'jahre'])->status === 303 && Verzeichnis::pruefMonate() === 24
+    && preg_match('/name="zahl"[^>]*value="2"/', $b->get('/verwaltung/patienten?ansicht=einstellungen')->body) === 1, 'Intervall über die Seite');
+$r = $b->post('/verwaltung/patienten', ['aktion' => 'pruefung', 'zahl' => '9', 'einheit' => 'jahre']);
+check($r->status === 422 && str_contains($r->body, 'id="pruefung"') && Verzeichnis::pruefMonate() === 24, 'zu lang: Fehler auf der Seite der Einstellungen');
 echo "patienten ok\n";

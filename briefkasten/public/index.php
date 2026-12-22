@@ -7,6 +7,8 @@ declare(strict_types=1);
  *   POST /f/<id>/senden      verschlüsselte Antworten abgeben (einmal)
  *   GET  /t/<id>             Tablet in der Praxis (Wartezimmer): Ruhebild, zeigt einen von der Praxis geschickten Fragebogen
  *   POST /t/<id>/abholen     Tablet fragt nach einem Auftrag (Zugang aus dem Koppel-QR-Code)
+ *   GET  /d/<id>             „Stimmen Ihre Daten?“ am Tablet: die Angaben stehen nur im verschlüsselten Auftrag; Öffnen und Absenden wie /f/<id>
+ *   GET  /n/<name>           fester Link zu einem Fragebogen ohne Einladung (Homepage, Terminbestätigung); POST /n/<name>/oeffnen, /n/<name>/senden
  *   GET  /b                  anonyme Bewertung der Praxis;  POST /b/oeffnen, /b/senden
  *   POST /v1/abgleich        Praxisserver: Einladungen ablegen, Antworten abholen, quittieren (HMAC-unterschrieben)
  *   /einrichten              Einrichtung im Browser, nur solange daten/einrichtung.txt abgelegt ist
@@ -153,6 +155,29 @@ try {
         if (!$bk->erlaubt('tab:' . $anschluss, 30, 600, $jetzt)) json(429, ['fehler' => 'Zu viele Versuche. Bitte später erneut.']);
         [$code, $antwort] = $bk->tabletAbholen($m[1], $eingabe(2000), $jetzt);
         if ($code !== 200) $bk->merken('tab:' . $anschluss, $jetzt);
+        json($code, $antwort);
+    }
+
+    if (preg_match('#^/d/([A-Za-z0-9_-]{22})$#D', $pfad, $m)) {
+        if ($methode !== 'GET' && $methode !== 'HEAD') json(405, ['fehler' => 'Nur GET.']);
+        $seite('Stimmen Ihre Daten?', '<main id="dt" data-basis="' . h($basisPfad) . '" data-id="' . h($m[1]) . '"><noscript><p class="fehler">Bitte JavaScript einschalten.</p></noscript><p class="laden">Wird geladen …</p></main>' . $fuss(),
+            ['formular.css', 'daten.css', 'pq.js', 'formular.js', 'daten.js'], 'daten');
+    }
+
+    if (preg_match('#^/n/([a-z0-9][a-z0-9-]{1,39})(/oeffnen|/senden)?$#D', $pfad, $m)) {
+        $aktion = $m[2] ?? '';
+        if ($aktion === '') {
+            if ($methode !== 'GET' && $methode !== 'HEAD') json(405, ['fehler' => 'Nur GET.']);
+            $seite('Fragebogen', '<main id="fb" data-basis="' . h($basisPfad) . '" data-name="' . h($m[1]) . '" aria-live="polite"><noscript><p class="fehler">Bitte JavaScript einschalten: '
+                . 'Ihre Angaben werden auf Ihrem Gerät verschlüsselt, bevor sie gesendet werden.</p></noscript><p class="laden">Wird geladen …</p></main>' . $fuss(), ['formular.css', 'pq.js', 'formular.js'], 'fest');
+        }
+        if ($methode !== 'POST') json(405, ['fehler' => 'Nur POST.']);
+        if ($aktion === '/oeffnen') {
+            if (!$bk->zaehlen('nauf:' . $anschluss, 300, 3600, $jetzt)) json(429, ['fehler' => 'Zu viele Versuche. Bitte später erneut.']);
+            [$code, $antwort] = $bk->festerOeffnen($m[1], $jetzt);
+            json($code, $antwort);
+        }
+        [$code, $antwort] = $bk->festerSenden($m[1], $eingabe(Briefkasten::ANTWORT_MAX + 8192), $anschluss, $jetzt);
         json($code, $antwort);
     }
 

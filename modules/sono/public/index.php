@@ -172,7 +172,8 @@ try {
         if ($p === null) { http_response_code(404); exit; }
         sono_datei($p, $film ? 'video/mp4' : 'image/jpeg');
     }
-    if ($rel === '/patient-karte') PraxisherzKarte::beantworten($k, static fn(array $p, string $vorgang): array => \PraxisherzSono\Karte::zeilen($r, $base, $p, $vorgang), mehrzahl: 'Sono-Untersuchungen');
+    if ($rel === '/patient-karte') PraxisherzKarte::beantworten(...[$k, static fn(array $p, string $vorgang): array => \PraxisherzSono\Karte::zeilen($r, $base, $p, $vorgang), 'mehrzahl' => 'Sono-Untersuchungen']
+        + (defined('PraxisherzKarte::MAX_VERLAUF') ? ['uebersicht' => static fn(array $p): array => \PraxisherzSono\Uebersicht::daten($r, $base, $p)] : []));      // Übersicht des Patienten: kennt erst die neuere Basis
     if ($rel === '/bilder-zahl' && $methode === 'GET') {
         // Warten auf Bilder (sono.js, alle 8 s): nur die Zahl – früher holte die Seite sich dafür selbst ganz neu (mit Befund und Vorschau)
         if (!$r['start']) $k->verweigern();
@@ -460,7 +461,7 @@ try {
                     // Zurücksetzen ist auch eine Änderung der Werte: ohne „fachlich geprüft“ bleibt der Rechner danach aus
                     $an = ($_POST['an'] ?? '') === '1' && ($geprueft || !$zurueck);
                     $war = Tirads::an();
-                    Tirads::speichern($an, $zurueck ? null : $w, $geprueft, $wer);
+                    Tirads::speichern($an, $zurueck ? null : $w, $geprueft, $wer, null, ($_POST['test'] ?? '') === '1');
                     sono_weiter($einst . '#tirads', $zurueck ? 'Größen und Abstände stehen wieder auf der Vorgabe.' . ($war && !$an ? ' Der Rechner ist aus, bis Sie ihn mit „fachlich geprüft“ wieder einschalten.' : '') : 'Gespeichert.');
                 case '/einstellungen akte':
                     $kz = trim((string)($_POST['akte_kuerzel'] ?? ''));

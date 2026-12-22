@@ -25,7 +25,8 @@ final class Welle {
             $len = unpack('V', substr($roh, $pos + 4, 4))[1];
             $inhalt = $pos + 8;
             if ($id === 'fmt ' && $len >= 16) $fmt = unpack('vart/vkanaele/Vrate/Vbyterate/vblock/vbits', substr($roh, $inhalt, 16));
-            if ($id === 'data') { $daten = [$inhalt, min($len, strlen($roh) - $inhalt)]; break; }
+            // Länge 0, aber Ton dahinter: Die Aufnahme wurde nicht sauber geschlossen, es zählt die Dateigröße (so spielen es auch die Browser ab)
+            if ($id === 'data') { $daten = [$inhalt, $len === 0 ? strlen($roh) - $inhalt : min($len, strlen($roh) - $inhalt)]; break; }
             $pos = $inhalt + $len + ($len % 2);
         }
         if (!$fmt || !$daten || $fmt['byterate'] <= 0 || $fmt['block'] <= 0 || $fmt['kanaele'] < 1) return null;

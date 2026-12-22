@@ -1,5 +1,15 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.90
+
+- Neuer Editor mit Bereichen, neue Bausteine „Rauchen“ (mit Packungsjahren), „Größe und Gewicht“ und „Auf Bild zeichnen“, große Skala, Kurzfassung
+  für den Arzt mit GROSSGESCHRIEBENEN Hinweisen.
+- Feste Links: ein dauerhafter Link oder QR-Code je Anliegen, zum Beispiel für neue Patienten. Antworten werden nie von selbst zugeordnet.
+- Vier Wege für einen gemeinsamen Aufnahmebogen (gesetzlich, privat, Vertretung), „Zwischenspeichern“ für Patienten, QR-Code als erster Weg beim
+  Verschicken.
+- „Daten prüfen“ am Tablet. Der Briefkasten auf dem Webspace braucht dafür Version 0.1.0-beta.18. Nicht mit echtem Tablet, Webspace oder T2med
+  geprüft.
+
 ## 0.1.0-beta.89
 
 - Die Zeit für „Rückgängig“ kommt aus der zentralen Einstellung (Praxis → Texte und Signatur).

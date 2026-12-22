@@ -323,11 +323,13 @@ final class EinstAnsicht extends Ansicht {
         $z = Ki::zustand($k);
         $liste = $k->kiAnbieter();
         $an = $z['zusammen'] || $z['umwandeln'];
-        $externGewaehlt = (bool)array_filter($z['anbieter'], fn($a) => is_array($a) && $a['extern']);
+        $externGewaehlt = (bool)array_filter($z['anbieter'], fn($a) => is_array($a) && $a['extern'])
+            || (bool)array_filter(array_keys(Ki::AUFGABEN), fn($a) => (Ki::ersatz($k, $a, $e) ?: [])['extern'] ?? false);
         $marke = $z['grund'] !== '' ? self::tag('warn', 'nicht bereit') : (!$an ? self::tag('opt', 'aus') : ($externGewaehlt ? self::tag('warn', 'externer Dienst') : self::tag('ok', 'im Praxisnetz')));
         $o = '<p class="muted">Am Anliegen erscheinen die Knöpfe „Mit KI zusammenfassen“ und „Mit KI in Text umwandeln“. Dorthin geht nur das Anliegen selbst (Aufnahme bzw. Text von Medikamenten, Fachrichtung, Grund, Anliegen) – '
             . 'nie Name, Geburtsdatum, Rückruf- oder Anrufernummer. Das Ergebnis steht verschlüsselt als Kommentar am Anliegen.</p>'
-            . ($z['grund'] !== '' ? '<p class="error">' . self::mitWeg($z['grund']) . '</p>' : '');
+            . ($z['grund'] !== '' ? '<p class="error">' . self::mitWeg($z['grund']) . '</p>' : '')
+            . implode('', array_map(fn($t) => '<p class="notice warn">' . $h($t) . '</p>', $z['ersatz_fehlt']));
         if (!$liste) return self::karte('ki', 'KI-Hilfe', self::tag('opt', 'aus'), '<p>Die KI kann Anliegen zusammenfassen, Aufnahmen in Text umwandeln und Antworten vorschlagen. Dafür fehlt noch ein KI-Anbieter.</p>'
             . '<p><a class="button primary" href="/verwaltung/verbindungen?v=ki">KI-Anbieter eintragen</a></p>');
         $o .= '<p class="muted">' . ('Anbieter und Schlüssel: <a href="/verwaltung/verbindungen?v=ki">KI-Anbieter öffnen</a>.' . self::hilfe('Dort steht auch, welches Modul zuerst bedient wird, wenn mehrere gleichzeitig etwas von der KI wollen.')) . '</p>';
@@ -360,8 +362,14 @@ final class EinstAnsicht extends Ansicht {
             . 'Klappt es nicht, wird es bis zu ' . Ki::AUTO_VERSUCHE . '-mal versucht; danach bleibt der Knopf am Anliegen. Ist der KI-Rechner aus, warten die Anliegen und werden nachgeholt, sobald er wieder an ist.</p>'
             . '<label for="tf-ki-prompt">Anweisung an die KI (Prompt)<textarea id="tf-ki-prompt" name="prompt" rows="6" maxlength="' . Ki::MAX_PROMPT . '">' . $h(Ki::prompt($e)) . '</textarea>'
             . '<small class="muted">Leer = Vorgabe. Die KI bekommt danach die Art aus dem Telefonmenü und die Angaben zum Anliegen.</small></label>'
-            . ($extern ? self::haken('datenschutz', 'Ich habe die Hinweise gelesen und stimme für die Praxis zu (nötig, wenn ein externer Anbieter neu gewählt ist).', false) : '');
+            . ($extern ? self::haken('datenschutz', 'Ich habe die Hinweise gelesen und stimme für die Praxis zu (nötig, wenn ein externer Anbieter neu gewählt ist).', false) : '') . self::ersatzHaken(Ki::ersatzExterne($k, $e), $e['ersatz_ja']);
         return self::karte('ki', 'KI-Hilfe', $marke, $o . self::formular($csrf, 'ki-speichern', $f, 'Speichern', 'tf-form tf-breit'));
+    }
+
+    /** Ein Haken je externem Ersatzanbieter; er zeigt den gespeicherten Stand, Abwählen nimmt die Zustimmung zurück. */
+    private static function ersatzHaken(array $ersatz, array $stand): string {
+        return implode('', array_map(fn($x) => '<label class="check"><input type="checkbox" name="ersatz_ja[]" value="' . tf_h($x['id']) . '"' . ($x['an'] ? ' checked' : '') . '> ' . tf_h($x['text']) . '</label>',
+            \PraxisherzModul::kiErsatzHaken($ersatz, $stand)));
     }
 
     /** Hinweis unter einem Modellfeld (mit der Empfehlung bei IONOS, wenn die Basis sie kennt). */
@@ -384,7 +392,7 @@ final class EinstAnsicht extends Ansicht {
         $grund = Live::grund($k, self::$cfg);
         if (!$liste) return self::karte('live', 'Gespräch mit der KI am Telefon', self::tag('opt', 'aus'), '<p>Die KI kann Anliegen am Telefon im Gespräch aufnehmen. Dafür fehlt noch ein KI-Anbieter.</p>'
             . '<p><a class="button primary" href="/verwaltung/verbindungen?v=ki">KI-Anbieter eintragen</a></p>');
-        $externe = $e['an'] ? Live::externe($e, $k) : [];
+        $externe = $e['an'] ? Live::externe($e, $k) + array_intersect_key(Live::ersatzExterne($e, $k), $e['ersatz_ja']) : [];
         $marke = !$e['an'] ? self::tag('opt', 'aus') : ($grund !== '' ? self::tag('warn', 'nicht bereit') : ($externe ? self::tag('warn', 'externer Dienst') : self::tag('ok', 'im Praxisnetz')));
         $o = '<p class="muted">Nach der Begrüßung meldet sich die KI, nimmt das Anliegen im Gespräch auf und fragt nach, was dem Team fehlt (z. B. Stärke und Packungsgröße eines Medikaments). '
             . 'Danach fragt die Anlage wie bisher mit festen Ansagen nach Name und Geburtsdatum – diese Aufnahmen gehen nie an die KI. Am Ende steht ein Anliegen mit Zusammenfassung, Wortlaut und Aufnahme. '
@@ -393,7 +401,8 @@ final class EinstAnsicht extends Ansicht {
             . 'Gleichzeitig führt die KI so viele Gespräche, wie der gewählte Anbieter gleichzeitige Anfragen bekommt – das stellen Sie beim '
             . '<a href="/verwaltung/verbindungen?v=ki">KI-Anbieter</a> ein'
             . ($e['an'] && $e['anbieter'] !== '' && $e['anbieter_ton'] !== '' ? ' (zurzeit ' . Live::plaetze($e, $k) . ')' : '') . '. Das Gespräch braucht den einfachen Ablauf des Sprachmenüs.</p>'
-            . ($e['an'] && $grund !== '' ? '<p class="error">' . self::mitWeg($grund) . '</p>' : '');
+            . ($e['an'] && $grund !== '' ? '<p class="error">' . self::mitWeg($grund) . '</p>' : '')
+            . ($e['an'] ? implode('', array_map(fn($t) => '<p class="notice warn">' . $h($t) . '</p>', Live::ersatzFehlt($e, $k))) : '');
         $wahl = ['' => 'Bitte wählen'];
         $wahlTon = ['' => 'Bitte wählen'];
         foreach ($liste as $a) {
@@ -424,7 +433,8 @@ final class EinstAnsicht extends Ansicht {
             . 'placeholder="z. B. Rezepte liegen nach zwei Werktagen bereit. Für Impfungen bitte nach dem Impfstoff fragen.">' . $h($e['anweisung']) . '</textarea>'
             . '<small class="muted">Die festen Regeln (keine medizinische Auskunft, nie nach Namen fragen, Notfall) gelten immer und stehen nicht hier.</small></label>'
             . '<details class="how"><summary>Feste Ansagen des Gesprächs</summary>' . $texte . '</details>'
-            . self::haken('datenschutz', 'Ich habe die Hinweise gelesen und stimme für die Praxis zu (nötig, wenn ein externer Dienst neu beteiligt ist).', false);
+            . self::haken('datenschutz', 'Ich habe die Hinweise gelesen und stimme für die Praxis zu (nötig, wenn ein externer Dienst neu beteiligt ist).', false)
+            . self::ersatzHaken(Live::ersatzExterne($e, $k), $e['ersatz_ja']);
         return self::karte('live', 'Gespräch mit der KI am Telefon', $marke, $o . self::formular($csrf, 'live-speichern', $f, 'Speichern', 'tf-form tf-breit'));
     }
 
@@ -696,9 +706,16 @@ final class EinstAnsicht extends Ansicht {
         if ($admin) {
             $rl = Anrufer::einstellungen();
             $teile['rueckruf'] = self::karte('rueckruf', 'Rückrufliste', self::tag($rl['an'] ? 'ok' : 'opt', $rl['an'] ? 'an' : 'aus'),
-                '<p class="muted">Wer anruft und niemanden erreicht, erscheint unter „Anliegen“ als „Hat aufgelegt“ – ein Eintrag je Person mit der Zahl der Anrufe. Kommt ein Gespräch zustande, erledigt er sich von selbst. '
-                . self::hilfe('Auch bei leerer Aufnahme. Gibt es von derselben Person schon ein offenes Anliegen, steht der Anruf dort. Wer in den ersten 5 Sekunden auflegt, hat sich meist verwählt: Das zählt erst, wenn dieselbe Nummer noch einmal anruft. Anrufe mit unterdrückter Nummer stehen nur unter „Anrufe“.') . '</p>'
-                . self::formular($csrf, 'rueckrufliste', self::haken('an', '„Hat aufgelegt“ unter „Anliegen“ zeigen', $rl['an']) . self::haken('zu', 'Auch außerhalb der Telefonzeiten', $rl['zu'], 'Sonst zählt nachts, am Wochenende und im Urlaub nur, wer auf Band sprechen wollte (leere Aufnahme). Die Tagesliste unter „Anrufe“ zeigt immer alle.'), 'Speichern'));
+                '<p class="muted">Wer anruft und niemanden erreicht, erscheint unter „Anliegen“ als „Hat aufgelegt“ – ein Eintrag je Person mit der Zahl der Anrufe. Kommt ein Gespräch zustande, erledigt er sich von selbst. <strong>Am Tagesende wird die Liste gelöscht.</strong> '
+                . self::hilfe('Auch bei leerer Aufnahme. Gibt es von derselben Person schon ein offenes Anliegen, steht der Anruf dort. Wer in den ersten 5 Sekunden auflegt, hat sich meist verwählt: Das zählt erst, wenn dieselbe Nummer noch einmal anruft. Anrufe mit unterdrückter Nummer stehen nur unter „Anrufe“. Gelöscht wird um Mitternacht in den Papierkorb (7 Tage). Einträge mit Wiedervorlage oder Rückfrage beim Arzt bleiben. Wer erst nach der letzten Telefonzeit anruft, bleibt bis zum Ende des nächsten Praxistags.') . '</p>'
+                . self::formular($csrf, 'rueckrufliste', self::haken('an', '„Hat aufgelegt“ unter „Anliegen“ zeigen', $rl['an']) . self::haken('mehrfach', 'Nur, wer mehrmals anruft', $rl['mehrfach'], 'Wer nur einmal angerufen hat, steht unter „Anrufe“ bei „Letzte Anrufer“ und nicht bei den Anliegen. Mehrmals heißt: heute oder am letzten Praxistag schon einmal vergeblich angerufen.') . self::haken('zu', 'Auch außerhalb der Telefonzeiten', $rl['zu'], 'Sonst zählt nachts, am Wochenende und im Urlaub nur, wer auf Band sprechen wollte (leere Aufnahme). Die Tagesliste unter „Anrufe“ zeigt immer alle.'), 'Speichern'));
+            $monate = Kurzverlauf::monate();
+            $wahl = '';
+            foreach (Kurzverlauf::MONATE as $m => $t) $wahl .= '<option value="' . $m . '"' . ($m === $monate ? ' selected' : '') . '>' . $t . '</option>';
+            $teile['verlauf'] = self::karte('verlauf', 'Kurzer Verlauf je Patient', self::tag($monate > 0 ? 'ok' : 'opt', $monate > 0 ? Kurzverlauf::MONATE[$monate] : 'aus'),
+                '<p class="muted">Erledigte Anliegen werden nach 7 Tagen gelöscht, die Anrufer am nächsten Praxistag. In der Übersicht des Patienten bleibt so lange eine kurze Zeile. '
+                . self::hilfe('Gemerkt wird nur: wann, was (z. B. „Rezept“ oder „Anruf“) und wer es erledigt hat. Kein Text, keine Aufnahme, keine Rufnummer. Nur, wenn der Patient sicher feststeht; Anrufe nur, wenn die Nummer zu genau einem Patienten gehört. Löschen Sie einen Patienten aus dem Verzeichnis, verschwinden seine Zeilen in der Nacht darauf.') . '</p>'
+                . self::formular($csrf, 'kurzverlauf', '<label>Aufbewahren <select name="monate">' . $wahl . '</select></label><small class="muted">„aus“ löscht alles, was schon gemerkt ist.</small>', 'Speichern'));
             // Wählen am PC: Favoriten für das Menü am Symbol des Agenten, Tastenkürzel für die markierte Nummer
             $pc = Anrufe::pcFavoriten();
             $zeilen = '';
@@ -735,7 +752,9 @@ final class EinstAnsicht extends Ansicht {
 
         // Telefone (Variante 1, Wahl des Nutzers 20.12.2026): eine Karte mit vier Reitern – Geräte (Liste, Klick öffnet das Telefon), Für alle,
         // Firmware, Einrichtung. Ohne Admin nur die Liste mit Name und Warteschlange.
-        $provStand = $admin ? Anlage::provStand() : [];
+        // Die Angaben der Telefone kosten eine Abfrage an der Anlage: nicht für Bereiche, die gar kein Telefon zeigen.
+        $ohneTelefon = ['leitungen', 'rufnummern', 'ausgehend', 'fax', 'kanaele', 'rueckruf', 'pc', 'aufnahme', 'sprachmenue', 'live', 'ki', 'netz', 'verzeichnis'];
+        $provStand = $admin && !in_array(self::$bereich, $ohneTelefon, true) ? Anlage::provStand() : [];
         $akt = (string)($_POST['aktion'] ?? '');
         $tab = self::$bereich;
         if ($akt === 'telefon-neu' && str_starts_with((string)($_POST['nummer'] ?? ''), 'modell:')) $tab = 'firmware';

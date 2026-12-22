@@ -780,3 +780,62 @@ h3.pe-fristteil { margin: 16px 0 6px; font-size: 15px; }
   main .pe-dp-filter:not(form *) { flex-wrap: wrap; overflow: visible; }
 }
 @media (max-width: 1200px) { .pe td .tag { display: inline-block; } }
+
+/* Team → Homepage (Entwurf C): Liste | Text, E-Mails, Wochen | Vorschau */
+.pe-hp { display: grid; grid-template-columns: 280px minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+.pe-hp > .card { margin: 0; }
+.pe-hpbreit { grid-column: 2 / -1; }
+.pe-hpl h3 { margin: 12px 0 4px; font-size: 13px; color: #5c6e69; }
+.pe-hpl ul, .pe-verdacht, .pe-eigene ul { list-style: none; margin: 0; padding: 0; }
+.pe-hpl li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; margin: 0 0 6px; border: 1px solid #dce5e2; border-radius: 10px; }
+.pe-hpl li.an { background: #e5f3ed; border-color: #12695d; }
+.pe-hpl li > a { flex: 1; min-width: 0; color: inherit; text-decoration: none; overflow-wrap: anywhere; hyphens: auto; }
+.pe-hpl li small { display: block; margin-top: 2px; color: #5c6e69; font-size: 13px; }
+.pe-hpverdacht { padding-top: 8px !important; }
+.pe-hpverdacht .n { min-width: 24px; padding: 2px 6px; border-radius: 999px; background: #fff0ca; color: #6b4d00; text-align: center; font-size: 13px; font-weight: 700; }
+.pe-hplinks { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 14px 0 0; font-size: 14px; }
+.pe-hpm > h2 { margin-top: 0; }
+.pe-hpm .vg-chips { margin: 12px 0; }
+.pe-hpv { position: sticky; top: 16px; overflow-wrap: anywhere; }
+.pe-hpv > p:first-child { margin-top: 0; font-size: 13px; }
+.pe-hpv h3 { font-size: 20px; margin: 0 0 8px; }
+.pe-hpv h4 { margin: 12px 0 4px; }
+.pe-hpv ul { margin: 0; padding-left: 20px; }
+.pe-hpv .pe-hpknopf { display: inline-block; margin-top: 12px; padding: 10px 16px; border-radius: 10px; background: #12695d; color: #ffffff; font-weight: 700; }
+.pe-hpv .pe-hpknopf:empty { display: none; }
+.pe-hptext { white-space: pre-line; }
+.pe-hpk { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.pe-hpk > button { margin: 0; }
+.pe-vl label { margin-top: 12px; }
+.pe-behalten > summary { list-style: none; cursor: pointer; display: inline-block; padding: 9px 16px; border: 1px solid #dce5e2; border-radius: 10px; background: #ffffff; color: #12695d; font-weight: 700; font-size: 14px; }
+.pe-behalten > summary::-webkit-details-marker { display: none; }
+.pe-behalten[open] { flex: 1 1 100%; }
+.pe-behalten > div { margin-top: 10px; padding: 12px 14px; border-radius: 10px; background: #f3faf7; }
+.pe-behalten > div > button { margin: 8px 0 0; }
+.pe-behalten .muted { margin: 8px 0 0; font-size: 13px; }
+.pe-ueber { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; padding: 8px 12px; border-radius: 8px; background: #fff0ca; color: #6b4d00; }
+.pe-ueber[hidden] { display: none; }
+.pe-ueber button { margin: 0; }
+/* core.js rückt die Meldung nach dem Schalter in die Zeile: unter Name und Schalter, nicht daneben */
+.pe-hpl li:has(> p.notice, > p.error) { flex-wrap: wrap; }
+.pe-hpl li > a { min-width: 0; }
+.pe-hpl li:has(> p.notice, > p.error) > a { flex: 1 1 50%; }
+.pe-hpl li > p.notice, .pe-hpl li > p.error { flex: 1 0 100%; margin: 4px 0 8px; }
+.pe-lehrhin { display: block; margin-top: 2px; color: #6b4d00; }
+.pe-eigene li, .pe-eigene li > form:first-child { display: flex; align-items: center; gap: 8px; }
+.pe-eigene li { padding: 4px 0; }
+.pe-eigene li > form:first-child { flex: 1; margin: 0; }
+.pe-eigene li input[name="name"] { margin: 0; }
+.pe-bw-angaben { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 10px 0; }
+.pe-bw-angaben dt { color: #5c6e69; }
+.pe-bw-angaben dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .pe-bw-angaben { grid-template-columns: minmax(0, 1fr); } .pe-bw-angaben dd { margin-bottom: 6px; } }
+.pe-wochen { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 6px 10px; margin: 8px 0; }
+.pe-wochen dt { color: #5c6e69; font-size: 14px; padding-top: 3px; }
+.pe-wochen dd { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.pe-wochen span { padding: 3px 10px; border-radius: 999px; background: #eef4f1; color: #315f53; font-size: 13px; }
+.pe-verdacht > li { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid #e3ebe8; }
+.pe-verdacht > li > div { min-width: 0; overflow-wrap: anywhere; }
+.pe-verdacht p { margin: 0 0 6px; }
+@media (max-width: 1250px) { .pe-hp { grid-template-columns: 300px minmax(0, 1fr); } .pe-hpv { grid-column: 2; position: static; } }
+@media (max-width: 900px) { .pe-hp { grid-template-columns: minmax(0, 1fr); } .pe-hpv, .pe-hpbreit { grid-column: auto; } .pe-verdacht > li { flex-direction: column; } }

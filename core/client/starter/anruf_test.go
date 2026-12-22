@@ -101,3 +101,49 @@ func TestAnrufWahlLesen(t *testing.T) {
 		}
 	}
 }
+
+// „In Praxisherz öffnen“ im Fenster „Anruf“: nur, wenn der Server es kennt; ohne Patientennummer (kein GDT-Satz) fehlt „In T2med öffnen“.
+func TestAnrufTeile(t *testing.T) {
+	alt := testAnruf()
+	alt.Patienten[1].GDT = ""
+	if alt.Gueltig() {
+		t.Fatal("älterer Server ohne GDT-Satz")
+	}
+	knoepfe := func(a AnrufAnzeige) (s string) {
+		teile, h := AnrufTeile(a)
+		for i, k := range teile {
+			if k.X < 0 || k.X+k.W > anrufWeite || k.Y+k.H > h {
+				t.Fatalf("außerhalb: %+v", k)
+			}
+			for _, b := range teile[i+1:] {
+				if k.X < b.X+b.W && b.X < k.X+k.W && k.Y < b.Y+b.H && b.Y < k.Y+k.H {
+					t.Fatalf("überlappen: %+v %+v", k, b)
+				}
+			}
+			if k.Art == "knopf" {
+				s += k.Aktion + strings.Repeat("+", k.Nr) + " "
+			}
+		}
+		return s
+	}
+	if s := knoepfe(testAnruf().anzeige()); s != "akte akte+ zu " {
+		t.Fatal(s)
+	}
+	neu := testAnruf()
+	neu.Praxisherz, neu.Patienten[1].GDT = true, ""
+	if !neu.Gueltig() {
+		t.Fatal("ohne Patientennummer abgelehnt")
+	}
+	dir := t.TempDir()
+	a := &Agent{Ordner: dir, Plattform: &testPlattform{ordner: dir}}
+	a.anrufSetzen(neu)
+	v, ok := AnrufLesen(dir)
+	if s := knoepfe(v); !ok || s != "akte praxisherz praxisherz+ zu " {
+		t.Fatal(s)
+	}
+	_ = AnrufWahlSchreiben(dir, neu.Kennung, 1)
+	a.anrufWahl()
+	if _, err := os.Stat(filepath.Join(dir, "gdt", "AUFRUFi.gdt")); !os.IsNotExist(err) {
+		t.Fatal("leerer GDT-Satz geschrieben")
+	}
+}

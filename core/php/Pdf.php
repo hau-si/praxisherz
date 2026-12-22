@@ -41,6 +41,8 @@ final class Pdf {
         $this->jetzt = '';
     }
 
+    public function seitenzahl(): int { return count($this->seiten) + 1; }
+
     /** Text in WinAnsi (Windows-1252); Unbekanntes wird zu „?“, Steuerzeichen fallen weg. */
     public static function kodieren(string $s): string {
         $s = (string)preg_replace('/[\x00-\x1f\x7f]/u', '', str_replace(["\u{00A0}", '−'], [' ', '-'], $s));

@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben. Ausnahme: POST /starter/fragebogen (Arbeitsplatz-Starter, von der Basis geprüft).
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzFragebogen\{Ansicht, Auswahl, Bewertung, BewertungAnsicht, Bon, Boegen, Einladungen, Mappe, Pad, Pdf, Postfach, Pruefung, ScoreAnsicht, Scores, Speicher, Start, Tablets, Uebertragung};
+use PraxisherzFragebogen\{Ansicht, Auswahl, Bewertung, BewertungAnsicht, Bon, Boegen, Daten, Einladungen, Entwurf, FesteLinks, Mappe, Pad, Pdf, Postfach, Pruefung, ScoreAnsicht, Scores, Speicher, Start, Tablets, Uebertragung, Wege, Zeichenbild};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -53,7 +53,8 @@ function fb_zeichen(string $text): string { return substr(hash_hmac('sha256', 'm
 function fb_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
     $fehler = mb_substr($fehler, 0, 300);
     $q = array_filter(['ok' => $ok, 'fehler' => $fehler, 's' => $fehler !== '' ? fb_zeichen($fehler) : '']);
-    $ort = $ziel . ($q ? (str_contains($ziel, '?') ? '&' : '?') . http_build_query($q) : '');
+    [$ziel, $anker] = explode('#', $ziel, 2) + [1 => ''];          // Sprungziel gehört ans Ende, sonst geht die Meldung verloren
+    $ort = $ziel . ($q ? (str_contains($ziel, '?') ? '&' : '?') . http_build_query($q) : '') . ($anker !== '' ? '#' . $anker : '');
     $GLOBALS['fb_ort'] = $ort;   // für die Seitentests
     header('Location: ' . $ort, true, 303);
     exit;
@@ -161,6 +162,19 @@ try {
         echo Ansicht::druck($e, $praxis, $base);
         exit;
     }
+    if (preg_match('#^/fester-link/(\d{1,9})\.pdf$#D', $rel, $m)) {
+        if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
+        if (!$r['vorlagen'] && !$r['einladen']) $k->verweigern();
+        $l = FesteLinks::zumBogen((int)$m[1]);
+        $b = Boegen::eins((int)$m[1]);
+        if (!$l || !$b || (int)$l['an'] !== 1) { http_response_code(404); echo 'Für diesen Fragebogen ist kein fester Link eingeschaltet.'; exit; }
+        header('Cache-Control: no-store');
+        header('Content-Type: application/pdf');
+        header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
+        header('Content-Disposition: inline; filename="qr-' . $l['name'] . '.pdf"');
+        echo Pdf::festerLink($praxis, $b['titel'], FesteLinks::url($l));
+        exit;
+    }
     if ($rel === '/bewertung/aushang.pdf') {
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
         if (!$r['bewertung']) $k->verweigern();
@@ -187,8 +201,8 @@ try {
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
         if (!$r['vorlagen']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
         if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
-        $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 300001);
-        $d = strlen($roh) <= 300000 ? json_decode($roh, true) : null;
+        $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 600001);
+        $d = strlen($roh) <= 600000 ? json_decode($roh, true) : null;
         try {
             if (!is_array($d) || ($d['format'] ?? '') !== 'praxisherz-fragebogen' || !is_array($d['daten'] ?? null)) throw new InvalidArgumentException('Das ist keine Fragebogen-Datei von Praxisherz.');
             $id = Boegen::speichern(0, (string)($d['titel'] ?? ''), (string)($d['kurz'] ?? ''), false, $d['daten'], $wer);
@@ -196,6 +210,41 @@ try {
             $json(['error' => $e->getMessage()], 422);
         }
         $json(['ok' => true, 'url' => $base . '/vorlagen?id=' . $id . '&ok=import']);
+    }
+    if ($rel === '/vorlagen/bild') {      // eigenes Bild für „Auf Bild zeichnen“: roh hinein, geprüft und verkleinert zurück; gespeichert wird es erst mit dem Fragebogen
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$r['vorlagen']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        try {
+            $json(['ok' => true, 'bild' => Zeichenbild::verkleinern((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, Zeichenbild::HOCHLADEN_MAX + 1))]);
+        } catch (InvalidArgumentException $e) {
+            $json(['error' => $e->getMessage()], 422);
+        }
+    }
+    if ($rel === '/vorlagen/vorschau') {      // Patientenansicht im Editor (iframe): dieselbe Seite wie im Briefkasten, ohne Daten; den Bogen schickt der Editor per postMessage
+        if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
+        if (!$r['vorlagen']) $k->verweigern();
+        header('X-Frame-Options: SAMEORIGIN');
+        header('Cache-Control: no-store');
+        header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; form-action 'none'; frame-ancestors 'self'; base-uri 'none'");
+        header('Content-Type: text/html; charset=utf-8');
+        echo Ansicht::vorschauSeite($base);
+        exit;
+    }
+    if ($rel === '/vorlagen/entwurf') {       // Editor: Entwurf von selbst speichern und die Vorschau dazu liefern (nur=ansicht: nichts speichern)
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$r['vorlagen']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if ($fremd || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $bid = (int)($_POST['id'] ?? 0);
+        $inhalt = Entwurf::ausFormular($_POST);
+        $antwort = ['ok' => true];
+        try {
+            if (($_POST['nur'] ?? '') !== 'ansicht') $antwort['entwurf'] = Entwurf::speichern((int)($_POST['entwurf'] ?? 0), $bid, (int)($_POST['stand'] ?? 0), (int)($_POST['version'] ?? 0), $inhalt, $wer);
+            if (isset($antwort['entwurf'])) $antwort['aktiv'] = $antwort['entwurf']['aktiv'];
+        } catch (InvalidArgumentException | RuntimeException $x) {
+            $json(['error' => $x->getMessage()], $x instanceof PDOException ? 503 : 409);
+        }
+        $json($antwort + Entwurf::vorschau($inhalt, $bid > 0 ? (Boegen::eins($bid)['daten']['sprachen'] ?? []) : [], ['versicherung' => $_POST['als_vers'] ?? '', 'vertretung' => ($_POST['als_vertr'] ?? '') === '1']));
     }
     if ($rel === '/scores/export') {
         // Datei zum Weitergeben (ein Score oder alle); enthält nie Patientendaten.
@@ -226,7 +275,12 @@ try {
         }
         $json(['ok' => true, 'url' => $base . '/vorlagen?art=scores&ok=' . (count($ids) === 1 ? 'score-import' : 'scores-import')]);
     }
-    if ($rel === '/patient-karte') PraxisherzKarte::beantworten($k, static fn(array $p, string $vorgang): array => \PraxisherzFragebogen\Karte::zeilen($r, $base, $p, $vorgang), mehrzahl: 'Fragebögen');
+    if ($rel === '/patient-karte') {
+        // „Daten prüfen“ kennt erst die Basis mit PraxisherzDaten; Basis und Module werden getrennt aktualisiert, die Karte muss auch dazwischen antworten.
+        $pruefen = $r['einladen'] && class_exists('PraxisherzDaten') ? ['aktionen' => Daten::aktionen($k, $wer, $praxis), 'pruefen' => static fn(array $p): ?array => Daten::stand($k, $p, $praxis)] : [];
+        if (defined('PraxisherzKarte::MAX_VERLAUF')) $pruefen['uebersicht'] = static fn(array $p): array => \PraxisherzFragebogen\Uebersicht::daten($r, $base, $p);      // Übersicht des Patienten
+        PraxisherzKarte::beantworten(...[$k, static fn(array $p, string $vorgang): array => \PraxisherzFragebogen\Karte::zeilen($r, $base, $p, $vorgang), 'mehrzahl' => 'Fragebögen'] + $pruefen);
+    }
     if ($rel === '/kontakt') {
         // Handynummer und E-Mail des gewählten Patienten aus dem Verzeichnis der Basis (Vorbelegung beim Schicken). JSON, Suite-CSRF im Kopf.
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
@@ -237,6 +291,25 @@ try {
         if (!is_array($d)) $json(['error' => 'Ungültige Anfrage.'], 400);
         $text = static fn(string $f): string => is_string($d[$f] ?? null) ? $d[$f] : '';
         $json(['ok' => true] + \PraxisherzFragebogen\Zentral::kontakt($text('nummer'), $text('name'), $text('geburtsdatum')));
+    }
+    if ($rel === '/wartend') {
+        // Über einen festen Link ausgefüllte Bögen, die zum gewählten Patienten passen (Karte unter der Patientenkarte); „nein“ = für ihn nicht mehr fragen.
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if (!$r['lesen']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 2001);
+        $d = strlen($roh) <= 2000 ? json_decode($roh, true) : null;
+        if (!is_array($d)) $json(['error' => 'Ungültige Anfrage.'], 400);
+        $text = static fn(string $f): string => is_string($d[$f] ?? null) ? mb_substr($d[$f], 0, 160) : '';
+        $wen = ['nummer' => $text('nummer'), 'name' => $text('name'), 'geburtsdatum' => $text('geburtsdatum')];
+        try { if ($text('nein') !== '') { FesteLinks::ablehnen($text('nein'), $wen); $json(['ok' => true]); } } catch (InvalidArgumentException $x) { $json(['error' => $x->getMessage()], 422); }
+        // Suche unter „Ohne Patient“: Kontakt dieses Bogens gegen den gewählten Patienten
+        if ($text('vergleich') !== '') { $e = FesteLinks::eins($text('vergleich')); $json(['ok' => $e !== null, 'kontakt' => $e ? FesteLinks::kontaktVergleich($k, $e, $wen) : []]); }
+        $o = [];
+        foreach (array_slice(FesteLinks::fuerPatient($wen), 0, 5) as $e) {
+            $o[] = ['id' => $e['id'], 'titel' => $e['titel'], 'wann' => Ansicht::wann((int)$e['ausgefuellt']), 'kontakt' => FesteLinks::kontaktVergleich($k, Einladungen::eins((string)$e['id']) ?? $e, $wen)];
+        }
+        $json(['ok' => true, 'boegen' => $o]);
     }
     if ($rel === '/ki-entwurf') {
         // Fragebogen oder Score von der KI entwerfen lassen (Assistent der Basis). JSON, Suite-CSRF im Kopf, Recht „vorlagen“.
@@ -340,6 +413,7 @@ try {
         }
     }
 
+    if ($rel === '/einstellungen') Daten::geraeteMelden($k);       // Auswahl „Daten prüfen an“ (Einrichtung → Arbeitsplätze → PCs)
     if ($rel === '') $rel = '/';
     if ($rel === '/' && !$r['start'] && $methode === 'GET') { header('Location: ' . $base . ($r['scores'] ? '/scores' : ($r['vorlagen'] ? '/vorlagen' : '/bewertung')), true, 303); exit; }
     if (!isset(Ansicht::SEITEN[$rel])) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
@@ -354,7 +428,34 @@ try {
         // SMS und E-Mail an Patienten bleiben ein paar Sekunden liegen, solange „Rückgängig“ dasteht
         $warten = method_exists($k, 'rueckWarten') ? $k->rueckWarten() : 0;
         try {
+            // Ohne Patient (fester Link) geht nur zuordnen, „nein“ und löschen – nichts davon kommt vorher in eine Akte
+            if (in_array($aktion, ['freigeben', 'ablegen', 'archivieren', 'zurueckholen', 'versand-melden', 'kontakt-wahl', 'uebersetzen'], true) && FesteLinks::eins($id)) throw new InvalidArgumentException('Bitte den Fragebogen zuerst einem Patienten zuordnen.');
             switch ($aktion) {
+                case 'fest-zuordnen':
+                case 'fest-nein':
+                    $darf($r['lesen']);
+                    if (($_POST['vorschlag'] ?? '') === '1') {
+                        // Vorschlag aus dem Verzeichnis: hier noch einmal nachschlagen, nie aus dem Formular
+                        $e = FesteLinks::eins($id) ?? throw new InvalidArgumentException('Dieser Fragebogen ist schon zugeordnet oder gelöscht.');
+                        $wen = FesteLinks::vorschlag($e) ?? throw new InvalidArgumentException('Der Vorschlag gilt nicht mehr. Bitte den Patienten suchen.');
+                    } else {
+                        $t2 = Start::patient((string)($_POST['kontext'] ?? ''));
+                        $wen = $t2 ? ['pid' => $t2['pid'], 'nummer' => (string)($t2['nummer'] ?? ''), 'name' => $t2['name'], 'geburtsdatum' => $t2['geburtsdatum']]
+                            : ['nummer' => (string)($_POST['nummer'] ?? ''), 'name' => (string)($_POST['name'] ?? ''), 'geburtsdatum' => (string)($_POST['geburtsdatum'] ?? '')];
+                    }
+                    if ($aktion === 'fest-nein') { FesteLinks::ablehnen($id, $wen); fb_weiter($base . '/?reiter=ohne&id=' . $id, 'fest-nein'); }
+                    $mitKontakt = FesteLinks::zuordnen($k, $id, $wen, $wer, ($_POST['kontakt'] ?? '') === '1');
+                    fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, $mitKontakt ? 'zugeordnet' : 'zugeordnet-ohne');
+                case 'fest-schalten':
+                    $darf($r['vorlagen']);
+                    $an = ($_POST['an'] ?? '') === '1';
+                    FesteLinks::schalten($k, (int)$id, $an);
+                    if (Postfach::eingerichtet()) Einladungen::abgleichen($k, $praxis);      // gleich in den Briefkasten, damit der Link sofort gilt
+                    fb_weiter($base . '/vorlagen?id=' . (int)$id . '#fester-link', $an ? 'fest-an' : 'fest-aus');
+                case 'feste-frist':
+                    $darf($r['admin']);
+                    Einladungen::ohneTageSpeichern((string)($_POST['ohne_tage'] ?? ''));
+                    fb_weiter($base . '/einstellungen#feste', 'einst');
                 case 'einladen':
                     $darf($r['einladen']);
                     [$weg, $tablet] = $wegLesen(['qr', 'druck', 'pad', 'sms', 'email'], 'qr');
@@ -371,6 +472,13 @@ try {
                     $wahl = is_array($_POST['boegen'] ?? null) ? array_values(array_filter($_POST['boegen'], 'is_string')) : (is_string($_POST['bogen'] ?? null) ? [$_POST['bogen']] : []);
                     $folge = array_values(array_filter(explode(',', (string)($_POST['reihenfolge'] ?? '')), 'ctype_digit'));
                     $wahl = array_values(array_unique(array_merge(array_values(array_intersect($folge, $wahl)), $wahl)));
+                    // Je Bogen die Wahl aus der Zeile: Gesetzlich | Privat | Patient fragen und der Schalter „Vertretung“. Ohne Wahl der Versicherung wird nichts verschickt.
+                    foreach ($wahl as $bid) {
+                        if (!($wb = Boegen::eins((int)$bid)) || !array_filter($ww = Wege::wahl(['versicherung' => Boegen::versicherung($wb) ?? ''] + $wb['daten']))) continue;
+                        $v = is_string($_POST['vers'][$bid] ?? null) ? $_POST['vers'][$bid] : '';
+                        if ($ww['versicherung'] && !isset(Wege::VERSICHERUNG[$v]) && $v !== Wege::FRAGEN) throw new InvalidArgumentException('Bitte bei „' . $wb['titel'] . '“ wählen: Gesetzlich, Privat oder Patient fragen.');
+                        $patient['wege'][(int)$bid] = ['versicherung' => $v, 'vertretung' => ($_POST['vertr'][$bid] ?? '') === '1'];
+                    }
                     $neu = Einladungen::anlegen($k, $wahl, $patient, ($_POST['sms_code'] ?? '') === '1', $wer);
                     if (Postfach::eingerichtet()) Einladungen::abgleichen($k, $praxis);       // gleich in den Briefkasten, damit der Link sofort gilt
                     $e = Einladungen::eins($neu['id']);
@@ -447,7 +555,7 @@ try {
                     $e = Einladungen::eins($id);
                     if (!$e) fb_weiter($zurueck, 'weg');
                     Einladungen::loeschen($id);
-                    fb_weiter($base . '/?reiter=' . Einladungen::reiter($e['status'], (int)$e['archiviert']), 'weg');
+                    fb_weiter($base . '/?reiter=' . Einladungen::reiter($e['status'], (int)$e['archiviert'], (string)$e['vertretung']), 'weg');
                 case 'pad-weg':
                     $darf($r['einladen']);
                     $e = Einladungen::eins($id);
@@ -533,20 +641,14 @@ try {
                 case 'bogen-speichern':
                     $darf($r['vorlagen']);
                     $bid = (int)($_POST['id'] ?? 0);
-                    $daten = json_decode((string)($_POST['daten'] ?? ''), true);
-                    $stufen = [];
-                    foreach (preg_split('/\R/', (string)($_POST['stufen'] ?? '')) ?: [] as $zeile) {
-                        if (preg_match('/^\s*(-?\d{1,3})\s*[:=]\s*(.+)$/u', $zeile, $mm)) $stufen[] = ['ab' => (int)$mm[1], 'text' => trim($mm[2])];
-                    }
+                    $inhalt = Entwurf::ausFormular($_POST);
+                    $eid = (int)($_POST['entwurf'] ?? 0);
                     try {
-                        $bid = Boegen::speichern($bid, (string)($_POST['titel'] ?? ''), (string)($_POST['kurz'] ?? ''), ($_POST['aktiv'] ?? '') === '1',
-                            ['einleitung' => (string)($_POST['einleitung'] ?? ''), 'bausteine' => is_array($daten['bausteine'] ?? null) ? $daten['bausteine'] : [],
-                                'wertung' => ['aktiv' => ($_POST['wertung'] ?? '') === '1', 'stufen' => $stufen], 'kuerzel' => (string)($_POST['kuerzel'] ?? 'FB'),
-                                'akte' => ($_POST['akte'] ?? '') === '1',
-                                'kategorie' => (string)($_POST['kategorie'] ?? ''),
-                                'symbol' => (string)($_POST['symbol'] ?? ''), 'farbe' => (string)($_POST['farbe'] ?? '0'), 'sprachen' => $bid > 0 ? (Boegen::eins($bid)['daten']['sprachen'] ?? []) : []], $wer);
+                        Entwurf::uebernehmen($eid, $bid, (int)($_POST['stand'] ?? 0), $inhalt, $wer);
                     } catch (InvalidArgumentException $x) {
-                        fb_weiter($base . '/vorlagen?' . ($bid > 0 ? 'id=' . $bid : 'neu=1'), '', $x->getMessage());
+                        // Was eingegeben ist, bleibt als Entwurf erhalten – außer jemand anderes hat ihn inzwischen geändert.
+                        try { $eid = Entwurf::speichern($eid, $bid, (int)($_POST['stand'] ?? 0), (int)($_POST['version'] ?? (Boegen::eins($bid)['version'] ?? 0)), $inhalt, $wer)['id']; } catch (InvalidArgumentException | RuntimeException) { /* Meldung unten nennt den Grund */ }
+                        fb_weiter($base . '/vorlagen?' . ($bid > 0 ? 'id=' . $bid : ($eid > 0 ? 'neu=1&entwurf=' . $eid : 'neu=1')), '', $x->getMessage());
                     }
                     fb_weiter($base . '/vorlagen', 'bogen');
                 case 'muster-neu':
@@ -567,7 +669,7 @@ try {
                     $darf($r['vorlagen']);
                     $bid = (int)($_POST['id'] ?? 0);
                     $sp = (string)($_POST['sprache'] ?? '');
-                    Boegen::spracheSpeichern($bid, $sp, is_array($_POST['t'] ?? null) ? $_POST['t'] : [], (string)($_POST['titel_sprache'] ?? ''), (string)($_POST['einleitung_sprache'] ?? ''), $wer);
+                    Boegen::spracheSpeichern($bid, $sp, is_array($_POST['t'] ?? null) ? $_POST['t'] : [], (string)($_POST['titel_sprache'] ?? ''), (string)($_POST['einleitung_sprache'] ?? ''), $wer, is_array($_POST['faelle_sprache'] ?? null) ? $_POST['faelle_sprache'] : []);
                     fb_weiter($base . '/vorlagen?id=' . $bid . '&sprache=' . rawurlencode($sp), 'sprache');
                 case 'sprache-loeschen':
                     $darf($r['vorlagen']);
@@ -594,6 +696,14 @@ try {
                     $darf($r['vorlagen']);
                     Boegen::loeschen((int)($_POST['id'] ?? 0));
                     fb_weiter($base . '/vorlagen', 'bogen-weg');
+                case 'bogen-kopieren':
+                    $darf($r['vorlagen']);
+                    fb_weiter($base . '/vorlagen?id=' . Boegen::kopieren((int)($_POST['id'] ?? 0), $wer), 'bogen-kopie');
+                case 'entwurf-weg':
+                    $darf($r['vorlagen']);
+                    $e = Entwurf::eins((int)($_POST['entwurf'] ?? 0));
+                    if ($e) Entwurf::loeschen($e['id']);
+                    fb_weiter($base . '/vorlagen' . ($e && $e['bogen'] > 0 && ($_POST['zurueck'] ?? '') === 'editor' ? '?id=' . $e['bogen'] : ''), 'entwurf-weg');
                 case 'einstellungen':
                     $darf($r['admin']);
                     Einladungen::einstellungenSpeichern($_POST);

@@ -4,6 +4,7 @@
  "titel": "Aufnahmebogen (ausführlich)",
  "kurz": "Mit Beruf, Notfallkontakt, Rauchen mit Packungsjahren, BMI und Unterschrift, etwa 10 Minuten",
  "daten": {
+  "versicherung": "gesetzlich",
   "einleitung": "Herzlich willkommen in unserer Praxis!\n\nDamit wir uns gut auf Ihren Besuch vorbereiten können, bitten wir Sie um einige Angaben zu Ihrer Gesundheit. Fragen, die Sie nicht beantworten möchten, können Sie überspringen.",
   "bausteine": [
    {
@@ -43,27 +44,76 @@
     "kurz": "Tel"
    },
    {
-    "id": "erinnerung",
-    "typ": "mehrfach",
-    "frage": "Dürfen wir Sie an Termine erinnern und Ihnen Mitteilungen der Praxis schicken?",
-    "hilfe": "Freiwillig. Sie können die Einwilligung jederzeit ohne Angabe von Gründen in der Praxis widerrufen. Mehrere Antworten möglich.",
+    "id": "einwinfo",
+    "typ": "info",
+    "frage": "E-Mail, SMS und Erinnerungen",
+    "text": "Freiwillig, jederzeit für die Zukunft widerrufbar. E-Mail und SMS laufen über andere Anbieter."
+   },
+   {
+    "id": "einw",
+    "typ": "auswahl",
+    "frage": "Dürfen wir Ihnen Unterlagen und Rechnungen per E-Mail schicken? (verschlüsselt)",
     "pflicht": false,
+    "kurz": "Einwilligung E-Mail",
     "akte": true,
     "optionen": [
      {
-      "text": "Ja, per SMS",
+      "text": "Ja",
       "punkte": 0
      },
      {
-      "text": "Ja, per E-Mail",
-      "punkte": 0
-     },
-     {
-      "text": "Nein, bitte keine Erinnerungen",
+      "text": "Nein",
       "punkte": 0
      }
     ],
-    "kurz": "Erinnerungen"
+    "einwilligung": [
+     "ja",
+     "nein"
+    ]
+   },
+   {
+    "id": "einwsms",
+    "typ": "auswahl",
+    "frage": "Dürfen wir Ihnen Nachrichten per SMS schicken, z. B. wenn Ihr Rezept fertig ist?",
+    "pflicht": false,
+    "kurz": "Einwilligung SMS",
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Ja",
+      "punkte": 0
+     },
+     {
+      "text": "Nein",
+      "punkte": 0
+     }
+    ],
+    "einwilligung_sms": [
+     "ja",
+     "nein"
+    ]
+   },
+   {
+    "id": "einwerin",
+    "typ": "auswahl",
+    "frage": "Dürfen wir Sie per SMS oder E-Mail an Termine und Vorsorge erinnern?",
+    "pflicht": false,
+    "kurz": "Einwilligung Erinnerungen",
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Ja",
+      "punkte": 0
+     },
+     {
+      "text": "Nein",
+      "punkte": 0
+     }
+    ],
+    "einwilligung_erinnerung": [
+     "ja",
+     "nein"
+    ]
    },
    {
     "id": "notfallname",
@@ -252,7 +302,8 @@
      "id": "med",
      "wert": "ja"
     },
-    "kurz": "Medis"
+    "kurz": "Medis",
+    "arzt": "blutverduenner"
    },
    {
     "id": "all",
@@ -260,7 +311,8 @@
     "frage": "Haben Sie Allergien oder Unverträglichkeiten?",
     "pflicht": true,
     "akte": true,
-    "kurz": "ALLERGIEN"
+    "kurz": "ALLERGIEN",
+    "arzt": "allergie"
    },
    {
     "id": "allw",
@@ -273,7 +325,8 @@
      "id": "all",
      "wert": "ja"
     },
-    "kurz": "ALLERGIEN"
+    "kurz": "ALLERGIEN",
+    "arzt": "allergie"
    },
    {
     "id": "rauch",
@@ -477,18 +530,21 @@
      },
      {
       "text": "Ja",
-      "punkte": 0
+      "punkte": 0,
+      "arzt": true
      },
      {
       "text": "Unsicher",
-      "punkte": 0
+      "punkte": 0,
+      "arzt": true
      },
      {
       "text": "Trifft nicht zu",
       "punkte": 0
      }
     ],
-    "kurz": "Schwanger"
+    "kurz": "Schwanger",
+    "arzt": "hinweis"
    },
    {
     "id": "sonst",
@@ -533,13 +589,29 @@
       "frage": "What is your telephone number (preferably your mobile number)?",
       "hilfe": "e.g. 0160123456789"
      },
-     "erinnerung": {
-      "frage": "May we remind you of your appointments and send you messages from the surgery?",
-      "hilfe": "Voluntary. You may withdraw your consent at any time at the surgery without giving a reason. Multiple answers are possible.",
+     "einwinfo": {
+      "frage": "Email, text messages and reminders",
+      "text": "Voluntary; you can withdraw your consent at any time for the future. Emails and text messages are carried by other providers."
+     },
+     "einw": {
+      "frage": "May we send you documents and invoices by email? (encrypted)",
       "optionen": [
-       "Yes, by text message",
-       "Yes, by email",
-       "No, please, no memories"
+       "Yes",
+       "No"
+      ]
+     },
+     "einwsms": {
+      "frage": "May we send you text messages, e.g. when your prescription is ready?",
+      "optionen": [
+       "Yes",
+       "No"
+      ]
+     },
+     "einwerin": {
+      "frage": "May we remind you of appointments and check-ups by text message or email?",
+      "optionen": [
+       "Yes",
+       "No"
       ]
      },
      "notfallname": {
@@ -689,13 +761,29 @@
       "frage": "Який у вас номер телефону (бажано номер мобільного)?",
       "hilfe": "наприклад, 0160123456789"
      },
-     "erinnerung": {
-      "frage": "Чи можемо ми нагадувати Вам про призначені зустрічі та надсилати повідомлення від клініки?",
-      "hilfe": "На добровільній основі. Ви можете будь-коли відкликати свою згоду в клініці без зазначення причин. Можливі кілька варіантів відповіді.",
+     "einwinfo": {
+      "frage": "Електронна пошта, SMS і нагадування",
+      "text": "Добровільно; згоду можна будь-коли відкликати на майбутнє. Електронні листи та SMS передаються через інших постачальників."
+     },
+     "einw": {
+      "frage": "Чи можемо ми надсилати Вам документи та рахунки електронною поштою? (зашифровано)",
       "optionen": [
-       "Так, через SMS",
-       "Так, електронною поштою",
-       "Ні, будь ласка, ніяких спогадів"
+       "Так",
+       "Ні"
+      ]
+     },
+     "einwsms": {
+      "frage": "Чи можемо ми надсилати Вам SMS, наприклад коли готовий рецепт?",
+      "optionen": [
+       "Так",
+       "Ні"
+      ]
+     },
+     "einwerin": {
+      "frage": "Чи можемо ми нагадувати Вам про прийоми та профілактичні огляди через SMS або електронною поштою?",
+      "optionen": [
+       "Так",
+       "Ні"
       ]
      },
      "notfallname": {

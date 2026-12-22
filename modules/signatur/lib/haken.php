@@ -8,6 +8,7 @@ $haken = (string)($argv[1] ?? '');
 try {
     if ($haken === 'install' || $haken === 'update') {
         Speicher::pdo();
+        try { \PraxisherzSignatur\Daten::melden(sg_modul()); } catch (Throwable) { /* die Seite meldet die Pads beim nächsten Öffnen */ }
         echo "Signatur bereit.\n";
         exit(0);
     }

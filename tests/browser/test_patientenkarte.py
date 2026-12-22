@@ -20,6 +20,7 @@ except ImportError:  # pragma: no cover
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BROWSER = next((c for c in ('/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser') if os.path.exists(c)), None)
 TEXTE = {'dokumente': 'Brief ', 'kasse': 'Rechnung', 'telefon': 'Rezept', 'fragebogen': 'Fragebogen da', 'signatur': 'Unterschrift', 'sono': 'Sono-Befund fehlt'}
+# Höhe der Karte mit allem: am PC höchstens 205 px, am Handy 330 px, darin eine Zeile für den Notizzettel des Patienten
 MAX = "{quelle: 'telefonbuch', vorname: 'Max', nachname: 'Mustermann', geburtsdatum: '1970-04-01', nummer: '4711'}"
 
 
@@ -65,9 +66,16 @@ class Patientenkarte(unittest.TestCase):
             cls.server.wait(timeout=10)
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
+    @staticmethod
+    def zu(pg):
+        """Schließen; laufende Umleitungen vorher beenden, sonst stört ihr Fehler den nächsten Test."""
+        if not pg.is_closed():
+            pg.unroute_all(behavior='ignoreErrors')
+            pg.close()
+
     def neu(self, breite=1440):
         pg = self.browser.new_page(viewport={'width': breite, 'height': 1000})
-        self.addCleanup(pg.close)
+        self.addCleanup(self.zu, pg)
         self.fehler, self.adressen, self.gesendet = [], [], []
         pg.on('pageerror', lambda e: self.fehler.append(str(e)))
         pg.on('request', lambda r: self.adressen.append(r.url))
@@ -108,14 +116,14 @@ class Patientenkarte(unittest.TestCase):
                     self.assertFalse([t for t in felder if TEXTE[modul] in t], f'{modul}: eigener Vorgang doppelt')
                 self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0)
                 self.assertEqual(pg.locator('.pk-rufe').get_by_role('button', name='SMS an').count(), 0 if modul == 'telefon' else 1, modul)
-                # flach: bewusst knapp über den Maßen vom 22.12.2026 (vorher ohne Zusatz 94 px)
+                # flach: bewusst knapp über den Maßen vom 22.12.2026 (vorher ohne Zusatz 94 px), schmal mit „Daten prüfen“ und „Privat“
                 hoehe = pg.locator('.patient-karte.mit-mehr').first.bounding_box()['height']
-                self.assertLessEqual(hoehe, 200 if breite == 1440 else 290, f'{modul} {breite}')
+                self.assertLessEqual(hoehe, 205 if breite == 1440 else 330, f'{modul} {breite}')
                 if modul == 'kasse':
                     knopf = pg.frame_locator('.start-right iframe').locator('button', has_text='mit Karte').first.bounding_box()
                     self.assertLess(knopf['y'] + knopf['height'], 660, f'{breite}: „mit Karte“ ohne Scrollen')
                 self.fertig()
-                pg.close()
+                self.zu(pg)
 
     def test_verzeichnis_bietet_den_patienten_an(self):
         """Praxis → Verzeichnis ohne geöffneten Eintrag: Karte des Patienten dieses Tabs, und das Skript läuft danach weiter (F1)."""
@@ -178,7 +186,7 @@ class Patientenkarte(unittest.TestCase):
                     if (document.documentElement.scrollWidth > document.documentElement.clientWidth) aus.push('Seite läuft über');
                     return aus; }""", lang)
                 self.assertEqual(fehler, [], f'{modul} {breite}')
-                pg.close()
+                self.zu(pg)
 
     def test_links_fuehren_an_die_stelle(self):
         for text, ziel in ((TEXTE['kasse'], '.vg-zeile.aktiv'), (TEXTE['telefon'], '.vg-zeile.aktiv'), (TEXTE['fragebogen'], '.vg-zeile.aktiv'),
@@ -293,6 +301,171 @@ class Patientenkarte(unittest.TestCase):
         self.assertEqual(json.loads(r.value.post_data)['sendung'], verloren[0]['sendung'])
         karte.get_by_text('SMS wird verschickt').wait_for()
         self.assertEqual((len(list(ausgang.iterdir())), feld.input_value()), (einmal, ''), 'nur eine SMS')
+        self.fertig()
+
+    def geraete(self, pg, ziele, gesendet, pc=''):
+        """Signatur und Fragebogen nachstellen: Feld „pruefen“ mit Geräten; stand['pruefen'] ist der Zustand am Gerät."""
+        stand = {'laeuft': None, 'vergleich': None}
+
+        def modul(route):
+            ein = json.loads(route.request.post_data)
+            aktion = ein.get('aktion', '')
+            gesendet.append(ein)
+            if aktion == 'pruefen':
+                stand['laeuft'] = {'wo': 'iPad Anmeldung', 'kennung': 'k1'}
+            elif aktion:
+                stand['laeuft'] = stand['vergleich'] = None
+            pruefen = {'ziele': ziele, **stand}
+            antwort = {'pruefen': pruefen} if ein.get('nur') else {'zeilen': [], 'anzahl': 0, 'pruefen': pruefen}
+            route.fulfill(status=200, content_type='application/json', body=json.dumps({**antwort, **({'ok': True, 'meldung': 'Erledigt.'} if aktion else {})}))
+        pg.route('**/fragebogen/patient-karte', modul)
+        if pc:
+            def basis(route):
+                a = route.fetch()
+                route.fulfill(response=a, json={**a.json(), 'pruefgeraet': pc})
+            pg.route('**/patienten/karte', basis)
+        return stand
+
+    ZIELE = ({'id': 'tablet:a1', 'name': 'iPad Anmeldung', 'bereit': True}, {'id': 'pad:3', 'name': 'Unterschriftenpad Labor', 'bereit': True},
+             {'id': 'tablet:b2', 'name': 'iPad Wartezimmer', 'bereit': False, 'hinweis': 'Briefkasten aktualisieren'})
+
+    def test_daten_pruefen(self):
+        """Ein Klick schickt an das Gerät dieses PCs, die Karte wartet leise, Geändertes steht als „Bisher | Neu“ da."""
+        for breite in (1440, 390):
+            pg, gesendet = self.neu(breite), []
+            stand = self.geraete(pg, list(self.ZIELE), gesendet, 'tablet:a1')
+            pg.goto(self.url + '/sono/?id=3', wait_until='networkidle')
+            karte = pg.locator('.patient-karte').first
+            knopf = karte.get_by_role('button', name='Daten prüfen', exact=True)
+            knopf.wait_for()
+            self.assertIn('primary', knopf.get_attribute('class'))      # noch nie geprüft
+            self.assertIn('Daten nie geprüft', karte.locator('.pk-marken').text_content())
+            pg.wait_for_timeout(300)
+            self.assertLessEqual(karte.bounding_box()['height'], 205 if breite == 1440 else 330)
+            if os.environ.get('PH_BILD2'):
+                karte.get_by_role('button', name='Daten prüfen: anderes Gerät').click()
+                karte.screenshot(path=f"{os.environ['PH_BILD2']}-{breite}-a.png")
+                karte.get_by_role('button', name='Daten prüfen: anderes Gerät').click()
+            knopf.click()
+            karte.get_by_text('Wartet auf den Patienten: iPad Anmeldung').wait_for()
+            self.assertEqual([(e['aktion'], e['ziel']) for e in gesendet if e.get('aktion')], [('pruefen', 'tablet:a1')])
+            if os.environ.get('PH_BILD2'):
+                karte.screenshot(path=f"{os.environ['PH_BILD2']}-{breite}-b.png")
+            # Patient ist fertig und hat die Handynummer geändert
+            stand.update(laeuft=None, vergleich={'kennung': 'k1', 'zeilen': [
+                {'was': 'Handy', 'bisher': '0151 23456789', 'neu': '0171 7654321'}, {'was': 'Rechnungen', 'bisher': '', 'neu': 'Per Post'}]})
+            karte.locator('.pk-vergleich').wait_for(timeout=9000)
+            self.assertTrue([e for e in gesendet if e.get('nur') == 'pruefen'])
+            tabelle = karte.locator('.pk-vergleich table').inner_text()
+            self.assertTrue(all(t in tabelle for t in ('Vom Patienten geändert', '0151 23456789', '0171 7654321', 'Per Post')), tabelle)
+            if breite == 390:       # untereinander, jeder Wert in einer Zeile
+                self.assertEqual(karte.locator('.pk-vergleich tbody td').first.evaluate('e => getComputedStyle(e, "::before").content'), '"Bisher"')
+            else:
+                self.assertTrue('Bisher' in tabelle and 'Neu' in tabelle, tabelle)
+            for i in range(karte.locator('.pk-vergleich tbody td').count()):
+                self.assertLess(karte.locator('.pk-vergleich tbody td').nth(i).bounding_box()['height'], 34, 'kein Umbruch im Wert')
+            self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0)
+            if os.environ.get('PH_BILD2'):
+                karte.screenshot(path=f"{os.environ['PH_BILD2']}-{breite}-c.png")
+            karte.get_by_role('button', name='Übernehmen').click()
+            karte.locator('.pk-vergleich').wait_for(state='detached')
+            self.assertEqual([e for e in gesendet if e.get('aktion')][-1]['kennung'], 'k1')
+            self.assertEqual([e for e in gesendet if e.get('aktion')][-1]['aktion'], 'pruefen-uebernehmen')
+            self.fertig()
+            pg.close()
+
+    def test_daten_pruefen_ohne_antwort(self):
+        """Die Karte sagt, wenn das Gerät sich nicht meldet, der Patient schon fertig ist oder ohne Antwort Schluss war – und holt das Verzeichnis nach."""
+        pg, gesendet, basis = self.neu(390), [], {'n': 0, 'zeit': 0}
+        stand = self.geraete(pg, [self.ZIELE[0]], gesendet)
+        pg.route('**/signatur/patient-karte', self.antworten('{"zeilen": [], "anzahl": 0}'))
+
+        def verzeichnis(route):
+            a = route.fetch()
+            j = a.json()
+            basis['n'] += 1
+            if basis['zeit'] and basis['n'] >= basis['ab']:
+                j['verzeichnis']['geprueft'] = {'stufe': 'ok', 'marke': 'Daten geprüft heute 10:00', 'zeit': basis['zeit'], 'nie': False}
+            route.fulfill(response=a, json=j)
+        pg.route('**/patienten/karte', verzeichnis)
+        pg.goto(self.url + '/sono/?id=3', wait_until='networkidle')
+        karte = pg.locator('.patient-karte').first
+        karte.get_by_role('button', name='Daten prüfen', exact=True).click()
+        karte.get_by_text('Wartet auf den Patienten: iPad Anmeldung').wait_for()
+        stand['laeuft'] = {'wo': 'iPad Anmeldung (meldet sich gerade nicht)', 'kennung': 'k1'}
+        karte.get_by_text('meldet sich gerade nicht').wait_for(timeout=9000)
+        stand['laeuft'] = {'wo': 'iPad Anmeldung', 'kennung': 'k1', 'fertig': True}
+        karte.get_by_text('Der Patient ist fertig').wait_for(timeout=9000)
+        self.assertEqual(karte.get_by_role('button', name='Abbrechen').count(), 0)
+        stand.update(laeuft=None, ende={'text': 'Am Tablet nicht beantwortet: Zeit abgelaufen.', 'zeit': 1000})
+        karte.get_by_text('Am Tablet nicht beantwortet: Zeit abgelaufen.').wait_for(timeout=9000)
+        self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0)
+        # Neuer Versuch: Der Hinweis geht; nach „Übernehmen“ erscheint der neue Stand des Verzeichnisses von selbst, auch wenn er etwas später kommt
+        karte.get_by_role('button', name='Daten prüfen', exact=True).click()
+        karte.locator('.pk-wartet').wait_for()
+        self.assertEqual(karte.locator('.pk-ende').count(), 0)
+        stand.update(laeuft=None, vergleich={'kennung': 'k1', 'zeilen': [{'was': 'Handy', 'bisher': '', 'neu': '0171 7654321'}]})
+        karte.locator('.pk-vergleich').wait_for(timeout=9000)
+        pg.wait_for_timeout(7000)          # das Nachsehen davor ist zu Ende
+        basis.update(zeit=2000, ab=basis['n'] + 3)
+        karte.get_by_role('button', name='Übernehmen').click()
+        karte.get_by_text('Daten geprüft heute 10:00').wait_for(timeout=9000)
+        self.assertEqual(karte.locator('.pk-ende').count(), 0)      # inzwischen geprüft: der alte Hinweis ist überholt
+        # „Abbrechen“ zeigt, was das Modul meldet
+        karte.get_by_role('button', name='Daten prüfen', exact=True).click()
+        karte.get_by_role('button', name='Abbrechen').click()
+        pg.get_by_text('Erledigt.').first.wait_for()
+        self.fertig()
+
+    def test_daten_pruefen_geraet_waehlen(self):
+        pg, gesendet = self.neu(), []
+        self.geraete(pg, list(self.ZIELE), gesendet)
+        pg.goto(self.url + '/sono/?id=3', wait_until='networkidle')
+        karte = pg.locator('.patient-karte').first
+        # Kein Gerät für diesen PC und noch keines gewählt: erst die Liste; ein altes Programm sagt klar, was fehlt
+        karte.get_by_role('button', name='Daten prüfen', exact=True).click()
+        liste = karte.locator('.pk-geraete')
+        liste.get_by_role('button', name='iPad Wartezimmer').click()
+        liste.get_by_text('iPad Wartezimmer: Briefkasten aktualisieren.').wait_for()
+        self.assertFalse([e for e in gesendet if e.get('aktion')])
+        liste.get_by_role('button', name='Unterschriftenpad Labor').click()
+        karte.get_by_role('button', name='Abbrechen').click()
+        knopf = karte.get_by_role('button', name='Daten prüfen', exact=True)
+        knopf.click()       # ab jetzt das zuletzt gewählte
+        karte.locator('.pk-wartet').wait_for()
+        self.assertEqual([(e['aktion'], e.get('ziel') or e.get('kennung')) for e in gesendet if e.get('aktion')],
+                         [('pruefen', 'pad:3'), ('pruefen-weg', 'k1'), ('pruefen', 'pad:3')])
+        self.fertig()
+
+    def test_privat_und_keine_sms(self):
+        """Marke „Privat“ mit einem Klick hin und zurück; „keine SMS“ fragt vor dem Senden nach, ohne zu sperren."""
+        pg = self.neu()
+        pg.route('**/signatur/patient-karte', self.antworten('{"zeilen": [], "anzahl": 0}'))        # die Vorschau meldet dort Pads
+        pg.goto(self.url + '/sono/?id=3', wait_until='networkidle')
+        karte = pg.locator('.patient-karte').first
+        self.assertEqual(karte.locator('.pk-pruef').count(), 0)     # kein Modul mit Gerät: kein Knopf und keine Mahnung „nie geprüft“
+        self.assertNotIn('nie geprüft', karte.inner_text())
+        karte.get_by_role('button', name='+ Privat').click()
+        karte.locator('.pk-privat.an').click()
+        karte.get_by_role('button', name='+ Privat').wait_for()
+        karte.locator('.pk-einw').click()
+        zeile = karte.locator('.pk-zeile', has_text='Nachrichten per SMS')
+        self.assertEqual(karte.locator('.pk-zeile', has_text='Erinnerungen').count(), 1)
+        zeile.get_by_role('button', name='Abgelehnt').click()
+        karte.get_by_text('Der Patient möchte keine SMS').wait_for()
+        self.assertIn('Keine SMS', karte.locator('.pk-einw').inner_text())
+        karte.get_by_role('button', name='SMS an').click()
+        karte.locator('.pk-sms textarea').fill('Ihr Rezept ist fertig.')
+        karte.get_by_role('button', name='Senden').click()
+        karte.get_by_text('Patient möchte keine SMS. Trotzdem senden?').wait_for()
+        self.assertFalse([k for a, k in self.gesendet if '"aktion":"sms"' in k])
+        karte.locator('.pk-sms .loeschen-frage button').last.click()
+        # für die anderen Tests zurück
+        karte.locator('.pk-einw').click()
+        zeile.get_by_role('button', name='Mündlich zugestimmt').click()
+        zeile.locator('.loeschen-frage button').first.click()
+        karte.get_by_text('Mündliche Zustimmung vermerkt').wait_for()
+        self.assertIsNone(karte.locator('.pk-sms button[type=submit]').get_attribute('data-frage'))
         self.fertig()
 
     def test_spaete_antwort_nach_patientenwechsel(self):

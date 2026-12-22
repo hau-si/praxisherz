@@ -41,12 +41,12 @@ final class Google {
         Speicher::setzen('google', (string)json_encode(['aktiv' => $aktiv, 'arten' => $arten]));
     }
 
-    /** Text des Beitrags: Überschrift, Leerzeile, Text (sonst Kurzfassung), Vertretungen als Punkte; höchstens 1500 Zeichen. */
+    /** Text des Beitrags: Überschrift, Leerzeile, Text (sonst Kurzfassung), Vertretungen und Bereitschaftsdienst als Punkte; höchstens 1500 Zeichen. */
     public static function text(array $d): string {
         $t = trim((string)($d['titel'] ?? ''));
         $rumpf = trim((string)($d['text'] ?? '')) !== '' ? trim((string)$d['text']) : trim((string)($d['kurz'] ?? ''));
         if ($rumpf === $t) $rumpf = '';
-        $punkte = array_map(static fn($p) => '• ' . trim((string)$p), array_filter((array)($d['punkte'] ?? []), 'is_string'));
+        $punkte = array_map(static fn($p) => '• ' . trim((string)$p), array_filter([...(array)($d['punkte'] ?? []), ...(array)($d['bereitschaft'] ?? [])], 'is_string'));
         $out = implode("\n\n", array_filter([$t, $rumpf, implode("\n", $punkte)], static fn($x) => $x !== ''));
         $out = preg_replace('/[\x00-\x09\x0b-\x1f\x7f]/u', ' ', str_replace("\r", '', $out)) ?? '';
         return mb_strlen($out) > self::MAX_TEXT ? rtrim(mb_substr($out, 0, self::MAX_TEXT - 1)) . '…' : $out;

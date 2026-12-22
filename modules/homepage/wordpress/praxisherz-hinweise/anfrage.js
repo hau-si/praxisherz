@@ -296,6 +296,29 @@
     return {paket: paket, dateien: geheim};
   }
 
+  /** Internetadressen; dieselben Regeln und Bereinigung wie Verdacht::hatLink im Modul Personal (Beispiele für beide: tests/links.json dort). */
+  var LINK = /(?:h(?:tt|xx)ps?|ftp)\s*:\s*\/|www\s*\.\s*[\p{L}\p{N}]|(?:^|[^\p{N}.])\p{N}{1,3}(?:\.\p{N}{1,3}){3}(?::\p{N}{1,5})?\//iu;
+  var ADRESSE = /[\p{L}\p{N}-]\.(?:me|to|in|it|is|am|so|us|be|es|pro|name|gg|gl|page)\/|[\p{L}\p{N}-]\.(?:(?:com|net|org)(?![\p{Ll}\p{N}])|(?:COM|NET|ORG|Com|Net|Org)(?![\p{L}\p{N}]))|(?:^|[^\p{L}\p{N}-])(?!(?:[Ee]vtl|[Gg]gf|[Bb]zw|[Uu]sw|[Ee]tc|[Ii]nkl|[Ee]xkl|[Bb]spw|[Mm]ax|[Mm]in|[Ss]og|[Tt]el|[Vv]gl|[Gg]eb|[Pp]rof|[Mm]ed|[Dd]ent|[Rr]er|[Nn]at)\.)[\p{L}\p{N}-]{3,}\.(?:(?:de|at|ch|eu|info|biz|io|ru|cn|xyz|top|shop|online|site|website|club|link|click|app|store|blog|icu|vip|cc|tv|co|ly|me|uk|fr|pl|nl|cz|dev|agency|live|digital|cloud|tech|space|fun|world|today|news|media|social|jobs|gmbh|berlin|bayern|hamburg|xn--[a-z0-9]{2,})(?![\p{Ll}\p{N}])|(?:DE|AT|CH|EU)(?![\p{L}\p{N}-]))/u;
+  var GETRENNT = /(?:\s*\.\s+|\s+\.\s*|\s+(?:[Dd]ot|DOT|[Pp]unkt|PUNKT)\s+)(?=(?:com|net|org|eu|ch|de(?!\s+\p{Lu})|at(?!\s+\p{L}))(?![\p{L}\p{N}]))/gu;
+  function hatLink(t) {
+    t = String(t).replace(/[\p{Cf}\p{Mn}]/gu, '').replace(/\s+/g, ' ').replace(/[\u3002\u2024\uFF61]/g, '.')
+      .replace(/[\uFF01-\uFF5E]/g, function (z) { return String.fromCharCode(z.charCodeAt(0) - 0xFEE0); })
+      .replace(/\s*[\[(]\s*(?:\.|dot|punkt)\s*[\])]\s*/gi, '.').replace(GETRENNT, '.');
+    return LINK.test(t) || ADRESSE.test(t);
+  }
+
+  /** Angaben des Formulars; Felder, die es nicht gibt, fehlen. platz '' = Stelle, sonst Lehrplatz. */
+  function bewerbungAngaben(form, stelle, platz) {
+    var d = {stelle: platz ? 0 : stelle, platz: platz, einwilligung: !!form.elements.einwilligung.checked};
+    ['vorname', 'nachname', 'email', 'telefon', 'nachricht', 'uni', 'semester', 'adresse', 'ziele', 'zeitraum', 'fach', 'ab', 'umfang'].forEach(function (n) {
+      var x = form.elements[n];
+      if (x && typeof x.value === 'string') d[n] = x.value.trim();
+    });
+    ['famulatur', 'monate'].forEach(function (n) { var x = form.elements[n]; if (x && /^[0-9]+$/.test(x.value)) d[n] = parseInt(x.value, 10); });
+    if (platz) d.wochen = Array.prototype.map.call(form.querySelectorAll('input[name="wochen"]:checked'), function (x) { return x.value; });
+    return d;
+  }
+
   function bewerbungEinrichten(box) {
     var form = box.querySelector('form.ph-bw');
     if (!form) return;
@@ -307,7 +330,42 @@
     var route = box.getAttribute('data-route') || '';
     var schluessel = box.getAttribute('data-schluessel') || '';
     var stelle = parseInt(box.getAttribute('data-stelle'), 10) || 0;
+    var platz = box.getAttribute('data-platz') || '';
     var wahl = form.elements.dateien;
+    // Meldung direkt am Feld (Internetadresse, keine Woche gewählt)
+    var melden = function (feld, text) {
+      var ende = feld.tagName === 'FIELDSET' ? feld : feld.nextElementSibling;
+      var m = feld.tagName === 'FIELDSET' ? feld.querySelector('.ph-bw-fehler') : (ende && ende.classList.contains('ph-bw-fehler') ? ende : null);
+      if (!text) { if (m) m.remove(); feld.removeAttribute('aria-invalid'); feld.removeAttribute('aria-describedby'); return; }
+      if (!m) {
+        m = document.createElement('p');
+        m.className = 'ph-bw-fehler';
+        m.setAttribute('role', 'alert');
+        m.id = (feld.id || 'ph-bw-wochen') + '-fehler';
+        if (feld.tagName === 'FIELDSET') feld.appendChild(m); else feld.insertAdjacentElement('afterend', m);
+        feld.setAttribute('aria-invalid', 'true');
+        feld.setAttribute('aria-describedby', m.id);
+      }
+      m.textContent = text;
+    };
+    var textfelder = Array.prototype.filter.call(form.querySelectorAll('input:not([type]), input[type="tel"], textarea'), function (x) { return x.name !== 'webseite'; });
+    var linkPruefen = function (x) { var l = hatLink(x.value); melden(x, l ? textAus(box, 'link', 'Bitte ohne Internetadressen.') : ''); return !l; };
+    textfelder.forEach(function (x) {
+      x.addEventListener('change', function () { linkPruefen(x); });
+      x.addEventListener('input', function () { if (x.getAttribute('aria-invalid')) linkPruefen(x); });
+    });
+    var gruppe = form.querySelector('.ph-bw-gruppe');
+    var hoechstens = gruppe ? parseInt(gruppe.getAttribute('data-hoechstens'), 10) || 60 : 0;
+    var zuViele = function () { return gruppe.querySelectorAll('input:checked').length > hoechstens ? textAus(box, 'wochenviele', 'Bitte höchstens {zahl} Wochen wählen.').replace('{zahl}', hoechstens) : ''; };
+    if (gruppe) gruppe.addEventListener('change', function () { melden(gruppe, zuViele()); });
+    /** Erstes Feld mit Meldung oder null. */
+    var falsches = function () {
+      var erstes = null;
+      textfelder.forEach(function (x) { if (!linkPruefen(x) && !erstes) erstes = x; });
+      if (gruppe && !gruppe.querySelector('input:checked')) { melden(gruppe, textAus(box, 'woche', 'Bitte mindestens eine Woche wählen.')); erstes = erstes || gruppe.querySelector('input'); }
+      else if (gruppe && zuViele()) { melden(gruppe, zuViele()); erstes = erstes || gruppe.querySelector('input:checked'); }
+      return erstes;
+    };
     if (!krypto || !krypto.subtle) {
       status.textContent = 'Ihr Browser kann die Bewerbung nicht verschlüsseln. Bitte einen aktuellen Browser verwenden oder per E-Mail bewerben.';
       knopf.disabled = true;
@@ -342,8 +400,12 @@
     form.addEventListener('submit', async function (e) {
       e.preventDefault();
       if (!form.reportValidity()) return;
+      var falsch = falsches();
+      if (falsch) { falsch.focus(); return; }
       var dateien = gewaehlteDateien();
       if (dateien.length > 3) { status.textContent = 'Bitte höchstens 3 PDF-Dateien wählen (z. B. Lebenslauf und Zeugnisse zusammengefasst).'; return; }
+      var linkName = dateien.filter(function (f) { return hatLink(f.name.replace(/\.pdf$/i, '')); })[0];
+      if (linkName) { status.textContent = textAus(box, 'dateilink', 'Bitte die Datei umbenennen, der Name sieht wie eine Internetadresse aus:') + ' „' + linkName.name + '“'; wahl.focus(); return; }
       knopf.disabled = true;
       status.textContent = 'Wird verschlüsselt …';
       try {
@@ -354,9 +416,7 @@
           if (inhalt.length < 5 || String.fromCharCode(inhalt[0], inhalt[1], inhalt[2], inhalt[3], inhalt[4]) !== '%PDF-') throw new Error('„' + dateien[i].name + '“ ist keine PDF-Datei.');
           gelesen.push({name: dateien[i].name.replace(/\.pdf$/i, '').slice(0, 100), inhalt: inhalt});
         }
-        var wert = function (n) { var x = form.elements[n]; return x && typeof x.value === 'string' ? x.value.trim() : ''; };
-        var v = await bewerbungVerschluesseln({stelle: stelle, vorname: wert('vorname'), nachname: wert('nachname'), email: wert('email'), telefon: wert('telefon'),
-          nachricht: wert('nachricht'), einwilligung: !!form.elements.einwilligung.checked}, gelesen, schluessel);
+        var v = await bewerbungVerschluesseln(bewerbungAngaben(form, stelle, platz), gelesen, schluessel);
         var zahl = await vorbereiten();
         var teile = v.dateien.map(function (d) { return Math.ceil(d.length / BW_TEIL); });
         var start = await senden('/bewerbung', {ticket: ticket, zahl: zahl, webseite: form.elements.webseite.value, paket: v.paket, teile: teile});
@@ -406,7 +466,7 @@
     }
   }
 
-  if (typeof module === 'object' && module.exports) module.exports = {bewerbungVerschluesseln: bewerbungVerschluesseln, verschluesseln: verschluesseln, rechnen: rechnen, nullBits: nullBits, datenAus: datenAus, textAus: textAus};
+  if (typeof module === 'object' && module.exports) module.exports = {hatLink: hatLink, LINK: LINK, ADRESSE: ADRESSE, GETRENNT: GETRENNT, bewerbungVerschluesseln: bewerbungVerschluesseln, verschluesseln: verschluesseln, rechnen: rechnen, nullBits: nullBits, datenAus: datenAus, textAus: textAus};
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   }

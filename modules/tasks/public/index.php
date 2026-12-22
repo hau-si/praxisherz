@@ -436,7 +436,7 @@ try {
                             tk_weiter($base . '/bestellung?ansicht=artikel#artikel', $doppelt ? 'artikel-etiketten' : 'artikel-etikett');
                         }
                     }
-                    tk_weiter($base . '/bestellung?ansicht=artikel#artikel', 'artikel');
+                    tk_weiter($base . '/bestellung?ansicht=artikel' . ($id > 0 ? '&a=' . $id : '') . '#artikel', 'artikel');
                 case 'artikel-loeschen':
                     $darf($r['bestellen']);
                     Bestellung::artikelLoeschen($id);

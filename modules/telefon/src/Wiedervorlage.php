@@ -46,6 +46,16 @@ final class Wiedervorlage {
         return (array)($p['woche']['sprech'][$tag] ?? []) !== [];
     }
 
+    /** Ist jetzt Praxiszeit (vom ersten Beginn bis zum letzten Ende der Sprechzeiten, Mittagspause eingeschlossen)? Ohne Paket Mo–Fr 8 bis 18 Uhr. */
+    public static function praxiszeit(?array $p, int $jetzt): bool {
+        $d = date('Y-m-d', $jetzt);
+        if (!self::offen($d, $p)) return false;
+        $zeiten = $p === null ? ['08:00-18:00'] : (array)($p['woche']['sprech'][self::WOCHE[(int)date('N', $jetzt)]] ?? []);
+        foreach ((array)($p['ereignisse'] ?? []) as $e) if (is_array($e) && ($e['art'] ?? '') === 'sonder' && (string)($e['von'] ?? '') <= $d && (string)($e['bis'] ?? '') >= $d) $zeiten = (array)($e['zeiten'] ?? []);
+        $zeiten = array_values(preg_grep('/^\d\d:\d\d-\d\d:\d\d$/D', array_filter($zeiten, 'is_string')) ?: []);
+        return $zeiten !== [] && min(array_map(fn($z) => substr($z, 0, 5), $zeiten)) <= date('H:i', $jetzt) && date('H:i', $jetzt) < max(array_map(fn($z) => substr($z, 6), $zeiten));
+    }
+
     /** n-ter Praxistag nach $ab (höchstens MAX_TAGE weit; findet sich keiner, der Tag danach). */
     public static function naechster(?array $p, string $ab, int $n = 1): string {
         $d = $ab;
@@ -71,7 +81,7 @@ final class Wiedervorlage {
         return self::KURZ[(int)date('N', (int)strtotime($d))] . ', ' . date('d.m.', (int)strtotime($d));
     }
 
-    private static function datumKurz(string $d): string { return self::KURZ[(int)date('N', (int)strtotime($d))] . ' ' . date('d.m.', (int)strtotime($d)); }
+    public static function datumKurz(string $d): string { return self::KURZ[(int)date('N', (int)strtotime($d))] . ' ' . date('d.m.', (int)strtotime($d)); }
 
     /** Text des großen Knopfs: „Morgen wieder vorlegen“ oder „Am Mi, 23.12. wieder vorlegen“. */
     public static function knopfText(string $tag): string {
@@ -125,7 +135,7 @@ final class Wiedervorlage {
     }
 
     /** Ziel als Text: „Anmeldung“, „Anna Beispiel“ oder '' (alle). Unbekannte Ziele werfen. */
-    private static function ziel(\PraxisherzModul $k, string $fuer): string {
+    public static function zielName(\PraxisherzModul $k, string $fuer): string {
         if ($fuer === '') return '';
         if (preg_match('/^p:([0-9]{1,9})$/D', $fuer, $m)) {
             foreach (self::plaetze() as $p) if ($p['id'] === (int)$m[1]) return $p['name'];
@@ -155,28 +165,33 @@ final class Wiedervorlage {
     /** Ist sie heute dran (oder überfällig)? */
     public static function faellig(array $st, ?string $heute = null): bool { return is_array($st['wv'] ?? null) && (string)$st['wv']['tag'] <= ($heute ?? self::heute()); }
 
+    /** Tag einer Wiedervorlage (JJJJ-MM-TT): nach heute, höchstens MAX_TAGE voraus; $heute = heute geht auch. */
+    public static function tagPruefen(string $wann, bool $heute = false): void {
+        $h = self::heute();
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $wann) || !checkdate((int)substr($wann, 5, 2), (int)substr($wann, 8, 2), (int)substr($wann, 0, 4))) throw new \InvalidArgumentException($heute ? 'Bitte einen Tag wählen.' : 'Bitte einen Tag für die Wiedervorlage wählen.');
+        if ($wann < $h || ($wann === $h && !$heute)) throw new \InvalidArgumentException($heute ? 'Bitte heute oder einen späteren Tag wählen.' : 'Die Wiedervorlage muss nach heute liegen.');
+        if ($wann > self::plus($h, self::MAX_TAGE)) throw new \InvalidArgumentException('Höchstens ' . self::MAX_TAGE . ' Tage im Voraus.');
+    }
+
     /**
      * Wiedervorlage setzen. $p: tag (JJJJ-MM-TT) oder wann (= tag) bzw. wann=datum + datum, fuer ('' | p:<platz> | u:<login> | person + person),
-     * notiz. Liefert die Meldung für die Seite.
+     * notiz. $heute = auch heute erlaubt (Aufgabe zum Patienten). Liefert die Meldung für die Seite.
      */
-    public static function setzen(\PraxisherzModul $k, string $id, array $p): string {
+    public static function setzen(\PraxisherzModul $k, string $id, array $p, bool $heute = false): string {
         $wann = (string)($p['wann'] ?? $p['tag'] ?? '');
         if ($wann === 'datum') $wann = (string)($p['datum'] ?? '');
         if (preg_match('/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/D', trim($wann), $m)) $wann = sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]);
-        $h = self::heute();
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $wann) || !checkdate((int)substr($wann, 5, 2), (int)substr($wann, 8, 2), (int)substr($wann, 0, 4))) throw new \InvalidArgumentException('Bitte einen Tag für die Wiedervorlage wählen.');
-        if ($wann <= $h) throw new \InvalidArgumentException('Die Wiedervorlage muss nach heute liegen.');
-        if ($wann > self::plus($h, self::MAX_TAGE)) throw new \InvalidArgumentException('Höchstens ' . self::MAX_TAGE . ' Tage im Voraus.');
+        self::tagPruefen($wann, $heute);
         $fuer = (string)($p['fuer'] ?? '');
         if ($fuer === 'person') $fuer = 'u:' . (string)($p['person'] ?? '');
-        $fuerName = self::ziel($k, $fuer);
+        $fuerName = self::zielName($k, $fuer);
         $notiz = trim((string)preg_replace('/[\x00-\x09\x0b-\x1f\x7f]+/u', ' ', str_replace("\r", '', (string)($p['notiz'] ?? ''))));
         if (mb_strlen($notiz) > self::NOTIZ_MAX) throw new \InvalidArgumentException('Notiz: höchstens ' . self::NOTIZ_MAX . ' Zeichen.');
         $v = Vorgaenge::eins($k, $id);
         if ($v === null || ($v['ort'] ?? '') !== 'offen') throw new \InvalidArgumentException('Nur offene Anliegen lassen sich wieder vorlegen.');
         $wv = ['tag' => $wann, 'fuer' => $fuer, 'fuer_name' => $fuerName, 'von' => $k->benutzer(), 'von_name' => $k->name() ?: $k->benutzer(), 'seit' => time()];
         Vorgaenge::wiedervorlageSetzen($id, $wv);
-        self::wahlMerken($k->benutzer(), $fuer);
+        if (!$heute) self::wahlMerken($k->benutzer(), $fuer);     // die Aufgabe hat ihre eigene Auswahl
         $text = 'Wiedervorlage ' . self::tagText($wann) . ($fuerName !== '' ? ' für ' . $fuerName : '');
         Vorgaenge::kommentieren($k, $id, $text . ($notiz !== '' ? ': ' . $notiz : '.'));
         return $text . '. Bis dahin steht das Anliegen unter „Später“.';

@@ -727,7 +727,8 @@ def test_sms_send(c: dict | None, to: str) -> str:
     return f'Test-SMS an {to} verschickt.'
 
 
-ZEITEN_MAX = 60_000
+ZEITEN_MAX = 450_000                                     # reicht auch für alle erlaubten Schließungen, Praxen und Dienste zusammen (Extremfall knapp 390 000)
+TEXTE_MAX = 60_000
 # Felder des Pakets aus Zeiten::paket (PHP) – gleich halten, sonst wird jedes Paket abgelehnt (Test test_felder_wie_php).
 ZEITEN_FELDER = {'format', 'stand', 'praxis', 'woche', 'ereignisse', 'praxen', 'dienste', 'notdienst', 'notruf', 'feiertage', 'vertreten', 'anfragen'}
 
@@ -762,7 +763,7 @@ def set_texte(config: dict, d: dict) -> None:
         raise Fehler('Texte und Signatur: Aufbau ungültig.')
     if type(d['rueck']) is not int or not 0 <= d['rueck'] <= 30:      # Sekunden „Rückgängig“ nach dem Verschicken
         raise Fehler('Texte und Signatur: Aufbau ungültig.')
-    if len(json.dumps(d, ensure_ascii=False)) > ZEITEN_MAX:
+    if len(json.dumps(d, ensure_ascii=False)) > TEXTE_MAX:
         raise Fehler('Texte und Signatur: zusammen zu lang.')
     config['texte'] = d
 
@@ -1539,6 +1540,7 @@ def view(config: dict, extra: dict | None = None) -> dict:
 # ---- Anfragen ----------------------------------------------------------------------------------------------------
 WARTEND = re.compile(r'^-\d{1,20}-[0-9a-f]{8,32}$')
 MAX_JE_LAUF = 200
+AUFTRAG_MAX = 600_000                                    # Bytes je Auftragsdatei: Öffnungszeiten (ZEITEN_MAX) und Praxislogo (BRIEFKOPF_MAX als Base64) müssen hineinpassen
 
 
 def wartende() -> list[Path]:
@@ -1563,7 +1565,7 @@ def _lesen(pfad: Path, uid: int) -> bytes | None:
     if fd >= 0:
         try:
             info = os.fstat(fd)
-            raw = os.read(fd, 65537) if stat.S_ISREG(info.st_mode) and info.st_size <= 65536 and (uid < 0 or info.st_uid == uid) else None
+            raw = os.read(fd, AUFTRAG_MAX + 1) if stat.S_ISREG(info.st_mode) and info.st_size <= AUFTRAG_MAX and (uid < 0 or info.st_uid == uid) else None
         finally:
             os.close(fd)
     try:

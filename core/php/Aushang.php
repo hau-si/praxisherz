@@ -13,7 +13,7 @@ final class Aushang {
         . "{{vertretung}}\n\n{{hinweis}}\n\nIhr Praxisteam";
     public const PLATZHALTER = ['titel' => 'Bezeichnung, z. B. „Weihnachtsurlaub“', 'zeitraum' => '„vom 23.12.2026 bis 03.01.2027“ (stundenweise mit Uhrzeit)',
         'von' => 'erster Tag', 'bis' => 'letzter Tag', 'wieder_da' => '„Montag, 04.01.2027, ab 08:00 Uhr“', 'grund' => 'Urlaub, Fortbildung …',
-        'vertretung' => 'Vertretungspraxen je Zeitraum (eigene Zeile: als Kästen)', 'hinweis' => 'Hinweis des Eintrags', 'praxis' => 'Name der Praxis'];
+        'vertretung' => 'Vertretungspraxen je Zeitraum (eigene Zeile: als Kästen; der Bereitschaftsdienst an Wochenenden und Feiertagen folgt von selbst)', 'hinweis' => 'Hinweis des Eintrags', 'praxis' => 'Name der Praxis'];
     public const MAX_TAGE = 14;
     private const GRUEN = [0.071, 0.412, 0.365];
     private const DUNKEL = [0.11, 0.17, 0.18];
@@ -115,16 +115,22 @@ final class Aushang {
     }
 
     /**
-     * Aushang als PDF (A4): Kopf mit Praxis, Text der Vorlage („# “ große Überschrift, „## “ Zwischenüberschrift, **fett**), Vertretungen als
-     * Kästen, Notfallkasten unten. $praxis = ['name', 'street', 'city', 'contact'] der Basis.
+     * Aushang als PDF (A4): Kopf mit Praxis, Text der Vorlage („# “ große Überschrift, „## “ Zwischenüberschrift, **fett**), Vertretungen und
+     * Bereitschaftsdienst als Kästen, Notfallkasten unten. Passt es nicht auf eine Seite, wird die Schrift schrittweise kleiner.
+     * $praxis = ['name', 'street', 'city', 'contact'] der Basis.
      */
     public function pdf(array $e, array $praxis): string {
+        foreach ([1.0, 0.9, 0.8, 0.7, 0.6, 0.5] as $k) if (($pdf = $this->setzen($e, $praxis, $k))->seitenzahl() === 1) break;
+        return $pdf->ausgabe('Aushang: ' . Zeiten::titel($e));
+    }
+
+    private function setzen(array $e, array $praxis, float $k): Pdf {
         $gross = $this->einstellungen()['gross'];
         $pdf = new Pdf();
         $rand = 56.0;
         $breite = Pdf::BREITE - 2 * $rand;
-        $groesse = $gross ? 17.0 : 14.0;
-        $unten = 150.0;
+        $groesse = ($gross ? 17.0 : 14.0) * $k;
+        $unten = 150.0 - ($k < 1.0 ? 35.0 : 0.0);
         $y = Pdf::HOEHE - 62;
         $pdf->text($rand, $y, (string)($praxis['name'] ?? ''), 15, true, self::DUNKEL);
         $zeile2 = implode(' · ', array_filter([(string)($praxis['street'] ?? ''), (string)($praxis['city'] ?? ''), (string)($praxis['contact'] ?? '')]));
@@ -135,35 +141,47 @@ final class Aushang {
         $neu = function (float $hoehe) use (&$y, $pdf, $unten): void {
             if ($y - $hoehe < $unten) { $pdf->neueSeite(); $y = Pdf::HOEHE - 70; }
         };
-        foreach (explode("\n", $this->text($e, (string)($praxis['name'] ?? ''))) as $z) {
+        // Überschrift und je Eintrag ein Kasten: Zeile „wann“ (leer = ganzer Zeitraum), Name, Anschrift mit Telefon, Zusatz
+        $kaesten = function (string $titel, array $liste) use (&$y, $neu, $pdf, $rand, $breite, $gross, $k): void {
+            if (!$liste) return;
+            $neu(30 * $k);
+            $pdf->text($rand, $y, $titel, 11 * $k, true, self::GRAU);
+            $y -= 12 * $k;
+            foreach ($liste as [$wann, $p]) {
+                $adresse = implode(', ', array_filter([$p['strasse'], $p['ort']]));
+                $adresse .= $p['telefon'] !== '' ? ($adresse !== '' ? ' · ' : '') . 'Tel. ' . $p['telefon'] : '';
+                $h = (18 + ($wann !== '' ? 14 : 0) + ($gross ? 20 : 17) + ($adresse !== '' ? 15 : 0) + ($p['zusatz'] !== '' ? 14 : 0)) * $k;
+                $neu($h + 8 * $k);
+                $pdf->rechteck($rand, $y - $h, $breite, $h, null, [0.81, 0.88, 0.85], 1.5);
+                $ty = $y - 18 * $k;
+                if ($wann !== '') { $pdf->text($rand + 12, $ty, $wann, 10.5 * $k, true, self::GRUEN); $ty -= 16 * $k; }
+                $pdf->text($rand + 12, $ty, $p['name'], ($gross ? 16 : 14) * $k, true, self::DUNKEL);
+                $ty -= 15 * $k;
+                if ($adresse !== '') { $pdf->text($rand + 12, $ty, $adresse, 11 * $k, false, self::DUNKEL); $ty -= 14 * $k; }
+                if ($p['zusatz'] !== '') $pdf->text($rand + 12, $ty, $p['zusatz'], 10 * $k, false, self::GRAU);
+                $y -= $h + 8 * $k;
+            }
+            $y -= 6 * $k;
+        };
+        // Der Bereitschaftsdienst steht gleich nach den Vertretungen, ohne diese Zeile im Text am Ende.
+        $dienste = array_map(fn($b) => [$b['wann'] . ', ' . $b['zeit'], $b['praxis']], $this->z->bereitschaft($e));
+        $zeilen = explode("\n", $this->text($e, (string)($praxis['name'] ?? '')));
+        if (!in_array('{{vertretung}}', $zeilen, true)) array_push($zeilen, '', '{{dienst}}');
+        foreach ($zeilen as $z) {
             if (trim($z) === '') { $y -= $groesse * 0.7; continue; }
-            if ($z === '{{vertretung}}') {
-                $liste = $this->vertretung($e);
-                if (!$liste) continue;
-                $neu(30);
-                $pdf->text($rand, $y, 'VERTRETUNG', 11, true, self::GRAU);
-                $y -= 12;
-                foreach ($liste as $v) {
-                    foreach ($v['praxen'] as $p) {
-                        $adresse = implode(', ', array_filter([$p['strasse'], $p['ort']])) . ($p['telefon'] !== '' ? ' · Tel. ' . $p['telefon'] : '');
-                        $h = 18 + ($v['wann'] !== '' ? 14 : 0) + ($gross ? 20 : 17) + ($adresse !== '' ? 15 : 0) + ($p['zusatz'] !== '' ? 14 : 0);
-                        $neu($h + 8);
-                        $pdf->rechteck($rand, $y - $h, $breite, $h, null, [0.81, 0.88, 0.85], 1.5);
-                        $ty = $y - 18;
-                        if ($v['wann'] !== '') { $pdf->text($rand + 12, $ty, $v['wann'], 10.5, true, self::GRUEN); $ty -= 16; }
-                        $pdf->text($rand + 12, $ty, $p['name'], $gross ? 16 : 14, true, self::DUNKEL);
-                        $ty -= 15;
-                        if ($adresse !== '') { $pdf->text($rand + 12, $ty, $adresse, 11, false, self::DUNKEL); $ty -= 14; }
-                        if ($p['zusatz'] !== '') $pdf->text($rand + 12, $ty, $p['zusatz'], 10, false, self::GRAU);
-                        $y -= $h + 8;
-                    }
+            if ($z === '{{vertretung}}' || $z === '{{dienst}}') {
+                if ($z === '{{vertretung}}') {
+                    $liste = [];
+                    foreach ($this->vertretung($e) as $v) foreach ($v['praxen'] as $p) $liste[] = [$v['wann'], $p];
+                    $kaesten('VERTRETUNG', $liste);
+                    if ($liste && $dienste) $y -= 8 * $k;
                 }
-                $y -= 6;
+                $kaesten('ÄRZTLICHER BEREITSCHAFTSDIENST', $dienste);
                 continue;
             }
             [$g, $fett, $farbe, $abstand] = match (true) {
-                str_starts_with($z, '# ') => [$gross ? 40.0 : 34.0, true, self::GRUEN, 1.15],
-                str_starts_with($z, '## ') => [$gross ? 22.0 : 19.0, true, self::DUNKEL, 1.25],
+                str_starts_with($z, '# ') => [($gross ? 40.0 : 34.0) * $k, true, self::GRUEN, 1.15],
+                str_starts_with($z, '## ') => [($gross ? 22.0 : 19.0) * $k, true, self::DUNKEL, 1.25],
                 default => [$groesse, false, self::DUNKEL, 1.4],
             };
             foreach (Pdf::umbrechen(self::teile((string)preg_replace('/^#+\s*/', '', $z), $fett), $g, $breite) as $teile) {
@@ -171,12 +189,12 @@ final class Aushang {
                 $pdf->zeile($rand, $y, $teile, $g, $farbe);
                 $y -= $g * $abstand;
             }
-            if ($fett) $y -= 6;
+            if ($fett) $y -= 6 * $k;
         }
         // Notfallkasten unten auf der letzten Seite
         $pdf->rechteck($rand, 56, $breite, 44, null, self::ROT, 2);
         $pdf->zeile($rand + 14, 74, [['Notfall: 112', true], [' · Ärztlicher Bereitschaftsdienst außerhalb der Sprechzeiten: ', false], ['116 117', true]], $gross ? 12.5 : 11.5, self::ROT);
-        return $pdf->ausgabe('Aushang: ' . Zeiten::titel($e));
+        return $pdf;
     }
 
     // ---- Automatischer Druck ----------------------------------------------------------------------------------------
