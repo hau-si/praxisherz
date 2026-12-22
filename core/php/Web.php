@@ -1913,6 +1913,8 @@ final class Web {
             $module = true;
             $meldet = $meldet || $this->modules->wantsHints($id);
         }
+        // Internetadressen, die Module bisher selbst führten, einmal übernehmen – auch wenn niemand die Praxisdaten öffnet
+        try { $netz = new PraxisInternet($this->db); if ($netz->offen()) $netz->uebernehmen($this->ov()->auskunft()); } catch (\Throwable) { /* beim nächsten Mal */ }
         // Morgenübersicht (Wahl des Nutzers 21.12.2026, StartSeite.php): Die Basis zeigt Störungen und wer fehlt, core.js ergänzt die Hinweise der Module
         // aus denselben Abfragen wie für die Zähler der Seitenleiste. Sie ersetzt „Mein Überblick“ und die Liste „Ihre Module“ (steht im Menü).
         $rollen = [];

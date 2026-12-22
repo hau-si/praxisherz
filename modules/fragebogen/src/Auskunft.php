@@ -16,6 +16,7 @@ final class Auskunft {
             ['was' => 'In T2med abgelegte Fragebögen', 'nach' => $e['behalten_tage'] . ' Tagen', 'link' => $hier . '#schutz'],
             ['was' => 'Abgelaufene Einladungen', 'nach' => $e['abgelaufen_tage'] . ' Tagen', 'link' => $hier . '#schutz'],
             ['was' => 'Verlauf der Scores', 'nach' => $s['verlauf_tage'] . ' Tagen', 'link' => $hier . '#scores'],
+            ['was' => 'Gemerkte Angaben für die Scores', 'nach' => Mappe::angabenTage() . ' Tagen', 'link' => $hier . '#scores'],
             ['was' => 'Ausgefüllte, noch nicht abgelegte Fragebögen', 'nach' => '', 'link' => ''],
             ['was' => 'Anonyme Bewertungen', 'nach' => '', 'link' => '']],
             'ki' => [['aufgabe' => 'Fragebögen und Scores entwerfen', 'anbieter' => 'wird jedes Mal gewählt', 'modell' => '', 'extern' => null, 'an' => true, 'grund' => 'Ohne Patientendaten; externe Anbieter nur nach Bestätigung.', 'link' => '']], 'mails' => []];

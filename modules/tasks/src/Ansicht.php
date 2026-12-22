@@ -252,7 +252,7 @@ final class Ansicht {
 
         // Aufgaben von Personen, die heute fehlen (nur Name, nie der Grund); übernommen = steht darunter bei den eigenen Aufgaben
         foreach (Uebernahme::offen(Uebernahme::$personen) as $login => $p) {
-            $o .= '<section class="card tk-uebernahme" id="uebernehmen"><h2>' . tk_h($p['name']) . ' fehlt heute ' . self::tag(count($p['aufgaben']) . ' offen', 'warn') . '</h2>' . self::form('uebernehmen', [])
+            $o .= '<section class="card tk-uebernahme" id="' . tk_h(Uebernahme::anker((string)$login)) . '"><h2>' . tk_h($p['name']) . ' fehlt heute ' . self::tag(count($p['aufgaben']) . ' offen', 'warn') . '</h2>' . self::form('uebernehmen', [])
                 . '<ul class="tk-uliste">';
             foreach ($p['aufgaben'] as $a) $o .= '<li><label class="check"><input type="checkbox" name="aufgaben[]" value="' . (int)$a['id'] . '" checked> <span>' . tk_h($a['titel']) . ' <small class="muted">' . tk_h(self::zielText($a, $plaetze, $funktionen)) . '</small></span></label></li>';
             $o .= '</ul><p class="actions"><button class="primary">Für heute übernehmen</button></p></form></section>';
@@ -1708,13 +1708,13 @@ final class Ansicht {
             $out[] = ['titel' => 'Arbeitsplatz für heute wählen', 'text' => 'Dann erscheinen die Aufgaben des Arbeitsplatzes.', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => 1, 'link' => self::u('/')];
         }
         if ($stand['gesamt'] > 0) {
-            $out[] = ['titel' => $stand['offen'] === 0 ? 'Meine Aufgaben' : ($stand['offen'] === 1 ? '1 Aufgabe' : $stand['offen'] . ' Aufgaben'), 'text' => ($pv['platz'] > 0 ? ($plaetze[$pv['platz']] ?? '') . ' · ' : '') . ($stand['gesamt'] - $stand['offen']) . ' von ' . $stand['gesamt'] . ' erledigt',
+            $out[] = ['titel' => $stand['offen'] === 0 ? 'Meine Aufgaben' : ($stand['offen'] === 1 ? '1 Aufgabe zu erledigen' : $stand['offen'] . ' Aufgaben zu erledigen'), 'text' => ($pv['platz'] > 0 ? ($plaetze[$pv['platz']] ?? '') . ' · ' : '') . ($stand['gesamt'] - $stand['offen']) . ' von ' . $stand['gesamt'] . ' erledigt',
                 'marke' => $stand['offen'] > 0 ? $stand['offen'] . ' offen' : 'erledigt', 'stufe' => $stand['offen'] > 0 ? 'warn' : 'ok', 'zahl' => $stand['offen'], 'link' => self::u('/')];
         }
         $abl = array_values(array_filter(Ablaeufe::meine($pv['platz'], Aufgaben::funktionenVon(self::$login, $gruppen)), fn($x) => $x['stand']['bereit']));
         if ($abl) {
             [$text] = AblaufAnsicht::standText($abl[0]['stand']);
-            $out[] = ['titel' => count($abl) === 1 ? (string)$abl[0]['ablauf']['titel'] : 'Abläufe', 'text' => count($abl) === 1 ? $text : count($abl) . ' Abläufe warten auf den nächsten Schritt', 'marke' => 'fällig', 'stufe' => 'warn',
+            $out[] = ['titel' => count($abl) === 1 ? 'Ablauf „' . $abl[0]['ablauf']['titel'] . '“' : count($abl) . ' Abläufe fällig', 'text' => count($abl) === 1 ? $text : 'Warten auf den nächsten Schritt', 'marke' => 'fällig', 'stufe' => 'warn',
                 'zahl' => count($abl), 'link' => self::u('/ablaeufe')];
         }
         if (self::$r['listen']) {
@@ -1733,20 +1733,20 @@ final class Ansicht {
         }
         if (self::$r['bestellen'] && ($n = Bestellung::anzahlOffen()) > 0) {
             $l = count(Bestellung::offen());
-            $out[] = ['titel' => 'Bestellliste', 'text' => ($n === 1 ? '1 Artikel' : $n . ' Artikel') . ' bei ' . ($l === 1 ? '1 Lieferant' : $l . ' Lieferanten') . ' gemeldet', 'marke' => 'zu bestellen', 'stufe' => 'warn', 'zahl' => $n,
+            $out[] = ['titel' => $n . ' Artikel zu bestellen', 'text' => 'Bestellliste, bei ' . ($l === 1 ? '1 Lieferant' : $l . ' Lieferanten'), 'marke' => 'zu bestellen', 'stufe' => 'warn', 'zahl' => $n,
                 'link' => self::u('/bestellung', ['ansicht' => 'liste'])];
         }
         if (self::$r['vorrat']) {
             $z = Vorrat::zaehlung();
             $bald = $z['offen'] - $z['abgelaufen'];
-            if ($z['abgelaufen'] > 0) $out[] = ['titel' => 'Vorrat', 'text' => ($z['abgelaufen'] === 1 ? '1 Artikel ist' : $z['abgelaufen'] . ' Artikel sind') . ' abgelaufen' . ($bald > 0 ? ', ' . $bald . ' nachbestellen' : ''), 'marke' => 'abgelaufen', 'stufe' => 'err',
+            if ($z['abgelaufen'] > 0) $out[] = ['titel' => $z['abgelaufen'] . ' Artikel im Vorrat abgelaufen', 'text' => $bald > 0 ? ($bald === 1 ? '1 weiterer läuft' : $bald . ' weitere laufen') . ' bald ab' : 'Bitte ersetzen', 'marke' => 'abgelaufen', 'stufe' => 'err',
                 'zahl' => $z['offen'], 'link' => self::u('/vorrat')];
-            elseif ($bald > 0) $out[] = ['titel' => 'Vorrat', 'text' => ($bald === 1 ? '1 Artikel läuft' : $bald . ' Artikel laufen') . ' bald ab', 'marke' => 'nachbestellen', 'stufe' => 'warn', 'zahl' => $bald, 'link' => self::u('/vorrat')];
+            elseif ($bald > 0) $out[] = ['titel' => $bald === 1 ? '1 Artikel im Vorrat läuft bald ab' : $bald . ' Artikel im Vorrat laufen bald ab', 'text' => 'Bitte nachbestellen', 'marke' => 'nachbestellen', 'stufe' => 'warn', 'zahl' => $bald, 'link' => self::u('/vorrat')];
         }
         if (self::$r['geraete']) {
             $z = Geraete::zaehlung();
-            if ($z['ueberfaellig'] > 0) $out[] = ['titel' => 'Gerätebuch', 'text' => 'Wartung überfällig bei ' . $z['ueberfaellig'] . ($z['ueberfaellig'] === 1 ? ' Gerät' : ' Geräten'), 'marke' => 'überfällig', 'stufe' => 'err', 'zahl' => $z['ueberfaellig'], 'link' => self::u('/geraete')];
-            elseif ($z['bald'] > 0) $out[] = ['titel' => 'Gerätebuch', 'text' => 'Wartung in den nächsten ' . Geraete::BALD_TAGE . ' Tagen bei ' . $z['bald'] . ($z['bald'] === 1 ? ' Gerät' : ' Geräten'), 'marke' => 'bald fällig', 'stufe' => 'warn', 'zahl' => 0, 'link' => self::u('/geraete')];
+            if ($z['ueberfaellig'] > 0) $out[] = ['titel' => 'Wartung bei ' . $z['ueberfaellig'] . ($z['ueberfaellig'] === 1 ? ' Gerät' : ' Geräten') . ' überfällig', 'text' => 'Im Gerätebuch steht, welche', 'marke' => 'überfällig', 'stufe' => 'err', 'zahl' => $z['ueberfaellig'], 'link' => self::u('/geraete')];
+            elseif ($z['bald'] > 0) $out[] = ['titel' => 'Wartung bei ' . $z['bald'] . ($z['bald'] === 1 ? ' Gerät' : ' Geräten') . ' bald fällig', 'text' => 'In den nächsten ' . Geraete::BALD_TAGE . ' Tagen, siehe Gerätebuch', 'marke' => 'bald fällig', 'stufe' => 'warn', 'zahl' => 0, 'link' => self::u('/geraete')];
         }
         return $out;
     }

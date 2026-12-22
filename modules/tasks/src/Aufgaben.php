@@ -9,6 +9,17 @@ use InvalidArgumentException;
  * Aufgaben enthalten keine Patientendaten; gespeichert wird nur, wer wann abgehakt hat.
  */
 final class Aufgaben {
+    /** Löschfristen (Haken install/update): Haken samt Messwerten nach so vielen Jahren zu 366 Tagen, Arbeitsplatzwahl je Tag nach so vielen Tagen. */
+    public const ERLEDIGT_JAHRE = 3;
+    public const WAHL_TAGE = 400;
+
+    /** Alte Haken, Messwerte und Tageswahlen entfernen (Datensparsamkeit; Gerätebuch und Wartungen bleiben). */
+    public static function aufraeumen(?int $jetzt = null): void {
+        $jetzt ??= time();
+        self::pdo()->prepare('DELETE FROM erledigt WHERE zeit < ?')->execute([$jetzt - self::ERLEDIGT_JAHRE * 366 * 86400]);
+        self::pdo()->prepare('DELETE FROM wahl WHERE datum < ?')->execute([date('Y-m-d', $jetzt - self::WAHL_TAGE * 86400)]);
+    }
+
     public const INTERVALLE = ['tag' => 'täglich', 'woche' => 'wöchentlich', 'monat' => 'monatlich', 'quartal' => 'quartalsweise', 'halbjahr' => 'halbjährlich', 'jahr' => 'jährlich', 'tage' => 'alle … Tage', 'einmal' => 'einmalig'];
     /** Erledigte einmalige Aufgaben verschwinden nach so vielen Tagen aus den Listen (der Verlauf bleibt). */
     public const EINMAL_TAGE = 7;

@@ -8,9 +8,7 @@ $haken = (string)($argv[1] ?? '');
 try {
     if ($haken === 'install' || $haken === 'update') {
         Speicher::pdo();
-        // Abhak-Einträge und Tageswahlen nach drei Jahren entfernen (Datensparsamkeit; Wartungen im Gerätebuch bleiben).
-        Speicher::pdo()->prepare('DELETE FROM erledigt WHERE zeit < ?')->execute([time() - 3 * 366 * 86400]);
-        Speicher::pdo()->prepare('DELETE FROM wahl WHERE datum < ?')->execute([date('Y-m-d', time() - 400 * 86400)]);
+        PraxisherzTasks\Aufgaben::aufraeumen();
         echo "Aufgaben bereit.\n";
         exit(0);
     }

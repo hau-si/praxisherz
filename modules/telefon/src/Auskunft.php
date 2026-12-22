@@ -11,21 +11,23 @@ final class Auskunft {
     public static function sammeln(): array {
         $hier = '/telefon/einstellungen';
         $e = Ki::laden();
-        $z = Ki::zustand();
+        $k = tf_modul();
+        $z = Ki::zustand($k);
         $ki = [];
         foreach (Ki::AUFGABEN as $aufgabe => $titel) {
             $a = $z['anbieter'][$aufgabe];
-            $feld = $aufgabe === 'umwandeln' ? 'modell_ton' : 'modell_text';
-            $ki[] = ['aufgabe' => $titel, 'anbieter' => $a['name'] ?? '', 'modell' => $a ? (string)($e[$feld] ?: ($a[$feld] ?? '')) : '', 'extern' => $a['extern'] ?? null,
-                'an' => $z[$aufgabe], 'grund' => $e[$aufgabe] !== '' && !$z[$aufgabe] ? $z['grund'] : '', 'link' => $hier . '?b=ki'];
+            // Gleiche Wahl wie beim Senden (Ki::zusammenfassen, umwandeln, vorschlagen)
+            $modell = match ($aufgabe) { 'umwandeln' => [$e['modell_ton'], 'ton'], 'zusammen' => [$e['modell_text'], 'kurz'], default => ['', 'kurz'] };
+            $ki[] = ['aufgabe' => $titel, 'anbieter' => $a['name'] ?? '', 'modell' => $a ? Ki::modellWirksam($k, $e[$aufgabe], ...$modell) : '', 'extern' => $a['extern'] ?? null,
+                'an' => $z[$aufgabe], 'grund' => $z['gruende'][$aufgabe], 'link' => $hier . '?b=ki'];
         }
         if (Anlage::whisperBereit()) $ki[] = ['aufgabe' => 'Sprache in Text (Whisper)', 'anbieter' => 'Dieser Server', 'modell' => '', 'extern' => false, 'an' => true, 'grund' => '', 'link' => ''];
         $l = Live::laden();
-        $k = tf_modul();
         $grund = $l['an'] ? Live::grund($k) : '';
         $extern = $l['an'] ? Live::externe($l, $k) : [];
         $namen = $l['an'] ? array_map(static fn($id) => (string)(($k->kiAnbieterMit($id) ?? [])['name'] ?? ''), array_filter([$l['anbieter'], $l['anbieter_ton']])) : [];
-        $ki[] = ['aufgabe' => 'Gespräch mit der KI am Telefon', 'anbieter' => implode(', ', array_unique(array_filter(array_merge($namen, array_values($extern))))), 'modell' => '', 'extern' => $l['an'] ? $extern !== [] : null,
+        $modelle = $l['an'] ? array_unique(array_filter([Ki::modellWirksam($k, $l['anbieter'], $l['modell'], 'gespraech'), Ki::modellWirksam($k, $l['anbieter_ton'], $l['modell_ton'], 'ton')])) : [];
+        $ki[] = ['aufgabe' => 'Gespräch mit der KI am Telefon', 'anbieter' => implode(', ', array_unique(array_filter(array_merge($namen, array_values($extern))))), 'modell' => implode(', ', $modelle), 'extern' => $l['an'] ? $extern !== [] : null,
             'an' => $l['an'] && $grund === '', 'grund' => $grund, 'link' => $hier . '?b=ki'];
         // Werte wie ERLEDIGT_TAGE, TON_TAGE, WAHLPROTOKOLL_TAGE in lib/anlage.py und AUFBEWAHREN in lib/telefon-ereignisse (Test tests/test_auskunft.py)
         return ['fristen' => [

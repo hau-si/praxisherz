@@ -118,6 +118,8 @@ function test_morgenuebersicht_stoerungen(): void {
     $bk = new Backup($env->db, $env->modules);
     $mfa = (new StartSeite($env->db, 'carla', false, ['bon' => 'Bon1'], $pr, $c, $bk, $sys))->stoerungen();
     check(array_column($mfa, 'titel') === ['Bondrucker'] && $mfa[0]['link'] === '', 'Mitarbeiter: nur der eigene Druckerausfall: ' . json_encode($mfa));
+    $h = (new StartSeite($env->db, 'carla', false, [], null, $c, $bk, $sys))->html(false);
+    check(str_contains($h, 'data-laeuft=""') && !str_contains($h, 'Server') && !str_contains($h, 'heiß'), 'Mitarbeiter: gestörter Server fehlt in „… laufen“, ohne Einzelheiten');
     $adm = new StartSeite($env->db, 'anna', true, ['bon' => 'Bon1'], $pr, $c, $bk, $sys);
     $t = array_column($adm->stoerungen(), 'link', 'titel');
     check(($t['Bondrucker'] ?? '') === '/verwaltung/drucker' && isset($t['Drucker Alt']) && ($t['Server ist zu heiß'] ?? '') === '/verwaltung/server?bereich=zustand' && ($t['Letzte Sicherung fehlgeschlagen'] ?? '') === '/verwaltung/sicherung', 'Admin: ' . json_encode($t, JSON_UNESCAPED_UNICODE));

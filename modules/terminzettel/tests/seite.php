@@ -122,6 +122,12 @@ Seite::speichern(['kopf_praxis' => true] + $v);
 check(Seite::werte(['name' => 'Praxis Neu'] + $praxis)['name_text'] === 'Praxis Neu', 'neuer Praxisname wirkt sofort');
 Seite::speichern(['kopf_praxis' => false, 'name_text' => 'Eigener Kopf'] + $v);
 check(Seite::werte($praxis)['name_text'] === 'Eigener Kopf', 'eigener Kopf bleibt');
+// Felder gesperrt, solange der Kopf aus den Praxisdaten kommt; ohne Praxisname in der Basis bleiben sie frei
+file_put_contents("$dir/basis.json", json_encode(['praxis' => $praxis]));
+$feld = static function (bool $an) use ($v): string { preg_match_all('/<(?:input|textarea) id="f-(?:name|address)_text"[^>]*>/', Ansicht::seite('/terminzettel', ['kopf_praxis' => $an] + $v, 'tok', 'Bon-1', null, null, 'server'), $m); return implode('', $m[0]); };
+check(substr_count($feld(true), ' readonly') === 2 && !str_contains($feld(false), 'readonly') && substr_count($feld(false), 'data-praxis="') === 2, 'Felder gesperrt: ' . $feld(true));
+file_put_contents("$dir/basis.json", '{}');
+check(!str_contains($feld(true), 'readonly') && !str_contains($feld(true), 'data-praxis'), 'ohne Praxisname nichts gesperrt');
 Seite::speichern($v);
 check(!Seite::logoVorhanden() && json_decode((string)file_get_contents("$dir/layout.json"), true)['logo']['enabled'] === false, 'Logo entfernen');
 

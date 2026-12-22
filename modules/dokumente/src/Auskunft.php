@@ -13,7 +13,7 @@ final class Auskunft {
         $tage = static fn(string $w): string => (int)$w > 0 ? ((int)$w === 1 ? '1 Tag' : (int)$w . ' Tagen') : '';
         $z = Ki::zustand();
         $a = $z['anbieter'];
-        $ki = ['anbieter' => $a['name'] ?? '', 'modell' => $a ? Ki::modell($a, (string)Ki::laden()['modell']) : '', 'extern' => $a['extern'] ?? null, 'an' => $z['an'], 'grund' => $z['grund']];
+        $ki = ['anbieter' => $a['name'] ?? '', 'modell' => $a ? (Ki::modell($a, (string)Ki::laden()['modell']) ?: (string)($a['modell'] ?? '')) : '', 'extern' => $a['extern'] ?? null, 'an' => $z['an'], 'grund' => $z['grund']];
         $aus = Speicher::wert('mail_sortieren', 'vorschlag') === 'aus';
         return ['fristen' => [
             ['was' => 'Erledigte Dokumente', 'nach' => $tage(Speicher::wert('aufbewahren')), 'link' => $hier . '#ablauf'],
@@ -21,6 +21,8 @@ final class Auskunft {
             ['was' => 'Gesendete und fehlgeschlagene Faxe', 'nach' => $tage(Speicher::wert('fax_tage')), 'link' => $hier . '#fax'],
             ['was' => 'Nie gesendete Entwürfe im Ausgang', 'nach' => $tage((string)Faxen::ENTWURF_TAGE), 'link' => ''],
             ['was' => 'E-Mails: Werbung und Spam (dann Papierkorb)', 'nach' => $tage(Speicher::wert('mail_werbung_tage', '30')), 'link' => $hier . '#emails'],
+            ['was' => 'Anhänge von E-Mail-Anliegen, die niemand übernimmt', 'nach' => $tage((string)Anliegen::HALTEN_TAGE), 'link' => ''],
+            ['was' => 'Merkmale für den Spamfilter (nur Prüfwerte)', 'nach' => $tage((string)Spamfilter::HALTEN_TAGE), 'link' => ''],
             ['was' => 'Übrige E-Mails im Archiv', 'nach' => '', 'link' => '']],
             'ki' => [['aufgabe' => 'Briefe und Befunde erkennen und zusammenfassen', 'link' => $hier . '#ki'] + $ki,
                 ['aufgabe' => 'E-Mails einsortieren', 'link' => $hier . '#emails'] + ($aus ? ['anbieter' => '', 'modell' => '', 'extern' => null, 'an' => false, 'grund' => ''] : $ki)],

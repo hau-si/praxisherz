@@ -188,7 +188,7 @@ db($dir)->exec("UPDATE lesepflicht SET gelesen = 0, frist = '2099-12-31' WHERE l
 $n = $offen('ben');
 check($n > 0, 'Vorbereitung: Ben hat etwas zu lesen');
 $h = $hin('ben', 'lesen');
-check(count($h) === 1 && $h[0] === ['titel' => $n === 1 ? '1 Dokument zu lesen' : "$n Dokumente zu lesen", 'text' => 'Zur Kenntnisnahme vorgelegt', 'marke' => 'lesen', 'stufe' => 'warn', 'zahl' => $n, 'link' => '/qm/#mappe'],
+check(count($h) === 1 && $h[0] === ['titel' => $n === 1 ? '1 QM-Dokument zu lesen' : "$n QM-Dokumente zu lesen", 'text' => 'Zur Kenntnisnahme vorgelegt', 'marke' => 'lesen', 'stufe' => 'warn', 'zahl' => $n, 'link' => '/qm/#mappe'],
     'Hinweis „zu lesen“: ' . json_encode($h, JSON_UNESCAPED_UNICODE));
 db($dir)->exec("UPDATE lesepflicht SET frist = '2020-01-01' WHERE login = 'ben'");
 $h = $hin('ben', 'lesen');

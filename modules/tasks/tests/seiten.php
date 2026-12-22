@@ -183,11 +183,11 @@ check(str_contains($o, '#ORT=/tasks/geraete?geraet=1&reiter=wartungen&ok=wartung
 $o = aufruf($dir, '/tasks/verlauf', 'anna', 'abhaken');
 check(str_contains($o, 'Kühlschrank-Temperatur') && str_contains($o, 'Anna Muster') && str_contains($o, 'ohne Befund') && str_contains($o, 'Sterilisator'), 'Verlauf');
 $h = hinweise(aufruf($dir, '/tasks/hinweise', 'anna', 'abhaken'));
-check(count($h) === 2 && $h[0] === ['titel' => '1 Aufgabe', 'text' => 'Labor · 1 von 2 erledigt', 'marke' => '1 offen', 'stufe' => 'warn', 'zahl' => 1, 'link' => '/tasks/']
-    && $h[1] === ['titel' => 'Grippeimpfstoff bestellen', 'text' => 'Schritt 1 von 6: Impfdosen ab 60 Jahren in diesem Jahr', 'marke' => 'fällig', 'stufe' => 'warn', 'zahl' => 1, 'link' => '/tasks/ablaeufe'], 'Hinweise Anna (mit mitgeliefertem Ablauf, Funktion Impfmanagement): ' . json_encode($h, JSON_UNESCAPED_UNICODE));
+check(count($h) === 2 && $h[0] === ['titel' => '1 Aufgabe zu erledigen', 'text' => 'Labor · 1 von 2 erledigt', 'marke' => '1 offen', 'stufe' => 'warn', 'zahl' => 1, 'link' => '/tasks/']
+    && $h[1] === ['titel' => 'Ablauf „Grippeimpfstoff bestellen“', 'text' => 'Schritt 1 von 6: Impfdosen ab 60 Jahren in diesem Jahr', 'marke' => 'fällig', 'stufe' => 'warn', 'zahl' => 1, 'link' => '/tasks/ablaeufe'], 'Hinweise Anna (mit mitgeliefertem Ablauf, Funktion Impfmanagement): ' . json_encode($h, JSON_UNESCAPED_UNICODE));
 db($dir)->exec("UPDATE geraete SET naechste = '$alt'");
 $h = hinweise(aufruf($dir, '/tasks/hinweise', 'ben', 'abhaken,geraete'));
-check(count($h) === 2 && $h[1]['stufe'] === 'err' && $h[1]['zahl'] === 1 && $h[1]['link'] === '/tasks/geraete' && str_contains($h[1]['text'], '1 Gerät'), 'Hinweise Ben mit Gerät: ' . json_encode($h, JSON_UNESCAPED_UNICODE));
+check(count($h) === 2 && $h[1]['stufe'] === 'err' && $h[1]['zahl'] === 1 && $h[1]['link'] === '/tasks/geraete' && $h[1]['titel'] === 'Wartung bei 1 Gerät überfällig', 'Hinweise Ben mit Gerät: ' . json_encode($h, JSON_UNESCAPED_UNICODE));
 $h = hinweise(aufruf($dir, '/tasks/hinweise', 'erika', '', 'admin'));
 check($h[0]['titel'] === 'Arbeitsplatz für heute wählen', 'Hinweis ohne Arbeitsplatz');
 check(str_contains(aufruf($dir, '/tasks/hinweise', 'anna', ''), '#CODE=403') && str_contains(aufruf($dir, '/tasks/hinweise', 'anna', 'abhaken', 'mitarbeiter', $post([])), '#CODE=405'), 'Hinweise nur mit Zugang und nur lesend');
@@ -374,8 +374,8 @@ check(!str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'ab
 db($dir)->exec("DELETE FROM artikel WHERE name LIKE 'Spatel%'");
 check(str_contains(aufruf($dir, '/tasks/bestellung/etiketten?artikel=2', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, ['HTTP_HOST' => 'böse"host']), '#CODE=400'), 'fremder Servername nicht im QR-Code');
 check(substr_count(aufruf($dir, '/tasks/bestellung/etiketten?artikel=2', 'ben', 'abhaken,bestellen'), 'class="tk-etikett"') === 1, 'ein einzelnes Etikett');
-$h = array_values(array_filter(hinweise(aufruf($dir, '/tasks/hinweise', 'ben', 'abhaken,bestellen')), fn($x) => $x['titel'] === 'Bestellliste'));
-check(count($h) === 1 && $h[0]['zahl'] === 1 && !array_filter(hinweise(aufruf($dir, '/tasks/hinweise', 'anna', 'abhaken')), fn($x) => $x['titel'] === 'Bestellliste'), 'Hinweis nur für Bestellende');
+$h = array_values(array_filter(hinweise(aufruf($dir, '/tasks/hinweise', 'ben', 'abhaken,bestellen')), fn($x) => $x['titel'] === '1 Artikel zu bestellen'));
+check(count($h) === 1 && $h[0]['zahl'] === 1 && !array_filter(hinweise(aufruf($dir, '/tasks/hinweise', 'anna', 'abhaken')), fn($x) => str_contains($x['titel'], 'zu bestellen')), 'Hinweis nur für Bestellende');
 $o = aufruf($dir, '/tasks/bestellung?ansicht=liste', 'ben', 'abhaken,bestellen', 'mitarbeiter', $post(['aktion' => 'bestellt', 'lieferant' => '1']));
 check(str_contains($o, 'ok=bestellt') && str_contains(aufruf($dir, '/tasks/bestellung?ansicht=bestellt', 'ben', 'abhaken,bestellen'), 'Wieder auf die Bestellliste'), 'als bestellt abgehakt');
 $o = aufruf($dir, '/tasks/bestellung?artikel=1', 'anna', 'abhaken');
@@ -420,9 +420,9 @@ check(str_contains($o, 'Vorrat<span class="zaehler">2</span>'), 'Zähler in der 
 $o = aufruf($dir, '/tasks/', 'ben', 'abhaken,vorrat');
 check(str_contains($o, 'Vorrat: nachbestellen') && str_contains($o, 'abgelaufen am ') && substr_count($o, 'value="vorrat-nachbestellen"') === 2, 'Aufgabe „Nachbestellen“ auf der Startseite');
 check(!str_contains(aufruf($dir, '/tasks/', 'anna', 'abhaken'), 'Vorrat: nachbestellen'), 'ohne Recht keine Aufgabe');
-$h = array_values(array_filter(hinweise(aufruf($dir, '/tasks/hinweise', 'ben', 'abhaken,vorrat')), fn($x) => $x['titel'] === 'Vorrat'));
-check(count($h) === 1 && $h[0]['stufe'] === 'err' && $h[0]['zahl'] === 2 && $h[0]['link'] === '/tasks/vorrat' && str_contains($h[0]['text'], '1 Artikel ist abgelaufen, 1 nachbestellen'), 'Hinweis Vorrat: ' . json_encode($h));
-check(!array_filter(hinweise(aufruf($dir, '/tasks/hinweise', 'anna', 'abhaken')), fn($x) => $x['titel'] === 'Vorrat'), 'Hinweis nur mit Recht');
+$h = array_values(array_filter(hinweise(aufruf($dir, '/tasks/hinweise', 'ben', 'abhaken,vorrat')), fn($x) => $x['titel'] === '1 Artikel im Vorrat abgelaufen'));
+check(count($h) === 1 && $h[0]['stufe'] === 'err' && $h[0]['zahl'] === 2 && $h[0]['link'] === '/tasks/vorrat' && str_contains($h[0]['text'], '1 weiterer läuft bald ab'), 'Hinweis Vorrat: ' . json_encode($h));
+check(!array_filter(hinweise(aufruf($dir, '/tasks/hinweise', 'anna', 'abhaken')), fn($x) => str_contains($x['titel'], 'Vorrat')), 'Hinweis nur mit Recht');
 // Nachbestellen darf jede: der verknüpfte Artikel kommt auf die Bestellliste
 $o = aufruf($dir, '/tasks/vorrat?ort=1', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'vorrat-nachbestellen', 'id' => '1']));
 check(str_contains($o, 'ok=vorrat-liste') && (int)db($dir)->query('SELECT menge FROM bestellungen WHERE artikel = 2 AND bestellt = 0')->fetchColumn() === 5, 'Nachbestellen setzt auf die Bestellliste: ' . substr($o, -80));
@@ -648,13 +648,30 @@ $kopf3 = static fn(bool $weg): array => ['PRAXISHERZ_PERSONEN' => rawurlencode(j
 $frage = static fn(string $wer, bool $weg): array => $voll(aufruf($dir, '/tasks/hinweise', $wer, 'abhaken', 'mitarbeiter', null, $kopf3($weg)));
 check(!isset($frage('ben', false)['uebernehmen']), 'niemand fehlt: nichts zu übernehmen');
 $u = $frage('ben', true)['uebernehmen'] ?? [];
-check(count($u) === 1 && $u[0]['login'] === 'anna' && $u[0]['zahl'] >= 1 && $u[0]['link'] === '/tasks/#uebernehmen' && !str_contains(json_encode($u), 'Charge'), 'offene Aufgaben von Anna nur als Zahl: ' . json_encode($u, JSON_UNESCAPED_UNICODE));
+check(count($u) === 1 && $u[0]['login'] === 'anna' && $u[0]['zahl'] >= 1 && $u[0]['link'] === '/tasks/#uebernehmen-anna' && !str_contains(json_encode($u), 'Charge'), 'offene Aufgaben von Anna nur als Zahl: ' . json_encode($u, JSON_UNESCAPED_UNICODE));
 $o = aufruf($dir, '/tasks/', 'ben', 'abhaken', 'mitarbeiter', null, $kopf3(true));
-check(str_contains($o, 'id="uebernehmen"') && str_contains($o, 'Anna Muster fehlt heute') && str_contains($o, 'Charge freigeben'), 'Karte zum Übernehmen');
+check(str_contains($o, 'id="uebernehmen-anna"') && str_contains($o, 'Anna Muster fehlt heute') && str_contains($o, 'Charge freigeben'), 'Karte zum Übernehmen');
 $o = aufruf($dir, '/tasks/', 'ben', 'abhaken', 'mitarbeiter', $post(['aktion' => 'uebernehmen', 'aufgaben' => [(string)$aid, '99999']]), $kopf3(true));
 check(str_contains($o, 'ok=uebernommen') && $pdo->query('SELECT login FROM uebernahme')->fetchAll(PDO::FETCH_COLUMN) === ['ben'], 'nur wirklich Offenes übernommen');
 $o = aufruf($dir, '/tasks/', 'ben', 'abhaken', 'mitarbeiter', null, $kopf3(true));
-check(str_contains($o, 'Charge freigeben') && !str_contains(explode('</form>', explode('id="uebernehmen"', $o)[1] ?? '')[0], 'Charge freigeben'), 'steht jetzt bei den eigenen Aufgaben');
+check(str_contains($o, 'Charge freigeben') && !str_contains(explode('</form>', explode('id="uebernehmen-anna"', $o)[1] ?? '')[0], 'Charge freigeben'), 'steht jetzt bei den eigenen Aufgaben');
 $o = aufruf($dir, '/tasks/', 'ben', 'abhaken', 'mitarbeiter', $post(['aktion' => 'uebernehmen', 'aufgaben' => [(string)$aid]]), $kopf3(true));
 check(str_contains($o, 'ok=uebernommen-nichts'), 'zweimal geht nicht');
+// Fehlt danach auch Ben, geht die übernommene Aufgabe an Carla weiter; je abwesender Person ein eigenes Sprungziel
+$beide = ['PRAXISHERZ_PERSONEN' => rawurlencode(json_encode(array_map(fn($p) => in_array($p['l'], ['anna', 'ben'], true) ? $p + ['x' => true] : $p, PERSONEN)))];
+$u = $voll(aufruf($dir, '/tasks/hinweise', 'carla', 'abhaken', 'mitarbeiter', null, $beide))['uebernehmen'] ?? [];
+check(in_array('/tasks/#uebernehmen-ben', array_column($u, 'link'), true) && count(array_unique(array_column($u, 'link'))) === count($u), 'eigener Link je Person: ' . json_encode($u));
+$o = aufruf($dir, '/tasks/', 'carla', 'abhaken', 'mitarbeiter', $post(['aktion' => 'uebernehmen', 'aufgaben' => [(string)$aid]]), $beide);
+check(str_contains($o, 'ok=uebernommen') && !str_contains($o, 'uebernommen-nichts') && $pdo->query('SELECT login FROM uebernahme WHERE aufgabe = ' . $aid)->fetchAll(PDO::FETCH_COLUMN) === ['carla'], 'erneut übernommen');
+// Fristen der Übersicht = Fristen des Hakens
+$php = static function (string $datei, string $arg = '') use ($dir): string {
+    putenv("PRAXISHERZ_DATEN=$dir/daten"); putenv('PRAXISHERZ_SUITE_HILFE=' . dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php');
+    return (string)shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/lib/' . $datei) . ' ' . $arg);
+};
+$a = array_column(json_decode($php('ueberblick.php'), true)['auskunft']['fristen'] ?? [], 'nach', 'was');
+check(str_starts_with($a['Abgehakte Aufgaben und Messwerte'], '3 Jahren') && str_starts_with($a['Arbeitsplatzwahl je Tag'], '400 Tagen') && $a['Gerätebuch mit Wartungen und Dokumenten'] === '', 'Löschfristen: ' . json_encode($a, JSON_UNESCAPED_UNICODE));
+$pdo->prepare("INSERT INTO erledigt (aufgabe, periode, login, name, kuerzel, zeit) VALUES (?, ?, ?, ?, '', ?), (?, ?, ?, ?, '', ?)")->execute([$aid, 'alt', 'ben', 'Ben', time() - 1099 * 86400, $aid, 'neu', 'ben', 'Ben', time() - 1097 * 86400]);
+$pdo->prepare('INSERT INTO wahl (login, datum, platz) VALUES (?, ?, 1), (?, ?, 1)')->execute(['ben', date('Y-m-d', time() - 402 * 86400), 'ben', date('Y-m-d', time() - 398 * 86400)]);
+check(str_contains($php('haken.php', 'update'), 'bereit'), 'Haken update');
+check($pdo->query("SELECT periode FROM erledigt WHERE periode IN ('alt', 'neu')")->fetchAll(PDO::FETCH_COLUMN) === ['neu'] && (int)$pdo->query("SELECT COUNT(*) FROM wahl WHERE datum < '" . date('Y-m-d', time() - 300 * 86400) . "'")->fetchColumn() === 1, 'Haken löscht nach genau diesen Fristen');
 echo "tasks seiten: in Ordnung\n";

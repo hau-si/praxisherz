@@ -14,6 +14,8 @@ final class PraxisInternet {
         'datenschutz' => ['Datenschutzerklärung', 'https://praxis-beispiel.example.org/datenschutz/'], 'termin' => ['Terminbuchung', 'https://termine.example.org/praxis-beispiel']];
     public const MAX = 300;
     private const SCHLUESSEL = 'praxis.internet';
+    /** JSON-Liste der Module, deren Einträge übernommen sind, oder „fertig“ */
+    private const UEBERNAHME = 'praxis.internet.uebernahme';
 
     public function __construct(private Database $db) {}
 
@@ -40,24 +42,44 @@ final class PraxisInternet {
             if (!self::gueltig($v)) throw new Problem($name . ': bitte eine Adresse mit https:// eintragen (höchstens ' . self::MAX . ' Zeichen).', 422);
             $out[$k] = $v;
         }
-        $this->db->store(self::SCHLUESSEL, json_encode($out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+        $this->ablegen($out);
+        $this->db->store(self::UEBERNAHME, 'fertig');   // ab jetzt gilt, was hier steht
+    }
+
+    /** Ist die einmalige Übernahme noch offen (Praxisdaten → Internet wurde noch nie gespeichert)? */
+    public function offen(): bool { return $this->db->setting(self::SCHLUESSEL) === null || $this->uebernommen() !== null; }
+
+    /** Module, deren Einträge schon übernommen sind; null = es wird nichts mehr übernommen. @return ?list<string> */
+    private function uebernommen(): ?array {
+        $d = json_decode((string)$this->db->setting(self::UEBERNAHME), true);
+        return is_array($d) ? array_values(array_filter($d, 'is_string')) : null;
     }
 
     /**
-     * Einmal: Was Module bisher selbst gespeichert haben, wird übernommen (erstes Modul mit einem gültigen Wert). Wartet, bis jedes Modul mit
-     * Überblick seine Auskunft abgegeben hat, damit nichts verloren geht. Liefert die übernommenen Felder.
+     * Einmal je Modul: Was es bisher selbst gespeichert hat, füllt hier leere Felder, sobald seine Auskunft da ist. Fehlt die Auskunft eines anderen
+     * Moduls, hält das nichts auf. Sobald jemand die Adressen hier speichert, gelten nur noch diese. Liefert die übernommenen Felder.
      */
     public function uebernehmen(array $auskunft): array {
-        if ($this->db->setting(self::SCHLUESSEL) !== null || !$auskunft) return [];
-        foreach ($auskunft as $m) if ($m['auskunft'] === null) return [];
+        if (!$this->offen()) return [];
+        $fertig = $this->uebernommen() ?? [];
+        $werte = $this->laden();
         $neu = [];
-        foreach ($auskunft as $m) foreach (self::FELDER as $k => $_) {
-            $w = (string)($m['auskunft']['internet'][$k] ?? '');
-            if (!isset($neu[$k]) && $w !== '' && self::gueltig($w)) $neu[$k] = $w;
+        $vorher = count($fertig);
+        foreach ($auskunft as $m) {
+            if ($m['auskunft'] === null || in_array($m['id'], $fertig, true)) continue;
+            $fertig[] = $m['id'];
+            foreach (self::FELDER as $k => $_) {
+                $w = (string)($m['auskunft']['internet'][$k] ?? '');
+                if ($werte[$k] === '' && $w !== '' && self::gueltig($w)) { $werte[$k] = $w; $neu[] = $k; }
+            }
         }
-        $this->speichern($neu);
-        return array_keys($neu);
+        if (count($fertig) === $vorher) return [];
+        $this->ablegen($werte);
+        $this->db->store(self::UEBERNAHME, json_encode($fertig, JSON_THROW_ON_ERROR));
+        return $neu;
     }
+
+    private function ablegen(array $werte): void { $this->db->store(self::SCHLUESSEL, json_encode($werte, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)); }
 
     /** Module, die einen anderen Wert benutzen. @return array<string,list<array{0:string,1:string}>> Feld → [[Modul, Wert], …] */
     public function abweichend(array $auskunft): array {

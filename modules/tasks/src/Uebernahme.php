@@ -8,6 +8,8 @@ namespace PraxisherzTasks;
  * die nur Abwesende haben. Eine Übernahme gilt für diesen Tag und steht dann bei den eigenen Aufgaben.
  */
 final class Uebernahme {
+    /** So viele Tage bleibt eine Übernahme gespeichert. */
+    public const AUFBEWAHREN = 14;
     /** @var list<array> Personenliste der Basis (index.php) */
     public static array $personen = [];
 
@@ -43,8 +45,9 @@ final class Uebernahme {
         $erlaubt = [];
         foreach (self::offen($personen, $tag) as $p) foreach ($p['aufgaben'] as $a) $erlaubt[] = (int)$a['id'];
         $p = Speicher::pdo();
-        $p->prepare('DELETE FROM uebernahme WHERE datum < ?')->execute([date('Y-m-d', (int)strtotime($tag . ' -14 days'))]);
-        $st = $p->prepare('INSERT OR IGNORE INTO uebernahme (datum, aufgabe, login, name, zeit) VALUES (?, ?, ?, ?, ?)');
+        $p->prepare('DELETE FROM uebernahme WHERE datum < ?')->execute([date('Y-m-d', (int)strtotime($tag . ' -' . self::AUFBEWAHREN . ' days'))]);
+        $st = $p->prepare('INSERT INTO uebernahme (datum, aufgabe, login, name, zeit) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (datum, aufgabe) DO UPDATE SET login = excluded.login, name = excluded.name, zeit = excluded.zeit');   // fehlt die übernehmende Person selbst, geht die Aufgabe weiter
         $n = 0;
         foreach (array_unique(array_map('intval', array_filter($ids, 'is_scalar'))) as $id) {
             if (!in_array($id, $erlaubt, true)) continue;
@@ -61,12 +64,15 @@ final class Uebernahme {
         return array_map('intval', $st->fetchAll(\PDO::FETCH_COLUMN));
     }
 
+    /** Sprungziel der Karte dieser Person auf „Meine Aufgaben“. */
+    public static function anker(string $login): string { return 'uebernehmen-' . $login; }
+
     /** Feld „uebernehmen“ der Hinweis-Antwort (docs/MODUL-SCHNITTSTELLE.md). @return list<array> */
-    public static function melden(array $personen, string $link): array {
+    public static function melden(array $personen, string $seite): array {
         $out = [];
         foreach (self::offen($personen) as $login => $p) {
             $n = count($p['aufgaben']);
-            $out[] = ['login' => (string)$login, 'text' => $n === 1 ? '1 Aufgabe' : $n . ' Aufgaben', 'zahl' => $n, 'link' => $link];
+            $out[] = ['login' => (string)$login, 'text' => $n === 1 ? '1 Aufgabe' : $n . ' Aufgaben', 'zahl' => $n, 'link' => $seite . '#' . rawurlencode(self::anker((string)$login))];
         }
         return $out;
     }

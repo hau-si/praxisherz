@@ -92,6 +92,12 @@ final class Seite {
         return $werte['kopf_praxis'] && $kopf['name'] !== '' ? array_merge($werte, ['name_text' => $kopf['name'], 'address_text' => $kopf['address']]) : $werte;
     }
 
+    /** Kopf aus den Praxisdaten für die Seite (gesperrte Felder); null = in der Basis steht noch kein Praxisname. @return ?array{name:string,address:string} */
+    public static function praxisKopf(array $praxis = []): ?array {
+        $kopf = self::kopfAusPraxis($praxis ?: self::praxisGemerkt());
+        return $kopf['name'] !== '' ? $kopf : null;
+    }
+
     /** Praxisdaten aus dem letzten Seitenaufruf (basis.json). */
     private static function praxisGemerkt(): array {
         $b = json_decode((string)@file_get_contents(self::$data . '/basis.json'), true);

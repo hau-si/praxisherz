@@ -12,7 +12,10 @@ final class Auskunft {
         return ['fristen' => [
             ['was' => 'Erledigte Notizen der Pinnwand', 'nach' => Notizen::AUFBEWAHREN . ' Tagen', 'link' => ''],
             ['was' => 'Bestellte Artikel (Verlauf)', 'nach' => Bestellung::AUFBEWAHREN . ' Tagen', 'link' => ''],
-            ['was' => 'Abgehakte Aufgaben, Messwerte, Gerätebuch', 'nach' => '', 'link' => '']], 'ki' => [],
+            ['was' => 'Abgehakte Aufgaben und Messwerte', 'nach' => Aufgaben::ERLEDIGT_JAHRE . ' Jahren (beim nächsten Update)', 'link' => ''],
+            ['was' => 'Arbeitsplatzwahl je Tag', 'nach' => Aufgaben::WAHL_TAGE . ' Tagen (beim nächsten Update)', 'link' => ''],
+            ['was' => 'Übernommene Aufgaben Abwesender', 'nach' => Uebernahme::AUFBEWAHREN . ' Tagen', 'link' => ''],
+            ['was' => 'Gerätebuch mit Wartungen und Dokumenten', 'nach' => '', 'link' => '']], 'ki' => [],
             'mails' => [['was' => 'Messwert außerhalb des Sollbereichs', 'an' => Aufgaben::meldeAdressen(), 'noetig' => true, 'link' => '/tasks/listen#benachrichtigung']]];
     }
 }

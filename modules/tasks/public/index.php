@@ -86,7 +86,7 @@ try {
         $pv = Aufgaben::platzVon($wer['login']);
         $platz = array_column(Aufgaben::plaetze(), 'name', 'id')[$pv['platz']] ?? '';
         if ($platz !== '') $antwort['arbeitsplatz'] = ['platz' => $platz, 'text' => ['wahl' => 'heute selbst gewählt', 'dienst' => 'laut Dienstplan', 'plan' => 'laut Wochenplan', 'pc' => 'laut PC'][$pv['quelle']] ?? ''];
-        if ($r['abhaken'] && ($u = Uebernahme::melden($personen, $base . '/#uebernehmen'))) $antwort['uebernehmen'] = $u;
+        if ($r['abhaken'] && ($u = Uebernahme::melden($personen, $base . '/'))) $antwort['uebernehmen'] = $u;
         // Karte „Team heute“ der Startseite: nur auf Nachfrage und nur für die Praxisleitung (Recht „listen“).
         if (($_GET['team'] ?? '') === '1' && $r['listen']) $antwort['team'] = Ansicht::teamKacheln($personen);
         echo json_encode($antwort, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

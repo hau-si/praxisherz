@@ -50,13 +50,23 @@ function test_internetadressen(): void {
     [$b] = admin_browser($env);
     $b->web = fn() => $b->defaultWeb(null, null, $con);
     $laden = fn() => (new PraxisInternet($env->db))->laden();
-    // Solange ein Modul noch keine Auskunft hat: nichts übernehmen, aber neu fragen
+    // Ohne Auskunft: nichts übernehmen, aber neu fragen
     $ablage(null);
     $b->get('/verwaltung/praxis?bereich=internet');
     check($env->db->setting('praxis.internet') === null && is_file($env->db->directory . '/anfragen/ueberblick.json'), 'wartet auf die Auskunft');
     $ablage(['termin' => 'https://termine.example.org/a', 'impressum' => 'javascript:alert(1)']);
+    // Ein Modul liefert nie eine Auskunft: Die anderen werden trotzdem übernommen, schon beim Öffnen der Startseite; es folgt später und füllt nur Leeres
+    $letztes = end($ids);
+    if (count($ids) < 2) throw new RuntimeException('Test braucht zwei Module');
+    file_put_contents(Overview::$state . "/$letztes.json", json_encode(['zeit' => time(), 'items' => [], 'auskunft' => null]));
+    $b->get('/');
+    check($laden()['termin'] === 'https://termine.example.org/a' && (new PraxisInternet($env->db))->offen(), 'Ausfall eines Moduls hält die anderen nicht auf');
+    file_put_contents(Overview::$state . "/$letztes.json", json_encode(['zeit' => time(), 'items' => [], 'auskunft' => ['internet' => ['termin' => 'https://termine.example.org/b', 'datenschutz' => 'https://praxis.example.org/ds']]]));
+    $b->get('/');
+    check($laden()['termin'] === 'https://termine.example.org/a' && $laden()['datenschutz'] === 'https://praxis.example.org/ds', 'spätes Modul füllt nur leere Felder');
+    $ablage(['termin' => 'https://termine.example.org/a', 'impressum' => 'javascript:alert(1)']);
     $s = $b->get('/verwaltung/praxis?bereich=internet')->body;
-    check($laden() === ['homepage' => '', 'impressum' => '', 'datenschutz' => '', 'termin' => 'https://termine.example.org/a'], 'vorhandener Eintrag einmal übernommen, Ungültiges nicht');
+    check($laden() === ['homepage' => '', 'impressum' => '', 'datenschutz' => 'https://praxis.example.org/ds', 'termin' => 'https://termine.example.org/a'], 'vorhandener Eintrag einmal übernommen, Ungültiges nicht');
     check(str_contains($s, 'value="https://termine.example.org/a"') && !str_contains($s, 'abweichend'), 'steht im Formular');
     $r = $b->post('/verwaltung/praxis', ['aktion' => 'internet', 'homepage' => 'praxis.example.org', 'impressum' => '', 'datenschutz' => '', 'termin' => 'https://termine.example.org/neu']);
     check($r->status === 200 && $laden()['homepage'] === 'https://praxis.example.org' && str_contains($r->body, 'abweichend') && str_contains($r->body, 'https://termine.example.org/a'), 'gespeichert, abweichendes Modul wird genannt');
@@ -65,6 +75,9 @@ function test_internetadressen(): void {
         check($r->status === 422 && str_contains($r->body, htmlspecialchars($falsch, ENT_QUOTES)), 'abgelehnt, Eingabe bleibt: ' . $falsch);
     }
     check($laden()['termin'] === 'https://termine.example.org/neu', 'nach Fehlern unverändert');
+    $ablage(['impressum' => 'https://praxis.example.org/impressum/']);
+    $b->get('/');
+    check($laden()['impressum'] === '' && !(new PraxisInternet($env->db))->offen(), 'nach dem Speichern keine Übernahme mehr');
 }
 
 run_tests();

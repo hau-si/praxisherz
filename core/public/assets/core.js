@@ -572,7 +572,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   function pruefen(pfad, d) {
     var zeilen = [];
     if (!d || !Array.isArray(d.hinweise)) return null;
-    d.hinweise.slice(0, 6).forEach(function (h) {
+    d.hinweise.slice(0, 12).forEach(function (h) {
       if (!h || typeof h !== 'object' || !text(h.titel, 80)) return;
       var link = text(h.link, 200);
       if (link.indexOf(pfad + '/') !== 0 || /[\s"'<>\\]/.test(link)) link = pfad + '/';
@@ -883,10 +883,12 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     if (!heute) return;
     var ul = function (n) { return document.querySelector('#heute-' + n + ' ul'); };
     var wichtig = ul('wichtig'), leute = ul('team'), tun = ul('tun');
-    var wartet = 0, stumm = [], laeuft = (heute.getAttribute('data-laeuft') || '').split('|').filter(Boolean), platz = null, arbeit = {};
+    var wartet = 0, stumm = [], gesperrt = [], abgemeldet = false, laeuft = (heute.getAttribute('data-laeuft') || '').split('|').filter(Boolean), platz = null, arbeit = {};
     eintraege.forEach(function (e) {
       var s = stand[e.getAttribute('data-hinweise')];
       if (!s) { wartet++; return; }
+      if (s.gesperrt) { if (s.gesperrt === 'lizenz') gesperrt.push(e.getAttribute('data-name') || ''); return; }
+      if (s.abgemeldet) { abgemeldet = true; return; }
       if (!s.ok || s.alt) stumm.push(e.getAttribute('data-name') || '');
       if (!s.ok || !s.heute) return;
       if (s.heute.laeuft && laeuft.indexOf(s.heute.laeuft) < 0) laeuft.unshift(s.heute.laeuft);
@@ -917,15 +919,48 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     leerW.hidden = wichtig.querySelectorAll('li.hz').length > 0;
     leerT.hidden = tun.querySelectorAll('li.hz').length > 0;
     leerW.textContent = wartet ? 'Wird geladen …' : 'Nichts Dringendes.';
-    leerT.textContent = wartet ? 'Wird geladen …' : (stumm.length ? 'Sonst ist nichts offen.' : 'Alles erledigt.');
+    leerT.textContent = wartet ? 'Wird geladen …' : (stumm.length || abgemeldet ? 'Sonst ist nichts offen.' : 'Alles erledigt.');
     heute.classList.toggle('nichts', !leerW.hidden && !leerT.hidden);
     if (!wartet) heute.removeAttribute('aria-busy');
     var gut = document.getElementById('heute-laeuft'), aus = document.getElementById('heute-stumm');
     gut.hidden = !laeuft.length;
     gut.lastElementChild.textContent = reihe(laeuft) + (laeuft.length > 1 ? ' laufen' : ' läuft');
-    aus.hidden = !stumm.length;
-    aus.textContent = stumm.length ? reihe(stumm) + (stumm.length > 1 ? ' antworten' : ' antwortet') + ' gerade nicht. Der Rest der Übersicht stimmt.' : '';
+    var fehlt = [];
+    if (abgemeldet) fehlt.push('Sie sind abgemeldet. Bitte die Seite neu laden und anmelden.');
+    if (stumm.length) fehlt.push(reihe(stumm) + (stumm.length > 1 ? ' antworten' : ' antwortet') + ' gerade nicht. Der Rest der Übersicht stimmt.');
+    if (gesperrt.length) fehlt.push(reihe(gesperrt) + (gesperrt.length > 1 ? ' sind' : ' ist') + ' wegen der Lizenz gesperrt.');
+    aus.hidden = !fehlt.length;
+    aus.textContent = fehlt.join(' ');
+    heuteKuerzen(tun, 6); heuteKuerzen(leute, 6);
     if (fokus) { var f = Array.prototype.filter.call(heute.querySelectorAll('a[href]'), function (x) { return x.getAttribute('href') === fokus; })[0]; if (f) f.focus(); }
+  }
+  /** Lange Spalten auf die ersten Zeilen kürzen, der Rest hinter „n weitere anzeigen“. Nie gekürzt: „Jetzt wichtig“, Arbeit zum Übernehmen, eigener Arbeitsplatz. */
+  function heuteKuerzen(ul, max) {
+    var alt = ul.querySelector('.hz-mehr'), mitFokus = !!alt && alt.contains(document.activeElement);
+    if (alt) alt.remove();
+    var zeilen = Array.prototype.filter.call(ul.querySelectorAll('li.hz'), function (li) { li.classList.remove('hz-zu'); return !li.hidden && !li.matches('.platz, .neu.fehlt'); });
+    // Eine einzelne Zeile mehr lohnt den Knopf nicht.
+    if (zeilen.length <= max + 1) return;
+    var auf = ul.getAttribute('data-auf') === '1', rest = zeilen.slice(max);
+    if (!auf) rest.forEach(function (li) { li.classList.add('hz-zu'); });
+    var li = el('li', 'hz-mehr'), b = el('button', 'secondary small', auf ? 'Weniger anzeigen' : rest.length + ' weitere anzeigen');
+    b.type = 'button'; b.setAttribute('aria-expanded', auf ? 'true' : 'false');
+    b.addEventListener('click', function () { ul.setAttribute('data-auf', auf ? '0' : '1'); heuteKuerzen(ul, max); var n = ul.querySelector('.hz-mehr button'); if (n) n.focus(); });
+    li.appendChild(b);
+    ul.insertBefore(li, zeilen[zeilen.length - 1].nextSibling);
+    if (mitFokus) b.focus();
+  }
+  /**
+   * Kein Ausfall, sondern kein Zugang: gesperrt (403 bzw. Weiterleitung nach /gesperrt bei abgelaufener Lizenz) oder abgemeldet (401 bzw. Anmeldeseite).
+   * Liefert true, wenn das zutrifft; die alten Hinweise dieses Moduls gelten dann nicht mehr.
+   */
+  function ohneZugang(pfad, r) {
+    var ziel = r.redirected ? new URL(r.url, location.href).pathname : '';
+    if (r.status === 401 || ziel === '/anmelden') stand[pfad] = { ok: false, zeilen: [], abgemeldet: true };
+    else if (ziel === '/gesperrt') stand[pfad] = { ok: false, zeilen: [], gesperrt: 'lizenz' };
+    else if (r.status === 403) stand[pfad] = { ok: false, zeilen: [], gesperrt: 'recht' };
+    else return false;
+    return true;
   }
   function stummMerken(pfad) { if (stand[pfad] && stand[pfad].ok) stand[pfad].alt = true; else stand[pfad] = { ok: false, zeilen: [] }; }
   function laden(frisch) {
@@ -941,8 +976,9 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       var halt = window.AbortController ? new AbortController() : null;
       var uhr = halt ? setTimeout(function () { halt.abort(); }, 10000) : 0;
       fetch(pfad + '/hinweise' + (team ? '?team=1' : ''), { signal: halt ? halt.signal : undefined, credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Praxisherz-Hintergrund': '1' } })
-        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (r) { return ohneZugang(pfad, r) ? 'ohne' : (r.ok ? r.json() : null); })
         .then(function (d) {
+          if (d === 'ohne') return;
           var zeilen = pruefen(pfad, d);
           stempelPruefen(pfad, d);
           abmeldenPruefen(pfad, d);

@@ -898,6 +898,8 @@ ul.neu-liste li span { color: var(--grau-9); }
 .hz .u-text strong { display: block; font-weight: 650; }
 .hz .u-text small { display: block; font-size: 14px; color: var(--muted); }
 .hz-knopf { display: none; }
+.heute li.hz-zu { display: none; }
+.heute li.hz-mehr { padding: 10px 18px; }
 .hz-leer { padding: 16px 18px; color: var(--muted); }
 .heute-laeuft { display: flex; align-items: center; margin: 14px 2px; color: var(--muted); font-size: 14px; }
 .heute-laeuft[hidden] { display: none; }
@@ -909,6 +911,8 @@ ul.neu-liste li span { color: var(--grau-9); }
   .heute.nichts [data-leer=tun] { display: block; order: 9; }
   .heute .hz { order: 5; border-bottom: 0; border-top: 1px solid var(--grau-3); margin-top: -1px; }
   .heute .hz.err { order: 1; } .heute .hz.fehlt { order: 2; } .heute .hz.warn { order: 3; } .heute .hz.platz { order: 4; }
+  .heute .hz-mehr { order: 5; border-bottom: 0; border-top: 1px solid var(--grau-3); }
+  #heute-team .hz-mehr { order: 2; }
   .hz > a, .hz > div { padding: 12px 14px; gap: 12px; }
   .hz-knopf { display: inline-block; flex: none; padding: 7px 12px; border: 1px solid var(--grau-6); border-radius: 10px; color: var(--gruen-10); font-weight: 650; font-size: 14px; }
 }

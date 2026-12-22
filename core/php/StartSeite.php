@@ -13,6 +13,8 @@ final class StartSeite {
     public static ?string $jetzt = null;
     private const MONATE = ['', 'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
     private const WOCHENTAGE = ['', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+    /** @var ?list<array> Störungen des Servers, einmal je Seite gelesen */
+    private ?array $server = null;
     /** Wortlaut je Druckerrolle der Basis (Praxis → Drucker → Zuordnung). */
     private const DRUCKER = ['bon' => 'Bondrucker', 'buero' => 'Bürodrucker', 'etikett' => 'Etikettendrucker'];
 
@@ -81,13 +83,7 @@ final class StartSeite {
             }
         } catch (\Throwable) { /* ohne Druckerliste keine Zeile */ }
         if (!$this->admin) return $out;
-        $zustand = '/verwaltung/server?bereich=zustand';
-        try {
-            $s = ($this->system ?? new SystemStatus())->read();
-            if ($s['disk'] && SystemStatus::knapp($s['disk']['frei'], $s['disk']['gesamt'])) $out[] = ['titel' => 'Festplatte des Servers fast voll', 'text' => 'nur noch ' . SystemStatus::bytes($s['disk']['frei']) . ' frei', 'icon' => 'st:disk', 'link' => $zustand];
-            if ($s['ram'] && $s['ram']['frei'] < $s['ram']['gesamt'] * 0.05) $out[] = ['titel' => 'Arbeitsspeicher des Servers fast voll', 'text' => 'nur noch ' . SystemStatus::bytes($s['ram']['frei']) . ' verfügbar', 'icon' => 'st:ram', 'link' => $zustand];
-            if (($s['temp'] ?? 0) >= 85) $out[] = ['titel' => 'Server ist zu heiß', 'text' => number_format((float)$s['temp'], 0, ',', '') . ' °C – Lüftung prüfen', 'icon' => 'st:temp', 'link' => $zustand];
-        } catch (\Throwable) { /* ohne Werte keine Zeile */ }
+        array_push($out, ...$this->serverStoerung());
         try {
             $b = $this->backup?->status();
             $l = $b['letzte_sicherung'] ?? null;
@@ -105,15 +101,28 @@ final class StartSeite {
         return $out;
     }
 
-    /** Was gerade läuft, für die Zeile unter der Übersicht (ohne die Teile, die gestört sind). @return list<string> */
-    private function laeuft(array $stoerungen): array {
-        $links = array_column($stoerungen, 'link');
+    /** Störungen des Servers (Speicher, Arbeitsspeicher, Temperatur). Die Zeilen sehen nur Admins; für alle anderen fällt bei einer Störung nur „Server“ aus „… laufen“ weg. */
+    private function serverStoerung(): array {
+        if ($this->server !== null) return $this->server;
+        $out = [];
+        $zustand = '/verwaltung/server?bereich=zustand';
+        try {
+            $s = ($this->system ?? new SystemStatus())->read();
+            if ($s['disk'] && SystemStatus::knapp($s['disk']['frei'], $s['disk']['gesamt'])) $out[] = ['titel' => 'Festplatte des Servers fast voll', 'text' => 'nur noch ' . SystemStatus::bytes($s['disk']['frei']) . ' frei', 'icon' => 'st:disk', 'link' => $zustand];
+            if ($s['ram'] && $s['ram']['frei'] < $s['ram']['gesamt'] * 0.05) $out[] = ['titel' => 'Arbeitsspeicher des Servers fast voll', 'text' => 'nur noch ' . SystemStatus::bytes($s['ram']['frei']) . ' verfügbar', 'icon' => 'st:ram', 'link' => $zustand];
+            if (($s['temp'] ?? 0) >= 85) $out[] = ['titel' => 'Server ist zu heiß', 'text' => number_format((float)$s['temp'], 0, ',', '') . ' °C – Lüftung prüfen', 'icon' => 'st:temp', 'link' => $zustand];
+        } catch (\Throwable) { /* ohne Werte keine Zeile */ }
+        return $this->server = $out;
+    }
+
+    /** Was gerade läuft, für die Zeile unter der Übersicht (ohne gestörte Teile). @return list<string> */
+    private function laeuft(): array {
         $out = [];
         try {
             $l = $this->backup?->status()['letzte_sicherung'] ?? null;
             if ($l && ($l['ok'] ?? false) === true && time() - (int)($l['zeit'] ?? 0) < 36 * 3600) $out[] = 'Sicherung';
         } catch (\Throwable) { /* dann ohne Sicherung */ }
-        if (!in_array('/verwaltung/server?bereich=zustand', $links, true)) $out[] = 'Server';
+        if (!$this->serverStoerung()) $out[] = 'Server';
         return $out;
     }
 
@@ -193,11 +202,11 @@ final class StartSeite {
         if ($fehlt === [] ) $team .= '<li class="hz-leer">Heute fehlt niemand.</li>';
         // Ohne Modul Personal und ohne Meldung der Module bleibt die Spalte „Team“ weg (core.js zeigt sie, sobald ein Modul etwas dazu liefert).
         $spalte = static fn(string $id, string $titel, string $zeilen, bool $aus = false): string => '<section class="heute-sp" id="heute-' . $id . '"' . ($aus ? ' hidden' : '') . '><h2>' . $titel . '</h2><ul>' . $zeilen . '</ul></section>';
-        $o = '<div class="heute" id="heute" data-laeuft="' . View::h(implode('|', $this->laeuft($stoer))) . '"' . ($meldet ? ' aria-busy="true"' : '') . '>'
+        $o = '<div class="heute" id="heute" data-laeuft="' . View::h(implode('|', $this->laeuft())) . '"' . ($meldet ? ' aria-busy="true"' : '') . '>'
             . $spalte('wichtig', 'Jetzt wichtig', $wichtig . '<li class="hz-leer"' . ($wichtig !== '' ? ' hidden' : '') . ' data-leer="wichtig">' . ($meldet ? 'Wird geladen …' : 'Nichts Dringendes.') . '</li>')
             . $spalte('team', 'Team', $team, $team === '')
             . $spalte('tun', 'Zu tun', '<li class="hz-leer" data-leer="tun">' . ($meldet ? 'Wird geladen …' : 'Alles erledigt.') . '</li>') . '</div>';
-        $l = $this->laeuft($stoer);
+        $l = $this->laeuft();
         return $o . '<p class="heute-laeuft" id="heute-laeuft"' . ($l ? '' : ' hidden') . '><span class="pkt an" aria-hidden="true"></span><span>' . View::h(self::aufzaehlung($l)) . '</span></p><p class="heute-stumm muted" id="heute-stumm" role="status" hidden></p>';
     }
 
