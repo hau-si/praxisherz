@@ -196,6 +196,7 @@ for h in modules/dokumente/bin/* modules/dokumente/printer/*; do sh -n "$h"; don
 
 step 'Modul Sono (modules/sono/tests)'
 php modules/sono/tests/sono.php
+php modules/sono/tests/tirads.php
 php modules/sono/tests/seiten.php
 # Empfangsdienst: braucht pydicom, numpy und Pillow; der Test über das Netz zusätzlich DCMTK (sonst übersprungen)
 python3 -B -W ignore::ResourceWarning -m unittest discover -s modules/sono/tests -p 'test_*.py'

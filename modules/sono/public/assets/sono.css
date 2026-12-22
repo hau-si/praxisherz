@@ -1,14 +1,13 @@
 /* Modul Sono. Farben, Schriftgrößen und Radien nur aus den festen Stufen der Basis (docs/MODUL-GESTALTUNG.md). */
-.so-gitter { display: grid; grid-template-columns: 330px minmax(0, 1fr) 360px; gap: 14px; align-items: start; }
-.so-gitter.ohne-rechts { grid-template-columns: 330px minmax(0, 1fr); }
-.so-mitte > * + *, .so-rechts > * + * { margin-top: 14px; }
-/* Patientenkarte oben über Befund und Vorschau: die Liste links reicht über beide Zeilen */
+.so-gitter { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; align-items: start; }
+.so-mitte > * + *, .so-arbeit > * + * { margin-top: 14px; }
+.so-mitte .card, .so-mitte > .card { margin-bottom: 0; }
+/* Patientenkarte oben über der Arbeitsfläche: die Liste links reicht über beide Zeilen */
 .so-gitter.mit-oben { grid-template-rows: auto 1fr; }   /* sonst verteilt die lange Liste links ihre Höhe auch auf die Zeile der Karte */
 .so-gitter.mit-oben #so-spalte { grid-column: 1; grid-row: 1 / span 2; }
 .so-gitter.mit-oben .so-oben { grid-column: 2 / -1; grid-row: 1; }
 .so-gitter.mit-oben .so-oben .patient-karte { margin: 0; }
 .so-gitter.mit-oben .so-mitte { grid-column: 2; grid-row: 2; }
-.so-gitter.mit-oben .so-rechts { grid-column: 3; grid-row: 2; }
 .so-zurueck { display: none; margin: 0 0 10px; }
 .vg-liste a.vg-zeile { display: block; text-decoration: none; color: inherit; }
 .vg-liste a.vg-zeile[hidden] { display: none; }
@@ -42,28 +41,17 @@
 .chip.auff:has(input:checked) { background: #fff0ca; border-color: #ecd28a; color: #6b4d00; }
 .chip:has(input:focus-visible) { outline: 2px solid #3b82f6; outline-offset: 2px; }
 .so-arten { margin: 0 0 10px; }
-.so-leiste { display: flex; gap: 10px; align-items: center; margin: 0 0 4px; flex-wrap: wrap; }
-.so-leiste .hinweis { margin: 0; }
 .organ { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 0; border-top: 1px solid #dce5e2; }
 .organ > strong { padding-top: 4px; font-size: 14px; }
 .organ textarea { margin: 6px 0 0; min-height: 0; padding: 7px 10px; font-size: 14px; border-radius: 10px; resize: vertical; background: #fbfcfb; }
 .organ textarea:placeholder-shown:not(:focus) { border-style: dashed; }
-.so-werte { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 14px; }
-.so-wert { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; margin: 0; font-size: 13px; font-weight: 600; }
-.so-wert > span:first-child { grid-column: 1 / -1; }
-.so-eingabe { display: flex; align-items: center; gap: 6px; }
-.so-eingabe input { width: 84px; margin: 0; padding: 6px 8px; min-height: 0; font-size: 14px; text-align: right; }
-.so-eingabe em { font-style: normal; font-weight: 500; color: #5c6e69; min-width: 30px; }
-.so-wert.geraet input { background: #f3faf7; border-color: #a3d0c2; }
-.so-wert small { grid-column: 1 / -1; font-weight: 500; color: #5c6e69; font-size: 12px; }
-.so-auto { margin: 4px 0 0; }
 .so-abschluss { display: flex; gap: 10px 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px solid #dce5e2; }
 .so-teile { display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; }
 .so-teile label { display: inline-flex; gap: 6px; align-items: center; margin: 0; font-weight: 500; }
 .so-teile input { width: 18px; height: 18px; margin: 0; accent-color: #12695d; }
 .so-knoepfe { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-left: auto; }
 .so-knoepfe form.inline { margin: 0; }
-.so-hindernis { flex: 1 1 260px; margin: 0; }
+.so-mitte > .so-hindernis { margin: 10px 4px 0; }
 
 /* Vorschau des PDF */
 .so-blatt { background: #ffffff; border: 1px solid #cad8d2; border-radius: 2px; padding: 16px 18px; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
@@ -94,9 +82,11 @@
 .so-film { position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 999px; background: #ffffff; color: #1d2b27; display: grid; place-items: center; pointer-events: none; }
 
 /* Voruntersuchungen und Vergleich */
-.so-vorliste { list-style: none; margin: 0; padding: 0 0 6px; }
-.so-vorliste li a { display: block; padding: 7px 10px; border-radius: 8px; text-decoration: none; color: inherit; font-size: 14px; }
-.so-vorliste li a:hover, .so-vorliste li.an a { background: #eef4f1; }
+.so-vorher { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; }
+.so-vorher > span:first-child { font-weight: 700; }
+.so-vorliste a.chip { background: #ffffff; border-color: #cad8d2; }
+.so-vorliste a.chip.an { background: #12695d; border-color: #12695d; }
+.so-vorliste { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .so-vergleich { border-color: #b7d3ef; background: #fbfcfb; }
 .so-vgl-text { font-size: 14px; line-height: 1.45; margin-bottom: 10px; }
 .so-vgl-bilder { grid-template-columns: repeat(6, 1fr); margin-bottom: 6px; }
@@ -145,35 +135,29 @@ details.how li { margin: 6px 0; }
 .so-haken label.check { margin: 3px 0; font-size: 14px; }
 #so-import progress { width: 100%; height: 14px; margin-top: 10px; accent-color: #12695d; }
 
-@media (max-width: 1250px) {
-  .so-gitter { grid-template-columns: 300px minmax(0, 1fr); }
-  .so-rechts { grid-column: 2; }
-  .so-gitter.mit-oben { grid-template-rows: auto auto 1fr; }
-  .so-gitter.mit-oben #so-spalte { grid-row: 1 / span 3; }
-  .so-gitter.mit-oben .so-rechts { grid-column: 2; grid-row: 3; }
-  .so-raster { grid-template-columns: repeat(4, 1fr); }
-}
 /* Tablet hochkant und Handy: eine Spalte, der Patient steht über der Liste */
 @media (max-width: 1150px) {
-  .so-gitter, .so-gitter.ohne-rechts { grid-template-columns: minmax(0, 1fr); }
+  .so-gitter { grid-template-columns: minmax(0, 1fr); }
   .so-gitter.mit-oben { grid-template-rows: none; }
-  .so-rechts { grid-column: 1; }
-  .so-gitter.mit-oben #so-spalte, .so-gitter.mit-oben .so-oben, .so-gitter.mit-oben .so-mitte, .so-gitter.mit-oben .so-rechts { grid-column: 1; grid-row: auto; }
+  .so-gitter.mit-oben #so-spalte, .so-gitter.mit-oben .so-oben, .so-gitter.mit-oben .so-mitte { grid-column: 1; grid-row: auto; }
   .so-gitter.mit-oben .so-oben { order: -1; }
+  /* offene Untersuchung: erst die Arbeit, darunter die Liste (sonst läge der Befund eine ganze Seite tiefer) */
+  .so-gitter.so-auf #so-spalte { order: 1; }
+  .so-gitter.so-auf .so-zurueck { display: block; }
 }
 @media (max-width: 760px) {
   .so-gitter.so-auf #so-spalte { display: none; }
-  .so-gitter.so-auf .so-zurueck { display: block; }
   .organ { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .so-raster, .so-vgl-bilder { grid-template-columns: 1fr 1fr; }
   .so-dialog.zwei .so-dinhalt { grid-template-columns: 1fr; }
   .so-knoepfe { margin-left: 0; }
 }
-@media print { .so-gitter #so-spalte, .so-rechts { display: none; } }
+@media print { .so-gitter #so-spalte, .so-bar { display: none; } }
 /* Diagnosen und Procedere im Befund */
 .so-dx { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 14px; font-weight: 400; }
 .so-dx small { color: #5c6e69; font-size: 12px; }
-#so-procedere { margin: 8px 0 0; font-size: 14px; }
+#so-procedere { margin: 0 0 8px; font-size: 14px; }
+#so-procedere.so-neu { background: #fff8e6; border-color: #ecd28a; }
 #so-leistung [hidden] { display: none; }
 #so-leistung .so-seite { margin: 6px 0 0; }
 
@@ -244,3 +228,164 @@ button.so-gl-plus svg { width: 16px; height: 16px; }
 @media (max-width: 900px) { form.so-ed-js .so-ed { grid-template-columns: minmax(0, 1fr); } .so-ed-gl { position: static; } }
 .so-um button.n.an { background: #12695d; color: #ffffff; }
 .so-um button.a.an { background: #fff0ca; color: #6b4d00; }
+
+/* Leiste oben am Befund: haftet beim Rollen; der Abstand unten sorgt dafür, dass Sprünge und Tabulator nie darunter landen */
+html:has(.so-bar) { scroll-padding-top: 84px; scroll-padding-bottom: 24px; }
+.so-bar { position: sticky; top: 8px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; background: #ffffff; border: 1px solid #dce5e2; border-radius: 14px; box-shadow: 0 4px 14px rgba(0, 0, 0, .08); }
+.so-bar button, .so-bar a.button { margin: 0; min-height: 40px; padding: 8px 14px; white-space: nowrap; }
+.so-bar .ico { width: 18px; height: 18px; flex: none; }
+/* hängt unter der Leiste, damit „gespeichert“ nie etwas verschiebt (sonst rutscht ein Knopf unter dem Klick weg) */
+.so-bar .so-stand { position: absolute; right: 14px; top: calc(100% - 1px); padding: 1px 10px; background: #ffffff; border: 1px solid #dce5e2; border-top: 0; border-radius: 0 0 8px 8px; }
+.so-bar .so-stand:empty { display: none; }
+.so-bar-rechts { display: flex; gap: 8px; align-items: center; margin-left: auto; }
+.so-artwahl { position: relative; }
+.so-artwahl > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 14px; border: 1px solid #cad8d2; border-radius: 10px; font-weight: 700; font-size: 14px; }
+.so-artwahl > summary::-webkit-details-marker { display: none; }
+.so-artwahl > summary::after { content: "▾"; color: #12695d; }
+.so-artwahl > form { position: absolute; left: 0; top: calc(100% + 6px); z-index: 21; min-width: 230px; margin: 0; padding: 6px; background: #ffffff; border: 1px solid #cad8d2; border-radius: 12px; box-shadow: 0 4px 14px rgba(0, 0, 0, .08); }
+.so-artwahl > form button { display: flex; justify-content: flex-start; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; background: none; color: #1d2b27; font-size: 14px; font-weight: 600; border-radius: 8px; }
+.so-artwahl > form button:hover, .so-artwahl > form button:focus-visible { background: #eef4f1; }
+.so-artwahl > form button:disabled { background: #eef4f1; color: #12695d; opacity: 1; }
+/* „Speichern“ braucht nur, wer ohne Skript arbeitet */
+.so-nojs { display: none; }
+@media (scripting: none) { .so-bar .so-nojs { display: inline-flex; } }
+
+/* Fehler beim Übertragen: in der Leiste, damit er auch weiter unten auf der Seite zu sehen ist */
+.so-bar > .notice { flex: 1 1 100%; order: 9; margin: 0; }
+
+/* Indikation und Schall in einer Zeile */
+.so-arbeit > .so-vorbefund { margin-top: 14px; }
+.so-arbeit > .so-vorbefund + .so-vorher { margin-top: 8px; }
+.so-kopf { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; padding: 10px 16px; }
+.so-kopf > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.so-kopf label:not(.chip), .so-kopf > div > span { margin: 0; font-size: 14px; font-weight: 700; }
+#so-indikation { flex: 1 1 420px; }
+#so-indikation-text { flex: 1 1 180px; width: auto; min-width: 0; min-height: 0; margin: 0; padding: 7px 10px; font-size: 14px; }
+
+/* Bilder: wenige als Streifen über dem Befund, viele auf breiten Fenstern als haftende Spalte daneben */
+.so-bilder { padding: 12px 16px; min-width: 0; }
+.so-bilder .so-kartenkopf { justify-content: flex-start; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 8px; }
+.so-bilder .so-kartenkopf h2 { font-size: 15px; }
+.so-bilder .so-kartenkopf .hinweis { margin: 0; }
+.so-bilder .leerstand { margin: 0; }
+.so-bilder .so-raster { display: flex; gap: 8px; overflow-x: auto; position: relative; scroll-snap-type: x proximity; padding-bottom: 4px; }
+.so-bilder .so-bild { flex: 0 0 148px; scroll-snap-align: start; }
+.so-bilder.wenige .so-bild { flex: 0 1 160px; min-width: 112px; }
+@media (min-width: 1251px) {
+  .so-arbeit:has(> .so-bilder.viele) { display: grid; grid-template-columns: minmax(0, 1fr) 270px; column-gap: 14px; align-items: start; }
+  .so-arbeit:has(> .so-bilder.viele) > * { grid-column: 1; min-width: 0; }
+  .so-arbeit > .so-bilder.viele { grid-column: 2; grid-row: 1 / span 12; position: sticky; top: 76px; margin-top: 0; max-height: calc(100vh - 92px); display: flex; flex-direction: column; }
+  .so-bilder.viele .so-raster { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: max-content; overflow: hidden auto; overscroll-behavior: contain; min-height: 0; padding: 0 4px 0 0; }
+}
+
+/* Kurze Übersicht: eine Zeile je Abschnitt; der aufgeklappte Teil steht genau darunter und reicht über beide Spalten */
+.so-uebersicht { padding: 14px 16px; }
+.so-uebersicht .so-kartenkopf .hinweis { margin: 0; }
+.so-zeilenraster { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); grid-auto-flow: row dense; column-gap: 18px; }
+.so-org { display: contents; }
+.so-ozeile { display: flex; align-items: center; gap: 8px; border-top: 1px solid #dce5e2; padding: 3px 6px 3px 0; min-width: 0; }
+.so-ozeile:hover { background: #fbfcfb; }
+.so-org.auf .so-ozeile { background: #f3faf7; }
+button.so-okopf { flex: 1 1 150px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 2px 8px; min-height: 38px; margin: 0; padding: 4px 6px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; }
+button.so-okopf b { flex: 0 0 auto; max-width: 100%; }
+button.so-okopf b::before { content: "▸"; display: inline-block; width: 14px; color: #12695d; }
+.so-org.auf button.so-okopf b::before { content: "▾"; }
+button.so-okopf .so-okurz { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; font-weight: 500; font-size: 13px; }
+.so-ok { color: #1f6f5c; }
+.so-leer, .so-frei { color: #5c6e69; }
+.so-frei { overflow-wrap: anywhere; }
+.so-k { padding: 2px 9px; border-radius: 999px; background: #eef4f1; color: #315f53; font-weight: 600; }
+.so-k.auff { background: #fff0ca; color: #6b4d00; }
+.so-werte { flex: 0 1 auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 10px; }
+.so-wert { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; margin: 0; font-size: 13px; font-weight: 600; }
+.so-eingabe { display: flex; align-items: center; gap: 5px; }
+.so-mitte .so-arbeit .so-eingabe input { width: 62px; margin: 0; padding: 5px 7px; min-height: 0; font-size: 14px; text-align: right; }
+.so-eingabe em { font-style: normal; font-weight: 500; color: #5c6e69; min-width: 24px; }
+.so-mitte .so-arbeit .so-wert.geraet input { background: #f3faf7; border-color: #a3d0c2; }
+.so-wert small { font-weight: 500; color: #5c6e69; font-size: 12px; text-align: right; }
+.so-wert small span { white-space: nowrap; }
+.so-g { color: #1f6f5c; font-weight: 700; }
+.so-g[hidden] { display: none; }
+.so-rest .so-wert { align-items: flex-start; }
+.so-rest { justify-content: flex-start; border-top: 1px solid #dce5e2; padding-top: 8px; }
+.so-feld { grid-column: 1 / -1; padding: 8px 12px 14px 20px; background: #f3faf7; border-radius: 0 0 10px 10px; }
+.so-feld textarea { margin: 8px 0 0; min-height: 0; padding: 7px 10px; font-size: 14px; border-radius: 10px; resize: vertical; background: #ffffff; }
+/* Mit Skript ist höchstens ein Abschnitt offen; ohne Skript stehen alle offen da. Neue Browser wissen es vor dem Skript (kein Aufblitzen). */
+.so-js .so-org:not(.auf) .so-feld { display: none; }
+@media (scripting: enabled) { .so-org:not(.auf) .so-feld { display: none; } }
+
+/* Herde: Knoten, Zysten usw. mit drei Maßen */
+.so-dazu { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 10px 0 0; }
+.so-dazu button { background: #ffffff; border: 1px solid #a3d0c2; }
+.so-dazu .hinweis { margin: 0; }
+.so-herd { margin: 10px 0 0; padding: 10px 12px; background: #ffffff; border: 1px solid #a3d0c2; border-radius: 12px; }
+.so-herdkopf { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.so-herdkopf .ib { margin-left: auto; }
+.so-masse { display: inline-flex; align-items: center; gap: 5px; }
+.so-mitte .so-arbeit .so-masse input { width: 66px; margin: 0; padding: 6px 8px; min-height: 0; font-size: 15px; text-align: right; }
+.so-masse i, .so-masse em { font-style: normal; color: #5c6e69; }
+.so-damals { margin: 6px 0 0; font-size: 13px; color: #5c6e69; }
+.so-ende .so-damals { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.so-damals[hidden] { display: none; }
+.so-damals q { color: #1d2b27; }
+.so-verknuepft { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 0; font-size: 13px; font-weight: 600; }
+.so-verknuepft select { width: auto; max-width: 100%; margin: 0; min-height: 0; padding: 5px 8px; font-size: 13px; }
+.so-reihe { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; font-size: 13px; }
+.so-reihe > span { flex: 0 0 104px; color: #5c6e69; font-weight: 600; }
+.so-mitte .so-arbeit .so-reihe > input { width: auto; flex: 0 1 260px; min-width: 0; margin: 0; padding: 6px 8px; min-height: 0; font-size: 14px; }
+.so-wuchs { margin: 8px 0 0; font-size: 14px; }
+.so-wuchs .hinweis { margin: 0; }
+.so-pruefen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 8px 0 0; padding: 7px 10px; background: #fff0ca; color: #6b4d00; border-radius: 8px; font-size: 13px; }
+.so-pruefen .ico { width: 18px; height: 18px; flex: none; }
+.so-pruefen > span { flex: 1 1 200px; }
+.so-tirads { margin: 10px 0 0; padding: 10px 12px; background: #fff8e6; border: 1px solid #ecd28a; border-radius: 10px; }
+.so-tirads.gilt { background: #f3faf7; border-color: #a3d0c2; }
+.so-tirads > :first-child { margin-top: 0; }
+.so-stufe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 14px; }
+.so-pruefen + .so-stufe { margin-top: 8px; }
+.so-stufe > b { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #1f6f5c; color: #ffffff; font-size: 20px; }
+.so-stufe > b.s4 { background: #886100; }
+.so-stufe > b.s5 { background: #b42318; }
+.so-stufe > div { flex: 1 1 220px; display: flex; flex-direction: column; }
+.so-stufe small { color: #5c6e69; font-size: 13px; }
+.so-stufe button { margin: 0; }
+.so-quelle { font-size: 12px; }
+
+/* Beurteilung, Procedere, Diagnosen, Leistung, Abschluss */
+#so-befund > .card ~ .card { margin-top: 14px; }
+.so-ende { padding: 14px 16px; }
+.so-ende .so-kartenkopf { flex-wrap: wrap; }
+.so-ende label[for] { margin: 0; font: inherit; }
+.so-auto { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; }
+#so-auto[hidden], #so-beu-auto { display: none; }
+#so-beurteilung { margin: 0 0 12px; font-size: 15px; line-height: 1.5; resize: vertical; }
+.so-ende .so-damals + .organ { margin-top: 12px; }
+.so-vorschaukarte { padding: 0; }
+.so-vorschaukarte > summary { cursor: pointer; padding: 12px 16px; font-weight: 700; font-size: 15px; }
+.so-vorschaukarte > div { padding: 0 16px 16px; max-width: 640px; }
+.so-tirads-werte { display: grid; gap: 6px; margin: 0 0 10px; font-size: 14px; }
+.so-tirads-werte > div { display: grid; grid-template-columns: minmax(200px, 340px) auto 1fr; align-items: center; gap: 4px 14px; }
+#tirads .so-tirads-werte input { display: inline-block; width: 56px; margin: 0; min-height: 0; padding: 6px 8px; text-align: right; }
+#tirads .so-tirads-werte select { display: inline-block; width: auto; margin: 0; min-height: 0; padding: 6px 8px; }
+.so-tirads-werte small { color: #5c6e69; }
+
+@media (max-width: 760px) {
+  html:has(.so-bar) { scroll-padding-top: 124px; scroll-padding-bottom: 90px; }
+  .so-bar { top: 4px; gap: 6px; padding: 6px; }
+  .so-bar .so-artwahl { flex: 1 1 auto; }
+  .so-bar .so-artwahl > summary { width: 100%; padding: 6px 10px; min-height: 38px; }
+  .so-bar button, .so-bar a.button { width: auto; min-height: 38px; padding: 6px 10px; font-size: 14px; }
+  .so-bar-rechts { flex: 1 1 100%; margin: 0; }
+  .so-bar-rechts button { flex: 1 1 auto; }
+  .so-bar-rechts .ico { display: none; }
+  .so-bar-rechts #so-pdf .ico { display: block; }
+  .so-bar-rechts #so-pdf span { display: none; }
+  .so-artwahl > form button { width: 100%; }
+  .so-kopf, .so-uebersicht, .so-ende, .so-bilder { padding: 12px; }
+  .so-feld { padding: 8px 8px 12px; }
+  .so-herdkopf strong { flex: 1; }
+  .so-herdkopf .so-masse { order: 3; flex: 1 0 100%; }
+  .so-reihe { flex-wrap: wrap; gap: 4px 8px; }
+  .so-reihe > span { flex: 1 0 100%; }
+  .so-tirads-werte > div { grid-template-columns: minmax(0, 1fr); padding: 6px 0; border-top: 1px solid #dce5e2; }
+}

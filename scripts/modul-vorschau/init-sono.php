@@ -73,3 +73,28 @@ Messwerte::profilSetzen($g1, $profil['profil']);
 $studie($erika, 'carotis', $g1, 't2med', 600, 0, 'warteliste', 'Carotis');
 $studie(['name' => 'Paul Platzhalter', 'geburtsdatum' => '1961-07-12', 'geschlecht' => 'm'], 'echo', $g2, 'hand', 5400, 3, 'bilder', 'Echo');
 $pdo->prepare('INSERT INTO unbekannt (ae, zeit, zahl) VALUES (?, ?, 3)')->execute(['SONO-ALT', time() - 3600]);
+
+// Schilddrüse mit Knoten: Voruntersuchung (übertragen) und die heutige mit Bildern; TIRADS-Rechner eingeschaltet (in der Praxis Vorgabe: aus)
+\PraxisherzSono\Tirads::speichern(true, null, true, 'Dr. med. Erika Beispiel', time() - 200 * 86400);
+$petra = ['vorname' => 'Petra', 'nachname' => 'Platzhalter', 'geburtsdatum' => '1975-11-03', 'geschlecht' => 'w', 'nummer' => '2203', 'pid' => 'p-2203'];
+$id = $studie($petra, 'schilddruese', $g1, 't2med', 170 * 86400, 2, 'bilder', 'Schilddruese');
+$b = \PraxisherzSono\Bausteine::normalbefund('schilddruese', 'w');
+$b['organe']['o2']['c'] = ['normal groß', 'homogenes, echonormales Parenchym'];
+$b['werte'] = ['sd_re_vol' => ['w' => '7,8', 'g' => true], 'sd_li_vol' => ['w' => '8,4', 'g' => true]];
+$b['indikation'] = 'Kontrolle';
+$b['procedere'] = 'Kontrolle Sono Schilddrüse in 6 Monaten';
+$b['lk'] = 'unauff';
+$b['herde'] = [['id' => 'h1', 'organ' => 'o2', 'art' => 'knoten', 'lage' => 'Mitte', 'a' => '16', 'b' => '11', 'c' => '13', 'aufbau' => 'solide', 'echo' => 'leicht', 'form' => 'oval', 'rand' => 'glatt', 'kalk' => 'nein', 'hand' => '4']];
+$b['beurteilung'] = 'Bekannter Knoten im linken Lappen, bisher größenkonstant.';
+$b['hand'] = true;
+Studien::befundSpeichern($sk, $id, $b, 'Dr. med. Erika Beispiel', time() - 170 * 86400 + 900);
+$pdo->prepare("UPDATE studien SET status = 'uebertragen', uebertragen = ?, uebertragen_von = ?, dok_ok = 1 WHERE id = ?")->execute([time() - 170 * 86400 + 1000, 'Dr. med. Erika Beispiel', $id]);
+$pdo->prepare('UPDATE bilder SET abgelegt = 1 WHERE studie = ?')->execute([$id]);
+$studie($petra, 'schilddruese', $g1, 't2med', 900, 4, 'bilder', 'Schilddruese');
+// viele Bilder: Sie stehen auf breiten Fenstern als Spalte neben dem Befund
+$studie(['vorname' => 'Karl', 'nachname' => 'Beispiel', 'geburtsdatum' => '1949-02-17', 'geschlecht' => 'm', 'nummer' => '3310', 'pid' => 'p-3310'], 'abdomen', $g1, 't2med', 3000, 16, 'bilder', 'Abdomen');
+// Als wären diese Untersuchungen aus T2med gestartet (erfundener Kontext ohne echten Zugang): Oben stehen „In die Akte“ und „Akte und nächste“
+foreach ($pdo->query("SELECT * FROM studien WHERE quelle = 't2med' AND status = 'bilder'")->fetchAll(PDO::FETCH_ASSOC) as $s) {
+    $pdo->prepare('INSERT OR REPLACE INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')->execute(['vorschau-' . $s['id'], json_encode(['pid' => $s['pid'], 'nummer' => $s['nummer'], 'name' => $s['name'], 'vorname' => $s['vorname'], 'nachname' => $s['nachname'], 'geburtsdatum' => $s['geburtsdatum'], 'geschlecht' => $s['geschlecht']]), 'x', time() + 86400]);
+    $pdo->prepare('UPDATE studien SET kontext = ? WHERE id = ?')->execute(['vorschau-' . $s['id'], $s['id']]);
+}

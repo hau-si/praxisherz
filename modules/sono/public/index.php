@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Rolle und Rechte als PRAXISHERZ_* übergeben. Ausnahme: POST /starter/sono (Arbeitsplatz-Starter, von der Basis geprüft).
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzSono\{Ansicht, Bausteine, EinstAnsicht, Geraete, Import, Messwerte, Pdf, Speicher, Start, Studien, Uebertragung};
+use PraxisherzSono\{Ansicht, Bausteine, EinstAnsicht, Geraete, Import, Messwerte, Pdf, Speicher, Start, Studien, Tirads, Uebertragung};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -60,6 +60,24 @@ function sono_weiter(string $ziel, string $ok = '', string $fehler = '', bool $o
     $GLOBALS['sono_ort'] = $ort;   // für die Seitentests
     header('Location: ' . $ort, true, 303);
     exit;
+}
+
+/** Ein Klick im Befund-Formular (Name des Knopfs → Auftrag für Studien::befundSpeichern). */
+function sono_tun(array $f): array {
+    $t = [];
+    foreach (['neu', 'weg', 'best', 'tirads'] as $n) if (is_string($f[$n] ?? null) && preg_match('/^[a-z0-9:]{1,60}$/D', $f[$n])) $t[$n] = $f[$n];
+    foreach (['normal', 'vor_beu', 'vor_proc'] as $n) if (isset($f[$n])) $t[$n] = true;
+    return $t;
+}
+
+/** Letzte bekannte Werte je Messgröße aus den Voruntersuchungen („146 mm (07/2026)“). */
+function sono_vorwerte(PraxisherzModul $k, array $vorher): array {
+    $aus = [];
+    foreach ($vorher as $v) {
+        if ($v['quelle'] === 'import') continue;
+        foreach (Studien::befund($k, $v)['werte'] as $key => $w) $aus[$key] ??= $w['w'] . ' (' . date('m/Y', (int)($v['bilder_zeit'] ?: $v['erstellt'])) . ')';
+    }
+    return $aus;
 }
 
 /** Datei ausliefern, mit Teilabruf (Range) für Filme. */
@@ -161,6 +179,15 @@ try {
         if (!$s) $json(['error' => 'Nicht gefunden.'], 404);
         $json(['zahl' => Studien::bilderZahl((int)$s['id'])]);
     }
+    if ($rel === '/bilder-stand' && $methode === 'GET') {
+        // Neue Bilder am offenen Befund: nur der Bilderteil und die Messwerte des Geräts; das Formular im Browser bleibt, wie es ist
+        if (!$r['befund']) $k->verweigern();
+        $s = Studien::eins((int)($_GET['id'] ?? 0));
+        if (!$s || !in_array($s['status'], Studien::OFFEN, true)) $json(['error' => 'Nicht gefunden.'], 404);
+        $bilder = Studien::bilder((int)$s['id']);
+        $befund = Studien::befund($k, $s);
+        $json(['zahl' => count($bilder), 'bilder' => Ansicht::bilderStreifen($s, $bilder, true), 'werte' => array_map(static fn($w) => $w['w'], array_filter($befund['werte'], static fn($w) => $w['g'])), 'vorschau' => Ansicht::vorschau($k, $s, $befund, $bilder)]);
+    }
     if ($rel === '/holen-stand') {
         // Abfrage der Seite, solange Bilder aus dem Netzwerkordner geholt werden (nur Zahlen). Sammelt das Geholte ein, schreibt also: nur POST mit Marke.
         if (!$r['start']) $k->verweigern();
@@ -207,12 +234,34 @@ try {
                 $id = (int)($e['id'] ?? 0);
                 $s = Studien::eins($id);
                 if (!$s) $json(['error' => 'Untersuchung nicht gefunden.'], 404);
-                $befund = Studien::befundSpeichern($k, $id, !empty($e['normal']) ? Bausteine::normalbefund($s['art'], (string)$s['geschlecht']) : (is_array($e['befund'] ?? null) ? $e['befund'] : []), $wer);
+                $vorlage = Bausteine::vorlage($s['art'], (string)$s['geschlecht']);
+                $f = [];
+                if (is_string($e['form'] ?? null)) parse_str($e['form'], $f);   // Felder des Formulars, wie es auch ohne Skript abgeschickt würde
+                // Seite einer anderen Untersuchungsart (in einem zweiten Fenster gewechselt): nicht in den falschen Befund schreiben
+                if (isset($f['fuer_art']) && $f['fuer_art'] !== $s['art']) $json(['error' => 'Die Untersuchungsart wurde inzwischen geändert. Bitte die Seite neu laden.'], 409);
+                $eingabe = $f ? Bausteine::ausFormular($f, $vorlage) : (is_array($e['befund'] ?? null) ? $e['befund'] : (!empty($e['normal']) ? Studien::befund($k, $s) : []));
+                $tun = sono_tun($f) + (!empty($e['normal']) ? ['normal' => true] : []);
+                Studien::befundSpeichern($k, $id, $eingabe, $wer, null, $tun);
                 $s = Studien::eins($id);
-                if (!empty($e['normal'])) $befund = Studien::befund($k, $s);
+                $befund = Studien::befund($k, $s);
+                if ($f) {
+                    $frage = Studien::frage($s, $befund);
+                    $einst = Tirads::einstellung();
+                    $aus = ['kurz' => [], 'herde' => [], 'felder' => [], 'procedere' => $befund['procedere'], 'vorschlag' => Bausteine::beurteilung($vorlage, $befund), 'frage' => $frage, 'gesehen' => Studien::frageKennung($frage), 'hinweis' => Studien::$hinweis];
+                    $zuletzt = array_intersect_key($tun, ['neu' => 1, 'weg' => 1]) || !empty($e['ganz']) ? Studien::vorbefund($k, $s) : null;
+                    foreach ($vorlage['organe'] as $org) {
+                        $aus['kurz'][$org['id']] = Ansicht::kurz($s, $org, $befund);
+                        $da = is_array($eingabe['organe'][$org['id']]['c'] ?? null) ? $eingabe['organe'][$org['id']]['c'] : [];
+                        // Abschnitt neu zeichnen, wenn der Server etwas geändert hat (Herd dazu oder weg, Normalbaustein abgewählt)
+                        if (empty($e['ganz']) && (array_diff($da, $befund['organe'][$org['id']]['c']) || array_column(\PraxisherzSono\Herde::amOrgan($befund, $org['id']), 'id') !== array_values(array_column(array_filter($eingabe['herde'], static fn($h) => ($h['organ'] ?? '') === $org['id']), 'id'))))
+                            $aus['felder'][$org['id']] = Ansicht::organFeld($s, $vorlage, $org, $befund, $zuletzt ??= Studien::vorbefund($k, $s));
+                    }
+                    foreach ($befund['herde'] as $h) $aus['herde'][$h['id']] = Ansicht::herdErgebnis($s, $vorlage, $befund, $h, $einst);
+                    if (!empty($e['ganz'])) $aus += ['inhalt' => Ansicht::befundFelder($s, $vorlage, $befund, sono_vorwerte($k, Studien::vorher($s)), Uebertragung::hindernis($k, $s), $zuletzt, is_string($e['auf'] ?? null) ? $e['auf'] : ''), 'kopf' => Ansicht::kopfFelder($vorlage, $befund)];
+                }
             }
             $bilder = Studien::bilder((int)$s['id']);
-            $json(['ok' => true, 'vorschau' => Ansicht::vorschau($k, $s, $befund, $bilder), 'beurteilung' => $befund['beurteilung'], 'hand' => $befund['hand'], 'dx' => Ansicht::diagnosen($s, $befund),
+            $json(($aus ?? []) + ['ok' => true, 'vorschau' => Ansicht::vorschau($k, $s, $befund, $bilder), 'beurteilung' => $befund['beurteilung'], 'hand' => $befund['hand'], 'dx' => Ansicht::diagnosen($s, $befund),
                 'zahl' => count(array_filter($bilder, static fn($b) => (int)$b['pdf'] === 1)), 'bilder' => count($bilder)]);
         } catch (InvalidArgumentException $x) {
             $json(['error' => $x->getMessage()], 422);
@@ -285,10 +334,19 @@ try {
                     if ($patient) Import::ausT2med($patient);           // nur geprüfte Daten aus T2med, nie von Hand eingegebene
                     Geraete::wahlMerken($k->arbeitsplatz(), $geraet);
                     sono_weiter(Ansicht::u('/', ['id' => $neu]), 'Der Patient steht jetzt auf der Warteliste des Geräts.', '', true);
+                case '/ befund':
+                    // Speichern ohne Skript: gleiche Felder und Knöpfe wie mit Skript
+                    $darf($r['befund']);
+                    $st = Studien::eins($id) ?? throw new InvalidArgumentException('Untersuchung nicht gefunden.');
+                    if (($_POST['fuer_art'] ?? '') !== $st['art']) throw new InvalidArgumentException('Die Untersuchungsart wurde inzwischen geändert. Bitte den Befund noch einmal ansehen.');
+                    $tun = sono_tun($_POST);
+                    Studien::befundSpeichern($k, $id, Bausteine::ausFormular($_POST, Bausteine::vorlage($st['art'], (string)$st['geschlecht'])), $wer, null, $tun);
+                    $auf = isset($tun['neu']) ? explode(':', $tun['neu'])[0] : '';
+                    sono_weiter(Ansicht::u('/', array_filter(['id' => $id, 'auf' => $auf])) . ($auf !== '' ? '#organ-' . $auf : ''), Studien::$hinweis === '' ? 'Befund gespeichert.' : '', Studien::$hinweis);
                 case '/ art':
                     $darf($r['befund'] || $r['auftrag']);
                     Studien::artSetzen($id, (string)($_POST['art'] ?? ''));
-                    sono_weiter($hier, 'Untersuchungsart geändert.');
+                    sono_weiter($hier, 'Untersuchungsart geändert. Der bisherige Befund kommt wieder, wenn Sie zurückwechseln.', '', true);
                 case '/ abbrechen':
                     $darf($r['auftrag']);
                     Studien::abbrechen($id);
@@ -310,10 +368,28 @@ try {
                         : 'Neue Untersuchung mit den übernommenen Bildern angelegt. Zum Übertragen an T2med den Patienten einmal aus T2med in Sono öffnen.');
                 case '/ senden':
                 case '/ abschliessen':
+                case '/ senden-weiter':
+                case '/ abschliessen-weiter':
                     $darf($r['befund']);
+                    $weiter = str_ends_with($aktion, '-weiter');
+                    $aktion = $weiter ? substr($aktion, 0, -7) : $aktion;
+                    $st = Studien::eins($id) ?? throw new InvalidArgumentException('Untersuchung nicht gefunden.');
+                    // Der Stand der Seite kommt mit: nichts geht verloren, auch wenn das automatische Speichern noch nicht dran war
+                    if (isset($_POST['mit_befund'])) {
+                        if (($_POST['fuer_art'] ?? '') !== $st['art']) throw new InvalidArgumentException('Die Untersuchungsart wurde inzwischen geändert. Bitte den Befund noch einmal ansehen.');
+                        Studien::befundSpeichern($k, $id, Bausteine::ausFormular($_POST, Bausteine::vorlage($st['art'], (string)$st['geschlecht'])), $wer);
+                        $st = Studien::eins($id);
+                        // Verfallene Übernahme, ungewöhnliche Maße: nur weiter, wenn genau diese Rückfrage auf der Seite stand
+                        $frage = Studien::frage($st, Studien::befund($k, $st));
+                        if ($frage !== '' && !hash_equals(Studien::frageKennung($frage), (string)(is_string($_POST['gesehen'] ?? null) ? $_POST['gesehen'] : ''))) throw new InvalidArgumentException('Noch nicht übertragen, bitte ansehen: ' . $frage);
+                    }
                     $teile = array_values(array_intersect(['pdf', 'eintrag'], is_array($_POST['teile'] ?? null) ? $_POST['teile'] : []));
                     if ($aktion === 'senden' && !$teile && !(int)(Studien::eins($id)['dok_ok'] ?? 0)) throw new InvalidArgumentException('Bitte wählen, was in die Akte soll (PDF, Sono-Eintrag oder beides).');
+                    $naechste = $weiter ? Studien::naechste($id) : 0;
                     Uebertragung::abschliessen($k, sono_fhir(), $id, $wer, $aktion === 'senden', $teile);
+                    $getan = $aktion === 'senden' ? 'Untersuchung ' . $st['nr'] . ' ist in der Akte.' : 'Untersuchung ' . $st['nr'] . ' ist abgeschlossen.';
+                    if ($weiter && $naechste) sono_weiter(Ansicht::u('/', ['id' => $naechste, 'neu_da' => 1]), $getan . ' Das ist die nächste offene Untersuchung.', '', true);
+                    if ($weiter) sono_weiter(Ansicht::u('/', ['liste' => 1]), $getan . ' Es gibt keine weitere offene Untersuchung.', '', true);
                     sono_weiter($hier, $aktion === 'senden' ? 'An T2med übertragen.' : 'Abgeschlossen.');
                 case '/ oeffnen':
                     $darf($r['befund']);
@@ -366,6 +442,16 @@ try {
                 case '/einstellungen pdf':
                     Speicher::setzen('pdf_layout', isset(Pdf::LAYOUTS[(string)($_POST['pdf_layout'] ?? '')]) ? (string)$_POST['pdf_layout'] : 'c');
                     sono_weiter($einst . '#pdf', 'Gespeichert.');
+                case '/einstellungen tirads':
+                    $zurueck = isset($_POST['zuruecksetzen']);
+                    $w = [];
+                    foreach (Tirads::VORGABE as $n => $v) $w[$n] = $_POST[$n] ?? null;
+                    $geprueft = ($_POST['geprueft'] ?? '') === '1';
+                    // Zurücksetzen ist auch eine Änderung der Werte: ohne „fachlich geprüft“ bleibt der Rechner danach aus
+                    $an = ($_POST['an'] ?? '') === '1' && ($geprueft || !$zurueck);
+                    $war = Tirads::an();
+                    Tirads::speichern($an, $zurueck ? null : $w, $geprueft, $wer);
+                    sono_weiter($einst . '#tirads', $zurueck ? 'Größen und Abstände stehen wieder auf der Vorgabe.' . ($war && !$an ? ' Der Rechner ist aus, bis Sie ihn mit „fachlich geprüft“ wieder einschalten.' : '') : 'Gespeichert.');
                 case '/einstellungen akte':
                     $kz = trim((string)($_POST['akte_kuerzel'] ?? ''));
                     if (!preg_match('/^[A-Za-z0-9ÄÖÜäöü]{1,12}$/Du', $kz)) throw new InvalidArgumentException('Das Kürzel darf nur Buchstaben und Ziffern enthalten (höchstens 12).');
@@ -421,7 +507,7 @@ try {
         if ($s && !in_array($s['status'], Studien::OFFEN, true) && $bereich === 'offen') $bereich = 'alle';
         $liste = Studien::liste($bereich, 200, null, Ansicht::$suche, Studien::LISTE_TAGE);
         $neu = !$s && (isset($_GET['neu']) || (!$liste && $r['auftrag'] && $bereich === 'offen' && !isset($_GET['liste'])));
-        $mitte = $rechts = $oben = '';
+        $mitte = $oben = '';
         if ($s) {
             $bilder = Studien::bilder((int)$s['id']);
             $g = (int)$s['geraet'] ? Geraete::eins((int)$s['geraet']) : null;
@@ -431,26 +517,19 @@ try {
             $vorher = Studien::vorher($s);
             $vgl = isset($_GET['vgl']) ? Studien::eins((int)$_GET['vgl']) : null;
             if ($vgl && (!Studien::gleicherPatient($s, $vgl) || (int)$vgl['id'] === (int)$s['id'])) $vgl = null;
-            $mitte .= Ansicht::vorher($s, $vorher, (int)($vgl['id'] ?? 0), $bereich);
+            $davor = Ansicht::vorher($s, $vorher, (int)($vgl['id'] ?? 0), $bereich);
             if ($vgl) {
-                $mitte .= Ansicht::vergleich($s, $vgl, Bausteine::text($vgl['art'], Studien::befund($k, $vgl)), Studien::bilder((int)$vgl['id']), $r['befund'] && in_array($s['status'], Studien::OFFEN, true) && $vgl['art'] === $s['art'] && $vgl['quelle'] !== 'import', $bereich);
+                $davor .= Ansicht::vergleich($s, $vgl, Bausteine::text($vgl['art'], Studien::befund($k, $vgl)), Studien::bilder((int)$vgl['id']), $r['befund'] && in_array($s['status'], Studien::OFFEN, true) && $vgl['art'] === $s['art'] && $vgl['quelle'] !== 'import', $bereich);
             }
             $befund = Studien::befund($k, $s);
             if ($s['status'] === 'uebertragen') {
-                $mitte .= Ansicht::fertig($s, Bausteine::text($s['art'], $befund), $r['befund']);
-                $rechts = Ansicht::bilderKarte($s, $bilder, false);
+                $mitte .= '<div class="so-arbeit">' . $davor . Ansicht::bilderStreifen($s, $bilder, false) . Ansicht::fertig($s, Bausteine::text($s['art'], $befund), $r['befund']) . '</div>';
             } elseif ($r['befund']) {
-                $vorwerte = [];
-                foreach ($vorher as $v) {   // letzte bekannte Werte je Messgröße
-                    if ($v['quelle'] === 'import') continue;
-                    foreach (Studien::befund($k, $v)['werte'] as $key => $w) $vorwerte[$key] ??= $w['w'] . ' ' . Messwerte::einheit((string)$key) . ' (' . date('m/Y', (int)($v['bilder_zeit'] ?: $v['erstellt'])) . ')';
-                }
-                $mitte .= Ansicht::befundKarte($s, Bausteine::vorlage($s['art'], (string)$s['geschlecht']), $befund, $vorwerte, Uebertragung::hindernis($k, $s));
-                $rechts = Ansicht::vorschauKarte(Ansicht::vorschau($k, $s, $befund, $bilder)) . Ansicht::bilderKarte($s, $bilder, true);
+                $mitte .= Ansicht::befundKarte($s, Bausteine::vorlage($s['art'], (string)$s['geschlecht']), $befund, sono_vorwerte($k, $vorher), Uebertragung::hindernis($k, $s),
+                    ['zuletzt' => Studien::vorbefund($k, $s), 'mitte' => $davor, 'bilder' => $bilder, 'vorschau' => Ansicht::vorschau($k, $s, $befund, $bilder), 'auf' => is_string($_GET['auf'] ?? null) ? $_GET['auf'] : '']);
             } else {
-                $mitte .= '<section class="card"><p class="leerstand">' . ($s['status'] === 'warteliste' ? 'Der Patient steht auf der Warteliste des Geräts.' : 'Die Bilder sind da. Den Befund schreibt die Ärztin oder der Arzt.') . '</p>'
-                    . (($k2 = Ansicht::untersuchungKnoepfe($s)) !== '' ? '<div class="so-abschluss">' . $k2 . '</div>' : '') . '</section>';
-                $rechts = Ansicht::bilderKarte($s, $bilder, false);
+                $mitte .= '<div class="so-arbeit">' . $davor . Ansicht::bilderStreifen($s, $bilder, false) . '<section class="card"><p class="leerstand">' . ($s['status'] === 'warteliste' ? 'Der Patient steht auf der Warteliste des Geräts.' : 'Die Bilder sind da. Den Befund schreibt die Ärztin oder der Arzt.') . '</p>'
+                    . (($k2 = Ansicht::untersuchungKnoepfe($s)) !== '' ? '<div class="so-abschluss">' . $k2 . '</div>' : '') . '</section></div>';
             }
         } elseif ($neu && $r['auftrag']) {
             $patient = is_string($_GET['kontext'] ?? null) ? Start::patient($_GET['kontext']) : null;
@@ -464,9 +543,9 @@ try {
         // Ausdrücklich geöffnete Untersuchung: ihr Patient gilt ab jetzt im Tab (core.js, Praxisherz.patient.oeffnen); Nummern von Hand oder aus Ordnernamen zählen nicht als geprüft.
         $offen = $s && $s['nachname'] !== '' ? ' data-ph-oeffnet="' . sono_h((string)json_encode(['quelle' => in_array($s['quelle'], ['hand', 'geraet', 'import'], true) ? 'hand' : 'telefonbuch', 'vorname' => $s['vorname'], 'nachname' => $s['nachname'],
             'geburtsdatum' => $s['geburtsdatum'], 'nummer' => $s['nummer']], JSON_UNESCAPED_UNICODE)) . '"' : '';
-        $inhalt = Ansicht::kopfzeile('/', $zaehler['befunden']) . $meldung . '<div' . $offen . ' class="so-gitter' . ($rechts === '' ? ' ohne-rechts' : '') . ($s || $neu ? ' so-auf' : '') . ($oben !== '' ? ' mit-oben' : '') . '">' . Ansicht::spalte($bereich, $liste, (int)($s['id'] ?? 0), $zaehler, Geraete::dienst(), $geraete)
+        $inhalt = Ansicht::kopfzeile('/', $zaehler['befunden']) . $meldung . '<div' . $offen . ' class="so-gitter' . ($s || $neu ? ' so-auf' : '') . ($oben !== '' ? ' mit-oben' : '') . '">' . Ansicht::spalte($bereich, $liste, (int)($s['id'] ?? 0), $zaehler, Geraete::dienst(), $geraete)
             . ($oben !== '' ? '<div class="so-oben">' . $zurueck . $oben . '</div>' : '')
-            . '<div class="so-mitte">' . ($oben === '' ? $zurueck : '') . $mitte . '</div>' . ($rechts !== '' ? '<div class="so-rechts">' . $rechts . '</div>' : '') . '</div>' . Ansicht::dialog();
+            . '<div class="so-mitte">' . ($oben === '' ? $zurueck : '') . $mitte . '</div></div>' . Ansicht::dialog();
     }
     echo $k->rahmen('Sono', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf())]);
 } catch (Throwable $e) {
