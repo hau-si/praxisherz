@@ -18,6 +18,7 @@ $_SERVER['PRAXISHERZ_PERSONEN'] = rawurlencode(json_encode([['l' => 'anna', 'n' 
     ['l' => 'dana', 'n' => 'Dana Beispiel', 'g' => ['MFA'], 'a' => false, 'r' => ['lesen']], ['l' => 'emil', 'n' => 'Emil Muster', 'g' => ['Auszubildende'], 'a' => false, 'r' => ['lesen']]]));
 // Telefon: Anna am Empfang, zwei Ärzte für Rückfragen; mit ?als=arzt als Dr. Beispiel (nur Rückfragen), ?als=carla als MFA.
 if ($m[1] === 'telefon') {
+    date_default_timezone_set('Europe/Berlin');   // wie im Betrieb (php-fpm der Module)
     $_SERVER['PRAXISHERZ_PERSONEN'] = rawurlencode(json_encode([['l' => 'anna', 'n' => 'Anna Beispiel', 'g' => ['MFA'], 'a' => true, 'r' => ['vorgaenge'], 'f' => 3], ['l' => 'carla', 'n' => 'Carla Muster', 'g' => ['MFA'], 'a' => false, 'r' => ['vorgaenge'], 'f' => 4],
         ['l' => 'drbeispiel', 'n' => 'Dr. med. Erika Beispiel', 'g' => ['Arzt'], 'a' => false, 'r' => ['ruecksprache'], 'f' => 5], ['l' => 'drmuster', 'n' => 'Dr. med. Tom Muster', 'g' => ['Arzt'], 'a' => false, 'r' => ['ruecksprache'], 'f' => 6]]));
     if (($_GET['als'] ?? '') === 'arzt') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'drbeispiel', 'PRAXISHERZ_NAME' => 'Dr.%20med.%20Erika%20Beispiel', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'ruecksprache'];

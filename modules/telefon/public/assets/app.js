@@ -54,6 +54,16 @@
     fetch(live.dataset.quelle, {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1'}}).then(r => r.ok ? r.text() : null).then(t => { if (t !== null) live.innerHTML = t; }).catch(() => {});
   }, 3000);
 })();
+// Letzte Anrufer: alle 15 Sekunden neu, aber nie unter der Hand (Auswahl offen, „Alle zeigen“ aufgeklappt oder ein Knopf darin hat den Fokus).
+(() => {
+  const liste = document.getElementById('tf-anrufer');
+  if (!liste || !window.fetch) return;
+  setInterval(() => {
+    if (document.hidden || liste.querySelector('details[open]') || liste.contains(document.activeElement)) return;
+    fetch(liste.dataset.quelle, {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1'}}).then(r => r.ok ? r.text() : null)
+      .then(t => { if (t !== null && !liste.querySelector('details[open]') && !liste.contains(document.activeElement)) liste.innerHTML = t; }).catch(() => {});
+  }, 15000);
+})();
 // Zeitschemata: Zeiten der Praxis (Öffnungszeiten) mit einem Klick in ein anderes Schema kopieren; gespeichert wird erst mit „Speichern“.
 document.addEventListener('click', (e) => {
   const knopf = e.target.closest('button[data-zeiten-von]');

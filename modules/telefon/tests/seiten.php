@@ -652,4 +652,13 @@ check($z !== '' && !str_contains($z, 'Mustermann') && !str_contains($z, '4711') 
 // Zugang zu T2med nur in der Basis: kein eigener Schalter mehr, dafür der Weg dorthin
 $o = aufruf($dir, '/telefon/antworttexte?t=akte', 'vorgaenge', 'admin');
 check(!str_contains($o, 'name="ohne_akte"') && str_contains($o, '/verwaltung/t2med?reiter=zugang'), 'Akteneintrag: Zugang zu T2med steht in der Basis');
+// Letzte Anrufer, Rückrufliste und Fenster des Agenten (Fachlogik in tests/anrufer.php)
+$o = aufruf($dir, '/telefon/anrufe', 'anrufe');
+check(str_contains($o, 'id="tf-anrufer"') && str_contains($o, 'Heute hat noch niemand angerufen'), 'Seite „Anrufe“ mit Tagesliste');
+check(str_contains(aufruf($dir, '/telefon/anrufe/liste', 'anrufe'), 'Letzte Anrufer') && str_contains(aufruf($dir, '/telefon/anrufe/liste', 'vorgaenge'), '#CODE=403'), 'Tagesliste nur mit Recht „anrufe“');
+check(str_contains(aufruf($dir, '/telefon/einstellungen?b=rueckruf', '', 'admin'), 'name="aktion" value="rueckrufliste"'), 'Haken der Rückrufliste');
+check(str_contains(aufruf($dir, '/telefon/einstellungen?b=rueckruf', 'nebenstellen', 'benutzer', ['aktion' => 'rueckrufliste', 'praxisherz-csrf' => $csrf]), 'nur Admins'), 'Haken nur für Admins');
+aufruf($dir, '/telefon/einstellungen?b=rueckruf', '', 'admin', ['aktion' => 'rueckrufliste', 'praxisherz-csrf' => $csrf, 'zu' => '1']);
+check(json_decode((string)file_get_contents("$dir/daten/rueckrufliste.json"), true) === ['an' => false, 'zu' => true], 'Haken gespeichert');
+check(str_contains(aufruf($dir, '/telefon/', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-zusammen', 'praxisherz-csrf' => $csrf, 'id' => 'x', 'ziel' => 'y']), 'nicht mehr offen'), 'Zusammenlegen prüft beide Anliegen');
 echo "seiten.php (telefon): alles in Ordnung\n";

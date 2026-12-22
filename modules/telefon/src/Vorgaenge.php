@@ -13,7 +13,7 @@ namespace PraxisherzTelefon;
  */
 final class Vorgaenge {
     public const TYPEN = ['rezeptbestellung' => 'Rezept', 'ueb_req' => 'Überweisung', 'termin' => 'Termin', 'rueckruf_details' => 'Rückruf',
-        'rueckruf_tel_grund' => 'Rückruf', 'sonstiges' => 'Sonstiges', 'email' => 'E-Mail', 'mehrere_anliegen' => 'Mehrere Anliegen', 'kienzlefon_error' => 'Technischer Fehler'];
+        'rueckruf_tel_grund' => 'Rückruf', 'sonstiges' => 'Sonstiges', 'email' => 'E-Mail', 'mehrere_anliegen' => 'Mehrere Anliegen', 'aufgelegt' => 'Hat aufgelegt', 'kienzlefon_error' => 'Technischer Fehler'];
     public const FELDER = ['vorname' => 'Vorname', 'nachname' => 'Nachname', 'geburtsdatum' => 'Geburtsdatum', 'telefon' => 'Rückrufnummer',
         'medikamente' => 'Medikamente', 'fachrichtung' => 'Fachrichtung', 'grund' => 'Grund', 'anliegen' => 'Anliegen', 'abgabe' => 'Abgabe'];
     private const ID = '/^[A-Za-z0-9_-]{1,80}$/D';
@@ -26,11 +26,11 @@ final class Vorgaenge {
     /** Austauschordner mit dem Modul Dokumente: E-Mails von Patienten als Anliegen (anfragen/), Wunsch „Anhang in den Posteingang“ (uebernehmen/). */
     public static string $austauschDokumente = '/var/spool/praxisherz/austausch/dokumente_telefon';
 
-    /** Herkunft eines Anliegens aus seiner Kennung (ohne zu entschlüsseln): email | homepage | anruf. */
+    /** Herkunft eines Anliegens aus seiner Kennung (ohne zu entschlüsseln): email | homepage | hand | aufgelegt | anruf. */
     public static function herkunft(string $id): string {
-        return preg_match('/_mails?-[0-9a-f]{12}$/D', $id) ? 'email' : (preg_match('/_web-[0-9a-f]{6,}$/D', $id) ? 'homepage' : (preg_match('/_hand-[0-9a-f]{12}$/D', $id) ? 'hand' : 'anruf'));
+        return preg_match('/_mails?-[0-9a-f]{12}$/D', $id) ? 'email' : (preg_match('/_web-[0-9a-f]{6,}$/D', $id) ? 'homepage' : (preg_match('/_hand-[0-9a-f]{12}$/D', $id) ? 'hand' : (preg_match('/_auf-[0-9a-f]{12}$/D', $id) ? 'aufgelegt' : 'anruf')));
     }
-    public const HERKUNFT = ['anruf' => 'Anrufe', 'email' => 'E-Mails', 'homepage' => 'Online-Anfragen', 'hand' => 'Selbst aufgeschrieben'];
+    public const HERKUNFT = ['anruf' => 'Anrufe', 'email' => 'E-Mails', 'homepage' => 'Online-Anfragen', 'hand' => 'Selbst aufgeschrieben', 'aufgelegt' => 'Hat aufgelegt'];
 
     /**
      * Spam (nur E-Mails): Dokumente kennzeichnet Verdächtiges in der Kennung („_mails-“). Im Stand steht die Entscheidung der Praxis
@@ -206,7 +206,10 @@ final class Vorgaenge {
             'patient' => is_array($d['patient'] ?? null) && is_string($d['patient']['n'] ?? null) ? $d['patient'] : null,
             'wv' => is_array($d['wv'] ?? null) && is_string($d['wv']['tag'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d['wv']['tag']) ? $d['wv'] : null,
             // E-Mail: Entscheidung über Spam, verschickte Antworten (Zeit, Name – nie der Text) und in den Posteingang gegebene Anhänge
-            'spam' => is_bool($d['spam'] ?? null) ? $d['spam'] : null, 'mail' => is_array($d['mail'] ?? null) ? $d['mail'] : null];
+            'spam' => is_bool($d['spam'] ?? null) ? $d['spam'] : null, 'mail' => is_array($d['mail'] ?? null) ? $d['mail'] : null,
+            // Anrufe ohne Gespräch (Anrufer): k = Kennung → Zeit, gespraech = Zeit des nächsten Gesprächs; selbst = von selbst erledigt oder zusammengelegt
+            'anrufe' => is_array($d['anrufe']['k'] ?? null) ? ['k' => array_filter($d['anrufe']['k'], 'is_int'), 'leer' => ($d['anrufe']['leer'] ?? false) === true, 'gespraech' => (int)($d['anrufe']['gespraech'] ?? 0)] : null,
+            'selbst' => is_array($d['selbst'] ?? null) && is_string($d['selbst']['art'] ?? null) ? $d['selbst'] : null];
     }
 
     /** Reiter eines offenen Anliegens: der Bearbeitungsstand; eine liegen gebliebene Antwort des Arztes steht für alle unter „Neu“ (Rueckfragen). */
@@ -404,8 +407,10 @@ final class Vorgaenge {
         $dran = fn($v) => $ort === 'offen' && $bereich !== 'spaeter' && Wiedervorlage::faellig($v['stand']);
         // „Beim Arzt“: Fragen an mich (oder die ich vertrete) stehen oben
         $mir = fn($v) => $bereich === 'ruecksprache' && Rueckfragen::sieht($k->benutzer(), (string)($v['stand']['rs']['an'] ?? ''));
-        usort($out, fn($a, $b) => [$mir($b), $b['stand']['dringend'], $dran($b), $wv($a), $aufsteigend ? $alter($a) : $alter($b), $aufsteigend ? $a['id'] : $b['id']]
-            <=> [$mir($a), $a['stand']['dringend'], $dran($a), $wv($b), $aufsteigend ? $alter($b) : $alter($a), $aufsteigend ? $b['id'] : $a['id']]);
+        // Mehrfach angerufen, ohne jemanden zu erreichen: weiter oben (wer öfter anrief, zuerst)
+        $oft = fn($v) => $ort === 'offen' ? Vorgaenge::vergeblich($v) : 0;
+        usort($out, fn($a, $b) => [$mir($b), $b['stand']['dringend'], $dran($b), $oft($b), $wv($a), $aufsteigend ? $alter($a) : $alter($b), $aufsteigend ? $a['id'] : $b['id']]
+            <=> [$mir($a), $a['stand']['dringend'], $dran($a), $oft($a), $wv($b), $aufsteigend ? $alter($b) : $alter($a), $aufsteigend ? $b['id'] : $a['id']]);
         return $out;
     }
 
@@ -531,6 +536,13 @@ final class Vorgaenge {
             'text' => 'Antwort unzustellbar – bitte anders erreichen', 'marke' => 'unzustellbar', 'stufe' => 'err', 'zahl' => $zf, 'link' => $base . '/'];
         if ($m['antworten'] > 0) $out[] = ['titel' => $m['antworten'] === 1 ? '1 Antwort vom Arzt' : $m['antworten'] . ' Antworten vom Arzt',
             'text' => 'Zurück zur Bearbeitung', 'marke' => 'antwort', 'stufe' => 'warn', 'zahl' => $m['antworten'], 'ton' => true, 'link' => $base . ($m['antworten'] === 1 ? '/?id=' . $m['antwort_id'] : '/?bereich=bearbeitung')];
+        // „Hat aufgelegt“ zählt eigens und ohne Ton (die Person hat nichts hinterlassen)
+        $auf = count(array_filter(glob(self::ordner() . '/*_auf-*.json.enc') ?: [], function ($f) {
+            $s = self::stand(substr(basename($f), 0, -strlen('.json.enc')), 'offen');
+            return $s['status'] === 'neu' && !Wiedervorlage::spaeter($s);
+        }));
+        $n['neu'] -= $auf;
+        if ($auf > 0) $out[] = ['titel' => $auf === 1 ? '1 Anrufer hat aufgelegt' : $auf . ' Anrufer haben aufgelegt', 'text' => 'Zurückrufen', 'marke' => 'aufgelegt', 'stufe' => 'warn', 'zahl' => $auf, 'link' => $base . '/'];
         if ($n['neu'] > 0) $out[] = ['titel' => $n['neu'] === 1 ? '1 neues Anliegen' : $n['neu'] . ' neue Anliegen', 'text' => 'Vom Anrufbeantworter oder von der Homepage' . ($n['bearbeitung'] > 0 ? ' · ' . $n['bearbeitung'] . ' in Bearbeitung' : ''),
             'marke' => 'neu', 'stufe' => 'warn', 'zahl' => $n['neu'], 'ton' => true, 'link' => $base . '/'];
         return $out;
@@ -904,7 +916,7 @@ final class Vorgaenge {
      * Überweisung von der Homepage, kurzen Texten (ein, zwei Sätze), Terminwünschen mit fertigen Angaben und selbst Aufgeschriebenem.
      */
     public static function lohntZusammenfassung(array $v): bool {
-        if (self::herkunft((string)($v['id'] ?? '')) === 'hand') return false;
+        if (in_array(self::herkunft((string)($v['id'] ?? '')), ['hand', 'aufgelegt'], true)) return false;
         $t = self::freierText($v);
         if ($t === '') {
             $s = 0.0;
@@ -917,7 +929,120 @@ final class Vorgaenge {
     }
 
     /** Kurze Texte bekommen keine Zusammenfassung; auf Dringlichkeit prüft die KI sie trotzdem (nicht bei fertigen Angaben ohne freien Text). */
-    public static function dringlichkeitPruefen(array $v): bool { return self::herkunft((string)($v['id'] ?? '')) !== 'hand' && (self::freierText($v) !== '' || self::aufnahmen($v) !== []); }
+    public static function dringlichkeitPruefen(array $v): bool { return !in_array(self::herkunft((string)($v['id'] ?? '')), ['hand', 'aufgelegt'], true) && (self::freierText($v) !== '' || self::aufnahmen($v) !== []); }
+
+    /** Eigenes Anliegen verschlüsselt ablegen (Format 2 wie die Online-Anfragen); $stand kommt zuerst, damit niemand es ohne ihn sieht. */
+    private static function ablegen(\PraxisherzModul $k, string $id, array $daten, array $stand = []): void {
+        self::schluesselSicherstellen($k);
+        $pub = openssl_pkey_get_public((string)@file_get_contents(self::oeffentlich()));
+        $schluessel = random_bytes(32);
+        $iv = random_bytes(12);
+        $ct = openssl_encrypt((string)json_encode($daten, JSON_UNESCAPED_UNICODE), 'aes-256-gcm', $schluessel, OPENSSL_RAW_DATA, $iv, $tag, 'praxisherz-vorgang-v2');
+        if ($pub === false || $ct === false || !openssl_public_encrypt($schluessel, $ek, $pub, OPENSSL_PKCS1_OAEP_PADDING)) throw new \RuntimeException('Das Anliegen ließ sich nicht verschlüsseln.');
+        if (!is_dir(self::ordner())) mkdir(self::ordner(), 0700, true);
+        if ($stand) self::standSchreiben($id, 'offen', $stand);
+        self::schreiben(self::pfad($id, 'offen'), (string)json_encode(['v' => 2, 'cipher' => 'AES-256-GCM', 'ek' => base64_encode($ek), 'iv' => base64_encode($iv), 'ct' => base64_encode($ct), 'tag' => base64_encode((string)$tag)]), 0600);
+    }
+
+    // ---- Anrufe ohne Gespräch: „Hat aufgelegt“ (Anrufer, Entscheidungen des Nutzers 21.12.2026) ------------------------------------------
+    // Alles hier geschieht von selbst: Es steht im Stand, nie als Tat unter „Bearbeitung“ (dort nur, was Personen getan haben).
+    /** Datei der Anruferliste öffnen (lib/telefon-ereignisse verschlüsselt sie wie ein Anliegen). */
+    public static function oeffnen(\PraxisherzModul $k, string $json): array { return self::entschluesseln($json, self::geheimerSchluessel($k)); }
+
+    /** Ändert sich, sobald ein offenes Anliegen dazukommt, verschwindet oder einen anderen Patienten bekommt (ohne zu entschlüsseln). */
+    public static function offenMarke(): string {
+        self::einsammeln();
+        $t = '';
+        foreach (glob(self::ordner() . '/*.json.enc') ?: [] as $f) {
+            $id = substr(basename($f), 0, -strlen('.json.enc'));
+            $s = self::stand($id, 'offen');
+            $t .= $id . '|' . (int)($s['patient']['zeit'] ?? 0) . '|' . (int)self::istSpam($id, $s) . "\n";
+        }
+        return substr(hash('sha256', $t), 0, 16);
+    }
+
+    public static function aufgelegtDa(): bool { return (glob(self::ordner() . '/*_auf-*.json.enc') ?: []) !== []; }
+
+    /** Alle lesbaren offenen Anliegen ohne Spam und technische Fehler, älteste zuerst (ohne die Reihenfolge der Liste). @return list<array> */
+    public static function offene(\PraxisherzModul $k): array {
+        $dateien = glob(self::ordner() . '/*.json.enc') ?: [];
+        $geheim = $dateien ? self::geheimerSchluessel($k) : null;
+        $out = [];
+        foreach ($dateien as $f) {
+            $id = substr(basename($f), 0, -strlen('.json.enc'));
+            if ($geheim === null || !preg_match(self::ID, $id) || is_link($f)) continue;
+            $s = self::stand($id, 'offen');
+            if (self::istSpam($id, $s)) continue;
+            $v = self::lesen($k, $id, 'offen', $s, $geheim, $f);
+            if (!isset($v['fehler']) && $v['typ'] !== 'kienzlefon_error') $out[] = $v;
+        }
+        return $out;
+    }
+
+    /** Vergebliche weitere Anrufe eines Anliegens (Reihenfolge der Liste): der erste „Hat aufgelegt“ zählt nicht, nach einem Gespräch keiner mehr. */
+    public static function vergeblich(array $v): int {
+        $a = $v['stand']['anrufe'] ?? null;
+        if (!is_array($a) || !$a['k'] || $a['gespraech'] >= max($a['k'])) return 0;
+        return max(0, count($a['k']) - (($v['typ'] ?? '') === 'aufgelegt' ? 1 : 0));
+    }
+
+    public static function aufgelegtAnlegen(\PraxisherzModul $k, string $nummer, int $zeit, bool $leer): string {
+        $id = date('Ymd_His', $zeit) . '_auf-' . bin2hex(random_bytes(6));
+        self::ablegen($k, $id, ['typ' => 'aufgelegt', 'received_at' => date('c', $zeit), 'payload' => ['quelle' => 'aufgelegt', 'telefon' => $nummer, '_kienzlefon' => ['erstellt_am' => date('c', $zeit)]]],
+            ['anrufe' => ['k' => [], 'leer' => $leer, 'gespraech' => 0]]);
+        return $id;
+    }
+
+    /** Anrufe (Kennung → Zeit) an einem offenen Anliegen vermerken; jede Kennung zählt nur einmal. */
+    public static function anrufDazu(string $id, array $anrufe): void {
+        self::gesperrt(static function () use ($id, $anrufe): void {
+            if (self::ort($id) !== 'offen') return;
+            $s = self::stand($id, 'offen');
+            $a = $s['anrufe'] ?? ['k' => [], 'leer' => false, 'gespraech' => 0];
+            $a['k'] = array_slice($a['k'] + array_filter($anrufe, 'is_int'), -99, null, true);
+            self::standSchreiben($id, 'offen', ['anrufe' => $a] + $s);
+        });
+    }
+
+    /**
+     * „Hat aufgelegt“ in ein anderes offenes Anliegen legen: Anrufe, Kommentare, „dringend“ und Wiedervorlage wandern mit, der Eintrag liegt danach
+     * im Papierkorb. $k = eine Person hat „Zusammenlegen“ gedrückt (steht dann unter „Bearbeitung“).
+     */
+    public static function zusammenlegen(string $id, string $ziel, ?\PraxisherzModul $k = null): void {
+        self::gesperrt(static function () use ($id, $ziel, $k): void {
+            if ($id === $ziel || self::ort($id) !== 'offen' || self::ort($ziel) !== 'offen') throw new \InvalidArgumentException('Eines der beiden Anliegen ist nicht mehr offen.');
+            if (self::herkunft($id) !== 'aufgelegt' || self::herkunft($ziel) === 'aufgelegt') throw new \InvalidArgumentException('Zusammenlegen geht nur mit einem Eintrag „Hat aufgelegt“.');
+            $s = self::stand($id, 'offen');
+            $modul = $k ?? tf_modul();
+            $eigene = self::kommentare($modul, $id, 'offen');
+            if ($eigene) {
+                $alle = array_merge(self::kommentare($modul, $ziel, 'offen'), $eigene);
+                usort($alle, fn($a, $b) => (int)($a['zeit'] ?? 0) <=> (int)($b['zeit'] ?? 0));
+                self::kommentareSchreiben($modul, $ziel, 'offen', $alle);
+            }
+            self::anrufDazu($ziel, $s['anrufe']['k'] ?? []);
+            $z = self::stand($ziel, 'offen');
+            if ($s['dringend']) $z['dringend'] = true;
+            if ($z['wv'] === null) $z['wv'] = $s['wv'];
+            self::standSchreiben($ziel, 'offen', $z);
+            self::standSchreiben($id, 'offen', ['selbst' => ['art' => 'zusammen', 'zeit' => time(), 'ziel' => $ziel]] + $s);
+            self::verschieben($id, 'papierkorb');
+        });
+        if ($k !== null) self::tat($k, $ziel, 'hat den Anruf („Hat aufgelegt“) hier dazugelegt');
+    }
+
+    /** Ein Gespräch ist zustande gekommen ($art angenommen|erreicht): „Hat aufgelegt“ erledigt sich, an anderen Anliegen steht es beim Vermerk. */
+    public static function gesprochen(string $id, int $zeit, string $art, string $telefon = ''): void {
+        self::gesperrt(static function () use ($id, $zeit, $art, $telefon): void {
+            if (self::ort($id) !== 'offen') return;
+            $s = self::stand($id, 'offen');
+            if ($s['anrufe'] === null || !$s['anrufe']['k'] || max($s['anrufe']['k']) > $zeit) return;
+            $s['anrufe']['gespraech'] = $zeit;
+            if (self::herkunft($id) === 'aufgelegt') $s['selbst'] = ['art' => $art, 'zeit' => $zeit, 'telefon' => $telefon];
+            self::standSchreiben($id, 'offen', $s);
+            if (self::herkunft($id) === 'aufgelegt') self::verschieben($id, 'erledigt');
+        });
+    }
 
     // ---- Selbst aufschreiben (Wunsch des Nutzers 21.12.2026) ----------------------------------------------------------------------------
     /** Arten zum Antippen: Schlüssel im Formular → [Typ, Titel]. */
@@ -944,16 +1069,8 @@ final class Vorgaenge {
         $geb = $p !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)$p['geburt']) ? date('d.m.Y', (int)strtotime((string)$p['geburt'])) : '';
         $daten = ['typ' => $art[0], 'received_at' => date('c'), 'payload' => ['quelle' => 'hand', 'vorname' => $vor, 'nachname' => $nach, 'geburtsdatum' => $geb, 'telefon' => $telefon, 'anliegen' => $text,
             '_kienzlefon' => ['erstellt_am' => date('c')]]];
-        self::schluesselSicherstellen($k);
-        $pub = openssl_pkey_get_public((string)@file_get_contents(self::oeffentlich()));
-        $schluessel = random_bytes(32);
-        $iv = random_bytes(12);
-        $ct = openssl_encrypt((string)json_encode($daten, JSON_UNESCAPED_UNICODE), 'aes-256-gcm', $schluessel, OPENSSL_RAW_DATA, $iv, $tag, 'praxisherz-vorgang-v2');
-        if ($pub === false || $ct === false || !openssl_public_encrypt($schluessel, $ek, $pub, OPENSSL_PKCS1_OAEP_PADDING)) throw new \RuntimeException('Das Anliegen ließ sich nicht verschlüsseln.');
         $id = date('Ymd_His') . '_hand-' . bin2hex(random_bytes(6));
-        if (!is_dir(self::ordner())) mkdir(self::ordner(), 0700, true);
-        if (!empty($in['dringend'])) self::standSchreiben($id, 'offen', ['dringend' => true]);
-        self::schreiben(self::pfad($id, 'offen'), (string)json_encode(['v' => 2, 'cipher' => 'AES-256-GCM', 'ek' => base64_encode($ek), 'iv' => base64_encode($iv), 'ct' => base64_encode($ct), 'tag' => base64_encode((string)$tag)]), 0600);
+        self::ablegen($k, $id, $daten, !empty($in['dringend']) ? ['dringend' => true] : []);
         self::tat($k, $id, 'hat das Anliegen aufgeschrieben');
         if ($p !== null) {
             self::gesperrt(static function () use ($k, $id, $nummer): void {

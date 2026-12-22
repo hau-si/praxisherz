@@ -77,6 +77,14 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Antworttexte:** vorbereitete SMS-Texte je Art des Anliegens mit Platzhaltern; ein Klick am Anliegen setzt den Text ein.
 - **Akteneintrag in T2med:** Aus einem Anliegen entsteht auf Wunsch ein Eintrag in der Akte (Patient in T2med mit „SMS an Patienten“ öffnen – das wählt ihn auch für den Akteneintrag; Name und Geburtsdatum müssen passen).
 - **Anrufe:** Live-Übersicht (wer wartet, wer telefoniert), per Klick wählen über das eigene Telefon.
+- **Letzte Anrufer (Seite „Anrufe“):** Wer hat heute angerufen – angenommen, auf Band, leere Aufnahme, hat aufgelegt oder kam nicht durch. Mit Namen, wenn
+  die Nummer zu genau einem Patienten oder festen Eintrag gehört; Akte und Rückruf je ein Klick. Interne Anrufe, Faxe und eigene Anrufe stehen dort nicht.
+  Die Liste ist verschlüsselt und wird am Abend des nächsten Praxistags gelöscht.
+- **Rückrufliste „Hat aufgelegt“:** Wer niemanden erreicht und nichts aufspricht, wird ein Anliegen – eines je Person mit der Zahl der Anrufe, mehrfache Anrufe
+  weiter oben. Hat der Patient (oder dieselbe Nummer) schon ein offenes Anliegen, steht der Anruf dort („hat zusätzlich 2-mal angerufen“). Ist das nicht
+  eindeutig (Familie, Pflegeheim), gibt es nur einen Hinweis mit „Zusammenlegen“. Kommt ein Gespräch zustande, erledigt sich der Eintrag von selbst. Wer nach
+  wenigen Sekunden auflegt, hat sich meist verwählt und steht nur in der Tagesliste, bis er noch einmal anruft; außerhalb der Telefonzeiten ebenso. Ein- und
+  ausschalten: Einstellungen → Rückrufliste (nur Admin).
 - **Statistik:** Anrufe je Tag, Anliegen, angenommene Anrufe, Wartezeit, Zeiten mit den meisten Anrufen – ohne Nummern und Namen.
 - **T2med:** Patienten suchen und die Akte am Arbeitsplatz öffnen.
 - **Einstellungen:** links die Bereiche (Anschluss, Geräte, Ansage, Anliegen) mit farbigem Punkt für den Zustand, rechts immer nur ein Bereich. Der Sprachablauf zeigt den Weg eines Anrufs als Kette von Bausteinen. Admins können hängende Gespräche unter „Zustand der Anlage“ beenden.

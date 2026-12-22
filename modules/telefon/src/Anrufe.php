@@ -145,7 +145,7 @@ final class Anrufe {
     /** Ordner der Verbindung „arbeitsplatz“ (dort legt die Basis pc-telefon.json ab); null = noch nicht ermittelt. Tests setzen ihn. */
     public static ?string $basisOrdner = null;
 
-    private static function basisOrdner(): string {
+    public static function basisOrdner(): string {
         if (self::$basisOrdner === null) self::$basisOrdner = function_exists('tf_modul') ? (string)(tf_modul()->verbindung('arbeitsplatz')['ordner'] ?? '') : '';
         return self::$basisOrdner;
     }
@@ -156,14 +156,30 @@ final class Anrufe {
      * @return ?array<string,string>
      */
     public static function basisTelefone(): ?array {
+        $d = self::basisPc();
+        if ($d === null) return null;
+        $out = [];
+        foreach ($d['telefone'] as $pc => $nr) if (is_string($pc) && preg_match('/^[A-Za-z0-9_.-]{1,64}$/D', $pc) && is_string($nr) && preg_match('/^[0-9]{2,8}$/D', $nr)) $out[$pc] = $nr;
+        return $out;
+    }
+
+    /** Inhalt von pc-telefon.json der Basis: telefone, dazu ohne_anrufer (PCs, an denen das Fenster des Agenten keine Anrufer zeigt); null ohne Datei. */
+    public static function basisPc(): ?array {
         $o = self::basisOrdner();
         $datei = $o . '/pc-telefon.json';
         if ($o === '' || !@is_file($datei) || is_link($datei) || (int)@filesize($datei) > 65536) return null;
         $d = json_decode((string)@file_get_contents($datei), true);
-        if (!is_array($d) || ($d['format'] ?? 0) !== 1 || !is_array($d['telefone'] ?? null)) return null;
-        $out = [];
-        foreach ($d['telefone'] as $pc => $nr) if (is_string($pc) && preg_match('/^[A-Za-z0-9_.-]{1,64}$/D', $pc) && is_string($nr) && preg_match('/^[0-9]{2,8}$/D', $nr)) $out[$pc] = $nr;
-        return $out;
+        return is_array($d) && ($d['format'] ?? 0) === 1 && is_array($d['telefone'] ?? null) ? $d : null;
+    }
+
+    /** Telefon, das zu diesem PC gehört ('' = keines). */
+    public static function telefonVonPc(string $pc): string { return preg_match('/^[A-Za-z0-9_.-]{1,64}$/D', $pc) ? (string)(self::plaetze()['@' . $pc] ?? '') : ''; }
+
+    /** an | ab | aus ('' = Anlage antwortet nicht) – Stand dieses Telefons an der Warteschlange aus der gemeinsamen Auskunft. */
+    public static function schlangeGemerkt(\PraxisherzModul $k, string $nummer): string {
+        try { $s = self::standGemerkt($k, Anlage::laden()); } catch (\Throwable) { return ''; }
+        foreach ((array)($s['telefone'] ?? []) as $t) if ((string)$t['nummer'] === $nummer) return $t['art'] === 'aus' ? 'getrennt' : (string)($t['schlange'] ?? '');
+        return '';
     }
 
     /** Alle Zuordnungen: Anmeldename → Telefon und „@<PC>“ → Telefon (PCs aus der Basis, wenn sie welche schickt). */
@@ -409,12 +425,13 @@ final class Anrufe {
     public const PC_SUCHE_JE_MINUTE = 30;
 
     /**
-     * Suchfeld am Symbol des Agenten (Wunsch des Nutzers 21.12.2026): Namensteile (mindestens zwei Buchstaben) oder Ziffern (mindestens drei) im
-     * Patientenverzeichnis suchen, Patienten und feste Einträge mit ihren Telefonnummern (ohne Faxnummern). Nur für einen PC, dem ein Telefon
+     * Suchfeld am Symbol des Agenten (Wunsch des Nutzers 21.12.2026): Namensteile (mindestens zwei Buchstaben) oder Ziffern (mindestens drei) in
+     * den Anrufern der Tagesliste und den festen Einträgen (Klinik, Apotheke …; ohne Faxnummern). Andere Patienten findet das Feld bewusst nicht:
+     * Der PC hat nur den Starter-Schlüssel, niemand ist angemeldet – dafür gibt es dort „In Praxisherz suchen“. Nur für einen PC, dem ein Telefon
      * zugeordnet ist (plaetze.json „@<Arbeitsplatz>“), gebremst je Arbeitsplatz; nichts ins Protokoll. Den Starter-Schlüssel prüft die Basis.
      * @return array{treffer: list<array{name:string,nummer:string,art:string}>}
      */
-    public static function pcSuche(array $eingabe, ?int $jetzt = null): array {
+    public static function pcSuche(array $eingabe, ?int $jetzt = null, ?\PraxisherzModul $k = null): array {
         $q = trim(mb_substr(is_string($eingabe['q'] ?? null) ? $eingabe['q'] : '', 0, 60));
         $platz = is_string($eingabe['arbeitsplatz'] ?? null) && preg_match('/^[A-Za-z0-9_.-]{1,64}$/D', $eingabe['arbeitsplatz']) ? $eingabe['arbeitsplatz'] : '';
         if ($platz === '' || (string)(self::plaetze()['@' . $platz] ?? '') === '') throw new \InvalidArgumentException('Zu diesem PC gehört noch kein Telefon.');
@@ -435,15 +452,26 @@ final class Anrufe {
             return false;
         });
         if ($zu) throw new \RuntimeException('Zu viele Suchen in kurzer Zeit. Bitte einen Moment warten.');
-        $aus = [];
-        foreach (Verzeichnis::suchen($q, 8) as $p) {
+        $aus = $da = [];
+        $woerter = array_filter(preg_split('/[\s,]+/u', Verzeichnis::suchname($q, '')) ?: []);
+        $zahl = preg_replace('/\D/', '', $q) ?? '';
+        foreach ($k !== null && !Anrufer::pcAus($platz) ? Anrufer::liste($k) : [] as $e) {
+            $nr = self::nummerNormal((string)$e['nummer']);
+            if ($nr === null || isset($da[$nr]) || count($aus) >= self::PC_SUCHE_MAX) continue;
+            $da[$nr] = true;
+            $name = trim(mb_substr((string)preg_replace('/[\x00-\x1f\x7f]/u', '', Anrufer::wer((string)$e['nummer'])['name']), 0, 60));
+            $such = Verzeichnis::suchname($name, '');
+            $passt = $buchstaben >= 2 ? $name !== '' && array_filter($woerter, fn($w) => !str_contains($such, $w)) === [] : str_contains($nr, $zahl);
+            if ($passt) $aus[] = ['name' => $name !== '' ? $name : $nr, 'nummer' => $nr, 'art' => 'hat angerufen ' . date('H:i', (int)$e['zeit'])];
+        }
+        foreach (Verzeichnis::suchen($q, 8, 'fest') as $p) {
             $name = trim(mb_substr((string)preg_replace('/[\x00-\x1f\x7f]/u', '', Verzeichnis::name($p)), 0, 60));
             $arten = (array)($p['telefon_arten'] ?? []);
             foreach ((array)($p['telefone'] ?? []) as $i => $roh) {
                 $art = trim((string)($arten[$i] ?? ''));
                 if (str_starts_with(mb_strtolower($art), 'fax')) continue;
                 $nr = self::nummerNormal((string)$roh);
-                if ($nr === null || count($aus) >= self::PC_SUCHE_MAX) continue;
+                if ($nr === null || in_array($nr, array_column($aus, 'nummer'), true) || count($aus) >= self::PC_SUCHE_MAX) continue;
                 $aus[] = ['name' => $name, 'nummer' => $nr, 'art' => mb_substr((string)preg_replace('/[\x00-\x1f\x7f]/u', '', $art), 0, 30)];
             }
         }

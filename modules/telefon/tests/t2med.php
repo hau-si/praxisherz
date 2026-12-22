@@ -77,13 +77,15 @@ $A = \PraxisherzTelefon\Anrufe::class;
 $fehler = static function (callable $f): string { try { $f(); return ''; } catch (Throwable $e) { return $e->getMessage(); } };
 check(str_contains($fehler(fn() => $A::pcSuche(['q' => 'muster', 'arbeitsplatz' => 'p1'])), 'gehört noch kein Telefon'), 'Suche nur mit Telefon am PC');
 file_put_contents(\PraxisherzTelefon\Anlage::$data . '/plaetze.json', json_encode(['@p1' => '201']));
-$t = $A::pcSuche(['q' => 'muster', 'arbeitsplatz' => 'p1'])['treffer'];
-check(in_array(['name' => 'Mustermann, Max', 'nummer' => '01701234567', 'art' => 'Mobil'], $t, true) && count(array_filter($t, fn($x) => $x['name'] === 'Mustermann, Max')) === 2, 'Suche: Namensteil findet Patienten mit allen Nummern: ' . json_encode($t));
+check($A::pcSuche(['q' => 'muster', 'arbeitsplatz' => 'p1'])['treffer'] === [] && $A::pcSuche(['q' => '01701234567', 'arbeitsplatz' => 'p1'])['treffer'] === [],
+    'ohne Anmeldung am PC: keine Suche nach Patienten (nur Anrufer des Tages, tests/anrufer.php, und feste Einträge)');
+zentral("$dir/patienten", fn($z) => $z::speichern(0, ['name' => 'Klinik Beispiel', 'gruppe' => 'Klinik', 'tel' => ['030 5550100']], 'fest'));
+check($A::pcSuche(['q' => 'beisp kli', 'arbeitsplatz' => 'p1'])['treffer'][0]['nummer'] === '0305550100', 'feste Einträge findet sie');
 check($A::pcSuche(['q' => 'm', 'arbeitsplatz' => 'p1'])['treffer'] === [] && $A::pcSuche(['q' => '12', 'arbeitsplatz' => 'p1'])['treffer'] === [], 'zu kurze Suche: nichts');
-check(in_array('Mustermann, Max', array_column($A::pcSuche(['q' => '01701234567', 'arbeitsplatz' => 'p1'])['treffer'], 'name'), true), 'Suche nach Nummer: ' . json_encode($A::pcSuche(['q' => '01701234567', 'arbeitsplatz' => 'p1'])));
 for ($i = 0; $i < $A::PC_SUCHE_JE_MINUTE; $i++) $A::pcSuche(['q' => 'bei', 'arbeitsplatz' => 'p1'], 1_800_000_000);
 check(str_contains($fehler(fn() => $A::pcSuche(['q' => 'bei', 'arbeitsplatz' => 'p1'], 1_800_000_001)), 'Zu viele Suchen'), 'Suche gebremst');
 check($A::pcSuche(['q' => 'bei', 'arbeitsplatz' => 'p1'], 1_800_000_100)['treffer'] !== [], 'nach einer Minute wieder');
+zentral("$dir/patienten", fn($z) => $z::entfernen((int)$z::suchen('klinik')[0]['rid']));
 @unlink(\PraxisherzTelefon\Anlage::$data . '/plaetze.json'); @unlink(\PraxisherzTelefon\Anlage::$data . '/pc-suche.json');
 // Zuordnung eines Anliegens (wie die Middleware Kienzlefon-T2med): gemeinsame Nummer = alle, Name und Geburtsdatum entscheiden.
 check($namen(Verzeichnis::alleNachNummer('+49301234567')) === ['Groß, Jürgen', 'Mustermann, Maria', 'Mustermann, Max'], 'gemeinsame Nummer: alle Patienten');

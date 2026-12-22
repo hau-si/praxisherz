@@ -738,3 +738,34 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
   .tf-angaben td[data-was]:not(:empty)::before { content: attr(data-was) ": "; color: #5c6e69; }
   .tf-angaben td.tf-kopie { width: auto; margin-left: auto; }
 }
+
+/* Letzte Anrufer (Seite „Anrufe“) und Anrufe ohne Gespräch am Anliegen */
+.tf-tagesliste .tf-zeilen li { justify-content: flex-start; }
+.tf-tagesliste time { flex: none; width: 48px; color: #5c6e69; }
+.tf-tagesliste .tf-wer { flex: 1; min-width: 0; }
+.tf-tagesliste .tf-wer strong, .tf-tagesliste .tf-wer small { display: block; overflow-wrap: anywhere; }
+.tf-tagesliste .tf-wer small { color: #5c6e69; font-size: 13px; }
+.tf-tagesliste .tf-tag { padding: 12px 0 4px; font-weight: 600; color: #5c6e69; font-size: 13px; }
+.tf-tagesliste .tf-tag:first-child { padding-top: 0; }
+.tf-erg.rot { color: #993d2b; font-weight: 600; }
+.tf-erg.gut { color: #315f53; }
+.tf-knopfpaar { display: flex; gap: 6px; flex: none; align-items: center; }
+.tf-knopfpaar form, .tf-knopfpaar .ib { margin: 0; }
+.tf-knopfpaar summary.ib { width: 34px; height: 34px; padding: 0; border-radius: 999px; justify-content: center; }
+.tf-anruf-zeile.vielleicht button { margin: 0; }
+#tf-liste .tag { white-space: nowrap; }
+.tf-knopfpaar details.tf-auf > summary.ib { background: #ffffff; border-radius: 999px; }
+.tf-knopfpaar .tf-auf-pop { left: auto; right: 0; }
+.tf-knopfpaar .tf-auf-pop button { width: 100%; justify-content: flex-start; padding: 8px 10px; font-size: 14px; white-space: normal; text-align: left; }
+.tf-knopfpaar .tf-auf-pop button + button { margin-top: 6px; }
+@media (max-width: 760px) {
+  .tf-knopfpaar .tf-auf-pop { position: absolute !important; width: 272px !important; padding: 8px; margin-top: 0; box-shadow: 0 10px 28px rgba(20, 50, 45, .16); }
+  .tf-knopfpaar details.tf-auf[open] { flex: none; }
+}
+.tf-anruf-zeile { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; background: #fff0ca; color: #6b4d00; }
+.tf-anruf-zeile svg { width: 18px; height: 18px; flex: none; margin-top: 2px; }
+.tf-anruf-zeile > span { flex: 1; min-width: 0; }
+.tf-anruf-zeile small { display: block; }
+.tf-anruf-zeile.gut { background: #eef4f1; color: #315f53; }
+.tf-anruf-zeile.vielleicht { background: #e6eefb; color: #1f4f82; align-items: center; flex-wrap: wrap; }
+.tf-anruf-zeile.vielleicht > span { min-width: 200px; }
