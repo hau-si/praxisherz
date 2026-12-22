@@ -76,20 +76,28 @@ final class Luecken {
     // ---- Ausgeblendete Lücken und Bereiche ----------------------------------------------------------------------------------------
 
     /** @return array<string,string> Schlüssel → Tag („So lassen“) */
-    private static function gelassen(): array {
+    public static function gelassen(): array {
         $d = json_decode(Speicher::einstellung('luecken_gelassen', '[]'), true);
         return is_array($d) ? array_filter($d, 'is_string') : [];
     }
 
     /** „So lassen“: die Lücke nicht mehr melden (nur diese, nur für diesen Tag). */
     public static function lassen(string $schluessel): array {
-        $l = self::eine($schluessel);
-        if (!$l) throw new InvalidArgumentException('Diese Lücke gibt es nicht mehr.');
-        $heute = Zeiten::heute();
-        $m = array_filter(self::gelassen(), static fn(string $tag) => $tag >= $heute) + [$schluessel => $l['tag']];
-        Speicher::einstellen('luecken_gelassen', (string)json_encode(array_slice($m, -500, null, true)));
-        return $l;
+        return Speicher::gesperrt(static function () use ($schluessel): array {
+            $l = self::eine($schluessel);
+            if (!$l) throw new InvalidArgumentException('Diese Lücke gibt es nicht mehr.');
+            // Fiel auch die Vertretung aus, stehen mehrere Ausfälle hinter derselben Lücke: alle zusammen lassen, sonst stünde sie gleich wieder da
+            $alle = [$schluessel];
+            foreach (self::ausfaelle() as $x) if (in_array($schluessel, [$x['key'], ...$x['mit']], true)) $alle = [$x['key'], ...$x['mit']];
+            $heute = Zeiten::heute();
+            $m = array_filter(self::gelassen(), static fn(string $tag) => $tag >= $heute) + array_fill_keys($alle, $l['tag']);
+            Speicher::einstellen('luecken_gelassen', (string)json_encode(array_slice($m, -500, null, true)));
+            return $l;
+        });
     }
+
+    /** „So lassen“ zurücknehmen: nur diese Lücken wieder melden. @param list<string> $schluessel */
+    public static function nichtLassen(array $schluessel): void { Speicher::einstellen('luecken_gelassen', (string)json_encode(array_diff_key(self::gelassen(), array_flip($schluessel)))); }
 
     /** @return list<int> Arbeitsplätze, die nie als Lücke gemeldet werden */
     public static function ohneMeldung(): array { return array_values(array_filter(array_map('intval', explode(',', Speicher::einstellung('luecken_ohne', ''))))); }
@@ -131,7 +139,7 @@ final class Luecken {
 
     /**
      * Alle offenen Ausfälle ab heute. Fällt auch die Vertretung aus, sind zwei Dienste desselben Platzes zur selben Zeit weg, es fehlt dort aber nur eine Person:
-     * dann nur so viele Zeilen, wie wirklich Personen fehlen (die neuesten). @return list<array>
+     * dann nur so viele Zeilen, wie wirklich Personen fehlen (die neuesten); „mit“ nennt die Schlüssel der weggelassenen. @return list<array>
      */
     private static function ausfaelle(): array {
         $je = [];
@@ -141,7 +149,8 @@ final class Luecken {
             $da = [];
             foreach ($liste as $l) {
                 $gleich = array_filter($da, static fn($x) => (int)$x['muster']['von'] < (int)$l['muster']['bis'] && (int)$x['muster']['bis'] > (int)$l['muster']['von']);
-                if (count($gleich) < max(1, $l['fehlt'])) $da[] = $l;
+                if (count($gleich) < max(1, $l['fehlt'])) $da[] = $l + ['mit' => []];
+                else $da[array_key_last($gleich)]['mit'][] = $l['key'];
             }
             $out = array_merge($out, $da);
         }
@@ -174,17 +183,26 @@ final class Luecken {
         $ohne = self::ohneMeldung();
         $mind = Urlaub::mindest();
         $team = null;
+        // Tage, an denen Dienste durch eine Abwesenheit weggefallen sind, waren geplant – auch wenn dort jetzt niemand mehr steht
+        $geplant = $so = [];
+        foreach (Dienst::gemerkt() as $nr => $g) foreach ($g['dienste'] as $d) {
+            $tag = (string)$d['datum'];
+            $folge = array_filter(Dienst::platzFolge($d));
+            $geplant[$tag] = ($geplant[$tag] ?? false) || $folge;
+            // „So lassen“ am Ausfall heißt auch: Der Platz darf an dem Tag leer bleiben
+            if (isset($weg['a' . $nr . '-' . (int)$d['id']])) $so[$tag] = array_merge($so[$tag] ?? [], $folge);
+        }
         for ($i = 0; $i < 7; $i++) {
             $tag = Zeiten::plus($montag, $i);
             if ($tag < $heute || Dienst::geschlossen($tag) !== '') continue;
             $alle = self::amDatum($tag);
-            if (!$alle) continue;   // noch gar nicht geplant: keine Lücke, sondern ein leerer Tag
+            if (!$alle && !isset($geplant[$tag])) continue;   // noch gar nicht geplant: keine Lücke, sondern ein leerer Tag
             $da = [];
             foreach ($alle as $d) foreach (Dienst::platzFolge($d) as $p) $da[$p] = true;
             $ausfall = $je[$tag] ?? [];
-            if (array_filter(array_keys($da))) foreach (Dienst::plaetze() as $pid => $name) {
+            if (array_filter(array_keys($da)) || ($geplant[$tag] ?? false)) foreach (Dienst::plaetze() as $pid => $name) {
                 $key = 'p' . $pid . '-' . $tag;
-                if (isset($da[$pid]) || isset($weg[$key]) || in_array($pid, $ohne, true)) continue;
+                if (isset($da[$pid]) || isset($weg[$key]) || in_array($pid, $ohne, true) || in_array($pid, $so[$tag] ?? [], true)) continue;
                 if (array_filter($ausfall, static fn($l) => in_array($pid, Dienst::platzFolge($l['muster']), true))) continue;
                 $je[$tag][] = ['key' => $key, 'art' => 'platz', 'tag' => $tag, 'platz' => $pid, 'name' => $name, 'muster' => null, 'berufe' => [], 'eintrag' => 0, 'person' => '', 'offen' => true, 'gelassen' => false];
             }
@@ -266,7 +284,7 @@ final class Luecken {
     private static function halbWeg(array $a, int $von, int $bis): bool { return ($a['halb'] === 'vm' && $von < 720) || ($a['halb'] === 'nm' && $bis > 780); }
 
     /**
-     * Wer kann einspringen? Geprüft: Beschäftigung, Abwesenheit, schon eingeteilt, Berufsgruppe, Ruhezeit, Höchstarbeitszeit, Jugendschutz; geordnet nach
+     * Wer kann einspringen? Geprüft: Beschäftigung, Abwesenheit, schon eingeteilt, Berufsgruppe, Ruhezeit, Höchstarbeitszeit, Pausen, Jugendschutz; geordnet nach
      * Arbeitstag und freien Stunden laut Vertrag. „andere“: Dienst verlängern oder von einem Platz holen, an dem noch jemand bleibt.
      * @return array{frei:list<array>, andere:list<array>, nicht:list<array{name:string,grund:string}>} Vorschlag: weg (neu|laenger|platz), ma, dienst, name, grund, werte (Spalten)
      */
@@ -278,7 +296,7 @@ final class Luecken {
         $team ??= Personal::liste(true, Zeiten::heute());
         $bel = Urlaub::belegung($montag, Zeiten::plus($montag, 6));
         $woche = Dienst::wochenDienste($montag);
-        $von = (int)$d['von']; $bis = (int)$d['bis']; $dauer = Dienst::dauer($d);
+        $von = (int)$d['von']; $bis = (int)$d['bis'];
         $out = ['frei' => [], 'andere' => [], 'nicht' => []];
         $alle = self::amDatum($tag);
         foreach ($team as $m) {
@@ -300,14 +318,19 @@ final class Luecken {
                 continue;
             }
             if (count($eigene) >= Dienst::MAX_JE_TAG) { $nein('hat schon ' . count($eigene) . ' Dienste'); continue; }
-            $w = Dienst::neueHinweise($montag, $m, [-1 => ['mitarbeiter' => $id, 'datum' => $tag] + $d]);
+            // Reicht die Pause für die Arbeit des ganzen Tages nicht, gehört die fehlende gleich zum Vorschlag
+            $meins = Dienst::mitPause($m, $tag, ['mitarbeiter' => $id, 'datum' => $tag, 'schicht' => Dienst::schichtFuer((int)$d['schicht'], $id)] + $d, $eigene);
+            if (!$meins) { $nein('die nötige Pause passt nicht hinein'); continue; }
+            $dauer = Dienst::dauer($meins);
+            $w = Dienst::neueHinweise($montag, $m, [-1 => $meins]);
             if ($w) { $nein($w[0]['kurz']); continue; }
             $arbeitstag = Urlaub::arbeitstag($m, $tag);
             $grund = $eigene ? 'schon ' . implode(' und ', array_map(Dienst::spanne(...), $eigene)) . ' im Dienst' : ($arbeitstag ? 'frei' : 'arbeitet ' . Zeiten::wochentag($tag) . ' sonst nicht');
             if ($std['soll'] > 0) $grund .= $rest >= $dauer ? ', noch ' . self::std($rest) . ' Std.' : ', dann ' . self::std($dauer - $rest) . ' Std. über Vertrag';
+            if ((int)$meins['pause'] !== (int)$d['pause']) $grund .= ', mit ' . (int)$meins['pause'] . ' Min. Pause';
             if ($a && $a['status'] === 'beantragt') $grund .= ', Antrag auf Abwesenheit offen';
             $out['frei'][] = ['weg' => 'neu', 'ma' => $id, 'dienst' => 0, 'name' => (string)$m['name'], 'grund' => $grund, 'gut' => $rest >= $dauer && $arbeitstag, 'rang' => ($a ? 4 : 0) + ($arbeitstag ? 0 : 2) + ($rest >= $dauer || $std['soll'] === 0 ? 0 : 1), 'rest' => $rest,
-                'werte' => array_intersect_key($d, array_flip(['von', 'bis', 'pause', 'pausen', 'platz', 'plaetze', 'schicht']))];
+                'werte' => array_intersect_key($meins, array_flip(['von', 'bis', 'pause', 'pausen', 'platz', 'plaetze', 'schicht']))];
         }
         usort($out['frei'], static fn($x, $y) => [$x['rang'], -$x['rest'], $x['name']] <=> [$y['rang'], -$y['rest'], $y['name']]);
         usort($out['andere'], static fn($x, $y) => [$x['rang'], -$x['deckt'], $x['name']] <=> [$y['rang'], -$y['deckt'], $y['name']]);
@@ -350,13 +373,12 @@ final class Luecken {
             $lang = ['von' => $nv, 'bis' => $nb] + $d;
             $ab = $hinten >= $vorn ? $db : $von; $ende = $hinten >= $vorn ? $bis : $dv;
             try { $lang = Dienst::platzErsetzen($lang, $ab, $ende, $zielPlatz(max($von, $ab))) + $lang; } catch (InvalidArgumentException) { continue; }
-            // Pause nach dem Arbeitszeitgesetz: über 6 Stunden 30, über 9 Stunden 45 Minuten (nur, wenn keine mit Uhrzeit eingetragen ist)
-            $braucht = $nb - $nv > 585 ? 45 : ($nb - $nv > 390 ? 30 : 0);
-            $mehrPause = $d['pausen'] === '' && (int)$d['pause'] < $braucht;
-            if ($mehrPause) $lang['pause'] = $braucht;
+            // Die Pause, die der längere Tag verlangt, gleich mit eintragen
+            $lang = Dienst::mitPause($m, $l['tag'], $lang, array_values(array_filter($eigene, static fn($x) => (int)$x['id'] !== (int)$d['id'])));
+            if (!$lang) continue;
             if (Dienst::neueHinweise($montag, $m, [(int)$d['id'] => $lang])) continue;
-            $out[] = $basis + ['weg' => 'laenger', 'deckt' => max($hinten, $vorn), 'rang' => 2, 'werte' => array_intersect_key($lang, array_flip(['von', 'bis', 'pause', 'platz', 'plaetze'])) + ['schicht' => 0],
-                'grund' => ($hinten >= $vorn ? 'bis ' . Dienst::uhrText($nb) . ' statt ' . Dienst::uhrText($db) : 'ab ' . Dienst::uhrText($nv) . ' statt ' . Dienst::uhrText($dv)) . ' verlängern' . ($mehrPause ? ', mit ' . $braucht . ' Min. Pause' : '')];
+            $out[] = $basis + ['weg' => 'laenger', 'deckt' => max($hinten, $vorn), 'rang' => 2, 'werte' => array_intersect_key($lang, array_flip(['von', 'bis', 'pause', 'pausen', 'platz', 'plaetze'])) + ['schicht' => 0],
+                'grund' => ($hinten >= $vorn ? 'bis ' . Dienst::uhrText($nb) . ' statt ' . Dienst::uhrText($db) : 'ab ' . Dienst::uhrText($nv) . ' statt ' . Dienst::uhrText($dv)) . ' verlängern' . ((int)$lang['pause'] !== (int)$d['pause'] ? ', mit ' . (int)$lang['pause'] . ' Min. Pause' : '')];
         }
         return array_slice($out, 0, 2);
     }
@@ -365,6 +387,10 @@ final class Luecken {
      * Vorschlag übernehmen: wird neu gerechnet und muss dann noch gelten. @return array{0:array,1:array} Lücke, Vorschlag
      */
     public static function fuellen(string $key, int $schicht, string $weg, int $ma, int $dienst): array {
+        return Speicher::gesperrt(static fn(): array => self::einteilen($key, $schicht, $weg, $ma, $dienst));
+    }
+
+    private static function einteilen(string $key, int $schicht, string $weg, int $ma, int $dienst): array {
         $l = self::eine($key);
         if (!$l) throw new InvalidArgumentException('Diese Lücke ist schon besetzt oder gibt es nicht mehr.');
         $l = self::mitZeit($l, $schicht);

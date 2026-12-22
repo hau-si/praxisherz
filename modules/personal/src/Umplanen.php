@@ -72,7 +72,7 @@ final class Umplanen {
         if (!$d || !$von) throw new InvalidArgumentException('Diesen Dienst gibt es nicht mehr.');
         $an = Personal::mitarbeiter($ma, $heute);
         if (!$an || !$an['aktiv']) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
-        if (!preg_match('/^20\d\d-[01]\d-[0-3]\d$/D', $tag) || Zeiten::montag($tag) !== Zeiten::montag((string)$d['datum'])) throw new InvalidArgumentException('Umlegen geht innerhalb einer Woche.');
+        if (!preg_match('/^20\d\d-[01]\d-[0-3]\d$/D', $tag) || Zeiten::plus($tag, 0) !== $tag || Zeiten::montag($tag) !== Zeiten::montag((string)$d['datum'])) throw new InvalidArgumentException('Umlegen geht innerhalb einer Woche.');
         if ($d['datum'] < $heute) throw new InvalidArgumentException('Vergangene Dienste lassen sich nicht umlegen.');
         if ((int)$d['mitarbeiter'] === $ma && $d['datum'] === $tag) throw new InvalidArgumentException('Der Dienst steht schon dort.');
         if (($s = self::sperre($an, $tag)) !== '') throw new InvalidArgumentException($s);
@@ -105,21 +105,18 @@ final class Umplanen {
      * @return array{plan:array, felder:list<array{0:int,1:string}>}|null
      */
     public static function bewegen(int $dienst, int $ma, string $tag, string $weg, string $gesehen): ?array {
+        return Speicher::gesperrt(static fn(): ?array => self::umhaengen($dienst, $ma, $tag, $weg, $gesehen));
+    }
+
+    private static function umhaengen(int $dienst, int $ma, string $tag, string $weg, string $gesehen): ?array {
         $e = self::plan($dienst, $ma, $tag);
         $w = $e['wege'][$weg] ?? null;
         if (!$w || ($w['warn'] && !hash_equals(self::marke($w['warn']), $gesehen))) return null;
         if ($w['nein'] !== '') throw new InvalidArgumentException('Das geht nicht: ' . $w['nein'] . '.');
         $p = self::pdo();
-        $p->beginTransaction();
-        try {
-            $um = $p->prepare('UPDATE dienste SET mitarbeiter = ?, datum = ? WHERE id = ?');
-            $aus = $p->prepare('UPDATE tausch SET status = \'zurueck\' WHERE dienst = ? AND status IN (\'offen\', \'angenommen\')');
-            foreach ($w['neu'] as $id => $z) { $um->execute([$z['mitarbeiter'], $z['datum'], $id]); $aus->execute([$id]); }
-            $p->commit();
-        } catch (\Throwable $x) {
-            $p->rollBack();
-            throw $x;
-        }
+        $um = $p->prepare('UPDATE dienste SET mitarbeiter = ?, datum = ?, schicht = ? WHERE id = ?');
+        $aus = $p->prepare('UPDATE tausch SET status = \'zurueck\' WHERE dienst = ? AND status IN (\'offen\', \'angenommen\')');
+        foreach ($w['neu'] as $id => $z) { $um->execute([$z['mitarbeiter'], $z['datum'], Dienst::schichtFuer((int)Dienst::dienst($id)['schicht'], $z['mitarbeiter']), $id]); $aus->execute([$id]); }
         Dienst::geaendert($ma, $tag);
         Dienst::geaendert((int)$e['von']['id'], (string)$e['dienst']['datum']);
         return ['plan' => $e, 'felder' => [[$ma, $tag], [(int)$e['von']['id'], (string)$e['dienst']['datum']]]];
@@ -127,9 +124,9 @@ final class Umplanen {
 
     // ---- Rückgängig -----------------------------------------------------------------------------------------------------------------
 
-    /** Zustand einiger Felder (Person, Tag): Dienste mit allen Spalten, Tauschwünsche dazu, Hinweise der Personen. @param list<array{0:int,1:string}> $felder */
+    /** Zustand einiger Felder (Person, Tag): Dienste mit allen Spalten, Tauschwünsche dazu, je Person und Woche Hinweis und Prüfwert aller Dienste. @param list<array{0:int,1:string}> $felder */
     private static function bild(array $felder): array {
-        $b = ['dienste' => [], 'tausch' => [], 'neu' => [], 'gelassen' => Speicher::einstellung('luecken_gelassen', '[]')];
+        $b = ['dienste' => [], 'tausch' => [], 'neu' => [], 'woche' => []];
         $neu = self::pdo()->prepare('SELECT * FROM dienst_neu WHERE mitarbeiter = ? AND montag = ?');
         $tausch = self::pdo()->prepare('SELECT * FROM tausch WHERE dienst = ? ORDER BY id');
         foreach ($felder as [$ma, $tag]) {
@@ -139,12 +136,18 @@ final class Umplanen {
                 foreach ($tausch->fetchAll() as $t) $b['tausch'][(int)$t['id']] = $t;
             }
             $mo = Zeiten::montag($tag);
+            $wo = $ma . '|' . $mo;
+            if (array_key_exists($wo, $b['neu'])) continue;
             $neu->execute([$ma, $mo]);
-            $b['neu'][$ma . '|' . $mo] = $neu->fetch() ?: null;
+            $b['neu'][$wo] = $neu->fetch() ?: null;
+            $b['woche'][$wo] = hash('sha256', (string)json_encode(Dienst::wochenDienste($mo)[$ma] ?? []));
         }
         ksort($b['dienste']);
         return $b;
     }
+
+    /** Tauschwünsche ohne „gesehen“: Ein angesehener Hinweis ist keine Änderung. */
+    private static function ohneGesehen(array $tausch): array { return array_map(static fn($t) => array_diff_key($t, ['gesehen' => 1]), $tausch); }
 
     /** @return array<string,array> Kennung → gemerkter Schritt */
     private static function schritte(): array {
@@ -153,19 +156,25 @@ final class Umplanen {
     }
 
     /**
-     * Änderung ausführen und merken, wie die betroffenen Felder vorher aussahen.
+     * Änderung ausführen und merken, wie die betroffenen Felder vorher aussahen – alles unter einer Schreibsperre: Eine zweite Anfrage zur selben Zeit
+     * wartet und sieht dann den neuen Stand (die Prüfungen gehören deshalb in $f).
      * @param list<array{0:int,1:string}> $felder alle Felder, die $f ändern kann @param callable():string $f ändert und liefert den Text der Meldung ('' = nichts geschehen)
      * @return string Kennung für „Rückgängig“; '' = nichts geändert
      */
     public static function merken(array $felder, string $login, callable $f): string {
-        $vorher = self::bild($felder);
-        $text = $f();
-        $nachher = self::bild($felder);
-        if ($text === '' || $vorher == $nachher) return '';
-        $k = bin2hex(random_bytes(8));
-        $alle = self::schritte() + [$k => ['zeit' => time(), 'login' => $login, 'text' => $text, 'felder' => $felder, 'vorher' => $vorher, 'nachher' => $nachher]];
-        Speicher::einstellen('dienst_rueck', (string)json_encode(array_slice($alle, -self::SCHRITTE, null, true), JSON_UNESCAPED_UNICODE));
-        return $k;
+        return Speicher::gesperrt(static function () use ($felder, $login, $f): string {
+            $vorher = self::bild($felder);
+            $lassen = Luecken::gelassen();
+            $text = $f();
+            $nachher = self::bild($felder);
+            // „So lassen“: nur die Lücken dieses Schritts merken, nicht die ganze Liste – andere Personen ändern sie auch
+            $lassen = array_keys(array_diff_key(Luecken::gelassen(), $lassen));
+            if ($text === '' || ($vorher == $nachher && !$lassen)) return '';
+            $k = bin2hex(random_bytes(8));
+            $alle = self::schritte() + [$k => ['zeit' => time(), 'login' => $login, 'text' => $text, 'felder' => $felder, 'vorher' => $vorher, 'nachher' => $nachher, 'gelassen' => $lassen]];
+            Speicher::einstellen('dienst_rueck', (string)json_encode(array_slice($alle, -self::SCHRITTE, null, true), JSON_UNESCAPED_UNICODE));
+            return $k;
+        });
     }
 
     /** Gemerkter Schritt dieser Person (für die Meldung mit „Rückgängig“). */
@@ -179,39 +188,37 @@ final class Umplanen {
         self::pdo()->prepare('INSERT INTO ' . $tabelle . ' (' . implode(', ', $sp) . ') VALUES (' . implode(', ', array_fill(0, count($sp), '?')) . ')')->execute(array_map(static fn($s) => $zeile[$s], $sp));
     }
 
-    /** Genau den Zustand vor diesem Schritt herstellen – nur, wenn an den Feldern seitdem niemand etwas geändert hat. */
+    /** Genau den Zustand vor diesem Schritt herstellen – nur, wenn an den Feldern seitdem niemand etwas geändert hat (auch kein Tauschangebot). */
     public static function zurueck(string $k, string $login): void {
-        $s = self::schritt($k, $login);
-        if (!$s) throw new InvalidArgumentException('Das lässt sich nicht mehr zurücknehmen.');
-        $jetzt = self::bild($s['felder']);
-        if ($jetzt['dienste'] != $s['nachher']['dienste']) throw new InvalidArgumentException('Dort wurde inzwischen etwas anderes geändert. Rückgängig geht nicht mehr.');
-        $heute = Zeiten::heute();
-        foreach ($s['vorher']['dienste'] as $id => $d) {
-            $da = $s['nachher']['dienste'][$id] ?? null;
-            if ((!$da || $da['mitarbeiter'] !== $d['mitarbeiter'] || $da['datum'] !== $d['datum']) && (!Personal::mitarbeiter((int)$d['mitarbeiter'], $heute) || Dienst::abwesend((int)$d['mitarbeiter'], (string)$d['datum']))) throw new InvalidArgumentException('Die Person ist an diesem Tag inzwischen abwesend. Rückgängig geht nicht mehr.');
-        }
-        $p = self::pdo();
-        $p->beginTransaction();
-        try {
+        Speicher::gesperrt(static function () use ($k, $login): void {
+            $s = self::schritt($k, $login);
+            if (!$s) throw new InvalidArgumentException('Das lässt sich nicht mehr zurücknehmen.');
+            $jetzt = self::bild($s['felder']);
+            if ($jetzt['dienste'] != $s['nachher']['dienste'] || self::ohneGesehen($jetzt['tausch']) != self::ohneGesehen($s['nachher']['tausch'])) throw new InvalidArgumentException('Dort wurde inzwischen etwas anderes geändert. Rückgängig geht nicht mehr.');
+            $heute = Zeiten::heute();
+            foreach ($s['vorher']['dienste'] as $id => $d) {
+                $da = $s['nachher']['dienste'][$id] ?? null;
+                if ((!$da || $da['mitarbeiter'] !== $d['mitarbeiter'] || $da['datum'] !== $d['datum']) && (!Personal::mitarbeiter((int)$d['mitarbeiter'], $heute) || Dienst::abwesend((int)$d['mitarbeiter'], (string)$d['datum']))) throw new InvalidArgumentException('Die Person ist an diesem Tag inzwischen abwesend. Rückgängig geht nicht mehr.');
+            }
+            $p = self::pdo();
             foreach (array_keys($s['nachher']['dienste'] + $s['vorher']['dienste']) as $id) $p->prepare('DELETE FROM dienste WHERE id = ?')->execute([$id]);   // die Tauschwünsche gehen mit
             foreach ($s['vorher']['dienste'] as $d) self::schreiben('dienste', $d);
-            foreach ($s['vorher']['tausch'] as $t) self::schreiben('tausch', $t);
-            foreach ($s['vorher']['neu'] as $wo => $z) {
+            foreach ($s['vorher']['tausch'] as $id => $t) self::schreiben('tausch', array_intersect_key($jetzt['tausch'][$id] ?? [], ['gesehen' => 1]) + $t);
+            foreach ($s['vorher']['neu'] as $wo => $alt) {
                 [$ma, $mo] = explode('|', (string)$wo);
-                $p->prepare('DELETE FROM dienst_neu WHERE mitarbeiter = ? AND montag = ?')->execute([$ma, $mo]);
-                // Hat die Person die Änderung schon angesehen, erfährt sie auch, dass es wieder anders ist.
-                $z ??= $s['nachher']['neu'][$wo] && !$jetzt['neu'][$wo] ? ['mitarbeiter' => (int)$ma, 'montag' => $mo, 'art' => 'anders'] : null;
-                if ($z) self::schreiben('dienst_neu', $z);
+                // Der Hinweis an die Person geht nur mit, wenn er von diesem Schritt stammt und in ihrer Woche seitdem sonst nichts anders ist …
+                if ($alt === null && $s['nachher']['neu'][$wo] && $jetzt['neu'][$wo] == $s['nachher']['neu'][$wo] && $jetzt['woche'][$wo] === $s['nachher']['woche'][$wo]) {
+                    $p->prepare('DELETE FROM dienst_neu WHERE mitarbeiter = ? AND montag = ?')->execute([$ma, $mo]);
+                    continue;
+                }
+                // … sonst bleibt er stehen; hat sie den Plan schon angesehen, erfährt sie auch, dass es wieder anders ist.
+                foreach ($s['felder'] as [$wen, $tag]) if ((int)$wen === (int)$ma && Zeiten::montag($tag) === $mo) Dienst::geaendert((int)$ma, $tag);
             }
-            if ($s['vorher']['gelassen'] !== $s['nachher']['gelassen']) Speicher::einstellen('luecken_gelassen', $s['vorher']['gelassen']);
+            if ($s['gelassen'] ?? []) Luecken::nichtLassen($s['gelassen']);
             $alle = self::schritte();
             unset($alle[$k]);
             Speicher::einstellen('dienst_rueck', (string)json_encode($alle, JSON_UNESCAPED_UNICODE));
-            $p->commit();
-        } catch (\Throwable $e) {
-            $p->rollBack();
-            throw $e;
-        }
-        Dienst::melden();
+            Dienst::melden();
+        });
     }
 }

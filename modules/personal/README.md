@@ -58,10 +58,10 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   Mindestbesetzung (insgesamt und je Berufsgruppe). Feiertage und Schließtage kommen aus Praxis → Öffnungszeiten.
 - **Stundenkonto:** gestempelte Zeit gegen das Soll aus dem Vertrag, je Monat mit laufendem Stand; Startwert, Auszahlung und Korrektur als Buchung mit Grund.
 - **Dienstplan bedienen:** Tag antippen und in der Karte daneben Schicht, Arbeitsplatz oder „Krank“, „Urlaub“, „Fortbildung“ mit einem Klick wählen; Dienste auf einen anderen Tag oder eine andere
-  Person ziehen (Maus, Finger gedrückt halten, Alt + Pfeil). Ist das Feld belegt, fragt der Plan: tauschen oder dazulegen (höchstens drei Dienste am Tag). Vor zu kurzer Ruhezeit, zu vielen Stunden oder
+  Person ziehen (Maus, Finger gedrückt halten, oder Alt + Pfeil und dann Enter). Ist das Feld belegt, fragt der Plan: tauschen oder dazulegen (höchstens drei Dienste am Tag). Vor zu kurzer Ruhezeit, zu vielen Stunden oder
   einem halben freien Tag wird vorher gewarnt; Abwesenheit und Schließtage sind gesperrt. Jede Änderung lässt sich mit „Rückgängig“ (30 Minuten) genau zurücknehmen. Alles geht auch ohne JavaScript.
 - **Lücken und Ausfall:** über dem Plan stehen unbesetzte Arbeitsplätze, eine unterschrittene Mindestbesetzung und Dienste, die durch eine Abwesenheit frei wurden – auch die anderer Wochen. Je Lücke schlägt
-  der Plan vor, wer frei ist und passt (Berufsgruppe, Stunden laut Vertrag, Ruhezeit, Jugendschutz); ist niemand frei, wen man verlängern oder umsetzen kann. Niemand wird angeschrieben. Kolleginnen und
+  der Plan vor, wer frei ist und passt (Berufsgruppe, Stunden laut Vertrag, Ruhezeit, nötige Pause, Jugendschutz); ist niemand frei, wen man verlängern oder umsetzen kann. Niemand wird angeschrieben. Kolleginnen und
   Kollegen sehen nur „abwesend“. Welche Arbeitsplätze gemeldet werden: Einstellungen → Dienstplan.
 - **Dienstplan mit Zeitleiste:** je Dienst ein schmaler Streifen mit der Lage am Tag, Pausen in eigener Farbe, Arbeitsplatz je Block (vor und nach der Pause), Tagesansicht mit der Zahl der Anwesenden
 - **Dienstplan:** Warnung bei zu kurzer Ruhezeit (unter 11 Stunden), mehr als 10 Stunden am Tag oder 48 Stunden in der Woche (unter 18: 12, 8 und 40 Stunden), auch vor dem Bestätigen eines Tauschs; Woche nach Personen oder nach Arbeitsplätzen, Schichten und freie Uhrzeiten, Entwurf und Veröffentlichen, Vorwoche kopieren, mehrere Musterwochen

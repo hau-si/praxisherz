@@ -2333,8 +2333,10 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
 //   name      (zeile) => Text für die kleine Karte am Zeiger und die Ansage
 //   kopieren  true: mit gedrückter Strg- oder Alt-Taste kopieren (steht als „kopie“ in fertig)
 //   nachbar   (zeile, richtung -1|1) => Liste: Alt + Pfeil links/rechts
-//   raster    true: die Listen sind Felder eines Plans (Tag × Person) ohne Reihenfolge darin: keine Einfügelinie, vor ist immer null, und
-//             Alt + Pfeil auf/ab legt wie links/rechts ins Nachbarfeld – nachbar(zeile, richtung, senkrecht)
+//   raster    true: die Listen sind Felder eines Plans (Tag × Person) ohne Reihenfolge darin: keine Einfügelinie, vor ist immer null. Alt + Pfeil
+//             markiert nur ein Feld (danach genügen die Pfeile), Enter legt dort ab, Esc bricht ab – so entsteht ein einziger Schritt.
+//             nachbar(zeile, richtung, senkrecht, feld) => Feld neben dem markierten
+//   feldname  (feld) => Text für die Ansage eines markierten Feldes (raster)
 //   tastatur  false: das Modul behandelt Alt + Pfeil selbst
 //   fertig    ({zeile, liste, vor, von, kopie, taste}) nach dem Ablegen; vor = Zeile, vor der eingefügt wird (null = ans Ende).
 //             Das Modul ändert seine Daten bzw. die Seite selbst; gibt es false zurück, blieb alles, wie es war.
@@ -2501,21 +2503,57 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     }, true);
     window.addEventListener('keyup', function (e) { if (lauf && (e.key === 'Control' || e.key === 'Alt')) { lauf.kopie = false; zeigen(); } });
 
+    // Raster mit der Tastatur: das Zielfeld nur markieren, erst Enter legt ab. Jeder Zwischenschritt gälte sonst sofort – auch für fremde Personen.
+    var tast = null;   // {zeile, von, liste, bild}
+    function tastWeg() { if (!tast) return; tast.liste.classList.remove('zieh-ziel'); tast.bild.remove(); tast.zeile.classList.remove('zieh-los'); tast = null; }
+    function tastSchritt(z, taste) {
+      var ab = tast ? tast.liste : listeVon(z);
+      var l = o.nachbar ? o.nachbar(z, taste === 'ArrowLeft' || taste === 'ArrowUp' ? -1 : 1, taste === 'ArrowUp' || taste === 'ArrowDown', ab) : null;
+      if (!l || l === ab) { sagen('Dort ist kein freies Feld.'); return; }
+      var geht = darf(z, l);
+      if (geht !== true) { sagen(typeof geht === 'string' ? geht : 'Hier geht es nicht.'); return; }
+      if (!tast) {
+        var bild = document.createElement('div'), b = document.createElement('b'), s = document.createElement('small');
+        bild.className = 'zieh-bild taste'; bild.setAttribute('aria-hidden', 'true');
+        b.textContent = name(z); s.textContent = 'Enter: hierher legen · Esc: abbrechen';
+        bild.appendChild(b); bild.appendChild(s); document.body.appendChild(bild);
+        tast = {zeile: z, von: ab, liste: ab, bild: bild};
+        z.classList.add('zieh-los');
+      }
+      tast.liste.classList.remove('zieh-ziel');
+      tast.liste = l;
+      if (l === tast.von) { tastWeg(); sagen('Wieder am Anfang'); return; }
+      l.classList.add('zieh-ziel');
+      l.scrollIntoView({block: 'nearest', inline: 'nearest'});
+      var r = l.getBoundingClientRect(), h = tast.bild.offsetHeight;
+      tast.bild.style.left = Math.max(8, Math.min(r.left, window.innerWidth - tast.bild.offsetWidth - 8)) + 'px';
+      tast.bild.style.top = (r.bottom + h + 12 > window.innerHeight ? r.top - h - 6 : r.bottom + 6) + 'px';
+      sagen((o.feldname ? o.feldname(l) : name(l)) + ' – Enter legt ab, Esc bricht ab.');
+    }
+    if (o.raster) {
+      window.addEventListener('keydown', function (e) {
+        if (!tast) return;
+        if (!tast.zeile.isConnected || document.activeElement !== tast.zeile) { tastWeg(); return; }
+        var pfeil = /^Arrow(Up|Down|Left|Right)$/.test(e.key);
+        if (!pfeil && e.key !== 'Enter' && e.key !== 'Escape') return;
+        e.preventDefault(); e.stopPropagation();
+        if (pfeil) { tastSchritt(tast.zeile, e.key); return; }
+        var t = tast;
+        tastWeg();
+        if (e.key === 'Escape') { sagen('Abgebrochen'); return; }
+        o.fertig({zeile: t.zeile, liste: t.liste, vor: null, von: t.von, kopie: false, taste: true});
+      }, true);
+      behaelter.addEventListener('focusout', tastWeg);
+      window.addEventListener('pointerdown', tastWeg, true);
+    }
+
     // Tastatur: Alt + Pfeil auf/ab ordnet, Alt + Pfeil links/rechts legt in die Nachbarliste (nur mit nachbar()).
     if (o.tastatur !== false) behaelter.addEventListener('keydown', function (e) {
       if (!e.altKey || e.ctrlKey || e.shiftKey || ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(e.key) < 0) return;
       var z = zeileVon(e.target);
       if (!z || darf(z, null) !== true) return;
       var von = listeVon(z), liste = von, vor = null, alle = zeilen(von), i = alle.indexOf(z);
-      if (o.raster) {   // das Feld daneben, darüber oder darunter; was daraus wird, sagt das Modul selbst an
-        e.preventDefault();
-        liste = o.nachbar ? o.nachbar(z, e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1, e.key === 'ArrowUp' || e.key === 'ArrowDown') : null;
-        if (!liste || liste === von) { sagen('Dort ist kein freies Feld.'); return; }
-        var geht = darf(z, liste);
-        if (geht !== true) sagen(typeof geht === 'string' ? geht : 'Hier geht es nicht.');
-        else o.fertig({zeile: z, liste: liste, vor: null, von: von, kopie: false, taste: true});
-        return;
-      }
+      if (o.raster) { e.preventDefault(); tastSchritt(z, e.key); return; }
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
         if (e.key === 'ArrowUp') { if (i < 1) return; vor = alle[i - 1]; } else { if (i > alle.length - 2) return; vor = alle[i + 2] || null; }

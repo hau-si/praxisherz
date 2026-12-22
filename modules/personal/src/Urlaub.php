@@ -409,21 +409,7 @@ final class Urlaub {
      * Prüfen und Eintragen als ein Schritt: Die Datenbank ist für andere Schreibende gesperrt, bis $f fertig ist. So legt ein Doppelklick
      * (zwei gleichzeitige Anfragen) nicht zwei gleiche Anträge an – die zweite Anfrage sieht den ersten Eintrag und wird abgelehnt.
      */
-    private static function gesperrt(callable $f): mixed {
-        $p = self::pdo();
-        if ($p->inTransaction()) return $f();
-        $p->beginTransaction();
-        try {
-            // Gleich als Erstes schreiben (ändert nichts): Damit hält diese Anfrage die Schreibsperre, bevor sie liest; eine zweite wartet (busy_timeout).
-            $p->exec('UPDATE einstellungen SET wert = wert WHERE 0');
-            $r = $f();
-            $p->commit();
-            return $r;
-        } catch (\Throwable $e) {
-            $p->rollBack();
-            throw $e;
-        }
-    }
+    private static function gesperrt(callable $f): mixed { return Speicher::gesperrt($f); }
 
     // ---- Abwesenheiten --------------------------------------------------------------------------------------------------------
 

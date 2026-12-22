@@ -21,10 +21,12 @@
   function meldungen() {
     const r = dp.querySelector('[data-dp-rueck]');
     if (r && P.rueckgaengig) {
-      const f = r.querySelector('form'), text = r.querySelector('span').textContent;
+      const f = r.querySelector('form'), text = r.querySelector('span, p').textContent;
       r.remove();
       P.rueckgaengig(text, () => senden(f, null, null));
     }
+    const info = dp.querySelector(':scope > [data-dp-info]');
+    if (info && P.rueckgaengig) { P.rueckgaengig(info.textContent); info.remove(); }
     const fehler = dp.querySelector(':scope > .error'), kopf = dp.querySelector('.pe-dp-tag.wahl .pe-dp-tagkopf');
     if (fehler && kopf) kopf.after(fehler);
     return !!fehler;
@@ -48,7 +50,7 @@
   function einsetzen(text, url, eintragen, fokus) {
     const neu = new DOMParser().parseFromString(text, 'text/html').querySelector('[data-dp]');
     if (!neu) { location.href = url; return; }
-    const breit = dp.querySelector('.pe-breit'), quer = breit ? breit.scrollLeft : 0, y = window.scrollY;
+    const breit = dp.querySelector('.pe-breit'), quer = breit ? breit.scrollLeft : 0, y = window.scrollY, oben = breit ? breit.getBoundingClientRect().top : 0;
     const karte = dp.querySelector('.pe-dp-tag'), titel = karte ? karte.getAttribute('aria-label') : '', runter = karte ? karte.scrollTop : 0;
     dp.replaceChildren(...neu.childNodes);
     const adresse = sauber(url);
@@ -58,6 +60,8 @@
     window.scrollTo(window.scrollX, y);
     if (k2 && k2.getAttribute('aria-label') === titel) k2.scrollTop = runter;
     const fehler = meldungen();
+    // Steht über dem Plan jetzt mehr oder weniger (Zeile mit den Lücken), rollt die Seite um den Unterschied mit: Der Plan bleibt am selben Fleck
+    if (breit && b2 && y > 0) window.scrollBy(0, b2.getBoundingClientRect().top - oben);
     insBild();
     const ziel = (!fehler && fokus && dp.querySelector(fokus)) || dp.querySelector('.pe-dp-tag.wahl h3') || (fokus && dp.querySelector(fokus));
     if (ziel) ziel.focus({preventScroll: true});
@@ -117,6 +121,14 @@
     senden(f, k, k && k.name && aktion && f.classList.contains('pe-dp-chips') ? '.pe-dp-tag button[name=' + css(k.name) + '][value=' + css(k.value) + ']' : null);
   });
 
+  // „Krank“ aufgeklappt: Formular samt Knopf ins sichtbare Stück der Karte rollen (am Handy läge es sonst unter dem Rand)
+  dp.addEventListener('toggle', (e) => {
+    const d = e.target, karte = d.open && d.matches('.pe-dp-abw details') && d.closest('.pe-dp-tag');
+    if (!karte) return;
+    const k = karte.getBoundingClientRect(), r = d.getBoundingClientRect(), unten = r.bottom - Math.min(k.bottom, window.innerHeight) + 12;
+    if (unten > 0) karte.scrollTop += Math.min(unten, r.top - k.top - 8);
+  }, true);
+
   window.addEventListener('popstate', () => laden(location.href, false, null));
 
   // „Woche füllen“ zu bei Klick daneben oder Esc; Esc schließt sonst die Karte
@@ -134,14 +146,18 @@
     P.ziehen(dp, {
       zeile: 'a[data-dienst]', listen: 'td[data-ma]', raster: true,
       name: (z) => z.dataset.name || z.textContent.trim(),
+      feldname: (f) => {   // „Greta Vorlage, Di 12.01.“ für die Ansage
+        const kopf = f.closest('table').tHead.rows[0].cells[f.cellIndex];
+        return f.parentElement.cells[0].firstChild.textContent.trim() + ', ' + kopf.firstElementChild.textContent.trim();
+      },
       darf: (z, feld) => {
         const von = z.closest('td[data-ma]');
         if (sendet || !von || von.dataset.tag < heute) return false;
         if (!feld || feld === von) return true;
         return feld.dataset.nein || true;
       },
-      nachbar: (z, r, senkrecht) => {
-        const td = z.closest('td'), tr = td.parentElement, i = [].indexOf.call(tr.children, td);
+      nachbar: (z, r, senkrecht, td) => {
+        const tr = td.parentElement, i = [].indexOf.call(tr.children, td);
         let f = td;
         do {   // gesperrte Felder überspringen
           if (senkrecht) { const t = (f.parentElement)[r < 0 ? 'previousElementSibling' : 'nextElementSibling']; f = t && t.children[i]; }
@@ -155,7 +171,7 @@
         f.elements.namedItem('id').value = e.zeile.dataset.dienst;
         f.elements.namedItem('zma').value = e.liste.dataset.ma;
         f.elements.namedItem('ztag').value = e.liste.dataset.tag;
-        // Mit der Tastatur bleibt der Fokus am Dienst, damit der nächste Schritt gleich geht
+        // Der Fokus bleibt am Dienst: So geht mit der Tastatur gleich der nächste Schritt
         senden(f, null, 'td.pe-bearb a[data-dienst=' + css(e.zeile.dataset.dienst) + ']');
       },
     });

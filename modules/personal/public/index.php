@@ -655,6 +655,8 @@ try {
                     $k1 = Umplanen::merken([[(int)$plan['von']['id'], (string)$plan['dienst']['datum']], [$zma, $ztag]], $wer['login'], static function () use (&$ok, $id, $zma, $ztag, $plan): string {
                         $weise = in_array($_POST['weise'] ?? '', ['dazu', 'tauschen'], true) ? (string)$_POST['weise'] : '';
                         $ok = Umplanen::bewegen($id, $zma, $ztag, $weise, is_string($_POST['gesehen'] ?? null) ? $_POST['gesehen'] : '');
+                        // Hat inzwischen jemand den Dienst selbst umgelegt, gilt die Ansicht nicht mehr (und „Rückgängig“ kennte sein Feld nicht)
+                        if ($ok && [(int)$ok['plan']['von']['id'], (string)$ok['plan']['dienst']['datum']] !== [(int)$plan['von']['id'], (string)$plan['dienst']['datum']]) throw new InvalidArgumentException('Der Dienst wurde gerade von jemand anderem umgelegt. Bitte neu wählen.');
                         return $ok ? DienstAnsicht::zugText($plan, $weise === 'tauschen') : '';
                     });
                     if (!$ok) pe_weiter($basis . '&' . http_build_query(['zug' => $id, 'zma' => $zma, 'ztag' => $ztag]) . '#dp-tag');

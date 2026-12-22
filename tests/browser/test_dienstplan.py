@@ -117,13 +117,14 @@ class Dienstplan(unittest.TestCase):
         pg = self.woche(self.seite())
         vorher = self.stand(pg)
         pg.evaluate('window.scrollTo(0, 120)')
-        y = pg.evaluate('window.scrollY')
+        oben = 'Math.round(document.querySelector("table.pe-dp").getBoundingClientRect().top)'
+        y = pg.evaluate(oben)
         pg.locator('.pe-dp-luecken a', has_text='Di Anmeldung').first.click()
         karte = pg.locator('#dp-tag.wahl')
         expect(karte.locator('.pe-dp-vor button', has_text='Greta Vorlage')).to_contain_text('noch')
         karte.locator('.pe-dp-vor button', has_text='Greta Vorlage').click()
         expect(self.feld(pg, 'Greta', 1).locator('a[data-dienst]')).to_contain_text('Anmeldung')
-        self.assertEqual(y, pg.evaluate('window.scrollY'), 'die Seite springt nicht')
+        self.assertEqual(y, pg.evaluate(oben), 'der Plan springt nicht, auch wenn die Zeile mit den Lücken kürzer wird')
         self.assertNotIn('rueck=', pg.url)
         pg.locator('.zieh-meldung button', has_text='Rückgängig').click()
         expect(self.feld(pg, 'Greta', 1).locator('a[data-dienst]')).to_have_count(0)
@@ -163,11 +164,22 @@ class Dienstplan(unittest.TestCase):
         dienst = self.feld(pg, 'Greta', 0).locator('a[data-dienst]')
         nr = dienst.get_attribute('data-dienst')
         dienst.focus()
+        vorher = self.stand(pg)
+        ziel = pg.locator('.zieh-ziel')
         pg.keyboard.press('Alt+ArrowRight')
-        neu = self.feld(pg, 'Greta', 1).locator(f'a[data-dienst="{nr}"]')
-        expect(neu).to_be_focused()
-        pg.keyboard.press('Alt+ArrowLeft')
-        expect(self.feld(pg, 'Greta', 0).locator(f'a[data-dienst="{nr}"]')).to_be_focused()
+        pg.keyboard.press('ArrowRight')   # nur markiert: nichts gespeichert, auch über mehrere Felder hinweg
+        self.assertEqual(self.tag(2), ziel.get_attribute('data-tag'))
+        pg.keyboard.press('Escape')
+        expect(ziel).to_have_count(0)
+        self.assertEqual(vorher, self.stand(pg))
+        pg.keyboard.press('Alt+ArrowRight')
+        pg.keyboard.press('ArrowRight')
+        pg.keyboard.press('Enter')
+        expect(self.feld(pg, 'Greta', 2).locator(f'a[data-dienst="{nr}"]')).to_be_focused()
+        self.ruhig(pg)
+        pg.keyboard.press('Control+z')   # ein Schritt, ein „Rückgängig“
+        expect(self.feld(pg, 'Greta', 0).locator(f'a[data-dienst="{nr}"]')).to_be_visible()
+        self.assertEqual(vorher, self.stand(pg))
         self.assertEqual([], self.fehler)
 
     def test_finger_am_handy(self):
@@ -209,9 +221,15 @@ class Dienstplan(unittest.TestCase):
         karte.locator('summary', has_text='Krank').click()
         form = karte.locator('details[open] form')
         form.locator('input[name=bis]').fill(self.tag(4))
+        oben = 'Math.round(document.querySelector("table.pe-dp").getBoundingClientRect().top)'
+        pg.evaluate('window.scrollTo(0, 120)')
+        y = pg.evaluate(oben)
         form.locator('button').click()
         expect(karte.locator('h3')).to_have_text('Carla Muster fehlt')
         expect(karte.locator('.pe-dp-lz-zeile')).to_have_count(2)
+        expect(pg.locator('.zieh-meldung')).to_contain_text('Carla Muster')
+        expect(pg.locator('.zieh-meldung button')).to_be_visible()
+        self.assertEqual(y, pg.evaluate(oben), 'der Plan bleibt am selben Fleck')
         pg.goto(pg.url, wait_until='networkidle')   # neu geladen: die Lücken stehen noch da
         expect(pg.locator('.pe-dp-luecken a', has_text='Do Labor')).to_be_visible()
         expect(pg.locator('.pe-dp-luecken a', has_text='Fr Assistenz')).to_be_visible()
@@ -219,6 +237,29 @@ class Dienstplan(unittest.TestCase):
         zeile.locator('.pe-dp-vor button').first.click()
         expect(karte.locator('.pe-dp-lz-zeile.fertig')).to_have_count(1)
         self.assertEqual([], self.fehler)
+
+    def test_krank_am_handy(self):
+        pg = self.woche(self.seite(390, hoehe=760, has_touch=True, is_mobile=True))
+        self.feld(pg, 'Carla', 3).locator('a[data-dienst]').tap()
+        karte = pg.locator('#dp-tag.wahl')
+        expect(karte).to_contain_text('Carla Muster')
+        self.ruhig(pg)
+        self.assertEqual(0, karte.evaluate('e => e.scrollTop'), 'die Karte beginnt mit dem Namen')
+        karte.locator('summary', has_text='Krank').tap()
+        pg.wait_for_timeout(200)
+        k, b = karte.bounding_box(), karte.locator('details[open] button').bounding_box()
+        self.assertLessEqual(b['y'] + b['height'], k['y'] + k['height'], 'der Knopf ist ohne Rollen zu sehen')
+        karte.locator('details[open] button').tap()
+        expect(pg.locator('.zieh-meldung button')).to_be_in_viewport()
+        pg.locator('.zieh-meldung button').tap()
+        expect(self.feld(pg, 'Carla', 3).locator('a[data-dienst]')).to_be_visible()
+        self.assertEqual([], self.fehler)
+
+    def test_tage_gleich_breit(self):
+        for breite in (1400, 1280):
+            pg = self.woche(self.seite(breite))
+            b = pg.locator('table.pe-dp thead th:not(.n)').evaluate_all('l => l.map(e => Math.round(e.getBoundingClientRect().width))')
+            self.assertLessEqual(max(b) - min(b), 1, str(b))
 
     def test_ohne_javascript(self):
         pg = self.seite(java_script_enabled=False)

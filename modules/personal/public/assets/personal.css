@@ -271,7 +271,11 @@ fieldset.pe-wt legend { font-size: 14px; font-weight: 600; padding: 0; margin-bo
 @media (max-width: 520px) { .pe-jahr { grid-template-columns: minmax(0, 1fr); } }
 
 /* Dienstplan: Woche nach Personen oder Arbeitsplätzen; Kästchen je Dienst in der Farbe des Arbeitsplatzes */
-table.pe-dp { border-collapse: separate; border-spacing: 5px; width: 100%; }
+table.pe-dp { border-collapse: separate; border-spacing: 5px; width: 100%; table-layout: fixed; }
+/* Alle Tage gleich breit; wird es zu eng, rollt die Tabelle quer */
+table.pe-dp.tage-5 { min-width: 560px; }
+table.pe-dp.tage-6 { min-width: 650px; }
+table.pe-dp.tage-7 { min-width: 735px; }
 .pe-dp th, .pe-dp td { border: 0; border-radius: 8px; padding: 4px; text-align: left; vertical-align: top; font-size: 13px; }
 .pe-dp thead th { color: #5c6e69; font-weight: 600; white-space: nowrap; }
 .pe-dp th.n { width: 104px; border-radius: 0; overflow-wrap: anywhere; font-size: 14px; position: sticky; left: 0; background: #ffffff; z-index: 1; }
@@ -287,6 +291,7 @@ table.pe-dp { border-collapse: separate; border-spacing: 5px; width: 100%; }
 .pe-dp tr.da td.knapp { color: var(--error); font-weight: 600; }
 .pe-dienst { display: block; border-left: 4px solid #8a9b96; border-radius: 8px; background: #f1f5f4; padding: 4px 7px; margin-bottom: 4px; font-size: 13px; color: #1d2b27; text-decoration: none; overflow-wrap: anywhere; }
 .pe-dienst b { display: block; font-size: 12px; font-weight: 600; }
+.pe-dienst b.z, .pe-dienst small { white-space: nowrap; }
 a.pe-dienst:hover { box-shadow: 0 0 0 2px var(--teal); }
 th .pe-dienst { display: inline-block; margin: 0; }
 .pe-dienst.f1, .pe-dp-legende i.f1 { background: #e5f3ed; border-color: #12695d; }
@@ -340,7 +345,7 @@ main .pe-dp-links table.pe-dp { display: table; max-width: none; overflow: visib
 .pe-dp-tag a.vg-chip { display: inline-flex; align-items: center; text-decoration: none; }
 .pe-dp-tipps { margin: 0; padding-left: 18px; font-size: 13px; color: #5c6e69; }
 .pe-dp-tipps li { margin-bottom: 6px; }
-@media (max-width: 1199px) { .pe-dp-zwei { display: block; } .pe-dp-zwei > .pe-dp-tag { margin-top: 14px; } .pe-dp td { min-width: 98px; } }
+@media (max-width: 1199px) { .pe-dp-zwei { display: block; } .pe-dp-zwei > .pe-dp-tag { margin-top: 14px; } .pe-dp td { min-width: 98px; } table.pe-dp.tage-5 { min-width: 630px; } table.pe-dp.tage-6 { min-width: 735px; } table.pe-dp.tage-7 { min-width: 840px; } }
 @media (min-width: 761px) and (max-width: 1199px) { .pe-dp-zwei > .pe-dp-tag.wahl { position: sticky; bottom: 8px; z-index: 5; max-height: 44vh; overflow-y: auto; box-shadow: 0 -4px 20px rgba(29, 43, 39, .18); } }
 @media (min-width: 1200px) {
   .pe-dp-zwei { grid-template-columns: minmax(0, 1fr) 276px; }
@@ -348,6 +353,8 @@ main .pe-dp-links table.pe-dp { display: table; max-width: none; overflow: visib
   .pe-dp-zwei .pe-dp-felder { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (min-width: 1360px) { .pe-dp-zwei { grid-template-columns: minmax(0, 1fr) 330px; } }
+/* Schmaler PC neben der Karte: „10:30–18:30“ soll in eine Zeile passen */
+@media (min-width: 1200px) and (max-width: 1359px) { .pe-dp td { padding: 2px; } .pe-dp td .pe-dienst { padding: 4px 3px; } .pe-dp th.n { width: 96px; } }
 @media (max-width: 760px) {
   .pe-dp-zwei:has(> .wahl) { padding-bottom: 56vh; }
   .pe-dp-zwei > .pe-dp-tag.wahl { position: fixed; left: 0; right: 0; bottom: 64px; z-index: 50; max-height: 58vh; overflow-y: auto; border-radius: 16px 16px 0 0; border-width: 1px 0 0; box-shadow: 0 -4px 20px rgba(29, 43, 39, .22); }

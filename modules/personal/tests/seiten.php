@@ -894,6 +894,7 @@ check(str_contains(ort($tue(['aktion' => 'dienst-schicht', 'ma' => '1', 'id' => 
     && str_contains(ort($tue(['aktion' => 'dienst-platz', 'id' => $n1, 'platz' => '5'], 'anna', 'eigenes', 'mitarbeiter')), 'fehler=') && count($bild()) === 1 && $bild()[0]['platz'] == 3, 'ohne Recht keine der Schaltflächen');
 $o = aufruf($dir, $dx . '&ma=1&tag=2027-01-18', 'erika', '', 'admin');
 check(str_contains($o, 'aria-pressed="true"') && str_contains($o, '>Frei</button>') && str_contains($o, '<summary class="vg-chip">Krank</summary>') && str_contains($o, 'Andere Uhrzeit, Pause, Wechsel, Notiz') && str_contains($o, 'Verschieben oder tauschen') && str_contains($o, 'Zweiter Dienst an diesem Tag') && !str_contains($o, 'style='), 'Tageskarte');
+check(strpos($o, '<h4>Arbeitsplatz</h4>') < strpos($o, '<h4>Abwesend</h4>') && strpos($o, '<h4>Abwesend</h4>') < strpos($o, 'Andere Uhrzeit, Pause, Wechsel, Notiz') && substr_count($o, '<h4>Abwesend</h4>') === 1, '„Abwesend“ gleich unter dem Arbeitsplatz');
 $o = aufruf($dir, $dx . '&ma=1&tag=2027-01-18', 'ben', 'dienstplan');
 check(str_contains($o, '>Frei</button>') && !str_contains($o, 'value="urlaub-antrag"') && str_contains($o, 'wer das Recht für den Urlaub hat'), 'ohne das Recht „urlaub“ keine Abwesenheit über den Dienstplan');
 $tue(['aktion' => 'urlaub-antrag', 'ma' => '1', 'art' => 'krank', 'von' => '2027-01-18', 'bis' => '2027-01-18'], 'ben', 'dienstplan', 'mitarbeiter');
@@ -921,8 +922,10 @@ check(array_column($bild(), 'mitarbeiter', 'id') == [$n1 => 2, $alt[1]['id'] => 
 $o = $tue(['aktion' => 'urlaub-antrag', 'ma' => '1', 'art' => 'krank', 'von' => '2027-01-18', 'bis' => '2027-01-19']);
 check(preg_match('/^\/personal\/dienstplan\?woche=2027-01-18&ausfall=(\d+)&/', ort($o), $mm) === 1 && count($bild()) === 1, 'Krankmeldung führt zu den frei gewordenen Diensten: ' . ort($o));
 $o = aufruf($dir, ort($o), 'erika', '', 'admin');
+check(str_contains($o, 'pe-wegmeldung" role="status" data-dp-rueck'), 'Meldung nach der Krankmeldung als Leiste unten am Rand');
 check(str_contains($o, 'Anna Muster &lt;b&gt; fehlt') && str_contains($o, 'bis Di 19.01.') && str_contains($o, 'Niemand ist frei.') && str_contains($o, 'andere Berufsgruppe: Auszubildende/r') && str_contains($o, 'value="urlaub-ruecknahme"') && str_contains($o, 'aria-label="Lücken"'), 'Karte zum Ausfall mit Rückgängig');
 check(count(array_filter(hinweise(aufruf($dir, '/personal/hinweise', 'erika', '', 'admin')), fn($x) => str_contains($x['titel'], 'nach einem Ausfall offen'))) === 1 && count(array_filter(hinweise(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes')), fn($x) => str_contains($x['titel'], 'Ausfall'))) === 0, 'Hinweis auf offene Dienste nur mit Recht');
+check(preg_match('/ data-frage="[^"]*Lücken? (ist|sind) noch offen \([^"]*Mo [^"]*Trotzdem veröffentlichen\?"/', $o) === 1, 'vor dem Veröffentlichen: offene Lücken stehen in der Rückfrage');
 $tue(['aktion' => 'dienst-veroeffentlichen', 'woche' => '2027-01-18']);
 // Vertraulich: weder Kollegin noch Dienstplanerin ohne das Recht „urlaub“ erfährt „krank“ – nirgends im Quelltext
 foreach ([['ben', 'eigenes', $dx], ['ben', 'dienstplan', $dx], ['ben', 'dienstplan', $dx . '&ausfall=' . $mm[1]], ['ben', 'dienstplan', $dx . '&ma=1&tag=2027-01-18'], ['ben', 'dienstplan', $dx . '&ansicht=plaetze'], ['ben', 'dienstplan', $dx . '&zeit=2027-01-18'], ['ben', 'dienstplan,eigenes', '/personal/hinweise']] as [$w, $re, $ziel]) {

@@ -148,7 +148,7 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 
 - Listen ordnen nur über das Bauteil: `Praxisherz.ziehen(behaelter, {zeile, …})` (Beschreibung am Bauteil), Griff `Praxisherz.griff()` (Symbol, links in der Zeile). Es kann
   Maus, Finger und Stift, rollt am Rand mit, zeigt die Einfügestelle und ordnet mit Alt + Pfeil. Nie das `draggable` des Browsers (geht am Tablet nicht).
-- Pläne mit Feldern (Tag × Person) mit `raster: true`: ohne Reihenfolge im Feld, Alt + Pfeil in alle vier Richtungen (Beispiel: Dienstplan, `dienstplan.js` im Modul Personal).
+- Pläne mit Feldern (Tag × Person) mit `raster: true`: ohne Reihenfolge im Feld; Alt + Pfeil markiert das Zielfeld, Enter legt ab, Esc bricht ab (ein Schritt, ein „Rückgängig“; Beispiel: Dienstplan, `dienstplan.js` im Modul Personal).
   `darf()` nennt den Grund, warum ein Feld gesperrt ist; er steht schon beim Ziehen an der Karte.
 - Ziehen ist immer nur ein zweiter Weg: Es gibt daneben Knöpfe oder ein Formular. Danach `Praxisherz.rueckgaengig(text, zurueck)`; scheitert das Speichern, springt die Zeile
   zurück und eine Meldung nennt den Grund.

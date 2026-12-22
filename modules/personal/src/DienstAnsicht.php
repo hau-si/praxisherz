@@ -204,7 +204,8 @@ final class DienstAnsicht {
     private static function rueckMeldung(array $get, string $meldung): string {
         $k = is_string($get['rueck'] ?? null) && preg_match('/^[0-9a-f]{16}$/D', $get['rueck']) ? $get['rueck'] : '';
         $s = $k !== '' && self::darf() ? Umplanen::schritt($k, Ansicht::$login) : null;
-        if (!$s) return $meldung;
+        // Ohne „Rückgängig“ zeigt dienstplan.js den Satz ebenso unten am Rand; ohne Skript steht er hier oben
+        if (!$s) return str_replace('<p class="notice"', '<p data-dp-info class="notice"', $meldung);
         $q = array_filter(array_intersect_key($get, array_flip(['ansicht', 'gruppe', 'woche', 'ma', 'tag', 'luecke', 'ausfall', 'zs'])), 'is_string');
         return '<div class="notice pe-dp-rueck" role="status" data-dp-rueck><span>' . self::h((string)$s['text']) . '</span>' . Ansicht::form('dienst-rueck', ['rueck' => $k], 'inline', self::u($q))
             . '<button class="button secondary mit-icon" type="submit">' . Ansicht::ico('rueckgaengig') . 'Rückgängig</button></form></div>';
@@ -242,7 +243,10 @@ final class DienstAnsicht {
             $zuDienste = [];
             foreach ($dienste as $t) foreach ($t as $d => $l) if (Dienst::geschlossen((string)$d) !== '') $zuDienste[(string)$d] = true;
             ksort($zuDienste);
-            $frage = trim(($zuDienste ? 'An ' . Urlaub::tageKurz(array_keys($zuDienste)) . ' ist die Praxis geschlossen, es stehen aber Dienste im Plan. ' : '')
+            $luecken = Luecken::woche($montag);
+            $wo = array_map(static fn($l) => Zeiten::wochentag($l['tag']) . ' ' . $l['name'], array_slice($luecken, 0, 4));
+            $frage = trim(($luecken ? (count($luecken) === 1 ? 'Eine Lücke ist' : count($luecken) . ' Lücken sind') . ' noch offen (' . implode(', ', $wo) . (count($luecken) > 4 ? ' und ' . (count($luecken) - 4) . ' weitere' : '') . '). ' : '')
+                . ($zuDienste ? 'An ' . Urlaub::tageKurz(array_keys($zuDienste)) . ' ist die Praxis geschlossen, es stehen aber Dienste im Plan. ' : '')
                 . ($offen > 0 ? ($offen === 1 ? 'Ein Hinweis zu Ruhezeit oder Höchstarbeitszeit ist offen.' : $offen . ' Hinweise zu Ruhezeit oder Höchstarbeitszeit sind offen.') : ''));
             $o .= Ansicht::form('dienst-veroeffentlichen', ['woche' => $montag], 'inline', $hier) . '<button class="button primary mit-icon" type="submit"' . ($frage !== '' ? ' data-frage="' . self::h($frage) . ' Trotzdem veröffentlichen?"' : '') . '>' . Ansicht::ico('ok') . 'Veröffentlichen</button></form>';
         }
@@ -256,7 +260,7 @@ final class DienstAnsicht {
             $o .= '</p>';
         }
         if ($leer) $o .= self::fuellen($montag, (bool)$ver, false, $hier);
-        $luecken = $leitung ? Luecken::woche($montag) : [];
+        $luecken ??= $leitung ? Luecken::woche($montag) : [];
         $wahl = $leitung ? self::gewaehlt($get, $montag) : ['art' => ''];
         if ($leitung) $o .= self::lueckenZeile($luecken, $montag, $q, $wahl);
         $tage = self::tage($montag, $team, $dienste);
@@ -290,7 +294,7 @@ final class DienstAnsicht {
         if ($t('luecke') !== '' && ($l = Luecken::eine($t('luecke')))) return ['art' => 'luecke', 'luecke' => $l, 'schicht' => $z('zs')];
         if ($z('ausfall') > 0 && Dienst::weggefallen($z('ausfall'))) return ['art' => 'ausfall', 'ausfall' => $z('ausfall')];
         $tag = $t('tag');
-        if ($z('ma') > 0 && preg_match('/^20\d\d-[01]\d-[0-3]\d$/D', $tag) && Zeiten::montag($tag) === $montag && ($m = Personal::mitarbeiter($z('ma'), Zeiten::heute()))) return ['art' => 'tag', 'm' => $m, 'tag' => $tag];
+        if ($z('ma') > 0 && preg_match('/^20\d\d-[01]\d-[0-3]\d$/D', $tag) && Zeiten::plus($tag, 0) === $tag && Zeiten::montag($tag) === $montag && ($m = Personal::mitarbeiter($z('ma'), Zeiten::heute()))) return ['art' => 'tag', 'm' => $m, 'tag' => $tag];
         return ['art' => ''];
     }
 
@@ -325,7 +329,7 @@ final class DienstAnsicht {
 
     /** Nichts gewählt: wie es geht, und was an der Arbeitszeit dieser Woche zu prüfen ist. */
     private static function ruheKarte(int $offen, array $team, array $pruef): string {
-        $o = self::kartenKopf('So geht es', '', false) . '<ul class="pe-dp-tipps"><li>Tag antippen: ' . (Ansicht::$r['urlaub'] ? 'Schicht, Arbeitsplatz oder „Krank“' : 'Schicht oder Arbeitsplatz') . ' wählen.</li><li>Dienst auf einen anderen Tag oder eine andere Person ziehen – am Handy gedrückt halten, an der Tastatur Alt + Pfeil.</li>'
+        $o = self::kartenKopf('So geht es', '', false) . '<ul class="pe-dp-tipps"><li>Tag antippen: ' . (Ansicht::$r['urlaub'] ? 'Schicht, Arbeitsplatz oder „Krank“' : 'Schicht oder Arbeitsplatz') . ' wählen.</li><li>Dienst auf einen anderen Tag oder eine andere Person ziehen – am Handy gedrückt halten, an der Tastatur Alt + Pfeil, dann Enter.</li>'
             . '<li>Wochentag antippen: der Tag stundengenau.</li></ul>';
         if ($offen > 0) {
             $o .= '<div class="pe-dp-pruef" id="dp-pruef"><h4>Arbeitszeit prüfen (' . $offen . ') ' . Ansicht::hilfe('Der Plan warnt, er sperrt nicht: weniger als 11 Stunden Ruhe zwischen zwei Arbeitstagen, mehr als 10 Stunden Arbeitszeit am Tag (ohne Pausen) oder mehr als 48 Stunden in der Woche. Unter 18 Jahren gelten 12 Stunden Ruhe, 8 Stunden am Tag und 40 Stunden in der Woche. Ausnahmen entscheiden Sie selbst.') . '</h4><ul>';
@@ -509,7 +513,7 @@ final class DienstAnsicht {
     private static function nachPersonen(array $team, array $tage, array $dienste, array $bel, ?array $ich, string $montag, array $q, array $pruef, array $r, array $markiert = []): string {
         $leitung = self::darf();
         $heute = Zeiten::heute();
-        $o = '<div class="pe-breit"' . ($leitung ? ' data-dp-raster' : '') . '><table class="pe-dp"><thead><tr><th class="n" scope="col">Name ' . Ansicht::hilfe('Darunter die geplanten Stunden (ohne Pausen) gegen das Wochensoll aus dem Vertrag. Feiertage, Urlaub, Krankheit, Fortbildung und Berufsschule zählen mit dem Soll des Tages. Das Soll ändert sich durch den Plan oder einen Tausch nicht.') . '</th>';
+        $o = '<div class="pe-breit"' . ($leitung ? ' data-dp-raster' : '') . '><table class="pe-dp tage-' . count($tage) . '"><thead><tr><th class="n" scope="col">Name ' . Ansicht::hilfe('Darunter die geplanten Stunden (ohne Pausen) gegen das Wochensoll aus dem Vertrag. Feiertage, Urlaub, Krankheit, Fortbildung und Berufsschule zählen mit dem Soll des Tages. Das Soll ändert sich durch den Plan oder einen Tausch nicht.') . '</th>';
         foreach ($tage as $d) $o .= '<th scope="col"' . ($d === $heute ? ' class="heute"' : '') . '><a href="' . self::h(self::u($q + ['woche' => $montag, 'zeit' => $d])) . '#dp-zeit" title="Tagesansicht">' . self::tagText($d) . '</a>' . self::zuStreifen($d) . '</th>';
         $o .= '</tr></thead><tbody>';
         $tauscht = array_column(Dienst::tauschListe(), 'status', 'dienst');
@@ -572,7 +576,7 @@ final class DienstAnsicht {
             $teile = (string)$x['plaetze'] === '' ? [$x] : array_map(fn($b) => ['von' => $b['von'], 'bis' => $b['bis'], 'pause' => 0, 'pausen' => '', 'plaetze' => '', 'platz' => $b['platz']] + $x, Dienst::bloecke($x));
             foreach ($teile as $t) $je[isset($zeilen[(int)$t['platz']]) ? (int)$t['platz'] : 0][$d][] = [$t, $m];
         }
-        $o = '<div class="pe-breit"><table class="pe-dp"><thead><tr><th class="n" scope="col">Arbeitsplatz</th>';
+        $o = '<div class="pe-breit"><table class="pe-dp tage-' . count($tage) . '"><thead><tr><th class="n" scope="col">Arbeitsplatz</th>';
         foreach ($tage as $d) $o .= '<th scope="col"' . ($d === $heute ? ' class="heute"' : '') . '>' . self::tagText($d) . self::zuStreifen($d) . '</th>';
         $o .= '</tr></thead><tbody>';
         $pt = Urlaub::praxistage();
@@ -676,6 +680,19 @@ final class DienstAnsicht {
         return $o;
     }
 
+    /** „Abwesend“: Jemand meldet sich krank – Person und erster Tag stehen fest, nur „bis wann“ fehlt. $n = Dienste an diesem Tag. */
+    private static function abwesendWahl(array $m, string $tag, int $n, string $selbst): string {
+        $o = '<h4>Abwesend</h4>';
+        if (!Ansicht::$r['urlaub']) return $o . '<p class="muted">Abwesenheiten trägt ein, wer das Recht für den Urlaub hat.</p>';
+        $o .= '<div class="pe-dp-chips pe-dp-abw">';
+        foreach (['krank' => 'Krank', 'urlaub' => 'Urlaub', 'fortbildung' => 'Fortbildung', 'ausgleich' => 'FZA'] as $art => $text) {
+            $o .= '<details name="pe-abw"><summary class="vg-chip">' . $text . '</summary>' . Ansicht::form('urlaub-antrag', ['ma' => $m['id'], 'von' => $tag, 'art' => $art], 'pe-form', $selbst)
+                . Ansicht::feld('Bis einschließlich', 'bis', $tag, 'date', ' min="' . $tag . '" required') . '<button class="primary" type="submit">' . $text . ' eintragen</button>'
+                . ($n > 0 ? '<p class="muted">' . ($n === 1 ? 'Der Dienst wird' : 'Die Dienste werden') . ' frei. Danach sehen Sie, wer einspringen kann.</p>' : '') . '</form></details>';
+        }
+        return $o . '</div>';
+    }
+
     /** Karte neben dem Plan: ein Tag einer Person – Schicht, Arbeitsplatz und Abwesenheit mit einem Klick, alles Weitere zugeklappt. */
     private static function bearbeiten(array $m, string $tag, string $hier, array $q, array $tage, array $team, array $liste, ?array $abw, array $warn = []): string {
         $schichten = Dienst::schichten((int)$m['id']);
@@ -687,10 +704,11 @@ final class DienstAnsicht {
         foreach ($warn as $w) $o .= '<p class="pe-dp-warn">' . self::h($w['text']) . '</p>';
         $ganz = $abw && $abw['halb'] === '' && $abw['status'] === 'genehmigt';
         if ($abw) $o .= '<p class="muted">An diesem Tag eingetragen: ' . self::h(UrlaubAnsicht::sicht($abw, false)[1]) . '.</p>';
-        if ($ganz && ($weg = Dienst::weggefallen((int)$abw['id'])) && array_filter($weg['dienste'], static fn($d) => (string)$d['datum'] >= Zeiten::heute())) {
+        if ($ganz && ($frei = Dienst::weggefallen((int)$abw['id'])) && array_filter($frei['dienste'], static fn($d) => (string)$d['datum'] >= Zeiten::heute())) {
             $o .= '<p><a class="button secondary mit-icon" href="' . self::h(self::u($q + ['ausfall' => (int)$abw['id']])) . '#dp-tag">' . Ansicht::ico('team') . 'Wer springt ein?</a></p>';
         }
         $frage = $zu !== '' ? $zu . '. Trotzdem eintragen?' : '';
+        $weg = $ganz ? '' : self::abwesendWahl($m, $tag, count($liste), $selbst);
         foreach ($liste as $d) {
             $t = Dienst::tauschZu((int)$d['id']);
             $o .= '<div class="pe-dp-dienst"><p class="pe-dp-wann">' . self::h(self::zeitText($d)) . (self::platzText($d) !== '' ? ' <span class="muted">' . self::h(self::platzText($d)) . '</span>' : '') . '</p>'
@@ -701,6 +719,8 @@ final class DienstAnsicht {
                 foreach ($plaetze as $pid => $name) $o .= '<button class="vg-chip' . (in_array($pid, $folge, true) ? ' on' : '') . '" type="submit" name="platz" value="' . $pid . '"' . (in_array($pid, $folge, true) ? ' aria-pressed="true"' : '') . (count($folge) > 1 ? ' title="Gilt dann für den ganzen Dienst"' : '') . '>' . self::h($name) . '</button>';
                 $o .= '</form>';
             }
+            // Häufiges zuerst: Bei einem Dienst steht „Abwesend“ gleich unter dem Arbeitsplatz, das Zugeklappte danach
+            if (count($liste) === 1) $o .= $weg;
             $sid = in_array((int)$d['schicht'], array_map('intval', array_column($schichten, 'id')), true) ? (int)$d['schicht'] : 0;
             $o .= '<details class="how"><summary>Andere Uhrzeit, Pause, Wechsel, Notiz</summary>' . Ansicht::form('dienst-speichern', ['ma' => $m['id'], 'id' => $d['id'], 'schicht' => $sid], 'pe-form pe-dp-form', $selbst)
                 . self::zeitFelder($d, false, '', Ansicht::feld('Notiz', 'notiz', (string)$d['notiz'], 'text', ' maxlength="80"')) . '<div class="pe-zeile"><button class="primary" type="submit">Speichern</button></div></form></details>';
@@ -715,26 +735,13 @@ final class DienstAnsicht {
             }
             $o .= '</div>';
         }
+        if (count($liste) > 1) $o .= $weg;
         if (count($liste) < Dienst::MAX_JE_TAG && !$ganz) {
-            $neu = self::schichtChips($schichten, $m, $tag, null, $selbst, $frage)
+            $neu = self::schichtChips($schichten, $m, $tag, null, $selbst, $frage) . ($liste ? '' : $weg)
                 . '<details class="how"' . (!$schichten && !$liste ? ' open' : '') . '><summary>' . ($liste ? 'Mit eigener Uhrzeit' : 'Andere Uhrzeit, Pause, Wechsel, Notiz') . '</summary>' . Ansicht::form('dienst-speichern', ['ma' => $m['id'], 'id' => 0, 'datum' => $tag], 'pe-form pe-dp-form', $selbst)
                 . self::zeitFelder(null, false, $schichten ? self::schichtWahl($schichten, $m) : '', Ansicht::feld('Notiz', 'notiz', '', 'text', ' maxlength="80"'))
                 . '<div class="pe-zeile"><button class="button primary mit-icon" type="submit"' . ($frage !== '' ? ' data-frage="' . self::h($frage) . '"' : '') . '>' . Ansicht::ico('plus') . 'Eintragen</button></div></form></details>';
             $o .= $liste ? '<details class="how pe-dp-weiterer"><summary>Zweiter Dienst an diesem Tag</summary>' . $neu . '</details>' : $neu;
-        }
-        if (!$ganz) {
-            $o .= '<h4>Abwesend</h4>';
-            if (Ansicht::$r['urlaub']) {
-                // Jemand meldet sich krank: Person und erster Tag stehen fest, nur „bis wann“ fehlt
-                $o .= '<div class="pe-dp-chips pe-dp-abw">';
-                foreach (['krank' => 'Krank', 'urlaub' => 'Urlaub', 'fortbildung' => 'Fortbildung', 'ausgleich' => 'FZA'] as $art => $text) {
-                    $o .= '<details name="pe-abw"><summary class="vg-chip">' . $text . '</summary>' . Ansicht::form('urlaub-antrag', ['ma' => $m['id'], 'von' => $tag, 'art' => $art], 'pe-form', $selbst)
-                        . Ansicht::feld('Bis einschließlich', 'bis', $tag, 'date', ' min="' . $tag . '" required') . '<button class="primary" type="submit">' . $text . ' eintragen</button>'
-                        . ($liste ? '<p class="muted">' . (count($liste) === 1 ? 'Der Dienst wird' : 'Die Dienste werden') . ' frei. Danach sehen Sie, wer einspringen kann.</p>' : '') . '</form></details>';
-                }
-                $o .= '</div>';
-            }
-            else $o .= '<p class="muted">Abwesenheiten trägt ein, wer das Recht für den Urlaub hat.</p>';
         }
         if (!$schichten) $o .= '<p class="muted">Tipp: Legen Sie <a href="' . self::h(Ansicht::u('/einstellungen')) . '#dienstplan">Schichten</a> an (z. B. „Früh 7:30–13:00“); dann genügt hier ein Klick.</p>';
         return $o . '</aside>';
