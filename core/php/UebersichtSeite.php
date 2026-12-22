@@ -100,7 +100,7 @@ final class UebersichtSeite {
     private function fristen(): string {
         $r = [];
         foreach ($this->zeilen('fristen') as [$modul, $z])
-            $r[] = [V::h($modul), V::h($z['was']), $z['nach'] !== '' ? V::h($z['nach']) : 'nie gelöscht', $z['link'] !== '' ? $this->knopf($z['link']) : ($z['nach'] !== '' ? '<span class="tag ok">fest</span>' : '')];
+            $r[] = [V::h($modul), V::h($z['was']), $z['nach'] !== '' ? V::h($z['nach']) : 'nie gelöscht', $z['link'] !== '' ? $this->knopf($z['link']) : ($z['nach'] !== '' ? '<span class="muted">fest</span>' : '')];
         return $this->karte('Was wird wann gelöscht?', 'uhr', 'Praxisherz löscht nach diesen Fristen von selbst. „fest“ heißt: Die Frist ist im Programm festgelegt. Die Akte in T2med ist davon nicht betroffen.',
             ['Modul', 'Was', 'Nach', ''], $r);
     }

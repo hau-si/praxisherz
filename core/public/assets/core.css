@@ -151,22 +151,6 @@ ul.modules li a { font-weight: 650; }
 .check-group { margin: 18px 0 2px; font-size: 15px; }
 .check-group:first-child { margin-top: 0; }
 .check-group small { font-weight: 400; color: var(--grau-8); }
-ul.checklist { list-style: none; margin: 6px 0 0; padding: 0; }
-ul.checklist li { display: flex; align-items: baseline; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--grau-3); font-size: 14px; }
-ul.checklist li:last-child { border-bottom: 0; }
-ul.checklist a { color: var(--grau-11); text-decoration: none; }
-ul.checklist a:hover { text-decoration: underline; color: var(--teal); }
-ul.checklist .mark-icon { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 13px; font-weight: 700; }
-ul.checklist .done .mark-icon { background: var(--gruen-2); color: var(--gruen-10); }
-ul.checklist .open .mark-icon { background: var(--rot-1); color: var(--rot-7); border: 1px solid var(--rot-5); }
-ul.checklist .error .mark-icon { background: var(--rot-7); color: var(--weiss); }
-ul.checklist .info .mark-icon { background: var(--soft); color: var(--teal); font: italic 700 12px Georgia, serif; }
-ul.checklist .open a { font-weight: 650; }
-ul.checklist .done a { color: var(--grau-9); }
-ul.checklist .text { flex: 1; }
-ul.checklist small { display: block; }
-ul.checklist form.inline { margin: 0 0 0 auto; }
-ul.checklist form.inline button { min-height: 32px; padding: 4px 10px; font-size: 12px; }
 
 /* Anleitungen */
 .steps ol { margin: 6px 0 12px; padding-left: 22px; }
@@ -230,23 +214,6 @@ details.menu-fold > a > span:first-child, details.menu-fold > .menu-app > a > sp
 a.setup-card { display: block; text-decoration: none; color: inherit; }
 a.setup-card:hover { border-color: var(--teal); }
 a.setup-card progress.progress { margin: 10px 0 8px; }
-ol.checklist { list-style: none; counter-reset: step; margin: 6px 0 0; padding: 0; }
-ol.checklist li { counter-increment: step; display: flex; align-items: baseline; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--grau-3); font-size: 14px; }
-ol.checklist li:last-child { border-bottom: 0; }
-ol.checklist .nr::before { content: counter(step) "."; color: var(--grau-9); font-weight: 700; min-width: 22px; display: inline-block; }
-ol.checklist .text { flex: 1; }
-ol.checklist small { display: block; }
-ol.checklist a { color: var(--grau-11); text-decoration: none; }
-ol.checklist a:hover { text-decoration: underline; color: var(--teal); }
-ol.checklist .open a { font-weight: 650; }
-ol.checklist .done a { color: var(--grau-9); }
-ol.checklist form.inline { margin: 0 0 0 auto; }
-ol.checklist form.inline button { min-height: 32px; padding: 4px 10px; font-size: 12px; }
-ol.checklist .mark-icon { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 13px; font-weight: 700; }
-ol.checklist .done .mark-icon { background: var(--gruen-2); color: var(--gruen-10); }
-ol.checklist .open .mark-icon { background: var(--rot-1); color: var(--rot-7); border: 1px solid var(--rot-5); }
-ol.checklist .error .mark-icon { background: var(--rot-7); color: var(--weiss); }
-ol.checklist .info .mark-icon { background: var(--soft); color: var(--teal); }
 .chips { display: inline-flex; gap: 6px; margin-left: 6px; vertical-align: middle; }
 .tag.opt { background: var(--grau-3); color: var(--grau-9); }
 
@@ -277,7 +244,6 @@ label .row select { flex: 0 1 14rem; width: auto; min-width: 9rem; margin: 0; }
 /* Roter Punkt am Logo: Einrichtung nicht abgeschlossen; ignorierte Punkte */
 .mark { position: relative; }
 .logo-dot { position: absolute; top: -3px; right: -3px; width: 11px; height: 11px; border-radius: 50%; background: var(--rot-6); border: 2px solid var(--weiss); }
-ul.checklist li.ignored, ol.checklist li.ignored { opacity: .55; }
 button.small { padding: 4px 10px; font-size: 13px; }
 .update-state { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; }
 .update-state .big { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; font-size: 24px; font-weight: 700; }
@@ -285,7 +251,6 @@ button.small { padding: 4px 10px; font-size: 13px; }
 .update-state.new .big { background: var(--rot-1); color: var(--rot-7); border: 1px solid var(--rot-5); }
 .update-state.err .big { background: var(--rot-7); color: var(--weiss); }
 .update-state strong { font-size: 18px; display: block; }
-.setup-card.needs { border-left: 4px solid var(--rot-6); }
 .tag.ok { background: var(--gruen-2); color: var(--gruen-10); }
 details.fold > summary .tag { margin-left: 4px; }
 /* Zustand als eigene Marke in der Zeile steht rechts vor dem Pfeil */
@@ -404,25 +369,22 @@ table.matrix tr.abw td.erg input { accent-color: var(--gelb-4); }
 .punkt.gelb { background: var(--gelb-4); }
 
 /* Einrichtungsliste: Gruppen, klare Zeilen, rote Punkte */
-.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13px; color: var(--muted); margin: 6px 0 14px; }
-.legend .lg { font-weight: 650; }
-.legend .lg.done { color: var(--gruen-10); } .legend .lg.open { color: var(--rot-7); } .legend .lg.error { color: var(--rot-9); } .legend .lg.info { color: var(--blau-6); }
-.card.group { padding-bottom: 6px; }
+/* Einrichtungsliste: ruhige Zeilen, Farbe nur im Zeichen davor (rot = Fehler, gelb = offen, grün = erledigt) */
+ul.einr { list-style: none; margin: 0; padding: 0; }
+ul.einr li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--grau-3); }
+ul.einr li:first-child { border-top: 0; }
+ul.einr .text { flex: 1; min-width: 0; }
+ul.einr .text a { color: inherit; font-weight: 600; text-decoration: none; } ul.einr .text a:hover { color: var(--teal); text-decoration: underline; }
+ul.einr small { display: block; color: var(--muted); font-size: 13px; }
+ul.einr .mark-icon { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--gelb-4); font-size: 13px; font-weight: 700; }
+ul.einr .done .mark-icon { border: 0; background: var(--gruen-2); color: var(--gruen-10); } ul.einr .done .text a { font-weight: 400; }
+ul.einr .error .mark-icon { border: 0; background: var(--rot-7); color: var(--weiss); }
+ul.einr .info .mark-icon, #freiwillig ul.einr .open .mark-icon { border: 2px solid var(--grau-6); color: var(--grau-9); }
+ul.einr .knoepfe { flex: none; display: flex; gap: 8px; } ul.einr .knoepfe form { margin: 0; }
+.card.group h3 { margin: 22px 0 4px; font-size: 15px; } .card.group > h2 + h3, .card.group > summary + h3 { margin-top: 8px; }
 .card.group h2 { display: flex; align-items: center; gap: 10px; }
 .tag.err { background: var(--rot-3); color: var(--rot-9); }
 .notice.warn, div.notice.warn { background: var(--rot-3); color: var(--rot-11); border: 1px solid var(--rot-4); }
-ol.checklist li { border: 1px solid transparent; border-radius: 10px; padding: 10px 12px; margin: 4px 0; background: var(--grau-1); align-items: center; }
-ol.checklist li.done { background: transparent; }
-ol.checklist li.open { background: var(--rot-1); }
-ol.checklist li.error { background: var(--rot-2); border-color: var(--rot-4); border-left: 4px solid var(--rot-6); }
-ol.checklist li.error .mark-icon { background: var(--rot-6); color: var(--weiss); }
-ol.checklist li.error a { color: var(--rot-11); font-weight: 700; }
-ol.checklist li.error small { color: var(--rot-9); }
-ol.checklist li.info { background: var(--blau-1); }
-ol.checklist .text { display: flex; flex-direction: column; gap: 2px; }
-ol.checklist .text .chips { display: inline-flex; gap: 6px; margin: 2px 0 0; }
-ol.checklist li { border-bottom: 1px solid transparent; }
-ol.checklist li:last-child { border-bottom: 1px solid transparent; }
 
 /* Avatar und Profilkopf */
 .avatar { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 52px; height: 52px; border-radius: 50%; background: var(--gruen-3); color: var(--teal); font-weight: 700; font-size: 18px; }
@@ -897,6 +859,7 @@ ol.as-schritte li.jetzt b { color: var(--teal); }
 #erste-schritte { margin-bottom: 14px; }
 ul.es-liste { list-style: none; margin: 8px 0 0; padding: 0; }
 ul.es-liste li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--grau-3); }
+ul.es-liste li:first-child { border-top: 0; } ul.es-liste li.fertig strong { font-weight: 400; }
 ul.es-liste li > span:nth-child(2) { flex: 1; min-width: 0; }
 ul.es-liste .es-box { flex: none; width: 22px; height: 22px; border: 2px solid var(--grau-7); border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; }
 ul.es-liste li.fertig .es-box { background: var(--teal); border-color: var(--teal); color: var(--weiss); }
@@ -909,23 +872,23 @@ ul.rv-liste small { display: block; }
 .rv-knoepfe { white-space: nowrap; }
 pre.diagnose { max-height: 420px; overflow: auto; background: var(--grau-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 13px; white-space: pre-wrap; }
 /* Startseite „Neu in Praxisherz“ nach einem Update */
-#was-neu { margin-bottom: 14px; border-left: 4px solid var(--teal); }
+#was-neu { margin-bottom: 14px; }
 .neu-kopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .neu-kopf h2 { margin: 0; }
-.neu-kopf form { margin: 0; }
+.neu-kopf form, .neu-kopf form > button.small { margin: 0; }
+.pk-zeilen li > :last-child { white-space: nowrap; }
 ul.neu-liste { margin: 8px 0 0; padding-left: 20px; }
 ul.neu-liste li { margin: 5px 0; }
 ul.neu-liste li span { color: var(--grau-9); }
 /* Morgenübersicht (StartSeite.php, core.js; Wahl des Nutzers 21.12.2026): am PC drei Spalten, am Handy eine Liste nach Wichtigkeit.
    Nur mit der id: „heute“ heißen auch Tage in Kalendern und Tabellen (:where hält das Gewicht der Regeln). */
 .seiten-unter { margin: -14px 0 18px; color: var(--muted); font-size: 16px; }
-.heute:where(#heute) { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.heute:where(#heute) { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
 .heute-sp { background: var(--weiss); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
 .heute-sp[hidden], .heute:where(#heute) li[hidden] { display: none; }
-.heute-sp h2 { margin: 0; padding: 14px 18px; font-size: 16px; border-bottom: 1px solid var(--grau-3); }
+.heute-sp h2 { margin: 0; padding: 16px 18px 6px; font-size: 18px; }
 .heute:where(#heute) ul { list-style: none; margin: 0; padding: 0; }
-.heute:where(#heute) li { border-bottom: 1px solid var(--grau-3); }
-.heute:where(#heute) li:last-child { border-bottom: 0; }
+.heute:where(#heute) li:not([hidden]) ~ li { border-top: 1px solid var(--grau-3); } /* Linie nur zwischen zwei sichtbaren Zeilen, nie unter der letzten */
 .hz > a, .hz > div { display: flex; align-items: center; gap: 14px; padding: 12px 18px; text-decoration: none; color: inherit; }
 .hz > a:hover { background: var(--soft); }
 .hz .u-ico { flex: none; display: inline-flex; width: 40px; height: 40px; border-radius: 10px; align-items: center; justify-content: center; background: var(--grau-3); color: var(--teal); }
@@ -961,8 +924,10 @@ ul.neu-liste li span { color: var(--grau-9); }
 /* „Neu“ in jeder Vorgangsspalte: rundes Plus im Spaltenkopf neben dem Drehpfeil (Wahl des Nutzers 19.12.2026, Entwurf A) */
 /* T2med → Zugang je Modul: Datum der Freigabe nur bei gesetztem Haken „Ohne Aufruf“ */
 .t2-ohne:not(:has(input[type=checkbox]:checked)) .t2-freigabe { display: none; }
-.t2-ohne .t2-freigabe { display: block; margin-top: 4px; }
-label.t2-stufe { white-space: nowrap; margin: 0; } table.t2-zugang .tag { white-space: nowrap; } table.t2-zugang th { white-space: normal; } table.t2-zugang td:last-child { overflow-wrap: anywhere; min-width: 150px; } table.t2-zugang ul { margin: 4px 0 0; padding-left: 18px; } .t2-stufe .an { font-weight: 700; color: var(--teal); } .t2-stufe .aus { color: var(--muted); }
+.t2-ohne { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; } .t2-ohne .t2-freigabe { display: inline-flex; align-items: center; gap: 8px; margin: 0; white-space: nowrap; font-weight: 400; color: var(--muted); }
+.t2-ohne .t2-freigabe input[type=date] { width: 150px; margin: 0; min-height: 36px; padding: 5px 10px; }
+.t2-datei { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+label.t2-stufe { white-space: nowrap; margin: 0; } .t2-stufe input { width: 18px; height: 18px; accent-color: var(--teal); vertical-align: -4px; } table.t2-zugang .tag { white-space: nowrap; } table.t2-zugang th { white-space: normal; } table.t2-zugang td:last-child { overflow-wrap: anywhere; min-width: 150px; } table.t2-zugang ul { margin: 2px 0 0; padding: 0; list-style: none; } table.t2-zugang td { vertical-align: top; } .t2-stufe .an { font-weight: 700; color: var(--teal); } .t2-stufe .aus { color: var(--muted); }
 .t2-stufe:has(input:checked) .aus, .t2-stufe:not(:has(input:checked)) .an { display: none; }
 /* Hinweis auf eine fehlende Einstellung: Link genau zum Feld (Ziele.php); nach dem Sprung leuchtet das Feld kurz auf */
 a.ziel { font-weight: 650; text-underline-offset: 2px; } .ziel-fragen { color: var(--muted); }
@@ -1053,6 +1018,7 @@ a.card.pk.gew { border-color: var(--teal); box-shadow: 0 0 0 2px var(--teal) ins
 @media print { .sitzung-leiste { display: none; } }
 /* Startseite „Team heute“ (Entwurf C mit den Balken aus A, 28.11.2026): Kacheln der Module, Einzelheiten klappen darunter auf. */
 #team-heute { margin-bottom: 14px; }
+#team-heute .tile { border: 0; background: var(--grau-1); }
 #team-heute .th-kacheln { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); margin-bottom: 8px; }
 button.tile.th-kachel { text-align: left; font: inherit; color: inherit; cursor: pointer; width: 100%; margin: 0; min-height: 0; }
 button.tile.th-kachel:hover { border-color: var(--teal); }
@@ -1266,7 +1232,7 @@ input[type="file"]::file-selector-button:hover { background: var(--gruen-2); }
 @media (max-width: 760px) {
   main table.ueb-tab, .ueb-tab tbody { display: block; }
   .ueb-tab thead { display: none; }
-  .ueb-tab tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--grau-4); }
+  .ueb-tab tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--grau-4); } .ueb-tab tr:last-child { border-bottom: 0; }
   .ueb-tab td, .ueb-tab td.ende { display: block; width: auto; padding: 2px 0; border: 0; }
   .ueb-tab td:first-child { font-weight: 650; }
   .ueb-tab td[data-t]:not(:first-child)::before { content: attr(data-t) ": "; color: var(--muted); }
@@ -1298,7 +1264,7 @@ ul.es-liste li { align-items: flex-start; }
 ul.es-liste .es-box { margin-top: 1px; }
 details.es-wozu { margin-top: 4px; }
 details.es-wozu > summary { cursor: pointer; color: var(--muted); font-size: 13px; width: fit-content; }
-details.es-wozu dl { display: grid; grid-template-columns: 110px 1fr; gap: 4px 14px; margin: 8px 0 2px; padding: 12px 14px; background: var(--gruen-1); border: 1px solid var(--gruen-4); border-radius: 12px; }
+details.es-wozu dl { display: grid; grid-template-columns: 110px 1fr; gap: 4px 14px; margin: 8px 0 2px; padding: 12px 14px; background: var(--grau-1); border-radius: 12px; }
 details.es-wozu dt { color: var(--muted); font-weight: 600; }
 details.es-wozu dd { margin: 0; }
 @media (max-width: 760px) { details.es-wozu dl { grid-template-columns: 1fr; } ul.es-liste li > span:nth-child(2) { flex-basis: calc(100% - 40px); } ul.es-liste li > a.button { margin-left: 34px; } }
@@ -1517,17 +1483,28 @@ a.vg-chip { text-decoration: none; }
   main .vg-reiter .vg-tab { flex: none; white-space: nowrap; min-height: 42px; display: inline-flex; align-items: center; }
   main .vg-chips .vg-chip:not([hidden]) { min-height: 36px; padding: 6px 12px; font-size: 13px; display: inline-flex; align-items: center; }
   /* Einrichtungslisten: der Text bekommt die Breite, Marken und Knöpfe stehen darunter */
-  ol.checklist li { flex-wrap: wrap; } ol.checklist li > .text { flex: 1 1 calc(100% - 90px); min-width: 0; } ol.checklist li > .text ~ * { margin-left: 34px; }
   .offen-kasten { padding: 6px 12px; } .offen-zeile { flex-wrap: wrap; } .offen-zeile > span:nth-child(2) { flex: 1 1 60%; } .offen-zeile small { display: block; margin: 0; }
   .zeitkopf h2 { flex: 1 1 100%; } .zeitkopf .zeitwahl { margin-right: auto; }
   .zeitwahl a, .zeitwahl button { padding: 10px 16px; }
   .sitzung-leiste { bottom: calc(66px + env(safe-area-inset-bottom)); }
   /* Zugang je Modul: je Modul ein Block, jede Stufe mit ihrem Namen davor (sonst lägen Device Flow und Zustand außerhalb des Bildes) */
   main table.t2-zugang, table.t2-zugang tbody { display: block; overflow: visible; } table.t2-zugang thead { display: none; }
-  table.t2-zugang tr { display: block; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 0 0 12px; }
-  table.t2-zugang td { display: block; border: 0; padding: 6px 0; }
-  table.t2-zugang td[data-t]::before { content: attr(data-t); display: block; font-size: 13px; font-weight: 600; color: var(--muted); }
-  table.t2-zugang label.t2-stufe { min-height: 36px; display: inline-flex; align-items: center; gap: 6px; }
+  table.t2-zugang tr { display: block; border-top: 1px solid var(--grau-4); padding: 10px 0; } table.t2-zugang tr:first-child { border-top: 0; }
+  table.t2-zugang td { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 40px; border: 0; padding: 2px 0; }
+  table.t2-zugang td[data-t]::before { content: attr(data-t); flex: 1; color: var(--muted); }
+  table.t2-zugang td[data-t="Zustand"] { display: block; } table.t2-zugang td[data-t="Zustand"]::before { content: none; }
+  table.t2-zugang .t2-ohne { display: contents; } table.t2-zugang .t2-freigabe { flex: 1 1 100%; justify-content: flex-end; }
+  table.t2-zugang label.t2-stufe { min-height: 36px; min-width: 62px; margin: 0; padding: 0; display: inline-flex; align-items: center; gap: 6px; }
+  /* Gerätedateien und Deep Links: je Zeile ein Block, nichts abgeschnitten */
+  main table.t2-karten, table.t2-karten tbody { display: block; overflow: visible; } table.t2-karten thead { display: none; }
+  table.t2-karten tr { display: block; position: relative; padding: 10px 0; border-top: 1px solid var(--grau-4); } table.t2-karten tr:first-child { border-top: 0; }
+  table.t2-karten td { display: block; border: 0; padding: 1px 0; } table.t2-karten td:first-child { display: none; } table.t2-karten td:nth-child(2) { font-weight: 600; padding-right: 50px; }
+  table.t2-karten td[data-t]::before { content: attr(data-t) ": "; color: var(--muted); font-size: 13px; } table.t2-karten td:has(.ib) { position: absolute; right: 0; top: 10px; }
+  /* Reiter ohne Symbole (T2med, Übersichten) passen in ein oder zwei Zeilen: alle sichtbar, kein Wischen */
+  main .start-tools.start-tools:has(> :is([href="/verwaltung/t2med"], [href="/verwaltung/uebersichten"])) { flex-wrap: wrap !important; } .start-tools:has(> :is([href="/verwaltung/t2med"], [href="/verwaltung/uebersichten"])) > a.button { padding: 0 11px; } .start-tools:has(> :is([href="/verwaltung/t2med"], [href="/verwaltung/uebersichten"])) > a.button svg { display: none; }
+  ul.einr li { flex-wrap: wrap; align-items: flex-start; } ul.einr .text { flex: 1 1 calc(100% - 40px); } ul.einr .knoepfe { margin-left: 34px; }
+  .as-fuss .as-fuell { display: none; } .as-fuss > * { flex: 1 1 auto; justify-content: center; } .as-fuss form { margin: 0; } .as-fuss form > button { width: 100%; justify-content: center; } .as-fuss > .primary, .as-fuss > :has(.primary) { order: -1; flex-basis: 100%; }
+}
 }
 
 /* Verbindungen: „Speichern“, Prüfen, Test und Entfernen stehen in einer Reihe unter dem Formular. Die Formulare bleiben getrennt, nur ihre Kästen fallen weg. */
@@ -1547,7 +1524,7 @@ details.fold[open] > .verb-block:last-child { margin-bottom: 18px; }
 /* Seiten der Basis: Abschnitte in einer Karte, Haken in zwei Spalten, Abstand vor „Speichern“ */
 h3.abschnitt { margin: 24px 0 8px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 15px; }
 form > h3.abschnitt:first-of-type { margin-top: 8px; padding-top: 0; border-top: 0; }
-@media (min-width: 900px) { .haken-zwei { columns: 2; column-gap: 24px; } .haken-zwei > * { break-inside: avoid; } }
+@media (min-width: 1101px) { .haken-zwei { columns: 2; column-gap: 24px; } .haken-zwei > * { break-inside: avoid; } }
 main form[action^="/verwaltung/"] > p:last-child:has(> button) { margin: 20px 0 0; }
 #uhr-hilfe > form { margin: 0 0 14px; }
 #uhr-hilfe input[type=datetime-local] { max-width: 260px; }
@@ -1624,6 +1601,22 @@ main .seitenkopf { min-height: 58px; }
   main .seitenkopf > .start-tools a.button:not(.ib) .ico { width: 16px; height: 16px; }
   main .seitenkopf > .start-tools a.button[data-nur-symbol] { width: 36px; padding: 0; gap: 0; justify-content: center; font-size: 0; }
   main .seitenkopf > .start-tools a.button[data-nur-symbol] .ico { width: 18px; height: 18px; }
+}
+
+/* T2med hat fünf Reiter mit langen Namen: schmal ohne Symbole, damit alle in die Zeile passen */
+@media (min-width: 761px) and (max-width: 1200px) { main .start-tools:has(> :is([href="/verwaltung/t2med"], [href="/verwaltung/uebersichten"])) > a.button svg { display: none; }
+  /* Zugang je Modul: die Schalter in einer Zeile, der Zustand darunter – so ragt nichts aus der Karte */
+  table.t2-zugang, table.t2-zugang :is(thead, tbody) { display: block; } table.t2-zugang tr { display: grid; grid-template-columns: 110px 90px 130px minmax(0, 1fr); border-bottom: 1px solid var(--grau-3); padding: 4px 0; }
+  table.t2-zugang :is(td, th) { border: 0; } table.t2-zugang td[data-t="Zustand"] { grid-column: 2 / -1; padding-top: 0; } table.t2-zugang th:last-child { display: none; }
+  main .seitenkopf.seitenkopf:not(:has(> .start-tools)) { min-height: 58px; }
+  ol.as-schritte li { min-width: 0; flex: 1 1 100px; } ol.as-schritte a { padding: 8px; gap: 6px; font-size: 13px; }
+}
+
+/* Tablet hochkant: dieselbe Tabelle enger, das Datum unter seiner Beschriftung */
+@media (min-width: 761px) and (max-width: 950px) {
+  main .start-tools.start-tools.start-tools:has(> [href="/verwaltung/t2med"]) { flex-wrap: wrap; }
+  table.t2-zugang tr { grid-template-columns: 84px 64px 78px minmax(0, 1fr); } table.t2-zugang :is(td, th) { padding-left: 2px; padding-right: 2px; font-size: 13px; }
+  .t2-ohne .t2-freigabe { flex-direction: column; align-items: flex-start; gap: 2px; } .t2-ohne .t2-freigabe input[type=date] { width: 126px; padding: 5px 6px; }
 }
 
 /* Marken in Überschriften mit etwas Abstand zum Titel */

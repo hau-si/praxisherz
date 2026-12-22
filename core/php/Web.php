@@ -78,7 +78,7 @@ final class Web {
         $opts = ['werkzeuge' => V::reiter('/verwaltung/updates', 'Updates', 'st:hoch', false) . V::reiter('/verwaltung/lizenz', 'Lizenz', '/verwaltung/sicherheit', true)];
         if ($s['zustand'] === 'aus') {
             $body = V::error($error) . '<section class="card"><p>Auf diesem Server ist keine Lizenzprüfung eingerichtet. Es ist nichts zu tun.</p></section>';
-            return Response::html(V::page('Lizenz', $body, $this->nav(), $this->config->practice, null, $opts), $error ? 409 : 200);
+            return Response::html(V::page('Lizenz', $body, $this->nav(), $this->config->practice, 'Einrichtung', $opts), $error ? 409 : 200);
         }
         $kind = ['ok' => 'ok', 'frist' => 'new', 'gesperrt' => 'err'][$s['zustand']];
         $kopf = ['ok' => 'Lizenz gültig', 'frist' => 'Lizenz nicht gültig – Frist läuft', 'gesperrt' => $s['status'] === 'pausiert' ? 'Abo pausiert – Module gesperrt' : 'Lizenz nicht gültig – Module gesperrt'][$s['zustand']];
@@ -104,7 +104,7 @@ final class Web {
             . '<form method="post" action="/verwaltung/lizenz" class="box">' . $csrf . '<input type="hidden" name="aktion" value="schluessel">'
             . V::input('schluessel', 'Lizenzschlüssel', 'text', '', 'id="schluessel" required autocomplete="off" spellcheck="false" maxlength="40" placeholder="PH-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"')
             . '<p class="muted">Den Schlüssel erhalten Sie vom Herausgeber. Er gilt für genau einen Server.</p><button' . ($s['wartet'] ? ' disabled' : '') . '>Schlüssel speichern und prüfen</button></form></details>';
-        $response = Response::html(V::page('Lizenz', $body, $this->nav(), $this->config->practice, null, $opts), $error ? 409 : 200);
+        $response = Response::html(V::page('Lizenz', $body, $this->nav(), $this->config->practice, 'Einrichtung', $opts), $error ? 409 : 200);
         return $s['wartet'] ? $response->with('Refresh', '3') : $response;
     }
 
@@ -2093,10 +2093,13 @@ final class Web {
         $offen = count(array_filter($punkte, fn($x) => !$x['fertig']));
         if ($offen === 0) return '';
         $fertig = count($punkte) - $offen;
-        $o = '<section class="card" id="erste-schritte"><div class="neu-kopf"><h2>Ihr Start mit Praxisherz <span class="tag">' . $fertig . ' von ' . count($punkte) . '</span></h2><div class="es-knoepfe">'
+        $o = '<section class="card" id="erste-schritte"><div class="neu-kopf"><h2>Ihr Start mit Praxisherz <span class="tag">noch ' . $offen . '</span></h2><div class="es-knoepfe">'
             . '<button type="button" class="secondary small" data-tour-start hidden>Kurze Tour</button>'
             . '<form method="post" action="/erste-schritte/ausblenden">' . V::csrf($this->session['csrf']) . '<button class="secondary small">Ausblenden</button></form></div></div>'
             . '<progress class="progress" value="' . (int)round(100 * $fertig / count($punkte)) . '" max="100" aria-label="Fortschritt">' . $fertig . ' von ' . count($punkte) . '</progress><ul class="es-liste">';
+        $mehr = '';
+        if ($admin) { try { $sum = $this->ov()->summary(); $n = $sum['total'] - $sum['done']; $mehr = $n ? ': dort ' . ($n === 1 ? 'ist noch 1 nötiger Schritt' : 'sind noch ' . $n . ' nötige Schritte') . ' offen' : ''; } catch (\Throwable) { /* ohne Zahl */ } }
+        $gruen = false;
         $auf = true;   // die erste offene Zeile mit Erklärung ist aufgeklappt
         foreach ($punkte as $x) {
             $stufe = (string)($x['stufe'] ?? '');
@@ -2106,10 +2109,12 @@ final class Web {
                 $wozu = '<details class="es-wozu"' . ($auf ? ' open' : '') . '><summary>Wozu?</summary><dl><dt>Wozu</dt><dd>' . V::h($x['wozu']) . '</dd><dt>Sie brauchen</dt><dd>' . V::h($x['brauchen']) . '</dd><dt>So geht es</dt><dd>' . V::h($x['so']) . '</dd></dl></details>';
                 $auf = false;
             }
+            $erste = !$x['fertig'] && !$gruen;   // grün ist nur der nächste Schritt
+            $gruen = $gruen || $erste;
             $o .= '<li class="' . ($x['fertig'] ? 'fertig' : 'offen') . '"><span class="es-box" aria-hidden="true">' . ($x['fertig'] ? '✓' : '') . '</span><span><strong>' . V::h($x['titel']) . '</strong>' . $marke . ' <small class="muted">' . V::h($x['text']) . '</small>' . $wozu . '</span>'
-                . ($x['fertig'] ? '<span class="tag ok">erledigt</span>' : '<a class="button small' . ($stufe === 'noetig' ? ' primary' : '') . '" href="' . V::h($x['link']) . '">' . ($stufe !== '' ? 'Einrichten' : 'Öffnen') . '</a>') . '</li>';
+                . ($x['fertig'] ? '' : '<a class="button small ' . ($erste ? 'primary' : 'secondary') . '" href="' . V::h($x['link']) . '">' . ($stufe !== '' ? 'Einrichten' : 'Öffnen') . '</a>') . '</li>';
         }
-        return $o . '</ul>' . ($admin ? '<p class="muted es-tipps">Alles Weitere (Kartenleser, Firewall, zweiter Admin …) steht unter <a href="/verwaltung/einrichtung">Einrichtung</a>, das Wichtigste zuerst.</p>' : '') . '</section>';
+        return $o . '</ul>' . ($admin ? '<p class="muted es-tipps">Alles Weitere (Kartenleser, Firewall, zweiter Admin …) steht unter <a href="/verwaltung/einrichtung">Einrichtung</a>' . V::h($mehr) . '.</p>' : '') . '</section>';
     }
 
     private function ersteSchritteAus(): Response {
@@ -3591,7 +3596,7 @@ final class Web {
             . ($st['message'] !== '' ? ' (' . V::h($st['message']) . ')' : '') . ' · Zuletzt geprüft: ' . V::date($st['checked_at']) . '</span></div></div>'
             . ($st['error'] ? '<p class="error">' . V::h($st['error']) . '</p>' : '')
             . $rows
-            . '<p class="muted">Module werden mit aktualisiert, sofern unter <a href="/verwaltung/module">Module</a> die automatischen Updates eingeschaltet sind (täglich nach der Prüfung; ein gerade beschäftigtes Modul, z. B. bei laufender Zahlung, kommt am nächsten Tag dran).</p></section>';
+            . '<p class="muted small nach-liste">Module werden mit aktualisiert, sofern unter <a href="/verwaltung/module">Module</a> die automatischen Updates eingeschaltet sind (täglich nach der Prüfung; ein gerade beschäftigtes Modul, z. B. bei laufender Zahlung, kommt am nächsten Tag dran).</p></section>';
         $kanalName = $st['channel'] === 'beta' ? 'Beta' : 'Stabil';
         $body .= '<details class="fold" id="signatur"><summary><h2>Kanal und Signaturprüfung <span class="tag">' . $kanalName . '</span></h2></summary><form method="post" action="/verwaltung/updates" class="box">' . $csrf . '<input type="hidden" name="aktion" value="kanal">'
             . '<label class="check"><input type="radio" name="kanal" value="stabil"' . ($st['channel'] === 'stabil' ? ' checked' : '') . '> Stabil (empfohlen)</label>'
@@ -4947,14 +4952,14 @@ final class Web {
                 . ' aria-label="' . V::h($name . ': ' . $was) . '"> <span class="an">An</span><span class="aus">Aus</span></label>';
             // Das Datumsfeld erscheint erst mit gesetztem Haken (CSS :has, kein Skript); der Wert bleibt im Formular.
             $ohne = '<span class="t2-ohne">' . $haken('ohne', ($roh['ohne'] ?? false) === true, 'Device Flow ohne Aufruf')
-                . '<label class="small t2-freigabe">Freigabe durch T2med am <input type="date" name="freigabe_' . $id . '" value="' . V::h((string)($roh['freigabe'] ?? '')) . '"></label></span>';
+                . '<label class="small t2-freigabe"><span>Freigabe am</span> <input title="Tag, an dem T2med den Device Flow für dieses Modul freigegeben hat" type="date" name="freigabe_' . $id . '" value="' . V::h((string)($roh['freigabe'] ?? '')) . '"></label></span>';
             $teile = ['<span class="small">' . V::h(T2medZugang::zustand($z, $klick)) . '</span>'];
             if ($klick && !$z['gdt'] && !$z['aufruf']) $teile[] = '<span class="tag warn">Kein Aufruf per Klick aus T2med</span>';
             if ($z['gdt']) {
                 $dateien = '';
                 foreach (T2medZugang::geraete($this->modules, $mid) as $g) {
                     $k = T2medZugang::kennungen($g['aktion']);
-                    $dateien .= '<li><a href="/verwaltung/t2med/gdt/' . V::h($g['aktion']) . '.json" download>' . V::h($g['name']) . '</a> <span class="muted small">' . V::h($k['gdt_id'] . ', ' . $k['auftrag'] . ' / ' . $k['ergebnis']) . '</span></li>';
+                    $dateien .= '<li><a href="/verwaltung/t2med/gdt/' . V::h($g['aktion']) . '.json" download>' . V::h($g['name']) . '</a> <span class="t2-datei">' . V::h($k['gdt_id'] . ' · ' . $k['auftrag'] . ' / ' . $k['ergebnis']) . '</span></li>';
                 }
                 $teile[] = '<span class="small">Gerätedatei für T2med:</span><ul class="small">' . $dateien . '</ul>';
             }
@@ -4962,12 +4967,12 @@ final class Web {
                 $teile[] = '<span class="tag ok">Device Flow, frei seit ' . V::h(date('d.m.Y', (int)strtotime((string)$roh['freigabe']))) . '</span>';
                 if (!$geraetDa) { $ohneAnmeldung = true; $teile[] = '<span class="tag warn">Anmeldung bei T2med fehlt</span> ' . V::ziel('t2med-geraet'); }
             }
-            $zeilen .= '<tr id="zugang-' . $id . '"><td><strong>' . V::h($name) . '</strong></td><td data-t="1 GDT">' . $haken('gdt', $z['gdt'], 'GDT') . '</td><td data-t="2 FHIR mit Aufruf">' . ($klick ? $haken('fhir', $z['aufruf'], 'FHIR mit Aufruf aus der Akte') : '<span class="muted small">Dieses Modul wird nicht aus T2med geöffnet.</span>')
-                . '</td><td data-t="3 Device Flow (zusätzlich, nur mit Freigabe)">' . $ohne . '</td><td data-t="Zustand">' . implode(' ', $teile) . '</td></tr>';
+            $zeilen .= '<tr id="zugang-' . $id . '"><td><strong>' . V::h($name) . '</strong></td><td data-t="GDT">' . $haken('gdt', $z['gdt'], 'GDT') . '</td><td data-t="FHIR mit Aufruf">' . ($klick ? $haken('fhir', $z['aufruf'], 'FHIR mit Aufruf aus der Akte') : '<span class="muted" title="Dieses Modul wird nicht aus T2med geöffnet.">–</span>')
+                . '</td><td data-t="Device Flow">' . $ohne . '</td><td data-t="Zustand">' . implode(' ', $teile) . '</td></tr>';
         }
         $gdtModule = array_filter(array_keys($module), fn($mid) => T2medZugang::von($stand, $mid)['gdt']);
         $o .= '<form method="post" action="/verwaltung/verbindungen">' . $this->hidden('t2med-zugang', ['zurueck' => 'zugang'])
-            . '<div class="tabelle-rollen"><table class="t2-zugang"><thead><tr><th>Modul</th><th>1 GDT<br><small>ohne Freigabe</small></th><th>2 FHIR mit Aufruf<br><small>auch neben GDT</small></th><th>3 Device Flow<br><small>zusätzlich, nur mit Freigabe</small></th><th>Zustand</th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
+            . '<div class="tabelle-rollen"><table class="t2-zugang"><thead><tr><th>Modul</th><th>GDT<br><small>ohne Freigabe</small></th><th>FHIR mit Aufruf<br><small>auch neben GDT</small></th><th>Device Flow<br><small>nur mit Freigabe</small></th><th>Zustand</th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
             . '<p class="row-buttons"><button class="primary">Speichern</button>'
             . ($gdtModule ? ' <a class="button secondary mit-icon" href="/verwaltung/t2med/gdt/alle.zip" download>' . V::icon('herunter') . 'Alle Gerätedateien (ZIP)</a>' : '') . '</p></form>'
             . '<details class="how"><summary>Was geht womit?</summary><div class="tabelle-rollen"><table><thead><tr><th></th><th>GDT</th><th>FHIR mit Aufruf</th><th>Device Flow</th></tr></thead><tbody>'
@@ -4997,14 +5002,14 @@ final class Web {
             if (!T2medZugang::von($stand, $mid)['gdt']) continue;
             foreach (T2medZugang::geraete($this->modules, $mid) as $g) {
                 $k = T2medZugang::kennungen($g['aktion']);
-                $zeilen .= '<tr><td>' . V::h($name) . '</td><td>' . V::h($g['name']) . '</td><td><code>' . V::h($k['gdt_id']) . '</code></td><td><code>' . V::h($k['auftrag'] . ' / ' . $k['ergebnis']) . '</code></td>'
+                $zeilen .= '<tr><td>' . V::h($name) . '</td><td>' . V::h($g['name']) . '</td><td data-t="GDT-ID"><span class="t2-datei">' . V::h($k['gdt_id']) . '</span></td><td data-t="Auftrag / Ergebnis"><span class="t2-datei">' . V::h($k['auftrag'] . ' / ' . $k['ergebnis']) . '</span></td>'
                     . '<td><a class="ib" href="/verwaltung/t2med/gdt/' . V::h($g['aktion']) . '.json" download title="Gerätedatei herunterladen" aria-label="Gerätedatei ' . V::h($g['name']) . ' herunterladen">' . V::icon('herunter') . '</a></td></tr>';
             }
         }
         $o = '<h2 id="gdt-dateien">' . V::heading('Gerätedateien für T2med') . '</h2>';
         if ($zeilen === '') return $o . '<p class="leerstand">Noch kein Modul nutzt GDT. Schalten Sie GDT je Modul ein im Reiter <a href="/verwaltung/t2med?reiter=zugang">Zugang je Modul</a>; danach stehen die Gerätedateien hier.</p>';
         return $o . '<p>Jede Datei in T2med unter „Externe Aufträge“ → „Geräteverwaltung“ importieren (Administratorrechte). Name, GDT-IDs, Kürzel und Dateinamen sind schon eingetragen; Austauschordner ist <code>' . V::h(T2medZugang::ORDNER) . '</code>.</p>'
-            . '<div class="tabelle-rollen"><table><thead><tr><th>Modul</th><th>Gerät</th><th>GDT-ID</th><th>Auftrag / Ergebnis</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
+            . '<div class="tabelle-rollen"><table class="t2-karten"><thead><tr><th>Modul</th><th>Gerät</th><th>GDT-ID</th><th>Auftrag / Ergebnis</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
             . '<p><a class="button mit-icon" href="/verwaltung/t2med/gdt/alle.zip" download>' . V::icon('herunter') . 'Alle Gerätedateien (ZIP)</a></p>';
     }
 
@@ -5088,12 +5093,12 @@ final class Web {
         $out = '<div class="box wide" id="t2med">';
         if (!$list) return $out . '<p class="muted">Kein installiertes Modul wird aus T2med aufgerufen.</p></div>';
         $rows = '';
-        foreach ($list as $s) $rows .= '<tr><td>' . V::h($this->modules->name($s['modul'])) . '</td><td>' . V::h($s['label']) . '</td><td><code>' . V::h($s['aktion']) . '</code></td><td><code class="secret">'
-            . V::h(Starter::adresse($s['aktion'])) . '</code></td></tr>';
+        foreach ($list as $s) $rows .= '<tr><td>' . V::h($this->modules->name($s['modul'])) . '</td><td>' . V::h($s['label']) . '</td><td data-t="Aktion"><span class="t2-datei">' . V::h($s['aktion']) . '</span></td><td data-t="Deep Link"><span class="t2-datei">'
+            . V::h(Starter::adresse($s['aktion'])) . '</span></td></tr>';
         return $out . '<p>Praxisherz ist in T2med <strong>ein</strong> Produkt mit einem Eintrag. Deep Link der Drittanbieter-Stammdatei (öffnet die Startseite von Praxisherz):</p>'
             . '<p><code class="secret">' . V::h(Starter::adresse()) . '</code></p>'
             . '<p>Die Einstiege in einzelne Funktionen sind zusätzliche Deep Links derselben Adresse mit dem Parameter <code>aktion</code>. T2med legt sie in der Drittanbieter-Verwaltung an; sie erscheinen in der Funktionsleiste.</p>'
-            . '<table><thead><tr><th>Modul</th><th>Bezeichnung</th><th>Aktion</th><th>Deep Link</th></tr></thead><tbody>' . $rows . '</tbody></table>'
+            . '<table class="t2-karten"><thead><tr><th>Modul</th><th>Bezeichnung</th><th>Aktion</th><th>Deep Link</th></tr></thead><tbody>' . $rows . '</tbody></table>'
             . '<p class="muted small">Anleitung mit Bildern für die Kasse: Kasse → Einstellungen → Zahlung &amp; T2med.</p></div>';
     }
 
@@ -5341,23 +5346,25 @@ final class Web {
         return $this->overview ?? new Overview($this->db, $this->users, $this->modules, $this->firewall, $this->updates, $this->connections, $this->backup, $this->config);
     }
 
-    private function overviewList(array $items, bool $places = false): string {
+    private function overviewList(array $items): string {
         $rows = '';
         foreach ($items as $i) {
-            $class = ($i['state'] !== 'done' && !empty($i['ignoriert']) ? 'ignored ' : '') . ['done' => 'done', 'open' => 'open', 'error' => 'error', 'info' => 'info'][$i['state']] ?? 'open';
-            $icon = ['done' => '✓', 'error' => '!', 'info' => 'i'][$i['state']] ?? '○';
+            $class = ['done' => 'done', 'open' => 'open', 'error' => 'error', 'info' => 'info'][$i['state']] ?? 'open';
+            $icon = ['done' => '✓', 'error' => '!', 'info' => 'i'][$i['state']] ?? '';
             $title = $i['link'] !== '' ? '<a href="' . V::h($i['link']) . '">' . V::h($i['title']) . '</a>' : V::h($i['title']);
             $manual = !empty($i['manuell']) ? '<form method="post" action="/verwaltung/einrichtung" class="inline">'
                 . $this->hidden('bestaetigen', ['punkt' => $i['manuell'], 'erledigt' => $i['state'] === 'done' ? '0' : '1'])
-                . '<button class="secondary">' . ($i['state'] === 'done' ? 'Zurücknehmen' : 'Erledigt') . '</button></form>' : '';
-            $chips = ($places ? '<span class="tag">' . V::h(Overview::PLACES[$i['ort'] ?? 'web'][0] ?? '') . '</span>' : '') . (!empty($i['optional']) ? '<span class="tag opt">optional</span>' : '');
+                . '<button class="secondary small">' . ($i['state'] === 'done' ? 'Zurücknehmen' : 'Erledigt') . '</button></form>' : '';
             $skip = $i['state'] !== 'done' && empty($i['optional']) && isset($i['key']) ? '<form method="post" action="/verwaltung/einrichtung" class="inline">'
                 . $this->hidden('ignorieren', ['punkt' => $i['key'], 'an' => !empty($i['ignoriert']) ? '0' : '1'])
                 . '<button class="secondary small">' . (!empty($i['ignoriert']) ? 'Wieder beachten' : 'Ignorieren') . '</button></form>' : '';
-            $rows .= '<li class="' . $class . '"><span class="nr" aria-hidden="true"></span><span class="mark-icon" aria-hidden="true">' . $icon . '</span><span class="text">' . $title
-                . ($chips !== '' ? '<span class="chips">' . $chips . '</span>' : '') . ($i['hint'] !== '' ? '<small>' . V::h($i['hint']) . '</small>' : '') . '</span>' . $manual . $skip . '</li>';
+            // Der Ort steht nur als grauer Text dabei, wenn der Punkt nicht hier am Bildschirm erledigt wird.
+            $ort = $i['state'] !== 'done' && ($i['ort'] ?? 'web') !== 'web' ? (Overview::PLACES[$i['ort']][0] ?? '') : '';
+            $klein = implode(' · ', array_filter([$ort, $i['hint']], fn($t) => $t !== ''));
+            $rows .= '<li class="' . $class . '"><span class="mark-icon" aria-hidden="true">' . $icon . '</span><span class="text">' . $title
+                . ($klein !== '' ? '<small>' . V::h($klein) . '</small>' : '') . '</span>' . ($manual . $skip !== '' ? '<span class="knoepfe">' . $manual . $skip . '</span>' : '') . '</li>';
         }
-        return '<ol class="checklist">' . $rows . '</ol>';
+        return '<ul class="einr">' . $rows . '</ul>';
     }
 
     /** Einrichtung → Übersichten (Löschfristen, KI, E-Mails); fragt die Module neu, wenn deren Angaben älter als zwei Minuten sind. */
@@ -5388,31 +5395,45 @@ final class Web {
         $sum = $o->summary();
         $pct = $sum['total'] ? (int)round(100 * $sum['done'] / $sum['total']) : 100;
         $again = count(array_filter($core, fn($i) => $i['state'] === 'error' && str_starts_with($i['hint'], 'Erneut nötig')));
-        $body = '<p class="lead">' . $sum['done'] . ' von ' . $sum['total'] . ' nötigen Schritten erledigt <span class="muted">(optionale Punkte zählen nicht mit)</span></p>'
-            . '<progress class="progress" value="' . $pct . '" max="100" aria-label="Fortschritt der Einrichtung">' . $pct . ' %</progress>'
-            . ($again ? '<div class="notice warn"><p><strong>Der Servername wurde geändert.</strong> ' . $again . ' Punkt' . ($again === 1 ? '' : 'e') . ' unten stehen deshalb wieder rot und müssen erneut erledigt werden.</p></div>' : '')
-            . '<p class="legend"><span class="lg done">✓ erledigt</span><span class="lg open">○ offen</span><span class="lg error">! Fehler oder erneut nötig</span><span class="lg info">i optional</span>'
-            . ' · Orte: ' . implode(', ', array_map(fn($p) => '<strong>' . V::h($p[0]) . '</strong> (' . V::h($p[1]) . ')', Overview::PLACES)) . '</p>'
-            . ($this->virtualPrinterHelp($this->printers ? $this->printers->status()['queues'] : [], true) !== '' ? '<p class="muted">Arbeitsplätze: Zertifikat, Starter und die virtuellen Drucker der Module (für T2med) richtet der Praxisherz-Agent ein – ein Paket je PC unter <a href="/hilfe/arbeitsplatz#paket">Einrichtung → Arbeitsplätze</a>; dort steht auch der Weg von Hand.</p>' : '');
+        // Oben, was nötig und offen ist, danach Freiwilliges; Erledigtes und Ignoriertes zugeklappt. Gezählt wird überall gleich (Overview::summary).
+        $fertig = fn(array $i): bool => $i['state'] === 'done';
+        $ignoriert = fn(array $i): bool => !$fertig($i) && !empty($i['ignoriert']);
+        $frei = array_values(array_filter($core, fn($i) => !$fertig($i) && !$ignoriert($i) && !Overview::needed($i)));
+        $offen = $erledigt = '';
         foreach (Overview::GROUPS as $gid => $glabel) {
-            $part = array_values(array_filter($core, fn($i) => ($i['gruppe'] ?? 'betrieb') === $gid));
-            if (!$part) continue;
-            $need = array_filter($part, fn($i) => Overview::needed($i));
-            $bad = array_filter($need, fn($i) => $i['state'] === 'error');
-            $tag = $bad ? '<span class="tag err">' . count($bad) . ' rot</span>' : ($need ? '<span class="tag warn">' . count($need) . ' offen</span>' : '<span class="tag ok">fertig</span>');
-            $body .= '<section class="card group"><h2>' . V::h($glabel) . ' ' . $tag . '</h2>' . $this->overviewList($part, true) . '</section>';
+            $teil = array_filter($core, fn($i) => ($i['gruppe'] ?? 'betrieb') === $gid);
+            $noetig = array_values(array_filter($teil, fn($i) => Overview::needed($i)));
+            usort($noetig, fn($a, $b) => ($b['state'] === 'error') <=> ($a['state'] === 'error'));
+            if ($noetig) $offen .= '<h3>' . V::h($glabel) . '</h3>' . $this->overviewList($noetig);
+            if ($da = array_values(array_filter($teil, $fertig))) $erledigt .= '<h3>' . V::h($glabel) . '</h3>' . $this->overviewList($da);
         }
+        $modOffen = $modFertig = '';
+        $warten = [];
         foreach ($modules as $m) {
-            $need = array_filter($m['items'], fn($i) => Overview::needed($i));
-            $err = array_filter($need, fn($i) => $i['state'] === 'error');
-            // Ohne eigene Einstellungsseite (z. B. Homepage, QM, Aufgaben) führt die Karte zur Startseite des Moduls – nie eine tote Karte.
+            $need = array_values(array_filter($m['items'], fn($i) => Overview::needed($i)));
+            $err = (bool)array_filter($need, fn($i) => $i['state'] === 'error');
+            // Ohne eigene Einstellungsseite (z. B. Homepage, QM, Aufgaben) führt die Zeile zur Startseite des Moduls – nie ins Leere.
             $url = $this->modules->settingsUrl($m['id']) ?? (($p = $this->modules->webPath($m['id'])) !== null ? $p . '/' : null);
-            $tag = $m['fehler'] !== '' ? '<span class="tag warn">nicht lesbar</span>' : ($need ? '<span class="tag warn">' . count($need) . ' offen' . ($err ? ', davon ' . count($err) . ' mit Fehler' : '') . '</span>' : '<span class="tag">fertig</span>');
-            $inner = '<h2>' . V::h($m['name']) . ' ' . $tag . '</h2><p class="muted">' . ($m['fehler'] !== '' ? 'Überblick nicht lesbar: ' . V::h($m['fehler']) . '. ' : '')
-                . ($need ? 'Die Einrichtung geschieht in den Einstellungen des Moduls: ' . V::h(implode(', ', array_map(fn($i) => $i['title'], array_slice(array_values($need), 0, 3)))) . (count($need) > 3 ? ' …' : '') . '.' : 'Alle nötigen Schritte sind erledigt.')
-                . ($m['zeit'] ? ' Stand ' . V::date($m['zeit']) . '.' : '') . '</p>';
-            $body .= $url !== null ? '<a class="card setup-card' . ($need ? ' needs' : '') . '" href="' . V::h($url) . '">' . $inner . '</a>' : '<section class="card">' . $inner . '</section>';
+            $name = $url !== null ? '<a href="' . V::h($url) . '">' . V::h($m['name']) . '</a>' : V::h($m['name']);
+            if ($m['fehler'] === Overview::UNGEPRUEFT) { $warten[] = $name; continue; }   // gleich nach dem Installieren: eine Zeile für alle
+            $text = $m['fehler'] !== '' ? 'Überblick nicht lesbar: ' . $m['fehler']
+                : ($need ? count($need) . ' offen: ' . implode(', ', array_map(fn($i) => $i['title'], array_slice($need, 0, 3))) . (count($need) > 3 ? ' …' : '') : 'Alle nötigen Schritte sind erledigt.')
+                    . ($m['zeit'] ? ' · Stand ' . V::date($m['zeit']) : '');
+            $zeile = '<li class="' . ($err ? 'error' : ($need || $m['fehler'] !== '' ? 'open' : 'done')) . '"><span class="mark-icon" aria-hidden="true">' . ($err ? '!' : ($need || $m['fehler'] !== '' ? '' : '✓')) . '</span><span class="text">' . $name
+                . '<small>' . V::h($text) . '</small></span>' . ($url !== null && $need ? '<span class="knoepfe"><a class="button secondary small" href="' . V::h($url) . '">Öffnen</a></span>' : '') . '</li>';
+            if ($need || $m['fehler'] !== '') $modOffen .= $zeile; else $modFertig .= $zeile;
         }
+        if ($warten) $modOffen .= '<li class="info"><span class="mark-icon" aria-hidden="true">i</span><span class="text">' . implode(', ', $warten) . '<small>' . V::h(Overview::UNGEPRUEFT) . ' – kommt von selbst oder mit „Module neu prüfen“.</small></span></li>';
+        if ($modOffen !== '') $offen .= '<h3>Module</h3><ul class="einr">' . $modOffen . '</ul>';
+        if ($modFertig !== '') $erledigt .= '<h3>Module</h3><ul class="einr">' . $modFertig . '</ul>';
+        if ($weg = array_values(array_filter($core, $ignoriert))) $erledigt .= '<h3>Ignoriert</h3>' . $this->overviewList($weg);
+        $zahl = $sum['total'] - $sum['done'];
+        $body = '<p class="lead">' . $sum['done'] . ' von ' . $sum['total'] . ' nötigen Schritten erledigt</p>'
+            . '<progress class="progress" value="' . $pct . '" max="100" aria-label="Fortschritt der Einrichtung">' . $pct . ' %</progress>'
+            . ($again ? '<div class="notice warn"><p><strong>Der Servername wurde geändert.</strong> ' . $again . ' Punkt' . ($again === 1 ? '' : 'e') . ' unten ' . ($again === 1 ? 'steht' : 'stehen') . ' deshalb wieder rot und ' . ($again === 1 ? 'muss' : 'müssen') . ' erneut erledigt werden.</p></div>' : '')
+            . '<section class="card group" id="noetig"><h2>Noch nötig' . ($zahl ? ' <span class="tag warn">' . $zahl . ' offen</span>' : ' <span class="tag ok">✓ fertig</span>') . '</h2>' . ($offen !== '' ? $offen : '<p class="leerstand">Alle nötigen Schritte sind erledigt.</p>') . '</section>'
+            . ($frei ? '<section class="card group" id="freiwillig"><h2>Freiwillig</h2>' . $this->overviewList($frei) . '</section>' : '')
+            . ($erledigt !== '' ? '<details class="card group klappkarte" id="erledigt"><summary><h2>Erledigt' . ($weg ? ' und ignoriert' : '') . '</h2></summary>' . $erledigt . '</details>' : '');
         if ($modules) $body .= '<form method="post" action="/verwaltung/einrichtung">' . $this->hidden('neu') . '<button class="secondary">Module neu prüfen</button></form>';
         return Response::html(V::page('Einrichtung', $body, $this->nav(), $this->config->practice));
     }

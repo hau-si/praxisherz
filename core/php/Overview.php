@@ -23,6 +23,7 @@ final class Overview {
     /** Wo ein Punkt erledigt wird. */
     public const PLACES = ['web' => ['In diesem Webfenster', 'Einstellungen dieses Servers'], 'pc' => ['Auf den Arbeitsplätzen', 'jeder PC der Praxis'],
         'nas' => ['Am NAS und im Router', 'Geräte im Praxisnetz']];
+    public const UNGEPRUEFT = 'Noch nicht geprüft';
     private const KEY = 'ueberblick_manuell';
     /** @var array<string,int> Während core() gesetzt: erneut nötige Punkte. */
     private static array $again = [];
@@ -265,7 +266,7 @@ final class Overview {
                 $items[] = ['optional' => !empty($i['optional'])] + self::item(mb_substr((string)($i['title'] ?? ''), 0, 120), $i['state'], mb_substr((string)($i['hint'] ?? ''), 0, 300), $link);
             }
             $out[] = ['id' => $id, 'name' => $this->modules->name($id), 'items' => $this->flag(array_slice($items, 0, 30)),
-                'fehler' => is_array($d) ? mb_substr((string)($d['fehler'] ?? ''), 0, 200) : 'Noch nicht gesammelt', 'zeit' => is_array($d) ? (int)($d['zeit'] ?? 0) : 0];
+                'fehler' => is_array($d) ? mb_substr((string)($d['fehler'] ?? ''), 0, 200) : self::UNGEPRUEFT, 'zeit' => is_array($d) ? (int)($d['zeit'] ?? 0) : 0];
         }
         return $out;
     }
