@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Akte, Ansicht, Antwort, AufgabenModul, Dokumente, FaxAnsicht, Faxen, Foto, Ki, Kim, MailAnsicht, Mailarchiv, Patientenpost, Post, Speicher, Verarbeitung, Wissen};
+use PraxisherzDokumente\{Akte, Ansicht, Antwort, AufgabenModul, Dokumente, FaxAnsicht, Faxen, Foto, Ki, Kim, MailAnsicht, Mailarchiv, Patientenpost, Post, Speicher, Uebernahme, Verarbeitung, Vertretung, Wissen};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -45,6 +45,7 @@ try {
     Ansicht::$login = $wer['login'];
     try { AufgabenModul::melden(); } catch (Throwable) { /* nur Zahlen für „Mein Tag“ in Aufgaben; nie die Seite stören */ }
     $personen = $k->personen();
+    Vertretung::$aerzte = array_map('strval', array_column(Dokumente::aerzte($personen), 'login'));
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
     $json = static function (array $d, int $code = 200): never {
@@ -63,7 +64,9 @@ try {
     if ($rel === '/hinweise') {
         // Für „Mein Überblick“ und die Zähler der Seitenleiste (docs/MODUL-SCHNITTSTELLE.md): nur Zahlen, nie Namen oder Inhalte.
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
-        $json(['hinweise' => [...Dokumente::hinweise($r, $wer['login'], $base), ...($r['fax'] ? Faxen::hinweise($base) : [])]]);
+        // Morgenübersicht der Startseite: offene Arbeit von Personen, die heute fehlen – nur soweit sie die angemeldete Person übernehmen darf
+        $fehlt = ($_GET['team'] ?? '') === '1' ? Uebernahme::melden($wer['login'], $r, $personen, $base) : [];
+        $json(['hinweise' => [...Dokumente::hinweise($r, $wer['login'], $base), ...($r['fax'] ? Faxen::hinweise($base) : [])]] + ($fehlt ? ['uebernehmen' => $fehlt] : []));
     }
     if ($rel === '/stand') {
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
@@ -73,7 +76,7 @@ try {
     }
     // ---- Faxen direkt am Dokument ----
     if ($rel === '/kontakte') {
-        // Telefonbuch für „Senden“ und „Antworten“: nur Einträge mit Faxnummer
+        // Empfänger für „Senden“ und „Antworten“ aus dem Verzeichnis der Praxis: nur Einträge mit Faxnummer
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
         if (!$r['fax']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
         $json(['kontakte' => array_map(static fn(array $c): array => ['name' => (string)$c['name'], 'nummer' => Faxen::anzeige((string)$c['nummer'])], Faxen::kontakte())]);
@@ -314,10 +317,10 @@ try {
         // Wer darf was: Vidieren nur mit dem Recht „vidieren“, Einstellungen nur Admins, Aufgaben abhaken alle, alles andere die Anmeldung.
         $recht = match ($aktion) {
             'vidieren' => 'vidieren',
-            'aufgabe-erledigt' => '',
+            'aufgabe-erledigt', 'uebernehmen', 'uebernehmen-zurueck' => '',          // was übernommen werden darf, prüft Uebernahme je Person
             'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung', 'mail-einst', 'mail-regel', 'mail-regel-weg' => 'admin',
             'antwort-akte', 'antwort-ohne' => $r['eingang'] ? 'eingang' : 'vidieren',
-            'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt', 'kontakt-favorit', 'kontakt-loeschen', 'kim-senden', 'kim-nochmal', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-nochmal', 'pp-einwilligung' => 'fax',
+            'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt-favorit', 'kim-senden', 'kim-nochmal', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-nochmal', 'pp-einwilligung' => 'fax',
             default => 'eingang',
         };
         if ($recht !== '' && !$r[$recht]) dk_weiter($zurueck, '', 'Dafür fehlt Ihnen das Recht.');
@@ -416,6 +419,12 @@ try {
                 case 'an-arzt':
                     Dokumente::anArzt($id, $text('arzt'), $text('frage'), $wer, $personen);
                     dk_weiter($heim($base . '/'), 'vorgelegt');
+                case 'uebernehmen':
+                    Uebernahme::uebernehmen($text('von'), $wer, $r, $personen);
+                    dk_weiter($zurueck);                        // die Zeile „Von … übernommen“ mit „Rückgängig“ ist die Bestätigung
+                case 'uebernehmen-zurueck':
+                    $n = Uebernahme::zurueck($id, $wer);
+                    dk_weiter($zurueck, $n ? 'uebernahme-zurueck' : '', $n ? '' : 'Davon ist nichts mehr offen.');
                 case 'zurueckholen':
                     Dokumente::zurueckholen($id, $wer['name']);
                     dk_weiter($bleib($base . '/?id=' . $id), 'zurueck');
@@ -432,7 +441,7 @@ try {
                     Dokumente::wiedervorlageWeg($id, $wer['name']);
                     dk_weiter($bleib($base . '/?id=' . $id), 'wiedervorlage-weg');
                 case 'vertretung':
-                    PraxisherzDokumente\Vertretung::speichern($_POST, $personen);
+                    Vertretung::speichern($_POST, $personen);
                     dk_weiter($base . '/einstellungen#ablauf', 'gespeichert');
                 case 'erledigen':
                     if ($istMail($id)) Mailarchiv::verschieben($id, 'erledigt', $wer['name']); else Dokumente::erledigen($id, $wer['name']);
@@ -563,15 +572,9 @@ try {
                 case 'fax-loeschen':
                     Faxen::loeschen($id);
                     dk_weiter(preg_replace('/([?&])id=[0-9]+&?/', '$1', $zurueck) ?? $zurueck, 'fax-weg');
-                case 'kontakt':
-                    $kid = Faxen::kontaktSpeichern($id, $_POST);
-                    dk_weiter($base . '/ausgang?bereich=buch&k=' . $kid, 'kontakt');
                 case 'kontakt-favorit':
                     Faxen::favoritSetzen((string)($_POST['nummer'] ?? ''), ($_POST['an'] ?? '') === '1');
                     dk_weiter($zurueck, 'gespeichert');
-                case 'kontakt-loeschen':
-                    Faxen::kontaktLoeschen($id);
-                    dk_weiter($base . '/ausgang?bereich=buch', 'kontakt-weg');
                 case 'fax-einst':
                     Faxen::einstellungenSpeichern($_POST);
                     dk_weiter($base . '/einstellungen#fax', 'gespeichert');

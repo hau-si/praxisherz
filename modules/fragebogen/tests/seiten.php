@@ -188,6 +188,9 @@ check(str_contains(urldecode(ort($o)), 'in T2med öffnen'), 'Ablegen nur mit T2m
 $o = aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $id, 'lesen');
 check(str_contains($o, 'Geburtsdatum geprüft') && str_contains($o, 'data-fb-ablegen data-pid="p1"'), 'Ansicht nach Freigabe');
 check(!str_contains($o, '>ausgefüllt</span>') && str_contains($o, 'class="vg-ablage"'), 'keine Marke „ausgefüllt“, Ablage als eigene Zeile');
+$o = aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $id . '&ok=abgelegt-weiter', 'lesen');
+check(str_contains($o, '<div class="notice fb-weiter" role="status" data-stelle-neu>Als PDF in der T2med-Akte abgelegt. Hier ist der nächste ausgefüllte Fragebogen.</div>') && str_contains($o, 'data-fb-ablegen'), 'nach dem Ablegen gleich der nächste, Bestätigung darüber');
+check(!str_contains(aufruf($dir, '/fragebogen/?ok=quatsch-weiter', 'lesen'), 'fb-weiter'), 'nur bekannte Meldungen');
 
 
 // Fragebogen 2: Sprachfassungen, Muster, Geschlecht beim Einladen, Ansicht mit Übersetzen und Akteneintrag

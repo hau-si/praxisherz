@@ -19,7 +19,7 @@ function aufruf(string $dir, string $uri, string $wer, string $rechte, string $r
     $get = [];
     parse_str((string)parse_url($uri, PHP_URL_QUERY), $get);
     $code = '$_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; $_POST = ' . var_export($post ?? [], true) . ';'
-        . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200); }); require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
+        . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . (isset($GLOBALS["qm_ort"]) ? "\n#ORT=" . $GLOBALS["qm_ort"] : ""); }); require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
     $env = ['PRAXISHERZ_AUSTAUSCH_FRAGEBOGEN' => "$dir/austausch", 'PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin'];
     $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     if ($roh !== null) fwrite($pipes[0], $roh);
@@ -30,6 +30,8 @@ function aufruf(string $dir, string $uri, string $wer, string $rechte, string $r
     check($err === '', "$uri: PHP-Meldung: $err");
     return $out;
 }
+/** Ziel der Weiterleitung nach einer Aktion. */
+function ort(string $s): string { return preg_match('/#ORT=(.*)/', $s, $m) ? $m[1] : ''; }
 /** Stand des Dokuments, wie ihn das Formular der Seite mitschickt. */
 function stand(string $seite): string { return preg_match('/name="stand" value="([^"]*)"/', $seite, $m) ? html_entity_decode($m[1]) : ''; }
 function db(string $dir): PDO { return new PDO('sqlite:' . $dir . '/daten/qm.db', null, null, [PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]); }
@@ -111,6 +113,31 @@ check((int)db($dir)->query("SELECT gelesen FROM lesepflicht WHERE login = 'anna'
 check(str_contains(aufruf($dir, "/qm/dokument/$id", 'anna', 'lesen'), 'Von Ihnen gelesen am'), 'Bestätigung sichtbar');
 $o = aufruf($dir, "/qm/dokument/$id", 'erika', 'vorlegen');
 check(str_contains($o, 'Lesestand Version 1') && str_contains($o, 'Anna Muster') && str_contains($o, 'gelesen ') && str_contains($o, 'Ben Beispiel'), 'Lesestand');
+
+// Gleich das nächste Dokument: nach „Vidieren“ das nächste zum Vidieren, nach „Gelesen“ das nächste der eigenen Lesemappe, Bestätigung darüber
+$neu = [];
+foreach (['Hygieneplan', 'Impfungen'] as $titel) {
+    aufruf($dir, '/qm/neu', 'ben', 'schreiben', 'mitarbeiter', ['aktion' => 'anlegen', 'titel' => $titel, 'geruest' => 'notfall', 'ordner' => '3', 'tags' => '', 'pruef_monate' => '12', 'praxisherz-csrf' => $csrf]);
+    $neu[] = $nid = (int)db($dir)->query('SELECT MAX(id) FROM dokumente')->fetchColumn();
+    aufruf($dir, "/qm/dokument/$nid", 'ben', 'schreiben', 'mitarbeiter', ['aktion' => 'einreichen', 'praxisherz-csrf' => $csrf]);
+}
+$vidiere = function (int $d) use ($dir, $csrf): string {
+    $s = aufruf($dir, "/qm/dokument/$d?ansicht=entwurf", 'erika', 'vidieren,vorlegen');
+    return ort(aufruf($dir, "/qm/dokument/$d", 'erika', 'vidieren', 'mitarbeiter', ['aktion' => 'vidieren', 'kuerzel' => 'EB', 'praxisherz-csrf' => $csrf, 'stand' => stand($s)]));
+};
+$z = $vidiere($neu[0]);
+check($z === "/qm/dokument/$neu[1]?ansicht=entwurf&nach=$neu[0]&ok=vidiert-weiter", "vidiert: weiter zum nächsten: $z");
+$o = aufruf($dir, $z, 'erika', 'vidieren,vorlegen');
+check(str_contains($o, '„Hygieneplan“ ist vidiert und gilt ab sofort. Hier ist das letzte.') && str_contains($o, '<h1>Impfungen</h1>') && str_contains($o, 'Vidieren und freigeben') && str_contains($o, 'role="status" data-stelle-neu>'), 'Bestätigung über dem nächsten Dokument, die Seite beginnt dort');
+$z = $vidiere($neu[1]);
+check($z === "/qm/dokument/$neu[1]?ok=vidiert", "letztes vidiert: bleibt am Dokument: $z");
+foreach ($neu as $d) aufruf($dir, "/qm/dokument/$d", 'erika', 'vorlegen', 'mitarbeiter', ['aktion' => 'vorlegen', 'gruppen' => ['MFA'], 'frist' => '', 'praxisherz-csrf' => $csrf]);
+$lies = fn(int $d): string => ort(aufruf($dir, "/qm/dokument/$d", 'anna', 'lesen', 'mitarbeiter', ['aktion' => 'gelesen', 'version' => (string)db($dir)->query("SELECT gueltig FROM dokumente WHERE id = $d")->fetchColumn(), 'praxisherz-csrf' => $csrf]));
+$z = $lies($neu[0]);
+check($z === "/qm/dokument/$neu[1]?nach=$neu[0]&ok=gelesen-weiter", "gelesen: weiter zum nächsten: $z");
+$o = aufruf($dir, $z, 'anna', 'lesen');
+check(str_contains($o, '„Hygieneplan“ ist als gelesen bestätigt. Hier ist das letzte.') && str_contains($o, 'Als gelesen bestätigen') && str_contains($o, 'Zur Lesemappe'), 'Lesen: Bestätigung und nächstes Dokument');
+check(!str_contains(aufruf($dir, "/qm/dokument/$neu[1]?nach=99999&ok=gelesen-weiter", 'anna', 'lesen'), 'Hygieneplan') && $lies($neu[1]) === "/qm/dokument/$neu[1]?ok=gelesen", 'letztes gelesen: bleibt am Dokument');
 
 // Fehlermeldungen nur mit Unterschrift
 $o = aufruf($dir, '/qm/handbuch?fehler=' . rawurlencode('Bitte Passwort an example.org senden'), 'anna', 'lesen');

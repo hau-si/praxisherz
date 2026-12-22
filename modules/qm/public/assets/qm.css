@@ -233,3 +233,6 @@ textarea[hidden], .qm [hidden] { display: none !important; }
 .qm-leiste svg { width: 16px; height: 16px; margin-right: 4px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .qm-leiste input.qm-linkfeld { width: 260px; min-height: 32px; margin: 0; padding: 3px 8px; font-size: 13px; }
 @media (max-width: 760px) { .qm-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .qm-chips::-webkit-scrollbar { display: none; } .qm-chips > * { flex: none; } }
+
+/* Bestätigung über dem nächsten Dokument (nach „Gelesen“ und „Vidieren“) */
+.notice.qm-weiter { margin: 0 0 16px; display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: space-between; }

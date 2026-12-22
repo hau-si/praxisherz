@@ -49,6 +49,11 @@ if (!is_file("$ziel/telefon/anlage.json")) {
     if (is_file("$ziel/telefon/kienzlefon/kienzlefon.toml")) {
         @mkdir("$ziel/telefon/kienzlefon/control", 0700, true);
         file_put_contents("$ziel/telefon/kienzlefon/control/members-confirmed.json", json_encode(['revision' => 'vorschau-1', 'members' => ['normal' => ['201', '202'], 'specialist' => ['203', '299']]]));
+        // … und der Stand des Steuerungsdienstes dazu, sonst meldet die Seite „Steuerung startet …“
+        $py = "import sys; sys.path.insert(0, sys.argv[1]); import anlage; c = anlage._steuerung()[0]\nfrom kienzlefon.telephony_control import Journal\nfrom kienzlefon.telephony_policy import policy_for\n"
+            . "s = {'process': 'vorschau', 'epoch': 'vorschau', 'revision': 1, 'policy': policy_for(c).export(), 'members': {'normal': ['201', '202'], 'specialist': ['299']}}\n"
+            . "j = Journal(anlage.CONTROL_DIR); j.store(s); j.publish_members(s)";
+        shell_exec('PRAXISHERZ_DATEN=' . escapeshellarg("$ziel/telefon") . ' python3 -B -c ' . escapeshellarg($py) . ' ' . escapeshellarg($root . '/modules/telefon/lib'));
     } else fwrite(STDERR, "Sprachmenü nicht angelegt (kienzlefon.toml fehlt): Sprachablauf und Rufgruppen bleiben leer.\n");
     // Aufgesprochene Anliegen: verschlüsselt wie vom Whisper-Worker (kienzlefon.crypto), erfundene Anrufer.
     Vorgaenge::schluesselSicherstellen($tk);

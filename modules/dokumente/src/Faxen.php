@@ -4,7 +4,7 @@ namespace PraxisherzDokumente;
 
 /**
  * Fax-Ausgang: Entwürfe (gedruckt auf einen Faxdrucker, hochgeladen, aus dem Ordner „Fax-Ausgang“ oder aus dem Posteingang), Senden über
- * die Telefonanlage des Moduls Telefon, Stand und Versuche, Sendeberichte, Telefonbuch, Faxdrucker und Sperren.
+ * die Telefonanlage des Moduls Telefon, Stand und Versuche, Sendeberichte, Empfänger aus dem Verzeichnis der Praxis, Faxdrucker und Sperren.
  *
  * Gesendet wird über den Austauschordner mit dem Modul Telefon (Format: modules/telefon/docs/AUSTAUSCH-FAX.md): Dieses Modul legt einen
  * Auftrag nach queue/<auftrag>/ (job.json + doc.pdf), der Fax-Dienst der Telefonanlage sendet und legt einen Bericht ab, den dieses Modul
@@ -62,7 +62,7 @@ final class Faxen {
             $num = self::zeile($e['nummer'] ?? '', 40);
             if ($name === '' && $num === '') continue;
             if ($num === '' && preg_match('#^[0-9 +/().-]{6,30}$#D', $name)) { $num = $name; $name = ''; }
-            if ($num === '') {   // nur ein Name: im Telefonbuch nachsehen
+            if ($num === '') {   // nur ein Name: im Verzeichnis nachsehen
                 foreach (self::kontakte() as $c) if (mb_strtolower((string)$c['name']) === mb_strtolower($name)) { $num = self::anzeige((string)$c['nummer']); break; }
             }
             $n = self::nummer($num);
@@ -76,19 +76,16 @@ final class Faxen {
         return array_values($liste);
     }
 
-    // ---- Telefonbuch ---------------------------------------------------------------------------------------------
+    // ---- Empfänger aus dem Verzeichnis der Praxis ------------------------------------------------------------------
     /** Tests: Ersatz für das zentrale Verzeichnis – liefert die Wege (wie Verzeichnis::festWege) oder null = es gibt keins. */
     public static ?\Closure $wege = null;
 
-    /**
-     * Wege der festen Einträge aus dem zentralen Verzeichnis der Basis (Praxis → Patienten → Feste Nummern; Wunsch des Nutzers 19.12.2026:
-     * das Fax-Telefonbuch gehört dorthin). null = kein Verzeichnis (ältere Basis, Verbindung fehlt): dann gilt das eigene Telefonbuch weiter.
-     */
+    /** Wege der festen Einträge aus dem Verzeichnis der Basis (Praxis → Patienten → Feste Nummern). null = noch kein Verzeichnis. */
     public static function zentralWege(string $suche = ''): ?array {
         try {
             if (self::$wege) return (self::$wege)($suche);
-            $k = class_exists('PraxisherzPatienten') ? \PraxisherzPatienten::verzeichnis() : null;
-            return $k && method_exists($k, 'festWege') ? $k::festWege($suche) : null;
+            $k = \PraxisherzPatienten::verzeichnis();
+            return $k ? $k::festWege($suche) : null;
         } catch (\Throwable) {
             return null;
         }
@@ -103,54 +100,35 @@ final class Faxen {
         $n = self::nummer($nummer);
         if ($n === '') return;
         Speicher::pdo()->prepare($an ? 'INSERT OR IGNORE INTO fax_favoriten (nummer) VALUES (?)' : 'DELETE FROM fax_favoriten WHERE nummer = ?')->execute([$n]);
-        Speicher::pdo()->prepare('UPDATE fax_kontakte SET favorit = ? WHERE nummer = ?')->execute([$an ? 1 : 0, $n]);
     }
 
     /**
-     * Telefonbuch: Empfänger mit Faxnummer. Mit zentralem Verzeichnis kommen sie von dort (id negativ = Kennung des Wegs, zentral = true, dazu
-     * rid, bid, telefon, kim, email, benennung); eigene Einträge, die dort (noch) nicht stehen, bleiben bis zur Übernahme zusätzlich in der Liste.
+     * Empfänger zum Faxen: Einträge des Verzeichnisses mit Faxnummer (Wunsch des Nutzers 21.12.2026: nur diese), jede Faxnummer einmal, Favoriten zuerst.
+     * Schlüssel: id (Kennung des Wegs), rid, bid, pos, name, nummer, notiz, favorit, symbol, telefon, kim, email, benennung, einrichtung.
      */
     public static function kontakte(string $suche = ''): array {
-        $wo = '1'; $w = [];
-        foreach (array_slice(preg_split('/\s+/u', trim($suche), -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 5) as $wort) {
-            $wo .= " AND (name || ' ' || nummer || ' ' || notiz) LIKE ? ESCAPE '\\'";
-            $ziffern = (string)preg_replace('/[^0-9]/', '', $wort);
-            $w[] = '%' . addcslashes($ziffern !== '' && $ziffern === ltrim($wort, '+') && str_starts_with($ziffern, '0') ? substr($ziffern, 1) : mb_substr($wort, 0, 60), '%_\\') . '%';
-        }
-        $s = Speicher::pdo()->prepare("SELECT * FROM fax_kontakte WHERE $wo ORDER BY favorit DESC, name COLLATE NOCASE LIMIT 2000");
-        $s->execute($w);
-        $eigene = $s->fetchAll();
-        $zentral = self::zentralWege($suche);
-        if ($zentral === null) return $eigene;
         $fav = self::favoriten();
         $o = [];
-        foreach ($zentral as $z) {
+        foreach (self::zentralWege($suche) ?? [] as $z) {
             $n = self::nummer((string)($z['fax'] ?? ''));
             if ($n === '' || isset($o[$n])) continue;
             $sym = (string)($z['symbol'] ?? '');
-            $o[$n] = ['id' => -(int)$z['bid'], 'zentral' => true, 'rid' => (int)$z['rid'], 'bid' => (int)$z['bid'], 'pos' => (int)($z['pos'] ?? 0),
+            $o[$n] = ['id' => (int)$z['bid'], 'rid' => (int)$z['rid'], 'bid' => (int)$z['bid'], 'pos' => (int)($z['pos'] ?? 0),
                 'name' => trim((string)$z['name'] . ((string)($z['bereich'] ?? '') !== '' ? ' · ' . $z['bereich'] : '')), 'nummer' => $n, 'notiz' => (string)($z['notiz'] ?? ''),
                 'favorit' => isset($fav[$n]) ? 1 : 0, 'symbol' => isset(self::SYMBOLE[$sym]) ? $sym : '', 'telefon' => self::nummer((string)($z['telefon'] ?? '')),
                 'kim' => (string)($z['kim'] ?? ''), 'email' => (string)($z['email'] ?? ''), 'benennung' => (string)($z['benennung'] ?? ''), 'einrichtung' => (string)$z['name']];
         }
-        foreach ($eigene as $e) if (!isset($o[$e['nummer']])) $o[$e['nummer']] = $e + ['zentral' => false];
         $o = array_values($o);
-        usort($o, fn($a, $b) => [-(int)$a['favorit'], mb_strtolower((string)$a['name'])] <=> [-(int)$b['favorit'], mb_strtolower((string)$b['name'])]);
+        usort($o, fn($a, $b) => [-$a['favorit'], mb_strtolower($a['name'])] <=> [-$b['favorit'], mb_strtolower($b['name'])]);
         return $o;
     }
 
     public static function kontakt(int $id): ?array {
-        if ($id < 0) {
-            foreach (self::kontakte() as $c) if ((int)$c['id'] === $id) return $c;
-            return null;
-        }
-        $s = Speicher::pdo()->prepare('SELECT * FROM fax_kontakte WHERE id = ?');
-        $s->execute([$id]);
-        $c = $s->fetch();
-        return $c ? $c + ['zentral' => false] : null;
+        foreach (self::kontakte() as $c) if ($c['id'] === $id) return $c;
+        return null;
     }
 
-    /** Eintrag zu einer Faxnummer (z. B. Absender eines empfangenen Faxes): zuerst aus dem zentralen Verzeichnis, sonst der eigene; null = unbekannt. */
+    /** Eintrag zu einer Faxnummer (z. B. Absender eines empfangenen Faxes); null = unbekannt. */
     public static function zurFaxnummer(string $nummer): ?array {
         $n = self::nummer($nummer);
         if ($n === '') return null;
@@ -158,72 +136,49 @@ final class Faxen {
         return null;
     }
 
+    /** Neuen Empfänger („Empfänger merken“) ins Verzeichnis der Praxis geben; was dort schon steht, bleibt, wie es ist. */
+    public static function merken(string $name, string $nummer): void {
+        $name = self::zeile($name, 80);
+        $n = self::nummer($nummer);
+        if ($name === '' || $n === '' || self::zurFaxnummer($nummer)) return;
+        Speicher::pdo()->prepare('INSERT OR IGNORE INTO fax_melden (nummer, name) VALUES (?, ?)')->execute([$n, $name]);
+        self::buchMelden();
+    }
+
     /**
-     * Eigene Einträge ans zentrale Verzeichnis melden (einmal je Eintrag; die Basis legt nur an, was sie über die Fax- oder Telefonnummer
-     * noch nicht kennt). Aufgerufen aus den Haken install/update/verarbeiten. Liefert die Zahl der gemeldeten Einträge.
+     * Wartende Empfänger (früheres Fax-Telefonbuch, „Empfänger merken“) ans Verzeichnis melden; die Basis legt nur an, was sie noch nicht kennt. Eine Zeile
+     * verschwindet erst, wenn das Verzeichnis die Faxnummer hat – bis dahin stündlich neu, damit nichts verloren geht. Liefert die Zahl der Meldungen.
      */
-    public static function buchUmziehen(int $max = 200): int {
-        // Nicht erst warten, bis das Verzeichnis lesbar ist: die Meldung stößt auch die Umstellung einer älteren Datei in der Basis an.
-        if (!class_exists('PraxisherzPatienten')) return 0;
-        if (!self::$wege) { \PraxisherzPatienten::verzeichnis(); if (!method_exists('Praxisherz\\Core\\Verzeichnis', 'festWege')) return 0; }   // ältere Basis: kennt feste Einträge aus Modulen nicht
-        elseif (self::zentralWege() === null) return 0;
+    public static function buchMelden(int $max = 200): int {
+        $pdo = Speicher::pdo();
+        $offen = $pdo->query('SELECT * FROM fax_melden ORDER BY nummer LIMIT ' . max(1, min(1000, $max)))->fetchAll();
+        if (!$offen) return 0;
+        $da = array_column(self::kontakte(), 'id', 'nummer');
+        // Die Basis vergleicht Nummern mit der Ortsvorwahl der Praxis („9876543“ = „030 9876543“): Kennt sie die Nummer so, ist der Eintrag ebenfalls angekommen.
+        $buch = self::$wege ? null : \PraxisherzPatienten::verzeichnis();
         $n = 0;
-        foreach (Speicher::pdo()->query('SELECT * FROM fax_kontakte WHERE gemeldet = 0 ORDER BY id LIMIT ' . max(1, min(1000, $max)))->fetchAll() as $c) {
+        foreach ($offen as $c) {
+            if (isset($da[$c['nummer']]) || ($buch && $buch::festZurNummer(self::anzeige((string)$c['nummer'])))) { $pdo->prepare('DELETE FROM fax_melden WHERE nummer = ?')->execute([$c['nummer']]); continue; }
+            if ((int)$c['gemeldet'] > time() - 3600) continue;
             try {
                 $ok = \PraxisherzPatienten::melden(['fest' => ['name' => (string)$c['name'], 'symbol' => (string)$c['symbol'], 'notiz' => (string)$c['notiz'],
-                    'fax' => self::anzeige((string)$c['nummer']), 'telefon' => self::anzeige((string)($c['telefon'] ?? ''))]]);
+                    'fax' => self::anzeige((string)$c['nummer']), 'telefon' => self::anzeige((string)$c['telefon'])]]);
             } catch (\Throwable) {
                 $ok = false;
             }
             if (!$ok) break;                      // Ordner fehlt oder voll: beim nächsten Lauf weiter
-            Speicher::pdo()->prepare('UPDATE fax_kontakte SET gemeldet = 1 WHERE id = ?')->execute([(int)$c['id']]);
+            $pdo->prepare('UPDATE fax_melden SET gemeldet = ? WHERE nummer = ?')->execute([time(), $c['nummer']]);
             $n++;
         }
         return $n;
     }
 
-    /** Kleine Symbole für Empfänger im Telefonbuch (Namen aus der Symboltabelle der Basis); '' = keins. */
+    /** Namen der Empfänger, die noch nicht im Verzeichnis angekommen sind. @return list<string> */
+    public static function wartend(): array { return Speicher::pdo()->query('SELECT name FROM fax_melden ORDER BY name COLLATE NOCASE')->fetchAll(\PDO::FETCH_COLUMN); }
+
+    /** Kleine Symbole für Empfänger (Namen aus der Symboltabelle der Basis); '' = keins. */
     public const SYMBOLE = ['' => 'Ohne', 'arztpraxis' => 'Arztpraxis', 'krankenhaus' => 'Krankenhaus', 'apotheke' => 'Apotheke', 'pflegeheim' => 'Pflegeheim', 'labor' => 'Labor',
         'pflegedienst' => 'Pflegedienst', 'sanitaetshaus' => 'Sanitätshaus', 'physiotherapie' => 'Physiotherapie', 'person' => 'Person'];
-
-    public static function kontaktSpeichern(int $id, array $p): int {
-        $name = self::zeile($p['name'] ?? '', 80);
-        $n = self::nummer(self::zeile($p['nummer'] ?? '', 40));
-        if ($name === '') throw new \InvalidArgumentException('Bitte einen Namen eintragen.');
-        if ($n === '') throw new \InvalidArgumentException('Die Faxnummer fehlt oder ist ungültig.');
-        $pdo = Speicher::pdo();
-        $s = $pdo->prepare('SELECT id FROM fax_kontakte WHERE nummer = ? AND id != ?');
-        $s->execute([$n, $id]);
-        if ($s->fetchColumn() !== false) throw new \InvalidArgumentException('Diese Faxnummer steht schon im Verzeichnis.');
-        $symbol = (string)($p['symbol'] ?? '');
-        // Telefonnummer zum Anrufen (Wunsch des Nutzers 19.12.2026): „Absender anrufen“ wählt nie die Faxnummer, nur diese.
-        $roh = self::zeile($p['telefon'] ?? '', 40);
-        $tel = $roh === '' ? '' : self::nummer($roh);
-        if ($roh !== '' && $tel === '') throw new \InvalidArgumentException('Die Telefonnummer ist ungültig.');
-        if ($tel !== '' && $tel === $n) throw new \InvalidArgumentException('Telefonnummer und Faxnummer sind gleich. Bitte die Nummer eintragen, unter der jemand abnimmt.');
-        $werte = [$name, $n, self::zeile($p['notiz'] ?? '', 200), empty($p['favorit']) ? 0 : 1, isset(self::SYMBOLE[$symbol]) ? $symbol : '', $tel];
-        if ($id > 0) {
-            if (!self::kontakt($id)) throw new \InvalidArgumentException('Eintrag nicht gefunden.');
-            $pdo->prepare('UPDATE fax_kontakte SET name = ?, nummer = ?, notiz = ?, favorit = ?, symbol = ?, telefon = ? WHERE id = ?')->execute([...$werte, $id]);
-            self::favoritSetzen(self::anzeige($n), !empty($p['favorit']));      // Favoriten gelten je Faxnummer (auch für Einträge aus dem Verzeichnis)
-            return $id;
-        }
-        $pdo->prepare('INSERT INTO fax_kontakte (name, nummer, notiz, favorit, symbol, telefon) VALUES (?, ?, ?, ?, ?, ?)')->execute($werte);
-        $neu = (int)$pdo->lastInsertId();
-        self::favoritSetzen(self::anzeige($n), !empty($p['favorit']));
-        return $neu;
-    }
-
-    public static function kontaktFavorit(int $id, bool $an): void {
-        $c = self::kontakt($id);
-        if ($c) self::favoritSetzen(self::anzeige((string)$c['nummer']), $an);
-    }
-    public static function kontaktLoeschen(int $id): void {
-        $c = $id > 0 ? self::kontakt($id) : null;
-        if (!$c) return;
-        Speicher::pdo()->prepare('DELETE FROM fax_favoriten WHERE nummer = ?')->execute([(string)$c['nummer']]);
-        Speicher::pdo()->prepare('DELETE FROM fax_kontakte WHERE id = ?')->execute([$id]);
-    }
 
     /** Die zuletzt angefaxten Empfänger (jede Nummer einmal). */
     public static function zuletzt(int $max = 6): array {
@@ -299,7 +254,7 @@ final class Faxen {
         $s = Speicher::pdo()->prepare("SELECT COUNT(*) FROM faxe WHERE status = 'entwurf' AND erstellt < ? AND geaendert < ?");
         $s->execute([time() - self::ENTWURF_ALT, time() - self::ENTWURF_ALT]);
         $z['vergessen'] = (int)$s->fetchColumn();
-        return $z + ['offen' => $z['entwurf'] + $z['wartet'] + $z['fehler'], 'fertig' => $z['gesendet'] + $z['abgebrochen'], 'buch' => self::zentralWege() !== null ? count(self::kontakte()) : (int)Speicher::pdo()->query('SELECT COUNT(*) FROM fax_kontakte')->fetchColumn()];
+        return $z + ['offen' => $z['entwurf'] + $z['wartet'] + $z['fehler'], 'fertig' => $z['gesendet'] + $z['abgebrochen'], 'buch' => count(self::kontakte())];
     }
 
     public static function stand(): string {
@@ -425,9 +380,7 @@ final class Faxen {
             $ziel['name'] = $e['name']; $ziel['nummer'] = $e['nummer'];
             self::setzen((int)$ziel['id'], ['name' => $e['name'], 'nummer' => $e['nummer']]);
             self::losschicken($ziel, $wer, 'Gesendet an ' . $e['name']);
-            if ($merken && $e['name'] !== self::anzeige($e['nummer'])) {
-                try { self::kontaktSpeichern(0, ['name' => $e['name'], 'nummer' => $e['nummer']]); } catch (\InvalidArgumentException) { /* steht schon im Telefonbuch */ }
-            }
+            if ($merken && $e['name'] !== self::anzeige($e['nummer'])) self::merken($e['name'], self::anzeige($e['nummer']));
         }
         return count($empf);
     }
@@ -489,7 +442,7 @@ final class Faxen {
     }
 
     /**
-     * Name und Nummer müssen zusammenpassen: Steht der Name mit einer anderen Faxnummer im Telefonbuch, wurde vermutlich nur der Name geändert – das Fax ginge an
+     * Name und Nummer müssen zusammenpassen: Steht der Name mit einer anderen Faxnummer im Verzeichnis, wurde vermutlich nur der Name geändert – das Fax ginge an
      * den bisherigen Empfänger, im Verlauf und in der Akte stünde ein anderer. Der unveränderte Absender des Dokuments gilt immer.
      */
     private static function nameZurNummer(int $dok, array $e): void {

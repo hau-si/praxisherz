@@ -21,7 +21,7 @@ shots = [
   ('signatur-editor', M+'/signatur/editor', 1440, 1000),
   ('qm-lesemappe', M+'/qm/?als=carla', 1280, 820), ('qm-handbuch', M+'/qm/handbuch?d=2', 1440, 1000), ('qm-dokument', M+'/qm/dokument/2?als=carla', 1280, 900),
   ('qm-editor', M+'/qm/dokument/2?bearbeiten=1', 1280, 1100), ('qm-import', M+'/qm/import', 1280, 860), ('qm-befragung', M+'/qm/befragung', 1280, 1500),
-  ('tasks-start', M+'/tasks/?als=carla', 1280, 900), ('tasks-team', M+'/tasks/team', 1440, 900), ('tasks-geraete', M+'/tasks/geraete', 1280, 700), ('tasks-bestellung', M+'/tasks/bestellung?als=carla', 1280, 900), ('tasks-vorrat', M+'/tasks/vorrat?als=carla', 1280, 800), ('tasks-ablaeufe', M+'/tasks/ablaeufe?als=carla', 1280, 900), ('tasks-raster', M+'/tasks/raster', 1440, 900),
+  ('tasks-start', M+'/tasks/?als=carla', 1280, 900), ('tasks-team', M+'/tasks/team', 1440, 900), ('tasks-geraete', M+'/tasks/geraete', 1280, 700), ('tasks-bestellung', M+'/tasks/bestellung?als=carla', 1280, 900), ('tasks-vorrat', M+'/tasks/vorrat?als=carla', 1280, 800), ('tasks-ablaeufe', M+'/tasks/ablaeufe?ablauf=1&als=carla', 1280, 900), ('tasks-raster', M+'/tasks/raster', 1440, 900),
   ('personal-team', M+'/personal/team?id=1&reiter=vertrag', 1440, 1000), ('personal-fristen', M+'/personal/team?ansicht=fristen', 1280, 900), ('personal-urlaub', M+'/personal/urlaub', 1440, 1000), ('personal-dienstplan', M+'/personal/dienstplan', 1440, 1000), ('personal-start', M+'/personal/?als=carla', 1280, 900), ('personal-zeiten', M+'/personal/team?ansicht=zeiten', 1280, 800),
   ('telefon-vorgaenge', M+'/telefon/', 1720, 1000), ('telefon-anfrage', M+'/telefon/?id=' + time.strftime('%Y%m%d') + '_101500_web-0a1b2c3d', 1720, 1000), ('telefon-email', M+'/telefon/?id=' + time.strftime('%Y%m%d') + '_104000_mail-0a1b2c3d4e5f', 1720, 1150), ('telefon-statistik', M+'/telefon/statistik', 1280, 1130),
   ('telefon-anlage', M+'/telefon/anlage', 1280, 860), ('telefon-einstellungen', M+'/telefon/einstellungen?b=rufnummern', 1280, 900),
@@ -191,17 +191,15 @@ async def main():
     OUT.mkdir(parents=True, exist_ok=True)
     async with async_playwright() as p:
         chrome = next(c for c in ('/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser') if os.path.exists(c))
-        b = await p.chromium.launch(executable_path=chrome, args=['--no-proxy-server', '--no-sandbox'])
+        # Deutsche Oberfläche des Browsers: Datumsfelder TT.MM.JJJJ, „Datei auswählen“
+        b = await p.chromium.launch(executable_path=chrome, args=['--no-proxy-server', '--no-sandbox', '--lang=de-DE'], env={**os.environ, 'LANG': 'de_DE.UTF-8', 'LANGUAGE': 'de', 'LC_ALL': 'de_DE.UTF-8'})
         for name, url, w, h in shots:
             if only and name not in only: continue
             pg = await b.new_page(viewport={'width': w, 'height': h}, locale='de-DE')
             if name in VERSAND: await pg.route('**/api.php', versand_an)
             if name == 'homepage-anfrage':
-                # Eigener Browser mit deutscher Oberfläche, damit das Datumsfeld TT.MM.JJJJ zeigt
-                await pg.close(); b2 = await p.chromium.launch(executable_path=chrome, args=['--no-proxy-server', '--no-sandbox', '--lang=de-DE'], env={**os.environ, 'LANG': 'de_DE.UTF-8', 'LANGUAGE': 'de', 'LC_ALL': 'de_DE.UTF-8'})
-                pg = await b2.new_page(viewport={'width': w, 'height': h}, locale='de-DE')
                 await pg.goto(anfrage_seite()); await pg.wait_for_timeout(500); await anfrage_ausfuellen(pg)
-                await pg.screenshot(path=str(OUT / (name + '.png'))); await b2.close(); print(name); continue
+                await pg.screenshot(path=str(OUT / (name + '.png'))); await pg.close(); print(name); continue
             if name in ('weg-der-rechnung', 'architektur'):
                 await pg.set_content(wege_html() if name == 'weg-der-rechnung' else architektur_html()); await pg.wait_for_timeout(500)
                 await pg.screenshot(path=str(OUT / (name + '.png')), full_page=True); await pg.close(); print(name); continue

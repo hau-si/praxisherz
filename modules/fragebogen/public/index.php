@@ -484,8 +484,10 @@ try {
                     $extra = $erg['extra']; $nicht = $erg['nicht'];
                     if ($nicht) fb_weiter($base . '/?reiter=abgelegt&id=' . $id, '', 'Das PDF liegt in der Akte. ' . implode(' ', $extra) . ' Nicht geklappt – ' . implode(' ', $nicht));
                     if ($erg['kontakt']) fb_weiter($base . '/?reiter=abgelegt&id=' . $id, 'kontakt-frage');
-                    if ($erg['weg'] !== 'fhir') fb_weiter($base . '/?reiter=abgelegt&id=' . $id, 'abgelegt-weg');
-                    fb_weiter($base . '/?reiter=ausgefuellt', $extra ? 'abgelegt-mehr' : 'abgelegt');
+                    // Gleich der nächste ausgefüllte Bogen (Entscheidung des Nutzers 21.12.2026), Bestätigung darüber – außer am abgelegten steht noch etwas zu tun
+                    $naechster = $erg['lesen'] ? '' : Einladungen::naechster($p);
+                    if ($erg['weg'] !== 'fhir') fb_weiter($base . ($naechster !== '' ? '/?reiter=ausgefuellt&id=' . $naechster : '/?reiter=abgelegt&id=' . $id), 'abgelegt-weg' . ($naechster !== '' ? '-weiter' : ''));
+                    fb_weiter($base . '/?reiter=ausgefuellt' . ($naechster !== '' ? '&id=' . $naechster : ''), ($extra ? 'abgelegt-mehr' : 'abgelegt') . ($naechster !== '' ? '-weiter' : ''));
                 case 'kontakt-wahl':
                     // Neue Telefonnummer/E-Mail: „ja“ = in T2med ersetzen, „nein“ = nur als Akteneintrag; sofort, wenn ein T2med-Zugang da ist, sonst später automatisch.
                     $darf($r['lesen']);

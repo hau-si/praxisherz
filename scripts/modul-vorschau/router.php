@@ -60,6 +60,7 @@ putenv('PRAXISHERZ_DOKUMENTE_TELEFON=' . $daten . '/austausch/dokumente_telefon'
 putenv('PRAXISHERZ_AUSTAUSCH_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_qm');   // QM liest die Zahlen der Patientenbefragung
 putenv('PRAXISHERZ_PERSONAL_AUSTAUSCH=' . $daten . '/austausch/personal_tasks');
 putenv('PRAXISHERZ_TASKS_AUSTAUSCH=' . $daten . '/austausch/personal_tasks');
+putenv('PRAXISHERZ_DOKUMENTE_PERSONAL=' . $daten . '/austausch/dokumente_personal');   // dasselbe für Dokumente
 putenv('PRAXISHERZ_TELEFON_PERSONAL=' . $daten . '/austausch/personal_telefon');   // wer heute fehlt
 putenv('PRAXISHERZ_ASTERISK=' . $root . '/scripts/modul-vorschau/asterisk-vorschau');   // Ersatz: meldet eine laufende Anlage (erfunden)
 putenv('PRAXISHERZ_PROGRAMM=' . $root . '/modules/telefon');

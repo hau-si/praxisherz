@@ -72,7 +72,6 @@ $profil = Messwerte::profilPruefen(['name' => 'Beispielprofil', 'hersteller' => 
 Messwerte::profilSetzen($g1, $profil['profil']);
 $studie($erika, 'carotis', $g1, 't2med', 600, 0, 'warteliste', 'Carotis');
 $studie(['name' => 'Paul Platzhalter', 'geburtsdatum' => '1961-07-12', 'geschlecht' => 'm'], 'echo', $g2, 'hand', 5400, 3, 'bilder', 'Echo');
-$pdo->prepare('INSERT INTO unbekannt (ae, zeit, zahl) VALUES (?, ?, 3)')->execute(['SONO-ALT', time() - 3600]);
 
 // Schilddrüse mit Knoten: Voruntersuchung (übertragen) und die heutige mit Bildern; TIRADS-Rechner eingeschaltet (in der Praxis Vorgabe: aus)
 \PraxisherzSono\Tirads::speichern(true, null, true, 'Dr. med. Erika Beispiel', time() - 200 * 86400);

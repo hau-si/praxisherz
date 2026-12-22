@@ -8,7 +8,9 @@ if (str_starts_with($path, '/assets/')) {
     if (is_file($f)) { header('Content-Type: ' . (str_ends_with($f, '.css') ? 'text/css' : (str_ends_with($f, '.svg') ? 'image/svg+xml' : 'text/javascript'))); readfile($f); return true; }
 }
 if (!str_starts_with($path, '/kasse')) { http_response_code(404); echo 'nur /kasse'; return true; }
-$menu = rawurlencode(json_encode(['apps' => ['/kasse/' => 'Kasse', '/terminzettel/' => 'Terminzettel'], 'ids' => ['/kasse/' => 'kasse', '/terminzettel/' => 'terminzettel'], 'admin' => true, 'login' => 'anna', 'farbe' => 3]));
+$apps = ['kasse' => 'Kasse', 'terminzettel' => 'Terminzettel', 'signatur' => 'Signatur', 'qm' => 'QM', 'tasks' => 'Aufgaben', 'telefon' => 'Telefon', 'homepage' => 'Homepage', 'fragebogen' => 'Fragebogen', 'personal' => 'Personal', 'sono' => 'Sono', 'dokumente' => 'Dokumente'];
+$pfade = array_map(fn($id) => "/$id/", array_keys($apps));
+$menu = rawurlencode(json_encode(['apps' => array_combine($pfade, $apps), 'ids' => array_combine($pfade, array_keys($apps)), 'admin' => true, 'login' => 'anna', 'farbe' => 3]));
 $_SERVER += ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_NAME' => 'Anna Beispiel', 'PRAXISHERZ_ROLLE' => 'admin', 'PRAXISHERZ_RECHTE' => '', 'PRAXISHERZ_CSRF' => 'x', 'PRAXISHERZ_BESTAETIGT' => (string)time(), 'PRAXISHERZ_PFAD' => '/kasse',
     'PRAXISHERZ_MENUE' => $menu, 'PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. Beispiel', 'street' => 'Musterweg 1', 'city' => '12345 Musterstadt']))];
 if (isset($_SERVER['HTTP_ORIGIN'])) $_SERVER['HTTP_ORIGIN'] = 'https://localhost';

@@ -365,3 +365,6 @@ button.zieh-griff:hover, button.zieh-griff:focus-visible { background: #e5f3ed; 
 
 .card p > .tag { white-space: nowrap; }
 .fb-gl > .fb-aktionen { flex-wrap: nowrap; } .fb-gl > .fb-aktionen select { flex: 1; min-width: 0; margin: 0; }
+
+/* Bestätigung über dem nächsten Bogen (nach dem Ablegen) */
+.notice.fb-weiter { margin: 0 0 16px; }

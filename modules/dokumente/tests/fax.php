@@ -49,14 +49,17 @@ wirft(fn() => Faxen::empfaenger([]), 'ohne Empfänger');
 check(str_contains(wirft(fn() => Faxen::empfaenger([['name' => 'Teuer', 'nummer' => '0900 123456']]), 'gesperrt'), 'gesperrt'), 'gesperrte Nummer wird abgelehnt');
 
 // --- Telefonbuch ---
-$labor = Faxen::kontaktSpeichern(0, ['name' => 'Labor Beispiel', 'nummer' => '030 9876543', 'notiz' => 'Befunde', 'favorit' => '1']);
-$heim = Faxen::kontaktSpeichern(0, ['name' => 'Seniorenheim Am Beispielpark', 'nummer' => '030 5550100']);
-check(str_contains(wirft(fn() => Faxen::kontaktSpeichern(0, ['name' => 'Noch ein Labor', 'nummer' => '+49309876543']), 'doppelt'), 'schon im Verzeichnis'), 'Nummer nur einmal');
-wirft(fn() => Faxen::kontaktSpeichern(0, ['name' => '', 'nummer' => '030 1']), 'Name und Nummer nötig');
-check(array_column(Faxen::kontakte(), 'name') === ['Labor Beispiel', 'Seniorenheim Am Beispielpark'] && count(Faxen::kontakte('beispielpark')) === 1 && count(Faxen::kontakte('0305550')) === 1 && count(Faxen::kontakte('xyz')) === 0, 'Telefonbuch: Favoriten zuerst, Suche nach Name und Nummer');
-check(Faxen::empfaenger([['name' => 'labor beispiel', 'nummer' => '']])[0]['nummer'] === '49309876543', 'nur der Name: Nummer aus dem Telefonbuch');
-Faxen::kontaktSpeichern($heim, ['name' => 'Seniorenheim Beispielpark', 'nummer' => '030 5550100', 'favorit' => '']);
-check(Faxen::kontakt($heim)['name'] === 'Seniorenheim Beispielpark', 'Eintrag geändert');
+check(Faxen::kontakte() === [] && Faxen::kontakte('labor') === [], 'ohne Verzeichnis keine Empfänger');
+$weg = fn(int $rid, int $bid, string $name, string $fax, array $m = []): array => $m + ['rid' => $rid, 'bid' => $bid, 'pos' => 0, 'name' => $name, 'kurz' => '', 'symbol' => '', 'gruppe' => '', 'bereich' => '', 'bereich_kurz' => '', 'bereich_symbol' => '',
+    'telefon' => '', 'fax' => $fax, 'email' => '', 'kim' => '', 'notiz' => '', 'benennung' => $name];
+$buch = [$weg(3, 31, 'Labor Beispiel', '030 9876543', ['symbol' => 'labor', 'notiz' => 'Befunde']), $weg(2, 21, 'Apotheke ohne Fax', '', ['telefon' => '030 1112233']), $weg(4, 41, 'Seniorenheim Am Beispielpark', '030 5550100')];
+Faxen::$wege = function (string $q) use (&$buch): array { return array_values(array_filter($buch, fn($w) => $q === '' || str_contains(mb_strtolower($w['name']), mb_strtolower($q)))); };
+Faxen::favoritSetzen('030 5550100', true);
+check(array_column(Faxen::kontakte(), 'name') === ['Seniorenheim Am Beispielpark', 'Labor Beispiel'] && count(Faxen::kontakte('beispielpark')) === 1 && Faxen::kontakte('xyz') === [], 'Empfänger aus dem Verzeichnis: nur mit Faxnummer, Favoriten zuerst, Suche');
+check(Faxen::kontakte('apotheke') === [] && Faxen::kontakt(21) === null && Faxen::kontakt(31)['name'] === 'Labor Beispiel', 'Eintrag ohne Faxnummer steht nie zur Auswahl');
+check(Faxen::empfaenger([['name' => 'labor beispiel', 'nummer' => '']])[0]['nummer'] === '49309876543', 'nur der Name: Nummer aus dem Verzeichnis');
+PraxisherzPatienten::$meldungen = "$dir/patienten-spool";
+mkdir(PraxisherzPatienten::$meldungen, 0770);
 
 // --- Entwurf, Senden ohne Telefonanlage ---
 $id = Faxen::entwurf($brief, 'upload', 'Befundanforderung.pdf', 'Anna Muster');
@@ -81,7 +84,16 @@ check(preg_match('/^JOB-\d{8}-\d{6}-[a-z0-9]{6}$/', $job) === 1 && $j['job_id'] 
 check(Verarbeitung::text("$dir/austausch/queue/$job/doc.pdf") === Verarbeitung::text(Faxen::pfad($f)) && !glob("$dir/austausch/staging/*"), 'Dokument übergeben, nichts bleibt im Aufbau');
 check((fileperms("$dir/austausch/queue/$job") & 0777) === 0770 && (fileperms("$dir/austausch/queue/$job/job.json") & 0777) === 0660, 'Rechte für die Telefonanlage');
 check(!str_contains((string)file_get_contents("$dir/austausch/queue/$job/job.json"), 'Mustermann'), 'kein Inhalt des Dokuments im Auftrag');
-check(count(Faxen::kontakte()) === 3 && Faxen::kontakte('Dr. Muster')[0]['nummer'] === '49401234567', 'neuer Empfänger steht im Telefonbuch, bekannter nicht doppelt');
+$gemeldet = array_map(fn($f) => json_decode((string)file_get_contents($f), true)['fest'], glob(PraxisherzPatienten::$meldungen . '/*.json') ?: []);
+check(count($gemeldet) === 1 && str_contains($gemeldet[0]['name'], 'Dr. Muster') && $gemeldet[0]['fax'] === '0401234567', 'neuer Empfänger geht ans Verzeichnis, bekannter nicht: ' . json_encode($gemeldet));
+check(Faxen::buchMelden() === 0, 'nicht gleich noch einmal gemeldet');
+Faxen::merken('Anderer Name', '040 1234567');
+check(Faxen::wartend() === ['Praxis Dr. Muster'], 'wartender Eintrag wird nicht überschrieben (Notiz und Telefonnummer blieben sonst nicht erhalten)');
+Speicher::pdo()->exec('UPDATE fax_melden SET gemeldet = gemeldet - 3601');
+check(Faxen::buchMelden() === 1, 'noch nicht im Verzeichnis: nach einer Stunde noch einmal gemeldet');
+$buch[] = $weg(5, 51, $gemeldet[0]['name'], '040 1234567');
+Faxen::buchMelden();
+check((int)Speicher::pdo()->query('SELECT COUNT(*) FROM fax_melden')->fetchColumn() === 0 && Faxen::kontakte('Dr. Muster')[0]['nummer'] === '49401234567', 'im Verzeichnis angekommen: nichts wartet mehr');
 check(Faxen::zuletzt()[0]['nummer'] !== '' && count(Faxen::zuletzt()) === 2, 'zuletzt gewählt');
 wirft(fn() => Faxen::senden($id, [['name' => 'x', 'nummer' => '030 111111']], [], $anna), 'unterwegs: nicht noch einmal');
 wirft(fn() => Faxen::loeschen($id), 'unterwegs: nicht löschen');
@@ -192,8 +204,7 @@ $mail = json_decode((string)file_get_contents($auftrag[0] ?? ''), true);
 check(is_array($mail) && str_contains(json_encode($mail, JSON_UNESCAPED_UNICODE), '2 neue Faxe') && !str_contains(json_encode($mail), '0309876543'), 'E-Mail nennt nur die Anzahl');
 
 
-// ---- Telefonbuch aus dem Verzeichnis der Praxis (feste Nummern der Basis), Favoriten bleiben hier, eigene Einträge ziehen um ------------
-$eigeneZahl = count(Faxen::kontakte());
+// ---- Verzeichnis der Praxis: Bereiche, KIM-Adresse, Favoriten (bleiben hier, nach Faxnummer) ------------
 Faxen::$wege = fn(string $q) => [
     ['rid' => 3, 'bid' => 31, 'pos' => 0, 'name' => 'Labor Beispiel', 'kurz' => '', 'symbol' => 'labor', 'gruppe' => 'Labor', 'bereich' => '', 'bereich_kurz' => '', 'bereich_symbol' => '',
         'telefon' => '030 9876500', 'fax' => '030 9876543', 'email' => '', 'kim' => 'labor@kim.example.org', 'notiz' => '', 'benennung' => 'Labor Beispiel'],
@@ -203,24 +214,13 @@ Faxen::$wege = fn(string $q) => [
         'telefon' => '030 1', 'fax' => '', 'email' => '', 'kim' => '', 'notiz' => '', 'benennung' => 'Nur Telefon']];
 $liste = Faxen::kontakte();
 $nachNr = array_column($liste, null, 'nummer');
-check(isset($nachNr['49309876543']) && $nachNr['49309876543']['zentral'] === true && $nachNr['49309876543']['kim'] === 'labor@kim.example.org' && $nachNr['49307770001']['name'] === 'Seniorenheim Beispielpark · Wohnbereich 1'
+check(isset($nachNr['49309876543']) && $nachNr['49309876543']['kim'] === 'labor@kim.example.org' && $nachNr['49307770001']['name'] === 'Seniorenheim Beispielpark · Wohnbereich 1'
     && $nachNr['49307770001']['symbol'] === 'sanitaetshaus' && !isset($nachNr['49301']), 'Empfänger aus dem Verzeichnis, nur mit Faxnummer: ' . json_encode(array_keys($nachNr)));
-check(count(array_filter($liste, fn($c) => $c['nummer'] === '49309876543')) === 1 && count(array_filter($liste, fn($c) => empty($c['zentral']))) === $eigeneZahl - 1, 'gleiche Faxnummer nur einmal; eigene Einträge bleiben bis zur Übernahme in der Liste');
-check((int)$nachNr['49309876543']['favorit'] === 1, 'Favorit des früheren Eintrags gilt für die Nummer weiter');
 Faxen::favoritSetzen('030 7770001', true);
-check((int)array_column(Faxen::kontakte(), 'favorit', 'nummer')['49307770001'] === 1 && Faxen::kontakt(-41)['benennung'] === 'Seniorenheim Beispielpark WB 1', 'Favorit für einen Eintrag aus dem Verzeichnis');
+check((int)array_column(Faxen::kontakte(), 'favorit', 'nummer')['49307770001'] === 1 && Faxen::kontakt(41)['benennung'] === 'Seniorenheim Beispielpark WB 1', 'Favorit für einen Eintrag aus dem Verzeichnis');
 Faxen::favoritSetzen('030 7770001', false);
 check((int)array_column(Faxen::kontakte(), 'favorit', 'nummer')['49307770001'] === 0, 'Favorit zurückgenommen');
 check(Faxen::empfaenger([['name' => 'Seniorenheim Beispielpark · Wohnbereich 1', 'nummer' => '']])[0]['nummer'] === '49307770001', 'Empfänger nur mit Namen: Nummer aus dem Verzeichnis');
-// Umzug: jeder eigene Eintrag wird einmal gemeldet
-PraxisherzPatienten::$meldungen = "$dir/patienten-spool";
-mkdir(PraxisherzPatienten::$meldungen, 0770);
-check(Faxen::buchUmziehen() === $eigeneZahl && Faxen::buchUmziehen() === 0, 'eigene Einträge einmal gemeldet');
-$gemeldet = array_map(fn($f) => json_decode((string)file_get_contents($f), true), glob(PraxisherzPatienten::$meldungen . '/*.json') ?: []);
-check(count($gemeldet) === $eigeneZahl && ($gemeldet[0]['format'] ?? 0) === 1 && is_array($gemeldet[0]['fest'] ?? null) && ($gemeldet[0]['fest']['fax'] ?? '') !== ''
-    && in_array('Labor Beispiel', array_map(fn($m) => $m['fest']['name'], $gemeldet), true), 'Meldungen an das Verzeichnis: ' . json_encode($gemeldet[0] ?? null));
-Faxen::$wege = fn(string $q) => null;
-check(count(Faxen::kontakte()) === $eigeneZahl && Faxen::buchUmziehen() === 0, 'ohne Verzeichnis gilt das eigene Telefonbuch');
 Faxen::$wege = null;
 
 // ---- Weg „Per KIM“ (Wunsch des Nutzers 19.12.2026): PDF über das KIM-Clientmodul senden; hier mit nachgestelltem Sendeprogramm ----------

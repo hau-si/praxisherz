@@ -29,6 +29,12 @@ $b = $neu('fax', [DK_BRIEF_HEIM], '0305550177', 4000, ['art' => 'pflegeheim', 'a
 $c = $neu('scan', [DK_BRIEF_FACHARZT], 'scan-0012.pdf', 9000, ['art' => 'facharzt', 'absender' => 'Kardiologische Praxis Dr. Muster', 'kurz' => 'Kardiologie', 'datum' => '2026-12-05', 'betreff' => 'Echokardiographie - Ramipril erhöht auf 5mg 1-0-0',
     'zusammenfassung' => "Echokardiographie ohne relevanten Befund.\nEmpfehlung: Kontrolle in einem Jahr."], ['Musterfrau', 'Erika', '1955-08-12', '815']);
 Dokumente::anArzt($c, 'anna', 'Kontrolle schon einplanen?', $anna, $personen);
+// Carla fehlt heute: ihre Aufgaben bietet der Posteingang zum Übernehmen an
+$mitCarla = [...$personen, ['login' => 'carla', 'name' => 'Carla Muster', 'gruppen' => ['MFA'], 'admin' => false, 'rechte' => ['eingang'], 'farbe' => 4]];
+Dokumente::aufgabeNeu($b, 'Heim zurückrufen', 'carla', date('Y-m-d'), $anna, $mitCarla);
+Dokumente::aufgabeNeu($c, 'Medikationsplan ausdrucken', 'carla', '', $anna, $mitCarla);
+if (!is_dir("$ziel/austausch/dokumente_personal")) mkdir("$ziel/austausch/dokumente_personal", 0755, true);
+file_put_contents("$ziel/austausch/dokumente_personal/abwesend.json", json_encode(['format' => 1, 'von' => date('Y-m-d'), 'bis' => date('Y-m-d', time() + 30 * 86400), 'tage' => [date('Y-m-d') => ['carla']]]));
 $neu('scan', [DK_BRIEF_WERBUNG], 'scan-0013.pdf', 20000, ['art' => 'werbung', 'absender' => 'Musterversand Praxisbedarf', 'betreff' => 'Angebot', 'zusammenfassung' => 'Werbung für Untersuchungsliegen.']);
 
 // Anfrage eines Pflegeheims mit viel freiem Platz: dafür ist „Antworten“ gedacht (Vorschläge der KI liegen schon bereit, alles erfunden)
@@ -39,13 +45,15 @@ Dokumente::setzen($anfrage, ['kern' => (string)json_encode(Dokumente::kernPruefe
     'antworten' => (string)json_encode(['stand' => 'ok', 'job' => '', 'zeit' => time(), 'liste' => [['titel' => 'Medikation wie bisher', 'text' => 'Bitte Ramipril 5 mg 1-0-0 unverändert geben und den Blutdruck weiter täglich messen.'],
         ['titel' => 'Dosis ändern', 'text' => 'Bitte Ramipril ab morgen auf … mg erhöhen. Den Blutdruck bitte täglich messen und uns die Werte am … faxen.'], ['titel' => 'Hausbesuch', 'text' => 'Wir kommen am … zum Hausbesuch. Bitte bis dahin den Blutdruck morgens und abends messen.']]], JSON_UNESCAPED_UNICODE)]);
 
-// ---- Fax-Ausgang: Telefonbuch, Entwürfe, ein Fax unterwegs, ein Fehler, ein gesendetes (Nummern aus dem Bereich 030 123…) ----
-Faxen::kontaktSpeichern(0, ['name' => 'Labor Beispiel', 'nummer' => '030 1234570', 'notiz' => 'Probenversand', 'favorit' => '1', 'symbol' => 'labor']);
-Faxen::kontaktSpeichern(0, ['name' => 'Klinik Musterstadt, Aufnahme', 'nummer' => '030 1234571', 'favorit' => '1', 'symbol' => 'krankenhaus']);
-Faxen::kontaktSpeichern(0, ['name' => 'Apotheke am Markt', 'nummer' => '030 1234572', 'favorit' => '1', 'symbol' => 'apotheke']);
-Faxen::kontaktSpeichern(0, ['name' => 'Dr. med. Max Beispiel (Kardiologie)', 'nummer' => '030 1234573', 'notiz' => 'Befunde', 'symbol' => 'arztpraxis']);
-Faxen::kontaktSpeichern(0, ['name' => 'Seniorenheim Am Beispielpark', 'nummer' => '030 5550177', 'symbol' => 'pflegeheim']);
-Faxen::kontaktSpeichern(0, ['name' => 'Pflegedienst Muster', 'nummer' => '030 1234574', 'symbol' => 'pflegeheim']);
+// ---- Fax-Ausgang: Empfänger im Verzeichnis der Praxis, Entwürfe, ein Fax unterwegs, ein Fehler, ein gesendetes (Nummern aus dem Bereich 030 123…) ----
+dk_verzeichnis("$ziel/patienten", [
+    ['name' => 'Labor Beispiel', 'fax' => '030 1234570', 'telefon' => '030 1234575', 'notiz' => 'Probenversand', 'symbol' => 'labor'],
+    ['name' => 'Klinik Musterstadt, Aufnahme', 'fax' => '030 1234571', 'symbol' => 'krankenhaus'],
+    ['name' => 'Apotheke am Markt', 'fax' => '030 1234572', 'symbol' => 'apotheke'],
+    ['name' => 'Dr. med. Max Beispiel (Kardiologie)', 'fax' => '030 1234573', 'notiz' => 'Befunde', 'symbol' => 'arztpraxis'],
+    ['name' => 'Seniorenheim Am Beispielpark', 'fax' => '030 5550177', 'telefon' => '030 5550170', 'symbol' => 'pflegeheim'],
+    ['name' => 'Pflegedienst Muster', 'fax' => '030 1234574', 'symbol' => 'pflegedienst']]);
+foreach (['030 1234570', '030 1234571', '030 1234572'] as $n) Faxen::favoritSetzen($n, true);
 Faxen::druckerSpeichern([['name' => 'vFax'], ['name' => 'vFaxLabor', 'bezeichnung' => 'Labor Beispiel', 'nummer' => '030 1234570']]);
 $fx = static function (string $titel, array $zeilen, string $quelle, array $felder) : int {
     $id = Faxen::entwurf(dk_text_pdf([$zeilen]), $quelle, $titel, 'Anna Beispiel', [], false, $quelle === 'drucker' ? 'vFax' : '');

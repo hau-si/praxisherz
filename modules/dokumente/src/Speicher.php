@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 18;
+    public const VERSION = 19;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
     public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 'eintrag' => '1', 'kuerzel' => 'n',
@@ -232,6 +232,16 @@ final class Speicher {
         if ($v < 18) {
             // Zusammenfassung direkt änderbar: zus_ki = Text der KI vor der Änderung ('' = unverändert), zus_von = wer sie zuletzt geändert hat
             foreach (['zus_ki', 'zus_von'] as $s) $pdo->exec("ALTER TABLE dokumente ADD COLUMN $s TEXT NOT NULL DEFAULT ''");
+        }
+        if ($v < 19) {
+            // Übernahme für Personen, die heute fehlen (Uebernahme.php): nur Nummern, für „Rückgängig“; Aufräumen nach zwei Tagen
+            $pdo->exec("CREATE TABLE uebernahmen (id INTEGER PRIMARY KEY AUTOINCREMENT, wer TEXT NOT NULL, von TEXT NOT NULL, von_name TEXT NOT NULL DEFAULT '', zeit INTEGER NOT NULL, aufgaben TEXT NOT NULL DEFAULT '', vorlagen TEXT NOT NULL DEFAULT '')");
+            // Das eigene Fax-Telefonbuch gibt es nicht mehr: Empfänger stehen im Verzeichnis der Praxis. Was dort noch fehlt, wartet hier, bis es angekommen
+            // ist (Faxen::buchMelden); gemeldet = Zeit der letzten Meldung. Favoriten bleiben in fax_favoriten.
+            $pdo->exec("CREATE TABLE fax_melden (nummer TEXT PRIMARY KEY, name TEXT NOT NULL, notiz TEXT NOT NULL DEFAULT '', symbol TEXT NOT NULL DEFAULT '', telefon TEXT NOT NULL DEFAULT '', gemeldet INTEGER NOT NULL DEFAULT 0)");
+            $pdo->exec('INSERT OR IGNORE INTO fax_favoriten (nummer) SELECT nummer FROM fax_kontakte WHERE favorit = 1');
+            $pdo->exec('INSERT OR IGNORE INTO fax_melden (nummer, name, notiz, symbol, telefon) SELECT nummer, name, notiz, symbol, telefon FROM fax_kontakte');
+            $pdo->exec('DROP TABLE fax_kontakte');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

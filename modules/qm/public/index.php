@@ -37,7 +37,9 @@ function qm_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
     // Fehlertext nur mit Unterschrift der Sitzung anzeigen, damit fremde Links keine Meldungen in die Seite schreiben.
     $q = array_filter(['ok' => $ok, 'fehler' => $fehler, 's' => $fehler !== '' ? qm_zeichen($fehler) : '']);
     $ziel = preg_replace('/[?&](ok|fehler|s)=[^&]*/', '', $ziel) ?? $ziel;
-    header('Location: ' . $ziel . ($q ? (str_contains($ziel, '?') ? '&' : '?') . http_build_query($q) : ''), true, 303);
+    $ort = $ziel . ($q ? (str_contains($ziel, '?') ? '&' : '?') . http_build_query($q) : '');
+    $GLOBALS['qm_ort'] = $ort;   // für die Seitentests: PHP auf der Kommandozeile merkt sich keine Kopfzeilen
+    header('Location: ' . $ort, true, 303);
     exit;
 }
 
@@ -190,7 +192,9 @@ try {
                 case 'vidieren':
                     $darf($r['vidieren'] && $dok !== null);
                     Dokumente::vidieren($dokId, $wer, trim((string)($_POST['kuerzel'] ?? '')), null, !empty($_POST['erneut']), is_string($_POST['stand'] ?? null) ? $_POST['stand'] : '');
-                    qm_weiter($zuDok, 'vidiert');
+                    // Gleich das nächste Dokument, das auf Vidieren wartet (Entscheidung des Nutzers 21.12.2026)
+                    $naechstes = Dokumente::zuVidieren()[0]['id'] ?? 0;
+                    qm_weiter($naechstes ? $base . '/dokument/' . $naechstes . '?ansicht=entwurf&nach=' . $dokId : $zuDok, $naechstes ? 'vidiert-weiter' : 'vidiert');
                 case 'zurueckweisen':
                     $darf($r['vidieren'] && $dok !== null);
                     Dokumente::zurueckweisen($dokId, (string)($_POST['grund'] ?? ''), $wer);
@@ -208,7 +212,9 @@ try {
                 case 'gelesen':
                     $darf($dok !== null);
                     Dokumente::gelesen($dokId, (int)($_POST['version'] ?? 0), $wer);
-                    qm_weiter($zuDok, 'gelesen');
+                    // Gleich das nächste Dokument der eigenen Lesemappe
+                    $naechstes = Dokumente::lesemappe($wer['login'])[0]['id'] ?? 0;
+                    qm_weiter($naechstes ? $base . '/dokument/' . $naechstes . '?nach=' . $dokId : $zuDok, $naechstes ? 'gelesen-weiter' : 'gelesen');
                 case 'geprueft':
                     $darf($r['vidieren'] && $dok !== null);
                     Dokumente::geprueft($dokId, $wer);
@@ -276,7 +282,7 @@ try {
     header('Content-Type: text/html; charset=utf-8');
     $ok = is_string($_GET['ok'] ?? null) ? $_GET['ok'] : null;
     $fehler = is_string($_GET['fehler'] ?? null) && is_string($_GET['s'] ?? null) && hash_equals(qm_zeichen($_GET['fehler']), $_GET['s']) ? $_GET['fehler'] : null;
-    $meldung = Ansicht::meldung($ok, $fehler);
+    $meldung = $fehler === null && $dokId && in_array($ok, ['gelesen-weiter', 'vidiert-weiter'], true) ? Ansicht::weiter($ok, (int)($_GET['nach'] ?? 0)) : Ansicht::meldung($ok, $fehler);
     if ($konflikt !== null) {
         http_response_code(409);
         $dok = Dokumente::dokument($dokId);

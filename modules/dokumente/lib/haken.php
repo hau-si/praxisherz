@@ -32,7 +32,6 @@ try {
         $faxNeu = Faxen::ordnerHolen();
         $faxLos = Faxen::sofortSenden();
         $faxFertig = Faxen::abgleichen();
-        // Telefonbuch: eigene Einträge einmal ans Verzeichnis der Praxis melden (feste Nummern der Basis)
         // E-Mail-Anliegen: Anhänge, die im Telefon „In den Posteingang“ bekamen, übernehmen; liegen gebliebene nach 30 Tagen löschen
         $ausAnliegen = Anliegen::uebernahmen();
         if ($ausAnliegen) echo "Aus E-Mail-Anliegen übernommen: $ausAnliegen.\n";
@@ -48,8 +47,9 @@ try {
         // Postfächer der Basis: neue aufnehmen, entfernte vergessen; setzt die Marke für den Abruf
         Post::abgleichen();
         Akte::markeSetzen();            // Antworten, die noch in die Akte gehören (Dienst akte)
-        $buch = Faxen::buchUmziehen();
-        if ($buch) echo "Telefonbuch: $buch Einträge an das Verzeichnis gemeldet.\n";
+        // Gemerkte Empfänger ans Verzeichnis der Praxis melden, bis sie dort stehen
+        $buch = Faxen::buchMelden();
+        if ($buch) echo "Fax-Empfänger: $buch an das Verzeichnis gemeldet.\n";
         // E-Mails an Patienten: nach verschickter E-Mail das Passwort per SMS
         $mailFertig = Patientenpost::abgleichen(dk_modul());
         if ($mailFertig) echo "E-Mails an Patienten: $mailFertig fertig.\n";

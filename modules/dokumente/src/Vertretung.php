@@ -12,6 +12,8 @@ final class Vertretung {
     public static string $austausch = '/var/spool/praxisherz/austausch/dokumente_personal';
     /** Nur für Tests: fester Tag (JJJJ-MM-TT). */
     public static ?string $heute = null;
+    /** Anmeldenamen aller, die vidieren dürfen (setzt index.php); null = nicht geprüft. Eine Vertretung ohne Konto oder Recht zählt nicht – sonst sähe niemand die Vorlagen. @var list<string>|null */
+    public static ?array $aerzte = null;
     /** @var array<string,string>|null */
     private static ?array $weg = null;
 
@@ -47,7 +49,7 @@ final class Vertretung {
     /** Wer vertritt wen: Anmeldename → Anmeldename der Vertretung. @return array<string,string> */
     public static function plan(): array {
         $p = json_decode(Speicher::wert('vertretung', '{}'), true);
-        return array_filter(is_array($p) ? $p : [], fn($v, $k) => is_string($k) && is_string($v) && $v !== '' && $v !== $k, ARRAY_FILTER_USE_BOTH);
+        return array_filter(is_array($p) ? $p : [], fn($v, $k) => is_string($k) && is_string($v) && $v !== '' && $v !== $k && (self::$aerzte === null || in_array($v, self::$aerzte, true)), ARRAY_FILTER_USE_BOTH);
     }
 
     /** Formular der Einstellungen: v[<login>] = <login der Vertretung> oder leer. Beide müssen vidieren dürfen. */

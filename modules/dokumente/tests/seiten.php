@@ -33,7 +33,7 @@ function aufruf(string $dir, string $uri, string $wer, ?array $post = null, arra
         . ' require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . ';'
         . ' $GLOBALS["dk_test_modul"] = new PraxisherzModul("dokumente", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
         . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $env = ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_DOKUMENTE_TELEFON' => "$dir/austausch", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin'];
+    $env = ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_DOKUMENTE_TELEFON' => "$dir/austausch", 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_DOKUMENTE_PERSONAL' => "$dir/personal", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin'];
     $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
@@ -49,7 +49,7 @@ function aktion(string $dir, string $wer, array $felder): string { return aufruf
 /** Aufbereitung wie der Dienst (eigener Prozess, ohne Webserver). */
 function dienst(string $dir, string $haken): void {
     $p = proc_open([PHP_BINARY, dirname(__DIR__) . '/lib/haken.php', $haken], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null,
-        ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_DOKUMENTE_TELEFON' => "$dir/austausch", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin']);
+        ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_DOKUMENTE_TELEFON' => "$dir/austausch", 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_DOKUMENTE_PERSONAL' => "$dir/personal", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin']);
     fclose($pipes[0]); stream_get_contents($pipes[1]); $err = stream_get_contents($pipes[2]);
     check(proc_close($p) === 0, "Haken $haken: $err");
     // wie systemd: Die Marke startet den Dienst zum Aufbereiten (praxisherz-dokumente-aufbereiten.path), der sie zuerst entfernt.
@@ -268,35 +268,28 @@ $s = aufruf($dir, '/dokumente/ausgang?id=1', 'anna');
 check(str_contains($s, 'Befundanforderung') && str_contains($s, 'name="empf[0][name]"') && str_contains($s, 'name="empf[4][nummer]"') && str_contains($s, 'Fax senden') && str_contains($s, '/dokumente/ausgang/seite/1/2.png'), 'Entwurf mit Empfängerfeldern und Seitenbildern');
 check(str_starts_with(aufruf($dir, '/dokumente/ausgang/seite/1/1.png?v=1', 'anna'), "\x89PNG") && code(aufruf($dir, '/dokumente/ausgang/seite/1/9.png', 'anna')) === 404 && code(aufruf($dir, '/dokumente/ausgang/seite/7/1.png', 'anna')) === 404, 'Seitenbild des Faxes');
 check(str_starts_with(aufruf($dir, '/dokumente/ausgang/datei/1', 'anna'), '%PDF-') && code(aufruf($dir, '/dokumente/ausgang/bericht/1', 'anna')) === 404, 'Fax als PDF, noch kein Bericht');
-// Telefonbuch
-check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '0', 'name' => 'Labor Beispiel', 'nummer' => '030 9876543', 'favorit' => '1', 'symbol' => 'labor'])), 'bereich=buch&k=1&ok=kontakt'), 'Telefonbuch: Eintrag angelegt');
-check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '0', 'name' => 'Ohne Nummer', 'nummer' => ''])), 'fehler=') && str_contains(ort(aktion($dir, 'erika', ['aktion' => 'kontakt', 'id' => '0', 'name' => 'x', 'nummer' => '030 1234567'])), 'fehler='), 'Telefonbuch: Prüfung und Recht');
+// Verzeichnis: Einträge der Praxis mit Faxnummer, hier nur ansehen und als Favorit merken
+check(str_contains(aufruf($dir, '/dokumente/ausgang?bereich=buch', 'anna'), 'Noch keine Einträge mit Faxnummer'), 'Verzeichnis: leer');
+dk_verzeichnis("$dir/patienten", [['name' => 'Labor Beispiel', 'fax' => '030 9876543', 'symbol' => 'labor'], ['name' => 'Taxi Nur Telefon', 'telefon' => '030 1110000']]);
+check(ort(aktion($dir, 'anna', ['aktion' => 'kontakt-favorit', 'nummer' => '030 9876543', 'an' => '1'])) !== '' && str_contains(ort(aktion($dir, 'erika', ['aktion' => 'kontakt-favorit', 'nummer' => '030 9876543', 'an' => '0'])), 'fehler='), 'Favorit nur mit dem Recht Fax');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'name' => 'x', 'nummer' => '030 1234567'])), 'fehler='), 'eigene Einträge gibt es nicht mehr');
 $s = aufruf($dir, '/dokumente/ausgang?bereich=buch', 'anna');
-check(str_contains($s, 'name="symbol" value="labor" checked') && str_contains($s, '<span class="dk-ksym" title="Labor">'), 'Telefonbuch: Symbol gewählt und angezeigt');
-check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '1', 'name' => 'Labor Beispiel', 'nummer' => '030 9876543', 'favorit' => '1', 'symbol' => '<x>'])), 'ok=kontakt') && str_contains(aufruf($dir, '/dokumente/ausgang?bereich=buch&k=1', 'anna'), 'name="symbol" value="" checked'), 'Telefonbuch: fremdes Symbol verworfen');
-aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '1', 'name' => 'Labor Beispiel', 'nummer' => '030 9876543', 'favorit' => '1', 'symbol' => 'labor']);
-check(str_contains($s, 'Labor Beispiel') && str_contains($s, '0309876543') && str_contains($s, 'value="kontakt-loeschen"') && str_contains(aufruf($dir, '/dokumente/ausgang?bereich=buch&neu=1', 'anna'), 'Neuer Eintrag'), 'Telefonbuch: Seite');
+check(str_contains($s, 'Labor Beispiel') && str_contains($s, '0309876543') && str_contains($s, '<span class="dk-ksym" title="Labor">') && str_contains($s, 'Kein Favorit mehr') && str_contains($s, 'Im Verzeichnis ändern') && !str_contains($s, 'Taxi Nur Telefon'), 'Verzeichnis: nur Einträge mit Faxnummer');
 // „Absender anrufen“ (Wunsch des Nutzers 19.12.2026): nie die Faxnummer wählen, nur eine im Telefonbuch hinterlegte Telefonnummer.
 $mitTelefon = ['PRAXISHERZ_MENUE' => rawurlencode(json_encode(['apps' => ['/telefon/' => 'Telefon'], 'ids' => ['/telefon/' => 'telefon']]))];
 $dbAnruf = new PDO('sqlite:' . "$dir/daten/dokumente.db");
 $vorher = $dbAnruf->query('SELECT quelle, herkunft, absender FROM dokumente WHERE id = 1')->fetch(PDO::FETCH_ASSOC);
 $dbAnruf->prepare("UPDATE dokumente SET quelle = 'fax', herkunft = ?, absender = ? WHERE id = 1")->execute(['+49301112223', 'Praxis Dr. Muster']);
 $s = aufruf($dir, '/dokumente/?id=1', 'anna', null, $mitTelefon);
-check(!str_contains($s, 'waehlen=') && str_contains($s, 'Telefonnummer des Absenders hinterlegen') && str_contains($s, 'bereich=buch&amp;neu=1&amp;nummer=%2B49301112223&amp;name=Praxis+Dr.+Muster'), 'Fax ohne Eintrag: Faxnummer wird gewählt oder der Weg ins Telefonbuch fehlt');
-$s = aufruf($dir, '/dokumente/ausgang?bereich=buch&neu=1&nummer=%2B49301112223&name=Praxis+Dr.+Muster', 'anna');
-check(str_contains($s, 'value="Praxis Dr. Muster"') && str_contains($s, 'value="0301112223"') && str_contains($s, 'name="telefon"'), 'Telefonbuch: neuer Eintrag nicht vorbelegt');
-check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '0', 'name' => 'Praxis Dr. Muster', 'nummer' => '030 1112223', 'telefon' => '030 1112223'])), 'fehler='), 'Telefonnummer gleich Faxnummer angenommen');
-check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '0', 'name' => 'Praxis Dr. Muster', 'nummer' => '030 1112223', 'telefon' => 'abc'])), 'fehler='), 'ungültige Telefonnummer angenommen');
-check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '0', 'name' => 'Praxis Dr. Muster', 'nummer' => '030 1112223'])), 'ok=kontakt'), 'Eintrag ohne Telefonnummer');
+check(!str_contains($s, 'waehlen=') && str_contains($s, 'Telefonnummer des Absenders hinterlegen') && str_contains($s, '/verwaltung/patienten?art=fest&amp;neu=1&amp;name=Praxis+Dr.+Muster&amp;fax=0301112223'), 'Fax ohne Eintrag: Faxnummer wird gewählt oder der Weg ins Verzeichnis fehlt');
+dk_verzeichnis("$dir/patienten", [['name' => 'Praxis Dr. Muster', 'fax' => '030 1112223']]);
 $s = aufruf($dir, '/dokumente/?id=1', 'anna', null, $mitTelefon);
-check(!str_contains($s, 'waehlen=') && preg_match('#<li><a href="[^"]*bereich=buch&amp;k=\d+"#', $s) === 1, 'Fax mit Eintrag ohne Telefonnummer: kein Weg zum Eintrag');
-$kidAnruf = (int)$dbAnruf->query("SELECT id FROM fax_kontakte WHERE nummer = '49301112223'")->fetchColumn();
-check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => (string)$kidAnruf, 'name' => 'Praxis Dr. Muster', 'nummer' => '030 1112223', 'telefon' => '030 1112220'])), 'ok=kontakt'), 'Telefonnummer speichern');
+check(!str_contains($s, 'waehlen=') && preg_match('#<li><a href="/verwaltung/patienten\?art=fest&amp;id=\d+"#', $s) === 1, 'Fax mit Eintrag ohne Telefonnummer: kein Weg zum Eintrag');
+dk_verzeichnis("$dir/patienten", [['name' => 'Praxis Dr. Muster', 'fax' => '030 1112223', 'telefon' => '030 1112220']]);
 $s = aufruf($dir, '/dokumente/?id=1', 'anna', null, $mitTelefon);
 check(str_contains($s, 'data-dk-anrufen="0301112220"') && !str_contains($s, 'data-dk-anrufen="+49301112223"') && str_contains($s, 'name="an" value="') && !str_contains($s, 'Telefonnummer des Absenders hinterlegen'), 'Absender anrufen wählt nicht die hinterlegte Telefonnummer');
 check(!str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), 'data-dk-anrufen'), 'Absender anrufen ohne Modul Telefon');
 $dbAnruf->prepare('UPDATE dokumente SET quelle = ?, herkunft = ?, absender = ? WHERE id = 1')->execute([$vorher['quelle'], $vorher['herkunft'], $vorher['absender']]);
-$dbAnruf->prepare('DELETE FROM fax_kontakte WHERE id = ?')->execute([$kidAnruf]);
 $dbAnruf = null;
 $s = aufruf($dir, '/dokumente/ausgang?id=1', 'anna');
 check(str_contains($s, 'data-fx-wahl data-name="Labor Beispiel" data-nummer="0309876543"') && preg_match('/data-fx-wahl data-name="Labor Beispiel"[^>]*><span class="dk-ksym"/', $s) && str_contains($s, '<option value="Labor Beispiel"'), 'Favorit als Knopf mit Symbol, Telefonbuch als Vorschlag');
@@ -629,4 +622,26 @@ $s = aufruf($dir, "/dokumente/?id=$uk", 'anna');
 check(str_contains($s, 'class="dk-hin dk-unklar" role="alert"') && str_contains($s, 'Unklar, ob das Dokument in der Akte steht') && str_contains($s, 'Ob es ankam, ist unklar.') && str_contains($s, 'value="akte-steht"') && str_contains($s, 'data-frage="In T2med nachgesehen?"'), 'unklare Ablage');
 check(substr_count($s, 'Ob es ankam, ist unklar.') === 1, 'Grund steht nur einmal');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'akte-steht', 'id' => (string)$uk])), 'ok=') && !str_contains(aufruf($dir, "/dokumente/?id=$uk", 'anna'), 'dk-unklar'), 'nachgesehen: Hinweis weg');
+// „Kollegin fehlt“: Zeile in der Liste, übernehmen, rückgängig, Morgenübersicht
+mkdir("$dir/personal", 0700);
+file_put_contents("$dir/personal/abwesend.json", json_encode(['format' => 1, 'von' => date('Y-m-d'), 'bis' => date('Y-m-d'), 'tage' => [date('Y-m-d') => ['carla']]]));
+$fk = $anlegen('scan', '', 'fuenf', ", status = 'arzt', arzt = 'carla', arzt_name = 'Dr. Carla Muster'");
+$db->exec("INSERT INTO aufgaben (dokument, text, fuer, fuer_name, faellig, erstellt, von) VALUES ($fk, 'Nachfragen', 'carla', 'Dr. Carla Muster', '', 1, 'Anna Muster')");
+$s = aufruf($dir, '/dokumente/', 'anna');
+check(str_contains($s, 'id="uebernehmen-carla"') && str_contains($s, '<strong>Dr. Carla Muster</strong> fehlt heute: 1 Aufgabe') && str_contains($s, '1 Vorlage bei den anderen Ärzten') && str_contains($s, 'Ich übernehme'), 'Posteingang: Zeile der Fehlenden');
+check(!preg_match('/krank|urlaub/i', strip_tags((string)strstr((string)strstr($s, 'id="uebernehmen-carla"'), '</div>', true))), 'nie mit Grund');
+check(str_contains(aufruf($dir, '/dokumente/vidieren', 'erika'), 'fehlt heute: 1 Aufgabe und 1 Vorlage'), 'Ärztin ohne Posteingang: Zeile unter „Zu vidieren“');
+$h = $jsonAus(aufruf($dir, '/dokumente/hinweise?team=1', 'anna'));
+check(($h['uebernehmen'] ?? null) === [['login' => 'carla', 'text' => '1 Dokument-Aufgabe', 'zahl' => 1, 'link' => '/dokumente/#uebernehmen-carla']] && !isset($jsonAus(aufruf($dir, '/dokumente/hinweise', 'anna'))['uebernehmen'])
+    && !isset($jsonAus(aufruf($dir, '/dokumente/hinweise?team=1', 'fred'))['uebernehmen']), 'Morgenübersicht: ' . json_encode($h['uebernehmen'] ?? null));
+check(str_contains(ort(aktion($dir, 'fred', ['aktion' => 'uebernehmen', 'von' => 'carla'])), 'fehler='), 'wer nur faxt, übernimmt nichts');
+check(ort(aktion($dir, 'anna', ['aktion' => 'uebernehmen', 'von' => 'carla'])) === '/dokumente/', 'übernommen');
+$s = aufruf($dir, '/dokumente/', 'anna');
+check(str_contains($s, 'Von <strong>Dr. Carla Muster</strong> übernommen: 1 Aufgabe') && preg_match('/value="uebernehmen-zurueck"><input type="hidden" name="id" value="(\d+)"/', $s, $um) === 1 && !str_contains($s, 'Ich übernehme'), 'Bestätigung mit Rückgängig');
+check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'uebernehmen-zurueck', 'id' => $um[1] ?? '0'])), 'fehler=') && str_contains(ort(aktion($dir, 'anna', ['aktion' => 'uebernehmen-zurueck', 'id' => $um[1] ?? '0'])), 'ok=uebernahme-zurueck'), 'rückgängig nur für einen selbst');
+check(str_contains(aufruf($dir, '/dokumente/', 'anna'), 'Ich übernehme'), 'danach wieder zu übernehmen');
+aktion($dir, 'anna', ['aktion' => 'uebernehmen', 'von' => 'carla']);
+$db->exec("UPDATE aufgaben SET erledigt = 1 WHERE text = 'Nachfragen'");
+$um = $db->query('SELECT MAX(id) FROM uebernahmen')->fetchColumn();
+check(str_contains(urldecode(ort(aktion($dir, 'anna', ['aktion' => 'uebernehmen-zurueck', 'id' => (string)$um]))), 'nichts mehr offen'), 'alles schon erledigt: kein „Rückgängig gemacht“');
 echo "dokumente: Seiten ok\n";
