@@ -215,10 +215,12 @@ final class Speicher {
             // Fax zum Dokument („Antworten“, „Senden“; 21.12.2026). dokument: Nummer im Posteingang (0 = keins); danach: '' | erledigt (nach der Übertragung);
             // antwort (JSON): Text, Seite und Lage, damit sie sich nach einem Fehler ändern lässt; akte: '' | text | fax | beides;
             // akte_stand: '' | wartet (Fax unterwegs) | offen (Dienst schreibt) | laeuft | fertig | hand (Knopf am Dokument); akte_platz (JSON): PC für GDT;
+            // ohne (von Hand entschieden: nicht in die Akte); gemeldet: 0 = Ergebnis steht noch nicht am Dokument, 2 = nur „danach erledigt“ fehlt noch, 1 = fertig;
             // akte_dok/akte_ein: schon geschrieben (nie doppelt); schluessel: je geöffnetem Formular einmal (Doppelklick sendet nicht zweimal).
             $pdo->exec('ALTER TABLE faxe ADD COLUMN dokument INTEGER NOT NULL DEFAULT 0');
             foreach (['danach', 'antwort', 'akte', 'akte_stand', 'akte_platz', 'akte_fehler', 'schluessel'] as $s) $pdo->exec("ALTER TABLE faxe ADD COLUMN $s TEXT NOT NULL DEFAULT ''");
             foreach (['akte_zeit', 'akte_dok', 'akte_ein'] as $s) $pdo->exec("ALTER TABLE faxe ADD COLUMN $s INTEGER NOT NULL DEFAULT 0");
+            $pdo->exec('ALTER TABLE faxe ADD COLUMN gemeldet INTEGER NOT NULL DEFAULT 1');
             $pdo->exec('CREATE INDEX faxe_dokument ON faxe (dokument)');
             $pdo->exec("CREATE UNIQUE INDEX faxe_schluessel ON faxe (schluessel) WHERE schluessel != ''");
             // fax_stand: '' | wartet | gesendet | fehler (Faxe zu diesem Dokument); antworten (JSON): Vorschläge der KI für eine Antwort

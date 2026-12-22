@@ -8,7 +8,15 @@ namespace PraxisherzDokumente;
  */
 final class AntwortAnsicht extends Ansicht {
     public const MELDUNGEN = ['antwort-gesendet' => 'Die Antwort ist unterwegs. Das Ergebnis steht hier am Dokument, sobald sie angekommen ist.', 'dok-gesendet' => 'Das Fax ist unterwegs. Das Ergebnis steht hier am Dokument, sobald es angekommen ist.',
-        'dok-fax-erneut' => 'Das Fax wird noch einmal gesendet.', 'dok-fax-weg' => 'Die Meldung ist weg.', 'antwort-akte' => 'Die Antwort liegt in der T2med-Akte.', 'bausteine' => 'Textbausteine gespeichert.'];
+        'dok-fax-erneut' => 'Das Fax wird noch einmal gesendet.', 'dok-fax-weg' => 'Die Meldung ist weg.', 'antwort-akte' => 'Die Antwort liegt in der T2med-Akte.', 'antwort-ohne' => 'Die Antwort wird nicht in die Akte geschrieben.', 'bausteine' => 'Textbausteine gespeichert.'];
+
+    /** „Danach erledigt“: nur anbieten, wenn das Dokument danach wirklich erledigt wird; sonst steht der Grund da. $gesehen = Antwort einer Ärztin, eines Arztes. */
+    private static function erledigtHaken(array $d, bool $an, bool $gesehen = false): string {
+        if ($gesehen) $d['dringend'] = 0;
+        $grund = Faxen::bleibtOffen($d);
+        if ($grund !== '') return '<p class="dk-klein">Das Dokument bleibt danach offen: ' . dk_h($grund) . '.</p>';
+        return '<label class="dk-haken"><input type="checkbox" name="erledigt" value="1"' . ($an ? ' checked' : '') . '> Danach erledigt</label>';
+    }
 
     /** Darf die angemeldete Person auf dieses Fax antworten? Was beim Arzt liegt, beantwortet nur, wer es dort ansehen darf. */
     public static function darfAntworten(array $d): bool {
@@ -56,10 +64,10 @@ final class AntwortAnsicht extends Ansicht {
             $innen = self::form('dok-senden', $id, '<input type="hidden" name="schluessel" value="' . Faxen::neuerSchluessel() . '"><p class="dk-klein">Das Dokument wird sofort gefaxt' . ((int)$d['seiten'] > 0 ? ' (' . (int)$d['seiten'] . ((int)$d['seiten'] === 1 ? ' Seite' : ' Seiten') . ')' : '') . ':</p>'
                 . self::empfaenger($e, $d['quelle'] === 'fax' ? 'Der Absender hat keine Nummer übermittelt. Bitte den Empfänger wählen.' : 'Bitte den Empfänger wählen oder die Faxnummer eintragen.')
                 . ($chips !== '' ? '<div class="vg-chips" aria-label="Favoriten">' . $chips . '</div>' : '')
-                . (self::$r['eingang'] && in_array($d['status'], ['offen', 'vidiert'], true) ? '<label class="dk-haken"><input type="checkbox" name="erledigt" value="1"> Danach erledigt</label>' : '')
+                . (self::$r['eingang'] && in_array($d['status'], ['offen', 'vidiert'], true) ? self::erledigtHaken($d, false) : '')
                 . '<button class="button primary mit-icon">' . self::ico('senden') . 'Jetzt faxen</button>', '', 'data-dk-senden');
         }
-        return '<details class="dk-akt rechts" data-dk-sendefeld><summary class="dk-aktknopf">' . self::ico('senden') . 'Senden</summary><div class="dk-aktfeld">' . $innen . '</div></details>';
+        return '<details class="dk-akt rechts" data-dk-sendefeld><summary class="dk-aktknopf" title="Dieses Dokument faxen" aria-label="Senden">' . self::ico('senden') . '<span class="dk-aktwort">Senden</span></summary><div class="dk-aktfeld">' . $innen . '</div></details>';
     }
 
     /** Marke in der Liste. */
@@ -76,7 +84,7 @@ final class AntwortAnsicht extends Ansicht {
             $was = $antwort ? 'Ihre Antwort' : 'Das Fax';
             $wer = dk_h($f['name']) . ' (' . dk_h(Faxen::anzeige((string)$f['nummer'])) . ')';
             $fid = '<input type="hidden" name="fax" value="' . (int)$f['id'] . '">';
-            if ($f['status'] === 'wartet') $o .= '<p class="dk-faxweg">' . self::ico('senden') . '<span>' . $was . ' an ' . $wer . ' ist unterwegs.' . ($f['danach'] === 'erledigt' ? ' Danach wird das Dokument erledigt.' : '') . '</span></p>';
+            if ($f['status'] === 'wartet') $o .= '<p class="dk-faxweg">' . self::ico('senden') . '<span>' . $was . ' an ' . $wer . ' ist unterwegs.' . ($f['danach'] !== 'erledigt' ? '' : (($bleibt = Faxen::bleibtOffen($d)) === '' ? ' Danach wird das Dokument erledigt.' : ' Das Dokument bleibt danach offen: ' . dk_h($bleibt) . '.')) . '</span></p>';
             elseif (in_array($f['status'], ['fehler', 'abgebrochen'], true)) {
                 $o .= '<div class="dk-faxfehler" role="alert"><strong>' . self::ico('warnung') . ($f['status'] === 'fehler' ? ($antwort ? 'Antwort nicht angekommen' : 'Fax nicht angekommen') : ($antwort ? 'Antwort abgebrochen' : 'Fax abgebrochen')) . '</strong><p>' . $was . ' an ' . $wer
                     . ($f['status'] === 'fehler' ? ': ' . dk_h(Faxen::GRUND[$f['grund']] ?? 'Unbekannter Fehler') : ' wurde abgebrochen') . '.</p>';
@@ -89,7 +97,8 @@ final class AntwortAnsicht extends Ansicht {
                 $passt = $d['p_stand'] === 'gefunden' ? Wissen::patientPasst($d) : '';
                 $o .= '<div class="dk-pruefen" role="alert"><strong>' . self::ico('warnung') . 'Antwort angekommen, aber noch nicht in der Akte</strong><p>' . dk_h($f['akte_fehler']) . '</p>'
                     . (self::$r['eingang'] || self::$r['vidieren'] ? self::form('antwort-akte', $id, $fid . ($passt !== '' ? '<label class="dk-haken"><input type="checkbox" name="trotzdem" value="1" required> Der Patient stimmt – ich habe das Dokument geprüft</label>' : '')
-                        . '<button class="button primary mit-icon"' . ($f['akte_fehler'] === Akte::UNKLAR ? ' data-frage="In T2med nachgesehen?"' : '') . '>' . self::ico('ordner') . 'Antwort in die Akte</button>') : '') . '</div>';
+                        . '<button class="button primary mit-icon"' . ($f['akte_fehler'] === Akte::UNKLAR ? ' data-frage="In T2med nachgesehen?"' : '') . '>' . self::ico('ordner') . 'Antwort in die Akte</button>')
+                        . self::form('antwort-ohne', $id, $fid . '<button class="dk-link"' . ($f['akte_fehler'] === Akte::UNKLAR ? '' : ' data-frage="Wirklich nicht in die Akte?"') . '>' . ($f['akte_fehler'] === Akte::UNKLAR ? 'Steht schon in der Akte' : 'Nicht in die Akte') . '</button>', 'inline') : '') . '</div>';
             }
         }
         return $o;
@@ -118,16 +127,18 @@ final class AntwortAnsicht extends Ansicht {
         $chips = '';
         foreach (Textbausteine::liste() as $b) $chips .= '<button type="button" class="vg-chip" data-dk-af-text="' . dk_h($b['text']) . '" title="' . dk_h($b['text']) . '">' . dk_h($b['titel']) . '</button>';
         $o .= '</div><form class="dk-rechts dk-af-karte" data-dk-af-form novalidate>';
-        $o .= '<section class="dk-af-schreiben"><h3>' . self::ico('bearbeiten') . 'Antworten</h3><div data-dk-af-handfeld></div>'
+        // Am Handy steht das Fax erst unter dem Textfeld: dort die Frage in Kürze darüber
+        $o .= '<section class="dk-af-schreiben"><h3>' . self::ico('bearbeiten') . 'Antworten</h3>' . (trim((string)$d['zusammenfassung']) !== '' ? '<p class="dk-af-zus">' . nl2br(dk_h((string)$d['zusammenfassung'])) . '</p>' : '') . '<div data-dk-af-handfeld></div>'
             . '<p class="dk-klein" data-dk-af-hinweis>Das Feld liegt im größten leeren Bereich. Text tippen oder einen Baustein wählen:</p><div class="vg-chips" aria-label="Textbausteine">' . $chips . '</div>' . self::ki($d, $k) . '</section>';
         $o .= '<fieldset class="dk-af-wahl"><legend>Wohin schreiben</legend><div class="vg-chips"><label class="dk-chipwahl"><input type="radio" name="wo" value="fax" checked> Auf das Fax</label><label class="dk-chipwahl"><input type="radio" name="wo" value="eigen"> Eigene Seite davor</label></div>'
             . '<label class="dk-haken" data-dk-af-nur' . ($n > 1 ? '' : ' hidden') . '><input type="checkbox" name="nur" value="1"> <span data-dk-af-nurtext>Nur die beantwortete Seite senden</span></label></fieldset>';
         $o .= self::akteWahl($d, $k, $alt);
         $e = Antwort::absender($d);
         if ($alt !== null && $f !== null) $e = ['name' => (string)$f['name'], 'nummer' => (string)$f['nummer']];
-        $erledigt = self::$r['eingang'];
+        $haken = self::$r['eingang'] ? self::erledigtHaken($d, $alt === null || !empty($alt['erledigt']), self::vidierbar($d)) : '';
+        $erledigt = str_contains($haken, ' checked');
         $o .= '<section class="dk-af-ab"><h3>Zurückfaxen an</h3>' . self::empfaenger($e, 'Der Absender hat keine Nummer übermittelt. Bitte den Empfänger wählen.')
-            . ($erledigt ? '<label class="dk-haken"><input type="checkbox" name="erledigt" value="1"' . ($alt === null || !empty($alt['erledigt']) ? ' checked' : '') . '> Danach erledigt</label>' : '')
+            . $haken
             . '<p class="error" role="alert" data-dk-af-fehler hidden></p>'
             . '<button class="button primary mit-icon" data-dk-af-senden>' . self::ico('senden') . '<span data-dk-af-sendetext>' . ($erledigt ? 'Zurückfaxen und erledigt' : 'Zurückfaxen') . '</span></button></section>';
         return $o . '</form></div></section>';

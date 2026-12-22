@@ -298,7 +298,7 @@ try {
             'vidieren' => 'vidieren',
             'aufgabe-erledigt' => '',
             'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'antwort-bausteine', 'post-speichern', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung', 'mail-einst', 'mail-regel', 'mail-regel-weg' => 'admin',
-            'antwort-akte' => $r['eingang'] ? 'eingang' : 'vidieren',
+            'antwort-akte', 'antwort-ohne' => $r['eingang'] ? 'eingang' : 'vidieren',
             'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt', 'kontakt-favorit', 'kontakt-loeschen', 'kim-senden', 'kim-nochmal', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-nochmal', 'pp-einwilligung' => 'fax',
             default => 'eingang',
         };
@@ -483,11 +483,14 @@ try {
                     Dokumente::vermerken($id, $wer['name'], 'Fax erneut gesendet');
                     dk_weiter($zurueck, 'dok-fax-erneut');
                 case 'dok-fax-weg':
-                    Faxen::loeschen($meinFax());
+                    Faxen::loeschen($meinFax(), true);
                     dk_weiter($zurueck, 'dok-fax-weg');
                 case 'antwort-akte':
                     Akte::antwortAblegen($k, $meinFax(), $wer['name'], Akte::gdt($k) ? Akte::gdtPlatz($k) : null, null, !empty($_POST['trotzdem']));
                     dk_weiter($zurueck, 'antwort-akte');
+                case 'antwort-ohne':
+                    Akte::antwortOhne($meinFax(), $wer['name']);
+                    dk_weiter($zurueck, 'antwort-ohne');
                 case 'antwort-bausteine':
                     Textbausteine::speichern(is_array($_POST['b'] ?? null) ? $_POST['b'] : [], !empty($_POST['vorgabe']));
                     dk_weiter($base . '/einstellungen#antworten', 'bausteine');

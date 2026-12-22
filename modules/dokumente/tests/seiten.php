@@ -128,7 +128,7 @@ check(str_contains($s, 'data-dk-lesekopf') && str_contains($s, 'data-dk-gesehen'
 check(str_contains($s, 'class="dk-gesehen"') && str_contains($s, 'data-dk-notiz="Termin vereinbaren"') && str_contains($s, 'Als PDF herunterladen') && !str_contains($s, 'value="aufgabe"') && !str_contains($s, 'data-dk-titel=') && !str_contains($s, 'data-dk-pkauf') && str_contains($s, 'class="dk-pk"><section class="patient-karte'), 'Ärztin: Patient oben, Zeile „Gesehen“ mit Vermerken, keine Aktionen der Anmeldung');
 $sa = aufruf($dir, '/dokumente/?id=1', 'anna');
 check(str_contains($sa, 'class="dk-pk"><section class="patient-karte') && str_contains($sa, 'data-dk-pkauf') && str_contains($sa, 'data-dk-pkform') && strpos($sa, 'data-dk-aktionen') < strpos($sa, 'class="dk-seiten') && strpos($sa, 'data-dk-aktionen') > strpos($sa, 'dk-dokkopf')
-    && substr_count($sa, '<details class="dk-akt') === 4 && str_contains($sa, 'data-dk-sendefeld') && preg_match('#dk-akt rechts"><summary class="dk-aktknopf">.*?Aufgabe</summary>.*?dk-mehr"><summary class="dk-aktknopf">.*?Mehr</summary>.*Später wieder zeigen.*An den Patienten schicken.*Als PDF herunterladen.*In den Papierkorb#s', $sa) === 1 && !str_contains($sa, '<h3>Weiter</h3>') && !str_contains($sa, '<h3>Patient <span') && str_contains($sa, 'dk-fold dk-verlauf') && str_contains($sa, 'class="dk-foldinfo"'), 'Anmeldung: Patient oben, Aktionen über dem Seitenbild, rechts Ausklappzeilen');
+    && substr_count($sa, '<details class="dk-akt') === 4 && str_contains($sa, 'data-dk-sendefeld') && preg_match('#dk-akt rechts"><summary class="dk-aktknopf" title="Aufgabe" aria-label="Aufgabe">.*?Aufgabe</span></summary>.*?dk-mehr"><summary class="dk-aktknopf">.*?Mehr</summary>.*Später wieder zeigen.*An den Patienten schicken.*Als PDF herunterladen.*In den Papierkorb#s', $sa) === 1 && !str_contains($sa, '<h3>Weiter</h3>') && !str_contains($sa, '<h3>Patient <span') && str_contains($sa, 'dk-fold dk-verlauf') && str_contains($sa, 'class="dk-foldinfo"'), 'Anmeldung: Patient oben, Aktionen über dem Seitenbild, rechts Ausklappzeilen');
 check(str_contains($sa, 'data-dk-psuche') && str_contains($sa, 'data-dk-psuche-feld value="Mustermann Max"') && str_contains($sa, 'data-dk-phandfelder') && str_contains($sa, 'name="quelle" value=""'), 'Patient: Suchfeld für das Telefonbuch, Felder von Hand dahinter');
 check(preg_match('/name="datum" value="2026-12-08" type="date"/', $sa) === 1, 'Datum des Dokuments als Datumsfeld (Tasten h, g, m, + und −)');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'patient', 'id' => '1', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970', 'nummer' => '4711', 'quelle' => 'telefonbuch'])), 'ok=')
@@ -546,7 +546,7 @@ $vorher = count(glob("$dir/austausch/queue/*") ?: []);
 $ein['text'] = 'Grüße, bitte wie bisher.';
 check($jsonAus($s = $sende($ein)) === ['ok' => true] && $jsonAus($sende($ein)) === ['ok' => true] && count(glob("$dir/austausch/queue/*") ?: []) === $vorher + 1, 'gesendet, der zweite Klick sendet nicht: ' . $s);
 $s = aufruf($dir, "/dokumente/?id=$fx", 'anna');
-check(str_contains($s, 'Fax unterwegs</span>') && str_contains($s, 'dk-faxweg') && !str_contains($s, 'data-dk-antworten'), 'Marke „Fax unterwegs“');
+check(str_contains($s, 'Fax unterwegs</span>') && str_contains($s, 'dk-faxweg') && str_contains($s, 'Danach wird das Dokument erledigt.') && !str_contains($s, 'data-dk-antworten'), 'Marke „Fax unterwegs“');
 $db->exec("UPDATE faxe SET status = 'fehler', grund = 'BUSY' WHERE dokument = $fx");
 $db->exec("UPDATE dokumente SET fax_stand = 'fehler' WHERE id = $fx");
 $s = aufruf($dir, "/dokumente/?id=$fx", 'anna');
@@ -554,6 +554,19 @@ check(str_contains($s, 'Antwort nicht angekommen') && str_contains($s, 'besetzt'
 $fid = (int)$db->query("SELECT id FROM faxe WHERE dokument = $fx")->fetchColumn();
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'dok-fax-erneut', 'id' => '1', 'fax' => (string)$fid])), 'fehler=') && str_contains(ort(aktion($dir, 'anna', ['aktion' => 'dok-fax-weg', 'id' => (string)$fx, 'fax' => (string)$fid])), 'ok=dok-fax-weg'), 'nur Faxe dieses Dokuments; verwerfen');
 check((string)$db->query("SELECT fax_stand FROM dokumente WHERE id = $fx")->fetchColumn() === '', 'verworfen: Marke weg');
+// Dringend und noch nicht gesehen: Die Anmeldung bekommt „Danach erledigt“ nicht angeboten, der Grund steht da
+$db->exec("UPDATE dokumente SET dringend = 1, zusammenfassung = 'Das Heim fragt nach der Medikation.' WHERE id = $fx");
+$s = aufruf($dir, "/dokumente/?id=$fx&antwort=1", 'anna');
+check(!str_contains($s, 'name="erledigt"') && str_contains($s, 'bleibt danach offen: es ist dringend und noch nicht ärztlich gesehen') && !str_contains($s, 'Zurückfaxen und erledigt') && str_contains($s, 'class="dk-af-zus">Das Heim fragt'), 'dringend: nicht nebenbei erledigt');
+$db->exec("UPDATE dokumente SET dringend = 0 WHERE id = $fx");
+// Angekommene Antwort, die noch in die Akte gehört: Kasten mit beiden Wegen, Löschen im Ausgang geht nicht
+$db->exec("INSERT INTO faxe (status, datei, titel, erstellt, geaendert, quelle, name, nummer, fertig, dokument, antwort, akte, akte_stand, akte_fehler) VALUES ('gesendet', 'x.pdf', 'Antwort', 1, 1, 'dokument', 'Heim', '49305550177', 1, $fx, '{\"text\":\"Ja\"}', 'text', 'hand', 'Nicht erreichbar')");
+$hf = (int)$db->query('SELECT MAX(id) FROM faxe')->fetchColumn();
+$s = aufruf($dir, "/dokumente/?id=$fx", 'anna');
+check(str_contains($s, 'Antwort in die Akte</button>') && str_contains($s, 'Nicht in die Akte</button>') && str_contains(ort(aktion($dir, 'anna', ['aktion' => 'fax-loeschen', 'id' => (string)$hf])), 'fehler=') && str_contains(ort(aktion($dir, 'anna', ['aktion' => 'dok-fax-weg', 'id' => (string)$fx, 'fax' => (string)$hf])), 'fehler='), 'noch nicht in der Akte: nicht löschbar');
+check(str_contains(aufruf($dir, "/dokumente/ausgang?bereich=gesendet&id=$hf", 'anna'), 'noch nicht in der Akte') && str_contains(ort(aktion($dir, 'fred', ['aktion' => 'antwort-ohne', 'id' => (string)$fx, 'fax' => (string)$hf])), 'fehler=')
+    && str_contains(ort(aktion($dir, 'anna', ['aktion' => 'antwort-ohne', 'id' => (string)$fx, 'fax' => (string)$hf])), 'ok=antwort-ohne') && str_contains(ort(aktion($dir, 'anna', ['aktion' => 'fax-loeschen', 'id' => (string)$hf])), 'ok=fax-weg'), 'von Hand entschieden, danach löschbar');
+check(str_contains(aufruf($dir, "/dokumente/?id=$fx&ok=dok-gesendet", 'anna'), '<div class="notice" role="status">Das Fax ist unterwegs'), 'Meldung bleibt oben');
 // Senden am Dokument
 $sk = bin2hex(random_bytes(16));
 $felder = ['aktion' => 'dok-senden', 'id' => (string)$fx, 'schluessel' => $sk, 'name' => 'Labor Beispiel', 'nummer' => '030 9876543'];

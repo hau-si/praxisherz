@@ -514,7 +514,10 @@ input.dk-titelfeld { width: 100%; box-sizing: border-box; margin: 0; font: inher
 .dk-af-kopfbild { position: absolute; inset: 0; width: 100%; height: 100%; }
 .dk-seite[hidden] { display: none; }
 .dk-af-karte { display: flex; flex-direction: column; margin: 0; }
-.dk-innen > .dk-af-karte { gap: 16px; }
+.dk-innen > .dk-af-karte { gap: 16px; align-self: stretch; position: static; max-height: none; overflow: visible; }
+.dk-dok.dk-antwort { overflow: visible; }          /* sonst haftet die Zeile zum Senden nicht am Fensterrand */
+.dk-af-zus { display: none; }
+.dk-af-deckt { outline-color: #993d2b; outline-style: dashed; }
 .dk-af-karte h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 16px; }
 .dk-af-karte section > .dk-klein { margin: 0 0 8px; }
 .dk-af-karte .vg-chips .vg-chip { text-align: left; }
@@ -527,7 +530,8 @@ input.dk-titelfeld { width: 100%; box-sizing: border-box; margin: 0; font: inher
 .dk-af-wahl legend { padding: 0; margin: 0 0 6px; font-size: 14px; font-weight: 700; }
 .dk-af-wahl .dk-klein, .dk-af-wahl .dk-grund { margin: 6px 0 0; }
 .dk-af-wahl .dk-haken { margin-top: 8px; }
-.dk-af-ab { display: flex; flex-direction: column; gap: 8px; align-items: stretch; padding-top: 12px; border-top: 1px solid #dce5e2; }
+/* Empfänger und „Zurückfaxen“ bleiben am unteren Rand des Fensters sichtbar */
+.dk-af-ab { display: flex; flex-direction: column; gap: 8px; align-items: stretch; padding: 12px 0; border-top: 1px solid #dce5e2; margin-top: auto; position: sticky; bottom: 0; z-index: 2; background: #ffffff; }
 .dk-af-ab .error { margin: 0; }
 .dk-af-ab .button.primary { justify-content: center; min-height: 44px; }
 .dk-chipwahl { display: inline-flex; align-items: center; min-height: 28px; box-sizing: border-box; margin: 0; padding: 4px 12px; border-radius: 999px; background: #eef4f1; color: #315f53; font-size: 13px; font-weight: 700; cursor: pointer; position: relative; }
@@ -574,10 +578,17 @@ input.dk-titelfeld { width: 100%; box-sizing: border-box; margin: 0; font: inher
 @media (min-width: 761px) and (max-width: 1400px) { .dk .start-tools { gap: 6px; } .dk .start-tools .button { padding-left: 11px; padding-right: 11px; gap: 6px; } .dk .start-tools .zaehler { margin-left: 0; } }
 @media (max-width: 760px) {
   .dk-antwort .dk-innen { display: flex; flex-direction: column; }
+  /* Schreiben, dann das Fax mit dem Ergebnis, erst danach Akte, Empfänger und Senden */
   .dk-antwort .dk-innen > .dk-seiten { order: 1; width: 100%; }
-  .dk-antwort .dk-innen > .dk-af-karte { display: flex; order: 0; width: 100%; max-height: none; overflow: visible; position: static; }
+  .dk-antwort .dk-innen > .dk-af-karte { display: contents; }
+  .dk-antwort .dk-af-karte > * { order: 2; width: 100%; box-sizing: border-box; }
+  .dk-antwort .dk-af-karte > .dk-af-schreiben { order: 0; }
+  .dk-af-zus { display: block; margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: #fbfcfb; border: 1px solid #dce5e2; }
+  .dk-af-ab { position: static; }
   .dk-af-text { width: 100%; box-sizing: border-box; font-size: 16px; margin: 0 0 8px; }
   .dk-chipwahl { min-height: 40px; padding: 8px 14px; }
   .dk-bausteine li { grid-template-columns: minmax(0, 1fr); }
   .dk-lk-vermerk > .dk-aktfeld { position: fixed; left: 16px; right: 16px; top: auto; bottom: 76px; width: auto; }
 }
+/* Knopfzeile am Dokument in einer Zeile: ist die Karte schmal, tragen „Senden“ und „Aufgabe“ nur ihr Symbol (Titel beim Überfahren) */
+@container (max-width: 860px) { .dk-aktende > .dk-akt:not(.dk-mehr) > .dk-aktknopf > .dk-aktwort { display: none; } }

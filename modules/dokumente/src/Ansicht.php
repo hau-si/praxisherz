@@ -57,7 +57,10 @@ class Ansicht {
     public static function meldung(?string $ok, ?string $fehler): string {
         if ($fehler !== null && $fehler !== '') return '<p class="error" role="alert">' . dk_h($fehler) . '</p>';
         $text = $ok !== null ? (self::MELDUNGEN[$ok] ?? FaxAnsicht::MELDUNGEN[$ok] ?? PostAnsicht::MELDUNGEN[$ok] ?? MailAnsicht::MELDUNGEN[$ok] ?? AntwortAnsicht::MELDUNGEN[$ok] ?? null) : null;
-        return $text !== null ? '<p class="notice" role="status">' . dk_h($text) . '</p>' : '';
+        if ($text === null) return '';
+        // Rund ums Faxen steht das Ergebnis schon am Dokument: Die Meldung bleibt oben (core.js rückt nur p.notice zum Knopf und springt dorthin)
+        if (isset(AntwortAnsicht::MELDUNGEN[$ok]) && $ok !== 'bausteine') return '<div class="notice" role="status">' . dk_h($text) . '</div>';
+        return '<p class="notice" role="status">' . dk_h($text) . '</p>';
     }
 
     protected static function darf(string $recht): bool {
@@ -545,7 +548,7 @@ class Ansicht {
         $aktiv = in_array($status, ['offen', 'vidiert'], true);
         $ohnePatient = $istMail && Dokumente::patientName($d) === '' && in_array(Mailarchiv::mail($d)['art'], MailAnsicht::OHNE_PATIENT, true);
         $auf = static fn(string $symbol, string $titel, string $innen, string $klasse = ''): string =>
-            '<details class="dk-akt' . $klasse . '"><summary class="dk-aktknopf">' . self::ico($symbol) . $titel . '</summary><div class="dk-aktfeld">' . $innen . '</div></details>';
+            '<details class="dk-akt' . $klasse . '"><summary class="dk-aktknopf" title="' . $titel . '" aria-label="' . $titel . '">' . self::ico($symbol) . '<span class="dk-aktwort">' . $titel . '</span></summary><div class="dk-aktfeld">' . $innen . '</div></details>';
         // Im Menü „Mehr“: was Angaben braucht, klappt an Ort und Stelle auf
         $unter = static fn(string $symbol, string $titel, string $innen): string => '<details class="dk-unter"><summary>' . self::ico($symbol) . $titel . '</summary><div>' . $innen . '</div></details>';
         // Knopfzeile (Entscheidung des Nutzers 21.12.2026, Entwurf Dokumente A; ersetzt die runden Knöpfe vom 20.12.): links die drei täglichen Schritte,
@@ -559,8 +562,10 @@ class Ansicht {
             elseif (Akte::an()) {
                 $fehlt = Akte::hinweis($k);
                 $geht = $fehlt === null && $d['p_stand'] === 'gefunden';
+                // Gehört noch eine angekommene Antwort in die Akte, ist deren Knopf im Kasten der nächste Schritt, nicht dieser
+                $antwortFehlt = (bool)array_filter(Faxen::zumDokument($id), Faxen::akteOffen(...));
                 // Ein Klick (Wunsch des Nutzers 21.12.2026): der Knopf schickt das Formular „Text für die Akte“ rechts ab – mit dem Text, der dort steht.
-                $o .= '<button form="dk-akte-form" class="button ' . ($geht ? 'primary' : 'secondary') . ' mit-icon"' . ($geht ? '' : ' disabled') . '>' . self::ico('ordner') . ((int)$d['dok_ok'] ? 'Eintrag nachholen' : 'In die Akte') . '</button>';
+                $o .= '<button form="dk-akte-form" class="button ' . ($geht && !$antwortFehlt ? 'primary' : 'secondary') . ' mit-icon"' . ($geht ? '' : ' disabled') . '>' . self::ico('ordner') . ((int)$d['dok_ok'] ? 'Eintrag nachholen' : 'In die Akte') . '</button>';
                 if ($fehlt !== null) $grund = self::fehlt($fehlt['text'], $fehlt['link'], $fehlt['knopf']);
                 elseif (!$geht) $grund = Dokumente::patientName($d) === '' || $d['p_geb'] === '' ? 'Zum Ablegen fehlt noch der Patient. <button type="button" class="dk-link" data-dk-pkauf>Patient eintragen</button>'
                     : ($d['p_stand'] === 'unbekannt' ? 'Zum Ablegen fehlt der Patient aus T2med. <button type="button" class="dk-link" data-dk-pkauf>Patient ändern</button>' : ($d['p_stand'] === 'mehrdeutig' ? 'Bitte oben den richtigen Patienten wählen.' : 'Bitte oben „Patient stimmt“ drücken.'));

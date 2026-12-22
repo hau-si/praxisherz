@@ -41,18 +41,28 @@
     fz.forEach(function (z, i) { o.push({t: z, x: D.rand, y: ab + i * fs * D.zeile + fs * 0.95, g: fs, fett: false, b: breite(z, D.normal) * fs / 1000}); });
     return {passt: ganz <= h, groesse: g, hoehe: ganz, zeilen: o};
   };
-  var luecke = function (t) { return t.indexOf('…') >= 0 || t.indexOf('...') >= 0; };
-  if (typeof module !== 'undefined' && module.exports) { module.exports = {satz: satz, normal: normal, luecke: luecke}; return; }
+  // Lücke: dieselbe Regel wie Antwort::LUECKE_MUSTER
+  var LUECKE = /…|[._](?:[^\S\n]*[._])+|\[[^\[\]\n]{0,60}\]|<[^\S\n]*\p{L}[^<>\n]{0,60}>/u, XX = /(^|[^\p{L}\p{N}])([xX]{2,})(?![\p{L}\p{N}])/u;      // ohne Rückblick im Muster: ältere iPads kennen ihn nicht
+  var lueckeStelle = function (t) {
+    var m = LUECKE.exec(t), x = XX.exec(t), i = x ? x.index + x[1].length : -1;
+    if (x && (!m || i < m.index)) return {i: i, t: x[2], text: x[2]};
+    return m ? {i: m.index, t: m[0], text: /^[.\s…]+$/.test(m[0]) ? '…' : m[0]} : null;
+  };
+  var luecke = function (t) { return lueckeStelle(t) !== null; };
+  if (typeof module !== 'undefined' && module.exports) { module.exports = {satz: satz, normal: normal, luecke: luecke, lueckeStelle: lueckeStelle}; return; }
 
   // ---- Empfänger: „ändern“, Suche im Telefonbuch (nur Einträge mit Faxnummer), Favoriten ----
   var buch = null, klein = function (t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
   document.querySelectorAll('[data-dk-empf]').forEach(function (e) {
     var wer = e.querySelector('[data-dk-empf-wer]'), felder = e.querySelector('[data-dk-empf-felder]'), name = e.querySelector('[data-dk-empf-fname]'), nr = e.querySelector('[data-dk-empf-fnr]'), liste = e.querySelector('[data-dk-empf-liste]');
+    var paar = {name: name.value, nr: nr.value};       // zusammengehörender Name und Nummer: wer nur den Namen ändert, sendet nicht an die alte Nummer
     var nehmen = function (n, z) {
-      name.value = n; nr.value = z;
+      name.value = n; nr.value = z; paar = {name: n, nr: z};
       wer.querySelector('[data-dk-empf-name]').textContent = n; wer.querySelector('[data-dk-empf-nr]').textContent = z;
       wer.hidden = false; felder.hidden = true; liste.hidden = true;
+      e.dispatchEvent(new CustomEvent('dk-empf', {bubbles: true}));
     };
+    e.dkNehmen = nehmen;
     var suchen = function () {
       var w = klein(name.value).split(/\s+/).filter(Boolean);
       liste.textContent = '';
@@ -70,7 +80,16 @@
     };
     e.querySelector('[data-dk-empf-aendern]').addEventListener('click', function () { wer.hidden = true; felder.hidden = false; name.focus(); name.select(); });
     name.addEventListener('focus', laden);
-    name.addEventListener('input', suchen);
+    name.addEventListener('input', function () {
+      if (paar.nr !== '' && nr.value === paar.nr && name.value.trim() !== paar.name) { nr.value = ''; nr.placeholder = 'Nummer des neuen Empfängers'; }
+      else if (paar.nr !== '' && nr.value === '' && name.value.trim() === paar.name) nr.value = paar.nr;
+      suchen();
+    });
+    nr.addEventListener('input', function () {
+      // Steht die getippte Nummer im Telefonbuch, gilt der Name von dort
+      var z = nr.value.replace(/\D/g, ''), c = z.length > 5 && (buch || []).filter(function (x) { return x.nummer.replace(/\D/g, '') === z; })[0];
+      if (c) { name.value = c.name; liste.hidden = true; }
+    });
     name.addEventListener('keydown', function (x) {
       if (x.key === 'Enter') { x.preventDefault(); var b = !liste.hidden && liste.querySelector('button'); if (b) b.click(); else nr.focus(); }
       if (x.key === 'Escape' && !liste.hidden) { x.stopPropagation(); liste.hidden = true; }
@@ -90,9 +109,9 @@
   var $ = function (s) { return document.querySelector(s); };
   var form = $('[data-dk-af-form]'), eigene = $('[data-dk-af-eigene]'), fehler = $('[data-dk-af-fehler]'), hinweis = $('[data-dk-af-hinweis]'), knopf = $('[data-dk-af-senden]'), handfeld = $('[data-dk-af-handfeld]');
   var merker = 'dk-antwort-' + D.id;
-  var merken = function (t) { try { if (t) sessionStorage.setItem(merker, t); else sessionStorage.removeItem(merker); } catch (e) { /* dann eben nicht */ } };
-  var gemerkt = null;
-  try { gemerkt = sessionStorage.getItem(merker); } catch (e) { gemerkt = null; }
+  var gemerkt = null, bereit = false, fertig = false;
+  try { gemerkt = JSON.parse(sessionStorage.getItem(merker) || 'null'); } catch (e) { gemerkt = null; }
+  if (!gemerkt || typeof gemerkt !== 'object' || typeof gemerkt.text !== 'string') gemerkt = null;
 
   var el = function (tag, klasse, attr) { var x = document.createElement(tag); x.className = klasse; Object.keys(attr || {}).forEach(function (n) { x.setAttribute(n, attr[n]); }); return x; };
   var feld = el('div', 'dk-af'), griff = el('button', 'dk-af-griff', {type: 'button', title: 'Ziehen verschiebt das Feld (oder Pfeiltasten, mit Umschalt schneller)'});
@@ -103,7 +122,7 @@
   bild.setAttribute('class', 'dk-af-satz');
   bild.setAttribute('aria-hidden', 'true');
   feld.appendChild(bild); feld.appendChild(griff); feld.appendChild(ecke);
-  text.value = gemerkt !== null ? gemerkt : (D.alt && D.alt.text) || '';
+  text.value = gemerkt !== null ? gemerkt.text : (D.alt && D.alt.text) || '';
 
   // Größe einer Seite auf dem gesendeten Blatt (Punkte); ohne Angabe des Servers aus dem Seitenbild
   var blatt = function (b, h) { var f = Math.min(D.a4[0] / Math.min(b, h), D.a4[1] / Math.max(b, h)); return {b: b * f, h: h * f, feld: null}; };
@@ -114,7 +133,19 @@
     return i && i.naturalWidth ? blatt(i.naturalWidth, i.naturalHeight) : blatt(D.a4[0], D.a4[1]);
   };
   var zahl = Object.keys(D.seiten).length ? document.querySelectorAll('[data-dk-af-hierher]').length : 0;
-  var L = {seite: 1, x: 0, y: 0, w: 0, h: 0}, grenze = 0, vonHand = false, eigen = false, faxLage = null;
+  var L = {seite: 1, x: 0, y: 0, w: 0, h: 0}, grenze = 0, vonHand = false, verschoben = false, eigen = false, faxLage = null;
+  // Der ganze Stand (Text, Lage, Empfänger, Akte) bleibt in diesem Tab: Für die Akte wird oben oft erst der Patient bestätigt, das lädt die Seite neu.
+  // „Der Patient stimmt“ gehört nicht dazu, es gilt nur für den gerade gezeigten Patienten.
+  var wahl = function (n) { var r = form.querySelector('input[name=' + n + ']:checked'); return r ? r.value : ''; };
+  var merken = function () {
+    if (!bereit || fertig) return;
+    var w = form.querySelector('[data-dk-empf-felder]');
+    try {
+      sessionStorage.setItem(merker, JSON.stringify({text: text.value, eigen: eigen, L: L, grenze: grenze, vonHand: vonHand, verschoben: verschoben, nur: form.elements.nur.checked, akte: wahl('akte'),
+        erledigt: form.elements.erledigt ? form.elements.erledigt.checked : null, name: form.elements.name.value, nummer: form.elements.nummer.value, offen: !w.hidden}));
+    } catch (e) { /* dann eben nicht */ }
+  };
+  var vergessen = function () { fertig = true; try { sessionStorage.removeItem(merker); } catch (e) { /* nichts gemerkt */ } };
   var klemmen = function () {
     var S = seite(L.seite);
     L.w = Math.min(1, Math.max(D.min[0] / S.b, L.w)); L.h = Math.min(1, Math.max(D.min[1] / S.h, L.h));
@@ -140,6 +171,25 @@
     });
   };
   var zustand = {passt: true};
+  // Liegt der Text auf Gedrucktem? Gerechnet aus dem Seitenbild (ein Bildpunkt je Punkt des Blatts), nur unter den geschriebenen Zeilen.
+  var bilder = {}, verdeckt = function (S, zeilen) {
+    var i = $('[data-dk-af-seite="' + L.seite + '"] img');
+    if (!i || !i.complete || !i.naturalWidth) return false;
+    var b = Math.round(S.b), h = Math.round(S.h), B = bilder[L.seite];
+    if (!B) {
+      try {
+        var c = document.createElement('canvas'); c.width = b; c.height = h;
+        var x = c.getContext('2d', {willReadFrequently: true}); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, b, h);
+        B = bilder[L.seite] = x.getImageData(0, 0, b, h).data;
+      } catch (e) { return false; }
+    }
+    var n = 0;
+    zeilen.forEach(function (z) {
+      var x0 = Math.max(0, Math.round(L.x * S.b + z.x - 1)), x1 = Math.min(b, Math.round(L.x * S.b + z.x + z.b + 1)), y0 = Math.max(0, Math.round(L.y * S.h + z.y - z.g * 0.8)), y1 = Math.min(h, Math.round(L.y * S.h + z.y + z.g * 0.25));
+      for (var y = y0; y < y1; y++) for (var x = x0; x < x1; x++) if (B[(y * b + x) * 4] < 150) n++;
+    });
+    return n > 10;
+  };
   var zeichnen = function () {
     var S = seite(L.seite), t = normal(text.value, D), eigener = L.seite === 0;
     if (!vonHand && !eigener) {
@@ -155,10 +205,14 @@
     if (text.parentNode === feld) { text.style.fontSize = s.groesse * k + 'px'; text.style.padding = D.rand * k + 'px'; }
     zustand = s;
     feld.classList.toggle('dk-af-voll', !s.passt);
-    var platz = eigener ? 'Die Antwort steht auf einer eigenen Seite vor dem Fax.' : (D.seiten[L.seite] && D.seiten[L.seite].feld ? 'Das Feld liegt im größten leeren Bereich.' : 'Auf dieser Seite ist wenig Platz: Bitte prüfen, dass nichts überschrieben wird.');
+    var deckt = !eigener && verdeckt(S, s.zeilen), leer = D.seiten[L.seite] && D.seiten[L.seite].feld;
+    var platz = eigener ? 'Die Antwort steht auf einer eigenen Seite vor dem Fax.' : (deckt ? 'Ihr Text liegt auf Gedrucktem. Bitte das Feld auf eine freie Stelle schieben.'
+      : (verschoben ? 'Der Text liegt auf freier Fläche.' : (leer ? 'Das Feld liegt im größten leeren Bereich.' : 'Auf dieser Seite ist wenig Platz: Bitte prüfen, dass nichts überschrieben wird.')));
+    var offen = lueckeStelle(t);
+    feld.classList.toggle('dk-af-deckt', deckt);
     hinweis.textContent = !s.passt ? (eigener ? 'Der Text ist zu lang für eine Seite. Bitte kürzen.' : 'Der Text passt nicht in das Feld. Bitte das Feld größer ziehen, kürzen oder „Eigene Seite davor“ wählen.')
-      : (luecke(t) ? 'Im Text steht noch „…“. Bitte die fehlende Angabe eintragen.' : platz + (t === '' ? ' Text tippen oder einen Baustein wählen:' : ''));
-    hinweis.classList.toggle('dk-af-warnung', !s.passt || luecke(t));
+      : (offen ? 'Im Text steht noch „' + offen.text + '“. Bitte die fehlende Angabe eintragen.' + (deckt ? ' ' + platz : '') : platz + (t === '' ? ' Text tippen oder einen Baustein wählen:' : ''));
+    hinweis.classList.toggle('dk-af-warnung', !s.passt || !!offen || deckt);
   };
   var legen = function (s, rollen) {
     eigen = s === 0;
@@ -168,7 +222,7 @@
     else {
       L = f ? {seite: s, x: f.x, y: f.y, w: f.w, h: Math.min(f.h, D.hoch / P.h)} : {seite: s, x: 0.1, y: 0.72, w: 0.8, h: D.hoch / P.h};
       grenze = f ? f.h : 0.26;
-      vonHand = false;
+      vonHand = verschoben = false;
       faxLage = null;
     }
     ablegen(rollen);
@@ -184,6 +238,7 @@
     $('[data-dk-af-nurtext]').textContent = eigen ? 'Nur die Antwort senden, ohne das Fax' : 'Nur die beantwortete Seite senden';
     klemmen();
     zeichnen();
+    merken();
     if (rollen) feld.scrollIntoView({block: 'center'});
   };
 
@@ -205,14 +260,29 @@
 
   // Start: nach einem Fehlversuch die frühere Lage, sonst der größte leere Bereich der ersten passenden Seite, sonst die eigene Seite
   var erste = Object.keys(D.seiten).map(Number).sort(function (a, b) { return a - b; }).filter(function (s) { return D.seiten[s].feld; })[0];
-  if (D.alt && D.alt.eigene) legen(0);
-  else if (D.alt && D.alt.seite) { legen(D.alt.seite); L = {seite: D.alt.seite, x: D.alt.x, y: D.alt.y, w: D.alt.w, h: D.alt.h}; vonHand = true; ablegen(); }
+  var gab = gemerkt && (gemerkt.eigen || (gemerkt.L && gemerkt.L.seite > 0 && $('[data-dk-af-seite="' + Number(gemerkt.L.seite) + '"]')));
+  if (gab) {
+    if (gemerkt.eigen) legen(0);
+    else { legen(Number(gemerkt.L.seite)); L = {seite: Number(gemerkt.L.seite), x: gemerkt.L.x, y: gemerkt.L.y, w: gemerkt.L.w, h: gemerkt.L.h}; grenze = gemerkt.grenze; vonHand = gemerkt.vonHand; verschoben = gemerkt.verschoben; ablegen(); }
+  } else if (D.alt && D.alt.eigene) legen(0);
+  else if (D.alt && D.alt.seite) { legen(D.alt.seite); L = {seite: D.alt.seite, x: D.alt.x, y: D.alt.y, w: D.alt.w, h: D.alt.h}; vonHand = verschoben = true; ablegen(); }
   else legen(erste || 0);
-  if (D.alt && D.alt.nur) form.elements.nur.checked = true;
+  if (gemerkt ? gemerkt.nur : D.alt && D.alt.nur) form.elements.nur.checked = true;
+  if (gemerkt) {
+    var alteAkte = form.querySelector('input[name=akte][value="' + (/^[a-z]*$/.test(gemerkt.akte) ? gemerkt.akte : '') + '"]'), E = form.querySelector('[data-dk-empf]');
+    if (alteAkte) alteAkte.checked = true;
+    if (form.elements.erledigt && typeof gemerkt.erledigt === 'boolean') form.elements.erledigt.checked = gemerkt.erledigt;
+    if (gemerkt.nummer && !gemerkt.offen) E.dkNehmen(gemerkt.name, gemerkt.nummer);
+    else if (gemerkt.offen) { E.querySelector('[data-dk-empf-wer]').hidden = true; E.querySelector('[data-dk-empf-felder]').hidden = false; form.elements.name.value = gemerkt.name; form.elements.nummer.value = gemerkt.nummer; }
+  }
+  bereit = true;
+  form.addEventListener('input', merken);
+  form.addEventListener('change', merken);
+  form.addEventListener('dk-empf', merken);
   einrichten();
   if (schmal.addEventListener) schmal.addEventListener('change', einrichten);
   if (window.ResizeObserver) new ResizeObserver(function () { zeichnen(); }).observe($('[data-dk-af-seiten]'));
-  document.querySelectorAll('[data-dk-af-seite] img').forEach(function (i) { i.addEventListener('load', zeichnen); });
+  document.querySelectorAll('[data-dk-af-seite] img').forEach(function (i) { i.addEventListener('load', function () { bilder = {}; zeichnen(); }); });
   if (!schmal.matches) text.focus({preventScroll: true});
 
   // Verschieben und Größe: Maus, Finger, Stift und Tastatur
@@ -230,16 +300,18 @@
       if (!von || e.pointerId !== von.id) return;
       var dx = (e.clientX - von.px) / von.b, dy = (e.clientY - von.py) / von.h;
       if (groesse) { L.w = Math.min(von.L.w + dx, 1 - L.x); L.h = Math.min(von.L.h + dy, 1 - L.y); vonHand = true; } else { L.x = von.L.x + dx; L.y = von.L.y + dy; grenze = 1; }
+      verschoben = true;
       klemmen(); zeichnen();
     });
-    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (n) { knopf.addEventListener(n, function () { von = null; }); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (n) { knopf.addEventListener(n, function () { if (von) merken(); von = null; }); });
     knopf.addEventListener('keydown', function (e) {
       var d = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key];
       if (!d) return;
       e.preventDefault(); e.stopPropagation();
       var S = seite(L.seite), n = e.shiftKey ? 24 : 4;
       if (groesse) { L.w = Math.min(L.w + d[0] * n / S.b, 1 - L.x); L.h = Math.min(L.h + d[1] * n / S.h, 1 - L.y); vonHand = true; } else { L.x += d[0] * n / S.b; L.y += d[1] * n / S.h; grenze = 1; }
-      klemmen(); zeichnen();
+      verschoben = true;
+      klemmen(); zeichnen(); merken();
     });
   };
   ziehen(griff, false);
@@ -247,8 +319,8 @@
 
   form.querySelectorAll('input[name=wo]').forEach(function (r) {
     r.addEventListener('change', function () {
-      if (r.value === 'eigen') { faxLage = {L: L, grenze: grenze, vonHand: vonHand}; var f = faxLage; legen(0, true); faxLage = f; }
-      else if (faxLage) { L = faxLage.L; grenze = faxLage.grenze; vonHand = faxLage.vonHand; eigen = false; eigene.hidden = true; ablegen(true); }
+      if (r.value === 'eigen') { faxLage = {L: L, grenze: grenze, vonHand: vonHand, verschoben: verschoben}; var f = faxLage; legen(0, true); faxLage = f; }
+      else if (faxLage) { L = faxLage.L; grenze = faxLage.grenze; vonHand = faxLage.vonHand; verschoben = faxLage.verschoben; eigen = false; eigene.hidden = true; ablegen(true); }
       else legen(erste || 1, true);
     });
   });
@@ -256,9 +328,9 @@
 
   // Text, Bausteine und Vorschläge der KI: sie füllen nur das Feld, gesendet wird nie von selbst
   var letzter = null;
-  var lueckeWaehlen = function () { var i = text.value.search(/…|\.\.\./); if (i < 0) return; text.focus(); text.setSelectionRange(i, i + (text.value.charAt(i) === '…' ? 1 : 3)); };
+  var lueckeWaehlen = function () { var l = lueckeStelle(text.value); if (!l) return; text.focus(); text.setSelectionRange(l.i, l.i + l.t.length); };
   var melden = function (t) { fehler.textContent = t; fehler.hidden = !t; if (t) fehler.scrollIntoView({block: 'nearest'}); };
-  text.addEventListener('input', function () { merken(text.value); zeichnen(); if (!fehler.hidden) melden(''); });
+  text.addEventListener('input', function () { zeichnen(); merken(); if (!fehler.hidden) melden(''); });
   text.addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); knopf.focus(); } });
   document.addEventListener('click', function (e) {
     var c = e.target.closest ? e.target.closest('[data-dk-af-text]') : null;
@@ -266,7 +338,7 @@
     var neu = c.dataset.dkAfText;
     text.value = text.value.trim() === '' || text.value === letzter ? neu : text.value.replace(/\s+$/, '') + '\n' + neu;
     letzter = text.value.trim() === neu ? neu : null;
-    merken(text.value); zeichnen(); melden('');
+    zeichnen(); merken(); melden('');
     text.focus({preventScroll: true});
     if (luecke(text.value)) lueckeWaehlen(); else text.setSelectionRange(text.value.length, text.value.length);
   });
@@ -302,17 +374,18 @@
     if (unterwegs) return;
     var t = normal(text.value, D);
     if (t.trim() === '') { melden('Bitte zuerst die Antwort schreiben.'); text.focus(); return; }
-    if (luecke(t)) { melden('Im Text steht noch „…“. Bitte die fehlende Angabe eintragen oder die Stelle löschen.'); lueckeWaehlen(); return; }
+    if (luecke(t)) { melden('Im Text steht noch „' + lueckeStelle(t).text + '“. Bitte die fehlende Angabe eintragen oder die Stelle löschen.'); lueckeWaehlen(); return; }
     if (!zustand.passt) { melden(hinweis.textContent); return; }
-    var wahl = function (n) { var r = form.querySelector('input[name=' + n + ']:checked'); return r ? r.value : ''; };
+    var ziel = form.elements.nummer;
+    if (ziel.value.trim() === '') { melden('Bitte den Empfänger aus der Liste wählen oder seine Faxnummer eintragen.'); form.querySelector('[data-dk-empf-felder]').hidden = false; form.querySelector('[data-dk-empf-wer]').hidden = true; ziel.focus(); return; }
     unterwegs = true; knopf.disabled = true; knopf.setAttribute('aria-busy', 'true'); melden('');
     var frei = function (m) { unterwegs = false; knopf.disabled = false; knopf.removeAttribute('aria-busy'); melden(m); };
     post(D.senden, {id: D.id, schluessel: D.schluessel, text: t, eigene: eigen, seite: L.seite, x: L.x, y: L.y, w: L.w, h: L.h, nur: form.elements.nur.checked, akte: wahl('akte'),
       trotzdem: !!(form.elements.trotzdem && form.elements.trotzdem.checked), erledigt: !!(erledigt && erledigt.checked), name: form.elements.name.value, nummer: form.elements.nummer.value}).then(function (a) {
       if (!a.ok) { frei(a.d.error || 'Senden nicht möglich. Bitte noch einmal versuchen.'); return; }
-      merken('');
+      vergessen();
       location.href = D.ziel + (D.ziel.indexOf('?') < 0 ? '?' : '&') + 'ok=antwort-gesendet';
     }).catch(function () { frei('Keine Verbindung zu Praxisherz. Bitte noch einmal auf „Zurückfaxen“ drücken – gesendet wird trotzdem nur einmal.'); });
   });
-  $('[data-dk-af-abbrechen]').addEventListener('click', function () { merken(''); });
+  $('[data-dk-af-abbrechen]').addEventListener('click', vergessen);
 })(this);

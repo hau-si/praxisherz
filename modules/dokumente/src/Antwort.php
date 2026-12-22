@@ -77,13 +77,22 @@ final class Antwort {
         $t = self::normal($t);
         if (trim($t) === '') throw new \InvalidArgumentException('Bitte zuerst die Antwort schreiben.');
         if (mb_strlen($t) > self::TEXT_MAX) throw new \InvalidArgumentException('Die Antwort ist zu lang (höchstens ' . self::TEXT_MAX . ' Zeichen).');
-        if (self::luecke($t)) throw new \InvalidArgumentException('Im Text steht noch „…“. Bitte die fehlende Angabe eintragen oder die Stelle löschen.');
+        if (($l = self::lueckeStelle($t)) !== '') throw new \InvalidArgumentException('Im Text steht noch „' . $l . '“. Bitte die fehlende Angabe eintragen oder die Stelle löschen.');
         [$fett] = self::breiten();
         foreach (mb_str_split($t) as $z) if ($z !== "\n" && !isset($fett[$z])) throw new \InvalidArgumentException('Das Zeichen „' . (preg_match('/^\p{C}$/u', $z) ? 'Steuerzeichen' : $z) . '“ lässt sich nicht faxen. Bitte anders schreiben.');
         return $t;
     }
 
-    public static function luecke(string $t): bool { return str_contains($t, self::LUECKE) || str_contains($t, '...'); }
+    /** Was als Lücke gilt (gleich in antwort.js): „…“, mehrere Punkte oder Unterstriche, auch mit Leerzeichen, [ … ], <Wort> und XX. */
+    public const LUECKE_MUSTER = '/…|[._](?:[^\S\n]*[._])+|\[[^\[\]\n]{0,60}\]|<[^\S\n]*\p{L}[^<>\n]{0,60}>|(?<![\p{L}\p{N}])[xX]{2,}(?![\p{L}\p{N}])/u';
+
+    /** Erste Lücke im Text, wie sie dort steht ('' = keine; Punkte immer als „…“). */
+    public static function lueckeStelle(string $t): string {
+        if (!preg_match(self::LUECKE_MUSTER, $t, $m)) return '';
+        return preg_match('/^[.\s…]+$/u', $m[0]) ? self::LUECKE : $m[0];
+    }
+
+    public static function luecke(string $t): bool { return self::lueckeStelle($t) !== ''; }
 
     /** Fußzeile: Praxis, Datum, Name. */
     public static function fuss(string $praxis, string $name, ?int $jetzt = null): string {
@@ -318,7 +327,7 @@ final class Antwort {
         if (!$d || !self::moeglich($d)) throw new \InvalidArgumentException('Auf dieses Dokument lässt sich gerade nicht antworten.');
         if ($d['status'] === 'arzt' && !$vidierbar) throw new \InvalidArgumentException('Das Fax liegt noch bei Ärztin oder Arzt. Bitte zuerst „Vorlage zurückholen“.');
         $s = static fn(string $n): string => is_string($p[$n] ?? null) ? $p[$n] : '';
-        if (($da = Faxen::zumSchluessel($s('schluessel'))) !== null && (int)$da['dokument'] === $id) return (int)$da['id'];      // Doppelklick
+        if (($da = Faxen::zumSchluessel($s('schluessel'))) !== null && (int)$da['dokument'] === $id && $da['status'] !== 'entwurf') return (int)$da['id'];      // Doppelklick
         $text = self::pruefen($s('text'));
         $lage = self::lage($d, $p);
         $akte = isset(self::AKTE[$s('akte')]) ? $s('akte') : '';
@@ -327,14 +336,14 @@ final class Antwort {
         if ($akte !== '') {
             $grund = Akte::antwortHindernis($k, $d, $trotzdem);
             if ($grund !== '') throw new \InvalidArgumentException($grund . ' Oder „Nichts“ für die Akte wählen.');
-            // Per GDT geht der Eintrag später an diesen PC; kennt Praxisherz ihn nicht, bleibt nach der Übertragung der Knopf „In die Akte“.
+            // Per GDT geht der Eintrag später an diesen PC; kennt Praxisherz ihn nicht, bleibt nach der Übertragung der Knopf „Antwort in die Akte“.
             if (Akte::gdt($k)) { try { $platz = Akte::gdtPlatz($k); } catch (\Throwable) { $platz = null; } }
         }
         $empf = ['name' => $s('name'), 'nummer' => $s('nummer')];
         Faxen::empfaenger([$empf]);                                  // vor der Arbeit am PDF: fehlende oder gesperrte Nummer
         $pdf = self::pdf($d, $text, $lage, trim((string)($k->praxis()['name'] ?? '')), $wer['name'], $jetzt);
         $fax = Faxen::dokumentSenden($id, $pdf, $empf, $wer, $s('schluessel'), ['titel' => 'Antwort: ' . Dokumente::titel($d), 'erledigt' => !empty($p['erledigt']), 'akte' => $akte, 'platz' => $platz,
-            'antwort' => ['text' => $text, 'akte' => $akte, 'erledigt' => !empty($p['erledigt']), 'trotzdem' => $trotzdem, 'von' => $wer['name'], 'zeit' => $jetzt ?? time()] + $lage]);
+            'antwort' => ['text' => $text, 'akte' => $akte, 'erledigt' => !empty($p['erledigt']), 'trotzdem' => $trotzdem, 'patient' => $trotzdem ? Akte::patientMarke($d) : '', 'von' => $wer['name'], 'zeit' => $jetzt ?? time()] + $lage]);
         if ($vidierbar && ($d['status'] === 'arzt' || Dokumente::dringendOffen($d)) && !(int)(Dokumente::eins($id)['vidiert_zeit'] ?? 0)) Dokumente::vidieren($id, '', $wer, true);
         if ((Dokumente::eins($id)['status'] ?? '') === 'erledigt') Dokumente::oeffnen($id, $wer['name']);      // bis zur Übertragung wieder offen
         return $fax;

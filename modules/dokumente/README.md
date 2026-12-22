@@ -16,6 +16,10 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   wird nie von selbst. Fehlende Angaben stehen als „…“ im Text; solange eines da ist, lässt sich das Fax nicht senden. „Zurückfaxen“ geht an
   die Nummer des Absenders. In die Akte kommt danach nur die Antwort als Text (Vorwahl), das Fax mit Antwort, beides oder nichts – erst wenn
   das Fax angekommen ist. Klappt es nicht, bleibt das Dokument offen und meldet es rot; der Text bleibt zum erneuten Senden.
+  Liegt der Text auf Gedrucktem, warnt die Seite. Als fehlende Angabe gelten auch „___“, „XX“ und „[ ]“; Dosis, Tag oder Uhrzeit, die nicht im
+  Fax stehen, ersetzt Praxisherz in den KI-Vorschlägen durch „…“. Dringendes, das noch niemand ärztlich gesehen hat, bleibt nach dem Faxen offen.
+  Antwortet T2med beim Schreiben nicht eindeutig, fragt das Dokument nach, statt den Eintrag zu wiederholen („Antwort in die Akte“ oder
+  „Steht schon in der Akte“); so lange lässt sich das Fax nicht löschen.
 - **Direkt am Dokument faxen:** „Senden“ faxt jedes Dokument sofort an den Absender, einen Favoriten oder einen Eintrag mit Faxnummer, auf Wunsch
   „danach erledigt“. In der Liste steht „Fax unterwegs“, „Fax angekommen“ oder „Fax nicht angekommen“. Für mehrere Empfänger, Anhänge oder KIM:
   „Mehr → In den Ausgang legen“. Entwürfe, die länger als zwei Stunden liegen, zählen am Knopf „Ausgang“; nach 30 Tagen werden sie gelöscht.

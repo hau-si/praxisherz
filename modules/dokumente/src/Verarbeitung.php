@@ -518,10 +518,12 @@ final class Verarbeitung {
         $n = self::seitenZahl($pdf);
         $tmp = self::tmp();
         try {
-            [$blatt, $text, $fertig, $ganz] = [$tmp . '/blatt.pdf', $tmp . '/text.pdf', $tmp . '/fertig.pdf', $tmp . '/ganz.pdf'];
+            [$eine, $blatt, $text, $fertig, $ganz] = [$tmp . '/eine.pdf', $tmp . '/blatt.pdf', $tmp . '/text.pdf', $tmp . '/fertig.pdf', $tmp . '/ganz.pdf'];
             file_put_contents($text, $schicht);
-            $code = self::gs(['-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.6', '-dAutoRotatePages=/None', '-dFirstPage=' . $seite, '-dLastPage=' . $seite, sprintf('-dDEVICEWIDTHPOINTS=%.2F', $b), sprintf('-dDEVICEHEIGHTPOINTS=%.2F', $h),
-                '-dFIXEDMEDIA', '-dPDFFitPage', '-o', $blatt, $pdf]);
+            // Die Drehung zuerst in den Inhalt übernehmen: Ghostscript lässt /Rotate beim Einpassen weg, die Seite stünde sonst anders als angezeigt
+            if (!self::qpdf([$pdf, '--pages', '.', (string)$seite, '--', '--flatten-rotation', $eine], $eine)) throw new \RuntimeException('Der Text ließ sich nicht auf das Fax setzen.');
+            $code = self::gs(['-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.6', '-dAutoRotatePages=/None', sprintf('-dDEVICEWIDTHPOINTS=%.2F', $b), sprintf('-dDEVICEHEIGHTPOINTS=%.2F', $h),
+                '-dFIXEDMEDIA', '-dPDFFitPage', '-o', $blatt, $eine]);
             if ($code !== 0 || !is_file($blatt) || !self::qpdf([$blatt, '--overlay', $text, '--', $fertig], $fertig)) throw new \RuntimeException('Der Text ließ sich nicht auf das Fax setzen.');
             if ($nur || $n < 2) return (string)file_get_contents($fertig);
             $teile = [];
@@ -532,6 +534,12 @@ final class Verarbeitung {
             return (string)file_get_contents($ganz);
         } finally { self::tmpWeg($tmp); }
     }
+
+    /**
+     * Drehung aller Seiten fest in den Inhalt übernehmen (vor dem Faxen: die Telefonanlage passt die Seiten mit Ghostscript ein und beachtet /Rotate dabei nicht,
+     * ein von selbst richtig gedrehtes Fax ginge sonst kopfüber hinaus). $ziel endet auf .pdf (AppArmor). false = nichts geschrieben, das Original geht auch.
+     */
+    public static function flach(string $pdf, string $ziel): bool { return self::qpdf([$pdf, '--flatten-rotation', $ziel], $ziel); }
 
     /** Eine eigene Seite vor ein Dokument legen; liefert die neue PDF. */
     public static function davor(string $seite, string $pdf): string {

@@ -285,9 +285,64 @@ final class Ki {
         return $n;
     }
 
+    private const ZAHLWORT = ['ein' => 1, 'eine' => 1, 'einen' => 1, 'einer' => 1, 'einem' => 1, 'eins' => 1, 'zwei' => 2, 'drei' => 3, 'vier' => 4, 'fünf' => 5, 'sechs' => 6, 'sieben' => 7, 'acht' => 8,
+        'neun' => 9, 'zehn' => 10, 'elf' => 11, 'zwölf' => 12, 'dreizehn' => 13, 'vierzehn' => 14, 'fünfzehn' => 15, 'sechzehn' => 16, 'siebzehn' => 17, 'achtzehn' => 18, 'neunzehn' => 19, 'zwanzig' => 20,
+        'dreißig' => 30, 'vierzig' => 40, 'fünfzig' => 50, 'sechzig' => 60, 'siebzig' => 70, 'achtzig' => 80, 'neunzig' => 90, 'hundert' => 100, 'halb' => 0.5, 'halbe' => 0.5, 'halben' => 0.5, 'halber' => 0.5,
+        'anderthalb' => 1.5, 'eineinhalb' => 1.5, 'zweieinhalb' => 2.5];
+    /** Einheiten, bei denen Zahl und Einheit zusammen im Fax stehen müssen (Schreibweisen → eine Form). */
+    private const EINHEIT = ['mg' => 'mg|milligramm', 'ug' => 'µg|μg|ug|mcg|mikrogramm', 'g' => 'g|gramm', 'ml' => 'ml|milliliter', 'l' => 'l|liter', 'ie' => 'i\.?\s?e\.?|einheiten?', 'mmol' => 'mmol', 'tab' => 'tabletten?|tabl?\.?|tbl\.?',
+        'kap' => 'kapseln?|kps\.?', 'tro' => 'tropfen|trpf\.?', 'hub' => 'hub|hübe', 'stk' => 'stück|beutel|ampullen?|pflaster|zäpfchen|spritzen?', 'uhr' => 'uhr', 'proz' => '%|prozent', 'mal' => 'mal|x', 'min' => 'minuten?|min\.?',
+        'std' => 'stunden?|std\.?', 'tag' => 'tag(?:e|en|es)?', 'woche' => 'wochen?', 'monat' => 'monat(?:e|en|s)?', 'jahr' => 'jahr(?:e|en|es)?'];
+
     /**
-     * Vorschläge prüfen: höchstens drei, kurz, ohne Zeichen, die sich nicht faxen lassen. Zahlen, die nicht im Fax stehen (Dosis, Datum, Uhrzeit, Telefonnummer),
-     * hat die KI erfunden – sie werden zur Lücke „…“.
+     * Aus einem Vorschlag der KI alles zur Lücke machen, was so nicht im Fax steht: Zahlen (auch als Wort), eine Zahl mit Einheit nur, wenn genau diese Zahl mit
+     * dieser Einheit dort steht („170/95“ erlaubt nicht „95 mg“), Wochentage, „heute“, „morgen“, Tageszeiten und Monate. Lieber eine Lücke zu viel: Die Praxis
+     * füllt sie aus, bevor gesendet werden kann.
+     */
+    public static function ohneErfundenes(string $text, string $quelle): string {
+        static $zahl = null, $einheit = null;
+        if ($zahl === null) {
+            $w = array_keys(self::ZAHLWORT);
+            usort($w, static fn($a, $b) => mb_strlen($b) <=> mb_strlen($a));
+            $zahl = '(?:[\d½¼¾]+(?:[.,:\/-][\d½¼¾]+)*|(?:halb\s+)?(?:\p{L}{3,9}und)?(?:' . implode('|', $w) . ')(?=\s))';
+            $einheit = '(?:' . implode('|', self::EINHEIT) . ')';
+        }
+        $ab = '(?<![\p{L}\p{N}½¼¾])'; $bis = '(?![\p{L}\p{N}½¼¾])';
+        $mitEinheit = "/$ab($zahl)(\\s*)($einheit)$bis/ui";
+        $wert = static function (string $z): string { $k = mb_strtolower($z); return (string)(self::ZAHLWORT[$k] ?? strtr($k, ['½' => '0.5', ',' => '.'])); };
+        $form = static function (string $e): string { foreach (self::EINHEIT as $f => $m) if (preg_match("/^(?:$m)$/uiD", $e)) return $f; return ''; };
+        preg_match_all($mitEinheit, $quelle, $m, PREG_SET_ORDER);
+        $mit = [];
+        foreach ($m as $x) $mit[$wert($x[1]) . ' ' . $form($x[3])] = true;
+        preg_match_all('/[\d½¼¾]+(?:[.,:\/-][\d½¼¾]+)*/u', $quelle, $m);
+        $bloss = array_fill_keys($m[0], true);
+        $imFax = static fn(string $wort): bool => (bool)preg_match('/(?<![\p{L}\p{N}])' . preg_quote($wort, '/') . '(?![\p{L}\p{N}])/ui', $quelle);
+        $luecke = Antwort::LUECKE;
+
+        $text = (string)preg_replace('/\?{2,}/', $luecke, (string)preg_replace(Antwort::LUECKE_MUSTER, $luecke, $text));
+        $fest = [];                                    // schon geprüfte „5 mg“ vor den folgenden Schritten schützen
+        $text = (string)preg_replace_callback($mitEinheit, static function (array $x) use ($mit, $wert, $form, $luecke, &$fest): string {
+            if (!isset($mit[$wert($x[1]) . ' ' . $form($x[3])])) return $luecke . ($x[2] === '' ? ' ' : $x[2]) . $x[3];
+            $fest[] = $x[0];
+            return "\u{E000}" . mb_chr(0xE100 + count($fest) - 1) . "\u{E000}";
+        }, $text);
+        $text = (string)preg_replace_callback('/[\d½¼¾]+(?:[.,:\/-][\d½¼¾]+)*/u', static function (array $x) use ($bloss, $luecke): string {
+            if (isset($bloss[$x[0]])) return $x[0];
+            if (preg_match('/^\d+[.\/]\d+$/D', $x[0])) foreach (array_keys($bloss) as $b) if (str_starts_with((string)$b, $x[0] . '.')) return $x[0];      // „23.12.“ aus „23.12.2026“
+            return $luecke;
+        }, $text);
+        // Zahlwörter ab zwei (ein/eine ist meist nur ein Artikel), „zweimal“, Tage, Tageszeiten, Monate
+        $worte = "/$ab(?:(?:halb\\s+)?(?:\\p{L}{3,9}und)?(?:zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|\\p{L}{3,6}zehn|zwanzig|dreißig|vierzig|fünfzig|sechzig|siebzig|achtzig|neunzig|hundert|halb(?:e[nr]?)?|anderthalb|(?:ein|zwei)einhalb)"
+            . '|(?:zwei|drei|vier|fünf|sechs)mal|(?:mon|diens|donners|frei|sams|sonn)tag\p{L}*|mittwoch\p{L}*|sonnabend\p{L}*|(?:über)?morgen|heute|(?:morgen|vormittag|mittag|nachmittag|abend|nacht)s|(?:nächste|kommende|diese)[rn]?\s+(?:woche|monat)'
+            . "|januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)$bis/ui";
+        $text = (string)preg_replace_callback($worte, static fn(array $x): string => $imFax($x[0]) ? $x[0] : $luecke, $text);
+        $text = (string)preg_replace_callback('/\x{E000}(.)\x{E000}/u', static fn(array $x): string => $fest[mb_ord($x[1]) - 0xE100] ?? $luecke, $text);
+        return (string)preg_replace("/$luecke(?:[ \\t]*$luecke)+/u", $luecke, $text);
+    }
+
+    /**
+     * Vorschläge prüfen: höchstens drei, kurz, ohne Zeichen, die sich nicht faxen lassen. Dosis, Datum, Uhrzeit, Telefonnummer und Tag, die nicht so im Fax
+     * stehen, hat die KI erfunden – sie werden zur Lücke „…“ (ohneErfundenes).
      * @return list<array{titel:string,text:string}>
      */
     public static function antwortenLesen(string $antwort, string $quelle): array {
@@ -295,21 +350,15 @@ final class Ki {
         $bis = strrpos($antwort, '}');
         $j = $von !== false && $bis !== false && $bis > $von ? json_decode(substr($antwort, $von, $bis - $von + 1), true) : null;
         if (!is_array($j) || !is_array($j['antworten'] ?? null)) throw new \RuntimeException('Die Antwort der KI war nicht lesbar.');
-        preg_match_all('/\d+/', $quelle, $m);
-        $da = array_fill_keys($m[0], true);
         $o = [];
         foreach ($j['antworten'] as $a) {
             $text = is_array($a) ? ($a['text'] ?? '') : $a;
             if (!is_string($text)) continue;
             $text = Antwort::normal(trim((string)preg_replace('/[\x00-\x09\x0b-\x1f\x7f]/u', ' ', $text)));
-            $text = (string)preg_replace_callback('/\d+(?:[.,:\/-]\d+)*/', static function (array $z) use ($da): string {
-                foreach (preg_split('/\D+/', $z[0]) ?: [] as $teil) if (!isset($da[$teil])) return Antwort::LUECKE;
-                return $z[0];
-            }, $text);
-            $text = str_replace('...', Antwort::LUECKE, $text);
+            $text = self::ohneErfundenes($text, $quelle);
             if ($text === '' || mb_strlen($text) > self::ANTWORT_MAX) continue;
             try { Antwort::pruefen(str_replace(Antwort::LUECKE, '-', $text)); } catch (\InvalidArgumentException) { continue; }
-            $titel = is_array($a) && is_string($a['titel'] ?? null) ? trim((string)preg_replace('/\s+/u', ' ', $a['titel'])) : '';
+            $titel = is_array($a) && is_string($a['titel'] ?? null) ? self::ohneErfundenes(trim((string)preg_replace('/\s+/u', ' ', $a['titel'])), $quelle) : '';
             $o[] = ['titel' => mb_strimwidth($titel !== '' ? $titel : str_replace("\n", ' ', $text), 0, 40, '…'), 'text' => $text];
             if (count($o) === 3) break;
         }
