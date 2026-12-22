@@ -128,7 +128,7 @@ $vidiere = function (int $d) use ($dir, $csrf): string {
 $z = $vidiere($neu[0]);
 check($z === "/qm/dokument/$neu[1]?ansicht=entwurf&nach=$neu[0]&ok=vidiert-weiter", "vidiert: weiter zum nächsten: $z");
 $o = aufruf($dir, $z, 'erika', 'vidieren,vorlegen');
-check(str_contains($o, '„Hygieneplan“ ist vidiert und gilt ab sofort. Hier ist das letzte.') && str_contains($o, '<h1>Impfungen</h1>') && str_contains($o, 'Vidieren und freigeben'), 'Bestätigung über dem nächsten Dokument');
+check(str_contains($o, '„Hygieneplan“ ist vidiert und gilt ab sofort. Hier ist das letzte.') && str_contains($o, '<h1>Impfungen</h1>') && str_contains($o, 'Vidieren und freigeben') && str_contains($o, 'role="status" data-stelle-neu>'), 'Bestätigung über dem nächsten Dokument, die Seite beginnt dort');
 $z = $vidiere($neu[1]);
 check($z === "/qm/dokument/$neu[1]?ok=vidiert", "letztes vidiert: bleibt am Dokument: $z");
 foreach ($neu as $d) aufruf($dir, "/qm/dokument/$d", 'erika', 'vorlegen', 'mitarbeiter', ['aktion' => 'vorlegen', 'gruppen' => ['MFA'], 'frist' => '', 'praxisherz-csrf' => $csrf]);

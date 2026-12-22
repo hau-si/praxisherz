@@ -100,7 +100,7 @@ final class Ansicht {
         $vor = $nach > 0 ? Dokumente::dokument($nach) : null;
         $noch = $ok === 'gelesen-weiter' ? count(Dokumente::lesemappe(self::$login)) : (self::$r['vidieren'] ? count(Dokumente::zuVidieren()) : 0);
         $titel = $vor && $vor['gueltig'] !== null ? '„' . $vor['titel'] . '“' : 'Das Dokument';
-        return '<div class="notice qm-weiter" role="status"><span>' . qm_h($titel) . ($ok === 'gelesen-weiter' ? ' ist als gelesen bestätigt.' : ' ist vidiert und gilt ab sofort.')
+        return '<div class="notice qm-weiter" role="status" data-stelle-neu><span>' . qm_h($titel) . ($ok === 'gelesen-weiter' ? ' ist als gelesen bestätigt.' : ' ist vidiert und gilt ab sofort.')
             . ($noch > 0 ? ($noch > 1 ? ' Hier ist das nächste, ' . $noch . ' sind noch offen.' : ' Hier ist das letzte.') : '') . '</span> <a href="' . qm_h(self::u('/')) . '">Zur Lesemappe</a></div>';
     }
 

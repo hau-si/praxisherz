@@ -163,6 +163,7 @@ final class Uebertragung {
             $nicht[] = 'Akteneintrag: ' . $x->getMessage();      // das PDF liegt schon in der Akte und geht nicht noch einmal hinaus
         }
         $abw = [];
+        $lesen = false;      // am abgelegten Bogen steht noch etwas, das von Hand zu tun ist
         if ($benutzt[0] !== '') {
             $t2 = $p !== null && $benutzt[0] === (string)$p['kontext'] ? $p : ($anders ? Start::ohneAkte($benutzt[0], $anders, $jetzt) : null);
             $abw = $t2 !== null ? self::abweichend($e, $inhalt, $t2) : [];
@@ -172,12 +173,13 @@ final class Uebertragung {
             if (!(\PraxisherzGdt::haken($k)['fhir'] || $k->ohneAufruf())) {
                 $satz .= ' Kontaktdaten aus dem Bogen (stehen im PDF) ändert GDT nicht: bitte in T2med vergleichen und von Hand eintragen.';
                 $abw = [];
+                $lesen = true;
             }
         }
         if ($abw) self::kontaktSetzen($k, $id, $abw);
         Speicher::pdo()->prepare('UPDATE einladungen SET akte_weg = ? WHERE id = ?')->execute([mb_substr(trim($satz), 0, 400), $id]);
         if ($satz !== '') array_unshift($extra, trim($satz));
-        return ['extra' => $extra, 'nicht' => $nicht, 'kontakt' => (bool)$abw, 'weg' => $weg];
+        return ['extra' => $extra, 'nicht' => $nicht, 'kontakt' => (bool)$abw, 'weg' => $weg, 'lesen' => $lesen];
     }
 
     /**

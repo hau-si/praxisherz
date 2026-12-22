@@ -53,7 +53,7 @@ foreach ($cases as $name => $url) {
 if (count($echte) === count($reihe)) { $cenv->modules = Modules::fromArray($echte); $cenv->users = new Praxisherz\Core\Users($cenv->db, $cenv->secrets, $cenv->modules); $cenv->auth = new Praxisherz\Core\Auth($cenv->db, $cenv->users, $cenv->audit, '192.0.2.10'); }
 [$cb, $cbId] = admin_browser($cenv, 'anna');
 foreach (array_keys($cenv->modules->all()) as $id) $cenv->users->setAccess($cbId, $id, true, []);
- $cb->web = fn() => $cb->defaultWeb(null, null, $con);
+$cb->web = fn() => $cb->defaultWeb(null, null, $con);
 $r = $cb->get('/verwaltung/verbindungen'); echo str_pad('verbindungen', 14) . $r->status . "\n"; if ($r->status === 200) seite('verbindungen', $r->body, $out, $css);
 Updates::$state = $env->dir . '/update'; mkdir(Updates::$state); Updates::$unit = $env->dir . '/praxisherz-update.path'; touch(Updates::$unit);
 file_put_contents(Updates::$state . '/status.json', json_encode(['state' => 'done', 'channel' => 'beta', 'checked_at' => time(), 'local' => ['0.21.4-beta.1', $env->config->version()],

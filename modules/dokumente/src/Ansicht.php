@@ -292,7 +292,7 @@ class Ansicht {
                 . ($meins !== '' ? self::form('uebernehmen', 0, '<input type="hidden" name="von" value="' . dk_h((string)$login) . '"><button class="small secondary">Ich übernehme</button>', 'inline') : '') . '</div>';
         }
         self::$zurueck = $merk;
-        return $o;
+        return $o === '' ? '' : '<div class="dk-fehlt-alle" data-meldung-hier>' . $o . '</div>';     // Meldungen („nichts mehr zu übernehmen“) unter den Zeilen, nicht in einer
     }
 
     /** Dateien aus dem Scaneingang, die sich nicht übernehmen ließen: ansehen, noch einmal einlesen oder löschen. */

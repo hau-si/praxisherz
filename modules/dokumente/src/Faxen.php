@@ -141,7 +141,7 @@ final class Faxen {
         $name = self::zeile($name, 80);
         $n = self::nummer($nummer);
         if ($name === '' || $n === '' || self::zurFaxnummer($nummer)) return;
-        Speicher::pdo()->prepare('INSERT OR REPLACE INTO fax_melden (nummer, name) VALUES (?, ?)')->execute([$n, $name]);
+        Speicher::pdo()->prepare('INSERT OR IGNORE INTO fax_melden (nummer, name) VALUES (?, ?)')->execute([$n, $name]);
         self::buchMelden();
     }
 
@@ -154,9 +154,11 @@ final class Faxen {
         $offen = $pdo->query('SELECT * FROM fax_melden ORDER BY nummer LIMIT ' . max(1, min(1000, $max)))->fetchAll();
         if (!$offen) return 0;
         $da = array_column(self::kontakte(), 'id', 'nummer');
+        // Die Basis vergleicht Nummern mit der Ortsvorwahl der Praxis („9876543“ = „030 9876543“): Kennt sie die Nummer so, ist der Eintrag ebenfalls angekommen.
+        $buch = self::$wege ? null : \PraxisherzPatienten::verzeichnis();
         $n = 0;
         foreach ($offen as $c) {
-            if (isset($da[$c['nummer']])) { $pdo->prepare('DELETE FROM fax_melden WHERE nummer = ?')->execute([$c['nummer']]); continue; }
+            if (isset($da[$c['nummer']]) || ($buch && $buch::festZurNummer(self::anzeige((string)$c['nummer'])))) { $pdo->prepare('DELETE FROM fax_melden WHERE nummer = ?')->execute([$c['nummer']]); continue; }
             if ((int)$c['gemeldet'] > time() - 3600) continue;
             try {
                 $ok = \PraxisherzPatienten::melden(['fest' => ['name' => (string)$c['name'], 'symbol' => (string)$c['symbol'], 'notiz' => (string)$c['notiz'],
@@ -170,6 +172,9 @@ final class Faxen {
         }
         return $n;
     }
+
+    /** Namen der Empfänger, die noch nicht im Verzeichnis angekommen sind. @return list<string> */
+    public static function wartend(): array { return Speicher::pdo()->query('SELECT name FROM fax_melden ORDER BY name COLLATE NOCASE')->fetchAll(\PDO::FETCH_COLUMN); }
 
     /** Kleine Symbole für Empfänger (Namen aus der Symboltabelle der Basis); '' = keins. */
     public const SYMBOLE = ['' => 'Ohne', 'arztpraxis' => 'Arztpraxis', 'krankenhaus' => 'Krankenhaus', 'apotheke' => 'Apotheke', 'pflegeheim' => 'Pflegeheim', 'labor' => 'Labor',

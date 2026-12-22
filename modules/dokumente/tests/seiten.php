@@ -639,4 +639,8 @@ $s = aufruf($dir, '/dokumente/', 'anna');
 check(str_contains($s, 'Von <strong>Dr. Carla Muster</strong> übernommen: 1 Aufgabe') && preg_match('/value="uebernehmen-zurueck"><input type="hidden" name="id" value="(\d+)"/', $s, $um) === 1 && !str_contains($s, 'Ich übernehme'), 'Bestätigung mit Rückgängig');
 check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'uebernehmen-zurueck', 'id' => $um[1] ?? '0'])), 'fehler=') && str_contains(ort(aktion($dir, 'anna', ['aktion' => 'uebernehmen-zurueck', 'id' => $um[1] ?? '0'])), 'ok=uebernahme-zurueck'), 'rückgängig nur für einen selbst');
 check(str_contains(aufruf($dir, '/dokumente/', 'anna'), 'Ich übernehme'), 'danach wieder zu übernehmen');
+aktion($dir, 'anna', ['aktion' => 'uebernehmen', 'von' => 'carla']);
+$db->exec("UPDATE aufgaben SET erledigt = 1 WHERE text = 'Nachfragen'");
+$um = $db->query('SELECT MAX(id) FROM uebernahmen')->fetchColumn();
+check(str_contains(urldecode(ort(aktion($dir, 'anna', ['aktion' => 'uebernehmen-zurueck', 'id' => (string)$um]))), 'nichts mehr offen'), 'alles schon erledigt: kein „Rückgängig gemacht“');
 echo "dokumente: Seiten ok\n";

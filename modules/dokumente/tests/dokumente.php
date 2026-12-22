@@ -1035,6 +1035,9 @@ check(array_keys($o) === ['anna', 'erika'] && count($o['anna']['aufgaben']) === 
 check(Uebernahme::offen('anna', $rMfa, $vier) !== [] && !isset(Uebernahme::offen('anna', $rMfa, $vier)['anna']), 'nie die eigene Zeile');
 check(Uebernahme::offen('carla', ['eingang' => false, 'vidieren' => false, 'fax' => true, 'admin' => false], $vier) === [], 'wer nur faxt, sieht nichts');
 check(Uebernahme::offen('ida', $rArzt, $vier)['erika']['vorlagen'] === [$kb] && Uebernahme::offen('hans', $rArzt, $vier)['erika']['vorlagen'] === [], 'Vorlage nur für die eingetragene Vertretung (ida)');
+PraxisherzDokumente\Vertretung::$aerzte = ['erika', 'hans'];      // ida hat kein Konto (oder das Recht) mehr
+check(Uebernahme::offen('hans', $rArzt, $vier)['erika']['vorlagen'] === [$kb] && PraxisherzDokumente\Vertretung::sieht('hans', 'erika'), 'Vertretung ohne Konto: alle Ärzte sehen die Vorlage');
+PraxisherzDokumente\Vertretung::$aerzte = ['erika', 'hans', 'ida'];
 $m = Uebernahme::melden('carla', $rMfa, $vier, '/dokumente');
 check($m[0] === ['login' => 'anna', 'text' => '2 Dokument-Aufgaben', 'zahl' => 2, 'link' => '/dokumente/#uebernehmen-anna'] && $m[1]['zahl'] === 1, 'Feld uebernehmen: ' . json_encode($m));
 check(Uebernahme::melden('ida', $rArzt, $vier, '/dokumente')[1] === ['login' => 'erika', 'text' => '1 Dokument-Aufgabe und 1 Vorlage', 'zahl' => 2, 'link' => '/dokumente/vidieren#uebernehmen-erika'], 'Ärztin: Aufgabe und Vorlage');

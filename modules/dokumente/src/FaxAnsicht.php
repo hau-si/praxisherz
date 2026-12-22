@@ -239,6 +239,8 @@ final class FaxAnsicht {
         foreach ($liste as $x) $o .= '<a class="vg-zeile dk-zeile ' . ($x['favorit'] ? 'gelb' : 'grau') . ($c && $c['id'] === $x['id'] ? ' aktiv' : '') . '" href="' . dk_h(self::u($param(['k' => $x['id']]))) . '"><span class="vg-zeile-kopf"><span><strong>' . self::kontaktSymbol($x) . dk_h($x['name'])
             . '</strong><small>' . dk_h(Faxen::anzeige($x['nummer'])) . ($x['notiz'] !== '' ? ' · ' . dk_h($x['notiz']) : '') . '</small></span>' . ($x['favorit'] ? '<small title="Favorit">' . Ansicht::ico('stern-voll') . '</small>' : '') . '</span></a>';
         if (!$liste) $o .= '<p class="leerstand">' . Ansicht::ico($suche !== '' ? 'suche' : 'adressbuch') . ($suche !== '' ? 'Nichts gefunden.' : 'Noch keine Einträge mit Faxnummer.') . '</p>';
+        $wartet = $suche === '' ? Faxen::wartend() : [];
+        if ($wartet) $o .= '<p class="dk-klein dk-buchwartet">Kommt gleich ins Verzeichnis: ' . dk_h(implode(', ', array_slice($wartet, 0, 5))) . (count($wartet) > 5 ? ' und ' . (count($wartet) - 5) . ' weitere' : '') . '.</p>';
         $o .= '</div></aside><section class="card dk-arbeit dk-buch">' . Ansicht::zurListe(self::u(['bereich' => 'buch']));
         Ansicht::$zurueck = self::u($param($c ? ['k' => $c['id']] : []));
         if (!$c) return $o . '<p class="leerstand">' . Ansicht::ico('adressbuch') . 'Noch keine Einträge mit Faxnummer.</p>'

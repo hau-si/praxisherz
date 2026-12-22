@@ -52,6 +52,7 @@ html:has(main.dk) { scrollbar-gutter: stable; }
 .dk-haken:has(> input:only-child) { flex-wrap: nowrap; }   /* nur Haken und Text: Text bricht neben dem Haken um, nicht darunter */
 .dk-klein { margin: 0; font-size: 13px; color: #5c6e69; }
 .dk-buchzeile { display: flex; gap: 12px; margin: 0 0 6px; font-size: 14px; }
+.dk-buchwartet { padding: 8px 12px; }
 .dk-buchzeile span { flex: 0 0 96px; color: #5c6e69; }
 .dk-knopfzeile { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 10px; }
 .dk-kasten { margin: 0; }
@@ -494,9 +495,10 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
 .dk-wahlmodus .dk-zeile:is([data-id], [data-dk-mail]) { padding-left: 38px; position: relative; }
 .dk-wahlmodus .dk-zeile:is([data-id], [data-dk-mail])::after { content: ""; position: absolute; left: 12px; top: 16px; width: 16px; height: 16px; box-sizing: border-box; border: 2px solid #5c6e69; border-radius: 4px; background: #ffffff; }
 .dk-wahlmodus .dk-zeile:is(.gewaehlt, .dk-gewaehlt)::after { content: "✓"; background: #12695d; border-color: #12695d; color: #ffffff; font-size: 12px; font-weight: 700; line-height: 12px; text-align: center; }
-/* Nicht lesbare Scans */
 /* Eine Kollegin fehlt heute: ihre Aufgaben übernehmen (wie im Telefon), danach „Rückgängig“ */
-.dk-fehlt { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: #fff8e6; font-size: 14px; line-height: 1.4; }
+.dk-fehlt-alle { display: grid; gap: 8px; margin: 8px 0 0; }
+.dk-fehlt-alle > :is(p.notice, p.error) { margin: 0; }
+.dk-fehlt { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: #fff8e6; font-size: 14px; line-height: 1.4; }
 .dk-fehlt.da { background: #e5f3ed; }
 .dk-fehlt:target { outline: 2px solid #d99a00; }
 .dk-fehlt > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -504,6 +506,7 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
 .dk-fehlt > svg { width: 18px; height: 18px; flex: none; }
 .dk-fehlt form { margin: 0; flex: none; }
 .dk .dk-fehlt button { margin: 0; white-space: nowrap; }
+/* Nicht lesbare Scans */
 .dk-scanfehler { margin: 8px 0 0; padding: 8px 10px; border: 1px solid #ecd28a; background: #fff8e6; border-radius: 10px; font-size: 14px; }
 .dk-scanfehler > summary { display: flex; align-items: center; gap: 6px; font-weight: 600; color: #6b4d00; cursor: pointer; list-style: none; }
 .dk-scanfehler > summary svg { width: 18px; height: 18px; }

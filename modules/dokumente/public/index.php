@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Akte, Ansicht, Antwort, AufgabenModul, Dokumente, FaxAnsicht, Faxen, Foto, Ki, Kim, MailAnsicht, Mailarchiv, Patientenpost, Post, Speicher, Textbausteine, Uebernahme, Verarbeitung, Wissen};
+use PraxisherzDokumente\{Akte, Ansicht, Antwort, AufgabenModul, Dokumente, FaxAnsicht, Faxen, Foto, Ki, Kim, MailAnsicht, Mailarchiv, Patientenpost, Post, Speicher, Textbausteine, Uebernahme, Verarbeitung, Vertretung, Wissen};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -45,6 +45,7 @@ try {
     Ansicht::$login = $wer['login'];
     try { AufgabenModul::melden(); } catch (Throwable) { /* nur Zahlen für „Mein Tag“ in Aufgaben; nie die Seite stören */ }
     $personen = $k->personen();
+    Vertretung::$aerzte = array_map('strval', array_column(Dokumente::aerzte($personen), 'login'));
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
     $json = static function (array $d, int $code = 200): never {
@@ -421,8 +422,8 @@ try {
                     Uebernahme::uebernehmen($text('von'), $wer, $r, $personen);
                     dk_weiter($zurueck);                        // die Zeile „Von … übernommen“ mit „Rückgängig“ ist die Bestätigung
                 case 'uebernehmen-zurueck':
-                    Uebernahme::zurueck($id, $wer);
-                    dk_weiter($zurueck, 'uebernahme-zurueck');
+                    $n = Uebernahme::zurueck($id, $wer);
+                    dk_weiter($zurueck, $n ? 'uebernahme-zurueck' : '', $n ? '' : 'Davon ist nichts mehr offen.');
                 case 'zurueckholen':
                     Dokumente::zurueckholen($id, $wer['name']);
                     dk_weiter($bleib($base . '/?id=' . $id), 'zurueck');
@@ -439,7 +440,7 @@ try {
                     Dokumente::wiedervorlageWeg($id, $wer['name']);
                     dk_weiter($bleib($base . '/?id=' . $id), 'wiedervorlage-weg');
                 case 'vertretung':
-                    PraxisherzDokumente\Vertretung::speichern($_POST, $personen);
+                    Vertretung::speichern($_POST, $personen);
                     dk_weiter($base . '/einstellungen#ablauf', 'gespeichert');
                 case 'erledigen':
                     if ($istMail($id)) Mailarchiv::verschieben($id, 'erledigt', $wer['name']); else Dokumente::erledigen($id, $wer['name']);

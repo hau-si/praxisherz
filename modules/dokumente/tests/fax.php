@@ -87,6 +87,8 @@ check(!str_contains((string)file_get_contents("$dir/austausch/queue/$job/job.jso
 $gemeldet = array_map(fn($f) => json_decode((string)file_get_contents($f), true)['fest'], glob(PraxisherzPatienten::$meldungen . '/*.json') ?: []);
 check(count($gemeldet) === 1 && str_contains($gemeldet[0]['name'], 'Dr. Muster') && $gemeldet[0]['fax'] === '0401234567', 'neuer Empfänger geht ans Verzeichnis, bekannter nicht: ' . json_encode($gemeldet));
 check(Faxen::buchMelden() === 0, 'nicht gleich noch einmal gemeldet');
+Faxen::merken('Anderer Name', '040 1234567');
+check(Faxen::wartend() === ['Praxis Dr. Muster'], 'wartender Eintrag wird nicht überschrieben (Notiz und Telefonnummer blieben sonst nicht erhalten)');
 Speicher::pdo()->exec('UPDATE fax_melden SET gemeldet = gemeldet - 3601');
 check(Faxen::buchMelden() === 1, 'noch nicht im Verzeichnis: nach einer Stunde noch einmal gemeldet');
 $buch[] = $weg(5, 51, $gemeldet[0]['name'], '040 1234567');
