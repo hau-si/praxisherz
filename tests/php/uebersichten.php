@@ -5,7 +5,7 @@ require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 require __DIR__ . '/verbindungen_hilfe.php';
 
-use Praxisherz\Core\{Backup, Overview};
+use Praxisherz\Core\{Backup, Overview, PraxisInternet};
 
 function test_uebersichten(): void {
     [$env, $con] = con_env();
@@ -38,6 +38,33 @@ function test_uebersichten(): void {
     check($b->get('/verwaltung/uebersichten?neu=1')->header('Refresh') == '', 'keine Schleife');
     check(str_contains($r->body, 'Wird gerade geprüft: '), 'Modul ohne Auskunft wird genannt');
     check(str_contains($b->get('/verwaltung/einrichtung')->body, 'href="/verwaltung/uebersichten"'), 'Eintrag in der Seitenleiste');
+}
+
+function test_internetadressen(): void {
+    [$env, $con] = con_env();
+    Overview::$state = $env->dir . '/ueberblick'; mkdir(Overview::$state);
+    $ids = array_keys(array_filter($env->modules->all(), fn($m) => !empty($m['setup']['overview'])));
+    $ablage = function (?array $internet) use ($ids): void {
+        foreach ($ids as $i => $id) file_put_contents(Overview::$state . "/$id.json", json_encode(['zeit' => time(), 'items' => [], 'auskunft' => $internet === null ? null : ['internet' => $i === 0 ? $internet : []]]));
+    };
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $con);
+    $laden = fn() => (new PraxisInternet($env->db))->laden();
+    // Solange ein Modul noch keine Auskunft hat: nichts übernehmen, aber neu fragen
+    $ablage(null);
+    $b->get('/verwaltung/praxis?bereich=internet');
+    check($env->db->setting('praxis.internet') === null && is_file($env->db->directory . '/anfragen/ueberblick.json'), 'wartet auf die Auskunft');
+    $ablage(['termin' => 'https://termine.example.org/a', 'impressum' => 'javascript:alert(1)']);
+    $s = $b->get('/verwaltung/praxis?bereich=internet')->body;
+    check($laden() === ['homepage' => '', 'impressum' => '', 'datenschutz' => '', 'termin' => 'https://termine.example.org/a'], 'vorhandener Eintrag einmal übernommen, Ungültiges nicht');
+    check(str_contains($s, 'value="https://termine.example.org/a"') && !str_contains($s, 'abweichend'), 'steht im Formular');
+    $r = $b->post('/verwaltung/praxis', ['aktion' => 'internet', 'homepage' => 'praxis.example.org', 'impressum' => '', 'datenschutz' => '', 'termin' => 'https://termine.example.org/neu']);
+    check($r->status === 200 && $laden()['homepage'] === 'https://praxis.example.org' && str_contains($r->body, 'abweichend') && str_contains($r->body, 'https://termine.example.org/a'), 'gespeichert, abweichendes Modul wird genannt');
+    foreach (['http://praxis.example.org', 'https://praxis.example.org/"><b>', 'javascript:alert(1)'] as $falsch) {
+        $r = $b->post('/verwaltung/praxis', ['aktion' => 'internet', 'homepage' => $falsch]);
+        check($r->status === 422 && str_contains($r->body, htmlspecialchars($falsch, ENT_QUOTES)), 'abgelehnt, Eingabe bleibt: ' . $falsch);
+    }
+    check($laden()['termin'] === 'https://termine.example.org/neu', 'nach Fehlern unverändert');
 }
 
 run_tests();

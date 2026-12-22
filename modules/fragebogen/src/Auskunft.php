@@ -12,7 +12,7 @@ final class Auskunft {
         $e = Einladungen::einstellungen();
         $s = Scores::einstellungen();
         $hier = '/fragebogen/einstellungen';
-        return ['fristen' => [
+        return ['internet' => array_filter(Postfach::rechtlichesEigen()), 'fristen' => [
             ['was' => 'In T2med abgelegte Fragebögen', 'nach' => $e['behalten_tage'] . ' Tagen', 'link' => $hier . '#schutz'],
             ['was' => 'Abgelaufene Einladungen', 'nach' => $e['abgelaufen_tage'] . ' Tagen', 'link' => $hier . '#schutz'],
             ['was' => 'Verlauf der Scores', 'nach' => $s['verlauf_tage'] . ' Tagen', 'link' => $hier . '#scores'],

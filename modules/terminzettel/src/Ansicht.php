@@ -52,10 +52,12 @@ final class Ansicht {
         $logoZeile = '<div class="logo" data-ablage><div class="logo-bild">' . ($logo !== '' ? '<img src="' . $h($logo) . '" alt="Aktuelles Logo">' : '<span class="muted">Kein Logo</span>') . '</div><div>'
             . '<input type="file" id="logo-datei" accept="image/png,image/jpeg,image/gif" aria-label="Logo-Datei">'
             . '<div class="aktionen"><button type="button" class="zweit klein" id="logo-los" data-ziel="' . $h($base) . '/logo">Hochladen</button>'
-            . ($logo !== '' ? '<button class="ib rot" name="aktion" value="logo-entfernen" form="logoform" title="Logo entfernen" aria-label="Logo entfernen" data-loeschen="Logo entfernen?">' . \PraxisherzModul::symbol('loeschen') . '</button>' : '') . '</div>'
+            . ($logo !== '' && !Seite::logoAusPraxis() ? '<button class="ib rot" name="aktion" value="logo-entfernen" form="logoform" title="Logo entfernen" aria-label="Logo entfernen" data-loeschen="Logo entfernen?">' . \PraxisherzModul::symbol('loeschen') . '</button>' : '') . '</div>'
+            . '' . (Seite::logoAusPraxis() ? '<p class="klein-text">Logo aus den <a href="/verwaltung/praxis#logo">Praxisdaten</a>. Ein eigenes hochladen, wenn auf dem Bon ein anderes stehen soll.</p>' : '')
             . '<p class="muted klein-text" id="logo-status" role="status"></p><p class="muted klein-text">PNG, JPEG oder GIF bis 2 MB. Wird in Schwarz-Weiß umgerechnet; einfache, kontrastreiche Logos drucken am besten. Beim Hochladen wird die Seite neu geladen: ungespeicherte Änderungen vorher speichern.</p></div></div>';
         $form = '<details class="fold" id="kopf"><summary><h2>' . $iKopf . ' Kopf</h2></summary><div class="tz-body">'
             . '<div class="teil">' . $logoZeile . '<div class="fmt">' . $check('logo_enabled', 'Logo drucken') . '<span class="sm">Breite</span>' . $seg('logo_size', Seite::LOGO_SIZES, 'Logo: Breite') . '<span class="sm">Lage</span>' . $seg('logo_align', Seite::LOGO_ALIGNS, 'Logo: Ausrichtung') . '</div></div>'
+            . '<div class="teil">' . $check('kopf_praxis', 'Name und Anschrift aus den Praxisdaten') . '<p class="muted klein-text">Ausgeschaltet gilt der Text in den beiden Feldern darunter.</p></div>'
             . '<div class="teil">' . $text('name_text', 'Praxisname (erste Zeile)') . $format('name_size', 'name_bold', 'Praxisname') . '</div>'
             . '<div class="teil">' . $area('address_text', 'Adressblock (Straße, Ort, Kontakt, eine Angabe je Zeile)', 3) . $format('address_size', 'address_bold', 'Adressblock') . '</div></div></details>'
             . '<details class="fold" id="termine"><summary><h2>' . $iTermine . ' Termine</h2></summary><div class="tz-body">'

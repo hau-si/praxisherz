@@ -29,6 +29,7 @@ final class Seite {
             'logo_enabled' => ['bool', 'Logo drucken (wenn eines hochgeladen ist)', true],
             'logo_size' => ['choice', 'Logo: Breite', 'medium', self::LOGO_SIZES],
             'logo_align' => ['choice', 'Logo: Ausrichtung', 'center', self::LOGO_ALIGNS],
+            'kopf_praxis' => ['bool', 'Name und Anschrift aus den Praxisdaten', true],
             'name_text' => ['string', 'Praxisname (erste Zeile)', ''],
             'name_size' => ['choice', 'Praxisname: Schriftgröße', '2x2', self::SIZES],
             'name_bold' => ['bool', 'Praxisname: fett', true],
@@ -78,12 +79,23 @@ final class Seite {
             "Guten Tag,\n\nich kann meinen Termin leider nicht wahrnehmen und sage ihn hiermit ab:\n{{termine}}\n\nMit freundlichen Grüßen\n{{patient}}"], true)) $out['cancel_body'] = self::schema()['cancel_body'][2];
         if (($out['cancel_subject'] ?? '') === 'Terminabsage') $out['cancel_subject'] = 'Terminabsage {{patient}}';   // alter Standard: jetzt mit Patientennamen
         $out['enabled'] = true; // Bondruck ist mit dem Modul immer aktiv
-        if (!is_array($d) || (!array_key_exists('name_text', $d) && !array_key_exists('address_text', $d))) {
-            $kopf = self::kopfAusPraxis($praxis);
-            $out['name_text'] = $kopf['name'];
-            $out['address_text'] = $kopf['address'];
-        }
-        return $out;
+        $kopf = self::kopfAusPraxis($praxis ?: self::praxisGemerkt());
+        $gespeichert = is_array($d) && (array_key_exists('name_text', $d) || array_key_exists('address_text', $d));
+        // Stand vor „kopf_praxis“: gleicher Kopf wie in den Praxisdaten = von dort, sonst bleibt der eigene.
+        if ($gespeichert && !array_key_exists('kopf_praxis', $d)) $out['kopf_praxis'] = $kopf['name'] !== '' && $out['name_text'] === $kopf['name'] && $out['address_text'] === $kopf['address'];
+        return $gespeichert ? self::mitPraxis($out, $praxis) : ['name_text' => $kopf['name'], 'address_text' => $kopf['address']] + $out;
+    }
+
+    /** Kopf aus den Praxisdaten einsetzen, wenn das gewählt ist (ohne Praxisname in der Basis bleibt der eigene Text). */
+    public static function mitPraxis(array $werte, array $praxis = []): array {
+        $kopf = self::kopfAusPraxis($praxis ?: self::praxisGemerkt());
+        return $werte['kopf_praxis'] && $kopf['name'] !== '' ? array_merge($werte, ['name_text' => $kopf['name'], 'address_text' => $kopf['address']]) : $werte;
+    }
+
+    /** Praxisdaten aus dem letzten Seitenaufruf (basis.json). */
+    private static function praxisGemerkt(): array {
+        $b = json_decode((string)@file_get_contents(self::$data . '/basis.json'), true);
+        return is_array($b['praxis'] ?? null) ? $b['praxis'] : [];
     }
 
     /** Älteres Format (ein Textfeld „Kopf“ mit Praxisname in der ersten Zeile) in Name und Adressblock zerlegen. */
@@ -264,10 +276,30 @@ final class Seite {
             throw new \InvalidArgumentException($err !== '' ? substr($err, 0, 200) : 'Das Logo konnte nicht verarbeitet werden.');
         }
         self::schreiben('logo.png', $r['out'], true);
+        @unlink(self::$data . '/logo-praxis.txt');   // eigenes Logo geht vor
         self::layoutNeu();
     }
 
+    /** Kommt das gedruckte Logo aus den Praxisdaten der Basis? */
+    public static function logoAusPraxis(): bool { return self::logoVorhanden() && is_file(self::$data . '/logo-praxis.txt'); }
+
+    /**
+     * Praxislogo der Basis (Einrichtung → Praxisdaten) übernehmen, solange kein eigenes Logo hochgeladen ist; umgerechnet wird nur bei Änderung.
+     * logo-praxis.txt = Prüfsumme des übernommenen Bildes (auch wenn es sich nicht umrechnen ließ).
+     */
+    public static function logoPraxis(string $roh, ?callable $run = null): void {
+        $marke = self::$data . '/logo-praxis.txt';
+        $alt = (string)@file_get_contents($marke);
+        $neu = $roh === '' ? '' : hash('sha256', $roh);
+        if ($alt === $neu || ($alt === '' && self::logoVorhanden())) return;
+        if ($neu === '') { @unlink(self::logoPfad()); @unlink($marke); self::layoutNeu(); return; }
+        try { self::logoSpeichern(self::rohBytes($roh), $run); }
+        catch (\InvalidArgumentException) { @unlink(self::logoPfad()); self::layoutNeu(); }
+        self::schreiben('logo-praxis.txt', $neu, true);
+    }
+
     public static function logoEntfernen(): void {
+        @unlink(self::$data . '/logo-praxis.txt');
         @unlink(self::logoPfad());
         self::layoutNeu();
     }
@@ -293,6 +325,8 @@ final class Seite {
         }
         // Erster Besuch: Layout mit den Praxisdaten im Kopf anlegen, damit schon ohne Speichern gedruckt wird (danach frei änderbar).
         if (!is_file(self::$data . '/werte.json')) self::speichern(self::werte($neu['praxis']));
+        $l = $k->verbindung('briefkopf');
+        self::logoPraxis(is_string($l['daten'] ?? null) ? (string)base64_decode($l['daten'], true) : '');
     }
 
     private static function schreiben(string $name, array|string $data, bool $roh = false): void {

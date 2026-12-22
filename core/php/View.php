@@ -52,6 +52,7 @@ final class View {
         ['Kontodaten, IBAN', '/verwaltung/praxis?bereich=konto', 'Praxisdaten', 'bank überweisung bic kontoinhaber'],
         ['Steuernummer, Kleinunternehmer', '/verwaltung/praxis?bereich=steuer', 'Praxisdaten', 'ust umsatzsteuer'],
         ['Name und Anschrift der Praxis', '/verwaltung/praxis', 'Praxisdaten', 'adresse praxisname'],
+        ['Internetadressen: Homepage, Impressum, Datenschutz, Terminbuchung', '/verwaltung/praxis?bereich=internet', 'Praxisdaten', 'internet adresse url link webseite website homepage impressum datenschutzerklärung online termin terminbuchung'],
         ['Praxislogo für Briefkopf', '/verwaltung/praxis#logo', 'Praxisdaten', 'logo briefkopf bild kopf pdf befund'],
         ['Zertifikat herunterladen (PC, Handy, Tablet)', '/hilfe/arbeitsplatz?einrichten=zertifikat#zertifikat', 'Arbeitsplätze', 'zertifikat ca crt handy android iphone chrome nicht sicher warnung vertrauen stammzertifikat'],
         ['Arbeitsplatz einrichten (Paket, Agent)', '/hilfe/arbeitsplatz?einrichten=1', 'Arbeitsplätze', 'starter setup zertifikat windows mac pc rechner agent installieren drucker einrichten'],

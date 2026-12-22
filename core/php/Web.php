@@ -935,7 +935,7 @@ final class Web {
     /** Praxis (Entwurf A, 28.11.2026): Reiter Name und Anschrift | Konto | Steuer oben rechts (`?bereich=`). */
     private function practicePage(?string $error = null, ?string $notice = null, ?string $bereich = null): Response {
         $a = $this->address(); $m = $this->master();
-        $bereiche = ['anschrift' => ['Name und Anschrift', '/verwaltung/praxis'], 'konto' => ['Konto', 'st:euro'], 'steuer' => ['Steuer', 'st:liste']];
+        $bereiche = ['anschrift' => ['Name und Anschrift', '/verwaltung/praxis'], 'konto' => ['Konto', 'st:euro'], 'steuer' => ['Steuer', 'st:liste'], 'internet' => ['Internet', 'modul:homepage']];
         $bereich ??= (string)($this->req?->query['bereich'] ?? '');
         if (!isset($bereiche[$bereich])) $bereich = 'anschrift';
         $werkzeuge = '';
@@ -951,6 +951,9 @@ final class Web {
                     . V::input('city', 'PLZ und Ort', 'text', $a['city'], 'maxlength="80"')
                     . V::input('contact', 'Kontakt auf dem Beleg (optional, z. B. Telefon)', 'text', $a['contact'], 'maxlength="120"'), 'Speichern') . '</section>'
                 . $this->logoKarte() . '</div>';
+        } elseif ($bereich === 'internet') {
+            $ein = $error !== null && $this->req ? array_map(fn($k) => mb_substr($this->req->field($k, 400), 0, 400), array_combine(array_keys(PraxisInternet::FELDER), array_keys(PraxisInternet::FELDER))) : null;
+            $body .= (new PraxisInternet($this->db))->karte(V::csrf($this->session['csrf']), $this->auskunft(), $ein);
         } elseif ($bereich === 'konto') {
             $body .= '<section class="card"><div class="kartenkopf"><h2>Kontodaten für Überweisungen</h2>' . V::hilfe('Stehen auf Rechnungen und im Überweisungs-QR. Die Angaben gelten für alle Module.') . '</div>' . $form('konto',
                 '<div class="form-zwei">' . V::input('holder', 'Kontoinhaber', 'text', $m['holder'], 'maxlength="70"')
@@ -965,6 +968,17 @@ final class Web {
         $filled = fn(bool $ok) => [$ok, 'ausgefüllt', 'nicht ausgefüllt'];
         V::$status = ['Name und Anschrift' => [$this->config->practice !== '' && $a['street'] !== '' && $a['city'] !== '', 'eingetragen', $this->config->practice === '' ? 'Name fehlt' : 'Anschrift fehlt'], 'Kontodaten für Überweisungen' => $filled($m['iban'] !== ''), 'Steuer' => $filled($m['tax_id'] !== '' || $m['small_business'])];
         return Response::html(V::page('Praxisdaten', $body, $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge]), $error ? 422 : 200);
+    }
+
+    /** Auskunft der Module (leer ohne Überblick); übernimmt dabei einmal die Internetadressen, die Module bisher selbst geführt haben. */
+    private function auskunft(): array {
+        $a = $this->ov()->auskunft();
+        // Ein Modul hat noch keine Auskunft abgegeben (z. B. gerade aktualisiert): neu fragen, die Übernahme folgt beim nächsten Öffnen.
+        if (array_filter($a, static fn($m) => $m['auskunft'] === null) && !$this->ov()->pruefung()) {
+            try { $this->ov()->refresh(); } catch (Problem) { /* beim nächsten Mal */ }
+        }
+        (new PraxisInternet($this->db))->uebernehmen($a);
+        return $a;
     }
 
     /** Praxislogo für den Briefkopf als [typ, Base64] aus den Einstellungen; null = keines. */
@@ -1000,6 +1014,11 @@ final class Web {
                 $this->db->store('praxis.logo', $daten === '' ? '' : json_encode(['typ' => $typ, 'daten' => $daten], JSON_THROW_ON_ERROR));
                 $this->audit->write($admin, 'praxislogo', $daten === '' ? 'entfernt' : 'gespeichert');
                 return $this->practicePage(null, $daten === '' ? 'Praxislogo entfernt.' : 'Praxislogo gespeichert. Die Module bekommen es gleich.', 'anschrift');
+            }
+            if ($kind === 'internet') {
+                (new PraxisInternet($this->db))->speichern(array_map(fn($k) => $r->field($k, 400), array_combine(array_keys(PraxisInternet::FELDER), array_keys(PraxisInternet::FELDER))));
+                $this->audit->write($admin, 'praxis-internetadressen', 'gespeichert');
+                return $this->practicePage(null, 'Internetadressen gespeichert. Die Module übernehmen sie beim nächsten Öffnen.', 'internet');
             }
             if ($kind === 'anschrift' || $kind === 'stamm') {
                 $in = [];
@@ -1220,7 +1239,7 @@ final class Web {
             ->with('X-Praxisherz-Bestaetigt', (string)(int)$session['confirmed_at'])
             ->with('X-Praxisherz-Drucker', rawurlencode(json_encode($this->printerRoles() + ['bonbreite' => $this->bonWidth(), 'etikettformat' => $this->etikett()], JSON_UNESCAPED_UNICODE)))
             ->with('X-Praxisherz-Menue', $this->moduleMenu((int)$session['user_id'], (int)$session['user_admin'] === 1, (string)$session['login'], (int)$session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), !empty($session['karte']) || $this->kartenBrowser($r)))
-            ->with('X-Praxisherz-Praxis', rawurlencode(json_encode(['name' => $this->config->practice] + $this->address() + $this->master(), JSON_UNESCAPED_UNICODE)))
+            ->with('X-Praxisherz-Praxis', rawurlencode(json_encode(['name' => $this->config->practice] + $this->address() + $this->master() + ['internet' => (new PraxisInternet($this->db))->laden()], JSON_UNESCAPED_UNICODE)))
             ->with('X-Praxisherz-Arbeitsplatz', $this->arbeitsplatzKopf($r))
             ->with('X-Praxisherz-Karte', $this->karteKopf($r, $module));
     }
@@ -5314,7 +5333,7 @@ final class Web {
             $this->flash('Die Module werden neu gefragt.');
             return Response::redirect('/verwaltung/uebersichten?ansicht=' . $ansicht);
         }
-        $module = $o->auskunft();
+        $module = $this->auskunft();
         $fragt = $o->pruefung();
         if (!$fragt && $module && min(array_column($module, 'zeit')) < time() - UebersichtSeite::FRISCH) {
             try { $o->refresh(); $fragt = true; } catch (Problem) { /* die letzten Angaben genügen */ }

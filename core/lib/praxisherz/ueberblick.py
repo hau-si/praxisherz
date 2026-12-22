@@ -75,7 +75,9 @@ def check_auskunft(raw: str, web_path: str | None) -> dict | None:
            'an': z.get('an') is True, 'grund': text(z, 'grund', 250), 'link': link(z)} for z in zeilen('ki')]
     mails = [{'was': text(z, 'was', 120), 'an': [a[:200] for a in (z.get('an') if isinstance(z.get('an'), list) else [])[:10] if isinstance(a, str) and re.fullmatch(r'[^\s<>"@]+@[^\s<>"@]+', a)],
               'noetig': z.get('noetig') is True, 'hinweis': text(z, 'hinweis', 160), 'link': link(z)} for z in zeilen('mails')]
-    return {'fristen': [z for z in fristen if z['was']], 'ki': [z for z in ki if z['aufgabe']], 'mails': [z for z in mails if z['was']]}
+    roh = d.get('internet') if isinstance(d.get('internet'), dict) else {}
+    internet = {k: roh[k] for k in ('homepage', 'impressum', 'datenschutz', 'termin') if isinstance(roh.get(k), str) and len(roh[k]) <= 300 and re.fullmatch(r'https://[^\s"\'<>\\]+', roh[k])}
+    return {'internet': internet, 'fristen': [z for z in fristen if z['was']], 'ki': [z for z in ki if z['aufgabe']], 'mails': [z for z in mails if z['was']]}
 
 
 def _write(path: Path, data: dict) -> None:

@@ -211,6 +211,17 @@ final class PraxisherzModul {
         return $out;
     }
 
+    /**
+     * Internetadressen der Praxis (Einrichtung → Praxisdaten → Internet): homepage, impressum, datenschutz, termin; '' = nicht eingetragen.
+     * Nur bei Anfragen im Browser vorhanden: Hintergrunddienste merken sich den Stand aus dem letzten Seitenaufruf.
+     */
+    public function internet(): array {
+        $d = json_decode(rawurldecode((string)($this->server['PRAXISHERZ_PRAXIS'] ?? '')), true);
+        $out = [];
+        foreach (['homepage', 'impressum', 'datenschutz', 'termin'] as $k) $out[$k] = is_array($d) && is_string($d['internet'][$k] ?? null) ? $d['internet'][$k] : '';
+        return $out;
+    }
+
     /** Kontodaten und Steuerangaben der Basis (Einrichtung → Praxisdaten): holder, iban, bic, bank_name, tax_id, small_business. */
     public function stammdaten(): array {
         $d = json_decode(rawurldecode((string)($this->server['PRAXISHERZ_PRAXIS'] ?? '')), true);

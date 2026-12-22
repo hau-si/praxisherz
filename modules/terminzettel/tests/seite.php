@@ -98,6 +98,31 @@ wirft(fn() => Seite::rohBytes(str_repeat('a', Seite::LOGO_MAX_BYTES + 1)), 'Zu g
 check(Seite::rohBytes('abc') === 'abc', 'Logo roh');
 check(str_contains($hLogo, 'name="name_size" value="2x2" checked') && str_contains($hLogo, 'name="address_size" value="1x1" checked') && !str_contains($hLogo, '<select'), 'Auswahlleisten statt Aufklappliste');
 Seite::logoEntfernen();
+// Logo aus den Praxisdaten der Basis: nur ohne eigenes Logo, umgerechnet nur bei Änderung, ein eigenes geht vor
+$n = 0;
+$ersatz = function (string $script, string $input) use ($png, &$n) { $n++; return ['code' => 0, 'out' => $png . $input, 'stderr' => '']; };
+Seite::logoPraxis('PRAXIS', $ersatz);
+Seite::logoPraxis('PRAXIS', $ersatz);
+check($n === 1 && Seite::logoAusPraxis() && file_get_contents("$dir/logo.png") === $png . 'PRAXIS', 'Logo aus den Praxisdaten, einmal umgerechnet');
+check(!str_contains(Ansicht::seite('/terminzettel', Seite::werte(), 'tok', 'Bon-1', null, null, 'server'), 'value="logo-entfernen"'), 'Praxislogo lässt sich hier nicht löschen');
+Seite::logoSpeichern('EIGEN', $ersatz);
+Seite::logoPraxis('NEU', $ersatz);
+check(!Seite::logoAusPraxis() && file_get_contents("$dir/logo.png") === $png . 'EIGEN', 'eigenes Logo geht vor');
+Seite::logoEntfernen();
+Seite::logoPraxis('NEU', $ersatz);
+check(Seite::logoAusPraxis(), 'nach dem Entfernen wieder das Praxislogo');
+Seite::logoPraxis('', $ersatz);
+check(!Seite::logoVorhanden() && !is_file("$dir/logo-praxis.txt"), 'Praxislogo entfernt');
+
+// Kopf aus den Praxisdaten: ohne den neuen Schalter gilt er nur, wenn der gespeicherte Text gleich ist
+$ohne = $v; unset($ohne['kopf_praxis']);
+file_put_contents("$dir/werte.json", json_encode($ohne));
+check(Seite::werte($praxis)['kopf_praxis'] === true && Seite::werte(['name' => 'Praxis Neu'] + $praxis)['kopf_praxis'] === false, 'früherer Stand: gleicher Kopf = Praxisdaten, anderer bleibt');
+Seite::speichern(['kopf_praxis' => true] + $v);
+check(Seite::werte(['name' => 'Praxis Neu'] + $praxis)['name_text'] === 'Praxis Neu', 'neuer Praxisname wirkt sofort');
+Seite::speichern(['kopf_praxis' => false, 'name_text' => 'Eigener Kopf'] + $v);
+check(Seite::werte($praxis)['name_text'] === 'Eigener Kopf', 'eigener Kopf bleibt');
+Seite::speichern($v);
 check(!Seite::logoVorhanden() && json_decode((string)file_get_contents("$dir/layout.json"), true)['logo']['enabled'] === false, 'Logo entfernen');
 
 file_put_contents("$dir/werte.json", '{"model":"boese","heading":5}');

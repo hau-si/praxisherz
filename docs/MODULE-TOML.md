@@ -242,6 +242,8 @@ und wer welche automatische E-Mail bekommt. Die Werte kommen aus den **echten Ei
 - `fristen`: `nach` leer = wird nie gelöscht; `link` leer = Frist ist fest.
 - `ki`: `anbieter` leer = Aufgabe ist aus; `extern` true/false, `null` = je nach Wahl; `an` = arbeitet wirklich (bei externen erst nach Zustimmung); `grund` = warum nicht.
 - `mails`: `an` = Empfänger; `noetig` = ohne Empfänger rot („niemand“); `hinweis` = z. B. „ausgeschaltet“.
+- `internet` (freiwillig): `{"termin": "https://…"}` = Internetadressen, die das Modul **selbst** gespeichert hat (`homepage`, `impressum`, `datenschutz`, `termin`).
+  Die Basis übernimmt sie einmal in Einrichtung → Praxisdaten → Internet und zeigt später dort, wenn ein Modul eine andere Adresse benutzt. Ohne eigenen Wert nichts melden.
 - Je Liste höchstens 30 Zeilen, ganze Ausgabe höchstens 64 KB, `link` nur im eigenen `web.path`. Ungültige Zeilen fallen weg. In den Modulen liegt das in
   `src/Auskunft.php`; **neue Aufbewahrungsfrist, KI-Aufgabe oder automatische E-Mail ⇒ dort eintragen.** Die Ablage ist nur für die Basis lesbar.
 

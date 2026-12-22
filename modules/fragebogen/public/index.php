@@ -77,6 +77,7 @@ try {
     Ansicht::$tablets = Postfach::eingerichtet() ? Tablets::liste() : [];
     $praxis = (string)($k->praxis()['name'] ?? '');
     if ($praxis !== '' && Speicher::wert('praxis') !== $praxis) Speicher::setzen('praxis', $praxis);   // für den Abgleich im Hintergrund
+    if (method_exists($k, 'internet')) Postfach::praxisMerken($k->internet());
     /** Weg aus dem Formular: druck, pad, sms, email, qr oder „tablet:<Kennung>“. @return array{0:string,1:string} Weg und Tablet */
     $wegLesen = static function (array $erlaubt, string $vorgabe): array {
         $w = (string)($_POST['weg'] ?? '');

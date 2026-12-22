@@ -53,7 +53,23 @@ register_shutdown_function(static function () use ($dir, &$server) {
 $k = new PraxisherzModul('homepage', ['PRAXISHERZ_BENUTZER' => 'anna'], "$dir/verbindungen", "$dir/schluessel");
 
 // ---- Einstellungen und Schlüssel ----
-check(Anfragen::einstellungen() === ['aktiv' => false, 'knopf' => true, 'arten' => ['rezept', 'ueberweisung', 'sonstiges'], 'termin' => ''] && Anfragen::fuerHomepage($k) === null, 'aus: nichts an die Homepage');
+check(Anfragen::einstellungen() === ['aktiv' => false, 'knopf' => true, 'arten' => ['rezept', 'ueberweisung', 'sonstiges'], 'termin' => '', 'eigen' => '', 'kachel' => true] && Anfragen::fuerHomepage($k) === null, 'aus: nichts an die Homepage');
+// Terminbuchung aus Einrichtung → Praxisdaten → Internet; eigener Link bleibt möglich
+$tz = 'https://termine.example.org/praxis';
+Anfragen::praxisMerken(['termin' => $tz]);
+check(Anfragen::einstellungen()['termin'] === $tz && Anfragen::einstellungen()['eigen'] === '' && Speicher::wert('praxis_web_neu') !== '1', 'Termin aus den Praxisdaten');
+Anfragen::speichern($k, true, true, [], $tz);
+check(Anfragen::einstellungen()['eigen'] === '', 'gleiche Adresse wird nicht doppelt geführt');
+Anfragen::praxisMerken(['termin' => $tz . '/neu']);
+check(Anfragen::einstellungen()['termin'] === $tz . '/neu' && Speicher::wert('praxis_web_neu') === '1', 'Änderung wird zur Übertragung vorgemerkt');
+Anfragen::speichern($k, true, true, [], 'https://anders.example.org');
+check(Anfragen::einstellungen()['termin'] === 'https://anders.example.org', 'eigener Link geht vor');
+Anfragen::praxisMerken(['termin' => 'https://anders.example.org']);
+check(Anfragen::einstellungen()['eigen'] === '', 'übernommener eigener Wert entfällt');
+Anfragen::speichern($k, true, true, ['rezept'], '', false);
+check(Anfragen::einstellungen()['termin'] === '', 'Kachel aus');
+Anfragen::praxisMerken([]);
+foreach (['anfrage', 'praxis_termin', 'praxis_web_neu'] as $s) Speicher::setzen($s, '');
 wirft(fn() => Anfragen::speichern($k, true, true, ['gibtsnicht']), 'ohne Art', 'mindestens eine Art');
 Anfragen::speichern($k, true, false, ['rezept', 'sonstiges', 'x']);
 $fh = Anfragen::fuerHomepage($k);
