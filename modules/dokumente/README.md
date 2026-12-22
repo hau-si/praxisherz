@@ -10,6 +10,21 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 - **Titel mit einem Klick ändern:** Der große Titel über dem Dokument lässt sich anklicken und umschreiben (Enter speichert, Esc bricht ab).
   Ein eigener Titel bleibt, auch wenn KI, Regeln oder Benennung etwas anderes vorschlagen, und steht so in der Akte; der Dateiname bleibt.
   Darunter „In die Akte“, „An Arzt“, „Erledigt“, rechts „Aufgabe“ und „Mehr“ mit allem Seltenen.
+- **Auf ein Fax antworten:** „Antworten“ öffnet ein Textfeld direkt auf dem Fax, von selbst im größten leeren Bereich (verschieben und Größe
+  ändern mit Maus, Finger oder Pfeiltasten). Praxis, Datum und Name stehen automatisch darunter; reicht der Platz nicht, kommt die Antwort auf
+  eine eigene Seite davor. Textbausteine (Einstellungen → Antworten auf Faxe) und bis zu drei Vorschläge der KI füllen nur das Feld, gesendet
+  wird nie von selbst. Fehlende Angaben stehen als „…“ im Text; solange eines da ist, lässt sich das Fax nicht senden. „Zurückfaxen“ geht an
+  die Nummer des Absenders. In die Akte kommt danach nur die Antwort als Text (Vorwahl), das Fax mit Antwort, beides oder nichts – erst wenn
+  das Fax angekommen ist. Klappt es nicht, bleibt das Dokument offen und meldet es rot; der Text bleibt zum erneuten Senden.
+  Liegt der Text auf Gedrucktem, warnt die Seite. Als fehlende Angabe gelten auch „___“, „XX“ und „[ ]“; Dosis, Tag oder Uhrzeit, die nicht im
+  Fax stehen, ersetzt Praxisherz in den KI-Vorschlägen durch „…“. Dringendes, das noch niemand ärztlich gesehen hat, bleibt nach dem Faxen offen.
+  Antwortet T2med beim Schreiben nicht eindeutig, fragt das Dokument nach, statt den Eintrag zu wiederholen („Antwort in die Akte“ oder
+  „Steht schon in der Akte“); so lange lässt sich das Fax nicht löschen.
+- **Direkt am Dokument faxen:** „Senden“ faxt jedes Dokument sofort an den Absender, einen Favoriten oder einen Eintrag mit Faxnummer, auf Wunsch
+  „danach erledigt“. In der Liste steht „Fax unterwegs“, „Fax angekommen“ oder „Fax nicht angekommen“. Für mehrere Empfänger, Anhänge oder KIM:
+  „Mehr → In den Ausgang legen“. Entwürfe, die länger als zwei Stunden liegen, zählen am Knopf „Ausgang“; nach 30 Tagen werden sie gelöscht.
+- **Beim Vidieren gleich eine Aufgabe geben:** Punkte aus „Zu tun“ antippen, den eigenen Vermerk per Haken zur Aufgabe machen, dann „Gesehen“ –
+  auch in der Übersicht und im Lesemodus. „Erledigt“ fragt nach, solange eine Aufgabe offen ist.
 - **Kernaussagen und Markierungen:** Die KI nennt Diagnosen, geänderte Medikamente und „Zu tun“ als Listen; im Seitenbild sind Patient,
   Datum und die Textstellen zu Diagnose und Medikation farbig markiert, unsichere Angaben tragen „bitte prüfen“. Die Karte „Frühere
   Dokumente“ zeigt, was zu demselben Patienten schon da ist.
@@ -95,8 +110,8 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 ## Rechte
 
 - **Posteingang bearbeiten** (`eingang`, für MFA vorgewählt): Dokumente sehen, Angaben ändern, Aufgaben, vorlegen, ablegen, erledigen.
-- **Faxe senden** (`fax`, für MFA vorgewählt): Bereich „Ausgang“ mit Entwürfen, Senden, Berichten und Telefonbuch, auch E-Mails an Patienten und Senden per KIM.
-- **Dokumente vidieren** (`vidieren`): vorgelegte und dringende Dokumente ansehen und als gesehen vermerken.
+- **Faxe senden** (`fax`, für MFA vorgewählt): „Antworten“ und „Senden“ am Dokument, Bereich „Ausgang“ mit Entwürfen, Senden, Berichten und Telefonbuch, auch E-Mails an Patienten und Senden per KIM.
+- **Dokumente vidieren** (`vidieren`): vorgelegte und dringende Dokumente ansehen, als gesehen vermerken und dabei Aufgaben geben.
 - Einstellungen nur Admins. Aufgaben abhaken dürfen alle mit Zugang zum Modul.
 
 ## Stand

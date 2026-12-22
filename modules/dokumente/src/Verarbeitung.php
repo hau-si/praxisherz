@@ -523,6 +523,66 @@ final class Verarbeitung {
         } finally { self::tmpWeg($tmp); }
     }
 
+    // ---- Antwort auf ein Fax (Antwort::pdf) ----
+    /** Seiten als grobe Graustufenbilder (72 dpi: ein Bildpunkt = ein Punkt), so wie sie angezeigt werden. @return array<int,string> Seite → PNG */
+    public static function grobbilder(string $pdf, int $max, int $ab = 1): array {
+        $tmp = self::tmp();
+        $o = [];
+        try {
+            self::gs(['-sDEVICE=pnggray', '-r72', '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4', '-dFirstPage=' . $ab, '-dLastPage=' . ($ab + $max - 1), '-o', $tmp . '/g%03d.png', $pdf]);
+            foreach (glob($tmp . '/g*.png') ?: [] as $f) if (preg_match('/g(\d+)\.png$/D', $f, $m)) $o[$ab + (int)$m[1] - 1] = (string)file_get_contents($f);
+        } finally { self::tmpWeg($tmp); }
+        ksort($o);
+        return $o;
+    }
+
+    /** Angezeigte Größe einer Seite in Punkten (mit Drehung). @return array{0:int,1:int} */
+    public static function seitenGroesse(string $pdf, int $seite): array {
+        $i = @getimagesizefromstring(self::grobbilder($pdf, 1, $seite)[$seite] ?? '');
+        if (!$i || $i[0] < 1 || $i[1] < 1) throw new \RuntimeException('Diese Seite ist nicht lesbar.');
+        return [$i[0], $i[1]];
+    }
+
+    /**
+     * Eine Seite beschriften: Sie wird zuerst auf genau $b × $h Punkte gebracht (Drehung und Ausschnitt sind danach fest), dann kommt $schicht (eine Seite
+     * gleicher Größe) darüber. Die übrigen Seiten bleiben, wie sie sind; mit $nur entfallen sie. Liefert die neue PDF, $pdf bleibt unverändert.
+     */
+    public static function beschriften(string $pdf, int $seite, float $b, float $h, string $schicht, bool $nur = false): string {
+        $n = self::seitenZahl($pdf);
+        $tmp = self::tmp();
+        try {
+            [$eine, $blatt, $text, $fertig, $ganz] = [$tmp . '/eine.pdf', $tmp . '/blatt.pdf', $tmp . '/text.pdf', $tmp . '/fertig.pdf', $tmp . '/ganz.pdf'];
+            file_put_contents($text, $schicht);
+            // Die Drehung zuerst in den Inhalt übernehmen: Ghostscript lässt /Rotate beim Einpassen weg, die Seite stünde sonst anders als angezeigt
+            if (!self::qpdf([$pdf, '--pages', '.', (string)$seite, '--', '--flatten-rotation', $eine], $eine)) throw new \RuntimeException('Der Text ließ sich nicht auf das Fax setzen.');
+            $code = self::gs(['-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.6', '-dAutoRotatePages=/None', sprintf('-dDEVICEWIDTHPOINTS=%.2F', $b), sprintf('-dDEVICEHEIGHTPOINTS=%.2F', $h),
+                '-dFIXEDMEDIA', '-dPDFFitPage', '-o', $blatt, $eine]);
+            if ($code !== 0 || !is_file($blatt) || !self::qpdf([$blatt, '--overlay', $text, '--', $fertig], $fertig)) throw new \RuntimeException('Der Text ließ sich nicht auf das Fax setzen.');
+            if ($nur || $n < 2) return (string)file_get_contents($fertig);
+            $teile = [];
+            if ($seite > 1) array_push($teile, $pdf, '1-' . ($seite - 1));
+            array_push($teile, $fertig, '1');
+            if ($seite < $n) array_push($teile, $pdf, ($seite + 1) . '-' . $n);
+            if (!self::qpdf(['--empty', '--pages', ...$teile, '--', $ganz], $ganz)) throw new \RuntimeException('Der Text ließ sich nicht auf das Fax setzen.');
+            return (string)file_get_contents($ganz);
+        } finally { self::tmpWeg($tmp); }
+    }
+
+    /**
+     * Drehung aller Seiten fest in den Inhalt übernehmen (vor dem Faxen: die Telefonanlage passt die Seiten mit Ghostscript ein und beachtet /Rotate dabei nicht,
+     * ein von selbst richtig gedrehtes Fax ginge sonst kopfüber hinaus). $ziel endet auf .pdf (AppArmor). false = nichts geschrieben, das Original geht auch.
+     */
+    public static function flach(string $pdf, string $ziel): bool { return self::qpdf([$pdf, '--flatten-rotation', $ziel], $ziel); }
+
+    /** Eine eigene Seite vor ein Dokument legen; liefert die neue PDF. */
+    public static function davor(string $seite, string $pdf): string {
+        $tmp = self::tmp();
+        try {
+            file_put_contents($tmp . '/vorn.pdf', $seite);
+            return self::zusammen([$tmp . '/vorn.pdf', $pdf]);
+        } finally { self::tmpWeg($tmp); }
+    }
+
     /** Zwei Dokumente zusammenfügen: $anderes wird hinten angehängt und wandert in den Papierkorb (dort noch 7 Tage). */
     public static function anhaengen(int $id, int $anderes, string $wer): void {
         $d = self::bearbeitbar($id);

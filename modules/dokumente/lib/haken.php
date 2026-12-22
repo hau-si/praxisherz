@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// Haken des Moduls dokumente (laufen als ph-dokumente, nie als root): install, update, remove, busy, health, verarbeiten, aufbereiten, ki, post.
+// Haken des Moduls dokumente (laufen als ph-dokumente, nie als root): install, update, remove, busy, health, verarbeiten, aufbereiten, ki, akte, post.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 use PraxisherzDokumente\{Akte, Anliegen, Dokumente, Faxen, Foto, Ki, Mailarchiv, Patientenpost, Post, Speicher, Verarbeitung, Wissen};
 
@@ -46,6 +46,7 @@ try {
         if ($gelernt) echo "Spamfilter: aus $gelernt Entscheidungen gelernt.\n";
         // Postfächer der Basis: neue aufnehmen, entfernte vergessen; setzt die Marke für den Abruf
         Post::abgleichen();
+        Akte::markeSetzen();            // Antworten, die noch in die Akte gehören (Dienst akte)
         $buch = Faxen::buchUmziehen();
         if ($buch) echo "Telefonbuch: $buch Einträge an das Verzeichnis gemeldet.\n";
         // E-Mails an Patienten: nach verschickter E-Mail das Passwort per SMS
@@ -67,8 +68,16 @@ try {
         // Dienst praxisherz-dokumente-ki (jede Minute, nur mit Marke ki.an).
         [$ok, $fehler, $wartet] = Ki::lauf(dk_modul());
         // E-Mail-Archiv: neue E-Mails einordnen (Art, Tags, Dringlichkeit, Ordner), nur wenn die KI nicht gerade beschäftigt ist
+        // Antwortvorschläge für Anfragen von Pflegeheim und Pflegedienst vorbereiten (nur Vorschläge, gesendet wird nie von selbst)
+        if (!$wartet) Ki::antwortenVorbereiten(dk_modul());
         if (!$wartet) { [$mok, $mfehler] = Mailarchiv::kiLauf(dk_modul()); if ($mok || $mfehler) echo "KI: $mok E-Mails eingeordnet, $mfehler fehlgeschlagen.\n"; }
         if ($ok || $fehler) echo "KI: $ok erfasst, $fehler fehlgeschlagen" . ($wartet ? ', KI beschäftigt' : '') . ".\n";
+        exit(0);
+    }
+    if ($haken === 'akte') {
+        // Dienst praxisherz-dokumente-akte (jede Minute, nur mit Marke akte.an): angekommene Antworten auf Faxe in die T2med-Akte schreiben. Nur Zahlen ins Protokoll.
+        [$gut, $hand] = Akte::antwortenLauf(dk_modul());
+        if ($gut || $hand) echo "Antworten in die Akte: $gut geschrieben" . ($hand ? ", $hand von Hand abzulegen" : '') . ".\n";
         exit(0);
     }
     if ($haken === 'post') {

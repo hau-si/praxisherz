@@ -1,0 +1,32 @@
+# Praxisherz, Modul dokumente: Antworten auf Faxe nach bestätigter Übertragung in die T2med-Akte schreiben (nur solange etwas zu schreiben ist;
+# Marke akte.an). Braucht das Netz (T2med) bzw. den Ordner der GDT-Ergebnisse; geht nie an die Telefonanlage.
+[Unit]
+Description=Praxisherz Modul dokumente (Antworten in die Akte)
+ConditionPathExists=/var/lib/praxisherz/dokumente/akte.an
+
+[Service]
+Type=oneshot
+User=ph-dokumente
+Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/dokumente
+ExecStart=/usr/bin/php /opt/praxisherz/dokumente/current/lib/haken.php akte
+UMask=0077
+TimeoutStartSec=5min
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/dokumente -/var/spool/praxisherz/austausch/dokumente_telefon -/var/spool/praxisherz/arbeitsplatz/dokumente -/var/spool/praxisherz/patienten -/var/spool/praxisherz/ablage/dokumente

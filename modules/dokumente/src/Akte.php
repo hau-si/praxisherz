@@ -120,16 +120,19 @@ final class Akte {
 
     /**
      * Nach dem Vidieren von selbst ablegen (Einstellung, Vorgabe aus): nur ein vorgelegtes Dokument, dessen Patient in T2med gefunden ist und
-     * zum Text passt, ohne Vermerk der Ärztin oder des Arztes und ohne offene Aufgabe – sonst soll die Anmeldung es erst sehen.
-     * Liefert, ob abgelegt wurde; ein Fehler steht danach am Dokument, es bleibt bei der Anmeldung.
+     * zum Text passt, ohne Vermerk der Ärztin oder des Arztes – sonst soll die Anmeldung es erst sehen. Eine Aufgabe hält die Ablage nicht auf (Entscheidung
+     * des Nutzers 21.12.2026): das Dokument geht in die Akte und bleibt mit der Aufgabe offen sichtbar; $vermerkIstAufgabe = der Vermerk steht schon als
+     * Aufgabe da und zählt deshalb nicht als Vermerk. Liefert, ob abgelegt wurde; ein Fehler steht danach am Dokument, es bleibt bei der Anmeldung.
      */
-    public static function nachVidieren(\PraxisherzModul $k, int $id): bool {
+    public static function nachVidieren(\PraxisherzModul $k, int $id, bool $vermerkIstAufgabe = false): bool {
         $d = Dokumente::eins($id);
-        if (!$d || !self::autoAn() || $d['status'] !== 'vidiert' || $d['p_stand'] !== 'gefunden' || $d['p_pid'] === '' || $d['vidiert_notiz'] !== '' || $d['wieder'] !== ''
+        if (!$d || !self::autoAn() || $d['status'] !== 'vidiert' || $d['p_stand'] !== 'gefunden' || $d['p_pid'] === '' || ($d['vidiert_notiz'] !== '' && !$vermerkIstAufgabe) || $d['wieder'] !== ''
             || self::hindernis($k) !== '' || Wissen::patientPasst($d) !== '' || Dokumente::unsicher($d)) return false;
-        foreach (Dokumente::aufgaben($id) as $a) if (!(int)$a['erledigt']) return false;
+        $aufgabe = Dokumente::aufgabeOffen($id);
         try {
             self::ablegen($k, $id, Speicher::wert('eintrag') === '1', 'Von selbst nach dem Vidieren');
+            // Mit offener Aufgabe bleibt es im Posteingang stehen („In der Akte“), bis die Anmeldung „Erledigt“ drückt
+            if ($aufgabe) Dokumente::setzen($id, ['status' => 'vidiert', 'erledigt' => 0, 'erledigt_von' => '']);
             return true;
         } catch (\Throwable) {
             return false;
@@ -165,7 +168,125 @@ final class Akte {
         }
         if ($d['vidiert_zeit']) $z[] = 'Vidiert: ' . $d['vidiert_name'] . ' am ' . date('d.m.Y', (int)$d['vidiert_zeit']) . ($d['vidiert_notiz'] !== '' ? ' – ' . $d['vidiert_notiz'] : '');
         foreach (Dokumente::telefonate($d) as $t) $z[] = Dokumente::telefonatZeile($t);
+        // Angekommene Antwort, die noch nicht selbst in der Akte steht – nie, wenn für sie „Nichts“ gewählt wurde
+        foreach (Faxen::zumDokument((int)$d['id']) as $f) if ($f['antwort'] !== '' && $f['akte'] !== '' && $f['status'] === 'gesendet' && !(int)$f['akte_ein'] && !in_array($f['akte_stand'], ['offen', 'laeuft', 'hand', 'ohne'], true)) { $z[] = self::antwortText($f); break; }
         return implode("\n", $z);
+    }
+
+    // ---- Antwort auf ein Fax in die Akte (erst nach bestätigter Übertragung) ------------------------------------------
+    public const ANTWORT_WARTEN = 1800;        // so lange versucht es der Dienst, wenn T2med gerade nicht erreichbar ist (geschrieben ist dann noch nichts)
+    public const ANTWORT_UNKLAR = 900;         // ein so lange laufender Schreibversuch wurde unterbrochen
+    public const UNKLAR = 'Das Schreiben in die Akte wurde unterbrochen. Bitte zuerst in T2med nachsehen, ob die Antwort dort schon steht.';
+
+    /** Akteneintrag einer Antwort: an wen, wann, der Text, wer. */
+    public static function antwortText(array $f): string {
+        $a = Antwort::inhalt($f);
+        return 'Antwort per Fax an ' . $f['name'] . ' am ' . date('d.m.Y, H:i', (int)($f['fertig'] ?: $f['auftrag_zeit'])) . ' Uhr' . (($a['von'] ?? '') !== '' ? ' (' . $a['von'] . ')' : '') . ":\n" . (string)($a['text'] ?? '');
+    }
+
+    /** Was spricht dagegen, etwas zu diesem Dokument in die Akte zu schreiben? Gleiche Regeln wie ablegen(). '' = nichts. */
+    public static function antwortHindernis(\PraxisherzModul $k, array $d, bool $trotzdem = false): string {
+        if (!self::an($k)) return 'Das Ablegen in T2med ist für Dokumente noch nicht freigeschaltet.';
+        if ($d['p_stand'] !== 'gefunden' || $d['p_pid'] === '') return 'Für die Akte bitte zuerst oben den Patienten bestätigen.';
+        $zweifel = Wissen::patientPasst($d);
+        return $zweifel !== '' && !$trotzdem ? $zweifel . ' Bitte den Patienten prüfen und bestätigen.' : '';
+    }
+
+    /** Für welchen Patienten wurde „Der Patient stimmt“ bestätigt? */
+    public static function patientMarke(array $d): string { return $d['p_pid'] . '|' . $d['p_nummer'] . '|' . $d['p_geb'] . '|' . mb_strtolower((string)$d['p_nachname']); }
+
+    /** „Nicht in die Akte“ bzw. „steht schon dort“: von Hand entschieden, danach geht es wie nach der Ablage weiter. */
+    public static function antwortOhne(int $fax, string $wer): void {
+        $s = Speicher::pdo()->prepare("UPDATE faxe SET akte_stand = 'ohne', akte_fehler = '', geaendert = ? WHERE id = ? AND akte_stand = 'hand'");
+        $s->execute([time(), $fax]);
+        if ($s->rowCount() !== 1) throw new \InvalidArgumentException('Zu dieser Antwort ist nichts mehr zu entscheiden.');
+        Dokumente::vermerken((int)(Faxen::eins($fax)['dokument'] ?? 0), $wer, 'Antwort nicht (noch einmal) in die Akte geschrieben');
+        Faxen::abschliessen($fax);
+    }
+
+    private static function marke(): string { return Speicher::$data . '/akte.an'; }
+
+    /** Marke für den Dienst praxisherz-dokumente-akte: nur da, solange etwas zu schreiben ist. */
+    public static function markeSetzen(): void {
+        $soll = (bool)Speicher::pdo()->query("SELECT 1 FROM faxe WHERE akte_stand IN ('offen','laeuft') LIMIT 1")->fetchColumn();
+        if ($soll && !is_file(self::marke())) { file_put_contents(self::marke(), "an\n"); @chmod(self::marke(), 0600); }
+        if (!$soll && is_file(self::marke())) @unlink(self::marke());
+    }
+
+    /** Dienst (jede Minute, mit Netz): angekommene Antworten in die Akte schreiben. Was nicht geht, bekommt am Dokument den Knopf „Antwort in die Akte“. Liefert [geschrieben, von Hand]. */
+    public static function antwortenLauf(\PraxisherzModul $k, ?int $jetzt = null): array {
+        $jetzt ??= time();
+        $gut = $hand = 0;
+        $s = Speicher::pdo()->prepare("SELECT * FROM faxe WHERE akte_stand = 'laeuft' AND akte_zeit < ?");
+        $s->execute([$jetzt - self::ANTWORT_UNKLAR]);
+        foreach ($s->fetchAll() as $f) { Faxen::akteSetzen((int)$f['id'], ['akte_stand' => 'hand', 'akte_fehler' => self::UNKLAR]); $hand++; }
+        foreach (Speicher::pdo()->query("SELECT * FROM faxe WHERE akte_stand = 'offen' AND status = 'gesendet' ORDER BY id LIMIT 20")->fetchAll() as $f) {
+            if (!Dokumente::eins((int)$f['dokument'])) { Faxen::akteSetzen((int)$f['id'], ['akte_stand' => '']); continue; }       // Dokument inzwischen gelöscht
+            $platz = json_decode((string)$f['akte_platz'], true);
+            try {
+                if (self::hindernis($k) !== '' && $jetzt - (int)$f['akte_zeit'] < self::ANTWORT_WARTEN) continue;       // z. B. Anmeldung bei T2med gerade abgelaufen
+                self::antwortAblegen($k, (int)$f['id'], (string)$f['von'], is_array($platz) ? $platz : null, $jetzt);
+                $gut++;
+            } catch (\Throwable) { $hand++; }
+        }
+        self::markeSetzen();
+        return [$gut, $hand];
+    }
+
+    /**
+     * Antwort eines angekommenen Faxes in die Akte schreiben (Text, Fax oder beides, je Teil nur einmal). $platz: PC für den GDT-Weg. Ein Fehler steht danach am
+     * Dokument, es bleibt offen; von selbst wird nie ein zweites Mal geschrieben.
+     */
+    public static function antwortAblegen(\PraxisherzModul $k, int $fax, string $wer, ?array $platz, ?int $jetzt = null, bool $trotzdem = false): void {
+        $jetzt ??= time();
+        $f = Faxen::eins($fax);
+        $d = $f ? Dokumente::eins((int)$f['dokument']) : null;
+        if (!$f || !$d || $f['status'] !== 'gesendet' || $f['akte'] === '') throw new \InvalidArgumentException('Zu diesem Dokument gibt es keine Antwort für die Akte.');
+        // Nur einer schreibt: Dienst und Knopf können nicht gleichzeitig dieselbe Antwort ablegen
+        $s = Speicher::pdo()->prepare("UPDATE faxe SET akte_stand = 'laeuft', akte_zeit = ?, akte_fehler = '' WHERE id = ? AND akte_stand IN ('offen','hand')");
+        $s->execute([$jetzt, $fax]);
+        if ($s->rowCount() !== 1) throw new \InvalidArgumentException('Die Antwort wird gerade geschrieben oder liegt schon in der Akte.');
+        $schreibt = false;                 // ab hier könnte T2med den Eintrag schon haben, auch wenn keine Antwort kommt
+        try {
+            if ($d['status'] === 'papierkorb') throw new \InvalidArgumentException('Das Dokument liegt im Papierkorb.');
+            // „Der Patient stimmt“ vom Senden gilt nur für genau diesen Patienten (er kann seitdem geändert worden sein)
+            $a = Antwort::inhalt($f);
+            $damals = !empty($a['trotzdem']) && ($a['patient'] ?? null) === self::patientMarke($d);
+            $grund = self::antwortHindernis($k, $d, $trotzdem || $damals) ?: self::hindernis($k);
+            if ($grund !== '') throw new \InvalidArgumentException($grund);
+            $titel = 'Antwort: ' . Dokumente::titel($d);
+            $text = in_array($f['akte'], ['text', 'beides'], true) && !(int)$f['akte_ein'] ? self::antwortText($f) : '';
+            $pdf = '';
+            if (in_array($f['akte'], ['fax', 'beides'], true) && !(int)$f['akte_dok']) {
+                $datei = Faxen::pfad($f);
+                if (!is_file($datei) || filesize($datei) > self::MAX_AKTE) throw new \InvalidArgumentException('Das Fax fehlt oder ist für die Akte zu groß (höchstens 10 MB).');
+                $pdf = (string)file_get_contents($datei);
+            }
+            $patient = ['pid' => $d['p_pid'], 'nummer' => $d['p_nummer'], 'nachname' => $d['p_nachname'], 'vorname' => $d['p_vorname'], 'geburtsdatum' => $d['p_geb']];
+            if (self::gdt($k)) {
+                if ($platz === null || !preg_match('/^[0-9a-f]{16}$/D', (string)($platz['id'] ?? ''))) throw new \InvalidArgumentException('Der PC für die Übergabe an T2med ist nicht bekannt. Bitte im Kasten am Dokument „Antwort in die Akte“ drücken.');
+                if ($text !== '' || $pdf !== '') \PraxisherzGdt::senden($k, 'dokumente', array_diff_key($patient, ['pid' => 1]), $text !== '' ? $text : $titel, $pdf, $titel, (string)$platz['id'], $jetzt);
+                Faxen::akteSetzen($fax, ($text !== '' ? ['akte_ein' => 1] : []) + ($pdf !== '' ? ['akte_dok' => 1] : []) + ['akte_fehler' => '']);
+            } elseif ($text !== '' || $pdf !== '') {
+                $zugang = (array)$k->t2medZugang(60);
+                $fhir = dk_fhir();
+                $kontext = $fhir->kontextOhneAkte($zugang, $patient)['kontext'];
+                $schreibt = true;
+                if ($pdf !== '') { $fhir->dokumentAblegen($kontext, (string)$zugang['token'], $pdf, $titel, $jetzt); Faxen::akteSetzen($fax, ['akte_dok' => 1]); }
+                if ($text !== '') { $fhir->eintragAblegen($kontext, (string)$zugang['token'], Speicher::wert('kuerzel'), $text, $jetzt); Faxen::akteSetzen($fax, ['akte_ein' => 1]); }
+            }
+        } catch (\Throwable $e) {
+            // Ohne eindeutige Antwort (Zeit überschritten, Verbindung abgebrochen, HTTP 5xx) kann der Eintrag schon in der Akte stehen: erst nachsehen lassen
+            $unklar = $schreibt && !$e instanceof Abgelehnt && !$e instanceof \InvalidArgumentException;
+            Faxen::akteSetzen($fax, ['akte_stand' => 'hand', 'akte_fehler' => $unklar ? self::UNKLAR : mb_substr($e->getMessage(), 0, 300)]);
+            Dokumente::vermerken((int)$d['id'], $wer, 'Antwort noch nicht in der Akte');
+            if ($d['status'] === 'erledigt') Dokumente::oeffnen((int)$d['id'], '');
+            if ($e instanceof \Error) throw $e;
+            throw new \RuntimeException($unklar ? self::UNKLAR : $e->getMessage());
+        }
+        Faxen::akteSetzen($fax, ['akte_stand' => 'fertig', 'akte_fehler' => '']);
+        Dokumente::vermerken((int)$d['id'], $wer, self::gdt($k) ? 'Antwort per GDT an T2med übergeben' . (($platz['name'] ?? '') !== '' ? ', an den PC „' . $platz['name'] . '“' : '') : 'Antwort in die T2med-Akte geschrieben');
+        Faxen::abschliessen($fax);
     }
 
     /**
