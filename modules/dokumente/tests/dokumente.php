@@ -397,6 +397,28 @@ check(count($erg) === 1 && $j['platz'] === str_repeat('ab', 8) && $j['patient'][
 check($j['titel'] === mb_substr(Dokumente::titel($fd), 0, \PraxisherzGdt::TITEL_MAX) && $j['text'] === Dokumente::titel($fd), 'Titel auch als Befundzeile (ohne Eintrag)');
 check($fd['status'] === 'erledigt' && str_contains(implode('|', array_column(Dokumente::verlauf($idFax), 'text')), 'an den PC „Empfang“'), 'Verlauf nennt den PC');
 unlink($erg[0]);
+// Device Flow und GDT zusammen: Lehnt T2med den Device Flow ab, geht es per GDT weiter (mit Grund im Verlauf); bei ungeklärtem Ausgang nicht
+@mkdir("$dir/zugang-beide");
+$beide = json_decode((string)file_get_contents("$dir/verbindungen/dokumente.json"), true);
+$beide['t2med_geraet'] = ['datei' => "$dir/zugang-beide/dokumente.json", 'lanr' => '123456789'];
+$beide['t2med_zugang'] = ['weg' => 'gdt', 'gdt' => true, 'aufruf' => false, 'ohne' => true, 'ordner' => "$dir/gdt-erg"];
+file_put_contents("$dir/zugang-beide/dokumente.json", json_encode(['token' => 'tok-beide', 'bis' => time() + 3000]));
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode($beide));
+foreach ([[new RuntimeException('T2med lehnt den Zugriff ab.', 403), 'erledigt', 1], [new PraxisherzUnklar(PraxisherzUnklar::MELDUNG, 504), 'offen', 0]] as [$fehlerArt, $sollStatus, $sollDateien]) {
+    foreach (glob("$dir/gdt-erg/gdt-*.json") as $f) unlink($f);
+    Dokumente::setzen($idFax, ['status' => 'offen', 'dok_ok' => 0, 'eintrag_ok' => 0, 'abgelegt' => 0, 'fehler' => '', 'p_stand' => 'gefunden', 'p_pid' => 'p-4711', 'p_nummer' => '4711']);
+    $GLOBALS['dk_test_fhir'] = new class($fehlerArt) extends PraxisherzDokumente\Fhir {
+        public function __construct(private Throwable $f) { parent::__construct(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4']); }
+        public function kontextOhneAkte(array $z, array $p): array { return ['kontext' => 'ctx-df', 'patient' => []]; }
+        public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void { throw $this->f; }
+    };
+    $m = $gdtModul(['id' => str_repeat('ab', 8), 'name' => 'Empfang', 'online' => true]);
+    try { Akte::ablegen($m, $idFax, true, 'Anna Muster', null, true); } catch (RuntimeException) {}
+    check(Dokumente::eins($idFax)['status'] === $sollStatus && count(glob("$dir/gdt-erg/gdt-*.json")) === $sollDateien, 'Kette bei ' . get_class($fehlerArt) . ': ' . Dokumente::eins($idFax)['status'] . ' ' . Dokumente::eins($idFax)['fehler']);
+}
+check(str_contains(implode('|', array_column(Dokumente::verlauf($idFax), 'text')), 'weil T2med den Zugang über den Device Flow abgelehnt hat'), 'Verlauf nennt den Grund');
+foreach (glob("$dir/gdt-erg/gdt-*.json") as $f) unlink($f);
+$GLOBALS['dk_test_fhir'] = $fhir;
 Dokumente::setzen($idFax, array_intersect_key($faxVorher, array_flip(['status', 'abgelegt', 'abgelegt_von', 'erledigt', 'erledigt_von', 'dok_ok', 'eintrag_ok', 'fehler', 'p_stand', 'p_pid', 'p_nummer', 'p_nachname', 'p_vorname', 'p_geb'])));
 unset($vb['t2med_zugang']);
 file_put_contents("$dir/verbindungen/dokumente.json", json_encode($vb));

@@ -4,12 +4,12 @@ namespace PraxisherzDokumente;
 
 /**
  * Patientenbezug und Ablage in T2med. Beides läuft über die Anmeldung ohne Aufruf aus der Akte (Einrichtung → T2med; Verbindung
- * „t2med_geraet“) oder per GDT. Eingeschaltet wird nur in der Basis (Einrichtung → T2med → Zugang je Modul): GDT ohne Freigabe, ohne Aufruf nur mit
+ * „t2med_geraet“) oder per GDT. Eingeschaltet wird nur in der Basis (Einrichtung → T2med → Zugang je Modul): GDT ohne Freigabe, Device Flow nur mit
  * dem Datum der Freigabe durch T2med. Einen eigenen Schalter hat das Modul nicht mehr (Entscheidung des Nutzers 21.12.2026).
  *
  * Zuordnen: eine Suche mit Nachname, Vorname und Geburtsdatum aus dem Dokument. Genau ein Treffer = zugeordnet; mehrere = die
- * Anmeldung wählt; keiner = unbekannt. Ablegen: Kontext über PraxisherzFhir::kontextOhneAkte (prüft Geburtsdatum und Patientennummer
- * noch einmal), dann das Dokument (nie doppelt: dok_ok) und auf Wunsch ein Eintrag mit der Zusammenfassung.
+ * Anmeldung wählt; keiner = unbekannt. Ohne Device Flow gilt die Patientennummer (p_pid = „gdt“). Ablegen: Kette der Basis
+ * (\PraxisherzRueckweg, Device Flow vor GDT), das Dokument nie doppelt (dok_ok), auf Wunsch ein Eintrag mit der Zusammenfassung.
  */
 final class Akte {
     public const MAX_AKTE = 10 * 1024 * 1024;   // größere Dateien nimmt Praxisherz nicht in die Akte (Grenze von T2med nicht dokumentiert)
@@ -17,13 +17,13 @@ final class Akte {
     public const ZUGANG = '/verwaltung/t2med?reiter=zugang#zugang-dokumente';
     public const ANMELDUNG = '/verwaltung/t2med#t2med-geraet';
 
-    /** Gibt die Basis diesem Modul einen Weg nach T2med (GDT oder ohne Aufruf mit Freigabe)? */
+    /** Gibt die Basis diesem Modul einen Weg nach T2med (Device Flow mit Freigabe oder GDT; auch beides)? */
     public static function an(?\PraxisherzModul $k = null): bool {
         $k ??= dk_modul();
         return self::gdt($k) || $k->verbindung('t2med_geraet') !== null;
     }
 
-    /** Zugang „GDT“ (Einrichtung → T2med → Zugang je Modul): Ablage als GDT-Ergebnis nach Patientennummer, keine Suche in T2med. */
+    /** GDT eingeschaltet (Einrichtung → T2med → Zugang je Modul): Ablage als GDT-Ergebnis nach Patientennummer geht, auch als Ersatz für den Device Flow. */
     public static function gdt(\PraxisherzModul $k): bool { return class_exists('PraxisherzGdt') && \PraxisherzGdt::aktiv($k); }
 
     /** Warum geht T2med gerade nicht? '' = es geht. */
@@ -47,14 +47,19 @@ final class Akte {
         $grund = self::hindernis($k);
         if ($grund !== '') throw new \RuntimeException($grund);
         if ($d['p_nachname'] === '' || $d['p_geb'] === '') throw new \InvalidArgumentException('Für die Suche in T2med braucht es Nachname und Geburtsdatum.');
-        if (self::gdt($k)) {
+        $zugang = $k->ohneAufruf() ? $k->t2medZugang(60) : null;
+        $treffer = null;
+        if ($zugang !== null) {
+            try { $treffer = dk_fhir()->patientSuchen($zugang, $d['p_nachname'], $d['p_vorname'], $d['p_geb']); }
+            catch (\RuntimeException $e) { if (!self::gdt($k) || $d['p_nummer'] === '') throw $e; }     // T2med nicht erreichbar: weiter mit der Patientennummer
+        }
+        if ($treffer === null) {
             // GDT kennt keine Suche: Die Patientennummer (aus dem Telefonbuch oder von Hand) entscheidet, in welche Akte T2med das Ergebnis legt.
-            if (!preg_match('/^[1-9][0-9]{0,11}$/D', (string)$d['p_nummer'])) throw new \InvalidArgumentException('Mit dem Zugang „GDT“ braucht es die Patientennummer aus T2med (Patient aus dem Telefonbuch wählen oder Nummer eintragen).');
+            if (!preg_match('/^[1-9][0-9]{0,11}$/D', (string)$d['p_nummer'])) throw new \InvalidArgumentException('Per GDT braucht es die Patientennummer aus T2med (Patient aus dem Telefonbuch wählen oder Nummer eintragen).');
             Dokumente::setzen($id, ['p_stand' => 'gefunden', 'p_pid' => 'gdt', 'p_treffer' => '']);
             Dokumente::vermerken($id, $wer, 'Für T2med übernommen (GDT, Patientennummer ' . $d['p_nummer'] . ')');
             return 'gefunden';
         }
-        $treffer = dk_fhir()->patientSuchen((array)$k->t2medZugang(60), $d['p_nachname'], $d['p_vorname'], $d['p_geb']);
         // Ist eine Patientennummer eingetragen, zählt nur der Treffer mit dieser Nummer.
         if ($d['p_nummer'] !== '') $treffer = array_values(array_filter($treffer, fn($p) => ltrim((string)$p['nummer'], '0') === $d['p_nummer']));
         if (count($treffer) === 1) {
@@ -184,46 +189,40 @@ final class Akte {
         if ($zweifel !== '' && !$trotzdem) throw new \InvalidArgumentException($zweifel . ' Bitte den Patienten prüfen und die Ablage ausdrücklich bestätigen.');
         $datei = Dokumente::pfad($d);
         if (!(int)$d['dok_ok'] && (!is_file($datei) || filesize($datei) > self::MAX_AKTE)) throw new \InvalidArgumentException('Die Datei fehlt oder ist für die Akte zu groß (höchstens 10 MB).');
-        if (self::gdt($k)) {
-            // GDT geht immer an den PC, an dem dieser Browser läuft (dort liest T2med die Datei ein). Ohne bekannten oder ohne verbundenen
-            // Agent bleibt das Dokument offen – sonst holte der nächste beliebige PC den Auftrag ab und das Dokument wäre ohne Ablage „erledigt“.
-            $platz = self::gdtPlatz($k);
+        $titel = Dokumente::titel($d);
+        $eintrag = $mitEintrag && !(int)$d['eintrag_ok'];
+        $teile = [];
+        if (!(int)$d['dok_ok']) {
+            $pdf = (string)file_get_contents($datei);
+            // Ohne Eintrag geht per GDT wenigstens der Titel als Befundzeile mit: T2med bildet den Karteieintrag aus diesen Zeilen (sonst „Dokument <Datum>“).
+            $teile[] = ['name' => 'Dokument', 'gdt' => ['pdf' => $pdf, 'text' => $eintrag ? '' : $titel],
+                'fhir' => static fn($f, string $kontext, string $token) => $f->dokumentAblegen($kontext, $token, $pdf, $titel, $jetzt),
+                'gesichert' => static fn() => Dokumente::setzen($id, ['dok_ok' => 1])];
+        }
+        if ($eintrag) {
+            $text = self::eintragText($d);
+            $teile[] = ['name' => 'Eintrag', 'gdt' => ['text' => $text],
+                'fhir' => static fn($f, string $kontext, string $token) => $f->eintragAblegen($kontext, $token, Speicher::wert('kuerzel'), $text, $jetzt),
+                'gesichert' => static fn() => Dokumente::setzen($id, ['eintrag_ok' => 1])];
+        }
+        // Kette der Basis: Device Flow, sonst GDT. Die GDT-Datei geht immer an den PC, an dem dieser Browser läuft (dort liest T2med sie ein). Ohne
+        // bekannten oder ohne verbundenen Agent bleibt das Dokument offen – sonst holte der nächste beliebige PC den Auftrag ab.
+        $wie = 'In die T2med-Akte gelegt'; $weil = '';
+        if ($teile) {
+            $pc = '';
             try {
-                $pdf = (int)$d['dok_ok'] ? '' : (string)file_get_contents($datei);
-                $text = $mitEintrag && !(int)$d['eintrag_ok'] ? self::eintragText($d) : '';
-                if ($pdf === '' && $text === '') throw new \RuntimeException('Nichts mehr an T2med zu übergeben.');
-                // Ohne Eintrag wenigstens der Titel als Befundzeile: T2med bildet den Karteieintrag aus diesen Zeilen (sonst „Dokument <Datum>“).
-                \PraxisherzGdt::senden($k, 'dokumente', ['nummer' => $d['p_nummer'], 'nachname' => $d['p_nachname'], 'vorname' => $d['p_vorname'], 'geburtsdatum' => $d['p_geb']],
-                    $text !== '' ? $text : Dokumente::titel($d), $pdf, Dokumente::titel($d), $platz['id'], $jetzt);
-                Dokumente::setzen($id, ['dok_ok' => 1] + ($text !== '' ? ['eintrag_ok' => 1] : []));
+                $r = \PraxisherzRueckweg::ablegen($k, ['fhir' => static fn() => dk_fhir(), 'aktion' => 'dokumente', 'titel' => $titel, 'jetzt' => $jetzt, 'teile' => $teile,
+                    'patient' => ['pid' => $d['p_pid'] === 'gdt' ? '' : $d['p_pid'], 'nummer' => $d['p_nummer'], 'nachname' => $d['p_nachname'], 'vorname' => $d['p_vorname'], 'geburtsdatum' => $d['p_geb']],
+                    'platz' => static function () use ($k, &$pc): string { $p = self::gdtPlatz($k); $pc = $p['name']; return $p['id']; }]);
             } catch (\Throwable $e) {
                 if ($e instanceof \Error) throw $e;
                 Dokumente::setzen($id, ['fehler' => mb_substr($e->getMessage(), 0, 300)]);
-                throw new \RuntimeException($e->getMessage());
+                throw $e instanceof \PraxisherzUnklar ? $e : new \RuntimeException($e->getMessage());
             }
-            Dokumente::setzen($id, ['status' => 'erledigt', 'abgelegt' => $jetzt, 'abgelegt_von' => mb_substr($wer, 0, 80), 'erledigt' => $jetzt, 'erledigt_von' => mb_substr($wer, 0, 80), 'fehler' => '']);
-            Dokumente::vermerken($id, $wer, 'Per GDT an T2med übergeben, an den PC „' . $platz['name'] . '“' . ($mitEintrag ? ' (mit Eintrag)' : '') . ($zweifel !== '' ? ' – Patient trotz Hinweis bestätigt' : ''));
-            return;
-        }
-        $zugang = (array)$k->t2medZugang(60);
-        $fhir = dk_fhir();
-        try {
-            $r = $fhir->kontextOhneAkte($zugang, ['pid' => $d['p_pid'], 'nummer' => $d['p_nummer'], 'nachname' => $d['p_nachname'], 'vorname' => $d['p_vorname'], 'geburtsdatum' => $d['p_geb']]);
-            $kontext = $r['kontext'];
-            $token = (string)$zugang['token'];
-            if (!(int)$d['dok_ok']) {
-                $fhir->dokumentAblegen($kontext, $token, (string)file_get_contents($datei), Dokumente::titel($d), $jetzt);
-                Dokumente::setzen($id, ['dok_ok' => 1]);
-            }
-            if ($mitEintrag && !(int)$d['eintrag_ok']) {
-                $fhir->eintragAblegen($kontext, $token, Speicher::wert('kuerzel'), self::eintragText($d), $jetzt);
-                Dokumente::setzen($id, ['eintrag_ok' => 1]);
-            }
-        } catch (\Throwable $e) {
-            Dokumente::setzen($id, ['fehler' => mb_substr($e->getMessage(), 0, 300)]);
-            throw new \RuntimeException($e->getMessage());
+            if ($r['weg'] === 'gdt') $wie = 'Per GDT an T2med übergeben, an den PC „' . $pc . '“';
+            if ($r['grund'] !== '') $weil = ', weil ' . $r['grund'];
         }
         Dokumente::setzen($id, ['status' => 'erledigt', 'abgelegt' => $jetzt, 'abgelegt_von' => mb_substr($wer, 0, 80), 'erledigt' => $jetzt, 'erledigt_von' => mb_substr($wer, 0, 80), 'fehler' => '']);
-        Dokumente::vermerken($id, $wer, 'In die T2med-Akte gelegt' . ($mitEintrag ? ' (mit Eintrag)' : '') . ($zweifel !== '' ? ' – Patient trotz Hinweis bestätigt' : ''));
+        Dokumente::vermerken($id, $wer, $wie . $weil . ($mitEintrag ? ' (mit Eintrag)' : '') . ($zweifel !== '' ? ' – Patient trotz Hinweis bestätigt' : ''));
     }
 }
