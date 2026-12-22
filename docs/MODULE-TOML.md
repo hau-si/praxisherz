@@ -69,7 +69,7 @@ Ohne `[web]` erscheint das Modul nicht im Menü (z. B. ein reines Druckmodul).
 | `entry` | bei `fastcgi` | Einstiegsdatei im Modulordner, z. B. `public/index.php`; alle Anfragen unter `path` gehen an sie |
 | `uploads` | nein | `true`: Formular-Uploads (`multipart/form-data`, `$_FILES`) sind erlaubt, bis 3 MB je Datei. Sonst ist `file_uploads` im Modul-Dienst aus. Nur mit `fastcgi`. Vorgabe `false` |
 | `personen` | nein | `true`: Das Modul bekommt mit jeder Anfrage die Personen mit Zugang zu diesem Modul (Anmeldename, Name, Gruppen, Rechte im Modul; `X-Praxisherz-Personen`, PHP `$k->personen()`), z. B. um an eine Gruppe vorzulegen. `"alle"` (Basis ab 0.22.0-beta.123): zusätzlich die aktiven Konten ohne Zugang zum Modul, ohne Rechte in der Liste (z. B. Personal: eine Akte mit einem Konto verknüpfen). `"kontakt"` (Basis ab 0.22.0-beta.158): wie `"alle"`, dazu je Konto die bestätigte E-Mail-Adresse und die Handynummer (`email`, `handy`; leer = nicht hinterlegt) – nur für Module, die Kontaktdaten wirklich brauchen (Personal: die Akte übernimmt sie aus dem Konto). Erst mit `core_api = "2"` (Basis ab 0.22.0-beta.46). Vorgabe `false` |
-| `hinweise` | nein | `true`: Das Modul meldet der Startseite, was für die angemeldete Person ansteht. Die Seiten rufen dazu `GET <path>/hinweise` auf (Karte „Mein Überblick“, Zähler in der Seitenleiste, Zahl im Tab-Titel; Format in `docs/MODUL-SCHNITTSTELLE.md`). Erst mit `core_api = "2"` (Basis ab 0.22.0-beta.70). Vorgabe `false` |
+| `hinweise` | nein | `true`: Das Modul meldet der Startseite, was für die angemeldete Person ansteht. Die Seiten rufen dazu `GET <path>/hinweise` auf (Morgenübersicht, Zähler in der Seitenleiste, Zahl im Tab-Titel; Format in `docs/MODUL-SCHNITTSTELLE.md`). Erst mit `core_api = "2"` (Basis ab 0.22.0-beta.70). Vorgabe `false` |
 
 ### `[[firewall]]` – optional, höchstens 20
 
@@ -225,7 +225,27 @@ Der Haken gibt auf der Standardausgabe aus:
 ```
 
 `state`: `done`, `open` oder `error`. `link` muss mit dem eigenen `web.path` beginnen. Höchstens 30 Punkte.
-Die Prüfung dieser Ausgabe gehört zum Einrichtungs-Überblick der Basis (Meilenstein 7).
+
+### Auskunft für „Einrichtung → Übersichten“ (freiwillig, erwünscht)
+
+Neben `items` kann der Haken `auskunft` liefern. Die Basis zeigt daraus für Admins, was wie lange aufbewahrt wird, welche KI was macht
+und wer welche automatische E-Mail bekommt. Die Werte kommen aus den **echten Einstellungen** des Moduls, nie Patientendaten oder Schlüssel:
+
+```json
+{"items": [], "auskunft": {
+  "fristen": [{"was": "Erledigte Dokumente", "nach": "30 Tagen", "link": "/dokumente/einstellungen#ablauf"}],
+  "ki": [{"aufgabe": "Briefe erkennen", "anbieter": "KI-Rechner", "modell": "beispiel-7b", "extern": false, "an": true, "grund": "", "link": "/dokumente/einstellungen#ki"}],
+  "mails": [{"was": "Neues Fax eingegangen", "an": ["praxis@example.org"], "noetig": false, "hinweis": "", "link": "/dokumente/einstellungen#fax"}]
+}}
+```
+
+- `fristen`: `nach` leer = wird nie gelöscht; `link` leer = Frist ist fest.
+- `ki`: `anbieter` leer = Aufgabe ist aus; `extern` true/false, `null` = je nach Wahl; `an` = arbeitet wirklich (bei externen erst nach Zustimmung); `grund` = warum nicht.
+- `mails`: `an` = Empfänger; `noetig` = ohne Empfänger rot („niemand“); `hinweis` = z. B. „ausgeschaltet“.
+- `internet` (freiwillig): `{"termin": "https://…"}` = Internetadressen, die das Modul **selbst** gespeichert hat (`homepage`, `impressum`, `datenschutz`, `termin`).
+  Die Basis übernimmt sie einmal in Einrichtung → Praxisdaten → Internet und zeigt später dort, wenn ein Modul eine andere Adresse benutzt. Ohne eigenen Wert nichts melden.
+- Je Liste höchstens 30 Zeilen, ganze Ausgabe höchstens 64 KB, `link` nur im eigenen `web.path`. Ungültige Zeilen fallen weg. In den Modulen liegt das in
+  `src/Auskunft.php`; **neue Aufbewahrungsfrist, KI-Aufgabe oder automatische E-Mail ⇒ dort eintragen.** Die Ablage ist nur für die Basis lesbar.
 
 ## Vollständiges Beispiel
 

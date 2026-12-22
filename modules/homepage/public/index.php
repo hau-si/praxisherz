@@ -42,6 +42,7 @@ try {
     Ansicht::$r = $r;
     Ansicht::$csrf = $k->csrf();
     Ansicht::$praxisName = $k->praxis()['name'];
+    if (method_exists($k, 'internet')) { Ansicht::$internet = $k->internet(); Anfragen::praxisMerken(Ansicht::$internet); }   // ältere Basis: nur eigene Adressen
     Bewerbungen::praxisMerken($k->praxis());   // für die Angaben der Jobsuche (der Hintergrunddienst kennt die Praxis nicht)
     Ansicht::$zeiten = Zeiten::hinweise($k);
     Ansicht::$zeitenDa = Zeiten::paket($k) !== null;
@@ -53,7 +54,7 @@ try {
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
 
     if ($rel === '/hinweise') {
-        // Für Seitenleiste und „Mein Überblick“ der Basis: Stand der Übertragung an die Homepage (keine Inhalte).
+        // Für Seitenleiste und Morgenübersicht der Basis: Stand der Übertragung an die Homepage (keine Inhalte).
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
@@ -158,7 +159,7 @@ try {
                     // Online-Anfrage (Rezept, Überweisung, Sonstiges): Einstellungen speichern und mit dem Schlüssel an die Homepage übertragen.
                     $darf($r['admin']);
                     Anfragen::speichern($k, !empty($_POST['aktiv']), !empty($_POST['knopf']), is_array($_POST['arten'] ?? null) ? $_POST['arten'] : [],
-                        is_string($_POST['termin'] ?? null) ? $_POST['termin'] : '');
+                        is_string($_POST['termin'] ?? null) ? $_POST['termin'] : '', !empty($_POST['kachel']));
                     $s = Homepage::eingerichtet() ? Homepage::uebertragen($k) : ['ok' => true];
                     hp_weiter($base . '/einrichtung', $s['ok'] ? 'anfrage' : '', $s['ok'] ? '' : $s['meldung'], '#anfrage');
                 case 'bewertung':

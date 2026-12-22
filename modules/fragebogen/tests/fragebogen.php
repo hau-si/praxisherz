@@ -192,6 +192,13 @@ check(Speicher::wert('bk_schluessel') !== '' && !str_contains(Speicher::wert('bk
 foreach (['http://praxis.example.org/ds', 'https://a@praxis.example.org/', 'https://praxis.example.org/"x'] as $falsch) {
     try { Postfach::rechtlichesSpeichern(['datenschutz' => $falsch]); check(false, 'ungültiger Link angenommen: ' . $falsch); } catch (InvalidArgumentException) {}
 }
+// Adressen aus Einrichtung → Praxisdaten → Internet; eigene gehen vor, gleiche werden nicht doppelt geführt
+Postfach::praxisMerken(['datenschutz' => 'https://praxis.example.org/ds/', 'impressum' => 'https://praxis.example.org/imp/']);
+check(Postfach::rechtliches() === ['datenschutz' => 'https://praxis.example.org/ds/', 'impressum' => 'https://praxis.example.org/imp/'] && Postfach::rechtlichesEigen() === ['datenschutz' => '', 'impressum' => ''], 'Adressen aus den Praxisdaten');
+Postfach::rechtlichesSpeichern(['datenschutz' => 'https://praxis.example.org/ds/', 'impressum' => 'https://anders.example.org/']);
+Postfach::praxisMerken(['datenschutz' => 'https://praxis.example.org/ds/', 'impressum' => 'https://praxis.example.org/imp/']);
+check(Postfach::rechtlichesEigen() === ['datenschutz' => '', 'impressum' => 'https://anders.example.org/'] && Postfach::rechtliches()['impressum'] === 'https://anders.example.org/', 'nur die abweichende Adresse bleibt eigen');
+Postfach::praxisMerken([]);
 Postfach::rechtlichesSpeichern(['datenschutz' => 'praxis.example.org/datenschutz/', 'impressum' => 'https://praxis.example.org/impressum/']);
 check(Postfach::rechtliches() === ['datenschutz' => 'https://praxis.example.org/datenschutz/', 'impressum' => 'https://praxis.example.org/impressum/'], 'Links gespeichert');
 check(Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel')['ok'], 'Abgleich mit Links');

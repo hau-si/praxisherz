@@ -774,9 +774,6 @@ a.card.verb-kachel .tag, a.verb-ziel .tag { justify-self: start; }
 .konto-raster > div > .card { margin-bottom: 14px; }
 @media (max-width: 1000px) { .konto-raster { grid-template-columns: 1fr; } }
 /* Startseite (Entwurf A): Einrichtung und Server-Zustand nebeneinander, Module darunter */
-.start-oben { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 16px; align-items: start; margin-bottom: 14px; }
-.start-oben > .card { margin: 0; }
-@media (max-width: 1100px) { .start-oben { grid-template-columns: 1fr; } }
 /* Symbolknöpfe (Entwurf A, 28.11.2026; docs/MODUL-GESTALTUNG.md): rund, 34 px, Symbol 18 px; Löschen rot mit Rückfrage an der Stelle (core.js, data-loeschen) */
 button.ib, a.ib, .ib { width: 34px; height: 34px; min-height: 0; padding: 0; display: inline-grid; place-items: center; flex: none; border-radius: 50%; background: var(--weiss); border: 1px solid var(--line); color: var(--gruen-9); cursor: pointer; text-decoration: none; }
 .ib svg { width: 18px; height: 18px; }
@@ -882,22 +879,43 @@ pre.diagnose { max-height: 420px; overflow: auto; background: var(--grau-2); bor
 ul.neu-liste { margin: 8px 0 0; padding-left: 20px; }
 ul.neu-liste li { margin: 5px 0; }
 ul.neu-liste li span { color: var(--grau-9); }
-/* Startseite „Mein Überblick“ (Entwurf A, 28.11.2026): Zeilen der Module mit Symbol, Text und Marke. */
-#ueberblick { margin-bottom: 14px; }
-ul.ueberblick { list-style: none; margin: 0; padding: 0; }
-ul.ueberblick li { border-bottom: 1px solid var(--grau-3); }
-ul.ueberblick li:last-child { border-bottom: 0; }
-ul.ueberblick li.muted { padding: 8px 0; }
-ul.ueberblick a { display: flex; align-items: center; gap: 12px; padding: 10px 6px; margin: 0 -6px; border-radius: 10px; text-decoration: none; color: inherit; }
-ul.ueberblick a:hover { background: var(--soft); }
-ul.ueberblick .u-ico { flex: none; display: inline-flex; width: 36px; height: 36px; border-radius: 10px; align-items: center; justify-content: center; background: var(--grau-4); color: var(--teal); }
-ul.ueberblick .u-ico .ico { width: 20px; height: 20px; }
-ul.ueberblick .u-ico.warn { background: var(--gelb-2); color: var(--gelb-5); }
-ul.ueberblick .u-ico.err { background: var(--rot-3); color: var(--rot-10); }
-ul.ueberblick .u-text { flex: 1; min-width: 0; }
-ul.ueberblick .u-text strong { display: block; font-weight: 650; }
-ul.ueberblick .u-text small { display: block; }
-ul.ueberblick .tag.err { background: var(--rot-3); color: var(--rot-10); }
+/* Morgenübersicht (StartSeite.php, core.js; Wahl des Nutzers 21.12.2026): am PC drei Spalten, am Handy eine Liste nach Wichtigkeit */
+.seiten-unter { margin: -14px 0 18px; color: var(--muted); font-size: 16px; }
+.heute { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.heute-sp { background: var(--weiss); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.heute-sp[hidden], .heute li[hidden] { display: none; }
+.heute-sp h2 { margin: 0; padding: 14px 18px; font-size: 16px; border-bottom: 1px solid var(--grau-3); }
+.heute ul { list-style: none; margin: 0; padding: 0; }
+.heute li { border-bottom: 1px solid var(--grau-3); }
+.heute li:last-child { border-bottom: 0; }
+.hz > a, .hz > div { display: flex; align-items: center; gap: 14px; padding: 12px 18px; text-decoration: none; color: inherit; }
+.hz > a:hover { background: var(--soft); }
+.hz .u-ico { flex: none; display: inline-flex; width: 40px; height: 40px; border-radius: 10px; align-items: center; justify-content: center; background: var(--grau-3); color: var(--teal); }
+.hz .u-ico .ico { width: 20px; height: 20px; }
+.hz.err .u-ico { background: var(--rot-3); color: var(--rot-9); }
+.hz.warn .u-ico, .hz.fehlt .u-ico { background: var(--gelb-2); color: var(--gelb-6); }
+.hz .u-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.hz .u-text strong { display: block; font-weight: 650; }
+.hz .u-text small { display: block; font-size: 14px; color: var(--muted); }
+.hz-knopf { display: none; }
+.heute li.hz-zu { display: none; }
+.heute li.hz-mehr { padding: 10px 18px; }
+.hz-leer { padding: 16px 18px; color: var(--muted); }
+.heute-laeuft { display: flex; align-items: center; margin: 14px 2px; color: var(--muted); font-size: 14px; }
+.heute-laeuft[hidden] { display: none; }
+.heute-stumm { margin: 0 2px 14px; font-size: 14px; }
+@media (max-width: 760px) {
+  .heute { display: flex; flex-direction: column; gap: 0; background: var(--weiss); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .heute-sp:not([hidden]), .heute ul { display: contents; }
+  .heute-sp h2, .heute .hz-leer { display: none; }
+  .heute.nichts [data-leer=tun] { display: block; order: 9; }
+  .heute .hz { order: 5; border-bottom: 0; border-top: 1px solid var(--grau-3); margin-top: -1px; }
+  .heute .hz.err { order: 1; } .heute .hz.fehlt { order: 2; } .heute .hz.warn { order: 3; } .heute .hz.platz { order: 4; }
+  .heute .hz-mehr { order: 5; border-bottom: 0; border-top: 1px solid var(--grau-3); }
+  #heute-team .hz-mehr { order: 2; }
+  .hz > a, .hz > div { padding: 12px 14px; gap: 12px; }
+  .hz-knopf { display: inline-block; flex: none; padding: 7px 12px; border: 1px solid var(--grau-6); border-radius: 10px; color: var(--gruen-10); font-weight: 650; font-size: 14px; }
+}
 /* Vorgangsspalte (Wahl des Nutzers 28.11.2026: Liste mit Seitenstreifen wie A, Reiter/Suche/Chips und runde Knöpfe wie B) – gleich in Kasse und Signatur */
 .vg-spalte { background: var(--weiss); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .vg-kopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -1178,6 +1196,24 @@ input[type="file"]::file-selector-button:hover { background: var(--gruen-2); }
 .vz-ablage.drueber { border-color: var(--teal); background: var(--gruen-1); }
 .vz-tab { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
 .vz-tab td, .vz-tab th { padding: 6px 8px; border-bottom: 1px solid var(--grau-4); text-align: left; vertical-align: top; }
+/* Feld kommt aus dem Verzeichnis (select[data-fest-wahl]) */
+.aus-verzeichnis { background: var(--grau-2); color: var(--muted); }
+/* Einrichtung → Übersichten */
+.ueb-tab td { padding: 10px 8px; border-bottom: 1px solid var(--grau-4); text-align: left; vertical-align: middle; overflow-wrap: anywhere; }
+.ueb-tab td:first-child { overflow-wrap: normal; }
+.ueb-tab td.ende, .ueb-tab th:last-child { width: 170px; }
+.ueb-tab td.ende .button { white-space: nowrap; overflow-wrap: normal; }
+.ueb-kopf .ico { width: 20px; height: 20px; margin-right: 8px; vertical-align: -3px; }
+.ueb-tab .ueb-grund { display: block; color: var(--muted); }
+@media (max-width: 760px) {
+  main table.ueb-tab, .ueb-tab tbody { display: block; }
+  .ueb-tab thead { display: none; }
+  .ueb-tab tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--grau-4); }
+  .ueb-tab td, .ueb-tab td.ende { display: block; width: auto; padding: 2px 0; border: 0; }
+  .ueb-tab td:first-child { font-weight: 650; }
+  .ueb-tab td[data-t]:not(:first-child)::before { content: attr(data-t) ": "; color: var(--muted); }
+  .ueb-tab td.ende:empty { display: none; }
+}
 .vz-wahl { display: flex; flex-direction: column; gap: 2px; }
 .vz-regel { border: 0; margin: 0 0 14px; padding: 0; }
 .vz-regel legend { font-weight: 650; padding: 0; margin: 0 0 4px; }
@@ -1390,7 +1426,7 @@ a.vg-chip { text-decoration: none; }
   button.small, .button.small { min-height: 38px; }
   .ib { width: 40px; height: 40px; }
   .tiles { grid-template-columns: 1fr 1fr; }
-  .start-oben, .konto-raster, .gruppen-raster { grid-template-columns: 1fr; }
+  .konto-raster, .gruppen-raster { grid-template-columns: 1fr; }
   .neu-kopf { flex-wrap: wrap; }
   ul.es-liste li, ul.rv-liste li { flex-wrap: wrap; }
   ol.as-schritte li { min-width: 0; flex: 1 1 30%; } ol.as-schritte a { padding: 8px; font-size: 13px; }

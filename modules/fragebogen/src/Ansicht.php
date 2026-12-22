@@ -741,13 +741,17 @@ final class Ansicht {
             . '<label>Verbindungsschlüssel<input name="schluessel" autocomplete="off" placeholder="' . (Postfach::eingerichtet() ? 'leer lassen = unverändert' : '64 Zeichen') . '"></label>'
             . '<div><button class="primary">Speichern und prüfen</button></div></form></details>';
         $r = Postfach::rechtliches();
+        $eigen = Postfach::rechtlichesEigen();
+        $marke = static fn(string $f): string => $eigen[$f] !== '' ? ' ' . self::tag('eigene Adresse', 'warn') : '';
+        $vor = static fn(string $f, string $b): string => fb_h($eigen[$f] === '' && $r[$f] !== '' ? $r[$f] : $b);
         $o .= '<details class="how" id="rechtliches"' . ($r['datenschutz'] === '' || $r['impressum'] === '' ? ' open' : '') . '><summary>Datenschutz und Impressum '
             . ($r['datenschutz'] !== '' && $r['impressum'] !== '' ? self::tag('verlinkt', 'ok') : self::tag('fehlt', 'warn')) . '</summary>'
             . '<p class="muted klein">Unten auf jeder Seite des Briefkastens (Fragebogen am Handy, Bewertung, Startseite) stehen Links zur Datenschutzerklärung und zum Impressum der Praxis. '
             . 'Am Tablet im Wartezimmer stehen dort keine Links, sondern „Hinweise zum Datenschutz erhalten Sie an der Anmeldung.“ Die Adressen gehen mit dem nächsten Abgleich an den Briefkasten.</p>'
+            . '<p class="klein">Die Adressen kommen aus <a href="/verwaltung/praxis?bereich=internet">Einrichtung → Praxisdaten → Internet</a>. Hier nur eintragen, wenn für den Briefkasten etwas anderes gelten soll.</p>'
             . self::form('briefkasten-rechtliches', [], 'fb-raster')
-            . '<label>Datenschutzerklärung<input name="datenschutz" type="url" maxlength="300" placeholder="https://praxis-beispiel.example.org/datenschutz/" value="' . fb_h($r['datenschutz']) . '"></label>'
-            . '<label>Impressum<input name="impressum" type="url" maxlength="300" placeholder="https://praxis-beispiel.example.org/impressum/" value="' . fb_h($r['impressum']) . '"></label>'
+            . '<label>Datenschutzerklärung' . $marke('datenschutz') . '<input name="datenschutz" type="url" maxlength="300" placeholder="' . $vor('datenschutz', 'https://praxis-beispiel.example.org/datenschutz/') . '" value="' . fb_h($eigen['datenschutz']) . '"></label>'
+            . '<label>Impressum' . $marke('impressum') . '<input name="impressum" type="url" maxlength="300" placeholder="' . $vor('impressum', 'https://praxis-beispiel.example.org/impressum/') . '" value="' . fb_h($eigen['impressum']) . '"></label>'
             . '<div><button class="primary">Speichern</button></div></form></details>' . self::verschluesselung() . '</section>';
         $o .= self::tabletsKarte($k, $q);
         $o .= '<section class="card" id="schutz">' . self::form('einstellungen') . '<h2>Schutz und Zeiten</h2><fieldset><legend>Zweiter Schutz neben dem Link</legend>';

@@ -15,7 +15,7 @@ final class View {
         'Einrichtung' => [
             'Praxis und Geräte' => ['/verwaltung/praxis' => 'Praxisdaten', '/hilfe/arbeitsplatz' => 'Arbeitsplätze', '/verwaltung/server' => 'Server'],
             'Anbindungen' => ['/verwaltung/t2med' => 'T2med', '/verwaltung/verbindungen' => 'Verbindungen', '/verwaltung/sso' => 'Dienste'],
-            'System' => ['/verwaltung/sicherung' => 'Sicherung', '/verwaltung/updates' => 'Updates', '/verwaltung/module' => 'Module', '/verwaltung/sicherheit' => 'Sicherheit'],
+            'System' => ['/verwaltung/sicherung' => 'Sicherung', '/verwaltung/updates' => 'Updates', '/verwaltung/module' => 'Module', '/verwaltung/sicherheit' => 'Sicherheit', '/verwaltung/uebersichten' => 'Übersichten'],
         ],
     ];
 
@@ -29,7 +29,7 @@ final class View {
 
     /** Suche der Seitenleiste: weitere Ziele der Basis (Reiter, Einstellungen) als [Titel, Pfad, Ort, Suchwörter]; nur für Basis-Admins. */
     private const SUCHE_BASIS = [
-        ['Startseite', '/', '', 'start übersicht server-zustand'],
+        ['Startseite', '/', '', 'start übersicht morgenübersicht heute mein überblick'],
         ['Einrichtung (offene Punkte)', '/verwaltung/einrichtung', 'Startseite', 'einrichtung offene punkte überblick checkliste'],
         ['Urlaube', '/verwaltung/zeiten?ansicht=urlaube', 'Öffnungszeiten', 'urlaub schließung fortbildung liste'],
         ['Regelmäßige Zeiten', '/verwaltung/zeiten?ansicht=woche', 'Öffnungszeiten', 'sprechzeiten telefonzeiten wochentage'],
@@ -52,6 +52,7 @@ final class View {
         ['Kontodaten, IBAN', '/verwaltung/praxis?bereich=konto', 'Praxisdaten', 'bank überweisung bic kontoinhaber'],
         ['Steuernummer, Kleinunternehmer', '/verwaltung/praxis?bereich=steuer', 'Praxisdaten', 'ust umsatzsteuer'],
         ['Name und Anschrift der Praxis', '/verwaltung/praxis', 'Praxisdaten', 'adresse praxisname'],
+        ['Internetadressen: Homepage, Impressum, Datenschutz, Terminbuchung', '/verwaltung/praxis?bereich=internet', 'Praxisdaten', 'internet adresse url link webseite website homepage impressum datenschutzerklärung online termin terminbuchung'],
         ['Praxislogo für Briefkopf', '/verwaltung/praxis#logo', 'Praxisdaten', 'logo briefkopf bild kopf pdf befund'],
         ['Zertifikat herunterladen (PC, Handy, Tablet)', '/hilfe/arbeitsplatz?einrichten=zertifikat#zertifikat', 'Arbeitsplätze', 'zertifikat ca crt handy android iphone chrome nicht sicher warnung vertrauen stammzertifikat'],
         ['Arbeitsplatz einrichten (Paket, Agent)', '/hilfe/arbeitsplatz?einrichten=1', 'Arbeitsplätze', 'starter setup zertifikat windows mac pc rechner agent installieren drucker einrichten'],
@@ -87,6 +88,9 @@ final class View {
         ['Updates: Protokoll', '/verwaltung/updates?ansicht=protokoll', 'Updates', 'protokoll'],
         ['Module: Protokoll', '/verwaltung/module?ansicht=protokoll', 'Module', 'protokoll installieren'],
         ['Virenschutz einrichten', '/verwaltung/sicherheit?bereich=viren', 'Sicherheit', 'viren virus virenscanner clamav trojaner schadprogramm anhänge e-mail prüfen plugin'],
+        ['Löschfristen: Was wird wann gelöscht?', '/verwaltung/uebersichten', 'Übersichten', 'löschfristen löschen gelöscht aufbewahrung aufbewahren wie lange datenschutz dsgvo frist papierkorb'],
+        ['KI: Welche Aufgabe nutzt welchen Anbieter?', '/verwaltung/uebersichten?ansicht=ki', 'Übersichten', 'ki anbieter modell extern datenschutz künstliche intelligenz zustimmung'],
+        ['Wer bekommt welche E-Mail?', '/verwaltung/uebersichten?ansicht=mails', 'Übersichten', 'e-mail benachrichtigung benachrichtigungen empfänger warnung meldung automatisch'],
         ['Firewall', '/verwaltung/sicherheit', 'Sicherheit', 'netze netzwerk ports port 631 freigeben zugriff'],
         ['Zugang, Abmeldezeiten', '/verwaltung/sicherheit?bereich=zugang', 'Sicherheit', 'sitzung abmelden zeit automatisch abmeldung dauer untätig inaktiv timeout gemerkte geräte'],
         ['Benutzer wechseln: Personen auf der Anmeldeseite', '/verwaltung/sicherheit?bereich=zugang', 'Sicherheit', 'wechseln kacheln wer arbeitet jetzt anmeldeseite namen merken personen'],
@@ -258,6 +262,7 @@ final class View {
         '/verwaltung/sicherung' => '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
         '/verwaltung/module' => '<path d="M12 3l9 5v8l-9 5-9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
         '/verwaltung/sicherheit' => '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+        '/verwaltung/uebersichten' => '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16M9 9v11M12 13h5M12 16h5"/>',
         '/verwaltung/neustart' => '<path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1011.4 0"/>',
         // Startseite: Einrichtung, Module und Serverwerte
         'start:einrichtung' => '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 01-2 2H6a2 2 0 01-2-2V5a2 2 0 012-2h9"/>',
@@ -488,7 +493,8 @@ final class View {
         $eyebrow = ($eyebrow ?? $group) ?: ($nav !== null ? 'Praxisherz' : '');
         // 'werkzeuge': Knopfleiste rechts im Seitenkopf (docs/MODUL-GESTALTUNG.md); solche Seiten sind breit wie die Module.
         $werkzeuge = (string)($extra['werkzeuge'] ?? '');
-        $titel = ($eyebrow ? '<p class="eyebrow">' . self::h($eyebrow) . '</p>' : '') . '<h1>' . self::h($title) . '</h1>';
+        // 'unter': eine Zeile unter dem Titel (Startseite: Datum und Sprechzeit).
+        $titel = ($eyebrow ? '<p class="eyebrow">' . self::h($eyebrow) . '</p>' : '') . '<h1>' . self::h($title) . '</h1>' . (($extra['unter'] ?? '') !== '' ? '<p class="seiten-unter">' . self::h((string)$extra['unter']) . '</p>' : '');
         $inner = !empty($extra['roh']) ? $body : ($werkzeuge !== '' ? '<header class="seitenkopf"><div>' . $titel . '</div><nav class="start-tools" aria-label="' . self::h($title) . '">' . $werkzeuge . '</nav></header>' : $titel) . self::cards($body);
         $klasse = !empty($extra['roh']) ? ' class="modul"' : ($werkzeuge !== '' || !empty($extra['breit']) ? ' class="breit"' : '');
         // Mobile Ansicht (Entwurf B „Leiste unten“, Wahl des Nutzers 29.11.2026): Start, die ersten drei Anwendungen und „Mehr“. core.js setzt die

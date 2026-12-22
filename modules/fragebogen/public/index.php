@@ -77,6 +77,7 @@ try {
     Ansicht::$tablets = Postfach::eingerichtet() ? Tablets::liste() : [];
     $praxis = (string)($k->praxis()['name'] ?? '');
     if ($praxis !== '' && Speicher::wert('praxis') !== $praxis) Speicher::setzen('praxis', $praxis);   // für den Abgleich im Hintergrund
+    if (method_exists($k, 'internet')) Postfach::praxisMerken($k->internet());
     /** Weg aus dem Formular: druck, pad, sms, email, qr oder „tablet:<Kennung>“. @return array{0:string,1:string} Weg und Tablet */
     $wegLesen = static function (array $erlaubt, string $vorgabe): array {
         $w = (string)($_POST['weg'] ?? '');
@@ -116,7 +117,7 @@ try {
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
 
     if ($rel === '/hinweise') {
-        // Für Seitenleiste und „Mein Überblick“ der Basis: nur Zahlen, keine Patientennamen.
+        // Für Seitenleiste und Morgenübersicht der Basis: nur Zahlen, keine Patientennamen.
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
         $json(['hinweise' => $r['lesen'] ? Einladungen::hinweise($base) : []]);
     }

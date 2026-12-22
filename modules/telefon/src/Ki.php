@@ -95,7 +95,7 @@ final class Ki {
     public static function zustand(?\PraxisherzModul $k = null): array {
         $e = self::laden();
         $k ??= tf_modul();
-        $out = ['zusammen' => false, 'umwandeln' => false, 'antwort' => false, 'grund' => '', 'anbieter' => ['zusammen' => null, 'umwandeln' => null, 'antwort' => null]];
+        $out = ['zusammen' => false, 'umwandeln' => false, 'antwort' => false, 'grund' => '', 'gruende' => ['zusammen' => '', 'umwandeln' => '', 'antwort' => ''], 'anbieter' => ['zusammen' => null, 'umwandeln' => null, 'antwort' => null]];
         $ok = is_array($e['zugestimmt']) ? array_values(array_filter((array)($e['zugestimmt']['anbieter'] ?? []), 'is_string')) : [];
         foreach (self::AUFGABEN as $aufgabe => $titel) {
             if ($e[$aufgabe] === '') continue;
@@ -105,6 +105,7 @@ final class Ki {
                 : (!$a['bereit'] ? 'Für „' . $a['name'] . '“ sind die Datenschutz-Hinweise in der Basis noch nicht bestätigt.'
                 : ($a['extern'] && !in_array($a['id'], $ok, true) ? '„' . $a['name'] . '“ ist ein externer Dienst: Bitte unten die Hinweise lesen und zustimmen.'
                 : ($aufgabe === 'umwandeln' && $e['modell_ton'] === '' && $a['modell_ton'] === '' ? 'Für „' . $a['name'] . '“ ist kein Modell für Aufnahmen eingetragen (in der Basis oder hier).' : '')));
+            $out['gruende'][$aufgabe] = $grund;
             if ($grund === '') $out[$aufgabe] = true;
             elseif ($out['grund'] === '') $out['grund'] = $grund;
         }
@@ -366,6 +367,11 @@ final class Ki {
     public static function modell(\PraxisherzModul $k, string $anbieter, string $eigenes, string $aufgabe): string {
         if (trim($eigenes) !== '' || !method_exists(\PraxisherzModul::class, 'kiModell')) return trim($eigenes);
         return \PraxisherzModul::kiModell('', $k->kiAnbieterMit($anbieter), $aufgabe);
+    }
+
+    /** Modell, das ein Auftrag am Ende wirklich benutzt (für die Übersicht): eigenes, sonst Empfehlung, sonst das des Anbieters. */
+    public static function modellWirksam(\PraxisherzModul $k, string $anbieter, string $eigenes, string $aufgabe): string {
+        return self::modell($k, $anbieter, $eigenes, $aufgabe) ?: (string)(($k->kiAnbieterMit($anbieter) ?? [])[$aufgabe === 'ton' ? 'modell_ton' : 'modell'] ?? '');
     }
 
     /** Marke für den Dienst anlegen bzw. entfernen (nach dem Speichern und bei jedem Lauf). */

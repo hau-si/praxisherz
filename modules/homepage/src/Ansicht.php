@@ -8,6 +8,8 @@ final class Ansicht {
     public static array $r = ['mitteilungen' => false, 'admin' => false];
     public static string $csrf = '';
     public static string $praxisName = '';
+    /** Internetadressen aus Einrichtung → Praxisdaten der Basis (homepage, impressum, datenschutz, termin). */
+    public static array $internet = [];
 
     private const MELDUNGEN = [
         'angelegt' => 'Mitteilung angelegt.', 'ki' => 'Entwurf der KI gespeichert – noch ausgeschaltet. Bitte prüfen, Zeitraum und Ort einstellen und dann einschalten.', 'gespeichert' => 'Gespeichert.', 'zeiten' => 'Einstellungen für die automatischen Mitteilungen gespeichert.', 'an' => 'Eingeschaltet.', 'aus' => 'Ausgeschaltet.', 'geloescht' => 'Mitteilung gelöscht.',
@@ -321,7 +323,7 @@ final class Ansicht {
         $o = '<div class="hp">' . self::seitenkopf('einrichtung', 'Einstellungen') . $meldung . self::status(false);
         $o .= '<div data-einst><section class="card"><h2>Verbindung zur Homepage ' . \PraxisherzModul::hilfe('Der Praxisserver schickt die Mitteilungen an die Homepage (unterschrieben mit dem Schlüssel). Die Homepage muss den Praxisserver nicht erreichen. Der Schlüssel wird verschlüsselt gespeichert und nicht wieder angezeigt.') . '</h2>'
             . '<form method="post" action="' . self::h(self::u('/einrichtung')) . '" autocomplete="off">' . self::csrfFeld()
-            . '<label for="e-url">Adresse der Homepage</label><input id="e-url" name="url" inputmode="url" maxlength="200" value="' . self::h($url) . '" placeholder="https://www.praxis-beispiel.example.org" required>'
+            . '<label for="e-url">Adresse der Homepage</label><input id="e-url" name="url" inputmode="url" maxlength="200" value="' . self::h($url !== '' ? $url : (string)(self::$internet['homepage'] ?? '')) . '" placeholder="https://www.praxis-beispiel.example.org" required>'
             . '<label for="e-schluessel">Schlüssel aus WordPress <span class="muted">(Einstellungen → Praxisherz-Hinweise)</span></label>'
             . '<input id="e-schluessel" name="schluessel" type="password" maxlength="64" autocomplete="new-password" spellcheck="false" placeholder="' . ($hatSchluessel ? 'gespeichert – leer lassen, um ihn zu behalten' : '64 Zeichen') . '"' . ($hatSchluessel ? '' : ' required') . '>'
             . '<div class="row-buttons"><button name="aktion" value="einrichten">Speichern und prüfen</button>';
@@ -477,9 +479,13 @@ final class Ansicht {
             . '<label class="check"><input type="checkbox" name="knopf" value="1"' . ($e['knopf'] ? ' checked' : '') . '> Schwebender Knopf „Termin · Rezept · Überweisung · Anfrage“ unten rechts auf jeder Seite</label>'
             . '<fieldset class="hp-arten"><legend>Angebotene Arten</legend>';
         foreach (Anfragen::ARTEN as $k => $t) $o .= '<label class="check"><input type="checkbox" name="arten[]" value="' . $k . '"' . (in_array($k, $e['arten'], true) ? ' checked' : '') . '> ' . self::h($t) . '</label>';
-        $o .= '</fieldset><label for="hp-termin">Link zur Terminbuchung (T2med) ' . \PraxisherzModul::hilfe('Die Adresse Ihrer Online-Terminbuchung, z. B. aus T2med. Dann erscheint auf der Homepage die Kachel „Termin buchen“; sie öffnet die Buchung groß in einer neuen Seite.') . '</label>'
-            . '<input id="hp-termin" name="termin" type="url" maxlength="' . Anfragen::TERMIN_MAX . '" placeholder="https://…" value="' . self::h($e['termin']) . '">'
-            . '<p class="muted hp-klein">Leer = keine Terminbuchung. Nur https-Adressen.</p>'
+        $basis = (string)(self::$internet['termin'] ?? '');
+        $o .= '</fieldset><label class="check"><input type="checkbox" name="kachel" value="1"' . ($e['kachel'] ? ' checked' : '') . '> Kachel „Termin buchen“ zeigen</label>'
+            . ($basis !== '' ? '<p class="hp-klein">Adresse aus den <a href="/verwaltung/praxis?bereich=internet">Praxisdaten</a>: ' . self::h($basis) . '</p>' : '')
+            . '<label for="hp-termin">' . ($basis !== '' ? 'Abweichende Adresse zur Terminbuchung' : 'Link zur Terminbuchung (T2med)') . ' ' . \PraxisherzModul::hilfe('Die Adresse Ihrer Online-Terminbuchung, z. B. aus T2med. Dann erscheint auf der Homepage die Kachel „Termin buchen“; sie öffnet die Buchung groß in einer neuen Seite.') . '</label>'
+            . '<input id="hp-termin" name="termin" type="url" maxlength="' . Anfragen::TERMIN_MAX . '" placeholder="' . self::h($basis !== '' ? $basis : 'https://…') . '" value="' . self::h($e['eigen']) . '">'
+            . '' . ($e['eigen'] !== '' && $basis !== '' ? '<p class="hp-klein"><span class="tag warn">abweichend</span> Es gilt diese Adresse, nicht die aus den Praxisdaten. Leeren = wieder wie Praxisdaten.</p>'
+                : '<p class="muted hp-klein">Leer = ' . ($basis !== '' ? 'Adresse aus den Praxisdaten.' : 'keine Terminbuchung. Am besten einmal unter Einrichtung → Praxisdaten → Internet eintragen.') . ' Nur https-Adressen.</p>')
             . '<div class="row-buttons"><button>Speichern und übertragen</button></div></form>'
             . '<p class="muted hp-klein">Zusätzlich lässt sich das Formular mit dem Kurzcode <code>[praxisherz_anfrage]</code> auf eine eigene Seite setzen. '
             . 'Bitte die Datenschutzerklärung der Homepage um die Online-Anfrage ergänzen. Mehrere Anliegen und Terminbuchung ab Plugin-Version 0.8.0 (aktualisiert sich selbst).</p>';

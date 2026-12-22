@@ -261,7 +261,7 @@ try {
         exit;
     }
     if ($rel === '/hinweise') {
-        // Für Seitenleiste und „Mein Überblick“ der Basis: nur die Zahl neuer Anliegen, keine Inhalte.
+        // Für Seitenleiste und Morgenübersicht der Basis: nur die Zahl neuer Anliegen, keine Inhalte.
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
@@ -281,6 +281,8 @@ try {
             if ($w['normal'] || $w['specialist']) $ziel = Anrufe::folgen($k, Anlage::laden()) !== '' || $ziel;
         }
         if ($ziel && $k->csrf() !== '') $zusatz['abmelden'] = ['ziel' => tf_basis() . '/warteschlange-ab', 'marke' => Anrufe::abmeldenMarke($k->csrf())];
+        // Startseite: „Telefon … läuft“ (Zustand höchstens eine Minute alt; nur dort, nicht auf jeder Seite)
+        if (($_GET['team'] ?? '') === '1' && Anlage::status(60)['laeuft']) $zusatz['laeuft'] = 'Telefon';
         echo json_encode($zusatz + ['hinweise' => $darfVorgaenge || $darfRuecksprache ? Vorgaenge::hinweise(tf_basis(), $k->benutzer(), $darfVorgaenge, $darfRuecksprache) : []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }

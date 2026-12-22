@@ -105,7 +105,7 @@ final class PraxisherzModul {
 
     /**
      * Personen mit Zugang zu diesem Modul (nur mit `[web] personen = true` in module.toml, core_api 2), z. B. zum Vorlegen an eine Gruppe.
-     * @return list<array{login:string, name:string, gruppen:list<string>, admin:bool, rechte:list<string>}> leer, wenn die Basis nichts mitgeliefert hat
+     * @return list<array{login:string, name:string, gruppen:list<string>, admin:bool, rechte:list<string>, farbe:int, fehlt:bool}> leer, wenn die Basis nichts mitgeliefert hat
      */
     public function personen(): array {
         $d = json_decode(rawurldecode((string)($this->server['PRAXISHERZ_PERSONEN'] ?? '')), true);
@@ -115,7 +115,9 @@ final class PraxisherzModul {
             $txt = static fn($v): array => array_values(array_filter(is_array($v) ? $v : [], fn($x) => is_string($x) && $x !== '' && mb_strlen($x) <= 60));
             $z = ['login' => $p['l'], 'name' => mb_substr(is_string($p['n'] ?? null) && $p['n'] !== '' ? $p['n'] : $p['l'], 0, 100),
                 'gruppen' => $txt($p['g'] ?? []), 'admin' => ($p['a'] ?? false) === true, 'rechte' => $txt($p['r'] ?? []),
-                'farbe' => is_int($p['f'] ?? null) && $p['f'] >= 1 && $p['f'] <= 20 ? $p['f'] : 0];
+                'farbe' => is_int($p['f'] ?? null) && $p['f'] >= 1 && $p['f'] <= 20 ? $p['f'] : 0,
+                // heute den ganzen Tag nicht da (aus dem Modul Personal; nie der Grund): Aufgaben dieser Person kann jemand übernehmen
+                'fehlt' => ($p['x'] ?? false) === true];
             // Nur mit `personen = "kontakt"`: bestätigte E-Mail-Adresse und Handynummer des Kontos ('' = nicht hinterlegt).
             if (array_key_exists('e', $p) || array_key_exists('m', $p)) {
                 $z['email'] = is_string($p['e'] ?? null) && strlen($p['e']) <= 254 && filter_var($p['e'], FILTER_VALIDATE_EMAIL) ? $p['e'] : '';
@@ -206,6 +208,17 @@ final class PraxisherzModul {
             if (is_array($w) && is_string($w['id'] ?? null) && preg_match('/^[0-9a-f]{16}$/D', $w['id']) && is_string($w['login'] ?? null) && $w['login'] !== ''
                 && in_array($w['art'] ?? '', ['geht', 'pause'], true) && is_int($w['zeit'] ?? null)) $out[] = ['id' => $w['id'], 'login' => $w['login'], 'art' => $w['art'], 'zeit' => $w['zeit']];
         }
+        return $out;
+    }
+
+    /**
+     * Internetadressen der Praxis (Einrichtung → Praxisdaten → Internet): homepage, impressum, datenschutz, termin; '' = nicht eingetragen.
+     * Nur bei Anfragen im Browser vorhanden: Hintergrunddienste merken sich den Stand aus dem letzten Seitenaufruf.
+     */
+    public function internet(): array {
+        $d = json_decode(rawurldecode((string)($this->server['PRAXISHERZ_PRAXIS'] ?? '')), true);
+        $out = [];
+        foreach (['homepage', 'impressum', 'datenschutz', 'termin'] as $k) $out[$k] = is_array($d) && is_string($d['internet'][$k] ?? null) ? $d['internet'][$k] : '';
         return $out;
     }
 

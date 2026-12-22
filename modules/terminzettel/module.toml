@@ -26,6 +26,11 @@ id = "zeiten"
 purpose = "Nächste Urlaube und Vertretungspraxen aus Praxis → Öffnungszeiten unten auf den Terminzettel drucken"
 required = false
 
+[[connections]]
+id = "briefkopf"
+purpose = "Praxislogo aus Einrichtung → Praxisdaten oben auf dem Terminzettel (solange kein eigenes Logo hochgeladen ist)"
+required = false
+
 [[rights]]
 id = "layout"
 label = "Terminzettel: Layout, Texte und Kalender-QR ändern"

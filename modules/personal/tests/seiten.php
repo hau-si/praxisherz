@@ -244,7 +244,8 @@ check(str_contains(ort($o), 'ok=frist-weg') && !str_contains(aufruf($dir, '/pers
 
 // Hinweise für die Startseite der Basis
 $h = hinweise(aufruf($dir, '/personal/hinweise', 'erika', '', 'admin'));
-check(count($h) === 1 && $h[0]['stufe'] === 'err' && $h[0]['zahl'] >= 2 && $h[0]['link'] === '/personal/team?ansicht=fristen' && str_contains($h[0]['titel'], 'überfällig'), 'Hinweis der Leitung: ' . json_encode($h, JSON_UNESCAPED_UNICODE));
+check(count($h) === 1 && $h[0]['stufe'] === 'err' && $h[0]['zahl'] >= 2 && $h[0]['link'] === '/personal/team?ansicht=fristen' && str_contains($h[0]['titel'], 'überfällig')
+    && !preg_match('/Anna|Ben |Probezeit|Gespräch|vorlegen|Auffrischung/u', $h[0]['titel'] . $h[0]['text']), 'Hinweis der Leitung ohne Namen und Art der Frist: ' . json_encode($h, JSON_UNESCAPED_UNICODE));
 $h = hinweise(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes'));
 check(count($h) === 1 && $h[0]['link'] === '/personal/' && !str_contains(json_encode($h, JSON_UNESCAPED_UNICODE), '€'), 'Hinweis für die MFA: nur Eigenes');
 check(hinweise(aufruf($dir, '/personal/hinweise', 'ben', 'eigenes')) === [] || count(hinweise(aufruf($dir, '/personal/hinweise', 'ben', 'eigenes'))) <= 1, 'Hinweise für Ben');

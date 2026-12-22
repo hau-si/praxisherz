@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// Was ansteht, für Seitenleiste und „Mein Überblick“ der Basis (docs/MODUL-SCHNITTSTELLE.md): offene Rechnungen im Eingang.
+// Was ansteht, für Seitenleiste und Morgenübersicht der Basis (docs/MODUL-SCHNITTSTELLE.md): offene Rechnungen im Eingang.
 // Nur lesend und nur Zahlen, keine Patientennamen. Ohne das Recht „kassieren“ eine leere Liste.
 use PraxisherzKasse\Suite;
 

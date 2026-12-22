@@ -203,7 +203,7 @@ final class Overview {
         $platte = self::$platte ?? (new SystemStatus(dir: $this->db->directory))->read()['disk'];
         if ($platte && SystemStatus::knapp($platte['frei'], $platte['gesamt'])) {
             $out[] = self::item('Festplatte des Servers fast voll', 'error', 'Nur noch ' . SystemStatus::bytes($platte['frei']) . ' von ' . SystemStatus::bytes($platte['gesamt'])
-                . ' frei. Platz schaffen oder die Festplatte vergrößern (bei einer VM im VM-Programm); sonst können die Module bald nichts mehr speichern', '/');
+                . ' frei. Platz schaffen oder die Festplatte vergrößern (bei einer VM im VM-Programm); sonst können die Module bald nichts mehr speichern', '/verwaltung/server?bereich=zustand');
         }
         if ($this->connections) {
             $c = $this->connections->status();
@@ -269,6 +269,39 @@ final class Overview {
         }
         return $out;
     }
+
+    /** Auskunft der Module für „Einrichtung → Übersichten“ (null = Modul gibt keine). @return list<array{id:string,name:string,zeit:int,auskunft:?array}> */
+    public function auskunft(): array {
+        $text = static fn(mixed $w, int $n): string => is_string($w) ? mb_substr($w, 0, $n) : '';
+        $felder = ['fristen' => ['was', 'nach'], 'ki' => ['aufgabe', 'anbieter', 'modell', 'grund'], 'mails' => ['was', 'hinweis']];
+        $out = [];
+        foreach ($this->modules->all() as $id => $m) {
+            if (empty($m['setup']['overview'])) continue;
+            $d = json_decode((string)@file_get_contents(self::$state . '/' . $id . '.json'), true);
+            $a = is_array($d) && is_array($d['auskunft'] ?? null) ? $d['auskunft'] : null;
+            $path = rtrim((string)($m['web']['path'] ?? ''), '/');
+            if ($a !== null) $a['internet'] = array_filter((array)($a['internet'] ?? []), static fn($w, $k) => isset(PraxisInternet::FELDER[$k]) && is_string($w) && PraxisInternet::gueltig($w), ARRAY_FILTER_USE_BOTH);
+            if ($a !== null) foreach ($felder as $art => $namen) {
+                $zeilen = [];
+                foreach (array_slice((array)($a[$art] ?? []), 0, 30) as $z) {
+                    if (!is_array($z) || $text($z[$namen[0]] ?? null, 120) === '') continue;
+                    $n = [];
+                    foreach ($namen as $f) $n[$f] = $text($z[$f] ?? null, 250);
+                    $link = $text($z['link'] ?? null, 300);
+                    $n['link'] = $path !== '' && str_starts_with($link, $path . '/') && !str_contains($link, '..') ? $link : '';
+                    if ($art === 'ki') $n += ['extern' => is_bool($z['extern'] ?? null) ? $z['extern'] : null, 'an' => ($z['an'] ?? false) === true];
+                    if ($art === 'mails') $n += ['an' => array_values(array_filter((array)($z['an'] ?? []), static fn($x) => is_string($x) && filter_var($x, FILTER_VALIDATE_EMAIL))), 'noetig' => ($z['noetig'] ?? false) === true];
+                    $zeilen[] = $n;
+                }
+                $a[$art] = $zeilen;
+            }
+            $out[] = ['id' => (string)$id, 'name' => $this->modules->name($id), 'zeit' => is_array($d) ? (int)($d['zeit'] ?? 0) : 0, 'auskunft' => $a];
+        }
+        return $out;
+    }
+
+    /** Wird gerade neu geprüft? */
+    public function pruefung(): bool { return is_file($this->db->directory . '/anfragen/ueberblick.json'); }
 
     public function open(): int {
         $n = count(array_filter($this->core(), fn($i) => self::needed($i)));

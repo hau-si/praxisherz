@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Haken des Moduls (laufen als ph-homepage, nie als root): install, update, remove, busy, health; dazu „zeiten“ (Dienst praxisherz-homepage-zeiten)
 // und „anfragen“ (Dienst praxisherz-homepage-anfragen, jede Minute; legt dabei auch die Google-Beiträge ab).
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzHomepage\{Anfragen, Bewerbungen, Google, Speicher, Zeiten};
+use PraxisherzHomepage\{Anfragen, Bewerbungen, Google, Homepage, Speicher, Zeiten};
 
 $haken = (string)($argv[1] ?? '');
 try {
@@ -25,6 +25,11 @@ try {
         // Beiträge im Google-Profil: neue Liste ablegen, wenn sich etwas geändert hat (auch durch den Tageswechsel).
         $g = Google::abgleich(hp_modul());
         if (str_ends_with($g, 'abgelegt') || str_contains($g, 'gescheitert')) echo 'Google-Beiträge: ' . $g . "\n";
+        // Terminbuchung in den Praxisdaten der Basis geändert (Anfragen::praxisMerken): Einstellungen neu übertragen.
+        if (Speicher::wert('praxis_web_neu') === '1') {
+            Speicher::setzen('praxis_web_neu', '0');
+            if (Homepage::eingerichtet()) echo 'Praxisdaten: ' . (Homepage::uebertragen(hp_modul())['ok'] ? 'übertragen' : 'Übertragung gescheitert') . "\n";
+        }
         // Stellen aus dem Modul Personal: bei Änderung neu übertragen; Bewerbungen abholen und an Personal geben.
         $st = Bewerbungen::abgleich(hp_modul());
         if ($st !== 'unverändert') echo 'Stellen: ' . $st . "\n";
