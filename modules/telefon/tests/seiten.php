@@ -628,6 +628,9 @@ check(str_contains($o, 'tf-arbeit tf-zwei"') && preg_match('/[?&]id=([0-9]{8}_[0
 $o = aufruf($dir, '/telefon/?bereich=bearbeitung&id=' . (($mm[1] ?? '') ?: $mm[2]), 'vorgaenge,patienten', 'benutzer', [], 0, $personen);
 check(str_contains($o, 'tf-arbeit tf-zwei offen"') && str_contains($o, 'Zurück zur Liste'), 'Anliegen mit „Zurück zur Liste“');
 // Gemerkte Zuordnung der linken Spalte: nur Prüfwert und Kennung, nie Namen
+// (kurz nach einer Änderung am Verzeichnis merkt sich das Modul nichts; ohne die ältere Zeit hinge der Test am Tempo des Rechners)
+foreach (glob("$dir/patienten/*.sqlite") ?: [] as $f) touch($f, time() - 10);
+aufruf($dir, '/telefon/?bereich=bearbeitung', 'vorgaenge,patienten', 'benutzer', [], 0, $personen);
 $z = (string)@file_get_contents("$dir/daten/zuordnung-zwischen.json");
 check($z !== '' && !str_contains($z, 'Mustermann') && !str_contains($z, '4711') && (fileperms("$dir/daten/zuordnung-zwischen.json") & 0777) === 0600, 'Zuordnung ohne Namen gemerkt');
 // Zugang zu T2med nur in der Basis: kein eigener Schalter mehr, dafür der Weg dorthin
