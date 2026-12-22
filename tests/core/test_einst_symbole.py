@@ -1,0 +1,94 @@
+"""Symbole in den Einstellungen (docs/MODUL-GESTALTUNG.md): jeder Bereich in [data-einst] hat eines, gleiches Thema = gleiches Symbol."""
+import re
+import unittest
+from pathlib import Path
+
+WURZEL = Path(__file__).resolve().parents[2]
+# Module, deren Bereiche ihr Symbol noch über die Überschrift bekommen (Angabe data-symbol folgt mit der Etappe „Arbeitsmodule“).
+OHNE_ANGABE = {'kasse', 'telefon', 'signatur', 'fragebogen', 'sono'}
+# Dateien mit den Bereichen und ihre Kennungen; neuer Bereich ⇒ hier ergänzen.
+BEREICHE = {
+    'dokumente': ['eingaenge', 'post', 'emails', 'aufbereitung', 'antworten', 'ki', 'benennung', 'regeln', 't2med', 'ablauf', 'fax', 'auswertung'],
+    'homepage': ['wordpress', 'texte', 'anfrage', 'stellen', 'bewertung', 'google'],
+    'personal': ['zeit', 'zeitmodelle', 'urlaub', 'dienstplan', 'tarif', 'rechner', 'arten', 'checklisten', 'erinnerungen'],
+    'tasks': ['aufgaben', 'zeitfenster', 'arbeitsplaetze', 'funktionen', 'wochenplan', 'benachrichtigung'],
+}
+# Überschriften der Module ohne Angabe: So müssen sie aus der Tabelle kommen.
+FAELLE = {
+    'Zahlung & T2med': 'euro', 'Einrichtung – Überblick': 'checkliste', 'Rechnungseingang': 'eingang', 'Praxis & Rechnungen': 'rechnung', 'Drucker': 'drucken',
+    'Buchhaltung': 'tabelle', 'Arbeitsplätze': 'bildschirm', 'Protokoll': 'verlauf', 'Unterschriftenpads': 'pad', 'Pad-Software von signotec': 'pad',
+    'Gültigkeit von Einwilligungen': 'unterschrift', 'Drucken nach der Unterschrift': 'drucken', 'Ablage nach mehr als 4 Stunden': 'herz', 'Briefkasten': 'link',
+    'Tablets': 'pad', 'Schutz und Zeiten': 'schloss', 'Eintragstypen in T2med': 'herz', 'Versand und Einwilligung': 'unterschrift', 'Scores': 'statistik',
+    'Sonogeräte': 'geraet', 'Messwerte': 'tabelle', 'Bilder und Netzwerkordner': 'bild', 'Befund-PDF': 'pdf', 'Eintrag in T2med': 'herz',
+    'Bilder übernehmen': 'import', 'Zustand': 'verlauf',
+}
+
+
+def tabelle_js():
+    js = (WURZEL / 'core/public/assets/core.js').read_text(encoding='utf-8')
+    block = re.search(r'var EINST_SYMBOLE = \[\n(.*?)\n  \];', js, re.S).group(1)
+    return [(name, re.findall(r"'([^']*)'", worte)) for name, worte in re.findall(r"\['([a-z0-9-]+)', \[(.*?)\]\]", block)]
+
+
+def tabelle_doku():
+    md = (WURZEL / 'docs/MODUL-GESTALTUNG.md').read_text(encoding='utf-8')
+    block = md.split('### Symbole in den Einstellungen', 1)[1].split('\n### ', 1)[0]
+    return [(name, re.findall(r'`([^`]*)`', worte)) for name, worte in re.findall(r'^\| [^|`]+ \| `([a-z0-9-]+)` \| (.*) \|$', block, re.M)]
+
+
+def symbol_zu(titel, tabelle):
+    """Wie symbolZu in core.js."""
+    text = ' ' + re.sub(r'[^a-zäöüß0-9]+', ' ', titel.lower()).strip() + ' '
+    for name, worte in tabelle:
+        if any((' ' + w[1:] if w.startswith('^') else w) in text for w in worte):
+            return name
+    return 'einstellungen'
+
+
+class EinstSymbole(unittest.TestCase):
+    def setUp(self):
+        self.tabelle = tabelle_js()
+        php = (WURZEL / 'core/php/Symbole.php').read_text(encoding='utf-8')
+        self.bekannt = set(re.findall(r"^        '([a-z0-9-]+)' => '<", php, re.M))
+
+    def test_tabelle(self):
+        self.assertGreater(len(self.tabelle), 30)
+        self.assertEqual(self.tabelle, tabelle_doku(), 'EINST_SYMBOLE (core.js) und die Tabelle in docs/MODUL-GESTALTUNG.md sind verschieden')
+        namen = [n for n, _ in self.tabelle]
+        self.assertEqual(len(namen), len(set(namen)), 'Ein Symbol steht für zwei Themen')
+        self.assertEqual(sorted(set(namen) - self.bekannt), [], 'Symbol fehlt in core/php/Symbole.php')
+
+    def test_module(self):
+        for ordner in sorted((WURZEL / 'modules').iterdir()):
+            quellen = [p.read_text(encoding='utf-8') for p in sorted(ordner.glob('src/*.php'))]
+            if not any('data-einst' in q for q in quellen) or ordner.name in OHNE_ANGABE:
+                continue
+            text = '\n'.join(quellen)
+            self.assertIn(ordner.name, BEREICHE, 'Modul mit Einstellungen fehlt in BEREICHE')
+            for kennung in BEREICHE[ordner.name]:
+                with self.subTest(modul=ordner.name, bereich=kennung):
+                    tags = re.findall(rf'<(?:details class="fold[^"]*"|section class="card[^"]*") id="{kennung}"[^>]*?(?=[>\'])', text)
+                    self.assertTrue(tags, 'Bereich nicht gefunden')
+                    self.assertTrue(all('data-symbol="' in t for t in tags), 'data-symbol fehlt')
+
+    def test_bekannt_und_ohne_widerspruch(self):
+        muster = re.compile(r'<(?:details|section) class="[^"]*"(?: id="[^"]*")? data-symbol="([^"]*)"(.{0,260})', re.S)
+        zahl = 0
+        for datei in sorted(WURZEL.glob('modules/*/src/*.php')):
+            for name, rest in muster.findall(datei.read_text(encoding='utf-8')):
+                titel = re.search(r"(?:<h2>|<strong>|<summary>)([^<']+)", rest)
+                with self.subTest(datei=datei.name, symbol=name):
+                    self.assertIn(name, self.bekannt, 'Symbol gibt es nicht')
+                    self.assertIsNotNone(titel, 'Überschrift nicht gefunden')
+                    self.assertEqual(name, symbol_zu(titel.group(1), self.tabelle), f'„{titel.group(1)}“ hat ein anderes Symbol als sein Thema')
+                    zahl += 1
+        self.assertGreaterEqual(zahl, 30)
+
+    def test_nach_ueberschrift(self):
+        for titel, name in FAELLE.items():
+            with self.subTest(titel=titel):
+                self.assertEqual(symbol_zu(titel, self.tabelle), name)
+
+
+if __name__ == '__main__':
+    unittest.main()

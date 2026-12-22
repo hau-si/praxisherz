@@ -863,7 +863,7 @@ class Ansicht {
         foreach (Benennung::PLATZHALTER as $n => $text) $platz .= '<li><code>{' . $n . '}</code> ' . dk_h($text) . '</li>';
         $bsp = '';
         foreach (Benennung::BEISPIELE as $d) $bsp .= '<li><strong>' . dk_h(Benennung::name($d, $b)) . '</strong> <small class="dk-klein">' . dk_h(Dokumente::ARTEN[$d['art']] . ' · ' . $d['absender']) . '</small></li>';
-        return '<details class="fold" id="benennung"><summary><h2>Benennung</h2>' . ($b['an'] ? '<span class="tag ok">an</span>' : '<span class="tag">aus</span>') . '</summary><div class="fold-body">'
+        return '<details class="fold" id="benennung" data-symbol="etikett"><summary><h2>Benennung</h2>' . ($b['an'] ? '<span class="tag ok">an</span>' : '<span class="tag">aus</span>') . '</summary><div class="fold-body">'
             . '<p>So heißen Dokumente in der Liste, in der T2med-Akte und im Karteieintrag, zum Beispiel „FA Neurologie: Kontrolle Epilepsie - Levetiracetam erhöht auf 1000mg 1-0-1“. '
             . 'Ausgeschaltet gilt „Art Absender Datum“.</p>'
             . self::einstForm('benennung', self::haken('an', 'Dokumente nach diesen Regeln benennen', $b['an'])
@@ -884,7 +884,7 @@ class Ansicht {
         $ki = Ki::laden();
         $o = '<main class="modul dk">' . self::kopfzeile('/einstellungen', $z) . $meldung . '<div data-einst>';
 
-        $o .= '<details class="fold" id="eingaenge" open><summary><h2>Eingänge</h2></summary><div class="fold-body"><h3>Scaneingang</h3><p>Stellen Sie am Scanner oder Multifunktionsgerät als Ziel den Netzwerkordner <strong>„Scaneingang“</strong> dieses Servers ein '
+        $o .= '<details class="fold" id="eingaenge" data-symbol="eingang" open><summary><h2>Eingänge</h2></summary><div class="fold-body"><h3>Scaneingang</h3><p>Stellen Sie am Scanner oder Multifunktionsgerät als Ziel den Netzwerkordner <strong>„Scaneingang“</strong> dieses Servers ein '
             . '(einschalten, Benutzer, Kennwort und der Pfad mit der IP-Adresse des Servers zum Kopieren: <a href="/verwaltung/drucker#ablage">Praxis → Drucker → Ordner zum Ablegen</a>). '
             . 'Am Scanner als Server die <strong>IP-Adresse</strong> eintragen, nicht den Servernamen, und als Anmeldung NTLMv2 wählen. Jede PDF-, PNG- oder JPEG-Datei darin wird übernommen und danach aus dem Ordner entfernt.</p>'
             . '<h3>Fax</h3><p>' . (Faxen::bereit() ? 'Empfangene Faxe kommen von der Telefonanlage (Modul Telefon) direkt in den Posteingang.' : 'Zum Empfangen von Faxen fehlt das Modul Telefon. <a href="/verwaltung/module">Jetzt installieren</a>') . '</p>'
@@ -893,7 +893,7 @@ class Ansicht {
         $o .= PostAnsicht::fold(is_string($_GET['post'] ?? null) && preg_match('/^([0-9a-f]{8})$/D', $_GET['post']) ? $_GET['post'] : '');
         $o .= MailAnsicht::einstFold($k);
 
-        $o .= '<details class="fold" id="aufbereitung"><summary><h2>Aufbereitung</h2></summary><div class="fold-body">' . self::einstForm('aufbereitung',
+        $o .= '<details class="fold" id="aufbereitung" data-symbol="pdf"><summary><h2>Aufbereitung</h2></summary><div class="fold-body">' . self::einstForm('aufbereitung',
             self::haken('leer', 'Leere Seiten entfernen', $w('leer'), 'Seiten fast ohne dunkle Bildpunkte (z. B. Rückseiten beim beidseitigen Scannen). Die letzte Seite bleibt immer.')
             . self::haken('ocr', 'Text erkennen, wenn das Dokument keinen Text enthält', $w('ocr'), 'Der erkannte Text liegt danach unsichtbar über dem Bild: Das PDF lässt sich durchsuchen und markieren.')
             . self::haken('drehen', 'Seiten gerade drehen', $w('drehen'), 'Nur wenn die Texterkennung die Richtung sicher erkennt.')
@@ -915,7 +915,7 @@ class Ansicht {
                 . ' <small class="dk-klein">Modell ' . dk_h($a['modell']) . '</small></label>';
         }
         $zu = $ki['zugestimmt'];
-        $o .= '<details class="fold" id="ki"><summary><h2>KI</h2>' . ($zustand['an'] ? '<span class="tag ok">an</span>' : ($zustand['grund'] !== '' ? '<span class="tag warn">nicht bereit</span>' : '<span class="tag">aus</span>')) . '</summary><div class="fold-body">'
+        $o .= '<details class="fold" id="ki" data-symbol="ki"><summary><h2>KI</h2>' . ($zustand['an'] ? '<span class="tag ok">an</span>' : ($zustand['grund'] !== '' ? '<span class="tag warn">nicht bereit</span>' : '<span class="tag">aus</span>')) . '</summary><div class="fold-body">'
             . '<p>Die KI liest den Text jedes Dokuments und schlägt Art, Absender, Zusammenfassung, Patient und Dringlichkeit vor. Sie entscheidet nichts: Alles lässt sich ändern, und abgelegt wird nur auf Knopfdruck.</p>'
             . ($zustand['grund'] !== '' ? '<p class="error">' . dk_h($zustand['grund']) . '</p>' : '')
             . (!$liste ? '<p class="dk-klein">Noch ist kein KI-Anbieter eingerichtet. Ein Admin trägt ihn unter <a href="/verwaltung/verbindungen?v=ki">Einrichtung → Verbindungen → KI-Anbieter</a> ein '
@@ -942,7 +942,7 @@ class Ansicht {
 
         // T2med
         $fehlt = Akte::hinweis($k);
-        $o .= '<details class="fold" id="t2med"><summary><h2>T2med</h2>' . ($fehlt === null ? '<span class="tag ok">an</span>' : (Akte::an($k) ? '<span class="tag warn">nicht angemeldet</span>' : '<span class="tag">aus</span>')) . '</summary><div class="fold-body">'
+        $o .= '<details class="fold" id="t2med" data-symbol="herz"><summary><h2>T2med</h2>' . ($fehlt === null ? '<span class="tag ok">an</span>' : (Akte::an($k) ? '<span class="tag warn">nicht angemeldet</span>' : '<span class="tag">aus</span>')) . '</summary><div class="fold-body">'
             . '<p>Mit dem Zugang zu T2med legt „In die Akte“ das Dokument samt Karteieintrag beim Patienten ab. Ein- und ausgeschaltet wird das für alle Module an einer Stelle: '
             . '<a href="' . Akte::ZUGANG . '">Zugang je Modul öffnen</a>. ' . self::hilfe('GDT ist die Grundlage und braucht keine Freigabe, aber die Patientennummer. „Ohne Aufruf aus der Akte“ sucht den Patienten in T2med und legt direkt ab; dafür tragen Sie dort das Datum der Freigabe durch T2med ein.') . '</p>'
             . ($fehlt !== null ? '<p class="error">' . self::fehlt($fehlt['text'], $fehlt['link'], $fehlt['knopf']) . '</p>' : '')
@@ -951,7 +951,7 @@ class Ansicht {
                 . self::feld('Kürzel des Karteieintrags', 'kuerzel', Speicher::wert('kuerzel'), 'maxlength="12"') . '<p class="dk-klein">Das Kürzel muss ein Karteikartentyp von T2med sein (z. B. „n“ für Notiz), sonst steht der Eintrag unter „Sonstige“.</p>'
                 . '<button class="button secondary">Speichern</button>') . '</div></details>';
 
-        $o .= '<details class="fold" id="ablauf"><summary><h2>Vidieren und Aufbewahrung</h2></summary><div class="fold-body">' . self::einstForm('ablauf',
+        $o .= '<details class="fold" id="ablauf" data-symbol="archiv"><summary><h2>Vidieren und Aufbewahrung</h2></summary><div class="fold-body">' . self::einstForm('ablauf',
             self::haken('dringend_arzt', 'Dringende Dokumente von selbst zusätzlich den Ärztinnen und Ärzten zeigen', $w('dringend_arzt'), 'Sie erscheinen unter „Zu vidieren“, bis eine Ärztin oder ein Arzt sie gesehen hat. Die Anmeldung kann schon damit arbeiten.')
             . self::feld('Hinweis, wenn Dringendes länger als so viele Stunden niemand ärztlich gesehen hat (0 = kein Hinweis)', 'dringend_stunden', (string)Wissen::dringendStunden(), 'inputmode="numeric" maxlength="2"')
             . self::feld('Erledigte Dokumente löschen nach Tagen (0 = nie)', 'aufbewahren', Speicher::wert('aufbewahren'), 'inputmode="numeric" maxlength="4"')
@@ -965,7 +965,7 @@ class Ansicht {
     /** Einstellungen → Regeln und Gelerntes: feste Vorgaben ohne KI und was die Praxis an Absendern schon korrigiert hat. */
     public static function regeln(string $wahl, array $personen): string {
         $regeln = Wissen::regeln();
-        $o = '<details class="fold" id="regeln"' . ($wahl !== '' ? ' open' : '') . '><summary><h2>Regeln und Gelerntes</h2>' . ($regeln ? '<span class="tag ok">' . count($regeln) . '</span>' : '') . '</summary><div class="fold-body">'
+        $o = '<details class="fold" id="regeln" data-symbol="filter"' . ($wahl !== '' ? ' open' : '') . '><summary><h2>Regeln und Gelerntes</h2>' . ($regeln ? '<span class="tag ok">' . count($regeln) . '</span>' : '') . '</summary><div class="fold-body">'
             . '<p>Regeln gelten sofort nach der Aufbereitung, auch ohne KI, und gehen den Vorschlägen der KI vor – zum Beispiel „Faxe von der Nummer der Kreisklinik sind immer ein Krankenhausbrief und gehen zur Ansicht an die Ärztin“ oder „Was das Wort Newsletter enthält, ist Werbung und kommt nach 3 Tagen in den Papierkorb“.</p>';
         if ($regeln) {
             $o .= '<ul class="dk-regeln">';
@@ -1033,7 +1033,7 @@ class Ansicht {
         foreach ($a['quellen'] as $q => $n) $quellen[] = (Dokumente::QUELLEN[$q] ?? $q) . ' ' . $n;
         $zeile = static fn(string $t, string $w): string => '<dt>' . dk_h($t) . '</dt><dd>' . dk_h($w) . '</dd>';
         $ueber = Wissen::dringendUeberfaellig();
-        return '<details class="fold" id="auswertung"><summary><h2>Auswertung</h2></summary><div class="fold-body"><p>Die letzten 30 Tage, soweit die Dokumente noch aufbewahrt sind.</p><dl class="dk-dl dk-auswertung">'
+        return '<details class="fold" id="auswertung" data-symbol="statistik"><summary><h2>Auswertung</h2></summary><div class="fold-body"><p>Die letzten 30 Tage, soweit die Dokumente noch aufbewahrt sind.</p><dl class="dk-dl dk-auswertung">'
             . $zeile('Eingegangen', $a['gesamt'] . ($quellen ? ' (' . implode(', ', $quellen) . ')' : ''))
             . $zeile('Erledigt', (string)$a['erledigt']) . $zeile('Davon in die T2med-Akte gelegt', (string)$a['abgelegt'])
             . $zeile('Übliche Zeit vom Eingang bis erledigt', Wissen::dauerText($a['dauer']))

@@ -1367,7 +1367,7 @@ final class Ansicht {
         $o = '<div class="tk">' . self::kopfzeile('/listen', self::zaehler($gruppen)) . $meldung;
 
         // Bereiche links, Inhalt rechts (Gerüst der Basis, core.js [data-einst]): Aufgaben | Zeitfenster | Arbeitsplätze | Funktionen | Wochenplan | Benachrichtigung.
-        $o .= '<div data-einst><section class="card" id="aufgaben"><div class="tk-kartenkopf"><h2>Aufgaben</h2><span>'
+        $o .= '<div data-einst><section class="card" id="aufgaben" data-symbol="checkliste"><div class="tk-kartenkopf"><h2>Aufgaben</h2><span>'
             . '<a class="button secondary small" href="' . tk_h(self::u('/druck')) . '" target="_blank" rel="noopener">Listen drucken</a></span></div>'
             . '<p class="muted">Reihenfolge, Zeitfenster und Wochentage der Aufgaben eines Arbeitsplatzes: <a href="' . tk_h(self::u('/raster')) . '">Wochenraster</a>.</p>'
             . self::muster($plaetze, $funktionen) . '<h3>Angelegte Aufgaben</h3>';
@@ -1395,11 +1395,11 @@ final class Ansicht {
         $o .= self::zeitfensterBereich($hier);
         if (self::$bereicheBasis) {
             // Die Bereiche führt die Basis (Wahl des Nutzers 21.12.2026); hier nur der Weg dorthin.
-            $o .= '<details class="fold" id="arbeitsplaetze"><summary><h2>Arbeitsplätze</h2></summary><p>Arbeitsplätze (Bereiche wie Empfang oder Labor) und welcher PC zu welchem Bereich gehört, legen Admins jetzt zentral fest: '
+            $o .= '<details class="fold" id="arbeitsplaetze" data-symbol="bildschirm"><summary><h2>Arbeitsplätze</h2></summary><p>Arbeitsplätze (Bereiche wie Empfang oder Labor) und welcher PC zu welchem Bereich gehört, legen Admins jetzt zentral fest: '
                 . '<a href="/hilfe/arbeitsplatz?ansicht=bereiche">Einrichtung → Arbeitsplätze → Bereiche</a>. Aufgaben und Dienstplan nutzen diese Liste.</p>'
                 . '<p class="muted">Zurzeit: ' . tk_h(implode(', ', array_column(Aufgaben::plaetze(), 'name')) ?: 'noch keiner') . '</p></details>';
         } else {
-        $o .= '<details class="fold" id="arbeitsplaetze"><summary><h2>Arbeitsplätze</h2></summary><p class="muted">Arbeitsplätze sind Orte wie Empfang oder Labor. Wer heute dort arbeitet, sieht deren Aufgaben. Die Farbe erscheint im Dienstplan (Modul Personal).</p>';
+        $o .= '<details class="fold" id="arbeitsplaetze" data-symbol="bildschirm"><summary><h2>Arbeitsplätze</h2></summary><p class="muted">Arbeitsplätze sind Orte wie Empfang oder Labor. Wer heute dort arbeitet, sieht deren Aufgaben. Die Farbe erscheint im Dienstplan (Modul Personal).</p>';
         $farbwahl = static function (int $gew): string {
             $w = '<select name="farbe" aria-label="Farbe des Arbeitsplatzes" title="Farbe im Dienstplan">';
             foreach (Aufgaben::FARBEN as $nr => $fn) $w .= '<option value="' . $nr . '"' . ($nr === $gew ? ' selected' : '') . '>' . tk_h($fn) . '</option>';
@@ -1429,7 +1429,7 @@ final class Ansicht {
             if (!$personen) $s .= '<span class="muted">Noch hat niemand Zugang zu diesem Modul.</span>';
             return $s . '</fieldset><p class="actions"><button class="' . ($f ? 'secondary' : 'primary') . '">' . ($f ? 'Speichern' : 'Funktion hinzufügen') . '</button></p></form>';
         };
-        $o .= '<details class="fold" id="funktionen"><summary><h2>Funktionen' . self::hilfe('Funktionen sind Zuständigkeiten wie Impf- oder Abrechnungsmanagement. Ihre Aufgaben sieht, wer hier eingetragen ist, unabhängig vom Arbeitsplatz.') . '</h2></summary>';
+        $o .= '<details class="fold" id="funktionen" data-symbol="team"><summary><h2>Funktionen' . self::hilfe('Funktionen sind Zuständigkeiten wie Impf- oder Abrechnungsmanagement. Ihre Aufgaben sieht, wer hier eingetragen ist, unabhängig vom Arbeitsplatz.') . '</h2></summary>';
         foreach ($fl as $f) {
             $o .= '<details class="fold tk-innen"><summary>' . tk_h($f['name']) . ' <span class="muted">· ' . (count($f['personen']) === 1 ? '1 Person' : count($f['personen']) . ' Personen') . ($f['gruppe'] !== '' ? ' und Gruppe ' . tk_h($f['gruppe']) : '') . '</span></summary>' . $fform($f)
                 . self::form('funktion-loeschen', ['id' => $f['id']], 'inline', $hier) . self::muell('Funktion „' . $f['name'] . '“ löschen', 'Funktion löschen?') . '</form></details>';
@@ -1437,7 +1437,7 @@ final class Ansicht {
         $o .= '<details class="fold tk-innen"><summary>Neue Funktion</summary>' . $fform(null) . '</details></details>';
 
         $plan = Aufgaben::plan();
-        $o .= '<details class="fold" id="wochenplan"><summary><h2>Wochenplan der Arbeitsplätze' . self::hilfe('Hier legt die Praxisleitung fest, wer an welchem Wochentag wo arbeitet, auf Wunsch je Zeitfenster (z. B. vormittags Anmeldung, nachmittags Labor). Jede Person kann ihren Arbeitsplatz für einen einzelnen Tag auf der Startseite selbst ändern. Ein veröffentlichter Dienstplan (Modul Personal) geht dem Wochenplan vor.') . '</h2></summary>';
+        $o .= '<details class="fold" id="wochenplan" data-symbol="kalender"><summary><h2>Wochenplan der Arbeitsplätze' . self::hilfe('Hier legt die Praxisleitung fest, wer an welchem Wochentag wo arbeitet, auf Wunsch je Zeitfenster (z. B. vormittags Anmeldung, nachmittags Labor). Jede Person kann ihren Arbeitsplatz für einen einzelnen Tag auf der Startseite selbst ändern. Ein veröffentlichter Dienstplan (Modul Personal) geht dem Wochenplan vor.') . '</h2></summary>';
         if (Dienstplan::aktiv()) $o .= '<p>Den Plan führt der Dienstplan im Modul Personal: <a href="/personal/dienstplan">Personal → Dienstplan</a>. '
             . 'Wer dort eingeteilt ist, bekommt den Arbeitsplatz von dort. Alle anderen wählen ihn auf der Startseite selbst („Heute bin ich“).</p>';
         elseif (!$personen || !$plaetze) $o .= '<p class="muted">Dafür braucht es mindestens einen Arbeitsplatz und eine Person mit Zugang zu diesem Modul.</p>';
@@ -1467,7 +1467,7 @@ final class Ansicht {
             }
             $o .= '</table></div><p class="actions"><button class="primary">Wochenplan speichern</button></p></form>';
         }
-        $o .= '</details><details class="fold" id="benachrichtigung"><summary><h2>Benachrichtigung bei Abweichung' . self::hilfe('Liegt ein Messwert außerhalb des Sollbereichs, steht das rot im Überblick der Praxisleitung. Zusätzlich geht eine kurze E-Mail an diese Adressen (höchstens fünf, mit Komma getrennt). Sie enthält Aufgabe, Wert, Sollbereich und die Notiz, keine Patientendaten.') . '</h2></summary>'
+        $o .= '</details><details class="fold" id="benachrichtigung" data-symbol="glocke"><summary><h2>Benachrichtigung bei Abweichung' . self::hilfe('Liegt ein Messwert außerhalb des Sollbereichs, steht das rot im Überblick der Praxisleitung. Zusätzlich geht eine kurze E-Mail an diese Adressen (höchstens fünf, mit Komma getrennt). Sie enthält Aufgabe, Wert, Sollbereich und die Notiz, keine Patientendaten.') . '</h2></summary>'
             . (self::$mailBereit ? '' : '<p class="notice">E-Mail ist in der Basis für dieses Modul noch nicht eingerichtet (Einrichtung → Verbindungen → E-Mail). Bis dahin wird nichts verschickt.</p>')
             . self::meldenZeile(self::$melden)
             . self::form('meldung-speichern', [], 'tk-form', $hier . '#benachrichtigung') . '<div class="tk-felder">' . self::feld('E-Mail-Adressen', 'adressen', implode(', ', Aufgaben::meldeAdressen()), 'text', ' maxlength="700" placeholder="praxisleitung@example.org"')
@@ -1478,7 +1478,7 @@ final class Ansicht {
     /** Einstellungen → Zeitfenster: Name, von, bis, Wochentage; Vorschlag „Vormittag/Nachmittag“, solange es keine gibt. */
     private static function zeitfensterBereich(string $hier): string {
         $fl = Einteilung::fenster();
-        $o = '<details class="fold" id="zeitfenster"><summary><h2>Zeitfenster' . self::hilfe('Zeitfenster teilen den Tag, z. B. Vormittag und Nachmittag. Im Wochenraster legen Sie je Arbeitsplatz fest, welche Aufgaben in welchem Zeitfenster anstehen; im Wochenplan, wer vormittags und nachmittags wo arbeitet.') . '</h2></summary>';
+        $o = '<details class="fold" id="zeitfenster" data-symbol="uhr"><summary><h2>Zeitfenster' . self::hilfe('Zeitfenster teilen den Tag, z. B. Vormittag und Nachmittag. Im Wochenraster legen Sie je Arbeitsplatz fest, welche Aufgaben in welchem Zeitfenster anstehen; im Wochenplan, wer vormittags und nachmittags wo arbeitet.') . '</h2></summary>';
         if (!$fl) $o .= '<p class="muted">Noch keine Zeitfenster. Ohne Zeitfenster gelten alle Aufgaben ganztags.</p>' . self::form('fenster-vorschlag', [], 'inline', $hier . '#zeitfenster') . '<button class="secondary">Vormittag 07:30–12:30 und Nachmittag 14:00–18:00 anlegen</button></form>';
         $zeile = static function (?array $f) use ($hier): string {
             $id = (int)($f['id'] ?? 0);

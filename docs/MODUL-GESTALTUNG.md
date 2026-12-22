@@ -28,7 +28,7 @@ Gemeinsame Regeln für die Oberfläche aller Module Praxisherz. Sie gelten zusä
 - **Links** die Zeile `eyebrow` mit dem Modulnamen (in Großbuchstaben durch CSS), darunter `<h1>` mit dem Namen der aktuellen Seite.
 - **Rechts** die Knopfleiste mit allen Unterseiten des Moduls, die der Benutzer sehen darf:
   - **Auf jeder Seite dieselben Knöpfe in derselben Reihenfolge.** Kein „← Zurück“/„← Übersicht“ statt der Leiste.
-  - Jeder Knopf hat **Symbol links und Text**: `class="button secondary mit-icon"`; die aktuelle Seite `primary` mit
+  - Jeder Knopf hat **Symbol links und Text**: `class="button secondary mit-icon"` (weiß mit feinem Rand); die aktuelle Seite `primary` mit
     `aria-current="page"`.
   - Die Startseite des Moduls heißt im Knopf „Start“ oder „Übersicht“ und hat das Haus-Symbol.
   - **„Einstellungen“ steht immer zuletzt** (Zahnrad + Text); nur zeigen, wenn der Benutzer das Recht dafür hat.
@@ -47,7 +47,7 @@ Gemeinsame Regeln für die Oberfläche aller Module Praxisherz. Sie gelten zusä
 - **Zweite Reiterzeile (seit Basis 0.22.0-beta.270):** Unterseiten einer Seite (Fax: Eingang | Sendeprotokoll; Telefon: Anrufe | Statistik;
   Aufgaben: Bestellung | Vorrat | Gerätebuch; Personal: Reiter einer Akte) immer als `<nav class="unter-reiter" aria-label="…">` mit
   `<a>`-Pillen direkt unter dem Seitenkopf, aktuelle mit `aria-current="page"`, Zähler als `<span class="n">`. Unterbereiche **innerhalb
-  einer Karte oder Spalte** (Zeitraum, Fassungen, Filter) als `nav.vg-reiter` mit `a.vg-tab` (Bauteil der Vorgangsspalte, aktiv = `on`
+  einer Karte oder Spalte** (Fassungen, Filter) als `nav.vg-reiter` mit `a.vg-tab` (Bauteil der Vorgangsspalte, aktiv = `on`
   oder `aria-current`). Keine eigenen Reiter-Stile je Modul mehr (`tf-reiter`, `fx-reiter`, `tk-reiter`, `pe-unter` sind entfallen).
 - **Aktualisieren/Nach Updates sehen** ist ein runder Drehpfeil ganz rechts in der Knopfleiste (`button.dreh`, Titel und `aria-label`
   sagen, was er tut), kein Textknopf am Seitenende.
@@ -115,7 +115,7 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 ### Hilfe, Einstellungen, Zähler, Meldungen (seit Basis 0.22.0-beta.115)
 
 - **Hilfe an Ort und Stelle:** `PraxisherzModul::hilfe('Text')` (Basis `V::hilfe`) neben Überschrift oder Beschriftung; kein langer grauer Erklärtext über Formularen.
-- **Einstellungsseiten:** Bereiche als `details.fold` (mit `id`, Überschrift im `summary`, Zustand als `tag ok|warn|err`) in einem Behälter `<div data-einst>`. `core.js` zeigt sie als Liste links (Punkt grün/gelb/rot, Rot zuerst) und Inhalt rechts.
+- **Einstellungsseiten:** Bereiche als `details.fold` (mit `id`, Überschrift im `summary`, Zustand als `tag ok|warn|err`) in einem Behälter `<div data-einst>`. `core.js` zeigt sie als Liste links (Symbol, dazu ein gelber oder roter Punkt nur bei Handlungsbedarf, Rot zuerst) und Inhalt rechts.
   Liegen die Bereiche auf mehreren Seiten (Telefon), baut das Modul dieselbe Leiste selbst: `<div class="einst-an"><nav class="einst-nav">` mit Zwischenüberschriften `<small class="einst-gruppe">` und Links `<a class="an"><i class="einst-pkt rot|gelb|grau"></i>Titel</a>`, daneben `<div class="einst-inhalt">` mit genau einem Bereich (`?b=<id>`).
 - **Zähler:** `.zaehler` bzw. `.badge` (rot = jetzt handeln), `.zaehler.leise` (grau = zur Kenntnis). Keine eigenen Zähler-Stile im Modul.
 - **Meldungen:** `<p class="notice" role="status">` (erledigt) und `<p class="error" role="alert">` (Fehler) – in Basis und allen Modulen dieselben
@@ -129,6 +129,65 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
   (Basis ab 0.22.0-beta.270; Module mit eigener Hilfsfunktion halten dasselbe Format).
 - **Ladezustand:** POST-Formulare bekommen ihn von selbst; eigene Abfragen setzen `aria-busy="true"` am Knopf.
 - **Geld-Rückfragen (Kasse):** Aufklappfeld unter der Zeile mit Patient, Betrag, Folge (`window.ksRueckfrage`).
+
+### Symbole in den Einstellungen
+
+Jeder Bereich in `[data-einst]` zeigt links sein Symbol (18 px, grau; im gewählten Bereich grün). Angabe am Bereich:
+`<details class="fold" id="ki" data-symbol="ki">` bzw. `<section class="card" id="…" data-symbol="…">`. Ohne Angabe sucht `core.js`
+(`EINST_SYMBOLE`) das Symbol nach der Überschrift: der erste Eintrag, von dem ein Wort darin vorkommt (`^` = am Wortanfang). **Gleiches Thema =
+gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Neues Thema ⇒ hier **und** in `EINST_SYMBOLE` eintragen;
+`tests/core/test_einst_symbole.py` meldet fehlende, unbekannte und widersprüchliche Symbole.
+
+| Thema | Symbol | Wörter |
+|---|---|---|
+| Einrichtungs-Überblick, Checklisten | `checkliste` | `überblick`, `checkliste`, `^aufgaben ` |
+| Künstliche Intelligenz | `ki` | `^ki `, `künstliche intelligenz` |
+| Drucker und Drucken | `drucken` | `drucke`, `etikett` |
+| Vidieren, Aufbewahrung, Löschfristen | `archiv` | `aufbewahr`, `löschfrist`, `archiv` |
+| Einwilligung und Unterschrift | `unterschrift` | `einwilligung`, `^unterschrift ` |
+| Zahlung, Gehalt, Tarif | `euro` | `zahlung`, `tarif`, `gehalt` |
+| T2med und Patientenakte | `herz` | `t2med`, `^akte `, `4 stunden` |
+| Rechnungen | `rechnung` | `praxis rechnungen` |
+| Ordner, Ablage im Netzwerk | `ordner` | `ordner und`, `mail ordner`, `netzwerkspeicher` |
+| E-Mail, KIM und Postfächer | `mail` | `e mail`, `postf`, `^kim ` |
+| SMS | `sms` | `^sms ` |
+| Texte und Vorlagen | `bearbeiten` | `texte`, `antworten`, `vorlage` |
+| Fax | `fax` | `fax` |
+| Eingänge und Anfragen | `eingang` | `eingang`, `eingänge`, `anfrage` |
+| Schutz und Sicherheit | `schloss` | `schutz`, `sicherheit`, `sperren` |
+| Zeiten, Zeiterfassung, Zeitfenster | `uhr` | `zeiterfassung`, `zeitfenster`, `zeitmodell`, `öffnungszeit`, `^zeiten ` |
+| Benachrichtigung und Erinnerung | `glocke` | `erinner`, `benachrichtig`, `^töne ` |
+| Urlaub | `reise` | `urlaub` |
+| Dienstplan, Wochenplan, Termine | `kalender` | `plan `, `termin` |
+| Buchhaltung, Messwerte, Rechner | `tabelle` | `buchhaltung`, `messwert`, `rechner` |
+| Benutzer, Funktionen, Bewerbungen | `team` | `benutzer`, `personen`, `funktionen`, `bewerbung`, `rufgruppen` |
+| Protokoll und Zustand | `verlauf` | `protokoll`, `zustand` |
+| Auswertung und Scores | `statistik` | `auswertung`, `scores`, `statistik` |
+| Bewertung | `stern` | `bewert` |
+| Benennung | `etikett` | `benennung` |
+| Regeln und Filter | `filter` | `regeln` |
+| PDF und Aufbereitung | `pdf` | `pdf`, `aufbereitung` |
+| Übernahme alter Daten | `import` | `übernehmen`, `import` |
+| Bilder | `bild` | `bilder` |
+| Unterschriftenpads und Tablets | `pad` | `^pad `, `pads`, `tablet` |
+| Arbeitsplätze | `bildschirm` | `arbeitspl` |
+| Geräte | `geraet` | `gerät` |
+| Verbindung ins Internet, Homepage | `link` | `verbindung`, `briefkasten`, `google` |
+| Fortbildungen und Nachweise | `dokument` | `fortbildung`, `nachweis` |
+| Telefon | `telefon` | `^telefon` |
+| Alles andere | `einstellungen` | `einrichten` |
+
+### Knöpfe, Reiter, Abstände (Basis, seit 22.12.2026)
+
+- **Ein grüner Knopf je Karte** = der nächste Schritt; alle anderen `secondary` (weiß mit Rand). Rundes grünes „+“ (`.ib.haupt`) = Neu.
+- **Unterseiten** = `nav.unter-reiter`, gewählt hellgrün mit `aria-current="page"`, am Handy eine Zeile zum Wischen.
+- **Zeitraum** = `<p class="zeitwahl" role="group" aria-label="Zeitraum">` mit Links in der Reihenfolge Woche, Monat, Jahr; gewählt `aria-current="true"`.
+- **Höchstens ein Rahmen:** `.box` und `fieldset` in einer Karte haben keinen eigenen Rahmen, zwei `.box` hintereinander trennt eine feine Linie.
+- **Aufklappzeilen** (`details.fold`, `details.how`): Titel links, Zustand und Pfeil rechts. Direkt in `main` bilden sie zusammen eine weiße Karte.
+- **Abstände:** 20 px vor „Speichern“, 28 px vor einer neuen Überschrift in der Karte.
+- **Feldbreiten:** `feld-kurz` (12 rem: Anzahl, PLZ, Datum), `feld-mittel` (26 rem: Name, Telefon, E-Mail), sonst volle Breite.
+- **Punkte** in Einstellungen nur, wenn etwas zu tun ist: gelb = noch offen, rot = jetzt. Kein grüner Punkt für „alles gut“.
+- **Patientenkarte:** Name „Mustermann, Max“ (`nachname` und `vorname` übergeben), darunter „geb. 01.04.1970 · Nr. 4711“, Etikett „Verzeichnis“.
 
 ### Bedienung über die Tastatur (seit 20.12.2026, `core.js`; angelehnt an die Kürzel von T2med)
 
@@ -161,7 +220,7 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 - **Enter löst immer den ersten Absendeknopf eines Formulars aus.** Zwei gegensätzliche Entscheidungen (Genehmigen, Ablehnen) nie in ein gemeinsames Formular mit einem Eingabefeld;
   Auswahl mit Folgen (z. B. „Krank“) als Pflicht-Auswahl plus eigener Knopf, nicht als mehrere Absendeknöpfe neben einem Feld.
 - Listen ab etwa zehn Einträgen bekommen `<input type="search" data-filtert="#liste">`: `core.js` blendet beim Tippen aus, was nicht passt.
-- Unterseiten = `nav.unter-reiter`, Zeitraum = `nav.vg-reiter` mit `a.vg-tab`, Blasen (`vg-chip`) nur zum Filtern und Auswählen.
+- Unterseiten = `nav.unter-reiter`, Zeitraum = `.zeitwahl` (Woche | Monat | Jahr), Blasen (`vg-chip`) nur zum Filtern und Auswählen.
 
 ### Menüwege in Texten
 
@@ -184,7 +243,9 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 Gilt für Arbeitsseiten mit einer Liste von Vorgängen links (Kasse: Rechnungen, Signatur: Unterschriften, Telefon: Anliegen) und für künftige Module.
 Die Zeilen dürfen Links sein (`a.vg-zeile`, Auswahl über `?id=`, so im Telefon), wenn die Liste serverseitig je Reiter geladen wird.
 
-- **Breite 380 px**, rechts die Arbeitsfläche (`grid-template-columns: 380px minmax(0, 1fr)`).
+- **Ein Maß in allen Modulen:** `grid-template-columns: var(--liste, 340px) minmax(0, 1fr)`; `--liste` ist 340 px, bis 1500 px Fensterbreite 300 px, bis 1150 px 280 px.
+- **Reiter einzeilig:** oben nur die Arbeitsreiter (Offen, Fertig …), Abgelegtes darunter als `p.vg-ablage` („Ablage: Bezahlt · Alle“, Links oder Knöpfe,
+  gewählter Eintrag `on`). Jeder Eintrag bleibt ein Klick.
 - **Aufbau von oben nach unten:** Überschrift „Vorgänge“ mit rundem Drehpfeil (aktualisieren) · Reiter mit Anzahl (zuerst „Offen“, dann
   das Erledigte, zuletzt „Alle“) · Suchfeld · Filterchips (Art) · die Liste.
   Chips sehen in allen Modulen gleich aus: gefüllt und rund (hellgrau-grün), die Auswahl dunkelgrün mit weißer Schrift; keine umrandeten oder eckigen Chips.
@@ -274,7 +335,7 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
   - **Der Patient steht nur in dieser Karte, nie ein zweites Mal als Formular** (Durchsicht vom 19.12.2026). Braucht ein Modul weitere
     Angaben zum Patienten (Fragebogen: Handynummer, E-Mail, fehlendes Geburtsdatum oder Geschlecht), hängen sie als schmaler Streifen unten
     an der Karte und erscheinen erst, wenn ein Patient gewählt ist. Ohne Patienten meldet die Aktion „Bitte oben einen Patienten wählen.“
-  - **Raster:** links die Spalte mit der Liste des Moduls (380 px), rechts oben die Karte, darunter die Arbeitsfläche – auch dort, wo links
+  - **Raster:** links die Spalte mit der Liste des Moduls (`--liste`, 340 bzw. 300 px), rechts oben die Karte, darunter die Arbeitsfläche – auch dort, wo links
     keine Vorgänge stehen (Scores: links die Liste der Scores).
   - **„Neu“ in der linken Spalte** ist ein rundes grünes „+“ (`.ib.haupt`, mit `title` und `aria-label`) im Spaltenkopf, in
     `span.vg-kopf-knoepfe` vor dem Drehpfeil. Keine breiten Knöpfe und keine gestrichelten Zeilen über der Liste.
@@ -358,6 +419,8 @@ Ohne `rahmen()` der Basis (z. B. eingebettete Ansichten in einem `iframe`) steht
 im eingebetteten Teil.
 
 ### Schriftgrößen (seit Basis 0.22.0-beta.120)
+
+Kartenüberschrift `h2` 18 px, Abschnitt `h3` 15 px, Nebentext (`small`) 13 px, 12 px nur für Marken, Zähler und Kleinstangaben.
 
 Am Bildschirm nur diese Stufen: 12 (Kleingedrucktes, Marken), 13 (Hinweise), 14 (Fließtext in Listen), 15/16 (Text, Felder), 18/20 (Überschriften in Karten), 24/28/32 (Seitentitel, große Zahlen).
 Nichts unter 12 px. Der Test `tests/core/test_schrift.py` prüft alle Stildateien außer Druck und Etikett.

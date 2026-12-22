@@ -197,9 +197,9 @@ function test_seite_und_recht(): void {
     check(str_contains($fs, 'Mariä Himmelfahrt') && str_contains($fs, 'nur in Teilen des Landes') && str_contains($fs, 'name="haken[]" value="neujahr" checked'), 'Feiertagsliste Bayern');
     check(str_contains($m->get('/verwaltung/zeiten?ansicht=praxen')->body, 'Praxis Dr. med. Erika Beispiel'), 'Praxenliste');
     $ein = $m->get('/verwaltung/zeiten?ansicht=dienst')->body;
-    check(str_contains($ein, '>Einstellungen</a>') && str_contains($ein, 'nav class="zt-unter"') && str_contains($ein, 'class="on" href="/verwaltung/zeiten?ansicht=dienst"')
+    check(str_contains($ein, '>Einstellungen</a>') && str_contains($ein, 'nav class="unter-reiter"') && str_contains($ein, 'href="/verwaltung/zeiten?ansicht=dienst" aria-current="page"')
         && str_contains($ein, 'href="/verwaltung/zeiten?ansicht=praxen"') && !str_contains($ein, 'mit-icon" href="/verwaltung/zeiten?ansicht=praxen"'), 'Reiter Einstellungen mit Unterreitern (Entwurf A)');
-    check(!str_contains($m->get('/verwaltung/zeiten?ansicht=woche')->body, 'zt-unter'), 'Unterreiter nur unter Einstellungen');
+    check(!str_contains($m->get('/verwaltung/zeiten?ansicht=woche')->body, 'unter-reiter'), 'Unterreiter nur unter Einstellungen');
     $ul = $m->get('/verwaltung/zeiten?ansicht=urlaube')->body;
     check(str_contains($ul, 'Urlaube und Schließungen') && str_contains($ul, '>Weihnachtsurlaub</a>') && str_contains($ul, '12 Tage') && str_contains($ul, '<td>Praxis Dr. med. Erika Beispiel')
         && str_contains($ul, 'aria-current="page"') && !str_contains($ul, 'mit-icon" href="/verwaltung/zeiten?ansicht=urlaube"'), 'Urlaube als Liste, gehört zum Reiter Kalender');
@@ -239,7 +239,7 @@ function test_seite_und_recht(): void {
     $n = (int)date('t', (int)strtotime($t1 . ' 12:00:00'));
     check(str_contains($mo, 'class="zt-zs tage-' . $n . '"') && str_contains($mo, 'data-zt-jahr="/verwaltung/zeiten?zeit=monat&amp;ab=' . substr($t1, 0, 7) . '"') && substr_count($mo, ' data-d="') === $n
         && str_contains($mo, '>Dora Muster</span>') && str_contains($mo, '>Carla Beispiel</span>') && str_contains($mo, 'title="Urlaub"') && str_contains($mo, '>Mia Beispiel (Famulatur)</span>')
-        && str_contains($mo, '<a href="/verwaltung/zeiten?zeit=monat&amp;ab=' . substr($t1, 0, 7) . '" class="on"') && str_contains($mo, 'zt-grid zt-kal zt-weit'), 'Monat: Zeile je Person (auch ohne Abwesenheit) und Lehrpraxis, Tage anklickbar');
+        && str_contains($mo, '<a href="/verwaltung/zeiten?zeit=monat&amp;ab=' . substr($t1, 0, 7) . '" aria-current="true"') && str_contains($mo, 'zt-grid zt-kal zt-weit'), 'Monat: Zeile je Person (auch ohne Abwesenheit) und Lehrpraxis, Tage anklickbar');
     $wo = $m->get('/verwaltung/zeiten?zeit=woche&woche=' . $t2)->body;
     check(str_contains($wo, 'class="zt-wo spalten-') && str_contains($wo, 'data-zt-jahr="/verwaltung/zeiten?zeit=woche&amp;woche=' . $t1 . '"') && str_contains($wo, 'data-d="' . $t1 . '"')
         && str_contains($wo, '<small class="zt-e-team">Urlaub: Carla Beispiel') && str_contains($wo, '<span class="c o') && str_contains($wo, '<span class="c"'), 'Woche: beginnt am Montag, Sprechzeiten hell, Team im Tageskopf');
@@ -266,7 +266,7 @@ function test_seite_und_recht(): void {
     check(\Praxisherz\Core\Kalenderebenen::lesen() === null, 'unbekanntes Format wird nicht gelesen');
     unlink($eo . '/kalender.json'); rmdir($eo);
     \Praxisherz\Core\Kalenderebenen::$ordner = null;
-    check(str_contains($m->get('/verwaltung/zeiten?ansicht=aushang')->body, 'zt-unter') && str_contains($m->get('/verwaltung/zeiten?ansicht=vertretung')->body, ' id="u-'), 'Aushang unter Einstellungen, Urlaubszeilen der Anfrage anspringbar');
+    check(str_contains($m->get('/verwaltung/zeiten?ansicht=aushang')->body, 'unter-reiter') && str_contains($m->get('/verwaltung/zeiten?ansicht=vertretung')->body, ' id="u-'), 'Aushang unter Einstellungen, Urlaubszeilen der Anfrage anspringbar');
     $wo = $m->get('/verwaltung/zeiten?ansicht=woche')->body;
     check(str_contains($wo, 'value="08:00-12:00"') && str_contains($wo, 'data-zeiten data-tag="mo" data-art="sprech"') && str_contains($wo, 'details class="zt-kopie" data-kopie="di"')
         && substr_count($wo, 'data-kopie-ziel') === 42, 'Wochenansicht mit Kopieren');

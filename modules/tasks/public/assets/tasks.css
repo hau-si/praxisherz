@@ -173,8 +173,6 @@ table.tk-bestelltabelle td { vertical-align: middle; }
 .tk-scanform { margin: 12px 0; }
 button.tk-gross { width: 100%; justify-content: center; padding: 16px; font-size: 18px; }
 .tk button.mit-icon { display: inline-flex; align-items: center; gap: 6px; }
-/* Listen: Bereiche links, Inhalt rechts (Gerüst der Basis, [data-einst]) */
-.tk .einst-nav button { justify-content: flex-start; width: 100%; }
 
 /* Gruppen und SSB der Bestellartikel */
 .tk .tag.tk-ssb { background: #e6eefb; color: #1f4f82; }

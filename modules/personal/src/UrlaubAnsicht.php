@@ -179,7 +179,7 @@ final class UrlaubAnsicht {
         $mitte = $heute >= $von && $heute <= $bis ? $heute : $von;   // beim Umschalten bleibt der Blick auf demselben Zeitraum
         $o = '<section class="card" id="pe-plan"><div class="pe-plan-kopf"><h2>Team: ' . self::h($titel) . '</h2><span class="pe-fuell"></span>';
         if (!$mark) {
-            $o .= '<span class="pe-zeitwahl" role="group" aria-label="Zeitraum">';
+            $o .= '<span class="zeitwahl" role="group" aria-label="Zeitraum">';
             foreach (['woche' => ['Woche', ['zeit' => 'woche', 'woche' => Zeiten::montag($mitte)]], 'monat' => ['Monat', ['monat' => substr($mitte, 0, 7)]], 'jahr' => ['Jahr', ['zeit' => 'jahr', 'jahr' => (int)substr($mitte, 0, 4)]]] as $k => [$wort, $ziel]) {
                 $o .= '<a class="' . ($k === $zeit ? 'on' : '') . '"' . ($k === $zeit ? ' aria-current="true"' : '') . ' href="' . self::h(self::u($ziel)) . '">' . $wort . '</a>';
             }
@@ -641,7 +641,7 @@ final class UrlaubAnsicht {
             foreach ($f as $d => $n) $liste .= '<li>' . pe_h(Zeiten::wochentag((string)$d)) . ' ' . pe_h(substr((string)$d, 8, 2) . '.' . substr((string)$d, 5, 2) . '.') . ' ' . pe_h($n !== '' ? $n : 'Feiertag') . '</li>';
             $liste .= '</ul>';
         }
-        return '<details class="fold" id="urlaub"><summary>Urlaub und Stundenkonto</summary>'
+        return '<details class="fold" id="urlaub" data-symbol="reise"><summary>Urlaub und Stundenkonto</summary>'
             . '<p class="muted">Feiertage und Schließtage kommen aus Praxis → Öffnungszeiten: ' . ($kommend > 0 ? $kommend . ' kommende Feiertage bekannt.' : '<strong>noch keine Feiertage bekannt</strong> – bitte das Bundesland wählen (Praxis → Öffnungszeiten → Feiertage), sonst zählen Feiertage als Urlaubstage.') . ' An diesen Tagen kostet Urlaub keinen Urlaubstag, und das Soll im Stundenkonto ist 0.</p>'
             . ($liste !== '' ? '<details class="how"><summary>Übernommene Feiertage ansehen</summary>' . $liste . '</details>' : '')
             . Ansicht::form('urlaub-einst', [], 'pe-form', Ansicht::u('/einstellungen') . '#urlaub') . '<div class="pe-felder">'

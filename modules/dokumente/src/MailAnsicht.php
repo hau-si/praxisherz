@@ -225,7 +225,7 @@ final class MailAnsicht extends Ansicht {
         foreach ((array)($a['ziele'] ?? []) as $x) $ziele .= '<option value="' . dk_h((string)$x['id']) . '"' . ($ziel === (string)$x['id'] ? ' selected' : '') . '>' . dk_h((string)$x['name']) . '</option>';
         $wahl = '';
         foreach (Mailarchiv::SORTIEREN as $w => $text) $wahl .= '<label class="dk-haken"><input type="radio" name="sortieren" value="' . $w . '"' . (Mailarchiv::sortieren() === $w ? ' checked' : '') . '> ' . dk_h($text) . '</label>';
-        return '<details class="fold" id="emails"><summary><h2>E-Mail-Ordner und Rechnungen</h2></summary><div class="fold-body">'
+        return '<details class="fold" id="emails" data-symbol="ordner"><summary><h2>E-Mail-Ordner und Rechnungen</h2></summary><div class="fold-body">'
             . '<p class="hilfe-zeile">E-Mails aus Postfächern mit dem Haken „als Anliegen“ stehen unter „E-Mails“.' . self::hilfe('Jede dieser E-Mails geht sofort ans Telefon zu den Anliegen und zusätzlich ins Archiv unter „E-Mails“. Die KI (Einstellung „KI“) vergibt Art, Tags und Dringlichkeit, fasst zusammen und schlägt Antworten vor. Legen Sie eine E-Mail in einen Ordner, verschwindet sie im Telefon, solange sie dort noch niemand bearbeitet hat. Ohne KI sortieren Sie von Hand.') . '</p>'
             . self::einstForm('mail-einst', '<fieldset class="dk-feldgruppe"><legend>Sortieren durch die KI</legend>' . $wahl . '</fieldset>'
                 . '<div class="dk-zwei"><label class="dk-feld"><span>Rechnungsausgang: Netzwerkspeicher</span><select name="ziel">' . $ziele . '</select></label>'

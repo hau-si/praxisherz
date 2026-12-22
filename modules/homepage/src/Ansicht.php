@@ -272,7 +272,7 @@ final class Ansicht {
 
     /** Einrichtung → Google-Beiträge (Entwurf C): Regel, welche Mitteilungen automatisch als Beitrag ins Google-Profil gehen, und deren Stand. */
     private static function googleKarte(array $beitraege): string {
-        $o = '<section class="card" id="google"><h2>Google-Beiträge</h2>'
+        $o = '<section class="card" id="google" data-symbol="link"><h2>Google-Beiträge</h2>'
             . '<p>Aktive Mitteilungen erscheinen zusätzlich als <b>Beitrag im Google-Unternehmensprofil</b> (Google Suche und Maps), mit dem Knopf <b>„Mehr erfahren“</b>, '
             . 'der auf Ihre Homepage führt. Endet oder schalten Sie eine Mitteilung aus, löscht Praxisherz den Beitrag bei Google wieder.</p>';
         $v = self::$googleVerbindung;
@@ -319,7 +319,7 @@ final class Ansicht {
         $url = Homepage::adresse();
         $hatSchluessel = Speicher::wert('schluessel') !== '';
         $o = '<div class="hp">' . self::seitenkopf('einrichtung', 'Einstellungen') . $meldung . self::status(false);
-        $o .= '<div data-einst><section class="card"><h2>Verbindung zur Homepage ' . \PraxisherzModul::hilfe('Der Praxisserver schickt die Mitteilungen an die Homepage (unterschrieben mit dem Schlüssel). Die Homepage muss den Praxisserver nicht erreichen. Der Schlüssel wird verschlüsselt gespeichert und nicht wieder angezeigt.') . '</h2>'
+        $o .= '<div data-einst><section class="card" data-symbol="link"><h2>Verbindung zur Homepage ' . \PraxisherzModul::hilfe('Der Praxisserver schickt die Mitteilungen an die Homepage (unterschrieben mit dem Schlüssel). Die Homepage muss den Praxisserver nicht erreichen. Der Schlüssel wird verschlüsselt gespeichert und nicht wieder angezeigt.') . '</h2>'
             . '<form method="post" action="' . self::h(self::u('/einrichtung')) . '" autocomplete="off">' . self::csrfFeld()
             . '<label for="e-url">Adresse der Homepage</label><input id="e-url" name="url" inputmode="url" maxlength="200" value="' . self::h($url) . '" placeholder="https://www.praxis-beispiel.example.org" required>'
             . '<label for="e-schluessel">Schlüssel aus WordPress <span class="muted">(Einstellungen → Praxisherz-Hinweise)</span></label>'
@@ -330,7 +330,7 @@ final class Ansicht {
                 . '<button name="aktion" value="trennen" class="secondary" formnovalidate data-loeschen="Verbindung zur Homepage trennen?" title="Die Mitteilungen bleiben hier gespeichert.">Verbindung trennen</button>';
         }
         $o .= '</div></form></section>';
-        $o .= '<section class="card" id="wordpress"><h2>WordPress einrichten</h2><ol class="steps">'
+        $o .= '<section class="card" id="wordpress" data-symbol="einstellungen"><h2>WordPress einrichten</h2><ol class="steps">'
             . '<li><a class="button secondary" href="' . self::h(self::u('/plugin.zip')) . '" download>Plugin herunterladen</a> <span class="muted">praxisherz-hinweise.zip, Version ' . self::h(Homepage::pluginVersion()) . '</span></li>'
             . '<li>In WordPress: <b>Plugins → Installieren → Plugin hochladen</b> → Datei wählen → <b>Jetzt installieren</b> → <b>Aktivieren</b>.</li>'
             . '<li>In WordPress: <b>Einstellungen → Praxisherz-Hinweise</b> → Schlüssel markieren und kopieren.</li>'
@@ -349,7 +349,7 @@ final class Ansicht {
 
     /** Texte und Anzeige auf der Homepage: je Teil eine Ausklappzeile mit eigenem Formular. */
     private static function texteKarte(): string {
-        $o = '<section class="card hp-texte" id="texte"><h2>Texte auf der Homepage</h2>';
+        $o = '<section class="card hp-texte" id="texte" data-symbol="bearbeiten"><h2>Texte auf der Homepage</h2>';
         $alt = Texte::pluginZuAlt();
         if ($alt !== '') $o .= '<p class="hp-achtung" data-hp-plugin-alt><span class="tag warn">Plugin zu alt</span> Texte und Platz des Kastens gelten erst ab Plugin ' . Texte::TEXTE_AB
             . ($alt === '?' ? '.' : '; in WordPress ist ' . self::h($alt) . '.') . ' Bis dahin zeigt die Homepage die bisherigen Texte. <a href="#wordpress">Zum Plugin</a></p>';
@@ -418,7 +418,7 @@ final class Ansicht {
     private static function bewertungKarte(): string {
         $e = Bewertung::einstellungen();
         $link = Bewertung::link();
-        $o = '<section class="card" id="bewertung"><h2>Praxis bewerten</h2>'
+        $o = '<section class="card" id="bewertung" data-symbol="stern"><h2>Praxis bewerten</h2>'
             . '<p>Ein Knopf auf der Homepage führt Patientinnen und Patienten zur anonymen Bewertung der Praxis (vier Gesichter, eine Minute). '
             . 'Fragen, Aushang und Auswertung stehen im Modul <b>Fragebogen</b> unter <b>Bewertung</b>; Antworten von der Homepage zählt die Auswertung dort eigens.</p>';
         if ($link === '') $o .= '<p class="error">Noch nicht möglich: Im Modul Fragebogen muss der Briefkasten verbunden und die Bewertung eingeschaltet sein (Fragebogen → Bewertung → Fragen).</p>';
@@ -435,7 +435,7 @@ final class Ansicht {
     /** Einrichtung der Online-Anfrage (Rezept, Überweisung, Sonstiges); die Anfragen erscheinen im Modul Telefon unter „Anliegen“. */
     /** Stellen und Bewerbungen: nur Anzeige (ausgeschrieben wird im Modul Personal unter Team → Bewerbungen). */
     private static function stellenKarte(): string {
-        $o = '<section class="card" id="stellen"><h2>Stellen und Bewerbungen</h2>';
+        $o = '<section class="card" id="stellen" data-symbol="team"><h2>Stellen und Bewerbungen</h2>';
         if (!Bewerbungen::da()) return $o . '<p class="muted">Stellen schreiben Sie im Modul <b>Personal</b> unter Team → Bewerbungen aus. Das Modul Personal ist nicht installiert.</p></section>';
         $stellen = Bewerbungen::stellen();
         $o .= '<p>Offene Stellen mit dem Haken „Auf der Homepage zeigen“ kommen aus dem Modul <b>Personal</b> (Team → Bewerbungen). Auf einer Seite der Homepage den Kurzcode '
@@ -455,7 +455,7 @@ final class Ansicht {
         $e = Anfragen::einstellungen();
         $s = Anfragen::stand();
         $telefon = Anfragen::telefonSchluessel() !== null;
-        $o = '<section class="card" id="anfrage"><h2>Online-Anfrage: Termin, Rezept, Überweisung, Sonstiges</h2>'
+        $o = '<section class="card" id="anfrage" data-symbol="eingang"><h2>Online-Anfrage: Termin, Rezept, Überweisung, Sonstiges</h2>'
             . '<p>Patientinnen und Patienten wählen auf der Homepage, was sie brauchen – auch mehreres auf einmal (Rezept, eine oder mehrere Überweisungen, sonstiges Anliegen). '
             . 'Name, Geburtsdatum und Telefon tragen sie nur einmal ein. Die Anfrage erscheint im Modul <b>Telefon</b> unter <b>Anliegen</b> als <b>eine</b> Karte '
             . '(„Homepage · Rezept“ bzw. „Homepage · Mehrere Anliegen“ mit Haken je Anliegen) und wird dort wie ein Anruf bearbeitet. '

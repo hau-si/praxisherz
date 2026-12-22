@@ -87,7 +87,7 @@ final class PostAnsicht {
         $form = $wahl !== '' && ($p = Post::eins($wahl)) ? self::formular($p) : '';
         $liste = '';
         foreach ($alle as $p) $liste .= self::zeile($p);
-        return '<details class="fold" id="post"' . ($wahl !== '' ? ' open' : '') . '><summary><h2>Postfächer abrufen</h2>' . $marke . '</summary><div class="fold-body">'
+        return '<details class="fold" id="post" data-symbol="mail"' . ($wahl !== '' ? ' open' : '') . '><summary><h2>Postfächer abrufen</h2>' . $marke . '</summary><div class="fold-body">'
             . '<p>Praxisherz ruft Postfächer jede Minute ab und legt PDF- und Bildanhänge in den Posteingang – wie Faxe und gescannte Post. Nachrichten ohne solchen Anhang bleiben unberührt. Die Zugänge richtet ein Admin unter <a href="/verwaltung/verbindungen">Einrichtung → Verbindungen</a> ein; hier steht, was mit den Nachrichten geschieht.</p>'
             . ($liste !== '' ? '<ul class="dk-post-liste">' . $liste . '</ul>' : '<p class="leerstand">Noch kein Postfach eingerichtet.</p>')
             . $form . '<p class="dk-zeile"><a class="button secondary mit-icon" href="' . dk_h(Post::basisLink()) . '">' . Ansicht::ico('plus') . 'E-Mail-Adresse hinzufügen</a> '

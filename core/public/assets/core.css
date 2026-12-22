@@ -10,7 +10,11 @@
   --person-1: #1f7a62; --person-2: #2f6fb5; --person-3: #7b4bb7; --person-4: #b0407a; --person-5: #b83227; --person-6: #a85d0f; --person-7: #7a6c10; --person-8: #4d6b2f; --person-9: #1b7f8c; --person-10: #56616b;
   --person-11: #2b4a8b; --person-12: #5a55c8; --person-13: #9a3fa8; --person-14: #8c2f4f; --person-15: #7d5236; --person-16: #2e5d3a; --person-17: #0f6674; --person-18: #1d78a8; --person-19: #2f3a40; --person-20: #c2338f;
   --blau-1: #e6eefb; --blau-2: #b7d3ef; --blau-3: #3b82f6; --blau-4: #2d6aa8; --blau-5: #1f4f82; --blau-6: #1e40af;
+  /* Linke Liste in allen Modulen gleich breit: grid-template-columns: var(--liste) minmax(0, 1fr) */
+  --liste: 340px;
   --teal: var(--gruen-8); --line: var(--grau-5); --soft: var(--grau-3); --muted: var(--grau-9); --error: var(--rot-10); --ok: var(--gruen-10); }
+@media (max-width: 1500px) { :root { --liste: 300px; } }
+@media (max-width: 1150px) { :root { --liste: 280px; } }
 * { box-sizing: border-box; }
 body { margin: 0; font-size: 15px; line-height: 1.5; }
 a { color: var(--teal); }
@@ -56,15 +60,21 @@ ol.steps { padding-left: 22px; } ol.steps li { margin: 6px 0; }
 
 h1 { font-size: 28px; letter-spacing: -.7px; margin: 6px 0 18px; }
 h2 { font-size: 18px; letter-spacing: -.3px; margin: 0 0 12px; }
-h3 { font-size: 14px; margin: 18px 0 8px; }
+h3 { font-size: 15px; margin: 18px 0 8px; }
+/* In einer Karte: 28 px vor einer neuen Überschrift, damit Abschnitte ohne Rahmen erkennbar bleiben */
+.card > h3:not(:first-child), .fold-body > h3:not(:first-child), details.fold > h3, .card > form > h3:not(:first-child) { margin-top: 28px; }
 p { margin: 0 0 12px; }
 
 /* Karten: Jeder Abschnitt (ab einer Überschrift h2) steht in einer eigenen Karte. */
-.card { background: var(--weiss); border: 1px solid var(--line); border-radius: 16px; padding: 24px; margin-bottom: 18px; box-shadow: 0 5px 18px #24463d04; overflow-x: auto; }
+.card { background: var(--weiss); border: 1px solid var(--line); border-radius: 16px; padding: 24px; margin-bottom: 18px; overflow-x: auto; }
 .card > :last-child { margin-bottom: 0; }
 .box { margin: 12px 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--grau-1); max-width: 100%; }
-.box.wide { max-width: 100%; }
+/* Höchstens ein Rahmen: In einer Karte ist .box nur ein Abschnitt. Zwei hintereinander trennt eine feine Linie, Meldungen (.notice, .error) behalten ihre Fläche. */
+.card .box:not(.notice, .error, .karte-box), details.fold .box:not(.notice, .error, .karte-box) { margin: 16px 0 0; padding: 0; border: 0; border-radius: 0; background: none; }
+.card .box:not(.notice, .error, .karte-box) + .box:not(.notice, .error, .karte-box), details.fold .box:not(.notice, .error, .karte-box) + .box:not(.notice, .error, .karte-box) { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line); }
 .card > .box:first-child { margin-top: 0; }
+.card fieldset { border-width: 1px 0 0; border-radius: 0; margin: 20px 0 0; padding: 12px 0 0; }
+.card fieldset > legend { padding: 0 10px 0 0; font-size: 15px; font-weight: 650; }
 
 /* Eingaben */
 label { display: block; margin: 12px 0 6px; font-weight: 600; font-size: 14px; }
@@ -72,7 +82,9 @@ label input:not([type=checkbox]):not([type=radio]), label select, label textarea
 input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select, textarea { width: 100%; min-height: 44px; border: 1px solid var(--grau-6); border-radius: 10px;
   padding: 10px 12px; background: var(--weiss); color: var(--grau-11); font: inherit; font-weight: 400; }
 textarea { min-height: 80px; resize: vertical; }
-input[type=number], input[type=time] { max-width: 12rem; }
+input[type=number], input[type=time], input[type=date], input[type=month] { max-width: 12rem; }
+/* Drei Feldbreiten nach dem Inhalt: kurz (Vorwahl, PLZ, Anzahl), mittel (Name, Telefon, E-Mail), sonst volle Breite; am Handy immer volle Breite */
+@media (min-width: 761px) { input.feld-kurz, select.feld-kurz, .feld-kurz > input, .feld-kurz > select { max-width: 12rem; } input.feld-mittel, select.feld-mittel, .feld-mittel > input, .feld-mittel > select { max-width: 26rem; } }
 label.check { display: flex; gap: 10px; align-items: center; font-weight: 500; margin: 8px 0; }
 label.check input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--teal); }
 .sprach-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0 14px; }
@@ -85,12 +97,16 @@ button, a.button { display: inline-flex; align-items: center; justify-content: c
   background: var(--teal); color: var(--weiss); font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; text-decoration: none; }
 button:not(:disabled):hover, a.button:hover { filter: brightness(.95); }
 button:disabled { cursor: default; opacity: .46; }
-form > button, .box > button { margin-top: 12px; }
+form > button, .box > button { margin-top: 20px; }
+form > p.actions, form > .actions, form > .row-buttons { margin-top: 20px; }
 form.inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 8px 4px 0; vertical-align: middle; }
 form.inline > button, form.inline > select, form.inline > input { margin: 0; width: auto; }
 form.inline label { margin: 0; }
 td form.inline { margin: 2px 6px 2px 0; }
-button.secondary, a.button.secondary, form.inline button:not(.danger):not(.primary) { background: var(--soft); color: var(--gruen-9); }
+/* Zweitknöpfe überall weiß mit feinem Rand; grün gefüllt ist nur der nächste Schritt */
+button.secondary, a.button.secondary, form.inline button:not(.danger):not(.primary) { background: var(--weiss); border: 1px solid var(--grau-6); color: var(--gruen-10); }
+button.secondary:not(:disabled):hover, a.button.secondary:hover, form.inline button:not(.danger, .primary, .ib):not(:disabled):hover { background: var(--grau-3); filter: none; }
+form.inline button.link:not(.danger):not(.primary) { background: none; border: 0; color: var(--teal); }
 button.danger { background: var(--rot-1); color: var(--rot-10); border: 1px solid var(--rot-4); }
 button.link { background: none; color: var(--teal); padding: 0; min-height: 0; font-weight: 600; text-decoration: underline; }
 .row-buttons, .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
@@ -103,7 +119,9 @@ p.notice, .notice, .fx p.ok, .us p.ok, .tf p.ok, .tz p.ok, .fx div.ok, .us div.o
 p.error, div.error, .fx p.fehler, .us p.fehler, .tf p.fehler, .tz p.fehler, .fx div.fehler, .us div.fehler, .tf div.fehler, .tz div.fehler { background: var(--rot-2); color: var(--rot-11); border: 1px solid var(--rot-4); padding: 11px 14px; border-radius: 10px; font-weight: 500; }
 .box.notice { border-color: var(--gruen-4); }
 p.ok, .ok { color: var(--ok); }
+small { font-size: 13px; }
 .muted, small { color: var(--muted); }
+.eyebrow small, .badge small, .tag small, .vg-tab small { font-size: 12px; }
 /* Ein Zähler-Stil für alle (Basis und Module): rot = jetzt handeln, .leise/.grau = nur zur Kenntnis. */
 .badge, .zaehler { display: inline-block; min-width: 19px; height: 19px; padding: 0 6px; border-radius: 10px; background: var(--rot-8); color: var(--weiss); font-size: 12px; font-weight: 700; line-height: 19px; text-align: center; vertical-align: middle; }
 .zaehler { margin-left: 6px; }
@@ -153,9 +171,11 @@ ul.checklist form.inline button { min-height: 32px; padding: 4px 10px; font-size
 /* Anleitungen */
 .steps ol { margin: 6px 0 12px; padding-left: 22px; }
 .steps li { margin: 6px 0; }
-details.how { margin: 10px 0; border: 1px solid var(--line); border-radius: 12px; padding: 0 14px; background: var(--grau-1); }
-details.how summary { cursor: pointer; padding: 12px 0; font-weight: 650; color: var(--teal); }
-details.how[open] summary { border-bottom: 1px solid var(--grau-3); margin-bottom: 10px; }
+details.how { margin: 0; border-top: 1px solid var(--line); padding: 0; }
+details.how > summary { cursor: pointer; padding: 12px 0; font-weight: 650; color: var(--grau-11); }
+details.how[open] { padding-bottom: 12px; }
+:not(details, summary, h2, h3) + details.how, .card > :not(details, h2, h3) + details.fold { margin-top: 16px; }
+details.how + details.how, details.how + details.fold { border-top: 1px solid var(--line); }
 
 @media (max-width: 620px) {
   .card { padding: 18px; border-radius: 14px; }
@@ -172,10 +192,20 @@ details.how[open] summary { border-bottom: 1px solid var(--grau-3); margin-botto
 /* Aufklappbare Abschnitte innerhalb einer Karte */
 details.fold { border-top: 1px solid var(--line); padding: 0; }
 details.fold:first-child { border-top: 0; }
-details.fold > summary { cursor: pointer; padding: 12px 0; list-style: none; display: flex; align-items: center; gap: 8px; }
-details.fold > summary::-webkit-details-marker { display: none; }
-details.fold > summary::before { content: "▸"; color: var(--teal); }
-details.fold[open] > summary::before { content: "▾"; }
+/* Eine Form für alle Aufklappzeilen: Titel links, Zustand und Pfeil rechts; die ganze Zeile ist anklickbar. */
+details.fold > summary { cursor: pointer; padding: 14px 0; list-style: none; display: flex; align-items: center; gap: 8px; }
+details.fold > summary::-webkit-details-marker, details.how > summary::-webkit-details-marker { display: none; }
+details.how > summary { list-style: none; display: flex; align-items: center; gap: 8px; }
+details.fold > summary::before, details.how > summary::before, details.klappkarte > summary::before { content: ""; order: 99; flex: none; width: 8px; height: 8px; margin: 0 4px 0 auto; border: solid var(--grau-9); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+details.fold[open] > summary::before, details.how[open] > summary::before, details.klappkarte[open] > summary::before { transform: rotate(45deg); margin-top: -4px; }
+details.fold > summary:hover::before, details.how > summary:hover::before, details.klappkarte > summary:hover::before { border-color: var(--teal); }
+/* Aufklappzeilen direkt auf der Seite sind zusammen eine weiße Karte */
+main > details.fold:not(.card) { margin: 0; padding: 0 24px; background: var(--weiss); border: 1px solid var(--line); border-width: 1px 1px 0; }
+main > details.fold:not(.card) + details.fold:not(.card) { border-top-color: var(--grau-4); }
+main > details.fold:not(.card)[open] { padding-bottom: 20px; }
+main > :not(details.fold) + details.fold:not(.card), main > details.fold:not(.card):first-child, main > details.fold.card + details.fold:not(.card) { border-radius: 16px 16px 0 0; }
+main > details.fold:not(.card):not(:has(+ details.fold:not(.card))) { border-bottom-width: 1px; border-radius: 0 0 16px 16px; margin-bottom: 18px; }
+main > :not(details.fold) + details.fold:not(.card):not(:has(+ details.fold:not(.card))), main > details.fold.card + details.fold:not(.card):not(:has(+ details.fold:not(.card))) { border-radius: 16px; }
 details.fold > summary h2 { margin: 0; }
 details.fold[open] > summary { margin-bottom: 6px; }
 .row { display: flex; gap: 8px; align-items: center; }
@@ -241,8 +271,8 @@ label .row { display: flex; gap: 10px; align-items: center; margin-top: 6px; }
 label .row input[type=number] { flex: 0 0 8rem; width: 8rem; max-width: 8rem; margin: 0; }
 label .row select { flex: 0 1 14rem; width: auto; min-width: 9rem; margin: 0; }
 
-/* Dezenter blauer Punkt: hier fehlt noch eine Eingabe */
-.todo-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--blau-3); box-shadow: 0 0 0 3px var(--blau-1); margin-left: 6px; }
+/* Gelber Punkt: hier fehlt noch eine Eingabe */
+.todo-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--gelb-4); margin-left: 6px; }
 
 /* Roter Punkt am Logo: Einrichtung nicht abgeschlossen; ignorierte Punkte */
 .mark { position: relative; }
@@ -258,6 +288,10 @@ button.small { padding: 4px 10px; font-size: 13px; }
 .setup-card.needs { border-left: 4px solid var(--rot-6); }
 .tag.ok { background: var(--gruen-2); color: var(--gruen-10); }
 details.fold > summary .tag { margin-left: 4px; }
+/* Zustand als eigene Marke in der Zeile steht rechts vor dem Pfeil */
+details.fold > summary > :is(h2, h3, h4, strong):not(:last-child) { margin-right: auto; }
+details.fold > summary > :is(h2, h3, h4, strong):not(:last-child) ~ :last-child { margin-right: 4px; }
+details.fold > summary:has(> :is(h2, h3, h4, strong):not(:last-child))::before { margin-left: 0; }
 details.fold > summary h3 { margin: 0; font-size: 15px; }
 
 /* Symbol vor Kartenüberschriften */
@@ -411,9 +445,6 @@ main.modul { max-width: 1400px; }
 .konto .profil-text { flex: 1; min-width: 0; }
 .konto .name-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 4px; }
 .konto .name-form input { max-width: 260px; margin: 0; }
-.konto details.fold > summary h2 { font-size: 16px; }
-.konto details.fold > summary h2 { margin-right: auto; }
-.konto details.fold > summary::before { order: 3; margin-left: 8px; }
 .konto details.fold > summary { flex-wrap: nowrap; }
 .konto .fold-body { padding: 4px 0 16px; }
 .konto .fold-body .box { margin-top: 10px; }
@@ -441,7 +472,7 @@ main.modul { max-width: 1400px; }
 .name-edit > summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; min-height: 32px; }
 .name-edit > summary::-webkit-details-marker { display: none; }
 .name-edit > summary::after { content: none; }
-.name-anzeige { font-size: 1.15rem; }
+.name-anzeige { font-size: 18px; }
 .name-edit .stift { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--muted); }
 .name-edit > summary:hover .stift, .name-edit > summary:focus-visible .stift { background: var(--soft); color: var(--teal); }
 .name-edit[open] .name-form { margin-top: 6px; }
@@ -469,7 +500,7 @@ main.modul { max-width: 1400px; }
 
 /* Patientenkarte für Module (Entwurf B3, Gestaltungsregel docs/MODUL-GESTALTUNG.md): Etikett links (Herz + „T2med“ bei Patienten aus
    T2med, sonst neutral), Name groß, Knöpfe rechts („Zum Patienten“, „Entfernen“). Markup siehe Gestaltungsregel. */
-.patient-karte { display: flex; align-items: stretch; background: var(--weiss); border: 1px solid var(--grau-5); border-radius: 14px; overflow: hidden; margin-bottom: 10px; }
+.patient-karte { display: flex; align-items: stretch; background: var(--weiss); border: 1px solid var(--grau-5); border-radius: 16px; overflow: hidden; margin-bottom: 14px; }
 .pk-marke { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 84px; background: var(--rot-2); color: var(--rot-8); padding: 10px 16px; font-weight: 750; font-size: 13px; }
 .pk-marke span { color: var(--rot-10); }
 .pk-marke.neutral { background: var(--grau-3); color: var(--gruen-8); }
@@ -481,7 +512,7 @@ main.modul { max-width: 1400px; }
 .pk-marke.buch span { color: var(--blau-5); }
 .pk-marke small.pk-akte-text { font-size: 12px; font-weight: 600; opacity: .75; margin-top: 1px; }
 .pk-text { display: flex; flex-direction: column; justify-content: center; padding: 10px 16px; flex: 1; min-width: 0; }
-.pk-text strong { font-size: 24px; letter-spacing: -.4px; color: var(--grau-11); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-text strong { font-size: 20px; letter-spacing: -.4px; color: var(--grau-11); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pk-text span { font-size: 13px; color: var(--grau-9); }
 .pk-knoepfe { display: flex; align-items: center; gap: 8px; padding: 10px 14px; flex-wrap: wrap; justify-content: flex-end; }
 .pk-knopf, a.button.pk-knopf { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 8px 13px; border-radius: 10px; font-size: 14px; }
@@ -499,6 +530,8 @@ button.pk-name { display: block; width: auto; align-self: flex-start; border: 0;
 .pk-knoepfe form { margin: 0; display: inline-flex; }
 /* Leer, gefüllt und mit Akte gleich hoch: Die Arbeitsfläche darunter springt nicht, wenn ein Patient gewählt oder entfernt wird. */
 @media (min-width: 641px) { .patient-karte { min-height: 94px; } .ph-wahl .ph-wahl-hinweis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
+/* Schmale Arbeitsfläche: Knöpfe rutschen unter den Namen, statt ihn zu verdecken */
+@media (min-width: 641px) and (max-width: 1200px) { .patient-karte { flex-wrap: wrap; } .pk-text { flex: 1 1 190px; } }
 @media (max-width: 640px) { .patient-karte { flex-wrap: wrap; } .pk-knoepfe { width: 100%; justify-content: flex-start; } .pk-knoepfe:has(> .pk-weg:only-child) { width: auto; } .pk-text { padding: 10px 12px; } .pk-text strong { font-size: 18px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; } .pk-text .pk-name { max-width: 100%; text-align: left; } }
 /* Patientenwahl ohne T2med (Entwurf A, beta.261): leere Patientenkarte mit Suche im Telefonbuch und „Von Hand“ (Praxisherz.patientWahl in core.js) */
 .ph-wahl .ph-suche { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
@@ -551,7 +584,7 @@ ul.pk-zeilen a:hover span { text-decoration: underline; }
 /* Kalender (19.12.2026): links die nächsten Schließungen mit Abdeckung, rechts das Jahr; „+“ mit Auswahl */
 .zt-grid > *, .zt-reihe > *, .zt-grid label { min-width: 0; }
 .zt-grid.zt-kal { grid-template-columns: minmax(320px, 420px) minmax(0, 1fr); gap: 18px; text-align: left; font-size: inherit; }
-@media (max-width: 1000px) { .zt-grid.zt-kal { grid-template-columns: minmax(0, 1fr); } .zt-grid.zt-kal:not(.zt-auf) > :last-child { order: -1; } }
+@media (max-width: 1200px) { .zt-grid.zt-kal { grid-template-columns: minmax(0, 1fr); } .zt-grid.zt-kal:not(.zt-auf) > :last-child { order: -1; } }
 .zt-urlaub { border: 1px solid var(--grau-4); border-radius: 12px; padding: 10px 12px; margin: 0 0 8px; background: var(--weiss); }
 .zt-urlaub.aktiv, .zt-urlaub:target { border-color: var(--teal); box-shadow: 0 0 0 2px var(--gruen-2); }
 .zt-urlaub h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 0; font-size: 15px; }
@@ -589,10 +622,8 @@ details.plus-menue > summary { list-style: none; cursor: pointer; } details.plus
 /* Praxiskalender: Umschalter Jahr | Monat | Woche, Monat als Zeitstrahl (Zeile je Ebene und Person), Woche als Zeitraster */
 /* Monat und Woche brauchen Breite: die linke Spalte wird schmaler */
 .zt-grid.zt-kal.zt-weit { grid-template-columns: minmax(280px, 330px) minmax(0, 1fr); }
-@media (max-width: 1000px) { .zt-grid.zt-kal.zt-weit { grid-template-columns: minmax(0, 1fr); } }
-.zt-zeitwahl { display: inline-flex; margin: 0 0 0 4px; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
-.zt-zeitwahl a { padding: 5px 12px; font-size: 12px; font-weight: 700; color: var(--gruen-9); text-decoration: none; background: var(--weiss); }
-.zt-zeitwahl a.on { background: var(--teal); color: var(--weiss); }
+@media (max-width: 1200px) { .zt-grid.zt-kal.zt-weit { grid-template-columns: minmax(0, 1fr); } }
+.zt-monat .zeitwahl { margin-left: 4px; }
 .zt-rollen { overflow-x: auto; position: relative; }
 .zt-zs { display: grid; min-width: 600px; text-align: left; border-top: 1px solid var(--grau-4); border-left: 1px solid var(--grau-4); font-size: 12px; user-select: none; }
 .zt-zs.tage-28 { grid-template-columns: minmax(110px, 170px) repeat(28, minmax(0, 1fr)); } .zt-zs.tage-29 { grid-template-columns: minmax(110px, 170px) repeat(29, minmax(0, 1fr)); }
@@ -670,9 +701,6 @@ li.zt-zr { display: flex; justify-content: space-between; align-items: center; g
 @media (max-width: 1300px) { .zt-jahr { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1000px) { .zt-grid.zt-planer { grid-template-columns: minmax(0, 1fr); } .zt-jahr { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .tabelle-scroll { overflow-x: auto; position: relative; }
-nav.zt-unter { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
-nav.zt-unter a { border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 14px; color: var(--gruen-9); text-decoration: none; background: var(--weiss); }
-nav.zt-unter a.on { background: var(--gruen-2); border-color: var(--gruen-8); font-weight: 600; }
 ul.zt-liste { list-style: none; margin: 0; padding: 0; }
 ul.zt-liste li { padding: 8px 0; border-bottom: 1px solid var(--grau-3); font-size: 14px; }
 ul.zt-liste li:last-child { border-bottom: 0; }
@@ -734,7 +762,6 @@ button.schalter.an::after { left: 23px; }
 .pille.neu { background: var(--blau-1); color: var(--blau-5); border-color: var(--blau-2); }
 @media (max-width: 900px) { .mod-zeile { grid-template-columns: 38px minmax(0, 1fr) 32px; } .mod-zeile .mod-ver, .mod-zeile .mod-zustand { display: none; } .mod-zeile .mod-rechts { grid-column: 2 / 4; justify-self: start; } }
 .mod-zeile .mod-menu { bottom: auto; top: 38px; }
-main.breit > details.fold { margin: 0 0 12px; }
 
 .mod-zeile.dienst-zeile { grid-template-columns: 38px minmax(0, 1fr) 200px 200px 0 32px; }
 /* Benutzer und Gruppen (Entwurf C) */
@@ -811,18 +838,21 @@ label.zt-chip input { margin: 0; width: 15px; height: 15px; accent-color: var(--
 label.zt-chip:has(input:checked) { background: var(--soft); border-color: var(--teal); }
 .zt-kopie-knoepfe { display: flex; gap: 8px; margin: 6px 0 0; }
 tr.zt-neu td { background: var(--gruen-1); }
-/* Offene Einrichtungspunkte (Entwurf A mit Zahl, 28.11.2026): Zahl in der Seitenleiste, Kasten oben auf der Seite, Ziel blau umrandet */
-.todo-dot.todo-zahl { width: auto; height: auto; min-width: 18px; padding: 0 6px; border-radius: 10px; background: var(--blau-3); color: var(--weiss); font-size: 12px; font-weight: 800; line-height: 18px; text-align: center; box-shadow: none; }
-.offen-kasten { border: 1px solid var(--blau-2); background: var(--blau-1); border-radius: 14px; padding: 12px 16px; margin: 0 0 14px; }
-.offen-kasten h2 { margin: 0 0 6px; font-size: 14px; color: var(--blau-6); display: flex; gap: 8px; align-items: center; }
-.offen-zeile { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--blau-1); }
-.offen-zeile small { display: block; color: var(--grau-9); }
+/* Offene Einrichtungspunkte (Zahl in der Seitenleiste, oben auf der Seite je Punkt eine ruhige Zeile mit gelbem Punkt und weißem Knopf, Ziel blau umrandet) */
+.todo-dot.todo-zahl { width: auto; height: auto; min-width: 18px; padding: 0 6px; border-radius: 10px; background: var(--gelb-2); color: var(--gelb-5); font-size: 12px; font-weight: 800; line-height: 18px; text-align: center; }
+.offen-kasten { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin: 0 0 14px; padding: 6px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--weiss); }
+.offen-kasten h2 { margin: 0; font-size: 13px; font-weight: 650; letter-spacing: 0; color: var(--muted); }
+.offen-kasten > .offen-alle { font-size: 13px; }
+.offen-zeile { flex: 1 0 100%; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 0; }
+.offen-zeile + .offen-zeile { border-top: 1px solid var(--grau-3); }
+.offen-zeile .todo-dot { margin: 0; }
+.offen-zeile > span:nth-child(2) { flex: 1; min-width: 0; font-size: 14px; }
+.offen-zeile small { margin-left: 8px; color: var(--grau-9); }
 .offen-knoepfe { display: flex; gap: 8px; align-items: center; }
 .offen-kasten form.inline { margin: 0; }
-.offen-kasten a.button.small { background: var(--weiss); border: 1px solid var(--blau-2); color: var(--blau-6); }
-.offen-kasten form.inline button.offen-ok { background: var(--blau-3); color: var(--weiss); display: inline-flex; align-items: center; gap: 6px; }
+.offen-kasten .button.small, .offen-kasten button.small { min-height: 34px; padding: 4px 12px; }
+.offen-kasten button.offen-ok { display: inline-flex; align-items: center; gap: 6px; }
 .offen-kasten button.offen-ok .ico { width: 15px; height: 15px; }
-.offen-kasten > p { margin: 8px 0 0; }
 main :target { box-shadow: 0 0 0 2px var(--blau-3); border-radius: 12px; scroll-margin-top: 16px; }
 /* Seitenleiste: Suche (Entwurf A) und Zwischenüberschriften der Gruppe „Einrichtung“ (Gruppierung C) */
 .menu-suche { position: relative; }
@@ -899,9 +929,9 @@ ul.ueberblick .u-text strong { display: block; font-weight: 650; }
 ul.ueberblick .u-text small { display: block; }
 ul.ueberblick .tag.err { background: var(--rot-3); color: var(--rot-10); }
 /* Vorgangsspalte (Wahl des Nutzers 28.11.2026: Liste mit Seitenstreifen wie A, Reiter/Suche/Chips und runde Knöpfe wie B) – gleich in Kasse und Signatur */
-.vg-spalte { background: var(--weiss); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.vg-spalte { background: var(--weiss); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .vg-kopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.vg-kopf strong, .vg-kopf h2 { margin: 0; font-size: 16px; }
+.vg-kopf strong, .vg-kopf h2 { margin: 0; font-size: 18px; }
 /* „Neu“ in jeder Vorgangsspalte: rundes Plus im Spaltenkopf neben dem Drehpfeil (Wahl des Nutzers 19.12.2026, Entwurf A) */
 /* T2med → Zugang je Modul: Datum der Freigabe nur bei gesetztem Haken „Ohne Aufruf“ */
 .t2-ohne:not(:has(input[type=checkbox]:checked)) .t2-freigabe { display: none; }
@@ -923,8 +953,6 @@ a.ziel { font-weight: 650; text-underline-offset: 2px; } .ziel-fragen { color: v
 .kartenkopf > .hilfe-knopf { margin-right: auto; }
 details.klappkarte > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 details.klappkarte > summary::-webkit-details-marker { display: none; }
-details.klappkarte > summary::before { content: "▸"; color: var(--teal); }
-details.klappkarte[open] > summary::before { content: "▾"; }
 details.klappkarte > summary h2 { margin: 0; }
 details.klappkarte[open] > summary { margin-bottom: 14px; }
 .vg-kopf-knoepfe { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
@@ -932,14 +960,28 @@ details.klappkarte[open] > summary { margin-bottom: 14px; }
 .vg-reiter { display: flex; gap: 14px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
 .vg-reiter .vg-tab { min-height: 0; padding: 6px 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--grau-9); font-size: 13px; font-weight: 700; cursor: pointer; margin-bottom: -1px; text-decoration: none; }
 .vg-reiter .vg-tab.on, .vg-reiter .vg-tab[aria-current] { color: var(--teal); border-bottom-color: var(--teal); }
+.vg-reiter .vg-tab { white-space: nowrap; }
+/* Zweite Reihe für das Abgelegte: „Ablage: Bezahlt · Alle“ statt weiterer Reiter; ein Klick wie ein Reiter */
+.vg-ablage { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0; font-size: 13px; color: var(--muted); }
+.vg-ablage a, .vg-ablage button { min-height: 0; padding: 3px 4px; border: 0; background: none; color: var(--gruen-10); font: inherit; font-size: 13px; font-weight: 650; text-decoration: none; cursor: pointer; }
+.vg-ablage a:hover, .vg-ablage button:hover { text-decoration: underline; filter: none; }
+.vg-ablage .on, .vg-ablage [aria-current] { border-radius: 6px; background: var(--gruen-2); }
 .vg-reiter .vg-tab .n { font-weight: 600; margin-left: 4px; }
 /* Reiterzeile unter dem Seitenkopf (Unterseiten eines Knopfes, Zeiträume): Pillen, aktiv = aria-current="page"; in allen Modulen gleich.
    Reiter innerhalb einer Karte (Akte, Fassung, Filter) nehmen .vg-reiter mit .vg-tab (Unterstrich). */
 nav.unter-reiter { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 12px; }
-nav.unter-reiter a, nav.unter-reiter button { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); text-decoration: none; color: inherit; background: var(--weiss); font: inherit; font-size: 14px; cursor: pointer; }
+nav.unter-reiter a, nav.unter-reiter button { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); text-decoration: none; color: var(--gruen-9); background: var(--weiss); font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
 nav.unter-reiter a svg, nav.unter-reiter button svg { width: 16px; height: 16px; }
-nav.unter-reiter a[aria-current], nav.unter-reiter button[aria-current] { background: var(--soft); font-weight: 700; }
+nav.unter-reiter a:hover, nav.unter-reiter button:hover { background: var(--grau-3); filter: none; }
+nav.unter-reiter a[aria-current], nav.unter-reiter button[aria-current] { background: var(--gruen-2); border-color: var(--gruen-4); color: var(--gruen-10); font-weight: 650; }
 nav.unter-reiter .n { font-weight: 600; margin-left: 2px; }
+/* Zeitraum (Woche | Monat | Jahr) in allen Modulen: ein Umschalter, immer in dieser Reihenfolge; davor und dahinter blättern runde Pfeile (.ib) */
+.zeitwahl { display: inline-flex; flex: none; margin: 0; border: 1px solid var(--grau-6); border-radius: 999px; overflow: hidden; background: var(--weiss); }
+.zeitwahl a, .zeitwahl button { min-height: 0; padding: 6px 14px; border: 0; border-radius: 0; background: none; color: var(--gruen-9); font: inherit; font-size: 13px; font-weight: 650; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.zeitwahl > * + * { border-left: 1px solid var(--line); }
+.zeitwahl a:hover, .zeitwahl button:hover { background: var(--grau-3); filter: none; }
+.zeitwahl [aria-current], .zeitwahl [aria-pressed="true"] { background: var(--gruen-2); color: var(--gruen-10); }
+.zeitwahl a:focus-visible, .zeitwahl button:focus-visible { outline-offset: -3px; }
 .vg-spalte input[type="search"] { width: 100%; margin: 0; padding: 8px 10px; box-sizing: border-box; }
 .vg-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .vg-chips a.vg-chip { text-decoration: none; }
@@ -964,6 +1006,7 @@ form.inline > button.ib, .vg-aktionen form > button.ib { width: 34px; height: 34
 form.inline > button.ib.rot, .vg-aktionen form > button.ib.rot { color: var(--rot-10); }
 form.inline > button.ib.klein { width: 28px; height: 28px; }
 .ib.haupt, form.inline > button.ib.haupt, .vg-aktionen form > button.ib.haupt { background: var(--teal); border-color: var(--teal); color: var(--weiss); }
+.ib.haupt:hover, form.inline > button.ib.haupt:hover, .vg-aktionen form > button.ib.haupt:hover { background: var(--gruen-10); border-color: var(--gruen-10); }
 /* Zähler der Module in der Seitenleiste (core.js, aus den Hinweisen der Module): rot bei Überfälligem, sonst gedeckt. */
 nav.menu .menu-app a .badge { margin-left: auto; }
 .badge.leise { background: var(--grau-4); color: var(--gruen-9); }
@@ -1042,17 +1085,23 @@ button[aria-busy="true"]::after, .button[aria-busy="true"]::after { content: "";
 .ph-tips .tip-box { display: none !important; }
 .ph-tips .hilfe::after { content: none !important; }
 /* Einstellungen der Module einheitlich (Entwurf C): Bereiche links mit Zustandspunkt, Inhalt rechts (core.js baut es aus [data-einst] > details.fold). */
-.einst-an { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 18px; align-items: start; }
-.einst-nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 12px; padding: 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--weiss); }
+.einst-an { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 16px; align-items: start; }
+.einst-nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 12px; padding: 8px; border: 1px solid var(--line); border-radius: 16px; background: var(--weiss); }
 .einst-nav button, .einst-nav a { display: flex; justify-content: flex-start !important; align-items: center; gap: 9px; min-height: 0; padding: 9px 10px; border: 0; border-radius: 10px; background: transparent; color: inherit; font-weight: 600; font-size: 14px; text-align: left; }
 .einst-nav button:hover, .einst-nav a:hover { background: var(--grau-2); filter: none; }
-.einst-nav button.an, .einst-nav a.an { background: var(--soft); color: var(--teal); }
+.einst-nav button.an, .einst-nav a.an { background: var(--gruen-2); color: var(--gruen-10); }
 .einst-nav a { text-decoration: none; }
 /* Vom Server gebaute Leiste (Bereiche auf mehreren Seiten, z. B. Telefon): Zwischenüberschriften und grauer Punkt für „ausgeschaltet“. */
 .einst-gruppe { padding: 10px 10px 2px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .einst-gruppe:first-child { padding-top: 2px; }
 .einst-pkt.grau { background: var(--grau-7); }
-.einst-pkt { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--gruen-6); }
+/* Punkt nur, wenn etwas zu tun ist: gelb = bald oder unvollständig, rot = jetzt; ohne Handlungsbedarf bleibt der Platz leer */
+.einst-pkt { flex: none; width: 9px; height: 9px; border-radius: 50%; }
+.einst-nav button > .einst-pkt { margin-left: auto; }
+.einst-pkt:not(.gelb, .rot, .grau) { display: none; }
+/* Symbol je Bereich: überall gleich groß und grau, im gewählten Bereich grün (Zuordnung: EINST_SYMBOLE in core.js, docs/MODUL-GESTALTUNG.md) */
+.einst-nav button > svg.ico, .einst-nav a > svg { flex: none; width: 18px; height: 18px; color: var(--grau-9); }
+.einst-nav .an > svg { color: var(--teal); }
 .einst-pkt.gelb { background: var(--gelb-4); } .einst-pkt.rot { background: var(--rot-8); }
 .einst-inhalt > details.fold[hidden], .einst-inhalt > section.card[hidden] { display: none; }
 .einst-inhalt > details.fold > summary { pointer-events: none; list-style: none; }
@@ -1118,11 +1167,11 @@ img.praxis-logo { max-width: 320px; max-height: 110px; border: 1px solid var(--g
 [data-zt-vorschau].zt-veraltet { opacity: .55; }
 /* Dateifelder überall wie ein zweiter Knopf (statt des ungestalteten Knopfs des Browsers) */
 input[type="file"] { font: inherit; font-size: 14px; color: var(--grau-9); }
-input[type="file"]::file-selector-button { font: inherit; font-size: 14px; font-weight: 650; border: 0; border-radius: 10px; padding: 8px 14px; margin-right: 10px; background: var(--soft); color: var(--gruen-9); cursor: pointer; }
+input[type="file"]::file-selector-button { font: inherit; font-size: 14px; font-weight: 650; border: 1px solid var(--grau-6); border-radius: 10px; padding: 8px 14px; margin-right: 10px; background: var(--weiss); color: var(--gruen-10); cursor: pointer; }
 input[type="file"]::file-selector-button:hover { background: var(--gruen-2); }
 
 /* Praxis → Patienten (Verzeichnis der Basis, Entwurf A: Liste links, Eintrag rechts) */
-.vz { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 16px; align-items: start; }
+.vz { display: grid; grid-template-columns: var(--liste) minmax(0, 1fr); gap: 16px; align-items: start; }
 .vz-liste { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
 .vz-suche input { width: 100%; }
 .vz-zeilen { display: flex; flex-direction: column; gap: 2px; max-height: 70vh; overflow-y: auto; }
@@ -1313,7 +1362,9 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 6px; border: 1px soli
 .notice.schwebt, .error.schwebt { position: fixed; z-index: 60; left: 50%; bottom: 24px; transform: translateX(-50%); width: max-content; max-width: min(560px, calc(100vw - 32px)); margin: 0; box-shadow: 0 6px 24px rgba(0, 0, 0, .22); }
 @media (max-width: 760px) { .notice.schwebt, .error.schwebt { bottom: 84px; } }
 /* Bereich der Einstellungen ist überall eine weiße Karte; Module mit eigener Regel behalten ihre Abstände */
-.einst-inhalt > details.fold { margin: 0 0 12px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--weiss); }
+.einst-inhalt > details.fold { margin: 0 0 12px; padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--weiss); }
+.einst-inhalt > details.fold > summary { padding-top: 0; }
+.einst-inhalt > details.fold > summary > :is(h2, h3, strong) { margin-right: 0; font-size: 18px; }
 .einst-inhalt > details.fold > summary h2 { margin: 0 0 8px; }
 a.vg-chip { text-decoration: none; }
 .filter-weg { display: none !important; }
@@ -1398,14 +1449,19 @@ a.vg-chip { text-decoration: none; }
   main input:not([type=checkbox]):not([type=radio]):not([type=hidden]), main select, main textarea { font-size: 16px !important; }
   main .ib:not(.klein) { width: 40px; height: 40px; }
   /* Reiter der Listen wischen, statt umzubrechen */
-  main .vg-reiter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  main .vg-reiter, main nav.unter-reiter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  main .vg-reiter::-webkit-scrollbar, main nav.unter-reiter::-webkit-scrollbar { display: none; }
+  main nav.unter-reiter { margin-left: -12px; margin-right: -12px; padding: 2px 12px; }
+  main nav.unter-reiter > * { flex: none; }
+  p.hilfe-zeile { display: block; } p.hilfe-zeile .hilfe-knopf { margin-left: 4px; vertical-align: middle; }
+  main nav.unter-reiter a, main nav.unter-reiter button { min-height: 40px; }
   main .vg-reiter .vg-tab { flex: none; white-space: nowrap; min-height: 42px; display: inline-flex; align-items: center; }
   main .vg-chips .vg-chip:not([hidden]) { min-height: 36px; padding: 6px 12px; font-size: 13px; display: inline-flex; align-items: center; }
   /* Einrichtungslisten: der Text bekommt die Breite, Marken und Knöpfe stehen darunter */
   ol.checklist li { flex-wrap: wrap; } ol.checklist li > .text { flex: 1 1 calc(100% - 90px); min-width: 0; } ol.checklist li > .text ~ * { margin-left: 34px; }
-  .offen-zeile { grid-template-columns: minmax(0, 1fr); }
+  .offen-kasten { padding: 6px 12px; } .offen-zeile { flex-wrap: wrap; } .offen-zeile > span:nth-child(2) { flex: 1 1 60%; } .offen-zeile small { display: block; margin: 0; }
   .zt-monat { flex-wrap: wrap; } .zt-monat h2 { flex: 1 1 60%; font-size: 16px; }
-  .zt-monat .zt-zeitwahl { margin: 0 auto; order: 5; } .zt-monat .zt-zeitwahl a { padding: 10px 16px; }
+  .zt-monat .zeitwahl { margin: 0 auto; order: 5; } .zeitwahl a, .zeitwahl button { padding: 10px 16px; }
   .sitzung-leiste { bottom: calc(66px + env(safe-area-inset-bottom)); }
   /* Zugang je Modul: je Modul ein Block, jede Stufe mit ihrem Namen davor (sonst lägen Device Flow und Zustand außerhalb des Bildes) */
   main table.t2-zugang, table.t2-zugang tbody { display: block; overflow: visible; } table.t2-zugang thead { display: none; }

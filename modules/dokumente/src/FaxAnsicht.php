@@ -289,7 +289,7 @@ final class FaxAnsicht {
     /** Bereich „Fax“ der Einstellungen (nur Admin). */
     public static function einstellungen(\PraxisherzModul $k): string {
         $mail = Faxen::mailStand($k);
-        $o = '<details class="fold" id="fax"><summary><h2>Fax</h2>' . (Faxen::bereit() ? '<span class="tag ok">Telefonanlage verbunden</span>' : '<span class="tag warn">Modul Telefon fehlt</span>') . '</summary><div class="fold-body">'
+        $o = '<details class="fold" id="fax" data-symbol="fax"><summary><h2>Fax</h2>' . (Faxen::bereit() ? '<span class="tag ok">Telefonanlage verbunden</span>' : '<span class="tag warn">Modul Telefon fehlt</span>') . '</summary><div class="fold-body">'
             . '<p>Gefaxt wird über die Telefonanlage des Moduls Telefon (<a href="/telefon/einstellungen?b=rufnummern">Faxleitung wählen</a>). Empfangene Faxe erscheinen im Posteingang, gesendet wird unter „Ausgang“.</p>'
             . Ansicht::einstForm('fax-einst', Ansicht::haken('fax_ausland', 'Faxe ins Ausland erlauben', Speicher::wert('fax_ausland') === '1', 'Sonderrufnummern (0900, 0137, 0138, 019, 118) bleiben immer gesperrt.')
                 . Ansicht::feld('Gesendete und fehlgeschlagene Faxe löschen nach Tagen (0 = nie)', 'fax_tage', Speicher::wert('fax_tage'), 'inputmode="numeric" maxlength="4"')

@@ -1,5 +1,5 @@
 /* Modul Dokumente: Liste links, Dokument in der Mitte, Erfassung und Aktionen rechts. Nur die Farbstufen und Größen der Basis. */
-.dk-raster { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 16px; align-items: start; }
+.dk-raster { display: grid; grid-template-columns: var(--liste, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .dk-arbeit { min-width: 0; }
 .dk-flaeche { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
 .dk .vg-spalte { position: sticky; top: 12px; max-height: calc(100vh - 24px); }
@@ -458,7 +458,7 @@ input.dk-titelfeld { width: 100%; box-sizing: border-box; margin: 0; font: inher
   .dk-innen .dk-fold { padding: 10px 0 0; }
 }
 @container (max-width: 520px) { .dk-aktfeld, .dk-mehr > .dk-aktfeld { width: 100%; } }
-@media (max-width: 1600px) { .dk-raster { grid-template-columns: 280px minmax(0, 1fr); } .dk-raster.dk-mail { grid-template-columns: 190px 280px minmax(0, 1fr); } }
+@media (max-width: 1600px) { .dk-raster.dk-mail { grid-template-columns: 190px 280px minmax(0, 1fr); } }
 @media (max-width: 1400px) { .dk-raster.dk-mail { grid-template-columns: 280px minmax(0, 1fr); } .dk-mail > .dk-ordner { grid-column: 1 / -1; position: static; } }
 @media (max-width: 1250px) { .dk-ausgang { grid-template-columns: minmax(0, 1fr); } .dk-ausgang > .dk-rechts { order: -1; } }
 @media (max-width: 1400px) {

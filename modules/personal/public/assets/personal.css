@@ -17,8 +17,8 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }   /* docs/
 .pe-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 12px; }
 .pe-fuell { flex: 1; }
 
-/* Aufteilung: Liste links (Vorgangsspalte der Basis, 380 px), Akte rechts */
-.pe-zwei { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 20px; align-items: start; }
+/* Aufteilung: Liste links (Vorgangsspalte der Basis, Maß --liste), Akte rechts */
+.pe-zwei { display: grid; grid-template-columns: var(--liste, 340px) minmax(0, 1fr); gap: 20px; align-items: start; }
 .pe-zwei-gleich { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
 .pe-zwei-gleich { margin-bottom: 20px; }
 .pe-zwei > .vg-spalte, .pe-zwei .card, .pe-zwei-gleich > .card { margin: 0; }
@@ -560,10 +560,6 @@ table.pe-tarif th small { display: block; font-size: 12px; font-weight: 400; col
 /* Urlaubsplan: Woche | Monat | Jahr, krank rot */
 .pe-plan .k, .pe-tage .k, .pe-legende i.k { background: #c0392b; color: #ffffff; }
 .pe-plan td.k.halb { background: linear-gradient(90deg, #c0392b 50%, transparent 50%); }
-.pe-zeitwahl { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.pe-zeitwahl a { padding: 6px 12px; font-size: 13px; font-weight: 600; color: inherit; text-decoration: none; background: #ffffff; }
-.pe-zeitwahl a + a { border-left: 1px solid var(--line); }
-.pe-zeitwahl a.on { background: var(--teal); color: #ffffff; }
 .pe-plan-woche td { min-width: 96px; height: 36px; padding: 0 6px; font-size: 12px; vertical-align: middle; }
 .pe-plan-woche thead th { padding: 4px 0; }
 .pe-teamjahr .pe-monat h3 a { color: inherit; text-decoration: none; }

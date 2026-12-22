@@ -1380,7 +1380,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     return svg;
   };
   /**
-   * Patientenkarte der Basis (wie PraxisherzModul::patientKarte): o = {name, info, t2med, quelle, akte, etikett, nummer, modul, csrf, id, klasse, knoepfe: [Elemente]}.
+   * Patientenkarte der Basis (wie PraxisherzModul::patientKarte): o = {name (oder nachname, vorname = „Mustermann, Max“), info („geb. … · Nr. …“), t2med, quelle, akte, etikett, nummer, modul, csrf, id, klasse, knoepfe: [Elemente]}.
    * Bei Patienten aus T2med rot mit großem Herz; quelle 'telefonbuch' = grau mit Telefonbuch-Symbol, 'hand' = grau mit Person („Von Hand“).
    * Mit Patientennummer, modul und csrf öffnet ein Klick auf das linke Feld oder den Namen die Akte in T2med – bei T2med immer, sonst mit akte: true
    * oder quelle 'telefonbuch'. Rechts die Knöpfe (zuletzt immer Praxisherz.patientWeg).
@@ -1399,15 +1399,15 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     marke.className = 'pk-marke' + (akte ? ' pk-akte' : '') + (o.t2med ? '' : ' neutral') + (buch ? ' buch' : '');
     if (akte) { marke.type = 'button'; marke.title = 'Patientenakte in T2med öffnen'; } else if (o.t2med) marke.title = 'Patient aus T2med übergeben';
     marke.appendChild(window.Praxisherz.symbol(o.t2med ? 'herz-voll' : (buch ? 'adressbuch' : 'person'), 'ico ' + (o.t2med ? 'pk-herz' : 'pk-person')));
-    var et = document.createElement('span'); et.textContent = o.t2med ? 'T2med' : (o.etikett || (buch ? 'Verzeichnis' : (o.quelle === 'hand' ? 'Von Hand' : 'Patient'))); marke.appendChild(et);
+    var et = document.createElement('span'); et.textContent = o.t2med ? 'T2med' : ((o.etikett === 'Telefonbuch' ? 'Verzeichnis' : o.etikett) || (buch ? 'Verzeichnis' : (o.quelle === 'hand' ? 'Von Hand' : 'Patient'))); marke.appendChild(et);
     if (!akte && buch) marke.title = 'Patient aus dem Verzeichnis';
     if (akte) { var ak = document.createElement('small'); ak.className = 'pk-akte-text'; ak.textContent = 'Akte öffnen'; marke.appendChild(ak); }
     k.appendChild(marke);
     var text = document.createElement('div'); text.className = 'pk-text';
-    var name = document.createElement('strong'); name.textContent = o.name || '';
+    var name = document.createElement('strong'); name.textContent = [o.nachname, o.vorname].filter(Boolean).join(', ') || o.name || '';
     if (akte) { var b = document.createElement('button'); b.type = 'button'; b.className = 'pk-name pk-akte'; b.title = 'Patientenakte in T2med öffnen'; b.appendChild(name); text.appendChild(b); }
     else text.appendChild(name);
-    var info = document.createElement('span'); info.className = 'pk-info'; info.textContent = o.info || ''; text.appendChild(info);
+    var info = document.createElement('span'); info.className = 'pk-info'; info.textContent = String(o.info || '').replace(/\bPatientennummer /g, 'Nr. '); text.appendChild(info);
     k.appendChild(text);
     if (o.knoepfe && o.knoepfe.length) {
       // Reihenfolge überall gleich: Aktionen des Moduls, zuletzt die Mülltonne.
@@ -1715,7 +1715,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     auf.href = pfad + (p.nummer ? '?nr=' + encodeURIComponent(p.nummer) : '?q=' + encodeURIComponent(p.nachname || p.name));
     var weg = window.Praxisherz.patientWeg(); weg.addEventListener('click', function () { P.vergessen(); platz.replaceChildren(); });
     var g = /^(\d{4})-(\d{2})-(\d{2})$/.exec(p.geburtsdatum || '');
-    platz.appendChild(window.Praxisherz.patientKarte({ name: p.name, info: [g ? 'geb. ' + g[3] + '.' + g[2] + '.' + g[1] : '', p.nummer ? 'Patientennummer ' + p.nummer : ''].filter(Boolean).join(' · '),
+    platz.appendChild(window.Praxisherz.patientKarte({ name: p.name, nachname: p.nachname, vorname: p.vorname, info: [g ? 'geb. ' + g[3] + '.' + g[2] + '.' + g[1] : '', p.nummer ? 'Nr. ' + p.nummer : ''].filter(Boolean).join(' · '),
       t2med: !p.quelle, quelle: p.quelle, knoepfe: [auf, weg] }));
   })();
   // „Patient entfernen“ auf Seiten, die ihre Karte selbst zeichnen (Verzeichnis): data-ph-weg = Adresse danach.
@@ -1814,11 +1814,11 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     };
     // Suche nur mit Recht auf das Verzeichnis der Basis (body[data-verzeichnis], gesetzt von View::page).
     var telPfad = document.body.hasAttribute('data-verzeichnis');
-    var info = function (p) { return [p.geburtsdatum ? 'geb. ' + datum(p.geburtsdatum) : '', p.nummer ? 'Patientennummer ' + p.nummer : ''].filter(Boolean).join(' · '); };
+    var info = function (p) { return [p.geburtsdatum ? 'geb. ' + datum(p.geburtsdatum) : '', p.nummer ? 'Nr. ' + p.nummer : ''].filter(Boolean).join(' · '); };
     function gewaehlt(p) {
       ziel.replaceChildren();
       var weg = window.Praxisherz.patientWeg();
-      var karte = window.Praxisherz.patientKarte({ name: p.name, info: info(p), quelle: p.quelle, nummer: p.nummer,
+      var karte = window.Praxisherz.patientKarte({ name: p.name, nachname: p.nachname, vorname: p.vorname, info: info(p), quelle: p.quelle, nummer: p.nummer,
         akte: !!p.nummer, modul: o.modul, csrf: o.csrf, klasse: 'ph-wahl-karte', knoepfe: [weg] });
       weg.addEventListener('click', function () { PH.vergessen(); if (o.entfernen) o.entfernen(); leer(); });
       ziel.appendChild(karte);
@@ -2087,10 +2087,60 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
 })();
 
 // Einstellungen der Module einheitlich (Entwurf C, Wahl des Nutzers 02.12.2026): Ein Behälter mit data-einst, dessen Kinder Ausklappzeilen
-// (details.fold) oder Karten (section.card mit Überschrift) sind, wird zu „Bereiche links mit Zustandspunkt, Inhalt rechts“. Rot zuerst, dann Gelb. Ohne Skript bleiben die Ausklappzeilen.
+// (details.fold) oder Karten (section.card mit Überschrift) sind, wird zu „Bereiche links mit Symbol, Inhalt rechts“. Ein Punkt steht nur dort, wo etwas zu tun ist: Rot zuerst, dann Gelb. Ohne Skript bleiben die Ausklappzeilen.
 // Der gewählte Bereich steht in der Adresse (#id), damit Links aus dem Einrichtungs-Überblick weiter stimmen.
 (function () {
   'use strict';
+  // Symbol je Bereich: gleiches Thema = gleiches Symbol. Vorrang hat data-symbol="<name>" am Bereich (Namen aus core/php/Symbole.php),
+  // sonst entscheidet die Überschrift: der erste Eintrag, von dem ein Wort darin vorkommt (Groß-/Kleinschreibung egal, „^“ = am Wortanfang).
+  // Dieselbe Tabelle steht in docs/MODUL-GESTALTUNG.md (Test tests/core/test_einst_symbole.py hält beide gleich).
+  var EINST_SYMBOLE = [
+    ['checkliste', ['überblick', 'checkliste', '^aufgaben ']],
+    ['ki', ['^ki ', 'künstliche intelligenz']],
+    ['drucken', ['drucke', 'etikett']],
+    ['archiv', ['aufbewahr', 'löschfrist', 'archiv']],
+    ['unterschrift', ['einwilligung', '^unterschrift ']],
+    ['euro', ['zahlung', 'tarif', 'gehalt']],
+    ['herz', ['t2med', '^akte ', '4 stunden']],
+    ['rechnung', ['praxis rechnungen']],
+    ['ordner', ['ordner und', 'mail ordner', 'netzwerkspeicher']],
+    ['mail', ['e mail', 'postf', '^kim ']],
+    ['sms', ['^sms ']],
+    ['bearbeiten', ['texte', 'antworten', 'vorlage']],
+    ['fax', ['fax']],
+    ['eingang', ['eingang', 'eingänge', 'anfrage']],
+    ['schloss', ['schutz', 'sicherheit', 'sperren']],
+    ['uhr', ['zeiterfassung', 'zeitfenster', 'zeitmodell', 'öffnungszeit', '^zeiten ']],
+    ['glocke', ['erinner', 'benachrichtig', '^töne ']],
+    ['reise', ['urlaub']],
+    ['kalender', ['plan ', 'termin']],
+    ['tabelle', ['buchhaltung', 'messwert', 'rechner']],
+    ['team', ['benutzer', 'personen', 'funktionen', 'bewerbung', 'rufgruppen']],
+    ['verlauf', ['protokoll', 'zustand']],
+    ['statistik', ['auswertung', 'scores', 'statistik']],
+    ['stern', ['bewert']],
+    ['etikett', ['benennung']],
+    ['filter', ['regeln']],
+    ['pdf', ['pdf', 'aufbereitung']],
+    ['import', ['übernehmen', 'import']],
+    ['bild', ['bilder']],
+    ['pad', ['^pad ', 'pads', 'tablet']],
+    ['bildschirm', ['arbeitspl']],
+    ['geraet', ['gerät']],
+    ['link', ['verbindung', 'briefkasten', 'google']],
+    ['dokument', ['fortbildung', 'nachweis']],
+    ['telefon', ['^telefon']],
+    ['einstellungen', ['einrichten']]
+  ];
+  var symbolZu = function (z, wort) {
+    var eigen = z.getAttribute('data-symbol');
+    if (eigen) return eigen;
+    var t = ' ' + wort.toLowerCase().replace(/[^a-zäöüß0-9]+/g, ' ') + ' ';
+    for (var i = 0; i < EINST_SYMBOLE.length; i++) {
+      if (EINST_SYMBOLE[i][1].some(function (w) { return t.indexOf(w.charAt(0) === '^' ? ' ' + w.slice(1) : w) >= 0; })) return EINST_SYMBOLE[i][0];
+    }
+    return 'einstellungen';
+  };
   var einst = function (kasten, nr) {
     var zeilen = Array.prototype.filter.call(kasten.children, function (k) { return (k.tagName === 'DETAILS' && k.classList.contains('fold')) || (k.tagName === 'SECTION' && k.classList.contains('card') && k.querySelector('h2, h3')); });
     if (zeilen.length < 2) return;
@@ -2109,19 +2159,32 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       if (s.querySelector('.tag.warn, .mark-icon.warn, .mark-icon.todo, .mark-icon.open') || z.classList.contains('warn')) return 1;
       return 0;
     };
+    // Punkt: Zustand der Überschrift; hat sie keinen, zählt eine sichtbare Fehlermeldung im Bereich (sonst fiele sie links nicht auf).
+    var lage = function (z) {
+      var s = z.querySelector(':scope > summary') || z.querySelector('h2, h3');
+      return stufe(z) || (s && !s.querySelector('.tag, .mark-icon') && z.querySelector('p.error:not([hidden]):not(:empty)') ? 1 : 0);
+    };
     var merker = 'ph-einst:' + location.pathname + ':' + nr, knoepfe = [];
     var waehlen = function (z, merken) {
       zeilen.forEach(function (x, i) { var an = x === z; x.hidden = !an; if (an && x.tagName === 'DETAILS') x.open = true; knoepfe[i].classList.toggle('an', an); if (an) knoepfe[i].setAttribute('aria-current', 'true'); else knoepfe[i].removeAttribute('aria-current'); });
       if (merken) { try { sessionStorage.setItem(merker, String(zeilen.indexOf(z))); } catch (e) { /* ohne Merker */ } if (z.id && history.replaceState) history.replaceState(null, '', '#' + z.id); }
     };
+    // Punkt nur, wenn etwas zu tun ist; für Vorleseprogramme mit Text
+    var punkt = function (k, s) {
+      var p = k.lastChild, klasse = 'einst-pkt' + (s === 2 ? ' rot' : s === 1 ? ' gelb' : ''), t = s === 2 ? 'Bitte ansehen' : s === 1 ? 'Noch offen' : '';
+      if (p.className === klasse) return;
+      p.className = klasse; p.title = t;
+      if (t) { p.setAttribute('role', 'img'); p.setAttribute('aria-label', t); } else { p.removeAttribute('role'); p.removeAttribute('aria-label'); }
+    };
     var ordnen = function () {
       zeilen.map(function (z, i) { return [stufe(z), i]; }).sort(function (a, b) { return b[0] - a[0] || a[1] - b[1]; }).forEach(function (p) {
-        var k = knoepfe[p[1]]; k.firstChild.className = 'einst-pkt' + (p[0] === 2 ? ' rot' : p[0] === 1 ? ' gelb' : ''); nav.appendChild(k);
+        var k = knoepfe[p[1]]; punkt(k, lage(zeilen[p[1]])); nav.appendChild(k);
       });
     };
     zeilen.forEach(function (z) {
       var k = document.createElement('button'); k.type = 'button';
-      var p = document.createElement('i'); p.className = 'einst-pkt'; k.appendChild(p); k.appendChild(document.createTextNode(titel(z)));
+      var wort = titel(z), text = document.createElement('span'); text.textContent = wort;
+      k.appendChild(window.Praxisherz.symbol(symbolZu(z, wort))); k.appendChild(text); k.appendChild(document.createElement('i'));
       k.addEventListener('click', function () { waehlen(z, true); });
       knoepfe.push(k);
     });

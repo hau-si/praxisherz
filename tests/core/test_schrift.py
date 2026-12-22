@@ -23,6 +23,28 @@ class Schriftstufen(unittest.TestCase):
                     with self.subTest(datei=str(datei.relative_to(WURZEL)), zeile=nr):
                         self.assertIn(zahl, STUFEN, f'Schriftgröße {wert}px ist keine feste Stufe')
 
+    def test_auch_em_rem_und_kurzform(self):
+        """font: … und em/rem gelten genauso (1rem = 16 px); em ist nur mit ganzer Stufe oder als 1em erlaubt."""
+        # Die Kassenansicht im iframe hat noch eigene rem-Größen; sie wird mit der Etappe „Arbeitsmodule“ umgestellt.
+        ausnahmen = {'modules/kasse/public/assets/style.css'}
+        for datei in [WURZEL / 'core/public/assets/core.css', *sorted(WURZEL.glob('modules/*/public/assets/*.css'))]:
+            name = str(datei.relative_to(WURZEL))
+            if 'druck' in datei.name or 'etikett' in datei.name or name in ausnahmen:
+                continue
+            for nr, zeile in enumerate(datei.read_text(encoding='utf-8').split('\n'), 1):
+                werte = [(float(w), e) for w, e in re.findall(r'font-size: ?([0-9.]+)(rem|em)', zeile)]
+                werte += [(float(w), e) for w, e in re.findall(r'[ {;]font: ?[^;}]*?([0-9.]+)(px|rem|em)', zeile)]
+                for zahl, einheit in werte:
+                    if einheit == 'em' and zahl == 1 or 'kbd' in zeile or name.endswith('homepage.css') and '.hp-v' in zeile:
+                        continue
+                    with self.subTest(datei=name, zeile=nr):
+                        self.assertIn(zahl if einheit == 'px' else zahl * 16, STUFEN, f'{zahl}{einheit} ist keine feste Stufe')
+
+    def test_ueberschriften(self):
+        css = (WURZEL / 'core/public/assets/core.css').read_text(encoding='utf-8')
+        for regel in ('h2 { font-size: 18px;', 'h3 { font-size: 15px;', 'small { font-size: 13px; }'):
+            self.assertIn(regel, css)
+
     def test_radien(self):
         """Einzelne Eckenradien nur in festen Stufen (4, 6, 8, 10, 12, 14, 16 px, 999 px = Pille, 50 % = Kreis)."""
         for datei in [WURZEL / 'core/public/assets/core.css', *sorted(WURZEL.glob('modules/*/public/assets/*.css'))]:

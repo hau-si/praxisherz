@@ -5742,7 +5742,7 @@ final class Web {
     }
 
     /**
-     * Kasten „Auf dieser Seite noch offen (N)“ (Entwurf A, 28.11.2026): nennt die offenen Einrichtungspunkte dieser Seite mit Erklärung,
+     * Ruhige Zeilen „Auf dieser Seite noch offen (N)“: je offenem Einrichtungspunkt dieser Seite gelber Punkt, Titel, Erklärung und ein weißer Knopf;
      * „Zeigen“ springt an die Stelle (Reiter/Anker), „Erledigt“ bestätigt Handpunkte direkt hier. Nur für Basis-Admins, nur auf GET-Seiten.
      */
     private function offenKasten(Request $req, Response $response): Response {
@@ -5771,12 +5771,12 @@ final class Web {
             $zeigen = $ziel !== $req->path ? '<a class="button secondary small" href="' . V::h($ziel) . '">Zeigen</a>' : '';
             $erledigt = $i['manuell'] !== null ? '<form method="post" action="/verwaltung/einrichtung" class="inline">' . $csrf . '<input type="hidden" name="aktion" value="bestaetigen">'
                 . '<input type="hidden" name="punkt" value="' . V::h((string)$i['manuell']) . '"><input type="hidden" name="erledigt" value="1"><input type="hidden" name="zurueck" value="' . V::h($req->path) . '">'
-                . '<button class="small offen-ok">' . V::icon('st:haken') . 'Erledigt</button></form>' : '';
-            $zeilen .= '<div class="offen-zeile"><span><strong>' . V::h((string)$i['title']) . '</strong>' . ($i['hint'] !== '' ? '<small>' . V::h((string)$i['hint']) . '</small>' : '') . '</span>'
+                . '<button class="secondary small offen-ok">' . V::icon('st:haken') . 'Erledigt</button></form>' : '';
+            $zeilen .= '<div class="offen-zeile"><span class="todo-dot" aria-hidden="true"></span><span><strong>' . V::h((string)$i['title']) . '</strong>' . ($i['hint'] !== '' ? '<small>' . V::h((string)$i['hint']) . '</small>' : '') . '</span>'
                 . '<span class="offen-knoepfe">' . $zeigen . $erledigt . '</span></div>';
         }
-        $kasten = '<section class="offen-kasten" aria-label="Noch offen"><h2><span class="todo-dot" aria-hidden="true"></span>Auf dieser Seite noch offen (' . count($punkte) . ')</h2>' . $zeilen
-            . '<p class="muted small">Alle Punkte: <a href="/verwaltung/einrichtung">Startseite → Einrichtung</a>.</p></section>';
+        $kasten = '<section class="offen-kasten" aria-label="Noch offen"><h2>Auf dieser Seite noch offen (' . count($punkte) . ')</h2><a class="offen-alle" href="/verwaltung/einrichtung">Alle Punkte</a>' . $zeilen
+            . '</section>';
         $response->body = (string)preg_replace_callback('#<main\b[^>]*>(?:<header class="seitenkopf">.*?</header>|(?:<p class="eyebrow">.*?</p>)?<h1>.*?</h1>)?#s', static fn(array $m): string => $m[0] . $kasten, $response->body, 1);
         return $response;
     }

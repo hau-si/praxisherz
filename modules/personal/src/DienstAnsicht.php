@@ -821,7 +821,7 @@ final class DienstAnsicht {
     public static function einstellungen(): string {
         $ziel = Ansicht::u('/einstellungen') . '#dienstplan';
         $plaetze = Dienst::plaetze();
-        $o = '<details class="fold" id="dienstplan"><summary>Dienstplan</summary>'
+        $o = '<details class="fold" id="dienstplan" data-symbol="kalender"><summary>Dienstplan</summary>'
             . '<p class="muted">Arbeitsplätze im Dienstplan sind die Bereiche der Praxis (Einrichtung → Arbeitsplätze → Bereiche): ' . ($plaetze ? self::h(implode(', ', $plaetze)) . '. Der im Dienstplan eingetragene Platz gilt im Modul Aufgaben als Arbeitsplatz des Tages.'
                 : '<strong>noch keine angelegt</strong>. Der Dienstplan geht auch ohne; mit Arbeitsplätzen zeigt er, welcher Platz unbesetzt ist.') . '</p>'
             . '<p class="muted">Das Soll kommt aus dem Vertragsstand jeder Person (Wochenstunden und Stunden je Wochentag), nicht aus dem Plan.</p>';

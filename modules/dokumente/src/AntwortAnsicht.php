@@ -173,7 +173,7 @@ final class AntwortAnsicht extends Ansicht {
         $zeilen = '';
         for ($i = 0; $i < min(Textbausteine::MAX, count($l) + 2); $i++) $zeilen .= '<li><input name="b[' . $i . '][titel]" maxlength="' . Textbausteine::TITEL_MAX . '" value="' . dk_h($l[$i]['titel'] ?? '') . '" placeholder="Neuer Baustein" aria-label="Name des Bausteins ' . ($i + 1) . '">'
             . '<textarea name="b[' . $i . '][text]" rows="2" maxlength="' . Textbausteine::TEXT_MAX . '" aria-label="Text des Bausteins ' . ($i + 1) . '">' . dk_h($l[$i]['text'] ?? '') . '</textarea></li>';
-        return '<details class="fold" id="antworten"><summary><h2>Antworten auf Faxe</h2><span class="tag opt">' . count($l) . (count($l) === 1 ? ' Baustein' : ' Bausteine') . '</span></summary><div class="fold-body">'
+        return '<details class="fold" id="antworten" data-symbol="bearbeiten"><summary><h2>Antworten auf Faxe</h2><span class="tag opt">' . count($l) . (count($l) === 1 ? ' Baustein' : ' Bausteine') . '</span></summary><div class="fold-body">'
             . '<p class="muted">Diese Textbausteine stehen beim Antworten auf ein Fax zur Wahl. „…“ steht für eine Angabe, die beim Antworten noch einzutragen ist; vorher lässt sich das Fax nicht senden. Eine Zeile ohne Text und Namen entfällt.</p>'
             . self::einstForm('antwort-bausteine', '<ol class="dk-bausteine">' . $zeilen . '</ol><button class="button primary">Speichern</button> <button class="button secondary" name="vorgabe" value="1" data-frage="Vorgaben wiederherstellen?">Vorgaben wiederherstellen</button>') . '</div></details>';
     }

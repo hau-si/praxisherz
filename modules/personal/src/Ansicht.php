@@ -1124,7 +1124,7 @@ final class Ansicht {
             $fb = (string)$f['bereich'];
             $gilt = Tarif::gueltig(self::heute());
             $spanne = static fn(array $x): string => 'ab ' . Personal::d($x['ab']) . ($x['bis'] !== '' ? ' bis ' . Personal::d($x['bis']) : '');
-            $o .= '<details class="fold" id="tarif" open><summary><strong>Tarif</strong> ' . self::tag('MFA: Fassung ab ' . Personal::d($gilt['ab']), !empty($gilt['abgelaufen']) ? 'warn' : 'ok') . '</summary>'
+            $o .= '<details class="fold" id="tarif" data-symbol="euro" open><summary><strong>Tarif</strong> ' . self::tag('MFA: Fassung ab ' . Personal::d($gilt['ab']), !empty($gilt['abgelaufen']) ? 'warn' : 'ok') . '</summary>'
                 . '<p>Je Tarif (MFA, Ärztinnen und Ärzte) gibt es Tabellen mit Gültigkeit von – bis. Die Beträge gelten für Vollzeit; Teilzeit rechnet Praxisherz anteilig. '
                 . 'Bitte jede Tabelle mit dem Vertragstext vergleichen. ' . self::hilfe('Nach einer Tariferhöhung: unter „Neue Tabelle aus dem Tarifvertrag übernehmen“ die Tabelle einfügen oder in der Fassung die Beträge ändern und bei „Gültig ab“ das neue Datum eintragen. Es entsteht eine neue Fassung; die alte bleibt für Rückblicke erhalten. '
                     . 'Gleiches Datum ersetzt die Fassung. Ist „Gültig bis“ überschritten und keine neuere Tabelle hinterlegt, rechnet Praxisherz mit der letzten weiter und weist darauf hin.') . '</p>';
@@ -1201,13 +1201,13 @@ final class Ansicht {
                 . self::feld('Urlaubstage (5-Tage-Woche)', 'urlaub', (string)(int)$f['urlaub'], 'number', ' min="20" max="45" required') . self::feld('Urlaubstage ab 55 Jahren', 'urlaub55', (string)(int)$f['urlaub55'], 'number', ' min="20" max="45" required')
                 . '</div><p class="actions"><button class="primary">Tarif speichern</button></p></form>';
             $o .= self::form('tarif-loeschen', ['id' => $f['id']], 'inline', $hier . '#tarif') . '<p class="pe-knoepfe">Fassung ' . pe_h($spanne($f)) . ' löschen ' . self::muell('Fassung löschen', 'Fassung löschen?') . '</p></form>';
-            $o .= '</details><details class="fold" id="rechner"><summary><strong>Rechner</strong></summary>' . self::OHNE_GEWAEHR . self::form('rechner-speichern', [], 'pe-form', $hier . '#rechner') . '<div class="pe-felder">'
+            $o .= '</details><details class="fold" id="rechner" data-symbol="tabelle"><summary><strong>Rechner</strong></summary>' . self::OHNE_GEWAEHR . self::form('rechner-speichern', [], 'pe-form', $hier . '#rechner') . '<div class="pe-felder">'
                 . self::feld('Feiertage auf Werktagen im Jahr ' . self::hilfe('Für „je anwesender Stunde“. Sind unter Praxis → Öffnungszeiten Feiertage gewählt, zählt der Rechner die Feiertage des Jahres von dort (' . (($n = Urlaub::feiertageWerktags((int)substr(Urlaub::heute(), 0, 4))) === null ? 'noch nicht übernommen' : 'dieses Jahr ' . $n) . '); diese Zahl gilt nur, solange von dort nichts kommt.'), 'feiertage', Tarif::einstellung('feiertage'), 'number', ' min="0" max="20" required')
                 . self::feld('Arbeitgeberanteile pauschal in % ' . self::hilfe('Sozialversicherung, Umlagen und Berufsgenossenschaft zusammen, grob 21 bis 24 %. Den genauen Satz nennt Ihr Lohnbüro.'), 'ag_prozent', Tarif::einstellung('ag_prozent'), 'text', ' maxlength="5" required')
                 . self::feld('Arbeitgeberanteile beim Minijob in %', 'ag_minijob', Tarif::einstellung('ag_minijob'), 'text', ' maxlength="5" required') . '</div><p class="actions"><button class="primary">Speichern</button></p></form></details>';
         }
         if (self::$r['fortbildungen']) {
-            $o .= '<details class="fold" id="arten"><summary><strong>Fortbildungen und Nachweise</strong></summary><p>Arten mit ihrem Intervall. „Für alle Pflicht“ heißt: fehlt der Eintrag bei einer Person, erscheint das unter Fristen. '
+            $o .= '<details class="fold" id="arten" data-symbol="dokument"><summary><strong>Fortbildungen und Nachweise</strong></summary><p>Arten mit ihrem Intervall. „Für alle Pflicht“ heißt: fehlt der Eintrag bei einer Person, erscheint das unter Fristen. '
                 . 'Die Intervalle sind Vorschläge; maßgeblich sind Ihre Verträge und die Vorgaben Ihrer KV und Berufsgenossenschaft.</p>';
             $aid = (int)($get['art'] ?? 0);
             $o .= '<div class="pe-breit"><table><tr><th>Name</th><th>Bereich</th><th>Auffrischung</th><th>Für alle</th><th>Ein/Aus</th><th><span class="pe-unsichtbar">Aktionen</span></th></tr>';
@@ -1231,7 +1231,7 @@ final class Ansicht {
                 . '<p class="actions"><button class="primary">Speichern</button></p></form></details>';
         }
         if (self::$r['akte']) {
-            $o .= '<details class="fold" id="checklisten"><summary><strong>Checklisten</strong> ' . self::tag(count(Checklisten::punkte('einarbeitung')) . ' + ' . count(Checklisten::punkte('austritt')) . ' Punkte', 'opt') . '</summary>'
+            $o .= '<details class="fold" id="checklisten" data-symbol="checkliste"><summary><strong>Checklisten</strong> ' . self::tag(count(Checklisten::punkte('einarbeitung')) . ' + ' . count(Checklisten::punkte('austritt')) . ' Punkte', 'opt') . '</summary>'
                 . '<p>Punkte für Einarbeitung (Onboarding) und Austritt. „Tage“ ist der Abstand zum Eintritt bzw. Austritt (negativ = davor). In der Akte legt „Einarbeitungsplan anlegen“ bzw. „Austritts-Checkliste anlegen“ daraus Fristen an; '
                 . 'Punkte mit „selbst“ darf die Person in „Mein Bereich“ selbst abhaken. ' . self::hilfe('Die mitgelieferten Punkte sind Vorschläge für eine Arztpraxis. Änderungen hier wirken auf künftig angelegte Listen; schon angelegte Fristen bleiben, wie sie sind („Fehlende Punkte nachtragen“ ergänzt neue Punkte).') . '</p>';
             $cid = (int)($get['punkt'] ?? 0);
@@ -1255,7 +1255,7 @@ final class Ansicht {
                 . self::feld('Tage zum Stichtag', 'tage', '0', 'number', ' min="-365" max="365" required') . '<label class="check"><input type="checkbox" name="selbst" value="1"> Person hakt selbst ab</label><button class="secondary">Punkt hinzufügen</button></form></details>';
             $m = self::$melden;
             $zustand = !Fristen::mailAdressen() ? self::tag('keine E-Mail', 'opt') : (!self::$mailBereit ? self::tag('E-Mail nicht eingerichtet', 'warn') : ($m && $m['stand'] === 'fehler' ? self::tag('Versand gescheitert', 'err') : self::tag('E-Mail an', 'ok')));
-            $o .= '<details class="fold" id="erinnerungen"><summary><strong>Erinnerungen</strong> ' . $zustand . '</summary>'
+            $o .= '<details class="fold" id="erinnerungen" data-symbol="glocke"><summary><strong>Erinnerungen</strong> ' . $zustand . '</summary>'
                 . (!self::$mailBereit && Fristen::mailAdressen() ? '<p class="notice warn">E-Mail ist in der Basis noch nicht eingerichtet (Einrichtung → Verbindungen → E-Mail). Bis dahin erscheinen Fristen nur in Praxisherz.</p>' : '')
                 . ($m && $m['stand'] === 'fehler' ? '<p class="error" role="alert">Die letzte Erinnerung ging nicht raus: ' . pe_h(mb_substr((string)$m['meldung'], 0, 200)) . '</p>' : '')
                 . self::form('erinnerung-speichern', [], 'pe-form', $hier . '#erinnerungen') . '<div class="pe-felder">'

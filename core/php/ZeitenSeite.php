@@ -73,8 +73,8 @@ final class ZeitenSeite {
     private function kopf(string $ansicht): string {
         $k = '';   // Reiter stehen seit Basis beta.63 oben rechts im Seitenkopf (werkzeuge()); Unterreiter der Einstellungen als Chips
         if (isset(self::EINSTELLUNGEN[$ansicht])) {
-            $k = '<nav class="zt-unter" aria-label="Einstellungen der Öffnungszeiten">';
-            foreach (self::EINSTELLUNGEN as $a => $t) $k .= '<a class="' . ($a === $ansicht ? 'on' : '') . '" href="' . self::PFAD . '?ansicht=' . $a . '"' . ($a === $ansicht ? ' aria-current="true"' : '') . '>' . V::h($t) . '</a>';
+            $k = '<nav class="unter-reiter" aria-label="Einstellungen der Öffnungszeiten">';
+            foreach (self::EINSTELLUNGEN as $a => $t) $k .= '<a href="' . self::PFAD . '?ansicht=' . $a . '"' . ($a === $ansicht ? ' aria-current="page"' : '') . '>' . V::h($t) . '</a>';
             $k .= '</nav>';
         }
         $stand = '';
@@ -175,11 +175,11 @@ final class ZeitenSeite {
             . ($dienste ? '<button type="button" class="vg-chip on" data-ebene="dienst" aria-pressed="true">Dienste</button>' : '') . '</p>';
     }
 
-    /** Umschalter Jahr | Monat | Woche; $tag = ein Tag, der in der neuen Ansicht zu sehen sein soll. */
+    /** Umschalter Woche | Monat | Jahr (Reihenfolge und Form in allen Modulen gleich, .zeitwahl); $tag = ein Tag, der in der neuen Ansicht zu sehen sein soll. */
     private function zeitwahl(string $an, string $tag): string {
         $ziel = ['jahr' => self::PFAD . '?ab=' . substr($tag, 0, 7), 'monat' => self::PFAD . '?zeit=monat&amp;ab=' . substr($tag, 0, 7), 'woche' => self::PFAD . '?zeit=woche&amp;woche=' . $tag];
-        $o = '<p class="zt-zeitwahl" role="group" aria-label="Zeitraum">';
-        foreach (['jahr' => 'Jahr', 'monat' => 'Monat', 'woche' => 'Woche'] as $k => $t) $o .= '<a href="' . $ziel[$k] . '"' . ($k === $an ? ' class="on" aria-current="true"' : '') . '>' . $t . '</a>';
+        $o = '<p class="zeitwahl" role="group" aria-label="Zeitraum">';
+        foreach (['woche' => 'Woche', 'monat' => 'Monat', 'jahr' => 'Jahr'] as $k => $t) $o .= '<a href="' . $ziel[$k] . '"' . ($k === $an ? ' aria-current="true"' : '') . '>' . $t . '</a>';
         return $o . '</p>';
     }
 

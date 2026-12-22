@@ -271,7 +271,7 @@ function test_verwaltung_braucht_bestaetigung_und_csrf(): void {
     $upd = $b->get('/verwaltung/updates')->body;
     check(substr_count($upd, '<div') === substr_count($upd, '</div') && substr_count($upd, '<section') === substr_count($upd, '</section'), 'Updates-Seite: ungleich viele öffnende und schließende Tags');
     $home = $b->get('/')->body;
-    check(str_contains($home, 'todo-dot'), 'Keine blaue Markierung für offene Schritte im Menü');
+    check(str_contains($home, 'todo-dot'), 'Keine Markierung für offene Schritte im Menü');
     // Offene Punkte (Entwurf A mit Zahl): Zahl in der Seitenleiste, Kasten auf der Seite mit Erklärung und „Erledigt“ an Ort und Stelle.
     check(preg_match('#<span class="todo-dot todo-zahl" title="\\d+ Punkte? noch offen[^"]*">\\d+</span>#', $home) === 1, 'Seitenleiste: Anzahl offener Punkte fehlt');
     $ap = $b->get('/hilfe/arbeitsplatz')->body;

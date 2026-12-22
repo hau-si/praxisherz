@@ -495,7 +495,7 @@ final class ZeitAnsicht {
         $liste = Zeiten::modelle();
         $ed = isset($get['zm']) ? Zeiten::modell((int)$get['zm']) : null;
         $ziel = $hier . '#zeitmodelle';
-        $o = '<details class="fold" id="zeitmodelle"' . ($ed || isset($get['zm']) ? ' open' : '') . '><summary><strong>Zeitmodelle</strong> ' . Ansicht::tag(count($liste) === 1 ? '1 Modell' : count($liste) . ' Modelle', 'opt') . '</summary>'
+        $o = '<details class="fold" id="zeitmodelle" data-symbol="uhr"' . ($ed || isset($get['zm']) ? ' open' : '') . '><summary><strong>Zeitmodelle</strong> ' . Ansicht::tag(count($liste) === 1 ? '1 Modell' : count($liste) . ' Modelle', 'opt') . '</summary>'
             . '<p>Ein Zeitmodell legt fest, ab wann und bis wann gestempelte Zeit als Arbeitszeit zählt, z. B. „frühestens ab 07:00 Uhr“. Wer früher kommt, sieht die Zeit in „Meine Zeit“, sie zählt aber nur, '
             . 'wenn die Praxisleitung sie als Überstunden freigibt (Team → Zeiten). Neue Mitarbeiter bekommen die Vorgabe; einzelnen Personen weisen Sie ein anderes Modell in der Akte im Reiter „Zeiten“ zu.</p>';
         if ($liste) {
@@ -518,7 +518,7 @@ final class ZeitAnsicht {
 
     public static function einstellungen(string $hier, array $get = []): string {
         $haken = static fn(string $name, string $text): string => '<label class="check"><input type="checkbox" name="' . $name . '" value="1"' . (Zeiten::einstellung($name) === '1' ? ' checked' : '') . '> ' . $text . '</label>';
-        return '<details class="fold" id="zeit"><summary><strong>Zeiterfassung</strong> ' . (Zeiten::an() ? Ansicht::tag('an', 'ok') : Ansicht::tag('aus', 'opt')) . '</summary>'
+        return '<details class="fold" id="zeit" data-symbol="uhr"><summary><strong>Zeiterfassung</strong> ' . (Zeiten::an() ? Ansicht::tag('an', 'ok') : Ansicht::tag('aus', 'opt')) . '</summary>'
             . '<p>Kommen, Gehen und Pausen werden gestempelt. Fehlt die vorgeschriebene Pause, markiert Praxisherz den Tag und zieht sie – je nach Einstellung unten – ab. '
             . Ansicht::hilfe('Pflichtpausen: bei mehr als 6 Stunden Arbeit 30 Minuten, bei mehr als 9 Stunden 45 Minuten; unter 18 Jahren 30 Minuten nach 4,5 und 60 Minuten nach 6 Stunden. Als Pause zählen nur Abschnitte ab 15 Minuten. '
                 . 'Gewarnt wird bei mehr als 10 Stunden am Tag, weniger als 11 Stunden Ruhezeit und mehr als 48 Stunden in der Woche. Die Zeiten bleiben gespeichert, solange unten keine Löschfrist eingetragen ist; das Gesetz verlangt mindestens zwei Jahre.') . '</p>'
