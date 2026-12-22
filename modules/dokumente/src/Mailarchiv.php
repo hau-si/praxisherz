@@ -166,6 +166,7 @@ final class Mailarchiv {
         $spam = ($info['spam'] ?? false) === true;
         Dokumente::setzen($id, ['status' => 'offen', 'mail_ordner' => self::fest($spam ? 'spam' : 'eingang'), 'mail' => (string)json_encode($m, JSON_UNESCAPED_UNICODE), 'text' => mb_substr($betreff . "\n" . $text, 0, 60000),
             'absender' => mb_substr($absender, 0, 120), 'betreff' => $betreff, 'datum' => date('Y-m-d', $zeit), 'art' => 'sonstiges', 'seiten' => max(1, Verarbeitung::seitenZahl(Dokumente::pfad(Dokumente::eins($id) ?? [])))]);
+        if (!$spam && Ki::an() && ($d = Dokumente::eins($id))) Ki::vorherMerken($d);          // was ab jetzt jemand einträgt, überschreibt die KI nicht
         // Regeln der Praxis (Absender, Wort im Betreff) sortieren sofort ein – vor der KI, nie bei Spam
         if (!$spam) {
             $regel = self::regelFuer($von, $name, $betreff);

@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/hilfe.php';
-use PraxisherzDokumente\{Ansicht, Dokumente, Ki, MailAnsicht, Mailarchiv, Speicher};
+use PraxisherzDokumente\{Ansicht, Dokumente, Ki, MailAnsicht, Mailarchiv, Speicher, Verarbeitung};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 foreach (['/usr/bin/gs', '/usr/bin/qpdf'] as $p) if (!is_executable($p)) { echo "dokumente: KI-Warteschlange übersprungen ($p fehlt)\n"; exit(0); }
@@ -105,6 +105,58 @@ check(str_contains($s, 'KI folgt, sobald der KI-Rechner an ist.') && !str_contai
 Dokumente::setzen($m, ['ki_versuche' => 9, 'eingang' => time() - 20 * 86400]);
 $dienst(fn() => ['art' => 'patient', 'tags' => ['Termin'], 'dringend' => false, 'zusammenfassung' => 'Bittet um einen Termin.', 'ordner' => '', 'antworten' => []]);
 check(Mailarchiv::kiLauf($k) === [1, 0, false] && Dokumente::eins($m)['zusammenfassung'] === 'Bittet um einen Termin.', 'auch eine ältere E-Mail wird nachgeholt');
+// Eingetragen, bevor die KI überhaupt gefragt wurde: während der Aufbereitung, gleich danach, an einer frischen E-Mail
+$stand('beschaeftigt');
+$k = $neu();
+[$n1, $n2, $n3] = [Dokumente::anlegen('upload', dk_text_pdf([['Brief G mit etwas mehr Text']]), 'g.pdf'), Dokumente::anlegen('upload', dk_text_pdf([['Brief H mit etwas mehr Text']]), 'h.pdf'), Dokumente::anlegen('upload', dk_text_pdf([['Brief I mit etwas mehr Text']]), 'i.pdf')];
+$hand = ['art' => 'krankenhaus', 'absender' => 'Klinikum Beispielstadt', 'zusammenfassung' => 'von Hand'];
+Dokumente::angabenSpeichern($n1, $hand, 'Anna Muster');
+foreach ([$n1, $n2, $n3] as $x) Verarbeitung::aufbereiten($x);
+check(Dokumente::eins($n2)['status'] === 'lesen', 'wartet auf die KI');
+Dokumente::angabenSpeichern($n2, $hand, 'Anna Muster');
+Dokumente::patientSpeichern($n3, ['nachname' => 'Beispiel', 'vorname' => 'Berta', 'geburtsdatum' => '03.03.1938'], 'Anna Muster');
+Dokumente::patientSpeichern($n3, [], 'Anna Muster');
+$m2 = Mailarchiv::aufnehmen(['von' => 'erika@example.org', 'name' => 'Erika Muster', 'betreff' => 'Frage', 'text' => 'Bitte um Rückruf.', 'kennung' => '20261221_090000_mail-0123456789ac'], time());
+Dokumente::setzen($m2, ['zusammenfassung' => 'von Hand']);
+Ki::lauf($k);
+Mailarchiv::kiLauf($k);
+$dienst(fn($a) => str_contains($a['text'], 'Rückruf') ? ['art' => 'patient', 'tags' => ['Rückruf'], 'dringend' => false, 'zusammenfassung' => 'Bittet um Rückruf.', 'ordner' => '', 'antworten' => []] : $ki);
+check(Ki::lauf($k) === [3, 0, false] && Mailarchiv::kiLauf($k) === [1, 0, false], 'gelesen');
+foreach ([$n1, $n2] as $n => $i) {
+    $x = Dokumente::eins($i);
+    check([$x['art'], $x['absender'], $x['zusammenfassung'], $x['datum']] === ['krankenhaus', 'Klinikum Beispielstadt', 'von Hand', '2026-12-05'], ['während der Aufbereitung', 'vor dem ersten Lauf'][$n] . ' Eingetragenes bleibt');
+}
+check(Dokumente::eins($n3)['absender'] === 'Praxis Muster' && Dokumente::eins($n3)['p_nachname'] === 'Mustermann', 'wieder Geleertes füllt die KI');
+check(Dokumente::eins($m2)['zusammenfassung'] === 'von Hand' && Mailarchiv::mail(Dokumente::eins($m2))['tags'] === ['Rückruf'], 'E-Mail: Eingetragenes bleibt, der Rest kommt dazu');
+
+// Rückstau: Mehr Dokumente, als zugleich in die Schlange dürfen – trotzdem liegen alle sofort offen da
+$stand('aus');
+$k = $neu();
+$viele = [];
+$pdo = Speicher::pdo();
+$pdo->exec("CREATE TEMP TABLE vorlage AS SELECT * FROM dokumente WHERE id = $a");
+$pdo->exec("UPDATE vorlage SET status = 'lesen', ki_stand = '', ki_zeit = 0, ki_versuche = 0, absender = '', art = '', betreff = '', zusammenfassung = '', p_stand = '', p_nachname = '', p_vorname = '', p_geb = '', datum = ''");
+for ($i = 0; $i < Ki::JE_LAUF + 30; $i++) {
+    $pdo->exec("UPDATE vorlage SET id = (SELECT MAX(id) + 1 FROM dokumente), text = 'Brief Nr. $i', datei = 'rueckstau-$i.pdf'");
+    $pdo->exec('INSERT INTO dokumente SELECT * FROM vorlage');
+    $viele[] = (int)$pdo->lastInsertId();
+}
+$letztes = end($viele);
+Dokumente::angabenSpeichern($letztes, $hand, 'Anna Muster');
+check(Ki::lauf($k)[2] === true && count($auftraege()) === Ki::JE_LAUF, 'höchstens ' . Ki::JE_LAUF . ' in der Schlange');
+check((int)$pdo->query("SELECT COUNT(*) FROM dokumente WHERE status = 'lesen'")->fetchColumn() === 0 && Dokumente::eins($letztes)['ki_stand'] === 'wartet', 'alle offen und benutzbar');
+$dienst(fn() => $ki);
+$stand('beschaeftigt');
+$k = $neu();
+check(Ki::lauf($k)[0] === Ki::JE_LAUF, 'erste hundert');
+Ki::lauf($k);
+$dienst(fn() => $ki);
+check(Ki::lauf($k) === [30, 0, false] && Dokumente::eins($letztes)['absender'] === 'Klinikum Beispielstadt' && Dokumente::eins($letztes)['datum'] === '2026-12-05', 'der Rest folgt, Eingetragenes bleibt');
+// Bei bloß beschäftigter KI ebenfalls nach zehn Minuten, auch wenn noch nichts in der Schlange liegt
+$g = $dok('Brief J');
+Ki::lauf($k, time() + Ki::SOFORT_OFFEN + 5);
+check(Dokumente::eins($g)['status'] === 'offen', 'nach zehn Minuten offen, auch ohne Auftrag');
+Dokumente::setzen($g, ['status' => 'erledigt']);
 // KI ausgeschaltet: nichts mehr in der Schlange
 $f = $dok('Brief F');
 Ki::lauf($k);

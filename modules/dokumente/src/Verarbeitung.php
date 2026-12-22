@@ -309,7 +309,11 @@ final class Verarbeitung {
             'text' => mb_substr($text, 0, self::TEXT_MAX), 'schritte' => implode(', ', $schritte), 'versuche' => 0]);
         if ($schritte) Dokumente::vermerken($id, '', ucfirst(implode(', ', $schritte)));
         // Was die Praxis ohne KI weiß (eArztbrief, Regeln, bekannte Absender), und der Vergleich mit schon vorhandenen Dokumenten.
-        try { Wissen::anwenden($id); Wissen::doppeltSuchen($id); } catch (\Throwable $e) { error_log('dokumente: Vorgaben für Dokument ' . $id . ' nicht angewendet: ' . get_class($e)); }
+        // Was jemand schon während der Aufbereitung eingetragen hat, bleibt; danach steht der Vergleichsstand für die KI fest.
+        $hand = Ki::vonHand(Dokumente::eins($id) ?? $d);
+        try { Wissen::anwenden($id); if ($hand) Dokumente::setzen($id, $hand); Wissen::doppeltSuchen($id); } catch (\Throwable $e) { error_log('dokumente: Vorgaben für Dokument ' . $id . ' nicht angewendet: ' . get_class($e)); }
+        $d = Dokumente::eins($id);
+        if ($d && $d['status'] === 'lesen') Ki::vorherMerken($d);
     }
 
     /** Anteil dunkler Bildpunkte eines Graustufenbilds (Rand von 4 % bleibt außen vor: Lochung, Scanschatten, Faxkopfzeile nicht). */

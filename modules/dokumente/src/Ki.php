@@ -139,12 +139,22 @@ final class Ki {
         $k->kiSchlangeNur(Mailarchiv::KI_BEREICH, []);
     }
 
-    /** Merken, wie die Angaben aussahen, als das Dokument in die Warteschlange kam (nur Prüfwerte; einmal, auch über Fehlversuche hinweg). */
+    /**
+     * Merken, wie die Angaben aussahen, bevor die KI an der Reihe ist (nur Prüfwerte; einmal, auch über Fehlversuche hinweg). Geschieht, sobald
+     * feststeht, dass sie kommt (Ende der Aufbereitung, neue E-Mail, „neu lesen“) – nicht erst beim Einreihen, sonst gälte ein Eintrag dazwischen
+     * als Ausgangsstand und würde überschrieben.
+     */
     public static function vorherMerken(array $d): void {
         if (Speicher::wert('ki_vor:' . (int)$d['id'], '') !== '') return;
         $h = [];
         foreach (self::FELDER as $f) $h[$f] = substr(hash('sha256', (string)$d[$f]), 0, 16);
         Speicher::setzen('ki_vor:' . (int)$d['id'], (string)json_encode($h));
+    }
+
+    /** Vor jeder Änderung von Hand rufen: Steht die KI noch aus (auch schon während der Aufbereitung), ist dies der Vergleichsstand. */
+    public static function vorHand(array $d): void {
+        $folgt = in_array($d['status'], ['neu', 'lesen'], true) || ((int)$d['mail_ordner'] > 0 && $d['ki_stand'] !== 'ok');
+        if ($folgt && self::an()) self::vorherMerken($d);
     }
 
     /** Was seither jemand geändert hat (Feldname => Wert); das geht vor der KI. Der Patient zählt als eine Angabe. */
@@ -183,6 +193,7 @@ final class Ki {
         self::markeSetzen($k);
         // Gelöschtes und Erledigtes braucht die KI nicht mehr.
         $k->kiSchlangeNur(self::BEREICH, Speicher::pdo()->query('SELECT id FROM dokumente WHERE ' . self::WARTET)->fetchAll(\PDO::FETCH_COLUMN));
+        self::freigeben($k, $jetzt);
         $ok = $fehler = 0;
         $wartet = false;
         $s = Speicher::pdo()->prepare('SELECT id, status, ki_versuche FROM dokumente WHERE ' . self::WARTET . " AND (ki_versuche = 0 OR ki_fehler = '' OR ki_zeit < ?) ORDER BY eingang, id LIMIT " . self::JE_LAUF);
@@ -201,6 +212,20 @@ final class Ki {
             }
         }
         return [$ok, $fehler, $wartet];
+    }
+
+    /**
+     * Solange die KI ruht oder nach SOFORT_OFFEN nicht länger „wird gelesen“: Die Dokumente lassen sich ganz normal bearbeiten, die KI ergänzt sie
+     * später. Gilt für alle, auch für jene, die wegen JE_LAUF noch gar nicht in der Warteschlange liegen.
+     */
+    private static function freigeben(\PraxisherzModul $k, int $jetzt): void {
+        $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE status = 'lesen' AND mail_ordner = 0" . ($k->kiRuht(self::laden()['anbieter']) ? ' AND CAST(? AS INTEGER) > 0'
+            : " AND (CASE WHEN ki_stand = 'wartet' THEN ki_zeit ELSE geaendert END) < CAST(? AS INTEGER)"));
+        $s->execute([$jetzt - self::SOFORT_OFFEN]);
+        foreach ($s->fetchAll() as $d) {
+            self::vorherMerken($d);
+            Dokumente::setzen((int)$d['id'], ['status' => 'offen', 'ki_stand' => 'wartet'] + ($d['ki_stand'] === '' ? ['ki_zeit' => $jetzt] : []));
+        }
     }
 
     /** Eingetragenes Modell, sonst die Empfehlung der Basis für lange Dokumente (bei IONOS), sonst '' = Modell des Anbieters. */
@@ -227,8 +252,7 @@ final class Ki {
             $felder = [];
             if ($d['ki_stand'] !== 'wartet') { self::vorherMerken($d); $felder = ['ki_stand' => 'wartet', 'ki_zeit' => time(), 'ki_fehler' => '']; }
             elseif ($d['ki_fehler'] !== '') $felder = ['ki_fehler' => '', 'ki_zeit' => time()];
-            // Nicht länger „wird gelesen“: Das Dokument lässt sich ganz normal bearbeiten, die KI ergänzt es später.
-            if ($d['status'] === 'lesen' && ($k->kiRuht($e['anbieter']) || ($d['ki_stand'] === 'wartet' && (int)$d['ki_zeit'] < time() - self::SOFORT_OFFEN))) $felder['status'] = 'offen';
+            if ($d['status'] === 'lesen' && $k->kiRuht($e['anbieter'])) $felder['status'] = 'offen';      // Knopf „Neu lesen lassen“; sonst siehe freigeben()
             Dokumente::setzen($id, $felder);
             return false;
         }

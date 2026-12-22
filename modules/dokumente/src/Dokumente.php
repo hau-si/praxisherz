@@ -244,6 +244,7 @@ final class Dokumente {
             $kern['sicher']['absender'] = $kern['sicher']['datum'] = '';
             $a['kern'] = (string)json_encode($kern, JSON_UNESCAPED_UNICODE);
         }
+        Ki::vorHand($d);
         self::setzen($id, $a);
         Wissen::lernen($d, $a);
         if ((int)$d['dringend'] !== $a['dringend']) self::vermerken($id, $wer, $a['dringend'] ? 'Als dringend markiert' : 'Nicht mehr dringend');
@@ -255,7 +256,7 @@ final class Dokumente {
      * (mit Patientennummer; die Suche in T2med nimmt dann nur den Treffer mit dieser Nummer).
      */
     public static function patientSpeichern(int $id, array $p, string $wer): void {
-        if (!self::eins($id)) throw new \InvalidArgumentException('Dokument nicht gefunden.');
+        $d = self::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
         $nach = self::zeile($p['nachname'] ?? '', 80);
         $vor = self::zeile($p['vorname'] ?? '', 80);
         $geb = trim((string)($p['geburtsdatum'] ?? ''));
@@ -264,6 +265,7 @@ final class Dokumente {
         if ($nummer !== '' && !preg_match('/^[1-9][0-9]{0,11}$/D', $nummer)) throw new \InvalidArgumentException('Die Patientennummer besteht nur aus Ziffern.');
         $leer = $nach === '' && $vor === '' && $geb === '' && $nummer === '';
         $buch = !$leer && ($p['quelle'] ?? '') === 'telefonbuch' && $nummer !== '';
+        Ki::vorHand($d);
         self::setzen($id, ['p_nachname' => $nach, 'p_vorname' => $vor, 'p_geb' => self::datum($geb), 'p_nummer' => $nummer, 'p_pid' => '', 'p_stand' => $leer ? '' : ($buch ? 'telefonbuch' : 'hand'), 'p_treffer' => '']);
         self::vermerken($id, $wer, $leer ? 'Patient entfernt' : ($buch ? 'Patient aus dem Telefonbuch gewählt' : 'Patient von Hand eingetragen'));
         if (!$leer && !$buch && $nummer === '') Telefonbuch::ergaenzen($id);

@@ -421,6 +421,7 @@ try {
                     if (!$d || !in_array($d['status'], ['offen', 'vidiert'], true) || !Ki::an()) throw new InvalidArgumentException('Dieses Dokument lässt sich gerade nicht neu lesen.');
                     Dokumente::setzen($id, ['status' => 'lesen', 'ki_versuche' => 0, 'ki_zeit' => 0, 'ki_stand' => '', 'ki_fehler' => '']);
                     Ki::vorherWeg($id);
+                    Ki::vorherMerken($d);          // „neu lesen“ darf Vorhandenes überschreiben, aber nicht, was ab jetzt eingetragen wird
                     Dokumente::vermerken($id, $wer['name'], 'Neu lesen lassen');
                     if ($k->kiRuht(Ki::laden()['anbieter'])) { Ki::erfassen($k, $id, true); dk_weiter($zurueck, 'neu-lesen-spaeter'); }
                     dk_weiter($zurueck, 'neu-lesen');
