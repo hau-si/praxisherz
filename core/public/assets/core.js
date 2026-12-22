@@ -544,14 +544,13 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
 });
 /*
  * Was ansteht: Module mit [web] hinweise = true melden es über GET <pfad>/hinweise (docs/MODUL-SCHNITTSTELLE.md). Daraus entstehen
- * die Zähler in der Seitenleiste, die Zahl im Titel des Browser-Tabs und auf der Startseite die Karte „Mein Überblick“.
+ * die Zähler in der Seitenleiste, die Zahl im Titel des Browser-Tabs und auf der Startseite die Morgenübersicht (StartSeite.php).
  */
 (function () {
   var eintraege = Array.prototype.slice.call(document.querySelectorAll('.menu-app[data-hinweise]'));
   if (!eintraege.length || !window.fetch) return;
-  var karte = document.getElementById('ueberblick');
+  var heute = document.getElementById('heute');
   var team = document.getElementById('team-heute');
-  var liste = karte ? karte.querySelector('ul.ueberblick') : null;
   var konto = document.querySelector('.side-person[data-login]');
   var wer = konto ? konto.getAttribute('data-login') : '';
   var titel = document.title.replace(/^\(\d+\+?\) /, '');
@@ -573,7 +572,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   function pruefen(pfad, d) {
     var zeilen = [];
     if (!d || !Array.isArray(d.hinweise)) return null;
-    d.hinweise.slice(0, 6).forEach(function (h) {
+    d.hinweise.slice(0, 12).forEach(function (h) {
       if (!h || typeof h !== 'object' || !text(h.titel, 80)) return;
       var link = text(h.link, 200);
       if (link.indexOf(pfad + '/') !== 0 || /[\s"'<>\\]/.test(link)) link = pfad + '/';
@@ -583,7 +582,6 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     });
     return zeilen;
   }
-  /** Kacheln für „Team heute“ prüfen (nur Texte, Zahlen und Links in das meldende Modul). */
   /*
    * Zeiterfassung: Ein Modul kann in seiner Antwort „stempel“ mitschicken (Stand der eigenen Arbeitszeit, docs/MODUL-SCHNITTSTELLE.md).
    * Dann fragt die Basis nach der Anmeldung einmal am Tag „Arbeitsbeginn stempeln?“ und beim Abmelden „Arbeitsende stempeln?“.
@@ -693,6 +691,19 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       abmeldenMelden().then(function () { location.href = wechselKnopf.href; });
     });
   }
+  /** Freiwillige Angaben für die Morgenübersicht: was läuft, eigener Arbeitsplatz, offene Arbeit von Personen, die heute fehlen. */
+  function heutePruefen(pfad, d) {
+    var a = d && d.arbeitsplatz, out = { laeuft: text(d && d.laeuft, 30), platz: null, uebernehmen: [] };
+    if (a && typeof a === 'object' && text(a.platz, 60)) out.platz = { platz: text(a.platz, 60), text: text(a.text, 80) };
+    (d && Array.isArray(d.uebernehmen) ? d.uebernehmen : []).slice(0, 30).forEach(function (u) {
+      if (!u || typeof u !== 'object' || !text(u.login, 60) || !text(u.text, 60)) return;
+      var link = text(u.link, 200);
+      if (link.indexOf(pfad + '/') !== 0 || /[\s"'<>\\]/.test(link)) link = pfad + '/';
+      out.uebernehmen.push({ login: text(u.login, 60), text: text(u.text, 60), link: link });
+    });
+    return out;
+  }
+  /** Kacheln für „Team heute“ prüfen (nur Texte, Zahlen und Links in das meldende Modul). */
   function teamPruefen(pfad, d) {
     var out = [];
     if (!d || !Array.isArray(d.team)) return out;
@@ -836,43 +847,122 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     });
     teamZeichnen();
     document.title = (summe > 0 ? '(' + (summe > 99 ? '99+' : summe) + ') ' : '') + titel;
-    if (!liste || !geantwortet) return;                       // kein Modul erreichbar: Karte bleibt verborgen
+    heuteZeichnen(alle);
+  }
+  function reihe(teile) { return teile.length > 1 ? teile.slice(0, -1).join(', ') + ' und ' + teile[teile.length - 1] : teile.join(''); }
+  /** Eine Zeile der Morgenübersicht (Aufbau wie StartSeite::zeile). teile = [{text, link}] ergibt statt einer klickbaren Zeile einzelne Links im Text. */
+  function heuteZeile(klasse, pfad, titelText, kleinText, link, teile, knopfText) {
+    var li = el('li', 'hz neu ' + klasse);
+    var a = el(link && !teile ? 'a' : 'div');
+    if (link && !teile) a.href = link;
+    var ico = el('span', 'u-ico');
+    var symbol = pfad ? document.querySelector('.menu-app[data-hinweise="' + pfad + '"] svg.ico') : null;
+    if (symbol) ico.appendChild(symbol.cloneNode(true)); else if (window.Praxisherz && window.Praxisherz.symbol) ico.appendChild(window.Praxisherz.symbol('person'));
+    var mitte = el('span', 'u-text');
+    mitte.appendChild(el('strong', '', titelText));
+    if (kleinText) mitte.appendChild(el('small', '', kleinText));
+    if (teile) {
+      var klein = el('small');
+      teile.forEach(function (t, i) {
+        if (i) klein.appendChild(document.createTextNode(i === teile.length - 1 ? ' und ' : ', '));
+        var l = el('a', '', t.text); l.href = t.link; klein.appendChild(l);
+      });
+      klein.appendChild(document.createTextNode(' übernehmen'));
+      mitte.appendChild(klein);
+    }
+    a.appendChild(ico); a.appendChild(mitte);
+    if (link && !teile) { var k = el('span', 'hz-knopf', knopfText || 'Öffnen'); k.setAttribute('aria-hidden', 'true'); a.appendChild(k); }
+    li.appendChild(a);
+    return li;
+  }
+  /**
+   * Morgenübersicht: Störungen und Fehlende stehen schon da (Basis); hier kommen die Hinweise der Module dazu, sobald jedes antwortet. Ein Modul,
+   * das nicht antwortet, hält den Rest nicht auf und steht als leise Zeile darunter; „Alles erledigt“ erst, wenn alle geantwortet haben.
+   */
+  function heuteZeichnen(alle) {
+    if (!heute) return;
+    var ul = function (n) { return document.querySelector('#heute-' + n + ' ul'); };
+    var wichtig = ul('wichtig'), leute = ul('team'), tun = ul('tun');
+    var wartet = 0, stumm = [], gesperrt = [], abgemeldet = false, laeuft = (heute.getAttribute('data-laeuft') || '').split('|').filter(Boolean), platz = null, arbeit = {};
+    eintraege.forEach(function (e) {
+      var s = stand[e.getAttribute('data-hinweise')];
+      if (!s) { wartet++; return; }
+      if (s.gesperrt) { if (s.gesperrt === 'lizenz') gesperrt.push(e.getAttribute('data-name') || ''); return; }
+      if (s.abgemeldet) { abgemeldet = true; return; }
+      if (!s.ok || s.alt) stumm.push(e.getAttribute('data-name') || '');
+      if (!s.ok || !s.heute) return;
+      if (s.heute.laeuft && laeuft.indexOf(s.heute.laeuft) < 0) laeuft.unshift(s.heute.laeuft);
+      platz = platz || (s.heute.platz ? { pfad: e.getAttribute('data-hinweise'), p: s.heute.platz } : null);
+      s.heute.uebernehmen.forEach(function (u) { (arbeit[u.login] = arbeit[u.login] || []).push(u); });
+    });
+    var fokus = document.activeElement && heute.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
+    heute.querySelectorAll('li.neu').forEach(function (li) { li.remove(); });
     alle.sort(function (x, y) { return rang[x.z.stufe] - rang[y.z.stufe]; });
-    liste.textContent = '';
     alle.forEach(function (e) {
       var z = e.z;
-      var li = document.createElement('li');
-      var a = document.createElement('a');
-      a.href = z.link;
-      var ico = document.createElement('span');
-      ico.className = 'u-ico' + (z.stufe ? ' ' + z.stufe : '');
-      var symbol = document.querySelector('.menu-app[data-hinweise="' + e.pfad + '"] svg.ico');
-      if (symbol) ico.appendChild(symbol.cloneNode(true));
-      var mitte = document.createElement('span');
-      mitte.className = 'u-text';
-      var stark = document.createElement('strong');
-      stark.textContent = z.titel;
-      var klein = document.createElement('small');
-      klein.textContent = e.name + (z.text ? ' · ' + z.text : '');
-      mitte.appendChild(stark); mitte.appendChild(klein);
-      a.appendChild(ico); a.appendChild(mitte);
-      if (z.marke) {
-        var marke = document.createElement('span');
-        marke.className = 'tag' + (z.stufe ? ' ' + z.stufe : '');
-        marke.textContent = z.marke;
-        a.appendChild(marke);
-      }
-      li.appendChild(a);
-      liste.appendChild(li);
+      // Der Zähler steht im Titel, wenn das Modul ihn dort nicht nennt („Meine Aufgaben: 5 offen“).
+      if (z.stufe === 'ok' && !z.zahl) return;   // Erledigtes gehört nicht in die Übersicht
+      var klein = [z.marke && z.text.indexOf(z.marke) < 0 && !/^\d/.test(z.titel) ? z.marke : '', z.text].filter(Boolean).join(' · ');
+      (z.stufe === 'err' ? wichtig : tun).insertBefore(heuteZeile(z.stufe || 'ok', e.pfad, z.titel, klein, z.link), (z.stufe === 'err' ? wichtig : tun).querySelector('.hz-leer'));
     });
-    if (!alle.length) {
-      var leer = document.createElement('li');
-      leer.className = 'muted';
-      leer.textContent = 'Im Moment steht nichts an. ✓';
-      liste.appendChild(leer);
-    }
-    karte.hidden = false;
+    // „Anna fehlt – 3 Aufgaben und 2 Anliegen übernehmen“: Die Zeile der Basis wird ersetzt, solange Module Arbeit dieser Person melden.
+    leute.querySelectorAll('li[data-fehlt]').forEach(function (li) {
+      var a = arbeit[li.getAttribute('data-fehlt')];
+      li.hidden = !!a;
+      if (!a) return;
+      var name = li.querySelector('strong').textContent;
+      leute.insertBefore(a.length === 1 ? heuteZeile('fehlt', '', name, a[0].text + ' übernehmen', a[0].link, null, 'Übernehmen') : heuteZeile('fehlt', '', name, '', '', a), li);
+    });
+    if (platz && !leute.querySelector('[data-platz]')) leute.appendChild(heuteZeile('platz', '', 'Sie: ' + platz.p.platz, platz.p.text, platz.pfad + '/'));
+    document.getElementById('heute-team').hidden = !leute.children.length;
+    var leerW = wichtig.querySelector('.hz-leer'), leerT = tun.querySelector('.hz-leer');
+    leerW.hidden = wichtig.querySelectorAll('li.hz').length > 0;
+    leerT.hidden = tun.querySelectorAll('li.hz').length > 0;
+    leerW.textContent = wartet ? 'Wird geladen …' : 'Nichts Dringendes.';
+    leerT.textContent = wartet ? 'Wird geladen …' : (stumm.length || abgemeldet ? 'Sonst ist nichts offen.' : 'Alles erledigt.');
+    heute.classList.toggle('nichts', !leerW.hidden && !leerT.hidden);
+    if (!wartet) heute.removeAttribute('aria-busy');
+    var gut = document.getElementById('heute-laeuft'), aus = document.getElementById('heute-stumm');
+    gut.hidden = !laeuft.length;
+    gut.lastElementChild.textContent = reihe(laeuft) + (laeuft.length > 1 ? ' laufen' : ' läuft');
+    var fehlt = [];
+    if (abgemeldet) fehlt.push('Sie sind abgemeldet. Bitte die Seite neu laden und anmelden.');
+    if (stumm.length) fehlt.push(reihe(stumm) + (stumm.length > 1 ? ' antworten' : ' antwortet') + ' gerade nicht. Der Rest der Übersicht stimmt.');
+    if (gesperrt.length) fehlt.push(reihe(gesperrt) + (gesperrt.length > 1 ? ' sind' : ' ist') + ' wegen der Lizenz gesperrt.');
+    aus.hidden = !fehlt.length;
+    aus.textContent = fehlt.join(' ');
+    heuteKuerzen(tun, 6); heuteKuerzen(leute, 6);
+    if (fokus) { var f = Array.prototype.filter.call(heute.querySelectorAll('a[href]'), function (x) { return x.getAttribute('href') === fokus; })[0]; if (f) f.focus(); }
   }
+  /** Lange Spalten auf die ersten Zeilen kürzen, der Rest hinter „n weitere anzeigen“. Nie gekürzt: „Jetzt wichtig“, Arbeit zum Übernehmen, eigener Arbeitsplatz. */
+  function heuteKuerzen(ul, max) {
+    var alt = ul.querySelector('.hz-mehr'), mitFokus = !!alt && alt.contains(document.activeElement);
+    if (alt) alt.remove();
+    var zeilen = Array.prototype.filter.call(ul.querySelectorAll('li.hz'), function (li) { li.classList.remove('hz-zu'); return !li.hidden && !li.matches('.platz, .neu.fehlt'); });
+    // Eine einzelne Zeile mehr lohnt den Knopf nicht.
+    if (zeilen.length <= max + 1) return;
+    var auf = ul.getAttribute('data-auf') === '1', rest = zeilen.slice(max);
+    if (!auf) rest.forEach(function (li) { li.classList.add('hz-zu'); });
+    var li = el('li', 'hz-mehr'), b = el('button', 'secondary small', auf ? 'Weniger anzeigen' : rest.length + ' weitere anzeigen');
+    b.type = 'button'; b.setAttribute('aria-expanded', auf ? 'true' : 'false');
+    b.addEventListener('click', function () { ul.setAttribute('data-auf', auf ? '0' : '1'); heuteKuerzen(ul, max); var n = ul.querySelector('.hz-mehr button'); if (n) n.focus(); });
+    li.appendChild(b);
+    ul.insertBefore(li, zeilen[zeilen.length - 1].nextSibling);
+    if (mitFokus) b.focus();
+  }
+  /**
+   * Kein Ausfall, sondern kein Zugang: gesperrt (403 bzw. Weiterleitung nach /gesperrt bei abgelaufener Lizenz) oder abgemeldet (401 bzw. Anmeldeseite).
+   * Liefert true, wenn das zutrifft; die alten Hinweise dieses Moduls gelten dann nicht mehr.
+   */
+  function ohneZugang(pfad, r) {
+    var ziel = r.redirected ? new URL(r.url, location.href).pathname : '';
+    if (r.status === 401 || ziel === '/anmelden') stand[pfad] = { ok: false, zeilen: [], abgemeldet: true };
+    else if (ziel === '/gesperrt') stand[pfad] = { ok: false, zeilen: [], gesperrt: 'lizenz' };
+    else if (r.status === 403) stand[pfad] = { ok: false, zeilen: [], gesperrt: 'recht' };
+    else return false;
+    return true;
+  }
+  function stummMerken(pfad) { if (stand[pfad] && stand[pfad].ok) stand[pfad].alt = true; else stand[pfad] = { ok: false, zeilen: [] }; }
   function laden(frisch) {
     var hier = location.pathname;
     var offen = eintraege.length;
@@ -880,19 +970,24 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       var pfad = e.getAttribute('data-hinweise');
       if (!/^\/[a-z0-9-]{1,31}$/.test(pfad)) { offen--; return; }
       // Im Modul selbst und auf der Startseite immer frisch, sonst reicht die letzte Antwort dieses Tabs.
-      var alt = frisch || karte || abmelden || hier.indexOf(pfad + '/') === 0 ? null : lesen(pfad);
+      var alt = frisch || heute || abmelden || hier.indexOf(pfad + '/') === 0 ? null : lesen(pfad);
       if (alt) { stand[pfad] = { ok: true, zeilen: alt }; offen--; return; }
-      fetch(pfad + '/hinweise' + (team ? '?team=1' : ''), { credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Praxisherz-Hintergrund': '1' } })
-        .then(function (r) { return r.ok ? r.json() : null; })
+      // Hängt ein Modul, gilt es nach zehn Sekunden als stumm; seine letzte Antwort bleibt stehen.
+      var halt = window.AbortController ? new AbortController() : null;
+      var uhr = halt ? setTimeout(function () { halt.abort(); }, 10000) : 0;
+      fetch(pfad + '/hinweise' + (team ? '?team=1' : ''), { signal: halt ? halt.signal : undefined, credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Praxisherz-Hintergrund': '1' } })
+        .then(function (r) { return ohneZugang(pfad, r) ? 'ohne' : (r.ok ? r.json() : null); })
         .then(function (d) {
+          if (d === 'ohne') return;
           var zeilen = pruefen(pfad, d);
           stempelPruefen(pfad, d);
           abmeldenPruefen(pfad, d);
-          if (zeilen) { stand[pfad] = { ok: true, zeilen: zeilen, team: teamPruefen(pfad, d) }; merken(pfad, zeilen); }
-          else if (!stand[pfad]) stand[pfad] = { ok: false, zeilen: [] };
+          if (zeilen) { stand[pfad] = { ok: true, zeilen: zeilen, team: teamPruefen(pfad, d), heute: heutePruefen(pfad, d) }; merken(pfad, zeilen); }
+          else stummMerken(pfad);
         })
-        .catch(function () { if (!stand[pfad]) stand[pfad] = { ok: false, zeilen: [] }; })
-        .then(function () { offen--; if (offen <= 0) zeichnen(); });
+        .catch(function () { stummMerken(pfad); })
+        // Auf der Startseite nach jeder Antwort zeichnen: Ein langsames Modul hält die anderen nicht auf.
+        .then(function () { clearTimeout(uhr); offen--; if (offen <= 0 || heute) zeichnen(); });
     });
     if (offen <= 0) zeichnen();
   }
@@ -2590,6 +2685,10 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
 //   name      (zeile) => Text für die kleine Karte am Zeiger und die Ansage
 //   kopieren  true: mit gedrückter Strg- oder Alt-Taste kopieren (steht als „kopie“ in fertig)
 //   nachbar   (zeile, richtung -1|1) => Liste: Alt + Pfeil links/rechts
+//   raster    true: die Listen sind Felder eines Plans (Tag × Person) ohne Reihenfolge darin: keine Einfügelinie, vor ist immer null. Alt + Pfeil
+//             markiert nur ein Feld (danach genügen die Pfeile), Enter legt dort ab, Esc bricht ab – so entsteht ein einziger Schritt.
+//             nachbar(zeile, richtung, senkrecht, feld) => Feld neben dem markierten
+//   feldname  (feld) => Text für die Ansage eines markierten Feldes (raster)
 //   tastatur  false: das Modul behandelt Alt + Pfeil selbst
 //   fertig    ({zeile, liste, vor, von, kopie, taste}) nach dem Ablegen; vor = Zeile, vor der eingefügt wird (null = ans Ende).
 //             Das Modul ändert seine Daten bzw. die Seite selbst; gibt es false zurück, blieb alles, wie es war.
@@ -2658,7 +2757,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
           var ok = darf(lauf.zeile, l);
           if (ok !== true) { lauf.nein = typeof ok === 'string' ? ok : ''; if (l !== behaelter) rahmen(l, true); }
           else {
-            var s = stelle(l, lauf.y, lauf.zeile);
+            var s = o.raster ? {vor: null, r: null, oben: false} : stelle(l, lauf.y, lauf.zeile);
             lauf.liste = l; lauf.vor = s.vor;
             if (o.listen) rahmen(o.flaeche ? (l.closest(o.flaeche) || l) : l, false);
             if (s.r) {
@@ -2707,6 +2806,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       if (ziel) { ziel.ablegen(l.zeile); return; }
       if (folge && folge.liste) {
         // an derselben Stelle losgelassen: nichts tun
+        if (o.raster && folge.liste === folge.von) return;
         var nachbar = null, alle = zeilen(folge.von || behaelter); alle.forEach(function (z, i) { if (z === l.zeile) nachbar = alle[i + 1] || null; });
         if (!folge.kopie && folge.liste === folge.von && (folge.vor === nachbar)) return;
         o.fertig(folge);
@@ -2755,6 +2855,50 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     }, true);
     window.addEventListener('keyup', function (e) { if (lauf && (e.key === 'Control' || e.key === 'Alt')) { lauf.kopie = false; zeigen(); } });
 
+    // Raster mit der Tastatur: das Zielfeld nur markieren, erst Enter legt ab. Jeder Zwischenschritt gälte sonst sofort – auch für fremde Personen.
+    var tast = null;   // {zeile, von, liste, bild}
+    function tastWeg() { if (!tast) return; tast.liste.classList.remove('zieh-ziel'); tast.bild.remove(); tast.zeile.classList.remove('zieh-los'); tast = null; }
+    function tastSchritt(z, taste) {
+      var ab = tast ? tast.liste : listeVon(z);
+      var l = o.nachbar ? o.nachbar(z, taste === 'ArrowLeft' || taste === 'ArrowUp' ? -1 : 1, taste === 'ArrowUp' || taste === 'ArrowDown', ab) : null;
+      if (!l || l === ab) { sagen('Dort ist kein freies Feld.'); return; }
+      var geht = darf(z, l);
+      if (geht !== true) { sagen(typeof geht === 'string' ? geht : 'Hier geht es nicht.'); return; }
+      if (!tast) {
+        var bild = document.createElement('div'), b = document.createElement('b'), s = document.createElement('small');
+        bild.className = 'zieh-bild taste'; bild.setAttribute('aria-hidden', 'true');
+        b.textContent = name(z); s.textContent = 'Enter: hierher legen · Esc: abbrechen';
+        bild.appendChild(b); bild.appendChild(s); document.body.appendChild(bild);
+        tast = {zeile: z, von: ab, liste: ab, bild: bild};
+        z.classList.add('zieh-los');
+      }
+      tast.liste.classList.remove('zieh-ziel');
+      tast.liste = l;
+      if (l === tast.von) { tastWeg(); sagen('Wieder am Anfang'); return; }
+      l.classList.add('zieh-ziel');
+      l.scrollIntoView({block: 'nearest', inline: 'nearest'});
+      var r = l.getBoundingClientRect(), h = tast.bild.offsetHeight;
+      tast.bild.style.left = Math.max(8, Math.min(r.left, window.innerWidth - tast.bild.offsetWidth - 8)) + 'px';
+      tast.bild.style.top = (r.bottom + h + 12 > window.innerHeight ? r.top - h - 6 : r.bottom + 6) + 'px';
+      sagen((o.feldname ? o.feldname(l) : name(l)) + ' – Enter legt ab, Esc bricht ab.');
+    }
+    if (o.raster) {
+      window.addEventListener('keydown', function (e) {
+        if (!tast) return;
+        if (!tast.zeile.isConnected || document.activeElement !== tast.zeile) { tastWeg(); return; }
+        var pfeil = /^Arrow(Up|Down|Left|Right)$/.test(e.key);
+        if (!pfeil && e.key !== 'Enter' && e.key !== 'Escape') return;
+        e.preventDefault(); e.stopPropagation();
+        if (pfeil) { tastSchritt(tast.zeile, e.key); return; }
+        var t = tast;
+        tastWeg();
+        if (e.key === 'Escape') { sagen('Abgebrochen'); return; }
+        o.fertig({zeile: t.zeile, liste: t.liste, vor: null, von: t.von, kopie: false, taste: true});
+      }, true);
+      behaelter.addEventListener('focusout', tastWeg);
+      window.addEventListener('pointerdown', tastWeg, true);
+    }
+
     // Tastatur: Alt + Pfeil auf/ab ordnet, Alt + Pfeil links/rechts legt in die Nachbarliste (nur mit nachbar()).
     if (o.tastatur !== false) behaelter.addEventListener('keydown', function (e) {
       if (!e.altKey || e.ctrlKey || e.shiftKey || ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(e.key) < 0) return;
@@ -2762,6 +2906,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       if (!z || darf(z, null) !== true) return;
       var von = listeVon(z);
       if (!von) return;   // Zeile außerhalb der Listen (z. B. Palette): hier gibt es nichts zu ordnen
+      if (o.raster) { e.preventDefault(); tastSchritt(z, e.key); return; }
       var liste = von, vor = null, alle = zeilen(von), i = alle.indexOf(z);
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
@@ -2884,28 +3029,13 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   filtern();   // nach „Zurück“ steht der Suchtext noch im Feld
 });
 
-// ---- Menüwege in Hinweisen und Meldungen werden zu Links („Einrichtung → T2med“, „Einstellungen → Zeiterfassung“) -------------------
-// Praxisherz.wege(element, {ziel: '_top'}): macht bekannte Wege im Text anklickbar, auch in später eingefügten Meldungen. Nur, wenn die Person
-// den Bereich öffnen darf (er steht dann in der Seitenleiste bzw. die Knopfleiste hat „Einstellungen“); sonst bleibt der Text, wie er ist.
+// ---- Wege innerhalb eines Moduls („Einstellungen → Zeiterfassung“) werden zu Links -------------------------------------------------
+// Wege der Basis („Einrichtung → …“, „Praxis → …“) macht oben Praxisherz.verlinken aus der Tabelle Ziele::ALLE. Hier nur „Einstellungen → …“ des geöffneten
+// Moduls. Praxisherz.wege(element, {ziel: '_top'}) für einen eigenen Bereich (z. B. die eingebettete Kasse), auch für später eingefügte Meldungen.
 (function () {
   'use strict';
   window.Praxisherz = window.Praxisherz || {};
-  var BASIS = {
-    'Praxis': {'Öffnungszeiten': '/verwaltung/zeiten', 'Patienten': '/verwaltung/patienten', 'Benutzer und Gruppen': '/verwaltung/benutzer', 'Drucker': '/verwaltung/drucker'},
-    'Einrichtung': {'Praxisdaten': '/verwaltung/praxis', 'Arbeitsplätze': '/hilfe/arbeitsplatz', 'Server': '/verwaltung/server', 'T2med': '/verwaltung/t2med', 'Verbindungen': '/verwaltung/verbindungen',
-      'Dienste': '/verwaltung/sso', 'Sicherung': '/verwaltung/sicherung', 'Updates': '/verwaltung/updates', 'Module': '/verwaltung/module', 'Sicherheit': '/verwaltung/sicherheit'}
-  };
-  // Genauer: Unterpunkt des Wegs oder ein Wort im selben Satz → Reiter der Seite
-  var GENAU = {
-    '/verwaltung/verbindungen': [[/Übersetzung/i, '?v=uebersetzung'], [/Netzwerkspeicher|Netzwerkordner/i, '?v=ablage'], [/Monatsgrenze/i, '?v=grenzen'], [/Letterxpress/i, '?v=letterxpress'], [/SMS/, '?v=sms'], [/E-?Mail/i, '?v=mail'], [/KI\b/, '?v=ki']],
-    '/verwaltung/drucker': [[/Wofür welcher|zuordne|zugeordnet|Bondrucker|Etikett|Praxisdrucker/i, '?bereich=zuordnung'], [/[Vv]irtuelle/, '?bereich=virtuell']],
-    '/verwaltung/praxis': [[/Konto|IBAN/, '?bereich=konto'], [/Kleinunternehmer|Steuer/, '?bereich=steuer']],
-    '/verwaltung/zeiten': [[/Bereitschaftsdienst/, '?ansicht=dienst'], [/Vertretungspraxen/, '?ansicht=praxen'], [/→ Vertretung/, '?ansicht=vertretung'], [/Feiertag/, '?ansicht=feiertage'], [/→ Urlaube/, '?ansicht=urlaube']],
-    '/verwaltung/t2med': [[/Zugang je Modul/, '?reiter=zugang'], [/Drittanbieter/, '?reiter=drittanbieter']],
-    '/hilfe/arbeitsplatz': [[/Bereich/, '?ansicht=bereiche']],
-    '/verwaltung/sicherheit': [[/→ Karten/, '?bereich=karten'], [/Firewall/, '?bereich=firewall']]
-  };
-  // „Einstellungen → …“ innerhalb eines Moduls: Seite und Anker
+  // „Einstellungen → …“: Seite und Anker
   var MODUL = {
     '/kasse': ['/kasse/einstellungen', {'Letterxpress': 's-letterxpress', 'E-Mail-Versand': 's-mail', 'Zahlung & Druck': 's-ablauf', 'Zahlung & T2med': 's-ablauf', 'Drucker': 's-printing', 'Buchhaltung': 's-buchhaltung', 'Rechnungsversand': 's-versand', 'Rechnungseingang': 's-invoice_inbox', 'Praxis & Rechnungen': 's-practice'}],
     '/personal': ['/personal/einstellungen', {'Zeiterfassung': 'zeit', 'Zeitmodelle': 'zeitmodelle', 'Urlaub': 'urlaub', 'Dienstplan': 'dienstplan', 'Fortbildungen und Nachweise': 'arten', 'Checklisten': 'checklisten', 'Erinnerungen': 'erinnerungen', 'Tarif': 'tarif'}],
@@ -2914,24 +3044,15 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     '/sono': ['/sono/einstellungen', {'Geräte': 'geraete', 'Bilder': 'bilder', 'Befund-PDF': 'pdf'}],
     '/tasks': ['/tasks/listen', {'Zeitfenster': 'zeitfenster', 'Arbeitsplätze': 'arbeitsplaetze', 'Benachrichtigung': 'benachrichtigung'}]
   };
-  var NICHT = 'a, button, summary, textarea, select, script, style, svg, label, [contenteditable], [data-hochladen], .tour-blase';
+  var NICHT = 'a, button, summary, textarea, select, script, style, svg, label, [contenteditable], [data-hochladen], [data-ohne-wege], .tour-blase';
   function escape(t) { return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
   function auswahl(namen) { return namen.sort(function (a, b) { return b.length - a.length; }).map(escape).join('|'); }
   var modul = null, muster = null;
   function vorbereiten() {
-    if (muster) return;
+    if (muster !== null) return;
     Object.keys(MODUL).forEach(function (p) { if (location.pathname === p || location.pathname.indexOf(p + '/') === 0) modul = MODUL[p]; });
-    if (modul && !document.querySelector('main a[href="' + modul[0] + '"], main a[href^="' + modul[0] + '?"]')) modul = null;
-    var teile = ['(Praxis) → (' + auswahl(Object.keys(BASIS.Praxis)) + ')', '(Einrichtung) → (' + auswahl(Object.keys(BASIS.Einrichtung)) + ')'];
-    if (modul) teile.push('(Einstellungen) → (' + auswahl(Object.keys(modul[1])) + ')');
-    muster = new RegExp('(?:' + teile.join('|') + ')(?![\\wäöüß-])(?: → „?[A-ZÄÖÜ][\\wäöüÄÖÜß-]*(?: (?:und|je|welcher) [A-ZÄÖÜ][\\wäöüß]*)?\\??“?)?', 'g');
-  }
-  function adresse(gruppe, name, umfeld) {
-    if (gruppe === 'Einstellungen') return modul[0] + '#' + modul[1][name];
-    var ziel = BASIS[gruppe][name];
-    if (!document.querySelector('aside.side a[href="' + ziel + '"]')) return '';
-    (GENAU[ziel] || []).some(function (g) { if (!g[0].test(umfeld)) return false; ziel += g[1]; return true; });
-    return ziel;
+    if (modul && !document.querySelector('main a[href="' + modul[0] + '"], main a[href^="' + modul[0] + '?"]')) modul = null;   // ohne Recht kein Link
+    muster = modul ? new RegExp('Einstellungen → (' + auswahl(Object.keys(modul[1])) + ')(?![\\wäöüß-])', 'g') : false;
   }
   function umsetzen(knoten, ziel) {
     var text = knoten.nodeValue;
@@ -2941,10 +3062,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     muster.lastIndex = 0;
     var m, ab = 0, dok = knoten.ownerDocument, neu = dok.createDocumentFragment(), etwas = false;
     while ((m = muster.exec(text))) {
-      var gruppe = m[1] || m[3] || m[5], name = m[2] || m[4] || m[6];
-      var satzAb = Math.max(text.lastIndexOf('. ', m.index), 0), satzBis = text.indexOf('. ', m.index + m[0].length);
-      var href = adresse(gruppe, name, m[0].indexOf(' → ', gruppe.length + 3) > 0 ? m[0] : text.slice(satzAb, satzBis < 0 ? undefined : satzBis));
-      if (!href) continue;
+      var href = modul[0] + '#' + modul[1][m[1]];
       var a = dok.createElement('a');
       a.href = href; a.textContent = m[0]; a.className = 'weg-link';
       if (ziel) a.target = ziel;
@@ -2957,6 +3075,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   }
   function lauf(wurzel, ziel) {
     vorbereiten();
+    if (!muster) return;
     if (wurzel.nodeType === 3) { umsetzen(wurzel, ziel); return; }
     if (wurzel.nodeType !== 1 || wurzel.textContent.indexOf(' → ') < 0) return;
     var w = wurzel.ownerDocument.createTreeWalker(wurzel, 4), alle = [], n;
@@ -2979,4 +3098,24 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     var a = l.querySelector('[aria-current], [aria-selected="true"], .primary, .on');
     if (a && l.scrollWidth > l.clientWidth) l.scrollLeft = Math.max(0, a.offsetLeft - l.offsetLeft - (l.clientWidth - a.offsetWidth) / 2);
   });
+})();
+
+/* Fester Eintrag aus dem Verzeichnis (Vertretungspraxis, Lieferant): select[data-fest-wahl="name telefon …"] füllt die Felder des Formulars und sperrt sie. */
+(() => {
+  const anwenden = (wahl, laden) => {
+    const form = wahl.form;
+    let f = null;
+    try { f = JSON.parse(wahl.selectedOptions[0]?.dataset.fest || 'null'); } catch { f = null; }
+    for (const name of wahl.dataset.festWahl.split(' ')) {
+      const feld = form.elements[name];
+      if (!feld) continue;
+      if (f) feld.value = f[name] || '';
+      else if (!laden && feld.readOnly) feld.value = '';
+      feld.readOnly = !!f;
+      feld.classList.toggle('aus-verzeichnis', !!f);
+    }
+    const hinweis = form.querySelector('[data-fest-hinweis]');
+    if (hinweis) hinweis.hidden = !f;
+  };
+  document.querySelectorAll('select[data-fest-wahl]').forEach((w) => { anwenden(w, true); w.addEventListener('change', () => anwenden(w, false)); });
 })();

@@ -367,6 +367,7 @@ check(str_contains(aufruf($dir, '/telefon/vorgaenge/anzahl', 'sprachmenue'), '#C
 $hin = json_decode((string)strstr(aufruf($dir, '/telefon/hinweise', 'vorgaenge'), "\n#CODE", true), true);
 check(($hin['hinweise'][0] ?? []) === ['titel' => '1 neues Anliegen', 'text' => 'Vom Anrufbeantworter oder von der Homepage', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => 1, 'ton' => true, 'link' => '/telefon/'] && !str_contains(json_encode($hin), 'Mustermann'), 'Hinweis „neues Anliegen“: ' . json_encode($hin));
 check(json_decode((string)strstr(aufruf($dir, '/telefon/hinweise', 'sprachmenue'), "\n#CODE", true), true) === ['hinweise' => []], 'ohne das Recht „vorgaenge“ keine Hinweise');
+check(!str_contains(aufruf($dir, '/telefon/hinweise', 'vorgaenge'), '"laeuft"'), 'Zustand der Anlage nur für die Startseite (?team=1)');
 check(str_contains(aufruf($dir, '/telefon/hinweise', 'vorgaenge', 'benutzer', ['x' => '1']), '#CODE=405'), 'Hinweise nur lesend');
 $o = aufruf($dir, '/telefon/vorgaenge?bereich=neu', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-uebernehmen', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001']);
 check(str_contains($o, 'Übernommen') && str_contains($o, 'In Arbeit<span class="n">1</span>'), 'Übernommen');
@@ -628,6 +629,9 @@ check(str_contains($o, 'tf-arbeit tf-zwei"') && preg_match('/[?&]id=([0-9]{8}_[0
 $o = aufruf($dir, '/telefon/?bereich=bearbeitung&id=' . (($mm[1] ?? '') ?: $mm[2]), 'vorgaenge,patienten', 'benutzer', [], 0, $personen);
 check(str_contains($o, 'tf-arbeit tf-zwei offen"') && str_contains($o, 'Zurück zur Liste'), 'Anliegen mit „Zurück zur Liste“');
 // Gemerkte Zuordnung der linken Spalte: nur Prüfwert und Kennung, nie Namen
+// (kurz nach einer Änderung am Verzeichnis merkt sich das Modul nichts; ohne die ältere Zeit hinge der Test am Tempo des Rechners)
+foreach (glob("$dir/patienten/*.sqlite") ?: [] as $f) touch($f, time() - 10);
+aufruf($dir, '/telefon/?bereich=bearbeitung', 'vorgaenge,patienten', 'benutzer', [], 0, $personen);
 $z = (string)@file_get_contents("$dir/daten/zuordnung-zwischen.json");
 check($z !== '' && !str_contains($z, 'Mustermann') && !str_contains($z, '4711') && (fileperms("$dir/daten/zuordnung-zwischen.json") & 0777) === 0600, 'Zuordnung ohne Namen gemerkt');
 // Zugang zu T2med nur in der Basis: kein eigener Schalter mehr, dafür der Weg dorthin

@@ -706,9 +706,11 @@ Dokumente::setzen($kb, ['vidiert_notiz' => '', 'p_geb' => '1999-09-09']);
 check(Akte::nachVidieren($k, $kb) === false, 'passt der Patient nicht zum Text, bleibt es bei der Anmeldung');
 Dokumente::setzen($kb, ['p_geb' => '1970-04-01']);
 Dokumente::aufgabeNeu($kb, 'Rückruf', '', '', $anna, $personen);
-check(Akte::nachVidieren($k, $kb) === false, 'mit offener Aufgabe bleibt es bei der Anmeldung');
-Speicher::pdo()->prepare('DELETE FROM aufgaben WHERE dokument = ?')->execute([$kb]);
 file_put_contents("$dir/zugang/dokumente.json", json_encode(['token' => 'tok-erfunden', 'bis' => time() + 3600, 'lanr' => '123456789', 'bsnr' => '987654321']));
+// Entscheidung vom 21.12.2026: eine offene Aufgabe hält die Ablage nicht auf, das Dokument bleibt damit aber offen sichtbar
+check(Akte::nachVidieren($k, $kb) === true && Dokumente::eins($kb)['status'] === 'vidiert' && (int)Dokumente::eins($kb)['abgelegt'] > 0 && Dokumente::aufgabeOffen($kb), 'mit offener Aufgabe: in der Akte und weiter offen');
+Speicher::pdo()->prepare('DELETE FROM aufgaben WHERE dokument = ?')->execute([$kb]);
+Dokumente::setzen($kb, ['abgelegt' => 0, 'abgelegt_von' => '', 'dok_ok' => 0, 'eintrag_ok' => 0]);
 check(Akte::nachVidieren($k, $kb) === true && Dokumente::eins($kb)['status'] === 'erledigt' && (int)Dokumente::eins($kb)['abgelegt'] > 0 && Dokumente::eins($kb)['abgelegt_von'] === 'Von selbst nach dem Vidieren', 'eindeutig: von selbst in der Akte');
 Speicher::setzen('auto_ablage', '');
 // --- Medikation nach Art, Aufgabe aus „Zu tun“ ---

@@ -75,6 +75,29 @@
     wann.addEventListener('change', pruefen);
     pruefen();
   }
+  // Texte auf der Homepage: „Auf Standard zurücksetzen“ nur an geänderten Feldern, Hinweis bei geänderter Einwilligung
+  document.querySelectorAll('[data-hp-texte]').forEach(form => {
+    const pruefen = () => {
+      form.querySelectorAll('[data-hp-standard]').forEach(b => { const f = document.getElementById(b.dataset.hpStandard); b.hidden = f.value.trim() === f.dataset.standard; });
+      form.querySelectorAll('[data-hp-recht]').forEach(p => { const f = document.getElementById(p.dataset.hpRecht); p.hidden = f.value.trim() === f.dataset.standard; });
+    };
+    form.addEventListener('input', pruefen);
+    form.addEventListener('click', e => {
+      const b = e.target.closest('[data-hp-standard]');
+      if (!b) return;
+      const f = document.getElementById(b.dataset.hpStandard);
+      f.value = f.dataset.standard;
+      f.focus();
+      f.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+    pruefen();
+    window.addEventListener('pageshow', pruefen);
+  });
+  // Verweis auf einen Teil (#texte-…): Ausklappzeile öffnen
+  const teilOeffnen = () => { const d = /^#texte-[a-z]+$/.test(location.hash) && document.getElementById(location.hash.slice(1)); if (!d) return; d.open = true; const m = d.querySelector('p.notice, p.error'); if (m) m.scrollIntoView({block: 'center'}); else d.scrollIntoView({block: 'start'}); };
+  window.addEventListener('load', teilOeffnen);
+  window.addEventListener('hashchange', () => setTimeout(teilOeffnen, 0));
+
   document.querySelectorAll('[data-kopieren]').forEach(b => b.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(b.dataset.kopieren); b.textContent = 'Kopiert ✓'; } catch (e) { b.textContent = 'Bitte von Hand markieren'; }
   }));

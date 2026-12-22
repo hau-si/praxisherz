@@ -238,12 +238,15 @@ final class Mappe {
         return count($zeilen);
     }
 
+    /** Gemerkte Angaben bleiben mindestens so lange wie der Verlauf. */
+    public static function angabenTage(): int { $e = Scores::einstellungen(); return max($e['verlauf_tage'], $e['angaben_tage']); }
+
     /** Löschfristen: Verlauf und gemerkte Angaben nach der eingestellten Zeit. */
     public static function aufraeumen(?int $jetzt = null): void {
         $jetzt ??= time();
         $e = Scores::einstellungen();
         $pdo = Speicher::pdo();
         $pdo->prepare('DELETE FROM score_ergebnisse WHERE zeit < ?')->execute([$jetzt - $e['verlauf_tage'] * 86400]);
-        $pdo->prepare('DELETE FROM score_angaben WHERE geaendert < ?')->execute([$jetzt - max($e['verlauf_tage'], $e['angaben_tage']) * 86400]);
+        $pdo->prepare('DELETE FROM score_angaben WHERE geaendert < ?')->execute([$jetzt - self::angabenTage() * 86400]);
     }
 }

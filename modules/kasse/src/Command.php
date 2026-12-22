@@ -27,6 +27,7 @@ final class Command {
             if (!$pipe && fwrite($ein, $input) !== strlen($input)) throw new Problem('Die Eingabe für das Hilfsprogramm ließ sich nicht schreiben.', 500);
             rewind($ein);
 
+            putenv('OMP_THREAD_LIMIT=1');   // Texterkennung mit einem Faden: mehrere bremsen sich auf einem ausgelasteten Server gegenseitig aus
             $prozess = proc_open($arguments, [$pipe ? ['pipe', 'r'] : $ein, $aus, $fehler], $rohre);
             if (!is_resource($prozess)) throw new Problem('Das Hilfsprogramm ließ sich nicht starten.', 500);
             if ($pipe) {

@@ -9,7 +9,7 @@ namespace PraxisherzDokumente;
 final class MailAnsicht extends Ansicht {
     public const MELDUNGEN = ['mail-ordner' => 'Ordner gespeichert.', 'mail-ordner-weg' => 'Ordner gelöscht. Seine E-Mails liegen wieder im Eingang.', 'mail-verschoben' => 'Verschoben.',
         'mail-sortiert' => 'Die Vorschläge der KI sind übernommen.', 'mail-vorschlag-weg' => 'Der Vorschlag ist verworfen. Die E-Mail bleibt im Eingang.', 'mail-beantwortet' => 'Die Antwort ist auf dem Weg.',
-        'mail-ki' => 'Die KI hat die E-Mail eingeordnet.', 'mail-einst' => 'Gespeichert.', 'mail-export' => 'In den Rechnungsausgang gelegt.', 'mail-anhang' => 'Der Anhang liegt im Posteingang und wird dort aufbereitet.',
+        'mail-ki' => 'Die KI hat die E-Mail eingeordnet.', 'mail-ki-spaeter' => 'Die KI ist noch nicht so weit. Das Ergebnis kommt von selbst nach.', 'mail-einst' => 'Gespeichert.', 'mail-export' => 'In den Rechnungsausgang gelegt.', 'mail-anhang' => 'Der Anhang liegt im Posteingang und wird dort aufbereitet.',
         'mail-regel' => 'Regel gespeichert. Sie gilt für E-Mails, die ab jetzt eingehen.', 'mail-regel-weg' => 'Regel gelöscht.', 'mail-zurueck' => 'Das Verschieben ist zurückgenommen.'];
     private const FEST = ['eingang' => 'eingang', 'rechnungen' => 'rechnung', 'werbung' => 'ansage', 'spam' => 'schutz'];
 
@@ -121,7 +121,8 @@ final class MailAnsicht extends Ansicht {
         $vor = $aktiv ? Mailarchiv::ordnerEins($m['vorschlag']) : null;
         if ($vor && $mfa) $o .= '<div class="dk-ki"><p><strong>' . self::ico('stern') . 'Vorschlag der KI:</strong> Ordner „' . dk_h((string)$vor['name']) . '“</p>'
             . self::form('mail-vorschlag', $id, '<button class="button secondary">Übernehmen</button>', 'inline') . self::form('mail-vorschlag-weg', $id, '<button class="dk-link">Nein, hier lassen</button>', 'inline') . '</div>';
-        if ($mfa && $aktiv && $d['ki_stand'] !== 'ok' && Ki::an($k)) $o .= self::form('mail-ki', $id, '<button class="button secondary mit-icon" data-wartet="KI liest …" title="Art, Schlagworte, Dringlichkeit, Zusammenfassung und Antwortvorschläge von der KI holen">' . self::ico('stern') . 'Von der KI einordnen lassen</button>'
+        if ($aktiv && $d['ki_stand'] === 'wartet' && Ki::an($k)) $o .= self::kiFolgt();
+        elseif ($mfa && $aktiv && $d['ki_stand'] !== 'ok' && Ki::an($k)) $o .= self::form('mail-ki', $id, '<button class="button secondary mit-icon" data-wartet="KI liest …" title="Art, Schlagworte, Dringlichkeit, Zusammenfassung und Antwortvorschläge von der KI holen">' . self::ico('stern') . 'Von der KI einordnen lassen</button>'
             . ($d['ki_fehler'] !== '' ? '<span class="dk-klein"> Letzter Versuch: ' . dk_h((string)$d['ki_fehler']) . '</span>' : ''), 'dk-mki');
 
         $o .= '<div class="dk-innen"><div class="dk-mailinhalt">';

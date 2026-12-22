@@ -68,7 +68,7 @@ if command -v node >/dev/null; then
 fi
 
 step 'PHP: Basis (tests/php)'
-for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/erste_einrichtung.php tests/php/firewall.php tests/php/updates.php tests/php/lizenz.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php tests/php/bereiche.php tests/php/zeiten.php tests/php/aushang.php tests/php/karten.php tests/php/routen_rollen.php tests/php/fhir.php tests/php/uebergabe.php tests/php/modul_datei.php tests/php/gdt.php tests/php/rueckweg.php tests/php/patienten.php tests/php/ziele.php; do echo "-- $t"; php "$t"; done
+for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/erste_einrichtung.php tests/php/firewall.php tests/php/updates.php tests/php/lizenz.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php tests/php/bereiche.php tests/php/zeiten.php tests/php/aushang.php tests/php/karten.php tests/php/routen_rollen.php tests/php/fhir.php tests/php/uebergabe.php tests/php/modul_datei.php tests/php/gdt.php tests/php/rueckweg.php tests/php/patienten.php tests/php/ziele.php tests/php/ki_schlange.php tests/php/uebersichten.php; do echo "-- $t"; php "$t"; done
 
 step 'Lizenzserver (lizenzserver/tests)'
 php lizenzserver/tests/lizenzserver.php
@@ -172,7 +172,7 @@ php modules/homepage/tests/oeffnung.php
 if command -v node >/dev/null; then php modules/homepage/tests/anfrage.php; node --check modules/homepage/wordpress/praxisherz-hinweise/anfrage.js; else echo 'node fehlt – Test der Online-Anfrage übersprungen.'; fi
 php modules/homepage/tests/aktualisierung.php
 if command -v node >/dev/null; then PRAXISHERZ_MLKEM_REIN=1 php modules/homepage/tests/anfrage.php; fi
-if command -v node >/dev/null; then php modules/homepage/tests/bewerbung.php; else echo 'node fehlt – Test der Bewerbungen übersprungen.'; fi
+if command -v node >/dev/null; then php modules/homepage/tests/bewerbung.php; php modules/homepage/tests/texte.php; else echo 'node fehlt – Test der Bewerbungen übersprungen.'; fi
 php -l modules/homepage/wordpress/praxisherz-hinweise/praxisherz-hinweise.php >/dev/null
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/homepage/module.toml | head -1)" modules/homepage/VERSION || { echo 'modules/homepage/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/homepage/bin/*; do sh -n "$h"; done
@@ -182,13 +182,15 @@ step 'Modul Dokumente (modules/dokumente/tests)'
 php modules/dokumente/tests/dokumente.php
 php modules/dokumente/tests/seiten.php
 php modules/dokumente/tests/fax.php
+php modules/dokumente/tests/antwort.php
 php modules/dokumente/tests/mailarchiv.php
+php modules/dokumente/tests/kischlange.php
 php modules/dokumente/tests/patientenpost.php
 php modules/dokumente/tests/post.php
 php modules/dokumente/tests/spamordner.php
 python3 -B -W ignore::ResourceWarning modules/dokumente/tests/test_postabruf.py
 for f in modules/dokumente/src/*.php modules/dokumente/lib/*.php modules/dokumente/public/index.php; do php -l "$f" >/dev/null; done
-if command -v node >/dev/null; then node --check modules/dokumente/public/assets/dokumente.js; fi
+if command -v node >/dev/null; then for f in dokumente antwort; do node --check modules/dokumente/public/assets/$f.js; done; fi
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/dokumente/module.toml | head -1)" modules/dokumente/VERSION || { echo 'modules/dokumente/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/dokumente/bin/* modules/dokumente/printer/*; do sh -n "$h"; done
 
@@ -208,7 +210,7 @@ for h in core/client/install-linux.sh core/client/install-macos.command; do bash
 
 step 'Browser: Kassieren, Anliegen erledigen, Fragebogen schicken'
 # Echter Browser (Chromium über Playwright für Python) gegen die Vorschau mit erfundenen Daten; ohne Playwright oder Browser übersprungen.
-if python3 -c 'import playwright' 2>/dev/null; then python3 -B -m unittest tests/browser/test_ablaeufe.py tests/browser/test_ziehen.py; else echo 'Playwright nicht installiert – Browser-Tests übersprungen.'; fi
+if python3 -c 'import playwright' 2>/dev/null; then python3 -B -m unittest tests/browser/test_ablaeufe.py tests/browser/test_ziehen.py tests/browser/test_dienstplan.py; else echo 'Playwright nicht installiert – Browser-Tests übersprungen.'; fi
 
 step 'Browser: Eingaben bleiben nach einer Fehlermeldung'
 python3 -B -m unittest tests/browser/test_eingaben.py

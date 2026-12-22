@@ -180,7 +180,7 @@ final class FaxAnsicht {
         if (in_array($status, ['gesendet', 'fehler', 'abgebrochen'], true)) {
             $da = is_file(Faxen::pfad($f));
             $knoepfe = '';
-            if ($da) $knoepfe .= Ansicht::form('fax-erneut', $id, '<button class="button ' . ($status === 'gesendet' ? 'secondary' : 'primary') . ' mit-icon"' . (Faxen::bereit() ? '' : ' disabled') . ($status === 'gesendet' ? ' data-frage="Noch einmal senden?"' : '') . '>' . Ansicht::ico('senden') . 'Erneut senden</button>');
+            if ($da && !Faxen::akteOffen($f)) $knoepfe .= Ansicht::form('fax-erneut', $id, '<button class="button ' . ($status === 'gesendet' ? 'secondary' : 'primary') . ' mit-icon"' . (Faxen::bereit() ? '' : ' disabled') . ($status === 'gesendet' ? ' data-frage="Noch einmal senden?"' : '') . '>' . Ansicht::ico('senden') . 'Erneut senden</button>');
             if ($da && $status !== 'gesendet') $knoepfe .= Ansicht::form('fax-entwurf-zurueck', $id, '<button class="button secondary mit-icon" title="Zurück zu den Entwürfen, um die Nummer zu ändern">' . Ansicht::ico('bearbeiten') . 'Empfänger ändern</button>');
             $n = count(Faxen::versuche($f));
             if ($status === 'gesendet') $kasten = '<div class="dk-vidiert"><strong>' . Ansicht::ico('haken') . 'Gesendet</strong><p class="dk-klein">' . dk_h(Ansicht::zeit((int)$f['fertig'])) . ((int)$f['gesendet_seiten'] > 0 ? ' · ' . (int)$f['gesendet_seiten'] . ((int)$f['gesendet_seiten'] === 1 ? ' Seite' : ' Seiten') . ' übertragen' : '') . '</p></div>';
@@ -188,8 +188,9 @@ final class FaxAnsicht {
             else $kasten = '<div class="dk-vorlage"><strong>Abgebrochen</strong><p class="dk-klein">' . dk_h(Ansicht::zeit((int)$f['fertig'])) . '</p><div class="dk-knopfzeile">' . $knoepfe . '</div></div>';
             $o = str_replace('<!--stand-->', $kasten, $o) . '<div class="dk-reihe dk-ohnestrich">' . ($status === 'gesendet' ? $knoepfe : '');
             if (is_file(Faxen::berichtPfad($f))) $o .= '<a class="button secondary mit-icon" href="' . dk_h(Ansicht::u('/ausgang/bericht/' . $id)) . '">' . Ansicht::ico('pdf') . ($status === 'gesendet' ? 'Sendebericht' : 'Fehlerbericht') . '</a>';
-            $o .= Ansicht::form('fax-loeschen', $id, '<button class="ib rot" title="Fax löschen" aria-label="Fax löschen" data-loeschen="Fax und Bericht löschen?">' . Ansicht::ico('loeschen') . '</button>') . '</div>'
-                . '<details class="card dk-karte dk-fold"><summary><h3>Technische Einzelheiten</h3><span class="dk-foldinfo">' . $n . ($n === 1 ? ' Versuch' : ' Versuche') . '</span></summary>' . (self::versuche($f) ?: '<p class="muted">Kein Versuch aufgezeichnet.</p>')
+            if (Faxen::akteOffen($f)) $o .= '<a class="button secondary mit-icon" href="' . dk_h(Ansicht::u('/', ['id' => (int)$f['dokument']])) . '" title="Die angekommene Antwort gehört noch in die Akte. Erst danach lässt sich das Fax löschen.">' . Ansicht::ico('ordner') . 'Zum Dokument (noch nicht in der Akte)</a></div>';
+            else $o .= Ansicht::form('fax-loeschen', $id, '<button class="ib rot" title="Fax löschen" aria-label="Fax löschen" data-loeschen="Fax und Bericht löschen?">' . Ansicht::ico('loeschen') . '</button>') . '</div>';
+            $o .= '<details class="card dk-karte dk-fold"><summary><h3>Technische Einzelheiten</h3><span class="dk-foldinfo">' . $n . ($n === 1 ? ' Versuch' : ' Versuche') . '</span></summary>' . (self::versuche($f) ?: '<p class="muted">Kein Versuch aufgezeichnet.</p>')
                 . ($status === 'fehler' && $f['fehlertext'] !== '' ? '<p class="dk-klein">Meldung der Gegenstelle: ' . dk_h((string)$f['fehlertext']) . '</p>' : '') . '</details>';
         }
         return str_replace('<!--stand-->', '', $o) . self::verlaufKarte($f) . '</aside>';

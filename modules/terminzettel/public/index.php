@@ -31,15 +31,15 @@ try {
     // Schreibende Anfragen nur von Seiten dieses Servers (wie in den übrigen Modulen; ohne Kopf Sec-Fetch-Site = Programm oder älterer Browser).
     if (!in_array((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'), ['GET', 'HEAD'], true) && !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true)) { http_response_code(403); echo 'Nicht erlaubt.'; exit; }
     if (!$k->recht('layout')) $k->verweigern();
+    Seite::syncBasis($k);   // auch bei der Hinweis-Abfrage: geänderte Praxisdaten und Logo wirken, ohne dass jemand die Seite öffnet
     if ($rel === '/hinweise') {
-        // Für Seitenleiste und „Mein Überblick“ der Basis: nur, ob der letzte Druck gescheitert ist (keine Patientendaten).
+        // Für Seitenleiste und Morgenübersicht der Basis: nur, ob der letzte Druck gescheitert ist (keine Patientendaten).
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
         echo json_encode(['hinweise' => Seite::hinweise((string)($_SERVER['PRAXISHERZ_PFAD'] ?? '/terminzettel'))], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
-    Seite::syncBasis($k);
     header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     $method = (string)($_SERVER['REQUEST_METHOD'] ?? 'GET');
     $meldung = $fehler = null;
@@ -47,7 +47,7 @@ try {
         if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) tz_json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         try {
             $in = json_decode((string)file_get_contents('php://input', false, null, 0, 20000), true);
-            $values = Seite::pruefen(is_array($in['values'] ?? null) ? $in['values'] : []);
+            $values = Seite::mitPraxis(Seite::pruefen(is_array($in['values'] ?? null) ? $in['values'] : []), $k->praxis());
             $r = Seite::beispiel(Seite::overlay($values));
             tz_json(['image' => 'data:image/png;base64,' . base64_encode($r['data']), 'notes' => $r['notes']]);
         } catch (InvalidArgumentException | RuntimeException $e) {
@@ -72,11 +72,12 @@ try {
         try {
             $aktion = (string)($_POST['aktion'] ?? '');
             if ($aktion === 'speichern') {
-                Seite::speichern(Seite::pruefen($_POST));
+                Seite::speichern(Seite::mitPraxis(Seite::pruefen($_POST), $k->praxis()));
                 $meldung = 'Gespeichert.';
             } elseif ($aktion === 'logo-entfernen') {
                 Seite::logoEntfernen();
-                $meldung = 'Logo entfernt.';
+                Seite::syncBasis($k);
+                $meldung = Seite::logoAusPraxis() ? 'Eigenes Logo entfernt. Gedruckt wird das Logo aus den Praxisdaten.' : 'Logo entfernt.';
             } elseif ($aktion === 'testdruck') {
                 Seite::testdruck($k, Seite::werte($k->praxis()));
                 $meldung = 'Beispiel-Terminzettel an den Bondrucker übergeben (gespeichertes Layout).';

@@ -179,7 +179,7 @@ class Modul(Fehler):
 
     def test_core_api(self):
         self.invalid(replace('core_api = "1"', 'core_api = 1'), 'module.core_api', 'ungültig')
-        self.invalid(replace('core_api = "1"', 'core_api = "17"'), 'module.core_api', 'nicht unterstützt')
+        self.invalid(replace('core_api = "1"', 'core_api = "99"'), 'module.core_api', 'nicht unterstützt')
         self.invalid(replace('core_api = "1"\n', ''), 'module', '„core_api“ fehlt')
 
 

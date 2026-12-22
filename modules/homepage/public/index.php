@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzHomepage\{Anfragen, Bewerbungen, Bewertung, Google, Oeffnung, Ansicht, Homepage, Mitteilungen, Zeiten};
+use PraxisherzHomepage\{Anfragen, Bewerbungen, Bewertung, Google, Oeffnung, Ansicht, Homepage, Speicher, Mitteilungen, Texte, Zeiten};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -42,6 +42,7 @@ try {
     Ansicht::$r = $r;
     Ansicht::$csrf = $k->csrf();
     Ansicht::$praxisName = $k->praxis()['name'];
+    if (method_exists($k, 'internet')) { Ansicht::$internet = $k->internet(); Anfragen::praxisMerken(Ansicht::$internet); }   // ältere Basis: nur eigene Adressen
     Bewerbungen::praxisMerken($k->praxis());   // für die Angaben der Jobsuche (der Hintergrunddienst kennt die Praxis nicht)
     Ansicht::$zeiten = Zeiten::hinweise($k);
     Ansicht::$zeitenDa = Zeiten::paket($k) !== null;
@@ -53,7 +54,7 @@ try {
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
 
     if ($rel === '/hinweise') {
-        // Für Seitenleiste und „Mein Überblick“ der Basis: Stand der Übertragung an die Homepage (keine Inhalte).
+        // Für Seitenleiste und Morgenübersicht der Basis: Stand der Übertragung an die Homepage (keine Inhalte).
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
@@ -158,15 +159,26 @@ try {
                     // Online-Anfrage (Rezept, Überweisung, Sonstiges): Einstellungen speichern und mit dem Schlüssel an die Homepage übertragen.
                     $darf($r['admin']);
                     Anfragen::speichern($k, !empty($_POST['aktiv']), !empty($_POST['knopf']), is_array($_POST['arten'] ?? null) ? $_POST['arten'] : [],
-                        is_string($_POST['termin'] ?? null) ? $_POST['termin'] : '');
+                        is_string($_POST['termin'] ?? null) ? $_POST['termin'] : '', !empty($_POST['kachel']));
                     $s = Homepage::eingerichtet() ? Homepage::uebertragen($k) : ['ok' => true];
                     hp_weiter($base . '/einrichtung', $s['ok'] ? 'anfrage' : '', $s['ok'] ? '' : $s['meldung'], '#anfrage');
                 case 'bewertung':
                     // Knopf „Praxis bewerten“: führt auf die anonyme Bewertung des Moduls Fragebogen.
                     $darf($r['admin']);
-                    Bewertung::speichern(!empty($_POST['aktiv']), !empty($_POST['knopf']), (string)($_POST['text'] ?? ''));
+                    Bewertung::speichern(!empty($_POST['aktiv']), !empty($_POST['knopf']), is_string($_POST['text'] ?? null) ? $_POST['text'] : null);
                     $s = Homepage::eingerichtet() ? Homepage::uebertragen($k) : ['ok' => true];
                     hp_weiter($base . '/einrichtung', $s['ok'] ? 'bewertung' : '', $s['ok'] ? '' : $s['meldung'], '#bewertung');
+                case 'texte':
+                    // Texte und Anzeige auf der Homepage (Einstellungen → Texte): je Teil ein Formular.
+                    $darf($r['admin']);
+                    $teil = is_string($_POST['id'] ?? null) ? $_POST['id'] : '';
+                    $recht = Texte::speichern($teil, $_POST);
+                    $s = ['ok' => true];
+                    if (Homepage::eingerichtet()) {
+                        Speicher::setzen('ausstehend', '1');
+                        $s = Homepage::uebertragen($k);
+                    }
+                    hp_weiter($base . '/einrichtung', $s['ok'] ? ($recht ? 'texte-recht' : 'texte') : '', $s['ok'] ? '' : 'Gespeichert, aber nicht übertragen: ' . $s['meldung'], '#texte-' . $teil);
                 case 'google':
                     // Beiträge im Google-Unternehmensprofil (Entwurf C): Regel speichern und gleich ablegen.
                     $darf($r['admin']);
@@ -182,7 +194,8 @@ try {
             }
         } catch (InvalidArgumentException $e) {
             $zurueck = ($rel === '/' && $id ? $base . '/?id=' . $id : $hier);
-            hp_weiter($zurueck, '', $e->getMessage(), $rel === '/' && $id ? '#m' . $id : '');
+            $anker = $aktion === 'texte' && is_string($_POST['id'] ?? null) && isset(Texte::TEILE[$_POST['id']]) ? '#texte-' . $_POST['id'] : '';
+            hp_weiter($zurueck, '', $e->getMessage(), $rel === '/' && $id ? '#m' . $id : $anker);
         }
     }
 

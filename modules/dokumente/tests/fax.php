@@ -78,7 +78,7 @@ $job = $f['job'];
 $j = json_decode((string)file_get_contents("$dir/austausch/queue/$job/job.json"), true);
 check(preg_match('/^JOB-\d{8}-\d{6}-[a-z0-9]{6}$/', $job) === 1 && $j['job_id'] === $job && $j['status'] === 'queued' && $j['recipient'] === ['name' => 'Labor Beispiel', 'number' => '49309876543']
     && $j['praxisherz']['benutzer'] === 'anna' && $j['source']['filename_original'] === "fax-$id.pdf", 'Auftrag: ' . json_encode($j));
-check(file_get_contents("$dir/austausch/queue/$job/doc.pdf") === $brief && !glob("$dir/austausch/staging/*"), 'Dokument übergeben, nichts bleibt im Aufbau');
+check(Verarbeitung::text("$dir/austausch/queue/$job/doc.pdf") === Verarbeitung::text(Faxen::pfad($f)) && !glob("$dir/austausch/staging/*"), 'Dokument übergeben, nichts bleibt im Aufbau');
 check((fileperms("$dir/austausch/queue/$job") & 0777) === 0770 && (fileperms("$dir/austausch/queue/$job/job.json") & 0777) === 0660, 'Rechte für die Telefonanlage');
 check(!str_contains((string)file_get_contents("$dir/austausch/queue/$job/job.json"), 'Mustermann'), 'kein Inhalt des Dokuments im Auftrag');
 check(count(Faxen::kontakte()) === 3 && Faxen::kontakte('Dr. Muster')[0]['nummer'] === '49401234567', 'neuer Empfänger steht im Telefonbuch, bekannter nicht doppelt');

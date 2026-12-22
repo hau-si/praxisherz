@@ -169,6 +169,7 @@ const ROUTEN = [
         ['GET', '/verwaltung/arbeitsplaetze/linux.zip', K_ADMIN, ['ok' => [200, 404, 500, 503]]]],
     '/verwaltung/arbeitsplaetze/<SETUP_DATEI>' => [['GET', '/verwaltung/arbeitsplaetze/' . SETUP, K_ADMIN, ['ok' => [200, 404, 500, 503]]]],
     '/verwaltung/drucker' => [['GET', '/verwaltung/drucker', K_ADMIN, ['ok' => [200, 503]]], ['POST', '/verwaltung/drucker', K_ADMIN, ['post' => ['aktion' => 'entfernen', 'name' => 'Empfang'], 'ausgelassen' => 'ändert Drucker']]],
+    '/verwaltung/uebersichten' => [['GET', '/verwaltung/uebersichten?ansicht=mails', K_ADMIN], ['POST', '/verwaltung/uebersichten', K_ADMIN, ['post' => ['aktion' => 'neu'], 'ok' => 303]]],
     '/verwaltung/einrichtung' => [['GET', '/verwaltung/einrichtung', K_ADMIN, ['ok' => [200, 503]]], ['POST', '/verwaltung/einrichtung', K_ADMIN, ['post' => ['erledigt' => 'ca'], 'ausgelassen' => 'hakt Einrichtungspunkte ab']]],
     '/verwaltung/sicherung' => [['GET', '/verwaltung/sicherung', K_ADMIN, ['ok' => [200, 503]]], ['POST', '/verwaltung/sicherung', K_ADMIN, ['post' => ['aktion' => 'jetzt'], 'ausgelassen' => 'startet eine Sicherung']]],
     '/verwaltung/sicherung/export' => [['GET', '/verwaltung/sicherung/export', K_ADMIN, ['ok' => [200, 404, 500, 503]]]],

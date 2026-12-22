@@ -349,4 +349,105 @@ check(count($gesendet) === 1 && $gesendet[0]['anweisung'] === Ki::ANTWORT_PROMPT
 foreach (['Erika', 'Musterfrau', 'erika@example.org', '1980'] as $geheim) check(!str_contains((string)json_encode($gesendet), $geheim), "E-Mail-Vorschläge: keine Personenfelder hinaus ($geheim)");
 check(count(Ki::antwortenLesen((string)json_encode(['antworten' => [str_repeat('a ', 400)]]))) === 1 && mb_strlen(Ki::antwortenLesen((string)json_encode(['antworten' => [str_repeat('a ', 400)]]))[0]) === \PraxisherzTelefon\Antworttexte::MAX_TEXT, 'SMS-Vorschläge bleiben kurz');
 
+// ---- Warteschlange (21.12.2026): KI-Rechner aus – Aufträge bleiben bei der Basis liegen und kommen später nach ----
+PraxisherzModul::$kiNachbau = null;
+@mkdir("$dir/ki", 0700);
+$neuesModul = fn() => $GLOBALS['tf_test_modul'] = new PraxisherzModul('telefon', $server, "$dir/verbindungen", "$dir/schluessel");
+$kiStand = fn(string $grund) => file_put_contents("$dir/ki/schlange.stand", json_encode(['zeit' => time(), 'anbieter' => ['a1b2c3d4' => ['grund' => $grund, 'ab' => 0], '0a0a0a0a' => ['grund' => $grund, 'ab' => 0]]]));
+$liegt = fn(): array => array_map(fn($f) => json_decode((string)file_get_contents($f), true)['art'], glob("$dir/ki/w-*.json") ?: []);
+$kiDienst = function (string $ton, string $text) use ($dir): void {          // der Dienst der Basis arbeitet alles ab
+    foreach (glob("$dir/ki/w-*.json") ?: [] as $f) {
+        $a = json_decode((string)file_get_contents($f), true);
+        file_put_contents(substr($f, 0, -5) . '.ergebnis', json_encode(['stand' => 'fertig', 'text' => $a['art'] === 'ton' ? $ton : (!empty($a['json']) ? json_encode(['antworten' => ['Bitte vereinbaren Sie einen Termin.']]) : $text)]));
+        foreach (['json', 'ton', 'vor'] as $e) @unlink(substr($f, 0, -4) . $e);
+    }
+};
+foreach (Vorgaenge::liste($k) as $x) Vorgaenge::verschieben((string)$x['id']);
+$anliegen = function (string $kennung, string $typ = 'rezept_ueberweisung') use ($py4, $pub, $dir): string {
+    $p = str_replace(['20261210_091700_000004', 'rezept_ueberweisung'], [$kennung, $typ], $py4);
+    exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $p, dirname(__DIR__) . '/kienzlefon', $pub, "$dir/daten/kienzlefon/vorgaenge"])) . ' 2>&1', $aus, $rc);
+    mkdir("$dir/daten/kienzlefon/spool/ready/$kennung/audio", 0700, true);
+    file_put_contents("$dir/daten/kienzlefon/spool/ready/$kennung/audio/anliegen.wav", "RIFF-$kennung");
+    return $kennung;
+};
+$k = $neuesModul();
+$kiStand('aus');
+Ki::speichern($k, ['zusammen' => 'a1b2c3d4', 'umwandeln' => '0a0a0a0a', 'antwort' => 'a1b2c3d4', 'ton' => 'anbieter', 'automatisch' => 'beides', 'datenschutz' => '1']);
+$roh = json_decode((string)file_get_contents("$dir/daten/ki.json"), true);
+$roh['auto_seit'] = $roh['antwort_seit'] = strtotime('2026-12-10T09:00:00+01:00');
+file_put_contents("$dir/daten/ki.json", json_encode($roh));
+[$w1, $w2, $w3] = [$anliegen('20261210_101000_000011', 'sonstiges'), $anliegen('20261210_101100_000012'), $anliegen('20261210_101200_000013')];
+check(Ki::automatisch($k) === [0, 0] && Ki::$wartend === 7 && Ki::ruht($k), 'nichts verloren, kein Fehlversuch: ' . Ki::$wartend);
+$da = $liegt();
+sort($da);
+check($da === ['text', 'ton', 'ton', 'ton'], 'Aufnahmen und Vorschläge liegen in der Schlange, Zusammenfassungen warten auf den Text: ' . json_encode($da));
+check(Ki::automatisch($k) === [0, 0] && count($liegt()) === 4 && !str_contains((string)file_get_contents("$dir/daten/ki-auto.json"), '_10'), 'nichts doppelt');
+$v = Vorgaenge::eins($k, $w1);
+check(Ki::folgt($k, 'kitext', $w1) === 'KI folgt, sobald der KI-Dienst wieder erreichbar ist.' && Ki::folgt($k, 'kisms', $w1) === 'KI folgt, sobald der KI-Rechner an ist.', 'Vermerk je Anbieter');
+$inhalt = (new ReflectionMethod(Ansicht::class, 'inhaltB'))->invoke(null, $v, false, fn(string $a, string $b, string $c): string => "[$a]");
+check(str_contains($inhalt, 'Text der Aufnahme: KI folgt, sobald der KI-Dienst wieder erreichbar ist.') && !str_contains($inhalt, '[vorgang-ki-text]'), 'ruhiger Vermerk statt Knopf');
+// Von Hand erledigt: der Auftrag wird zurückgezogen
+Vorgaenge::verschieben($w3);
+Ki::automatisch($k);
+check(count($liegt()) === 3 && Ki::$wartend === 5, 'Erledigtes braucht die KI nicht mehr');
+// Rechner wieder an: erst der Text, dann die Zusammenfassung mit diesem Text (die Aufnahme geht nur einmal hinaus)
+$kiDienst('Ich brauche einen Termin.', 'Patient bittet um einen Termin.');
+$kiStand('beschaeftigt');
+$k = $neuesModul();
+check(Ki::automatisch($k) === [3, 0] && $liegt() === ['text', 'text'] && !Ki::ruht($k), 'Text und Vorschläge da, Zusammenfassungen unterwegs: ' . json_encode($liegt()));
+check(str_contains((string)file_get_contents((glob("$dir/ki/w-*.json") ?: [''])[0]), 'Ich brauche einen Termin.'), 'Zusammenfassung aus dem KI-Text');
+$kiDienst('', 'Patient bittet um einen Termin.');
+check(Ki::automatisch($k) === [2, 0] && Ki::$wartend === 0 && (glob("$dir/ki/w-*") ?: []) === [], 'alles nachgeholt, nichts bleibt liegen');
+$v = Vorgaenge::eins($k, $w1);
+check(array_column($v['kommentare'], 'art') === ['kitext', 'kisms', 'ki'] || count($v['kommentare']) === 3, 'je Art ein Ergebnis');
+check(Ki::folgt($k, 'ki', $w1) === '' && Ki::automatisch($k) === [0, 0], 'fertig');
+// Knopf, während der Rechner aus ist und „Automatisch“ aus: der Dienst holt es trotzdem nach
+Ki::speichern($k, ['zusammen' => 'a1b2c3d4']);
+check(!is_file(Ki::autoMarke()), 'Dienst ruht');
+$w4 = $anliegen('20261210_101300_000014');
+$kiStand('aus');
+$k = $neuesModul();
+$start = microtime(true);
+check(Ki::zusammenfassen($k, $w4) === null && microtime(true) - $start < 3 && is_file(Ki::autoMarke()) && $liegt() === ['text'] && str_starts_with(Ki::folgt($k, 'ki', $w4), 'KI folgt'), 'Knopf: kommt nach, Dienst weiß Bescheid');
+check(Ki::automatisch($k) === [0, 0] && Ki::$wartend === 1, 'Wunsch wartet');
+$kiDienst('', '**DRINGEND:** Bitte heute zurückrufen.');
+check(Ki::automatisch($k) === [1, 0] && Vorgaenge::eins($k, $w4)['stand']['dringend'] === true && (glob("$dir/daten/ki-wunsch/*") ?: []) === [], 'Wunsch erfüllt, dringend erkannt');
+Ki::automatisch($k);
+check(!is_file(Ki::autoMarke()), 'danach ruht der Dienst wieder');
+// Knopf, während der Dienst schon läuft: Er kennt den neuen Wunsch noch nicht und darf ihn beim Aufräumen nicht wegwerfen
+if (function_exists('pcntl_fork')) {
+    $w6 = $anliegen('20261210_101600_000016');
+    Ki::speichern($k, ['zusammen' => 'a1b2c3d4', 'umwandeln' => '0a0a0a0a', 'automatisch' => 'text', 'datenschutz' => '1']);
+    $roh = json_decode((string)file_get_contents("$dir/daten/ki.json"), true);
+    $roh['auto_seit'] = time();                // $w6 ist älter: nur der Wunsch zählt
+    file_put_contents("$dir/daten/ki.json", json_encode($roh));
+    $pid = pcntl_fork();
+    if ($pid === 0) {
+        while (!is_file("$dir/los")) usleep(5000);
+        try { Ki::automatisch($neuesModul()); } catch (Throwable $x) { fwrite(STDERR, $x->getMessage() . "\n"); }
+        posix_kill(getmypid(), SIGKILL);       // ohne die Aufräumer dieses Tests
+    }
+    \PraxisherzTelefon\Anlage::gesperrt('kiwunsch', function () use ($dir, $k, $w6) {
+        touch("$dir/los");
+        usleep(1500000);                       // der Dienst hat die Wünsche gelesen und steht vor dem Aufräumen
+        check(Ki::zusammenfassen($k, $w6) === null, 'Knopf während des Laufs: kommt nach');
+    });
+    pcntl_waitpid($pid, $rc);
+    check(count($liegt()) === 1 && is_file("$dir/daten/ki-wunsch/ki.$w6"), 'der neue Wunsch übersteht das Aufräumen: ' . json_encode($liegt()));
+    check(Ki::automatisch($k) === [0, 0] && count($liegt()) === 1 && is_file("$dir/daten/ki-wunsch/ki.$w6"), 'und wartet weiter');
+    Vorgaenge::verschieben($w6);
+    Ki::automatisch($k);
+    check($liegt() === [] && !is_file("$dir/daten/ki-wunsch/ki.$w6"), 'erledigt: weg');
+}
+// Knopf und Dienst zugleich: nur ein Kommentar
+$n = count(Vorgaenge::eins($k, $w4)['kommentare']);
+Vorgaenge::kommentieren($k, $w4, 'zu spät', 'ki', 'KI', [], 0);
+check(count(Vorgaenge::eins($k, $w4)['kommentare']) === $n, 'kein zweiter gleicher Kommentar');
+// Ausschalten leert die Schlange
+$w5 = $anliegen('20261210_101400_000015');
+Ki::zusammenfassen($k, $w5);
+check($liegt() === ['text'], 'wartet');
+Ki::speichern($k, []);
+check($liegt() === [] && (glob("$dir/daten/ki-wunsch/*") ?: []) === [] && !is_file(Ki::autoMarke()), 'KI aus: nichts bleibt liegen');
+
 echo "Telefon KI und einfacher Ablauf: alles in Ordnung.\n";

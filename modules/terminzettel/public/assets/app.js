@@ -39,6 +39,12 @@
     }
     return out;
   };
+  // Kopf aus den Praxisdaten: Felder gesperrt und mit den Praxisdaten gefüllt; ohne Haken frei, ein vorher eingetippter eigener Text kommt zurück.
+  const praxis = form.elements.kopf_praxis;
+  if (praxis) praxis.addEventListener('change', () => form.querySelectorAll('[data-praxis]').forEach((f) => {
+    if (praxis.checked) { f.dataset.eigen = f.value; f.value = f.dataset.praxis; } else if (f.dataset.eigen !== undefined) f.value = f.dataset.eigen;
+    f.readOnly = praxis.checked;
+  }));
   const initial = JSON.stringify(Object.entries(values()));
   const refresh = () => {
     clearTimeout(timer);

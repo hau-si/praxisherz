@@ -60,6 +60,14 @@ Der Starter öffnet nach dem Aufruf `https://<server>/#launch=<64 Hexzeichen>&m=
 Die Basis gibt diesen Teil nach der Anmeldung an `<web.path>/#launch=…` weiter (core.js, über `sessionStorage` im selben Tab,
 falls erst angemeldet werden muss). Der Code verlässt den Browser dabei nicht.
 
+## Praxisdaten und Internetadressen
+
+`$k->praxis()` liefert Name und Anschrift, `$k->stammdaten()` Konto und Steuer, `$k->internet()` die Internetadressen aus Einrichtung → Praxisdaten → Internet:
+`['homepage', 'impressum', 'datenschutz', 'termin']` (`''` = nicht eingetragen; Methode fehlt bei älterer Basis). **Module führen diese Angaben nicht selbst:**
+Ein eigenes Feld heißt „abweichend“, ist leer vorbelegt und wird beim Speichern verworfen, wenn es der Basis gleicht. Hintergrunddienste haben keinen Kopf der Basis;
+sie merken sich den Stand beim Seitenaufruf (`Anfragen::praxisMerken`, `Postfach::praxisMerken`). Eigene Werte meldet das Modul in seiner Auskunft
+(`internet`, `docs/MODULE-TOML.md`), damit die Basis sie einmal übernimmt und Abweichungen zeigt. Das Praxislogo liefert die Verbindung `briefkopf`.
+
 ## Arbeitsplatz und „Akte öffnen“ (Praxisherz-Agent)
 
 Die Basis weiß, an welchem PC der Browser sitzt, wenn dort der Praxisherz-Agent läuft (gleiche Adresse oder unter Mein Konto gewählt).
@@ -318,7 +326,7 @@ Ein PHP-Modul kann eine Seite in den Rahmen von Praxisherz setzen (Seitenleiste,
 es entsteht also keine zusätzliche Anfrage. Die Sitzungs-Marke der Basis erhält das Modul nicht: Abmelden führt deshalb über „Mein Konto“.
 Schlanke Seiten (z. B. die in die Kasse-Startseite eingebettete Kassenansicht) bleiben ohne Rahmen.
 
-## Hinweise: „Mein Überblick“, Zähler in der Seitenleiste, Zahl im Tab-Titel
+## Hinweise: Morgenübersicht der Startseite, Zähler in der Seitenleiste, Zahl im Tab-Titel
 
 Mit `[web] hinweise = true` (core_api 2, Basis ab 0.22.0-beta.70) zeigt die Startseite der Basis, was in dem Modul für die angemeldete Person
 ansteht. Die Basis liest dafür keine Daten des Moduls: Die Startseite ruft im Browser `GET <path>/hinweise` auf (mit der Sitzung des
@@ -332,15 +340,38 @@ Benutzers, also über dieselbe Anmelde-Prüfung wie jede Modulseite) und zeichne
   `link` = Adresse **im eigenen Modul** (sonst führt die Zeile zur Startseite des Moduls). Höchstens 6 Zeilen je Modul.
 - `zahl` (ganze Zahl, ab Basis 0.22.0-beta.73): wie viele Dinge offen sind. Die Zahlen aller Hinweise mit `warn` oder `err` ergeben den Zähler neben dem
   Modul in der Seitenleiste (rot, sobald ein Hinweis `err` ist) und die Zahl im Titel des Browser-Tabs. Ohne `zahl` oder mit 0 erscheint der Hinweis
-  nur in der Karte.
+  nur auf der Startseite.
 - Die Abfrage läuft auf jeder Seite (Basis und Module im Rahmen), höchstens alle 45 Sekunden je Tab, im Modul selbst und auf der Startseite immer
   frisch, dazu jede Minute, solange der Tab sichtbar ist.
 - Die Abfrage trägt die Kopfzeile `X-Praxisherz-Hintergrund: 1`; die Basis verlängert die Sitzung dafür nicht (ab 0.22.0-beta.74). Eigene Abfragen eines
   Moduls, die ohne Zutun der Person laufen, sollten dieselbe Kopfzeile setzen, damit die Abmeldung bei Untätigkeit wirkt.
 - Nur melden, was die Person selbst betrifft und sehen darf; Rechte im Modul prüfen. **Keine Patientendaten**, möglichst nur Zahlen.
-- Leere Liste = nichts steht an. Antwortet kein Modul, bleibt die Karte verborgen. Texte werden nie als HTML eingesetzt.
+- **Einordnung auf der Startseite:** `err` steht unter „Jetzt wichtig“, `warn` und leer unter „Zu tun“; `ok` mit `zahl` 0 (alles erledigt) erscheint nicht.
+  Den Titel deshalb so schreiben, dass er allein verständlich ist („2 Rückrufe“, nicht „Telefon“) – der Modulname steht nicht dabei.
+  Die Startseite ist am Empfang einsehbar.
+- Leere Liste = nichts steht an. Antwortet ein Modul nicht (Zeitgrenze zehn Sekunden), bleibt der Rest sichtbar und die Seite nennt das Modul.
+  Kein Ausfall ist fehlender Zugang: 403 bleibt still, bei abgelaufener Lizenz steht „… ist wegen der Lizenz gesperrt“, nach dem Ende der Sitzung „Sie sind abgemeldet“.
+  „Alles erledigt“ steht erst da, wenn alle geantwortet haben. Texte werden nie als HTML eingesetzt.
 - `ton` (freiwillig, `true`, Basis ab 0.22.0-beta.78): Der Hinweis zählt etwas, das neu **ankommt** (neues Fax, neues Anliegen, neue Rechnung). Steigt `zahl` solcher Hinweise, spielt die Basis einen kurzen Ton – je Konto abschaltbar unter Mein Konto → Hinweise. Nicht für Fälligkeiten oder Störungen setzen.
 - Nur `GET`, ohne Nebenwirkungen, schnell (die Startseite wartet nicht darauf). Umgesetzt in allen elf Modulen außer Beispiel: QM (`Dokumente::hinweise`), Aufgaben (`Ansicht::hinweise`), Kasse (`App::hinweise`), Fax (`Fax::hinweise`), Telefon (`Vorgaenge::hinweise`), Signatur (`Seite::hinweise`), Fragebogen (`Einladungen::hinweise`), Homepage (`Homepage::hinweise`, `Anfragen::hinweise`), Personal (`Ansicht::hinweise`), Sono (`Studien::hinweise`) und Terminzettel (`Seite::hinweise`).
+
+### Morgenübersicht: Felder `uebernehmen`, `arbeitsplatz`, `laeuft`
+
+Neben `hinweise` darf jedes Modul diese freiwilligen Felder liefern (ältere Basis: wirkungslos; `core_api` unverändert):
+
+```json
+{"hinweise": [], "uebernehmen": [{"login": "anna", "text": "3 Aufgaben", "zahl": 3, "link": "/tasks/#uebernehmen-anna"}],
+ "arbeitsplatz": {"platz": "Empfang", "text": "laut Wochenplan"}, "laeuft": "Telefon"}
+```
+
+- `uebernehmen`: offene Arbeit von Personen, die heute fehlen, soweit die angemeldete Person sie übernehmen **darf**; je Person und Modul ein Eintrag.
+  Wer heute den ganzen Tag fehlt, steht in der Personenliste der Basis (`$k->personen()`, Feld `fehlt`; braucht `[web] personen`), nie mit Grund.
+  `text` = Zahl und Sache („2 Anliegen“, bis 60 Zeichen), `link` = Seite im eigenen Modul, auf der sich die Arbeit übernehmen lässt (bei mehreren Abwesenden je Person ein eigenes Sprungziel). Der Link selbst
+  ändert nichts. Die Basis fasst alle Module je Person zusammen („Anna fehlt – 3 Aufgaben und 2 Anliegen übernehmen“) und beachtet nur Personen, die nach
+  ihrem eigenen Stand fehlen. Bisher: Aufgaben (`Uebernahme::melden`). Keine Titel, keine Patientennamen.
+- `arbeitsplatz`: eigener Arbeitsplatz heute. Gilt nur, wenn der Dienstplan (Modul Personal, `kalender.json`) nichts sagt. Bisher: Aufgaben.
+- `laeuft`: ein Wort für die Zeile „Telefon, Sicherung und Server laufen“, nur solange der Dienst des Moduls wirklich läuft. Nur bei `?team=1` prüfen
+  (das fragt die Startseite), nicht auf jeder Seite. Bisher: Telefon.
 
 ### Beim Abmelden melden: Feld `abmelden` (ab Basis 0.22.0-beta.267)
 
@@ -419,6 +450,20 @@ Austauschordner `fragebogen_homepage` (beide Module melden ihn mit `[[exchange]]
 etwas geändert hat. Homepage liest nur, prüft den Link (https, Seite `/b`, Abdruck mit „.h“) und gibt ihn an das WordPress-Plugin. Keine Bewertungen,
 keine Schlüssel, keine Patientendaten in diesem Ordner.
 
+## Texte auf der Homepage (Homepage → WordPress-Plugin, ab Plugin 0.12.0)
+
+Teil der unterschriebenen Übertragung an `/praxisherz/v1/hinweise`:
+
+- `texte`: `{Kennung: Text}`, nur Abweichungen vom Standard. Kennungen, Standardtexte, Längen und Arten stehen in `Texte::KATALOG` (Modul) und
+  `PRAXISHERZ_TEXTE` (Plugin); ein Test hält beide gleich. Reiner Text, eine Zeile. Das Plugin prüft erneut; Fehlendes und Ungültiges = Standardtext.
+  Einwilligungen (Art 2) sind nie leer, der Haken im Formular bleibt immer Pflicht.
+- `urlaub_anzeige`: `{"monate": 1–24, "vertretung": true|false}`, Vorgabe für `[praxisherz_urlaube]`. Angaben am Kurzcode gehen vor.
+- `kasten`: `{"ziel": CSS-Selektor oder "", "lage": "vor"|"anfang"|"ende"|"nach"}`; fehlt, bis das Modul den Platz kennt.
+
+Die Antwort enthält `kasten` mit dem geltenden Platz; das Modul übernimmt ihn beim ersten Mal (früher in WordPress eingestellt), danach gilt nur Praxisherz.
+Beim Trennen und bei einer anderen Adresse vergisst das Modul den Platz; die neue Homepage meldet wieder ihren eigenen.
+`auto` in der Antwort (automatische Aktualisierung an/aus) wird nur angezeigt und lässt sich bewusst nicht von außen schalten.
+
 ## Erklärungen am Pad (Personal ↔ Signatur)
 
 Austauschordner `personal_signatur` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen).
@@ -461,6 +506,10 @@ Austausch im Ordner der Verbindung `arbeitsplatz` (atomar ersetzen, kein Verweis
   Aufgaben nicht löschen. Erst danach (`uebernommen`) übernimmt Aufgaben die Liste der Basis. Neue Bereiche der Basis haben Kennungen ab 1000.
 - `telefon/telefone.json` (Telefon → Basis): `{"format": 1, "telefone": [{"nummer", "name"}], "plaetze": {"<PC>": "<Nebenstelle>"}}` – Auswahl für
   den Reiter „PCs“, `plaetze` einmal übernommen.
+- `tasks/verzeichnis.json` (Basis → Aufgaben, 0644): `{"format": 1, "eintraege": {"<Eintrag>|<Bereich>": {"name", "telefon", "fax", "email", "gruppe"}}}` – feste
+  Einträge aus Praxis → Verzeichnis (Lieferanten, Praxen …), **nie Patienten**. So wählt ein Modul Einrichtungen aus, ohne Zugang zum
+  Verzeichnis mit den Patienten zu brauchen. Gemerkt wird der Schlüssel; Name und Nummern kommen immer aus der Datei. Neu geschrieben bei der ersten
+  Anfrage nach einer Änderung (`FesteEintraege::nachziehen`). Im Formular: `select[data-fest-wahl="name telefon …"]` mit `option[data-fest]` (core.js füllt und sperrt die Felder).
 - `telefon/pc-telefon.json` (Basis → Telefon, 0644): `{"format": 1, "telefone": {"<PC>": "<Nebenstelle>"}}` – alle Zuordnungen; sobald es die Datei
   gibt, gilt nur sie (nicht mehr „@<PC>“ in `plaetze.json` des Moduls).
 
@@ -673,6 +722,37 @@ enthält die Meldung „beschäftigt“ – dann später erneut versuchen und ni
 **Eilige Aufträge** (für Abläufe, bei denen ein Mensch wartet, z. B. das Gespräch am Telefon): Name beginnt mit `eil-`. Sie kommen vor allen
 anderen, haben kurze Fristen (Text 25 s, Ton 20 s), verfallen nach 20 s ohne Bearbeitung, werden getrennt gezählt (3000 je Stunde und Modul)
 und halten danach 20 s einen Platz des Anbieters frei. Nur dafür verwenden; alles andere bleibt ein gewöhnlicher Auftrag.
+
+**Warteschlange** (ab `core_api = "16"`; für alles, worauf niemand warten muss – **neue Hintergrundaufgaben immer so**): Ist die KI nicht da (Rechner
+aus, nur zu den Praxiszeiten an, ausgelastet, Stunden- oder Monatsgrenze erreicht), bleibt der Auftrag liegen und läuft von selbst, sobald es wieder
+geht – nach Rang der Module, innerhalb eines Moduls zuerst, worauf jemand am Bildschirm wartet, dann die ältesten. Das Modul fragt bei jedem Lauf
+nach, ohne zu warten:
+
+```php
+$auftrag = ['art' => 'text', 'anbieter' => $id, 'anweisung' => '…', 'text' => '…', 'modell' => '', 'json' => true];   // oder ['art' => 'ton', 'anbieter', 'datei', 'modell', 'sprache']
+$antwort = $k->kiSchlange('dok', (string)$nr, $auftrag);     // null = wartet noch, Text = fertig, RuntimeException = gescheitert (Fehlversuch)
+if ($antwort !== null) { /* prüfen und speichern */ $k->kiSchlangeWeg('dok', (string)$nr); }
+```
+
+- `$bereich` und `$vorgang` sind die feste Kennung; dieselbe Eingabe wird nie doppelt abgelegt, eine geänderte ersetzt den alten Auftrag. Mehrere
+  Teilaufträge eines Vorgangs unterscheidet `$teil`. Das Ergebnis bleibt liegen, bis das Modul gespeichert und `kiSchlangeWeg` gerufen hat.
+- **Warten ist kein Fehlversuch.** Der Vorgang bleibt für das Team sofort benutzbar, mit dem ruhigen Vermerk `$k->kiFolgt($anbieter)`
+  („KI folgt, sobald der KI-Rechner an ist.“); `$k->kiSchlangeWartet($bereich, $vorgang)` sagt, ob noch etwas wartet. Das späte Ergebnis darf
+  nichts überschreiben, was inzwischen von Hand eingetragen wurde.
+- Zu Beginn jedes Laufs `$k->kiSchlangeNur($bereich, [Kennungen, die es noch brauchen])`: Gelöschtes und Erledigtes verlässt die Schlange. Beim
+  Ausschalten der KI mit leerer Liste.
+- Knopf im Browser: `$k->kiSchlangeWarten($bereich, $vorgang, $auftrag, $teil, $sekunden)` wartet höchstens so lange, bei ausgeschaltetem Rechner
+  (`$k->kiRuht($anbieter)`) gar nicht; `null` = „kommt nach“, und der nächste Lauf des Moduls muss das Ergebnis abholen.
+- Grenzen: 300 Aufträge und 300 MB je Modul, 1 GB freier Platz; darüber liefert `kiSchlange` `null`, ohne abzulegen (der nächste Lauf reicht nach).
+  Nach drei Tagen (Tage, an denen ein Server mit Praxiszeiten planmäßig aus ist, zählen nicht; höchstens 30) endet ein Auftrag als Fehler. Scheitert er
+  bei erreichbarem Anbieter (Zeitablauf, HTTP 429 oder 5xx, abgebrochenes Hochladen), pausiert er immer länger, und andere kommen dazwischen dran.
+  Nach acht Fehlschlägen, zwischen denen der Anbieter andere Aufträge erledigt hat, endet er als Fehler, ohne solchen Vergleich nach 24 Zeitabläufen.
+  Ein Ausfall des Dienstes zählt nicht, und was er nicht angenommen hat, steht in keiner Stunden- oder Monatsgrenze.
+- Den Vergleichsstand für Eingetragenes festhalten, sobald feststeht, dass die KI kommt, nicht erst beim Einreihen. Wünsche per Knopf und das
+  Aufräumen mit `kiSchlangeNur` unter eine gemeinsame Sperre, sonst wirft ein laufender Dienst einen eben bestellten Auftrag weg.
+
+Format: `w-<40 Hex>.json` (dazu `.ton`; leere Datei `.vor` = jemand wartet am Bildschirm). Der Dienst schreibt alle 30 Sekunden `schlange.stand` in den
+Ordner des Moduls: `{"zeit", "anbieter": {"<id>": {"grund": aus|schlaeft|grenze|stunde|fehler|beschaeftigt, "ab": Unix-Zeit|0}}}`.
 
 Tests stellen den Dienst mit `PraxisherzModul::$kiNachbau = fn(array $auftrag, ?string $ton): string` nach. Personenfelder gehören nie in einen Auftrag.
 

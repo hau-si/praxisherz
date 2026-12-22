@@ -64,7 +64,7 @@ final class BefragungAnsicht {
             $o .= '<details class="fold qm-bf-ziele"' . (($q['ziele'] ?? '') === '1' ? ' open' : '') . '><summary>' . Ansicht::sym('bearbeiten') . '<b>Ziele ändern</b></summary>'
                 . '<form method="post" action="' . qm_h(Ansicht::u('/befragung', ['zeit' => $zeit])) . '">' . Ansicht::csrfFeld() . '<input type="hidden" name="aktion" value="ziele"><input type="hidden" name="zeit" value="' . qm_h($zeit) . '">'
                 . '<p class="muted">Ziel je Frage als Durchschnitt von 1,0 bis 4,0 (z. B. 3,5). Leer = kein Ziel. Liegt eine Frage in den letzten ' . Befragung::ZEITEN[Befragung::HINWEIS_ZEIT] . 'n'
-                . ' deutlich unter dem Ziel, erscheint ein Hinweis in „Mein Überblick“.</p>';
+                . ' deutlich unter dem Ziel, erscheint ein Hinweis in der Morgenübersicht.</p>';
             foreach ($d['fragen'] as $f) {
                 $o .= '<label class="qm-bf-ziel"><span>' . qm_h($f['text']) . '</span><input type="text" inputmode="decimal" maxlength="3" pattern="[1-4]([.,][0-9])?" name="ziel[' . qm_h($f['id']) . ']" value="'
                     . (isset($ziele[$f['id']]) ? Befragung::komma($ziele[$f['id']] / 10) : '') . '" placeholder="–"></label>';

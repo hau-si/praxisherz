@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// Haken des Moduls dokumente (laufen als ph-dokumente, nie als root): install, update, remove, busy, health, verarbeiten, aufbereiten, ki, post.
+// Haken des Moduls dokumente (laufen als ph-dokumente, nie als root): install, update, remove, busy, health, verarbeiten, aufbereiten, ki, akte, post.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 use PraxisherzDokumente\{Akte, Anliegen, Dokumente, Faxen, Foto, Ki, Mailarchiv, Patientenpost, Post, Speicher, Verarbeitung, Wissen};
 
@@ -46,6 +46,7 @@ try {
         if ($gelernt) echo "Spamfilter: aus $gelernt Entscheidungen gelernt.\n";
         // Postfächer der Basis: neue aufnehmen, entfernte vergessen; setzt die Marke für den Abruf
         Post::abgleichen();
+        Akte::markeSetzen();            // Antworten, die noch in die Akte gehören (Dienst akte)
         $buch = Faxen::buchUmziehen();
         if ($buch) echo "Telefonbuch: $buch Einträge an das Verzeichnis gemeldet.\n";
         // E-Mails an Patienten: nach verschickter E-Mail das Passwort per SMS
@@ -65,10 +66,28 @@ try {
     }
     if ($haken === 'ki') {
         // Dienst praxisherz-dokumente-ki (jede Minute, nur mit Marke ki.an).
-        [$ok, $fehler, $wartet] = Ki::lauf(dk_modul());
-        // E-Mail-Archiv: neue E-Mails einordnen (Art, Tags, Dringlichkeit, Ordner), nur wenn die KI nicht gerade beschäftigt ist
-        if (!$wartet) { [$mok, $mfehler] = Mailarchiv::kiLauf(dk_modul()); if ($mok || $mfehler) echo "KI: $mok E-Mails eingeordnet, $mfehler fehlgeschlagen.\n"; }
-        if ($ok || $fehler) echo "KI: $ok erfasst, $fehler fehlgeschlagen" . ($wartet ? ', KI beschäftigt' : '') . ".\n";
+        // Dokumente erfassen und neue E-Mails einordnen (Art, Tags, Dringlichkeit, Ordner). Solange etwas wartet und die KI da ist, eine knappe
+        // Minute lang nachsehen, damit Ergebnisse gleich erscheinen; ist sie aus, bleibt alles in der Warteschlange der Basis.
+        $k = dk_modul();
+        $ende = time() + 50;
+        $ok = $fehler = $mok = $mfehler = 0;
+        while (true) {
+            $a = Ki::lauf($k);
+            $b = Mailarchiv::kiLauf($k);
+            [$ok, $fehler, $mok, $mfehler] = [$ok + $a[0], $fehler + $a[1], $mok + $b[0], $mfehler + $b[1]];
+            if ((!$a[2] && !$b[2]) || $k->kiRuht(Ki::laden()['anbieter']) || time() >= $ende) break;
+            sleep(4);
+        }
+        // Antwortvorschläge für Anfragen von Pflegeheim und Pflegedienst vorbereiten (nur Vorschläge, gesendet wird nie von selbst)
+        Ki::antwortenVorbereiten($k);
+        if ($mok || $mfehler) echo "KI: $mok E-Mails eingeordnet, $mfehler fehlgeschlagen.\n";
+        if ($ok || $fehler) echo "KI: $ok erfasst, $fehler fehlgeschlagen.\n";
+        exit(0);
+    }
+    if ($haken === 'akte') {
+        // Dienst praxisherz-dokumente-akte (jede Minute, nur mit Marke akte.an): angekommene Antworten auf Faxe in die T2med-Akte schreiben. Nur Zahlen ins Protokoll.
+        [$gut, $hand] = Akte::antwortenLauf(dk_modul());
+        if ($gut || $hand) echo "Antworten in die Akte: $gut geschrieben" . ($hand ? ", $hand von Hand abzulegen" : '') . ".\n";
         exit(0);
     }
     if ($haken === 'post') {

@@ -45,6 +45,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Akte:** beim Ablegen zusätzlich ein Akteneintrag mit Kurztexten; einzelne Antworten auf Wunsch als eigener Karteikartentyp (Familienanamnese „fa“, Sozialanamnese „soz“, Alkohol „alc“, Rauchen „nic“; Kürzel wie in T2med vorbelegt, änderbar) mit „Pat:“ davor; geänderte Telefonnummer oder E-Mail-Adresse auf Wunsch in T2med übernehmen.
 - **Rechnungsversand:** Eine Auswahlfrage mit dem Haken „Rechnungsversand“ lässt den Patienten wählen, ob er Rechnungen per Brief (auch mit Duplikat) oder per E-Mail bekommt (Passwort per SMS oder Geburtsdatum, eine Antwort lässt sich vorbelegen, Bestätigung mit Unterschrift); die Kasse übernimmt das als Voreinstellung für diesen Patienten.
 - **Versand und Einwilligung:** Was der Patient zu Rechnungen, Dokumenten, E-Mail und Handy wählt, und seine unterschriebene Einwilligung in den Versand per E-Mail gehen ins Verzeichnis der Basis (Praxis → Verzeichnis). Den Fragebogen „Versand und Einwilligung“ fordert die Praxis dort oder in Dokumente mit einem Klick an; dieses Modul schickt ihn per E-Mail, sonst per SMS.
+- **Datenschutz und Impressum aus einer Quelle:** Die Links im Briefkasten kommen aus Einrichtung → Praxisdaten → Internet; eine abweichende eigene Adresse ist möglich und markiert.
 
 ## Sicherheit
 

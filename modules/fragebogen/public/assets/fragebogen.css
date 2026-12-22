@@ -301,7 +301,10 @@ button.zieh-griff:hover, button.zieh-griff:focus-visible { background: #e5f3ed; 
 .fb-gruppe-merken > summary .ico { width: 16px; height: 16px; }
 .fb-korb .fb-aktionen { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; margin-top: 8px; }
 .fb-korb .fb-aktionen > button, .fb-korb .fb-aktionen > a { justify-content: center; margin: 0; padding: 8px 6px; min-width: 0; min-height: 0; font-size: 14px; white-space: nowrap; }
-.fb-korb .fb-aktionen > [value="qr"], .fb-korb .fb-aktionen > .primary { grid-column: 1 / -1; }
+.fb-weg-titel { margin: 14px 0 0; color: #5c6e69; font-size: 13px; font-weight: 600; }
+.fb-korb .fb-weg-titel + .fb-aktionen { margin-top: 6px; }
+.fb-korb .fb-aktionen > button.primary { grid-column: 1 / -1; padding: 14px 10px; font-size: 15px; white-space: normal; }
+.fb-korb .fb-wege-sonst > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 /* Zweispaltig, solange es geht: die Versandknöpfe bleiben neben der Liste erreichbar (auch bei 1400 und 1000 px Fensterbreite) */
 @container (max-width: 680px) { .fb-ws { grid-template-columns: minmax(0, 1fr) 248px; gap: 14px; } .fb-korb { padding: 12px 10px; } .fb-korb .fb-aktionen > button, .fb-korb .fb-aktionen > a { font-size: 13px; } }
 @container (max-width: 545px) { .fb-ws { grid-template-columns: minmax(0, 1fr) 200px; } .fb-korb .fb-aktionen { grid-template-columns: minmax(0, 1fr); } }

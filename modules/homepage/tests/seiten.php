@@ -176,4 +176,27 @@ aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'google', 'arten
 check(json_decode((string)file_get_contents("$dir/google/auftrag.json"), true)['beitraege'] === [], 'ausgeschaltet: leere Liste löscht bei Google');
 check(!str_contains(aufruf($dir, '/homepage/hinweise', '', 'admin'), 'Google-Beitr'), 'ausgeschaltet: kein Hinweis');
 
+// Texte auf der Homepage: je Teil ein Formular, nur Admin
+$o = aufruf($dir, '/homepage/einrichtung', '', 'admin');
+check(str_contains($o, 'id="texte"') && substr_count($o, 'data-hp-texte ') === 6 && str_contains($o, 'name="t[af_einwilligung]"') && str_contains($o, 'data-standard="Anfrage an die Praxis"')
+    && str_contains($o, 'Der Platz steht noch in WordPress') && !str_contains($o, 'name="ziel"') && str_contains($o, 'data-hp-plugin-alt'), 'Bereich Texte');
+$text = static fn(string $teil, array $felder, string $rechte = '', string $rolle = 'admin'): string => aufruf($dir, '/homepage/einrichtung', $rechte, $rolle, ['aktion' => 'texte', 'id' => $teil, 'praxisherz-csrf' => $csrf] + $felder);
+db($dir)->exec("UPDATE einstellungen SET wert = '' WHERE name IN ('url', 'schluessel')");
+check(str_contains($text('anfrage', ['t' => ['af_fenster' => 'X']], 'mitteilungen', 'mitarbeiter'), '#CODE=403'), 'Texte nur Admin');
+check(str_contains(aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'texte', 'id' => 'anfrage', 't' => ['af_fenster' => 'X']]), '#CODE=403'), 'Texte nur mit CSRF');
+$o = $text('anfrage', ['t' => ['af_fenster' => 'Schreiben Sie "uns" & mehr']]);
+check(str_ends_with(ort($o), 'ok=texte#texte-anfrage'), 'gespeichert: ' . ort($o));
+$o = aufruf($dir, '/homepage/einrichtung?ok=texte', '', 'admin');
+check(str_contains($o, 'value="Schreiben Sie &quot;uns&quot; &amp; mehr"') && str_contains($o, '<span class="tag ok">1 geändert</span>'), 'Text angezeigt, maskiert');
+$o = $text('anfrage', ['t' => ['af_einwilligung' => ' ']]);
+check(str_contains(urldecode(ort($o)), 'Einwilligung darf nicht leer sein') && str_ends_with(ort($o), '#texte-anfrage'), 'leere Einwilligung: ' . ort($o));
+check(str_contains(ort($text('stellen', ['t' => ['bw_einwilligung' => 'Ich willige in die Verarbeitung meiner Angaben ein.']])), 'ok=texte-recht'), 'Hinweis bei geänderter Einwilligung');
+check(str_contains(ort($text('gibtsnicht', [])), 'fehler=') && str_contains(ort($text('kasten', ['ziel' => '#a', 'lage' => 'vor'])), 'fehler='), 'unbekannter Teil, Kasten noch in WordPress');
+db($dir)->exec("INSERT OR REPLACE INTO einstellungen (name, wert) VALUES ('kasten', '{\"ziel\":\"#aktuelles\",\"lage\":\"vor\"}')");
+$o = aufruf($dir, '/homepage/einrichtung', '', 'admin');
+check(str_contains($o, 'name="ziel"') && str_contains($o, 'value="#aktuelles"') && str_contains($o, '<option value="vor" selected>'), 'Platz des Kastens nach der Übernahme');
+aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'texte', 'id' => 'oeffnung', 't' => ['oe_titel' => 'Sprechzeiten', 'oe_offen' => 'Wir sind da'], 'praxisherz-csrf' => $csrf]);
+$o = aufruf($dir, '/homepage/oeffnungszeiten', 'mitteilungen');
+check(str_contains($o, '<h3 class="ph-oe-titel">Sprechzeiten</h3>') && str_contains($o, 'Wir sind da'), 'Vorschau der Karte mit eigenen Texten');
+
 echo "Homepage-Seiten: alle Tests bestanden.\n";

@@ -405,7 +405,7 @@
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (j) {
           if (!j || j.stand === raster.dataset.dkStand) return;
-          var offen = document.querySelector('.dk-titelfeld, .dk-wahlmodus, details.dk-akt[open], .dk-arbeit textarea:focus, .dk-arbeit input:focus, .dk-arbeit select:focus, .loeschen-frage');
+          var offen = document.querySelector('.dk-titelfeld, .dk-antwort, .dk-frage, .dk-wahlmodus, details.dk-akt[open], .dk-arbeit textarea:focus, .dk-arbeit input:focus, .dk-arbeit select:focus, .loeschen-frage');
           if (unruhig || offen) return;
           location.replace(location.pathname + location.search.replace(/([?&])(ok|fehler|s)=[^&]*&?/g, '$1').replace(/[?&]$/, ''));
         }).catch(function () { /* nächster Versuch */ });
@@ -417,8 +417,8 @@
     var zeilen = Array.prototype.slice.call(document.querySelectorAll('[data-dk-mail]'));
     var gezogen = null, letzte = null;
     var gewaehlt = function () { return zeilen.filter(function (z) { return z.classList.contains('dk-gewaehlt'); }); };
-    var schicken = function (ids, ziel) {
-      return fetch(ordner.dataset.dkVerschieben, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify({ids: ids, ziel: ziel})})
+    var schicken = function (ids, ziel, trotzdem) {
+      return fetch(ordner.dataset.dkVerschieben, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify({ids: ids, ziel: ziel, trotzdem: !!trotzdem})})
         .then(function (r) { return r.json().then(function (d) { return {ok: r.ok, d: d}; }); });
     };
     var neuLaden = function (ok) {
@@ -439,9 +439,31 @@
       wahlKnopf.setAttribute('aria-pressed', wahl ? 'true' : 'false');
       document.body.classList.toggle('dk-wahlmodus', wahl);
     };
-    var verschieben = function (ids, ziel) {
+    // Rückfrage an Ort und Stelle: eine dringende, ärztlich noch nicht gesehene E-Mail geht nicht ohne Bestätigung in den Papierkorb
+    var fragen = function (text, ids, ziel) {
+      var alt = document.querySelector('.dk-frage');
+      if (alt) alt.remove();
+      var p = document.createElement('div'), ja = document.createElement('button'), nein = document.createElement('button');
+      p.className = 'dk-frage';
+      p.setAttribute('role', 'alertdialog');
+      p.setAttribute('aria-label', text);
+      p.appendChild(document.createTextNode(text));
+      ja.type = nein.type = 'button';
+      ja.className = 'button danger'; ja.textContent = 'In den Papierkorb';
+      nein.className = 'button secondary'; nein.textContent = 'Abbrechen';
+      p.appendChild(ja); p.appendChild(nein);
+      var o = ordner.querySelector('[data-dk-ziel="' + ziel + '"]'), li = o && o.closest('li');
+      if (o && o.offsetParent) (li || o).insertAdjacentElement(li ? 'beforeend' : 'afterend', p); else document.querySelector('main.dk .dk-raster, main.dk').insertAdjacentElement('beforebegin', p);
+      p.scrollIntoView({block: 'nearest'});
+      nein.addEventListener('click', function () { p.remove(); });
+      p.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); p.remove(); } });
+      ja.addEventListener('click', function () { p.remove(); verschieben(ids, ziel, true); });
+      nein.focus();
+    };
+    var verschieben = function (ids, ziel, trotzdem) {
       ordner.setAttribute('aria-busy', 'true');
-      schicken(ids, ziel).then(function (a) {
+      schicken(ids, ziel, trotzdem).then(function (a) {
+        if (!a.ok && a.d.frage) { ordner.removeAttribute('aria-busy'); fragen(a.d.frage, ids, ziel); return; }
         // Was vorher wo lag, merkt sich der Tab eine Minute lang – für „Rückgängig“ an der Meldung
         try { sessionStorage.setItem('dk-mail-zurueck', JSON.stringify({zeit: Date.now(), vorher: a.d.vorher || {}})); } catch (x) { /* ohne Speicher kein Rückgängig */ }
         if (!a.ok) { ordner.removeAttribute('aria-busy'); if (window.Praxisherz && Praxisherz.meldung) Praxisherz.meldung(a.d.error || 'Verschieben nicht möglich.', false); return; }
@@ -513,7 +535,7 @@
         var nach = {};
         Object.keys(merk.vorher).forEach(function (id) { (nach[merk.vorher[id]] = nach[merk.vorher[id]] || []).push(Number(id)); });
         var kette = Promise.resolve();
-        Object.keys(nach).forEach(function (ziel) { kette = kette.then(function () { return schicken(nach[ziel], ziel); }); });
+        Object.keys(nach).forEach(function (ziel) { kette = kette.then(function () { return schicken(nach[ziel], ziel, true); }); });
         kette.then(function () { sessionStorage.removeItem('dk-mail-zurueck'); neuLaden('mail-zurueck'); }).catch(function () { knopf.disabled = false; });
       });
     } else if (merk && (!/[?&]ok=mail-verschoben/.test(location.search) || Date.now() - merk.zeit >= 60000)) {

@@ -37,11 +37,34 @@ final class Postfach {
 
     /**
      * Links zu Datenschutzerklärung und Impressum der Praxis für die Fußzeile des Briefkastens (gehen mit jedem Abgleich hinaus).
+     * Es gilt der eigene Wert, sonst der aus Einrichtung → Praxisdaten → Internet.
      * @return array{datenschutz:string, impressum:string}
      */
     public static function rechtliches(): array {
+        $eigen = self::rechtlichesEigen();
+        $praxis = json_decode(Speicher::wert('praxis_internet'), true);
+        foreach ($eigen as $k => $w) if ($w === '' && is_array($praxis)) $eigen[$k] = (string)($praxis[$k] ?? '');
+        return $eigen;
+    }
+
+    /** Nur die abweichenden eigenen Adressen ('' = wie in den Praxisdaten). @return array{datenschutz:string, impressum:string} */
+    public static function rechtlichesEigen(): array {
         $d = json_decode(Speicher::wert('bk_rechtliches'), true);
         return ['datenschutz' => is_array($d) ? (string)($d['datenschutz'] ?? '') : '', 'impressum' => is_array($d) ? (string)($d['impressum'] ?? '') : ''];
+    }
+
+    /** Adressen der Praxisdaten für den Abgleich im Hintergrund merken; gleiche eigene Werte entfallen. */
+    public static function praxisMerken(array $internet): void {
+        $neu = [];
+        foreach (['datenschutz' => 'Datenschutz', 'impressum' => 'Impressum'] as $k => $name) {
+            try { $neu[$k] = self::linkPruefen((string)($internet[$k] ?? ''), $name); } catch (\InvalidArgumentException) { $neu[$k] = ''; }
+        }
+        $json = (string)json_encode($neu, JSON_UNESCAPED_SLASHES);
+        if (Speicher::wert('praxis_internet') !== $json) Speicher::setzen('praxis_internet', $json);
+        $eigen = self::rechtlichesEigen();
+        $rest = $eigen;
+        foreach ($eigen as $k => $w) if ($w !== '' && $w === $neu[$k]) $rest[$k] = '';
+        if ($rest !== $eigen) Speicher::setzen('bk_rechtliches', (string)json_encode($rest, JSON_UNESCAPED_SLASHES));
     }
 
     /** Leer oder https://… (höchstens 300 Zeichen, ohne Zugangsdaten); gleiche Regel wie Briefkasten::linkPruefen. */

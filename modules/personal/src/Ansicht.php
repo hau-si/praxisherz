@@ -49,7 +49,7 @@ final class Ansicht {
     public static function kopf(string $base, string $csrf): string {
         $v = static fn(string $f): string => '?v=' . substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $f), 0, 8);
         return '<meta name="praxisherz-csrf" content="' . pe_h($csrf) . '"><link rel="stylesheet" href="' . pe_h($base) . '/assets/personal.css' . $v('personal.css') . '">'
-            . '<script src="' . pe_h($base) . '/assets/personal.js' . $v('personal.js') . '" defer></script>';
+            . '<script src="' . pe_h($base) . '/assets/personal.js' . $v('personal.js') . '" defer></script><script src="' . pe_h($base) . '/assets/dienstplan.js' . $v('dienstplan.js') . '" defer></script>';
     }
 
     public static function heute(): string { return self::$heute !== '' ? self::$heute : Zeiten::heute(); }
@@ -1279,9 +1279,9 @@ final class Ansicht {
             $f = array_values(array_filter(Fristen::alle(self::fristRechte(), self::heute()), fn($x) => $x['art'] !== 'fehlt'));
             $rot = count(array_filter($f, fn($x) => $x['stufe'] === 'err'));
             $gelb = count(array_filter($f, fn($x) => $x['stufe'] === 'warn'));
-            $erste = array_values(array_filter($f, fn($x) => $x['stufe'] !== 'opt'))[0] ?? null;
-            if ($erste) $out[] = ['titel' => $rot > 0 ? ($rot === 1 ? '1 Frist überfällig' : $rot . ' Fristen überfällig') : ($gelb === 1 ? '1 Frist in den nächsten 30 Tagen' : $gelb . ' Fristen in den nächsten 30 Tagen'),
-                'text' => $erste['name'] . ': ' . $erste['titel'], 'marke' => $rot > 0 ? 'überfällig' : 'bald', 'stufe' => $rot > 0 ? 'err' : 'warn', 'zahl' => $rot + $gelb, 'link' => self::u('/team', ['ansicht' => 'fristen'])];
+            if ($rot + $gelb > 0) $out[] = ['titel' => $rot > 0 ? ($rot === 1 ? '1 Frist im Team überfällig' : $rot . ' Fristen im Team überfällig') : ($gelb === 1 ? '1 Frist im Team in den nächsten 30 Tagen' : $gelb . ' Fristen im Team in den nächsten 30 Tagen'),
+                // Die Startseite ist am Empfang einsehbar: Name und Art der Frist erst im Modul.
+                'text' => 'Unter Personal → Team → Fristen ansehen.', 'marke' => $rot > 0 ? 'überfällig' : 'bald', 'stufe' => $rot > 0 ? 'err' : 'warn', 'zahl' => $rot + $gelb, 'link' => self::u('/team', ['ansicht' => 'fristen'])];
             if (self::$r['fortbildungen'] && ($n = count(Nachweise::meldungen())) > 0) {
                 $out[] = ['titel' => $n === 1 ? 'Eine gemeldete Fortbildung wartet auf Bestätigung' : $n . ' gemeldete Fortbildungen warten auf Bestätigung', 'text' => 'Unter Team → Fortbildungen bestätigen oder ablehnen.', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n, 'link' => self::u('/team', ['ansicht' => 'fortbildungen'])];
             }
