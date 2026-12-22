@@ -24,6 +24,8 @@ entry = "public/index.php"
 einstellungen = "/einstellungen"
 # Meldet der Startseite und der Seitenleiste der Basis, was ansteht (GET <pfad>/hinweise); ab Basis 0.22.0-beta.70.
 hinweise = true
+# Antwortet der Patientenkarte (POST <pfad>/patient-karte): was für den Patienten offen ist.
+patient = true
 # Personenliste der Basis (an wen ein Anliegen zur Rücksprache gehen kann); ab Basis 0.22.0-beta.46.
 personen = true
 

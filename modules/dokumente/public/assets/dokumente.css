@@ -675,3 +675,6 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
 @media (min-width: 761px) { .dk .vg-spalte > .vg-kopf { gap: 4px; } .dk .vg-spalte > .vg-kopf > strong { margin-right: auto; padding-right: 6px; } .dk .vg-spalte > .vg-kopf > .ib { width: 32px; height: 32px; margin: 0; } }
 /* Schmale Fenster: sechs Knöpfe mit Zählern in einer Reihe, ohne über den Rand zu stehen */
 @media (min-width: 761px) and (max-width: 1100px) { main.dk .seitenkopf > .start-tools { gap: 4px; } main.dk .seitenkopf > .start-tools a.button:not([data-nur-symbol]) { padding: 0 8px; gap: 4px; } }
+
+/* Telefonat aus der Patientenkarte: nur Träger für den Vermerk am Dokument (dokumente.js) */
+.dk-telefonat { display: none; }

@@ -631,6 +631,25 @@ final class App {
         }
         return $out;
     }
+    /**
+     * Patientenkarte der Basis: offene Rechnungen dieses Patienten (Gruppen „Offen“ und „Zurückgestellt“ der Startseite; Verschicktes wartet auf Geld
+     * und steht hier nicht). Auf der Rechnung stehen nur Name und Geburtsdatum – beide müssen passen. $vorgang = gerade geöffnete Rechnung.
+     */
+    public function offenFuerPatient(array $patient, string $vorgang, string $base): array {
+        if (!$this->config->get('invoice_inbox', 'enabled', false) || $patient['geburtsdatum'] === '') return [];
+        $frist = time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400;
+        $zeilen = $this->db->query("SELECT i.id, i.amount_cents, i.patient_name, i.patient_birthdate FROM invoice_inbox i
+            WHERE i.superseded_at IS NULL AND i.received_at >= CAST(? AS INTEGER) AND i.patient_birthdate = ? AND i.transfer_at IS NULL AND i.printed_at IS NULL
+              AND COALESCE(i.lxp_status, '') != 'sent' AND COALESCE(i.mail_status, '') NOT IN ('sent', 'simulated')
+              AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.t2med_invoice = i.invoice_number AND p.storno_at IS NULL AND p.payment_status IN (" . self::AKTIV_SQL . "))
+            ORDER BY i.received_at DESC", [$frist, $patient['geburtsdatum']])->fetchAll();
+        $offen = array_values(array_filter($zeilen, static fn(array $r): bool => $r['id'] !== $vorgang
+            && \PraxisherzKarte::passt(['nummer' => ''] + $patient, ['nachname' => $r['patient_name'], 'geburtsdatum' => $r['patient_birthdate']])));
+        if (!$offen) return [];
+        $summe = number_format(array_sum(array_column($offen, 'amount_cents')) / 100, 2, ',', '.') . ' €';
+        return [\PraxisherzKarte::zeile((count($offen) === 1 ? '1 offene Rechnung' : count($offen) . ' offene Rechnungen') . ', ' . $summe, $base . '/?rechnung=' . $offen[0]['id'], 'rechnung', 'warn')];
+    }
+
     /** Jüngster noch gültiger, aus t2med per FHIR gestarteter Vorgang (mit Zugriff auf die Akte), der zu Name und Geburtsdatum passt. */
     private function linkedVisit(string $name, string $birthdate, ?array $besuche = null): ?array {
         if ($birthdate === '' || $name === '') return null;

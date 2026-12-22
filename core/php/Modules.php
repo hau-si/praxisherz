@@ -81,6 +81,9 @@ final class Modules {
     /** Meldet das Modul der Startseite, was ansteht (`[web] hinweise = true`, core_api 2: `GET <pfad>/hinweise`)? */
     public function wantsHints(string $id): bool { return ($this->modules[$id]['web']['hinweise'] ?? false) === true; }
 
+    /** Antwortet das Modul der Patientenkarte (`[web] patient = true`, core_api 18: `POST <pfad>/patient-karte`)? */
+    public function wantsPatient(string $id): bool { return ($this->modules[$id]['web']['patient'] ?? false) === true; }
+
     public function webPath(string $id): ?string { return $this->modules[$id]['web']['path'] ?? null; }
 
     /** Modul, zu dessen Webpfad die angefragte Adresse gehört (genau der Pfad oder darunter), sonst null. */

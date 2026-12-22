@@ -5,7 +5,7 @@ declare(strict_types=1);
  * (auth_request) und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzTelefon\{Akte, Anlage, Anrufer, Einfach, Ki, Live, Stimmprobe, Ansicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge, Wiedervorlage, Rueckfragen};
+use PraxisherzTelefon\{Akte, Anlage, Anrufer, Karte, Einfach, Ki, Live, Stimmprobe, Ansicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge, Wiedervorlage, Rueckfragen};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -117,6 +117,9 @@ try {
         echo json_encode($d, JSON_UNESCAPED_UNICODE);
         exit;
     };
+    // Patientenkarte der Basis (jedes Modul): offene Anliegen, Anrufen und SMS; Rechte prüft Karte je Teil.
+    if ($rel === '/patient-karte') PraxisherzKarte::beantworten($k, static fn(array $p, string $vorgang): array => Karte::zeilen($k, $p, $vorgang), static fn(array $p): array => Karte::mehr($k, $p),
+        ['sms' => static fn(array $p, array $ein): string => Karte::sms($k, tf_t2med($k), $p, $ein)]);
     if ($rel === '/patienten/suche') {
         // Suche im Telefonverzeichnis (Suchfeld oben): Name, Nummer, Patientennummer, Geburtsdatum.
         if (!$darfPatienten) $json(['fehler' => 'Dafür fehlt das Recht.'], 403);

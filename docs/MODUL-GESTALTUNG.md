@@ -422,7 +422,9 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
 `PraxisherzModul::patientKarte(['name' => …, 'info' => 'geb. … · Nr. …', 't2med' => true, 'nummer' => …, 'modul' => '<id>', 'csrf' => $k->csrf()], $knoepfe)`
 mit `PraxisherzModul::patientWeg('Patient entfernen')` (Mülltonne; `$typ = 'submit'` in einem Formular), im Browser `Praxisherz.patientKarte({…, knoepfe: […]})`
 und `Praxisherz.patientWeg()`. Mit Patientennummer, Modul und CSRF öffnet core.js die Akte bei Klick auf Herz oder Name. Die Karte steht oben über der
-ganzen Arbeitsfläche (bei drei Spalten über Mitte und rechter Spalte), nie klein in einer Seitenkarte. Nur die Kasse (Umschalter, Rechnung aus dem Eingang)
+ganzen Arbeitsfläche (bei drei Spalten über Mitte und rechter Spalte), nie klein in einer Seitenkarte.
+**Anrufen, SMS, Einwilligungen und „Offen für diesen Patienten“ ergänzt die Basis in jeder Karte** (`docs/MODUL-SCHNITTSTELLE.md`, „Patientenkarte“): keine eigenen Knöpfe
+dafür in den Modulen; hat eine Seite sie schon (Anliegen im Telefon), mit `ohne` abwählen. Offenes steht ohne Klick da, Einwilligungen als eine Zeile zum Aufklappen. Nur die Kasse (Umschalter, Rechnung aus dem Eingang)
 und Signatur (Namensfeld in der Karte) bauen sie noch selbst, mit denselben Klassen.
 
 ```html

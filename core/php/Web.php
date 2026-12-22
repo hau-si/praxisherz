@@ -270,6 +270,7 @@ final class Web {
         if ($stage !== 'full') return Response::redirect('/anmelden' . ($get && $r->path !== '/' ? '?weiter=' . rawurlencode($this->mitAbfrage($r)) : ''));
         // „Akte öffnen“ aus Modulseiten: JSON mit der CSRF-Marke des Moduls (die Seite kennt nur diese).
         if ($r->path === '/arbeitsplatz/akte' && !$get) return $this->akteOeffnen($r);
+        if ($r->path === '/patienten/karte' && !$get) return $this->patientenKarte($r);
         if ($r->path === '/arbeitsplatz/stand' && $get) return $this->akteStand($r);
         if (!$get) $this->checkCsrf($r);
 
@@ -4769,6 +4770,36 @@ final class Web {
         $id = $this->ap()->auftrag($platz['id'], 'gdt', ['datei' => 'AUFRUFi.gdt', 'inhalt' => $gdt]);
         $this->audit->write((string)$this->session['login'], 'akte-oeffnen', $modul . ' → ' . $platz['name']);
         return Response::json(['ok' => true, 'auftrag' => $id, 'platz' => $platz['name']]);
+    }
+
+    /**
+     * Patientenkarte der Module (core.js, docs/MODUL-SCHNITTSTELLE.md „Patientenkarte“): POST /patienten/karte mit {modul, csrf, patient} und der CSRF-Marke
+     * des Moduls (wie „Akte öffnen“). Der Patient steht nur im Körper der Anfrage, nie in der Adresse und nie im Protokoll.
+     * Antwort: Module, die diese Person öffnen darf und die der Karte antworten; Einwilligungen nur mit dem Recht auf das Verzeichnis.
+     */
+    private function patientenKarte(Request $r): Response {
+        $json = json_decode($r->body, true);
+        $json = is_array($json) ? $json : [];
+        $uid = (int)$this->session['user_id'];
+        $modul = is_string($json['modul'] ?? null) ? $json['modul'] : '';
+        $zugang = $this->users->access($uid);
+        if (!preg_match('/^[a-z][a-z0-9-]{1,28}$/D', $modul) || !isset($zugang[$modul]) || $this->liz()->gesperrt($modul)
+            || !hash_equals(self::moduleCsrf((string)$this->session['csrf'], $modul), is_string($json['csrf'] ?? null) ? $json['csrf'] : '')) {
+            return Response::json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        }
+        $karte = new PatientenKarte($this->darfPatienten(), isset($this->patientenNutzer()['fragebogen']) && !$this->liz()->gesperrt('fragebogen'));
+        $wer = ($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
+        try {
+            if (is_string($json['aktion'] ?? null) && $json['aktion'] !== '') return Response::json(['ok' => true] + $karte->aktion($json, $wer));
+            $module = [];
+            foreach ($zugang as $id => $_) {
+                if (!$this->modules->wantsPatient($id) || ($pfad = $this->modules->webPath($id)) === null || $this->liz()->gesperrt($id)) continue;
+                $module[] = ['id' => $id, 'name' => $this->modules->name($id), 'pfad' => $pfad, 'csrf' => self::moduleCsrf((string)$this->session['csrf'], $id)];
+            }
+            return Response::json(['module' => $module, 'verzeichnis' => $karte->stand(is_array($json['patient'] ?? null) ? $json['patient'] : [])]);
+        } catch (\InvalidArgumentException $e) {
+            return Response::json(['error' => $e->getMessage()], 422);
+        }
     }
 
     private function akteStand(Request $r): Response {

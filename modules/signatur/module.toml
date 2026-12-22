@@ -5,7 +5,7 @@
 id = "signatur"
 name = "Signatur"
 version = "0.1.0-beta.104"
-core_api = "17"
+core_api = "18"
 description = "Verträge, Aufklärungen und Datenschutzerklärungen am Unterschriftenpad unterschreiben lassen, auch zeitversetzt, und als PDF in T2med ablegen."
 
 [system]
@@ -22,6 +22,8 @@ entry = "public/index.php"
 einstellungen = "/einstellungen"
 # Meldet der Startseite und der Seitenleiste der Basis, was ansteht (GET <pfad>/hinweise); ab Basis 0.22.0-beta.70.
 hinweise = true
+# Antwortet der Patientenkarte (POST <pfad>/patient-karte): was für den Patienten offen ist.
+patient = true
 
 [[rights]]
 id = "vorgaenge"

@@ -300,7 +300,7 @@ class Web(Fehler):
         up = 'upstream = "unix:/run/praxisherz/beispiel/web.sock"'
         m = manifest.check_text(replace(up, up + '\nprotocol = "fastcgi"\nentry = "public/index.php"'))
         self.assertEqual(m['web'], {'path': '/beispiel', 'upstream': 'unix:/run/praxisherz/beispiel/web.sock', 'protocol': 'fastcgi', 'entry': 'public/index.php',
-                          'einstellungen': None, 'uploads': False, 'personen': False, 'hinweise': False})
+                          'einstellungen': None, 'uploads': False, 'personen': False, 'hinweise': False, 'patient': False})
         self.assertEqual(manifest.check_text(BEISPIEL)['web']['protocol'], 'http')
         self.invalid(replace(up, up + '\nprotocol = "fastcgi"'), 'web', '„entry“ fehlt')
         self.invalid(replace(up, up + '\nprotocol = "uwsgi"'), 'web.protocol')
@@ -317,6 +317,14 @@ class Web(Fehler):
         self.assertEqual(manifest.check_text(zwei.replace(up, up + '\npersonen = "kontakt"'))['web']['personen'], 'kontakt')
         self.invalid(zwei.replace(up, up + '\npersonen = "jeder"'), 'web.personen')
         self.invalid(replace(up, up + '\npersonen = "alle"'), 'web.personen', 'core_api')
+
+    def test_patientenkarte(self):
+        # [web] patient = true: Das Modul beantwortet POST <pfad>/patient-karte (Offenes für einen Patienten); erst mit core_api 18.
+        up = 'upstream = "unix:/run/praxisherz/beispiel/web.sock"'
+        neu = replace('core_api = "1"', 'core_api = "18"')
+        self.assertIs(manifest.check_text(neu.replace(up, up + '\npatient = true'))['web']['patient'], True)
+        self.invalid(neu.replace(up, up + '\npatient = "ja"'), 'web.patient')
+        self.invalid(replace(up, up + '\npatient = true'), 'web.patient', 'core_api')
 
     def test_hinweise_fuer_die_startseite(self):
         # [web] hinweise = true: Das Modul meldet der Startseite, was ansteht (GET <pfad>/hinweise); erst mit core_api 2.

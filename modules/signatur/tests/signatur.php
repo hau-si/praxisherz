@@ -570,6 +570,13 @@ check(str_starts_with(Seite::vorgang($ew)['patient_schluessel'], 'h:') && !str_c
 Speicher::pdo()->prepare("UPDATE vorgaenge SET status='unterschrieben', unterschrieben=? WHERE id=?")->execute([strtotime('2026-01-15 10:00'), $ew]);
 Seite::einwilligungMerken(Seite::vorgang($ew));
 Seite::einwilligungMerken(Seite::vorgang($ew));
+// Datenbank 22 → 23: vorhandene Einwilligungen bekommen die Prüfwerte der Patientenkarte aus ihrem Vorgang
+$vor = Speicher::pdo()->query("SELECT nummer_hash, person_hash FROM einwilligungen WHERE vorgang_id = $ew")->fetch(PDO::FETCH_NUM);
+foreach (['nummer_hash', 'person_hash', 'widerrufen'] as $spalte) Speicher::pdo()->exec("ALTER TABLE einwilligungen DROP COLUMN $spalte");
+Speicher::pdo()->exec('PRAGMA user_version = 22');
+Speicher::zuruecksetzen();
+check($vor[1] !== '' && Speicher::pdo()->query("SELECT nummer_hash, person_hash FROM einwilligungen WHERE vorgang_id = $ew")->fetch(PDO::FETCH_NUM) === $vor
+    && (int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION, 'Umstellung füllt die Prüfwerte');
 $liste = Seite::einwilligungen(Seite::patientSchluessel('', 'max mustermann', '01.02.1970'), strtotime('2026-06-01'));
 check(count($liste) === 1 && $liste[0]['vorlage_id'] === $ds && $liste[0]['gueltig'] && date('Y-m-d', $liste[0]['bis']) === '2027-01-15', 'Einwilligung gültig bis (12 Monate)');
 check(!Seite::einwilligungen(Seite::patientSchluessel('', 'max mustermann', '01.02.1970'), strtotime('2027-02-01'))[0]['gueltig'], 'danach abgelaufen');

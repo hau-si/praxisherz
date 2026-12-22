@@ -551,7 +551,7 @@ class Ansicht {
             tf_modul();
             $geb = (string)$p['geburt'] !== '' ? date('d.m.Y', (int)strtotime((string)$p['geburt'])) : '';
             $o .= \PraxisherzModul::patientKarte(['nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 't2med' => true, 'nummer' => (string)$p['nummer'], 'modul' => 'telefon',
-                'csrf' => (string)$c['csrf'], 'klasse' => 'tf-sms-pk', 'info' => implode(' · ', array_filter([$geb !== '' ? 'geb. ' . $geb : '', (string)$p['nummer'] !== '' ? 'Nr. ' . $p['nummer'] : '']))],
+                'csrf' => (string)$c['csrf'], 'klasse' => 'tf-sms-pk', 'ohne' => ['sms'], 'info' => implode(' · ', array_filter([$geb !== '' ? 'geb. ' . $geb : '', (string)$p['nummer'] !== '' ? 'Nr. ' . $p['nummer'] : '']))],
                 '<form method="post" action="' . $b . '/sms">' . $csrf . '<input type="hidden" name="aktion" value="sms-vergessen">' . \PraxisherzModul::patientWeg('Patient vergessen', '', 'submit') . '</form>');
         }
         // Ohne Aufruf aus T2med: Patientenwahl der Basis (Verzeichnis oder von Hand, gilt im ganzen Tab); mit Patientennummer lädt die Seite
@@ -1570,11 +1570,12 @@ class Ansicht {
         $aendern = static fn(string $grund = ''): string => $suche === '' ? '' : '<button type="button" class="secondary pk-knopf"' . ($grund !== '' ? ' title="Automatisch zugeordnet, ' . $h($grund) . '"' : '') . ' data-tf-auf="tf-panders" aria-controls="tf-panders" aria-expanded="false">Patient ändern</button>';
         $aendernFeld = $suche === '' ? '' : '<div class="tf-panders" id="tf-panders" hidden>' . $suche . '</div>';
         // Patientenkarte der Basis (blau, „Verzeichnis“): Klick links oder auf den Namen öffnet die Akte über die Patientennummer
-        $karte = static function (array $p, string $info, string $knopf = ''): string {
+        // Anrufen und SMS stehen am Anliegen selbst; geraten zugeordnet (nur ein Merkmal passt) ⇒ keine Angaben aus anderen Modulen
+        $karte = static function (array $p, string $info, string $knopf = '', bool $sicher = true) use ($v): string {
             $geb = $p['geburt'] !== '' ? 'geb. ' . date('d.m.Y', (int)strtotime($p['geburt'])) : '';
             $nr = ltrim((string)$p['nummer'], '0');
             return \PraxisherzModul::patientKarte(['nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 'quelle' => 'telefonbuch', 'nummer' => $nr, 'modul' => 'telefon', 'csrf' => self::$csrf,
-                'klasse' => 'tf-pk', 'info' => implode(' · ', array_filter([$geb, $nr !== '' ? 'Nr. ' . $nr : '', $info]))], $knopf);
+                'ohne' => ['anrufen', 'sms'], 'vorgang' => (string)($v['id'] ?? ''), 'sicher' => $sicher, 'klasse' => 'tf-pk', 'info' => implode(' · ', array_filter([$geb, $nr !== '' ? 'Nr. ' . $nr : '', $info]))], $knopf);
         };
         if ($gewaehlt !== null) {
             $st = (array)($v['stand']['patient'] ?? []);
@@ -1587,7 +1588,7 @@ class Ansicht {
             // eindeutig (ein sicherer Treffer oder überhaupt nur einer über Nummer oder Name): gilt von selbst (Wunsch des Nutzers 16.12.2026)
             // zwei Merkmale passen: kein Zusatz in der Karte; passt nur eines, steht es dort. Der Grund steht immer am Knopf „Patient ändern“
             $passt = 'passt: ' . self::gruende($z['p']['gruende']);
-            $o = '<section class="tf-patient mit-karte" data-meldung-hier>' . $karte($z['p'], ($z['p']['sicher'] ?? false) ? '' : $passt, $aendern($passt)) . $merken($z['p']);
+            $o = '<section class="tf-patient mit-karte" data-meldung-hier>' . $karte($z['p'], ($z['p']['sicher'] ?? false) ? '' : $passt, $aendern($passt), ($z['p']['sicher'] ?? false) === true) . $merken($z['p']);
             return $o . $aendernFeld . '</section>';
         }
         if (!$treffer) {

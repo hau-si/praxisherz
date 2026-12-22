@@ -44,7 +44,7 @@
       if (p && window.Praxisherz && window.Praxisherz.patientKarte) {
         var weg = window.Praxisherz.patientWeg('Patient entfernen');
         weg.addEventListener('click', function () { patientSetzen(null); if (window.Praxisherz && window.Praxisherz.patient) window.Praxisherz.patient.vergessen(); zeigen(); });
-        karte.appendChild(window.Praxisherz.patientKarte({name: p.name, nachname: p.vorname ? p.nachname : '', vorname: p.nachname ? p.vorname : '', t2med: true, nummer: p.nummer || '', modul: 'fragebogen', csrf: csrf,
+        karte.appendChild(window.Praxisherz.patientKarte({name: p.name, nachname: p.vorname ? p.nachname : '', vorname: p.nachname ? p.vorname : '', t2med: true, nummer: p.nummer || '', modul: 'fragebogen', csrf: csrf, geburtsdatum: p.geburtsdatum || '',
           info: [p.geburtsdatum ? 'geb. ' + datumDe(p.geburtsdatum) : '', p.nummer ? 'Nr. ' + p.nummer : ''].filter(Boolean).join(' · '), knoepfe: [weg]}));
       }
     }

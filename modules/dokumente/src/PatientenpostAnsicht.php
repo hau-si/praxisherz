@@ -12,7 +12,7 @@ final class PatientenpostAnsicht {
         $p = Patientenpost::patient($f);
         $info = implode(' · ', array_filter([$p['geburtsdatum'] !== '' ? 'geb. ' . Dokumente::datumText($p['geburtsdatum']) : '', $p['nummer'] !== '' ? 'Nr. ' . $p['nummer'] : '']));
         return \PraxisherzModul::patientKarte(($p['nachname'] !== '' ? ['nachname' => $p['nachname'], 'vorname' => $p['vorname']] : ['name' => 'Kein Patient']) + ['info' => $info, 'quelle' => $p['nachname'] === '' ? '' : ($p['quelle'] === 'telefonbuch' ? 'telefonbuch' : 'hand'),
-            'akte' => $p['nummer'] !== '', 'nummer' => $p['nummer'], 'modul' => 'dokumente', 'csrf' => self::csrf(),
+            'akte' => $p['nummer'] !== '', 'nummer' => $p['nummer'], 'modul' => 'dokumente', 'csrf' => self::csrf(), 'geburtsdatum' => $p['geburtsdatum'],
             'etikett' => $p['nachname'] === '' ? 'Patient' : (['telefonbuch' => 'Verzeichnis', 'dokument' => 'Aus dem Dokument'][$p['quelle']] ?? 'Von Hand')], $mehr);
     }
 

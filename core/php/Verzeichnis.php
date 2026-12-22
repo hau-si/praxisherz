@@ -944,6 +944,51 @@ final class Verzeichnis {
         return count($treffer) === 1 ? self::eintrag((int)$treffer[0]['rid']) : null;
     }
 
+    /** Angaben zu einem Patienten bereinigt: nummer ohne führende Nullen, vorname, nachname, geburtsdatum JJJJ-MM-TT. */
+    public static function angaben(array $p): array {
+        $t = static fn(string $k): string => self::text(is_scalar($p[$k] ?? null) ? (string)$p[$k] : '', 80);
+        $nr = ltrim($t('nummer'), '0');
+        return ['nummer' => preg_match('/^[1-9][0-9]{0,11}$/D', $nr) ? $nr : '', 'vorname' => $t('vorname'), 'nachname' => $t('nachname'), 'geburtsdatum' => self::datum($t('geburtsdatum'))];
+    }
+
+    /**
+     * Patient der Patientenkarte: nur sicher (Patientennummer oder Name UND Geburtsdatum), sonst null. Passt zur Nummer ein anderes Geburtsdatum,
+     * ist es kein sicherer Treffer (Zahlendreher in der Nummer).
+     */
+    public static function sicher(array $p): ?array {
+        $a = self::angaben($p);
+        $e = self::finden($a['nummer'], $a['vorname'], $a['nachname'], $a['geburtsdatum']);
+        if (!$e || $e['art'] !== 'patient') return null;
+        return $a['geburtsdatum'] !== '' && (string)$e['geburt'] !== '' && $a['geburtsdatum'] !== (string)$e['geburt'] ? null : $e;
+    }
+
+    /**
+     * Dieselbe Person? Zwei Patientennummern entscheiden allein; fehlt eine, müssen alle Namensteile UND das Geburtsdatum gleich sein. Nie raten:
+     * nur Name, nur Geburtsdatum oder ein ähnlicher Name genügen nicht.
+     */
+    public static function dieselbePerson(array $a, array $b): bool {
+        $a = self::angaben($a); $b = self::angaben($b);
+        if ($a['nummer'] !== '' && $b['nummer'] !== '') return $a['nummer'] === $b['nummer'];
+        if ($a['geburtsdatum'] === '' || $a['geburtsdatum'] !== $b['geburtsdatum']) return false;
+        $t = self::namensTeile($a['vorname'], $a['nachname']);
+        return count($t) > 1 && $t === self::namensTeile($b['vorname'], $b['nachname']);
+    }
+
+    /** Wunsch, wie Rechnungen kommen (Patientenkarte): post, postdup oder mail; '' = nicht festgelegt. */
+    public static function rechnungSetzen(int $rid, string $wunsch, string $wer, ?int $zeit = null): void {
+        $e = self::eintrag($rid);
+        if (!$e || $e['art'] !== 'patient') throw new \InvalidArgumentException('Diesen Patienten gibt es nicht mehr.');
+        if (!array_key_exists($wunsch, self::RECHNUNG)) throw new \InvalidArgumentException('Ungültige Auswahl.');
+        $zeit ??= time();
+        $db = self::schreiben();
+        $h = self::herkunft($e);
+        $h['wunsch'] = ['hand', $zeit];
+        $db->beginTransaction();
+        $db->prepare('UPDATE patienten SET rechnung = ?, herkunft = ?, geaendert = ? WHERE rid = ?')->execute([$wunsch, (string)json_encode($h), $zeit, $rid]);
+        self::vermerk($db, $rid, $wer, 'Rechnungsversand geändert', $zeit);
+        $db->commit();
+    }
+
     /** Module, die Einwilligungen ohne Rückfrage melden dürfen (der Patient hat dort selbst gewählt und unterschrieben). */
     public const EINW_MODULE = ['fragebogen', 'signatur'];
 

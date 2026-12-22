@@ -8,6 +8,26 @@ if (str_starts_with($path, '/assets/')) {
     $f = $root . '/core/public' . $path;
     if (is_file($f)) { header('Content-Type: ' . (str_ends_with($f, '.css') ? 'text/css' : (str_ends_with($f, '.svg') ? 'image/svg+xml' : 'text/javascript'))); readfile($f); return true; }
 }
+// Patientenkarte: Antwort der Basis (POST /patienten/karte) mit dem erfundenen Verzeichnis; antwortende Module wie in ihren module.toml.
+if ($path === '/patienten/karte') {
+    spl_autoload_register(static function (string $c) use ($root): void { if (str_starts_with($c, 'Praxisherz\\Core\\') && is_file($f = $root . '/core/php/' . substr($c, 16) . '.php')) require $f; });
+    Praxisherz\Core\Verzeichnis::$ordner = $daten . '/patienten';
+    $ein = (array)json_decode((string)file_get_contents('php://input'), true);
+    $karte = new Praxisherz\Core\PatientenKarte(true, true);
+    header('Content-Type: application/json');
+    try {
+        if (($ein['aktion'] ?? '') !== '') { echo json_encode(['ok' => true] + $karte->aktion($ein, 'Anna Beispiel'), JSON_UNESCAPED_UNICODE); return true; }
+        $da = array_values(array_filter(['kasse', 'telefon', 'dokumente', 'fragebogen', 'signatur', 'sono'], static fn(string $m): bool => $m !== 'kasse' || (string)getenv('VORSCHAU_KASSE') !== ''));
+        echo json_encode(['module' => array_map(static fn(string $m): array => ['id' => $m, 'name' => ucfirst($m), 'pfad' => '/' . $m, 'csrf' => 'x'], $da), 'verzeichnis' => $karte->stand((array)($ein['patient'] ?? []))], JSON_UNESCAPED_UNICODE);
+    } catch (InvalidArgumentException $e) { http_response_code(422); echo json_encode(['error' => $e->getMessage()], JSON_UNESCAPED_UNICODE); }
+    return true;
+}
+// Kasse unter derselben Adresse (Daten aus scripts/kasse-vorschau/init.php in $VORSCHAU_KASSE)
+if (str_starts_with($path, '/kasse') && (string)getenv('VORSCHAU_KASSE') !== '') {
+    putenv('VORSCHAU_DATEN=' . getenv('VORSCHAU_KASSE'));
+    putenv('PRAXISHERZ_PATIENTEN_ORDNER=' . $daten . '/patienten');
+    return require $root . '/scripts/kasse-vorschau/router.php';
+}
 if (!preg_match('#^/(terminzettel|signatur|qm|tasks|telefon|homepage|fragebogen|personal|sono|dokumente)(/|$)#', $path, $m)) { http_response_code(404); echo 'nur /terminzettel, /signatur, /qm, /tasks, /telefon, /homepage, /fragebogen und /personal'; return true; }
 $modul = $m[1];
 $menu = rawurlencode(json_encode(['apps' => ['/kasse/' => 'Kasse', '/terminzettel/' => 'Terminzettel', '/signatur/' => 'Signatur', '/qm/' => 'QM', '/tasks/' => 'Aufgaben', '/telefon/' => 'Telefon', '/homepage/' => 'Homepage', '/fragebogen/' => 'Fragebogen', '/personal/' => 'Personal', '/sono/' => 'Sono', '/dokumente/' => 'Dokumente'],

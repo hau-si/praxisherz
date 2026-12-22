@@ -237,7 +237,7 @@
         var g = {w: 'weiblich', m: 'männlich'}[t.geschlecht] || '';
         var weg = window.Praxisherz.patientWeg('Patient entfernen');
         weg.addEventListener('click', function () { try { sessionStorage.removeItem('fb-patient'); } catch (e) { /* egal */ } if (window.Praxisherz.patient) window.Praxisherz.patient.vergessen(); handSetzen({}); wahlBox = null; schliessen(); laden(); });
-        oben.appendChild(window.Praxisherz.patientKarte({name: p.name, nachname: t.vorname ? t.nachname : '', vorname: t.nachname ? t.vorname : '', t2med: true, nummer: t.nummer || '', modul: 'fragebogen', csrf: csrf, knoepfe: [weg],
+        oben.appendChild(window.Praxisherz.patientKarte({name: p.name, nachname: t.vorname ? t.nachname : '', vorname: t.nachname ? t.vorname : '', t2med: true, nummer: t.nummer || '', modul: 'fragebogen', csrf: csrf, geburtsdatum: p.geburtsdatum || '', knoepfe: [weg],
           info: [p.geburtsdatum ? 'geb. ' + datumDe(p.geburtsdatum) : '', p.alter !== null ? p.alter + ' Jahre' : 'Alter unbekannt', g || (t.geschlecht === 'd' ? 'divers' : 'Geschlecht unbekannt')].filter(Boolean).join(' · ')}));
         wahlBox = null;
         if (g) { karte.hidden = true; return; }

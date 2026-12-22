@@ -442,6 +442,40 @@ Auf der Startseite fragt die Basis mit `?team=1`. Ein Modul darf dann zusätzlic
 - Nur Namen von Mitarbeitenden, **keine Patientendaten**. Die Basis legt diese Daten nicht im Browser ab.
 - Umgesetzt in Tasks (`Ansicht::teamKacheln`) und QM (`Dokumente::teamKacheln`).
 
+## Patientenkarte: Anrufen, SMS, Einwilligungen und „Offen für diesen Patienten“ (ab `core_api = "18"`)
+
+Jede Patientenkarte (`PraxisherzModul::patientKarte`, `Praxisherz.patientKarte`, `Praxisherz.patientWahl`; eigene Karten über
+`Praxisherz.karteWer(karte, {nummer, vorname, nachname, geburtsdatum}, {von: '<modul-id>', marke: csrf})`, `null` = kein Patient) ergänzt `core.js` selbst.
+Das Modul gibt der Karte nur mit:
+
+| Angabe | Bedeutung |
+|---|---|
+| `nummer`, `geburtsdatum` | Patientennummer bzw. Name **und** Geburtsdatum; ohne beides bleibt die Karte, wie sie ist |
+| `vorgang` | Kennung des gerade geöffneten Vorgangs; das eigene Modul nennt ihn nicht noch einmal |
+| `ohne` | Teile, die die Seite schon hat: `anrufen`, `sms`, `offen`, `einwilligung`, `rechnung` |
+| `sicher` = `false` | Patient nur vermutet (z. B. Vorschlag der KI): nichts ergänzen |
+
+**Ablauf:** Der Browser fragt zuerst die Basis (`POST /patienten/karte`: Module der Person mit `[web] patient = true` samt CSRF-Marke, dazu Einwilligungen aus dem
+Verzeichnis, nur mit dem Recht darauf), dann jedes Modul einmal: `POST <pfad>/patient-karte` mit Kopf `X-Praxisherz-Csrf` und
+`{"patient": {"nummer", "vorname", "nachname", "geburtsdatum"}, "vorgang": "…"}`. **Der Patient steht nie in einer Adresse**; Antworten bleiben nur im Speicher der Seite.
+Fehlt ein Modul oder antwortet es nicht, fehlt nur seine Zeile.
+
+**Antwort im Modul** (Route `/patient-karte` im Router, `module.toml`: `core_api = "18"` und `[web] patient = true`):
+
+```php
+PraxisherzKarte::beantworten($k, static fn(array $patient, string $vorgang): array => Karte::zeilen($rechte, $patient, $vorgang));
+```
+
+- `beantworten` prüft POST, CSRF und die Angaben (weder Nummer noch Name mit Geburtsdatum ⇒ 422) und ergänzt sie bei einem sicheren Treffer aus dem Verzeichnis.
+- Zeilen mit `PraxisherzKarte::zeile($text, $link, $symbol, '' | 'warn' | 'err')`, höchstens `MAX` = 3: kurz, ohne Namen, Link in das eigene Modul genau an die Stelle, nur mit Kennungen des Vorgangs.
+- **Rechte prüft das Modul selbst**: Ohne Recht eine leere Liste.
+- **Nie raten:** Zugehörigkeit nur über `PraxisherzKarte::passt($patient, $eintrag)` (gleiche Patientennummer, sonst Name und Geburtsdatum).
+- Schnell antworten: nur offene Vorgänge ansehen, nie T2med, einen Dienst oder ein anderes Modul fragen.
+
+Weitere Felder über den dritten Parameter: Telefon `anrufen` (Liste {nummer, anzeige, art}) und `sms` (Kennung der Nummer, Texte mit gefüllten Platzhaltern),
+Signatur `datenschutz` ({stufe, marke, text, seit, quelle, ansehen, anfragen, widerrufen}). Schritte (Telefon `sms`, Signatur `widerrufen`) über den vierten Parameter; sie kommen mit `aktion` an dieselbe Route.
+Die Handynummer schickt der Browser nie, nur die Kennung; gesendet wird an die Nummer im Verzeichnis. Nach einem Anruf aus der Karte meldet sie das Ereignis `ph-angerufen` (Dokumente vermerkt damit das Telefonat).
+
 ## Verschlüsselung der Fragebogen-Antworten (Praxisserver ↔ Briefkasten ↔ Browser)
 
 - **Fassung 1 (bisher, Ersatzverfahren):** Schlüssel der Einladung = SPKI P-256 (91 Byte). Paket `{v:1, epk (65 Byte, unkomprimiert), iv (12), ct}`;

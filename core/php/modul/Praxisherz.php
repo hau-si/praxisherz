@@ -2338,6 +2338,84 @@ final class PraxisherzPatienten {
 
 
 /**
+ * Patientenkarte in jedem Modul gleich (core_api 18, docs/MODUL-SCHNITTSTELLE.md „Patientenkarte“): Mit `[web] patient = true` fragt die Karte im
+ * Browser jedes Modul per POST <pfad>/patient-karte, was für diesen Patienten offen ist. Der Patient steht nur im Körper der Anfrage. Jedes Modul
+ * prüft selbst die Rechte der Person und nennt nur, was sie dort ohnehin sehen darf.
+ */
+final class PraxisherzKarte {
+    /** Höchstens so viele Zeilen je Modul; mehr fasst das Modul zusammen („3 offene Rechnungen“). */
+    public const MAX = 3;
+
+    /**
+     * Anfrage beantworten und beenden. $zeilen: fn(array $patient, string $vorgang): array – Liste aus zeile(). $mehr: fn(array $patient): array –
+     * weitere Felder (Telefon: anrufen, sms; Signatur: datenschutz). $aktionen: Name → fn(array $patient, array $eingabe): string (Meldung).
+     */
+    public static function beantworten(PraxisherzModul $k, callable $zeilen, ?callable $mehr = null, array $aktionen = []): never {
+        $senden = static function (array $d, int $code = 200): never {
+            http_response_code($code);
+            header('Content-Type: application/json; charset=utf-8');
+            header('Cache-Control: no-store');
+            echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+            exit;
+        };
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') $senden(['error' => 'Nur POST.'], 405);
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $senden(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $in = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 16384), true);
+        $in = is_array($in) ? $in : [];
+        $patient = self::patient(is_array($in['patient'] ?? null) ? $in['patient'] : []);
+        if ($patient === null) $senden(['error' => 'Patient nicht eindeutig.'], 422);
+        try {
+            $aktion = is_string($in['aktion'] ?? null) ? $in['aktion'] : '';
+            if ($aktion !== '') {
+                if (!isset($aktionen[$aktion])) $senden(['error' => 'Unbekannter Schritt.'], 422);
+                $senden(['ok' => true, 'meldung' => (string)$aktionen[$aktion]($patient, $in)] + ($mehr ? $mehr($patient) : []));
+            }
+            $vorgang = is_scalar($in['vorgang'] ?? null) ? mb_substr((string)$in['vorgang'], 0, 80) : '';
+            $senden(['zeilen' => array_slice(array_values($zeilen($patient, $vorgang)), 0, self::MAX)] + ($mehr ? $mehr($patient) : []));
+        } catch (InvalidArgumentException $e) {
+            $senden(['error' => $e->getMessage()], 422);
+        } catch (Throwable $e) {
+            error_log($k->id . ' patient-karte: ' . get_class($e));      // nie Angaben zum Patienten
+            $senden(['error' => $aktion !== '' && $e instanceof RuntimeException ? $e->getMessage() : 'Gerade nicht möglich.'], 500);
+        }
+    }
+
+    /**
+     * Angaben der Karte prüfen: nummer, vorname, nachname, geburtsdatum (JJJJ-MM-TT). Fehlt etwas, ergänzt es das Verzeichnis bei einem sicheren Treffer.
+     * null = weder Patientennummer noch Name mit Geburtsdatum (dann wird nichts gesucht – nie raten).
+     */
+    public static function patient(array $p): ?array {
+        $v = PraxisherzPatienten::verzeichnis();
+        $k = 'Praxisherz\\Core\\Verzeichnis';
+        if (!class_exists($k, false)) return null;
+        $a = $k::angaben($p);
+        if ($a['nummer'] === '' && ($a['geburtsdatum'] === '' || count($k::namensTeile($a['vorname'], $a['nachname'])) < 2)) return null;
+        try { $e = $v ? $v::sicher($a) : null; } catch (PDOException) { $e = null; }
+        if ($e && $a['vorname'] === '') $a['nachname'] = '';          // ganzer Name in einem Feld (Kasse): die beiden Teile aus dem Verzeichnis
+        if ($e) foreach (['nummer' => 'nummer', 'vorname' => 'vorname', 'nachname' => 'nachname', 'geburtsdatum' => 'geburt'] as $f => $s) if ($a[$f] === '') $a[$f] = $k::angaben([$f => $e[$s]])[$f];
+        return $a;
+    }
+
+    /** Gehört ein Vorgang des Moduls sicher zu diesem Patienten? $e = nummer, vorname, nachname (oder ganzer Name in nachname), geburtsdatum. */
+    public static function passt(array $patient, array $e): bool {
+        PraxisherzPatienten::verzeichnis();
+        $k = 'Praxisherz\\Core\\Verzeichnis';
+        return class_exists($k, false) && $k::dieselbePerson($patient, $e);
+    }
+
+    /** Eine Zeile „Offen für diesen Patienten“: kurz, ohne Namen; $link nur innerhalb des Moduls und ohne Angaben zum Patienten. */
+    public static function zeile(string $text, string $link, string $symbol, string $stufe = ''): array {
+        return ['text' => mb_substr($text, 0, 90), 'link' => $link, 'symbol' => $symbol, 'stufe' => in_array($stufe, ['warn', 'err'], true) ? $stufe : ''];
+    }
+
+    /** Zeit kurz wie überall: „heute 14:30“, „gestern 14:30“, „03.12.“. */
+    public static function wann(int $zeit): string {
+        return match (true) { $zeit <= 0 => '', date('Y-m-d', $zeit) === date('Y-m-d') => 'heute ' . date('H:i', $zeit), date('Y-m-d', $zeit) === date('Y-m-d', strtotime('-1 day')) => 'gestern ' . date('H:i', $zeit),
+            date('Y', $zeit) === date('Y') => date('d.m.', $zeit), default => date('d.m.Y', $zeit) };
+    }
+}
+
+/**
  * „Mit KI erstellen“ (core_api 12): gemeinsamer Ablauf für Module, die Vorlagen von der KI entwerfen lassen – beschreiben, prüfen,
  * übernehmen. Die Seite (Praxisherz.kiAssistent in core.js) schickt JSON-Anfragen an eine Route des Moduls, das Modul reicht sie hierher.
  * Hinaus geht nur die Beschreibung der Anwender (keine Patientendaten – darauf weist der Assistent hin); externe Anbieter nur mit

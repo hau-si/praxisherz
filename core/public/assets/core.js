@@ -1483,7 +1483,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
    * Patientenkarte der Basis (wie PraxisherzModul::patientKarte): o = {name (oder nachname, vorname = „Mustermann, Max“), info („geb. … · Nr. …“), t2med, quelle, akte, etikett, nummer, modul, csrf, id, klasse, knoepfe: [Elemente]}.
    * Bei Patienten aus T2med rot mit großem Herz; quelle 'telefonbuch' = grau mit Telefonbuch-Symbol, 'hand' = grau mit Person („Von Hand“).
    * Mit Patientennummer, modul und csrf öffnet ein Klick auf das linke Feld oder den Namen die Akte in T2med – bei T2med immer, sonst mit akte: true
-   * oder quelle 'telefonbuch'. Rechts die Knöpfe (zuletzt immer Praxisherz.patientWeg).
+   * oder quelle 'telefonbuch'. Rechts die Knöpfe (zuletzt immer Praxisherz.patientWeg). Mit geburtsdatum (oder „geb. TT.MM.JJJJ“ in info) bzw. Nummer
+   * ergänzt sich die Karte selbst (Praxisherz.karteWer); ohne und vorgang wie in PraxisherzModul::patientKarte.
    */
   window.Praxisherz.patientKarte = function (o) {
     o = o || {};
@@ -1516,6 +1517,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       o.knoepfe.forEach(function (e) { if (e) kn.appendChild(e); });
       k.appendChild(kn);
     }
+    if (o.sicher !== false) window.Praxisherz.karteWer(k, { nummer: nr, vorname: o.nachname ? o.vorname : '', nachname: o.nachname || o.name,
+      geburtsdatum: o.geburtsdatum || (/geb\. (\d{1,2}\.\d{1,2}\.\d{4})/.exec(o.info || '') || [])[1] || '' }, { von: o.modul, marke: o.csrf, ohne: o.ohne, vorgang: o.vorgang });
     return k;
   };
   /** Knopf „Patient entfernen“ (Mülltonne) für die Patientenkarte. */
@@ -1563,18 +1566,19 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   // Anrufen vom Browser ohne Umweg (Wunsch des Nutzers 21.12.2026): das Telefon dieses Arbeitsplatzes (sonst „Mein Telefon“) wählt sofort.
   // Praxisherz.anrufen('0301234567', knopf) → Promise (true = gewählt). Holt die CSRF-Marke des Moduls Telefon (GET <telefon>/anrufe/marke,
   // nur gleiche Herkunft) und schickt POST <telefon>/anrufe/waehlen. Ohne Telefon im Menü oder ohne eigenes Telefon: Seite des Telefons mit der Nummer.
-  window.Praxisherz.anrufen = function (nummer, bei) {
+  // ohneSeite: die Nummer nie in die Adresse schreiben (Patientenkarte) – fehlt ein eigenes Telefon, bleibt es beim Hinweis.
+  window.Praxisherz.anrufen = function (nummer, bei, ohneSeite) {
     var app = document.querySelector('.menu-app[data-modul="telefon"]');
     var pfad = app ? String(app.getAttribute('data-app') || '/telefon/').replace(/\/+$/, '') : '';
     var nr = String(nummer || '').replace(/[^0-9+]/g, '');
-    var zurSeite = function () { if (pfad) location.href = pfad + '/?waehlen=' + encodeURIComponent(nr); return false; };
+    var zurSeite = function () { if (pfad && !ohneSeite) location.href = pfad + '/?waehlen=' + encodeURIComponent(nr); return false; };
     if (!pfad || !/^\+?[0-9]{3,20}$/.test(nr)) return Promise.resolve(zurSeite());
     if (bei) bei.disabled = true;
     var frei = function () { if (bei) bei.disabled = false; };
     return fetch(pfad + '/anrufe/marke', { credentials: 'same-origin', headers: { 'X-Praxisherz-Hintergrund': '1' } })
       .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('Telefon nicht erreichbar (HTTP ' + r.status + ').')); })
       .then(function (m) {
-        if (!m.telefon) { frei(); window.Praxisherz.meldung('Diesem PC ist noch kein Telefon zugeordnet (Einrichtung → Arbeitsplätze → Bereich und Telefon). Das Telefon öffnet sich mit der Nummer.', false, bei); setTimeout(zurSeite, 4000); return false; }
+        if (!m.telefon) { frei(); window.Praxisherz.meldung('Diesem PC ist noch kein Telefon zugeordnet (Einrichtung → Arbeitsplätze → Bereich und Telefon).' + (ohneSeite ? '' : ' Das Telefon öffnet sich mit der Nummer.'), false, bei); setTimeout(zurSeite, 4000); return false; }
         return fetch(pfad + '/anrufe/waehlen', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-Csrf': m.csrf }, body: JSON.stringify({ nummer: nr }) })
           .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { frei(); if (!r.ok || !j.ok) throw new Error(j.fehler || 'Wählen nicht möglich (HTTP ' + r.status + ').'); window.Praxisherz.meldung(j.meldung || 'Ihr Telefon wählt.', true, bei); return true; }); });
       })
@@ -3247,4 +3251,273 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       zaehlen();
     }));
   });
+})();
+
+// SMS zählen (überall gleich): übliche Regel 160 Zeichen, mehrteilig je 153; mit Zeichen außerhalb des SMS-Alphabets (z. B. Emojis) 70 bzw. je 67.
+// Die Zeichen ^ { } [ ] ~ | \ € zählen doppelt. Praxisherz.smsZahl(text) → {zeichen, sms, gsm}, Praxisherz.smsZeile(feld, zeile) zeigt es laufend an.
+(function () {
+  'use strict';
+  window.Praxisherz = window.Praxisherz || {};
+  var EINFACH = '@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà', DOPPELT = '^{}[]~|\\€';
+  window.Praxisherz.smsZahl = function (text) {
+    var n = 0, gsm = true;
+    Array.from(String(text)).some(function (z) {
+      if (EINFACH.indexOf(z) >= 0) n += 1; else if (DOPPELT.indexOf(z) >= 0) n += 2; else gsm = false;
+      return !gsm;
+    });
+    if (!gsm) n = String(text).length;   // UTF-16-Einheiten, so rechnet der Versand
+    var eine = gsm ? 160 : 70, teil = gsm ? 153 : 67;
+    return { zeichen: n, sms: n === 0 ? 0 : (n <= eine ? 1 : Math.ceil(n / teil)), gsm: gsm };
+  };
+  window.Praxisherz.smsZeile = function (feld, zeile) {
+    var zeigen = function () {
+      var z = window.Praxisherz.smsZahl(feld.value);
+      zeile.textContent = z.zeichen + ' Zeichen · ' + z.sms + ' SMS' + (z.gsm ? '' : ' (Sonderzeichen: nur 70 Zeichen je SMS)');
+      zeile.classList.toggle('viel', z.sms > 1);
+    };
+    feld.addEventListener('input', zeigen);
+    zeigen();
+    return zeigen;
+  };
+})();
+
+// Patientenkarte in jedem Modul gleich (22.12.2026): Anrufen, SMS an Ort und Stelle, Einwilligungen und „Offen für diesen Patienten“.
+// Gilt für jede Karte mit data-pk-wer (PraxisherzModul::patientKarte, Praxisherz.patientKarte, sonst Praxisherz.karteWer). Zuerst nennt die Basis die
+// Module, die diese Person öffnen darf (POST /patienten/karte), dann antwortet jedes selbst (POST <pfad>/patient-karte). Der Patient steht nur im
+// Körper der Anfragen; Antworten bleiben kurz im Speicher dieser Seite, nie im sessionStorage. Beschreibung: docs/MODUL-SCHNITTSTELLE.md.
+(function () {
+  'use strict';
+  window.Praxisherz = window.Praxisherz || {};
+  var P = window.Praxisherz, FRISCH = 30000, FRIST = 8000, speicher = {}, laufend = 0;
+  function el(tag, klasse, text) { var e = document.createElement(tag); if (klasse) e.className = klasse; if (text != null) e.textContent = text; return e; }
+  function knopf(klasse, symbol, text) { var b = el('button', klasse); b.type = 'button'; if (symbol) b.appendChild(P.symbol(symbol)); b.appendChild(el('span', '', text)); return b; }
+
+  /** Karte kennzeichnen (Module mit eigenem Aufbau der Karte): wer = {nummer, vorname, nachname, geburtsdatum} oder null, o = {von, marke, ohne: [], vorgang}. */
+  P.karteWer = function (karte, wer, o) {
+    if (!karte) return;
+    o = o || {};
+    var nr = String((wer || {}).nummer || '').replace(/^0+/, ''); if (!/^[1-9][0-9]{0,11}$/.test(nr)) nr = '';
+    var ganz = wer ? [wer.vorname, wer.nachname].filter(Boolean).join(' ').trim() : '';
+    var an = wer && o.marke && /^[a-z][a-z0-9-]{1,28}$/.test(o.von || '') && (nr || (wer.geburtsdatum && /\S[\s,]+\S/.test(ganz)));
+    var setzen = function (name, wert) { if (!wert) karte.removeAttribute(name); else if (karte.getAttribute(name) !== wert) karte.setAttribute(name, wert); };
+    setzen('data-pk-von', an ? o.von : ''); setzen('data-pk-marke', an ? o.marke : '');
+    setzen('data-pk-ohne', an ? (o.ohne || []).join(' ') : ''); setzen('data-pk-vorgang', an && o.vorgang ? String(o.vorgang) : '');
+    setzen('data-pk-wer', an ? JSON.stringify({ nummer: nr, vorname: String(wer.vorname || ''), nachname: String(wer.nachname || ''), geburtsdatum: String(wer.geburtsdatum || '') }) : '');
+  };
+
+  function schicken(adresse, daten, marke, leise) {
+    var ab = window.AbortController ? new AbortController() : null, uhr = ab && leise ? setTimeout(function () { ab.abort(); }, FRIST) : 0;
+    var kopf = { 'Content-Type': 'application/json', Accept: 'application/json' };
+    if (marke) kopf['X-Praxisherz-Csrf'] = marke;
+    if (leise) kopf['X-Praxisherz-Hintergrund'] = '1';
+    return fetch(adresse, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: kopf, body: JSON.stringify(daten), signal: ab ? ab.signal : undefined })
+      .then(function (r) { clearTimeout(uhr); return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || j.error) throw new Error(j.error || 'Nicht möglich (HTTP ' + r.status + ').'); return j; }); },
+        function () { clearTimeout(uhr); throw new Error('Keine Verbindung zum Server.'); });
+  }
+  function lesen(karte) {
+    try {
+      var wer = JSON.parse(karte.getAttribute('data-pk-wer') || 'null');
+      return wer ? { wer: wer, von: karte.getAttribute('data-pk-von') || '', marke: karte.getAttribute('data-pk-marke') || '', vorgang: karte.getAttribute('data-pk-vorgang') || '',
+        ohne: (karte.getAttribute('data-pk-ohne') || '').split(' ').filter(Boolean) } : null;
+    } catch (e) { return null; }
+  }
+  /** Stand holen: Basis, dann alle Module gleichzeitig. Ein Modul, das nicht antwortet, fehlt einfach. */
+  function holen(k) {
+    var schluessel = JSON.stringify([k.wer, k.von, k.vorgang]), s = speicher[schluessel];
+    if (s && Date.now() - s.zeit < FRISCH) return s;
+    s = speicher[schluessel] = { zeit: Date.now(), fertig: null };
+    s.lauf = schicken('/patienten/karte', { modul: k.von, csrf: k.marke, patient: k.wer }, '', true).then(function (basis) {
+      var stand = { verzeichnis: basis.verzeichnis || null, module: [] };
+      return Promise.all((basis.module || []).map(function (m) {
+        return schicken(m.pfad + '/patient-karte', { patient: k.wer, vorgang: m.id === k.von ? k.vorgang : '' }, m.csrf, true)
+          .then(function (j) { return { m: m, j: j }; }, function () { return null; });
+      })).then(function (alle) { stand.module = alle.filter(Boolean); s.fertig = stand; return stand; });
+    }).catch(function () { delete speicher[schluessel]; return null; });
+    return s;
+  }
+
+  // Einfügen, ohne dass jemand danebenklickt: erst wenn die Maus kurz ruht; rückt dabei etwas anderes unter den Zeiger, zählt ein Klick in diesem
+  // Augenblick nicht (0,4 s).
+  var maus = { x: -1, y: -1, zeit: 0, taste: false }, sperre = 0;
+  document.addEventListener('pointermove', function (e) { maus.x = e.clientX; maus.y = e.clientY; maus.zeit = Date.now(); }, { passive: true, capture: true });
+  document.addEventListener('pointerdown', function (e) { maus.x = e.clientX; maus.y = e.clientY; maus.zeit = Date.now(); maus.taste = true; }, true);
+  ['pointerup', 'pointercancel'].forEach(function (n) { document.addEventListener(n, function () { maus.taste = false; maus.zeit = Date.now(); }, true); });
+  ['pointerdown', 'mousedown', 'click'].forEach(function (n) { document.addEventListener(n, function (e) { if (e.isTrusted && e.detail !== 0 && Date.now() < sperre) { e.preventDefault(); e.stopImmediatePropagation(); } }, true); });
+  function ruhig(dann) {
+    var seit = Date.now();
+    (function warten() {
+      if (!maus.taste && (Date.now() - maus.zeit > 300 || Date.now() - seit > 3000)) { dann(); return; }
+      setTimeout(warten, 80);
+    })();
+  }
+  function einfuegen(machen) {
+    var vor = maus.x >= 0 ? document.elementFromPoint(maus.x, maus.y) : null;
+    machen();
+    var nach = maus.x >= 0 ? document.elementFromPoint(maus.x, maus.y) : null;
+    if (vor !== nach && nach && nach.closest && nach.closest('a, button, input, select, textarea, label, summary, [draggable]')) sperre = Date.now() + 400;
+  }
+
+  function leeren(karte) { Array.prototype.forEach.call(karte.querySelectorAll('.pk-mehr, .pk-plus, .pk-zusatz, p[data-ph-meldung]'), function (e) { e.remove(); }); karte.classList.remove('mit-mehr'); }
+
+  /** Wählen; danach „ph-angerufen“ an der Karte (Dokumente vermerkt das Telefonat am Dokument). */
+  function waehlen(karte, nummer, k) { P.anrufen(nummer, k, true).then(function (ok) { if (ok) karte.dispatchEvent(new CustomEvent('ph-angerufen', { bubbles: true })); }); }
+  function anrufTeil(karte, ruf, knoepfe, box) {
+    var haupt = knopf('pk-knopf secondary mit-icon pk-plus', 'telefon', 'Anrufen');
+    haupt.title = 'Ihr Telefon wählt ' + ruf[0].anzeige + (ruf[0].art ? ' (' + ruf[0].art + ')' : '');
+    haupt.addEventListener('click', function () { waehlen(karte, ruf[0].nummer, haupt); });
+    knoepfe.push(haupt);
+    if (ruf.length < 2) return;
+    var mehr = el('button', 'pk-knopf secondary pk-plus pk-pfeil'); mehr.type = 'button'; mehr.title = 'Andere Nummer wählen'; mehr.setAttribute('aria-label', mehr.title); mehr.setAttribute('aria-expanded', 'false');
+    mehr.appendChild(P.symbol('runter'));
+    var feld = el('div', 'pk-feld pk-nummern'); feld.hidden = true;
+    ruf.forEach(function (r) {
+      var b = knopf('secondary mit-icon', 'telefon', r.anzeige + (r.art ? ' · ' + r.art : ''));
+      b.addEventListener('click', function () { waehlen(karte, r.nummer, b); });
+      feld.appendChild(b);
+    });
+    klappen(mehr, feld, box);
+    knoepfe.push(mehr); box.appendChild(feld);
+  }
+  /** Knopf klappt ein Feld in der Karte auf; immer nur eines. */
+  function klappen(k, feld, box, fokus) {
+    k.addEventListener('click', function () {
+      var auf = feld.hidden;
+      Array.prototype.forEach.call(box.querySelectorAll('.pk-feld'), function (f) { if (f !== feld) f.hidden = true; });
+      feld.hidden = !auf;
+      var karte = box.closest('.patient-karte');
+      Array.prototype.forEach.call(karte.querySelectorAll('[aria-expanded][data-pk-klappe]'), function (b) { b.setAttribute('aria-expanded', b.getAttribute('data-pk-klappe') === feld.id && auf ? 'true' : 'false'); });
+      if (auf && fokus) fokus.focus();
+    });
+    if (!feld.id) feld.id = 'pk-feld-' + (++laufend);
+    k.setAttribute('data-pk-klappe', feld.id); k.setAttribute('aria-controls', feld.id); k.setAttribute('aria-expanded', 'false');
+  }
+  function smsTeil(k, modul, sms, knoepfe, box) {
+    var oeffnen = knopf('pk-knopf secondary mit-icon pk-plus', 'sms', 'SMS');
+    oeffnen.title = 'SMS an ' + sms.anzeige;
+    var form = el('form', 'pk-feld pk-sms'); form.hidden = true; form.noValidate = true; form.setAttribute('data-nicht-merken', '1');
+    var kopf = el('div', 'pk-sms-kopf'); kopf.appendChild(el('strong', '', 'SMS an ' + sms.anzeige));
+    if (sms.aendern) { var a = el('a', '', 'Texte ändern'); a.href = sms.aendern; kopf.appendChild(a); }
+    form.appendChild(kopf);
+    var feld = el('textarea'); feld.name = 'text'; feld.rows = 3; feld.maxLength = sms.max || 320; feld.setAttribute('aria-label', 'Text der SMS'); feld.placeholder = 'Text antippen oder schreiben';
+    var zahl = el('small', 'muted pk-sms-zahl'), zaehlen;
+    if ((sms.texte || []).length) {
+      var chips = el('div', 'vg-chips');
+      sms.texte.forEach(function (t) {
+        var c = el('button', 'vg-chip', t.titel); c.type = 'button'; c.title = t.text;
+        c.addEventListener('click', function () { feld.value = t.text; Array.prototype.forEach.call(chips.children, function (x) { x.classList.toggle('on', x === c); }); zaehlen(); senden.disabled = false; feld.focus(); });
+        chips.appendChild(c);
+      });
+      form.appendChild(chips);
+    }
+    form.appendChild(feld);
+    var fuss = el('div', 'pk-sms-fuss'), senden = knopf('primary mit-icon', 'senden', 'Senden'), stand = el('p', 'pk-stand'); senden.type = 'submit'; senden.disabled = true;
+    stand.setAttribute('role', 'status');
+    fuss.appendChild(senden); fuss.appendChild(zahl); form.appendChild(fuss); form.appendChild(stand);
+    zaehlen = P.smsZeile(feld, zahl);
+    feld.addEventListener('input', function () { senden.disabled = !feld.value.trim(); });
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!feld.value.trim() || senden.disabled) return;
+      senden.disabled = true; stand.className = 'pk-stand'; stand.textContent = 'Wird gesendet …';
+      schicken(modul.pfad + '/patient-karte', { aktion: 'sms', patient: k.wer, an: sms.kennung, text: feld.value }, modul.csrf, false).then(function (j) {
+        stand.className = 'pk-stand gut'; stand.textContent = j.meldung || 'SMS wird verschickt.';
+        feld.value = ''; zaehlen(); Array.prototype.forEach.call(form.querySelectorAll('.vg-chip.on'), function (x) { x.classList.remove('on'); });
+      }, function (f) { senden.disabled = false; stand.className = 'pk-stand schlecht'; stand.textContent = f.message; });
+    });
+    klappen(oeffnen, form, box, feld);
+    knoepfe.push(oeffnen); box.appendChild(form);
+  }
+  function chip(stufe, text) { var c = el('span', 'pk-ja ' + stufe); c.appendChild(P.symbol(stufe === 'ok' ? 'haken' : (stufe === 'err' ? 'schliessen' : 'uhr'))); c.appendChild(el('span', '', text)); return c; }
+  function einwilligungTeil(karte, k, stand, zeile, box) {
+    var v = stand.verzeichnis, ds = null, arten = [];
+    stand.module.forEach(function (x) { if (x.j.datenschutz) ds = { m: x.m, d: x.j.datenschutz }; });
+    if (v) arten.push({ titel: 'Versand per E-Mail', d: v.mail, art: 'mail' });
+    if (ds) arten.push({ titel: 'Datenschutz', d: ds.d, art: 'datenschutz' });
+    if (v) arten.push({ titel: 'Rechnungsversand', d: v.rechnung, art: 'rechnung' });
+    if (!arten.length) return;
+    var alle = el('button', 'pk-einw'); alle.type = 'button'; alle.title = 'Einwilligungen: seit wann, woher, ändern';
+    arten.forEach(function (a) { if (a.art !== 'rechnung' || k.ohne.indexOf('rechnung') < 0) alle.appendChild(chip(a.d.stufe, a.d.marke)); });
+    alle.appendChild(P.symbol('runter', 'ico pk-auf'));
+    zeile.appendChild(alle);
+    var feld = el('div', 'pk-feld pk-tafel'); feld.hidden = true;
+    var melden = el('p', 'pk-stand'); melden.setAttribute('role', 'status');
+    var schritt = function (text, frage, los) {
+      var b = el('button', 'secondary', text); b.type = 'button'; if (frage) b.setAttribute('data-frage', frage);
+      b.addEventListener('click', function () {
+        b.disabled = true;
+        los().then(function (j) {
+          if ('verzeichnis' in j) stand.verzeichnis = j.verzeichnis;
+          if (j.datenschutz && ds) stand.module.forEach(function (x) { if (x.m === ds.m) x.j.datenschutz = j.datenschutz; });
+          zeichnen(karte, k, stand, j.meldung || 'Vermerkt.');
+        }, function (f) { b.disabled = false; melden.className = 'pk-stand schlecht'; melden.textContent = f.message; });
+      });
+      return b;
+    };
+    var basis = function (aktion) { return function () { return schicken('/patienten/karte', { modul: k.von, csrf: k.marke, patient: k.wer, aktion: aktion }, '', false); }; };
+    arten.forEach(function (a) {
+      var z = el('div', 'pk-zeile'), d = a.d;
+      z.appendChild(el('strong', '', a.titel));
+      var mitte = el('span', 'pk-wie'); mitte.appendChild(el('span', 'tag ' + d.stufe, d.stufe === 'ok' ? 'Ja' : (d.stufe === 'err' ? 'Nein' : 'Offen'))); mitte.appendChild(document.createTextNode(' ' + d.text)); z.appendChild(mitte);
+      z.appendChild(el('span', 'pk-seit', [d.seit ? 'seit ' + d.seit : '', d.quelle, d.wer ? 'vermerkt von ' + d.wer : ''].filter(Boolean).join(' · ')));
+      var s = el('span', 'pk-schritte');
+      if (a.art === 'mail') {
+        if (d.anfragen) s.appendChild(schritt('Anfragen', '', basis('anfordern')));
+        if (d.muendlich) s.appendChild(schritt('Mündlich zugestimmt', 'Nur mündlich vermerken?', basis('muendlich')));
+        if (d.widerrufen) s.appendChild(schritt('Widerrufen', 'Wirklich widerrufen?', basis('widerrufen')));
+      } else if (a.art === 'rechnung') {
+        if (d.anfragen) s.appendChild(schritt('Anfragen', '', basis('anfordern')));
+        if (d.post) s.appendChild(schritt('Widerrufen', 'Künftig per Post?', basis('rechnung-post')));
+      } else {
+        if (d.ansehen) { var an = el('a', 'button secondary', 'Ansehen'); an.href = d.ansehen; an.target = '_blank'; an.rel = 'noopener'; s.appendChild(an); }
+        if (d.anfragen) { var un = el('a', 'button secondary', 'Unterschreiben lassen'); un.href = d.anfragen; s.appendChild(un); }
+        if (d.widerrufen) s.appendChild(schritt('Widerrufen', 'Wirklich widerrufen?', function () { return schicken(ds.m.pfad + '/patient-karte', { aktion: 'widerrufen', patient: k.wer }, ds.m.csrf, false); }));
+      }
+      z.appendChild(s); feld.appendChild(z);
+    });
+    feld.appendChild(melden);
+    if (v) { var l = el('a', 'pk-verz', 'Im Verzeichnis ändern'); l.href = v.link; feld.appendChild(l); }
+    klappen(alle, feld, box); box.appendChild(feld);
+    return { knopf: alle, melden: melden };
+  }
+  function zeichnen(karte, k, stand, meldung) {
+    leeren(karte);
+    if (!stand) return;
+    var hat = function (was) { return k.ohne.indexOf(was) < 0; }, knoepfe = [], box = el('div', 'pk-mehr'), zeile = el('div', 'pk-reihe'), offen = [], einw = null;
+    stand.module.forEach(function (x) { (x.j.zeilen || []).forEach(function (z) { if (z && z.text && typeof z.link === 'string' && z.link.indexOf(x.m.pfad + '/') === 0) offen.push({ z: z, m: x.m }); }); });
+    if (hat('offen') && offen.length) {
+      var liste = el('ul', 'pk-offen'); liste.setAttribute('aria-label', 'Offen für diesen Patienten');
+      offen.sort(function (a, b) { return (b.z.stufe === 'err' ? 1 : 0) - (a.z.stufe === 'err' ? 1 : 0); }).forEach(function (o) {
+        var li = el('li'), a = el('a', o.z.stufe); a.href = o.z.link; a.title = o.m.name; a.appendChild(P.symbol(o.z.symbol || 'weiter')); a.appendChild(el('span', '', o.z.text)); li.appendChild(a); liste.appendChild(li);
+      });
+      zeile.appendChild(liste);
+    }
+    box.appendChild(zeile);
+    stand.module.forEach(function (x) {
+      if (hat('anrufen') && (x.j.anrufen || []).length) anrufTeil(karte, x.j.anrufen, knoepfe, box);
+      if (hat('sms') && x.j.sms) smsTeil(k, x.m, x.j.sms, knoepfe, box);
+    });
+    if (hat('einwilligung')) einw = einwilligungTeil(karte, k, stand, zeile, box);
+    if (knoepfe.length) {
+      var kn = karte.querySelector('.pk-knoepfe');
+      if (!kn) { kn = el('div', 'pk-knoepfe pk-zusatz'); karte.appendChild(kn); }
+      knoepfe.reverse().forEach(function (b) { kn.insertBefore(b, kn.firstChild); });
+    }
+    if (zeile.children.length || box.children.length > 1) { if (!zeile.children.length) zeile.remove(); karte.appendChild(box); karte.classList.add('mit-mehr'); }
+    if (meldung && einw) { einw.knopf.click(); einw.melden.className = 'pk-stand gut'; einw.melden.textContent = meldung; }
+  }
+  function karteLaden(karte) {
+    var k = lesen(karte), was = k ? JSON.stringify([k.wer, k.von, k.vorgang, k.ohne]) : '';
+    if (karte.phKarte === was) return;
+    var alt = karte.phKarte; karte.phKarte = was;
+    if (alt) leeren(karte);
+    if (!k) return;
+    var s = holen(k), gilt = function () { return karte.isConnected && karte.phKarte === was; };
+    if (s.fertig) { zeichnen(karte, k, s.fertig); return; }
+    s.lauf.then(function (stand) { if (stand && gilt()) ruhig(function () { if (gilt()) einfuegen(function () { zeichnen(karte, k, stand); }); }); });
+  }
+  var geplant = false;
+  function alle() { geplant = false; Array.prototype.forEach.call(document.querySelectorAll('.patient-karte'), function (karte) { if (karte.phKarte || karte.hasAttribute('data-pk-wer')) karteLaden(karte); }); }
+  function planen() { if (!geplant) { geplant = true; requestAnimationFrame(alle); } }
+  if (window.MutationObserver) new MutationObserver(planen).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-pk-wer', 'data-pk-ohne', 'data-pk-vorgang'] });
+  planen();
 })();

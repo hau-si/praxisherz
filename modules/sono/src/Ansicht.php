@@ -152,7 +152,7 @@ final class Ansicht {
         $quelle = $t2 ? 't2med' : (($s['quelle'] ?? '') === 'telefonbuch' ? 'telefonbuch' : '');
         $etikett = ['geraet' => 'Vom Gerät', 'import' => 'Übernommen', 'hand' => 'Von Hand'][$s['quelle'] ?? ''] ?? null;
         return \PraxisherzModul::patientKarte(['id' => 'patient-karte', 'name' => $s['name'], 'nachname' => $nach, 'vorname' => $vor, 'info' => implode(' · ', $teile), 't2med' => $t2, 'quelle' => $quelle,
-            'akte' => (string)$s['nummer'] !== '', 'nummer' => (string)$s['nummer'], 'modul' => 'sono', 'csrf' => self::$csrf] + ($t2 || $quelle !== '' || $etikett === null ? [] : ['etikett' => $etikett]), $knoepfe);
+            'akte' => (string)$s['nummer'] !== '', 'nummer' => (string)$s['nummer'], 'modul' => 'sono', 'csrf' => self::$csrf, 'geburtsdatum' => (string)$s['geburtsdatum'], 'vorgang' => (string)($s['id'] ?? '')] + ($t2 || $quelle !== '' || $etikett === null ? [] : ['etikett' => $etikett]), $knoepfe);
     }
 
     /**

@@ -24,6 +24,8 @@ einstellungen = "/einstellungen"
 # Personen mit Zugang (für „An Ärztin/Arzt“ und Aufgaben).
 personen = true
 hinweise = true
+# Antwortet der Patientenkarte (POST <pfad>/patient-karte): was für den Patienten offen ist.
+patient = true
 
 # Ordner „scan“ als Windows-Freigabe „Scaneingang“ (aus, bis ein Admin sie unter Praxis → Drucker einschaltet): Der Scanner legt dort
 # PDF oder Bilder ab, das Modul übernimmt sie in den Posteingang.

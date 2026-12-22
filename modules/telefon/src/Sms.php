@@ -64,9 +64,9 @@ final class Sms {
 
     /**
      * SMS verschicken. Mit $akte kommt ein Eintrag in die T2med-Akte des aufgerufenen Patienten (nur wenn die Nummer zu ihm gehört
-     * oder ausdrücklich $fremd gesetzt ist). Liefert die Meldung für die Oberfläche.
+     * oder ausdrücklich $fremd gesetzt ist). $empfaenger: Name für „Zuletzt gesendet“ (Patientenkarte). Liefert die Meldung für die Oberfläche.
      */
-    public static function senden(\PraxisherzModul $k, T2med $t2med, string $an, string $text, bool $akte, string $kuerzel, ?int $jetzt = null): string {
+    public static function senden(\PraxisherzModul $k, T2med $t2med, string $an, string $text, bool $akte, string $kuerzel, ?int $jetzt = null, string $empfaenger = ''): string {
         $jetzt ??= time();
         $nummer = self::handy($an);
         if ($nummer === '') throw new \InvalidArgumentException('Bitte eine gültige Handynummer eingeben, z. B. 0170 1234567. An Festnetznummern geht keine SMS.');
@@ -75,7 +75,7 @@ final class Sms {
         $s = Akte::aktuell($k, $jetzt);
         $eigene = $s !== null && in_array($nummer, array_column(self::nummern($s['patient']), 'nummer'), true);
         $job = $k->smsSenden($nummer, $text);
-        $name = $eigene ? trim($s['patient']['vorname'] . ' ' . $s['patient']['nachname']) : '';
+        $name = $eigene ? trim($s['patient']['vorname'] . ' ' . $s['patient']['nachname']) : mb_substr($empfaenger, 0, 120);
         $liste = self::liste($k, $jetzt);
         array_unshift($liste, ['job' => $job, 'zeit' => $jetzt, 'name' => $name]);
         $inhalt = $k->verschluesseln((string)json_encode(array_slice($liste, 0, self::MAX), JSON_UNESCAPED_UNICODE), 'akte');

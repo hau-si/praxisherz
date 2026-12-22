@@ -172,6 +172,7 @@ try {
         if ($p === null) { http_response_code(404); exit; }
         sono_datei($p, $film ? 'video/mp4' : 'image/jpeg');
     }
+    if ($rel === '/patient-karte') PraxisherzKarte::beantworten($k, static fn(array $p, string $vorgang): array => \PraxisherzSono\Karte::zeilen($r, $base, $p, $vorgang));
     if ($rel === '/bilder-zahl' && $methode === 'GET') {
         // Warten auf Bilder (sono.js, alle 8 s): nur die Zahl – früher holte die Seite sich dafür selbst ganz neu (mit Befund und Vorschau)
         if (!$r['start']) $k->verweigern();
