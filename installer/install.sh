@@ -301,6 +301,9 @@ if ! grep -rqs 'APT::Periodic::Unattended-Upgrade' /etc/apt/apt.conf.d/; then
   printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > /etc/apt/apt.conf.d/20auto-upgrades
 fi
 printf '// Praxisherz: Neustarts plant die Praxis selbst.\nUnattended-Upgrade::Automatic-Reboot "false";\n' > /etc/apt/apt.conf.d/52praxisherz-unattended
+# Nach Sicherheitsupdates startet Ubuntu Dienste neu (needrestart). Vorgänge von Praxisherz, die gerade laufen (Update, Module, Sicherung …), davon ausnehmen.
+install -d -m 0755 -o root -g root /etc/needrestart/conf.d
+install -m 0644 -o root -g root "$vorlagen/needrestart-praxisherz.conf" /etc/needrestart/conf.d/praxisherz.conf
 
 if [ -n "$kanal" ]; then
   python3 - "$kanal" <<'PY'

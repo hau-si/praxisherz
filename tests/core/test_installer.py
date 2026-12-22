@@ -18,6 +18,17 @@ class Vorlagen(unittest.TestCase):
         for f in [*VORLAGEN.glob('*.path'), *VORLAGEN.glob('*.timer')]:
             self.assertRegex(INSTALL, rf'systemctl enable --now [^\n]*{re.escape(f.name)}')
 
+    def test_vorgaenge_ueberstehen_sicherheitsupdates(self):
+        """Ubuntu startet nach Sicherheitsupdates Dienste neu (needrestart): lange Vorgänge lassen sich nicht anhalten und sind ausgenommen."""
+        ausnahme = re.search(r'qr\((.+?)\)\} = 0;', (VORLAGEN / 'needrestart-praxisherz.conf').read_text())[1]
+        for n in ('update-anwenden', 'update-start', 'module-anwenden', 'module-auto', 'sicherung', 'sicherung-anwenden', 'uebersetzung-lokal'):
+            with self.subTest(n):
+                self.assertIn('[Unit]\n#', text := (VORLAGEN / f'praxisherz-{n}.service').read_text())
+                self.assertIn('\nRefuseManualStop=yes\n', text.split('[Service]')[0])
+                self.assertRegex(f'praxisherz-{n}.service', ausnahme)
+        for n in ('core-php', 'telefon-php', 'telefon-asterisk', 'dokumente-verarbeiten', 'ki'):      # diese sollen neue Bibliotheken bekommen
+            self.assertNotRegex(f'praxisherz-{n}.service', ausnahme)
+
     def test_samba_nur_drucker(self):
         text = (VORLAGEN / 'smb.conf').read_text()
         self.assertEqual(re.findall(r'^\[(\w+)\]', text, re.M), ['global'])

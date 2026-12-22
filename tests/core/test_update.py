@@ -469,6 +469,23 @@ class Updater(Umgebung):
         self.assertIn('nichts verändert', self.status()['message'])
         self.up.recover()      # nichts mehr zu tun
 
+    def test_unterbrochen_und_neu_gestartet_ohne_anfrage(self):
+        """needrestart (Ubuntu-Sicherheitsupdate) beendet den Dienst mitten im Einspielen und startet ihn neu: gleich zurück, nicht erst beim Neustart."""
+        self.publish('0.4.0')
+        self.request({'action': 'installieren', 'version': '0.4.0'})
+        snap = self.up.latest_snapshot('0.3.0')
+        (self.t / 'daten' / 'core.sqlite').write_text('halb migriert')
+        lauf = {'state': 'running', 'step': 'installieren', 'from_version': '0.3.0', 'to_version': '0.4.0', 'snapshot': str(snap)}
+        self.up.set_status(**lauf)
+        with open(self.up.STATE / '.sperre', 'w') as sperre:      # ein anderer Vorgang läuft noch: nichts anfassen
+            self.up.fcntl.flock(sperre, self.up.fcntl.LOCK_EX)
+            self.up.handle()
+            self.assertEqual(self.status()['state'], 'running')
+        self.up.handle()
+        self.assertEqual((self.current(), self.data(), self.status()['state']), ('0.3.0', 'daten 0.3.0', 'failed'))
+        self.up.handle()      # ohne laufenden Vorgang bleibt alles stehen
+        self.assertEqual(self.status()['state'], 'failed')
+
     def test_von_hand_zurueck(self):
         self.publish('0.4.0')
         self.request({'action': 'installieren', 'version': '0.4.0'})

@@ -608,12 +608,26 @@ def recover() -> None:
     rollback(previous, snap, 'Aktualisierung wurde unterbrochen (Neustart).')
 
 
+def unterbrochen_zuruecknehmen() -> None:
+    """Dienst ohne Anfrage gestartet: Wurde er mitten im Einspielen beendet und neu gestartet (z. B. nach einem Sicherheitsupdate von Ubuntu),
+    gleich auf den vorherigen Stand zurück statt erst beim nächsten Neustart des Servers. Läuft noch ein Vorgang, hält er die Sperre."""
+    if read_status().get('state') != 'running':
+        return
+    with open(STATE / '.sperre', 'w') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return
+        recover()
+
+
 # ---- Anfragen des Webinterfaces ----------------------------------------------------------------------------------
 def handle() -> None:
     uid = app_uid()
     try:
         fd = os.open(REQUEST, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError:
+        unterbrochen_zuruecknehmen()
         return
     try:
         info = os.fstat(fd)

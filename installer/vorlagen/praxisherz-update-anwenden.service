@@ -1,6 +1,8 @@
 # Praxisherz: signiertes Release prüfen und installieren, bei Fehler zurückspringen.
 # Läuft als root ohne Sandbox: Der Installer richtet Pakete, Dienste und nginx ein.
 [Unit]
+# Nie von außen anhalten: Ubuntu startet nach Sicherheitsupdates Dienste neu (needrestart) und risse den Vorgang mitten ab.
+RefuseManualStop=yes
 Description=Praxisherz Update anwenden
 After=network-online.target
 Wants=network-online.target

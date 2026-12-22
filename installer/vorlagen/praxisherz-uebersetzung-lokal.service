@@ -1,6 +1,8 @@
 # Praxisherz, Basis: lokale Übersetzung (LibreTranslate) einrichten oder entfernen. Angestoßen aus Einrichtung → Verbindungen
 # (verbindungen.py legt den Auftrag ab). Lädt Programme und Sprachmodelle aus dem Internet; kann einige Minuten dauern.
 [Unit]
+# Nie von außen anhalten: Ubuntu startet nach Sicherheitsupdates Dienste neu (needrestart) und risse den Vorgang mitten ab.
+RefuseManualStop=yes
 Description=Praxisherz lokale Übersetzung einrichten
 After=network-online.target
 Wants=network-online.target
