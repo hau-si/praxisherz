@@ -81,10 +81,12 @@ class T2med extends \PraxisherzFhir {
         $f = self::fehlerText($outcome);
         $fehler = $f === null ? '' : ($f !== '' ? $f : 'Fehler');
         if ($status >= 200 && $status < 300 && $fehler === '') return;
-        throw new \RuntimeException(match (true) {
+        $unklar = self::statusUnklar($status);
+        $text = match (true) {
             $status === 401, $status === 403 => 'T2med lehnt den Akteneintrag ab (Aufruf älter als 4 Stunden oder API-Schlüssel falsch). Bitte die Akte frisch öffnen und erneut aufrufen.',
-            default => 'T2med hat den Akteneintrag nicht angenommen (HTTP ' . $status . ($fehler !== '' ? ': ' . $fehler : '') . ').',
-        });
+            default => 'T2med hat den Akteneintrag nicht angenommen (HTTP ' . $status . ($fehler !== '' ? ': ' . $fehler : '') . ').' . ($unklar ? ' Ob er trotzdem gespeichert ist, ist unklar: bitte zuerst in der Akte nachsehen.' : ''),
+        };
+        throw $unklar ? new \PraxisherzUnklar($text, $status) : new \RuntimeException($text, $status);
     }
 
     /**

@@ -499,8 +499,8 @@ class Ansicht {
         $wahl = null;
         foreach ($daten['texte'] as $x) if ($x['id'] === $t) $wahl = $x;
         if ($t === 'neu') $wahl = ['id' => '', 'titel' => '', 'art' => 'alle', 'text' => ''];
-        // Geschaltet wird nur in der Basis (je Modul GDT | FHIR mit Aufruf | ohne Aufruf); hier steht, was gilt, mit direktem Weg dorthin
-        $zugang = $admin ? '<p class="muted">' . (!empty($daten['gdt']) ? 'Einträge gehen über GDT in die Akte, auch ohne sie vorher zu öffnen.' : (!empty($daten['ohne_akte']) ? 'Ist der Patient eindeutig, schreibt das Telefon auch ohne geöffnete Akte.' : 'Zum Schreiben muss die Akte in T2med offen sein.'))
+        // Geschaltet wird nur in der Basis (je Modul drei Haken: GDT, FHIR mit Aufruf, Device Flow); hier steht, was gilt, mit direktem Weg dorthin
+        $zugang = $admin ? '<p class="muted">' . (!empty($daten['gdt']) ? 'Ist der Patient eindeutig, schreibt das Telefon auch ohne geöffnete Akte: ' . (!empty($daten['ohne_akte']) ? 'über den Device Flow, sonst per GDT.' : 'per GDT.') : (!empty($daten['ohne_akte']) ? 'Ist der Patient eindeutig, schreibt das Telefon auch ohne geöffnete Akte.' : 'Zum Schreiben muss die Akte in T2med offen sein.'))
             . ' <a href="' . $h(Akte::ZUGANG_SEITE) . '">Zugang zu T2med ändern</a></p>' : '';
         if ($wahl !== null) {
             $neu = $wahl['id'] === '';

@@ -322,6 +322,25 @@ $g = glob("$dir/gdt-erg/gdt-*.json");
 $j = json_decode((string)file_get_contents($g[0] ?? '/dev/null'), true);
 check(count($g) === 1 && ($j['platz'] ?? '') === str_repeat('d', 16) && ($j['patient']['nummer'] ?? '') === '4711' && str_contains((string)($j['text'] ?? ''), 'Rückruf erledigt') && $to->aufrufe === [],
     'GDT ohne Aufruf an den PC des Browsers, kein FHIR: ' . json_encode($j));
+check(str_contains(json_encode(Vorgaenge::kommentare($k, $id), JSON_UNESCAPED_UNICODE), 'Akteneintrag: In die Akte per GDT.'), 'Weg im Verlauf');
+// Aufruf über FHIR läuft gleich ab, GDT ist zusätzlich an: Eintrag per GDT nach der Nummer aus dem Aufruf, mit Grund im Verlauf
+file_put_contents("$dir/verbindungen/telefon.json", json_encode(['t2med_zugang' => ['weg' => 'fhir', 'gdt' => true, 'aufruf' => true, 'ohne' => false, 'ordner' => "$dir/gdt-erg"]]));
+foreach ($g as $f) unlink($f);
+$kp = $kg(['id' => str_repeat('d', 16), 'name' => 'PC-Empfang', 'online' => true]);
+$r9 = Akte::starten($ein, $t, $kp, 'praxisherz.example.org');
+parse_str((string)parse_url($r9['url'], PHP_URL_FRAGMENT), $t9);
+Akte::einloesen((string)$t9['launch'], $t, $kp);
+$nr9 = ltrim((string)Akte::aktuell($kp)['patient']['nummer'], '0');
+$vorher = count($t->aufrufe);
+Akte::schreiben($kp, $t, $id, $v, 'Kurz vor Ablauf', 'TEL', (int)Akte::aktuell($kp)['bis'] - 60);
+$j = json_decode((string)file_get_contents(glob("$dir/gdt-erg/gdt-*.json")[0] ?? '/dev/null'), true);
+check(count($t->aufrufe) === $vorher && $nr9 !== '' && ($j['patient']['nummer'] ?? '') === $nr9 && str_contains(json_encode(Vorgaenge::kommentare($k, $id), JSON_UNESCAPED_UNICODE), 'per GDT, weil der Zugang aus T2med gleich abläuft'), 'Aufruf läuft ab: per GDT');
+// Serverfehler von T2med: ungeklärt, nicht per GDT weiter
+$t->status = 500;
+wirft(fn() => Akte::schreiben($kp, $t, $id, $v, 'Serverfehler', 'TEL'), 'ungeklärter Ausgang', 'zuerst in der Akte nachsehen');
+check(count(glob("$dir/gdt-erg/gdt-*.json")) === 1, 'ungeklärt: keine zweite Übergabe per GDT');
+$t->status = 200;
+Akte::vergessen($kp);
 // Ohne Whisper: Name aus dem zugeordneten Patienten statt „(Aufnahme anhören)“ (Hinweis des Nutzers 20.12.2026)
 $ohne = ['typ' => 'rezeptbestellung', 'daten' => ['vorname' => Vorgaenge::OHNE_TEXT, 'nachname' => Vorgaenge::OHNE_TEXT]];
 check(Antworttexte::einsetzen('{{anrede}}, Ihr Rezept liegt bereit.', $ohne, ['name' => 'Praxis']) === 'Guten Tag, Ihr Rezept liegt bereit.', 'ohne Name keine Platzhalter im Text');

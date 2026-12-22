@@ -705,11 +705,11 @@ final class Vorgaenge {
     }
 
     /** Akteneintrag in T2med geschrieben: im Stand (Zeit, wer) und als Kommentar festhalten. */
-    public static function akteVermerken(\PraxisherzModul $k, string $id, int $zeit): void {
-        self::gesperrt(static function () use ($k, $id, $zeit): void {
+    public static function akteVermerken(\PraxisherzModul $k, string $id, int $zeit, string $weg = ''): void {
+        self::gesperrt(static function () use ($k, $id, $zeit, $weg): void {
             $ort = self::ortOderFehler($id);
             self::standSchreiben($id, $ort, ['akte' => ['zeit' => $zeit, 'name' => $k->name() ?: $k->benutzer()]] + self::stand($id, $ort));
-            self::kommentieren($k, $id, 'Akteneintrag in T2med geschrieben.');
+            self::kommentieren($k, $id, $weg === '' ? 'Akteneintrag in T2med geschrieben.' : 'Akteneintrag: ' . $weg);
         });
     }
 
