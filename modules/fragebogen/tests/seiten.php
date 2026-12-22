@@ -187,6 +187,7 @@ $o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'ab
 check(str_contains(urldecode(ort($o)), 'in T2med öffnen'), 'Ablegen nur mit T2med-Kontext');
 $o = aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $id, 'lesen');
 check(str_contains($o, 'Geburtsdatum geprüft') && str_contains($o, 'data-fb-ablegen data-pid="p1"'), 'Ansicht nach Freigabe');
+check(!str_contains($o, '>ausgefüllt</span>') && str_contains($o, 'class="vg-ablage"'), 'keine Marke „ausgefüllt“, Ablage als eigene Zeile');
 
 
 // Fragebogen 2: Sprachfassungen, Muster, Geschlecht beim Einladen, Ansicht mit Übersetzen und Akteneintrag
@@ -213,7 +214,7 @@ file_put_contents("$dir/verbindungen/fragebogen.json", json_encode(['nachrichten
 db($dir)->prepare("UPDATE einladungen SET status = 'ausgefuellt', ausgefuellt = ?, geb_ok = 1, antworten = ? WHERE id = ?")->execute([time(),
     $fk->verschluesseln(json_encode(['antworten' => ['grund' => 'Sırt ağrısı', 'med' => 'nein', 'all' => 'nein', 'groesse' => '180', 'gewicht' => '81', 'handy' => '+49 171 9999999'], 'sprache' => 'tr', 'geburtsdatum' => '1970-04-01']), 'antworten'), $e2['id']]);
 $o = aufruf($dir, '/fragebogen/?id=' . $e2['id'], 'lesen');
-check(str_contains($o, 'Ausgefüllt auf Türkisch') && str_contains($o, 'Freitexte übersetzen') && str_contains($o, 'Akteneintrag für T2med (Vorschau, Kürzel ANAM)')
+check(str_contains($o, 'Ausgefüllt auf Türkisch') && str_contains($o, 'Freitexte übersetzen') && str_contains($o, 'Akteneintrag für T2med') && str_contains($o, 'Vorschau, Kürzel ANAM')
     && str_contains($o, 'BMI') && str_contains($o, 'Übergewicht') && str_contains($o, 'Für T2med vorgemerkt: Körpergröße 180 cm, Gewicht 81 kg') && str_contains($o, 'Wird automatisch in T2med abgelegt') && str_contains($o, 'name="akte" value="1" checked'), 'Ansicht mit Übersetzen, Rechenfeld, Akte und automatischer Ablage');
 
 // Archiv: aus der Liste nehmen und zurückholen (Recht „lesen“)

@@ -1,5 +1,5 @@
 /* Modul Sono. Farben, Schriftgrößen und Radien nur aus den festen Stufen der Basis (docs/MODUL-GESTALTUNG.md). */
-.so-gitter { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; align-items: start; }
+.so-gitter { display: grid; grid-template-columns: var(--liste, 340px) minmax(0, 1fr); gap: 14px; align-items: start; }
 .so-mitte > * + *, .so-arbeit > * + * { margin-top: 14px; }
 .so-mitte .card, .so-mitte > .card { margin-bottom: 0; }
 /* Patientenkarte oben über der Arbeitsfläche: die Liste links reicht über beide Zeilen */
@@ -15,17 +15,18 @@
 .so-suchform input { width: 100%; }
 .so-tage { margin: 4px 0 6px; font-size: 13px; color: #5c6e69; }
 .so-vg-filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
-.so-vg-filter input[type=search] { flex: 1 1 220px; width: auto; margin: 0; }
+.so-vg-filter input[type=search] { flex: 1 1 160px; width: auto; margin: 0; }
 .so-vg-filter select { flex: 0 0 auto; width: auto; margin: 0; }
 .so-vg-filter button { margin: 0; }
-.so-vg-zeit { flex: 1 0 100%; margin: 0 0 4px; }
+.so-vg-zeit { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0; }
 .so-vg-nav { display: inline-flex; align-items: center; gap: 6px; }
 .so-vg-scroll { overflow-x: auto; position: relative; }
 .so-vg-tabelle { width: 100%; border-collapse: collapse; font-size: 14px; }
 .so-vg-tabelle th, .so-vg-tabelle td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #dce5e2; white-space: nowrap; }
 .so-vg-tabelle td .ico { width: 16px; height: 16px; vertical-align: -3px; margin-right: 4px; }
+.so-vg-tabelle .so-zahl { text-align: right; }
+.so-vg-tabelle td { color: #5c6e69; } .so-vg-tabelle td.so-vg-name { font-weight: 650; }
 .so-vg-seiten { display: flex; gap: 12px; align-items: center; justify-content: center; margin-top: 12px; }
-.vg-reiter a.vg-tab { text-decoration: none; text-align: center; }
 .so-kartenkopf { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0 0 10px; }
 .so-kartenkopf h2 { margin: 0; font-size: 18px; }
 .so-stand { font-size: 12px; color: #5c6e69; }
@@ -107,7 +108,7 @@
 .so-felder[hidden] { display: none; }
 .so-felder label { margin: 0; }
 .so-wahl { border: 0; padding: 0; margin: 0 0 12px; }
-.so-wahl legend { font-weight: 700; font-size: 14px; padding: 0; margin-bottom: 6px; }
+.so-wahl legend { font-weight: 700; font-size: 15px; padding: 0; margin-bottom: 6px; }
 .so-zeilen { list-style: none; margin: 0 0 12px; padding: 0; }
 .so-zeilen li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #dce5e2; }
 .so-zeilen li:first-child { border-top: 0; }
@@ -125,6 +126,7 @@
 .so-tabelle select, .so-tabelle input { margin: 0; min-height: 0; padding: 6px 8px; font-size: 14px; }
 .so-tabelle small { color: #5c6e69; font-size: 12px; }
 .so-datei { cursor: pointer; margin: 0; }
+.so-datei input[type=file][hidden] { display: none; }
 details.how ol { margin: 0 0 12px; padding-left: 22px; font-size: 14px; line-height: 1.5; }
 details.how li { margin: 6px 0; }
 .so-bs-gitter { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin: 10px 0; }
@@ -151,6 +153,7 @@ details.how li { margin: 6px 0; }
   .so-raster, .so-vgl-bilder { grid-template-columns: 1fr 1fr; }
   .so-dialog.zwei .so-dinhalt { grid-template-columns: 1fr; }
   .so-knoepfe { margin-left: 0; }
+  .so-vg-filter select { flex: 1 1 140px; min-width: 0; } .so-vg-zeit .zeitwahl a { padding: 10px 12px; }
 }
 @media print { .so-gitter #so-spalte, .so-bar { display: none; } }
 /* Diagnosen und Procedere im Befund */
@@ -167,7 +170,7 @@ details.how li { margin: 6px 0; }
 
 /* Einstellungen: Beispiel-Befund unter der Wahl des Aussehens */
 .so-pdfbsp { margin: 0 0 12px; }
-.so-pdfbsp h3 { margin: 0 0 6px; font-size: 14px; }
+.so-pdfbsp h3 { margin: 0 0 6px; font-size: 15px; }
 .so-pdfbsp iframe { display: block; width: 100%; max-width: 760px; height: 720px; border: 1px solid #dce5e2; border-radius: 8px; background: #ffffff; }
 @media (max-width: 760px) { .so-pdfbsp iframe { height: 420px; } }
 
@@ -179,12 +182,12 @@ details.how li { margin: 6px 0; }
 /* Bausteine bearbeiten (Entwurf C): Gliederung links, gewählter Abschnitt als Tabelle rechts. Ohne Skript stehen alle Teile untereinander. */
 .so-ed-inhalt > div > .so-bs, .so-ed-teil { margin: 0 0 12px; }
 .so-bs-schreib { margin: 6px 0 0; }
-form.so-ed-js .so-ed { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; align-items: start; }
+form.so-ed-js .so-ed { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 14px; align-items: start; }
 form.so-ed-js .so-ed-ohne, form.so-ed-js .so-bs textarea, form.so-ed-js .so-bs-schreib { display: none; }
 form.so-ed-js .so-bs.als-text textarea, form.so-ed-js .so-bs.als-text .so-bs-schreib { display: block; }
 form.so-ed-js .so-bs.als-text .so-bs-tab, form.so-ed-js .so-bs.als-text .so-bs-tasten { display: none; }
 form.so-ed-js .so-bs { border: 0; padding: 0; background: none; }
-.so-ed-gl { border: 1px solid #dce5e2; border-radius: 12px; padding: 12px; background: #fbfcfb; position: sticky; top: 12px; }
+.so-ed-gl { border-right: 1px solid #dce5e2; padding: 0 14px 0 0; position: sticky; top: 12px; }
 .so-ed-gl h3 { margin: 4px 0 6px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: #5c6e69; }
 .so-ed-gl h3 + ol + h3, .so-gl-plus + h3 { margin-top: 16px; }
 ol.so-gl { list-style: none; margin: 0; padding: 0; }
@@ -201,20 +204,20 @@ button.so-gl-plus svg { width: 16px; height: 16px; }
 .so-bs-kopf label { flex: 1; min-width: 200px; margin: 0; }
 .so-bs-kopf button { margin: 0; }
 .so-bs-kopf label.so-bs-nur { flex: 0 0 auto; min-width: 0; }
-.so-bs-tab { overflow-x: auto; position: relative; }
-.so-bs-tab table { border-collapse: collapse; width: 100%; min-width: 820px; table-layout: fixed; }
+.so-bs { container: so-bs / inline-size; }
+.so-bs-tab table { border-collapse: collapse; width: 100%; table-layout: fixed; }
 .so-bs-tab th { font-size: 12px; font-weight: 700; color: #5c6e69; text-align: left; padding: 2px 4px; }
-.so-bs-tab td { padding: 3px 4px; vertical-align: middle; }
-.so-bs-tab td input, .so-bs-tab td select { margin: 0; width: 100%; min-height: 36px; padding: 6px 9px; font-size: 14px; }
-.so-bs-tab th.g { width: 24px; }
+.so-bs-tab td { padding: 3px 3px; vertical-align: middle; }
+.so-bs-tab td input, .so-bs-tab td select { margin: 0; width: 100%; min-height: 36px; padding: 6px 7px; font-size: 14px; }
+.so-bs-tab th.g { width: 22px; }
 .so-bs-tab th.art { width: 190px; }
-.so-bs-tab th.icd { width: 84px; }
-.so-bs-tab th.dx { width: 21%; }
-.so-bs-tab th.rel { width: 90px; }
-.so-bs-tab th.seite { width: 62px; }
-.so-bs-tab th.weg { width: 44px; }
+.so-bs-tab th.icd { width: 80px; }
+.so-bs-tab th.dx { width: 18%; }
+.so-bs-tab th.rel { width: 92px; }
+.so-bs-tab th.seite { width: 54px; }
+.so-bs-tab th.weg { width: 42px; }
 .so-bs-tab td.so-bs-g { padding: 0; }
-.so-bs-tab td select { padding: 6px 20px 6px 7px; }
+.so-bs-tab td select { padding: 6px 16px 6px 6px; background-position: right 4px center; }
 .so-bs-tab td.so-bs-icd input { padding: 6px 7px; }
 .so-um { width: 100%; }
 .so-um button { flex: 1; }
@@ -224,8 +227,21 @@ button.so-gl-plus svg { width: 16px; height: 16px; }
 .so-um button { margin: 0; padding: 7px 5px; min-height: 0; border: 0; border-radius: 0; background: #ffffff; color: #5c6e69; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
 .so-um button.an { font-weight: 700; color: inherit; background: #f1f5f4; }
 .so-bs-tasten { margin: 8px 0 0; }
-.so-ed-fuss { margin: 12px 0 0; }
-@media (max-width: 900px) { form.so-ed-js .so-ed { grid-template-columns: minmax(0, 1fr); } .so-ed-gl { position: static; } }
+.so-ed-fuss { margin: 20px 0 0; }
+.so-kartenkopf small, .so-zuletzt { color: #5c6e69; font-size: 13px; white-space: nowrap; }
+@media (max-width: 900px) { form.so-ed-js .so-ed { grid-template-columns: minmax(0, 1fr); } .so-ed-gl { position: static; border-right: 0; border-bottom: 1px solid #dce5e2; padding: 0 0 12px; } }
+/* Wird es eng, steht die Diagnose unter dem Text statt abgeschnitten daneben */
+@container so-bs (max-width: 760px) {
+  .so-bs-tab thead { display: none; } .so-bs-tab table, .so-bs-tab tbody { display: block; }
+  .so-bs-tab tr { display: grid; grid-template-columns: 26px minmax(0, 1fr) 104px 84px; align-items: center; padding: 8px 0; border-bottom: 1px solid #dce5e2; }
+  .so-bs-tab td { padding: 3px; }
+  .so-bs-tab td.so-bs-g { grid-area: 1 / 1; } .so-bs-tab td.so-bs-art { grid-area: 1 / 2 / 2 / 4; justify-self: start; } .so-bs-tab td.so-bs-weg { grid-area: 1 / 4; justify-self: end; }
+  .so-bs-tab td.so-bs-t { grid-area: 2 / 1 / 3 / 4; } .so-bs-tab td.so-bs-icd { grid-area: 2 / 4; }
+  .so-bs-tab td.so-bs-dx { grid-area: 3 / 1 / 4 / 3; } .so-bs-tab td.so-bs-rel { grid-area: 3 / 3; } .so-bs-tab td.so-bs-seite { grid-area: 3 / 4; }
+  /* Diagnosetext, Dauer und Seite gelten nur mit ICD-Code: ohne Code spart die Zeile den Platz */
+  .so-bs-tab tr:not(:has(.so-bs-icd input:not(:placeholder-shown))) :is(td.so-bs-dx, td.so-bs-rel, td.so-bs-seite) { display: none; }
+  .so-um button { padding: 7px 12px; }
+}
 .so-um button.n.an { background: #12695d; color: #ffffff; }
 .so-um button.a.an { background: #fff0ca; color: #6b4d00; }
 
@@ -405,4 +421,33 @@ button.so-okopf .so-okurz { display: flex; flex-wrap: wrap; align-items: center;
   .so-reihe { flex-wrap: wrap; gap: 4px 8px; }
   .so-reihe > span { flex: 1 0 100%; }
   .so-tirads-werte > div { grid-template-columns: minmax(0, 1fr); padding: 6px 0; border-top: 1px solid #dce5e2; }
+}
+
+@media (max-width: 1150px) {
+  /* Vorgänge: je Untersuchung ein Block statt einer Tabelle zum Wischen */
+  .so-vg-tabelle, .so-vg-tabelle tbody { display: block; } .so-vg-tabelle thead { display: none; }
+  .so-vg-tabelle tr { display: flex; flex-wrap: wrap; gap: 2px 10px; padding: 10px 0; border-bottom: 1px solid #dce5e2; }
+  .so-vg-tabelle td, .so-vg-tabelle td.so-zahl { padding: 0; border: 0; font-size: 13px; white-space: normal; } .so-vg-tabelle td:empty { display: none; }
+  .so-vg-tabelle td[data-t]::before { content: attr(data-t); }
+  .so-vg-tabelle td.so-vg-name { order: -2; flex: 1 1 60%; font-size: 15px; } .so-vg-tabelle td.so-vg-datum { order: -1; } .so-vg-tabelle tr::after { content: ""; order: 0; flex: 1 1 100%; } .so-vg-tabelle td:is(.so-vg-art, .so-vg-art ~ td) { order: 1; }
+  .so-zeilen li { flex-wrap: wrap; gap: 6px 12px; } .so-zeilen li > span:first-child { flex: 1 1 200px; } .so-zeilen li > .so-zk { margin-left: auto; }
+}
+
+/* Abstände: Erklärung über Feldern, Chips über einem Formular, Kästen nach Knöpfen */
+.hinweis[data-so-handtext] { margin: 0 0 12px; }
+.card > p.chips + form { margin-top: 14px; }
+#geraete > p.error { margin-top: 14px; }
+.so-pdfbsp .lead { margin: 8px 0 0; }
+.so-felder label .hilfe-knopf { margin-block: -4px; }
+/* Dateiwahl als Knopf: ein Label bekommt von der Basis kein Knopf-Aussehen */
+label.button.so-datei { display: inline-flex; align-items: center; gap: 8px; width: auto; min-height: 42px; padding: 9px 14px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; color: #16503f; font-size: 14px; font-weight: 650; box-sizing: border-box; }
+label.button.so-datei:hover { background: #f1f5f4; }
+label.button.so-datei .ico { width: 18px; height: 18px; }
+.so-ed-fuss:has(> * + *) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.so-ed-fuss > * { margin: 0; }
+/* Messwerte: schmal steht die Zuordnung unter der Messung */
+@media (max-width: 1150px) {
+  .so-mess table, .so-mess tbody { display: block; } .so-mess thead { display: none; }
+  .so-mess tr { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 6px 8px; padding: 10px 0; border-bottom: 1px solid #dce5e2; }
+  .so-mess td { padding: 0; border: 0; } .so-mess td:nth-child(2) { text-align: right; } .so-mess select, .so-mess input { width: 100%; }
 }

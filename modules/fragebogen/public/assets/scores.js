@@ -237,7 +237,7 @@
         var g = {w: 'weiblich', m: 'männlich'}[t.geschlecht] || '';
         var weg = window.Praxisherz.patientWeg('Patient entfernen');
         weg.addEventListener('click', function () { try { sessionStorage.removeItem('fb-patient'); } catch (e) { /* egal */ } if (window.Praxisherz.patient) window.Praxisherz.patient.vergessen(); handSetzen({}); wahlBox = null; schliessen(); laden(); });
-        oben.appendChild(window.Praxisherz.patientKarte({name: p.name, t2med: true, nummer: t.nummer || '', modul: 'fragebogen', csrf: csrf, knoepfe: [weg],
+        oben.appendChild(window.Praxisherz.patientKarte({name: p.name, nachname: t.vorname ? t.nachname : '', vorname: t.nachname ? t.vorname : '', t2med: true, nummer: t.nummer || '', modul: 'fragebogen', csrf: csrf, knoepfe: [weg],
           info: [p.geburtsdatum ? 'geb. ' + datumDe(p.geburtsdatum) : '', p.alter !== null ? p.alter + ' Jahre' : 'Alter unbekannt', g || (t.geschlecht === 'd' ? 'divers' : 'Geschlecht unbekannt')].filter(Boolean).join(' · ')}));
         wahlBox = null;
         if (g) { karte.hidden = true; return; }
@@ -381,10 +381,10 @@
         if (s.kurz) t.appendChild(el('small', '', s.kurz));
         b.appendChild(t);
         var k = el('span', 'sc-kats');
-        s.kategorien.forEach(function (x) { k.appendChild(tag(x)); });
+        if (s.kategorien.length) t.appendChild(el('small', 'sc-kat', s.kategorien.join(' · ')));
         var letzter = stand ? stand.verlauf.filter(function (z) { return z.score === s.id; })[0] : null;
         if (letzter) k.appendChild(tag('zuletzt ' + letzter.wert + ' · ' + tagDe(letzter.zeit), letzter.art));
-        b.appendChild(k);
+        if (letzter) b.appendChild(k);
         b.addEventListener('click', function () { scoreOeffnen(s); });
         li.appendChild(b);
         var an = favoriten.indexOf(s.id) >= 0;
@@ -680,7 +680,7 @@
       ziel.appendChild(vorschlaege);
       var mehr = el('details', 'fold');
       mehr.open = !!(S.hinweis || S.quelle || S.verfasser);
-      mehr.appendChild(el('summary', '', 'Hinweise, Quelle und Verfasser'));
+      var mehrTitel = el('summary'); mehrTitel.appendChild(el('h3', '', 'Hinweise, Quelle und Verfasser')); mehr.appendChild(mehrTitel);
       var hinweis = el('textarea'); hinweis.rows = 3; hinweis.maxLength = 1500; hinweis.value = S.hinweis || '';
       hinweis.placeholder = 'Wann anwenden, was bedeutet das Ergebnis, Grenzen des Scores';
       hinweis.addEventListener('input', function () { S.hinweis = hinweis.value; });

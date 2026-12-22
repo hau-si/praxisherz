@@ -89,7 +89,7 @@ final class Studien {
     /** Größte Zahl an Untersuchungen, die eine Suche nach Namen oder Nummer durchgeht. */
     public const SUCHE_MAX = 50000;
     public const VORGAENGE_JE_SEITE = 100;
-    public const ZEITEN = ['alle' => 'Alle', 'jahr' => 'Jahr', 'monat' => 'Monat', 'woche' => 'Woche', 'tag' => 'Tag'];
+    public const ZEITEN = ['tag' => 'Tag', 'woche' => 'Woche', 'monat' => 'Monat', 'jahr' => 'Jahr', 'alle' => 'Alle'];
     public const STAENDE = ['alle' => 'Alle', 'offen' => 'Offen', 'fertig' => 'Fertig', 'import' => 'Importiert'];
 
     /**

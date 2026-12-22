@@ -49,9 +49,9 @@ final class Ansicht {
     public static function vorgaenge(array $f, array $erg): string {
         $mit = static fn(array $neu): string => self::u('/vorgaenge', array_filter($neu + $f + ['seite' => 1], static fn($w) => $w !== '' && $w !== 'alle' && $w !== 1 && $w !== '1'));
         $o = '<section class="card so-vorgaenge"><form method="get" action="' . sono_h(self::u('/vorgaenge')) . '" class="so-vg-filter" role="search">';
-        $o .= '<div class="vg-reiter so-vg-zeit" aria-label="Zeitraum">';
-        foreach (Studien::ZEITEN as $w => $t) $o .= '<a class="vg-tab' . ($w === $f['zeit'] ? ' on' : '') . '" href="' . sono_h($mit(['zeit' => $w, 'seite' => 1])) . '"' . ($w === $f['zeit'] ? ' aria-current="page"' : '') . '>' . $t . '</a>';
-        $o .= '</div>';
+        $o .= '<div class="so-vg-zeit"><p class="zeitwahl" role="group" aria-label="Zeitraum">';
+        foreach (Studien::ZEITEN as $w => $t) $o .= '<a href="' . sono_h($mit(['zeit' => $w, 'seite' => 1])) . '"' . ($w === $f['zeit'] ? ' aria-current="true"' : '') . '>' . $t . '</a>';
+        $o .= '</p>';
         $r = Studien::zeitraum($f['zeit'], $f['tag']);
         if ($r !== null) {
             $schritt = ['jahr' => '1 year', 'monat' => '1 month', 'woche' => '7 days', 'tag' => '1 day'][$f['zeit']];
@@ -59,6 +59,7 @@ final class Ansicht {
             $o .= '<span class="so-vg-nav"><a class="ib" href="' . sono_h($mit(['tag' => $r[2]->modify('-' . $schritt)->format('Y-m-d'), 'seite' => 1])) . '" title="Zurück" aria-label="Zurück">' . self::ico('zurueck') . '</a><strong>' . sono_h($titel)
                 . '</strong><a class="ib" href="' . sono_h($mit(['tag' => $r[2]->modify('+' . $schritt)->format('Y-m-d'), 'seite' => 1])) . '" title="Weiter" aria-label="Weiter">' . self::ico('weiter') . '</a></span>';
         }
+        $o .= '</div>';
         $o .= '<input type="hidden" name="zeit" value="' . sono_h($f['zeit']) . '"><input type="hidden" name="tag" value="' . sono_h($f['tag']) . '">';
         $o .= '<select name="stand" aria-label="Stand" data-so-sofort>';
         foreach (Studien::STAENDE as $w => $t) $o .= '<option value="' . $w . '"' . ($w === $f['stand'] ? ' selected' : '') . '>' . ($w === 'alle' ? 'Jeder Stand' : $t) . '</option>';
@@ -69,15 +70,15 @@ final class Ansicht {
         $n = (int)$erg['gesamt'];
         $o .= '<p class="muted">' . ($n === 1 ? '1 Untersuchung' : $n . ' Untersuchungen') . ($f['q'] !== '' ? ' zu „' . sono_h($f['q']) . '“' : '') . '</p>';
         if (!$erg['zeilen']) return $o . \PraxisherzModul::leer('bild', 'Keine Untersuchung für diese Auswahl.') . '</section>';
-        $o .= '<div class="so-vg-scroll"><table class="so-vg-tabelle"><thead><tr><th>Datum</th><th>Patient</th><th>Geburtsdatum</th><th>Nr.</th><th>Untersuchung</th><th>Bilder</th><th>Stand</th></tr></thead><tbody>';
+        $o .= '<div class="so-vg-scroll"><table class="so-vg-tabelle"><thead><tr><th>Datum</th><th>Patient</th><th>Geburtsdatum</th><th>Nr.</th><th>Untersuchung</th><th class="so-zahl">Bilder</th><th>Stand</th></tr></thead><tbody>';
         foreach ($erg['zeilen'] as $s) {
             [$marke, $klasse] = self::MARKE[$s['status']] ?? ['', ''];
             if ($s['quelle'] === 'import') [$marke, $klasse] = ['Importiert', ''];
             elseif ($s['fehler'] !== '' && $s['status'] !== 'uebertragen') [$marke, $klasse] = ['Fehler', 'err'];
             $link = sono_h(self::u('/', ['id' => $s['id'], 'bereich' => 'alle']));
             $zeit = (int)max((int)$s['bilder_zeit'], (int)$s['erstellt']);
-            $o .= '<tr><td>' . date('d.m.Y', $zeit) . '</td><td><a href="' . $link . '">' . sono_h($s['name'] !== '' ? $s['name'] : 'ohne Namen') . '</a></td><td>' . sono_h($s['geburtsdatum'] !== '' ? Studien::datumText($s['geburtsdatum']) : '')
-                . '</td><td>' . sono_h($s['nummer']) . '</td><td>' . self::artIco((string)$s['art']) . sono_h(Bausteine::ARTEN[$s['art']] ?? 'Sono') . '</td><td>' . ((int)$s['bilder'] ?: '') . '</td><td><span class="tag ' . $klasse . '">' . sono_h($marke) . '</span></td></tr>';
+            $o .= '<tr><td class="so-vg-datum">' . date('d.m.Y', $zeit) . '</td><td class="so-vg-name"><a href="' . $link . '">' . sono_h($s['name'] !== '' ? $s['name'] : 'ohne Namen') . '</a></td><td data-t="geb. ">' . sono_h($s['geburtsdatum'] !== '' ? Studien::datumText($s['geburtsdatum']) : '')
+                . '</td><td data-t="Nr. ">' . sono_h($s['nummer']) . '</td><td class="so-vg-art">' . self::artIco((string)$s['art']) . sono_h(Bausteine::ARTEN[$s['art']] ?? 'Sono') . '</td><td class="so-zahl" data-t="Bilder ">' . ((int)$s['bilder'] ?: '') . '</td><td>' . ($klasse === 'err' ? '<span class="tag err">' . sono_h($marke) . '</span>' : sono_h($marke)) . '</td></tr>';
         }
         $o .= '</tbody></table></div>';
         $seiten = (int)ceil($n / Studien::VORGAENGE_JE_SEITE);
@@ -90,7 +91,7 @@ final class Ansicht {
 
     /** $oben: Die Meldung bleibt oben auf der Seite (als div rückt die Basis sie nicht in die Karte des abgeschickten Formulars). */
     public static function meldung(string $ok, string $fehler, bool $oben = false): string {
-        return ($ok !== '' ? ($oben ? '<div class="notice" role="status">' . sono_h($ok) . '</div>' : '<p class="notice" role="status">' . sono_h($ok) . '</p>') : '') . ($fehler !== '' ? '<p class="notice warn" role="alert">' . sono_h($fehler) . '</p>' : '');
+        return ($ok !== '' ? ($oben ? '<div class="notice" role="status">' . sono_h($ok) . '</div>' : '<p class="notice" role="status">' . sono_h($ok) . '</p>') : '') . ($fehler !== '' ? '<p class="error" role="alert">' . sono_h($fehler) . '</p>' : '');
     }
 
     /** Zeitangabe wie in allen Modulen (PraxisherzModul::wann): „heute 14:30“, „gestern 14:30“, „03.12. 14:30“, anderes Jahr „03.12.2025 14:30“. */
@@ -106,21 +107,21 @@ final class Ansicht {
             . (!empty(self::$r['auftrag']) ? '<a class="ib haupt" id="so-plus" href="' . sono_h(self::u('/', ['neu' => 1])) . '" title="Neue Untersuchung" aria-label="Neue Untersuchung">' . self::ico('plus') . '</a>' : '')
             . '<a class="ib" href="' . sono_h(self::u('/', ['bereich' => $bereich])) . '" title="Liste aktualisieren" aria-label="Liste aktualisieren">' . self::ico('aktualisieren') . '</a></span></div>';
         $o .= '<div class="vg-reiter">';
-        foreach (['offen' => ['Offen', $zaehler['offen']], 'fertig' => ['Fertig', null], 'alle' => ['Alle', null]] as $b => [$t, $n]) {
-            $o .= '<a class="vg-tab' . ($b === $bereich ? ' on' : '') . '" href="' . sono_h(self::u('/', ['bereich' => $b])) . '">' . $t . ($n ? '<span class="n">' . (int)$n . '</span>' : '') . '</a>';
+        foreach (['offen' => ['Offen', $zaehler['offen']], 'fertig' => ['Fertig', null]] as $b => [$t, $n]) {
+            $o .= '<a class="vg-tab' . ($b === $bereich ? ' on' : '') . '" href="' . sono_h(self::u('/', ['bereich' => $b])) . '"' . ($b === $bereich ? ' aria-current="page"' : '') . '>' . $t . ($n ? '<span class="n">' . (int)$n . '</span>' : '') . '</a>';
         }
         // Tippen filtert die Liste; Enter sucht auf dem Server in allen Untersuchungen (die Liste zeigt ohne Suche nur die letzten Tage).
-        $o .= '</div><form method="get" action="' . sono_h(self::u('/')) . '" class="so-suchform" role="search"><input type="hidden" name="bereich" value="alle"><input type="search" name="q" id="so-suche" value="' . sono_h(self::$suche)
+        $o .= '</div><p class="vg-ablage">Ablage: <a href="' . sono_h(self::u('/', ['bereich' => 'alle'])) . '"' . ($bereich === 'alle' ? ' aria-current="page"' : '') . '>Letzte ' . Studien::LISTE_TAGE . ' Tage</a> · <a href="' . sono_h(self::u('/vorgaenge')) . '">Vorgänge</a></p>'
+            . '<form method="get" action="' . sono_h(self::u('/')) . '" class="so-suchform" role="search"><input type="hidden" name="bereich" value="alle"><input type="search" name="q" id="so-suche" value="' . sono_h(self::$suche)
             . '" placeholder="Name oder Nummer suchen" title="Mit der Eingabetaste in allen Untersuchungen suchen" aria-label="Untersuchungen durchsuchen" maxlength="60"></form>'
-            . (self::$suche === '' ? '<p class="so-tage">' . ($bereich === 'offen' ? 'Alle offenen' : 'Letzte ' . Studien::LISTE_TAGE . ' Tage') . ' · <a href="' . sono_h(self::u('/vorgaenge')) . '">Alle in „Vorgänge“</a></p>'
-                : '<p class="so-tage">Suche in allen Untersuchungen · <a href="' . sono_h(self::u('/', ['bereich' => $bereich])) . '">Suche aufheben</a></p>') . '<div class="vg-liste" id="so-liste">';
+            . (self::$suche === '' ? '' : '<p class="so-tage">Suche in allen Untersuchungen · <a href="' . sono_h(self::u('/', ['bereich' => $bereich])) . '">Suche aufheben</a></p>') . '<div class="vg-liste" id="so-liste">';
         foreach ($liste as $s) {
-            [$marke, $klasse] = self::MARKE[$s['status']] ?? ['', ''];
-            if ($s['quelle'] === 'import') $marke = 'Importiert';
-            if ($s['fehler'] !== '' && $s['status'] !== 'uebertragen') [$marke, $klasse] = ['Fehler', 'err'];
-            $text = (Bausteine::ARTEN[$s['art']] ?? 'Sono') . ' · ' . self::zeit((int)($s['bilder_zeit'] ?: $s['erstellt'])) . ((int)$s['bilder'] ? ' · ' . (int)$s['bilder'] . ((int)$s['bilder'] === 1 ? ' Bild' : ' Bilder') : '');
-            $o .= '<a class="vg-zeile ' . ($s['fehler'] !== '' && $s['status'] !== 'uebertragen' ? 'rot' : (self::FARBE[$s['status']] ?? 'grau')) . ((int)$s['id'] === $aktiv ? ' aktiv' : '') . '" href="' . sono_h(self::u('/', ['id' => $s['id'], 'bereich' => $bereich])) . '" data-suche="'
-                . sono_h(mb_strtolower($s['name'] . ' ' . $s['nummer'] . ' ' . ltrim((string)$s['nummer'], '0') . ' ' . ($s['geburtsdatum'] !== '' ? Studien::datumText($s['geburtsdatum']) : ''))) . '"><div class="vg-zeile-kopf"><span><strong>' . sono_h($s['name']) . '</strong><small>' . self::artIco((string)$s['art']) . sono_h($text) . '</small></span><span class="tag ' . $klasse . '">' . sono_h($marke) . '</span></div></a>';
+            // Marke nur bei Fehlern; den normalen Stand sagen Farbstreifen und Untertext.
+            $err = $s['fehler'] !== '' && $s['status'] !== 'uebertragen';
+            $stand = $s['quelle'] === 'import' ? 'übernommen' : (['warteliste' => 'am Gerät', 'bilder' => (int)$s['bilder'] ? '' : 'Bilder da', 'befund' => 'Befund offen', 'uebertragen' => $bereich === 'fertig' ? '' : 'fertig', 'abgebrochen' => 'abgebrochen'][$s['status']] ?? '');
+            $text = (Bausteine::ARTEN[$s['art']] ?? 'Sono') . ' · ' . self::zeit((int)($s['bilder_zeit'] ?: $s['erstellt'])) . ((int)$s['bilder'] ? ' · ' . (int)$s['bilder'] . ((int)$s['bilder'] === 1 ? ' Bild' : ' Bilder') : '') . ($stand !== '' && !$err ? ' · ' . $stand : '');
+            $o .= '<a class="vg-zeile ' . ($err ? 'rot' : (self::FARBE[$s['status']] ?? 'grau')) . ((int)$s['id'] === $aktiv ? ' aktiv' : '') . '" href="' . sono_h(self::u('/', ['id' => $s['id'], 'bereich' => $bereich])) . '" data-suche="'
+                . sono_h(mb_strtolower($s['name'] . ' ' . $s['nummer'] . ' ' . ltrim((string)$s['nummer'], '0') . ' ' . ($s['geburtsdatum'] !== '' ? Studien::datumText($s['geburtsdatum']) : ''))) . '"><div class="vg-zeile-kopf"><span><strong>' . sono_h($s['name']) . '</strong><small>' . self::artIco((string)$s['art']) . sono_h($text) . '</small></span>' . ($err ? '<span class="tag err">Fehler</span>' : '') . '</div></a>';
         }
         if (!$liste) $o .= '<p class="vg-leer">' . (self::$suche !== '' ? 'Keine Untersuchung gefunden.' : ($bereich === 'offen' ? 'Keine offene Untersuchung.' : 'Keine Untersuchung in den letzten ' . Studien::LISTE_TAGE . ' Tagen.')) . '</p>';
         $o .= '<p class="vg-leer so-keintreffer" hidden>Hier nichts gefunden. Enter sucht in allen Untersuchungen.</p>';
@@ -131,15 +132,25 @@ final class Ansicht {
         return $o . '<p class="vg-leer">' . sono_h($stand) . '</p></aside>';
     }
 
+    /** Nachname und Vorname für die Karte „Mustermann, Max“: aus T2med, sonst aus „Nachname, Vorname“ oder das letzte Wort als Nachname. */
+    public static function namensteile(array $s): array {
+        if (trim((string)($s['nachname'] ?? '')) !== '') return [(string)$s['nachname'], (string)($s['vorname'] ?? '')];
+        $name = trim(preg_replace('/\s+/u', ' ', (string)($s['name'] ?? '')) ?? '');
+        if (str_contains($name, ',')) return array_map('trim', explode(',', $name, 2));
+        $p = mb_strrpos($name, ' ');
+        return $p === false ? [$name, ''] : [mb_substr($name, $p + 1), mb_substr($name, 0, $p)];
+    }
+
     // ---- Patientenkarte -------------------------------------------------------------------------------------------------------
     public static function patientKarte(array $s, string $knoepfe = '', string $zusatz = ''): string {
+        [$nach, $vor] = self::namensteile($s);
         $t2 = ($s['quelle'] ?? '') === 't2med' || ($s['kontext'] ?? '') !== '';
         $teile = array_filter([$s['geburtsdatum'] !== '' ? 'geb. ' . Studien::datumText($s['geburtsdatum']) : '', $s['nummer'] !== '' ? 'Nr. ' . $s['nummer'] : 'ohne Patientennummer', $zusatz]);
         // Bauteil der Basis (core_api 5): rot mit großem Herz bei Patienten aus T2med, Klick auf Herz oder Name öffnet die Akte
         // Entwurf A (14.12.2026): Farbe nach Quelle; mit Patientennummer öffnet ein Klick die Akte auch ohne Aufruf aus T2med.
         $quelle = $t2 ? 't2med' : (($s['quelle'] ?? '') === 'telefonbuch' ? 'telefonbuch' : '');
         $etikett = ['geraet' => 'Vom Gerät', 'import' => 'Übernommen', 'hand' => 'Von Hand'][$s['quelle'] ?? ''] ?? null;
-        return \PraxisherzModul::patientKarte(['id' => 'patient-karte', 'name' => $s['name'], 'info' => implode(' · ', $teile), 't2med' => $t2, 'quelle' => $quelle,
+        return \PraxisherzModul::patientKarte(['id' => 'patient-karte', 'name' => $s['name'], 'nachname' => $nach, 'vorname' => $vor, 'info' => implode(' · ', $teile), 't2med' => $t2, 'quelle' => $quelle,
             'akte' => (string)$s['nummer'] !== '', 'nummer' => (string)$s['nummer'], 'modul' => 'sono', 'csrf' => self::$csrf] + ($t2 || $quelle !== '' || $etikett === null ? [] : ['etikett' => $etikett]), $knoepfe);
     }
 
@@ -168,9 +179,9 @@ final class Ansicht {
             . ($patient ? '<a class="button secondary small mit-icon" id="so-archiv" href="' . sono_h(self::archivZiel($patient)) . '">' . self::ico('archiv') . 'Archiv des Patienten</a>' : '') . '</div><form method="post" action="' . sono_h(self::u('/')) . '" class="stack">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="anlegen">';
         if ($patient) $o .= '<input type="hidden" name="kontext" value="' . sono_h((string)$patient['kontext']) . '">';
         else {
-            $o .= '<p class="lead" data-so-handtext>Am einfachsten: den Patienten in T2med öffnen und dort „Sono“ anklicken – Name, Geburtsdatum und Patientennummer kommen dann von selbst. Sonst oben im Verzeichnis suchen oder von Hand eintragen:</p>'
+            $o .= '<p class="hinweis" data-so-handtext>Am schnellsten: in T2med beim Patienten „Sono“ anklicken. Sonst oben suchen oder hier eintragen.</p>'
                 . '<div class="so-felder" data-so-handfelder><label>Name<input name="name" required maxlength="160" placeholder="Vorname Nachname" autocomplete="off"></label><label>Geburtsdatum<input name="geburtsdatum" inputmode="numeric" placeholder="TT.MM.JJJJ" maxlength="10" autocomplete="off"></label>'
-                . '<label>Patientennummer aus T2med ' . self::hilfe('Nach der Patientennummer heißt der Ordner im Netzwerk, und über sie finden sich die Voruntersuchungen. Ohne Nummer landet die Untersuchung unter „ohne-Nummer“.') . '<input name="nummer" inputmode="numeric" maxlength="32" autocomplete="off"></label></div>';
+                . '<label>Patientennummer ' . self::hilfe('Die Nummer aus T2med. Nach der Patientennummer heißt der Ordner im Netzwerk, und über sie finden sich die Voruntersuchungen. Ohne Nummer landet die Untersuchung unter „ohne-Nummer“.') . '<input name="nummer" inputmode="numeric" maxlength="32" autocomplete="off"></label></div>';
         }
         $o .= '<fieldset class="so-wahl"><legend>Untersuchung</legend><div class="chips">';
         foreach (Bausteine::ARTEN as $id => $name) $o .= '<label class="chip so-artchip"><input type="radio" name="art" value="' . $id . '" required' . ($id === $art ? ' checked' : '') . '>' . self::artIco($id) . sono_h($name) . '</label>';
@@ -183,7 +194,7 @@ final class Ansicht {
                 . ($vorwahl === -1 ? '<p class="hinweis">Bitte das Gerät wählen, an dem untersucht wird.</p>' : '') . '</fieldset>';
         } elseif ($geraete) $o .= '<input type="hidden" name="geraet" value="' . (int)$geraete[0]['id'] . '">';
         else $o .= '<p class="error" role="alert">Es ist noch kein Sonogerät eingerichtet. Der Auftrag wird angelegt, erscheint aber auf keinem Gerät.' . (self::$r['admin'] ?? false ? ' <a href="' . sono_h(self::u('/einstellungen', ['g' => 'neu'])) . '#geraete">Sonogerät einrichten</a>' : '') . '</p>';
-        return $o . '<p><button class="primary mit-icon" type="submit">' . self::ico('senden') . 'Auf die Warteliste des Geräts</button></p></form></section>';
+        return $o . '<p class="so-ed-fuss"><button class="primary mit-icon" type="submit">' . self::ico('senden') . 'Auf die Warteliste des Geräts</button></p></form></section>';
     }
 
     // ---- Befund -------------------------------------------------------------------------------------------------------

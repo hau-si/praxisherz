@@ -37,9 +37,11 @@
     var t2med = quelle === 't2med' || d.t2med === true;
     document.getElementById('n-gewaehlt-marke').classList.toggle('neutral', !t2med);
     document.getElementById('n-gewaehlt-quelle').textContent = t2med ? 'T2med' : (quelle === 'kasse' ? 'Kasse' : 'Patient');
-    document.getElementById('n-gewaehlt-name').textContent = name.value;
+    // „Mustermann, Max“ wie auf allen Patientenkarten; ohne getrennte Namen so, wie der Name kommt
+    var nach = String(d.nachname || '').trim(), vorn = String(d.vorname || '').trim();
+    document.getElementById('n-gewaehlt-name').textContent = nach && vorn ? nach + ', ' + vorn : name.value;
     var geb = String(d.geburtsdatum || ''), m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(geb);
-    document.getElementById('n-gewaehlt-info').textContent = geb ? 'geb. ' + (m ? m[3] + '.' + m[2] + '.' + m[1] : geb) : '';
+    document.getElementById('n-gewaehlt-info').textContent = [geb ? 'geb. ' + (m ? m[3] + '.' + m[2] + '.' + m[1] : geb) : '', d.nummer ? 'Nr. ' + d.nummer : ''].filter(Boolean).join(' · ');
     akteSetzen(kasten, String(d.nummer || ''));
     var zk = document.getElementById('n-zur-kasse');
     if (zk) {
@@ -552,7 +554,7 @@
   });
 })();
 
-// Vorgangsspalte der Startseite (wie in der Kasse): Reiter Offen | Erledigt | Archiv | Alle, Suche und Chips nach Dokumentart.
+// Vorgangsspalte der Startseite (wie in der Kasse): Reiter Offen | Erledigt, Ablage (Archiv, Alle), Suche und Chips nach Dokumentart.
 (function () {
   'use strict';
   var spalte = document.getElementById('vg-spalte');
@@ -568,7 +570,7 @@
       z.hidden = !ok; if (ok) n++;
     });
     leer.hidden = n > 0;
-    [].forEach.call(spalte.querySelectorAll('[data-vg-reiter]'), function (b) { var an = b.getAttribute('data-vg-reiter') === reiter; b.classList.toggle('on', an); b.setAttribute('aria-selected', an ? 'true' : 'false'); });
+    [].forEach.call(spalte.querySelectorAll('[data-vg-reiter]'), function (b) { var an = b.getAttribute('data-vg-reiter') === reiter; b.classList.toggle('on', an); b.setAttribute(b.classList.contains('vg-tab') ? 'aria-selected' : 'aria-pressed', an ? 'true' : 'false'); });
     [].forEach.call(spalte.querySelectorAll('[data-vg-art]'), function (b) { var an = b.getAttribute('data-vg-art') === art; b.classList.toggle('on', an); b.setAttribute('aria-pressed', an ? 'true' : 'false'); });
   }
   spalte.addEventListener('click', function (e) {

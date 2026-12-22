@@ -5,14 +5,16 @@ from pathlib import Path
 
 WURZEL = Path(__file__).resolve().parents[2]
 # Module, deren Bereiche ihr Symbol noch über die Überschrift bekommen (Angabe data-symbol folgt mit der Etappe „Arbeitsmodule“).
-OHNE_ANGABE = {'kasse', 'telefon', 'signatur', 'fragebogen', 'sono'}
+OHNE_ANGABE = {'kasse', 'telefon'}
 # Einzelne neue Bereiche dieser Module mit Angabe stehen trotzdem schon in BEREICHE.
 # Dateien mit den Bereichen und ihre Kennungen; neuer Bereich ⇒ hier ergänzen.
 BEREICHE = {
     'dokumente': ['eingaenge', 'post', 'emails', 'aufbereitung', 'antworten', 'ki', 'benennung', 'regeln', 't2med', 'ablauf', 'fax', 'auswertung'],
+    'fragebogen': ['briefkasten', 'tablets', 'schutz', 'eintraege', 'einwilligung', 'scores'],
     'homepage': ['wordpress', 'texte', 'anfrage', 'stellen', 'bewertung', 'google'],
     'personal': ['zeit', 'zeitmodelle', 'urlaub', 'dienstplan', 'tarif', 'rechner', 'arten', 'checklisten', 'erinnerungen'],
-    'sono': ['tirads'],
+    'signatur': ['pads', 'pad', 'einwilligungen', 'drucken', 'ohne-akte'],
+    'sono': ['geraete', 'messwerte', 'bilder', 'pdf', 'tirads', 'akte', 'uebernahme', 'zustand'],
     'tasks': ['aufgaben', 'zeitfenster', 'arbeitsplaetze', 'funktionen', 'wochenplan', 'benachrichtigung'],
 }
 # Überschriften der Module ohne Angabe: So müssen sie aus der Tabelle kommen.

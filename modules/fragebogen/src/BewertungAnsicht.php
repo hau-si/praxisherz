@@ -33,9 +33,9 @@ final class BewertungAnsicht {
         [$von, $bis, $vorVon, $vorBis] = Bewertung::zeitraum($zeit);
         $a = Bewertung::auswertung($von, $bis);
         $vor = $vorVon !== null ? Bewertung::auswertung($vorVon, $vorBis) : null;
-        $o = '<nav class="vg-reiter fb-bw-zeit" aria-label="Zeitraum">';
-        foreach (Bewertung::ZEITEN as $z => $text) $o .= '<a class="vg-tab' . ((string)$z === $zeit ? ' on' : '') . '" href="' . fb_h(Ansicht::u('/bewertung', ['zeit' => $z])) . '"' . ((string)$z === $zeit ? ' aria-current="true"' : '') . '>' . fb_h($text) . '</a>';
-        $o .= '</nav>';
+        $o = '<p class="zeitwahl fb-bw-zeit" role="group" aria-label="Zeitraum">';
+        foreach (Bewertung::ZEITEN as $z => $text) $o .= '<a href="' . fb_h(Ansicht::u('/bewertung', ['zeit' => $z])) . '"' . ((string)$z === $zeit ? ' aria-current="true"' : '') . '>' . fb_h($text) . '</a>';
+        $o .= '</p>';
         if (Bewertung::anzahl() === 0) {
             fb_modul();
             return $o . '<section class="card">' . \PraxisherzModul::leer('stimmung', 'Noch keine Bewertung eingegangen. Hängen Sie den QR-Code im Wartezimmer aus oder richten Sie ein Tablet ein.',
@@ -175,6 +175,6 @@ final class BewertungAnsicht {
             . '<p>Patienten scannen den Code mit der Handykamera und bewerten die Praxis in einer Minute – ohne Namen und ohne Anmeldung. Der Code gilt dauerhaft.</p>'
             . '<p class="fb-link"><code>' . fb_h($link) . '</code></p><p class="muted klein">Den Link können Sie in eine E-Mail oder auf den Terminzettel setzen. Bitte immer vollständig, mit dem Teil hinter „#“. Für die Internetseite gibt es im Modul Homepage unter „Einstellungen“ einen fertigen Knopf.</p>'
             . '<div class="fb-aktionen"><a class="button primary mit-icon" href="' . fb_h(Ansicht::u('/bewertung/aushang.pdf')) . '" target="_blank" rel="noopener">' . Ansicht::ico('druck') . 'Aushang fürs Wartezimmer (A4)</a></div>'
-            . '<p class="muted klein">Der Aushang öffnet sich als PDF zum Drucken: Name der Praxis, die Frage „Wie zufrieden sind Sie mit uns?“ und der QR-Code.</p></div></div></section>';
+            . '<p class="muted klein fb-abstand">Der Aushang öffnet sich als PDF zum Drucken: Name der Praxis, die Frage „Wie zufrieden sind Sie mit uns?“ und der QR-Code.</p></div></div></section>';
     }
 }

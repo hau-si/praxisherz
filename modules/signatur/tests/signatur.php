@@ -112,7 +112,7 @@ $startA = Ansicht::seite('/', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true
 $listeA = Ansicht::seite('/vorgaenge', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null);
 // Vorgangsspalte: Archiviertes steht links nur noch im Reiter „Archiv“ (zunächst verborgen, mit Zurückholen), nicht unter „Offen“.
 check(str_contains($startA, 'data-gruppe="archiv"') && preg_match('#data-gruppe="archiv"[^>]* hidden#', $startA) === 1 && str_contains($startA, 'data-vg-reiter="archiv"') && str_contains($startA, 'id="vg-links-suche"')
-    && str_contains($startA, 'title="Aus dem Archiv zurückholen"') && str_contains($start, 'class="vg-spalte us-links"') && str_contains($start, 'class="ib haupt"') === str_contains($start, 'value="am-pad"'), 'Vorgangsspalte: Reiter, Suche, Archiv, runde Knöpfe');
+    && str_contains($startA, 'title="Aus dem Archiv zurückholen"') && str_contains($start, 'class="vg-spalte us-links"') && str_contains($start, 'class="vg-ablage"') && !str_contains($start, 'class="ib haupt"'), 'Vorgangsspalte: Reiter, Suche, Archiv, runde Knöpfe');
 check(str_contains($listeA, 'data-archiv="1"') && str_contains($listeA, 'id="vg-archiv"') && str_contains($listeA, 'value="zurueckholen"'), 'archiviert: nicht links, in der Liste mit Zurückholen');
 Seite::archivieren((int)$xss['id'], false);
 check(!(int)Seite::vorgang((int)$xss['id'])['archiviert'], 'zurückgeholt');

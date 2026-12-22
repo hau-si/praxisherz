@@ -118,6 +118,17 @@ class Ablaeufe(unittest.TestCase):
         self.assertIn(name, pg.locator('.vg-liste').inner_text())
         self.assertEqual(self.fehler, [])
 
+    def test_hauptknopf_ohne_rollen(self):
+        # Schmale Fenster: „QR-Code anzeigen“ bzw. „Ans Pad schicken“ haften unten (die Karte darf sie nicht mit overflow festhalten).
+        for pfad, wahl in (('/fragebogen/', '.fb-korb .fb-wege-qr button.primary'), ('/signatur/', '.us-korb-los')):
+            for breite in (1440, 1280, 1024, 390):
+                with self.subTest(pfad=pfad, breite=breite):
+                    pg = self.seite('module', pfad, breite)
+                    pg.set_viewport_size({'width': breite, 'height': 780})
+                    kasten = pg.locator(wahl).bounding_box()
+                    self.assertLessEqual(kasten['y'] + kasten['height'], 780)
+                    self.assertEqual(self.fehler, [])
+
     def test_fragebogen_schicken(self):
         pg = self.seite('module', '/fragebogen/', 1440)
         pg.locator('.fb-kachel input[type=checkbox]').first.check()
