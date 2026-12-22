@@ -108,6 +108,7 @@ php modules/telefon/tests/antworten.php
 php modules/telefon/tests/ki.php
 php modules/telefon/tests/live.php
 php modules/telefon/tests/wiedervorlage.php
+php modules/telefon/tests/anliegen.php
 # Enthält einen durchgehenden Faxtest mit echtem Asterisk; ohne Asterisk wird er übersprungen.
 (cd modules/telefon/tests && python3 -B -m unittest discover -s . -p 'test_*.py')
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/telefon/module.toml | head -1)" modules/telefon/VERSION || { echo 'modules/telefon/VERSION passt nicht zu module.toml'; exit 1; }

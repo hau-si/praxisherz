@@ -192,6 +192,11 @@ $gesendet = [];
 check(Ki::automatisch($k) === [2, 0] && $arten() === ['ton', 'text'], 'Text und Zusammenfassung: ' . json_encode($arten()));
 $gesendet = [];
 check(Ki::automatisch($k) === [0, 0] && $gesendet === [], 'Erledigtes nicht noch einmal');
+// Ein kurzer Satz bekommt von selbst nur die Prüfung auf Dringlichkeit; die Zusammenfassung gibt es von Hand über „Mehr“ (Wunsch des Nutzers 21.12.2026)
+$v4 = Vorgaenge::eins($k, '20261210_091700_000004');
+check(Akte::kiKommentar($v4, 'ki') === null && Akte::kiKommentar($v4, 'kidring') !== null, 'kurzer Text: keine Zusammenfassung von selbst');
+Ki::zusammenfassen($k, '20261210_091700_000004');
+$gesendet = [];
 // Neues Anliegen: erst ist die KI der Basis beschäftigt (kein Fehlversuch), dann Fehler mit Pause
 $py3 = str_replace('20261210_091400_000001', '20261210_091600_000003', $py);
 exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py3, dirname(__DIR__) . '/kienzlefon', $pub, "$dir/daten/kienzlefon/vorgaenge"])) . ' 2>&1', $aus, $rc);
@@ -288,8 +293,8 @@ check(($v4['stand']['erledigt']['name'] ?? '') === 'Erika Beispiel' && str_start
 Vorgaenge::dringend('20261210_091700_000004', true);
 $v4 = array_values(array_filter(Vorgaenge::liste($k, 'erledigt'), fn($x) => $x['id'] === '20261210_091700_000004'))[0];
 $html = (new ReflectionMethod(Ansicht::class, 'anliegen'))->invoke(null, $v4, 'erledigt', ['csrf' => 'c' . str_repeat('0', 31), 'ich' => 'admin', 'akte' => []]);
-check(str_contains($html, 'tf-ki-dringend') && str_contains($html, 'Auto-Zusammenfassung.') && str_contains($html, 'data-ton-knopf') && str_contains($html, 'data-akte-teil="erledigt"')
-    && !str_contains($html, 'KI-Zusammenfassung: '), 'Ansicht B: roter Kasten, Kachel, Akte');
+check(str_contains($html, '<p class="tf-dringend-zeile">') && str_contains($html, 'data-ki-text="ki"') && str_contains($html, 'data-ki-text="kitext:') && str_contains($html, 'data-ton-sprung="-5"') && str_contains($html, 'data-ton-tempo="1.5"') && str_contains($html, 'Auto-Zusammenfassung.') && str_contains($html, 'data-ton-knopf') && str_contains($html, 'data-akte-teil="erledigt"')
+    && !str_contains($html, 'KI-Zusammenfassung: '), 'Ansicht: Zeile „Dringend“, Aufnahme mit Sprung und Tempo, KI-Texte änderbar, Akte');
 
 // Markdown der KI: in der Anzeige fett, im Akteneintrag ohne Sterne (Meldung des Nutzers 16.12.2026)
 $md = "**Art:** Rezept\n**Medikament:** Bisoprolol <b>\n## Hinweis\n__Dringend:__ nein";

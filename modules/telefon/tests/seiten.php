@@ -371,10 +371,10 @@ check(str_contains(aufruf($dir, '/telefon/hinweise', 'vorgaenge', 'benutzer', ['
 $o = aufruf($dir, '/telefon/vorgaenge?bereich=neu', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-uebernehmen', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001']);
 check(str_contains($o, 'Übernommen') && str_contains($o, 'In Arbeit<span class="n">1</span>'), 'Übernommen');
 $o = aufruf($dir, '/telefon/vorgaenge?bereich=bearbeitung', 'vorgaenge');
-check(str_contains($o, 'In Bearbeitung von <strong>admin</strong>') && !str_contains($o, 'value="vorgang-uebernehmen"') && str_contains($o, '>ich</span>'), 'Bearbeiter sichtbar, eigenes Anliegen ohne Übernehmen');
+check(str_contains($o, 'in Arbeit bei <strong>Ihnen</strong>') && !str_contains($o, 'value="vorgang-uebernehmen"') && str_contains($o, '>ich</span>'), 'Bearbeiter sichtbar, eigenes Anliegen ohne Übernehmen');
 aufruf($dir, '/telefon/vorgaenge?bereich=bearbeitung', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-dringend', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001', 'an' => '1']);
 $o = aufruf($dir, '/telefon/vorgaenge?bereich=bearbeitung', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-kommentar', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001', 'text' => 'Rezept liegt am Empfang']);
-check(str_contains($o, '<details class="tf-verlauf" open>') && str_contains($o, '1 Eintrag'), 'Verlauf offen, sobald ein neuer Kommentar darin steht');
+check(preg_match('#<section class="tf-bearbeitung".*?</section>#s', $o, $bearb) && preg_match('#Rezept liegt am Empfang.*als dringend markiert.*hat übernommen#s', $bearb[0]) && !str_contains($bearb[0], 'ingegangen'), 'Bearbeitung offen, neueste zuerst, nur Handlungen von Menschen: ' . ($bearb[0] ?? ''));
 check(str_contains($o, 'Kommentar gespeichert') && str_contains($o, 'Rezept liegt am Empfang') && str_contains($o, 'tf-dringend'), 'Kommentar und dringend');
 check(!str_contains((string)file_get_contents("$dir/daten/kienzlefon/vorgaenge/20261126_091400_000001.kommentare"), 'Empfang'), 'Kommentar verschlüsselt');
 // Wiedervorlage (Entwurf B): Knopf mit Auswahl, danach unter „Später“ mit Hinweis
@@ -569,7 +569,7 @@ $arzt = ['PRAXISHERZ_BENUTZER' => 'drbeispiel'] + $personen;
 $id = '20261126_091400_000001';
 $o = aufruf($dir, '/telefon/', 'vorgaenge,patienten', 'benutzer', [], 0, $personen);
 check($rc === 0 && str_contains($o, 'Arzt fragen</summary>') && str_contains($o, '<option value="drbeispiel" selected>Dr. med. Erika Beispiel</option>') && preg_match('#<select name="an" required>(.*?)</select>#s', $o, $rsWahl) && !str_contains($rsWahl[1], 'value="mfa2"'), 'Rücksprache: nur Ärzte zur Wahl');
-check(str_contains($o, 'class="tf-patient mit-karte"') && str_contains($o, 'tf-zw-wege') && str_contains($o, 'tf-knoepfe-rund') && str_contains($o, 'class="tf-art tf-art-') && !str_contains($o, '<h2 class="tf-name">Max Mustermann') && !str_contains($o, 'tf-anrufer') && str_contains($o, 'Max Mustermann') && str_contains($o, 'data-pk-nummer="4711"') && str_contains($o, 'pk-marke pk-akte neutral buch') && !str_contains($o, 'Maria Mustermann') && str_contains($o, 'Telefonnummer, Name'), 'Patient über Nummer und Name eindeutig');
+check(str_contains($o, 'class="tf-patient mit-karte"') && str_contains($o, 'tf-zw-wege') && str_contains($o, 'class="tf-auf tf-mehr"') && str_contains($o, 'class="tf-art tf-art-') && !str_contains($o, '<h2 class="tf-name">Max Mustermann') && !str_contains($o, 'tf-anrufer') && str_contains($o, 'Max Mustermann') && str_contains($o, 'data-pk-nummer="4711"') && str_contains($o, 'pk-marke pk-akte neutral buch') && !str_contains($o, 'Maria Mustermann') && str_contains($o, 'Telefonnummer, Name'), 'Patient über Nummer und Name eindeutig');
 check(!str_contains(aufruf($dir, '/telefon/', 'vorgaenge', 'benutzer', [], 0, $personen), 'class="tf-patient"'), 'Patientenkasten nur mit Recht patienten');
 $o = aufruf($dir, '/telefon/', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-ruecksprache', 'praxisherz-csrf' => $csrf, 'id' => $id, 'an' => 'mfa2', 'frage' => 'x'], 0, $personen);
 check(str_contains($o, 'Bitte auswählen, wen Sie'), 'Rücksprache nur an Ärzte');
@@ -580,7 +580,7 @@ check(!str_contains($roh, 'Impfung') && str_contains($roh, '"ruecksprache"'), 'F
 $hin = json_decode((string)strstr(aufruf($dir, '/telefon/hinweise', 'ruecksprache', 'benutzer', [], 0, $arzt), "\n#CODE", true), true);
 check(($hin['hinweise'][0]['titel'] ?? '') === '1 Rückfrage an Sie' && count($hin['hinweise']) === 1, 'Hinweis für den Arzt: ' . json_encode($hin));
 $o = aufruf($dir, '/telefon/', 'ruecksprache', 'benutzer', [], 0, $arzt);
-check(str_contains($o, 'Impfung ohne Termin möglich?') && str_contains($o, 'Zurück zur Bearbeitung') && !str_contains($o, '>Erledigt</button>') && !str_contains($o, '?bereich=neu"')
+check(str_contains($o, 'Impfung ohne Termin möglich?') && str_contains($o, 'name="kurz" value="Ja, bitte ausstellen"') && str_contains($o, 'Antworten</button>') && !str_contains($o, '>Erledigt</button>') && !str_contains($o, '?bereich=neu"')
     && str_contains($o, 'Anliegen<span class="zaehler" title="neue Anliegen">1</span>'), 'Arzt sieht nur die Rücksprache');
 check(str_contains(aufruf($dir, '/telefon/', 'ruecksprache', 'benutzer', ['aktion' => 'vorgang-erledigt', 'praxisherz-csrf' => $csrf, 'id' => $id], 0, $arzt), 'fehlt das Recht'), 'Arzt erledigt nicht selbst');
 $o = aufruf($dir, '/telefon/', 'ruecksprache', 'benutzer', ['aktion' => 'vorgang-zurueck', 'praxisherz-csrf' => $csrf, 'id' => $id, 'antwort' => 'Ja, gern vormittags'], 0, $arzt);
@@ -589,12 +589,31 @@ check(str_contains(aufruf($dir, '/telefon/', 'ruecksprache', 'benutzer', ['aktio
 $hin = json_decode((string)strstr(aufruf($dir, '/telefon/hinweise', 'vorgaenge', 'benutzer', [], 0, $personen), "\n#CODE", true), true);
 check(($hin['hinweise'][0]['titel'] ?? '') === '1 Antwort vom Arzt', 'Hinweis „Antwort“ für die fragende Person');
 $o = aufruf($dir, '/telefon/?bereich=bearbeitung', 'vorgaenge', 'benutzer', [], 0, $personen);
-check(str_contains($o, '<strong>Antwort: </strong>Ja, gern vormittags') && str_contains($o, 'zurück zur Bearbeitung') && str_contains($o, '<strong>Frage: </strong>Impfung ohne Termin'), 'Frage und Antwort in den Kommentaren');
+check(str_contains($o, ' antwortet: Ja, gern vormittags') && str_contains($o, '<b class="tf-antwort-text">Ja, gern vormittags</b>') && str_contains($o, ' fragt: Impfung ohne Termin'), 'Frage und Antwort in der Bearbeitung, Antwort auch oben');
 check(str_contains($o, 'tf-gelesen" href="/telefon/?bereich=bearbeitung&amp;id=' . $id . '"'), 'von selbst geöffnetes Anliegen: Antwort mit „Gelesen“ bestätigen');
 check(str_contains(aufruf($dir, '/telefon/hinweise', 'vorgaenge', 'benutzer', [], 0, $personen), 'Antwort vom Arzt'), 'nur die Liste geöffnet (Handy): Antwort gilt noch nicht als gesehen');
 check(!str_contains(aufruf($dir, '/telefon/?bereich=bearbeitung&id=' . $id, 'vorgaenge', 'benutzer', [], 0, $personen), 'tf-gelesen'), 'angeklickt: kein Knopf „Gelesen“ mehr');
 $hin = json_decode((string)strstr(aufruf($dir, '/telefon/hinweise', 'vorgaenge', 'benutzer', [], 0, $personen), "\n#CODE", true), true);
 check($hin === ['hinweise' => []], 'Antwort gesehen');
+// „+“ im Spaltenkopf: selbst aufschreiben; nach „Erledigt“ öffnet sich das nächste Anliegen
+$o = aufruf($dir, '/telefon/?bereich=neu&neu=1', 'vorgaenge', 'benutzer', [], 0, $personen);
+check(str_contains($o, 'title="Anliegen selbst aufschreiben"') && str_contains($o, 'value="vorgang-neu"') && str_contains($o, 'name="art" value="rezept"'), 'Formular zum Aufschreiben');
+$neu = static fn(array $p): string => aufruf($dir, '/telefon/?bereich=neu&neu=1', 'vorgaenge', 'benutzer', $p + ['aktion' => 'vorgang-neu', 'praxisherz-csrf' => $csrf], 0, $personen);
+$o = $neu(['art' => 'sonstiges', 'text' => '', 'name' => '']);
+check(str_contains($o, 'class="error"') && str_contains($o, 'value="vorgang-neu"') && !str_contains($o, 'Anliegen aufgeschrieben'), 'leer: Formular bleibt offen');
+$o = $neu(['art' => 'rezept', 'text' => 'Ramipril, erstes', 'name' => 'Jonas Beispiel']);
+check(str_contains($o, 'Anliegen aufgeschrieben') && str_contains($o, 'Ramipril, erstes') && str_contains($o, 'Aufgeschrieben ') && !str_contains($o, 'data-tf-hand'), 'aufgeschrieben und geöffnet');
+$neu(['art' => 'rueckruf', 'text' => 'Rückruf, zweites', 'name' => 'Lena Muster']);
+preg_match_all('#bereich=neu&amp;id=([0-9]+_[0-9]+_hand-[0-9a-f]+)"#', aufruf($dir, '/telefon/?bereich=neu', 'vorgaenge', 'benutzer', [], 0, $personen), $hand);
+$hand[1] = array_values(array_unique($hand[1]));
+check(count($hand[1]) === 2, 'zwei aufgeschriebene Anliegen in der Liste: ' . json_encode($hand[1]));
+$o = aufruf($dir, '/telefon/?bereich=neu&id=' . $hand[1][0], 'vorgaenge', 'benutzer', [], 0, $personen);
+check(str_contains($o, 'name="naechstes" value="' . $hand[1][1] . '"'), 'nächstes Anliegen im Formular');
+$o = aufruf($dir, '/telefon/?bereich=neu&id=' . $hand[1][0], 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-erledigt', 'praxisherz-csrf' => $csrf, 'id' => $hand[1][0], 'naechstes' => $hand[1][1]], 0, $personen);
+check(str_contains($o, 'tf-zwei offen') && preg_match('#<section class="card tf-vorgang.*#s', $o, $m) && str_contains($m[0], 'name="id" value="' . $hand[1][1] . '"'), 'nach „Erledigt“ öffnet sich das nächste Anliegen');
+$o = aufruf($dir, '/telefon/antworttexte?t=rueckfragen', 'vorgaenge', 'benutzer', ['aktion' => 'rueckfragen-speichern', 'praxisherz-csrf' => $csrf, 'kurz' => "Ja\nNein", 'v' => ['drbeispiel' => 'admin']], 0, $personen);
+check(str_contains($o, "Ja\nNein</textarea>") && !str_contains($o, 'name="v[') && !is_file("$dir/daten/vertretung.json"), 'Kurzantworten mit Recht „vorgaenge“, Vertretung nur Admins');
+aufruf($dir, '/telefon/antworttexte?t=rueckfragen', 'vorgaenge', 'benutzer', ['aktion' => 'rueckfragen-speichern', 'praxisherz-csrf' => $csrf, 'kurz' => ''], 0, $personen);
 // Einstellungen am Handy: ohne Admin bleibt die Leiste (nur erlaubte Punkte), kein Verweis auf eine gesperrte Übersicht
 $o = aufruf($dir, '/telefon/antworttexte', 'vorgaenge,sprachmenue,rufgruppen');
 check(str_contains($o, 'tf-einst-kurz') && !str_contains($o, 'Alle Einstellungen') && str_contains($o, 'data-b="zeiten"') && !str_contains($o, 'data-b="leitungen"'), 'Einstellungen ohne Admin: Leiste statt Übersicht');

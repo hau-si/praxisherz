@@ -16,6 +16,13 @@ $menu = rawurlencode(json_encode(['apps' => ['/kasse/' => 'Kasse', '/terminzette
 $_SERVER['PRAXISHERZ_PERSONEN'] = rawurlencode(json_encode([['l' => 'anna', 'n' => 'Dr. med. Erika Beispiel', 'g' => ['Arzt'], 'a' => true, 'r' => [], 'f' => 3],
     ['l' => 'ben', 'n' => 'Ben Beispiel', 'g' => ['MFA'], 'a' => false, 'r' => ['lesen', 'schreiben'], 'f' => 2], ['l' => 'carla', 'n' => 'Carla Muster', 'g' => ['MFA'], 'a' => false, 'r' => ['lesen'], 'f' => 4],
     ['l' => 'dana', 'n' => 'Dana Beispiel', 'g' => ['MFA'], 'a' => false, 'r' => ['lesen']], ['l' => 'emil', 'n' => 'Emil Muster', 'g' => ['Auszubildende'], 'a' => false, 'r' => ['lesen']]]));
+// Telefon: Anna am Empfang, zwei Ärzte für Rückfragen; mit ?als=arzt als Dr. Beispiel (nur Rückfragen), ?als=carla als MFA.
+if ($m[1] === 'telefon') {
+    $_SERVER['PRAXISHERZ_PERSONEN'] = rawurlencode(json_encode([['l' => 'anna', 'n' => 'Anna Beispiel', 'g' => ['MFA'], 'a' => true, 'r' => ['vorgaenge'], 'f' => 3], ['l' => 'carla', 'n' => 'Carla Muster', 'g' => ['MFA'], 'a' => false, 'r' => ['vorgaenge'], 'f' => 4],
+        ['l' => 'drbeispiel', 'n' => 'Dr. med. Erika Beispiel', 'g' => ['Arzt'], 'a' => false, 'r' => ['ruecksprache'], 'f' => 5], ['l' => 'drmuster', 'n' => 'Dr. med. Tom Muster', 'g' => ['Arzt'], 'a' => false, 'r' => ['ruecksprache'], 'f' => 6]]));
+    if (($_GET['als'] ?? '') === 'arzt') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'drbeispiel', 'PRAXISHERZ_NAME' => 'Dr.%20med.%20Erika%20Beispiel', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'ruecksprache'];
+    if (($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'vorgaenge,patienten,waehlen'];
+}
 // Aufgaben (tasks): mit ?als=carla als MFA (abhaken und Gerätebuch pflegen), sonst als Admin des Moduls.
 if ($m[1] === 'tasks' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'abhaken,geraete,vorrat'];
 // Personal: mit ?als=carla als MFA (nur der eigene Bereich), sonst als Praxisleitung.
@@ -32,6 +39,7 @@ putenv('PRAXISHERZ_DOKUMENTE_TELEFON=' . $daten . '/austausch/dokumente_telefon'
 putenv('PRAXISHERZ_AUSTAUSCH_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_qm');   // QM liest die Zahlen der Patientenbefragung
 putenv('PRAXISHERZ_PERSONAL_AUSTAUSCH=' . $daten . '/austausch/personal_tasks');
 putenv('PRAXISHERZ_TASKS_AUSTAUSCH=' . $daten . '/austausch/personal_tasks');
+putenv('PRAXISHERZ_TELEFON_PERSONAL=' . $daten . '/austausch/personal_telefon');   // wer heute fehlt
 putenv('PRAXISHERZ_ASTERISK=' . $root . '/scripts/modul-vorschau/asterisk-vorschau');   // Ersatz: meldet eine laufende Anlage (erfunden)
 putenv('PRAXISHERZ_PROGRAMM=' . $root . '/modules/telefon');
 putenv('PRAXISHERZ_PATIENTEN_ORDNER=' . $daten . '/patienten');      // Patientenverzeichnis der Basis (Telefonbuch), angelegt von init-fax-telefon.php

@@ -143,8 +143,8 @@ check(count($l) === 2 && $l[1]['id'] === '20261126_101500_000002' && $l[0]['date
 $alle = static fn(array $l, string $bereich, string $csrf, array $sms = []) => implode('', array_map(fn($v) => Ansicht::start($l, $bereich, ['neu' => 0, 'bearbeitung' => 0], $v,
     ['csrf' => $csrf, 'sms' => $sms, 'ich' => 'admin', 'waehlen' => false], null, null), $l ?: [null]));
 $html = $alle($l, 'neu', $k->csrf());
-check(str_contains($html, 'Max Mustermann') && str_contains($html, 'Ibuprofen 400<br />') && str_contains($html, 'Rezept') && str_contains($html, '26.11.2026, 09:14 Uhr')
-    && str_contains($html, 'Anruf von +4930123456') && str_contains($html, '1. Termin') && str_contains($html, 'Kontrolle') && str_contains($html, 'Name nicht verstanden'), 'Vorgänge-Seite');
+check(str_contains($html, 'Max Mustermann') && str_contains($html, '<strong>Ibuprofen') && str_contains($html, 'data-kopieren="Pantoprazol 20"') && str_contains($html, 'Rezept') && str_contains($html, 'Anruf 26.11. 09:14 · +4930123456')
+    && str_contains($html, '1. Termin') && str_contains($html, 'Kontrolle') && str_contains($html, 'Name nicht verstanden'), 'Vorgänge-Seite');
 Vorgaenge::verschieben('20261126_091400_000001');
 check(Vorgaenge::anzahlOffen() === 1 && count(Vorgaenge::liste($k, 'erledigt')) === 1, 'Erledigt');
 Vorgaenge::verschieben('20261126_091400_000001', true);

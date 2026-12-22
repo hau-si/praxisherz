@@ -247,7 +247,7 @@ final class Akte {
         $d = is_array($v['daten'] ?? null) ? $v['daten'] : [];
         $zeit = '';
         try { $zeit = (new \DateTimeImmutable((string)($v['zeit'] ?? '')))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m.Y H:i'); } catch (\Exception) {}
-        $quelle = ($d['quelle'] ?? '') === 'homepage' ? 'Online-Anfrage' : 'Telefon';
+        $quelle = ($d['quelle'] ?? '') === 'homepage' ? 'Online-Anfrage' : (($d['quelle'] ?? '') === 'hand' ? 'Aufgeschrieben' : 'Telefon');
         $out = ['kopf' => trim($quelle . ' ' . $zeit) . ' – ' . Vorgaenge::typText($v)];
         $ki = self::kiKommentar($v, 'ki');
         if ($ki !== null && trim((string)$ki['text']) !== '') $out['ki'] = 'Zusammenfassung: ' . preg_replace('/\s*\n\s*/', ' ', trim(Ki::ohneMarkdown((string)$ki['text'])));

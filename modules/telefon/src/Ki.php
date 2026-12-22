@@ -243,8 +243,8 @@ final class Ki {
         return $text;
     }
 
-    /** Anliegen zusammenfassen und als Kommentar ablegen. Liefert die Zusammenfassung. */
-    public static function zusammenfassen(\PraxisherzModul $k, string $id): string {
+    /** Anliegen zusammenfassen und als Kommentar ablegen. Liefert die Zusammenfassung. $auto = aus dem Dienst: kurze Anliegen nur auf Dringlichkeit prüfen (Art „kidring“). */
+    public static function zusammenfassen(\PraxisherzModul $k, string $id, bool $auto = false): string {
         self::bereit($k, 'zusammen');
         $e = self::laden();
         $v = self::vorgang($k, $id);
@@ -261,7 +261,8 @@ final class Ki {
         }
         foreach ($teile as $t) $zeilen[] = $t['label'] . ': ' . ($t['art'] === 'ton' ? self::umwandeln($k, $e, $t['datei']) : $t['text']);
         $antwort = trim($k->kiWarten($k->kiText($e['zusammen'], $anweisung, implode("\n", $zeilen), ['modell' => self::modell($k, $e['zusammen'], $e['modell_text'], 'kurz')]), self::ZEIT));
-        Vorgaenge::kommentieren($k, $id, mb_substr($antwort, 0, 1900), 'ki', 'KI');
+        $nurPruefen = $auto && !Vorgaenge::lohntZusammenfassung($v);
+        Vorgaenge::kommentieren($k, $id, $nurPruefen && !self::dringend($antwort) ? 'Auf Dringlichkeit geprüft: nicht dringend.' : mb_substr($antwort, 0, 1900), $nurPruefen ? 'kidring' : 'ki', 'KI');
         // Von der KI als dringend erkannt: Anliegen als dringend markieren (nur an, nie aus – das bleibt dem Team)
         if (self::dringend($antwort)) {
             try { Vorgaenge::dringend($id, true); } catch (\Throwable) { /* Anliegen inzwischen erledigt oder gelöscht */ }
@@ -289,7 +290,7 @@ final class Ki {
 
     /** Antwortvorschläge gibt es für Anliegen „Sonstiges“ (nicht Rezept/Überweisung des einfachen Ablaufs, nicht Fehlermeldungen der Anlage). */
     public static function fuerAntwort(array $v): bool {
-        return in_array($v['typ'] ?? '', ['sonstiges', 'email'], true) && !isset($v['fehler']) && (($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') !== 'rezept_ueberweisung');
+        return in_array($v['typ'] ?? '', ['sonstiges', 'email'], true) && Vorgaenge::herkunft((string)($v['id'] ?? '')) !== 'hand' && !isset($v['fehler']) && (($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') !== 'rezept_ueberweisung');
     }
 
     /** Antwort des Modells in höchstens drei einzeilige Texte wandeln (JSON {"antworten": […]}, notfalls Zeilen). */
@@ -359,7 +360,7 @@ final class Ki {
             $da = array_column(array_filter(Vorgaenge::kommentare($k, $kennung, 'offen'), 'is_array'), 'art');
             $offen = array_filter($arten, function ($art) use ($da, $stand, $kennung, $jetzt) {
                 $s = $stand[$art . ':' . $kennung] ?? ['n' => 0, 't' => 0];
-                return !in_array($art, $da, true) && $s['n'] < self::AUTO_VERSUCHE && !($s['n'] > 0 && $jetzt - (int)$s['t'] < self::AUTO_PAUSE);
+                return !in_array($art, $da, true) && !($art === 'ki' && in_array('kidring', $da, true)) && $s['n'] < self::AUTO_VERSUCHE && !($s['n'] > 0 && $jetzt - (int)$s['t'] < self::AUTO_PAUSE);
             });
             if (!$offen) continue;
             $v = Vorgaenge::eins($k, $kennung);
@@ -375,12 +376,14 @@ final class Ki {
                 if ($s['n'] >= self::AUTO_VERSUCHE || ($s['n'] > 0 && $jetzt - (int)$s['t'] < self::AUTO_PAUSE)) continue;
                 if ($art === 'kitext' && !self::aufnahmen($v, $e['namen'])) continue;   // ohne Aufnahme nichts umzuwandeln
                 if ($art === 'ki' && !self::teile($v, $ton)) continue;   // Whisper arbeitet noch
+                // von selbst nur, wo es hilft (Vorgaenge::lohntZusammenfassung); Kurzes wird einmal auf Dringlichkeit geprüft
+                if ($art === 'ki' && !Vorgaenge::lohntZusammenfassung($v) && (in_array('kidring', $vorhanden, true) || !Vorgaenge::dringlichkeitPruefen($v))) continue;
                 $todo[] = [$art, $v['id'], $schl, $s];
             }
         }
         foreach (array_slice($todo, 0, self::AUTO_JE_LAUF) as [$art, $id, $schl, $s]) {
             try {
-                match ($art) { 'kitext' => self::inText($k, $id), 'kisms' => self::vorschlagen($k, $id), default => self::zusammenfassen($k, $id) };
+                match ($art) { 'kitext' => self::inText($k, $id), 'kisms' => self::vorschlagen($k, $id), default => self::zusammenfassen($k, $id, true) };
                 unset($stand[$schl]);
                 $ok++;
             } catch (\Throwable $x) {

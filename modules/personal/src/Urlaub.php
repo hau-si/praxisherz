@@ -462,16 +462,19 @@ final class Urlaub {
 
     /** Austauschordner mit dem Modul Dokumente (Tests und Vorschau setzen einen eigenen). */
     public static string $austauschDokumente = '/var/spool/praxisherz/austausch/dokumente_personal';
+    /** Austauschordner mit dem Modul Telefon: dieselbe Datei für Rückfragen an Ärzte und Anliegen fehlender Personen. */
+    public static string $austauschTelefon = '/var/spool/praxisherz/austausch/personal_telefon';
     public const ABWESEND_TAGE = 21;
 
     /**
-     * Für die Vertretung beim Vidieren im Modul Dokumente: wer an welchem Tag ganztägig genehmigt abwesend ist (heute bis in drei Wochen).
+     * Für die Vertretung beim Vidieren im Modul Dokumente und bei Rückfragen im Modul Telefon: wer an welchem Tag ganztägig genehmigt abwesend ist (heute bis in drei Wochen).
      * In die Datei kommen nur Anmeldenamen je Tag – nie die Art der Abwesenheit (Urlaub, krank …) und nie ein Grund. Wirft nie.
      */
     public static function abwesendMelden(): void {
         Kalender::melden();   // Ebene „Team“ im Praxiskalender der Basis
         try {
-            if (!@is_dir(self::$austauschDokumente)) return;
+            $ziele = array_filter([self::$austauschDokumente, self::$austauschTelefon], static fn(string $o): bool => @is_dir($o));
+            if (!$ziele) return;
             $heute = self::heute();
             $bis = Zeiten::plus($heute, self::ABWESEND_TAGE);
             $st = self::pdo()->prepare('SELECT a.von, a.bis, m.login FROM abwesenheiten a JOIN mitarbeiter m ON m.id = a.mitarbeiter
@@ -485,13 +488,15 @@ final class Urlaub {
             }
             ksort($tage);
             $neu = json_encode(['format' => 1, 'von' => $heute, 'bis' => $bis, 'tage' => $tage ?: new \stdClass()], JSON_UNESCAPED_UNICODE);
-            $datei = self::$austauschDokumente . '/abwesend.json';
-            if ((string)@file_get_contents($datei) === $neu) return;
-            $tmp = $datei . '.neu';
-            if (@file_put_contents($tmp, $neu) === false) return;
-            @chmod($tmp, 0660);
-            @rename($tmp, $datei);
-        } catch (\Throwable) { /* die Vertretung in Dokumente gilt dann nach dem letzten Stand */ }
+            foreach ($ziele as $ordner) {
+                $datei = $ordner . '/abwesend.json';
+                if ((string)@file_get_contents($datei) === $neu) continue;
+                $tmp = $datei . '.neu';
+                if (@file_put_contents($tmp, $neu) === false) continue;
+                @chmod($tmp, 0660);
+                @rename($tmp, $datei);
+            }
+        } catch (\Throwable) { /* die Vertretung in Dokumente und Telefon gilt dann nach dem letzten Stand */ }
     }
 
     /**

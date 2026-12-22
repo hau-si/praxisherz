@@ -689,6 +689,10 @@ umbenennen): `{"format": 1, "von": "JJJJ-MM-TT", "bis": "JJJJ-MM-TT", "tage": {"
 drei Wochen, wer ganztägig genehmigt abwesend ist. Nie die Art der Abwesenheit, kein Name, kein Grund. Dokumente liest die Datei nur
 (Vertretung beim Vidieren) und beachtet sie nicht mehr, wenn `bis` vor heute liegt.
 
+Austauschordner `personal_telefon` (beide Module melden ihn mit `[[exchange]]` an): Personal schreibt dieselbe Datei `abwesend.json` auch dorthin.
+Telefon liest sie nur: Rückfragen an abwesende Ärztinnen und Ärzte sieht die eingetragene Vertretung, Antworten für fehlende Personen stehen für alle
+unter „Neu“, und Anliegen fehlender Personen lassen sich mit einem Klick übernehmen. Angezeigt wird nur „fehlt heute“, nie ein Grund.
+
 Austauschordner `personal_tasks` (beide Module melden ihn mit `[[exchange]]` an). Dateien 0660, erst unter `<name>.neu` schreiben, dann umbenennen.
 Aufgaben schreibt `plaetze.json` (`{"format": 1, "plaetze": [{"id", "name", "farbe"}]}`; `farbe` 1–20 = Farbe der Basis, fehlt ohne Wahl), Personal liest daraus die Arbeitsplätze für den Dienstplan.
 Personal schreibt `dienstplan.json` (`{"format": 1, "tage": {"JJJJ-MM-TT": {"<anmeldename>": [[von, bis, platz], …]}}}`, Minuten seit Mitternacht): nur veröffentlichte Wochen,
