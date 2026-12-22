@@ -1,7 +1,7 @@
 /*
  * Praxisherz-Hinweise: Öffnungszeiten-Karte. Rechnet im Browser aus, ob die Praxis gerade geöffnet hat (auch Mittagspause,
  * „öffnet in …“), welcher ärztliche Bereitschaftsdienst gerade zuständig ist und hebt den heutigen Tag hervor. Alle Minute neu.
- * Daten: data-oeffnung der Karte (woche, tage, dienste, notdienst). Ohne Skript bleibt die Wochentabelle stehen.
+ * Daten: data-oeffnung der Karte (woche, tage, dienste, notdienst, texte = eigene Beschriftungen, nur als reiner Text eingesetzt). Ohne Skript bleibt die Wochentabelle stehen.
  */
 (function () {
   'use strict';
@@ -43,22 +43,28 @@
     return 'in ' + h + ' Std. ' + r + ' Min.';
   }
 
+  /** Beschriftung aus Praxisherz (daten.texte) oder Standard. */
+  function wort(daten, name, standard) {
+    var t = daten.texte && daten.texte[name];
+    return typeof t === 'string' && t !== '' ? t : standard;
+  }
+
   /** Zustand zum Zeitpunkt jetzt: art offen|pause|zu, text, zusatz, grund, vertretung, dienst. */
   function status(daten, jetzt) {
     var m = jetzt.getHours() * 60 + jetzt.getMinutes(), heute = tag(daten, jetzt), i, f;
-    var out = {art: 'zu', text: 'Gerade geschlossen', zusatz: '', grund: '', vertretung: [], dienst: null, heute: TAGE[jetzt.getDay()]};
+    var out = {art: 'zu', text: wort(daten, 'zu', 'Gerade geschlossen'), zusatz: '', grund: '', vertretung: [], dienst: null, heute: TAGE[jetzt.getDay()]};
     var z = heute.zeiten.map(function (x) { return [minuten(x[0]), minuten(x[1])]; });
     for (i = 0; i < z.length; i++) {
       if (m >= z[i][0] && m < z[i][1]) {
         var ende = z[i][1];
         for (var j = i + 1; j < z.length && z[j][0] <= ende; j++) ende = Math.max(ende, z[j][1]);
-        out.art = 'offen'; out.text = 'Jetzt geöffnet'; out.zusatz = 'bis ' + uhr(ende) + ' Uhr';
+        out.art = 'offen'; out.text = wort(daten, 'offen', 'Jetzt geöffnet'); out.zusatz = 'bis ' + uhr(ende) + ' Uhr';
         return out;
       }
     }
     var vorher = z.some(function (x) { return x[1] <= m; }), spaeter = z.filter(function (x) { return x[0] > m; });
     if (vorher && spaeter.length) {
-      out.art = 'pause'; out.text = 'Mittagspause';
+      out.art = 'pause'; out.text = wort(daten, 'pause', 'Mittagspause');
       out.zusatz = 'wieder erreichbar ab ' + uhr(spaeter[0][0]) + ' Uhr (' + dauer(spaeter[0][0] - m) + ')';
     } else {
       for (i = 0; i <= 21 && !out.zusatz; i++) {
@@ -124,8 +130,8 @@
         s.vertretung.forEach(function (p) { var b = el('div', 'ph-oe-praxis'); b.appendChild(praxisZeilen(p)); d.appendChild(b); });
       }
       if (s.art !== 'offen' && s.dienst) {
-        d.appendChild(el('strong', 'ph-oe-kopf', s.dienst.jetzt ? 'Ärztlicher Bereitschaftsdienst jetzt (bis ' + s.dienst.bis + ' Uhr)'
-          : 'Ärztlicher Bereitschaftsdienst heute ab ' + s.dienst.ab + ' Uhr'));
+        d.appendChild(el('strong', 'ph-oe-kopf', s.dienst.jetzt ? wort(daten, 'dienst', 'Ärztlicher Bereitschaftsdienst') + ' jetzt (bis ' + s.dienst.bis + ' Uhr)'
+          : wort(daten, 'dienst', 'Ärztlicher Bereitschaftsdienst') + ' heute ab ' + s.dienst.ab + ' Uhr'));
         var b = el('div', 'ph-oe-praxis');
         b.appendChild(praxisZeilen(s.dienst.praxis || {}));
         d.appendChild(b);

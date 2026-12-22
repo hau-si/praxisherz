@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzHomepage\{Anfragen, Bewerbungen, Bewertung, Google, Oeffnung, Ansicht, Homepage, Mitteilungen, Zeiten};
+use PraxisherzHomepage\{Anfragen, Bewerbungen, Bewertung, Google, Oeffnung, Ansicht, Homepage, Speicher, Mitteilungen, Texte, Zeiten};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -164,9 +164,20 @@ try {
                 case 'bewertung':
                     // Knopf „Praxis bewerten“: führt auf die anonyme Bewertung des Moduls Fragebogen.
                     $darf($r['admin']);
-                    Bewertung::speichern(!empty($_POST['aktiv']), !empty($_POST['knopf']), (string)($_POST['text'] ?? ''));
+                    Bewertung::speichern(!empty($_POST['aktiv']), !empty($_POST['knopf']), is_string($_POST['text'] ?? null) ? $_POST['text'] : null);
                     $s = Homepage::eingerichtet() ? Homepage::uebertragen($k) : ['ok' => true];
                     hp_weiter($base . '/einrichtung', $s['ok'] ? 'bewertung' : '', $s['ok'] ? '' : $s['meldung'], '#bewertung');
+                case 'texte':
+                    // Texte und Anzeige auf der Homepage (Einstellungen → Texte): je Teil ein Formular.
+                    $darf($r['admin']);
+                    $teil = is_string($_POST['id'] ?? null) ? $_POST['id'] : '';
+                    $recht = Texte::speichern($teil, $_POST);
+                    $s = ['ok' => true];
+                    if (Homepage::eingerichtet()) {
+                        Speicher::setzen('ausstehend', '1');
+                        $s = Homepage::uebertragen($k);
+                    }
+                    hp_weiter($base . '/einrichtung', $s['ok'] ? ($recht ? 'texte-recht' : 'texte') : '', $s['ok'] ? '' : 'Gespeichert, aber nicht übertragen: ' . $s['meldung'], '#texte-' . $teil);
                 case 'google':
                     // Beiträge im Google-Unternehmensprofil (Entwurf C): Regel speichern und gleich ablegen.
                     $darf($r['admin']);
@@ -182,7 +193,8 @@ try {
             }
         } catch (InvalidArgumentException $e) {
             $zurueck = ($rel === '/' && $id ? $base . '/?id=' . $id : $hier);
-            hp_weiter($zurueck, '', $e->getMessage(), $rel === '/' && $id ? '#m' . $id : '');
+            $anker = $aktion === 'texte' && is_string($_POST['id'] ?? null) && isset(Texte::TEILE[$_POST['id']]) ? '#texte-' . $_POST['id'] : '';
+            hp_weiter($zurueck, '', $e->getMessage(), $rel === '/' && $id ? '#m' . $id : $anker);
         }
     }
 

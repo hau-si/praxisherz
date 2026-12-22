@@ -133,3 +133,21 @@ label.hp-symbolwahl svg { width: 18px; height: 18px; }
 .tag.hp-g { margin-left: 6px; font-weight: 700; }
 .hp-gliste { padding-left: 20px; }
 .hp-gliste li { margin: 6px 0; }
+
+/* Texte auf der Homepage (Einstellungen) */
+.hp-texte details.fold > summary { flex-wrap: wrap; }
+.hp-texte .hp-wo { flex: 1 1 10rem; }
+.hp-texte details.fold > form { padding: 0 0 16px; }
+.hp-textteil { border: 0; margin: 0 0 18px; padding: 0; min-width: 0; }
+.hp-textteil legend { padding: 0; margin: 0 0 2px; font-weight: 700; font-size: 14px; color: #315f53; }
+.hp-textraster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; align-items: start; }
+.hp-text-lang { grid-column: 1 / -1; }
+.hp-text textarea { min-height: 44px; height: 68px; }
+@supports (field-sizing: content) { .hp-text textarea { field-sizing: content; height: auto; } }
+.hp-text label { margin-top: 10px; }
+.hp-text-haken { align-self: end; }
+button.hp-standard { display: inline-flex; align-items: center; gap: 6px; width: auto; min-height: 32px; margin-top: 6px; padding: 4px 12px; font-size: 13px; }
+button.hp-standard[hidden], .hp-achtung[hidden] { display: none; }
+button.hp-standard svg { width: 15px; height: 15px; }
+.hp-achtung { margin: 8px 0; padding: 8px 12px; border-radius: 10px; background: #fff8e6; font-size: 14px; }
+@media (max-width: 760px) { .hp-textraster { grid-template-columns: minmax(0, 1fr); } }

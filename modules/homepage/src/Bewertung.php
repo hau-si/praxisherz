@@ -33,7 +33,15 @@ final class Bewertung {
         return ['aktiv' => ($d['aktiv'] ?? false) === true, 'knopf' => ($d['knopf'] ?? true) === true, 'text' => $text];
     }
 
-    public static function speichern(bool $aktiv, bool $knopf, string $text): void {
+    /** Nur die Beschriftung ändern (Einstellungen → Texte auf der Homepage). */
+    public static function beschriften(string $text): void {
+        $e = self::einstellungen();
+        Speicher::setzen('bewertung', (string)json_encode(['text' => $text === '' ? self::TEXT : $text] + $e, JSON_UNESCAPED_UNICODE));
+    }
+
+    /** $text null = Beschriftung behalten (sie steht unter „Texte auf der Homepage“). */
+    public static function speichern(bool $aktiv, bool $knopf, ?string $text = null): void {
+        $text ??= self::einstellungen()['text'];
         $text = trim((string)preg_replace('/\s+/u', ' ', (string)preg_replace('/[\x00-\x1F\x7F<>]+/u', ' ', $text)));
         if (mb_strlen($text) > self::TEXT_MAX) throw new \InvalidArgumentException('Die Beschriftung darf höchstens ' . self::TEXT_MAX . ' Zeichen haben.');
         if ($aktiv && self::link() === '') throw new \InvalidArgumentException('Die Bewertung ist im Modul Fragebogen noch nicht eingeschaltet (Fragebogen → Bewertung).');
