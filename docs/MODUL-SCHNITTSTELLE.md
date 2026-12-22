@@ -417,6 +417,20 @@ Austauschordner `fragebogen_homepage` (beide Module melden ihn mit `[[exchange]]
 etwas geändert hat. Homepage liest nur, prüft den Link (https, Seite `/b`, Abdruck mit „.h“) und gibt ihn an das WordPress-Plugin. Keine Bewertungen,
 keine Schlüssel, keine Patientendaten in diesem Ordner.
 
+## Texte auf der Homepage (Homepage → WordPress-Plugin, ab Plugin 0.12.0)
+
+Teil der unterschriebenen Übertragung an `/praxisherz/v1/hinweise`:
+
+- `texte`: `{Kennung: Text}`, nur Abweichungen vom Standard. Kennungen, Standardtexte, Längen und Arten stehen in `Texte::KATALOG` (Modul) und
+  `PRAXISHERZ_TEXTE` (Plugin); ein Test hält beide gleich. Reiner Text, eine Zeile. Das Plugin prüft erneut; Fehlendes und Ungültiges = Standardtext.
+  Einwilligungen (Art 2) sind nie leer, der Haken im Formular bleibt immer Pflicht.
+- `urlaub_anzeige`: `{"monate": 1–24, "vertretung": true|false}`, Vorgabe für `[praxisherz_urlaube]`. Angaben am Kurzcode gehen vor.
+- `kasten`: `{"ziel": CSS-Selektor oder "", "lage": "vor"|"anfang"|"ende"|"nach"}`; fehlt, bis das Modul den Platz kennt.
+
+Die Antwort enthält `kasten` mit dem geltenden Platz; das Modul übernimmt ihn beim ersten Mal (früher in WordPress eingestellt), danach gilt nur Praxisherz.
+Beim Trennen und bei einer anderen Adresse vergisst das Modul den Platz; die neue Homepage meldet wieder ihren eigenen.
+`auto` in der Antwort (automatische Aktualisierung an/aus) wird nur angezeigt und lässt sich bewusst nicht von außen schalten.
+
 ## Erklärungen am Pad (Personal ↔ Signatur)
 
 Austauschordner `personal_signatur` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen).

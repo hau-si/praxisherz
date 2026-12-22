@@ -123,7 +123,7 @@ check(praxisherz_oeffnung_bereinigen('x') === null, 'kein Aufbau');
 check(praxisherz_oeffnung_karte($p) === Ansicht::karte($p), 'Karte im Plugin und in der Vorschau gleich');
 $karte = praxisherz_oeffnung_karte($p, 'Sprechzeiten <i>');
 check(str_contains($karte, '<h3 class="ph-oe-titel">Sprechzeiten &lt;i&gt;</h3>') && str_contains($karte, '<tr data-tage="mo di do"><th scope="row">Mo, Di, Do</th><td>08:00–12:00, 14:00–18:00 Uhr</td></tr>')
-    && str_contains($karte, 'Max &lt;Mustermann&gt;') && !str_contains($karte, '<Mustermann>') && str_contains($karte, 'class="ph-oe-notdienst"'), 'Karte maskiert: ' . substr($karte, 0, 200));
+    && str_contains($karte, 'Max \\u003CMustermann\\u003E') && !str_contains($karte, '<Mustermann>') && str_contains($karte, 'class="ph-oe-notdienst"'), 'Karte maskiert: ' . substr($karte, 0, 200));
 check(praxisherz_oeffnung_karte(null) === '' && !str_contains(praxisherz_oeffnung_karte($p, ''), 'ph-oe-titel'), 'ohne Daten leer, ohne Überschrift');
 // Empfang über die Schnittstelle des Plugins speichert die Karte; Kurzcode gibt sie aus
 $GLOBALS['wp_optionen_speicher'] = [];

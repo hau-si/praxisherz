@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Praxisherz-Hinweise
  * Description: Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage an: als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle des Kurzcodes [praxisherz_hinweise].
- * Version: 0.11.1
+ * Version: 0.12.0
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Praxisherz
@@ -11,7 +11,7 @@
  *
  * Der Praxisserver schickt die Liste der Mitteilungen per POST an /?rest_route=/praxisherz/v1/hinweise, unterschrieben mit
  * HMAC-SHA256 über „Zeit\nKörper“ (Kopfzeilen X-Praxisherz-Zeit und X-Praxisherz-Signatur). Den Schlüssel erzeugt dieses Plugin;
- * er steht unter Einstellungen → Praxisherz-Hinweise und wird in Praxisherz unter Homepage → Einrichtung eingetragen.
+ * er steht unter Einstellungen → Praxisherz-Hinweise und wird in Praxisherz unter Homepage → Einstellungen eingetragen.
  * Das Plugin speichert nur die Texte der Mitteilungen, keine Daten von Besuchern; es setzt keine Cookies.
  *
  * Online-Anfrage (ab 0.4.0; ab 0.8.0 mehrere Anliegen in einer Anfrage, mehrere Überweisungen und Kachel „Termin buchen“ = Link der Praxis in neuer Seite; ab 0.8.1 Kachel „Feedback“ zur anonymen Bewertung; Kurzcode [praxisherz_anfrage] und schwebender Knopf): Der Browser verschlüsselt das Formular mit dem
@@ -24,6 +24,11 @@
  * Bewerbungsformular. Angaben und bis zu drei PDFs verschlüsselt der Browser; gespeichert wird nur Geheimtext, bis der Praxisserver abholt
  * (POST /?rest_route=/praxisherz/v1/bewerbungen, unterschrieben wie oben), höchstens 14 Tage.
  *
+ * Texte und Anzeige (ab 0.12.0): Überschriften, Beschriftungen, Einwilligungen und der Platz des Kastens kommen vom Praxisserver (Praxisherz →
+ * Homepage → Einstellungen → Texte). Hier wird alles erneut geprüft (nur reiner Text, begrenzte Länge); was fehlt oder ungültig ist, steht im
+ * Standardtext aus PRAXISHERZ_TEXTE. Angaben am Kurzcode gehen vor. In WordPress bleiben nur Schlüssel, Signaturschlüssel und der Schalter für die
+ * automatische Aktualisierung: Ob die Homepage Programmcode annimmt, darf nie von außen eingestellt werden.
+ *
  * Automatische Aktualisierung (ab 0.5.0, abschaltbar unter Einstellungen → Praxisherz-Hinweise): Der Praxisserver schickt eine neuere
  * Fassung dieses Plugins (POST /?rest_route=/praxisherz/v1/plugin, unterschrieben wie oben). Ersetzt werden nur die eigenen Dateien
  * aus PRAXISHERZ_HINWEISE_DATEIEN und nur durch eine höhere Version. Ab 0.7.0 muss das Paket zusätzlich mit dem Signaturschlüssel des
@@ -33,7 +38,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('PRAXISHERZ_HINWEISE_VERSION', '0.11.1');
+define('PRAXISHERZ_HINWEISE_VERSION', '0.12.0');
 /** Dateien des Plugins: nur diese ersetzt die automatische Aktualisierung (ab 0.5.0). */
 define('PRAXISHERZ_HINWEISE_DATEIEN', ['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt']);
 define('PRAXISHERZ_HINWEISE_ARTEN', ['vertretung', 'impfstoff', 'oeffnungszeiten', 'frei']);
@@ -56,6 +61,111 @@ define('PRAXISHERZ_HINWEISE_SYMBOLE', [
     'herz' => '<path d="M12 20s-7-4.4-9-8.6A4.8 4.8 0 0112 7a4.8 4.8 0 019 4.4C19 15.6 12 20 12 20z"/>',
 ]);
 
+// ---- Texte (ab 0.12.0) ----------------------------------------------------------------------------------------------------
+
+/**
+ * Standardtexte: Kennung => [Text, höchste Länge, Art]. Art 0 = nie leer (sonst Standard), 1 = darf leer sein, 2 = Einwilligung (nie leer,
+ * mindestens PRAXISHERZ_TEXT_EINWILLIGUNG Zeichen). Gleiche Liste wie Texte::fuerPlugin im Modul Homepage (Test).
+ */
+define('PRAXISHERZ_TEXT_EINWILLIGUNG', 20);
+// JSON in HTML-Attributen: & " ' < > als \u00XX, weil esc_attr() vorhandene Zeichencodes wie &quot; stehen lässt und der Browser sie sonst im JSON auflöst.
+define('PRAXISHERZ_JSON_ATTRIBUT', JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS);
+define('PRAXISHERZ_TEXTE', [
+    'af_knopf' => ['', 60, 1],
+    'af_fenster' => ['Anfrage an die Praxis', 80, 0],
+    'af_frage' => ['Wie können wir Ihnen helfen?', 100, 0],
+    'af_frage_klein' => ['Mehreres möglich.', 60, 1],
+    'af_termin' => ['Termin buchen', 40, 0],
+    'af_termin_klein' => ['öffnet die Terminbuchung in neuer Seite', 80, 1],
+    'af_rezept' => ['Rezept', 40, 0],
+    'af_rezept_klein' => ['Folgerezept anfragen', 80, 1],
+    'af_ueberweisung' => ['Überweisung', 40, 0],
+    'af_ueberweisung_klein' => ['zu einer oder mehreren Fachrichtungen', 80, 1],
+    'af_sonstiges' => ['Sonstiges', 40, 0],
+    'af_sonstiges_klein' => ['Nachricht an die Praxis', 80, 1],
+    'af_rezept_frage' => ['Rezept – welche Medikamente?', 100, 0],
+    'af_ueberweisung_frage' => ['Überweisung – zu welcher Fachrichtung?', 100, 0],
+    'af_sonstiges_frage' => ['Ihr Anliegen', 100, 0],
+    'af_abgabe' => ['Wie möchten Sie das Rezept?', 100, 0],
+    'af_abgabe_karte' => ['E-Rezept auf die Versichertenkarte', 100, 0],
+    'af_abgabe_abholen' => ['In der Praxis abholen', 100, 0],
+    'af_ueberweisung_hinweis' => ['Die Überweisung liegt dann zur Abholung in der Praxis bereit.', 200, 1],
+    'af_hinweis' => ['Kein Notfallkontakt: Im Notfall 112, außerhalb der Sprechzeiten 116 117. Wir melden uns in der Regel am nächsten Werktag.', 400, 0],
+    'af_einwilligung' => ['Ich bin Patientin oder Patient der Praxis und willige ein, dass meine Angaben verschlüsselt an die Praxis übertragen und dort bearbeitet werden.', 800, 2],
+    'af_senden' => ['Anfrage senden', 40, 0],
+    'af_senden_mehrere' => ['{n} Anliegen senden', 40, 0],
+    'af_schloss' => ['verschlüsselt übertragen', 60, 1],
+    'af_fertig' => ['Vielen Dank, Ihre Anfrage ist angekommen.', 150, 0],
+    'af_nummer' => ['Ihre Vorgangsnummer:', 80, 0],
+    'af_fertig_text' => ['Wir melden uns, wenn sie bearbeitet ist.', 300, 1],
+    'af_weiter' => ['+ Weiteres Anliegen', 40, 0],
+    'af_weiter_klein' => ['„Weiteres Anliegen“ behält Name, Geburtsdatum und Telefon – Sie füllen nur das neue Anliegen aus.', 200, 1],
+    'af_wahl' => ['Bitte oben mindestens ein Anliegen ankreuzen.', 200, 0],
+    'af_fehler' => ['Die Anfrage ließ sich nicht senden. Bitte erneut versuchen oder rufen Sie uns an.', 300, 0],
+    'af_voll' => ['Zurzeit sind keine Online-Anfragen möglich. Bitte rufen Sie uns an.', 300, 0],
+    'af_viele' => ['Von diesem Anschluss kamen heute schon viele Anfragen. Bitte rufen Sie uns an.', 300, 0],
+    'af_ohne_skript' => ['Für die Online-Anfrage bitte JavaScript einschalten oder rufen Sie uns an.', 300, 0],
+    'af_feedback' => ['Feedback', 40, 0],
+    'af_feedback_klein' => ['Lob, Kritik, Anregungen – anonym, öffnet in neuer Seite', 100, 1],
+    'oe_titel' => ['Öffnungszeiten', 80, 1],
+    'oe_offen' => ['Jetzt geöffnet', 60, 0],
+    'oe_pause' => ['Mittagspause', 60, 0],
+    'oe_zu' => ['Gerade geschlossen', 60, 0],
+    'oe_dienst' => ['Ärztlicher Bereitschaftsdienst', 80, 0],
+    'ur_titel' => ['Praxisurlaub', 80, 1],
+    'ur_vertretung' => ['Vertretung:', 60, 0],
+    'ur_leer' => ['Derzeit ist kein Urlaub geplant.', 200, 0],
+    'st_titel' => ['Offene Stellen', 80, 1],
+    'st_leer' => ['Zurzeit sind keine Stellen ausgeschrieben. Initiativbewerbungen sind willkommen.', 300, 0],
+    'st_aufgaben' => ['Ihre Aufgaben', 60, 0],
+    'st_profil' => ['Ihr Profil', 60, 0],
+    'st_bieten' => ['Wir bieten', 60, 0],
+    'st_kontakt' => ['Ihre Ansprechperson:', 60, 0],
+    'st_alle' => ['Alle Stellen', 60, 0],
+    'bw_titel' => ['Jetzt bewerben', 80, 0],
+    'bw_senden' => ['Bewerbung senden', 40, 0],
+    'bw_einwilligung' => ['Ich bin einverstanden, dass die Praxis meine Angaben und Unterlagen für dieses Bewerbungsverfahren verarbeitet. Bei einer Absage werden sie nach sechs Monaten gelöscht.', 800, 2],
+    'bw_hinweis' => ['Ihre Bewerbung wird in Ihrem Browser verschlüsselt; nur die Praxis kann sie lesen.', 300, 1],
+    'bw_fertig' => ['Vielen Dank!', 80, 0],
+    'bw_fertig_text' => ['Ihre Bewerbung ist bei uns angekommen. Wir melden uns bei Ihnen.', 300, 1],
+    'bw_fehler' => ['Die Bewerbung ließ sich nicht senden. Bitte erneut versuchen.', 300, 0],
+    'bw_voll' => ['Zurzeit sind keine Bewerbungen über die Homepage möglich. Bitte schicken Sie sie per E-Mail.', 300, 0],
+    'bw_viele' => ['Von diesem Anschluss kamen heute schon mehrere Bewerbungen. Bitte schicken Sie weitere per E-Mail.', 300, 0],
+]);
+
+/** Text vom Praxisserver säubern: eine Zeile reiner Text, keine spitzen Klammern, Steuer- oder unsichtbaren Zeichen; null = Standard. */
+function praxisherz_text_pruefen($w, int $max, int $art): ?string {
+    if (!is_string($w)) return null;
+    $w = wp_check_invalid_utf8($w);
+    $w = preg_replace('/[\x00-\x1F\x7F<>\x{0080}-\x{009F}\x{200B}\x{200E}\x{200F}\x{2028}-\x{202E}\x{2060}-\x{2069}\x{FEFF}]+/u', ' ', (string)$w);
+    $w = trim(praxisherz_hinweise_text(trim((string)preg_replace('/\s+/u', ' ', (string)$w)), $max));
+    if (!preg_match('/[\p{L}\p{N}]/u', $w)) return $art === 1 ? '' : null;
+    return $art === 2 && strlen($w) < PRAXISHERZ_TEXT_EINWILLIGUNG ? null : $w;
+}
+
+/** Empfangene Texte säubern: nur bekannte Kennungen, nur Abweichungen vom Standard. */
+function praxisherz_texte_bereinigen($d): array {
+    $o = [];
+    foreach (PRAXISHERZ_TEXTE as $k => $t) {
+        if (!is_array($d) || !array_key_exists($k, $d)) continue;
+        $w = praxisherz_text_pruefen($d[$k], $t[1], $t[2]);
+        if ($w !== null && $w !== $t[0]) $o[$k] = $w;
+    }
+    return $o;
+}
+
+/** Text einer Kennung: aus Praxisherz, sonst der Standard. Reiner Text – bei der Ausgabe immer maskieren. */
+function praxisherz_text(string $k): string {
+    $t = get_option('praxisherz_texte', []);
+    return is_array($t) && isset($t[$k]) && is_string($t[$k]) ? $t[$k] : PRAXISHERZ_TEXTE[$k][0];
+}
+
+/** Anzeige der Urlaubsliste: Monate im Voraus und Vertretungspraxen (Standard 12, ja). */
+function praxisherz_urlaub_anzeige($d): array {
+    $m = is_array($d) && is_int($d['monate'] ?? null) ? $d['monate'] : 12;
+    return ['monate' => $m >= 1 && $m <= 24 ? $m : 12, 'vertretung' => !is_array($d) || ($d['vertretung'] ?? true) !== false];
+}
+
 // ---- Schlüssel ---------------------------------------------------------------------------------------------------------
 
 /** Schlüssel (64 Hexzeichen); wird beim ersten Aufruf erzeugt. */
@@ -73,7 +183,8 @@ register_uninstall_hook(__FILE__, 'praxisherz_hinweise_entfernen');
 
 function praxisherz_hinweise_entfernen(): void {
     foreach (['praxisherz_hinweise_schluessel', 'praxisherz_hinweise_signaturschluessel', 'praxisherz_hinweise', 'praxisherz_hinweise_zuletzt', 'praxisherz_urlaube', 'praxisherz_hinweise_kasten_ziel', 'praxisherz_hinweise_kasten_lage', 'praxisherz_oeffnung',
-        'praxisherz_anfrage', 'praxisherz_bewertung', 'praxisherz_anfrage_geheim', 'praxisherz_anfragen', 'praxisherz_hinweise_auto', 'praxisherz_hinweise_aktualisiert'] as $o) delete_option($o);
+        'praxisherz_anfrage', 'praxisherz_bewertung', 'praxisherz_anfrage_geheim', 'praxisherz_anfragen', 'praxisherz_hinweise_auto', 'praxisherz_hinweise_aktualisiert',
+        'praxisherz_stellen', 'praxisherz_texte', 'praxisherz_urlaub_anzeige'] as $o) delete_option($o);
     foreach ([PRAXISHERZ_ANFRAGE_EINTRAG, PRAXISHERZ_ANFRAGE_TICKET, PRAXISHERZ_ANFRAGE_ZAEHLER] as $praefix) praxisherz_ablage_aelter($praefix, 9999999999);
 }
 
@@ -212,9 +323,13 @@ function praxisherz_oeffnung_gruppen(array $woche): array {
 }
 
 /** Karte: Zustand und Bereitschaftsdienst füllt oeffnung.js, die Wochentabelle steht immer da (auch ohne Skript). */
-function praxisherz_oeffnung_karte(?array $d, string $titel = 'Öffnungszeiten'): string {
+function praxisherz_oeffnung_karte(?array $d, ?string $titel = null): string {
     if (!$d) return '';
-    $o = '<div class="ph-oeffnung" data-oeffnung="' . esc_attr((string)json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . '">'
+    $titel = $titel ?? praxisherz_text('oe_titel');
+    // Eigene Beschriftungen (offen, Pause, zu, Bereitschaftsdienst) setzt oeffnung.js als reinen Text ein.
+    $d['texte'] = [];
+    foreach (['offen', 'pause', 'zu', 'dienst'] as $k) $d['texte'][$k] = praxisherz_text('oe_' . $k);
+    $o = '<div class="ph-oeffnung" data-oeffnung="' . esc_attr((string)json_encode($d, PRAXISHERZ_JSON_ATTRIBUT)) . '">'
         . ($titel !== '' ? '<h3 class="ph-oe-titel">' . esc_html($titel) . '</h3>' : '')
         . '<div class="ph-oe-status" hidden></div><div class="ph-oe-dienst" hidden></div><table class="ph-oe-woche"><tbody>';
     foreach (praxisherz_oeffnung_gruppen($d['woche']) as $g) {
@@ -226,7 +341,7 @@ function praxisherz_oeffnung_karte(?array $d, string $titel = 'Öffnungszeiten')
 }
 
 add_shortcode('praxisherz_oeffnungszeiten', function ($attr = []) {
-    $titel = is_array($attr) && isset($attr['titel']) ? praxisherz_hinweise_text((string)$attr['titel'], 80) : 'Öffnungszeiten';
+    $titel = is_array($attr) && isset($attr['titel']) ? praxisherz_hinweise_text((string)$attr['titel'], 80) : null;
     $d = get_option('praxisherz_oeffnung', null);
     return praxisherz_oeffnung_karte(is_array($d) ? $d : null, $titel);
 });
@@ -261,21 +376,23 @@ function praxisherz_urlaube_liste(array $urlaube, int $monate, string $titel, bo
         if ($vertretung && $u['vertretung']) {
             $namen = [];
             foreach ($u['vertretung'] as $p) $namen[] = esc_html($p['name']) . ($p['telefon'] !== '' ? ', Tel. ' . esc_html($p['telefon']) : '');
-            $zeilen .= '<br><span class="ph-ur-vertretung">Vertretung: ' . implode('; ', $namen) . '</span>';
+            $zeilen .= '<br><span class="ph-ur-vertretung">' . esc_html(praxisherz_text('ur_vertretung')) . ' ' . implode('; ', $namen) . '</span>';
         }
         $zeilen .= '</li>';
     }
     $kopf = $titel !== '' ? '<h3 class="ph-ur-titel">' . esc_html($titel) . '</h3>' : '';
-    if ($zeilen === '') return $kopf === '' ? '' : '<div class="ph-urlaube">' . $kopf . '<p>Derzeit ist kein Urlaub geplant.</p></div>';
+    if ($zeilen === '') return $kopf === '' ? '' : '<div class="ph-urlaube">' . $kopf . '<p>' . esc_html(praxisherz_text('ur_leer')) . '</p></div>';
     return '<div class="ph-urlaube">' . $kopf . '<ul class="ph-ur-liste">' . $zeilen . '</ul></div>';
 }
 
 add_shortcode('praxisherz_urlaube', function ($attr = []) {
     $attr = is_array($attr) ? $attr : [];
-    $titel = isset($attr['titel']) ? praxisherz_hinweise_text((string)$attr['titel'], 80) : 'Praxisurlaub';
+    $titel = isset($attr['titel']) ? praxisherz_hinweise_text((string)$attr['titel'], 80) : praxisherz_text('ur_titel');
+    $e = praxisherz_urlaub_anzeige(get_option('praxisherz_urlaub_anzeige', null));
     $d = get_option('praxisherz_urlaube', []);
     $heute = function_exists('wp_date') ? wp_date('Y-m-d') : date('Y-m-d');
-    return praxisherz_urlaube_liste(is_array($d) ? $d : [], isset($attr['monate']) ? (int)$attr['monate'] : 12, $titel, strtolower((string)($attr['vertretung'] ?? 'ja')) !== 'nein', (string)$heute);
+    return praxisherz_urlaube_liste(is_array($d) ? $d : [], isset($attr['monate']) ? (int)$attr['monate'] : $e['monate'], $titel,
+        isset($attr['vertretung']) ? strtolower((string)$attr['vertretung']) !== 'nein' : $e['vertretung'], (string)$heute);
 });
 
 function praxisherz_hinweise_empfangen($anfrage) {
@@ -297,11 +414,20 @@ function praxisherz_hinweise_empfangen($anfrage) {
     if ($bewertung) update_option('praxisherz_bewertung', $bewertung, true); else delete_option('praxisherz_bewertung');
     $stellen = praxisherz_stellen_bereinigen($daten['stellen'] ?? null);
     if ($stellen) update_option('praxisherz_stellen', $stellen, true); else delete_option('praxisherz_stellen');
+    // Texte und Anzeige (ab 0.12.0): fehlen sie, gelten die Standardtexte. Der Platz des Kastens bleibt, bis der Praxisserver einen schickt.
+    update_option('praxisherz_texte', praxisherz_texte_bereinigen($daten['texte'] ?? null), true);
+    update_option('praxisherz_urlaub_anzeige', praxisherz_urlaub_anzeige($daten['urlaub_anzeige'] ?? null), true);
+    $kasten = $daten['kasten'] ?? null;
+    if (is_array($kasten) && is_string($kasten['ziel'] ?? null) && praxisherz_hinweise_ziel_gueltig($kasten['ziel']) && in_array($kasten['lage'] ?? null, PRAXISHERZ_HINWEISE_LAGEN, true)) {
+        update_option('praxisherz_hinweise_kasten_ziel', $kasten['ziel'], true);
+        update_option('praxisherz_hinweise_kasten_lage', $kasten['lage'], true);
+    }
+    [$ziel, $lage] = praxisherz_hinweise_kasten_stelle();
     update_option('praxisherz_hinweise_zuletzt', (int)$daten['zeit'], false);
     praxisherz_hinweise_cache_leeren();
     // Version und Schalter der automatischen Aktualisierung: danach schickt der Praxisserver bei Bedarf eine neuere Fassung.
     return new WP_REST_Response(['ok' => true, 'anzahl' => count($hinweise), 'plugin' => PRAXISHERZ_HINWEISE_VERSION, 'auto' => praxisherz_hinweise_auto(),
-        'signatur' => praxisherz_hinweise_signatur_merken($daten['signatur'] ?? null)], 200);
+        'signatur' => praxisherz_hinweise_signatur_merken($daten['signatur'] ?? null), 'kasten' => ['ziel' => $ziel, 'lage' => $lage]], 200);
 }
 
 /** Seitencache gängiger Plugins leeren, damit die Änderung sofort sichtbar ist. */
@@ -368,11 +494,16 @@ function praxisherz_hinweise_block(string $ort, string $klasse = '', string $att
     return '<div class="ph-block ph-block-' . esc_attr($ort) . ($klasse !== '' ? ' ' . esc_attr($klasse) : '') . '"' . $attribute . '>' . $html . '</div>';
 }
 
-/** Stelle für den Kasten: CSS-Selektor (leer = automatisch) und Lage dazu. */
+define('PRAXISHERZ_HINWEISE_LAGEN', ['vor', 'anfang', 'ende', 'nach']);
+
+/** Selektor für den Kasten: nur einfache Zeichen, höchstens 200 (gleiche Regel wie Texte::ZIEL im Modul). */
+function praxisherz_hinweise_ziel_gueltig(string $ziel): bool { return preg_match('/^[A-Za-z0-9#.\-_ >:\[\]=",*]{0,200}$/D', $ziel) === 1; }
+
+/** Stelle für den Kasten: CSS-Selektor (leer = automatisch) und Lage dazu; eingestellt in Praxisherz (bis 0.11.x hier in WordPress). */
 function praxisherz_hinweise_kasten_stelle(): array {
     $ziel = (string)get_option('praxisherz_hinweise_kasten_ziel', '');
     $lage = (string)get_option('praxisherz_hinweise_kasten_lage', 'anfang');
-    return [preg_match('/^[A-Za-z0-9#.\-_ >:\[\]=",*]{0,200}$/D', $ziel) ? $ziel : '', in_array($lage, ['vor', 'anfang', 'ende', 'nach'], true) ? $lage : 'anfang'];
+    return [praxisherz_hinweise_ziel_gueltig($ziel) ? $ziel : '', in_array($lage, PRAXISHERZ_HINWEISE_LAGEN, true) ? $lage : 'anfang'];
 }
 
 add_action('wp_enqueue_scripts', function () {
@@ -458,30 +589,16 @@ add_action('admin_post_praxisherz_hinweise_auto', function () {
     exit;
 });
 
-add_action('admin_post_praxisherz_hinweise_stelle', function () {
-    if (!current_user_can('manage_options')) wp_die('Keine Berechtigung.');
-    check_admin_referer('praxisherz_hinweise_stelle');
-    $ziel = trim(wp_unslash((string)($_POST['ziel'] ?? '')));
-    if (!preg_match('/^[A-Za-z0-9#.\-_ >:\[\]=",*]{0,200}$/D', $ziel)) $ziel = '';
-    $lage = (string)($_POST['lage'] ?? 'anfang');
-    update_option('praxisherz_hinweise_kasten_ziel', $ziel, true);
-    update_option('praxisherz_hinweise_kasten_lage', in_array($lage, ['vor', 'anfang', 'ende', 'nach'], true) ? $lage : 'anfang', true);
-    praxisherz_hinweise_cache_leeren();
-    wp_safe_redirect(admin_url('options-general.php?page=praxisherz-hinweise&stelle=1'));
-    exit;
-});
-
 function praxisherz_hinweise_seite(): void {
     if (!current_user_can('manage_options')) return;
     $d = get_option('praxisherz_hinweise', []);
     $liste = is_array($d['hinweise'] ?? null) ? $d['hinweise'] : [];
     $orte = ['leiste' => 'Leiste oben', 'kasten' => 'Kasten Startseite', 'fenster' => 'Fenster', 'kurzcode' => 'Kurzcode'];
     echo '<div class="wrap"><h1>Praxisherz-Hinweise</h1>';
-    if (!empty($_GET['stelle'])) echo '<div class="notice notice-success"><p>Stelle für den Kasten gespeichert.</p></div>';
     if (!empty($_GET['signatur'])) echo '<div class="notice notice-success"><p>Der Signaturschlüssel wird mit der nächsten Übertragung neu gelernt.</p></div>';
     if (!empty($_GET['auto'])) echo '<div class="notice notice-success"><p>Einstellung zur automatischen Aktualisierung gespeichert.</p></div>';
-    if (!empty($_GET['neu'])) echo '<div class="notice notice-warning"><p>Neuer Schlüssel erzeugt. Bitte in Praxisherz unter Homepage → Einrichtung neu eintragen.</p></div>';
-    echo '<h2>Schlüssel für Praxisherz</h2><p>In Praxisherz unter <strong>Homepage → Einrichtung</strong> zusammen mit der Adresse dieser Homepage eintragen.</p>'
+    if (!empty($_GET['neu'])) echo '<div class="notice notice-warning"><p>Neuer Schlüssel erzeugt. Bitte in Praxisherz unter Homepage → Einstellungen neu eintragen.</p></div>';
+    echo '<h2>Schlüssel für Praxisherz</h2><p>In Praxisherz unter <strong>Homepage → Einstellungen</strong> zusammen mit der Adresse dieser Homepage eintragen.</p>'
         . '<p><input type="text" class="large-text code" readonly value="' . esc_attr(praxisherz_hinweise_schluessel()) . '" onfocus="this.select()"></p>'
         . '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="praxisherz_hinweise_neuer_schluessel">';
     wp_nonce_field('praxisherz_hinweise_neuer_schluessel');
@@ -492,7 +609,7 @@ function praxisherz_hinweise_seite(): void {
     echo '</p><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="praxisherz_hinweise_auto">';
     wp_nonce_field('praxisherz_hinweise_auto');
     echo '<p><label><input type="checkbox" name="auto" value="1"' . (praxisherz_hinweise_auto() ? ' checked' : '') . '> Neue Versionen dieses Plugins von Praxisherz automatisch installieren</label></p>'
-        . '<p class="description">Praxisherz schickt neue Versionen selbst (unterschrieben mit dem Schlüssel oben). Ersetzt werden nur die Dateien dieses Plugins. Ausgeschaltet: neue Versionen in Praxisherz unter Homepage → Einrichtung herunterladen und hier hochladen.</p>';
+        . '<p class="description">Praxisherz schickt neue Versionen selbst (unterschrieben mit dem Schlüssel oben). Ersetzt werden nur die Dateien dieses Plugins. Ausgeschaltet: neue Versionen in Praxisherz unter Homepage → Einstellungen herunterladen und hier hochladen.</p>';
     submit_button('Speichern', 'secondary', 'submit', false);
     $sig = praxisherz_hinweise_signaturschluessel();
     echo '</form><p>' . ($sig !== '' ? 'Signaturschlüssel des Praxisservers: <code>' . esc_html(substr($sig, 0, 16)) . '…</code>. Nur damit unterschriebene Versionen werden installiert.'
@@ -517,30 +634,10 @@ function praxisherz_hinweise_seite(): void {
             echo '</tbody></table>';
         }
     }
-    [$ziel, $lage] = praxisherz_hinweise_kasten_stelle();
-    $lagen = ['vor' => 'vor dem Element', 'anfang' => 'am Anfang im Element', 'ende' => 'am Ende im Element', 'nach' => 'nach dem Element'];
-    echo '<h2>Stelle für den Kasten auf der Startseite</h2><p>Leer lassen: automatisch (über dem Inhalt der Startseite bzw. nach dem ersten Abschnitt der Seite). '
-        . 'Sonst den CSS-Selektor eines Elements der Startseite eintragen, z. B. <code>#aktuelles</code>.</p>'
-        . '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="praxisherz_hinweise_stelle">';
-    wp_nonce_field('praxisherz_hinweise_stelle');
-    echo '<p><input type="text" name="ziel" class="regular-text code" maxlength="200" value="' . esc_attr($ziel) . '" placeholder="automatisch"> <select name="lage">';
-    foreach ($lagen as $w => $t) echo '<option value="' . esc_attr($w) . '"' . selected($lage, $w, false) . '>' . esc_html($t) . '</option>';
-    echo '</select> ';
-    submit_button('Speichern', 'secondary', 'submit', false);
-    echo '</p></form>';
-    echo '<h2>Orte auf der Homepage</h2><ul style="list-style:disc;padding-left:20px">'
-        . '<li><strong>Leiste oben:</strong> auf allen Seiten ganz oben.</li>'
-        . '<li><strong>Kasten Startseite:</strong> über dem Inhalt der Startseite oder an der eingestellten Stelle.</li>'
-        . '<li><strong>Fenster:</strong> öffnet sich beim Besuch einmal je Sitzung.</li>'
-        . '<li><strong>Kurzcode:</strong> an der Stelle, an der <code>[praxisherz_hinweise]</code> in einer Seite oder einem Widget steht.</li></ul>'
-        . '<h2>Öffnungszeiten</h2><p><code>[praxisherz_oeffnungszeiten]</code> zeigt die Sprechzeiten, ob die Praxis gerade geöffnet hat, und den ärztlichen Bereitschaftsdienst. '
-        . 'Eigene Überschrift: <code>[praxisherz_oeffnungszeiten titel="Sprechzeiten"]</code>, ohne Überschrift: <code>titel=""</code>.</p>'
-        . '<h2>Online-Anfrage</h2>';
     $anfrage = praxisherz_anfrage_einstellungen();
-    $offen = praxisherz_anfragen_zahl();
-    echo $anfrage ? '<p>Eingeschaltet (in Praxisherz unter Homepage → Einrichtung). Formular an beliebiger Stelle mit <code>[praxisherz_anfrage]</code>'
-        . ($anfrage['knopf'] ? '; dazu der schwebende Knopf unten rechts' : '') . '. Noch nicht abgeholt: ' . (int)$offen . ' (nur verschlüsselt gespeichert).</p>'
-        : '<p>Ausgeschaltet. Einschalten in Praxisherz unter Homepage → Einrichtung → Online-Anfrage.</p>';
+    echo '<p>Online-Anfrage: ' . ($anfrage ? 'eingeschaltet, noch nicht abgeholt: ' . (int)praxisherz_anfragen_zahl() . ' (nur verschlüsselt gespeichert)' : 'ausgeschaltet') . '.</p>'
+        . '<h2>Texte und Einstellungen</h2><p>Mitteilungen, Texte, Knöpfe, Online-Anfrage und der Platz des Kastens auf der Startseite werden in Praxisherz eingestellt: <strong>Homepage → Einstellungen</strong>.</p>'
+        . '<p>Kurzcodes für Seiten und Widgets: <code>' . implode('</code> <code>', ['[praxisherz_hinweise]', '[praxisherz_oeffnungszeiten]', '[praxisherz_urlaube]', '[praxisherz_anfrage]', '[praxisherz_bewertung]', '[praxisherz_stellen]']) . '</code></p>';
     echo '</div>';
 }
 
@@ -767,10 +864,10 @@ function praxisherz_anfrage_pruefen($d, int $jetzt, string $ip): array {
     $paket = praxisherz_anfrage_paket($d['paket'] ?? null);
     if ($paket === null) return ['fehler', 'Die Anfrage ließ sich nicht verschlüsseln. Bitte einen aktuellen Browser verwenden.'];
     praxisherz_anfragen_aufraeumen($jetzt);
-    if (praxisherz_anfragen_zahl($jetzt) >= PRAXISHERZ_ANFRAGE_MAX) return ['fehler', 'Zurzeit sind keine Online-Anfragen möglich. Bitte rufen Sie uns an.'];
+    if (praxisherz_anfragen_zahl($jetzt) >= PRAXISHERZ_ANFRAGE_MAX) return ['fehler', praxisherz_text('af_voll')];
     $a = praxisherz_anfrage_anschluss($ip, $jetzt);   // wechselt täglich: die Plätze des Tages brauchen kein Datum im Namen
     $stunde = 'h_' . $a . '_' . intdiv($jetzt, HOUR_IN_SECONDS);
-    $viele = ['fehler', 'Von diesem Anschluss kamen heute schon viele Anfragen. Bitte rufen Sie uns an.'];
+    $viele = ['fehler', praxisherz_text('af_viele')];
     // Vorab nur nachsehen, damit eine abgewiesene Absendung ihr Ticket behält; verbindlich sind die Plätze unten.
     if (praxisherz_ablage_zahl(PRAXISHERZ_ANFRAGE_ZAEHLER . $stunde . '_') >= 5 || praxisherz_ablage_zahl(PRAXISHERZ_ANFRAGE_ZAEHLER . 'd_' . $a . '_') >= 10) return $viele;
     // Ticket einlösen: Die Zeile lässt sich nur einmal anlegen (bleibt bis nach dem Ende der Gültigkeit des Tickets).
@@ -842,10 +939,23 @@ function praxisherz_anfrage_symbol(string $name, string $klasse = 'ph-af-sym'): 
     return '<svg class="' . esc_attr($klasse) . '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . PRAXISHERZ_ANFRAGE_SYMBOLE[$name] . '</svg>';
 }
 
+/** Kleine Zeile unter einer Kachel (leer = keine). */
+function praxisherz_anfrage_klein(string $k): string {
+    $t = praxisherz_text($k);
+    return $t !== '' ? '<small>' . esc_html($t) . '</small>' : '';
+}
+
+/** Texte für anfrage.js (Knopf und Meldungen, die erst im Browser entstehen) als Attribut; das Skript setzt sie nur als reinen Text ein. */
+function praxisherz_anfrage_js_texte(array $namen): string {
+    $t = [];
+    foreach ($namen as $name => $k) $t[$name] = praxisherz_text($k);
+    return ' data-texte="' . esc_attr((string)wp_json_encode($t, PRAXISHERZ_JSON_ATTRIBUT)) . '"';
+}
+
 /** Kachel „Termin buchen“: Link zur Terminbuchung der Praxis, groß in einer neuen Seite. */
 function praxisherz_anfrage_termin_link(string $url, string $klasse): string {
     return '<a class="' . esc_attr($klasse) . '" href="' . esc_url($url) . '" target="_blank" rel="noopener">' . praxisherz_anfrage_symbol('termin')
-        . '<span><b>Termin buchen ' . praxisherz_anfrage_symbol('neu', 'ph-af-neuseite') . '</b><small>öffnet die Terminbuchung in neuer Seite</small></span></a>';
+        . '<span><b>' . esc_html(praxisherz_text('af_termin')) . ' ' . praxisherz_anfrage_symbol('neu', 'ph-af-neuseite') . '</b>' . praxisherz_anfrage_klein('af_termin_klein') . '</span></a>';
 }
 
 /**
@@ -862,22 +972,21 @@ function praxisherz_anfrage_formular(string $p): string {
     $f = function (string $name, string $label, string $attr = '') use ($p) {
         return '<label class="ph-af-feld" for="' . esc_attr($p . '-' . $name) . '">' . esc_html($label) . '</label><input id="' . esc_attr($p . '-' . $name) . '" name="' . esc_attr($name) . '" ' . $attr . '>';
     };
-    $klein = ['rezept' => 'Folgerezept anfragen', 'ueberweisung' => 'zu einer oder mehreren Fachrichtungen', 'sonstiges' => 'Nachricht an die Praxis'];
-    $titel = ['rezept' => 'Rezept', 'ueberweisung' => 'Überweisung', 'sonstiges' => 'Sonstiges'];
     $einzeln = count($arten) === 1 && $termin === '';
-    $o = '<div class="ph-anfrage" data-route="' . esc_attr($route) . '" data-schluessel="' . esc_attr($a['schluessel']) . '">'
+    $o = '<div class="ph-anfrage" data-route="' . esc_attr($route) . '" data-schluessel="' . esc_attr($a['schluessel']) . '"'
+        . praxisherz_anfrage_js_texte(['senden' => 'af_senden', 'mehrere' => 'af_senden_mehrere', 'wahl' => 'af_wahl', 'fehler' => 'af_fehler']) . '>'
         . '<div class="ph-af-kacheln' . ($einzeln ? ' ph-af-einzeln' : '') . (count($arten) + ($termin !== '' ? 1 : 0) === 1 ? ' ph-af-eine' : '') . '">'
-        . ($arten && !$einzeln ? '<p class="ph-af-frage">Wie können wir Ihnen helfen? <span>Mehreres möglich.</span></p>' : '');
+        . ($arten && !$einzeln ? '<p class="ph-af-frage">' . esc_html(praxisherz_text('af_frage')) . ' <span>' . esc_html(praxisherz_text('af_frage_klein')) . '</span></p>' : '');
     if ($termin !== '') $o .= praxisherz_anfrage_termin_link($termin, 'ph-af-kachel ph-af-termin');
     // Feedback (ab 0.8.1): Kachel zur anonymen Praxisbewertung, wenn in Praxisherz „Praxis bewerten“ eingerichtet ist (neue Seite, WordPress speichert nichts).
     $bewertung = praxisherz_bewertung_einstellungen();
     foreach ($arten as $art) {
         $o .= '<label class="ph-af-kachel"><input type="checkbox" name="art" value="' . esc_attr($art) . '" form="' . esc_attr($p) . '-form"' . ($einzeln ? ' checked' : '') . '>'
-            . praxisherz_anfrage_symbol($art) . '<span><b>' . esc_html($titel[$art]) . '</b><small>' . esc_html($klein[$art]) . '</small></span><i class="ph-af-chk" aria-hidden="true"></i></label>';
+            . praxisherz_anfrage_symbol($art) . '<span><b>' . esc_html(praxisherz_text('af_' . $art)) . '</b>' . praxisherz_anfrage_klein('af_' . $art . '_klein') . '</span><i class="ph-af-chk" aria-hidden="true"></i></label>';
     }
     if ($bewertung) {
         $o .= '<a class="ph-af-kachel ph-af-feedback" href="' . esc_url($bewertung['link']) . '" target="_blank" rel="noopener nofollow">' . praxisherz_anfrage_symbol('feedback')
-            . '<span><b>Feedback ' . praxisherz_anfrage_symbol('neu', 'ph-af-neuseite') . '</b><small>Lob, Kritik, Anregungen – anonym, öffnet in neuer Seite</small></span></a>';
+            . '<span><b>' . esc_html(praxisherz_text('af_feedback')) . ' ' . praxisherz_anfrage_symbol('neu', 'ph-af-neuseite') . '</b>' . praxisherz_anfrage_klein('af_feedback_klein') . '</span></a>';
     }
     $o .= '</div>';
     if (!$arten) return $o . '</div>';
@@ -885,36 +994,37 @@ function praxisherz_anfrage_formular(string $p): string {
         . '<div class="ph-af-reihe"><div>' . $f('geburtsdatum', 'Geburtsdatum', 'type="date" required min="1900-01-01" autocomplete="bday"') . '</div><div>'
         . $f('telefon', 'Telefon für Rückfragen', 'type="tel" required maxlength="30" autocomplete="tel"') . '</div></div></div>';
     if (in_array('rezept', $arten, true)) {
-        $o .= '<fieldset class="ph-af-teil" data-art="rezept"><legend>' . praxisherz_anfrage_symbol('rezept') . 'Rezept – welche Medikamente?</legend><div class="ph-af-liste" data-max="10">'
+        $o .= '<fieldset class="ph-af-teil" data-art="rezept"><legend>' . praxisherz_anfrage_symbol('rezept') . esc_html(praxisherz_text('af_rezept_frage')) . '</legend><div class="ph-af-liste" data-max="10">'
             . '<div class="ph-af-med ph-af-zeile"><input name="med_name" required maxlength="80" placeholder="Name, z. B. Ramipril" aria-label="Medikament">'
             . '<input name="med_staerke" maxlength="30" placeholder="Stärke, z. B. 5 mg" aria-label="Stärke"><input name="med_menge" maxlength="30" placeholder="Packung, z. B. N3" aria-label="Packungsgröße">'
             . '<button type="button" class="ph-af-weg" aria-label="Medikament entfernen" hidden>&times;</button></div></div>'
             . '<button type="button" class="ph-af-plus">+ weiteres Medikament</button>'
-            . '<div class="ph-af-wahl" role="radiogroup" aria-label="Wie möchten Sie das Rezept?"><span>Wie möchten Sie das Rezept?</span>'
-            . '<label><input type="radio" name="abgabe_rezept" value="karte" checked> E-Rezept auf die Versichertenkarte</label>'
-            . '<label><input type="radio" name="abgabe_rezept" value="abholen"> In der Praxis abholen</label></div></fieldset>';
+            . '<div class="ph-af-wahl" role="radiogroup" aria-label="' . esc_attr(praxisherz_text('af_abgabe')) . '"><span>' . esc_html(praxisherz_text('af_abgabe')) . '</span>'
+            . '<label><input type="radio" name="abgabe_rezept" value="karte" checked> ' . esc_html(praxisherz_text('af_abgabe_karte')) . '</label>'
+            . '<label><input type="radio" name="abgabe_rezept" value="abholen"> ' . esc_html(praxisherz_text('af_abgabe_abholen')) . '</label></div></fieldset>';
     }
     if (in_array('ueberweisung', $arten, true)) {
-        $o .= '<fieldset class="ph-af-teil" data-art="ueberweisung"><legend>' . praxisherz_anfrage_symbol('ueberweisung') . 'Überweisung – zu welcher Fachrichtung?</legend>'
+        $o .= '<fieldset class="ph-af-teil" data-art="ueberweisung"><legend>' . praxisherz_anfrage_symbol('ueberweisung') . esc_html(praxisherz_text('af_ueberweisung_frage')) . '</legend>'
             . '<div class="ph-af-liste" data-max="' . (int)PRAXISHERZ_ANFRAGE_UEBERWEISUNGEN . '"><div class="ph-af-ueb ph-af-zeile"><input name="fachrichtung" required maxlength="80" placeholder="Fachrichtung, z. B. Kardiologie" aria-label="Fachrichtung">'
             . '<input name="grund" maxlength="500" placeholder="Grund (kurz, freiwillig)" aria-label="Grund"><button type="button" class="ph-af-weg" aria-label="Überweisung entfernen" hidden>&times;</button></div></div>'
             . '<button type="button" class="ph-af-plus">+ weitere Überweisung</button>'
-            . '<p class="ph-af-wahl"><span>Die Überweisung liegt dann zur Abholung in der Praxis bereit.</span></p></fieldset>';
+            . (praxisherz_text('af_ueberweisung_hinweis') !== '' ? '<p class="ph-af-wahl"><span>' . esc_html(praxisherz_text('af_ueberweisung_hinweis')) . '</span></p>' : '') . '</fieldset>';
     }
     if (in_array('sonstiges', $arten, true)) {
-        $o .= '<fieldset class="ph-af-teil" data-art="sonstiges"><legend>' . praxisherz_anfrage_symbol('sonstiges') . 'Ihr Anliegen</legend><label class="ph-af-feld" for="' . esc_attr($p) . '-nachricht">Ihre Nachricht</label>'
+        $o .= '<fieldset class="ph-af-teil" data-art="sonstiges"><legend>' . praxisherz_anfrage_symbol('sonstiges') . esc_html(praxisherz_text('af_sonstiges_frage')) . '</legend><label class="ph-af-feld" for="' . esc_attr($p) . '-nachricht">Ihre Nachricht</label>'
             . '<textarea id="' . esc_attr($p) . '-nachricht" name="nachricht" required maxlength="1500" rows="4"></textarea></fieldset>';
     }
     $o .= '<div class="ph-af-fang" aria-hidden="true"><label>Webseite <input name="webseite" tabindex="-1" autocomplete="off"></label></div>'
-        . '<label class="ph-af-check"><input type="checkbox" name="einwilligung" required> <span>Ich bin Patientin oder Patient der Praxis und willige ein, dass meine Angaben verschlüsselt an die Praxis übertragen und dort bearbeitet werden.'
+        . '<label class="ph-af-check"><input type="checkbox" name="einwilligung" required> <span>' . esc_html(praxisherz_text('af_einwilligung'))
         . ($datenschutz !== '' ? ' <a href="' . esc_url($datenschutz) . '" target="_blank" rel="noopener">Datenschutzerklärung</a>' : '') . '</span></label>'
-        . '<p class="ph-af-hinweis">Kein Notfallkontakt: Im Notfall 112, außerhalb der Sprechzeiten 116 117. Wir melden uns in der Regel am nächsten Werktag.</p>'
-        . '<div class="ph-af-fuss"><button type="submit" class="ph-af-senden">Anfrage senden</button><span class="ph-af-schloss">verschlüsselt übertragen</span></div>'
+        . '<p class="ph-af-hinweis">' . esc_html(praxisherz_text('af_hinweis')) . '</p>'
+        . '<div class="ph-af-fuss"><button type="submit" class="ph-af-senden">' . esc_html(praxisherz_text('af_senden')) . '</button>'
+        . (praxisherz_text('af_schloss') !== '' ? '<span class="ph-af-schloss">' . esc_html(praxisherz_text('af_schloss')) . '</span>' : '') . '</div>'
         . '<p class="ph-af-status" role="status" aria-live="polite"></p></form>'
-        . '<div class="ph-af-fertig" hidden tabindex="-1"><strong>Vielen Dank, Ihre Anfrage ist angekommen.</strong><p>Ihre Vorgangsnummer: <b class="ph-af-nummer"></b>. Wir melden uns, wenn sie bearbeitet ist.</p>'
-        . '<div class="ph-af-weiter"><button type="button" class="ph-af-neu">+ Weiteres Anliegen</button>' . ($termin !== '' ? praxisherz_anfrage_termin_link($termin, 'ph-af-zweit') : '') . '</div>'
-        . '<p class="ph-af-klein">„Weiteres Anliegen“ behält Name, Geburtsdatum und Telefon – Sie füllen nur das neue Anliegen aus.</p></div>'
-        . '<noscript><p>Für die Online-Anfrage bitte JavaScript einschalten oder rufen Sie uns an.</p></noscript></div>';
+        . '<div class="ph-af-fertig" hidden tabindex="-1"><strong>' . esc_html(praxisherz_text('af_fertig')) . '</strong><p>' . esc_html(praxisherz_text('af_nummer')) . ' <b class="ph-af-nummer"></b>. ' . esc_html(praxisherz_text('af_fertig_text')) . '</p>'
+        . '<div class="ph-af-weiter"><button type="button" class="ph-af-neu">' . esc_html(praxisherz_text('af_weiter')) . '</button>' . ($termin !== '' ? praxisherz_anfrage_termin_link($termin, 'ph-af-zweit') : '') . '</div>'
+        . (praxisherz_text('af_weiter_klein') !== '' ? '<p class="ph-af-klein">' . esc_html(praxisherz_text('af_weiter_klein')) . '</p>' : '') . '</div>'
+        . '<noscript><p>' . esc_html(praxisherz_text('af_ohne_skript')) . '</p></noscript></div>';
     return $o;
 }
 
@@ -930,8 +1040,8 @@ function praxisherz_anfrage_knopf(): string {
     $kurz = ['rezept' => 'Rezept', 'ueberweisung' => 'Überweisung', 'sonstiges' => 'Anfrage'];
     $teile = array_map(function ($x) use ($kurz) { return $kurz[$x]; }, $a['arten']);
     if (!empty($a['termin'])) array_unshift($teile, 'Termin');
-    return '<button type="button" class="ph-af-knopf" aria-haspopup="dialog">' . praxisherz_anfrage_symbol(!empty($a['termin']) ? 'termin' : 'sonstiges') . '<span>' . esc_html(implode(' · ', $teile)) . '</span></button>'
-        . '<dialog class="ph-af-fenster" aria-labelledby="ph-af-fenster-titel"><div class="ph-af-kopf"><h2 id="ph-af-fenster-titel">Anfrage an die Praxis</h2>'
+    return '<button type="button" class="ph-af-knopf" aria-haspopup="dialog">' . praxisherz_anfrage_symbol(!empty($a['termin']) ? 'termin' : 'sonstiges') . '<span>' . esc_html(praxisherz_text('af_knopf') !== '' ? praxisherz_text('af_knopf') : implode(' · ', $teile)) . '</span></button>'
+        . '<dialog class="ph-af-fenster" aria-labelledby="ph-af-fenster-titel"><div class="ph-af-kopf"><h2 id="ph-af-fenster-titel">' . esc_html(praxisherz_text('af_fenster')) . '</h2>'
         . '<button type="button" class="ph-af-zu" aria-label="Schließen">&times;</button></div>' . praxisherz_anfrage_formular('ph-af-f') . '</dialog>';
 }
 
@@ -997,9 +1107,9 @@ function praxisherz_stellen_offen(?string $heute = null): array {
 /** Text der Stelle als HTML (Einleitung, Listen). */
 function praxisherz_stelle_inhalt(array $s): string {
     $o = $s['text'] !== '' ? '<p>' . nl2br(esc_html($s['text'])) . '</p>' : '';
-    foreach (['aufgaben' => 'Ihre Aufgaben', 'profil' => 'Ihr Profil', 'bieten' => 'Wir bieten'] as $k => $titel) {
+    foreach (['aufgaben', 'profil', 'bieten'] as $k) {
         if (!$s[$k]) continue;
-        $o .= '<h3>' . esc_html($titel) . '</h3><ul>';
+        $o .= '<h3>' . esc_html(praxisherz_text('st_' . $k)) . '</h3><ul>';
         foreach ($s[$k] as $p) $o .= '<li>' . esc_html($p) . '</li>';
         $o .= '</ul>';
     }
@@ -1031,8 +1141,8 @@ function praxisherz_bewerbung_formular(array $s, string $schluessel, string $p):
     $f = function (string $name, string $label, string $attr = '') use ($p) {
         return '<label class="ph-af-feld" for="' . esc_attr($p . '-' . $name) . '">' . esc_html($label) . '</label><input id="' . esc_attr($p . '-' . $name) . '" name="' . esc_attr($name) . '" ' . $attr . '>';
     };
-    return '<div class="ph-anfrage ph-bewerbung" data-route="' . esc_attr($route) . '" data-schluessel="' . esc_attr($schluessel) . '" data-stelle="' . (int)$s['id'] . '">'
-        . '<form class="ph-bw" novalidate><h3>Jetzt bewerben</h3>'
+    return '<div class="ph-anfrage ph-bewerbung" data-route="' . esc_attr($route) . '" data-schluessel="' . esc_attr($schluessel) . '" data-stelle="' . (int)$s['id'] . '"' . praxisherz_anfrage_js_texte(['fehler' => 'bw_fehler']) . '>'
+        . '<form class="ph-bw" novalidate><h3>' . esc_html(praxisherz_text('bw_titel')) . '</h3>'
         . '<div class="ph-af-reihe"><div>' . $f('vorname', 'Vorname', 'autocomplete="given-name" maxlength="60" required') . '</div><div>' . $f('nachname', 'Nachname', 'autocomplete="family-name" maxlength="60" required') . '</div></div>'
         . '<div class="ph-af-reihe"><div>' . $f('email', 'E-Mail', 'type="email" autocomplete="email" maxlength="254" required') . '</div><div>' . $f('telefon', 'Telefon (freiwillig)', 'type="tel" autocomplete="tel" maxlength="40"') . '</div></div>'
         . '<label class="ph-af-feld" for="' . esc_attr($p) . '-nachricht">Ihre Nachricht (freiwillig)</label><textarea id="' . esc_attr($p) . '-nachricht" name="nachricht" rows="5" maxlength="4000"></textarea>'
@@ -1040,16 +1150,16 @@ function praxisherz_bewerbung_formular(array $s, string $schluessel, string $p):
         . '<input id="' . esc_attr($p) . '-dateien" name="dateien" type="file" accept="application/pdf,.pdf" multiple>'
         . '<ul class="ph-bw-liste" hidden></ul>'
         . '<div class="ph-af-fang" aria-hidden="true"><label>Webseite <input name="webseite" tabindex="-1" autocomplete="off"></label></div>'
-        . '<label class="ph-af-check"><input type="checkbox" name="einwilligung" required> <span>Ich bin einverstanden, dass die Praxis meine Angaben und Unterlagen für dieses Bewerbungsverfahren verarbeitet. '
-        . 'Bei einer Absage werden sie nach sechs Monaten gelöscht.' . ($datenschutz !== '' ? ' <a href="' . esc_url($datenschutz) . '" target="_blank" rel="noopener">Datenschutzerklärung</a>' : '') . '</span></label>'
-        . '<p class="ph-af-hinweis">Ihre Bewerbung wird in Ihrem Browser verschlüsselt; nur die Praxis kann sie lesen.</p>'
-        . '<button type="submit" class="ph-af-senden">Bewerbung senden</button><progress class="ph-bw-fort" max="100" value="0" hidden></progress><p class="ph-af-status" role="status" aria-live="polite"></p></form>'
-        . '<div class="ph-af-fertig" tabindex="-1" hidden><p><b>Vielen Dank!</b> Ihre Bewerbung ist bei uns angekommen. Wir melden uns bei Ihnen.</p></div></div>';
+        . '<label class="ph-af-check"><input type="checkbox" name="einwilligung" required> <span>' . esc_html(praxisherz_text('bw_einwilligung'))
+        . ($datenschutz !== '' ? ' <a href="' . esc_url($datenschutz) . '" target="_blank" rel="noopener">Datenschutzerklärung</a>' : '') . '</span></label>'
+        . (praxisherz_text('bw_hinweis') !== '' ? '<p class="ph-af-hinweis">' . esc_html(praxisherz_text('bw_hinweis')) . '</p>' : '')
+        . '<button type="submit" class="ph-af-senden">' . esc_html(praxisherz_text('bw_senden')) . '</button><progress class="ph-bw-fort" max="100" value="0" hidden></progress><p class="ph-af-status" role="status" aria-live="polite"></p></form>'
+        . '<div class="ph-af-fertig" tabindex="-1" hidden><p><b>' . esc_html(praxisherz_text('bw_fertig')) . '</b> ' . esc_html(praxisherz_text('bw_fertig_text')) . '</p></div></div>';
 }
 
 $GLOBALS['praxisherz_stellen_nr'] = 0;
 add_shortcode('praxisherz_stellen', function ($atts = []) {
-    $a = shortcode_atts(['titel' => 'Offene Stellen', 'leer' => 'Zurzeit sind keine Stellen ausgeschrieben. Initiativbewerbungen sind willkommen.'], $atts);
+    $a = shortcode_atts(['titel' => praxisherz_text('st_titel'), 'leer' => praxisherz_text('st_leer')], $atts);
     $s = praxisherz_stellen_einstellungen();
     $offen = praxisherz_stellen_offen();
     $wahl = isset($_GET['ph_stelle']) && is_string($_GET['ph_stelle']) && preg_match('/^[0-9]{1,9}$/D', $_GET['ph_stelle']) ? (int)$_GET['ph_stelle'] : 0;
@@ -1057,9 +1167,9 @@ add_shortcode('praxisherz_stellen', function ($atts = []) {
     if ($wahl > 0 && $s) {
         foreach ($offen as $x) {
             if ($x['id'] !== $wahl) continue;
-            return '<div class="ph-stelle">' . praxisherz_stelle_jobposting($x, $s['praxis']) . '<p><a href="' . esc_url(remove_query_arg('ph_stelle')) . '">&larr; Alle Stellen</a></p>'
+            return '<div class="ph-stelle">' . praxisherz_stelle_jobposting($x, $s['praxis']) . '<p><a href="' . esc_url(remove_query_arg('ph_stelle')) . '">&larr; ' . esc_html(praxisherz_text('st_alle')) . '</a></p>'
                 . '<h2>' . esc_html($x['titel']) . '</h2><p class="ph-stelle-kurz">' . esc_html(praxisherz_stelle_kurz($x)) . '</p>' . praxisherz_stelle_inhalt($x)
-                . ($x['kontakt'] !== '' ? '<p>Ihre Ansprechperson: ' . esc_html($x['kontakt']) . '</p>' : '') . praxisherz_bewerbung_formular($x, $s['schluessel'], 'ph-bw' . $nr) . '</div>';
+                . ($x['kontakt'] !== '' ? '<p>' . esc_html(praxisherz_text('st_kontakt')) . ' ' . esc_html($x['kontakt']) . '</p>' : '') . praxisherz_bewerbung_formular($x, $s['schluessel'], 'ph-bw' . $nr) . '</div>';
         }
     }
     $o = '<div class="ph-stellen">' . ($a['titel'] !== '' ? '<h2>' . esc_html($a['titel']) . '</h2>' : '');
@@ -1123,9 +1233,9 @@ function praxisherz_bewerbung_pruefen($d, int $jetzt, string $ip): array {
     if (count($teile) > PRAXISHERZ_BEWERBUNG_DATEIEN) return ['fehler', 'Höchstens ' . PRAXISHERZ_BEWERBUNG_DATEIEN . ' Dateien.'];
     praxisherz_bewerbungen_aufraeumen($jetzt);
     praxisherz_anfragen_aufraeumen($jetzt);
-    if (praxisherz_ablage_zahl(PRAXISHERZ_BEWERBUNG_EINTRAG) >= PRAXISHERZ_BEWERBUNG_MAX) return ['fehler', 'Zurzeit sind keine Bewerbungen über die Homepage möglich. Bitte schicken Sie sie per E-Mail.'];
+    if (praxisherz_ablage_zahl(PRAXISHERZ_BEWERBUNG_EINTRAG) >= PRAXISHERZ_BEWERBUNG_MAX) return ['fehler', praxisherz_text('bw_voll')];
     $a = praxisherz_anfrage_anschluss($ip, $jetzt);
-    $viele = ['fehler', 'Von diesem Anschluss kamen heute schon mehrere Bewerbungen. Bitte schicken Sie weitere per E-Mail.'];
+    $viele = ['fehler', praxisherz_text('bw_viele')];
     if (praxisherz_ablage_zahl(PRAXISHERZ_ANFRAGE_ZAEHLER . 'b_' . $a . '_') >= 3) return $viele;
     if (!praxisherz_ablage_neu(PRAXISHERZ_ANFRAGE_TICKET . $m[2], sprintf('%010d', (int)$m[1] + 7300))) return ['fehler', 'Das Formular ist abgelaufen. Bitte die Seite neu laden.'];
     if (!praxisherz_anfrage_platz('b_' . $a, 3, $jetzt + DAY_IN_SECONDS)) return $viele;

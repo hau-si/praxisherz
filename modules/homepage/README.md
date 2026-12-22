@@ -39,6 +39,9 @@ So kommt die Online-Anfrage oben im Modul Telefon an (eine Karte, die Anliegen e
   Fremddienst: Fangfeld, Mindestzeit mit einmal gültigem Ticket, Rechenaufgabe im Browser, Grenzen je Anschluss und Tag. Einschalten unter
   Homepage → Einstellungen → Online-Anfrage. Anfragen mit fehlerhaften Angaben (z. B. unvollständiges Geburtsdatum) kommen trotzdem an, im Modul Telefon
   mit dem Hinweis, sie zu prüfen; verworfen wird nur Spam, Unlesbares und was ohne Einwilligung kommt – das steht ohne Inhalt unter Einstellungen → Online-Anfrage.
+- **Texte auf der Homepage:** Überschriften, Beschriftungen, Hinweise und Einwilligungstexte von Online-Anfrage, Bewertung, Öffnungszeiten, Urlaub und Stellen sowie der
+  Platz des Kastens auf der Startseite stehen unter Homepage → Einstellungen → „Texte auf der Homepage“, vorbelegt mit dem Standardtext und je Text zurücksetzbar (ab Plugin 0.12.0).
+  Angaben am Kurzcode gehen vor. In WordPress bleiben nur der Schlüssel, „Signaturschlüssel neu lernen“ und der Schalter für die automatische Aktualisierung.
 - **Automatische Aktualisierung des Plugins** (ab Plugin 0.5.0): Meldet WordPress eine ältere Fassung, schickt Praxisherz die neue mit
   (unterschrieben); das Plugin ersetzt nur seine eigenen Dateien. In WordPress unter Einstellungen → Praxisherz-Hinweise abschaltbar.
 - **Hinweise:** Schlägt die Übertragung an die Homepage fehl oder steht sie aus, meldet das Modul es in der Seitenleiste und auf der Startseite von Praxisherz.

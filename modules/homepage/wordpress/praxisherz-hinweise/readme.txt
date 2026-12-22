@@ -1,7 +1,7 @@
 === Praxisherz-Hinweise ===
 Requires at least: 5.3
 Requires PHP: 7.4
-Stable tag: 0.11.1
+Stable tag: 0.12.0
 License: MIT
 
 Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage der Praxis an.
@@ -10,7 +10,13 @@ Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnu
 
 1. In WordPress: Plugins → Installieren → Plugin hochladen → diese ZIP-Datei wählen → Jetzt installieren → Aktivieren.
 2. In WordPress: Einstellungen → Praxisherz-Hinweise → Schlüssel kopieren.
-3. In Praxisherz: Homepage → Einrichtung → Adresse der Homepage und Schlüssel eintragen → Speichern und prüfen.
+3. In Praxisherz: Homepage → Einstellungen → Adresse der Homepage und Schlüssel eintragen → Speichern und prüfen.
+
+== Texte und Einstellungen ==
+
+Überschriften, Beschriftungen, Hinweise, Einwilligungstexte und der Platz des Kastens auf der Startseite werden seit 0.12.0 in Praxisherz
+eingestellt (Homepage → Einstellungen → Texte auf der Homepage). In WordPress bleiben der Schlüssel, „Signaturschlüssel neu lernen“ und der Schalter für die
+automatische Aktualisierung. Angaben direkt am Kurzcode gehen vor, z. B. titel="Sprechzeiten".
 
 == Orte ==
 

@@ -157,8 +157,8 @@ function register_activation_hook($datei, $f) {}
 function register_uninstall_hook($datei, $f) {}
 function register_rest_route($ns, $route, $def) { $GLOBALS['wp_routen']['/' . $ns . $route] = $def; }
 function wp_check_invalid_utf8($s) { return mb_check_encoding((string)$s, 'UTF-8') ? (string)$s : ''; }
-function esc_html($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
-function esc_attr($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
+function esc_html($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8', false); }   // wie WordPress: vorhandene Zeichencodes bleiben
+function esc_attr($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8', false); }   // wie WordPress: vorhandene Zeichencodes bleiben
 function esc_url($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 function wp_date($f, $t = null) { return date($f, $t ?? time()); }
 function current_time($f) { return date($f); }

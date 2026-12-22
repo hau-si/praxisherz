@@ -41,6 +41,7 @@ final class Homepage {
             throw new \InvalidArgumentException('Der Schlüssel hat nicht das richtige Format (64 Zeichen 0–9 und a–f). Bitte aus WordPress neu kopieren.');
         }
         if ($schluessel === '' && Speicher::wert('schluessel') === '') throw new \InvalidArgumentException('Bitte den Schlüssel aus WordPress eintragen.');
+        if ($url !== self::adresse()) self::vergessen();
         Speicher::setzen('url', $url);
         if ($schluessel !== '') Speicher::setzen('schluessel', $k->verschluesseln($schluessel, 'wordpress'));
     }
@@ -49,6 +50,13 @@ final class Homepage {
         Speicher::setzen('url', '');
         Speicher::setzen('schluessel', '');
         Speicher::setzen('stand', '');
+        self::vergessen();
+    }
+
+    /** Was nur zur bisherigen Homepage gehört: Platz des Kastens (die nächste meldet ihren eigenen, einmalige Übernahme) und Stand des Plugins. */
+    private static function vergessen(): void {
+        Speicher::setzen('kasten', '');
+        Speicher::setzen('plugin_wp', '');
     }
 
     /** Letzte Übertragung: ['zeit' => int, 'ok' => bool, 'meldung' => string, 'anzahl' => int] oder null. */
@@ -99,7 +107,8 @@ final class Homepage {
             // Online-Anfrage (Formular und schwebender Knopf): öffentlicher Schlüssel und Einstellungen; fehlt der Eintrag, ist das Formular aus.
             $koerper = (string)json_encode(['format' => 1, 'zeit' => $zeit, 'hinweise' => $hinweise, 'oeffnung' => Oeffnung::fuerHomepage($k), 'urlaube' => Oeffnung::urlaubeFuerHomepage($k), 'anfrage' => Anfragen::fuerHomepage($k), 'bewertung' => Bewertung::fuerHomepage(),
                 'stellen' => Bewerbungen::fuerHomepage($k),   // offene Stellen aus dem Modul Personal (ab Plugin 0.11.0: Kurzcode [praxisherz_stellen] mit Bewerbungsformular)
-                'signatur' => self::signaturPaar($k)[1]],   // öffentlicher Signaturschlüssel für Plugin-Updates (ab Plugin 0.7.0; das Plugin merkt sich den ersten)
+                'signatur' => self::signaturPaar($k)[1]]   // öffentlicher Signaturschlüssel für Plugin-Updates (ab Plugin 0.7.0; das Plugin merkt sich den ersten)
+                + Texte::fuerHomepage(),   // Texte, Urlaubsliste und Platz des Kastens (ab Plugin 0.12.0; ältere übergehen sie)
                 JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             [$code, $antwort, $fehler, $weiter] = self::senden(self::adresse() . self::ROUTE, $koerper, [
                 'Content-Type: application/json; charset=utf-8',
@@ -113,6 +122,7 @@ final class Homepage {
         }
         if ($code === 200 && is_array($j) && ($j['ok'] ?? false) === true) {
             Speicher::setzen('ausstehend', '0');
+            Texte::kastenUebernehmen($j['kasten'] ?? null);   // bisher in WordPress eingestellter Platz des Kastens (einmalig)
             // Wurde das Plugin eben erneuert, gleich noch einmal übertragen: Die alte Fassung hat neue Einstellungen (z. B. den Link zur
             // Terminbuchung ab Plugin 0.8.0) beim Speichern verworfen, die neue übernimmt sie.
             if (self::pluginPruefen($k, $j) && $nachUpdate) {
