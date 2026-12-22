@@ -158,6 +158,16 @@ check(str_contains($o, 'Firmware 10.9.1.1') && str_contains($o, 'Herunterladen')
 unlink($dir . '/daten/firmware/neu.json');
 $o = aufruf($dir, '/telefon/einstellungen?b=firmware', '', 'admin');
 check(str_contains($o, 'Firmware der Telefone') && str_contains($o, '<strong>D735</strong>') && str_contains($o, 'data-tf-firmware="/telefon/firmware"'), 'Firmware in der Liste');
+// Design-Linie: je Karte höchstens ein grüner Knopf, keine Karte in der Karte
+foreach (['alle', 'firmware', 'sprachmenue', 'einrichtung'] as $b) {
+    $karten = array_slice(explode('<section class="card', aufruf($dir, '/telefon/einstellungen?b=' . $b, '', 'admin')), 1);
+    check($karten !== [], "Bereich $b vorhanden");
+    foreach ($karten as $i => $karte) {
+        $karte = explode('</section>', $karte)[0];
+        check(substr_count($karte, 'class="primary"') + substr_count($karte, 'class="button primary"') <= 1, "Bereich $b, Karte $i: höchstens ein grüner Knopf");
+        check(!str_contains($karte, '<div class="card'), "Bereich $b, Karte $i: keine Karte in der Karte");
+    }
+}
 check(str_contains(aufruf($dir, '/telefon/firmware?modell=D735&von=0&gesamt=5000', 'nebenstellen', 'benutzer', ['x' => '1']), 'nur Admins'), 'Firmware hochladen nur Admins');
 check(str_contains(aufruf($dir, '/telefon/firmware?modell=D735&von=0&gesamt=5000', '', 'admin', ['x' => '1']), 'Sitzung abgelaufen'), 'Firmware hochladen nur mit CSRF-Kopf');
 check(str_contains(aufruf($dir, '/telefon/firmware?modell=..&von=0&gesamt=5000', '', 'admin', ['x' => '1'], 0, ['HTTP_X_PRAXISHERZ_CSRF' => $csrf]), 'Modell ungültig'), 'Firmware: Modell geprüft');
@@ -655,7 +665,7 @@ check(str_contains($o, 'Mustermann') && str_contains($o, '"nummer":"4712"') && !
 $o = aufruf($dir, '/telefon/einstellungen?b=verzeichnis', '', 'admin');
 check(str_contains($o, '2 Patienten'), 'Stand des Verzeichnisses in den Einstellungen');
 // Frühere Adressen der Einstellungen führen weiter zum Ziel; die Leiste zeigt die neue Gliederung
-foreach (['b=telefone&t=alle' => 'Tasten und Töne für alle Telefone', 'b=tasten' => 'Tasten und Töne für alle Telefone', 'b=telefone&t=firmware' => 'Firmware', 'b=telefone&t=einrichtung' => 'utomatisch', 'b=leitungen' => '<h2>Leitungen', 'b=kanaele' => 'name="rufversuch"',
+foreach (['b=telefone&t=alle' => 'Tasten für alle Telefone', 'b=tasten' => 'Tasten für alle Telefone', 'b=telefone&t=firmware' => 'Firmware', 'b=telefone&t=einrichtung' => 'utomatisch', 'b=leitungen' => '<h2>Leitungen', 'b=kanaele' => 'name="rufversuch"',
     'b=ki' => 'KI-Hilfe', 'b=uebersicht' => 'id="uebersicht"', '' => 'id="uebersicht"'] as $q => $text) {
     $o = aufruf($dir, '/telefon/einstellungen' . ($q !== '' ? '?' . $q : ''), '', 'admin');
     check(str_contains($o, '#CODE=200') && str_contains($o, $text), "Einstellungen ?$q");

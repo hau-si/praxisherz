@@ -83,7 +83,7 @@ button.tf-chip.aus:hover { color: #12695d; border-color: #12695d; }
 .tf-zeilen { list-style: none; padding: 0; margin: 0; }
 ol.tf-zeilen { counter-reset: platz; }
 .tf-zeilen li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
-ol.tf-zeilen li::before { counter-increment: platz; content: counter(platz) "."; color: var(--muted, #5c6e69); margin-right: 6px; }
+ol.tf-zeilen li::before { counter-increment: platz; content: counter(platz) "."; color: var(--muted, #5c6e69); margin-right: 6px; min-width: 18px; }
 ol.tf-zeilen li > span:first-child { margin-right: auto; }
 .tf-punkt { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; background: #8a9b96; }
 .tf-tel-frei .tf-punkt { background: #2e9a6b; }
@@ -171,11 +171,12 @@ a.vg-zeile.aktiv:hover { background: #e5f3ed; }
 .tf-psuche .tf-inline { display: none; }   /* nur versteckte Felder, das Skript schickt sie ab */
 .tf-psuche[hidden] { display: none; }
 .tf-psuche label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; margin: 0; }
-.tf-psuche input { font-size: 16px; }
+.tf .tf-psuche label input[type="search"] { font-size: 15px; }
 .tf-patient > p.notice.nahe { margin: 6px 0 0; }
 @media (max-width: 1000px) { .tf-arbeit { grid-template-columns: 1fr; } .tf-spalte { position: static; max-height: none; } .tf-leiste-live .tf-waehlfeld { margin-left: 0; flex: 1 1 100%; } }
 .tf button.mit-icon { display: inline-flex; align-items: center; gap: 8px; }
 .tf-spalte .vg-reiter { gap: 12px; }
+@media (min-width: 1001px) { .tf-spalte .vg-reiter:has(.vg-tab + .vg-tab + .vg-tab) { justify-content: space-between; } }
 .tf-spalte .vg-tab svg { width: 15px; height: 15px; vertical-align: -3px; }
 /* Antworttexte (SMS) */
 .tf-sms-texte { margin: 4px 0 8px; }
@@ -312,11 +313,9 @@ a.tf-knoten:hover { background: #f1f5f4; }
 /* Tasten und Kurzwahlen, Firmware */
 .tf-tastentabelle td:first-child { width: 48px; color: #5c6e69; }
 .tf-tastentabelle select, .tf-tastentabelle input { width: 100%; min-width: 0; margin: 0; }
-@media (min-width: 761px) { .tf-tastentabelle td:nth-child(2) { width: 40%; } .tf-tastentabelle td:nth-child(3) { width: 24%; } .tf-tastentabelle td { padding: 6px 4px; } .tf-tastentabelle select, .tf-tastentabelle input { padding-left: 8px; padding-right: 8px; } }
+@media (min-width: 761px) { .tf-tastentabelle td:nth-child(2) { width: 42%; } .tf-tastentabelle td:nth-child(3) { width: 24%; } .tf-tastentabelle th { white-space: normal; vertical-align: bottom; padding-left: 4px; } .tf-tastentabelle td { padding: 6px 4px; } .tf-tastentabelle select, .tf-tastentabelle input { padding-left: 8px; padding-right: 8px; } }
 .tf-tasten-wahl { margin: 8px 0 12px; }
 .tf-tasten-wahl a.vg-chip { text-decoration: none; }
-.tf-firmware { margin-top: 14px; }
-.tf-firmware h3 { display: flex; align-items: center; gap: 6px; }
 .tf-seite .tf-ws { margin-top: 8px; }
 .tf-ws { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; }
 .tf-ws button.schalter { flex: none; margin: 0; }
@@ -360,7 +359,8 @@ a.tf-knoten:hover { background: #f1f5f4; }
 /* Patient wie in den anderen Modulen: die Karte der Basis ohne Hülle über dem Anliegen (Wahl des Nutzers 19.12.2026) */
 .tf-detail > .tf-patient.mit-karte { background: none; border: 0; border-radius: 0; padding: 0; margin: 0 0 12px; }
 .tf-patient.mit-karte .patient-karte { margin-bottom: 0; }
-.tf-patient.mit-karte .tf-panders { margin: 4px 2px 0; font-size: 13px; }
+.tf-patient.mit-karte .tf-panders { margin: 8px 0 0; padding: 10px 20px 14px; border: 1px solid #dce5e2; border-radius: 16px; background: #ffffff; font-size: 13px; }
+.tf-patient.mit-karte .tf-panders[hidden] { display: none; }
 .tf-patient.mit-karte .tf-nr-merken { display: block; margin: 6px 2px 0; }
 /* Knopfzeile am Anliegen (Entwurf B): Hauptschritte unter dem Kopf, runde Symbole oben rechts */
 /* Startseite seit 19.12.2026: Liste links, Anliegen breit; Wählen und Zustand als schmale Leiste oben (Rest auf der Seite „Anrufe“) */
@@ -383,7 +383,8 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-spalte .vg-zeile .vg-zeile-kopf > .tag { grid-column: 2; grid-row: 1; }
 .vg-zeile .tf-zeile-text { flex: 1; min-width: 0; }
 .tf-zeile-wer { color: #12695d; font-weight: 600; }
-.tf-anl-kopf { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.tf-anl-kopf { display: flex; gap: 12px; align-items: flex-start; min-width: 0; }
+.tf-anl-kopf > div { min-width: 0; overflow-wrap: anywhere; }
 .tf-anl-kopf .tf-art { width: 44px; height: 44px; border-radius: 12px; }
 .tf-anl-kopf .tf-art svg { width: 24px; height: 24px; }
 .tf-anl-kopf .tf-name { margin: 0; }
@@ -440,8 +441,8 @@ a.tf-knoten:hover { background: #f1f5f4; }
 /* E-Mail-Anliegen: Blasen nach Herkunft, Nachricht, Anhänge, Antwort per E-Mail */
 /* eigener Name: .tf-gruppen ist das Raster der Rufgruppen (Spalten ab 280 px) – damit war jede Blase eine ganze Zeile breit */
 /* angewählt = hell mit Häkchen, abgewählt = weiß und grau, nie durchgestrichen; höchstens zwei niedrige Zeilen, die Liste bleibt oben */
-.vg-chips.tf-blasen { gap: 3px; }
-.vg-chips.tf-blasen .vg-chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 6px 2px 4px; border: 1px solid #cad8d2; background: #ffffff; color: #5c6e69; font-weight: 400; white-space: nowrap; }
+.vg-chips.tf-blasen { gap: 3px 2px; }
+.vg-chips.tf-blasen .vg-chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 5px 2px 3px; border: 1px solid #cad8d2; background: #ffffff; color: #5c6e69; font-weight: 400; white-space: nowrap; }
 .vg-chips.tf-blasen .vg-chip.on { border-color: #e5f3ed; background: #e5f3ed; color: #315f53; font-weight: 600; }
 .tf-blasen .vg-chip svg { width: 11px; height: 11px; flex: none; }
 .tf-blasen .vg-chip:not(.on) svg { visibility: hidden; }
@@ -485,7 +486,7 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-leiste-live > .tf-suche input[type="search"] { width: 100%; margin: 0; padding-left: 38px; }
 .tf-leiste-live > .tf-suche > svg { position: absolute; left: 12px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); color: #5c6e69; pointer-events: none; }
 .tf-leiste-mein > summary svg, .tf-l-teil svg, .tf-annahme svg { width: 16px; height: 16px; flex: none; }
-.tf-leiste-mein > summary { display: inline-flex; align-items: center; gap: 6px; }
+.tf-leiste-mein > summary { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
 .tf-leiste-mein.fehlt > summary { color: #12695d; font-weight: 700; }
 .tf-l-teil { display: inline-flex; align-items: center; gap: 6px; }
 .tf-l-teil.rot { color: #993d2b; font-weight: 700; }
@@ -516,7 +517,7 @@ button.tf-annahme.an { background: #eef4f1; border-color: #bfe0d2; color: #12695
 .tf-aktionen .tf-auf-pop { left: auto; right: 0; }
 .tf-aktionen > button, .tf-aktionen > form > button:not(.ib), .tf-aktionen .tf-wv button, .tf-aktionen .tf-wv summary, .tf-aktionen details.tf-auf > summary { min-height: 38px; padding: 7px 10px; font-size: 14px; }
 .tf-aktionen .tf-auf-pop button, .tf-aktionen .tf-wv-pop button { min-height: 38px; }
-details.tf-auf > summary { display: inline-flex; align-items: center; gap: 8px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; color: #315f53; font-weight: 700; }
+details.tf-auf > summary { display: inline-flex; align-items: center; gap: 8px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; color: var(--gruen-10, #315f53); font-weight: 700; }
 .tf-aktionen .tf-erledigt-akte { display: inline-flex; align-items: center; gap: 8px; }
 .tf-aktionen .tf-erledigt-akte .check { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; white-space: nowrap; }
 .tf-aktionen button small, .tf-weg-knopf button small { font-weight: 400; margin-left: 4px; }
@@ -556,12 +557,16 @@ button.tf-haken { display: inline-flex; align-items: center; gap: 6px; min-heigh
 
 /* rechts antworten nur, wenn wirklich Platz ist (gemessen am Anliegen, nicht am Fenster) */
 @container (max-width: 620px) { .tf-zw { grid-template-columns: minmax(0, 1fr); } .tf-zw-wege { position: static; } }
-/* mittlere Breite (Fenster um 1280 px): alle Schritte in einer Zeile, „Mehr“ nur als Zeichen */
+/* schmale Karte (Fenster bis 1280 px, Handy): „Mehr“ nur als Zeichen, spart eine Zeile */
+@container (max-width: 640px) {
+  .tf-aktionen > .tf-akt-ende { margin-left: 0; }
+  .tf-akt-ende > .tf-mehr > summary > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+/* mittlere Breite (Fenster um 1280 px): alle Schritte in einer Zeile */
 @container (min-width: 521px) and (max-width: 640px) {
   .card.tf-vorgang { padding: 20px; }
   .tf-aktionen, .tf-akt-ende { gap: 6px; }
   .tf-aktionen > button, .tf-aktionen > form > button:not(.ib), .tf-aktionen .tf-akt-ende > details.tf-auf > summary { padding: 7px 9px !important; gap: 6px !important; }
-  .tf-akt-ende > .tf-mehr > summary > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @container (max-width: 420px) { .card.tf-vorgang { padding: 20px 16px; } }
 /* in der schmalen Karte bricht der Name um, statt abgeschnitten zu werden */
@@ -788,7 +793,7 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
 .tf-anruf-zeile.vielleicht { background: #e6eefb; color: #1f4f82; align-items: center; flex-wrap: wrap; }
 .tf-anruf-zeile.vielleicht > span { min-width: 200px; }
 /* schmale Liste (bis 1150 px Fensterbreite): Reiter und Ablage bleiben je in einer Zeile */
-@media (min-width: 1001px) and (max-width: 1150px) { .tf-spalte .vg-reiter { gap: 8px; } .tf-spalte .vg-ablage { gap: 2px 3px; } }
+@media (min-width: 1001px) and (max-width: 1150px) { .tf-spalte .vg-reiter { gap: 5px; } .tf-spalte .vg-reiter .vg-tab .n { margin-left: 2px; } .tf-spalte .vg-ablage { gap: 2px 3px; } }
 .tf-wer > .tag { margin-right: 4px; }
 #tf-anrufe-live .tf-zeilen li:last-child { border-bottom: 0; }
 #tf-anrufe-live .tf-geraet { flex: none; }
@@ -808,6 +813,9 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
   .tf-zustandstab tr:first-child { display: none; }
   .tf-zustandstab td { display: block; grid-column: 1; padding: 0; border: 0; font-size: 13px; color: #5c6e69; }
   .tf-zustandstab td:first-child { font-size: 15px; font-weight: 650; color: #1d2b27; }
-  .tf-zustandstab td:last-child { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+  .tf-zustandstab:not(.tf-fw-stand) td:last-child { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
   .tf-zustandstab td[data-was]::before { content: attr(data-was) ": "; }
 }
+/* Medikament kopieren, Zusammenlegen: Maß der Knöpfe am Vorgang */
+.tf-vorgang .tf-kopie button, .tf-vorgang .tf-anruf-zeile button { min-height: 36px; padding: 6px 12px; }
+.tf-firmware > p:not(:first-child) { margin: 20px 0 0; }

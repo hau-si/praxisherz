@@ -504,7 +504,10 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
     if (feld.hidden) return;
     feld.scrollIntoView({block: 'nearest'});
     const t = feld.querySelector('textarea, input[type="search"]');
-    if (t && window.matchMedia('(hover: hover) and (min-width: 1001px)').matches) t.focus({preventScroll: true});
+    if (t && window.matchMedia('(hover: hover) and (min-width: 1001px)').matches) {
+      t.focus({preventScroll: true});
+      if (t.type === 'search') t.select();   // Name ist vorbelegt: gleich überschreiben, nicht davor schreiben
+    }
   }));
 })();
 

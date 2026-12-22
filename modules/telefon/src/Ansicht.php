@@ -695,8 +695,8 @@ class Ansicht {
     public const REITER = ['neu', 'bearbeitung', 'ruecksprache', 'spaeter'];
     public const ABLAGE = ['erledigt', 'papierkorb', 'spam'];
 
-    /** Filterblasen der Liste: Titel je Gruppe (das Häkchen heißt „wird gezeigt“). */
-    public const GRUPPEN = ['rezept' => ['Rezepte'], 'ueberweisung' => ['Überweisungen'], 'sonstiges' => ['Sonstiges'], 'email' => ['E-Mail'], 'aufgelegt' => ['Aufgelegt']];
+    /** Filterblasen der Liste: Titel je Gruppe (das Häkchen heißt „wird gezeigt“). Reihenfolge so, dass sie in der schmalen Liste zwei Zeilen füllen. */
+    public const GRUPPEN = ['rezept' => ['Rezepte'], 'email' => ['E-Mail'], 'aufgelegt' => ['Aufgelegt'], 'ueberweisung' => ['Überweisungen'], 'sonstiges' => ['Sonstiges']];
 
     /** Gruppen eines Anliegens für die Filterblasen: E-Mails sind eine eigene Gruppe; „Rezept/Überweisung“ vom Sprachmenü zählt zu beiden. */
     public static function gruppen(array $v): array {
@@ -1164,7 +1164,7 @@ class Ansicht {
         if (is_array($sms) && ($sms['stand'] ?? '') === 'gesendet') $schritte[] = 'SMS verschickt ' . self::wann((int)$sms['zeit']);
         foreach ((array)($st['mail']['antworten'] ?? []) as $x) if (is_array($x)) $schritte[] = 'E-Mail geschickt ' . self::wann((int)($x['zeit'] ?? 0));
         $o .= '<details class="tf-schritte"><summary>Alle Schritte</summary><ul>' . implode('', array_map(fn($x) => '<li>' . $h($x) . '</li>', $schritte)) . '</ul></details>';
-        return '<details class="tf-auf tf-mehr"><summary class="button secondary mit-icon">' . self::sym('mehr') . '<span>Mehr</span></summary><div class="tf-auf-pop">' . $o . '</div></details>';
+        return '<details class="tf-auf tf-mehr"><summary class="button secondary mit-icon" title="Mehr">' . self::sym('mehr') . '<span>Mehr</span></summary><div class="tf-auf-pop">' . $o . '</div></details>';
     }
 
     /** Unix-Zeit als „heute 09:20“. */

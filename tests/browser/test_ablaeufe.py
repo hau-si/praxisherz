@@ -122,7 +122,11 @@ class Ablaeufe(unittest.TestCase):
         # „Patient ändern“ öffnet das Suchfeld, „Mehr“ samt Wiedervorlage bleibt in der Karte, Aufklappzeilen der Einstellungen gehen mit der Maus auf
         pg = self.seite('module', '/telefon/', 1440)
         pg.get_by_role('button', name='Patient ändern').click()
-        pg.locator('#tf-panders input[type=search]').wait_for()
+        such = pg.locator('#tf-panders input[type=search]')
+        such.wait_for()
+        self.assertNotEqual(such.input_value(), '')   # Name aus dem Anliegen vorbelegt …
+        pg.keyboard.type('muster')
+        self.assertEqual(such.input_value(), 'muster')   # … und beim Tippen ersetzt
         pg.locator('.tf-mehr > summary').click()
         pg.locator('.tf-mehr .tf-wv-mehr > summary').click()
         karte, feld = pg.locator('.tf-vorgang').bounding_box(), pg.locator('.tf-mehr .tf-wv-pop').bounding_box()
