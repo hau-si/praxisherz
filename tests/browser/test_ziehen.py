@@ -194,19 +194,18 @@ class Ziehen(unittest.TestCase):
             self.assertIn('keine Dateien ablegen', pg.locator('[data-ph-meldung]').inner_text())
 
     def test_wege(self):
-        """Menüwege in Meldungen werden zu Links, aber nur, wenn die Person den Bereich in der Seitenleiste hat."""
+        """Menüwege in Meldungen werden zu Links: Wege der Basis aus der gemeinsamen Tabelle, dazu die Einstellungen des Moduls; nicht in [data-ohne-wege]."""
         pg = self.seite('/personal/dienstplan')
         ziele = pg.evaluate("""async () => {
           const p = document.createElement('p'); p.className = 'error';
-          p.textContent = 'SMS fehlt (Einrichtung → Verbindungen). Siehe Einstellungen → Zeiterfassung oder in T2med Einstellungen → Kalender.';
+          p.textContent = 'SMS fehlt (Einrichtung → Verbindungen → SMS). Siehe Einstellungen → Zeiterfassung oder in T2med Einstellungen → Kalender.';
           document.querySelector('main').append(p); await new Promise(r => setTimeout(r, 50));
           const vorher = [...p.querySelectorAll('a')].map(a => a.getAttribute('href'));
-          document.querySelectorAll('aside.side a[href="/verwaltung/drucker"]').forEach(a => a.remove());
-          const q = document.createElement('p'); q.textContent = 'Bitte unter Praxis → Drucker zuordnen.';
+          const q = document.createElement('p'); q.dataset.ohneWege = ''; q.textContent = 'Bitte unter Praxis → Drucker zuordnen.';
           document.querySelector('main').append(q); await new Promise(r => setTimeout(r, 50));
-          return [vorher, q.querySelectorAll('a').length, p.textContent];
+          return [vorher.sort(), q.querySelectorAll('a').length, p.textContent];
         }""")
-        self.assertEqual(ziele[0], ['/verwaltung/verbindungen?v=sms', '/personal/einstellungen#zeit'])
+        self.assertEqual(ziele[0], ['/personal/einstellungen#zeit', '/verwaltung/verbindungen?v=sms'])
         self.assertEqual(ziele[1], 0)
         self.assertIn('Einstellungen → Kalender', ziele[2])
         self.assertEqual(self.fehler, [])

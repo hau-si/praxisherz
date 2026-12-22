@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Praxisherz-Hinweise
  * Description: Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage an: als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle des Kurzcodes [praxisherz_hinweise].
- * Version: 0.11.0
+ * Version: 0.11.1
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Praxisherz
@@ -33,7 +33,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('PRAXISHERZ_HINWEISE_VERSION', '0.11.0');
+define('PRAXISHERZ_HINWEISE_VERSION', '0.11.1');
 /** Dateien des Plugins: nur diese ersetzt die automatische Aktualisierung (ab 0.5.0). */
 define('PRAXISHERZ_HINWEISE_DATEIEN', ['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt']);
 define('PRAXISHERZ_HINWEISE_ARTEN', ['vertretung', 'impfstoff', 'oeffnungszeiten', 'frei']);

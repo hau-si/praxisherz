@@ -1,5 +1,15 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.63
+
+- Hinweise auf fehlenden E-Mail-Versand und fehlende Feiertage führen direkt zur passenden Einstellung.
+- Dienstplan: Vorwoche und Musterwoche lassen Schließtage frei; vor dem Genehmigen eines Urlaubs stehen die wegfallenden Dienste in der Karte,
+  danach „Rückgängig“ (auch Tauschangebote kommen zurück). Praxisurlaub aus den Öffnungszeiten meldet weggefallene Dienste und bringt sie zurück,
+  wenn die Schließung entfällt. Tageskarte mit Schichten zum Anklicken und „Abwesend eintragen“, „Woche füllen“ zusammengefasst, Bereiche direkt aus
+  Einrichtung → Arbeitsplätze. Ablehnen und Genehmigen getrennt, Enter genehmigt nie. Start mit nächstem Dienst und Resturlaub, Übersicht für die
+  Leitung ohne eigene Akte, Fristen nach Dringlichkeit, Gehaltstabelle passt in schmalere Fenster, Zeiten im Team neu geordnet, Kontakt im
+  Aktenkopf, Handy-Ansicht. Nur Tests und Chromium, nicht auf der VM.
+
 ## 0.1.0-beta.62
 
 - **Dienste im Praxiskalender der Basis** (ab Basis beta.391): Das Modul meldet die Dienste veröffentlichter Wochen (Name, Zeit, Arbeitsplatz,

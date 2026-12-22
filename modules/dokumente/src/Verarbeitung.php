@@ -31,6 +31,7 @@ final class Verarbeitung {
      */
     public static function programm(array $befehl, int $zeit = self::ZEIT, string $eingabe = ''): array {
         if (!is_executable($befehl[0])) return [127, '', 'fehlt'];
+        putenv('OMP_THREAD_LIMIT=1');   // Texterkennung mit einem Faden: mehrere bremsen sich auf einem ausgelasteten Server gegenseitig aus
         $p = @proc_open($befehl, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         if (!is_resource($p)) return [127, '', ''];
         if ($eingabe !== '') fwrite($pipes[0], $eingabe);

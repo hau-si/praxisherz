@@ -1,5 +1,46 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.435
+
+- Suche in der Seitenleiste: Ziele im Telefon an die neue Gliederung der Einstellungen angepasst (Übersicht, Warteschlange, Fax-Leitung, Anrufe nach
+  draußen, Signatur, Akteneintrag).
+- Praxis → Verzeichnis (bisher „Patienten“): Menü, Seite, Suche, Recht und Hilfen umbenannt; Adresse /verwaltung/patienten unverändert, neu
+  ?nr=<Patientennummer>.
+- Gewählter Patient bleibt im Tab (Praxisherz.patient): Öffnen wählt ihn (data-ph-oeffnet), nach 4 Stunden ohne T2med-Zugang, höchstens 12 Stunden
+  ab der ersten Wahl, geleert bei Abmelden und Benutzerwechsel. Ereignis ph-gewaehlt. Patientenkarte leer und gefüllt gleich hoch; am Handy verdeckt
+  die Mülltonne den Namen nicht mehr.
+- T2med je Modul in drei Stufen in einer Tabelle (am Handy je Modul ein Block): GDT, FHIR mit Aufruf, Device Flow ohne Aufruf (nur mit Datum der
+  Freigabe). Geschaltet wird nur noch hier; für Module $k->ohneAufruf(), ohneAufrufBereit(), ohneAufrufMarke() und ohneAufrufZeile().
+- Hinweise auf fehlende Einstellungen führen mit einem Link direkt zum Feld (Ziele.php, Praxisherz.verlinken), auch nach Anmeldung und Bestätigung.
+  Karte „Installer ausführen“ unter Einrichtung → Server → Neustart. Meldungen in Alltagssprache.
+- Handy: Praxiskalender passt in die Breite und steht zuerst, größere Felder und Knöpfe, Leisten rollen zum aktiven Knopf.
+- Sicherheit: eigene Anmeldungen setzen die Bremse eines fremden Kontos nicht mehr zurück; Uhr stellen vor dem Code hebt keine Sperre auf und geht
+  höchstens dreimal ohne passenden Code; HSTS auch bei festen Dateien.
+- Schneller: Sitzung wird nur bei merklicher Verlängerung geschrieben, Suche im Verzeichnis über Indizes, feste Dateien mit Prüfsumme bleiben im
+  Browser, nur noch ein Zeitgeber für die Abmeldewarnung.
+- **Warnung vor voller Festplatte:** Wird der Platz auf dem Server knapp (unter 10 GB frei, oder unter 10 % und zugleich unter 100 GB), zeigt
+  Praxisherz einen roten Punkt in der Einrichtung und schickt eine E-Mail (Empfänger der Sicherungsmeldungen, sonst Adresse der Monatsgrenzen).
+  Neuer Zeitgeber praxisherz-platz; dafür einmal install.sh ausführen.
+- **Netzwerkspeicher:** Fehler behoben: Dateien galten schon nach rund vier Stunden ohne Netzwerkspeicher als aufgegeben und kamen nie an. Jetzt
+  versucht Praxisherz es ohne Frist weiter, früher Aufgegebenes wird einmal erneut übertragen. Einrichtung → Verbindungen → Netzwerkspeicher zeigt,
+  was noch auf dem Server liegt und woran es zuletzt lag, mit „Jetzt versuchen“ bzw. „Erneut versuchen“ und „Löschen“.
+- **Sicherung, Updates, Wiederherstellen:** Stimmige Kopien der Datenbanken aller Module; Platzprüfung, bevor etwas angehalten wird, auch bei der
+  monatlichen Probe und beim Wiederherstellen nach einem Totalausfall; Wiederherstellen mit Rückweg bei Abbruch; bleiben danach alte Daten liegen,
+  meldet die Seite Sicherung sie mit einem Knopf zum Löschen; liegen gebliebene Sperren werden gelöst, jeder Fehler wird gemeldet. Ein gescheitertes
+  Modul-Update holt die Daten ohne zusätzlichen Platz zurück. Schnappschüsse der Modul-Updates werden nach 14 Tagen aufgeräumt. Mit nachgebautem
+  restic getestet, nicht auf der VM.
+- **Sicherheit und Tempo der Dienste:** Ein Modul kann den gemeinsamen Versand und den KI-Dienst nicht mehr aufhalten; Aufträge werden nie über
+  untergeschobene Verweise gelesen oder geschrieben. Härtung der virtuellen Drucker und reinen Netzdienste, Zeitgrenze für hängende Anfragen,
+  Vorrang für die Anmeldung bei Speichermangel, weniger Protokollzeilen, schnellere Starts. Anmeldebremse zählt verpackte IPv4-Adressen richtig.
+  Nicht auf der VM geprüft.
+- Ziehen und Ablegen als ein Bauteil (Praxisherz.ziehen: Griff, Maus, Finger, Alt + Pfeil, Rand-Rollen, Rückgängig), zuerst in der Seitenleiste.
+  Daneben abgelegte Dateien verlassen die Seite nicht mehr, direkt auf Datei-Feldern geht das Ablegen wie gewohnt. Menüwege in Hinweisen und
+  Meldungen sind für Berechtigte Links (Praxisherz.wege). Lange Listen filtern beim Tippen (data-filtert). Einstellungsbereiche überall als weiße
+  Karte. Neues Symbol „ki“. Nur Tests und Chromium, nicht auf der VM.
+- **Technik der Wege vereinheitlicht:** Hinweise mit „Einrichtung → …“ und „Praxis → …“ werden an einer Stelle aus der Tabelle `Ziele::ALLE` zu
+  Links; `Praxisherz.wege` macht nur noch „Einstellungen → …“ innerhalb eines Moduls. **Nach dem Update einmal `sudo bash installer/install.sh`
+  ausführen** (neuer Zeitgeber, geänderte Dienste und Rechte).
+
 ## 0.22.0-beta.434
 
 - **Kein Sprung mehr nach oben** (Meldungen des Nutzers 21.12.2026): Nach jedem Absenden – Erfolg, Fehler oder zwischengeschaltete

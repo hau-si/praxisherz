@@ -1,5 +1,16 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.148
+
+- Schalter „ohne Akte“ entfällt (Basis entscheidet); die Einstellungen zeigen den Stand mit Link zum Zugang je Modul, an der Zahlung ohne
+  Akteneintrag steht der Grund. Der Patient des Tabs wird übernommen: seine offene Rechnung, sonst die freie Eingabe mit seinem Namen. Am Tablet
+  steht er über der Liste. Etikett „Verzeichnis“, Hinweise mit Link zum Feld auch in der eingebetteten Ansicht.
+- Buchhaltung (DATEV, Lexware Office) läuft im Dienst des Zahlungsabgleichs mit, nach dem Abgleich und zeitlich begrenzt, auch wenn der Abgleich
+  scheitert; der Zeitgeber praxisherz-kasse-buchhaltung entfällt.
+- Vorgänge am Handy als Karten; Kassenansicht nicht mehr zu breit; Menüwege in Meldungen als Links; daneben abgelegte Dateien verlassen die Kasse
+  nicht; Hilfe-Knöpfe wie überall mit „?“. Nur Tests und Chromium, nicht auf der VM.
+- Texterkennung rechnet mit einem Faden: Auf einem stark ausgelasteten Server wird sie deutlich schneller fertig und scheitert nicht mehr an der Zeitgrenze.
+
 ## 2.3.4-beta.147
 
 - Einstellungen: Nach einer Meldung und nach der Passwortabfrage bleibt die Seite an derselben Stelle; Meldungen schweben kurz unten im Bild,

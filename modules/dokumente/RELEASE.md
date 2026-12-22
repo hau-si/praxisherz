@@ -1,5 +1,28 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.61
+
+- Posteingang neu geordnet: Patient oben, großer Titel zum Anklicken und Ändern (bleibt trotz KI, Regeln und Benennung, gilt auch für die Akte),
+  eine Knopfzeile mit „Mehr“ für seltene Funktionen, rechts die Zusammenfassung, alles Weitere zugeklappt.
+- E-Mails von Patienten, die als Anliegen im Telefon liegen, werden nur dort beantwortet; „Im Telefon beantworten“ öffnet genau dieses Anliegen. Das
+  gilt auch nach dem Einsortieren in einen Ordner, solange das Telefon das Anliegen behält. Wem dort das Recht fehlt, der sieht einen Hinweis. Diese
+  E-Mails zählen nur noch im Telefon.
+- Dringende Dokumente bleiben unter „Zu vidieren“, bis sie ärztlich gesehen sind, auch wenn sie schon in der Akte oder erledigt sind (gilt für
+  alles, was ab diesem Update erledigt wird). Jede Ärztin und jeder Arzt darf sie als gesehen markieren; ein Vermerk öffnet ein schon erledigtes
+  Dokument wieder. Vor „Erledigt“ und „Papierkorb“ fragt Praxisherz bei ungesehenen nach.
+- Häufige Vermerke („Termin vereinbaren“, „Patient anrufen“ …) zum Anklicken am Dokument und in der Übersicht „Neu für Sie“.
+- Das geöffnete Dokument mit sicher zugeordnetem Patienten merkt diesen Patienten für die anderen Module im selben Tab.
+- Am Handy und Tablet: Liste oder Dokument statt beides untereinander, Knöpfe im Lesemodus unten erreichbar, kein Springen mehr zur Patientensuche,
+  mehrere E-Mails wählen und verschieben ohne Strg-Taste.
+- Nicht lesbare Scans erscheinen oben im Posteingang: herunterladen, noch einmal einlesen (ein neuer Scan gleichen Namens bleibt erhalten) oder
+  löschen.
+- T2med: kein eigener Schalter mehr, es gilt Einrichtung → T2med → Zugang je Modul. Schnellere Listen, Aufbereitung mit Zeitgrenze und höchstens
+  drei Anläufen, Vorschaubilder werden aufgeräumt und nicht mehr gesichert. Wer nur Faxe senden darf, kann Dokumente des Posteingangs nicht mehr
+  abrufen. Beim Öffnen eines Eintrags rollt nur noch die Liste. Nur Tests und Vorschau, nicht auf der VM geprüft.
+- **Texterkennung in eigenem Dienst:** Ein langes Dokument hält Sofort-Faxe, Passwort-SMS und die Meldung über neue Faxe nicht mehr auf. Reste
+  abgebrochener Läufe werden nach einem Tag entfernt und nicht mehr gesichert.
+- Texterkennung rechnet mit einem Faden: Auf einem stark ausgelasteten Server wird sie deutlich schneller fertig und scheitert nicht mehr an der Zeitgrenze.
+
 ## 0.1.0-beta.60
 
 - **Zugänge der Postfächer in die Basis umgezogen** (Wunsch des Nutzers 21.12.2026): Server, Anmeldung und Zertifikat stehen unter Einrichtung →

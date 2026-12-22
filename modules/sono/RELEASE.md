@@ -1,5 +1,15 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.45
+
+- Schalter „ohne Akte“ entfällt; eine geöffnete Untersuchung wählt ihren Patienten für den Tab; am Tablet eine Spalte mit lesbarer Patientenkarte
+  oben; Etikett „Verzeichnis“, Hinweise mit Link zum Feld.
+- **Keine verlorenen Bilder bei voller Festplatte:** Kann der Server gerade nicht speichern oder fehlt ein Wandelprogramm, bleiben empfangene Bilder
+  liegen und werden von selbst erneut verarbeitet; die Einstellungen zeigen einen Hinweis. Nicht lesbare Dateien bleiben 30 Tage im Ordner „fehler“.
+  Reste abgebrochener Übernahmen verschwinden nach einem Tag. Filme werden mit niedriger Priorität gewandelt. Nicht am Gerät geprüft.
+- Bausteine und Abschnitte am Griff ordnen, auch mit dem Finger und mit „Rückgängig“; Link zur Einrichtung, wenn noch kein Sonogerät angelegt ist;
+  „Wieder öffnen“ mit dem Rückgängig-Symbol. Nur Tests und Chromium, nicht auf der VM.
+
 ## 0.1.0-beta.44
 
 - Filter-Chips sehen in allen Modulen gleich aus (Wahl des Nutzers 19.12.2026: gefüllt und rund, Auswahl dunkelgrün – wie in den Vorgangsspalten).

@@ -1,5 +1,12 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.49
+
+- Hinweise auf fehlende Sprechzeiten und falsche Uhrzeit führen direkt zur passenden Einstellung.
+- Eine Verbindung zur Homepage je Lauf statt je Aufruf. Plugin: Spamschutz zählt IPv6-Anschlüsse je /64-Netz und verpackte IPv4-Adressen richtig
+  (Plugin 0.11.1).
+- KI-Knopf mit eigenem Symbol. Nur Tests und Chromium.
+
 ## 0.1.0-beta.48
 
 - **Mitteilungen mit KI erstellen** (Wunsch des Nutzers 19.12.2026, Entwurf B; Basis ab 0.22.0-beta.403, **core_api 12**): Neben dem „+“ steht ein

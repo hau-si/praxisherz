@@ -1,5 +1,9 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.21
+
+- Bremsen zählen je IPv6-Netz (/64) und verpackte IPv4-Adressen als IPv4. Muss auf dem Webspace aktualisiert werden.
+
 ## 0.1.0-beta.20
 
 - Download-Seite: **Stand mit Datum und Uhrzeit in deutscher Zeit** (Meldung des Nutzers 17.12.2026: Ein Bau um 0:56 Uhr stand als „16.12.2026“ da, weil GitHub

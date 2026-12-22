@@ -2884,28 +2884,13 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   filtern();   // nach „Zurück“ steht der Suchtext noch im Feld
 });
 
-// ---- Menüwege in Hinweisen und Meldungen werden zu Links („Einrichtung → T2med“, „Einstellungen → Zeiterfassung“) -------------------
-// Praxisherz.wege(element, {ziel: '_top'}): macht bekannte Wege im Text anklickbar, auch in später eingefügten Meldungen. Nur, wenn die Person
-// den Bereich öffnen darf (er steht dann in der Seitenleiste bzw. die Knopfleiste hat „Einstellungen“); sonst bleibt der Text, wie er ist.
+// ---- Wege innerhalb eines Moduls („Einstellungen → Zeiterfassung“) werden zu Links -------------------------------------------------
+// Wege der Basis („Einrichtung → …“, „Praxis → …“) macht oben Praxisherz.verlinken aus der Tabelle Ziele::ALLE. Hier nur „Einstellungen → …“ des geöffneten
+// Moduls. Praxisherz.wege(element, {ziel: '_top'}) für einen eigenen Bereich (z. B. die eingebettete Kasse), auch für später eingefügte Meldungen.
 (function () {
   'use strict';
   window.Praxisherz = window.Praxisherz || {};
-  var BASIS = {
-    'Praxis': {'Öffnungszeiten': '/verwaltung/zeiten', 'Patienten': '/verwaltung/patienten', 'Benutzer und Gruppen': '/verwaltung/benutzer', 'Drucker': '/verwaltung/drucker'},
-    'Einrichtung': {'Praxisdaten': '/verwaltung/praxis', 'Arbeitsplätze': '/hilfe/arbeitsplatz', 'Server': '/verwaltung/server', 'T2med': '/verwaltung/t2med', 'Verbindungen': '/verwaltung/verbindungen',
-      'Dienste': '/verwaltung/sso', 'Sicherung': '/verwaltung/sicherung', 'Updates': '/verwaltung/updates', 'Module': '/verwaltung/module', 'Sicherheit': '/verwaltung/sicherheit'}
-  };
-  // Genauer: Unterpunkt des Wegs oder ein Wort im selben Satz → Reiter der Seite
-  var GENAU = {
-    '/verwaltung/verbindungen': [[/Übersetzung/i, '?v=uebersetzung'], [/Netzwerkspeicher|Netzwerkordner/i, '?v=ablage'], [/Monatsgrenze/i, '?v=grenzen'], [/Letterxpress/i, '?v=letterxpress'], [/SMS/, '?v=sms'], [/E-?Mail/i, '?v=mail'], [/KI\b/, '?v=ki']],
-    '/verwaltung/drucker': [[/Wofür welcher|zuordne|zugeordnet|Bondrucker|Etikett|Praxisdrucker/i, '?bereich=zuordnung'], [/[Vv]irtuelle/, '?bereich=virtuell']],
-    '/verwaltung/praxis': [[/Konto|IBAN/, '?bereich=konto'], [/Kleinunternehmer|Steuer/, '?bereich=steuer']],
-    '/verwaltung/zeiten': [[/Bereitschaftsdienst/, '?ansicht=dienst'], [/Vertretungspraxen/, '?ansicht=praxen'], [/→ Vertretung/, '?ansicht=vertretung'], [/Feiertag/, '?ansicht=feiertage'], [/→ Urlaube/, '?ansicht=urlaube']],
-    '/verwaltung/t2med': [[/Zugang je Modul/, '?reiter=zugang'], [/Drittanbieter/, '?reiter=drittanbieter']],
-    '/hilfe/arbeitsplatz': [[/Bereich/, '?ansicht=bereiche']],
-    '/verwaltung/sicherheit': [[/→ Karten/, '?bereich=karten'], [/Firewall/, '?bereich=firewall']]
-  };
-  // „Einstellungen → …“ innerhalb eines Moduls: Seite und Anker
+  // „Einstellungen → …“: Seite und Anker
   var MODUL = {
     '/kasse': ['/kasse/einstellungen', {'Letterxpress': 's-letterxpress', 'E-Mail-Versand': 's-mail', 'Zahlung & Druck': 's-ablauf', 'Zahlung & T2med': 's-ablauf', 'Drucker': 's-printing', 'Buchhaltung': 's-buchhaltung', 'Rechnungsversand': 's-versand', 'Rechnungseingang': 's-invoice_inbox', 'Praxis & Rechnungen': 's-practice'}],
     '/personal': ['/personal/einstellungen', {'Zeiterfassung': 'zeit', 'Zeitmodelle': 'zeitmodelle', 'Urlaub': 'urlaub', 'Dienstplan': 'dienstplan', 'Fortbildungen und Nachweise': 'arten', 'Checklisten': 'checklisten', 'Erinnerungen': 'erinnerungen', 'Tarif': 'tarif'}],
@@ -2914,24 +2899,15 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     '/sono': ['/sono/einstellungen', {'Geräte': 'geraete', 'Bilder': 'bilder', 'Befund-PDF': 'pdf'}],
     '/tasks': ['/tasks/listen', {'Zeitfenster': 'zeitfenster', 'Arbeitsplätze': 'arbeitsplaetze', 'Benachrichtigung': 'benachrichtigung'}]
   };
-  var NICHT = 'a, button, summary, textarea, select, script, style, svg, label, [contenteditable], [data-hochladen], .tour-blase';
+  var NICHT = 'a, button, summary, textarea, select, script, style, svg, label, [contenteditable], [data-hochladen], [data-ohne-wege], .tour-blase';
   function escape(t) { return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
   function auswahl(namen) { return namen.sort(function (a, b) { return b.length - a.length; }).map(escape).join('|'); }
   var modul = null, muster = null;
   function vorbereiten() {
-    if (muster) return;
+    if (muster !== null) return;
     Object.keys(MODUL).forEach(function (p) { if (location.pathname === p || location.pathname.indexOf(p + '/') === 0) modul = MODUL[p]; });
-    if (modul && !document.querySelector('main a[href="' + modul[0] + '"], main a[href^="' + modul[0] + '?"]')) modul = null;
-    var teile = ['(Praxis) → (' + auswahl(Object.keys(BASIS.Praxis)) + ')', '(Einrichtung) → (' + auswahl(Object.keys(BASIS.Einrichtung)) + ')'];
-    if (modul) teile.push('(Einstellungen) → (' + auswahl(Object.keys(modul[1])) + ')');
-    muster = new RegExp('(?:' + teile.join('|') + ')(?![\\wäöüß-])(?: → „?[A-ZÄÖÜ][\\wäöüÄÖÜß-]*(?: (?:und|je|welcher) [A-ZÄÖÜ][\\wäöüß]*)?\\??“?)?', 'g');
-  }
-  function adresse(gruppe, name, umfeld) {
-    if (gruppe === 'Einstellungen') return modul[0] + '#' + modul[1][name];
-    var ziel = BASIS[gruppe][name];
-    if (!document.querySelector('aside.side a[href="' + ziel + '"]')) return '';
-    (GENAU[ziel] || []).some(function (g) { if (!g[0].test(umfeld)) return false; ziel += g[1]; return true; });
-    return ziel;
+    if (modul && !document.querySelector('main a[href="' + modul[0] + '"], main a[href^="' + modul[0] + '?"]')) modul = null;   // ohne Recht kein Link
+    muster = modul ? new RegExp('Einstellungen → (' + auswahl(Object.keys(modul[1])) + ')(?![\\wäöüß-])', 'g') : false;
   }
   function umsetzen(knoten, ziel) {
     var text = knoten.nodeValue;
@@ -2941,10 +2917,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     muster.lastIndex = 0;
     var m, ab = 0, dok = knoten.ownerDocument, neu = dok.createDocumentFragment(), etwas = false;
     while ((m = muster.exec(text))) {
-      var gruppe = m[1] || m[3] || m[5], name = m[2] || m[4] || m[6];
-      var satzAb = Math.max(text.lastIndexOf('. ', m.index), 0), satzBis = text.indexOf('. ', m.index + m[0].length);
-      var href = adresse(gruppe, name, m[0].indexOf(' → ', gruppe.length + 3) > 0 ? m[0] : text.slice(satzAb, satzBis < 0 ? undefined : satzBis));
-      if (!href) continue;
+      var href = modul[0] + '#' + modul[1][m[1]];
       var a = dok.createElement('a');
       a.href = href; a.textContent = m[0]; a.className = 'weg-link';
       if (ziel) a.target = ziel;
@@ -2957,6 +2930,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   }
   function lauf(wurzel, ziel) {
     vorbereiten();
+    if (!muster) return;
     if (wurzel.nodeType === 3) { umsetzen(wurzel, ziel); return; }
     if (wurzel.nodeType !== 1 || wurzel.textContent.indexOf(' → ') < 0) return;
     var w = wurzel.ownerDocument.createTreeWalker(wurzel, 4), alle = [], n;

@@ -1,5 +1,19 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.183
+
+- Anliegen neu geordnet: Leiste mit Mein Telefon, Anrufe annehmen, Wartenden und einem Feld für Name oder Nummer; Reiter Neu, In Arbeit, Beim Arzt,
+  Später; Erledigt, Papierkorb und Spam als Ablage darunter; feste Knopfzeile am Anliegen; mehrere Anliegen einer Meldung einzeln abhaken. Bei
+  Rückruf- und Terminwünschen steht „Zurückrufen“ vorn, auch zusammen mit einem Rezept. Am Handy und in schmalen Fenstern entweder Liste oder
+  Anliegen. Einstellungen in neun Punkten mit Übersicht, was noch fehlt; je Punkt eine Liste, ein Klick öffnet den Eintrag; ein Telefon hat die
+  Reiter Telefon, Tasten, Technik; am Handy erreichen alle Personen ihre Einstellungen. Hinweise auf fehlende Einstellungen mit direktem Link. Eine
+  Nummer aus einem anderen Modul bleibt stehen, wenn erst ein Telefon gewählt wird. Zugang zu T2med ohne geöffnete Akte wird nur noch in der Basis
+  geschaltet. Seiten und Abfragen brauchen weniger Arbeit auf dem Server. Nicht mit echten Telefonen, T2med oder auf der VM geprüft.
+- Austausch mit Dokumente: Das Telefon meldet, wenn ein E-Mail-Anliegen trotz Einsortieren bleibt, weil schon jemand daran arbeitet, und wer
+  Anliegen lesen darf (nur Anmeldenamen). Nur Tests, nicht auf der VM geprüft.
+- Telefonanlage mit Vorrang bei Rechen- und Speichermangel; Spracherkennung und Ansagen treten zurück. Weniger Protokollzeilen. Nicht auf der VM
+  geprüft.
+
 ## 0.1.0-beta.182
 
 - **Kleinere Filterblasen** (Meldung des Nutzers 21.12.2026: die Blasen Rezepte, Überweisungen, Sonstiges und E-Mail nahmen je eine ganze Zeile ein): Die Reihe trug denselben Klassennamen wie das Raster der Rufgruppen (Spalten ab 280 px). Sie heißt jetzt `tf-blasen`; die Blasen sind schmaler und ohne Symbol, damit alle vier in eine Zeile der linken Spalte passen. Die gemerkte Auswahl im Browser bleibt. Nur in Chromium geprüft.

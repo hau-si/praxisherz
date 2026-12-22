@@ -65,7 +65,8 @@ QR_POSITIONS = ("right", "left", "below")
 KODIERUNGEN = ("cp858", "cp850", "cp437", "latin-1", "ascii")
 WOCHENTAGE = ("Mo.", "Di.", "Mi.", "Do.", "Fr.", "Sa.", "So.")
 FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-UMGEBUNG = {"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8", "HOME": "/nonexistent"}
+# OMP_THREAD_LIMIT: Tesseract mit einem Faden; mehrere bremsen sich auf einem ausgelasteten Server gegenseitig aus, bis die Frist abläuft.
+UMGEBUNG = {"OMP_THREAD_LIMIT": "1", "PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8", "HOME": "/nonexistent"}
 
 
 class TicketError(ValueError):
