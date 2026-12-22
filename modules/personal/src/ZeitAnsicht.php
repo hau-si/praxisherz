@@ -365,7 +365,7 @@ final class ZeitAnsicht {
                     : ($x['hindernisse'] ? '' : Ansicht::form('monat-abschliessen', ['ma' => $m['id'], 'monat' => $monat], 'inline', $ziel) . '<button class="secondary small" type="submit">Abschließen</button></form>')) . '</td></tr>';
         }
         $o .= '</table></div>';
-        if ($bereit > 1) $o .= Ansicht::form('monat-alle', ['monat' => $monat], 'pe-zeile', $ziel) . '<button class="button primary mit-icon" type="submit" data-frage="Alle ' . $bereit . ' abschließen?' . ($unbest > 0 ? ' ' . $unbest . ' davon noch nicht bestätigt.' : '') . '">' . Ansicht::ico('ok') . 'Alle ohne offene Punkte abschließen (' . $bereit . ')</button></form>';
+        if ($bereit > 1) $o .= Ansicht::form('monat-alle', ['monat' => $monat], 'pe-zeile', $ziel) . '<button class="button secondary mit-icon" type="submit" data-frage="Alle ' . $bereit . ' abschließen?' . ($unbest > 0 ? ' ' . $unbest . ' davon noch nicht bestätigt.' : '') . '">' . Ansicht::ico('ok') . 'Alle ohne offene Punkte abschließen (' . $bereit . ')</button></form>';
         return $o . '</section>';
     }
 

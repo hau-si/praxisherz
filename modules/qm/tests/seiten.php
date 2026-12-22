@@ -234,6 +234,8 @@ $daten = ['format' => 1, 'an' => true, 'stand' => '2026-12-03', 'fragen' => [['i
     'quartale' => [['q' => '2026-3', 'anzahl' => 50, 'schnitt' => 3.2, 'fragen' => ['gesamt' => $fr(50, 3.4), 'warten' => $fr(50, 3.1), 'team' => $fr(50, 3.6)]],
         ['q' => '2026-4', 'anzahl' => 40, 'schnitt' => 3.1, 'fragen' => ['gesamt' => $fr(40, 3.6), 'warten' => $fr(40, 2.6), 'team' => $fr(2, 1.0)]], ['q' => 'kaputt', 'anzahl' => 9]]];
 file_put_contents("$dir/austausch/befragung.json", json_encode($daten));
+$o2 = aufruf($dir, '/qm/befragung', 'erika', 'befragung');
+check(substr_count($o2, '<main') === 1 && str_contains($o2, 'class="zeitwahl"') && str_contains($o2, 'aria-current="true"'), 'Patientenbefragung: nur ein main, Zeitraum als gemeinsames Bauteil');
 $o = aufruf($dir, '/qm/befragung', 'erika', 'befragung');
 check(str_contains($o, '<b>40</b> Antworten') && str_contains($o, 'Zeitraum davor 3,3') && str_contains($o, 'Sie &lt;b&gt;insgesamt&lt;/b&gt;?') && !str_contains($o, 'BÖSE') && str_contains($o, 'kein Ziel')
     && str_contains($o, 'Q3 2026') && str_contains($o, 'Q4 2026') && !str_contains($o, 'kaputt') && str_contains($o, '2 Anmerkungen') && !str_contains($o, ' style="') && !str_contains($o, 'unter Ziel'), '90 Tage ohne Ziele: Zahlen, Quartale, Text maskiert');

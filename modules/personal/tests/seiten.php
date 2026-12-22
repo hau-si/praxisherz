@@ -235,6 +235,11 @@ db($dir)->prepare('UPDATE mitarbeiter SET berufsjahre_ab = ? WHERE id = 2')->exe
 db($dir)->exec('DELETE FROM werdegang');
 aufruf($dir, '/personal/team?id=2', 'erika', '', 'admin', $post(['aktion' => 'frist-neu', 'ma' => '2', 'titel' => 'Berufsschulzeugnis vorlegen', 'datum' => $tag('+5 days')]));
 $o = aufruf($dir, '/personal/team?ansicht=fristen', 'erika', '', 'admin');
+check(str_contains($o, '<h1>Fristen</h1>') && !str_contains($o, '>offen</span>'), 'Überschrift = geöffnete Ansicht; „fehlt“ steht nur einmal in der Zeile');
+$o2 = aufruf($dir, '/personal/urlaub?ansicht=antraege', 'erika', '', 'admin');
+check(str_contains($o2, '<h1>Anträge</h1>') && str_contains($o2, 'title="Abwesenheit eintragen"') && substr_count($o2, 'class="button primary mit-icon" type="submit"') <= 1, 'Anträge: Plus am Kopf der Liste, höchstens ein grünes „Genehmigen“');
+$o2 = aufruf($dir, '/personal/team?ansicht=lehrpraxis', 'erika', '', 'admin');
+check(str_contains($o2, '<h1>Lehrpraxis</h1>') && substr_count($o2, 'title="Person eintragen"') === 1, 'Lehrpraxis: Plus an „Anfragen und Personen“');
 check(str_contains($o, 'Berufsschulzeugnis vorlegen') && str_contains($o, 'Ende der Probezeit') && str_contains($o, 'Als erledigt abhaken') && str_contains($o, 'NäPA') && str_contains($o, 'class="zaehler"'), 'Fristenliste mit Zähler');
 check(str_contains($o, 'reiter=fortbildungen&amp;art=' . $naepa . '#eintragen" title="Eintragen"'), 'Fristenliste: offene Fortbildung verweist auf „Eintragen“');
 check(str_contains($o, 'reiter=gespraeche&amp;vorlage=wahl" title="Gespräch eintragen"') && str_contains($o, 'reiter=stamm#stammdaten" title="Stammdaten ändern"'), 'Fristenliste: Gespräch und Probezeit mit direktem Sprung');
@@ -603,7 +608,7 @@ file_put_contents("$dir/verbindungen/personal.json", json_encode(['nachrichten' 
     'zeiten' => ['format' => 1, 'ereignisse' => [['id' => 'f-1', 'art' => 'feiertag', 'titel' => 'Heilige Drei Könige', 'von' => '2027-01-06', 'bis' => '2027-01-06'],
         ['id' => 'e1', 'art' => 'urlaub', 'titel' => 'Praxisurlaub', 'von' => '2027-01-25', 'bis' => '2027-01-29', 'stunden' => []]]]]));
 $o = aufruf($dir, '/personal/urlaub', 'anna', 'eigenes');
-check(str_contains($o, '#CODE=200') && str_contains($o, '<h1>Urlaub</h1>') && str_contains($o, 'href="/personal/urlaub" aria-current="page"') && str_contains($o, 'Team: Dezember 2026') && str_contains($o, 'Urlaub oder FZA beantragen'), 'Urlaubsseite: ' . substr($o, 0, 200));
+check(str_contains($o, '#CODE=200') && str_contains($o, '<h1>Urlaubsplan</h1>') && str_contains($o, 'href="/personal/urlaub" aria-current="page"') && str_contains($o, 'Team: Dezember 2026') && str_contains($o, 'Urlaub oder FZA beantragen'), 'Urlaubsseite: ' . substr($o, 0, 200));
 check(str_contains($o, 'Anspruch 2026') && str_contains($o, '<strong>24</strong>') && !str_contains($o, 'Offene Anträge') && !str_contains($o, 'ansicht=antraege') && !str_contains($o, 'ansicht=konto') && !str_contains($o, ' style="'), 'MFA: eigenes Konto, keine Leitungsteile, kein Stundenkonto ohne Stichtag');
 check((int)db($dir)->query("SELECT COUNT(*) FROM praxistage WHERE art = 'zu'")->fetchColumn() === 5 && (int)db($dir)->query("SELECT COUNT(*) FROM praxistage WHERE art = 'feiertag'")->fetchColumn() === 1, 'Feiertage und Schließtage der Basis gemerkt');
 $o = aufruf($dir, '/personal/urlaub?monat=2027-01', 'anna', 'eigenes');

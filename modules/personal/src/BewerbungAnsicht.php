@@ -34,15 +34,14 @@ final class BewerbungAnsicht {
         $stellen = Bewerbungen::stellen($archiv);
         $o = '<section class="card"><div class="pe-plan-kopf"><h2>' . ($archiv ? 'Stellen im Archiv' : 'Stellen und Bewerbungen') . '</h2><span class="pe-fuell"></span>'
             . ($archiv ? '<a class="button secondary" href="' . self::h(self::u()) . '">Zurück</a>' : '<a class="button secondary" href="' . self::h(self::u(['archiv' => 1])) . '">Archiv</a>'
-                . '<a class="button secondary mit-icon" href="' . self::h(self::u(['bneu' => 1] + ($filter ? ['stelle' => $filter] : []))) . '">' . Ansicht::ico('plus') . 'Bewerbung eintragen</a>'
-                . '<a class="button primary mit-icon" href="' . self::h(self::u(['st' => 'neu'])) . '">' . Ansicht::ico('plus') . 'Stelle ausschreiben</a>') . '</div>';
+                . '<a class="ib haupt" href="' . self::h(self::u(['st' => 'neu'])) . '" title="Stelle ausschreiben" aria-label="Stelle ausschreiben">' . Ansicht::ico('plus') . '</a>') . '</div>';
         $o .= '<div class="pe-stellen">';
         foreach ($stellen as $s) {
             $an = $filter === $s['id'];
             $o .= '<div class="pe-stelle' . ($an ? ' an' : '') . '"><a class="pe-stelle-name" href="' . self::h(self::u($an ? [] : ['stelle' => $s['id']])) . '"' . ($an ? ' aria-current="true"' : '') . '><strong>' . self::h($s['titel']) . '</strong></a>'
                 . '<small>' . self::h(Bewerbungen::UMFANG[$s['umfang']] . ($s['online'] && $s['online_seit'] ? ' · online seit ' . self::tag((int)$s['online_seit']) : '')) . '</small><span class="pe-stelle-marken">'
                 . ($s['online'] ? '<span class="tag ok">auf der Homepage</span>' : '<span class="tag warn">nicht veröffentlicht</span>')
-                . '<span class="tag">' . $s['laufend'] . ($s['laufend'] === 1 ? ' Bewerbung' : ' Bewerbungen') . '</span></span>'
+                . '<small>' . $s['laufend'] . ($s['laufend'] === 1 ? ' Bewerbung' : ' Bewerbungen') . '</small></span>'
                 . '<a class="ib" href="' . self::h(self::u(['st' => $s['id']])) . '" title="Stelle bearbeiten" aria-label="Stelle „' . self::h($s['titel']) . '“ bearbeiten">' . Ansicht::ico('bearbeiten') . '</a></div>';
         }
         if (!$archiv) {
@@ -55,8 +54,9 @@ final class BewerbungAnsicht {
         if ($archiv) return $o . '</section>';
 
         $liste = Bewerbungen::liste($filter, $fertig);
-        $o .= '<nav class="vg-reiter" aria-label="Bewerbungen"><a class="vg-tab' . ($fertig ? '' : ' on') . '" href="' . self::h(self::u($filter ? ['stelle' => $filter] : [])) . '">Laufend</a>'
-            . '<a class="vg-tab' . ($fertig ? ' on' : '') . '" href="' . self::h(self::u(['fertig' => 1] + ($filter ? ['stelle' => $filter] : []))) . '">Abgeschlossen</a></nav>';
+        $o .= '<div class="pe-plan-kopf"><nav class="vg-reiter" aria-label="Bewerbungen"><a class="vg-tab' . ($fertig ? '' : ' on') . '" href="' . self::h(self::u($filter ? ['stelle' => $filter] : [])) . '">Laufend</a>'
+            . '<a class="vg-tab' . ($fertig ? ' on' : '') . '" href="' . self::h(self::u(['fertig' => 1] + ($filter ? ['stelle' => $filter] : []))) . '">Abgeschlossen</a></nav><span class="pe-fuell"></span>'
+            . '<a class="ib" href="' . self::h(self::u(['bneu' => 1] + ($filter ? ['stelle' => $filter] : []))) . '" title="Bewerbung eintragen" aria-label="Bewerbung eintragen">' . Ansicht::ico('plus') . '</a></div>';
         if (!$liste) return $o . '<p class="muted leerstand">' . ($fertig ? 'Keine abgeschlossenen Bewerbungen.' : 'Noch keine Bewerbungen' . ($filter ? ' zu dieser Stelle' : '') . '.') . '</p>' . self::mailEinstellungen() . '</section>';
         $o .= '<div class="pe-breit"><table class="pe-tabelle pe-bwtab"><thead><tr><th>Name</th><th>Stelle</th><th>Eingang</th><th>Fortschritt</th><th>Nächster Schritt</th><th></th></tr></thead><tbody>';
         foreach ($liste as $b) {

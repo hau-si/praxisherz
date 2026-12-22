@@ -76,7 +76,7 @@ li.qm-d:hover { background: #eef4f1; }
 li.qm-d.gewaehlt { background: #e5f3ed; }
 .qm-griff { color: #b9c7c3; cursor: grab; display: inline-flex; }
 li.qm-d:hover .qm-griff { color: #5c6e69; }
-li.qm-d a.qm-titel { display: flex; align-items: flex-start; gap: 7px; flex: 1 1 45%; min-width: 0; color: #203c43; text-decoration: none; font-weight: 500; }
+li.qm-d a.qm-titel { display: flex; align-items: flex-start; gap: 7px; flex: 1 1 auto; min-width: 0; max-width: calc(100% - 24px); color: #203c43; text-decoration: none; font-weight: 500; }
 li.qm-d a.qm-titel svg { margin-top: 3px; color: #8a9b96; }
 li.qm-d a.qm-titel span { overflow-wrap: anywhere; }
 li.qm-d a.qm-titel:hover span { color: #12695d; text-decoration: underline; }
@@ -207,6 +207,7 @@ form.qm-bf-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)
 form.qm-bf-form h3, form.qm-bf-form .breit { grid-column: 1 / -1; margin: 0; }
 
 @media (max-width: 1180px) {
+  .qm-baumseite { grid-template-columns: 340px minmax(0, 1fr); }
   .qm-drei { grid-template-columns: 220px minmax(0, 1fr); }
   .qm-drei .qm-vorschau { grid-column: 1 / -1; position: static; max-height: none; }
   .qm-drei .qm-hinweis { display: none; }

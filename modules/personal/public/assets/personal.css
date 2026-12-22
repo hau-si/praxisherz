@@ -43,8 +43,10 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }   /* docs/
 .pe-zurueck { display: none; }
 
 /* Kennzahlen */
+.pe > .pe-werte { margin: 0 0 14px; }
+.pe > .pe-werte > .pe-wert { background: #ffffff; border: 1px solid var(--line); }   /* direkt auf dem Seitengrund: selbst die Karte */
 .pe-werte { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: 8px 0 4px; }
-.pe-wert { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pe-wert { border-radius: 12px; background: #f3faf7; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .pe-wert small { color: #5c6e69; font-size: 13px; }
 .pe-wert strong { font-size: 20px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .pe-wert em { font-style: normal; color: #5c6e69; font-size: 13px; }
@@ -60,8 +62,7 @@ ul.pe-fristen, ul.pe-doks { list-style: none; margin: 0; padding: 0; }
 ul.pe-fristen li, ul.pe-doks li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #eef4f1; }
 ul.pe-fristen li:last-child, ul.pe-doks li:last-child { border-bottom: 0; }
 .pe-wann { flex: none; width: 120px; font-size: 13px; font-weight: 700; color: #5c6e69; }
-li.err .pe-wann { color: #993d2b; }
-li.warn .pe-wann { color: #886100; }
+.pe-wann:empty { display: none; }   /* Farbe trägt nur die Marke, nicht noch einmal das Datum */
 .pe-was { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .pe-was small { display: block; color: #5c6e69; font-size: 13px; }
 .pe-frist form.inline, .pe-doks form.inline { margin: 0; flex: none; }
@@ -90,7 +91,7 @@ details.pe-gespraech { margin: 8px 0; }
 .pe-ablage svg { vertical-align: -4px; }
 .pe-ablage-stand { margin: 10px 0 0; font-size: 14px; }
 .pe-ablage-stand.fehler { color: #993d2b; }
-.pe-nw-neu { border: 1px solid #b9c7c3; border-radius: 12px; padding: 4px 16px 12px; margin: 14px 0; background: #f1f5f4; }
+.pe-nw-neu { border-radius: 12px; padding: 4px 16px 12px; margin: 14px 0; background: #f1f5f4; }
 .pe-nw-neu h3 { margin-top: 10px; }
 .pe-stunden .tag { margin-left: 4px; }
 .pe-doksuche input[type="search"] { max-width: 320px; }
@@ -163,7 +164,7 @@ td .pe-knoepfe form.inline { margin: 0; }
 .pe .ib.klein svg { width: 14px; height: 14px; }
 tr.pe-neuewoche td { border-top: 2px solid var(--line); }
 tr.pe-summenzeile td { border-top: 2px solid var(--line); font-weight: 700; }
-.pe-kasten { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 0 0 16px; background: #f3faf7; }
+.pe-kasten { border-radius: 12px; padding: 14px 16px; margin: 0 0 16px; background: #f3faf7; }
 .pe-kasten h3 { margin-top: 0; }
 .pe-protokoll { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
 .pe-protokoll small { display: block; color: #5c6e69; font-size: 13px; }
@@ -226,11 +227,9 @@ table.pe-plan { border-collapse: collapse; width: 100%; }
 .pe-tage .heute { box-shadow: inset 0 0 0 2px var(--teal); font-weight: 800; }
 .pe-tage .eng::after { content: ""; position: absolute; right: 2px; top: 2px; width: 6px; height: 6px; border-radius: 999px; background: var(--error); }
 .pe-tage .halb { opacity: .75; }
-.pe-antrag { border: 1px solid var(--line); border-left: 6px solid #ecd28a; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
-.pe-antrag.knapp { border-left-color: var(--error); }
-.pe-antrag.gewaehlt { box-shadow: 0 0 0 2px #c2410c; }
+.pe-antrag { border-top: 1px solid #eef4f1; border-radius: 10px; padding: 12px; }
+.pe-antrag.gewaehlt { background: #e5f3ed; }
 .pe-ueb { margin-top: 18px; scroll-margin-top: 12px; }
-.pe-umschalt { display: flex; gap: 6px; }
 .pe-plan td.pe-dieser, .pe-tage .pe-dieser, .pe-legende i.pe-dieser { box-shadow: inset 0 0 0 3px #c2410c; }
 .pe-tage .pe-dieser { font-weight: 800; }
 .pe-plan tr.markzeile th.n { background: #fff3ed; box-shadow: inset 4px 0 0 #c2410c; }
@@ -284,7 +283,7 @@ table.pe-dp.tage-7 { min-width: 735px; }
 .pe-dp th.n { width: 104px; border-radius: 0; overflow-wrap: anywhere; font-size: 14px; position: sticky; left: 0; background: #ffffff; z-index: 1; }
 .pe-dp td { min-width: 84px; position: relative; background: #f1f5f4; }
 .pe-dp .zahlen { background: none; }
-.pe-dp th.heute { box-shadow: inset 0 -3px 0 var(--teal); }
+.pe-dp th.heute { color: #12695d; }
 .pe-dp td.heute { background: #e3ebe8; }
 .pe-dp tr.ich th.n { color: var(--teal); }
 .pe-dp .std { display: block; white-space: nowrap; font-size: 12px; font-weight: 400; color: #5c6e69; }
@@ -317,6 +316,7 @@ th .pe-dienst { display: inline-block; margin: 0; }
 .pe-dp-plus::after { content: ''; position: absolute; inset: 0; border-radius: 8px; }
 .pe-dp-plus:hover { color: var(--teal); background: #e5f3ed; }
 .pe-dp-tag { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: #ffffff; min-width: 0; }
+.pe-dp-tag:not(.wahl) { border-color: transparent; background: none; }   /* „So geht es“ ist nur Hilfe: kein Rahmen im Rahmen */
 .pe-dp-tagkopf { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .pe-dp-tag h3 { margin: 4px 0 0; }
 .pe-dp-tag .pe-dp-zu { display: inline-block; margin: 0 0 8px; }
@@ -368,7 +368,7 @@ main .pe-dp-links table.pe-dp { display: table; max-width: none; overflow: visib
 }
 /* Kopf: „Woche füllen“ als Aufklappfeld; leere Woche als Frage in der Mitte */
 .pe-dp-fuellen { position: relative; }
-.pe-dp-fuellen > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; min-height: 42px; box-sizing: border-box; padding: 0 16px; border: 0; border-radius: 10px; background: #eef4f1; color: #315f53; font-weight: 700; font-size: 14px; }
+.pe-dp-fuellen > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; min-height: 42px; box-sizing: border-box; padding: 0 16px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; color: #16503f; font-weight: 700; font-size: 14px; }
 .pe-dp-fuellen > summary:hover, .pe-dp-fuellen[open] > summary { background: #e5f3ed; }
 .pe-dp-fuellen > summary::-webkit-details-marker { display: none; }
 .pe-dp-fuellfeld { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; width: min(560px, 86vw); box-sizing: border-box; padding: 12px 16px; background: #ffffff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(29, 43, 39, .2); }
@@ -531,7 +531,7 @@ details.pe-schicht.neu { border-style: dashed; margin-top: 12px; }
 fieldset.pe-urlaub-block { margin: 0; }
 fieldset.pe-urlaub-block legend { font-size: 14px; font-weight: 600; padding: 0 6px; }
 .pe-urlaub-zwei { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 24px; align-items: start; }
-.pe-zettel-kasten { background: #fbfcfb; border: 1px solid #dce5e2; border-radius: 12px; padding: 12px 16px; }
+.pe-zettel-kasten { background: #f3faf7; border-radius: 12px; padding: 12px 16px; }
 .pe-zettel-kasten h4 { margin: 0 0 6px; font-size: 14px; }
 table.pe-zettel { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.pe-zettel td { padding: 5px 0; border-bottom: 1px solid #eef4f1; }
@@ -551,7 +551,7 @@ table.pe-tarif-liste th, table.pe-tarif-liste td { padding: 6px 8px; text-align:
 table.pe-tarif-liste tr.pe-gewaehlt td { background: #e5f3ed; }
 table.pe-tarif td small { display: block; font-size: 12px; color: #5c6e69; }
 table.pe-tarif th small { display: block; font-size: 12px; font-weight: 400; color: #5c6e69; }
-.pe-import { border: 1px solid #bfe0d2; border-radius: 10px; padding: 12px 14px; margin: 0 0 12px; }
+.pe-import { background: #f3faf7; border-radius: 10px; padding: 12px 14px; margin: 0 0 12px; }
 .pe-import h4 { margin: 0 0 8px; }
 .pe-import-auf { margin: 0 0 16px; }
 /* Hinweis „Resturlaub verfällt“ */
@@ -598,7 +598,7 @@ table.pe-zeiten-c td:last-child { min-width: 220px; }
 table.pe-zeiten-c .tag { white-space: nowrap; }
 
 /* Monatsabschluss, Entscheidung „nicht werten“, Auffälligkeiten, Schutzzeit */
-.pe-abschluss { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid #cad8d2; border-radius: 8px; background: #f3faf7; font-size: 14px; }
+.pe-abschluss { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: #f3faf7; font-size: 14px; }
 .pe-abschluss form { margin: 0; }
 .pe-nicht { margin: 8px 0 0; }
 .pe-nicht input[type=text] { flex: 1 1 220px; min-width: 0; }
@@ -638,6 +638,8 @@ table.pe-zeiten-c .tag { white-space: nowrap; }
 /* Lehrpraxis (Team → Lehrpraxis): Jahreskalender links, Anfragen und Personen rechts */
 .pe-lehrkopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; }
 .pe-lehrkopf .actions { margin: 0; }
+.pe-lehrmehr { padding-top: 6px; padding-bottom: 6px; }
+.pe-lehrmehr > details.fold:first-child { border-top: 0; }
 .pe-lehr { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; margin-bottom: 20px; }
 .pe-lehr > .card { margin: 0; }
 .pe-lehrjahr { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -649,7 +651,7 @@ table.pe-zeiten-c .tag { white-space: nowrap; }
 .pe-lehrpersonen, .pe-lehrzeiten { list-style: none; margin: 0 0 12px; padding: 0; }
 .pe-lehrpersonen li { border-left: 4px solid var(--teal); border-bottom: 1px solid #e3ebe8; }
 .pe-lehrpersonen li.lf { border-left-color: #2d6aa8; } .pe-lehrpersonen li.lp { border-left-color: #1d2b27; } .pe-lehrpersonen li.la { border-left-color: #ecd28a; }
-.pe-lehrpersonen li.aktiv { background: #f1f5f4; }
+.pe-lehrpersonen li.aktiv { background: #e5f3ed; }
 .pe-lehrpersonen a { display: block; padding: 8px 10px; color: inherit; text-decoration: none; }
 .pe-lehrpersonen small { display: block; color: var(--muted); font-size: 12px; }
 .pe-lehrtitel { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -677,12 +679,12 @@ table.pe-zeiten-c .tag { white-space: nowrap; }
 
 /* Stellen und Bewerbungen (Team → Bewerbungen) */
 .pe-stellen { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin: 0 0 20px; }
-.pe-stelle { border: 1px solid #dce5e2; border-radius: 10px; background: #ffffff; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
-.pe-stelle.an { border-color: #1f6f5c; background: #f3faf7; }
+.pe-stelle { border-radius: 10px; background: #f3faf7; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.pe-stelle.an { background: #d5ebe4; }
 .pe-stelle-name { color: #1d2b27; text-decoration: none; display: flex; flex-direction: column; gap: 2px; }
 .pe-stelle-name small { color: #5c6e69; }
 .pe-stelle-marken { display: flex; gap: 6px; flex-wrap: wrap; }
-.pe-stelle-vorlage { border-style: dashed; background: #fbfcfb; color: #5c6e69; font-size: 14px; }
+.pe-stelle-vorlage { background: none; color: #5c6e69; font-size: 14px; }
 .pe-tabelle { width: 100%; border-collapse: collapse; }
 .pe-tabelle th, .pe-tabelle td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e3ebe8; vertical-align: middle; }
 .pe-tabelle th { font-size: 13px; color: #5c6e69; font-weight: 600; }
@@ -741,3 +743,11 @@ a.pe-kachel:hover { border-color: var(--teal); }
   .pe-mehrwahl:not(:has(input:checked)) + .pe-breit .pe-mehrsp { display: none; }
 }
 h3.pe-fristteil { margin: 16px 0 6px; font-size: 15px; }
+/* „Drucken“ und „Abschließen“ in einer Zeile */
+#monatsabschluss td.pe-rechts { white-space: nowrap; }
+#monatsabschluss td.pe-rechts > .ib, #monatsabschluss td.pe-rechts button { margin: 0; vertical-align: middle; }
+/* Handy: Plus und Pfeile bleiben neben der Überschrift */
+@media (max-width: 760px) {
+  .pe-plan-kopf h2 { flex: 1 1 0; min-width: 130px; }
+  .pe-lehr .pe-monatkopf > strong { flex: 1 1 0; min-width: 150px; }
+}

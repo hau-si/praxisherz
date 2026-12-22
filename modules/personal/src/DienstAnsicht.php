@@ -173,7 +173,7 @@ final class DienstAnsicht {
         $heute = Zeiten::heute();
         $ich = Personal::zumLogin(Ansicht::$login, $heute);
         $leitung = self::darf();
-        $o = '<div class="pe">' . Ansicht::kopfzeile('/dienstplan') . '<div data-dp="' . Zeiten::heute() . '">' . self::rueckMeldung($get, $meldung);
+        $o = '<div class="pe">' . Ansicht::kopfzeile('/dienstplan', ($get['ansicht'] ?? '') === 'tausch' && ($ich || $leitung) ? 'Tausch' : '') . '<div data-dp="' . Zeiten::heute() . '">' . self::rueckMeldung($get, $meldung);
         if (!$ich && !$leitung) {
             pe_modul();
             return $o . '<section class="card">' . \PraxisherzModul::leer('person', 'Mit Ihrem Konto ist noch keine Personalakte verknüpft. Die Praxisleitung trägt das in der Akte unter „Konto in Praxisherz“ ein.') . '</section></div></div>';

@@ -148,7 +148,7 @@ final class Ansicht {
 
     /** Eine Zeile der Fristenliste. $mitName: Name der Person als Link in die Akte. */
     public static function fristZeile(array $f, bool $mitName, string $zurueck = ''): string {
-        $wann = $f['art'] === 'fehlt' ? 'offen' : Personal::d($f['datum']);
+        $wann = $f['art'] === 'fehlt' ? '' : Personal::d($f['datum']);   // „fehlt“ steht als Marke in der Zeile
         $klein = array_filter([$mitName ? '<a href="' . pe_h(self::u('/team', ['id' => $f['mitarbeiter'], 'reiter' => $f['reiter']])) . '">' . pe_h($f['name']) . '</a>' : '', pe_h($f['klein'])], fn($t) => $t !== '');
         $o = '<li class="pe-frist ' . pe_h($f['stufe']) . '"><span class="pe-wann">' . pe_h($wann) . '</span><span class="pe-was">' . pe_h($f['titel']) . ($klein ? '<small>' . implode(' · ', $klein) . '</small>' : '') . '</span>'
             . self::tag($f['art'] === 'fehlt' ? 'fehlt' : Fristen::wann($f['tage']), $f['stufe']);
@@ -354,11 +354,15 @@ final class Ansicht {
 
     // ---- Team ------------------------------------------------------------------------------------------------------------
 
+    /** Reiter der Seite Team = große Überschrift der geöffneten Ansicht */
+    private const TEAM = ['' => 'Akten', 'fristen' => 'Fristen', 'zeiten' => 'Zeiten', 'fortbildungen' => 'Fortbildungen', 'gehalt' => 'Gehalt und Kosten', 'lehrpraxis' => 'Lehrpraxis', 'bewerbungen' => 'Bewerbungen'];
+
     /** Unterzeile der Seite Team: Akten | Fristen | Gehalt und Kosten. */
     private static function teamReiter(string $ansicht, int $dringend): string {
         $o = '<nav class="unter-reiter" aria-label="Ansichten">';
-        foreach (['' => ['Akten', true], 'fristen' => ['Fristen', true], 'zeiten' => ['Zeiten', self::$r['zeiten']], 'fortbildungen' => ['Fortbildungen', self::$r['fortbildungen']], 'gehalt' => ['Gehalt und Kosten', self::$r['gehalt']], 'lehrpraxis' => ['Lehrpraxis', self::$r['akte']], 'bewerbungen' => ['Bewerbungen', self::$r['bewerbungen']]] as $k => [$text, $darf]) {
+        foreach (['' => true, 'fristen' => true, 'zeiten' => self::$r['zeiten'], 'fortbildungen' => self::$r['fortbildungen'], 'gehalt' => self::$r['gehalt'], 'lehrpraxis' => self::$r['akte'], 'bewerbungen' => self::$r['bewerbungen']] as $k => $darf) {
             if (!$darf) continue;
+            $text = self::TEAM[$k];
             $o .= '<a href="' . pe_h(self::u('/team', ['ansicht' => $k])) . '"' . ($k === $ansicht ? ' class="on" aria-current="page"' : '') . '>' . $text . ($k === 'fristen' && $dringend > 0 ? ' <span class="zaehler">' . $dringend . '</span>' : '') . ($k === 'zeiten' && ($offen = count(Zeiten::antraegeOffen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
                 . ($k === 'fortbildungen' && ($offen = count(Nachweise::meldungen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
                 . ($k === 'lehrpraxis' && ($offen = Lehrpraxis::anfragen()) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
@@ -374,7 +378,7 @@ final class Ansicht {
         // Nur das Recht „Bewerbungen“: gleich dorthin (Akten und Fristen sieht diese Person nicht).
         if ($ansicht === '' && self::$r['bewerbungen'] && !self::$r['akte'] && !self::$r['gehalt'] && !self::$r['gespraeche'] && !self::$r['fortbildungen'] && !self::$r['zeiten']) $ansicht = 'bewerbungen';
         $fristen = Fristen::alle(self::fristRechte(), self::heute());
-        $o = '<div class="pe">' . self::kopfzeile('/team') . self::teamReiter($ansicht, self::dringend($fristen)) . $meldung;
+        $o = '<div class="pe">' . self::kopfzeile('/team', self::TEAM[$ansicht]) . self::teamReiter($ansicht, self::dringend($fristen)) . $meldung;
         if ($ansicht === 'fristen') return $o . self::fristenSeite($fristen) . '</div>';
         if ($ansicht === 'fortbildungen') return $o . self::fortbildungenSeite($get) . '</div>';
         if ($ansicht === 'gehalt') return $o . self::gehaltSeite($get) . '</div>';
@@ -568,7 +572,7 @@ final class Ansicht {
                 $o .= '</ul>';
             }
             $o .= '<p class="pe-knoepfe">' . self::form('checkliste-anlegen', ['ma' => $m['id'], 'liste' => $liste], 'inline', $hier)
-                . '<button class="' . ($st['gesamt'] === 0 ? 'primary' : 'secondary') . ' mit-icon">' . self::ico('plus') . ($st['gesamt'] === 0 ? ($liste === 'einarbeitung' ? 'Einarbeitungsplan anlegen' : 'Austritts-Checkliste anlegen') : 'Fehlende Punkte nachtragen') . '</button></form>'
+                . '<button class="secondary mit-icon">' . self::ico('plus') . ($st['gesamt'] === 0 ? ($liste === 'einarbeitung' ? 'Einarbeitungsplan anlegen' : 'Austritts-Checkliste anlegen') : 'Fehlende Punkte nachtragen') . '</button></form>'
                 . '<small class="muted">Stichtag ' . ($tag !== '' ? Personal::d($tag) : 'fehlt') . ' (' . ($liste === 'austritt' ? 'Austritt' : 'Eintritt') . ') · Punkte unter Einstellungen → Checklisten</small></p></details>';
         }
         if ($o === '') return '';

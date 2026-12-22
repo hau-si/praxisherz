@@ -33,11 +33,11 @@ final class LehrAnsicht {
         $nAkt = count($archiv ? Lehrpraxis::liste(false) : $liste);
         $nArch = count($archiv ? Lehrpraxis::liste(true) : Lehrpraxis::liste(true));
 
+        $plus = '<a class="ib haupt" href="' . self::h(self::u($q0 + ['neu' => 1]) . '#lp-person') . '" title="Person eintragen" aria-label="Person eintragen">' . Ansicht::ico('plus') . '</a>';
         $o = '<div class="pe-lehrkopf"><nav class="vg-reiter" aria-label="Bereich"><a class="vg-tab' . ($archiv ? '' : ' on') . '" href="' . self::h(self::u($q0)) . '">Aktuell <span class="n">' . $nAkt . '</span></a>'
             . '<a class="vg-tab' . ($archiv ? ' on' : '') . '" href="' . self::h(self::u(['archiv' => 1])) . '">Archiv <span class="n">' . $nArch . '</span></a></nav>'
             . '<p class="actions">' . (Lehrpraxis::fragebogenDa() ? '<a class="button secondary" href="/fragebogen/" title="Im Modul Fragebogen den Bogen „Anmeldung Lehrpraxis“ einschalten und an die Bewerberin oder den Bewerber schicken. Die Antwort erscheint hier als Anfrage.">Fragebogen schicken</a> ' : '')
-            . '<a class="button secondary" href="' . self::h(self::u($q0 + ['sperre' => 1]) . '#lp-sperren') . '">Zeitraum sperren</a> '
-            . '<a class="button primary mit-icon" href="' . self::h(self::u($q0 + ['neu' => 1]) . '#lp-person') . '">' . Ansicht::ico('plus') . ' Eintragen</a></p></div>';
+            . '<a class="button secondary" href="' . self::h(self::u($q0 + ['sperre' => 1]) . '#lp-sperren') . '">Zeitraum sperren</a>' . ($archiv ? ' ' . $plus : '') . '</p></div>';
         if ($neuDa > 0) $o .= '<p class="notice" role="status">' . ($neuDa === 1 ? 'Eine neue Anmeldung' : $neuDa . ' neue Anmeldungen') . ' aus dem Fragebogen übernommen. Bitte prüfen und bestätigen.</p>';
         if ($archiv) return $o . self::archiv($liste, $q) . ($p ? self::person($p, ['archiv' => 1]) : '');
 
@@ -48,8 +48,8 @@ final class LehrAnsicht {
             . self::kalender($ab, $q0)
             . '<p class="pe-legende"><span><i class="zu"></i>Praxis geschlossen</span><span><i class="ft"></i>Feiertag</span><span><i class="lb"></i>Blockpraktikum</span><span><i class="lf"></i>Famulatur</span><span><i class="lp"></i>PJ</span>'
             . '<span><i class="la"></i>Anfrage</span><span><i class="ls"></i>gesperrt</span></p></section>';
-        $o .= '<aside class="card pe-lehrliste"><h2>Anfragen und Personen</h2>';
-        if (!$liste) $o .= '<p class="muted leerstand">Noch niemand eingetragen. Mit „Eintragen“ legen Sie die erste Person an.</p>';
+        $o .= '<aside class="card pe-lehrliste"><div class="pe-plan-kopf"><h2>Anfragen und Personen</h2><span class="pe-fuell"></span>' . $plus . '</div>';
+        if (!$liste) $o .= '<p class="muted leerstand">Noch niemand eingetragen. Mit dem Plus legen Sie die erste Person an.</p>';
         else {
             $o .= '<ul class="pe-lehrpersonen">';
             foreach ($liste as $x) {
@@ -63,7 +63,7 @@ final class LehrAnsicht {
         $o .= '</aside></div>';
         if ($neu) $o .= self::personFormular(null, $q0);
         elseif ($p) $o .= self::person($p, $q0, (int)($get['zusage'] ?? 0) === $p['id'], (int)($get['zeit'] ?? 0), ($get['aendern'] ?? '') === '1');
-        return $o . self::sperren($q0, ($get['sperre'] ?? '') === '1') . self::einstellungen($q0);
+        return $o . '<section class="card pe-lehrmehr">' . self::sperren($q0, ($get['sperre'] ?? '') === '1') . self::einstellungen($q0) . '</section>';
     }
 
     private static function kalender(string $ab, array $q0): string {
