@@ -218,7 +218,8 @@ class Dienstplan(unittest.TestCase):
         """In der Woche nur Schicht und Arbeitsplatz; Uhrzeit nur ohne feste Schicht, sonst im title. Am Ende des Plans keine leere Fläche."""
         pg = self.woche(self.seite())
         karten = pg.locator('td[data-ma] a[data-dienst]').evaluate_all(
-            'l => l.map(e => ({b: e.querySelector("b").textContent, rest: [...e.children].slice(1).map(x => x.textContent).join(" "), title: e.title, bild: e.querySelectorAll("svg").length}))')
+            'l => l.map(e => ({b: e.querySelector("b").textContent, rest: [...e.children].slice(1).map(x => x.textContent).join(" "), '
+                'title: e.title, bild: e.querySelectorAll("svg").length}))')
         self.assertTrue(karten)
         uhr = re.compile(r'\d{1,2}:\d\d–\d{1,2}:\d\d')
         for k in karten:
