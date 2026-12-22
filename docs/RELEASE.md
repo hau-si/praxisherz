@@ -1,5 +1,21 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.437
+
+- Unter Einrichtung → T2med → Zugang je Modul gibt es je Modul drei unabhängige Haken: GDT, FHIR mit Aufruf und Device Flow (nur mit Datum der
+  Freigabe). Alle Kombinationen gehen; ein Satz je Modul sagt, was gilt, gelb, wenn ein Modul keinen Klick aus T2med bekommt. Die bisherige Wahl
+  „GDT“ bleibt „nur GDT“. Für Module gibt es einen gemeinsamen Rückweg in die Akte (core_api 17): Aufruf aus T2med, sonst Device Flow, sonst GDT.
+  Bei ungeklärtem Ausgang wird nie von selbst auf anderem Weg wiederholt. Passt der Patient in T2med nicht (nicht gefunden, nicht eindeutig, andere
+  Nummer oder anderes Geburtsdatum), wird nichts abgelegt, auch nicht per GDT; nur die Antwort auf einen GDT-Auftrag von T2med selbst geht zurück.
+  Lehnt T2med nur einen Teil ab, sucht nur dieser einen anderen Weg, und die Meldung nennt, was fehlt. GDT-Dateien ohne Auftrag gehen aus den
+  Modulen nur an einen bekannten PC.
+- Letzte Anrufer je PC abschaltbar (Einrichtung → Arbeitsplätze → PCs). ‚Akte öffnen‘ aus dem Fenster des Agenten. Zeigt eine Seite nach dem
+  Knopfdruck den nächsten Vorgang, beginnt sie bei dessen Meldung. Suche findet ‚Rückfragen an Ärzte‘ und ‚Anliegen selbst aufschreiben‘.
+- Agent 2.20.0: Fenster am Herz-Symbol mit Wählfeld und letzten Anrufern; der Zustand steht nur noch da, wenn etwas zu tun ist (Windows, Linux,
+  macOS). Windows nur in Wine, Mac nur auf Syntax geprüft.
+- Die E-Mail bei einer fehlgeschlagenen Sicherung geht jetzt von der Adresse aus, die unter Verbindungen für Systemmails gewählt ist.
+- Nach dem Update einmal sudo bash installer/install.sh ausführen (neuer Austauschordner und geänderte Dienste).
+
 ## 0.22.0-beta.436
 
 - KI-Aufträge gehen nicht mehr verloren, wenn der KI-Rechner aus ist oder ein KI-Dienst ausfällt. Sie warten bis zu drei Tage und werden der Reihe

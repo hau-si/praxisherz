@@ -660,6 +660,19 @@ class ModulDaten(Umgebung):
 
 
 @unittest.skipIf(REAL, 'nur mit nachgebautem restic')
+class Meldung(Umgebung):
+    def test_fehlermail_von_der_adresse_fuer_systemmails(self):
+        from praxisherz import verbindungen
+        erste, zweite = {'absender': 'praxis@example.org'}, {'id': 'aaaaaaaa', 'absender': 'technik@example.org'}
+        self.s.set_recipients(['it@example.org'])
+        for system, soll in (('', erste), ('aaaaaaaa', zweite)):
+            gesendet = []
+            config = {'mail': erste, 'mail_weitere': [zweite], 'mail_wahl': {'system': system, 'module': {}}}
+            with mock.patch.object(verbindungen, 'load', lambda c=config: c), mock.patch.object(verbindungen, 'send_mail', lambda *a, g=gesendet: g.append(a)):
+                self.s.notify(['Ziel nicht erreichbar'])
+            self.assertEqual(gesendet[0][0]['absender'], soll['absender'])
+
+
 class Sperren(Umgebung):
     def test_alte_sperre_verhindert_keine_sicherung(self):
         self.ready()

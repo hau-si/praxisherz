@@ -1,5 +1,9 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.65
+
+- Meldet dem Telefon, wer an welchem Tag fehlt (nur Anmeldename, nie der Grund).
+
 ## 0.1.0-beta.64
 
 - Der Hinweis auf fällige Fristen nennt auf der Startseite nur noch die Zahl, keine Namen; „Urlaubsanträge offen“ statt „Anträge offen“; Auskunft.

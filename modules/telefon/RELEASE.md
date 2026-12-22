@@ -1,5 +1,18 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.186
+
+- Akteneinträge gehen ersatzweise über den Device Flow oder per GDT an den PC, an dem Sie arbeiten; der Verlauf des Anliegens nennt den Weg.
+- Anliegen übersichtlicher: eine Knopfzeile mit dem Hauptschritt in Grün, Zurückrufen immer direkt, Seltenes unter ‚Mehr‘, SMS und E-Mail erst auf
+  Klick; nach ‚Erledigt‘ öffnet sich das nächste, die Bestätigung steht darüber. Hat inzwischen jemand anderes das Anliegen erledigt, sagt es die
+  Seite. Aufnahmen mit 5 Sekunden zurück und vor, 1,5-fachem Tempo und Spulen in der Kurve. Texte der KI direkt ändern und wiederherstellen;
+  Zusammenfassung von selbst nur bei längeren Texten. Rezepte und Überweisungen der Homepage als Tabelle mit ‚Kopieren‘. ‚Bearbeitung‘ zeigt nur,
+  was das Team getan hat. ‚+‘: Anliegen selbst aufschreiben. Rückfragen an Ärzte mit Kurzantworten und Vertretung; Anliegen fehlender Personen mit
+  einem Klick übernehmen. Tagesliste der Anrufer, Rückrufliste ‚Hat aufgelegt‘ und Zusammenführen mit offenen Anliegen; ein vergeblicher Anruf holt
+  ein Anliegen aus ‚Später‘ zurück. Nicht mit echter Leitung und nicht auf der VM geprüft.
+- Anliegen fehlender Personen erscheinen auch in der Morgenübersicht. „In die Akte“ geht auch, wenn für das Telefon nur GDT eingeschaltet ist.
+  Vorbereitete Dringlichkeitsprüfungen warten auf den KI-Rechner; von Hand geänderte KI-Texte werden nie überschrieben.
+
 ## 0.1.0-beta.185
 
 - Zusammenfassung, Text der Aufnahme und Antwortvorschläge werden nachgeholt, sobald die KI wieder da ist, auch nach einem Knopfdruck.

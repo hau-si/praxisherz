@@ -1,5 +1,12 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.63
+
+- Sind Device Flow und GDT an, sucht und legt Dokumente über den Device Flow ab und nimmt GDT als Ersatz, aber nicht, wenn der Patient in T2med
+  nicht passt. Der Verlauf nennt Weg und Grund.
+- Hat T2med beim Ablegen eines Dokuments nicht eindeutig geantwortet, steht das am Dokument. Vor einem neuen Versuch fragt Praxisherz nach; „Steht
+  schon in der Akte“ schließt es ab. Antworten auf Faxe nutzen denselben Rückweg in die Akte.
+
 ## 0.1.0-beta.62
 
 - Auf Faxe antworten: „Antworten“ öffnet ein Textfeld direkt auf dem Fax, von selbst an der größten freien Stelle. Praxis, Datum und Name stehen

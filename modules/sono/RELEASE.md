@@ -1,5 +1,12 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.47
+
+- Befunde gehen nach Ablauf des Aufrufs ersatzweise über den Device Flow oder per GDT in die Akte, per GDT nur an den PC, an dem Sie arbeiten. Die
+  Untersuchung zeigt den Weg und was dabei fehlt (kodierte Diagnosen, Bilder als eigenes Dokument). Dauerdiagnosen, die per GDT nur als Text
+  ankamen, schreibt die nächste Übertragung über FHIR kodiert nach, wenn sie dort wieder im Befund stehen. Lehnt T2med die zusätzlichen Bilder ab,
+  wird der Befund trotzdem übertragen.
+
 ## 0.1.0-beta.46
 
 - sprechendere Hinweise; offene Befunde gelten jetzt als „zu tun“; Auskunft mit allen Löschfristen.

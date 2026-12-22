@@ -1,5 +1,38 @@
 [
   {
+    "version": "0.22.0-beta.437",
+    "punkte": [
+      {
+        "titel": "Anliegen im Telefon: ruhiger",
+        "text": "Zurückrufen und Erledigt stehen direkt da, Seltenes unter „Mehr“. Aufnahmen lassen sich spulen, eigene Notizen legen Sie mit „+“ an.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Wer hat angerufen?",
+        "text": "Eine Liste zeigt die Anrufer des Tages. Wer aufgelegt hat, steht als Anliegen da, bis jemand zurückruft.",
+        "link": "/telefon/anrufe",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Anrufen vom Herz-Symbol am PC",
+        "text": "Das Fenster am Symbol hat jetzt ein Wählfeld und zeigt die letzten Anrufer, mit Akte und Rückruf.",
+        "link": ""
+      },
+      {
+        "titel": "Einträge gehen nicht verloren",
+        "text": "Ist der Zugang aus T2med abgelaufen, nimmt Praxisherz von selbst einen anderen eingerichteten Weg in die Akte und zeigt ihn an.",
+        "link": ""
+      },
+      {
+        "titel": "T2med-Zugang frei kombinieren",
+        "text": "GDT, FHIR mit Aufruf und Device Flow schalten Sie je Modul unabhängig ein.",
+        "link": "/verwaltung/t2med?reiter=zugang",
+        "admin": true
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.436",
     "punkte": [
       {
