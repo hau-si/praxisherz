@@ -1,5 +1,9 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.29
+
+- Handbuch und Patientenbefragung im gemeinsamen Aufbau, Filter am Handy zum Wischen.
+
 ## 0.1.0-beta.28
 
 - Hinweise sprechen von „QM-Dokumenten“; Auskunft.

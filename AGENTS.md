@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.438 (Agent 2.20.0), Dokumente (`dokumente`) 0.1.0-beta.63, Sono (`sono`) 0.1.0-beta.48, Personal (`personal`) 0.1.0-beta.65, Fragebogen (`fragebogen`) 0.1.0-beta.85, Briefkasten 0.1.0-beta.17, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.150, Terminzettel 1.3.0-beta.50, Signatur 0.1.0-beta.103, Telefon 0.1.0-beta.186, QM (`qm`) 0.1.0-beta.28, Aufgaben (`tasks`) 0.1.0-beta.47, Homepage (`homepage`) 0.1.0-beta.50, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.439 (Agent 2.20.0), Dokumente (`dokumente`) 0.1.0-beta.64, Sono (`sono`) 0.1.0-beta.49, Personal (`personal`) 0.1.0-beta.66, Fragebogen (`fragebogen`) 0.1.0-beta.85, Briefkasten 0.1.0-beta.17, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.150, Terminzettel 1.3.0-beta.51, Signatur 0.1.0-beta.103, Telefon 0.1.0-beta.186, QM (`qm`) 0.1.0-beta.29, Aufgaben (`tasks`) 0.1.0-beta.48, Homepage (`homepage`) 0.1.0-beta.51, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -121,6 +121,14 @@ Teile dieses Abschnitts ersetzen ältere Angaben. Nur Tests und Chromium, nicht 
 
 - **Bereiche (Empfang, Labor …) gehören der Basis:** `core/php/Bereiche.php`, Einrichtung → Arbeitsplätze, Reiter „Bereiche“ (`?ansicht=bereiche`) und „PCs“ (Karte `#zuordnung`: Bereich und Telefon je PC), Aktionen `bereich-speichern|bereich-loeschen|pc-zuordnen` an `/verwaltung/arbeitsplaetze` (nur Admin). Module lesen über den Kopf `X-Praxisherz-Arbeitsplatz` (`$k->bereiche()`, `$k->arbeitsplatz()['bereich'|'telefon']`). Austausch im Ordner der Verbindung `arbeitsplatz` (`tasks/bereiche.json`, `telefon/telefone.json` → Basis; `telefon/pc-telefon.json` → Telefon), Format in `docs/MODUL-SCHNITTSTELLE.md`. **Neue Module, die Bereiche oder PCs brauchen, nur darüber; keine eigene Liste.**
 - **Regel:** Dienstplan (Personal) > eigene Wahl für heute > Wochenplan in Aufgaben (nur ohne Personal, `Dienstplan::aktiv`). Der Bereich des PCs ist nur ein Vorschlag mit einem Klick (`Einteilung::pcVorschlag`). Telefon: `pc-telefon.json` ersetzt „@<PC>“ in `plaetze.json`. Der Personal-Dienstplan bekommt die Bereiche weiter über `plaetze.json` von Aufgaben (ohne Aufgaben keine Bereiche im Dienstplan – offen). Nur Tests, nicht auf der VM.
+
+### Design-Linie, Etappe 1 (Basis beta.439, Dokumente beta.64, Personal beta.66, Aufgaben beta.48, QM beta.29, Homepage beta.51, Terminzettel beta.51; Wahl des Nutzers 22.12.2026: „alle Seiten“, dazu gute Symbole in allen Einstellungen)
+
+- **Regeln in `docs/MODUL-GESTALTUNG.md`** (vor jeder Seite lesen): ein grüner Knopf je Seite, Zweitknöpfe weiß, keine Karte in der Karte, Farbe nur für Zustände, Schriftstufen, `--liste`, Umschalter `zeitwahl` und `.zeitkopf`, Aufklappzeilen. Häufiges genau ein Klick, nie mehr Klicks als vorher.
+- **Symbole in den Einstellungen:** neuer Bereich ⇒ `data-symbol` direkt nach der id; neues Thema in `EINST_SYMBOLE` (core.js) **und** in der Tabelle der Doku; ein Symbol nur für ein Thema; Test `test_einst_symbole`. Punkt nur, wenn etwas zu tun ist. Neue Überschriften der Basis in `View::HEADINGS`. Symbol für KI ist `ki`.
+- Unterreiter (`nav.unter-reiter`, `.vg-reiter`, `.pe-reiter`) brechen am Handy um (Regel des Nutzers: alles sofort sichtbar); nur Kopfleiste und Filterblasen außerhalb von Formularen wischen. Tabellen mit Eingabefeldern am Handy als Blöcke mit `data-t` je Zelle (Muster `.pc-tabelle`). `data-nur-symbol` am Einstellungsknopf blendet den Text zwischen 761 und 1200 px aus.
+- **Dokumente DB 18** (17 = `akte_unklar`, 18 = `zus_ki`/`zus_von`): Zusammenfassung nur über `Dokumente::zusammenfassungSpeichern`; ist `zus_von` gesetzt, überschreibt die KI sie nie (`Ki::vonHand`), der KI-Text steht in `zus_ki`. Unklare Ablage = Zeile `div.dk-hin.dk-unklar[role=alert]`. Automatik im Verlauf ohne Person.
+- Patientenkarte: `nachname` und `vorname` übergeben statt `name`. Rote Meldungen in Modulen immer `p.error` (sonst kein Punkt links).
 
 ### Sono: neue Befundseite, Herde, TIRADS-Rechner (Sono beta.48, Basis beta.438; Wahl des Nutzers 22.12.2026: Entwurf C mit Knöpfen oben)
 

@@ -1,5 +1,10 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.66
+
+- Die Überschrift nennt die geöffnete Ansicht. Dienstplan, Urlaubsplan, Lehrpraxis und Zeiten haben denselben Kopf zum Blättern. Bewerbungen passen
+  auch in schmale Fenster, der Name öffnet die Bewerbung. Der Reiter „Gehalt und Kosten“ heißt kurz „Gehalt“.
+
 ## 0.1.0-beta.65
 
 - Meldet dem Telefon, wer an welchem Tag fehlt (nur Anmeldename, nie der Grund).

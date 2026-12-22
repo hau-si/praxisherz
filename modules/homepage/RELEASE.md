@@ -1,5 +1,9 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.51
+
+- Fehlende Voraussetzungen erscheinen als Hinweis statt als Fehler; eigene Symbole für Google-Beiträge und WordPress.
+
 ## 0.1.0-beta.50
 
 - Terminbuchung und Homepage-Adresse aus den Praxisdaten, abweichender Link möglich und markiert; Schalter „Kachel Termin buchen zeigen“; eine

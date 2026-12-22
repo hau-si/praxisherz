@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.439
+
+- Alle Seiten haben ein ruhigeres, einheitliches Aussehen. In den Einstellungen aller Module hat jeder Bereich ein passendes Symbol; ein Punkt
+  erscheint nur, wenn etwas zu tun ist. Zweitknöpfe sind weiß, je Formular ist die Hauptsache grün. Verbindungen: Speichern, Prüfen, Test und
+  Entfernen stehen in einer Reihe. Sicherheit: Die Bereiche stehen als Liste links. Öffnungszeiten lassen sich am Handy und in schmalen Fenstern gut
+  bedienen. „Firewall ausschalten“ fragt vorher nach.
+- Nur mit Tests und in der Vorschau geprüft, nicht auf der VM. Kasse, Telefon, Signatur, Fragebogen und Sono folgen in der nächsten Etappe.
+
 ## 0.22.0-beta.438
 
 - Suche findet den TIRADS-Rechner (Sono → Einstellungen). Enthält alle Änderungen aus 0.22.0-beta.437 (dort nicht veröffentlicht).

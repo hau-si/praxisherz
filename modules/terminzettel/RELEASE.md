@@ -1,5 +1,9 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.51
+
+- Bausteine in einer Karte, nur „Speichern“ ist grün, einheitliche Abstände.
+
 ## 1.3.0-beta.50
 
 - Name, Anschrift und Logo aus den Praxisdaten; die Kopffelder sind dann gesperrt, für einen eigenen Text den Haken entfernen. Eigenes Logo weiter

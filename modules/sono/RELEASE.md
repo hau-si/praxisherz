@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.49
+
+- Gemeinsame Gestaltung der Basis übernommen (Symbole in den Einstellungen, Knöpfe und Reiter).
+
 ## 0.1.0-beta.48
 
 - Neue Befundseite: kurze Übersicht, Knöpfe oben. Oben eine Leiste, die beim Scrollen stehen bleibt: Untersuchungsart, „Alles normal“, PDF, „In die

@@ -1,5 +1,13 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.64
+
+- Das Dokument steht in einer ruhigen Karte. Die Zusammenfassung ändern Sie direkt am Dokument; sie speichert beim Verlassen des Feldes oder mit
+  Strg+S. Klappt das Speichern nicht, bleibt Ihr Text stehen. Der Text der KI lässt sich wiederherstellen und das wieder rückgängig machen. Unter
+  „Bearbeitung“ sehen Sie, was Anmeldung und Ärztinnen oder Ärzte getan haben; der technische Verlauf steht unter „Mehr“. Erledigt und Papierkorb
+  stehen direkt unter den Reitern. Im Ausgang heißt der erste Reiter jetzt „Offen“. Datenbank Fassung 18, wird beim Update von selbst ergänzt.
+- Eine von Hand geänderte Zusammenfassung überschreibt die KI nie mehr, auch nicht bei „Neu lesen lassen“.
+
 ## 0.1.0-beta.63
 
 - Sind Device Flow und GDT an, sucht und legt Dokumente über den Device Flow ab und nimmt GDT als Ersatz, aber nicht, wenn der Patient in T2med

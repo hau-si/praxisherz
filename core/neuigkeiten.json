@@ -1,5 +1,26 @@
 [
   {
+    "version": "0.22.0-beta.439",
+    "punkte": [
+      {
+        "titel": "Ruhigeres Aussehen",
+        "text": "Seiten sind aufgeräumter: ein grüner Knopf für den nächsten Schritt, Farben nur noch, wenn etwas zu tun ist.",
+        "link": ""
+      },
+      {
+        "titel": "Einstellungen schneller finden",
+        "text": "Jeder Bereich hat ein passendes Symbol, gleiche Themen sehen in allen Modulen gleich aus.",
+        "link": ""
+      },
+      {
+        "titel": "Zusammenfassung am Dokument ändern",
+        "text": "Text anklicken, ändern, fertig. Ihre Fassung bleibt, auch wenn die KI das Dokument noch einmal liest.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.438",
     "punkte": [
       {

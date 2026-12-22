@@ -1,5 +1,10 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.48
+
+- Ruhigere Listen mit Plus am Listenkopf, am Handy Karten statt Tabellen. Die Bestellliste zeigt Drucken, Text kopieren, Per E-Mail und Als bestellt
+  abhaken in fester Reihenfolge. Der Vorrat passt ohne seitliches Wischen in schmale Fenster.
+
 ## 0.1.0-beta.47
 
 - Aufgaben Abwesender für heute übernehmen, auch erneut, wenn die übernehmende Person selbst ausfällt. Lieferanten aus dem Verzeichnis wählen (Name,
