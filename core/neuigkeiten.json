@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.451",
+    "punkte": [
+      {
+        "titel": "Es klingelt sofort",
+        "text": "Ist ein Telefon frei, klingelt es gleich. Die Ansage „Sie sind der nächste …“ hört nur noch, wer wirklich warten muss.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.450",
     "punkte": [
       {

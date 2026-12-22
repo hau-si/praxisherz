@@ -1,5 +1,11 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.194
+
+- Warteschlange: Ist ein Telefon frei, klingelt es sofort. Bisher hörte auch der erste Anrufer zuerst seinen Platz („Sie sind der nächste …“), das
+  dauerte rund 7 Sekunden. Der Platz wird weiter angesagt, wenn alle Telefone besetzt sind oder nach einem Rufversuch niemand abgehoben hat.
+- Mit Asterisk geprüft, mit und ohne Sprachmenü; nicht mit echter Leitung oder auf der VM.
+
 ## 0.1.0-beta.193
 
 - Anrede in SMS und E-Mail-Antworten mit „Frau/Herr“, wenn der Patient sicher zugeordnet ist und selbst schreibt oder anruft. Schreibt jemand

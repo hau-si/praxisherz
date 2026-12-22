@@ -912,7 +912,7 @@ WebSocket.prototype.send = function (d) {
         self.rx('dialplan reload')
         self.lage(s, '')
         self.rx('channel originate Local/s@ph-test-an extension s@ph-test')
-        self.lage(s, 'klingelt', 25000)   # die Warteschlange sagt zuerst den Platz an (rund 7 s), erst danach klingelt es
+        self.lage(s, 'klingelt', 5000)    # ohne Ansage davor
         self.assertTrue(s.locator('[data-ff="annehmen"]').is_hidden())
         self.assertIn('Bitte am Telefon abheben', s.locator('.ff-anruf').inner_text())
         self.assertLessEqual(s.evaluate('document.documentElement.scrollWidth'), 390)

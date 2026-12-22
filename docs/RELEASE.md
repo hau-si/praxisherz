@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.451
+
+- Mitgeliefertes Modul Telefon 0.1.0-beta.194: Bei freiem Telefon klingelt es sofort. An der Basis selbst ändert sich nichts.
+- Browsertest „Seite verlassen“ der Kasse berichtigt (er beendete mit dem Tab den ganzen Browser).
+
 ## 0.22.0-beta.450
 
 - Verzeichnis (Fassung 9): Geschlecht aus der T2med-Liste (Spalte „Geschlecht“), am Patienten wählbar. Von Hand Gewähltes bleibt, Leeres löscht

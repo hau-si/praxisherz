@@ -112,8 +112,10 @@ class KasseRueckgaengig(unittest.TestCase):
         datei.write_text(json.dumps(dict(json.loads(datei.read_text()), texte={'rueck': sekunden})))
         Zwischen.gesendet.clear()
         Zwischen.ablehnen = ''
-        pg = self.browser.new_page(viewport={'width': 1440, 'height': 1000})
-        self.addCleanup(pg.close)
+        # Eigenes Profil, das offen bleibt: browser.new_page() beendete beim Schließen des Tabs gleich das ganze Profil und damit auch offene Anfragen
+        profil = self.browser.new_context(viewport={'width': 1440, 'height': 1000})
+        self.addCleanup(profil.close)
+        pg = profil.new_page()
         self.fehler = []
         pg.on('pageerror', lambda e: self.fehler.append(str(e)))
         pg.goto(f'http://127.0.0.1:{self.web.server_port}{pfad}', wait_until='networkidle')

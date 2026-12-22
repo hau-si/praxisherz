@@ -262,6 +262,42 @@ class EchteAnlage(unittest.TestCase):
         # alle vier haben gedrückt (die Ziffern kamen an) – trotzdem ist niemand aus der Warteschlange gefallen
         self.assertEqual([e for e in self.ohr.alle if e.get('event') in ('QueueCallerLeave', 'QueueCallerAbandon')], [])
 
+    def ereignis(self, name: str, ab: int, sekunden: float) -> float | None:
+        """Sekunden bis zum Ereignis (ab Stelle $ab der Liste), None = kam nicht."""
+        beginn = time.time()
+        while time.time() < beginn + sekunden:
+            if any(e.get('event') == name for e in self.ohr.lesen(0.05)[ab:]):
+                return time.time() - beginn
+        return None
+
+    def test_freies_telefon_klingelt_sofort(self):
+        """Der Platz wird erst angesagt, wenn wirklich gewartet wird: Ist ein Telefon frei, klingelt es ohne Ansage davor."""
+        def platz(k: str) -> list[str]:
+            return re.findall(rf'Told {re.escape(k)} in praxis their queue position \(which was (\d+)\)', self.protokoll())
+        self.rx('dialplan set global KLINGELN 1')
+        a = self.anruf('01701234567')
+        self.assertIsNotNone(self.ereignis('AgentCalled', 0, 2.5), 'klingelt nicht sofort')
+        self.ohr.lesen(1)
+        self.assertEqual(platz(a), [], 'Ansage trotz freiem Telefon')
+        self.rx('channel request hangup all')
+        self.ohr.lesen(1)
+        # alle besetzt: beide Wartenden hören gleich ihren Platz, und sobald ein Telefon frei wird, klingelt es dort
+        for n in ('201', '202'):
+            self.rx(f'devstate change Custom:t{n} INUSE')
+        try:
+            self.ohr.lesen(0.5)
+            ab = len(self.ohr.alle)
+            b, c = self.anruf('01701112223'), self.anruf('01701112224')
+            self.ohr.lesen(2)
+            self.assertEqual((platz(b), platz(c)), (['1'], ['2']), 'ohne freies Telefon wird der Platz angesagt')
+            self.assertFalse(any(e.get('event') == 'AgentCalled' for e in self.ohr.alle[ab:]))
+            self.assertEqual(self.wartende(), [b, c])
+            self.rx('devstate change Custom:t201 NOT_INUSE')
+            self.assertIsNotNone(self.ereignis('AgentCalled', ab, 10), 'klingelt nicht, sobald ein Telefon frei ist')
+        finally:
+            for n in ('201', '202'):
+                self.rx(f'devstate change Custom:t{n} NOT_INUSE')
+
     def test_taste_legt_genau_einen_eintrag_an(self):
         self.rx('dialplan set global KLINGELN 1')        # auch während die Telefone klingeln
         a = self.anruf('01701234567', '6', '55')         # drückt zweimal

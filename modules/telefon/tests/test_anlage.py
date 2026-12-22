@@ -394,6 +394,8 @@ class Anlage(unittest.TestCase):
         self.assertNotIn('PJSIP/203', q)
         self.assertIn('maxlen=6\n', q)
         self.assertIn('timeout=120\nretry=1\n', q)
+        self.assertIn('announce-position=yes\n', q)
+        self.assertIn('announce-to-first-user=no\n', q)      # freies Telefon: sofort klingeln, keine Ansage davor
         b = beispiel()
         b['warteschlange']['rufversuch'] = 45
         self.assertIn('timeout=45\n', self.a.render_queues(self.a.check(b))[0])

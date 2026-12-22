@@ -1141,7 +1141,8 @@ def render_queues(c: dict) -> tuple[str, str]:
     queues = ('; Erzeugt vom Modul telefon (Warteschlange aus Kienzlefax).\n\n[praxis]\nstrategy=ringall\n'
               'autofill=yes\nringinuse=no\njoinempty=yes\nleavewhenempty=no\n'
               f'; {zyklus} Sekunden Rufversuch + 1 Sekunde Pause, dann der nächste Rufversuch\ntimeout={zyklus}\nretry=1\ndefaultrule=kfx-phone-progressive\n'
-              'announce-position=yes\nannounce-frequency=60\nmin-announce-frequency=60\nannounce-to-first-user=yes\nannounce-holdtime=no\n'
+              '; Ist ein Telefon frei, klingelt es sofort; den Platz hört nur, wer wirklich wartet (alle Telefone besetzt oder nach einem Rufversuch).\n'
+              'announce-position=yes\nannounce-frequency=60\nmin-announce-frequency=60\nannounce-to-first-user=no\nannounce-holdtime=no\n'
               f'maxlen={c["warteschlange"]["max_wartend"]}\n' + (rr.queue_zeilen(c, KZF_DATA) if rr.aktiv(c) else ''))
     for i, x in enumerate(members):
         queues += f'member => PJSIP/{x["nummer"]},{i},{x["name"]},PJSIP/{x["nummer"]},no\n'
