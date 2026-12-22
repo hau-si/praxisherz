@@ -411,7 +411,7 @@ final class Ansicht {
     private static function ohneAkte(): string {
         $k = sg_modul();
         return '<details class="fold" id="ohne-akte"><summary><h2>Ablage nach mehr als 4 Stunden</h2>' . $k->ohneAufrufMarke() . '</summary><div class="us-body">'
-            . $k->ohneAufrufZeile('Ist der Aufruf aus der Akte älter als 4 Stunden oder kommt der Patient aus dem Verzeichnis, legt die Signatur das unterschriebene Dokument trotzdem in T2med ab.') . '</div></details>';
+            . $k->ohneAufrufZeile('Ist der Aufruf aus der Akte älter als 4 Stunden oder kommt der Patient aus dem Verzeichnis, legt die Signatur das unterschriebene Dokument trotzdem in T2med ab. Ohne Device Flow geht es per GDT, wenn GDT für die Signatur eingeschaltet ist.') . '</div></details>';
     }
 
     /**

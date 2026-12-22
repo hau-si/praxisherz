@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/signatur';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 21;
+    public const VERSION = 22;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/signatur.db';
@@ -42,33 +42,33 @@ final class Speicher {
 
     /**
      * Token zu einem T2med-Kontext ablegen (verschlüsselt, bis $bis); überschreibt einen älteren Eintrag.
-     * $patient = Patient, den T2med zu diesem Kontext genannt hat (id, name, geburtsdatum): Vorgänge mit diesem Kontext
+     * $patient = Patient, den T2med zu diesem Kontext genannt hat (id, name, geburtsdatum, nummer): Vorgänge mit diesem Kontext
      * gelten nur für ihn (Seite::vorgangAnlegen), damit kein Dokument in der Akte eines anderen Patienten landet.
      * @param array<string,mixed> $patient
      */
     public static function tokenMerken(string $kontext, string $token, int $bis, array $patient = []): void {
         $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
         $cipher = base64_encode($nonce . sodium_crypto_secretbox($token, $nonce, self::schluessel()));
-        self::pdo()->prepare('INSERT OR REPLACE INTO tokens (kontext, cipher, bis, pid, patient, geburtsdatum) VALUES (?, ?, ?, ?, ?, ?)')
-            ->execute([$kontext, $cipher, $bis, (string)($patient['id'] ?? ''), (string)($patient['name'] ?? ''), (string)($patient['geburtsdatum'] ?? '')]);
+        self::pdo()->prepare('INSERT OR REPLACE INTO tokens (kontext, cipher, bis, pid, patient, geburtsdatum, nummer) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$kontext, $cipher, $bis, (string)($patient['id'] ?? ''), (string)($patient['name'] ?? ''), (string)($patient['geburtsdatum'] ?? ''), ltrim((string)($patient['nummer'] ?? ''), '0')]);
     }
 
     /**
      * Patient eines gültigen T2med-Kontexts; null, wenn der Kontext unbekannt oder abgelaufen ist oder kein Patient dazu gemerkt wurde.
-     * @return array{id:string,name:string,geburtsdatum:string}|null
+     * @return array{id:string,name:string,geburtsdatum:string,nummer:string}|null
      */
     public static function kontextPatient(string $kontext, ?int $jetzt = null): ?array {
         $jetzt ??= time();
         // Auftrag aus T2med als GDT-Datei (Zugang „GDT“): Patient aus dem gemerkten Auftrag (PraxisherzGdt der Basis).
         if (class_exists('PraxisherzGdt') && \PraxisherzGdt::istKontext($kontext)) {
             $g = \PraxisherzGdt::holen(self::$data, $kontext, $jetzt);
-            return $g === null ? null : ['id' => '', 'name' => (string)$g['patient']['name'], 'geburtsdatum' => (string)$g['patient']['geburtsdatum']];
+            return $g === null ? null : ['id' => '', 'name' => (string)$g['patient']['name'], 'geburtsdatum' => (string)$g['patient']['geburtsdatum'], 'nummer' => (string)$g['patient']['nummer']];
         }
-        $st = self::pdo()->prepare('SELECT pid, patient, geburtsdatum FROM tokens WHERE kontext = ? AND bis >= ?');
+        $st = self::pdo()->prepare('SELECT pid, patient, geburtsdatum, nummer FROM tokens WHERE kontext = ? AND bis >= ?');
         $st->execute([$kontext, $jetzt]);
         $z = $st->fetch(\PDO::FETCH_ASSOC);
         if (!$z || (string)$z['patient'] === '') return null;
-        return ['id' => (string)$z['pid'], 'name' => (string)$z['patient'], 'geburtsdatum' => (string)$z['geburtsdatum']];
+        return ['id' => (string)$z['pid'], 'name' => (string)$z['patient'], 'geburtsdatum' => (string)$z['geburtsdatum'], 'nummer' => (string)$z['nummer']];
     }
 
     /** Ablauf des Tokens zu einem Kontext (Unix-Zeit, 0 = keins). */
@@ -252,6 +252,11 @@ final class Speicher {
             if (!in_array('gedruckt_nach', $spalten, true)) $pdo->exec('ALTER TABLE vorgaenge ADD COLUMN gedruckt_nach INTEGER NOT NULL DEFAULT 0');
             // Bisher wurde nie gedruckt: alte Haken nicht nachträglich ausführen.
             $pdo->exec('UPDATE vorgaenge SET druck_nachher = 0, druck_vorher = 0');
+        }
+        if ($v < 22) {
+            // Ersatzweg GDT nach mehr als 4 Stunden: Patientennummer aus dem Aufruf über FHIR und PC, an dem der Vorgang angelegt wurde.
+            if (!in_array('nummer', array_column($pdo->query('PRAGMA table_info(tokens)')->fetchAll(), 'name'), true)) $pdo->exec("ALTER TABLE tokens ADD COLUMN nummer TEXT NOT NULL DEFAULT ''");
+            if (!in_array('platz', array_column($pdo->query('PRAGMA table_info(vorgaenge)')->fetchAll(), 'name'), true)) $pdo->exec("ALTER TABLE vorgaenge ADD COLUMN platz TEXT NOT NULL DEFAULT ''");
         }
         $pdo->exec('PRAGMA user_version=' . self::VERSION);
         $pdo->commit();

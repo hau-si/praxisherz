@@ -459,8 +459,10 @@ final class Seite {
             $patientId = $kp['id'];
             if ($patientId !== '' && !preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $patientId)) $patientId = '';
         }
-        // Patientennummer nur ohne T2med-Kontext (Patient aus dem Telefonbuch oder von Hand); mit Kontext gilt der Patient des Aufrufs.
-        $nummer = $kontext === '' ? ltrim(self::zeile($in['nummer'] ?? '', 'Patientennummer', 12, false), '0') : '';
+        // Patientennummer aus dem Formular nur ohne T2med-Kontext (Patient aus dem Verzeichnis oder von Hand); mit Kontext gilt die Nummer des Aufrufs.
+        $nummer = $kontext === '' ? ltrim(self::zeile($in['nummer'] ?? '', 'Patientennummer', 12, false), '0') : (string)$kp['nummer'];
+        // PC, an dem der Vorgang angelegt wird: dorthin geht das Ergebnis, falls es per GDT zurück muss.
+        $pc = (string)(sg_modul()->arbeitsplatz()['id'] ?? '');
         if ($nummer !== '' && !preg_match('/^[1-9][0-9]{0,11}$/D', $nummer)) throw new \InvalidArgumentException('Die Patientennummer besteht nur aus Ziffern.');
         $kontaktStatus = !empty($in['kontakt_uebernehmen']) && $patientId !== '' && $kontext !== '' && ($kontaktNeu['telefon'] !== '' || $kontaktNeu['email'] !== '') ? 'offen' : '';
         // Leistungsliste aus der Kasse: Summe und Texte kommen aus der Liste, nicht aus dem Formular.
@@ -497,14 +499,14 @@ final class Seite {
             return 0;
         }
         self::aufraeumen($jetzt);
-        self::pdo()->prepare('INSERT INTO vorgaenge (vorlage_id, art, titel, text, patient, kontext, kontext_bis, status, druck_vorher, druck_nachher, erstellt, erstellt_von, pad_id, quelle, quelle_ref, leistungen, patient_id, kontakt_alt, kontakt_neu, kontakt_status, geburtsdatum, praxis, bloecke, vorlage_version, kuerzel, zweite, sprache, ablauf, patient_schluessel, nummer, vorname, nachname)
-            VALUES (?, ?, ?, ?, ?, ?, ?, "wartet", ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        self::pdo()->prepare('INSERT INTO vorgaenge (vorlage_id, art, titel, text, patient, kontext, kontext_bis, status, druck_vorher, druck_nachher, erstellt, erstellt_von, pad_id, quelle, quelle_ref, leistungen, patient_id, kontakt_alt, kontakt_neu, kontakt_status, geburtsdatum, praxis, bloecke, vorlage_version, kuerzel, zweite, sprache, ablauf, patient_schluessel, nummer, vorname, nachname, platz)
+            VALUES (?, ?, ?, ?, ?, ?, ?, "wartet", ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute([(int)$vorlage['id'], $vorlage['art'], $vorlage['titel'], $text, $patient, $kontext, $kontext === '' ? 0 : $jetzt + 4 * 3600,
                 0, !empty($in['druck_nachher']) ? 1 : 0, $jetzt, self::zeile($benutzer, 'Benutzer', 80, false), $padId, $quelle, $quelleRef, $liste ? json_encode($liste, JSON_UNESCAPED_UNICODE) : '',
                 $kontaktStatus !== '' ? $patientId : '', $kontaktStatus !== '' ? json_encode(['telefon' => $telAlt, 'email' => $mailAlt], JSON_UNESCAPED_UNICODE) : '', $kontaktStatus !== '' ? json_encode($kontaktNeu, JSON_UNESCAPED_UNICODE) : '', $kontaktStatus,
                 $geburtsdatum, json_encode(array_map('strval', array_intersect_key($praxis, array_flip(['name', 'street', 'city', 'contact']))), JSON_UNESCAPED_UNICODE),
                 json_encode($bloecke, JSON_UNESCAPED_UNICODE), (int)($vorlage['version'] ?? 1), (string)($vorlage['kuerzel'] ?? ''),
-                (string)$vorlage['zweite'], (string)$vorlage['sprache'], (int)$vorlage['ablauf'], self::patientSchluessel($patientId, $patient, $geburtsdatum), $nummer, $vorname, $nachname]);
+                (string)$vorlage['zweite'], (string)$vorlage['sprache'], (int)$vorlage['ablauf'], self::patientSchluessel($patientId, $patient, $geburtsdatum), $nummer, $vorname, $nachname, preg_match('/^[0-9a-f]{16}$/D', $pc) ? $pc : '']);
         return (int)self::pdo()->lastInsertId();
     }
 
@@ -516,15 +518,16 @@ final class Seite {
     /**
      * Geänderte Kontaktdaten eines unterschriebenen Vorgangs in T2med übernehmen (nur Telefon und E-Mail): von selbst nach der Ablage (Ablage::lauf),
      * sonst bzw. nach einem Fehler über den Knopf in der Vorgangsliste.
+     * $token = Zugang der laufenden Ablage (Aufruf aus T2med oder Device Flow); ohne Angabe der des Aufrufs.
      * @return string Meldung für die Anzeige
      */
-    public static function kontaktUebernehmen(int $id, Fhir $fhir, ?int $jetzt = null): string {
+    public static function kontaktUebernehmen(int $id, Fhir $fhir, ?int $jetzt = null, ?string $token = null): string {
         $jetzt ??= time();
         $v = self::vorgang($id);
         if (!$v || !in_array($v['kontakt_status'], ['offen', 'fehler'], true)) throw new \InvalidArgumentException('Zu diesem Vorgang ist keine Übernahme in T2med vorgesehen.');
         if (!in_array($v['status'], ['unterschrieben', 'uebertragen'], true)) throw new \InvalidArgumentException('Die Übernahme ist erst nach der Unterschrift möglich.');
-        $token = Speicher::tokenHolen((string)$v['kontext'], $jetzt);
-        if ($token === null || !self::kontextGueltig($v, $jetzt)) throw new \InvalidArgumentException('Die T2med-Verbindung ist abgelaufen. Bitte den Patienten neu aus T2med aufrufen und einen neuen Vorgang anlegen.');
+        if ($token === null && self::kontextGueltig($v, $jetzt)) $token = Speicher::tokenHolen((string)$v['kontext'], $jetzt);
+        if ($token === null) throw new \InvalidArgumentException('Die T2med-Verbindung ist abgelaufen. Bitte den Patienten neu aus T2med aufrufen und einen neuen Vorgang anlegen.');
         $neu = json_decode((string)$v['kontakt_neu'], true) ?: [];
         try {
             $r = $fhir->kontaktSchreiben((string)$v['patient_id'], $token, (string)($neu['telefon'] ?? ''), (string)($neu['email'] ?? ''));
