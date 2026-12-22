@@ -36,7 +36,8 @@ final class PatientenKarte {
             case 'anfordern':
                 if (!$this->fragebogen) throw new \InvalidArgumentException('Das Modul Fragebogen ist nicht eingerichtet.');
                 Verzeichnis::anfordern($rid, $wer);
-                return ['meldung' => 'Der Fragebogen wird gleich verschickt.', 'rueckgaengig' => ['aktion' => 'anfordern-zurueck', 'sekunden' => Verzeichnis::ANFRAGE_ZEIGEN],
+                $s = Verzeichnis::rueckSekunden();
+                return ['meldung' => 'Der Fragebogen wird gleich verschickt.', 'rueckgaengig' => $s > 0 ? ['aktion' => 'anfordern-zurueck', 'sekunden' => $s] : null,
                     'verzeichnis' => $this->beschreiben(Verzeichnis::eintrag($rid) ?? $e)];
             case 'anfordern-zurueck':
                 if (!Verzeichnis::anfordernZurueck($rid, $wer)) throw new \InvalidArgumentException('Zu spät: Der Fragebogen ist schon unterwegs.');

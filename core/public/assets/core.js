@@ -1566,7 +1566,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   // „Rückgängig“ nach dem Verschicken (Wunsch des Nutzers 22.12.2026): zählt am Knopf herunter und ruft dann ende(). Beim Klick hält die Zeit an.
   // Der Server hält die Nachricht länger zurück, als der Knopf dasteht, und lehnt ein zu spätes Zurücknehmen selbst ab.
   window.Praxisherz.rueckZeit = function (knopf, sekunden, ende) {
-    var rest = Math.max(1, Math.min(10, parseInt(sekunden, 10) || 5)), z = document.createElement('span'), uhr;
+    var rest = Math.max(1, Math.min(30, parseInt(sekunden, 10) || 5)), z = document.createElement('span'), uhr;
     z.setAttribute('aria-hidden', 'true'); z.textContent = ' (' + rest + ')'; knopf.appendChild(z);
     uhr = setInterval(function () { rest--; if (rest > 0) { z.textContent = ' (' + rest + ')'; return; } clearInterval(uhr); ende(); }, 1000);
     knopf.addEventListener('click', function () { clearInterval(uhr); });
@@ -3519,6 +3519,21 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
         entwuerfe[schluessel] = e = { text: '', vorlage: '', kennung: sendung() };
         feld.readOnly = false; stand.className = 'pk-stand gut'; stand.textContent = j.meldung || 'SMS wird verschickt.';
         feld.value = ''; neu();
+        // „Rückgängig“: Der Server hält die SMS so lange zurück; danach steht der Text wieder im Feld.
+        var r = j.rueckgaengig, altZeile = form.querySelector('.rueck'); if (altZeile) altZeile.remove();
+        if (r && r.aktion) {
+          var zeile = el('div', 'rueck'), zurueck = knopf('secondary mit-icon', 'zurueck', 'Rückgängig');
+          zeile.appendChild(el('span', '', stand.textContent)); zeile.appendChild(zurueck); form.appendChild(zeile); stand.textContent = '';
+          P.rueckZeit(zurueck, r.sekunden, function () { zeile.remove(); stand.textContent = 'SMS wird verschickt.'; });
+          zurueck.addEventListener('click', function () {
+            zurueck.disabled = true;
+            schicken(modul.pfad + '/patient-karte', { aktion: r.aktion, patient: k.wer, kennung: r.kennung }, modul.csrf, false).then(function (z) {
+              zeile.remove(); stand.className = 'pk-stand gut'; stand.textContent = z.meldung || 'Zurückgenommen: Es wurde nichts verschickt.';
+              if (!feld.value.trim()) { feld.value = text; neu(); feld.focus(); }
+            }, function (f) { zeile.remove(); stand.className = 'pk-stand schlecht'; stand.textContent = f.message; });
+          });
+          zurueck.focus({ preventScroll: true });
+        }
       }, function (f) {
         feld.readOnly = false; senden.disabled = false;
         var t = f.unklar ? 'Unklar, ob die SMS verschickt wurde. „Senden“ noch einmal drücken – sie geht nur einmal hinaus.' : f.message;

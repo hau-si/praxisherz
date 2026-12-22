@@ -17,6 +17,7 @@ const ART = {card: 'Karte', cash: 'Bar', transfer: 'Überweisung'};
 const ARTEN = [['alle', 'Alle'], ['t2med', 'T2med'], ['igel', 'IGeL']];
 let fertig = null;   // Rechnung, deren Vorgang abgeschlossen ist: dann öffnen sich neue Rechnungen wieder von selbst
 let rechte = {}, art = 'alle', items = [], erledigt = [], jetzt = Math.floor(Date.now() / 1000), letter = false, aktiv = null, filter = 'offen', bekannt = null, ersterLauf = true, versand = {};
+let versendet = false;   // Sammelversand wartet („Rückgängig“) oder läuft
 const markiert = new Set();   // für den Sammelversand markierte Rechnungen (nur im Browser)
 
 // Startlinks aus T2med (und der Testpatient) zeigen auf die Startadresse: die Kassenansicht mit dem Patienten öffnet rechts in dieser Seite
@@ -217,13 +218,22 @@ function meldung(text, ok = false) {
   if (ok) meldung.uhr = setTimeout(() => { kasten.remove(); }, 8000);
 }
 
-async function api(action, data = {}, leise = false) {
-  const response = await fetch(BASE + 'api.php', {method: 'POST', credentials: 'same-origin', cache: 'no-store',
-    headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': SUITE_CSRF, ...(leise ? {'X-Praxisherz-Hintergrund': '1'} : {})}, body: JSON.stringify({action, ...data})});
-  const result = await response.json().catch(() => ({}));
+async function api(action, data = {}, leise = false, verlassen = false) {
+  const response = await (verlassen ? window.ksRueckHolen : fetch)(BASE + 'api.php', {method: 'POST', credentials: 'same-origin', cache: 'no-store',
+    headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': SUITE_CSRF, ...window.ksRueckKopf(), ...(leise ? {'X-Praxisherz-Hintergrund': '1'} : {})}, body: JSON.stringify({action, ...data})});
+  const result = await response.json().catch(() => null);
+  if (!result) throw new Error('Nicht bestätigt. Vielleicht sind Sie nicht mehr angemeldet – bitte die Seite neu laden.');   // z. B. Anmeldeseite statt Antwort: nie als Erfolg zählen
   if (!response.ok || result.error) throw new Error(result.error || 'Anfrage fehlgeschlagen.');
   return result;
 }
+// Auftrag der eingebetteten Ansicht, die gerade zugeht, während „Rückgängig“ noch dastand (rueckfrage.js): hier zu Ende bringen und das Ergebnis zeigen.
+window.ksHolen = (adresse, angaben) => {
+  const antwort = fetch(adresse, angaben), gesehen = ok => window.ksRueckGesehen(angaben.headers['X-Praxisherz-Rueck'], ok);
+  antwort.then(r => r.clone().json().then(j => { if (r.ok) meldung(j.message || 'Verschickt.', j.status !== 'unknown'); else meldung(j.error); gesehen(r.ok); }))
+    .catch(() => { gesehen(false); meldung('Nicht bestätigt, ob die Nachricht verschickt wurde. Bitte in der Liste nachsehen.'); }).then(() => liste());
+  return antwort;
+};
+for (const e of ['beforeunload', 'pagehide']) window.addEventListener(e, () => { window.ksGehtZu = true; setTimeout(() => { window.ksGehtZu = false; }, 5000); });   // doch geblieben oder zurückgeblättert
 // „Versandt“: per Post oder E-Mail verschickt (auch im Testmodus), in der Praxis gedruckt oder als überwiesen gemerkt (auch offene Überweisung der Kasse).
 const versandt = i => !i.erledigt && ((i.letter && i.letter.status === 'sent') || (i.mail && (i.mail.status === 'sent' || i.mail.status === 'simulated')) || i.printed || i.transfer);
 const gruppe = i => i.erledigt ? (i.open_transfer ? 'versandt' : 'bezahlt') : versandt(i) ? 'versandt' : i.parked ? 'zurueckgestellt' : 'offen';
@@ -237,7 +247,9 @@ const frisch = i => !i.erledigt && jetzt - i.received_at <= FRISCH;
 let letzterKlick = 0;
 const handyAuf = (immer = false) => { if (immer || Date.now() - letzterKlick < 8000) { document.body.classList.add('ks-auf'); letzterKlick = 0; window.scrollTo(0, 0); } };
 document.querySelector('.start-left').addEventListener('click', () => { letzterKlick = Date.now(); }, true);
-$('ks-zurueck').onclick = () => { document.body.classList.remove('ks-auf'); };
+// Blendet die Kassenansicht aus: Ein wartender Versand geht jetzt hinaus, sein Ergebnis steht dann auf der Startseite (ksHolen).
+const arbeitWeg = () => { try { $('work').contentWindow.ksRueckLos?.(); } catch { /* Ansicht lädt noch */ } };
+$('ks-zurueck').onclick = () => { arbeitWeg(); document.body.classList.remove('ks-auf'); };
 const frei = () => { handyAuf(); aktiv = null; ansicht = null; $('detail').hidden = true; $('work').hidden = false; $('work').src = BASE + 'kassieren?neu=1&t=' + Date.now(); anzeigen(); };
 
 async function oeffnen(invoice, aktion) {
@@ -253,7 +265,7 @@ async function marke(invoice, tag, an) {
   try { await api('inbox_tag', {invoice_id: invoice.id, tag, on: an}); await liste(); } catch (error) { meldung(error.message); }
 }
 function detail(item) {
-  handyAuf(); aktiv = item.id; $('work').hidden = true; const box = $('detail'); box.hidden = false; box.replaceChildren();
+  arbeitWeg(); handyAuf(); aktiv = item.id; $('work').hidden = true; const box = $('detail'); box.hidden = false; box.replaceChildren();
   const pdf = BASE + 'beleg.php?p=' + encodeURIComponent(item.id);
   box.append(el('h2', (item.t2med ? 'T2med-Rechnung ' : 'Rechnung ') + item.number), el('p', (item.patient || 'Patient') + ' · ' + euro(item.amount_cents) + ' · ' + (ART[item.method] || item.method)));
   box.append(el('p', (item.open_transfer ? 'Überweisung offen (zurückgestellt) seit ' : 'Bezahlt am ') + new Date(item.at * 1000).toLocaleString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'}), 'muted'));
@@ -301,7 +313,7 @@ function zeile(invoice) {
   if (invoice.mail && invoice.mail.status) marken.append(el('span', invoice.mail.status === 'sent' ? 'per E-Mail' : invoice.mail.status === 'simulated' ? 'E-Mail (Test)' : 'E-Mail unklar', invoice.mail.status === 'unknown' ? 'tag warn' : 'tag info'));
   if (versandMoeglich() && !gesendet) {   // schon versandt: weder Kästchen noch „nicht möglich“ (irritiert nur)
     // Sammelversand: Kästchen zum Markieren und der Weg, den diese Rechnung nähme (gespeichert je Patient oder Regel der Einstellungen).
-    const v = invoice.versand || {}, kasten = Object.assign(document.createElement('input'), {type: 'checkbox', className: 'versand-wahl', checked: markiert.has(invoice.id)});
+    const v = invoice.versand || {}, kasten = Object.assign(document.createElement('input'), {type: 'checkbox', className: 'versand-wahl', checked: markiert.has(invoice.id), disabled: versendet});
     kasten.title = 'Für den Sammelversand markieren'; kasten.setAttribute('aria-label', 'Rechnung ' + invoice.number + ' für den Sammelversand markieren');
     kasten.onchange = () => { if (kasten.checked) markiert.add(invoice.id); else markiert.delete(invoice.id); versandLeiste(); };
     marken.prepend(kasten);
@@ -335,9 +347,10 @@ function versandLeiste() {
   leiste.hidden = !versandMoeglich() || offene.length === 0;
   if (leiste.hidden) return;
   const alleAn = offene.length > 0 && offene.every(i => markiert.has(i.id));
-  const alle = el('button', alleAn ? 'Keine markieren' : 'Alle markieren', 'secondary'); alle.type = 'button';
+  const alle = el('button', alleAn ? 'Keine markieren' : 'Alle markieren', 'secondary'); alle.type = 'button'; alle.disabled = versendet;   // was hinausgeht, steht beim Klick auf „Ja“ fest
   alle.onclick = () => { for (const i of offene) { if (alleAn) markiert.delete(i.id); else markiert.add(i.id); } anzeigen(); };
-  const los = el('button', markiert.size ? markiert.size + ' versenden' : 'Versenden', (markiert.size ? 'primary' : 'secondary') + ' mit-icon'); los.type = 'button'; los.disabled = markiert.size === 0;
+  const los = el('button', markiert.size ? markiert.size + ' versenden' : 'Versenden', (markiert.size ? 'primary' : 'secondary') + ' mit-icon'); los.type = 'button'; los.disabled = markiert.size === 0 || versendet;
+  if (versendet) los.setAttribute('aria-busy', 'true');
   los.prepend(sym('senden'));
   los.onclick = async () => {
     const wahl = items.filter(i => markiert.has(i.id)), plan = w => wahl.filter(i => (i.versand || {}).weg === w);
@@ -349,8 +362,17 @@ function versandLeiste() {
     if (ohne) zeilen.push(['Achtung', ohne + ' per E-Mail ohne schriftliche Einwilligung – nur senden, wenn diese Patienten mündlich zugestimmt haben; das wird mit Ihrem Namen vermerkt.']);
     zeilen.push(['Folge', versand.live ? 'Post kostet Porto und Druck; ein zweiter Versand derselben Rechnung ist nicht möglich.' : 'Testmodus der Kasse: E-Mails werden nicht verschickt.']);
     if (!(await window.ksRueckfrage(leiste, {titel: wahl.length + (wahl.length === 1 ? ' Rechnung' : ' Rechnungen') + ' versenden?', ja: 'Ja, versenden', zeilen, rot: ohne > 0}))) return;
-    los.disabled = true; los.setAttribute('aria-busy', 'true');
-    try { const r = await api('versand_senden', {ids: wahl.map(i => i.id), muendlich: ohne > 0}); markiert.clear(); meldung(r.message, r.fehler === 0); } catch (error) { meldung(error.message); }
+    if (versendet) return;
+    versendet = true; anzeigen();
+    try {
+      const daten = {ids: wahl.map(i => i.id), muendlich: ohne > 0};
+      const r = await window.ksRueck(leiste, {text: wahl.length === 1 ? 'Eine Rechnung wird gleich verschickt.' : wahl.length + ' Rechnungen werden gleich verschickt.',
+        was: wahl.length === 1 ? 'Rechnung ' + wahl[0].number : 'Sammelversand mit ' + wahl.length + ' Rechnungen', frist: 30 + 5 * wahl.length,
+        senden: verlassen => api('versand_senden', daten, false, verlassen)});
+      if (!r) { versendet = false; anzeigen(); meldung('Zurückgenommen: Es wurde nichts verschickt.', true); return; }   // Kästchen bleiben angehakt
+      daten.ids.forEach(id => markiert.delete(id)); meldung(r.message, r.fehler === 0);
+    } catch (error) { meldung(error.message); }
+    versendet = false; anzeigen();
     await liste();
   };
   los.title = 'Markierte Rechnungen auf dem gemerkten Weg je Patient verschicken';
@@ -482,6 +504,7 @@ $('pk-marke').onclick = akteOeffnen;
 $('pk-name-knopf').onclick = akteOeffnen;
 document.querySelectorAll('.pk-tab').forEach(b => { b.onclick = () => tabWaehlen(b.dataset.tab); });
 liste(); tag(); einrichtung();
+window.ksRueckPruefen(text => meldung(text));   // Versand, dessen Ergebnis vor dem Seitenwechsel niemand mehr sah (z. B. Karte abgenommen)
 setInterval(() => { if (!document.hidden) { liste(true); tag(true); } }, 15000);
 // Klingel des Rechnungseingangs: neue Rechnung ⇒ Liste sofort neu (statt erst nach bis zu 15 s). Der Wert kommt ohne Datenbank.
 let klingel = null;

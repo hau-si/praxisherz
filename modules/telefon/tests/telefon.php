@@ -230,6 +230,29 @@ $liste = Vorgaenge::smsListe();
 check(count($liste['20261126_091400_000001']) === 1 && !str_contains((string)file_get_contents("$dir/daten/kienzlefon/vorgaenge/sms.json"), '1701234567'), 'SMS gemerkt ohne Nummer');
 wirft(fn() => Vorgaenge::smsSenden($ks, '20261126_091400_000001', '030 1234567', 'x'), 'SMS an Festnetznummer');
 wirft(fn() => Vorgaenge::smsSenden($ks, 'gibtsnicht', '+491701234567', 'x'), 'SMS zu unbekanntem Vorgang');
+// „Rückgängig“ (Wunsch des Nutzers 22.12.2026): SMS zurücknehmen; Bereich, Bearbeitung und Wiedervorlage wie vorher
+$rid = '20261126_091400_000001';
+$texte = static fn(): array => array_column(Vorgaenge::kommentare($ks, $rid), 'text');
+$wv = ['tag' => '2026-12-28', 'fuer' => '', 'fuer_name' => '', 'von' => 'x', 'von_name' => 'X', 'seit' => 1];
+if (Vorgaenge::ort($rid) !== 'offen') Vorgaenge::verschieben($rid, 'offen');
+Vorgaenge::uebernehmen($ks, $rid); Vorgaenge::wiedervorlageSetzen($rid, $wv);
+$vorStand = Vorgaenge::stand($rid); $vorTexte = $texte(); $vorListe = Vorgaenge::smsListe();
+$rjob = Vorgaenge::smsSenden($ks, $rid, '0170 1234567', 'Ihr Rezept liegt zur Abholung bereit.', 12);
+Vorgaenge::erledigen($ks, $rid, $rjob);
+check(Vorgaenge::ort($rid) === 'erledigt' && Vorgaenge::stand($rid)['wv'] === null && isset(json_decode((string)file_get_contents("$dir/nachrichten/$rjob.json"), true)['ab']), 'SMS wartet, Anliegen erledigt');
+check(!str_contains((string)file_get_contents("$dir/daten/kienzlefon/vorgaenge/erledigt/$rid.stand.json"), 'Rezept liegt'), 'Stand ohne Text');
+check(Vorgaenge::zuruecknehmen($ks, $rid, $rjob) === ['art' => 'sms', 'geoeffnet' => true, 'akte' => false, 'schon' => false] && Vorgaenge::ort($rid) === 'offen' && Vorgaenge::stand($rid) === $vorStand && Vorgaenge::smsListe() === $vorListe && !is_file("$dir/nachrichten/$rjob.json"), 'alles wie vorher');
+check(Vorgaenge::zuruecknehmen($ks, $rid, $rjob) === ['art' => 'sms', 'akte' => false, 'geoeffnet' => false, 'schon' => true] && Vorgaenge::stand($rid) === $vorStand, 'zweiter Klick: schon zurückgenommen, nichts geändert');
+check($texte() === [...$vorTexte, 'hat die SMS zurückgenommen, nicht verschickt'], 'Verlauf ehrlich: ' . json_encode($texte(), JSON_UNESCAPED_UNICODE));
+// Zu spät: die Basis verschickt schon – nichts wird behauptet, nichts geändert
+$rjob = Vorgaenge::smsSenden($ks, $rid, '0170 1234567', 'Zweite Nachricht', 12);
+Vorgaenge::erledigen($ks, $rid, $rjob);
+$a = json_decode((string)file_get_contents("$dir/nachrichten/$rjob.json"), true);
+file_put_contents("$dir/nachrichten/$rjob.json", json_encode(['ab' => time() + 1] + $a));
+wirft(fn() => Vorgaenge::zuruecknehmen($ks, $rid, $rjob), 'zu spät');
+check(Vorgaenge::ort($rid) === 'erledigt' && in_array('hat eine SMS geschickt: Zweite Nachricht', $texte(), true) && is_file("$dir/nachrichten/$rjob.json"), 'zu spät: bleibt erledigt und verschickt');
+unlink("$dir/nachrichten/$rjob.json");
+Vorgaenge::verschieben($rid, 'offen'); Vorgaenge::freigeben($rid);
 // E-Mail-Anliegen (Auftrag des Nutzers 19./20.12.2026): Dokumente legt E-Mails von Patienten verschlüsselt in dokumente_telefon/anfragen ab.
 Vorgaenge::$austauschDokumente = "$dir/austausch-dok";
 mkdir("$dir/austausch-dok/anfragen", 0770, true);
@@ -294,6 +317,39 @@ $neuJobs = array_values(array_diff(glob("$dir/nachrichten/*.json"), $vorJobs));
 $job = $neuJobs ? json_decode((string)file_get_contents($neuJobs[0]), true) : [];
 check(count($neuJobs) === 1 && (array)($job['an'] ?? []) === ['erika@example.org'] && ($job['betreff'] ?? '') === 'Re: Bitte um Rückruf' && str_contains((string)($job['text'] ?? ''), 'wir rufen Sie heute zurück.')
     && str_ends_with((string)($job['text'] ?? ''), "Ihr Praxisteam\nTel. 030 000000") && ($job['von'] ?? '') === '0a1b2c3d', 'Antwort als E-Mail an den Absender mit Signatur, von der Adresse, an die geschrieben wurde: ' . json_encode($job));
+// „Rückgängig“ bei der Antwort: keine Marke, kein Verlauf, keine Meldung an Dokumente; das Anliegen steht wieder wie vorher
+$meldungen = static fn(): array => array_map('basename', glob("$dir/austausch-dok/mail-stand/$mId-*.json") ?: []);
+$marken = static fn(): array => json_decode((string)file_get_contents("$dir/daten/mail-marken.json"), true);
+[$vorStand, $vorMeld, $vorMarken, $vorVerlauf] = [Vorgaenge::stand($mId), $meldungen(), $marken(), Vorgaenge::kommentare($km, $mId)];
+$mjob = Vorgaenge::mailSenden($km, $mId, 'Zu schnell geschickt', 'Praxis Beispiel', null, null, 12);
+Vorgaenge::erledigen($km, $mId, $mjob);
+$neuMeld = array_map(static fn($f) => json_decode((string)file_get_contents("$dir/austausch-dok/mail-stand/$f"), true), array_values(array_diff($meldungen(), $vorMeld)));
+check(array_column($neuMeld, 'stand') === ['antwort', 'erledigt'] && min(array_column($neuMeld, 'ab')) > time() + 8 && Vorgaenge::ort($mId) === 'erledigt', 'Meldungen warten, in ihrer Reihenfolge: ' . json_encode($neuMeld));
+check(Vorgaenge::zuruecknehmen($km, $mId, $mjob) === ['art' => 'mail', 'geoeffnet' => true, 'akte' => false, 'schon' => false] && Vorgaenge::stand($mId) === $vorStand && $meldungen() === $vorMeld && $marken() === $vorMarken && !is_file("$dir/nachrichten/$mjob.json"), 'Antwort zurückgenommen');
+$verlauf = Vorgaenge::kommentare($km, $mId);
+check(count($verlauf) === count($vorVerlauf) + 1 && end($verlauf)['text'] === 'hat die E-Mail zurückgenommen, nicht verschickt', 'Verlauf der E-Mail');
+check(Vorgaenge::zuruecknehmen($km, $mId, $mjob)['schon'] && $meldungen() === $vorMeld && count(Vorgaenge::kommentare($km, $mId)) === count($verlauf), 'E-Mail: zweiter Klick');
+$lag = array_map(static fn($f) => [$f, (string)file_get_contents($f)], [...glob("$dir/austausch-dok/mail-stand/$mId-*.json"), "$dir/austausch-dok/spam-lernen/$mId.json"]);
+// Rückmeldung an den Spamfilter wie vorher: eine liegende Wertung bleibt, sonst keine
+foreach ([true, false, null] as $w) {
+    $w === null ? @unlink("$dir/austausch-dok/spam-lernen/$mId.json") : Vorgaenge::spamMelden($mId, $w);
+    $mjob = Vorgaenge::mailSenden($km, $mId, 'Probe', 'Praxis Beispiel', null, null, 12);
+    Vorgaenge::erledigen($km, $mId, $mjob);
+    Vorgaenge::zuruecknehmen($km, $mId, $mjob);
+    check(($lern($mId)['spam'] ?? null) === $w, 'Spam-Wertung wieder wie vorher: ' . json_encode($w));
+}
+// Noch liegende Meldungen mit hoher Nummer (frühere Fassung: Zufall): keine wird ersetzt, die Reihenfolge stimmt
+foreach (['f0000000', 'ffffffff'] as $i => $hoch) {
+    foreach ($meldungen() as $f) unlink("$dir/austausch-dok/mail-stand/$f");
+    file_put_contents("$dir/austausch-dok/mail-stand/$mId-$hoch.json", json_encode(['kennung' => $mId, 'stand' => 'offen', 'zeit' => time(), 'name' => '']));
+    foreach (['antwort', 'erledigt', 'offen'] as $st) Vorgaenge::mailMelden($mId, $st, 'X', $st === 'antwort' ? 'Text' : '');
+    $st = array_map(static fn($f) => json_decode((string)file_get_contents("$dir/austausch-dok/mail-stand/$f"), true)['stand'], $meldungen());
+    check(count($st) === 4 && ($i === 1 || $st === ['offen', 'antwort', 'erledigt', 'offen']), "Meldungen neben $hoch: " . json_encode($st));
+}
+foreach ($meldungen() as $f) unlink("$dir/austausch-dok/mail-stand/$f");
+foreach ($lag as [$f, $inhalt]) { file_put_contents($f, $inhalt); chmod($f, 0660); }
+$html = Ansicht::start([$x = Vorgaenge::eins($km, $mId)], 'neu', Vorgaenge::anzahl(), $x, ['csrf' => $km->csrf(), 'sms' => ['bereit' => true, 'mail_bereit' => true], 'ich' => 'admin', 'waehlen' => false, 'entwurf' => ['id' => $mId, 'an' => '', 'von' => '', 'text' => 'Zu schnell geschickt']], null, null);
+check(str_contains($html, '>Zu schnell geschickt</textarea>'), 'Text der Antwort wieder im Feld');
 // Regel für den Absender: Adresse, an die geschrieben wurde > Standard des Moduls > erste Verbindung; von Hand wählbar
 $ohneAn = ['daten' => ['an' => ['fremd@example.org']]];
 check(Vorgaenge::mailAbsender($km, $nach = Vorgaenge::eins($km, $mId)) === ['0a1b2c3d', 'Rezept@example.org'] && Vorgaenge::mailAbsender($km, $ohneAn) === ['0a1b2c3e', 'bogen@example.org']

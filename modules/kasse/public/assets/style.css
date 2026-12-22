@@ -134,6 +134,11 @@ svg.ico.gross { width: 30px; height: 30px; }
 .ks-frage { font-size: 14px; } .ks-frage-knoepfe button { padding: 8px 12px; } .ks-frage-knoepfe .text-button { padding: 8px 4px; }
 .ks-frage .ks-frage-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
 .ks-frage button.danger { background: #c0392b; color: #ffffff; border-color: #c0392b; }
+/* „Rückgängig“ nach dem Verschicken (ksRueck in rueckfrage.js), wie .rueck der Basis */
+.ks-rueck { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 8px 0 10px; padding: 10px 14px; border: 1px solid #bfe0d2; border-radius: 10px; background: #e5f3ed; color: #16503f; font-size: 14px; font-weight: 600; text-align: left; }
+.ks-rueck button { width: auto; min-height: 40px; margin: 0; }
+.ks-rueck.unten { position: fixed; left: 50%; bottom: 20px; z-index: 60; max-width: calc(100vw - 24px); margin: 0; transform: translateX(-50%); }
+@media (max-width: 760px) { .ks-rueck.unten { bottom: 80px; } }
 tr.ks-frage-zeile > td { padding: 0 8px; background: transparent; }
 /* Buchhaltung (Einstellungen, Entwurf C mit Monatskacheln aus B) */
 .bh .bh-kopf{display:flex;align-items:center;gap:10px}.bh .bh-kopf h2{margin:0}

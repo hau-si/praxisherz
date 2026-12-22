@@ -362,12 +362,16 @@ final class Web {
                     case 'fest': $t->festSpeichern($id, $r->field('betreff', 500), $r->field('text', 5000)); break;
                     case 'fest-vorgabe': $t->festZuruecksetzen($id); break;
                     case 'signatur': $t->signaturSpeichern($r->field('signatur', 3000)); break;
+                    case 'rueck':
+                        $t->rueckSpeichern($r->field('rueck', 3));
+                        Verzeichnis::rueckMerken($t->laden()['rueck']);          // Anforderungen der Einwilligung liegen dort (das Modul Fragebogen liest nur)
+                        break;
                     default: throw new Problem('Unbekannte Aktion.', 400);
                 }
                 $this->texteAbgleich(true);
                 if ($aktion === 'ordnen') return Response::json(['ok' => true]);
                 $this->flash(['loeschen' => 'Gelöscht.', 'fest-vorgabe' => 'Vorgabe wiederhergestellt.'][$aktion] ?? 'Gespeichert.');
-                return Response::redirect(TexteSeite::adresse($weg, $id) . ($aktion === 'signatur' ? '#signatur' : ''));
+                return Response::redirect(TexteSeite::adresse($weg, $id) . (['signatur' => '#signatur', 'rueck' => '#rueckgaengig'][$aktion] ?? ''));
             } catch (Problem $e) {
                 if ($aktion === 'ordnen') return Response::json(['ok' => false, 'fehler' => $e->getMessage()], $e->http);
                 if (!in_array($e->http, [404, 422], true)) throw $e;

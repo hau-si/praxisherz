@@ -62,11 +62,76 @@ final class Sms {
         return array_values(array_filter(is_array($d) ? $d : [], static fn($e) => is_array($e) && is_string($e['job'] ?? null) && (int)($e['zeit'] ?? 0) > $jetzt - self::MERKEN));
     }
 
+    private static function listeSchreiben(\PraxisherzModul $k, array $liste): void {
+        $inhalt = $k->verschluesseln((string)json_encode(array_slice(array_values($liste), 0, self::MAX), JSON_UNESCAPED_UNICODE), 'akte');
+        $tmp = self::datei($k) . '.neu';
+        if (file_put_contents($tmp, $inhalt) === strlen($inhalt)) { chmod($tmp, 0600); rename($tmp, self::datei($k)); }
+    }
+
+    /**
+     * Eben verschickte eigene SMS zurücknehmen, solange die Basis sie noch nicht verschickt; sie verschwindet aus „Zuletzt gesendet“.
+     * true = dazu steht schon ein Eintrag in der T2med-Akte (der bleibt dort). $schon: war bereits zurückgenommen (Seite neu geladen, zweiter Klick).
+     */
+    public static function zuruecknehmen(\PraxisherzModul $k, string $job, ?int $jetzt = null, ?bool &$schon = null): bool {
+        $schon = false;
+        return Anlage::gesperrt(self::SPERRE, static function () use ($k, $job, $jetzt, &$schon): bool {
+            $alt = self::schonZurueck($k, $job);
+            if ($alt !== null) { $schon = true; return $alt['akte']; }
+            $liste = self::liste($k, $jetzt);
+            $e = null;
+            foreach ($liste as $x) if ($job !== '' && $x['job'] === $job) $e = $x;
+            if ($e === null || !method_exists($k, 'nachrichtZurueck') || !$k->nachrichtZurueck($job)) throw new \InvalidArgumentException('Zu spät: Die SMS ist schon unterwegs.');
+            self::zurueckMerken($k, $job, '', 'sms', !empty($e['akte']));
+            try { self::listeSchreiben($k, array_filter($liste, static fn($x) => $x['job'] !== $job)); } catch (\Throwable $x) { error_log('telefon sms-liste: ' . get_class($x)); }
+            return !empty($e['akte']);
+        });
+    }
+
+    /** Meldung nach dem Zurücknehmen; $schon = es war schon zurückgenommen – nie „zu spät“, denn verschickt wurde nichts. */
+    public static function zurueckMeldung(string $art, bool $schon): string {
+        $was = $art === 'mail' ? 'E-Mail' : 'SMS';
+        return $schon ? 'Schon zurückgenommen: Diese ' . $was . ' wurde nicht verschickt.' : 'Zurückgenommen: Die ' . $was . ' wurde nicht verschickt.';
+    }
+
+    private const SPERRE = 'smszurueck';
+    private static function zurueckDatei(): string { return Anlage::$data . '/senden-zurueck.json'; }
+
+    /** Zurückgenommene Aufträge (SMS und E-Mail) einen Tag lang merken: Auftrag → Prüfwert der Person, Anliegen, Art, Zeit; keine Nummer, kein Text. */
+    public static function zurueckMerken(\PraxisherzModul $k, string $job, string $id, string $art, bool $akte): void {
+        try {
+            Anlage::gesperrt(self::SPERRE, static function () use ($k, $job, $id, $art, $akte): void {
+                $alle = json_decode((string)@file_get_contents(self::zurueckDatei()), true);
+                $alle = array_filter(is_array($alle) ? $alle : [], static fn($x) => is_array($x) && (int)($x['zeit'] ?? 0) > time() - self::MERKEN);
+                $alle[$job] = ['wer' => hash('sha256', $k->benutzer()), 'id' => $id, 'art' => $art, 'akte' => $akte, 'zeit' => time()];
+                Anlage::atomar(self::zurueckDatei(), (string)json_encode($alle), 0600);
+            });
+        } catch (\Throwable $x) { error_log('telefon senden-zurueck: ' . get_class($x)); }
+    }
+
+    /** Hat diese Person den Auftrag schon zurückgenommen ($id = Anliegen, '' = Seite „SMS“ und Patientenkarte)? @return ?array{art: string, akte: bool} */
+    public static function schonZurueck(\PraxisherzModul $k, string $job, string $id = ''): ?array {
+        $alle = json_decode((string)@file_get_contents(self::zurueckDatei()), true);
+        $x = is_array($alle) ? ($alle[$job] ?? null) : null;
+        return is_array($x) && ($x['wer'] ?? '') === hash('sha256', $k->benutzer()) && ($x['id'] ?? '') === $id ? ['art' => (string)($x['art'] ?? ''), 'akte' => !empty($x['akte'])] : null;
+    }
+
+    /**
+     * Wartezeit einer SMS, nach der in derselben Anfrage noch der Eintrag in die T2med-Akte folgt: T2med darf dafür bis zu 30 Sekunden brauchen,
+     * und erst danach sieht die Person den Knopf. Deshalb bleibt die SMS so viel länger liegen (Höchstwert der Basis: 60 Sekunden).
+     */
+    public static function haltezeit(int $warten, bool $akte): int { return $warten > 0 && $akte ? max($warten, min(60, $warten + 30)) : $warten; }
+
+    /** Sekunden, die „Rückgängig“ ab jetzt dasteht. $g: zeit = Knopf ab, ab = Beginn des Versands; endet früh genug, dass ein Klick im letzten Augenblick ankommt. */
+    public static function knopfRest(\PraxisherzModul $k, array $g, ?int $jetzt = null): int {
+        return max(0, min($k->rueckRest((int)$g['zeit'], $jetzt), (int)$g['ab'] - 6 - ($jetzt ?? time())));
+    }
+
     /**
      * SMS verschicken. Mit $akte kommt ein Eintrag in die T2med-Akte des aufgerufenen Patienten (nur wenn die Nummer zu ihm gehört
      * oder ausdrücklich $fremd gesetzt ist). $empfaenger: Name für „Zuletzt gesendet“ (Patientenkarte). Liefert die Meldung für die Oberfläche.
+     * $warten: so viele Sekunden lässt sie sich noch zurücknehmen; $job bekommt die Kennung des Auftrags.
      */
-    public static function senden(\PraxisherzModul $k, T2med $t2med, string $an, string $text, bool $akte, string $kuerzel, ?int $jetzt = null, string $empfaenger = ''): string {
+    public static function senden(\PraxisherzModul $k, T2med $t2med, string $an, string $text, bool $akte, string $kuerzel, ?int $jetzt = null, string $empfaenger = '', int $warten = 0, ?string &$job = null): string {
         $jetzt ??= time();
         $nummer = self::handy($an);
         if ($nummer === '') throw new \InvalidArgumentException('Bitte eine gültige Handynummer eingeben, z. B. 0170 1234567. An Festnetznummern geht keine SMS.');
@@ -74,17 +139,15 @@ final class Sms {
         if ($text === '' || mb_strlen($text) > Antworttexte::MAX_TEXT) throw new \InvalidArgumentException('Der SMS-Text fehlt oder ist länger als ' . Antworttexte::MAX_TEXT . ' Zeichen.');
         $s = Akte::aktuell($k, $jetzt);
         $eigene = $s !== null && in_array($nummer, array_column(self::nummern($s['patient']), 'nummer'), true);
-        $job = $k->smsSenden($nummer, $text);
+        $job = $k->smsSenden($nummer, $text, $warten);
         $name = $eigene ? trim($s['patient']['vorname'] . ' ' . $s['patient']['nachname']) : mb_substr($empfaenger, 0, 120);
         // Die SMS ist schon im Ausgang: Scheitert nur die Liste „Zuletzt gesendet“, darf das nicht wie ein gescheiterter Versand aussehen.
         try {
             $liste = self::liste($k, $jetzt);
             array_unshift($liste, ['job' => $job, 'zeit' => $jetzt, 'name' => $name]);
-            $inhalt = $k->verschluesseln((string)json_encode(array_slice($liste, 0, self::MAX), JSON_UNESCAPED_UNICODE), 'akte');
-            $tmp = self::datei($k) . '.neu';
-            if (file_put_contents($tmp, $inhalt) === strlen($inhalt)) { chmod($tmp, 0600); rename($tmp, self::datei($k)); }
+            self::listeSchreiben($k, $liste);
         } catch (\Throwable $x) { error_log('telefon sms-liste: ' . get_class($x)); }
-        $meldung = 'SMS wird verschickt (innerhalb einer Minute).';
+        $meldung = $warten > 0 ? 'SMS wird gleich verschickt.' : 'SMS wird verschickt (innerhalb einer Minute).';
         if (!$akte) return $meldung;
         if ($s === null) return $meldung . ' Kein Akteneintrag: Es ist kein Patient aus T2med aufgerufen.';
         if (!$eigene) return $meldung . ' Kein Akteneintrag: Die Nummer steht nicht in der Akte des aufgerufenen Patienten.';
@@ -93,6 +156,8 @@ final class Sms {
         } catch (\RuntimeException $e) {
             return $meldung . ' Der Akteneintrag ist nicht gelungen: ' . $e->getMessage();
         }
+        // Für „Rückgängig“ merken: Der Eintrag steht schon in der Akte
+        if ($warten > 0) try { self::listeSchreiben($k, array_map(static fn($x) => $x['job'] === $job ? ['akte' => true] + $x : $x, self::liste($k, $jetzt))); } catch (\Throwable $x) { error_log('telefon sms-liste: ' . get_class($x)); }
         return $meldung . ' In die T2med-Akte eingetragen.';
     }
 }

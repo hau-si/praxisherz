@@ -80,6 +80,12 @@ $env6 = new Env(); $t6 = new Texte($env6->db);
 $t6->uebernehmen([$melden('telefon', ['liste' => array_map(static fn($t) => ['text' => str_repeat('a', 1900), 'wege' => ['mail']] + $t, $viele('SMS', 199)), 'signatur' => '']), $melden('dokumente', ['liste' => $viele('Fax', 3), 'signatur' => ''])]);
 check($t6->nichtUebernommen() === ['telefon'] && $t6->offen(['telefon', 'dokumente']) === ['telefon'] && in_array('Fax 3', array_column($t6->laden()['liste'], 'titel'), true), 'zu viel: nichts halb übernommen, das andere Modul schon');
 check(str_contains((new Praxisherz\Core\TexteSeite($t6, 'x', 'Praxis', ['telefon', 'dokumente']))->seite('', '', false, null), 'ließen sich nicht übernehmen'), 'Hinweis auf der Seite');
+// „Rückgängig“ nach dem Verschicken: Vorgabe 5 Sekunden, nur angebotene Zeiten, geht mit an die Module
+$envR = new Env(); $tR = new Texte($envR->db);
+check($tR->laden()['rueck'] === 5 && $tR->paket('P')['rueck'] === 5, 'Vorgabe');
+$tR->rueckSpeichern('0');
+check($tR->paket('P')['rueck'] === 0 && str_contains((new Praxisherz\Core\TexteSeite($tR, 'x', 'Praxis', []))->seite('', '', false, null), '<option value="0" selected>Aus'), 'ausgeschaltet');
+foreach (['7', '-3', 'x', '99'] as $falsch) { try { $tR->rueckSpeichern($falsch); check(false, "angenommen: $falsch"); } catch (Praxisherz\Core\Problem) {} }
 // Modul noch nicht übernommen (altes Modul oder Übernahme steht aus): Hinweis, Texte und Signatur gesperrt; Begleittexte bleiben änderbar
 $env7 = new Env(); $t7 = new Texte($env7->db);
 $s7 = static fn(array $module): string => (new Praxisherz\Core\TexteSeite($t7, 'x', 'Praxis', $module))->seite('', '', false, null);

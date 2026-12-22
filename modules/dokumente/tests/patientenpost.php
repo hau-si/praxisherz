@@ -15,7 +15,12 @@ $dir = sys_get_temp_dir() . '/dokumente-pp-' . bin2hex(random_bytes(4));
 foreach (['daten', 'schluessel', 'verbindungen', 'nachrichten', 'zip'] as $d) mkdir("$dir/$d", 0700, true);
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 file_put_contents("$dir/schluessel/dokumente.key", bin2hex(random_bytes(32)));
-$verbindung = fn(bool $mail, bool $sms) => file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'mail' => $mail, 'sms' => $sms]]));
+$verbindung = fn(bool $mail, bool $sms, int $rueck = 5) => file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'mail' => $mail, 'sms' => $sms], 'texte' => ['rueck' => $rueck]]));
+/** Dauer von „Rückgängig“ in der Basis (0 = aus); $k liest die Verbindung neu. */
+$rueck = static function (int $s) use (&$k, $verbindung, $dir): void {
+    $verbindung(true, true, $s);
+    $GLOBALS['dk_test_modul'] = $k = new PraxisherzModul('dokumente', ['PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. Beispiel']))], "$dir/verbindungen", "$dir/schluessel");
+};
 $verbindung(true, true);
 $k = new PraxisherzModul('dokumente', ['PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. Beispiel']))], "$dir/verbindungen", "$dir/schluessel");
 $GLOBALS['dk_test_modul'] = $k;
@@ -159,11 +164,16 @@ check(str_contains(PatientenpostAnsicht::rechts(Faxen::eins($ew), $kf), 'name="d
 Patientenpost::einwilligungAnfordern($ew, [], $anna);
 $m = $meldungen();
 check(count($m) === 1 && $m[0]['anfordern'] === true && $m[0]['email'] === 'erika@example.org' && $m[0]['patient']['geburtsdatum'] === '1985-05-12' && $m[0]['wer'] === 'Anna Muster', 'Anforderung an die Basis: ' . json_encode($m));
-check(Patientenpost::anforderungRest(Faxen::eins($ew)) === 5 && Patientenpost::anforderungRest(Faxen::eins($ew), time() + 7) === 0, 'Rückgängig nur kurz');
-check(str_contains(wirft(fn() => Patientenpost::anforderungZurueck($ew, $anna, time() + 30), 'zu spät'), 'Zu spät') && $meldungen() === [], 'zu spät: nichts gemeldet');
-Patientenpost::anforderungZurueck($ew, $anna);
+check(Patientenpost::anforderungRest($k, Faxen::eins($ew)) === 5 && Patientenpost::anforderungRest($k, Faxen::eins($ew), time() + 7) === 0, 'Rückgängig nur kurz');
+check(str_contains(wirft(fn() => Patientenpost::anforderungZurueck($k, $ew, $anna, time() + 30), 'zu spät'), 'Zu spät') && $meldungen() === [], 'zu spät: nichts gemeldet');
+$rueck(0);
+check(Patientenpost::anforderungRest($k, Faxen::eins($ew)) === 0 && str_contains(wirft(fn() => Patientenpost::anforderungZurueck($k, $ew, $anna), 'ausgeschaltet'), 'Zu spät'), 'Rückgängig ausgeschaltet: kein Knopf, kein Zurück');
+$rueck(20);
+check(Patientenpost::anforderungRest($k, Faxen::eins($ew)) === 20 && Patientenpost::anforderungRest($k, Faxen::eins($ew), time() + 15) >= 5, 'Dauer aus der Basis');
+$rueck(5);
+Patientenpost::anforderungZurueck($k, $ew, $anna);
 $m = $meldungen();
-check(count($m) === 1 && $m[0]['anfordern'] === false && Patientenpost::anforderungRest(Faxen::eins($ew)) === 0, 'Rückgängig an die Basis');
+check(count($m) === 1 && $m[0]['anfordern'] === false && Patientenpost::anforderungRest($k, Faxen::eins($ew)) === 0, 'Rückgängig an die Basis');
 Patientenpost::einwilligungAnfordern($ew, [], $anna); $meldungen();
 $zentral['anfrage'] = time();
 check(str_contains(PatientenpostAnsicht::rechts(Faxen::eins($ew), $kf), 'angefordert am') && !str_contains(PatientenpostAnsicht::rechts(Faxen::eins($ew), $kf), 'name="dann" value="einwilligung"'), 'angefordert: kein zweiter Knopf');
@@ -171,6 +181,60 @@ check(str_contains(PatientenpostAnsicht::rechts(Faxen::eins($ew), $kf), 'angefor
 Patientenpost::senden($k, $ew, ['email' => 'erika@example.org', 'passwort' => 'geb', 'form' => 'zip', 'muendlich' => '1'], $anna);
 $m = $meldungen();
 check(Faxen::eins($ew)['status'] === 'wartet' && count($m) === 1 && $m[0]['einwilligung'] === 'ja' && $m[0]['einw_quelle'] === 'muendlich' && $m[0]['wer'] === 'Anna Muster', 'mündlich: gesendet und gemeldet: ' . json_encode($m));
+// „Rückgängig“: Die E-Mail bleibt kurz liegen; zurückgenommen ist der Eintrag wieder derselbe Entwurf
+$rg = Faxen::druckAblegen(Patientenpost::DRUCKER, $brief, 'Befund Rückgängig');
+Patientenpost::patientSetzen($rg, ['nachname' => 'Beispiel', 'vorname' => 'Erika', 'geburtsdatum' => '12.05.1985'], 'Berta Vorher');
+$vorher = Faxen::eins($rg);
+$eingabe = ['email' => 'erika@example.org', 'handy' => '0170 1112223', 'passwort' => 'sms', 'form' => 'pdf', 'muendlich' => '1'];
+$da = glob("$dir/nachrichten/*") ?: [];
+Patientenpost::senden($k, $rg, $eingabe, $anna, $k->rueckWarten());
+$f = Faxen::eins($rg);
+$job = Patientenpost::daten($f)['mail_job'];
+$a = json_decode((string)file_get_contents("$dir/nachrichten/$job.json"), true);
+check($k->rueckWarten() === 12 && $a['ab'] >= time() + 10 && Patientenpost::rueckRest($k, $f) === 5 && Patientenpost::rueckRest($k, $f, time() + 7) === 0, 'E-Mail wartet, Knopf nur kurz');
+check(Patientenpost::abgleichen($k) >= 0 && Faxen::eins($rg)['status'] === 'wartet', 'Abgleich wartet mit');
+$meldungen();
+Patientenpost::zuruecknehmen($k, $rg, $anna);
+$f = Faxen::eins($rg);
+$d = Patientenpost::daten($f);
+check($f['status'] === 'entwurf' && $f['stand'] === '' && $f['geheim'] === '' && $d['mail_job'] === '' && $f['von'] === $vorher['von'] && (int)$f['auftrag_zeit'] === (int)$vorher['auftrag_zeit']
+    && [$d['email'], $d['handy'], $d['passwort'], $d['form']] === ['erika@example.org', '+491701112223', 'sms', 'pdf'], 'wieder Entwurf mit denselben Angaben: ' . json_encode($f, JSON_UNESCAPED_UNICODE));
+$vl = Faxen::verlauf($f);
+check(end($vl)['t'] === 'Zurückgenommen, nicht verschickt' && (glob("$dir/nachrichten/*") ?: []) === $da && $meldungen() === [], 'nichts mehr im Ausgang (auch kein Anhang), Einwilligung bleibt');
+wirft(fn() => Patientenpost::zuruecknehmen($k, $rg, $anna), 'zweimal zurücknehmen');
+// Abgleich (Ausgang offen, Minutendienst) genau während des Zurücknehmens: Er hat den Eintrag noch als „unterwegs“ gelesen – der Entwurf bleibt trotzdem.
+// Nachgestellt: Während er den ersten Eintrag speichert, stellt ein Auslöser der Datenbank den zweiten auf Entwurf (wie zuruecknehmen in einer anderen Anfrage).
+$zwei = Faxen::druckAblegen(Patientenpost::DRUCKER, $brief, 'Zweiter Befund');
+Patientenpost::patientSetzen($zwei, ['nachname' => 'Beispiel', 'vorname' => 'Erika', 'geburtsdatum' => '12.05.1985'], 'Anna Muster');
+foreach ([$rg, $zwei] as $i) {
+    Patientenpost::senden($k, $i, $eingabe, $anna, $k->rueckWarten());
+    check($k->nachrichtZurueck(Patientenpost::daten(Faxen::eins($i))['mail_job']), 'Auftrag gelöscht, Eintrag steht noch auf unterwegs');
+}
+$ohneJob = Speicher::pdo()->quote((string)json_encode(['mail_job' => ''] + json_decode(Faxen::eins($zwei)['mail'], true)));
+Speicher::pdo()->exec("CREATE TEMP TRIGGER rennen AFTER UPDATE ON main.faxe WHEN NEW.id = $rg AND NEW.status = 'fehler' BEGIN UPDATE faxe SET status = 'entwurf', stand = '', geheim = '', mail = $ohneJob WHERE id = $zwei; END");
+$n = Patientenpost::abgleichen($k);
+Speicher::pdo()->exec('DROP TRIGGER rennen');
+$f = Faxen::eins($zwei);
+check($n === 1 && Faxen::eins($rg)['status'] === 'fehler', 'verlorener Auftrag bleibt ein Fehler');
+check($f['status'] === 'entwurf' && $f['fehlertext'] === '' && !str_contains((string)$f['verlauf'], 'nicht verschickt'), 'Abgleich während des Zurücknehmens: kein Fehler');
+Faxen::loeschen($zwei);
+Patientenpost::nochmal($rg, 'Anna Muster');
+$meldungen();
+// Zu spät: schon verschickt – der Eintrag bleibt unterwegs
+Patientenpost::senden($k, $rg, $eingabe, $anna, $k->rueckWarten());
+nachricht_fertig("$dir/nachrichten", Patientenpost::daten(Faxen::eins($rg))['mail_job'], 'gesendet');
+check(str_contains(wirft(fn() => Patientenpost::zuruecknehmen($k, $rg, $anna), 'schon verschickt'), 'Zu spät') && Faxen::eins($rg)['status'] === 'wartet' && Faxen::eins($rg)['geheim'] !== '', 'zu spät: nichts geändert');
+Patientenpost::abgleichen($k);
+nachricht_fertig("$dir/nachrichten", Patientenpost::daten(Faxen::eins($rg))['sms_job'], 'gesendet');
+Patientenpost::abgleichen($k);
+check(Faxen::eins($rg)['status'] === 'gesendet', 'danach wie immer zu Ende');
+// Ohne Wartezeit (0 = aus): Auftrag ohne „ab“, kein Knopf
+Patientenpost::nochmal($rg, 'Anna Muster');
+Patientenpost::senden($k, $rg, $eingabe, $anna);
+$f = Faxen::eins($rg);
+check(!isset(json_decode((string)file_get_contents("$dir/nachrichten/" . Patientenpost::daten($f)['mail_job'] . '.json'), true)['ab']) && Patientenpost::rueckRest($k, $f) === 0, 'ausgeschaltet: sofort wie bisher');
+wirft(fn() => Patientenpost::zuruecknehmen($k, $rg, $anna), 'ohne Wartezeit nicht zurückzunehmen');
+$meldungen();
 // Verzeichnis ohne eigenes Handyfeld: erste Handynummer unter den Telefonnummern (aus dem Telefonbuch eingelesen)
 $zentral = ['handy' => '', 'email' => '', 'telefone' => ['030 1234567', '0171 2223334']] + $zentral;
 check((Patientenpost::zentral(['nachname' => 'Beispiel', 'vorname' => 'Erika', 'geburtsdatum' => '1985-05-12', 'nummer' => ''])['handy'] ?? '') === '+491712223334', 'Handy aus den Telefonnummern des Verzeichnisses');
@@ -190,5 +254,11 @@ check(str_contains(PatientenpostAnsicht::oben(Faxen::eins($vor)), 'data-dk-pkfor
 $zentral = ['einw' => 'ja', 'einw_quelle' => 'signatur', 'dokumente' => 'nein'] + $zentral;
 check(!Patientenpost::ohneRueckfrage($zentral) && Patientenpost::ohneRueckfrage(['dokumente' => 'mail'] + $zentral), 'Wunsch „nur in der Praxis“ geht vor');
 Patientenpost::$verzeichnis = null; PraxisherzPatienten::$meldungen = null;
+// Zwei Abgleiche gleichzeitig (Dienst und offene Seite): der zweite tut nichts, sonst ginge die SMS mit dem Passwort zweimal hinaus
+$sperre = fopen(Speicher::$data . '/.postabgleich.lock', 'c'); flock($sperre, LOCK_EX);
+Speicher::pdo()->prepare("UPDATE faxe SET weg = 'mail', status = 'wartet', stand = 'mail', mail = ? WHERE id = ?")->execute([json_encode(['mail_job' => 'gibtesnicht'] + Patientenpost::daten(Faxen::eins($vor))), $vor]);
+check(Patientenpost::abgleichen($k) === 0 && Faxen::eins($vor)['status'] === 'wartet', 'gesperrt: kein zweiter Abgleich');
+flock($sperre, LOCK_UN); fclose($sperre);
+check(Patientenpost::abgleichen($k) === 1 && Faxen::eins($vor)['status'] === 'fehler', 'danach läuft der Abgleich');
 
 echo "dokumente: E-Mail an Patienten ok\n";

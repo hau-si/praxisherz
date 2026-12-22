@@ -10,7 +10,8 @@ final class MailAnsicht extends Ansicht {
     public const MELDUNGEN = ['mail-ordner' => 'Ordner gespeichert.', 'mail-ordner-weg' => 'Ordner gelöscht. Seine E-Mails liegen wieder im Eingang.', 'mail-verschoben' => 'Verschoben.',
         'mail-sortiert' => 'Die Vorschläge der KI sind übernommen.', 'mail-vorschlag-weg' => 'Der Vorschlag ist verworfen. Die E-Mail bleibt im Eingang.', 'mail-beantwortet' => 'Die Antwort ist auf dem Weg.',
         'mail-ki' => 'Die KI hat die E-Mail eingeordnet.', 'mail-ki-spaeter' => 'Die KI ist noch nicht so weit. Das Ergebnis kommt von selbst nach.', 'mail-einst' => 'Gespeichert.', 'mail-export' => 'In den Rechnungsausgang gelegt.', 'mail-anhang' => 'Der Anhang liegt im Posteingang und wird dort aufbereitet.',
-        'mail-regel' => 'Regel gespeichert. Sie gilt für E-Mails, die ab jetzt eingehen.', 'mail-regel-weg' => 'Regel gelöscht.', 'mail-zurueck' => 'Das Verschieben ist zurückgenommen.'];
+        'mail-regel' => 'Regel gespeichert. Sie gilt für E-Mails, die ab jetzt eingehen.', 'mail-regel-weg' => 'Regel gelöscht.', 'mail-zurueck' => 'Das Verschieben ist zurückgenommen.',
+        'mail-antwort-zurueck' => 'Zurückgenommen: Es wurde nichts verschickt. Ihr Text steht wieder im Antwortfeld.'];
     private const FEST = ['eingang' => 'eingang', 'rechnungen' => 'rechnung', 'werbung' => 'ansage', 'spam' => 'schutz'];
 
     private static function tagsVon(array $d, array $m): string {
@@ -151,11 +152,11 @@ final class MailAnsicht extends Ansicht {
             foreach ($m['antworten'] as $t) $chips .= '<button type="button" class="vg-chip" data-dk-antwort="' . dk_h($t) . '" title="' . dk_h($t) . '">' . self::ico('ki') . ' ' . dk_h(mb_strlen($t) > 60 ? mb_substr($t, 0, 58) . '…' : $t) . '</button>';
             $vorlagen = '';
             foreach (Textbausteine::liste('mail', ['vorname' => $d['p_vorname'], 'nachname' => $d['p_nachname']]) as $t) $vorlagen .= '<button type="button" class="vg-chip" data-dk-antwort="' . dk_h($t['text']) . '" title="' . dk_h($t['text']) . '">' . dk_h($t['titel']) . '</button>';
-            $o .= '<details class="dk-mantworten" id="dk-antwort"' . ($m['antworten'] && !$m['verlauf'] ? ' open' : '') . '><summary>' . self::ico('mail') . 'Antwort schreiben</summary>'
+            $o .= '<details class="dk-mantworten" id="dk-antwort"' . ($m['entwurf'] !== '' || ($m['antworten'] && !$m['verlauf']) ? ' open' : '') . '><summary>' . self::ico('mail') . 'Antwort schreiben</summary>'
                 . self::form('mail-antwort', $id, '<p class="dk-klein">an <strong>' . dk_h($m['von']) . '</strong></p>'
                     . ($chips !== '' ? '<p class="dk-klein">Vorschläge der KI – bitte vor dem Senden prüfen:</p><div class="vg-chips">' . $chips . '</div>' : '')
                     . ($vorlagen !== '' ? '<div class="vg-chips" role="group" aria-label="Texte der Praxis">' . $vorlagen . '</div>' : '')
-                    . '<textarea name="text" rows="9" maxlength="' . Mailarchiv::ANTWORT_MAX . '" required aria-label="Text der Antwort" data-dk-antworttext>' . dk_h("Guten Tag,\n\nvielen Dank für Ihre Nachricht. ") . '</textarea>'
+                    . '<textarea name="text" rows="9" maxlength="' . Mailarchiv::ANTWORT_MAX . '" required aria-label="Text der Antwort" data-dk-antworttext>' . dk_h($m['entwurf'] !== '' ? $m['entwurf'] : "Guten Tag,\n\nvielen Dank für Ihre Nachricht. ") . '</textarea>'
                     . '<div class="dk-klein">' . nl2br(dk_h($k->signatur())) . '<br>' . Textbausteine::link('Signatur ändern', 'signatur') . ($k->darfTexte() ? ' · ' : '') . Textbausteine::link('Texte ändern', '', 'mail') . '</div>'
                     . '<label class="dk-haken"><input type="checkbox" name="erledigt" value="1" checked> Danach als erledigt ablegen</label>'
                     . '<button class="button primary mit-icon">' . self::ico('senden') . 'Senden</button><small class="muted">Nicht verschlüsselt: keine Befunde oder Diagnosen.</small>', '', 'data-nicht-merken') . '</details>';

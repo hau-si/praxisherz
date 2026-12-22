@@ -199,6 +199,31 @@ $auftraege = array_map(fn($f) => json_decode((string)file_get_contents($f), true
 check(count($auftraege) === 1 && $auftraege[0]['an'] === ['kollege@example.org'] && $auftraege[0]['betreff'] === 'Re: Rückfrage' && str_contains($auftraege[0]['text'], "Mit freundlichen Grüßen\nIhr Praxisteam")
     && ($auftraege[0]['antwort_auf'] ?? '') === '<b2@example.org>', 'Antwort geht über die Basis: ' . json_encode($auftraege, JSON_UNESCAPED_UNICODE));
 check(Dokumente::eins($m4)['status'] === 'erledigt' && Mailarchiv::mail(Dokumente::eins($m4))['verlauf'][0]['wo'] === 'dokumente', 'beantwortet und erledigt');
+// „Rückgängig“: nichts verschickt, die E-Mail liegt wieder am alten Ort (samt Wiedervorlage), der Text steht wieder im Antwortfeld
+$m5 = $neu(['von' => 'kollege2@example.org', 'name' => 'Dr. Bernd Beispiel', 'betreff' => 'Zweite Rückfrage', 'text' => 'Haben Sie Zeit?', 'antwort_id' => '<b5@example.org>', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt - 9);
+unlink("$dir/ax/telefon-schluessel.pem");
+Dokumente::setzen($m5, ['wieder' => '2027-01-04', 'wieder_notiz' => 'anrufen']);
+$v5 = Dokumente::eins($m5); $da = glob("$dir/nachrichten/*.json") ?: [];
+Mailarchiv::antworten($k, $m5, 'Ja, morgen.', $anna, 'Praxis Dr. Beispiel', true, 12);
+['rest' => $rest, 'job' => $job] = Mailarchiv::antwortRest($k, $m5);
+check($rest === 5 && Mailarchiv::antwortRest($k, $m5, time() + 7)['rest'] === 0 && Dokumente::eins($m5)['status'] === 'erledigt' && isset(json_decode((string)file_get_contents("$dir/nachrichten/$job.json"), true)['ab']), 'Antwort wartet');
+wirft(fn() => Mailarchiv::antwortZurueck($k, $m4, $job, $anna), 'fremde Kennung');
+wirft(fn() => Mailarchiv::antwortZurueck($k, $m5, '', $anna), 'ohne Kennung');
+check(Mailarchiv::antwortZurueck($k, $m5, $job, $anna) === (string)$v5['mail_ordner'], 'zurück am alten Ort');
+$n5 = Dokumente::eins($m5); $mm = Mailarchiv::mail($n5);
+check(array_diff_key($n5, ['mail' => 1, 'geaendert' => 1]) === array_diff_key($v5, ['mail' => 1, 'geaendert' => 1]) && $mm['verlauf'] === [] && $mm['entwurf'] === 'Ja, morgen.' && $mm['telefon'] === Mailarchiv::mail($v5)['telefon']
+    && (glob("$dir/nachrichten/*.json") ?: []) === $da && !is_file("$dir/ax/zurueck/" . $mm['kennung'] . '.json'), 'alles wie vorher: ' . json_encode($n5, JSON_UNESCAPED_UNICODE));
+Mailarchiv::antworten($k, $m5, 'Ja, morgen um 9.', $anna, 'Praxis Dr. Beispiel', false, 12);
+$job = Mailarchiv::antwortRest($k, $m5)['job'];
+unlink("$dir/nachrichten/$job.json");
+check(str_contains(wirft(fn() => Mailarchiv::antwortZurueck($k, $m5, $job, $anna), 'schon verschickt'), 'Zu spät') && count(Mailarchiv::mail(Dokumente::eins($m5))['verlauf']) === 1 && Mailarchiv::mail(Dokumente::eins($m5))['entwurf'] === '', 'zu spät: Antwort bleibt im Verlauf');
+file_put_contents("$dir/ax/telefon-schluessel.pem", openssl_pkey_get_details($tk)['key']);
+// Stand aus dem Telefon mit Wartezeit („ab“) bleibt liegen, damit das Telefon ihn noch löschen kann
+$sd = "$dir/ax/mail-stand/" . $mm['kennung'] . '-ab.json';
+foreach ([[60, 0, true], [500, 1, false], [-1, 1, false]] as [$s, $soll, $bleibt]) {
+    file_put_contents($sd, json_encode(['kennung' => $mm['kennung'], 'stand' => 'antwort', 'zeit' => time(), 'name' => 'Carla', 'text' => "T$s", 'ab' => time() + $s]));
+    check(Mailarchiv::telefonStand() === $soll && is_file($sd) === $bleibt, "ab $s Sekunden");
+}
 
 // ---- Alte Werbung ----
 Mailarchiv::verschieben($m3, (string)$werbung, 'Anna Muster');

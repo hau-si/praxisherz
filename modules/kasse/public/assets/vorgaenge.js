@@ -48,9 +48,10 @@ function meldung(text, ok = false) {
   if (ok) meldung.uhr = setTimeout(() => { kasten.remove(); }, 8000);
 }
 
-async function api(action, body = {}) {
-  const r = await fetch(BASE + 'api.php', {method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': SUITE_CSRF}, body: JSON.stringify({action, ...body})});
-  const j = await r.json().catch(() => ({}));
+async function api(action, body = {}, verlassen = false) {
+  const r = await (verlassen ? window.ksRueckHolen : fetch)(BASE + 'api.php', {method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': SUITE_CSRF, ...window.ksRueckKopf()}, body: JSON.stringify({action, ...body})});
+  const j = await r.json().catch(() => null);
+  if (!j) throw new Error('Nicht bestätigt. Vielleicht sind Sie nicht mehr angemeldet – bitte die Seite neu laden.');   // z. B. Anmeldeseite statt Antwort: nie als „Gesendet“ zählen
   if (!r.ok || j.error) throw new Error(j.error || 'Anfrage fehlgeschlagen.');
   return j;
 }
@@ -91,12 +92,19 @@ async function stornieren(r, zeile) {
   const grund = antwort.grund;
   try { await api('storno', {payment_id: r.id, note: grund.slice(0, 200)}); await laden(); } catch (e) { meldung(e.message); }
 }
+const unterwegs = new Set();   // Rechnungen, deren Postversand wartet („Rückgängig“) oder läuft
 async function perPost(r, knopf) {
+  if (unterwegs.has(r.id)) return;
   const antwort = await window.ksRueckfrage(knopf.closest('tr') || knopf, {titel: 'Rechnung ' + r.number + ' per Post versenden?', ja: 'Ja, versenden',
     zeilen: [['Patient', r.patient || ''], ['Betrag', euro(r.invoice_cents)], ['Folge', 'Die Rechnung geht über Letterxpress in die Post. Das geht nur einmal.']]});
-  if (!antwort) return;
-  knopf.disabled = true;
-  try { const j = await api('vorgaenge_post', {invoice_id: r.id}); meldung(j.message || 'Gesendet.', true); } catch (e) { meldung(e.message); }
+  if (!antwort || unterwegs.has(r.id)) return;
+  knopf.disabled = true; unterwegs.add(r.id);
+  // Leiste unten am Bildrand: Die Tabelle wird beim Suchen und Filtern neu gezeichnet.
+  try {
+    const j = await window.ksRueck(null, {text: 'Rechnung ' + r.number + ' wird gleich per Post verschickt.', was: 'Rechnung ' + r.number + ' per Post', senden: verlassen => api('vorgaenge_post', {invoice_id: r.id}, verlassen)});
+    if (!j) { knopf.disabled = false; meldung('Zurückgenommen: Es wurde nichts verschickt.', true); return; }
+    meldung(j.message || 'Gesendet.', true);
+  } catch (e) { meldung(e.message); } finally { unterwegs.delete(r.id); }
   await laden();
 }
 function sichtbar() {
@@ -200,5 +208,6 @@ async function abhaken(flag) {
   if (!auswahl.size) { meldung('Bitte zuerst T2med-Rechnungen auswählen.'); return; }
   try { await api('vorgaenge_done', {ids: [...auswahl], done: flag}); await laden(); } catch (e) { meldung(e.message); }
 }
+window.ksRueckPruefen(text => meldung(text));   // Versand, dessen Ergebnis vor dem Seitenwechsel niemand mehr sah
 $('vg-done').onclick = () => abhaken(true); $('vg-undone').onclick = () => abhaken(false);
 $('vg-date').value = heute(); laden();

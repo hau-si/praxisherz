@@ -124,11 +124,10 @@ final class Ansicht {
     }
 
     /** Gleich nach dem Verschicken per SMS oder E-Mail: „Rückgängig“ für ein paar Sekunden (core.js zählt herunter); '' = nichts zurückzunehmen. */
-    public static function rueck(string $id): string {
+    public static function rueck(\PraxisherzModul $k, string $id): string {
         $e = Einladungen::eins($id);
-        $rest = $e ? Einladungen::rueckRest($e) : 0;
-        return $rest > 0 ? str_replace('<form ', '<form data-nicht-merken data-rueck="' . $rest . '" ', self::form('senden-zurueck', ['id' => $id], 'rueck', self::u('/')))
-            . '<span role="status">Fragebogen wird gleich verschickt.</span><button class="secondary mit-icon">' . self::ico('zurueck') . 'Rückgängig</button></form>' : '';
+        $rest = $e ? Einladungen::rueckRest($k, $e) : 0;
+        return $rest > 0 ? $k->rueckLeiste($rest, self::u('/'), ['praxisherz-csrf' => self::$csrf, 'aktion' => 'senden-zurueck', 'id' => $id], 'Fragebogen wird gleich verschickt.') : '';
     }
 
     public static function kopfzeile(string $route, int $zahl = 0, string $titel = 'Fragebogen'): string {

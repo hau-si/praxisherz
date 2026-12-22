@@ -1,5 +1,12 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.154
+
+- „Rückgängig“ nach dem Verschicken von Rechnungen und Belegen per E-Mail oder Post, auch beim Sammelversand. Erst nach Ablauf der eingestellten
+  Zeit geht etwas hinaus; wer weitergeht, schickt sofort ab.
+- Bricht die Verbindung oder die Anmeldung in dieser Zeit ab, meldet die Kasse „Versand nicht bestätigt“. Nur in Chromium geprüft, nicht mit echtem
+  Versand.
+
 ## 2.3.4-beta.153
 
 - Einstellungen ohne Admin-Bereiche und ohne roten Zähler für Mitarbeiter; Zähler der Seitenleiste und Patientenkarte bei schmalem Fenster

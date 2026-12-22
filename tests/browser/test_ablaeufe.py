@@ -150,7 +150,7 @@ class Ablaeufe(unittest.TestCase):
         self.assertTrue(next(d for a, d in gesendet if a == 'invoice_letter')['merken'])
         # Weg bekannt: ein Klick genügt, auch ein Doppelklick schickt nur einmal
         f.locator('.invoice-send', has_text='Verschicken (Post)').dblclick()
-        pg.wait_for_timeout(1500)
+        pg.wait_for_timeout(7000)   # wartet erst die Zeit für „Rückgängig“ (Vorgabe 5 s)
         self.assertEqual(zahl('invoice_letter'), 2)
         self.assertEqual(f.locator('.ks-frage').count(), 0)
 

@@ -33,6 +33,9 @@ final class Suite {
         return self::$modul;
     }
 
+    /** Sekunden, in denen sich ein Versand an Patienten zurücknehmen lässt (zentrale Einstellung der Basis; 0 = aus, auch bei älterer Basis). */
+    public static function rueckSekunden(): int { $k = self::modul(); return method_exists($k, 'rueckSekunden') ? $k->rueckSekunden() : 0; }
+
     /** Nur für Tests. */
     public static function use(?\PraxisherzModul $modul, ?string $data = null): void {
         self::$modul = $modul;

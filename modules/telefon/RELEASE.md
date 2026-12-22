@@ -1,5 +1,12 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.190
+
+- „Rückgängig“ nach SMS aus der Patientenkarte, auf der Seite SMS und am Anliegen sowie nach E-Mail-Antworten. Ein dadurch erledigtes Anliegen ist
+  danach wieder offen wie zuvor, der Text steht wieder im Feld.
+- Wird zugleich in die T2med-Akte geschrieben, bleibt die SMS bis zu 30 Sekunden länger liegen, damit der Knopf erreichbar bleibt; der Akteneintrag
+  selbst wird nicht zurückgenommen. Nicht mit echtem Versand geprüft.
+
 ## 0.1.0-beta.189
 
 - Aufnahmen spielen wieder ab; alte Antworttexte und Signatur bleiben nach der Übernahme 90 Tage aufgehoben.

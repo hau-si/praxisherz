@@ -345,7 +345,7 @@ check(str_contains(Verzeichnis::verlauf((int)$tom['rid'])[0]['wer'], 'Carla (kas
 $tomRid = (int)$tom['rid'];
 Verzeichnis::anfordern($tomRid, 'Carla', 1_800_000_000);
 check((int)Verzeichnis::eintrag($tomRid)['anfrage'] === 1_800_000_000 && array_column(Verzeichnis::anfragen(), 'rid') === [$tomRid], 'angefordert und in der Liste für den Fragebogen');
-// „Rückgängig“: neue Anforderungen sieht das Modul erst nach ANFRAGE_WARTEN; bis dahin nimmt die Basis sie zurück, danach nie mehr
+// „Rückgängig“: neue Anforderungen sieht das Modul erst nach der Wartezeit; bis dahin nimmt die Basis sie zurück, danach nie mehr
 $t0 = 1_700_000_000;
 Verzeichnis::anfordern($tomRid, 'Carla', $t0);
 check(Verzeichnis::anfragen(20, $t0 + 11) === [] && count(Verzeichnis::anfragen(20, $t0 + 12)) === 1, 'erst nach der Wartezeit sichtbar');
@@ -353,6 +353,12 @@ check(Verzeichnis::anfrageRest(Verzeichnis::eintrag($tomRid), $t0 + 2) === 3 && 
 check(!Verzeichnis::anfordernZurueck($tomRid, 'Carla', $t0 + 10) && (int)Verzeichnis::eintrag($tomRid)['anfrage'] === $t0, 'zu spät: bleibt angefordert');
 check(Verzeichnis::anfordernZurueck($tomRid, 'Carla', $t0 + 9) && (int)Verzeichnis::eintrag($tomRid)['anfrage'] === 0 && in_array('Fragebogen zur Einwilligung zurückgenommen, nicht verschickt', array_column(Verzeichnis::verlauf($tomRid), 'text'), true), 'zurückgenommen');
 check(!Verzeichnis::anfordernZurueck($tomRid, 'Carla', $t0 + 9), 'nur einmal');
+// Dauer zentral einstellbar (Praxis → Texte und Signatur), 0 = aus
+Verzeichnis::rueckMerken(30); Verzeichnis::anfordern($tomRid, 'Carla', $t0);
+check(Verzeichnis::anfragen(20, $t0 + 36) === [] && count(Verzeichnis::anfragen(20, $t0 + 37)) === 1 && Verzeichnis::anfrageRest(Verzeichnis::eintrag($tomRid), $t0) === 30, '30 Sekunden');
+Verzeichnis::rueckMerken(0);
+check(count(Verzeichnis::anfragen(20, $t0)) === 1 && Verzeichnis::anfrageRest(Verzeichnis::eintrag($tomRid), $t0) === 0 && !Verzeichnis::anfordernZurueck($tomRid, 'Carla', $t0), 'aus: sofort');
+Verzeichnis::rueckMerken(5);
 Verzeichnis::$besitzerVon = fn() => 'dokumente';
 Verzeichnis::anfordern($tomRid, 'Carla');
 file_put_contents(Verzeichnis::$meldungen . '/a-0.json', json_encode(['format' => 1, 'patient' => ['nummer' => '6002'], 'anfordern' => false, 'wer' => 'Anna']));

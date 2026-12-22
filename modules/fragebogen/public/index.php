@@ -352,7 +352,7 @@ try {
         $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht.');
         $zurueck = $base . '/' . (isset($_POST['reiter']) && isset(Einladungen::REITER[$_POST['reiter']]) ? '?reiter=' . $_POST['reiter'] : '');
         // SMS und E-Mail an Patienten bleiben ein paar Sekunden liegen, solange „Rückgängig“ dasteht
-        $warten = defined('PraxisherzModul::RUECK_WARTEN') ? PraxisherzModul::RUECK_WARTEN : 0;
+        $warten = method_exists($k, 'rueckWarten') ? $k->rueckWarten() : 0;
         try {
             switch ($aktion) {
                 case 'einladen':
@@ -640,7 +640,7 @@ try {
     header('Content-Type: text/html; charset=utf-8');
     $ok = is_string($_GET['ok'] ?? null) ? $_GET['ok'] : null;
     $fehler = is_string($_GET['fehler'] ?? null) && is_string($_GET['s'] ?? null) && hash_equals(fb_zeichen($_GET['fehler']), $_GET['s']) ? $_GET['fehler'] : null;
-    $meldung = $ok === 'gesendet' && $r['einladen'] ? Ansicht::rueck((string)($_GET['id'] ?? '')) : '';
+    $meldung = $ok === 'gesendet' && $r['einladen'] ? Ansicht::rueck($k, (string)($_GET['id'] ?? '')) : '';
     if ($meldung === '') $meldung = Ansicht::meldung($ok, $fehler);
     if ($rel === '/') Einladungen::aufraeumen();
     $inhalt = match ($rel) {

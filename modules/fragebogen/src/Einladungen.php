@@ -306,10 +306,10 @@ final class Einladungen {
     }
 
     /** Sekunden, die „Rückgängig“ nach dem Verschicken noch dasteht (0 = nicht mehr). */
-    public static function rueckRest(array $e, ?int $jetzt = null): int {
+    public static function rueckRest(\PraxisherzModul $k, array $e, ?int $jetzt = null): int {
         $n = self::letzterVersand($e);
-        if (!$n || !in_array($e['status'], ['neu', 'offen'], true) || !defined('PraxisherzModul::RUECK_ZEIGEN')) return 0;
-        return max(0, min(\PraxisherzModul::RUECK_ZEIGEN, (int)$n[0]['zeit'] + \PraxisherzModul::RUECK_ZEIGEN + 1 - ($jetzt ?? time())));
+        if (!$n || !in_array($e['status'], ['neu', 'offen'], true) || !method_exists($k, 'rueckRest')) return 0;
+        return $k->rueckRest((int)$n[0]['zeit'], $jetzt);
     }
 
     /** Gerade verschickte SMS/E-Mail zurücknehmen; eine eben erst angelegte Einladung wird ganz zurückgezogen. @return string neu|link */

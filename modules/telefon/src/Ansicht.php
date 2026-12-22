@@ -473,9 +473,11 @@ class Ansicht {
         // Texte aus Praxis → Texte und Signatur: passende als Knöpfe, ein Klick setzt den Text ein (app.js, data-sms-text).
         $texte = Antworttexte::fuer($v, (array)($sms['praxis_daten'] ?? ['name' => (string)($sms['praxis'] ?? '')]), 'sms', $patient);
         $erster = $texte[0]['text'] ?? Vorgaenge::smsVorlage((string)$v['typ'], (string)($sms['praxis'] ?? ''));
+        $entwurf = self::entwurf($v, 'text');      // eben zurückgenommen: der eigene Text steht wieder da
+        if ($entwurf !== '') { $erster = $entwurf; $nr = self::entwurf($v, 'an') ?: $nr; }
         $bitte = self::offenMarke($erster) !== '';   // „bitte rufen Sie uns an“: das Anliegen ist damit nicht erledigt
         $chips = '';
-        foreach ($texte as $i => $t) $chips .= '<button type="button" class="vg-chip' . ($i === 0 ? ' on' : '') . '" data-sms-text="' . $h($t['text']) . '"' . self::offenMarke($t['text']) . ' title="' . $h($t['text']) . '">' . $h($t['titel']) . '</button>';
+        foreach ($texte as $i => $t) $chips .= '<button type="button" class="vg-chip' . ($i === 0 && $entwurf === '' ? ' on' : '') . '" data-sms-text="' . $h($t['text']) . '"' . self::offenMarke($t['text']) . ' title="' . $h($t['text']) . '">' . $h($t['titel']) . '</button>';
         // Bis zu drei von der KI vorbereitete Antworten (nur „Sonstiges“): antippen übernimmt den Text ins Feld – geprüft und geschickt wird von Hand.
         $kiChips = '';
         foreach (Ki::antworten($v) as $t) $kiChips .= '<button type="button" class="vg-chip tf-ki-chip" data-sms-text="' . $h($t) . '"' . self::offenMarke($t) . ' title="' . $h($t) . '">' . self::sym('ki') . ' ' . $h(mb_strlen($t) > 46 ? mb_substr($t, 0, 44) . '…' : $t) . '</button>';
@@ -545,7 +547,7 @@ class Ansicht {
         $b = $h(tf_basis());
         $p = is_array($c['patient'] ?? null) ? $c['patient'] : null;
         $csrf = '<input type="hidden" name="praxisherz-csrf" value="' . $h((string)$c['csrf']) . '">';
-        $o = '<div class="tf">' . self::kopfzeile('/sms') . self::meldungen($meldung, $fehler);
+        $o = '<div class="tf">' . self::kopfzeile('/sms') . (is_array($c['senden'] ?? null) && $meldung !== null ? self::sendenZurueck($meldung, $c['senden'], (string)$c['csrf']) . self::meldungen(null, $fehler) : self::meldungen($meldung, $fehler));
         if ($p !== null) {
             // Patientenkarte der Basis oben über der Seite (rot mit Herz „T2med“, Klick öffnet die Akte); Mülltonne = diesen Patienten vergessen
             tf_modul();
@@ -583,8 +585,9 @@ class Ansicht {
         if ($nummern) {
             $o .= '<fieldset><legend>An</legend>';
             $erste = true;
+            $wahl = in_array($c['an_wahl'] ?? '', array_column(array_filter($nummern, static fn($n) => $n['mobil']), 'nummer'), true) ? (string)$c['an_wahl'] : '';
             foreach ($nummern as $n) {
-                $o .= '<label class="check"><input type="radio" name="an" value="' . $h($n['nummer']) . '"' . ($n['mobil'] ? ($erste ? ' checked' : '') : ' disabled') . '> ' . $h($n['anzeige'])
+                $o .= '<label class="check"><input type="radio" name="an" value="' . $h($n['nummer']) . '"' . ($n['mobil'] ? (($wahl !== '' ? $n['nummer'] === $wahl : $erste) ? ' checked' : '') : ' disabled') . '> ' . $h($n['anzeige'])
                     . ($n['mobil'] ? '' : ' <span class="tag warn">keine Handynummer – SMS nicht möglich</span>') . '</label>';
                 if ($n['mobil']) $erste = false;
             }
@@ -714,6 +717,7 @@ class Ansicht {
         $b = $h(tf_basis());
         $nur = (bool)($c['nur_ruecksprache'] ?? false);
         $gewollt = (bool)($c['offen'] ?? true) || is_array($c['aufschreiben'] ?? null);   // am Handy: Liste oder – nach einem Klick – das Anliegen
+        self::$entwurf = is_array($c['entwurf'] ?? null) ? $c['entwurf'] : null;
         // Wo die Bestätigung steht: über dem nächsten Anliegen (danach), in der Liste (liste), bei einer Antwort ganz oben mit „Rückgängig“ – sonst bringt core.js sie zum Knopf
         $ort = $meldung !== null ? (string)($c['meldung_ort'] ?? '') : '';
         $fest = $ort !== '' ? $meldung : null;
@@ -910,10 +914,32 @@ class Ansicht {
 
     /** Eben beantwortete Rückfrage: was an wen ging und gleich daneben „Rückgängig“; steht über Liste und Anliegen, also auch am Handy im Bild. */
     protected static function rueckgaengig(string $text, array $c): string {
+        if (is_array($c['senden'] ?? null)) return self::sendenZurueck($text, $c['senden'], (string)$c['csrf']);
         $id = (string)($c['rueckgaengig'] ?? '');
         return '<div class="notice tf-rueck" role="status"><span>' . tf_h($text) . '</span>' . ($id === '' ? '' : '<form method="post" action="' . tf_h(tf_basis()) . '/?bereich=ruecksprache&amp;id=' . tf_h($id) . '" data-tf-rueck="' . Rueckfragen::RUECK_FRIST . '"><input type="hidden" name="praxisherz-csrf" value="' . tf_h((string)$c['csrf']) . '">'
             . '<input type="hidden" name="aktion" value="vorgang-zurueck-weg"><input type="hidden" name="id" value="' . tf_h($id) . '"><button class="small secondary mit-icon" type="submit" title="Antwort zurücknehmen">' . self::symbol('zurueck') . 'Rückgängig</button></form>') . '</div>';
     }
+
+    /**
+     * Eben verschickte SMS oder E-Mail: Bestätigung und ein paar Sekunden „Rückgängig“ (core.js zählt am Knopf herunter und nimmt ihn dann weg, der
+     * Satz bleibt). $s: job, rest, id ('' = Seite „SMS“) und die Eingaben an, an_frei, von, text – sie stehen nach dem Zurücknehmen wieder im Feld.
+     */
+    protected static function sendenZurueck(string $text, array $s, string $csrf): string {
+        if ((int)$s['rest'] <= 0) $text = str_replace('wird gleich verschickt', 'wird verschickt', $text);   // der Akteneintrag hat lange gedauert
+        $o = '<div class="notice tf-rueck" role="status"><span>' . tf_h($text) . '</span>';
+        if ((int)$s['rest'] <= 0) return $o . '</div>';
+        $id = (string)$s['id'];
+        $nr = is_string($_GET['nr'] ?? null) && preg_match('/^[0-9]{1,12}$/D', $_GET['nr']) ? '?nr=' . $_GET['nr'] : '';
+        $o .= '<form method="post" action="' . tf_h(tf_basis() . ($id !== '' ? '/?id=' . rawurlencode($id) : '/sms' . $nr)) . '" data-nicht-merken data-rueck="' . (int)$s['rest'] . '">';
+        foreach (['praxisherz-csrf' => $csrf, 'aktion' => $id !== '' ? 'vorgang-senden-zurueck' : 'sms-zurueck', 'id' => $id, 'kennung' => $s['job'], 'an' => $s['an'], 'an_frei' => $s['an_frei'], 'von' => $s['von'], 'text' => $s['text']] as $f => $w) {
+            $o .= '<input type="hidden" name="' . $f . '" value="' . tf_h((string)$w) . '">';
+        }
+        return $o . '<button class="small secondary mit-icon" type="submit" title="Nicht verschicken">' . self::symbol('zurueck') . 'Rückgängig</button></form></div>';
+    }
+
+    /** Zurückgenommene SMS oder E-Mail: id des Anliegens, an, von, text – der Text steht wieder im Feld (nur für diese eine Seite). */
+    private static ?array $entwurf = null;
+    private static function entwurf(array $v, string $feld): string { return (string)(self::$entwurf['id'] ?? '') === (string)$v['id'] ? (string)(self::$entwurf[$feld] ?? '') : ''; }
 
     /** Anliegen selbst aufschreiben („+“, Wunsch des Nutzers 21.12.2026): Art antippen, kurzer Text, speichern. */
     protected static function aufschreiben(array $a, array $c): string {
@@ -1016,7 +1042,7 @@ class Ansicht {
             $kannAnrufen && !$istMail && (array_intersect($arten, ['rueckruf_details', 'termin']) !== [] || ($arten === [] && $herkunft === 'anruf') || $herkunft === 'aufgelegt') => 'anrufen',
             default => 'erledigt',
         };
-        $feldAuf = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && in_array((string)($_POST['aktion'] ?? ''), ['vorgang-sms', 'vorgang-mail', 'vorgang-ki-antwort'], true) && (string)($_POST['id'] ?? '') === $id;
+        $feldAuf = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && in_array((string)($_POST['aktion'] ?? ''), ['vorgang-sms', 'vorgang-mail', 'vorgang-ki-antwort', 'vorgang-senden-zurueck'], true) && (string)($_POST['id'] ?? '') === $id;
         $fertig = $arten === ['rezeptbestellung'] ? 'SMS: Rezept ist fertig' : ($arten === ['ueb_req'] ? 'SMS: Überweisung ist fertig' : 'SMS schreiben');
         $anrufKnopf = $kannAnrufen ? $formular('anrufen', '<button class="' . ($haupt === 'anrufen' ? 'primary' : 'secondary') . ' mit-icon" type="submit" title="' . $h($rueckruf . ' anrufen') . '">' . self::symbol('/anrufe') . 'Zurückrufen</button>', 'tf-weg-knopf', ['nummer' => $rueckruf]) : '';
         $schreibKnopf = $feld !== '' ? self::aufKnopf('tf-schreiben', self::sym($istMail ? 'mail' : 'sms'), $istMail ? 'Antworten' : $fertig, $haupt === 'schreiben', $feldAuf) : '';
@@ -1324,13 +1350,13 @@ class Ansicht {
         $kiFehlt = $kiChips === '' && $offen && !$kiAn && self::$admin ? '<p class="tf-ki-vor muted">Antwortvorschläge der KI sind ausgeschaltet. ' . self::einstLink('/einstellungen?b=ki', 'Einschalten') . '</p>' : '';
         return $o . '<section class="tf-weg tf-mail"><h3>' . self::sym('mail') . ' Antwort per E-Mail</h3><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
             . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '">' . self::naechstesFeld() . '<input type="hidden" name="aktion" value="vorgang-mail"><input type="hidden" name="id" value="' . $h((string)$v['id']) . '">'
-            . self::mailAn(Vorgaenge::mailEmpfaenger($v, $patient)) . self::mailVon((array)($sms['mail_konten'] ?? []), (string)($sms['mail_von'] ?? ''))
+            . self::mailAn(Vorgaenge::mailEmpfaenger($v, $patient), self::entwurf($v, 'an')) . self::mailVon((array)($sms['mail_konten'] ?? []), self::entwurf($v, 'text') !== '' ? self::entwurf($v, 'von') : (string)($sms['mail_von'] ?? ''))
             . ($chips !== '' ? '<div class="vg-chips tf-sms-texte" role="group" aria-label="Antworttexte">' . $chips . '</div>' : '')
             . ($kiChips !== '' ? '<p class="tf-ki-vor muted">Vorschläge der KI – bitte vor dem Senden prüfen:</p><div class="vg-chips tf-sms-texte tf-ki-chips" role="group" aria-label="Vorschläge der KI">' . $kiChips . '</div>' : '')
             . ($kiFolgt !== '' ? '<p class="tf-ki-vor muted">' . self::sym('uhr') . ' Vorschläge: ' . $h($kiFolgt) . '</p>' : '')
             . ($kiKnopf ? '<p class="tf-ki-vor"><button class="small secondary" type="submit" name="aktion" value="vorgang-ki-antwort" formnovalidate data-wartet="KI schlägt vor …">' . self::sym('ki') . ' Antworten vorschlagen (KI)</button></p>' : '')
             . $kiFehlt
-            . '<textarea name="text" rows="12" maxlength="' . Vorgaenge::MAIL_MAX . '" required aria-label="Text der E-Mail">' . $h(Vorgaenge::mailVorlage($v)) . '</textarea>'
+            . '<textarea name="text" rows="12" maxlength="' . Vorgaenge::MAIL_MAX . '" required aria-label="Text der E-Mail">' . $h(self::entwurf($v, 'text') ?: Vorgaenge::mailVorlage($v)) . '</textarea>'
             . '<div class="tf-mail-sig">' . nl2br($h(Antworttexte::signatur())) . '<br>' . self::texteLink('Signatur ändern', 'signatur') . (tf_modul()->darfTexte() ? ' · ' . self::texteLink('Texte ändern', '', 'mail') : '') . '</div>'
             . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true, '') : '')
             . '<button class="primary mit-icon" type="submit">' . self::sym('senden') . '<span data-senden-text>' . ($offen ? 'Senden und erledigt' : 'E-Mail senden') . '</span></button>'
@@ -1338,11 +1364,12 @@ class Ansicht {
     }
 
     /** Empfänger der Antwort: eine Adresse als Text, mehrere als Auswahl (vorgewählt der Absender). */
-    protected static function mailAn(array $liste): string {
+    protected static function mailAn(array $liste, string $gewaehlt = ''): string {
         if (count($liste) < 2) return '<p class="tf-mail-an">an <strong>' . tf_h((string)($liste[0]['adresse'] ?? '')) . '</strong></p>';
         $woher = ['absender' => 'Absender', 'patient' => 'im Verzeichnis', 'text' => 'im Text genannt'];
         $opt = '';
-        foreach ($liste as $i => $x) $opt .= '<option value="' . tf_h($x['adresse']) . '"' . ($i === 0 ? ' selected' : '') . '>' . tf_h($x['adresse'] . ' (' . ($woher[$x['grund']] ?? '') . ')') . '</option>';
+        $wahl = max(0, (int)array_search($gewaehlt, array_column($liste, 'adresse'), true));
+        foreach ($liste as $i => $x) $opt .= '<option value="' . tf_h($x['adresse']) . '"' . ($i === $wahl ? ' selected' : '') . '>' . tf_h($x['adresse'] . ' (' . ($woher[$x['grund']] ?? '') . ')') . '</option>';
         return '<label class="tf-mail-von tf-mail-an">an<select name="an" aria-label="Empfängeradresse">' . $opt . '</select></label>';
     }
 

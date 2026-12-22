@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.446
+
+- Die Zeit für „Rückgängig“ nach dem Verschicken ist jetzt zentral einstellbar: Praxis → Texte und Signatur, 3 bis 30 Sekunden oder aus (Vorgabe 5
+  Sekunden). Sie gilt für alle Module.
+- Patientenkarte: Auch eine SMS aus der Karte lässt sich zurücknehmen, der Text steht dann wieder im Feld. Nicht mit echtem Versand und nicht auf
+  der VM geprüft.
+
 ## 0.22.0-beta.445
 
 - Hing ein Update auf „läuft“ und wird danach `install.sh` von Hand ausgeführt, gilt es jetzt als erledigt. Vorher hätte der nächste Neustart des

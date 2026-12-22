@@ -35,6 +35,10 @@ final class Texte {
     public const TITEL_MAX = 60;
     public const SIGNATUR_MAX = 1000;
     /** So viele Texte lassen sich anlegen. Die Übernahme aus den Modulen darf darüber liegen (GRENZE, gleich in ueberblick.py und verbindungen.py): nichts fällt still weg. */
+    /** „Rückgängig“ nach dem Verschicken an Patienten: Sekunden => Wortlaut (0 = aus) und die Vorgabe. */
+    public const RUECK = [0 => 'Aus (sofort verschicken)', 3 => '3 Sekunden', 5 => '5 Sekunden', 10 => '10 Sekunden', 15 => '15 Sekunden', 20 => '20 Sekunden', 30 => '30 Sekunden'];
+    public const RUECK_VORGABE = 5;
+
     public const MAX = 100;
     public const GRENZE = 200;
     /** Größe des Pakets (der root-Dienst nimmt höchstens 60 000 Zeichen an). */
@@ -119,7 +123,7 @@ final class Texte {
 
     public function __construct(private Database $db) {}
 
-    /** @return array{liste:list<array>, fest:array<string,array{betreff:string,text:string}>, signatur:string, uebernommen:list<string>} */
+    /** @return array{liste:list<array>, fest:array<string,array{betreff:string,text:string}>, signatur:string, rueck:int, uebernommen:list<string>} */
     public function laden(): array {
         $d = json_decode((string)$this->db->setting(self::SCHLUESSEL), true);
         $fest = [];
@@ -128,7 +132,7 @@ final class Texte {
             if (is_array($f) && is_string($f['text'] ?? null) && $f['text'] !== '') $fest[$id] = ['betreff' => (string)($f['betreff'] ?? ''), 'text' => $f['text']];
         }
         return ['liste' => is_array($d['liste'] ?? null) ? self::bereinigt($d['liste']) : self::vorgabe(), 'fest' => $fest, 'signatur' => is_string($d['signatur'] ?? null) ? $d['signatur'] : '',
-            'uebernommen' => array_values(array_filter((array)($d['uebernommen'] ?? []), 'is_string'))];
+            'rueck' => is_int($d['rueck'] ?? null) && isset(self::RUECK[$d['rueck']]) ? $d['rueck'] : self::RUECK_VORGABE, 'uebernommen' => array_values(array_filter((array)($d['uebernommen'] ?? []), 'is_string'))];
     }
 
     private function ablegen(array $d): void {
@@ -232,6 +236,11 @@ final class Texte {
         $this->aendern(function (array &$d) use ($text): void { $d['signatur'] = $text; });
     }
 
+    public function rueckSpeichern(string $sekunden): void {
+        if (!ctype_digit($sekunden) || !isset(self::RUECK[(int)$sekunden])) throw new Problem('Bitte eine der angebotenen Zeiten wählen.', 422);
+        $this->aendern(function (array &$d) use ($sekunden): void { $d['rueck'] = (int)$sekunden; });
+    }
+
     // ---- Einmalige Übernahme aus den Modulen --------------------------------------------------------------------------
 
     /**
@@ -299,7 +308,7 @@ final class Texte {
     public function paket(string $praxis, string $kontakt = ''): array {
         $d = $this->laden();
         $p = ['format' => 1, 'liste' => $d['liste'], 'fest' => (object)$d['fest'], 'signatur' => $d['signatur'] !== '' ? $d['signatur'] : self::signaturVorgabe($praxis),
-            'praxis' => ['name' => $praxis, 'telefon' => self::telefonAus($kontakt)], 'uebernommen' => $d['uebernommen']];
+            'praxis' => ['name' => $praxis, 'telefon' => self::telefonAus($kontakt)], 'rueck' => $d['rueck'], 'uebernommen' => $d['uebernommen']];
         return $p + ['stand' => substr(hash('sha256', json_encode($p, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)), 0, 32)];
     }
 

@@ -41,3 +41,104 @@ window.ksRueckfrage = (anker, opt) => new Promise((fertig) => {
   if (feld.scrollIntoView) feld.scrollIntoView({block: 'nearest'});
   (grund || nein).focus();
 });
+
+// „Rückgängig“ nach dem Verschicken (Wunsch des Nutzers 22.12.2026): Die Kasse schickt E-Mail und Brief ohne Ausgang direkt hinaus, deshalb wartet
+// der Auftrag hier im Browser. Unter dem Anker (ohne Anker unten am Bildrand) steht n Sekunden „… [Rückgängig (n)]“, erst dann läuft senden(false).
+// ksRueck(anker, {text, senden}) → Promise mit dem Ergebnis von senden() oder null, wenn zurückgenommen wurde. n = body[data-rueck], 0 = sofort.
+// Verlässt jemand vorher die Ansicht, geht der Auftrag gleich hinaus: senden(true) muss dann ohne Umweg ksRueckHolen() aufrufen. Er läuft immer genau einmal.
+// opt.was („Rechnung 12 per Post“, ohne Patientennamen) nennt den Auftrag, falls ihn niemand mehr bestätigt sieht (ksRueckPruefen), opt.frist die Sekunden bis dahin.
+(() => {
+  let wartend = null;   // sendet den gerade wartenden Auftrag sofort
+  let kennung = '';     // nur während senden() aufgerufen wird
+  // Aufträge, deren Ergebnis noch niemand gesehen hat: Endet die Sitzung (Karte abgenommen), lehnt der Server ab, wenn die Seite schon weg ist.
+  // Der Vermerk liegt im Tab (sessionStorage), die Antwort des Servers im Cookie ks_rueck_<Kennung> (json-rahmen.php): „ok“ oder „nein“.
+  const OFFEN = 'ks-rueck-offen';
+  const lesen = () => { try { const l = JSON.parse(sessionStorage.getItem(OFFEN) || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } };
+  const schreiben = l => { try { if (l.length) sessionStorage.setItem(OFFEN, JSON.stringify(l)); else sessionStorage.removeItem(OFFEN); } catch { /* ohne sessionStorage */ } };
+  const stand = id => (document.cookie.split('; ').find(c => c.startsWith('ks_rueck_' + id + '=')) || '').split('=')[1] || '';
+  /** Ergebnis gesehen. Nach einem Fehler erst kurz später: Endet die Sitzung, springt die Seite gleich zur Anmeldung und niemand hat ihn gelesen. */
+  window.ksRueckGesehen = (id, ok = true) => {
+    if (!id) return;
+    if (!ok) { setTimeout(() => window.ksRueckGesehen(id), 5000); return; }
+    schreiben(lesen().filter(o => o.id !== id));
+    document.cookie = 'ks_rueck_' + id + '=; path=' + (document.body.dataset.base || '/') + '; max-age=0; samesite=strict';
+  };
+  /** Kopfzeile für die Anfrage, die senden() stellt. */
+  window.ksRueckKopf = () => (kennung ? {'X-Praxisherz-Rueck': kennung} : {});
+  const abschicken = (opt, verlassen) => {
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
+    schreiben([...lesen(), {id, was: opt.was || 'Versand an Patienten', zeit: Date.now(), frist: opt.frist || 30}]);
+    kennung = id;
+    let lauf;
+    try { lauf = Promise.resolve(opt.senden(verlassen)); } finally { kennung = ''; }
+    lauf.then(() => window.ksRueckGesehen(id), () => window.ksRueckGesehen(id, false));
+    return lauf;
+  };
+  /** Beim Laden einer Seite: meldet Aufträge der vorigen Seite, die der Server abgelehnt oder nach der Frist nicht bestätigt hat. */
+  window.ksRueckPruefen = melden => {
+    const ids = lesen().map(o => o.id);
+    const runde = () => {
+      const offen = lesen().filter(o => ids.includes(o.id)), fehlt = [];
+      let nochmal = false;
+      for (const o of offen) {
+        const s = stand(o.id);
+        if (s !== 'ok' && s !== 'nein' && Date.now() - o.zeit < o.frist * 1000) { nochmal = true; continue; }
+        if (s !== 'ok') fehlt.push(o);
+        window.ksRueckGesehen(o.id);
+      }
+      if (fehlt.length) {
+        const uhr = o => new Date(o.zeit).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'});
+        melden('Versand nicht bestätigt: ' + fehlt.map(o => o.was + ' (' + uhr(o) + ' Uhr)').join(', ') + '. Bitte nachsehen und bei Bedarf noch einmal versenden.');
+      }
+      if (nochmal) setTimeout(runde, 1000);
+    };
+    runde();
+  };
+  window.ksRueck = (anker, opt) => new Promise((fertig, fehler) => {
+    if (wartend) wartend(false);   // höchstens eine Leiste: Ein neuer Auftrag schickt den vorigen los
+    let rest = Math.max(0, Math.min(30, parseInt(document.body.dataset.rueck, 10) || 0));
+    if (rest === 0) { Promise.resolve(opt.senden(false)).then(fertig, fehler); return; }
+    const leiste = document.createElement('div'), satz = document.createElement('span'), knopf = document.createElement('button'), zahl = document.createElement('span');
+    leiste.className = 'ks-rueck' + (anker ? '' : ' unten'); leiste.setAttribute('role', 'status');
+    satz.textContent = opt.text || 'Wird gleich verschickt.';
+    knopf.type = 'button'; knopf.className = 'secondary'; zahl.setAttribute('aria-hidden', 'true');
+    knopf.append('Rückgängig', zahl); leiste.append(satz, knopf);
+    const beginn = Date.now(), ende = beginn + rest * 1000;
+    const zeigen = () => { zahl.textContent = ' (' + rest + ')'; };
+    let offen = true;
+    const zu = () => {
+      if (!offen) return false;
+      offen = false; wartend = null;
+      clearInterval(uhr); leiste.remove();
+      window.removeEventListener('beforeunload', weg); window.removeEventListener('pagehide', weg);
+      return true;
+    };
+    const los = verlassen => { if (zu()) abschicken(opt, verlassen).then(fertig, fehler); };
+    const weg = () => los(true);
+    const uhr = setInterval(() => {
+      rest = Math.ceil((ende - Date.now()) / 1000);
+      if (rest <= 0) { los(false); return; }
+      zeigen();
+      // Stelle ausgeblendet oder neu gezeichnet (Reiter „IGeL“, Liste am Handy): „Rückgängig“ bleibt unten am Bildrand erreichbar.
+      if (leiste.getClientRects().length === 0 && !leiste.classList.contains('unten')) { leiste.classList.add('unten'); document.body.append(leiste); }
+    }, 250);
+    // Der zweite Klick eines Doppelklicks auf „Ja“ trifft sonst schon diesen Knopf.
+    knopf.onclick = () => { if (Date.now() - beginn > 400 && zu()) fertig(null); };
+    // beforeunload kommt noch vor der nächsten Seite (und vor dem Abmelden), pagehide auch dann, wenn der Browser das erste auslässt.
+    window.addEventListener('beforeunload', weg); window.addEventListener('pagehide', weg);
+    wartend = los;
+    zeigen();
+    if (anker && anker.parentNode) anker.insertAdjacentElement('afterend', leiste); else document.body.append(leiste);
+    if (anker && leiste.scrollIntoView) leiste.scrollIntoView({block: 'nearest'});
+    knopf.focus({preventScroll: true});
+  });
+  /** Ansicht wird nur ausgeblendet (Startseite): wie Verlassen, damit das Ergebnis dort steht. */
+  window.ksRueckLos = () => { if (wartend) wartend(true); };
+  // Beim Verlassen: Die Startseite (window.ksHolen) übernimmt den Auftrag der eingebetteten Ansicht und zeigt das Ergebnis; geht auch sie zu, bringt keepalive ihn hinaus.
+  window.ksRueckHolen = (adresse, angaben) => {
+    const mit = {...angaben, keepalive: true};
+    let oben = null;
+    try { if (window.parent !== window && window.parent.ksHolen && !window.parent.ksGehtZu) oben = window.parent.ksHolen; } catch { /* fremder Rahmen */ }
+    return oben ? oben(adresse, mit) : fetch(adresse, mit);
+  };
+})();

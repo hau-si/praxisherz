@@ -58,18 +58,16 @@
     try { if (window.parent !== window) window.parent.Praxisherz?.verlinken?.(ziel); } catch (e) { /* ohne Link lesbar */ }
   }
 
-  /** Aktion an api.php. leise = ohne Zutun der Person (Kopf X-Praxisherz-Hintergrund, verlängert die Sitzung nicht). */
-  async function api(aktion, daten = {}, leise = false) {
+  /** Aktion an api.php. leise = ohne Zutun der Person (Kopf X-Praxisherz-Hintergrund, verlängert die Sitzung nicht); verlassen = die Ansicht geht gerade zu (ksRueck). */
+  async function api(aktion, daten = {}, leise = false, verlassen = false) {
     const abbruch = new AbortController();
     const frist = setTimeout(() => abbruch.abort(), 75000);
-    const kopf = {'Content-Type': 'application/json', 'X-CSRF-Token': Z.marke, 'X-Praxisherz-Csrf': SUITE_MARKE};
+    const kopf = {'Content-Type': 'application/json', 'X-CSRF-Token': Z.marke, 'X-Praxisherz-Csrf': SUITE_MARKE, ...window.ksRueckKopf()};
     if (leise) kopf['X-Praxisherz-Hintergrund'] = '1';
     let antwort, inhalt;
     try {
-      antwort = await fetch(BASIS + 'api.php', {
-        method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: kopf, signal: abbruch.signal,
-        body: JSON.stringify({action: aktion, visit_id: Z.besuch, ...daten}),
-      });
+      const angaben = {method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: kopf, body: JSON.stringify({action: aktion, visit_id: Z.besuch, ...daten})};
+      antwort = await (verlassen ? window.ksRueckHolen(BASIS + 'api.php', angaben) : fetch(BASIS + 'api.php', {...angaben, signal: abbruch.signal}));
       inhalt = await antwort.json();
     } catch (fehler) {
       throw (fehler.name === 'AbortError' || fehler instanceof TypeError) ? new Error(VERBINDUNG_WEG) : fehler;
@@ -96,7 +94,17 @@
       knoepfe().forEach(k => { k.disabled = false; });
       if (Z.stand) zahlungZeigen();
       summeZeigen();
+      if (Z.nachladen) laden().catch(() => {});
     }
+  }
+  const ZURUECK = 'Zurückgenommen: Es wurde nichts verschickt.';
+  /** Verschicken mit „Rückgängig“ (rueckfrage.js, innerhalb von sperrend): Antwort des Servers oder null, wenn zurückgenommen. */
+  async function verschicken(anker, text, was, aktion, daten, beginnt = () => {}) {
+    Z.wartet = true;
+    inArbeitMarkieren();   // die Startseite schaltet derweil nicht von selbst auf eine neue Rechnung um
+    feld('naechste').disabled = false;   // weitergehen darf man beim Warten immer: der Auftrag geht dann gleich hinaus
+    const senden = verlassen => { feld('naechste').disabled = true; beginnt(); return api(aktion, daten, false, verlassen); };
+    try { return await window.ksRueck(anker, {text, was, senden}); } finally { Z.wartet = false; inArbeitMarkieren(); }
   }
   const beiKlick = (id, arbeit) => { feld(id).onclick = () => sperrend(arbeit); };
 
@@ -467,7 +475,8 @@
         zeilen: [['Patient', st.patient.name], ['Betrag', betrag], ['Duplikat', duplikat.checked ? 'ja, zweites Exemplar liegt bei' : 'nein'],
           ['Folge', st.letter.mode === 'live' ? 'Das kostet Porto und Druck. Der Patient bekommt die Rechnung dann doppelt.' : 'Im Testmodus wird nichts verschickt.']],
       })) return;
-      const antwort = await api('invoice_letter', {invoice_id: rechnung.id, duplikat: duplikat.checked, merken: merken.checked, nochmal: schon});
+      const antwort = await verschicken(knopf, 'Rechnung wird gleich per Post verschickt.', `Rechnung ${rechnung.number} per Post`, 'invoice_letter', {invoice_id: rechnung.id, duplikat: duplikat.checked, merken: merken.checked, nochmal: schon});
+      if (!antwort) return ZURUECK;
       meldung(antwort.message, true);
       await laden();
     };
@@ -486,7 +495,8 @@
           .concat(wahl.schriftlich ? [] : [['Achtung', wahl.abgelehnt ? 'Der Patient hat den Versand per E-Mail abgelehnt. Nur senden, wenn er jetzt mündlich zugestimmt hat.'
             : 'Keine schriftliche Einwilligung in den Versand per E-Mail. Nur senden, wenn der Patient mündlich zugestimmt hat – das wird mit Ihrem Namen vermerkt.']]),
       })) return;
-      const antwort = await api('invoice_email', {invoice_id: rechnung.id, email: adresse, handy: handyFeld.value.trim(), merken: merken.checked, nochmal: schon, muendlich: !wahl.schriftlich});
+      const antwort = await verschicken(knopf, 'Rechnung wird gleich per E-Mail verschickt.', `Rechnung ${rechnung.number} per E-Mail`, 'invoice_email', {invoice_id: rechnung.id, email: adresse, handy: handyFeld.value.trim(), merken: merken.checked, nochmal: schon, muendlich: !wahl.schriftlich});
+      if (!antwort) return ZURUECK;
       meldung(antwort.message, antwort.status !== 'unknown');
       await laden();
     };
@@ -506,6 +516,7 @@
       await sperrend(async () => {
         const mitMerken = merken.checked;
         let weg = gewaehlt();
+        const gefragt = !weg;
         if (!weg) {
           weg = await wegFragen();
           if (!weg) return;
@@ -513,6 +524,10 @@
           merken.checked = mitMerken;
         }
         ziel = await (weg === 'mail' ? perMail() : perPost());
+        if (ziel !== ZURUECK) return;
+        if (gefragt) { Z.rechnungen.weg.delete(rechnung.id); zeigen(); merken.checked = mitMerken; }   // beim nächsten Mal wieder fragen
+        meldung(ZURUECK, true);
+        ziel = knopf;
       });
       ziel?.focus();
     };
@@ -625,6 +640,7 @@
   window.addEventListener('message', ereignis => {
     const d = ereignis.data;
     if (ereignis.origin !== location.origin || !d) return;
+    if (d.typ === 'ks-versand-neu' && Z.beschaeftigt) { Z.nachladen = true; return; }   // nicht mitten im Verschicken
     if (d.typ === 'ks-versand-neu') { laden().catch(() => {}); return; }   // Versandweg wurde oben in der Patientenkarte geändert
     if (d.typ === 'ks-frei-patient') { freiPatient(d, true); return; }      // Patient oben aus dem Telefonbuch/von Hand gewählt oder entfernt
     if (d.typ === 'ks-klingel') { rechnungenAbgleichen().then(ok => { Z.klingelOffen = !ok; }); return; }   // neue Rechnung im Eingang (Startseite)
@@ -649,7 +665,7 @@
   }
   /** Für die Startseite: „in Arbeit“ (Auswahl, Betrag oder Zahlung), damit sie nicht mitten im Vorgang umschaltet. */
   function inArbeitMarkieren() {
-    const inArbeit = Z.leistungen.size > 0 || Z.kombis.size > 0 || feld('manual').value.trim() !== '' || !!Z.stand?.payment;
+    const inArbeit = Z.leistungen.size > 0 || Z.kombis.size > 0 || feld('manual').value.trim() !== '' || !!Z.stand?.payment || !!Z.wartet;
     document.body.dataset.dirty = inArbeit ? '1' : '';
   }
   feld('manual').addEventListener('input', inArbeitMarkieren);
@@ -1253,6 +1269,7 @@
   // ---- Laden ----------------------------------------------------------------------------------------------------------------
 
   async function laden() {
+    Z.nachladen = false;
     const st = Z.stand = await api('state');
     Z.marke = st.csrf;
     feld('welcome').hidden = true;
@@ -1565,9 +1582,11 @@
     sperrend(async () => {
       // Gleiche Adresse = gleicher Versandauftrag (der Server sendet ihn höchstens einmal).
       if (Z.mailAnfrage?.email !== adresse) Z.mailAnfrage = {request_id: neueId(), email: adresse, payment_id: Z.stand.payment.id};
-      mailStand('PDF wird erstellt und E-Mail versendet …');
+      mailStand('');
       try {
-        const antwort = await api('receipt_email', Z.mailAnfrage);
+        const antwort = await verschicken(feld('receipt-mail'), 'Beleg wird gleich per E-Mail verschickt.', 'Zahlungsbeleg per E-Mail', 'receipt_email', Z.mailAnfrage,
+          () => mailStand('PDF wird erstellt und E-Mail versendet …'));
+        if (!antwort) { mailStand(ZURUECK); return; }
         mailStand(antwort.message);
         Z.empfaenger.sent = (antwort.status === 'sent' || antwort.status === 'simulated') && Z.empfaenger.email === adresse;
         Z.mailAnfrage = null;

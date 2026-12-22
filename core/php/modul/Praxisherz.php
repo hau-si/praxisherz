@@ -440,9 +440,29 @@ final class PraxisherzModul {
         return str_starts_with($n, '+49') && !preg_match('/^\+491[567][0-9]{7,10}$/D', $n) ? '' : $n;
     }
 
-    /** So lange bleibt eine Nachricht mit $warten liegen, damit nachrichtZurueck() sie noch erreicht; „Rückgängig“ steht RUECK_ZEIGEN Sekunden da. */
-    public const RUECK_WARTEN = 12;
-    public const RUECK_ZEIGEN = 5;
+    /** Sekunden, die „Rückgängig“ nach dem Verschicken an Patienten dasteht (Praxis → Texte und Signatur, 0 = aus). Automatische Nachrichten warten nie. */
+    public function rueckSekunden(): int {
+        $s = $this->verbindung('texte')['rueck'] ?? 5;
+        return is_int($s) ? max(0, min(30, $s)) : 5;
+    }
+
+    /** $warten für smsSenden()/mailSenden(): länger, als der Knopf dasteht, damit ein Klick im letzten Augenblick sicher ankommt. */
+    public function rueckWarten(): int { return ($s = $this->rueckSekunden()) > 0 ? $s + 7 : 0; }
+
+    /** Wie viele Sekunden der Knopf für eine zur Zeit $zeit abgelegte Nachricht noch dasteht (0 = nicht mehr zeigen). */
+    public function rueckRest(int $zeit, ?int $jetzt = null): int {
+        $s = $this->rueckSekunden();
+        return $s > 0 && $zeit > 0 ? max(0, min($s, $zeit + $s + 1 - ($jetzt ?? time()))) : 0;
+    }
+
+    /** Leiste „wird gleich verschickt [Rückgängig (5)]“ oben auf der nächsten Seite; $felder enthält Aktion und CSRF-Marke des Moduls. '' bei $rest = 0. */
+    public static function rueckLeiste(int $rest, string $ziel, array $felder, string $text = 'Wird gleich verschickt.'): string {
+        if ($rest <= 0) return '';
+        $h = static fn(mixed $s): string => htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $o = '<form method="post" action="' . $h($ziel) . '" class="rueck" data-nicht-merken data-rueck="' . $rest . '">';
+        foreach ($felder as $k => $w) $o .= '<input type="hidden" name="' . $h($k) . '" value="' . $h($w) . '">';
+        return $o . '<span role="status">' . $h($text) . '</span><button class="secondary mit-icon">' . self::symbol('zurueck') . 'Rückgängig</button></form>';
+    }
 
     /** $warten: erst nach so vielen Sekunden verschicken (0 = gleich); bis kurz davor nimmt nachrichtZurueck() die Nachricht zurück. */
     public function smsSenden(string $an, string $text, int $warten = 0): string {
@@ -2375,7 +2395,7 @@ final class PraxisherzKarte {
 
     /**
      * Anfrage beantworten und beenden. $zeilen: fn(array $patient, string $vorgang): array – Liste aus zeile(), Dringendes zuerst. $mehr: fn(array $patient): array –
-     * weitere Felder (Telefon: anrufen, sms; Signatur: datenschutz). $aktionen: Name → fn(array $patient, array $eingabe): string (Meldung).
+     * weitere Felder (Telefon: anrufen, sms; Signatur: datenschutz). $aktionen: Name → fn(array $patient, array $eingabe): string|array (Meldung).
      * $mehrzahl: Wort für mehrere Vorgänge des Moduls – die Karte fasst sie zusammen („3 Anliegen“).
      */
     public static function beantworten(PraxisherzModul $k, callable $zeilen, ?callable $mehr = null, array $aktionen = [], string $mehrzahl = 'Vorgänge'): never {
@@ -2396,13 +2416,16 @@ final class PraxisherzKarte {
             $aktion = is_string($in['aktion'] ?? null) ? $in['aktion'] : '';
             if ($aktion !== '') {
                 if (!isset($aktionen[$aktion])) $senden(['error' => 'Unbekannter Schritt.'], 422);
-                $meldung = (string)$aktionen[$aktion]($patient, $in);
+                // Meldung als Text oder ['meldung' => …, 'rueckgaengig' => ['aktion' => …, 'kennung' => …, 'sekunden' => …]] (Knopf „Rückgängig“ in der Karte)
+                $erg = $aktionen[$aktion]($patient, $in);
+                $meldung = is_array($erg) ? (string)($erg['meldung'] ?? '') : (string)$erg;
+                $rueck = is_array($erg) && is_array($erg['rueckgaengig'] ?? null) && (int)($erg['rueckgaengig']['sekunden'] ?? 0) > 0 ? ['rueckgaengig' => $erg['rueckgaengig']] : [];
                 // Der Schritt ist getan (z. B. SMS im Ausgang): Ein Fehler beim Nachladen darf das nicht verdecken – sonst schickt jemand noch einmal.
                 try { $dazu = $mehr ? $mehr($patient) : []; } catch (Throwable $e) {
                     error_log($k->id . ' patient-karte: ' . get_class($e));
                     $dazu = [];
                 }
-                $senden(['ok' => true, 'meldung' => $meldung] + $dazu);
+                $senden(['ok' => true, 'meldung' => $meldung] + $rueck + $dazu);
             }
             $vorgang = is_scalar($in['vorgang'] ?? null) ? mb_substr((string)$in['vorgang'], 0, 80) : '';
             $alle = array_values($zeilen($patient, $vorgang));

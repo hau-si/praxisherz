@@ -182,7 +182,7 @@ Fehlschläge werden 30 Minuten lang wiederholt. Je Modul höchstens 60 SMS und 1
 ```php
 $bereit = $k->nachrichtenBereit();                     // ['sms' => bool, 'mail' => bool]
 $job = $k->smsSenden('+491701234567', 'Ihr Rezept liegt zur Abholung bereit.');      // höchstens 320 Zeichen
-$job = $k->smsSenden($nr, $text, PraxisherzModul::RUECK_WARTEN);                          // erst nach 12 s, bis kurz davor: $k->nachrichtZurueck($job)
+$job = $k->smsSenden($nr, $text, $k->rueckWarten());   // Zeit für „Rückgängig“ (zentral eingestellt), bis kurz vor dem Versand: $k->nachrichtZurueck($job)
 $job = $k->mailSenden(['empfang@example.org'], 'Neues Fax eingegangen', $text);       // 1–5 Adressen, nur Text
 $k->nachricht($job);                                    // ['stand' => 'wartet'|'gesendet'|'fehler'|'unbekannt', 'meldung' => …]
 // Ab core_api 10 (Basis 0.22.0-beta.355): eine Datei anhängen, PDF oder ZIP, höchstens PraxisherzModul::ANHANG_MAX (8 MB)
@@ -486,7 +486,8 @@ Schritt `telefon` merkt die Wahl) und `sms` (Kennung der Nummer, Texte mit gefü
 Signatur `datenschutz` ({stufe, marke, kurz, text, seit, quelle, ansehen, anfragen, widerrufen}). Schritte (Telefon `sms`, Signatur `widerrufen`) über den vierten Parameter; sie kommen mit `aktion` an dieselbe Route.
 Die Handynummer schickt der Browser nie, nur die Kennung; gesendet wird an die Nummer im Verzeichnis. Nummern gibt es nur mit den Rechten `patienten` **und** `waehlen` bzw. `vorgaenge`.
 Jede SMS trägt `sendung` (32 Hex-Zeichen): Kommt dieselbe Sendung noch einmal, weil die Antwort verloren ging, meldet das Modul Erfolg und verschickt nichts. Scheitern die weiteren Felder nach
-einem Schritt, bleibt der Schritt trotzdem erfolgreich. Nach einem Anruf aus der Karte meldet sie das Ereignis `ph-angerufen` (Dokumente vermerkt damit das Telefonat).
+einem Schritt, bleibt der Schritt trotzdem erfolgreich. Ein Schritt darf eine Zuordnung
+mit `rueckgaengig` {aktion, kennung, sekunden} zurückgeben; die Karte zeigt dann „Rückgängig“ und schickt `aktion` mit `kennung` an dieselbe Route. Nach einem Anruf aus der Karte meldet sie das Ereignis `ph-angerufen` (Dokumente vermerkt damit das Telefonat).
 
 ## Verschlüsselung der Fragebogen-Antworten (Praxisserver ↔ Briefkasten ↔ Browser)
 
@@ -698,7 +699,8 @@ Im selben Austauschordner `dokumente_telefon`:
 - `mail-stand/<Kennung>-<8 Hex>.json` (Telefon → Dokumente, seit Dokumente beta.54/Telefon beta.158): `{kennung, stand, zeit, name, text}` mit
   `stand` = `antwort` (mit `text` der Antwort, höchstens 4000 Zeichen) | `erledigt` | `offen` | `papierkorb` | `bleibt`
   (Anliegen trotz `zurueck/` behalten, weil schon jemand daran arbeitet; Dokumente öffnet dafür nichts wieder). Dokumente übernimmt das an
-  der archivierten E-Mail und löscht die Datei sofort. Höchstens 16 KB.
+  der archivierten E-Mail und löscht die Datei sofort. Höchstens 16 KB. Freiwillig `ab` (Unixzeit): vorher lässt Dokumente die Datei liegen,
+  das Telefon löscht sie bei „Rückgängig“ wieder. Die 8 Hex sind fortlaufend (Reihenfolge der Meldungen zur selben E-Mail).
 - `anliegen-personen.json` (Telefon → Dokumente): `{personen: [Anmeldenamen]}` – wer im Telefon Anliegen lesen darf. Nur diese Personen
   bekommen in Dokumente „Im Telefon beantworten“, die übrigen einen Hinweis. Fehlt die Datei, zählt der Zugang zum Modul Telefon.
 - `zustellfehler/<Marke>.json` (Dokumente → Telefon, seit Dokumente beta.50/Telefon beta.153): `{marke, code, zeit}` – eine Antwort aus dem

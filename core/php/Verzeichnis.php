@@ -890,15 +890,24 @@ final class Verzeichnis {
         $db->commit();
     }
 
-    /** Eine Anforderung bleibt so viele Sekunden liegen, bevor das Modul Fragebogen sie sieht; „Rückgängig“ steht ANFRAGE_ZEIGEN Sekunden da. */
-    public const ANFRAGE_WARTEN = 12;
-    public const ANFRAGE_ZEIGEN = 5;
+    /** Sekunden, die „Rückgängig“ nach einer Anforderung dasteht (Praxis → Texte und Signatur; 0 = aus). */
+    public static function rueckSekunden(): int {
+        $w = ($db = self::db()) ? $db->query("SELECT v FROM meta WHERE k = 'rueck'")->fetchColumn() : false;
+        return is_string($w) && ctype_digit($w) ? min(30, (int)$w) : 5;
+    }
+
+    public static function rueckMerken(int $sekunden): void {
+        self::schreiben()->prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)')->execute(['rueck', (string)$sekunden]);
+    }
+
+    /** So lange sieht das Modul Fragebogen eine neue Anforderung noch nicht: länger, als der Knopf dasteht, damit ein Klick sicher ankommt. */
+    private static function anfrageWarten(): int { return ($s = self::rueckSekunden()) > 0 ? $s + 7 : 0; }
 
     /** Sekunden, die „Rückgängig“ nach einer Anforderung noch gezeigt wird (0 = nicht mehr). */
     public static function anfrageRest(array $e, ?int $jetzt = null): int {
         $a = (int)($e['anfrage'] ?? 0);
-        $rest = $a + self::ANFRAGE_ZEIGEN - ($jetzt ?? time());
-        return $a > 0 ? max(0, min(self::ANFRAGE_ZEIGEN, $rest)) : 0;
+        $s = self::rueckSekunden();
+        return $a > 0 ? max(0, min($s, $a + $s - ($jetzt ?? time()))) : 0;
     }
 
     /** Anforderung zurücknehmen, solange das Modul Fragebogen sie noch nicht sehen kann. false = zu spät. */
@@ -907,20 +916,20 @@ final class Verzeichnis {
         $db = self::schreiben();
         $db->beginTransaction();
         $st = $db->prepare('UPDATE patienten SET anfrage = 0, geaendert = ? WHERE rid = ? AND anfrage > 0 AND anfrage > CAST(? AS INTEGER)');
-        $st->execute([$jetzt, $rid, $jetzt - self::ANFRAGE_WARTEN + 2]);
+        $st->execute([$jetzt, $rid, $jetzt - self::anfrageWarten() + 2]);
         $ok = $st->rowCount() === 1;
         if ($ok) self::vermerk($db, $rid, $wer, 'Fragebogen zur Einwilligung zurückgenommen, nicht verschickt', $jetzt);
         $db->commit();
         return $ok;
     }
 
-    /** Angeforderte Fragebögen zur Einwilligung (für das Modul Fragebogen, nur lesend), älteste zuerst; ganz neue erst nach ANFRAGE_WARTEN. */
+    /** Angeforderte Fragebögen zur Einwilligung (für das Modul Fragebogen, nur lesend), älteste zuerst; ganz neue erst nach anfrageWarten(). */
     public static function anfragen(int $max = 20, ?int $jetzt = null): array {
         $db = self::db();
         if (!$db) return [];
         $st = $db->prepare("SELECT rid FROM patienten WHERE art = 'patient' AND anfrage > 0 AND (anfrage <= ? OR anfrage > ?) ORDER BY anfrage LIMIT ?");
         $jetzt ??= time();
-        $st->bindValue(1, $jetzt - self::ANFRAGE_WARTEN, \PDO::PARAM_INT);
+        $st->bindValue(1, $jetzt - self::anfrageWarten(), \PDO::PARAM_INT);
         $st->bindValue(2, $jetzt + 3600, \PDO::PARAM_INT);          // Uhr war verstellt: nicht ewig liegen lassen
         $st->bindValue(3, $max, \PDO::PARAM_INT);
         $st->execute();
@@ -1127,7 +1136,7 @@ final class Verzeichnis {
         if (($m['anfordern'] ?? false) === true && !self::ohneRueckfrage($e) && ((int)$e['anfrage'] === 0 || (string)$e['anfrage_stand'] !== '')) {
             $felder += ['anfrage' => $jetzt, 'anfrage_stand' => ''];
             $was[] = 'Fragebogen zur Einwilligung angefordert';
-        } elseif (($m['anfordern'] ?? null) === false && (int)$e['anfrage'] > $jetzt - self::ANFRAGE_WARTEN + 2) {     // „Rückgängig“ im Modul
+        } elseif (($m['anfordern'] ?? null) === false && (int)$e['anfrage'] > $jetzt - self::anfrageWarten() + 2) {     // „Rückgängig“ im Modul
             $felder['anfrage'] = 0;
             $was[] = 'Fragebogen zur Einwilligung zurückgenommen, nicht verschickt';
         }

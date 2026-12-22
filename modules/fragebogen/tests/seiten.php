@@ -72,7 +72,7 @@ $rk = new PDO('sqlite:' . (glob("$dir/{daten,fragebogen}/*.db", GLOB_BRACE) ?: g
 $versandt = static fn(int $vor) => $rk->prepare('UPDATE einladungen SET nachrichten = ? WHERE id = ?')->execute([json_encode([['art' => 'SMS', 'job' => '20260101-000000-abcdef', 'zeit' => time() - $vor, 'rueck' => 'neu', 'wege' => '']]), $e['id']]);
 $versandt(0);
 $o = aufruf($dir, '/fragebogen/?reiter=verschickt&ok=gesendet&id=' . $e['id'], 'einladen');
-check(preg_match('/<form data-nicht-merken data-rueck="[45]"[^>]*>.*?value="senden-zurueck".*?Rückgängig<\/button>/s', $o) === 1, 'Knopf Rückgängig nach dem Verschicken');
+check(preg_match('/<form [^>]*data-rueck="[45]"[^>]*>.*?value="senden-zurueck".*?Rückgängig<\/button>/s', $o) === 1, 'Knopf Rückgängig nach dem Verschicken');
 check(!str_contains(aufruf($dir, '/fragebogen/?reiter=verschickt&id=' . $e['id'], 'einladen'), 'data-rueck'), 'nicht auf anderen Aufrufen');
 check(str_contains(ort(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'senden-zurueck', 'id' => $e['id']]))), 'fehler='), 'schon unterwegs: Meldung');
 $versandt(30);

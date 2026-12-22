@@ -14,7 +14,7 @@ from praxisherz import manifest, ueberblick, verbindungen as v  # noqa: E402
 
 TEXT = {'id': 'm0000001', 'titel': 'E-Rezept', 'text': 'Guten Tag', 'art': 'rezept', 'wege': ['sms'], 'orte': ['telefon']}
 PAKET = {'format': 1, 'stand': 'ab' * 16, 'praxis': {'name': 'Praxis Beispiel', 'telefon': '030 000000'}, 'liste': [TEXT], 'signatur': 'Ihr Team',
-         'fest': {'rechnung_mail': {'betreff': 'Ihre Rechnung', 'text': 'Anbei'}}, 'uebernommen': ['telefon']}
+         'fest': {'rechnung_mail': {'betreff': 'Ihre Rechnung', 'text': 'Anbei'}}, 'rueck': 5, 'uebernommen': ['telefon']}
 
 
 class Texte(unittest.TestCase):
@@ -22,7 +22,8 @@ class Texte(unittest.TestCase):
         c = {}
         v.set_texte(c, dict(PAKET))
         self.assertEqual(c['texte']['liste'], [TEXT])
-        for bad in ({**PAKET, 'format': 2}, {**PAKET, 'stand': 'x'}, {**PAKET, 'fremd': 1}, {**PAKET, 'liste': 'nein'}, {**PAKET, 'liste': [1]}, 'nein'):
+        for bad in ({**PAKET, 'format': 2}, {**PAKET, 'stand': 'x'}, {**PAKET, 'fremd': 1}, {**PAKET, 'liste': 'nein'}, {**PAKET, 'liste': [1]},
+                    {**PAKET, 'rueck': 31}, {**PAKET, 'rueck': '5'}, {**PAKET, 'rueck': True}, 'nein'):
             with self.assertRaises(v.Fehler):
                 v.set_texte({}, bad)
 

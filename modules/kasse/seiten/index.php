@@ -57,7 +57,7 @@ $skripte = '';
 foreach (['rueckfrage', 'tipfit', 'goae-calc', 'app'] as $skript) {
     $skripte .= '<script src="' . $assets . $skript . '.js?v=' . $stand . '" defer></script>';
 }
-$bodyDaten = ' data-base="' . $base . '" data-signatur="' . ks_h($signatur) . '"';
+$bodyDaten = ' data-base="' . $base . '" data-signatur="' . ks_h($signatur) . '" data-rueck="' . Suite::rueckSekunden() . '"';
 
 /** Versteckter Knopf der Zahlungskarte (app.js blendet je nach Zustand ein). */
 $knopf = static fn(string $id, string $klasse, string $text): string => "<button id=\"$id\" class=\"$klasse\" hidden>$text</button>";
@@ -305,7 +305,7 @@ echo '  ', implode('', array_map(static fn(array $k): string => $knopf(...$k), [
   <div class="receipt-share" id="receipt-share-panel" hidden>
     <p class="muted" id="receipt-share-message" role="status"></p>
     <div id="receipt-share-details" hidden>
-      <a id="receipt-pdf-download">PDF herunterladen</a>
+      <a id="receipt-pdf-download" download>PDF herunterladen</a>
       <div id="receipt-original-link">
         <label for="receipt-link">SumUp-Beleglink</label>
         <input id="receipt-link" type="text" readonly>

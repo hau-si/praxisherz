@@ -343,6 +343,16 @@ check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'pp-senden', 'id' => '2
     'ohne schriftliche Einwilligung (kein Patientenverzeichnis) nur mit Haken „mündlich zugestimmt“');
 $o = ort(aktion($dir, 'anna', ['aktion' => 'pp-senden', 'id' => '2', 'email' => 'max.mustermann@example.org', 'handy' => '0170 1234567', 'passwort' => 'sms', 'form' => 'zip', 'muendlich' => '1']));
 check(str_contains($o, 'ok=pp-gesendet') && count(glob("$dir/nachrichten/*.json")) === 1 && count(glob("$dir/nachrichten/*.anhang")) === 1, 'E-Mail mit Anhang im Nachrichten-Ausgang: ' . $o);
+// Rückgängig oben auf der nächsten Seite; danach wieder Entwurf
+$s = aufruf($dir, $o, 'anna');
+check(str_contains($s, 'data-rueck="') && str_contains($s, 'value="pp-senden-zurueck"') && !str_contains($s, 'Die E-Mail ist unterwegs'), 'Leiste „Rückgängig“ statt „unterwegs“');
+check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'pp-senden-zurueck', 'id' => '2'])), 'fehler=') && str_contains(ort(aktion($dir, 'anna', ['aktion' => 'pp-senden-zurueck', 'id' => '2', 'csrf' => 'falsch'])), 'fehler=')
+    && count(glob("$dir/nachrichten/*.json")) === 1, 'Zurücknehmen nur mit Recht und Marke');
+$o = ort(aktion($dir, 'anna', ['aktion' => 'pp-senden-zurueck', 'id' => '2']));
+$s = aufruf($dir, $o, 'anna');
+check(str_contains($o, 'ok=pp-senden-zurueck') && glob("$dir/nachrichten/*") === [] && !str_contains($s, 'data-rueck') && str_contains($s, 'value="pp-senden"') && str_contains($s, 'value="max.mustermann@example.org"'), 'zurückgenommen: Entwurf mit denselben Angaben');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'pp-senden-zurueck', 'id' => '2'])), 'Zu+sp'), 'zweites Mal: zu spät');
+aktion($dir, 'anna', ['aktion' => 'pp-senden', 'id' => '2', 'email' => 'max.mustermann@example.org', 'handy' => '0170 1234567', 'passwort' => 'sms', 'form' => 'zip', 'muendlich' => '1']);
 $s = aufruf($dir, '/dokumente/ausgang?id=2', 'anna');
 check(str_contains($s, 'E-Mail wird verschickt') && str_contains($s, 'max.mustermann@example.org') && str_contains($s, 'ZIP mit Passwort, Passwort per SMS'), 'unterwegs');
 $s = aufruf($dir, '/dokumente/ausgang', 'anna');
@@ -514,6 +524,22 @@ unlink("$dir/austausch/anliegen-personen.json");
 check(str_contains($s, 'data-dk-mailwahl') && str_contains($s, 'data-dk-mailstapel hidden'), 'mehrere E-Mails wählen ohne Strg');
 $s = aufruf($dir, $uri, 'anna');
 check(str_contains($s, 'value="mail-antwort"') && !str_contains($s, 'Im Telefon beantworten') && str_contains($s, 'So kommt die E-Mail als PDF in die Akte') && !str_contains($s, 'data-dk-lesekopf') && str_contains($s, 'required><option value="">– Ordner wählen –'), 'ohne Telefon bleibt die Antwort hier, Seitenbild zugeklappt');
+// Antwort zurücknehmen: Der Knopf steht oben, auch wenn die Liste schon weiter ist
+$mz = '/dokumente/emails?o=' . $om[1];
+$o = ort(aktion($dir, 'anna', ['aktion' => 'mail-antwort', 'id' => (string)$mailId, 'text' => 'Danke, wir überweisen.', 'erledigt' => '1', 'zurueck' => $mz . '&id=' . $mailId]));
+check($o === $mz . '&rueck=' . $mailId . '&ok=mail-beantwortet', 'beantwortet: ' . $o);
+$s = aufruf($dir, $o, 'anna');
+check(str_contains($s, 'data-rueck="') && preg_match('/name="kennung" value="([0-9a-f-]+)"/', $s, $kn) === 1 && !str_contains($s, 'mail-beantwortet'), 'Leiste „Rückgängig“ bei den E-Mails');
+check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'mail-antwort-zurueck', 'id' => (string)$mailId, 'kennung' => $kn[1]])), 'Recht') && str_contains(ort(aktion($dir, 'anna', ['aktion' => 'mail-antwort-zurueck', 'id' => (string)$mailId, 'kennung' => 'x'])), 'Zu+sp'), 'nur mit Recht und passender Kennung');
+$o = ort(aktion($dir, 'anna', ['aktion' => 'mail-antwort-zurueck', 'id' => (string)$mailId, 'kennung' => $kn[1]]));
+$s = aufruf($dir, $o, 'anna');
+check(str_contains($o, $mz . '&id=' . $mailId . '&ok=mail-antwort-zurueck') && str_contains($s, 'Danke, wir überweisen.</textarea>') && !str_contains($s, 'data-rueck') && !str_contains($s, 'Antwort der Praxis</strong>'), 'zurückgenommen, Text steht wieder im Feld: ' . $o);
+// Ausgeschaltet (0 Sekunden): wie früher, ohne Leiste
+$vbR = (string)file_get_contents("$dir/verbindungen/dokumente.json");
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['texte' => ['rueck' => 0]] + json_decode($vbR, true)));
+$o = ort(aktion($dir, 'anna', ['aktion' => 'mail-antwort', 'id' => (string)$mailId, 'text' => 'Danke.', 'zurueck' => $mz . '&id=' . $mailId]));
+check($o === $mz . '&id=' . $mailId . '&ok=mail-beantwortet' && !str_contains(aufruf($dir, $o, 'anna'), 'data-rueck'), 'ausgeschaltet: kein Knopf: ' . $o);
+file_put_contents("$dir/verbindungen/dokumente.json", $vbR);
 // Titel am Dokument, Rechte an Seiten und PDFs, unlesbare Scans, Patient des Tabs
 $tk = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF];
 $titel = fn(string $wer, array $d, array $kopf = []) => aufruf($dir, '/dokumente/titel', $wer, null, $kopf + $tk, (string)json_encode($d));

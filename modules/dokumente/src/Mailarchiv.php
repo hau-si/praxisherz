@@ -114,6 +114,7 @@ final class Mailarchiv {
             'vorschlag' => max(0, (int)($m['vorschlag'] ?? 0)), 'antworten' => array_slice(array_values(array_filter((array)($m['antworten'] ?? []), 'is_string')), 0, 3),
             'verlauf' => $liste($m['verlauf'] ?? null), 'anhaenge' => $liste($m['anhaenge'] ?? null), 'export' => max(0, (int)($m['export'] ?? 0)),
             'telefon' => in_array($m['telefon'] ?? '', ['offen', 'erledigt', 'zurueck', 'papierkorb'], true) ? (string)$m['telefon'] : '', 'inhalt' => $text($m['inhalt'] ?? '', Anliegen::TEXT_MAX),
+            'entwurf' => $text($m['entwurf'] ?? '', self::ANTWORT_MAX),       // Text einer zurückgenommenen Antwort, steht wieder im Feld
             // Herkunft auf dem Server (für das Verschieben in den Spamordner): Postfach, Ordner, Kennung (UIDVALIDITY.UID)
             'postfach' => preg_match('/^[0-9a-f]{8}$/D', (string)($m['postfach'] ?? '')) ? (string)$m['postfach'] : '', 'ort' => $text($m['ort'] ?? '', 80), 'server' => $text($m['server'] ?? '', 250)];
     }
@@ -377,13 +378,15 @@ final class Mailarchiv {
     /**
      * Stand aus dem Telefon übernehmen: mail-stand/*.json {kennung, stand: antwort | erledigt | offen | papierkorb, zeit, name, text (nur bei antwort)}.
      * bleibt = das Telefon behält das Anliegen trotz zurueck/ (dort arbeitet schon jemand daran). Antworten stehen danach im Verlauf der E-Mail und in
-     * der Suche; erledigt und Papierkorb gelten auch hier. Liefert die Zahl.
+     * der Suche; erledigt und Papierkorb gelten auch hier. Mit ab (Zeit, höchstens 120 Sekunden voraus) bleibt die Datei bis dahin liegen: So lange kann
+     * das Telefon sie mit „Rückgängig“ noch löschen. Liefert die Zahl.
      */
     public static function telefonStand(): int {
         $n = 0;
         foreach (@glob(Faxen::$austausch . '/mail-stand/*.json') ?: [] as $f) {
             $w = is_link($f) || (int)@filesize($f) > 16384 ? null : json_decode((string)@file_get_contents($f), true);
-            @unlink($f);
+            if (is_array($w) && is_int($w['ab'] ?? null) && $w['ab'] > time() && $w['ab'] <= time() + 120) continue;
+            if (!@unlink($f)) continue;                 // eben zurückgenommen oder von einer anderen Anfrage übernommen
             if (!is_array($w) || !preg_match(self::KENNUNG, (string)($w['kennung'] ?? ''))) continue;
             $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE mail_ordner > 0 AND mail LIKE ? ESCAPE '\\' ORDER BY id LIMIT 1");
             $s->execute(['%"kennung":"' . $w['kennung'] . '"%']);
@@ -650,8 +653,8 @@ final class Mailarchiv {
         return !is_array($d['personen'] ?? null) || in_array($k->benutzer(), $d['personen'], true) ? 'link' : 'ohne';
     }
 
-    /** Antwort an den Absender (E-Mail-Verbindung der Basis, selber Gesprächsfaden). Der Text steht danach im Verlauf der E-Mail. */
-    public static function antworten(\PraxisherzModul $k, int $id, string $text, array $wer, string $praxis, bool $erledigt): void {
+    /** Antwort an den Absender (E-Mail-Verbindung der Basis, selber Gesprächsfaden). Der Text steht danach im Verlauf der E-Mail. $warten: Sekunden für „Rückgängig“ (antwortZurueck). */
+    public static function antworten(\PraxisherzModul $k, int $id, string $text, array $wer, string $praxis, bool $erledigt, int $warten = 0): void {
         $d = self::eins($id);
         $m = self::mail($d);
         if (!filter_var($m['von'], FILTER_VALIDATE_EMAIL)) throw new \InvalidArgumentException('Zu dieser E-Mail gibt es keine gültige Absenderadresse.');
@@ -660,11 +663,52 @@ final class Mailarchiv {
         if ($text === '' || mb_strlen($text) > self::ANTWORT_MAX) throw new \InvalidArgumentException('Der Text fehlt oder ist länger als ' . self::ANTWORT_MAX . ' Zeichen.');
         $betreff = trim((string)$d['betreff']);
         $betreff = mb_substr(preg_match('/^(re|aw):/i', $betreff) ? $betreff : ($betreff !== '' ? 'Re: ' . $betreff : 'Ihre Nachricht' . ($praxis !== '' ? ' an ' . $praxis : '')), 0, 150);
-        $k->mailSenden($m['von'], $betreff, $text . "\n\n" . $k->signatur(), null, '', ['antwort_auf' => $m['antwort_id']]);
-        $m['verlauf'][] = ['zeit' => time(), 'name' => (string)$wer['name'], 'text' => $text, 'wo' => 'dokumente'];
+        $job = $k->mailSenden($m['von'], $betreff, $text . "\n\n" . $k->signatur(), null, '', ['antwort_auf' => $m['antwort_id']], $warten);
+        $erledigt = $erledigt && in_array($d['status'], ['offen', 'vidiert'], true);
+        $m['verlauf'][] = ['zeit' => time(), 'name' => (string)$wer['name'], 'text' => $text, 'wo' => 'dokumente'] + ($warten > 0 ? ['job' => $job,
+            'vorher' => $erledigt ? ['status' => $d['status'], 'wieder' => (string)$d['wieder'], 'wieder_notiz' => (string)$d['wieder_notiz'], 'telefon' => $m['telefon']] : null] : []);
+        $m['entwurf'] = '';
         self::mailSetzen($id, $m, ['text' => mb_substr($d['text'] . "\n\nAntwort der Praxis:\n" . $text, 0, 60000)]);
         Dokumente::vermerken($id, (string)$wer['name'], 'Per E-Mail beantwortet');
-        if ($erledigt && in_array($d['status'], ['offen', 'vidiert'], true)) self::verschieben($id, 'erledigt', (string)$wer['name']);
+        if ($erledigt) self::verschieben($id, 'erledigt', (string)$wer['name']);
+    }
+
+    /** Letzte Antwort, solange „Rückgängig“ dasteht: ['rest' => Sekunden, 'job' => Kennung der Nachricht]; rest 0 = nicht mehr. */
+    public static function antwortRest(\PraxisherzModul $k, int $id, ?int $jetzt = null): array {
+        $d = Dokumente::eins($id);
+        $v = $d && (int)$d['mail_ordner'] > 0 ? self::mail($d)['verlauf'] : [];
+        $x = $v ? $v[count($v) - 1] : [];
+        return !is_string($x['job'] ?? null) || !method_exists($k, 'rueckRest') ? ['rest' => 0, 'job' => ''] : ['rest' => $k->rueckRest((int)($x['zeit'] ?? 0), $jetzt), 'job' => $x['job']];
+    }
+
+    /** Eben abgeschickte Antwort zurücknehmen: Die E-Mail liegt wieder, wo sie war, und der Text steht wieder im Antwortfeld. Liefert ihren Ort (siehe ort()). */
+    public static function antwortZurueck(\PraxisherzModul $k, int $id, string $job, array $wer): string {
+        $stelle = static function (array $m) use ($job): ?int {
+            foreach ($m['verlauf'] as $i => $x) if ($job !== '' && ($x['job'] ?? '') === $job) return $i;
+            return null;
+        };
+        if ($stelle(self::mail(self::eins($id))) === null || !method_exists($k, 'nachrichtZurueck') || !$k->nachrichtZurueck($job)) throw new \InvalidArgumentException('Zu spät: Die Antwort ist schon unterwegs.');
+        $d = self::eins($id);
+        $m = self::mail($d);
+        $i = $stelle($m);
+        $x = $i !== null ? $m['verlauf'][$i] : [];
+        if ($i !== null) array_splice($m['verlauf'], $i, 1);
+        $m['entwurf'] = (string)($x['text'] ?? '');
+        // Den angehängten Text wieder abschneiden (bei sehr langen E-Mails steht nur sein Anfang da)
+        $kopf = "\n\nAntwort der Praxis:\n";
+        $dazu = $kopf . $m['entwurf'];
+        $text = (string)$d['text'];
+        if (($p = strrpos($text, $dazu)) !== false) $text = substr($text, 0, $p) . substr($text, $p + strlen($dazu));
+        elseif (($p = strrpos($text, $kopf)) !== false && str_starts_with($dazu, substr($text, $p))) $text = substr($text, 0, $p);
+        $felder = ['text' => $text];
+        $v = is_array($x['vorher'] ?? null) ? $x['vorher'] : null;
+        if ($v !== null && $d['status'] === 'erledigt') {
+            $felder += ['status' => $v['status'] === 'vidiert' ? 'vidiert' : 'offen', 'erledigt' => 0, 'erledigt_von' => '', 'wieder' => (string)$v['wieder'], 'wieder_notiz' => (string)$v['wieder_notiz']];
+            if ($m['telefon'] === 'zurueck' && $v['telefon'] === 'offen') { @unlink(Faxen::$austausch . '/zurueck/' . $m['kennung'] . '.json'); $m['telefon'] = 'offen'; }
+        }
+        self::mailSetzen($id, $m, $felder);
+        Dokumente::vermerken($id, (string)$wer['name'], 'Antwort zurückgenommen, nicht verschickt');
+        return self::ort($id);
     }
 
     /** Werbung nach der eingestellten Zahl von Tagen in den Papierkorb (0 = nie). Liefert die Zahl. */

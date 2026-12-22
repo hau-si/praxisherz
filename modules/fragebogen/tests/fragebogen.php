@@ -477,12 +477,12 @@ $r1 = Einladungen::anlegen($k, $aufnahme['id'], ['email' => 'max@example.org'] +
 Einladungen::abgleichen($k, 'Praxis');
 Einladungen::verschicken($k, Einladungen::eins($r1['id']), ['email'], '123456', 'Praxis', 12, true);
 $e = Einladungen::eins($r1['id']);
-check($liegt() === $da + 2 && Einladungen::rueckRest($e) === 5 && Einladungen::rueckRest($e, time() + 20) === 0, 'E-Mail und SMS-Code warten');
+check($liegt() === $da + 2 && Einladungen::rueckRest($k, $e) === 5 && Einladungen::rueckRest($k, $e, time() + 20) === 0, 'E-Mail und SMS-Code warten');
 check(Einladungen::zuruecknehmen($k, $r1['id']) === 'neu' && $liegt() === $da && Einladungen::eins($r1['id'])['status'] === 'zurueckgezogen' && Einladungen::nachrichtenStand($k, Einladungen::eins($r1['id'])) === [], 'nichts verschickt, Einladung weg');
 $r2 = Einladungen::anlegen($k, $aufnahme['id'], ['email' => 'max@example.org'] + $patient, false, 'anna');
 Einladungen::abgleichen($k, 'Praxis');
 Einladungen::verschicken($k, Einladungen::eins($r2['id']), ['sms'], '', 'Praxis');
-check(Einladungen::rueckRest(Einladungen::eins($r2['id'])) === 0 && str_contains((string)(function () use ($k, $r2) { try { Einladungen::zuruecknehmen($k, $r2['id']); } catch (InvalidArgumentException $x) { return $x->getMessage(); } })(), 'Zu spät'), 'ohne Wartezeit kein Rückgängig');
+check(Einladungen::rueckRest($k, Einladungen::eins($r2['id'])) === 0 && str_contains((string)(function () use ($k, $r2) { try { Einladungen::zuruecknehmen($k, $r2['id']); } catch (InvalidArgumentException $x) { return $x->getMessage(); } })(), 'Zu spät'), 'ohne Wartezeit kein Rückgängig');
 Einladungen::verschicken($k, Einladungen::eins($r2['id']), ['email'], '', 'Praxis', 12);
 check(Einladungen::zuruecknehmen($k, $r2['id']) === 'link' && Einladungen::eins($r2['id'])['status'] === 'offen' && Einladungen::eins($r2['id'])['wege'] === 'sms' && count(Einladungen::nachrichtenStand($k, Einladungen::eins($r2['id']))) === 1, 'erneutes Schicken zurückgenommen, Einladung bleibt');
 Einladungen::verschicken($k, Einladungen::eins($r2['id']), ['email'], '', 'Praxis', 12);

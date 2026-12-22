@@ -216,6 +216,7 @@ step 'Browser: Kassieren, Anliegen erledigen, Fragebogen schicken'
 # Echter Browser (Chromium über Playwright für Python) gegen die Vorschau mit erfundenen Daten; ohne Playwright oder Browser übersprungen.
 if python3 -c 'import playwright' 2>/dev/null; then python3 -B -m unittest tests/browser/test_ablaeufe.py tests/browser/test_ziehen.py tests/browser/test_dienstplan.py; else echo 'Playwright nicht installiert – Browser-Tests übersprungen.'; fi
 python3 -B -m unittest tests/browser/test_patientenkarte.py
+python3 -B -m unittest tests/browser/test_kasse_rueck.py
 python3 -B -m unittest tests/browser/test_texte_seite.py
 
 step 'Browser: Sono, Befundseite'

@@ -5,7 +5,7 @@ declare(strict_types=1);
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
 require __DIR__ . '/zentral.php';
-use PraxisherzTelefon\{Akte, Anlage, Ansicht, Antworttexte, Sms, T2med, Vorgaenge};
+use PraxisherzTelefon\{Akte, Anlage, Ansicht, Antworttexte, Karte, Sms, T2med, Vorgaenge};
 
 set_error_handler(static function (int $no, string $msg, string $file, int $line): bool { if (!(error_reporting() & $no)) return false; throw new ErrorException($msg, 0, $no, $file, $line); });
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -268,6 +268,36 @@ check(str_contains($m, 'In die T2med-Akte eingetragen') && $eintrag[2] === 'POST
 $zuletzt = Sms::liste($k, strtotime('2026-12-06 09:05'));
 check(count($zuletzt) === 1 && $zuletzt[0]['name'] === 'Max Mustermann' && !str_contains((string)file_get_contents(glob("$dir/daten/akte/sms-*.json")[0]), 'Mustermann'), 'Zuletzt gesendet (verschlüsselt)');
 check(Sms::liste($k, strtotime('2026-12-07 09:01')) === [] && Sms::liste($k2) === [], 'Liste nur einen Tag und nur für die eigene Person');
+// „Rückgängig“: verschwindet aus „Zuletzt gesendet“; steht der Eintrag schon in der Akte, sagt es die Rückgabe
+Sms::senden($k, $t, '0170 1234567', 'Zurück damit', true, 'TEL', null, '', 12, $job);
+check(count(Sms::liste($k)) === 1 && Sms::zuruecknehmen($k, $job) === true && Sms::liste($k) === [] && !is_file("$dir/nachrichten/$job.json"), 'SMS zurückgenommen, Akteneintrag bleibt');
+Sms::senden($k, $t, '0170 1234567', 'Zurück damit', false, 'TEL', null, '', 12, $job);
+wirft(fn() => Sms::zuruecknehmen($k2, $job), 'fremde SMS', 'Zu spät');
+check(Sms::zuruecknehmen($k, $job) === false, 'ohne Akteneintrag');
+check(Sms::zuruecknehmen($k, $job, null, $schon) === false && $schon === true && str_starts_with(Sms::zurueckMeldung('sms', $schon), 'Schon zurückgenommen'), 'noch einmal: schon zurückgenommen, nicht „unterwegs“');
+wirft(fn() => Sms::zuruecknehmen($k2, $job), 'fremde, schon zurückgenommene SMS', 'Zu spät');
+check(!str_contains((string)file_get_contents("$dir/daten/senden-zurueck.json"), 'mfa') && (fileperms("$dir/daten/senden-zurueck.json") & 0777) === 0600, 'Merkliste ohne Namen');
+// Der Akteneintrag folgt erst nach dem Ablegen der SMS und darf dauern: Die SMS bleibt länger liegen, der Knopf zählt ab der fertigen Seite
+check(Sms::haltezeit(0, true) === 0 && Sms::haltezeit(12, false) === 12 && Sms::haltezeit(12, true) === 42 && Sms::haltezeit(37, true) === 60, 'Wartezeit mit Akteneintrag');
+check(Sms::knopfRest($k, ['zeit' => 1000, 'ab' => 1012], 1000) === 5 && Sms::knopfRest($k, ['zeit' => 1000, 'ab' => 1012], 1003) === 3 && Sms::knopfRest($k, ['zeit' => 1025, 'ab' => 1042], 1025) === 5
+    && Sms::knopfRest($k, ['zeit' => 1034, 'ab' => 1042], 1034) === 2 && Sms::knopfRest($k, ['zeit' => 1040, 'ab' => 1042], 1040) === 0, 'Rest am Knopf nach langsamem T2med');
+wirft(fn() => Sms::zuruecknehmen($k, ''), 'ohne Kennung', 'Zu spät');
+// Patientenkarte: „Rückgängig“ mit der Kennung des Auftrags; danach geht dieselbe Sendung wieder hinaus
+$kk = new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER' => 'mfa1', 'PRAXISHERZ_RECHTE' => 'vorgaenge,patienten'], "$dir/verbindungen", "$dir/schluessel");
+$kFremd = new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER' => 'mfa2', 'PRAXISHERZ_RECHTE' => 'vorgaenge,patienten'], "$dir/verbindungen", "$dir/schluessel");
+$moritz = ['nummer' => '815', 'vorname' => 'Moritz', 'nachname' => 'Mustermann', 'geburtsdatum' => '1962-05-06'];
+$eKarte = ['an' => substr(hash('sha256', '+491707654321'), 0, 12), 'text' => 'Aus der Karte', 'sendung' => str_repeat('ab', 16)];
+$vorher = count(glob("$dir/nachrichten/*.json") ?: []);
+$a1 = Karte::sms($kk, $t, $moritz, $eKarte);
+check(is_array($a1) && $a1['rueckgaengig']['aktion'] === 'sms-zurueck' && in_array($a1['rueckgaengig']['sekunden'], [4, 5], true) && Karte::sms($kk, $t, $moritz, $eKarte)['rueckgaengig']['kennung'] === $a1['rueckgaengig']['kennung']
+    && count(glob("$dir/nachrichten/*.json") ?: []) === $vorher + 1, 'Karte: SMS wartet, geht nur einmal hinaus: ' . json_encode($a1));
+wirft(fn() => Karte::smsZurueck($kFremd, ['kennung' => $a1['rueckgaengig']['kennung']]), 'Karte: fremde SMS', 'Zu spät');
+wirft(fn() => Karte::smsZurueck($k, ['kennung' => $a1['rueckgaengig']['kennung']]), 'Karte: ohne Recht', 'Recht');
+check(str_contains(Karte::smsZurueck($kk, ['kennung' => $a1['rueckgaengig']['kennung']]), 'nicht verschickt') && count(glob("$dir/nachrichten/*.json") ?: []) === $vorher && Sms::liste($kk) === [], 'Karte: zurückgenommen');
+check(str_starts_with(Karte::smsZurueck($kk, ['kennung' => $a1['rueckgaengig']['kennung']]), 'Schon zurückgenommen'), 'Karte: zweiter Klick');
+$a2 = Karte::sms($kk, $t, $moritz, $eKarte);
+check($a2['rueckgaengig']['kennung'] !== $a1['rueckgaengig']['kennung'] && count(glob("$dir/nachrichten/*.json") ?: []) === $vorher + 1, 'Karte: danach wieder schickbar');
+Karte::smsZurueck($kk, ['kennung' => $a2['rueckgaengig']['kennung']]);
 // Fremde Nummer: SMS geht hinaus, aber kein Akteneintrag beim aufgerufenen Patienten.
 $vorher = count($t->aufrufe);
 $m = Sms::senden($k, $t, '0171 7654321', 'Bitte rufen Sie uns an.', true, 'TEL');

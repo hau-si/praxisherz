@@ -54,6 +54,26 @@ class Ansicht {
         return date('Y-m-d', $t) === date('Y-m-d') ? date('H:i', $t) : \PraxisherzModul::wann($t, false);
     }
 
+    /**
+     * „Rückgängig“ gleich nach dem Verschicken an Patienten, oben auf der nächsten Seite: im Ausgang für den gezeigten Eintrag, bei den E-Mails für die
+     * eben beantwortete (?rueck=) – auch wenn schon die nächste offen ist. '' = nichts mehr zurückzunehmen.
+     */
+    public static function rueck(\PraxisherzModul $k, string $rel, array $q): string {
+        $zahl = static fn(string $n): int => is_string($q[$n] ?? null) && ctype_digit($q[$n]) ? (int)$q[$n] : 0;
+        $felder = static fn(string $aktion, int $id, string $zurueck): array => ['csrf' => self::$csrf, 'aktion' => $aktion, 'id' => $id, 'zurueck' => $zurueck];
+        if ($rel === '/ausgang' && self::$r['fax'] && ($id = $zahl('id')) > 0) {
+            $f = Faxen::eins($id);
+            $hier = self::u('/ausgang', ['id' => $id]);
+            if (($rest = Patientenpost::rueckRest($k, $f)) > 0) return $k->rueckLeiste($rest, self::u('/aktion'), $felder('pp-senden-zurueck', $id, $hier), 'E-Mail wird gleich verschickt.');
+            if (($rest = Patientenpost::anforderungRest($k, $f)) > 0) return $k->rueckLeiste($rest, self::u('/aktion'), $felder('pp-einwilligung-zurueck', $id, $hier), 'Fragebogen wird gleich verschickt.');
+        }
+        if ($rel === '/emails' && self::$r['eingang'] && ($id = $zahl('rueck')) > 0) {
+            ['rest' => $rest, 'job' => $job] = Mailarchiv::antwortRest($k, $id);
+            if ($rest > 0) return $k->rueckLeiste($rest, self::u('/aktion'), $felder('mail-antwort-zurueck', $id, self::u('/emails', ['id' => $id])) + ['kennung' => $job], 'Antwort wird gleich verschickt.');
+        }
+        return '';
+    }
+
     public static function meldung(?string $ok, ?string $fehler): string {
         if ($fehler !== null && $fehler !== '') return '<p class="error" role="alert">' . dk_h($fehler) . '</p>';
         $text = $ok !== null ? (self::MELDUNGEN[$ok] ?? FaxAnsicht::MELDUNGEN[$ok] ?? PostAnsicht::MELDUNGEN[$ok] ?? MailAnsicht::MELDUNGEN[$ok] ?? AntwortAnsicht::MELDUNGEN[$ok] ?? null) : null;

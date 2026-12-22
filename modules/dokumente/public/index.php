@@ -320,7 +320,7 @@ try {
             'aufgabe-erledigt', 'uebernehmen', 'uebernehmen-zurueck' => '',          // was übernommen werden darf, prüft Uebernahme je Person
             'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung', 'mail-einst', 'mail-regel', 'mail-regel-weg' => 'admin',
             'antwort-akte', 'antwort-ohne', 'patient-stimmt' => $r['eingang'] ? 'eingang' : 'vidieren',
-            'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt-favorit', 'fax-frueher', 'kim-senden', 'kim-nochmal', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-nochmal', 'pp-einwilligung', 'pp-einwilligung-zurueck' => 'fax',
+            'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt-favorit', 'fax-frueher', 'kim-senden', 'kim-nochmal', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-senden-zurueck', 'pp-nochmal', 'pp-einwilligung', 'pp-einwilligung-zurueck' => 'fax',
             default => 'eingang',
         };
         if ($recht !== '' && !$r[$recht]) dk_weiter($zurueck, '', 'Dafür fehlt Ihnen das Recht.');
@@ -332,6 +332,8 @@ try {
         $bleib = static fn(string $sonst): string => $ausMail ? $zurueck : $sonst;
         // Fax aus dem Formular, das wirklich zu diesem Dokument gehört
         $meinFax = static function () use ($id): int { $f = Faxen::eins((int)($_POST['fax'] ?? 0)); if (!$f || $id <= 0 || (int)$f['dokument'] !== $id) throw new InvalidArgumentException('Fax nicht gefunden.'); return (int)$f['id']; };
+        // „Rückgängig“ nach dem Verschicken: So lange bleibt die Nachricht liegen (in der Basis einstellbar, 0 = aus oder ältere Basis)
+        $warten = method_exists($k, 'rueckWarten') ? $k->rueckWarten() : 0;
         $istMail = static function (int $id): bool { $d = Dokumente::eins($id); return $d !== null && (int)$d['mail_ordner'] > 0; };
         try {
             switch ($aktion) {
@@ -366,8 +368,12 @@ try {
                     Mailarchiv::anhangInEingang($id, (int)($_POST['nr'] ?? 0), $wer['name']);
                     dk_weiter($zurueck, 'mail-anhang');
                 case 'mail-antwort':
-                    Mailarchiv::antworten($k, $id, $text('text'), $wer, trim((string)($k->praxis()['name'] ?? '')), !empty($_POST['erledigt']));
-                    dk_weiter(!empty($_POST['erledigt']) ? $heim($base . '/emails') : $zurueck, 'mail-beantwortet');
+                    Mailarchiv::antworten($k, $id, $text('text'), $wer, trim((string)($k->praxis()['name'] ?? '')), !empty($_POST['erledigt']), $warten);
+                    $ziel = !empty($_POST['erledigt']) ? $heim($base . '/emails') : $zurueck;
+                    dk_weiter($warten > 0 ? $ziel . (str_contains($ziel, '?') ? '&' : '?') . 'rueck=' . $id : $ziel, 'mail-beantwortet');
+                case 'mail-antwort-zurueck':
+                    $ort = Mailarchiv::antwortZurueck($k, $id, $text('kennung'), $wer);
+                    dk_weiter($base . '/emails?o=' . $ort . '&id=' . $id, 'mail-antwort-zurueck');
                 case 'mail-regel-neu':
                     $md = Dokumente::eins($id);
                     if (!$md || (int)$md['mail_ordner'] <= 0) throw new InvalidArgumentException('E-Mail nicht gefunden.');
@@ -552,10 +558,13 @@ try {
                         Patientenpost::einwilligungAnfordern($id, $_POST, $wer);
                         dk_weiter($base . '/ausgang?id=' . $id, 'pp-einwilligung');
                     }
-                    Patientenpost::senden($k, $id, $_POST, $wer);
+                    Patientenpost::senden($k, $id, $_POST, $wer, $warten);
                     dk_weiter($base . '/ausgang?id=' . $id, 'pp-gesendet');
+                case 'pp-senden-zurueck':
+                    Patientenpost::zuruecknehmen($k, $id, $wer);
+                    dk_weiter($base . '/ausgang?id=' . $id, 'pp-senden-zurueck');
                 case 'pp-einwilligung-zurueck':
-                    Patientenpost::anforderungZurueck($id, $wer);
+                    Patientenpost::anforderungZurueck($k, $id, $wer);
                     dk_weiter($base . '/ausgang?id=' . $id, 'pp-einwilligung-zurueck');
                 case 'pp-einwilligung':
                     Patientenpost::einwilligungAnfordern($id, $_POST, $wer);
@@ -650,10 +659,8 @@ try {
     $ok = is_string($_GET['ok'] ?? null) ? $_GET['ok'] : null;
     $fehler = is_string($_GET['fehler'] ?? null) && is_string($_GET['s'] ?? null) && hash_equals(dk_zeichen($_GET['fehler']), $_GET['s']) ? $_GET['fehler'] : null;
     $meldung = Ansicht::meldung($ok, $fehler);
-    if ($ok === 'pp-einwilligung' && $r['fax'] && ($rest = Patientenpost::anforderungRest(Faxen::eins((int)($_GET['id'] ?? 0)))) > 0) {
-        $meldung = Ansicht::form('pp-einwilligung-zurueck', (int)$_GET['id'], '<span role="status">Fragebogen wird gleich verschickt.</span><button class="secondary mit-icon">' . Ansicht::ico('zurueck') . 'Rückgängig</button>',
-            'rueck', 'data-nicht-merken data-rueck="' . $rest . '"');
-    }
+    // Steht „Rückgängig“ da, sagt die Leiste alles; die Meldung „unterwegs“ käme zu früh
+    if ($fehler === null && ($rueck = Ansicht::rueck($k, $rel, $_GET)) !== '') $meldung = $rueck . (in_array($ok, ['pp-gesendet', 'pp-einwilligung', 'mail-beantwortet'], true) ? '' : $meldung);
     $inhalt = match ($rel) {
         '/' => Ansicht::eingang($meldung, $_GET, $personen, $k, 'eingang'),
         '/vidieren' => ($_GET['ansicht'] ?? '') === 'uebersicht' ? Ansicht::uebersicht($meldung, $personen) : Ansicht::eingang($meldung, $_GET, $personen, $k, 'vidieren'),

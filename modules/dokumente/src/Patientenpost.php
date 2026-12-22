@@ -103,24 +103,34 @@ final class Patientenpost {
 
     private const ANGEFORDERT = 'Fragebogen zur Einwilligung angefordert';
 
-    /** Sekunden, die „Rückgängig“ nach dem Anfordern noch dasteht (0 = nicht mehr; die Basis hält die Anforderung 12 Sekunden zurück). */
-    public static function anforderungRest(?array $f, ?int $jetzt = null, int $zeigen = 5): int {
+    /** Zeit der Anforderung, solange danach nichts anderes geschah (sonst 0). */
+    private static function angefordert(?array $f): int {
         $v = $f ? Faxen::verlauf($f) : [];
         $l = $v ? $v[count($v) - 1] : [];
-        return ($l['t'] ?? '') === self::ANGEFORDERT ? max(0, min($zeigen, (int)$l['z'] + $zeigen + 1 - ($jetzt ?? time()))) : 0;
+        return ($l['t'] ?? '') === self::ANGEFORDERT ? (int)$l['z'] : 0;
     }
 
-    /** Eben angeforderten Fragebogen zurücknehmen. */
-    public static function anforderungZurueck(int $id, array $wer, ?int $jetzt = null): void {
+    /** Sekunden, die „Rückgängig“ nach dem Anfordern noch dasteht (0 = nicht mehr; die Basis hält die Anforderung länger zurück). */
+    public static function anforderungRest(\PraxisherzModul $k, ?array $f, ?int $jetzt = null): int {
+        return method_exists($k, 'rueckRest') ? $k->rueckRest(self::angefordert($f), $jetzt) : 0;
+    }
+
+    /** Eben angeforderten Fragebogen zurücknehmen: bis kurz nach dem Verschwinden des Knopfs, solange die Basis ihn sicher noch zurückhält. */
+    public static function anforderungZurueck(\PraxisherzModul $k, int $id, array $wer, ?int $jetzt = null): void {
         $f = self::entwurf($id);
-        if (self::anforderungRest($f, $jetzt, 8) === 0) throw new \InvalidArgumentException('Zu spät: Der Fragebogen ist schon unterwegs.');
+        $s = method_exists($k, 'rueckSekunden') ? $k->rueckSekunden() : 0;
+        if ($s === 0 || ($jetzt ?? time()) > self::angefordert($f) + $s + 3) throw new \InvalidArgumentException('Zu spät: Der Fragebogen ist schon unterwegs.');
         if (!self::melden(self::patient($f), ['anfordern' => false, 'wer' => (string)$wer['name']])) throw new \RuntimeException('Das Patientenverzeichnis der Basis ist nicht erreichbar.');
         self::speichern($id, ['verlauf' => self::vermerk($f, (string)$wer['name'], 'Fragebogen zur Einwilligung zurückgenommen')]);
     }
 
-    private static function speichern(int $id, array $felder): void {
+    /** Felder speichern; mit $gelesen nur, wenn Status, Stand und E-Mail-Angaben noch so sind wie dort (in einem Schritt geprüft). Liefert die Zahl der geänderten Zeilen. */
+    private static function speichern(int $id, array $felder, ?array $gelesen = null): int {
         $felder['geaendert'] = time();
-        Speicher::pdo()->prepare('UPDATE faxe SET ' . implode(', ', array_map(fn($f) => "$f = ?", array_keys($felder))) . ' WHERE id = ?')->execute([...array_values($felder), $id]);
+        $s = Speicher::pdo()->prepare('UPDATE faxe SET ' . implode(', ', array_map(fn($f) => "$f = ?", array_keys($felder))) . ' WHERE id = ?'
+            . ($gelesen ? ' AND status = ? AND stand = ? AND mail = ?' : ''));
+        $s->execute([...array_values($felder), $id, ...($gelesen ? [$gelesen['status'], $gelesen['stand'], $gelesen['mail']] : [])]);
+        return $s->rowCount();
     }
 
     private static function datenSetzen(array $f, array $neu): string {
@@ -259,9 +269,10 @@ final class Patientenpost {
 
     /**
      * Entwurf per E-Mail senden. Eingabe: email, handy, passwort (sms|geb), form (zip|pdf). Die E-Mail geht sofort in den
-     * Nachrichten-Ausgang; die SMS mit dem Passwort erst, wenn die E-Mail verschickt ist (abgleichen).
+     * Nachrichten-Ausgang; die SMS mit dem Passwort erst, wenn die E-Mail verschickt ist (abgleichen). $warten: Sekunden, die sie dort für
+     * „Rückgängig“ liegen bleibt (0 = gleich verschicken), siehe zuruecknehmen().
      */
-    public static function senden(\PraxisherzModul $k, int $id, array $e, array $wer): void {
+    public static function senden(\PraxisherzModul $k, int $id, array $e, array $wer, int $warten = 0): void {
         $f = self::entwurf($id);
         if ($f['weg'] !== 'mail') throw new \InvalidArgumentException('Dieser Entwurf geht per Fax.');
         $p = self::patient($f);
@@ -291,7 +302,7 @@ final class Patientenpost {
             : ['name' => "Dokument $datum.pdf", 'typ' => 'application/pdf', 'daten' => self::pdfVerschluesseln($pdf, $geheim)];
         if (strlen($anhang['daten']) > \PraxisherzModul::ANHANG_MAX) throw new \InvalidArgumentException('Das Dokument ist für eine E-Mail zu groß (höchstens ' . intdiv(\PraxisherzModul::ANHANG_MAX, 1048576) . ' MB).');
         ['betreff' => $betreff, 'text' => $text] = self::mail($k, $passwort, $form);
-        $job = $k->mailSenden($email, $betreff, $text, $anhang);
+        $job = $k->mailSenden($email, $betreff, $text, $anhang, '', [], $warten);
         $f = Faxen::eins($id) ?? $f;
         $text = 'Per E-Mail an ' . $email . ' (' . ($form === 'zip' ? 'ZIP' : 'PDF') . ', Passwort ' . ($passwort === 'geb' ? '= Geburtsdatum' : 'per SMS an ' . $handy) . ')';
         // Kontakt (und bei Bestätigung die mündliche Einwilligung) ins Patientenverzeichnis
@@ -299,7 +310,31 @@ final class Patientenpost {
             + ($muendlich ? ['einwilligung' => 'ja', 'einw_quelle' => 'muendlich', 'dokumente' => 'mail'] : []));
         self::speichern($id, ['status' => 'wartet', 'stand' => 'mail', 'auftrag_zeit' => time(), 'fertig' => 0, 'grund' => '', 'fehlertext' => '', 'von' => mb_substr((string)$wer['name'], 0, 80),
             'geheim' => $passwort === 'sms' ? $k->verschluesseln($geheim, 'patientenpost') : '',
-            'mail' => self::datenSetzen($f, ['mail_job' => $job, 'sms_job' => '', 'an' => $email, 'praxis' => self::praxis($k)]), 'verlauf' => self::vermerk($f, (string)$wer['name'], $text)]);
+            'mail' => self::datenSetzen($f, ['mail_job' => $job, 'sms_job' => '', 'an' => $email, 'praxis' => self::praxis($k),
+                'vorher' => $warten > 0 ? ['von' => (string)$f['von'], 'auftrag_zeit' => (int)$f['auftrag_zeit'], 'fertig' => (int)$f['fertig']] : null]), 'verlauf' => self::vermerk($f, (string)$wer['name'], $text)]);
+    }
+
+    /** Sekunden, die „Rückgängig“ nach dem Senden noch dasteht (0 = nicht mehr). */
+    public static function rueckRest(\PraxisherzModul $k, ?array $f, ?int $jetzt = null): int {
+        if (!$f || $f['weg'] !== 'mail' || $f['status'] !== 'wartet' || $f['stand'] !== 'mail' || self::vorher($f) === null) return 0;
+        return method_exists($k, 'rueckRest') ? $k->rueckRest((int)$f['auftrag_zeit'], $jetzt) : 0;
+    }
+
+    /** Angaben des Entwurfs vor dem Senden; null = ohne Wartezeit verschickt. */
+    private static function vorher(array $f): ?array {
+        $d = json_decode((string)($f['mail'] ?? ''), true);
+        return is_array($d) && is_array($d['vorher'] ?? null) ? $d['vorher'] : null;
+    }
+
+    /** Eben abgeschickte E-Mail zurücknehmen: Der Eintrag ist wieder ein Entwurf mit denselben Angaben. Eine dabei bestätigte mündliche Einwilligung gilt weiter. */
+    public static function zuruecknehmen(\PraxisherzModul $k, int $id, array $wer): void {
+        $f = Faxen::eins($id) ?? throw new \InvalidArgumentException('Eintrag nicht gefunden.');
+        $v = self::vorher($f);
+        if ($f['weg'] !== 'mail' || $f['status'] !== 'wartet' || $f['stand'] !== 'mail' || $v === null || !method_exists($k, 'nachrichtZurueck') || !$k->nachrichtZurueck(self::daten($f)['mail_job'])) {
+            throw new \InvalidArgumentException('Zu spät: Die E-Mail ist schon unterwegs.');
+        }
+        self::speichern($id, ['status' => 'entwurf', 'stand' => '', 'geheim' => '', 'grund' => '', 'fehlertext' => '', 'von' => (string)($v['von'] ?? ''), 'auftrag_zeit' => (int)($v['auftrag_zeit'] ?? 0), 'fertig' => (int)($v['fertig'] ?? 0),
+            'mail' => self::datenSetzen($f, ['mail_job' => '', 'sms_job' => '', 'an' => '', 'vorher' => null]), 'verlauf' => self::vermerk($f, (string)$wer['name'], 'Zurückgenommen, nicht verschickt')]);
     }
 
     /**
@@ -307,18 +342,24 @@ final class Patientenpost {
      * Liefert die Zahl der fertigen. Läuft im Dienst und beim Öffnen des Ausgangs.
      */
     public static function abgleichen(\PraxisherzModul $k, ?int $jetzt = null): int {
-        $jetzt ??= time();
+        // Dienst und Seite gleichzeitig: nur einer verschickt die SMS mit dem Passwort
+        $sperre = @fopen(Speicher::$data . '/.postabgleich.lock', 'c');
+        if (!$sperre || !flock($sperre, LOCK_EX | LOCK_NB)) return 0;
+        try { return self::abgleichenGesperrt($k, $jetzt ?? time()); } finally { flock($sperre, LOCK_UN); fclose($sperre); }
+    }
+
+    private static function abgleichenGesperrt(\PraxisherzModul $k, int $jetzt): int {
         $fertig = 0;
         foreach (Speicher::pdo()->query("SELECT * FROM faxe WHERE weg = 'mail' AND status = 'wartet'")->fetchAll() as $f) {
             $id = (int)$f['id'];
             $d = self::daten($f);
-            $fehler = function (string $text, string $grund) use ($f, $id, $jetzt): void {
-                self::speichern($id, ['status' => 'fehler', 'grund' => $grund, 'fehlertext' => mb_substr($text, 0, 300), 'fertig' => $jetzt, 'geheim' => '', 'stand' => '', 'verlauf' => self::vermerk($f, '', $text)]);
-            };
+            // Nur, solange der Eintrag noch so dasteht wie gelesen: Wurde er inzwischen zurückgenommen („Rückgängig“ in einer anderen Anfrage), bleibt es dabei. Liefert 1 oder 0.
+            $fehler = fn(string $text, string $grund): int => self::speichern($id, ['status' => 'fehler', 'grund' => $grund, 'fehlertext' => mb_substr($text, 0, 300), 'fertig' => $jetzt,
+                'geheim' => '', 'stand' => '', 'verlauf' => self::vermerk($f, '', $text)], $f);
             if ($f['stand'] === 'mail') {
                 $n = $k->nachricht($d['mail_job']);
                 if ($n['stand'] === 'wartet') continue;
-                if ($n['stand'] !== 'gesendet') { $fehler('E-Mail nicht verschickt' . ($n['meldung'] !== '' ? ': ' . $n['meldung'] : '.'), 'MAIL'); $fertig++; continue; }
+                if ($n['stand'] !== 'gesendet') { $fertig += $fehler('E-Mail nicht verschickt' . ($n['meldung'] !== '' ? ': ' . $n['meldung'] : '.'), 'MAIL'); continue; }
                 if ($f['geheim'] === '') {   // Passwort = Geburtsdatum: fertig
                     self::speichern($id, ['status' => 'gesendet', 'stand' => '', 'fertig' => $jetzt, 'verlauf' => self::vermerk($f, '', 'E-Mail verschickt')]);
                     $fertig++;

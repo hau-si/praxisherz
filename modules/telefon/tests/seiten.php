@@ -416,7 +416,39 @@ exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py, dirname(__D
 $o = aufruf($dir, '/telefon/vorgaenge', 'vorgaenge');
 check(!str_contains($o, 'SMS an den Patienten') && !str_contains($o, 'vorgang-sms'), 'Festnetznummer: keine SMS angeboten');
 $o = aufruf($dir, '/telefon/vorgaenge', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-sms', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001', 'an' => '0170 1234567', 'text' => 'Bitte rufen Sie uns zurück.', 'erledigt' => '1']);
-check(str_contains($o, 'SMS wird verschickt') && str_contains($o, 'als erledigt markiert') && count(glob("$dir/nachrichten/*.json") ?: []) === 1, 'SMS beauftragt und erledigt');
+check(str_contains($o, 'SMS wird gleich verschickt.') && str_contains($o, 'als erledigt markiert') && count(glob("$dir/nachrichten/*.json") ?: []) === 1, 'SMS beauftragt und erledigt');
+// „Rückgängig“ oben auf der nächsten Seite; danach ist das Anliegen wieder offen, der Text steht im Feld, nichts geht hinaus
+$rk = static function (string $o): array { preg_match('/<form [^>]*data-rueck="[45]">(.*?)<\/form>/s', $o, $f); preg_match_all('/name="([a-z_-]+)" value="([^"]*)"/', $f[1] ?? '', $x); return array_map('html_entity_decode', array_combine($x[1], $x[2])); };
+$felder = $rk($o);
+check(($felder['aktion'] ?? '') === 'vorgang-senden-zurueck' && $felder['id'] === '20261126_091400_000001' && $felder['text'] === 'Bitte rufen Sie uns zurück.' && substr_count($o, 'als erledigt markiert') === 1, 'Knopf Rückgängig: ' . json_encode($felder));
+check(!str_contains(aufruf($dir, '/telefon/vorgaenge', 'vorgaenge'), 'data-rueck'), 'nur gleich nach dem Senden');
+check(str_contains(aufruf($dir, '/telefon/?id=' . $felder['id'], 'ruecksprache', 'benutzer', $felder), 'fehlt das Recht') && str_contains(aufruf($dir, '/telefon/?id=' . $felder['id'], 'vorgaenge', 'benutzer', ['kennung' => '20260101-000000-abcdef123456'] + $felder), 'Zu spät')
+    && str_contains(aufruf($dir, '/telefon/?id=' . $felder['id'], 'vorgaenge', 'benutzer', $felder, 0, ['PRAXISHERZ_BENUTZER' => 'andere']), 'Zu spät') && count(glob("$dir/nachrichten/*.json") ?: []) === 1, 'ohne Recht, fremde Kennung, andere Person');
+$o = aufruf($dir, '/telefon/?id=' . $felder['id'], 'vorgaenge', 'benutzer', $felder);
+check(str_contains($o, 'Die SMS wurde nicht verschickt. Das Anliegen ist wieder offen.') && !glob("$dir/nachrichten/*.json") && is_file("$dir/daten/kienzlefon/vorgaenge/20261126_091400_000001.json.enc") && !str_contains($o, 'SMS wird verschickt …'), 'zurückgenommen');
+$o = aufruf($dir, '/telefon/?id=' . $felder['id'], 'vorgaenge', 'benutzer', $felder);
+check(str_contains($o, 'Schon zurückgenommen: Diese SMS wurde nicht verschickt.') && !str_contains($o, 'Zu spät') && is_file("$dir/daten/kienzlefon/vorgaenge/20261126_091400_000001.json.enc"), 'Seite neu geladen: schon zurückgenommen');
+// ausgeschaltet (0 Sekunden): wie früher, ohne Knopf
+file_put_contents("$dir/verbindungen/telefon.json", json_encode(['texte' => ['rueck' => 0], 'nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => true, 'mail' => true]]));
+$o = aufruf($dir, '/telefon/vorgaenge', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-sms', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001', 'an' => '0170 1234567', 'text' => 'Bitte rufen Sie uns zurück.', 'erledigt' => '1']);
+check(str_contains($o, 'SMS wird verschickt (innerhalb') && !str_contains($o, 'data-rueck') && !str_contains((string)file_get_contents(glob("$dir/nachrichten/*.json")[0]), '"ab"')
+    && json_decode((string)file_get_contents("$dir/daten/kienzlefon/vorgaenge/erledigt/20261126_091400_000001.stand.json"), true)['rueck'] === null, 'ohne Wartezeit');
+file_put_contents("$dir/verbindungen/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => true, 'mail' => true]]));
+// Seite „SMS“
+$o = aufruf($dir, '/telefon/sms', 'vorgaenge', 'benutzer', ['aktion' => 'sms-senden', 'praxisherz-csrf' => $csrf, 'an_frei' => '0171 7654321', 'text' => 'Probe der Seite']);
+$felder = $rk($o);
+check(($felder['aktion'] ?? '') === 'sms-zurueck' && str_contains($o, 'Zuletzt gesendet') && count(glob("$dir/nachrichten/*.json") ?: []) === 2, 'Rückgängig auf der Seite SMS');
+$o = aufruf($dir, '/telefon/sms', 'vorgaenge', 'benutzer', $felder);
+check(str_contains($o, 'Die SMS wurde nicht verschickt.') && !str_contains($o, 'Zuletzt gesendet') && str_contains($o, '>Probe der Seite</textarea>') && str_contains($o, 'value="0171 7654321"') && count(glob("$dir/nachrichten/*.json") ?: []) === 1, 'Seite SMS: zurückgenommen, Text wieder da');
+$o = aufruf($dir, '/telefon/sms', 'vorgaenge', 'benutzer', $felder);
+check(str_contains($o, 'Schon zurückgenommen: Diese SMS wurde nicht verschickt.') && !str_contains($o, 'Zu spät'), 'Seite SMS: neu geladen');
+// mit Akteneintrag bleibt die SMS länger liegen (T2med darf bis zu 30 Sekunden brauchen), der Knopf zeigt trotzdem die eingestellte Zeit
+$vorher = glob("$dir/nachrichten/*.json");
+$felder = $rk(aufruf($dir, '/telefon/sms', 'vorgaenge', 'benutzer', ['aktion' => 'sms-senden', 'praxisherz-csrf' => $csrf, 'an_frei' => '0171 7654321', 'text' => 'Mit Akte', 'akte' => '1']));
+$neuJob = array_values(array_diff(glob("$dir/nachrichten/*.json"), $vorher));
+check(count($neuJob) === 1 && json_decode((string)file_get_contents($neuJob[0]), true)['ab'] > time() + 35 && ($felder['aktion'] ?? '') === 'sms-zurueck', 'mit Akteneintrag länger zurücknehmbar');
+aufruf($dir, '/telefon/sms', 'vorgaenge', 'benutzer', $felder);
+check(!is_file($neuJob[0]), 'mit Akteneintrag: zurückgenommen');
 check(str_contains(aufruf($dir, '/telefon/vorgaenge?bereich=erledigt', 'vorgaenge'), 'SMS wird verschickt …'), 'Stand an der Karte');
 $o = aufruf($dir, '/telefon/vorgaenge?bereich=erledigt', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-sms', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001', 'an' => '12345', 'text' => 'x']);
 check(str_contains($o, 'Bitte eine gültige Handynummer'), 'Ungültige Nummer');

@@ -1,5 +1,11 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.69
+
+- „Rückgängig“ nach Dokumenten per E-Mail an Patienten und nach Antworten im E-Mail-Archiv; der Entwurf steht danach wieder da.
+- Das Passwort per SMS kann nicht mehr doppelt hinausgehen, wenn Dienst und geöffnete Seite gleichzeitig nachsehen. Nicht mit echtem Versand
+  geprüft.
+
 ## 0.1.0-beta.68
 
 - „Rückgängig“ auch nach „Fragebogen zur Einwilligung schicken“ im Ausgang.

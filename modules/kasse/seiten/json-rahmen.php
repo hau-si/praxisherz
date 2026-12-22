@@ -31,6 +31,16 @@ function ks_json_koerper(int $grenze): array {
 }
 
 /**
+ * Versand mit „Rückgängig“ (rueckfrage.js): Ging die Seite inzwischen zu, liest niemand die Antwort. Das Ergebnis steht deshalb zusätzlich kurz im
+ * Cookie ks_rueck_<Kennung> („ok“ oder „nein“, sonst nichts); fehlt es, kam die Anfrage nicht an (z. B. abgemeldet) und die nächste Seite meldet das.
+ */
+function ks_rueck_vermerken(string $kennung, bool $ok): void {
+    if (preg_match('/^[a-f0-9]{16}$/D', $kennung) !== 1 || headers_sent()) return;
+    setcookie('ks_rueck_' . $kennung, $ok ? 'ok' : 'nein', ['expires' => time() + 600, 'path' => ks_url(),
+        'secure' => true, 'httponly' => false, 'samesite' => 'Strict']);
+}
+
+/**
  * Führt $arbeit aus und schickt deren Ergebnis als JSON. Ein Problem wird mit seinem HTTP-Status und Text beantwortet
  * ($zusatz darf weitere Felder ergänzen), alles andere mit 500 und $notfall; ins Protokoll kommt nur die Fehlerklasse
  * (mit $mitText zusätzlich der Fehlertext), nie Anfrageinhalte, Tokens oder Patientendaten.
@@ -40,9 +50,12 @@ function ks_json_antworten(callable $arbeit, int $flags, string $protokoll, stri
         'X-Content-Type-Options' => 'nosniff', 'Referrer-Policy' => 'no-referrer'] as $name => $wert) {
         header($name . ': ' . $wert);
     }
+    $erledigt = false;
     $fehlerFlags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
     try {
-        $text = json_encode($arbeit(), $flags | JSON_THROW_ON_ERROR);
+        $ergebnis = $arbeit();
+        $text = json_encode($ergebnis, $flags | JSON_THROW_ON_ERROR);
+        $erledigt = (int)($ergebnis['fehler'] ?? 0) === 0 && ($ergebnis['status'] ?? '') !== 'unknown';
     } catch (Problem $p) {
         http_response_code($p->http);
         $text = json_encode(['error' => $p->getMessage()] + ($zusatz ? $zusatz($p) : []), $fehlerFlags);
@@ -51,5 +64,6 @@ function ks_json_antworten(callable $arbeit, int $flags, string $protokoll, stri
         http_response_code(500);
         $text = json_encode(['error' => $notfall], $fehlerFlags);
     }
+    ks_rueck_vermerken((string)($_SERVER['HTTP_X_PRAXISHERZ_RUECK'] ?? ''), $erledigt);
     echo $text;
 }

@@ -749,7 +749,7 @@ def set_zeiten(config: dict, d: dict) -> None:
 
 
 # Felder des Pakets aus Texte::paket (PHP) – gleich halten (Test test_texte.py).
-TEXTE_FELDER = {'format', 'stand', 'liste', 'fest', 'signatur', 'praxis', 'uebernommen'}
+TEXTE_FELDER = {'format', 'stand', 'liste', 'fest', 'signatur', 'praxis', 'rueck', 'uebernommen'}
 
 
 def set_texte(config: dict, d: dict) -> None:
@@ -759,6 +759,8 @@ def set_texte(config: dict, d: dict) -> None:
     if not isinstance(d['stand'], str) or not re.fullmatch(r'[0-9a-f]{32}', d['stand']) or not isinstance(d['signatur'], str) or not isinstance(d['praxis'], dict):
         raise Fehler('Texte und Signatur: Aufbau ungültig.')
     if any(not isinstance(t, dict) for t in d['liste']) or not isinstance(d['fest'], dict) or not isinstance(d['uebernommen'], list):
+        raise Fehler('Texte und Signatur: Aufbau ungültig.')
+    if type(d['rueck']) is not int or not 0 <= d['rueck'] <= 30:      # Sekunden „Rückgängig“ nach dem Verschicken
         raise Fehler('Texte und Signatur: Aufbau ungültig.')
     if len(json.dumps(d, ensure_ascii=False)) > ZEITEN_MAX:
         raise Fehler('Texte und Signatur: zusammen zu lang.')

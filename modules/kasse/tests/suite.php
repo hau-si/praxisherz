@@ -64,6 +64,7 @@ try {
     // Seiten: Kasse nur mit Recht „kassieren“, Einstellungen nur mit Rechten, unbekannte Adressen 404, Dateien aus assets.
     [$code, $html] = page($root, admin_server(['REQUEST_URI' => '/kasse/']));
     check($code === 200 && str_contains($html, '/kasse/assets/start.js') && str_contains($html, 'id="inv-search"') && str_contains($html, 'id="work"') && str_contains($html, 'name="praxisherz-csrf" content="' . TEST_CSRF . '"'), 'Startseite der Kasse fehlt');
+    check(preg_match('/ data-rueck="\d+"/', $html) === 1, '„Rückgängig“: Sekunden fehlen an der Startseite');
     // Klingel des Rechnungseingangs: nur ein Wert, nur mit Recht „kassieren“, nur GET
     [$code, $klingel] = page($root, admin_server(['REQUEST_URI' => '/kasse/eingang-stand']));
     check($code === 200 && preg_match('/^\{"stand":"[^"]*"\}$/', trim($klingel)) === 1, 'Klingel des Eingangs: ' . $klingel);
@@ -77,6 +78,7 @@ try {
     [$code, $emb] = page($root, admin_server(['REQUEST_URI' => '/kasse/kassieren?neu=1']), '', [], ['neu' => '1']);
     [$code, $emb2] = page($root, admin_server(['REQUEST_URI' => '/kasse/kassieren?eingebettet=1']), '', [], ['eingebettet' => '1']);
     check($code === 200 && str_contains($emb2, 'class="embed"') && !str_contains($emb2, 'class="seitenkopf"'), 'Aufruf aus T2med: Kassenansicht eingebettet in der Startseite');
+    check(preg_match('/ data-rueck="\d+"/', $emb2) === 1 && str_contains($emb2, 'rueckfrage.js'), '„Rückgängig“: Sekunden fehlen an der Kassenansicht');
     $sj = (string)file_get_contents(dirname(__DIR__) . '/public/assets/start.js');
     check(str_contains($sj, 'kassieren?eingebettet=1') && !str_contains($sj, "location.replace(BASE + 'kassieren'"), 'start.js: Aufruf aus T2med bleibt in der Startseite');
     check($code === 200 && str_contains($emb, 'class="top"') && !str_contains($emb, 'class="seitenkopf"'), 'Eingebettete Ansicht bleibt schlank');

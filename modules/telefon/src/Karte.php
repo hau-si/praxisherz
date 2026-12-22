@@ -93,28 +93,54 @@ final class Karte {
     /** So lange gilt eine Sendekennung: Kommt dieselbe SMS noch einmal (Antwort verloren gegangen), geht sie kein zweites Mal hinaus. */
     private const SENDUNG_FRIST = 3600;
 
-    public static function sms(\PraxisherzModul $k, T2med $t2med, array $patient, array $ein): string {
+    /** @return string|array Meldung, solange „Rückgängig“ geht mit dem Feld „rueckgaengig“ (PraxisherzKarte::beantworten) */
+    public static function sms(\PraxisherzModul $k, T2med $t2med, array $patient, array $ein): string|array {
         if (!$k->recht('vorgaenge') || !$k->recht('patienten')) throw new \InvalidArgumentException('Zum Senden fehlt das Recht „Anliegen“ oder „Patienten suchen“ im Telefon.');
         if (!$k->nachrichtenBereit()['sms']) throw new \InvalidArgumentException('SMS ist noch nicht eingerichtet (Einrichtung → Verbindungen → SMS).');
         $e = self::eintrag($patient);
         $ziel = $e ? self::handys($e)[is_string($ein['an'] ?? null) ? $ein['an'] : ''] ?? null : null;
         if ($ziel === null) throw new \InvalidArgumentException('Die Handynummer im Verzeichnis hat sich geändert. Bitte die Seite neu laden.');
         $text = is_string($ein['text'] ?? null) ? trim($ein['text']) : '';
-        $los = static fn(): string => Sms::senden($k, $t2med, $ziel[0], $text, false, '', null, trim($e['vorname'] . ' ' . $e['nachname']));
+        $warten = method_exists($k, 'rueckWarten') ? $k->rueckWarten() : 0;
+        $los = static function () use ($k, $t2med, $ziel, $text, $e, $warten): array {
+            $zeit = time();
+            $meldung = Sms::senden($k, $t2med, $ziel[0], $text, false, '', null, trim($e['vorname'] . ' ' . $e['nachname']), $warten, $job);
+            return ['zeit' => $zeit, 'meldung' => $meldung] + ($warten > 0 ? ['job' => (string)$job] : []);
+        };
+        $antwort = static fn(array $g): string|array => is_string($g['job'] ?? null) && method_exists($k, 'rueckRest') && ($s = $k->rueckRest((int)$g['zeit'])) > 0
+            ? ['meldung' => $g['meldung'], 'rueckgaengig' => ['aktion' => 'sms-zurueck', 'kennung' => $g['job'], 'sekunden' => $s]] : (string)$g['meldung'];
         $sendung = is_string($ein['sendung'] ?? null) && preg_match('/^[a-f0-9]{32}$/D', $ein['sendung']) ? $ein['sendung'] : '';
-        if ($sendung === '') return $los();
+        if ($sendung === '') return $antwort($los());
         // Je Person unter Sperre: prüfen, senden, merken (nur Prüfwert und Zeit). Scheitert das Senden, bleibt nichts gemerkt.
         $marke = hash('sha256', $sendung . '|' . $ziel[0] . '|' . $text);
-        return Anlage::gesperrt('kartesms', static function () use ($k, $los, $marke): string {
-            $datei = Anlage::$data . '/karte-sms.json';
+        return $antwort(Anlage::gesperrt('kartesms', static function () use ($k, $los, $marke): array {
             $wer = hash('sha256', $k->benutzer());
-            $alt = json_decode((string)@file_get_contents($datei), true);
-            $alt = is_array($alt) ? array_filter($alt, static fn($z): bool => is_array($z) && (int)($z['zeit'] ?? 0) > time() - self::SENDUNG_FRIST) : [];
-            if (($alt["$wer:$marke"] ?? null) !== null) return (string)$alt["$wer:$marke"]['meldung'];
-            $meldung = $los();
-            $alt["$wer:$marke"] = ['zeit' => time(), 'meldung' => $meldung];
-            try { Anlage::atomar($datei, (string)json_encode($alt, JSON_UNESCAPED_UNICODE), 0600); } catch (\Throwable $x) { error_log('telefon karte-sms: ' . get_class($x)); }
-            return $meldung;
+            $alt = self::sendungen();
+            if (($alt["$wer:$marke"] ?? null) !== null) return $alt["$wer:$marke"];
+            $alt["$wer:$marke"] = $neu = $los();
+            self::sendungenSchreiben($alt);
+            return $neu;
+        }));
+    }
+
+    /** Gemerkte Sendungen der Patientenkarte: Prüfwert → Zeit, Meldung und Auftrag (keine Nummer, kein Text). */
+    private static function sendungen(): array {
+        $alt = json_decode((string)@file_get_contents(Anlage::$data . '/karte-sms.json'), true);
+        return is_array($alt) ? array_filter($alt, static fn($z): bool => is_array($z) && (int)($z['zeit'] ?? 0) > time() - self::SENDUNG_FRIST) : [];
+    }
+
+    private static function sendungenSchreiben(array $alle): void {
+        try { Anlage::atomar(Anlage::$data . '/karte-sms.json', (string)json_encode($alle, JSON_UNESCAPED_UNICODE), 0600); } catch (\Throwable $x) { error_log('telefon karte-sms: ' . get_class($x)); }
+    }
+
+    /** „Rückgängig“ in der Patientenkarte: nur die eigene SMS (Sms::liste ist je Person), nur solange sie noch nicht hinausgegangen ist. */
+    public static function smsZurueck(\PraxisherzModul $k, array $ein): string {
+        if (!$k->recht('vorgaenge') || !$k->recht('patienten')) throw new \InvalidArgumentException('Dafür fehlt das Recht „Anliegen“ oder „Patienten suchen“ im Telefon.');
+        $job = is_string($ein['kennung'] ?? null) ? $ein['kennung'] : '';
+        Anlage::gesperrt('kartesms', static function () use ($k, $job, &$schon): void {
+            Sms::zuruecknehmen($k, $job, null, $schon);
+            self::sendungenSchreiben(array_filter(self::sendungen(), static fn($z): bool => ($z['job'] ?? '') !== $job));   // dieselbe SMS lässt sich danach wieder schicken
         });
+        return Sms::zurueckMeldung('sms', (bool)$schon);
     }
 }

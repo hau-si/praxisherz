@@ -62,7 +62,7 @@ final class TexteSeite {
             foreach ($fest as $k => $f) $o .= $this->zeile($k, $f['titel'], [$f['weg']], $f['ort'], $festId === $k, $weg, $this->t->fest($k)['text']);
             $o .= '</ol>';
         }
-        $o .= '</section><div class="tx-rechts">' . '<a class="tx-zurueck" href="' . V::h(self::adresse($weg)) . '">' . V::icon('zurueck') . 'Zur Liste</a>' . ($festId !== '' ? $this->festKarte($festId, $weg, $eingabe) : ($neu || $wahl ? $this->karte($wahl, $weg, $eingabe) : '')) . $this->signatur($weg, $id, $eingabe) . '</div></div>';
+        $o .= '</section><div class="tx-rechts">' . '<a class="tx-zurueck" href="' . V::h(self::adresse($weg)) . '">' . V::icon('zurueck') . 'Zur Liste</a>' . ($festId !== '' ? $this->festKarte($festId, $weg, $eingabe) : ($neu || $wahl ? $this->karte($wahl, $weg, $eingabe) : '')) . $this->signatur($weg, $id, $eingabe) . $this->rueck($weg, $id) . '</div></div>';
         return $o;
     }
 
@@ -129,6 +129,15 @@ final class TexteSeite {
             . $this->form('fest', $weg, $id, ($f['weg'] === 'mail' ? '<label>Betreff<input name="betreff" maxlength="150" required value="' . V::h($t['betreff']) . '"></label>' : '')
                 . $this->textfeld('text', 'Text', $t['text'], $f['weg'] === 'sms' ? 5 : 11, Texte::ZEICHEN[$f['weg']], $f['laengen'] ?? []) . '<div class="vg-chips" role="group" aria-label="Platzhalter einfügen">' . $ph . '</div><div class="tx-leiste"><button class="primary tx-speichern">Speichern</button></div>', ' class="tx-form"', ($eingabe['aktion'] ?? '') === 'fest')
             . ($t['eigen'] ? $this->form('fest-vorgabe', $weg, $id, '<button class="secondary" data-frage="Vorgabe wiederherstellen?">Vorgabe wiederherstellen</button>') : '') . '</section>';
+    }
+
+    /** Wie lange „Rückgängig“ nach dem Verschicken an Patienten dasteht (Telefon, Fragebogen, Dokumente, Kasse, Patientenkarte). */
+    private function rueck(string $weg, string $id): string {
+        $o = '';
+        foreach (Texte::RUECK as $s => $l) $o .= '<option value="' . $s . '"' . ($this->t->laden()['rueck'] === $s ? ' selected' : '') . '>' . $l . '</option>';
+        return '<section class="card" id="rueckgaengig"><h2>' . V::icon('zurueck') . ' Rückgängig nach dem Verschicken</h2>' . $this->form('rueck', $weg, $id,
+            '<label>So lange lässt sich eine Nachricht an Patienten zurücknehmen<select name="rueck">' . $o . '</select></label>'
+            . '<p class="muted">Gilt überall für SMS und E-Mails an Patienten und für Rechnungen aus der Kasse. So lange geht die Nachricht noch nicht hinaus.</p><button class="primary">Speichern</button>', ' class="tx-form"') . '</section>';
     }
 
     private function signatur(string $weg, string $id, ?array $eingabe): string {

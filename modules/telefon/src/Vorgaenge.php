@@ -59,16 +59,29 @@ final class Vorgaenge {
     /**
      * Dem E-Mail-Archiv in Dokumente den Stand eines E-Mail-Anliegens melden (mail-stand/<kennung>-<zufall>.json): antwort (mit Text und Name),
      * erledigt, offen, papierkorb. Dort steht die Antwort danach im Verlauf der archivierten E-Mail. Spam wird nicht archiviert und nicht gemeldet.
+     * $ab (Unixzeit): vorher übernimmt Dokumente die Meldung nicht – so lange lässt sich die Antwort zurücknehmen. Liegt schon eine wartende
+     * Meldung zu dieser E-Mail da, wartet die neue mit; die 8 Hex sind die Zeit, mindestens eins mehr als bei der letzten
+     * noch liegenden Meldung: So kommen sie in ihrer Reihenfolge an, und keine ersetzt eine andere.
+     * Liefert den Dateinamen ('' = nichts gemeldet).
      */
-    public static function mailMelden(string $id, string $stand, string $name = '', string $text = ''): void {
-        if (self::$mailStill || !preg_match('/^[0-9]{8}_[0-9]{6}_mails?-[0-9a-f]{12}$/D', $id) || !@is_dir(self::$austauschDokumente)) return;
-        $o = self::$austauschDokumente . '/mail-stand';
-        if (!@is_dir($o)) { @mkdir($o, 0770); @chmod($o, 0770); }
-        $datei = $id . '-' . bin2hex(random_bytes(4));
-        $inhalt = (string)json_encode(['kennung' => $id, 'stand' => $stand, 'zeit' => time(), 'name' => mb_substr($name, 0, 80)] + ($text !== '' ? ['text' => mb_substr($text, 0, 4000)] : []), JSON_UNESCAPED_UNICODE);
-        if (@file_put_contents("$o/.$datei", $inhalt) === false) return;
-        @chmod("$o/.$datei", 0660);
-        @rename("$o/.$datei", "$o/$datei.json");
+    public static function mailMelden(string $id, string $stand, string $name = '', string $text = '', int $ab = 0): string {
+        if (self::$mailStill || !preg_match('/^[0-9]{8}_[0-9]{6}_mails?-[0-9a-f]{12}$/D', $id) || !@is_dir(self::$austauschDokumente)) return '';
+        return self::gesperrt(static function () use ($id, $stand, $name, $text, $ab): string {
+            $o = self::$austauschDokumente . '/mail-stand';
+            if (!@is_dir($o)) { @mkdir($o, 0770); @chmod($o, 0770); }
+            $nr = time();
+            foreach (@glob("$o/$id-*.json") ?: [] as $f) {
+                if (preg_match('/-([0-9a-f]{8})\.json$/D', $f, $m)) $nr = max($nr, hexdec($m[1]) + 1);
+                $d = json_decode((string)@file_get_contents($f), true);
+                if (is_int($d['ab'] ?? null)) $ab = max($ab, $d['ab']);
+            }
+            if ($nr > 0xffffffff) for ($nr = 0xffffffff; is_file("$o/$id-" . sprintf('%08x', $nr) . '.json');) $nr--;
+            $datei = $id . '-' . sprintf('%08x', $nr);
+            $inhalt = (string)json_encode(['kennung' => $id, 'stand' => $stand, 'zeit' => time(), 'name' => mb_substr($name, 0, 80)] + ($text !== '' ? ['text' => mb_substr($text, 0, 4000)] : []) + ($ab > time() ? ['ab' => $ab] : []), JSON_UNESCAPED_UNICODE);
+            if (@file_put_contents("$o/.$datei", $inhalt) === false) return '';
+            @chmod("$o/.$datei", 0660);
+            return @rename("$o/.$datei", "$o/$datei.json") ? "$datei.json" : '';
+        });
     }
 
     /**
@@ -107,6 +120,12 @@ final class Vorgaenge {
         $datei = self::$austauschDokumente . '/anliegen-personen.json';
         if (@file_get_contents($datei) === $neu) return;
         try { self::schreiben($datei, $neu, 0660); } catch (\Throwable) { /* nächster Aufruf */ }
+    }
+
+    /** Noch nicht abgeholte Rückmeldung an den Spamfilter (null = keine); zuruecknehmen() stellt sie wieder her. */
+    private static function spamWertung(string $id): ?bool {
+        $d = json_decode((string)@file_get_contents(self::$austauschDokumente . '/spam-lernen/' . $id . '.json'), true);
+        return is_bool($d['spam'] ?? null) ? $d['spam'] : null;
     }
 
     public static function spamMelden(string $id, bool $spam): void {
@@ -228,7 +247,9 @@ final class Vorgaenge {
             'spam' => is_bool($d['spam'] ?? null) ? $d['spam'] : null, 'mail' => is_array($d['mail'] ?? null) ? $d['mail'] : null,
             // Anrufe ohne Gespräch (Anrufer): k = Kennung → Zeit, gespraech = Zeit des nächsten Gesprächs; selbst = von selbst erledigt oder zusammengelegt
             'anrufe' => is_array($d['anrufe']['k'] ?? null) ? ['k' => array_filter($d['anrufe']['k'], 'is_int'), 'leer' => ($d['anrufe']['leer'] ?? false) === true, 'gespraech' => (int)($d['anrufe']['gespraech'] ?? 0)] : null,
-            'selbst' => is_array($d['selbst'] ?? null) && is_string($d['selbst']['art'] ?? null) ? $d['selbst'] : null];
+            'selbst' => is_array($d['selbst'] ?? null) && is_string($d['selbst']['art'] ?? null) ? $d['selbst'] : null,
+            // zuletzt verschickte SMS oder E-Mail, solange sie sich zurücknehmen lässt (zuruecknehmen): job, art, von, zeit, ab … und vor = Stand vor dem Erledigen
+            'rueck' => is_array($d['rueck'] ?? null) && is_string($d['rueck']['job'] ?? null) ? $d['rueck'] : null];
     }
 
     /** Reiter eines offenen Anliegens: der Bearbeitungsstand; eine liegen gebliebene Antwort des Arztes steht für alle unter „Neu“ (Rueckfragen). */
@@ -295,14 +316,111 @@ final class Vorgaenge {
         return Verzeichnis::nachPatientennummer($nummer);
     }
 
-    /** „Erledigt“ mit Person und Zeit vermerken (für den Akteneintrag; Klartext ohne Patientendaten). */
-    public static function erledigen(\PraxisherzModul $k, string $id): void {
-        self::verschieben($id, 'erledigt');
-        self::gesperrt(static function () use ($k, $id): void {
+    /**
+     * „Erledigt“ mit Person und Zeit vermerken (für den Akteneintrag; Klartext ohne Patientendaten). $job: gehört zu einer eben verschickten SMS
+     * oder E-Mail (smsSenden, mailSenden) – dann merkt sich der Stand, wie es vorher war, und zuruecknehmen() öffnet das Anliegen wieder.
+     */
+    public static function erledigen(\PraxisherzModul $k, string $id, string $job = ''): void {
+        self::gesperrt(static function () use ($k, $id, $job): void {
+            $vorOrt = self::ortOderFehler($id);
+            $s = self::stand($id, $vorOrt);
+            $r = $job !== '' && ($s['rueck']['job'] ?? '') === $job ? $s['rueck'] : null;
+            if ($r !== null) $r['vor'] = ['ort' => $vorOrt, 'wv' => $s['wv'], 'erledigt' => $s['erledigt'], 'datei' => (int)@filemtime(self::pfad($id, $vorOrt)), 'spam' => self::spamWertung($id), 'zeit' => time()];
+            $meldung = self::verschieben($id, 'erledigt', (int)($r['ab'] ?? 0));
+            if ($r !== null && $meldung !== '') $r['meldungen'][] = $meldung;
             $ort = self::ortOderFehler($id);
-            self::standSchreiben($id, $ort, ['erledigt' => ['von' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'zeit' => time()]] + self::stand($id, $ort));
+            self::standSchreiben($id, $ort, ['erledigt' => ['von' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'zeit' => $r['vor']['zeit'] ?? time()]] + ($r !== null ? ['rueck' => $r] : []) + self::stand($id, $ort));
         });
         self::tat($k, $id, 'hat das Anliegen erledigt');
+    }
+
+    /** Eben verschickte SMS oder E-Mail am Stand merken, solange sie sich zurücknehmen lässt ($warten Sekunden; 0 = nichts merken). */
+    private static function rueckMerken(\PraxisherzModul $k, string $id, string $job, string $art, int $zeit, int $warten, array $mehr = []): void {
+        if ($warten <= 0) return;
+        self::gesperrt(static function () use ($k, $id, $job, $art, $zeit, $warten, $mehr): void {
+            $ort = self::ortOderFehler($id);
+            self::standSchreiben($id, $ort, ['rueck' => ['job' => $job, 'art' => $art, 'von' => $k->benutzer(), 'zeit' => $zeit, 'ab' => $zeit + $warten] + $mehr] + self::stand($id, $ort));
+        });
+    }
+
+    /**
+     * „Rückgängig“ nach dem Verschicken (Wunsch des Nutzers 22.12.2026): die Nachricht aus dem Ausgang nehmen und das Anliegen herstellen, wie es
+     * vorher war – nur für die Person, die sie geschickt hat, und nur, solange die Basis sie noch nicht verschickt. Wurde das Anliegen damit
+     * erledigt, ist es wieder offen (Bereich, Bearbeitung und Wiedervorlage wie zuvor). In „Bearbeitung“ steht, dass sie zurückgenommen wurde.
+     * @return array{art: string, geoeffnet: bool, akte: bool, schon: bool} akte = der Eintrag in der T2med-Akte steht schon und bleibt; schon = war bereits
+     *   zurückgenommen (Seite neu geladen, zweiter Klick), nichts geändert
+     */
+    public static function zuruecknehmen(\PraxisherzModul $k, string $id, string $job): array {
+        $aus = self::gesperrt(static function () use ($k, $id, $job): array {
+            $ort = self::ortOderFehler($id);
+            $s = self::stand($id, $ort);
+            $r = $s['rueck'];
+            $alt = Sms::schonZurueck($k, $job, $id);
+            if ($alt !== null) return $alt + ['geoeffnet' => false, 'schon' => true];
+            if ($r === null || $r['job'] !== $job || ($r['von'] ?? '') !== $k->benutzer() || !method_exists($k, 'nachrichtZurueck') || !$k->nachrichtZurueck($job)) {
+                throw new \InvalidArgumentException('Zu spät: Die ' . (($r['job'] ?? '') === $job ? ($r['art'] === 'mail' ? 'E-Mail' : 'SMS') : 'Nachricht') . ' ist schon unterwegs.');
+            }
+            // Ab hier geht nichts mehr hinaus: alles, was vom Versand gemerkt wurde, zurücknehmen
+            $mail = $r['art'] === 'mail';
+            $zeit = (int)$r['zeit'];
+            $akte = (int)($s['akte']['zeit'] ?? 0) >= $zeit;
+            Sms::zurueckMerken($k, $job, $id, $mail ? 'mail' : 'sms', $akte);
+            $vor = is_array($r['vor'] ?? null) ? $r['vor'] : null;
+            if ($mail) {
+                $m = (array)($s['mail'] ?? []);
+                $antworten = (array)($m['antworten'] ?? []);
+                for ($i = count($antworten) - 1; $i >= 0; $i--) if (($antworten[$i]['job'] ?? '') === $job) array_splice($antworten, $i, 1);
+                $m['antworten'] = $antworten;
+                if (!$antworten) unset($m['antworten']);
+                $s['mail'] = $m ?: null;
+                $marken = self::marken();
+                unset($marken[(string)($r['marke'] ?? '')]);
+                self::schreiben(self::markenDatei(), (string)json_encode($marken ?: new \stdClass()), 0600);
+                $abgeholt = false;
+                foreach ((array)($r['meldungen'] ?? []) as $f) if (is_string($f) && preg_match('/^[0-9A-Za-z_-]+\.json$/D', $f) && !@unlink(self::$austauschDokumente . '/mail-stand/' . $f)) $abgeholt = true;
+            } else {
+                $liste = self::smsListe();
+                $liste[$id] = array_values(array_filter((array)($liste[$id] ?? []), static fn($x) => ($x['job'] ?? '') !== $job));
+                if (!$liste[$id]) unset($liste[$id]);
+                self::schreiben(self::ordner() . '/sms.json', (string)json_encode($liste), 0600);
+            }
+            $verlauf = self::kommentare($k, $id, $ort);
+            $weg = static function (string $art, string $text) use (&$verlauf, $k, $zeit): void {
+                for ($i = count($verlauf) - 1; $i >= 0; $i--) {
+                    $x = $verlauf[$i];
+                    if (($x['art'] ?? '') !== $art || ($x['von'] ?? '') !== $k->benutzer() || (int)($x['zeit'] ?? 0) < $zeit || !str_starts_with((string)($x['text'] ?? ''), $text)) continue;
+                    array_splice($verlauf, $i, 1);
+                    return;
+                }
+            };
+            $mail ? $weg('mail', '') : $weg('tat', 'hat eine SMS geschickt: ');
+            $s['rueck'] = null;
+            // Nur wieder öffnen, was durch dieses Senden erledigt wurde und seitdem niemand bewegt hat
+            $auf = $vor !== null && $ort === 'erledigt' && ($s['erledigt']['von'] ?? '') === $k->benutzer() && (int)($s['erledigt']['zeit'] ?? 0) === (int)$vor['zeit'];
+            if ($auf) {
+                $weg('tat', 'hat das Anliegen erledigt');
+                $s['wv'] = $vor['wv'];
+                $s['erledigt'] = $vor['erledigt'];
+            }
+            self::kommentareSchreiben($k, $id, $ort, $verlauf);
+            self::standSchreiben($id, $ort, $s);
+            if ($auf && $vor['ort'] !== 'erledigt') {
+                self::$mailStill = true;
+                try { self::verschieben($id, (string)$vor['ort']); } finally { self::$mailStill = false; }
+                if ((int)$vor['datei'] > 0) @touch(self::pfad($id, (string)$vor['ort']), (int)$vor['datei']);
+                if ($vor['wv'] !== null) Wiedervorlage::melden();
+                if ($mail && $abgeholt) self::mailMelden($id, 'offen', $k->name() ?: $k->benutzer());   // ältere Fassung von Dokumente ohne „ab“
+            }
+            // Rückmeldung an den Spamfilter wie vor dem Senden (die E-Mail) bzw. vor dem Erledigen (die SMS)
+            if (self::herkunft($id) === 'email' && ($mail || $auf)) {
+                $wertung = $mail ? ($r['spam_vor'] ?? null) : ($vor['spam'] ?? null);
+                if (is_bool($wertung)) self::spamMelden($id, $wertung);
+                else @unlink(self::$austauschDokumente . '/spam-lernen/' . $id . '.json');
+            }
+            return ['art' => $mail ? 'mail' : 'sms', 'geoeffnet' => $auf && $vor['ort'] === 'offen', 'akte' => $akte, 'schon' => false];
+        });
+        if (!$aus['schon']) self::tat($k, $id, $aus['art'] === 'mail' ? 'hat die E-Mail zurückgenommen, nicht verschickt' : 'hat die SMS zurückgenommen, nicht verschickt');
+        return $aus;
     }
 
     /**
@@ -576,8 +694,8 @@ final class Vorgaenge {
 
     public static function anzahlOffen(): int { self::einsammeln(); return count(glob(self::ordner() . '/*.json.enc') ?: []); }
 
-    /** Vorgang samt Stand und Kommentaren an einen anderen Ort legen (offen, erledigt, papierkorb). */
-    public static function verschieben(string $id, string|bool $nach = 'erledigt'): void {
+    /** Vorgang samt Stand und Kommentaren an einen anderen Ort legen (offen, erledigt, papierkorb). $ab und Ergebnis wie bei mailMelden. */
+    public static function verschieben(string $id, string|bool $nach = 'erledigt', int $ab = 0): string {
         if (is_bool($nach)) $nach = $nach ? 'offen' : 'erledigt';   // alte Aufrufe: verschieben($id, true) = wieder öffnen
         if (!isset(self::ORTE[$nach])) throw new \InvalidArgumentException('Unbekanntes Ziel.');
         self::gesperrt(static function () use ($id, $nach): void {
@@ -603,7 +721,7 @@ final class Vorgaenge {
                 Wiedervorlage::melden();
             }
         });
-        if (self::herkunft($id) === 'email') self::mailMelden($id, $nach);   // E-Mail-Archiv in Dokumente: erledigt, wieder offen oder gelöscht
+        return self::herkunft($id) === 'email' ? self::mailMelden($id, $nach, ab: $ab) : '';   // E-Mail-Archiv in Dokumente: erledigt, wieder offen oder gelöscht
     }
 
     // ---- Tonaufnahmen (Spool von Kienzlefon, 14 Tage; lib/anlage.py pflege) --------------------------------------------
@@ -858,16 +976,17 @@ final class Vorgaenge {
 
     /**
      * Handlung einer Person für den Abschnitt „Bearbeitung“ („hat übernommen“, „hat eine SMS geschickt: …“): verschlüsselt neben den
-     * Kommentaren, Art „tat“. Wirft nie – die Handlung selbst ist schon geschehen. Dieselbe Tat derselben Person binnen 10 Minuten zählt einmal.
+     * Kommentaren, Art „tat“. Wirft nie – die Handlung selbst ist schon geschehen. Dieselbe Tat derselben Person binnen 10 Minuten zählt einmal
+     * ($einmal = false: jede steht für sich, weil sie sich einzeln zurücknehmen lässt).
      */
-    public static function tat(\PraxisherzModul $k, string $id, string $text): void {
+    public static function tat(\PraxisherzModul $k, string $id, string $text, bool $einmal = true): void {
         if ($k->benutzer() === '') return;   // Dienste im Hintergrund sind keine Person
         try {
-            self::gesperrt(static function () use ($k, $id, $text): void {
+            self::gesperrt(static function () use ($k, $id, $text, $einmal): void {
                 $ort = self::ortOderFehler($id);
                 $liste = self::kommentare($k, $id, $ort);
                 $letzte = $liste ? $liste[count($liste) - 1] : null;
-                if (($letzte['art'] ?? '') === 'tat' && $letzte['von'] === $k->benutzer() && $letzte['text'] === $text && time() - (int)$letzte['zeit'] < 600) array_pop($liste);
+                if ($einmal && ($letzte['art'] ?? '') === 'tat' && $letzte['von'] === $k->benutzer() && $letzte['text'] === $text && time() - (int)$letzte['zeit'] < 600) array_pop($liste);
                 $taten = array_keys(array_filter($liste, fn($x) => ($x['art'] ?? '') === 'tat'));
                 if (count($taten) >= self::TATEN_MAX) unset($liste[$taten[0]]);
                 $liste[] = ['von' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'zeit' => time(), 'text' => mb_substr(trim($text), 0, 1000), 'art' => 'tat'];
@@ -1214,18 +1333,22 @@ final class Vorgaenge {
         return is_array($d) ? $d : [];
     }
 
-    public static function smsSenden(\PraxisherzModul $k, string $id, string $an, string $text): void {
+    /** $warten: so viele Sekunden lässt sich die SMS noch zurücknehmen (zuruecknehmen). Liefert die Kennung des Auftrags. */
+    public static function smsSenden(\PraxisherzModul $k, string $id, string $an, string $text, int $warten = 0): string {
         self::ortOderFehler($id);
         $an = Sms::handy($an);
         if ($an === '') throw new \InvalidArgumentException('Bitte eine gültige Handynummer eingeben, z. B. 0170 1234567. An Festnetznummern geht keine SMS.');
-        $job = $k->smsSenden($an, trim($text));
+        $zeit = time();
+        $job = $k->smsSenden($an, trim($text), $warten);
         self::gesperrt(static function () use ($id, $job): void {
             $liste = self::smsListe();
             $liste[$id][] = ['job' => $job, 'zeit' => time()];
             $liste = array_filter($liste, fn($x, $vid) => self::ort((string)$vid) !== null, ARRAY_FILTER_USE_BOTH);
             self::schreiben(self::ordner() . '/sms.json', (string)json_encode($liste), 0600);
         });
-        self::tat($k, $id, 'hat eine SMS geschickt: ' . trim($text));
+        self::tat($k, $id, 'hat eine SMS geschickt: ' . trim($text), $warten <= 0);
+        self::rueckMerken($k, $id, $job, 'sms', $zeit, $warten);
+        return $job;
     }
 
     // ---- E-Mail-Anliegen (Auftrag des Nutzers 19./20.12.2026): Antwort per E-Mail, Anhänge in den Posteingang von Dokumente --------------
@@ -1288,8 +1411,9 @@ final class Vorgaenge {
     /**
      * Antwort auf ein E-Mail-Anliegen: geht als E-Mail an die gewählte Adresse aus mailEmpfaenger (Vorgabe: Absender), mit der Signatur darunter.
      * Der Text steht danach verschlüsselt im Verlauf; im Stand nur Zeit und Name. Nie an eine Adresse außerhalb dieser Auswahl.
+     * $warten: so viele Sekunden lässt sich die E-Mail noch zurücknehmen (zuruecknehmen). Liefert die Kennung des Auftrags.
      */
-    public static function mailSenden(\PraxisherzModul $k, string $id, string $text, string $praxis = '', ?string $von = null, ?string $an = null): void {
+    public static function mailSenden(\PraxisherzModul $k, string $id, string $text, string $praxis = '', ?string $von = null, ?string $an = null, int $warten = 0): string {
         $v = self::eins($k, $id) ?? throw new \InvalidArgumentException('Unbekannter Vorgang.');
         $d = (array)$v['daten'];
         $moeglich = self::mailEmpfaenger($v, $an !== null && $an !== '' ? self::mailPatient($k, $v) : null);
@@ -1310,18 +1434,22 @@ final class Vorgaenge {
         // unzustellbar zurück oder antwortet der Patient darauf, findet sich darüber dieses Anliegen wieder (markeMerken).
         $marke = bin2hex(random_bytes(8));
         $kopf = ['marke' => $marke, 'antwort_auf' => is_string($d['antwort_id'] ?? null) ? trim($d['antwort_id']) : ''];
-        $k->mailSenden($an, $betreff, $text . "\n\n" . Antworttexte::signatur(), null, $konto, $kopf);
+        $zeit = time();
+        $job = $k->mailSenden($an, $betreff, $text . "\n\n" . Antworttexte::signatur(), null, $konto, $kopf, $warten);
         self::markeMerken($marke, $id);
         self::kommentieren($k, $id, mb_substr(($wahl['grund'] === 'absender' ? 'E-Mail an den Absender' : 'E-Mail an ' . $an) . ":\n" . $text, 0, 2000), 'mail');
+        $spamVor = self::spamWertung($id);
         self::spamMelden($id, false);                // beantwortet = erwünscht
-        self::mailMelden($id, 'antwort', $k->name() ?: $k->benutzer(), $text);   // steht danach im E-Mail-Archiv von Dokumente
-        self::gesperrt(static function () use ($k, $id): void {
+        $meldung = self::mailMelden($id, 'antwort', $k->name() ?: $k->benutzer(), $text, $warten > 0 ? $zeit + $warten : 0);   // steht danach im E-Mail-Archiv von Dokumente
+        self::gesperrt(static function () use ($k, $id, $job, $warten): void {
             $ort = self::ortOderFehler($id);
             $s = self::stand($id, $ort);
             $m = $s['mail'] ?? [];
-            $m['antworten'] = array_slice([...(array)($m['antworten'] ?? []), ['zeit' => time(), 'name' => $k->name() ?: $k->benutzer()]], -10);
+            $m['antworten'] = array_slice([...(array)($m['antworten'] ?? []), ['zeit' => time(), 'name' => $k->name() ?: $k->benutzer()] + ($warten > 0 ? ['job' => $job] : [])], -10);
             self::standSchreiben($id, $ort, ['mail' => $m] + $s);
         });
+        self::rueckMerken($k, $id, $job, 'mail', $zeit, $warten, ['marke' => $marke, 'spam_vor' => $spamVor, 'meldungen' => $meldung !== '' ? [$meldung] : []]);
+        return $job;
     }
 
     public const MARKEN_TAGE = 90;
