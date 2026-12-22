@@ -331,9 +331,9 @@ final class UrlaubAnsicht {
         $m = Personal::mitarbeiter((int)$a['mitarbeiter']);
         $n = count($weg['dienste']);
         $montag = Zeiten::montag((string)$weg['dienste'][0]['datum']);
-        return '<div class="notice pe-wegmeldung" role="status"><p><strong>' . (($weg['antrag'] ?? false) ? 'Genehmigt.' : 'Eingetragen.') . '</strong> ' . ($n === 1 ? 'Ein Dienst' : $n . ' Dienste') . ' von ' . self::h((string)($m['name'] ?? ''))
+        return '<div class="notice pe-wegmeldung" role="status"' . ($route === '/dienstplan' ? ' data-dp-rueck' : '') . '><p><strong>' . (($weg['antrag'] ?? false) ? 'Genehmigt.' : 'Eingetragen.') . '</strong> ' . ($n === 1 ? 'Ein Dienst' : $n . ' Dienste') . ' von ' . self::h((string)($m['name'] ?? ''))
             . ($n === 1 ? ' ist' : ' sind') . ' damit weggefallen: ' . self::h(Dienst::kurzListe($weg['dienste'])) . '.</p><div class="pe-zeile">'
-            . (Ansicht::$r['dienstplan'] ? '<a class="button secondary mit-icon" href="' . self::h(Ansicht::u('/dienstplan', ['woche' => $montag])) . '">' . Ansicht::ico('kalender') . 'Lücken im Dienstplan füllen</a>' : '')
+            . (Ansicht::$r['dienstplan'] && $route !== '/dienstplan' ? '<a class="button secondary mit-icon" href="' . self::h(Ansicht::u('/dienstplan', ['woche' => $montag, 'ausfall' => $id]) . '#dp-tag') . '">' . Ansicht::ico('kalender') . 'Lücken im Dienstplan füllen</a>' : '')
             . Ansicht::form('urlaub-ruecknahme', ['id' => $id], 'inline', Ansicht::u($route, $route === '/dienstplan' ? ['woche' => $montag] : [])) . '<button class="button secondary mit-icon" type="submit" title="' . (($weg['antrag'] ?? false) ? 'Der Antrag ist wieder offen, die Dienste stehen wieder im Plan' : 'Der Eintrag wird gestrichen, die Dienste stehen wieder im Plan') . '">'
             . Ansicht::ico('rueckgaengig') . 'Rückgängig</button></form></div></div>';
     }

@@ -182,7 +182,7 @@ final class Dienst {
     }
 
     /** Gespeicherte Arbeitsplätze (Schicht, Vorwoche, Musterwoche) übernehmen; entfernte Plätze werden leer. */
-    private static function platzUebernahme(array $q): array {
+    public static function platzUebernahme(array $q): array {
         $da = self::plaetze();
         $ok = static fn(int $id): int => isset($da[$id]) ? $id : 0;
         return ['platz' => $ok((int)($q['platz'] ?? 0)), 'plaetze' => implode(',', array_map(fn($w) => $w[0] . ':' . $ok($w[1]), self::wechsel($q)))];
@@ -244,6 +244,15 @@ final class Dienst {
      * Schreibt nur bei geändertem Inhalt; ohne Austauschordner geschieht nichts.
      */
     public static function melden(): void {
+        // Mitten in einer gesperrten Änderung: erst nach dem Speichern, sonst stünde Ungültiges im Austausch
+        if (Speicher::nachher('dienstplan', self::melden(...))) return;
+        // Zwei Anfragen zugleich: der Reihe nach, damit die letzte auch den neuesten Stand schreibt
+        $sperre = @fopen(Speicher::$data . '/dienstplan.lock', 'c');
+        if ($sperre) flock($sperre, LOCK_EX);
+        try { self::austauschSchreiben(); } finally { if ($sperre) fclose($sperre); }
+    }
+
+    private static function austauschSchreiben(): void {
         Kalender::melden();   // veröffentlichte Dienste in der Wochenansicht des Praxiskalenders der Basis
         if (!@is_dir(self::$austausch)) return;
         $heute = Zeiten::heute();
@@ -313,6 +322,14 @@ final class Dienst {
         return (int)self::pdo()->lastInsertId();
     }
 
+    /** Schicht, die ein Dienst bei dieser Person behalten darf: Eine nur für eine andere Person angelegte Schicht geht nicht mit (0); die Uhrzeit bleibt. */
+    public static function schichtFuer(int $schicht, int $ma): int {
+        $st = self::pdo()->prepare('SELECT mitarbeiter FROM schichten WHERE id = ?');
+        $st->execute([$schicht]);
+        $fuer = $st->fetchColumn();
+        return $fuer !== false && in_array((int)$fuer, [0, $ma], true) ? $schicht : 0;
+    }
+
     /** Eingetragene Dienste behalten ihre Uhrzeit; die Schicht steht nur nicht mehr zur Auswahl. */
     public static function schichtLoeschen(int $id): void { self::pdo()->prepare('UPDATE schichten SET aktiv = 0 WHERE id = ?')->execute([$id]); }
 
@@ -359,7 +376,7 @@ final class Dienst {
     }
 
     /** Nach einer Änderung in einer veröffentlichten Woche ab heute: Hinweis für die betroffene Person. */
-    private static function geaendert(int $ma, string $datum): void {
+    public static function geaendert(int $ma, string $datum): void {
         $montag = Zeiten::montag($datum);
         if ($datum >= Zeiten::heute() && self::veroeffentlicht($montag)) self::neuMerken($ma, $montag, 'anders');
         self::melden();
@@ -399,7 +416,7 @@ final class Dienst {
     }
 
     /** Überschneidet sich die Zeit mit einem anderen Dienst der Person an diesem Tag? */
-    private static function belegt(int $ma, string $datum, int $von, int $bis, int $ausser = 0): bool {
+    public static function belegt(int $ma, string $datum, int $von, int $bis, int $ausser = 0): bool {
         foreach (self::amTag($ma, $datum) as $d) if ((int)$d['id'] !== $ausser && $von < (int)$d['bis'] && $bis > (int)$d['von']) return true;
         return false;
     }
@@ -408,6 +425,48 @@ final class Dienst {
     public static function abwesend(int $ma, string $datum): ?array {
         foreach (Urlaub::liste($ma, $datum, $datum, ['genehmigt']) as $a) if ($a['halb'] === '') return $a;
         return null;
+    }
+
+    /**
+     * Abschnitte eines Dienstes nach Arbeitsplatz, Pausen zählen mit (wer Pause hat, gehört weiter zu seinem Platz).
+     * @return list<array{von:int, bis:int, platz:int}>
+     */
+    public static function platzSpannen(array $d): array { return self::bloecke(['pausen' => '', 'pause' => 0] + $d); }
+
+    /**
+     * Arbeitsplatz eines Dienstes für einen Teil der Zeit ändern. @return array{platz:int, plaetze:string} neue Werte der Spalten
+     */
+    public static function platzErsetzen(array $d, int $ab, int $bis, int $platz): array {
+        $neu = [];
+        foreach (self::platzSpannen($d) as $s) {
+            foreach ([[$s['von'], min($s['bis'], $ab), $s['platz']], [max($s['von'], $ab), min($s['bis'], $bis), $platz], [max($s['von'], $bis), $s['bis'], $s['platz']]] as [$a, $b, $p]) {
+                if ($a >= $b) continue;
+                if ($neu && end($neu)[1] === $p) continue;
+                $neu[] = [$a, $p];
+            }
+        }
+        $we = array_slice($neu, 1);
+        if (count($we) > self::MAX_WECHSEL) throw new InvalidArgumentException('Der Arbeitsplatz wechselt in diesem Dienst schon zu oft.');
+        return ['platz' => $neu[0][1] ?? 0, 'plaetze' => implode(',', array_map(static fn($w) => $w[0] . ':' . $w[1], $we))];
+    }
+
+    /** Schicht wählen: Uhrzeit und Pausen kommen von dort, der Arbeitsplatz auch, wenn die Schicht einen hat; sonst bleibt der bisherige. Die Notiz bleibt. */
+    public static function schichtWaehlen(int $id, array $m, string $datum, int $schicht): int {
+        $s = self::schicht($schicht);
+        if (!$s) throw new InvalidArgumentException('Diese Schicht gibt es nicht mehr.');
+        $alt = $id > 0 ? self::dienst($id) : null;
+        $hat = (int)$s['platz'] > 0 || (string)$s['plaetze'] !== '';
+        $platz = $alt && !$hat && isset(self::plaetze()[(int)$alt['platz']]) ? (string)$alt['platz'] : '';
+        return self::speichern($id, $m, ['datum' => $datum, 'schicht' => (string)$schicht, 'platz' => $platz, 'notiz' => $alt ? (string)$alt['notiz'] : '']);
+    }
+
+    /** Ein Arbeitsplatz für den ganzen Dienst (Wechsel entfallen); 0 = ohne. */
+    public static function platzWaehlen(int $id, mixed $platz): array {
+        $d = self::dienst($id);
+        if (!$d) throw new InvalidArgumentException('Diesen Dienst gibt es nicht mehr.');
+        self::pdo()->prepare('UPDATE dienste SET platz = ?, plaetze = \'\' WHERE id = ?')->execute([self::platz($platz), $id]);
+        self::geaendert((int)$d['mitarbeiter'], (string)$d['datum']);
+        return $d;
     }
 
     /** Dienst eintragen oder ändern (Praxisleitung). */
@@ -451,13 +510,22 @@ final class Dienst {
 
     /** Nach einer genehmigten ganztägigen Abwesenheit: künftige Dienste in dieser Zeit fallen weg (die Praxisleitung sieht die Lücke im Plan). */
     public static function abwesenheit(int $ma, string $von, string $bis, int $eintrag = 0, bool $antrag = false): int {
+        return Speicher::gesperrt(static fn(): int => self::freigeben($ma, $von, $bis, $eintrag, $antrag));
+    }
+
+    private static function freigeben(int $ma, string $von, string $bis, int $eintrag, bool $antrag): int {
         $weg = self::betroffen($ma, $von, $bis);
-        // Tauschangebote hängen am Dienst und gehen mit ihm verloren: mitmerken
-        foreach ($weg as $i => $z) if ($t = self::tauschZu((int)$z['id'])) $weg[$i]['tausch'] = $t;
-        foreach ($weg as $z) self::loeschen((int)$z['id']);
+        foreach ($weg as $i => $z) {
+            // „soll“: wie viele Personen mit diesem Dienst an seinem Arbeitsplatz waren – daran erkennt Luecken, ob die Lücke wieder besetzt ist
+            $weg[$i]['soll'] = Luecken::sollMerken($z);
+            // Ein Tauschangebot hängt am Dienst und geht mit ihm verloren: mitmerken
+            if ($t = self::tauschZu((int)$z['id'])) $weg[$i]['tausch'] = $t;
+            self::loeschen((int)$z['id']);
+        }
         if ($weg && $eintrag > 0) {
-            // Zum Zurückholen gemerkt , solange einer der Dienste noch bevorsteht (Praxisurlaub wird oft Monate vorher eingetragen und wieder geändert)
-            $m = array_filter(self::gemerkt(), static fn($x) => max(['', ...array_column($x['dienste'], 'datum')]) >= Zeiten::heute());
+            // Zum Zurückholen und für die Lücken gemerkt, solange einer der Dienste noch bevorsteht (Praxisurlaub wird oft Monate vorher eingetragen und wieder geändert)
+            $heute = Zeiten::heute();
+            $m = array_filter(self::gemerkt(), static fn($x) => max(['', ...array_column($x['dienste'], 'datum')]) >= $heute);
             $m[$eintrag] = ['zeit' => time(), 'antrag' => $antrag, 'dienste' => $weg];
             Speicher::einstellen('dienste_weg', (string)json_encode(array_slice($m, -400, null, true), JSON_UNESCAPED_UNICODE));
         }
@@ -491,7 +559,7 @@ final class Dienst {
     }
 
     /** @return array<int,array{zeit:int, antrag:bool, dienste:list<array>}> Abwesenheit → die mit ihr weggefallenen Dienste */
-    private static function gemerkt(): array {
+    public static function gemerkt(): array {
         $d = json_decode(Speicher::einstellung('dienste_weg', '[]'), true);
         return is_array($d) ? array_filter($d, static fn($x) => is_array($x) && is_array($x['dienste'] ?? null)) : [];
     }
@@ -501,6 +569,7 @@ final class Dienst {
         $m = self::gemerkt();
         $neu = array_filter($m, static fn($x) => (int)($x['dienste'][0]['mitarbeiter'] ?? 0) !== $ma);
         if (count($neu) !== count($m)) Speicher::einstellen('dienste_weg', (string)json_encode($neu, JSON_UNESCAPED_UNICODE));
+        Umplanen::personVergessen($ma);
     }
 
     public static function weggefallen(int $eintrag): ?array { return self::gemerkt()[$eintrag] ?? null; }
@@ -509,7 +578,9 @@ final class Dienst {
      * Die Abwesenheit gilt nicht mehr (gestrichen oder Entscheidung zurückgenommen): die weggefallenen künftigen Dienste wieder eintragen.
      * Ausgelassen wird, wo inzwischen ein anderer Dienst oder eine andere Abwesenheit steht. @return int wieder eingetragene Dienste
      */
-    public static function zurueckholen(int $eintrag): int {
+    public static function zurueckholen(int $eintrag): int { return Speicher::gesperrt(static fn(): int => self::wiederEintragen($eintrag)); }
+
+    private static function wiederEintragen(int $eintrag): int {
         $m = self::gemerkt();
         $n = 0;
         foreach ($m[$eintrag]['dienste'] ?? [] as $d) {
@@ -550,7 +621,8 @@ final class Dienst {
     // ---- Stunden der Woche ---------------------------------------------------------------------------------------------------
 
     /**
-     * Geplante Stunden gegen das feste Wochensoll aus dem Vertrag. Feiertage und ganztägige Abwesenheiten (außer Ausgleich) zählen mit dem Soll des Tages als erfüllt.
+     * Geplante Stunden gegen das feste Wochensoll aus dem Vertrag. Feiertage und ganztägige Abwesenheiten (außer Ausgleich) zählen mit dem Soll des Tages als erfüllt,
+     * am 24.12. und 31.12. der Teil, den der Vertragsstand frei gibt.
      * @param array<string,list<array>> $dienste Tag → Dienste dieser Person
      * @return array{plan:int, frei:int, soll:int}
      */
@@ -562,8 +634,9 @@ final class Dienst {
             $roh = Urlaub::tagSoll($m, $d);
             $out['soll'] += $roh;
             $a = $belegung[(int)$m['id']][$d] ?? null;
-            if (Urlaub::feiertag($d)) $out['frei'] += $roh;
-            elseif ($a && $a['status'] === 'genehmigt' && $a['art'] !== 'ausgleich') $out['frei'] += $a['halb'] !== '' ? intdiv($roh, 2) : $roh;
+            $soll = Urlaub::soll($m, $d);   // 0 am Feiertag, die Hälfte an einem halben Tag
+            $out['frei'] += $roh - $soll;
+            if ($a && $a['status'] === 'genehmigt' && $a['art'] !== 'ausgleich') $out['frei'] += $a['halb'] !== '' ? intdiv($soll, 2) : $soll;
         }
         return $out;
     }
@@ -577,15 +650,25 @@ final class Dienst {
     /**
      * Prüft die geplanten Dienste einer Woche: Ruhezeit zum Vortag (auch zum Sonntag davor und zum Montag danach), Arbeitszeit je Tag und in der Woche.
      * @param list<array> $team Personalakten (id, geburt)
-     * @param array<int,int> $wechsel Dienst → Mitarbeiter: so rechnen, als gehörte der Dienst schon dieser Person (Tausch vor der Bestätigung)
-     * @return array<int,list<array{tag:string, art:string, kurz:string, text:string}>> Mitarbeiter → Hinweise; tag '' = ganze Woche
+     * @param array<int,int|array|null> $wechsel So rechnen, als wäre es schon geändert: Dienst → Mitarbeiter (Tausch vor der Bestätigung) oder → geänderte Felder
+     *        (mitarbeiter, datum, von, bis, pause …); null = der Dienst fällt weg; negative Kennung = ein neuer Dienst mit allen Feldern
+     * @return array<int,list<array{tag:string, art:string, kurz:string, text:string, nr:string, wert:int}>> Mitarbeiter → Hinweise; tag '' = ganze Woche; nr = welche Prüfung,
+     *         wert = je größer, desto schlimmer (Minuten; Ruhezeit negativ)
      */
     public static function pruefung(string $montag, array $team, array $wechsel = []): array {
         $sonntag = Zeiten::plus($montag, 6);
         $st = self::pdo()->prepare('SELECT * FROM dienste WHERE datum >= ? AND datum <= ? ORDER BY datum, von, id');
         $st->execute([Zeiten::plus($montag, -1), Zeiten::plus($montag, 7)]);
         $alle = [];
-        foreach ($st->fetchAll() as $d) $alle[$wechsel[(int)$d['id']] ?? (int)$d['mitarbeiter']][(string)$d['datum']][] = $d;
+        foreach ($st->fetchAll() as $d) {
+            if (array_key_exists((int)$d['id'], $wechsel)) {
+                $w = $wechsel[(int)$d['id']];
+                if ($w === null) continue;
+                $d = (is_array($w) ? $w : ['mitarbeiter' => $w]) + $d;
+            }
+            $alle[(int)$d['mitarbeiter']][(string)$d['datum']][] = $d;
+        }
+        foreach ($wechsel as $nr => $w) if ($nr < 0 && is_array($w)) $alle[(int)$w['mitarbeiter']][(string)$w['datum']][] = $w;
         $out = [];
         foreach ($team as $m) {
             $id = (int)$m['id'];
@@ -600,16 +683,16 @@ final class Dienst {
                 if ($vortag = $alle[$id][Zeiten::plus($d, -1)] ?? []) {
                     $ruhe = 1440 - max(array_map(fn($x) => (int)$x['bis'], $vortag)) + min(array_map(fn($x) => (int)$x['von'], $liste));
                     if ($ruhe < $g['ruhe']) $out[$id][] = $i < 7
-                        ? ['tag' => $d, 'art' => 'ruhe', 'kurz' => 'Ruhezeit ' . Zeiten::hm($ruhe), 'text' => 'Ruhezeit nach dem Dienst am Vortag nur ' . Zeiten::hm($ruhe) . ' Std. (mindestens ' . $std . ')']
-                        : ['tag' => $sonntag, 'art' => 'ruhe', 'kurz' => 'Ruhezeit ' . Zeiten::hm($ruhe), 'text' => 'Ruhezeit bis zum Dienst am Montag danach nur ' . Zeiten::hm($ruhe) . ' Std. (mindestens ' . $std . ')'];
+                        ? ['tag' => $d, 'art' => 'ruhe', 'kurz' => 'Ruhezeit ' . Zeiten::hm($ruhe), 'text' => 'Ruhezeit nach dem Dienst am Vortag nur ' . Zeiten::hm($ruhe) . ' Std. (mindestens ' . $std . ')', 'nr' => 'ruhe' . $i, 'wert' => -$ruhe]
+                        : ['tag' => $sonntag, 'art' => 'ruhe', 'kurz' => 'Ruhezeit ' . Zeiten::hm($ruhe), 'text' => 'Ruhezeit bis zum Dienst am Montag danach nur ' . Zeiten::hm($ruhe) . ' Std. (mindestens ' . $std . ')', 'nr' => 'ruhe7', 'wert' => -$ruhe];
                 }
                 if ($i === 7) break;
                 $tag = array_sum(array_map(fn($x) => self::dauer($x), $liste));
                 $woche += $tag;
-                if ($tag > $g['tag']) $out[$id][] = ['tag' => $d, 'art' => 'tag', 'kurz' => 'über ' . intdiv($g['tag'], 60) . ' Std.', 'text' => Zeiten::hm($tag) . ' Std. Arbeitszeit geplant (höchstens ' . intdiv($g['tag'], 60) . ')'];
+                if ($tag > $g['tag']) $out[$id][] = ['tag' => $d, 'art' => 'tag', 'kurz' => 'über ' . intdiv($g['tag'], 60) . ' Std.', 'text' => Zeiten::hm($tag) . ' Std. Arbeitszeit geplant (höchstens ' . intdiv($g['tag'], 60) . ')', 'nr' => 'tag' . $i, 'wert' => $tag];
             }
             $g = Zeiten::jugend($m, $montag) ? self::GRENZEN_JUGEND : self::GRENZEN;
-            if ($woche > $g['woche']) $out[$id][] = ['tag' => '', 'art' => 'woche', 'kurz' => 'über ' . intdiv($g['woche'], 60) . ' Std.', 'text' => Zeiten::hm($woche) . ' Std. in der Woche geplant (höchstens ' . intdiv($g['woche'], 60) . ')'];
+            if ($woche > $g['woche']) $out[$id][] = ['tag' => '', 'art' => 'woche', 'kurz' => 'über ' . intdiv($g['woche'], 60) . ' Std.', 'text' => Zeiten::hm($woche) . ' Std. in der Woche geplant (höchstens ' . intdiv($g['woche'], 60) . ')', 'nr' => 'woche', 'wert' => $woche];
         }
         return $out;
     }
@@ -620,10 +703,62 @@ final class Dienst {
      * @return list<array{tag:string, art:string, kurz:string, text:string}>
      */
     public static function tauschWarnungen(array $t, array $m): array {
-        $montag = Zeiten::montag((string)$t['datum']);
+        return self::neueHinweise(Zeiten::montag((string)$t['datum']), $m, [(int)$t['dienst'] => (int)$m['id']]);
+    }
+
+    /**
+     * Hinweise zu Ruhezeit und Höchstarbeitszeit einer Person, die erst durch eine Änderung entstehen oder schlimmer werden ($wechsel wie bei pruefung()); was besser wird, zählt nicht.
+     * @return list<array{tag:string, art:string, kurz:string, text:string}>
+     */
+    public static function neueHinweise(string $montag, array $m, array $wechsel): array {
         $id = (int)$m['id'];
-        $vorher = array_map(fn($w) => $w['tag'] . '|' . $w['text'], self::pruefung($montag, [$m])[$id] ?? []);
-        return array_values(array_filter(self::pruefung($montag, [$m], [(int)$t['dienst'] => $id])[$id] ?? [], fn($w) => !in_array($w['tag'] . '|' . $w['text'], $vorher, true)));
+        $vorher = array_column(self::pruefung($montag, [$m])[$id] ?? [], 'wert', 'nr');
+        return array_values(array_filter(self::pruefung($montag, [$m], $wechsel)[$id] ?? [], fn($w) => !isset($vorher[$w['nr']]) || $w['wert'] > $vorher[$w['nr']]));
+    }
+
+    /**
+     * Minuten Pause, die der Arbeitszeit dieses Tages noch fehlen (Arbeitszeitgesetz bzw. Jugendarbeitsschutz, Zeiten::PFLICHT). Es zählen Pausen ab 15 Minuten
+     * und die Zeit zwischen zwei Diensten; ein Stück ohne jede Pause darf nicht länger sein als die erste Schwelle. @param list<array> $dienste alle Dienste des Tages
+     */
+    public static function pauseFehlt(array $m, string $tag, array $dienste): int {
+        usort($dienste, static fn($a, $b) => (int)$a['von'] <=> (int)$b['von']);
+        $regeln = Zeiten::jugend($m, $tag) ? Zeiten::PFLICHT_JUGEND : Zeiten::PFLICHT;
+        $arbeit = 0; $pause = 0; $ende = null; $stueck = 0; $lang = 0;
+        foreach ($dienste as $d) {
+            $arbeit += self::dauer($d);
+            $luecke = $ende === null ? 0 : (int)$d['von'] - $ende;
+            if ($luecke >= Zeiten::PAUSE_MIN) { $pause += $luecke; $stueck = 0; }
+            $p = self::pausen($d);
+            $eigene = $p ? array_sum(array_filter(array_map(static fn($x) => $x[1] - $x[0], $p), static fn($x) => $x >= Zeiten::PAUSE_MIN)) : ((int)$d['pause'] >= Zeiten::PAUSE_MIN ? (int)$d['pause'] : 0);
+            $pause += $eigene;
+            $stueck = $eigene > 0 ? 0 : $stueck + self::dauer($d);
+            $lang = max($lang, $stueck);
+            $ende = (int)$d['bis'];
+        }
+        $fehlt = 0;
+        foreach ($regeln as [$ab, $min]) if ($arbeit > $ab) $fehlt = max($fehlt, $min - $pause);
+        [$ab, $min] = $regeln[count($regeln) - 1];
+        return $lang > $ab ? max($fehlt, $min) : max(0, $fehlt);
+    }
+
+    /**
+     * Dienst mit der an diesem Tag nötigen Pause: Eine Pause ohne Uhrzeit wird länger; mit Uhrzeit verlängert sich die letzte nach hinten.
+     * @param list<array> $andere die übrigen Dienste der Person an diesem Tag @return array|null null = passt nicht mehr in den Dienst
+     */
+    public static function mitPause(array $m, string $tag, array $d, array $andere): ?array {
+        for ($i = 0; $i < 5; $i++) {
+            $fehlt = self::pauseFehlt($m, $tag, [...$andere, $d]);
+            if ($fehlt === 0) return $d;
+            $p = self::pausen($d);
+            if ($p) {
+                $p[count($p) - 1][1] += $fehlt;
+                if ($p[count($p) - 1][1] >= (int)$d['bis']) return null;
+                $d['pausen'] = implode(',', array_map(static fn($x) => $x[0] . '-' . $x[1], $p));
+                $d['pause'] = array_sum(array_map(static fn($x) => $x[1] - $x[0], $p));
+            } else $d['pause'] = (int)$d['pause'] + $fehlt;
+            if (self::dauer($d) < 60) return null;
+        }
+        return null;
     }
 
     // ---- Musterwoche und Kopieren --------------------------------------------------------------------------------------------
@@ -704,7 +839,9 @@ final class Dienst {
      * beschäftigt und nicht ganztägig abwesend ist und die Praxis nicht geschlossen ist (Feiertag, Praxisurlaub, andere ganztägige Schließung;
      * diese Tage merkt $zuTage für die Meldung). Entfernte Arbeitsplätze werden leer übernommen.
      */
-    private static function eintragen(string $montag, array $zeilen): int {
+    private static function eintragen(string $montag, array $zeilen): int { return Speicher::gesperrt(static fn(): int => self::zeilenEintragen($montag, $zeilen)); }
+
+    private static function zeilenEintragen(string $montag, array $zeilen): int {
         $heute = Zeiten::heute();
         $da = self::wochenDienste($montag);
         $p = self::pdo();
@@ -843,7 +980,9 @@ final class Dienst {
     }
 
     /** Praxisleitung bestätigt (der Dienst wechselt die Person; das Wochensoll beider bleibt) oder lehnt ab. */
-    public static function tauschEntscheiden(int $id, bool $ja, array $wer): array {
+    public static function tauschEntscheiden(int $id, bool $ja, array $wer): array { return Speicher::gesperrt(static fn(): array => self::tauschBuchen($id, $ja, $wer)); }
+
+    private static function tauschBuchen(int $id, bool $ja, array $wer): array {
         $t = self::tausch($id);
         if (!$t || $t['status'] !== 'angenommen') throw new InvalidArgumentException('Dieser Tausch wartet nicht auf eine Bestätigung.');
         $p = self::pdo();
@@ -852,18 +991,9 @@ final class Dienst {
             if (!$neu) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
             if (($h = self::hindernis($t, $neu)) !== '') throw new InvalidArgumentException($neu['name'] . ': ' . $h);
         }
-        // Erst den Stand wechseln (nur wenn er noch „angenommen“ für dieselbe Person ist), dann den Dienst umhängen – beides oder nichts.
-        $p->beginTransaction();
-        try {
-            $st = $p->prepare('UPDATE tausch SET status = ?, e_name = ?, e_zeit = ?, gesehen = 0 WHERE id = ? AND status = \'angenommen\' AND an = CAST(? AS INTEGER)');
-            $st->execute([$ja ? 'bestaetigt' : 'abgelehnt', (string)$wer['name'], Zeiten::jetzt(), $id, (int)$t['an']]);
-            if ($st->rowCount() !== 1) throw new InvalidArgumentException('Dieser Tausch wartet nicht mehr auf eine Bestätigung.');
-            if ($ja) $p->prepare('UPDATE dienste SET mitarbeiter = ? WHERE id = ?')->execute([(int)$t['an'], (int)$t['dienst']]);
-            $p->commit();
-        } catch (\Throwable $e) {
-            $p->rollBack();
-            throw $e;
-        }
+        $st = $p->prepare('UPDATE tausch SET status = ?, e_name = ?, e_zeit = ?, gesehen = 0 WHERE id = ?');
+        $st->execute([$ja ? 'bestaetigt' : 'abgelehnt', (string)$wer['name'], Zeiten::jetzt(), $id]);
+        if ($ja) $p->prepare('UPDATE dienste SET mitarbeiter = ?, schicht = ? WHERE id = ?')->execute([(int)$t['an'], self::schichtFuer((int)(self::dienst((int)$t['dienst'])['schicht'] ?? 0), (int)$t['an']), (int)$t['dienst']]);
         if ($ja) self::melden();
         return $t;
     }

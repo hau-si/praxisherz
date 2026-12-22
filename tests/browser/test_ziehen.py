@@ -251,18 +251,16 @@ class Ziehen(unittest.TestCase):
         self.assertNotIn('ja=1', koerper[0])
 
     def test_enter_abwesend(self):
-        """Tageskarte: Enter im Datum trägt niemanden krank ein; erst Grund und „Eintragen“ senden."""
+        """Tageskarte: Enter im Datum trägt niemanden ein; erst Grund und „… eintragen“ senden."""
         pg = self.seite('/personal/dienstplan')
         pg.goto(pg.evaluate("""[...document.querySelectorAll('.pe-dp a[href*="tag="]')].pop().href"""), wait_until='load')
-        pg.locator('.pe-dp-abwesend > summary').click()
         koerper = self.gesendet(pg)
-        pg.locator('.pe-dp-abwesend input[name=bis]').press('Enter')
+        wahl = pg.locator('.pe-dp-abw details', has=pg.locator('summary', has_text='Fortbildung'))
+        wahl.locator('summary').click()
+        wahl.locator('input[name=bis]').press('Enter')
         pg.wait_for_timeout(300)
         self.assertEqual(koerper, [])
-        pg.locator('.pe-dp-abwesend label', has_text='Fortbildung').click()
-        pg.locator('.pe-dp-abwesend button[type=submit]').click()
-        if pg.locator('.pe-dp-abwesend .frage-ja, .pe-dp-abwesend [data-ja]').count():
-            pg.locator('.pe-dp-abwesend .frage-ja, .pe-dp-abwesend [data-ja]').first.click()
+        wahl.locator('button').click()
         pg.wait_for_timeout(300)
         self.assertEqual([k.count('art=fortbildung') for k in koerper], [1])
 

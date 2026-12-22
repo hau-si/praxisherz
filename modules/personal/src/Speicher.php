@@ -25,6 +25,41 @@ final class Speicher {
     /** Für Tests: Verbindung schließen, damit ein anderer Datenordner gilt. */
     public static function zuruecksetzen(): void { self::$pdo = null; self::$pfad = ''; }
 
+    /** Aufgaben nach dem Speichern (Kennung → Aufruf); null = gerade läuft kein gesperrt(). @var array<string,callable>|null */
+    private static ?array $danach = null;
+
+    /**
+     * Prüfen und Schreiben als ein Schritt: Die Datenbank ist für andere Schreibende gesperrt, bis $f fertig ist; eine zweite Anfrage wartet und
+     * sieht dann den neuen Stand. Läuft schon eine Transaktion, gehört $f dazu. Nichts darin darf selbst eine Transaktion beginnen.
+     */
+    public static function gesperrt(callable $f): mixed {
+        $p = self::pdo();
+        if ($p->inTransaction()) return $f();
+        $p->beginTransaction();
+        self::$danach = [];
+        try {
+            // Gleich als Erstes schreiben (ändert nichts): Damit hält diese Anfrage die Schreibsperre, bevor sie liest; eine zweite wartet (busy_timeout).
+            $p->exec('UPDATE einstellungen SET wert = wert WHERE 0');
+            $r = $f();
+            $p->commit();
+        } catch (\Throwable $e) {
+            $p->rollBack();
+            self::$danach = null;
+            throw $e;
+        }
+        $danach = self::$danach ?? [];
+        self::$danach = null;
+        foreach ($danach as $g) $g();
+        return $r;
+    }
+
+    /** Läuft gerade gesperrt()? Dann $f erst nach dem Speichern ausführen (je Kennung einmal) und true melden; sonst false. */
+    public static function nachher(string $kennung, callable $f): bool {
+        if (self::$danach === null) return false;
+        self::$danach[$kennung] = $f;
+        return true;
+    }
+
     public static function einstellung(string $name, string $vorgabe = ''): string {
         $st = self::pdo()->prepare('SELECT wert FROM einstellungen WHERE name = ?');
         $st->execute([$name]);
