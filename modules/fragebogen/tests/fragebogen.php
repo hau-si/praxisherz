@@ -720,7 +720,8 @@ Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
 $gesendet = Einladungen::verschicken($k, Einladungen::eins($c['id']), ['sms'], $c['code'], 'Praxis Dr. med. Erika Beispiel');
 check($gesendet === ['SMS', 'SMS-Code'], 'Link und Code in zwei SMS');
 $sms = array_map(fn($f) => json_decode(file_get_contents($f), true), glob("$dir/ausgang/*.json"));
-check(count($sms) === 2 && $sms[0]['an'] === '+491701234567' && !str_contains(json_encode($sms), 'Mustermann') && !str_contains(json_encode($sms), '1970'), 'SMS ohne Namen und Geburtsdatum');
+$smsText = str_replace([Einladungen::link(Einladungen::eins($c['id'])), $c['code']], '', implode("\n", array_column($sms, 'text')));      // zufällige Teile (Link, Code) können „1970“ enthalten
+check(count($sms) === 2 && $sms[0]['an'] === '+491701234567' && !str_contains($smsText, 'Mustermann') && !str_contains($smsText, '1970'), 'SMS ohne Namen und Geburtsdatum: ' . json_encode($sms));
 check(count(array_filter($sms, fn($m) => str_contains($m['text'], $c['code']) && !str_contains($m['text'], '/f/'))) === 1, 'Code nicht in der SMS mit dem Link');
 [$code, $j] = bk($url, '/f/' . $c['id'] . '/oeffnen', ['code' => '']);
 check($code === 403 && ($j['sms'] ?? false) && !isset($j['bogen']), 'ohne Code kein Fragebogen');
