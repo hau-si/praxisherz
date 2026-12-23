@@ -9,7 +9,8 @@ OHNE_ANGABE: set[str] = set()
 # Einzelne neue Bereiche dieser Module mit Angabe stehen trotzdem schon in BEREICHE.
 # Dateien mit den Bereichen und ihre Kennungen; neuer Bereich ⇒ hier ergänzen.
 BEREICHE = {
-    'dokumente': ['eingaenge', 'post', 'aufbereitung', 'ki', 'benennung', 'emails', 'mail-regeln', 'regeln', 'rechnungen', 'ablauf', 'vertretung', 't2med', 'fax', 'faxdrucker', 'antworten',
+    'dokumente': ['eingaenge', 'post', 'aufbereitung', 'ki', 'benennung', 'emails', 'mail-regeln', 'regeln', 'rechnungen', 'ablauf', 'vertretung', 't2med',
+                  'fax', 'faxdrucker', 'antworten',
                   'patientenpost', 'aufbewahrung', 'auswertung'],
     'fragebogen': ['briefkasten', 'tablets', 'schutz', 'feste', 'eintraege', 'einwilligung', 'scores', 'aufbewahrung'],
     'homepage': ['verbindung', 'wordpress', 'anfrage', 'stellen', 'bewertung', 'google'],
@@ -25,7 +26,8 @@ FAELLE = {
     'Einwilligungen': 'unterschrift', 'Drucken': 'drucken', 'Ablage in T2med': 'herz', 'Briefkasten': 'link',
     'Tablets': 'pad', 'Schutz und Gültigkeit': 'schloss', 'Kürzel in T2med': 'herz', 'Einwilligung': 'unterschrift', 'Scores': 'statistik',
     'Sonogeräte': 'geraet', 'Messwerte': 'tabelle', 'Bilder und Netzwerkordner': 'bild', 'Befund-PDF': 'pdf', 'Eintrag in T2med': 'herz',
-    'Bilder übernehmen': 'import', 'Kontrolle vormerken': 'glocke', 'Zustand': 'verlauf', 'Aufbewahrung': 'archiv', 'Vidieren und Dringendes': 'arzt', 'Eigene Rechnungen': 'beleg', 'Rechnungen aus T2med': 'rechnung',
+    'Bilder übernehmen': 'import', 'Kontrolle vormerken': 'glocke', 'Zustand': 'verlauf', 'Aufbewahrung': 'archiv', 'Vidieren und Dringendes': 'arzt',
+    'Eigene Rechnungen': 'beleg', 'Rechnungen aus T2med': 'rechnung',
 }
 
 
