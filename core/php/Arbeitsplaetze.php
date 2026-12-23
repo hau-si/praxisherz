@@ -31,8 +31,11 @@ final class Arbeitsplaetze {
         $system = in_array($system, ['windows', 'macos', 'linux'], true) ? $system : 'windows';
         $token = bin2hex(random_bytes(32));
         return $this->db->transaction(function () use ($rechner, $system, $ip, $token): array {
-            $alt = $this->db->one('SELECT id, name FROM arbeitsplaetze WHERE rechner=? AND ip=?', [$rechner, $ip]);
+            $alt = $this->db->one('SELECT id, name, zuletzt FROM arbeitsplaetze WHERE rechner=? AND ip=?', [$rechner, $ip]);
             if ($alt) {
+                // Ein Rechner mit eigenem Zertifikat, dessen Agent gerade arbeitet, lässt sich nicht übernehmen (sonst bekäme ein anderer z. B. seine Anrufe).
+                // Neu einrichten: Das Paket hält den Agent vorher an und versucht es eine Minute lang weiter.
+                if ($this->zertifikat((string)$alt['id']) !== null && time() - (int)$alt['zuletzt'] < self::BELEGT) throw new Problem('Dieser Rechner ist gerade mit einem laufenden Agent angemeldet. Bitte in einer Minute noch einmal versuchen.', 409);
                 $this->db->query('UPDATE arbeitsplaetze SET token_hash=?, system=?, zuletzt=? WHERE id=?', [self::hash($token), $system, time(), $alt['id']]);
                 // Neu eingerichtet: Der Agent erzeugt ein neues Zertifikat und trägt es selbst ein.
                 $this->db->query('DELETE FROM arbeitsplatz_zertifikate WHERE platz=?', [$alt['id']]);
@@ -255,6 +258,8 @@ final class Arbeitsplaetze {
     public const GDT_ERGEBNIS_MAX = 12 * 1024 * 1024;
     /** Agent, der Ergebnisse auf dem GDT-Weg schreiben kann. */
     public const GDT_AGENT = '2.10.1';
+    /** So lange nach dem letzten Lebenszeichen (wird höchstens alle 20 Sekunden geschrieben) gilt ein Agent als laufend (anmelden). */
+    private const BELEGT = 45;
 
     /**
      * Liegende Ergebnisse für diesen Arbeitsplatz (oder ohne Arbeitsplatz) als Aufträge „gdt2“ übernehmen und gleich als abgeholt liefern.

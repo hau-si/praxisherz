@@ -36,10 +36,13 @@ func tray(ordner string) error {
 	}
 	f.Close()
 	cmd := exec.Command("/usr/bin/osascript", "-l", "JavaScript", f.Name())
-	cmd.Env = append(os.Environ(), "PRAXISHERZ_PROGRAMM="+exe)
-	telFensterStarten(ordner, telFensterMerken)
+	ton := tonStarten(ordner)
+	cmd.Env = append(os.Environ(), "PRAXISHERZ_PROGRAMM="+exe, tonUmgebung(ton))
+	telFensterStarten(ordner, ton, telFensterMerken)
 	seit := time.Now()
-	if err := cmd.Run(); err != nil || time.Since(seit) < time.Minute {
+	err = cmd.Run()
+	ton.Schluss()
+	if err != nil || time.Since(seit) < time.Minute {
 		return err // launchd startet neu
 	}
 	// Der Agent hat sich aktualisiert: das neue Programm übernimmt (das Telefonfenster ist dann schon offen)

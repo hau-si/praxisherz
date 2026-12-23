@@ -328,6 +328,9 @@ def check(cfg: dict) -> dict:
         pc = str(raw.get('pc') or '')
         if pc and not PC.match(pc):
             raise Fehler(f'Nebenstelle {num}: Arbeitsplatz ungültig.')
+        tisch = str(raw.get('tisch') or '') if pc and pc != '-' else ''      # Rechner neben einem Tischtelefon: dessen Nummer (rechner_anwenden)
+        if tisch and not NEBENSTELLE.match(tisch):
+            raise Fehler(f'Nebenstelle {num}: Tischtelefon ungültig.')
         if pc:       # der Rechner selbst ist das Telefon (Browser, WebSocket): kein Gerät, keine Einrichtung, immer eine Anmeldung
             raw = {**{k: raw[k] for k in ('name', 'warteschlange', 'direkt') if k in raw}, 'tasten': []}
         mac = re.sub(r'[\s:.-]', '', str(raw.get('mac') or '')).lower()
@@ -357,9 +360,13 @@ def check(cfg: dict) -> dict:
             raise Fehler(f'Nebenstelle {num}: „Annehmen am PC“ ungültig.')
         out['nebenstellen'].append({'nummer': num, 'annehmen': annehmen, 'name': _name(raw.get('name'), f'Nebenstelle {num}: Name', 30) or f'Telefon {num}',
                                     'passwort': pw, 'warteschlange': raw.get('warteschlange', True) is not False, 'mac': mac, 'modell': modell, 'port': port, 'admin': admin,
-                                    'webmenue': webmenue, 'pc': pc,
+                                    'webmenue': webmenue, 'pc': pc, **({'tisch': tisch} if tisch else {}),
                                     'tasten': raw.get('tasten'), 'direkt': raw.get('direkt', True) is not False,
                                     'geraete': 2 if str(raw.get('geraete') or '1') == '2' else 1})
+    feste = {x['nummer'] for x in out['nebenstellen'] if not x['pc']}
+    for x in out['nebenstellen']:
+        if x.get('tisch') and x['tisch'] not in feste:      # Tischtelefon gelöscht: der Rechner ist ein eigenes Telefon
+            del x['tisch']
     if len(out['nebenstellen']) > 100:
         raise Fehler('Höchstens 100 Nebenstellen.')
     out['durchwahlen'] = durchwahlen_pruefen(cfg.get('durchwahlen'), out, pick)
@@ -911,12 +918,15 @@ def render_extensions(c: dict) -> tuple[str, str]:
     out += PHONE.replace('@MAX_WARTEND@', str(c['warteschlange']['max_wartend'])).replace('@NAMEN@', f"{PROGRAM / 'lib' / 'anrufername.agi'},{DATA}")
     # Interne Nebenstellen: klingeln nur, wenn frei (kein Anklopfen).
     out += '\n[kfx-phone-local]\n'
+    rechner = rechner_je_tisch(c)
     for x in c['nebenstellen']:
         n = x['nummer']
         # Zustand der Nebenstelle für die Lampen (BLF) der anderen Telefone
         # Rufumleitung (nur Telefone mit dieser Taste, nur interne Anrufe, nie zweimal hintereinander) und „Bitte nicht stören“
         ziel = umleitung_ziel(x, c['tasten'])
         out += f'exten => {n},hint,PJSIP/{n}\nexten => {n},1,NoOp(Interner Anruf zu {n})\n'
+        for p in rechner.get(n, []):      # der Rechner am Platz ist gerade das Telefon (rechner_anwenden): mit dessen Zustand und „Bitte nicht stören“
+            out += f' same => n,GotoIf({_rechner_da(p)}?kfx-phone-local,{p},1)\n'
         if ziel:
             out += f' same => n,GotoIf($["${{DB_EXISTS(kfxcf/{n})}}${{KFX_CF}}"="1"]?um)\n'
         out += (f' same => n,Set(KFX_INTERNAL_TARGET_STATE=${{IF($["${{DB_EXISTS(kfxdnd/{n})}}"="1"]?RUHE:${{DEVICE_STATE(PJSIP/{n})}})}})\n'
@@ -1256,7 +1266,7 @@ def base_files() -> dict[str, str]:
                          'deny=0.0.0.0/0.0.0.0\npermit=127.0.0.1/255.255.255.255\nwrite=system\n\n'
                          '; Anrufstatistik (lib/telefon-ereignisse): Ereignisse lesen; schreiben nur „agent“ (abgemeldete Telefone der Warteschlange wieder abmelden).\n'
                          f'[{AMI_EREIGNISSE_USER}]\nsecret={ami_secret("ami-ereignisse.json", AMI_EREIGNISSE_USER)}\ndeny=0.0.0.0/0.0.0.0\npermit=127.0.0.1/255.255.255.255\n'
-                         'read=user,agent,call\nwrite=agent\n\n'
+                         'read=user,agent,call\nwrite=agent,reporting\n\n'
                          f'; Zugang des Steuerungsdienstes für die Rufgruppen (nur wenn eingeschaltet, sonst leer)\n#tryinclude "{CONTROL_CONF}"\n'),
         'musiconhold.conf': '; Wartemusik folgt mit Kienzlefon (Stufe 2); die Warteschlange klingelt.\n[general]\n',
         'indications.conf': INDICATIONS,
@@ -1476,7 +1486,7 @@ def _anpassen() -> None:
     mod.anpassen()
 
 
-def steuerung_einrichten(config) -> str:
+def steuerung_einrichten(config, rechner: dict[str, str] | None = None) -> str:
     """Rufgruppen ein/aus (wie control_setup.provision von Kienzlefon, aber ohne manager.conf umzuschreiben, die das Modul selbst
     erzeugt): eigener AMI-Zugang (Geheimnis bleibt), lokale Identität, Rufgruppen-Richtlinie für die vorhandenen Telefone.
     Liefert den Inhalt von manager_kienzlefon_control.conf."""
@@ -1501,7 +1511,10 @@ def steuerung_einrichten(config) -> str:
         kept = RoutingPolicy(policy.remote_enabled, {k: v for k, v in policy.members.items() if k in phones}, policy.workplace_mode, policy.workplace_ids)
         from dataclasses import replace
         try:
-            write_policy(config, policy_for(replace(config, routing_policy=kept)), CONTROL_DIR)
+            neu = policy_for(replace(config, routing_policy=kept))
+            # Rechner neben einem Tischtelefon: anfangs in denselben Rufgruppen wie dieses
+            wie_tisch = {pc: neu.members[t] for pc, t in (rechner or {}).items() if pc not in kept.members and pc in neu.members and t in neu.members}
+            write_policy(config, replace(neu, members={**neu.members, **wie_tisch}), CONTROL_DIR)
         except ValueError as e:
             raise Fehler(f'Rufgruppen: {e}') from None
     return (f'; Erzeugt vom Modul telefon: Zugang des Steuerungsdienstes (Rufgruppen), nur von diesem Rechner.\n[{CONTROL_USER}]\nsecret={secret}\n'
@@ -1529,7 +1542,7 @@ def kienzlefon_anwenden(files: dict[str, str], c: dict) -> dict[str, str]:
         (KZF_DATA / 'google-tts.conf').unlink(missing_ok=True)
     try:
         config = load_config(KZF_CONFIG)
-        files = {**files, CONTROL_CONF: steuerung_einrichten(config)}
+        files = {**files, CONTROL_CONF: steuerung_einrichten(config, {x['nummer']: x['tisch'] for x in c['nebenstellen'] if x.get('tisch')})}
         config = load_config(KZF_CONFIG)
     except Fehler:
         raise
@@ -1587,6 +1600,38 @@ def geraete_anwenden(files: dict[str, str], c: dict) -> dict[str, str]:
             text = re.sub(r'Dial\(PJSIP/\$\{EXTEN\}(?=[,)])', lambda m: 'Dial(' + _alle_geraete('${EXTEN}'), text)
         aus[name] = text
     return aus
+
+
+# Rechner neben einem Tischtelefon (Wunsch des Nutzers 23.12.2026): Der Agent des Platzes hat eine eigene Nebenstelle (Feld tisch = Nummer des
+# Tischtelefons) und meldet sie nur an, solange die Person „dieser Rechner“ gewählt hat. Angemeldet gehen feste Anrufe an das Tischtelefon (intern,
+# Direktdurchwahl, Sondertelefon) zum Rechner; sonst klingelt das Tischtelefon. Die Warteschlange stellt lib/telefon-ereignisse um (Platzwechsel).
+def _rechner_da(nummer: str) -> str:
+    # immer 0 oder 1: IF() nimmt keine leere Bedingung (ein Muster mit Klammern lieferte den gefundenen Text)
+    zustand = f'"${{DEVICE_STATE(PJSIP/{nummer})}}"'
+    return '$[' + ' & '.join(f'{zustand}!="{x}"' for x in ('UNAVAILABLE', 'UNKNOWN', 'INVALID')) + ']'
+
+
+def rechner_je_tisch(c: dict) -> dict[str, list[str]]:
+    aus: dict[str, list[str]] = {}
+    for x in c['nebenstellen']:
+        if x.get('tisch'):
+            aus.setdefault(x['tisch'], []).append(x['nummer'])
+    return aus
+
+
+def rechner_anwenden(files: dict[str, str], c: dict) -> dict[str, str]:
+    je = rechner_je_tisch(c)
+    if not je:
+        return files
+    zwei = {str(x['nummer']) for x in c['nebenstellen'] if x.get('geraete') == 2}
+    fest = re.compile(r'Dial\(PJSIP/(' + '|'.join(sorted(map(re.escape, je))) + r')(?=[,)])')
+
+    def ziel(m: re.Match) -> str:
+        aus = _alle_geraete(m[1]) if m[1] in zwei else f'PJSIP/{m[1]}'
+        for n in reversed(je[m[1]]):
+            aus = f'${{IF({_rechner_da(n)}?PJSIP/{n}:{aus})}}'
+        return 'Dial(' + aus
+    return {name: fest.sub(ziel, text) if name.endswith('.conf') else text for name, text in files.items()}
 
 
 # voip2gsm mit Sprachmenü: Die Anlage setzt „+…“ selbst auf 00… um (Block „BEGIN voip2gsm“ in kfx-phone-local), Kienzlefon legt dort
@@ -1996,7 +2041,7 @@ def anwenden(cfg: dict) -> dict:
         sonder, rot_dial = kc.special_queue.name, (f'Dial(PJSIP/{kc.ivr.red_extension},{kc.ivr.red_ring_seconds}' if kc.ivr.red_enabled else '')
     files = _rueckruf().anwenden(klingelton_anwenden(files, c, sonder, rot_dial), c, KZF_DATA, PROGRAM / 'lib' / 'rueckruf.agi', DATA,
                                  national(c['telefon'].get('kennung_aus') or c['telefon'].get('nummer_ein') or ''))
-    files = geraete_anwenden(plus_doppelt_entfernen(zielname_anwenden(pfade_ersetzen(files))), c)
+    files = geraete_anwenden(rechner_anwenden(plus_doppelt_entfernen(zielname_anwenden(pfade_ersetzen(files))), c), c)
     if c['kienzlefon']['aktiv']:
         rufstufen_nullen(c)
         KZF_DATA.mkdir(mode=0o700, parents=True, exist_ok=True)

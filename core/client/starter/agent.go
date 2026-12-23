@@ -50,7 +50,7 @@ var LadenTakt = 2 * time.Second
 var DownloadStille = 60 * time.Second
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.23.0"
+const version = "2.24.0"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -70,6 +70,7 @@ type Soll struct {
 	StarterSchluessel string    `json:"launcher_key"`
 	Programme         Zuordnung `json:"programme"`
 	Tel               string    `json:"tel"`      // Pfad des Telefon-Moduls für Links tel:… (leer = keines)
+	Telefon           string    `json:"telefon"`  // Telefonieren im Agent: Pfad am Zertifikats-Port (leer = geht nicht), dienst_telefon.go
 	Aktionen          Zuordnung `json:"aktionen"` // Aktion aus T2med (praxisherz://?aktion=…) → Pfad auf dem Server
 	Drucker           []Drucker `json:"drucker"`
 	CA                string    `json:"ca"`
@@ -129,16 +130,18 @@ type Plattform interface {
 
 // Agent hält Zustand zwischen den Abfragen.
 type Agent struct {
-	Ordner     string // Datenordner (client.json, agent.json, ca.crt)
-	Programm   string // Pfad des laufenden Programms
-	Client     *http.Client
-	Plattform  Plattform
-	cfg        *Config
-	ac         AgentConfig
-	gdtLetztes string // zuletzt protokolliertes GDT-Ergebnis (gegen Wiederholungen bei „belegt“)
-	stand      string
-	zustand    string
-	druckerH   string
+	Ordner      string // Datenordner (client.json, agent.json, ca.crt)
+	Programm    string // Pfad des laufenden Programms
+	Client      *http.Client
+	Plattform   Plattform
+	cfg         *Config
+	ac          AgentConfig
+	telefon     *TelefonKanal // Telefonieren im Agent (dienst_telefon.go)
+	telefonPfad string
+	gdtLetztes  string // zuletzt protokolliertes GDT-Ergebnis (gegen Wiederholungen bei „belegt“)
+	stand       string
+	zustand     string
+	druckerH    string
 	// Nach einem Fehlschlag die Drucker höchstens alle 10 Minuten erneut versuchen (nicht bei jeder Abfrage).
 	druckerFehlerH string
 	druckerVersuch time.Time
@@ -408,8 +411,15 @@ func Anmelden(ordner string, client *http.Client) (AgentConfig, error) {
 	rechner, _ := os.Hostname()
 	body, _ := json.Marshal(map[string]string{"rechner": rechner, "system": systemName()})
 	var ac AgentConfig
-	if err := anfrage(client, http.MethodPost, cfg.ServerAdresse+"/agent/anmelden", "Bearer "+cfg.StarterSchluessel, body, &ac); err != nil {
-		return AgentConfig{}, err
+	// Der bisherige Agent dieses Rechners gilt auf dem Server noch bis zu 45 Sekunden als laufend und ist so lange geschützt.
+	for bis := time.Now().Add(AnmeldenWarten); ; time.Sleep(AnmeldenTakt) {
+		err := anfrage(client, http.MethodPost, cfg.ServerAdresse+"/agent/anmelden", "Bearer "+cfg.StarterSchluessel, body, &ac)
+		if err == nil {
+			break
+		}
+		if !strings.Contains(err.Error(), "laufenden Agent") || time.Now().After(bis) {
+			return AgentConfig{}, err
+		}
 	}
 	if !idRe.MatchString(ac.ID) || !tokenRe.MatchString(ac.Token) {
 		return AgentConfig{}, errors.New("unerwartete Antwort beim Anmelden")
@@ -459,6 +469,9 @@ var errKeinZugang = errors.New("dieser PC ist bei Praxisherz nicht angemeldet")
 
 // AnmeldenPause: so oft versucht der Agent höchstens, sich selbst neu anzumelden.
 var AnmeldenPause = 10 * time.Minute
+
+// AnmeldenWarten, AnmeldenTakt: so lange und so oft versucht es Anmelden, wenn der bisherige Agent dieses Rechners noch als laufend gilt.
+var AnmeldenWarten, AnmeldenTakt = time.Minute, 5 * time.Second
 
 // Laden liest client.json und agent.json.
 func (a *Agent) Laden() error {
@@ -690,6 +703,10 @@ func hashOf(v any) string {
 // angleichen bringt den PC auf den Sollzustand. Fehler einzelner Teile landen im Zustand (Seite „Arbeitsplätze“).
 func (a *Agent) angleichen(s *Soll) error {
 	a.karteAn.Store(s.Karte.An)
+	a.telefonPfad = ""
+	if pathRe.MatchString(s.Telefon) && !strings.Contains(s.Telefon, "..") {
+		a.telefonPfad = s.Telefon
+	}
 	var meldungen []string
 	fehler := false
 	// 1. Programm: neue Fassung laden, Prüfsumme prüfen, austauschen; danach neu starten (die geplante Aufgabe startet neu).
@@ -1066,6 +1083,7 @@ func (a *Agent) Dienst(stop <-chan struct{}) error {
 			if errors.Is(err, errNeustart) {
 				return err
 			}
+			a.telefonPflegen(stop)
 			a.alteDrucker()
 			a.statusSchreiben(err)
 			if err != nil {

@@ -882,11 +882,15 @@ final class EinstAnsicht extends Ansicht {
                 $inhalt = '<p><a href="' . $bu . '">' . self::sym('zurueck') . ' Alle Telefone</a></p><h2>' . $h($nr . ' · ' . $n['name']) . ' ' . ($s === 'Avail' ? self::tag('ok', 'angemeldet') : self::tag('warn', 'nicht angemeldet')) . '</h2>'
                     . '<nav class="vg-reiter" aria-label="Telefon ' . $h($nr) . '">' . $tabs . '</nav>';
                 if (($n['pc'] ?? '') !== '') {
-                    // PC oder Mac als Telefon: gehört zum Arbeitsplatz, wird dort angelegt und entfernt (PcTelefon)
+                    // PC oder Mac als Telefon: gehört zum Arbeitsplatz, wird dort angelegt und entfernt (PcTelefon) – oder am Rechner selbst eingeschaltet (AgentTelefon)
+                    $selbst = AgentTelefon::rechner()[(string)$n['pc']] ?? null;
                     $inhalt = '<p><a href="' . $bu . '">' . self::sym('zurueck') . ' Alle Telefone</a></p><h2>' . $h($nr . ' · ' . $n['name']) . ' ' . ($s === 'Avail' ? self::tag('ok', 'angemeldet') : self::tag('warn', 'nicht angemeldet')) . '</h2>'
                         . '<p class="muted">' . ($n['pc'] === PcTelefon::RESERVE ? 'Diese Nummer gehörte zu einem Rechner und ist frei. Der nächste Rechner, der ein Telefon wird, bekommt sie.'
-                            : 'Dieses Telefon ist ein Rechner. Es ist angemeldet, solange dort das Telefonfenster offen ist. Festgelegt wird das unter Einrichtung → Arbeitsplätze.') . '</p>'
-                        . '<p><a class="button secondary" href="/verwaltung/arbeitsplaetze#zuordnung">Zu den Arbeitsplätzen</a></p>'
+                            : ($selbst ? 'Dieses Telefon ist ein Rechner. Es wurde dort am Praxisherz-Symbol eingeschaltet, am ' . $h(date('d.m.Y', $selbst['seit'])) . ', zuletzt benutzt am ' . $h(date('d.m.Y', $selbst['zuletzt'])) . '. Nach dem Entfernen kann es dort jederzeit wieder eingeschaltet werden.'
+                                : 'Dieses Telefon ist ein Rechner. Festgelegt wird das unter Einrichtung → Arbeitsplätze.')) . '</p>'
+                        . ($selbst ? '<form method="post"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="pc-selbst-weg"><input type="hidden" name="pc" value="' . $h((string)$n['pc']) . '">'
+                            . '<button class="danger mit-icon" type="submit" data-loeschen="Rechner entfernen?" title="Der Rechner ist dann kein Telefon mehr">' . self::sym('loeschen') . 'Rechner entfernen</button></form>'
+                            : '<p><a class="button secondary" href="/verwaltung/arbeitsplaetze#zuordnung">Zu den Arbeitsplätzen</a></p>')
                         . ($n['pc'] === PcTelefon::RESERVE ? '' : self::formular($csrf, 'nebenstelle-geraet', $telefonForm, 'Speichern', 'tf-form tf-schmal'));
                 } elseif ($tr === 'telefon') {
                     // „Annehmen am PC“ (Tischtelefon): der Schalter geht nur an, wenn das Telefon beim Probeanruf wirklich abgenommen hat
@@ -920,7 +924,7 @@ final class EinstAnsicht extends Ansicht {
                     $modell = Anlage::modellVon($n, $provStand);
                     $fwJetzt = (string)(($provStand['#' . $nr]['firmware'] ?? '') ?: ($ps['firmware'] ?? ''));
                     $port = (int)($n['port'] ?? 5060);
-                    $unter = ($n['pc'] ?? '') === PcTelefon::RESERVE ? ['frei'] : (($n['pc'] ?? '') !== '' ? ['PC oder Mac', $s === 'Avail' ? 'Telefonfenster offen' : 'Telefonfenster zu', $n['warteschlange'] ? 'klingelt mit' : 'klingelt nicht mit'] : array_filter([$modell !== '' ? $modell : 'Modell unbekannt', $s === 'Avail' ? 'angemeldet' : 'nicht angemeldet', $n['warteschlange'] ? 'klingelt mit' : 'klingelt nicht mit',
+                    $unter = ($n['pc'] ?? '') === PcTelefon::RESERVE ? ['frei'] : (($n['pc'] ?? '') !== '' ? ['PC oder Mac', $s === 'Avail' ? 'angemeldet' : 'nicht angemeldet', $n['warteschlange'] ? 'klingelt mit' : 'klingelt nicht mit'] : array_filter([$modell !== '' ? $modell : 'Modell unbekannt', $s === 'Avail' ? 'angemeldet' : 'nicht angemeldet', $n['warteschlange'] ? 'klingelt mit' : 'klingelt nicht mit',
                         is_array($n['tasten'] ?? null) ? 'eigene Tasten' : '', $port === 5062 ? 'VPN' : ($port === 5063 ? 'verschlüsselt' : ''), ($n['mac'] ?? '') !== '' ? '' : 'ohne MAC-Adresse']));
                     $zeilenHtml .= '<a class="tf-eintrag" href="' . $bu . '&amp;tel=' . $h($nr) . '"><i class="tf-punkt' . ($s === 'Avail' ? ' an' : ' aus') . '" aria-hidden="true"></i><span><strong>' . $h($nr . ' · ' . $n['name']) . '</strong><small>'
                         . $h(implode(' · ', $unter)) . '</small></span><span class="ib" aria-hidden="true">' . self::sym('bearbeiten') . '</span></a>';

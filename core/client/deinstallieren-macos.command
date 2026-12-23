@@ -38,5 +38,6 @@ printf '%-13s %s\n' entfernt 'Hilfs-App für die Aufrufe aus T2med'
 read -r -p 'Soll auch das Zertifikat von Praxisherz entfernt werden? (j/n) ' antwort
 case "$antwort" in j|J|ja|Ja|y|yes) [ -f "$daten/ca.crt" ] && sudo security remove-trusted-cert -d "$daten/ca.crt" 2>/dev/null && printf '%-13s %s\n' entfernt 'Zertifikat';; esac
 sudo rm -rf "$daten"
+[ -d "$HOME/Library/Caches/Praxisherz/Telefon" ] && rm -rf "$HOME/Library/Caches/Praxisherz/Telefon"   # Telefon an diesem Mac: Browserprofil
 printf '%-13s %s\n' entfernt "$daten"
 echo 'Praxisherz-Agent entfernt. Den Arbeitsplatz unter „Einrichtung → Arbeitsplätze“ in Praxisherz bei Bedarf löschen.'

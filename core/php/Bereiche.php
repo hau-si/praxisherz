@@ -212,6 +212,9 @@ final class Bereiche {
         return $out;
     }
 
+    /** PCs, die gerade eine eigene Nebenstelle haben – nur sie dürfen an den WebSocket der Anlage (Web::agentPruefen). @return list<string> */
+    public function rechnerTelefone(): array { return array_map('strval', array_keys($this->pcNebenstellen())); }
+
     /** Tischtelefone laut Modul Telefon (telefon/telefone.json), ohne die Nebenstellen der PCs. @return list<array{nummer:string,name:string}> */
     public function telefone(): array {
         $out = [];

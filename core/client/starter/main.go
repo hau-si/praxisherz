@@ -143,6 +143,17 @@ func main() {
 	if err == nil && istTelLink(arg) {
 		// Link tel:… (z. B. „Anrufen“ in T2med): Das Telefon dieses Arbeitsplatzes wählt sofort. Die Nummer kommt nie ins Protokoll.
 		var link string
+		nummer, falsch := telNummer(arg)
+		if falsch == nil {
+			var da bool
+			if da, err = tonWaehlen(nummer, ""); da { // dieser Rechner telefoniert selbst (ton.go)
+				if err != nil {
+					logError(dir, err)
+					os.Exit(1)
+				}
+				return
+			}
+		}
 		if link, err = telWaehlen(cfg, arg, nil); err == nil && link != "" {
 			err = browserOeffnen(cfg, link)
 		}

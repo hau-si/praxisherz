@@ -7,9 +7,10 @@ package main
 // Fokus (WS_EX_NOACTIVATE; nur die Liste mit Suchfeld bekommt ihn nach dem Klick) und verschwindet von selbst, wenn der Anruf endet. Läuft im Prozess des Symbols (--tray).
 
 import (
-	"fmt"
+	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -62,8 +63,12 @@ type anrufFenster struct {
 	teile       []AnrufTeil // Knopf anrufKnopf+i gehört zu teile[i]
 	kennung     string      // gerade angezeigt
 	bild        string      // Kennung und Lage des gezeichneten Stands
-	a           AnrufAnzeige
-	weggeklickt string      // mit „Schließen“ ausgeblendet: dieser Anruf erscheint nicht wieder
+	a           AnrufInhalt
+	mischer     AnrufMischer // „Schließen“: dieser Anruf erscheint nicht wieder
+	klapp       TonKlapp     // Tasten oder Telefone zum Verbinden (Telefon im Agent); Hintergrund-Ergebnisse unter tonMu
+	tonMu       sync.Mutex
+	satz        uintptr // Zeile mit der laufenden Dauer
+	satzText    string
 	laeuft      atomic.Bool // Annehmen, Ablehnen oder Auflegen unterwegs
 	alle        bool        // Liste mit Suchfeld (mehr als drei Patienten)
 	such        string
@@ -99,24 +104,40 @@ func anrufTakt() {
 	if f == nil || f.hwnd == 0 {
 		return
 	}
-	a, ok := AnrufLesen(f.ordner)
-	if !ok || a.Kennung == f.weggeklickt {
+	var d *AnrufAnzeige
+	if a, ok := AnrufLesen(f.ordner); ok {
+		d = &a
+	}
+	var ton TonStand
+	if tz != nil && tz.ton != nil {
+		ton = tz.ton.Stand()
+	}
+	a := f.mischer.Mischen(d, ton)
+	if a == nil {
 		if f.kennung != "" {
 			f.weg()
 		}
 		return
 	}
-	bild := a.Kennung
-	if a.Telefon != nil { // angenommen: andere Knöpfe
-		bild += fmt.Sprint(a.Telefon.Lage, a.Telefon.Annehmen)
-	}
+	bild := a.Bild()
 	if bild == f.bild {
+		if s := a.Satz(time.Now()); f.satz != 0 && s != f.satzText {
+			f.satzText = s
+			pSetWindowTextW.Call(f.satz, uintptr(unsafe.Pointer(w16(s))))
+		}
 		return
 	}
+	f.tonMu.Lock()
 	if a.Kennung != f.kennung {
 		f.alle, f.such, f.wahl = false, "", -1
+		f.klapp = TonKlapp{}
+		if tz != nil { // das Fenster des Symbols läge sonst über den Knöpfen
+			tz.schliessen()
+		}
 	}
-	f.a, f.bild = a, bild
+	f.klapp.Meldung = ""
+	f.tonMu.Unlock()
+	f.a, f.bild = *a, bild
 	f.zeigen()
 }
 
@@ -125,12 +146,15 @@ func (f *anrufFenster) weg() {
 	pShowWindow.Call(f.hwnd, swHide)
 	f.feld, f.liste = 0, 0
 	pPostMessageW.Call(f.hwnd, wmAnrufNeu, anrufLeeren, 0) // ein Knopf darf nicht verschwinden, während er seinen Klick meldet
-	f.kennung, f.bild, f.such, f.alle, f.a, f.teile = "", "", "", false, AnrufAnzeige{}, nil
+	f.kennung, f.bild, f.such, f.alle, f.a, f.teile = "", "", "", false, AnrufInhalt{}, nil
+	f.tonMu.Lock()
+	f.klapp = TonKlapp{}
+	f.tonMu.Unlock()
 	f.fokus(false)
 }
 
 func (f *anrufFenster) leeren() {
-	f.feld, f.liste = 0, 0
+	f.feld, f.liste, f.satz = 0, 0, 0
 	for _, k := range f.kinder {
 		pDestroyWindow.Call(k)
 	}
@@ -163,9 +187,11 @@ func (f *anrufFenster) zeigen() {
 		}
 		return int32(v)
 	}
-	teile, hoch := AnrufTeile(f.a, f.alle)
+	f.tonMu.Lock()
+	teile, weite, hoch := AnrufInhaltTeile(f.a, f.alle, f.klapp, time.Now())
+	f.tonMu.Unlock()
 	f.teile = teile
-	breite := px(anrufWeite)
+	breite := px(weite) + 2*rahmenBreite()
 	var feld, liste uintptr
 	for i, k := range teile { // genau ein Kind je Teil: kinder[i] gehört zu teile[i]
 		x, y, w, h := px(k.X), px(k.Y), px(k.W), px(k.H)
@@ -174,6 +200,11 @@ func (f *anrufFenster) zeigen() {
 			f.kind("STATIC", k.Text, ssLeft, 0, x, y, w, h, f.fett)
 		case "text":
 			f.kind("STATIC", k.Text, ssLeft, 0, x, y, w, h, f.schrift)
+		case "satz":
+			f.kind("STATIC", k.Text, ssLeft, 0, x, y, w, h, f.schrift)
+			f.satz, f.satzText = f.kinder[len(f.kinder)-1], k.Text
+		case "meldung": // darf umbrechen
+			f.kind("STATIC", k.Text, 0x80, 0, x, y, w, h, f.schrift)
 		case "knopf":
 			f.kind("BUTTON", k.Text, bsPushButton, uintptr(anrufKnopf+i), x, y, w, h, f.schrift)
 		case "feld":
@@ -209,7 +240,7 @@ func (f *anrufFenster) zeigen() {
 
 // filtern: Liste nach dem Suchtext füllen; der gewählte Patient bleibt gewählt, sonst der erste.
 func (f *anrufFenster) filtern() {
-	f.treffer = AnrufTreffer(f.a, f.such)
+	f.treffer = AnrufTreffer(f.a.AnrufAnzeige, f.such)
 	pSendMessageW.Call(f.liste, lbResetContent, 0, 0)
 	zeile := 0
 	for i, nr := range f.treffer {
@@ -259,8 +290,8 @@ func (f *anrufFenster) oeffnen() {
 
 // tun: Klick. Schreiben und Fragen im Hintergrund (wie im Symbol-Fenster): ein langsamer Virenscanner darf das Fenster nicht anhalten.
 func (f *anrufFenster) tun(aktion string, nr int) {
-	ordner, kennung := f.ordner, f.kennung
-	if kennung == "" {
+	ordner, kennung := f.ordner, f.a.BeimServer
+	if f.kennung == "" {
 		return
 	}
 	if nr < 0 {
@@ -291,11 +322,66 @@ func (f *anrufFenster) tun(aktion string, nr int) {
 			go praxisherzOeffnen(tz.hwnd, ordner, kennung, nr, "")
 		}
 	}
-	if aktion != "zu" && f.a.Telefon != nil { // „Auflegen“ wird noch gebraucht
+	if aktion != "zu" && (f.a.Telefon != nil || f.a.IstTon) { // „Auflegen“ wird noch gebraucht
 		return
 	}
-	f.weggeklickt = kennung
+	f.mischer.Weg = f.kennung
 	f.weg()
+}
+
+// rahmenBreite: Rand eines Fensters mit Titelleiste.
+func rahmenBreite() int32 {
+	r, _, _ := pGetSystemMetrics.Call(7) // SM_CXFIXEDFRAME
+	return int32(r)
+}
+
+// tonTun: Knopf des Gesprächs an diesem Rechner; ein Fehler steht im Fenster.
+func (f *anrufFenster) tonTun(b TonBefehl) {
+	if tz == nil || tz.ton == nil || !f.laeuft.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		defer f.laeuft.Store(false)
+		text := ""
+		if err := tz.ton.Tun(b); err != nil {
+			text = err.Error()
+		}
+		f.tonMu.Lock()
+		neu := f.klapp.Meldung != text
+		f.klapp.Meldung = text
+		f.tonMu.Unlock()
+		if neu {
+			pPostMessageW.Call(f.hwnd, wmAnrufNeu, anrufZeichnen, 0)
+		}
+	}()
+}
+
+// tonKlappen: „Verbinden“, „Tasten“ auf- oder zuklappen, weitere Telefone zeigen.
+func (f *anrufFenster) tonKlappen(k AnrufTeil) {
+	f.tonMu.Lock()
+	holen := false
+	if k.Aktion == "weiter" {
+		f.klapp.Weiter()
+	} else {
+		holen = f.klapp.Klick(k.Befehl.Was)
+	}
+	f.tonMu.Unlock()
+	pPostMessageW.Call(f.hwnd, wmAnrufNeu, anrufZeichnen, 0) // nicht den Knopf zerstören, während er seinen Klick meldet
+	if !holen || tz == nil || tz.ton == nil {
+		return
+	}
+	go func() {
+		liste, err := tz.ton.Telefone()
+		f.tonMu.Lock()
+		if f.klapp.Teil == "verbinden" {
+			f.klapp.Ziele, f.klapp.Geholt = liste, true
+			if err != nil {
+				f.klapp.Meldung = err.Error()
+			}
+		}
+		f.tonMu.Unlock()
+		pPostMessageW.Call(f.hwnd, wmAnrufNeu, anrufZeichnen, 0)
+	}()
 }
 
 // anrufFeldProc: Tasten im Suchfeld (Pfeile, Enter, Esc).
@@ -356,7 +442,14 @@ func anrufProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 				}
 			case art == 0: // BN_CLICKED
 				if i := id - anrufKnopf; i >= 0 && i < len(f.teile) && f.teile[i].Art == "knopf" {
-					f.tun(f.teile[i].Aktion, f.teile[i].Nr)
+					switch k := f.teile[i]; k.Aktion {
+					case "ton":
+						f.tonTun(k.Befehl)
+					case "klappen", "weiter":
+						f.tonKlappen(k)
+					default:
+						f.tun(k.Aktion, k.Nr)
+					}
 				}
 			}
 			return 0
@@ -381,7 +474,10 @@ func anrufProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 			weiss, _, _ := pGetStockObject.Call(0)
 			return weiss
 		case wmClose:
-			f.weggeklickt = f.kennung
+			if f.a.IstTon && f.a.Ton != nil {
+				return 0 // läuft noch: erst auflegen
+			}
+			f.mischer.Weg = f.kennung
 			f.weg()
 			return 0
 		}

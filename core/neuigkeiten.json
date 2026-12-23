@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.457",
+    "punkte": [
+      {
+        "titel": "Ihr Rechner als Telefon",
+        "text": "Klicken Sie auf das Herz neben der Uhr und dort auf den Kopfhörer: Ab dann klingelt es an diesem Rechner. Der Hörer daneben schaltet zurück auf das Tischtelefon. Im Fenster „Anruf“ nehmen Sie an, halten, verbinden und legen auf. Sie brauchen Chrome oder Edge und ein Headset.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.455",
     "punkte": [
       {

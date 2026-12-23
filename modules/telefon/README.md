@@ -81,6 +81,9 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Akteneintrag in T2med:** Aus einem Anliegen entsteht auf Wunsch ein Eintrag in der Akte (Patient in T2med mit „SMS an Patienten“ öffnen – das wählt ihn auch für den Akteneintrag; Name und Geburtsdatum müssen passen).
 - **PC oder Mac als Telefon:** Unter Einrichtung → Arbeitsplätze → PCs „Dieser Rechner ist das Telefon“ wählen, dann telefoniert der Rechner mit Headset im
   Telefonfenster: annehmen, stumm, halten, weiterverbinden, Patient und Notiz daneben. Braucht den verbundenen Agent; von zu Hause das VPN der Praxis.
+- **Dieser Rechner als Telefon (Windows, Mac, Linux):** Klick auf das Herz neben der Uhr, dann auf den Kopfhörer. Der Agent telefoniert dann selbst, ohne offenes Fenster: annehmen, stumm, halten, verbinden,
+  Tasten im Fenster „Anruf“. Braucht Chrome, Edge oder Chromium und ein Mikrofon. Steht daneben ein
+  Tischtelefon, schalten Kopfhörer und Hörer um: Es klingelt nur das gewählte Gerät, auch in der Warteschlange.
 - **Tischtelefon vom PC bedienen:** Anruf am PC annehmen und auflegen, soweit das Telefon es kann (Probe je Telefon in den Einstellungen).
 - **Rückruf aus der Warteschlange (Vorgabe aus):** Wer länger wartet, kann mit der 5 einen Rückruf wünschen; er steht sofort bei den Anliegen.
 - **Patientenübersicht aus T2med:** ein Klick in der Akte öffnet die Übersicht des Patienten (Aufruf „Patientenübersicht“, FHIR oder GDT).

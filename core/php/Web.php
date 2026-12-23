@@ -232,6 +232,7 @@ final class Web {
         // Am Zertifikats-Port der Agents (nginx setzt dort immer PRAXISHERZ_AGENT_ZERT) schickt der Agent „name:8444“.
         if (!$this->config->ownHost($r->header('host'), $r->agentZert !== null ? self::AGENT_PORT : 443)) throw new Problem('Unbekannter Servername.', 421);
         if ($r->path === '/_starter-pruefen' || str_starts_with($r->path, '/_starter-pruefen/')) return $this->starterPruefen($r);
+        if (str_starts_with($r->path, '/_agent-pruefen/')) return $this->agentPruefen($r, substr($r->path, 16));
         if (str_starts_with($r->path, '/agent/')) return $this->agentApi($r);
         // Starterprogramm am PC (mit dem Starter-Schlüssel): einmaliger Code, mit dem der Browser seinen Arbeitsplatz erfährt.
         if ($r->path === '/starter-arbeitsplatz') return $this->starterArbeitsplatz($r);
@@ -4687,7 +4688,9 @@ final class Web {
     private function agentSoll(): array {
         return ['server_url' => $this->serverUrl(), 'server_ips' => $this->serverIps(), 'launcher_key' => $this->st()->key(), 'programme' => (object)$this->agentProgramme(), 'aktionen' => (object)$this->starterKontexte(), 'drucker' => $this->starterDrucker(),
             'ca' => (string)@file_get_contents(self::$caFile), 'gdt' => ['ordner' => 'C:\\Praxisherz\\GDT', 'geraete' => (object)$this->gdtGeraete()], 'karte' => ['an' => $this->karten()->an()],
-            'tel' => $this->modules->has(self::TEL_MODUL) ? '/starter/' . self::TEL_MODUL : ''];
+            'tel' => $this->modules->has(self::TEL_MODUL) ? '/starter/' . self::TEL_MODUL : '',
+            // Telefonieren im Agent (Agent ab 2.24.0): POST /agent/telefon und WebSocket /agent/telefon/ws am Zertifikats-Port
+            'telefon' => $this->modules->has(self::TEL_MODUL) ? '/agent/' . self::TEL_MODUL : ''];
     }
 
     /** Schnittstelle der Agents (ohne Sitzung; Starter-Schlüssel bzw. eigener Zugang je PC; Fehlversuche gebremst). */
@@ -4697,6 +4700,28 @@ final class Web {
     private const FESTE_PORTS = [443 => 'HTTPS (Praxisherz im Browser)', 80 => 'leitet nur auf die sichere Adresse weiter',
         self::AGENT_PORT => 'Praxisherz-Agent an den Arbeitsplätzen (Anmeldung mit eigenem Zertifikat)'];
 
+    /**
+     * Prüfung für nginx (auth_request vor /agent/<modul> und /agent/<modul>/ws am Zertifikats-Port): Telefonieren im Agent. Anders als agentApi verlangt
+     * sie IMMER das eingetragene Zertifikat. Den Arbeitsplatz nennt allein der Zugang – nie Cookie oder Adresse. Die Methode ist die der Hauptanfrage.
+     */
+    private function agentPruefen(Request $r, string $ziel): Response {
+        $throttle = new Throttle($this->db, Throttle::normalize($r->remote));
+        try { $throttle->check('agent'); } catch (Problem) { return new Response(403); }
+        $platz = $this->ap()->pruefen($r->header('authorization'));
+        $soll = $platz ? $this->ap()->zertifikat((string)$platz['id']) : null;
+        $ist = $r->agentZert === null ? '' : Arbeitsplaetze::zertAbdruck($r->agentZert);
+        if (!$platz || $soll === null || $ist === '' || !hash_equals($soll, $ist)) {
+            $throttle->fail('agent', 20, 600);
+            return new Response(403);
+        }
+        $ws = str_ends_with($ziel, '-ws');
+        $mid = $ws ? substr($ziel, 0, -3) : $ziel;
+        if (!$this->modules->has($mid) || $this->liz()->gesperrt($mid)) return new Response(403);
+        $res = new Response(204);
+        if ($ws) return in_array($platz['id'], $this->bereiche()->rechnerTelefone(), true) ? $res : new Response(403);
+        return $res->with('X-Praxisherz-Arbeitsplatz', rawurlencode(json_encode(['id' => $platz['id'], 'name' => $platz['name'], 'online' => true, 'erkannt' => true], JSON_UNESCAPED_UNICODE)));
+    }
+
     private function agentApi(Request $r): Response {
         $throttle = new Throttle($this->db, Throttle::normalize($r->remote));
         try { $throttle->check('agent'); } catch (Problem) { return Response::json(['error' => 'Zu viele Fehlversuche, bitte später erneut.'], 429); }
@@ -4705,7 +4730,8 @@ final class Web {
         $fail = function (int $code, string $text) use ($throttle): Response { $throttle->fail('agent', 20, 600); return Response::json(['error' => $text], $code); };
         if ($r->path === '/agent/anmelden' && $r->method === 'POST') {
             if (!$this->starter || !$this->starter->verify($r->header('authorization'))) return $fail(401, 'Starter-Schlüssel ungültig.');
-            $a = $this->ap()->anmelden((string)($json['rechner'] ?? ''), (string)($json['system'] ?? ''), $r->remote);
+            try { $a = $this->ap()->anmelden((string)($json['rechner'] ?? ''), (string)($json['system'] ?? ''), $r->remote); }
+            catch (Problem $e) { return Response::json(['error' => $e->getMessage()], $e->http); }
             $this->audit->write('agent', 'arbeitsplatz-angemeldet', $a['name']);
             return Response::json($a);
         }
@@ -5014,7 +5040,7 @@ final class Web {
         }
         return '<section class="card" id="zuordnung"><div class="kartenkopf"><h2>' . ($mitGeraet ? 'Bereich, Telefon und Gerät je PC' : 'Bereich und Telefon je PC') . '</h2>' . V::hilfe('Bereich: Wer sich an diesem PC anmeldet, bekommt den Bereich für heute vorgeschlagen (Modul Aufgaben). '
                 . 'Telefon: Damit wählt Praxisherz an diesem PC, und bei einem Anruf erscheint hier das Fenster zum Öffnen des Patienten. '
-                . ($pcMoeglich ? '„Dieser Rechner ist das Telefon“: Telefonieren mit dem Headset an diesem PC oder Mac, ohne Tischtelefon. Der Rechner bekommt eine eigene Nebenstelle; das kleine Telefonfenster öffnet sich nach der Anmeldung von selbst. ' : '')
+                . ($pcMoeglich ? '„Dieser Rechner ist das Telefon“: Telefonieren mit dem Headset an diesem PC oder Mac, ohne Tischtelefon. Der Rechner bekommt eine eigene Nebenstelle; das kleine Telefonfenster öffnet sich nach der Anmeldung von selbst. Mit Tischtelefon: dieses hier wählen; jede Person kann am Praxisherz-Symbol zwischen Tischtelefon und Rechner umschalten. ' : '')
                 . 'Letzte Anrufer: Das Fenster hinter dem Symbol neben der Uhr zeigt, wer heute angerufen hat, mit Rückruf und Akte. Jede Person an diesem PC sieht das ohne Anmeldung – an PCs mit Publikumsverkehr besser ausschalten.'
                 . ($mitGeraet ? ' Daten prüfen an: Auf diesem Tablet oder Unterschriftenpad erscheint die Seite „Stimmen Ihre Daten?“ nach einem Klick in der Patientenkarte.' : '')) . '</div>'
             . ($bereiche ? '' : '<p class="muted">Bereiche legen Sie im Reiter <a href="/hilfe/arbeitsplatz?ansicht=bereiche">„Bereiche“</a> an.</p>')

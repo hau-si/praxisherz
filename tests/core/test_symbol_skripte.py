@@ -22,6 +22,7 @@ class S:
     ansicht = {'Tel': True, 'Unter': ''}
     pruefen = protokoll = lambda *a: None
 g['Telefon'].holen = lambda self, *a: None
+S.ton = None
 t = g['Telefon'](S())
 t.fokus_weg = lambda r: False
 t.oeffnen()
@@ -196,6 +197,87 @@ melde(leute[:1], [True], None, False, '1' * 16)
 klick('In T2med öffnen')
 assert auftraege[-1] == ['--anruf-wahl', '1' * 16, '0']
 os.remove(os.path.join(sys.argv[3], 'anruf.json'))
+a.tick()
+# Telefon im Agent: dieselben Knöpfe für das Gespräch an diesem Rechner, Patienten weiter aus anruf.json
+lage = os.path.join(sys.argv[3], 'lage')
+g['TON'] = lage
+antwort, eingaben = {'ok': True}, []
+def nebenher(args, fertig, eingabe=None):
+    auftraege.append(args[1:])
+    eingaben.append(json.loads(eingabe) if eingabe else None)
+    ziele = [{'nummer': '201', 'name': 'Labor', 'frei': True}, {'nummer': '203', 'name': 'Büro', 'frei': False}]
+    fertig(0, json.dumps({'stand': tonstand, 'telefone': {'ok': True, 'telefone': ziele}}.get(args[2] if len(args) > 2 else '', antwort)))
+g['im_hintergrund'] = nebenher
+ton = g['Ton'](lambda: a.tick())
+a.ton = ton
+zaehler = [0]
+def tonlage(**s):
+    global tonstand
+    tonstand = {'ok': True, 'moeglich': True, 'aktiv': 'rechner', 'lage': 'bereit', 'name': 'Büro', 'gespraech': None, **s}
+    zaehler[0] += 1
+    with open(lage, 'w', encoding='utf-8') as f:
+        json.dump({'n': zaehler[0], 'lage': tonstand['lage']}, f)
+    ton.tick()
+    warte()
+G = {'id': '0' * 16, 'richtung': 'ein', 'nummer': '0305550100', 'name': '', 'seit': 0, 'stumm': False, 'gehalten': False, 'annehmend': False,
+     'rueckfrage': '', 'rueckfrage_name': ''}
+auftraege.clear()
+tonlage()
+ton.tick()
+assert auftraege == [['ton', 'stand']] and a.fenster is None, 'fragt nur nach einer Änderung'
+melde(leute[:1], [True], None, False, '2' * 16)
+tonlage(lage='klingelt', gespraech=G)
+assert titel() == ['Annehmen', 'Ablehnen', 'In T2med öffnen', 'In Praxisherz öffnen'] and '0305550100' in texte(a.fenster), titel()
+klick('Annehmen')
+assert eingaben[-1] == {'was': 'annehmen', 'gespraech': '0' * 16} and auftraege[-1] == ['ton', 'tun'], 'Auftrag geht über die Standardeingabe'
+klick('In T2med öffnen')
+assert auftraege[-1] == ['--anruf-wahl', '2' * 16, '0'] and a.fenster is not None
+a.zu()
+assert a.fenster is not None, 'laufendes Gespräch lässt sich nicht wegklicken'
+tonlage(lage='gespraech', gespraech={**G, 'seit': int(time.time()) - 65, 'stumm': True})
+assert titel()[:5] == ['Auflegen', '✓ Stumm', 'Halten', 'Verbinden', 'Tasten'] and any(x.startswith('Stumm · 1:0') for x in texte(a.fenster)), (titel(), texte(a.fenster))
+klick('✓ Stumm')
+assert eingaben[-1]['an'] is False
+klick('Tasten')
+klick('5')
+assert eingaben[-1] == {'was': 'taste', 'gespraech': '0' * 16, 'taste': '5'}
+klick('Verbinden')
+assert '● Labor' in texte(a.fenster) and '○ Büro – besetzt oder aus' in texte(a.fenster) and titel().count('Erst fragen') == 1
+if len(sys.argv) > 4:
+    w = a.fenster.get_window()
+    Gdk.pixbuf_get_from_window(w, 0, 0, w.get_width(), w.get_height()).savev(sys.argv[4].replace('.png', '-ton.png'), 'png', [], [])
+antwort = {'ok': False, 'text': 'Dort ist gerade besetzt.'}
+klick('Erst fragen')
+assert eingaben[-1] == {'was': 'verbinden', 'gespraech': '0' * 16, 'wie': 'ankuendigen', 'nummer': '201'} and 'Dort ist gerade besetzt.' in texte(a.fenster)
+antwort = {'ok': True}
+tonlage(lage='gespraech', gespraech={**G, 'rueckfrage': 'gespraech', 'rueckfrage_name': 'Labor'})
+assert titel()[:2] == ['Jetzt verbinden', 'Zurück zum Anrufer'] and 'Rückfrage mit Labor' in texte(a.fenster)
+tonlage(text='Besetzt')
+assert a.fenster is not None and 'Besetzt' in texte(a.fenster) and titel() == []
+tonlage()
+assert a.fenster is None, 'die Meldung des Servers zum beendeten Gespräch öffnet nichts'
+tonlage(lage='waehlt', gespraech={**G, 'id': '3' * 16, 'richtung': 'aus', 'name': 'Labor'})
+assert titel() == ['Auflegen'], 'beim eigenen Wählen keine Patienten des vorigen Anrufs'
+os.remove(os.path.join(sys.argv[3], 'anruf.json'))
+tonlage()
+# Fenster „Praxisherz“: zwei Symbole, das aktive ist grün
+S.ton = ton
+t.oeffnen()
+def gruen():
+    t.fusszeile()
+    warte()
+    return [w for w in ('tisch', 'rechner') if t.geraet[w].get_visible() and t.geraet[w].get_style_context().has_class('ph-an')]
+assert gruen() == ['rechner'] and t.geraet['rechner'].get_tooltip_text() == 'Dieser Rechner ist das Telefon (Büro)'
+t.geraet['tisch'].clicked()
+assert auftraege[-1] == ['ton', 'geraet', 'tisch']
+tonlage(aktiv='tisch', tisch='Empfang (201)')
+assert gruen() == ['tisch'] and t.geraet['tisch'].get_tooltip_text() == 'Tischtelefon Empfang (201)'
+tonlage(aktiv='')
+assert gruen() == [] and not t.geraet['tisch'].get_visible() and t.geraet['rechner'].get_visible()
+assert t.fenster.get_size()[0] <= 268
+tonlage(moeglich=False)
+t.fusszeile()
+assert not t.geraete.get_visible()
 print('gut')
 """
 
@@ -232,6 +314,10 @@ aus.neu = telAusschnitt(liste, 3, 0, 'k3', 900);   // ein neuer Anrufer oben sch
 console.log(JSON.stringify(aus));"""
         r = json.loads(subprocess.run(['node', '-e', node], capture_output=True, text=True, check=True).stdout)
         self.assertEqual(r, {'fehler': [], 'leer': {'ab': 0, 'bis': 0}, 'drei': {'ab': 0, 'bis': 3}, 'neu': {'ab': 1, 'bis': 4}})
+
+    def test_jssip_gleich(self):
+        # Telefon im Agent und Telefonfenster nutzen dieselbe Fassung der Bibliothek
+        self.assertEqual((ORDNER / 'ton/jssip.js').read_bytes(), (ORDNER.parents[2] / 'modules/telefon/public/assets/jssip.js').read_bytes())
 
     @unittest.skipUnless(shutil.which('node'), 'node fehlt')
     def test_suchfeld_und_anruf_macos(self):

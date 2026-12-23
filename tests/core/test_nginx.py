@@ -6,9 +6,13 @@ import copy
 import json
 import os
 import re
+import socket
+import socketserver
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -72,7 +76,7 @@ class Vorlage(unittest.TestCase):
                       'fastcgi_param PRAXISHERZ_AGENT_ZERT $ssl_client_escaped_cert;', 'location / { return 404; }'):
             self.assertIn(zeile, agent)
         self.assertNotIn('/anmelden', agent)
-        self.assertNotIn('auth_request', agent)
+        self.assertNotIn('auth_request', agent)      # ohne Modul mit WebSocket (siehe test_telefonieren_im_agent)
         # Programm gepackt (langsame Leitungen), nur Binärdaten – nie JSON mit Zugangsdaten, nie auf 443.
         self.assertIn('gzip_types application/octet-stream;', agent)
         self.assertNotIn('json', agent.split('gzip_types', 1)[1].split(';', 1)[0])
@@ -96,6 +100,23 @@ class Vorlage(unittest.TestCase):
             self.assertTrue(pfad.match(gut), gut)
         for schlecht in ('/agent/anmelden', '/agent/sichtschutz', '/verwaltung', '/agent/programm/../x', '/agent/abholen/x'):
             self.assertFalse(pfad.match(schlecht), schlecht)
+
+    def test_telefonieren_im_agent(self):
+        conf = nginx.render(HOSTS, manifest.check_all(ROOT / 'modules'))
+        vorn, agent = conf.split('listen 8444 ssl;')
+        self.assertNotIn('/agent/telefon', vorn)
+        self.assertNotIn('_agent-pruefen', vorn)
+        self.assertEqual(agent.count('auth_request /_agent-pruefen/telefon'), 2)
+        rein = agent.split('location = /agent/telefon {', 1)[1].split('\n    }', 1)[0]
+        for z in ('limit_except POST { deny all; }', 'fastcgi_param PRAXISHERZ_OEFFENTLICH agent;', 'fastcgi_param PRAXISHERZ_ARBEITSPLATZ $praxisherz_platz;',
+                  'fastcgi_param HTTP_COOKIE "";'):
+            self.assertIn(z, rein)
+        ws = agent.split('location = /agent/telefon/ws {', 1)[1].split('\n    }', 1)[0]
+        for z in ('auth_request /_agent-pruefen/telefon-ws;', 'proxy_set_header Authorization "";', 'proxy_set_header Cookie "";', 'proxy_set_header Origin "";'):
+            self.assertIn(z, ws)
+        pruef = agent.split('location ^~ /_agent-pruefen/ {', 1)[1].split('\n    }', 1)[0]
+        for z in ('internal;', 'REQUEST_URI $uri;', 'PRAXISHERZ_AGENT_ZERT $ssl_client_escaped_cert;', 'fastcgi_pass_request_body off;'):
+            self.assertIn(z, pruef)
 
     def test_jedes_modul_wird_geprueft(self):
         for mid, path in (('beispiel', '/beispiel'), ('kasse', '/kasse')):
@@ -279,6 +300,101 @@ class Befehl(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+@unittest.skipUnless(Path('/usr/sbin/nginx').exists() and Path('/etc/nginx/fastcgi_params').exists(), 'nginx nicht installiert')
+class AgentTelefonEcht(unittest.TestCase):
+    """Port 8444 mit echtem nginx: Was kommt bei der Prüfung und beim Modul an? Basis und Modul sind hier ein kleiner FastCGI-Ersatz."""
+
+    def test_pruefung_und_weitergabe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            for name in ('server', 'agent'):
+                subprocess.run(['openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes',
+                                '-keyout', f'{tmp}/{name}.key', '-out', f'{tmp}/{name}.crt',
+                                '-days', '1', '-subj', '/CN=praxisherz.example.org'], check=True, capture_output=True)
+            with socket.socket() as s:
+                s.bind(('127.0.0.1', 0))
+                port = s.getsockname()[1]
+            gesehen = []
+
+            class Fcgi(socketserver.StreamRequestHandler):
+                def handle(self):
+                    param, ende = b'', False
+                    while not ende:
+                        k = self.rfile.read(8)
+                        if len(k) < 8:
+                            return
+                        art, laenge, rest = k[1], int.from_bytes(k[4:6], 'big'), k[6]
+                        inhalt = self.rfile.read(laenge)
+                        self.rfile.read(rest)
+                        if art == 4:
+                            param += inhalt
+                        ende = art == 5 and laenge == 0
+                    p, i = {}, 0
+                    while i < len(param):
+                        teile = []
+                        for _ in range(2):
+                            n = param[i]
+                            if n & 128:
+                                n = int.from_bytes(param[i:i + 4], 'big') & 0x7fffffff
+                                i += 3
+                            i += 1
+                            teile.append(n)
+                        name = param[i:i + teile[0]].decode()
+                        p[name] = param[i + teile[0]:i + sum(teile)].decode()
+                        i += sum(teile)
+                    gesehen.append(p)
+                    if p['REQUEST_URI'].startswith('/_agent-pruefen/'):
+                        gut = p.get('PRAXISHERZ_AGENT_ZERT', '') and p.get('HTTP_AUTHORIZATION') == 'Bearer gut'
+                        out = b'Status: 204\r\nX-Praxisherz-Arbeitsplatz: PLATZ\r\n\r\n' if gut else b'Status: 403\r\n\r\n'
+                    else:
+                        out = b'Status: 200\r\nContent-Type: application/json\r\n\r\n{"ok":true}'
+                    self.wfile.write(b'\x01\x06\x00\x01' + len(out).to_bytes(2, 'big') + b'\0\0' + out + b'\x01\x03\x00\x01\x00\x08\0\0' + bytes(8))
+
+            class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+                daemon_threads = True
+            conf = nginx.render(HOSTS, manifest.check_all(ROOT / 'modules'), pq=False).replace(nginx.CA_DIR + '/', tmp + '/')
+            conf = re.sub(r'unix:/run/[a-z/-]+\.sock', f'unix:{tmp}/f.sock', re.sub(r'\n\s*listen \[::\]:[^\n]*', '', conf))
+            conf = 'server {' + conf.split('# Agents mit eigenem Zertifikat', 1)[1].split('server {', 1)[1].replace('listen 8444', f'listen 127.0.0.1:{port}')
+            (t / 'site.conf').write_text(conf.replace('include fastcgi_params;', 'include /etc/nginx/fastcgi_params;'))
+            (t / 'nginx.conf').write_text(f'daemon off; pid {tmp}/nginx.pid; error_log stderr; events {{}} http {{ access_log off; client_body_temp_path {tmp}; '
+                                          f'fastcgi_temp_path {tmp}; proxy_temp_path {tmp}; include {tmp}/site.conf; }}\n')
+            f = Server(f'{tmp}/f.sock', Fcgi)
+            os.chmod(tmp, 0o755)
+            os.chmod(f'{tmp}/f.sock', 0o777)
+            threading.Thread(target=f.serve_forever, daemon=True).start()
+            n = subprocess.Popen(['/usr/sbin/nginx', '-p', tmp, '-c', f'{tmp}/nginx.conf'], stderr=subprocess.PIPE, text=True)
+            try:
+                for _ in range(50):
+                    with socket.socket() as s:
+                        if s.connect_ex(('127.0.0.1', port)) == 0:
+                            break
+                    time.sleep(0.1)
+
+                def ruf(pfad, *mehr, zert=True, token='gut'):
+                    return subprocess.run(['curl', '-sk', '--noproxy', '*', '--max-time', '5', '--resolve', f'praxisherz.example.org:{port}:127.0.0.1',
+                                           '-o', '/dev/null', '-w', '%{http_code}',
+                                           *(['--cert', f'{tmp}/agent.crt', '--key', f'{tmp}/agent.key'] if zert else []),
+                                           '-H', f'Authorization: Bearer {token}', '-H', 'Cookie: ph_platz=fremd',
+                                           '-H', 'X-Praxisherz-Arbeitsplatz: FREMD', *mehr, f'https://praxisherz.example.org:{port}{pfad}'], capture_output=True, text=True).stdout
+                self.assertEqual(ruf('/agent/telefon', '-d', '{"action":"stand"}'), '200')
+                pruef, modul = gesehen[-2:]
+                self.assertEqual((pruef['REQUEST_URI'], pruef['REQUEST_METHOD'], pruef['CONTENT_LENGTH']), ('/_agent-pruefen/telefon', 'POST', ''))
+                self.assertEqual((modul['PRAXISHERZ_OEFFENTLICH'], modul['PRAXISHERZ_ARBEITSPLATZ'], modul['CONTENT_LENGTH']), ('agent', 'PLATZ', '18'))
+                self.assertFalse(modul.get('HTTP_COOKIE') or modul.get('HTTP_AUTHORIZATION') or modul.get('PRAXISHERZ_AGENT_ZERT'))
+                self.assertEqual(ruf('/agent/telefon', '-d', '{}', zert=False), '403')
+                self.assertEqual(ruf('/agent/telefon', '-d', '{}', token='falsch'), '403')
+                self.assertEqual(ruf('/agent/telefon'), '403')                      # nur POST
+                self.assertEqual(ruf('/_agent-pruefen/telefon'), '404')             # nie von außen
+                self.assertEqual(ruf('/agent/telefon/ws', zert=False), '403')
+                self.assertEqual(ruf('/agent/telefon/ws'), '502')                   # erlaubt; die Anlage läuft hier nicht
+                self.assertEqual(gesehen[-1]['REQUEST_URI'], '/_agent-pruefen/telefon-ws')
+            finally:
+                n.terminate()
+                n.communicate()
+                f.shutdown()
+                f.server_close()
 
 
 @unittest.skipUnless(Path('/usr/sbin/nginx').exists() and Path('/etc/nginx/fastcgi_params').exists(), 'nginx nicht installiert')

@@ -25,13 +25,25 @@ final class PcTelefon {
         return false;
     }
 
-    /** Rechner, die laut Basis selbst das Telefon sind: Kennung → Name; null, solange die Basis nichts gemeldet hat. */
+    /** Rechner, die das Telefon sind: laut Basis oder am Rechner selbst eingeschaltet (AgentTelefon). Kennung → Name; null, solange die Basis nichts gemeldet hat. */
     public static function wunsch(): ?array {
         $d = Anrufe::basisPc();
         if ($d === null) return null;
         $out = [];
         foreach ((array)($d['pc_telefone'] ?? []) as $pc => $name) if (preg_match('/^(?!-$)[A-Za-z0-9_.-]{1,64}$/D', (string)$pc)) $out[(string)$pc] = is_string($name) ? $name : '';
-        return $out;
+        return $out + AgentTelefon::wunsch();
+    }
+
+    /** Tischtelefon am Platz dieses Rechners laut Basis ('' = keines) – unabhängig davon, womit dort gerade telefoniert wird. */
+    public static function tisch(array $cfg, string $pc): string {
+        $n = Tischtelefon::nebenstelle($cfg, (string)(Anrufe::basisTische()[$pc] ?? ''));
+        return $n === null ? '' : (string)$n['nummer'];
+    }
+
+    /** Ist dieser Rechner neben einem Tischtelefon gerade selbst das Telefon (Agent an, Kopfhörer gewählt)? Nummer seiner Nebenstelle oder ''. */
+    public static function aktivNebenTisch(array $cfg, string $pc): string {
+        $n = self::nebenstellen($cfg)[$pc] ?? null;
+        return $n !== null && ($n['tisch'] ?? '') !== '' && self::offen((string)$n['nummer']) ? (string)$n['nummer'] : '';
     }
 
     private static function fehlerDatei(): string { return Anlage::$data . '/pc-telefon-fehler.json'; }
@@ -49,7 +61,7 @@ final class PcTelefon {
      */
     public static function abgleichen(\PraxisherzModul $k, bool $warten = false): bool {
         if (!Anlage::eingerichtet() || ($wunsch = self::wunsch()) === null) return false;
-        $gleich = static fn(array $cfg): bool => !array_diff_key($wunsch, self::nebenstellen($cfg)) && !array_diff_key(self::nebenstellen($cfg), $wunsch);
+        $gleich = static fn(array $cfg): bool => !array_diff_key($wunsch, self::nebenstellen($cfg)) && !array_diff_key(self::nebenstellen($cfg), $wunsch) && !self::umgezogen($cfg);
         $fehler = self::fehler() !== '';
         if (!$fehler && $gleich(Anlage::laden())) return false;
         if ($fehler && time() - (int)@filemtime(self::fehlerDatei()) < self::PAUSE) return false;
@@ -71,14 +83,25 @@ final class PcTelefon {
         }
     }
 
+    /** Rechner, die an ein anderes (oder kein) Tischtelefon gewandert sind: Kennung → Nebenstelle. Sie bekommen eine neue Nebenstelle mit neuem Passwort. */
+    private static function umgezogen(array $cfg): array {
+        return array_filter(self::nebenstellen($cfg), static fn(array $n, string $pc): bool => ($n['tisch'] ?? '') !== self::tisch($cfg, $pc), ARRAY_FILTER_USE_BOTH);
+    }
+
     /** Fehlende Nebenstellen anlegen, überzählige löschen (nur für Tests öffentlich). @param array<string,string> $wunsch */
     public static function angeglichen(array $cfg, array $wunsch, \PraxisherzModul $k): array {
         $da = self::nebenstellen($cfg);
-        foreach (array_diff_key($da, $wunsch) as $n) $cfg = self::frei($cfg, (string)$n['nummer'], $k);
-        foreach (array_diff_key($wunsch, $da) as $pc => $name) $cfg = self::anlegen($cfg, (string)$pc, $name, $k);
+        foreach (array_diff_key($da, $wunsch) + self::umgezogen($cfg) as $n) $cfg = self::frei($cfg, (string)$n['nummer'], $k);
+        foreach (array_diff_key($wunsch, self::nebenstellen($cfg)) as $pc => $name) $cfg = self::anlegen($cfg, (string)$pc, $name, $k);
         // Reserven, die inzwischen am Ende der Reihe stehen, fallen weg
         foreach (array_reverse($cfg['nebenstellen']) as $n) if (($n['pc'] ?? '') === self::RESERVE) $cfg = self::frei($cfg, (string)$n['nummer'], $k);
         return $cfg;
+    }
+
+    /** Einstellungen, nachdem ein Admin einen selbst eingeschalteten Rechner entfernt hat: ohne dessen Nebenstelle. */
+    public static function ohneSelbst(\PraxisherzModul $k, string $pc): array {
+        AgentTelefon::entfernen($pc);
+        return self::angeglichen(Anlage::laden(), self::wunsch() ?? [], $k);
     }
 
     /** Name für die Anzeige am Telefon: nur Zeichen, die die Anlage annimmt (lib/anlage.py _name). */
@@ -88,8 +111,12 @@ final class PcTelefon {
     }
 
     private static function anlegen(array $cfg, string $pc, string $name, \PraxisherzModul $k): array {
-        $neu = static fn(string $nr, bool $ws): array => ['nummer' => $nr, 'name' => self::name($name, $nr), 'passwort' => $k->verschluesseln(Anlage::neuesPasswort(), 'nebenstelle'), 'warteschlange' => $ws, 'pc' => $pc];
-        foreach ($cfg['nebenstellen'] as $i => $n) if (($n['pc'] ?? '') === self::RESERVE) { $cfg['nebenstellen'][$i] = $neu((string)$n['nummer'], (bool)$n['warteschlange']); return $cfg; }
+        $tisch = self::tisch($cfg, $pc);
+        $neu = static fn(string $nr, bool $ws): array => ($tisch !== '' ? ['tisch' => $tisch] : []) + ['nummer' => $nr, 'name' => self::name($name, $nr), 'passwort' => $k->verschluesseln(Anlage::neuesPasswort(), 'nebenstelle'), 'warteschlange' => $ws, 'pc' => $pc];
+        // Neben einem Tischtelefon: in der Warteschlange nur, wenn auch dieses dazugehört
+        $schlange = true;
+        foreach ($cfg['nebenstellen'] as $n) if ($tisch !== '' && (string)$n['nummer'] === $tisch) $schlange = !empty($n['warteschlange']);
+        foreach ($cfg['nebenstellen'] as $i => $n) if (($n['pc'] ?? '') === self::RESERVE && (bool)$n['warteschlange'] === $schlange) { $cfg['nebenstellen'][$i] = $neu((string)$n['nummer'], (bool)$n['warteschlange']); return $cfg; }
         if (count($cfg['nebenstellen']) >= 100) throw new \InvalidArgumentException('Höchstens 100 Telefone.');
         $belegt = array_map('intval', array_column($cfg['nebenstellen'], 'nummer'));
         $reihe = array_map('intval', array_column(array_filter($cfg['nebenstellen'], static fn($n) => !empty($n['warteschlange'])), 'nummer'));
@@ -97,7 +124,8 @@ final class PcTelefon {
         $nr = $reihe ? max($reihe) + 1 : 201;
         // Nie 700–704 (Parken) und nichts mit 11 am Anfang (Notruf und Sonderdienste, lib/anlage.py lehnt es ab)
         $geht = static fn(int $n): bool => !in_array($n, $belegt, true) && !($n >= 700 && $n <= 704) && !str_starts_with((string)$n, '11');
-        $ws = $geht($nr);
+        $ws = $schlange && $geht($nr);
+        if (!$schlange) $nr = max([200, ...$belegt]) + 1;       // die Nummer hinter der Reihe bleibt für die Warteschlange frei
         while (!$geht($nr)) $nr++;
         $cfg['nebenstellen'][] = $neu((string)$nr, $ws);
         return $cfg;
@@ -140,16 +168,21 @@ final class PcTelefon {
     /** Ist das Telefonfenster dieser Nebenstelle offen? Etwas großzügiger als FRISCH: Browser drosseln Fenster im Hintergrund. */
     public static function offen(string $nummer): bool { return time() - (int)(self::fenster()[$nummer]['zeit'] ?? 0) < 120; }
 
+    /** Telefoniert an dieser Nebenstelle gerade der Agent selbst (kein Telefonfenster)? */
+    public static function amAgent(string $nummer): bool { return self::offen($nummer) && (self::fenster()[$nummer]['art'] ?? '') === 'agent'; }
+
     /** Rechner als Telefon für die Knöpfe im Fenster „Anruf“ des Agenten: Sein Telefonfenster nimmt den Auftrag „talk“ immer an (assets/fenster.js). */
     public static function fuerAnruf(array $cfg, string $pc): ?array {
         $n = self::nebenstellen($cfg)[$pc] ?? null;
+        if (($n['tisch'] ?? '') !== '' && !self::offen((string)$n['nummer'])) return null;      // gerade gilt das Tischtelefon
         return $n === null ? null : ['annehmen' => 'endpunkt'] + $n;
     }
 
-    /** Nebenstelle des Rechners, an dem dieser Browser sitzt (null = dieser Rechner ist kein Telefon). */
-    public static function hier(\PraxisherzModul $k, array $cfg): ?array {
+    /** Nebenstelle des Rechners, an dem dieser Browser sitzt (null = dieser Rechner ist kein Telefon). Neben einem Tischtelefon telefoniert nur der Agent selbst ($agent): Das Telefonfenster bedient dort das Tischtelefon. */
+    public static function hier(\PraxisherzModul $k, array $cfg, bool $agent = false): ?array {
         $a = $k->arbeitsplatz();
-        return $a === null ? null : (self::nebenstellen($cfg)[$a['id']] ?? null);
+        $n = $a === null ? null : (self::nebenstellen($cfg)[$a['id']] ?? null);
+        return ($n['tisch'] ?? '') !== '' && !$agent ? null : $n;
     }
 
     /**
@@ -157,21 +190,21 @@ final class PcTelefon {
      * das Telefon klingelt wieder in der Warteschlange mit, wenn es das Schließen des Fensters abgemeldet hat. Ist schon ein anderes Fenster offen (auch in
      * einem anderen Browser), kommt nur „belegt“ zurück, bis jemand „Hier übernehmen“ antippt; $vorher = Kennung derselben Seite vor dem Neuladen.
      */
-    public static function zugang(\PraxisherzModul $k, array $cfg, string $fenster, string $vorher = '', bool $uebernehmen = false): array {
-        $n = self::hier($k, $cfg) ?? throw new \InvalidArgumentException('Dieser Rechner ist nicht als Telefon eingerichtet.');
+    public static function zugang(\PraxisherzModul $k, array $cfg, string $fenster, string $vorher = '', bool $uebernehmen = false, string $art = 'fenster'): array {
+        $n = self::hier($k, $cfg, $art === 'agent') ?? throw new \InvalidArgumentException('Dieser Rechner ist nicht als Telefon eingerichtet.');
         if (!preg_match('/^[0-9a-f]{32}$/D', $fenster)) throw new \InvalidArgumentException('Ungültige Anfrage.');
         self::amPlatz($k);
         $nr = (string)$n['nummer'];
         $da = self::fenster()[$nr] ?? null;
         if (!$uebernehmen && $da !== null && !in_array($da['id'] ?? '', [$fenster, $vorher], true) && time() - (int)($da['zeit'] ?? 0) < self::FRISCH) return ['belegt' => true];
-        self::merken($nr, $fenster);
-        try { Anrufe::fensterSchlange($nr, true); } catch (\RuntimeException) { /* Anlage startet gerade: das Fenster meldet sich trotzdem an */ }
+        self::merken($nr, $fenster, $art);
+        try { Anrufe::fensterSchlange($nr, true, (string)($n['tisch'] ?? '')); } catch (\RuntimeException) { /* Anlage startet gerade: das Fenster meldet sich trotzdem an */ }
         return ['nummer' => $nr, 'name' => (string)$n['name'], 'passwort' => Anlage::nebenstellePasswort($cfg, $nr, $k), 'probe' => '*43'];
     }
 
     /** Lebenszeichen: Gilt dieses Fenster noch? false = ein anderes hat das Telefon übernommen. */
-    public static function da(\PraxisherzModul $k, array $cfg, string $fenster): bool {
-        $n = self::hier($k, $cfg);
+    public static function da(\PraxisherzModul $k, array $cfg, string $fenster, bool $agent = false): bool {
+        $n = self::hier($k, $cfg, $agent);
         $d = $n === null ? null : (self::fenster()[(string)$n['nummer']] ?? null);
         if ($d === null || ($d['id'] ?? '') !== $fenster) return false;
         if (time() - (int)$d['zeit'] >= 10) self::merken((string)$n['nummer'], $fenster);
@@ -192,18 +225,18 @@ final class PcTelefon {
         return false;
     }
 
-    private static function merken(string $nummer, string $fenster): void {
-        Anlage::gesperrt('pcfenster', static function () use ($nummer, $fenster): void {
+    private static function merken(string $nummer, string $fenster, string $art = ''): void {
+        Anlage::gesperrt('pcfenster', static function () use ($nummer, $fenster, $art): void {
             $a = self::fenster();
-            if ($fenster === '') unset($a[$nummer]); else $a[$nummer] = ['id' => $fenster, 'zeit' => time()];
+            if ($fenster === '') unset($a[$nummer]); else $a[$nummer] = ['id' => $fenster, 'zeit' => time(), 'art' => $art !== '' ? $art : (string)($a[$nummer]['art'] ?? 'fenster')];
             Anlage::atomar(self::fensterDatei(), (string)json_encode((object)$a), 0600);
         });
     }
 
     /** Für den Agent am PC: Gibt es hier das Telefonfenster, und soll es sich von selbst öffnen (nur wenn der Rechner selbst das Telefon ist)? Nur der Pfad, keine Zugangsdaten. */
     public static function fuerAgent(array $cfg, string $pc): array {
-        if (isset(self::nebenstellen($cfg)[$pc])) return ['ok' => true, 'fenster' => tf_basis() . '/fenster'];
+        if (isset(self::nebenstellen($cfg)[$pc]) && self::tisch($cfg, $pc) === '') return ['ok' => true, 'fenster' => tf_basis() . '/fenster'];
         // Tischtelefon am Platz: „Telefon öffnen“ im Menü; ältere Agents bekommen nichts (sie öffneten es von selbst)
-        return ['ok' => true, 'fenster' => ''] + (Tischtelefon::nebenstelle($cfg, Anrufe::telefonVonPc($pc)) !== null ? ['tisch' => tf_basis() . '/fenster'] : []);
+        return ['ok' => true, 'fenster' => ''] + (self::tisch($cfg, $pc) !== '' ? ['tisch' => tf_basis() . '/fenster'] : []);
     }
 }

@@ -98,6 +98,7 @@ func telFensterDa() bool {
 // nach der Anmeldung am Rechner und wenn der Rechner erst später zum Telefon wird – nie ein zweites Mal von selbst.
 type telFensterWache struct {
 	offen bool // schon geöffnet (oder nach einer Aktualisierung des Agents noch offen)
+	ton   *Ton // Telefon im Agent: solange es übernimmt, öffnet sich kein Fenster von selbst
 }
 
 // schritt: eine Abfrage. Liefert die Wartezeit bis zur nächsten.
@@ -115,6 +116,9 @@ func (w *telFensterWache) schritt(ordner string, client *http.Client, oeffnen fu
 		w.offen = false
 		return telFensterTakt
 	}
+	if !w.offen && w.ton.Uebernimmt() {
+		return telFensterWarten // fällt es aus (kein Browser, gestört), öffnet sich das Fenster
+	}
 	if !w.offen {
 		if oeffnen(cfg, link) != nil {
 			return telFensterWarten
@@ -124,10 +128,13 @@ func (w *telFensterWache) schritt(ordner string, client *http.Client, oeffnen fu
 	return telFensterTakt
 }
 
-func telFensterStarten(ordner string, merken func(bool)) {
-	w := telFensterWache{offen: os.Getenv(neustartMarke) != ""}
+func telFensterStarten(ordner string, ton *Ton, merken func(bool)) {
+	w := telFensterWache{ton: ton, offen: os.Getenv(neustartMarke) != ""}
 	_ = os.Unsetenv(neustartMarke)
 	go func() {
+		if ton != nil {
+			time.Sleep(3 * time.Second) // das Telefon im Agent zuerst fragen lassen
+		}
 		for {
 			time.Sleep(w.schritt(ordner, nil, telFensterOeffnen, merken))
 		}

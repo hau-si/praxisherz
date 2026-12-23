@@ -11,6 +11,9 @@ rm -f /usr/share/applications/praxisherz-starter.desktop /etc/xdg/autostart/prax
 [ -f /etc/xdg/mimeapps.list ] && sed -i '/^x-scheme-handler\/tel=praxisherz-starter\.desktop$/d' /etc/xdg/mimeapps.list
 pkill -f '/opt/praxisherz-agent/praxisherz-starter --tray' 2>/dev/null
 command -v update-desktop-database >/dev/null && update-desktop-database /usr/share/applications 2>/dev/null
+# Telefon an diesem Rechner: Browserprofil der Person, die mit sudo aufruft
+heim=$(getent passwd "${SUDO_USER:-}" | cut -d: -f6)
+if [ -n "$heim" ] && [ -d "$heim/.cache/Praxisherz/Telefon" ]; then rm -rf -- "$heim/.cache/Praxisherz/Telefon"; fi
 # Zertifikat: Speicher des Systems und Richtlinien der Browser (die Firefox-Richtlinie nur, wenn sie vom Agent stammt).
 rm -f /etc/opt/chrome/policies/managed/praxisherz.json /etc/chromium/policies/managed/praxisherz.json
 if [ -f /etc/firefox/policies/policies.json ] && grep -q '"praxisherz"' /etc/firefox/policies/policies.json; then rm -f /etc/firefox/policies/policies.json; fi
@@ -20,7 +23,7 @@ if [ -f /etc/pki/ca-trust/source/anchors/praxisherz-ca.crt ]; then rm -f /etc/pk
 sed -i '/# Praxisherz$/d' /etc/hosts 2>/dev/null
 for f in /var/lib/praxisherz-agent/GDT/*; do [ -e "$f" ] && rm -f -- "$f"; done
 rmdir /var/lib/praxisherz-agent/GDT /var/lib/praxisherz-agent/anstoss 2>/dev/null
-for f in agent.json client.json ca.crt server.crt status.json starter.log starter.log.1 dienst.lock anruf.json sichtschutz.json drucker.txt; do rm -f -- "/var/lib/praxisherz-agent/$f"; done
+for f in agent.json client.json ca.crt server.crt status.json starter.log starter.log.1 dienst.lock anruf.json sichtschutz.json drucker.txt telefon.sock; do rm -f -- "/var/lib/praxisherz-agent/$f"; done
 rmdir /var/lib/praxisherz-agent 2>/dev/null || echo 'Hinweis: In /var/lib/praxisherz-agent liegen noch Dateien; bitte von Hand prüfen und löschen.'
 rm -f /opt/praxisherz-agent/praxisherz-starter /opt/praxisherz-agent/deinstallieren-linux.sh
 rmdir /opt/praxisherz-agent 2>/dev/null

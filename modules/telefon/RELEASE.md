@@ -1,5 +1,13 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.198
+
+- Telefon an diesem Rechner: Der Agent (ab 2.24.0; Windows, Mac und Linux) telefoniert selbst; jede Person schaltet es am Symbol ein. Das Modul legt die
+  Nebenstelle von selbst an. Unter Einstellungen → Anlage stehen die Rechner, der Admin kann sie entfernen.
+- Platz mit Tischtelefon: Umschalten am Symbol, Vorgabe ist das Tischtelefon. Ist der Rechner gewählt, gehen interne Anrufe, Durchwahl und Warteschlange
+  dorthin; ist er aus oder abgestürzt, klingelt nach etwa fünf Sekunden wieder das Tischtelefon. Eine Abmeldung von der Warteschlange wandert mit.
+- Braucht Basis 0.22.0-beta.457. Mit echtem Asterisk und nachgestelltem Tischtelefon geprüft, nicht mit echten Telefonen.
+
 ## 0.1.0-beta.197
 
 - Aufruf aus T2med mit einer neuen Patientennummer: Der Patient steht gleich im Verzeichnis. Braucht Basis 0.22.0-beta.455.

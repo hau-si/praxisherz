@@ -80,6 +80,15 @@ class Einstellung(unittest.TestCase):
         self.assertEqual(manifest.check_file(MODUL / 'module.toml')['web']['websocket'] if hasattr(manifest, 'check_file')
                          else manifest.check_text((MODUL / 'module.toml').read_text())['web']['websocket'], anlage.PC_PORT)
 
+    def test_rechner_neben_tischtelefon(self):
+        """Feste Anrufe an das Tischtelefon gehen zum angemeldeten Rechner; ohne Tischtelefon bleibt die Angabe ohne Wirkung."""
+        c = {'nebenstellen': [{'nummer': '201', 'pc': '', 'geraete': 2}, {'nummer': '205', 'pc': 'pc-a', 'tisch': '201', 'geraete': 1}, {'nummer': '2011', 'pc': '', 'geraete': 1}]}
+        f = anlage.geraete_anwenden(anlage.rechner_anwenden({'x.conf': 'Dial(PJSIP/201,20)\nDial(PJSIP/2011,20)\nDial(PJSIP/205,20)\n', 'x.py': 'Dial(PJSIP/201,20)'}, c), c)
+        z = f['x.conf'].splitlines()
+        self.assertRegex(z[0], r'^Dial\(\$\{IF\(\$\[.*DEVICE_STATE\(PJSIP/205\).*\]\?PJSIP/205:.*201.*\)\},20\)$')
+        self.assertEqual(z[1:] + [f['x.py']], ['Dial(PJSIP/2011,20)', 'Dial(PJSIP/205,20)', 'Dial(PJSIP/201,20)'])
+        self.assertEqual(z[0].count('('), z[0].count(')'))
+
     def test_nur_pcs_ohne_netz(self):
         c = anlage.check({**CFG, 'netz': {}, 'nebenstellen': [PC]})
         self.assertEqual((c['nebenstellen'][0]['pc'], c['nebenstellen'][0]['mac'], c['nebenstellen'][0]['tasten']), ('pc-a', '', []))
@@ -198,6 +207,10 @@ class Gespraech(unittest.TestCase):
         php_ort = f'        proxy_pass http://127.0.0.1:{php_port}/telefon/ws/zu;'
         zeilen = [php_ort if 'fastcgi_pass' in z and 'ws-zu' in ''.join(zeilen[max(0, i - 3):i]) else z for i, z in enumerate(zeilen)]
         ws = '\n'.join(zeilen[next(i for i, z in enumerate(zeilen) if z.strip() == 'location = /telefon/ws {'):])
+        # Telefon im Agent (/agent/telefon und /agent/telefon/ws): ebenso aus der Basis; der Zugang „probe“ steht für den Rechner pc-a
+        agent = [f'proxy_pass http://127.0.0.1:{php_port}; proxy_set_header X-Praxisherz-Platz pc-a;' if 'fastcgi_pass' in z else z
+                 for z in nginx._agent_modul(manifest.check_text((MODUL / 'module.toml').read_text())) if 'fastcgi_' not in z or 'fastcgi_pass' in z]
+        agent = '\n'.join(agent)
         subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', str(t / 'k.pem'), '-out', str(t / 'c.pem'),
                         '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost'], check=True, capture_output=True)
         (t / 'fastcgi_params').write_text('')
@@ -206,6 +219,8 @@ http {{ access_log off; client_body_temp_path {t}/tmp; proxy_temp_path {t}/tmp; 
  server {{ listen 127.0.0.1:{cls.port} ssl; ssl_certificate {t}/c.pem; ssl_certificate_key {t}/k.pem;
   location ^~ /_auth/ {{ internal; if ($cookie_sitzung != "an") {{ return 401; }} return 204; }}
 {ws}
+{agent}
+  location ^~ /_agent-pruefen/ {{ internal; if ($http_authorization != "Bearer probe") {{ return 403; }} return 204; }}
   location / {{ auth_request /_auth/telefon; proxy_pass http://127.0.0.1:{php_port}; proxy_set_header Host $http_host; }} }} }}
 ''')
         cls.starten(['php', '-S', f'127.0.0.1:{php_port}', str(Path(__file__).with_name('fenster-router.php'))])
@@ -468,6 +483,181 @@ http {{ access_log off; client_body_temp_path {t}/tmp; proxy_temp_path {t}/tmp; 
             haupt.write_text(haupt.read_text() + f'\n#include "{self.etc}/extensions-test.conf"\n')
         self.rx('dialplan reload')
         self.rx('channel originate Local/s@ph-test-an extension s@ph-test')
+
+    # ---- Telefon im Agent: dasselbe ohne Fenster (core/client/starter/ton.go, ton/ton.js) ----
+    def agent(self):
+        """Dienst und Programm am Symbol (Go) mit unsichtbarem Browser am Rechner pc-a; liefert frage(pfad, körper) wie die Fenster des Agents."""
+        d = Path(tempfile.mkdtemp(dir=self.t))
+        prog = self.t / 'ton.test'
+        if not prog.exists():
+            subprocess.run(['go', 'test', '-c', '-o', str(prog), '.'], cwd=ROOT / 'core/client/starter', check=True, capture_output=True)
+        log = (d / 'log').open('wb')
+        self.addCleanup(log.close)
+        p = subprocess.Popen([str(prog), '-test.run', 'TestTonEcht', '-test.v'], cwd=d, stdin=subprocess.PIPE, stdout=log, stderr=log, env={
+            **os.environ, 'PRAXISHERZ_TON_ECHT': str(d), 'TON_SERVER': f'https://127.0.0.1:{self.port}',
+            'TON_BROWSER': chromium() or self.pw.chromium.executable_path, 'TON_WAV': str(self.t / 'pc-a.wav')})
+        self.addCleanup(lambda: (p.stdin.close(), p.wait(20)))
+
+        def frage(pfad: str, was=None) -> dict:
+            r = subprocess.run(['curl', '-s', '--max-time', '15', '--unix-socket', str(d / 'eigen/ton.sock'), '-d', was if isinstance(was, str) else json.dumps(was or {}), f'http://x/{pfad}'],
+                               capture_output=True, text=True).stdout
+            return json.loads(r or '{}')
+        frage.ordner = d
+        return frage
+
+    def stand(self, frage, passt, sekunden: float = 20) -> dict:
+        ende = time.time() + sekunden
+        while time.time() < ende:
+            s = frage('stand')
+            if s and passt(s):
+                return s
+            time.sleep(0.1)
+        self.fail(f'{s} {(frage.ordner / "log").read_text()[-600:]} {(self.t / "nginx.log").read_text()[-600:]}')
+
+    @unittest.skipUnless(shutil.which('go'), 'Go fehlt')
+    def test_im_agent(self):
+        self.zuordnen(pc_b='Labor')
+        (self.t / 'daten/pc-selbst.json').unlink(missing_ok=True)
+        b = self.fenster('pc-b')
+        b.locator('body[data-stand="bereit"]').wait_for(timeout=20000)
+        self.addCleanup(self.rx, 'channel request hangup all')
+        f = self.agent()
+        s = self.stand(f, lambda s: s['moeglich'])
+        self.assertEqual((s['aktiv'], s['lage']), ('', 'aus'))             # niemand hat es eingeschaltet: nichts läuft von selbst
+        self.assertTrue(f('geraet', 'rechner')['ok'])
+        s = self.stand(f, lambda s: s['lage'] == 'bereit')
+        nr = {n['pc']: n['nummer'] for n in json.loads((self.t / 'daten/anlage.json').read_text())['nebenstellen'] if n.get('pc')}
+        # Ankommender Anruf: klingelt nur, bis jemand annimmt; eine fremde Gesprächskennung bewirkt nichts
+        self.ruf(b, nr['pc-a'])
+        s = self.stand(f, lambda s: s['lage'] == 'klingelt')
+        g = s['gespraech']
+        self.assertEqual((g['nummer'], g['name']), (nr['pc-b'], 'Labor'))
+        self.assertFalse(f('tun', {'was': 'annehmen', 'gespraech': '0' * 16})['ok'])
+        time.sleep(1.5)
+        self.assertEqual(f('stand')['lage'], 'klingelt')
+        self.assertTrue(f('tun', {'was': 'annehmen', 'gespraech': g['id']})['ok'])
+        self.lage(b, 'gespraech')
+        self.stand(f, lambda s: s['lage'] == 'gespraech' and s['gespraech']['seit'] > 0)
+        self.hoert(b, 440)
+        # Stumm, Halten, Tasten, Auflegen
+        f('tun', {'was': 'halten', 'gespraech': g['id'], 'an': True})
+        self.stand(f, lambda s: s['gespraech']['gehalten'])
+        f('tun', {'was': 'halten', 'gespraech': g['id'], 'an': False})
+        self.stand(f, lambda s: not s['gespraech']['gehalten'])
+        f('tun', {'was': 'stumm', 'gespraech': g['id'], 'an': True})
+        self.stand(f, lambda s: s['gespraech']['stumm'])
+        self.assertTrue(f('tun', {'was': 'taste', 'gespraech': g['id'], 'taste': '5'})['ok'])
+        self.assertFalse(f('tun', {'was': 'taste', 'gespraech': g['id'], 'taste': '55'})['ok'])
+        f('tun', {'was': 'auflegen', 'gespraech': g['id']})
+        self.lage(b, '')
+        self.stand(f, lambda s: s['lage'] == 'bereit')
+        # Selbst wählen
+        self.assertTrue(f('tun', {'was': 'waehlen', 'nummer': nr['pc-b']})['ok'])
+        self.lage(b, 'klingelt')
+        b.locator('[data-ff="annehmen"]').click()
+        s = self.stand(f, lambda s: s['lage'] == 'gespraech')
+        self.hoert(b, 440)
+        # Verbinden erst mit Ankündigung: Rückfrage zum dritten Rechner, dann zusammenlegen
+        self.zuordnen(pc_b='Labor', pc_c='Homeoffice')
+        c = self.fenster('pc-c')
+        c.locator('body[data-stand="bereit"]').wait_for(timeout=20000)
+        nr['pc-c'] = {n['pc']: n['nummer'] for n in json.loads((self.t / 'daten/anlage.json').read_text())['nebenstellen'] if n.get('pc')}['pc-c']
+        ziele = {z['nummer']: z for z in f('telefone')['telefone']}
+        self.assertTrue(ziele[nr['pc-c']]['frei'] and nr['pc-a'] not in ziele and not ziele['201']['frei'], ziele)
+        g = s['gespraech']['id']
+        self.assertFalse(f('tun', {'was': 'verbinden', 'gespraech': g, 'wie': 'direkt', 'nummer': '201'})['ok'])
+        f('tun', {'was': 'verbinden', 'gespraech': g, 'wie': 'ankuendigen', 'nummer': nr['pc-c']})
+        self.lage(c, 'klingelt')
+        c.locator('[data-ff="annehmen"]').click()
+        self.stand(f, lambda s: s['gespraech']['rueckfrage'] == 'gespraech')
+        f('tun', {'was': 'verbinden', 'gespraech': g, 'wie': 'fertig'})
+        self.stand(f, lambda s: s['lage'] == 'bereit')
+        self.hoert(c, 1000)
+        self.auf(c)
+        self.lage(b, '')
+        # Nichts Persönliches in Dateien; aus: abgemeldet, Browser weg
+        for datei in [f.ordner / 'eigen/lage', f.ordner / 'eigen/wahl']:
+            self.assertNotRegex(datei.read_text(), 'Labor|' + nr['pc-b'])
+        f('geraet', 'tisch')
+        self.stand(f, lambda s: s['lage'] == 'aus')
+        for _ in range(50):
+            if 'Avail' not in (x := self.rx(f"pjsip show aor {nr['pc-a']}")):
+                break
+            time.sleep(0.2)
+        self.assertNotIn('Avail', x)
+        for _ in range(50):
+            rest = [z for z in subprocess.run(['ps', '-eo', 'args'], capture_output=True, text=True).stdout.splitlines() if f'--user-data-dir={f.ordner}' in z]
+            if not rest:
+                break
+            time.sleep(0.2)
+        self.assertEqual(rest, [])
+
+    def nebenstellen(self, liste: list) -> None:
+        php = ('require "core/php/modul/Praxisherz.php"; require "modules/telefon/src/bootstrap.php"; $t = getenv("TF_TEST");'
+               '$k = new PraxisherzModul("telefon", [], "$t/verbindungen", "$t/schluessel"); $GLOBALS["tf_test_modul"] = $k;'
+               'PraxisherzTelefon\\Anlage::speichern(["nebenstellen" => json_decode(getenv("TF_CFG"), true)] + PraxisherzTelefon\\Anlage::laden(), $k);')
+        r = subprocess.run(['php', '-r', php], cwd=ROOT, env={**self.env, 'TF_CFG': json.dumps(liste)}, capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stderr), (0, ''), r.stdout)
+
+    def pausen(self) -> dict:
+        """Mitglieder der Warteschlange: Nummer → Grund der Pause ('' = angemeldet)."""
+        aus = {}
+        for z in self.rx('queue show praxis').splitlines():
+            if m := re.search(r'PJSIP/(\d+)|Local/(\d+)@', z):
+                g = re.search(r'\(paused(?::([^ )]*))?', z)
+                aus[m.group(1) or m.group(2)] = (g.group(1) or '?') if g else ''
+        return aus
+
+    @unittest.skipUnless(shutil.which('go'), 'Go fehlt')
+    def test_neben_tischtelefon(self):
+        """Am Platz steht das Tischtelefon 201; der Rechner daneben klingelt nur, solange die Person ihn gewählt hat."""
+        def zuordnung(**pcs):
+            (self.t / 'arbeitsplatz/pc-telefon.json').write_text(json.dumps({'format': 1, 'telefone': {'pc-a': '201'}, 'pc_telefone': {k.replace('_', '-'): v for k, v in pcs.items()}}))
+        zuordnung(pc_b='Labor')
+        self.addCleanup(self.zuordnen)
+        for name in ('pc-selbst.json', 'warteschlange-ab.json'):
+            (self.t / 'daten' / name).unlink(missing_ok=True)
+        # Tischtelefon in der Warteschlange, Rechner früherer Tests weg: gilt mit dem Anlegen der neuen Nebenstellen
+        cfg = json.loads((self.t / 'daten/anlage.json').read_text())
+        davor = cfg['nebenstellen']
+        self.addCleanup(lambda: self.nebenstellen(davor))
+        self.nebenstellen([{**n, 'warteschlange': True} for n in davor if n['nummer'] == '201'])
+        b = self.fenster('pc-b')
+        b.locator('body[data-stand="bereit"]').wait_for(timeout=20000)
+        self.addCleanup(self.rx, 'channel request hangup all')
+        self.starten(['/usr/bin/python3', '-B', str(MODUL / 'lib/telefon-ereignisse')])
+        tisch = Telefon('201', 'A' * 24, 5060, 'dialog')
+        self.addCleanup(tisch.zu)
+        self.bis(lambda: self.pausen().get('201') == '')
+        f = self.agent()
+        s = self.stand(f, lambda s: s['moeglich'])
+        self.assertEqual((s['aktiv'], s['lage']), ('tisch', 'aus'), s)
+        self.ruf(b, '201')
+        self.bis(lambda: tisch.stand() == ['klingelt'])
+        b.locator('[data-ff="auflegen"]:visible').first.click(timeout=5000)
+        self.bis(lambda: tisch.stand() == [])
+        # Umschalten auf den Rechner: intern und in der Warteschlange klingelt nur noch er
+        self.assertTrue(f('geraet', 'rechner')['ok'])
+        self.stand(f, lambda s: s['lage'] == 'bereit')
+        eigen = next(n for n in json.loads((self.t / 'daten/anlage.json').read_text())['nebenstellen'] if n.get('pc') == 'pc-a')
+        self.assertEqual(eigen['tisch'], '201')
+        self.bis(lambda: self.pausen().get('201') == 'PraxisherzPC' and self.pausen().get(eigen['nummer']) == '')
+        self.ruf(b, '201')
+        s = self.stand(f, lambda s: s['lage'] == 'klingelt')
+        self.assertEqual(s['gespraech']['nummer'], next(n['nummer'] for n in json.loads((self.t / 'daten/anlage.json').read_text())['nebenstellen'] if n.get('pc') == 'pc-b'))
+        self.assertEqual(tisch.stand(), [])
+        self.assertTrue(f('tun', {'was': 'annehmen', 'gespraech': s['gespraech']['id']})['ok'])
+        self.lage(b, 'gespraech')
+        # Mitten im Gespräch zurückschalten: Es läuft hier zu Ende
+        self.assertTrue(f('geraet', 'tisch')['ok'])
+        time.sleep(3)
+        self.assertEqual(f('stand')['lage'], 'gespraech')
+        b.locator('[data-ff="auflegen"]:visible').first.click(timeout=5000)
+        self.stand(f, lambda s: s['lage'] == 'aus' and s['aktiv'] == 'tisch')
+        self.bis(lambda: self.pausen().get('201') == '')
+        self.ruf(b, '201')
+        self.bis(lambda: tisch.stand() == ['klingelt'])
+        b.locator('[data-ff="auflegen"]:visible').first.click(timeout=5000)
 
     # ---- Mehrere Anrufe, Störungen, Abmelden ----
     def paar(self, vor: str = '', drei: bool = False) -> list:

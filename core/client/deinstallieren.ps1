@@ -85,6 +85,9 @@ if (Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue) {
     Say 'entfernt' "Aufgabe $t"
 }
 Get-Process praxisherz-starter -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+# Telefon an diesem Rechner: eigenes Browserprofil und gemerkte Wahl je Person.
+Get-ChildItem -Path (Join-Path (Split-Path $env:PUBLIC) '*\AppData\Local\Praxisherz\Telefon') -Directory -Force -ErrorAction SilentlyContinue |
+    ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
 FruehereFassungEntfernen
 if (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Praxisherz' -ErrorAction SilentlyContinue) {
     Remove-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Praxisherz' -ErrorAction SilentlyContinue

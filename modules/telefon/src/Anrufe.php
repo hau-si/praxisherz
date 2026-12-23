@@ -99,6 +99,8 @@ final class Anrufe {
             $nr = (string)($n['nummer'] ?? '');
             $s = $zustand[$nr] ?? 'UNKNOWN';
             $g = $gespraech[$nr] ?? null;
+            // Rechner neben einem Tischtelefon: nur in der Liste, solange er das gewählte Telefon ist
+            if (($n['tisch'] ?? '') !== '' && $g === null && in_array($s, ['UNKNOWN', 'UNAVAILABLE', 'INVALID'], true)) continue;
             $art = match (true) {
                 in_array($s, ['RINGING', 'RINGINUSE'], true) || ($g && in_array($g['zustand'], ['Ring', 'Ringing'], true)) => 'klingelt',
                 in_array($s, ['INUSE', 'BUSY', 'ONHOLD'], true) || $g !== null => 'belegt',
@@ -163,8 +165,15 @@ final class Anrufe {
         $out = [];
         foreach ($d['telefone'] as $pc => $nr) if (is_string($pc) && preg_match('/^[A-Za-z0-9_.-]{1,64}$/D', $pc) && is_string($nr) && preg_match('/^[0-9]{2,8}$/D', $nr)) $out[$pc] = $nr;
         // „Dieser Rechner ist das Telefon“: die Nebenstelle dazu hat dieses Modul selbst angelegt
-        if (!empty($d['pc_telefone'])) foreach (PcTelefon::nebenstellen(Anlage::laden()) as $pc => $n) if (isset($d['pc_telefone'][$pc])) $out[$pc] = (string)$n['nummer'];
+        $selbst = AgentTelefon::wunsch() + array_fill_keys(array_keys((array)($d['pc_telefone'] ?? [])), '');      // auch am Rechner selbst eingeschaltete (AgentTelefon)
+        // Steht daneben ein Tischtelefon, zählt die eigene Nebenstelle nur, solange der Rechner das gewählte Telefon ist
+        if ($selbst) foreach (PcTelefon::nebenstellen($cfg = Anlage::laden()) as $pc => $n) if (isset($selbst[$pc]) && (!isset($out[$pc]) || PcTelefon::aktivNebenTisch($cfg, (string)$pc) !== '')) $out[$pc] = (string)$n['nummer'];
         return $out;
+    }
+
+    /** Tischtelefon je PC, wie es die Basis zuordnet (ohne die Rechner, die selbst das Telefon sind). @return array<string,string> */
+    public static function basisTische(): array {
+        return array_filter((array)(self::basisPc()['telefone'] ?? []), static fn($nr): bool => is_string($nr) && $nr !== '');
     }
 
     /** Inhalt von pc-telefon.json der Basis: telefone, dazu ohne_anrufer (PCs, an denen das Fenster des Agenten keine Anrufer zeigt); null ohne Datei. */
@@ -518,6 +527,12 @@ final class Anrufe {
     /** Marke für den Aufruf beim Abmelden (gilt nur in dieser Sitzung). */
     public static function abmeldenMarke(string $csrf): string { return hash_hmac('sha256', 'praxisherz-telefon-abmelden', $csrf); }
 
+    /** Von der Warteschlange abgemeldete Telefone (lib/telefon-ereignisse merkt sie). @return list<string> */
+    private static function abgemeldet(): array {
+        $a = json_decode((string)@file_get_contents(Anlage::$data . '/warteschlange-ab.json'), true);
+        return is_array($a) ? array_values(array_map('strval', array_filter($a, 'is_scalar'))) : [];
+    }
+
     /** Telefone, die das Abmelden am PC von der Warteschlange genommen hat (Nummer → Zeit). Die nächste Anmeldung an dem Telefon meldet es wieder an. */
     private static function vonSelbstAb(): array {
         $a = json_decode((string)@file_get_contents(Anlage::$data . '/ws-von-selbst.json'), true);
@@ -526,7 +541,17 @@ final class Anrufe {
 
     /** Beim Abmelden am PC: eigenes Telefon abmelden, wenn es angemeldet ist. Liefert die Nummer oder ''. */
     /** Telefonfenster geschlossen bzw. geöffnet (PcTelefon): von der Warteschlange ab- und wieder anmelden; von Hand Abgemeldetes bleibt es. */
-    public static function fensterSchlange(string $nr, bool $offen): void {
+    public static function fensterSchlange(string $nr, bool $offen, string $tisch = ''): void {
+        // Neben einem Tischtelefon, das von Hand abgemeldet ist: Der Rechner bleibt es dann auch
+        if ($offen && $tisch !== '' && in_array($tisch, self::abgemeldet(), true) && !isset(self::vonSelbstAb()[$tisch])) {
+            $ami = null;
+            self::pause($ami, $nr, true);
+            Anlage::gesperrt('plaetze', static function () use ($nr): void {
+                $a = self::vonSelbstAb(); unset($a[$nr]);
+                Anlage::atomar(Anlage::$data . '/ws-von-selbst.json', (string)json_encode((object)$a), 0600);
+            });
+            return;
+        }
         if ($offen ? !isset(self::vonSelbstAb()[$nr]) : !self::anSchlange($nr)) return;
         $ami = null;
         if (!self::pause($ami, $nr, !$offen) && !$offen) return;
@@ -557,6 +582,8 @@ final class Anrufe {
                 default => 'belegt',
             };
         }
+        // Ist der Rechner am Platz gerade das Telefon, gehen Anrufe an das Tischtelefon dorthin (lib/anlage.py): sein Zustand zählt
+        foreach ($cfg['nebenstellen'] ?? [] as $n) if (($n['tisch'] ?? '') !== '' && ($out[(string)$n['nummer']] ?? 'aus') !== 'aus') $out[(string)$n['tisch']] = $out[(string)$n['nummer']];
         return $out;
     }
 
@@ -677,6 +704,8 @@ final class Anrufe {
             if (!preg_match('/^[A-Za-z0-9.-]{1,253}(?::\d{1,5})?$/D', $host)) throw new \RuntimeException('Diesem PC ist kein Telefon zugeordnet.');
             return ['url' => 'https://' . $host . tf_basis() . '/?waehlen=' . rawurlencode($nr)];
         }
+        // Der Agent telefoniert hier selbst und wählt dann auch selbst; über den Starter-Schlüssel (kennt jeder PC) lässt sich an ihm nie ein Gespräch öffnen
+        if (PcTelefon::amAgent($eigen)) throw new \InvalidArgumentException('Bitte am Symbol von Praxisherz an diesem Rechner wählen.');
         self::waehlenVon($cfg, $eigen, $nr);
         return ['ok' => true];
     }
