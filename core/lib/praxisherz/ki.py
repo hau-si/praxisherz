@@ -597,8 +597,29 @@ def pruefen_anbieter(a: dict | None, http=None, zeit: dict | None = None) -> str
     if extern(a) and not isinstance(a.get('bestaetigt'), dict):
         raise Fehler('Die Datenschutz-Hinweise für diesen Anbieter sind noch nicht bestätigt.')
     start = time.time()
-    fragen(a, {'art': 'text', 'anweisung': 'Antworten Sie nur mit dem Wort: bereit', 'text': 'Test der Verbindung.'}, http=http, zeit=zeit)
+    try:
+        fragen(a, {'art': 'text', 'anweisung': 'Antworten Sie nur mit dem Wort: bereit', 'text': 'Test der Verbindung.'}, http=http, zeit=zeit)
+    except Weg:
+        raise
+    except Fehler as erster:
+        # Ein reiner Sprache-zu-Text-Dienst (z. B. Whisper) kann die Text-Frage nicht beantworten (HTTP 404/422): dann zählt eine Ton-Probe.
+        if not a.get('modell_ton'):
+            raise
+        mitte = time.time()
+        try:
+            fragen(a, {'art': 'ton'}, ton=stille(), http=http, zeit={**ZEIT, **(zeit or {})})
+        except Fehler:
+            raise erster from None      # auch die Ton-Probe scheitert: Es gilt die Meldung der Text-Frage
+        return f'{a["name"]} wandelt Aufnahmen in Text um (Modell {a["modell_ton"]}, {time.time() - mitte:.1f} s). Texte beantwortet dieser Dienst nicht.'
     return f'{a["name"]} antwortet (Modell {a.get("modell", "")}, {time.time() - start:.1f} s).'
+
+
+def stille(sekunden: float = 0.5) -> bytes:
+    """Eine kurze stille Aufnahme (WAV, 16 kHz, mono) für die Ton-Probe von „Verbindung prüfen“."""
+    daten = b'\x00\x00' * int(16000 * sekunden)
+    return (b'RIFF' + (36 + len(daten)).to_bytes(4, 'little') + b'WAVEfmt ' + (16).to_bytes(4, 'little') + (1).to_bytes(2, 'little')
+            + (1).to_bytes(2, 'little') + (16000).to_bytes(4, 'little') + (32000).to_bytes(4, 'little') + (2).to_bytes(2, 'little')
+            + (16).to_bytes(2, 'little') + b'data' + len(daten).to_bytes(4, 'little') + daten)
 
 
 # ---- Dienst: Aufträge der Module --------------------------------------------------------------------------------

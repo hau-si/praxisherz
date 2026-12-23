@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.458",
+    "punkte": [
+      {
+        "titel": "KI-Verbindung prüfen: auch für Sprache-zu-Text",
+        "text": "„Verbindung prüfen“ meldet bei einem reinen Sprache-zu-Text-Dienst (z. B. Whisper) keinen Fehler mehr, wenn der Dienst läuft. Die Prüfung schickt dort eine kurze Ton-Probe.",
+        "link": "/verwaltung/verbindungen?v=ki",
+        "admin": true
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.457",
     "punkte": [
       {

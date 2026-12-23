@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.458
+
+- Verbindungen → KI: „Verbindung prüfen“ meldete bei einem reinen Sprache-zu-Text-Dienst (z. B. Whisper) „Die KI hat nicht geantwortet (HTTP 422)“,
+  obwohl der Dienst lief – die Prüfung stellte immer eine Text-Frage. Beantwortet ein Dienst mit eingetragenem „Modell für Aufnahmen“ die Text-Frage
+  nicht, schickt die Prüfung jetzt eine halbe Sekunde Stille zum Umwandeln; klappt das, heißt es „… wandelt Aufnahmen in Text um“. Scheitert beides,
+  bleibt die Meldung der Text-Frage.
+- Nur mit nachgestelltem Dienst getestet, nicht mit einem echten Whisper-Server und nicht auf der VM.
+
 ## 0.22.0-beta.457
 
 - Agent 2.24.0 (Windows, Mac und Linux): Der Rechner kann selbst das Telefon sein, ohne offenes Telefonfenster. Im Fenster am Symbol steht dafür neben dem Namen
