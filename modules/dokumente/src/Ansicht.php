@@ -992,7 +992,7 @@ class Ansicht {
         $o = '<main class="modul dk">' . self::kopfzeile('/einstellungen', $z) . $meldung . '<div data-einst>';
 
         $o .= '<details class="fold" id="eingaenge" data-symbol="eingang" open><summary><h2>Eingänge</h2></summary><div class="fold-body"><h3>Scaneingang</h3><p>Stellen Sie am Scanner oder Multifunktionsgerät als Ziel den Netzwerkordner <strong>„Scaneingang“</strong> dieses Servers ein '
-            . '(einschalten, Benutzer, Kennwort und der Pfad mit der IP-Adresse des Servers zum Kopieren: <a href="/verwaltung/drucker#ablage">Praxis → Drucker → Ordner zum Ablegen</a>). '
+            . '(einschalten, Benutzer, Kennwort und der Pfad mit der IP-Adresse des Servers zum Kopieren: <a href="/verwaltung/drucker#ablage">Einrichtung → Drucker → Ordner zum Ablegen</a>). '
             . 'Am Scanner als Server die <strong>IP-Adresse</strong> eintragen, nicht den Servernamen, und als Anmeldung NTLMv2 wählen. Jede PDF-, PNG- oder JPEG-Datei darin wird übernommen und danach aus dem Ordner entfernt.</p>'
             . '<h3>Fax</h3><p>' . (Faxen::bereit() ? 'Empfangene Faxe kommen von der Telefonanlage (Modul Telefon) direkt in den Posteingang.' : 'Zum Empfangen von Faxen fehlt das Modul Telefon. <a href="/verwaltung/module">Jetzt installieren</a>') . '</p>'
             . '<h3>E-Mail und KIM</h3><p>Anhänge aus E-Mail-Postfächern (auch eFax) und KIM-Nachrichten: siehe <a href="#post">Postfächer abrufen</a>.</p></div></details>';

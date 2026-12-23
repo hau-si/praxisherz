@@ -237,7 +237,7 @@ function test_erste_schritte_fuer_neue_konten(): void {
     check(!str_contains($html, 'Datensicherung einrichten') && !str_contains($html, 'class="es-wozu"'), 'ohne Adminrecht keine Einrichtungspunkte');
     // Einführungstour: Daten auf der Startseite, von selbst nur bis „gesehen“; ohne Adminrecht kein Schritt zur Einrichtung
     check(str_contains($html, '<script type="application/json" id="ph-tour" data-auto="1">') && str_contains($html, 'data-tour-start') && str_contains($html, 'action="/tour/gesehen"')
-        && str_contains($html, 'a.wechsel') && !str_contains($html, 'data-menu=\"einrichtung\"]'), 'Tour wird angeboten');
+        && str_contains($html, 'a.wechsel') && !str_contains($html, 'data-menu-zeigen'), 'Tour wird angeboten');
     check($b->post('/tour/gesehen', [])->status === 204 && $env->db->setting('tour.gesehen.' . $bert) === '1', 'Tour als gesehen gemerkt');
     $ohne = $b->get('/')->body;
     check(str_contains($ohne, 'id="ph-tour">') && !str_contains($ohne, 'data-auto'), 'danach nicht mehr von selbst');
@@ -307,11 +307,32 @@ function test_seitenleiste_und_konto_einklappbar(): void {
     [$b] = admin_browser($env);
     $b->web = fn() => $b->defaultWeb(null, null, $c);
     $p = $b->get('/')->body;
-    check(substr_count($p, '<span class="menu-title">Einstellungen</span>') === 0 && str_contains($p, '<details class="menu-group menu-fold" data-menu="anwendungen" open><summary class="menu-title">Anwendungen</summary>'), 'Seitenleiste: eine Gruppe Anwendungen, einklappbar');
-    check(str_contains($p, '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>') && str_contains($p, '<details class="menu-group menu-fold" data-menu="einrichtung" open><summary class="menu-title">Einrichtung</summary>') && !str_contains($p, 'data-menu="betrieb"'), 'Seitenleiste: Praxis und Einrichtung einklappbar');
+    check(substr_count($p, '<span class="menu-title">Einstellungen</span>') === 0 && str_contains($p, '<div class="menu-group" role="group" aria-label="Anwendungen" data-menu="anwendungen">'), 'Seitenleiste: eine Gruppe Anwendungen, immer offen');
+    check(str_contains($p, '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>') && !str_contains($p, 'data-menu="betrieb"'), 'Seitenleiste: Praxis einklappbar');
+    // Entwurf A (23.12.2026): zwei Ansichten derselben Leiste; auf der Startseite der Alltag, auf Seiten der Einrichtung deren Liste. Beide stehen im HTML.
+    $alltag = 'data-menu-ansicht="alltag"'; $einr = 'data-menu-ansicht="einrichtung"';
+    check(str_contains($p, $alltag . '>') && str_contains($p, $einr . ' hidden>') && preg_match('#<a class="menu-wechsel" href="/verwaltung/einrichtung" data-menu-zeigen="einrichtung"><span>.*?Einrichtung</span>#s', $p) === 1
+        && str_contains($p, '<a class="menu-zurueck" href="/" data-menu-zeigen="alltag">') && str_contains($p, 'href="/verwaltung/server?bereich=neustart"') && !str_contains($p, 'Dienste neu starten</span>'), 'Seitenleiste: Alltag sichtbar, Einrichtung dahinter');
+    foreach (['/verwaltung/verbindungen', '/verwaltung/drucker', '/verwaltung/gruppen', '/verwaltung/einrichtung', '/hilfe/arbeitsplatz'] as $seite) {
+        $e = $b->get($seite)->body;
+        check(str_contains($e, $alltag . ' hidden>') && str_contains($e, $einr . '>') && str_contains($e, 'data-menu-zeigen="einrichtung" aria-current="true"'), 'Seitenleiste zeigt die Einrichtung auf ' . $seite);
+    }
+    foreach (['/verwaltung/zeiten', '/verwaltung/texte', '/verwaltung/patienten', '/konto'] as $seite) check(str_contains($b->get($seite)->body, $alltag . '>'), 'Seitenleiste zeigt den Alltag auf ' . $seite);
+    // Schmale Leiste: Pfeil im Kopf, die Wahl steht im Cookie und gilt schon beim Aufbau der Seite; andere Werte zählen nicht.
+    check(str_contains($p, '<aside class="side">') && str_contains($p, 'data-leiste-klappen aria-expanded="true"'), 'Seitenleiste: breit, mit Pfeil');
+    $_COOKIE['ph_leiste'] = 'schmal';
+    check(str_contains($s = $b->get('/')->body, '<aside class="side schmal">') && str_contains($s, 'data-leiste-klappen aria-expanded="false"'), 'Seitenleiste: schmal nach Cookie');
+    $_COOKIE['ph_leiste'] = '"><b>';
+    check(str_contains($b->get('/')->body, '<aside class="side">'), 'Seitenleiste: unbekannter Wert = breit');
+    unset($_COOKIE['ph_leiste']);
+    $env->user('carla');
+    $mfa = new Browser($env);
+    $mfa->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $ohne = $mfa->get('/')->body;
+    check(str_contains($ohne, $alltag . '>') && !str_contains($ohne, $einr) && !str_contains($ohne, 'data-menu-zeigen'), 'Seitenleiste ohne Adminrecht: keine Einrichtung');
     // Gruppierung C: Praxis = Tägliches; Einrichtung mit Zwischenüberschriften. Suche (Entwurf A) mit Index für Seiten, Einstellungen und Modulsuche.
     check(str_contains($p, '<p class="menu-untertitel">Praxis und Geräte</p>') && str_contains($p, '<p class="menu-untertitel">Anbindungen</p>') && str_contains($p, '<p class="menu-untertitel">System</p>')
-        && strpos($p, 'data-app="/verwaltung/drucker"') < strpos($p, 'data-menu="einrichtung"') && strpos($p, 'data-app="/verwaltung/sicherung"') > strpos($p, 'data-menu="einrichtung"') && str_contains($p, '>Praxisdaten<'), 'Seitenleiste: Gruppierung');
+        && strpos($p, 'data-app="/verwaltung/zeiten"') < strpos($p, $einr) && strpos($p, 'data-app="/verwaltung/drucker"') > strpos($p, $einr) && strpos($p, 'data-app="/verwaltung/sicherung"') > strpos($p, $einr) && str_contains($p, '>Praxisdaten<'), 'Seitenleiste: Gruppierung');
     check(str_contains($p, '<input type="search" id="menu-suche"') && preg_match('#<script type="application/json" id="menu-suchindex">(.*?)</script>#s', $p, $si) === 1, 'Seitenleiste: Suchfeld oder Index fehlt');
     $index = json_decode($si[1], true);
     check(is_array($index) && in_array('/verwaltung/drucker?bereich=zuordnung', array_column($index['einstellungen'], 1), true) && in_array('/verwaltung/drucker', array_column($index['seiten'], 1), true), 'Suchindex: Seiten und Einstellungen der Basis');

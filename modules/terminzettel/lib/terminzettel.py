@@ -49,7 +49,7 @@ import kalender_qr  # noqa: E402
 DATA = Path(os.environ.get("PRAXISHERZ_DATEN") or "/var/lib/praxisherz/terminzettel")
 DEFAULT_CONFIG = str(HIER / "config.toml")
 WEB_OVERLAY = str(DATA / "layout.json")   # Layout von der Einstellungsseite
-BASIS = str(DATA / "basis.json")          # Bondrucker und Papierbreite aus Praxis → Drucker
+BASIS = str(DATA / "basis.json")          # Bondrucker und Papierbreite aus Einrichtung → Drucker
 LOGO = str(DATA / "logo.png")             # Praxislogo (Graustufen-PNG)
 LOG_FILE = "druckprotokoll.txt"
 WORK = Path(tempfile.gettempdir())
@@ -189,7 +189,7 @@ def load_config(path: str, overlay: str | None = ...) -> dict[str, Any]:  # type
 
 
 def apply_basis(cfg: dict[str, Any], path: str | None = None) -> None:
-    """Bondrucker laut Praxis → Drucker (Zuordnung „Bondrucker“), von der Einstellungsseite in basis.json abgelegt."""
+    """Bondrucker laut Einrichtung → Drucker (Zuordnung „Bondrucker“), von der Einstellungsseite in basis.json abgelegt."""
     try:
         with open(path or BASIS, "rb") as datei:
             warteschlange = json.loads(datei.read(65537).decode("utf-8"))["drucker"]["bon"]
@@ -1126,7 +1126,7 @@ def an_drucker(daten: bytes, cfg: dict[str, Any], *, exemplare: int = 1) -> None
     """
     ziel = str(cfg.get("output", {}).get("queue", ""))
     if ziel == "":
-        raise TicketError("Kein Bondrucker zugeordnet. Bitte unter Praxis → Drucker bei „Wofür welcher Drucker?“ den Bondrucker wählen.")
+        raise TicketError("Kein Bondrucker zugeordnet. Bitte unter Einrichtung → Drucker bei „Wofür welcher Drucker?“ den Bondrucker wählen.")
     if not _queue_ok(ziel):
         raise TicketError("Der Name der Druckerwarteschlange ist ungültig.")
     if type(exemplare) is not int or not 0 < exemplare < 100:
@@ -1138,7 +1138,7 @@ def an_drucker(daten: bytes, cfg: dict[str, Any], *, exemplare: int = 1) -> None
     except (OSError, subprocess.TimeoutExpired):
         raise TicketError("Der Auftrag ließ sich nicht an den Bondrucker übergeben. Bitte den Drucker prüfen.") from None
     if lauf.returncode != 0:
-        raise TicketError("Der Bondrucker hat den Druckauftrag abgelehnt. Bitte unter Praxis → Drucker prüfen.")
+        raise TicketError("Der Bondrucker hat den Druckauftrag abgelehnt. Bitte unter Einrichtung → Drucker prüfen.")
 
 
 BEISPIEL = "TERMINE\nTestperson\nTerminzeitpunkt   Termintyp\nDo. 17.09.2026, 09:00 Kontrolle\n"

@@ -16,7 +16,7 @@ if (!Suite::can('kassieren')) {
         '<link rel="stylesheet" href="', ks_h(ks_url('assets/style.css')), '">',
         '<main><section class="card"><h1>Kasse</h1>',
         '<p>Für die Kasse fehlt das Recht „Kartenzahlung und Barzahlung aus T2med“. ',
-        'Bitte den Admin fragen (Praxis → Benutzer und Gruppen von Praxisherz).</p>', $weiter,
+        'Bitte den Admin fragen (Einrichtung → Benutzer und Gruppen von Praxisherz).</p>', $weiter,
         '<p><a href="/">Zu Praxisherz</a></p></section></main></html>';
     return;
 }

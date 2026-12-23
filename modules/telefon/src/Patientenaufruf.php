@@ -46,7 +46,7 @@ final class Patientenaufruf {
             }
             $gleiche = $v ? array_filter($v::suchen($a['nummer'], 20, 'patient'), static fn(array $x): bool => ltrim((string)$x['nummer'], '0') === $a['nummer']) : [];
             if ($gleiche) return $aus('meldung', 'Diese Patientennummer steht mehrfach im Verzeichnis (mit und ohne führende Null). Bitte löschen Sie dort den überzähligen Eintrag.', '', (int)reset($gleiche)['rid']);
-            if (!$k->darfPatienten()) return $aus('meldung', 'Dieser Patient steht noch nicht im Verzeichnis. Zum Anlegen fehlt Ihnen das Recht „Verzeichnis“. Der Admin vergibt es unter Praxis → Benutzer und Gruppen.');
+            if (!$k->darfPatienten()) return $aus('meldung', 'Dieser Patient steht noch nicht im Verzeichnis. Zum Anlegen fehlt Ihnen das Recht „Verzeichnis“. Der Admin vergibt es unter Einrichtung → Benutzer und Gruppen.');
             if ($a['nachname'] === '' || $a['geburtsdatum'] === '') return $aus('meldung', 'Dieser Patient steht noch nicht im Verzeichnis, und T2med hat Name oder Geburtsdatum nicht mitgeschickt. Bitte ergänzen Sie das in T2med und klicken Sie dort noch einmal.');
             // Gleicher Name und gleiches Geburtsdatum unter einem anderen Eintrag: nie von selbst zuordnen
             $b = $v ? $v::finden('', $a['vorname'], $a['nachname'], $a['geburtsdatum']) : null;
@@ -63,7 +63,7 @@ final class Patientenaufruf {
      * Absenden legt ihn nicht doppelt an.
      */
     public static function anlegen(\PraxisherzModul $k, array $p): void {
-        if (!$k->darfPatienten()) throw new \InvalidArgumentException('Zum Anlegen fehlt Ihnen das Recht „Verzeichnis“. Der Admin vergibt es unter Praxis → Benutzer und Gruppen.');
+        if (!$k->darfPatienten()) throw new \InvalidArgumentException('Zum Anlegen fehlt Ihnen das Recht „Verzeichnis“. Der Admin vergibt es unter Einrichtung → Benutzer und Gruppen.');
         $l = self::lage($k, $p);
         if ($l['art'] === 'ziel') return;      // war inzwischen schon da
         if ($l['art'] !== 'neu') throw new \InvalidArgumentException($l['meldung']);

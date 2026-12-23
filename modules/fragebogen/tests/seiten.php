@@ -47,7 +47,7 @@ check(str_contains(aufruf($dir, '/fragebogen/einstellungen', 'einladen,lesen'), 
 check(str_contains(aufruf($dir, '/fragebogen/vorlagen', 'einladen,lesen'), '#CODE=403'), 'Vorlagen nur mit Recht');
 check(str_contains(aufruf($dir, '/fragebogen/', 'vorlagen'), '#CODE=303'), 'nur Vorlagen: weiter zu den Vorlagen');
 $o = aufruf($dir, '/fragebogen/', 'einladen');
-check(str_contains($o, 'class="fb-fehlt') === (str_contains($o, 'noch nicht eingerichtet (Einrichtung → Verbindungen)') || str_contains($o, 'kein Bondrucker zugeordnet (Praxis → Drucker).') || str_contains($o, 'kein Unterschriftenpad eingerichtet (Signatur')), 'graue Versandknöpfe nennen lesbar, was fehlt und wo');
+check(str_contains($o, 'class="fb-fehlt') === (str_contains($o, 'noch nicht eingerichtet (Einrichtung → Verbindungen)') || str_contains($o, 'kein Bondrucker zugeordnet (Einrichtung → Drucker).') || str_contains($o, 'kein Unterschriftenpad eingerichtet (Signatur')), 'graue Versandknöpfe nennen lesbar, was fehlt und wo');
 check(!str_contains($o, '>Ausgefüllt') && str_contains($o, '>Verschickt'), 'ohne „lesen“ keine Antworten');
 check(str_contains($o, 'data-fb-verschluesselung="') === str_contains($o, 'data-fb-verschluesselung="ersatz"'), 'Startseite zeigt die Verschlüsselung nur beim Ersatzverfahren');
 

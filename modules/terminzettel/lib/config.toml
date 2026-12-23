@@ -1,7 +1,7 @@
 # Terminzettel – Grundeinstellungen des Druckdienstes
 #
 # Was die Praxis selbst einstellt (Texte, Schriftgrößen, Logo, QR-Codes), kommt von der Einstellungsseite des Moduls
-# (layout.json) und überschreibt die Werte hier. Den Bondrucker wählt die Praxis unter Praxis → Drucker (basis.json).
+# (layout.json) und überschreibt die Werte hier. Den Bondrucker wählt die Praxis unter Einrichtung → Drucker (basis.json).
 # Diese Datei braucht man im Betrieb nicht zu ändern.
 
 [input]

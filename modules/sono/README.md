@@ -62,7 +62,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Rechte
 
-Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
+Vergeben unter Einrichtung → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
 
 - **Untersuchung anlegen (Warteliste des Geräts) und Bilder ansehen** (`auftrag`, für die MFA vorgewählt)
 - **Befund schreiben, an T2med übertragen, Untersuchungen löschen** (`befund`; ärztliche Aufgabe, für die MFA nicht vorgewählt)

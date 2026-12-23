@@ -181,7 +181,7 @@ try {
     }
 
     if ($rel === '/etikett.css') {
-        // Seitengröße für den Browserdruck auf Etiketten: die unter Praxis → Drucker eingestellte Größe.
+        // Seitengröße für den Browserdruck auf Etiketten: die unter Einrichtung → Drucker eingestellte Größe.
         header('Content-Type: text/css; charset=utf-8');
         header('Cache-Control: no-store');
         echo Ansicht::etikettCss(Ansicht::$etikett);
@@ -547,7 +547,7 @@ try {
                     Geraete::wartung($id, (string)($_POST['datum'] ?? ''), (string)($_POST['notiz'] ?? ''), $wer);
                     tk_weiter($base . '/geraete?geraet=' . $id . '&reiter=wartungen', 'wartung');
                 case 'etiketten-drucken':
-                    // QR-Etiketten der Bestellung direkt auf den Etikettendrucker der Praxis (Größe aus Praxis → Drucker).
+                    // QR-Etiketten der Bestellung direkt auf den Etikettendrucker der Praxis (Größe aus Einrichtung → Drucker).
                     $darf($r['bestellen']);
                     $nur = (int)($_POST['artikel'] ?? 0);
                     $liste = array_values(array_filter(Bestellung::artikel((int)($_POST['lieferant'] ?? 0)), fn($a) => $nur === 0 || (int)$a['id'] === $nur));

@@ -246,7 +246,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 
 ### Menüwege in Texten
 
-- Wege immer so schreiben: „Einrichtung → Verbindungen“, „Praxis → Drucker“, „Einstellungen → Zeiterfassung“. `core.js` (`Praxisherz.wege`) macht daraus Links, wenn die Person den Bereich
+- Wege immer so schreiben: „Einrichtung → Verbindungen“, „Einrichtung → Drucker“, „Einstellungen → Zeiterfassung“. `core.js` (`Praxisherz.wege`) macht daraus Links, wenn die Person den Bereich
   öffnen darf, auch in später eingefügten Meldungen. Neuer Einstellungsbereich eines Moduls ⇒ in der Tabelle `MODUL` dort eintragen.
 - Ein grauer Knopf braucht zusätzlich eine lesbare Zeile, was fehlt und wo man es einstellt; ein Hinweis nur beim Darüberfahren genügt nicht.
 
@@ -298,6 +298,8 @@ Die Zeilen dürfen Links sein (`a.vg-zeile`, Auswahl über `?id=`, so im Telefon
 
 - **Gruppen:** „Praxis“ = was täglich gebraucht wird; „Einrichtung“ = selten Gebrauchtes mit Zwischenüberschriften (Praxis und Geräte,
   Anbindungen, System). Neue Seiten der Basis kommen in `View::MENU` an die passende Stelle.
+- **Zwei Ansichten:** Alltag (Anwendungen und Praxis) und Einrichtung; umgeschaltet wird mit einem Klick an derselben Stelle. Beides muss bei 940 px Höhe
+  ohne Rollen passen, breit und schmal (nur Symbole, Pfeil im Kopf der Leiste). Jeder Eintrag braucht deshalb ein eigenes, unterscheidbares Symbol.
 - **Suche:** Jede neue Seite, jeder Reiter und jede wichtige Einstellung bekommt einen Eintrag in `View::SUCHE_BASIS` bzw.
   `View::SUCHE_MODULE` (Titel, Ziel, Ort, Suchwörter). Module mit eigener Suche nennen dort ihr Ziel mit `%s` für den Suchtext
   (`?suche=…`); das Modul füllt damit sein Suchfeld vor.

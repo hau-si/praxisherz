@@ -18,7 +18,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Was man braucht
 
-- Bondrucker (z. B. Epson TM-m30III), eingerichtet unter Praxis → Drucker.
+- Bondrucker (z. B. Epson TM-m30III), eingerichtet unter Einrichtung → Drucker.
 - Praxisherz-Agent auf den Arbeitsplätzen (virtueller Drucker „vTermine“).
 
 ## Einrichten
@@ -28,7 +28,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Rechte
 
-Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
+Vergeben unter Einrichtung → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
 
 - **Layout, Texte und Kalender-QR ändern** (`layout`)
 

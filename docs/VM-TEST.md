@@ -107,7 +107,7 @@ Test-NAS mit SFTP und SMB-Freigabe aus M5.
 
 ## Meilenstein 8 – Drucker (Basis 0.8.0)
 
-1. [ ] Praxis → Drucker → „Netzwerk und USB durchsuchen“: Bondrucker und A4-Drucker erscheinen mit passender Art.
+1. [ ] Einrichtung → Drucker → „Netzwerk und USB durchsuchen“: Bondrucker und A4-Drucker erscheinen mit passender Art.
 2. [ ] Bondrucker übernehmen, Testseite: Bon kommt mit Schnitt.
 3. [ ] A4-Drucker (IPP Everywhere) anlegen, Testseite: A4-Seite.
 4. [ ] Freigabe „Windows“ für den A4-Drucker, Firewall „Windows-Freigabe 445“ an: Drucker erscheint unter `\\praxisherz\`
@@ -151,13 +151,13 @@ Test-NAS mit SFTP und SMB-Freigabe aus M5.
        mit Passwort und Code). Die Seite aktualisiert sich; nach einigen Minuten (Pakete) steht die Kasse unter „Installiert“.
        Bei Fehlern: Protokoll auf der Seite, `journalctl -u praxisherz-module-anwenden`.
 3. [ ] `systemctl status praxisherz-kasse-php` läuft als `ph-kasse`; `ls -ld /var/lib/praxisherz/kasse` zeigt `drwx------ ph-kasse`.
-4. [ ] Praxis → Benutzer und Gruppen: einem Mitarbeiter das Recht „Kasse: Kartenzahlung …“ geben; sich als dieser anmelden:
+4. [ ] Einrichtung → Benutzer und Gruppen: einem Mitarbeiter das Recht „Kasse: Kartenzahlung …“ geben; sich als dieser anmelden:
        Start zeigt „Kasse“, `/kasse/` öffnet die Kasse, „Testpatient öffnen (Testmodus)“ funktioniert, Mock-Zahlung gelingt.
 5. [ ] Als Admin des Moduls: `/kasse/settings.php` (Einstellungen). Praxisdaten speichern verlangt einmal die Bestätigung
        von Praxisherz und kehrt danach zurück. Einrichtungs-Überblick Praxisherz zeigt die Punkte der Kasse.
 6. [ ] Einrichtung → Verbindungen: T2med eintragen (Adresse, API-Key, erlaubte fhirBasisUrl aus T2med). In der Kasse „T2med-Anbindung“
        auf Live: kein Fehler; „T2med-Verbindung von Praxisherz vorhanden“ im Überblick.
-7. [ ] Praxis → Drucker: „vKasse“ erscheint als Drucker des Moduls. Nach dem Praxisherz-Agent (Abschnitt unten) ist er am Windows-PC
+7. [ ] Einrichtung → Drucker: „vKasse“ erscheint als Drucker des Moduls. Nach dem Praxisherz-Agent (Abschnitt unten) ist er am Windows-PC
        vorhanden; aus T2med eine Testrechnung (Testpatient) drucken: erscheint im Rechnungseingang der Kasse.
        Notweg ohne Agent: als IPP-Drucker `http://<server>:631/printers/vKasse` (Papier A4) von Hand hinzufügen.
 8. [ ] In T2med den Eintrag „Kartenzahlung“ anlegen (Adresse unter Einrichtung → T2med). Klick beim Patienten:
@@ -168,7 +168,7 @@ Test-NAS mit SFTP und SMB-Freigabe aus M5.
 ## Modul Terminzettel 1.0.0 (Basis ab 0.19.0)
 
 1. [ ] Einrichtung → Module → Terminzettel installieren (apt: Python-Pakete, Tesseract, Ghostscript). Danach erscheint „Terminzettel“ in der Seitenleiste unter „Anwendungen“ und „Einstellungen“.
-2. [ ] Praxis → Drucker: Bondrucker (Epson) einrichten, bei „Wofür welcher Drucker?“ als Bondrucker zuordnen. „vTermine“ erscheint als Drucker des Moduls.
+2. [ ] Einrichtung → Drucker: Bondrucker (Epson) einrichten, bei „Wofür welcher Drucker?“ als Bondrucker zuordnen. „vTermine“ erscheint als Drucker des Moduls.
 3. [ ] Einstellungen → Terminzettel: Vorschau erscheint und folgt den Änderungen; „Beispiel-Terminzettel drucken“ druckt einen Bon.
 4. [ ] Arbeitsplatz: Drucker „vTermine“ ist nach dem Praxisherz-Agent vorhanden (Notweg: Windows IPP `http://<server>:631/printers/vTermine`, Mac mit dem PDF-Treiber der Seite). In T2med ein Terminblatt drucken: Bon mit Terminen und Kalender-QR. Mit Handy-QR prüfen.
 5. [ ] Bild-PDF (Terminblatt als Scan) druckt über die Texterkennung; Firewall lässt Port 631 aus dem Praxisnetz zu.

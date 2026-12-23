@@ -38,7 +38,7 @@ final class Ansicht {
     public static array $r = ['start' => true, 'einladen' => false, 'lesen' => false, 'loeschen' => false, 'vorlagen' => false, 'bewertung' => false, 'scores' => false, 'admin' => false];
     /** Tablets der Praxis (Tablets::liste()), für die Knöpfe „Ans Tablet“. */
     public static array $tablets = [];
-    /** Bondrucker zugeordnet (Praxis → Drucker)? */
+    /** Bondrucker zugeordnet (Einrichtung → Drucker)? */
     public static bool $bon = false;
     /** Mindestens ein Unterschriftenpad im Modul Signatur eingerichtet? */
     public static bool $pad = false;
@@ -427,7 +427,7 @@ final class Ansicht {
                 $o .= '<div class="fb-qr"><div class="fb-qr-bild">' . Qr::svg($link, 'role="img" aria-label="QR-Code zum Fragebogen"') . '</div><div><p>Der Patient kann den Code auch direkt vom Bildschirm scannen.</p>'
                     . '<p class="fb-link"><code>' . fb_h($link) . '</code></p>';
                 if (self::$r['einladen']) {
-                    $o .= '<div class="fb-aktionen">' . self::form('senden', $hier + ['weg' => 'druck'], 'inline') . '<button class="' . (self::$bon ? 'primary' : 'secondary') . ' mit-icon"' . (self::$bon ? '' : ' disabled title="Kein Bondrucker zugeordnet (Praxis → Drucker → „Wofür welcher Drucker?“)"') . '>'
+                    $o .= '<div class="fb-aktionen">' . self::form('senden', $hier + ['weg' => 'druck'], 'inline') . '<button class="' . (self::$bon ? 'primary' : 'secondary') . ' mit-icon"' . (self::$bon ? '' : ' disabled title="Kein Bondrucker zugeordnet (Einrichtung → Drucker → „Wofür welcher Drucker?“)"') . '>'
                         . self::ico('druck') . 'Erneut drucken</button></form>'
                         . self::form('senden', $hier + ['weg' => 'pad'], 'inline') . '<button class="secondary mit-icon"' . (self::$pad ? '' : ' disabled title="Kein Unterschriftenpad eingerichtet (Modul Signatur)"') . '>'
                         . self::ico('pad') . 'Am Pad zeigen</button></form>' . self::tabletKnoepfe($hier)
@@ -580,7 +580,7 @@ final class Ansicht {
     private static function versandwege(array $n): string {
         $haupt = self::$bon ? 'druck' : (self::$pad ? 'pad' : 'qr');
         $qr = [
-            'druck' => ['druck', 'QR-Code drucken', 'Drucken', self::$bon, 'Druckt den QR-Code auf dem Bondrucker', 'Kein Bondrucker zugeordnet (Praxis → Drucker → „Wofür welcher Drucker?“)'],
+            'druck' => ['druck', 'QR-Code drucken', 'Drucken', self::$bon, 'Druckt den QR-Code auf dem Bondrucker', 'Kein Bondrucker zugeordnet (Einrichtung → Drucker → „Wofür welcher Drucker?“)'],
             'pad' => ['pad', 'QR-Code aufs Pad', 'Pad', self::$pad, 'Der QR-Code erscheint auf dem Unterschriftenpad', 'Kein Unterschriftenpad eingerichtet (Modul Signatur)'],
             'qr' => ['bild', 'QR-Code anzeigen', 'Bildschirm', true, 'Der QR-Code steht dann groß hier am Bildschirm', ''],
         ];
@@ -600,7 +600,7 @@ final class Ansicht {
     /** Warum ein Knopf grau ist, als lesbare Zeile mit dem Weg zur Einstellung (core.js macht die Wege für Berechtigte anklickbar). */
     private static function fehltNoch(array $n): string {
         $fehlt = [];
-        if (!self::$bon) $fehlt[] = 'Drucken: kein Bondrucker zugeordnet (Praxis → Drucker).';
+        if (!self::$bon) $fehlt[] = 'Drucken: kein Bondrucker zugeordnet (Einrichtung → Drucker).';
         if (!self::$pad) $fehlt[] = 'Pad: kein Unterschriftenpad eingerichtet (' . ((self::$r['admin'] ?? false) ? '<a href="/signatur/einstellungen#pads">Signatur → Einstellungen</a>' : 'Signatur → Einstellungen') . ').';
         if (!$n['sms']) $fehlt[] = 'SMS noch nicht eingerichtet (Einrichtung → Verbindungen).';
         if (!$n['mail']) $fehlt[] = 'E-Mail noch nicht eingerichtet (Einrichtung → Verbindungen).';

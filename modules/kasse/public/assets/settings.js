@@ -231,7 +231,7 @@ function renderPrinterHelp(cfg, info) {
   if (!info.enabled) return;
   printerFold(cfg.box, !!(info.queue && info.queue.ours));
   if (!info.queue) {
-    box.append(el('p', 'Der Drucker „' + cfg.queue + '“ fehlt in Praxisherz. Unter Praxis → Drucker „Virtuelle Drucker abgleichen“ wählen; legt Praxisherz ihn dann nicht an, das Modul unter Einrichtung → Module neu installieren.', 'inline-error'));
+    box.append(el('p', 'Der Drucker „' + cfg.queue + '“ fehlt in Praxisherz. Unter Einrichtung → Drucker „Virtuelle Drucker abgleichen“ wählen; legt Praxisherz ihn dann nicht an, das Modul unter Einrichtung → Module neu installieren.', 'inline-error'));
     return;
   }
   if (!info.queue.ours) { box.append(el('p', 'Ein anderer Drucker heißt bereits „' + cfg.queue + '“. Bitte diesen umbenennen oder entfernen.', 'inline-error')); return; }
@@ -282,7 +282,7 @@ const GROUPS = [
   {id: 'eingang', label: 'Rechnungseingang', symbol: 'eingang', satz: 'Nur Rechnungen, die „vKasse“ angenommen, aber nicht übernommen hat; alle anderen stehen auf der Startseite.', cards: ['s-inbox-list']},
   {id: 'praxis', label: 'Praxis und Rechnungen', symbol: 'arztpraxis', satz: 'Angaben auf Belegen und eigenen Rechnungen.', cards: ['s-practice', 's-tax', 's-numbers', 's-bank', 's-invoice_export']},
   {id: 'versand', label: 'Versand', symbol: 'senden', satz: 'Rechnungen und Belege per Post oder E-Mail.', cards: ['s-versand', 's-letterxpress', 'letter-printer-help', 's-mail']},
-  {id: 'drucker', label: 'Drucker', symbol: 'drucken', satz: 'Welcher Drucker welche Aufgabe hat, steht unter Praxis → Drucker.', cards: ['s-printing', 's-office_printing']},
+  {id: 'drucker', label: 'Drucker', symbol: 'drucken', satz: 'Welcher Drucker welche Aufgabe hat, steht unter Einrichtung → Drucker.', cards: ['s-printing', 's-office_printing']},
   {id: 'buchhaltung', label: 'Buchhaltung', symbol: 'tabelle', satz: '', cards: ['s-buchhaltung']},
   {id: 'netz', label: 'Arbeitsplätze', symbol: 'bildschirm', satz: '', cards: ['s-clients']},
   {id: 'sicherheit', label: 'Protokoll', symbol: 'verlauf', satz: 'Änderungen an dieser Seite mit Zeit, Gerät und Benutzer.', cards: ['s-audit']},

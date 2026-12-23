@@ -782,7 +782,7 @@ def network() -> dict:
 
 
 def network_conf(n: dict) -> str:
-    head = '# Praxisherz: von praxisherz-drucker erzeugt (Praxis → Drucker → Windows-Netz), nicht von Hand ändern.\n'
+    head = '# Praxisherz: von praxisherz-drucker erzeugt (Einrichtung → Drucker → Windows-Netz), nicht von Hand ändern.\n'
     return head + f'   workgroup = {n["arbeitsgruppe"].upper()}\n   server role = standalone server\n'
 
 
@@ -840,7 +840,8 @@ def wiederherstellen(b: dict) -> tuple[list[str], list[str]]:
             ensure_cups()
         vorhanden = {q['name'].lower() for q in queues()} if rows else set()
     except (Fehler, OSError, subprocess.SubprocessError):
-        return done, [f'Drucker „{r.get("name")}“ ({address(str(r.get("uri", "")))}): bitte unter Praxis → Drucker neu hinzufügen (der Druckdienst antwortet nicht).' for r in rows]
+        return done, [f'Drucker „{r.get("name")}“ ({address(str(r.get("uri", "")))}): bitte unter Einrichtung → Drucker '
+                      'neu hinzufügen (der Druckdienst antwortet nicht).' for r in rows]
     for r in rows:
         name, uri, desc = str(r.get('name', '')), str(r.get('uri', '')), str(r.get('beschreibung', ''))
         share = [x for x in r.get('freigabe') or [] if x in SHARES] if isinstance(r.get('freigabe'), list) else []
@@ -848,7 +849,7 @@ def wiederherstellen(b: dict) -> tuple[list[str], list[str]]:
             continue
         if name.lower() in vorhanden:
             continue
-        hinweis = f'Drucker „{name}“ ({address(uri)}): bitte unter Praxis → Drucker neu hinzufügen'
+        hinweis = f'Drucker „{name}“ ({address(uri)}): bitte unter Einrichtung → Drucker neu hinzufügen'
         office = 'Praxisdrucker' in desc
         model = 'raw' if not office else ('everywhere' if uri.startswith(('ipp://', 'ipps://', 'dnssd://')) else generic_driver())
         if not model:
@@ -872,10 +873,10 @@ def wiederherstellen(b: dict) -> tuple[list[str], list[str]]:
             set_workgroup(gruppe)
             done.append(f'Arbeitsgruppe {gruppe.upper()} für das Windows-Netz gesetzt.')
         except (Fehler, OSError, subprocess.SubprocessError):
-            offen.append(f'Arbeitsgruppe „{gruppe.upper()}“: bitte unter Praxis → Drucker → Windows-Netz neu eintragen.')
+            offen.append(f'Arbeitsgruppe „{gruppe.upper()}“: bitte unter Einrichtung → Drucker → Windows-Netz neu eintragen.')
     for key in b.get('dateifreigaben') or []:
         if isinstance(key, str) and FILESHARE_KEY.match(key):
-            offen.append(f'Dateifreigabe „{key}“: bitte unter Praxis → Drucker wieder einschalten und ein Kennwort vergeben (Kennwörter stehen nicht in der Sicherung).')
+            offen.append(f'Dateifreigabe „{key}“: bitte unter Einrichtung → Drucker wieder einschalten und ein Kennwort vergeben (Kennwörter stehen nicht in der Sicherung).')
     try:
         samba()
     except (Fehler, OSError, subprocess.SubprocessError):

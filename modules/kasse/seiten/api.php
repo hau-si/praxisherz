@@ -23,7 +23,7 @@ ks_json_antworten(static function (): array {
     $erlaubt = Suite::can('kassieren')
         || (in_array($aktion, ['vorgaenge', 'vorgaenge_done', 'vorgaenge_post'], true) && $einesVon(['export', 'paid', 'periods', 'storno']))
         || ($aktion === 'storno' && Suite::can('storno'));
-    if (!$erlaubt) throw new Problem('Für die Kasse fehlt das Recht „Kartenzahlung und Barzahlung aus T2med“. Bitte den Admin fragen (Praxis → Benutzer und Gruppen).', 403);
+    if (!$erlaubt) throw new Problem('Für die Kasse fehlt das Recht „Kartenzahlung und Barzahlung aus T2med“. Bitte den Admin fragen (Einrichtung → Benutzer und Gruppen).', 403);
     // Bis auf das reine Abfragen des Zustands braucht jede Aktion die Marke von Praxisherz (meta praxisherz-csrf der Seite).
     if ($aktion !== 'state' && !Suite::modul()->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) throw new Problem('Sitzung abgelaufen. Bitte Seite neu laden.', 403);
 
@@ -143,7 +143,7 @@ ks_json_antworten(static function (): array {
     if (isset($pflege[$aktion])) {
         // Leistungen und Preise ändert nur, wer das Recht dafür hat (wie auf der Seite „Leistungen“); „kassieren“ allein reicht nicht.
         if ($aktion !== 'mock') {
-            if (!Suite::can('catalog')) throw new Problem('Für das Bearbeiten der Leistungen fehlt das Recht „Leistungen und GOÄ-Positionen bearbeiten“. Bitte den Admin fragen (Praxis → Benutzer und Gruppen).', 403);
+            if (!Suite::can('catalog')) throw new Problem('Für das Bearbeiten der Leistungen fehlt das Recht „Leistungen und GOÄ-Positionen bearbeiten“. Bitte den Admin fragen (Einrichtung → Benutzer und Gruppen).', 403);
             (new AuditLog((string)$app->config->get('app', 'state_dir')))->write('katalog_' . $aktion, Suite::modul()->benutzer());
         }
         [$methode, $feld] = $pflege[$aktion];
@@ -155,7 +155,7 @@ ks_json_antworten(static function (): array {
         'reader_cancel' => $app->readerAction($besuch, $text('payment_id'), true),
         // Ungeklärte Kartenzahlung von Hand beenden („Am Terminal geprüft: nicht bezahlt“): nur mit dem Recht zum Stornieren, mit Protokoll.
         'karte_nicht_bezahlt' => (static function () use ($app, $besuch, $text, $recht): array {
-            $recht('storno', 'Zum Vermerk „nicht bezahlt“ fehlt das Recht „Rechnungen stornieren“. Bitte den Admin fragen (Praxis → Benutzer und Gruppen).');
+            $recht('storno', 'Zum Vermerk „nicht bezahlt“ fehlt das Recht „Rechnungen stornieren“. Bitte den Admin fragen (Einrichtung → Benutzer und Gruppen).');
             return $app->nichtBezahlt($besuch, $text('payment_id'), Suite::modul()->benutzer());
         })(),
         'document' => $app->document($besuch, $text('payment_id'), ($eingabe['bestaetigt'] ?? false) === true),

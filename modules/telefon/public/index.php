@@ -315,7 +315,7 @@ try {
             if (Akte::istStart((string)($ein['code'] ?? ''))) {
                 // Patientenübersicht: das Recht auf das Verzeichnis genügt; ohne beide Rechte bleibt der Patient ungelesen.
                 $uebersicht = Akte::startZiel((string)$ein['code'], $k) === 'patient';
-                if ($uebersicht && !$darfVorgaenge && !$k->darfPatienten()) $json(['fehler' => 'Für die Seite des Patienten fehlt Ihnen das Recht „Verzeichnis“. Der Admin vergibt es unter Praxis → Benutzer und Gruppen.'], 403);
+                if ($uebersicht && !$darfVorgaenge && !$k->darfPatienten()) $json(['fehler' => 'Für die Seite des Patienten fehlt Ihnen das Recht „Verzeichnis“. Der Admin vergibt es unter Einrichtung → Benutzer und Gruppen.'], 403);
                 if (!$uebersicht && !$darfVorgaenge) $json(['fehler' => 'Für Akteneinträge und SMS an Patienten fehlt das Recht „Anliegen“.'], 403);
                 $ziel = 'akte';
                 $p = Akte::einloesen((string)$ein['code'], tf_t2med($k), $k, null, $ziel);

@@ -441,7 +441,7 @@ fi
 if [ -n "$restore" ]; then
   # Nach der Komplett-Wiederherstellung: gesicherte Module wieder installieren, Drucker anlegen, den Rest auflisten.
   schritt='Module und Drucker nach der Wiederherstellung'; echo '== Module und Drucker nach der Wiederherstellung'
-  /opt/praxisherz/core/current/bin/praxisherz-sicherung nacharbeit || echo 'Hinweis: Module und Drucker bitte unter Einrichtung → Module und Praxis → Drucker prüfen.'
+  /opt/praxisherz/core/current/bin/praxisherz-sicherung nacharbeit || echo 'Hinweis: Module und Drucker bitte unter Einrichtung → Module und Einrichtung → Drucker prüfen.'
 fi
 if [ -n "$admin_reset" ]; then /opt/praxisherz/core/current/bin/praxisherz-admin zuruecksetzen "$admin_reset"; fi
 if [ -n "$nosystemd" ] || [ -n "$update" ]; then exit 0; fi
