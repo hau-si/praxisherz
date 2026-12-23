@@ -350,10 +350,13 @@ final class App {
         $zahlung = $this->db->one("SELECT * FROM payments WHERE visit_id=? AND payment_status<>'discarded' ORDER BY rowid DESC LIMIT 1", [$visit['id']]);
         $katalog = (new Catalog($this->db, $this->config))->overview();
         $leistungen = [];
+        $signiert = $this->signiert($visit);
+        $signiertFuer = $this->signiertFuer($visit);
         foreach ($katalog['services'] as $s) {
             // Wie bisher: nur vat und signature als Wahrheitswert, on_request bleibt die Zahl aus der Datenbank.
             $s['on_request'] = (int)$s['on_request'];
             $s['hgruppe'] = Hoechstwert::gruppe((string)$s['goae_code']);
+            $s['unterschrieben'] = $signiert && ($signiertFuer === null || in_array($s['id'], $signiertFuer, true));
             $leistungen[] = $s;
         }
         $manuell = self::isManual($visit);
@@ -371,7 +374,7 @@ final class App {
             'auto_dokument' => $this->config->get('fhir', 'auto_document', false) === true,
             'patient' => ['name' => $visit['patient_name'], 'birthdate' => $visit['patient_birthdate'], 'nummer' => (string)($visit['patient_nummer'] ?? '')],
             'completed' => $visit['completed_at'] !== null,
-            'signiert' => $this->signiert($visit),
+            'signiert' => $signiert,
             't2med' => !$manuell && $visit['patient_id'] !== 'inbox' && $visit['oauth_cipher'] !== '',
             'services' => $leistungen,
             'hoechstwerte' => Hoechstwert::ZIFFERN,
@@ -869,9 +872,8 @@ final class App {
                 // Leistungen mit „Unterschrift erforderlich“: ohne eingegangene Unterschrift nur nach Rückfrage und Bestätigung.
                 // Wer ohne Unterschrift kassiert, wird mit Namen und Zeit an der Zahlung vermerkt (Vorgänge) und im Protokoll festgehalten.
                 $ohneVon = '';
-                if ($gewaehlt && !$this->signiert($aktuell)) {
-                    $platz = implode(',', array_fill(0, count($gewaehlt), '?'));
-                    $fehlt = array_column($this->db->query("SELECT label FROM services WHERE signature=1 AND id IN ($platz) ORDER BY label COLLATE NOCASE", $gewaehlt)->fetchAll(), 'label');
+                if ($gewaehlt) {
+                    $fehlt = $this->unterschriftFehlt($aktuell, $gewaehlt);
                     if ($fehlt && !empty($input['ohne_unterschrift'])) $ohneVon = self::bestaetigtVon();
                     elseif ($fehlt) throw new Problem('Für „' . implode('“, „', array_slice($fehlt, 0, 3)) . '“ ist eine Unterschrift erforderlich, sie liegt noch nicht vor. Bitte zuerst unterschreiben lassen oder die Zahlung ohne Unterschrift ausdrücklich bestätigen.', 409);
                 }
@@ -1686,14 +1688,64 @@ final class App {
         return mb_substr($text !== '' ? $text : 'unbekannt', 0, 120);
     }
     /**
-     * Liegt für diesen Besuch eine Unterschrift aus Signatur vor? Bei Patienten aus T2med zählt auch eine Unterschrift desselben
-     * Patienten aus einem anderen Aufruf der letzten 12 Stunden (T2med öffnet die Kasse nach der Unterschrift oft neu).
+     * Angaben der eingegangenen Unterschriften (Spalte signiert_fuer) für diesen Besuch. Bei Patienten aus T2med zählt auch eine Unterschrift
+     * desselben Patienten aus einem anderen Aufruf der letzten 12 Stunden (T2med öffnet die Kasse nach der Unterschrift oft neu).
+     * @return list<string>
      */
-    public function signiert(array $visit, ?int $jetzt = null): bool {
-        if ((int)($visit['signiert_at'] ?? 0) > 0) return true;
-        if (self::isManual($visit) || $visit['patient_id'] === 'inbox') return false;
-        return (bool)$this->db->one("SELECT 1 FROM visits WHERE patient_id=? AND signiert_at>? AND patient_id NOT IN ('manual','inbox') AND context_id NOT LIKE 'manual-%' AND context_id NOT LIKE 'inbox-%' LIMIT 1",
-            [$visit['patient_id'], ($jetzt ?? time()) - 12 * 3600]);
+    private function unterschriften(array $visit, ?int $jetzt = null): array {
+        $eigene = (int)($visit['signiert_at'] ?? 0) > 0 ? [(string)($visit['signiert_fuer'] ?? '')] : [];
+        if (self::isManual($visit) || $visit['patient_id'] === 'inbox') return $eigene;
+        $andere = $this->db->query("SELECT signiert_fuer FROM visits WHERE patient_id=? AND id<>? AND signiert_at>CAST(? AS INTEGER) AND patient_id NOT IN ('manual','inbox') AND context_id NOT LIKE 'manual-%' AND context_id NOT LIKE 'inbox-%'",
+            [$visit['patient_id'], (string)($visit['id'] ?? ''), ($jetzt ?? time()) - 12 * 3600])->fetchAll();
+        return [...$eigene, ...array_map('strval', array_column($andere, 'signiert_fuer'))];
+    }
+
+    /** Liegt überhaupt ein unterschriebenes Dokument aus Signatur vor? (Für welche Leistungen: signiertFuer.) */
+    public function signiert(array $visit, ?int $jetzt = null): bool { return $this->unterschriften($visit, $jetzt) !== []; }
+
+    /**
+     * Leistungen (IDs), die unterschrieben sind. null = alle: Eine Unterschrift ohne Angabe der Leistungen (ältere Signatur) gilt wie früher für alles.
+     * @return list<string>|null
+     */
+    public function signiertFuer(array $visit, ?int $jetzt = null): ?array {
+        $ids = [];
+        foreach ($this->unterschriften($visit, $jetzt) as $fuer) {
+            if ($fuer === '') return null;
+            foreach ((array)json_decode($fuer, true) as $id) if (is_string($id)) $ids[$id] = true;
+        }
+        return array_map('strval', array_keys($ids));
+    }
+
+    /** Namen der gewählten Leistungen mit „Unterschrift erforderlich“, für die noch kein unterschriebenes Dokument da ist. @param list<string> $gewaehlt @return list<string> */
+    private function unterschriftFehlt(array $visit, array $gewaehlt): array {
+        $fertig = $this->signiert($visit) ? $this->signiertFuer($visit) : [];
+        if ($fertig === null) return [];
+        $platz = implode(',', array_fill(0, count($gewaehlt), '?'));
+        $noetig = $this->db->query("SELECT id, label FROM services WHERE signature=1 AND id IN ($platz) ORDER BY label COLLATE NOCASE", $gewaehlt)->fetchAll();
+        return array_column(array_filter($noetig, static fn(array $s): bool => !in_array($s['id'], $fertig, true)), 'label');
+    }
+
+    /**
+     * Eingegangene Unterschrift am Besuch merken. $deckt = Leistungen, für die das Dokument gilt ([{id, code, label}], aus Signatur); fehlt die Angabe,
+     * gilt es für alle. Mehrere Dokumente eines Besuchs ergänzen sich. Ohne ID (Übergabe aus einer älteren Kassenseite) zählen Name und Ziffer.
+     */
+    private function unterschriftMerken(array $besuch, mixed $deckt, int $jetzt): void {
+        $fuer = '';
+        $bisher = (int)$besuch['signiert_at'] > 0 ? (string)$besuch['signiert_fuer'] : '[]';
+        if (is_array($deckt) && $bisher !== '') {
+            $kurz = static fn(string $label, string $code): string => mb_strtolower(trim(mb_substr($label, 0, 120)) . '|' . trim(mb_substr($code, 0, 12)));
+            $ids = array_fill_keys(array_filter((array)json_decode($bisher, true), 'is_string'), true);
+            $katalog = [];
+            foreach ($this->db->query('SELECT id, label, goae_code FROM services')->fetchAll() as $s) $katalog[$kurz((string)$s['label'], (string)$s['goae_code'])][] = (string)$s['id'];
+            foreach (array_slice($deckt, 0, 60) as $d) {
+                if (!is_array($d)) continue;
+                $id = $d['id'] ?? null;
+                if (is_string($id) && preg_match('/^[a-f0-9]{32}$/D', $id) === 1) $ids[$id] = true;
+                elseif (is_string($d['label'] ?? null)) foreach ($katalog[$kurz($d['label'], is_string($d['code'] ?? null) ? $d['code'] : '')] ?? [] as $treffer) $ids[$treffer] = true;
+            }
+            $fuer = json_encode(array_map('strval', array_keys($ids)), JSON_THROW_ON_ERROR);
+        }
+        $this->db->query('UPDATE visits SET signiert_at=?, signiert_fuer=? WHERE id=?', [$jetzt, $fuer, $besuch['id']]);
     }
 
     /** Übergabe an Signatur: T2med-Zugang dieses Besuchs für die Ablage des unterschriebenen PDFs vormerken. */
@@ -1753,8 +1805,8 @@ final class App {
 
         $besuch = $this->db->one('SELECT * FROM visits WHERE id=?', [$auftrag['ref']]);
         if ($besuch === null) throw new Problem('Der Kassenvorgang ist nicht mehr vorhanden.');
-        // Unterschrift liegt vor (auch wenn die Ablage in T2med gleich scheitert): Die Kasse fragt dann vor der Zahlung nicht mehr nach.
-        $this->db->query('UPDATE visits SET signiert_at=? WHERE id=?', [$jetzt, $besuch['id']]);
+        // Unterschrift liegt vor (auch wenn die Ablage in T2med gleich scheitert): Die Kasse fragt für diese Leistungen vor der Zahlung nicht mehr nach.
+        $this->unterschriftMerken($besuch, $auftrag['deckt'] ?? null, $jetzt);
         $zugang = $besuch;
         if (!self::istGdt($besuch) && ($besuch['oauth_cipher'] === '' || (int)$besuch['expires_at'] <= $jetzt)) {
             // Neuerer Aufruf desselben Patienten; gibt es keinen, geht der abgelaufene Besuch in die Kette (Device Flow bzw. GDT nach Patientennummer).
@@ -1784,7 +1836,7 @@ final class App {
                 $hinweis = $this->inDieAkte($zugang, $teile, $titel, $platz)['text'];
             } catch (\RuntimeException | \InvalidArgumentException $fehler) {
                 // Der Akteneintrag (Texte der Bausteine) folgt nach dem PDF; scheitert er, bleibt das PDF abgelegt und geht nicht noch einmal hinaus.
-                if (!$steht) throw new Problem($fehler->getMessage() . ($fehler instanceof \PraxisherzUnklar ? '' : ' Bitte den Patienten frisch aus T2med in der Kasse öffnen und in Signatur „Erneut in T2med ablegen“ wählen.'));
+                if (!$steht) throw new Problem($fehler->getMessage() . ($fehler instanceof \PraxisherzUnklar ? '' : ' Bitte den Patienten frisch aus T2med in der Kasse öffnen und in Signatur „Erneut ablegen“ wählen.'));
                 $hinweis = 'PDF abgelegt, Akteneintrag nicht: ' . $fehler->getMessage();
             }
         }

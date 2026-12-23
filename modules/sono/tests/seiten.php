@@ -129,7 +129,7 @@ check(str_contains($a['dx'], 'data-dx="K76.0"') && str_contains($a['dx'], 'Dauer
 $a = js(aufruf($dir, '/sono/befund', ALLE, 'mitarbeiter', null, $kopf, json_encode(['id' => 1, 'befund' => ['organe' => [$organe[0] => ['c' => ['Steatose II°'], 't' => '']], 'werte' => ['leber_mcl' => ['w' => '152']], 'dx_aus' => ['K76.0'], 'procedere' => 'Kontrolle <b>in 6 Monaten']])));
 check(!str_contains($a['dx'], 'checked') && !str_contains($a['vorschau'], 'K76.0') && str_contains($a['vorschau'], 'Procedere:') && !str_contains($a['vorschau'], '<b>in'), 'abgewählte Diagnose, Procedere entschärft: ' . $a['dx']);
 $o = aufruf($dir, '/sono/?id=1', ALLE);
-check(str_contains($o, 'id="so-dx"') && str_contains($o, 'id="so-procedere"') && str_contains($o, 'data-proc="Kontrolle Sono Abdomen in 3 Monaten"'), 'Befundseite mit Diagnosen und Procedere');
+check(str_contains($o, 'id="so-dx"') && str_contains($o, 'id="so-procedere"') && str_contains($o, 'name="abstand" value="m3" class="vg-chip" aria-pressed="false">3 Monate<') && !str_contains($o, 'data-proc="Kontrolle') && str_contains($o, 'value="m6" class="vg-chip on"'), 'Befundseite mit Diagnosen, Procedere und Blasen für die Kontrolle (nicht zusätzlich als Vorschlag)');
 $o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin');
 check(str_contains($o, 'id="pdf"') && str_contains($o, 'Ergebnis zuerst') && str_contains($o, 'value="c" checked') && str_contains($o, '/verwaltung/praxis#logo') && str_contains($o, 'Noch kein Praxislogo'), 'Einstellung Befund-PDF');
 check(str_contains($o, 'data-so-pdfbsp="/sono/beispiel/"') && str_contains($o, 'src="/sono/beispiel/c.pdf#') && str_contains($o, 'Beispiel: <span data-so-pdfbsp-name>Ergebnis zuerst</span>'), 'Beispiel-Befund unter der Auswahl');
@@ -289,7 +289,7 @@ $o = aufruf($dir, '/sono/?bereich=alle&q=815', ALLE);
 check(str_contains($o, 'Hanna Probe') && str_contains($o, 'übernommen') && !str_contains($o, 'Übermann') && str_contains($o, 'Suche aufheben'), 'Suche links über alle Untersuchungen (Nummer ohne Nullen)');
 check(str_contains(aufruf($dir, '/sono/?q=übermann', ALLE), 'Ösel Übermann'), 'Suche mit Umlaut, ohne Groß-/Kleinschreibung');
 $o = aufruf($dir, '/sono/vorgaenge', ALLE);
-check(str_contains($o, 'class="zeitwahl"') && str_contains($o, 'aria-current="true">Alle</a>') && str_contains($o, 'so-vg-tabelle') && str_contains($o, 'Hanna Probe') && str_contains($o, 'Übermann') && str_contains($o, '>Importiert<') && str_contains($o, '03.05.2019'), 'Vorgänge zeigen alle Untersuchungen');
+check(str_contains($o, 'class="zeitwahl"') && str_contains($o, 'aria-current="true">Alle</a>') && !str_contains($o, '<select') && str_contains($o, '>Heute</a>') && str_contains($o, 'type="date" name="tag"') && str_contains($o, '<h2>Alle Untersuchungen</h2>') && str_contains($o, 'so-vg-tabelle') && str_contains($o, 'Hanna Probe') && str_contains($o, 'Übermann') && str_contains($o, '>Importiert<') && str_contains($o, '03.05.2019'), 'Vorgänge zeigen alle Untersuchungen');
 $o = aufruf($dir, '/sono/vorgaenge?stand=import', ALLE);
 check(str_contains($o, 'Hanna Probe') && !str_contains($o, 'Übermann'), 'Filter Importiert');
 $o = aufruf($dir, '/sono/vorgaenge?zeit=jahr&tag=2019-07-01', ALLE);
@@ -298,6 +298,20 @@ $o = aufruf($dir, '/sono/vorgaenge?q=03.02.1961&art=frei', ALLE);
 check(str_contains($o, 'Hanna Probe') && !str_contains($o, 'Übermann'), 'Suche nach Geburtsdatum, Art übernommen');
 check(str_contains(aufruf($dir, '/sono/vorgaenge?q=niemand', ALLE), 'Keine Untersuchung für diese Auswahl'), 'leere Suche');
 check(code(aufruf($dir, '/sono/vorgaenge', 'bausteine')) === 403, 'Vorgänge nur mit Recht auf Untersuchungen');
+// Wie in der Kasse: Pfeile, Datum, Heute, Blasen; der Suchtext steht in keiner Adresse
+$o = aufruf($dir, '/sono/vorgaenge?zeit=monat&tag=2019-05-31&stand=import&q=Probe', ALLE);
+check(str_contains($o, '<h2>Mai 2019</h2>') && str_contains($o, 'value="2019-05-31"') && str_contains($o, '/sono/vorgaenge?tag=2019-04-01&amp;zeit=monat&amp;stand=import"') && str_contains($o, '/sono/vorgaenge?tag=2019-06-01&amp;zeit=monat&amp;stand=import"'), 'Monat mit Pfeilen');
+check(str_contains($o, 'class="vg-chip on" href="/sono/vorgaenge?stand=import') && str_contains($o, '>Erledigt</a>') && !str_contains($o, 'Fertig') && !preg_match('/href="[^"]*(?:q=|Probe)/', substr($o, (int)strpos($o, 'id="so-vg"'))), 'Filter als Blasen, Name nicht in Adressen');
+check(str_contains(aufruf($dir, '/sono/vorgaenge?zeit=woche&tag=2026-01-01', ALLE), '<h2>Woche 01/2026 (29.12. – 04.01.2026)</h2>'), 'Woche beschriftet wie in der Kasse');
+check(str_contains(aufruf($dir, '/sono/vorgaenge?zeit=tag&tag=2020-01-01&q=probe', ALLE), 'In allen Zeiträumen suchen'), 'nichts im Zeitraum: Weg zu allen');
+$vg = static fn(array $e, array $kopf2 = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF], string $rechte = ALLE) => aufruf($dir, '/sono/vorgaenge', $rechte, 'mitarbeiter', null, $kopf2, json_encode($e));
+$j = js($vg(['q' => 'pro', 'zeit' => 'alle', 'art' => 'x', 'tag' => '2026-99-99', 'seite' => ['x']]));
+check(array_keys($j) === ['oben', 'liste', 'wahl'] && str_contains($j['liste'], 'Hanna Probe') && !str_contains($j['liste'], 'Übermann') && !str_contains($j['oben'], 'pro"') && $j['wahl'] === ['zeit' => 'alle', 'tag' => date('Y-m-d'), 'stand' => 'alle', 'art' => ''], 'Suche beim Tippen: ' . json_encode($j['wahl'] ?? null));
+check(code($vg(['q' => 'pro'], [])) === 403 && code($vg(['q' => 'pro'], $kopf, 'bausteine')) === 403, 'Suche nur mit Sitzung und Recht');
+$o = aufruf($dir, '/sono/vorgaenge', ALLE, 'mitarbeiter', $post(['q' => 'Probe', 'stand' => 'import']));
+check(code($o) === 200 && str_contains($o, 'Hanna Probe') && str_contains($o, 'value="Probe"') && str_contains($o, 'so-spalte') === false, 'Suche ohne Skript: ganze Seite');
+$o = aufruf($dir, '/sono/?bereich=fertig', ALLE);
+check(preg_match('~aria-current="page" title="[^"]*">Erledigt<span class="n">(\d+)</span>~', $o, $m) === 1 && (int)$m[1] === substr_count($o, 'class="vg-zeile ') && preg_match('~>Offen<span class="n">\d+</span>~', $o) === 1, 'Reiter „Erledigt“ mit Zahl der Liste: ' . json_encode($m ?? []));
 
 // --- Befundseite nach Entwurf C, Herde und TIRADS-Rechner ---
 $einst = static fn(array $d) => aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post($d + ['aktion' => 'tirads', 'g2' => '10', 'g3a' => '10', 'g3b' => '20', 'g4' => '15', 'g5' => '10', 'i2' => ['3', '5', 'J'], 'i3' => ['3', '5', 'J'], 'i4' => ['1', '1', 'J'], 'i5' => ['6', '12', 'M'], 'ifnp' => ['3', '5', 'J']]));
@@ -406,6 +420,17 @@ check(str_contains($o, 'id="so-recall" data-stand="') && !str_contains($o, 'name
 $f = $felder($o);
 $a = js(aufruf($dir, '/sono/befund', ALLE, 'mitarbeiter', null, $kopf, json_encode(['id' => $rc, 'form' => http_build_query(['procedere' => 'Kontrolle Sono Schilddrüse in 6 Monaten'] + $f)])));
 check(str_contains((string)($a['recall'] ?? ''), 'Recall: Ultraschallkontrolle Schilddrüse') && str_contains($a['recall'], 'name="recall" value="1" checked') && preg_match('/^[0-9a-f]{12}$/D', $a['recall_stand']) === 1, 'Antwort mit Zeile: ' . json_encode($a));
+// Blase angeklickt: Abstand getauscht, Termin mit, mit und ohne Skript
+$klick = static function (string $w, array $neu = []) use ($dir, $rc, $felder, $kopf): array {
+    $f = $neu + $felder(aufruf($dir, '/sono/?id=' . $rc, ALLE)); unset($f['abstand']);
+    return js(aufruf($dir, '/sono/befund', ALLE, 'mitarbeiter', null, $kopf, json_encode(['id' => $rc, 'form' => http_build_query($f) . '&abstand=' . $w])));
+};
+$a = $klick('m12', ['procedere' => 'Kontrolle Sono Schilddrüse in 6 Monaten; Diät']);
+check($a['procedere'] === 'Kontrolle Sono Schilddrüse in 12 Monaten; Diät' && str_contains($a['recall'], 'value="m12" class="vg-chip on" aria-pressed="true"') && str_contains($a['recall'], 'name="recall_auto" value="' . (new DateTime('today'))->modify('+1 year')->format('Y')), 'Abstand getauscht: ' . json_encode($a));
+check($klick('keine')['procedere'] === 'Diät' && !str_contains(aufruf($dir, '/sono/?id=' . $rc, ALLE), 'value="keine"'), 'keine Kontrolle');
+$f = $felder(aufruf($dir, '/sono/?id=' . $rc, ALLE)); unset($f['abstand']);
+aufruf($dir, '/sono/', ALLE, 'mitarbeiter', $post(['aktion' => 'befund', 'abstand' => 'm6'] + $f));
+check(str_contains(aufruf($dir, '/sono/?id=' . $rc, ALLE), 'value="Diät; Kontrolle Sono Schilddrüse in 6 Monaten"'), 'ohne Skript');
 $f = $felder(aufruf($dir, '/sono/?id=' . $rc, ALLE));
 $o = aufruf($dir, '/sono/', ALLE, 'mitarbeiter', $post(['aktion' => 'abschliessen', 'gesehen' => ''] + $f));
 check(str_contains(urldecode(ort($o)), 'vorgemerkt') && !str_contains(urldecode(ort($o)), 'Schilddrüse') && count(glob("$dir/spool/recall-*.json")) === 1, 'Abschluss meldet: ' . ort($o));

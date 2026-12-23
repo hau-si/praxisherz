@@ -361,6 +361,9 @@ try {
             } elseif ($aktion === 'ablage-erneut' && $darfVorgang) {
                 Ablage::erneut((int)($_POST['id'] ?? 0), (string)($k->arbeitsplatz()['id'] ?? ''));
                 $meldung = 'Das PDF wird in wenigen Sekunden in T2med abgelegt.';
+            } elseif ($aktion === 'ablage-hand' && $darfVorgang) {
+                Ablage::vonHand((int)($_POST['id'] ?? 0));
+                $meldung = 'Als von Hand in T2med abgelegt vermerkt.';
             } elseif ($aktion === 'kontakt-uebernehmen' && $darfVorgang) {
                 $meldung = Seite::kontaktUebernehmen((int)($_POST['id'] ?? 0), sg_fhir());
             } elseif ($aktion === 'abbrechen' && $darfVorgang) {
@@ -425,7 +428,7 @@ try {
     \PraxisherzSignatur\Uebergabe::aufraeumen();   // nicht eingelöste Übergaben an die Kasse (mit T2med-Zugang) nach kurzer Frist entfernen
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
-    echo $k->rahmen('Signatur', Ansicht::seite($rel, $k->csrf(), Seite::vorgaenge(), Seite::vorlagen(), $darfVorgang, $darfVorlage, $meldung, $fehler, $bearbeite, $k->istAdmin() ? Pad::status() : null, Seite::pads(), Seite::aktuellerVorgang(), (string)($k->arbeitsplatz()['name'] ?? '')), ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf())]);
+    echo $k->rahmen('Signatur', Ansicht::seite($rel, $k->csrf(), $rel === '/vorgaenge' ? Seite::vorgaengeListe(Ansicht::$filter = Seite::listenFilter($_GET)) : Seite::vorgaenge(), Seite::vorlagen(), $darfVorgang, $darfVorlage, $meldung, $fehler, $bearbeite, $k->istAdmin() ? Pad::status() : null, Seite::pads(), Seite::aktuellerVorgang(), (string)($k->arbeitsplatz()['name'] ?? '')), ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf())]);
 } catch (Throwable $e) {
     http_response_code(500);
     echo 'Die Signatur-Seite ist gerade nicht erreichbar.';

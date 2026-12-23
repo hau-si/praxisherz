@@ -292,6 +292,12 @@ check($b['procedere'] === $fnp . '; ' . $j35 && $frage($q) !== '', 'neuer Vorsch
 $b = $speichern($q, static fn($x) => ['procedere' => 'TSH'] + $x);
 $html = Ansicht::herdErgebnis(['art' => 'schilddruese'], $v, $b, $b['herde'][0]);
 check(str_contains($html, 'steht nicht mehr im Procedere') && preg_match('/value="(h\d+:[0-9a-f]{16})">Wieder eintragen/', $html, $m) === 1 && $speichern($q, $so, ['tirads' => $m[1]])['procedere'] === 'TSH; ' . $j35, 'Vorschlag wieder eintragen');
+// Blase „Kontrolle in“ und Vorschlag: der spätere Klick gilt, nie zwei Kontrollen nebeneinander
+$b = $speichern($q, $so, ['abstand' => 'm3']);
+check($b['procedere'] === 'TSH; Kontrolle Sono Schilddrüse in 3 Monaten', 'Abstand des Vorschlags getauscht: ' . $b['procedere']);
+$html = Ansicht::herdErgebnis(['art' => 'schilddruese'], $v, $b, $b['herde'][0]);
+check(preg_match('/value="(h\d+:[0-9a-f]{16})">Wieder eintragen/', $html, $m) === 1 && $speichern($q, $so, ['tirads' => $m[1]])['procedere'] === 'TSH; ' . $j35, 'Vorschlag tritt an die Stelle der angeklickten Kontrolle');
+check($speichern($q, $so, ['abstand' => 'keine'])['procedere'] === 'TSH', 'keine Kontrolle');
 // Verfallen und von Hand gewählt: keine Rückfrage mehr, auch nicht bei ausgeschaltetem Rechner
 $speichern($q, static fn($x) => ['procedere' => ''] + $setz($id, ['hand' => '4', 'echo' => 'reich'])($x));
 Tirads::speichern(false, null, false, $wer);

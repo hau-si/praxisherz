@@ -8,7 +8,7 @@ namespace PraxisherzSignatur;
  *    dieses Patienten und schreibt es in die Akte (Entscheidung des Nutzers). Ihre Antwort steht in von-kasse/<vorgang>.json.
  *  - sonst schreibt die Signatur selbst, über die gemeinsame Kette der Basis: Aufruf aus T2med (höchstens 4 Stunden), Device Flow, GDT.
  *  - sonst: kein Weg in die Akte („manuell“), das PDF bleibt in der Signatur abrufbar.
- * Spalte vorgaenge.ablage: '' = offen, an_kasse, erledigt, fehler, manuell.
+ * Spalte vorgaenge.ablage: '' = offen, an_kasse, erledigt, fehler, manuell, hand (Person hat das PDF selbst in T2med abgelegt).
  */
 class Ablage {
     /** Austauschordner mit der Kasse (Basis: /var/spool/praxisherz/austausch/<a>_<b>, IDs sortiert). */
@@ -16,7 +16,9 @@ class Ablage {
 
     public const STATI = ['an_kasse' => 'An die Kasse übergeben – wird in T2med abgelegt …', 'erledigt' => 'In T2med abgelegt',
         'fehler' => 'Ablage in T2med fehlgeschlagen', 'manuell' => 'Nicht von selbst in T2med abgelegt',
-        'personal' => 'In der Akte im Modul Personal abgelegt'];
+        'personal' => 'In der Akte im Modul Personal abgelegt', 'hand' => 'Von Hand in T2med abgelegt'];
+    /** Dauert die Ablage länger als so viele Sekunden, läuft sie nicht mehr normal (sonst sind es wenige Sekunden). */
+    public const FRIST = 3600;
 
     /**
      * Ein Durchlauf: Antworten der Kasse übernehmen, dann offene unterschriebene Vorgänge ablegen.
@@ -29,7 +31,8 @@ class Ablage {
         $log = [];
         foreach (self::antworten() as [$vid, $ok, $meldung]) {
             $v = Seite::vorgang($vid);
-            if (!$v || $v['ablage'] !== 'an_kasse') continue;
+            // Hat die Kasse schon abgelegt, gilt das auch, wenn inzwischen jemand „Erneut ablegen“ oder „von Hand“ gewählt hat (sonst stünde das PDF doppelt in der Akte).
+            if (!$v || $v['quelle'] !== 'kasse' || $v['status'] !== 'unterschrieben' || ($v['ablage'] !== 'an_kasse' && !$ok)) continue;
             if ($ok) self::setzen($vid, 'uebertragen', 'erledigt', $meldung !== '' ? 'Kasse: ' . $meldung : '');
             else self::setzen($vid, $v['status'], 'fehler', 'Kasse: ' . $meldung);
             $log[] = "Vorgang $vid: Antwort der Kasse " . ($ok ? 'abgelegt' : 'Fehler');
@@ -130,9 +133,36 @@ class Ablage {
     /** Nach einem Fehler erneut versuchen (Knopf in der Liste). $platz = PC dieses Browsers: dorthin geht das Ergebnis, falls es per GDT zurück muss. */
     public static function erneut(int $id, string $platz = ''): void {
         $v = Seite::vorgang($id);
-        if (!$v || $v['status'] !== 'unterschrieben' || !in_array($v['ablage'], ['fehler', 'manuell'], true)) throw new \InvalidArgumentException('Dieser Vorgang kann nicht erneut abgelegt werden.');
+        if (!$v || $v['status'] !== 'unterschrieben' || !(in_array($v['ablage'], ['fehler', 'manuell', 'hand'], true) || self::haengt($v))) throw new \InvalidArgumentException('Dieser Vorgang kann nicht erneut abgelegt werden.');
         if (preg_match('/^[0-9a-f]{16}$/D', $platz)) Speicher::pdo()->prepare('UPDATE vorgaenge SET platz = ? WHERE id = ?')->execute([$platz, $id]);
         self::setzen($id, 'unterschrieben', '', '');
+        Speicher::pdo()->prepare('UPDATE vorgaenge SET ablage_seit = ? WHERE id = ?')->execute([time(), $id]);   // die Frist (FRIST) beginnt neu, solange läuft die Ablage normal
+    }
+
+    /** An die Kasse übergeben, aber seit über einer Stunde ohne Antwort: Der Auftrag lässt sich erneut stellen (er überschreibt den alten, nichts doppelt). */
+    public static function haengt(array $v, ?int $jetzt = null): bool {
+        return $v['status'] === 'unterschrieben' && $v['ablage'] === 'an_kasse' && max((int)$v['unterschrieben'], (int)($v['ablage_seit'] ?? 0)) < ($jetzt ?? time()) - self::FRIST;
+    }
+
+    /** Das PDF hat jemand selbst in T2med abgelegt: nicht mehr melden, nichts mehr von selbst ablegen. */
+    public static function vonHand(int $id): void {
+        $v = Seite::vorgang($id);
+        if (!$v || $v['status'] !== 'unterschrieben' || $v['quelle'] === 'personal' || !(in_array($v['ablage'], ['fehler', 'manuell'], true) || self::haengt($v))) throw new \InvalidArgumentException('Dieser Vorgang lässt sich nicht als „von Hand abgelegt“ vermerken.');
+        // Liegt der Auftrag noch bei der Kasse, zurücknehmen: Sonst legt sie das PDF später ein zweites Mal ab.
+        if ($v['ablage'] === 'an_kasse') foreach (['json', 'pdf'] as $e) @unlink(self::$austausch . "/an-kasse/$id.$e");
+        self::setzen($id, 'unterschrieben', 'hand', '');
+    }
+
+    /**
+     * Unterschriebene Dokumente, die nicht in der Akte angekommen sind (Kennungen, älteste zuerst): Ablage fehlgeschlagen, kein Weg in die Akte oder seit über
+     * einer Stunde ohne Ergebnis. Nicht dabei: was gerade abgelegt wird, von Hand abgelegt oder archiviert ist. Eine Stelle für Hinweis und Liste.
+     * @return list<int>
+     */
+    public static function fehlt(?int $jetzt = null): array {
+        $st = Speicher::pdo()->prepare("SELECT id FROM vorgaenge WHERE status = 'unterschrieben' AND archiviert = 0 AND (ablage = 'fehler'
+            OR (max(unterschrieben, ablage_seit) >= CAST(:ab AS INTEGER) AND (ablage = 'manuell' OR (ablage IN ('', 'an_kasse') AND max(unterschrieben, ablage_seit) < CAST(:grenze AS INTEGER))))) ORDER BY id");
+        $st->execute(['ab' => (int)Seite::einstellung('akte_hinweis_ab', '0'), 'grenze' => ($jetzt ?? time()) - self::FRIST]);
+        return array_map('intval', $st->fetchAll(\PDO::FETCH_COLUMN));
     }
 
     /** Gibt es etwas zu tun? (Pad-Dienst ruft den Lauf nur dann auf.) */
@@ -154,7 +184,9 @@ class Ablage {
         $vid = (int)$v['id'];
         self::schreiben("$ordner/$vid.pdf", $pdf);
         self::schreiben("$ordner/$vid.json", json_encode(['vorgang' => $vid, 'ref' => (string)$v['quelle_ref'], 'titel' => (string)$v['titel'],
-            'zeit' => (int)$v['unterschrieben'] ?: $jetzt, 'erstellt' => $jetzt] + (($e = self::eintrag($v))[1] !== '' ? ['kuerzel' => $e[0], 'akte' => $e[1]] : []),
+            'zeit' => (int)$v['unterschrieben'] ?: $jetzt, 'erstellt' => $jetzt] + (($e = self::eintrag($v))[1] !== '' ? ['kuerzel' => $e[0], 'akte' => $e[1]] : [])
+            // Leistungen, für die das Dokument gilt; ohne Angabe (ältere Vorgänge) nimmt die Kasse wie früher alle.
+            + (is_array($deckt = json_decode((string)($v['deckt'] ?? ''), true)) ? ['deckt' => $deckt] : []),
             JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
         return true;
     }

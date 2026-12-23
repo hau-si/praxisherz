@@ -108,15 +108,83 @@ final class Antworttexte {
     }
 
     /**
-     * Texte für ein Anliegen: erst die der eigenen Art, dann „Alle“; Platzhalter eingesetzt. E-Mail-Anliegen ($weg = mail): zuerst die für E-Mails,
-     * dann „Sonstiges“ und „Alle“, danach alle übrigen, die als E-Mail gedacht sind. @return list<array{id:string,titel:string,text:string}>
+     * Alle Arten eines Anliegens, die wichtigste zuerst: die feste Art, sonst was erkannt ist (Ansicht::erkannteArten – danach heißt auch der Knopf „SMS: Rezept ist
+     * fertig“), Rezept vor Überweisung vor dem Rest. Taste 1 des Sprachmenüs legt Rezept und Überweisung als „Sonstiges“ mit einer Kategorie an, die Homepage mehrere
+     * Wünsche als Liste. @return non-empty-list<string>
+     */
+    public static function arten(array $v): array {
+        $eigen = self::art((string)($v['typ'] ?? ''));
+        $erkannt = array_map(self::art(...), Ansicht::erkannteArten($v));
+        $taste1 = ($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') === 'rezept_ueberweisung' ? ['rezept', 'ueberweisung'] : [];      // die Texte zu beidem bleiben wählbar
+        return array_values(array_unique([...($eigen !== 'sonstiges' ? [$eigen] : []), ...array_values(array_intersect(['rezept', 'ueberweisung', 'termin', 'rueckruf'], $erkannt)), ...$taste1, $eigen]));
+    }
+
+    /**
+     * Mehr als ein Wunsch (z. B. Rezept und Rückruf): Mit der SMS zu einem davon ist das Anliegen noch nicht erledigt. Im Zweifel bleibt es offen – sonst ginge der
+     * zweite Wunsch unbemerkt verloren.
+     */
+    public static function gemischt(array $v): bool {
+        $arten = array_diff(array_map(self::art(...), Ansicht::erkannteArten($v)), ['sonstiges']);
+        foreach ((array)($v['daten']['anliegen_liste'] ?? []) as $a) if (is_array($a)) $arten[] = self::art((string)($a['typ'] ?? ''));
+        if (count(array_unique($arten)) > 1) return true;
+        if (self::art((string)($v['typ'] ?? '')) !== 'sonstiges' || !array_intersect(['rezept', 'ueberweisung'], $arten)) return false;
+        // Gesprochen (Taste 1): bittet er dazu um Rückruf, oder nennt er neben der Überweisung noch etwas?
+        $text = Vorgaenge::freierText($v);
+        foreach (preg_split('/[.!?;\n]+/u', $text . '. ' . (string)(Akte::kiKommentar($v, 'ki')['text'] ?? '')) ?: [] as $satz) {
+            if (preg_match('/rückruf|zurückruf|zurückzuruf|\bruf(en|t|e)?\b.*\b(an|zurück)\b/iu', $satz) && !preg_match('/\bkein|\bnicht\b/iu', $satz)) return true;
+        }
+        return self::nurUeberweisung($text) && preg_match('/\bund\b(?!\s+(auf wieder|tsch|vielen|dank|einen sch|liebe|zwar\b|zum\b|zur\b))|\b(außerdem|sowie|zusätzlich|dazu noch)\b|\b(?!19|20)\d{2,3}\b(?![.:]|\s*uhr)/iu', $text) === 1;
+    }
+
+    /** Nennt der gesprochene oder geschriebene Text nur eine Überweisung? Kommt ein Rezept oder ein Mittel vor oder fehlt der Text noch, gilt das Rezept. */
+    public static function nurUeberweisung(string $text): bool {
+        return self::nenntUeberweisung($text) && !preg_match('/rezept|medika|arznei|tablette|tropfen|spray|salbe|insulin|pille|packung|verordn|\d\s*(mg|µg|ml|stück)\b/iu', $text);
+    }
+
+    public static function nenntUeberweisung(string $text): bool { return preg_match('/überweis/iu', $text) === 1; }
+
+    /** Will der Patient sein Rezept in der Praxis abholen? Auswahl im Formular der Homepage, sonst was gesagt wurde („in der Apotheke abholen“ zählt nicht). */
+    public static function abholen(array $v): bool {
+        $d = (array)($v['daten'] ?? []);
+        foreach ([$d + ['typ' => $v['typ'] ?? ''], ...array_filter((array)($d['anliegen_liste'] ?? []), 'is_array')] as $a) {
+            if (self::art((string)($a['typ'] ?? '')) === 'rezept' && is_scalar($a['abgabe'] ?? null) && trim((string)$a['abgabe']) !== '') return (bool)preg_match('/abhol/iu', (string)$a['abgabe']);
+        }
+        foreach (preg_split('/[.!?;\n]+/u', Vorgaenge::freierText($v)) ?: [] as $satz) {
+            if (preg_match('/\babhol|\babzuholen|\bhol(e|en|t)?\b.*\bab\b|\bkomm(e|en|t)?\b.*\bholen\b|\bvorbeikomm|\bkomm(e|en|t)\b.*\bvorbei\b/iu', $satz) && !preg_match('/apotheke|\bnicht\b|\bkein/iu', $satz)) return true;
+        }
+        return false;
+    }
+
+    /** Rezepttexte nach dem Wunsch: Abholen ⇒ Texte zum Abholen zuerst, sonst das E-Rezept auf der Karte und die zum Abholen zuletzt. */
+    private static function rezeptRang(array $t, bool $abholen): int {
+        $text = $t['titel'] . ' ' . $t['text'];
+        $karte = (bool)preg_match('/e-rezept|\bauf (ihrer|der|die|ihre) \S*karte/iu', $text);
+        $abhol = !$karte && preg_match('/abhol|abzuholen/iu', $text) && !preg_match('/apotheke/iu', $text);
+        // „Bitte bringen Sie zuerst Ihre Karte vorbei“ ist nie der Vorschlag
+        $bitte = (bool)preg_match('/\bbringen Sie|\beinles|\beinzulesen|\bvorlegen\b/iu', $text) && !$abhol;
+        if ($bitte) return 3;
+        if ($abholen) return $abhol ? 0 : 1;
+        return $abhol ? 2 : ($karte ? 0 : 1);
+    }
+
+    /**
+     * Texte für ein Anliegen: erst die der eigenen Art (bei mehreren: arten()), dann „Alle“; Platzhalter eingesetzt. E-Mail-Anliegen ($weg = mail): zuerst die für E-Mails,
+     * dann „Sonstiges“ und „Alle“, danach alle übrigen, die als E-Mail gedacht sind. @return list<array{id:string,titel:string,art:string,text:string}>
      */
     public static function fuer(array $v, array $praxis, string $weg = 'sms', ?array $patient = null, ?array $texte = null): array {
         $texte ??= self::liste($weg);
-        $rang = $weg === 'mail' ? ['email' => 0, 'sonstiges' => 1, 'alle' => 2] : [self::art((string)($v['typ'] ?? '')) => 0, 'alle' => 2];
+        $rang = $weg === 'mail' ? ['email' => 0, 'sonstiges' => 1, 'alle' => 2] : array_flip(self::arten($v)) + ['alle' => 9];
         if ($weg !== 'mail') $texte = array_values(array_filter($texte, static fn($t) => isset($rang[$t['art']])));
-        usort($texte, static fn($a, $b) => ($rang[$a['art']] ?? 3) <=> ($rang[$b['art']] ?? 3));
-        return array_map(static fn($t) => ['id' => $t['id'], 'titel' => $t['titel'], 'text' => self::einsetzen($t['text'], $v, $praxis, null, $patient, $weg === 'mail' ? Vorgaenge::MAIL_MAX : self::MAX_TEXT)], $texte);
+        $abholen = $weg !== 'mail' && isset($rang['rezept']) && self::abholen($v);
+        usort($texte, static fn($a, $b) => ($rang[$a['art']] ?? 3) <=> ($rang[$b['art']] ?? 3)
+            ?: ($weg !== 'mail' && $a['art'] === 'rezept' && $b['art'] === 'rezept' ? self::rezeptRang($a, $abholen) <=> self::rezeptRang($b, $abholen) : 0));
+        return array_map(static fn($t) => ['id' => $t['id'], 'titel' => $t['titel'], 'art' => $t['art'], 'text' => self::einsetzen($t['text'], $v, $praxis, null, $patient, $weg === 'mail' ? Vorgaenge::MAIL_MAX : self::MAX_TEXT)], $texte);
+    }
+
+    /** Vorschlag, wenn die Praxis keinen passenden Text hat (Vorgaenge::smsVorlage). */
+    public static function ersatz(array $v, string $praxis): string {
+        $art = self::arten($v)[0];
+        return Vorgaenge::smsVorlage($art === 'rezept' ? (self::abholen($v) ? 'rezeptbestellung' : 'erezept') : ($art === 'ueberweisung' ? 'ueb_req' : (string)($v['typ'] ?? '')), $praxis);
     }
 
     /**

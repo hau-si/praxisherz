@@ -837,6 +837,93 @@ $fake->postStatus = 201; $fake->postAntwort = ['resourceType' => 'OperationOutco
 \PraxisherzSignatur\Ablage::lauf(fn() => $fake);
 check(Seite::vorgang($fehlerhaft)['status'] === 'uebertragen', 'erneut abgelegt');
 wirft(fn() => \PraxisherzSignatur\Ablage::erneut($fehlerhaft), 'abgelegte Vorgänge nicht erneut');
+// Für welche Leistungen gilt ein Dokument? Zwei Verträge: der erste zählt nicht für den zweiten.
+$idA = str_repeat('a', 32); $idB = str_repeat('b', 32); $idC = str_repeat('c', 32);
+$ll = Seite::leistungenPruefen(json_encode([['id' => $idA, 'code' => '1001', 'label' => 'Reiseimpfung Test', 'cent' => 1000], ['id' => $idB, 'code' => '', 'label' => 'Akupunktur Test', 'cent' => 2000], ['id' => 'quatsch', 'code' => '', 'label' => 'Attest Test', 'cent' => 500], ['id' => $idC, 'code' => '', 'label' => 'Laser Test', 'cent' => 700]]));
+check($ll[0]['id'] === $idA && !isset($ll[2]['id']), 'Kennung der Leistung geprüft');
+$neueV = static fn(string $titel, string $text, string $leistungen, string $art = 'igel'): int => Seite::vorlageSpeichern(['id' => 0, 'art' => $art, 'titel' => $titel, 'text' => $text, 'aktiv' => '1', 'leistungen' => $leistungen]);
+$vA = $neueV('Vertrag Impfung', "Vertrag\n{{leistungen}}", '1001'); $vB = $neueV('Vertrag Akupunktur', 'Nur Akupunktur', 'Akupunktur Test'); $vAllg = $neueV('Vertrag allgemein', "Alles\n{{leistungen}}", '');
+$vDs = $neueV('Datenschutz ohne Liste', 'Text', '', 'datenschutz'); $vOhne = $neueV('Vertrag ohne Liste', 'Text', '');
+$namenD = static fn(int $v): array => array_column(Seite::deckt(Seite::vorlage($v), $ll), 'label');
+check($namenD($vA) === ['Reiseimpfung Test', 'Attest Test', 'Laser Test'], 'eigener Vertrag mit Liste: nicht für die Leistung mit eigenem anderem Vertrag: ' . json_encode($namenD($vA)));
+check($namenD($vB) === ['Akupunktur Test'], 'Vertrag ohne Liste nur für seine Leistung');
+check(count($namenD($vAllg)) === 4, 'allgemeiner Vertrag mit {{leistungen}} gilt für alle');
+check($namenD($vOhne) === ['Attest Test', 'Laser Test'] && $namenD($vDs) === [], 'ohne Liste nur, was keinen eigenen Vertrag hat; Datenschutz ist kein Vertrag');
+$vBen = Seite::vorlageSpeichern(['id' => 0, 'art' => 'igel', 'titel' => 'Contract', 'text' => 'Only acupuncture', 'aktiv' => '1', 'leistungen' => '', 'sprache' => 'en', 'original' => $vB]);
+check($namenD($vBen) === ['Akupunktur Test'], 'Sprachfassung zählt wie ihr Original');
+$dv = Seite::vorgangAnlegen(['vorlage_id' => $vB, 'pad_id' => $padT, 'patient' => 'Zwei Verträge', 'leistungen_json' => json_encode($ll), 'quelle' => 'kasse', 'quelle_ref' => 'visit_zwei'], 'x', $praxis);
+Speicher::pdo()->prepare("UPDATE vorgaenge SET status='unterschrieben', unterschrieben=? WHERE id=?")->execute([time(), $dv]);
+file_put_contents("$dir/unterschriften/$dv.pdf", '%PDF-1.4 erfunden');
+\PraxisherzSignatur\Ablage::lauf(fn() => $fake);
+$da = json_decode((string)file_get_contents("$dir/austausch/an-kasse/$dv.json"), true);
+check($da['deckt'] === [['id' => $idB, 'code' => '', 'label' => 'Akupunktur Test']], 'Kasse erfährt, wofür unterschrieben ist: ' . json_encode($da));
+check(!array_key_exists('deckt', $auftrag), 'ohne Leistungsliste keine Angabe (gilt wie früher für alles)');
+@unlink("$dir/austausch/an-kasse/$dv.json"); @unlink("$dir/austausch/an-kasse/$dv.pdf"); Seite::vorgangLoeschen($dv);
+foreach ([$vA, $vB, $vAllg, $vDs, $vOhne, $vBen] as $x) Seite::vorlageLoeschen($x);
+// Hinweis „noch nicht in der Akte“: Fehler, kein Weg und seit über einer Stunde hängend; nicht, solange die Ablage läuft, von Hand erledigt oder archiviert ist
+$A = \PraxisherzSignatur\Ablage::class;
+$setz = static function (int $id, string $ablage, int $zeit): void { Speicher::pdo()->prepare("UPDATE vorgaenge SET status='unterschrieben', ablage=?, unterschrieben=?, archiviert=0 WHERE id=?")->execute([$ablage, $zeit, $id]); };
+$vorherFehlt = $A::fehlt();
+$h1 = $neuerSignierter('kontext-1'); $h2 = $neuerSignierter('', 'kasse', 'visit_h2'); $h3 = $neuerSignierter('');
+$setz($h1, '', time()); $setz($h2, 'an_kasse', time() - 60); $setz($h3, 'hand', time());
+check($A::fehlt() === $vorherFehlt, 'laufende und von Hand erledigte Ablage wird nicht gemeldet');
+$setz($h1, 'fehler', time()); $setz($h2, 'an_kasse', time() - 7200); $setz($h3, 'manuell', time());
+check(array_values(array_diff($A::fehlt(), $vorherFehlt)) === [$h1, $h2, $h3], 'Fehler, hängende Übergabe und kein Weg in die Akte: ' . json_encode($A::fehlt()));
+$hinA = array_values(array_filter(Seite::hinweise('/signatur'), fn($x) => str_contains($x['titel'], 'nicht in der Akte')));
+$zahlA = count($A::fehlt());
+check(count($hinA) === 1 && $hinA[0]['stufe'] === 'err' && $hinA[0]['zahl'] === $zahlA && $hinA[0]['titel'] === "$zahlA unterschriebene Dokumente sind noch nicht in der Akte" && $hinA[0]['link'] === '/signatur/vorgaenge?stand=akte'
+    && !str_contains(json_encode($hinA, JSON_UNESCAPED_UNICODE), (string)Seite::vorgang($h1)['patient']), 'roter Hinweis ohne Namen: ' . json_encode($hinA, JSON_UNESCAPED_UNICODE));
+check(Seite::fehltText(1) === '1 unterschriebenes Dokument ist noch nicht in der Akte', 'Einzahl');
+$lA = Ansicht::seite('/vorgaenge', 'tok', array_map([Seite::class, 'vorgang'], [$h1, $h2, $h3]), [], true, true, null, null);
+check(substr_count($lA, 'data-akte="offen"') === 3 && substr_count($lA, 'value="ablage-erneut"') === 2 && substr_count($lA, 'value="ablage-hand"') === 3 && str_contains($lA, 'seit über einer Stunde nicht abgelegt'), 'Liste: Grund, erneut ablegen, von Hand erledigt');
+check(str_contains(Ansicht::seite('/', 'tok', [], [], true, true, null, null), 'class="us-akte-fehlt"'), 'Meldung auch auf der Startseite der Signatur');
+$A::erneut($h2); check(Seite::vorgang($h2)['ablage'] === '', 'hängende Übergabe lässt sich erneut stellen');
+check(!in_array($h2, $A::fehlt(), true) && in_array($h2, $A::fehlt(time() + 7200), true), 'nach „Erneut ablegen“ läuft die Ablage wieder normal: eine Stunde lang keine Meldung');
+// Die Kasse war doch fertig, bevor jemand „Erneut ablegen“ gewählt hat: Ihre Antwort gilt, nichts geht ein zweites Mal hinaus. Ein alter Fehler zählt dann nicht mehr.
+file_put_contents("$dir/austausch/von-kasse/$h2.json", json_encode(['vorgang' => $h2, 'ok' => false, 'meldung' => 'alt']));
+$A::lauf(fn() => $fake); check(Seite::vorgang($h2)['ablage'] === 'an_kasse' && !$A::haengt(Seite::vorgang($h2)), 'alter Fehler der Kasse überholt, Auftrag neu gestellt');
+$A::erneut($h1);
+$setz($h2, '', time()); @unlink("$dir/austausch/an-kasse/$h2.json");
+file_put_contents("$dir/austausch/von-kasse/$h2.json", json_encode(['vorgang' => $h2, 'ok' => true, 'meldung' => '']));
+$A::lauf(fn() => $fake); check(Seite::vorgang($h2)['status'] === 'uebertragen' && !is_file("$dir/austausch/an-kasse/$h2.json"), 'schon abgelegt: kein zweites PDF');
+// Von Hand erledigt: der Auftrag bei der Kasse wird zurückgenommen, und der Vermerk lässt sich zurücknehmen.
+Speicher::pdo()->prepare("UPDATE vorgaenge SET status='unterschrieben', ablage='an_kasse', unterschrieben=1000, ablage_seit=0 WHERE id=?")->execute([$h2]);
+file_put_contents("$dir/austausch/an-kasse/$h2.json", '{}'); $A::vonHand($h2);
+check(Seite::vorgang($h2)['ablage'] === 'hand' && !is_file("$dir/austausch/an-kasse/$h2.json"), 'von Hand: Auftrag an die Kasse zurückgenommen');
+check(str_contains(Ansicht::seite('/vorgaenge', 'tok', [Seite::vorgang($h2)], [], true, true, null, null), 'data-frage="Vermerk zurücknehmen?"'), 'Vermerk „von Hand“ lässt sich zurücknehmen');
+$A::erneut($h2); check(Seite::vorgang($h2)['ablage'] === '', 'Vermerk zurückgenommen');
+$A::vonHand($h3); check(Seite::vorgang($h3)['ablage'] === 'hand' && !in_array($h3, $A::fehlt(), true), 'von Hand abgelegt: nicht mehr melden');
+wirft(fn() => $A::vonHand($h3), 'nur einmal von Hand vermerken');
+Seite::archivieren($h1); check(!in_array($h1, $A::fehlt(), true), 'archiviert: nicht mehr melden');
+Seite::einstellungSetzen('akte_hinweis_ab', (string)(time() + 60));
+$setz($h3, 'manuell', time()); $setz($h1, 'fehler', time());
+check(!in_array($h3, $A::fehlt(), true) && in_array($h1, $A::fehlt(), true), 'Früheres ohne Weg in die Akte wird nicht rückwirkend gemeldet, Fehlgeschlagenes schon');
+Seite::einstellungSetzen('akte_hinweis_ab', '0');
+foreach ([$h1, $h2, $h3] as $x) Seite::vorgangLoeschen($x);
+
+// Seite „Vorgänge“: Zeitraum und Filter wie in der Kasse
+$f = Seite::listenFilter(['zeit' => 'woche', 'tag' => '2026-12-23', 'stand' => 'akte', 'art' => 'igel', 'archiv' => '1']);
+check($f === ['zeit' => 'woche', 'tag' => '2026-12-23', 'stand' => 'akte', 'art' => 'igel', 'archiv' => '1'], 'Filter aus der Adresse');
+check(Seite::listenFilter(['zeit' => 'x', 'tag' => '2026-02-31', 'stand' => ['a'], 'art' => '<b>'], 1795000000) === ['zeit' => 'alle', 'tag' => date('Y-m-d', 1795000000), 'stand' => '', 'art' => '', 'archiv' => ''], 'Unbekanntes fällt auf die Vorgabe zurück');
+$z = Seite::zeitraum('woche', '2026-12-23');
+check($z['titel'] === 'Woche 52/2026 (21.12. – 27.12.2026)' && $z['zurueck'] === '2026-12-14' && $z['weiter'] === '2026-12-28' && $z['bis'] - $z['von'] === 7 * 86400, 'Woche: ' . json_encode($z));
+check(Seite::zeitraum('monat', '2026-01-31')['titel'] === 'Januar 2026' && Seite::zeitraum('monat', '2026-01-31')['weiter'] === '2026-02-01' && Seite::zeitraum('jahr', '2026-05-01')['zurueck'] === '2025-01-01' && Seite::zeitraum('alle', '2026-05-01') === null, 'Monat, Jahr, Alle');
+$zv = Seite::vorgangAnlegen(['vorlage_id' => $at, 'pad_id' => $padT, 'patient' => 'Zeit Beispiel'], 'x', $praxis);
+Speicher::pdo()->prepare('UPDATE vorgaenge SET erstellt=? WHERE id=?')->execute([mktime(23, 59, 0, 3, 10, 2026), $zv]);
+$inTag = static fn(string $zeit, string $tag): bool => in_array($zv, array_map('intval', array_column(Seite::vorgaengeListe(Seite::listenFilter(['zeit' => $zeit, 'tag' => $tag])), 'id')), true);
+check($inTag('tag', '2026-03-10') && !$inTag('tag', '2026-03-11') && $inTag('woche', '2026-03-09') && $inTag('monat', '2026-03-01') && $inTag('jahr', '2026-12-31') && !$inTag('jahr', '2025-12-31') && $inTag('alle', ''), 'Vorgänge je Zeitraum');
+Ansicht::$filter = $f;
+$lz = Ansicht::seite('/vorgaenge', 'tok', [Seite::vorgang($zv)], [], true, true, null, null);
+Ansicht::$filter = null;
+check(str_contains($lz, 'class="zeitwahl"') && str_contains($lz, 'zeit=monat&amp;tag=2026-12-23&amp;stand=akte&amp;art=igel&amp;archiv=1') && str_contains($lz, '>Heute</a>') && str_contains($lz, 'Woche 52/2026') && str_contains($lz, 'tag=2026-12-28')
+    && str_contains($lz, 'class="vg-chip on" data-wert="akte" aria-pressed="true"') && !str_contains($lz, '<select id="vg-'), 'Vorgänge: Zeitraum, Pfeile, Datum, Heute, Filterblasen');
+// Der Server blendet schon nach den Filterblasen aus (nichts springt beim Laden) und nennt die Zahl
+check(preg_match('/<tr hidden data-art/', $lz) === 1 && str_contains($lz, '>0 von 1 Vorgang</p>') && str_contains($lz, 'id="vg-tabelle" hidden') && str_contains($lz, 'id="vg-leer">'), 'Filter wirkt schon im HTML');
+Ansicht::$filter = Seite::listenFilter([]);
+$lo = Ansicht::seite('/vorgaenge', 'tok', [Seite::vorgang($zv), ['id' => 999999, 'archiviert' => 1] + Seite::vorgang($zv)], [], true, true, null, null);
+Ansicht::$filter = null;
+check(substr_count($lo, '<tr hidden data-art') === 1 && str_contains($lo, '>1 von 2 Vorgängen</p>') && str_contains($lo, 'id="vg-leer" hidden'), 'Archiviertes ist in „Aktuell“ von Anfang an ausgeblendet');
+Seite::vorgangLoeschen($zv);
 // Fehlermeldung der Kasse; abgelaufener Token
 $k2v = $neuerSignierter('', 'kasse', 'visit_x');
 \PraxisherzSignatur\Ablage::lauf(fn() => $fake);

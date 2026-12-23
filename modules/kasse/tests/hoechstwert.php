@@ -117,6 +117,37 @@ try {
     $v3 = $app->db->one('SELECT * FROM visits WHERE id=?', [$v3['id']]);
     check((int)$v3['signiert_at'] > 0 && $app->signiert($v3), 'Eingegangene Unterschrift nicht gemerkt');
     check($app->start($v3, ['services' => [$sig], 'request_id' => App::id(), 'method' => 'cash'])['payment_status'] === 'successful', 'Zahlung trotz Unterschrift abgelehnt');
+    // Zwei Verträge: Das erste Dokument gilt nur für seine Leistung, für die zweite fragt die Kasse weiter – mit deren Namen.
+    $neu = static function (int $nr, string $ref, ?array $deckt) use ($austausch, $app): void {
+        file_put_contents($austausch . "/an-kasse/$nr.pdf", "%PDF-1.4\n%%EOF\n");
+        file_put_contents($austausch . "/an-kasse/$nr.json", json_encode(['vorgang' => $nr, 'ref' => $ref, 'titel' => 'Vertrag'] + ($deckt === null ? [] : ['deckt' => $deckt])));
+        $app->signaturAblage($austausch);
+    };
+    $app->db->query('UPDATE visits SET signiert_at=0');           // Unterschriften der Besuche davor sind für den Rest des Tests vergessen
+    $app->saveService($v2, ['label' => 'Akupunktur auf Wunsch', 'price' => '30,00', 'signature' => true]);
+    $sig2 = (string)$app->db->one("SELECT id FROM services WHERE label='Akupunktur auf Wunsch'")['id'];
+    $v5 = $besuch(); $frisch = static fn(array $v): array => $app->db->one('SELECT * FROM visits WHERE id=?', [$v['id']]);
+    $stand5 = static fn(): array => array_column($app->state($frisch($v5), $app->db->one('SELECT * FROM browsers LIMIT 1'))['services'], 'unterschrieben', 'id');
+    check(!$stand5()[$sig] && !$stand5()[$sig2], 'Vor der Unterschrift gilt nichts als unterschrieben');
+    $neu(8, $v5['id'], [['id' => $sig, 'code' => '', 'label' => 'Ultraschall auf Wunsch']]);
+    check($app->signiertFuer($frisch($v5)) === [$sig] && $stand5()[$sig] && !$stand5()[$sig2], 'Erstes Dokument zählt nicht nur für seine Leistung');
+    $e = problem(fn() => $app->start($frisch($v5), ['services' => [$sig, $sig2], 'request_id' => App::id(), 'method' => 'cash']), 'Zweiter Vertrag fehlt, Kasse warnt nicht', 409);
+    check(str_contains($e->getMessage(), 'Akupunktur auf Wunsch') && !str_contains($e->getMessage(), 'Ultraschall auf Wunsch'), 'Meldung nennt nicht (nur) die fehlende Leistung: ' . $e->getMessage());
+    $neu(9, $v5['id'], []);                                       // z. B. Datenschutzerklärung: gilt für keine Leistung
+    check($app->signiertFuer($frisch($v5)) === [$sig], 'Dokument ohne Leistung ändert nichts');
+    $neu(10, $v5['id'], [['code' => '', 'label' => 'Akupunktur auf Wunsch']]);   // ohne ID: über Name und Ziffer
+    check($stand5()[$sig] && $stand5()[$sig2], 'Zweites Dokument ergänzt das erste');
+    // Derselbe Patient in einem neuen Aufruf: beide Unterschriften gelten 12 Stunden weiter.
+    $v6 = $besuch(); $app->db->query('UPDATE visits SET patient_id=? WHERE id=?', [$v5['patient_id'], $v6['id']]); $v6 = $frisch($v6);   // im Testmodus hat jeder Aufruf eine eigene ID
+    check(count($app->signiertFuer($v6)) === 2 && $app->signiertFuer($v6, time() + 13 * 3600) === [], 'Unterschriften im neuen Aufruf');
+    check($app->start($frisch($v5), ['services' => [$sig, $sig2], 'request_id' => App::id(), 'method' => 'cash'])['payment_status'] === 'successful', 'Beide Verträge da, Zahlung trotzdem abgelehnt');
+    // Ein Dokument für alle übergebenen Leistungen, und eine ältere Unterschrift ohne Angabe (gilt wie bisher für alles).
+    $app->db->query('UPDATE visits SET signiert_at=0');
+    $v7 = $besuch(); $neu(11, $v7['id'], [['id' => $sig], ['id' => $sig2]]);
+    check(count($app->signiertFuer($frisch($v7))) === 2, 'Allgemeiner Vertrag gilt nicht für alle');
+    $app->db->query('UPDATE visits SET signiert_at=0');
+    $v8 = $besuch(); $neu(12, $v8['id'], null);
+    check($app->signiertFuer($frisch($v8)) === null && $app->start($frisch($v8), ['services' => [$sig, $sig2], 'request_id' => App::id(), 'method' => 'cash'])['payment_status'] === 'successful', 'Ältere Unterschrift ohne Angabe gilt nicht mehr für alles');
     $v4 = $besuch();
     check($app->start($v4, ['services' => [$ids[0]], 'request_id' => App::id(), 'method' => 'cash'])['payment_status'] === 'successful', 'Rückfrage ohne Unterschriftsleistung');
     // Freie Eingabe ohne Patientenakte zählt keine fremde Unterschrift.

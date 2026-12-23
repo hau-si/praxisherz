@@ -35,7 +35,7 @@ final class Uebersicht {
                 // Die Startseite zeigt die letzten sieben Tage, ältere stehen in der Liste „Vorgänge“
                 $offen[] = $mach((int)$v['erstellt'], $stand, $stufe, $wann, $base . ((int)$v['erstellt'] >= time() - 7 * 86400 ? '/#v-' . $id : '/vorgaenge'));
             } elseif (in_array($v['status'], ['unterschrieben', 'uebertragen'], true)) {
-                $akte = $v['status'] === 'uebertragen';
+                $akte = $v['status'] === 'uebertragen' || $v['ablage'] === 'hand';
                 $verlauf[] = $mach((int)$v['unterschrieben'] ?: (int)$v['erstellt'], $akte ? 'in der Akte' : 'unterschrieben', 'ok', $akte ? 'unterschrieben' : ($v['ablage'] === '' ? '' : 'noch nicht in der Akte'), $base . '/ansehen/' . $id);
             }
         }

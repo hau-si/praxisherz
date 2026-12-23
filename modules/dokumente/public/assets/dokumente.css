@@ -3,7 +3,7 @@
 .dk-arbeit { min-width: 0; }
 .dk-flaeche { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
 .dk .vg-spalte { position: sticky; top: 12px; max-height: calc(100vh - 24px); }
-.dk .vg-kopf { min-height: 52px; box-sizing: border-box; align-items: center; }   /* gleich hoch auf allen Seiten, mit und ohne Knöpfe */
+.dk .vg-kopf { min-height: 34px; }   /* gleich hoch auf allen Seiten und wie in den anderen Modulen, mit und ohne Knöpfe */
 .dk a.vg-zeile { display: block; color: inherit; text-decoration: none; background: none; padding: 9px 8px 9px 12px; }
 .dk a.vg-zeile > strong { display: block; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
 .dk a.vg-zeile > small, .dk a.vg-zeile > .dk-ztext { display: block; margin-top: 2px; overflow-wrap: anywhere; }
@@ -14,8 +14,7 @@
 .dk a.vg-zeile[hidden], .dk [hidden] { display: none; }
 .dk .vg-zeile-kopf { display: flex; }
 .dk .vg-reiter a.vg-tab { text-decoration: none; }
-.dk .vg-kopf { gap: 6px; }
-@media (min-width: 1001px) and (max-width: 1250px) { .dk .vg-kopf { gap: 3px; } .dk .vg-reiter { gap: 8px; } .dk .vg-reiter .vg-tab .n { margin-left: 2px; } }
+@media (min-width: 1001px) and (max-width: 1250px) { .dk .vg-reiter { gap: 8px; } .dk .vg-reiter .vg-tab .n { margin-left: 2px; } }
 .dk .vg-spalte form { margin: 0; }
 .dk label.ib { cursor: pointer; }
 .dk-datei { position: absolute; left: 0; width: 1px !important; min-width: 0 !important; height: 1px !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; opacity: 0; pointer-events: none; }
@@ -465,13 +464,6 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
 .dk-bearb li:not(:last-child)::after { content: ""; position: absolute; left: 3px; top: 16px; bottom: -4px; width: 2px; background: #dce5e2; }
 .dk-bearb p { margin: 0; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
 .dk-bearb small { font-size: 13px; color: #5c6e69; }
-/* Unter der Liste: Erledigt und Papierkorb */
-.dk-ablage { display: flex; gap: 16px; flex: none; margin: 0; font-size: 13px; }
-.dk-ablage a { display: inline-flex; align-items: center; gap: 6px; color: #315f53; text-decoration: none; }
-.dk-ablage a:hover { text-decoration: underline; }
-.dk-ablage a[aria-current] { font-weight: 700; color: #12695d; }
-.dk-ablage svg { width: 16px; height: 16px; }
-.dk-ablage .n { color: #5c6e69; }
 .dk-zusk h3, .dk-telk h3 { margin: 0 0 6px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
 .dk-zusk .dk-kernk { margin-top: 10px; }
 .dk-zusk .dk-kernk h4 { color: #315f53; }
@@ -569,7 +561,6 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
   .dk .vg-reiter .vg-tab { flex: none; white-space: nowrap; }
   a.dk-zurliste { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 600; text-decoration: none; }
   .dk-zurliste svg { width: 18px; height: 18px; }
-  .dk-ablage a { min-height: 44px; }
   .dk .ib[data-dk-listeknopf] { display: none; }
   .dk .patient-karte { flex-wrap: wrap; }
   .dk .pk-knoepfe { width: 100%; justify-content: flex-start; }
@@ -680,8 +671,14 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
 }
 /* Knopfzeile am Dokument in einer Zeile: ist die Karte schmal, tragen „Senden“ und „Aufgabe“ nur ihr Symbol (Titel beim Überfahren) */
 @container (max-width: 640px) { .dk-aktende > .dk-akt:not(.dk-mehr) > .dk-aktknopf > .dk-aktwort { display: none; } }
-/* Kopf der Liste: vier runde Knöpfe neben der Überschrift, auch in der schmalen Spalte mit Abstand */
-@media (min-width: 761px) { .dk .vg-spalte > .vg-kopf { gap: 4px; } .dk .vg-spalte > .vg-kopf > strong { margin-right: auto; padding-right: 6px; } .dk .vg-spalte > .vg-kopf > .ib { width: 32px; height: 32px; margin: 0; } }
+/* Kopf der Liste: bis zu fünf runde Knöpfe neben der Überschrift; in der schmaleren Spalte etwas kleiner, der Kopf bleibt gleich hoch */
+.dk .vg-kopf-knoepfe .ib { margin: 0; flex: none; }
+@media (min-width: 1001px) and (max-width: 1500px) { .dk .vg-kopf { gap: 4px; } .dk .vg-kopf-knoepfe { gap: 3px; } .dk .vg-kopf-knoepfe:has(> :nth-child(4)) > .ib { width: 30px; height: 30px; } }
+@media (min-width: 1001px) and (max-width: 1150px) { .dk .vg-kopf-knoepfe { gap: 2px; } .dk .vg-kopf-knoepfe:has(> :nth-child(4)) > .ib { width: 27px; height: 27px; } }
+/* Handy: alle fünf Knöpfe bleiben neben der Überschrift in der Karte */
+@media (max-width: 760px) { .dk .vg-kopf { gap: 4px; } .dk .vg-kopf-knoepfe:has(> :nth-child(5)) { gap: 2px; } }
+@media (max-width: 389px) { .dk .vg-kopf-knoepfe:has(> :nth-child(5)) > .ib { width: 34px; height: 34px; min-width: 0; min-height: 0; } }
+.dk .vg-spalte > .dk-fehlt-alle { margin: 0; }
 /* Schmale Fenster: sechs Knöpfe mit Zählern in einer Reihe, ohne über den Rand zu stehen */
 @media (min-width: 761px) and (max-width: 1100px) { main.dk .seitenkopf > .start-tools { gap: 4px; } main.dk .seitenkopf > .start-tools a.button:not([data-nur-symbol]) { padding: 0 8px; gap: 4px; } }
 

@@ -45,23 +45,24 @@ final class FaxAnsicht {
         $o = '<main class="modul dk">' . Ansicht::kopfzeile('/ausgang', $kopf) . $meldung;
         if (!Faxen::bereit()) $o .= '<p class="error">Zum Faxen fehlt das Modul Telefon. Entwürfe können Sie schon vorbereiten. ' . $k->ziel('modul', 'telefon', 'Telefon installieren') . '</p>';
         $o .= '<div class="dk-raster dk-nur" data-dk-stand="' . dk_h(Faxen::stand()) . '" data-dk-standurl="' . dk_h(Ansicht::u('/ausgang/stand')) . '">';
-        $o .= '<aside class="vg-spalte"><div class="vg-kopf"><strong>Ausgang</strong>';
+        $o .= '<aside class="vg-spalte"><div class="vg-kopf"><h2>Ausgang</h2><span class="vg-kopf-knoepfe">';
         if ($bereich === 'buch') $o .= '<a class="ib haupt" href="' . dk_h(self::ZENTRAL . '?art=fest&neu=1') . '" title="Eintrag hinzufügen" aria-label="Eintrag hinzufügen">' . Ansicht::ico('plus') . '</a>';
         else $o .= '<label class="ib haupt" title="Dokument zum Faxen hochladen (PDF oder Bild)" aria-label="Dokument zum Faxen hochladen">' . Ansicht::ico('plus')
             . '<input type="file" class="dk-datei" accept="application/pdf,image/png,image/jpeg" multiple data-dk-hochladen="' . dk_h(Ansicht::u('/ausgang/hochladen')) . '" data-dk-danach="fax-hochgeladen"></label>';
-        $o .= '</div><nav class="vg-reiter" aria-label="Bereich">';
+        $wahl = $bereich === 'buch' ? ['k' => (int)($q['k'] ?? 0)] : ['id' => Ansicht::auto($q) ? 0 : (int)($q['id'] ?? 0)];
+        $o .= Ansicht::aktualisieren(self::u($param($wahl))) . '</span></div><nav class="vg-reiter" aria-label="Bereich">';
         foreach (self::BEREICHE as $b => $text) $o .= '<a class="vg-tab' . ($b === $bereich ? ' on' : '') . '" href="' . dk_h(self::u(['bereich' => $b === 'offen' ? '' : $b])) . '">' . $text
             . '<span class="n">' . (int)$z[['offen' => 'offen', 'gesendet' => 'fertig', 'buch' => 'buch'][$b]] . '</span></a>';
         $o .= '</nav><form method="get" action="' . dk_h(self::u()) . '" role="search">' . ($bereich !== 'offen' ? '<input type="hidden" name="bereich" value="' . dk_h($bereich) . '">' : '')
-            . '<input type="search" name="q" value="' . dk_h($suche) . '" placeholder="' . ($bereich === 'buch' ? 'Verzeichnis durchsuchen' : 'Ausgang durchsuchen') . '" aria-label="' . ($bereich === 'buch' ? 'Verzeichnis durchsuchen' : 'Ausgang durchsuchen') . '"></form>'
+            . '<input type="search" name="q" value="' . dk_h($suche) . '" placeholder="' . ($bereich === 'buch' ? 'Name oder Nummer suchen' : 'Name oder Titel suchen') . '" title="' . ($bereich === 'buch' ? 'Sucht nach Name, Gruppe und Nummer' : 'Sucht nach Empfänger, Titel und Nummer') . '" aria-label="' . ($bereich === 'buch' ? 'Verzeichnis durchsuchen' : 'Ausgang durchsuchen') . '"></form>'
             . '<p class="dk-hochstand" data-dk-hochstand hidden></p><div class="vg-liste">';
 
         if ($bereich === 'buch') return (!empty($q['k']) ? str_replace('class="dk-raster dk-nur"', 'class="dk-raster dk-mit"', $o) : $o) . self::buch($q, $suche, $param);
 
         $liste = Faxen::liste($bereich, $suche);
-        $id = (int)($q['id'] ?? 0);
+        $id = Ansicht::ausWahl($q, $liste);
         $f = $id > 0 ? Faxen::eins($id) : null;
-        if ($f !== null) $o = str_replace('class="dk-raster dk-nur"', 'class="dk-raster dk-mit"', $o);
+        if ($f !== null && !Ansicht::auto($q)) $o = str_replace('class="dk-raster dk-nur"', 'class="dk-raster dk-mit"', $o);
         if ($f === null && $liste) $f = $liste[0];
         Ansicht::$zurueck = self::u($param(['id' => $f ? (int)$f['id'] : 0]));
         foreach ($liste as $zeile) $o .= self::zeile($zeile, $f !== null && (int)$zeile['id'] === (int)$f['id'], self::u($param(['id' => (int)$zeile['id']])));

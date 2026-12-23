@@ -348,7 +348,7 @@ check(str_contains($html, 'data-quelle="email"') && str_contains($html, 'data-qu
     && str_contains($html, 'ich brauche einen Termin.<br />') && !str_contains($html, '<a href="https://example.org/x"') && str_contains($html, 'befund.pdf') && str_contains($html, '2 Seiten')
     && str_contains($html, 'rechnung.exe') && str_contains($html, 'Absender nicht bestätigt') && str_contains($html, 'value="vorgang-anhaenge"') === false && str_contains($html, 'name="aktion" value="vorgang-mail"')
     && !str_contains($html, 'value="vorgang-sms"') && str_contains($html, 'rows="12"') && str_contains($html, 'maxlength="' . Vorgaenge::MAIL_MAX . '"') && str_contains($html, 'Mit freundlichen Grüßen<br />')
-    && str_contains($html, 'Als Spam einordnen') && str_contains($html, '>Spam (1)</a>') && str_contains($html, 'von erika@example.org'), 'E-Mail-Anliegen auf der Seite: Blasen, Text ohne Verweise, Anhänge, Antwort per E-Mail statt SMS');
+    && str_contains($html, 'Als Spam einordnen') && str_contains($html, '>Spam <span class="n">1</span></a>') && str_contains($html, 'von erika@example.org'), 'E-Mail-Anliegen auf der Seite: Blasen, Text ohne Verweise, Anhänge, Antwort per E-Mail statt SMS');
 $html = Ansicht::start($ls, 'spam', Vorgaenge::anzahl(), $ls[0], ['csrf' => $ks->csrf(), 'sms' => ['bereit' => true, 'mail_bereit' => true], 'ich' => 'admin', 'waehlen' => false], null, null);
 check(str_contains($html, 'Spam-Verdacht') && str_contains($html, 'Kurzlink · typische Werbewörter') && str_contains($html, 'Kein Spam') && !str_contains($html, 'value="vorgang-mail"') && str_contains($html, 'gewinn@example.org'), 'Spam-Ansicht ohne Antwortfeld');
 Vorgaenge::spamSetzen($sId, false);

@@ -1,6 +1,7 @@
 """Sono, Befundseite im echten Browser (Chromium über Playwright) gegen die Vorschau mit erfundenen Daten: Eingaben während eines laufenden
 Speicherns, gescheitertes Speichern, zwei Fenster, nachkommende Bilder, Leiste verdeckt nichts, Betrieb ohne Skript. Ohne Playwright übersprungen.
 Aufruf: python3 -B -m unittest -v tests/browser/test_sono.py"""
+import json
 import os
 import pathlib
 import shutil
@@ -229,12 +230,111 @@ class Sono(unittest.TestCase):
         self.assertEqual(s.locator('#so-beurteilung').input_value(), 'Mein eigener Text.')
 
     def test_procedere_vorschlaege_haengen_an(self):
+        self.sql("INSERT INTO bausteine (art, daten, geaendert) VALUES ('abdomen', ?, 1)", json.dumps({
+            'titel': 'Abdomen', 'normal': 'Unauffällig.', 'werte': [], 'organe': [{'id': 'o1', 'name': 'Leber', 'bausteine': []}],
+            'procedere': ['Kontrolle Sono Abdomen in 3 Monaten', 'MRT Leber', 'Kontrolle Labor in 4 Wochen']}))
+        self.addCleanup(self.sql, "DELETE FROM bausteine WHERE art = 'abdomen'")
         s = self.seite(8)
         s.locator('#so-procedere').fill('Überweisung zur Gastroenterologie')
         v = s.locator('button[data-proc]')
-        for i, soll in ((0, '; Kontrolle Sono Abdomen in 3 Monaten'), (1, '; Kontrolle Sono Abdomen in 6 Monaten'), (1, '')):
-            v.nth(i).click()
+        self.assertEqual(v.all_inner_texts(), ['MRT Leber', 'Kontrolle Labor in 4 Wochen'], 'die Kontrolle mit Abstand steht nur in den Blasen')
+        for soll in ('; MRT Leber', ''):
+            v.first.click()
             self.assertEqual(s.locator('#so-procedere').input_value(), 'Überweisung zur Gastroenterologie' + soll)
+
+    def test_kontrollabstand_anklicken(self):
+        s = self.seite(8)
+        proc, tag = s.locator('#so-procedere'), s.locator('#so-recall input[name=recall_tag]')
+
+        def blase(text):
+            return s.locator('.so-abstand button', has_text=text)
+
+        self.assertEqual(blase('keine Kontrolle').count(), 0)
+        proc.fill('Diät')
+        blase('6 Monate').click()
+        tag.wait_for()
+        self.assertEqual(proc.input_value(), 'Diät; Kontrolle Sono Abdomen in 6 Monaten')
+        self.assertEqual(blase('6 Monate').get_attribute('aria-pressed'), 'true')
+        sechs = tag.input_value()
+        blase('2 Jahre').click()
+        s.locator('.so-abstand button.on', has_text='2 Jahre').wait_for()
+        self.assertEqual(proc.input_value(), 'Diät; Kontrolle Sono Abdomen in 2 Jahren', 'getauscht, nicht doppelt')
+        self.assertGreater(tag.input_value(), sechs, 'das Datum wandert mit')
+        self.assertEqual(s.evaluate('document.activeElement.value'), 'm24', 'der Fokus bleibt auf der Blase')
+        blase('keine Kontrolle').click()
+        tag.wait_for(state='detached')
+        self.assertEqual(proc.input_value(), 'Diät')
+        s.get_by_text('Rückgängig').first.click()
+        tag.wait_for()
+        self.assertEqual(proc.input_value(), 'Diät; Kontrolle Sono Abdomen in 2 Jahren')
+
+    def test_vorgaenge_ohne_neu_laden(self):
+        s = self.seite(8)
+        s.goto(self.url + 'vorgaenge')
+        s.evaluate('window.hier = 1')
+        feld, zeilen = s.locator('#so-vg-q'), s.locator('.so-vg-tabelle tbody tr')
+        alle = zeilen.count()
+        feld.press_sequentially('muster', delay=40)
+        s.locator('#so-vg-liste p', has_text='„muster“').wait_for()
+        treffer = zeilen.count()
+        self.assertTrue(0 < treffer < alle)
+        self.assertEqual(s.evaluate('document.activeElement.id'), 'so-vg-q', 'der Cursor bleibt im Suchfeld')
+        s.locator('a.vg-chip', has_text='Erledigt').click()
+        s.locator('a.vg-chip.on', has_text='Erledigt').wait_for()
+        self.assertTrue(0 < zeilen.count() < treffer, 'Suche und Filter gelten zusammen')
+        self.assertTrue(s.url.endswith('/vorgaenge?stand=fertig'), 'kein Name in der Adresse: ' + s.url)
+        zeilen.first.locator('a').click()
+        s.locator('#patient-karte').wait_for()
+        s.go_back()
+        s.locator('#so-vg-liste p', has_text='„muster“').wait_for()
+        self.assertEqual((feld.input_value(), s.url.endswith('?stand=fertig')), ('muster', True), 'zurück: Suche wie verlassen')
+        s.evaluate('window.hier = 1')
+        feld.fill('')
+        s.locator('a[data-so-vg=heute]').click()
+        s.locator('.zeitwahl [aria-current]', has_text='Tag').wait_for()
+        s.locator('a[data-so-vg=zurueck]').click()
+        s.locator('.zeitwahl a', has_text='Monat').click()
+        s.locator('.zeitwahl [aria-current]', has_text='Monat').wait_for()
+        s.locator('.so-vg-tag input[name=tag]').fill('2026-02-10')
+        s.locator('.so-vorgaenge h2', has_text='Februar 2026').wait_for()
+        self.assertEqual(s.evaluate('window.hier'), 1, 'die Seite wurde nie neu geladen')
+
+    def tippen(self, s, feld, jahr):
+        """11.11.<jahr> Ziffer für Ziffer (gilt in jeder Reihenfolge der Teile), langsamer als der Server antwortet."""
+        feld.focus()
+        for ziffer in '1111' + jahr:
+            s.keyboard.press(ziffer)
+            s.wait_for_timeout(250)
+
+    def test_datum_tippen(self):
+        """Während getippt wird, bleibt das Datumsfeld stehen (sonst begänne die Eingabe nach jeder Ziffer von vorn)."""
+        s = self.seite(7)
+        proc, termin = s.locator('#so-procedere'), s.locator('#so-recall input[type="date"]')
+        proc.fill('')
+        s.locator('#so-recall button[value="m6"]').click()
+        s.locator('#so-recall button.on[value="m6"]').wait_for()
+        sechs = termin.input_value()
+        jahr = str(int(sechs[:4]) + 1)
+        self.tippen(s, termin, jahr)
+        s.locator('#so-recall', has_text='November ' + jahr).wait_for()
+        self.assertEqual(termin.input_value(), jahr + '-11-11')
+        # Geleert: Beim Verlassen gilt wieder der Abstand, und die Blasen sind nicht gesperrt
+        termin.press('Backspace')
+        self.assertEqual(termin.input_value(), '')
+        s.locator('#so-recall button[value="m12"]').click()
+        s.locator('#so-recall button.on[value="m12"]').wait_for()
+        self.assertEqual(proc.input_value(), 'Kontrolle Sono Schilddrüse in 12 Monaten')
+        s.locator('#so-recall button[value="keine"]').click()
+        termin.wait_for(state='detached')
+        self.assertEqual(s.evaluate('document.activeElement.name'), 'abstand', 'der Fokus bleibt bei den Blasen')
+        s.goto(self.url + 'vorgaenge')
+        tag = s.locator('#so-vg input[type="date"]')
+        self.tippen(s, tag, '2025')
+        s.locator('#so-vg h2', has_text='11.11.2025').wait_for()
+        self.assertEqual((tag.input_value(), s.evaluate('document.activeElement.name')), ('2025-11-11', 'tag'))
+        s.locator('#so-vg a[title="Weiter"]').click()
+        s.locator('#so-vg h2', has_text='12.11.2025').wait_for()
+        self.assertEqual((tag.input_value(), s.evaluate('document.activeElement.title')), ('2025-11-12', 'Weiter'))
 
     def test_beurteilung_geht_mit(self):
         s = self.seite(8)

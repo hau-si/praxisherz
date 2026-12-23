@@ -39,6 +39,24 @@ foreach ([
     'Kontrolle in 12 Monaten nicht vergessen' => '2027-12-15', 'Kontrolle Sono - in 6 Monaten' => '2027-06-15', 'Kontrolle in 3 - 5 Jahren' => '2029-12-15', '- Kontrolle in 6 Monaten' => '2027-06-15',
     'Keine Kontrolle des Schilddrüsenknotens nötig' => '', 'Kontrolle in  Monaten' => '', 'Kontrolle in 6' => '', 'Kontrolle in 3 Tagen' => '',
 ] as $text => $soll) check(Recall::erkennen($text, '2026-12-15') === $soll, "„{$text}“: " . Recall::erkennen($text, '2026-12-15'));
+// Organ der eigenen Untersuchungsart vor dem Bindestrich = Ultraschall; ein Laborwert nie
+foreach ([['schilddruese', 'Schilddrüsen-Kontrolle in 6 Monaten', 1], ['schilddruese', 'Schilddrüsenkontrolle in 6 Monaten', 1], ['abdomen', 'Bauch-Kontrolle in 6 Monaten', 1], ['abdomen', 'Leber-Kontrolle in 6 Monaten', 1], ['urogenital', 'Nieren-Kontrolle in 6 Monaten', 1],
+    ['aorta', 'Aorten-Kontrolle in 6 Monaten', 1], ['frei', 'Bauch-Kontrolle in 6 Monaten', 1], ['schilddruese', 'Bauch-Kontrolle in 6 Monaten', 0], ['schilddruese', 'TSH-Kontrolle in 6 Monaten', 0], ['frei', 'TSH-Kontrolle in 6 Monaten', 0],
+    ['schilddruese', 'TSH-Schilddrüsen-Kontrolle in 6 Monaten', 0], ['schilddruese', 'Schilddrüsen-Kontrolle (Labor) in 6 Monaten', 0], ['schilddruese', 'Keine Schilddrüsen-Kontrolle in 6 Monaten nötig', 0], ['abdomen', 'Leberwerte-Kontrolle in 6 Monaten', 0],
+    ['abdomen', 'Darm-Kontrolle in 6 Monaten', 0], ['schilddruese', 'Schilddrüsen-Kontrolle beim Hausarzt in 6 Monaten', 0]] as [$art, $text, $ja]) check(Recall::erkennen($text, '2026-12-15', $art) === ($ja ? '2027-06-15' : ''), "$art: $text");
+// Blasen: Abstand setzen und tauschen, nie doppelt, der übrige Text bleibt
+foreach ([['', 'm6', 'Kontrolle Sono Schilddrüse in 6 Monaten'], ['Diät', 'w6', 'Diät; Kontrolle Sono Schilddrüse in 6 Wochen'], ['Diät; Schilddrüsen-Kontrolle in 6 Monaten, bei Beschwerden früher; TSH', 'm24', 'Diät; Schilddrüsen-Kontrolle in 2 Jahren, bei Beschwerden früher; TSH'],
+    ['Kontrolle Sono Schilddrüse in 3–5 Jahren, Überweisung zur Feinnadelpunktion anbieten', 'm12', 'Kontrolle Sono Schilddrüse in 12 Monaten, Überweisung zur Feinnadelpunktion anbieten'], ['Kontrolle in einem halben Jahr', 'm3', 'Kontrolle in 3 Monaten'],
+    ['Kontrolle Sono Schilddrüse in 3 Monaten; Kontrolle Sono Schilddrüse in 12 Monaten; Diät', 'm6', 'Kontrolle Sono Schilddrüse in 6 Monaten; Diät'], ['TSH-Kontrolle in 6 Wochen', 'm3', 'TSH-Kontrolle in 6 Wochen; Kontrolle Sono Schilddrüse in 3 Monaten'],
+    ['Keine Kontrolle des Schilddrüsenknotens nötig', 'm12', 'Kontrolle Sono Schilddrüse in 12 Monaten'], ['Kontrolle', 'm12', 'Kontrolle Sono Schilddrüse in 12 Monaten'], ['Keine Kontrolle vor der Operation', 'm3', 'Keine Kontrolle vor der Operation; Kontrolle Sono Schilddrüse in 3 Monaten'],
+    ['Kontrolle Sono Schilddrüse in 6 Monaten', 'keine', ''], ['Diät; Kontrolle in 6 Monaten, bei Beschwerden früher; TSH', 'keine', 'Diät; TSH'], ['Überweisung zum Urologen und Kontrolle in 3 Monaten; Diät', 'keine', 'Überweisung zum Urologen; Diät'],
+    ['Kontrolle in 6 Monaten und Labor in 4 Wochen', 'keine', 'Labor in 4 Wochen'], ['Kontrolle in 6 Monaten oder bei Beschwerden', 'keine', ''], ['Keine Punktion – Kontrolle in 6 Monaten', 'keine', 'Keine Punktion'], ['Überweisung MRT. Kontrolle in 6 Monaten. Diät', 'keine', 'Überweisung MRT. Diät'],
+    ['Kontrolle Sono Schilddrüse in 3–5 Jahren, Überweisung zur Feinnadelpunktion anbieten', 'keine', 'Überweisung zur Feinnadelpunktion anbieten'], ['TSH-Kontrolle in 6 Wochen; Kontrolle in 3 Monaten; Kontrolle in 1 Jahr', 'keine', 'TSH-Kontrolle in 6 Wochen']] as [$alt, $w, $soll])
+    check(Recall::abstandSetzen($alt, 'schilddruese', $w, '2026-12-15', 'Kontrolle Sono Schilddrüse') === $soll, "„{$alt}“ + $w: " . Recall::abstandSetzen($alt, 'schilddruese', $w, '2026-12-15', 'Kontrolle Sono Schilddrüse'));
+check(array_map(static fn($a) => Recall::abstandText($a), Recall::ABSTAENDE) === ['6 Wochen', '3 Monate', '6 Monate', '12 Monate', '2 Jahre'], 'Beschriftung');
+$v = Recall::vorschlaege('abdomen', ['Kontrolle Leberherd in 3 Monaten', 'Kontrolle Abdomen in 18 Monaten', 'Kontrolle Abdomen in 1 Jahr', 'Kontrolle Labor in 3 Monaten', 'MRT Leber']);
+check($v === ['stamm' => 'Kontrolle Abdomen', 'abstaende' => ['w6', 'm3', 'm6', 'm12', 'm18', 'm24'], 'rest' => ['Kontrolle Leberherd in 3 Monaten', 'Kontrolle Labor in 3 Monaten', 'MRT Leber']], 'Vorschläge der Praxis zusammengeführt: ' . json_encode($v, JSON_UNESCAPED_UNICODE));
+foreach (Bausteine::ARTEN as $art => $x) { $v = Recall::vorschlaege($art, Bausteine::procedereVorgabe($art)); check($v['rest'] === [] && $v['abstaende'] === Recall::ABSTAENDE && Recall::erkennen($v['stamm'] . ' in 6 Monaten', '2026-12-15', $art) !== '', "Vorgabe $art steht in den Blasen"); }
 check(Recall::erkennen('Kontrolle in 6 Monaten', '2026-08-31') === '2027-02-28', 'Monatsende');
 foreach ([[3, 5, 'J'], [1, 1, 'J'], [6, 12, 'M']] as $i) check(Recall::erkennen('Kontrolle Sono Schilddrüse in ' . Tirads::abstand($i) . ', Überweisung zur Feinnadelpunktion anbieten', '2026-12-15') === ['2029-12-15', '2027-12-15', '2027-06-15'][[3 => 0, 1 => 1, 6 => 2][$i[0]]], 'TIRADS: ' . Tirads::abstand($i));
 foreach (Bausteine::ARTEN as $art => $x) foreach (Bausteine::vorlage($art)['procedere'] as $p) if (preg_match('/^Kontrolle .* in \d/u', $p)) check(Recall::erkennen($p, '2026-12-15') !== '', "Vorschlag „{$p}“");
@@ -82,8 +100,22 @@ check(str_contains($speichern($a, 'Kontrolle Sono Schilddrüse in 6 Monaten', ['
 $f = $felder($a); unset($f['recall']);
 check(!str_contains($speichern($a, 'Kontrolle Sono Schilddrüse in 6 Monaten', $f), ' checked'), 'abgewählt');
 check($speichern($a, 'Kontrolle Sono Schilddrüse in  Monaten', $felder($a)) === '<input type="hidden" name="recall_wahl" value="0">' && !str_contains($speichern($a, 'Kontrolle Sono Schilddrüse in 12 Monaten', $felder($a)), ' checked'), 'beim Umschreiben des Abstands bleibt der Haken weg');
+// Klick auf eine Blase: eigener Termin gilt danach nicht mehr, der abgewählte Haken bleibt; zu langer Text ändert nichts
+$an = static function (int $id, string $w, array $mehr = []) use ($k): array { Studien::befundSpeichern($k, $id, $mehr + Studien::befund($k, Studien::eins($id)), 'anna', null, ['abstand' => $w]); return Studien::befund($k, Studien::eins($id)); };
+$b = $an($a, 'm6', ['recall' => ['wahl' => '0', 'tag' => $eigen, 'zu' => $in12]]);
+check($b['procedere'] === 'Kontrolle Sono Schilddrüse in 6 Monaten' && $b['recall'] === ['wahl' => '0', 'tag' => '', 'zu' => ''], 'getauscht: ' . json_encode($b['recall']));
+$z = Recall::feld($k, Studien::eins($a), $b);
+check(str_contains($z, 'value="m6" class="vg-chip on" aria-pressed="true">6 Monate<') && str_contains($z, 'value="' . $in6 . '"') && str_contains($z, '>keine Kontrolle<') && substr_count($z, ' on"') === 1 && !str_contains($z, 'style='), 'Blase und Termin: ' . $z);
+$b = $an($a, 'm6', ['recall' => ['wahl' => '0', 'tag' => $eigen, 'zu' => $in6]]); check($b['recall']['tag'] === '' && $b['procedere'] === 'Kontrolle Sono Schilddrüse in 6 Monaten', 'noch einmal: wieder der Termin aus dem Abstand');
+$lang = str_repeat('x', Bausteine::PROCEDERE_MAX - 10);
+check($an($a, 'm3', ['procedere' => $lang])['procedere'] === $lang && str_contains(Studien::$hinweis, 'Procedere ist voll'), 'zu lang: bleibt mit Hinweis');
+check($an($a, 'm99', ['procedere' => 'Diät'])['procedere'] === 'Diät', 'unbekannter Abstand');
+$z = Recall::feld($k, Studien::eins($a), $an($a, 'keine'));
+check(substr_count($z, 'class="vg-chip"') === 5 && !str_contains($z, 'keine Kontrolle') && !str_contains($z, 'name="recall"'), 'ohne Kontrolle nur die Blasen');
 $ab($a);
-check(Recall::melden($k, $a) === '' && $meldungen() === [] && str_contains(Recall::anzeige($k, Studien::eins($a), Studien::befund($k, Studien::eins($a))), 'nicht für den Recall vorgemerkt'), 'abgewählt: keine Meldung');
+check(Recall::melden($k, $a) === '' && $meldungen() === [] && str_contains(Recall::anzeige($k, Studien::eins($a), Studien::befund($k, Studien::eins($a))), 'nicht für den Recall vorgemerkt') === false, 'ohne Kontrolle: keine Meldung, kein Hinweis');
+Uebertragung::oeffnen($a); $b = $an($a, 'm12'); $ab($a);
+check(Recall::melden($k, $a) === '' && $meldungen() === [] && str_contains(Recall::anzeige($k, Studien::eins($a), $b), 'nicht für den Recall vorgemerkt'), 'abgewählt: keine Meldung');
 Uebertragung::oeffnen($a);
 $speichern($a, 'Kontrolle Sono Schilddrüse in 6 Monaten', ['recall' => '1'] + $felder($a));
 $ab($a); $satz = Recall::melden($k, $a); $m = $meldungen();

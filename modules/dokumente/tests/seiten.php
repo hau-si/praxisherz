@@ -61,6 +61,14 @@ $s = aufruf($dir, '/dokumente/', 'anna');
 check(code($s) === 200 && str_contains($s, 'Der Posteingang ist leer.') && str_contains($s, 'data-dk-hochladen') && !str_contains($s, 'Einstellungen</a>') && !str_contains($s, 'Zu vidieren'), 'leerer Posteingang der Anmeldung');
 check(!preg_match('/style="|onclick=|<style/i', $s), 'keine Inline-Stile');
 check(str_contains($s, 'data-dk-sort="neu"') && str_contains(aufruf($dir, '/dokumente/?sort=alt', 'anna'), 'data-dk-sort="alt"'), 'Sortierung umschalten: neueste/älteste zuerst');
+// Listenspalte wie in allen Modulen: Kopf (Drehpfeil ganz rechts) → Reiter → „Ablage: …“ → Suche → Blasen → Hinweis → Liste
+$stellen = fn(string $h, array $teile) => array_map(fn($t) => strpos($h, $t), $teile);
+$folge = function (string $h, array $teile) use ($stellen): bool { $o = $stellen($h, $teile); $n = $o; sort($n); return !in_array(false, $o, true) && $o === $n; };
+$nb = "\u{a0}";
+check(str_contains($s, '<p class="vg-ablage">Ablage: <a href="/dokumente/?bereich=erledigt">Erledigt' . $nb . '<span class="n">0</span></a><span>·</span><a href="/dokumente/?bereich=papierkorb">Papierkorb' . $nb . '<span class="n">0</span></a></p>'), 'Ablage in der Schreibweise der Kasse');
+check(str_contains(aufruf($dir, '/dokumente/?bereich=erledigt', 'anna'), '<a href="/dokumente/?bereich=erledigt" aria-current="page">Erledigt' . $nb), 'gewählte Ablage hinterlegt');
+check($folge($s, ['<div class="vg-kopf"><h2>Dokumente</h2>', 'data-dk-sort', 'data-dk-aktualisieren', '<nav class="vg-reiter"', 'class="vg-ablage"', 'data-dk-q']), 'Reihenfolge der Listenspalte: ' . json_encode($stellen($s, ['vg-kopf', 'data-dk-aktualisieren', 'vg-reiter', 'vg-ablage', 'data-dk-q'])));
+check(str_contains($s, '<a class="ib" href="/dokumente/" data-dk-aktualisieren title="Liste aktualisieren" aria-label="Liste aktualisieren">'), 'Aktualisieren ohne Auswahl: nur die Liste');
 check(code(aufruf($dir, '/dokumente/', 'gast')) === 403, 'ohne Recht kein Zugang');
 check(code(aufruf($dir, '/dokumente/einstellungen', 'anna')) === 403 && code(aufruf($dir, '/dokumente/vidieren', 'anna')) === 403, 'Einstellungen nur Admin, Vidieren nur mit Recht');
 check(ort(aufruf($dir, '/dokumente/', 'erika')) === '/dokumente/vidieren', 'wer nur vidiert, landet dort');
@@ -272,6 +280,8 @@ check(preg_match('/^\{"stand":"1-\d+"\}/', $s) === 1, 'Stand: ' . $s);
 // --- Fax-Ausgang ---
 check(code(aufruf($dir, '/dokumente/ausgang', 'erika')) === 403 && code(aufruf($dir, '/dokumente/ausgang/stand', 'erika')) === 403, 'Ausgang nur mit dem Recht „fax“');
 $s = aufruf($dir, '/dokumente/ausgang', 'anna');
+check(str_contains($s, 'placeholder="Name oder Titel suchen"') && str_contains($s, '<h2>Ausgang</h2>') && str_contains($s, 'href="/dokumente/ausgang" data-dk-aktualisieren')
+    && str_contains(aufruf($dir, '/dokumente/ausgang?bereich=buch', 'anna'), 'placeholder="Name oder Nummer suchen"'), 'Ausgang: Kopf mit Drehpfeil, Suche sagt, was sie findet');
 check(code($s) === 200 && str_contains($s, 'Nichts zu senden.') && str_contains($s, 'data-dk-hochladen="/dokumente/ausgang/hochladen"') && str_contains($s, 'Verzeichnis') && str_contains($s, 'vFax'), 'leerer Ausgang');
 check(str_contains($s, 'aria-current="page">') && preg_match('/style="|onclick=|<style/i', $s) === 0, 'Ausgang: Knopfleiste, keine Inline-Stile');
 check(str_contains(aufruf($dir, '/dokumente/', 'anna'), 'href="/dokumente/ausgang"'), 'Knopf „Ausgang“ im Posteingang');
@@ -525,6 +535,7 @@ $anlegen = 'require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxis
 $mailId = (int)shell_exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' PRAXISHERZ_DOKUMENTE_TELEFON=' . escapeshellarg("$dir/austausch") . ' ' . escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($anlegen));
 check($mailId > 0, 'E-Mail im Archiv angelegt');
 $s = aufruf($dir, '/dokumente/emails', 'anna');
+check(str_contains($s, 'data-dk-aktualisieren'), 'E-Mails: Drehpfeil im Kopf');
 check(code($s) === 200 && str_contains($s, 'data-dk-ordner') && str_contains($s, 'Labor Beispiel GmbH') && str_contains($s, 'Rechnung 2026-1187') && str_contains($s, 'data-dk-mail="' . $mailId . '"')
     && str_contains($s, '>E-Mails<span class="zaehler') && str_contains($s, 'value="mail-verschieben"') && !preg_match('/style="|onclick=|<style/i', $s), 'Seite E-Mails');
 check(code(aufruf($dir, '/dokumente/emails', 'erika')) === 403, 'E-Mails nur für die Anmeldung');
@@ -702,6 +713,12 @@ $db->exec("INSERT INTO aufgaben (dokument, text, fuer, fuer_name, faellig, erste
 $s = aufruf($dir, '/dokumente/', 'anna');
 check(str_contains($s, 'id="uebernehmen-carla"') && str_contains($s, '<strong>Dr. Carla Muster</strong> fehlt heute: 1 Aufgabe') && str_contains($s, '1 Vorlage bei den anderen Ärzten') && str_contains($s, 'Ich übernehme'), 'Posteingang: Zeile der Fehlenden');
 check(!preg_match('/krank|urlaub/i', strip_tags((string)strstr((string)strstr($s, 'id="uebernehmen-carla"'), '</div>', true))), 'nie mit Grund');
+check(!str_contains($s, 'data-dk-chips') || strpos($s, 'data-dk-chips') < strpos($s, 'id="uebernehmen-carla"'), 'Filterblasen stehen vor der Zeile „… fehlt heute“');
+preg_match('/class="vg-zeile[^>]*data-id="(\d+)"/', $s, $zm) || preg_match('/data-id="(\d+)"/', $s, $zm);
+check(isset($zm[1]) && str_contains(aufruf($dir, '/dokumente/?id=' . $zm[1], 'anna'), 'href="/dokumente/?id=' . $zm[1] . '" data-dk-aktualisieren'), 'Aktualisieren behält das gewählte Dokument');
+$au = aufruf($dir, '/dokumente/?auto=1&id=' . $zm[1], 'anna');
+check(str_contains($au, 'href="/dokumente/" data-dk-aktualisieren') && str_contains($au, 'dk-nur') && !str_contains($au, 'data-dk-patient') && preg_match('/class="vg-zeile[^"]* aktiv" href="[^"]*id=' . $zm[1] . '"/', $au) === 1, 'Aktualisieren ohne Wahl: Dokument bleibt stehen, gilt aber nicht als geöffnet (Patient des Tabs bleibt)');
+check(str_contains(aufruf($dir, '/dokumente/?auto=1&id=999999', 'anna'), 'aria-current="true"'), 'nicht mehr in der Liste: wieder das erste');
 check(str_contains(aufruf($dir, '/dokumente/vidieren', 'erika'), 'fehlt heute: 1 Aufgabe und 1 Vorlage'), 'Ärztin ohne Posteingang: Zeile unter „Zu vidieren“');
 $h = $jsonAus(aufruf($dir, '/dokumente/hinweise?team=1', 'anna'));
 check(($h['uebernehmen'] ?? null) === [['login' => 'carla', 'text' => '1 Dokument-Aufgabe', 'zahl' => 1, 'link' => '/dokumente/#uebernehmen-carla']] && !isset($jsonAus(aufruf($dir, '/dokumente/hinweise', 'anna'))['uebernehmen'])

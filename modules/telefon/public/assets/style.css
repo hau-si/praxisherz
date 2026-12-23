@@ -498,8 +498,6 @@ form.tf-ws { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
 button.tf-annahme { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 7px 14px; border: 1px solid #dce5e2; border-radius: 999px; background: #ffffff; color: #315f53; font-size: 14px; font-weight: 700; }
 button.tf-annahme.an { background: #eef4f1; border-color: #bfe0d2; color: #12695d; }
 
-.tf-ablage { border-top: 1px solid #e3ebe8; padding-top: 8px; }
-.tf-ablage-titel { margin: 6px 0 0; }
 .tf-zurueck { display: none; align-items: center; gap: 6px; margin: 0 0 10px; font-weight: 700; text-decoration: none; color: #12695d; }
 .tf-zurueck svg { width: 18px; height: 18px; }
 
@@ -666,7 +664,7 @@ a.tf-eintrag:hover { background: #f1f5f4; }
 .tf-antwort-zeile > span { flex: 1 1 240px; min-width: 0; }
 .tf-antwort-zeile > .tf-antwort-fuer { flex: 1 1 200px; margin: 0; }
 .tf-antwort-zeile .button, .tf-antwort-zeile button { margin: 0; }
-.tf-fehlt-heute { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px; border-bottom: 1px solid #e3ebe8; background: #fff8e6; font-size: 13px; }
+.tf-fehlt-heute { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px; border-radius: 10px; background: #fff8e6; font-size: 13px; }
 .tf-fehlt-heute > span { flex: 1; min-width: 0; }
 .tf-fehlt-heute button { margin: 0; white-space: nowrap; }
 /* Aufnahme */
@@ -796,7 +794,7 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
 .tf-anruf-zeile.vielleicht { background: #e6eefb; color: #1f4f82; align-items: center; flex-wrap: wrap; }
 .tf-anruf-zeile.vielleicht > span { min-width: 200px; }
 /* schmale Liste (bis 1150 px Fensterbreite): Reiter und Ablage bleiben je in einer Zeile */
-@media (min-width: 1001px) and (max-width: 1150px) { .tf-spalte .vg-reiter { gap: 5px; } .tf-spalte .vg-reiter .vg-tab .n { margin-left: 2px; } .tf-spalte .vg-ablage { gap: 2px 3px; } }
+@media (min-width: 1001px) and (max-width: 1150px) { .tf-spalte .vg-reiter { gap: 5px; } .tf-spalte .vg-reiter .vg-tab .n { margin-left: 2px; } }
 .tf-wer > .tag { margin-right: 4px; }
 #tf-anrufe-live .tf-zeilen li:last-child { border-bottom: 0; }
 #tf-anrufe-live .tf-geraet { flex: none; }
@@ -822,3 +820,6 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
 /* Medikament kopieren, Zusammenlegen: Maß der Knöpfe am Vorgang */
 .tf-vorgang .tf-kopie button, .tf-vorgang .tf-anruf-zeile button { min-height: 36px; padding: 6px 12px; }
 .tf-firmware > p:not(:first-child) { margin: 20px 0 0; }
+/* „Ablage: Erledigt · Papierkorb · Spam“ bleibt auch in der schmaleren Spalte in einer Zeile */
+@media (min-width: 1001px) and (max-width: 1500px) { .tf-spalte .vg-ablage { column-gap: 0; } .tf-spalte .vg-ablage a { padding: 3px 1px; } .tf-spalte .vg-ablage a:first-child { padding-left: 3px; } }
+@media (min-width: 1001px) and (max-width: 1150px) { .tf-spalte .vg-ablage a, .tf-spalte .vg-ablage a:first-child { padding: 3px 0; } }

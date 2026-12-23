@@ -178,10 +178,10 @@ final class MailAnsicht extends Ansicht {
         $liste = Mailarchiv::liste($wo, $suche);
         $offeneAufgaben = [];
         foreach (Speicher::pdo()->query('SELECT dokument, COUNT(*) n FROM aufgaben WHERE erledigt = 0 GROUP BY dokument') as $a) $offeneAufgaben[(int)$a['dokument']] = (int)$a['n'];
-        $id = (int)($q['id'] ?? 0);
+        $id = self::ausWahl($q, $liste);
         $d = $id > 0 ? Dokumente::eins($id) : null;
         if ($d !== null && (int)$d['mail_ordner'] <= 0) $d = null;
-        $gewaehlt = $d !== null;
+        $gewaehlt = $d !== null && !self::auto($q);
         if ($d === null && $liste) $d = Dokumente::eins((int)$liste[0]['id']);
         $param = fn(array $mehr) => array_filter(['o' => $wo !== (string)$eingang ? $wo : '', 'q' => $suche] + $mehr, fn($x) => $x !== '' && $x !== 0);
         self::$zurueck = self::u('/emails', $param(['id' => $d ? (int)$d['id'] : 0]));
@@ -193,8 +193,8 @@ final class MailAnsicht extends Ansicht {
         $titel = match ($wo) { 'dringend' => 'Dringend', 'erledigt' => 'Erledigt', 'papierkorb' => 'Papierkorb', default => $namen[(int)$wo] ?? 'Eingang' };
         $o = '<main class="modul dk dk-weit">' . self::kopfzeile('/emails', $z) . $meldung . '<div class="dk-raster dk-mail ' . ($gewaehlt ? 'dk-mit' : 'dk-nur') . '" data-dk-stand="' . dk_h(Dokumente::stand()) . '" data-dk-standurl="' . dk_h(self::u('/stand')) . '">';
         $o .= self::baum($suche !== '' ? '' : $wo, $mz, $alle);
-        $o .= '<aside class="vg-spalte"><div class="vg-kopf"><strong>' . dk_h($suche !== '' ? 'Suche' : $titel) . '</strong>'
-            . (self::$r['eingang'] && $liste ? '<span class="vg-kopf-knoepfe"><button type="button" class="ib" data-dk-mailwahl title="Mehrere E-Mails wählen und in einen Ordner legen" aria-label="Mehrere E-Mails wählen" aria-pressed="false">' . self::ico('checkliste') . '</button></span>' : '') . '</div>'
+        $o .= '<aside class="vg-spalte"><div class="vg-kopf"><h2>' . dk_h($suche !== '' ? 'Suche' : $titel) . '</h2><span class="vg-kopf-knoepfe">'
+            . (self::$r['eingang'] && $liste ? '<button type="button" class="ib" data-dk-mailwahl title="Mehrere E-Mails wählen und in einen Ordner legen" aria-label="Mehrere E-Mails wählen" aria-pressed="false">' . self::ico('checkliste') . '</button>' : '') . self::aktualisieren(self::u('/emails', $param(['id' => $gewaehlt ? (int)$d['id'] : 0]))) . '</span></div>'
             . '<form method="get" action="' . dk_h(self::u('/emails')) . '" role="search"><input type="search" name="q" value="' . dk_h($suche) . '" placeholder="E-Mails suchen" title="Sucht in allen Ordnern nach Absender, Betreff, Text, Patient und Tags" aria-label="E-Mails durchsuchen"></form>';
         if ($suche !== '') $o .= '<p class="dk-klein dk-ueberall">' . count($liste) . (count($liste) === 1 ? ' Treffer' : ' Treffer') . ' in allen Ordnern · <a href="' . dk_h(self::u('/emails', ['o' => $wo !== (string)$eingang ? $wo : ''])) . '">Suche beenden</a></p>';
         if ($suche === '' && $wo === (string)$eingang) $o .= self::vorschlagZeile();

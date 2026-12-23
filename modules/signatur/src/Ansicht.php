@@ -26,10 +26,11 @@ final class Ansicht {
     }
 
     /** Eine Zeile der Vorgangsliste mit Daten für die Filter (Art, Status, Suchtext). */
-    private static function zeile(array $v, array $padNamen, string $csrfFeld, bool $darfVorgang): string {
+    private static function zeile(array $v, array $padNamen, string $csrfFeld, bool $darfVorgang, bool $versteckt = false): string {
         $h = 'sg_h';
         $abbrechbar = !in_array($v['status'], ['uebertragen', 'abgebrochen'], true);
         $stat = '<span class="' . self::statusKlasse($v['status']) . '">' . $h($v['status'] === 'uebertragen' && ($v['ablage'] ?? '') === 'personal' ? Ablage::STATI['personal'] : (Seite::STATI[$v['status']] ?? $v['status'])) . '</span>';
+        if ($fehlt = in_array((int)$v['id'], self::$fehlt ??= Ablage::fehlt(), true)) $stat .= ' <span class="tag us-status err">Nicht in der Akte</span>';
         if ($v['meldung'] !== '') $stat .= '<div class="muted klein-text">' . $h($v['meldung']) . '</div>';
         if ($v['status'] === 'unterschrieben' && isset(Ablage::STATI[$v['ablage'] ?? ''])) $stat .= '<div class="muted klein-text">' . self::ablageText($v) . '</div>';
         if (($grund = self::ohnePad($v, $darfVorgang)) !== '') $stat .= '<div class="muted klein-text">' . $grund . '</div>';
@@ -41,12 +42,16 @@ final class Ansicht {
         }
         if (in_array($v['status'], ['unterschrieben', 'uebertragen'], true) && ($rv = Rechnungsversand::text($v)) !== '') $stat .= '<div class="muted klein-text">Rechnungsversand laut Patient: ' . $h($rv) . '</div>';
         $suche = mb_strtolower($v['patient'] . ' ' . $v['titel'] . ' ' . (Seite::ARTEN[$v['art']] ?? $v['art']));
-        return '<tr data-art="' . $h($v['art']) . '" data-status="' . $h($v['status']) . '" data-archiv="' . ((int)($v['archiviert'] ?? 0) ? '1' : '0') . '" data-suche="' . $h($suche) . '"><td>' . $h(self::wann((int)$v['erstellt'])) . '</td><td><strong>' . $h($v['patient']) . '</strong></td><td>' . $h($v['titel']) . ((int)($v['vorlage_version'] ?? 0) > 0 ? '<div class="muted klein-text">Fassung ' . (int)$v['vorlage_version'] . '</div>' : '') . '</td><td>'
+        return '<tr' . ($versteckt ? ' hidden' : '') . ($fehlt ? ' data-akte="offen"' : (($v['ablage'] ?? '') === 'hand' ? ' data-akte="hand"' : '')) . ' data-art="' . $h($v['art']) . '" data-status="' . $h($v['status']) . '" data-archiv="' . ((int)($v['archiviert'] ?? 0) ? '1' : '0') . '" data-suche="' . $h($suche) . '"><td>' . $h(self::wann((int)$v['erstellt'])) . '</td><td><strong>' . $h($v['patient']) . '</strong></td><td>' . $h($v['titel']) . ((int)($v['vorlage_version'] ?? 0) > 0 ? '<div class="muted klein-text">Fassung ' . (int)$v['vorlage_version'] . '</div>' : '') . '</td><td>'
             . $h($padNamen[(int)($v['pad_id'] ?? 0)] ?? '–') . '</td><td>' . $stat . '</td><td class="us-aktionen"><div>' . self::aktionen($v, $csrfFeld, $darfVorgang) . '</div></td></tr>';
     }
 
     /** Name des PCs an diesem Browser (für das Pad seines Arbeitsplatzes) und der Zusatz hinter der Fehlermeldung (fertiges HTML); von seite() bzw. public/index.php gesetzt. */
     private static string $platz = '';
+    /** Vorgänge, die nicht in der Akte angekommen sind (Ablage::fehlt), je Seitenaufbau einmal gelesen. @var list<int>|null */
+    private static ?array $fehlt = null;
+    /** Zeitraum und Filter der Seite „Vorgänge“ (Seite::listenFilter); von public/index.php gesetzt. */
+    public static ?array $filter = null;
     public static string $fehlerZusatz = '';
 
     /** Knopf mit Weg für Berechtigte, sonst „Bitte den Admin fragen.“ */
@@ -56,6 +61,7 @@ final class Ansicht {
 
     /** Stand der Ablage in Worten; ohne Weg in die Akte mit Grund und nächstem Schritt (HTML). */
     private static function ablageText(array $v): string {
+        if (Ablage::haengt($v)) return 'Die Kasse hat das Dokument seit über einer Stunde nicht abgelegt.';
         if ($v['ablage'] !== 'manuell' || $v['quelle'] === 'kasse') return sg_h(Ablage::STATI[$v['ablage']]);
         if ((string)($v['nummer'] ?? '') === '' && $v['kontext'] === '') return 'Nicht in der Akte, weil die Patientennummer fehlt. Bitte das PDF ansehen und in T2med ablegen.';
         if ((string)($v['geburtsdatum'] ?? '') === '' && sg_modul()->ohneAufruf()) return 'Nicht in der Akte, weil das Geburtsdatum fehlt. Bitte das PDF ansehen und in T2med ablegen.';
@@ -100,8 +106,11 @@ final class Ansicht {
         if (in_array($v['status'], ['wartet', 'fehler'], true)) $o .= self::padKnopf($v, $csrfFeld);
         if ($v['status'] === 'am_pad' && $v['art'] !== Daten::ART) $o .= self::symbolKnopf($csrfFeld, 'vom-pad', (int)$v['id'], self::sym('rueckgaengig'), 'Vom Pad nehmen (bleibt offen)', '');
         if (in_array($v['kontakt_status'] ?? '', ['offen', 'fehler'], true) && in_array($v['status'], ['unterschrieben', 'uebertragen'], true)) $o .= self::knopf($csrfFeld, 'kontakt-uebernehmen', (int)$v['id'], 'Kontaktdaten in T2med übernehmen', 'secondary small', 'Telefon und E-Mail dieses Patienten in T2med ändern? Alle anderen Angaben bleiben unverändert.');
-        if ($v['status'] === 'unterschrieben' && (($v['ablage'] ?? '') === 'fehler' || (($v['ablage'] ?? '') === 'manuell' && ($v['quelle'] === 'kasse' || $v['kontext'] !== '' || (string)($v['nummer'] ?? '') !== ''))))
-            $o .= self::knopf($csrfFeld, 'ablage-erneut', (int)$v['id'], $v['quelle'] === 'personal' ? 'Erneut an Personal geben' : ($v['ablage'] === 'fehler' ? 'Erneut in T2med ablegen' : 'In T2med ablegen'), 'secondary small');
+        if ($v['status'] === 'unterschrieben' && (Ablage::haengt($v) || ($v['ablage'] ?? '') === 'fehler' || (($v['ablage'] ?? '') === 'manuell' && ($v['quelle'] === 'kasse' || $v['kontext'] !== '' || (string)($v['nummer'] ?? '') !== ''))))
+            $o .= self::knopf($csrfFeld, 'ablage-erneut', (int)$v['id'], $v['quelle'] === 'personal' ? 'Erneut an Personal geben' : ($v['ablage'] === 'manuell' ? 'In T2med ablegen' : 'Erneut ablegen'), 'secondary small');
+        if ($v['status'] === 'unterschrieben' && $v['quelle'] !== 'personal' && (Ablage::haengt($v) || in_array($v['ablage'] ?? '', ['fehler', 'manuell'], true)))
+            $o .= self::symbolKnopf($csrfFeld, 'ablage-hand', (int)$v['id'], self::sym('haken'), 'Schon von Hand in T2med abgelegt (nicht mehr melden)', '');
+        if ($v['status'] === 'unterschrieben' && ($v['ablage'] ?? '') === 'hand') $o .= self::symbolKnopf($csrfFeld, 'ablage-erneut', (int)$v['id'], self::sym('rueckgaengig'), 'Doch nicht von Hand abgelegt: Vermerk zurücknehmen und erneut ablegen', 'Vermerk zurücknehmen?');
         if ($v['status'] === 'abgebrochen') $o .= self::knopf($csrfFeld, 'wiederaufnehmen', (int)$v['id'], 'Wieder aufnehmen', 'secondary small');
         if ($v['status'] === 'am_pad') return $o . self::symbolKnopf($csrfFeld, 'abbrechen', (int)$v['id'], self::sym('schliessen'), 'Unterschrift abbrechen', '', true);
         // Archivieren bzw. Zurückholen und Löschen (rot, mit Rückfrage).
@@ -115,6 +124,7 @@ final class Ansicht {
         $csrfFeld = '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '">';
         $admin = $pad !== null;
         self::$platz = $platz;
+        self::$fehlt = null;
         $o = '<div class="us">' . self::kopfzeile($route, $darfVorlage, $admin, $darfVorgang);
         if ($meldung) $o .= '<p class="notice" role="status">' . $h($meldung) . '</p>';
         if ($fehler) $o .= '<p class="error" role="alert">' . $h($fehler) . (self::$fehlerZusatz !== '' ? ' ' . self::$fehlerZusatz : '') . '</p>';
@@ -134,6 +144,9 @@ final class Ansicht {
             if (!$admin) $o .= '<section class="card"><p class="muted">Vorlagen bearbeiten Sie unter „Editor“. Pads richtet ein Admin ein.</p></section>';
             return $o . '</div>';
         }
+
+        // Unterschrieben, aber nicht in der Akte angekommen: auch hier sagen, mit einem Klick zu Grund und „Erneut ablegen“.
+        if ($darfVorgang && ($n = count(self::$fehlt = Ablage::fehlt())) > 0) $o .= '<div class="us-akte-fehlt" role="status">' . self::sym('warnung') . '<span>' . $h(Seite::fehltText($n)) . '.</span><a class="button secondary" href="' . $h(sg_basis()) . '/vorgaenge?stand=akte">Ansehen</a></div>';
 
         // Linke Spalte: offene Vorgänge (wie die Liste der Kasse), rechts groß Patient und Dokumentauswahl.
         // Wie in der Kasse: die letzten Tage (7), neuester oben, unabhängig vom Status.
@@ -158,13 +171,13 @@ final class Ansicht {
         foreach (Seite::ARTEN as $k => $l) $links .= '<button type="button" class="vg-chip" data-vg-art="' . $h($k) . '" aria-pressed="false">' . $h(strtok($l, ' -') ?: $l) . '</button>';
         $links .= '</div><div class="vg-liste">';
         foreach ($offene as $v) {
-            $links .= '<div id="v-' . (int)$v['id'] . '" class="vg-zeile us-vz ' . ($farbe[$v['status']] ?? 'grau') . ($v['status'] === 'am_pad' ? ' am-pad aktiv' : '') . '" data-status="' . $h($v['status']) . '" data-gruppe="' . $gruppe($v) . '" data-art="' . $h($v['art']) . '"'
+            $links .= '<div id="v-' . (int)$v['id'] . '" class="vg-zeile us-vz ' . (in_array((int)$v['id'], self::$fehlt ?? [], true) ? 'rot' : ($farbe[$v['status']] ?? 'grau')) . ($v['status'] === 'am_pad' ? ' am-pad aktiv' : '') . '" data-status="' . $h($v['status']) . '" data-gruppe="' . $gruppe($v) . '" data-art="' . $h($v['art']) . '"'
                 . ' data-suche="' . $h(mb_strtolower($v['patient'] . ' ' . $v['titel'])) . '"' . ($gruppe($v) === 'offen' ? '' : ' hidden') . ($v['quelle'] === 'kasse' ? ' data-ref="' . $h((string)$v['quelle_ref']) . '"' : '') . '>'
                 . '<div class="vg-zeile-kopf"><span><strong>' . $h($v['patient']) . '</strong><small>' . $h($v['titel']) . ' · ' . $h(self::wann((int)$v['erstellt'])) . (in_array($v['status'], ['wartet', 'am_pad', 'fehler'], true) ? '' : ' · ' . $h(mb_strtolower(self::STATUS_KURZ[$v['status']] ?? $v['status']))) . '</small>' . (($v['kontext'] ?? '') !== '' ? ' ' . \PraxisherzModul::t2medMarke() : '') . '</span>'
                 // Marke nur, wo etwas zu tun oder im Gang ist; „wartet“ sagt schon der Reiter „Offen“.
                 . (in_array($v['status'], ['am_pad', 'fehler'], true) ? '<span class="' . self::statusKlasse($v['status']) . '">' . $h(self::STATUS_KURZ[$v['status']]) . '</span>' : '') . '</div>'
                 . ($v['meldung'] !== '' ? '<small>' . $h($v['meldung']) . '</small>' : '')
-                . ($v['status'] === 'unterschrieben' && ($v['ablage'] ?? '') === 'manuell' && $v['quelle'] !== 'kasse' ? '<small>' . self::ablageText($v) . '</small>' : '')
+                . ($v['status'] === 'unterschrieben' && ((($v['ablage'] ?? '') === 'manuell' && $v['quelle'] !== 'kasse') || in_array($v['ablage'] ?? '', ['fehler', 'hand'], true) || Ablage::haengt($v)) ? '<small>' . self::ablageText($v) . '</small>' : '')
                 . (($grund = self::ohnePad($v, $darfVorgang)) !== '' ? '<small>' . $grund . '</small>' : '')
                 // Live-Vorschau des Pads (Vorschlag A): app.js lädt Bild und Stand alle 2 s.
                 . ($v['status'] === 'am_pad' ? '<div class="us-padvorschau" data-vorschau="' . $h(sg_basis() . '/pad-vorschau/' . (int)$v['id']) . '"><img alt="Was der Patient gerade am Pad sieht" hidden><div class="us-pv-stand muted klein-text"><span class="us-pv-punkt"></span><span class="us-pv-text">Pad wird verbunden …</span></div>'
@@ -282,20 +295,51 @@ final class Ansicht {
         return $o . '<div class="us-grid">' . $links . '<div class="us-rechts">' . $rechts . '</div></div></div>';
     }
 
-    /** Vorgangsliste mit Suche (Patient, Vorgang, Dokumentart) und Filtern nach Dokumentart und Status; die Filter wirken im Browser (app.js). */
+    /** Passt der Vorgang zu den Filterblasen? Gleiche Regel wie filtern() in app.js; der Server blendet schon vor, damit beim Laden nichts springt. */
+    private static function passt(array $v, array $f): bool {
+        $hand = ($v['ablage'] ?? '') === 'hand';
+        $stand = match ($f['stand']) {
+            '' => true, 'offen' => in_array($v['status'], ['wartet', 'am_pad'], true), 'akte' => in_array((int)$v['id'], self::$fehlt ??= Ablage::fehlt(), true),
+            'uebertragen' => $v['status'] === 'uebertragen' || $hand, default => $v['status'] === $f['stand'],
+        };
+        return $stand && ($f['art'] === '' || $v['art'] === $f['art']) && ($f['archiv'] === 'alle' || (int)($v['archiviert'] ?? 0) === (int)$f['archiv']);
+    }
+
+    /**
+     * Seite „Vorgänge“, bedient wie in der Kasse: Tag/Woche/Monat/Jahr/Alle, Pfeile, Datum und „Heute“ (Server), Filterblasen und Suche beim Tippen
+     * (app.js, nur im Browser). In der Adresse stehen Zeitraum und Filter, nie die Suche.
+     */
     private static function vorgangsliste(string $csrfFeld, array $vorgaenge, array $padNamen, bool $darfVorgang): string {
         $h = 'sg_h';
-        $o = '<section class="card" id="vorgaenge"><div class="us-filter">'
-            . '<input type="search" id="vg-suche" placeholder="Patient, Vorgang oder Dokument suchen" aria-label="Vorgänge durchsuchen" autocomplete="off">'
-            . '<select id="vg-art" aria-label="Dokumentart"><option value="">Alle Dokumentarten</option>';
-        foreach (Seite::ARTEN as $k => $l) $o .= '<option value="' . $h($k) . '">' . $h($l) . '</option>';
-        $o .= '</select><select id="vg-status" aria-label="Status"><option value="">Alle Status</option>';
-        foreach (Seite::STATI as $k => $l) $o .= '<option value="' . $h($k) . '">' . $h($l) . '</option>';
-        $o .= '</select><select id="vg-archiv" aria-label="Archiv"><option value="0">Aktuell</option><option value="1">Archiv</option><option value="">Alle</option></select></div><p class="muted" id="vg-zahl" role="status" aria-live="polite"></p>';
-        if (!$vorgaenge) return $o . '<p class="muted leerstand">Noch keine Vorgänge.</p></section>';
-        $o .= '<table class="us-tabelle" id="vg-tabelle"><thead><tr><th>Angelegt</th><th>Patient</th><th>Dokument</th><th>Pad</th><th>Status</th><th></th></tr></thead><tbody>';
-        foreach ($vorgaenge as $v) $o .= self::zeile($v, $padNamen, $csrfFeld, $darfVorgang);
-        return $o . '</tbody></table><p class="muted" id="vg-leer" hidden>Kein Vorgang passt zu Suche und Filtern.</p></section>';
+        $f = self::$filter ?? Seite::listenFilter([]);
+        $zeit = Seite::zeitraum($f['zeit'], $f['tag']);
+        $ziel = static fn(array $neu): string => sg_h(sg_basis() . '/vorgaenge?' . http_build_query(array_filter($neu + $f, static fn(string $w): bool => $w !== '')));
+        $o = '<section class="card" id="vorgaenge"><div class="us-vg-bar"><p class="zeitwahl" role="group" aria-label="Zeitraum">';
+        foreach (Seite::ZEITEN as $w => $t) $o .= '<a data-vg-weg href="' . $ziel(['zeit' => $w]) . '"' . ($w === $f['zeit'] ? ' aria-current="true"' : '') . '>' . $t . '</a>';
+        $pfeil = static fn(string $tag, string $titel, string $symbol): string => '<a class="ib" data-vg-weg href="' . $ziel(['tag' => $tag]) . '" title="' . $titel . '" aria-label="' . $titel . '">' . self::sym($symbol) . '</a>';
+        $neueZeit = $zeit ? $f['zeit'] : 'tag';                    // aus „Alle“ führt das Datum zum Tag
+        $o .= '</p><form method="get" action="' . $h(sg_basis()) . '/vorgaenge" class="us-vg-nav" id="vg-zeitform" data-nicht-merken><input type="hidden" name="zeit" value="' . $neueZeit . '">'
+            . ($zeit ? $pfeil($zeit['zurueck'], 'Zurück', 'zurueck') : '') . '<input type="date" id="vg-date" name="tag" value="' . ($zeit ? $h($f['tag']) : '') . '" min="2000-01-01" max="2100-12-31" aria-label="Tag im Zeitraum">'
+            . ($zeit ? $pfeil($zeit['weiter'], 'Weiter', 'weiter') : '') . '<a class="button secondary" data-vg-weg href="' . $ziel(['zeit' => $neueZeit, 'tag' => date('Y-m-d')]) . '">Heute</a></form></div>'
+            . '<h2>' . $h($zeit ? $zeit['titel'] : 'Alle Vorgänge') . '</h2><div class="us-vg-filter">';
+        $alle = count($vorgaenge);
+        $n = count(array_filter($vorgaenge, static fn(array $v): bool => self::passt($v, $f)));
+        $arten = ['' => 'Alle'];
+        foreach (Seite::ARTEN as $k => $l) $arten[$k] = strtok($l, ' -') ?: $l;
+        $staende = Seite::STAENDE;
+        if ($f['stand'] === 'bestaetigt' || in_array('bestaetigt', array_column($vorgaenge, 'status'), true)) $staende['bestaetigt'] = Seite::STATI['bestaetigt'];
+        foreach (['art' => ['Dokumentart', $arten], 'stand' => ['Status', $staende], 'archiv' => ['Archiv', Seite::ARCHIV]] as $name => [$titel, $werte]) {
+            $o .= '<div class="vg-chips" id="vg-' . $name . '" data-vg-filter="' . $name . '" role="group" aria-label="' . $titel . '">';
+            foreach ($werte as $w => $t) $o .= '<button type="button" class="vg-chip' . ((string)$w === $f[$name] ? ' on' : '') . '" data-wert="' . $h((string)$w) . '" aria-pressed="' . ((string)$w === $f[$name] ? 'true' : 'false') . '">' . $h($t) . '</button>';
+            $o .= '</div>';
+        }
+        $o .= '<input type="search" id="vg-suche" placeholder="Name oder Dokument suchen" aria-label="Vorgänge durchsuchen" autocomplete="off"></div>'
+            . '<p class="muted" id="vg-zahl" role="status" aria-live="polite"' . ($vorgaenge ? '' : ' hidden') . '>' . ($n === $alle ? '' : $n . ' von ') . $alle . ($alle === 1 ? ' Vorgang' : ' Vorgänge' . ($n === $alle ? '' : 'n')) . '</p>'
+            . (count($vorgaenge) >= Seite::LISTE_MAX ? '<p class="muted klein-text">Hier stehen die neuesten ' . Seite::LISTE_MAX . ' Vorgänge. Ältere finden Sie mit einem kürzeren Zeitraum.</p>' : '');
+        if (!$vorgaenge) return $o . '<p class="muted leerstand">' . ($zeit ? 'Keine Vorgänge in diesem Zeitraum.' : 'Noch keine Vorgänge.') . '</p></section>';
+        $o .= '<table class="us-tabelle" id="vg-tabelle"' . ($n === 0 ? ' hidden' : '') . '><thead><tr><th>Angelegt</th><th>Patient</th><th>Dokument</th><th>Pad</th><th>Status</th><th></th></tr></thead><tbody>';
+        foreach ($vorgaenge as $v) $o .= self::zeile($v, $padNamen, $csrfFeld, $darfVorgang, !self::passt($v, $f));
+        return $o . '</tbody></table><p class="muted leerstand" id="vg-leer"' . ($n === 0 ? '' : ' hidden') . '>Kein Vorgang passt zu Suche und Filtern.</p></section>';
     }
 
     /** Gemeinsame Symbole der Basis (PraxisherzModul::symbol, core_api 3): gleiche Bedeutung = gleiches Symbol in allen Modulen. */

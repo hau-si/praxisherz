@@ -214,7 +214,9 @@
   function kasseUebernehmen(d) {
     var feld = document.getElementById('n-patient'); if (!feld) return false;
     var liste = Array.isArray(d.leistungen) ? d.leistungen.slice(0, 40).map(function (z) {
-      return { code: String(z.code || '').slice(0, 12), label: String(z.label || '').slice(0, 120), cent: Math.max(0, Math.round(Number(z.cent) || 0)) };
+      var p = { code: String(z.code || '').slice(0, 12), label: String(z.label || '').slice(0, 120), cent: Math.max(0, Math.round(Number(z.cent) || 0)) };
+      if (/^[a-f0-9]{32}$/.test(String(z.id || ''))) { p.id = z.id; if (z.fertig) p.fertig = 1; }
+      return p;
     }).filter(function (z) { return z.label; }) : [];
     if (!liste.length) return false;
     feld.value = String(d.patient || '').slice(0, 80);
@@ -236,8 +238,9 @@
     if (l) { l.value = liste.map(function (z) { return z.label; }).join(', ').slice(0, 120); l.readOnly = true; }
     if (b) { b.value = (summe / 100).toFixed(2).replace('.', ','); b.readOnly = true; }
     // Aus der Kasse (IGeL): die Vorlage, die für eine dieser Leistungen hinterlegt ist (GOÄ-Ziffer oder Name), sonst den Standard-IGeL-Vertrag.
-    var schluessel = [];
-    liste.forEach(function (z) { if (z.code) schluessel.push(z.code.toLowerCase()); schluessel.push(z.label.toLowerCase()); });
+    // Schon unterschriebene Leistungen zählen dabei nicht mehr: Beim zweiten Vertrag geht gleich der noch fehlende ans Pad.
+    var schluessel = [], offen = liste.filter(function (z) { return !z.fertig; });
+    (offen.length ? offen : liste).forEach(function (z) { if (z.code) schluessel.push(z.code.toLowerCase()); schluessel.push(z.label.toLowerCase()); });
     var treffer = [];
     document.querySelectorAll('input[name="vorlage_id"][data-leistungen]').forEach(function (r) {
       if (r.getAttribute('data-leistungen').split('|').some(function (e) { return e && schluessel.indexOf(e) >= 0; })) treffer.push(r);
@@ -407,27 +410,70 @@
     var us = document.querySelector('.us'); if (us) us.insertBefore(hinweis, us.children[1] || null);
     setTimeout(function () { location.href = z.zurueck; }, 2000);
   })();
-  // Vorgangsliste: Suche und Filter wirken sofort im Browser.
-  var tabelle = document.getElementById('vg-tabelle');
-  if (tabelle) {
-    var suche = document.getElementById('vg-suche'), art = document.getElementById('vg-art'), stat = document.getElementById('vg-status'), archiv = document.getElementById('vg-archiv');
-    var zeilen = Array.prototype.slice.call(tabelle.tBodies[0].rows);
-    // Aus der Suche der Seitenleiste: /signatur/vorgaenge?suche=… füllt das Suchfeld vor (auch im Archiv suchen).
-    var vorgabe = new URLSearchParams(location.search).get('suche');
-    if (vorgabe) { suche.value = vorgabe.slice(0, 100); archiv.value = ''; }
+  // Seite „Vorgänge“ (bedient wie in der Kasse): Filterblasen und Suche wirken sofort im Browser; der Zeitraum kommt vom Server.
+  // Die gewählten Blasen stehen in der Adresse (nie die Suche): So bleiben sie beim Blättern, nach einem Knopfdruck und beim Neuladen.
+  (function () {
+    var form = document.getElementById('vg-zeitform'), suche = document.getElementById('vg-suche');
+    if (!form || !suche) return;
+    var tabelle = document.getElementById('vg-tabelle'), zeilen = tabelle ? Array.prototype.slice.call(tabelle.tBodies[0].rows) : [], wahl = {};
+    var gruppen = Array.prototype.slice.call(document.querySelectorAll('[data-vg-filter]'));
+    gruppen.forEach(function (g) { var an = g.querySelector('.vg-chip.on'); wahl[g.getAttribute('data-vg-filter')] = an ? an.getAttribute('data-wert') : ''; });
+    var adresse = new URL(location.href);
+    // Aus der Suche der Seitenleiste: /signatur/vorgaenge?suche=… füllt das Suchfeld vor (auch im Archiv); der Name verschwindet gleich aus der Adresse.
+    var vorgabe = adresse.searchParams.get('suche');
+    if (vorgabe !== null) { adresse.searchParams.delete('suche'); if (vorgabe) { suche.value = vorgabe.slice(0, 100); wahl.archiv = 'alle'; } }
+    var STAND = { offen: ['wartet', 'am_pad'] };
     var filtern = function () {
-      var q = suche.value.trim().toLowerCase(), n = 0;
+      var q = suche.value.trim().toLowerCase().split(/\s+/).filter(Boolean), n = 0;
       zeilen.forEach(function (z) {
-        var ok = (!q || (z.getAttribute('data-suche') || '').indexOf(q) !== -1) && (!art.value || z.getAttribute('data-art') === art.value) && (!stat.value || z.getAttribute('data-status') === stat.value) && (!archiv.value || z.getAttribute('data-archiv') === archiv.value);
+        var text = z.getAttribute('data-suche') || '', stand = z.getAttribute('data-status');
+        var ok = (!wahl.art || z.getAttribute('data-art') === wahl.art) && (wahl.archiv === 'alle' || z.getAttribute('data-archiv') === (wahl.archiv || '0'))
+          && (!wahl.stand || (wahl.stand === 'akte' ? z.getAttribute('data-akte') === 'offen' : wahl.stand === 'uebertragen' && z.getAttribute('data-akte') === 'hand' || (STAND[wahl.stand] || [wahl.stand]).indexOf(stand) >= 0))
+          && q.every(function (w) { return text.indexOf(w) >= 0; });
         z.hidden = !ok;
         if (ok) n++;
       });
-      document.getElementById('vg-zahl').textContent = n + ' von ' + zeilen.length + ' Vorgängen';
-      document.getElementById('vg-leer').hidden = n !== 0;
+      if (tabelle) {
+        document.getElementById('vg-zahl').textContent = (n === zeilen.length ? '' : n + ' von ') + zeilen.length + (zeilen.length === 1 ? ' Vorgang' : ' Vorgänge' + (n === zeilen.length ? '' : 'n'));
+        document.getElementById('vg-leer').hidden = n !== 0;
+        tabelle.hidden = n === 0;
+      }
+      gruppen.forEach(function (g) {
+        Array.prototype.forEach.call(g.querySelectorAll('.vg-chip'), function (b) { var an = b.getAttribute('data-wert') === wahl[g.getAttribute('data-vg-filter')]; b.classList.toggle('on', an); b.setAttribute('aria-pressed', an ? 'true' : 'false'); });
+      });
     };
-    [suche, art, stat, archiv].forEach(function (e) { e.addEventListener('input', filtern); e.addEventListener('change', filtern); });
-    filtern();
-  }
+    var merken = function (url) { Object.keys(wahl).forEach(function (n) { if (wahl[n]) url.searchParams.set(n, wahl[n]); else url.searchParams.delete(n); }); return url; };
+    var anwenden = function () {
+      filtern();
+      history.replaceState(null, '', merken(adresse).pathname + adresse.search + adresse.hash);
+      Array.prototype.forEach.call(document.querySelectorAll('[data-vg-weg]'), function (a) { a.href = merken(new URL(a.href)).href; });
+    };
+    gruppen.forEach(function (g) {
+      g.addEventListener('click', function (e) { var b = e.target.closest('.vg-chip'); if (b) { wahl[g.getAttribute('data-vg-filter')] = b.getAttribute('data-wert'); anwenden(); } });
+    });
+    // Am Handy lassen sich die Blasen wischen: die gewählte (z. B. „Nicht in der Akte“ aus dem Hinweis) gleich ins Bild holen.
+    gruppen.forEach(function (g) { var an = g.querySelector('.vg-chip.on'); if (an && an.getBoundingClientRect().right > g.getBoundingClientRect().right) g.scrollLeft = an.getBoundingClientRect().left - g.getBoundingClientRect().left - 40; });
+    suche.addEventListener('input', filtern);
+    // Datum: im Kalender gewählt sofort; beim Tippen erst nach einer kurzen Pause, mit Enter oder beim Verlassen des Felds – der Browser meldet schon
+    // die erste Ziffer („1“ vor „15“) und Jahre wie 0002 als Änderung.
+    var datum = document.getElementById('vg-date'), vorher = datum.value, getippt = false, uhr = 0;
+    var springen = function () {
+      clearTimeout(uhr);
+      if (!datum.value || datum.value === vorher || datum.value < '2000-01-01' || datum.value > '2100-12-31') return;
+      var url = merken(new URL(form.action));
+      url.searchParams.set('zeit', form.elements.zeit.value); url.searchParams.set('tag', datum.value);
+      vorher = datum.value;
+      location.href = url.href;
+    };
+    datum.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); springen(); } else if (e.key !== 'Tab') { getippt = true; clearTimeout(uhr); }
+    });
+    datum.addEventListener('pointerdown', function () { getippt = false; });
+    datum.addEventListener('change', function () { clearTimeout(uhr); uhr = setTimeout(springen, getippt ? 1200 : 0); });
+    datum.addEventListener('blur', springen);
+    form.addEventListener('submit', function (e) { e.preventDefault(); springen(); });
+    anwenden();
+  })();
   // Solange ein Vorgang am Pad unterschrieben wird, die Liste alle 5 Sekunden neu laden (ohne das Formular erneut zu senden).
   // Liegt ein Vorgang am Pad: Mit Live-Vorschau (Startseite) Bild und Stand alle 2 s holen und neu laden, sobald der Vorgang
   // das Pad verlässt (Vorschau weg); sonst wie bisher alle 5 s neu laden. Im Hintergrund-Tab wird nicht gefragt.
@@ -460,7 +506,15 @@
       }).catch(function () { setTimeout(holen, 3000); });
     };
     holen();
-  } else if (document.querySelector('.us-status.s-am_pad')) setTimeout(function () { location.replace(location.pathname + location.search); }, 5000);
+  } else if (document.querySelector('.us-status.s-am_pad')) {
+    // Nicht neu laden, solange jemand sucht oder ein Datum tippt: Die Suche steht nicht in der Adresse und wäre weg.
+    var neuLaden = function () {
+      var s = document.getElementById('vg-suche'), a = document.activeElement;
+      if ((s && s.value !== '') || (a && (a.id === 'vg-suche' || a.id === 'vg-date'))) { setTimeout(neuLaden, 5000); return; }
+      location.replace(location.pathname + location.search);
+    };
+    setTimeout(neuLaden, 5000);
+  }
   // Pad-Software hochladen: ZIP roh senden (file_uploads ist für Module aus), Ergebnis in der Seite zeigen.
   var los = document.getElementById('pad-los');
   if (los) los.addEventListener('click', function () {

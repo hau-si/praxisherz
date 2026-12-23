@@ -123,7 +123,7 @@ class Ansicht {
 
     // ---- Posteingang und „Zu vidieren“ ---------------------------------------------------------------------------
     public const BEREICHE = ['offen' => 'Offen', 'spaeter' => 'Später', 'arzt' => 'Beim Arzt', 'erledigt' => 'Erledigt', 'papierkorb' => 'Papierkorb'];
-    /** Stehen als „Ablage“ unter der Liste (wie im Telefon): keine Arbeit, aber einen Klick entfernt. */
+    /** Stehen als „Ablage: …“ unter den Reitern (wie in allen Modulen): keine Arbeit, aber einen Klick entfernt. */
     public const ABLAGE = ['erledigt' => true, 'papierkorb' => true];
 
     /**
@@ -189,9 +189,9 @@ class Ansicht {
         $liste = Dokumente::liste($bereich, $suche, self::$login, 300, $filter, $alt);
         $offeneAufgaben = [];
         foreach (Speicher::pdo()->query('SELECT dokument, COUNT(*) n FROM aufgaben WHERE erledigt = 0 GROUP BY dokument') as $a) $offeneAufgaben[(int)$a['dokument']] = (int)$a['n'];
-        $id = (int)($q['id'] ?? 0);
+        $id = self::ausWahl($q, $liste);
         $d = $id > 0 ? Dokumente::eins($id) : null;
-        $gewaehlt = $d !== null;                                         // am Handy: ohne Wahl nur die Liste, mit Wahl nur das Dokument
+        $gewaehlt = $d !== null && !self::auto($q);                      // am Handy: ohne Wahl nur die Liste, mit Wahl nur das Dokument
         if ($d === null && $liste) $d = Dokumente::eins((int)$liste[0]['id']);
         $param = fn(array $mehr) => array_filter(['bereich' => $bereich !== 'offen' && $modus !== 'vidieren' ? $bereich : '', 'q' => $suche] + $filter + $mehr, fn($x) => $x !== '' && $x !== 0);
         self::$zurueck = self::u($route, $param(['id' => $d ? (int)$d['id'] : 0]));
@@ -206,14 +206,14 @@ class Ansicht {
 
         // Linke Spalte
         $o = '<main class="modul dk dk-weit">' . self::kopfzeile($route, $z) . $meldung . self::uebrig($q) . ($modus === 'vidieren' ? self::vidierReiter(false) : '') . '<div class="dk-raster ' . ($gewaehlt ? 'dk-mit' : 'dk-nur') . '" data-dk-stand="' . dk_h(Dokumente::stand()) . '" data-dk-standurl="' . dk_h(self::u('/stand')) . '">';
-        $o .= '<aside class="vg-spalte"><div class="vg-kopf"><strong>' . ($modus === 'vidieren' ? 'Zur Ansicht' : 'Dokumente') . '</strong>';
+        $o .= '<aside class="vg-spalte"><div class="vg-kopf"><h2>' . ($modus === 'vidieren' ? 'Zur Ansicht' : 'Dokumente') . '</h2><span class="vg-kopf-knoepfe">';
         if ($modus === 'eingang' && self::$r['eingang']) $o .= '<label class="ib haupt" title="Dokument hochladen (PDF oder Bild)" aria-label="Dokument hochladen">' . self::ico('plus')
             . '<input type="file" class="dk-datei" accept="application/pdf,image/png,image/jpeg" multiple data-dk-hochladen="' . dk_h(self::u('/hochladen')) . '"></label>'
             . '<a class="ib" href="' . dk_h(self::u('/foto')) . '" title="Dokument fotografieren (am Handy)" aria-label="Dokument fotografieren">' . self::ico('bild') . '</a>';
         if ($modus === 'eingang' && self::$r['eingang'] && $bereich !== 'papierkorb') $o .= '<button type="button" class="ib" data-dk-mehrere title="Mehrere Dokumente wählen (erledigen oder in den Papierkorb)" aria-label="Mehrere Dokumente wählen" aria-pressed="false">' . self::ico('checkliste') . '</button>';
         $o .= '<a class="ib' . ($alt ? ' an' : '') . '" href="' . dk_h(self::u($route, $param(['sort' => $alt ? 'neu' : 'alt']))) . '" data-dk-sort="' . ($alt ? 'alt' : 'neu') . '" title="'
             . ($alt ? 'Älteste zuerst – klicken für neueste zuerst' : 'Neueste zuerst – klicken für älteste zuerst') . '" aria-label="Sortierung: ' . ($alt ? 'älteste zuerst' : 'neueste zuerst') . '">' . self::ico('sortieren') . '</a>';
-        $o .= '</div>';
+        $o .= self::aktualisieren(self::u($route, $param(['id' => $gewaehlt ? (int)$d['id'] : 0]))) . '</span></div>';
         if ($modus === 'eingang') {
             $o .= '<nav class="vg-reiter" aria-label="Bereich">';
             foreach (array_diff_key(self::BEREICHE, self::ABLAGE) as $b => $text) $o .= '<a class="vg-tab' . ($b === $bereich ? ' on' : '') . '" href="' . dk_h(self::u('/', ['bereich' => $b === 'offen' ? '' : $b])) . '">' . $text . '<span class="n">' . (int)$z[$b] . '</span></a>';
@@ -222,11 +222,6 @@ class Ansicht {
         $o .= '<form method="get" action="' . dk_h(self::u($route)) . '" role="search">' . ($bereich !== 'offen' && $modus === 'eingang' ? '<input type="hidden" name="bereich" value="' . dk_h($bereich) . '">' : '')
             . '<input type="search" name="q" value="' . dk_h($suche) . '" data-dk-q="' . dk_h($suche) . '" placeholder="Dokumente suchen" title="Filtert beim Tippen nach Patient, Absender und Titel; Enter durchsucht auch den Text aller Dokumente (Offen, Beim Arzt, Erledigt)" aria-label="Dokumente durchsuchen">' . ($modus === 'eingang' ? self::filter($filter) : '') . '</form>';
         if ($ueberall) $o .= '<p class="dk-klein dk-ueberall">' . count($liste) . (count($liste) === 1 ? ' Treffer' : ' Treffer') . ' aus Offen, Beim Arzt und Erledigt · <a href="' . dk_h(self::u($route, ['bereich' => $bereich !== 'offen' ? $bereich : ''])) . '">Suche beenden</a></p>';
-        if ($modus === 'eingang' && self::$r['eingang'] && $bereich !== 'papierkorb') $o .= '<form method="post" action="' . dk_h(self::u('/aktion')) . '" class="dk-stapel" data-dk-stapel hidden><input type="hidden" name="csrf" value="' . dk_h(self::$csrf) . '">'
-            . '<input type="hidden" name="aktion" value="stapel"><strong data-dk-stapelzahl>0 gewählt</strong><button type="button" class="dk-link" data-dk-alle>Alle</button><input type="hidden" name="was" value=""><button class="button secondary" data-dk-was="erledigen" data-frage="Gewählte erledigen?">Erledigt</button>'
-            . '<button class="button secondary" data-dk-was="papierkorb" data-loeschen="Gewählte in den Papierkorb?">Papierkorb</button><button type="button" class="dk-link" data-dk-wahlaus>Abbrechen</button></form>';
-        if ($modus === 'eingang' && self::$r['eingang'] && $bereich === 'offen') $o .= self::scanFehler();
-        if ($modus === 'vidieren' || in_array($bereich, ['offen', 'arzt'], true)) $o .= self::fehltHeute($personen, $param([]) ? self::u($route, $param([])) : self::u($route));
         // Filterblasen nur, wo es etwas zu filtern gibt
         $gibt = array_count_values(array_map(fn($x) => (string)$x['quelle'], $liste));
         $blasen = array_filter($liste, fn($x) => (int)$x['dringend'] === 1) ? ['dringend' => 'Dringend'] : [];
@@ -237,6 +232,11 @@ class Ansicht {
             foreach ($blasen as $c => $text) $o .= '<button type="button" class="vg-chip" data-dk-chip="' . $c . '">' . $text . '</button>';
             $o .= '</div>';
         }
+        if ($modus === 'eingang' && self::$r['eingang'] && $bereich !== 'papierkorb') $o .= '<form method="post" action="' . dk_h(self::u('/aktion')) . '" class="dk-stapel" data-dk-stapel hidden><input type="hidden" name="csrf" value="' . dk_h(self::$csrf) . '">'
+            . '<input type="hidden" name="aktion" value="stapel"><strong data-dk-stapelzahl>0 gewählt</strong><button type="button" class="dk-link" data-dk-alle>Alle</button><input type="hidden" name="was" value=""><button class="button secondary" data-dk-was="erledigen" data-frage="Gewählte erledigen?">Erledigt</button>'
+            . '<button class="button secondary" data-dk-was="papierkorb" data-loeschen="Gewählte in den Papierkorb?">Papierkorb</button><button type="button" class="dk-link" data-dk-wahlaus>Abbrechen</button></form>';
+        if ($modus === 'eingang' && self::$r['eingang'] && $bereich === 'offen') $o .= self::scanFehler();
+        if ($modus === 'vidieren' || in_array($bereich, ['offen', 'arzt'], true)) $o .= self::fehltHeute($personen, $param([]) ? self::u($route, $param([])) : self::u($route));
         $o .= '<p class="dk-hochstand" data-dk-hochstand hidden></p><div class="vg-liste">';
         foreach ($liste as $zeile) {
             $zeile['aufgaben_offen'] = $offeneAufgaben[(int)$zeile['id']] ?? 0;
@@ -253,11 +253,25 @@ class Ansicht {
         return $o . '<div class="dk-arbeit">' . self::zurListe() . (self::$antwort ? '' : self::lesekopf($d)) . '<div class="dk-pk"' . ($gewaehlt ? self::tabPatient($d) : '') . '>' . self::patientBereich($d, $k) . '</div>' . (self::$antwort ? AntwortAnsicht::seite($d, $k) : self::dokument($d, $personen, $k, $modus)) . '</div></div></main>';
     }
 
-    /** Unter den Reitern (immer im Bild, auch bei langer Liste und am Handy): Erledigt und Papierkorb. */
+    /** Zeile „Ablage: Erledigt 1 · Papierkorb 0“ unter den Reitern (Bauteil vg-ablage, wie in allen Modulen). */
     private static function ablage(string $bereich, array $z): string {
         $l = [];
-        foreach (array_intersect_key(self::BEREICHE, self::ABLAGE) as $b => $text) $l[] = '<a href="' . dk_h(self::u('/', ['bereich' => $b])) . '"' . ($b === $bereich ? ' aria-current="true"' : '') . '>' . self::ico($b === 'erledigt' ? 'haken' : 'loeschen') . $text . '<span class="n">' . (int)$z[$b] . '</span></a>';
-        return '<nav class="dk-ablage" aria-label="Ablage">' . implode('', $l) . '</nav>';
+        foreach (array_intersect_key(self::BEREICHE, self::ABLAGE) as $b => $text) $l[] = '<a href="' . dk_h(self::u('/', ['bereich' => $b])) . '"' . ($b === $bereich ? ' aria-current="page"' : '') . '>' . $text . "\u{a0}" . '<span class="n">' . (int)$z[$b] . '</span></a>';
+        return '<p class="vg-ablage">Ablage: ' . implode('<span>·</span>', $l) . '</p>';
+    }
+
+    /** Nach „Liste aktualisieren“ (dokumente.js): Das Dokument war nur von selbst gezeigt, niemand hat es geöffnet (sein Patient gilt dann nicht für den Tab). */
+    public static function auto(array $q): bool { return ($q['auto'] ?? '') === '1'; }
+
+    /** Nummer aus der Adresse; eine nur von selbst gezeigte gilt, solange sie noch in der Liste steht (sonst zeigt die Seite wieder die erste). */
+    public static function ausWahl(array $q, array $liste): int {
+        $id = (int)($q['id'] ?? 0);
+        return self::auto($q) && !in_array($id, array_map('intval', array_column($liste, 'id')), true) ? 0 : $id;
+    }
+
+    /** Runder Drehpfeil ganz rechts im Listenkopf. $ziel enthält das Dokument nur nach einer Wahl (sonst zeigt das Handy die Liste); am PC behält dokumente.js auch das von selbst gezeigte. */
+    public static function aktualisieren(string $ziel): string {
+        return '<a class="ib" href="' . dk_h($ziel) . '" data-dk-aktualisieren title="Liste aktualisieren" aria-label="Liste aktualisieren">' . self::ico('aktualisieren') . '</a>';
     }
 
     /** Nach „Mehrere erledigen“: was wegen einer offenen Aufgabe liegen blieb (die Adresse nennt nur Nummern, nie Titel). */
