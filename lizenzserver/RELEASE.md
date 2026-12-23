@@ -1,5 +1,9 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.22
+
+- Download-Seite: Kasten „Es klemmt?“ mit „Mit Claude fragen“ (öffnet claude.ai im Konto des Anwenders). Muss auf dem Webspace aktualisiert werden.
+
 ## 0.1.0-beta.21
 
 - Bremsen zählen je IPv6-Netz (/64) und verpackte IPv4-Adressen als IPv4. Muss auf dem Webspace aktualisiert werden.

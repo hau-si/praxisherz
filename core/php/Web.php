@@ -434,10 +434,11 @@ final class Web {
         if (!$this->darfPatienten()) throw new Problem('Für das Verzeichnis fehlt das Recht (Praxis → Benutzer und Gruppen).', 403);
         $p = PatientenSeite::PFAD;
         $wer = (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
-        if (!$get && ($r->path === $p . '/einlesen' || $r->path === $p . '/einlesen/lesen')) {
+        $liste = [$p . '/einlesen' => false, $p . '/privat' => true][$r->path] ?? null;       // ganze Patientenliste | nur die Privatpatienten
+        if (!$get && ($liste !== null || $r->path === $p . '/einlesen/lesen' || $r->path === $p . '/privat/lesen')) {
             try {
-                if ($r->path === $p . '/einlesen/lesen') return Response::json(['ok' => true] + Verzeichnis::importLesen(0.7));
-                return Response::json(['ok' => true] + Verzeichnis::importTeil($r->body, (int)$r->get('von', 12), (int)$r->get('gesamt', 12)));
+                if ($liste === null) return Response::json(['ok' => true] + Verzeichnis::importLesen(0.7));
+                return Response::json(['ok' => true] + Verzeichnis::importTeil($r->body, (int)$r->get('von', 12), (int)$r->get('gesamt', 12), null, $liste));
             } catch (\InvalidArgumentException $e) {
                 return Response::json(['ok' => false, 'fehler' => $e->getMessage()], 422);
             }
@@ -498,6 +499,12 @@ final class Web {
                         $this->audit->write((string)$this->session['login'], 'verzeichnis-eingelesen', (string)$erg['zeilen']);
                         $this->flash('Eingelesen: ' . $erg['neu'] . ' neu, ' . $erg['geaendert'] . ' geändert.');
                         return Response::redirect($p);
+                    case 'privat-anwenden':
+                        $erg = Verzeichnis::privatListe(true, $wer);
+                        $n = $erg['neu'] + $erg['gesetzlich'];
+                        $this->audit->write((string)$this->session['login'], 'verzeichnis-privatliste', (string)$n);
+                        $this->flash($n === 0 ? 'Es gab nichts zu ändern.' : ($n === 1 ? '1 Patient ist jetzt als „Privat“ markiert.' : $n . ' Patienten sind jetzt als „Privat“ markiert.'));
+                        return Response::redirect($p . '?filter=privat');
                     case 'import-abbrechen':
                         Verzeichnis::importAbbrechen();
                         return Response::redirect($p . '?ansicht=einlesen');
@@ -525,14 +532,14 @@ final class Web {
                 $bidF = (int)$r->field('bid', 12);
                 $r = new Request('GET', $p, array_filter(['art' => $art === 'fest' ? 'fest' : '', 'id' => $rid > 0 ? (string)$rid : '', 'neu' => $rid > 0 ? '' : ($aktion === 'speichern' ? '1' : ''),
                     'b' => $aktion === 'bereich-speichern' && $bidF > 0 ? (string)$bidF : '', 'bneu' => $aktion === 'bereich-speichern' && $bidF === 0 ? '1' : '',
-                    'ansicht' => in_array($aktion, ['einstellungen', 'pruefung', 'regeln', 'alle-loeschen', 'import-anwenden'], true) ? ($aktion === 'import-anwenden' ? 'pruefen' : 'einstellungen') : '']));
+                    'ansicht' => in_array($aktion, ['einstellungen', 'pruefung', 'regeln', 'alle-loeschen', 'import-anwenden', 'privat-anwenden'], true) ? (in_array($aktion, ['import-anwenden', 'privat-anwenden'], true) ? 'pruefen' : 'einstellungen') : '']));
             }
         }
         $ansicht = $r->get('ansicht', 20);
         $seite = new PatientenSeite((string)$this->session['csrf'], ((int)$this->session['user_admin'] === 1), isset($this->patientenNutzer()['fragebogen']));
         $st = Verzeichnis::stand();
         if ($ansicht === 'pruefen' && Verzeichnis::importOffen()) {
-            try { $body = $seite->pruefen(Verzeichnis::abgleich()); } catch (\InvalidArgumentException $e) { $fehler ??= $e->getMessage(); $body = $seite->einlesen($st); }
+            try { $body = Verzeichnis::importPrivat() ? $seite->pruefenPrivat(Verzeichnis::privatListe()) : $seite->pruefen(Verzeichnis::abgleich()); } catch (\InvalidArgumentException $e) { $fehler ??= $e->getMessage(); $body = $seite->einlesen($st); }
         } elseif ($ansicht === 'einlesen' || $ansicht === 'pruefen') $body = $seite->einlesen($st);
         elseif ($ansicht === 'einstellungen') $body = $seite->einstellungen($st, array_values($this->patientenNutzer()));
         elseif ($ansicht === 'uebersicht') {
@@ -3257,10 +3264,13 @@ final class Web {
             if (in_array($this->virenStand()['zustand'], ['laeuft_einrichtung', 'wird_entfernt'], true)) $refresh = '5; url=/verwaltung/sicherheit?bereich=viren';
         } elseif ($bereich === 'diagnose') {
             // Diagnose-Paket (Wunsch des Nutzers, 28.11.2026): Der Admin sieht vorab genau, was in der Datei steht.
+            $claude = '<h2 id="claude">Hilfe mit Claude</h2><p>Öffnet Claude (claude.ai) in Ihrem eigenen Konto mit einer vorbereiteten Frage. Claude liest dann Anleitung und Quelltext von Praxisherz nach und führt Sie durch die Schritte. '
+                . 'Dafür muss im Claude-Konto die Websuche eingeschaltet sein. <strong>Bitte keine Patientendaten, Namen oder Passwörter eingeben.</strong> Antworten können falsch sein.</p>'
+                . '<p class="actions"><a class="button secondary mit-icon" href="' . V::h(Diagnose::hilfeLink()) . '" target="_blank" rel="noopener noreferrer">' . V::icon('oeffnen') . 'Mit Claude fragen</a></p>';
             [$titel, $inhalt] = ['Diagnose-Paket', '<p>Bei einer Störung können Sie diese Datei an die Person weitergeben, die Ihnen hilft. Sie enthält Versionen, Auslastung, offene Einrichtungspunkte und das Update-Protokoll – '
-                . '<strong>keine Patientendaten, keine Benutzernamen, keine Zugangsdaten und keine Netzadressen</strong>. Unten steht der vollständige Inhalt.</p>'
+                . '<strong>keine Patientendaten, keine Benutzernamen, keine Zugangsdaten und keine Netzadressen</strong>. Den vollständigen Inhalt können Sie unten ansehen.</p>'
                 . '<p class="actions"><a class="button primary mit-icon" href="/verwaltung/sicherheit/diagnose.txt" download>' . V::icon('st:herunter') . 'Diagnose-Paket herunterladen</a></p>'
-                . '<pre class="diagnose" tabindex="0">' . V::h($this->diagnoseText()) . '</pre>'];
+                . '<details class="how"><summary>Inhalt ansehen</summary><pre class="diagnose" tabindex="0">' . V::h($this->diagnoseText()) . '</pre></details>' . $claude];
         } else {
             [$titel, $inhalt] = ['Protokoll', self::stripCards(self::inner($this->protocol()))];
         }

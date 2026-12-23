@@ -137,7 +137,7 @@ final class Daten {
         if (!self::moeglich()) throw new \InvalidArgumentException('Dafür braucht der Briefkasten auf dem Webspace die neue Fassung (Fragebogen → Einstellungen → Briefkasten).');
         if (Einladungen::einstellungen()['pruefung_sperre'] && Pruefung::veraendert()) throw new \InvalidArgumentException('Gesperrt: Der Briefkasten auf dem Webspace wurde verändert (Fragebogen → Einstellungen → Briefkasten).');
         if (self::bogenDort((string)$t['id'])) throw new \InvalidArgumentException('Am Tablet „' . $t['name'] . '“ steht noch ein Fragebogen. Bitte erst ausfüllen lassen oder im Fragebogen vom Tablet nehmen.');
-        $a = \PraxisherzDaten::auftrag($patient, self::abrechnung());
+        $a = \PraxisherzDaten::auftrag($patient, self::abrechnung(), Speicher::wert('bk_versicherung') === '1');
         if (!$a) throw new \InvalidArgumentException('Der Patient steht nicht eindeutig im Verzeichnis (Praxis → Verzeichnis).');
         $p = $a['patient'];
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $p['geburtsdatum'])) throw new \InvalidArgumentException('Im Verzeichnis fehlt das Geburtsdatum; der Patient muss es am Tablet eingeben.');
@@ -170,7 +170,8 @@ final class Daten {
         }
         Speicher::setzen('daten_abgleich', (string)time());
         $s = Einladungen::abgleichen($k, $praxis);
-        return $s['ok'] ? 'Liegt am Tablet „' . $t['name'] . '“ bereit.' : 'Der Briefkasten ist gerade nicht erreichbar. Die Seite erscheint am Tablet, sobald die Verbindung wieder steht.';
+        $ohne = \PraxisherzDaten::hinweisOhne($a, ['versicherung' => 'dafür den Briefkasten auf dem Webspace aktualisieren', 'abrechnung' => Speicher::wert('bk_abrechnung') === '1' ? 'Einwilligungstext fehlt' : 'dafür den Briefkasten auf dem Webspace aktualisieren']);
+        return ($s['ok'] ? 'Liegt am Tablet „' . $t['name'] . '“ bereit.' : 'Der Briefkasten ist gerade nicht erreichbar. Die Seite erscheint am Tablet, sobald die Verbindung wieder steht.') . $ohne;
     }
 
     private const FERTIG = 'Der Patient war schon fertig, seine Antwort ist übernommen.';
@@ -183,6 +184,7 @@ final class Daten {
     public static function fuerTablet(array $a): array {
         $f = \PraxisherzDaten::pruefen([], ['handy' => 'x', 'email' => 'x'])['fehler'];
         return ['titel' => $a['titel'], 'gruss' => $a['gruss'], 'handy' => $a['handy_anzeige'], 'email' => $a['email'], 'fragen' => (object)$a['fragen'], 'email_stand' => $a['email_stand'],
+            'versicherung' => is_array($a['versicherung'] ?? null) ? ['frage' => \PraxisherzDaten::VERSICHERUNG_FRAGE, 'wahl' => $a['versicherung']] : null,
             'rechnung' => $a['rechnung'], 'unterschrift' => $a['unterschrift'], 'knopf' => $a['knopf'], 'hinweis' => $a['hinweis'],
             'abrechnung' => is_array($a['abrechnung'] ?? null) ? ['name' => \PraxisherzDaten::ABRECHNUNG] + $a['abrechnung'] : null,
             'texte' => ['handy' => $f['handy'], 'email' => $f['email']] + ($a['rechnung'] !== null ? ['rechnung_adresse' => \PraxisherzDaten::RECHNUNG_ADRESSE, 'rechnung_nein' => \PraxisherzDaten::RECHNUNG_NEIN] : [])];

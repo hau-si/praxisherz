@@ -263,11 +263,11 @@ final class PatientenSeite {
         return $o . '<div class="vz-reihe">' . $this->loeschen($e, 'patient') . '</div>';
     }
 
-    /** Marke „Privat“: ein Klick setzt sie, ein weiterer entfernt sie. */
+    /** Marke „Privat“: nur Anzeige; geändert wird sie bewusst unten im Formular (Versicherung, dann „Speichern“). Setzen geht hier mit Rückfrage. */
     private function privat(array $e): string {
-        $an = (string)$e['versicherung'] === 'privat';
-        return $this->form('versicherung', '<input type="hidden" name="rid" value="' . (int)$e['rid'] . '"><input type="hidden" name="wert" value="' . ($an ? '' : 'privat') . '">'
-            . '<button class="pk-privat' . ($an ? ' an' : '') . '" title="' . ($an ? 'Privat versichert – Klick entfernt die Marke' : 'Als privat versichert markieren') . '">' . ($an ? 'Privat' : '+ Privat') . '</button>', '', 'inline');
+        if ((string)$e['versicherung'] === 'privat') return '<span class="pk-privat an" title="Privat versichert – ändern unten bei „Versicherung“">Privat</span>';
+        return $this->form('versicherung', '<input type="hidden" name="rid" value="' . (int)$e['rid'] . '"><input type="hidden" name="wert" value="privat">'
+            . '<button class="pk-privat" title="Als privat versichert markieren" data-frage="Als „Privat“ markieren?">+ Privat</button>', '', 'inline');
     }
 
     /** Karte „Einwilligungen“: E-Mail (mit Fragebogen anfordern), SMS, Erinnerungen, bei Privatversicherten Abrechnung über die PVS und wann die Daten zuletzt geprüft wurden. */
@@ -343,15 +343,47 @@ final class PatientenSeite {
         return '<section class="card"><h3>Liste aus T2med einlesen</h3>'
             . '<ol><li>In T2med die Patientensuche so einstellen, dass sie alle Patienten zeigt, und das Ergebnis als Liste (CSV) ausgeben.</li>'
             . '<li>Die Datei hier auswählen oder auf die Fläche ziehen. Praxisherz zeigt zuerst, was sich ändern würde – eingelesen wird erst nach Ihrer Bestätigung.</li></ol>'
-            . '<div class="vz-ablage" data-vz-ablage data-ziel="' . self::PFAD . '/einlesen" data-weiter="' . self::PFAD . '?ansicht=pruefen" data-csrf="' . V::h($this->csrf) . '" '
-            . 'data-max="' . Verzeichnis::IMPORT_MAX . '" data-teil="' . Verzeichnis::TEIL_MAX . '"><p><strong>Datei hierher ziehen</strong> oder</p>'
-            . '<p><button type="button" class="primary" data-vz-wahl>Datei auswählen</button><input type="file" data-vz-datei accept=".csv,.txt,text/csv,text/plain" hidden></p>'
-            . '<p class="muted">Auch große Listen (80 000 Patienten und mehr, bis ' . intdiv(Verzeichnis::IMPORT_MAX, 1_000_000) . ' MB).</p></div>'
-            . '<div data-vz-lauf hidden><progress class="progress" data-vz-balken max="100" value="0"></progress><p data-vz-status role="status" aria-live="polite"></p></div>'
-            . '<p class="error" data-vz-fehler role="alert" hidden></p>'
+            . $this->ablage('einlesen', 'Auch große Listen (80 000 Patienten und mehr, bis ' . intdiv(Verzeichnis::IMPORT_MAX, 1_000_000) . ' MB).')
             . '<p class="muted">Gebraucht werden die Spalten Patientennummer, Vorname, Nachname, Geburtsdatum, Geschlecht, „E-Mail“ und „Telefon (…)“ – in der Patientensuche von T2med vor dem Ausgeben einblenden. Alles andere in der Datei wird nicht gespeichert; '
             . 'die Datei selbst wird nach dem Einlesen gelöscht. Die Nummern bleiben, wie sie in T2med stehen.'
-            . ($st['zeit'] > 1 ? ' Zuletzt eingelesen am ' . date('d.m.Y, H:i', $st['zeit']) . ' Uhr.' : '') . '</p></section>';
+            . ($st['zeit'] > 1 ? ' Zuletzt eingelesen am ' . date('d.m.Y, H:i', $st['zeit']) . ' Uhr.' : '') . '</p></section>'
+            . '<section class="card" id="privat"><h3>Privatpatienten markieren</h3>'
+            . '<ol><li>In T2med eine Patientensuche anlegen, die nur die Privatpatienten zeigt, und das Ergebnis als Liste (CSV) ausgeben. Die Spalte „Patientennummer“ genügt, besser auch „Geburtsdatum“.</li>'
+            . '<li>Die Datei hier auswählen oder auf die Fläche ziehen. Zuerst kommt eine Übersicht, markiert wird erst nach Ihrer Bestätigung.</li></ol>'
+            . $this->ablage('privat', 'Alle Patienten in dieser Liste bekommen die Marke „Privat“. Sonst ändert sich nichts.') . '</section>';
+    }
+
+    /** Fläche zum Hochladen in Teilen (core.js, [data-vz-ablage]); $ziel = Route unter PFAD. */
+    private function ablage(string $ziel, string $hinweis): string {
+        return '<div class="vz-ablage" data-vz-ablage data-ziel="' . self::PFAD . '/' . $ziel . '" data-weiter="' . self::PFAD . '?ansicht=pruefen" data-csrf="' . V::h($this->csrf) . '" '
+            . 'data-max="' . Verzeichnis::IMPORT_MAX . '" data-teil="' . Verzeichnis::TEIL_MAX . '"><p><strong>Datei hierher ziehen</strong> oder</p>'
+            . '<p><button type="button" class="primary" data-vz-wahl>Datei auswählen</button><input type="file" data-vz-datei accept=".csv,.txt,text/csv,text/plain" hidden></p>'
+            . '<p class="muted">' . V::h($hinweis) . '</p></div>'
+            . '<div data-vz-lauf hidden><progress class="progress" data-vz-balken max="100" value="0"></progress><p data-vz-status role="status" aria-live="polite"></p></div>'
+            . '<p class="error" data-vz-fehler role="alert" hidden></p>';
+    }
+
+    /** Vorschau der Liste der Privatpatienten (Verzeichnis::privatListe). */
+    public function pruefenPrivat(array $v): string {
+        $zeile = static fn(string $marke, int $n, string $text, string $rechts) => $n === 0 ? '' : '<tr><td><span class="tag ' . $marke . '">' . self::zahl($n) . '</span></td><td>' . $text . '</td><td>' . $rechts . '</td></tr>';
+        $o = '<section class="card"><h3>Privatpatienten markieren <span class="tag warn">Prüfen</span></h3><p class="muted">' . self::zahl($v['zeilen']) . ' Patienten in der Datei. Noch ist nichts geändert.</p><table class="vz-tab"><tbody>'
+            . $zeile('ok', $v['neu'], 'noch ohne Angabe', 'bekommen „Privat“') . $zeile('warn', $v['gesetzlich'], 'hier bisher „Gesetzlich“', 'werden auf „Privat“ geändert') . $zeile('', $v['schon'], 'schon „Privat“', 'bleiben so')
+            . $zeile('err', $v['andere'], 'hier mit anderem Geburtsdatum', 'werden ausgelassen, bitte von Hand prüfen') . $zeile('err', $v['fehlen'], 'nicht im Verzeichnis', 'werden ausgelassen (zuerst die ganze Liste oben einlesen)')
+            . $zeile('opt', $v['sonst'], 'hier „Privat“, aber nicht in der Datei', 'bleiben „Privat“') . '</tbody></table>';
+        $neben = [];
+        if ($v['verstorben'] > 0) $neben[] = self::zahl($v['verstorben']) . ' Verstorbene werden ausgelassen';
+        if ($v['ohne_nummer'] > 0) $neben[] = self::zahl($v['ohne_nummer']) . ' Zeilen ohne Patientennummer werden ausgelassen';
+        if ($neben) $o .= '<p class="muted">' . V::h(implode('. ', $neben)) . '.</p>';
+        foreach (['gesetzlich' => 'Bisher „Gesetzlich“', 'andere' => 'Anderes Geburtsdatum', 'fehlen' => 'Nicht im Verzeichnis'] as $art => $titel) {
+            if (!$v['liste'][$art]) continue;
+            $o .= '<details class="how"><summary>' . $titel . ' ansehen</summary><ul class="vz-verlauf">';
+            foreach ($v['liste'][$art] as $p) $o .= '<li>Nr. ' . V::h((string)$p['nummer']) . (trim($p['nachname'] . $p['vorname']) !== '' ? ' · ' . V::h(Verzeichnis::name($p)) : '') . '</li>';
+            $o .= '</ul>' . ($v[$art] > count($v['liste'][$art]) ? '<p class="muted">Die ersten ' . count($v['liste'][$art]) . '.</p>' : '') . '</details>';
+        }
+        $n = $v['neu'] + $v['gesetzlich'];
+        return $o . '<form method="post" action="' . self::PFAD . '">' . V::csrf($this->csrf) . '<div class="vz-reihe">'
+            . ($n > 0 ? '<button class="primary" type="submit" name="aktion" value="privat-anwenden" data-wartet>' . ($n === 1 ? '1 Patienten' : self::zahl($n) . ' Patienten') . ' als „Privat“ markieren</button>' : '<p>Es gibt nichts zu ändern.</p>')
+            . '<button class="secondary" type="submit" name="aktion" value="import-abbrechen" formnovalidate>' . ($n > 0 ? 'Abbrechen' : 'Schließen') . '</button></div></form></section>';
     }
 
     /** Vergleich der hochgeladenen Liste mit dem Verzeichnis und die Entscheidung für alle abweichenden Einträge. */

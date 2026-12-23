@@ -1,6 +1,7 @@
 """Seite „Stimmen Ihre Daten?“ am Pad (Vorgang der Art „daten“, src/Daten.php): Handynummer und E-Mail, bei Privatpatienten der Weg der Rechnungen und die
 offenen Fragen – alles auf einer Seite. Danach, solange offen, die Abrechnung über die Verrechnungsstelle: ihr Einwilligungstext Seite für Seite, dann die
-Frage. Nur ein „Ja“ braucht eine Unterschrift; sonst endet alles mit einem Tipp auf „Alles stimmt“ bzw. „Fertig“.
+Frage. Ist die Versicherung unbekannt, steht auf der ersten Seite „Wie sind Sie versichert?“; nur nach „Privat“ folgen der Weg der Rechnungen (eigene Seite)
+und die Verrechnungsstelle. Nur ein „Ja“ braucht eine Unterschrift; sonst endet alles mit einem Tipp auf „Alles stimmt“ bzw. „Fertig“.
 Tastflächen heißen wie in padformular (e:, o:); „Überspringen“ lässt die Verrechnungsstelle offen; der Hauptknopf ist
 'Weiter' (zur Unterschrift) oder 'Fertig' (nie vom PC aus auslösbar)."""
 from __future__ import annotations
@@ -20,6 +21,7 @@ JA_NEIN = 132
 # Bausteine der Verrechnungsstelle (src/Daten.php): Einwilligungstext und Frage
 PVS_SCHRIFT, PVS_ZEILE = 26, 37
 PVS_TEXT, PVS_FRAGE = 'pvs', 'einw_abrechnung'
+PRIVAT = 1                           # Stelle von „Privat“ in PraxisherzDaten::VERSICHERUNG (Test in tests/daten.php)
 NAMEN = {'einw_email': 'E-Mail', 'einw_sms': 'SMS', 'einw_erinnerung': 'Erinnerungen', PVS_FRAGE: 'Abrechnung über die PVS'}
 # Gleiche Regeln und gleicher Wortlaut wie Verzeichnis::handy|email und PraxisherzDaten::pruefen der Basis (Test in tests/signatur.php).
 KEIN_HANDY = 'Das ist keine Handynummer (z. B. 0170 1234567).'
@@ -60,8 +62,19 @@ def zugestimmt(bloecke: list[dict], antworten: dict) -> str:
 
 
 def nachweis(bloecke: list[dict], antworten: dict) -> list[dict]:
-    """Bausteine für den Text des PDFs: die Verrechnungsstelle nur, wenn der Patient dazu geantwortet hat – dann mit dem ganzen Text."""
-    return [b for b in bloecke if b['id'] not in (PVS_TEXT, PVS_FRAGE) or antworten.get(PVS_FRAGE) is not None]
+    """Bausteine für den Text des PDFs: die Verrechnungsstelle nur, wenn der Patient dazu geantwortet hat – dann mit dem ganzen Text; Rechnungen nur, wenn sie gefragt waren."""
+    return [b for b in bloecke if (b['id'] not in (PVS_TEXT, PVS_FRAGE) or antworten.get(PVS_FRAGE) is not None) and (b['id'] != 'rechnung' or privat(bloecke, antworten))]
+
+
+def privat(bloecke: list[dict], antworten: dict) -> bool:
+    """Gelten Rechnungsweg und Verrechnungsstelle? Ja, wenn der Patient bekannt privat ist oder es gerade geantwortet hat."""
+    b = _block(bloecke, 'versicherung')
+    return b is None or antworten.get('versicherung') == PRIVAT
+
+
+def rechnung_seite(bloecke: list[dict], antworten: dict) -> bool:
+    """Eigene Seite für den Weg der Rechnungen: nur, wenn auf der ersten Seite nach der Versicherung gefragt wurde."""
+    return _block(bloecke, 'versicherung') is not None and _block(bloecke, 'rechnung') is not None and privat(bloecke, antworten)
 
 
 def pvs_seiten(bloecke: list[dict]) -> list[list[str]]:
@@ -105,10 +118,34 @@ def zeichne_pvs(bloecke: list[dict], antworten: dict, nr: int) -> dict:
     return {'bild': bild, 'knoepfe': tasten | reihe}
 
 
+def zeichne_rechnung(bloecke: list[dict], antworten: dict, hinweis: str = '', letzte: bool = True) -> dict:
+    """Seite „Rechnungen“ nach der Antwort „Privat“; $letzte: danach kommt keine Seite mehr."""
+    b = _block(bloecke, 'rechnung')
+    bild = Image.new('RGB', (ps.BREITE, ps.HOEHE), 'white')
+    d = ImageDraw.Draw(bild)
+    ps.kopfzeile(d, 'Rechnungen', '')
+    d.text((ps.RAND, ps.KOPF), 'Wie möchten Sie Ihre Rechnungen bekommen?', font=ps.schrift(30, True), fill=ps.DUNKEL)
+    tasten = {}
+    n = len(b['optionen'])
+    breite = (RECHTS - ps.RAND - 20 * (n - 1)) // n
+    for i, o in enumerate(b['optionen']):
+        r = (ps.RAND + i * (breite + 20), ps.KOPF + 76, breite, 100)
+        _taste(d, r, o, antworten.get('rechnung') == i)
+        tasten[f'o:rechnung:{i}'] = r
+    hinweis = hinweis or rechnung_hinweis(bloecke, antworten)[0]
+    if hinweis:
+        d.text((ps.BREITE / 2, UNTEN + 18), hinweis, font=ps.schrift(24, True), fill=pf.ROT, anchor='mm')
+    name, text = ('Weiter', 'Weiter') if not letzte else (('Weiter', 'Zur Unterschrift') if ja(bloecke, antworten) else ('Fertig', 'Fertig'))
+    reihe = ps._knopfreihe(['Abbrechen', 'Zurück', name], name)
+    for x, r in reihe.items():
+        ps.knopf(d, r, text if x == name else x, x == name)
+    return {'bild': bild, 'knoepfe': tasten | reihe}
+
+
 def rechnung_hinweis(bloecke: list[dict], antworten: dict) -> tuple[str, bool]:
     """(Hinweis unter „Rechnungen“, sperrt): Neu gewählt „Per E-Mail“ geht nur mit Adresse; sonst nur ein Hinweis (wie PraxisherzDaten::rechnungHinweis)."""
     b = _block(bloecke, 'rechnung')
-    if b is None or antworten.get('rechnung') != 0:
+    if b is None or antworten.get('rechnung') != 0 or not privat(bloecke, antworten):
         return '', False
     if not (antworten.get('kontakt') or {}).get('email'):
         return b['hinweise']['adresse'], b.get('vorwahl') != 0
@@ -119,7 +156,7 @@ def rechnung_hinweis(bloecke: list[dict], antworten: dict) -> tuple[str, bool]:
 
 def hauptknopf(bloecke: list[dict], antworten: dict) -> tuple[str, str]:
     """(Name der Tastfläche, Beschriftung)."""
-    if pvs_seiten(bloecke):
+    if rechnung_seite(bloecke, antworten) or (privat(bloecke, antworten) and pvs_seiten(bloecke)):
         return 'Weiter', 'Weiter'
     if ja(bloecke, antworten):
         return 'Weiter', 'Weiter zur Unterschrift'
@@ -129,6 +166,8 @@ def hauptknopf(bloecke: list[dict], antworten: dict) -> tuple[str, str]:
 
 def antippen(bloecke: list[dict], antworten: dict, taste: str) -> None:
     pf.antippen(bloecke, antworten, taste)
+    if not privat(bloecke, antworten):            # doch nicht privat: was nur dort gefragt wird, zählt nicht
+        antworten['rechnung'] = antworten[PVS_FRAGE] = None
     b = _block(bloecke, 'rechnung')
     if b is not None and antworten.get('rechnung') is None and b.get('vorwahl') is not None:
         antworten['rechnung'] = b['vorwahl']      # abgewählt: wieder der gespeicherte Weg
@@ -160,7 +199,8 @@ def zeichne(bloecke: list[dict], antworten: dict, hinweis: str = '') -> dict:
     ps.kopfzeile(d, str(kontakt.get('titel', '')), _kuerzen(str(kontakt.get('gruss', '')), ps.schrift(26), 620))
     fragen = [(b, ps.umbrechen(b['frage'], ps.schrift(27), RECHTS - ps.RAND - 2 * JA_NEIN - 60)) for b in bloecke if b['id'].startswith('einw_') and b['id'] != PVS_FRAGE]
     satz = ps.umbrechen((_block(bloecke, 'hinweis') or {}).get('text', ''), ps.schrift(22), RECHTS - ps.RAND) if _block(bloecke, 'hinweis') else []
-    rechnung = _block(bloecke, 'rechnung')
+    versicherung = _block(bloecke, 'versicherung')
+    rechnung = versicherung or _block(bloecke, 'rechnung')      # dieselbe Reihe: Der Rechnungsweg hat sonst eine eigene Seite
     hoehen = [FELD_H] * 2 + ([WAHL_H] if rechnung else []) + [max(64, len(z) * FRAGE_ZEILE) for _, z in fragen]
     luft = max(6, min(34, (UNTEN - ps.KOPF + 8 - sum(hoehen) - len(satz) * HINWEIS_ZEILE) // (len(hoehen) + 1)))
     tasten: dict[str, tuple[int, int, int, int]] = {}
@@ -185,8 +225,8 @@ def zeichne(bloecke: list[dict], antworten: dict, hinweis: str = '') -> dict:
             b = int(ps.schrift(26, True).getlength(o)) + 48
             x -= b
             r = (x, y + 4, b, 64)
-            _taste(d, r, o, antworten.get('rechnung') == n)
-            tasten[f'o:rechnung:{n}'] = r
+            _taste(d, r, o, antworten.get(rechnung['id']) == n)
+            tasten[f"o:{rechnung['id']}:{n}"] = r
             x -= 14
         y = weiter(WAHL_H)
     for i, (b, zeilen) in enumerate(fragen):
@@ -200,7 +240,7 @@ def zeichne(bloecke: list[dict], antworten: dict, hinweis: str = '') -> dict:
         y = weiter(h) if i < len(fragen) - 1 else y + h + luft
     for j, z in enumerate(satz):
         d.text((ps.RAND, y + j * HINWEIS_ZEILE), z, font=ps.schrift(22), fill=ps.GRAU)
-    hinweis = hinweis or rechnung_hinweis(bloecke, antworten)[0]
+    hinweis = hinweis or ('' if versicherung else rechnung_hinweis(bloecke, antworten)[0])
     if hinweis:
         d.text((ps.BREITE / 2, UNTEN + 18), hinweis, font=ps.schrift(24, True), fill=pf.ROT, anchor='mm')
     name, text = hauptknopf(bloecke, antworten)

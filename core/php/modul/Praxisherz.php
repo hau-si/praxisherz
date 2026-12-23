@@ -2733,6 +2733,9 @@ final class PraxisherzDaten {
     public const ABRECHNUNG_MAX = 12000;
     public const HINWEIS = 'Freiwillig, jederzeit für die Zukunft widerrufbar. E-Mail und SMS laufen über andere Anbieter.';
     public const RECHNUNG = ['mail' => 'Per E-Mail', 'post' => 'Per Post', 'postdup' => 'Per Post mit Duplikat'];
+    /** Nur gefragt, solange im Verzeichnis nichts steht; bei „Privat“ folgen gleich der Weg der Rechnungen und die Verrechnungsstelle. */
+    public const VERSICHERUNG_FRAGE = 'Wie sind Sie versichert?';
+    public const VERSICHERUNG = ['gesetzlich' => 'Gesetzlich', 'privat' => 'Privat'];
     public const RECHNUNG_ADRESSE = 'Für Rechnungen per E-Mail brauchen wir Ihre E-Mail-Adresse.';
     public const RECHNUNG_NEIN = 'Ohne Ihr „Ja“ zu E-Mails fragen wir vor jeder Rechnung noch einmal nach.';
 
@@ -2741,9 +2744,11 @@ final class PraxisherzDaten {
      * Liefert patient, name, handy (+49…), handy_anzeige, email, fragen [Schlüssel => Wortlaut, nur offene], email_stand (ja|nein|offen),
      * rechnung (null, außer bei Privatpatienten: ['wert' => mail|post|postdup|'', 'wahl' => RECHNUNG]), unterschrift (Fragen offen), alles_da
      * („Alles stimmt“ mit einem Tipp), knopf, titel, gruss, hinweis, abrechnung (null oder ['titel', 'text', 'frage'] aus $abrechnung: nur bei Privatpatienten
-     * ohne „Ja“ oder „Nein“ dazu). Offen ist eine Frage, solange es weder ein schriftliches Ja noch ein Nein gibt.
+     * ohne „Ja“ oder „Nein“ dazu). $versicherung: das Gerät kann nach der Versicherung fragen; ist sie unbekannt, steht in „versicherung“ die Wahl
+     * (sonst null), und rechnung und abrechnung gelten nur, wenn der Patient „Privat“ antwortet. „ohne“ = offene Punkte, die hier nicht gefragt werden
+     * (Schlüssel versicherung | abrechnung; hinweisOhne). Offen ist eine Frage, solange es weder ein schriftliches Ja noch ein Nein gibt.
      */
-    public static function auftrag(array $patient, ?array $abrechnung = null): ?array {
+    public static function auftrag(array $patient, ?array $abrechnung = null, bool $versicherung = false): ?array {
         $v = PraxisherzPatienten::verzeichnis();
         if (!$v) return null;
         $e = $v::sicher($patient);
@@ -2753,13 +2758,30 @@ final class PraxisherzDaten {
         $name = trim($e['vorname'] . ' ' . $e['nachname']);
         $handy = $v::handyVon($e);
         $wert = isset(self::RECHNUNG[$e['rechnung']]) ? (string)$e['rechnung'] : '';
-        $rechnung = $e['versicherung'] === 'privat' ? ['wert' => $wert, 'wahl' => self::RECHNUNG] : null;
-        $abrechnung = $rechnung !== null && ($einw['abrechnung']['stand'] ?? '?') === '' ? self::abrechnungText($abrechnung) : null;
-        $da = !$fragen && $abrechnung === null && ($rechnung === null || $wert !== '');
+        $unbekannt = (string)$e['versicherung'] === '';
+        $fragt = $unbekannt && $versicherung;
+        $rechnung = $e['versicherung'] === 'privat' || $fragt ? ['wert' => $wert, 'wahl' => self::RECHNUNG] : null;
+        $pvs = $rechnung !== null && ($einw['abrechnung']['stand'] ?? '?') === '';
+        $abrechnung = $pvs ? self::abrechnungText($abrechnung) : null;
+        $ohne = array_merge($unbekannt && !$fragt ? ['versicherung'] : [], $pvs && !$fragt && $abrechnung === null ? ['abrechnung'] : []);
+        $da = !$fragt && !$fragen && $abrechnung === null && ($rechnung === null || $wert !== '');
         return ['patient' => ['nummer' => (string)$e['nummer'], 'vorname' => (string)$e['vorname'], 'nachname' => (string)$e['nachname'], 'geburtsdatum' => (string)$e['geburt']],
             'name' => $name, 'handy' => $handy, 'handy_anzeige' => self::handyAnzeige($handy), 'email' => (string)$e['email'], 'fragen' => $fragen,
             'email_stand' => isset($fragen['email']) ? 'offen' : $einw['email']['stand'], 'rechnung' => $rechnung, 'unterschrift' => $fragen !== [] || $abrechnung !== null, 'abrechnung' => $abrechnung, 'alles_da' => $da,
+            'versicherung' => $fragt ? self::VERSICHERUNG : null, 'ohne' => $ohne,
             'knopf' => $da ? 'Alles stimmt' : 'Fertig', 'titel' => self::TITEL, 'gruss' => 'Guten Tag ' . $name, 'hinweis' => $fragen ? self::HINWEIS : ''];
+    }
+
+    /** Satz für die Meldung am PC: offene Punkte, die dieses Gerät nicht fragt, mit Grund ('' = alles dabei). $gruende = [versicherung|abrechnung => Grund]. */
+    public static function hinweisOhne(array $auftrag, array $gruende): string {
+        $o = [];
+        foreach ($auftrag['ohne'] ?? [] as $w) $o[] = ['versicherung' => 'Versicherung', 'abrechnung' => self::ABRECHNUNG][$w] . (($gruende[$w] ?? '') !== '' ? ' (' . $gruende[$w] . ')' : '');
+        return $o ? ' Nicht dabei: ' . implode(', ', $o) . '.' : '';
+    }
+
+    /** Gelten Rechnungsweg und Verrechnungsstelle? Ja, wenn der Patient bekannt privat ist oder es gerade geantwortet hat. */
+    private static function privat(array $auftrag, array $antwort): bool {
+        return !is_array($auftrag['versicherung'] ?? null) || ($antwort['versicherung'] ?? '') === 'privat';
     }
 
     /** Text der Verrechnungsstelle prüfen: titel, text und frage nicht leer und nicht zu lang (gekürzt wird nie); null = nicht brauchbar. */
@@ -2786,16 +2808,18 @@ final class PraxisherzDaten {
         PraxisherzPatienten::verzeichnis();
         $k = 'Praxisherz\\Core\\Verzeichnis';
         $text = static fn(string $f): string => is_string($roh[$f] ?? null) ? mb_substr(trim($roh[$f]), 0, 120) : '';
-        $a = ['handy' => '', 'email' => '', 'fragen' => [], 'rechnung' => '', 'abrechnung' => '']; $fehler = [];
+        $a = ['handy' => '', 'email' => '', 'fragen' => [], 'rechnung' => '', 'abrechnung' => '', 'versicherung' => '']; $fehler = [];
+        if (is_array($auftrag['versicherung'] ?? null) && isset(self::VERSICHERUNG[$w = $text('versicherung')])) $a['versicherung'] = $w;
+        $privat = self::privat($auftrag, $a);
         if (($t = $text('handy')) !== '' && ($a['handy'] = $k::handy($t)) === '') $fehler['handy'] = 'Das ist keine Handynummer (z. B. 0170 1234567).';
         if (($t = $text('email')) !== '' && ($a['email'] = $k::email($t)) === '') $fehler['email'] = 'Die E-Mail-Adresse stimmt so nicht.';
         foreach (array_keys($auftrag['fragen'] ?? []) as $art) {
             $w = is_array($roh['fragen'] ?? null) ? ($roh['fragen'][$art] ?? '') : '';
             if ($w === 'ja' || $w === 'nein') $a['fragen'][$art] = $w;
         }
-        if (is_array($auftrag['abrechnung'] ?? null) && in_array($w = $text('abrechnung'), ['ja', 'nein'], true)) $a['abrechnung'] = $w;
+        if ($privat && is_array($auftrag['abrechnung'] ?? null) && in_array($w = $text('abrechnung'), ['ja', 'nein'], true)) $a['abrechnung'] = $w;
         $w = $text('rechnung');
-        if (is_array($auftrag['rechnung'] ?? null) && isset(self::RECHNUNG[$w])) {
+        if ($privat && is_array($auftrag['rechnung'] ?? null) && isset(self::RECHNUNG[$w])) {
             if ($w === 'mail' && $a['email'] === '' && (string)($auftrag['email'] ?? '') === '') $fehler['rechnung'] = self::RECHNUNG_ADRESSE;
             else $a['rechnung'] = $w;
         }
@@ -2805,7 +2829,7 @@ final class PraxisherzDaten {
     /** Kurzer Hinweis unter „Rechnungen“ ('' = keiner): E-Mail gewählt, aber keine Adresse oder „Nein“ zu E-Mails. Erzwingt nichts. */
     public static function rechnungHinweis(array $auftrag, array $antwort): string {
         $wahl = (string)($antwort['rechnung'] ?? '') ?: (string)($auftrag['rechnung']['wert'] ?? '');
-        if (!is_array($auftrag['rechnung'] ?? null) || $wahl !== 'mail') return '';
+        if (!is_array($auftrag['rechnung'] ?? null) || $wahl !== 'mail' || !self::privat($auftrag, $antwort)) return '';
         if ((string)($antwort['email'] ?? '') === '' && (string)($auftrag['email'] ?? '') === '') return self::RECHNUNG_ADRESSE;
         return ($antwort['fragen']['email'] ?? $auftrag['email_stand'] ?? '') === 'nein' ? self::RECHNUNG_NEIN : '';
     }
@@ -2826,6 +2850,7 @@ final class PraxisherzDaten {
 
     /**
      * Meldung gleich nach der Antwort (PraxisherzPatienten::melden): „geprüft“ und die beantworteten Fragen. „Ja“ nur mit Unterschrift, „Nein“ immer.
+     * Beantwortet der Patient die offene Frage nach der Versicherung, stehen sie und der dabei gewählte Rechnungsweg auch darin.
      * Geänderte Angaben stehen bewusst nicht darin – die übernimmt die MFA am PC (meldungAenderungen). $zeit = wann der Patient geantwortet hat: Kommt die
      * Meldung verspätet an, überschreibt ihr „Ja“ keinen Widerruf, der inzwischen vermerkt wurde.
      */
@@ -2834,6 +2859,10 @@ final class PraxisherzDaten {
         foreach (['email' => 'einwilligung', 'sms' => 'einwilligung_sms', 'erinnerung' => 'einwilligung_erinnerung'] as $art => $feld) {
             $w = $antwort['fragen'][$art] ?? '';
             if ($w === 'nein' || ($w === 'ja' && $unterschrieben)) $m[$feld] = $w;
+        }
+        if (is_array($auftrag['versicherung'] ?? null) && ($antwort['versicherung'] ?? '') !== '') {
+            $m['versicherung'] = $antwort['versicherung'];
+            if (($antwort['rechnung'] ?? '') !== '') $m['rechnung'] = $antwort['rechnung'];
         }
         $w = is_array($auftrag['abrechnung'] ?? null) ? ($antwort['abrechnung'] ?? '') : '';
         if ($w === 'nein' || ($w === 'ja' && $unterschrieben)) $m['einwilligung_abrechnung'] = $w;

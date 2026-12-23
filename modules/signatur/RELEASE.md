@@ -1,5 +1,10 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.109
+
+- „Daten prüfen“ am Pad fragt bei unbekannter Versicherung danach; nach „Privat“ folgen Rechnungsweg und PVS auf eigenen Seiten. Braucht Basis
+  0.22.0-beta.467. Nicht am echten Pad geprüft.
+
 ## 0.1.0-beta.108
 
 - Aufruf aus T2med mit einer neuen Patientennummer: Der Patient steht gleich im Verzeichnis. Braucht Basis 0.22.0-beta.455.

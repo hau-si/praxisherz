@@ -29,9 +29,21 @@ check(array_keys($a['fragen']) === ['email', 'sms', 'erinnerung'] && $a['untersc
     && $a['handy'] === '+491701234567' && $a['handy_anzeige'] === '0170 1234567' && $a['gruss'] === 'Guten Tag Eva Beispiel', 'Auftrag: ' . json_encode($a));
 check(PraxisherzDaten::auftrag(['nummer' => '78'] + EVA) === null && PraxisherzDaten::auftrag(['nummer' => '', 'geburtsdatum' => '1981-01-01'] + EVA) === null, 'nur bei sicherem Treffer');
 
+// Versicherung unbekannt: Ein Gerät, das sie erfragen kann, bekommt Rechnungsweg und PVS gleich mit; sie zählen nur nach „Privat“
+$ptv = ['titel' => 'T', 'text' => 'Text', 'frage' => 'F'];
+$v = PraxisherzDaten::auftrag(EVA, $ptv, true);
+check($a['versicherung'] === null && $a['ohne'] === ['versicherung'] && str_contains(PraxisherzDaten::hinweisOhne($a, ['versicherung' => 'Grund']), 'Nicht dabei: Versicherung (Grund).'), 'älteres Gerät: am PC gesagt');
+check($v['versicherung'] === PraxisherzDaten::VERSICHERUNG && $v['rechnung']['wert'] === '' && $v['abrechnung'] === $ptv && $v['ohne'] === [] && PraxisherzDaten::hinweisOhne($v, []) === '', 'gefragt: ' . json_encode($v));
+$roh = ['rechnung' => 'post', 'abrechnung' => 'ja'];
+foreach (['', 'gesetzlich', 'quatsch'] as $w) check(($x = PraxisherzDaten::pruefen($v, ['versicherung' => $w] + $roh)['antwort']) && $x['rechnung'] === '' && $x['abrechnung'] === '' && $x['versicherung'] === ($w === 'gesetzlich' ? $w : ''), "nur bei Privat: $w");
+$x = PraxisherzDaten::pruefen($v, ['versicherung' => 'privat'] + $roh)['antwort'];
+$m = PraxisherzDaten::meldung($v, $x, true);
+check($m['versicherung'] === 'privat' && $m['rechnung'] === 'post' && $m['einwilligung_abrechnung'] === 'ja' && !isset(PraxisherzDaten::meldung($v, $x, false)['einwilligung_abrechnung']), 'Meldung: ' . json_encode($m));
+check(!isset(PraxisherzDaten::meldung($v, PraxisherzDaten::pruefen($v, [])['antwort'], false)['versicherung']), 'unbeantwortet bleibt offen');
+
 // Antwort prüfen: Ungültiges wird genannt und nie übernommen, Unbeantwortetes bleibt offen
 $p = PraxisherzDaten::pruefen($a, ['handy' => '030 123456', 'email' => 'falsch', 'fragen' => ['email' => 'ja', 'sms' => 'vielleicht', 'fremd' => 'ja'], 'rechnung' => 'mail']);
-check(array_keys($p['fehler']) === ['handy', 'email'] && $p['antwort'] === ['handy' => '', 'email' => '', 'fragen' => ['email' => 'ja'], 'rechnung' => '', 'abrechnung' => ''], 'Festnetz und falsche Adresse: ' . json_encode($p));
+check(array_keys($p['fehler']) === ['handy', 'email'] && $p['antwort'] === ['handy' => '', 'email' => '', 'fragen' => ['email' => 'ja'], 'rechnung' => '', 'abrechnung' => '', 'versicherung' => ''], 'Festnetz und falsche Adresse: ' . json_encode($p));
 $p = PraxisherzDaten::pruefen($a, ['handy' => '0171 7654321', 'email' => 'Eva@Example.org', 'fragen' => ['email' => 'ja', 'sms' => 'nein']]);
 check($p['fehler'] === [] && PraxisherzDaten::vergleich($a, $p['antwort']) === [['was' => 'Handy', 'bisher' => '0170 1234567', 'neu' => '0171 7654321']], 'nur Geändertes im Vergleich: ' . json_encode($p));
 check(PraxisherzDaten::vergleich($a, PraxisherzDaten::pruefen($a, [])['antwort']) === [], '„Alles stimmt“: nichts zu tun');
@@ -74,6 +86,7 @@ $basis(static fn() => Verzeichnis::versicherungSetzen($rid, 'gesetzlich', 'Test'
 check(PraxisherzDaten::auftrag(EVA, $pt)['abrechnung'] === null, 'nicht privat: kein Punkt');
 $basis(static fn() => Verzeichnis::versicherungSetzen($rid, 'privat', 'Test'));
 $q = PraxisherzDaten::auftrag(EVA, $pt);
+check($q['ohne'] === [] && PraxisherzDaten::auftrag(EVA)['ohne'] === ['abrechnung'] && PraxisherzDaten::auftrag(EVA, $pt, true)['versicherung'] === null, 'bekannt privat: keine Frage danach');
 check($q['abrechnung'] === $pt && $q['unterschrift'] && !$q['alles_da'] && $q['knopf'] === 'Fertig' && PraxisherzDaten::auftrag(EVA)['abrechnung'] === null, 'offen: ' . json_encode($q));
 check(PraxisherzDaten::abrechnungText(['text' => ''] + $pt) === null && PraxisherzDaten::abrechnungText(['text' => str_repeat('x', PraxisherzDaten::ABRECHNUNG_MAX + 1)] + $pt) === null, 'leerer oder zu langer Text: nie gekürzt, dann kein Punkt');
 check(PraxisherzDaten::pruefen($q, [])['fehler'] === [] && !isset(PraxisherzDaten::meldung($q, PraxisherzDaten::pruefen($q, [])['antwort'], false)['einwilligung_abrechnung']), 'unbeantwortet möglich');

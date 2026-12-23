@@ -659,6 +659,7 @@ final class Einladungen {
             Speicher::setzen('quittung', '[]');
             if (Speicher::wert('bk_daten') !== (($antwort['daten'] ?? false) === true ? '1' : '')) Speicher::setzen('bk_daten', ($antwort['daten'] ?? false) === true ? '1' : '');
             if (Speicher::wert('bk_abrechnung') !== (($antwort['abrechnung'] ?? false) === true ? '1' : '')) Speicher::setzen('bk_abrechnung', ($antwort['abrechnung'] ?? false) === true ? '1' : '');
+            if (Speicher::wert('bk_versicherung') !== (($antwort['versicherung'] ?? false) === true ? '1' : '')) Speicher::setzen('bk_versicherung', ($antwort['versicherung'] ?? false) === true ? '1' : '');
             // Feste Links: Eingänge ohne Patient ablegen; fehlt dort noch ein Bogen, gleich noch eine Runde
             $festeOffen = FesteLinks::standMerken($antwort['feste'] ?? null, $feste);
             $fl = FesteLinks::uebernehmen($k, $antwort['feste_antworten'] ?? null);

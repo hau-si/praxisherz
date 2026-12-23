@@ -133,6 +133,7 @@ const ROUTEN = [
         ['GET', '/verwaltung/patienten?ansicht=einstellungen', K_ZEITEN], ['GET', '/verwaltung/patienten?neu=1', K_ZEITEN],
         ['POST', '/verwaltung/patienten', K_ZEITEN, ['post' => ['aktion' => 'einstellungen', 'ortsvorwahl' => '030'], 'ok' => 303]],
         ['POST', '/verwaltung/patienten/einlesen?von=0&gesamt=10', K_ZEITEN, ['ok' => 422]], ['POST', '/verwaltung/patienten/einlesen/lesen', K_ZEITEN, ['ok' => 422]],
+        ['POST', '/verwaltung/patienten/privat?von=0&gesamt=10', K_ZEITEN, ['ok' => 422]], ['POST', '/verwaltung/patienten/privat/lesen', K_ZEITEN, ['ok' => 422]],
         ['GET', '/verwaltung/patienten/gibt-es-nicht', K_ZEITEN, ['ok' => 404]],
     ],
     '/patienten/wahl' => [['GET', '/patienten/wahl?q=muster', K_ZEITEN]],

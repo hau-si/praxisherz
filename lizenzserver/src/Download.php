@@ -9,6 +9,9 @@ namespace Praxisherz\Lizenzserver;
  * privaten Repository (Releases „vm-abbild“ und „start-iso“, nur aus main gebaut); ein Lizenzschlüssel ist zum Herunterladen nicht nötig.
  */
 final class Download {
+    /** Vorbereitete Frage für „Mit Claude fragen“, gleich wie Diagnose::HILFE_FRAGE der Basis (Test). Läuft im Claude-Konto des Anwenders. */
+    public const HILFE_FRAGE = 'Ich brauche Hilfe mit der Praxissoftware Praxisherz. Lies bitte zuerst im Repository https://github.com/hau-si/praxisherz die README, die Dateien unter docs und die README des Moduls, um das es geht, und bei Bedarf den Quelltext. Führe mich dann Schritt für Schritt in einfachem Deutsch mit den genauen Menünamen. Frag mich zuerst, was nicht klappt, und sag dazu, wenn du etwas nicht sicher weißt.';
+
     public const MINDEST = ['2 Prozessorkerne', '4 GB Arbeitsspeicher', '50 GB Festplatte'];
     public const EMPFOHLEN = ['4 Prozessorkerne', '8 GB Arbeitsspeicher', '200 GB Festplatte'];
 
@@ -128,6 +131,9 @@ final class Download {
             . '<main><h1>Download</h1><p class="lead">Praxisherz für Ihren Praxisserver: als fertige virtuelle Maschine oder als Start-ISO (Ubuntu Server 26.04 LTS).</p>'
             . ($empfehlung ? '<p class="empfehlung">Empfohlen von <b>' . $h((string)$empfehlung['name']) . '</b>. Ihr Empfehlungscode: <code>' . $h((string)$empfehlung['code']) . '</code> – '
                 . 'bitte beim Abschluss des Abos angeben (Praxisherz → Einrichtung → Updates → Lizenz).</p>' : '')
-            . '<div class="raster"><section class="karte">' . $links . '</section><section class="karte">' . $rechts . '</section></div></main></body></html>';
+            . '<div class="raster"><section class="karte">' . $links . '</section><section class="karte">' . $rechts . '</section></div>'
+            . '<section class="karte" id="hilfe"><h2>Es klemmt?</h2><p>Fragen Sie Claude: Der Knopf öffnet claude.ai in Ihrem eigenen Konto mit einer vorbereiteten Frage. Claude liest Anleitung und Quelltext von Praxisherz nach und '
+            . 'führt Sie durch die Schritte. Dafür muss dort die Websuche eingeschaltet sein. Bitte keine Patientendaten oder Passwörter eingeben; Antworten können falsch sein.</p>'
+            . '<p><a class="btn leise" href="' . $h('https://claude.ai/new?q=' . rawurlencode(self::HILFE_FRAGE)) . '" target="_blank" rel="noopener noreferrer">Mit Claude fragen</a></p></section></main></body></html>';
     }
 }

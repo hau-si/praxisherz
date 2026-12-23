@@ -127,5 +127,10 @@ for ($i = 0; $i < 7; $i++) holen($port, '/praxisherz-start.iso', 'download.examp
 [$code] = holen($port, '/praxisherz-start.iso', 'download.example.org');
 pruefe($code === 429, "Bremse nach 10 Downloads je Stunde fehlt: $code");
 
+require_once dirname(__DIR__, 2) . '/core/php/Diagnose.php';
+require_once dirname(__DIR__) . '/src/Download.php';
+$klasse = array_values(array_filter(get_declared_classes(), static fn($c) => str_ends_with($c, '\\Download') || $c === 'Download'))[0];
+pruefe(constant($klasse . '::HILFE_FRAGE') === \Praxisherz\Core\Diagnose::HILFE_FRAGE && str_contains($klasse::seite([], ''), 'https://claude.ai/new?q='), 'Mit Claude fragen: gleicher Text wie in der Basis');
+
 echo $fehler === 0 ? "Download-Seite: alle Tests grün\n" : "Download-Seite: $fehler Fehler\n";
 exit($fehler === 0 ? 0 : 1);

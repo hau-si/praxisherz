@@ -1,5 +1,16 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.467
+
+- **Privatpatienten als Liste markieren** (Praxis → Verzeichnis → Liste einlesen): CSV aus einer eigenen Patientensuche in T2med, nach einer Vorschau bekommen alle
+  darin die Marke „Privat“. Sonst ändert sich nichts; ein anderes Geburtsdatum oder ein unbekannter Patient wird ausgelassen und genannt.
+- Die Marke „Privat“ in der Patientenkarte lässt sich nicht mehr mit einem Klick entfernen: Sie ist dort nur Anzeige, geändert wird sie im Verzeichnis unter
+  „Versicherung“. Setzen geht weiter in der Karte, mit Rückfrage.
+- **„Daten prüfen“ fragt alles, was offen ist:** Ist die Versicherung unbekannt, fragt das Gerät danach und bei „Privat“ gleich nach Rechnungsweg und PVS.
+  Was ein Gerät nicht fragen kann, steht nach dem Start am PC. Braucht Signatur 0.1.0-beta.109 bzw. Fragebogen 0.1.0-beta.96 mit Briefkasten 0.1.0-beta.21.
+- „Mit Claude fragen“ unter Einrichtung → Sicherheit → Diagnose: öffnet claude.ai im Konto des Anwenders mit einer festen Frage ohne Angaben des Servers.
+- Nicht mit einer echten Liste aus T2med, nicht am Pad, Tablet oder auf der VM geprüft.
+
 ## 0.22.0-beta.466
 
 - Neue Symbole für Organe (Leber, Gallenblase, Gallenwege, Pankreas, Milz, Darm, Harnblase, Prostata, Uterus), genutzt von Sono 0.1.0-beta.55.

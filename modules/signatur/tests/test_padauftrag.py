@@ -187,6 +187,40 @@ class DatenTest(unittest.TestCase):
                 for m, q in k[i + 1:]:
                     self.assertTrue(r[0] + r[2] <= q[0] or q[0] + q[2] <= r[0] or r[1] + r[3] <= q[1] or q[1] + q[3] <= r[1], f'{n} über {m}')
 
+    def test_versicherung(self):
+        vers = {'id': 'versicherung', 'typ': 'einzel', 'frage': 'Wie sind Sie versichert?', 'optionen': ['Gesetzlich', 'Privat'], 'pflicht': False}
+        text = [{'id': 'pvs', 'typ': 'text', 'woertlich': True, 'text': 'Einwilligung\n\nErfundener Absatz.'},
+                {'id': 'einw_abrechnung', 'typ': 'einzel', 'frage': 'Ich willige ein.', 'optionen': ['Ja', 'Nein'], 'pflicht': False}]
+        b = [self.KONTAKT, vers, self.rechnung(), self.frage('email'), *text]
+        start = padformular.antworten_start(b)
+        self.assertIn('o:versicherung:1', paddaten.zeichne(b, start)['knoepfe'])
+        self.assertNotIn('o:rechnung:0', paddaten.zeichne(b, start)['knoepfe'])      # erst nach „Privat“, auf einer eigenen Seite
+        # Gesetzlich oder keine Antwort: weder Rechnungsweg noch Verrechnungsstelle
+        for tasten, wahl in ((['o:versicherung:0', 'Fertig'], 0), (['Fertig'], None)):
+            erg, _, z, a = self.lauf(tasten, b)
+            self.assertEqual((erg, a['versicherung'], a['rechnung']), ('bestaetigt', wahl, None))
+            self.assertNotIn('Rechnungen', z['text'])
+            self.assertNotIn('Absatz', z['text'])
+        # Privat: Rechnungen, Text, Frage, Unterschrift
+        erg, _, z, a = self.lauf(['o:versicherung:1', 'Weiter', 'o:rechnung:1', 'Weiter', 'Weiter', 'o:einw_abrechnung:0', 'Weiter', 'OK'], b)
+        self.assertEqual((erg, a['versicherung'], a['rechnung'], a['einw_abrechnung']), ('unterschrieben', 1, 1, 0))
+        self.assertIn('Per Post', z['text'])
+        # Zurück bis zum Anfang und doch gesetzlich: die Antworten von dort zählen nicht mehr
+        erg, _, _, a = self.lauf(['o:versicherung:1', 'Weiter', 'o:rechnung:1', 'Weiter', 'Weiter', 'o:einw_abrechnung:0', 'Zurück', 'Zurück', 'Zurück', 'o:versicherung:0', 'Fertig'], b)
+        self.assertEqual((erg, a['rechnung'], a['einw_abrechnung']), ('bestaetigt', None, None))
+        # Ohne Text der Verrechnungsstelle endet es auf der Seite „Rechnungen“; „Per E-Mail“ ohne Adresse bleibt stehen
+        ohne = {**self.KONTAKT, 'werte': {'telefon': '', 'email': ''}}
+        self.assertEqual(self.lauf(['o:versicherung:1', 'Weiter', 'Fertig'], [ohne, vers, self.rechnung()])[0], 'bestaetigt')
+        self.assertEqual(self.lauf(['o:versicherung:1', 'Weiter', 'o:rechnung:0', 'Fertig'], [ohne, vers, self.rechnung()])[0], 'fehler')
+        self.passt(paddaten.zeichne_rechnung(b, start)['knoepfe'])
+
+    def passt(self, knoepfe):
+        k = list(knoepfe.items())
+        for i, (n, r) in enumerate(k):
+            self.assertTrue(r[0] >= 0 and r[1] >= 0 and r[0] + r[2] <= padseiten.BREITE and r[1] + r[3] <= padseiten.HOEHE, n)
+            for m, q in k[i + 1:]:
+                self.assertTrue(r[0] + r[2] <= q[0] or q[0] + q[2] <= r[0] or r[1] + r[3] <= q[1] or q[1] + q[3] <= r[1], f'{n} über {m}')
+
     def test_volle_seite_passt(self):
         lang = 'Dürfen wir Ihnen Unterlagen und Rechnungen per E-Mail schicken, wenn Sie es wünschen? (verschlüsselt)'
         b = [self.KONTAKT, self.rechnung()] + [{**self.frage(x), 'frage': lang} for x in ('email', 'sms', 'erinnerung')] + [{'id': 'hinweis', 'typ': 'text', 'text': lang}]
