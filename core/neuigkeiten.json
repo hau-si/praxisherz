@@ -11,6 +11,35 @@
     ]
   },
   {
+    "version": "0.22.0-beta.471",
+    "punkte": [
+      {
+        "titel": "Aufnahmebogen gilt als „Daten geprüft“",
+        "text": "Hat ein Patient den Aufnahmebogen ausgefüllt, steht das Datum von selbst im Verzeichnis. Er wird dann nicht gleich noch einmal nach seinen Daten gefragt.",
+        "link": "",
+        "modul": "fragebogen"
+      },
+      {
+        "titel": "Verzeichnis: Treffer beim Tippen",
+        "text": "Unter Praxis → Verzeichnis erscheinen die Treffer jetzt schon beim Tippen. Es genügen Teile des Namens in beliebiger Reihenfolge, zum Beispiel „mus ma“ für Max Mustermann.",
+        "link": "/verwaltung/patienten",
+        "modul": ""
+      },
+      {
+        "titel": "Snom-Telefone: Name und Telefonbuch",
+        "text": "Wenn Sie nach draußen wählen, zeigt das Telefon jetzt den Namen aus dem Verzeichnis. Die Taste „Verzeichnis“ am Telefon sucht direkt auf dem Server.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Anzeige der Telefone einstellen",
+        "text": "In den Telefon-Einstellungen unter „Tasten und Töne für alle“ wählen Sie ein dunkles oder helles Farbschema, ob die Suche am Telefon auch Patienten findet und ob Privatpatienten beim Anruf gekennzeichnet werden.",
+        "link": "/telefon/einstellungen?b=alle#toene",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.470",
     "punkte": [
       {

@@ -756,6 +756,12 @@ final class Anlage {
             'firmware_direkt' => isset($p['firmware_direkt_gesetzt']) ? !empty($p['firmware_direkt']) : (bool)($cfg['provisionierung']['firmware_direkt'] ?? false)];
         $weiter = (string)($p['weiterverbinden'] ?? ($cfg['provisionierung']['weiterverbinden'] ?? 'angekuendigt'));
         $cfg['provisionierung']['weiterverbinden'] = array_key_exists($weiter, self::WEITERVERBINDEN) ? $weiter : 'angekuendigt';
+        $thema = (string)($p['thema'] ?? ($cfg['provisionierung']['thema'] ?? 'Dark'));
+        $cfg['provisionierung']['thema'] = array_key_exists($thema, self::THEMEN) ? $thema : 'Dark';
+        $buch = (string)($p['telefonbuch'] ?? ($cfg['provisionierung']['telefonbuch'] ?? 'fest'));
+        $cfg['provisionierung']['telefonbuch'] = array_key_exists($buch, self::TELEFONBUCH) ? $buch : 'fest';
+        $privat = (string)($p['privat'] ?? ($cfg['provisionierung']['privat'] ?? 'aus'));
+        $cfg['provisionierung']['privat'] = array_key_exists($privat, self::PRIVAT) ? $privat : 'aus';
         foreach (['normal', 'rot'] as $g) {
             $ton = (string)($p['klingelton_' . $g] ?? ($cfg['klingelton'][$g] ?? 'standard'));
             $cfg['klingelton'][$g] = array_key_exists($ton, self::KLINGELTOENE) ? $ton : 'standard';
@@ -765,6 +771,15 @@ final class Anlage {
 
     /** Weiterverbinden an den Snom-Telefonen (gleich WEITERVERBINDEN in lib/anlage.py). */
     public const WEITERVERBINDEN = ['angekuendigt' => 'mit Ankündigung (erst mit dem Ziel sprechen, dann auflegen)', 'direkt' => 'direkt (sofort weiter, ohne Rückfrage)'];
+
+    /** Farbschema der Snom-Telefone (gleich THEMEN in lib/anlage.py). */
+    public const THEMEN = ['Dark' => 'dunkel', 'Light' => 'hell'];
+
+    /** Telefonbuch am Telefon, abgefragt beim Server (gleich TELEFONBUCH in lib/anlage.py). */
+    public const TELEFONBUCH = ['aus' => 'aus', 'fest' => 'Telefone der Praxis und feste Einträge', 'patienten' => 'zusätzlich Patienten (nur per Suche)'];
+
+    /** Privatpatienten am klingelnden Telefon (gleich PRIVAT in lib/anlage.py). */
+    public const PRIVAT = ['aus' => 'nicht kennzeichnen', 'name' => '„Privat:“ vor dem Namen', 'bild' => '„Privat:“ vor dem Namen und blaues Bild'];
 
     /** Klingeltöne der Snom-Telefone je Rufgruppe (gleich KLINGELTOENE in lib/anlage.py). */
     public const KLINGELTOENE = ['standard' => 'wie am Telefon eingestellt', 'Ringer1' => 'Klingelton 1', 'Ringer2' => 'Klingelton 2', 'Ringer3' => 'Klingelton 3',

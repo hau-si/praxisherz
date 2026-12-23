@@ -100,6 +100,44 @@ def name_fuer(daten: Path, nummer: str, db: Path | None = None) -> str | None:
     return name or None
 
 
+def ist_privat(nummer: str, db: Path | None = None) -> bool:
+    """Gehört die Nummer genau einem Eintrag, und ist er als Privatpatient vermerkt?"""
+    rows = treffer(nummer, db, nur_patienten=False, mit_rid=True)
+    if len(rows) != 1:
+        return False
+    con = sqlite3.connect(f'file:{db or verzeichnis()}?mode=ro', uri=True, timeout=0.3)
+    try:
+        return con.execute("SELECT 1 FROM patienten WHERE rid = ? AND art = 'patient' AND versicherung = 'privat'", (rows[0][4],)).fetchone() is not None
+    except sqlite3.Error:      # Verzeichnis ohne diese Spalte
+        return False
+    finally:
+        con.close()
+
+
+def bild_adresse(daten: Path) -> str:
+    """Adresse des Bildes für Privatpatienten auf dem Einrichtungsdienst (lib/prov-dienst), unter der zuletzt ein Telefon den Server erreicht hat; sonst ''."""
+    neu = (0, '')
+    for f in (daten / 'prov-stand').glob('*.json'):
+        try:
+            d = json.loads(f.read_text(encoding='utf-8'))
+            neu = max(neu, (int(d.get('zeit') or 0), str(d.get('server') or '')) if d.get('server') else neu)
+        except (OSError, ValueError, AttributeError, TypeError):
+            continue
+    return f'http://{neu[1]}:8780/bild/privat.jpg' if re.fullmatch(r'(?:[0-9]{1,3}\.){3}[0-9]{1,3}', neu[1]) else ''
+
+
+def privat_befehle(daten: Path, nummer: str, name: str) -> tuple[str, list[str]]:
+    """Kennzeichen für Privatpatienten am klingelnden Telefon (Einstellung <daten>/privat-anzeige.json: name | bild): (Name, weitere Befehle)."""
+    try:
+        art = json.loads((daten / 'privat-anzeige.json').read_text(encoding='utf-8')).get('art')
+    except (OSError, ValueError, AttributeError):
+        return name, []
+    if art not in ('name', 'bild') or not ist_privat(nummer):
+        return name, []
+    bild = bild_adresse(daten) if art == 'bild' else ''
+    return f'Privat: {name}'[:40], [f'SET VARIABLE "__PH_BILD" "{bild}"'] if bild else []
+
+
 def main() -> int:
     env = {}
     for line in sys.stdin:
@@ -121,7 +159,12 @@ def main() -> int:
         nr = re.sub(r'[^0-9+*#]', '', nummer)[:32]
         befehle = ([f'SET VARIABLE "CONNECTEDLINE(num,i)" "{nr}"'] if nr else []) + [f'SET VARIABLE "CONNECTEDLINE(name)" "{name}"', 'SET VARIABLE "PH_ZIEL_OPT" "I"']
     else:
-        befehle = [f'SET VARIABLE "CALLERID(name)" "{name}"']
+        mehr: list[str] = []
+        try:
+            name, mehr = privat_befehle(daten, nummer, name)
+        except Exception:      # nie den Anruf stören
+            pass
+        befehle = [f'SET VARIABLE "CALLERID(name)" "{name}"'] + mehr
     for b in befehle:
         sys.stdout.write(b + '\n')
         sys.stdout.flush()

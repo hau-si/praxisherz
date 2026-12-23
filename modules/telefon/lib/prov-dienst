@@ -15,7 +15,9 @@ nach zu vielen Fehlversuchen einer Adresse werden weitere Anfragen kurz abgewies
 import json
 import os
 import re
+import sqlite3
 import sys
+import urllib.parse
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -27,19 +29,93 @@ PFAD = re.compile(r'^/([0-9a-f]{32})/([0-9a-fA-F]{12})\.xml$')
 FIRMWARE = re.compile(r'^/([0-9a-f]{32})/firmware/([A-Z][A-Z0-9]{1,9})(?:/snom[A-Za-z0-9]{2,12}-[0-9][0-9.]{2,30}-SIP-r)?\.bin$')
 FIRMWARE_XML = re.compile(r'^/([0-9a-f]{32})/firmware/([A-Z][A-Z0-9]{1,9})\.xml$')   # Firmware-Datei je Modell (Ziel von firmware_status)
 STELLE = re.compile(r'^/([0-9a-f]{32})/anlage-ca\.der$')   # Stelle des Zertifikats der Anlage (nur der öffentliche Teil)
+BUCH = re.compile(r'^/([0-9a-f]{32})/telefonbuch\.xml$')   # Telefonbuch: Suche am Telefon, Antwort nur mit Treffern (nichts bleibt am Gerät)
 HOST = re.compile(r'^[A-Za-z0-9.-]{1,253}$')
 IPV4 = re.compile(r'^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$')
 FEHLER_MAX, FENSTER = 20, 60   # höchstens 20 Fehlversuche je Adresse und Minute
 fehler: dict[str, list[float]] = {}
 
 
+BUCH_MAX, BUCH_ALLE = 30, 200   # Treffer je Suche; ohne Suchwort höchstens so viele Telefone der Praxis und feste Einträge
+PATIENT_MIN = 3                 # Patienten erst ab drei Zeichen (nie ganze Listen von Patienten am Gerät)
+
+
+def verzeichnis() -> Path:
+    return Path(os.environ.get('PRAXISHERZ_PATIENTEN_ORDNER', '/var/lib/praxisherz/patienten')) / 'patienten.sqlite'
+
+
+def xml_text(t: str) -> str:
+    t = re.sub(r'[\x00-\x1f\x7f]', ' ', str(t))[:60]
+    return t.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
+
+
+def buch_treffer(art: str, intern: list, q: str, db: Path | None = None) -> list[tuple[str, str]]:
+    """(Name, Nummer) zur Suche: Telefone der Praxis, feste Einträge des Verzeichnisses, bei art = patienten auch Patienten (ab PATIENT_MIN Zeichen).
+    Ohne Suchwort nur Telefone der Praxis und feste Einträge. Faxnummern nie."""
+    roh = q.strip()
+    q = re.sub(r'\s+', ' ', re.sub(r'[%_\\]', '', q)).strip().lower()[:40]
+    if roh and not q:   # nur Platzhalter eingegeben
+        return []
+    grenze = BUCH_MAX if q else BUCH_ALLE
+    out: list[tuple[str, str]] = []
+    for nr, name in intern:
+        if not q or q in str(name).lower() or q in str(nr):
+            out.append((str(name), str(nr)))
+    db = db or verzeichnis()
+    if db.is_file() and len(out) < grenze:
+        muster = f'%{q}%'
+        con = sqlite3.connect(f'file:{db}?mode=ro', uri=True, timeout=0.3)
+        try:
+            con.create_function('klein', 1, lambda t: str(t or '').lower())   # lower() von SQLite kennt keine Umlaute
+            arten = ["'fest'"] + (["'patient'"] if art == 'patienten' and len(q) >= PATIENT_MIN else [])
+            zeilen = con.execute(
+                "SELECT p.nachname, p.vorname, p.art, t.original, t.art FROM patienten p JOIN telefone t ON t.rid = p.rid "
+                f"WHERE p.art IN ({','.join(arten)}) AND t.art NOT LIKE 'Fax%' "
+                "AND (klein(p.nachname || ' ' || p.vorname) LIKE ? OR klein(p.vorname || ' ' || p.nachname) LIKE ? OR klein(t.art) LIKE ?) "
+                "ORDER BY p.art, p.nachname, p.vorname LIMIT ?", (muster, muster, muster, grenze - len(out))).fetchall()
+        except sqlite3.Error:
+            zeilen = []
+        finally:
+            con.close()
+        for nach, vor, p_art, nummer, wie in zeilen:
+            name = nach if p_art == 'fest' else ', '.join(x for x in (nach, vor) if x)
+            if p_art == 'fest' and wie:
+                name = f'{name} – {wie}'
+            out.append((name, re.sub(r'[^0-9+*#]', '', str(nummer))))
+    return [(n, nr) for n, nr in out if nr][:grenze]
+
+
+def buch_xml(schluessel: str, ip: str, q: str | None, db: Path | None = None) -> str | None:
+    """Antwort an das Telefon (Snom-XML-Minibrowser): ohne q die Suchmaske, mit q die Treffer; None ohne eingeschaltetes Telefonbuch."""
+    try:
+        cfg = json.loads((DATEN / 'prov' / schluessel / 'telefonbuch.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    art = cfg.get('art') if isinstance(cfg, dict) else None
+    if art not in ('fest', 'patienten'):
+        return None
+    adresse = f'http://{ip}:{PORT}/{schluessel}/telefonbuch.xml'
+    if q is None:
+        return ('<?xml version="1.0" encoding="UTF-8"?>\n<SnomIPPhoneInput track="no">\n  <Title>Telefonbuch</Title>\n'
+                '  <Prompt>Name oder Nummer</Prompt>\n  <URL>' + xml_text(adresse) + '</URL>\n  <InputItem>\n'
+                '    <DisplayName>Suche (leer = alle Telefone)</DisplayName>\n    <QueryStringParam>q</QueryStringParam>\n'
+                '    <DefaultValue/>\n    <InputFlags>a</InputFlags>\n  </InputItem>\n</SnomIPPhoneInput>\n')
+    intern = [z for z in cfg.get('intern') or [] if isinstance(z, list) and len(z) == 2]
+    zeilen = ''.join(f'  <DirectoryEntry>\n    <Name>{xml_text(n)}</Name>\n    <Telephone>{xml_text(nr)}</Telephone>\n  </DirectoryEntry>\n'
+                     for n, nr in buch_treffer(art, intern, q, db))
+    if not zeilen:
+        zeilen = '  <DirectoryEntry>\n    <Name>Nichts gefunden</Name>\n    <Telephone></Telephone>\n  </DirectoryEntry>\n'
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<SnomIPPhoneDirectory track="no">\n  <Title>Telefonbuch</Title>\n' + zeilen
+            + '</SnomIPPhoneDirectory>\n')
+
+
 SNOM_UA = re.compile(r'snom([A-Z]?[0-9]{3,4}[A-Za-z]{0,3})-SIP ([0-9][0-9.]{0,30})')
 
 
-def stand_merken(mac: str, ip: str, agent: str) -> None:
+def stand_merken(mac: str, ip: str, agent: str, server: str = '') -> None:
     """Letzter Abruf eines Telefons (Zeit, Adresse, Modell und Firmware aus der Kennung) für die Telefonliste; Fehler stören die Auslieferung nicht."""
     m = SNOM_UA.search(agent or '')
-    daten = {'zeit': int(time.time()), 'ip': ip[:45], 'modell': m.group(1).upper() if m else '', 'firmware': m.group(2) if m else ''}
+    daten = {'zeit': int(time.time()), 'ip': ip[:45], 'modell': m.group(1).upper() if m else '', 'firmware': m.group(2) if m else '', 'server': server}
     ordner = DATEN / 'prov-stand'
     try:
         if ordner.is_dir() and not ordner.is_symlink():
@@ -119,6 +195,25 @@ class Handler(BaseHTTPRequestHandler):
         fw = FIRMWARE.match(self.path.split('?', 1)[0])
         if fw:
             return self.firmware(ip, fw.group(1), fw.group(2))
+        if self.path == '/bild/privat.jpg':   # festes Bild ohne Angaben zu einer Person, deshalb ohne Schlüssel
+            return self.antwort(200, (Path(__file__).resolve().parent.parent / 'medien' / 'privat.jpg').read_bytes(), 'image/jpeg')
+        bu = BUCH.match(self.path.split('?', 1)[0])
+        if bu:
+            try:
+                eigene = str(self.connection.getsockname()[0])
+            except OSError:
+                eigene = ''
+            werte = urllib.parse.parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '', keep_blank_values=True).get('q')
+            try:
+                text = buch_xml(bu.group(1), eigene if IPV4.match(eigene) else (self.headers.get('Host') or '').rsplit(':', 1)[0], werte[0] if werte else None)
+            except Exception:   # noqa: BLE001  nie den Dienst stören
+                text = None
+            if text is None:
+                fehlversuch(ip)
+                log(f'{ip}: Telefonbuch nicht eingeschaltet')
+                return self.antwort(404)
+            log(f'{ip}: Telefonbuch {"Suche" if werte else "Maske"} ausgeliefert')   # nie das Suchwort (Namen von Patienten)
+            return self.antwort(200, text.encode('utf-8'), 'text/xml; charset=utf-8')
         st = STELLE.match(self.path.split('?', 1)[0])
         if st:
             ordner, datei = DATEN / 'prov' / st.group(1), DATEN / 'tls' / 'anlage-ca.der'
@@ -164,12 +259,12 @@ class Handler(BaseHTTPRequestHandler):
             log(f'{ip}: Abruf {m.group(2).lower()} ohne brauchbaren Servernamen')
             return self.antwort(400)
         log(f'{ip}: Einstellungen für {m.group(2).lower()} ausgeliefert')
-        stand_merken(m.group(2).lower(), ip, self.headers.get('User-Agent') or '')
         # {{IP}}: eigene Adresse dieser Verbindung (für die feste Einstellungs-Adresse im Telefon; IPv4, sonst der genannte Name)
         try:
             eigene = str(self.connection.getsockname()[0])
         except OSError:
             eigene = ''
+        stand_merken(m.group(2).lower(), ip, self.headers.get('User-Agent') or '', eigene if IPV4.match(eigene) else '')
         eigene = eigene if IPV4.match(eigene) else host
         self.antwort(200, text.replace('{{HOST}}', host).replace('{{IP}}', eigene).encode('utf-8'), 'text/xml; charset=utf-8')
 

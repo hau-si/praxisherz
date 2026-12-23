@@ -944,11 +944,14 @@ final class EinstAnsicht extends Ansicht {
                 $form = self::auswahl('klingelton_normal', 'Klingelton bei Anrufen aus der Warteschlange (Normal)', Anlage::KLINGELTOENE, (string)($cfg['klingelton']['normal'] ?? 'standard'))
                     . self::auswahl('klingelton_rot', 'Klingelton bei Anrufen aus ROT (Fachpersonal, rotes Telefon)', Anlage::KLINGELTOENE, (string)($cfg['klingelton']['rot'] ?? 'standard'))
                     . self::auswahl('weiterverbinden', 'Weiterverbinden (Taste „Transfer“ und Lampentaste im Gespräch)', Anlage::WEITERVERBINDEN, (string)($pv['weiterverbinden'] ?? 'angekuendigt'))
+                    . self::auswahl('thema', 'Farbschema der Anzeige', Anlage::THEMEN, (string)($pv['thema'] ?? 'Dark'))
+                    . self::auswahl('telefonbuch', 'Telefonbuch am Telefon (Taste „Verzeichnis“)', Anlage::TELEFONBUCH, (string)($pv['telefonbuch'] ?? 'fest'))
+                    . self::auswahl('privat', 'Wenn ein Privatpatient anruft', Anlage::PRIVAT, (string)($pv['privat'] ?? 'aus'))
                     . self::feld('zeitserver', 'Zeitserver der Telefone', (string)($pv['zeitserver'] ?? ''), 'Leer = de.pool.ntp.org. Die Telefone stellen damit Uhrzeit und Datum (Anrufliste).', 'text', ' maxlength="253" placeholder="de.pool.ntp.org"');
                 $inhalt = $erkl . self::formular($csrf, 'tasten-speichern', $liste . $zeilen((array)($cfg['tasten'] ?? [])), 'Tasten speichern', 'tf-form tf-breit')
                     . '<p class="muted">Eigene Tasten für ein einzelnes Telefon stellen Sie beim Telefon unter „Tasten“ ein' . ($eigeneZahl ? ' (' . $eigeneZahl . ' mit eigenen Tasten)' : '') . '.</p>';
-                $danach = self::karte('toene', 'Klingeltöne, Weiterverbinden und Uhrzeit', '', '<p class="muted">Gilt für Snom-Telefone mit automatischer Einrichtung. '
-                    . self::hilfe('Interne Anrufe klingeln wie am Telefon eingestellt. Die Telefone übernehmen Änderungen beim nächsten Abruf oder sofort mit „Einstellungen aller Telefone neu laden“ (unter Telefone).') . '</p>'
+                $danach = self::karte('toene', 'Klingeltöne, Anzeige und Telefonbuch', '', '<p class="muted">Gilt für Snom-Telefone mit automatischer Einrichtung. '
+                    . self::hilfe('Das Telefon speichert kein Telefonbuch: Bei jeder Suche fragt es den Server und bekommt nur die Treffer. Patienten erscheinen erst ab drei Buchstaben, und nur, wenn Sie das hier einschalten. Interne Anrufe klingeln wie am Telefon eingestellt. Die Telefone übernehmen Änderungen beim nächsten Abruf oder sofort mit „Einstellungen aller Telefone neu laden“ (unter Telefone).') . '</p>'
                     . self::formular($csrf, 'telefone-alle', $form, 'Speichern', 'tf-form tf-schmal'));
             } elseif ($tab === 'firmware') {
             $fw = Anlage::firmwareListe();

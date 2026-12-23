@@ -958,7 +958,7 @@ für E-Mail, SMS und Erinnerungen. Bis Telefon 0.1.0-beta.127 lag das Telefonbuc
   mit einem Klick) fordert den Fragebogen „Versand und Einwilligung“ an; nur das Modul Fragebogen meldet dazu `anfrage: "erledigt"` bzw.
   `anfrage: "fehler"` mit `anfrage_grund` adresse|bogen|versand|daten (Basis ab 0.22.0-beta.359).
   Seit Fassung 7 des Verzeichnisses außerdem `einwilligung_sms` und `einwilligung_erinnerung` (ja|nein, Regeln wie `einwilligung`), `geprueft: true` (nur `fragebogen` und
-  `signatur`: Der Patient hat seine Daten bestätigt) und `versicherung` privat|gesetzlich. `zeit` (Unix-Zeit, freiwillig) = wann der Patient geantwortet hat, wenn die Meldung später kommen kann:
+  `signatur`: Der Patient hat seine Daten bestätigt oder einen Aufnahmebogen ausgefüllt) und `versicherung` privat|gesetzlich. `zeit` (Unix-Zeit, freiwillig) = wann der Patient geantwortet hat, wenn die Meldung später kommen kann:
   Ein älteres „ja“ hebt dann einen seither vermerkten Widerruf nicht auf, und `geprueft` geht nie zurück; ein „nein“ gilt immer.
   Seit Fassung 9 auch `einwilligung_abrechnung` (ja|nein) = Datenweitergabe und Abrechnung über die privatärztliche Verrechnungsstelle: „ja“ nur aus `fragebogen` und `signatur` (die es nur mit Unterschrift
   melden), nie mündlich; mit `zeit` nie über einen neueren Stand, auch nicht mit „nein“. Gezeigt wird sie nur bei `versicherung` = privat (`Verzeichnis::abrechnungGefragt`); von Hand trägt die Praxis nur

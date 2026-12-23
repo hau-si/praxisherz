@@ -1849,6 +1849,23 @@ check($Z::wahl($e, $in)['einwilligung'] === 'nein', 'auch ohne Vergleich zählt 
 $alsBekannt(static fn() => $V::meldungen(['fragebogen']));
 check($V::eintrag($ewRid)['einw'] === 'nein' && $V::eintrag($ewRid)['einw_sms'] === 'ja', 'im Verzeichnis: „Nein“, SMS unverändert');
 Speicher::pdo()->prepare('DELETE FROM boegen WHERE id = ?')->execute([$bkDoppelt]);
+// Aufnahmebogen ohne Fragen nach Handynummer und E-Mail (ältere oder eigene Fassung): trotzdem „Daten geprüft“ am Tag des Ausfüllens
+$gpBogen = Boegen::speichern(0, 'Erstaufnahme (alt)', '', true, Boegen::pruefen(['bausteine' => [['id' => 'g', 'typ' => 'text', 'frage' => 'Weshalb kommen Sie?']]]), 'Test');
+$bkStand(['geprueft' => 0, 'geprueft_quelle' => '']);
+[$e, $in] = $bkHin($gpId = $bkAnlegen([], $gpBogen), ['g' => 'Husten'], null);
+check($Z::wahl($e, $in) === ['geprueft' => true] && !isset($Z::wahl(['titel' => 'Rückenschmerz'] + $e, $in)['geprueft']), 'Aufnahmebogen gilt als geprüft, andere Bögen ohne Kontaktfragen nicht: ' . json_encode($Z::wahl($e, $in)));
+$alsBekannt(static fn() => $V::meldungen(['fragebogen']));
+check((int)$V::eintrag($ewRid)['geprueft'] === (int)$e['ausgefuellt'] && $V::eintrag($ewRid)['geprueft_quelle'] === 'fragebogen', 'Datum steht im Verzeichnis');
+// Schon früher ausgefüllte Bögen einmal nachtragen: nur „geprüft“, mit dem Tag des Ausfüllens, sonst nichts
+$gpAlt = (int)strtotime('-20 days');
+Speicher::pdo()->exec("UPDATE einladungen SET geb_ok = 0 WHERE id <> '$gpId'");
+Speicher::pdo()->prepare('UPDATE einladungen SET ausgefuellt = ? WHERE id = ?')->execute([$gpAlt, $gpId]);
+$bkStand(['geprueft' => 0, 'geprueft_quelle' => '', 'email' => 'neu@example.org']);
+Speicher::setzen('geprueft_nachtrag', '');
+check($Z::geprueftNachtragen() === 1 && $Z::geprueftNachtragen() === 0, 'einmal nachgetragen');
+$alsBekannt(static fn() => $V::meldungen(['fragebogen']));
+check((int)$V::eintrag($ewRid)['geprueft'] === $gpAlt && $V::eintrag($ewRid)['email'] === 'neu@example.org', 'Nachtrag mit dem Tag des Ausfüllens, Kontakt unverändert');
+Speicher::pdo()->prepare('DELETE FROM boegen WHERE id = ?')->execute([$gpBogen]);
 // Sammelbogen: neue Kennungen, danach je Bogen wieder die eigenen
 $bkStand(['einw' => 'ja', 'einw_quelle' => 'muendlich', 'rechnung' => 'mail', 'passwort' => 'sms']);
 $bkId = $bkAnlegen([], [$bkZwei, $ewB['id']]);

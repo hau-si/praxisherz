@@ -2454,6 +2454,38 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   });
 })();
 
+// Praxis → Verzeichnis: Suche beim Tippen (Wunsch des Nutzers 23.12.2026). Fragt dieselbe Seite wie Enter und tauscht nur Treffer und
+// Filter aus; der offene Eintrag rechts bleibt stehen. Namensteile in beliebiger Reihenfolge („mus ma“) findet der Server (Verzeichnis::suchen).
+(function () {
+  const form = document.querySelector('form.vz-suche'), feld = form && form.querySelector('input[name="q"]');
+  if (!feld) return;
+  let uhr = 0, abbruch = null, zuletzt = feld.value.trim();
+  const suchen = async () => {
+    const q = feld.value.trim();
+    if (q === zuletzt) return;
+    zuletzt = q;
+    if (abbruch) abbruch.abort();                 // nur die Antwort zur letzten Eingabe zählt
+    abbruch = new AbortController();
+    const ziel = form.getAttribute('action') + '?' + new URLSearchParams(new FormData(form)).toString();
+    try {
+      const r = await fetch(ziel, { credentials: 'same-origin', signal: abbruch.signal, headers: { Accept: 'text/html' } });
+      const neu = new DOMParser().parseFromString(await r.text(), 'text/html');
+      const zeilen = neu.querySelector('.vz-liste .vz-zeilen');
+      if (!r.ok || r.redirected || !zeilen) throw new Error('Antwort');
+      for (const was of ['.vg-chips', '.vz-zeilen']) {
+        const alt = document.querySelector('.vz-liste ' + was), jetzt = neu.querySelector('.vz-liste ' + was);
+        if (alt && jetzt) alt.replaceWith(document.adoptNode(jetzt));
+      }
+      const hier = new URL(location.href);          // wie nach Enter: Neu laden und „Zurück zur Suche“ behalten die Eingabe
+      if (q) hier.searchParams.set('q', q); else hier.searchParams.delete('q');
+      history.replaceState(history.state, '', hier);
+    } catch (e) {
+      if (e.name !== 'AbortError') zuletzt = null;   // Verbindung weg oder abgemeldet: Enter lädt die Seite wie bisher
+    }
+  };
+  feld.addEventListener('input', () => { clearTimeout(uhr); uhr = setTimeout(suchen, 200); });
+})();
+
 // Praxis → Verzeichnis: Liste aus T2med (CSV) einlesen. Die Datei geht roh in Teilen an die Basis (Anfragen bis 1 MB), danach liest der
 // Server sie in kurzen Schritten; der Balken zeigt beides. Datei wählen oder auf die Fläche ziehen – es beginnt sofort.
 // Dazu: Patientennummer aus T2med nur nach dem Haken unter der Warnung bearbeitbar.

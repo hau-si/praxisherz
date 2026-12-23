@@ -1,5 +1,12 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.99
+
+- **Aufnahmebogen setzt „Daten geprüft“** (Wunsch des Nutzers 23.12.2026) mit dem Tag des Ausfüllens, auch wenn eine ältere oder eigene Fassung nicht
+  nach Handynummer und E-Mail fragt. Erkannt am Titel („Aufnahme…“, „Erstaufnahme“, „Anamnesebogen“). Bei falschem Geburtsdatum wie bisher erst nach der
+  Freigabe.
+- Schon ausgefüllte Aufnahmebögen, die noch gespeichert sind, werden nach dem Update einmal nachgetragen – nur das Datum. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.98
 
 - **Kontakt und Einwilligungen auf einer Seite:** Hat ein Bogen Fragen nach E-Mail, Handynummer, Rechnungsweg und Einwilligungen, rücken sie beim Schicken von

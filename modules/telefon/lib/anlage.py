@@ -386,8 +386,17 @@ def check(cfg: dict) -> dict:
     weiter = str(pv.get('weiterverbinden') or WEITERVERBINDEN_VORGABE)
     if weiter not in WEITERVERBINDEN:
         raise Fehler('Weiterverbinden: angekündigt oder direkt wählen.')
+    thema = str(pv.get('thema') or THEMA_VORGABE)
+    if thema not in THEMEN:
+        raise Fehler('Farbschema der Telefone: dunkel oder hell wählen.')
+    buch = str(pv.get('telefonbuch') or TELEFONBUCH_VORGABE)
+    if buch not in TELEFONBUCH:
+        raise Fehler('Telefonbuch der Telefone: aus, Einrichtungen oder auch Patienten wählen.')
+    privat = str(pv.get('privat') or 'aus')
+    if privat not in PRIVAT:
+        raise Fehler('Privatpatienten am Telefon: aus, Name oder Bild wählen.')
     out['provisionierung'] = {'aktiv': pv.get('aktiv') is True, 'schluessel': schluessel, 'zeitserver': zeitserver, 'firmware_direkt': pv.get('firmware_direkt') is True,
-                              'weiterverbinden': weiter}
+                              'weiterverbinden': weiter, 'thema': thema, 'telefonbuch': buch, 'privat': privat}
 
     kz = cfg.get('kienzlefon') or {}
     tts = str(kz.get('tts') or 'piper')
@@ -523,8 +532,9 @@ def durchwahl_kontext(c: dict) -> str:
     if not ziele:
         return ''
     agi = f"{PROGRAM / 'lib' / 'anrufername.agi'},{DATA}"
+    bild = f',,{KLINGELTON_GOSUB}' if c['provisionierung']['privat'] == 'bild' else ''
     zeilen = ''.join(f'exten => {z},1,NoOp(Direktdurchwahl zu {z})\n same => n,AGI({agi})\n same => n,Set(CHANNEL(language)=de)\n'
-                     f' same => n,Dial(PJSIP/{z})\n same => n,GotoIf($["${{DIALSTATUS}}"="BUSY"]?besetzt)\n same => n,Hangup()\n'
+                     f' same => n,Dial(PJSIP/{z}{bild})\n same => n,GotoIf($["${{DIALSTATUS}}"="BUSY"]?besetzt)\n same => n,Hangup()\n'
                      f' same => n(besetzt),Busy(10)\n' for z in ziele)
     return DURCHWAHL.replace('@ZIELE@', zeilen.rstrip('\n'))
 
@@ -668,7 +678,9 @@ def render_pjsip(c: dict) -> tuple[str, str]:
                 f'\n[{n}]\ntype=aor\nmax_contacts={x.get("geraete", 1)}\nremove_existing=yes\nqualify_frequency=30\n'
                 f'\n[{n}]\ntype=endpoint\ntransport={phone_transport(x)}\ncontext=kfx-phone-local\ndisallow=all\nallow=alaw,ulaw\n'
                 f'auth={n}-auth\naors={n}\ncallerid={x["name"]} <{n}>\ndirect_media=no\nrewrite_contact=yes\nrtp_symmetric=yes\n'
-                f'force_rport=yes\ndevice_state_busy_at=1\nallow_subscribe=yes\ncall_group=1\npickup_group=1\n{acl}'
+                f'force_rport=yes\ndevice_state_busy_at=1\nallow_subscribe=yes\ncall_group=1\npickup_group=1\n'
+                # Name des Angerufenen beim Rauswählen (CONNECTEDLINE aus anrufername.agi): ohne PAI/RPID erfährt das Telefon ihn nie.
+                'send_pai=yes\nsend_rpid=yes\ntrust_id_outbound=yes\n' + acl
                 + ('media_encryption=sdes\nmedia_encryption_optimistic=no\n' if x.get('port') == PHONE_PORT_TLS else ''))
     return out, phone
 
@@ -1093,7 +1105,9 @@ KLINGELTOENE = ('standard', *(f'Ringer{i}' for i in range(1, 11)), 'silent')
 KLINGELTON_GOSUB = 'b(ph-klingelton^s^1)'
 KLINGELTON_KONTEXT = ('\n; Klingelton je Rufgruppe: setzt Alert-Info am Telefon-Kanal (vor dem Klingeln), wenn der Anruf aus Normal oder ROT kommt.\n'
                       '[ph-klingelton]\nexten => s,1,GotoIf($["${PH_RUF}"=""]?ende)\n'
-                      ' same => n,Set(PJSIP_HEADER(add,Alert-Info)=<http://127.0.0.1>\\;info=praxis-${PH_RUF})\n same => n(ende),Return()\n')
+                      ' same => n,Set(PJSIP_HEADER(add,Alert-Info)=<http://127.0.0.1>\\;info=praxis-${PH_RUF})\n same => n(ende),GotoIf($["${PH_BILD}"=""]?fertig)\n'
+                      # Bild für Privatpatienten (anrufername.agi setzt PH_BILD): Call-Info mit purpose=icon nach RFC 3261
+                      ' same => n,Set(PJSIP_HEADER(add,Call-Info)=<${PH_BILD}>\\;purpose=icon)\n same => n(fertig),Return()\n')
 
 
 def klingelton_anwenden(files: dict[str, str], c: dict, sonder: str = '', rot_dial: str = '') -> dict[str, str]:
@@ -1101,14 +1115,15 @@ def klingelton_anwenden(files: dict[str, str], c: dict, sonder: str = '', rot_di
     sonder: Name der Sonderqueue von Kienzlefon; rot_dial: Anfang des Dial() zum roten Telefon (beides leer ohne Sprachmenü)."""
     kt = c.get('klingelton') or {}
     an = {g: kt.get(g, 'standard') != 'standard' for g in ('normal', 'rot')}
-    if not any(an.values()):
+    bild = c['provisionierung']['privat'] == 'bild'
+    if not any(an.values()) and not bild:
         return files
     direkt = not c['kienzlefon']['aktiv']   # ohne Sprachmenü klingeln die Telefone direkt als PJSIP/<n> aus der Queue
 
     def queue(m: re.Match) -> str:
         gruppe = 'rot' if sonder and m['q'] == sonder else 'normal'
         zeile = m[0]
-        if direkt and an[gruppe]:
+        if direkt and (an[gruppe] or bild):
             zeile = re.sub(r'^( same => n,Queue\([^,)]+)(?:,([^,)]*))?', lambda z: f'{z[1]},{z[2] or ""}{KLINGELTON_GOSUB}', zeile, count=1)
         return f' same => n,Set(__PH_RUF={gruppe if an[gruppe] else ""})\n{zeile}'
 
@@ -1118,9 +1133,10 @@ def klingelton_anwenden(files: dict[str, str], c: dict, sonder: str = '', rot_di
             text = re.sub(r'^ same => n,Queue\((?P<q>[^,)\n]+)[^\n]*$', queue, text, flags=re.M)
             # Mitgliedskontext von Kienzlefon: der eigentliche Rufversuch zum Telefon
             text = text.replace(KLINGELN_DIAL_ALT, KLINGELN_DIAL_ALT[:-1] + ',' + KLINGELTON_GOSUB + ')')
-            if rot_dial and an['rot']:
-                text = text.replace(f' same => n,{rot_dial})', f' same => n,Set(__PH_RUF=rot)\n same => n,{rot_dial},{KLINGELTON_GOSUB})')
-                text = text.replace(f' same => n,{rot_dial},U(', f' same => n,Set(__PH_RUF=rot)\n same => n,{rot_dial},{KLINGELTON_GOSUB}U(')
+            if rot_dial and (an['rot'] or bild):
+                ruf = 'rot' if an['rot'] else ''
+                text = text.replace(f' same => n,{rot_dial})', f' same => n,Set(__PH_RUF={ruf})\n same => n,{rot_dial},{KLINGELTON_GOSUB})')
+                text = text.replace(f' same => n,{rot_dial},U(', f' same => n,Set(__PH_RUF={ruf})\n same => n,{rot_dial},{KLINGELTON_GOSUB}U(')
         out[name] = text
     out['extensions-kfx-telefonie.conf'] = out.get('extensions-kfx-telefonie.conf', '') + KLINGELTON_KONTEXT
     return out
@@ -1931,7 +1947,7 @@ SNOM_VORLAGE = '''<?xml version="1.0" encoding="utf-8"?>
     <user_outbound idx="1" perm="R">{outbound}</user_outbound>
     <language perm="">Deutsch</language>
     <web_language perm="">Deutsch</web_language>
-    <ui_theme perm="">Dark</ui_theme>
+    <ui_theme perm="">{thema}</ui_theme>
     <timezone perm="">GER+1</timezone>
     <tone_scheme perm="">GER</tone_scheme>
     <call_waiting perm="">on</call_waiting>{direkt}{zeit}{admin}{klingel}{abruf}{update}
@@ -1952,11 +1968,22 @@ WEITERVERBINDEN = {'angekuendigt': 'attended', 'direkt': 'blind'}
 WEITERVERBINDEN_VORGABE = 'angekuendigt'
 
 
+# Farbschema der Snom-Anzeige (ui_theme); Werte nach der Beschreibung des Herstellers (Gigaset-/Snom-Wiki), Dark seit jeher Vorgabe.
+THEMEN = {'Dark': 'dunkel', 'Light': 'hell'}
+THEMA_VORGABE = 'Dark'
+# Telefonbuch am Telefon (Taste „Verzeichnis“): Das Telefon speichert nichts, es fragt bei jeder Suche lib/prov-dienst
+# (…/telefonbuch.xml); fest = Telefone der Praxis und feste Einträge des Verzeichnisses, patienten = zusätzlich Patienten (Suche ab 3 Zeichen).
+TELEFONBUCH = {'aus': 'aus', 'fest': 'Telefone der Praxis und feste Einträge', 'patienten': 'zusätzlich Patienten (nur per Suche)'}
+TELEFONBUCH_VORGABE = 'fest'
+# Privatpatient ruft an: „Privat:“ vor dem Namen, bei bild zusätzlich ein blaues Bild (lib/anrufername.agi, medien/privat.jpg)
+PRIVAT = {'aus': 'nicht kennzeichnen', 'name': '„Privat:“ vor dem Namen', 'bild': '„Privat:“ vor dem Namen und blaues Bild'}
+
 SNOM_CODECS = 'pcma,pcmu,telephone-event'   # Snom-Schreibweise: pcma = alaw, pcmu = ulaw, telephone-event = Tastentöne (DTMF)
 
 
 def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitserver: str = '', klingelton: dict | None = None, firmware_direkt: bool = False,
-               nur_firmware: bool = False, weiterverbinden: str = WEITERVERBINDEN_VORGABE) -> str:
+               nur_firmware: bool = False, weiterverbinden: str = WEITERVERBINDEN_VORGABE, thema: str = THEMA_VORGABE,
+               telefonbuch: str = TELEFONBUCH_VORGABE) -> str:
     """Einstellungsdatei eines Snom-Telefons (D7xx). Der Platzhalter {{HOST}} setzt der Dienst aus der Adresse ein, unter der das Telefon ihn erreicht.
     Tasten: BLF (Lampe einer Nebenstelle) und Kurzwahl; Firmware: Adresse der Datei des Modells, wenn eine hochgeladen ist."""
     from xml.sax.saxutils import escape, quoteattr
@@ -1993,6 +2020,10 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitse
     # nicht an einem Gerät geprüft.
     # Codecs der Identität 1 (Telefon: Identity 1 → RTP → Codec): nur alaw/ulaw wie an der Anlage, G.722 nie (Meldung des Nutzers 23.12.2026).
     direkt += f'\n    <codec_priority_list idx="1" perm="R">{SNOM_CODECS}</codec_priority_list>'
+    # Telefonbuch vom Server: Taste „Verzeichnis“ öffnet die Suche des Einrichtungsdienstes (XML-Minibrowser), nichts liegt auf dem Gerät.
+    # Schreibweise „url …“ nach der Beschreibung des Herstellers, nicht an einem Gerät geprüft.
+    if schluessel and telefonbuch in TELEFONBUCH and telefonbuch != 'aus':
+        direkt += f'\n    <dkey_directory perm="">url http://{{{{IP}}}}:{PROV_PORT}/{schluessel}/telefonbuch.xml</dkey_directory>'
     direkt += (f'\n    <user_srtp idx="1" perm="R">{"on" if tls else "off"}</user_srtp>'
                f'\n    <user_savp idx="1" perm="R">{"mandatory" if tls else "off"}</user_savp>')
     zeilen = ''
@@ -2043,7 +2074,8 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitse
     # Stelle des Zertifikats der Anlage (tls_zertifikat): ohne sie lehnt das Telefon die verschlüsselte Anmeldung ab („Unbekannte Zertifikate“).
     stelle = (f'\n  <certificates>\n    <certificate url="http://{{{{IP}}}}:{PROV_PORT}/{schluessel}/anlage-ca.der"/>\n  </certificates>'
               if tls and schluessel else '')
-    return SNOM_VORLAGE.format(stelle=stelle, name=escape(x['name']), nummer=escape(x['nummer']), passwort=escape(x['passwort']), tasten=block, firmware='',
+    return SNOM_VORLAGE.format(thema=thema if thema in THEMEN else THEMA_VORGABE, stelle=stelle,
+                               name=escape(x['name']), nummer=escape(x['nummer']), passwort=escape(x['passwort']), tasten=block, firmware='',
                                update=update, host_port=host_port, outbound=outbound, zeit=zeit, admin=admin, klingel=klingel, direkt=direkt, abruf=abruf)
 
 
@@ -2076,11 +2108,15 @@ def provisionierung_schreiben(c: dict) -> list[str]:
                 if not x['modell']:   # ohne Auswahl: das erkannte Modell (für die Firmware) – aus dem Abruf, sonst aus der Anmeldung
                     x = {**x, 'modell': modell_erkannt(x['mac']) or str(kontakt_details().get(x['nummer'], {}).get('modell') or '')}
                 text = snom_datei(x, c['tasten'] if x['tasten'] is None else x['tasten'], pv['schluessel'], pv['zeitserver'], c['klingelton'],
-                                  pv['firmware_direkt'], weiterverbinden=pv['weiterverbinden'])
+                                  pv['firmware_direkt'], weiterverbinden=pv['weiterverbinden'], thema=pv['thema'], telefonbuch=pv['telefonbuch'])
                 wanted[root / pv['schluessel'] / f'{x["mac"]}.xml'] = text
                 fw = firmware_datei(snom_datei(x, None, pv['schluessel'], firmware_direkt=pv['firmware_direkt'], nur_firmware=True))
                 if x['modell'] and fw:
                     wanted[root / pv['schluessel'] / f'fw-{x["modell"]}.xml'] = fw
+        # Für die Suche im Telefonbuch (lib/prov-dienst): Art und die Telefone der Praxis (ohne Rechner und Passwörter)
+        if wanted and pv['telefonbuch'] != 'aus':
+            intern = [[x['nummer'], x['name']] for x in c['nebenstellen'] if not x.get('pc')]
+            wanted[root / pv['schluessel'] / 'telefonbuch.json'] = json.dumps({'art': pv['telefonbuch'], 'intern': intern}, ensure_ascii=False) + '\n'
     written = []
     if root.is_dir():
         for folder in root.iterdir():
@@ -2103,6 +2139,7 @@ def anwenden(cfg: dict) -> dict:
         write(DATA / PC_MARKE, '1\n', 0o600)
     else:
         (DATA / PC_MARKE).unlink(missing_ok=True)
+    write(DATA / 'privat-anzeige.json', json.dumps({'art': c['provisionierung']['privat']}) + '\n', 0o600)
     grund = grundgeruest()
     if any(x.get('port') == PHONE_PORT_TLS for x in c['nebenstellen']):
         tls_zertifikat()

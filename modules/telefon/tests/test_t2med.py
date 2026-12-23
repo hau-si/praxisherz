@@ -84,6 +84,25 @@ class Anrufername(unittest.TestCase):
                            capture_output=True, text=True, timeout=10)
         self.assertEqual((r.returncode, r.stdout), (0, ''), 'ohne Verzeichnis nichts tun')
 
+    def test_privatpatient(self):
+        nr = '+491701234567'
+        self.assertFalse(agi.ist_privat(nr), 'Verzeichnis ohne Angabe zur Versicherung')
+        con = sqlite3.connect(self.t / 'zentral' / 'patienten.sqlite')
+        con.execute("ALTER TABLE patienten ADD COLUMN versicherung TEXT DEFAULT ''")
+        con.execute("UPDATE patienten SET versicherung = 'privat'")
+        con.commit()
+        con.close()
+        self.assertEqual(agi.privat_befehle(self.t, nr, 'A'), ('A', []), 'Vorgabe aus')
+        (self.t / 'privat-anzeige.json').write_text('{"art": "bild"}')
+        self.assertEqual(agi.privat_befehle(self.t, nr, 'A'), ('Privat: A', []), 'ohne bekannte Adresse kein Bild')
+        (self.t / 'prov-stand').mkdir()
+        (self.t / 'prov-stand' / 'a.json').write_text('{"zeit": 1, "server": "192.0.2.1"}')
+        (self.t / 'prov-stand' / 'b.json').write_text('{"zeit": 2, "server": "192.0.2.2"}')
+        self.assertEqual(agi.privat_befehle(self.t, nr, 'A'), ('Privat: A', ['SET VARIABLE "__PH_BILD" "http://192.0.2.2:8780/bild/privat.jpg"']))
+        self.assertFalse(agi.ist_privat('0301234567'), 'zwei Patienten: kein Kennzeichen')
+        (self.t / 'privat-anzeige.json').write_text('{"art": "name"}')
+        self.assertEqual(agi.privat_befehle(self.t, nr, 'A'), ('Privat: A', []))
+
     def test_ziel_beim_rauswaehlen(self):
         # Rauswählen (Wunsch des Nutzers 21.12.2026): Name der gewählten Nummer ans Telefon, Dial ohne Namen der Leitung
         def lauf(*a):

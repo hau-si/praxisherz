@@ -1,5 +1,17 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.203
+
+- **Name beim Rauswählen** (Meldung des Nutzers 23.12.2026): Die Anlage fand den Namen im Verzeichnis, schickte ihn dem Telefon aber nie. Jetzt geht er
+  mit (P-Asserted-Identity und Remote-Party-ID). Gilt, wenn die Nummer zu genau einem Eintrag gehört.
+- **Telefonbuch vom Server:** Die Taste „Verzeichnis“ der Snom-Telefone öffnet eine Suche; auf dem Gerät liegt nichts. Einstellbar unter
+  Einstellungen → Tasten und Töne für alle: aus, Telefone der Praxis und feste Einträge (Vorgabe) oder zusätzlich Patienten. Patienten erst ab drei Buchstaben, höchstens
+  30 Treffer, nie Faxnummern. Suchwörter stehen nicht im Protokoll.
+- **Farbschema** der Snom-Telefone wählbar: dunkel (Vorgabe) oder hell.
+- **Privatpatienten kennzeichnen** (Vorgabe aus): „Privat:“ vor dem Namen, auf Wunsch zusätzlich ein blaues Bild (Call-Info mit `purpose=icon`).
+- Die Übertragung des Namens ist mit echtem Asterisk geprüft. Nicht an einem Snom-Telefon geprüft: Suche über die Taste „Verzeichnis“, helles
+  Farbschema und ob das Bild erscheint.
+
 ## 0.1.0-beta.202
 
 - **Verschlüsselte Snom-Telefone (Port 5063) meldeten sich weiter nicht an** (Meldung des Nutzers 23.12.2026, D785): Das Telefon lehnte das

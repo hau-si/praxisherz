@@ -4,6 +4,12 @@
 
 - Aufgaben 0.1.0-beta.50: Ablauf „EU-Abkommen (EHIC)“ und Abläufe „bei Bedarf“, auf Wunsch mit Patientennummer. Die Suche im Menü findet ihn unter EHIC, PEB, Ausland und SVA.
 
+## 0.22.0-beta.471
+
+- **Praxis → Verzeichnis sucht beim Tippen** (Wunsch des Nutzers 23.12.2026): Treffer und Filterzahlen erscheinen sofort, Namensteile in beliebiger
+  Reihenfolge genügen („mus ma“). Ein rechts geöffneter Eintrag bleibt dabei stehen. Im Browser geprüft, nicht auf der VM.
+- „Neu in Praxisherz“ und Menüsuche: Telefonbuch, Farbschema und Kennzeichen für Privatpatienten an den Snom-Telefonen (Telefon 0.1.0-beta.203).
+
 ## 0.22.0-beta.470
 
 - **Patientenkopf aufgeräumt:** Einwilligungen stehen als kleine Symbole (E-Mail, SMS, Erinnerungen, PVS, Datenschutz, Rechnungsweg) mit ✓ ja, ? offen,

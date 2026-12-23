@@ -48,6 +48,7 @@ check($e['art'] === 'fest' && $e['nachname'] === 'Apotheke am Markt' && $e['grup
 check(Verzeichnis::gruppen() === ['Apotheke' => 1, 'Labor' => 1] && count(Verzeichnis::liste('fest')) === 2 && count(Verzeichnis::liste('fest', '', 'Labor')) === 1, 'Gruppen und Liste');
 check(Verzeichnis::name(Verzeichnis::nachNummer('+49 30 1234590')) === 'Apotheke am Markt', 'Anrufer: feste Nummer erkannt');
 check(Verzeichnis::name(Verzeichnis::nachNummer('030 1234593')) === 'Labor Beispiel', 'Nummer ohne Vorwahl mit der Ortsvorwahl');
+check(array_column(Verzeichnis::suchen('mar apo'), 'nachname') === ['Apotheke am Markt'], 'Namensteile in beliebiger Reihenfolge');
 check(array_column(Verzeichnis::suchen('apotheke'), 'nachname') === ['Apotheke am Markt'] && Verzeichnis::suchen('apotheke', 30, 'patient') === [], 'Suche findet feste Nummern, nach Art getrennt');
 Verzeichnis::speichern($apo, ['name' => 'Apotheke am Markt', 'gruppe' => 'Apotheke', 'tel' => ['030 1234590']], 'fest');
 check(count(Verzeichnis::eintrag($apo)['nummern']) === 1 && Verzeichnis::nachNummer('030 1234591') === null, 'feste Nummer geändert');
