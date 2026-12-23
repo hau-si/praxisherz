@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from urllib.parse import parse_qs, urlsplit
 
 try:
     from playwright.sync_api import sync_playwright
@@ -420,6 +421,44 @@ class PatientUebersicht(unittest.TestCase):
         pg = self.seite(('**/verwaltung/patienten', liste))
         pg.locator('.pu-zurueck').click()
         pg.wait_for_url('**/verwaltung/patienten')
+
+    def test_suche_beim_tippen(self):
+        """Verzeichnis: Treffer schon beim Tippen, auch mit Namensteilen; der offene Eintrag bleibt, die letzte Eingabe zählt."""
+        namen = ('Mustermann, Max', 'Musterfrau, Maria', 'Beispiel, Erika')
+        fragen = []
+
+        def seite(r):
+            q = parse_qs(urlsplit(r.request.url).query).get('q', [''])[0]
+            fragen.append(q)
+            if q == 'm':
+                time.sleep(0.6)   # langsame Antwort auf eine ältere Eingabe
+            teile = q.lower().split()
+            zeilen = ''.join(f'<a class="vz-zeile">{n}</a>' for n in namen if all(t in n.lower() for t in teile))
+            r.fulfill(content_type='text/html', body='<!doctype html><body><section class="vz-liste"><form method="get" action="/verwaltung/patienten" class="vz-suche">'
+                      f'<input type="hidden" name="filter" value="privat"><input type="search" name="q" value="{q}"></form>'
+                      f'<div class="vg-chips"><a href="?q={q}">Alle</a></div><div class="vz-zeilen">{zeilen}</div></section>'
+                      '<div class="vz-rechts"><input id="offen"></div><script src="/assets/core.js"></script></body>')
+        pg = self.browser.new_page(viewport={'width': 1440, 'height': 900})
+        self.addCleanup(pg.close)
+        pg.route('**/verwaltung/patienten*', seite)
+        pg.goto(f'{self.url}/verwaltung/patienten?filter=privat')
+        pg.locator('#offen').fill('noch nicht gespeichert')
+        feld = pg.locator('.vz-suche input[type=search]')
+        feld.press_sequentially('mus ma', delay=30)
+        pg.wait_for_url('**/verwaltung/patienten?filter=privat&q=mus+ma')
+        self.assertEqual(pg.locator('.vz-zeile').all_inner_texts(), ['Mustermann, Max', 'Musterfrau, Maria'])
+        self.assertEqual(pg.locator('.vg-chips a').get_attribute('href'), '?q=mus ma')
+        self.assertEqual(pg.locator('#offen').input_value(), 'noch nicht gespeichert')
+        self.assertTrue(feld.evaluate('e => e === document.activeElement'), 'weitertippen möglich')
+        feld.fill('m')
+        pg.wait_for_timeout(300)
+        feld.fill('erika')
+        pg.wait_for_url('**q=erika')
+        pg.wait_for_timeout(700)
+        self.assertEqual(pg.locator('.vz-zeile').all_inner_texts(), ['Beispiel, Erika'])
+        feld.fill('')
+        pg.wait_for_url('**/verwaltung/patienten?filter=privat')
+        self.assertEqual(pg.locator('.vz-zeile').count(), 3)
 
     def test_weg_aus_dem_modul(self):
         for breite in (1440, 390):

@@ -29,6 +29,10 @@ $cfg = Anlage::laden();
 check($cfg['kanaele']['gesamt'] === 4 && $cfg['leitungen'] === [] && !Anlage::eingerichtet(), 'Vorgaben');
 check($cfg['warteschlange']['rufversuch'] === 120 && Anlage::kanaeleSpeichern($cfg, ['rufversuch' => '45'])['warteschlange']['rufversuch'] === 45, 'Rufversuch: Vorgabe 120, einstellbar');
 check(Anlage::telefoneAlle($cfg, ['weiterverbinden' => 'direkt'])['provisionierung']['weiterverbinden'] === 'direkt' && Anlage::telefoneAlle($cfg, ['weiterverbinden' => 'x'])['provisionierung']['weiterverbinden'] === 'angekuendigt', 'Weiterverbinden einstellbar');
+$pv = Anlage::telefoneAlle($cfg, ['thema' => 'Light', 'telefonbuch' => 'patienten', 'privat' => 'bild'])['provisionierung'];
+check([$pv['thema'], $pv['telefonbuch'], $pv['privat']] === ['Light', 'patienten', 'bild'], 'Farbschema, Telefonbuch und Privat einstellbar');
+$pv = Anlage::telefoneAlle($cfg, ['thema' => 'x', 'telefonbuch' => 'x', 'privat' => 'x'])['provisionierung'];
+check([$pv['thema'], $pv['telefonbuch'], $pv['privat']] === ['Dark', 'fest', 'aus'], 'Farbschema, Telefonbuch und Privat: Vorgaben');
 check(Anlage::ueberblick()[0]['state'] === 'open', 'Überblick: Leitung fehlt');
 
 // Leitung: Passwort verschlüsselt gespeichert, leer behält das alte

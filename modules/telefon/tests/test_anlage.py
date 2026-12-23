@@ -342,6 +342,8 @@ class Anlage(unittest.TestCase):
         self.assertIn('<user_outbound idx="1" perm="R"></user_outbound>', xml)
         self.assertIn('<codec_priority_list idx="1" perm="R">pcma,pcmu,telephone-event</codec_priority_list>', xml)   # zentral nur alaw/ulaw, nie G.722
         self.assertNotIn('g722', xml)
+        # Name des Angerufenen beim Rauswählen: nur mit PAI/RPID erfährt das Telefon ihn
+        self.assertIn('send_pai=yes\nsend_rpid=yes\ntrust_id_outbound=yes\n', phone.split('[201]\ntype=endpoint')[1].split('\n[')[0])
         b['nebenstellen'][1]['port'] = 5061
         with self.assertRaises(self.a.Fehler):
             self.a.check(b)
@@ -713,6 +715,17 @@ class KienzlefonBruecke(unittest.TestCase):
         self.a.anwenden(b)
         self.assertIn('timeout=120\n', (etc / 'queues-kfx.conf').read_text())
         self.assertNotIn('ph-klingeln', (etc / 'extensions-kienzlefon.conf').read_text())
+
+    def test_privatpatient_mit_bild(self):
+        b = beispiel()
+        self.assertNotIn('ph-klingelton', self.a.render(self.a.check(b))['extensions-kfx-telefonie.conf'])
+        b['provisionierung'] = {'privat': 'bild'}
+        files = self.a.klingelton_anwenden({'extensions-a.conf': ' same => n,Queue(praxis,,,,600)\n'}, self.a.check(b))
+        self.assertIn('Set(__PH_RUF=)\n same => n,Queue(praxis,b(ph-klingelton^s^1),,,600)', files['extensions-a.conf'])   # Klingelton bleibt unverändert
+        self.assertIn('PJSIP_HEADER(add,Call-Info)=<${PH_BILD}>\\;purpose=icon', files['extensions-kfx-telefonie.conf'])
+        b['provisionierung'] = {'privat': 'x'}
+        with self.assertRaises(self.a.Fehler):
+            self.a.check(b)
 
     def test_klingelton_je_rufgruppe(self):
         """Klingelton für Normal und ROT (Wunsch des Nutzers 19.12.2026): Anrufe tragen Alert-Info, die Telefone ordnen den Klingelton zu."""
@@ -1153,7 +1166,8 @@ class EinrichtungTelefone(unittest.TestCase):
             cfg['nebenstellen'][1]['mac'] = '000413-a1b2c4'
             c = a.check(cfg)
             self.assertEqual([x['mac'] for x in c['nebenstellen']], ['000413a1b2c3', '000413a1b2c4', ''])
-            self.assertEqual(c['provisionierung'], {'aktiv': False, 'schluessel': '', 'zeitserver': 'de.pool.ntp.org', 'firmware_direkt': False, 'weiterverbinden': 'angekuendigt'})
+            self.assertEqual(c['provisionierung'], {'aktiv': False, 'schluessel': '', 'zeitserver': 'de.pool.ntp.org', 'firmware_direkt': False, 'weiterverbinden': 'angekuendigt',
+                                                'thema': 'Dark', 'telefonbuch': 'fest', 'privat': 'aus'})
             for schlecht, text in (('00:04:13', 'MAC-Adresse ungültig'), ('zz0413a1b2c3', 'MAC-Adresse ungültig')):
                 cfg = beispiel()
                 cfg['nebenstellen'][0]['mac'] = schlecht
@@ -1182,7 +1196,7 @@ class EinrichtungTelefone(unittest.TestCase):
             schluessel = 'ab' * 16
             cfg['provisionierung'] = {'aktiv': True, 'schluessel': schluessel}
             c = a.check(cfg)
-            self.assertEqual(a.provisionierung_schreiben(c), ['000413a1b2c3.xml'])
+            self.assertEqual(a.provisionierung_schreiben(c), ['000413a1b2c3.xml', 'telefonbuch.json'])
             datei = Path(d) / 'prov' / schluessel / '000413a1b2c3.xml'
             text = datei.read_text(encoding='utf-8')
             self.assertIn('<user_name idx="1" perm="R">201</user_name>', text)
@@ -1278,6 +1292,66 @@ class EinrichtungTelefone(unittest.TestCase):
 
 class ProvDienst(unittest.TestCase):
     """lib/prov-dienst: liefert nur Dateien zu Schlüssel und MAC, setzt den Servernamen ein, bremst Fehlversuche."""
+
+    def test_telefonbuch(self):
+        import json
+        import sqlite3
+        import xml.etree.ElementTree as ET
+        from importlib.machinery import SourceFileLoader
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            a = load(Path(d))
+            schluessel = 'ab' * 16
+            cfg = beispiel()
+            cfg['nebenstellen'][0]['mac'] = '000413a1b2c3'
+            cfg['provisionierung'] = {'aktiv': True, 'schluessel': schluessel}
+            with mock.patch.object(a, 'DATA', Path(d)):
+                c = a.check(cfg)
+                self.assertEqual((c['provisionierung']['thema'], c['provisionierung']['telefonbuch']), ('Dark', 'fest'))
+                a.provisionierung_schreiben(c)
+                ordner = Path(d) / 'prov' / schluessel
+                datei = (ordner / '000413a1b2c3.xml').read_text(encoding='utf-8')
+                self.assertIn('<ui_theme perm="">Dark</ui_theme>', datei)
+                self.assertIn(f'>url http://{{{{IP}}}}:{a.PROV_PORT}/{schluessel}/telefonbuch.xml</dkey_directory>', datei)
+                buch = json.loads((ordner / 'telefonbuch.json').read_text(encoding='utf-8'))
+                self.assertEqual(buch['art'], 'fest')
+                self.assertNotIn('passwort', json.dumps(buch))
+                cfg['provisionierung'].update(thema='Light', telefonbuch='aus')
+                a.provisionierung_schreiben(a.check(cfg))
+                datei = (ordner / '000413a1b2c3.xml').read_text(encoding='utf-8')
+                self.assertIn('<ui_theme perm="">Light</ui_theme>', datei)
+                self.assertNotIn('dkey_directory', datei)
+                self.assertFalse((ordner / 'telefonbuch.json').exists())
+                for feld, wert in (('thema', 'Bunt'), ('telefonbuch', 'alle')):
+                    with self.assertRaises(a.Fehler):
+                        a.check({**cfg, 'provisionierung': {**cfg['provisionierung'], feld: wert}})
+            db = Path(d) / 'patienten.sqlite'
+            con = sqlite3.connect(db)
+            con.executescript("""CREATE TABLE patienten (rid INTEGER PRIMARY KEY, nummer TEXT, vorname TEXT, nachname TEXT, geburt TEXT, art TEXT);
+                CREATE TABLE telefone (rid INTEGER, original TEXT, schluessel TEXT, art TEXT DEFAULT '');
+                INSERT INTO patienten VALUES (1, '', '', 'Klinik Beispielstadt', '', 'fest'), (2, '7', 'Max', 'Österreich-Muster', '1970-01-01', 'patient');
+                INSERT INTO telefone VALUES (1, '0800 000 1', '', 'Labor'), (1, '0800 000 2', '', 'Fax Labor'), (2, '0800/0003', '', '');""")
+            con.commit()
+            con.close()
+            with mock.patch.dict(os.environ, {'PRAXISHERZ_DATEN': d, 'PRAXISHERZ_PATIENTEN_ORDNER': d}):
+                dienst = SourceFileLoader('prov_dienst_buch', str(HERE.parent / 'lib' / 'prov-dienst')).load_module()
+                self.assertIsNone(dienst.buch_xml(schluessel, '192.0.2.1', 'kli'))      # ausgeschaltet
+                intern = [['201', 'Empfang & <Tresen>']]
+
+                def suche(art: str, q: str) -> list:
+                    (ordner / 'telefonbuch.json').write_text(json.dumps({'art': art, 'intern': intern}), encoding='utf-8')
+                    x = ET.fromstring(dienst.buch_xml(schluessel, '192.0.2.1', q).encode())
+                    return [(e.findtext('Name'), e.findtext('Telephone')) for e in x.iter('DirectoryEntry')]
+                self.assertEqual(suche('fest', ''), [('Empfang & <Tresen>', '201'), ('Klinik Beispielstadt – Labor', '08000001')])   # nie Fax
+                self.assertEqual(suche('fest', 'LABOR'), [('Klinik Beispielstadt – Labor', '08000001')])
+                self.assertEqual(suche('fest', 'öster')[0][0], 'Nichts gefunden')       # Patienten nur, wenn eingeschaltet
+                self.assertEqual(suche('patienten', 'öster'), [('Österreich-Muster, Max', '08000003')])
+                self.assertEqual(suche('patienten', 'max öst'), [('Österreich-Muster, Max', '08000003')])
+                self.assertEqual(suche('patienten', 'ös')[0][0], 'Nichts gefunden')     # erst ab drei Zeichen
+                self.assertEqual(suche('patienten', '%%%%')[0][0], 'Nichts gefunden')   # Platzhalter liefern nie die ganze Liste
+                self.assertEqual(len(suche('patienten', '')), 2)
+                maske = ET.fromstring(dienst.buch_xml(schluessel, '192.0.2.1', None).encode())
+                self.assertEqual((maske.tag, maske.findtext('InputItem/QueryStringParam')), ('SnomIPPhoneInput', 'q'))
 
     def test_abruf(self):
         import http.client

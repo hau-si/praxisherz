@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.470
+
+- **Praxis → Verzeichnis sucht beim Tippen** (Wunsch des Nutzers 23.12.2026): Treffer und Filterzahlen erscheinen sofort, Namensteile in beliebiger
+  Reihenfolge genügen („mus ma“). Ein rechts geöffneter Eintrag bleibt dabei stehen. Im Browser geprüft, nicht auf der VM.
+- „Neu in Praxisherz“ und Menüsuche: Telefonbuch, Farbschema und Kennzeichen für Privatpatienten an den Snom-Telefonen (Telefon 0.1.0-beta.203).
+
 ## 0.22.0-beta.469
 
 - **Recall (Praxis → Recall):** Patienten an einen Termin erinnern, eine Karte je Anlass (Grippeimpfung, Gesundheitsuntersuchung, Sono-Kontrolle,
