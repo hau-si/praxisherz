@@ -1,5 +1,5 @@
 /* Modul Sono. Farben, Schriftgrößen und Radien nur aus den festen Stufen der Basis (docs/MODUL-GESTALTUNG.md). */
-.so-gitter { display: grid; grid-template-columns: var(--liste, 340px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.so-gitter { display: grid; grid-template-columns: var(--liste, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .so-mitte > * + *, .so-arbeit > * + * { margin-top: 14px; }
 .so-mitte .card, .so-mitte > .card { margin-bottom: 0; }
 /* Patientenkarte oben über der Arbeitsfläche: die Liste links reicht über beide Zeilen */
@@ -14,12 +14,19 @@
 .so-suchform { margin: 0; }
 .so-suchform input { width: 100%; }
 .so-tage { margin: 4px 0 6px; font-size: 13px; color: #5c6e69; }
-.so-vg-filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
-.so-vg-filter input[type=search] { flex: 1 1 160px; width: auto; margin: 0; }
-.so-vg-filter select { flex: 0 0 auto; width: auto; margin: 0; }
-.so-vg-filter button { margin: 0; }
-.so-vg-zeit { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0; }
-.so-vg-nav { display: inline-flex; align-items: center; gap: 6px; }
+.so-vg-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.so-vg-bar .zeitwahl { margin: 0; }
+.so-vg-nav { display: flex; gap: 6px; align-items: center; min-width: 0; max-width: 100%; }
+.so-vg-nav .so-vg-tag { flex: 0 1 160px; min-width: 0; margin: 0; }
+.so-vg-nav input { width: 100%; min-width: 0; margin: 0; }
+.so-vg-nav a.button { margin: 0; }
+.so-vorgaenge h2 { margin: 0; }
+.so-vg-filter { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; margin: 12px 0; }
+.so-vg-filter .vg-chip { display: inline-flex; align-items: center; gap: 4px; }
+.so-vg-filter .vg-chip .ico { width: 14px; height: 14px; }
+.so-vg-suche { margin: 0 0 12px; }
+.so-vg-suche input[type=search] { width: 100%; max-width: 380px; margin: 0; }
+#so-vg-liste[aria-busy] { opacity: .6; }
 .so-vg-scroll { overflow-x: auto; position: relative; }
 .so-vg-tabelle { width: 100%; border-collapse: collapse; font-size: 14px; }
 .so-vg-tabelle th, .so-vg-tabelle td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #dce5e2; white-space: nowrap; }
@@ -153,7 +160,7 @@ details.how li { margin: 6px 0; }
   .so-raster, .so-vgl-bilder { grid-template-columns: 1fr 1fr; }
   .so-dialog.zwei .so-dinhalt { grid-template-columns: 1fr; }
   .so-knoepfe { margin-left: 0; }
-  .so-vg-filter select { flex: 1 1 100%; min-width: 0; } .so-vg-zeit .zeitwahl a { padding: 10px 12px; }
+  .so-vg-bar .zeitwahl a { padding: 10px 11px; } .so-vg-suche input[type=search] { max-width: none; } .so-vg-filter > .vg-chips { max-width: 100%; }
 }
 @media print { .so-gitter #so-spalte, .so-bar { display: none; } }
 /* Diagnosen und Procedere im Befund */
@@ -162,6 +169,11 @@ details.how li { margin: 6px 0; }
 #so-procedere { margin: 0 0 8px; font-size: 14px; }
 #so-procedere.so-neu { background: #fff8e6; border-color: #ecd28a; }
 #so-recall { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font-size: 14px; }
+.so-damals + #so-recall { margin-top: 8px; }
+#so-recall .so-abstand { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.so-abstand > span { color: #5c6e69; font-size: 13px; font-weight: 600; }
+.so-mitte .so-abstand button.vg-chip { width: auto; margin: 0; padding: 5px 12px; font-size: 13px; }
+.so-proc { margin: 0 0 8px; }
 #so-recall label.check { margin: 6px 0; font-weight: 400; }
 #so-recall .so-recall-tag { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; }
 #so-recall input[type="date"] { width: auto; margin: 0; padding: 5px 8px; font-size: 14px; }

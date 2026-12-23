@@ -477,7 +477,8 @@ check(str_contains($o, 'id="sc-editor-daten"') && str_contains($o, 'So schreiben
 check(str_contains(aufruf($dir, '/fragebogen/vorlagen?art=scores', 'scores'), '#CODE=403'), 'Score-Vorlagen nur mit Recht');
 // Mappe: rechnen, merken, Verlauf, gemerkte Angabe, löschen
 $o = aufruf($dir, '/fragebogen/scores', 'scores');
-check(str_contains($o, 'id="sc-daten"') && str_contains($o, '<aside class="sc-links"><section class="card sc-spalte" id="sc-liste-karte">') && str_contains($o, '<div class="sc-pk"><div id="sc-pkarte">') && stripos($o, 'Beispiel-Score ' . '\\u003Ci' . '\\u003E') !== false && !str_contains($o, 'Beispiel-Score <i>') && !str_contains($o, ' style="'), 'Mappe: Daten im JSON-Block ohne spitze Klammern');
+check(str_contains($o, 'id="sc-daten"') && str_contains($o, '<aside class="vg-spalte sc-spalte" id="sc-liste-karte"><div class="vg-kopf"><h2>Scores</h2></div><input type="search" id="sc-suche"')
+    && strpos($o, 'id="sc-suche"') < strpos($o, 'id="sc-chips"') && strpos($o, 'id="sc-chips"') < strpos($o, '<div class="vg-liste" id="sc-liste">') && str_contains($o, '<div class="sc-pk"><div id="sc-pkarte">') && stripos($o, 'Beispiel-Score ' . '\\u003Ci' . '\\u003E') !== false && !str_contains($o, 'Beispiel-Score <i>') && !str_contains($o, ' style="'), 'Mappe: Daten im JSON-Block ohne spitze Klammern');
 $j = $js($api(['aktion' => 'rechnen', 'score' => $sid, 'patient' => $max, 'antworten' => ['sturz' => 'nein']]));
 check(($j['fertig'] ?? true) === false && in_array('gewicht', (array)($j['offen'] ?? $j['fehlt'] ?? []), true), 'unvollständig: Gewicht fehlt');
 check(str_contains($api(['aktion' => 'speichern', 'score' => $sid, 'patient' => $max, 'antworten' => ['sturz' => 'nein']]), '#CODE=422'), 'unvollständig wird nicht gemerkt');

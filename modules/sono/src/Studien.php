@@ -90,7 +90,7 @@ final class Studien {
     public const SUCHE_MAX = 50000;
     public const VORGAENGE_JE_SEITE = 100;
     public const ZEITEN = ['tag' => 'Tag', 'woche' => 'Woche', 'monat' => 'Monat', 'jahr' => 'Jahr', 'alle' => 'Alle'];
-    public const STAENDE = ['alle' => 'Alle', 'offen' => 'Offen', 'fertig' => 'Fertig', 'import' => 'Importiert'];
+    public const STAENDE = ['alle' => 'Alle', 'offen' => 'Offen', 'fertig' => 'Erledigt', 'import' => 'Importiert'];
 
     /**
      * $suche: Name oder Patientennummer (Teil, Groß-/Kleinschreibung egal; Nummer auch ohne führende Nullen).
@@ -179,9 +179,12 @@ final class Studien {
 
     public static function zaehler(): array {
         $z = ['offen' => 0, 'fertig' => 0, 'befunden' => 0];
+        // Erledigte zählen wie die Liste: nur die letzten LISTE_TAGE
+        $f = Speicher::pdo()->prepare("SELECT COUNT(*) FROM studien s WHERE s.status = 'uebertragen' AND " . self::DATUM_SQL . ' >= CAST(? AS INTEGER)');
+        $f->execute([time() - self::LISTE_TAGE * 86400]);
+        $z['fertig'] = (int)$f->fetchColumn();
         foreach (Speicher::pdo()->query('SELECT status, COUNT(*) AS n FROM studien GROUP BY status')->fetchAll() as $r) {
             if (in_array($r['status'], self::OFFEN, true)) $z['offen'] += (int)$r['n'];
-            if ($r['status'] === 'uebertragen') $z['fertig'] += (int)$r['n'];
             if (in_array($r['status'], ['bilder', 'befund'], true)) $z['befunden'] += (int)$r['n'];
         }
         return $z;
@@ -441,7 +444,8 @@ final class Studien {
 
     /**
      * Befund speichern. $eingabe kommt aus dem Browser; der Stand der letzten Untersuchung und Übernahmen kommen immer vom Server.
-     * $tun (je ein Klick): 'normal' => true, 'neu' => 'o1:knoten', 'weg' => 'h1', 'best' => 'h1', 'tirads' => 'h1:<Kennung>', 'vor_beu' => true, 'vor_proc' => true.
+     * $tun (je ein Klick): 'normal' => true, 'neu' => 'o1:knoten', 'weg' => 'h1', 'best' => 'h1', 'tirads' => 'h1:<Kennung>', 'vor_beu' => true, 'vor_proc' => true,
+     * 'abstand' => 'm6' | 'w6' | 'keine' (Kontrolle im Procedere, Recall::klick).
      * Nur vom Programm selbst: 'staende' => [Kennung => Stand für den Vergleich], 'herde' => Herde einer anderen Voruntersuchung (uebernehmen), 'fenster'.
      */
     public static function befundSpeichern(\PraxisherzModul $k, int $id, array $eingabe, string $wer, ?int $jetzt = null, array $tun = []): array {
@@ -506,9 +510,18 @@ final class Studien {
         foreach ($b['herde'] as &$h) if (($tun['best'] ?? '') === $h['id']) $h['best'] = Herde::masseKennung($h);
         unset($h);
         if (!empty($tun['vor_beu']) && ($v = $vorige())) { $b['beurteilung'] = $v['befund']['beurteilung']; $b['hand'] = true; $b['beu_teil'] = ''; }
-        if (!empty($tun['vor_proc']) && ($v = $vorige())) $b['procedere'] = self::procDazu($b['procedere'], (string)$v['befund']['procedere']);
+        if (!empty($tun['vor_proc']) && ($v = $vorige())) {
+            $p = $b['procedere'];
+            foreach (self::teile((string)$v['befund']['procedere']) as $t) $p = Recall::ohneGleiche($p, $t, $s);
+            $neu = self::procDazu($p, (string)$v['befund']['procedere']);
+            if ($neu !== $p || $p === $b['procedere']) $b['procedere'] = $neu;   // zu lang: alles bleibt, wie es war
+        }
+        if (is_string($tun['abstand'] ?? null)) {
+            $neu = Recall::klick($s, $b, $tun['abstand']);
+            if ($neu === null) self::$hinweis = self::procVoll(); else $b = $neu;
+        }
         $b = self::abgleich($s, $b);
-        if (is_string($tun['tirads'] ?? null)) $b = self::tiradsUebernehmen($vorlage, $b, $tun['tirads'], $wer, $jetzt);
+        if (is_string($tun['tirads'] ?? null)) $b = self::tiradsUebernehmen($s, $vorlage, $b, $tun['tirads'], $wer, $jetzt);
         $b = self::beurteilungNachfuehren($vorlage, $b);
         if (!empty($tun['normal']) && $b['hand'] && !str_contains($b['beurteilung'], $b['beu_teil'])) self::$info = 'Alles auf normal gesetzt. Ihre eigene Beurteilung steht noch da; „Wieder vorschlagen lassen“ setzt den Normaltext ein.';
         // Befund einer anderen Untersuchungsart (nach einem Wechsel) aufheben: zurückgewechselt steht er wieder da
@@ -536,15 +549,17 @@ final class Studien {
         return $aus;
     }
 
+    private static function procVoll(): string { return 'Das Procedere ist voll (höchstens ' . Bausteine::PROCEDERE_MAX . ' Zeichen). Bitte erst kürzen.'; }
+
     private static function procDazu(string $alt, string $neu): string {
         if ($neu === '' || in_array($neu, self::teile($alt), true)) return $alt;
         $t = $alt === '' ? $neu : rtrim($alt, " ;") . '; ' . $neu;
-        if (mb_strlen($t) > Bausteine::PROCEDERE_MAX) { self::$hinweis = 'Das Procedere ist voll (höchstens ' . Bausteine::PROCEDERE_MAX . ' Zeichen). Bitte erst kürzen.'; return $alt; }
+        if (mb_strlen($t) > Bausteine::PROCEDERE_MAX) { self::$hinweis = self::procVoll(); return $alt; }
         return $t;
     }
 
     /** „Übernehmen“ im Ergebniskasten: gilt nur für genau das gezeigte Ergebnis. Das Procedere bekommt den dringlichsten übernommenen Vorschlag. */
-    private static function tiradsUebernehmen(array $vorlage, array $b, string $was, string $wer, int $jetzt): array {
+    private static function tiradsUebernehmen(array $s, array $vorlage, array $b, string $was, string $wer, int $jetzt): array {
         [$id, $kennung] = array_pad(explode(':', $was, 2), 2, '');
         $einst = Tirads::einstellung();
         if (!$einst['an']) { self::$hinweis = 'Der TIRADS-Rechner ist ausgeschaltet.'; return $b; }
@@ -559,6 +574,7 @@ final class Studien {
             if (!in_array($auto, [$b['proc_auto'], $b['proc_pruefen']], true) && in_array($auto, self::teile($b['procedere']), true)) $neu['proc_eigen'] = $auto;
             $p = $b['procedere'];
             foreach ([$b['proc_auto'], $b['proc_pruefen']] as $weg) if ($weg !== $neu['proc_eigen']) $p = self::ohneTeil($p, $weg);
+            if ($auto !== $neu['proc_eigen']) $p = Recall::ohneGleiche($p, $auto, $s);   // angeklickte Kontrolle mit anderem Abstand: der Vorschlag tritt an ihre Stelle
             $neu['procedere'] = self::procDazu($p, $auto);
             if (!in_array($auto, self::teile($neu['procedere']), true)) return $b;   // passt nicht mehr hinein (Hinweis steht)
             $neu['proc_auto'] = $auto;

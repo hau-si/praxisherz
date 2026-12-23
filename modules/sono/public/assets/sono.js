@@ -93,8 +93,86 @@
     suche.addEventListener('input', filtern);
     if (suche.value !== '') filtern();   // Sprung aus der Suche der Seitenleiste (?q=)
   }
-  // Auswahlfelder der Vorgänge wirken sofort
-  document.querySelectorAll('select[data-so-sofort]').forEach(function (s) { s.addEventListener('change', function () { s.form.submit(); }); });
+
+  /**
+   * Neu zeichnen, während in $halt (Datumsfeld) getippt wird: Das Feld selbst bleibt stehen, sonst begänne die Eingabe nach jeder Ziffer von vorn. → false, wenn das nicht geht.
+   */
+  function umFeldHerum(ziel, html, halt) {
+    if (!halt || halt.type !== 'date' || !ziel.contains(halt)) return false;
+    var neu = document.createElement('div');
+    neu.innerHTML = html;   // vom eigenen Server, dort maskiert
+    var feld = neu.querySelector('input[type="date"][name="' + halt.name + '"]'), alt = ziel;
+    if (!feld) return false;
+    while (alt !== halt && neu !== feld) {
+      var a = [].filter.call(alt.childNodes, function (n) { return n.contains(halt); })[0], b = [].filter.call(neu.childNodes, function (n) { return n.contains(feld); })[0], davor = true;
+      [].slice.call(alt.childNodes).forEach(function (n) { if (n !== a) n.remove(); });
+      [].slice.call(neu.childNodes).forEach(function (n) { if (n === b) davor = false; else alt.insertBefore(n, davor ? a : null); });
+      alt = a; neu = b;
+    }
+    return true;
+  }
+
+  // ---- Vorgänge: Zeitraum, Filter und Suche ohne neu geladene Seite ------------------------------------------------------------
+  // Gesucht wird auf dem Server (viele Untersuchungen). Der Suchtext geht im Körper der Anfrage mit, nie in der Adresse; für „Zurück“ merkt ihn der Verlauf des Tabs.
+  (function () {
+    var karte = document.getElementById('so-vg');
+    if (!karte) return;
+    var feld = document.getElementById('so-vg-q'), oben = document.getElementById('so-vg-oben'), liste = document.getElementById('so-vg-liste');
+    var formular = feld.form, ort = location.pathname + location.search, nummer = 0, uhr = null, zuletzt = feld.value.trim();
+    var merken = function () { try { history.replaceState({soVg: feld.value}, '', ort); } catch (e) { /* ohne Verlauf */ } };
+    /** Teil der Seite tauschen; Fokus und die Stelle der seitlich gewischten Filter bleiben. */
+    function tauschen(ziel, html) {
+      if (typeof html !== 'string' || ziel.innerHTML === html) return;
+      var a = document.activeElement, knopf = a && ziel.contains(a) ? a.getAttribute('data-so-vg') || a.name : '';
+      var stellen = [].map.call(ziel.querySelectorAll('.vg-chips'), function (c) { return c.scrollLeft; });
+      if (!umFeldHerum(ziel, html, a)) ziel.innerHTML = html;   // vom eigenen Server, dort maskiert
+      [].forEach.call(ziel.querySelectorAll('.vg-chips'), function (c, i) { c.scrollLeft = stellen[i] || 0; });
+      if (!knopf || a.isConnected) return;
+      var neu = [].filter.call(ziel.querySelectorAll('[data-so-vg], input[type="date"]'), function (e) { return (e.getAttribute('data-so-vg') || e.name) === knopf; })[0];
+      if (neu) neu.focus({preventScroll: true});
+    }
+    function laden(adresse, hoch) {
+      clearTimeout(uhr);
+      var n = ++nummer, wahl = {};
+      new URLSearchParams((adresse || ort).split('?')[1] || '').forEach(function (w, k) { wahl[k] = w; });
+      wahl.q = zuletzt = feld.value.trim();
+      liste.setAttribute('aria-busy', 'true');
+      senden(basis + '/vorgaenge', JSON.stringify(wahl)).then(function (j) {
+        if (n !== nummer) return;   // inzwischen weitergetippt oder etwas anderes gewählt
+        liste.removeAttribute('aria-busy');
+        if (typeof j.liste !== 'string') { melden(j.error || 'Die Liste ließ sich nicht laden. Bitte die Seite neu laden.', false, formular); return; }
+        if (adresse) ort = adresse;
+        merken();
+        tauschen(oben, j.oben);
+        tauschen(liste, j.liste);
+        document.getElementById('so-vg-sagen').textContent = liste.querySelector('p').textContent;   // vorgelesen wird nur die Zahl, nicht die ganze Tabelle
+        Object.keys(j.wahl || {}).forEach(function (k) { if (formular.elements[k]) formular.elements[k].value = j.wahl[k]; });
+        if (hoch) karte.scrollIntoView({block: 'start'});
+      }, function () { if (n === nummer) { liste.removeAttribute('aria-busy'); melden('Keine Verbindung zum Server.', false, formular); } });
+    }
+    /** Neue Suche beginnt auf der ersten Seite. */
+    function suchen() { if (feld.value.trim() !== zuletzt) laden(ort.replace(/([?&])seite=\d+&?/, '$1').replace(/[?&]$/, '')); }
+    feld.addEventListener('input', function () { clearTimeout(uhr); uhr = setTimeout(suchen, 250); });
+    formular.addEventListener('submit', function (e) { e.preventDefault(); suchen(); });
+    karte.addEventListener('click', function (e) {
+      var a = e.target.closest ? e.target.closest('a[data-so-vg]') : null;
+      if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      laden(a.getAttribute('href'), !!a.closest('.so-vg-seiten'));
+    });
+    karte.addEventListener('change', function (e) {
+      if (e.target.name !== 'tag' || e.target.type !== 'date' || e.target.value < '1900') return;   // leer oder die Jahreszahl ist erst halb getippt
+      var p = new URLSearchParams(new FormData(e.target.form));
+      laden(basis + '/vorgaenge?' + p.toString());
+    });
+    karte.addEventListener('submit', function (e) { if (e.target.classList.contains('so-vg-tag')) e.preventDefault(); });
+    // Handy: Die gewählte Blase steht in der seitlich gewischten Reihe sonst außerhalb des Bilds
+    [].forEach.call(oben.querySelectorAll('.vg-chips'), function (c) { var an = c.querySelector('.on'); if (an) c.scrollLeft += Math.max(0, an.getBoundingClientRect().right - c.getBoundingClientRect().right + 8); });
+    // Zurück aus einer Untersuchung: Suche wie verlassen. Der Name aus der Suche der Seitenleiste (?q=) verschwindet aus der Adresse.
+    var alt = history.state && typeof history.state.soVg === 'string' ? history.state.soVg : '';
+    ort = ort.replace(/([?&])q=[^&]*&?/, '$1').replace(/[?&]$/, '');
+    if (alt && !feld.value) { feld.value = alt; laden(); } else if (feld.value) merken();
+  })();
 
   // ---- Befund ----------------------------------------------------------------------------------------------------
   // Das Formular enthält alles, was gespeichert wird; das Skript schickt genau diese Felder (POST /befund) und zeichnet die Antwort ein.
@@ -160,6 +238,7 @@
     nachtragen(neu);
     if (!name || (a && a.isConnected)) return;
     var ziel = [].filter.call(form.elements, function (e) { return e.name === name && (!/^(checkbox|radio|submit)$/.test(e.type) || e.value === wert); })[0];
+    if (!ziel && name === 'abstand') ziel = form.querySelector('button[name="abstand"]');   // „keine Kontrolle“ verschwindet nach dem Klick
     if (!ziel) return;
     ziel.focus({preventScroll: true});
     try { if (von != null) ziel.setSelectionRange(von, von); } catch (e) { /* Feld ohne Schreibmarke */ }
@@ -179,7 +258,11 @@
     if (typeof j.dx === 'string' && document.getElementById('so-dx').innerHTML !== j.dx) mitFokus(function () { setze(document.getElementById('so-dx'), j.dx); }, neu);
     // Kontrolle für den Recall: nur neu zeichnen, wenn sich etwas geändert hat (sonst ginge ein halb getipptes Datum verloren)
     var recall = document.getElementById('so-recall');
-    if (typeof j.recall === 'string' && recall && recall.getAttribute('data-stand') !== j.recall_stand) mitFokus(function () { recall.innerHTML = j.recall; recall.setAttribute('data-stand', j.recall_stand); }, neu);
+    if (typeof j.recall === 'string' && recall && recall.getAttribute('data-stand') !== j.recall_stand) mitFokus(function () {
+      var tag = document.activeElement, bleibt = umFeldHerum(recall, j.recall, tag);
+      if (!bleibt) recall.innerHTML = j.recall;
+      recall.setAttribute('data-stand', !bleibt || (tag.value && j.recall.indexOf('value="' + tag.value + '"') >= 0) ? j.recall_stand : '');   // '' = beim nächsten Mal nachsehen
+    }, neu);
     if (j.stand) document.getElementById('so-befundstand').value = j.stand;
     if (typeof j.inhalt === 'string') {
       var auf = form.querySelector('.so-org.auf'), oben = !!auf && auf.classList.contains('oben');
@@ -365,6 +448,13 @@
       if (i.tagName === 'TEXTAREA') hoch(i);
       geaendert(false);
     });
+    // Leerer oder unmöglicher Termin (z. B. in der Vergangenheit): beim Verlassen des Felds gilt wieder der aus dem Abstand; sonst wäre auch jeder Knopf gesperrt
+    arbeit.addEventListener('focusout', function (e) {
+      var i = e.target;
+      if (i.name !== 'recall_tag' || !i.isConnected || i.validity.valid) return;
+      i.value = form.elements.recall_auto.value;
+      geaendert(true);
+    });
     arbeit.addEventListener('keydown', function (e) {
       var i = e.target;
       // Enter in einem Feld speichert nur; es drückt nie einen der Knöpfe oben
@@ -388,7 +478,7 @@
       klick[k.name] = k.value;
       if (k.name === 'normal') {
         speichern(klick, true).then(function (j) { if (j && window.Praxisherz && window.Praxisherz.rueckgaengig) window.Praxisherz.rueckgaengig('Alles auf normal gesetzt.', function () { speichern(null, true, vorher); }); });
-      } else if (k.name === 'weg') {
+      } else if (k.name === 'weg' || (k.name === 'abstand' && k.value === 'keine')) {
         speichern(klick).then(function (j) { if (j && window.Praxisherz && window.Praxisherz.rueckgaengig) window.Praxisherz.rueckgaengig('Entfernt.', function () { speichern(null, true, vorher); }); });
       } else if (k.name === 'neu') {
         speichern(klick).then(function (j) {   // gleich das erste Maß des neuen Herds eintragen

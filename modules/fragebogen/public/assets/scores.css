@@ -1,8 +1,20 @@
-/* Modul Fragebogen – Scores (Entwurf C mit Verlauf): links Patient, gemeinsame Angaben und die heutigen Scores, rechts Suche, Score und Verlauf. */
+/* Modul Fragebogen – Scores (Entwurf C mit Verlauf): links die Liste der Scores, rechts Patient, Score, gemeinsame Angaben, Mappe und Verlauf. */
 .sc-zw { display: grid; grid-template-columns: var(--liste, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
-.sc-links, .sc-rechts { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.sc-links > .card, .sc-rechts > .card { margin: 0; }
-.sc-links h2, .sc-rechts h2 { font-size: 18px; margin: 0 0 8px; }
+/* Listenspalte wie in den anderen Modulen: bleibt beim Blättern stehen, die Liste scrollt für sich */
+.sc-spalte { position: sticky; top: 12px; max-height: calc(100vh - 24px); box-sizing: border-box; }
+.sc-spalte .vg-kopf { min-height: 34px; }
+.sc-spalte > * { flex: none; }
+.sc-spalte > .vg-liste { flex: 0 1 auto; }
+@media (min-width: 901px) { .sc-spalte > .vg-chips { max-height: 108px; overflow-y: auto; } }   /* viele Fachgebiete: die halbe vierte Reihe zeigt, dass es weitergeht; die Liste behält den Platz */
+.sc-spalte .vg-zeile { display: flex; align-items: center; gap: 8px; }
+.sc-spalte .vg-zeile-kopf { flex: 1; min-width: 0; }
+.sc-spalte .vg-zeile-kopf strong { font-size: 14px; overflow-wrap: anywhere; }
+.sc-spalte .vg-marken { margin-top: 4px; }
+.sc-spalte .ib.an { color: #886100; background: #fff8e6; border-color: #ecd28a; }
+.sc-gewaehr { margin: 0; }
+.sc-rechts { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.sc-rechts > .card { margin: 0; }
+.sc-rechts h2 { font-size: 18px; margin: 0 0 8px; }
 .sc-patient label { display: block; font-weight: 600; font-size: 13px; }
 .sc-patient p { margin: 4px 0 8px; }
 .sc-angabe { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #dce5e2; }
@@ -19,21 +31,6 @@
 .sc-heute { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 0; border-top: 1px solid #dce5e2; font-size: 14px; }
 .sc-heute:first-child { border-top: 0; }
 .sc-heute > span:first-child { flex: 1; min-width: 120px; font-weight: 600; }
-.sc-suche input { margin: 0 0 8px; font-size: 16px; }
-.sc-suche .vg-chips { margin: 0; display: flex; gap: 6px; flex-wrap: wrap; }
-.sc-suche .vg-chips .vg-chip { font-size: 13px; padding: 5px 12px; }
-ul.sc-liste { list-style: none; margin: 0; padding: 0; }
-ul.sc-liste li { display: flex; align-items: center; gap: 8px; border-top: 1px solid #dce5e2; }
-ul.sc-liste li:first-child { border-top: 0; }
-ul.sc-liste li.an { background: #e5f3ed; border-radius: 10px; }
-ul.sc-liste li.sc-leer { padding: 12px 6px; color: #5c6e69; }
-button.sc-zeile { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; text-align: left; background: none; border: 0; color: inherit; padding: 9px 8px; min-height: 0; font-weight: 400; cursor: pointer; border-radius: 10px; }
-button.sc-zeile:hover { background: #f3faf7; }
-button.sc-zeile strong { display: block; font-size: 15px; }
-button.sc-zeile small { display: block; color: #5c6e69; font-size: 13px; }
-.sc-kats { display: flex; gap: 4px; flex-wrap: wrap; }
-ul.sc-liste .ib.an { color: #886100; background: #fff8e6; border-color: #ecd28a; }
-.sc-gewaehr { margin: 10px 0 0; }
 .sc-score .fb-detail-kopf h2 { font-size: 20px; margin: 0; }
 .sc-score .fb-detail-kopf p { margin: 0 0 6px; }
 .sc-feld { display: flex; align-items: center; gap: 14px; padding: 9px 0; border-top: 1px solid #dce5e2; }
@@ -110,9 +107,11 @@ input.sc-formel, textarea.sc-ausgabe-feld { font-family: ui-monospace, Menlo, Co
 @media (max-width: 900px) {
   .sc-zw { grid-template-columns: minmax(0, 1fr); }
   .sc-rechts { display: contents; }
+  .sc-spalte { position: static; max-height: none; }
   .sc-rechts > .sc-pk { order: -1; }
 }
 @media (max-width: 760px) {
+  .sc-spalte .vg-kopf { min-height: 40px; }
   .sc-feld, .sc-kommentar { flex-wrap: wrap; gap: 6px; }
   .sc-kommentar input { flex-basis: 100%; }
   .sc-eingabe, .sc-probe .sc-eingabe { max-width: 100%; }
@@ -130,6 +129,3 @@ input.sc-formel, textarea.sc-ausgabe-feld { font-family: ui-monospace, Menlo, Co
 .sc-patient label { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 600; }
 .sc-patient label select { width: auto; min-height: 0; height: 34px; padding: 2px 8px; margin: 0; font-size: 14px; }
 .sc-patient p { margin: 0; flex: 1 1 240px; }
-.sc-spalte { padding: 16px; }
-.sc-spalte h2 { font-size: 18px; margin: 0 0 10px; }
-.sc-spalte .sc-suche { margin-bottom: 8px; }

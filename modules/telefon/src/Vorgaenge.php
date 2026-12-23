@@ -1384,7 +1384,7 @@ final class Vorgaenge {
     public const LANG_SEKUNDEN = 25;
 
     /** Hat der Patient frei gesprochen oder geschrieben (sonst fertige Angaben aus dem Formular der Homepage oder selbst aufgeschrieben)? */
-    private static function freierText(array $v): string {
+    public static function freierText(array $v): string {
         $d = (array)($v['daten'] ?? []);
         $kitext = (array)(Akte::kiKommentar($v, 'kitext')['dateien'] ?? []);
         $online = ($d['quelle'] ?? '') === 'homepage';
@@ -1736,6 +1736,7 @@ final class Vorgaenge {
         $gruss = $praxis !== '' ? ' Ihre ' . (preg_match('/^praxis\b/i', $praxis) ? '' : 'Praxis ') . $praxis : ' Ihre Praxis';
         return match ($typ) {
             'rezeptbestellung' => 'Ihr Rezept liegt zur Abholung bereit.',
+            'erezept' => 'Ihr E-Rezept liegt auf Ihrer Versichertenkarte.',
             'ueb_req' => 'Ihre Überweisung liegt zur Abholung bereit.',
             'termin' => 'Bitte rufen Sie uns wegen Ihres Terminwunsches zurück.',
             default => 'Wir haben Ihr Anliegen erhalten und bearbeitet.',

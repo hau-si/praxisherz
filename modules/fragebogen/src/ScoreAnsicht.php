@@ -53,10 +53,11 @@ final class ScoreAnsicht {
             'offen' => (int)($q['id'] ?? 0), 'wer' => $k->name() !== '' ? $k->name() : $k->benutzer(), 'ohneAkte' => $ohne = $k->ohneAufrufBereit() || \PraxisherzGdt::an($k), 'nachlauf' => $ohne ? Start::NACHLAUF : 0];
         return $o . '<script type="application/json" id="sc-daten">' . self::json($daten) . '</script>'
             // Raster wie in allen Modulen mit Patient: links die Liste (Scores), rechts oben die Patientenkarte, darunter die Arbeitsfläche.
-            . '<div class="sc-zw"><aside class="sc-links"><section class="card sc-spalte" id="sc-liste-karte"><h2>Scores</h2>'
-            . '<div class="sc-suche"><input type="search" id="sc-suche" placeholder="Score suchen" title="Name, Stichwort oder Fachgebiet" aria-label="Score suchen" autocomplete="off">'
-            . '<div class="vg-chips" id="sc-chips"></div></div>'
-            . '<ul class="sc-liste" id="sc-liste"></ul><p class="muted klein sc-gewaehr">' . fb_h(Scores::HINWEIS) . '</p></section></aside>'
+            // Listenspalte wie in allen Modulen (Bauteil vg-spalte): Kopf, Suche, Blasen, Liste.
+            . '<div class="sc-zw"><aside class="vg-spalte sc-spalte" id="sc-liste-karte"><div class="vg-kopf"><h2>Scores</h2></div>'
+            . '<input type="search" id="sc-suche" placeholder="Score suchen" title="Name, Stichwort oder Fachgebiet" aria-label="Score suchen" autocomplete="off">'
+            . '<div class="vg-chips" id="sc-chips" role="group" aria-label="Scores filtern"></div>'
+            . '<div class="vg-liste" id="sc-liste"></div><p class="vg-leer sc-gewaehr">' . fb_h(Scores::HINWEIS) . '</p></aside>'
             . '<div class="sc-rechts"><div class="sc-pk"><div id="sc-pkarte"></div><div class="sc-patient" id="sc-patient" aria-live="polite"></div></div>'
             . '<section class="card sc-score" id="sc-score" hidden></section>'
             . '<section class="card" id="sc-angaben" hidden><h2>Angaben für alle Scores' . Ansicht::hilfe('Größe, Gewicht, Laborwerte und Vorerkrankungen geben Sie je Patient nur einmal ein; jeder Score, der sie braucht, ist damit vorbelegt. '

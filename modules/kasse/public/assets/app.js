@@ -195,21 +195,26 @@
 
   // ---- Zur Unterschrift (Modul Signatur) ---------------------------------------------------------------------------------------
 
+  const namen = leistungen => leistungen.map(s => s.label).join(', ');
   /** Knopf nur zeigen, wenn Signatur da ist und eine gewählte Leistung eine Unterschrift verlangt (Haken im Katalog). */
   function signaturKnopf(summe) {
     const knopf = feld('sign-send');
     if (!knopf) return;
     const st = Z.stand;
     const ids = st ? gewaehlteIds() : new Set();
-    const noetig = !!st && st.services.some(s => ids.has(s.id) && s.signature);
-    knopf.hidden = !SIGNATUR || !st || !st.patient || !noetig;
-    if (knopf.hidden && feld('sign-note')) feld('sign-note').hidden = true;
+    const noetig = st ? st.services.filter(s => ids.has(s.id) && s.signature) : [];
+    knopf.hidden = !SIGNATUR || !st || !st.patient || !noetig.length;
+    // Ist schon etwas unterschrieben, steht hier, wofür und was noch fehlt (ein Dokument gilt nur für seine Leistungen).
+    const notiz = feld('sign-note'), fertig = noetig.filter(s => s.unterschrieben), offen = noetig.filter(s => !s.unterschrieben);
+    notiz.hidden = knopf.hidden || !fertig.length;
+    if (!notiz.hidden) notiz.textContent = 'Unterschrieben: ' + namen(fertig) + '.' + (offen.length ? ' Unterschrift fehlt noch: ' + namen(offen) + '.' : '');
     knopf.disabled = Z.beschaeftigt || !(summe > 0);
   }
-  /** Positionen für Signatur: Ziffer, Text, Betrag in Cent. */
+  /** Positionen für Signatur: Kennung (damit die Kasse weiß, wofür unterschrieben ist), Ziffer, Text, Betrag in Cent; fertig = schon unterschrieben. */
   function signaturPositionen() {
     const rechnung = auswahlRechnung(gewaehlteIds());
-    const liste = rechnung.posten.concat(rechnung.zusatz).map(p => ({code: p.goae_code || '', label: p.label, cent: p.price_cents}));
+    const liste = rechnung.posten.concat(rechnung.zusatz)
+      .map(p => ({...(p.id && p.signature ? {id: p.id, ...(p.unterschrieben ? {fertig: 1} : {})} : {}), code: p.goae_code || '', label: p.label, cent: p.price_cents}));
     const frei = freierBetrag();
     if (Number.isFinite(frei) && frei > 0) liste.push({code: '', label: 'Sonstiger Betrag', cent: frei});
     return liste;
@@ -1349,14 +1354,14 @@
 
   /** Leistungen mit Unterschriftspflicht ohne eingegangene Unterschrift (vorher frisch nachfragen). */
   async function fehlendeUnterschriften(ids) {
-    if (Z.stand.signiert) return [];
-    let fehlend = Z.stand.services.filter(s => ids.has(s.id) && s.signature);
-    if (fehlend.length === 0) return fehlend;
+    const offen = () => Z.stand.services.filter(s => ids.has(s.id) && s.signature && !s.unterschrieben);
+    if (offen().length === 0) return [];
     try {
-      Z.stand.signiert = !!(await api('state')).signiert;
-      if (Z.stand.signiert) fehlend = [];
+      const fertig = new Set((await api('state')).services.filter(s => s.unterschrieben).map(s => s.id));
+      for (const s of Z.stand.services) s.unterschrieben = fertig.has(s.id);
+      summeZeigen();
     } catch { /* dann gilt der bekannte Stand */ }
-    return fehlend;
+    return offen();
   }
 
   /** Warum die Auswahl noch nicht kassiert werden kann: ['Text', Feld zum Weitermachen]; null = alles da. */
@@ -1379,9 +1384,10 @@
     // Unterschrift erforderlich, aber (noch) nicht eingegangen: nur nach Rückfrage kassieren.
     const fehlend = await fehlendeUnterschriften(ids);
     if (fehlend.length) {
+      const fertig = st.services.filter(s => ids.has(s.id) && s.signature && s.unterschrieben);
       const ja = await rueckfrage(knopf, {titel: 'Ohne Unterschrift kassieren?', rot: true, ja: 'Ja, ohne Unterschrift kassieren', zeilen: [
-        ['Unterschrift fehlt für', fehlend.map(s => s.label).join(', ')], ['Patient', patient], ['Betrag', feld('total').textContent],
-        ['Hinweis', 'Aus Signatur ist für diesen Patienten noch kein unterschriebenes Dokument eingegangen (nach dem Unterschreiben kann es einige Sekunden dauern). '
+        ['Unterschrift fehlt für', namen(fehlend)], ...(fertig.length ? [['Schon unterschrieben', namen(fertig)]] : []), ['Patient', patient], ['Betrag', feld('total').textContent],
+        ['Hinweis', 'Dafür ist aus Signatur noch kein unterschriebenes Dokument eingegangen (nach dem Unterschreiben kann es einige Sekunden dauern). '
           + (feld('sign-send').hidden ? '' : 'Mit „Abbrechen“ und „Zur Unterschrift“ zuerst unterschreiben lassen.')],
       ]});
       if (!ja) return;

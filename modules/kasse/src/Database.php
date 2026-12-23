@@ -5,7 +5,7 @@ namespace PraxisherzKasse;
 /** SQLite-Datei der Kasse (payments.sqlite) mit Schema-Pflege, Transaktionen und Dateisperren. */
 final class Database {
     /** Aktueller Stand des Schemas (PRAGMA user_version). */
-    private const STAND = 36;
+    private const STAND = 37;
 
     private const TEXT = "TEXT NOT NULL DEFAULT ''";
     private const NULL_ZAHL = 'INTEGER NOT NULL DEFAULT 0';
@@ -42,6 +42,7 @@ final class Database {
             'visits' => [
                 'patient_address' => "TEXT NOT NULL DEFAULT '[]'",
                 'signatur_offen' => $z, 'patient_nummer' => $t, 'signiert_at' => $z,
+                'signiert_fuer' => $t,   // seit Stand 37: Leistungen (JSON-Liste ihrer IDs), die unterschrieben sind; '' = für alle (Unterschriften ohne diese Angabe)
                 // Seit Stand 34: Start aus T2med lädt den Patienten nach der Antwort an den Starter (laedt = 1, Fehlertext in ladefehler);
                 // Kontaktdaten aus diesem Abruf verschlüsselt für kurze Zeit (App::KONTAKT_FRISCH), damit kein zweiter Abruf nötig ist.
                 'platz' => $t,      // PC, an dem der Besuch geöffnet wurde (GDT-Datei der Signatur im Hintergrund)

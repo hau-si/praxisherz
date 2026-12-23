@@ -45,41 +45,181 @@ final class Recall {
     /** Nur im Bedarfsfall („Kontrolle in 6 Monaten bei Beschwerden früher“ ist dagegen fest vereinbart). */
     private const BEDINGT = '/(?<![\p{L}])(?:ggf|gegebenenfalls|nur\s+(?:bei|falls|wenn)|(?:bei|falls|wenn)\s+(?:Bedarf|Beschwerden|Symptom\p{L}*|Auffälligkeit\p{L}*)(?!\s+(?:auch\s+)?(?:früher|eher|sofort|vorher|jederzeit)))(?![\p{L}])/iu';
 
+    /** Organe je Untersuchungsart: „Schilddrüsen-Kontrolle“ bei der Schilddrüse ist Ultraschall, „TSH-Kontrolle“ nicht („Darm“ fehlt mit Absicht: das wäre die Darmspiegelung). */
+    private const ORGANE = [
+        'abdomen' => 'Abdomen|(?:Ober|Unter)?bauch|Leber|Gallen(?:blase|wege?|gang)?|Pankreas|Bauchspeicheldrüse|Milz|Niere|Aort(?:a|en)|Harnblase|Blase|Prostata|Uterus|Gebärmutter',
+        'urogenital' => 'Niere|Harnblase|Blase|Harnwege?|Prostata|Urogenital',
+        'carotis' => '[CK]arotis|[CK]arotiden|Halsschlagader|Halsgefäß|Hals|Vertebralis',
+        'echo' => 'Herz|(?:Herz|Aorten|Mitral|Trikuspidal|Pulmonal)?klappe|Vorhof|Ventrikel|Perikard|Herzbeutel|Aort(?:a|en)|Echo(?:kardiogra(?:ph|f)ie)?',
+        'venen' => '(?:Bein)?vene|Bein',
+        'schilddruese' => '(?:Neben)?schilddrüse|Schilddrüsenknoten|Halslymphknoten|SD',
+        'thorax' => 'Thorax|Brustkorb|Pleura|Rippenfell|Lunge|Zwerchfell',
+        'aorta' => '(?:Bauch)?aort(?:a|en)|Bauchschlagader|Beckenarterie',
+    ];
+    private const UND = '(?<![\p{L}])(?:und|oder|sowie)(?![\p{L}])';
+
     /**
-     * Termin der Kontrolle aus dem Procedere, '' = keine. Bewusst einfach und streng: „Kontrolle“ (auch Verlaufs-, Sono-, Ultraschallkontrolle) und im
-     * selben Satzteil (kein Komma dazwischen) „in <Zahl> Wochen | Monaten | Jahren“, bei „3–5 Jahren“ der frühere; mehrere Kontrollen ⇒ die früheste.
-     * Verneintes, nur bei Bedarf Vereinbartes und Kontrollen ohne Ultraschall (Labor, MRT …) oder in einer anderen Praxis zählen nicht.
+     * Termin der Kontrolle aus dem Procedere, '' = keine. Bewusst einfach und streng: „Kontrolle“ (auch Verlaufs-, Sono-, Ultraschallkontrolle und ein Organ
+     * der Untersuchungsart $art davor) und im selben Satzteil (kein Komma dazwischen) „in <Zahl> Wochen | Monaten | Jahren“, bei „3–5 Jahren“ der frühere;
+     * mehrere Kontrollen ⇒ die früheste. Verneintes, nur bei Bedarf Vereinbartes und Kontrollen ohne Ultraschall (Labor, MRT …) oder in einer anderen
+     * Praxis zählen nicht.
      */
-    public static function erkennen(string $procedere, string $ab): string {
-        $o = '';
+    public static function erkennen(string $procedere, string $ab, string $art = ''): string { return self::naechste($procedere, $ab, $art)['termin'] ?? ''; }
+
+    /** Die früheste Kontrolle im Procedere (siehe finden) oder null. */
+    private static function naechste(string $procedere, string $ab, string $art): ?array {
+        $o = null;
+        foreach (self::finden($procedere, $ab, $art) as $x) if ($o === null || $x['termin'] < $o['termin']) $o = $x;
+        return $o;
+    }
+
+    /**
+     * Alle Kontrollen mit Abstand im Procedere. Stellen in Bytes: zeit = nur der Abstand („6 Monaten“), ganz = die ganze Angabe (zum Entfernen).
+     * @return list<array{termin:string, abstand:string, zeit:array{0:int,1:int}, ganz:array{0:int,1:int}}>
+     */
+    private static function finden(string $procedere, string $ab, string $art): array {
+        $o = [];
+        // „frei“ kann jedes Organ sein
+        $organe = $art === 'frei' ? implode('|', self::ORGANE) : (self::ORGANE[$art] ?? '');
         // Satzteile: Semikolon, Zeile, Satzende, Komma, freistehender Gedankenstrich (nicht in „3 - 5 Jahren“ und „Kontrolle Sono - in 6 Monaten“)
-        foreach (preg_split('/[;,\n]|\.\s+(?=\p{Lu})|(?<=\s)[-–—]\s+(?!\d|in\s)/u', $procedere) ?: [] as $teil) {
-            preg_match_all('/(?<![\p{L}])(?:(?:Verlaufs|Sono|Sonogra(?:ph|f)ie|Ultraschall)-?)?Kontroll(?:e|untersuchung|sono|sonogra(?:ph|f)ie|ultraschall)(?![\p{L}])((?:(?!kontroll).){0,80}?)(?<![\p{L}])in\s+(?:ca\.?\s*|etwa\s+|circa\s+|spätestens\s+)?'
+        foreach (preg_split('/[;,\n]|\.\s+(?=\p{Lu})|(?<=\s)[-–—]\s+(?!\d|in\s)/u', $procedere, -1, PREG_SPLIT_OFFSET_CAPTURE) ?: [] as [$teil, $wo]) {
+            preg_match_all('/(?<![\p{L}])(?:(?:Verlaufs|Sono|Sonogra(?:ph|f)ie|Ultraschall)-?' . ($organe !== '' ? '|(?:' . $organe . ')(?:n|en|s|es)?-?' : '') . ')?Kontroll(?:e|untersuchung|sono|sonogra(?:ph|f)ie|ultraschall)(?![\p{L}])((?:(?!kontroll).){0,80}?)(?<![\p{L}])in\s+(?:ca\.?\s*|etwa\s+|circa\s+|spätestens\s+)?'
                 . '(?:(einem\s+halben\s+Jahr)|(\d{1,2}|' . implode('|', array_keys(self::ZAHLEN)) . ')(?:\s*(?:–|-|bis|und|oder)\s*\d{1,2})?\s*(Woche|Monat|Jahr)(?:n|en|e)?)(?![\p{L}])/iu', $teil, $alle, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
             $ende = 0;
             foreach ($alle as $i => $m) {
                 // davor bis zur vorigen Kontrolle, danach bis „und/oder“ bzw. zur nächsten
+                $anfang = $ende;
                 $davor = substr($teil, $ende, (int)$m[0][1] - $ende);
                 $ende = (int)$m[0][1] + strlen($m[0][0]);
-                $danach = (string)preg_split('/(?<![\p{L}])(?:und|oder|sowie)(?![\p{L}])/iu', substr($teil, $ende, isset($alle[$i + 1]) ? (int)$alle[$i + 1][0][1] - $ende : null), 2)[0];
+                $rest = substr($teil, $ende, isset($alle[$i + 1]) ? (int)$alle[$i + 1][0][1] - $ende : null);
+                $danach = (string)preg_split('/' . self::UND . '/iu', $rest, 2)[0];
                 $mitte = (string)preg_replace('/nicht\s+(?:nüchtern|vergessen)/iu', '', $m[1][0]);
                 if (preg_match('/(?<![\p{L}])(?:kein\p{L}*|ohne|verzicht\p{L}*)(?![\p{L}])|(?<![\p{L}])nicht\s+(?:(?:zur|eine|erneute)\s+)?$/iu', $davor) || preg_match('/(?<![\p{L}])(?:kein\p{L}*|nicht|ohne)(?![\p{L}])/iu', $mitte)
                     || preg_match('/(?<![\p{L}])nicht(?:\s*$|(?![\p{L}]).*(?:nötig|notwendig|erforderlich|indiziert|sinnvoll|geplant|vorgesehen))|entbehrlich|unnötig|überflüssig|hinfällig|verzicht|entf[aä]ll|abgesehen/iu', $danach)) continue;
-                $naechst = (string)preg_replace('/^.*(?<![\p{L}])(?:und|oder|sowie)(?![\p{L}])/iu', '', $davor);
+                $naechst = (string)preg_replace('/^.*' . self::UND . '/iu', '', $davor);
                 if (preg_match(self::BEDINGT, $naechst) || preg_match(self::BEDINGT, $mitte) || preg_match(self::BEDINGT, $danach)) continue;
-                // „TSH-Kontrolle“, „Koloskopie-Kontrolle“: mit Bindestrich davor nur Ultraschall und Verlauf
+                // „TSH-Kontrolle“, „Koloskopie-Kontrolle“: mit Bindestrich davor nur Ultraschall, Verlauf und die Organe von oben
                 $schall = preg_match('/^(?:\p{L}+-)?\p{L}+/u', $m[0][0], $w) === 1 && preg_match('/sono|ultraschall/iu', $w[0]) === 1;
                 if (!$schall && preg_match('/([^\s]+)-$/u', $davor, $w) && !preg_match('/^(?:.*[-\/(])?(?:Sono|Sonogra(?:ph|f)ie|Ultraschall|Verlaufs?)$/iu', $w[1])) continue;
                 $schall = $schall || preg_match(self::SCHALL, $mitte) || preg_match('/(?:(?<![\p{L}])sono\p{L}*|ultraschall)[\s-]*$/iu', $davor);
                 if (preg_match(self::ANDERSWO, "$naechst $mitte $danach")) continue;
                 if (!$schall && preg_match(self::FACH, preg_replace('/(?<![\p{L}])(?:nach|laut|wegen|trotz)\s+\S+/iu', '', $naechst) . " $mitte $danach")) continue;
-                [$n, $einheit] = ($m[2][0] ?? '') !== '' ? [6, 'monat'] : [self::ZAHLEN[mb_strtolower($m[3][0])] ?? (int)$m[3][0], mb_strtolower($m[4][0])];
+                $halb = ($m[2][0] ?? '') !== '';
+                [$n, $einheit] = $halb ? [6, 'monat'] : [self::ZAHLEN[mb_strtolower($m[3][0])] ?? (int)$m[3][0], mb_strtolower($m[4][0])];
                 if ($n < 1 || $n > ($einheit === 'jahr' ? self::JAHRE_MAX : 60)) continue;
-                $t = self::plus($ab, $n, $einheit);
-                if ($o === '' || $t < $o) $o = $t;
+                // Die ganze Angabe: ab dem „und“ davor bzw. bis zum „und“ dahinter („oder bei Beschwerden“ gehört dazu)
+                $von = $anfang + (strlen($davor) - strlen($naechst));
+                if ($naechst !== $davor && preg_match('/\s*' . self::UND . '$/iu', substr($teil, $anfang, $von - $anfang), $u)) $von -= strlen($u[0]);
+                $bis = preg_match('/^\s*' . self::UND . '\s+(?:bei|falls|wenn)\s/iu', $rest) ? $ende + strlen($rest) : $ende + strlen($danach);
+                if (trim(substr($teil, 0, $von)) === '' && preg_match('/^' . self::UND . '\s*/iu', substr($teil, $bis), $u)) $bis += strlen($u[0]);
+                $o[] = ['termin' => self::plus($ab, $n, $einheit), 'abstand' => $einheit === 'woche' ? "w$n" : 'm' . ($einheit === 'jahr' ? 12 * $n : $n),
+                    'zeit' => [$wo + (int)$m[$halb ? 2 : 3][1], $wo + $ende], 'ganz' => [$wo + $von, $wo + $bis]];
             }
         }
         return $o;
+    }
+
+    // ---- Abstand anklicken -------------------------------------------------------------------------------------------------------
+    /** Blasen neben der Recall-Zeile: w = Wochen, m = Monate. Abstände aus den Vorschlägen der Praxis (Seite „Bausteine“) kommen dazu. */
+    public const ABSTAENDE = ['w6', 'm3', 'm6', 'm12', 'm24'];
+
+    /** „6 Wochen“, „3 Monate“, „2 Jahre“; $in = nach „in“ („3 Monaten“). */
+    public static function abstandText(string $a, bool $in = false): string {
+        $n = (int)substr($a, 1);
+        [$n, $eins, $viele] = $a[0] === 'w' ? [$n, 'Woche', 'Wochen'] : ($n >= 24 && $n % 12 === 0 ? [intdiv($n, 12), 'Jahr', $in ? 'Jahren' : 'Jahre'] : [$n, 'Monat', $in ? 'Monaten' : 'Monate']);
+        return $n . ' ' . ($n === 1 ? $eins : $viele);
+    }
+
+    /**
+     * Vorschläge der Praxis für das Procedere aufteilen: „Kontrolle … in 6 Monaten“ mit gleichem Wortlaut steht schon in den Blasen.
+     * @return array{stamm:string, abstaende:list<string>, rest:list<string>} stamm = Wortlaut vor „in …“ für eine neue Kontrolle
+     */
+    public static function vorschlaege(string $art, array $liste): array {
+        $lesen = static fn(string $t): ?array => preg_match('/^(\S*Kontroll\S*(?:\s.*\S)?)\s+in\s+(\d{1,2})\s+(Woche|Monat|Jahr)(?:n|en|e)?\.?$/iu', $t, $m) && count($f = self::finden($t, '2026-01-01', $art)) === 1 ? [$m[1], $f[0]['abstand']] : null;
+        // Wortlaut der Praxis: was allgemein klingt („Kontrolle Sono Schilddrüse“) oder mehrfach vorkommt; ein einzelnes „Kontrolle Leberherd“ bleibt ein eigener Vorschlag
+        $vor = $lesen(Bausteine::procedereVorgabe($art)[0])[0] ?? 'Kontrolle Sono';
+        $allgemein = '/^\S*Kontroll\S*(?:\s+(?:Sono|Ultraschall|Duplex' . (isset(self::ORGANE[$art]) ? '|(?:' . self::ORGANE[$art] . ')(?:n|en|s|es)?' : '') . '))*$/iu';
+        $punkte = [];
+        foreach ($liste as $t) if (($x = $lesen($t)) !== null) $punkte[$x[0]] = ($punkte[$x[0]] ?? ($x[0] === $vor || preg_match($allgemein, $x[0]) ? 100 : 0)) + 1;
+        arsort($punkte);
+        $o = ['stamm' => $punkte && reset($punkte) > 1 ? (string)key($punkte) : $vor, 'abstaende' => self::ABSTAENDE, 'rest' => []];
+        foreach ($liste as $t) {
+            $x = $lesen($t);
+            if ($x === null || $x[0] !== $o['stamm']) $o['rest'][] = $t;
+            elseif (!in_array($x[1], $o['abstaende'], true)) $o['abstaende'][] = $x[1];
+        }
+        usort($o['abstaende'], static fn($a, $b) => (int)substr($a, 1) * ($a[0] === 'w' ? 7 : 30) <=> (int)substr($b, 1) * ($b[0] === 'w' ? 7 : 30));
+        return $o;
+    }
+
+    /** Wortlaut ohne den Abstand, zum Vergleichen: „Kontrolle Sono Schilddrüse in #“. */
+    private static function maske(string $t): string {
+        return mb_strtolower(trim((string)preg_replace('/(?<![\p{L}])in\s+(?:ca\.?\s*|etwa\s+|circa\s+|spätestens\s+)?\d{1,2}(?:\s*(?:–|-|bis)\s*\d{1,2})?\s*(?:Woche|Monat|Jahr)(?:n|en|e)?(?![\p{L}])/iu', 'in #', $t), " .\t"));
+    }
+
+    /** Übernommener Text (TIRADS, letzte Untersuchung) statt einer angeklickten Kontrolle: dieselbe Kontrolle mit anderem Abstand fällt weg, alles andere bleibt. */
+    public static function ohneGleiche(string $procedere, string $neu, array $s): string {
+        $m = self::maske($neu);
+        if (!str_contains($m, 'in #')) return $procedere;
+        $gleich = [$m, explode(',', $m)[0]];
+        if (self::erkennen($neu, '2026-01-01', $s['art']) !== '') $gleich[] = mb_strtolower(self::vorschlaege($s['art'], Bausteine::vorlage($s['art'])['procedere'])['stamm']) . ' in #';
+        $da = Studien::teile($procedere);
+        $o = array_filter($da, static fn($t) => $t === $neu || !in_array(self::maske($t), $gleich, true));
+        return count($o) === count($da) ? $procedere : implode('; ', $o);
+    }
+
+    /** Klick auf eine Blase: Abstand der Kontrolle im Procedere setzen oder tauschen ('keine' = Kontrolle heraus); der übrige Text bleibt. */
+    public static function abstandSetzen(string $procedere, string $art, string $wahl, string $ab, string $stamm): string {
+        if ($wahl === 'keine') {
+            for ($i = 0; $i < 20 && ($x = self::finden($procedere, $ab, $art)); $i++) $procedere = self::ohne($procedere, $x[0]['ganz']);
+            return $procedere;
+        }
+        $neu = self::abstandText($wahl, true);
+        $x = self::naechste($procedere, $ab, $art);
+        if ($x !== null) {
+            $t = substr($procedere, 0, $x['zeit'][0]) . $neu . substr($procedere, $x['zeit'][1]);
+            // Steht dieselbe Kontrolle noch einmal mit anderem Abstand da, bleibt nur die getauschte
+            $teile = Studien::teile($t);
+            $wo = count(Studien::teile(substr($t, 0, $x['zeit'][0]) . 'x')) - 1;
+            $maske = self::maske($teile[$wo] ?? '');
+            $o = array_filter($teile, static fn($p, $i) => $i === $wo || self::maske($p) !== $maske, ARRAY_FILTER_USE_BOTH);
+            return count($o) === count($teile) ? $t : implode('; ', $o);
+        }
+        // Noch keine Kontrolle: angefangenes „Kontrolle“ und „Keine Kontrolle … nötig“ werden ersetzt
+        $satz = $stamm . ' in ' . $neu;
+        $o = array_filter(Studien::teile($procedere), static fn($p) => !preg_match('/^(?:(?:Verlaufs)?kontrolle(?:\s+Sono)?|' . preg_quote($stamm, '/') . '|(?:aktuell\s+|derzeit\s+)?keine\s+(?:weitere\s+|erneute\s+)?Kontrolle(?:(?:\s[^,;.]*)?\s(?:nötig|notwendig|erforderlich))?)\.?$/iu', $p));
+        return implode('; ', [...$o, $satz]);
+    }
+
+    /** Eine Angabe herausnehmen, ohne dass Trennzeichen doppelt stehen bleiben. */
+    private static function ohne(string $t, array $ganz): string {
+        $links = substr($t, 0, $ganz[0]);
+        $rechts = substr($t, $ganz[1]);
+        if ($links !== '' && !preg_match('/[;,.\n–—-]\s*$/u', $links)) return rtrim($links) . (preg_match('/^[\p{L}\d]/u', $rechts) ? ' ' : '') . $rechts;   // „Überweisung und Kontrolle …“
+        $rechts = (string)preg_replace('/^[\s;,.–—-]+/u', '', $rechts);
+        $rechts = (string)preg_replace('/^(?:auch\s+)?(?:bei|falls|wenn)\s[^;,.\n]*(?<![\p{L}])(?:früher|eher|sofort|vorher|jederzeit)\s*(?:[;,.\n]\s*|$)/iu', '', $rechts);   // „…, bei Beschwerden früher“
+        return $rechts === '' ? (string)preg_replace('/[\s;,–—-]+$/u', '', $links) : $links . (preg_match('/[;,.]$/', $links) ? ' ' : '') . $rechts;
+    }
+
+    /** Klick auf eine Blase im Befund (Studien::befundSpeichern): Procedere und Termin; ein eigenes Datum gilt danach nicht mehr. null = passt nicht hinein. */
+    public static function klick(array $s, array $b, string $wahl): ?array {
+        $v = self::vorschlaege($s['art'], Bausteine::vorlage($s['art'], (string)$s['geschlecht'])['procedere']);
+        if ($wahl !== 'keine' && !in_array($wahl, $v['abstaende'], true)) return $b;
+        $t = self::abstandSetzen($b['procedere'], $s['art'], $wahl, self::tag($s), $v['stamm']);
+        if (mb_strlen($t) > Bausteine::PROCEDERE_MAX) return null;
+        $b['procedere'] = $t;
+        $b['recall'] = ['tag' => '', 'zu' => ''] + self::pruefen($b['recall'] ?? null);
+        return $b;
+    }
+
+    /** Inhalt von #so-recall: Blasen für den Abstand (immer da) und darunter die Zeile für den Recall. */
+    public static function feld(\PraxisherzModul $k, array $s, array $befund): string {
+        $ist = self::naechste((string)($befund['procedere'] ?? ''), self::tag($s), $s['art'])['abstand'] ?? '';
+        $o = '<div class="so-abstand"><span id="so-abstand-t">Kontrolle in</span><div class="vg-chips" role="group" aria-labelledby="so-abstand-t">';
+        foreach (self::vorschlaege($s['art'], Bausteine::vorlage($s['art'], (string)$s['geschlecht'])['procedere'])['abstaende'] as $a) {
+            $o .= '<button type="submit" name="abstand" value="' . $a . '" class="vg-chip' . ($a === $ist ? ' on' : '') . '" aria-pressed="' . ($a === $ist ? 'true' : 'false') . '">' . self::abstandText($a) . '</button>';
+        }
+        return $o . ($ist !== '' ? '<button type="submit" name="abstand" value="keine" class="vg-chip" title="Kontrolle aus dem Procedere nehmen">keine Kontrolle</button>' : '') . '</div></div>' . self::zeile($k, $s, $befund);
     }
 
     private static function plus(string $tag, int $n, string $einheit): string {
@@ -115,7 +255,7 @@ final class Recall {
     /** Was gerade gilt: auto (Termin aus dem Procedere, '' = keine Kontrolle), termin, an (Haken), grund (warum es nicht geht, '' = geht). */
     public static function lage(\PraxisherzModul $k, array $s, array $befund): array {
         $ab = self::tag($s);
-        $auto = self::erkennen((string)($befund['procedere'] ?? ''), $ab);
+        $auto = self::erkennen((string)($befund['procedere'] ?? ''), $ab, $s['art']);
         $r = self::pruefen($befund['recall'] ?? null);
         $eigen = $auto !== '' && $r['zu'] === $auto && $r['tag'] > $ab && $r['tag'] <= self::plus($ab, self::JAHRE_MAX, 'jahr');
         $grund = $auto === '' ? '' : match (true) {
@@ -138,7 +278,7 @@ final class Recall {
         return $q->fetchColumn() !== false;
     }
 
-    /** Zeile unter dem Procedere (Inhalt von #so-recall); ohne erkannte Kontrolle bleibt nur die frühere Wahl als verstecktes Feld. */
+    /** Zeile für den Recall unter den Blasen; ohne erkannte Kontrolle bleibt nur die frühere Wahl als verstecktes Feld. */
     public static function zeile(\PraxisherzModul $k, array $s, array $befund): string {
         $l = self::lage($k, $s, $befund);
         $o = '<input type="hidden" name="recall_wahl" value="' . $l['wahl'] . '">';

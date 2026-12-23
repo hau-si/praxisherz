@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/signatur';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 25;
+    public const VERSION = 26;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/signatur.db';
@@ -272,6 +272,14 @@ final class Speicher {
             // Patientenkarte und Übersicht des Patienten suchen über Nummer und Geburtsdatum, ohne alle Vorgänge zu lesen
             $pdo->exec("CREATE INDEX IF NOT EXISTS vorgaenge_nummer ON vorgaenge (ltrim(nummer, '0'))");
             $pdo->exec('CREATE INDEX IF NOT EXISTS vorgaenge_geb ON vorgaenge (geburtsdatum)');
+        }
+        if ($v < 26) {
+            // Leistungen der Kasse, für die das Dokument gilt (Seite::deckt; JSON, '' = keine Angabe): Die Kasse fragt nur noch nach dem, was fehlt.
+            if (!in_array('deckt', array_column($pdo->query('PRAGMA table_info(vorgaenge)')->fetchAll(), 'name'), true)) $pdo->exec("ALTER TABLE vorgaenge ADD COLUMN deckt TEXT NOT NULL DEFAULT ''");
+            // Zeitpunkt des letzten „Erneut ablegen“: Ab da läuft die Ablage wieder normal und wird eine Stunde lang nicht gemeldet.
+            if (!in_array('ablage_seit', array_column($pdo->query('PRAGMA table_info(vorgaenge)')->fetchAll(), 'name'), true)) $pdo->exec('ALTER TABLE vorgaenge ADD COLUMN ablage_seit INTEGER NOT NULL DEFAULT 0');
+            // Hinweis „noch nicht in der Akte“ für Dokumente ohne Weg in die Akte erst ab jetzt, nicht rückwirkend für alles Frühere (Fehlgeschlagenes meldet er immer).
+            $pdo->prepare('INSERT OR IGNORE INTO einstellungen (schluessel, wert) VALUES (?, ?)')->execute(['akte_hinweis_ab', (string)($v > 0 ? time() : 0)]);
         }
         $pdo->exec('PRAGMA user_version=' . self::VERSION);
         $pdo->commit();

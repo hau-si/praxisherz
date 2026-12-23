@@ -360,7 +360,8 @@
       return o.sort(function (a, b) { return a.localeCompare(b, 'de'); });
     }
     function chipsZeichnen() {
-      var ziel = leeren(document.getElementById('sc-chips'));
+      var ziel = document.getElementById('sc-chips'), oben = ziel.scrollTop;
+      leeren(ziel);
       var chip = function (text, wert, sym) {
         var b = el('button', 'vg-chip' + (filter.kat === wert ? ' on' : '') + (sym ? ' sc-chip-sym' : ''));
         if (sym) b.appendChild(symbol(sym));
@@ -372,30 +373,34 @@
       chip('Alle', '');
       if (favoriten.length) chip('Favoriten', '#fav', 'stern-voll');
       kategorien().forEach(function (k) { chip(k, k); });
+      ziel.scrollTop = oben;
     }
     function passt(s) {
       if (filter.text) return norm([s.titel, s.kurz, s.kategorien.join(' '), s.hinweis].join(' ')).indexOf(filter.text) >= 0;   // die Suche geht über alle Scores
       if (filter.kat === '#fav') return favoriten.indexOf(s.id) >= 0;
       return !filter.kat || s.kategorien.map(norm).indexOf(norm(filter.kat)) >= 0;
     }
+    var listeWie = '', listeOffen = 0;
     function listeZeichnen() {
-      var ziel = leeren(document.getElementById('sc-liste'));
+      var ziel = document.getElementById('sc-liste'), oben = ziel.scrollTop;
+      leeren(ziel);
       var treffer = D.scores.filter(passt);
       treffer.forEach(function (s) {
-        var li = el('li', offen && offen.id === s.id ? 'an' : '');
-        var b = el('button', 'sc-zeile');
+        var hier = !!offen && offen.id === s.id;
+        var letzter = stand ? stand.verlauf.filter(function (z) { return z.score === s.id; })[0] : null;
+        // Streifen = Stufe des letzten Ergebnisses dieses Patienten
+        var zeile = el('div', 'vg-zeile ' + (letzter ? {ok: 'gruen', warn: 'gelb', err: 'rot'}[letzter.art] || 'blau' : 'grau') + (hier ? ' aktiv' : ''));
+        var b = el('button', 'vg-zeile-kopf');
         b.type = 'button';
+        if (hier) b.setAttribute('aria-current', 'true');
         var t = el('span');
         t.appendChild(el('strong', '', s.titel));
         if (s.kurz) t.appendChild(el('small', '', s.kurz));
+        if (s.kategorien.length) t.appendChild(el('small', '', s.kategorien.join(' · ')));
+        if (letzter) { var m = el('span', 'vg-marken'); m.appendChild(tag('zuletzt ' + letzter.wert + ' · ' + tagDe(letzter.zeit), letzter.art)); t.appendChild(m); }
         b.appendChild(t);
-        var k = el('span', 'sc-kats');
-        if (s.kategorien.length) t.appendChild(el('small', 'sc-kat', s.kategorien.join(' · ')));
-        var letzter = stand ? stand.verlauf.filter(function (z) { return z.score === s.id; })[0] : null;
-        if (letzter) k.appendChild(tag('zuletzt ' + letzter.wert + ' · ' + tagDe(letzter.zeit), letzter.art));
-        if (letzter) b.appendChild(k);
         b.addEventListener('click', function () { scoreOeffnen(s); });
-        li.appendChild(b);
+        zeile.appendChild(b);
         var an = favoriten.indexOf(s.id) >= 0;
         var stern = ib(an ? 'stern-voll' : 'stern', an ? 'Aus den Favoriten nehmen' : 'Zu meinen Favoriten', an ? 'an' : '');
         stern.setAttribute('aria-pressed', an ? 'true' : 'false');
@@ -404,12 +409,21 @@
             favoriten = j.favoriten;
             if (!favoriten.length && filter.kat === '#fav') filter.kat = '';
             chipsZeichnen(); listeZeichnen();
-          }).catch(function (e) { meldung(e.message, false, li); });
+          }).catch(function (e) { meldung(e.message, false, zeile); });
         });
-        li.appendChild(stern);
-        ziel.appendChild(li);
+        zeile.appendChild(stern);
+        ziel.appendChild(zeile);
       });
-      if (!treffer.length) ziel.appendChild(el('li', 'sc-leer', filter.text ? 'Kein Score passt zu „' + filter.text + '“.' : 'Kein Score in dieser Auswahl.'));
+      if (!treffer.length) ziel.appendChild(el('p', 'vg-leer', filter.text ? 'Kein Score passt zu „' + filter.text + '“.' : 'Kein Score in dieser Auswahl.'));
+      // Die Liste wird nach jedem Klick neu gezeichnet und bleibt, wo sie war. Neue Suche oder Blase: von oben; ein gerade geöffneter Score steht im Bild.
+      var wie = filter.text + '|' + filter.kat, hin = ziel.querySelector('.vg-zeile.aktiv');
+      ziel.scrollTop = wie === listeWie ? oben : 0;
+      if (hin && offen.id !== listeOffen && ziel.scrollHeight > ziel.clientHeight) {
+        var lr = ziel.getBoundingClientRect(), zr = hin.getBoundingClientRect();
+        if (zr.top < lr.top) ziel.scrollTop -= lr.top - zr.top;
+        else if (zr.bottom > lr.bottom) ziel.scrollTop += zr.bottom - lr.bottom;
+      }
+      listeWie = wie; listeOffen = offen ? offen.id : 0;
     }
 
     // -- Score ausfüllen
@@ -475,7 +489,7 @@
     function festZeile(name, wert, ausT2med) {
       var z = el('div', 'sc-feld fest');
       z.appendChild(el('span', 'sc-frage', name));
-      z.appendChild(el('span', wert ? 'sc-auto' : 'sc-auto fehlt', wert ? wert + (ausT2med ? ' · aus T2med' : '') : 'fehlt – bitte links beim Patienten angeben'));
+      z.appendChild(el('span', wert ? 'sc-auto' : 'sc-auto fehlt', wert ? wert + (ausT2med ? ' · aus T2med' : '') : 'fehlt – bitte oben beim Patienten angeben'));
       return z;
     }
     var warten = null;
@@ -511,7 +525,7 @@
           api('speichern', {patient: patientRef(), score: s.id, antworten: antworten, kommentar: kommentar}).then(function (j) {
             schliessen();
             uebernehmen(j);
-            meldung('„' + s.titel + '“ liegt in der Mappe.' + (j.patient.t2med ? ' Links mit „In T2med ablegen“ kommt es in die Akte.' : ''), true, document.getElementById('sc-mappe'));
+            meldung('„' + s.titel + '“ liegt in der Mappe.' + (j.patient.t2med ? ' Mit „In T2med ablegen“ kommt es in die Akte.' : ''), true, document.getElementById('sc-mappe'));
           }).catch(function (e) { merken.disabled = false; meldung(e.message, false, leiste); });
         });
         leiste.appendChild(merken);

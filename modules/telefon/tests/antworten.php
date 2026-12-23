@@ -39,6 +39,32 @@ check(Antworttexte::art('email') === 'email', 'Art E-Mail');
 $nurMail = [['id' => 'a', 'titel' => 'Sonst', 'art' => 'sonstiges', 'text' => 'S'], ['id' => 'b', 'titel' => 'Mail', 'art' => 'email', 'text' => 'M'], ['id' => 'c', 'titel' => 'Rezept', 'art' => 'rezept', 'text' => 'R']];
 check(array_column(Antworttexte::fuer(['typ' => 'email', 'daten' => []], ['name' => 'Praxis'], 'mail', null, $nurMail), 'titel') === ['Mail', 'Sonst', 'Rezept'], 'Antwort per E-Mail: Texte für E-Mail zuerst, dann Sonstiges');
 check(array_column(Antworttexte::fuer(['typ' => 'sonstiges', 'daten' => []], ['name' => 'Praxis'], 'sms', null, $nurMail), 'titel') === ['Sonst'], 'SMS an Sonstiges: nur passende');
+// Rezept/Überweisung (Taste 1 des Sprachmenüs, Typ „Sonstiges“ mit Kategorie) und „Mehrere Anliegen“: der passende Text ist vorgewählt, nie „Bitte zurückrufen“
+$taste1 = static fn(string $text = '', array $kommentare = []): array => ['typ' => 'sonstiges', 'kommentare' => $kommentare,
+    'daten' => ['anliegen' => $text, '_kienzlefon' => ['ivr_kategorie' => 'rezept_ueberweisung']]];
+$erster = static fn(array $v): string => Antworttexte::fuer($v, ['name' => 'Praxis'])[0]['titel'];
+check(array_column(Antworttexte::fuer($taste1(), ['name' => 'Praxis']), 'titel') === ['E-Rezept auf der Karte', 'Rezept versandt', 'Rezept zum Abholen', 'Überweisung zum Abholen', 'Bitte zurückrufen', 'Erledigt'], 'Taste 1 ohne Text: Rezept, dann Überweisung, dann alle');
+foreach (['Ich brauche Ramipril 5 mg, 100 Stück.' => 'E-Rezept auf der Karte', 'Ich hole mein Rezept morgen bei Ihnen ab.' => 'Rezept zum Abholen', 'Bitte das Rezept, ich komme es morgen abholen.' => 'Rezept zum Abholen',
+    'Bitte Ramipril. Ich möchte es heute in der Apotheke abholen.' => 'E-Rezept auf der Karte', 'Eine Überweisung zum Kardiologen bitte.' => 'Überweisung zum Abholen',
+    'Eine Überweisung zum Kardiologen und mein Rezept bitte.' => 'E-Rezept auf der Karte', Vorgaenge::OHNE_TEXT => 'E-Rezept auf der Karte'] as $text => $soll) check($erster($taste1($text)) === $soll, "Taste 1, „{$text}“: " . $erster($taste1($text)));
+check($erster($taste1('', [['art' => 'ki', 'text' => 'Überweisung zur Kardiologie. Nicht dringend.']])) === 'Überweisung zum Abholen', 'KI-Zusammenfassung: Überweisung');
+$liste = static fn(array ...$a): array => ['typ' => 'mehrere_anliegen', 'daten' => ['quelle' => 'homepage', 'anliegen_liste' => $a]];
+$ueb = ['typ' => 'ueb_req', 'fachrichtung' => 'Kardiologie', 'abgabe' => 'In der Praxis abholen'];
+check($erster($liste($ueb, ['typ' => 'rezeptbestellung', 'abgabe' => 'E-Rezept auf die Versichertenkarte'])) === 'E-Rezept auf der Karte', 'gemischt: Rezept vor Überweisung, das Abholen der Überweisung zählt nicht fürs Rezept');
+check($erster($liste($ueb, ['typ' => 'rezeptbestellung', 'abgabe' => 'In der Praxis abholen'])) === 'Rezept zum Abholen' && $erster($liste($ueb, $ueb)) === 'Überweisung zum Abholen', 'gemischt: zum Abholen; nur Überweisungen');
+check($erster(['daten' => ['abgabe' => 'In der Praxis abholen'] + $rezept['daten']] + $rezept) === 'Rezept zum Abholen', 'einzelnes Rezept zum Abholen');
+check($erster(['typ' => 'sonstiges', 'daten' => ['anliegen' => 'Frage zum Rezept']]) === 'Bitte zurückrufen' && $erster(['typ' => 'termin', 'daten' => []]) === 'Termin: bitte zurückrufen', 'andere Arten wie bisher');
+check(!Antworttexte::gemischt($taste1()) && Antworttexte::gemischt($liste($ueb, ['typ' => 'rezeptbestellung'])) && Antworttexte::gemischt($liste(['typ' => 'rezeptbestellung'], ['typ' => 'sonstiges'])) && !Antworttexte::gemischt($liste($ueb, $ueb)), 'mehrere Wünsche erkannt');
+// Ein zweiter Wunsch darf nicht mit „Senden und erledigt“ verschwinden
+foreach (['Eine Überweisung zum Kardiologen und mein Rezept bitte.' => true, 'Eine Überweisung zum Orthopäden und Ibuprofen 600.' => true, 'Ramipril 5 mg, und rufen Sie mich bitte zurück.' => true,
+    'Eine Überweisung zum Kardiologen, vielen Dank und auf Wiederhören.' => false, 'Eine Überweisung zum Kardiologen und zum Orthopäden.' => false, 'Ich brauche Ramipril 5 mg und Bisoprolol. Rückruf ist nicht nötig.' => false] as $text => $soll)
+    check(Antworttexte::gemischt($taste1($text)) === $soll, "Taste 1, zweiter Wunsch: „{$text}“");
+check(Antworttexte::gemischt($taste1('', [['art' => 'ki', 'text' => 'Rezept für Ramipril. Rückruf erbeten.']])), 'KI-Zusammenfassung: Rezept und Rückruf');
+check($erster($taste1('Ich hol mein Rezept morgen ab.')) === 'Rezept zum Abholen' && $erster($taste1('Ich komme das Rezept holen.')) === 'Rezept zum Abholen', 'Abholen, gesprochen');
+$eigene = [['id' => 'a', 'titel' => 'Karte einlesen', 'art' => 'rezept', 'text' => 'Bitte bringen Sie zuerst Ihre Versichertenkarte vorbei.'], ['id' => 'b', 'titel' => 'Empfang', 'art' => 'rezept', 'text' => 'Liegt zum Abholen am Empfang.'],
+    ['id' => 'c', 'titel' => 'Apotheke', 'art' => 'rezept', 'text' => 'Ihr E-Rezept ist da, Sie können das Mittel in der Apotheke abholen.']];
+check(array_column(Antworttexte::fuer($taste1(), ['name' => 'P'], 'sms', null, $eigene), 'id') === ['c', 'b', 'a'] && array_column(Antworttexte::fuer($taste1('Ich hole das Rezept ab.'), ['name' => 'P'], 'sms', null, $eigene), 'id') === ['b', 'c', 'a'], 'eigene Texte der Praxis: nie „Karte bringen“ vorgewählt');
+check(str_contains(Antworttexte::ersatz($taste1(), 'Praxis'), 'E-Rezept') && str_contains(Antworttexte::ersatz($taste1('Ich hole das Rezept ab.'), 'Praxis'), 'Abholung') && str_contains(Antworttexte::ersatz(['typ' => 'termin'], 'Praxis'), 'Terminwunsch'), 'Vorschlag, wenn alle Texte gelöscht sind');
 wirft(fn() => Antworttexte::kuerzelSpeichern('T E L'), 'Kürzel', 'Kürzel');
 // Frühere Texte dieses Moduls: gelten, bis die Basis sie übernommen hat, dann räumt das Modul sie weg – das Kürzel bleibt
 $alt = ['kuerzel' => 'WEB', 'texte' => [['id' => 'm0000001', 'titel' => 'Karte', 'art' => 'rezept', 'text' => '{{anrede}}, E-Rezept ist auf der Karte.'],
@@ -438,4 +464,15 @@ $gemischt = ['medikamente' => 'Ramipril 5 mg', 'anliegen_liste' => [['typ' => 'r
 check($wege($gemischt, true) === ['*Zurückrufen', 'SMS schreiben', 'Erledigt'], 'Rezept und Termin: Zurückrufen kräftig und vorn: ' . json_encode($wege($gemischt, true), JSON_UNESCAPED_UNICODE));
 check($wege($gemischt, false) === ['*Erledigt', 'SMS schreiben'], 'ohne Recht zum Wählen: Erledigt kräftig: ' . json_encode($wege($gemischt, false), JSON_UNESCAPED_UNICODE));
 check($wege(['medikamente' => 'Ramipril 5 mg', 'anliegen_liste' => [['typ' => 'rezeptbestellung']]], true) === ['*Erledigt', 'SMS: Rezept ist fertig', 'Zurückrufen'], 'nur Rezept: Erledigt kräftig, SMS „Rezept ist fertig“, Zurückrufen direkt sichtbar');
+// SMS-Feld: Rezept vom Anrufbeantworter vorbelegt und mit „Senden und erledigt“; bei zwei Wünschen bleibt das Anliegen offen
+$smsFeld = static function (array $x) use ($v, $praxis): string {
+    $x = $x + ['kommentare' => []] + $v;
+    $x['daten'] += ['telefon' => '01701234567'];
+    $h = Ansicht::start([$x], 'neu', ['neu' => 1, 'erledigt' => 3], $x, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => [], 'sms' => ['bereit' => true, 'praxis' => $praxis['name'], 'praxis_daten' => $praxis, 'stand' => []]], null, null);
+    return preg_match('/<section class="tf-weg tf-sms">.*?<\/section>/s', $h, $m) ? $m[0] : '';
+};
+$h = $smsFeld($taste1('Ich brauche Ramipril 5 mg.'));
+check(preg_match('/<textarea[^>]*>[^<]*Ihr E-Rezept liegt auf Ihrer Versichertenkarte/', $h) === 1 && str_contains($h, 'Senden und erledigt') && preg_match('/class="vg-chip on"[^>]*>E-Rezept auf der Karte</', $h) === 1, 'Rezeptwunsch vom Band: Rezepttext vorgewählt');
+$h = $smsFeld($liste(['typ' => 'rezeptbestellung', 'medikamente' => 'Ramipril'], ['typ' => 'sonstiges', 'anliegen' => 'Bitte um Rückruf']));
+check(preg_match('/<textarea[^>]*>[^<]*Ihr E-Rezept/', $h) === 1 && !str_contains($h, 'Senden und erledigt') && preg_match('/data-offen="1"[^>]*>E-Rezept auf der Karte</', $h) === 1 && preg_match('/data-offen="1"[^>]*>Erledigt</', $h) === 0, 'zwei Wünsche: nach der SMS zum Rezept bleibt das Anliegen offen');
 echo "antworten.php: alles in Ordnung\n";

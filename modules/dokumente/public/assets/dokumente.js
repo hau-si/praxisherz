@@ -49,6 +49,18 @@
   if (suchfeld) suchfeld.addEventListener('input', filtern);
   if (chips || suchfeld) filtern();
 
+  // „Liste aktualisieren“ behält das gezeigte Dokument, auch wenn es nur von selbst oben stand. Am Handy bleibt dann die Liste stehen.
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[data-dk-aktualisieren]');
+    var da = a && document.querySelector('.dk .vg-liste a.vg-zeile.aktiv');
+    if (!da || e.ctrlKey || e.metaKey || e.shiftKey || !window.matchMedia('(min-width: 1001px)').matches) return;
+    e.preventDefault();
+    // Nur von selbst gezeigt: auto=1, sonst gälte es als geöffnet und sein Patient ab jetzt für den ganzen Tab.
+    var ziel = new URL(da.href);
+    if (document.querySelector('.dk-raster.dk-nur')) ziel.searchParams.set('auto', '1');
+    location.assign(ziel.href);
+  });
+
   // Filter unter dem Suchfeld: Die Auswahl gilt sofort.
   document.addEventListener('change', function (e) {
     if (e.target.matches && e.target.matches('[data-dk-filter]') && e.target.form) e.target.form.submit();

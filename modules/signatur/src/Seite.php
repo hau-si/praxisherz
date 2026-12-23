@@ -395,7 +395,41 @@ final class Seite {
         $out = [];
         foreach ($liste as $z) {
             if (!is_array($z) || !is_int($z['cent'] ?? null) || $z['cent'] < 0 || $z['cent'] > 99999999) throw new \InvalidArgumentException('Die Leistungsliste enthält einen ungültigen Preis.');
-            $out[] = ['code' => self::zeile($z['code'] ?? '', 'GOÄ-Ziffer', 12, false), 'label' => self::zeile($z['label'] ?? '', 'Leistung', 120), 'cent' => $z['cent']];
+            // id = Kennung der Leistung in der Kasse (nur bei „Unterschrift erforderlich“): damit meldet die Signatur zurück, wofür unterschrieben ist.
+            $id = is_string($z['id'] ?? null) && preg_match('/^[a-f0-9]{32}$/D', $z['id']) ? ['id' => $z['id']] : [];
+            $out[] = $id + ['code' => self::zeile($z['code'] ?? '', 'GOÄ-Ziffer', 12, false), 'label' => self::zeile($z['label'] ?? '', 'Leistung', 120), 'cent' => $z['cent']];
+        }
+        return $out;
+    }
+
+    /** Leistungen (klein geschrieben), denen eine Vorlage zugeordnet ist; eine Sprachfassung ohne eigene Liste nimmt die des deutschen Originals. @return list<string> */
+    private static function zugeordnet(array $vorlage): array {
+        $liste = (string)$vorlage['leistungen'];
+        if ($liste === '' && (int)$vorlage['original'] > 0) $liste = (string)(self::vorlage((int)$vorlage['original'])['leistungen'] ?? '');
+        return array_values(array_filter(array_map('trim', explode(',', mb_strtolower($liste)))));
+    }
+
+    /**
+     * Für welche der übergebenen Leistungen gilt dieses Dokument? Braucht ein Patient zwei Verträge, darf der erste nicht für den zweiten zählen.
+     *  - Leistungen, die der Vorlage zugeordnet sind (Editor → „Für IGeL-Leistungen“), immer.
+     *  - Ein allgemeines Dokument (ohne Zuordnung), das die Leistungen nennt ({{leistungen}}, {{leistung}}), gilt für alle, die es nennt.
+     *  - Sonst nur für Leistungen ohne eigene Vorlage: wenn das Dokument sie nennt oder ein allgemeiner Vertrag ist. Eine Datenschutzerklärung zählt nicht als Vertrag.
+     * @param list<array{id?:string,code:string,label:string,cent:int}> $liste @return list<array{id?:string,code:string,label:string}>
+     */
+    public static function deckt(array $vorlage, array $liste): array {
+        $trifft = static fn(array $z, array $namen): bool => ($z['code'] !== '' && in_array(mb_strtolower($z['code']), $namen, true)) || in_array(mb_strtolower($z['label']), $namen, true);
+        $eigene = self::zugeordnet($vorlage);
+        $selbst = [(int)$vorlage['id'], (int)$vorlage['original']];
+        $andere = [];
+        foreach (self::vorlagen(true) as $v) if (!in_array((int)$v['id'], $selbst, true) && (int)$v['original'] !== (int)$vorlage['id'] && (string)$v['sprache'] === 'de') array_push($andere, ...self::zugeordnet($v));
+        $alleGenannt = preg_match('/\{\{\s*leistungen\s*\}\}/u', (string)$vorlage['text']) === 1;
+        $kurz = preg_match('/\{\{\s*leistung\s*\}\}/u', (string)$vorlage['text']) === 1 ? mb_substr(implode(', ', array_column($liste, 'label')), 0, 120) : '';
+        $out = [];
+        foreach ($liste as $z) {
+            $genannt = $alleGenannt || ($kurz !== '' && str_contains($kurz, $z['label']));
+            $woanders = $trifft($z, $andere);
+            $ja = $trifft($z, $eigene) || ($genannt && (!$eigene || !$woanders)) || (!$genannt && !$eigene && !$woanders && $vorlage['art'] !== 'datenschutz');
+            if ($ja) { unset($z['cent']); $out[] = $z; }
         }
         return $out;
     }
@@ -504,14 +538,15 @@ final class Seite {
         // Ältere Einwilligung nur mit T2med-ID (Vorgang längst gelöscht): Der Aufruf aus T2med kennt ID, Nummer und Namen – für die Patientenkarte nachtragen.
         if ($kontext !== '' && $patientId !== '') self::pdo()->prepare("UPDATE einwilligungen SET nummer_hash = ?, person_hash = ? WHERE schluessel = ? AND nummer_hash = '' AND person_hash = ''")
             ->execute([...Karte::werte($nummer, $vorname, $nachname, $geburtsdatum), 'p:' . $patientId]);
-        self::pdo()->prepare('INSERT INTO vorgaenge (vorlage_id, art, titel, text, patient, kontext, kontext_bis, status, druck_vorher, druck_nachher, erstellt, erstellt_von, pad_id, quelle, quelle_ref, leistungen, patient_id, kontakt_alt, kontakt_neu, kontakt_status, geburtsdatum, praxis, bloecke, vorlage_version, kuerzel, zweite, sprache, ablauf, patient_schluessel, nummer, vorname, nachname, platz)
-            VALUES (?, ?, ?, ?, ?, ?, ?, "wartet", ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        self::pdo()->prepare('INSERT INTO vorgaenge (vorlage_id, art, titel, text, patient, kontext, kontext_bis, status, druck_vorher, druck_nachher, erstellt, erstellt_von, pad_id, quelle, quelle_ref, leistungen, patient_id, kontakt_alt, kontakt_neu, kontakt_status, geburtsdatum, praxis, bloecke, vorlage_version, kuerzel, zweite, sprache, ablauf, patient_schluessel, nummer, vorname, nachname, platz, deckt)
+            VALUES (?, ?, ?, ?, ?, ?, ?, "wartet", ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute([(int)$vorlage['id'], $vorlage['art'], $vorlage['titel'], $text, $patient, $kontext, $kontext === '' ? 0 : $jetzt + 4 * 3600,
                 0, !empty($in['druck_nachher']) ? 1 : 0, $jetzt, self::zeile($benutzer, 'Benutzer', 80, false), $padId, $quelle, $quelleRef, $liste ? json_encode($liste, JSON_UNESCAPED_UNICODE) : '',
                 $kontaktStatus !== '' ? $patientId : '', $kontaktStatus !== '' ? json_encode(['telefon' => $telAlt, 'email' => $mailAlt], JSON_UNESCAPED_UNICODE) : '', $kontaktStatus !== '' ? json_encode($kontaktNeu, JSON_UNESCAPED_UNICODE) : '', $kontaktStatus,
                 $geburtsdatum, json_encode(array_map('strval', array_intersect_key($praxis, array_flip(['name', 'street', 'city', 'contact']))), JSON_UNESCAPED_UNICODE),
                 json_encode($bloecke, JSON_UNESCAPED_UNICODE), (int)($vorlage['version'] ?? 1), (string)($vorlage['kuerzel'] ?? ''),
-                (string)$vorlage['zweite'], (string)$vorlage['sprache'], (int)$vorlage['ablauf'], self::patientSchluessel($patientId, $patient, $geburtsdatum), $nummer, $vorname, $nachname, preg_match('/^[0-9a-f]{16}$/D', $pc) ? $pc : '']);
+                (string)$vorlage['zweite'], (string)$vorlage['sprache'], (int)$vorlage['ablauf'], self::patientSchluessel($patientId, $patient, $geburtsdatum), $nummer, $vorname, $nachname, preg_match('/^[0-9a-f]{16}$/D', $pc) ? $pc : '',
+                $liste ? json_encode(self::deckt($vorlage, $liste), JSON_UNESCAPED_UNICODE) : '']);
         return (int)self::pdo()->lastInsertId();
     }
 
@@ -591,7 +626,12 @@ final class Seite {
         return $st->fetch() ?: null;
     }
 
-    /** Was ansteht, für Seitenleiste und Startseite der Basis: Vorgänge, die auf die Unterschrift warten, und solche mit Fehler. Nur Zahlen. @return list<array> */
+    /** Wortlaut für Hinweis und Startseite, ohne Namen. */
+    public static function fehltText(int $n): string {
+        return $n === 1 ? '1 unterschriebenes Dokument ist noch nicht in der Akte' : $n . ' unterschriebene Dokumente sind noch nicht in der Akte';
+    }
+
+    /** Was ansteht, für Seitenleiste und Startseite der Basis: Vorgänge, die auf die Unterschrift warten, solche mit Fehler und unterschriebene, die nicht in der Akte angekommen sind. Nur Zahlen. @return list<array> */
     public static function hinweise(string $base): array {
         $n = ['wartet' => 0, 'am_pad' => 0, 'fehler' => 0];
         foreach (self::pdo()->query('SELECT status, COUNT(*) AS n FROM vorgaenge WHERE status IN ("wartet","am_pad","fehler") AND art <> \'daten\' GROUP BY status')->fetchAll() as $z) $n[$z['status']] = (int)$z['n'];
@@ -601,6 +641,8 @@ final class Seite {
             'marke' => 'wartet', 'stufe' => 'warn', 'zahl' => $offen, 'link' => $base . '/'];
         if ($n['fehler'] > 0) $out[] = ['titel' => $n['fehler'] === 1 ? '1 Vorgang mit Fehler' : $n['fehler'] . ' Vorgänge mit Fehler', 'text' => 'Am Pad abgebrochen oder nicht angezeigt', 'marke' => 'Fehler', 'stufe' => 'err',
             'zahl' => $n['fehler'], 'link' => $base . '/vorgaenge'];
+        $fehlt = count(Ablage::fehlt());
+        if ($fehlt > 0) $out[] = ['titel' => self::fehltText($fehlt), 'text' => 'Grund ansehen und erneut ablegen', 'marke' => 'nicht in der Akte', 'stufe' => 'err', 'zahl' => $fehlt, 'link' => $base . '/vorgaenge?stand=akte'];
         return $out;
     }
 
@@ -608,6 +650,49 @@ final class Seite {
     public static function vorgaenge(bool $offen = false, int $max = 200): array {
         $sql = 'SELECT * FROM vorgaenge' . ($offen ? ' WHERE status IN ("wartet","am_pad","unterschrieben","fehler")' : '') . ' ORDER BY erstellt DESC, id DESC LIMIT ' . max(1, min(1000, $max));
         return self::pdo()->query($sql)->fetchAll();
+    }
+
+    // ---- Seite „Vorgänge“: Zeitraum und Filter wie in der Kasse ----
+
+    public const ZEITEN = ['tag' => 'Tag', 'woche' => 'Woche', 'monat' => 'Monat', 'jahr' => 'Jahr', 'alle' => 'Alle'];
+    /** Filterblasen der Seite „Vorgänge“: Stand und Ablage; der erste Wert ist die Vorgabe. */
+    public const STAENDE = ['' => 'Alle Status', 'offen' => 'Offen', 'fehler' => 'Fehler am Pad', 'unterschrieben' => 'Unterschrieben', 'akte' => 'Nicht in der Akte', 'uebertragen' => 'In der Akte', 'abgebrochen' => 'Abgebrochen'];
+    public const ARCHIV = ['' => 'Aktuell', '1' => 'Archiv', 'alle' => 'Beides'];
+    public const LISTE_MAX = 1000;
+    private const MONATE = ['', 'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+
+    /** Zeitraum und Filter aus der Adresse, geprüft; Unbekanntes fällt auf die Vorgabe zurück. @return array{zeit:string,tag:string,stand:string,art:string,archiv:string} */
+    public static function listenFilter(array $in, ?int $jetzt = null): array {
+        $w = static fn(string $n, array $erlaubt, string $vorgabe): string => is_string($in[$n] ?? null) && isset($erlaubt[$in[$n]]) ? $in[$n] : $vorgabe;
+        $tag = is_string($in['tag'] ?? null) ? $in['tag'] : '';
+        $ok = preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $tag, $m) === 1 && checkdate((int)$m[2], (int)$m[3], (int)$m[1]) && (int)$m[1] >= 2000 && (int)$m[1] <= 2100;
+        return ['zeit' => $w('zeit', self::ZEITEN, 'alle'), 'tag' => $ok ? $tag : date('Y-m-d', $jetzt ?? time()), 'stand' => $w('stand', self::STAENDE + ['bestaetigt' => ''], ''), 'art' => $w('art', self::ARTEN, ''), 'archiv' => $w('archiv', self::ARCHIV, '')];
+    }
+
+    /** Zeitraum um einen Tag; null = alle. @return array{von:int,bis:int,titel:string,zurueck:string,weiter:string}|null */
+    public static function zeitraum(string $zeit, string $tag): ?array {
+        $d = new \DateTimeImmutable($tag . ' 00:00:00');
+        [$von, $schritt] = match ($zeit) {
+            'tag' => [$d, '1 day'], 'woche' => [$d->modify('monday this week'), '7 days'], 'monat' => [$d->modify('first day of this month'), '1 month'],
+            'jahr' => [$d->setDate((int)$d->format('Y'), 1, 1), '1 year'], default => [null, ''],
+        };
+        if ($von === null) return null;
+        $bis = $von->modify('+' . $schritt);
+        $titel = match ($zeit) {
+            'tag' => $von->format('d.m.Y'), 'monat' => self::MONATE[(int)$von->format('n')] . ' ' . $von->format('Y'), 'jahr' => $von->format('Y'),
+            default => 'Woche ' . $von->format('W/o') . ' (' . $von->format('d.m.') . ' – ' . $bis->modify('-1 day')->format('d.m.Y') . ')',
+        };
+        return ['von' => $von->getTimestamp(), 'bis' => $bis->getTimestamp(), 'titel' => $titel, 'zurueck' => $von->modify('-' . $schritt)->format('Y-m-d'), 'weiter' => $bis->format('Y-m-d')];
+    }
+
+    /** Vorgänge der Seite „Vorgänge“, neueste zuerst (höchstens LISTE_MAX); unter „Alle“ stehen nicht abgelegte immer mit dabei, auch wenn sie älter sind. */
+    public static function vorgaengeListe(array $filter): array {
+        $z = self::zeitraum($filter['zeit'], $filter['tag']);
+        $st = self::pdo()->prepare('SELECT * FROM vorgaenge' . ($z ? ' WHERE erstellt >= CAST(? AS INTEGER) AND erstellt < CAST(? AS INTEGER)' : '') . ' ORDER BY erstellt DESC, id DESC LIMIT ' . self::LISTE_MAX);
+        $st->execute($z ? [$z['von'], $z['bis']] : []);
+        $liste = $st->fetchAll();
+        if (!$z && count($liste) === self::LISTE_MAX) foreach (array_diff(array_reverse(Ablage::fehlt()), array_map('intval', array_column($liste, 'id'))) as $id) $liste[] = self::vorgang($id);
+        return $liste;
     }
 
     /**

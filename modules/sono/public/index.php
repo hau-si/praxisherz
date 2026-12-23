@@ -65,9 +65,17 @@ function sono_weiter(string $ziel, string $ok = '', string $fehler = '', bool $o
 /** Ein Klick im Befund-Formular (Name des Knopfs → Auftrag für Studien::befundSpeichern). */
 function sono_tun(array $f): array {
     $t = [];
-    foreach (['neu', 'weg', 'best', 'tirads'] as $n) if (is_string($f[$n] ?? null) && preg_match('/^[a-z0-9:]{1,60}$/D', $f[$n])) $t[$n] = $f[$n];
+    foreach (['neu', 'weg', 'best', 'tirads', 'abstand'] as $n) if (is_string($f[$n] ?? null) && preg_match('/^[a-z0-9:]{1,60}$/D', $f[$n])) $t[$n] = $f[$n];
     foreach (['normal', 'vor_beu', 'vor_proc'] as $n) if (isset($f[$n])) $t[$n] = true;
     return $t;
+}
+
+/** Auswahl der Seite „Vorgänge“, geprüft. */
+function sono_vg_wahl(array $e): array {
+    $text = static fn(string $n, int $max): string => mb_substr(trim(is_string($e[$n] ?? null) ? $e[$n] : ''), 0, $max);
+    return ['zeit' => isset(Studien::ZEITEN[$text('zeit', 10)]) ? $text('zeit', 10) : 'alle', 'tag' => preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $text('tag', 10), $m) && checkdate((int)$m[2], (int)$m[3], (int)$m[1]) ? $m[0] : date('Y-m-d'),
+        'stand' => isset(Studien::STAENDE[$text('stand', 10)]) ? $text('stand', 10) : 'alle', 'art' => isset(Bausteine::ARTEN[$text('art', 20)]) ? $text('art', 20) : '',
+        'q' => $text('q', 60), 'seite' => max(1, min(100000, (int)(is_scalar($e['seite'] ?? 1) ? ($e['seite'] ?? 1) : 1)))];
 }
 
 /** Letzte bekannte Werte je Messgröße aus den Voruntersuchungen („146 mm (07/2026)“). */
@@ -270,7 +278,7 @@ try {
                 }
             }
             $bilder = Studien::bilder((int)$s['id']);
-            $recall = Recall::zeile($k, $s, $befund);
+            $recall = Recall::feld($k, $s, $befund);
             $json(($aus ?? []) + ['ok' => true, 'recall' => $recall, 'recall_stand' => Recall::stand($recall), 'vorschau' => Ansicht::vorschau($k, $s, $befund, $bilder), 'beurteilung' => $befund['beurteilung'], 'hand' => $befund['hand'], 'dx' => Ansicht::diagnosen($s, $befund),
                 'zahl' => count(array_filter($bilder, static fn($b) => (int)$b['pdf'] === 1)), 'bilder' => count($bilder)]);
         } catch (InvalidArgumentException $x) {
@@ -318,8 +326,15 @@ try {
     if (!isset(Ansicht::SEITEN[$rel])) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
     if (!$r[Ansicht::SEITEN[$rel][2]]) $k->verweigern();
 
+    // Vorgänge filtern und suchen: POST, damit kein Name in einer Adresse steht (sono.js bekommt nur die Teile der Seite, ohne Skript kommt die ganze)
+    if ($rel === '/vorgaenge' && $methode === 'POST' && $csrfKopf()) {
+        $f = sono_vg_wahl(is_array($e = json_decode($roh(4096), true)) ? $e : []);
+        $json(['oben' => Ansicht::vorgaengeOben($f), 'liste' => Ansicht::vorgaengeListe($f, Studien::vorgaenge($f, $f['seite'])), 'wahl' => array_diff_key($f, ['q' => 1, 'seite' => 1])]);
+    }
     if ($methode === 'POST') {
         if ($fremd || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
+    }
+    if ($methode === 'POST' && $rel !== '/vorgaenge') {
         $aktion = (string)($_POST['aktion'] ?? '');
         $id = (int)($_POST['id'] ?? 0);
         $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht.');
@@ -508,10 +523,7 @@ try {
     $zaehler = Studien::zaehler();
 
     if ($rel === '/vorgaenge') {
-        $text = static fn(string $n, int $max): string => mb_substr(trim(is_string($_GET[$n] ?? null) ? $_GET[$n] : ''), 0, $max);
-        $f = ['zeit' => isset(Studien::ZEITEN[$text('zeit', 10)]) ? $text('zeit', 10) : 'alle', 'tag' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $text('tag', 10)) ? $text('tag', 10) : date('Y-m-d'),
-            'stand' => isset(Studien::STAENDE[$text('stand', 10)]) ? $text('stand', 10) : 'alle', 'art' => isset(Bausteine::ARTEN[$text('art', 20)]) || $text('art', 20) === 'frei' ? $text('art', 20) : '',
-            'q' => $text('q', 60), 'seite' => max(1, min(100000, (int)($_GET['seite'] ?? 1)))];
+        $f = sono_vg_wahl($_POST ?: $_GET);
         $inhalt = Ansicht::kopfzeile($rel, $zaehler['befunden']) . $meldung . Ansicht::vorgaenge($f, Studien::vorgaenge($f, $f['seite']));
     } elseif ($rel === '/bausteine') {
         $art = isset(Bausteine::ARTEN[(string)($_GET['art'] ?? '')]) ? (string)$_GET['art'] : 'abdomen';
