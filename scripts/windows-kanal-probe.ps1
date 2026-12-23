@@ -12,8 +12,9 @@ foreach ($art in 'dienst', 'person') {
 schtasks /create /tn kanalprobe /sc once /st 00:00 /ru SYSTEM /tr "$o\dienst.cmd" /f | Out-Null
 schtasks /run /tn kanalprobe | Out-Null
 Start-Sleep 3
-$wort = 'Pr0be-' + [guid]::NewGuid().ToString('N').Substring(0, 12)
+$wort = 'Pr0be-' + [guid]::NewGuid().ToString('N').Substring(0, 8)     # höchstens 14 Zeichen, sonst fragt „net user“ nach
 net user kanalprobe $wort /add | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'Benutzer anlegen' }
 $konto = New-Object System.Management.Automation.PSCredential "$env:COMPUTERNAME\kanalprobe", (ConvertTo-SecureString $wort -AsPlainText -Force)
 $p = Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList '/c', "$o\person.cmd" -Credential $konto -WorkingDirectory $o -WindowStyle Hidden -PassThru -Wait
 schtasks /end /tn kanalprobe | Out-Null
