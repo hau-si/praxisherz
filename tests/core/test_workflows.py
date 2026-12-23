@@ -49,7 +49,22 @@ class Workflows(unittest.TestCase):
         text = '\n'.join(s.get('run', '') for s in tests['steps'])
         self.assertRegex(text, r'apt-get install[^\n]* shellcheck')
         self.assertIn('ruff', text)
-        self.assertIn('bash tests/run-all.sh', text)
+        self.assertIn('bash tests/run-all.sh "$GRUPPE"', text)
+
+    def test_jede_gruppe_laeuft(self):
+        """Die Gruppen aus tests/run-all.sh laufen auf GitHub alle, auf beiden Systemen und je genau einmal."""
+        text = (ROOT / 'tests' / 'run-all.sh').read_text(encoding='utf-8')
+        gruppen = re.search(r"^GRUPPEN='([^']+)'$", text, re.M).group(1).split()
+        jobs = laden('pruefung.yml')['jobs']
+        teile = 0
+        for name, mehr in (('tests', []), ('ubuntu-26-04', ['nginx'])):
+            s = jobs[name]['strategy']
+            self.assertIs(s['fail-fast'], False, name)
+            self.assertEqual(sorted(' '.join(s['matrix']['gruppe']).split()), sorted(gruppen + mehr), name)
+            self.assertEqual(jobs[name]['env']['GRUPPE'], '${{ matrix.gruppe }}', name)
+            teile += len(s['matrix']['gruppe'])
+        self.assertLessEqual(teile, 10)          # Prüfung und Beta-Release laufen zugleich, GitHub erlaubt 20 Jobs
+        self.assertIn('tests/integration/nginx.sh', '\n'.join(x.get('run', '') for x in jobs['ubuntu-26-04']['steps']))
 
     def test_kein_token_im_arbeitsordner(self):
         for datei in sorted(WF.glob('*.yml')):
@@ -79,6 +94,33 @@ class Testlauf(unittest.TestCase):
         self.assertIn('werkzeug_fehlt shellcheck', text)
         self.assertNotIn('Stilprüfung übersprungen', text)
         return m.group(0)
+
+    def test_jeder_abschnitt_gehoert_zu_einer_gruppe(self):
+        """Kein Abschnitt außerhalb eines Blocks „if gruppe …“, nur bekannte Gruppen, jede wird benutzt."""
+        text = (ROOT / 'tests' / 'run-all.sh').read_text(encoding='utf-8')
+        gruppen = re.search(r"^GRUPPEN='([^']+)'$", text, re.M).group(1).split()
+        rumpf = text[text.index('\nif gruppe '):]
+        bloecke = re.findall(r'^if gruppe ([a-z0-9 ]+); then\n(.*?)^fi$(?=\n\n)', rumpf, re.M | re.S)
+        self.assertEqual({g for b in bloecke for g in b[0].split()}, set(gruppen))
+        self.assertEqual(sum(len(re.findall(r"^ *step '", b[1], re.M)) for b in bloecke), len(re.findall(r"^ *step '", text, re.M)))
+        rest = re.sub(r'^if gruppe [a-z0-9 ]+; then\n.*?^fi$(?=\n\n)', '', rumpf, flags=re.M | re.S).split()
+        self.assertEqual(rest[:3], ['if', '[', '"$GEWAEHLT"'])          # übrig bleibt nur die Schlusszeile
+
+    def test_unbekannte_gruppe(self):
+        r = subprocess.run(['bash', 'tests/run-all.sh', 'gibtesnicht'], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn('Unbekannte Gruppe', r.stdout)
+
+    def test_telefon_vollstaendig(self):
+        """Jede Testdatei des Telefon-Moduls läuft in genau einer der beiden Gruppen."""
+        text = (ROOT / 'tests' / 'run-all.sh').read_text(encoding='utf-8')
+        kopf = text[text.index("GRUPPEN='"):text.index('# Wie auf dem Server: ohne Xdebug')]
+        je = {g: subprocess.run(['bash', '-c', kopf + '\ntelefon_tests', 'x', *g.split()], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+              for g in ('telefon', 'anlage', 'kern', '')}
+        alle = sorted(p.stem for p in (ROOT / 'modules' / 'telefon' / 'tests').glob('test_*.py'))
+        self.assertTrue(je['telefon'] and je['anlage'])
+        self.assertEqual(sorted(je['telefon'] + je['anlage']), alle)
+        self.assertEqual((sorted(je['']), je['kern']), (alle, []))
 
     def test_pflicht_oder_hinweis(self):
         f = self.funktion()

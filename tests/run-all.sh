@@ -1,8 +1,25 @@
 #!/usr/bin/env bash
 # Alle Tests Praxisherz. Muss vor jedem Commit grün sein (AGENTS.md).
-#   bash tests/run-all.sh
+#   bash tests/run-all.sh                  alles nacheinander
+#   bash tests/run-all.sh kern telefon     nur diese Gruppen
+# Die Gruppen laufen auf GitHub gleichzeitig (.github/workflows/pruefung.yml) und sind etwa gleich lang; zusammen sind sie alles.
+# Jeder Abschnitt steht in einem Block „if gruppe …“ (Test tests/core/test_workflows.py).
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
+GRUPPEN='kern module telefon anlage browser1 browser2'
+GEWAEHLT=" ${*:-$GRUPPEN} "
+for g in $GEWAEHLT; do case " $GRUPPEN " in *" $g "*) ;; *) echo "Unbekannte Gruppe: $g (möglich: $GRUPPEN)"; exit 2 ;; esac; done
+gruppe() { local g; for g in "$@"; do case "$GEWAEHLT" in *" $g "*) return 0 ;; esac; done; return 1; }
+# Tests der Telefonanlage: die lange laufenden Dateien bilden die Gruppe „anlage“, alles Übrige gehört zu „telefon“.
+TELEFON_ANLAGE='test_rueckruf test_zeiten'
+telefon_tests() {
+  local f n
+  for f in modules/telefon/tests/test_*.py; do
+    n=$(basename "$f" .py)
+    case " $TELEFON_ANLAGE " in *" $n "*) gruppe anlage && echo "$n" ;; *) gruppe telefon && echo "$n" ;; esac
+  done
+  return 0
+}
 # Wie auf dem Server: ohne Xdebug (bei GitHub mitinstalliert). Es hält die letzten Ausnahmen samt offenen Datenbankabfragen fest, Tests sehen dann einen alten Stand.
 export XDEBUG_MODE=off
 # Zwischendateien von Python nicht im Repository ablegen.
@@ -16,6 +33,7 @@ werkzeug_fehlt() {
   echo "$1 nicht installiert – übersprungen."
 }
 
+if gruppe kern; then
 step 'Versionsangaben'
 grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$' core/VERSION || { echo 'core/VERSION ungültig'; exit 1; }
 grep -Eq "^## $(cat core/VERSION)\$" docs/RELEASE.md || { echo "docs/RELEASE.md: Abschnitt für $(cat core/VERSION) fehlt"; exit 1; }
@@ -23,15 +41,21 @@ for m in modules/*/; do
   v=$(sed -nE 's/^version = "([^"]+)"$/\1/p' "$m/module.toml" | head -1)
   grep -Eq "^## ${v//./\\.}\$" "$m/RELEASE.md" || { echo "$m: RELEASE.md ohne Abschnitt für $v"; exit 1; }
 done
+fi
 
+if gruppe kern; then
 step 'Installations-ISO (iso/)'
 for t in iso/tests/test_*.py; do python3 -B "$t"; done
 bash -n iso/bauen.sh
+fi
 
+if gruppe kern; then
 step 'Fertige VM (vm/)'
 python3 -B vm/tests/test_vm.py
 bash -n vm/bauen.sh
+fi
 
+if gruppe kern; then
 step 'Python: Syntax und Stil'
 python_bins=(core/bin/praxisherz-module core/bin/praxisherz-modul-pruefen core/bin/praxisherz-zertifikat core/bin/praxisherz-web core/bin/praxisherz-firewall core/bin/praxisherz-update core/bin/praxisherz-lizenz core/bin/praxisherz-verbindungen core/bin/praxisherz-ablage core/bin/praxisherz-sicherung core/bin/praxisherz-ueberblick core/bin/praxisherz-drucker core/bin/praxisherz-servername core/bin/praxisherz-neustart core/bin/praxisherz-nachrichten scripts/release-bauen scripts/release-signieren)
 python3 -B -m py_compile core/lib/praxisherz/*.py "${python_bins[@]}" tests/core/*.py tests/integration/*.py
@@ -40,7 +64,9 @@ if command -v ruff >/dev/null; then
 else
   werkzeug_fehlt ruff
 fi
+fi
 
+if gruppe kern; then
 step 'PHP: Syntax'
 for f in core/php/*.php core/php/modul/*.php core/public/*.php lizenzserver/*.php lizenzserver/src/*.php lizenzserver/public/*.php lizenzserver/download/*.php lizenzserver/tests/*.php briefkasten/src/*.php briefkasten/public/*.php briefkasten/tests/*.php core/bin/praxisherz-admin core/bin/praxisherz-tresor core/bin/praxisherz-aushang core/bin/praxisherz-patienten tests/php/*.php \
          modules/*/src/*.php modules/*/seiten/*.php modules/*/public/*.php modules/*/tests/*.php modules/*/lib/*.php; do
@@ -55,49 +81,67 @@ for f in modules/*/bin/* modules/*/printer/*; do
   esac
 done
 echo 'in Ordnung'
+fi
 
+if gruppe kern; then
 step 'Shell: Syntax'
 bash -n tests/run-all.sh installer/install.sh tests/integration/nginx.sh scripts/schluessel-erzeugen
 if command -v shellcheck >/dev/null; then shellcheck -S warning tests/run-all.sh installer/install.sh tests/integration/nginx.sh iso/bauen.sh vm/bauen.sh scripts/starter-bauen scripts/schluessel-erzeugen; else werkzeug_fehlt shellcheck; fi
+fi
 
+if gruppe kern; then
 step 'Python: Prüfprogramm, Zertifikate, nginx-Vorlage (tests/core)'
 python3 -B -m unittest discover -s tests/core
+fi
 
+if gruppe kern; then
 if command -v node >/dev/null; then
   step 'JavaScript: Syntax'
   for f in core/public/assets/core.js modules/*/public/assets/*.js briefkasten/public/*.js; do node --check "$f"; done
   echo 'in Ordnung'
 fi
+fi
 
+if gruppe module; then
 step 'PHP: Basis (tests/php)'
 for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/erste_einrichtung.php tests/php/firewall.php tests/php/updates.php tests/php/lizenz.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php tests/php/bereiche.php tests/php/zeiten.php tests/php/texte.php tests/php/aushang.php tests/php/karten.php tests/php/routen_rollen.php tests/php/fhir.php tests/php/uebergabe.php tests/php/modul_datei.php tests/php/gdt.php tests/php/rueckweg.php tests/php/patienten.php tests/php/ziele.php tests/php/ki_schlange.php tests/php/uebersichten.php tests/php/patientenkarte.php tests/php/daten_pruefen.php tests/php/tempo.php; do echo "-- $t"; php "$t"; done
+fi
 
+if gruppe kern; then
 step 'Lizenzserver (lizenzserver/tests)'
 php lizenzserver/tests/lizenzserver.php
 php lizenzserver/tests/download.php
 php lizenzserver/tests/stripe.php
 php lizenzserver/tests/verwaltung.php
 grep -Eq "^## $(cat lizenzserver/VERSION)\$" lizenzserver/RELEASE.md || { echo 'lizenzserver/RELEASE.md: Abschnitt für die Version fehlt'; exit 1; }
+fi
 
+if gruppe kern; then
 step 'Modul Kasse (modules/kasse/tests)'
 for t in critical reader-cancel invoice t2med-invoice letterxpress letterdrucker auto-print settings tax goae-t2med cash transfer print-format mail-mime suite fhir-error startseite review discard goae-verzeichnis signatur-ablage rechnungsvorlagen buchhaltung hoechstwert versand karte-abgleich ohne-akte schnellstart patient-uebersicht; do
   echo "-- $t"; php "modules/kasse/tests/$t.php"
 done
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/kasse/module.toml | head -1)" modules/kasse/VERSION || { echo 'modules/kasse/VERSION passt nicht zu module.toml'; exit 1; }
+fi
 
+if gruppe kern; then
 step 'Modul Terminzettel (modules/terminzettel/tests)'
 php modules/terminzettel/tests/seite.php
 (cd modules/terminzettel/tests && python3 -B -m unittest discover -s . -p 'test_*.py')
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/terminzettel/module.toml | head -1)" modules/terminzettel/VERSION || { echo 'modules/terminzettel/VERSION passt nicht zu module.toml'; exit 1; }
 sh -n modules/terminzettel/printer/praxisherz-terminzettel && for h in modules/terminzettel/bin/*; do sh -n "$h"; done
+fi
 
+if gruppe kern; then
 step 'Modul Signatur (modules/signatur/tests)'
 php modules/signatur/tests/signatur.php
 php modules/signatur/tests/uebersicht.php
 (cd modules/signatur/tests && python3 -B -m unittest discover -s . -p 'test_*.py')
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/signatur/module.toml | head -1)" modules/signatur/VERSION || { echo 'modules/signatur/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/signatur/bin/*; do sh -n "$h"; done
+fi
 
+if gruppe telefon; then
 step 'Modul Telefon (modules/telefon/tests)'
 python3 -B -m py_compile modules/telefon/lib/anlage.py modules/telefon/lib/anrufername.agi modules/telefon/lib/telefon-ereignisse modules/telefon/lib/kfx/fax-dienst modules/telefon/lib/kfx/fax-empfangen \
   modules/telefon/lib/kfx/faxdienst.py modules/telefon/lib/zeiten-abgleich modules/telefon/tests/test_pc_telefon.py \
@@ -118,8 +162,6 @@ php modules/telefon/tests/anrufer.php
 php modules/telefon/tests/patientenaufruf.php
 php modules/telefon/tests/band.php
 php modules/telefon/tests/pc-telefon.php
-# Enthält einen durchgehenden Faxtest mit echtem Asterisk; ohne Asterisk wird er übersprungen.
-(cd modules/telefon/tests && python3 -B -m unittest discover -s . -p 'test_*.py')
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/telefon/module.toml | head -1)" modules/telefon/VERSION || { echo 'modules/telefon/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/telefon/bin/*; do sh -n "$h"; done
 # Kienzlefon 2.7 (unverändert übernommen): eigene Tests, ohne die nicht übernommenen Bash-Installer (HERKUNFT.md).
@@ -129,18 +171,31 @@ if python3 -c 'import pytest, cryptography' 2>/dev/null; then
 else
   echo 'pytest oder cryptography fehlt – Tests von Kienzlefon übersprungen.'
 fi
+fi
 
+if gruppe telefon anlage; then
+step 'Modul Telefon: Anlage und Dienste (modules/telefon/tests)'
+# Enthält durchgehende Tests mit echtem Asterisk; ohne Asterisk werden sie übersprungen. Neue Dateien laufen von selbst in der Gruppe „telefon“ mit.
+mapfile -t telefon_dateien < <(telefon_tests)
+(cd modules/telefon/tests && python3 -B -m unittest "${telefon_dateien[@]}")
+fi
+
+if gruppe module; then
 step 'Modul Qualitätsmanagement (modules/qm/tests)'
 php modules/qm/tests/qm.php
 php modules/qm/tests/seiten.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/qm/module.toml | head -1)" modules/qm/VERSION || { echo 'modules/qm/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/qm/bin/*; do sh -n "$h"; done
+fi
 
+if gruppe module; then
 step 'Briefkasten (briefkasten/tests)'
 php briefkasten/tests/briefkasten.php
 python3 scripts/briefkasten-soll.py --pruefen   # Soll-Prüfsummen der Echtheitsprüfung (Fragebogen) passen zu briefkasten/public
 grep -Eq "^## $(cat briefkasten/VERSION)\$" briefkasten/RELEASE.md || { echo 'briefkasten/RELEASE.md: Abschnitt für die Version fehlt'; exit 1; }
+fi
 
+if gruppe kern; then
 step 'Modul Fragebogen (modules/fragebogen/tests)'
 if command -v node >/dev/null; then php modules/fragebogen/tests/fragebogen.php; else echo 'node fehlt – Test mit Verschlüsselung im Browser übersprungen.'; fi
 php modules/fragebogen/tests/seiten.php
@@ -153,7 +208,9 @@ python3 -B -m unittest -q modules/fragebogen/tests/test_mlkem.py
 if command -v node >/dev/null; then PRAXISHERZ_MLKEM_REIN=1 php modules/fragebogen/tests/fragebogen.php; fi
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/fragebogen/module.toml | head -1)" modules/fragebogen/VERSION || { echo 'modules/fragebogen/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/fragebogen/bin/*; do sh -n "$h"; done
+fi
 
+if gruppe module; then
 step 'Modul Personal (modules/personal/tests)'
 php modules/personal/tests/personal.php
 php modules/personal/tests/zeiten.php
@@ -165,7 +222,9 @@ php modules/personal/tests/abschluss.php
 php modules/personal/tests/seiten.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/personal/module.toml | head -1)" modules/personal/VERSION || { echo 'modules/personal/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/personal/bin/*; do sh -n "$h"; done
+fi
 
+if gruppe module; then
 step 'Modul Tasks (modules/tasks/tests)'
 php modules/tasks/tests/tasks.php
 php modules/tasks/tests/bestellung.php
@@ -176,7 +235,9 @@ php modules/tasks/tests/einteilung.php
 php modules/tasks/tests/seiten.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/tasks/module.toml | head -1)" modules/tasks/VERSION || { echo 'modules/tasks/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/tasks/bin/*; do sh -n "$h"; done
+fi
 
+if gruppe module; then
 step 'Modul Homepage (modules/homepage/tests)'
 php modules/homepage/tests/homepage.php
 php modules/homepage/tests/seiten.php
@@ -189,7 +250,9 @@ if command -v node >/dev/null; then php modules/homepage/tests/bewerbung.php; ph
 php -l modules/homepage/wordpress/praxisherz-hinweise/praxisherz-hinweise.php >/dev/null
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/homepage/module.toml | head -1)" modules/homepage/VERSION || { echo 'modules/homepage/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/homepage/bin/*; do sh -n "$h"; done
+fi
 
+if gruppe module; then
 step 'Modul Dokumente (modules/dokumente/tests)'
 # Aufbereitung mit echtem gs, qpdf, pdftotext und tesseract (fehlt eines, überspringt sich der Test selbst)
 php modules/dokumente/tests/dokumente.php
@@ -208,7 +271,9 @@ for f in modules/dokumente/src/*.php modules/dokumente/lib/*.php modules/dokumen
 if command -v node >/dev/null; then for f in dokumente antwort; do node --check modules/dokumente/public/assets/$f.js; done; fi
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/dokumente/module.toml | head -1)" modules/dokumente/VERSION || { echo 'modules/dokumente/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/dokumente/bin/* modules/dokumente/printer/*; do sh -n "$h"; done
+fi
 
+if gruppe module; then
 step 'Modul Sono (modules/sono/tests)'
 php modules/sono/tests/sono.php
 php modules/sono/tests/tirads.php
@@ -220,16 +285,24 @@ if command -v ruff >/dev/null; then ruff check --no-cache --select E,F,W,B --lin
 if command -v node >/dev/null; then node --check modules/sono/public/assets/sono.js; fi
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/sono/module.toml | head -1)" modules/sono/VERSION || { echo 'modules/sono/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/sono/bin/*; do sh -n "$h"; done
+fi
 
+if gruppe kern; then
 step 'Arbeitsplatz-Starter (core/client/starter)'
 if command -v go >/dev/null; then (cd core/client/starter && go vet ./... && go test ./...); else echo 'go nicht installiert – Starter-Tests übersprungen.'; fi
 for h in core/client/install-linux.sh core/client/install-macos.command; do bash -n "$h"; done
+fi
 
+if gruppe browser1; then
 step 'Browser: Kassieren, Anliegen erledigen, Fragebogen schicken'
 # Echter Browser (Chromium über Playwright für Python) gegen die Vorschau mit erfundenen Daten; ohne Playwright oder Browser übersprungen.
 if python3 -c 'import playwright' 2>/dev/null; then python3 -B -m unittest tests/browser/test_ablaeufe.py tests/browser/test_ziehen.py tests/browser/test_dienstplan.py; else echo 'Playwright nicht installiert – Browser-Tests übersprungen.'; fi
 python3 -B -m unittest tests/browser/test_patientenkarte.py
 python3 -B -m unittest tests/browser/test_geschlecht.py
+fi
+
+if gruppe browser2; then
+step 'Browser: Patientenübersicht, Daten prüfen, Fragebogen, Texte, Stellen'
 python3 -B -m unittest tests/browser/test_patient_uebersicht.py
 python3 -B -m unittest tests/browser/test_t2med_uebersicht.py
 python3 -B -m unittest tests/browser/test_kasse_rueck.py
@@ -240,10 +313,14 @@ python3 -B -m unittest tests/browser/test_fragebogen_zeichnung.py
 python3 -B -m unittest tests/browser/test_texte_seite.py
 python3 -B -m unittest tests/browser/test_stellen_homepage.py
 python3 -B -m unittest tests/browser/test_stellen_personal.py
+fi
 
+if gruppe browser1; then
 step 'Browser: Sono, Befundseite'
 python3 -B -m unittest tests/browser/test_sono.py
+fi
 
+if gruppe browser2; then
 step 'Browser: Eingaben bleiben nach einer Fehlermeldung'
 python3 -B -m unittest tests/browser/test_eingaben.py
 python3 -B -m unittest tests/browser/test_stelle.py
@@ -251,8 +328,11 @@ python3 -B -m unittest tests/browser/test_hilfe.py
 python3 -B -m unittest tests/browser/test_tasten.py
 python3 -B -m unittest tests/browser/test_wege.py
 (cd tests/browser && python3 -B -m unittest test_heute)   # übernimmt playwright_da aus test_tasten
+fi
 
+if gruppe kern; then
 step 'module.toml: alle Module im Repository'
 core/bin/praxisherz-modul-pruefen --alle modules
+fi
 
-printf '\nAlle Tests grün.\n'
+if [ "$GEWAEHLT" = " $GRUPPEN " ]; then printf '\nAlle Tests grün.\n'; else printf '\nGrün:%s\n' "$GEWAEHLT"; fi

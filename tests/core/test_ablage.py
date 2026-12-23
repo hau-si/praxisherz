@@ -11,6 +11,7 @@ import time
 import json
 import os
 import shutil
+import socket
 import ssl
 import subprocess
 import sys
@@ -85,8 +86,21 @@ HOSTKEY = 'nas.example.org ' + _ed25519(b'testschluessel-nas')
 OTHER_KEY = 'nas.example.org ' + _ed25519(b'anderer-schluessel')
 
 
+_NAMENSSUCHE = socket.getaddrinfo
+
+
+def namenssuche(host, *a, **kw):
+    """Erfundene Namen (example.org) gibt es nicht: gleich melden, statt je Test auf die Namensserver des Netzes zu warten."""
+    if str(host).endswith('example.org'):
+        raise socket.gaierror(socket.EAI_NONAME, 'Name or service not known')
+    return _NAMENSSUCHE(host, *a, **kw)
+
+
 class Umgebung(unittest.TestCase):
     def setUp(self):
+        sucher = mock.patch('socket.getaddrinfo', namenssuche)
+        sucher.start()
+        self.addCleanup(sucher.stop)
         self.t = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.t)
         (self.t / 'bin').mkdir()

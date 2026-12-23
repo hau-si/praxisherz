@@ -1,6 +1,9 @@
 name: Prüfung
 # Die eine Prüfung für alles: läuft bei jedem Push und wird von den Veröffentlichungs-Läufen (beta.yml, release.yml) als
 # erster Schritt aufgerufen (workflow_call) – dort also mit denselben Werkzeugen (shellcheck, ruff) wie hier.
+# Die Tests laufen in Gruppen gleichzeitig (tests/run-all.sh, dort steht, was wozu gehört); zusammen sind es alle Tests.
+# fail-fast: false – scheitert eine Gruppe, laufen die übrigen trotzdem zu Ende, damit alle Fehler auf einmal zu sehen sind.
+# Höchstens zehn Teile: Bei jedem Push laufen „Prüfung“ und „Beta-Release“ zugleich, GitHub lässt 20 Jobs gleichzeitig zu.
 # Nur Leserechte; das Zugriffstoken bleibt nach dem Auschecken nicht im Arbeitsordner (persist-credentials: false).
 on:
   push:
@@ -11,8 +14,14 @@ permissions:
   contents: read
 jobs:
   tests:
+    name: tests (${{ matrix.gruppe }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        gruppe: [kern, module, telefon, anlage, browser1, browser2]
     env:
+      GRUPPE: ${{ matrix.gruppe }}
       PRUEFWERKZEUGE: pflicht   # shellcheck und ruff dürfen hier nicht fehlen (tests/run-all.sh)
     steps:
       - uses: actions/checkout@v5
@@ -24,13 +33,22 @@ jobs:
       - run: python3 -m pip install --user --break-system-packages ruff playwright
       # Paketdienst von Asterisk anhalten; der Faxtest des Moduls Telefon startet eine eigene Instanz.
       - run: sudo systemctl stop asterisk || true
-      - run: bash tests/run-all.sh
+      - run: bash tests/run-all.sh "$GRUPPE"
       # Erzeugte Firewall-Regeln mit echtem nft prüfen (braucht root, daher hier mit sudo und nicht im Container).
-      - run: sudo apt-get install -y nftables && sudo python3 -B -m unittest -v tests.core.test_firewall.EchtesNft
+      - if: matrix.gruppe == 'kern'
+        run: sudo apt-get install -y nftables && sudo python3 -B -m unittest -v tests.core.test_firewall.EchtesNft
   # Zielplattform: dieselben Tests mit Python, PHP und OpenSSL aus Ubuntu 26.04, dazu die Ende-zu-Ende-Prüfung
   # mit echtem nginx und php-fpm (ohne systemd, Dienste werden von Hand gestartet).
   ubuntu-26-04:
+    name: ubuntu-26-04 (${{ matrix.gruppe }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # „nginx“ = Ende-zu-Ende-Prüfung statt Testgruppe. Die Browser-Tests überspringen sich hier (kein Playwright).
+        gruppe: [kern module browser1 browser2, telefon, anlage, nginx]
+    env:
+      GRUPPE: ${{ matrix.gruppe }}
     # Offizielles Ubuntu-Abbild vom Spiegel bei Amazon: Docker Hub lehnte am 16.12.2026 jeden Abruf ab („authentication required“, 429).
     container: public.ecr.aws/ubuntu/ubuntu:26.04
     steps:
@@ -41,5 +59,10 @@ jobs:
       # Im Container gehört der Arbeitsordner einem anderen Benutzer; git braucht die ausdrückliche Freigabe.
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       # Im Container läuft alles als root; die Tests prüfen Dateirechte über die Modusbits.
-      - run: bash tests/run-all.sh
-      - run: bash tests/integration/nginx.sh
+      - if: matrix.gruppe != 'nginx'
+        shell: bash
+        run: |
+          read -ra gruppen <<< "$GRUPPE"
+          bash tests/run-all.sh "${gruppen[@]}"
+      - if: matrix.gruppe == 'nginx'
+        run: bash tests/integration/nginx.sh
