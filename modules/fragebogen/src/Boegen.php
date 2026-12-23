@@ -578,7 +578,7 @@ final class Boegen {
             if (isset($b['optionen'])) $b['optionen'] = array_map(static fn($o) => ['text' => $o['text']], $b['optionen']);
             $aus[] = Fachbaustein::fuerBriefkasten($b);
         }
-        return ['einleitung' => $bogen['einleitung'], 'bausteine' => $aus, 'sprachen' => $bogen['sprachen'] ?? []];
+        return ['einleitung' => $bogen['einleitung'] ?? '', 'bausteine' => $aus, 'sprachen' => $bogen['sprachen'] ?? []];
     }
 
     private static function zahl(mixed $w): ?float {

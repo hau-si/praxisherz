@@ -486,7 +486,8 @@ PraxisherzKarte::beantworten($k, static fn(array $patient, string $vorgang): arr
 - Schnell antworten: nur offene Vorgänge ansehen, nie T2med, einen Dienst oder ein anderes Modul fragen.
 
 Weitere Felder über den dritten Parameter: Telefon `anrufen` (Liste {nummer, anzeige, art}), `telefone` (Liste {nummer, name}, nur wenn an diesem Platz noch kein Telefon gewählt ist;
-Schritt `telefon` merkt die Wahl) und `sms` (Kennung der Nummer, Texte mit gefüllten Platzhaltern),
+Schritt `telefon` merkt die Wahl; `telefone_link` = Adresse der Einstellung im eigenen Modul, wenn noch kein Telefon angelegt ist und die Person es anlegen darf), `sms` (Kennung der
+Nummer, Texte mit gefüllten Platzhaltern) und `ohne` (warum ein Knopf fehlt: {anrufen: `nummer`, sms: `handy`|`verbindung`}; die Karte zeigt dann den direkten Weg dorthin),
 Signatur und Fragebogen `datenschutz` ({stufe, marke, kurz, text, seit, quelle, ansehen, anfragen, widerrufen, zeit, ende}; `zeit` = Unterschrift, `ende` = letzter Widerruf, Unix-Zeit, 0 = keiner). Die Karte
 zeigt die neuere gültige Unterschrift; ein Widerruf gilt für alle davor, auch die des anderen Moduls (Austausch unten). Ein Modul liefert das Feld nur, wenn `PraxisherzKarte::DATENSCHUTZ_MEHRERE` da ist
 (ältere Karten kennen nur eine Quelle). Schritte (Telefon `sms`, Signatur und Fragebogen `widerrufen`) über den vierten Parameter; sie kommen mit `aktion` an dieselbe Route.
@@ -1210,7 +1211,9 @@ weitergeben, damit dieses ebenfalls in die Akte schreiben kann (z. B. Signatur �
   Zielmodul löscht bei jedem Einlösen alles im Ordner, was älter als 5 Minuten ist.
 - Die frühere Fassung im Klartext (`<code>.json` ohne `v`) wird seit Kasse 2.3.4-beta.129 nicht mehr angenommen.
 - Ohne T2med-Zugang (Patient von Hand) gibt es keine Übergabe mit Token; dann reicht die Übergabe der Angaben (z. B. Kasse → Signatur mit
-  `#uebergabe=<base64url-JSON>`).
+  `#uebergabe=<base64url-JSON>`). Positionen in `leistungen` tragen freiwillig `id` (32 Hex, nur bei Leistungen mit „Unterschrift erforderlich“) und
+  `fertig: 1` (schon unterschrieben; zählt für die Wahl der Vorlage nicht mehr). Rückweg `kasse_signatur/an-kasse/<Vorgang>.json` mit freiwilligem
+  `deckt` = Liste aus {`id`?, `code`, `label`}: für diese Leistungen gilt das Dokument. Fehlt `deckt`, gilt es für alle; eine leere Liste heißt für keine.
 
 Umgesetzt: Signatur → Kasse (Knopf „Zur Kasse“ in der Patientenkarte, Signatur `src/Uebergabe.php`, Kasse `App::uebergabeEinloesen`).
 

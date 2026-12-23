@@ -287,7 +287,7 @@ class Ablaeufe(unittest.TestCase):
         self.assertIn('Als erledigt markiert', ' '.join(pg.locator('.notice').all_inner_texts()))
         self.assertEqual(neu(), vorher - 1)
         self.assertNotIn(name, pg.locator('.vg-liste').inner_text().splitlines()[:1])
-        pg.locator('.tf-ablage a', has_text='Erledigt').click()   # Erledigtes steht in der Ablage unter der Liste
+        pg.locator('.tf-ablage a', has_text='Erledigt').click()   # Erledigtes steht in der Ablage unter den Reitern
         pg.wait_for_load_state('networkidle')
         self.assertIn(name, pg.locator('.vg-liste').inner_text())
         self.assertEqual(self.fehler, [])

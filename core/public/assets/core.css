@@ -1122,8 +1122,9 @@ details.klappkarte[open] > summary { margin-bottom: 14px; }
 /* Zweite Reihe für das Abgelegte: „Ablage: Bezahlt · Alle“ statt weiterer Reiter; ein Klick wie ein Reiter */
 .vg-ablage { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 1px; margin: 0; font-size: 13px; color: var(--muted); }
 .vg-ablage a, .vg-ablage button { min-height: 0; padding: 3px 4px; border: 0; background: none; color: var(--gruen-10); font: inherit; font-size: 13px; font-weight: 650; text-decoration: none; cursor: pointer; }
-@media (max-width: 1150px) { .vg-ablage { column-gap: 0; } .vg-ablage a, .vg-ablage button { padding: 3px 2px; } }
+@media (max-width: 1150px) { .vg-ablage { column-gap: 2px; } .vg-ablage a, .vg-ablage button { padding: 3px 2px; } }
 .vg-ablage a:hover, .vg-ablage button:hover { text-decoration: underline; filter: none; }
+@media (max-width: 760px) { .vg-ablage a, .vg-ablage button { padding: 9px 6px; } }
 .vg-ablage .on, .vg-ablage [aria-current] { border-radius: 6px; background: var(--gruen-2); }
 .vg-reiter .vg-tab .n { font-weight: 600; margin-left: 4px; }
 /* Reiterzeile unter dem Seitenkopf (Unterseiten eines Knopfes, Zeiträume): Pillen, aktiv = aria-current="page"; in allen Modulen gleich.

@@ -121,7 +121,7 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
   `<section class="einst-thema" id="g-akte" data-titel="In die Akte" data-symbol="herz">` mit den bisherigen `details.fold`/`section.card` (ihre `id` bleiben, damit alle Links gelten).
   Ab drei Teilen zeigt `core.js` oben deren Namen zum Anspringen. **Gleiches heißt in jedem Modul gleich:** „In die Akte“ (T2med, Kürzel, automatische Ablage), „Drucken“, „Versand“,
   „Einwilligung(en)“, „Aufbewahrung“ (alle Löschfristen des Moduls, immer an dieser einen Stelle, steht unten). Eine Einstellung steht nur an einer Stelle.
-  Liegen die Bereiche auf mehreren Seiten (Telefon), baut das Modul dieselbe Leiste selbst: `<div class="einst-an"><nav class="einst-nav">` mit Zwischenüberschriften `<small class="einst-gruppe">` und Links `<a class="an"><i class="einst-pkt rot|gelb|grau"></i>Titel</a>`, daneben `<div class="einst-inhalt">` mit genau einem Bereich (`?b=<id>`).
+  Liegen die Bereiche auf mehreren Seiten (Telefon), baut das Modul dieselbe Leiste selbst: `<div class="einst-an"><nav class="einst-nav">` mit Links (ohne Zwischenüberschriften, acht Themen) `<a class="an"><i class="einst-pkt rot|gelb|grau"></i>Titel</a>`, daneben `<div class="einst-inhalt">` mit genau einem Bereich (`?b=<id>`).
 - **Zähler:** `.zaehler` bzw. `.badge` (rot = jetzt handeln), `.zaehler.leise` (grau = zur Kenntnis). Keine eigenen Zähler-Stile im Modul.
 - **Meldungen:** `<p class="notice" role="status">` (erledigt) und `<p class="error" role="alert">` (Fehler) – in Basis und allen Modulen dieselben
   Klassen (die älteren `p.ok`/`p.fehler` gibt es seit Basis 0.22.0-beta.270 nicht mehr); aus Skripten `Praxisherz.meldung(text, ok, bei)`,
@@ -276,8 +276,9 @@ Die Zeilen dürfen Links sein (`a.vg-zeile`, Auswahl über `?id=`, so im Telefon
 - **Ein Maß in allen Modulen:** `grid-template-columns: var(--liste, 340px) minmax(0, 1fr)`; `--liste` ist 340 px, bis 1500 px Fensterbreite 300 px, bis 1150 px 280 px.
 - **Reiter einzeilig:** oben nur die Arbeitsreiter (Offen, Fertig …), Abgelegtes darunter als `p.vg-ablage` („Ablage: Bezahlt · Alle“, Links oder Knöpfe,
   gewählter Eintrag `on`). Jeder Eintrag bleibt ein Klick.
-- **Aufbau von oben nach unten:** Überschrift „Vorgänge“ mit rundem Drehpfeil (aktualisieren) · Reiter mit Anzahl (zuerst „Offen“, dann
-  das Erledigte, zuletzt „Alle“) · Suchfeld · Filterchips (Art) · die Liste.
+- **Aufbau von oben nach unten:** Kopf (Überschrift, „+“, weitere runde Knöpfe, Aktualisieren ganz rechts; 34 px hoch, am Handy 40 px) ·
+  Reiter mit Anzahl (zuerst „Offen“, dann „Erledigt“) · Zeile „Ablage: …“ (`p.vg-ablage`) · Suchfeld · Filterchips (Art) ·
+  Hinweis „… fehlt heute“ · die Liste. Seiten „Vorgänge“: Tag/Woche/Monat/Jahr/Alle, Pfeile, Datum, „Heute“, Filterchips, Suche beim Tippen.
   Chips sehen in allen Modulen gleich aus: gefüllt und rund (hellgrau-grün), die Auswahl dunkelgrün mit weißer Schrift; keine umrandeten oder eckigen Chips.
 - **Zeile:** farbiger Seitenstreifen links für den Zustand (`gruen` = offen/in Ordnung, `gelb` = wartet/zurückgestellt, `blau` = in
   Arbeit, `rot` = Fehler/storniert, `grau` = erledigt), Name fett, darunter klein Dokument bzw. Rechnungsnummer und Zeit, rechts Betrag oder

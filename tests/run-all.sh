@@ -320,6 +320,7 @@ fi
 if gruppe browser1; then
 step 'Browser: Sono, Befundseite, Daten prüfen'
 python3 -B -m unittest tests/browser/test_sono.py
+python3 -B -m unittest tests/browser/test_signatur_vorgaenge.py
 python3 -B -m unittest tests/browser/test_daten_pruefen.py
 fi
 

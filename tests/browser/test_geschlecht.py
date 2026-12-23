@@ -133,16 +133,23 @@ class Geschlecht(unittest.TestCase):
         self.assertEqual(self.fehler, [])
 
     def test_fragebogen_nach_fehler(self):
-        """Der Server lehnt ab (keine E-Mail-Adresse): die Wahl von Hand steht danach noch da, beim nächsten Patienten nicht mehr."""
+        """Ohne E-Mail-Adresse meldet es die Seite gleich; lehnt der Server ab (Adresse ungültig), steht die Wahl von Hand noch da,
+        beim nächsten Patienten nicht mehr."""
         pg = self.seite('/fragebogen/')
         feld = pg.locator('[data-fb-feld="geschlecht"]')
         self.waehlen(pg, '#fb-patient', 'Probe')
         feld.select_option('w')
         pg.evaluate("document.querySelector('.fb-kachel input[type=checkbox]').click()")
+        pg.locator('button[name=weg][value=email]').first.click()
+        meldung = pg.locator('p.error:not([hidden])')
+        meldung.first.wait_for()
+        self.assertIn('Bitte die E-Mail-Adresse eintragen', ' '.join(meldung.all_inner_texts()))
+        self.assertEqual((feld.input_value(), pg.evaluate('document.activeElement.name')), ('w', 'email'))
+        pg.locator('#fb-einladen [name=email], [form=fb-einladen][name=email]').first.fill('probe@example')
         with pg.expect_navigation():
             pg.locator('button[name=weg][value=email]').first.click()
         pg.wait_for_load_state('networkidle')
-        self.assertIn('fehlt die E-Mail-Adresse', ' '.join(pg.locator('p.error:not([hidden])').all_inner_texts()))
+        self.assertIn('E-Mail', ' '.join(meldung.all_inner_texts()))
         self.assertEqual((feld.input_value(), feld.is_visible()), ('w', True))
         self.waehlen(pg, '#fb-patient', 'Mustermann')
         self.assertEqual(feld.input_value(), 'm')
