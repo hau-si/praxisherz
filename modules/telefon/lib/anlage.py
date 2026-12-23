@@ -1264,7 +1264,7 @@ def base_files() -> dict[str, str]:
                          '; „Annehmen“ am PC (src/Tischtelefon.php): Auftrag an ein Tischtelefon (SIP NOTIFY). Eigener Zugang, liest nichts.\n'
                          f'[{AMI_ABHEBEN_USER}]\nsecret={ami_secret("ami-abheben.json", AMI_ABHEBEN_USER)}\n'
                          'deny=0.0.0.0/0.0.0.0\npermit=127.0.0.1/255.255.255.255\nwrite=system\n\n'
-                         '; Anrufstatistik (lib/telefon-ereignisse): Ereignisse lesen; schreiben nur „agent“ (abgemeldete Telefone der Warteschlange wieder abmelden).\n'
+                         '; Anrufstatistik (lib/telefon-ereignisse): Ereignisse lesen; schreiben nur „agent“ (Warteschlange) und „reporting“ (Zustand der Telefone abfragen).\n'
                          f'[{AMI_EREIGNISSE_USER}]\nsecret={ami_secret("ami-ereignisse.json", AMI_EREIGNISSE_USER)}\ndeny=0.0.0.0/0.0.0.0\npermit=127.0.0.1/255.255.255.255\n'
                          'read=user,agent,call\nwrite=agent,reporting\n\n'
                          f'; Zugang des Steuerungsdienstes für die Rufgruppen (nur wenn eingeschaltet, sonst leer)\n#tryinclude "{CONTROL_CONF}"\n'),

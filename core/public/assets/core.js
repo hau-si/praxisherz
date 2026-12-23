@@ -1286,7 +1286,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       .then(function (r) {
         if (r.status !== 401 || weg) return;
         weg = true;
-        location.href = '/anmelden?wechsel=1&weiter=' + encodeURIComponent(location.pathname + location.search);
+        location.href = '/anmelden?wechsel=1';     // Karte abgenommen = Wechsel: die nächste Person beginnt auf ihrer Startseite
       })
       .catch(function () { /* Netz kurz weg: weiter fragen */ });
   };

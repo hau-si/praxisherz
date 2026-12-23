@@ -1709,15 +1709,17 @@ final class Web {
         return $out;
     }
 
-    /** „Benutzer wechseln“ in der Seitenleiste: abmelden und zur Anmeldeseite, danach zurück an dieselbe Stelle. Das Sitzungs-Cookie ist SameSite=Strict, fremde Seiten können das nicht auslösen. */
+    /**
+     * „Benutzer wechseln“ in der Seitenleiste: abmelden und zur Anmeldeseite; danach kommt die Startseite der nächsten Person, nie die Seite
+     * der vorigen (die gibt es für sie oft nicht oder sie darf sie nicht sehen). Das Sitzungs-Cookie ist SameSite=Strict, fremde Seiten können das nicht auslösen.
+     */
     private function switchUser(Request $r): Response {
-        $weiter = $this->next($r->get('weiter'));
         if ($this->session) {
             if ($this->session['stage'] === 'full') $this->audit->write((string)$this->session['login'], 'abgemeldet', 'benutzer wechseln');
             $this->karten()->abgemeldet($this->token);
             $this->auth->logout($this->token);
         }
-        return Response::redirect('/anmelden?wechsel=1' . ($weiter !== '/' ? '&weiter=' . rawurlencode($weiter) : ''))->with('Set-Cookie', Auth::clearCookie());
+        return Response::redirect('/anmelden?wechsel=1')->with('Set-Cookie', Auth::clearCookie());
     }
 
     /** Restzeit der Sitzung für die Warnung vor der Abmeldung (core.js). Fragt, ohne zu verlängern; „bleiben=1“ verlängert. */

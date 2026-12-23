@@ -505,8 +505,9 @@ final class View {
                 . $link('/verwaltung/neustart?art=dienste', 'Dienste neu starten') . $link('/verwaltung/neustart?art=server', 'Server neu starten') . '</details>';
         }
         // Anmeldename steht bei „Mein Konto“, Abmelden auf der Seite „Mein Konto“.
-        // Entwurf A (28.11.2026): „Benutzer wechseln“ fest unten – meldet ab und führt nach der Anmeldung an dieselbe Stelle zurück.
-        $wechsel = '<a class="button secondary mit-icon wechsel" href="/wechseln?weiter=' . self::h(rawurlencode($path)) . '" title="Abmelden, damit sich die nächste Person an diesem PC anmelden kann">'
+        // Entwurf A (28.11.2026): „Benutzer wechseln“ fest unten – meldet ab; die nächste Person landet auf ihrer eigenen Startseite
+        // (Wunsch des Nutzers 23.12.2026: die Seite der vorigen Person gab es für sie oft nicht – „Seite nicht gefunden“).
+        $wechsel = '<a class="button secondary mit-icon wechsel" href="/wechseln" title="Abmelden, damit sich die nächste Person an diesem PC anmelden kann">'
             . '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3l4 4-4 4M20 7H8M8 21l-4-4 4-4M4 17h12"/></svg>Benutzer wechseln</a>';
         $foot = '<div class="side-foot">' . $restart . $wechsel . '</div>';
         // Jede Seite im Rahmen hat die kleine Zeile über dem Titel (sonst springt der Titel beim Wechsel); ohne Gruppe steht dort der Produktname.

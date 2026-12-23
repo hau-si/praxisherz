@@ -612,7 +612,8 @@ http {{ access_log off; client_body_temp_path {t}/tmp; proxy_temp_path {t}/tmp; 
     def test_neben_tischtelefon(self):
         """Am Platz steht das Tischtelefon 201; der Rechner daneben klingelt nur, solange die Person ihn gewählt hat."""
         def zuordnung(**pcs):
-            (self.t / 'arbeitsplatz/pc-telefon.json').write_text(json.dumps({'format': 1, 'telefone': {'pc-a': '201'}, 'pc_telefone': {k.replace('_', '-'): v for k, v in pcs.items()}}))
+            pcs = {k.replace('_', '-'): v for k, v in pcs.items()}
+            (self.t / 'arbeitsplatz/pc-telefon.json').write_text(json.dumps({'format': 1, 'telefone': {'pc-a': '201'}, 'pc_telefone': pcs}))
         zuordnung(pc_b='Labor')
         self.addCleanup(self.zuordnen)
         for name in ('pc-selbst.json', 'warteschlange-ab.json'):

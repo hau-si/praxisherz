@@ -14,7 +14,8 @@ und meldet sie wieder ab, wenn die Anlage neu startet oder ein Wechsel der Rufgr
 Klingelt ein Telefon, das einem Arbeitsplatz zugeordnet ist, und passt die Nummer zu einem bis drei Patienten, bekommt der Praxisherz-Agent
 dieses PCs über die Basis „Akte öffnen“ angeboten (Verbindung „arbeitsplatz“, siehe Anrufhinweise).
 Ist ein Rechner neben einem Tischtelefon angemeldet, stellt der Dienst die Warteschlange dorthin um (Platzwechsel).
-Zugang: <daten>/ami-ereignisse.json (lesen: user, agent, call; schreiben nur agent = Warteschlange und reporting = Zustand der Telefone abfragen). Läuft als Dienst praxisherz-telefon-ereignisse, verbindet neu bei Abbruch.
+Zugang: <daten>/ami-ereignisse.json (lesen: user, agent, call; schreiben nur agent = Warteschlange und reporting = Zustand der Telefone abfragen).
+Läuft als Dienst praxisherz-telefon-ereignisse, verbindet neu bei Abbruch.
 """
 from __future__ import annotations
 
