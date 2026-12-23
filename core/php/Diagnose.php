@@ -8,6 +8,10 @@ namespace Praxisherz\Core;
  * Auslastung, offene Einrichtungspunkte und die letzten Zeilen des Update-Protokolls (Adressen und Namen darin unkenntlich).
  */
 final class Diagnose {
+    /** Vorbereitete Frage für „Mit Claude fragen“ (Wunsch des Nutzers 23.12.2026): läuft im Konto des Anwenders. Nur fester Text, nie Angaben dieses Servers. Gleich in lizenzserver/src/Download.php. */
+    public const HILFE_FRAGE = 'Ich brauche Hilfe mit der Praxissoftware Praxisherz. Lies bitte zuerst im Repository https://github.com/hau-si/praxisherz die README, die Dateien unter docs und die README des Moduls, um das es geht, und bei Bedarf den Quelltext. Führe mich dann Schritt für Schritt in einfachem Deutsch mit den genauen Menünamen. Frag mich zuerst, was nicht klappt, und sag dazu, wenn du etwas nicht sicher weißt.';
+    public static function hilfeLink(): string { return 'https://claude.ai/new?q=' . rawurlencode(self::HILFE_FRAGE); }
+
     /** Adressen, E-Mail-Adressen und Rechnernamen in freiem Text unkenntlich machen. */
     public static function sauber(string $text): string {
         $text = (string)preg_replace('/[\x00-\x08\x0b-\x1f\x7f]/', '', $text);

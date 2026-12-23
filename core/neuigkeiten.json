@@ -1,12 +1,29 @@
 [
   {
-    "version": "0.22.0-beta.467",
+    "version": "0.22.0-beta.468",
     "punkte": [
       {
         "titel": "KI-Rechner zeigt seinen wirklichen Zustand",
         "text": "Die Karte des KI-Rechners zeigt jetzt „startet …“, „fährt herunter …“, „läuft“ oder „aus“ und aktualisiert sich dabei von selbst.",
         "link": "/verwaltung/verbindungen?v=ki",
         "admin": true
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.467",
+    "punkte": [
+      {
+        "titel": "Privatpatienten als Liste markieren",
+        "text": "Geben Sie in T2med eine Suche mit allen Privatpatienten als CSV aus und lesen Sie sie hier ein. Nach einer Übersicht bekommen alle darin die Marke „Privat“. Die Marke lässt sich in der Patientenkarte nicht mehr versehentlich wegklicken.",
+        "link": "/verwaltung/patienten?ansicht=einlesen#privat",
+        "modul": ""
+      },
+      {
+        "titel": "„Daten prüfen“ fragt alles Offene",
+        "text": "Weiß Praxisherz noch nicht, wie der Patient versichert ist, fragt das Tablet oder Unterschriftenpad danach. Bei „Privat“ folgen gleich der Weg der Rechnungen und die Abrechnung über die PVS. Für das Tablet bitte den Briefkasten auf dem Webspace aktualisieren.",
+        "link": "/verwaltung/patienten",
+        "modul": ""
       }
     ]
   },

@@ -1,5 +1,10 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.21
+
+- „Stimmen Ihre Daten?“ am Tablet: „Wie sind Sie versichert?“, solange es die Praxis nicht weiß; nach „Privat“ erscheinen Rechnungsweg und
+  Verrechnungsstelle. **Muss auf dem Webspace aktualisiert werden.**
+
 ## 0.1.0-beta.20
 
 - **Schon erteilte Einwilligungen** und der gespeicherte Rechnungsweg stehen im Fragebogen nur als Zustand mit „Ändern“ (elf Sprachen); „Weiter“ genügt.

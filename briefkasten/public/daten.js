@@ -1,6 +1,6 @@
 /*
  * Praxisherz-Briefkasten: „Stimmen Ihre Daten?“ am Tablet der Praxis. Alles steht auf einer Seite: Handynummer und E-Mail (je „Ändern“),
- * bei Privatpatienten der Weg der Rechnungen, darunter nur die noch offenen Fragen mit Ja/Nein (nie vorgewählt) und, solange offen, die Abrechnung
+ * solange unbekannt die Versicherung, bei Privatpatienten der Weg der Rechnungen, darunter nur die noch offenen Fragen mit Ja/Nein (nie vorgewählt) und, solange offen, die Abrechnung
  * über die Verrechnungsstelle mit dem ganzen Einwilligungstext der Praxis. Eine Unterschrift gilt für alles mit „Ja“; wofür, steht darüber.
  * Die Angaben kommen im verschlüsselten Auftrag des Tablets und lassen sich nur mit dem Geburtsdatum lesen (PBKDF2-SHA-256 → AES-256-GCM);
  * der Briefkasten kennt sie nie. Die Antwort geht verschlüsselt wie ein ausgefüllter Fragebogen an die Praxis. Texte nur als Text.
@@ -40,23 +40,25 @@
   function email(t) { t = String(t).trim(); return t.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/.test(t) ? t : ''; }
 
   var NAMEN = {email: 'E-Mail', sms: 'SMS', erinnerung: 'Erinnerungen'};
+  /** Gelten Rechnungsweg und Verrechnungsstelle? Ja, wenn der Patient bekannt privat ist oder es gerade gewählt hat. */
+  function privat(a, z) { return !a.versicherung || z.versicherung === 'privat'; }
   /** Wozu der Patient „Ja“ gesagt hat, in Worten: dafür gilt die Unterschrift. */
   function zugestimmt(a, z) {
     var o = Object.keys(a.fragen).filter(function (f) { return z.fragen[f] === 'ja'; }).map(function (f) { return NAMEN[f] || a.fragen[f]; });
-    if (a.abrechnung && z.abrechnung === 'ja') o.push(a.abrechnung.name);
+    if (a.abrechnung && privat(a, z) && z.abrechnung === 'ja') o.push(a.abrechnung.name);
     return o;
   }
   /** Was fehlt oder nicht stimmt, bevor die Antwort hinausgeht: {feld, text} oder null. z = {handy, email, fragen, rechnung, abrechnung, unterschrift}. */
   function pruefen(a, z) {
     if (z.handy && !handy(z.handy)) return {feld: 'handy', text: a.texte.handy};
     if (z.email && !email(z.email)) return {feld: 'email', text: a.texte.email};
-    if (a.rechnung && z.rechnung === 'mail' && !z.email && !a.email) return {feld: 'rechnung', text: a.texte.rechnung_adresse};
+    if (a.rechnung && privat(a, z) && z.rechnung === 'mail' && !z.email && !a.email) return {feld: 'rechnung', text: a.texte.rechnung_adresse};
     if (zugestimmt(a, z).length && !z.unterschrift) return {feld: 'unterschrift', text: 'Bitte unterschreiben Sie noch Ihr „Ja“.'};
     return null;
   }
   /** Kurzer Hinweis unter „Rechnungen“ (erzwingt nichts). */
   function rechnungHinweis(a, z) {
-    if (!a.rechnung || z.rechnung !== 'mail') return '';
+    if (!a.rechnung || !privat(a, z) || z.rechnung !== 'mail') return '';
     if (!z.email && !a.email) return a.texte.rechnung_adresse;
     return (z.fragen.email || a.email_stand) === 'nein' ? a.texte.rechnung_nein : '';
   }
@@ -81,7 +83,7 @@
     var basis = main.getAttribute('data-basis') || '';
     var id = main.getAttribute('data-id') || '';
     var tablet = F.tabletLesen();
-    var z = {handy: '', email: '', fragen: {}, rechnung: '', abrechnung: '', unterschrift: ''};
+    var z = {handy: '', email: '', fragen: {}, rechnung: '', abrechnung: '', versicherung: '', unterschrift: ''};
     var ruhe = null, fertig = false, sendet = false;
     function zurueck() { F.tabletZurueck(tablet); }
     function wecken(dauer) { clearTimeout(ruhe); if (tablet) ruhe = setTimeout(zurueck, typeof dauer === 'number' ? dauer : RUHE); }
@@ -213,11 +215,21 @@
         (wohin || s).appendChild(zeile);
         return links;
       }
+      var nurPrivat = [];        // Zeilen, die erst nach der Antwort „Privat“ erscheinen
+      if (a.versicherung) {
+        wahlZeile('versicherung', a.versicherung.frage, Object.keys(a.versicherung.wahl).map(function (w) { return [w, a.versicherung.wahl[w]]; }), '', function (w) {
+          z.versicherung = w;
+          nurPrivat.forEach(function (e) { e.hidden = !privat(a, z); });
+          window.dispatchEvent(new Event('dt-zeigen'));
+          if (nurPvs && feld) { feld.feld.hidden = !privat(a, z); wofuer.hidden = !privat(a, z); feld.richten(); }
+        }, 'dt-rechnung');
+      }
       if (a.rechnung) {
         z.rechnung = a.rechnung.wert || '';
         var r = wahlZeile('rechnung', 'Rechnungen', Object.keys(a.rechnung.wahl).map(function (w) { return [w, a.rechnung.wahl[w]]; }), z.rechnung, function (w) { z.rechnung = w; }, 'dt-rechnung');
         melder.hinweis = el('p', 'dt-hinweis'); melder.hinweis.setAttribute('role', 'status'); melder.hinweis.hidden = true;
         r.appendChild(melder.hinweis);
+        nurPrivat.push(r.parentNode);
       }
       function hinweise() { gilt(); if (!melder.hinweis) return; var t = rechnungHinweis(a, z); melder.hinweis.textContent = t; melder.hinweis.hidden = !t; }
       Object.keys(a.fragen).forEach(function (f) {
@@ -243,6 +255,8 @@
           if (w === 'ja' && feld.lesen()) { feld.leeren(); nochmal = true; }      // unterschrieben wird, was dann auch darüber steht
         }, 'dt-einw', pvs);
         s.appendChild(pvs);
+        nurPrivat.push(pvs);
+        window.addEventListener('dt-zeigen', rest);
       }
       var nochmal = false, wofuer = a.unterschrift ? el('p', 'dt-gilt') : null;
       function gilt() {
@@ -265,11 +279,15 @@
         z.unterschrift = feld ? feld.lesen() : '';
         var f = pruefen(a, z);
         if (f) { melden(f.feld, f.text); return; }
+        if (!privat(a, z)) { z.rechnung = ''; z.abrechnung = ''; }
         sendet = true; los.disabled = true;
         status.textContent = 'Wird gesendet …';
         try { await senden(); danke(); }
         catch (e) { if (e.weg) { geschlossen(); return; } status.textContent = e.message || 'Gerade keine Verbindung. Bitte noch einmal tippen.'; sendet = false; los.disabled = false; }
       });
+      // Unterschrieben wird hier nur für die Verrechnungsstelle: Das Feld erscheint mit ihr
+      var nurPvs = !!a.versicherung && !Object.keys(a.fragen).length;
+      if (a.versicherung) { nurPrivat.forEach(function (e) { e.hidden = true; }); if (nurPvs && feld) { feld.feld.hidden = true; wofuer.hidden = true; } }
       main.appendChild(s);
       hinweise();
       if (feld) feld.richten();

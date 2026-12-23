@@ -77,7 +77,7 @@ final class Daten {
         $pad = preg_match('/^pad:([1-9][0-9]{0,9})$/D', $ziel, $m) ? Seite::pad((int)$m[1]) : null;
         if (!$pad || !(int)$pad['aktiv']) throw new \InvalidArgumentException('Dieses Unterschriftenpad gibt es nicht mehr.');
         if (!Pad::status()['installiert']) throw new \InvalidArgumentException('Die Pad-Software fehlt noch (Signatur → Einstellungen).');
-        $a = \PraxisherzDaten::auftrag($patient, self::abrechnungText());
+        $a = \PraxisherzDaten::auftrag($patient, self::abrechnungText(), true);
         if ($a === null) throw new \InvalidArgumentException('Der Patient steht nicht eindeutig im Verzeichnis.');
         self::einsammeln($k);
         $alt = self::zeilen($k, $patient);
@@ -108,7 +108,7 @@ final class Daten {
             Seite::amPadZeigen($vid);                     // wirft, wenn am Pad gerade ein anderer Vorgang liegt
             $pdo->exec('COMMIT');
         } catch (\Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
-        return 'Liegt am ' . $pad['name'] . '.';
+        return 'Liegt am ' . $pad['name'] . '.' . \PraxisherzDaten::hinweisOhne($a, ['abrechnung' => 'Einwilligungstext fehlt im Fragebogen']);
     }
 
     /** Schritt „pruefen-weg“: vom Pad nehmen. Der Pad-Dienst merkt, dass der Vorgang fehlt, und räumt das Display. */
@@ -190,6 +190,8 @@ final class Daten {
     public static function bloecke(array $a): array {
         $b = [['id' => 'kontakt', 'typ' => 'patientendaten', 'felder' => ['telefon', 'email'], 'aenderbar' => true, 'werte' => ['telefon' => $a['handy_anzeige'], 'email' => $a['email']],
             'namen' => ['telefon' => 'Handy'], 'titel' => $a['titel'], 'gruss' => $a['gruss']]];
+        // Versicherung noch unbekannt: Rechnungsweg und Verrechnungsstelle kommen am Pad nur nach der Antwort „Privat“ (paddaten.privat)
+        if (is_array($a['versicherung'] ?? null)) $b[] = ['id' => 'versicherung', 'typ' => 'einzel', 'frage' => \PraxisherzDaten::VERSICHERUNG_FRAGE, 'optionen' => array_values($a['versicherung']), 'pflicht' => false];
         if (is_array($a['rechnung'])) {
             $vor = array_search($a['rechnung']['wert'], array_keys($a['rechnung']['wahl']), true);
             $b[] = ['id' => 'rechnung', 'typ' => 'einzel', 'frage' => 'Rechnungen', 'optionen' => array_values($a['rechnung']['wahl']), 'pflicht' => false, 'email_stand' => $a['email_stand'],
@@ -211,7 +213,8 @@ final class Daten {
         foreach (array_keys($a['fragen']) as $art) if (is_int($w = $antworten['einw_' . $art] ?? null)) $fragen[$art] = $w === 0 ? 'ja' : 'nein';
         $w = $antworten['rechnung'] ?? null;
         $pvs = is_array($a['abrechnung'] ?? null) && is_int($antworten['einw_abrechnung'] ?? null) ? ($antworten['einw_abrechnung'] === 0 ? 'ja' : 'nein') : '';
-        return ['handy' => $neu('telefon', $a['handy_anzeige']), 'email' => $neu('email', $a['email']), 'fragen' => $fragen, 'abrechnung' => $pvs,
+        $v = $antworten['versicherung'] ?? null;
+        return ['versicherung' => is_array($a['versicherung'] ?? null) && is_int($v) ? (string)(array_keys($a['versicherung'])[$v] ?? '') : '', 'handy' => $neu('telefon', $a['handy_anzeige']), 'email' => $neu('email', $a['email']), 'fragen' => $fragen, 'abrechnung' => $pvs,
             'rechnung' => is_array($a['rechnung']) && is_int($w) ? (string)(array_keys($a['rechnung']['wahl'])[$w] ?? '') : ''];
     }
 

@@ -2461,9 +2461,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   var nrFeld = document.querySelector('input[data-vz-nr]');
   var nrHaken = document.querySelector('input[name="nummer_aendern"]');
   if (nrFeld && nrHaken) nrHaken.addEventListener('change', function () { nrFeld.readOnly = !nrHaken.checked; if (nrHaken.checked) nrFeld.focus(); });
-  var ablage = document.querySelector('[data-vz-ablage]');
-  if (!ablage) return;
-  var q = function (s) { return document.querySelector(s); };
+  document.querySelectorAll('[data-vz-ablage]').forEach(function (ablage) {        // ganze Patientenliste und Liste der Privatpatienten, je in ihrer Karte
+  var q = function (s) { return ablage.closest('section').querySelector(s); };
   var wahl = ablage.querySelector('[data-vz-datei]'), lauf = q('[data-vz-lauf]'), balken = q('[data-vz-balken]'), status = q('[data-vz-status]'), fehler = q('[data-vz-fehler]');
   var zahl = function (n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
   var aktiv = false;
@@ -2513,6 +2512,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   ['dragenter', 'dragover'].forEach(function (n) { ablage.addEventListener(n, function (e) { e.preventDefault(); ablage.classList.add('drueber'); }); });
   ['dragleave', 'drop'].forEach(function (n) { ablage.addEventListener(n, function () { ablage.classList.remove('drueber'); }); });
   ablage.addEventListener('drop', function (e) { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files.length) start(e.dataTransfer.files[0]); });
+  });
+  if (!document.querySelector('[data-vz-ablage]')) return;
   window.addEventListener('dragover', function (e) { e.preventDefault(); });
   window.addEventListener('drop', function (e) { e.preventDefault(); });
 })();
@@ -3619,21 +3620,22 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     if (!b) return;
     if (v && v.sms && v.sms.stufe === 'err') b.setAttribute('data-frage', 'Patient möchte keine SMS. Trotzdem senden?'); else b.removeAttribute('data-frage');
   }
-  /** Marken neben den Einwilligungen: „Privat“ (ein Klick setzt oder entfernt sie) und wann die Daten zuletzt geprüft wurden. */
+  /** Marken neben den Einwilligungen: „Privat“ (gesetzt nur Anzeige, entfernt wird sie im Verzeichnis; setzen mit Rückfrage) und wann die Daten zuletzt geprüft wurden. */
   function markenTeil(karte, k, stand, fokus) {
     var v = stand.verzeichnis, da = karte.querySelector('.pk-marken'), was = karte.phKarte;
     if (da) da.remove();
     if (!v || !v.geprueft) return;
-    var m = el('span', 'pk-marken'), p = el('button', 'pk-privat' + (v.privat ? ' an' : ''), v.privat ? 'Privat' : '+ Privat');
-    p.type = 'button'; p.title = v.privat ? 'Privat versichert – Klick entfernt die Marke' : 'Als privat versichert markieren'; p.setAttribute('aria-pressed', v.privat ? 'true' : 'false');
-    p.addEventListener('click', function () {
+    var m = el('span', 'pk-marken'), p = el(v.privat ? 'span' : 'button', 'pk-privat' + (v.privat ? ' an' : ''), v.privat ? 'Privat' : '+ Privat');
+    p.title = v.privat ? 'Privat versichert – ändern unter Praxis → Verzeichnis (Versicherung)' : 'Als privat versichert markieren';
+    if (!v.privat) { p.type = 'button'; p.setAttribute('data-frage', 'Als „Privat“ markieren?'); }
+    if (!v.privat) p.addEventListener('click', function () {
       p.disabled = true;
-      schicken('/patienten/karte', { modul: k.von, csrf: k.marke, rid: k.rid, patient: k.wer, aktion: v.privat ? 'privat-weg' : 'privat' }, '', false).then(function (j) {
+      schicken('/patienten/karte', { modul: k.von, csrf: k.marke, rid: k.rid, patient: k.wer, aktion: 'privat' }, '', false).then(function (j) {
         if ('verzeichnis' in j) stand.verzeichnis = j.verzeichnis;
         if (!karte.isConnected || karte.phKarte !== was) return;
         // „Rechnungsversand“ und „Abrechnung über PVS“ hängen an der Versicherung: Zeile und Tafel mitziehen; eine offene Tafel bleibt offen
         var kasten = karte.querySelector('.pk-mehr'), tafel = karte.querySelector('.pk-tafel');
-        if (kasten && k.ohne.indexOf('einwilligung') < 0) einwilligungTeil(karte, k, stand, kasten, tafel && !tafel.hidden ? (v.privat ? 'Marke „Privat“ entfernt.' : 'Als privat versichert markiert.') : undefined);
+        if (kasten && k.ohne.indexOf('einwilligung') < 0) einwilligungTeil(karte, k, stand, kasten, tafel && !tafel.hidden ? 'Als privat versichert markiert.' : undefined);
         markenTeil(karte, k, stand, true);
       }, function (f) { p.disabled = false; P.meldung(f.message, false); });
     });
@@ -3642,7 +3644,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     var geht = stand.module.some(function (x) { return x.j.pruefen && (x.j.pruefen.ziele || []).length; });
     if (v.geprueft.marke && (!v.geprueft.nie || geht)) m.appendChild(chip({ stufe: v.geprueft.stufe, marke: v.geprueft.marke }));
     karte.appendChild(m); platzieren(karte);
-    if (fokus) p.focus({ preventScroll: true });
+    if (fokus) { p.tabIndex = -1; p.focus({ preventScroll: true }); }
   }
   /**
    * „Daten prüfen“: schickt die Seite „Stimmen Ihre Daten?“ an ein Tablet oder Unterschriftenpad (Feld „pruefen“ der Module). Ein Klick nimmt das Gerät

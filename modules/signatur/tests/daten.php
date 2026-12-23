@@ -80,8 +80,8 @@ wirft(static fn() => Daten::starten($k, true, ['nummer' => '99'] + EVA, $ziel), 
 // Auf das Pad: Bausteine, nichts vorausgewählt, Patient in der eigenen Tabelle nur verschlüsselt, nicht doppelt, nicht über einen anderen Vorgang
 check(Daten::starten($k, true, EVA, $ziel) === 'Liegt am Pad Anmeldung.', 'gestartet');
 $v = $pdo->query('SELECT * FROM vorgaenge')->fetch(); $b = json_decode($v['bloecke'], true);
-check($v['status'] === 'am_pad' && $v['art'] === 'daten' && $v['geburtsdatum'] === '06.05.1980' && array_column($b, 'id') === ['kontakt', 'einw_email', 'einw_sms', 'einw_erinnerung', 'hinweis']
-    && $b[0]['werte'] === ['telefon' => '0170 1234567', 'email' => 'eva@example.org'] && !isset($b[1]['vorwahl']), 'Vorgang: ' . json_encode($v));
+check($v['status'] === 'am_pad' && $v['art'] === 'daten' && $v['geburtsdatum'] === '06.05.1980' && array_column($b, 'id') === ['kontakt', 'versicherung', 'rechnung', 'einw_email', 'einw_sms', 'einw_erinnerung', 'hinweis']
+    && $b[0]['werte'] === ['telefon' => '0170 1234567', 'email' => 'eva@example.org'] && !isset($b[1]['vorwahl']) && $b[1]['optionen'][1] === 'Privat', 'Vorgang: ' . json_encode($v));
 check(!str_contains((string)$pdo->query('SELECT daten FROM datenpruefung')->fetchColumn(), 'Beispiel'), 'Auftrag verschlüsselt');
 $s = Daten::stand($k, true, EVA);
 check($s['laeuft']['wo'] === 'Pad Anmeldung' && $s['vergleich'] === null && Daten::stand($k, true, MAX)['laeuft'] === null, 'läuft nur bei diesem Patienten');
@@ -96,6 +96,15 @@ wirft(static fn() => Daten::abbrechen($k, true, MAX, $s['laeuft']['kennung']), '
 Daten::abbrechen($k, true, EVA, $s['laeuft']['kennung']);
 check($zahl('vorgaenge') === 0 && $zahl('datenpruefung') === 0, 'Abbrechen am PC räumt auf');
 
+// Versicherung unbekannt: „Privat“ und der dabei gewählte Rechnungsweg gehen gleich ans Verzeichnis, ohne Vergleich; „Gesetzlich“ lässt den Rest weg
+Daten::starten($k, true, MAX, $ziel); $pad('bestaetigt', ['versicherung' => 0, 'rechnung' => 1]);
+Daten::einsammeln($k); $m = $post();
+check($m[0]['versicherung'] === 'gesetzlich' && !isset($m[0]['rechnung']) && Daten::stand($k, true, MAX)['vergleich'] === null, 'gesetzlich: ' . json_encode($m));
+$basis(static fn() => Verzeichnis::versicherungSetzen((int)Verzeichnis::nachPatientennummer('78')['rid'], '', 'Test'));
+Daten::starten($k, true, MAX, $ziel); $pad('bestaetigt', ['versicherung' => 1, 'rechnung' => 1]);
+Daten::einsammeln($k); $m = $post();
+check($m[0]['versicherung'] === 'privat' && $m[0]['rechnung'] === 'post' && PraxisherzDaten::auftrag(MAX)['rechnung']['wert'] === 'post' && Daten::stand($k, true, MAX)['vergleich'] === null, 'privat: ' . json_encode($m));
+
 // Alles unverändert, ein „Nein“: ohne Unterschrift, kein PDF, nichts zu vergleichen
 Daten::starten($k, true, EVA, $ziel);
 $pad('bestaetigt', ['kontakt' => ['telefon' => '0170 1234567', 'email' => 'eva@example.org'], 'einw_email' => null, 'einw_sms' => null, 'einw_erinnerung' => 1]);
@@ -106,7 +115,7 @@ check(count($m) === 1 && $m[0]['geprueft'] === true && $m[0]['einwilligung_erinn
 
 // „Ja“ mit Unterschrift und neue Handynummer: Vergleich; Vorgang bleibt für die Akte
 Daten::starten($k, true, EVA, $ziel);
-check(array_column(json_decode($pdo->query('SELECT bloecke FROM vorgaenge')->fetchColumn(), true), 'id') === ['kontakt', 'einw_email', 'einw_sms', 'hinweis'], 'nur noch offene Fragen');
+check(array_column(json_decode($pdo->query('SELECT bloecke FROM vorgaenge')->fetchColumn(), true), 'id') === ['kontakt', 'versicherung', 'rechnung', 'einw_email', 'einw_sms', 'hinweis'], 'nur noch offene Fragen');
 $vid = $pad('unterschrieben', ['kontakt' => ['telefon' => '0171 7654321', 'email' => 'eva@example.org'], 'einw_email' => 0, 'einw_sms' => null]);
 $pdo->exec("UPDATE vorgaenge SET unterschrieben = 1795000000 WHERE id = $vid");
 rename("$dir/meldungen", "$dir/weg");

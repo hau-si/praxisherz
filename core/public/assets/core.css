@@ -558,7 +558,7 @@ button.pk-einw:hover { background: var(--grau-2); }
 .pk-schritte { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .pk-schritte button, .pk-schritte a.button { min-height: 0; padding: 7px 11px; font-size: 13px; margin: 0; }
 .pk-schritte .loeschen-frage button { padding: 0; }
-/* „Daten prüfen“ und Marken in der Patientenkarte: „Privat“ (Klick setzt oder entfernt sie), „Daten geprüft …“, Vergleich „Bisher | Neu“ */
+/* „Daten prüfen“ und Marken in der Patientenkarte: „Privat“ (Knopf mit Rückfrage; gesetzt nur Anzeige), „Daten geprüft …“, Vergleich „Bisher | Neu“ */
 .pk-unten { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin-top: 2px; }
 .patient-karte.eng .pk-einw-titel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .pk-unten button.pk-einw { margin-top: 0; align-self: center; }
@@ -572,7 +572,7 @@ button.pk-einw:hover { background: var(--grau-2); }
 .schmal .pk-reihe > .pk-pruef, .schmal .pk-reihe > .pk-marken { order: 2; }
 button.pk-privat, .pk-knoepfe form.inline button.pk-privat:not(.danger):not(.primary) { width: auto; min-height: 0; margin: 0; padding: 1px 8px; border: 1px dashed var(--grau-6); border-radius: 999px; background: none; color: var(--grau-9); font: inherit; font-size: 12px; font-weight: 600; line-height: 1.5; }
 button.pk-privat:hover, .pk-knoepfe form.inline button.pk-privat:not(.danger):not(.primary):hover { border-color: var(--gruen-9); color: var(--gruen-9); }
-button.pk-privat.an, .pk-knoepfe form.inline button.pk-privat.an:not(.danger):not(.primary) { border: 1px solid var(--blau-5); background: var(--blau-1); color: var(--blau-5); font-weight: 700; }
+span.pk-privat.an, .pk-text .pk-marken span.pk-privat.an { display: inline-block; flex: none; padding: 1px 8px; border: 1px solid var(--blau-5); border-radius: 999px; background: var(--blau-1); color: var(--blau-5); font-size: 12px; font-weight: 700; line-height: 1.5; }
 .pk-pruef { display: inline-flex; align-items: center; gap: 1px; flex: none; }
 .pk-pruef button { width: auto; min-height: 34px; margin: 0; padding: 6px 12px; font-size: 14px; }
 .pk-reihe > .pk-pruef button { min-height: 30px; padding: 4px 10px; font-size: 13px; }

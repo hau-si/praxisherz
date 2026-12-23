@@ -533,7 +533,7 @@ Nummer, Name und Geburtsdatum stehen in keiner Adresse. Logik: `modules/telefon/
 
 ### „Daten prüfen“ (Tablet und Unterschriftenpad)
 
-Der Patient bestätigt am Gerät Handynummer und E-Mail, wählt bei „Privat“ den Weg der Rechnungen und beantwortet die noch offenen Einwilligungen. Den Knopf zeichnet die
+Der Patient bestätigt am Gerät Handynummer und E-Mail, sagt, solange unbekannt, wie er versichert ist, wählt bei „Privat“ den Weg der Rechnungen und beantwortet die noch offenen Einwilligungen. Den Knopf zeichnet die
 Karte; das Modul liefert über den Parameter `pruefen` von `PraxisherzKarte::beantworten` das Feld `pruefen` (`null` = gerade kein Gerät eingerichtet):
 
 ```php
@@ -560,8 +560,10 @@ Wortlaut und Regeln stehen einmal in `PraxisherzDaten` (Modulhilfe):
 
 | Methode | Zweck |
 |---|---|
-| `auftrag($patient, $abrechnung = null): ?array` | Was das Gerät zeigt; `null` = kein sicherer Treffer. `patient`, `name`, `gruss`, `titel`, `handy`, `handy_anzeige`, `email`, `fragen` (`email`, `sms`, `erinnerung` => Wortlaut, nur offene, **nie vorwählen**), `email_stand` ja/nein/offen, `rechnung` (`null` oder `{wert, wahl}`, nur bei „Privat“, `wert` vorbelegen), `unterschrift` (Fragen offen), `abrechnung` (`null` oder `{titel, text, frage}`: Text ganz zeigen, nie vorwählen, unbeantwortet möglich; `$abrechnung` = Text der Praxis, geprüft mit `abrechnungText($roh)`), `alles_da`, `knopf` „Alles stimmt“/„Fertig“, `hinweis` |
+| `auftrag($patient, $abrechnung = null, $versicherung = false): ?array` | Was das Gerät zeigt; `null` = kein sicherer Treffer. `patient`, `name`, `gruss`, `titel`, `handy`, `handy_anzeige`, `email`, `fragen` (`email`, `sms`, `erinnerung` => Wortlaut, nur offene, **nie vorwählen**), `email_stand` ja/nein/offen, `rechnung` (`null` oder `{wert, wahl}`, nur bei „Privat“, `wert` vorbelegen), `unterschrift` (Fragen offen), `abrechnung` (`null` oder `{titel, text, frage}`: Text ganz zeigen, nie vorwählen, unbeantwortet möglich; `$abrechnung` = Text der Praxis, geprüft mit `abrechnungText($roh)`), `alles_da`, `knopf` „Alles stimmt“/„Fertig“, `hinweis` |
 | `pruefen($auftrag, $roh): array` | `{antwort: {handy, email, fragen, rechnung, abrechnung}, fehler: {feld: Hinweis}}`; leer = unverändert bzw. unbeantwortet |
+| Versicherung | `$versicherung = true` = das Gerät kann danach fragen. Ist sie unbekannt, steht in `versicherung` die Wahl `{gesetzlich, privat}` (sonst `null`); `rechnung` und `abrechnung` gehen dann mit, werden aber erst nach „Privat“ gezeigt und zählen nur dann. Antwort und Meldung mit `versicherung`; der Rechnungsweg geht in diesem Fall gleich mit |
+| `hinweisOhne($auftrag, $gruende): string` | Satz für die Meldung am PC: offene Punkte aus `ohne` (`versicherung`, `abrechnung`), die dieses Gerät nicht fragt |
 | `rechnungHinweis($auftrag, $antwort): string` | kurzer Hinweis bei „per E-Mail“ ohne Adresse oder mit „Nein“; erzwingt nichts |
 | `vergleich($auftrag, $antwort): array` | geänderte Angaben als Zeilen; `$auftrag` frisch holen |
 | `meldung($auftrag, $antwort, $unterschrieben, $wer, $zeit): array` | gleich nach der Antwort melden: `geprueft` und die Antworten („ja“ nur mit Unterschrift, „nein“ immer); `$zeit` = wann der Patient geantwortet hat |

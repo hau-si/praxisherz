@@ -77,10 +77,9 @@ final class PatientenKarte {
                 Verzeichnis::einwilligungSetzen($rid, '', 'hand', $wer, null, $fuer);
                 $text = 'Zurückgesetzt: Abrechnung über PVS ist wieder offen.';
                 break;
-            case 'privat':
-            case 'privat-weg':
-                Verzeichnis::versicherungSetzen($rid, $in['aktion'] === 'privat' ? 'privat' : '', $wer);
-                $text = $in['aktion'] === 'privat' ? 'Als „Privat“ markiert.' : 'Marke „Privat“ entfernt.';
+            case 'privat':                      // entfernen bewusst nur im Verzeichnis (Versicherung)
+                Verzeichnis::versicherungSetzen($rid, 'privat', $wer);
+                $text = 'Als „Privat“ markiert.';
                 break;
             case 'anfordern':
                 if (!$this->fragebogen) throw new \InvalidArgumentException('Das Modul Fragebogen ist nicht eingerichtet.');

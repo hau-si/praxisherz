@@ -1945,11 +1945,15 @@ check(!in_array($did, array_column(array_merge(...array_map(fn($r) => Einladunge
 $roh = (string)file_get_contents("$dir/bk/daten/briefkasten.sqlite") . (string)@file_get_contents("$dir/bk/daten/briefkasten.sqlite-wal") . json_encode(Speicher::pdo()->query("SELECT daten FROM einladungen WHERE id = '$did'")->fetchColumn());
 check(!str_contains($roh, 'eva@example.org') && !str_contains($roh, '0170 1234567') && !str_contains($roh, '+491701234567') && !str_contains($roh, 'Eva Beispiel') && !str_contains($roh, '1980-05-06'), 'weder Briefkasten noch Moduldatenbank mit Angaben im Klartext');
 $blatt = $amTablet($did);
-check($blatt['handy'] === '0170 1234567' && $blatt['email'] === 'eva@example.org' && $blatt['fragen'] === \PraxisherzDaten::FRAGEN && $blatt['rechnung']['wert'] === '' && $blatt['knopf'] === 'Fertig' && $blatt['unterschrift'] && $blatt['titel'] === \PraxisherzDaten::TITEL
+check($blatt['handy'] === '0170 1234567' && $blatt['email'] === 'eva@example.org' && $blatt['fragen'] === \PraxisherzDaten::FRAGEN && $blatt['rechnung']['wert'] === '' && ($blatt['versicherung'] ?? null) === null && $blatt['knopf'] === 'Fertig' && $blatt['unterschrift'] && $blatt['titel'] === \PraxisherzDaten::TITEL
     && !isset($blatt['patient']) && $blatt['texte']['rechnung_nein'] === \PraxisherzDaten::RECHNUNG_NEIN, 'Seite am Tablet: ' . json_encode($blatt, JSON_UNESCAPED_UNICODE));
 $pr = $knoten('daten.js', 'const a = JSON.parse(process.argv[2]); const z = (o) => Object.assign({handy: "", email: "", fragen: {}, rechnung: "", unterschrift: ""}, o);'
     . ' return [t.pruefen(a, z({})), t.pruefen(a, z({handy: "030 123456"})).feld, t.pruefen(a, z({fragen: {sms: "ja"}})).feld, t.pruefen(a, z({fragen: {sms: "nein"}})), t.rechnungHinweis(a, z({rechnung: "mail", fragen: {email: "nein"}})), t.handy("0170 1234567")];', [json_encode($blatt)]);
 check($pr === [null, 'handy', 'unterschrift', null, \PraxisherzDaten::RECHNUNG_NEIN, '+491701234567'], 'Prüfung am Tablet: ' . json_encode($pr, JSON_UNESCAPED_UNICODE));
+$pv = $knoten('daten.js', 'const a = JSON.parse(process.argv[2]); const z = (o) => Object.assign({handy: "", email: "", fragen: {}, rechnung: "mail", abrechnung: "ja", versicherung: "", unterschrift: ""}, o);'
+    . ' return ["", "gesetzlich", "privat"].map((v) => [(t.pruefen(a, z({versicherung: v})) || {}).feld || "", t.zugestimmt(a, z({versicherung: v}))]);',
+    [json_encode(['email' => '', 'versicherung' => ['frage' => 'F', 'wahl' => \PraxisherzDaten::VERSICHERUNG], 'abrechnung' => ['name' => 'PVS']] + $blatt)]);
+check($pv === [['', []], ['', []], ['rechnung', ['PVS']]], 'Rechnungsweg und Verrechnungsstelle zählen nur nach „Privat“: ' . json_encode($pv));
 $antwortSenden($did, ['handy' => '0171 7654321', 'email' => '', 'fragen' => ['email' => 'ja', 'sms' => 'nein'], 'rechnung' => 'mail', 'unterschrift' => $alsAdresse($klein)]);
 Speicher::setzen('daten_abgleich', '0');
 $st = $D::stand($k, $eva, $praxisName);

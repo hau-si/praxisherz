@@ -104,7 +104,8 @@ check($v['sms']['stufe'] === 'err' && $v['sms']['marke'] === 'Keine SMS' && $v['
 $v = json_decode($frage($a, ['aktion' => 'muendlich', 'fuer' => 'erinnerung'])->body, true)['verzeichnis'];
 check($v['erinnerung']['stufe'] === 'ok' && $v['erinnerung']['wer'] !== '', 'Erinnerung mündlich');
 check($frage($a, ['aktion' => 'muendlich', 'fuer' => 'post'])->status === 422, 'unbekannte Art');
-check(json_decode($frage($a, ['aktion' => 'privat'])->body, true)['verzeichnis']['privat'] === true && json_decode($frage($a, ['aktion' => 'privat-weg'])->body, true)['verzeichnis']['privat'] === false, 'Privat gesetzt und entfernt');
+check(json_decode($frage($a, ['aktion' => 'privat'])->body, true)['verzeichnis']['privat'] === true && $frage($a, ['aktion' => 'privat-weg'])->status === 422 && Verzeichnis::eintrag($rid)['versicherung'] === 'privat', 'Privat gesetzt; entfernen geht hier nicht');
+Verzeichnis::versicherungSetzen($rid, '', 'Test');
 check($frage($b, ['aktion' => 'privat'])->status === 422 && Verzeichnis::eintrag($rid)['versicherung'] === '', 'ohne Recht auf das Verzeichnis keine Marke');
 // Abrechnung über die PVS: nur bei Privat, Papier statt mündlich, zurücksetzbar
 $pvs = static fn(string $aktion): array => json_decode($frage($a, ['aktion' => $aktion, 'fuer' => 'abrechnung'])->body, true)['verzeichnis']['abrechnung'] ?? [];
@@ -115,7 +116,7 @@ check($v['stufe'] === 'warn' && $v['marke'] === 'PVS offen' && $v['papier'] && !
 check($frage($a, ['aktion' => 'muendlich', 'fuer' => 'abrechnung'])->status === 422 && $frage($a, ['aktion' => 'papier', 'fuer' => 'sms'])->status === 422, 'mündlich gibt es hier nicht, Papier nur hier');
 check(($v = $pvs('papier'))['stufe'] === 'ok' && $v['text'] === 'Liegt unterschrieben vor' && $v['zurueck'] && !$v['papier'], 'Papier: ' . json_encode($v));
 check($pvs('widerrufen')['stufe'] === 'err' && $pvs('einw-zurueck')['marke'] === 'PVS offen', 'abgelehnt, zurückgesetzt');
-$frage($a, ['aktion' => 'privat-weg']);
+Verzeichnis::versicherungSetzen($rid, '', 'Test');
 $jetzt = strtotime('2026-12-22 15:00');
 $g = static fn(string $wann): array => PatientenKarte::geprueft(['geprueft' => strtotime($wann)], $jetzt);
 check($g('2026-12-22 09:12')['marke'] === 'Daten geprüft heute 09:12' && $g('2026-12-22 09:12')['stufe'] === 'ok' && $g('2026-03-04 10:00')['marke'] === 'Daten geprüft 04.03.2026'

@@ -1539,7 +1539,7 @@ final class Verzeichnis {
     private static function utf8(string $s): string { return mb_check_encoding($s, 'UTF-8') ? $s : (string)mb_convert_encoding($s, 'UTF-8', 'Windows-1252'); }
 
     /** Anfang der Datei prüfen: [Trennzeichen, Kopfzeile als Liste]. Wirft bei fremden Dateien eine verständliche Meldung. */
-    private static function csvAnfang(string $anfang): array {
+    private static function csvAnfang(string $anfang, bool $privat = false): array {
         if (str_starts_with($anfang, "\xEF\xBB\xBF")) $anfang = substr($anfang, 3);
         if (str_starts_with($anfang, "PK\x03\x04")) throw new \InvalidArgumentException('Das ist eine Excel-Datei (.xlsx). Bitte in T2med als CSV ausgeben oder in Excel als „CSV UTF-8“ speichern.');
         if (str_contains($anfang, "\0")) throw new \InvalidArgumentException('Die Datei ist keine CSV-Liste.');
@@ -1547,19 +1547,19 @@ final class Verzeichnis {
         $trenn = ';';
         foreach ([';', "\t", ','] as $t) if (substr_count($erste, $t) > substr_count($erste, $trenn)) $trenn = $t;
         $kopf = array_map(fn($x) => trim((string)$x), str_getcsv($erste, $trenn, '"', ''));
-        self::csvSpalten($kopf);
+        self::csvSpalten($kopf, $privat);
         return [$trenn, $kopf];
     }
 
-    /** Kopfzeile auswerten: [Spaltenname => Stelle, Stelle der Telefonspalte => Art]. */
-    private static function csvSpalten(array $kopf): array {
+    /** Kopfzeile auswerten: [Spaltenname => Stelle, Stelle der Telefonspalte => Art]. $privat = Liste der Privatpatienten: dort genügt die Patientennummer. */
+    private static function csvSpalten(array $kopf, bool $privat = false): array {
         $spalte = array_flip($kopf);
-        foreach (['Patientennummer', 'Vorname', 'Nachname'] as $pflicht) {
+        foreach ($privat ? ['Patientennummer'] : ['Patientennummer', 'Vorname', 'Nachname'] as $pflicht) {
             if (!isset($spalte[$pflicht])) throw new \InvalidArgumentException('In der Datei fehlt die Spalte „' . $pflicht . '“. Erwartet wird die Liste aus der Patientensuche von T2med (CSV).');
         }
         $tel = [];
         foreach ($kopf as $i => $name) if (preg_match('/^Telefon\s*\((.+)\)$/u', (string)$name, $m)) $tel[$i] = self::text($m[1], 30);
-        if (!$tel) throw new \InvalidArgumentException('In der Datei fehlen die Spalten mit den Telefonnummern („Telefon (Privat)“, „Telefon (Mobil)“ …).');
+        if (!$tel && !$privat) throw new \InvalidArgumentException('In der Datei fehlen die Spalten mit den Telefonnummern („Telefon (Privat)“, „Telefon (Mobil)“ …).');
         $mail = [];
         // Jede Spalte mit „mail“ im Namen (E-Mail, Email, E-Mail-Adresse, Mailadresse, E-Mail (privat) …); die erste gültige Adresse gilt
         foreach ($kopf as $i => $name) if (!isset($tel[$i]) && preg_match('/mail/iu', (string)$name)) $mail[] = $i;
@@ -1636,20 +1636,20 @@ final class Verzeichnis {
      * Einen Teil der Datei annehmen ($von = Stelle in der Datei, $gesamt = Größe der ganzen Datei). Der erste Teil ($von = 0) beginnt
      * von vorn und wird gleich geprüft (Spalten). Liefert phase (hochladen | lesen) und die bisher angekommenen Bytes.
      */
-    public static function importTeil(string $bytes, int $von, int $gesamt, ?int $jetzt = null): array {
+    public static function importTeil(string $bytes, int $von, int $gesamt, ?int $jetzt = null, bool $privat = false): array {
         if ($gesamt < 1 || $bytes === '') throw new \InvalidArgumentException('Die Datei ist leer.');
         if ($gesamt > self::IMPORT_MAX) throw new \InvalidArgumentException('Die Datei ist zu groß (höchstens ' . intdiv(self::IMPORT_MAX, 1_000_000) . ' MB). Bitte die Suche in T2med in zwei Teilen ausgeben.');
         if (strlen($bytes) > self::TEIL_MAX || $von < 0 || $von + strlen($bytes) > $gesamt) throw new \InvalidArgumentException(self::DURCHEINANDER);
         if ($von === 0) {
             self::importAbbrechen();
-            [$trenn, $kopf] = self::csvAnfang(substr($bytes, 0, 20000));
-            $s = ['phase' => 'hochladen', 'groesse' => $gesamt, 'zeit' => $jetzt ?? time(), 'trenn' => $trenn, 'kopf' => $kopf];
+            [$trenn, $kopf] = self::csvAnfang(substr($bytes, 0, 20000), $privat);
+            $s = ['art' => $privat ? 'privat' : 'alle', 'phase' => 'hochladen', 'groesse' => $gesamt, 'zeit' => $jetzt ?? time(), 'trenn' => $trenn, 'kopf' => $kopf];
             file_put_contents(self::importDatei(), '');
             chmod(self::importDatei(), 0600);
         } else {
             $s = self::importStand();
             clearstatcache(true, self::importDatei());
-            if (!$s || $s['phase'] !== 'hochladen' || (int)$s['groesse'] !== $gesamt || @filesize(self::importDatei()) !== $von) throw new \InvalidArgumentException(self::DURCHEINANDER);
+            if (!$s || $s['phase'] !== 'hochladen' || self::fuerPrivat($s) !== $privat || (int)$s['groesse'] !== $gesamt || @filesize(self::importDatei()) !== $von) throw new \InvalidArgumentException(self::DURCHEINANDER);
         }
         if (file_put_contents(self::importDatei(), $bytes, FILE_APPEND | LOCK_EX) !== strlen($bytes)) throw new \RuntimeException('Die Datei ließ sich nicht ablegen (Speicherplatz?).');
         $da = $von + strlen($bytes);
@@ -1669,7 +1669,7 @@ final class Verzeichnis {
         try {
             if ($s['phase'] === 'lesen') $s = self::importSchritt($s, $dauer);
             elseif ($s['phase'] === 'vergleich') {
-                $s['vorschau'] = self::abgleichRechnen($s, false, 't2med', false);
+                $s['vorschau'] = self::fuerPrivat($s) ? self::privatRechnen($s, false, '') : self::abgleichRechnen($s, false, 't2med', false);
                 $s['phase'] = 'bereit';
             }
         } catch (\InvalidArgumentException $e) {
@@ -1682,7 +1682,7 @@ final class Verzeichnis {
 
     private static function importSchritt(array $s, float $dauer): array {
         $db = self::schreiben();
-        [$spalte, $tel] = self::csvSpalten((array)$s['kopf']);
+        [$spalte, $tel] = self::csvSpalten((array)$s['kopf'], self::fuerPrivat($s));
         $trenn = (string)$s['trenn'];
         $f = @fopen(self::importDatei(), 'r');
         if (!$f) throw new \InvalidArgumentException('Es liegt keine Liste zum Einlesen bereit. Bitte die Datei noch einmal hochladen.');
@@ -1728,9 +1728,9 @@ final class Verzeichnis {
     }
 
     /** Ganze Liste auf einmal ablegen und lesen (kleine Listen, Tests). Liefert die Zahl der Patienten. */
-    public static function importAblegen(string $bytes): int {
+    public static function importAblegen(string $bytes, bool $privat = false): int {
         $gesamt = strlen($bytes);
-        for ($von = 0; $von < $gesamt || $von === 0; $von += self::TEIL_MAX) self::importTeil(substr($bytes, $von, self::TEIL_MAX), $von, $gesamt);
+        for ($von = 0; $von < $gesamt || $von === 0; $von += self::TEIL_MAX) self::importTeil(substr($bytes, $von, self::TEIL_MAX), $von, $gesamt, null, $privat);
         do { $r = self::importLesen(); } while ($r['phase'] !== 'bereit');
         return $r['patienten'];
     }
@@ -1769,13 +1769,62 @@ final class Verzeichnis {
      * Liefert Zahlen (neu, gleich, geaendert, abweichend, fehlen, verstorben, ohne_nummer, ohne_telefon, unklar) und Beispiele.
      */
     public static function abgleich(bool $anwenden = false, string $wahl = 't2med', bool $fehlendeEntfernen = false): array {
-        if (!self::importOffen()) throw new \InvalidArgumentException('Es liegt keine Liste zum Einlesen bereit. Bitte die Datei noch einmal hochladen.');
+        if (!self::importOffen() || self::importPrivat()) throw new \InvalidArgumentException('Es liegt keine Liste zum Einlesen bereit. Bitte die Datei noch einmal hochladen.');
         if (!in_array($wahl, ['t2med', 'hand', 'beide'], true)) throw new \InvalidArgumentException('Bitte wählen, was mit den abweichenden Einträgen geschehen soll.');
         $s = (array)self::importStand();
         if (!$anwenden && is_array($s['vorschau'] ?? null)) return $s['vorschau'];
         $o = self::abgleichRechnen($s, $anwenden, $wahl, $fehlendeEntfernen);
         if ($anwenden) self::importAbbrechen();
         else self::importStandSchreiben(['vorschau' => $o] + $s);
+        return $o;
+    }
+
+    // ---- Liste der Privatpatienten (eigene Suche in T2med): setzt nur die Marke „Privat“ ------------------------------------
+
+    private static function fuerPrivat(array $s): bool { return ($s['art'] ?? '') === 'privat'; }
+
+    /** Ist die Liste, die gerade bereitliegt, eine Liste der Privatpatienten? */
+    public static function importPrivat(): bool { return self::fuerPrivat((array)self::importStand()); }
+
+    /**
+     * Vorschau bzw. mit $anwenden das Markieren: Wer in der Liste steht, bekommt „Privat“. Namen, Nummern, Kontaktdaten und alle, die nicht in der Liste
+     * stehen, bleiben unberührt; neue Patienten legt sie nicht an. Steht hinter der Patientennummer ein anderes Geburtsdatum, wird nichts gesetzt.
+     * Liefert Zahlen (zeilen, neu, gesetzlich, schon, andere, fehlen, sonst = hier privat, aber nicht in der Liste) und bis zu 50 Beispiele zu
+     * gesetzlich, andere und fehlen.
+     */
+    public static function privatListe(bool $anwenden = false, string $wer = ''): array {
+        if (!self::importOffen() || !self::importPrivat()) throw new \InvalidArgumentException('Es liegt keine Liste der Privatpatienten bereit. Bitte die Datei noch einmal hochladen.');
+        $s = (array)self::importStand();
+        if (!$anwenden && is_array($s['vorschau'] ?? null)) return $s['vorschau'];
+        $o = self::privatRechnen($s, $anwenden, $wer);
+        if ($anwenden) self::importAbbrechen();
+        else self::importStandSchreiben(['vorschau' => $o] + $s);
+        return $o;
+    }
+
+    private static function privatRechnen(array $s, bool $anwenden, string $wer): array {
+        $db = self::schreiben();
+        $db->exec('CREATE INDEX IF NOT EXISTS patienten_nummer ON patienten(nummer)');
+        $da = "FROM imp i JOIN patienten p ON p.art = 'patient' AND p.nummer = i.nummer";
+        $passt = "(p.geburt = '' OR i.geburt = '' OR p.geburt = i.geburt)";
+        $fehlt = "FROM imp i WHERE NOT EXISTS (SELECT 1 FROM patienten p WHERE p.art = 'patient' AND p.nummer = i.nummer)";
+        $zahl = static fn(string $sql): int => (int)$db->query($sql)->fetchColumn();
+        $liste = static fn(string $sql): array => $db->query($sql . ' LIMIT 50')->fetchAll();
+        $o = ['zeilen' => $zahl('SELECT COUNT(*) FROM imp'), 'neu' => $zahl("SELECT COUNT(*) $da WHERE $passt AND p.versicherung = ''"), 'gesetzlich' => $zahl("SELECT COUNT(*) $da WHERE $passt AND p.versicherung = 'gesetzlich'"),
+            'schon' => $zahl("SELECT COUNT(*) $da WHERE $passt AND p.versicherung = 'privat'"), 'andere' => $zahl("SELECT COUNT(*) $da WHERE NOT $passt"), 'fehlen' => $zahl("SELECT COUNT(*) $fehlt"),
+            'sonst' => $zahl("SELECT COUNT(*) FROM patienten p WHERE p.art = 'patient' AND p.versicherung = 'privat' AND NOT EXISTS (SELECT 1 FROM imp i WHERE i.nummer = p.nummer)"),
+            'verstorben' => (int)$s['verstorben'], 'ohne_nummer' => (int)$s['ohne_nummer'],
+            'liste' => ['gesetzlich' => $liste("SELECT p.nummer, p.vorname, p.nachname $da WHERE $passt AND p.versicherung = 'gesetzlich' ORDER BY p.nachname COLLATE NOCASE"),
+                'andere' => $liste("SELECT p.nummer, p.vorname, p.nachname $da WHERE NOT $passt ORDER BY p.nachname COLLATE NOCASE"), 'fehlen' => $liste("SELECT i.nummer, i.vorname, i.nachname $fehlt ORDER BY i.nachname COLLATE NOCASE")]];
+        if (!$anwenden) return $o;
+        $jetzt = time();
+        $db->beginTransaction();
+        $setzen = $db->prepare("UPDATE patienten SET versicherung = 'privat', herkunft = ?, geaendert = ? WHERE rid = ?");
+        foreach ($db->query("SELECT p.rid, p.herkunft $da WHERE $passt AND p.versicherung <> 'privat'")->fetchAll() as $p) {
+            $setzen->execute([(string)json_encode(['versicherung' => ['t2med', $jetzt]] + self::herkunft($p)), $jetzt, (int)$p['rid']]);
+            self::vermerk($db, (int)$p['rid'], $wer, self::versText('privat') . ' (Liste der Privatpatienten)', $jetzt);
+        }
+        $db->commit();
         return $o;
     }
 

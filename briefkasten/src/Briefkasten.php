@@ -218,6 +218,7 @@ final class Briefkasten {
             // Feste Links, die hier liegen (Kennung → Stand); fehlt das Feld, kann dieser Briefkasten keine festen Links
             'feste' => (object)array_column($this->pdo->query('SELECT id, stand FROM feste')->fetchAll(), 'stand', 'id'), 'feste_antworten' => $feste, 'feste_mehr' => $festeMehr,
             'abrechnung' => true,   // dort auch mit dem Einwilligungstext der Verrechnungsstelle (größerer Auftrag)
+            'versicherung' => true, // fragt dort nach der Versicherung, danach nur bei „Privat“ nach Rechnungsweg und Verrechnungsstelle
             'daten' => true];       // kann die Seite „Stimmen Ihre Daten?“ (/d/<id>); fehlt das Feld, bietet der Praxisserver sie nicht an
     }
 

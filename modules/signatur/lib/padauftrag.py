@@ -402,8 +402,14 @@ def _daten(c: sqlite3.Connection, vorgang: sqlite3.Row, geraet, ausgabe: str, je
     vid = int(vorgang['id'])
     bloecke = _bloecke(vorgang)
     antworten = padformular.antworten_start(bloecke)
-    pvs = len(paddaten.pvs_seiten(bloecke))
-    letzte = pvs + 1 if pvs else 0                # 0 = Angaben, danach der Text der Verrechnungsstelle, zuletzt ihre Frage
+    pvs_text = len(paddaten.pvs_seiten(bloecke))
+    # Seiten: 0 = Angaben, dann (nur nach der Antwort „Privat“) die Rechnungen, danach der Text der Verrechnungsstelle, zuletzt ihre Frage
+
+    def rechnung() -> int:                        # Seite, auf der der Rechnungsweg steht
+        return 1 if paddaten.rechnung_seite(bloecke, antworten) else 0
+
+    def letzte() -> int:
+        return rechnung() + (pvs_text + 1 if pvs_text and paddaten.privat(bloecke, antworten) else 0)
     stelle, sign = 0, None
     beim_sign, tastatur, hinweis = False, None, ''
     zuletzt = jetzt()
@@ -416,12 +422,14 @@ def _daten(c: sqlite3.Connection, vorgang: sqlite3.Row, geraet, ausgabe: str, je
         elif beim_sign:
             sign = padseiten.unterschriftsseite('Ihre Einwilligung', vorgang['patient'], wofuer='Gilt für: ' + paddaten.zugestimmt(bloecke, antworten))
             s, art = sign, 'unterschrift'
+        elif stelle and stelle == rechnung():
+            s, art = paddaten.zeichne_rechnung(bloecke, antworten, hinweis, stelle == letzte()), 'text'
         elif stelle:
-            s, art = paddaten.zeichne_pvs(bloecke, antworten, stelle - 1), 'text'
+            s, art = paddaten.zeichne_pvs(bloecke, antworten, stelle - 1 - rechnung()), 'text'
         else:
             s, art = paddaten.zeichne(bloecke, antworten, hinweis), 'text'
         geraet.zeige(s['bild'])
-        vorschau.seite(s['bild'], letzte + 2 if beim_sign else stelle + 1, letzte + (2 if paddaten.ja(bloecke, antworten) else 1), art)
+        vorschau.seite(s['bild'], letzte() + 2 if beim_sign else stelle + 1, letzte() + (2 if paddaten.ja(bloecke, antworten) else 1), art)
         ids = geraet.knoepfe(s['knoepfe'])
         if beim_sign:
             geraet.unterschrift_starten(sign['feld'])
@@ -486,8 +494,8 @@ def _daten(c: sqlite3.Connection, vorgang: sqlite3.Row, geraet, ausgabe: str, je
         elif taste.startswith('o:'):
             paddaten.antippen(bloecke, antworten, taste)
         elif taste in ('Weiter', 'Fertig'):
-            hinweis, sperrt = paddaten.rechnung_hinweis(bloecke, antworten) if stelle == 0 else ('', False)
-            if not sperrt and stelle < letzte:
+            hinweis, sperrt = paddaten.rechnung_hinweis(bloecke, antworten) if stelle == rechnung() else ('', False)
+            if not sperrt and stelle < letzte():
                 stelle += 1
             elif not sperrt:
                 if taste == 'Fertig':
@@ -497,7 +505,7 @@ def _daten(c: sqlite3.Connection, vorgang: sqlite3.Row, geraet, ausgabe: str, je
             antworten.pop(paddaten.PVS_FRAGE, None)
             if not paddaten.ja(bloecke, antworten):
                 return fertig('bestaetigt')
-            stelle, beim_sign = letzte, True
+            stelle, beim_sign = letzte(), True
         elif taste == 'Zurück':
             if beim_sign:
                 geraet.unterschrift_abbrechen()

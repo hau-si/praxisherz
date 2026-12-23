@@ -1,5 +1,10 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.96
+
+- „Daten prüfen“ am Tablet fragt bei unbekannter Versicherung danach und bei „Privat“ gleich nach Rechnungsweg und PVS. Braucht Basis 0.22.0-beta.467 und
+  Briefkasten 0.1.0-beta.21 auf dem Webspace; bis dahin fehlt nur diese Frage, und die Meldung am PC nennt es.
+
 ## 0.1.0-beta.95
 
 - „Fragebogen zur Einwilligung schicken“ (Dokumente, Verzeichnis) findet den Bogen jetzt auch, wenn das mitgelieferte Muster gelöscht oder ausgeschaltet
