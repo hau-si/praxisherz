@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.459
+
+- Liefert Dokumente 0.1.0-beta.74 mit: fertige Dokumente noch einmal per GDT an T2med schicken (mit Rückfrage).
+
 ## 0.22.0-beta.458
 
 - Verbindungen → KI: „Verbindung prüfen“ meldete bei einem reinen Sprache-zu-Text-Dienst (z. B. Whisper) „Die KI hat nicht geantwortet (HTTP 422)“,

@@ -1,5 +1,12 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.74
+
+- Fertige Dokumente, die per GDT in die Akte gingen: Im Menü „Mehr“ steht „Erneut an T2med schicken“ – für den Fall, dass der Auftrag in T2med nicht
+  ankam. Ein Klick fragt „Wirklich neu schicken?“; erst der Haken schickt das Dokument (mit Titel bzw. Eintrag) noch einmal an den PC, an dem Sie arbeiten.
+  Das Dokument bleibt erledigt, der Verlauf nennt Person und PC. Kam das erste doch an, liegt es danach doppelt in der Akte.
+- Nur mit GDT für Dokumente (Einrichtung → T2med → Zugang je Modul) und mit Patientennummer. Nur Tests, nicht mit T2med und nicht auf der VM.
+
 ## 0.1.0-beta.73
 
 - Patient von Hand mit Patientennummer eingetragen (am Dokument oder im Ausgang): Fehlt er im Verzeichnis, wird er dort gleich angelegt. Braucht Basis 0.22.0-beta.455.

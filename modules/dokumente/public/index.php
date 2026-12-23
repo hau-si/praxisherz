@@ -415,6 +415,9 @@ try {
                     if ($text('nur') === 'speichern') dk_weiter($zurueck . '#dk-akte', 'akte-text');
                     Akte::ablegen($k, $id, !empty($_POST['eintrag']), $wer['name'], null, !empty($_POST['trotzdem']), (int)$text('nachgesehen'));
                     dk_weiter($bleib($base . '/'), 'abgelegt');
+                case 'akte-nochmal':
+                    Akte::nochmal($k, $id, $wer['name']);
+                    dk_weiter($zurueck, 'akte-nochmal');
                 case 'akte-steht':
                     dk_weiter(...(Akte::steht($id, $wer['name']) ? [$bleib($base . '/'), 'abgelegt'] : [$zurueck, 'akte-teil']));
                 case 'akte-vorschlag':
