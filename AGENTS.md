@@ -38,9 +38,18 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.459 (Agent 2.24.0), Dokumente (`dokumente`) 0.1.0-beta.74, Sono (`sono`) 0.1.0-beta.54, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.94, Briefkasten 0.1.0-beta.20, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.157, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.108, Telefon 0.1.0-beta.199, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.460 (Agent 2.25.0), Dokumente (`dokumente`) 0.1.0-beta.74, Sono (`sono`) 0.1.0-beta.54, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.94, Briefkasten 0.1.0-beta.20, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.157, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.108, Telefon 0.1.0-beta.199, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Fenster „Anruf“ als schmale Karte mit Symbolen (Basis beta.460, Agent 2.25.0; Meldung des Nutzers 23.12.2026 „sehr hässlich, kleiner und mit Symbolen“, Wahl: Entwurf A)
+
+- Breite 264 wie das Fenster am Symbol: `anrufWeite` (anruf.go) = `ANRUF_BREITE` (symbol-linux.py) = `ANRUF_B` (symbol-macos.js). Anordnung für Windows in `AnrufTeile|anrufPatienten|AnrufInhaltTeile`
+  (Arten `rund` mit `Symbol|Grund|Farbe|Rand|An`, `klein`, `linie`); `anruf_windows.go` zeichnet runde Knöpfe selbst (`wmDrawItem`, Zeichen aus „Segoe MDL2 Assets“ in `anrufZeichen`),
+  Erklärung als Sprechblase (`tooltips_class32`), Fenster ohne Titelleiste. Linux: `Anruf.rund|herzen`, Klassen `.ph-anruf`, `ANRUF_BILDER`. Mac: `rund`/`reihe`/`herzen` in `anrufZeichnen`
+  (SF Symbols mit Ersatzzeichen; Titelleiste bleibt, sonst bekäme das Suchfeld die Tastatur nicht). **Der Titel eines runden Knopfs ist in allen drei gleich; neue Knöpfe in allen drei.**
+- Tests: `anruf_test.go`, `ton_anruf_test.go` (nichts überlappt), `test_symbol_skripte.py` (Knöpfe über Sprechblase, `PRAXISHERZ_PYTHON=/usr/bin/python3.12`, Bilder mit `PH_BILD`).
+  Unter Linux in Xvfb angesehen; **Windows und Mac nicht ausgeführt**.
 
 ### Fertiges Dokument erneut per GDT schicken (Dokumente beta.74, Basis beta.459; Wunsch des Nutzers 23.12.2026, keine Entwürfe gezeigt)
 

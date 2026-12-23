@@ -22,13 +22,18 @@ func TestTonAnruf(t *testing.T) {
 	m := &AnrufMischer{}
 	i := m.Mischen(d, TonStand{Lage: "klingelt", Gespraech: g})
 	teile, w, h := AnrufInhaltTeile(*i, false, TonKlapp{}, jetzt)
-	if s := anrufTexte(teile); s != "|0301234568|klingelt an diesem Rechner|Annehmen|Ablehnen|geb. 12.03.1978|Beispiel, Jonas|"+knopfT2med+"|"+knopfPraxisherz || i.BeimServer != d.Kennung {
+	if s := anrufTexte(teile); s != "|0301234568|klingelt an diesem Rechner|Annehmen|Ablehnen||Beispiel, Jonas|geb. 12.03.1978|"+knopfT2med+"|"+knopfPraxisherz || w != anrufWeite || i.BeimServer != d.Kennung {
 		t.Fatal(s)
 	}
 	innen := func(teile []AnrufTeil, w, h float64) {
 		t.Helper()
-		for _, k := range teile {
-			if k.X < 0 || k.X+k.W > w-13 || k.Y+k.H > h || (k.Aktion == "ton" && k.Befehl.Gespraech != g.ID) {
+		for n, k := range teile {
+			for _, b := range teile[n+1:] {
+				if k.X < b.X+b.W && b.X < k.X+k.W && k.Y < b.Y+b.H && b.Y < k.Y+k.H {
+					t.Fatalf("überlappen: %+v %+v", k, b)
+				}
+			}
+			if k.X < 0 || (k.Art != "linie" && k.X+k.W > w-anrufRand) || k.Y+k.H > h || (k.Aktion == "ton" && k.Befehl.Gespraech != g.ID) {
 				t.Fatal("außerhalb oder ohne Kennung:", k, w, h)
 			}
 		}
@@ -50,8 +55,13 @@ func TestTonAnruf(t *testing.T) {
 	k.Geholt, k.Meldung = true, "Dort ist gerade besetzt oder niemand erreichbar. Der Anrufer bleibt hier."
 	teile, w, h = AnrufInhaltTeile(*i, false, k, jetzt)
 	innen(teile, w, h)
-	if s := anrufTexte(teile); strings.Count(s, "Erst fragen") != 5 || !strings.Contains(s, "○ Labor – besetzt oder aus") || !strings.Contains(s, "|✓ Stumm|Halten|Verbinden|Tasten") || !strings.Contains(s, "Weitere Telefone (8)") {
+	if s := anrufTexte(teile); strings.Count(s, "Erst fragen") != 5 || !strings.Contains(s, "○ Labor – besetzt oder aus") || !strings.Contains(s, "|Stumm|Halten|Verbinden|Tasten") || !strings.Contains(s, "Weitere Telefone (8)") {
 		t.Fatal(s)
+	}
+	for _, r := range teile { // eingeschaltet: Stumm und das aufgeklappte „Verbinden“, sonst nichts
+		if r.Art == "rund" && r.An != (r.Text == "Stumm" || (r.Text == "Verbinden" && r.Aktion == "klappen")) {
+			t.Fatal("eingeschaltet:", r.Text, r.An)
+		}
 	}
 	k.Weiter()
 	if k.Ab != 6 {
@@ -67,7 +77,7 @@ func TestTonAnruf(t *testing.T) {
 	}
 	g.Rueck, g.RueckName = "gespraech", "Labor"
 	i = m.Mischen(d, TonStand{Lage: "gespraech", Gespraech: g})
-	if teile, _, _ = AnrufInhaltTeile(*i, false, k, jetzt); !strings.Contains(anrufTexte(teile), "|Rückfrage mit Labor|Jetzt verbinden|Zurück zum Anrufer|geb.") {
+	if teile, _, _ = AnrufInhaltTeile(*i, false, k, jetzt); !strings.Contains(anrufTexte(teile), "|Rückfrage mit Labor|Jetzt verbinden|Zurück zum Anrufer||Beispiel, Jonas|geb.") {
 		t.Fatal(anrufTexte(teile))
 	}
 	// Ende: kurze Meldung, danach weg – auch wenn anruf.json noch einen Augenblick liegt

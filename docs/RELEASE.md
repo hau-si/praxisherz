@@ -1,5 +1,15 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.460
+
+- Agent 2.25.0 (Windows, Mac und Linux): Das Fenster „Anruf“ ist kleiner und zeigt runde Symbole statt beschrifteter Knöpfe (Wahl: Entwurf A).
+  So breit wie das Fenster am Herz, unter Windows und Linux ohne Titelleiste. Grüner Hörer = annehmen, roter Hörer = ablehnen oder auflegen,
+  Mikrofon = stumm, Pause = halten, Pfeile = verbinden, Punkte = Tasten; am Patienten rotes Herz = in T2med öffnen, grünes Herz = in Praxisherz
+  öffnen. Was ein Symbol tut, steht da, sobald die Maus darauf zeigt. Geschlossen wird mit dem kleinen Kreuz oben rechts.
+- Nur die seltenen Schritte der Rückfrage („Jetzt verbinden“, „Zurück zum Anrufer“), die Ziffern und „Alle anzeigen“ bleiben beschriftet.
+- Unter Linux im Testbildschirm angesehen. Unter Windows und am Mac nur übersetzt bzw. auf Schreibfehler geprüft, nicht ausgeführt: Zeichen,
+  Sprechblasen und Fensterrand dort bitte ansehen.
+
 ## 0.22.0-beta.459
 
 - Liefert Dokumente 0.1.0-beta.74 mit: fertige Dokumente noch einmal per GDT an T2med schicken (mit Rückfrage).

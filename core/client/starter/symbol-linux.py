@@ -1067,6 +1067,26 @@ def ton_satz(g, lage):
     return 'Wird verbunden …' if g.get('annehmend') else 'klingelt an diesem Rechner' if lage == 'klingelt' else 'Wählt …'
 
 
+ANRUF_BREITE = 264        # gleich anrufWeite in anruf.go und ANRUF_B in symbol-macos.js
+# Fenster „Anruf“ (Wahl des Nutzers 23.12.2026: Entwurf A): schmale Karte, runde Knöpfe mit Zeichen; was einer tut, sagt die Sprechblase.
+ANRUF_STIL = b"""
+.ph-anruf { background-color: #ffffff; border: 1px solid #cfd9d5; }
+.ph-anruf .ph-a-name { font-weight: bold; font-size: 15px; color: #1d2b28; }
+.ph-anruf .ph-a-klein { font-size: 12px; color: #5c6e69; }
+.ph-anruf button.ph-a-rund { border-radius: 999px; min-width: 36px; min-height: 36px; padding: 0; background-image: none; background-color: #ffffff;
+  border: 1px solid #cfd9d5; color: #315f53; box-shadow: none; }
+.ph-anruf button.ph-a-rund.klein { min-width: 28px; min-height: 28px; }
+.ph-anruf button.ph-a-rund.winzig { min-width: 24px; min-height: 24px; }
+.ph-anruf button.ph-a-rund.gruen { background-color: #12695d; border-color: #12695d; color: #ffffff; }
+.ph-anruf button.ph-a-rund.rot { background-color: #c0392b; border-color: #c0392b; color: #ffffff; }
+.ph-anruf button.ph-a-rund.an { background-color: #dcebe5; border-color: #12695d; color: #12695d; }
+.ph-anruf button.ph-a-rund:hover { box-shadow: 0 0 0 2px #cfe3db; }
+"""
+ANRUF_BILDER = {'hoerer': 'call-start-symbolic', 'auflegen': 'call-stop-symbolic', 'mikro': 'audio-input-microphone-symbolic',
+                'pause': 'media-playback-pause-symbolic', 'verbinden': 'mail-forward-symbolic', 'tasten': 'input-dialpad-symbolic',
+                'zu': 'window-close-symbolic'}
+
+
 class Anruf:
     """Klingelt das Telefon dieses Arbeitsplatzes, legt der Agent anruf.json ab (nur Anzeigetexte): Patienten zur Nummer und am Tischtelefon
     dessen Lage (Annehmen, Ablehnen, Auflegen). Das Fenster erscheint rechts unten, nimmt der laufenden Arbeit nicht den Fokus (nur die Liste
@@ -1083,6 +1103,9 @@ class Anruf:
         self.daten = None
         self.alle, self.such, self.wahl = False, '', -1
         self.laeuft = False   # Annehmen, Ablehnen oder Auflegen unterwegs
+        anbieter = Gtk.CssProvider()
+        anbieter.load_from_data(ANRUF_STIL)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), anbieter, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
     def lesen(self):
         """Geprüfter Inhalt von anruf.json: {kennung, titel, patienten [(text, t2med, praxisherz)], server, telefon {lage, annehmen}|None} oder None."""
@@ -1211,83 +1234,88 @@ class Anruf:
     def ton_zeichnen(self, kasten):
         g, lage = self.daten['ton'], self.daten['lage']
         if not g:
-            kasten.pack_start(self.text(self.daten['ende']), False, False, 0)
+            kasten.pack_start(self.text(self.daten['ende'], klein=True), False, False, 0)
             return
-        self.satz = self.text(ton_satz(g, lage))
+        self.satz = self.text(ton_satz(g, lage), klein=True)
         kasten.pack_start(self.satz, False, False, 0)
-        an = lambda ja, t: '✓ ' + t if ja else t   # noqa: E731
+        ruhig = lage == 'gespraech' and not g.get('rueckfrage')
+        an = lambda ja: 'an' if ja else ''   # noqa: E731
+        zeile = Gtk.Box(spacing=8)
+        zeile.set_margin_top(8)
         if lage == 'klingelt':
-            knoepfe = [] if g.get('annehmend') else [('Annehmen', lambda: self.tun('annehmen'), 'suggested-action'),
-                                                      ('Ablehnen', lambda: self.tun('ablehnen'), 'destructive-action')]
-        elif g.get('rueckfrage'):
-            knoepfe = ([('Jetzt verbinden', lambda: self.tun('verbinden', wie='fertig'), 'suggested-action')] if g['rueckfrage'] == 'gespraech' else [])
-            knoepfe += [('Zurück zum Anrufer', lambda: self.tun('verbinden', wie='zurueck'), '')]
-        elif lage == 'gespraech':
-            knoepfe = [('Auflegen', lambda: self.tun('auflegen'), 'destructive-action'),
-                       (an(g.get('stumm'), 'Stumm'), lambda: self.tun('stumm', an=not g.get('stumm')), ''),
-                       (an(g.get('gehalten'), 'Halten'), lambda: self.tun('halten', an=not g.get('gehalten')), ''),
-                       ('Verbinden', lambda: self.klappen('verbinden'), ''), ('Tasten', lambda: self.klappen('tasten'), '')]
+            if not g.get('annehmend'):
+                zeile.pack_start(self.rund('Annehmen', 'hoerer', lambda: self.tun('annehmen'), 'gruen'), False, False, 0)
+                zeile.pack_start(self.rund('Ablehnen', 'auflegen', lambda: self.tun('ablehnen'), 'rot'), False, False, 0)
+        elif g.get('rueckfrage'):    # seltene Schritte der Rückfrage: mit Worten, untereinander
+            zeile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            zeile.set_margin_top(8)
+            if g['rueckfrage'] == 'gespraech':
+                zeile.pack_start(self.knopf('Jetzt verbinden', lambda: self.tun('verbinden', wie='fertig')), False, False, 0)
+            zeile.pack_start(self.knopf('Zurück zum Anrufer', lambda: self.tun('verbinden', wie='zurueck')), False, False, 0)
         else:
-            knoepfe = [('Auflegen', lambda: self.tun('auflegen'), 'destructive-action')]
-        zeile = Gtk.Box(spacing=6)
-        for titel, tun, klasse in knoepfe:
-            k = self.knopf(titel, tun)
-            k.set_size_request(120 if lage == 'klingelt' else -1, 34)
-            if klasse:
-                k.get_style_context().add_class(klasse)
-            zeile.pack_start(k, False, False, 0)
+            zeile.pack_start(self.rund('Auflegen', 'auflegen', lambda: self.tun('auflegen'), 'rot'), False, False, 0)
+            if ruhig:
+                zeile.pack_start(self.rund('Stumm', 'mikro', lambda: self.tun('stumm', an=not g.get('stumm')), an(g.get('stumm'))), False, False, 0)
+                zeile.pack_start(self.rund('Halten', 'pause', lambda: self.tun('halten', an=not g.get('gehalten')), an(g.get('gehalten'))), False, False, 0)
+                zeile.pack_start(self.rund('Verbinden', 'verbinden', lambda: self.klappen('verbinden'), an(self.teil == 'verbinden')), False, False, 0)
+                zeile.pack_start(self.rund('Tasten', 'tasten', lambda: self.klappen('tasten'), an(self.teil == 'tasten')), False, False, 0)
         kasten.pack_start(zeile, False, False, 0)
-        if lage == 'gespraech' and not g.get('rueckfrage') and self.teil == 'tasten':
-            gitter = Gtk.Grid(row_spacing=4, column_spacing=4)
+        if ruhig and self.teil == 'tasten':
+            gitter = Gtk.Grid(row_spacing=4, column_spacing=6)
+            gitter.set_margin_top(8)
             for i, z in enumerate('123456789*0#'):
                 k = self.knopf(z, lambda t=z: self.tun('taste', taste=t))
-                k.set_size_request(64, 34)
+                k.set_size_request(76, 30)
                 gitter.attach(k, i % 3, i // 3, 1, 1)
             kasten.pack_start(gitter, False, False, 0)
-        if lage == 'gespraech' and not g.get('rueckfrage') and self.teil == 'verbinden':
+        if ruhig and self.teil == 'verbinden':
             if not self.telefone:
-                kasten.pack_start(self.text('Telefone werden geholt …' if self.telefone is None else 'Kein weiteres Telefon eingerichtet.'), False, False, 0)
+                kasten.pack_start(self.text('Telefone werden geholt …' if self.telefone is None else 'Kein weiteres Telefon eingerichtet.', klein=True), False, False, 6)
             liste = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            liste.set_margin_top(8)
             for z in self.telefone or []:
-                reihe = Gtk.Box(spacing=6)
-                reihe.pack_start(self.text(('● ' if z.get('frei') else '○ ') + z['name'] + ('' if z.get('frei') else ' – besetzt oder aus')), True, True, 0)
-                for titel, wie in (('Verbinden', 'direkt'), ('Erst fragen', 'ankuendigen')) if z.get('frei') else ():
-                    k = self.knopf(titel, lambda n=z['nummer'], w=wie: self.tun('verbinden', wie=w, nummer=n))
-                    k.set_tooltip_text('Gleich weitergeben' if wie == 'direkt' else 'Zuerst dort anrufen, dann verbinden')
-                    reihe.pack_start(k, False, False, 0)
+                reihe = Gtk.Box(spacing=4)
+                frei = z.get('frei')
+                reihe.pack_start(self.text(('● ' if frei else '○ ') + z['name'] + ('' if frei else ' – besetzt oder aus'), klein=not frei), True, True, 0)
+                for titel, wie, bild in (('Verbinden', 'direkt', 'verbinden'), ('Erst fragen', 'ankuendigen', 'hoerer')) if z.get('frei') else ():
+                    reihe.pack_start(self.rund(titel, bild, lambda n=z['nummer'], w=wie: self.tun('verbinden', wie=w, nummer=n), '', 'klein'), False, False, 0)
                 liste.pack_start(reihe, False, False, 0)
             if len(self.telefone or []) > 6:
                 rolle = Gtk.ScrolledWindow()
                 rolle.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-                rolle.set_size_request(-1, 230)
+                rolle.set_size_request(-1, 200)
                 rolle.add(liste)
                 liste = rolle
             kasten.pack_start(liste, False, False, 0)
         if self.meldung:
-            m = self.text(self.meldung)
+            m = self.text(self.meldung, klein=True)
             m.set_ellipsize(0)
             m.set_line_wrap(True)
-            m.set_max_width_chars(44)
+            m.set_max_width_chars(34)
+            m.set_margin_top(8)
             kasten.pack_start(m, False, False, 0)
 
     def oeffnen(self, daten):
         self.kennung, self.daten = daten['kennung'], daten
         f = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
         f.set_title('Anruf – Praxisherz')
+        f.set_decorated(False)      # schmale Karte ohne Titelleiste
         f.set_keep_above(True)
         f.set_accept_focus(False)
         f.set_focus_on_map(False)
         f.set_skip_taskbar_hint(True)
         f.set_resizable(False)
-        f.set_border_width(14)
+        f.get_style_context().add_class('ph-anruf')
         f.connect('delete-event', lambda *_: self.zu() or True)
         self.fenster = f
         self.zeichnen()
 
     @staticmethod
-    def text(inhalt, fett=False):
+    def text(inhalt, fett=False, klein=False):
         m = Gtk.Label()
-        m.set_markup('<b>' + GLib.markup_escape_text(inhalt) + '</b>') if fett else m.set_text(inhalt)
+        m.set_text(inhalt)
+        if fett or klein:
+            m.get_style_context().add_class('ph-a-name' if fett else 'ph-a-klein')
         m.set_xalign(0)
         m.set_ellipsize(2)         # in der Mitte kürzen: hinten steht das Geburtsdatum
         m.set_max_width_chars(1)
@@ -1299,44 +1327,92 @@ class Anruf:
         k.connect('clicked', lambda _b: tun())
         return k
 
+    @staticmethod
+    def rund(titel, bild, tun, stil='', groesse=''):
+        """Runder Knopf mit Zeichen; bild: Name aus ANRUF_BILDER oder Farbe eines Herzens. Der Titel steht in der Sprechblase."""
+        k = Gtk.Button()
+        k.add(Telefon.herz(None, bild) if isinstance(bild, tuple) else Gtk.Image.new_from_icon_name(ANRUF_BILDER[bild], Gtk.IconSize.MENU if groesse else Gtk.IconSize.BUTTON))
+        k.set_tooltip_text(titel)
+        k.get_accessible().set_name(titel)
+        for klasse in ('ph-a-rund', stil, groesse):
+            if klasse:
+                k.get_style_context().add_class(klasse)
+        k.set_valign(Gtk.Align.CENTER)
+        k.set_halign(Gtk.Align.CENTER)
+        k.connect('clicked', lambda _b: tun())
+        return k
+
+    def herzen(self, zeile, nr, t2med, praxisherz, groesse='klein'):
+        """Rotes Herz = in T2med öffnen, grünes = in Praxisherz öffnen; nr: Stelle des Patienten oder Funktion, die sie liefert."""
+        stelle = nr if callable(nr) else (lambda: nr)
+        aus = []
+        for geht, titel, farbe, tun in ((t2med, T2MED, HERZROT, self.akte), (praxisherz, PRAXISHERZ, HERZGRUEN, self.praxisherz)):
+            if geht:
+                aus.append(self.rund(titel, farbe, lambda w=tun: stelle() >= 0 and w(stelle()), '', groesse))
+                zeile.pack_start(aus[-1], False, False, 0)
+            else:
+                aus.append(None)
+        return aus
+
     def zeichnen(self):
         f, d = self.fenster, self.daten
         if f.get_child():
             f.get_child().destroy()
-        kasten = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        kasten.pack_start(self.text(d['titel'], fett=True), False, False, 0)
+        aussen = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        kasten = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        for seite in ('top', 'bottom', 'start', 'end'):
+            getattr(kasten, 'set_margin_' + seite)(12)
+        kopf = Gtk.Box(spacing=6)
+        kopf.pack_start(self.text(d['titel'], fett=True), True, True, 0)
+        if not d.get('ton'):     # laufendes Gespräch: erst auflegen
+            kopf.pack_start(self.rund('Schließen', 'zu', self.zu, '', 'winzig'), False, False, 0)
+        kasten.pack_start(kopf, False, False, 0)
         self.satz = None
         if d.get('ton') is not None:
             self.ton_zeichnen(kasten)
         t = d['telefon']
         if t:
             zeile = Gtk.Box(spacing=8)
+            zeile.set_margin_top(8)
             for titel, was in ([('Auflegen', 'auflegen')] if t['lage'] == 'gespraech' else ([('Annehmen', 'annehmen')] if t['annehmen'] else []) + [('Ablehnen', 'ablehnen')]):
-                k = self.knopf(titel, lambda w=was: self.leitung(w))
-                k.set_size_request(120, 34)
-                k.get_style_context().add_class('suggested-action' if was == 'annehmen' else 'destructive-action')
-                zeile.pack_start(k, False, False, 0)
+                ja = was == 'annehmen'
+                zeile.pack_start(self.rund(titel, 'hoerer' if ja else 'auflegen', lambda w=was: self.leitung(w), 'gruen' if ja else 'rot'), False, False, 0)
             if t['lage'] == 'klingelt' and not t['annehmen']:
-                zeile.pack_start(self.text('Am Telefon abheben.'), True, True, 0)
+                zeile.pack_start(self.text('Am Telefon abheben.', klein=True), True, True, 0)
             kasten.pack_start(zeile, False, False, 0)
+        aussen.pack_start(kasten, False, False, 0)
         lang = len(d['patienten']) > self.DIREKT
         self.feld = None
+
+        def abschnitt():
+            aussen.pack_start(Gtk.Separator(), False, False, 0)
+            b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            for seite, breit in (('top', 7), ('bottom', 7), ('start', 12), ('end', 12)):
+                getattr(b, 'set_margin_' + seite)(breit)
+            aussen.pack_start(b, False, False, 0)
+            return b
         if lang and self.alle:
-            self.liste_zeichnen(kasten)
+            self.liste_zeichnen(abschnitt())
         else:
             for nr, (text, t2med, praxisherz) in enumerate(d['patienten'][:self.DIREKT]):
-                block = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-                block.pack_start(self.text(text), False, False, 0)
-                zeile = Gtk.Box(spacing=8)
-                for geht, titel, tun in ((t2med, T2MED, self.akte), (praxisherz, PRAXISHERZ, self.praxisherz)):
-                    if geht:
-                        zeile.pack_start(self.knopf(titel, lambda n=nr, w=tun: w(n)), False, False, 0)
-                block.pack_start(zeile, False, False, 0)
-                kasten.pack_start(block, False, False, 0)
+                name, _, geburt = text.partition(' · geb. ')
+                zeile = Gtk.Box(spacing=4)
+                links = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+                links.set_valign(Gtk.Align.CENTER)
+                links.pack_start(self.text(name), False, False, 0)
+                if geburt:
+                    links.pack_start(self.text('geb. ' + geburt, klein=True), False, False, 0)
+                zeile.pack_start(links, True, True, 0)
+                self.herzen(zeile, nr, t2med, praxisherz)
+                b = abschnitt()
+                b.set_spacing(0)
+                b.pack_start(zeile, False, False, 0)
             if lang:
-                kasten.pack_start(self.knopf(f'Alle anzeigen ({len(d["patienten"])})', self.alle_zeigen), False, False, 0)
-        kasten.set_size_request(352, -1)
-        f.add(kasten)
+                k = self.knopf(f'Alle anzeigen ({len(d["patienten"])})', self.alle_zeigen)
+                k.set_halign(Gtk.Align.START)
+                abschnitt().pack_start(k, False, False, 0)
+        aussen.set_size_request(ANRUF_BREITE, -1)
+        f.add(aussen)
         f.show_all()
         if self.feld is not None:
             self.feld.grab_focus()
@@ -1347,9 +1423,9 @@ class Anruf:
         monitor = anzeige.get_primary_monitor() or anzeige.get_monitor(0)
         if monitor:
             g = monitor.get_workarea()
-            breite = max(f.get_preferred_width()[1], 380)
+            breite = max(f.get_preferred_width()[1], ANRUF_BREITE)
             hoehe = f.get_preferred_height()[1]
-            f.move(g.x + g.width - breite - 24, g.y + g.height - hoehe - 48)
+            f.move(g.x + g.width - breite - 16, g.y + g.height - hoehe - 16)
 
     # ---- mehr als drei Patienten: Liste mit Suchfeld ----
     def alle_zeigen(self):
@@ -1383,16 +1459,12 @@ class Anruf:
         self.rolle = Gtk.ScrolledWindow()
         self.rolle.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         self.rolle.set_shadow_type(Gtk.ShadowType.IN)
-        self.rolle.set_size_request(-1, 220)
+        self.rolle.set_size_request(-1, 180)
         self.rolle.add(self.liste)
         kasten.pack_start(self.rolle, False, False, 0)
-        zeile = Gtk.Box(spacing=8)
-        self.knopf_akte = self.knopf(T2MED, lambda: self.wahl >= 0 and self.akte(self.wahl))
-        zeile.pack_start(self.knopf_akte, False, False, 0)
-        self.knopf_ph = None
-        if any(p for _x, _t, p in self.daten['patienten']):
-            self.knopf_ph = self.knopf(PRAXISHERZ, lambda: self.wahl >= 0 and self.praxisherz(self.wahl))
-            zeile.pack_start(self.knopf_ph, False, False, 0)
+        zeile = Gtk.Box(spacing=4)
+        zeile.pack_start(self.text('Gewählten öffnen', klein=True), True, True, 0)
+        self.knopf_akte, self.knopf_ph = self.herzen(zeile, lambda: self.wahl, True, any(p for _x, _t, p in self.daten['patienten']), '')
         kasten.pack_start(zeile, False, False, 0)
         self.liste.connect('row-selected', self.markiert)
         self.liste.connect('row-activated', lambda *_: self.eingabe())

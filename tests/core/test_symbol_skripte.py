@@ -135,10 +135,12 @@ def knoepfe(w):
     if isinstance(w, Gtk.Container):
         w.forall(lambda x: aus.extend(knoepfe(x)))
     return aus
+def name(k):     # runde Knöpfe tragen ihr Wort in der Sprechblase, eingeschaltete die Klasse „an“
+    return ('✓ ' if k.get_style_context().has_class('an') else '') + (k.get_label() or k.get_tooltip_text() or '')
 def titel():
-    return [k.get_label() for k in knoepfe(a.fenster) if k.get_label()]
+    return [name(k) for k in knoepfe(a.fenster) if name(k) and name(k) != 'Schließen']
 def klick(t):
-    next(k for k in knoepfe(a.fenster) if k.get_label() == t).clicked()
+    next(k for k in knoepfe(a.fenster) if name(k) == t).clicked()
     warte()
 auftraege = []
 g['im_hintergrund'] = lambda args, fertig, eingabe=None: (auftraege.append(args[1:]), fertig(0, '{"ok": true}'))

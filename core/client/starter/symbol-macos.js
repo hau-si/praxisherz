@@ -370,137 +370,182 @@ function anrufTreffer() {
 
 function anrufOeffnen(a) {
   anruf.kennung = a.kennung; anruf.daten = a;
-  var f = $.NSPanel.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(0, 0, 420, 200), 1 | 128, 2, false);   // Titelzeile, nimmt den Fokus nicht
+  var f = $.NSPanel.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(0, 0, ANRUF_B, 200), 1 | 128, 2, false);   // Titelzeile, nimmt den Fokus nicht
   f.releasedWhenClosed = false;
-  f.title = $('Anruf – Praxisherz');
+  f.title = $('Anruf');
   f.level = 3;                 // schwebt über den Fenstern
   f.hidesOnDeactivate = false;
-  f.contentView = $.PraxisherzFlaeche.alloc.initWithFrame($.NSMakeRect(0, 0, 420, 200));
+  f.contentView = $.PraxisherzFlaeche.alloc.initWithFrame($.NSMakeRect(0, 0, ANRUF_B, 200));
   anruf.fenster = f;
   anrufZeichnen();
   f.orderFrontRegardless;
 }
 
+// Fenster „Anruf“ (Wahl des Nutzers 23.12.2026: Entwurf A): schmale Karte, runde Knöpfe mit Zeichen; was einer tut, sagt die Sprechblase.
+var ANRUF_B = 264;   // gleich anrufWeite in anruf.go und ANRUF_BREITE in symbol-linux.py
+var ANRUF_BILDER = { hoerer: ['phone.fill', '☎'], auflegen: ['phone.down.fill', '✕'], mikro: ['mic.fill', '🎤'], pause: ['pause.fill', '⏸'],
+  verbinden: ['arrow.left.arrow.right', '⇄'], tasten: ['circle.grid.3x3.fill', '⌨'], herz: ['heart.fill', '♥'], zu: ['xmark', '×'] };
+
 function anrufZeichnen() {
-  var a = anruf.daten, inhalt = anruf.fenster.contentView, B = 456, y = 14, x = 12;
+  var a = anruf.daten, inhalt = anruf.fenster.contentView, B = ANRUF_B, R = 12, y = R, x = R;
   (ObjC.unwrap(inhalt.subviews) || []).forEach(function (v) { if (!anruf.feld || !v.isEqual(anruf.feld)) v.removeFromSuperview; });
   anruf.aktionen = [];
-  function text(links, oben, w, s, fett) {
+  function text(links, oben, w, s, art) {
     var t = $.NSTextField.labelWithString($(s));
-    if (fett) t.font = $.NSFont.boldSystemFontOfSize(14);
+    if (art === 'fett') t.font = $.NSFont.boldSystemFontOfSize(14);
+    if (art === 'klein') { t.font = $.NSFont.systemFontOfSize(11); t.textColor = telFarbe(0x5c6e69); }
     t.lineBreakMode = 5;       // in der Mitte kürzen: hinten steht das Geburtsdatum
-    t.setFrame($.NSMakeRect(links, oben, w, 20));
+    t.setFrame($.NSMakeRect(links, oben, w, art === 'klein' ? 16 : 20));
     inhalt.addSubview(t);
     return t;
   }
-  function knopf(w, titel, tun, an) {
+  function linie(oben) {
+    var l = $.NSBox.alloc.initWithFrame($.NSMakeRect(0, oben, B, 1));
+    l.boxType = 4; l.borderWidth = 0; l.titlePosition = 0; l.fillColor = telFarbe(0xe5ebe8);
+    inhalt.addSubview(l);
+  }
+  function knopf(w, titel, tun, an) {   // mit Worten: Ziffern, Rückfrage, „Alle anzeigen“
     var k = $.NSButton.buttonWithTitleTargetAction($(titel), ziel, 'anrufKlick:');
+    k.font = $.NSFont.systemFontOfSize(12);
     k.tag = anruf.aktionen.length;
     anruf.aktionen.push(tun);
     k.enabled = an !== false;
-    k.setFrame($.NSMakeRect(x, y, w, 28));
+    k.setFrame($.NSMakeRect(x, y, w, 26));
     inhalt.addSubview(k);
     x += w + 4;
     return k;
   }
-  text(16, y, B - 32, a.titel, true);
-  y += 30;
+  // stil: gruen | rot | an | herzrot | herzgruen | '' (weiß mit Rand)
+  function rund(links, oben, gr, titel, bild, stil, tun, an) {
+    var grund = { gruen: 0x12695d, rot: 0xc0392b, an: 0xdcebe5 }[stil] || 0xffffff, rand = { gruen: 0x12695d, rot: 0xc0392b, an: 0x12695d }[stil] || 0xcfd9d5;
+    var farbe = { gruen: 0xffffff, rot: 0xffffff, an: 0x12695d, herzrot: 0xc0392b, herzgruen: 0x2e9a6b }[stil] || 0x315f53;
+    var b = $.NSBox.alloc.initWithFrame($.NSMakeRect(links, oben, gr, gr));
+    b.boxType = 4; b.titlePosition = 0; b.cornerRadius = gr / 2; b.borderWidth = 1;
+    b.fillColor = telFarbe(grund);
+    try { b.borderColor = telFarbe(rand); } catch (e) {}
+    inhalt.addSubview(b);
+    var k = $.NSButton.buttonWithTitleTargetAction($(''), ziel, 'anrufKlick:'), da = false;
+    try {
+      var i = $.NSImage.imageWithSystemSymbolNameAccessibilityDescription($(ANRUF_BILDER[bild][0]), $(titel));   // ab macOS 11
+      if (i && !i.isNil()) { k.image = i; k.imagePosition = 1; da = true; }
+    } catch (e) {}
+    if (!da) k.title = $(ANRUF_BILDER[bild][1]);
+    k.bordered = false;
+    k.toolTip = $(titel);
+    try { k.setAccessibilityLabel($(titel)); } catch (e) {}
+    try { k.contentTintColor = telFarbe(farbe); } catch (e) {}
+    k.tag = anruf.aktionen.length;
+    anruf.aktionen.push(tun);
+    k.enabled = an !== false;
+    k.setFrame($.NSMakeRect(links, oben, gr, gr));
+    inhalt.addSubview(k);
+    return k;
+  }
+  function reihe(titel, bild, stil, tun) { rund(x, y, 36, titel, bild, stil, tun); x += 44; }
+  function herzen(oben, gr, nr, t2med, an) {   // rot = T2med, grün = Praxisherz; jedes immer an derselben Stelle
+    if (t2med) rund(B - R - 2 * gr - 4, oben, gr, T2MED, 'herz', 'herzrot', function () { anrufTun('akte', nr()); }, an && an[0]);
+    if (a.praxisherz) rund(B - R - gr, oben, gr, PRAXISHERZ, 'herz', 'herzgruen', function () { anrufTun('praxisherz', nr()); }, an && an[1]);
+  }
+  text(R, y, B - 2 * R - (a.ton ? 0 : 30), a.titel, 'fett');
+  if (!a.ton) rund(B - R - 24, y - 2, 24, 'Schließen', 'zu', '', anrufWeg);   // laufendes Gespräch: erst auflegen
+  y += 24;
   anruf.satz = null;
-  if (a.ton === null) { text(16, y - 6, B - 32, a.ende); y += 24; }
+  if (a.ton === null) { text(R, y - 2, B - 2 * R, a.ende, 'klein'); y += 20; }
   if (a.ton) {
-    var g = a.ton, haken = function (ja, s) { return ja ? '✓ ' + s : s; }, ruhig = a.lage === 'gespraech' && !g.rueckfrage;
-    anruf.satz = text(16, y - 6, B - 32, tonSatz(g, a.lage));
-    y += 20;
+    var g = a.ton, ruhig = a.lage === 'gespraech' && !g.rueckfrage, an = function (ja) { return ja ? 'an' : ''; };
+    anruf.satz = text(R, y - 2, B - 2 * R, tonSatz(g, a.lage), 'klein');
+    y += 24;
     if (a.lage === 'klingelt') {
-      if (!g.annehmend) { knopf(130, 'Annehmen', function () { tonTun('annehmen'); }); knopf(130, 'Ablehnen', function () { tonTun('ablehnen'); }); }
-    } else if (g.rueckfrage) {
-      if (g.rueckfrage === 'gespraech') knopf(150, 'Jetzt verbinden', function () { tonTun('verbinden', { wie: 'fertig' }); });
-      knopf(170, 'Zurück zum Anrufer', function () { tonTun('verbinden', { wie: 'zurueck' }); });
+      if (!g.annehmend) { reihe('Annehmen', 'hoerer', 'gruen', function () { tonTun('annehmen'); }); reihe('Ablehnen', 'auflegen', 'rot', function () { tonTun('ablehnen'); }); y += 46; }
+    } else if (g.rueckfrage) {   // seltene Schritte der Rückfrage: mit Worten, untereinander
+      if (g.rueckfrage === 'gespraech') { knopf(B - 2 * R, 'Jetzt verbinden', function () { tonTun('verbinden', { wie: 'fertig' }); }); x = R; y += 30; }
+      knopf(B - 2 * R, 'Zurück zum Anrufer', function () { tonTun('verbinden', { wie: 'zurueck' }); });
+      y += 36;
     } else {
-      knopf(86, 'Auflegen', function () { tonTun('auflegen'); });
+      reihe('Auflegen', 'auflegen', 'rot', function () { tonTun('auflegen'); });
       if (ruhig) {
-        knopf(84, haken(g.stumm, 'Stumm'), function () { tonTun('stumm', { an: !g.stumm }); });
-        knopf(84, haken(g.gehalten, 'Halten'), function () { tonTun('halten', { an: !g.gehalten }); });
-        knopf(92, 'Verbinden', function () { tonKlappen('verbinden'); });
-        knopf(70, 'Tasten', function () { tonKlappen('tasten'); });
+        reihe('Stumm', 'mikro', an(g.stumm), function () { tonTun('stumm', { an: !g.stumm }); });
+        reihe('Halten', 'pause', an(g.gehalten), function () { tonTun('halten', { an: !g.gehalten }); });
+        reihe('Verbinden', 'verbinden', an(anruf.teil === 'verbinden'), function () { tonKlappen('verbinden'); });
+        reihe('Tasten', 'tasten', an(anruf.teil === 'tasten'), function () { tonKlappen('tasten'); });
       }
+      y += 46;
     }
-    y += 40;
+    x = R;
     if (ruhig && anruf.teil === 'tasten') '123456789*0#'.split('').forEach(function (z, i) {
-      if (i % 3 === 0) x = 12;
-      knopf(64, z, function () { tonTun('taste', { taste: z }); });
-      if (i % 3 === 2) y += i === 11 ? 42 : 32;
+      if (i % 3 === 0) x = R;
+      knopf(76, z, function () { tonTun('taste', { taste: z }); });
+      if (i % 3 === 2) y += i === 11 ? 36 : 30;
     });
     if (ruhig && anruf.teil === 'verbinden') {
-      if (!anruf.telefone || !anruf.telefone.length) { text(16, y, B - 32, anruf.telefone ? 'Kein weiteres Telefon eingerichtet.' : 'Telefone werden geholt …'); y += 28; }
+      if (!anruf.telefone || !anruf.telefone.length) { text(R, y, B - 2 * R, anruf.telefone ? 'Kein weiteres Telefon eingerichtet.' : 'Telefone werden geholt …', 'klein'); y += 24; }
       (anruf.telefone || []).slice(0, 12).forEach(function (z) {
-        text(16, y + 5, 216, (z.frei ? '● ' : '○ ') + z.name + (z.frei ? '' : ' – besetzt oder aus'));
-        x = 236;
+        text(R, y + 5, B - 2 * R - (z.frei ? 68 : 0), (z.frei ? '● ' : '○ ') + z.name + (z.frei ? '' : ' – besetzt oder aus'), z.frei ? '' : 'klein');
         if (z.frei) {
-          knopf(92, 'Verbinden', function () { tonTun('verbinden', { wie: 'direkt', nummer: z.nummer }); }).toolTip = $('Gleich weitergeben');
-          knopf(100, 'Erst fragen', function () { tonTun('verbinden', { wie: 'ankuendigen', nummer: z.nummer }); }).toolTip = $('Zuerst dort anrufen, dann verbinden');
+          rund(B - R - 60, y + 1, 28, 'Verbinden', 'verbinden', '', function () { tonTun('verbinden', { wie: 'direkt', nummer: z.nummer }); });
+          rund(B - R - 28, y + 1, 28, 'Erst fragen', 'hoerer', '', function () { tonTun('verbinden', { wie: 'ankuendigen', nummer: z.nummer }); });
         }
         y += 32;
       });
+      y += 6;
     }
     if (anruf.meldung) {
-      var m = text(16, y, B - 32, anruf.meldung), zeilen = Math.ceil(anruf.meldung.length / 52);
+      var m = text(R, y, B - 2 * R, anruf.meldung, 'klein'), zeilen = Math.ceil(anruf.meldung.length / 36);
       m.lineBreakMode = 0; m.maximumNumberOfLines = zeilen;
-      m.setFrame($.NSMakeRect(16, y, B - 32, 18 * zeilen + 2));
-      y += 18 * zeilen + 10;
+      m.setFrame($.NSMakeRect(R, y, B - 2 * R, 15 * zeilen + 2));
+      y += 15 * zeilen + 10;
     }
-    x = 12;
+    x = R;
   }
   if (a.telefon) {
-    if (a.telefon.lage === 'gespraech') knopf(130, 'Auflegen', function () { anrufLeitung('auflegen'); });
+    y += 6;
+    if (a.telefon.lage === 'gespraech') reihe('Auflegen', 'auflegen', 'rot', function () { anrufLeitung('auflegen'); });
     else {
-      if (a.telefon.annehmen) knopf(130, 'Annehmen', function () { anrufLeitung('annehmen'); });
-      knopf(130, 'Ablehnen', function () { anrufLeitung('ablehnen'); });
-      if (!a.telefon.annehmen) text(x + 8, y + 5, B - x - 24, 'Am Telefon abheben.');
+      if (a.telefon.annehmen) reihe('Annehmen', 'hoerer', 'gruen', function () { anrufLeitung('annehmen'); });
+      reihe('Ablehnen', 'auflegen', 'rot', function () { anrufLeitung('ablehnen'); });
+      if (!a.telefon.annehmen) text(x + 2, y + 10, B - R - x - 2, 'Am Telefon abheben.', 'klein');
     }
-    y += 42;
+    y += 46;
+    x = R;
   }
   var lang = a.patienten.length > ANRUF_DIREKT;
   if (lang && anruf.alle) {
+    linie(y); y += 8;
     if (!anruf.feld) {
-      anruf.feld = $.NSTextField.alloc.initWithFrame($.NSMakeRect(16, y, B - 32, 26));
+      anruf.feld = $.NSTextField.alloc.initWithFrame($.NSMakeRect(R, y, B - 2 * R, 24));
       anruf.feld.placeholderString = $('Name oder Geburtsdatum');
       anruf.feld.delegate = ziel;
       inhalt.addSubview(anruf.feld);
     }
-    anruf.feld.setFrame($.NSMakeRect(16, y, B - 32, 26));
-    y += 34;
+    anruf.feld.setFrame($.NSMakeRect(R, y, B - 2 * R, 24));
+    y += 30;
     var treffer = anrufTreffer();
     if (treffer.indexOf(anruf.wahl) < 0) anruf.wahl = treffer.length ? treffer[0] : -1;
     var teil = anrufAusschnitt(treffer.length, Math.max(0, treffer.indexOf(anruf.wahl)), ANRUF_ZEILEN);
     treffer.slice(teil.ab, teil.bis).forEach(function (nr) {
-      x = 12;
-      knopf(B - 24, (nr === anruf.wahl ? '✓ ' : '') + a.patienten[nr], function () { anruf.wahl = nr; anrufZeichnen(); }).cell.lineBreakMode = 5;
-      y += 30;
+      x = R;
+      knopf(B - 2 * R, (nr === anruf.wahl ? '✓ ' : '') + a.patienten[nr], function () { anruf.wahl = nr; anrufZeichnen(); }).cell.lineBreakMode = 5;
+      y += 28;
     });
-    text(16, y + 2, B - 32, !treffer.length ? 'Niemand passt.' : treffer.length > ANRUF_ZEILEN ? treffer.length + ' Patienten – tippen grenzt ein, Pfeiltasten blättern' : '');
-    y += 28;
-    x = 12;
-    knopf(176, T2MED, function () { anrufTun('akte', anruf.wahl); }, anruf.wahl >= 0 && a.t2med[anruf.wahl]);
-    if (a.praxisherz) knopf(176, PRAXISHERZ, function () { anrufTun('praxisherz', anruf.wahl); }, anruf.wahl >= 0);
-    y += 40;
+    var unten = !treffer.length ? 'Niemand passt.' : treffer.length > ANRUF_ZEILEN ? treffer.length + ' Patienten – tippen grenzt ein' : 'Gewählten öffnen';
+    text(R, y + 12, B - 2 * R - 84, unten, 'klein');
+    herzen(y + 2, 36, function () { return anruf.wahl; }, true, [anruf.wahl >= 0 && a.t2med[anruf.wahl], anruf.wahl >= 0]);
+    y += 36 + R;
   } else {
     if (anruf.feld) { anruf.feld.removeFromSuperview; anruf.feld = null; }
     a.patienten.slice(0, ANRUF_DIREKT).forEach(function (p, nr) {
-      text(16, y, B - 32, p);
-      y += 22; x = 12;
-      if (a.t2med[nr]) knopf(176, T2MED, function () { anrufTun('akte', nr); });
-      if (a.praxisherz) knopf(176, PRAXISHERZ, function () { anrufTun('praxisherz', nr); });
+      var teile = p.split(' · geb. ');
+      linie(y);
+      text(R, y + (teile[1] ? 5 : 12), B - 2 * R - 68, teile[0]);
+      if (teile[1]) text(R, y + 23, B - 2 * R - 68, 'geb. ' + teile[1], 'klein');
+      herzen(y + 7, 28, function () { return nr; }, a.t2med[nr]);
       y += 42;
     });
+    if (lang) { linie(y); y += 8; x = R; knopf(160, 'Alle anzeigen (' + a.patienten.length + ')', anrufAlle); y += 26; }
+    y += R - 4;
   }
-  x = 12;
-  if (lang && !anruf.alle) knopf(176, 'Alle anzeigen (' + a.patienten.length + ')', anrufAlle);
-  x = B - 16 - 120;
-  if (!a.ton) { knopf(120, 'Schließen', anrufWeg); y += 38; }   // laufendes Gespräch: erst auflegen
-  else if (lang && !anruf.alle) y += 38;
   var frei = $.NSScreen.mainScreen.visibleFrame, rahmen = anruf.fenster.frameRectForContentRect($.NSMakeRect(0, 0, B, y));
-  anruf.fenster.setFrameDisplay($.NSMakeRect(frei.origin.x + frei.size.width - B - 24, frei.origin.y + 24, B, rahmen.size.height), true);
+  anruf.fenster.setFrameDisplay($.NSMakeRect(frei.origin.x + frei.size.width - B - 16, frei.origin.y + 16, B, rahmen.size.height), true);
 }
 
 function anrufAlle() {
