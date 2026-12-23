@@ -103,27 +103,26 @@ document.addEventListener('click', (e) => {
   const box = document.querySelector('.tf-suche');
   const csrf = box ? box.dataset.csrf : (document.querySelector('input[name="praxisherz-csrf"]') || {}).value || '';
   const basis = location.pathname.replace(/^(\/[a-z0-9-]+).*$/, '$1');
-  const hinweis = (text, fehler, link) => {
+  const hinweis = (text, fehler) => {
     let h = document.getElementById('tf-hinweis');
     if (!h) { h = document.createElement('div'); h.id = 'tf-hinweis'; document.body.appendChild(h); }
     h.setAttribute('role', fehler ? 'alert' : 'status');
     h.className = 'tf-hinweis ' + (fehler ? 'error' : 'notice');
     h.textContent = text;
-    if (link) { const a = document.createElement('a'); a.href = link; a.textContent = ' Jetzt wählen'; h.appendChild(a); }
     h.hidden = false;
     clearTimeout(h._t); if (!fehler) h._t = setTimeout(() => { h.hidden = true; }, 4000); // Fehler bleiben stehen (bis zur nächsten Meldung)
   };
   const post = (url, daten, kopf) => fetch(url, {method: 'POST', credentials: 'same-origin', headers: Object.assign({'Content-Type': 'application/json', Accept: 'application/json'}, kopf || {}), body: JSON.stringify(daten)})
     .then(r => r.text().then(t => { let j = null; try { j = JSON.parse(t); } catch (e) { j = null; } return {ok: r.ok, status: r.status, j: j || {}}; }));
   // Akte in T2med öffnen: über die Basis an den Praxisherz-Agent des eigenen PCs.
-  const akte = (nr) => post('/arbeitsplatz/akte', {modul: 'telefon', csrf: csrf, patientennummer: String(nr)})
-    .then(r => r.ok ? hinweis('Akte wird in T2med geöffnet (' + (r.j.platz || 'dieser PC') + ').') : hinweis(r.j.error || ('Akte öffnen nicht möglich (HTTP ' + r.status + ').'), true, r.j.waehlen))
+  const akte = (nr, knopf) => post('/arbeitsplatz/akte', {modul: 'telefon', csrf: csrf, patientennummer: String(nr)})
+    .then(r => r.ok ? hinweis('Akte wird in T2med geöffnet (' + (r.j.platz || 'dieser PC') + ').') : window.Praxisherz.akteFehler(r.j, knopf, r.status))
     .catch(() => hinweis('Keine Verbindung zum Server.', true));
   const waehlen = (nr) => post(box.dataset.waehlen, {nummer: nr}, {'X-Praxisherz-CSRF': csrf})
     .then(r => hinweis(r.ok ? r.j.meldung : (r.j.fehler || 'Wählen nicht möglich.'), !r.ok)).catch(() => hinweis('Keine Verbindung zum Server.', true));
   document.addEventListener('click', (e) => {
     const a = e.target.closest('.tf-akte');
-    if (a) { e.preventDefault(); akte(a.dataset.akte); return; }
+    if (a) { e.preventDefault(); akte(a.dataset.akte, a); return; }
     const w = e.target.closest('.tf-tel-waehlen');
     if (w) { e.preventDefault(); waehlen(w.dataset.nummer); return; }
     const s = e.target.closest('.tf-suchen');
@@ -203,7 +202,7 @@ document.addEventListener('click', (e) => {
         const w = z && z.classList.contains('tf-treffer-wahl') && z.querySelector('.tf-tel-waehlen');
         const a = z && z.querySelector('.tf-akte');
         if (w) { waehlen(w.dataset.nummer); liste.hidden = true; feld.value = ''; }
-        else if (a) akte(a.dataset.akte);
+        else if (a) akte(a.dataset.akte, a);
         else { const n = alsNummer(feld.value.trim()); if (n) { waehlen(n); liste.hidden = true; feld.value = ''; } }
       } else if (e.key === 'Escape') { liste.hidden = true; }
     });

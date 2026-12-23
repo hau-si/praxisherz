@@ -341,7 +341,7 @@ final class Bausteine {
         $organe = [];
         // Abschnitt nur für ein Geschlecht bei unbekanntem Geschlecht: ohne Vorwahl
         foreach ($v['organe'] as $o) $organe[$o['id']] = ['c' => $o['nur'] !== '' && !$bekannt ? [] : array_values(array_map(static fn($b) => $b['t'], array_filter($o['bausteine'], static fn($b) => $b['n']))), 't' => ''];
-        return ['organe' => $organe, 'werte' => [], 'beurteilung' => $v['normal'], 'hand' => false, 'dx_aus' => [], 'procedere' => '', 'indikation' => '', 'schall' => 'gut', 'leistung' => ['art' => '', 'seite' => 're', 'text' => ''], 'herde' => [], 'lk' => ''];
+        return ['organe' => $organe, 'werte' => [], 'beurteilung' => $v['normal'], 'hand' => false, 'dx_aus' => [], 'procedere' => '', 'indikation' => '', 'schall' => 'gut', 'leistung' => ['art' => '', 'seite' => 're', 'text' => ''], 'herde' => [], 'lk' => '', 'recall' => Recall::LEER];
     }
 
     /**
@@ -353,7 +353,8 @@ final class Bausteine {
         $aus = ['organe' => [], 'werte' => [], 'beurteilung' => '', 'hand' => !empty($e['hand']), 'dx_aus' => [], 'procedere' => self::sauber($e['procedere'] ?? '', self::PROCEDERE_MAX),
             'indikation' => self::sauber($e['indikation'] ?? '', self::INDIKATION_MAX),
             // ohne Angabe (Befund aus der Zeit davor) bleibt es leer: ein alter Befund bekommt nachträglich keine Schallbedingungen
-            'schall' => is_string($e['schall'] ?? null) && isset(self::SCHALL[$e['schall']]) ? $e['schall'] : (array_key_exists('schall', $e) ? 'gut' : '')];
+            'schall' => is_string($e['schall'] ?? null) && isset(self::SCHALL[$e['schall']]) ? $e['schall'] : (array_key_exists('schall', $e) ? 'gut' : ''),
+            'recall' => Recall::pruefen($e['recall'] ?? null)];
         $l = is_array($e['leistung'] ?? null) ? $e['leistung'] : [];
         $la = is_string($l['art'] ?? null) && isset(self::LEISTUNG_ARTEN[$l['art']]) ? $l['art'] : '';
         $aus['leistung'] = ['art' => $la, 'seite' => is_string($l['seite'] ?? null) && isset(self::SEITEN[$l['seite']]) ? $l['seite'] : 're', 'text' => $la === '' ? '' : self::sauber($l['text'] ?? '', self::LEISTUNG_MAX)];
@@ -426,6 +427,7 @@ final class Bausteine {
         if ($art !== '' && trim($text('leistung')) === '' && $text('leistung_alt') !== $art) $b['leistung']['text'] = self::leistungText($vorlage, $art, $seite);
         foreach ($feld('h') as $id => $h) if (is_array($h)) $b['herde'][] = ['id' => (string)$id] + $h;
         // Lymphknoten stehen an jedem Knoten, gelten aber für alle: es zählt die geänderte Angabe
+        $b['recall'] = Recall::ausFormular($f);
         $b['lk'] = $text('lk');
         foreach ($feld('lkh') as $l) if (is_string($l) && $l !== $text('lk')) { $b['lk'] = $l; break; }
         return $b;

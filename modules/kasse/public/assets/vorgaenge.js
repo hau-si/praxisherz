@@ -139,7 +139,7 @@ async function akteOeffnen(nr, knopf) {
     const r = await fetch('/arbeitsplatz/akte', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json'},
       body: JSON.stringify({modul: 'kasse', csrf: SUITE_CSRF, patientennummer: nr})});
     const j = await r.json().catch(() => ({}));
-    meldung(r.ok ? 'Akte wird in T2med geöffnet (' + (j.platz || 'dieser PC') + ').' : (j.error || 'Akte öffnen nicht möglich (HTTP ' + r.status + ').'), r.ok);
+    if (r.ok) meldung('Akte wird in T2med geöffnet (' + (j.platz || 'dieser PC') + ').', true); else window.Praxisherz.akteFehler(j, knopf, r.status);
   } catch { meldung('Keine Verbindung zum Server.'); } finally { knopf.disabled = false; }
 }
 /** Akteneintrag der Zahlung in T2med: geschrieben, von Hand, offen, ungeklärt oder Fehler. */

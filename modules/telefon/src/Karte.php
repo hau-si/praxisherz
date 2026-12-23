@@ -40,22 +40,26 @@ final class Karte {
     public static function mehr(\PraxisherzModul $k, array $patient): array {
         $suchen = $k->recht('patienten');
         $waehlen = $suchen && $k->recht('waehlen');
-        $sms = $suchen && $k->recht('vorgaenge') && $k->nachrichtenBereit()['sms'];
-        $e = $waehlen || $sms ? self::eintrag($patient) : null;
+        $darfSms = $suchen && $k->recht('vorgaenge');
+        $sms = $darfSms && $k->nachrichtenBereit()['sms'];
+        $e = $waehlen || $darfSms ? self::eintrag($patient) : null;
         if (!$e) return [];
-        $out = [];
+        $out = $darfSms && !$sms ? ['ohne' => ['sms' => 'verbindung']] : [];
         $nummern = [];
         foreach ([...array_map(static fn($n) => [(string)$n['original'], (string)($n['art'] ?? '')], (array)($e['nummern'] ?? [])), [(string)($e['handy'] ?? ''), 'Handy']] as [$roh, $art]) {
             $nr = preg_replace('/[^0-9+]/', '', $roh) ?? '';
             if (preg_match('/^\+?[0-9]{3,20}$/D', $nr)) $nummern[Sms::nummer($roh) ?: $nr] ??= ['nummer' => $nr, 'anzeige' => trim($roh), 'art' => mb_substr($art, 0, 30)];
         }
         if ($waehlen && $nummern) $out['anrufen'] = array_values($nummern);
+        elseif ($waehlen) $out['ohne']['anrufen'] = 'nummer';      // die Karte zeigt dann den Weg ins Verzeichnis (core.js fehltTeil)
         // Ohne Telefon an diesem Platz gleich hier eines für die Person wählen (dieselbe Auswahl wie „Mein Telefon“ im Modul)
         if (isset($out['anrufen'])) {
             $cfg = Anlage::laden();
             if (Anrufe::meinTelefon($k, $cfg) === '') $out['telefone'] = array_values(array_map(static fn(array $n): array => ['nummer' => (string)$n['nummer'], 'name' => (string)($n['name'] ?? $n['nummer'])], (array)($cfg['nebenstellen'] ?? [])));
+            if (($out['telefone'] ?? null) === [] && $k->recht('nebenstellen')) $out['telefone_link'] = tf_basis() . '/einstellungen?b=telefone';
         }
         $handy = $sms ? self::handys($e) : [];
+        if ($sms && !$handy) $out['ohne']['sms'] = 'handy';
         if ($handy) {
             $wer = Sms::alsAnliegen($e);
             $out['sms'] = ['kennung' => (string)array_key_first($handy), 'anzeige' => (string)reset($handy)[1], 'max' => Antworttexte::MAX_TEXT, 'aendern' => $k->darfTexte() ? \PraxisherzModul::texteAdresse('', 'sms') : '',

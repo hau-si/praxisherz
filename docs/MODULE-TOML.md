@@ -235,7 +235,7 @@ und wer welche automatische E-Mail bekommt. Die Werte kommen aus den **echten Ei
 
 ```json
 {"items": [], "auskunft": {
-  "fristen": [{"was": "Erledigte Dokumente", "nach": "30 Tagen", "link": "/dokumente/einstellungen#ablauf"}],
+  "fristen": [{"was": "Erledigte Dokumente", "nach": "30 Tagen", "link": "/dokumente/einstellungen#aufbewahrung"}],
   "ki": [{"aufgabe": "Briefe erkennen", "anbieter": "KI-Rechner", "modell": "beispiel-7b", "extern": false, "an": true, "grund": "", "link": "/dokumente/einstellungen#ki"}],
   "mails": [{"was": "Neues Fax eingegangen", "an": ["praxis@example.org"], "noetig": false, "hinweis": "", "link": "/dokumente/einstellungen#fax"}]
 }}

@@ -177,6 +177,9 @@
     var neu = seither(damals), beuAlt = document.getElementById('so-beu-auto').value;
     zeigen(j);
     if (typeof j.dx === 'string' && document.getElementById('so-dx').innerHTML !== j.dx) mitFokus(function () { setze(document.getElementById('so-dx'), j.dx); }, neu);
+    // Kontrolle für den Recall: nur neu zeichnen, wenn sich etwas geändert hat (sonst ginge ein halb getipptes Datum verloren)
+    var recall = document.getElementById('so-recall');
+    if (typeof j.recall === 'string' && recall && recall.getAttribute('data-stand') !== j.recall_stand) mitFokus(function () { recall.innerHTML = j.recall; recall.setAttribute('data-stand', j.recall_stand); }, neu);
     if (j.stand) document.getElementById('so-befundstand').value = j.stand;
     if (typeof j.inhalt === 'string') {
       var auf = form.querySelector('.so-org.auf'), oben = !!auf && auf.classList.contains('oben');

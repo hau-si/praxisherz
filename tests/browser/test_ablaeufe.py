@@ -209,7 +209,7 @@ class Ablaeufe(unittest.TestCase):
         leiste = pg.locator('.einst-nav')
         leiste.wait_for()
         self.assertEqual(leiste.locator('button').count(), leiste.locator('button svg.ico').count())
-        bereich = pg.locator('#group-zahlung')
+        bereich = pg.locator('#s-ablauf')
         self.assertTrue(bereich.is_visible())
         bereich.locator('button[type=submit]').click()
         bereich.locator('#message', has_text='gespeichert').wait_for()
@@ -270,10 +270,10 @@ class Ablaeufe(unittest.TestCase):
         form.locator('select[name=color]').select_option('4')
         form.locator('button[type=submit]').click()
         pg.wait_for_url('**bestaetigt=1**')
-        pg.locator('#group-versand #message', has_text='Ihre Eingaben sind noch da').wait_for()
+        pg.locator('#s-letterxpress #message', has_text='Ihre Eingaben sind noch da').wait_for()
         self.assertEqual(form.locator('select[name=color]').input_value(), '4')
         form.locator('button[type=submit]').click()
-        pg.locator('#group-versand #message', has_text='gespeichert').wait_for()
+        pg.locator('#s-letterxpress #message', has_text='gespeichert').wait_for()
 
     def test_anliegen_erledigen(self):
         pg = self.seite('module', '/telefon/')

@@ -1144,6 +1144,30 @@ Der Fragebogen legt nach jedem gelungenen Abgleich im Ordner der Verbindung `arb
 - `recall-abbestellt-<Kennung>.json`: `{"format": 1, "kennung": "<22 Zeichen>", "stand": "weg"|"doch", "zeit": …}`. Die Basis kennt den Patienten zur
   Kennung, setzt „Erinnerungen“ auf Nein (bzw. zurück) und löscht die Datei. Quittiert wird beim nächsten Abgleich mit `abbestellt_quittung: [[Kennung, Stand]]`.
 
+## Kontrolle für den Recall (Sono → Basis)
+
+Beim Abschluss einer Untersuchung legt Sono im Ordner der Verbindung `arbeitsplatz` (`/var/spool/praxisherz/arbeitsplatz/sono`) höchstens eine Datei ab
+(0660, zuerst als Punktdatei, dann umbenannt): `recall-<Kennung>.json`, höchstens 2 KB.
+
+```json
+{"format": 1, "kennung": "0123456789abcdef", "nummer": "4711", "geburt": "1970-04-01", "art": "schilddruese", "untersucht": "2026-12-23", "termin": "2027-06-23", "zeit": 1798000000}
+```
+
+- `kennung`: 16 Hex-Zeichen, zufällig, bleibt bei derselben Untersuchung gleich (wieder geöffnet und neu abgeschlossen ⇒ ersetzt den eigenen Eintrag); sie steht auch im Dateinamen.
+- `art`: `abdomen` | `urogenital` | `carotis` | `echo` | `venen` | `schilddruese` | `thorax` | `aorta` | `frei`. Den Namen für Patienten führt die Basis
+  (`Recall::SONO_ARTEN`, gleich mit `Recall::NAMEN` in Sono). Eine neue Untersuchungsart gehört an beide Stellen.
+- `termin`: Tag der Kontrolle, nach `untersucht`; `""` = keine Kontrolle (mehr). Das schickt Sono nur, wenn bei der Basis noch eine frühere stehen kann.
+- Untersuchung gelöscht: `{"format": 1, "kennung": "…", "geloescht": true}` (nur die Kennung). Zieht den eigenen Eintrag zurück, erledigt aber nichts anderes.
+  Wird eine Untersuchung gelöscht oder ihre Art berichtigt, meldet Sono die Kontrolle der jüngsten übrigen Untersuchung der alten Art noch einmal; die Basis nimmt sie wieder auf.
+- Kein Name, kein Befund, kein freier Text.
+
+Die Basis (`Recall::sonoMeldungen`, jede Minute im Dienst `praxisherz-recall` und beim Öffnen der Seite) prüft jeden Wert, sucht den Patienten über
+Patientennummer **und** Geburtsdatum im Verzeichnis, trägt den Termin ein (`recall.sqlite`, Anlass mit `quelle = sono`, `zusatz` = Art) und löscht die Datei.
+Vor dem Lesen benennt sie jede Datei in `recall-<Kennung>.arbeit` um; was Sono inzwischen neu schreibt, liegt daneben und zählt beim nächsten Lauf. Zurückgezogen wird allein
+über die Kennung, auch wenn das Verzeichnis Nummer oder Geburtsdatum inzwischen anders führt; ist eine Nachricht dazu gerade unterwegs, wartet die Datei.
+Eine Untersuchung derselben Art mit späterem oder gleichem Tag erledigt den alten Eintrag; `frei` steht immer für sich. Steht der Patient nicht so im Verzeichnis, wartet
+die Datei 7 Tage und verfällt dann; die Recall-Seite zeigt beides mit Zahl und Patientennummer. Angelegt wird dabei nie ein Patient, verschickt wird nichts.
+
 ## Vertretungsanfrage (Basis → Fragebogen → Basis, Basis ab 0.22.0-beta.377)
 
 Die Basis fragt für ihre Urlaube bei Vertretungspraxen an (Praxis → Öffnungszeiten → Vertretung). Hat das Modul Fragebogen die Verbindungen

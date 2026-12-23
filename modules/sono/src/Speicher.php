@@ -11,7 +11,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/sono';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 10;
+    public const VERSION = 11;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/sono.db';
@@ -177,6 +177,14 @@ final class Speicher {
                 array_splice($d['organe'], $wo, 0, [Bausteine::DARM + ['nur' => '']]);
                 $pdo->prepare("UPDATE bausteine SET daten = ? WHERE art = 'abdomen'")->execute([(string)json_encode($d, JSON_UNESCAPED_UNICODE)]);
             }
+        }
+        if ($v < 11) {
+            // Vereinbarte Kontrolle, die für den Recall der Basis gemeldet wurde (Recall::merken); recall_offen = 1: noch nicht übergeben
+            $spalten = array_column($pdo->query('PRAGMA table_info(studien)')->fetchAll(), 'name');
+            if (!in_array('recall', $spalten, true)) $pdo->exec("ALTER TABLE studien ADD COLUMN recall TEXT NOT NULL DEFAULT ''");
+            if (!in_array('recall_offen', $spalten, true)) $pdo->exec('ALTER TABLE studien ADD COLUMN recall_offen INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec('CREATE INDEX IF NOT EXISTS studien_recall ON studien (recall_offen) WHERE recall_offen = 1');
+            $pdo->exec('CREATE TABLE IF NOT EXISTS recall_weg (kennung TEXT PRIMARY KEY)');          // gelöschte Untersuchungen, deren Rückzug noch nicht geschrieben ist
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

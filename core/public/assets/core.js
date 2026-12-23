@@ -2325,12 +2325,14 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   var EINST_SYMBOLE = [
     ['checkliste', ['überblick', 'checkliste', '^aufgaben ']],
     ['ki', ['^ki ', 'künstliche intelligenz']],
-    ['karte', ['zahlung und druck']],
+    ['karte', ['zahlung und druck', 'bezahlen']],
     ['drucken', ['drucke', 'etikett']],
     ['archiv', ['aufbewahr', 'löschfrist', 'archiv']],
     ['unterschrift', ['einwilligung', '^unterschrift ']],
     ['euro', ['zahlung', 'sumup', 'tarif', 'gehalt']],
+    ['beleg', ['eigene rechnung']],
     ['rechnung', ['rechnungen aus']],
+    ['arzt', ['vidier', 'arzt und']],
     ['herz', ['t2med', '^akte ', '4 stunden']],
     ['ordner', ['ordner und', 'mail ordner', 'netzwerkspeicher']],
     ['mail', ['e mail', 'postf', '^kim ']],
@@ -2341,7 +2343,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     ['schloss', ['schutz', 'sicherheit', 'sperren']],
     ['wartet', ['zeitmodell']],
     ['uhr', ['zeiterfassung', 'zeitfenster', 'öffnungszeit', '^zeiten ']],
-    ['glocke', ['erinner', 'benachrichtig', '^töne ']],
+    ['glocke', ['erinner', 'vormerk', 'benachrichtig', '^töne ']],
     ['reise', ['urlaub']],
     ['kalender', ['plan ', 'termin']],
     ['sono-schilddruese', ['tirads']],
@@ -2377,6 +2379,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   var einst = function (kasten, nr) {
     // Ein Bereich ist eine Ausklappzeile, eine Karte oder ein Thema (section.einst-thema[data-titel]) mit mehreren davon untereinander.
     var zeilen = Array.prototype.filter.call(kasten.children, function (k) { return k.classList.contains('einst-thema') || (k.tagName === 'DETAILS' && k.classList.contains('fold')) || (k.tagName === 'SECTION' && k.classList.contains('card') && k.querySelector('h2, h3')); });
+    // Nur ein Thema sichtbar (z. B. nur ein Recht): keine Leiste, seine Teile stehen offen
+    if (zeilen.length === 1 && zeilen[0].classList.contains('einst-thema')) Array.prototype.forEach.call(zeilen[0].querySelectorAll(':scope > details.fold'), function (t) { t.open = true; });
     if (zeilen.length < 2) return;
     var nav = document.createElement('nav'), inhalt = document.createElement('div');
     nav.className = 'einst-nav'; nav.setAttribute('aria-label', 'Bereiche der Einstellungen'); inhalt.className = 'einst-inhalt';
@@ -3291,12 +3295,15 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   window.Praxisherz = window.Praxisherz || {};
   // „Einstellungen → …“: Seite und Anker
   var MODUL = {
-    '/kasse': ['/kasse/einstellungen', {'Letterxpress': 's-letterxpress', 'E-Mail-Versand': 's-mail', 'Zahlung und Druck': 's-ablauf', 'SumUp': 's-sumup', 'T2med': 's-fhir', 'Drucker': 's-printing', 'Buchhaltung': 's-buchhaltung', 'Rechnungsversand': 's-versand', 'Rechnungseingang': 's-inbox-list', 'Rechnungen aus T2med': 's-invoice_inbox', 'Praxis und Rechnungen': 's-practice', 'Versand': 's-versand'}],
-    '/personal': ['/personal/einstellungen', {'Zeiterfassung': 'zeit', 'Zeitmodelle': 'zeitmodelle', 'Urlaub': 'urlaub', 'Dienstplan': 'dienstplan', 'Fortbildungen und Nachweise': 'arten', 'Checklisten': 'checklisten', 'Erinnerungen': 'erinnerungen', 'Tarif': 'tarif'}],
-    '/fragebogen': ['/fragebogen/einstellungen', {'Briefkasten': 'briefkasten', 'Tablets': 'tablets', 'Schutz und Zeiten': 'schutz'}],
-    '/signatur': ['/signatur/einstellungen', {'Unterschriftenpads': 'pads'}],
-    '/sono': ['/sono/einstellungen', {'Geräte': 'geraete', 'Bilder': 'bilder', 'Befund-PDF': 'pdf'}],
-    '/tasks': ['/tasks/listen', {'Zeitfenster': 'zeitfenster', 'Arbeitsplätze': 'arbeitsplaetze', 'Benachrichtigung': 'benachrichtigung'}]
+    '/kasse': ['/kasse/einstellungen', {'Überblick': 'g-ueberblick', 'Bezahlen': 'g-bezahlen', 'Zahlungsart und Ablauf': 's-ablauf', 'SumUp': 's-sumup', 'Höchstbetrag': 's-app', 'Überweisung': 's-bank', 'Drucken': 'g-drucken', 'Was gedruckt wird': 's-drucken', 'Praxisdrucker': 's-office_printing', 'Bondrucker': 's-printing', 'Rechnungen aus T2med': 'g-rechnungen', 'Rechnungen übernehmen': 's-invoice_inbox', 'Rechnungseingang': 's-inbox-list', 'Rechnungsvorlagen': 's-vorlagen', 'In die Akte': 'g-akte', 'Eigene Rechnungen': 'g-eigene', 'Umsatzsteuer': 's-tax', 'Rechnungsnummern': 's-numbers', 'Beleg': 's-practice', 'Ablage im Netzwerkordner': 's-invoice_export', 'Versand': 'g-versand', 'E-Mail-Versand': 's-mail', 'Rechnungsversand': 's-versand', 'Letterxpress': 's-letterxpress', 'Buchhaltung': 'g-buchhaltung'}],
+    '/personal': ['/personal/einstellungen', {'Arbeitszeit': 'g-arbeitszeit', 'Zeiterfassung': 'zeit', 'Zeitmodelle': 'zeitmodelle', 'Stundenkonto': 'stundenkonto', 'Urlaub': 'urlaub', 'Urlaubssperren': 'urlaubssperren', 'Dienstplan': 'dienstplan', 'Arbeitsplätze und Lücken': 'dienst-luecken', 'Mindestbesetzung': 'mindestbesetzung', 'Musterwochen': 'musterwochen', 'Gehalt': 'g-gehalt', 'Rechner': 'rechner', 'Tarif': 'tarif', 'Fortbildungen': 'arten', 'Checklisten': 'checklisten', 'Erinnerungen': 'erinnerungen', 'Aufbewahrung': 'aufbewahrung'}],
+    '/fragebogen': ['/fragebogen/einstellungen', {'Ausfüllen': 'g-ausfuellen', 'Briefkasten': 'briefkasten', 'Tablets': 'tablets', 'Schutz und Gültigkeit': 'schutz', 'Feste Links': 'feste', 'In die Akte': 'g-akte', 'Automatisch ablegen': 'ablage', 'Neue Kontaktdaten': 'kontaktdaten', 'Kürzel in T2med': 'eintraege', 'Einwilligung': 'einwilligung', 'Scores': 'scores', 'Aufbewahrung': 'aufbewahrung'}],
+    '/signatur': ['/signatur/einstellungen', {'Unterschriftenpad': 'g-pad', 'Unterschriftenpads': 'pads', 'Pad-Software': 'pad', 'Einwilligungen': 'einwilligungen', 'Drucken': 'drucken', 'In die Akte': 'ohne-akte'}],
+    '/sono': ['/sono/einstellungen', {'Sonogerät': 'g-geraet', 'Sonogeräte': 'geraete', 'Geräte': 'geraete', 'Zustand': 'zustand', 'Messwerte': 'messwerte', 'Bilder': 'g-bilder', 'Bilder und Netzwerkordner': 'bilder', 'Bilder übernehmen': 'uebernahme', 'Befund-PDF': 'pdf', 'TIRADS-Rechner': 'tirads', 'In die Akte': 'akte', 'Aufbewahrung': 'aufbewahrung', 'Kontrolle vormerken': 'recall'}],
+    '/tasks': ['/tasks/listen', {'Aufgaben': 'aufgaben', 'Wer macht was': 'g-wer', 'Arbeitsplätze': 'arbeitsplaetze', 'Funktionen': 'funktionen', 'Wochenplan': 'wochenplan', 'Zeitfenster': 'zeitfenster', 'Benachrichtigung': 'benachrichtigung'}],
+    '/dokumente': ['/dokumente/einstellungen', {'Eingänge': 'g-eingaenge', 'Scaneingang': 'eingaenge', 'Postfächer abrufen': 'post', 'Erkennen und benennen': 'g-erkennen', 'Aufbereitung': 'aufbereitung', 'KI': 'ki', 'Benennung': 'benennung', 'Sortieren und Regeln': 'g-regeln', 'E-Mail-Ordner': 'emails', 'Regeln für E-Mails': 'mail-regeln', 'Regeln für Dokumente': 'regeln', 'Rechnungen aus E-Mails': 'rechnungen', 'Arzt und Akte': 'g-arzt', 'Vidieren und Dringendes': 'ablauf', 'Vertretung beim Vidieren': 'vertretung', 'Ablage in T2med': 't2med', 'Fax und Versand': 'g-versand', 'Fax': 'fax', 'Faxdrucker und Ordner': 'faxdrucker', 'Antworten auf Faxe': 'antworten', 'E-Mail an Patienten': 'patientenpost', 'Aufbewahrung': 'aufbewahrung', 'Auswertung': 'auswertung'}],
+    '/homepage': ['/homepage/einrichtung', {'Verbindung': 'verbindung', 'WordPress einrichten': 'wordpress', 'Platz des Kastens': 'texte-kasten', 'Online-Anfrage': 'anfrage', 'Praxis bewerten': 'bewertung', 'Öffnungszeiten': 'g-oeffnungszeiten', 'Stellen und Lehrpraxis': 'stellen', 'Google-Beiträge': 'google'}],
+    '/telefon': ['/telefon/einstellungen', {'Übersicht': '/telefon/einstellungen?b=uebersicht', 'Was fehlt': '/telefon/einstellungen?b=uebersicht', 'Zustand der Anlage': '/telefon/anlage', 'Telefone': '/telefon/einstellungen?b=telefone', 'Geräte': '/telefon/einstellungen?b=telefone', 'Tasten und Töne': '/telefon/einstellungen?b=alle', 'Am PC': '/telefon/einstellungen?b=pc', 'Automatisch einrichten': '/telefon/einstellungen?b=einrichtung', 'Firmware': '/telefon/einstellungen?b=firmware', 'Warteschlange': '/telefon/rufgruppen', 'Wer klingelt': '/telefon/rufgruppen', 'Reihenfolge': '/telefon/rufgruppen?b=reihenfolge', 'Musik': '/telefon/sprachmenue?b=ws-musik', 'Grenzen': '/telefon/einstellungen?b=kanaele', 'Ansagen und Sprachmenü': '/telefon/sprachmenue', 'Ablauf': '/telefon/sprachmenue', 'Zeiten und Ansagen': '/telefon/sprachmenue?b=zeiten', 'Ansagen der Warteschlange': '/telefon/sprachmenue?b=ws-ansagen', 'Stimme': '/telefon/einstellungen?b=sprachmenue', 'Aufnahme': '/telefon/einstellungen?b=aufnahme', 'Gespräch mit der KI': '/telefon/einstellungen?b=live', 'Rückrufe': '/telefon/einstellungen?b=rueckruf', 'Rückrufliste': '/telefon/einstellungen?b=rueckruf', 'Rückruf anbieten': '/telefon/einstellungen?b=ws-rueckruf', 'Anliegen': '/telefon/einstellungen?b=ki', 'KI-Hilfe': '/telefon/einstellungen?b=ki', 'Kurzer Verlauf': '/telefon/einstellungen?b=verlauf', 'Rückfragen': '/telefon/rueckfragen', 'In die Akte': '/telefon/rueckfragen?b=akte', 'Akteneintrag': '/telefon/rueckfragen?b=akte', 'Akte des Anrufers am PC': '/telefon/einstellungen?b=anrufakte', 'Leitungen': '/telefon/einstellungen?b=leitungen', 'Anrufe von außen': '/telefon/einstellungen?b=rufnummern', 'Anrufe nach außen': '/telefon/einstellungen?b=ausgehend', 'Fax-Leitung': '/telefon/einstellungen?b=fax', 'Netz': '/telefon/einstellungen?b=netz', 'Verzeichnis': '/telefon/einstellungen?b=verzeichnis'}]
   };
   var NICHT = 'a, button, summary, textarea, select, script, style, svg, label, [contenteditable], [data-hochladen], [data-ohne-wege], .tour-blase';
   function escape(t) { return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
@@ -4424,6 +4431,8 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     var ein = wahl.closest('[data-rc-einlesen]'), o = wahl.options[wahl.selectedIndex];
     if (ein) { location.href = ein.getAttribute('data-rc-einlesen') + (wahl.value ? '&anlass=' + encodeURIComponent(wahl.value) : ''); return; }
     if (tag && o && o.getAttribute('data-faellig')) tag.value = o.getAttribute('data-faellig');
+    var titel = document.querySelector('[data-rc-titel]');            // mit Vorlauf ist das Datum der Termin, erinnert wird vorher
+    if (titel && o && o.getAttribute('data-titel')) titel.textContent = o.getAttribute('data-titel');
   });
   var art = document.querySelector('[data-rc-art]');
   if (art) {

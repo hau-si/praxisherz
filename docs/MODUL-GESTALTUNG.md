@@ -86,7 +86,7 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 ### Knöpfe für Aktionen (Entwurf A, gewählt am 28.11.2026)
 
 - **Hauptaktion** einer Zeile oder Karte: Knopf mit Symbol und Text (`class="button primary mit-icon"`, klein: zusätzlich `small`),
-  z. B. „Öffnen“, „Zum Pad senden“.
+  z. B. „Öffnen“, „Ans Pad schicken“.
 - **Alle weiteren Aktionen** sind runde Symbolknöpfe: `class="ib"` (34 × 34 px, weiß mit Rand, Symbol 18 px). `title` und `aria-label`
   sind Pflicht, weil kein Text daneben steht. Kleine Fassung für enge Listen: `ib klein` (28 px).
 
@@ -160,12 +160,14 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 |---|---|---|
 | Einrichtungs-Überblick, Checklisten | `checkliste` | `überblick`, `checkliste`, `^aufgaben ` |
 | Künstliche Intelligenz | `ki` | `^ki `, `künstliche intelligenz` |
-| Ablauf an der Kasse | `karte` | `zahlung und druck` |
+| Ablauf an der Kasse | `karte` | `zahlung und druck`, `bezahlen` |
 | Drucker und Drucken | `drucken` | `drucke`, `etikett` |
 | Vidieren, Aufbewahrung, Löschfristen | `archiv` | `aufbewahr`, `löschfrist`, `archiv` |
 | Einwilligung und Unterschrift | `unterschrift` | `einwilligung`, `^unterschrift ` |
 | Zahlung, Gehalt, Tarif | `euro` | `zahlung`, `sumup`, `tarif`, `gehalt` |
+| Eigene Rechnungen | `beleg` | `eigene rechnung` |
 | Rechnungen | `rechnung` | `rechnungen aus` |
+| Arzt, Vidieren | `arzt` | `vidier`, `arzt und` |
 | T2med und Patientenakte | `herz` | `t2med`, `^akte `, `4 stunden` |
 | Ordner, Ablage im Netzwerk | `ordner` | `ordner und`, `mail ordner`, `netzwerkspeicher` |
 | E-Mail, KIM und Postfächer | `mail` | `e mail`, `postf`, `^kim ` |
@@ -176,7 +178,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Schutz und Sicherheit | `schloss` | `schutz`, `sicherheit`, `sperren` |
 | Zeitmodelle | `wartet` | `zeitmodell` |
 | Zeiten, Zeiterfassung, Zeitfenster | `uhr` | `zeiterfassung`, `zeitfenster`, `öffnungszeit`, `^zeiten ` |
-| Benachrichtigung und Erinnerung | `glocke` | `erinner`, `benachrichtig`, `^töne ` |
+| Benachrichtigung und Erinnerung | `glocke` | `erinner`, `vormerk`, `benachrichtig`, `^töne ` |
 | Urlaub | `reise` | `urlaub` |
 | Dienstplan, Wochenplan, Termine | `kalender` | `plan `, `termin` |
 | TIRADS-Rechner | `sono-schilddruese` | `tirads` |
@@ -196,7 +198,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Google-Unternehmensprofil | `arztpraxis` | `google`, `praxis und` |
 | Versand | `senden` | `versand` |
 | Verbindung ins Internet, Homepage | `link` | `feste links`, `verbindung`, `briefkasten` |
-| Fortbildungen und Nachweise | `dokument` | `fortbildung`, `nachweis` |
+| Fortbildungen | `dokument` | `fortbildung`, `nachweis` |
 | Telefon | `telefon` | `^telefon` |
 | Alles andere | `einstellungen` | `einrichten` |
 
@@ -281,7 +283,7 @@ Die Zeilen dürfen Links sein (`a.vg-zeile`, Auswahl über `?id=`, so im Telefon
   Arbeit, `rot` = Fehler/storniert, `grau` = erledigt), Name fett, darunter klein Dokument bzw. Rechnungsnummer und Zeit, rechts Betrag oder
   Zustand. Die gewählte Zeile ist hellgrün hinterlegt (`aktiv`).
 - **Aktionen** unten rechts in der Zeile als runde Symbolknöpfe (`.ib`, in der Kasse `.ib klein`); die eine Hauptaktion grün
-  (`.ib.haupt`, z. B. „Zum Pad senden“). Löschen immer `ib rot` mit `data-loeschen`.
+  (`.ib.haupt`, z. B. „Ans Pad schicken“). Löschen immer `ib rot` mit `data-loeschen`.
 - Reiter, Suche und Chips filtern im Browser; der gewählte Reiter darf im `sessionStorage` des Tabs stehen.
 
 ```html

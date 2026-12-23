@@ -90,7 +90,7 @@ const antworten = {
     daten = { ...antworten }; sperre = { telefon: '/gesperrt', personal: 403 };
     await page.goto(start);
     await page.locator('#heute:not([aria-busy])').waitFor();
-    assert.strictEqual(await page.locator('#heute-stumm').innerText(), 'Telefon ist wegen der Lizenz gesperrt.');
+    assert.strictEqual(await page.locator('#heute-stumm').innerText(), 'Telefon ist wegen der Lizenz gesperrt. Warum?');
     sperre = { personal: 403 };
     await page.goto(start);
     await page.locator('#heute:not([aria-busy])').waitFor();

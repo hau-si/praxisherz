@@ -216,7 +216,7 @@ final class EinstAnsicht {
     public static function einstellungen(\PraxisherzModul $k, array $q, string $server): string {
         $thema = static fn(string $id, string $titel, string $symbol, string $teile): string => '<section class="einst-thema" id="' . $id . '" data-titel="' . $titel . '" data-symbol="' . $symbol . '">' . $teile . '</section>';
         return '<div data-einst>' . $thema('g-geraet', 'Sonogerät', 'geraet', self::geraete($k, $q, $server) . self::zustand() . self::messwerte($q)) . $thema('g-bilder', 'Bilder', 'bild', self::bilder($k) . self::import())
-            . self::pdf($k) . self::tirads() . self::akte() . self::aufbewahrung() . '</div>';
+            . self::pdf($k) . self::tirads() . self::akte() . self::recall() . self::aufbewahrung() . '</div>';
     }
 
     // ---- EU-TIRADS -------------------------------------------------------------------------------------------------------
@@ -244,6 +244,17 @@ final class EinstAnsicht {
             . '<label class="check"><input type="checkbox" name="geprueft" value="1"> Regeln und Werte sind fachlich geprüft (nötig beim Einschalten und nach jeder Änderung der Werte)</label>'
             . ($e['frei'] ? '<p class="hinweis">Zuletzt fachlich geprüft: ' . self::h($e['frei']['wer']) . ' am ' . date('d.m.Y', $e['frei']['zeit']) . '.</p>' : '')
             . '<p class="so-ed-fuss"><button class="primary" type="submit">Speichern</button>' . ($e['eigen'] ? ' <button class="secondary" type="submit" name="zuruecksetzen" value="1" formnovalidate>Auf Vorgabe zurücksetzen</button>' : '') . '</p></form></section>';
+    }
+
+    // ---- Recall ----------------------------------------------------------------------------------------------------------
+    /** Vereinbarte Kontrollen von selbst für den Recall vormerken (Wunsch des Nutzers 23.12.2026: abstellbar). Eigene Aktion, ändert nur dieses Feld. */
+    private static function recall(): string {
+        $an = Recall::an();
+        return '<details class="fold" id="recall" data-symbol="glocke"><summary><h2>Kontrolle vormerken</h2><span class="tag' . ($an ? ' ok">Eingeschaltet' : '">Aus') . '</span></summary><div class="fold-body">'
+            . '<p>Steht im Procedere eine Kontrolle mit Abstand, z. B. „Kontrolle Sono Schilddrüse in 6 Monaten“, steht darunter eine Zeile für den Recall mit Termin und Haken. Beim Abschluss kommt die Kontrolle auf die Liste unter Praxis → Recall; verschickt wird dort erst nach einem Klick und nur mit Einwilligung des Patienten.</p>'
+            . self::form('recall', 'recall') . '<label class="check"><input type="checkbox" name="recall" value="1"' . ($an ? ' checked' : '') . '> Kontrollen automatisch vormerken</label>'
+            . '<p class="hinweis">Ausgeschaltet ist der Haken leer; ein Klick darauf genügt, um eine einzelne Kontrolle vorzumerken. In der Nachricht steht z. B. „Ultraschallkontrolle Schilddrüse“.</p>'
+            . '<p class="so-ed-fuss"><button class="primary" type="submit">Speichern</button></p></form></div></details>';
     }
 
     // ---- Bausteine -------------------------------------------------------------------------------------------------------

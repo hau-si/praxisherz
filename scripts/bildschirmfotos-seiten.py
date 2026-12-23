@@ -14,7 +14,7 @@ shots = [
   ('zeiten', B+'zeiten.html', 1280, 1250), ('feiertage', B+'feiertage.html', 1280, 900), ('bereitschaftsdienst', B+'bereitschaftsdienst.html', 1280, 900),
   ('aushang', B+'aushang.html', 1280, 1100), ('karten', B+'karten.html', 1280, 1100), ('patienten', B+'patienten.html', 1400, 1000),
   ('kasse-start', K+'/kasse/', 1280, 860), ('kasse-vorgaenge', K+'/kasse/vorgaenge', 1280, 760), ('kasse-einstellungen', K+'/kasse/einstellungen', 1280, 1100),
-  ('kasse-ablage', K+'/kasse/einstellungen#praxis', 1100, 900),
+  ('kasse-ablage', K+'/kasse/einstellungen#s-invoice_export', 1100, 900),
   ('kasse-versand-mail', K+'/kasse/', 1280, 940), ('kasse-versand-post', K+'/kasse/', 1280, 940), ('kasse-sammelversand', K+'/kasse/', 1280, 940),
   ('kasse-igel', K+'/kasse/', 1280, 1000), ('kasse-goae', K+'/kasse/', 1280, 1000), ('weg-der-rechnung', None, 1400, 690), ('architektur', None, 1600, 900),
   ('terminzettel', M+'/terminzettel/', 1280, 1720), ('signatur-vorgaenge', M+'/signatur/', 1280, 900), ('signatur-pads', M+'/signatur/einstellungen', 1280, 1250), ('signatur-software', M+'/signatur/einstellungen', 1280, 1150),

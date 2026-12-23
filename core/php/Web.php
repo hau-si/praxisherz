@@ -582,6 +582,7 @@ final class Web {
         $recall = new Recall($this->db, new Zeiten($this->db), $this->config->dataDir, Recall::praxis($this->db, $this->config->practice));
         $wer = (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
         $q = $get ? fn(string $k, int $max = 12): string => $r->get($k, $max) : fn(string $k, int $max = 12): string => $r->field($k, $max);
+        if ($get) $recall->sonoMeldungen();          // sonst jede Minute im Dienst praxisherz-recall
         $anlass = (int)$q('anlass');
         if ($anlass > 0 && !isset($recall->anlaesse()[$anlass])) $anlass = 0;
         $ansicht = $get ? $r->get('ansicht', 20) : '';
@@ -606,6 +607,9 @@ final class Web {
                     case 'anhalten': case 'weiter':
                         $recall->anhalten($aktion === 'anhalten');
                         $this->flash($aktion === 'anhalten' ? 'Angehalten. Es geht nichts mehr hinaus, bis Sie weiter verschicken.' : 'Der Versand läuft wieder.');
+                        return Response::redirect($p);
+                    case 'sono-gesehen':
+                        $recall->sonoGesehen();
                         return Response::redirect($p);
                     case 'zurueck-alle':
                         $this->flash($recall->allesZurueck() . ' zurückgenommen. Sie stehen wieder unter „fällig“.');

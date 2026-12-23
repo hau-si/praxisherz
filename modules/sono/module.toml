@@ -110,6 +110,11 @@ id = "patienten"
 purpose = "Neue Patienten mit Patientennummer (GDT-Auftrag oder von Hand) ins Verzeichnis der Basis übernehmen"
 required = false
 
+[[connections]]
+id = "arbeitsplatz"
+purpose = "Vereinbarte Kontrollen aus dem Befund für den Recall der Basis melden (Praxis → Recall)"
+required = false
+
 [backup]
 paths = ["/var/lib/praxisherz/sono"]
 exclude = ["/var/lib/praxisherz/sono/import"]

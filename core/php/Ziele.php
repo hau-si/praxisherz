@@ -37,11 +37,14 @@ final class Ziele {
         'drucker' => ['Praxis → Drucker', '/verwaltung/drucker', 'admin', 'Drucker öffnen'],
         'drucker-neu' => ['Praxis → Drucker → Drucker hinzufügen', '/verwaltung/drucker?neu=1#neu', 'admin', 'Drucker hinzufügen'],
         'drucker-wahl' => ['Praxis → Drucker → „Wofür welcher Drucker?“', '/verwaltung/drucker?bereich=zuordnung', 'admin', 'Drucker auswählen'],
+        'drucker-virtuell' => ['Praxis → Drucker → Virtuelle Drucker', '/verwaltung/drucker?bereich=virtuell', 'admin', 'Virtuelle Drucker ansehen'],
         'drucker-ordner' => ['Praxis → Drucker → Ordner zum Ablegen', '/verwaltung/drucker#ablage', 'admin', 'Ordner einschalten'],
         'drucker-etikett' => ['Praxis → Drucker → Etikettendrucker', '/verwaltung/drucker?bereich=zuordnung#rolle-etikett', 'admin', 'Etikettendrucker auswählen'],
         // Praxis und Geräte
         'praxis' => ['Einrichtung → Praxisdaten', '/verwaltung/praxis', 'admin', 'Praxisdaten öffnen'],
         'praxis-internet' => ['Einrichtung → Praxisdaten → Internet', '/verwaltung/praxis?bereich=internet', 'admin', 'Internetadressen eintragen'],
+        'praxis-konto' => ['Einrichtung → Praxisdaten → Konto', '/verwaltung/praxis?bereich=konto', 'admin', 'Kontodaten eintragen'],
+        'praxis-steuer' => ['Einrichtung → Praxisdaten → Steuer', '/verwaltung/praxis?bereich=steuer', 'admin', 'Steuerangaben eintragen'],
         'praxis-logo' => ['Einrichtung → Praxisdaten → Praxislogo', '/verwaltung/praxis#logo', 'admin', 'Logo hochladen'],
         'plaetze' => ['Einrichtung → Arbeitsplätze', '/hilfe/arbeitsplatz#plaetze', 'admin', 'Arbeitsplätze öffnen'],
         'bereiche' => ['Einrichtung → Arbeitsplätze → Bereiche', '/hilfe/arbeitsplatz?ansicht=bereiche', 'admin', 'Bereiche öffnen'],
@@ -72,7 +75,6 @@ final class Ziele {
         'ki' => ['Einrichtung → Verbindungen → KI', '/verwaltung/verbindungen?v=ki', 'admin', 'KI einrichten'],
         'grenzen' => ['Einrichtung → Verbindungen → Monatsgrenzen', '/verwaltung/verbindungen?v=grenzen', 'admin', 'Monatsgrenzen öffnen'],
         'guthaben' => ['Einrichtung → Verbindungen → Guthaben-Warnung', '/verwaltung/verbindungen?v=grenzen#guthaben', 'admin', 'Schwelle ändern'],
-        'einw-bogen' => ['Fragebogen → Einstellungen → Einwilligung', '/fragebogen/einstellungen#einwilligung', 'admin', 'Bogen einstellen'],
         'dienste' => ['Einrichtung → Dienste', '/verwaltung/sso', 'admin', 'Dienste öffnen'],
         // System
         'sicherung' => ['Einrichtung → Sicherung', '/verwaltung/sicherung', 'admin', 'Sicherung öffnen'],
@@ -88,6 +90,14 @@ final class Ziele {
         'firewall' => ['Einrichtung → Sicherheit → Firewall', '/verwaltung/sicherheit?bereich=firewall', 'admin', 'Firewall öffnen'],
         'karten-t2med' => ['Einrichtung → Sicherheit → Karten → Anmeldung in T2med', '/verwaltung/sicherheit?bereich=karte#karten-t2med', 'admin', 'Anmeldung in T2med einschalten'],
         'karten' => ['Einrichtung → Sicherheit → Karten', '/verwaltung/sicherheit?bereich=karte#karten-an', 'admin', 'Karte einschalten'],
+        // Einstellungen der Module, die auch andere Module nennen (Anker stehen in den Modulen)
+        'einw-bogen' => ['Fragebogen → Einstellungen → Einwilligung', '/fragebogen/einstellungen#einwilligung', 'admin', 'Bogen einstellen'],
+        'fb-briefkasten' => ['Fragebogen → Einstellungen → Briefkasten', '/fragebogen/einstellungen#briefkasten', 'admin', 'Briefkasten verbinden'],
+        'fb-bewertung' => ['Fragebogen → Bewertung → Fragen', '/fragebogen/bewertung?ansicht=fragen', 'admin', 'Bewertung einschalten'],
+        'signatur-pads' => ['Signatur → Einstellungen → Unterschriftenpads', '/signatur/einstellungen#pads', 'admin', 'Pad einrichten'],
+        'signatur-software' => ['Signatur → Einstellungen → Pad-Software', '/signatur/einstellungen#pad', 'admin', 'Pad-Software hochladen'],
+        'lehrpraxis' => ['Personal → Team → Lehrpraxis', '/personal/team?ansicht=lehrpraxis', 'admin', 'Lehrpraxis öffnen'],
+        'modul-telefon' => ['Einrichtung → Module → Telefon', '/verwaltung/module#m-telefon', 'admin', 'Telefon installieren'],
         // eigenes Konto (alle)
         'handy' => ['Mein Konto → Handynummer', '/konto#k-handy', '', 'Handynummer eintragen'],
         'email' => ['Mein Konto → E-Mail', '/konto#k-email', '', 'E-Mail-Adresse eintragen'],

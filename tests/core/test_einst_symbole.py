@@ -9,22 +9,23 @@ OHNE_ANGABE: set[str] = set()
 # Einzelne neue Bereiche dieser Module mit Angabe stehen trotzdem schon in BEREICHE.
 # Dateien mit den Bereichen und ihre Kennungen; neuer Bereich ⇒ hier ergänzen.
 BEREICHE = {
-    'dokumente': ['eingaenge', 'post', 'emails', 'aufbereitung', 'antworten', 'ki', 'benennung', 'regeln', 't2med', 'ablauf', 'fax', 'auswertung'],
-    'fragebogen': ['briefkasten', 'tablets', 'schutz', 'eintraege', 'einwilligung', 'scores'],
-    'homepage': ['wordpress', 'texte', 'anfrage', 'stellen', 'bewertung', 'google'],
-    'personal': ['zeit', 'zeitmodelle', 'urlaub', 'dienstplan', 'tarif', 'rechner', 'arten', 'checklisten', 'erinnerungen'],
+    'dokumente': ['eingaenge', 'post', 'aufbereitung', 'ki', 'benennung', 'emails', 'mail-regeln', 'regeln', 'rechnungen', 'ablauf', 'vertretung', 't2med', 'fax', 'faxdrucker', 'antworten',
+                  'patientenpost', 'aufbewahrung', 'auswertung'],
+    'fragebogen': ['briefkasten', 'tablets', 'schutz', 'feste', 'eintraege', 'einwilligung', 'scores', 'aufbewahrung'],
+    'homepage': ['verbindung', 'wordpress', 'anfrage', 'stellen', 'bewertung', 'google'],
+    'personal': ['zeit', 'zeitmodelle', 'urlaub', 'dienstplan', 'tarif', 'rechner', 'arten', 'checklisten', 'erinnerungen', 'aufbewahrung'],
     'signatur': ['pads', 'pad', 'einwilligungen', 'drucken', 'ohne-akte'],
-    'sono': ['geraete', 'messwerte', 'bilder', 'pdf', 'tirads', 'akte', 'uebernahme', 'zustand'],
+    'sono': ['geraete', 'messwerte', 'bilder', 'pdf', 'tirads', 'recall', 'akte', 'uebernahme', 'zustand', 'aufbewahrung'],
     'telefon': [],   # Leiste vom Server, eigener Test (test_telefon_leiste)
     'tasks': ['aufgaben', 'zeitfenster', 'arbeitsplaetze', 'funktionen', 'wochenplan', 'benachrichtigung'],
 }
 # Überschriften der Module ohne Angabe: So müssen sie aus der Tabelle kommen.
 FAELLE = {
-    'Zahlung und Druck': 'karte', 'Rechnungsversand': 'senden', 'Unterschriftenpads': 'pad', 'Pad-Software von signotec': 'import',
-    'Gültigkeit von Einwilligungen': 'unterschrift', 'Drucken nach der Unterschrift': 'drucken', 'Ablage nach mehr als 4 Stunden': 'herz', 'Briefkasten': 'link',
-    'Tablets': 'pad', 'Schutz und Zeiten': 'schloss', 'Eintragstypen in T2med': 'herz', 'Versand und Einwilligung': 'unterschrift', 'Scores': 'statistik',
+    'Bezahlen': 'karte', 'Rechnungsversand': 'senden', 'Unterschriftenpads': 'pad', 'Pad-Software von signotec': 'import',
+    'Einwilligungen': 'unterschrift', 'Drucken': 'drucken', 'Ablage in T2med': 'herz', 'Briefkasten': 'link',
+    'Tablets': 'pad', 'Schutz und Gültigkeit': 'schloss', 'Kürzel in T2med': 'herz', 'Einwilligung': 'unterschrift', 'Scores': 'statistik',
     'Sonogeräte': 'geraet', 'Messwerte': 'tabelle', 'Bilder und Netzwerkordner': 'bild', 'Befund-PDF': 'pdf', 'Eintrag in T2med': 'herz',
-    'Bilder übernehmen': 'import', 'Zustand': 'verlauf',
+    'Bilder übernehmen': 'import', 'Kontrolle vormerken': 'glocke', 'Zustand': 'verlauf', 'Aufbewahrung': 'archiv', 'Vidieren und Dringendes': 'arzt', 'Eigene Rechnungen': 'beleg', 'Rechnungen aus T2med': 'rechnung',
 }
 
 
@@ -98,13 +99,13 @@ class EinstSymbole(unittest.TestCase):
         text = (WURZEL / 'modules/telefon/src/Ansicht.php').read_text(encoding='utf-8')
         block = text.split('public const BEREICHE = [', 1)[1].split('\n    ];', 1)[0]
         punkte = re.findall(r"\['([a-z]+)', '([^']+)', '([a-z-]+)', \[\[", block)
-        self.assertEqual(len(punkte), 12)
+        self.assertEqual(len(punkte), 8)
         symbole = [s for _, _, s in punkte]
         self.assertEqual(len(symbole), len(set(symbole)), 'Ein Symbol steht für zwei Bereiche')
         for kennung, titel, symbol in punkte:
             with self.subTest(bereich=kennung):
                 self.assertIn(symbol, self.bekannt)
-                if kennung in {'telefone', 'ki', 'fax'}:
+                if kennung in {'telefone', 'akte'}:
                     self.assertEqual(symbol, symbol_zu(titel, self.tabelle))
 
     def test_bekannt_und_ohne_widerspruch(self):

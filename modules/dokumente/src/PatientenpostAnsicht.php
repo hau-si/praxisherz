@@ -49,7 +49,7 @@ final class PatientenpostAnsicht {
         if (($w = Patientenpost::wartet($f)) !== null) $o .= '<p role="status"><strong>' . Ansicht::ico('uhr') . 'Wartet auf die Antwort des Patienten</strong> Stimmt der Patient zu, geht dieses Dokument von selbst per E-Mail hinaus, mit dem Passwortweg, den er wählt (veranlasst von '
             . dk_h($w['wer']) . ').</p><button class="button secondary" name="dann" value="nicht-von-selbst" formnovalidate>Nicht von selbst senden</button> ';
         if ($fb && (int)($z['anfrage'] ?? 0) === 0) {
-            $gruende = ['adresse' => 'keine E-Mail-Adresse und keine Handynummer', 'bogen' => 'kein Bogen zur Einwilligung eingestellt (Fragebogen → Einstellungen → Versand und Einwilligung)', 'versand' => 'Versand gescheitert', 'daten' => 'Name oder Geburtsdatum fehlt'];
+            $gruende = ['adresse' => 'keine E-Mail-Adresse und keine Handynummer', 'bogen' => 'kein Bogen zur Einwilligung eingestellt (Fragebogen → Einstellungen → Einwilligung)', 'versand' => 'Versand gescheitert', 'daten' => 'Name oder Geburtsdatum fehlt'];
             if ((string)($z['anfrage_stand'] ?? '') !== '') $o .= '<p class="dk-klein">Letzter Versuch ging nicht: ' . dk_h($gruende[(string)$z['anfrage_stand']] ?? 'unbekannter Grund') . '.</p>';
             $o .= '<button class="button secondary mit-icon" name="dann" value="einwilligung" formnovalidate title="Der Patient bekommt den Fragebogen „Versand und Einwilligung“ per E-Mail, ohne E-Mail-Adresse per SMS, und unterschreibt dort.">'
                 . Ansicht::ico('mail') . (($z['einw'] ?? '') === 'geschickt' ? 'Fragebogen erneut schicken' : 'Fragebogen zur Einwilligung schicken') . '</button>'

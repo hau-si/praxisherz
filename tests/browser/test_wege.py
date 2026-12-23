@@ -21,6 +21,12 @@ class WegeZuEinstellungen(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn('in Ordnung', r.stdout)
 
+    def test_direkte_wege(self):
+        # Was fehlt, führt direkt dorthin: Patientenkarte ohne Nummer, PC nicht erkannt, Handynummer für SMS, Suche mit Filter
+        r = subprocess.run(['node', str(HIER / 'direkte-wege.test.js')], capture_output=True, text=True, timeout=180, cwd=HIER)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('in Ordnung', r.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()

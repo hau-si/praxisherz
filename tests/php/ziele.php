@@ -36,13 +36,19 @@ function ziel_browser(Env $env): Browser {
 function test_jedes_ziel_gibt_es(): void {
     $env = new Env();
     $b = ziel_browser($env);
-    // Nur unter Bedingungen auf der Seite: Zuordnung erst mit Bereichen oder Telefonen, T2med-Anmeldung erst nach dem Einschalten, Dienste erst mit SSO, Ordner zum Ablegen erst mit einem Modul, das einen anbietet, Paket erst mit einem Modul mit Starter; Bogen zur Einwilligung steht im Modul Fragebogen.
-    $bedingt = ['drucker-ordner', 'pc-telefon', 'konto-t2med', 'dienste', 'paket', 'einw-bogen'];
+    // Nur unter Bedingungen auf der Seite: Zuordnung erst mit Bereichen oder Telefonen, T2med-Anmeldung erst nach dem Einschalten, Dienste erst mit SSO, Ordner zum Ablegen erst mit einem Modul, das einen anbietet, Paket erst mit einem Modul mit Starter; Ziele in Modulen prüft der zweite Durchgang.
+    $bedingt = ['drucker-ordner', 'pc-telefon', 'konto-t2med', 'dienste', 'paket'];
     $seiten = $fehlt = [];
     foreach (Ziele::ALLE as $k => $_) {
         if (in_array($k, $bedingt, true)) continue;
         $adresse = Ziele::adresse($k, $k === 'modul' ? 'telefon' : 'kasse');
         [$seite, $anker] = array_pad(explode('#', $adresse, 2), 2, '');
+        if (preg_match('#^/(fragebogen|signatur|personal)/#', $seite, $m)) {
+            $quelle = implode('', array_map('file_get_contents', glob(dirname(__DIR__, 2) . '/modules/' . $m[1] . '/src/*.php') ?: []));
+            $name = $anker !== '' ? ' id="' . $anker . '"' : substr((string)strrchr($seite, '='), 1);
+            if (!str_contains($quelle, $name)) $fehlt[] = "$k: im Modul {$m[1]} fehlt $name";
+            continue;
+        }
         $r = $seiten[$seite] ??= $b->get($seite);
         if ($r->status !== 200) { $fehlt[] = "$k: $seite antwortet mit {$r->status}"; continue; }
         if ($anker !== '' && !str_contains($r->body, ' id="' . $anker . '"')) $fehlt[] = "$k: auf $seite fehlt #$anker";
