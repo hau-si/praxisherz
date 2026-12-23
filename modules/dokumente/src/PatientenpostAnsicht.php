@@ -123,7 +123,7 @@ final class PatientenpostAnsicht {
         $bereit = $k->nachrichtenBereit();
         $stand = static fn(string $was, bool $da, string $ziel): string => '<li>' . $was . ': ' . ($da ? '<span class="tag ok">eingerichtet</span>' : '<span class="tag warn">fehlt</span> ' . $k->ziel($ziel)) . '</li>';
         return '<details class="fold" id="patientenpost" data-symbol="mail"><summary><h2>E-Mail an Patienten</h2></summary><div class="fold-body">'
-            . '<p>Was am PC auf den Drucker <strong>„' . Patientenpost::DRUCKER . '“</strong> gedruckt oder in den Netzwerkordner <strong>„Patienten-Ausgang“</strong> gelegt wird (einschalten: <a href="/verwaltung/drucker#ablage">Praxis → Drucker → Ordner zum Ablegen</a>), erscheint im Ausgang mit dem Weg „E-Mail an Patienten“. '
+            . '<p>Was am PC auf den Drucker <strong>„' . Patientenpost::DRUCKER . '“</strong> gedruckt oder in den Netzwerkordner <strong>„Patienten-Ausgang“</strong> gelegt wird (einschalten: <a href="/verwaltung/drucker#ablage">Einrichtung → Drucker → Ordner zum Ablegen</a>), erscheint im Ausgang mit dem Weg „E-Mail an Patienten“. '
             . 'Verschickt wird verschlüsselt (ZIP oder PDF mit Passwort), das Passwort kommt per SMS oder ist das Geburtsdatum.</p>'
             . '<ul class="dk-platz">' . $stand('E-Mail zum Versenden', $bereit['mail'], 'mail') . $stand('SMS für das Passwort', $bereit['sms'], 'sms') . '</ul></div></details>';
     }

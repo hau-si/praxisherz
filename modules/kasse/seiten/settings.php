@@ -5,7 +5,7 @@ use PraxisherzKasse\Suite;
 if (!Suite::settingsRights()) {
     http_response_code(403);
     header('Content-Type: text/plain; charset=utf-8');
-    exit("Für die Einstellungen der Kasse fehlt das Recht. Bitte den Admin fragen (Praxis → Benutzer und Gruppen).\n");
+    exit("Für die Einstellungen der Kasse fehlt das Recht. Bitte den Admin fragen (Einrichtung → Benutzer und Gruppen).\n");
 }
 header('Cache-Control: no-store');
 header('Referrer-Policy: no-referrer');

@@ -38,9 +38,17 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.472 (Agent 2.27.0), Dokumente (`dokumente`) 0.1.0-beta.75, Sono (`sono`) 0.1.0-beta.55, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.99, Briefkasten 0.1.0-beta.23, Lizenzserver 0.1.0-beta.22, Kasse (`kasse`) 2.3.4-beta.157, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.110, Telefon 0.1.0-beta.203, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.50, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.475 (Agent 2.27.0), Dokumente (`dokumente`) 0.1.0-beta.76, Sono (`sono`) 0.1.0-beta.56, Personal (`personal`) 0.1.0-beta.70, Fragebogen (`fragebogen`) 0.1.0-beta.102, Briefkasten 0.1.0-beta.24, Lizenzserver 0.1.0-beta.22, Kasse (`kasse`) 2.3.4-beta.158, Terminzettel 1.3.0-beta.53, Signatur 0.1.0-beta.111, Telefon 0.1.0-beta.204, QM (`qm`) 0.1.0-beta.31, Aufgaben (`tasks`) 0.1.0-beta.51, Homepage (`homepage`) 0.1.0-beta.53, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Seitenleiste mit zwei Ansichten, schmal klappbar (Basis beta.475, alle Module nur Texte; Wahl des Nutzers 23.12.2026: Entwurf A, dazu „umklappen auf schmal mit Klick auf Pfeil nach links“)
+
+- `View::page`: `div.menu-ansicht[data-menu-ansicht=alltag|einrichtung]`, **beide immer im HTML** (Zähler, Ton, Handy-Leiste und `Praxisherz.*` lesen die Anwendungen aus `[data-menu=anwendungen]`), eine davon `hidden`;
+  welche beim Laden gilt, entscheidet der Pfad (`/verwaltung/…` außer `View::MENU['Praxis']`, dazu `/hilfe/arbeitsplatz`). Umschalten über `a[data-menu-zeigen]` in `core.js` ohne Neuladen. „Anwendungen“ hat keine Überschrift und klappt nicht mehr
+  (`div`, kein `details`), „Praxis“ schon. „Benutzer und Gruppen“, „Drucker“, „Neu starten“ und „Offene Punkte“ gehören zur Einrichtung – **Menüwege: „Einrichtung → Drucker“, „Einrichtung → Benutzer und Gruppen“**; ältere Angaben in dieser Datei sind überholt.
+- **Schmal:** Klasse `schmal` an `aside.side` aus dem Cookie `ph_leiste` (Server liest es in `View::page`, damit nichts springt; `core.js` setzt es und die Namen als `title`). Regeln nur ab 761 px. Neue Teile der Leiste in beiden Breiten prüfen.
+- Alles soll bei 940 px Höhe ohne Rollen passen: Test `tests/browser/test_leiste.py` (Bilder mit `PH_BILD`). Neue Seite der Einrichtung ⇒ dort prüfen. Nur Tests und Chromium, nicht auf der VM.
 
 ### Abläufe „bei Bedarf“ und EU-Abkommen (Aufgaben beta.50, Basis beta.472; Auftrag des Nutzers 23.12.2026, Texte und Patientennummer von ihm festgelegt)
 
@@ -54,6 +62,11 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 - `provisionierung` in `anlage.json`: `thema` Dark|Light, `telefonbuch` aus|fest|patienten (Vorgabe fest), `privat` aus|name|bild (Vorgabe aus); Listen `THEMEN|TELEFONBUCH|PRIVAT` in `lib/anlage.py` und `Anlage.php` gleich halten.
 - **Telefonbuch liegt nie auf dem Gerät** (Wunsch des Nutzers): `dkey_directory` = `url …/<Schlüssel>/telefonbuch.xml`, `prov-dienst` (`buch_xml|buch_treffer`) liefert Suchmaske und Treffer, Patienten erst ab `PATIENT_MIN` 3 Zeichen; Suchwörter nie protokollieren.
 - Privat: `anlage` schreibt `<daten>/privat-anzeige.json`, die AGI setzt „Privat:“ vor den Namen und `__PH_BILD` (Adresse aus `prov-stand/*.json` Feld `server`), `ph-klingelton` macht daraus `Call-Info … purpose=icon`; Bild `medien/privat.jpg` ohne Schlüssel. **Am Snom ungeprüft:** Bild, Taste „Verzeichnis“, helles Schema.
+
+### Gliederung der mitgelieferten Bögen (Fragebogen beta.100, Basis beta.473; Wunsch des Nutzers 23.12.2026, keine Entwürfe gezeigt)
+
+- `src/Gliederung.php` `plaene()` = Abschnitte und Reihenfolge je Muster (Anlass → Gesundheit → Lebensstil → Beruf/Notfall → Versicherung → Kontakt und Einwilligungen → Abschluss). `Muster::alle|dateien` liefern gegliedert, **die Dateien in `muster/` behalten die frühere Reihenfolge** (`Muster::roh`, daran erkennt `nachtragen`, ob die Praxis umsortiert hat). **Neue Frage in einem Muster ⇒ auch in `plaene()` eintragen** (Test).
+- `nachtragen` (Haken update, einmal): nur Bögen ohne Abschnitte und mit unveränderter Reihenfolge; Editor-Knopf „In Abschnitte gliedern“ nutzt `vorschlag`. **Seit Fragebogen beta.101/Briefkasten beta.24 sieht der Patient die Abschnittsnamen** (Wunsch des Nutzers) über jeder Frage und in der Übersicht: `Gliederung::fuerPatient` schreibt den Namen als `ab` an jede Frage, bevor Fragen wegfallen; Übersetzung = Feld `abschnitt` der Sprachfassung, sonst `Gliederung::SPRACHEN` (en, uk), sonst kein Name.
 
 ### Aufnahmebogen = „Daten geprüft“ (Fragebogen beta.99; Wunsch des Nutzers 23.12.2026)
 

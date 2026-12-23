@@ -5,7 +5,7 @@ namespace PraxisherzTerminzettel;
 /**
  * Einstellungsseite des Moduls terminzettel: Layout des Bons mit Vorschau. Anmeldung, Rolle und Rechte kommen von der
  * Basis (PraxisherzModul). Gespeichert werden die Formularwerte (werte.json) und das daraus gebildete Layout für den
- * Druckdienst (layout.json); der Bondrucker kommt aus Praxis → Drucker und wird als basis.json abgelegt.
+ * Druckdienst (layout.json); der Bondrucker kommt aus Einrichtung → Drucker und wird als basis.json abgelegt.
  */
 final class Seite {
     public static string $data = '/var/lib/praxisherz/terminzettel';
@@ -216,7 +216,7 @@ final class Seite {
             ['title' => 'Benötigte Hardware: Bondrucker', 'optional' => true, 'state' => 'open',
                 'hint' => 'Empfohlen: Epson TM-m30III (Bondrucker für Terminliste und Kasse).', 'link' => ''],
             ['title' => 'Bondrucker für den Terminzettel zugeordnet', 'optional' => true, 'state' => $bon !== '' ? 'done' : 'open',
-                'hint' => 'Praxis → Drucker → „Wofür welcher Drucker?“ (Bondrucker wählen)', 'link' => '/terminzettel/#einrichtung'],
+                'hint' => 'Einrichtung → Drucker → „Wofür welcher Drucker?“ (Bondrucker wählen)', 'link' => '/terminzettel/#einrichtung'],
             ['title' => 'Terminzettel: Praxisname im Kopf', 'state' => $name ? 'done' : 'open', 'optional' => true,
                 'hint' => 'Praxisname, Adresse und Logo für den Bon unter „Kopf“ eintragen', 'link' => '/terminzettel/#kopf'],
             ['title' => 'Terminzettel aus T2med am Bondrucker angekommen', 'optional' => true, 'state' => $angekommen ? 'done' : 'open',
@@ -225,7 +225,7 @@ final class Seite {
         ];
     }
 
-    /** Papierbreite des Bondruckers in mm (58 oder 80) laut Basis (Praxis → Drucker), aus basis.json. */
+    /** Papierbreite des Bondruckers in mm (58 oder 80) laut Basis (Einrichtung → Drucker), aus basis.json. */
     public static function bonBreite(): int {
         $d = json_decode((string)@file_get_contents(self::$data . '/basis.json'), true);
         return is_array($d) && ($d['bonbreite'] ?? null) === 80 ? 80 : 58;
@@ -376,7 +376,7 @@ final class Seite {
     /** Testdruck mit Beispieldaten auf den zugeordneten Bondrucker. */
     public static function testdruck(\PraxisherzModul $k, array $values): string {
         $queue = $k->druckerRollen()['bon'];
-        if ($queue === '') throw new \InvalidArgumentException('Kein Bondrucker zugeordnet: Praxis → Drucker → „Wofür welcher Drucker?“.');
+        if ($queue === '') throw new \InvalidArgumentException('Kein Bondrucker zugeordnet: Einrichtung → Drucker → „Wofür welcher Drucker?“.');
         $bytes = self::beispiel(self::overlay($values), 'escpos')['data'];
         return $k->drucken($queue, $bytes, 'Terminzettel Test', ['raw']);
     }

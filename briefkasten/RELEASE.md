@@ -1,5 +1,10 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.24
+
+- Über jeder Frage steht der Name des Abschnitts (z. B. „Medikamente und Allergien“), ebenso in der Übersicht vor dem Absenden. In anderen Sprachen nur,
+  wenn er übersetzt ist. Braucht Fragebogen 0.1.0-beta.101. **Muss auf dem Webspace aktualisiert werden**, sonst fehlen nur diese Namen.
+
 ## 0.1.0-beta.23
 
 - Neue Seite „Kontakt und Einwilligungen“ in Fragebögen (elf Sprachen) mit „Ja, mit allem einverstanden“; bei festen Links wird eine schon angegebene

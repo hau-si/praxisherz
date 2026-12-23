@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace PraxisherzFragebogen;
 
 /**
- * QR-Bon für den Bondrucker der Praxis (Praxis → Drucker → Bondrucker), direkt als ESC/POS ohne Druckdialog.
+ * QR-Bon für den Bondrucker der Praxis (Einrichtung → Drucker → Bondrucker), direkt als ESC/POS ohne Druckdialog.
  * Text in Codepage 858 (Umlaute, €), der QR-Code als Rasterbild (GS v 0) aus dem eigenen QR-Erzeuger – damit hängt der
  * Druck nicht davon ab, ob der Drucker selbst QR-Codes kann. Keine Patientendaten auf dem Bon, nur Praxis, Titel und Link.
  */

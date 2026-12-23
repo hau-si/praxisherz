@@ -397,18 +397,18 @@ document.addEventListener('change', function (e) {
   window.addEventListener('resize', legen);
 })();
 
-// Seitenleiste: Gruppen (Anwendungen, Praxis, Betrieb) einklappen und die Einträge jeder Gruppe per Ziehen sortieren (oder Alt + Pfeil nach oben/unten).
+// Seitenleiste: „Praxis“ einklappen und die Einträge jeder Gruppe per Ziehen sortieren (oder Alt + Pfeil nach oben/unten).
 // Beides wird im Browser gemerkt (localStorage, je Browser); die Gruppe mit der aktuellen Seite bleibt offen.
 (function () {
   'use strict';
   var ZU = 'praxisherz.menu.zu';
   function lies(k) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
   function merke(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* Speicher gesperrt: Einstellung gilt nur für diese Seite */ } }
-  var gruppen = [].slice.call(document.querySelectorAll('nav.menu details[data-menu]'));
+  var gruppen = [].slice.call(document.querySelectorAll('nav.menu [data-menu]'));
   var schmal = window.matchMedia && window.matchMedia('(max-width: 760px)').matches;   // dort sind die Überschriften ausgeblendet: nichts einklappen
   var bereit = false;
 
-  // Jede Gruppe (Anwendungen, Praxis, Betrieb) ist für sich sortierbar; die Reihenfolge wird je Gruppe gemerkt.
+  // Jede Gruppe (Anwendungen, Praxis, Abschnitte der Einrichtung) ist für sich sortierbar; die Reihenfolge wird je Gruppe gemerkt.
   function sortierbar(gruppe) {
     var name = gruppe.getAttribute('data-menu') || ('teil.' + gruppe.getAttribute('data-menu-teil'));
     var REIHE = name === 'anwendungen' ? 'praxisherz.menu.apps' : 'praxisherz.menu.reihe.' + name;
@@ -438,7 +438,7 @@ document.addEventListener('change', function (e) {
   if (!schmal) {
     var zu = lies(ZU);
     gruppen.forEach(function (g) {
-      if (zu.indexOf(g.getAttribute('data-menu')) >= 0 && !g.querySelector('a.current')) g.open = false;
+      if (g.tagName === 'DETAILS' && zu.indexOf(g.getAttribute('data-menu')) >= 0 && !g.querySelector('a.current')) g.open = false;
     });
     gruppen.forEach(function (g) {
       g.addEventListener('toggle', function () {
@@ -450,6 +450,40 @@ document.addEventListener('change', function (e) {
     });
   }
   setTimeout(function () { bereit = true; }, 0);
+
+  // Schmale Leiste: nur Symbole, der Name steht als Hinweis am Eintrag. Gemerkt im Cookie, damit der Server die nächste Seite gleich so aufbaut.
+  var leiste = document.querySelector('aside.side'), klappen = leiste && leiste.querySelector('[data-leiste-klappen]');
+  function namen(schmal) {
+    leiste.querySelectorAll('.menu-ansicht a, a.side-person, a.wechsel').forEach(function (a) {
+      if (!a.hasAttribute('data-titel')) a.setAttribute('data-titel', a.getAttribute('title') || '');
+      var wort = a.querySelector('strong') || a.querySelector(':scope > span') || a;
+      var t = schmal ? wort.textContent.replace(/[←›]/g, '').trim() : a.getAttribute('data-titel');
+      if (t) a.setAttribute('title', t); else a.removeAttribute('title');
+    });
+  }
+  if (klappen) {
+    if (leiste.classList.contains('schmal') && !schmal) namen(true);
+    klappen.addEventListener('click', function () {
+      var s = leiste.classList.toggle('schmal');
+      document.cookie = 'ph_leiste=' + (s ? 'schmal' : 'breit') + '; path=/; max-age=31536000; samesite=strict; secure';
+      klappen.setAttribute('aria-expanded', s ? 'false' : 'true');
+      klappen.title = s ? 'Leiste breit machen' : 'Leiste schmal machen, nur Symbole';
+      namen(s);
+    });
+  }
+
+  // Zwei Ansichten der Leiste: Alltag und Einrichtung. Umschalten ohne Neuladen – die Seite rechts und Eingetipptes bleiben, bis jemand einen Eintrag wählt.
+  document.querySelectorAll('nav.menu a[data-menu-zeigen]').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;   // neuer Tab: die Seite selbst
+      var ziel = document.querySelector('nav.menu [data-menu-ansicht="' + a.getAttribute('data-menu-zeigen') + '"]');
+      if (!ziel) return;
+      e.preventDefault();
+      document.querySelectorAll('nav.menu [data-menu-ansicht]').forEach(function (x) { x.hidden = x !== ziel; });
+      var leiste = document.querySelector('aside.side'); if (leiste) leiste.scrollTop = 0;
+      var erster = ziel.querySelector('a[data-menu-zeigen]'); if (erster) erster.focus({preventScroll: true});
+    });
+  });
 })();
 
 /* Balkenbreiten: Die Sicherheitsrichtlinie erlaubt keine style-Attribute im HTML, daher setzt das Skript sie. */
@@ -1357,7 +1391,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   // Reihenfolge und Zähler aus der Seitenleiste übernehmen (dort sortiert jede Person selbst; Zähler setzt die Hinweis-Abfrage).
   var plaetze = [].slice.call(leiste.querySelectorAll('a[data-mnav-app]'));
   function abgleichen() {
-    var alle = [].slice.call(seite.querySelectorAll('details[data-menu="anwendungen"] .menu-app > a'));
+    var alle = [].slice.call(seite.querySelectorAll('[data-menu="anwendungen"] .menu-app > a'));
     var apps = alle.slice(0, plaetze.length);
     var hier = location.pathname;
     // Ist die gerade geöffnete Anwendung nicht unter den ersten, nimmt sie den letzten Platz ein (man sieht, wo man ist).

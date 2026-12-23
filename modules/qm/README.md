@@ -34,12 +34,12 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 ## Einrichten
 
 1. Unter Einrichtung → Module das Qualitätsmanagement installieren.
-2. Rechte unter Praxis → Benutzer und Gruppen vergeben (lesen, schreiben, vidieren, vorlegen, Patientenbefragung).
+2. Rechte unter Einrichtung → Benutzer und Gruppen vergeben (lesen, schreiben, vidieren, vorlegen, Patientenbefragung).
 3. Dokumente anlegen oder unter „Import“ übernehmen, vidieren und vorlegen.
 
 ## Rechte
 
-Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
+Vergeben unter Einrichtung → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
 
 - **Handbuch lesen und Lesebestätigungen abgeben** (`lesen`)
 - **Dokumente anlegen und bearbeiten, Ordner, Import** (`schreiben`)

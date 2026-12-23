@@ -237,7 +237,7 @@ function renderPrinterHelp(cfg, info) {
   const box = $(cfg.box + '-status'); box.replaceChildren();
   if (!info.enabled) return;
   if (!info.queue) {
-    box.append(el('p', 'Der Drucker „' + cfg.queue + '“ fehlt in Praxisherz. Unter Praxis → Drucker → Virtuelle Drucker auf „Virtuelle Drucker der Module abgleichen“ klicken; legt Praxisherz ihn dann nicht an, das Modul unter Einrichtung → Module neu installieren.', 'inline-error'));
+    box.append(el('p', 'Der Drucker „' + cfg.queue + '“ fehlt in Praxisherz. Unter Einrichtung → Drucker → Virtuelle Drucker auf „Virtuelle Drucker der Module abgleichen“ klicken; legt Praxisherz ihn dann nicht an, das Modul unter Einrichtung → Module neu installieren.', 'inline-error'));
     return;
   }
   if (!info.queue.ours) { box.append(el('p', 'Ein anderer Drucker heißt bereits „' + cfg.queue + '“. Bitte diesen umbenennen oder entfernen.', 'inline-error')); return; }
@@ -270,7 +270,7 @@ function handweg() {
 const GROUPS = [
   {id: 'ueberblick', label: 'Überblick', symbol: 'checkliste', satz: '', cards: ['s-checklist', 's-clients', 's-audit']},
   {id: 'bezahlen', label: 'Bezahlen', symbol: 'karte', satz: 'Was an der Kasse vorgewählt ist und wie Karte und Überweisung gehen.', cards: ['s-ablauf', 's-sumup', 's-app', 's-bank']},
-  {id: 'drucken', label: 'Drucken', symbol: 'drucken', satz: 'Welcher Drucker welche Aufgabe hat, steht unter Praxis → Drucker → „Wofür welcher Drucker?“.', cards: ['s-drucken', 's-office_printing', 's-printing']},
+  {id: 'drucken', label: 'Drucken', symbol: 'drucken', satz: 'Welcher Drucker welche Aufgabe hat, steht unter Einrichtung → Drucker → „Wofür welcher Drucker?“.', cards: ['s-drucken', 's-office_printing', 's-printing']},
   {id: 'rechnungen', label: 'Rechnungen aus T2med', symbol: 'rechnung', satz: 'Welche gedruckten Rechnungen die Kasse annimmt und woran sie die Angaben erkennt.', cards: ['s-invoice_inbox', 'invoice-printer-help', 's-inbox-list', 's-vorlagen']},
   {id: 'akte', label: 'In die Akte', symbol: 'herz', satz: '', cards: ['s-fhir']},
   {id: 'eigene', label: 'Eigene Rechnungen', symbol: 'beleg', satz: 'Rechnungen, die die Kasse selbst erstellt (IGeL, freie Eingabe), und die Ablage aller Rechnungen.', cards: ['s-tax', 's-numbers', 's-practice', 's-invoice_export']},

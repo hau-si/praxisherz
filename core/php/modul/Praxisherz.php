@@ -237,7 +237,7 @@ final class PraxisherzModul {
         return $out;
     }
 
-    /** Zuordnung der Drucker (Praxis → Drucker): buero = Praxisdrucker (A4), bon = Bondrucker; leer = nicht zugeordnet. */
+    /** Zuordnung der Drucker (Einrichtung → Drucker): buero = Praxisdrucker (A4), bon = Bondrucker; leer = nicht zugeordnet. */
     public function druckerRollen(): array {
         $d = json_decode(rawurldecode((string)($this->server['PRAXISHERZ_DRUCKER'] ?? '')), true);
         $out = [];
@@ -245,13 +245,13 @@ final class PraxisherzModul {
         return $out;
     }
 
-    /** Papierbreite des Bondruckers in Millimetern (58 oder 80), zentral unter Praxis → Drucker eingestellt. */
+    /** Papierbreite des Bondruckers in Millimetern (58 oder 80), zentral unter Einrichtung → Drucker eingestellt. */
     public function bonBreite(): int {
         $d = json_decode(rawurldecode((string)($this->server['PRAXISHERZ_DRUCKER'] ?? '')), true);
         return is_array($d) && ($d['bonbreite'] ?? null) === 80 ? 80 : 58;
     }
 
-    /** Etikettengrößen, die die Basis kennt (Praxis → Drucker → „Wofür welcher Drucker?“), Breite × Höhe in mm. */
+    /** Etikettengrößen, die die Basis kennt (Einrichtung → Drucker → „Wofür welcher Drucker?“), Breite × Höhe in mm. */
     public const ETIKETTEN = ['50x25' => [50, 25], '38x25' => [38, 25], '57x32' => [57, 32], '62x29' => [62, 29], '76x51' => [76, 51], '100x50' => [100, 50], '102x76' => [102, 76], '102x152' => [102, 152]];
 
     /** Eingestellte Etikettengröße und Auflösung des Etikettendruckers: ['breite' => mm, 'hoehe' => mm, 'dpi' => 203|300, 'name' => '50x25']. */
@@ -268,7 +268,7 @@ final class PraxisherzModul {
      */
     public function etikettenDrucken(array $etiketten, string $auftrag = 'Etiketten'): string {
         $queue = $this->druckerRollen()['etikett'];
-        if ($queue === '') throw new RuntimeException('Kein Etikettendrucker zugeordnet (Praxis → Drucker → Etikettendrucker).');
+        if ($queue === '') throw new RuntimeException('Kein Etikettendrucker zugeordnet (Einrichtung → Drucker → Etikettendrucker).');
         if (!$etiketten) throw new InvalidArgumentException('Keine Etiketten ausgewählt.');
         if (count($etiketten) > 500) throw new InvalidArgumentException('Höchstens 500 Etiketten auf einmal.');
         return $this->drucken($queue, PraxisherzEtikett::zpl($etiketten, $this->etikett()), $auftrag, ['raw']);
@@ -286,7 +286,7 @@ final class PraxisherzModul {
     public function verweigern(): never {
         http_response_code(403);
         header('Content-Type: text/plain; charset=utf-8');
-        exit("Dafür fehlt das Recht. Der Admin vergibt es unter Praxis → Benutzer und Gruppen.\n");
+        exit("Dafür fehlt das Recht. Der Admin vergibt es unter Einrichtung → Benutzer und Gruppen.\n");
     }
 
     /** Zentrale Verbindungen, die das Modul in [[connections]] angemeldet hat (t2med, mail, ablage), sonst null. */
@@ -1138,7 +1138,7 @@ final class PraxisherzModul {
         return sodium_crypto_generichash('modul:' . $this->id . ':' . $zweck, sodium_hex2bin($hex), SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
     }
 
-    // ---- Drucken (Druckerverwaltung der Basis, Praxis → Drucker) ------------------------------------------------
+    // ---- Drucken (Druckerverwaltung der Basis, Einrichtung → Drucker) ------------------------------------------------
 
     /** Warteschlangen von Praxisherz zur Auswahl im Modul: Liste aus name, description, state. */
     public function drucker(): array {
@@ -1156,7 +1156,7 @@ final class PraxisherzModul {
      * $optionen: CUPS-Optionen „name=wert“ (z. B. media=A4, sides=two-sided-long-edge, raw).
      */
     public function drucken(string $drucker, string $daten, string $titel, array $optionen = []): string {
-        if (!in_array($drucker, array_column($this->drucker(), 'name'), true)) throw new RuntimeException('Drucker „' . $drucker . '“ ist in Praxisherz nicht eingerichtet. Bitte einen anderen wählen (Praxis → Drucker → „Wofür welcher Drucker?“) oder ihn neu eintragen (Praxis → Drucker → Drucker hinzufügen).');
+        if (!in_array($drucker, array_column($this->drucker(), 'name'), true)) throw new RuntimeException('Drucker „' . $drucker . '“ ist in Praxisherz nicht eingerichtet. Bitte einen anderen wählen (Einrichtung → Drucker → „Wofür welcher Drucker?“) oder ihn neu eintragen (Einrichtung → Drucker → Drucker hinzufügen).');
         $args = ['/usr/bin/lp', '-d', $drucker, '-t', mb_substr((string)preg_replace('/[^A-Za-z0-9 ._\/-]/', '', $titel), 0, 60) ?: 'Praxisherz'];
         foreach ($optionen as $o) {
             if (!is_string($o) || !preg_match('/^[a-z][a-z0-9-]{0,40}(=[A-Za-z0-9_.,-]{1,60})?$/D', $o)) throw new RuntimeException('Druckoption ungültig.');

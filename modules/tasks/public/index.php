@@ -104,7 +104,7 @@ try {
     };
     if ($rel === '/geraete/hochladen') {
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
-        if (!$r['geraete']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).'], 403);
+        if (!$r['geraete']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Einrichtung → Benutzer und Gruppen).'], 403);
         if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > Geraete::DOK_MAX) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB).'], 413);
         $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, Geraete::DOK_MAX + 1);
@@ -152,7 +152,7 @@ try {
             if (($in['ja'] ?? false) === true) $json(Bestellung::nachbestellen((int)($in['artikel'] ?? 0), $wer));
             $code = is_string($in['code'] ?? null) ? $in['code'] : '';
             if (($in['merken'] ?? false) === true) {   // unbekannter Strichcode: beim gewählten Artikel hinterlegen, danach melden wie jeder Scan
-                if (!$r['bestellen']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).'], 403);
+                if (!$r['bestellen']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Einrichtung → Benutzer und Gruppen).'], 403);
                 // Derselbe Code zweimal gescannt und beim ersten schon gemerkt: nichts mehr zu merken, nur melden.
                 if (Bestellung::unbekannterCode($code) !== '') try {
                     Bestellung::codeMerken((int)($in['artikel'] ?? 0), $code);
@@ -172,7 +172,7 @@ try {
     if ($rel === '/raster/speichern') {
         // Wochenraster (tasks.js): nach jedem Ziehen das ganze Raster eines Arbeitsplatzes. Körper JSON {platz, zeilen: [[Aufgabe, Wochentag, Zeitfenster], …]}.
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
-        if (!$r['listen']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).'], 403);
+        if (!$r['listen']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Einrichtung → Benutzer und Gruppen).'], 403);
         if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $in = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 200000), true);
         if (!is_array($in) || !is_array($in['zeilen'] ?? null) || count($in['zeilen']) > 3500) $json(['error' => 'Ungültige Anfrage.'], 400);
@@ -188,7 +188,7 @@ try {
         // „Packung scannen“ im Formular „Artikel hinzufügen“ (tasks.js): liest den Code und liefert Ablaufdatum und Charge zum Eintragen.
         // Körper JSON {code, artikel}; schreibt nichts.
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
-        if (!$r['vorrat']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).'], 403);
+        if (!$r['vorrat']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Einrichtung → Benutzer und Gruppen).'], 403);
         if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $in = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 4096), true);
         if (!is_array($in)) $json(['error' => 'Ungültige Anfrage.'], 400);
@@ -196,7 +196,7 @@ try {
     }
 
     if ($rel === '/etikett.css') {
-        // Seitengröße für den Browserdruck auf Etiketten: die unter Praxis → Drucker eingestellte Größe.
+        // Seitengröße für den Browserdruck auf Etiketten: die unter Einrichtung → Drucker eingestellte Größe.
         header('Content-Type: text/css; charset=utf-8');
         header('Cache-Control: no-store');
         echo Ansicht::etikettCss(Ansicht::$etikett);
@@ -253,7 +253,7 @@ try {
         $seite = $base . $rel;   // aktuelle Seite ohne Parameter
         $logins = array_column($personen, 'login');
         try {
-            $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).');
+            $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht (Einrichtung → Benutzer und Gruppen).');
             // Abläufe: abarbeiten dürfen die Zuständigen (Arbeitsplatz heute oder Funktion), pflegen nur mit Recht „listen“.
             $ablauf = static function () use ($wer, $gruppen, $r): array {
                 $a = Ablaeufe::ablauf((int)($_POST['ablauf'] ?? $_POST['id'] ?? 0)) ?? throw new InvalidArgumentException('Diesen Ablauf gibt es nicht mehr.');
@@ -582,7 +582,7 @@ try {
                     Geraete::wartung($id, (string)($_POST['datum'] ?? ''), (string)($_POST['notiz'] ?? ''), $wer);
                     tk_weiter($base . '/geraete?geraet=' . $id . '&reiter=wartungen', 'wartung');
                 case 'etiketten-drucken':
-                    // QR-Etiketten der Bestellung direkt auf den Etikettendrucker der Praxis (Größe aus Praxis → Drucker).
+                    // QR-Etiketten der Bestellung direkt auf den Etikettendrucker der Praxis (Größe aus Einrichtung → Drucker).
                     $darf($r['bestellen']);
                     $nur = (int)($_POST['artikel'] ?? 0);
                     $liste = array_values(array_filter(Bestellung::artikel((int)($_POST['lieferant'] ?? 0)), fn($a) => $nur === 0 || (int)$a['id'] === $nur));

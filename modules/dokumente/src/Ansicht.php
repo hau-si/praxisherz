@@ -1007,7 +1007,7 @@ class Ansicht {
     /** Einstellungen → Eingänge: Scanner und woher Faxe kommen. */
     private static function einstEingang(\PraxisherzModul $k): string {
         return '<details class="fold" id="eingaenge" data-symbol="eingang" open><summary><h2>Scaneingang</h2></summary><div class="fold-body"><p>Stellen Sie am Scanner oder Multifunktionsgerät als Ziel den Netzwerkordner <strong>„Scaneingang“</strong> dieses Servers ein '
-            . '(einschalten, Benutzer, Kennwort und der Pfad mit der IP-Adresse des Servers zum Kopieren: <a href="/verwaltung/drucker#ablage">Praxis → Drucker → Ordner zum Ablegen</a>). '
+            . '(einschalten, Benutzer, Kennwort und der Pfad mit der IP-Adresse des Servers zum Kopieren: <a href="/verwaltung/drucker#ablage">Einrichtung → Drucker → Ordner zum Ablegen</a>). '
             . 'Am Scanner als Server die <strong>IP-Adresse</strong> eintragen, nicht den Servernamen, und als Anmeldung NTLMv2 wählen. Jede PDF-, PNG- oder JPEG-Datei darin wird übernommen und danach aus dem Ordner entfernt.</p>'
             . '<h3>Faxe</h3><p>' . (Faxen::bereit() ? 'Empfangene Faxe kommen von der Telefonanlage (Modul Telefon) direkt in den Posteingang. Alles Weitere: <a href="#fax">Fax</a>.' : 'Zum Empfangen von Faxen fehlt das Modul Telefon. ' . $k->ziel('modul', 'telefon', 'Telefon installieren')) . '</p></div></details>';
     }

@@ -7,7 +7,7 @@ namespace PraxisherzTasks;
  * Start = „Meine Aufgaben“ (Entwurf A), Team = Tafel je Arbeitsplatz (aus Entwurf B), Gerätebuch, Verlauf, Listen (Pflege).
  */
 final class Ansicht {
-    /** Etikettendrucker zugeordnet (Praxis → Drucker) und dessen Etikettengröße. */
+    /** Etikettendrucker zugeordnet (Einrichtung → Drucker) und dessen Etikettengröße. */
     public static bool $etikettDrucker = false;
     /** Die Basis führt die Bereiche (Einrichtung → Arbeitsplätze); dann gibt es hier keine eigene Liste mehr. */
     public static bool $bereicheBasis = false;
@@ -846,7 +846,7 @@ final class Ansicht {
     /** Knöpfe „QR-Etiketten“ für A4-Bogen und Etikettendrucker (Rolle); $q wählt Lieferant oder Artikel. */
     private static function etikettKnoepfe(array $q, string $text = 'QR-Etiketten'): string {
         $u = static fn(string $f) => tk_basis() . '/bestellung/etiketten?' . http_build_query($q + ['format' => $f]);
-        // Mit zugeordnetem Etikettendrucker druckt der Server direkt (Größe aus Praxis → Drucker); sonst Browserdruck in derselben Größe.
+        // Mit zugeordnetem Etikettendrucker druckt der Server direkt (Größe aus Einrichtung → Drucker); sonst Browserdruck in derselben Größe.
         $direkt = self::$etikettDrucker ? self::form('etiketten-drucken', $q, 'inline', isset($q['artikel']) ? self::u('/bestellung', ['ansicht' => 'artikel', 'a' => (int)$q['artikel']]) : '') . '<button class="secondary small mit-icon" title="Direkt auf dem Etikettendrucker (' . tk_h(self::etikettText()) . ')">'
             . self::ico('qr') . 'Etikettendrucker</button></form>'
             : '<a class="button secondary small mit-icon" href="' . tk_h($u('rolle')) . '" target="_blank" rel="noopener" title="Ein Etikett je Seite, Druckfenster des Browsers (' . tk_h(self::etikettText()) . ')">' . self::ico('qr') . 'Einzeln drucken (Browser)</a>';
@@ -878,7 +878,7 @@ final class Ansicht {
     public static function etikettCss(array $e): string {
         $b = (int)$e['breite']; $h = (int)$e['hoehe'];
         $qr = max(10, min($h - 4, intdiv($b, 2)));
-        return "/* Etikettengröße aus Praxis → Drucker */\n@page { size: {$b}mm {$h}mm; margin: 0; }\n@media print {\n"
+        return "/* Etikettengröße aus Einrichtung → Drucker */\n@page { size: {$b}mm {$h}mm; margin: 0; }\n@media print {\n"
             . "  body.tk-druck.rolle { margin: 0; padding: 0; max-width: none; }\n  .rolle .tk-etiketten { display: block; }\n"
             . "  .rolle .tk-etiketten .tk-etikett { width: {$b}mm; height: {$h}mm; border: 0; border-radius: 0; padding: 1.5mm 2mm; gap: 2mm; page-break-after: always; display: flex; overflow: hidden; box-sizing: border-box; }\n"
             . "  .rolle .tk-etiketten .tk-etikett:last-child { page-break-after: auto; }\n  .rolle .tk-etiketten .tk-etikett .tk-qr { width: {$qr}mm; height: {$qr}mm; flex: none; }\n"
@@ -898,7 +898,7 @@ final class Ansicht {
             . '<link rel="stylesheet" href="' . tk_h($base) . '/assets/druck.css' . $v('druck.css') . '">' . ($rolle ? '<link rel="stylesheet" href="' . tk_h($base) . '/etikett.css?g=' . tk_h(self::$etikett['name']) . '">' : '')
             . ($gross ? '<link rel="stylesheet" href="' . tk_h($base) . '/assets/etikett-gross.css' . $v('etikett-gross.css') . '">' : '')
             . '<script src="' . tk_h($base) . '/assets/tasks.js' . $v('tasks.js') . '" defer></script></head><body class="tk-druck tk-etikettseite' . ($rolle ? ' rolle' : '') . ($gross ? ' gross' : '') . '">'
-            . '<p class="nicht-drucken"><button type="button" data-drucken>Drucken</button> ' . ($rolle ? 'Ein Etikett je Seite (' . self::etikettText() . ', eingestellt unter Praxis → Drucker). Im Druckfenster den Etikettendrucker wählen, Ränder „Keine“.'
+            . '<p class="nicht-drucken"><button type="button" data-drucken>Drucken</button> ' . ($rolle ? 'Ein Etikett je Seite (' . self::etikettText() . ', eingestellt unter Einrichtung → Drucker). Im Druckfenster den Etikettendrucker wählen, Ränder „Keine“.'
                 : ($gross ? self::GROSS_HILFE : 'Ausschneiden und an Regal oder Schublade kleben.')) . ' Scannen mit dem Handy öffnet nach der Anmeldung den Artikel; ein Tipp setzt die Standardmenge auf die Bestellliste.</p>'
             . ($rolle && !self::$etikettDrucker && tk_modul()->menue()['admin'] ? '<p class="nicht-drucken">Ohne Druckfenster geht es mit einem zugeordneten Etikettendrucker. ' . tk_modul()->ziel('drucker-etikett') . '</p>' : '');
         if (!$artikel) $o .= '<p>Keine Artikel ausgewählt.</p>';

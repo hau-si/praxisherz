@@ -1,5 +1,21 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.475
+
+- **Seitenleiste aufgeräumt (Entwurf A):** Die Leiste zeigt nur noch Anwendungen und Praxis. „Einrichtung“ ist eine Zeile darunter; ein Klick zeigt an derselben Stelle nur deren Seiten,
+  „← Alle Anwendungen“ führt zurück. Die Seite rechts bleibt dabei stehen, Eingetipptes geht nicht verloren. Auf Seiten der Einrichtung ist deren Liste gleich offen.
+- „Benutzer und Gruppen“, „Drucker“ und „Neu starten“ stehen jetzt unter Einrichtung, dazu neu „Offene Punkte“. Die Zahlen für Updates und offene Punkte stehen auch an der Zeile „Einrichtung“.
+- **Schmale Leiste:** Der Pfeil nach links oben in der Leiste lässt nur die Symbole stehen, der Pfeil nach rechts macht sie wieder breit. Der Browser merkt sich das. Der Name steht als Hinweis am Symbol, die Suche klappt beim Anklicken auf.
+- Alle Hinweise und Anleitungen nennen die neuen Menüwege. Mit Tests und Chromium geprüft, nicht auf der VM.
+
+## 0.22.0-beta.474
+
+- „Neu in Praxisherz“: Abschnittsnamen beim Ausfüllen der Fragebögen (Fragebogen 0.1.0-beta.101, Briefkasten 0.1.0-beta.24).
+
+## 0.22.0-beta.473
+
+- „Neu in Praxisherz“: gegliederte Fragebögen (Fragebogen 0.1.0-beta.100).
+
 ## 0.22.0-beta.472
 
 - Aufgaben 0.1.0-beta.50: Ablauf „EU-Abkommen (EHIC)“ und Abläufe „bei Bedarf“, auf Wunsch mit Patientennummer. Die Suche im Menü findet ihn unter EHIC, PEB, Ausland und SVA.

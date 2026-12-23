@@ -27,7 +27,7 @@ und für dieses Modul Admin ist oder mindestens ein Recht hat. Ein Basis-Admin h
 | `X-Praxisherz-Csrf` | `PRAXISHERZ_CSRF` | CSRF-Marke dieser Sitzung für dieses Modul (64 Hexzeichen) |
 | `X-Praxisherz-Bestaetigt` | `PRAXISHERZ_BESTAETIGT` | Unix-Zeit der letzten Bestätigung mit Passwort+OTP oder Passkey |
 | `X-Praxisherz-Menue` | `PRAXISHERZ_MENUE` | Menü der Seitenleiste (URL-kodiertes JSON: apps, ids, rechte je Anwendung – fehlt bei Admins des Moduls; für die Suche –, admin, login, name, farbe = Farbe der Person 1–20 für den Kopf der Seitenleiste), nur Anwendungen mit Zugang, ohne Zähler und ohne Sitzungs-Marke; im PHP-Helfer `menue()` bzw. `rahmen()` |
-| `X-Praxisherz-Drucker` | `PRAXISHERZ_DRUCKER` | Zuordnung der Drucker aus Praxis → Drucker (URL-kodiertes JSON: buero, bon, etikett, bonbreite, etikettformat); im PHP-Helfer `druckerRollen()`, `bonBreite()`, `etikett()` |
+| `X-Praxisherz-Drucker` | `PRAXISHERZ_DRUCKER` | Zuordnung der Drucker aus Einrichtung → Drucker (URL-kodiertes JSON: buero, bon, etikett, bonbreite, etikettformat); im PHP-Helfer `druckerRollen()`, `bonBreite()`, `etikett()` |
 | `X-Praxisherz-Praxis` | `PRAXISHERZ_PRAXIS` | Praxisname und Anschrift (URL-kodiertes JSON: name, street, city, contact); im PHP-Helfer `praxis()` |
 | `X-Praxisherz-Pfad` | `PRAXISHERZ_PFAD` | Webpfad des Moduls, z. B. `/kasse` |
 | `X-Praxisherz-Personen` | `PRAXISHERZ_PERSONEN` | nur mit `[web] personen = true` (core_api 2): aktive Konten mit Zugang zu diesem Modul (URL-kodiertes JSON: `l` Anmeldename, `n` Name, `g` Gruppen, `a` Modul-Admin, `r` Rechte im Modul, `f` Farbe der Person 1–20 – im PHP-Helfer `farbe`, 0 = unbekannt; als Klasse `pf-<n>` setzt `core.css` die Variable `--pf`; nur mit `personen = "kontakt"` dazu `e` bestätigte E-Mail-Adresse und `m` Handynummer); im PHP-Helfer `personen()`, 30 Sekunden zwischengespeichert |
@@ -277,7 +277,7 @@ $apiKey = $k->entschluesseln($gespeichert, 'letterxpress');
 
 ## Drucken
 
-Drucker richtet nur die Basis ein (Praxis → Drucker, root-Dienst `praxisherz-drucker`); kein Modul ist Mitglied der
+Drucker richtet nur die Basis ein (Einrichtung → Drucker, root-Dienst `praxisherz-drucker`); kein Modul ist Mitglied der
 Gruppe `lpadmin`. Die eingerichteten Warteschlangen stehen in `/var/lib/praxisherz/drucker/status.json` (für alle lesbar).
 
 ```php
@@ -287,14 +287,14 @@ $auftrag = $k->drucken('Praxisdrucker', $pdf, 'Rechnung RE-42', ['media=A4', 'si
 $k->drucken('TM-m30III', $escpos, 'Bon', ['raw']);
 ```
 
-Etiketten (Zebra, ZPL) in der unter Praxis → Drucker eingestellten Größe (z. B. 50 × 25 mm, 203 oder 300 dpi):
+Etiketten (Zebra, ZPL) in der unter Einrichtung → Drucker eingestellten Größe (z. B. 50 × 25 mm, 203 oder 300 dpi):
 
 ```php
 $k->etikett();   // ['breite' => 50, 'hoehe' => 25, 'dpi' => 203, 'name' => '50x25']
 $k->etikettenDrucken([['titel' => 'Handschuhe M', 'zeilen' => ['Lieferant'], 'qr' => 'https://…']], 'Etiketten');
 ```
 
-Ohne zugeordneten Etikettendrucker wirft `etikettenDrucken()` eine `RuntimeException` mit Hinweis auf Praxis → Drucker.
+Ohne zugeordneten Etikettendrucker wirft `etikettenDrucken()` eine `RuntimeException` mit Hinweis auf Einrichtung → Drucker.
 
 `drucken()` ruft `lp` als Modul-Benutzer auf und liefert die Auftragsnummer; der Titel darf keine Patientendaten enthalten.
 Virtuelle Drucker des Moduls (`[[printers]]` in `module.toml`) legt die Basis beim Installieren bzw. Aktualisieren an

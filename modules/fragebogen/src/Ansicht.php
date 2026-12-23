@@ -39,7 +39,7 @@ final class Ansicht {
     public static array $r = ['start' => true, 'einladen' => false, 'lesen' => false, 'loeschen' => false, 'vorlagen' => false, 'bewertung' => false, 'scores' => false, 'admin' => false];
     /** Tablets der Praxis (Tablets::liste()), für die Knöpfe „Ans Tablet“. */
     public static array $tablets = [];
-    /** Bondrucker zugeordnet (Praxis → Drucker)? */
+    /** Bondrucker zugeordnet (Einrichtung → Drucker)? */
     public static bool $bon = false;
     /** Mindestens ein Unterschriftenpad im Modul Signatur eingerichtet? */
     public static bool $pad = false;
@@ -429,7 +429,7 @@ final class Ansicht {
                     . '<p class="fb-link"><code>' . fb_h($link) . '</code></p>';
                 if (self::$r['einladen']) {
                     $n = $k->nachrichtenBereit();
-                    $o .= '<div class="fb-aktionen">' . self::form('senden', $hier + ['weg' => 'druck'], 'inline') . '<button class="' . (self::$bon ? 'primary' : 'secondary') . ' mit-icon"' . (self::$bon ? '' : ' disabled title="Kein Bondrucker zugeordnet (Praxis → Drucker → „Wofür welcher Drucker?“)"') . '>'
+                    $o .= '<div class="fb-aktionen">' . self::form('senden', $hier + ['weg' => 'druck'], 'inline') . '<button class="' . (self::$bon ? 'primary' : 'secondary') . ' mit-icon"' . (self::$bon ? '' : ' disabled title="Kein Bondrucker zugeordnet (Einrichtung → Drucker → „Wofür welcher Drucker?“)"') . '>'
                         . self::ico('druck') . 'Erneut drucken</button></form>'
                         . self::form('senden', $hier + ['weg' => 'pad'], 'inline') . '<button class="secondary mit-icon"' . (self::$pad ? '' : ' disabled title="' . self::OHNE_PAD . '"') . '>'
                         . self::ico('pad') . 'Am Pad zeigen</button></form>' . self::tabletKnoepfe($hier)
@@ -582,7 +582,7 @@ final class Ansicht {
     private static function versandwege(array $n): string {
         $haupt = self::$bon ? 'druck' : (self::$pad ? 'pad' : 'qr');
         $qr = [
-            'druck' => ['druck', 'QR-Code drucken', 'Drucken', self::$bon, 'Druckt den QR-Code auf dem Bondrucker', 'Kein Bondrucker zugeordnet (Praxis → Drucker → „Wofür welcher Drucker?“)'],
+            'druck' => ['druck', 'QR-Code drucken', 'Drucken', self::$bon, 'Druckt den QR-Code auf dem Bondrucker', 'Kein Bondrucker zugeordnet (Einrichtung → Drucker → „Wofür welcher Drucker?“)'],
             'pad' => ['pad', 'QR-Code aufs Pad', 'Pad', self::$pad, 'Der QR-Code erscheint auf dem Unterschriftenpad', self::OHNE_PAD],
             'qr' => ['bild', 'QR-Code anzeigen', 'Bildschirm', true, 'Der QR-Code steht dann groß hier am Bildschirm', ''],
         ];
@@ -602,7 +602,7 @@ final class Ansicht {
     /** Warum ein Knopf grau ist, als lesbare Zeile mit dem Weg zur Einstellung (core.js macht die Wege für Berechtigte anklickbar). */
     private static function fehltNoch(array $n): string {
         $fehlt = [];
-        if (!self::$bon) $fehlt[] = 'Drucken: kein Bondrucker zugeordnet (Praxis → Drucker → „Wofür welcher Drucker?“).';
+        if (!self::$bon) $fehlt[] = 'Drucken: kein Bondrucker zugeordnet (Einrichtung → Drucker → „Wofür welcher Drucker?“).';
         if (!self::$pad) $fehlt[] = 'Pad: kein Unterschriftenpad eingerichtet (' . ((self::$r['admin'] ?? false) ? '<a href="/signatur/einstellungen#pads">Signatur → Einstellungen → Unterschriftenpads</a>' : 'Signatur → Einstellungen → Unterschriftenpads') . ').';
         if (!$n['sms']) $fehlt[] = 'SMS ist noch nicht eingerichtet (Einrichtung → Verbindungen → SMS).';
         if (!$n['mail']) $fehlt[] = 'E-Mail ist noch nicht eingerichtet (Einrichtung → Verbindungen → E-Mail).';
@@ -750,7 +750,7 @@ final class Ansicht {
         $stufen = implode("\n", array_map(static fn($s) => $s['ab'] . ': ' . $s['text'], $d['wertung']['stufen'] ?? []));
         $vers = $e ? (isset(Boegen::VERSICHERUNG[$d['versicherung'] ?? '-']) ? $d['versicherung'] : null) : ($b ? Boegen::versicherung($b) : '');
         $aussehen = $v ? Boegen::aussehen(['daten' => $d, 'muster' => $b['muster'] ?? '']) : ['symbol' => Boegen::SYMBOL_VORGABE, 'farbe' => 0];
-        $js = ['bausteine' => $d['bausteine'], 'typen' => Boegen::TYPEN, 'geschlechter' => Boegen::GESCHLECHTER, 'rechnungen' => Boegen::RECHNUNGEN, 'eintraege' => Boegen::EINTRAGSARTEN,
+        $js = ['bausteine' => $d['bausteine'], 'gliederung' => Gliederung::vorschlag($d['bausteine'], (string)($b['muster'] ?? '')), 'typen' => Boegen::TYPEN, 'geschlechter' => Boegen::GESCHLECHTER, 'rechnungen' => Boegen::RECHNUNGEN, 'eintraege' => Boegen::EINTRAGSARTEN,
             'eintragstypen' => Boegen::EINTRAEGE, 'einwilligungen' => Muster::einwilligungen(), 'gruppen' => Muster::gruppen(), 'arzt' => Kurzfassung::ARTEN, 'arzttypen' => Kurzfassung::TYPEN,
             'zeichnen' => ['namen' => Zeichenbild::BILDER_NAMEN, 'bilder' => Zeichenbild::fuerEditor(), 'farben' => Zeichenbild::FARBEN], 'praxis' => Speicher::wert('praxis')];
         return '<section class="card fb-editor">' . self::form('bogen-speichern', ['id' => (int)($b['id'] ?? 0), 'entwurf' => (int)($e['id'] ?? 0), 'stand' => (int)($e['stand'] ?? 0), 'version' => (int)($b['version'] ?? 0)], 'fb-editor-form')
@@ -790,7 +790,7 @@ final class Ansicht {
             . '<div class="fb-ed" data-sicht="fragen"><div class="fb-gl"><input type="search" class="fb-suchfeld" data-fb-gl-suche placeholder="Frage suchen" aria-label="Frage suchen">'
             . '<p class="fb-hinweis" data-fb-gliedern hidden>Übersichtlicher mit Abschnitten. <button type="button" class="secondary">In Abschnitte gliedern</button></p>'
             . '<ol class="fb-gliederung" data-fb-gliederung></ol><p class="muted klein" data-fb-leer hidden>Noch keine Fragen.</p><p class="muted klein" data-fb-nichts hidden>Keine passende Frage.</p>'
-            . '<div class="fb-gl-neu"><button type="button" class="primary" data-fb-neu title="Neue Frage hinter der gewählten">+ Frage</button><button type="button" class="secondary" data-fb-neu-abschnitt title="Mit der gewählten Frage beginnt ein neuer Abschnitt">+ Abschnitt</button>'
+            . '<div class="fb-gl-neu"><button type="button" class="primary" data-fb-neu title="Neue Frage hinter der gewählten">+ Frage</button><button type="button" class="secondary" data-fb-neu-abschnitt title="Mit der gewählten Frage beginnt ein neuer Abschnitt; der Patient sieht den Namen über den Fragen">+ Abschnitt</button>'
             . '<details class="fb-gruppen" data-fb-gruppen><summary class="button secondary">+ Gruppe</summary><div></div></details></div></div>'
             . '<div class="fb-ed-mitte"><h3 class="fb-ed-wo" data-fb-wahl-titel>Frage</h3><div data-fb-bausteine></div><div class="fb-ed-weiter"><button type="button" class="secondary" data-fb-naechste>Nächste Frage</button></div></div>'
             . '<div class="fb-ed-patient"><h3>So sieht es der Patient</h3><div class="fb-als" data-fb-als></div>'

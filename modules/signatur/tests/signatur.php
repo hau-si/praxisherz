@@ -195,7 +195,7 @@ $sortiert = $lage; sort($sortiert);
 check(!in_array(false, $lage, true) && $lage === $sortiert && substr_count($html, 'class="einst-thema"') === 1, 'Einstellungen: Themen ' . json_encode($lage));
 check(str_contains($html, '<h2>Einwilligungen') && str_contains($html, '<h2>Drucken') && str_contains($html, '<h2>In die Akte') && str_contains($html, 'action="/signatur/einstellungen#pads"')
     && str_contains($html, 'action="/signatur/einstellungen#drucken"') && str_contains($html, 'action="/signatur/einstellungen#einwilligungen"'), 'Einstellungen: Namen und Ziele');
-check(str_contains($html, 'Es ist kein Praxisdrucker zugeordnet (Praxis → Drucker → „Wofür welcher Drucker?“).'), 'Drucken ohne Praxisdrucker: Weg');
+check(str_contains($html, 'Es ist kein Praxisdrucker zugeordnet (Einrichtung → Drucker → „Wofür welcher Drucker?“).'), 'Drucken ohne Praxisdrucker: Weg');
 $html = $einstSeite(false, true);
 check(!str_contains($html, 'g-pad') && !str_contains($html, 'id="ohne-akte"') && str_contains($html, 'id="einwilligungen"') && str_contains($html, 'id="drucken"'), 'ohne Admin kein Thema Unterschriftenpad');
 $html = Ansicht::seite('/', 'tok', [], Seite::vorlagen(), true, true, null, null, null, null, Seite::pads());

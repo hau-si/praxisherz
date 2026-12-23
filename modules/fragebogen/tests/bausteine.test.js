@@ -30,6 +30,11 @@ const v = F.abschnitteVorschlagen([{id: 'g', typ: 'text', frage: 'Weshalb kommen
 assert.deepStrictEqual([{typ: 'unterschrift', frage: 'Einverständnis mit der Datenschutzerklärung'}, {typ: 'unterschrift', frage: 'Datenschutz', datenschutz: false}, {typ: 'unterschrift', frage: 'Ihre Unterschrift'},
   {typ: 'unterschrift', frage: 'Ihre Unterschrift', datenschutz: true}, {typ: 'janein', frage: 'Datenschutz gelesen?'}].map(F.datenschutz), [true, false, false, true, false]);
 assert.strictEqual(ids(v), 'Anlass:g Kontakt:m Gesundheit:r Abschluss:u');
+// Mit der Reihenfolge des Musters: umsortiert; passt sie nicht mehr (andere Fragen, Folgefrage davor), gilt der Vorschlag nach Wortlaut
+const gm = [{id: 'm', typ: 'email', frage: 'E-Mail?'}, {id: 'g', typ: 'text', frage: 'Weshalb kommen Sie?'}, {id: 'h', typ: 'text', frage: 'Seit wann?', wenn: {id: 'g', op: 'gefuellt'}}];
+assert.strictEqual(ids(F.abschnitteVorschlagen(gm, [['g', 'Anlass'], ['h', ''], ['m', 'Kontakt']])), 'Anlass:g h Kontakt:m');
+assert.strictEqual(F.abschnitteVorschlagen(gm, [['h', 'Anlass'], ['g', ''], ['m', 'Kontakt']])[0].id, 'm');
+assert.strictEqual(F.abschnitteVorschlagen(gm, [['g', 'Anlass'], ['m', 'Kontakt']])[0].id, 'm');
 // Abrechnung über die Verrechnungsstelle: gleiche Regel wie Abrechnung::zaehlt
 const pvsText = 'Ich willige in die Abrechnung über die PVS ein.';
 assert.deepStrictEqual([{typ: 'janein', frage: pvsText}, {typ: 'janein', frage: 'Privatärztliche Verrechnungsstelle: Ich willige ein.'}, {typ: 'janein', frage: 'Kennen Sie die PVS?'}, {typ: 'janein', frage: 'Ich willige in PVSX ein'},

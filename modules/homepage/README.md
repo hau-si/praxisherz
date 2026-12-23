@@ -61,7 +61,7 @@ So kommt die Online-Anfrage oben im Modul Telefon an (eine Karte, die Anliegen e
 
 ## Rechte
 
-Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
+Vergeben unter Einrichtung → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
 
 - **Mitteilungen anlegen, ändern, ein- und ausschalten** (`mitteilungen`)
 

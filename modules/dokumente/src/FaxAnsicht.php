@@ -297,7 +297,7 @@ final class FaxAnsicht {
         return '<details class="fold" id="faxdrucker" data-symbol="drucken"><summary><h2>Faxdrucker und Ordner</h2></summary><div class="fold-body"><p class="hilfe-zeile">Zum Faxen aus jedem Programm am PC.' . Ansicht::hilfe('Was am PC auf einen Faxdrucker gedruckt wird, erscheint als Entwurf im Ausgang. Ein Drucker mit fester Faxnummer belegt den Empfänger vor; mit „sofort“ wird ohne weiteren Klick gesendet (z. B. „vFaxLabor“).') . '</p>'
             . Ansicht::einstForm('fax-drucker', '<div class="dk-tabelle"><table class="dk-drucker"><thead><tr><th>Name (beginnt mit ' . Faxen::VORSATZ . ')</th><th>Bezeichnung</th><th>Feste Faxnummer</th><th>Sofort</th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
                 . '<p class="dk-klein">Nach dem Speichern gleichen Sie die Drucker einmal ab: <a href="/verwaltung/drucker?bereich=virtuell">Virtuelle Drucker öffnen</a>. Leere Zeilen entfallen.</p><button class="button secondary">Speichern</button>')
-            . '<h3>Ordner „Fax-Ausgang“</h3><p>Dateien (PDF, PNG, JPEG) im Netzwerkordner <strong>„Fax-Ausgang“</strong> dieses Servers werden zu Entwürfen (einschalten: <a href="/verwaltung/drucker#ablage">Praxis → Drucker → Ordner zum Ablegen</a>).</p>'
+            . '<h3>Ordner „Fax-Ausgang“</h3><p>Dateien (PDF, PNG, JPEG) im Netzwerkordner <strong>„Fax-Ausgang“</strong> dieses Servers werden zu Entwürfen (einschalten: <a href="/verwaltung/drucker#ablage">Einrichtung → Drucker → Ordner zum Ablegen</a>).</p>'
             . '</div></details>';
     }
 }

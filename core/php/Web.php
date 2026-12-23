@@ -346,7 +346,7 @@ final class Web {
     }
 
     private function texte(Request $r, bool $get): Response {
-        if (!in_array('texte', $this->users->basisRechte((int)$this->session['user_id']), true)) throw new Problem('Für die Texte fehlt das Recht (Praxis → Benutzer und Gruppen).', 403);
+        if (!in_array('texte', $this->users->basisRechte((int)$this->session['user_id']), true)) throw new Problem('Für die Texte fehlt das Recht (Einrichtung → Benutzer und Gruppen).', 403);
         $t = $this->texteAbgleich();
         $p = TexteSeite::PFAD;
         $weg = $get ? $r->get('weg', 5) : $r->field('weg', 5);
@@ -413,7 +413,7 @@ final class Web {
 
     /** Patientenwahl der Module (core.js Praxisherz.telefonbuchSuche): nur Nummer, Namen und Geburtsdatum, nie Telefonnummern. */
     private function patientenWahl(Request $r): Response {
-        if (!$this->darfPatienten()) return Response::json(['ok' => false, 'fehler' => 'Für das Verzeichnis fehlt das Recht (Praxis → Benutzer und Gruppen).'], 403);
+        if (!$this->darfPatienten()) return Response::json(['ok' => false, 'fehler' => 'Für das Verzeichnis fehlt das Recht (Einrichtung → Benutzer und Gruppen).'], 403);
         return Response::json(['ok' => true, 'verzeichnis' => Verzeichnis::stand()['patienten'] > 0, 'treffer' => Verzeichnis::patientWahl($r->get('q', 100), 10)]);
     }
 
@@ -426,13 +426,13 @@ final class Web {
         if ($pfad !== '' && isset($this->users->access((int)$this->session['user_id'])[self::TEL_MODUL])) return Response::redirect($pfad . '/patient');
         $body = '<section class="card" data-launch-ende><h2>Patientenübersicht aus T2med</h2><p class="error" role="alert">' . ($pfad === ''
             ? 'Dafür muss das Modul Telefon installiert sein. Es liest den Patienten aus der geöffneten Akte. ' . V::ziel('modul', self::TEL_MODUL, null, (int)$this->session['user_admin'] === 1)
-            : 'Dafür fehlt Ihnen der Zugang zum Modul Telefon. Der Admin vergibt ihn unter Praxis → Benutzer und Gruppen.') . '</p>'
+            : 'Dafür fehlt Ihnen der Zugang zum Modul Telefon. Der Admin vergibt ihn unter Einrichtung → Benutzer und Gruppen.') . '</p>'
             . ($this->darfPatienten() ? '<p><a class="button" href="' . PatientenSeite::PFAD . '">Patient im Verzeichnis suchen</a></p>' : '') . '</section>';
         return Response::html(V::page('Patientenübersicht', $body, $this->nav(), $this->config->practice));
     }
 
     private function patienten(Request $r, bool $get): Response {
-        if (!$this->darfPatienten()) throw new Problem('Für das Verzeichnis fehlt das Recht (Praxis → Benutzer und Gruppen).', 403);
+        if (!$this->darfPatienten()) throw new Problem('Für das Verzeichnis fehlt das Recht (Einrichtung → Benutzer und Gruppen).', 403);
         $p = PatientenSeite::PFAD;
         $wer = (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
         $liste = [$p . '/einlesen' => 'alle', $p . '/privat' => 'privat', $p . '/hzv' => 'hzv'][$r->path] ?? null;       // ganze Patientenliste | nur die Privat- oder HZV-Patienten
@@ -569,7 +569,7 @@ final class Web {
     private function darfRecall(): bool { return in_array('recall', $this->users->basisRechte((int)$this->session['user_id']), true); }
 
     private function recall(Request $r, bool $get): Response {
-        if (!$this->darfRecall()) throw new Problem('Für den Recall fehlt das Recht (Praxis → Benutzer und Gruppen).', 403);
+        if (!$this->darfRecall()) throw new Problem('Für den Recall fehlt das Recht (Einrichtung → Benutzer und Gruppen).', 403);
         $p = RecallSeite::PFAD;
         if (!$get && in_array($r->path, ['/verwaltung/recall/einlesen', '/verwaltung/recall/einlesen/lesen'], true)) {
             try {
@@ -666,7 +666,7 @@ final class Web {
         $uid = (int)$this->session['user_id'];
         if (!in_array('zeiten', $this->users->basisRechte($uid), true)) {
             // Ohne Recht: nur die Liste der Urlaube ansehen (alle Angemeldeten), nichts ändern.
-            if (!$get || $r->get('ansicht', 20) !== 'urlaube') throw new Problem('Für die Öffnungszeiten fehlt das Recht (Praxis → Benutzer und Gruppen).', 403);
+            if (!$get || $r->get('ansicht', 20) !== 'urlaube') throw new Problem('Für die Öffnungszeiten fehlt das Recht (Einrichtung → Benutzer und Gruppen).', 403);
             $seite = new ZeitenSeite(new Zeiten($this->db), (string)$this->session['csrf']);
             return Response::html(V::page('Urlaube', $seite->urlaubeSeite(true), $this->nav(), $this->config->practice, 'Praxis', ['werkzeuge' => ' ']));
         }
@@ -802,7 +802,7 @@ final class Web {
         return $this->zeitenSeite($z, $r, $fehler, $eingabe);
     }
 
-    /** Echte Drucker der Praxis (Praxis → Drucker), ohne die virtuellen Drucker der Module. @return list<string> */
+    /** Echte Drucker der Praxis (Einrichtung → Drucker), ohne die virtuellen Drucker der Module. @return list<string> */
     private function aushangDrucker(): array {
         if (!$this->printers) return [];
         return array_values(array_map(fn($q) => $q['name'], array_filter($this->printers->status()['queues'], fn($q) => !$q['managed'])));
@@ -810,7 +810,7 @@ final class Web {
 
     /** Praxisaushang als PDF (Eintrag oder erfundenes Beispiel); Recht wie die Öffnungszeiten. */
     private function aushangPdf(Request $r): Response {
-        if (!in_array('zeiten', $this->users->basisRechte((int)$this->session['user_id']), true)) throw new Problem('Für die Öffnungszeiten fehlt das Recht (Praxis → Benutzer und Gruppen).', 403);
+        if (!in_array('zeiten', $this->users->basisRechte((int)$this->session['user_id']), true)) throw new Problem('Für die Öffnungszeiten fehlt das Recht (Einrichtung → Benutzer und Gruppen).', 403);
         $z = new Zeiten($this->db);
         $id = $r->get('e', 40);
         $e = $id === 'beispiel' ? Aushang::beispiel($z) : $z->ereignis($id);
@@ -872,7 +872,7 @@ final class Web {
 
     /** Fax-Bogen der Vertretungsanfrage an eine Praxis (alle Urlaube mit offener Anfrage an sie); Recht wie die Öffnungszeiten. */
     private function vertretungPdf(Request $r): Response {
-        if (!in_array('zeiten', $this->users->basisRechte((int)$this->session['user_id']), true)) throw new Problem('Für die Öffnungszeiten fehlt das Recht (Praxis → Benutzer und Gruppen).', 403);
+        if (!in_array('zeiten', $this->users->basisRechte((int)$this->session['user_id']), true)) throw new Problem('Für die Öffnungszeiten fehlt das Recht (Einrichtung → Benutzer und Gruppen).', 403);
         $z = new Zeiten($this->db);
         $va = new Vertretungsanfrage($z, $this->db);
         $p = $z->praxis($r->get('p', 40)) ?? throw new Problem('Praxis nicht gefunden.', 404);
@@ -2277,11 +2277,10 @@ final class Web {
         $t = [
             ['ziel' => '', 'titel' => 'Willkommen bei Praxisherz', 'text' => 'Diese kurze Tour zeigt in einer Minute, wo was liegt. Sie können sie jederzeit beenden und später über die Suche („Tour“) wieder starten.'],
             ['ziel' => '#heute', 'titel' => 'Ihr Tag auf einen Blick', 'text' => 'Was jetzt wichtig ist, wer heute fehlt und was für Sie zu tun ist. Ein Klick auf eine Zeile führt direkt dorthin; ist nichts offen, steht „Alles erledigt“ da.'],
-            ['ziel' => 'details[data-menu="anwendungen"]', 'titel' => 'Anwendungen: die tägliche Arbeit', 'text' => 'Hier stehen die Module, zum Beispiel Kasse, Telefon oder Dokumente. Eine Zahl daneben heißt: Dort wartet etwas auf Sie. Die Reihenfolge ändern Sie durch Ziehen.'],
-            ['ziel' => 'details[data-menu="praxis"]', 'titel' => 'Praxis: was sich öfter ändert', 'text' => 'Öffnungszeiten und Urlaube, Konten für das Team und die Drucker.'
-                . ($admin ? ' Nötig zum Start: ein eigenes Konto für jede Person.' : '')],
+            ['ziel' => '[data-menu="anwendungen"]', 'titel' => 'Anwendungen: die tägliche Arbeit', 'text' => 'Hier stehen die Module, zum Beispiel Kasse, Telefon oder Dokumente. Eine Zahl daneben heißt: Dort wartet etwas auf Sie. Die Reihenfolge ändern Sie durch Ziehen.'],
+            ['ziel' => 'details[data-menu="praxis"]', 'titel' => 'Praxis: was sich öfter ändert', 'text' => 'Zum Beispiel Öffnungszeiten und Urlaube, das Verzeichnis der Patienten und die Texte für Nachrichten.'],
         ];
-        if ($admin) $t[] = ['ziel' => 'details[data-menu="einrichtung"]', 'titel' => 'Einrichtung: einmal einstellen', 'text' => 'Praxisdaten, Arbeitsplätze (die PCs), die Verbindung zu T2med, Datensicherung, Updates und Module. Das meiste stellen Sie einmal ein und fassen es dann selten an.'];
+        if ($admin) $t[] = ['ziel' => 'a[data-menu-zeigen="einrichtung"]', 'titel' => 'Einrichtung: einmal einstellen', 'text' => 'Ein Klick zeigt hier die Seiten der Einrichtung: Praxisdaten, Benutzer, Arbeitsplätze (die PCs), Drucker, T2med, Datensicherung, Updates und Module. „← Alle Anwendungen“ führt zurück. Nötig zum Start: ein eigenes Konto für jede Person.'];
         $t[] = ['ziel' => '#menu-suche', 'titel' => 'Suche: der schnellste Weg', 'text' => 'Tippen Sie, was Sie suchen – eine Seite oder eine Einstellung, zum Beispiel „Urlaub“ oder „Drucker“. Mit Strg + K springen Sie von überall hierher.'];
         $t[] = ['ziel' => 'a.side-person', 'titel' => 'Mein Konto', 'text' => 'Ihr Name, Passwort, E-Mail-Adresse und Ihre Farbe. Hier melden Sie sich auch ab.'];
         $t[] = ['ziel' => 'a.wechsel', 'titel' => 'Benutzer wechseln', 'text' => 'Übergibt den PC an die nächste Person, ohne etwas zu schließen. So arbeitet jede Person unter ihrem eigenen Namen.'];
@@ -3438,7 +3437,7 @@ final class Web {
         } elseif ($schritt === 2) {
             $gruppen = '';
             foreach (['MFA' => 'Medizinische Fachangestellte', 'Arzt' => 'Ärztin oder Arzt'] as $g => $t) $gruppen .= '<option value="' . $g . '">' . $t . ' (Gruppe ' . $g . ')</option>';
-            $inhalt = '<h2>Schritt 2 von 5: Wer arbeitet außer Ihnen mit Praxisherz?</h2><p class="muted">Legen Sie das erste Konto an; weitere folgen unter Praxis → Benutzer und Gruppen. Das Passwort wählt die Person selbst über einen einmaligen Link.</p>'
+            $inhalt = '<h2>Schritt 2 von 5: Wer arbeitet außer Ihnen mit Praxisherz?</h2><p class="muted">Legen Sie das erste Konto an; weitere folgen unter Einrichtung → Benutzer und Gruppen. Das Passwort wählt die Person selbst über einen einmaligen Link.</p>'
                 . ($stand[2] ? $erledigt(count($this->users->all()) - 1 . ' weitere Konten sind angelegt.') : '')
                 . ($link ? '<div class="notice"><p><strong>Einmaliger Einrichtungslink</strong> (3 Tage gültig, wird nur jetzt angezeigt). Bitte der Person weitergeben, nicht per unverschlüsselter E-Mail:</p><p><code class="secret">' . V::h($link) . '</code></p></div>' : '')
                 . $form('konto', '<div class="as-felder">' . V::input('login', 'Anmeldename (klein, ohne Leerzeichen)', 'text', '', 'autocapitalize="none" maxlength="64" required') . V::input('display', 'Vor- und Nachname', 'text', '', 'maxlength="80" required')
@@ -3744,7 +3743,7 @@ final class Web {
             . '<button class="schalter' . ($st['auto'] ? ' an' : '') . '" role="switch" aria-checked="' . ($st['auto'] ? 'true' : 'false') . '" title="' . ($st['auto'] ? 'Automatische Updates ausschalten' : 'Automatische Updates einschalten') . '"' . $off . '></button></form>'
             . '<div><strong>Automatische Updates</strong> <span class="muted">· ' . ($st['auto'] ? 'nachts, nicht während einer Zahlung' : 'aus, nur von Hand') . ' · zuletzt geprüft: ' . V::date($st['checked_at'])
             . ($st['error'] ? ' – GitHub nicht erreichbar: ' . V::h($st['error']) : '') . '</span></div>'
-            . V::hilfe('Module erweitern Praxisherz um Programme wie die Kasse. Jedes läuft unter einem eigenen Systembenutzer und sieht nur seine eigenen Daten. Wer ein Modul nutzen darf, steht unter Praxis → Benutzer und Gruppen.') . '</div>';
+            . V::hilfe('Module erweitern Praxisherz um Programme wie die Kasse. Jedes läuft unter einem eigenen Systembenutzer und sieht nur seine eigenen Daten. Wer ein Modul nutzen darf, steht unter Einrichtung → Benutzer und Gruppen.') . '</div>';
         if ($updates) $body .= '<div class="upd-banner"><strong>' . count($updates) . ' Update' . (count($updates) === 1 ? '' : 's') . ' verfügbar</strong><span class="muted">– ' . V::h(implode(', ', array_map(fn($m) => (string)$m['name'], $updates))) . '</span></div>';
         $body .= $zeilen !== '' ? '<section class="card mod-liste">' . $zeilen . '</section>' : '<section class="card"><p>Noch keine Module installiert. Module erweitern Praxisherz um Programme wie die Kasse; jedes läuft unter einem eigenen Systembenutzer und sieht nur seine eigenen Daten.</p></section>';
         if ($weitere !== '') $body .= '<details class="fold"' . ($zeilen === '' ? ' open' : '') . '><summary><h2>' . V::heading('Weitere Module') . ' <span class="tag">' . count($st['available']) . ' verfügbar</span></h2></summary><div class="card mod-liste">' . $weitere . '</div></details>';
@@ -4615,7 +4614,7 @@ final class Web {
     /** Papierbreite des Bondruckers in mm (58 oder 80); gilt für alle Module. */
     private function bonWidth(): int { return (int)$this->db->setting('drucker.bonbreite') === 80 ? 80 : 58; }
 
-    /** Zuordnung Rolle → Warteschlange (Praxis → Drucker); nur noch vorhandene Warteschlangen. */
+    /** Zuordnung Rolle → Warteschlange (Einrichtung → Drucker); nur noch vorhandene Warteschlangen. */
     private function printerRoles(): array {
         $d = json_decode((string)$this->db->setting('drucker.rollen'), true);
         $names = $this->printers ? array_column($this->printers->status()['queues'], 'name') : [];
@@ -5553,7 +5552,7 @@ final class Web {
                 . '<label>Auflösung des Etikettendruckers<select name="etikett_dpi"><option value="203"' . ($et['dpi'] === 203 ? ' selected' : '') . '>203 dpi (8 Punkte je mm, z. B. ZD411d)</option>'
                 . '<option value="300"' . ($et['dpi'] === 300 ? ' selected' : '') . '>300 dpi (12 Punkte je mm)</option></select></label>';
             $body .= '<section class="card"><div class="kartenkopf"><h2>Wofür welcher Drucker?</h2>' . V::hilfe('Module drucken auf diese Zuordnung; in den Einstellungen der Module wird kein Drucker und keine Papierbreite mehr gewählt.') . '</div>'
-                . ($keiner ? '<p class="error">Es gibt noch keinen Drucker zur Auswahl. Bitte zuerst einen eintragen (Praxis → Drucker → Drucker hinzufügen).</p>' : '')
+                . ($keiner ? '<p class="error">Es gibt noch keinen Drucker zur Auswahl. Bitte zuerst einen eintragen (Einrichtung → Drucker → Drucker hinzufügen).</p>' : '')
                 . '<form method="post" action="/verwaltung/drucker">' . $this->hidden('rollen') . '<div class="form-zwei">' . $pick . '</div><button>Zuordnung speichern</button></form></section>';
         } else {
             $jobRows = '';

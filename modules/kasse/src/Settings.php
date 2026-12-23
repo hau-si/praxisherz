@@ -234,7 +234,7 @@ final class Settings {
                 'int' => $raw === '' || $raw === null ? null : (is_numeric($raw) && (string)(int)$raw === trim((string)$raw) ? (int)$raw : throw new Problem($field['label'] . ': ganze Zahl erwartet.', 422)),
                 'money' => is_numeric($raw) && (int)$raw > 0 ? (int)round((float)$raw * 100) : throw new Problem($field['label'] . ': Betrag erwartet.', 422),
                 'choice' => isset($field['choices'][$raw]) ? $raw : throw new Problem($field['label'] . ': ungültige Auswahl.', 422),
-                'queue' => isset(self::queues()[$raw]) ? $raw : throw new Problem($field['label'] . ': Bitte einen Drucker aus Praxis → Drucker wählen.', 422),
+                'queue' => isset(self::queues()[$raw]) ? $raw : throw new Problem($field['label'] . ': Bitte einen Drucker aus Einrichtung → Drucker wählen.', 422),
                 // Ablage aus: bisheriges Ziel behalten, sonst ließe sie sich ohne Netzwerkspeicher nicht ausschalten
                 'target' => ($input['enabled'] ?? null) === false ? $current->get($section, $key, '') : (!empty($field['optional']) && $raw === '' ? '' : (isset(Suite::targets()[$raw]) ? $raw : throw new Problem($field['label'] . ': Bitte ein Ziel aus Einrichtung → Verbindungen → Netzwerkspeicher wählen.', 422))),
                 'list' => array_values(array_filter(array_map(fn($line) => rtrim(trim($line), '/'), preg_split('/[\r\n,]+/', (string)$raw)))),

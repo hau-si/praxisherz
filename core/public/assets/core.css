@@ -22,13 +22,13 @@ a { color: var(--teal); }
 /* Aufbau (Entwurf B): Seitenleiste mit gegliedertem Menü, Inhalt rechts in Karten */
 .layout { display: flex; flex-wrap: wrap; align-items: flex-start; min-height: 100vh; }
 /* Feste Breite: sonst bekam die Leiste neben breiteren Seiten (Posteingang der Dokumente) weniger Platz als sonst */
-aside.side { flex: 0 0 260px; width: 260px; max-width: 260px; position: sticky; top: 0; height: 100vh; overflow-y: auto; box-sizing: border-box; background: var(--weiss); border-right: 1px solid var(--line); padding: 24px 16px; display: flex; flex-direction: column; gap: 22px; }
+aside.side { flex: 0 0 260px; width: 260px; max-width: 260px; position: sticky; top: 0; height: 100vh; overflow-y: auto; box-sizing: border-box; background: var(--weiss); border-right: 1px solid var(--line); padding: 18px 16px; display: flex; flex-direction: column; gap: 14px; }
 .brand { display: flex; align-items: center; gap: 12px; padding: 0 8px; text-decoration: none; color: inherit; }
 .mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--teal); color: var(--weiss); font-size: 20px; font-weight: 700; flex: none; }
 .mark-herz { width: 26px; height: 26px; display: block; }
 .brand strong { display: block; font-size: 18px; letter-spacing: -.4px; }
 .brand span.sub { display: block; font-size: 12px; color: var(--muted); }
-nav.menu { display: flex; flex-direction: column; gap: 18px; }
+nav.menu { display: flex; flex-direction: column; gap: 12px; }
 nav.menu .menu-group { display: flex; flex-direction: column; gap: 2px; }
 nav.menu .menu-title { padding: 0 10px 4px; font-size: 12px; font-weight: 700; letter-spacing: 1.4px; color: var(--grau-9); text-transform: uppercase; }
 nav.menu a { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; color: var(--gruen-9); text-decoration: none; font-weight: 600; font-size: 14px; }
@@ -195,7 +195,7 @@ details.fold[open] > summary { margin-bottom: 6px; }
 .row { display: flex; gap: 8px; align-items: center; }
 
 
-/* Aufklappbarer Menüpunkt (Neu starten) */
+/* Aufklappbare Gruppe der Seitenleiste (Praxis) */
 details.menu-fold > summary { cursor: pointer; list-style: none; }
 details.menu-fold > summary::-webkit-details-marker { display: none; }
 details.menu-fold > summary::after { content: " ▸"; }
@@ -206,7 +206,6 @@ details.menu-fold[open] > summary::after { content: " ▾"; }
 nav.menu a > span:first-child { display: inline-flex; align-items: center; gap: 10px; }
 details.menu-fold > summary { display: flex; align-items: center; gap: 8px; }
 details.menu-fold > summary .ico { width: 16px; height: 16px; }
-details.menu-fold > a > span:first-child, details.menu-fold > .menu-app > a > span:first-child { padding-left: 4px; }
 /* Reihenfolge der Anwendungen: per Ziehen ändern */
 .menu-app { display: flex; align-items: center; cursor: grab; border-radius: 8px; }
 .menu-app > a { flex: 1 1 auto; min-width: 0; }
@@ -217,13 +216,44 @@ a.setup-card progress.progress { margin: 10px 0 8px; }
 .chips { display: inline-flex; gap: 6px; margin-left: 6px; vertical-align: middle; }
 .tag.opt { background: var(--grau-3); color: var(--grau-9); }
 
-/* Neu starten im Fuß der Seitenleiste; „Start“ ist das Logo oben */
-.side-foot details.menu-fold { margin-bottom: 8px; }
-.side-foot details.menu-fold > summary { color: var(--muted); font-size: 13px; font-weight: 600; padding: 6px 0; }
-.side-foot details.menu-fold > summary::after { content: ""; }
-.side-foot details.menu-fold > a { display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 24px; border-radius: 10px; color: var(--gruen-9); text-decoration: none; font-weight: 600; font-size: 14px; }
-.side-foot details.menu-fold > a:hover { background: var(--soft); }
-.side-foot details.menu-fold > a > span:first-child { display: inline-flex; align-items: center; gap: 10px; }
+/* Zwei Ansichten der Seitenleiste (Entwurf A, 23.12.2026): Alltag = Anwendungen und Praxis, dazu eine Zeile „Einrichtung“; Einrichtung = nur deren Seiten.
+   Die Zeilen stehen am PC enger, damit alles ohne Rollen zu sehen ist; für Finger bleiben sie hoch. */
+.menu-ansicht { display: flex; flex-direction: column; gap: 10px; }
+.menu-ansicht[hidden] { display: none; }
+aside.side .menu-ansicht a { padding: 4px 10px; }
+@media (pointer: coarse) { aside.side .menu-ansicht a { padding: 9px 10px; } }
+aside.side .menu-ansicht a.menu-wechsel { margin-top: 2px; padding-top: 7px; padding-bottom: 7px; border: 1px solid var(--line); }
+aside.side .menu-ansicht a.menu-wechsel[aria-current] { background: var(--gruen-2); color: var(--gruen-10); }
+aside.side .menu-ansicht a.menu-zurueck { padding-top: 7px; padding-bottom: 7px; border: 1px solid var(--line); color: var(--teal); font-weight: 700; }
+.menu-rechts { display: inline-flex; align-items: center; gap: 6px; } .menu-rechts > .todo-dot { margin: 0; }
+.menu-pfeil { width: 18px; text-align: center; font-size: 16px; line-height: 1; color: var(--grau-9); } .menu-zurueck .menu-pfeil { color: inherit; }
+.menu-ansicht .menu-ende { padding-top: 8px; border-top: 1px solid var(--line); }
+/* Schmale Leiste: Der Pfeil im Kopf lässt nur die Symbole stehen (Cookie ph_leiste). Am Handy ohne Wirkung. */
+.side-oben { display: flex; align-items: center; justify-content: space-between; gap: 4px; } .side-oben .brand { min-width: 0; }
+button.side-klappen { flex: none; display: grid; place-items: center; width: 30px; height: 30px; min-height: 0; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--grau-9); cursor: pointer; }
+button.side-klappen:hover, button.side-klappen:focus-visible { background: var(--soft); color: var(--teal); }
+.menu-suche > .ico { display: none; }
+@media (max-width: 760px) { button.side-klappen { display: none; } }
+@media (min-width: 761px) {
+  aside.side.schmal { flex-basis: 68px; width: 68px; padding-left: 10px; padding-right: 10px; scrollbar-width: none; }
+  aside.side.schmal { gap: 10px; } .schmal .side-oben { flex-direction: column; gap: 4px; } .schmal .menu-ansicht { gap: 6px; } .schmal .menu-ansicht .menu-ende { padding-top: 6px; } .schmal .side-klappen .ico { transform: rotate(180deg); }
+  .schmal .brand { padding: 0; } .schmal .brand > span:not(.mark), .schmal .side-person > span:last-child, .schmal .menu-untertitel, .schmal .menu-pfeil, .schmal .side-foot .tasten-knopf, .schmal .ansicht-wahl { display: none; }
+  .schmal .side-person { justify-content: center; padding: 5px 0; } .schmal .side-person .avatar { width: 34px; height: 34px; font-size: 14px; }
+  /* Suche: Lupe; beim Anklicken oder mit Strg + K klappt das Feld über die Seite auf */
+  .schmal .menu-suche { height: 38px; border: 1px solid var(--line); border-radius: 10px; }
+  .schmal .menu-suche > .ico { display: block; position: absolute; left: 14px; top: 9px; pointer-events: none; }
+  .schmal nav.menu .menu-suche input { height: 36px; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; } .schmal .menu-suche kbd { display: none; }
+  .schmal nav.menu .menu-suche:focus-within input { position: fixed; z-index: 41; width: 320px; height: 40px; padding: 8px 12px; border: 1px solid var(--teal); opacity: 1; cursor: text; box-shadow: 0 14px 40px #24463d33; }
+  /* Einträge: Name nur noch für Vorleseprogramme und als Hinweis, Zähler am Symbol */
+  aside.side.schmal .menu-ansicht a { position: relative; justify-content: center; padding: 6px 0; }
+  .schmal .menu-ansicht a > span:first-child { font-size: 0; gap: 0; padding: 0; } .schmal .menu-ansicht a > span:first-child .ico { width: 20px; height: 20px; }
+  aside.side.schmal .menu-ansicht a .badge, aside.side.schmal .menu-ansicht a .todo-dot { position: absolute; top: 0; right: 0; margin: 0; min-width: 17px; height: 17px; padding: 0 4px; line-height: 17px; }
+  .schmal .badge + .todo-dot { display: none; }
+  .schmal .menu-zurueck .menu-pfeil { display: block; font-size: 18px; }
+  .schmal nav.menu .menu-title { justify-content: center; padding: 6px 0 2px; letter-spacing: 0; border-top: 1px solid var(--line); } .schmal details.menu-fold > summary::after { content: ""; }
+  .schmal .menu-unter { padding-top: 6px; border-top: 1px solid var(--line); }
+  .schmal .side-foot { padding: 0; } .schmal .side-foot a.wechsel { font-size: 0; gap: 0; padding: 9px 0; margin-bottom: 0; }
+}
 .brand:hover strong { color: var(--teal); }
 
 /* Update läuft: gut sichtbarer Hinweis mit drehendem Symbol */
@@ -956,9 +986,9 @@ main :target { box-shadow: 0 0 0 2px var(--blau-3); border-radius: 12px; scroll-
 main .card:target { box-shadow: none; border-color: var(--gruen-5); border-radius: 16px; }
 /* Seitenleiste: Suche (Entwurf A) und Zwischenüberschriften der Gruppe „Einrichtung“ (Gruppierung C) */
 .menu-suche { position: relative; }
-.menu-suche input { width: 100%; padding: 8px 58px 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--grau-1); font-size: 14px; }
-.menu-suche input:focus { background: var(--weiss); border-color: var(--teal); outline: none; }
-.menu-suche kbd { position: absolute; right: 8px; top: 8px; font: 11px/1.6 inherit; color: var(--grau-9); border: 1px solid var(--line); border-radius: 6px; padding: 0 5px; background: var(--weiss); pointer-events: none; }
+nav.menu .menu-suche input { width: 100%; min-height: 0; margin: 0; padding: 7px 58px 7px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--grau-1); font-size: 14px; }
+nav.menu .menu-suche input:focus { background: var(--weiss); border-color: var(--teal); outline: none; }
+.menu-suche kbd { position: absolute; right: 8px; top: 7px; font: 11px/1.6 inherit; color: var(--grau-9); border: 1px solid var(--line); border-radius: 6px; padding: 0 5px; background: var(--weiss); pointer-events: none; }
 .menu-treffer { position: fixed; z-index: 40; width: min(430px, 90vw); max-height: 70vh; overflow-y: auto; background: var(--weiss); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 14px 40px #24463d33; padding: 8px; }
 .menu-treffer p { margin: 8px 8px 4px; font-size: 12px; font-weight: 800; letter-spacing: 1px; color: var(--grau-9); text-transform: uppercase; }
 .menu-treffer p.leer { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 13px; }
@@ -966,8 +996,8 @@ nav.menu a.menu-treffer-zeile { display: flex; justify-content: space-between; g
 nav.menu a.menu-treffer-zeile.an, nav.menu a.menu-treffer-zeile:hover { background: var(--gruen-2); }
 .menu-treffer-zeile small { color: var(--grau-9); font-weight: 400; white-space: nowrap; }
 .menu-unter { display: flex; flex-direction: column; gap: 2px; }
-.menu-untertitel { margin: 8px 10px 2px; font-size: 12px; font-weight: 800; letter-spacing: 1px; color: var(--grau-8); text-transform: uppercase; }
-@media (max-width: 760px) { .menu-suche { flex: 1 1 100%; } .menu-untertitel { display: none; } .menu-unter { flex-direction: row; flex-wrap: wrap; } }
+.menu-untertitel { margin: 2px 10px 0; font-size: 12px; font-weight: 800; letter-spacing: 1px; color: var(--grau-8); text-transform: uppercase; }
+@media (max-width: 760px) { .menu-suche { flex: 1 1 100%; } }
 
 /* Einrichtungsassistent (Entwurf A „Schritt für Schritt“) */
 ol.as-schritte { list-style: none; display: flex; gap: 6px; margin: 0 0 14px; padding: 0; flex-wrap: wrap; }

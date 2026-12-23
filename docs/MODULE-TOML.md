@@ -119,12 +119,12 @@ Virtuelle Drucker des Moduls. Die Druckerverwaltung der Basis legt sie an und en
 | `formats` | nein | nur mit `command`: angenommene Dateitypen, Vorgabe `["application/pdf"]`, höchstens 5 |
 | `ppd` | eins von beiden | Ältere Art: CUPS-Warteschlange mit PPD-Datei aus dem Modulordner (CUPS behandelt PPDs als veraltet) |
 | `backend` | nein | nur mit `ppd`: CUPS-Backend im Modulordner (ausführbar, läuft als Benutzer `lp`). Ohne Backend verwirft die Warteschlange die Ausgabe der Filter (Backend `praxisherz-leer` der Basis) |
-| `share` | nein | Liste aus `"samba"` und `"ipp"`: wie die Arbeitsplätze den Drucker erreichen. IPP ist bei virtuellen Druckern immer an (Standardweg für alle Betriebssysteme), auch wenn es hier fehlt; Samba (alte Windows-Freigabe) ist nur eine Vorgabe für neue Drucker, der Admin schaltet es unter Praxis → Drucker ein oder aus |
+| `share` | nein | Liste aus `"samba"` und `"ipp"`: wie die Arbeitsplätze den Drucker erreichen. IPP ist bei virtuellen Druckern immer an (Standardweg für alle Betriebssysteme), auch wenn es hier fehlt; Samba (alte Windows-Freigabe) ist nur eine Vorgabe für neue Drucker, der Admin schaltet es unter Einrichtung → Drucker ein oder aus |
 
 ### `[printer_list]` – optional
 
 Veränderbare Druckerliste (z. B. Faxdrucker, die der Admin in den Einstellungen des Moduls erweitert). Das Modul schreibt die Namen
-nach `/var/lib/praxisherz/<id>/<file>` (`{"drucker": [{"name": "vFax"}, …]}`); die Basis legt beim Abgleichen (Praxis → Drucker →
+nach `/var/lib/praxisherz/<id>/<file>` (`{"drucker": [{"name": "vFax"}, …]}`); die Basis legt beim Abgleichen (Einrichtung → Drucker →
 „Virtuelle Drucker der Module abgleichen“, auch bei Installieren und Aktualisieren des Moduls) für jeden Namen einen virtuellen Drucker an.
 Alle Drucker der Liste teilen sich Programm, Beschreibung und Papier. Das Programm bekommt den Druckernamen in der Umgebungsvariablen
 `PRAXISHERZ_DRUCKER`. Zusammen mit `[[printers]]` höchstens 10 Drucker.
@@ -185,7 +185,7 @@ installiert sind und einander anmelden: `/var/spool/praxisherz/austausch/<a>_<b>
 
 ### `[[fileshare]]` – optional, höchstens 3, nur `core_api = "2"`
 
-Ordner im Datenverzeichnis des Moduls, den ein Admin unter Praxis → Drucker als **Windows-Freigabe zum Ablegen** einschalten kann
+Ordner im Datenverzeichnis des Moduls, den ein Admin unter Einrichtung → Drucker als **Windows-Freigabe zum Ablegen** einschalten kann
 (Vorgabe: aus). Beim Einschalten vergibt der Admin ein Kennwort (8 bis 64 Zeichen); angemeldet wird mit dem Samba-Benutzer `ph-<id>`, Gastzugriff gibt es nicht (Windows 11 24H2 verlangt eine Anmeldung). Dateien gehören `ph-<id>` (Modus 0600, Ordner 0700); beim Ausschalten wird der Samba-Zugang gelöscht. Erreichbar
 nur, wenn die Firewall „Drucken über Windows-Freigabe (445)“ für das Netz freigegeben ist. Das Modul überwacht den Ordner selbst
 (z. B. mit einer `.path`-Einheit) und muss unvollständig kopierte Dateien abwarten.

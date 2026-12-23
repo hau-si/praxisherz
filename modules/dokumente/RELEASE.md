@@ -1,5 +1,9 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.76
+
+- Hinweise und Anleitung nennen den neuen Menüweg: Drucker sowie Benutzer und Gruppen stehen jetzt unter „Einrichtung“ (Basis 0.22.0-beta.475).
+
 ## 0.1.0-beta.75
 
 - **Dokument geht nach der Einwilligung von selbst hinaus** (Wunsch des Nutzers): Nach „Fragebogen zur Einwilligung schicken“ wartet das Dokument im

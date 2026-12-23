@@ -99,7 +99,7 @@ try {
         }
         if ($weg === 'druck') {
             $queue = $k->druckerRollen()['bon'];
-            if ($queue === '') throw new InvalidArgumentException('Kein Bondrucker zugeordnet: Praxis → Drucker → „Wofür welcher Drucker?“.');
+            if ($queue === '') throw new InvalidArgumentException('Kein Bondrucker zugeordnet: Einrichtung → Drucker → „Wofür welcher Drucker?“.');
             try {
                 $k->drucken($queue, Bon::daten($e, $praxis, $k->bonBreite()), 'Fragebogen QR', ['raw']);
             } catch (RuntimeException $x) {

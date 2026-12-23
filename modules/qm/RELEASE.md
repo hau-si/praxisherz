@@ -1,5 +1,9 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.31
+
+- Anleitung nennen den neuen Menüweg: Drucker sowie Benutzer und Gruppen stehen jetzt unter „Einrichtung“ (Basis 0.22.0-beta.475).
+
 ## 0.1.0-beta.30
 
 - Nach „Gelesen“ und nach dem Vidieren öffnet sich gleich das nächste Dokument, von oben und mit Bestätigung.

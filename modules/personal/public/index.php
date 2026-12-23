@@ -209,7 +209,7 @@ try {
     }
     if ($rel === '/zeugnis/vorschau') {
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
-        if (!$r['akte']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).'], 403);
+        if (!$r['akte']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Einrichtung → Benutzer und Gruppen).'], 403);
         if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $d = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 20000), true);
         $m = is_array($d) && isset($d['ma']) && (is_int($d['ma']) || (is_string($d['ma']) && ctype_digit($d['ma']))) ? Personal::mitarbeiter((int)$d['ma']) : null;
@@ -225,7 +225,7 @@ try {
     // ---- Stempel-Terminal: Mitarbeiterkarte auf dem Kartenleser dieses PCs (die Basis hat sie geprüft und meldet sie im Kopf) ----
     if ($rel === '/terminal/karte') {
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
-        if (!$r['terminal']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).'], 403);
+        if (!$r['terminal']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Einrichtung → Benutzer und Gruppen).'], 403);
         if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $karte = $k->karte();
         if (!$karte) $json(['ok' => true, 'karte' => false]);
@@ -248,7 +248,7 @@ try {
         $ma = (int)($_GET['ma'] ?? 0);
         if (($bwId = (int)($_GET['bewerbung'] ?? 0)) > 0) {
             // Unterlagen zu einer Bewerbung (Lebenslauf, Zeugnisse)
-            if (!$r['bewerbungen']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).'], 403);
+            if (!$r['bewerbungen']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Einrichtung → Benutzer und Gruppen).'], 403);
             if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
             if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > Dokumente::MAX) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB).'], 413);
             $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, Dokumente::MAX + 1);
@@ -263,7 +263,7 @@ try {
         }
         if (($lehr = (int)($_GET['lehr'] ?? 0)) > 0) {
             // Dokument zu einer Person der Lehrpraxis (Bewertungsbogen, Rechnung, unterschriebene Erklärung)
-            if (!$r['akte']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).'], 403);
+            if (!$r['akte']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Einrichtung → Benutzer und Gruppen).'], 403);
             if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
             if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > Dokumente::MAX) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB).'], 413);
             $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, Dokumente::MAX + 1);
@@ -277,7 +277,7 @@ try {
         }
         $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
         $eigeneMeldung = $meldung > 0 && $ich && (int)$ich['id'] === $ma && ($g = Nachweise::meldung($meldung)) && $g['mitarbeiter'] === $ma && $g['status'] === 'offen';
-        if ($gespraech > 0 ? !$r['gespraeche'] : (!$r['akte'] && !($nachweis > 0 && $r['fortbildungen']) && !$eigeneMeldung)) $json(['error' => 'Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).'], 403);
+        if ($gespraech > 0 ? !$r['gespraeche'] : (!$r['akte'] && !($nachweis > 0 && $r['fortbildungen']) && !$eigeneMeldung)) $json(['error' => 'Dafür fehlt Ihnen das Recht (Einrichtung → Benutzer und Gruppen).'], 403);
         if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > Dokumente::MAX) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB).'], 413);
         $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, Dokumente::MAX + 1);
@@ -360,7 +360,7 @@ try {
                 header('Location: ' . $ort, true, 303);
                 exit;
             };
-            $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).');
+            $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht (Einrichtung → Benutzer und Gruppen).');
             switch ($aktion) {
                 case 'stempeln':
                     $ich = Personal::zumLogin($wer['login'], Zeiten::heute());

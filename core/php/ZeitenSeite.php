@@ -18,7 +18,7 @@ final class ZeitenSeite {
     /** @param ?bool $verteilt true = Module haben den aktuellen Stand, false = Verteilung läuft, null = unbekannt (kein Dienst) */
     public function __construct(private Zeiten $z, private string $csrf, private array $nutzer = [], private ?bool $verteilt = null, private bool $google = false, private ?array $googleStand = null) {}
 
-    /** Praxisaushang (Vorlage, automatischer Druck) und die Drucker der Praxis (Praxis → Drucker), von Web::zeitenSeite gesetzt. */
+    /** Praxisaushang (Vorlage, automatischer Druck) und die Drucker der Praxis (Einrichtung → Drucker), von Web::zeitenSeite gesetzt. */
     public ?Aushang $aushang = null;
     /** Letzter gescheiterter Versuch des Verteilens (Meldung des Dienstes), von Web::zeitenSeite gesetzt, solange die Module den Stand nicht haben. */
     public ?array $verteilFehler = null;
@@ -578,7 +578,7 @@ final class ZeitenSeite {
             . $this->form('aushang', '<div class="vg-chips">' . $chips . '</div><textarea name="vorlage" rows="14" maxlength="3000" data-platzhalter-ziel>' . V::h($s['vorlage']) . '</textarea>'
                 . V::checkbox('gross', '1', 'Große Schrift (gut lesbar aus der Ferne)', (bool)$s['gross'])
                 . '<h3>Automatisch drucken' . V::hilfe('Gezählt werden nur Tage mit Sprechzeiten (ohne Feiertage und Schließungen). Gedruckt wird morgens am Drucktag; ein später eingetragener Urlaub am nächsten Morgen. Ändern sich Zeitraum oder Text, wird erneut gedruckt.') . '</h3><div class="zt-reihe"><label>Wann<select name="tage">' . $tage . '</select></label><label>Drucker<select name="drucker">' . $dr . '</select></label></div>'
-                . ($this->drucker ? '' : '<p class="muted small"><strong>Noch kein Drucker eingerichtet</strong> (Praxis → Drucker → Drucker hinzufügen).</p>')
+                . ($this->drucker ? '' : '<p class="muted small"><strong>Noch kein Drucker eingerichtet</strong> (Einrichtung → Drucker → Drucker hinzufügen).</p>')
                 . '<p><button>Speichern</button></p>')
             . (($l = $this->aushang->letzte()) ? '<p class="muted small">Zuletzt automatisch: ' . ($l['ok'] ? '<span class="tag ok">✓</span> ' : '<span class="tag err">Fehler</span> ') . V::h($l['meldung']) . ' (' . V::h(V::date($l['zeit'])) . ')</p>' : '')
             . '</section><section class="card"><h2>Vorschau</h2>'
@@ -780,7 +780,7 @@ final class ZeitenSeite {
             . implode('', array_map($zeile, $liste)) . '</table></div>';
         $o = ($nurLesen ? '' : $this->kopf('urlaube')) . '<section class="card"><h2>Urlaube und Schließungen</h2>';
         $o .= $kommend ? $tabelle($kommend) : '<p class="muted leerstand">Nichts geplant.' . ($nurLesen ? '' : ' <a class="ziel" href="' . self::PFAD . '?neu=1">Schließung eintragen</a>') . '</p>';
-        $o .= '<p class="muted small">' . ($nurLesen ? 'Eintragen und ändern dürfen Mitarbeiter mit dem Recht „Öffnungszeiten“ (Praxis → Benutzer und Gruppen).'
+        $o .= '<p class="muted small">' . ($nurLesen ? 'Eintragen und ändern dürfen Mitarbeiter mit dem Recht „Öffnungszeiten“ (Einrichtung → Benutzer und Gruppen).'
             : 'Eintrag anklicken zum Ändern oder Löschen. Feiertage stehen unter „Einstellungen“.') . '</p></section>';
         if ($vorbei) $o .= '<details class="fold card"><summary>Vergangen (' . count($vorbei) . ')</summary>' . $tabelle(array_reverse($vorbei)) . '</details>';
         return $o;

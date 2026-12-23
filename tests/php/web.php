@@ -175,7 +175,7 @@ function test_mitarbeiter_ohne_otp_und_rechte_je_modul(): void {
     check(str_contains($mz->rahmen('Kasse', '<p>x</p>', ['roh' => true]), 'href="/verwaltung/zeiten">'), 'Modulseite mit Recht: Öffnungszeiten in der Seitenleiste');
     $env->users->setBasisRechte($id, []);
     $start = $b->get('/')->body;
-    check(str_contains($start, '<summary class="menu-title">Anwendungen</summary>') && str_contains($start, 'data-menu="anwendungen"') && !str_contains($start, '<span class="menu-title">Einstellungen</span>'), 'Anwendungen fehlen oder Einstellungen stehen doppelt in der Seitenleiste');
+    check(str_contains($start, 'data-menu="anwendungen"') && !str_contains($start, '<span class="menu-title">Einstellungen</span>'), 'Anwendungen fehlen oder Einstellungen stehen doppelt in der Seitenleiste');
     check($b->get('/_auth/beispiel')->status === 403, 'Zugang zu nicht freigegebenem Modul');
     $env->users->setAccess($id, 'kasse', false, []);
     $env->db->store('erstadmin:kasse', (string)$id);
@@ -259,7 +259,7 @@ function test_verwaltung_braucht_bestaetigung_und_csrf(): void {
     $code = $env->auth->smsCodeIssue($fake);
     check(preg_match('/^\d{6}$/D', $code) === 1, 'SMS-Code ohne 6 Ziffern');
     try { $env->auth->smsCodeIssue($fake); check(false, 'zweiter Code binnen einer Minute'); } catch (\Praxisherz\Core\Problem $e) { }
-    check(str_contains($b->get('/verwaltung/benutzer')->body, 'Server neu starten'), 'Neustart nicht im Menü');
+    check(str_contains($b->get('/verwaltung/benutzer')->body, 'Neu starten</span></a>'), 'Neustart nicht im Menü');
     check(str_contains($b->get('/verwaltung/neustart?art=server')->body, 'Server jetzt neu starten'), 'Neustart-Seite fehlt');
     check(str_contains($b->post('/verwaltung/neustart', ['art' => 'dienste'])->body, 'nicht eingerichtet'), 'Neustart ohne Dienst nicht abgelehnt');
     \Praxisherz\Core\Web::$restartUnit = __FILE__;
@@ -286,7 +286,7 @@ function test_verwaltung_braucht_bestaetigung_und_csrf(): void {
     check(str_contains($home, 'id="erste-schritte"') && !str_contains($home, 'setup-card'), 'Einrichtung steht nicht doppelt auf der Startseite');
     $b->post('/erste-schritte/ausblenden', []);
     $home = $b->get('/')->body;
-    check(str_contains($home, 'setup-card') && str_contains($home, 'nötigen Schritten erledigt') && !str_contains($home, 'href="/verwaltung/einrichtung"><span>'), 'Einrichtungskarte auf der Startseite fehlt oder Menüpunkt noch da');
+    check(str_contains($home, 'setup-card') && str_contains($home, 'nötigen Schritten erledigt') && str_contains($home, 'Offene Punkte</span>'), 'Einrichtungskarte auf der Startseite oder „Offene Punkte“ in der Leiste fehlt');
     check(str_contains($home, '<svg class="ico"'), 'Menüsymbole fehlen');
     $setup = $b->get('/verwaltung/einrichtung')->body;
     // Oben Nötiges, dann Freiwilliges, Erledigtes zugeklappt; keine Legende, keine Marke „optional“ an jeder Zeile.

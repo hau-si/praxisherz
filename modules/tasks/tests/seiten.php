@@ -370,7 +370,7 @@ check(substr_count($o, 'class="tk-etikett"') === 2 && str_contains($o, '/tasks/e
 $o = aufruf($dir, '/tasks/bestellung/etiketten?format=gross', 'ben', 'abhaken,bestellen');
 check(substr_count($o, 'class="tk-etikett"') === 2 && str_contains($o, 'body class="tk-druck tk-etikettseite gross"') && str_contains($o, '/assets/etikett-gross.css') && str_contains($o, '105 × 48 mm'), 'Etiketten mit großer Schrift (A4-Bogen 105 × 48 mm)');
 check(str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen'), 'format=gross') , 'Knopf „Große Schrift“');
-// Etikettendrucker der Basis: Größe aus Praxis → Drucker, Direktdruck als Knopf
+// Etikettendrucker der Basis: Größe aus Einrichtung → Drucker, Direktdruck als Knopf
 $drucker = ['HTTP_X_UNUSED' => '', 'PRAXISHERZ_DRUCKER' => rawurlencode(json_encode(['bon' => '', 'buero' => '', 'etikett' => 'Etiketten', 'etikettformat' => ['groesse' => '50x25', 'dpi' => 203]]))];
 $css = aufruf($dir, '/tasks/etikett.css', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, $drucker);
 check(str_contains($css, '@page { size: 50mm 25mm; margin: 0; }'), 'CSS in der eingestellten Größe');

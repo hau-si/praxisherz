@@ -1,5 +1,9 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.70
+
+- Hinweise und Anleitung nennen den neuen Menüweg: Drucker sowie Benutzer und Gruppen stehen jetzt unter „Einrichtung“ (Basis 0.22.0-beta.475).
+
 ## 0.1.0-beta.69
 
 - Stellen und Lehrpraxis: Texte frei wählbar, eigene Seite „Homepage“ unter Team, Weiterbildung und Ärzte als Stellen, Zahl der bisherigen

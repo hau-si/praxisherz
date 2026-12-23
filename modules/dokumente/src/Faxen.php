@@ -795,7 +795,7 @@ final class Faxen {
         self::druckerDatei();
     }
 
-    /** Namen der Faxdrucker für die Basis (sie legt die Drucker beim Abgleichen an: Praxis → Drucker). */
+    /** Namen der Faxdrucker für die Basis (sie legt die Drucker beim Abgleichen an: Einrichtung → Drucker). */
     public static function druckerDatei(): void {
         $json = (string)json_encode(['drucker' => array_map(fn($x) => ['name' => $x['name']], self::drucker())]);
         $pfad = Speicher::$data . '/drucker.json';

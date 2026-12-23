@@ -254,8 +254,18 @@
     });
     return ohne;
   }
-  /** Zusammengehörendes erkennen: Abschnitte nach Wortlaut und Art der Fragen vorschlagen. */
-  function abschnitteVorschlagen(liste) {
+  /**
+   * Abschnitte vorschlagen. plan = Reihenfolge des passenden Musters [[Kennung, Abschnitt], …] (Gliederung::vorschlag): Fragen werden dann auch umsortiert,
+   * solange der Bogen noch genau diese Fragen hat. Sonst nach Wortlaut und Art der Fragen, ohne die Reihenfolge zu ändern.
+   */
+  function abschnitteVorschlagen(liste, plan) {
+    var nach = {};
+    liste.forEach(function (b) { nach[b.id] = b; });
+    if (plan && plan.length && plan.length === liste.length && plan.every(function (p) { return nach[p[0]]; })) {
+      var da = {}, neu = plan.map(function (p) { var c = kopie(nach[p[0]]); delete c.abschnitt; if (p[1]) c.abschnitt = p[1]; return c; });
+      // Eine Bedingung kann seit dem Laden geändert sein: nie eine Folgefrage vor ihre Frage stellen
+      if (neu.every(function (b) { da[b.id] = 1; return !b.wenn || !b.wenn.id || !nach[b.wenn.id] || da[b.wenn.id]; })) return neu;
+    }
     var art = function (b) {
       var t = (b.frage || '').toLowerCase();
       if (b.typ === 'email' || b.typ === 'telefon' || /e-mail|sms|telefon|handy|anschrift|straße|postleitzahl|wohnort|notfall/.test(t)) return 'Kontakt';

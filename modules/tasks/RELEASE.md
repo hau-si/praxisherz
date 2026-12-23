@@ -1,5 +1,9 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.51
+
+- Hinweise und Anleitung nennen den neuen Menüweg: Drucker sowie Benutzer und Gruppen stehen jetzt unter „Einrichtung“ (Basis 0.22.0-beta.475).
+
 ## 0.1.0-beta.50
 
 - **Neuer Ablauf „EU-Abkommen (EHIC)“** für Patienten mit europäischer Krankenversicherung (EHIC, GHIC, Ersatzbescheinigung PEB): neun Schritte zum Abhaken, vom Prüfen des

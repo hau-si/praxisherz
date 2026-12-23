@@ -218,7 +218,7 @@ try {
         }
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $json(['fehler' => 'POST erforderlich.'], 405);
         if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['fehler' => 'Sitzung abgelaufen.'], 403);
-        if (!$darfWaehlen) $json(['fehler' => 'Dafür fehlt Ihnen das Recht „Wählen“ im Telefon. Der Admin vergibt es unter Praxis → Benutzer und Gruppen.'], 403);
+        if (!$darfWaehlen) $json(['fehler' => 'Dafür fehlt Ihnen das Recht „Wählen“ im Telefon. Der Admin vergibt es unter Einrichtung → Benutzer und Gruppen.'], 403);
         $ein = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 32768), true);
         $feld = static fn(string $f): string => is_array($ein) && is_string($ein[$f] ?? null) ? $ein[$f] : '';
         try {
@@ -298,7 +298,7 @@ try {
     if ($rel === '/anrufe/marke') {
         header('Cache-Control: no-store');
         if (!in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true)) $json(['fehler' => 'Nicht erlaubt.'], 403);
-        if (!$darfWaehlen) $json(['fehler' => 'Dafür fehlt Ihnen das Recht „Wählen“ im Telefon. Der Admin vergibt es unter Praxis → Benutzer und Gruppen.'], 403);
+        if (!$darfWaehlen) $json(['fehler' => 'Dafür fehlt Ihnen das Recht „Wählen“ im Telefon. Der Admin vergibt es unter Einrichtung → Benutzer und Gruppen.'], 403);
         $json(['csrf' => $k->csrf(), 'telefon' => Anrufe::meinTelefon($k, Anlage::laden()) !== '']);
     }
     if (in_array($rel, ['/verzeichnis/schritt', '/anrufe/waehlen'], true)) {
@@ -308,15 +308,15 @@ try {
         $ein = is_array($ein) ? $ein : [];
         try {
             if ($rel === '/anrufe/waehlen') {
-                if (!$darfWaehlen) $json(['fehler' => 'Dafür fehlt Ihnen das Recht „Wählen“ im Telefon. Der Admin vergibt es unter Praxis → Benutzer und Gruppen.'], 403);
+                if (!$darfWaehlen) $json(['fehler' => 'Dafür fehlt Ihnen das Recht „Wählen“ im Telefon. Der Admin vergibt es unter Einrichtung → Benutzer und Gruppen.'], 403);
                 $json(['ok' => true, 'meldung' => Anrufe::waehlen($k, Anlage::laden(), (string)($ein['nummer'] ?? ''))]);
             }
             // Aufruf „Akteneintrag aus Telefon“: Code einlösen, Patient aus T2med für diese Person merken, dann zum passenden Anliegen.
             if (Akte::istStart((string)($ein['code'] ?? ''))) {
                 // Patientenübersicht: das Recht auf das Verzeichnis genügt; ohne beide Rechte bleibt der Patient ungelesen.
                 $uebersicht = Akte::startZiel((string)$ein['code'], $k) === 'patient';
-                if ($uebersicht && !$darfVorgaenge && !$k->darfPatienten()) $json(['fehler' => 'Für die Seite des Patienten fehlt Ihnen das Recht „Verzeichnis“. Der Admin vergibt es unter Praxis → Benutzer und Gruppen.'], 403);
-                if (!$uebersicht && !$darfVorgaenge) $json(['fehler' => 'Dafür fehlt Ihnen das Recht „Anliegen“ im Telefon. Der Admin vergibt es unter Praxis → Benutzer und Gruppen.'], 403);
+                if ($uebersicht && !$darfVorgaenge && !$k->darfPatienten()) $json(['fehler' => 'Für die Seite des Patienten fehlt Ihnen das Recht „Verzeichnis“. Der Admin vergibt es unter Einrichtung → Benutzer und Gruppen.'], 403);
+                if (!$uebersicht && !$darfVorgaenge) $json(['fehler' => 'Dafür fehlt Ihnen das Recht „Anliegen“ im Telefon. Der Admin vergibt es unter Einrichtung → Benutzer und Gruppen.'], 403);
                 $ziel = 'akte';
                 $p = Akte::einloesen((string)$ein['code'], tf_t2med($k), $k, null, $ziel);
                 // Kontext und Name für den Patienten dieses Tabs (andere Module übernehmen ihn beim Öffnen).
@@ -636,7 +636,7 @@ try {
                 $aktion === 'ki-speichern', $aktion === 'live-speichern', $aktion === 'ws-abmelden', $aktion === 'rueckrufliste', $aktion === 'rueckruf-anbieten', $aktion === 'kurzverlauf', $aktion === 'pc-favoriten', $aktion === 'anrufakte-speichern' => $admin && $rel === '/einstellungen',
                 default => $darfNebenstellen,
             };
-            if (!$erlaubt) throw new InvalidArgumentException('Dafür fehlt das Recht. Der Admin vergibt es unter Praxis → Benutzer und Gruppen.');
+            if (!$erlaubt) throw new InvalidArgumentException('Dafür fehlt das Recht. Der Admin vergibt es unter Einrichtung → Benutzer und Gruppen.');
             $neu = match ($aktion) {
                 'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'live-speichern', 'ws-abmelden', 'rueckrufliste', 'kurzverlauf', 'pc-favoriten', 'rufgruppe-schalten', 'rufgruppe-zulassen', 'rufgruppen-speichern', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'akte-einst', 'rueckfragen-speichern' => null,
                 'vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-angaben', 'vorgang-anliegen', 'vorgang-ruecksprache', 'vorgang-zurueck',

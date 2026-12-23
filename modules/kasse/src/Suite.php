@@ -122,10 +122,10 @@ final class Suite {
         return $out;
     }
 
-    /** Papierbreite des Bondruckers in mm (58 oder 80), zentral unter Praxis → Drucker. */
+    /** Papierbreite des Bondruckers in mm (58 oder 80), zentral unter Einrichtung → Drucker. */
     public static function bonBreite(): int { return (self::basis()['bonbreite'] ?? null) === 80 ? 80 : 58; }
 
-    /** @return array{buero:string,bon:string} Warteschlangen laut Praxis → Drucker (leer = nicht zugeordnet). */
+    /** @return array{buero:string,bon:string} Warteschlangen laut Einrichtung → Drucker (leer = nicht zugeordnet). */
     public static function druckerRollen(): array {
         $d = self::basis()['drucker'] ?? [];
         $out = [];
@@ -146,7 +146,7 @@ final class Suite {
         // Bondrucker-Breite kommt aus der Basis, nicht mehr aus den Einstellungen der Kasse.
         $v['printing']['model'] = self::bonBreite() === 80 ? 'tm-m30iii' : 'tm-m10';
         $v['printing']['width_dots'] = Config::PRINTER_MODELS[$v['printing']['model']]['width_dots'];
-        // Drucker richtet die Basis ein (Praxis → Drucker); das Modul druckt nur auf deren Warteschlangen.
+        // Drucker richtet die Basis ein (Einrichtung → Drucker); das Modul druckt nur auf deren Warteschlangen.
         foreach (self::praxis() as $k => $val) $v['practice'][$k] = $val;
         // Kontodaten und Steuerangaben gehören ebenfalls der Basis (Einrichtung → Praxisdaten).
         try {
