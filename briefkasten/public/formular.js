@@ -276,6 +276,9 @@
     es: ['Contacto y consentimientos', 'Sí, acepto todo', 'Para ello necesitamos su correo electrónico. Indíquelo arriba o elija otra opción abajo.', 'Para ello necesitamos su número de móvil. Indíquelo arriba o elija otra opción abajo.']
   };
   Object.keys(KONTAKTWOERTER).forEach(function (c) { KONTAKTFOLGE.forEach(function (k, i) { WOERTER[c][k] = KONTAKTWOERTER[c][i]; }); });
+  var SCHRITT = {de: 'Schritt {n} von {m}', en: 'Step {n} of {m}', tr: 'Adım {n} / {m}', ar: 'الخطوة {n} من {m}', ru: 'Шаг {n} из {m}', uk: 'Крок {n} з {m}', pl: 'Krok {n} z {m}',
+    ro: 'Pasul {n} din {m}', fr: 'Étape {n} sur {m}', it: 'Passaggio {n} di {m}', es: 'Paso {n} de {m}'};
+  Object.keys(SCHRITT).forEach(function (c) { WOERTER[c].schritt = SCHRITT[c]; });
   var SP = 'de';
   function t(k, werte) {
     var s = (WOERTER[SP] || WOERTER.de)[k] || WOERTER.de[k] || k;
@@ -430,7 +433,7 @@
         kasten.appendChild(g.l);
         kasten.appendChild(kg.l);
         k.seite.appendChild(kasten);
-        setTimeout(function () { vonSelbst(g.i); }, 0);
+        if (!k.still) setTimeout(function () { vonSelbst(g.i); }, 0);
         return function () {
           var o = {};
           if (g.i.value.trim() !== '') o.groesse = g.i.value.trim();
@@ -716,6 +719,50 @@
     return folge(bogen, antworten, offen).filter(function (b) { return istBekannt(b) && !offen[b.id] && antworten[b.id] === b.bekannt; }).map(function (b) { return b.id; });
   }
 
+  // ---- Ein Abschnitt je Seite (Wahl des Nutzers 23.12.2026: Entwurf B) ------------------------------------------------------
+
+  /** Passt die Frage mit anderen auf eine Seite? Unterschrift, Zeichnung, lange Texte und schon Festgelegtes stehen weiter allein. */
+  function seitenfaehig(b) {
+    if (!b.ab || b.seite === 'kontakt' || b.bekannt !== undefined || b.zu) return false;
+    if (b.typ === 'info') return String(b.text || '').length <= 400;
+    return ['unterschrift', 'zeichnung'].indexOf(b.typ) < 0;
+  }
+  /**
+   * Seite, zu der die Stelle pos gehört: {liste, von, bis}; null = Frage für sich. liste = alle Bausteine der Seite, auch gerade ausgeblendete Nachfragen;
+   * von, bis = Stellen der ersten und letzten sichtbaren.
+   */
+  function abschnittTeil(bogen, antworten, offen, pos) {
+    var f = folge(bogen, antworten, offen), alle = bogen.bausteine || [], b = f[pos];
+    if (!b || !seitenfaehig(b)) return null;
+    var von = alle.indexOf(b), bis = von, dazu = function (x) { return !!x && x.ab === b.ab && seitenfaehig(x); };
+    while (dazu(alle[von - 1])) von--;
+    while (dazu(alle[bis + 1])) bis++;
+    var liste = alle.slice(von, bis + 1), da = liste.filter(function (x) { return f.indexOf(x) >= 0; });
+    if (liste.filter(function (x) { return x.typ !== 'info'; }).length < 2) return null;
+    return {liste: liste, von: f.indexOf(da[0]), bis: f.indexOf(da[da.length - 1])};
+  }
+  /** Zusammengehörendes: jede Frage mit ihren Nachfragen. */
+  function gruppieren(liste) {
+    var o = [], zu = {};
+    liste.forEach(function (b) {
+      var g = b.wenn && zu[b.wenn.id];
+      if (!g) { g = []; o.push(g); }
+      g.push(b); zu[b.id] = g;
+    });
+    return o;
+  }
+  /** Der wievielte Abschnitt ist die Stelle pos? {n, m}; null ohne Abschnitte (dann zählen die Fragen). */
+  function schritte(bogen, antworten, offen, pos) {
+    var f = folge(bogen, antworten, offen), letzter = null, m = 0, n = 0;
+    if (f[pos] && !f[pos].ab && f[pos].seite !== 'kontakt') return null;
+    f.forEach(function (b, i) {
+      var name = b.seite === 'kontakt' ? '\n' : b.ab;
+      if (name && name !== letzter) { m++; letzter = name; }
+      if (i === pos) n = m;
+    });
+    return m > 1 && n > 0 ? {n: n, m: m} : null;
+  }
+
   // ---- Kontakt und Einwilligungen auf einer Seite ---------------------------------------------------------------------------
 
   /** Sichtbare Bausteine der Seite, zu der die Stelle pos gehört: {von, liste}; null = eine gewöhnliche Frage. */
@@ -955,6 +1002,12 @@
       k.appendChild(el('b', '', (z.daten && z.daten.praxis) || 'Ihre Praxis'));
       k.appendChild(el('span', 'titel', titel));
       if (unter) k.appendChild(el('small', '', unter));
+      if (anteil && anteil.m) {
+        var sch = el('div', 'fort schritte');
+        for (var n = 1; n <= anteil.m; n++) sch.appendChild(el('i', n < anteil.n ? 'da' : (n === anteil.n ? 'jetzt' : '')));
+        sch.setAttribute('aria-hidden', 'true');
+        k.appendChild(sch);
+      }
       if (typeof anteil === 'number') {
         var f = el('div', 'fort');
         var i = el('i');
@@ -967,6 +1020,11 @@
         k.appendChild(f);
       }
       main.appendChild(k);
+    }
+    /** Kopf einer Fragenseite: „Schritt 3 von 10“, ohne Abschnitte wie bisher „Frage 7 von 35“. */
+    function stand(pos, unter, anteil) {
+      var x = schritte(z.daten.bogen, z.antworten, z.offen, pos);
+      if (x) kopf(titel(), t('schritt', x), x); else kopf(titel(), unter, anteil);
     }
     function schloss() { main.appendChild(el('p', 'schloss', t('schloss'))); }
     function unten(zurueck, weiter, weiterText) {
@@ -1322,6 +1380,7 @@
         z.offen = {}; z.jetzt = '';
         z.pos = -1;
         folge(z.daten.bogen, z.antworten, z.offen).forEach(function (b, i) { if (b.id === d.frage) z.pos = i; });
+        z.ziel = d.frage || ''; z.zeigen = '';
         if (z.pos < 0) startSeite(); else frage();
       });
       window.parent.postMessage({typ: 'fb-vorschau-da'}, location.origin);
@@ -1354,7 +1413,7 @@
       var f = folge(bg, z.antworten, z.offen), fragen = f.filter(function (x) { return x.typ !== 'info'; });
       var erste = fragen.indexOf(zeilen[0]) + 1;
       leeren();
-      kopf(titel(), t('frage', {n: zeilen.length > 1 ? erste + '–' + (erste + zeilen.length - 1) : erste, m: fragen.length}), von / f.length);
+      stand(von, t('frage', {n: zeilen.length > 1 ? erste + '–' + (erste + zeilen.length - 1) : erste, m: fragen.length}), von / f.length);
       var s = el('section', 'inhalt');
       s.appendChild(el('h2', '', t('b_titel')));
       s.appendChild(el('p', 'hinweis', t('b_hinweis', {w: t('weiter')})));
@@ -1401,7 +1460,7 @@
       var fragen = f.filter(function (x) { return x.typ !== 'info' && !doppelt(x); }), hier = teil.liste.filter(function (x) { return x.typ !== 'info' && !doppelt(x); }), nr = fragen.indexOf(hier[0]) + 1;
       var oben = window.scrollY;
       leeren();
-      kopf(titel(), t('frage', {n: hier.length > 1 ? nr + '–' + (nr + hier.length - 1) : nr, m: fragen.length}), teil.von / f.length);
+      stand(teil.von, t('frage', {n: hier.length > 1 ? nr + '–' + (nr + hier.length - 1) : nr, m: fragen.length}), teil.von / f.length);
       var s = el('section', 'inhalt kontakt');
       s.appendChild(el('h2', '', t('k_titel')));
       var meld = {}, felder = {};
@@ -1482,11 +1541,221 @@
       } else if (meldung) zeigen(fehlerId, meldung);
     }
 
+    /** Große Felder nebeneinander (am Handy ab sieben Stufen zweizeilig); die Texte der beiden Enden stehen darunter. gewaehlt(n) nach jedem Tipp. */
+    function skalaFeld(b, bg, wert, platz, gewaehlt) {
+      var smin = typeof b.min === 'number' ? b.min : 0, smax = typeof b.max === 'number' ? b.max : 5;
+      var reihe = el('div', 'skala sk-' + (smax - smin + 1));
+      reihe.setAttribute('role', 'group');
+      reihe.setAttribute('aria-label', txt(bg, b, 'frage'));
+      for (var sn = smin; sn <= smax; sn++) (function (n) {
+        var ende = n === smin ? txt(bg, b, 'links') : (n === smax ? txt(bg, b, 'rechts') : ''), k = el('button', 'stufe', String(n));
+        k.type = 'button';
+        if (ende) k.setAttribute('aria-label', n + ': ' + ende);
+        k.setAttribute('aria-pressed', String(wert === n));
+        k.addEventListener('click', function () {
+          reihe.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === k)); });
+          gewaehlt(n);
+        });
+        reihe.appendChild(k);
+      })(sn);
+      platz.appendChild(reihe);
+      if (txt(bg, b, 'links') || txt(bg, b, 'rechts')) {
+        var enden = el('div', 'enden');
+        [[smin, 'links'], [smax, 'rechts']].forEach(function (x) { enden.appendChild(el('span', '', txt(bg, b, x[1]) ? x[0] + ' = ' + txt(bg, b, x[1]) : '')); });
+        enden.setAttribute('aria-hidden', 'true');
+        platz.appendChild(enden);
+      }
+      return reihe;
+    }
+    function eingabeFeld(b) {
+      var e = el(b.typ === 'textlang' ? 'textarea' : 'input', 'eingabe');
+      if (b.typ === 'datum') e.type = 'date';
+      if (b.typ === 'zahl') { e.inputMode = 'decimal'; e.autocomplete = 'off'; }
+      if (b.typ === 'telefon') { e.type = 'tel'; e.autocomplete = 'tel'; e.maxLength = 30; }
+      if (b.typ === 'email') { e.type = 'email'; e.autocomplete = 'email'; e.maxLength = 254; }
+      if (b.typ === 'text') e.maxLength = 300;
+      if (b.typ === 'textlang') { e.maxLength = 3000; e.rows = 5; }
+      return e;
+    }
+
+    /**
+     * Alle Fragen eines Abschnitts auf einer Seite. Nachfragen erscheinen unter ihrer Frage, sobald die Antwort passt; die Seite bleibt dabei stehen (nichts wird
+     * neu gezeichnet). Fehlt etwas, steht der Hinweis an jeder betroffenen Frage. Aus der Übersicht geöffnet, führt „Weiter“ dorthin zurück.
+     */
+    function abschnittSeite(teil, meldung) {
+      var bg = z.daten.bogen, start = folge(bg, z.antworten, z.offen)[z.pos].id, zurUebersicht = !!z.zeigen, ziel = meldung || z.zeigen || z.ziel ? start : '';
+      z.ziel = '';
+      melden(ziel || teil.liste.filter(function (b) { return b.typ !== 'info'; })[0].id);
+      var liste = teil.liste.filter(function (b) { return !schonDa(b) || b.id === ziel; });      // steht schon auf der ersten Seite
+      liste.forEach(function (b) { if (b.typ === 'auswahl' && z.antworten[b.id] === undefined && typeof b.vorwahl === 'number' && (b.optionen || [])[b.vorwahl]) z.antworten[b.id] = b.vorwahl; });
+      leeren();
+      stand(teil.von);
+      var s = el('section', 'inhalt seite'), gitter = el('div', 's-gitter'), zeilen = {}, name = abschnitt(bg, teil.liste[0]);
+      if (name) s.appendChild(el('h2', '', name));
+
+      function lesenAlle() {
+        liste.forEach(function (b) {
+          if (!zeilen[b.id] || !zeilen[b.id].lesen) return;
+          var w = zeilen[b.id].lesen();
+          if (leer(b, w)) delete z.antworten[b.id]; else z.antworten[b.id] = w;
+        });
+      }
+      function sichtbareZeilen() { var f = folge(bg, z.antworten, z.offen); return liste.filter(function (b) { return f.indexOf(b) >= 0; }); }
+      function nachsehen() {
+        lesenAlle();
+        var da = sichtbareZeilen();
+        liste.forEach(function (b) { zeilen[b.id].box.hidden = da.indexOf(b) < 0; });
+        gitter.querySelectorAll('.s-gruppe').forEach(function (g) { g.hidden = !g.querySelector('.s-zeile:not([hidden])'); });
+      }
+      /** Nach einer Wahl: die nächste offene Frage ins Bild holen, falls sie darunter liegt. */
+      function naechste(b) {
+        nachsehen();
+        var da = sichtbareZeilen(), n = da.slice(da.indexOf(b) + 1).filter(function (x) { return x.typ !== 'info' && leer(x, z.antworten[x.id]); })[0];
+        if (!n) return;
+        var r = zeilen[n.id].box.getBoundingClientRect(), tief = Math.min(r.bottom + 16 - fuss.getBoundingClientRect().top, r.top - 16);
+        if (tief > 0) window.scrollBy({top: tief, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+      }
+      /** Enter: ins nächste Feld der Seite, nach dem letzten weiter. */
+      function feldWeiter(e) {
+        var alle = [].filter.call(s.querySelectorAll('input,textarea'), function (x) { return x.offsetParent !== null; }), n = alle[alle.indexOf(e) + 1];
+        if (n) n.focus(); else weiter();
+      }
+      function eingabe(b, e) {
+        e.setAttribute('aria-labelledby', 's-' + b.id);
+        if (b.typ !== 'textlang') {
+          e.enterKeyHint = 'next';
+          e.addEventListener('keydown', function (x) { if (x.key === 'Enter') { x.preventDefault(); feldWeiter(e); } });
+        }
+        return e;
+      }
+      function wahlFeld(b, reihe, zeile) {
+        var mehr = b.typ === 'mehrfach', wert = z.antworten[b.id], gewaehlt = mehr ? (Array.isArray(wert) ? wert.slice() : []) : (wert === undefined ? [] : [wert]);
+        var opt = b.typ === 'janein' ? [['ja', t('ja')], ['nein', t('nein')]] : (b.optionen || []).map(function (o, i) { return [i, optText(bg, b, i)]; });
+        var eigen = gewaehlt.filter(function (x) { return typeof x === 'string' && b.typ !== 'janein'; })[0], g = el('div', 's-wahl' + (b.typ === 'janein' ? ' gleich' : '')), knoepfe = [], feld = null;
+        gewaehlt = gewaehlt.filter(function (x) { return b.typ === 'janein' || typeof x === 'number'; });
+        if (eigen !== undefined) gewaehlt.push('+');
+        if (b.sonstiges && b.typ !== 'janein') opt.push(['+', t('sonstiges')]);
+        g.setAttribute('role', 'group'); g.setAttribute('aria-labelledby', 's-' + b.id);
+        function zeigen() {
+          knoepfe.forEach(function (k, i) { k.setAttribute('aria-pressed', String(gewaehlt.indexOf(opt[i][0]) >= 0)); });
+          if (feld) feld.hidden = gewaehlt.indexOf('+') < 0;
+        }
+        opt.forEach(function (o) {
+          var k = el('button', 'option' + (mehr ? ' mehr' : ''));
+          k.type = 'button';
+          k.appendChild(el('span', '', o[1]));
+          k.addEventListener('click', function () {
+            var da = gewaehlt.indexOf(o[0]) >= 0;
+            if (mehr) gewaehlt = da ? gewaehlt.filter(function (x) { return x !== o[0]; }) : gewaehlt.concat([o[0]]);
+            else gewaehlt = da && !b.pflicht ? [] : [o[0]];        // noch einmal angetippt: keine Angabe
+            zeigen();
+            zeile.meld.hidden = true;
+            if (o[0] === '+' && !feld.hidden) { nachsehen(); feld.focus(); } else if (mehr || !gewaehlt.length) nachsehen(); else naechste(b);
+          });
+          knoepfe.push(k); g.appendChild(k);
+        });
+        reihe.appendChild(g);
+        if (b.sonstiges && b.typ !== 'janein') {
+          feld = eingabe({id: b.id, typ: 'text'}, el('input', 'eingabe'));
+          feld.maxLength = 300; feld.setAttribute('aria-label', t('sonstiges')); feld.removeAttribute('aria-labelledby');
+          if (eigen !== undefined) feld.value = eigen;
+          reihe.appendChild(feld);
+        }
+        zeigen();
+        zeile.ohneText = function () { return !!feld && gewaehlt.indexOf('+') >= 0 && feld.value.trim() === ''; };
+        return function () {
+          var aus = gewaehlt.filter(function (x) { return x !== '+'; });
+          if (mehr) aus.sort(function (a, c) { return a - c; });
+          if (gewaehlt.indexOf('+') >= 0 && feld.value.trim() !== '') aus.push(feld.value.trim());
+          return mehr ? aus : aus[0];
+        };
+      }
+      gruppieren(liste).forEach(function (gruppe) {
+        var g = el('div', 's-gruppe'), erste = gruppe[0];
+        if (['mehrfach', 'skala', 'info', 'textlang', 'rauchen', 'koerper'].indexOf(erste.typ) >= 0 || (erste.typ === 'auswahl' && (erste.optionen || []).length > 4)) g.classList.add('breit');
+        gruppe.forEach(function (b) {
+          var box = el('div', 's-zeile' + (b === erste ? '' : ' s-folge')), meld = el('p', 'fehler'), zeile = zeilen[b.id] = {box: box, meld: meld};
+          var frageText = txt(bg, b, 'frage'), kopfzeile = el('p', 'k-frage', frageText), wert = z.antworten[b.id];
+          kopfzeile.id = 's-' + b.id;
+          box.setAttribute('data-id', b.id);
+          meld.hidden = true; meld.setAttribute('role', 'alert');
+          if (frageText) box.appendChild(kopfzeile);
+          if (b.typ === 'info') box.appendChild(absaetze(txt(bg, b, 'text')));
+          if (b.hilfe) box.appendChild(el('p', 'hinweis', txt(bg, b, 'hilfe')));
+          if (FACH[b.typ]) {
+            var fachwert = wert;
+            var fach = FACH[b.typ].zeigen({b: b, bogen: bg, wert: wert, seite: box, still: true, setzen: function (w) { fachwert = w; }, weiter: function () { feldWeiter(document.activeElement); },
+              weiterGehen: function () { naechste(b); }, knopfWeiter: function () { meld.hidden = true; }});
+            zeile.lesen = function () { var w = fach(); return w === undefined ? (leer(b, fachwert || {}) ? undefined : fachwert) : w; };
+          } else if (b.typ === 'skala') {
+            var stufe = wert;
+            skalaFeld(b, bg, wert, box, function (n) { stufe = n; meld.hidden = true; naechste(b); });
+            zeile.lesen = function () { return stufe; };
+          } else if (['janein', 'auswahl', 'mehrfach'].indexOf(b.typ) >= 0) zeile.lesen = wahlFeld(b, box, zeile);
+          else if (b.typ !== 'info') {
+            var e = eingabe(b, eingabeFeld(b));
+            if (b.typ === 'textlang') e.rows = 2;
+            e.value = wert === undefined ? '' : String(wert);
+            if (b.einheit) { var mit = el('div', 's-einheit'); mit.appendChild(e); mit.appendChild(el('span', 'einheit', txt(bg, b, 'einheit'))); box.appendChild(mit); } else box.appendChild(e);
+            zeile.lesen = function () { return e.value.trim(); };
+          }
+          box.appendChild(meld);
+          if (VORSCHAU && b.typ !== 'info') box.addEventListener('focusin', function () { melden(b.id); });
+          g.appendChild(box);
+        });
+        gitter.appendChild(g);
+      });
+      s.appendChild(gitter);
+      s.addEventListener('input', function (x) {
+        var box = x.target.closest('.s-zeile');
+        if (box) zeilen[box.getAttribute('data-id')].meld.hidden = true;
+        nachsehen();
+      });
+      main.appendChild(s);
+      schloss();
+      m.angaben = false;
+      nachsehen();
+      merkZeile();
+      merkSchreiben();
+      merkBeimTippen(s, lesenAlle);
+      function zeigenBei(id) {
+        zeilen[id].box.scrollIntoView({block: 'center'});
+        var e = zeilen[id].box.querySelector('.s-zeile > .s-wahl button, input:not([hidden]), textarea, button');
+        if (e && !VORSCHAU) e.focus({preventScroll: true});
+      }
+      function weiter() {
+        lesenAlle();
+        var da = sichtbareZeilen(), falsch = '';
+        da.forEach(function (b) {
+          var x = zeilen[b.id].ohneText && zeilen[b.id].ohneText() ? t('sonstiges_fehlt') : pruefen(b, z.antworten[b.id]);
+          zeilen[b.id].meld.textContent = x; zeilen[b.id].meld.hidden = !x;
+          if (x && !falsch) falsch = b.id;
+        });
+        if (falsch) { zeigenBei(falsch); return; }
+        if (zurUebersicht) { uebersicht(); return; }
+        z.pos = folge(bg, z.antworten, z.offen).indexOf(da[da.length - 1]);
+        weiterGehen();
+      }
+      var fuss = unten(function () {
+        lesenAlle();
+        if (zurUebersicht) { uebersicht(); return; }
+        z.pos = abschnittTeil(bg, z.antworten, z.offen, folge(bg, z.antworten, z.offen).indexOf(sichtbareZeilen()[0])).von;
+        zurueckGehen();
+      }, weiter, t('weiter'));
+      if (ziel && zeilen[ziel] && !zeilen[ziel].box.hidden) {
+        if (meldung) { zeilen[ziel].meld.textContent = meldung; zeilen[ziel].meld.hidden = false; }
+        zeigenBei(ziel);
+      }
+    }
+
     /** Karte der Frage z.pos; meldung = Hinweis, warum sie noch einmal erscheint. */
     function frage(meldung) {
       bekanntPruefen();
       if (kontaktTeil(z.daten.bogen, z.antworten, z.offen, z.pos)) { z.jetzt = ''; kontaktSeite(meldung); return; }
       if (!z.jetzt && !meldung && zeileHier(z.pos)) { bekanntSeite(); return; }
+      var teil = z.jetzt ? null : abschnittTeil(z.daten.bogen, z.antworten, z.offen, z.pos);
+      if (teil) { abschnittSeite(teil, meldung); return; }
+      z.ziel = '';
       var f = folge(z.daten.bogen, z.antworten, z.offen);
       if (z.pos >= f.length) { uebersicht(); return; }
       var b = f[z.pos];
@@ -1495,7 +1764,7 @@
       var nr = fragen.indexOf(b) + 1;
       leeren();
       var bg = z.daten.bogen;
-      kopf(titel(), b.typ === 'info' ? t('hinweis') : t('frage', {n: nr, m: fragen.length}), f.length ? z.pos / f.length : 0);
+      stand(z.pos, b.typ === 'info' ? t('hinweis') : t('frage', {n: nr, m: fragen.length}), f.length ? z.pos / f.length : 0);
       var s = el('section', 'inhalt');
       var ab = abschnitt(bg, b);
       if (ab && ab !== txt(bg, b, 'frage')) s.appendChild(el('p', 'abschnitt', ab));
@@ -1545,33 +1814,8 @@
           setzen: setzen, weiter: function () { weiter(); }, weiterGehen: einmalWeiter,
           knopfWeiter: function () { fuss.querySelector('.haupt').textContent = t('weiter'); meld.hidden = true; }});
       } else if (b.typ === 'skala') {
-        // Große Felder nebeneinander (am Handy ab sieben Stufen zweizeilig); die Texte der beiden Enden stehen darunter.
         sofort = true;
-        var smin = typeof b.min === 'number' ? b.min : 0;
-        var smax = typeof b.max === 'number' ? b.max : 5;
-        var reihe = el('div', 'skala sk-' + (smax - smin + 1));
-        reihe.setAttribute('role', 'group');
-        reihe.setAttribute('aria-label', txt(bg, b, 'frage'));
-        for (var sn = smin; sn <= smax; sn++) (function (n) {
-          var ende = n === smin ? txt(bg, b, 'links') : (n === smax ? txt(bg, b, 'rechts') : '');
-          var k = el('button', 'stufe', String(n));
-          k.type = 'button';
-          if (ende) k.setAttribute('aria-label', n + ': ' + ende);
-          k.setAttribute('aria-pressed', String(wert === n));
-          k.addEventListener('click', function () {
-            setzen(n);
-            reihe.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === k)); });
-            setTimeout(einmalWeiter, 220);
-          });
-          reihe.appendChild(k);
-        })(sn);
-        s.appendChild(reihe);
-        if (txt(bg, b, 'links') || txt(bg, b, 'rechts')) {
-          var enden = el('div', 'enden');
-          [[smin, 'links'], [smax, 'rechts']].forEach(function (x) { enden.appendChild(el('span', '', txt(bg, b, x[1]) ? x[0] + ' = ' + txt(bg, b, x[1]) : '')); });
-          enden.setAttribute('aria-hidden', 'true');
-          s.appendChild(enden);
-        }
+        skalaFeld(b, bg, wert, s, function (n) { setzen(n); setTimeout(einmalWeiter, 220); });
       } else if (b.typ === 'janein' || b.typ === 'auswahl') {
         sofort = true;
         var liste = el('div', 'wahl');
@@ -1690,13 +1934,7 @@
           return aus.toDataURL('image/png');
         };
       } else if (b.typ !== 'info') {
-        var eingabe = el(b.typ === 'textlang' ? 'textarea' : 'input', 'eingabe');
-        if (b.typ === 'datum') eingabe.type = 'date';
-        if (b.typ === 'zahl') { eingabe.inputMode = 'decimal'; eingabe.autocomplete = 'off'; }
-        if (b.typ === 'telefon') { eingabe.type = 'tel'; eingabe.autocomplete = 'tel'; eingabe.maxLength = 30; }
-        if (b.typ === 'email') { eingabe.type = 'email'; eingabe.autocomplete = 'email'; eingabe.maxLength = 254; }
-        if (b.typ === 'text') eingabe.maxLength = 300;
-        if (b.typ === 'textlang') { eingabe.maxLength = 3000; eingabe.rows = 5; }
+        var eingabe = eingabeFeld(b);
         eingabe.value = wert === undefined ? '' : String(wert);
         eingabe.setAttribute('aria-label', txt(bg, b, 'frage') || 'Antwort');
         s.appendChild(eingabe);
@@ -1735,7 +1973,7 @@
     }
 
     function uebersicht() {
-      z.jetzt = '';
+      z.jetzt = z.zeigen = '';
       bekanntPruefen();
       var f = folge(z.daten.bogen, z.antworten, z.offen), nurBestaetigt = bestaetigte(z.daten.bogen, z.antworten, z.offen);
       z.pos = f.length;
@@ -1779,7 +2017,7 @@
       var u = unten(function () { z.pos = f.length - 1; frage(); }, async function () {
         // Fehlt noch etwas, nie absenden: Die Praxis müsste den ganzen Bogen verwerfen.
         var offen = ersterFehler(z.daten.bogen, z.antworten, z.offen);
-        if (offen) { z.pos = offen.pos; frage(offen.text); return; }
+        if (offen) { z.pos = offen.pos; z.zeigen = f[offen.pos] ? f[offen.pos].id : ''; frage(offen.text); return; }
         if (VORSCHAU) { status.textContent = 'Das ist nur die Vorschau: Hier wird nichts gesendet.'; return; }
         var k = u.querySelector('.haupt');
         k.disabled = true;
@@ -1887,7 +2125,7 @@
 
   if (typeof window !== 'undefined') window.PraxisherzFormular = {verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, b64: b64, vonB64: vonB64, tabletLesen: tabletLesen, tabletZurueck: tabletZurueck, schriftLesen: schriftLesen, schriftSetzen: schriftSetzen, schriftWahl: schriftWahl};
   if (typeof module === 'object' && module.exports) {
-    module.exports = {fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, istBekannt: istBekannt, alsZeile: alsZeile, kontaktTeil: kontaktTeil, einverstanden: einverstanden, kontaktFehler: kontaktFehler, bestaetigte: bestaetigte, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen};
+    module.exports = {abschnittTeil: abschnittTeil, gruppieren: gruppieren, schritte: schritte, fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, istBekannt: istBekannt, alsZeile: alsZeile, kontaktTeil: kontaktTeil, einverstanden: einverstanden, kontaktFehler: kontaktFehler, bestaetigte: bestaetigte, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen};
   }
   /** Am Tablet der Praxis keine Links aus der Seite heraus: Fußzeile zeigt nur den Hinweis auf die Anmeldung. */
   function fussTablet() {

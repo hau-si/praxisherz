@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.476",
+    "punkte": [
+      {
+        "titel": "Fragebögen gehen schneller",
+        "text": "Patienten sehen jetzt alle Fragen eines Abschnitts auf einer Seite; Nachfragen erscheinen nur, wenn sie nötig sind. Das gilt für Bögen mit Abschnitten. Bitte den Briefkasten auf dem Webspace aktualisieren.",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.475",
     "punkte": [
       {
