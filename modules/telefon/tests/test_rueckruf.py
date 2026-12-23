@@ -164,6 +164,7 @@ class EchteAnlage(unittest.TestCase):
                     '[ph-test-ein]\nexten => mit,1,Goto(kfx-phone-queue,s,1)\nexten => ohne,1,Set(CALLERID(num-pres)=prohib)\n same => n,Goto(kfx-phone-queue,s,1)\n'
                     '[ph-test-anrufer]\nexten => _X,1,Wait(${EXTEN})\n same => n,SendDTMF(${TASTEN})\n same => n,Wait(90)\n'
                     'exten => warten,1,Wait(90)\nexten => taste,1,SendDTMF(5)\n same => n,Wait(90)\n')
+        ersetzen('logger.conf', ('dateformat=%F %T', 'dateformat=%s.%3q'))      # Zeiten auf Tausendstel genau (protokollzeit)
         with (etc / 'logger.conf').open('a') as f:
             f.write('voll.log => verbose\n')
         env = umgebung(t)
@@ -221,6 +222,12 @@ class EchteAnlage(unittest.TestCase):
     def gespielt(self, kanal: str, name: str) -> list[str]:
         return re.findall(rf"<{re.escape(kanal)}> Playing '[^']*{name}[^']*' \(language '([^']*)'\)", self.protokoll())
 
+    def protokollzeit(self, muster: str) -> float:
+        """Zeit (Sekunden mit Tausendsteln) der ersten passenden Zeile im Protokoll der Anlage."""
+        m = re.search(rf'^\[([\d.]+)\][^\n]*{muster}', self.protokoll(), re.M)
+        self.assertIsNotNone(m, muster)
+        return float(m[1])
+
     def eintraege(self) -> list[dict]:
         from cryptography.hazmat.primitives import hashes, serialization
         from cryptography.hazmat.primitives.asymmetric import padding
@@ -248,11 +255,11 @@ class EchteAnlage(unittest.TestCase):
         andere = self.anruf('0305550100', '7', '1')      # hat das Angebot gehört, drückt eine andere Taste
         reihe = [a, ohne, gesperrt, andere]
         self.assertEqual(self.wartende(), reihe)
-        while time.time() < beginn + self.FREI - 1.5:
-            time.sleep(0.1)
-        self.assertEqual(self.gespielt(a, 'angebot'), [], 'Angebot zu früh')
         self.assertEqual(self.eintraege(), [])
-        self.ohr.lesen(12 - (time.time() - beginn))
+        self.ohr.lesen(max(12 - (time.time() - beginn), 8.5))       # auf einem langsamen Rechner ab dem letzten Anrufer gerechnet
+        # Zeiten aus dem Protokoll der Anlage, nicht vom Test aus gemessen (der ist unter Last selbst zu spät dran)
+        dauer = self.protokollzeit(rf"<{re.escape(a)}> Playing '[^']*angebot") - self.protokollzeit(rf'Executing [^\n]* Queue\("{re.escape(a)}"')
+        self.assertGreaterEqual(dauer, self.FREI - 1.5, 'Angebot zu früh')
         self.assertGreaterEqual(len(self.gespielt(a, 'angebot')), 2, 'Angebot kommt nach der Zeit und wiederholt sich')
         self.assertEqual(set(self.gespielt(a, 'angebot')), {'de_kienzlefon_rr'})
         self.assertGreaterEqual(len(self.gespielt(andere, 'angebot')), 1)

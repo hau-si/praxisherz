@@ -331,20 +331,24 @@ class Gespraech(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
+    def ersatz_fuehrt(self, extern: bool) -> None:
+        self.ersatz(extern, True)
+        self.gehoert = ['Ich brauche Ramipril.']
+        self.antworten = [{'antwort': 'Alles notiert.', 'fertig': True, 'art': 'rezept', 'zusammenfassung': 'Rezept Ramipril', 'weiter': ''}]
+        self.dienst()
+        self.anruf(Kanal("0309999999"))
+        self.assertIn('Alles notiert.', self.gesprochen)
+        texte = [json.loads(k)['model'] for u, k in self.anfragen if u.endswith('/chat/completions')]
+        self.assertGreaterEqual(len(texte), 2)                     # Probe und Gespräch
+        self.assertNotIn('fest', texte)                            # das eigene Modell gilt nur beim Hauptanbieter
+        self.assertTrue(self.frei())
+
+    # Zwei Tests statt einer Schleife: Der KI-Dienst des ersten Durchgangs liefe sonst weiter und nähme dem zweiten Aufträge weg.
     def test_ersatz_fuehrt_das_gespraech(self):
-        for extern in (False, True):
-            with self.subTest(extern=extern):
-                self.setUp()
-                self.ersatz(extern, True)
-                self.gehoert = ['Ich brauche Ramipril.']
-                self.antworten = [{'antwort': 'Alles notiert.', 'fertig': True, 'art': 'rezept', 'zusammenfassung': 'Rezept Ramipril', 'weiter': ''}]
-                self.dienst()
-                self.anruf(Kanal("0309999999"))
-                self.assertIn('Alles notiert.', self.gesprochen)
-                texte = [json.loads(k)['model'] for u, k in self.anfragen if u.endswith('/chat/completions')]
-                self.assertGreaterEqual(len(texte), 2)                     # Probe und Gespräch
-                self.assertNotIn('fest', texte)                            # das eigene Modell gilt nur beim Hauptanbieter
-                self.assertTrue(self.frei())
+        self.ersatz_fuehrt(False)
+
+    def test_externer_ersatz_fuehrt_das_gespraech(self):
+        self.ersatz_fuehrt(True)
 
     def test_externer_ersatz_ohne_zustimmung_tastenmenue(self):
         self.ersatz(True, False)
