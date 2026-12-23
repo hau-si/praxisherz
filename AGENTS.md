@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.471 (Agent 2.27.0), Dokumente (`dokumente`) 0.1.0-beta.75, Sono (`sono`) 0.1.0-beta.55, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.99, Briefkasten 0.1.0-beta.23, Lizenzserver 0.1.0-beta.22, Kasse (`kasse`) 2.3.4-beta.157, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.110, Telefon 0.1.0-beta.203, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.472 (Agent 2.27.0), Dokumente (`dokumente`) 0.1.0-beta.75, Sono (`sono`) 0.1.0-beta.55, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.100, Briefkasten 0.1.0-beta.23, Lizenzserver 0.1.0-beta.22, Kasse (`kasse`) 2.3.4-beta.157, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.110, Telefon 0.1.0-beta.203, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -48,6 +48,11 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 - `provisionierung` in `anlage.json`: `thema` Dark|Light, `telefonbuch` aus|fest|patienten (Vorgabe fest), `privat` aus|name|bild (Vorgabe aus); Listen `THEMEN|TELEFONBUCH|PRIVAT` in `lib/anlage.py` und `Anlage.php` gleich halten.
 - **Telefonbuch liegt nie auf dem Gerät** (Wunsch des Nutzers): `dkey_directory` = `url …/<Schlüssel>/telefonbuch.xml`, `prov-dienst` (`buch_xml|buch_treffer`) liefert Suchmaske und Treffer, Patienten erst ab `PATIENT_MIN` 3 Zeichen; Suchwörter nie protokollieren.
 - Privat: `anlage` schreibt `<daten>/privat-anzeige.json`, die AGI setzt „Privat:“ vor den Namen und `__PH_BILD` (Adresse aus `prov-stand/*.json` Feld `server`), `ph-klingelton` macht daraus `Call-Info … purpose=icon`; Bild `medien/privat.jpg` ohne Schlüssel. **Am Snom ungeprüft:** Bild, Taste „Verzeichnis“, helles Schema.
+
+### Gliederung der mitgelieferten Bögen (Fragebogen beta.100, Basis beta.472; Wunsch des Nutzers 23.12.2026, keine Entwürfe gezeigt)
+
+- `src/Gliederung.php` `plaene()` = Abschnitte und Reihenfolge je Muster (Anlass → Gesundheit → Lebensstil → Beruf/Notfall → Versicherung → Kontakt und Einwilligungen → Abschluss). `Muster::alle|dateien` liefern gegliedert, **die Dateien in `muster/` behalten die frühere Reihenfolge** (`Muster::roh`, daran erkennt `nachtragen`, ob die Praxis umsortiert hat). **Neue Frage in einem Muster ⇒ auch in `plaene()` eintragen** (Test).
+- `nachtragen` (Haken update, einmal): nur Bögen ohne Abschnitte und mit unveränderter Reihenfolge; Editor-Knopf „In Abschnitte gliedern“ nutzt `vorschlag`. Der Patient sieht nur die Reihenfolge, keine Abschnittstitel.
 
 ### Aufnahmebogen = „Daten geprüft“ (Fragebogen beta.99; Wunsch des Nutzers 23.12.2026)
 

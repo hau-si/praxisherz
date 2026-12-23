@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.472
+
+- „Neu in Praxisherz“: gegliederte Fragebögen (Fragebogen 0.1.0-beta.100).
+
 ## 0.22.0-beta.471
 
 - **Praxis → Verzeichnis sucht beim Tippen** (Wunsch des Nutzers 23.12.2026): Treffer und Filterzahlen erscheinen sofort, Namensteile in beliebiger

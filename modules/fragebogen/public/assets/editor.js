@@ -336,7 +336,7 @@
     });
     suche.addEventListener('input', gliederungZeichnen);
     suche.addEventListener('keydown', function (e) { if (e.key === 'Escape' && suche.value) { e.stopPropagation(); suche.value = ''; gliederungZeichnen(); } });
-    document.querySelector('[data-fb-gliedern] button').addEventListener('click', function () { var id = (bausteine[gew] || {}).id; bausteine = F.abschnitteVorschlagen(bausteine); waehlen(id, true); });
+    document.querySelector('[data-fb-gliedern] button').addEventListener('click', function () { var id = (bausteine[gew] || {}).id; bausteine = F.abschnitteVorschlagen(bausteine, daten.gliederung); waehlen(id, true); });
 
     // Frühere Gruppen (Rauchen, Größe/Gewicht/BMI) erkannt: ein Knopf fasst sie zusammen, gültig wird es erst mit „Übernehmen“.
     var fassen = null;

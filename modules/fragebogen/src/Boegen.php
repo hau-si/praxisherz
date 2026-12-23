@@ -834,6 +834,16 @@ final class Boegen {
         Speicher::pdo()->prepare('UPDATE boegen SET daten = ?, version = version + 1, geaendert = ?, geaendert_von = ? WHERE id = ?')->execute([$json, time(), $wer, $id]);
     }
 
+    /** Nur Reihenfolge und Abschnitte ändern (Gliederung::nachtragen): dieselben Fragen müssen danach alle noch da sein. */
+    public static function gliederungSetzen(int $id, array $bausteine): void {
+        $b = self::eins($id);
+        if (!$b) throw new \InvalidArgumentException('Fragebogen nicht gefunden.');
+        $kern = static function (array $l): array { $o = []; foreach ($l as $x) { unset($x['abschnitt']); ksort($x); $o[(string)$x['id']] = $x; } ksort($o); return $o; };
+        $neu = self::pruefen(['bausteine' => $bausteine] + $b['daten']);
+        if ($kern($neu['bausteine']) !== $kern($b['daten']['bausteine'])) throw new \InvalidArgumentException('Die Fragen passen nicht mehr zum Bogen.');
+        self::datenSetzen($id, $neu, 'Praxisherz (Abschnitte)');
+    }
+
     /** Sprachfassung mit DeepL erzeugen (ersetzt eine vorhandene dieser Sprache). */
     public static function spracheUebersetzen(int $id, string $sprache, Deepl $deepl, string $wer): void {
         $b = self::eins($id);

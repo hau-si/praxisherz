@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.472",
+    "punkte": [
+      {
+        "titel": "Fragebögen übersichtlich gegliedert",
+        "text": "Die mitgelieferten Bögen haben jetzt Abschnitte und eine durchgehende Reihenfolge: zuerst Anlass und Gesundheit, am Ende Kontakt, Einwilligungen und Unterschrift. Bögen, die Sie selbst umsortiert haben, bleiben, wie sie sind.",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.471",
     "punkte": [
       {

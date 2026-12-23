@@ -6,7 +6,7 @@ function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER
 $repo = dirname(__DIR__, 3);
 require $repo . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzFragebogen\{Bewertung, BewertungAnsicht, Boegen, Einladungen, Fachbaustein, Mappe, Mlkem, Muster, Pdf, Postfach, Pruefung, Rechnungsversand, Speicher, Start, Tablets, Wege, Zeichenbild, Zentral};
+use PraxisherzFragebogen\{Gliederung, Bewertung, BewertungAnsicht, Boegen, Einladungen, Fachbaustein, Mappe, Mlkem, Muster, Pdf, Postfach, Pruefung, Rechnungsversand, Speicher, Start, Tablets, Wege, Zeichenbild, Zentral};
 
 $dir = sys_get_temp_dir() . '/fragebogen-test-' . bin2hex(random_bytes(4));
 foreach (['daten', 'schluessel', 'verbindungen', 'ausgang', 'bk/daten'] as $d) mkdir("$dir/$d", 0700, true);
@@ -47,6 +47,33 @@ foreach (Muster::dateien() as $schluessel => $m) {
     check(array_column($p['bausteine'], 'id') === array_column($m['bausteine'], 'id') && count($p['sprachen']['en']['bausteine']) === count($p['bausteine']), "Muster $schluessel: Kennungen und englische Fassung vollständig");
     check(($m['aktiv'] ?? true) === false && end($p['bausteine'])['typ'] === 'unterschrift', "Muster $schluessel: ausgeschaltet, endet mit Unterschrift");
 }
+// Gliederung: jede Frage genau einmal, Abschnitte in jedem langen Muster, Einwilligungen erst nach der Gesundheit, Freitext erst am Ende
+foreach (Gliederung::plaene() as $glK => $glPlan) {
+    $glM = Boegen::pruefen(Muster::alle()[$glK])['bausteine']; $glAlt = array_column(Muster::roh()[$glK]['bausteine'], 'id'); $glNeu = array_column($glM, 'id');
+    check(count($glAlt) === count($glNeu) && !array_diff($glAlt, $glNeu) && !array_diff($glAlt, array_merge(...array_values($glPlan))) && ($glM[0]['abschnitt'] ?? '') !== '' && count(array_column($glM, 'abschnitt')) >= 4, "Gliederung $glK: vollständig und in Abschnitten");
+}
+$glSicht = array_column(Boegen::fuerPatient(Boegen::pruefen(Muster::alle()['privat']), 'w', 30)['bausteine'], 'id');
+check(array_slice($glSicht, -10) === ['baszr34t', 'b78s7d2c', 'rgversand', 'dokversand', 'einwinfo', 'einw', 'einwsms', 'einwerin', 'sonst', 'unterschrift'],
+    'Privatbogen: Kontakt und Einwilligungen auf einer Seite, dann Freitext und Unterschrift: ' . implode(',', $glSicht));
+// Schon angelegte Bögen: unveränderte und Kopien „(neues Muster)“ mit eigener Frage werden einmal gegliedert, umsortierte und schon gegliederte nie
+$glRoh = Muster::roh()['privat'];
+$glEigen = $glRoh; array_splice($glEigen['bausteine'], 3, 0, [['id' => 'eigen', 'typ' => 'text', 'frage' => 'Haustiere?']]);   // hinter „strasse“
+$glUm = $glRoh; $glUm['bausteine'] = [$glRoh['bausteine'][1], $glRoh['bausteine'][0], ...array_slice($glRoh['bausteine'], 2)];
+$glMit = $glRoh; $glMit['bausteine'][4]['abschnitt'] = 'Meiner';
+$glIds = array_map(static fn(array $m, int $i): int => Boegen::speichern(0, "Gliederung $i", '', true, $m, 'Test'), [$glEigen, $glUm, $glMit], [0, 1, 2]);
+$glVor = array_map(static fn(int $i): array => Boegen::eins($i)['daten'], $glIds);
+Speicher::setzen('gliederung', '');
+check(Gliederung::nachtragen() >= 1 && Gliederung::nachtragen() === 0, 'einmal gegliedert');
+$glNach = array_map(static fn(int $i): array => Boegen::eins($i)['daten'], $glIds);
+$glI = array_column($glNach[0]['bausteine'], 'id');
+check(array_search('eigen', $glI, true) === array_search('strasse', $glI, true) + 1 && $glI !== array_column($glVor[0]['bausteine'], 'id') && $glNach[0]['sprachen'] === $glVor[0]['sprachen'] && $glNach[0]['einleitung'] === $glVor[0]['einleitung'], 'eigene Frage bleibt bei ihrer Nachbarin, Sprachfassungen unverändert');
+check($glNach[1] === $glVor[1] && $glNach[2] === $glVor[2], 'Reihenfolge und Abschnitte der Praxis bleiben');
+check(Gliederung::vorschlag($glVor[1]['bausteine'], '')[0] === ['grund', 'Anlass'] && Gliederung::vorschlag([['id' => 'grund', 'typ' => 'text']], '') === [], 'Vorschlag für den Editor nur bei passendem Muster');
+$glQ = $glRoh['bausteine']; $glQ[0]['wenn'] = ['id' => 'x1', 'op' => 'gefuellt']; array_unshift($glQ, ['id' => 'x1', 'typ' => 'text', 'frage' => 'Zuerst?']);
+check(Gliederung::anwenden($glQ, 'privat')[0]['id'] === 'x1', 'eigene Frage am Anfang bleibt vorn');
+$glQ = $glRoh['bausteine']; $glQ[array_search('grund', array_column($glQ, 'id'), true)] += ['wenn' => ['id' => 'rauch', 'wert' => 0]];
+check(Gliederung::anwenden($glQ, 'privat') === null, 'nie eine Folgefrage vor ihrer Frage');
+foreach ($glIds as $i) Boegen::loeschen($i);
 $privat = Boegen::pruefen(Muster::dateien()['privat']);
 $nachId = array_column($privat['bausteine'], null, 'id');
 check(($nachId['pvssign']['wenn'] ?? null) === ['id' => 'pvs', 'wert' => 'ja'] && ($nachId['rechnungan']['wenn'] ?? null) === ['id' => 'versperson', 'wert' => 'nein'] && ($nachId['schw']['nur']['geschlecht'] ?? null) === ['w'], 'Privatbogen: Unterschrift nur bei Einwilligung, Rechnungsempfänger nur bei Bedarf, Schwangerschaft nur Frauen');
