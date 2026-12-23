@@ -6,6 +6,7 @@ import json
 import shutil
 import signal
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -64,8 +65,12 @@ class Sprachmenue(unittest.TestCase):
         self.assertRegex(ep, r'media_encryption\s*:\s*sdes')
         self.assertRegex(ep, r'transport\s*:\s*transport-kfx-phone-tls')
         self.assertRegex(rx('pjsip show transport transport-kfx-phone-tls'), r'protocol\s*:\s*tls')
-        hs = subprocess.run(['openssl', 's_client', '-connect', '127.0.0.1:5063', '-brief'], input='', capture_output=True, text=True, timeout=20)
-        self.assertIn('Praxisherz Telefonanlage', hs.stdout + hs.stderr)
+        # Die Gegenseite prüft das Zertifikat mit der Stelle, die ein Snom mit seiner Einrichtung bekommt
+        stelle = t / 'stelle.pem'
+        stelle.write_text(ssl.DER_cert_to_PEM_cert((t / 'tls/anlage-ca.der').read_bytes()))
+        hs = subprocess.run(['openssl', 's_client', '-connect', '127.0.0.1:5063', '-brief', '-CAfile', str(stelle), '-verify_return_error'], input='',
+                            capture_output=True, text=True, timeout=20)
+        self.assertIn('Verification: OK', hs.stdout + hs.stderr)
         log = t / 'asterisk/log/messages.log'
         rx('channel originate Local/s@kfx-phone-in application Wait 20')
         deadline = time.time() + 30
