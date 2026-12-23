@@ -41,6 +41,9 @@
     quittung: {},                // Zahlung → Hinweis zur Quittung
     ablageVersucht: new Set(), druckVersucht: new Set(), danach: new Map(),
     rechnungen: {gesehen: null, spaeter: new Set(), stempel: '', weg: new Map()},
+    vertraege: [],               // unterschriebene Verträge dieses Patienten (Signatur, Fragebogen)
+    vertraegeFrage: 0,           // laufende Nummer der Abfrage: nur die letzte Antwort zählt
+    vertraegeUhr: 0,
     freiGefuellt: false,         // freie Eingabe einmal mit dem Patienten des Tabs (Telefonbuch/von Hand) vorbelegt
   };
 
@@ -193,6 +196,102 @@
     });
   }
 
+  // ---- Unterschriebene Verträge aus Signatur und Fragebogen ----------------------------------------------------------------------
+
+  /** Gewählte, noch nicht kassierte Leistungen dieses Vertrags und ihre Summe (Preise des Katalogs). */
+  function vertragGewaehlt(v, ids) {
+    const dabei = Z.stand.services.filter(s => ids.has(s.id) && v.offen.includes(s.id));
+    return {dabei, summe: dabei.reduce((zwischen, s) => zwischen + s.price_cents, 0)};
+  }
+  /**
+   * Leistungen, für die ein Vertrag als Unterschrift reicht: Betrag im Vertrag, noch nicht damit kassiert, und das Gewählte daraus kostet nicht mehr.
+   * Der Reihe nach, jede Leistung nur aus einem Vertrag (wie Vertraege::deckung).
+   */
+  function vertragDeckt(ids) {
+    const gedeckt = new Set(), noch = new Set(ids);
+    for (const v of Z.vertraege) {
+      const {dabei, summe} = vertragGewaehlt(v, noch);
+      if (v.rest !== null && summe <= v.rest) dabei.forEach(s => { gedeckt.add(s.id); noch.delete(s.id); });
+    }
+    return gedeckt;
+  }
+  const vertragText = v => 'Vertrag unterschrieben am ' + v.am + (v.betrag === null ? ' (ohne Betrag)' : ' · ' + euro(v.betrag)) + (v.bezahlt ? ' · ' + v.bezahlt : '');
+  /** Über der Liste: je Vertrag eine Zeile, jede Leistung daraus mit einem Klick wählbar. */
+  function vertraegeZeigen() {
+    const kasten = feld('vertraege'), ids = gewaehlteIds();
+    kasten.hidden = !Z.vertraege.length;
+    const gedeckt = vertragDeckt(ids);
+    kasten.replaceChildren(...Z.vertraege.map(v => {
+      const zeile = knoten('div', '', 'vertrag'), text = knoten('p', '', 'vertrag-text');
+      text.append(symbol('unterschrift'), knoten('span', vertragText(v)));
+      if (v.titel) text.title = v.titel;
+      const weg = knoten('button', '', 'ib rot');
+      weg.type = 'button';
+      weg.title = 'Vertrag gilt nicht mehr (z. B. widerrufen)';
+      weg.setAttribute('aria-label', 'Vertrag vom ' + v.am + ' gilt nicht mehr');
+      weg.append(symbol('loeschen'));
+      weg.onclick = () => sperrend(() => vertragUngueltig(v, zeile));
+      const kopf = knoten('div', '', 'vertrag-kopf');
+      kopf.append(text, weg);
+      zeile.append(kopf);
+      // Mit diesem Vertrag schon Kassiertes steht nur noch da, damit es niemand versehentlich noch einmal wählt.
+      const leistungen = Z.stand.services.filter(s => v.offen.includes(s.id)), fertig = Z.stand.services.filter(s => v.ids.includes(s.id) && !v.offen.includes(s.id));
+      for (const s of leistungen) {
+        const k = knoten('button', s.label + ' · ' + euro(s.price_cents), 'vertrag-wahl' + (ids.has(s.id) ? ' an' : ''));
+        k.type = 'button';
+        k.setAttribute('aria-pressed', String(ids.has(s.id)));
+        k.title = ids.has(s.id) ? 'Gewählt – noch einmal klicken, um sie abzuwählen' : 'Diese Leistung wählen';
+        k.onclick = () => {
+          if (!gewaehlteIds().has(s.id)) Z.leistungen.add(s.id);
+          else {
+            Z.leistungen.delete(s.id);
+            // Steckt sie in einer gewählten Kombination, bleiben deren übrige Leistungen einzeln gewählt.
+            for (const g of Z.stand.groups) if (g.services.includes(s.id) && Z.kombis.delete(g.id)) g.services.forEach(id => { if (id !== s.id) Z.leistungen.add(id); });
+          }
+          Z.startAnfrage = null;
+          leistungenZeigen();
+          [...feld('vertraege').querySelectorAll('.vertrag-wahl')].find(x => x.textContent === k.textContent)?.focus();
+        };
+        zeile.append(k);
+      }
+      if (fertig.length) zeile.append(knoten('p', namen(fertig) + ' – damit schon abgerechnet, eine weitere Behandlung braucht eine neue Unterschrift.', 'muted small'));
+      if (!v.ids.length) zeile.append(knoten('p', v.namen.join(', ') + ' – steht nicht (mehr) in der Leistungsliste.', 'muted small'));
+      const {dabei, summe} = vertragGewaehlt(v, ids);
+      if (v.rest !== null && summe > v.rest && dabei.some(s => !gedeckt.has(s.id))) zeile.append(knoten('p', 'Gewählt sind ' + euro(summe) + ', im Vertrag stehen ' + euro(v.betrag)
+        + (v.rest < v.betrag ? ' (davon ' + euro(v.betrag - v.rest) + ' schon abgerechnet)' : '') + '. Der Vertrag zählt dafür nicht als Unterschrift.', 'small vertrag-achtung'));
+      return zeile;
+    }));
+  }
+  /** Patient widerruft oder der Vertrag gehört nicht hierher: Er zählt an der Kasse nicht mehr. Das unterschriebene Dokument bleibt. */
+  async function vertragUngueltig(v, zeile) {
+    const ja = await rueckfrage(zeile, {titel: 'Vertrag vom ' + v.am + ' gilt nicht mehr?', rot: true, ja: 'Ja, gilt nicht mehr', zeilen: [
+      ['Leistung', v.namen.join(', ')], ['Folge', 'Die Kasse zeigt ihn nicht mehr an und fragt vor dem Bezahlen wieder nach der Unterschrift. Das unterschriebene Dokument bleibt erhalten.']]});
+    if (!ja) return;
+    await api('vertrag_ungueltig', {kennung: v.kennung, ...freierPatient()});
+    if (Z.stand.manual) await vertraegeHolen(); else await laden();
+  }
+  const freierPatient = () => ({patient_name: feld('free-name').value.trim(), patient_birthdate: feld('free-birth').value, patient_nummer: freieNummer()});
+  /** Freie Eingabe: Verträge zum eingetragenen Patienten holen (Angaben im Körper der Anfrage). */
+  async function vertraegeHolen() {
+    const nr = ++Z.vertraegeFrage, p = freierPatient();
+    let liste = [];
+    if (p.patient_name && p.patient_birthdate) liste = (await api('vertraege_fuer', p, true).catch(() => ({}))).vertraege || [];
+    if (nr !== Z.vertraegeFrage) return;
+    Z.vertraege = liste;
+    vertraegeZeigen();
+    summeZeigen();
+  }
+  /** Patientennummer der freien Eingabe: nur solange der Name noch der aus dem Verzeichnis ist. */
+  const freieNummer = () => Z.freiNummer && feld('free-name').value.trim() === Z.freiName ? Z.freiNummer : '';
+  // Schon beim ersten geänderten Buchstaben verschwindet der Vertrag des vorigen Patienten; gefragt wird, wenn kurz niemand tippt.
+  for (const id of ['free-name', 'free-birth']) feld(id).addEventListener('input', () => {
+    if (!Z.stand || !Z.stand.manual) return;
+    Z.vertraegeFrage++;
+    if (Z.vertraege.length) { Z.vertraege = []; vertraegeZeigen(); summeZeigen(); }
+    clearTimeout(Z.vertraegeUhr);
+    Z.vertraegeUhr = setTimeout(vertraegeHolen, 400);
+  });
+
   // ---- Zur Unterschrift (Modul Signatur) ---------------------------------------------------------------------------------------
 
   const namen = leistungen => leistungen.map(s => s.label).join(', ');
@@ -205,16 +304,18 @@
     const noetig = st ? st.services.filter(s => ids.has(s.id) && s.signature) : [];
     knopf.hidden = !SIGNATUR || !st || !st.patient || !noetig.length;
     // Ist schon etwas unterschrieben, steht hier, wofür und was noch fehlt (ein Dokument gilt nur für seine Leistungen).
-    const notiz = feld('sign-note'), fertig = noetig.filter(s => s.unterschrieben), offen = noetig.filter(s => !s.unterschrieben);
-    notiz.hidden = knopf.hidden || !fertig.length;
+    const vertrag = st ? vertragDeckt(ids) : new Set(), da = s => s.unterschrieben || vertrag.has(s.id);
+    const notiz = feld('sign-note'), fertig = noetig.filter(da), offen = noetig.filter(s => !da(s));
+    knopf.hidden = knopf.hidden || (vertrag.size > 0 && !offen.length);   // alles schon mit Vertrag unterschrieben
+    notiz.hidden = !st || !fertig.length;
     if (!notiz.hidden) notiz.textContent = 'Unterschrieben: ' + namen(fertig) + '.' + (offen.length ? ' Unterschrift fehlt noch: ' + namen(offen) + '.' : '');
     knopf.disabled = Z.beschaeftigt || !(summe > 0);
   }
   /** Positionen für Signatur: Kennung (damit die Kasse weiß, wofür unterschrieben ist), Ziffer, Text, Betrag in Cent; fertig = schon unterschrieben. */
   function signaturPositionen() {
-    const rechnung = auswahlRechnung(gewaehlteIds());
+    const rechnung = auswahlRechnung(gewaehlteIds()), vertrag = vertragDeckt(gewaehlteIds());
     const liste = rechnung.posten.concat(rechnung.zusatz)
-      .map(p => ({...(p.id && p.signature ? {id: p.id, ...(p.unterschrieben ? {fertig: 1} : {})} : {}), code: p.goae_code || '', label: p.label, cent: p.price_cents}));
+      .map(p => ({...(p.id && p.signature ? {id: p.id, ...(p.unterschrieben || vertrag.has(p.id) ? {fertig: 1} : {})} : {}), code: p.goae_code || '', label: p.label, cent: p.price_cents}));
     const frei = freierBetrag();
     if (Number.isFinite(frei) && frei > 0) liste.push({code: '', label: 'Sonstiger Betrag', cent: frei});
     return liste;
@@ -640,6 +741,8 @@
     // Patientennummer nur aus dem Telefonbuch: damit trägt die Kasse die Zahlung über den automatischen Abgleich in die Akte ein.
     if (ersetzen || !Z.freiNummer) Z.freiNummer = d.quelle === 'telefonbuch' && /^[0-9]{1,12}$/.test(d.nummer || '') ? String(d.nummer) : '';
     Z.freiName = name;
+    Z.vertraege = [];
+    vertraegeHolen();
   }
   function freiPatientAusTab() {
     try {
@@ -690,6 +793,7 @@
     return label;
   }
   function korbZeigen() {
+    vertraegeZeigen();
     inArbeitMarkieren();
     const ids = gewaehlteIds(), zeilen = [];
     feld('basket').hidden = ids.size === 0;
@@ -1305,6 +1409,7 @@
     const datum = feld('service-date');
     if (!datum.value) datum.value = st.today;
     datum.max = st.today;
+    if (!st.manual) Z.vertraege = st.vertraege || [];
     steuerWahlZeigen();
     leistungenZeigen();
     rechnungenZeigen();
@@ -1354,10 +1459,13 @@
 
   /** Leistungen mit Unterschriftspflicht ohne eingegangene Unterschrift (vorher frisch nachfragen). */
   async function fehlendeUnterschriften(ids) {
-    const offen = () => Z.stand.services.filter(s => ids.has(s.id) && s.signature && !s.unterschrieben);
-    if (offen().length === 0) return [];
+    const offen = () => { const vertrag = vertragDeckt(ids); return Z.stand.services.filter(s => ids.has(s.id) && s.signature && !s.unterschrieben && !vertrag.has(s.id)); };
+    // Zählt ein Vertrag als Unterschrift, vorher ebenfalls nachsehen: Ein anderer PC kann ihn gerade abgerechnet oder für ungültig erklärt haben.
+    if (offen().length === 0 && !Z.stand.services.some(s => ids.has(s.id) && s.signature && !s.unterschrieben)) return [];
     try {
-      const fertig = new Set((await api('state')).services.filter(s => s.unterschrieben).map(s => s.id));
+      if (Z.stand.manual) await vertraegeHolen();
+      const frisch = await api('state'), fertig = new Set(frisch.services.filter(s => s.unterschrieben).map(s => s.id));
+      if (!Z.stand.manual) { Z.vertraege = frisch.vertraege || []; vertraegeZeigen(); }
       for (const s of Z.stand.services) s.unterschrieben = fertig.has(s.id);
       summeZeigen();
     } catch { /* dann gilt der bekannte Stand */ }
@@ -1384,10 +1492,14 @@
     // Unterschrift erforderlich, aber (noch) nicht eingegangen: nur nach Rückfrage kassieren.
     const fehlend = await fehlendeUnterschriften(ids);
     if (fehlend.length) {
-      const fertig = st.services.filter(s => ids.has(s.id) && s.signature && s.unterschrieben);
+      const fertig = st.services.filter(s => ids.has(s.id) && s.signature && !fehlend.includes(s));
+      const nichtGenug = Z.vertraege.filter(v => fehlend.some(s => v.ids.includes(s.id)));      // Vertrag da, reicht aber nicht als Unterschrift
+      const warumNicht = v => !fehlend.some(s => v.offen.includes(s.id)) ? 'er schon abgerechnet ist' : v.betrag === null ? 'kein Betrag darin steht' : 'der Preis nicht passt';
       const ja = await rueckfrage(knopf, {titel: 'Ohne Unterschrift kassieren?', rot: true, ja: 'Ja, ohne Unterschrift kassieren', zeilen: [
-        ['Unterschrift fehlt für', namen(fehlend)], ...(fertig.length ? [['Schon unterschrieben', namen(fertig)]] : []), ['Patient', patient], ['Betrag', feld('total').textContent],
-        ['Hinweis', 'Dafür ist aus Signatur noch kein unterschriebenes Dokument eingegangen (nach dem Unterschreiben kann es einige Sekunden dauern). '
+        ['Unterschrift fehlt für', namen(fehlend)], ...(fertig.length ? [['Schon unterschrieben', namen(fertig)]] : []),
+        ...nichtGenug.map(v => ['Vertrag', vertragText(v).replace('Vertrag ', '') + ' – zählt nicht, weil ' + warumNicht(v) + '.']),
+        ['Patient', patient], ['Betrag', feld('total').textContent],
+        ['Hinweis', (nichtGenug.length ? 'Als Unterschrift für die Zahlung gilt ein Vertrag nur, wenn der Betrag darin steht, und nur für eine Behandlung. ' : 'Dafür ist aus Signatur noch kein unterschriebenes Dokument eingegangen (nach dem Unterschreiben kann es einige Sekunden dauern). ')
           + (feld('sign-send').hidden ? '' : 'Mit „Abbrechen“ und „Zur Unterschrift“ zuerst unterschreiben lassen.')],
       ]});
       if (!ja) return;
@@ -1402,7 +1514,7 @@
       ohne_unterschrift: fehlend.length > 0, services: [...Z.leistungen].sort(), groups: [...Z.kombis].sort(), reasons: begruendungen,
       service_date: feld('service-date').value, manual_amount: feld('manual').value.trim(), method: art,
       ...(st.manual ? {patient_name: feld('free-name').value.trim(), patient_birthdate: feld('free-birth').value,
-        patient_nummer: Z.freiNummer && feld('free-name').value.trim() === Z.freiName ? Z.freiNummer : ''} : {}),
+        patient_nummer: freieNummer()} : {}),
     };
     // Anfrage samt Schlüssel vor dem Netzaufruf merken; bei verlorener Antwort wird dieselbe wiederverwendet.
     if (Z.startAnfrage && Z.startAnfrage.method !== art) Z.startAnfrage = null;   // andere Zahlart = neuer Vorgang

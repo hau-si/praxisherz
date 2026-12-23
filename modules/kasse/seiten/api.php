@@ -21,7 +21,7 @@ ks_json_antworten(static function (): array {
     // Rechte: „kassieren“ reicht immer; die Vorgänge-Liste geht auch mit einem ihrer Zusatzrechte, Storno mit „storno“.
     $einesVon = static fn(array $rechte): bool => (bool)array_filter($rechte, static fn(string $r): bool => Suite::can($r));
     $erlaubt = Suite::can('kassieren')
-        || (in_array($aktion, ['vorgaenge', 'vorgaenge_done', 'vorgaenge_post'], true) && $einesVon(['export', 'paid', 'periods', 'storno']))
+        || (in_array($aktion, ['vorgaenge', 'vorgaenge_buchen', 'vorgaenge_done', 'vorgaenge_post'], true) && $einesVon(['export', 'paid', 'periods', 'storno']))
         || ($aktion === 'storno' && Suite::can('storno'));
     if (!$erlaubt) throw new Problem('Für die Kasse fehlt das Recht „Kartenzahlung und Barzahlung aus T2med“. Bitte den Admin fragen (Einrichtung → Benutzer und Gruppen).', 403);
     // Bis auf das reine Abfragen des Zustands braucht jede Aktion die Marke von Praxisherz (meta praxisherz-csrf der Seite).
@@ -35,6 +35,12 @@ ks_json_antworten(static function (): array {
     };
     $vorgaenge = static fn(): Vorgaenge => new Vorgaenge($app->db, $app->config);
     $recht = static function (string $name, string $meldung): void { if (!Suite::can($name)) throw new Problem($meldung, 403); };
+
+    $rechte = static function (): array {
+        $aus = [];
+        foreach (['kassieren', 'export', 'paid', 'periods', 'storno', 'letter'] as $name) $aus[$name] = Suite::can($name);
+        return $aus;
+    };
 
     $ohneBesuch = [
         // Nur im Testbetrieb (SumUp und T2med im Testmodus): Testpatient ohne T2med öffnen.
@@ -58,6 +64,8 @@ ks_json_antworten(static function (): array {
             $besuch = $app->visit($app->browser(isset($_COOKIE['ks_browser']) ? (string)$_COOKIE['ks_browser'] : null), $text('visit_id'));
             return ['code' => $app->uebergabeAn($besuch, $text('ziel', 32))];
         },
+        // Freie Eingabe: unterschriebene Verträge (Signatur, Fragebogen) zum eingetragenen Patienten; die Angaben kommen im Körper, nie in der Adresse.
+        'vertraege_fuer' => static fn(): array => $app->vertraegeFuer($eingabe),
         'manual_open' => static fn(): array => $link($app->manualOpen()),
         'inbox_visit' => static fn(): array => $link($app->inboxVisit($text('invoice_id')), 'kassieren'),
         'inbox_tag' => static fn(): array => $app->inboxTag($text('invoice_id'), $text('tag', 12), (bool)($eingabe['on'] ?? false)),
@@ -72,13 +80,17 @@ ks_json_antworten(static function (): array {
             }
             return ['count' => $offen, 'red' => $rot];
         },
-        'vorgaenge' => static function () use ($text, $vorgaenge, $recht): array {
+        'vorgaenge' => static function () use ($text, $vorgaenge, $recht, $rechte): array {
             $art = $text('art', 8);
             if ($art === 'monat' || $art === 'jahr') $recht('periods', 'Für die Monats- und Jahresansicht fehlt das Recht „Monats- und Jahresansicht der Vorgänge“.');
             $liste = $vorgaenge()->list($art, $text('date', 10));
-            $liste['rights'] = [];
-            foreach (['kassieren', 'export', 'paid', 'periods', 'storno', 'letter'] as $name) $liste['rights'][$name] = Suite::can($name);
-            return $liste;
+            if (Suite::can('paid') && $vorgaenge()->buchenAn()) $liste['zahl'] = $vorgaenge()->buchenZahl();      // Zahl am Reiter „Noch in T2med buchen“
+            return $liste + ['rights' => $rechte()];
+        },
+        // „Noch in T2med buchen“: bezahlte T2med-Rechnungen ohne Haken über alle Tage (kein Umsatz, keine offenen Überweisungen).
+        'vorgaenge_buchen' => static function () use ($vorgaenge, $recht, $rechte): array {
+            $recht('paid', 'Dafür fehlt das Recht „T2med-Rechnungen in den Vorgängen abhaken“.');
+            return $vorgaenge()->buchen() + ['rights' => $rechte()];
         },
         // „Geld ist da“: Geldeingang einer offenen Überweisung ohne eigenen Besuch (Recht „kassieren“ wie beim Bestätigen in der Kassenansicht, oben geprüft).
         'geldeingang' => static fn(): array => $app->geldeingang($text('payment_id'), App::string($eingabe, 'datum', 10, false), Suite::modul()->benutzer()),
@@ -89,7 +101,9 @@ ks_json_antworten(static function (): array {
         'vorgaenge_done' => static function () use ($eingabe, $vorgaenge, $recht): array {
             $recht('paid', 'Zum Abhaken fehlt das Recht „T2med-Rechnungen in den Vorgängen abhaken“.');
             if (!is_array($eingabe['ids'] ?? null)) throw new Problem('Ungültige Auswahl.', 422);
-            return ['count' => $vorgaenge()->markDone($eingabe['ids'], (bool)($eingabe['done'] ?? false))];
+            $geaendert = [];
+            $zahl = $vorgaenge()->markDone($eingabe['ids'], (bool)($eingabe['done'] ?? false), $geaendert);
+            return ['count' => $zahl, 'ids' => $geaendert];
         },
         'inbox_delete' => static function () use ($app, $text, $recht): array {
             $recht('inbox', 'Zum Löschen fehlt das Recht „Rechnungseingang, Nachbearbeitung und Löschen von Rechnungen“.');
@@ -132,7 +146,7 @@ ks_json_antworten(static function (): array {
     $mitZahlung = ['confirm_transfer' => 'confirmTransfer', 'invoice_export' => 'invoiceExport', 'status' => 'poll', 'cancel' => 'cancel',
         'discard' => 'discard', 'reader_status' => 'readerAction', 'receipt_share' => 'receiptShare', 'receipt_recipient' => 'receiptRecipient'];
     $mitEingabe = ['start' => 'start', 'start_invoice' => 'startInvoice', 'switch_method' => 'switchMethod', 'invoice_letter' => 'invoiceLetter', 'invoice_email' => 'invoiceEmail',
-        'invoice_later' => 'invoiceLater', 'invoice_print' => 'invoicePrint', 'rechnung_vorab' => 'rechnungVorab',
+        'invoice_later' => 'invoiceLater', 'invoice_print' => 'invoicePrint', 'rechnung_vorab' => 'rechnungVorab', 'vertrag_ungueltig' => 'vertragUngueltig',
         'receipt_email' => 'receiptEmail', 'receipt_print' => 'receiptPrint'];
     $nurBesuch = ['patient_kontakt' => 'patientKontakt', 'signatur_offen' => 'signaturOffen'];
     // Pflege des Leistungskatalogs und Testschalter: Antwort nur „ok“.

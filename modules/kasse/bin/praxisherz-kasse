@@ -68,6 +68,7 @@ try {
             if (!is_file(Suite::$data . '/payments.sqlite')) exit(0);
             $app = ks_app();
             $app->db->migrate();
+            $app->vertraegeAbgleichen();      // Leistungsliste für Signatur und Fragebogen, unterschriebene Verträge von dort
             $code = 0;
             try {
                 foreach ($app->db->locked('zahlungen-lauf', fn() => $app->zahlungenAbgleichen()) as $zeile) echo $zeile, "\n";

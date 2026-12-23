@@ -54,6 +54,7 @@ class Ablage {
             $eigen = $v['quelle'] !== Daten::ART;                     // „Daten prüfen“ hat seine Antworten schon selbst gemeldet
             if ($eigen) Seite::einwilligungMerken($v, $jetzt);
             if ($eigen && Rechnungsversand::melden($v)) $log[] = "Vorgang $vid: Rechnungsversand an die Kasse gemeldet";
+            if ($eigen && Vertrag::melden($v)) $log[] = "Vorgang $vid: unterschriebenen Vertrag an die Kasse gemeldet";
             if ($eigen && Zentral::melden($v)) $log[] = "Vorgang $vid: Wünsche und Einwilligung an das Verzeichnis gemeldet";
             try {
                 if ($v['quelle'] === 'kasse') {

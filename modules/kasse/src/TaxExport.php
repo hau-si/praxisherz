@@ -118,17 +118,19 @@ final class TaxExport {
         return ['id' => $id];
     }
 
-    /** Ausgewählte T2med-Zahlungen als „in T2med abgehakt“ markieren (oder zurücknehmen). */
-    public function markT2medDone(array $ids, bool $done): int {
+    /** Ausgewählte T2med-Zahlungen als „in T2med abgehakt“ markieren (oder zurücknehmen). $geaendert: Kennungen, an denen sich dadurch etwas geändert hat. */
+    public function markT2medDone(array $ids, bool $done, ?array &$geaendert = null): int {
         if (!array_is_list($ids) || count($ids) > 2000) throw new Problem('Ungültige Auswahl.', 422);
-        $count = 0;
-        $this->db->transaction(function () use ($ids, $done, &$count): void {
+        $geaendert = [];
+        $this->db->transaction(function () use ($ids, $done, &$geaendert): void {
             foreach ($ids as $id) {
                 if (!is_string($id) || !preg_match('/^[a-f0-9]{32}$/D', $id)) throw new Problem('Ungültige Auswahl.', 422);
-                $count += $this->db->query("UPDATE payments SET t2med_done_at=? WHERE id=? AND t2med_invoice IS NOT NULL AND payment_status='successful'", [$done ? time() : null, $id])->rowCount();
+                // Nur, was sich ändert: Hat ein anderer PC schon abgehakt, bleibt dessen Datum, und „Rückgängig“ hier nimmt es nicht zurück.
+                $neu = $this->db->query("UPDATE payments SET t2med_done_at=? WHERE id=? AND t2med_invoice IS NOT NULL AND payment_status='successful' AND t2med_done_at IS " . ($done ? 'NULL' : 'NOT NULL'), [$done ? time() : null, $id])->rowCount();
+                if ($neu) $geaendert[] = $id;
             }
         });
-        return $count;
+        return count($geaendert);
     }
 
     public static function t2medFilename(string $status, int $year, int $month): string {

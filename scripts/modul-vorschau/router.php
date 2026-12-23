@@ -131,6 +131,12 @@ if ($modul === 'fragebogen') {
     require_once $root . '/core/php/modul/Praxisherz.php';
     $GLOBALS['fb_test_modul'] = new PraxisherzModul('fragebogen', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel');
 }
+if (in_array($modul, ['signatur', 'fragebogen'], true) && is_dir($daten . ($modul === 'signatur' ? '/austausch/kasse_signatur' : '/austausch/fragebogen_kasse'))) {
+    // Austausch mit der Kasse (Leistungsliste, Verträge); vor bootstrap.php merken: es belegt $daten womöglich neu
+    $austauschKasse = $daten . ($modul === 'signatur' ? '/austausch/kasse_signatur' : '/austausch/fragebogen_kasse');
+    require_once $root . '/modules/' . $modul . '/src/bootstrap.php';
+    if ($modul === 'signatur') PraxisherzSignatur\Ablage::$austausch = $austauschKasse; else PraxisherzFragebogen\Rechnungsversand::$austausch = $austauschKasse;
+}
 if ($modul === 'dokumente') {
     // ?als=carla = Anmeldung (MFA), sonst Ärztin mit allen Rechten
     require_once $root . '/core/php/modul/Praxisherz.php';

@@ -5,7 +5,7 @@ namespace PraxisherzKasse;
 /** SQLite-Datei der Kasse (payments.sqlite) mit Schema-Pflege, Transaktionen und Dateisperren. */
 final class Database {
     /** Aktueller Stand des Schemas (PRAGMA user_version). */
-    private const STAND = 37;
+    private const STAND = 38;
 
     private const TEXT = "TEXT NOT NULL DEFAULT ''";
     private const NULL_ZAHL = 'INTEGER NOT NULL DEFAULT 0';

@@ -219,6 +219,7 @@ final class Config {
             $wert = $this->get('ablauf', $feld, null);
             if ($wert !== null && !in_array($wert, $werte, true)) self::fehler("ablauf.$feld: Dieser Wert ist nicht erlaubt.");
         }
+        if (!self::ganzzahlIn($this->get('ablauf', 'vertrag_tage', Vertraege::TAGE), 1, Vertraege::TAGE_MAX)) self::fehler('Ein unterschriebener Vertrag gilt 1 bis ' . Vertraege::TAGE_MAX . ' Tage.');
     }
 
     private function pruefeBuerodrucker(): void {

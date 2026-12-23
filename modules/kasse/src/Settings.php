@@ -33,12 +33,14 @@ final class Settings {
                 'nie' => 'Nicht drucken', 'office' => 'Auf dem Praxisdrucker', 'receipt' => 'Auf dem Bondrucker']],
             'weiter' => ['type' => 'choice', 'label' => 'Nach der Zahlung', 'default' => '15', 'choices' => [
                 '15' => 'Nach 15 Sekunden zur nächsten offenen Rechnung', 'sofort' => 'Gleich zur nächsten offenen Rechnung', 'stehen' => 'Fertig-Anzeige stehen lassen']],
+            'vertrag_tage' => ['type' => 'int', 'label' => 'Unterschriebener Vertrag gilt (Tage)', 'default' => Vertraege::TAGE],
         ]],
         'fhir' => ['label' => 'In die Akte', 'fields' => [
             'mode' => ['type' => 'choice', 'label' => 'Anbindung', 'choices' => ['mock' => 'Testmodus (Testpatient, keine Akteneinträge)', 'live' => 'Live (echte Patientenakte)'],
                 'help' => 'Adresse, Schlüssel und Zertifikat von T2med stehen unter Einrichtung → T2med.'],
             'entry_code' => ['type' => 'string', 'label' => 'Aktenkürzel', 'default' => 'ZAHLUNG'],
             'auto_document' => ['type' => 'bool', 'label' => 'Nach der Bezahlung automatisch in T2med eintragen', 'default' => false],
+            'buchen_liste' => ['type' => 'bool', 'label' => 'In den Vorgängen „Noch in T2med buchen“ anzeigen', 'default' => true],
         ]],
         'practice' => ['label' => 'Beleg', 'satz' => 'Praxisname und Anschrift kommen aus Einrichtung → Praxisdaten.', 'fields' => [
             'append_sumup_receipt' => ['type' => 'bool', 'label' => 'Originalen SumUp-Beleg statt lokaler Zahlungsbestätigung anhängen'],

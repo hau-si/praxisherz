@@ -581,12 +581,13 @@ try {
                     $antworten = \PraxisherzFragebogen\Bekannt::auffrischen($k, $e, $antworten, $erneut);
                     if (!empty($antworten['ungeprueft'])) throw new InvalidArgumentException('Das Verzeichnis ist gerade nicht lesbar. Bitte gleich noch einmal versuchen.');
                     $zentral = $erneut ? \PraxisherzFragebogen\Zentral::melden($e, $antworten) : \PraxisherzFragebogen\Zentral::meldenMerken($e, $antworten);
+                    \PraxisherzFragebogen\Vertrag::melden($e, $antworten);
                     if (!\PraxisherzFragebogen\Rechnungsversand::melden($e, $antworten) && !$zentral) throw new InvalidArgumentException('Nicht weitergegeben: keine Wahl im Bogen, kein Geburtsdatum oder Kasse und Verzeichnis sind nicht erreichbar.');
                     fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'versand-gemeldet');
                 case 'freigeben':
                     $darf($r['lesen']);
                     Einladungen::freigeben($id, $wer);
-                    if (($e = Einladungen::eins($id)) && (int)$e['geb_ok'] === 1) { \PraxisherzFragebogen\Bekannt::auffrischen($k, $e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Zentral::meldenMerken($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Lehranmeldung::melden($e, Einladungen::antworten($k, $e)); }
+                    if (($e = Einladungen::eins($id)) && (int)$e['geb_ok'] === 1) { \PraxisherzFragebogen\Bekannt::auffrischen($k, $e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Vertrag::melden($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Zentral::meldenMerken($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Lehranmeldung::melden($e, Einladungen::antworten($k, $e)); }
                     // „Geprüft – freigeben und ablegen“: weiter wie „In T2med ablegen“ (gleiche Prüfungen), sonst zurück zum Bogen
                     if (($_POST['und'] ?? '') !== 'ablegen') fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'frei');
                     // kein break: weiter mit „ablegen“

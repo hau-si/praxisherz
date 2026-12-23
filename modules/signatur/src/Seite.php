@@ -173,13 +173,10 @@ final class Seite {
      * der Leistungen enthält; sonst der Standard (fester IGeL-Vertrag). @param list<array{code:string,label:string}> $leistungen
      */
     public static function vorlageFuerLeistungen(array $leistungen): int {
-        $codes = []; $namen = [];
-        foreach ($leistungen as $l) { if (($l['code'] ?? '') !== '') $codes[] = mb_strtolower((string)$l['code']); $namen[] = mb_strtolower((string)($l['label'] ?? '')); }
         foreach (self::vorlagen(true) as $v) {
             if ((string)$v['sprache'] !== 'de') continue;
-            foreach (array_filter(array_map('trim', explode(',', mb_strtolower((string)$v['leistungen'])))) as $e) {
-                if (in_array($e, $codes, true) || in_array($e, $namen, true)) return (int)$v['id'];
-            }
+            $eigene = self::zugeordnet($v);
+            foreach ($leistungen as $l) if (self::trifft($l, $eigene)) return (int)$v['id'];
         }
         return self::festeVorlageId();
     }
@@ -269,7 +266,7 @@ final class Seite {
             $bl = self::bloeckeVon($v);
             foreach ($bl as $b) if (($b['typ'] ?? '') === 'bild' && !empty($b['datei']) && ($pfad = Bausteine::bildPfad((string)$b['datei'])) !== null) $bilder[$b['datei']] = base64_encode((string)file_get_contents($pfad));
             $liste[] = ['titel' => (string)$v['titel'], 'art' => (string)$v['art'], 'gruppen' => (string)$v['gruppen'], 'kuerzel' => (string)$v['kuerzel'], 'aktiv' => (bool)(int)$v['aktiv'],
-                'leistungen' => (string)$v['leistungen'], 'ablauf' => (bool)(int)$v['ablauf'], 'zweite' => (string)$v['zweite'], 'sprache' => (string)$v['sprache'], 'bloecke' => $bl];
+                'leistungen' => (string)$v['leistungen'], 'kassenleistungen' => json_decode((string)$v['kassenleistungen'] ?: '[]', true), 'preis' => (int)$v['preis'], 'ablauf' => (bool)(int)$v['ablauf'], 'zweite' => (string)$v['zweite'], 'sprache' => (string)$v['sprache'], 'bloecke' => $bl];
         }
         if (!$liste) throw new \InvalidArgumentException('Keine Vorlage zum Exportieren.');
         return json_encode(['format' => self::EXPORT_FORMAT, 'version' => 1, 'erstellt' => date('c'), 'vorlagen' => $liste, 'bilder' => (object)$bilder],
@@ -309,7 +306,7 @@ final class Seite {
                 $vorhanden[] = mb_strtolower($t);
                 self::vorlageSpeichern(['art' => (string)($v['art'] ?? ''), 'titel' => $t, 'aktiv' => !empty($v['aktiv']), 'kuerzel' => (string)($v['kuerzel'] ?? ''),
                     'gruppen' => (string)($v['gruppen'] ?? ''), 'bloecke' => json_encode($bl, JSON_UNESCAPED_UNICODE),
-                    'leistungen' => (string)($v['leistungen'] ?? ''), 'ablauf' => !empty($v['ablauf']), 'zweite' => (string)($v['zweite'] ?? ''),
+                    'leistungen' => (string)($v['leistungen'] ?? ''), 'kassenleistungen' => Vertrag::ausExport($v['kassenleistungen'] ?? null), 'preis' => max(0, min(99999999, (int)($v['preis'] ?? 0))) / 100, 'ablauf' => !empty($v['ablauf']), 'zweite' => (string)($v['zweite'] ?? ''),
                     'sprache' => isset(self::SPRACHEN[$v['sprache'] ?? '']) ? $v['sprache'] : 'de']);
                 $titel[] = $t;
             }
@@ -331,6 +328,8 @@ final class Seite {
         $gruppen = array_key_exists('gruppen', $in) ? self::gruppenPruefen($in['gruppen']) : null;
         $extra = [];
         if (array_key_exists('leistungen', $in)) $extra['leistungen'] = self::leistungenListe($in['leistungen']);
+        if (array_key_exists('kassenleistungen', $in)) $extra['kassenleistungen'] = Vertrag::pruefen($in['kassenleistungen']);
+        if (array_key_exists('preis', $in)) $extra['preis'] = Vertrag::cent($in['preis']);
         if (array_key_exists('ablauf', $in)) $extra['ablauf'] = !empty($in['ablauf']) ? 1 : 0;
         if (array_key_exists('zweite', $in)) $extra['zweite'] = self::zeile($in['zweite'], 'Zweite Unterschrift', 60, false);
         if (array_key_exists('symbol', $in)) {
@@ -406,7 +405,19 @@ final class Seite {
     private static function zugeordnet(array $vorlage): array {
         $liste = (string)$vorlage['leistungen'];
         if ($liste === '' && (int)$vorlage['original'] > 0) $liste = (string)(self::vorlage((int)$vorlage['original'])['leistungen'] ?? '');
-        return array_values(array_filter(array_map('trim', explode(',', mb_strtolower($liste)))));
+        $aus = array_values(array_filter(array_map('trim', explode(',', mb_strtolower($liste)))));
+        // Aus der Liste der Kasse gewählt: über die Kennung, ersatzweise über den Namen (die Übergabe kürzt ihn auf 120 Zeichen)
+        foreach (Vertrag::gewaehlt($vorlage) as $l) array_push($aus, 'id:' . $l['id'], mb_strtolower(mb_substr($l['name'], 0, 120)));
+        return $aus;
+    }
+
+    /** Schlüssel der Vorlage für die Startseite (app.js, data-leistungen): klein geschrieben, durch | getrennt. */
+    public static function leistungsSchluessel(array $vorlage): string { return implode('|', array_map(static fn(string $x): string => str_replace('|', '/', $x), self::zugeordnet($vorlage))); }
+
+    /** Gehört die Leistung (code, label, freiwillig id) zu einer dieser Zuordnungen? */
+    private static function trifft(array $z, array $zuordnung): bool {
+        return (($z['code'] ?? '') !== '' && in_array(mb_strtolower((string)$z['code']), $zuordnung, true)) || in_array(mb_strtolower((string)($z['label'] ?? '')), $zuordnung, true)
+            || (($z['id'] ?? '') !== '' && in_array('id:' . $z['id'], $zuordnung, true));
     }
 
     /**
@@ -417,7 +428,6 @@ final class Seite {
      * @param list<array{id?:string,code:string,label:string,cent:int}> $liste @return list<array{id?:string,code:string,label:string}>
      */
     public static function deckt(array $vorlage, array $liste): array {
-        $trifft = static fn(array $z, array $namen): bool => ($z['code'] !== '' && in_array(mb_strtolower($z['code']), $namen, true)) || in_array(mb_strtolower($z['label']), $namen, true);
         $eigene = self::zugeordnet($vorlage);
         $selbst = [(int)$vorlage['id'], (int)$vorlage['original']];
         $andere = [];
@@ -427,8 +437,8 @@ final class Seite {
         $out = [];
         foreach ($liste as $z) {
             $genannt = $alleGenannt || ($kurz !== '' && str_contains($kurz, $z['label']));
-            $woanders = $trifft($z, $andere);
-            $ja = $trifft($z, $eigene) || ($genannt && (!$eigene || !$woanders)) || (!$genannt && !$eigene && !$woanders && $vorlage['art'] !== 'datenschutz');
+            $woanders = self::trifft($z, $andere);
+            $ja = self::trifft($z, $eigene) || ($genannt && (!$eigene || !$woanders)) || (!$genannt && !$eigene && !$woanders && $vorlage['art'] !== 'datenschutz');
             if ($ja) { unset($z['cent']); $out[] = $z; }
         }
         return $out;
@@ -512,7 +522,11 @@ final class Seite {
             $leistungenText = implode("\n", $zeilen);
             $leistung = mb_substr(implode(', ', array_map(static fn(array $z): string => $z['label'], $liste)), 0, 120);
             $betrag = self::euro(array_sum(array_column($liste, 'cent')));
+        } elseif ($leistung === '' && $betrag === '') {
+            // Nicht aus der Kasse: Leistung und Betrag, die an der Vorlage gewählt sind
+            ['leistung' => $leistung, 'leistungen' => $leistungenText, 'betrag' => $betrag] = Vertrag::werte($vorlage);
         }
+        $deckt = $liste ? self::deckt($vorlage, $liste) : [];
         // Pad: bei genau einem aktiven Pad automatisch, sonst muss eines gewählt werden; ohne Pads bleibt es offen (0).
         $aktivePads = self::pads(true);
         $padId = 0;
@@ -538,15 +552,15 @@ final class Seite {
         // Ältere Einwilligung nur mit T2med-ID (Vorgang längst gelöscht): Der Aufruf aus T2med kennt ID, Nummer und Namen – für die Patientenkarte nachtragen.
         if ($kontext !== '' && $patientId !== '') self::pdo()->prepare("UPDATE einwilligungen SET nummer_hash = ?, person_hash = ? WHERE schluessel = ? AND nummer_hash = '' AND person_hash = ''")
             ->execute([...Karte::werte($nummer, $vorname, $nachname, $geburtsdatum), 'p:' . $patientId]);
-        self::pdo()->prepare('INSERT INTO vorgaenge (vorlage_id, art, titel, text, patient, kontext, kontext_bis, status, druck_vorher, druck_nachher, erstellt, erstellt_von, pad_id, quelle, quelle_ref, leistungen, patient_id, kontakt_alt, kontakt_neu, kontakt_status, geburtsdatum, praxis, bloecke, vorlage_version, kuerzel, zweite, sprache, ablauf, patient_schluessel, nummer, vorname, nachname, platz, deckt)
-            VALUES (?, ?, ?, ?, ?, ?, ?, "wartet", ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        self::pdo()->prepare('INSERT INTO vorgaenge (vorlage_id, art, titel, text, patient, kontext, kontext_bis, status, druck_vorher, druck_nachher, erstellt, erstellt_von, pad_id, quelle, quelle_ref, leistungen, patient_id, kontakt_alt, kontakt_neu, kontakt_status, geburtsdatum, praxis, bloecke, vorlage_version, kuerzel, zweite, sprache, ablauf, patient_schluessel, nummer, vorname, nachname, platz, deckt, vertrag)
+            VALUES (?, ?, ?, ?, ?, ?, ?, "wartet", ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute([(int)$vorlage['id'], $vorlage['art'], $vorlage['titel'], $text, $patient, $kontext, $kontext === '' ? 0 : $jetzt + 4 * 3600,
                 0, !empty($in['druck_nachher']) ? 1 : 0, $jetzt, self::zeile($benutzer, 'Benutzer', 80, false), $padId, $quelle, $quelleRef, $liste ? json_encode($liste, JSON_UNESCAPED_UNICODE) : '',
                 $kontaktStatus !== '' ? $patientId : '', $kontaktStatus !== '' ? json_encode(['telefon' => $telAlt, 'email' => $mailAlt], JSON_UNESCAPED_UNICODE) : '', $kontaktStatus !== '' ? json_encode($kontaktNeu, JSON_UNESCAPED_UNICODE) : '', $kontaktStatus,
                 $geburtsdatum, json_encode(array_map('strval', array_intersect_key($praxis, array_flip(['name', 'street', 'city', 'contact']))), JSON_UNESCAPED_UNICODE),
                 json_encode($bloecke, JSON_UNESCAPED_UNICODE), (int)($vorlage['version'] ?? 1), (string)($vorlage['kuerzel'] ?? ''),
                 (string)$vorlage['zweite'], (string)$vorlage['sprache'], (int)$vorlage['ablauf'], self::patientSchluessel($patientId, $patient, $geburtsdatum), $nummer, $vorname, $nachname, preg_match('/^[0-9a-f]{16}$/D', $pc) ? $pc : '',
-                $liste ? json_encode(self::deckt($vorlage, $liste), JSON_UNESCAPED_UNICODE) : '']);
+                $liste ? json_encode($deckt, JSON_UNESCAPED_UNICODE) : '', Vertrag::festhalten($vorlage, $liste, $deckt, $text)]);
         return (int)self::pdo()->lastInsertId();
     }
 
@@ -767,6 +781,7 @@ final class Seite {
         if (!$v) throw new \InvalidArgumentException('Vorgang nicht gefunden.');
         if ($v['status'] === 'am_pad') throw new \InvalidArgumentException('Der Vorgang liegt gerade am Pad. Bitte zuerst abbrechen.');
         self::pdo()->prepare("DELETE FROM vorgaenge WHERE id=? AND status<>'am_pad'")->execute([$id]);
+        if ($v['status'] === 'unterschrieben') Vertrag::melden($v, true);      // nirgends abgelegt: Mit dem Dokument ist auch der Nachweis weg, an der Kasse zählt er nicht mehr
         self::dateienLoeschen($id);
     }
 
@@ -791,6 +806,7 @@ final class Seite {
         if (!$v) throw new \InvalidArgumentException('Vorgang nicht gefunden.');
         if (in_array($v['status'], ['uebertragen', 'abgebrochen'], true)) throw new \InvalidArgumentException('Dieser Vorgang ist schon abgeschlossen.');
         self::pdo()->prepare('UPDATE vorgaenge SET status="abgebrochen" WHERE id=?')->execute([$id]);
+        Vertrag::melden($v, true);      // war schon unterschrieben: gilt an der Kasse nicht mehr
     }
 
     /** Nimmt einen abgebrochenen Vorgang wieder auf: zurück auf „Unterschrieben“, wenn schon unterschrieben war, sonst „Wartet“. */
@@ -800,6 +816,7 @@ final class Seite {
         if ($v['status'] !== 'abgebrochen') throw new \InvalidArgumentException('Nur abgebrochene Vorgänge lassen sich wieder aufnehmen.');
         $neu = (int)$v['unterschrieben'] > 0 ? 'unterschrieben' : 'wartet';
         self::pdo()->prepare('UPDATE vorgaenge SET status=?, meldung="Wieder aufgenommen." WHERE id=? AND status="abgebrochen"')->execute([$neu, $id]);
+        if ($neu === 'unterschrieben') Vertrag::melden($v);
     }
 
     /** Entfernt abgeschlossene Vorgänge nach der Aufbewahrungszeit; Patientendaten sollen nicht länger als nötig liegen. */

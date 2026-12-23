@@ -20,6 +20,7 @@ final class App {
     private Letterxpress $letter;
     private RechnungMail $rechnungMail;
     private Versand $versand;
+    private Vertraege $vertraege;
     private Bank $bank;
 
     /** Gültigkeit eines Startlinks in Sekunden (Zeit für die Anmeldung an Praxisherz). */
@@ -69,6 +70,7 @@ final class App {
             $sms ?? static function (string $an, string $text): void { Suite::modul()->smsSenden($an, $text); },
             $smsBereit ?? static fn(): bool => (bool)(Suite::modul()->nachrichtenBereit()['sms'] ?? false));
         $this->versand = new Versand($config, $this->db, $this->letter, $this->rechnungMail);
+        $this->vertraege = new Vertraege($config, $this->db, $this->versand);
     }
 
     /** Zufällige Kennung aus 32 Hex-Zeichen. */
@@ -352,6 +354,8 @@ final class App {
         $leistungen = [];
         $signiert = $this->signiert($visit);
         $signiertFuer = $this->signiertFuer($visit);
+        $this->vertraege->uebernehmen();      // unterschriebene Verträge aus Signatur und Fragebogen
+        Vertraege::listeSchreiben($this->db, $katalog['services']);
         foreach ($katalog['services'] as $s) {
             // Wie bisher: nur vat und signature als Wahrheitswert, on_request bleibt die Zahl aus der Datenbank.
             $s['on_request'] = (int)$s['on_request'];
@@ -375,6 +379,8 @@ final class App {
             'patient' => ['name' => $visit['patient_name'], 'birthdate' => $visit['patient_birthdate'], 'nummer' => (string)($visit['patient_nummer'] ?? '')],
             'completed' => $visit['completed_at'] !== null,
             'signiert' => $signiert,
+            // Unterschriebene Verträge dieses Patienten; bei freier Eingabe fragt die Seite nach, sobald der Patient feststeht (vertraegeFuer)
+            'vertraege' => $manuell ? [] : $this->vertraege->fuerBesuch($visit),
             't2med' => !$manuell && $visit['patient_id'] !== 'inbox' && $visit['oauth_cipher'] !== '',
             'services' => $leistungen,
             'hoechstwerte' => Hoechstwert::ZIFFERN,
@@ -819,8 +825,8 @@ final class App {
     private function editable(array $besuch): void {
         if (isset($besuch['completed_at'])) throw new Problem('Dieser Vorgang ist bereits abgeschlossen.', 409);
     }
-    public function saveService(array $visit, array $input): void { $this->editable($visit); (new Catalog($this->db, $this->config))->saveService($input); }
-    public function deleteService(array $visit, string $id): void { $this->editable($visit); (new Catalog($this->db, $this->config))->deleteService($id); }
+    public function saveService(array $visit, array $input): void { $this->editable($visit); (new Catalog($this->db, $this->config))->saveService($input); Vertraege::listeSchreiben($this->db); }
+    public function deleteService(array $visit, string $id): void { $this->editable($visit); (new Catalog($this->db, $this->config))->deleteService($id); Vertraege::listeSchreiben($this->db); }
     public function saveGroup(array $visit, array $input): void { $this->editable($visit); (new Catalog($this->db, $this->config))->saveGroup($input); }
     public function deleteGroup(array $visit, string $id): void { $this->editable($visit); (new Catalog($this->db, $this->config))->deleteGroup($id); }
     /**
@@ -851,6 +857,7 @@ final class App {
         $pruefsumme = hash('sha256', json_encode($teile, JSON_THROW_ON_ERROR));
 
         if (self::isManual($visit)) $this->freienPatientenSetzen($visit, $input);
+        $this->vertraege->uebernehmen();
 
         return $this->db->locked('reader', function () use ($visit, $schluessel, $pruefsumme, $einzeln, $frei, $kombis, $gruende, $datum, $input, $art): array {
             $frueher = $this->db->one('SELECT * FROM payments WHERE request_id=?', [$schluessel]);
@@ -917,6 +924,7 @@ final class App {
                     $werte += ['reference' => 'UEB-' . $gross, 'reader_id' => 'transfer', 'payment_status' => 'transfer_open', 'payment_method' => 'transfer'];
                 }
                 $this->zahlungSpeichern($werte);
+                if ($gewaehlt) $this->vertraege->vermerken($aktuell, $gewaehlt, $neu);
                 if ($art === 'cash') $this->numberIssued($neu);
                 if ($ohneVon !== '') {
                     $this->db->query('UPDATE payments SET ohne_unterschrift_von=?, ohne_unterschrift_at=? WHERE id=?', [$ohneVon, time(), $neu]);
@@ -1122,6 +1130,7 @@ final class App {
                     $werte += ['reference' => 'BAR-' . strtoupper($kennung), 'reader_id' => $leser, 'payment_status' => 'successful', 'paid_at' => time(), 'transaction_id' => $this->cashNumber('cash')];
                 }
                 $this->zahlungSpeichern($werte);
+                $this->vertraege->umhaengen((string)$alt['id'], $kennung);
                 return $this->db->one('SELECT * FROM payments WHERE id=?', [$kennung]);
             });
             return $this->publicPayment($neu);
@@ -1791,10 +1800,44 @@ final class App {
         return array_map('strval', array_keys($ids));
     }
 
+    /** Freie Eingabe: unterschriebene Verträge zum eingetragenen Patienten (die Seite fragt, sobald Name und Geburtsdatum dastehen). */
+    public function vertraegeFuer(array $input): array {
+        $this->vertraege->uebernehmen();
+        return ['vertraege' => $this->vertraege->fuer(...self::vertragPatient($input))];
+    }
+    /** @return array{0:string, 1:string, 2:string} Patientennummer, Name, Geburtsdatum aus dem Körper der Anfrage */
+    private static function vertragPatient(array $input): array {
+        return [self::string($input, 'patient_nummer', 12, false), self::string($input, 'patient_name', 200, false), self::string($input, 'patient_birthdate', 10, false)];
+    }
+    /**
+     * „Vertrag gilt nicht mehr“ an der Kasse (z. B. widerrufen): zählt nicht mehr als Unterschrift und wird nicht mehr angezeigt. Kam die Unterschrift über
+     * „Zur Unterschrift“ aus der Kasse, gilt sie auch an den Besuchen dieses Patienten nicht mehr. Der Patient kommt vom Besuch, nur bei freier Eingabe aus der Anfrage.
+     */
+    public function vertragUngueltig(array $visit, array $input): array {
+        $kennung = self::string($input, 'kennung', 40);
+        $patient = self::isManual($visit) ? self::vertragPatient($input) : [(string)($visit['patient_nummer'] ?? ''), (string)$visit['patient_name'], (string)$visit['patient_birthdate']];
+        $ids = $this->db->transaction(function () use ($visit, $patient, $kennung): ?array {
+            if (($ids = $this->vertraege->ungueltig(...[...$patient, $kennung])) === null) return null;
+            $besuche = $this->db->query("SELECT id, signiert_fuer FROM visits WHERE signiert_at>0 AND signiert_fuer NOT IN ('', '[]') AND (id=? OR (patient_id=? AND patient_id NOT IN ('manual','inbox')))", [$visit['id'], $visit['patient_id']])->fetchAll();
+            foreach ($besuche as $b) $this->db->query('UPDATE visits SET signiert_fuer=? WHERE id=?', [json_encode(array_values(array_diff((array)json_decode($b['signiert_fuer'], true), $ids)), JSON_THROW_ON_ERROR), $b['id']]);
+            return $ids;
+        });
+        if ($ids === null) throw new Problem('Dieser Vertrag ist nicht mehr da. Bitte die Seite neu laden.', 409);
+        (new AuditLog((string)$this->config->get('app', 'state_dir')))->write('vertrag_ungueltig', Suite::modul()->benutzer() . ' ' . $kennung);
+        return ['ok' => true];
+    }
+
+    /** Austausch mit Signatur und Fragebogen im Hintergrund (jede Minute): Leistungsliste schreiben, Verträge einlesen. */
+    public function vertraegeAbgleichen(): void {
+        Vertraege::listeSchreiben($this->db);
+        $this->vertraege->uebernehmen();
+    }
+
     /** Namen der gewählten Leistungen mit „Unterschrift erforderlich“, für die noch kein unterschriebenes Dokument da ist. @param list<string> $gewaehlt @return list<string> */
     private function unterschriftFehlt(array $visit, array $gewaehlt): array {
         $fertig = $this->signiert($visit) ? $this->signiertFuer($visit) : [];
         if ($fertig === null) return [];
+        $fertig = [...$fertig, ...$this->vertraege->gedeckt($visit, $gewaehlt)];      // Vertrag mit Betrag aus Signatur oder Fragebogen
         $platz = implode(',', array_fill(0, count($gewaehlt), '?'));
         $noetig = $this->db->query("SELECT id, label FROM services WHERE signature=1 AND id IN ($platz) ORDER BY label COLLATE NOCASE", $gewaehlt)->fetchAll();
         return array_column(array_filter($noetig, static fn(array $s): bool => !in_array($s['id'], $fertig, true)), 'label');

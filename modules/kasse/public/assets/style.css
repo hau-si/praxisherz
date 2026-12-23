@@ -164,6 +164,17 @@ tr.ks-frage-zeile > td { padding: 0 8px; background: transparent; }
 
 .invoice-versand{display:flex;flex-direction:column;gap:6px;margin:0 0 4px}.invoice-versand[hidden]{display:none}.invoice-versand-haken{display:flex;align-items:center;gap:10px;min-height:28px;font-size:14px;cursor:pointer}.invoice-versand-haken[hidden]{display:none}.invoice .invoice-versand-haken input[type]{width:18px;height:18px;min-height:0;margin:0;padding:0;flex:none;accent-color:var(--teal)}.invoice-versand-feld{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#5c6e69}.invoice-versand-feld input{font-size:15px;padding:8px 10px;border:1px solid #cad8d2;border-radius:8px}.invoice-versand p{margin:0}
 
+/* Unterschriebene Verträge aus Signatur und Fragebogen über der Leistungsliste: eine Zeile je Vertrag, Leistungen als Blasen (wie .vg-chip) */
+.vertraege { display: grid; gap: 8px; margin: 10px 0; }
+.vertraege[hidden] { display: none; }
+.vertrag { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 12px; border: 1px solid #cad8d2; border-radius: 10px; background: #fbfcfb; }
+.vertrag p { margin: 0; }
+.vertrag-kopf { display: flex; align-items: center; gap: 8px; flex: 1 0 100%; }
+.vertrag .vertrag-text { display: flex; align-items: center; gap: 8px; flex: 1; font-size: 14px; font-weight: 600; }
+.vertrag .vertrag-text svg { width: 18px; height: 18px; flex: none; color: #12695d; }
+.vertrag .vertrag-achtung { flex: 1 0 100%; color: #b42318; }
+button.vertrag-wahl { width: auto; min-height: 32px; margin: 0; padding: 5px 12px; border: 1px solid #cad8d2; border-radius: 999px; background: #eef4f1; color: #315f53; font-size: 13px; font-weight: 600; }
+button.vertrag-wahl.an { background: #12695d; border-color: #12695d; color: #ffffff; }
 /* Leerzustand wie p.leerstand der Basis (die eingebettete Ansicht lädt core.css nicht) */
 p.leerstand { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 10px 0; padding: 18px 16px; border: 1px dashed #cad8d2; border-radius: 12px; background: #fbfcfb; color: #5c6e69; text-align: center; }
 p.leerstand[hidden] { display: none; }

@@ -286,7 +286,8 @@ final class Pdf {
     private static function unterschriftHoehe(array $b, array $antworten): float {
         $png = is_string($w = $antworten[$b['id']] ?? null) ? Boegen::png($w) : null;
         [$x, $y] = $png !== null ? (@getimagesizefromstring($png) ?: [1, 0]) : [1, 0];
-        return min(400.0, 3 + self::zeilenHoehe((string)$b['frage'], 10) + ($y > 0 ? 200 * $y / max(1, $x) + 6 : 15));
+        $vertrag = Vertrag::zeile($b);
+        return min(400.0, 3 + self::zeilenHoehe((string)$b['frage'], 10) + ($vertrag !== '' ? self::zeilenHoehe('Leistung: ' . $vertrag, 10) : 0) + ($y > 0 ? 200 * $y / max(1, $x) + 6 : 15));
     }
 
     /** Ausgefüllter Fragebogen als PDF. */
@@ -340,6 +341,7 @@ final class Pdf {
             if ($b['typ'] === 'unterschrift' || $u) $p->platz(self::unterschriftHoehe($u ?? $b, $antworten) + ($u ? 14.85 + self::zeilenHoehe((string)$b['frage'], 10) + 3 : 0));
             $p->abstand(3);
             $p->text((string)$b['frage'], 10, false, 0, '0.3 0.36 0.35');
+            if (($vertrag = Vertrag::zeile($b)) !== '') $p->text('Leistung: ' . $vertrag, 10);
             $w = $antworten[$b['id']] ?? null;
             $offen = $inhalt['unklar'][$b['id']] ?? null;
             if (is_string($offen)) { $p->text('Eingabe nicht übernommen (bitte prüfen): „' . $offen . '“', 11, true, 8); continue; }

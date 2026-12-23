@@ -865,6 +865,42 @@ Das Modul Signatur schreibt dieselben Dateien nach `versand/` im Austauschordner
 Bedeutung „Rechnungsversand“ hat (Baustein-Feld `versand`) – nach der Unterschrift am Pad und nur, wenn der Vorgang Name und Geburtsdatum kennt.
 Die Kasse liest beide Ordner gleich und vermerkt als Quelle „signatur“.
 
+## Leistungen und Verträge (Kasse → Signatur und Fragebogen, zurück zur Kasse)
+
+Austauschordner `kasse_signatur` und `fragebogen_kasse`, beide Richtungen gleich aufgebaut. Alle Dateien erst unter anderem Namen schreiben, dann
+umbenennen, 0660. Fehlt ein Modul (der Ordner ist nicht da) oder schreibt eine ältere Fassung nichts, geht alles weiter wie ohne diesen Austausch.
+
+**Leistungsliste** `leistungen.json` (schreibt nur die Kasse, bei jeder Änderung des Katalogs; ohne Preise, ohne Patienten):
+
+```json
+{"format": 1, "leistungen": [{"id": "0123456789abcdef0123456789abcdef", "name": "Reiseimpfung", "code": "5855"}]}
+```
+
+`id` = Kennung der Leistung im Katalog dieser Kasse, `code` = GOÄ-Ziffer oder leer. Signatur bietet die Liste im Editor je Vorlage an, der Fragebogen am
+Baustein Unterschrift. Frühere Freitexte an Vorlagen der Signatur („5855, Reiseimpfung“) gelten weiter; sie zählen als Leistung, wenn genau eine Leistung
+der Liste so heißt oder diese Ziffer hat.
+
+**Unterschriebener Vertrag** `vertrag/<16 Hex>.json` (schreiben Signatur und Fragebogen nach der Unterschrift; die Kasse liest und löscht):
+
+```json
+{"format": 1, "name": "Max Mustermann", "geburtsdatum": "1975-01-01", "nummer": "4711", "am": 1796554800, "titel": "IGeL-Vertrag",
+ "betrag": 4500, "leistungen": [{"id": "0123456789abcdef0123456789abcdef", "name": "Reiseimpfung", "code": "5855"}]}
+```
+
+- Der Dateiname ist die feste Kennung des Vertrags: Dieselbe Kennung ersetzt die frühere Meldung, `{"format": 1, "weg": true}` nimmt sie zurück
+  (Signatur: „Abbrechen“; beide: von Hand gelöscht, bevor das Dokument abgelegt war. Das Aufräumen nach Ablauf der Frist meldet nichts).
+- `nummer` darf leer sein, dann braucht es Name **und** Geburtsdatum. `am` = Zeitpunkt der Unterschrift (Unix-Zeit).
+- `betrag` in Cent nur, wenn er im unterschriebenen Dokument wirklich steht, sonst `null`. **Ohne Betrag zählt der Vertrag nicht als Unterschrift für die Zahlung**;
+  die Kasse zeigt „Vertrag unterschrieben am … (ohne Betrag)“ und fragt weiter.
+- Nie Antworten, Texte oder Kontaktdaten mitgeben. Nicht melden, wenn die Frage direkt vor der Unterschrift mit „Nein“ beantwortet ist, und im Fragebogen
+  erst, wenn das Geburtsdatum stimmt oder die Praxis den Bogen freigegeben hat.
+
+Die Kasse speichert vom Patienten nur Prüfwerte (Patientennummer; Name mit Geburtsdatum). Ein Vertrag gilt nur für denselben Patienten (verschiedene
+Nummern: nie), nur für die genannten Leistungen, nur bis zur Höhe des Betrags und nur so lange wie unter Kasse → Einstellungen → „Zahlungsart und Ablauf“
+eingestellt (Vorgabe 90 Tage). **Eine Unterschrift zählt je Leistung für eine Zahlung**; ein Storno gibt sie wieder frei. Hat eine Kennung im Katalog inzwischen
+eine andere Leistung (weder Name noch Ziffer gleich), zählt sie nicht. „Vertrag gilt nicht mehr“ an der Kasse (z. B. widerrufen) bleibt auch, wenn dieselbe
+Unterschrift (gleiches `am`) noch einmal gemeldet wird. Abgeholt wird beim Öffnen des Patienten, vor dem Bezahlen und jede Minute im Hintergrund.
+
 ## Fax senden und empfangen (Dokumente ↔ Telefon)
 
 Austauschordner `dokumente_telefon` (entsteht, wenn beide Module installiert sind; bis Telefon 0.1.0-beta.100 `fax_telefon` mit dem

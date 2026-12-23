@@ -192,6 +192,17 @@ button.ed-mini.breit { padding: 0 9px; }
 .ed-austausch { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
 .ed-austausch input[type=file] { display: none !important; } .ed-austausch label.button { display: inline-flex; align-items: center; margin: 0; padding: 4px 10px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; color: #12695d; font-size: 13px; font-weight: 650; cursor: pointer; } .ed-austausch label.button:hover { background: #f1f5f4; }
 /* Weitere Einstellungen der Vorlage, Gültigkeit von Einwilligungen */
+.ed-leistung { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid #dce5e2; border-radius: 10px; background: #fbfcfb; }
+.ed-leistung[hidden], .ed-leistung [hidden] { display: none; }
+.ed-leistung-titel { font-size: 14px; font-weight: 600; }
+.ed-leistung .us-chip { width: auto; margin: 0; }
+.ed-leistung .ed-kl-fehlt { background: #fff8e6; border-color: #ecd28a; }
+.ed-leistung input { margin: 0; width: auto; }
+.ed-leistung #ed-kl-suche { margin: 0; flex: 1 1 180px; min-width: 0; }
+.ed-leistung .ed-preis { display: flex; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; }
+.ed-leistung .ed-preis { margin: 0; }
+.ed-leistung .ed-preis #ed-preis { flex: 0 0 100px; width: 100px; min-width: 0; margin: 0; text-align: right; }
+.ed-leistung-hinweis { flex: 1 0 100%; margin: 0; }
 .ed-mehr { margin: 0 0 12px; }
 .ed-mehr-felder { padding: 4px 0 8px; }
 .us-gueltig { justify-self: start; margin-top: 3px; }

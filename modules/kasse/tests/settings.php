@@ -152,7 +152,7 @@ try {
     // Ablauf: eigener Abschnitt; die frühere Einstellung office_printing.invoice_auto gibt es nicht mehr.
     $neu = Settings::merge([], ['office_printing' => ['invoice_auto' => false], 'ablauf' => ['rechnung' => 'bezahlt']]);
     check($neu['ablauf']['rechnung'] === 'bezahlt' && !isset($neu['office_printing']['invoice_auto']), 'Unbekannte frühere Einstellung übernommen');
-    check(array_keys(Settings::SCHEMA['ablauf']['fields']) === ['zahlart', 'rechnung', 'eigene', 'weiter'] && !isset(Settings::SCHEMA['office_printing']['fields']['invoice_auto']), 'Abschnitt „ablauf“ fehlt');
+    check(array_keys(Settings::SCHEMA['ablauf']['fields']) === ['zahlart', 'rechnung', 'eigene', 'weiter', 'vertrag_tage'] && !isset(Settings::SCHEMA['office_printing']['fields']['invoice_auto']), 'Abschnitt „ablauf“ fehlt');
     echo "Einstellungen, Anmeldung und Rechte über Praxisherz ok\n";
 } finally {
     foreach ($dirs as $dir) rmtree($dir);

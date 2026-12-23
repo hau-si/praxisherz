@@ -98,11 +98,11 @@ purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang
 
 [[exchange]]
 module = "signatur"
-purpose = "Unterschriebene PDFs aus Signatur in die T2med-Akte schreiben (mit dem T2med-Zugang der Kasse)"
+purpose = "Unterschriebene PDFs in die T2med-Akte schreiben, Leistungsliste geben, unterschriebene Verträge übernehmen"
 
 [[exchange]]
 module = "fragebogen"
-purpose = "Versandwahl des Patienten aus dem Fragebogen (Brief oder E-Mail) als Voreinstellung für den Rechnungsversand übernehmen"
+purpose = "Versandwahl für Rechnungen und unterschriebene Verträge aus dem Fragebogen übernehmen, Leistungsliste geben"
 
 [[connections]]
 id = "t2med"
