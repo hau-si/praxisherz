@@ -15,7 +15,6 @@ const SHOW = {
   'versand.passwort': v => v.email, 'versand.form': v => v.email,
   'letterxpress.color': v => v.enabled,
   'letterxpress.duplex': v => v.enabled, 'letterxpress.shipping': v => v.enabled, 'letterxpress.registered': v => v.enabled,
-  'tax.rate': v => !v.small_business, 'tax.manual_vat': v => !v.small_business, 'tax.exempt_note': v => !v.small_business, 'tax.small_business_note': v => v.small_business,
 };
 
 /** Zeitstempel (Sekunden) als „TT.MM.JJ, HH:MM“. */
@@ -82,10 +81,12 @@ async function rawApi(action, data = {}) {
   if (!response.ok) throw new Error(result.error || 'Fehler ' + response.status);
   return result;
 }
+const MELDUNG = $('message');
 let meldungAnker = null;   // zuletzt gedrückter Knopf: Die Meldung erscheint in dessen Karte (wie in den anderen Modulen), sonst oben
 function message(text, error) {
   if (text && $('lade')) $('lade').hidden = true;
-  const m = $('message'), reihe = meldungAnker && meldungAnker.isConnected ? meldungAnker.closest('.row-buttons') || meldungAnker : null;
+  if (!MELDUNG.isConnected) $('settings').before(MELDUNG);   // stand in einem neu gezeichneten Teil
+  const m = MELDUNG, reihe = meldungAnker && meldungAnker.isConnected ? meldungAnker.closest('.row-buttons') || meldungAnker : null;
   if (reihe && text) reihe.insertAdjacentElement('afterend', m);
   m.hidden = !text; m.textContent = text || ''; m.classList.toggle('error', !!error); m.classList.toggle('notice', !error); m.setAttribute('role', error ? 'alert' : 'status');
   if (reihe && text) m.scrollIntoView({block: 'nearest'});
@@ -114,21 +115,21 @@ function applyVisibility(form, section) {
     row.hidden = (field.key !== 'enabled' && !enabled) || (rule ? !rule(current) : false);
   }
 }
-function render(data) {
+/** Karten zeichnen; nach dem Speichern von „nur“ bleiben Karten mit noch nicht gespeicherten Eingaben stehen. */
+function render(data, nur = '') {
   csrf = data.csrf || csrf;
-  $('settings').before($('message'));   // Karten werden neu gezeichnet: die Meldung vorher herausnehmen
   $('mode').hidden = false;
   $('mode').textContent = data.mode === 'live' ? (data.fhir_mode === 'live' ? 'LIVE' : 'LIVE · T2MED TESTMODUS') : 'TESTMODUS'; $('mode').classList.toggle('test', /TESTMODUS/.test($('mode').textContent));
   $('mode').classList.toggle('live', data.mode === 'live');
   $('warning').hidden = !data.warning; $('warning').textContent = data.warning || '';
   renderInvoicePrinter(data.invoice_printer || {});
   renderLetterPrinter(data.letter_printer || {});
-  const root = $('sections');
-  document.querySelectorAll('[data-generated]').forEach(node => node.remove());
   for (const section of data.sections) {
-    if (section.id === 'buchhaltung') { root.append(renderBuchhaltung(section)); continue; }
-    const card = el('section', null, 'card settings-card', {id: 's-' + section.id, 'data-generated': '1'});
+    if (nur && section.id !== nur && $('s-' + section.id)?.querySelector('form')?.dataset.geaendert) continue;
+    if (section.id === 'buchhaltung') { renderBuchhaltung(section); continue; }
+    const card = karte('s-' + section.id);
     card.append(el('h2', section.label));
+    if (section.satz) card.append(el('p', section.satz, 'muted small'));
     const form = el('form', null, 'settings-form form-zwei');
     for (const field of section.fields) {
       const row = el('div', null, 'field' + (field.type === 'bool' || field.type === 'pem' ? ' breit' : ''), {'data-field': field.key});
@@ -183,6 +184,7 @@ function render(data) {
         : ok ? 'Die T2med-Verbindung von Praxisherz ist eingerichtet. ' : 'Die T2med-Verbindung von Praxisherz ist noch nicht eingerichtet. ', ok ? 'notice' : 'inline-error');
       note.append(el('a', gdt ? 'Zugang ansehen (Einrichtung → T2med → Zugang je Modul)' : ok ? 'Verbindung prüfen (Einrichtung → T2med)' : 'Jetzt in Praxisherz einrichten (Einrichtung → T2med)', null, {href: gdt ? ZUGANG : '/verwaltung/t2med'}));
       form.prepend(note);
+      form.insertBefore(ohneAufruf((data.connections || {}).ohne_aufruf), buttons);
       form.append(t2medSetupHelp());
       if (data.aufrufzeiten && data.aufrufzeiten.eintraege.length) form.append(aufrufzeitenBox(data.aufrufzeiten));
     }
@@ -191,20 +193,25 @@ function render(data) {
       zeile.append(el('a', 'Text ändern', null, {href: '/verwaltung/texte?id=rechnung_mail'}));
       form.insertBefore(zeile, buttons);
     }
-    if (section.id === 'invoice_inbox') form.insertBefore(ohneAufruf((data.connections || {}).ohne_aufruf), buttons);
+    if (section.id === 'drucken') {
+      const an = id => (data.sections.find(s => s.id === id).fields.find(f => f.key === 'enabled') || {}).value;
+      const aus = [...(an('office_printing') ? [] : ['Der Praxisdrucker ist aus (Einstellungen → Praxisdrucker).']), ...(an('printing') ? [] : ['Der Bondrucker ist aus (Einstellungen → Bondrucker).'])];
+      if (aus.length) form.prepend(el('p', aus.join(' ') + ' Was darauf gedruckt werden soll, kommt erst nach dem Einschalten.', 'hinweis-aus'));
+    }
     form.oninput = form.onchange = event => {
+      form.dataset.geaendert = '1';
       // Anderes Druckermodell: Breite leeren, der Server setzt die passende Breite.
       if (section.id === 'printing' && event.target.name === 'model' && form.elements.width_dots) form.elements.width_dots.value = '';
       applyVisibility(form, section);
     };
     form.onsubmit = event => { event.preventDefault(); busy(save, async () => {
       const result = await api('save', {section: section.id, values: values(form, section)});
-      render(result); location.hash = 's-' + section.id; gespeichert(section.id, result.message);
+      render(result, section.id); history.replaceState(null, '', '#s-' + section.id); gespeichert(section.id, result.message);
     }); };
-    card.append(form); root.append(card);
+    card.append(form);
     applyVisibility(form, section);
   }
-  layoutTabs(data);
+  layoutThemen(data);
 }
 
 // Eintrag in die Akte ohne Aufruf aus T2med: Geschaltet wird das nur in der Basis; hier Stand und direkter Weg dorthin.
@@ -229,9 +236,8 @@ function renderPrinterHelp(cfg, info) {
   $(cfg.box + '-help').hidden = !info.enabled;
   const box = $(cfg.box + '-status'); box.replaceChildren();
   if (!info.enabled) return;
-  printerFold(cfg.box, !!(info.queue && info.queue.ours));
   if (!info.queue) {
-    box.append(el('p', 'Der Drucker „' + cfg.queue + '“ fehlt in Praxisherz. Unter Praxis → Drucker „Virtuelle Drucker abgleichen“ wählen; legt Praxisherz ihn dann nicht an, das Modul unter Einrichtung → Module neu installieren.', 'inline-error'));
+    box.append(el('p', 'Der Drucker „' + cfg.queue + '“ fehlt in Praxisherz. Unter Praxis → Drucker → Virtuelle Drucker auf „Virtuelle Drucker der Module abgleichen“ klicken; legt Praxisherz ihn dann nicht an, das Modul unter Einrichtung → Module neu installieren.', 'inline-error'));
     return;
   }
   if (!info.queue.ours) { box.append(el('p', 'Ein anderer Drucker heißt bereits „' + cfg.queue + '“. Bitte diesen umbenennen oder entfernen.', 'inline-error')); return; }
@@ -250,9 +256,7 @@ function renderPrinterHelp(cfg, info) {
 
 // Ein Satz zum Praxisherz-Agent mit Verweis auf Einrichtung → Arbeitsplätze von Praxisherz.
 function agentNote(text) {
-  const p = el('p', text + ' (');
-  p.append(el('a', 'Einrichtung → Arbeitsplätze', null, {href: '/hilfe/arbeitsplatz', target: '_top'}), ').');
-  return p;
+  return el('p', text + ' (Einrichtung → Arbeitsplätze).');
 }
 // Notweg ohne Agent: dezent eingeklappt (details.how aus dem Stil von Praxisherz).
 function handweg() {
@@ -261,103 +265,55 @@ function handweg() {
   return d;
 }
 
-// Karte als Ausklappzeile (nur wo das HTML sie so anlegt, z. B. „vBriefversand“): fertig = zugeklappt mit „erledigt“, sonst offen mit „fehlt“.
-function printerFold(id, done) {
-  const fold = $(id + '-fold'); if (!fold) return;
-  const mark = $(id + '-mark'), tag = $(id + '-tag');
-  mark.textContent = done ? '✓' : '!'; mark.className = 'mark-icon ' + (done ? 'done' : 'error');
-  tag.textContent = done ? 'erledigt' : 'fehlt'; tag.className = 'tag ' + (done ? 'ok' : 'err');
-  // Von Hand auf- oder zugeklappt bleibt so; das toggle-Ereignis kommt auch nach dem Setzen hier, daher mit dem gesetzten Wert vergleichen.
-  if (!fold.dataset.touched) { fold.open = !done; fold.dataset.auto = String(!done); }
-  fold.ontoggle = () => { if (String(fold.open) !== fold.dataset.auto) fold.dataset.touched = '1'; };
-}
-
-// ---- Bereiche der Einstellungen (links wie in allen Modulen, Praxisherz.einst) ---------------
-// symbol = data-symbol (Tabelle in docs/MODUL-GESTALTUNG.md); satz = ein grauer Satz unter der Überschrift.
+// ---- Themen der Einstellungen (links wie in allen Modulen, Praxisherz.einst) ---------------
+// symbol = data-symbol (Tabelle in docs/MODUL-GESTALTUNG.md); satz = grauer Satz über den Karten; cards = Karten in dieser Reihenfolge.
 const GROUPS = [
-  {id: 'zahlung', label: 'Zahlung und Druck', symbol: 'karte', satz: 'Was an der Kasse vorgewählt ist und was von selbst gedruckt wird.', cards: ['s-ablauf']},
-  {id: 'sumup', label: 'SumUp', symbol: 'euro', satz: 'Kartenzahlung am SumUp Solo; im Testmodus wird nichts abgebucht.', cards: ['s-sumup', 's-app']},
-  {id: 't2med', label: 'T2med', symbol: 'herz', satz: 'Aufruf aus der Patientenakte und Eintrag der Zahlung.', cards: ['s-fhir']},
-  {id: 'uebernahme', label: 'Rechnungen aus T2med', symbol: 'rechnung', satz: 'Welche gedruckten Rechnungen die Kasse annimmt und woran sie die Angaben erkennt.', cards: ['s-invoice_inbox', 'invoice-printer-help']},
-  {id: 'eingang', label: 'Rechnungseingang', symbol: 'eingang', satz: 'Nur Rechnungen, die „vKasse“ angenommen, aber nicht übernommen hat; alle anderen stehen auf der Startseite.', cards: ['s-inbox-list']},
-  {id: 'praxis', label: 'Praxis und Rechnungen', symbol: 'arztpraxis', satz: 'Angaben auf Belegen und eigenen Rechnungen.', cards: ['s-practice', 's-tax', 's-numbers', 's-bank', 's-invoice_export']},
-  {id: 'versand', label: 'Versand', symbol: 'senden', satz: 'Rechnungen und Belege per Post oder E-Mail.', cards: ['s-versand', 's-letterxpress', 'letter-printer-help', 's-mail']},
-  {id: 'drucker', label: 'Drucker', symbol: 'drucken', satz: 'Welcher Drucker welche Aufgabe hat, steht unter Praxis → Drucker.', cards: ['s-printing', 's-office_printing']},
+  {id: 'ueberblick', label: 'Überblick', symbol: 'checkliste', satz: '', cards: ['s-checklist', 's-clients', 's-audit']},
+  {id: 'bezahlen', label: 'Bezahlen', symbol: 'karte', satz: 'Was an der Kasse vorgewählt ist und wie Karte und Überweisung gehen.', cards: ['s-ablauf', 's-sumup', 's-app', 's-bank']},
+  {id: 'drucken', label: 'Drucken', symbol: 'drucken', satz: 'Welcher Drucker welche Aufgabe hat, steht unter Praxis → Drucker → „Wofür welcher Drucker?“.', cards: ['s-drucken', 's-office_printing', 's-printing']},
+  {id: 'rechnungen', label: 'Rechnungen aus T2med', symbol: 'rechnung', satz: 'Welche gedruckten Rechnungen die Kasse annimmt und woran sie die Angaben erkennt.', cards: ['s-invoice_inbox', 'invoice-printer-help', 's-inbox-list', 's-vorlagen']},
+  {id: 'akte', label: 'In die Akte', symbol: 'herz', satz: '', cards: ['s-fhir']},
+  {id: 'eigene', label: 'Eigene Rechnungen', symbol: 'beleg', satz: 'Rechnungen, die die Kasse selbst erstellt (IGeL, freie Eingabe), und die Ablage aller Rechnungen.', cards: ['s-tax', 's-numbers', 's-practice', 's-invoice_export']},
+  {id: 'versand', label: 'Versand', symbol: 'senden', satz: 'Rechnungen und Belege per E-Mail oder Post.', cards: ['s-mail', 's-versand', 's-letterxpress', 'letter-printer-help']},
   {id: 'buchhaltung', label: 'Buchhaltung', symbol: 'tabelle', satz: '', cards: ['s-buchhaltung']},
-  {id: 'netz', label: 'Arbeitsplätze', symbol: 'bildschirm', satz: '', cards: ['s-clients']},
-  {id: 'sicherheit', label: 'Protokoll', symbol: 'verlauf', satz: 'Änderungen an dieser Seite mit Zeit, Gerät und Benutzer.', cards: ['s-audit']},
 ];
-// Die Einstellungsseite hat nur noch einen Bereich (keine Reiter mehr); die Leistungsliste liegt auf der eigenen Seite „IGeL“.
-const TABS = [
-  {id: 'einrichtung', label: 'Einrichtung', hint: 'einmalig', cards: ['s-checklist', ...GROUPS.flatMap(g => g.cards)], groups: GROUPS},
-];
-let lastOpenCards = [];
-function openGroupOf(cardId) { const card = $(cardId); card?.closest('details.setup-group')?.setAttribute('open', ''); card?.querySelector(':scope > details.fold')?.setAttribute('open', ''); }
-let activeTab = null;
-function tabOf(cardId) { return (TABS.find(t => t.cards.includes(cardId)) || {}).id; }
-function layoutTabs(data) {
-  const panels = $('tab-panels'), bar = $('tabs');
-  if (!bar.querySelector('.tab')) {
-    for (const tab of TABS) {
-      const button = el('button', null, 'tab', {type: 'button', role: 'tab', id: 'tab-' + tab.id, 'aria-controls': 'panel-' + tab.id});
-      button.append(el('span', tab.label));
-      if (tab.hint) button.append(el('small', tab.hint));
-      button.append(el('span', null, 'tab-badge', {id: 'badge-' + tab.id, hidden: ''}));
-      button.onclick = () => { activate(tab.id); history.replaceState(null, '', '#' + tab.id); };
-      bar.append(button);
-      panels.append(el('div', null, 'tab-panel', {id: 'panel-' + tab.id, role: 'tabpanel', 'aria-labelledby': 'tab-' + tab.id}));
-    }
-  }
-  for (const tab of TABS) {
-    if (!tab.groups) { for (const id of tab.cards) { const card = $(id); if (card) $('panel-' + tab.id).append(card); } continue; }
-    const feld = $('panel-' + tab.id); const panel = feld.querySelector(':scope > .einst-inhalt') || feld; const lead = $('s-checklist'); if (lead) panel.append(lead);
-    for (const group of tab.groups) {
-      let box = $('group-' + group.id);
-      if (!box) { box = el('details', null, 'setup-group fold' + (group.cards.length === 1 ? ' einzeln' : ''), {id: 'group-' + group.id, 'data-symbol': group.symbol}); const sum = el('summary'); sum.append(el('strong', group.label), el('span', '', 'tag', {id: 'tag-' + group.id})); box.append(sum); if (group.satz) box.append(el('p', group.satz, 'muted small bereich-satz')); }
-      panel.append(box);
-      for (const id of group.cards) { const card = $(id); if (card) box.append(card); }
-    }
-  }
-  const open = renderChecklist(data);
-  rankGroups();
-  // Einheitliche Einstellungen (Entwurf 3c): Bereiche links mit Zustandspunkt, Inhalt rechts – das Gerüst baut die Basis (core.js, Praxisherz.einst).
-  if (window.Praxisherz && window.Praxisherz.einst) window.Praxisherz.einst($('panel-einrichtung'));
-  if (!activeTab) {
-    for (const id of lastOpenCards) openGroupOf(id);
-    openGroupOf(location.hash.slice(1));
-    const hash = location.hash.slice(1);
-    activate('einrichtung');
-    if (tabOf(hash)) setTimeout(() => $(hash)?.scrollIntoView({block: 'start'}), 50);
-  } else activate(activeTab);
-}
-// Zustand je Bereich: Schild und Punkt nur, wenn etwas zu tun ist (gelb offen, rot erneut nötig oder fehlerhaft); die Reihenfolge links ordnet die Basis.
-let lastItems = [];
-function rankGroups() {
+/** Karten in ihre Themen setzen. Themen und Karten entstehen nur einmal (danach wird nur der Inhalt neu gezeichnet), weil die Liste links auf sie zeigt. */
+function layoutThemen(data) {
+  const kasten = $('tab-panels');
   for (const group of GROUPS) {
-    const tag = $('tag-' + group.id); if (!tag) continue;
-    const mine = lastItems.filter(i => !i.optional && !i.info && group.cards.includes(i.card));
-    const bad = mine.filter(i => i.error).length, need = mine.filter(i => !i.done).length;
-    tag.hidden = !need;
-    tag.textContent = bad ? 'bitte ansehen' : need ? need + ' offen' : ''; tag.className = 'tag' + (bad ? ' err' : need ? ' warn' : '');
+    let thema = $('g-' + group.id);
+    if (!thema) {
+      thema = el('section', null, 'einst-thema', {id: 'g-' + group.id, 'data-titel': group.label, 'data-symbol': group.symbol});
+      if (group.satz) thema.append(el('p', group.satz, 'muted small bereich-satz'));
+      kasten.append(thema);
+    }
+    for (const id of group.cards) { const card = $(id); if (card && card.parentElement !== thema) thema.append(card); }
+  }
+  const items = renderChecklist(data);
+  if (window.Praxisherz && window.Praxisherz.einst) window.Praxisherz.einst(kasten);
+  standZeigen(items);
+}
+/** Schild je Karte nur, wenn etwas zu tun ist (gelb offen, rot fehlerhaft; die Liste links macht daraus ihren Punkt); ausgeblendete Karten ohne Sprungknopf. */
+function standZeigen(items) {
+  for (const group of GROUPS) {
+    const karten = group.cards.map($).filter(Boolean);
+    for (const card of karten) {
+      const h = card.querySelector('h2'); if (!h || card.id === 's-checklist') continue;
+      let tag = h.querySelector('.tag.stand'); if (!tag) { tag = el('span'); h.append(' ', tag); }
+      const offen = items.filter(i => !i.optional && !i.info && !i.done && i.card === card.id), fehler = offen.some(i => i.error);
+      tag.hidden = !offen.length; tag.textContent = fehler ? 'bitte ansehen' : 'offen';
+      tag.className = 'tag stand' + (fehler ? ' err' : offen.length ? ' warn' : '');
+    }
+    $('g-' + group.id).querySelectorAll(':scope > .einst-teile > button').forEach((k, i) => { k.hidden = !karten[i] || karten[i].hidden; });
   }
 }
-function activate(id) {
-  activeTab = id;
-  document.querySelectorAll('details.setup-group').forEach(d => { d.ontoggle = () => { d.dataset.touched = '1'; }; });
-  for (const tab of TABS) {
-    $('panel-' + tab.id).hidden = tab.id !== id;
-    $('tab-' + tab.id).setAttribute('aria-selected', String(tab.id === id));
-  }
+/** Karte eines Abschnitts: beim ersten Mal anlegen, sonst leeren. */
+function karte(id, klasse = '') {
+  let card = $(id);
+  if (!card) { card = el('section', null, 'card settings-card' + klasse, {id}); $('sections').append(card); }
+  card.replaceChildren();
+  return card;
 }
-// Verweise wie #s-printers öffnen den passenden Reiter und springen zur Karte.
-window.addEventListener('hashchange', () => {
-  const hash = location.hash.slice(1), tab = TABS.some(t => t.id === hash) ? hash : tabOf(hash);
-  if (!tab) return;
-  activate(tab);
-  openGroupOf(hash);
-  if (tabOf(hash)) $(hash)?.scrollIntoView({behavior: 'smooth', block: 'start'});
-});
-function badge(tab, count) { const b = $('badge-' + tab); if (!b) return; b.hidden = !count; b.textContent = count ? String(count) : ''; }
 
 const GUIDE_URL = BASE + 'hilfe/t2med';
 /** Dauer der letzten Patientenabrufe aus T2med, zerlegt: Verbindung zum T2med-Server und Warten auf seine Antwort (ohne Patientendaten). */
@@ -398,7 +354,7 @@ function t2medSetupHelp() {
   return d;
 }
 
-/** Überblick der einmaligen Schritte in der Reihenfolge, in der sie nötig sind (wie die Einrichtung der Basis); liefert die Zahl offener Pflichtpunkte. */
+/** Überblick der einmaligen Schritte in der Reihenfolge, in der sie nötig sind (wie die Einrichtung der Basis); liefert alle Punkte. */
 const PLACES = {web: 'In diesem Webfenster', pc: 'Auf den Kassen-PCs', t2med: 'In T2med'};
 function renderChecklist(data) {
   const invoiceQueue = !!(data.invoice_printer && data.invoice_printer.queue);
@@ -411,7 +367,7 @@ function renderChecklist(data) {
     ...web,
     {ort: 'pc', info: true, label: 'Praxisherz-Agent auf den Kassen-PCs installieren (Einrichtung → Arbeitsplätze) – richtet Starter, Zertifikat' + (agentPrinters.length ? ' und ' + (agentPrinters.length > 1 ? 'die Drucker ' : 'den Drucker ') + agentPrinters.join('/') : '') + ' ein', card: 's-clients', href: '/hilfe/arbeitsplatz#paket', hrefLabel: 'Seite öffnen', note: 'Ohne Agent (Mac/Linux oder wenn etwas schiefgeht): „Von Hand einrichten“ bei den Druckerkarten und auf der Seite Arbeitsplätze.'},
     ...pc,
-    {ort: 't2med', info: true, label: 'Drittanbieter-Zugriff mit Funktionsleisten-Button „Kartenzahlung“ anlegen (Aufruf-Adresse steht bei der T2med-Anbindung)', card: 's-fhir', href: GUIDE_URL, hrefLabel: 'Anleitung mit Bildern'},
+    {ort: 't2med', info: true, label: 'Drittanbieter-Zugriff mit Funktionsleisten-Button „Kartenzahlung“ anlegen (Aufruf-Adresse steht unter „In die Akte“)', card: 's-fhir', href: GUIDE_URL, hrefLabel: 'Anleitung mit Bildern'},
     ...(invoiceQueue ? [{ort: 't2med', info: true, label: 'Rechnungen in T2med auf den Drucker „vKasse“ drucken (richtet der Agent am PC ein)', card: 'invoice-printer-help'}] : []),
   ];
   const list = $('checklist'); list.replaceChildren();
@@ -434,12 +390,9 @@ function renderChecklist(data) {
     ol.append(li);
   }
   list.append(ol);
-  lastOpenCards = required.filter(i => !i.done).map(i => i.card);
-  lastItems = items;
-  badge('einrichtung', open);
   const tag = $('checklist-tag');
   tag.hidden = !open; tag.textContent = open + ' offen'; tag.className = 'tag' + (open ? ' warn' : '');
-  return open;
+  return items;
 }
 async function busy(button, action) {
   meldungAnker = button;
@@ -451,18 +404,21 @@ async function loadSettings() {
   if (document.body.dataset.seite === 'igel') { show('settings'); loadCatalog(); return; }
   if (data.role === 'staff') { staffMode(data); return; }
   document.body.classList.remove('staff');
-  render(data); show('settings'); loadInbox(); eingabenZurueck();
+  render(data); show('settings'); loadInbox();
+  if (location.hash.startsWith('#s-') || location.hash.endsWith('-help')) $(location.hash.slice(1))?.scrollIntoView({block: 'start'});   // beim Zeichnen war die Seite noch verborgen
+  eingabenZurueck();
 }
 
 // Mitarbeiter-Zugang: nur die freigegebenen Bereiche, keine Einstellungen oder Schlüssel.
 function staffMode(data) {
   csrf = csrf || ''; document.body.classList.add('staff');
   $('mode').hidden = false; $('mode').textContent = data.mode === 'live' ? (data.fhir_mode === 'live' ? 'LIVE' : 'LIVE · T2MED TESTMODUS') : 'TESTMODUS'; $('mode').classList.toggle('test', /TESTMODUS/.test($('mode').textContent)); $('mode').classList.toggle('live', data.mode === 'live');
-  $('tabs').hidden = true; $('sections').replaceChildren(); $('warning').hidden = true;
+  $('sections').replaceChildren(); $('warning').hidden = true;
   const panel = $('tab-panels'); panel.replaceChildren(); panel.hidden = false;
   const rights = data.rights || [], can = r => rights.includes(r);
   const take = id => { const card = $(id); if (card) { card.hidden = false; panel.append(card); } };
-  if (can('inbox') || can('letter')) { take('s-inbox-list'); loadInbox(); }
+  if (!can('inbox')) $('s-vorlagen')?.remove();
+  if (can('inbox') || can('letter')) { take('s-inbox-list'); take('s-vorlagen'); loadInbox(); }
   if (!panel.children.length && can('catalog')) { location.replace(BASE + 'igel'); return; }
   if (!panel.children.length) panel.append(el('p', 'Für diesen Zugang sind keine Bereiche freigegeben. Bitte beim Administrator melden.', 'muted'));
   show('settings');
@@ -653,13 +609,17 @@ function renderCatalog(data) {
 // ---- Rechnungseingang -------------------------------------------------------------------
 const inboxState = {offen: 'Offen', bezahlt: 'Bezahlt', 'am Terminal': 'Am Terminal', ersetzt: 'Ersetzt', abgelaufen: 'Abgelaufen'};
 function renderInbox(data) {
-  const box = $('inbox-box');
-  box.replaceChildren();
-  if (!data.enabled) { box.append(el('p', '„T2med-Rechnungen übernehmen“ ist ausgeschaltet (Karte weiter unten).', 'muted')); return; }
+  const box = $('inbox-box'), vorlagen = $('vorlagen-box');
+  box.replaceChildren(); vorlagen?.replaceChildren();
+  if (!data.enabled) {
+    const aus = 'Die Kasse übernimmt gerade keine Rechnungen aus T2med' + (document.body.classList.contains('staff') ? '. Bitte den Admin fragen.' : ' (Einstellungen → Rechnungen übernehmen).');
+    box.append(el('p', aus, 'muted')); vorlagen?.append(el('p', aus, 'muted'));
+    return;
+  }
   const euro = c => (c / 100).toLocaleString('de-DE', {style: 'currency', currency: 'EUR'});
   const link = el('a', 'Vorgänge öffnen', 'button secondary'); link.href = BASE + 'vorgaenge';
-  box.append(el('p', 'Die Liste der eingegangenen, bezahlten und stornierten Rechnungen mit Excel-Export und Abhaken steht jetzt unter „Vorgänge“ (' + data.items.length + ' Rechnungen zuletzt im Eingang).', 'muted'), link);
-  renderVorlagen(data, box);
+  box.append(el('p', 'Alle übernommenen Rechnungen stehen unter „Vorgänge“ (' + data.items.length + ' zuletzt im Eingang).', 'muted'), link);
+  if (vorlagen) renderVorlagen(data, vorlagen);
   if (data.rejected.length) {
     box.append(el('h3', 'Nicht erkannte Rechnungen'));
     box.append(el('p', 'Diese Rechnungen kamen über „vKasse“ an, aber keine Rechnungsvorlage passte. Ist es eine neue Rechnungsart aus T2med, legen Sie daraus eine Vorlage an; einzelne Rechnungen lassen sich auch von Hand übernehmen oder löschen.', 'muted small'));
@@ -696,7 +656,7 @@ const VORLAGE_FARBE = {merkmal: '#5b6b67', number: '#1b6fc4', date: '#7a4fc2', t
 function renderVorlagen(data, box) {
   const card = el('div', null, 'vl-liste');
   const kopf = el('div', null, 'vl-kopf');
-  kopf.append(el('h3', 'Rechnungsvorlagen'));
+  kopf.append(el('p', 'Für Rechnungsarten, die die Kasse nicht von selbst erkennt.', 'muted small'));
   const neu = el('button', '+ Neue Vorlage', 'secondary', {type: 'button'});
   kopf.append(neu);
   card.append(kopf);
@@ -709,7 +669,7 @@ function renderVorlagen(data, box) {
     for (const k of knoepfe) z.append(k);
     return z;
   };
-  const eingebaut = zeile('T2med-Liquidation (eingebaut)', 'Re.-Nr., Re.-Datum, Gesamtsumme, Patient – eigene Ergänzungen unter „T2med-Rechnungen übernehmen“', 'immer aktiv', []);
+  const eingebaut = zeile('T2med-Liquidation (eingebaut)', 'Re.-Nr., Re.-Datum, Gesamtsumme, Patient – eigene Ergänzungen unter „Rechnungen übernehmen“', 'immer aktiv', []);
   card.append(eingebaut);
   for (const v of data.vorlagen || []) {
     const bearbeiten = el('button', '', 'ib', {type: 'button', title: 'Vorlage bearbeiten', 'aria-label': 'Vorlage „' + v.name + '“ bearbeiten'}); bearbeiten.replaceChildren(sym('bearbeiten'));
@@ -941,7 +901,7 @@ function buchZeile(titel, hilfe, rechts) {
   z.append(l, rechts); return z;
 }
 function renderBuchhaltung(section) {
-  const card = el('section', null, 'card settings-card bh', {id: 's-buchhaltung', 'data-generated': '1'});
+  const card = karte('s-buchhaltung', ' bh');
   const v = Object.fromEntries(section.fields.map(f => [f.key, f.value]));
   const kopf = el('div', null, 'bh-kopf'); kopf.append(el('h2', 'Buchhaltung'));
   kopf.append(el('span', v.datev || v.lexware ? 'eingeschaltet' : 'aus', 'tag ' + (v.datev || v.lexware ? 'ok' : '')));
@@ -959,7 +919,7 @@ function renderBuchhaltung(section) {
   dk.append(el('h3', 'DATEV-Datei'), buchSchalter(datev.input, 'DATEV-Datei jeden Monat erstellen'));
   d.append(dk, el('p', 'Am 1. jedes Monats erstellt die Kasse die Datei für den Vormonat (Buchungsstapel im DATEV-Format, dazu die Belege als PDF). Die Steuerkanzlei liest sie in DATEV ein.', 'muted small'));
   const ziel = buchFeld(form, section, 'datev_ziel'), ordner = buchFeld(form, section, 'datev_ordner');
-  d.append(buchZeile('Ablage', 'Netzwerkspeicher (Einrichtung → Verbindungen)', ziel.input), buchZeile('Unterordner', '{jahr} wird ersetzt', ordner.input));
+  d.append(buchZeile('Ablage', 'Einrichtung → Verbindungen → Netzwerkspeicher', ziel.input), buchZeile('Unterordner', '{jahr} wird ersetzt', ordner.input));
   const berater = buchFeld(form, section, 'berater'), mandant = buchFeld(form, section, 'mandant');
   const nummern = el('span', null, 'bh-nummern'); berater.input.placeholder = 'Berater'; mandant.input.placeholder = 'Mandant'; berater.input.inputMode = mandant.input.inputMode = 'numeric'; nummern.append(berater.input, mandant.input);
   d.append(buchZeile('Beraternummer / Mandantennummer', 'Von der Steuerkanzlei', nummern));
@@ -1003,15 +963,15 @@ function renderBuchhaltung(section) {
   form.append(buchZeile('Patientenname im Buchungstext', 'Aus: nur Rechnungsnummer und Zahlungsart', buchSchalter(namen.input, 'Patientenname im Buchungstext')));
   form.append(buchZeile('Rechnungs-PDF mitschicken', 'Enthält Name, Anschrift und Leistungen (ärztliche Schweigepflicht: Vertrag zur Auftragsverarbeitung mit Lexware bzw. der Steuerkanzlei nötig)', buchSchalter(pdf.input, 'Rechnungs-PDF mitschicken')));
   const speichern = el('button', 'Speichern', 'primary', {type: 'submit'}); const leiste = el('div', null, 'row-buttons'); leiste.append(speichern); form.append(leiste);
+  form.oninput = form.onchange = () => { form.dataset.geaendert = '1'; };
   form.onsubmit = event => { event.preventDefault(); busy(speichern, async () => {
     const werte = {};
     for (const f of section.fields) { const i = form.elements[f.key]; if (i) werte[f.key] = f.type === 'bool' ? i.checked : i.value; }
     const result = await api('save', {section: 'buchhaltung', values: werte});
-    render(result); location.hash = 's-buchhaltung'; gespeichert('buchhaltung', result.message);
+    render(result, 'buchhaltung'); history.replaceState(null, '', '#s-buchhaltung'); gespeichert('buchhaltung', result.message);
   }); };
   card.append(form);
   buchLaden(buchJahr);
-  return card;
 }
 async function buchLaden(jahr, monat) {
   try { buchStand = await api('buchhaltung', {jahr}); } catch (e) { const b = $('bh-uebersicht'); if (b) b.replaceChildren(el('p', e.message, 'inline-error')); return; }

@@ -5,7 +5,7 @@ use PraxisherzKasse\Suite;
 if (!Suite::settingsRights()) {
     http_response_code(403);
     header('Content-Type: text/plain; charset=utf-8');
-    exit("Für die Einstellungen der Kasse fehlt das Recht. Bitte den Admin fragen (Praxis → Benutzer und Gruppen von Praxisherz).\n");
+    exit("Für die Einstellungen der Kasse fehlt das Recht. Bitte den Admin fragen (Praxis → Benutzer und Gruppen).\n");
 }
 header('Cache-Control: no-store');
 header('Referrer-Policy: no-referrer');
@@ -20,28 +20,28 @@ ob_start();
 
 <p id="lade" class="muted" role="status">Wird geladen …</p>
 <div id="settings" hidden>
-<nav id="tabs" hidden></nav>
 <p id="warning" class="inline-error" hidden></p>
 <div id="tab-panels"></div>
 <div id="sections" hidden></div>
 <?php if (Suite::isAdmin()): // Überblick, Arbeitsplätze und Drucker sind Sache der Admins ?>
-<section class="card settings-card" id="s-checklist" data-symbol="checkliste"><h2>Überblick <span class="tag" id="checklist-tag" hidden></span></h2><p class="muted">Diese Schritte sind nur einmal nötig, geordnet nach dem Ort, an dem sie erledigt werden. Ein Klick auf einen Punkt öffnet die passende Einstellung.</p><div id="checklist"></div></section>
-<section class="card settings-card" id="s-clients"><h2>Arbeitsplätze: Praxisherz-Agent</h2>
-<p>Den Starter, mit dem T2med die Kasse öffnet, das Zertifikat von Praxisherz und die Drucker „vKasse“ und „vBriefversand“ richtet der Praxisherz-Agent auf jedem Windows-PC selbst ein (<a href="/hilfe/arbeitsplatz" target="_top">Einrichtung → Arbeitsplätze</a>). Ein Paket für alle Module.</p>
+<section class="card settings-card" id="s-checklist" data-symbol="checkliste"><h2>Einrichtung <span class="tag" id="checklist-tag" hidden></span></h2><p class="muted">Diese Schritte sind nur einmal nötig, geordnet nach dem Ort, an dem sie erledigt werden. Ein Klick auf einen Punkt öffnet die passende Einstellung.</p><div id="checklist"></div></section>
+<section class="card settings-card" id="s-clients"><h2>Arbeitsplätze</h2>
+<p>Den Starter, mit dem T2med die Kasse öffnet, das Zertifikat von Praxisherz und die Drucker „vKasse“ und „vBriefversand“ richtet der Praxisherz-Agent auf jedem Windows-PC selbst ein (Einrichtung → Arbeitsplätze). Ein Paket für alle Module.</p>
 <p class="row-buttons"><a class="button primary" href="/hilfe/arbeitsplatz#paket" target="_top">Paket für Arbeitsplätze</a></p>
 </section>
 <section class="card settings-card" id="invoice-printer-help" hidden><h2>Drucker „vKasse“</h2>
 <div id="invoice-printer-status"></div>
 </section>
-<section class="card settings-card printer-card" id="letter-printer-help" hidden><details class="fold" id="letter-printer-fold"><summary><span class="mark-icon open" id="letter-printer-mark" aria-hidden="true">○</span><h2>Drucker „vBriefversand“</h2><span class="tag" id="letter-printer-tag"></span></summary>
+<section class="card settings-card" id="letter-printer-help" hidden><h2>Drucker „vBriefversand“</h2>
 <div id="letter-printer-status"></div>
-</details></section>
+</section>
 <?php endif; ?>
-<section class="card settings-card" id="s-inbox-list"><h2>Rechnungseingang <?= \PraxisherzKasse\Kopf::hilfe('Die Rechnungsliste steht unter „Vorgänge“ (Startseite der Kasse). Hier erscheinen nur Rechnungen, die der Drucker „vKasse“ angenommen, aber nicht übernommen hat.') ?></h2>
+<section class="card settings-card" id="s-inbox-list"><h2>Rechnungseingang <?= \PraxisherzKasse\Kopf::hilfe('Hier erscheinen nur Rechnungen, die der Drucker „vKasse“ angenommen, aber nicht übernommen hat. Alle anderen stehen auf der Startseite der Kasse und unter „Vorgänge“.') ?></h2>
 <div class="row-buttons"><button id="inbox-load" class="secondary" type="button">Aktualisieren</button></div>
 <div id="inbox-box"><p class="muted">Wird geladen …</p></div></section>
+<section class="card settings-card" id="s-vorlagen"><h2>Rechnungsvorlagen</h2><div id="vorlagen-box"></div></section>
 <?php if (Suite::isAdmin()): ?>
-<section class="card settings-card" id="s-audit"><h2>Sicherheitsprotokoll <?= \PraxisherzKasse\Kopf::hilfe('Änderungen an dieser Einstellungsseite mit Zeit, Adresse des Geräts und Benutzer – nie mit Passwörtern oder Werten. Anmeldungen protokolliert Praxisherz (Einrichtung → Sicherheit, Protokoll).') ?></h2>
+<section class="card settings-card" id="s-audit"><h2>Protokoll <?= \PraxisherzKasse\Kopf::hilfe('Änderungen an dieser Einstellungsseite mit Zeit, Adresse des Geräts und Benutzer – nie mit Passwörtern oder Werten. Anmeldungen protokolliert Praxisherz (Einrichtung → Sicherheit, Protokoll).') ?></h2>
 <div class="row-buttons"><button id="audit-load" class="secondary" type="button">Letzte Vorgänge anzeigen</button></div>
 <pre id="audit-list" class="audit-list" hidden></pre></section>
 <?php endif; ?>

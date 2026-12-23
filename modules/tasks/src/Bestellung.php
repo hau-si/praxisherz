@@ -187,6 +187,21 @@ final class Bestellung {
         return $a;
     }
 
+    /** Lesbarer Strichcode, zu dem es noch keinen Artikel gibt (kein eigenes Etikett)? Dann lässt er sich einem Artikel zuordnen; sonst ''. */
+    public static function unbekannterCode(mixed $roh): string {
+        $s = Scan::lesen($roh);
+        return $s && $s['artikel'] === 0 && !self::zumCode($s['schluessel']) ? $s['schluessel'] : '';
+    }
+
+    /** Gescannten, noch unbekannten Strichcode beim Artikel hinterlegen (Recht „bestellen“); ein schon hinterlegter Code wird nie ersetzt. */
+    public static function codeMerken(int $id, mixed $roh): void {
+        $code = self::unbekannterCode($roh);
+        if ($code === '') throw new InvalidArgumentException('Dieser Strichcode lässt sich nicht merken. Bitte noch einmal scannen.');
+        $a = self::einArtikel($id) ?? throw new InvalidArgumentException('Bitte einen Artikel wählen.');
+        if ((string)$a['code'] !== '') throw new InvalidArgumentException('Bei „' . $a['name'] . '“ ist schon ein anderer Strichcode hinterlegt. Ändern lässt er sich beim Artikel unter „Artikel und Lieferanten“.');
+        self::codeErgaenzen($id, $code);
+    }
+
     /** Packungscode beim Bestellartikel hinterlegen, wenn er noch keinen hat und kein anderer Artikel denselben Code trägt (aus dem Vorrat). */
     public static function codeErgaenzen(int $id, string $code): void {
         if ($code === '' || str_starts_with($code, 'artikel:')) return;
@@ -296,13 +311,14 @@ final class Bestellung {
     /**
      * Ein Scan aus der Warteliste von „Leer melden“ (Handscanner, mehrere Scans hintereinander). Meldet nie doppelt:
      * Steht der Artikel schon auf der Liste („doppelt“) oder wurde er kürzlich bestellt („unterwegs“), kommt eine Frage zurück,
-     * die erst {@see nachbestellen} beantwortet. Fehler (nicht lesbar, unbekannter Code) als Stand „fehler“, nie als Ausnahme.
+     * die erst {@see nachbestellen} beantwortet. Ein Code ohne Artikel hat den Stand „unbekannt“ (zuordnen: {@see codeMerken}), nicht Lesbares „fehler“; nie eine Ausnahme.
      * @return array{stand:string,text:string,artikel?:int,name?:string,frage?:string,knopf?:string}
      */
     public static function scanMelden(mixed $roh, array $wer, ?int $zeit = null): array {
         try {
             $a = self::zumScan($roh);
         } catch (InvalidArgumentException $e) {
+            if (($code = self::unbekannterCode($roh)) !== '') return ['stand' => 'unbekannt', 'text' => 'Zu diesem Code (' . Scan::inWorten($code) . ') gibt es noch keinen Artikel.'];
             return ['stand' => 'fehler', 'text' => $e->getMessage()];
         }
         $grund = ['artikel' => (int)$a['id'], 'name' => (string)$a['name']];

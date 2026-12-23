@@ -104,7 +104,8 @@ check($s1['stand'] === 'gemeldet' && $s1['artikel'] === $b && str_starts_with($s
 check($s2['stand'] === 'doppelt' && $s2['frage'] === 'Mehr bestellen?' && str_contains($s2['text'], 'Steht schon auf der Bestellliste') && str_starts_with($s2['knopf'], '+ '), 'Warteliste: zweiter Scan fragt: ' . json_encode($s2));
 $vorher = (int)Bestellung::einArtikel($b)['offen_menge'];
 check(Bestellung::nachbestellen($b, $anna)['stand'] === 'gemeldet' && (int)Bestellung::einArtikel($b)['offen_menge'] === 2 * $vorher, 'Warteliste: „Ja“ legt die Standardmenge dazu');
-check(Bestellung::scanMelden('-09876544', $anna)['stand'] === 'fehler' && Bestellung::scanMelden('x', $anna)['stand'] === 'fehler', 'Warteliste: Unbekanntes als Fehler');
+check(Bestellung::scanMelden('-09876544', $anna)['stand'] === 'unbekannt' && Bestellung::scanMelden('x', $anna)['stand'] === 'fehler', 'Warteliste: unbekannter Strichcode lässt sich zuordnen, nicht Lesbares ist ein Fehler');
+check(Bestellung::unbekannterCode('-09876544') !== '' && Bestellung::unbekannterCode('x') === '' && Bestellung::unbekannterCode('https://praxis.example.org/tasks/bestellung?artikel=' . $b) === '', 'nur fremde Strichcodes lassen sich zuordnen');
 Bestellung::bestellt((int)Bestellung::einArtikel($b)['lieferant'], $anna);
 $s3 = Bestellung::scanMelden('4012345000016', $anna);
 check($s3['stand'] === 'unterwegs' && $s3['frage'] === 'Trotzdem nachbestellen?' && Bestellung::einArtikel($b)['offen_id'] === null, 'Warteliste: kürzlich bestellt fragt nach');

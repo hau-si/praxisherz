@@ -15,7 +15,7 @@ class Ablage {
     public static string $austausch = '/var/spool/praxisherz/austausch/kasse_signatur';
 
     public const STATI = ['an_kasse' => 'An die Kasse übergeben – wird in T2med abgelegt …', 'erledigt' => 'In T2med abgelegt',
-        'fehler' => 'Ablage in T2med fehlgeschlagen', 'manuell' => 'Nicht automatisch in T2med abgelegt (kein T2med-Aufruf)',
+        'fehler' => 'Ablage in T2med fehlgeschlagen', 'manuell' => 'Nicht von selbst in T2med abgelegt',
         'personal' => 'In der Akte im Modul Personal abgelegt'];
 
     /**

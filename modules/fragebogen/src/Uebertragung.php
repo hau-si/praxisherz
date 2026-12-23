@@ -6,7 +6,7 @@ namespace PraxisherzFragebogen;
  * Übertragung ausgefüllter Fragebögen nach T2med (Wunsch des Nutzers, 02.12.2026): PDF und Akteneintrag gehen von selbst in die Akte, sobald ein
  * Weg dorthin offen ist (Kette der Basis: Aufruf aus T2med bis 4 Stunden, sonst Device Flow, sonst GDT). Weichen Telefonnummer oder E-Mail-Adresse von
  * T2med ab, entscheidet das Praxisteam: „Ja“ ersetzt sie in T2med (PUT Patient, nur telecom), „Zusätzlich“ trägt sie daneben ein, „Nein“ schreibt sie nur als Akteneintrag;
- * unter Einstellungen lässt sich je Angabe festlegen, dass das von selbst geschieht (`Einladungen::KONTAKT_REGELN`).
+ * unter Einstellungen → Neue Kontaktdaten lässt sich je Angabe festlegen, dass das von selbst geschieht (`Einladungen::KONTAKT_REGELN`).
  * Die offene Entscheidung liegt verschlüsselt an der Einladung (kontakt_offen) und wird beim nächsten gültigen Zugang ausgeführt.
  */
 final class Uebertragung {

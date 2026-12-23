@@ -23,6 +23,11 @@ LEERLAUF = 600  # Sekunden ohne Bedienung am Pad, dann geht der Vorgang zurück 
 EV_DISCONNECT, EV_HOTSPOT, EV_SIGNATUR = 0, 1, 4
 
 
+# Steht am Vorgang; „Einstellungen → Unterschriftenpads“ macht core.js zum Link. Adresse und Port nur im Protokoll.
+PAD_STUMM = ('Das Pad antwortet nicht. Bitte Strom und Netzwerkkabel prüfen und noch einmal schicken. Hilft das nicht, prüft ein Admin die Adresse '
+             '(Einstellungen → Unterschriftenpads).')
+
+
 def log(text: str) -> None:
     print(time.strftime('%H:%M:%S ') + text, flush=True)
 
@@ -589,7 +594,8 @@ class PadGeraet:
         self._cb = cb_typ(rueckruf)
         self.pruefen('Suche', L.STDeviceSetComPort(f'IP={adresse}:{port}'))
         if L.STDeviceGetCount() < 1:
-            raise RuntimeError(f'Pad nicht erreichbar ({adresse}:{port}). Läuft es im Ethernet-Modus und stimmen Adresse und Port?')
+            log(f'Pad nicht erreichbar ({adresse}:{port}).')
+            raise RuntimeError(PAD_STUMM)
         self.pruefen('Pad öffnen', L.STDeviceOpen(0, True))
         L.STControlSetCallback(self._cb, None)
 

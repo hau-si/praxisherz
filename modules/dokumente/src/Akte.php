@@ -16,6 +16,7 @@ final class Akte {
 
     public const ZUGANG = '/verwaltung/t2med?reiter=zugang#zugang-dokumente';
     public const ANMELDUNG = '/verwaltung/t2med#t2med-geraet';
+    private const GESPERRT = ['text' => 'Das Ablegen in T2med ist für Dokumente noch nicht freigeschaltet.', 'link' => self::ZUGANG, 'knopf' => 'Freischalten', 'weg' => 'Einrichtung → T2med → Zugang je Modul'];
 
     /** Gibt die Basis diesem Modul einen Weg nach T2med (Device Flow mit Freigabe oder GDT; auch beides)? */
     public static function an(?\PraxisherzModul $k = null): bool {
@@ -28,14 +29,18 @@ final class Akte {
 
     /** Warum geht T2med gerade nicht? '' = es geht. */
     public static function hindernis(\PraxisherzModul $k): string {
-        return self::hinweis($k)['text'] ?? '';
+        $h = self::hinweis($k);
+        return $h ? self::mitWeg($h) : '';
     }
 
-    /** Derselbe Grund mit direktem Link zur Einstellung (für Admins). @return array{text:string,link:string,knopf:string}|null */
+    /** Als reiner Text mit dem Weg in Klammern (Ziele der Basis): core.js macht daraus einen Link. */
+    private static function mitWeg(array $h): string { return rtrim($h['text'], '.') . ' (' . $h['weg'] . ').'; }
+
+    /** Derselbe Grund mit direktem Link zur Einstellung (für Admins). @return array{text:string,link:string,knopf:string,weg:string}|null */
     public static function hinweis(\PraxisherzModul $k): ?array {
         if (self::gdt($k)) return null;
-        if (!self::an($k)) return ['text' => 'Das Ablegen in T2med ist für Dokumente noch nicht freigeschaltet.', 'link' => self::ZUGANG, 'knopf' => 'Freischalten'];
-        if ($k->t2medZugang(60) === null) return ['text' => 'Praxisherz ist nicht bei T2med angemeldet.', 'link' => self::ANMELDUNG, 'knopf' => 'Zur Anmeldung'];
+        if (!self::an($k)) return self::GESPERRT;
+        if ($k->t2medZugang(60) === null) return ['text' => 'Praxisherz ist nicht bei T2med angemeldet.', 'link' => self::ANMELDUNG, 'knopf' => 'Zur Anmeldung', 'weg' => 'Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte'];
         return null;
     }
 
@@ -211,7 +216,7 @@ final class Akte {
 
     /** Was spricht dagegen, etwas zu diesem Dokument in die Akte zu schreiben? Gleiche Regeln wie ablegen(). '' = nichts. */
     public static function antwortHindernis(\PraxisherzModul $k, array $d, bool $trotzdem = false): string {
-        if (!self::an($k)) return 'Das Ablegen in T2med ist für Dokumente noch nicht freigeschaltet.';
+        if (!self::an($k)) return self::mitWeg(self::GESPERRT);
         if ($d['p_stand'] !== 'gefunden' || $d['p_pid'] === '') return 'Für die Akte bitte zuerst oben den Patienten bestätigen.';
         $zweifel = self::zweifel($d);
         return $zweifel !== '' && !$trotzdem ? $zweifel . ' Bitte den Patienten prüfen und bestätigen.' : '';

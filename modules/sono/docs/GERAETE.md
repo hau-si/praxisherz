@@ -1,10 +1,10 @@
 # Sonogerät mit Praxisherz verbinden
 
-Diese Anleitungen stehen auch im Modul unter **Sono → Einstellungen → Sonogeräte** – dort mit den Werten Ihres Geräts.
+Diese Anleitungen stehen auch im Modul unter **Sono → Einstellungen → Sonogerät** – dort mit den Werten Ihres Geräts.
 
 ## Welche Werte am Gerät einzutragen sind
 
-Zuerst das Gerät in Praxisherz anlegen (Sono → Einstellungen → Sonogeräte → „Gerät hinzufügen“). Danach zeigt die Seite diese Tabelle mit Ihren Werten:
+Zuerst das Gerät in Praxisherz anlegen (Sono → Einstellungen → Sonogerät → „Gerät hinzufügen“). Danach zeigt die Seite diese Tabelle mit Ihren Werten:
 
 | Wofür | AE Title des Servers | IP-Adresse (Host) | Port |
 |---|---|---|---|
@@ -102,6 +102,6 @@ Zuerst das Gerät in Praxisherz anlegen (Sono → Einstellungen → Sonogeräte 
 
 - **Test am Gerät schlägt fehl:** Adresse und Port prüfen; Firewall in Praxisherz (Ports 11112, 11113); steht das Gerät im selben Netz wie der Server?
 - **Warteliste bleibt leer:** Der AE Title des Servers muss genau dem Servernamen aus der Tabelle entsprechen; der Patient muss in Praxisherz unter „Offen“ mit „Am Gerät“ stehen.
-- **Bilder kommen nicht an:** In Praxisherz unter Sono → Einstellungen → Sonogeräte erscheint ein Hinweis, wenn ein Gerät mit unbekanntem Namen geschickt hat – dann stimmt der eigene AE Title des Geräts nicht mit dem eingetragenen überein.
+- **Bilder kommen nicht an:** In Praxisherz unter Sono → Einstellungen → Sonogerät erscheint ein Hinweis, wenn ein Gerät mit unbekanntem Namen geschickt hat – dann stimmt der eigene AE Title des Geräts nicht mit dem eingetragenen überein.
 - **Umlaute falsch:** beim Gerät in Praxisherz „Umlaute in Patientennamen“ umstellen.
-- **Zustand:** Sono → Einstellungen → Zustand zeigt, ob der Empfang läuft.
+- **Zustand:** Sono → Einstellungen → Sonogerät → Zustand zeigt, ob der Empfang läuft.

@@ -804,7 +804,7 @@ final class Dienst {
             $st = $p->prepare('SELECT id FROM dienst_vorlagen WHERE name = ? COLLATE NOCASE');
             $st->execute([$name]);
             if ($st->fetch()) throw new InvalidArgumentException('Eine Musterwoche mit diesem Namen gibt es schon. Zum Ersetzen bitte sie in der Liste wählen.');
-            if (count(self::vorlagen()) >= self::MAX_VORLAGEN) throw new InvalidArgumentException('Höchstens ' . self::MAX_VORLAGEN . ' Musterwochen. Nicht mehr gebrauchte löschen Sie unter Einstellungen → Dienstplan.');
+            if (count(self::vorlagen()) >= self::MAX_VORLAGEN) throw new InvalidArgumentException('Höchstens ' . self::MAX_VORLAGEN . ' Musterwochen. Nicht mehr gebrauchte löschen Sie unter Einstellungen → Musterwochen.');
         }
         if (!$dienste && max($wochen, $woche) === 1) throw new InvalidArgumentException('In dieser Woche ist kein Dienst eingetragen; die Musterwoche wäre leer.');
         $p->beginTransaction();

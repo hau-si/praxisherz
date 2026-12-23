@@ -205,9 +205,9 @@ try {
             $tisch = $n === null ? Tischtelefon::hier($k, $cfg) : null;
             if ($n === null && $tisch === null) {
                 $a = $k->arbeitsplatz();
-                echo FensterAnsicht::ohne($a === null ? 'Praxisherz erkennt diesen Rechner nicht. Bitte „Diesen PC erkennen“ unter Mein Konto anklicken und das Fenster neu öffnen.'
-                    : (isset((PcTelefon::wunsch() ?? [])[$a['id']]) ? 'Die Nebenstelle für diesen Rechner wird gerade angelegt. Bitte das Fenster in einer Minute neu öffnen.' . (PcTelefon::fehler() !== '' ? ' ' . PcTelefon::fehler() : '')
-                        : 'Zum Rechner „' . $a['name'] . '“ gehört noch kein Telefon.'), $admin);
+                echo FensterAnsicht::ohne(...($a === null ? ['unerkannt', 'Praxisherz erkennt diesen Rechner nicht.']
+                    : (isset((PcTelefon::wunsch() ?? [])[$a['id']]) ? ['angelegt', 'Das Telefon für diesen Rechner wird gerade angelegt. Das dauert etwa eine Minute.' . (PcTelefon::fehler() !== '' ? ' ' . PcTelefon::fehler() : '')]
+                        : ['fehlt', 'Zum Rechner „' . $a['name'] . '“ gehört noch kein Telefon.'])));
                 exit;
             }
             $darf = ['anrufe' => $darfAnrufe, 'patienten' => $darfPatienten, 'vorgaenge' => $darfVorgaenge, 'schlange' => $darfSchlange, 'einrichten' => $admin];
@@ -218,7 +218,7 @@ try {
         }
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $json(['fehler' => 'POST erforderlich.'], 405);
         if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['fehler' => 'Sitzung abgelaufen.'], 403);
-        if (!$darfWaehlen) $json(['fehler' => 'Dafür fehlt das Recht „Wählen“ im Telefon.'], 403);
+        if (!$darfWaehlen) $json(['fehler' => 'Dafür fehlt Ihnen das Recht „Wählen“ im Telefon. Der Admin vergibt es unter Praxis → Benutzer und Gruppen.'], 403);
         $ein = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 32768), true);
         $feld = static fn(string $f): string => is_array($ein) && is_string($ein[$f] ?? null) ? $ein[$f] : '';
         try {
@@ -260,7 +260,7 @@ try {
                 $json(['ok' => true, 'id' => $id, 'meldung' => 'Als Anliegen gespeichert.']);
             }
         } catch (InvalidArgumentException | RuntimeException $e) {
-            $json(['fehler' => $e->getMessage()], 422);
+            $json(['fehler' => $e->getMessage()] + ($e->getMessage() === PcTelefon::NICHT_ERKANNT ? ['grund' => 'pc'] : []), 422);
         }
         $json(['fehler' => 'Nicht gefunden.'], 404);
     }
@@ -298,7 +298,7 @@ try {
     if ($rel === '/anrufe/marke') {
         header('Cache-Control: no-store');
         if (!in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true)) $json(['fehler' => 'Nicht erlaubt.'], 403);
-        if (!$darfWaehlen) $json(['fehler' => 'Zum Wählen fehlt das Recht „Wählen“ im Telefon.'], 403);
+        if (!$darfWaehlen) $json(['fehler' => 'Dafür fehlt Ihnen das Recht „Wählen“ im Telefon. Der Admin vergibt es unter Praxis → Benutzer und Gruppen.'], 403);
         $json(['csrf' => $k->csrf(), 'telefon' => Anrufe::meinTelefon($k, Anlage::laden()) !== '']);
     }
     if (in_array($rel, ['/verzeichnis/schritt', '/anrufe/waehlen'], true)) {
@@ -308,7 +308,7 @@ try {
         $ein = is_array($ein) ? $ein : [];
         try {
             if ($rel === '/anrufe/waehlen') {
-                if (!$darfWaehlen) $json(['fehler' => 'Dafür fehlt das Recht.'], 403);
+                if (!$darfWaehlen) $json(['fehler' => 'Dafür fehlt Ihnen das Recht „Wählen“ im Telefon. Der Admin vergibt es unter Praxis → Benutzer und Gruppen.'], 403);
                 $json(['ok' => true, 'meldung' => Anrufe::waehlen($k, Anlage::laden(), (string)($ein['nummer'] ?? ''))]);
             }
             // Aufruf „Akteneintrag aus Telefon“: Code einlösen, Patient aus T2med für diese Person merken, dann zum passenden Anliegen.
@@ -316,7 +316,7 @@ try {
                 // Patientenübersicht: das Recht auf das Verzeichnis genügt; ohne beide Rechte bleibt der Patient ungelesen.
                 $uebersicht = Akte::startZiel((string)$ein['code'], $k) === 'patient';
                 if ($uebersicht && !$darfVorgaenge && !$k->darfPatienten()) $json(['fehler' => 'Für die Seite des Patienten fehlt Ihnen das Recht „Verzeichnis“. Der Admin vergibt es unter Praxis → Benutzer und Gruppen.'], 403);
-                if (!$uebersicht && !$darfVorgaenge) $json(['fehler' => 'Für Akteneinträge und SMS an Patienten fehlt das Recht „Anliegen“.'], 403);
+                if (!$uebersicht && !$darfVorgaenge) $json(['fehler' => 'Dafür fehlt Ihnen das Recht „Anliegen“ im Telefon. Der Admin vergibt es unter Praxis → Benutzer und Gruppen.'], 403);
                 $ziel = 'akte';
                 $p = Akte::einloesen((string)$ein['code'], tf_t2med($k), $k, null, $ziel);
                 // Kontext und Name für den Patienten dieses Tabs (andere Module übernehmen ihn beim Öffnen).
@@ -633,10 +633,10 @@ try {
                 $aktion === 'warteschlange' => $darfSchlange && in_array($rel, ['/', '/anrufe', '/vorgaenge'], true),
                 $aktion === 'akte-einst', $aktion === 'rueckfragen-speichern' => $darfVorgaenge && $rel === '/rueckfragen',
                 in_array($aktion, ['sprachmenue-texte', 'einfach-speichern', 'wartemusik'], true) => $darfSprachmenue && $rel === '/sprachmenue',
-                $aktion === 'ki-speichern', $aktion === 'live-speichern', $aktion === 'ws-abmelden', $aktion === 'rueckrufliste', $aktion === 'rueckruf-anbieten', $aktion === 'kurzverlauf', $aktion === 'pc-favoriten' => $admin && $rel === '/einstellungen',
+                $aktion === 'ki-speichern', $aktion === 'live-speichern', $aktion === 'ws-abmelden', $aktion === 'rueckrufliste', $aktion === 'rueckruf-anbieten', $aktion === 'kurzverlauf', $aktion === 'pc-favoriten', $aktion === 'anrufakte-speichern' => $admin && $rel === '/einstellungen',
                 default => $darfNebenstellen,
             };
-            if (!$erlaubt) throw new InvalidArgumentException('Dafür fehlt das Recht.');
+            if (!$erlaubt) throw new InvalidArgumentException('Dafür fehlt das Recht. Der Admin vergibt es unter Praxis → Benutzer und Gruppen.');
             $neu = match ($aktion) {
                 'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'live-speichern', 'ws-abmelden', 'rueckrufliste', 'kurzverlauf', 'pc-favoriten', 'rufgruppe-schalten', 'rufgruppe-zulassen', 'rufgruppen-speichern', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'akte-einst', 'rueckfragen-speichern' => null,
                 'vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-angaben', 'vorgang-anliegen', 'vorgang-ruecksprache', 'vorgang-zurueck',
@@ -669,7 +669,7 @@ try {
                 'nebenstelle-loeschen' => Anlage::nebenstelleLoeschen($cfg, (string)($_POST['nummer'] ?? '')),
                 'pc-selbst-weg' => PcTelefon::ohneSelbst($k, (string)($_POST['pc'] ?? '')),
                 'passwort-neu' => Anlage::nebenstellePasswortNeu($cfg, (string)($_POST['nummer'] ?? ''), $k),
-                'zugang-zeigen', 'verzeichnis-speichern', 'kanaele-beenden', 'telefon-neu', 'firmware-link', 'firmware-pruefen' => null,
+                'zugang-zeigen', 'verzeichnis-speichern', 'anrufakte-speichern', 'kanaele-beenden', 'telefon-neu', 'firmware-link', 'firmware-pruefen' => null,
                 default => throw new InvalidArgumentException('Unbekannte Aktion.'),
             };
             if ($aktion === 'akte-einst') {
@@ -842,7 +842,7 @@ try {
                 $meldung = Live::speichern($k, $_POST);
                 if (Live::laden()['an'] && ($cfg['kienzlefon']['aktiv'] ?? false) && Anlage::ttsBereit()) {
                     try { Anlage::auftrag('erzeugen'); $meldung .= ' Die Ansagen des Gesprächs werden jetzt erzeugt (einige Minuten); danach meldet sich die KI.'; }
-                    catch (InvalidArgumentException) { $meldung .= ' Ein Auftrag läuft noch; bitte danach unter Sprachmenü → Stimme „Ansagen erzeugen“ wählen.'; }
+                    catch (InvalidArgumentException) { $meldung .= ' Ein Auftrag läuft noch; bitte danach „Ansagen erzeugen“ wählen.'; }
                 }
             } elseif ($aktion === 'einfach-speichern') {
                 $r = Anlage::speichern($neu, $k);
@@ -850,7 +850,7 @@ try {
                 $meldung = 'Gespeichert.';
                 if (($neu['kienzlefon']['aktiv'] ?? false) && Einfach::einstellungen($neu)['an'] && Anlage::ttsBereit()) {
                     try { Anlage::auftrag('erzeugen'); $meldung .= ' Die Ansagen werden jetzt neu erzeugt (einige Minuten).'; }
-                    catch (InvalidArgumentException) { $meldung .= ' Ein Auftrag läuft noch; bitte danach unter Sprachmenü → Stimme „Ansagen erzeugen“ wählen.'; }
+                    catch (InvalidArgumentException) { $meldung .= ' Ein Auftrag läuft noch; bitte danach „Ansagen erzeugen“ wählen.'; }
                 }
                 if (!($r['laeuft'] ?? false)) $meldung .= ' Hinweis: Die Telefonanlage läuft gerade nicht.';
             } elseif ($aktion === 'sprachmenue-texte') {
@@ -877,7 +877,10 @@ try {
                 if ($rel !== '/anlage') throw new InvalidArgumentException('Nur auf der Seite „Zustand der Anlage“.');
                 $meldung = Anlage::kanaeleBeenden();
             } elseif ($aktion === 'verzeichnis-speichern') {
-                Verzeichnis::einstellungenSpeichern($_POST);
+                Verzeichnis::einstellungenSpeichern(['anrufername' => $_POST['anrufername'] ?? '']);
+                $meldung = 'Gespeichert.';
+            } elseif ($aktion === 'anrufakte-speichern') {
+                Verzeichnis::einstellungenSpeichern(['anrufakte' => $_POST['anrufakte'] ?? '']);
                 $meldung = 'Gespeichert.';
             } elseif ($aktion === 'firmware-loeschen') {
                 Anlage::firmwareLoeschen((string)($_POST['modell'] ?? ''), $k);

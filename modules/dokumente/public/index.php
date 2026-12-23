@@ -319,7 +319,7 @@ try {
         $recht = match ($aktion) {
             'vidieren' => 'vidieren',
             'aufgabe-erledigt', 'uebernehmen', 'uebernehmen-zurueck' => '',          // was übernommen werden darf, prüft Uebernahme je Person
-            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung', 'mail-einst', 'mail-regel', 'mail-regel-weg' => 'admin',
+            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung', 'aufbewahrung', 'mail-einst', 'mail-rechnung', 'mail-regel', 'mail-regel-weg' => 'admin',
             'antwort-akte', 'antwort-ohne', 'patient-stimmt' => $r['eingang'] ? 'eingang' : 'vidieren',
             'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt-favorit', 'fax-frueher', 'kim-senden', 'kim-nochmal', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-senden-zurueck', 'pp-nochmal', 'pp-einwilligung', 'pp-einwilligung-zurueck' => 'fax',
             default => 'eingang',
@@ -335,6 +335,9 @@ try {
         $meinFax = static function () use ($id): int { $f = Faxen::eins((int)($_POST['fax'] ?? 0)); if (!$f || $id <= 0 || (int)$f['dokument'] !== $id) throw new InvalidArgumentException('Fax nicht gefunden.'); return (int)$f['id']; };
         // „Rückgängig“ nach dem Verschicken: So lange bleibt die Nachricht liegen (in der Basis einstellbar, 0 = aus oder ältere Basis)
         $warten = method_exists($k, 'rueckWarten') ? $k->rueckWarten() : 0;
+        // Nach dem Speichern steht man wieder am selben Teil der Einstellungen – auch nach einem Fehler
+        $teil = ['aufbereitung' => 'aufbereitung', 'ki' => 'ki', 'benennung' => 'benennung', 't2med' => 't2med', 'ablauf' => 'ablauf', 'vertretung' => 'vertretung', 'aufbewahrung' => 'aufbewahrung', 'fax-einst' => 'fax', 'fax-drucker' => 'faxdrucker',
+            'mail-einst' => 'emails', 'mail-rechnung' => 'rechnungen', 'mail-regel' => 'mail-regeln', 'mail-regel-weg' => 'mail-regeln'][$aktion] ?? '';
         $istMail = static function (int $id): bool { $d = Dokumente::eins($id); return $d !== null && (int)$d['mail_ordner'] > 0; };
         try {
             switch ($aktion) {
@@ -382,13 +385,16 @@ try {
                     dk_weiter($zurueck, 'mail-regel');
                 case 'mail-regel':
                     Mailarchiv::regelAnlegen($text('absender'), $text('betreff'), (int)($_POST['ordner'] ?? 0));
-                    dk_weiter($base . '/einstellungen#emails', 'mail-regel');
+                    dk_weiter($base . '/einstellungen#' . $teil, 'mail-regel');
                 case 'mail-regel-weg':
                     Mailarchiv::regelLoeschen($text('regel'));
-                    dk_weiter($base . '/einstellungen#emails', 'mail-regel-weg');
+                    dk_weiter($base . '/einstellungen#' . $teil, 'mail-regel-weg');
                 case 'mail-einst':
-                    Mailarchiv::rechnungsZielSpeichern($k, $text('ziel'), $text('ordner'), $text('sortieren'), (int)($_POST['werbung_tage'] ?? 30), !empty($_POST['auto']));
-                    dk_weiter($base . '/einstellungen#emails', 'mail-einst');
+                    Mailarchiv::sortierenSpeichern($text('sortieren'));
+                    dk_weiter($base . '/einstellungen#' . $teil, 'gespeichert');
+                case 'mail-rechnung':
+                    Mailarchiv::rechnungsZielSpeichern($k, $text('ziel'), $text('ordner'), !empty($_POST['auto']));
+                    dk_weiter($base . '/einstellungen#' . $teil, 'gespeichert');
                 case 'scan-fehler-weg':
                 case 'scan-fehler-nochmal':
                     Verarbeitung::scanFehlerWeg($text('datei'), $aktion === 'scan-fehler-nochmal');
@@ -456,7 +462,7 @@ try {
                     dk_weiter($bleib($base . '/?id=' . $id), 'wiedervorlage-weg');
                 case 'vertretung':
                     Vertretung::speichern($_POST, $personen);
-                    dk_weiter($base . '/einstellungen#ablauf', 'gespeichert');
+                    dk_weiter($base . '/einstellungen#' . $teil, 'gespeichert');
                 case 'erledigen':
                     if ($istMail($id)) Mailarchiv::verschieben($id, 'erledigt', $wer['name']); else Dokumente::erledigen($id, $wer['name']);
                     dk_weiter($heim($base . '/'), 'erledigt');
@@ -607,7 +613,7 @@ try {
                     dk_weiter($base . '/einstellungen#fax', 'gespeichert');
                 case 'fax-drucker':
                     Faxen::druckerSpeichern(is_array($_POST['drucker'] ?? null) ? $_POST['drucker'] : []);
-                    dk_weiter($base . '/einstellungen#fax', 'gespeichert');
+                    dk_weiter($base . '/einstellungen#' . $teil, 'gespeichert');
                 case 'aufbereitung':
                     foreach (['leer', 'ocr', 'drehen', 'verkleinern'] as $s) Speicher::setzen($s, empty($_POST[$s]) ? '' : '1');
                     dk_weiter($base . '/einstellungen#aufbereitung', 'gespeichert');
@@ -632,21 +638,28 @@ try {
                     Speicher::setzen('kuerzel', $kuerzel);
                     dk_weiter($base . '/einstellungen#t2med', 'gespeichert');
                 case 'ablauf':
-                    $tage = trim($text('aufbewahren'));
-                    if (!preg_match('/^[0-9]{1,4}$/D', $tage)) throw new InvalidArgumentException('Tage bitte als Zahl von 0 bis 9999.');
-                    Speicher::setzen('aufbewahren', (string)(int)$tage);
-                    Speicher::setzen('dringend_arzt', empty($_POST['dringend_arzt']) ? '' : '1');
                     $stunden = trim($text('dringend_stunden'));
                     if (!preg_match('/^[0-9]{1,2}$/D', $stunden) || (int)$stunden > 72) throw new InvalidArgumentException('Stunden bitte als Zahl von 0 bis 72 (0 = kein Hinweis).');
+                    Speicher::setzen('dringend_arzt', empty($_POST['dringend_arzt']) ? '' : '1');
                     Speicher::setzen('dringend_stunden', (string)(int)$stunden);
                     dk_weiter($base . '/einstellungen#ablauf', 'gespeichert');
+                case 'aufbewahrung':
+                    // Erst alle Fristen prüfen, dann speichern: nie die Hälfte
+                    $fristen = [];
+                    foreach (['aufbewahren' => ['aufbewahren', 'Erledigte Dokumente'], 'fax_tage' => ['fax_tage', 'Faxe'], 'werbung_tage' => ['mail_werbung_tage', 'Werbung und Spam']] as $feld => [$wert, $name]) {
+                        $tage = trim($text($feld));
+                        if (!preg_match('/^[0-9]{1,4}$/D', $tage)) throw new InvalidArgumentException($name . ': Tage bitte als Zahl von 0 bis 9999 (0 = nie löschen).');
+                        $fristen[$wert] = (string)(int)$tage;
+                    }
+                    foreach ($fristen as $wert => $tage) Speicher::setzen($wert, $tage);
+                    dk_weiter($base . '/einstellungen#' . $teil, 'gespeichert');
                 default:
                     dk_weiter($zurueck, '', 'Unbekannte Aktion.');
             }
         } catch (InvalidArgumentException | RuntimeException $e) {
             if (in_array($aktion, ['regel-speichern', 'regel-loeschen', 'lernen'], true)) dk_weiter($base . '/einstellungen' . (preg_match('/^(neu|[0-9a-f]{8})$/D', $text('wahl')) ? '?regel=' . $text('wahl') : '') . '#regeln', '', $e->getMessage());
             if (str_starts_with($aktion, 'post-')) dk_weiter($base . '/einstellungen' . (preg_match('/^([0-9a-f]{8})$/D', $text('wahl')) ? '?post=' . $text('wahl') : '') . '#post', '', $e->getMessage());
-            dk_weiter(in_array($aktion, ['aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'vertretung', 'fax-einst', 'fax-drucker', 'mail-einst', 'mail-regel', 'mail-regel-weg'], true) ? $base . '/einstellungen' . (str_starts_with($aktion, 'mail-') ? '#emails' : '') : $zurueck, '', $e->getMessage());
+            dk_weiter($teil !== '' ? $base . '/einstellungen#' . $teil : $zurueck, '', $e->getMessage());
         }
     }
 

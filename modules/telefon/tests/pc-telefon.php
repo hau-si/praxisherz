@@ -62,7 +62,12 @@ $cfg = ['leitungen' => [['id' => 'l1', 'name' => 'Test', 'anbieter' => 'andere',
     'telefon' => ['leitung_ein' => 'l1', 'nummer_ein' => '4930123456'], 'netz' => ['lokal' => '192.0.2.0/24'],
     'nebenstellen' => [['passwort' => $k->verschluesseln(str_repeat('A', 24), 'nebenstelle')] + $tisch('201')]] + Anlage::laden();
 Anlage::speichern($cfg, $k);
-check(str_contains(aufruf($dir, '/telefon/fenster', 'waehlen'), 'gehört noch kein Telefon'), 'ohne Zuordnung nur ein Hinweis');
+$o = aufruf($dir, '/telefon/fenster', 'waehlen');
+check(str_contains($o, 'gehört noch kein Telefon') && str_contains($o, 'Bitte den Admin fragen.') && !str_contains($o, 'href="/hilfe'), 'ohne Zuordnung nur ein Hinweis');
+$o = aufruf($dir, '/telefon/fenster', '', 'pc-a', null, [], ['PRAXISHERZ_ROLLE' => 'admin', 'PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['admin' => true]))]);
+check(str_contains($o, 'href="/hilfe/arbeitsplatz#zuordnung"'), 'Admin ordnet das Telefon mit einem Klick zu');
+$o = aufruf($dir, '/telefon/fenster', 'waehlen', null);
+check(str_contains($o, 'erkennt diesen Rechner nicht') && str_contains($o, 'href="praxisherz://?weiter=%2Ftelefon%2Ffenster">Diesen PC erkennen</a>') && str_contains($o, 'arbeitsplatz?einrichten=1#paket'), 'unbekannter Rechner: erkennen lassen');
 file_put_contents("$dir/ap/pc-telefon.json", json_encode(['format' => 1, 'telefone' => new stdClass(), 'pc_telefone' => ['pc-a' => 'Empfang']]));
 check(str_contains(aufruf($dir, '/telefon/fenster', 'waehlen'), 'fenster.js'), 'erste Anfrage legt die Nebenstelle an');
 $neu = Anlage::laden();
@@ -78,6 +83,8 @@ $o = aufruf($dir, '/telefon/fenster/zugang', 'waehlen', 'pc-a', ['fenster' => $i
 check(str_contains($o, '"nummer":"202"') && str_contains($o, $pw), 'Zugang für den eigenen Rechner');
 check(str_contains(aufruf($dir, '/telefon/fenster/zugang', 'waehlen', 'pc-b', ['fenster' => $id]), '#CODE=422'), 'anderer Rechner bekommt keinen Zugang');
 check(str_contains(aufruf($dir, '/telefon/fenster/zugang', 'waehlen', null, ['fenster' => $id]), '#CODE=422'), 'unbekannter Rechner auch nicht');
+$o = aufruf($dir, '/telefon/fenster/zugang', 'waehlen', 'pc-a', ['fenster' => $id], [], ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode((string)json_encode(['id' => 'pc-a', 'name' => 'Empfang', 'online' => true, 'erkannt' => false]))]);
+check(str_contains($o, '#CODE=422') && str_contains($o, '"grund":"pc"'), 'nur gewählter Rechner: Kennzeichen für „Diesen PC erkennen“');
 check(str_contains(aufruf($dir, '/telefon/fenster/zugang', 'waehlen', 'pc-a', ['fenster' => $id], [], ['HTTP_X_PRAXISHERZ_CSRF' => 'falsch']), '#CODE=403'), 'nur mit Marke');
 foreach (['karte', 'notiz', 'letzte', 'schlange'] as $teil) check(str_contains(aufruf($dir, "/telefon/fenster/$teil", 'waehlen', 'pc-a', ['nummer' => '0301234567', 'text' => 'x', 'art' => 'sonstiges']), '#CODE=403'), "$teil nur mit Recht");
 check(PcTelefon::zu($neu, '202') === false, 'Fenster offen');

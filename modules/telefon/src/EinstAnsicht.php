@@ -182,9 +182,10 @@ final class EinstAnsicht extends Ansicht {
             . 'Dann hält etwas sie unterwegs auf: Firewall des Servers (Port 5060, 5062 bzw. 5063 für das Netz des Telefons), VPN oder Router. '
             . 'Steht das Telefon hinter einem VPN-Router, unter „Port“ 5062 wählen.</span> <a href="/verwaltung/sicherheit?bereich=firewall">Firewall öffnen</a></dd>';
         $zeit = (new \DateTimeImmutable('@' . (int)($a['zeit'] ?? 0)))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m.Y H:i');
-        $tipp = str_contains((string)$a['grund'], 'Netz') ? ' – die Adresse gehört nicht zu „Netz der Telefone“ bzw. „Erlaubtes Netz für Telefone“ (Netz und Wartung → Netz). Für ein VPN dessen Netz dort ergänzen, z. B. 192.0.2.0/24, 198.51.100.0/24.'
+        $tipp = str_contains((string)$a['grund'], 'Netz') ? ' – die Adresse gehört nicht zu „Netz der Telefone“ bzw. „Anmelden erlaubt aus“. Für ein VPN dessen Netz dort ergänzen, z. B. 192.0.2.0/24, 198.51.100.0/24.'
             : (str_contains((string)$a['grund'], 'Passwort') ? ' – im Telefon das Passwort aus „Zugangsdaten“ eintragen oder das Telefon neu einrichten lassen.' : '');
-        return '<dt>Abgelehnt</dt><dd>' . self::tag('err', (string)$a['grund']) . ' ' . $h($zeit) . ' von ' . $h($a['adresse'] ?? '') . '<span class="muted">' . $h($tipp) . '</span></dd>';
+        return '<dt>Abgelehnt</dt><dd>' . self::tag('err', (string)$a['grund']) . ' ' . $h($zeit) . ' von ' . $h($a['adresse'] ?? '') . '<span class="muted">' . $h($tipp) . '</span>'
+            . (str_contains((string)$a['grund'], 'Netz') ? ' ' . self::einstLink('/einstellungen?b=netz', 'Netz ergänzen') : '') . '</dd>';
     }
 
     private static function durchwahlFeld(array $cfg, array $leitungen): string {
@@ -209,13 +210,16 @@ final class EinstAnsicht extends Ansicht {
         return $o . '</fieldset>';
     }
 
+    /** Recht der Basis „zeiten“ (Praxis → Öffnungszeiten)? */
+    private static function darfZeiten(): bool { $m = tf_modul()->menue(); return $m['admin'] || in_array('zeiten', $m['basis'], true); }
+
     public static function sprachmenue(array $d, string $csrf, ?string $meldung, ?string $fehler, string $wartemusik = 'klingelzeichen'): string {
         $h = 'tf_h';
         $o = '<div class="tf">' . self::kopfzeile('/sprachmenue') . self::meldungen($meldung, $fehler) . self::einstAuf('/sprachmenue', self::$bereich);
         $eigene = in_array(self::$bereich, ['zeiten', 'ws-ansagen', 'ws-musik'], true) ? self::$bereich : '';   // eigene Seiten ohne die Kette des Ablaufs
         self::$alsZeile = $eigene === 'zeiten';
         if (!($d['bereit'] ?? false)) {
-            return $o . '<section class="card"><p>Das Sprachmenü ist noch nicht eingeschaltet.' . (self::$admin ? ' ' . self::einstLink('/einstellungen?b=sprachmenue', 'Jetzt einschalten') : ' Ein Admin schaltet es ein.') . '</p></section>' . self::einstZu() . '</div>';
+            return $o . '<section class="card"><p>Das Sprachmenü ist noch nicht eingeschaltet.' . (self::$admin ? ' ' . self::einstLink('/einstellungen?b=sprachmenue', 'Jetzt einschalten') : ' Bitte den Admin fragen.') . '</p></section>' . self::einstZu() . '</div>';
         }
         $st = Anlage::auftragStatus();
         $tts = Anlage::ttsBereit();
@@ -226,8 +230,9 @@ final class EinstAnsicht extends Ansicht {
         $stand = (string)$d['stand'];
         if (self::$zeitenZentral && $eigene !== 'ws-ansagen' && $eigene !== 'ws-musik') {
             $zs = Anlage::zeitenStand();
-            $o .= '<p class="muted">Öffnungs- und Telefonzeiten, Urlaube, Feiertage und Vertretungen kommen aus den <a href="/verwaltung/zeiten">Öffnungszeiten der Praxis</a>. '
-                . 'Für jede Schließung entsteht dort automatisch eine Ansage' . ($zs ? ' (zurzeit ' . (int)($zs['ansagen'] ?? 0) . ')' : '') . '.</p>';
+            $o .= '<p class="muted">Öffnungs- und Telefonzeiten, Urlaube, Feiertage und Vertretungen kommen aus den Öffnungszeiten der Praxis. '
+                . 'Für jede Schließung entsteht dort automatisch eine Ansage' . ($zs ? ' (zurzeit ' . (int)($zs['ansagen'] ?? 0) . ')' : '') . '. '
+                . (self::darfZeiten() ? tf_modul()->ziel('zeiten-woche', '', 'Zeiten ändern') . ' · ' . tf_modul()->ziel('zeiten', '', 'Urlaube und Schließungen') : 'Bitte den Admin fragen.') . '</p>';
         }
         // Bereiche (rechts) und ihr Kurztext für den Baustein (links): Kennung → HTML bzw. Text.
         $teile = $kurz = $titelVon = [];
@@ -249,7 +254,7 @@ final class EinstAnsicht extends Ansicht {
                     . '" title="Kopiert die Zeiten aus „Öffnungszeiten“ der Praxis in dieses Schema (alle sieben Tage). Es wird noch nichts gespeichert: danach unten auf „Speichern“ drücken, vorher kann man einzelne Tage noch ändern.">Zeiten der Praxis übernehmen</button> <span class="muted" data-zeiten-status></span></p>';
             }
             $teile['z-' . $s] = $zentral
-                ? self::karte('z-' . $s, (string)$z['titel'], $marke, '<p class="muted">Kommt aus den Öffnungszeiten der Praxis. <a href="/verwaltung/zeiten?ansicht=woche">Dort ändern</a></p>' . $f)
+                ? self::karte('z-' . $s, (string)$z['titel'], $marke, '<p class="muted">Kommt aus den Öffnungszeiten der Praxis. ' . (self::darfZeiten() ? tf_modul()->ziel('zeiten-woche', '', 'Dort ändern') : '') . '</p>' . $f)
                 : self::karte('z-' . $s, (string)$z['titel'], $marke, '<form method="post" class="tf-form tf-breit">' . self::verborgen($csrf, $stand) . $f . '<button class="primary" type="submit">Speichern</button></form>');
         }
         $gruppen = [];
@@ -302,7 +307,7 @@ final class EinstAnsicht extends Ansicht {
             self::$alsZeile = false;
             $zeilen = '';
             foreach ($teile as $id => $html) if (str_starts_with((string)$id, 'z-') || $id === 'e-zu') $zeilen .= $html;
-            return $o . '<section class="card tf-bereich"><h2>Zeiten und Ansagen</h2>' . $zeilen . '<p><a class="button secondary mit-icon" href="/verwaltung/zeiten">' . self::sym('kalender') . 'Urlaub und Vertretung eintragen</a></p></section>' . self::einstZu() . '</div>';
+            return $o . '<section class="card tf-bereich"><h2>Zeiten und Ansagen</h2>' . $zeilen . (self::darfZeiten() ? '<p><a class="button secondary mit-icon" href="/verwaltung/zeiten">' . self::sym('kalender') . 'Urlaub und Vertretung eintragen</a></p>' : '') . '</section>' . self::einstZu() . '</div>';
         }
         if ($eigene !== '') return $o . $teile[$eigene === 'ws-musik' ? 'wartemusik' : 't-warteschlange'] . self::einstZu() . '</div>';
         $gewaehlt = isset($teile[self::$bereich]);   // am Handy: erst der Ablauf, nach einem Klick nur das Formular
@@ -503,7 +508,7 @@ final class EinstAnsicht extends Ansicht {
                 $extra = $zu ? '<details class="how" open><summary>So klingt es in den nächsten Tagen</summary><ul class="tf-zu">' . implode('', array_map(fn($x) => '<li><span class="muted">'
                     . $h(date('d.m. H:i', (int)strtotime($x['von'])) . ' – ' . date('d.m. H:i', (int)strtotime($x['bis']))) . '</span> ' . $h($x['text']) . '</li>', $zu)) . '</ul></details>'
                     : '<p class="muted">Die Ansagen entstehen aus den Öffnungszeiten der Praxis, sobald die Sprachausgabe eingerichtet ist.</p>';
-                $extra .= '<p class="muted">Vertretungen und Bereitschaftsdienst tragen Sie unter <a href="/verwaltung/zeiten">Öffnungszeiten</a> ein.</p>';
+                $extra .= '<p class="muted">Vertretungen und Bereitschaftsdienst stehen in den Öffnungszeiten der Praxis.' . (self::darfZeiten() ? ' ' . tf_modul()->ziel('zeiten') : '') . '</p>';
             }
             $out[$id] = [$titel, $knapp[$id], self::karte($id, $titel, '', '<p class="muted">' . $h($text) . '</p>' . $extra . self::einfachForm($csrf, self::einfachTexte($e, $namen)))];
         }
@@ -692,7 +697,7 @@ final class EinstAnsicht extends Ansicht {
             $ohne = $cfg['leitungen'] ? '' : '<p>Zuerst eine Leitung eintragen. ' . self::einstLink('/einstellungen?b=leitungen&neu=1', 'Leitung eintragen') . '</p>';
             $teile['rufnummern'] = self::karte('rufnummern', 'Anrufe von außen', $zweck ? '' : self::tag('err', 'fehlt'), $ohne . self::formular($csrf, 'zwecke-speichern', $form, 'Speichern'));
             $teile['ausgehend'] = self::karte('ausgehend', 'Anrufe nach außen', '', $ohne . self::formular($csrf, 'zwecke-speichern', $aus, 'Speichern'));
-            $teile['fax'] = self::karte('fax', 'Fax-Leitung', $f['leitung'] !== '' ? self::tag('ok', (string)$f['nummer'] ?: 'gewählt') : self::tag('opt', 'aus'), $ohne . (tf_fax_bereit() ? '' : '<p>Zum Senden und Empfangen fehlt das Modul Dokumente. ' . self::einstLink('/verwaltung/module', 'Module öffnen') . '</p>')
+            $teile['fax'] = self::karte('fax', 'Fax-Leitung', $f['leitung'] !== '' ? self::tag('ok', (string)$f['nummer'] ?: 'gewählt') : self::tag('opt', 'aus'), $ohne . (tf_fax_bereit() ? '' : '<p>Zum Senden und Empfangen fehlt das Modul Dokumente. ' . self::einstLink('/verwaltung/module#m-dokumente', 'Dokumente installieren') . '</p>')
                 . self::formular($csrf, 'zwecke-speichern', $faxForm, 'Speichern'));
 
             // Rückruf aus der Warteschlange (Taste während des Wartens)
@@ -700,7 +705,7 @@ final class EinstAnsicht extends Ansicht {
             $menue = (bool)($cfg['kienzlefon']['aktiv'] ?? false);
             $felder = self::haken('an', 'Rückruf anbieten', $rr['an']) . self::feld('minuten', 'Nach … Minuten', (string)$rr['minuten'], '', 'number', ' min="1" max="15" required');
             foreach (Anlage::RUECKRUF_TEXTE as $name => [$titel, $vorlage]) $felder .= '<label>' . $h($titel) . '<textarea name="text[' . $name . ']" rows="3" maxlength="300">' . $h($rr['texte'][$name] ?? $vorlage) . '</textarea></label>';
-            $teile['ws-rueckruf'] = self::karte('ws-rueckruf', 'Rückruf', !$rr['an'] ? self::tag('opt', 'aus') : ($menue && Anlage::rueckrufBereit() ? self::tag('ok', 'an') : self::tag('warn', 'noch nicht zu hören')),
+            $teile['ws-rueckruf'] = self::karte('ws-rueckruf', 'Rückruf anbieten', !$rr['an'] ? self::tag('opt', 'aus') : ($menue && Anlage::rueckrufBereit() ? self::tag('ok', 'an') : self::tag('warn', 'noch nicht zu hören')),
                 '<p class="muted">Wer lange wartet, kann die 5 drücken und wird zurückgerufen. Bei „Anliegen“ steht dann oben „Rückruf zugesagt“. '
                 . self::hilfe('Wer nicht drückt, wartet weiter und behält seinen Platz. Das Angebot hört nur, wer mit einer Nummer anruft, die Sie zurückrufen können – nicht bei unterdrückter Nummer. Es kommt nach der eingestellten Zeit und danach im selben Abstand wieder; klingeln die Telefone gerade, kann es sich etwas verschieben. Der Eintrag bleibt auch über Nacht stehen und erledigt sich von selbst, sobald Sie miteinander gesprochen haben. Für die Warteschlange der Fachstellen gilt das nicht.') . '</p>'
                 . ($menue ? ($rr['an'] && !Anlage::rueckrufBereit() ? '<p class="notice">' . (Anlage::ttsBereit() ? 'Die Ansagen werden erzeugt. Bis dahin hören Anrufer kein Angebot.' : 'Zum Sprechen der Ansagen fehlt eine Stimme. Bis dahin hören Anrufer kein Angebot. ' . self::einstLink('/einstellungen?b=sprachmenue', 'Stimme einrichten')) . '</p>' : '')
@@ -714,9 +719,10 @@ final class EinstAnsicht extends Ansicht {
                 . self::feld('k_fax', 'davon höchstens Fax', (string)$k['fax'], 'Empfehlung 3.', 'number', ' min="1" max="60"')
                 . self::feld('k_ueberlauf', 'Gespräche über den Überlauf', (string)$k['ueberlauf'], 'Zusätzlich zum Hauptanschluss, Empfehlung 2.', 'number', ' min="1" max="30"')
                 . self::feld('max_wartend', 'Höchstens wartende Anrufer', (string)$cfg['warteschlange']['max_wartend'], 'Weitere Anrufer hören „besetzt“, Empfehlung 5.', 'number', ' min="1" max="50"')
-                . self::feld('rufversuch', 'Rufversuch in Sekunden', (string)($cfg['warteschlange']['rufversuch'] ?? 120), 'So lange klingeln die Telefone am Stück, dann 1 Sekunde Pause und von vorn. Wer genau in dieser Pause abnimmt, hört „aufgelegt“, und der Anrufer kommt zurück in die Warteschlange – deshalb lang wählen, Empfehlung 120. Telefone mit späterer Rufstufe kommen erst beim nächsten Rufversuch dazu. Gilt nicht bei „nacheinander klingeln“ (Warteschlange → Reihenfolge).', 'number', ' min="10" max="600"');
+                . self::feld('rufversuch', 'Rufversuch in Sekunden', (string)($cfg['warteschlange']['rufversuch'] ?? 120), 'So lange klingeln die Telefone am Stück, dann 1 Sekunde Pause und von vorn. Wer genau in dieser Pause abnimmt, hört „aufgelegt“, und der Anrufer kommt zurück in die Warteschlange – deshalb lang wählen, Empfehlung 120. Telefone mit späterer Rufstufe kommen erst beim nächsten Rufversuch dazu. Gilt nicht bei „nacheinander klingeln“.', 'number', ' min="10" max="600"');
             $teile['kanaele'] = self::karte('kanaele', 'Grenzen', '', '<p class="muted">Die Warteposition wird beim Eintritt und danach jede Minute angesagt.</p>'
                 . self::formular($csrf, 'kanaele-speichern', $form, 'Speichern')
+                . (self::sichtbar('/rufgruppen') ? '<p>' . self::einstLink('/rufgruppen?b=reihenfolge', 'Reihenfolge beim Klingeln ändern') . '</p>' : '')
                 . '<h3>Beim Abmelden am PC</h3>' . self::formular($csrf, 'ws-abmelden', '<label class="check"><input type="checkbox" name="abmelden" value="1"' . (Anrufe::abmeldenAn() ? ' checked' : '') . '> Telefon des Arbeitsplatzes von der Warteschlange abmelden</label>'
                     . '<small class="muted">Gilt für Personen mit dem Recht „eigenes Telefon an der Warteschlange an- und abmelden“: Bei „Abmelden“, „Benutzer wechseln“ und „Gehen stempeln und abmelden“ klingelt ihr Telefon (das des Arbeitsplatzes geht vor) bei Anrufen von außen nicht mehr. Meldet sich an diesem Telefon wieder jemand mit dem Recht an, ist es von selbst wieder angemeldet. Die Taste „Warteschlange an/ab“ am Telefon schaltet jederzeit um.</small>', 'Speichern'));
         }
@@ -771,7 +777,7 @@ final class EinstAnsicht extends Ansicht {
         // Telefone (Variante 1, Wahl des Nutzers 20.12.2026): eine Karte mit vier Reitern – Geräte (Liste, Klick öffnet das Telefon), Für alle,
         // Firmware, Einrichtung. Ohne Admin nur die Liste mit Name und Warteschlange.
         // Die Angaben der Telefone kosten eine Abfrage an der Anlage: nicht für Bereiche, die gar kein Telefon zeigen.
-        $ohneTelefon = ['leitungen', 'rufnummern', 'ausgehend', 'fax', 'kanaele', 'rueckruf', 'pc', 'aufnahme', 'sprachmenue', 'live', 'ki', 'netz', 'verzeichnis'];
+        $ohneTelefon = ['leitungen', 'rufnummern', 'ausgehend', 'fax', 'kanaele', 'rueckruf', 'ws-rueckruf', 'verlauf', 'pc', 'aufnahme', 'sprachmenue', 'live', 'ki', 'netz', 'verzeichnis', 'anrufakte', 'uebersicht'];
         $provStand = $admin && !in_array(self::$bereich, $ohneTelefon, true) ? Anlage::provStand() : [];
         $akt = (string)($_POST['aktion'] ?? '');
         $tab = self::$bereich;
@@ -1065,6 +1071,7 @@ final class EinstAnsicht extends Ansicht {
             $teile['netz'] = self::karte('netz', 'Netz', $nz['lokal'] !== '' ? self::tag('ok', $nz['lokal']) : self::tag('warn', 'offen'), self::formular($csrf, 'netz-speichern', $form, 'Netz speichern')
                 . '<p class="muted">In der <a href="/verwaltung/sicherheit?bereich=firewall">Firewall</a> die Einträge „Telefon: …“ freischalten (Telefone 5060/UDP aus dem Praxisnetz, Anbieter 5070/UDP und Sprache 12000–12999/UDP von überall).</p>');
             $teile['verzeichnis'] = self::verzeichnisFold($csrf, self::$t2med);
+            $teile['anrufakte'] = self::anrufakteFold($csrf);
             $teile['ki'] = self::kiKarte($csrf);
             $teile['live'] = self::liveKarte($csrf);
         }

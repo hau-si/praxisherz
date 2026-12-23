@@ -26,10 +26,16 @@ final class FensterAnsicht extends Ansicht {
             . '<link rel="stylesheet" href="' . $b . '/assets/fenster.css?v=' . $v($eigen . 'fenster.css') . '">' . $kopf . '</head><body class="ff"' . $daten . '>' . $inhalt . '</body></html>';
     }
 
-    /** Hinweis statt Telefon: dieser Rechner ist keins. */
-    public static function ohne(string $text, bool $admin): string {
-        return self::seite('<main class="ff-leer"><section class="card"><h1>Telefon</h1><p>' . tf_h($text) . '</p>'
-            . ($admin ? '<p><a class="button primary" href="/hilfe/arbeitsplatz#zuordnung">Zu den Arbeitsplätzen</a></p>' : '<p class="muted">Ein Admin legt das unter Einrichtung → Arbeitsplätze fest.</p>') . '</section></main>');
+    /** Hinweis statt Telefon: dieser Rechner ist keins. $grund: unerkannt | angelegt (wird gerade) | fehlt. */
+    public static function ohne(string $grund, string $text): string {
+        $k = tf_modul();
+        $fenster = tf_basis() . '/fenster';
+        return self::seite('<main class="ff-leer"><section class="card"><h1>Telefon</h1><p>' . tf_h($text) . '</p>' . match ($grund) {
+            // Der Agent dieses PCs öffnet das Fenster neu und meldet den Browser dabei als diesen Arbeitsplatz an
+            'unerkannt' => '<p><a class="button primary" href="' . tf_h('praxisherz://?weiter=' . rawurlencode($fenster)) . '">Diesen PC erkennen</a></p><p><small>' . $k->ziel('paket', '', 'Kein Praxisherz-Symbol neben der Uhr? Diesen PC einrichten') . '</small></p>',
+            'angelegt' => '<p><a class="button primary" href="' . tf_h($fenster) . '">Noch einmal prüfen</a></p>',
+            default => '<p>' . $k->ziel('pc-telefon') . '</p>',
+        } . '</section></main>');
     }
 
     /**

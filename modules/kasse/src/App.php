@@ -889,13 +889,13 @@ final class App {
                 $praxisOk = $this->config->practiceReady();
                 $mitZiffer = 0;
                 foreach ($posten as $p) if (($p['goae_code'] ?? '') !== '') $mitZiffer++;
-                if ($mitZiffer > 0 && !$praxisOk) throw new Problem('Für GOÄ-Belege bitte zuerst Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.');
-                if ($art === 'cash' && !$praxisOk) throw new Problem('Für Barzahlungen wird eine Rechnung erstellt. Bitte zuerst Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.', 409);
+                if ($mitZiffer > 0 && !$praxisOk) throw new Problem('Für GOÄ-Belege bitte zuerst Praxisname und Anschrift unter Einrichtung → Praxisdaten eintragen.');
+                if ($art === 'cash' && !$praxisOk) throw new Problem('Für Barzahlungen wird eine Rechnung erstellt. Bitte zuerst Praxisname und Anschrift unter Einrichtung → Praxisdaten eintragen.', 409);
                 $rechnung = $praxisOk ? $this->rechnungsdaten($aktuell, $posten, $summe, $datum, $steuer, $mitZiffer === count($posten)) : null;
                 $neu = self::id();
                 if ($art === 'transfer') {
-                    if (!$this->bank->ready()) throw new Problem('Für Überweisungen bitte zuerst die Kontodaten in Praxisherz unter Einrichtung → Praxisdaten eintragen.', 409);
-                    if ($rechnung === null) throw new Problem('Für Überweisungen wird eine Rechnung erstellt. Bitte zuerst Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.', 409);
+                    if (!$this->bank->ready()) throw new Problem('Für Überweisungen fehlen die Kontodaten (Einrichtung → Praxisdaten → Konto).', 409);
+                    if ($rechnung === null) throw new Problem('Für Überweisungen wird eine Rechnung erstellt. Bitte zuerst Praxisname und Anschrift unter Einrichtung → Praxisdaten eintragen.', 409);
                 }
                 $this->dropOpenTransfers($aktuell['id']);
                 $werte = [
@@ -1092,8 +1092,8 @@ final class App {
                 if (!in_array($alt['inbox_id'], $offen, true)) throw new Problem('Diese Rechnung ist nicht mehr offen. Bitte Seite neu laden.', 409);
                 if ($art === 'transfer') throw new Problem('Bei T2med-Rechnungen steht der Überweisungs-QR-Code bereits auf der Rechnung. Hier gibt es nur Karte oder Bar.', 409);
             }
-            if ($art === 'transfer' && !$this->bank->ready()) throw new Problem('Für Überweisungen bitte zuerst die Kontodaten in Praxisherz unter Einrichtung → Praxisdaten eintragen.', 409);
-            if (!$ausEingang && !$alt['invoice_json']) throw new Problem('Für Bar und Überweisung wird eine Rechnung erstellt. Bitte zuerst Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.', 409);
+            if ($art === 'transfer' && !$this->bank->ready()) throw new Problem('Für Überweisungen fehlen die Kontodaten (Einrichtung → Praxisdaten → Konto).', 409);
+            if (!$ausEingang && !$alt['invoice_json']) throw new Problem('Für Bar und Überweisung wird eine Rechnung erstellt. Bitte zuerst Praxisname und Anschrift unter Einrichtung → Praxisdaten eintragen.', 409);
             $neu = $this->db->transaction(function () use ($alt, $aktuell, $schluessel, $art): array {
                 $this->dropOpenTransfers($aktuell['id']);
                 $kennung = self::id();
@@ -1256,7 +1256,7 @@ final class App {
      * und geht sofort per Post an Letterxpress. Letterxpress nimmt nur PDFs mit lesbarem Text an: fehlt er, ergänzt die Texterkennung ihn vorher.
      */
     public function letterPrint(string $pdf): array {
-        if (!$this->letter->enabled()) throw new Problem('Der Versand per Post ist ausgeschaltet (Kasse → Einstellungen → Letterxpress).', 409);
+        if (!$this->letter->enabled()) throw new Problem('Der Versand per Post ist nicht eingeschaltet (Einstellungen → Letterxpress).', 409);
         [$pdf, $ocr] = PdfText::ensure($pdf);
         try {
             $invoice = $this->rechnungLesen($pdf);
@@ -1520,7 +1520,7 @@ final class App {
     /** „Rechnung drucken“ an der Rechnung: Original sofort am Praxisdrucker; nach der Zahlung wird sie dann nicht noch einmal gedruckt. */
     public function rechnungVorab(array $visit, array $input): array {
         $rechnungId = $this->rechnungFuerBesuch($visit, $input);
-        if (!$this->printSettings()['office']) throw new Problem('Der Praxisdrucker ist nicht eingerichtet (Einstellungen → Drucker).', 409);
+        if (!$this->printSettings()['office']) throw new Problem('Der Praxisdrucker ist nicht eingeschaltet (Einstellungen → Praxisdrucker).', 409);
         return $this->rechnungAusdrucken($rechnungId, ($input['nochmal'] ?? false) === true);
     }
     /** Original der T2med-Rechnung am Praxisdrucker; ohne $nochmal höchstens einmal. */
@@ -1588,7 +1588,7 @@ final class App {
     }
     /** Bon mit Kontodaten und QR-Code für eine noch offene Überweisung. */
     private function transferNote(array $payment): string {
-        if (!$this->bank->ready()) throw new Problem('Die Kontodaten fehlen (Praxisherz: Einrichtung → Praxisdaten).', 409);
+        if (!$this->bank->ready()) throw new Problem('Für Überweisungen fehlen die Kontodaten (Einrichtung → Praxisdaten → Konto).', 409);
         $info = $this->bank->info((int)$payment['amount_cents'], (string)($payment['t2med_invoice'] ?: $payment['reference']));
         $practice = [];
         if ($this->config->practiceReady()) foreach (['name', 'street', 'city', 'contact'] as $key) $practice[$key] = $this->config->get('practice', $key, '');
@@ -2407,7 +2407,7 @@ final class App {
     }
     // --- Rechnung automatisch drucken ----------------------------------------------------
     /**
-     * Ablauf an der Kasse (Einstellungen → Zahlung und Druck): T2med-Rechnung drucken (immer|bezahlt|nie), eigene Rechnungen
+     * Ablauf an der Kasse (Einstellungen → Zahlungsart und Ablauf, Was gedruckt wird): T2med-Rechnung drucken (immer|bezahlt|nie), eigene Rechnungen
      * (nie|office|receipt), vorgewählte Zahlungsart (card|cash), nach der Zahlung (stehen|15|sofort).
      */
     public function ablauf(): array {
@@ -2434,6 +2434,12 @@ final class App {
         if (empty($payment['invoice_json'])) return null;   // ohne lokale Rechnung nur der SumUp-Beleg
         return $settings[$settings['app_target']] ? $settings['app_target'] : null;
     }
+    /** Warum printTarget keinen Drucker kennt: keine eigene Rechnung, oder der Schalter in den Einstellungen der Kasse ist aus. */
+    private function druckerAus(array $payment): string {
+        if (empty($payment['inbox_id']) && empty($payment['invoice_json'])) return 'Zu dieser Zahlung gibt es keine Rechnung, nur den Beleg.';
+        $drucker = empty($payment['inbox_id']) && $this->printSettings()['app_target'] === 'receipt' ? 'Bondrucker' : 'Praxisdrucker';
+        return "Kein passender Drucker eingeschaltet (Einstellungen → $drucker).";
+    }
     /** Schalter „Danach drucken“ der Kassenansicht: '' = nach Einstellung, sonst ja | nein. */
     private static function druckWunsch(array $input): string {
         $w = $input['druck_danach'] ?? '';
@@ -2442,7 +2448,7 @@ final class App {
     /** Rechnungsdruck dieser Zahlung nach der Einstellung der Praxis merken. */
     private function markAutoPrint(string $paymentId, array $input): void {
         $payment = $this->db->one('SELECT * FROM payments WHERE id=?', [$paymentId]);
-        // Nur die Einstellung der Praxis (Einstellungen → Zahlung und Druck); die Kasse fragt bei der Zahlung nicht mehr.
+        // Nur die Einstellung der Praxis (Einstellungen → Was gedruckt wird); die Kasse fragt bei der Zahlung nicht mehr.
         $druck = $this->printSettings();
         $wanted = !empty($payment['inbox_id']) ? $druck['t2med_auto'] : $druck['auto_print'];
         // T2med-Rechnung: Der Schalter „Danach“ an der Rechnung geht vor (ja | nein). Schon vorher gedruckt ⇒ autoPrint druckt nie erneut.
@@ -2468,7 +2474,7 @@ final class App {
             }
             try {
                 $ziel = $this->printTarget($zeile);
-                if ($ziel === null) throw new Problem('Kein passender Drucker eingerichtet.', 409);
+                if ($ziel === null) throw new Problem($this->druckerAus($zeile), 409);
                 $einstellung = $this->printSettings();
                 $name = $einstellung[$ziel . '_label'];
                 $dokument = null;
@@ -2509,7 +2515,7 @@ final class App {
     public function invoicePrint(array $visit, array $input): array {
         $payment = $this->payment($visit, self::string($input, 'payment_id', 32));
         if ($payment['payment_status'] !== 'successful') throw new Problem('Drucken erst nach erfolgreicher Zahlung.', 409);
-        if (!$this->printTarget($payment)) throw new Problem('Für diese Zahlung ist kein Rechnungsdrucker eingerichtet.', 409);
+        if (!$this->printTarget($payment)) throw new Problem($this->druckerAus($payment), 409);
         $again = ($input['again'] ?? false) === true;
         if (!$payment['auto_print']) { $this->db->query('UPDATE payments SET auto_print=1 WHERE id=?', [$payment['id']]); $again = true; }
         $this->autoPrint($payment['id'], $again);

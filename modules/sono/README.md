@@ -53,11 +53,11 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 ## Einrichten
 
 1. **Einrichtung → Module:** „Sono“ installieren.
-2. **Sono → Einstellungen → Sonogeräte → „Gerät hinzufügen“:** Bezeichnung und den Namen des Geräts (AE-Titel) eintragen. Danach zeigt die Seite die Werte, die am Gerät einzutragen sind, und die Anleitung für den Hersteller ([Anleitungen](docs/GERAETE.md)).
+2. **Sono → Einstellungen → Sonogerät → „Gerät hinzufügen“:** Bezeichnung und den Namen des Geräts (AE-Titel) eintragen. Danach zeigt die Seite die Werte, die am Gerät einzutragen sind, und die Anleitung für den Hersteller ([Anleitungen](docs/GERAETE.md)).
 3. **Einrichtung → Sicherheit → Firewall:** die Ports 11112 und 11113 für das Netz freigeben, in dem das Gerät steht.
-4. **Einrichtung → T2med → Drittanbieter-Anbindung:** die Einstiege im Eintrag „Praxisherz“ von T2med: „Sono“ (`aktion=sono`; das Archiv des Patienten öffnet der Knopf auf „Neue Untersuchung“) und die Schnellstarts (`aktion=sono-schnell-1` bis `-3`; welche Untersuchung, steht in Sono → Einstellungen).
-5. **Sono → Einstellungen → Bilder und Netzwerkordner:** Netzwerkspeicher wählen; Clips als Film oder Einzelbilder.
-6. Nach der ersten Untersuchung mit Messungen: **Einstellungen → Messwerte** – die Messwerte des Geräts den Standardwerten zuordnen.
+4. **Einrichtung → T2med → Drittanbieter:** die Einstiege im Eintrag „Praxisherz“ von T2med: „Sono“ (`aktion=sono`; das Archiv des Patienten öffnet der Knopf auf „Neue Untersuchung“) und die Schnellstarts (`aktion=sono-schnell-1` bis `-3`; welche Untersuchung, steht in Sono → Einstellungen → In die Akte).
+5. **Sono → Einstellungen → Bilder:** Netzwerkspeicher wählen; Clips als Film oder Einzelbilder. Wie lange Bilder auf dem Server und Aufträge auf der Warteliste bleiben, steht unter **Einstellungen → Aufbewahrung**.
+6. Nach der ersten Untersuchung mit Messungen: **Einstellungen → Sonogerät → Messwerte** – die Messwerte des Geräts den Standardwerten zuordnen.
 7. Nur für die Schilddrüse und nur, wenn gewünscht: **Einstellungen → TIRADS-Rechner** – Regeln und Werte fachlich prüfen, „fachlich geprüft“ anhaken und einschalten (Name und Tag werden gemerkt).
 
 ## Rechte

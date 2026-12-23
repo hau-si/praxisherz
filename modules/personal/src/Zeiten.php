@@ -54,7 +54,11 @@ final class Zeiten {
         foreach (['zeit_um_kommt' => 'Umkleidezeit beim Kommen', 'zeit_um_geht' => 'Umkleidezeit beim Gehen'] as $k => $was) {
             Speicher::einstellen($k, (string)(int)Personal::zahl($d[$k] ?? '0', $was, 0, self::UMKLEIDE_MAX));
         }
-        $jahre = trim((string)(is_string($d['zeit_aufbewahren'] ?? '') ? ($d['zeit_aufbewahren'] ?? '') : ''));
+    }
+
+    /** Löschfrist der Arbeitszeiten: eigenes Formular unter Einstellungen → Aufbewahrung. */
+    public static function aufbewahrenSpeichern(array $d): void {
+        $jahre = is_string($d['zeit_aufbewahren'] ?? null) ? trim($d['zeit_aufbewahren']) : throw new InvalidArgumentException('Bitte die Löschfrist eintragen oder leer lassen (nie löschen).');
         if ($jahre !== '' && $jahre !== '0' && (!ctype_digit($jahre) || (int)$jahre < self::AUFBEWAHREN_MIN || (int)$jahre > self::AUFBEWAHREN_MAX)) {
             throw new InvalidArgumentException('Arbeitszeiten löschen nach: bitte ' . self::AUFBEWAHREN_MIN . ' bis ' . self::AUFBEWAHREN_MAX . ' Jahre eintragen oder leer lassen (nie löschen).');
         }

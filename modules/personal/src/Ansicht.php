@@ -422,10 +422,16 @@ final class Ansicht {
         elseif ($m) $o .= self::akte($m, (string)($get['reiter'] ?? ''), $get, $personen, $fristen);
         else {
             pe_modul();
-            $o .= '<section class="card">' . \PraxisherzModul::leer('team', $id > 0 ? 'Diese Akte gibt es nicht mehr.' : 'Noch keine Personalakten angelegt.',
-                self::$r['akte'] ? '<a class="button primary mit-icon" href="' . pe_h(self::u('/team', ['neu' => 1])) . '">' . self::ico('plus') . 'Erste Akte anlegen</a>' : '') . '</section>';
+            $o .= '<section class="card">' . ($id > 0 ? \PraxisherzModul::leer('team', 'Diese Akte gibt es nicht mehr.') : self::ohneAkten()) . '</section>';
         }
         return $o . '</div></div></div>';
+    }
+
+    /** Leerzustand, solange es keine Personalakten gibt; auf jeder Seite gleich, mit dem Weg zur ersten Akte. */
+    public static function ohneAkten(): string {
+        pe_modul();
+        return \PraxisherzModul::leer('team', 'Noch keine Personalakten angelegt.' . (self::$r['akte'] ? '' : ' Bitte die Praxisleitung fragen.'),
+            self::$r['akte'] ? '<a class="button primary mit-icon" href="' . pe_h(self::u('/team', ['neu' => 1])) . '">' . self::ico('plus') . 'Erste Akte anlegen</a>' : '');
     }
 
     private static function akte(array $m, string $reiter, array $get, array $personen, array $fristen): string {
@@ -855,7 +861,7 @@ final class Ansicht {
             'stunden' => preg_match('/^\d{1,4}(?:[.,]\d{1,2})?$/D', (string)($g['stunden'] ?? '')) ? (string)$g['stunden'] : '', 'anbieter' => '', 'kosten' => '', 'notiz' => mb_substr(trim((string)($g['notiz'] ?? '')), 0, 300)];
         $o .= '<h3 id="eintragen">Eintragen</h3>' . self::nachweisFormular($hier, 'nachweis-eintragen', ['ma' => $m['id']], $arten, $vor, '<button class="primary">Eintragen</button>')
             . '<h3>Alle Einträge</h3>' . self::nachweisTabelle(Nachweise::liste($m['id']), true, $m['id'])
-            . '<p class="pe-hin">Zertifikate und Rechnungen legen Sie als PDF direkt am Eintrag ab (nach dem Eintragen oder über das PDF-Symbol in der Zeile); sie erscheinen auch unter „Dokumente“. Der Stift ändert einen Eintrag. Neue Arten, Intervalle und das Stunden-Soll je Jahr: Einstellungen → Fortbildungen und Nachweise.</p>';
+            . '<p class="pe-hin">Zertifikate und Rechnungen legen Sie als PDF direkt am Eintrag ab (nach dem Eintragen oder über das PDF-Symbol in der Zeile); sie erscheinen auch unter „Dokumente“. Der Stift ändert einen Eintrag. Neue Arten, Intervalle und das Stunden-Soll je Jahr: Einstellungen → Fortbildungen.</p>';
         return $o;
     }
 
@@ -986,7 +992,7 @@ final class Ansicht {
             . self::wert('Kosten für die Praxis', Personal::euro($sum['kosten_jahr']) . ' im Jahr', Personal::euro($sum['kosten_monat']) . ' im Monat, mit Arbeitgeberanteilen pauschal')
             . self::wert('Fortbildungen ' . $jahr, Personal::euro($sum['fobi']), 'Kosten aller Einträge unter „Fortbildungen“ in diesem Jahr') . '</div>'
             . '<section class="card"><h2>Gehalt und Kosten' . ($wahl !== '' ? ' – ' . pe_h(Personal::ARTEN[$wahl]) : '') . '</h2>' . $filter;
-        if ($zeilen === '') return $o . '<p class="muted leerstand">Noch keine Akten.</p></section>';
+        if ($zeilen === '') return $o . self::ohneAkten() . '</section>';
         return $o . '<label class="check pe-mehrwahl"><input type="checkbox"> Alle Spalten zeigen (Stundenwerte, Fortbildung)</label><div class="pe-breit"><table class="pe-gehalt"><tr><th>Name</th><th>Gruppe · Stufe</th><th class="pe-zahl">Std./Wo.</th><th class="pe-zahl">Brutto</th><th class="pe-zahl pe-mehrsp">€/Std.</th><th class="pe-zahl pe-mehrsp">ohne Urlaub</th><th class="pe-zahl pe-mehrsp">mit Krankheit ' . self::hilfe('Fiktiver Stundenlohn je tatsächlich anwesender Stunde: ohne Urlaub, Feiertage und die eingetragenen Krankheitstage der letzten zwölf Monate, mit Sonderzahlung.') . '</th><th class="pe-zahl">Sonderzahlung</th>'
             . '<th class="pe-zahl">Kosten/Monat</th><th class="pe-zahl pe-mehrsp">Fortbildung ' . $jahr . '</th><th>Nächste Stufe</th></tr>' . $zeilen . '</table></div><p class="pe-hin">Stand heute. Arbeitgeberanteile sind pauschal gerechnet (Einstellungen → Rechner).</p>' . self::OHNE_GEWAEHR . '</section>';
     }
@@ -1001,7 +1007,7 @@ final class Ansicht {
             . 'Die Druckansicht ist die Liste für Berufsgenossenschaft und KV.') . '</h2>';
         $meld = Nachweise::meldungen();
         if ($meld) $o .= '<h3>Gemeldet, noch nicht bestätigt</h3>' . self::meldungen($meld, $hier, true, true);
-        if (!$mx['personen']) return $o . '<p class="muted leerstand">Noch keine Akten.</p></section>';
+        if (!$mx['personen']) return $o . self::ohneAkten() . '</section>';
         $o .= '<p class="pe-knoepfe"><a class="button secondary mit-icon" href="' . pe_h(self::u('/fortbildungen-druck')) . '" target="_blank" rel="noopener">' . self::ico('drucken') . 'Übersicht drucken</a></p>';
         if (!$mx['arten']) $o .= '<p class="muted leerstand">Noch keine Pflichtarten und keine Einträge.</p>';
         else {
@@ -1012,7 +1018,10 @@ final class Ansicht {
                 $o .= '<tr><td><a href="' . pe_h(self::u('/team', ['id' => $p['m']['id'], 'reiter' => 'fortbildungen'])) . '"><strong>' . pe_h($p['m']['name']) . '</strong></a></td>';
                 foreach ($mx['arten'] as $a) {
                     $z = $p['stand'][$a['id']];
-                    $o .= '<td>' . ($z['stufe'] === '' ? '<span class="muted">–</span>' : self::tag($z['text'], $z['stufe'])) . ($z['datum'] !== '' && $z['bis'] !== '' ? '<br><small>zuletzt ' . Personal::d($z['datum']) . '</small>' : '') . '</td>';
+                    $marke = self::tag((string)$z['text'], (string)$z['stufe']);
+                    // Fehlt oder fällig: ein Klick auf die Marke öffnet „Eintragen“ bei dieser Person, die Art ist gewählt.
+                    if (in_array($z['stufe'], ['err', 'warn'], true)) $marke = '<a href="' . pe_h(self::u('/team', ['id' => $p['m']['id'], 'reiter' => 'fortbildungen', 'art' => $a['id']])) . '#eintragen" title="' . pe_h($a['name'] . ' für ' . $p['m']['name'] . ' eintragen') . '">' . $marke . '</a>';
+                    $o .= '<td>' . ($z['stufe'] === '' ? '<span class="muted">–</span>' : $marke) . ($z['datum'] !== '' && $z['bis'] !== '' ? '<br><small>zuletzt ' . Personal::d($z['datum']) . '</small>' : '') . '</td>';
                 }
                 $o .= '</tr>';
             }
@@ -1119,10 +1128,14 @@ final class Ansicht {
         $o = '<div class="pe">' . self::kopfzeile('/einstellungen') . $meldung . '<div data-einst>';
         $hier = self::u('/einstellungen');
         $betrag = static fn(int $c): string => number_format($c / 100, 2, ',', '.');
-        if (self::$r['zeiten']) $o .= ZeitAnsicht::einstellungen($hier, $get);
-        if (self::$r['urlaub']) $o .= UrlaubAnsicht::einstellungen();
-        if (self::$r['dienstplan']) $o .= DienstAnsicht::einstellungen();
+        // Links das Thema, rechts seine Teile; jeder Teil hängt weiter an seinem eigenen Recht.
+        $zeit = (self::$r['zeiten'] ? ZeitAnsicht::einstellungen($hier, $get) : '') . (self::$r['urlaub'] ? UrlaubAnsicht::stundenkonto() : '');
+        if ($zeit !== '') $o .= '<section class="einst-thema" id="g-arbeitszeit" data-titel="Arbeitszeit" data-symbol="uhr">' . $zeit . '</section>';
+        if (self::$r['urlaub']) $o .= '<section class="einst-thema" id="g-urlaub" data-titel="Urlaub" data-symbol="reise">' . UrlaubAnsicht::einstellungen() . '</section>';
+        $plan = DienstAnsicht::einstellungen(self::$r['urlaub'] ? UrlaubAnsicht::mindestbesetzung() : '');
+        if ($plan !== '') $o .= '<section class="einst-thema" id="g-dienstplan" data-titel="Dienstplan" data-symbol="kalender">' . $plan . '</section>';
         if (self::$r['gehalt']) {
+            $o .= '<section class="einst-thema" id="g-gehalt" data-titel="Gehalt" data-symbol="euro">' . self::rechnerTeil($hier);
             $alle = Tarif::fassungen();
             $fid = (int)($get['fassung'] ?? 0);
             $f = Tarif::gueltig(self::heute());
@@ -1207,13 +1220,10 @@ final class Ansicht {
                 . self::feld('Urlaubstage (5-Tage-Woche)', 'urlaub', (string)(int)$f['urlaub'], 'number', ' min="20" max="45" required') . self::feld('Urlaubstage ab 55 Jahren', 'urlaub55', (string)(int)$f['urlaub55'], 'number', ' min="20" max="45" required')
                 . '</div><p class="actions"><button class="primary">Tarif speichern</button></p></form>';
             $o .= self::form('tarif-loeschen', ['id' => $f['id']], 'inline', $hier . '#tarif') . '<p class="pe-knoepfe">Fassung ' . pe_h($spanne($f)) . ' löschen ' . self::muell('Fassung löschen', 'Fassung löschen?') . '</p></form>';
-            $o .= '</details><details class="fold" id="rechner" data-symbol="tabelle"><summary><strong>Rechner</strong></summary>' . self::OHNE_GEWAEHR . self::form('rechner-speichern', [], 'pe-form', $hier . '#rechner') . '<div class="pe-felder">'
-                . self::feld('Feiertage auf Werktagen im Jahr ' . self::hilfe('Für „je anwesender Stunde“. Sind unter Praxis → Öffnungszeiten Feiertage gewählt, zählt der Rechner die Feiertage des Jahres von dort (' . (($n = Urlaub::feiertageWerktags((int)substr(Urlaub::heute(), 0, 4))) === null ? 'noch nicht übernommen' : 'dieses Jahr ' . $n) . '); diese Zahl gilt nur, solange von dort nichts kommt.'), 'feiertage', Tarif::einstellung('feiertage'), 'number', ' min="0" max="20" required')
-                . self::feld('Arbeitgeberanteile pauschal in % ' . self::hilfe('Sozialversicherung, Umlagen und Berufsgenossenschaft zusammen, grob 21 bis 24 %. Den genauen Satz nennt Ihr Lohnbüro.'), 'ag_prozent', Tarif::einstellung('ag_prozent'), 'text', ' maxlength="5" required')
-                . self::feld('Arbeitgeberanteile beim Minijob in %', 'ag_minijob', Tarif::einstellung('ag_minijob'), 'text', ' maxlength="5" required') . '</div><p class="actions"><button class="primary">Speichern</button></p></form></details>';
+            $o .= '</details></section>';
         }
         if (self::$r['fortbildungen']) {
-            $o .= '<details class="fold" id="arten" data-symbol="dokument"><summary><strong>Fortbildungen und Nachweise</strong></summary><p>Arten mit ihrem Intervall. „Für alle Pflicht“ heißt: fehlt der Eintrag bei einer Person, erscheint das unter Fristen. '
+            $o .= '<details class="fold" id="arten" data-symbol="dokument"><summary><strong>Fortbildungen</strong></summary><p>Arten von Fortbildungen und Nachweisen mit ihrem Intervall. „Für alle Pflicht“ heißt: fehlt der Eintrag bei einer Person, erscheint das unter Fristen. '
                 . 'Die Intervalle sind Vorschläge; maßgeblich sind Ihre Verträge und die Vorgaben Ihrer KV und Berufsgenossenschaft.</p>';
             $aid = (int)($get['art'] ?? 0);
             $o .= '<div class="pe-breit"><table><tr><th>Name</th><th>Bereich</th><th>Auffrischung</th><th>Für alle</th><th>Ein/Aus</th><th><span class="pe-unsichtbar">Aktionen</span></th></tr>';
@@ -1273,7 +1283,16 @@ final class Ansicht {
                 . '<label class="check"><input type="checkbox" name="geburtstage" value="1"' . (Fristen::einstellung('geburtstage') === '1' ? ' checked' : '') . '> Geburtstage zwei Wochen vorher unter „Fristen“ zeigen</label>'
                 . '<p class="actions"><button class="primary">Speichern</button></p></form></details>';
         }
+        if (self::$r['zeiten']) $o .= ZeitAnsicht::aufbewahrung($hier);
         return $o . '</div></div>';
+    }
+
+    /** Einstellungen → Gehalt: Werte für den Gehaltsrechner (steht über der langen Tariftabelle). */
+    private static function rechnerTeil(string $hier): string {
+        return '<details class="fold" id="rechner" data-symbol="tabelle"><summary><strong>Rechner</strong></summary>' . self::OHNE_GEWAEHR . self::form('rechner-speichern', [], 'pe-form', $hier . '#rechner') . '<div class="pe-felder">'
+                . self::feld('Feiertage auf Werktagen im Jahr ' . self::hilfe('Für „je anwesender Stunde“. Sind unter Praxis → Öffnungszeiten Feiertage gewählt, zählt der Rechner die Feiertage des Jahres von dort (' . (($n = Urlaub::feiertageWerktags((int)substr(Urlaub::heute(), 0, 4))) === null ? 'noch nicht übernommen' : 'dieses Jahr ' . $n) . '); diese Zahl gilt nur, solange von dort nichts kommt.'), 'feiertage', Tarif::einstellung('feiertage'), 'number', ' min="0" max="20" required')
+                . self::feld('Arbeitgeberanteile pauschal in % ' . self::hilfe('Sozialversicherung, Umlagen und Berufsgenossenschaft zusammen, grob 21 bis 24 %. Den genauen Satz nennt Ihr Lohnbüro.'), 'ag_prozent', Tarif::einstellung('ag_prozent'), 'text', ' maxlength="5" required')
+                . self::feld('Arbeitgeberanteile beim Minijob in %', 'ag_minijob', Tarif::einstellung('ag_minijob'), 'text', ' maxlength="5" required') . '</div><p class="actions"><button class="primary">Speichern</button></p></form></details>';
     }
 
     // ---- Hinweise für die Startseite der Basis und Einrichtungs-Überblick ----------------------------------------------------
@@ -1314,13 +1333,14 @@ final class Ansicht {
 
     public static function ueberblick(): array {
         $n = count(Personal::liste(true));
-        $ohne = 0;
-        foreach (Personal::liste(true) as $m) if (!Personal::vertrag($m['id'])) $ohne++;
+        $wer = array_values(array_filter(Personal::liste(true), static fn(array $m): bool => !Personal::vertrag($m['id'])));
+        $ohne = count($wer);
         return [
             ['title' => 'Benötigte Hardware', 'optional' => true, 'state' => 'done', 'hint' => 'Keine. Wer mit Chips stempeln möchte: ein Lesegerät, das sich wie eine Tastatur verhält, an einem Rechner am Eingang (Einstellungen → Zeiterfassung).', 'link' => '/personal/'],
             ['title' => 'Personalakten angelegt', 'optional' => true, 'state' => $n > 0 ? 'done' : 'open', 'hint' => $n > 0 ? $n . ' Akten.' : 'Unter „Team“ die erste Akte anlegen.', 'link' => '/personal/team'],
-            ['title' => 'Vertragsstände eingetragen', 'optional' => true, 'state' => $n > 0 && $ohne === 0 ? 'done' : 'open', 'hint' => $ohne > 0 ? $ohne . ' Akten ohne Vertragsstand.' : 'Stunden und Gehalt je Person im Reiter „Vertrag und Gehalt“.', 'link' => '/personal/team'],
-            ['title' => 'Tarif geprüft', 'optional' => true, 'state' => 'done', 'hint' => 'Die mitgelieferte Tabelle einmal mit dem Tarifvertrag der Ärztekammer vergleichen (Einstellungen → Tarif).', 'link' => '/personal/einstellungen'],
+            ['title' => 'Vertragsstände eingetragen', 'optional' => true, 'state' => $n > 0 && $ohne === 0 ? 'done' : 'open', 'hint' => $ohne > 0 ? ($ohne === 1 ? 'Eine Akte' : $ohne . ' Akten') . ' ohne Vertragsstand.' : 'Stunden und Gehalt je Person im Reiter „Vertrag und Gehalt“.',
+                'link' => $ohne === 1 ? '/personal/team?id=' . $wer[0]['id'] . '&reiter=vertrag&neu=1#stand' : ($ohne > 0 ? '/personal/team?ansicht=gehalt' : '/personal/team')],
+            ['title' => 'Tarif geprüft', 'optional' => true, 'state' => 'done', 'hint' => 'Die mitgelieferte Tabelle einmal mit dem Tarifvertrag der Ärztekammer vergleichen (Einstellungen → Tarif).', 'link' => '/personal/einstellungen#tarif'],
         ];
     }
 }

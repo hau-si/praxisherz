@@ -610,11 +610,10 @@ a.tf-eintrag:hover { background: #f1f5f4; }
   .tf-einst:not(.tf-einst-liste, .tf-einst-kurz) > .einst-nav { display: none; }
   /* ohne Admin: alle erlaubten Punkte auf einen Blick, umbrechend statt seitlich versteckt */
   .tf-einst-kurz > .einst-nav { flex-wrap: wrap; overflow: visible; }
-  .tf-einst-kurz > .einst-nav .einst-gruppe, .tf-einst-kurz > .einst-nav .tf-zust { display: none; }
+  .tf-einst-kurz > .einst-nav .tf-zust { display: none; }
   .tf-einst.tf-einst-liste { display: flex; flex-direction: column-reverse; gap: 12px; }
   .tf-einst.tf-einst-liste > * { width: 100%; box-sizing: border-box; }
   .tf-einst.tf-einst-liste > .einst-nav { flex-direction: column; overflow: visible; }
-  .tf-einst.tf-einst-liste > .einst-nav .einst-gruppe { align-self: flex-start; padding: 10px 10px 2px; }
   .tf-einst.tf-einst-liste > .einst-nav a { padding: 12px 10px; }
   .tf-aktionen { gap: 6px; }
   .tf-wv-pop, .tf-auf-pop, .tf p.nahe, .tf-danach { scroll-margin-bottom: 90px; }

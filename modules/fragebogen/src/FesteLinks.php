@@ -57,8 +57,8 @@ final class FesteLinks {
         if (!$b) throw new \InvalidArgumentException('Diesen Fragebogen gibt es nicht mehr.');
         $l = self::zumBogen($bogenId);
         if ($an) {
-            if (!Postfach::eingerichtet()) throw new \InvalidArgumentException('Bitte zuerst den Briefkasten verbinden (Fragebogen → Einstellungen).');
-            if (!self::moeglich()) throw new \InvalidArgumentException(Fachbaustein::ZU_ALT . ': Feste Links kann er noch nicht.');
+            if (!Postfach::eingerichtet()) throw new \InvalidArgumentException('Bitte zuerst den Briefkasten verbinden (Einstellungen → Briefkasten).');
+            if (!self::moeglich()) throw new \InvalidArgumentException(Fachbaustein::ZU_ALT . ': Feste Links kann er noch nicht (Einstellungen → Briefkasten).');
             if (!$b['aktiv']) throw new \InvalidArgumentException('Bitte den Fragebogen zuerst einschalten.');
             if (Lehranmeldung::hat($b['daten'])) throw new \InvalidArgumentException('Die Anmeldung zur Lehrpraxis fragt nach Namen und Anschrift selbst und wird weiter per E-Mail verschickt.');
             if (($sperre = Fachbaustein::sperre($b['daten'])) !== '') throw new \InvalidArgumentException($sperre);

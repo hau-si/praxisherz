@@ -485,16 +485,20 @@ final class Scores {
             'kuerzel' => is_string($d['kuerzel'] ?? null) && preg_match('/^[A-Za-z0-9ÄÖÜäöü]{1,10}$/Du', $d['kuerzel']) ? $d['kuerzel'] : 'SCORE'];
     }
 
+    /** Ändert nur die mitgeschickten Angaben (sie stehen in drei Bereichen der Einstellungen: Aufbewahrung, Scores, Kürzel in T2med). */
     public static function einstellungenSpeichern(array $p): void {
-        $o = [];
+        $o = self::einstellungen();
         foreach (['verlauf_tage' => 'Aufbewahrung des Verlaufs', 'angaben_tage' => 'Vorbelegen gemerkter Angaben'] as $n => $text) {
-            $w = trim((string)($p[$n] ?? ''));
+            if (!isset($p[$n])) continue;
+            $w = trim((string)$p[$n]);
             if (!preg_match('/^\d{1,4}$/D', $w) || (int)$w < 1 || (int)$w > 3650) throw new \InvalidArgumentException($text . ': bitte 1 bis 3650 Tage.');
             $o[$n] = (int)$w;
         }
-        $kuerzel = trim((string)($p['score_kuerzel'] ?? ''));
-        if (!preg_match('/^[A-Za-z0-9ÄÖÜäöü]{1,10}$/Du', $kuerzel)) throw new \InvalidArgumentException('Kürzel des Akteneintrags: 1 bis 10 Buchstaben oder Ziffern.');
-        $o['kuerzel'] = $kuerzel;
+        if (isset($p['score_kuerzel'])) {
+            $kuerzel = trim((string)$p['score_kuerzel']);
+            if (!preg_match('/^[A-Za-z0-9ÄÖÜäöü]{1,10}$/Du', $kuerzel)) throw new \InvalidArgumentException('Kürzel für „Scores“: 1 bis 10 Buchstaben oder Ziffern.');
+            $o['kuerzel'] = $kuerzel;
+        }
         Speicher::setzen('score_einstellungen', (string)json_encode($o, JSON_UNESCAPED_UNICODE));
     }
 }

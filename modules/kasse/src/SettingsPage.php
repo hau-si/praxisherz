@@ -89,7 +89,7 @@ final class SettingsPage {
         if (in_array($action, ['get'], true)) return;
         foreach ($rights as $right) if (in_array($action, self::RIGHTS[$right][1] ?? [], true)) return;
         $this->audit->write('verweigert', $action . ' ' . $this->who());
-        throw new Problem('Dafür fehlt das Recht. Bitte den Admin fragen (Praxis → Benutzer und Gruppen von Praxisherz).', 403);
+        throw new Problem('Dafür fehlt das Recht. Bitte den Admin fragen (Praxis → Benutzer und Gruppen).', 403);
     }
 
     /** Mitarbeiter sehen nur Modus, Version und die freigegebenen Bereiche – keine Einstellungen, Schlüssel oder Zugangsdaten. */
@@ -136,13 +136,13 @@ final class SettingsPage {
             case 'sumup':
                 return (new SumUpClient($config, $this->http ?? new HttpClient()))->check();
             case 'receipt_printer':
-                if (!$config->get('printing', 'enabled', false)) throw new Problem('Bondrucker ist nicht aktiviert.', 409);
+                if (!$config->get('printing', 'enabled', false)) throw new Problem('Der Bondrucker ist nicht eingeschaltet. Bitte zuerst einschalten und speichern.', 409);
                 // ESC/POS-Text: Initialisieren, Text, Vorschub, Schnitt.
                 (new ReceiptPrinter($config))->send("\x1b@Praxisherz Kasse Testdruck\n" . date('d.m.Y H:i') . "\n\n\n\n\x1dVB\x00");
                 return 'Testbon an den Bondrucker übergeben.';
             case 'office_printer':
                 $office = new OfficePrinter($config);
-                if (!$office->enabled()) throw new Problem('Praxisdrucker ist nicht aktiviert.', 409);
+                if (!$office->enabled()) throw new Problem('Der Praxisdrucker ist nicht eingeschaltet. Bitte zuerst einschalten und speichern.', 409);
                 $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 210 297"><rect width="210" height="297" fill="white"/>'
                     . '<text x="20" y="30" font-family="DejaVu Sans" font-size="8">Praxisherz Kasse Testseite</text><text x="20" y="42" font-family="DejaVu Sans" font-size="4">' . date('d.m.Y H:i') . '</text></svg>';
                 return 'Testseite übergeben: Auftrag ' . $office->send(ReceiptPdf::convert($svg), 'Praxisherz Kasse Testseite') . '.';

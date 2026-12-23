@@ -25,7 +25,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   Ausbildung, Unterbrechung; je Zeile „zählt ganz / zur Hälfte / nicht“).
 - **Urlaub im Vertragsstand:** Standardurlaub, Zuschlag wegen Alter, Zuschlag wegen Behinderung und weitere Urlaubstage einzeln; Rechenzettel Zeile für Zeile, getrennt nach gesetzlichem Mindesturlaub und vertraglichem Zusatzurlaub; Umrechnen und Runden bei Teilzeit, gesetzliche Regeln bei Eintritt oder Austritt im Jahr und für Jugendliche unter 18 Jahren (Hilfe zum Rechnen, nicht rechtlich geprüft).
 - **Tarife mit Gültigkeit:** Tabellen je Tarif (MFA; Ärztinnen und Ärzte nach TV-Ärzte/VKA mit den Entgeltgruppen I bis IV) mit „gültig ab“ und „gültig bis“. Eine neue Tabelle fügen Sie aus dem Tarifvertrag ein (im PDF markieren, kopieren, einfügen), prüfen die Vorschau und übernehmen sie. Für TV-Ärzte/VKA sind keine Beträge mitgeliefert.
-- **Feiertage** kommen aus Praxis → Öffnungszeiten: an diesen Tagen kostet Urlaub keinen Urlaubstag, das Soll im Stundenkonto ist 0; die Liste steht unter Einstellungen → Urlaub und Stundenkonto.
+- **Feiertage** kommen aus Praxis → Öffnungszeiten: an diesen Tagen kostet Urlaub keinen Urlaubstag, das Soll im Stundenkonto ist 0; die Liste steht unter Einstellungen → Urlaub.
 - **Rechner:** Stundenlohn mit und ohne Urlaub, je anwesender Stunde, Sonderzahlung (Weihnachtsgeld) nach Tarif, Jahresgehalt, Kosten für die Praxis.
 - **Ohne Gehalt:** Für Ärztinnen und Ärzte, die Gesellschafter sind, gibt es den Vertragsstand „ohne Gehalt“ – Stunden, Arbeitstage, Urlaub, Zeiterfassung und Dienstplan mit Arbeitsplätzen bleiben, Beträge führt Praxisherz nicht.
 - **Heiligabend und Silvester:** ganzer, halber oder kein Urlaubstag – für die Praxis einstellbar und je Vertragsstand; Vorgabe nach Tarif (TV-Ärzte/VKA: ganzer Tag frei).
@@ -63,7 +63,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   einem halben freien Tag wird vorher gewarnt; Abwesenheit und Schließtage sind gesperrt. Jede Änderung lässt sich mit „Rückgängig“ (30 Minuten) genau zurücknehmen. Alles geht auch ohne JavaScript.
 - **Lücken und Ausfall:** über dem Plan stehen unbesetzte Arbeitsplätze, eine unterschrittene Mindestbesetzung und Dienste, die durch eine Abwesenheit frei wurden – auch die anderer Wochen. Je Lücke schlägt
   der Plan vor, wer frei ist und passt (Berufsgruppe, Stunden laut Vertrag, Ruhezeit, nötige Pause, Jugendschutz); ist niemand frei, wen man verlängern oder umsetzen kann. Niemand wird angeschrieben. Kolleginnen und
-  Kollegen sehen nur „abwesend“. Welche Arbeitsplätze gemeldet werden: Einstellungen → Dienstplan.
+  Kollegen sehen nur „abwesend“. Welche Arbeitsplätze gemeldet werden: Einstellungen → Arbeitsplätze und Lücken.
 - **Dienstplan:** in der Woche je Dienst nur Schicht und Arbeitsplatz (Farbe = Arbeitsplatz; ohne feste Schicht die Uhrzeit), genaue Zeiten beim Zeigen, in der Tageskarte und in der Tagesansicht mit Zeitleiste, Pausen und der Zahl der Anwesenden
 - **Dienstplan:** Warnung bei zu kurzer Ruhezeit (unter 11 Stunden), mehr als 10 Stunden am Tag oder 48 Stunden in der Woche (unter 18: 12, 8 und 40 Stunden), auch vor dem Bestätigen eines Tauschs; Woche nach Personen oder nach Arbeitsplätzen, Schichten und freie Uhrzeiten, Entwurf und Veröffentlichen, Vorwoche kopieren, mehrere Musterwochen
   (z. B. „Normal“ und „Unterbesetzt“; auch als Wechsel über mehrere Wochen, der sich wiederholt), Schichten für alle oder je Person, Tauschwunsch mit Bestätigung. Feste Stunden je Wochentag im Vertrag; das Wochensoll bleibt beim Tauschen gleich.
@@ -83,10 +83,10 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 5. Auf Wunsch unter Einstellungen → Erinnerungen die E-Mail-Adresse der Praxisleitung eintragen.
 6. Unter Einstellungen → Zeiterfassung die Umkleidezeit und das Nachfragen einstellen. Stempeln kann, wer eine Akte mit verknüpftem Konto hat.
 7. Für den Urlaub: unter Praxis → Öffnungszeiten → Einstellungen → Feiertage das Bundesland wählen; im Vertragsstand jeder Person die Arbeitstage anhaken; unter Personal → Urlaub → Übersicht
-   bei jedem Namen den Rest aus dem Vorjahr eintragen. Unter Einstellungen → „Urlaub und Stundenkonto“ Verfallstag, Mindestbesetzung und – wenn gewünscht – den Stichtag des Stundenkontos setzen
+   bei jedem Namen den Rest aus dem Vorjahr eintragen. Unter Einstellungen → Urlaub den Verfallstag, unter Einstellungen → Mindestbesetzung die nötigen Personen und – wenn gewünscht – unter Einstellungen → Stundenkonto den Stichtag setzen
    und vorhandene Plus- oder Minusstunden je Person als Buchung „Startwert“ eintragen.
 
-8. Für den Dienstplan: im Vertragsstand die festen Stunden je Wochentag eintragen; unter Einstellungen → Dienstplan die Schichten anlegen und Arbeitsplätze abwählen, die nicht jeden Tag besetzt sein müssen; das Recht für den Dienstplan vergeben.
+8. Für den Dienstplan: im Vertragsstand die festen Stunden je Wochentag eintragen; unter Einstellungen → Dienstplan die Schichten anlegen und unter „Arbeitsplätze und Lücken“ Arbeitsplätze abwählen, die nicht jeden Tag besetzt sein müssen; das Recht für den Dienstplan vergeben.
    Arbeitsplätze sind die Bereiche der Praxis (Einrichtung → Arbeitsplätze → Bereiche); das Modul Aufgaben ist dafür nicht nötig.
 9. Unter Einstellungen → Zeiterfassung wählen, bis wann eine eigene Korrektur ohne Freigabe gilt (Vorgabe: in der laufenden Woche).
 10. Unter Einstellungen → Zeitmodelle bei Bedarf einen Rahmen anlegen (z. B. „zählt frühestens ab 07:00“) und als Vorgabe wählen; Ausnahmen je Person in der Akte im Reiter „Zeiten“.

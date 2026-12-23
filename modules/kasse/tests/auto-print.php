@@ -91,8 +91,12 @@ try {
     $s = $app->state($v1, $b1)['print'];
     check($s['auto_print'] === false && $s['app_target'] === 'receipt' && $s['office'] && $s['receipt'], 'Falsche Standard-Druckeinstellung');
     check($s['receipt_label'] === 'Epson TM-m30III (80 mm)', 'Bondrucker-Modell nicht angezeigt');
+    // Fehlt der Drucker, nennt die Meldung die richtige Karte der Einstellungen.
+    $aus = new ReflectionMethod($app, 'druckerAus');
+    check(str_contains($aus->invoke($app, ['inbox_id' => 'x']), 'Einstellungen → Praxisdrucker') && str_contains($aus->invoke($app, ['inbox_id' => '', 'invoice_json' => '{}']), 'Einstellungen → Bondrucker')
+        && str_contains($aus->invoke($app, ['inbox_id' => '', 'invoice_json' => null]), 'keine Rechnung'), 'Meldung ohne Drucker nennt den falschen Weg');
     check($app->ablauf() === ['rechnung' => 'immer', 'eigene' => 'nie', 'zahlart' => 'card', 'weiter' => '15'], 'Falsche Vorgaben für den Ablauf');
-    // Frühere Werte der Kassenansicht in der Tabelle settings (auto_print, app_print_target) zählen nicht mehr; es gilt nur „Zahlung & Druck“.
+    // Frühere Werte der Kassenansicht in der Tabelle settings (auto_print, app_print_target) zählen nicht mehr; es gilt nur „Was gedruckt wird“.
     foreach (['auto_print' => '1', 'app_print_target' => 'receipt'] as $key => $value) $app->db->query('INSERT INTO settings(key,value,updated_at) VALUES(?,?,?)', [$key, $value, time()]);
     $s = $app->state($v1, $b1)['print'];
     check($s['auto_print'] === false && $app->ablauf()['eigene'] === 'nie', 'Frühere Einstellung der Kassenansicht wirkt noch');

@@ -52,7 +52,7 @@ final class AntwortAnsicht extends Ansicht {
     public static function senden(array $d): string {
         if (!self::$r['fax'] || in_array($d['status'], ['neu', 'papierkorb'], true)) return '';
         $id = (int)$d['id'];
-        if (!Faxen::bereit()) $innen = '<p class="dk-klein">Zum Faxen muss das Modul Telefon installiert sein (Einrichtung → Module).</p>';
+        if (!Faxen::bereit()) $innen = '<p class="dk-klein">Zum Faxen fehlt das Modul Telefon. ' . dk_modul()->ziel('modul', 'telefon', 'Telefon installieren') . '</p>';
         else {
             $e = Antwort::absender($d);
             $chips = '';
@@ -105,7 +105,7 @@ final class AntwortAnsicht extends Ansicht {
         $titel = Dokumente::titel($d);
         $o = '<section class="card dk-dok dk-antwort"><header class="dk-dokkopf"><div class="dk-dokname"><h2>Antwort auf: ' . dk_h($titel) . '</h2><p class="muted">Schreiben Sie direkt auf das Fax. Das Original bleibt unverändert.</p></div>'
             . '<a class="button secondary mit-icon" href="' . dk_h(self::hier($d, false)) . '" data-dk-af-abbrechen>' . self::ico('schliessen') . 'Abbrechen</a></header>';
-        if (!Faxen::bereit()) return $o . '<p class="error">Die Telefonanlage ist nicht erreichbar. Zum Faxen muss das Modul Telefon installiert sein (Einrichtung → Module).</p></section>';
+        if (!Faxen::bereit()) return $o . '<p class="error">Die Telefonanlage ist nicht erreichbar. Zum Faxen muss das Modul Telefon installiert sein. ' . $k->ziel('modul', 'telefon', 'Telefon installieren') . '</p></section>';
         try { $plaetze = Antwort::plaetze($d); } catch (\Throwable) { $plaetze = []; }
         $alt = null;
         $f = Antwort::letzte($id);

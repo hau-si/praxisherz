@@ -147,7 +147,9 @@ final class Ansicht {
         }
         $o .= '</section><section class="card"><h2>Zuletzt freigegeben</h2>';
         $neu = Dokumente::zuletztFreigegeben();
-        if (!$neu) $o .= '<p class="muted leerstand">Noch keine vidierten Dokumente. ' . (self::$r['schreiben'] ? 'Legen Sie ein Dokument an oder übernehmen Sie Musterdokumente über „Import“.' : '') . '</p>';
+        // Ganz leer: der erste Schritt als Knopf. Gibt es schon Entwürfe, ist das Vidieren dran.
+        if (!$neu) $o .= !self::$r['schreiben'] || $entw ? '<p class="muted leerstand">Noch keine freigegebenen Dokumente.</p>'
+            : \PraxisherzModul::leer('dokument', 'Noch keine freigegebenen Dokumente.', '<a class="button primary mit-icon" href="' . qm_h(self::u('/neu')) . '">' . self::sym('plus') . 'Dokument anlegen</a> <a class="button secondary" href="' . qm_h(self::u('/import')) . '">Musterdokumente übernehmen</a>');
         foreach ($neu as $n) $o .= '<div class="qm-eintrag"><div><a href="' . qm_h(self::u('/dokument/' . $n['id'])) . '">' . qm_h($n['titel']) . '</a><br><span class="muted">Version ' . (int)$n['nummer']
             . ' · ' . self::d((int)$n['vidiert_am']) . ' · ' . qm_h($n['vidiert_kuerzel']) . '</span></div></div>';
         return $o . '</section></div></div>';

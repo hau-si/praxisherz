@@ -266,7 +266,7 @@ final class DienstAnsicht {
         $o .= '</div>';
         if (!$leitung && !$ver) return $o . '<p class="muted leerstand">Der Dienstplan für diese Woche ist noch nicht veröffentlicht.</p></section>';
         if ($ich) Dienst::ungesehen((int)$ich['id'], $montag);
-        if (!$alle) return $o . '<p class="muted leerstand">Noch keine Personalakten.</p></section>';
+        if (!$alle) return $o . Ansicht::ohneAkten() . '</section>';
         if (count($gruppen) > 1) {
             $o .= '<p class="vg-chips pe-dp-filter" aria-label="Nach Art der Beschäftigten filtern"><a class="vg-chip' . ($gruppe === '' ? ' on' : '') . '" href="' . self::h(self::u($ohneFilter + ['woche' => $montag])) . '">Alle</a>';
             foreach ($gruppen as $g => $n) $o .= '<a class="vg-chip' . ($gruppe === $g ? ' on' : '') . '"' . ($gruppe === $g ? ' aria-current="true"' : '') . ' href="' . self::h(self::u($ohneFilter + ['woche' => $montag, 'gruppe' => $g])) . '">' . ($g === 'azubi' ? 'Azubi' : self::h(Personal::ARTEN[$g])) . ' ' . $n . '</a>';
@@ -401,7 +401,7 @@ final class DienstAnsicht {
         $o .= '<h4>Wer könnte?</h4>' . self::vorschlaege($l, $schicht, $selbst, 6) . '<p class="muted pe-dp-geprueft">Antippen teilt ein. Abwesenheit, Stunden und Ruhezeit sind geprüft.</p><div class="pe-zeile">'
             . Ansicht::form('dienst-lassen', ['luecke' => $l['key']], 'inline', $hier) . '<button class="secondary" type="submit" title="An diesem Tag nicht nötig: nicht mehr melden">So lassen</button></form>';
         if ($l['art'] === 'ausfall') $o .= '<a class="button secondary" href="' . self::h(self::u($q + ['ausfall' => $l['eintrag']])) . '#dp-tag">Ganzer Ausfall</a>';
-        elseif ($l['art'] === 'platz') $o .= '<a class="pe-dp-nie" href="' . self::h(Ansicht::u('/einstellungen')) . '#dienstplan">Nie melden …</a>';
+        elseif ($l['art'] === 'platz') $o .= '<a class="pe-dp-nie" href="' . self::h(Ansicht::u('/einstellungen')) . '#dienst-luecken">Nie melden …</a>';
         return $o . '</div></aside>';
     }
 
@@ -817,20 +817,24 @@ final class DienstAnsicht {
 
     // ---- Einstellungen und Hinweise ------------------------------------------------------------------------------------------------
 
-    public static function einstellungen(): string {
-        $ziel = Ansicht::u('/einstellungen') . '#dienstplan';
+    /** Teile des Themas „Dienstplan“: Schichten, Lücken und Musterwochen (Recht „dienstplan“), dazwischen die Mindestbesetzung (Recht „urlaub“). */
+    public static function einstellungen(string $mindest = ''): string {
+        if (!self::darf()) return $mindest;
+        $ziel = Ansicht::u('/einstellungen') . '#dienst-luecken';
         $plaetze = Dienst::plaetze();
-        $o = '<details class="fold" id="dienstplan" data-symbol="kalender"><summary>Dienstplan</summary>'
+        $luecken = '<details class="fold" id="dienst-luecken"><summary><strong>Arbeitsplätze und Lücken</strong></summary>'
             . '<p class="muted">Arbeitsplätze im Dienstplan sind die Bereiche der Praxis (Einrichtung → Arbeitsplätze → Bereiche): ' . ($plaetze ? self::h(implode(', ', $plaetze)) . '. Der im Dienstplan eingetragene Platz gilt im Modul Aufgaben als Arbeitsplatz des Tages.'
-                : '<strong>noch keine angelegt</strong>. Der Dienstplan geht auch ohne; mit Arbeitsplätzen zeigt er, welcher Platz unbesetzt ist.') . '</p>'
-            . '<p class="muted">Das Soll kommt aus dem Vertragsstand jeder Person (Wochenstunden und Stunden je Wochentag), nicht aus dem Plan.</p>';
+                : '<strong>noch keine angelegt</strong>. Der Dienstplan geht auch ohne; mit Arbeitsplätzen zeigt er, welcher Platz unbesetzt ist.') . '</p>';
         if ($plaetze) {
             $ohne = Luecken::ohneMeldung();
-            $o .= '<h3>Lücken melden</h3>' . Ansicht::form('dienst-luecken', [], 'pe-form', $ziel) . '<p class="muted">Ist an einem geplanten Tag niemand an diesem Arbeitsplatz, steht er über dem Plan als Lücke. Plätze, die nicht jeden Tag gebraucht werden, hier abwählen.</p><div class="pe-dp-chips">';
-            foreach ($plaetze as $pid => $name) $o .= '<label class="pe-dp-haken"><input type="checkbox" name="platz[]" value="' . $pid . '"' . (in_array($pid, $ohne, true) ? '' : ' checked') . '> ' . self::h($name) . '</label>';
-            $o .= '</div><button class="secondary" type="submit">Speichern</button></form>';
+            $luecken .= Ansicht::form('dienst-luecken', [], 'pe-form', $ziel) . '<p class="muted">Ist an einem geplanten Tag niemand an diesem Arbeitsplatz, steht er über dem Plan als Lücke. Plätze, die nicht jeden Tag gebraucht werden, hier abwählen.</p><div class="pe-dp-chips">';
+            foreach ($plaetze as $pid => $name) $luecken .= '<label class="pe-dp-haken"><input type="checkbox" name="platz[]" value="' . $pid . '"' . (in_array($pid, $ohne, true) ? '' : ' checked') . '> ' . self::h($name) . '</label>';
+            $luecken .= '</div><button class="secondary" type="submit">Speichern</button></form>';
         }
-        $o .= '<h3>Schichten</h3>';
+        $luecken .= '</details>';
+        $ziel = Ansicht::u('/einstellungen') . '#dienstplan';
+        $o = '<details class="fold" id="dienstplan" data-symbol="kalender"><summary><strong>Schichten im Dienstplan</strong></summary>'
+            . '<p class="muted">Das Soll kommt aus dem Vertragsstand jeder Person (Wochenstunden und Stunden je Wochentag), nicht aus dem Plan.</p>';
         $leute = ['0' => 'alle'];
         foreach (Personal::liste(true) as $m) $leute[(string)$m['id']] = $m['name'];
         $o .= '<p class="muted">Eine Schicht gilt für alle oder nur für eine Person (z. B. eigene Arbeitszeiten in Teilzeit). Beim Eintragen im Dienstplan stehen zuerst die Schichten der Person, darunter die für alle.</p>';
@@ -852,8 +856,9 @@ final class DienstAnsicht {
                     . Ansicht::form('schicht-loeschen', ['id' => $s['id']], 'inline', $ziel) . Ansicht::muell('Schicht löschen', 'Schicht löschen? Eingetragene Dienste bleiben.') . '</form></div></details>';
             }
         }
-        $o .= '<details class="pe-schicht neu"' . ($nach ? '' : ' open') . '><summary><strong>Neue Schicht anlegen</strong></summary>' . Ansicht::form('schicht-speichern', ['id' => 0], 'pe-form pe-dp-form', $ziel) . $zeile(null) . '<button class="button primary mit-icon" type="submit">' . Ansicht::ico('plus') . 'Schicht anlegen</button></form></details>'
-            . '<h3>Musterwochen</h3><p class="muted">Eine Musterwoche speichern Sie im Dienstplan unter der Woche („Diese Woche als Musterwoche speichern“); dort wenden Sie sie auch an. Ein Muster kann mehrere Wochen haben und wiederholt sich dann nach dieser Zahl von Wochen.</p>';
+        $o .= '<details class="pe-schicht neu"' . ($nach ? '' : ' open') . '><summary><strong>Neue Schicht anlegen</strong></summary>' . Ansicht::form('schicht-speichern', ['id' => 0], 'pe-form pe-dp-form', $ziel) . $zeile(null) . '<button class="button primary mit-icon" type="submit">' . Ansicht::ico('plus') . 'Schicht anlegen</button></form></details></details>';
+        $ziel = Ansicht::u('/einstellungen') . '#musterwochen';
+        $o .= $luecken . $mindest . '<details class="fold" id="musterwochen"><summary><strong>Musterwochen</strong></summary><p class="muted">Eine Musterwoche speichern Sie im Dienstplan unter der Woche („Diese Woche als Musterwoche speichern“); dort wenden Sie sie auch an. Ein Muster kann mehrere Wochen haben und wiederholt sich dann nach dieser Zahl von Wochen.</p>';
         $muster = Dienst::vorlagen();
         if (!$muster) $o .= '<p class="muted leerstand">Noch keine Musterwoche.</p>';
         else {

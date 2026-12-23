@@ -59,6 +59,8 @@ try {
     $items = Module::overview(Settings::effective($base));
     check($items !== [] && count($items) <= 30, 'Überblick leer');
     foreach ($items as $i) check(in_array($i['state'], ['done', 'open', 'error'], true) && str_starts_with($i['link'], '/kasse/') && mb_strlen($i['title']) <= 120, 'Überblick-Punkt ungültig: ' . json_encode($i));
+    $konto = array_values(array_filter($items, fn($i) => $i['title'] === 'Kontodaten für Überweisungen'))[0] ?? [];
+    check(($konto['optional'] ?? false) && str_contains($konto['hint'] ?? '', 'Einrichtung → Praxisdaten → Konto') && str_ends_with($konto['link'], '#s-bank'), 'Überblick nennt fehlende Kontodaten nicht');
     check(in_array('T2med-Verbindung von Praxisherz vorhanden', array_column($items, 'title'), true), 'T2med-Verbindung nicht erkannt');
 
     // Seiten: Kasse nur mit Recht „kassieren“, Einstellungen nur mit Rechten, unbekannte Adressen 404, Dateien aus assets.
@@ -84,15 +86,26 @@ try {
     check($code === 200 && str_contains($emb, 'class="top"') && !str_contains($emb, 'class="seitenkopf"'), 'Eingebettete Ansicht bleibt schlank');
     [$code] = page($root, staff_server(['paid']) + ['REQUEST_URI' => '/kasse/kassieren']);
     check($code === 403, 'Kasse ohne Recht „kassieren“');
+    // Eingebettet läuft kein core.js: app.js holt beide Verlinker („Einstellungen → …“, „Einrichtung → …“) aus der Startseite.
+    $app = (string)file_get_contents(dirname(__DIR__) . '/public/assets/app.js');
+    check(str_contains($app, "bauteil(document.body, {ziel: '_top'})") && str_contains($app, 'verlinken(document.body)'), 'Menüwege in der Kassenansicht nicht verlinkt');
     $js = (string)file_get_contents(dirname(__DIR__) . '/public/assets/settings.js');
     check(!str_contains($js, 'renderClients') && !str_contains($js, 'CLIENT_STEPS'), 'settings.js: altes Starter-Paket der Kasse ist entfernt');
     [$code, $html] = page($root, staff_server(['inbox']) + ['REQUEST_URI' => '/kasse/settings.php']);
     check($code === 200 && str_contains($html, 'settings.js') && !str_contains($html, 'id="letter-printer-help"'), 'Einstellungen für Mitarbeiter mit Recht nicht erreichbar');
     [, $html] = page($root, ['REQUEST_URI' => '/kasse/settings.php'] + $server);
-    // Drucker „vBriefversand“ als Ausklappzeile mit Schild (erledigt/fehlt), eingeordnet beim Versand.
-    check(str_contains($html, 'id="letter-printer-fold"') && str_contains($html, 'id="letter-printer-tag"'), 'vBriefversand nicht einklappbar');
+    check(str_contains($html, 'id="letter-printer-help"') && str_contains($html, 'id="s-vorlagen"') && !str_contains($html, 'id="tabs"'), 'Karten der Einstellungen fehlen');
     $js = (string) file_get_contents(dirname(__DIR__) . '/public/assets/settings.js');
-    check(str_contains($js, "'s-letterxpress', 'letter-printer-help'") && str_contains($js, "done ? 'erledigt' : 'fehlt'"), 'vBriefversand nicht in der Einrichtung eingeordnet');
+    check(str_contains($js, "'s-letterxpress', 'letter-printer-help'"), 'vBriefversand nicht beim Versand eingeordnet');
+    // Acht Themen; jede Karte steht in genau einem Thema, keine fehlt.
+    preg_match('/const GROUPS = \[(.*?)\n\];/s', $js, $g);
+    preg_match_all("/\{id: '([a-z]+)', label: '([^']+)'/", $g[1] ?? '', $t);
+    check($t[2] === ['Überblick', 'Bezahlen', 'Drucken', 'Rechnungen aus T2med', 'In die Akte', 'Eigene Rechnungen', 'Versand', 'Buchhaltung'], 'Themen der Einstellungen');
+    preg_match_all("/'((?:s-|invoice-|letter-)[a-z0-9_-]+)'/", $g[1] ?? '', $k);
+    preg_match_all('/<section class="card[^"]*" id="([a-z-]+)"/', $html, $fest);
+    $soll = [...array_map(fn($s) => 's-' . $s, array_keys(PraxisherzKasse\Settings::SCHEMA)), 's-drucken', ...$fest[1]];
+    sort($soll); $ist = $k[1]; sort($ist);
+    check($ist === $soll, 'Karten ohne Thema oder doppelt: ' . implode(', ', [...array_diff($soll, $ist), ...array_diff($ist, $soll)]));
     [$code] = page($root, staff_server(['paid', 'export', 'periods']) + ['REQUEST_URI' => '/kasse/settings.php']);
     check($code === 403, 'Rechte der Vorgänge öffnen die Einstellungen');
     [$code] = page($root, staff_server([]) + ['REQUEST_URI' => '/kasse/settings.php']);

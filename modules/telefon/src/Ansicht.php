@@ -36,33 +36,30 @@ class Ansicht {
 
     /** Recht „nebenstellen“: Knopf „Einstellungen“ im Seitenkopf. */
     public static bool $einstellungen = false;
-    /** Recht „vorgaenge“: „SMS“ und der Punkt „Rückfragen und Akte“ unter Einstellungen. */
+    /** Recht „vorgaenge“: „SMS“ sowie „Rückfragen“ und „Akteneintrag“ unter Einstellungen. */
     public static bool $anliegen = false;
 
     /** Knöpfe im Seitenkopf (Entwurf A, 29.11.2026): Tägliches vorn, alles zum Einrichten hinter „Einstellungen“. */
     public const SEITEN = ['/' => 'Anliegen', '/anrufe' => 'Anrufe', '/statistik' => 'Statistik', '/sms' => 'SMS', '/einstellungen' => 'Einstellungen'];
     /** Unterseiten hinter „Einstellungen“ (Reiter unter dem Seitenkopf). */
-    public const EINRICHTUNG = ['/einstellungen' => 'Einstellungen', '/anlage' => 'Zustand der Anlage', '/rufgruppen' => 'Warteschlange', '/sprachmenue' => 'Sprachmenü',
-        '/rueckfragen' => 'Rückfragen und Akte'];
+    public const EINRICHTUNG = ['/einstellungen' => 'Einstellungen', '/anlage' => 'Zustand der Anlage', '/rufgruppen' => 'Warteschlange', '/sprachmenue' => 'Ansagen und Sprachmenü',
+        '/rueckfragen' => 'Rückfragen'];
     /**
-     * Einstellungen (Entwurf vom 21.12.2026): links eine Leiste mit Zwischenüberschriften, Symbol und kurzem Zustand, rechts genau ein Bereich.
-     * Je Punkt: Kennung, Titel, Symbol, Reiter. Je Reiter: Seite, Bereich (?b=…, leer = Seite ohne Angabe), Titel, nur für Admins.
+     * Einstellungen nach Thema (Weg A, 23.12.2026): links eine Leiste mit Symbol und kurzem Zustand, rechts genau ein Bereich; mehrere Teile eines Themas sind Reiter.
+     * Je Thema: Kennung, Titel, Symbol, Reiter. Je Reiter: Seite, Bereich (?b=…, leer = Seite ohne Angabe), Titel, nur für Admins.
      */
     public const BEREICHE = [
-        '' => [['uebersicht', 'Übersicht', 'checkliste', [['/einstellungen', 'uebersicht', 'Übersicht', true]]]],
-        'Telefonieren' => [
-            ['telefone', 'Telefone', 'telefon', [['/einstellungen', 'telefone', 'Telefone', false], ['/einstellungen', 'alle', 'Tasten und Töne für alle', true], ['/einstellungen', 'pc', 'Am PC', true], ['/einstellungen', 'einrichtung', 'Automatisch einrichten', true]]],
-            ['warteschlange', 'Warteschlange', 'team', [['/rufgruppen', '', 'Wer klingelt', false], ['/rufgruppen', 'reihenfolge', 'Reihenfolge', true], ['/sprachmenue', 'ws-ansagen', 'Ansagen', false], ['/sprachmenue', 'ws-musik', 'Musik', false],
-                ['/einstellungen', 'ws-rueckruf', 'Rückruf', true], ['/einstellungen', 'kanaele', 'Grenzen', true]]],
-            ['sprachmenue', 'Sprachmenü', 'ansage', [['/sprachmenue', '', 'Ablauf', false], ['/einstellungen', 'sprachmenue', 'Stimme', true], ['/einstellungen', 'aufnahme', 'Aufnahme', true], ['/einstellungen', 'live', 'Gespräch mit der KI', true]]],
-            ['zeiten', 'Zeiten und Ansagen', 'uhr', [['/sprachmenue', 'zeiten', 'Zeiten und Ansagen', false]]],
-        ],
-        'Anliegen' => [['rueckruf', 'Rückrufliste', 'anruf', [['/einstellungen', 'rueckruf', 'Rückrufliste', true]]], ['verlauf', 'Kurzer Verlauf', 'verlauf', [['/einstellungen', 'verlauf', 'Kurzer Verlauf', true]]], ['rueckfragen', 'Rückfragen und Akte', 'arzt', [['/rueckfragen', '', 'Rückfragen', false], ['/rueckfragen', 'akte', 'Akteneintrag', false]]], ['ki', 'KI-Hilfe', 'ki', [['/einstellungen', 'ki', 'KI-Hilfe', true]]]],
-        'Technik' => [
-            ['leitungen', 'Leitungen und Rufnummern', 'link', [['/einstellungen', 'leitungen', 'Leitungen', true], ['/einstellungen', 'rufnummern', 'Anrufe von außen', true], ['/einstellungen', 'ausgehend', 'Anrufe nach außen', true]]],
-            ['fax', 'Fax-Leitung', 'fax', [['/einstellungen', 'fax', 'Fax-Leitung', true]]],
-            ['netz', 'Netz und Wartung', 'geraet', [['/anlage', '', 'Zustand der Anlage', false], ['/einstellungen', 'netz', 'Netz', true], ['/einstellungen', 'firmware', 'Firmware', true], ['/einstellungen', 'verzeichnis', 'Verzeichnis', true]]],
-        ],
+        ['uebersicht', 'Übersicht', 'checkliste', [['/einstellungen', 'uebersicht', 'Was fehlt', true], ['/anlage', '', 'Zustand der Anlage', false]]],
+        ['telefone', 'Telefone', 'telefon', [['/einstellungen', 'telefone', 'Geräte', false], ['/einstellungen', 'alle', 'Tasten und Töne', true], ['/einstellungen', 'pc', 'Am PC', true],
+            ['/einstellungen', 'einrichtung', 'Automatisch einrichten', true], ['/einstellungen', 'firmware', 'Firmware', true]]],
+        ['warteschlange', 'Warteschlange', 'team', [['/rufgruppen', '', 'Wer klingelt', false], ['/rufgruppen', 'reihenfolge', 'Reihenfolge', true], ['/sprachmenue', 'ws-musik', 'Musik', false], ['/einstellungen', 'kanaele', 'Grenzen', true]]],
+        ['sprachmenue', 'Ansagen und Sprachmenü', 'ansage', [['/sprachmenue', '', 'Ablauf', false], ['/sprachmenue', 'zeiten', 'Zeiten und Ansagen', false], ['/sprachmenue', 'ws-ansagen', 'Ansagen der Warteschlange', false],
+            ['/einstellungen', 'sprachmenue', 'Stimme', true], ['/einstellungen', 'aufnahme', 'Aufnahme', true], ['/einstellungen', 'live', 'Gespräch mit der KI', true]]],
+        ['rueckruf', 'Rückrufe', 'anruf', [['/einstellungen', 'rueckruf', 'Rückrufliste', true], ['/einstellungen', 'ws-rueckruf', 'Rückruf anbieten', true]]],
+        ['anliegen', 'Anliegen', 'eingang', [['/einstellungen', 'ki', 'KI-Hilfe', true], ['/einstellungen', 'verlauf', 'Kurzer Verlauf', true], ['/rueckfragen', '', 'Rückfragen', false]]],
+        ['akte', 'In die Akte', 'herz', [['/rueckfragen', 'akte', 'Akteneintrag', false], ['/einstellungen', 'anrufakte', 'Akte des Anrufers am PC', true]]],
+        ['leitungen', 'Leitungen', 'link', [['/einstellungen', 'leitungen', 'Leitungen', true], ['/einstellungen', 'rufnummern', 'Anrufe von außen', true], ['/einstellungen', 'ausgehend', 'Anrufe nach außen', true],
+            ['/einstellungen', 'fax', 'Fax-Leitung', true], ['/einstellungen', 'netz', 'Netz', true], ['/einstellungen', 'verzeichnis', 'Verzeichnis', true]]],
     ];
     /** Frühere Adressen (?b=…), die heute anders heißen; „telefone“ mit ?t=alle|firmware|einrichtung ebenso (bereichVon). */
     private const FRUEHER = ['tasten' => 'alle'];
@@ -81,7 +78,7 @@ class Ansicht {
         'sprachmenue-speichern' => 'sprachmenue', 'piper-einrichten' => 'sprachmenue', 'piper-entfernen' => 'sprachmenue', 'kokoro-einrichten' => 'sprachmenue', 'kokoro-entfernen' => 'sprachmenue',
         'ansagen-erzeugen' => 'sprachmenue', 'whisper-einrichten' => 'aufnahme', 'whisper-entfernen' => 'aufnahme', 'ohne-whisper' => 'aufnahme', 'nebenstellen-anlegen' => 'telefone', 'nebenstelle-speichern' => 'telefone',
         'nebenstelle-mac' => 'telefone', 'pc-selbst-weg' => 'telefone', 'annehmen-probe' => 'telefone', 'annehmen-aus' => 'telefone', 'nebenstelle-geraet' => 'telefone', 'telefone-alle' => 'alle', 'firmware-quelle' => 'firmware', 'nebenstelle-loeschen' => 'telefone', 'passwort-neu' => 'telefone', 'zugang-zeigen' => 'telefone', 'telefon-neu' => 'telefone', 'firmware-link' => 'firmware', 'firmware-pruefen' => 'firmware', 'prov-speichern' => 'einrichtung', 'firmware-loeschen' => 'firmware', 'tasten-speichern' => 'alle', 'nebenstelle-tasten' => 'telefone',
-        'prov-schluessel-neu' => 'einrichtung', 'verzeichnis-speichern' => 'verzeichnis', 'wartemusik' => 'wartemusik', 'ki-speichern' => 'ki', 'live-speichern' => 'live',
+        'prov-schluessel-neu' => 'einrichtung', 'verzeichnis-speichern' => 'verzeichnis', 'anrufakte-speichern' => 'anrufakte', 'wartemusik' => 'wartemusik', 'ki-speichern' => 'ki', 'live-speichern' => 'live',
         'einfach-speichern' => 'e-ablauf', 'klingeln-speichern' => 'reihenfolge', 'rufgruppen-speichern' => 'reihenfolge'];
     /** Gewählter Bereich (?b=…), Einstellungen der Anlage und Zustand für die Punkte der Leiste, Admin. */
     public static string $bereich = '';
@@ -151,48 +148,54 @@ class Ansicht {
             . '<div id="tf-laden" class="tf-laden" hidden role="status"></div>';
     }
 
-    /** Sichtbare Punkte der Einstellungen: Zwischenüberschrift → [Kennung, Titel, Symbol, sichtbare Reiter]. */
+    /** Sichtbare Themen der Einstellungen: [Kennung, Titel, Symbol, sichtbare Reiter]. */
     protected static function bereiche(string $route = ''): array {
         $o = [];
-        foreach (self::BEREICHE as $gruppe => $liste) {
-            foreach ($liste as [$id, $titel, $symbol, $reiter]) {
-                $da = array_values(array_filter($reiter, fn($x) => (!$x[3] || self::$admin) && (self::sichtbar($x[0]) || $x[0] === $route)));
-                if ($da) $o[$gruppe][] = [$id, $titel, $symbol, $da];
-            }
+        foreach (self::BEREICHE as [$id, $titel, $symbol, $reiter]) {
+            $da = array_values(array_filter($reiter, fn($x) => (!$x[3] || self::$admin) && (self::sichtbar($x[0]) || $x[0] === $route)));
+            if (!$da) continue;
+            // Ohne Admin bleibt hier nur ein Teil übrig: Dann heißt der Punkt wie dieser Teil
+            if (!self::$admin && in_array($id, ['uebersicht', 'anliegen'], true)) $titel = $da[0][2];
+            $o[] = [$id, $titel, $symbol, $da];
         }
         return $o;
     }
 
-    /** Farbe (rot = fehlt oder gestört, gelb = offen, sonst '') und kurzer Zustand eines Punkts. Nur aus Einstellungen, nie Inhalte. @return array{0:string,1:string} */
-    protected static function zustand(string $id): array {
+    /** Farbe eines Reiters aus den Störungen (rot vor gelb, sonst ''). */
+    protected static function farbe(string $route, string $b): string {
+        $f = array_column(array_filter(self::$stoerungen, fn($s) => $s['bereich'] === ($b !== '' ? $b : $route)), 'farbe');
+        if ($route === '/anlage' && self::$laeuft === false) $f[] = 'rot';
+        return in_array('rot', $f, true) ? 'rot' : ($f ? 'gelb' : '');
+    }
+
+    protected static function pkt(string $farbe): string {
+        return $farbe === '' ? '' : '<i class="einst-pkt ' . $farbe . '" title="' . ($farbe === 'rot' ? 'fehlt oder gestört' : 'noch offen') . '"></i>';
+    }
+
+    /** Farbe (rot = fehlt oder gestört, gelb = offen, sonst '') und kurzer Zustand eines Themas. Nur aus Einstellungen, nie Inhalte. @return array{0:string,1:string} */
+    protected static function zustand(string $id, array $reiter): array {
         $c = self::$cfg ?? [];
         try {
-            foreach (self::$stoerungen as $s) if ($s['bereich'] === $id && $id !== 'uebersicht') $farbe = ($farbe ?? '') === 'rot' ? 'rot' : $s['farbe'];
-            $kz = (array)($c['kienzlefon'] ?? []);
-            $n = count($c['nebenstellen'] ?? []);
-            $l = count($c['leitungen'] ?? []);
+            $f = array_map(fn($x) => self::farbe($x[0], $x[1]), $reiter);
             $st = count(self::$stoerungen);
+            if ($id === 'uebersicht' && self::$admin) $f = [...$f, ...array_column(self::$stoerungen, 'farbe')];
+            $kz = (array)($c['kienzlefon'] ?? []);
             $text = match ($id) {
-                'uebersicht' => $st === 0 ? '' : ($st === 1 ? '1 Hinweis' : $st . ' Hinweise'),
-                'telefone' => (string)$n,
+                'uebersicht' => self::$admin && $st > 0 ? ($st === 1 ? '1 Hinweis' : $st . ' Hinweise') : (self::$laeuft === false ? 'läuft nicht' : ''),
+                'telefone' => (string)count($c['nebenstellen'] ?? []),
                 'warteschlange' => ($kz['rufgruppen'] ?? false) ? 'Normal, ROT' : '',
                 'sprachmenue' => ($kz['aktiv'] ?? false) ? 'an' : 'aus',
-                'ki' => Ki::an() ? 'an' : 'aus',
-                'leitungen' => (string)$l,
-                'fax' => ($c['fax']['leitung'] ?? '') === '' ? 'aus' : '',
-                'netz' => self::$laeuft === false ? 'läuft nicht' : '',
+                'leitungen' => (string)count($c['leitungen'] ?? []),
                 default => '',
             };
-            if ($id === 'uebersicht' && $st > 0) $farbe = in_array('rot', array_column(self::$stoerungen, 'farbe'), true) ? 'rot' : 'gelb';
-            if ($id === 'netz' && self::$laeuft === false) $farbe = 'rot';
-            return [$farbe ?? '', $text];
+            return [in_array('rot', $f, true) ? 'rot' : (in_array('gelb', $f, true) ? 'gelb' : ''), $text];
         } catch (\Throwable) {
             return ['', ''];
         }
     }
 
     /**
-     * Was nicht stimmt oder noch fehlt, je mit direktem Weg zur Stelle: [farbe rot|gelb, bereich, text, ziel, knopf].
+     * Was nicht stimmt oder noch fehlt, je mit direktem Weg zur Stelle: [farbe rot|gelb, bereich, text, ziel, knopf]; bereich = ?b=… des Reiters bzw. dessen Seite.
      * $c: status, sms, mail (Verbindungen da?), fax (Dokumente da?). Leise bei allem, was nur ausgeschaltet ist.
      */
     public static function stoerungen(array $cfg, array $c): array {
@@ -201,13 +204,13 @@ class Ansicht {
         $dazu = static function (string $farbe, string $bereich, string $text, string $ziel, string $knopf = 'Öffnen') use (&$o): void { $o[] = compact('farbe', 'bereich', 'text', 'ziel', 'knopf'); };
         $st = (array)($c['status'] ?? []);
         $laeuft = (bool)($st['laeuft'] ?? false);
-        if (!$laeuft) $dazu('rot', 'netz', 'Die Telefonanlage läuft nicht.', '/telefon/anlage', 'Ansehen');
+        if (!$laeuft) $dazu('rot', '/anlage', 'Die Telefonanlage läuft nicht.', '/telefon/anlage', 'Ansehen');
         if (!$cfg['leitungen']) $dazu('rot', 'leitungen', 'Es ist noch keine Telefonleitung eingetragen.', $b . 'leitungen&neu=1', 'Leitung eintragen');
         else {
             if ($laeuft) foreach ($cfg['leitungen'] as $l) if (($st['leitungen'][$l['id']] ?? '') !== 'Registered' && ($l['anbieter'] ?? '') !== 'andere') {
                 $dazu('rot', 'leitungen', 'Die Leitung „' . ($l['name'] ?: $l['id']) . '“ ist beim Anbieter nicht angemeldet.', $b . 'leitungen&leitung=' . $l['id'], 'Zugangsdaten prüfen');
             }
-            if (($cfg['telefon']['leitung_ein'] ?? '') === '' && ($cfg['fax']['leitung'] ?? '') === '') $dazu('rot', 'leitungen', 'Es ist nicht festgelegt, über welche Leitung Anrufe ankommen.', $b . 'rufnummern', 'Leitung wählen');
+            if (($cfg['telefon']['leitung_ein'] ?? '') === '' && ($cfg['fax']['leitung'] ?? '') === '') $dazu('rot', 'rufnummern', 'Es ist nicht festgelegt, über welche Leitung Anrufe ankommen.', $b . 'rufnummern', 'Leitung wählen');
         }
         if (!$cfg['nebenstellen']) $dazu('rot', 'telefone', 'Es ist noch kein Telefon angelegt.', $b . 'telefone&neu=1', 'Telefon anlegen');
         elseif ($laeuft) {
@@ -219,19 +222,19 @@ class Ansicht {
         if ($cfg['kienzlefon']['aktiv'] ?? false) {
             if (!Anlage::ttsBereit()) $dazu('gelb', 'sprachmenue', 'Das Sprachmenü ist an, aber es ist keine Stimme eingerichtet: Geänderte Ansagen werden nicht gesprochen.', $b . 'sprachmenue', 'Stimme einrichten');
             elseif (Anlage::ansagenAnzahl() === 0) $dazu('gelb', 'sprachmenue', 'Das Sprachmenü ist an, aber es sind noch keine Ansagen erzeugt.', $b . 'sprachmenue', 'Ansagen erzeugen');
-            if (!Anlage::aufnahmeAn()) $dazu('gelb', 'sprachmenue', 'Anliegen werden nicht aufgenommen: Rezept, Termin und Rückruf landen in der Warteschlange.', $b . 'aufnahme', 'Aufnahme einschalten');
-            if (($steht = Vorgaenge::umwandlungSteht()) > 0) $dazu('rot', 'sprachmenue', 'Umwandlung der Aufnahmen steht ' . Vorgaenge::seitText($steht) . '. Anrufe werden weiter angenommen und stehen bei den Anliegen.', $b . 'aufnahme', 'Ansehen');
+            if (!Anlage::aufnahmeAn()) $dazu('gelb', 'aufnahme', 'Anliegen werden nicht aufgenommen: Rezept, Termin und Rückruf landen in der Warteschlange.', $b . 'aufnahme', 'Aufnahme einschalten');
+            if (($steht = Vorgaenge::umwandlungSteht()) > 0) $dazu('rot', 'aufnahme', 'Umwandlung der Aufnahmen steht ' . Vorgaenge::seitText($steht) . '. Anrufe werden weiter angenommen und stehen bei den Anliegen.', $b . 'aufnahme', 'Ansehen');
         }
-        if (($cfg['fax']['leitung'] ?? '') !== '' && !($c['fax'] ?? true)) $dazu('gelb', 'fax', 'Eine Fax-Leitung ist gewählt, aber das Modul Dokumente fehlt. Dort werden Faxe gesendet und empfangen.', '/verwaltung/module', 'Module öffnen');
+        if (($cfg['fax']['leitung'] ?? '') !== '' && !($c['fax'] ?? true)) $dazu('gelb', 'fax', 'Eine Fax-Leitung ist gewählt, aber das Modul Dokumente fehlt. Dort werden Faxe gesendet und empfangen.', '/verwaltung/module#m-dokumente', 'Dokumente installieren');
         if (!($c['sms'] ?? true)) $dazu('gelb', 'sms', 'SMS an Patienten ist noch nicht eingerichtet.', '/verwaltung/verbindungen?v=sms', 'Einrichten');
-        if (Verzeichnis::stand()['anzahl'] === 0) $dazu('gelb', 'netz', 'Das Verzeichnis ist leer: Anrufer erscheinen ohne Namen.', '/verwaltung/patienten?ansicht=einlesen', 'Liste aus T2med einlesen');
+        if (Verzeichnis::stand()['anzahl'] === 0) $dazu('gelb', 'verzeichnis', 'Das Verzeichnis ist leer: Anrufer erscheinen ohne Namen.', '/verwaltung/patienten?ansicht=einlesen', 'Liste aus T2med einlesen');
         return $o;
     }
 
     /** Punkt und Reiter zu Seite und Bereich. @return array{0:string,1:string} [Kennung des Punkts, Bereich des Reiters] */
     protected static function punktZu(string $route, string $b): array {
         $leer = null;
-        foreach (self::BEREICHE as $liste) foreach ($liste as [$id, , , $reiter]) foreach ($reiter as [$r, $rb]) {
+        foreach (self::BEREICHE as [$id, , , $reiter]) foreach ($reiter as [$r, $rb]) {
             if ($r !== $route) continue;
             if ($rb === $b) return [$id, $rb];
             if ($rb === '') $leer = [$id, ''];
@@ -248,23 +251,21 @@ class Ansicht {
         $base = tf_h(tf_basis());
         [$punkt, $aktuell] = self::punktZu($route, $bereich);
         $nav = $tabs = '';
-        foreach (self::bereiche($route) as $gruppe => $liste) {
-            if ($gruppe !== '') $nav .= '<small class="einst-gruppe">' . tf_h($gruppe) . '</small>';
-            foreach ($liste as [$id, $titel, $symbol, $reiter]) {
-                $an = $id === $punkt;
-                [$r, $b] = $reiter[0];
-                [$farbe, $text] = self::zustand($id);
-                $nav .= '<a href="' . $base . $r . ($b !== '' ? '?b=' . $b : '') . '" data-b="' . $id . '"' . ($an ? ' class="an" aria-current="page"' : '') . '>' . self::sym($symbol) . '<span>' . tf_h($titel) . '</span>'
-                    . ($text !== '' || $farbe !== '' ? '<small class="' . trim('tf-zust ' . $farbe) . '">' . ($farbe !== '' ? '<i class="einst-pkt ' . $farbe . '" title="' . ($farbe === 'rot' ? 'fehlt oder gestört' : 'noch offen') . '"></i>' : '') . tf_h($text) . '</small>' : '') . '</a>';
-                if ($an && count($reiter) > 1) {
-                    foreach ($reiter as [$rr, $rb, $rt]) $tabs .= '<a href="' . $base . $rr . ($rb !== '' ? '?b=' . $rb : '') . '"' . ($rr === $route && $rb === $aktuell ? ' aria-current="page"' : '') . '>' . tf_h($rt) . '</a>';
-                }
+        foreach (self::bereiche($route) as [$id, $titel, $symbol, $reiter]) {
+            $an = $id === $punkt;
+            [$r, $b] = $reiter[0];
+            [$farbe, $text] = self::zustand($id, $reiter);
+            $nav .= '<a href="' . $base . $r . ($b !== '' ? '?b=' . $b : '') . '" data-b="' . $id . '"' . ($an ? ' class="an" aria-current="page"' : '') . '>' . self::sym($symbol) . '<span>' . tf_h($titel) . '</span>'
+                . ($text !== '' || $farbe !== '' ? '<small class="' . trim('tf-zust ' . $farbe) . '">' . self::pkt($farbe) . tf_h($text) . '</small>' : '') . '</a>';
+            if ($an && count($reiter) > 1) {
+                foreach ($reiter as [$rr, $rb, $rt]) $tabs .= '<a href="' . $base . $rr . ($rb !== '' ? '?b=' . $rb : '') . '"' . ($rr === $route && $rb === $aktuell ? ' aria-current="page"' : '') . '>' . self::pkt(self::farbe($rr, $rb)) . tf_h($rt) . '</a>';
             }
-            // Texte und Signatur stehen für alle Module in der Basis: hier nur der Weg dorthin
-            if ($gruppe === 'Anliegen' && tf_modul()->darfTexte()) $nav .= '<a href="' . \PraxisherzModul::texteAdresse() . '">' . self::sym('bearbeiten') . '<span>Texte und Signatur</span></a>';
         }
-        return '<div class="einst-an tf-einst' . ($punkt === 'uebersicht' ? ' tf-einst-liste' : (self::$admin ? '' : ' tf-einst-kurz')) . '"><nav class="einst-nav" aria-label="Bereiche der Einstellungen">' . $nav . '</nav><div class="einst-inhalt">'
-            . ($punkt === 'uebersicht' || !self::$admin ? '' : '<a class="tf-zurueck" href="' . $base . '/einstellungen?b=uebersicht">' . self::sym('zurueck') . 'Alle Einstellungen</a>')
+        // Texte und Signatur stehen für alle Module in der Basis: hier nur der Weg dorthin
+        if (tf_modul()->darfTexte()) $nav .= '<a href="' . \PraxisherzModul::texteAdresse() . '">' . self::sym('bearbeiten') . '<span>Texte und Signatur</span></a>';
+        $liste = $punkt === 'uebersicht' && $route === '/einstellungen';
+        return '<div class="einst-an tf-einst' . ($liste ? ' tf-einst-liste' : (self::$admin ? '' : ' tf-einst-kurz')) . '"><nav class="einst-nav" aria-label="Bereiche der Einstellungen">' . $nav . '</nav><div class="einst-inhalt">'
+            . ($liste || !self::$admin ? '' : '<a class="tf-zurueck" href="' . $base . '/einstellungen?b=uebersicht">' . self::sym('zurueck') . 'Alle Einstellungen</a>')
             . ($tabs !== '' ? '<nav class="unter-reiter" aria-label="Unterbereiche">' . $tabs . '</nav>' : '');
     }
 
@@ -287,7 +288,7 @@ class Ansicht {
         if (!self::$patienten) return '';
         $b = tf_h(tf_basis());
         $platz = $waehlen ? 'Anrufen: Name oder Nummer …' : 'Name oder Nummer suchen …';
-        return '<div class="tf-suche"' . (self::$admin ? ' data-einlesen="/verwaltung/patienten?ansicht=einlesen"' : '') . ' data-quelle="' . $b . '/patienten/suche" data-waehlen="' . ($waehlen ? $b . '/anrufe/waehlen' : '') . '" data-csrf="' . tf_h(self::$csrf) . '" data-modul="telefon">'
+        return '<div class="tf-suche"' . (tf_modul()->darfPatienten() ? ' data-einlesen="/verwaltung/patienten?ansicht=einlesen"' : '') . ' data-quelle="' . $b . '/patienten/suche" data-waehlen="' . ($waehlen ? $b . '/anrufe/waehlen' : '') . '" data-csrf="' . tf_h(self::$csrf) . '" data-modul="telefon">'
             . self::sym($waehlen ? 'telefon' : 'suche') . '<input type="search" id="tf-suche" autocomplete="off" maxlength="100" placeholder="' . $platz . '" aria-label="' . ($waehlen ? 'Patient suchen oder Nummer anrufen' : 'Patient suchen') . '" value="' . tf_h($wert) . '">'
             . '<div class="tf-treffer" hidden role="listbox"></div></div>';
     }
@@ -297,10 +298,10 @@ class Ansicht {
         return tf_modul()->darfTexte() ? '<a class="small" href="' . tf_h(\PraxisherzModul::texteAdresse($id, $weg)) . '">' . tf_h($text) . '</a>' : '';
     }
 
-    /** Hinweis auf eine fehlende Einstellung mit direktem Weg dorthin: Admins bekommen den Link, alle anderen „Ein Admin …“. */
+    /** Hinweis auf eine fehlende Einstellung mit direktem Weg dorthin: Admins bekommen den Link, alle anderen „Bitte den Admin fragen.“ */
     protected static function einstLink(string $ziel, string $text = 'Jetzt einrichten'): string {
         if (!preg_match('#^/(verwaltung|hilfe)/#', $ziel)) $ziel = tf_basis() . $ziel;
-        return self::$admin ? '<a href="' . tf_h($ziel) . '">' . tf_h($text) . '</a>' : '<span class="muted">Das richtet ein Admin ein.</span>';
+        return self::$admin ? '<a href="' . tf_h($ziel) . '">' . tf_h($text) . '</a>' : '<span class="muted">Bitte den Admin fragen.</span>';
     }
 
     /** Wörter in Meldungen → Stelle, an der ein Admin es behebt (Seiten des Moduls beginnen mit „~“). */
@@ -308,15 +309,22 @@ class Ansicht {
         '/keine KI gewählt/' => ['~/einstellungen?b=ki', 'KI-Hilfe öffnen'], '/KI-Anbieter/' => ['/verwaltung/verbindungen?v=ki', 'KI-Anbieter öffnen'],
         '/(Stimme eingerichtet|Sprachausgabe)/' => ['~/einstellungen?b=sprachmenue', 'Stimme einrichten'], '/Sprachmenü (einschalten|ist aus)|das Sprachmenü ein/' => ['~/einstellungen?b=sprachmenue', 'Sprachmenü öffnen'],
         '/zu diesem PC gehört|legt ein Admin bei den Arbeitsplätzen/iu' => ['/hilfe/arbeitsplatz#zuordnung', 'Telefone den PCs zuordnen'], '/Zugang zu T2med/' => [Akte::ZUGANG_SEITE, 'Zugang wählen'],
-        '/FHIR-Adresse|API-Schlüssel prüfen|T2med-API-Schlüssel/' => ['/verwaltung/t2med', 'T2med öffnen'], '/SMS.{0,40}nicht eingerichtet/u' => ['/verwaltung/verbindungen?v=sms', 'SMS einrichten'],
-        '/E-Mail.{0,40}(nicht eingerichtet|fehlt)/u' => ['/verwaltung/verbindungen?v=mail', 'E-Mail einrichten'], '/Telefonanlage (läuft|antwortet)[^.]*nicht/u' => ['~/anlage', 'Zustand ansehen'],
-        '/eingehende Telefonleitung/' => ['~/einstellungen?b=rufnummern', 'Leitung wählen'],
+        '/SMS.{0,40}nicht eingerichtet/u' => ['/verwaltung/verbindungen?v=sms', 'SMS einrichten'],
+        '/E-Mail.{0,40}(nicht eingerichtet|fehlt)/u' => ['/verwaltung/verbindungen?v=mail', 'E-Mail einrichten'],
+        '/Telefonanlage ist noch nicht eingerichtet/' => ['~/einstellungen?b=uebersicht', 'Telefon einrichten'],
+        '/Telefonanlage (läuft|antwortet)[^.]*nicht|Anlage hat nicht geantwortet|Telefonanlage hat nicht geantwortet|Telefonanlage ist nicht erreichbar/u' => ['~/anlage', 'Zustand ansehen'],
+        '/eingehende Telefonleitung/' => ['~/einstellungen?b=rufnummern', 'Leitung wählen'], '/Direktdurchwahl/' => ['~/einstellungen?b=rufnummern', 'Anrufe von außen öffnen'],
+        '/noch nicht zugelassen/' => ['~/rufgruppen', 'Telefon zulassen'], '/einfachen Ablauf/' => ['~/sprachmenue?b=e-ablauf', 'Einfachen Ablauf wählen'],
+        '/Ansagen erzeugen/' => ['~/einstellungen?b=sprachmenue', 'Ansagen erzeugen'],
     ];
 
-    /** Meldung mit direktem Weg zur Stelle, an der man es behebt (nur Admins; der Text selbst wird immer maskiert). */
+    /** Meldung mit direktem Weg zur Stelle, an der man es behebt (nur Admins, alle anderen lesen „Bitte den Admin fragen.“; der Text selbst wird immer maskiert). */
     protected static function mitWeg(string $text): string {
-        if (self::$admin) foreach (self::WEGE as $muster => [$ziel, $knopf]) {
-            if (preg_match($muster, $text)) return tf_h($text) . ' <a href="' . tf_h(str_starts_with($ziel, '~') ? tf_basis() . substr($ziel, 1) : $ziel) . '">' . tf_h($knopf) . '</a>';
+        if (str_contains($text, ' → ')) return tf_h($text);   // der Weg steht schon da; core.js macht daraus den Link
+        foreach (self::WEGE as $muster => [$ziel, $knopf]) {
+            if (!preg_match($muster, $text)) continue;
+            if (!self::$admin) return tf_h($text) . (str_contains($text, 'Admin') ? '' : ' Bitte den Admin fragen.');
+            return tf_h($text) . ' <a href="' . tf_h(str_starts_with($ziel, '~') ? tf_basis() . substr($ziel, 1) : $ziel) . '">' . tf_h($knopf) . '</a>';
         }
         return tf_h($text);
     }
@@ -324,7 +332,17 @@ class Ansicht {
     protected static function meldungen(?string $meldung, ?string $fehler): string {
         // Ohne eigenes Telefon: die Auswahl gleich hier anbieten (app.js öffnet das Feld oben in der Leiste)
         return ($meldung ? '<p class="notice" role="status">' . self::mitWeg($meldung) . '</p>' : '') . ($fehler ? '<p class="error" role="alert">' . self::mitWeg($fehler)
-            . ($fehler === Anrufe::OHNE_TELEFON ? ' <button type="button" class="small secondary" data-tf-telefonwahl>Telefon auswählen</button>' : '') . '</p>' : '');
+            . ($fehler === Anrufe::OHNE_TELEFON ? self::telefonwahl('Telefon auswählen') : (str_contains($fehler, Anrufe::NICHT_DA) ? self::anderesTelefon() : '')) . '</p>' : '');
+    }
+
+    /** Knopf an einer Meldung: öffnet „Mein Telefon“ oben in der Leiste (app.js). */
+    private static function telefonwahl(string $text): string { return ' <button type="button" class="small secondary" data-tf-telefonwahl>' . $text . '</button>'; }
+
+    /** Eigenes Telefon nicht erreichbar: selbst gewählt ⇒ hier ein anderes wählen; gehört es fest zum PC, ändert es der Admin. */
+    private static function anderesTelefon(): string {
+        $k = tf_modul();
+        if (Anrufe::basisTelefone() === null || Anrufe::platzTelefon($k, self::$cfg ?? Anlage::laden()) === '') return self::telefonwahl('Anderes Telefon auswählen');
+        return self::$admin ? ' ' . $k->ziel('pc-telefon', '', 'Telefon dieses PCs ändern') : '';
     }
 
     /** Bestätigung an fester Stelle (core.js lässt div.notice stehen und zeigt sie schwebend, wenn sie nicht im Bild ist). */
@@ -375,7 +393,7 @@ class Ansicht {
         $o .= '<section class="card"><h2>Anlage</h2><p>' . ($laeuft ? self::tag('ok', 'läuft') : self::tag('err', 'läuft nicht'))
             . ($laeuft ? ' <span class="muted">Gespräche gerade: ' . (int)($status['gespraeche'] ?? 0) . ' · in der Warteschlange: ' . (int)($status['wartend'] ?? 0) . '</span>' : '')
             . '</p>' . ($laeuft ? '' : '<p>Ohne die Anlage klingelt kein Telefon. Sie startet nach einer Änderung an den Einstellungen und nach einem Neustart des Servers von selbst. '
-                . (self::$admin ? '<a href="/verwaltung/server">Server neu starten</a> · hilft das nicht: <a href="/verwaltung/sicherheit?bereich=diagnose">Diagnose-Paket herunterladen</a>' : 'Bitte einem Admin Bescheid geben.') . '</p>')
+                . (self::$admin ? tf_modul()->ziel('server-neustart') . ' · hilft das nicht: <a href="/verwaltung/sicherheit?bereich=diagnose">Diagnose-Paket herunterladen</a>' : 'Bitte den Admin fragen.') . '</p>')
             . ($kanaele !== null ? self::kanaeleTeil($kanaele, $csrf) : '') . '</section>';
         $o .= '<section class="card"><h2>Leitungen</h2>';
         if (!$cfg['leitungen']) {
@@ -404,7 +422,7 @@ class Ansicht {
         $o .= '</section>';
         if ($cfg['fax']['leitung'] !== '') {
             $o .= '<section class="card"><h2>Fax</h2><p>Faxnummer ' . $h($cfg['fax']['nummer']) . ' · '
-                . ($faxBereit ? self::tag('ok', 'Modul Dokumente verbunden') : self::tag('warn', 'Modul Dokumente fehlt') . ' Dort werden Faxe gesendet und empfangen. ' . self::einstLink('/verwaltung/module', 'Module öffnen')) . '</p></section>';
+                . ($faxBereit ? self::tag('ok', 'Modul Dokumente verbunden') : self::tag('warn', 'Modul Dokumente fehlt') . ' Dort werden Faxe gesendet und empfangen. ' . self::einstLink('/verwaltung/module#m-dokumente', 'Dokumente installieren')) . '</p></section>';
         }
         return $o . ($einst ? self::einstZu() : '') . '</div>';
     }
@@ -504,7 +522,7 @@ class Ansicht {
             . '<small class="muted">Nicht verschlüsselt: keine Befunde oder Diagnosen.' . self::hilfe('Höchstens ' . Antworttexte::MAX_TEXT . ' Zeichen.') . ' ' . self::texteLink('Texte ändern', '', 'sms') . '</small></form></section>';
     }
 
-    /** Einstellungen → Rückfragen und Akte: Kurzantworten und Vertretung (?b leer), Kürzel und Merken des Patienten (?b=akte). */
+    /** Einstellungen → Rückfragen bzw. Akteneintrag: Kurzantworten und Vertretung (?b leer), Kürzel und Merken des Patienten (?b=akte). */
     public static function rueckfragen(array $daten, string $csrf, ?string $meldung, ?string $fehler): string {
         $h = 'tf_h';
         $admin = !empty($daten['admin']);
@@ -597,7 +615,7 @@ class Ansicht {
             }
             $o .= '<label>Andere Nummer<input name="an_frei" type="tel" maxlength="40" value="' . $h((string)$c['an']) . '" placeholder="leer lassen, wenn oben gewählt"></label></fieldset>';
         } else {
-            $o .= ($p !== null ? '<p class="tag warn">In der T2med-Akte steht keine Telefonnummer.</p>' : ($buch !== null ? '<p class="tag warn">Im Verzeichnis steht für diesen Patienten keine Nummer.</p>' : ''))
+            $o .= ($p !== null ? '<p class="tag warn">In der T2med-Akte steht keine Telefonnummer.</p>' : ($buch !== null ? '<p class="tag warn">Im Verzeichnis steht für diesen Patienten keine Nummer.</p>' . (tf_modul()->darfPatienten() && (int)($buch['rid'] ?? 0) > 0 ? '<p><a href="/verwaltung/patienten?id=' . (int)$buch['rid'] . '">Handynummer eintragen</a></p>' : '') : ''))
                 . '<label>Handynummer<input name="an_frei" type="tel" maxlength="40" value="' . $h((string)$c['an']) . '" placeholder="0170 1234567" required></label>';
         }
         $chips = '';
@@ -733,7 +751,7 @@ class Ansicht {
         $fest = $ort !== '' ? $meldung : null;
         if ($ort !== '') $meldung = null;
         $o = '<div class="tf"' . ($nur ? '' : ' id="tf-vorgaenge"') . ' data-anzahl="' . $b . '/vorgaenge/anzahl" data-neu="' . (int)($anzahl['neu'] ?? 0) . '">' . self::kopfzeile('/') . self::meldungen($meldung, $fehler) . ($ort === 'oben' ? self::rueckgaengig((string)$fest, $c) : '') . self::bestaetigung((string)($c['hinweis_oben'] ?? ''))
-            . ($nur ? '' : '<p class="tf-neu-hinweis" hidden role="status"><strong>Neues Anliegen eingegangen.</strong> <a href="' . $b . '/?bereich=neu">Jetzt anzeigen</a></p>' . (($weg = Ki::ausfallText(tf_modul())) !== '' ? '<p class="tf-ki-vor muted" id="tf-ki-aus" role="status">' . self::sym('uhr') . ' ' . $h($weg) . '</p>' : '')) . self::liveLeiste($c) . '<div class="tf-arbeit tf-zwei' . ($gewollt && ($auswahl !== null || is_array($c['aufschreiben'] ?? null)) ? ' offen' : '') . '">';
+            . ($nur ? '' : '<p class="tf-neu-hinweis" hidden role="status"><strong>Neues Anliegen eingegangen.</strong> <a href="' . $b . '/?bereich=neu">Jetzt anzeigen</a></p>' . (($weg = Ki::ausfallText(tf_modul())) !== '' ? '<p class="tf-ki-vor muted" id="tf-ki-aus" role="status">' . self::sym('uhr') . ' ' . $h($weg) . (self::$admin ? ' ' . tf_modul()->ziel('ki', '', 'KI-Verbindung prüfen') : '') . '</p>' : '')) . self::liveLeiste($c) . '<div class="tf-arbeit tf-zwei' . ($gewollt && ($auswahl !== null || is_array($c['aufschreiben'] ?? null)) ? ' offen' : '') . '">';
         // Linke Spalte
         $o .= '<aside class="vg-spalte tf-spalte"><div class="vg-kopf"><h2>Anliegen</h2><span class="vg-kopf-knoepfe">' . ($nur ? '' : '<a class="ib haupt" href="' . $b . '/?bereich=neu&amp;neu=1" title="Anliegen selbst aufschreiben" aria-label="Anliegen selbst aufschreiben" data-tasten-neu>' . self::sym('plus') . '</a>') . '<a class="ib" href="' . $b . '/?bereich=' . $h($bereich) . '" title="Aktualisieren" aria-label="Aktualisieren">'
             . self::symbol('dreh') . '</a></span></div><nav class="vg-reiter" aria-label="Bereiche">';
@@ -810,7 +828,7 @@ class Ansicht {
         $o = '<div class="tf-leiste-live" data-meldung-hier aria-label="Telefon jetzt">';
         if ($waehlen || ($c['anrufe'] ?? false) || ($c['darf_schlange'] ?? false)) {
             // „Mein Telefon“ klappt als kleines Feld unter der Leiste auf (auch mit dem Recht „warteschlange“ allein)
-            $o .= '<details class="tf-mein-wahl tf-leiste-mein' . ($mein === '' ? ' fehlt' : '') . '"><summary>' . self::sym('person') . ($mein !== '' ? '<span class="tf-mein-wort">Mein Telefon:</span> <strong>' . $h((string)($c['mein_name'] ?? $mein)) . '</strong>'
+            $o .= '<details id="mein-telefon" class="tf-mein-wahl tf-leiste-mein' . ($mein === '' ? ' fehlt' : '') . '"><summary>' . self::sym('person') . ($mein !== '' ? '<span class="tf-mein-wort">Mein Telefon:</span> <strong>' . $h((string)($c['mein_name'] ?? $mein)) . '</strong>'
                 : ($waehlen ? 'Telefon auswählen, um anzurufen' : 'Mein Telefon auswählen')) . self::sym('runter') . '</summary><div class="tf-leiste-pop">'
                 . self::meinTelefon((array)($c['cfg'] ?? []), (string)$c['csrf'], $mein, $c['platz'] ?? null, (string)($c['platz_telefon'] ?? ''), $ziel)
                 . ($waehlen ? '<small class="muted">Beim Anrufen klingelt zuerst dieses Telefon; nach dem Abheben wird die Nummer gewählt.</small>' : '') . '</div></details>';
@@ -1266,11 +1284,12 @@ class Ansicht {
             . self::kiText($v, 'ki', (string)$ki['text'], $nur) . '</section>';
     }
 
-    /** Knopf „Arzt fragen“ mit aufklappendem Feld (An, Frage); ohne Empfänger steht dort, wer das Recht vergibt. */
+    /** Knopf „Arzt fragen“ mit aufklappendem Feld (An, Frage); ohne Empfänger steht dort der Weg zum Recht. */
     protected static function arztFragen(array $aerzte, \Closure $formular, array $abwesend = []): string {
         $h = 'tf_h';
         $o = '<details class="tf-auf tf-rs"><summary class="button secondary mit-icon">' . self::symbol('arzt') . 'Arzt fragen</summary><div class="tf-auf-pop">';
-        if (!$aerzte) return $o . '<p>Noch darf niemand Rückfragen beantworten. Geben Sie den Ärztinnen und Ärzten das Recht „Telefon: Anliegen zur Rücksprache bekommen“.</p><p>' . self::einstLink('/verwaltung/gruppen', 'Gruppen und Rechte öffnen') . '</p></div></details>';
+        if (!$aerzte) return $o . '<p>Noch darf niemand Rückfragen beantworten. ' . (self::$admin ? 'Bitte die Ärztinnen und Ärzte in die Gruppe „Arzt“ aufnehmen.</p><p>' . tf_modul()->ziel('benutzer', '', 'Benutzer öffnen')
+            . '</p><p><small><a href="/verwaltung/gruppen?name=Arzt">Recht der Gruppe prüfen</a></small>' : 'Bitte den Admin fragen.') . '</p></div></details>';
         $opt = '<option value="">– bitte wählen –</option>';
         foreach ($aerzte as $p) $opt .= '<option value="' . $h($p['login']) . '"' . (count($aerzte) === 1 ? ' selected' : '') . '>' . $h($p['name'] . (isset($abwesend[$p['login']]) ? ' – fehlt heute, ' . (($vt = array_column($aerzte, 'name', 'login')[Rueckfragen::vertretung($p['login'])] ?? '') !== '' ? 'Vertretung ' . $vt : 'alle sehen die Frage') : '')) . '</option>';
         return $o . $formular('vorgang-ruecksprache', '<label>An<select name="an" required>' . $opt . '</select></label>'
@@ -1329,7 +1348,7 @@ class Ansicht {
                 $o .= $formular('vorgang-anhaenge', '<button class="secondary mit-icon" type="submit">' . self::sym('eingang') . 'In den Posteingang</button>'
                     . '<small class="muted">Legt die Anhänge in Dokumente ab – mit dem Patienten, der diesem Anliegen oben zugeordnet ist.</small>', 'tf-form tf-mail-ueb');
             } elseif ($anhaenge && !$nur && self::$admin && !tf_fax_bereit()) {
-                $o .= '<p class="muted">Zum Übernehmen der Anhänge fehlt das Modul Dokumente. ' . self::einstLink('/verwaltung/module', 'Module öffnen') . '</p>';
+                $o .= '<p class="muted">Zum Übernehmen der Anhänge fehlt das Modul Dokumente. ' . self::einstLink('/verwaltung/module#m-dokumente', 'Dokumente installieren') . '</p>';
             }
             $o .= '</section>';
         }
@@ -1619,7 +1638,7 @@ class Ansicht {
         $h = 'tf_h';
         tf_modul();
         $o = '<section class="tf-patient" data-meldung-hier><h3>' . self::sym('adressbuch') . ' Patient</h3>';
-        if (!$verzeichnis) return $o . '<p>Das Verzeichnis ist noch leer. ' . self::einstLink('/verwaltung/patienten?ansicht=einlesen', 'Liste aus T2med einlesen') . '</p></section>';
+        if (!$verzeichnis) return $o . '<p>Das Verzeichnis ist noch leer. ' . tf_modul()->ziel('verzeichnis-einlesen', '', 'Liste aus T2med einlesen') . '</p></section>';
         $darf = $darf && $formular !== null;
         $name = trim(self::wert($v['daten']['vorname'] ?? '') . ' ' . self::wert($v['daten']['nachname'] ?? ''));
         $zeile = static function (array $p, string $info, string $knopf) use ($h): string {
@@ -1737,7 +1756,7 @@ class Ansicht {
             . '<label class="check"><input type="checkbox" name="normal" value="1"' . (!empty($f['normal']) ? ' checked' : '') . '> Normal</label>'
             . '<label class="check"><input type="checkbox" name="specialist" value="1"' . (!empty($f['specialist']) ? ' checked' : '') . '> ROT</label>'
             . '<button class="small secondary" type="submit">Speichern</button></form>'
-            . '<p class="muted">' . ($mein !== '' ? 'Ihr Telefon jetzt: ' . $h($mein) . '.' : 'Sie haben gerade kein Telefon.' . (self::$anrufe ? ' <a href="' . $b . '/anrufe">Telefon auswählen</a>' : ' <a href="/konto#arbeitsplatz">Arbeitsplatz wählen</a>')) . '</p></section>';
+            . '<p class="muted">' . ($mein !== '' ? 'Ihr Telefon jetzt: ' . $h($mein) . '.' : 'Sie haben gerade kein Telefon.' . (self::$anrufe ? ' <a href="' . $b . '/anrufe#mein-telefon">Telefon auswählen</a>' : ' <a href="/konto#arbeitsplatz">Arbeitsplatz wählen</a>')) . '</p></section>';
         }
         if ($reihe) {
             $kl = (array)($d['klingeln'] ?? []);
@@ -1978,7 +1997,7 @@ class Ansicht {
         'unbekannt' => ['warn', 'Nummer zu keinem Patienten im Verzeichnis'],
         'viele' => ['warn', 'Nummer gehört zu mehr als 50 Patienten'],
         'ohne_nummer' => ['warn', 'Patient ohne Patientennummer.', '/verwaltung/patienten?ansicht=einlesen', 'Liste aus T2med einlesen'],
-        'aus' => ['warn', '„Akte des Anrufers am PC anbieten“ war ausgeschaltet.', '/einstellungen?b=verzeichnis', 'Zum Schalter'],
+        'aus' => ['warn', '„Akte des Anrufers am PC anbieten“ war ausgeschaltet.', '/einstellungen?b=anrufakte', 'Zum Schalter'],
         'verzeichnis' => ['err', 'Das Verzeichnis ließ sich nicht lesen.', '/verwaltung/patienten', 'Verzeichnis öffnen'],
     ];
 
@@ -1998,20 +2017,27 @@ class Ansicht {
             . 'läuft dort kein aktueller Praxisherz-Agent oder der PC ist nicht dieser Arbeitsplatz.</p><table class="tf-tabelle"><tr><th>Zeit</th><th>Telefon</th><th>Ergebnis</th></tr>' . $zeilen . '</table>';
     }
 
-    /** Einstellungen → „T2med-Telefonverzeichnis“ (nur Admins). */
+    /** Einstellungen → „Verzeichnis“ (nur Admins). */
     protected static function verzeichnisFold(string $csrf, array $t2med): string {
         $h = 'tf_h';
         $st = Verzeichnis::stand();
         $e = Verzeichnis::einstellungen();
         $zustand = $st['patienten'] > 0 ? self::tag('ok', number_format($st['patienten'], 0, ',', '.') . ' Patienten') : self::tag('opt', 'leer');
         $i = '<p>Das Telefon liest das <a href="/verwaltung/patienten">Verzeichnis</a> (Patienten und feste Nummern) für die Namen der Anrufer, die Suche und die Zuordnung der Anliegen.</p>'
-            . ($st['anzahl'] === 0 ? '<p>Es ist noch leer. ' . self::einstLink('/verwaltung/patienten?ansicht=einlesen', 'Liste aus T2med einlesen') . '</p>' : '');
-        if ($t2med['eingerichtet'] && ($t2med['ohne_schluessel'] ?? false)) $i .= '<p class="error">' . $h(T2med::OHNE_SCHLUESSEL) . ' ' . self::einstLink('/verwaltung/t2med', 'T2med öffnen') . '</p>';
+            . ($st['anzahl'] === 0 ? '<p>Es ist noch leer. ' . tf_modul()->ziel('verzeichnis-einlesen', '', 'Liste aus T2med einlesen') . '</p>' : '');
+        if ($t2med['eingerichtet'] && ($t2med['ohne_schluessel'] ?? false)) $i .= '<p class="error">' . $h(T2med::OHNE_SCHLUESSEL) . '</p>';
         if ($st['zeit'] > 1) $i .= '<p>Liste aus T2med zuletzt eingelesen: ' . $h(date('d.m.Y H:i', $st['zeit'])) . '.</p>';
         $i .= '<p class="muted">Ortsvorwahl: ' . ($e['ortsvorwahl'] !== '' ? $h($e['ortsvorwahl']) : 'nicht eingetragen – mit Sprachmenü lehnt die Anlage Nummern ohne 0 dann ab') . '. <a href="/verwaltung/patienten?ansicht=einstellungen">Ändern</a></p>';
-        $form = self::haken('anrufername', 'Namen am Telefon anzeigen', $e['anrufername'], 'Bei Anrufen von außen und beim Rauswählen (am Telefon und vom PC) zeigt das Telefon „Nachname, Vorname“, wenn die Nummer genau zu einem Eintrag im Verzeichnis passt.')
-            . self::haken('anrufakte', 'Akte des Anrufers am PC anbieten', $e['anrufakte'], 'Klingelt das Telefon eines Arbeitsplatzes (Zuordnung unter „Einrichtung → Arbeitsplätze → PCs“), zeigt der Praxisherz-Agent am PC ein kleines Fenster mit „Akte öffnen“: bei genau einem passenden Patienten diesen, bei zwei oder drei Patienten mit derselben Nummer alle zur Auswahl. Ohne Treffer zeigt das Fenster nur die Nummer. Ausgeschaltet kommt es nur noch an Tischtelefonen mit „Annehmen am PC“.');
-        $i .= self::formular($csrf, 'verzeichnis-speichern', $form, 'Speichern', 'tf-form tf-schmal') . self::anrufStand();
+        $form = self::haken('anrufername', 'Namen am Telefon anzeigen', $e['anrufername'], 'Bei Anrufen von außen und beim Rauswählen (am Telefon und vom PC) zeigt das Telefon „Nachname, Vorname“, wenn die Nummer genau zu einem Eintrag im Verzeichnis passt.');
+        $i .= self::formular($csrf, 'verzeichnis-speichern', $form, 'Speichern', 'tf-form tf-schmal')
+            . '<p class="muted">Das Fenster mit „Akte öffnen“ beim Klingeln: ' . self::einstLink('/einstellungen?b=anrufakte', 'Akte des Anrufers am PC') . '</p>';
         return self::karte('verzeichnis', 'Verzeichnis', $zustand, $i);
+    }
+
+    /** Einstellungen → „Akte des Anrufers am PC“ (nur Admins): Schalter und die letzten Anrufe mit dem Ergebnis. */
+    protected static function anrufakteFold(string $csrf): string {
+        $an = Verzeichnis::einstellungen()['anrufakte'];
+        $form = self::haken('anrufakte', 'Akte des Anrufers am PC anbieten', $an, 'Klingelt das Telefon eines Arbeitsplatzes (Zuordnung unter „Einrichtung → Arbeitsplätze → PCs“), zeigt der Praxisherz-Agent am PC ein kleines Fenster mit „Akte öffnen“: bei genau einem passenden Patienten diesen, bei zwei oder drei Patienten mit derselben Nummer alle zur Auswahl. Ohne Treffer zeigt das Fenster nur die Nummer. Ausgeschaltet kommt es nur noch an Tischtelefonen mit „Annehmen am PC“.');
+        return self::karte('anrufakte', 'Akte des Anrufers am PC', $an ? self::tag('ok', 'an') : self::tag('opt', 'aus'), self::formular($csrf, 'anrufakte-speichern', $form, 'Speichern', 'tf-form tf-schmal') . self::anrufStand());
     }
 }

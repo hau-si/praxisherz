@@ -22,7 +22,7 @@ try {
     if ($haken === 'erinnern') {
         // Neue Fristen per E-Mail an die Praxisleitung (über den Nachrichten-Ausgang der Basis). Ohne Adressen oder ohne E-Mail der Basis bleibt
         // alles ungemeldet liegen und geht raus, sobald beides eingerichtet ist.
-        // Zuerst die Löschfrist der Arbeitszeiten (Einstellungen → Zeiterfassung); ohne eingetragene Frist geschieht nichts.
+        // Zuerst die Löschfrist der Arbeitszeiten (Einstellungen → Aufbewahrung); ohne eingetragene Frist geschieht nichts.
         try { \PraxisherzPersonal\Abschluss::aufraeumen(); } catch (\Throwable $e) { error_log('personal: Aufbewahrung: ' . get_class($e)); }
         // Prüfwerte der Zeiterfassung ins Systemprotokoll (nur Zahl der Zeilen und Prüfwert, nie Namen oder Zeiten): Dort kann das Modul nichts ändern.
         try {

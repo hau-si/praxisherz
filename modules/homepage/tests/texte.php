@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// Modul homepage: Texte und Anzeige auf der Homepage (Einstellungen → Texte). Gleicher Katalog in Modul und Plugin, Speichern und Zurücksetzen,
+// Modul homepage: Texte und Anzeige auf der Homepage (je Thema der Einstellungen). Gleicher Katalog in Modul und Plugin, Speichern und Zurücksetzen,
 // Prüfung im Plugin (nachgebautes WordPress), Vorrang der Kurzcodes, Übernahme des Kastenplatzes, echte Übertragung. Nur erfundene Daten.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
@@ -58,6 +58,8 @@ check(Bewertung::einstellungen() === ['aktiv' => false, 'knopf' => false, 'text'
 wirft(fn() => Texte::speichern('urlaub', ['monate' => '25']), 'Zeitraum', '24');
 Texte::speichern('urlaub', ['t' => ['ur_titel' => 'Wir machen Urlaub'], 'monate' => '6']);
 check(Texte::urlaub() === ['monate' => 6, 'vertretung' => false] && Texte::geaendert('urlaub') === 2, 'Urlaubsliste');
+Texte::speichern('urlaub', ['t' => ['ur_titel' => 'Wir machen Urlaub']]);
+check(Texte::urlaub() === ['monate' => 6, 'vertretung' => false], 'nur Texte geschickt: Zeitraum und Häkchen bleiben');
 wirft(fn() => Texte::speichern('x', []), 'Teil', 'Unbekannt');
 wirft(fn() => Texte::speichern('kasten', ['ziel' => '#a', 'lage' => 'vor']), 'Kasten erst nach der Übernahme', 'WordPress');
 

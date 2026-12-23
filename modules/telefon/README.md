@@ -44,9 +44,9 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   Telefon am Arbeitsplatz, bietet der PC die Akte an.
 - **Sprachmenü:** Ansagen per Sprachausgabe auf dem Server (wahlweise nachladbar), Wartemusik, Zeiten und Vertretung aus Praxis → Öffnungszeiten (auch stundenweise Schließungen: Ansage nur in diesen Stunden).
 - **Einfacher Ablauf (Vorgabe):** 1 = Rezept oder Überweisung, 2 = Terminwunsch (beide auch bei geschlossener Praxis), 3 = Praxis (Warteschlange, nur zu Telefonzeiten), 9 = medizinisches Fachpersonal. Steht die Nummer im Telefonbuch, fragt das Telefon nur den Namen, sonst Name und Geburtsdatum; danach das Anliegen als Aufnahme. Ist die Praxis zu, sagt es Vertretung bzw. Bereitschaftsdienst aus Praxis → Öffnungszeiten an und wann die Praxis wieder öffnet. Tasten und Texte im Sprachablauf grafisch einstellbar; umschaltbar auf das ausführliche Menü.
-- **Google-Stimme:** Unter Einstellungen → Sprachmenü → Stimme alle 30 deutschen Chirp3-HD-Stimmen zur Auswahl, Knopf „Anhören“ für eine kurze Probe (nur ein fester Beispielsatz geht an Google). Nach einem Wechsel werden die Ansagen neu erzeugt.
+- **Google-Stimme:** Unter Einstellungen → Ansagen und Sprachmenü → Stimme alle 30 deutschen Chirp3-HD-Stimmen zur Auswahl, Knopf „Anhören“ für eine kurze Probe (nur ein fester Beispielsatz geht an Google). Nach einem Wechsel werden die Ansagen neu erzeugt.
 - **KI-Zusammenfassung (freiwillig, nur Admin):** Knopf „Mit KI zusammenfassen“ am Anliegen; dorthin geht nur das Anliegen (Aufnahme oder Text), nie Name, Geburtsdatum oder Nummern. Die Anbieter (eigener KI-Server im Praxisnetz, IONOS AI Model Hub, OpenAI) richten Sie in der Basis ein (Einrichtung → Verbindungen → KI-Anbieter); im Telefon wählen Sie je Aufgabe (Zusammenfassen, Aufnahme in Text umwandeln) einen davon. Anweisung (Prompt) einstellbar. Externe Dienste erst nach Zustimmung zu den Datenschutz-Hinweisen (Vertrag zur Auftragsverarbeitung, Rechtsgrundlage, Schweigepflicht).
-- **Gespräch mit der KI am Telefon (freiwillig, nur Admin):** Unter Einstellungen → Sprachmenü → Gespräch mit der KI. Die KI fragt Anrufer nach dem Anliegen, fragt nach und fasst zusammen; Name, Geburtsdatum und Rückrufnummer fragen feste Ansagen ab und gehen nie an die KI. Ist kein Platz frei oder die KI nicht bereit, läuft der Ablauf wie bisher; jede Taste führt ins Tastenmenü. Braucht den einfachen Telefonablauf, einen KI-Anbieter mit Modell für Aufnahmen und eine Sprachausgabe. Plätze = „Gleichzeitige Anfragen“ der KI-Anbieter in der Basis.
+- **Gespräch mit der KI am Telefon (freiwillig, nur Admin):** Unter Einstellungen → Ansagen und Sprachmenü → Gespräch mit der KI. Die KI fragt Anrufer nach dem Anliegen, fragt nach und fasst zusammen; Name, Geburtsdatum und Rückrufnummer fragen feste Ansagen ab und gehen nie an die KI. Ist kein Platz frei oder die KI nicht bereit, läuft der Ablauf wie bisher; jede Taste führt ins Tastenmenü. Braucht den einfachen Telefonablauf, einen KI-Anbieter mit Modell für Aufnahmen und eine Sprachausgabe. Plätze = „Gleichzeitige Anfragen“ der KI-Anbieter in der Basis.
 - **Mit KI in Text umwandeln:** Knopf am Anliegen; die Aufnahme des Anliegens (nie die von Name oder Geburtsdatum) wird über den dafür gewählten KI-Anbieter in Text umgewandelt und steht unter der Aufnahme.
 - **Ansicht der Anliegen:** Überschrift, eine Zeile mit Herkunft, Zeit und Nummer, eine Knopfzeile mit dem Hauptschritt in Grün (Rückruf und Termin: „Zurückrufen“, Rezept und Überweisung: „Erledigt“ mit „SMS: Rezept ist fertig“, E-Mail: „Antworten“); „Zurückrufen“ steht immer direkt in der Zeile, und in Grün, sobald jemand noch einmal vergeblich angerufen hat. Seltenes und die technischen Schritte stehen unter „Mehr“, das Feld für SMS oder E-Mail öffnet sich erst auf Klick. Nach „Erledigt“ öffnet sich das nächste Anliegen der Liste, die Bestätigung steht darüber. Hat inzwischen jemand anderes das offene Anliegen erledigt, bleibt es stehen, und die Seite sagt, wer es wann war.
 - **Aufnahmen anhören:** Abspielen und Pause, 5 Sekunden zurück und vor, normales oder 1,5-faches Tempo (merkt sich der Browser), Spulen in der Lautstärkekurve mit Klick, Ziehen, Finger oder Pfeiltasten.
@@ -54,8 +54,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Bearbeitung:** steht offen am Anliegen, neueste zuerst: wer übernommen, angerufen, kommentiert, gefragt, geantwortet, geschrieben oder erledigt hat. Technisches und die KI stehen dort nicht. Darunter gleich das Feld für einen Kommentar.
 - **Anfragen der Homepage:** Medikamente mit Stärke und Packung und Überweisungen als Tabelle, je Zeile ein Knopf „Kopieren“.
 - **Selbst aufschreiben:** Das „+“ über der Liste legt ein Anliegen von Hand an (Art, Notiz, Patient, Rückrufnummer). Während eines Gesprächs am eigenen Telefon stehen Nummer und passende Patienten schon da.
-- **Automatisch an die KI:** Unter Einstellungen → KI-Hilfe wählbar (zusammenfassen, in Text umwandeln oder beides); neue Anliegen gehen dann ohne Knopfdruck an die KI, das Ergebnis steht nach etwa einer Minute unter „Kurz gesagt“. Ist der KI-Rechner aus, warten die Aufträge und werden nachgeholt, sobald er wieder an ist; so lange steht am Anliegen eine kurze Zeile „KI folgt …“, und es lässt sich schon bearbeiten. Von selbst zusammengefasst wird nur, wo es sich lohnt: längere Anrufe, längere E-Mails und „Sonstiges“ der Homepage mit viel Text – nicht Homepage-Rezepte, -Überweisungen und kurze Texte (diese werden nur auf Dringlichkeit geprüft). Von Hand geht es immer über „Mehr“.
-- **Ohne Whisper:** Unter Einstellungen → Sprachmenü → Aufnahme wählbar; Anliegen kommen ohne Sprachmodell als Tonaufnahme an („(Aufnahme anhören)“), Text bei Bedarf über die KI. Namen bleiben dann nur als Aufnahme.
+- **Automatisch an die KI:** Unter Einstellungen → Anliegen → KI-Hilfe wählbar (zusammenfassen, in Text umwandeln oder beides); neue Anliegen gehen dann ohne Knopfdruck an die KI, das Ergebnis steht nach etwa einer Minute unter „Kurz gesagt“. Ist der KI-Rechner aus, warten die Aufträge und werden nachgeholt, sobald er wieder an ist; so lange steht am Anliegen eine kurze Zeile „KI folgt …“, und es lässt sich schon bearbeiten. Von selbst zusammengefasst wird nur, wo es sich lohnt: längere Anrufe, längere E-Mails und „Sonstiges“ der Homepage mit viel Text – nicht Homepage-Rezepte, -Überweisungen und kurze Texte (diese werden nur auf Dringlichkeit geprüft). Von Hand geht es immer über „Mehr“.
+- **Ohne Whisper:** Unter Einstellungen → Ansagen und Sprachmenü → Aufnahme wählbar; Anliegen kommen ohne Sprachmodell als Tonaufnahme an („(Aufnahme anhören)“), Text bei Bedarf über die KI. Namen bleiben dann nur als Aufnahme.
 - **Anliegen (Startseite):** Anrufer sprechen ihr Anliegen auf; die Spracherkennung auf dem Server macht daraus ein Anliegen (Name, Geburtsdatum,
   Rückrufnummer, Anliegen). Links die Liste (Reiter Neu, In Arbeit, Beim Arzt, Später, darunter die Ablage mit Erledigt, Papierkorb und Spam; Suche, Arten), rechts das gewählte Anliegen:
   Zurückrufen, Erledigt, Übernehmen, Dringend, Kommentare, SMS an den Anrufer, Aufnahmen 14 Tage anhören (bei offenen Anliegen, bis sie erledigt sind). Oben eine Leiste mit dem Zustand der Anlage,
@@ -66,7 +66,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   Aufgaben erscheint unter „Mein Tag“ nur die Zahl mit Link hierher. Ruft der Patient vorher noch einmal vergeblich an, steht das Anliegen gleich wieder unter „Neu“.
 - **Rücksprache mit dem Arzt:** Ein Anliegen geht mit einer Frage an eine Ärztin oder einen Arzt (Knopf „Arzt fragen“, Reiter „Beim Arzt“, Hinweis in der Seitenleiste);
   die Antwort schickt es zurück zur Bearbeitung an die Person, die gefragt hat. Kurzantworten senden mit einem Tipp und lassen sich kurz zurücknehmen; die Texte stehen unter
-  Einstellungen → Rückfragen und Akte. Fehlt die gefragte Person heute (Modul Personal), sieht die dort eingetragene Vertretung die Frage, ohne Eintrag alle Ärztinnen und Ärzte.
+  Einstellungen → Anliegen → Rückfragen. Fehlt die gefragte Person heute (Modul Personal), sieht die dort eingetragene Vertretung die Frage, ohne Eintrag alle Ärztinnen und Ärzte.
   Fehlt die Person, die gefragt hat, oder öffnet sie die Antwort zwei Stunden Sprechzeit lang nicht, steht die Antwort für alle unter „Neu“.
 - **Jemand fehlt:** „Carla fehlt heute: 2 Anliegen“ über der Liste übernimmt angefangene Anliegen mit einem Klick (braucht das Modul Personal mit Urlaub; ein Grund steht nie dabei).
 - **Patient in T2med:** Zu jedem Anliegen sucht das Modul im Telefonverzeichnis passende Patienten über Rückruf- und Anrufernummer (gemeinsame
@@ -96,10 +96,10 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   eindeutig (Familie, Pflegeheim), gibt es nur einen Hinweis mit „Zusammenlegen“. Kommt ein Gespräch zustande, erledigt sich der Eintrag von selbst –
   außer er liegt beim Arzt, auf Wiedervorlage oder wartet mit einer ungelesenen Antwort. Wer nach
   wenigen Sekunden auflegt, hat sich meist verwählt und steht nur in der Tagesliste, bis er noch einmal anruft; außerhalb der Telefonzeiten ebenso. Ein- und
-  ausschalten: Einstellungen → Rückrufliste (nur Admin).
+  ausschalten: Einstellungen → Rückrufe → Rückrufliste (nur Admin).
 - **Statistik:** Anrufe je Tag, Anliegen, angenommene Anrufe, Wartezeit, Zeiten mit den meisten Anrufen – ohne Nummern und Namen.
 - **T2med:** Patienten suchen und die Akte am Arbeitsplatz öffnen.
-- **Einstellungen:** links die Bereiche (Anschluss, Geräte, Ansage, Anliegen) mit farbigem Punkt für den Zustand, rechts immer nur ein Bereich. Der Sprachablauf zeigt den Weg eines Anrufs als Kette von Bausteinen. Admins können hängende Gespräche unter „Zustand der Anlage“ beenden.
+- **Einstellungen:** links die Themen (Übersicht, Telefone, Warteschlange, Ansagen und Sprachmenü, Rückrufe, Anliegen, In die Akte, Leitungen) mit farbigem Punkt für den Zustand, rechts immer nur ein Teil; weitere Teile eines Themas stehen darüber als Reiter. „Übersicht“ zeigt, was noch fehlt, je mit einem Knopf zur richtigen Stelle. Der Sprachablauf zeigt den Weg eines Anrufs als Kette von Bausteinen. Admins können hängende Gespräche unter „Zustand der Anlage“ beenden.
 
 ## Was man braucht
 
@@ -110,8 +110,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 ## Einrichten
 
 1. Unter Einrichtung → Module „Telefon“ installieren.
-2. Telefon → Einstellungen: links die Bereiche Leitungen, Rufnummern und Telefone (Rotes steht zuerst): Leitung eintragen, Rufnummern zuordnen, Telefone anlegen.
-3. Optional: unter „Sprachmenü und Stimme“ das Sprachmenü einschalten; der Bereich „Sprachablauf“ zeigt den Weg eines Anrufs als Kette von Bausteinen (Zeiten, Ansagen, Tasten, Wartemusik), „Aufnahme“ die Spracherkennung.
+2. Telefon → Einstellungen: „Übersicht“ nennt, was noch fehlt. Unter „Leitungen“ die Leitung eintragen und unter „Anrufe von außen“ zuordnen, unter „Telefone“ die Telefone anlegen.
+3. Optional: unter „Ansagen und Sprachmenü“ → „Stimme“ das Sprachmenü einschalten; „Ablauf“ zeigt den Weg eines Anrufs als Kette von Bausteinen (Zeiten, Ansagen, Tasten, Wartemusik), „Aufnahme“ die Spracherkennung.
 
 ## Rechte
 
@@ -156,7 +156,7 @@ als Hinweis; ein erledigtes Anliegen liegt dann wieder unter „Neu“. Antworte
 
 Unter „Anrufe“ lässt sich jedem Arbeitsplatz ein Telefon zuordnen. Wer sich dort anmeldet, wählt von selbst mit diesem Telefon; den Arbeitsplatz wählt jede Person einmal unter „Mein Konto“.
 
-Klingelt dieses Telefon, auch bei einem Anruf aus der Warteschlange, zeigt der Praxisherz-Agent am PC rechts unten ein kleines Fenster mit „In T2med öffnen“ und „In Praxisherz öffnen“; haben mehrere Patienten dieselbe Nummer, stehen alle zur Auswahl. Es erscheint auch bei unbekannter Nummer. Ist der Rechner selbst das Telefon, stehen „Annehmen“ und „Ablehnen“ immer da, solange das Telefonfenster offen ist; am Tischtelefon gibt es „Ablehnen“ und – nach der Probe unter Einstellungen → Telefone → Annehmen am PC – „Annehmen“. Ausschalten unter Einstellungen → Telefonverzeichnis („Akte des Anrufers am PC anbieten“).
+Klingelt dieses Telefon, auch bei einem Anruf aus der Warteschlange, zeigt der Praxisherz-Agent am PC rechts unten ein kleines Fenster mit „In T2med öffnen“ und „In Praxisherz öffnen“; haben mehrere Patienten dieselbe Nummer, stehen alle zur Auswahl. Es erscheint auch bei unbekannter Nummer. Ist der Rechner selbst das Telefon, stehen „Annehmen“ und „Ablehnen“ immer da, solange das Telefonfenster offen ist; am Tischtelefon gibt es „Ablehnen“ und – nach der Probe unter Einstellungen → Telefone → Annehmen am PC – „Annehmen“. Ausschalten unter Einstellungen → In die Akte → Akte des Anrufers am PC.
 
 ## Stand
 

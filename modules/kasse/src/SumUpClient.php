@@ -79,7 +79,12 @@ final class SumUpClient {
             ],
         ];
         $antwort = $this->aufruf('POST', $this->terminal($payment) . '/checkout', $auftrag);
-        $this->erfolgVerlangen($antwort, 'Das Terminal hat die Zahlung nicht angenommen.');
+        $code = $antwort['status'];
+        $this->erfolgVerlangen($antwort, match (true) {
+            in_array($code, [401, 403], true) => 'SumUp nimmt den Zugang nicht an (Einstellungen → SumUp).',
+            $code >= 400 && $code < 500 && $code !== 408 => 'Das Terminal hat die Zahlung nicht angenommen. Bitte prüfen, ob es eingeschaltet und mit dem WLAN verbunden ist, dann noch einmal starten.',
+            default => 'SumUp hat den Start nicht bestätigt. Der Stand der Zahlung wird nachgefragt.',
+        });
         $daten = $antwort['body']['data'] ?? null;
         $kunde = is_array($daten) ? ($daten['client_transaction_id'] ?? null) : null;
         if (!is_string($kunde) || $kunde === '') {

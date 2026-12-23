@@ -228,13 +228,15 @@ $s = aufruf($dir, '/dokumente/einstellungen', 'admin');
 check(is_file("$dir/daten/ki.an") && str_contains($s, 'value="a1b2c3d4" checked') && str_contains($s, 'value="qwen2.5:14b"'), 'KI an, Marke gesetzt');
 check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 't2med', 'eintrag' => '1', 'kuerzel' => 'n'])), 'ok=gespeichert') && str_contains(ort(aktion($dir, 'admin', ['aktion' => 't2med', 'kuerzel' => 'zu lang!!'])), 'fehler='), 'T2med-Einstellungen');
 check(str_contains(aufruf($dir, '/dokumente/einstellungen', 'admin'), 'noch nicht freigeschaltet') && !str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), 'In die Akte</button>'), 'ohne Zugang der Basis kein „In die Akte“');
+aktion($dir, 'anna', ['aktion' => 'oeffnen', 'id' => '1']);
+check(preg_match('/class="dk-grund leise".*noch nicht freigeschaltet\. <span class="ziel-fragen">Bitte den Admin fragen/', aufruf($dir, '/dokumente/?id=1', 'anna')) === 1, 'die Anmeldung liest, warum der Knopf fehlt und wen sie fragt');
 $vbT = json_decode((string)file_get_contents("$dir/verbindungen/dokumente.json"), true);
 file_put_contents("$dir/verbindungen/dokumente.json", json_encode($vbT + ['t2med_geraet' => ['datei' => "$dir/zugang/dokumente.json"]]));
 $s = aufruf($dir, '/dokumente/einstellungen', 'admin');
 check(str_contains($s, 'nicht angemeldet') && str_contains($s, 'href="/verwaltung/t2med#t2med-geraet"') && str_contains($s, '/verwaltung/t2med?reiter=zugang#zugang-dokumente') && !str_contains($s, 'name="t2med"'), 'T2med freigegeben, aber nicht angemeldet: Hinweis mit Link, kein eigener Schalter');
 aktion($dir, 'anna', ['aktion' => 'oeffnen', 'id' => '1']);
 $s = aufruf($dir, '/dokumente/?id=1', 'anna');
-check(str_contains($s, 'In die Akte</button>') && str_contains($s, 'mit-icon" disabled') && str_contains($s, 'Bitte die Praxisleitung ansprechen') && str_contains($s, 'neu lesen lassen') && str_contains($s, 'nicht bei T2med angemeldet'), 'Knöpfe für T2med und KI erscheinen, Ablage gesperrt');
+check(str_contains($s, 'In die Akte</button>') && str_contains($s, 'mit-icon" disabled') && str_contains($s, 'Bitte den Admin fragen.') && str_contains($s, 'neu lesen lassen') && str_contains($s, 'nicht bei T2med angemeldet'), 'Knöpfe für T2med und KI erscheinen, Ablage gesperrt');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'ablegen', 'id' => '1', 'eintrag' => '1'])), 'fehler='), 'Ablage ohne Anmeldung bei T2med scheitert mit Meldung');
 // Feld „In die Akte“ rechts: Text sichtbar, änderbar; Telefonat mit Notiz kommt dazu (Wunsch des Nutzers 21.12.2026)
 check(str_contains($s, 'id="dk-akte-form"') && str_contains($s, 'name="akte_text"') && str_contains($s, 'form="dk-akte-form"'), 'Feld „In die Akte“ rechts, Knopf oben schickt es ab');
@@ -248,7 +250,21 @@ check(preg_match('/Eigener Text\nZweite Zeile\nTelefonat [0-9.: ]+ mit Praxis Be
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'akte-vorschlag', 'id' => '1'])), 'ok=akte-text') && !str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), 'Eigener Text'), 'Vorschlag wiederhergestellt');
 check(str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), ': Nicht erreicht'), 'Vorschlag enthält das Telefonat');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'neu-lesen', 'id' => '1'])), 'ok=neu-lesen') && str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), 'Die KI liest das Dokument gerade'), 'neu lesen lassen');
-check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'ablauf', 'aufbewahren' => 'viele'])), 'fehler=') && str_contains(ort(aktion($dir, 'admin', ['aktion' => 'ablauf', 'aufbewahren' => '90', 'dringend_arzt' => '1', 'dringend_stunden' => '4'])), 'ok=gespeichert'), 'Aufbewahrung');
+check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'ablauf', 'dringend_arzt' => '1', 'dringend_stunden' => '4'])), 'ok=gespeichert#ablauf'), 'Vidieren und Dringendes');
+// Aufbewahrung: alle Löschfristen an einer Stelle; keine Einstellung setzt eine andere zurück
+$wert = static function (string $n) use ($dir): string { $s = (new PDO('sqlite:' . "$dir/daten/dokumente.db"))->prepare('SELECT wert FROM werte WHERE schluessel = ?'); $s->execute([$n]); return (string)$s->fetchColumn(); };
+$fristen = ['aktion' => 'aufbewahrung', 'aufbewahren' => '90', 'fax_tage' => '45', 'werbung_tage' => '14'];
+check(str_contains(ort(aktion($dir, 'anna', $fristen)), 'fehler='), 'Aufbewahrung nur Admin');
+check(str_ends_with(ort(aktion($dir, 'admin', $fristen)), 'einstellungen?ok=gespeichert#aufbewahrung') && [$wert('aufbewahren'), $wert('fax_tage'), $wert('mail_werbung_tage')] === ['90', '45', '14'], 'Fristen gespeichert');
+$o = ort(aktion($dir, 'admin', ['aufbewahren' => '5', 'werbung_tage' => 'viele'] + $fristen));
+check(str_contains($o, 'fehler=Werbung+und+Spam') && str_ends_with($o, '#aufbewahrung') && $wert('aufbewahren') === '90', 'falsche Frist: nichts gespeichert, zurück am selben Teil');
+check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'aufbewahrung', 'aufbewahren' => '7'])), 'fehler=') && $wert('aufbewahren') === '90' && $wert('fax_tage') === '45', 'fehlende Felder setzen nichts zurück');
+check($wert('dringend_arzt') === '1' && $wert('dringend_stunden') === '4', 'Aufbewahrung lässt die Häkchen beim Vidieren stehen');
+aktion($dir, 'admin', ['aktion' => 'ablauf', 'dringend_arzt' => '1', 'dringend_stunden' => '4']);
+aktion($dir, 'admin', ['aktion' => 'mail-einst', 'sortieren' => 'vorschlag']);
+aktion($dir, 'admin', ['aktion' => 'mail-rechnung', 'ziel' => '', 'ordner' => 'Rechnungen']);
+aktion($dir, 'admin', ['aktion' => 'fax-einst', 'fax_mail' => '']);
+check([$wert('aufbewahren'), $wert('fax_tage'), $wert('mail_werbung_tage')] === ['90', '45', '14'], 'die bisherigen Formulare lassen die Fristen stehen');
 check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'aufbereitung', 'ocr' => '1'])), 'ok=gespeichert'), 'Aufbereitung');
 $s = aufruf($dir, '/dokumente/stand', 'anna');
 check(preg_match('/^\{"stand":"1-\d+"\}/', $s) === 1, 'Stand: ' . $s);
@@ -360,10 +376,40 @@ check(str_contains($s, '<small>E-Mail · '), 'Weg „E-Mail“ in der grauen Zei
 // Einstellungen
 $s = aufruf($dir, '/dokumente/einstellungen', 'admin');
 check(str_contains($s, 'id="fax"') && str_contains($s, 'name="drucker[0][name]" value="vFax"') && str_contains($s, 'Telefonanlage verbunden') && str_contains($s, 'name="fax_ausland"'), 'Einstellungen: Fax');
-check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'fax-einst', 'fax_tage' => '30', 'fax_ausland' => '1', 'fax_mail' => 'anmeldung@example.org'])), 'ok=gespeichert#fax') && str_contains(ort(aktion($dir, 'admin', ['aktion' => 'fax-einst', 'fax_tage' => 'x'])), 'fehler='), 'Fax-Einstellungen');
-check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'fax-einst', 'fax_tage' => '30'])), 'fehler='), 'Fax-Einstellungen nur Admin');
-check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'fax-drucker', 'drucker' => [['name' => 'vFax'], ['name' => 'vFaxLabor', 'bezeichnung' => 'Labor', 'nummer' => '030 9876543', 'sofort' => '1']]])), 'ok=gespeichert') && str_contains((string)file_get_contents("$dir/daten/drucker.json"), 'vFaxLabor'), 'Faxdrucker gespeichert');
+check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'fax-einst', 'fax_ausland' => '1', 'fax_mail' => 'anmeldung@example.org'])), 'ok=gespeichert#fax') && str_ends_with(ort(aktion($dir, 'admin', ['aktion' => 'fax-einst', 'fax_mail' => 'x'])), '#fax') && $wert('fax_ausland') === '1' && $wert('fax_tage') === '45', 'Fax-Einstellungen');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'fax-einst', 'fax_mail' => ''])), 'fehler='), 'Fax-Einstellungen nur Admin');
+check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'fax-drucker', 'drucker' => [['name' => 'vFax'], ['name' => 'vFaxLabor', 'bezeichnung' => 'Labor', 'nummer' => '030 9876543', 'sofort' => '1']]])), 'ok=gespeichert#faxdrucker') && str_contains((string)file_get_contents("$dir/daten/drucker.json"), 'vFaxLabor'), 'Faxdrucker gespeichert');
 check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'fax-drucker', 'drucker' => [['name' => 'Laserdrucker']]])), 'fehler='), 'Faxdrucker: Name geprüft');
+// Ohne E-Mail und SMS: „per SMS“ ist gesperrt, der Grund steht mit Link da – für die Anmeldung „Bitte den Admin fragen.“
+$vb = (string)file_get_contents("$dir/verbindungen/dokumente.json");
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['nachrichten' => ['mail' => false, 'sms' => false] + json_decode($vb, true)['nachrichten']] + json_decode($vb, true)));
+aktion($dir, 'anna', ['aktion' => 'fax-entwurf', 'id' => '1', 'weg' => 'mail']);
+$pe = (int)(new PDO('sqlite:' . "$dir/daten/dokumente.db"))->query("SELECT MAX(id) FROM faxe WHERE weg = 'mail' AND status = 'entwurf'")->fetchColumn();
+check($pe > 0, 'Entwurf an den Patienten');
+$menueA = ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['apps' => ['/dokumente/' => 'Dokumente'], 'ids' => ['/dokumente/' => 'dokumente'], 'admin' => true, 'login' => 'admin']))];
+$s = aufruf($dir, "/dokumente/ausgang?id=$pe", 'admin', null, $menueA);
+check(str_contains($s, 'value="sms" disabled') && str_contains($s, 'value="geb" checked') && str_contains($s, 'SMS ist noch nicht eingerichtet. <a class="ziel" href="/verwaltung/verbindungen?v=sms"') && str_contains($s, 'Es fehlt eine E-Mail-Adresse zum Senden. <a class="ziel" href="/verwaltung/verbindungen?v=mail"'), 'ohne SMS: Geburtsdatum vorgewählt, Links zum Einrichten');
+$s = aufruf($dir, "/dokumente/ausgang?id=$pe", 'anna');
+check(!str_contains($s, 'v=sms"') && !str_contains($s, '(nur Admin)') && str_contains($s, 'SMS ist noch nicht eingerichtet. <span class="ziel-fragen">Bitte den Admin fragen.</span>'), 'Anmeldung ohne toten Link');
+file_put_contents("$dir/verbindungen/dokumente.json", $vb);
+aktion($dir, 'anna', ['aktion' => 'fax-loeschen', 'id' => (string)$pe]);
+// Einstellungen nach Thema: jedes Teil genau einmal, unter seinem Thema und in dieser Reihenfolge; die bisherigen Kennungen bleiben
+$menueE = ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['apps' => ['/dokumente/' => 'Dokumente'], 'ids' => ['/dokumente/' => 'dokumente'], 'admin' => true, 'login' => 'admin']))];
+$s = aufruf($dir, '/dokumente/einstellungen', 'admin', null, $menueE);
+$themen = ['g-eingaenge' => ['eingaenge', 'post'], 'g-erkennen' => ['aufbereitung', 'ki', 'benennung'], 'g-regeln' => ['emails', 'mail-regeln', 'regeln', 'rechnungen'], 'g-arzt' => ['ablauf', 'vertretung', 't2med'],
+    'g-versand' => ['fax', 'faxdrucker', 'antworten', 'patientenpost']];
+preg_match_all('/<(?:section class="einst-thema"|details class="fold") id="([a-z0-9-]+)"/', $s, $ids);
+$soll = [];
+foreach ($themen as $g => $teile) $soll = [...$soll, $g, ...$teile];
+check($ids[1] === [...$soll, 'aufbewahrung', 'auswertung'], 'Themen und Teile: ' . implode(' ', $ids[1]));
+preg_match_all('/class="einst-thema" id="[a-z-]+" data-titel="([^"]+)" data-symbol="([a-z-]+)"/', $s, $tm);
+check($tm[1] === ['Eingänge', 'Erkennen und benennen', 'Sortieren und Regeln', 'Arzt und Akte', 'Fax und Versand'] && count(array_unique($tm[2])) === 5, 'Themen mit eigenem Symbol');
+foreach (['aufbewahren', 'fax_tage', 'werbung_tage', 'sortieren', 'dringend_stunden', 'fax_ausland', 'fax_mail', 'auto', 'ziel', 'leer', 'muster', 'kuerzel', 'prompt', 'lernen'] as $feld)
+    check(preg_match_all('/<form(?:(?!<\/form>).)*name="' . $feld . '"/s', $s) === 1, "Feld $feld steht genau einmal da");
+check(substr_count($s, '<details') === substr_count($s, '</details>') && substr_count($s, '<section') === substr_count($s, '</section>') && substr_count($s, '<div') === substr_count($s, '</div>'), 'Einstellungen: alles geschlossen');
+preg_match_all('/href="#([a-z-]+)"/', $s, $anker);
+foreach (array_unique($anker[1]) as $x) check(str_contains($s, 'id="' . $x . '"'), "Anker #$x gibt es");
+check(str_contains($s, 'href="/verwaltung/module#m-personal"') && str_contains($s, 'href="/verwaltung/verbindungen?v=ki"') && !preg_match('/style="|onclick=|<style/i', $s), 'Fehlt das Modul Personal, führt ein Link zur Installation');
 // --- Regeln, Gelerntes, Auswertung, Filter, Teilen, Stapel ---
 $s = aufruf($dir, '/dokumente/einstellungen', 'admin');
 check(str_contains($s, 'id="regeln"') && str_contains($s, 'Noch keine Regel.') && str_contains($s, 'id="auswertung"') && str_contains($s, 'name="dringend_stunden" value="4"') && str_contains($s, 'Aus Korrekturen lernen'), 'Einstellungen: Regeln, Auswertung, Stunden');
@@ -377,7 +423,7 @@ check(preg_match('/name="regel" value="([0-9a-f]{8})"/', $s, $rm) === 1 && str_c
 check(str_contains(aufruf($dir, '/dokumente/einstellungen?regel=' . $rm[1], 'admin'), 'Regel ändern'), 'Regel bearbeiten');
 check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'regel-loeschen', 'regel' => $rm[1]])), 'ok=regel-weg#regeln') && str_contains(aufruf($dir, '/dokumente/einstellungen', 'admin'), 'Noch keine Regel.'), 'Regel gelöscht');
 check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'lernen', 'vergessen' => '1'])), 'ok=gespeichert#regeln') && !str_contains(aufruf($dir, '/dokumente/einstellungen', 'admin'), 'name="lernen" value="1" checked'), 'Lernen ausgeschaltet');
-check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'ablauf', 'aufbewahren' => '90', 'dringend_stunden' => '99'])), 'fehler='), 'Stunden geprüft');
+check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'ablauf', 'dringend_stunden' => '99'])), 'fehler=') && $wert('dringend_arzt') === '1', 'Stunden geprüft, vorher nichts geändert');
 $kopfS = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF, 'HTTP_X_DOKUMENTE_DATEI' => rawurlencode('sammel.pdf')];
 check(code(aufruf($dir, '/dokumente/hochladen', 'anna', null, $kopfS, dk_text_pdf([['Sammelscan erster Brief mit genug Text fuer die Erkennung.'], ['Sammelscan zweiter Brief mit ganz anderem Inhalt und genug Text.']]))) === 200, 'Sammelscan hochgeladen');
 dienst($dir, 'verarbeiten');
@@ -434,7 +480,7 @@ aktion($dir, 'erika', ['aktion' => 'vidieren', 'id' => $w2]);
 check(str_contains(aufruf($dir, '/dokumente/vidieren?ansicht=uebersicht', 'erika'), 'Nichts zu vidieren.'), 'Übersicht leer');
 // Einstellungen: Vertretung, von selbst ablegen, nur KI im Praxisnetz
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'vertretung', 'v' => ['erika' => 'admin']])), 'fehler='), 'Vertretung nur Admin');
-check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'vertretung', 'v' => ['erika' => 'anna']])), 'fehler=') && str_contains(ort(aktion($dir, 'admin', ['aktion' => 'vertretung', 'v' => ['erika' => 'admin', 'admin' => '']])), 'ok=gespeichert#ablauf'), 'Vertretung gespeichert');
+check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'vertretung', 'v' => ['erika' => 'anna']])), 'fehler=') && str_contains(ort(aktion($dir, 'admin', ['aktion' => 'vertretung', 'v' => ['erika' => 'admin', 'admin' => '']])), 'ok=gespeichert#vertretung'), 'Vertretung gespeichert');
 check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 't2med', 'eintrag' => '1', 'auto_ablage' => '1', 'arzt_ablage' => '1', 'kuerzel' => 'n'])), 'ok=gespeichert'), 'von selbst ablegen eingeschaltet');
 check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'ki', 'anbieter' => '0b0b0b0b', 'nur_lokal' => '1', 'datenschutz' => '1'])), 'fehler=') && str_contains(ort(aktion($dir, 'admin', ['aktion' => 'ki', 'anbieter' => 'a1b2c3d4', 'nur_lokal' => '1'])), 'ok=gespeichert'), 'nur KI im Praxisnetz');
 $s = aufruf($dir, '/dokumente/einstellungen', 'admin');
@@ -503,10 +549,10 @@ $s = aktion($dir, 'anna', ['aktion' => 'erledigen', 'id' => (string)$mailId, 'zu
 check(ort($s) === '/dokumente/emails?o=' . $om[1] . '&ok=erledigt', 'Erledigen bleibt bei den E-Mails: ' . ort($s));
 check(str_contains(aufruf($dir, '/dokumente/emails?o=erledigt', 'anna'), 'Rechnung 2026-1187'), 'unter „Erledigt“');
 check(code(aufruf($dir, '/dokumente/emails/anhang/' . $mailId . '/1.pdf', 'anna')) === 404, 'kein Anhang = 404');
-$s = aktion($dir, 'anna', ['aktion' => 'mail-einst', 'ziel' => '', 'ordner' => 'Rechnungen', 'sortieren' => 'auto', 'werbung_tage' => '30']);
+$s = aktion($dir, 'anna', ['aktion' => 'mail-einst', 'sortieren' => 'auto']);
 check(str_contains(ort($s), 'Recht'), 'Einstellungen der E-Mails nur für Admins: ' . ort($s));
-$s = aktion($dir, 'admin', ['aktion' => 'mail-einst', 'ziel' => '', 'ordner' => 'Rechnungen', 'sortieren' => 'auto', 'werbung_tage' => '30', 'zurueck' => '/dokumente/einstellungen']);
-check(ort($s) === '/dokumente/einstellungen?ok=mail-einst#emails' && str_contains(aufruf($dir, '/dokumente/einstellungen', 'admin'), 'id="emails"'), 'Einstellungen gespeichert: ' . ort($s));
+$s = aktion($dir, 'admin', ['aktion' => 'mail-einst', 'sortieren' => 'auto', 'zurueck' => '/dokumente/einstellungen']);
+check(ort($s) === '/dokumente/einstellungen?ok=gespeichert#emails' && str_contains(aufruf($dir, '/dokumente/einstellungen', 'admin'), 'id="emails"'), 'Einstellungen gespeichert: ' . ort($s));
 // Liegt die E-Mail bei den Anliegen im Telefon, wird sie nur dort beantwortet; ohne Telefon bleibt die Antwort hier.
 aktion($dir, 'anna', ['aktion' => 'mail-verschieben', 'id' => (string)$mailId, 'ziel' => $om[1]]);
 $mdb = new PDO('sqlite:' . "$dir/daten/dokumente.db");

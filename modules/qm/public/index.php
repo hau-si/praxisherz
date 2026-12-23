@@ -73,7 +73,7 @@ try {
     if ($rel === '/bild') {
         // Roher Upload (nicht multipart): Für die PHP-Instanz der Module ist file_uploads aus.
         if ($methode !== 'POST') qm_json(['error' => 'Nur POST.'], 405);
-        if (!$r['schreiben']) qm_json(['error' => 'Kein Recht, Dokumente zu bearbeiten.'], 403);
+        if (!$r['schreiben']) qm_json(['error' => 'Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).'], 403);
         if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) qm_json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         try {
             qm_json(['url' => Dokumente::bildSpeichern(qm_eingabe(Dokumente::MAX_BILD + 1))]);
@@ -82,7 +82,7 @@ try {
         }
     }
     if ($rel === '/import' && $methode === 'POST') {
-        if (!$r['schreiben']) qm_json(['error' => 'Kein Recht, Dokumente anzulegen.'], 403);
+        if (!$r['schreiben']) qm_json(['error' => 'Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).'], 403);
         if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) qm_json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         try {
             $pfad = rawurldecode((string)($_SERVER['HTTP_X_QM_PFAD'] ?? ''));
@@ -101,7 +101,7 @@ try {
 
     if (($rel === '/import/teil' || $rel === '/import/schritt') && $methode === 'POST') {
         // Große ZIP-Dateien (z. B. Export eines Confluence-Bereichs): in Teilen hochladen, dann schrittweise übernehmen.
-        if (!$r['schreiben']) qm_json(['error' => 'Kein Recht, Dokumente anzulegen.'], 403);
+        if (!$r['schreiben']) qm_json(['error' => 'Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).'], 403);
         if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) qm_json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $upload = (string)($_SERVER['HTTP_X_QM_UPLOAD'] ?? '');
         try {
@@ -123,7 +123,7 @@ try {
     if ($rel === '/verschieben') {
         // Ziehen im Handbuch und „Verschieben nach …“: JSON {posten: [{art: dok|ordner, id, ziel}]}, ziel 0 = oberste Ebene.
         if ($methode !== 'POST') qm_json(['error' => 'Nur POST.'], 405);
-        if (!$r['schreiben']) qm_json(['error' => 'Kein Recht, Dokumente zu verschieben.'], 403);
+        if (!$r['schreiben']) qm_json(['error' => 'Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).'], 403);
         if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) qm_json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         try {
             $d = json_decode(qm_eingabe(40000), true);
@@ -165,7 +165,7 @@ try {
         $zuDok = $dokId ? $base . '/dokument/' . $dokId : $base . '/';
         $bfZeit = isset(Befragung::ZEITEN[(string)($_POST['zeit'] ?? '')]) ? '?zeit=' . $_POST['zeit'] : '';
         try {
-            $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht.');
+            $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).');
             switch ($aktion) {
                 case 'anlegen':
                     $darf($r['schreiben']);

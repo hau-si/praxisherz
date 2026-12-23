@@ -158,6 +158,29 @@ check(str_contains($p->body, 'Beispiel, Eva') && str_contains($p->body, 'data-lo
 check($b->post('/verwaltung/recall', ['aktion' => 'schicken', 'anlass' => '1'])->status === 303 && str_contains($s = $b->get('/verwaltung/recall')->body, '1 Nachricht wartet') && str_contains($s, 'Anhalten'), 'Warteliste');
 $b->post('/verwaltung/recall', ['aktion' => 'anhalten']); check(str_contains($b->get('/verwaltung/recall')->body, 'Weiter verschicken'), 'angehalten');
 foreach (['?ansicht=einlesen', '?ansicht=verlauf', '?ansicht=einstellungen', '?neu=1&q=Eva', '?neu=1&rid=' . $eva, '?bearbeiten=1', '?bearbeiten=neu', '?gruppe=anrufen', '?anlass=1&gruppe=ohne'] as $q) check($b->get('/verwaltung/recall' . $q)->status === 200, "Seite $q");
+// Was fehlt, steht mit dem Weg dorthin da: Zustimmung und Nummer im Verzeichnis nur mit dem Recht darauf, Briefkasten und Tablet nur für Admins
+$ohne = $b->get('/verwaltung/recall?anlass=1&gruppe=ohne')->body;
+$verz = '/verwaltung/patienten?id=';
+check(str_contains($ohne, 'Beim nächsten Besuch fragen') && str_contains($ohne, 'mündlich über die Einwilligungen') && !str_contains($ohne, 'Tablet einrichten'), 'Satz zu denen ohne Antwort');
+check(str_contains($b->get('/verwaltung/recall?neu=1&rid=' . $kai)->body, 'href="' . $verz . $kai . '#einwilligungen">Ändern</a>') && str_contains($b->get('/verwaltung/recall?neu=1&rid=' . $kai)->body, 'uebersicht'), 'Name und Zustimmung verlinkt');
+check(str_contains($b->get('/verwaltung/recall?neu=1')->body, 'data-rc-suche="' . Praxisherz\Core\Web::moduleCsrf($b->csrf, 'core') . '"'), 'Suche beim Tippen');
+$seite = static function (bool $tel, bool $verz, bool $admin, bool $bogen, bool $geraet) use ($r): array {
+    $s = new Praxisherz\Core\RecallSeite($r, 'marke', $tel, $verz, $admin, $bogen, $geraet);
+    $zeile = new ReflectionMethod($s, 'zeile'); $weg = new ReflectionMethod($s, 'briefkastenWeg');
+    return [static fn(array $x, string $g) => (string)$zeile->invoke($s, $x, $g, 1), static fn() => (string)$weg->invoke($s), $s];
+};
+$x = ['rid' => $eva] + $r->liste(1, 'erledigt')[0];
+$leer = ['rid' => 999] + $x;
+[$z1] = $seite(true, true, false, true, true); [$z2] = $seite(false, false, false, false, false);
+check(str_contains($z1($x, 'anrufen'), 'data-rc-anrufen="') && !str_contains($z1($x, 'anrufen'), 'waehlen='), 'Anrufen wählt sofort, keine Nummer in der Adresse: ' . $z1($x, 'anrufen'));
+check(!str_contains($z2($x, 'anrufen'), 'data-rc-anrufen') && str_contains($z2($x, 'anrufen'), 'Tel. '), 'ohne Recht zum Wählen nur die Nummer');
+check(str_contains($z1($leer, 'anrufen'), 'Keine Telefonnummer') && str_contains($z1($leer, 'anrufen'), '#vz-handy') && !str_contains($z2($leer, 'anrufen'), '#vz-handy'), 'ohne Nummer: Eintragen nur mit Recht');
+check(str_contains($z1($x, 'ohne'), '#einwilligungen') && !str_contains($z2($x, 'ohne'), '#einwilligungen'), 'Zustimmung je Zeile');
+$r->anhalten(false); rename("$dir/meld/recall-briefkasten.json", "$dir/bk.json");
+[, $w1] = $seite(false, false, true, true, false); [, $w2] = $seite(false, false, true, false, false); [, $w3] = $seite(false, false, false, true, false);
+check(str_contains($w1(), '/fragebogen/einstellungen#briefkasten') && str_contains($w2(), '/verwaltung/module#m-fragebogen') && !str_contains($w2(), '#briefkasten') && str_contains($w3(), 'Admin fragen') && !str_contains($w3(), '<a'), 'Briefkasten fehlt: ' . $w1() . $w2() . $w3());
+rename("$dir/bk.json", "$dir/meld/recall-briefkasten.json");
+check($w1() === '', 'mit Briefkasten kein Weg dorthin');
 $x = $b->req('POST', '/verwaltung/recall/einlesen?von=0&gesamt=5', [], ['x-praxisherz-csrf' => $b->csrf, 'content-type' => 'application/octet-stream']);
 check($x->status === 422 && str_contains($x->body, 'leer') && $b->req('POST', '/verwaltung/recall/einlesen?von=0&gesamt=5')->status === 403, 'Hochladen erreicht das Einlesen, nur mit CSRF');
 Verzeichnis::importTeil($csv, 0, strlen($csv), null, 'recall');

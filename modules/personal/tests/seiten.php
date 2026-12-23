@@ -550,9 +550,16 @@ $GLOBALS['jetzt'] = $zeit('2026-12-04 08:00:00');
 $o = aufruf($dir, '/personal/', 'anna', 'eigenes');
 check(str_contains($o, 'Am 02.12.2026 fehlt Ihre Abmeldung') && str_contains($o, 'Jetzt nachtragen') && str_contains($o, 'pe-uhr aus'), 'Abmeldung fehlt: Hinweis an der Stempeluhr');
 $h = hinweise(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes'));
-check($h[0]['titel'] === 'Abmeldung fehlt' && $h[0]['stufe'] === 'err', 'Hinweis „Abmeldung fehlt“');
+check($h[0]['titel'] === 'Abmeldung fehlt' && $h[0]['stufe'] === 'err' && preg_match('~^/personal/\?monat=2026-12&z=\d+#zeit-form$~D', $h[0]['link']) && str_contains($o, str_replace('&', '&amp;', $h[0]['link'])), 'Hinweis „Abmeldung fehlt“ öffnet den Eintrag: ' . $h[0]['link']);
+check(str_contains(aufruf($dir, $h[0]['link'], 'anna', 'eigenes'), 'id="zeit-form"'), 'Ziel des Hinweises zeigt das Formular');
+db($dir)->exec("UPDATE einstellungen SET wert = '0' WHERE name = 'zeit_selbst'");
+$h = hinweise(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes'));
+check($h[0]['link'] === '/personal/' && str_contains($h[0]['text'], 'Bitte der Praxisleitung Bescheid geben.'), 'ohne eigene Korrekturen: an die Praxisleitung');
+db($dir)->exec("UPDATE einstellungen SET wert = '1' WHERE name = 'zeit_selbst'");
+$o = aufruf($dir, '/personal/team?ansicht=zeiten', 'ben', 'eigenes,zeiten');
+check(preg_match('~<a href="/personal/team\?id=1&amp;reiter=zeiten&amp;monat=2026-12&amp;z=\d+#zeit-form"[^>]*><span class="tag err">Abmeldung fehlt~', $o) === 1, 'Heute im Team: Marke öffnet den Eintrag');
 $h = hinweise(aufruf($dir, '/personal/hinweise', 'ben', 'eigenes,zeiten'));
-check(count(array_filter($h, fn($x) => $x['titel'] === 'Bei 1 Person fehlt eine Abmeldung' && $x['link'] === '/personal/team?ansicht=zeiten')) === 1, 'Hinweis für die Leitung');
+check(count(array_filter($h, fn($x) => $x['titel'] === 'Bei 1 Person fehlt eine Abmeldung' && preg_match('~^/personal/team\?id=1&reiter=zeiten&monat=2026-12&z=\d+#zeit-form$~D', $x['link']))) === 1, 'Hinweis für die Leitung öffnet den Eintrag');
 check(str_contains(aufruf($dir, '/personal/team?ansicht=zeiten', 'ben', 'eigenes,zeiten'), 'Abmeldung fehlt'), 'Übersicht zeigt die fehlende Abmeldung');
 // Auswertung als Tabelle
 $o = aufruf($dir, '/personal/zeiten.csv?monat=2026-12&ma=1', 'anna', 'eigenes');
@@ -584,6 +591,11 @@ check(str_contains(ort(aufruf($dir, '/personal/team?ansicht=zeiten&monat=2026-11
 check(str_contains(ort(aufruf($dir, '/personal/team?id=1&reiter=zeiten', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'ueberstunden-nicht', 'ma' => '1', 'tag' => '2026-12-01', 'grund' => '']))), 'fehler='), '„nicht werten“ nur mit Grund');
 $o = aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,zeiten');
 check(str_contains($o, 'name="zeit_pause_auto" value="1"') && str_contains($o, 'name="zeit_aufbewahren"') && str_contains($o, 'placeholder="nie"'), 'Einstellungen: Pausenregel und Löschfrist');
+$pa = static fn(): array => db($dir)->query("SELECT name, wert FROM einstellungen WHERE name LIKE 'zeit_%' AND name <> 'zeit_aufbewahren' ORDER BY name")->fetchAll();
+$vorher = $pa();
+check(str_contains(ort(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,akte', 'mitarbeiter', $post(['aktion' => 'zeit-aufbewahren', 'zeit_aufbewahren' => '3']))), 'fehler='), 'Löschfrist nur mit Recht');
+check(ort(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'zeit-aufbewahren', 'zeit_aufbewahren' => '3']))) === '/personal/einstellungen?ok=art#aufbewahrung' && $pa() === $vorher, 'Löschfrist gespeichert, Zeiterfassung unverändert');
+check(str_contains(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,zeiten'), 'name="zeit_aufbewahren" value="3"'), 'Löschfrist steht im Formular');
 $o = aufruf($dir, '/personal/team?id=1&reiter=zeiten', 'ben', 'eigenes,zeiten');
 check(str_contains($o, 'name="schutz_von"') && str_contains($o, 'name="schutz_bis"'), 'Schutzzeit im Reiter Zeiten');
 $o = aufruf($dir, '/personal/team?id=1&reiter=zeiten', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'zeit-akte', 'ma' => '1', 'zeit' => '1', 'chip' => '', 'schutz_von' => '2027-03-01', 'schutz_bis' => '']));
@@ -595,8 +607,11 @@ $o = aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,zeiten');
 check(str_contains($o, 'id="zeit"') && str_contains($o, 'name="zeit_um_kommt"') && str_contains($o, 'Chip-Leser') && !str_contains($o, 'id="tarif"'), 'Einstellungen der Zeiterfassung');
 $o = aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,akte', 'mitarbeiter', $post(['aktion' => 'zeit-speichern', 'zeit_an' => '1', 'zeit_um_kommt' => '5', 'zeit_um_geht' => '5']));
 check(str_contains(ort($o), 'fehler='), 'Einstellungen speichern nur mit Recht');
+db($dir)->exec("INSERT OR REPLACE INTO einstellungen (name, wert) VALUES ('zeit_aufbewahren', '4')");
 $o = aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'zeit-speichern', 'zeit_an' => '1', 'zeit_selbst' => '1', 'zeit_um_kommt' => '5', 'zeit_um_geht' => '5']));
 check(ort($o) === '/personal/einstellungen?ok=zeit-einst#zeit' && str_contains(aufruf($dir, '/personal/', 'anna', 'eigenes'), '5 Min. beim Kommen, 5 Min. beim Gehen'), 'Umkleidezeit gespeichert und an der Stempeluhr genannt');
+check(db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'zeit_aufbewahren'")->fetchColumn() === '4', 'Zeiterfassung speichern lässt die Löschfrist stehen');
+db($dir)->exec("UPDATE einstellungen SET wert = '0' WHERE name = 'zeit_aufbewahren'");
 check($json(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes'))['stempel']['fragen_an'] === false, 'Nachfragen ausgeschaltet');
 aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'zeit-speichern', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0']));
 $o = aufruf($dir, '/personal/', 'anna', 'eigenes');
@@ -698,17 +713,35 @@ check(str_contains($o, 'Urlaubskonten 2027') && str_contains($o, 'Anna Muster') 
 $o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin');
 check(str_contains($o, 'id="urlaub"') && str_contains($o, 'kommende Feiertage bekannt') && str_contains($o, 'name="konto_ab"'), 'Einstellungen für Urlaub');
 check(!str_contains(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,akte'), 'id="urlaub"'), 'Einstellungen nur mit dem Recht');
-$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'urlaub-einst', 'urlaub_verfall' => '31.03.', 'urlaub_mindest' => '2', 'urlaub_mail' => '1', 'konto_ab' => '2026-12-01']));
+$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'urlaub-einst', 'urlaub_verfall' => '31.03.', 'urlaub_mail' => '1']));
 check(ort($o) === '/personal/einstellungen?ok=urlaub-einst#urlaub', 'Einstellungen gespeichert: ' . ort($o));
+// Mindestbesetzung und Stundenkonto: eigene Formulare, je mit demselben Recht wie bisher; das eine ändert das andere nicht
+$wert = static fn(string $k): string => (string)db($dir)->query('SELECT wert FROM einstellungen WHERE name = ' . db($dir)->quote($k))->fetchColumn();
+foreach (['urlaub-mindest' => ['urlaub_mindest' => '7'], 'konto-ab' => ['konto_ab' => '2026-01-01']] as $a => $d) {
+    check(str_contains(ort(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,akte,zeiten,dienstplan', 'mitarbeiter', $post(['aktion' => $a] + $d))), 'fehler='), "$a nur mit dem Recht für Urlaub");
+}
+check(ort(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,urlaub', 'mitarbeiter', $post(['aktion' => 'urlaub-mindest', 'urlaub_mindest' => '2']))) === '/personal/einstellungen?ok=art#mindestbesetzung', 'Mindestbesetzung gespeichert');
+check(ort(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,urlaub', 'mitarbeiter', $post(['aktion' => 'konto-ab', 'konto_ab' => '2026-12-01']))) === '/personal/einstellungen?ok=art#stundenkonto', 'Stichtag gespeichert');
+aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'urlaub-einst', 'urlaub_verfall' => '31.03.', 'urlaub_mail' => '1']));
+check($wert('urlaub_mindest') === '2' && $wert('konto_ab') === '2026-12-01' && $wert('urlaub_mail') === '1', 'Urlaub speichern setzt Mindestbesetzung und Stundenkonto nicht zurück');
+// Themen: ein Thema ohne sichtbaren Teil erscheint nicht, alle Teile behalten ihre Kennung
+$themen = static function (string $o): array { preg_match_all('~<section class="einst-thema" id="g-([a-z]+)"|<(?:details class="fold[^"]*"|section class="card[^"]*") id="([a-z-]+)"~', $o, $m, PREG_SET_ORDER); return array_map(static fn($x) => ($x[1] ?? '') !== '' ? 'g-' . $x[1] : $x[2], $m); };
+$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin');
+check(array_values(array_diff(['g-arbeitszeit', 'zeit', 'zeitmodelle', 'stundenkonto', 'g-urlaub', 'urlaub', 'urlaubssperren', 'g-dienstplan', 'dienstplan', 'dienst-luecken', 'mindestbesetzung', 'musterwochen', 'g-gehalt', 'rechner', 'tarif', 'arten', 'checklisten', 'erinnerungen', 'aufbewahrung'], $themen($o))) === [], 'alle Themen und Teile: ' . implode(' ', $themen($o)));
+check(!str_contains($o, ' style="'), 'keine Inline-Stile');
+$o = $themen(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,urlaub'));
+check(in_array('stundenkonto', $o, true) && in_array('mindestbesetzung', $o, true) && in_array('urlaub', $o, true) && !array_intersect(['zeit', 'zeitmodelle', 'dienstplan', 'musterwochen', 'g-gehalt', 'arten', 'aufbewahrung'], $o), 'nur Urlaub: ' . implode(' ', $o));
+$o = $themen(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,dienstplan'));
+check(in_array('dienst-luecken', $o, true) && !array_intersect(['mindestbesetzung', 'g-arbeitszeit', 'g-urlaub', 'g-gehalt', 'stundenkonto'], $o), 'nur Dienstplan: ' . implode(' ', $o));
 check(str_contains(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin'), 'name="urlaub_verfall_hinweis"'), 'Einstellung „verfällt nur mit Hinweis“');
 $o = aufruf($dir, '/personal/urlaub?monat=2027-01', 'erika', '', 'admin');
 check(str_contains($o, 'class="knapp"') && str_contains($o, 'Mindestbesetzung'), 'Mindestbesetzung im Plan');
 $o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin');
 check(str_contains($o, 'name="urlaub_mindest_mfa"') && str_contains($o, 'name="urlaub_mindest_arzt"') && str_contains($o, 'Mindestbesetzung insgesamt'), 'Einstellungen: Mindestbesetzung je Berufsgruppe');
-$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'urlaub-einst', 'urlaub_verfall' => '31.03.', 'urlaub_mindest' => '0', 'urlaub_mindest_mfa' => '40', 'urlaub_mindest_azubi' => '0', 'urlaub_mindest_arzt' => '0', 'urlaub_mindest_sonst' => '0', 'urlaub_mail' => '1', 'konto_ab' => '2026-12-01']));
+$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'urlaub-mindest', 'urlaub_mindest' => '0', 'urlaub_mindest_mfa' => '40', 'urlaub_mindest_azubi' => '0', 'urlaub_mindest_arzt' => '0', 'urlaub_mindest_sonst' => '0']));
 $o = aufruf($dir, '/personal/urlaub?monat=2027-01', 'erika', '', 'admin');
 check(ort(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin')) === '' && str_contains($o, 'class="knapp" title="Mindestbesetzung: MFA ') && str_contains($o, 'verlangt: MFA 40'), 'Plan: Mindestbesetzung der MFA unterschritten');
-aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'urlaub-einst', 'urlaub_verfall' => '31.03.', 'urlaub_mindest' => '2', 'urlaub_mindest_mfa' => '0', 'urlaub_mindest_azubi' => '0', 'urlaub_mindest_arzt' => '0', 'urlaub_mindest_sonst' => '0', 'urlaub_mail' => '1', 'konto_ab' => '2026-12-01']));
+aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'urlaub-mindest', 'urlaub_mindest' => '2', 'urlaub_mindest_mfa' => '0', 'urlaub_mindest_azubi' => '0', 'urlaub_mindest_arzt' => '0', 'urlaub_mindest_sonst' => '0']));
 $o = aufruf($dir, '/personal/urlaub?ansicht=konto', 'anna', 'eigenes');
 check(str_contains($o, 'Mein Stundenkonto') && str_contains($o, 'Dezember 2026') && str_contains($o, 'geführt seit 01.12.2026') && !str_contains($o, 'konto-buchen'), 'Stundenkonto der MFA: ' . substr(strip_tags($o), 0, 0));
 $o = aufruf($dir, '/personal/urlaub?ansicht=konto&ma=1', 'erika', '', 'admin', $post(['aktion' => 'konto-buchen', 'ma' => '1', 'datum' => '2026-12-01', 'stunden' => '12:30', 'grund' => 'Startwert']));
@@ -830,7 +863,7 @@ check(str_contains(urldecode(ort($o)), 'übernommen') && db($dir)->query('SELECT
 check(str_contains(urldecode(ort(aufruf($dir, '/personal/dienstplan?woche=2026-12-21', 'erika', '', 'admin', $post(['aktion' => 'dienst-vorlage', 'woche' => '2026-12-21', 'vorlage' => '1', 'anzahl' => '99'])))), '1 bis 26'), 'zu viele Wochen abgelehnt');
 $o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin');
 check(str_contains($o, 'wiederholt sich nach 2 Wochen') && str_contains($o, 'value="dienst-vorlage-kuerzen"'), 'Einstellungen zeigen den Wechsel');
-check(ort(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'dienst-vorlage-kuerzen', 'id' => '1']))) === '/personal/einstellungen?ok=dienst-muster-kurz#dienstplan' && !str_contains(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin'), 'dienst-vorlage-kuerzen"'), 'letzte Woche entfernt');
+check(ort(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'dienst-vorlage-kuerzen', 'id' => '1']))) === '/personal/einstellungen?ok=dienst-muster-kurz#musterwochen' && !str_contains(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin'), 'dienst-vorlage-kuerzen"'), 'letzte Woche entfernt');
 db($dir)->exec("DELETE FROM dienste WHERE datum > '2026-12-20'");
 // Krankmeldung nimmt den Dienst heraus
 aufruf($dir, '/personal/urlaub', 'erika', '', 'admin', $post(['aktion' => 'urlaub-antrag', 'ma' => '2', 'art' => 'krank', 'von' => '2026-12-07', 'bis' => '2026-12-07']));
@@ -1246,6 +1279,16 @@ $did = (int)db($dir)->query('SELECT MAX(id) FROM bewerbung_dateien')->fetchColum
 check($did > 0 && str_contains(aufruf($dir, '/personal/bewerbung-dokument/' . $did, 'ben', 'eigenes,bewerbungen'), '%PDF-1.4') && str_contains(aufruf($dir, '/personal/bewerbung-dokument/' . $did, 'ben', 'eigenes,akte'), '#CODE=403'), 'Unterlage hochgeladen, nur mit Recht lesbar: ' . substr($o, 0, 200));
 $o = $bwPost(['aktion' => 'bewerbung-schritt', 'id' => (string)$bid, 'ziel' => 'gespraech', 'termin' => $jahr . '-07-01T09:00']);
 check(db($dir)->query("SELECT stand FROM bewerbungen WHERE id = $bid")->fetchColumn() === 'gespraech', 'Gespräch eingetragen');
+// Kontaktdaten ändern: Stift am Kasten, Verweis unter dem ausgegrauten Haken, zurück zum gewählten Schritt; die Adresse der Seite bleibt ohne Inhalte
+db($dir)->exec("UPDATE bewerbungen SET email = '' WHERE id = $bid");
+$o = aufruf($dir, $bw . '&b=' . $bid . '&schritt=absage', 'ben', 'eigenes,bewerbungen');
+check(str_contains($o, 'id="bw-kontakt"') && str_contains($o, 'schritt=absage&amp;kontakt=1#bw-kontakt">E-Mail-Adresse eintragen</a>'), 'ohne Adresse: direkt eintragen');
+check(str_contains(aufruf($dir, $bw . '&b=' . $bid . '&schritt=absage&kontakt=1', 'ben', 'eigenes,bewerbungen'), 'value="bewerbung-kontakt"'), 'Formular für die Kontaktdaten');
+check(str_contains(urldecode(ort($bwPost(['aktion' => 'bewerbung-kontakt', 'id' => (string)$bid, 'schritt' => 'absage', 'email' => 'falsch']))), 'gültige Adresse'), 'ungültige Adresse abgelehnt');
+check(str_contains(ort($bwPost(['aktion' => 'bewerbung-kontakt', 'id' => (string)$bid, 'schritt' => 'absage', 'email' => 'falsch'])), '&b=' . $bid . '&schritt=absage&kontakt=1&'), 'nach dem Fehler dasselbe Formular beim gewählten Schritt');
+$o = ort($bwPost(['aktion' => 'bewerbung-kontakt', 'id' => (string)$bid, 'schritt' => 'absage', 'email' => 'lina@example.org', 'telefon' => '']));
+check(str_contains($o, '&schritt=absage') && str_ends_with($o, '#bw-schritt') && !str_contains($o, 'lina') && db($dir)->query("SELECT email FROM bewerbungen WHERE id = $bid")->fetchColumn() === 'lina@example.org', 'gespeichert, zurück zum Schritt: ' . $o);
+check(str_contains(ort(aufruf($dir, $bw, 'ben', 'eigenes,akte', 'mitarbeiter', ['praxisherz-csrf' => str_repeat('b', 64), 'aktion' => 'bewerbung-kontakt', 'id' => (string)$bid, 'email' => 'x@example.org'])), 'fehler='), 'Kontaktdaten nur mit Recht');
 $o = $bwPost(['aktion' => 'bewerbung-einstellen', 'id' => (string)$bid, 'eintritt' => $jahr . '-08-01']);
 $akte = (int)db($dir)->query("SELECT akte FROM bewerbungen WHERE id = $bid")->fetchColumn();
 check($akte > 0 && str_contains(ort($o), 'id=' . $akte) && (int)db($dir)->query("SELECT COUNT(*) FROM dokumente WHERE mitarbeiter = $akte")->fetchColumn() === 1, 'eingestellt: Akte mit Unterlage');
@@ -1316,5 +1359,29 @@ check(str_contains(urldecode($o), 'zuerst den Zeitraum') && str_contains($o, 'zu
 $z = db($dir)->query("SELECT von, bis FROM lehr_zeiten WHERE person = $lena")->fetch(PDO::FETCH_ASSOC);
 db($dir)->exec("INSERT INTO lehr_zeiten (person, von, bis, status) VALUES ($max, '{$z['von']}', '{$z['bis']}', 'anfrage')");
 check(str_contains(aufruf($dir, $lp . '&p=' . $lena, 'ben', 'eigenes,akte'), 'Für diese Zeit liegt schon eine Anfrage vor.'), 'doppelt angefragte Woche: Hinweis an der Person');
+
+// ---- Wenn etwas fehlt: direkter Weg dorthin ----
+$pdo = db($dir);
+$wert = static fn(string $k): string => (string)db($dir)->query('SELECT wert FROM einstellungen WHERE name = ' . db($dir)->quote($k))->fetchColumn();
+$o = aufruf($dir, $lp . '&zusage=' . $lena, 'ben', 'eigenes,akte');
+$pdo->exec("UPDATE lehr_personen SET email = '' WHERE id = $lena");
+$o = aufruf($dir, $lp . '&zusage=' . $lena, 'ben', 'eigenes,akte');
+check(str_contains($o, 'aendern=1#lp-person">E-Mail-Adresse eintragen</a>'), 'Zusage ohne Adresse: direkt eintragen');
+$o = aufruf($dir, '/personal/team?ansicht=fortbildungen', 'erika', '', 'admin');
+check(preg_match('~<td><a href="/personal/team\\?id=\\d+&amp;reiter=fortbildungen&amp;art=\\d+#eintragen" title="[^"]+ für [^"]+ eintragen"><span class="tag (err|warn)">~', $o) === 1, 'Matrix: Marke öffnet „Eintragen“');
+$vorher = $wert('zeit_an');
+$pdo->exec("UPDATE einstellungen SET wert = '0' WHERE name = 'zeit_an'");
+check(str_contains(aufruf($dir, '/personal/terminal', 'ben', 'terminal'), 'Bitte die Praxisleitung fragen.') && str_contains(aufruf($dir, '/personal/terminal', 'erika', '', 'admin'), 'href="/personal/einstellungen#zeit">Einschalten</a>'), 'Terminal bei ausgeschalteter Zeiterfassung');
+$pdo->exec("UPDATE einstellungen SET wert = '$vorher' WHERE name = 'zeit_an'");
+$pdo->exec('UPDATE mitarbeiter SET zeit = 0');
+$o = aufruf($dir, '/personal/team?ansicht=zeiten', 'erika', '', 'admin');
+check(str_contains($o, 'Noch niemand nimmt an der Zeiterfassung teil') && preg_match('~href="/personal/team\\?id=\\d+&amp;reiter=zeiten#teilnahme"~', $o) === 1, 'niemand nimmt teil: Personen als Link');
+$pdo->exec('PRAGMA foreign_keys = OFF');
+$pdo->exec('DELETE FROM mitarbeiter');
+foreach (['/personal/team?ansicht=zeiten', '/personal/team?ansicht=gehalt', '/personal/team?ansicht=fortbildungen', '/personal/dienstplan', '/personal/urlaub', '/personal/urlaub?ansicht=team'] as $s) {
+    $o = aufruf($dir, $s, 'erika', '', 'admin');
+    check(str_contains($o, 'Noch keine Personalakten angelegt.') && str_contains($o, 'href="/personal/team?neu=1"'), "$s ohne Akten: erste Akte anlegen");
+}
+check(str_contains(aufruf($dir, '/personal/dienstplan', 'ben', 'eigenes,dienstplan'), 'Bitte die Praxisleitung fragen.'), 'ohne Akten und ohne Recht: an die Praxisleitung');
 
 echo "personal: Seiten in Ordnung\n";

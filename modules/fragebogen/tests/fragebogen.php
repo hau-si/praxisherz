@@ -361,7 +361,24 @@ foreach (['aufnahmelang', 'privat'] as $m) if (in_array('packyears', array_colum
 
 // ---- Einstellungen und Hilfen ------------------------------------------------------------------------------------------------
 check(Einladungen::einstellungen() === ['faktor' => 'geburtsdatum', 'link_tage' => 14, 'behalten_tage' => 30, 'abgelaufen_tage' => 30, 'ohne_tage' => 90, 'automatisch' => true, 'pruefung_sperre' => false, 'kontakt_telefon' => 'frage', 'kontakt_email' => 'frage'], 'Vorgaben');
-try { Einladungen::einstellungenSpeichern(['faktor' => 'sms', 'link_tage' => '0', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']); check(false, '0 Tage angenommen'); } catch (InvalidArgumentException) {}
+/** Alle Teile der Einstellungen auf einmal; was fehlt, bekommt die Vorgabe (Häkchen: aus). */
+$einst = static function (array $p): void {
+    $p += ['faktor' => 'geburtsdatum', 'link_tage' => '14', 'kontakt_telefon' => 'frage', 'kontakt_email' => 'frage', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'ohne_tage' => '90'];
+    foreach (['schutz', 'ablage', 'kontaktdaten', 'aufbewahrung'] as $teil) Einladungen::einstellungenSpeichern($teil, $p);
+};
+// Jeder Teil ändert nur seine eigenen Felder, auch die Häkchen der anderen bleiben
+$einst(['faktor' => 'sms', 'link_tage' => '7', 'pruefung_sperre' => '1', 'automatisch' => '1', 'kontakt_telefon' => 'zusatz', 'kontakt_email' => 'nie', 'behalten_tage' => '40', 'abgelaufen_tage' => '50', 'ohne_tage' => '60']);
+$eVoll = Einladungen::einstellungen();
+check($eVoll === ['faktor' => 'sms', 'link_tage' => 7, 'behalten_tage' => 40, 'abgelaufen_tage' => 50, 'ohne_tage' => 60, 'automatisch' => true, 'pruefung_sperre' => true, 'kontakt_telefon' => 'zusatz', 'kontakt_email' => 'nie'], 'alle Teile gespeichert');
+foreach (['schutz' => [['faktor' => 'waehlen', 'link_tage' => '9'], ['faktor' => 'waehlen', 'link_tage' => 9, 'pruefung_sperre' => false]], 'ablage' => [[], ['automatisch' => false]],
+    'kontaktdaten' => [['kontakt_telefon' => 'leer', 'kontakt_email' => 'frage', 'automatisch' => '', 'faktor' => 'geburtsdatum'], ['kontakt_telefon' => 'leer', 'kontakt_email' => 'frage']],
+    'aufbewahrung' => [['behalten_tage' => '11', 'abgelaufen_tage' => '12', 'ohne_tage' => '13', 'link_tage' => '90'], ['behalten_tage' => 11, 'abgelaufen_tage' => 12, 'ohne_tage' => 13]]] as $teil => [$felder, $anders]) {
+    Einladungen::einstellungenSpeichern($teil, $felder);
+    check(Einladungen::einstellungen() == $anders + $eVoll, "Teil $teil ändert nur seine Felder");
+    $einst(['faktor' => 'sms', 'link_tage' => '7', 'pruefung_sperre' => '1', 'automatisch' => '1', 'kontakt_telefon' => 'zusatz', 'kontakt_email' => 'nie', 'behalten_tage' => '40', 'abgelaufen_tage' => '50', 'ohne_tage' => '60']);
+}
+$einst(['automatisch' => '1']);
+try { $einst(['faktor' => 'sms', 'link_tage' => '0', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']); check(false, '0 Tage angenommen'); } catch (InvalidArgumentException) {}
 check(Einladungen::handy('0170 1234567') === '+491701234567' && Einladungen::handy('0049 170/1234567') === '+491701234567' && Einladungen::handy('12') === '', 'Handynummer');
 
 // ---- Briefkasten starten -------------------------------------------------------------------------------------------------
@@ -457,11 +474,11 @@ check(count($h) === 1 && $h[0]['stufe'] === 'err' && str_contains($h[0]['text'],
 check(count(Postfach::ueberblick()) === 2 && Postfach::ueberblick()[1]['state'] === 'error', 'Einrichtungs-Überblick zeigt die Veränderung');
 // Sperre nur, wenn gewünscht
 $bogenFuerSperre = $alle[1]['id'] ?? $alle[0]['id'];
-Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'pruefung_sperre' => '1']);
+$einst(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'pruefung_sperre' => '1']);
 check(Einladungen::einstellungen()['pruefung_sperre'] === true, 'Sperre eingeschaltet');
 try { Einladungen::anlegen($k, $bogenFuerSperre, ['pid' => 'p-1', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01'], false, 'anna'); check(false, 'Einladung trotz Sperre'); }
 catch (InvalidArgumentException $x) { check(str_contains($x->getMessage(), 'gesperrt'), 'Sperre meldet den Grund'); }
-Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']);
+$einst(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']);
 check(Einladungen::einstellungen()['pruefung_sperre'] === false, 'Sperre wieder aus (Vorgabe: nur warnen)');
 // Weitere Veränderungen
 $fall = [
@@ -670,7 +687,7 @@ check($code === 404 && (int)Einladungen::eins($f['id'])['weg_offen'] === 0, 'zur
 try { Einladungen::zurueckziehen($f['id']); check(false, 'doppelt zurückgezogen'); } catch (InvalidArgumentException) {}
 
 // ---- SMS-Code ---------------------------------------------------------------------------------------------------------------
-Einladungen::einstellungenSpeichern(['faktor' => 'sms', 'link_tage' => '7', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']);
+$einst(['faktor' => 'sms', 'link_tage' => '7', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']);
 try { Einladungen::anlegen($k, $aufnahme['id'], ['telefon' => ''] + $patient, false, 'anna'); check(false, 'SMS-Code ohne Handy'); } catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), 'Handynummer'), 'Meldung Handynummer'); }
 $c = Einladungen::anlegen($k, $aufnahme['id'], $patient, false, 'anna');
 check(preg_match('/^\d{6}$/D', $c['code']) === 1, 'SMS-Code bei Einstellung „sms“');
@@ -688,7 +705,7 @@ check($code === 403 && ($j['sms'] ?? false) && !isset($j['bogen']), 'ohne Code k
 check($code === 403 && str_contains($j['fehler'], 'Noch 4'), 'falscher Code');
 [$code, $j] = bk($url, '/f/' . $c['id'] . '/oeffnen', ['code' => $c['code']]);
 check($code === 200 && isset($j['bogen']), 'richtiger Code');
-Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']);
+$einst(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']);
 
 // ---- „Rückgängig“ nach dem Verschicken ----------------------------------------------------------------------------------------
 $liegt = static fn(): int => count(glob("$dir/ausgang/*.json"));
@@ -999,7 +1016,7 @@ $t2 = new class([]) extends PraxisherzFragebogen\Fhir {
     public array $zusatz = [];
     public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = []): array { $this->zusatz = $zusatz; $this->aufrufe[] = ['kontakt', $patientId, $telefon, $email]; return ['telefon' => $telefon !== '', 'email' => $email !== '']; }
 };
-Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1']);
+$einst(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1']);
 $auto = static function (string $pid, string $name, string $handy) use ($k, $aufnahme): string {
     $neu = Einladungen::anlegen($k, $aufnahme['id'], ['pid' => $pid, 'name' => $name, 'geburtsdatum' => '1980-02-03', 'telefon' => '', 'email' => ''], false, 'anna');
     Speicher::pdo()->prepare("UPDATE einladungen SET status = 'ausgefuellt', geb_ok = 1, ausgefuellt = ?, antworten = ? WHERE id = ?")->execute([time(),
@@ -1145,20 +1162,20 @@ check(Einladungen::eins($gu)['kontakt_offen'] === '', '„Steht schon in der Akt
 Speicher::pdo()->exec("DELETE FROM kontexte WHERE kontext IN ('ctx-951', 'ctx-950b')");
 foreach ([$gb, $gu] as $x) Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$x]);
 file_put_contents("$dir/verbindungen/fragebogen.json", $gVorVerb);
-Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1']);
+$einst(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1']);
 unlink("$dir/zugang/fragebogen.json");
 Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$ohneT2]);
 // Einstellung „Neue Kontaktdaten“: automatisch eintragen, ersetzen, zusätzlich, nur Akteneintrag
 $basisE = ['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1'];
 check(Einladungen::einstellungen()['kontakt_telefon'] === 'frage' && Einladungen::einstellungen()['kontakt_email'] === 'frage', 'Vorgabe: Rückfrage');
-try { Einladungen::einstellungenSpeichern($basisE + ['kontakt_telefon' => 'irgendwas']); check(false, 'unbekannte Regel abgelehnt'); } catch (InvalidArgumentException) {}
+try { $einst($basisE + ['kontakt_telefon' => 'irgendwas']); check(false, 'unbekannte Regel abgelehnt'); } catch (InvalidArgumentException) {}
 $kt = static function (string $pid, string $name, string $handy, string $t2tel) use ($k, $auto): string {
     $id = $auto($pid, $name, $handy);
     Speicher::pdo()->prepare('INSERT INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')->execute(['k' . $pid, json_encode(['pid' => $pid, 'name' => $name, 'geburtsdatum' => '1980-02-03',
         'telefon' => $t2tel, 'email' => '']), $k->verschluesseln('tok', 't2med'), time() + 3600]);
     return $id;
 };
-Einladungen::einstellungenSpeichern($basisE + ['kontakt_telefon' => 'leer', 'kontakt_email' => 'frage']);
+$einst($basisE + ['kontakt_telefon' => 'leer', 'kontakt_email' => 'frage']);
 $r1 = $kt('p-911', 'Otto Muster', '0174 4444444', '');
 Uebertragung::automatisch($k, $t2, 'Praxis');
 check(end($t2->aufrufe) === ['kontakt', 'p-911', '0174 4444444', ''] && $t2->zusatz === [] && Einladungen::eins($r1)['kontakt_offen'] === '', '„wenn leer“: ohne Nummer in T2med von selbst eingetragen');
@@ -1169,19 +1186,19 @@ check(Uebertragung::kontaktOffen($k, Einladungen::eins($r2))['telefon'] === '017
 Uebertragung::waehlen($k, Einladungen::eins($r2), 'zusatz');
 Uebertragung::automatisch($k, $t2, 'Praxis');
 check(end($t2->aufrufe) === ['kontakt', 'p-912', '0174 5555555', ''] && $t2->zusatz === ['telefon', 'email'] && Einladungen::eins($r2)['kontakt_offen'] === '', 'Rückfrage „Zusätzlich eintragen“');
-Einladungen::einstellungenSpeichern($basisE + ['kontakt_telefon' => 'ersetzen']);
+$einst($basisE + ['kontakt_telefon' => 'ersetzen']);
 $r3 = $kt('p-913', 'Quirin Muster', '0174 6666666', '0171 0000002');
 Uebertragung::automatisch($k, $t2, 'Praxis');
 check(end($t2->aufrufe) === ['kontakt', 'p-913', '0174 6666666', ''] && $t2->zusatz === [] && Einladungen::eins($r3)['kontakt_offen'] === '', '„immer ersetzen“');
-Einladungen::einstellungenSpeichern($basisE + ['kontakt_telefon' => 'zusatz']);
+$einst($basisE + ['kontakt_telefon' => 'zusatz']);
 $r4 = $kt('p-914', 'Rosa Muster', '0174 7777777', '0171 0000003');
 Uebertragung::automatisch($k, $t2, 'Praxis');
 check(end($t2->aufrufe) === ['kontakt', 'p-914', '0174 7777777', ''] && $t2->zusatz === ['telefon'] && Einladungen::eins($r4)['kontakt_offen'] === '', '„zusätzlich eintragen“');
-Einladungen::einstellungenSpeichern($basisE + ['kontakt_telefon' => 'nie']);
+$einst($basisE + ['kontakt_telefon' => 'nie']);
 $r5 = $kt('p-915', 'Sven Muster', '0174 8888888', '0171 0000004');
 Uebertragung::automatisch($k, $t2, 'Praxis');
 check(end($t2->aufrufe)[0] === 'eintrag' && str_contains(end($t2->aufrufe)[3], 'Telefonnummer: 0174 8888888') && Einladungen::eins($r5)['kontakt_offen'] === '', '„nie“: nur Akteneintrag, keine Rückfrage');
-Einladungen::einstellungenSpeichern($basisE);
+$einst($basisE);
 // zusätzlich eintragen: die vorhandene Angabe bleibt, nichts doppelt
 $tz = new class([]) extends PraxisherzFragebogen\Fhir {
     public array $gesendet = [];
@@ -1234,7 +1251,7 @@ check($lauf === ['abgelegt' => 1, 'kontakt' => 0, 'fehler' => 0] && $t3->abgeleg
 $lauf = Uebertragung::automatisch($k, $t3, 'Praxis', time() + Uebertragung::PAUSE + 1);
 check($lauf['fehler'] === 1 && str_contains(Einladungen::eins($b1)['auto_fehler'], 'TypeError'), 'nach der Pause neuer Versuch');
 Einladungen::loeschen($b1);
-Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']);
+$einst(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']);
 $a4 = $auto('p-901', 'Moritz Probe', '0171 9999999');
 check(Uebertragung::automatisch($k, $t2, 'Praxis')['abgelegt'] === 0 && Einladungen::eins($a4)['status'] === 'ausgefuellt', 'abgeschaltet: nicht automatisch');
 
@@ -2088,6 +2105,7 @@ check(str_contains($D::starten($k, $max, "tablet:$tid", 'anna', $praxisName), 'W
 $did = $laeuft($max); $adr = Speicher::wert('bk_url');
 Speicher::setzen('bk_url', 'http://127.0.0.1:9');
 check($wirft(fn() => $D::abbrechen($k, $max, $did, $praxisName), 'nicht erreichbar') && Einladungen::eins($did)['status'] === 'offen', 'Abbrechen wartet auf den Briefkasten');
+check(in_array('/fragebogen/einstellungen#briefkasten', array_column(Einladungen::hinweise('/fragebogen'), 'link'), true), 'Hinweis führt zum Briefkasten');
 check(str_contains($D::stand($k, $max, $praxisName)['laeuft']['wo'], 'nicht erreichbar'), 'die Karte sagt es: ' . json_encode($D::stand($k, $max, $praxisName)));
 Speicher::setzen('bk_url', $adr);
 Einladungen::abgleichen($k, $praxisName);
@@ -2311,9 +2329,9 @@ check($neuAuf['stand'] !== $alt['stand'] && count($neuAuf['bogen']['bausteine'])
 $paketAlt = static fn(array $g): array => browser($repo, $alt['ticket'], $alt['bits'], ['v' => 1, 'id' => $l['id'], 'stand' => $alt['stand'], 'stamm' => $g, 'antworten' => ['grund' => 'Oslo', 'schw' => 'nein']], $alt['schluessel'], $l['id'])['paket'];
 $liefer = ['kennung' => str_repeat('L', 22), 'link' => $l['id'], 'zeit' => time() - 91 * 86400, 'paket' => $paketAlt($neuStamm)];
 check($F::uebernehmen($k, [$liefer])['neu'] === 1 && $F::uebernehmen($k, [$liefer]) === ['quittung' => [str_repeat('L', 22)], 'neu' => 0, 'verworfen' => 0] && $F::anzahl() === 1, 'alter Stand gilt, nie doppelt');
-Einladungen::ohneTageSpeichern('100'); Einladungen::aufraeumen(); check($F::anzahl() === 1, 'Frist 100 Tage');
-Einladungen::ohneTageSpeichern('90'); Einladungen::aufraeumen(); check($F::anzahl() === 0, 'ohne Zuordnung nach 90 Tagen gelöscht');
-try { Einladungen::ohneTageSpeichern('3'); check(false, 'Frist zu kurz'); } catch (InvalidArgumentException) {}
+$einst(['ohne_tage' => '100']); Einladungen::aufraeumen(); check($F::anzahl() === 1, 'Frist 100 Tage');
+$einst(['ohne_tage' => '90']); Einladungen::aufraeumen(); check($F::anzahl() === 0, 'ohne Zuordnung nach 90 Tagen gelöscht');
+try { $einst(['ohne_tage' => '3']); check(false, 'Frist zu kurz'); } catch (InvalidArgumentException) {}
 $F::schalten($k, $fb, false);
 Einladungen::abgleichen($k, $praxisName);
 check(bk($url, '/n/' . $l['name'] . '/oeffnen', [])[0] === 404, 'ausgeschaltet: Link zu');

@@ -36,8 +36,8 @@ function ziel_browser(Env $env): Browser {
 function test_jedes_ziel_gibt_es(): void {
     $env = new Env();
     $b = ziel_browser($env);
-    // Nur unter Bedingungen auf der Seite: Zuordnung erst mit Bereichen oder Telefonen, T2med-Anmeldung erst nach dem Einschalten, Dienste erst mit SSO, Ordner zum Ablegen erst mit einem Modul, das einen anbietet, Paket erst mit einem Modul mit Starter.
-    $bedingt = ['drucker-ordner', 'pc-telefon', 'konto-t2med', 'dienste', 'paket'];
+    // Nur unter Bedingungen auf der Seite: Zuordnung erst mit Bereichen oder Telefonen, T2med-Anmeldung erst nach dem Einschalten, Dienste erst mit SSO, Ordner zum Ablegen erst mit einem Modul, das einen anbietet, Paket erst mit einem Modul mit Starter; Bogen zur Einwilligung steht im Modul Fragebogen.
+    $bedingt = ['drucker-ordner', 'pc-telefon', 'konto-t2med', 'dienste', 'paket', 'einw-bogen'];
     $seiten = $fehlt = [];
     foreach (Ziele::ALLE as $k => $_) {
         if (in_array($k, $bedingt, true)) continue;
@@ -59,6 +59,9 @@ function test_rechte_und_wege(): void {
     check($w['Einrichtung → Verbindungen → SMS'] === '' && $w['Praxis → Öffnungszeiten'] !== '' && $w['Mein Konto → Handynummer'] === '/konto#k-handy', 'Wege ohne Rechte falsch');
     $namen = array_keys($w);
     check(array_search('Einrichtung → Verbindungen → KI', $namen, true) < array_search('Einrichtung → Verbindungen', $namen, true), 'längere Wege stehen nicht zuerst');
+    // Gründe, warum der Fragebogen zur Einwilligung nicht hinausging: Jeder Weg darin steht in der Tabelle, für andere ohne Adresse
+    foreach (['bogen' => ['Fragebogen → Einstellungen → Einwilligung'], 'versand' => ['Einrichtung → Verbindungen → E-Mail', 'Einrichtung → Verbindungen → SMS']] as $grund => $soll)
+        foreach ($soll as $weg) check(str_contains(Verzeichnis::ANFRAGE_GRUND[$grund], $weg) && Ziele::wege(true, [], [])[$weg] !== '' && $w[$weg] === '', "Grund „{$grund}“ ohne Weg „{$weg}“");
 }
 
 /** Nach Anmeldung und Bestätigung steht man wieder am Feld: Abfrage und Anker gehen mit, Fremdes nicht. */

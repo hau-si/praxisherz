@@ -15,7 +15,8 @@ function aufruf(string $dir, string $uri, string $wer, string $rechte, string $r
     $server = $kopf + ['REQUEST_URI' => $uri, 'REQUEST_METHOD' => $post !== null || $roh !== null ? 'POST' : 'GET', 'PRAXISHERZ_PFAD' => '/tasks', 'PRAXISHERZ_BENUTZER' => $wer,
         'PRAXISHERZ_NAME' => rawurlencode(['anna' => 'Anna Muster', 'ben' => 'Ben Beispiel', 'erika' => 'Dr. med. Erika Beispiel'][$wer] ?? $wer), 'PRAXISHERZ_ROLLE' => $rolle,
         'PRAXISHERZ_RECHTE' => $rechte, 'PRAXISHERZ_CSRF' => str_repeat('b', 64), 'HTTP_HOST' => 'praxisherz.example.org', 'PRAXISHERZ_PERSONEN' => rawurlencode(json_encode(PERSONEN)),
-        'PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))];
+        'PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))]
+        + ($rolle === 'admin' ? ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['apps' => ['/tasks/' => 'Aufgaben'], 'ids' => ['/tasks/' => 'tasks'], 'admin' => true, 'login' => $wer]))] : []);
     $get = [];
     parse_str((string)parse_url($uri, PHP_URL_QUERY), $get);
     $code = '$_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; $_POST = ' . var_export($post ?? [], true) . ';'
@@ -48,7 +49,7 @@ check(str_contains(aufruf($dir, '/tasks/', 'anna', ''), '#CODE=403'), 'ohne Rech
 check(str_contains(aufruf($dir, '/tasks/listen', 'anna', 'abhaken'), '#CODE=403'), '„Listen“ nur mit Recht');
 check(str_contains(aufruf($dir, '/tasks/gibtsnicht', 'anna', 'abhaken'), '#CODE=404'), 'unbekannte Seite');
 $o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin');
-check(str_contains($o, 'href="/tasks/listen" aria-current="page"') && str_contains($o, 'Neue Aufgabe') && str_contains($o, 'Wochenplan der Arbeitsplätze') && str_contains($o, 'name="plan[anna][1][0]"')
+check(str_contains($o, 'href="/tasks/listen" aria-current="page"') && str_contains($o, 'Neue Aufgabe') && str_contains($o, '<h2>Wochenplan') && str_contains($o, 'name="plan[anna][1][0]"')
     && str_contains($o, '<option value="MFA"') && str_contains($o, 'Impfmanagement'), 'Seite Listen');
 check(!str_contains($o, ' style="'), 'keine Inline-Stile (CSP)');
 check(str_contains($o, 'class="ib rot" type="submit" title="Arbeitsplatz „Empfang“ löschen"') && str_contains($o, 'data-loeschen="Arbeitsplatz löschen?"') && !str_contains($o, 'data-frage'), 'Löschen als runder Knopf mit Rückfrage an der Stelle');
@@ -274,7 +275,7 @@ check(count($rot) === 1 && $rot[0]['stufe'] === 'err' && $rot[0]['zahl'] === 1 &
 check(!array_filter(hinweise(aufruf($dir, '/tasks/hinweise', 'ben', 'abhaken')), fn($x) => $x['marke'] === 'außerhalb'), 'Abweichung nicht im Überblick der MFA');
 // Benachrichtigung
 $o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin');
-check(str_contains($o, 'Benachrichtigung bei Abweichung') && str_contains($o, 'E-Mail ist in der Basis für dieses Modul noch nicht eingerichtet'), 'Listen: Benachrichtigung mit Hinweis auf fehlende E-Mail');
+check(str_contains($o, 'Bei abweichendem Messwert E-Mail an') && str_contains($o, 'E-Mail ist in der Basis für dieses Modul noch nicht eingerichtet'), 'Listen: Benachrichtigung mit Hinweis auf fehlende E-Mail');
 check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'meldung-speichern', 'adressen' => 'keine adresse'])), 'fehler='), 'ungültige Adresse abgelehnt');
 check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'meldung-speichern', 'adressen' => 'leitung@example.org; praxis@example.org'])), 'ok=meldung#benachrichtigung')
     && db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'abweichung_mail'")->fetchColumn() === 'leitung@example.org,praxis@example.org', 'Adressen gespeichert');
@@ -332,12 +333,25 @@ check(substr_count($o, '<template data-tk-inhalt>') === 2, 'Formulare erst beim 
 $o = aufruf($dir, '/tasks/bestellung?ansicht=artikel&a=2', 'ben', 'abhaken,bestellen');
 check(substr_count($o, '<template data-tk-inhalt>') === 1, 'gewählter Artikel ohne Umweg');
 $o = aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', $post(['aktion' => 'artikel-speichern', 'id' => '2', 'name' => 'Tupfer steril', 'lieferant' => '1', 'einheit' => 'Packung', 'mehrzahl' => 'Packungen', 'mengen' => '5']));
-check(str_contains($o, '#ORT=/tasks/bestellung?ansicht=artikel&') && str_contains($o, 'a=2'), 'nach dem Speichern wieder beim Artikel: ' . substr($o, -100));
+check(str_contains($o, '#ORT=/tasks/bestellung?ansicht=artikel&') && str_contains($o, 'a=2') && str_ends_with(trim($o), '#artikel-2'), 'nach dem Speichern wieder beim Artikel: ' . substr($o, -100));
+$o = aufruf($dir, '/tasks/bestellung?ansicht=artikel&a=2', 'ben', 'abhaken,bestellen');
+check(preg_match('/id="artikel-2" data-suche="tupfer steril[^"]*" open>/', $o) === 1 && !str_contains($o, 'data-alist-suche'), 'Artikel aufgeklappt; Suche erst bei vielen Artikeln');
+check(str_contains(aufruf($dir, '/tasks/bestellung?artikel=2', 'ben', 'abhaken,bestellen'), 'ansicht=artikel&amp;a=2#artikel-2">Artikel ändern</a>') && !str_contains(aufruf($dir, '/tasks/bestellung?artikel=2', 'anna', 'abhaken'), 'Artikel ändern'), '„Artikel ändern“ auf der Seite des Artikels nur mit Recht');
+for ($i = 0; $i < 6; $i++) db($dir)->exec("INSERT INTO artikel (name, lieferant) VALUES ('Suchprobe $i', 1)");
+$o = aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen');
+check(str_contains($o, 'data-alist-suche') && substr_count($o, 'data-alist-gruppe') === 1, 'Artikelliste mit Suchfeld');
+db($dir)->exec("DELETE FROM artikel WHERE name LIKE 'Suchprobe%'");
 $o = aufruf($dir, '/tasks/bestellung?suche=hand', 'anna', 'abhaken');
 check(str_contains($o, 'data-suche="handschuhe nitril m 4711 medizinbedarf &lt;beispiel&gt;"') && !str_contains($o, 'Tupfer steril') && str_contains($o, 'data-artikel-suche'), 'Kacheln mit Suche (auch ohne Skript)');
 // Melden über die Kachel, doppeltes Melden führt auf die Seite des Artikels
 $o = aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'melden', 'artikel' => '1', 'art' => 'melden']));
 check(str_contains($o, '#ORT=/tasks/bestellung?ok=gemeldet#k1') && (int)db($dir)->query('SELECT menge FROM bestellungen')->fetchColumn() === 2, 'Kachel meldet Standardmenge');
+// Lieferant ohne E-Mail-Adresse: Weg zum Formular, nur für Bestellende
+db($dir)->exec("UPDATE lieferanten SET email = '' WHERE id = 1");
+$o = aufruf($dir, '/tasks/bestellung?ansicht=liste', 'ben', 'abhaken,bestellen');
+check(str_contains($o, 'ansicht=artikel&amp;l=1#lieferant-1">E-Mail-Adresse eintragen</a>') && !str_contains(aufruf($dir, '/tasks/bestellung?ansicht=liste', 'anna', 'abhaken'), 'E-Mail-Adresse eintragen'), 'fehlende Adresse: direkt eintragen');
+check(str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel&l=1', 'ben', 'abhaken,bestellen'), 'id="lieferant-1" open>'), 'Lieferant aufgeklappt');
+check(str_ends_with(trim(aufruf($dir, '/tasks/bestellung?ansicht=artikel&l=1', 'ben', 'abhaken,bestellen', 'mitarbeiter', $post(['aktion' => 'lieferant-speichern', 'id' => '1', 'name' => 'Medizinbedarf <Beispiel>', 'kundennr' => '12345', 'email' => 'bestellung@example.org']))), '&l=1&ok=lieferant#lieferant-1'), 'nach dem Speichern wieder beim Lieferanten');
 $o = aufruf($dir, '/tasks/bestellung', 'erika', 'abhaken', 'mitarbeiter', $post(['aktion' => 'melden', 'artikel' => '1', 'art' => 'melden']));
 check(preg_match('/#ORT=(\S+)/', $o, $m) === 1 && str_starts_with($m[1], '/tasks/bestellung?artikel=1&fehler=') && (int)db($dir)->query('SELECT menge FROM bestellungen')->fetchColumn() === 2, 'doppelt melden abgelehnt');
 $o = aufruf($dir, $m[1], 'erika', 'abhaken');
@@ -505,7 +519,26 @@ $j = json_decode(explode("\n#CODE", $scan(['code' => 'https://praxis.example.org
 check(($j['stand'] ?? '') === 'doppelt' && ($j['frage'] ?? '') === 'Mehr bestellen?', 'Warteliste: schon auf der Liste → Frage: ' . json_encode($j));
 $j = json_decode(explode("\n#CODE", $scan(['artikel' => $aid, 'ja' => true]))[0], true);
 check(($j['stand'] ?? '') === 'gemeldet' && (int)db($dir)->query('SELECT menge FROM bestellungen WHERE bestellt = 0 AND artikel = ' . $aid)->fetchColumn() === 4, 'Warteliste: „Ja“ = Standardmenge dazu: ' . json_encode($j));
-check((json_decode(explode("\n#CODE", $scan(['code' => '-09876544']))[0], true)['stand'] ?? '') === 'fehler', 'Warteliste: unbekannter Code');
+// Unbekannter Strichcode: ohne Recht an die Person, die bestellt; mit Recht den Artikel wählen, Code merken und melden
+$j = json_decode(explode("\n#CODE", $scan(['code' => '-09876544']))[0], true);
+check($j['stand'] === 'unbekannt' && $j['waehlen'] === false && str_contains($j['text'], 'Bitte die Person fragen, die bestellt.'), 'Warteliste: unbekannter Code ohne Recht: ' . json_encode($j));
+check(str_contains($scan(['code' => '-09876544', 'artikel' => $aid, 'merken' => true]), '#CODE=403') && !str_contains(aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken'), 'data-scan-artikel'), 'Code merken nur mit Recht');
+check(str_contains(aufruf($dir, '/tasks/bestellung', 'ben', 'abhaken,bestellen'), '<template data-scan-artikel><select'), 'Auswahl der Artikel für unbekannte Codes');
+$scanB = static fn(array $d): array => json_decode(explode("\n#CODE", aufruf($dir, '/tasks/bestellung/scan', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, ['HTTP_X_PRAXISHERZ_CSRF' => str_repeat('b', 64)], json_encode($d)))[0], true);
+$j = $scanB(['code' => '-09876544']);
+check($j['stand'] === 'unbekannt' && $j['waehlen'] === true, 'mit Recht: Artikel wählen');
+$codeVon = static fn(int $id): string => (string)db($dir)->query('SELECT code FROM artikel WHERE id = ' . $id)->fetchColumn();
+$alterCode = $codeVon($aid);
+db($dir)->exec("UPDATE artikel SET code = 'gtin:04099999000018' WHERE id = $aid");
+$j = $scanB(['code' => '-09876544', 'artikel' => $aid, 'merken' => true]);
+check($j['stand'] === 'unbekannt' && $j['waehlen'] === true && str_contains($j['text'], 'schon ein anderer Strichcode') && $codeVon($aid) === 'gtin:04099999000018', 'hinterlegter Code wird nicht ersetzt');
+db($dir)->exec("UPDATE artikel SET code = '' WHERE id = $aid");
+$j = $scanB(['code' => '-09876544', 'artikel' => $aid, 'merken' => true]);
+check($j['stand'] === 'doppelt' && $codeVon($aid) !== '', 'Code gemerkt und danach wie jeder Scan gemeldet: ' . json_encode($j));
+check(($scanB(['code' => '-09876544'])['stand'] ?? '') === 'doppelt', 'der nächste Scan kennt den Artikel');
+check(($scanB(['code' => '-09876544', 'artikel' => $aid, 'merken' => true])['stand'] ?? '') === 'doppelt', 'zweiter Scan desselben Codes, inzwischen gemerkt: Frage statt Fehler');
+db($dir)->exec("UPDATE artikel SET code = '$alterCode' WHERE id = $aid");
+check(($scanB(['code' => ''])['stand'] ?? '') === 'fehler', 'nicht lesbar bleibt ein Fehler');
 $o = aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'scan-melden', 'code' => '-09876544']));
 check(str_contains($o, 'gescannt=0') && str_contains(urldecode($o), 'keinen Bestellartikel'), 'unbekannter Code gemeldet');
 db($dir)->exec('UPDATE artikel SET code = \'gtin:04012345000016\' WHERE id = ' . $aid);
@@ -570,10 +603,12 @@ $o = aufruf($dir, '/tasks/ablaeufe?bearbeiten=1&schritt=3', 'erika', '', 'admin'
 check(str_contains($o, 'Schritt bearbeiten') && str_contains($o, 'name="quellen[]" value="1" checked') && str_contains($o, 'value="0; +5 %; +10 %"') && str_contains($o, 'title="Nach oben: Bestellmenge') && !str_contains($o, ' style="'), 'Editor: Schritt mit Rechnung');
 $o = aufruf($dir, '/tasks/ablaeufe', 'erika', '', 'admin', $post(['aktion' => 'ablauf-speichern', 'id' => '0', 'titel' => 'Hygieneschulung', 'ziel' => 'alle', 'intervall' => 'jahr', 'start' => date('Y-m-d')]));
 check(str_contains($o, '#ORT=/tasks/ablaeufe?bearbeiten=3&schritt=neu&ok=ab-gespeichert'), 'neuer Ablauf, weiter zum ersten Schritt');
+check(str_contains(aufruf($dir, '/tasks/ablaeufe?ablauf=3', 'erika', '', 'admin'), 'bearbeiten=3&amp;schritt=neu">Ersten Schritt anlegen</a>') && str_contains(aufruf($dir, '/tasks/ablaeufe?ablauf=3', 'anna', 'abhaken'), 'noch keine Schritte. Bitte die Praxisleitung fragen.'), 'Ablauf ohne Schritte: ersten anlegen');
 $o = aufruf($dir, '/tasks/ablaeufe', 'erika', '', 'admin', $post(['aktion' => 'ablauf-schritt-speichern', 'ablauf' => '3', 'id' => '0', 'titel' => 'Termin festlegen', 'art' => 'haken', 'faellig_art' => 'sofort']));
 check(str_contains($o, 'bearbeiten=3&schritt=16&ok=ab-schritt'), 'Schritt angelegt');
 $o = aufruf($dir, '/tasks/ablaeufe', 'erika', '', 'admin', $post(['aktion' => 'ablauf-aktiv', 'id' => '3', 'an' => '0']));
 check(str_contains($o, 'ok=ab-aus') && (int)db($dir)->query('SELECT aktiv FROM ablaeufe WHERE id = 3')->fetchColumn() === 0, 'ausgeschaltet');
+check(str_contains(aufruf($dir, '/tasks/ablaeufe?ablauf=3', 'erika', '', 'admin'), '>Einschalten</button>') && str_contains(aufruf($dir, '/tasks/ablaeufe', 'erika', '', 'admin', $post(['aktion' => 'ablauf-aktiv', 'id' => '3', 'an' => '1', 'von' => 'ablauf'])), '#ORT=/tasks/ablaeufe?ablauf=3&ok=ab-an'), 'am Ablauf wieder einschalten und dort bleiben');
 $o = aufruf($dir, '/tasks/ablaeufe', 'erika', '', 'admin', $post(['aktion' => 'ablauf-loeschen', 'id' => '3']));
 check(str_contains($o, 'ok=ab-weg') && (int)db($dir)->query('SELECT COUNT(*) FROM ablaeufe')->fetchColumn() === 2, 'gelöscht');
 
@@ -680,7 +715,11 @@ $liste = array_map(fn($n) => ['id' => (int)$ids[$n], 'name' => $n, 'farbe' => 0]
 $basisKopf = ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode(json_encode(['id' => str_repeat('c', 16), 'name' => 'PC-Telefon', 'online' => true, 'bereich' => (int)$ids['Telefon'],
     'bereiche' => $liste, 'bereiche_uebernommen' => true]))];
 $o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin', null, $basisKopf);
-check(str_contains($o, 'href="/hilfe/arbeitsplatz?ansicht=bereiche"') && !str_contains($o, 'Neuer Arbeitsplatz, z. B.') && !str_contains($o, 'Bereich je PC'), 'Einstellungen: Arbeitsplätze nur noch als Verweis auf die Basis');
+check(str_contains($o, 'href="/hilfe/arbeitsplatz?ansicht=bereiche"') && !str_contains($o, 'Neuer Arbeitsplatz, z. B.') && !str_contains($o, 'id="pc-bereich"') && !str_contains($o, 'value="pc-bereich"'), 'Einstellungen: Arbeitsplätze nur noch als Verweis auf die Basis');
+// Thema „Wer macht was“: drei Teile mit ihren bisherigen Kennungen, danach Zeitfenster und Benachrichtigung; nach dem Speichern wieder beim Teil
+check(preg_match('~<div data-einst><section class="card" id="aufgaben".*</section><section class="einst-thema" id="g-wer" data-titel="Wer macht was" data-symbol="team"><details class="fold" id="arbeitsplaetze".*<details class="fold" id="funktionen".*<details class="fold" id="wochenplan".*</details></section><details class="fold" id="zeitfenster".*<details class="fold" id="benachrichtigung"~s', $o) === 1, 'Einstellungen nach Themen');
+check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'plan-speichern', 'plan' => []])), '#ORT=/tasks/listen?ok=plan#wochenplan'), 'Wochenplan: nach dem Speichern wieder dort');
+$leerKopf = ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode(json_encode(['bereiche' => [], 'bereiche_uebernommen' => true]))];
 $o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'platz-speichern', 'id' => '0', 'name' => 'Neu']), $basisKopf);
 check(str_contains(urldecode($o), 'Einrichtung → Arbeitsplätze') && (int)db($dir)->query("SELECT COUNT(*) FROM plaetze WHERE name = 'Neu'")->fetchColumn() === 0, 'eigenes Anlegen abgelehnt: ' . substr($o, -200));
 $o = aufruf($dir, '/tasks/', 'ben', 'abhaken', 'mitarbeiter', null, $basisKopf);
@@ -691,6 +730,13 @@ $weniger = array_values(array_filter($liste, fn($b) => $b['name'] !== 'Telefon')
 $kopf2 = ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode(json_encode(['bereiche' => $weniger, 'bereiche_uebernommen' => true]))];
 aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', null, $kopf2);
 check((int)db($dir)->query('SELECT aktiv FROM plaetze WHERE id = ' . (int)$ids['Telefon'])->fetchColumn() === 0, 'in der Basis gelöschter Bereich ist hier nicht mehr aktiv');
+$aktive = array_column(db($dir)->query('SELECT id FROM plaetze WHERE aktiv = 1')->fetchAll(), 'id');
+db($dir)->exec('UPDATE plaetze SET aktiv = 0');
+foreach (['/tasks/', '/tasks/team', '/tasks/raster', '/tasks/listen'] as $s) {
+    check(str_contains(aufruf($dir, $s, 'erika', '', 'admin', null, $leerKopf), 'href="/hilfe/arbeitsplatz?ansicht=bereiche">Arbeitsplätze anlegen</a>'), "$s ohne Arbeitsplätze: anlegen");
+}
+check(str_contains(aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', null, $leerKopf), 'Bitte den Admin fragen.'), 'ohne Recht: den Admin fragen');
+if ($aktive) db($dir)->exec('UPDATE plaetze SET aktiv = 1 WHERE id IN (' . implode(',', array_map('intval', $aktive)) . ')');
 
 // Morgenübersicht: Aufgaben einer Person, die heute fehlt, melden und für heute übernehmen
 $pdo = db($dir);

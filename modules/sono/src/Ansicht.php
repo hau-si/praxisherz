@@ -114,6 +114,7 @@ final class Ansicht {
         $o .= '</div><p class="vg-ablage">Ablage: <a href="' . sono_h(self::u('/', ['bereich' => 'alle'])) . '"' . ($bereich === 'alle' ? ' aria-current="page"' : '') . '>Letzte ' . Studien::LISTE_TAGE . ' Tage</a> · <a href="' . sono_h(self::u('/vorgaenge')) . '">Vorgänge</a></p>'
             . '<form method="get" action="' . sono_h(self::u('/')) . '" class="so-suchform" role="search"><input type="hidden" name="bereich" value="alle"><input type="search" name="q" id="so-suche" value="' . sono_h(self::$suche)
             . '" placeholder="Name oder Nummer suchen" title="Mit der Eingabetaste in allen Untersuchungen suchen" aria-label="Untersuchungen durchsuchen" maxlength="60"></form>'
+            . ($geraete && !($dienst['laeuft'] && $dienst['bilder']) ? '<p class="error" role="alert">Der Empfang für die Sonogeräte läuft nicht, neue Bilder kommen nicht an (Einrichtung → Module → Sono).</p>' : '')
             . (self::$suche === '' ? '' : '<p class="so-tage">Suche in allen Untersuchungen · <a href="' . sono_h(self::u('/', ['bereich' => $bereich])) . '">Suche aufheben</a></p>') . '<div class="vg-liste" id="so-liste">';
         foreach ($liste as $s) {
             // Marke nur bei Fehlern; den normalen Stand sagen Farbstreifen und Untertext.
@@ -126,10 +127,10 @@ final class Ansicht {
         if (!$liste) $o .= '<p class="vg-leer">' . (self::$suche !== '' ? 'Keine Untersuchung gefunden.' : ($bereich === 'offen' ? 'Keine offene Untersuchung.' : 'Keine Untersuchung in den letzten ' . Studien::LISTE_TAGE . ' Tagen.')) . '</p>';
         $o .= '<p class="vg-leer so-keintreffer" hidden>Hier nichts gefunden. Enter sucht in allen Untersuchungen.</p>';
         $o .= '</div>';
-        if (!$geraete) $stand = 'Noch kein Sonogerät eingerichtet (Einstellungen → Geräte).';
-        elseif (!$dienst['laeuft']) $stand = 'Der Empfang für die Sonogeräte läuft nicht.';
+        if (!$geraete) $stand = 'Noch kein Sonogerät eingerichtet' . (self::$r['admin'] ?? false ? ' (Einstellungen → Sonogerät).' : '. Bitte den Admin fragen.');
+        elseif (!($dienst['laeuft'] && $dienst['bilder'])) $stand = '';
         else $stand = count($geraete) === 1 ? 'Gerät „' . $geraete[0]['name'] . '“ · Empfang läuft' : count($geraete) . ' Geräte · Empfang läuft';
-        return $o . '<p class="vg-leer">' . sono_h($stand) . '</p></aside>';
+        return $o . ($stand !== '' ? '<p class="vg-leer">' . sono_h($stand) . '</p>' : '') . '</aside>';
     }
 
     /** Nachname und Vorname für die Karte „Mustermann, Max“: aus T2med, sonst aus „Nachname, Vorname“ oder das letzte Wort als Nachname. */
@@ -194,7 +195,7 @@ final class Ansicht {
             $o .= ($vorwahl === -1 ? '' : '<label class="chip"><input type="radio" name="geraet" value="0"' . ($vorwahl === 0 ? ' checked' : '') . '>Alle Geräte</label>') . '</div>'
                 . ($vorwahl === -1 ? '<p class="hinweis">Bitte das Gerät wählen, an dem untersucht wird.</p>' : '') . '</fieldset>';
         } elseif ($geraete) $o .= '<input type="hidden" name="geraet" value="' . (int)$geraete[0]['id'] . '">';
-        else $o .= '<p class="error" role="alert">Es ist noch kein Sonogerät eingerichtet. Der Auftrag wird angelegt, erscheint aber auf keinem Gerät.' . (self::$r['admin'] ?? false ? ' <a href="' . sono_h(self::u('/einstellungen', ['g' => 'neu'])) . '#geraete">Sonogerät einrichten</a>' : '') . '</p>';
+        else $o .= '<p class="error" role="alert">Es ist noch kein Sonogerät eingerichtet. Der Auftrag wird angelegt, erscheint aber auf keinem Gerät.' . (self::$r['admin'] ?? false ? ' <a href="' . sono_h(self::u('/einstellungen', ['g' => 'neu'])) . '#geraete">Sonogerät einrichten</a>' : ' Bitte den Admin fragen.') . '</p>';
         return $o . '<p class="so-ed-fuss"><button class="primary mit-icon" type="submit">' . self::ico('senden') . 'Auf die Warteliste des Geräts</button></p></form></section>';
     }
 
@@ -547,7 +548,7 @@ final class Ansicht {
         if ($unterwegs) return '<p class="hinweis so-fernzeile" data-so-holen="' . (int)$s['id'] . '" aria-busy="true">' . self::ico('aktualisieren') . ' ' . ($unterwegs === 1 ? 'Ein Bild wird' : $unterwegs . ' Bilder werden') . ' aus dem Netzwerkordner geholt …</p>';
         return '<form method="post" action="' . sono_h(self::u('/')) . '" class="so-fernzeile">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="holen"><input type="hidden" name="id" value="' . (int)$s['id'] . '"><input type="hidden" name="zurueck" value="' . sono_h($zurueck) . '">'
             . '<p class="hinweis">' . ($fern === 1 ? 'Ein Bild liegt' : $fern . ' Bilder liegen') . ' nur noch im Netzwerkordner – hier ist die kleine Vorschau zu sehen. '
-            . self::hilfe('Ältere Bilder werden nach der eingestellten Zeit ausgelagert (Einstellungen → Bilder), damit der Server nicht vollläuft. Mit „Bilder holen“ kommen sie in voller Größe zurück, zum Beispiel für den Vergleich. Nach einer Woche liegen sie von selbst wieder nur im Netzwerkordner.') . '</p>'
+            . self::hilfe('Ältere Bilder werden nach der eingestellten Zeit ausgelagert (Einstellungen → Aufbewahrung), damit der Server nicht vollläuft. Mit „Bilder holen“ kommen sie in voller Größe zurück, zum Beispiel für den Vergleich. Nach einer Woche liegen sie von selbst wieder nur im Netzwerkordner.') . '</p>'
             . '<button class="secondary mit-icon" type="submit">' . self::ico('herunter') . 'Bilder holen</button></form>';
     }
 

@@ -43,6 +43,8 @@ $nora = Verzeichnis::nachPatientennummer('7001');
 check($j['stand'] === 'neu' && $j['achtung'] === false && str_contains($j['meldung'], 'Verzeichnis') && $nora['nachname'] === 'Neuhand' && str_contains((string)json_encode(Verzeichnis::verlauf((int)$nora['rid'])), 'Von Hand angelegt'), 'übernommen: ' . json_encode($j));
 check(json_decode($frage($a, $handP('7001'))->body, true)['meldung'] === '' && json_decode($frage($a, $handP('7001', '1983-05-06'))->body, true)['achtung'] === true
     && json_decode($frage($a, $handP('7002'))->body, true)['stand'] === 'andere' && Verzeichnis::nachPatientennummer('7002') === null, 'schon da: still; Widerspruch: bitte prüfen');
+check(json_decode($frage($a, $handP('7001', '1983-05-06'))->body, true)['link'] === '/verwaltung/patienten?id=' . $nora['rid'] && json_decode($frage($a, $handP('7002'))->body, true)['link'] === '/verwaltung/patienten?id=' . $nora['rid'],
+    'Widerspruch: Weg zum Eintrag, auch bei gleichem Namen mit anderer Nummer');
 check($frage($b, ['aktion' => 'widerrufen'])->status === 422 && Verzeichnis::eintrag($rid)['einw'] === 'ja', 'ohne Recht kein Widerruf');
 check(json_decode($frage($a, ['patient' => ['nummer' => '', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-04-01']])->body, true)['verzeichnis'] === null, 'nur Nachname und Geburtsdatum: nichts');
 check(json_decode($frage($a, ['patient' => ['geburtsdatum' => '1971-04-01'] + MAX])->body, true)['verzeichnis'] === null, 'Nummer mit anderem Geburtsdatum: nichts');

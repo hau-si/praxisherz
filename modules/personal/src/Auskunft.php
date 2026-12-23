@@ -14,7 +14,7 @@ final class Auskunft {
         $an = Fristen::mailAdressen();
         $urlaub = Urlaub::einstellung('urlaub_mail') === '1';
         return ['fristen' => [
-            ['was' => 'Zeiterfassung (Arbeitszeiten, Protokoll)', 'nach' => $jahre >= Zeiten::AUFBEWAHREN_MIN ? $jahre . ' vollen Jahren' : '', 'link' => $hier . '#zeit'],
+            ['was' => 'Zeiterfassung (Arbeitszeiten, Protokoll)', 'nach' => $jahre >= Zeiten::AUFBEWAHREN_MIN ? $jahre . ' vollen Jahren' : '', 'link' => $hier . '#aufbewahrung'],
             ['was' => 'Abgesagte Bewerbungen mit Unterlagen', 'nach' => intdiv(Bewerbungen::LOESCHEN_TAGE, 30) . ' Monaten', 'link' => ''],
             ['was' => 'Meldung an Telefon und Dokumente, wer fehlt (nur Anmeldename)', 'nach' => 'dem jeweiligen Tag', 'link' => ''],
             ['was' => 'Personalakten, Verträge, Dokumente', 'nach' => '', 'link' => '']], 'ki' => [],

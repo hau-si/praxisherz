@@ -63,7 +63,7 @@ label = "Sono: Befundbausteine ändern"
 aktion = "sono"
 label = "Sono"
 
-# Schnellstart: Patient mit einem Klick auf die Warteliste; welche Untersuchung, steht in Sono → Einstellungen → Eintrag in T2med
+# Schnellstart: Patient mit einem Klick auf die Warteliste; welche Untersuchung, steht in Sono → Einstellungen → In die Akte
 [[starters]]
 aktion = "sono-schnell-1"
 label = "Sono: Schnellstart 1"

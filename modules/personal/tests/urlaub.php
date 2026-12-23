@@ -144,10 +144,17 @@ Urlaub::loeschen($jw, $erika);
 check(Urlaub::eintrag($jw) === null && fehler(fn() => Urlaub::loeschen($jw, $erika), 'nicht mehr'), 'gestrichen');
 
 // Einstellungen
-Urlaub::einstellungenSpeichern(['urlaub_verfall' => '30.6.', 'urlaub_mindest' => '3', 'urlaub_mail' => '1', 'konto_ab' => '2027-03-01']);
+Urlaub::einstellungenSpeichern(['urlaub_verfall' => '30.6.', 'urlaub_mail' => '1']);
+$wahl = [Urlaub::einstellung('urlaub_mail'), Urlaub::einstellung('urlaub_verfall_hinweis'), Urlaub::einstellung('urlaub_rundung')];
+Urlaub::mindestSpeichern(['urlaub_mindest' => '3']);
+Konto::abSpeichern(['konto_ab' => '2027-03-01']);
+check([Urlaub::einstellung('urlaub_mail'), Urlaub::einstellung('urlaub_verfall_hinweis'), Urlaub::einstellung('urlaub_rundung')] === $wahl, 'Mindestbesetzung und Stundenkonto ändern nur sich selbst');
 check(Urlaub::einstellung('urlaub_verfall') === '06-30' && Urlaub::einstellung('urlaub_mindest') === '3' && Konto::ab() === '2027-03-01', 'Einstellungen gespeichert');
 check(fehler(fn() => Urlaub::einstellungenSpeichern(['urlaub_verfall' => '31.02.']), 'Tag und Monat') && fehler(fn() => Urlaub::einstellungenSpeichern(['urlaub_verfall' => 'März']), 'Tag und Monat'), 'Verfallstag geprüft');
-Urlaub::einstellungenSpeichern(['urlaub_verfall' => '', 'urlaub_mindest' => '0', 'konto_ab' => '2027-03-01']);
+Urlaub::einstellungenSpeichern(['urlaub_verfall' => '', 'urlaub_mindest' => '9', 'konto_ab' => '']);
+check(Urlaub::einstellung('urlaub_mindest') === '3' && Konto::ab() === '2027-03-01', 'Urlaub speichern lässt Mindestbesetzung und Stundenkonto stehen');
+check(fehler(fn() => Konto::abSpeichern([]), 'leer lassen') && Konto::ab() === '2027-03-01', 'Stundenkonto: ohne Feld bleibt der Tag');
+Urlaub::mindestSpeichern(['urlaub_mindest' => '0']);
 check(Urlaub::einstellung('urlaub_verfall') === '' && Urlaub::einstellung('urlaub_mail') === '0', 'leer = verfällt nie, E-Mail aus');
 
 // ---- Stundenkonto ----------------------------------------------------------------------------------------------------------
@@ -219,7 +226,7 @@ check(Urlaub::anspruch($dora, 2026) === 17.4 && Urlaub::anspruch($dora, 2027) ==
 check(str_contains($zt(Urlaub::jahresurlaub($dora, Urlaub::stand($d, '2027-06-30'), 2027)), 'Zuschlag wegen Alter (ab 55 Jahren) = + 2 | Zusammen bei 5 Arbeitstagen je Woche = 31 | Bei 3 Arbeitstagen je Woche: 31 × 3 ÷ 5 = 18,6 | Gerundet = 19'), 'Rechenweg nennt den Zusatzurlaub');
 Speicher::einstellen('urlaub_alter_tage', '0');
 check(Urlaub::anspruch($dora, 2027) === 17.4, 'Zusatztage 0 = kein Zusatzurlaub nach Alter');
-Urlaub::einstellungenSpeichern(['urlaub_verfall' => '31.03.', 'urlaub_mindest' => '0', 'urlaub_rundung' => 'auf', 'urlaub_alter' => '50', 'urlaub_alter_tage' => '1']);
+Urlaub::einstellungenSpeichern(['urlaub_verfall' => '31.03.', 'urlaub_rundung' => 'auf', 'urlaub_alter' => '50', 'urlaub_alter_tage' => '1']);
 check(Urlaub::anspruch($dora, 2026) === 18.0 && fehler(fn() => Urlaub::einstellungenSpeichern(['urlaub_rundung' => 'x']), 'Bruchteile'), 'Alter und Tage sind einstellbar: (29 + 1) × 3 ÷ 5 = 18');
 Speicher::einstellen('urlaub_alter', '55');
 Speicher::einstellen('urlaub_alter_tage', '2');
@@ -372,7 +379,8 @@ check(Urlaub::einstellung('urlaub_2412') === 'halb' && Urlaub::anteil('2037-12-2
 $voll = Urlaub::soll($anna, '2037-12-17');
 $stand = json_encode([Urlaub::tage($anna, '2037-12-17', '2037-12-17'), Urlaub::tage($anna, '2037-12-24', '2037-12-24'), Urlaub::tage($anna, '2037-12-24', '2037-12-24', 'vm'), Urlaub::soll($anna, '2037-12-24'), $voll]);
 check($voll > 0 && $stand === json_encode([1.0, 0.5, 0.5, (int)round($voll / 2), $voll]), 'halber Urlaubstag und halbes Soll: ' . $stand);
-$es = ['urlaub_verfall' => '31.03.', 'urlaub_mindest' => '0', 'konto_ab' => ''];
+Konto::abSpeichern(['konto_ab' => '']);
+$es = ['urlaub_verfall' => '31.03.'];
 Urlaub::einstellungenSpeichern($es + ['urlaub_2412' => 'frei', 'urlaub_3112' => 'ganz']);
 check(Urlaub::tage($anna, '2037-12-24', '2037-12-24') === 0.0 && Urlaub::soll($anna, '2037-12-24') === 0 && Urlaub::tage($anna, '2037-12-31', '2037-12-31') === 1.0 && Urlaub::tage($anna, '2037-12-31', '2037-12-31', 'nm') === 0.5
     && Urlaub::soll($anna, '2037-12-31') === $voll, 'frei: kein Urlaubstag; ganz: wie jeder Arbeitstag');
@@ -409,7 +417,7 @@ check((int)Speicher::pdo()->query('SELECT COUNT(*) FROM urlaub_kenntnis')->fetch
 
 // Resturlaub, der verfällt, ist nur für Tage bis zum Verfallstag buchbar (Anspruch 30, Rest 5, Verfall 31.03.)
 $jetzt('2028-01-10 09:00');
-Urlaub::einstellungenSpeichern(['urlaub_verfall' => '31.03.', 'urlaub_mindest' => '0', 'konto_ab' => '']);
+Urlaub::einstellungenSpeichern(['urlaub_verfall' => '31.03.']);
 Urlaub::vergessen();
 $werM = ['login' => 'max', 'name' => 'Max Mustermann'];
 $mx = Personal::speichern(0, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'art' => 'mfa', 'login' => 'max', 'geburt' => '1992-04-04', 'eintritt' => '2021-01-01', 'berufsjahre_ab' => '2016-01-01'], ['anna', 'ben', 'max'], $erika);
@@ -572,11 +580,12 @@ check($kn === [['art' => 'azubi', 'da' => 0, 'mind' => 1]] && Urlaub::knappText(
 $kn = Urlaub::knapp($bs, ['' => 4, 'mfa' => 2, 'arzt' => 3], ['id' => 3, 'art' => 'mfa']);
 check(Urlaub::knappText($kn) === 'insgesamt 3 von 4, MFA 1 von 2', 'ohne die Person: insgesamt und eigene Gruppe, nicht die Ärzte: ' . Urlaub::knappText($kn));
 check(Urlaub::knapp($bs, ['' => 4, 'mfa' => 2], ['id' => 9, 'art' => 'mfa']) === [], 'wer schon abwesend zählt, wird nicht doppelt abgezogen');
-Urlaub::einstellungenSpeichern(['urlaub_verfall' => '31.03.', 'urlaub_mindest' => '0', 'urlaub_mindest_mfa' => '2', 'konto_ab' => Konto::ab()]);
+Urlaub::mindestSpeichern(['urlaub_mindest' => '0', 'urlaub_mindest_mfa' => '2']);
 check(Urlaub::mindest() === ['mfa' => 2], 'Mindestbesetzung je Gruppe gespeichert');
-Urlaub::einstellungenSpeichern(['urlaub_verfall' => '31.03.', 'urlaub_mindest' => '0', 'konto_ab' => Konto::ab()]);
+Urlaub::mindestSpeichern(['urlaub_mindest' => '0']);
 check(Urlaub::mindest() === ['mfa' => 2], 'fehlt das Feld, bleibt die Zahl der Gruppe');
-try { Urlaub::einstellungenSpeichern(['urlaub_verfall' => '31.03.', 'urlaub_mindest' => '0', 'urlaub_mindest_mfa' => '-1', 'konto_ab' => Konto::ab()]); check(false, 'negative Mindestbesetzung abgelehnt'); } catch (InvalidArgumentException) { check(true, 'negative Mindestbesetzung abgelehnt'); }
+try { Urlaub::mindestSpeichern(['urlaub_mindest' => '1', 'urlaub_mindest_mfa' => '-1']); check(false, 'negative Mindestbesetzung abgelehnt'); } catch (InvalidArgumentException) { check(true, 'negative Mindestbesetzung abgelehnt'); }
+check(Urlaub::mindest() === ['mfa' => 2], 'abgelehnt heißt: nichts geändert');
 Speicher::einstellen('urlaub_mindest_mfa', '0');
 Urlaub::loeschen($s2, $erika);
 Urlaub::sperreLoeschen($s1);

@@ -220,7 +220,7 @@
       form.elements.geburtsdatum.value = t.geburt || '';
       form.elements.nummer.value = t.nummer || '';
       suche.value = name;
-      satz.textContent = !t.geburt ? 'Im Verzeichnis fehlt das Geburtsdatum dieses Patienten. Bitte dort zuerst ergänzen.' : passtGeb ? 'Geburtsdatum stimmt überein.' : 'Achtung: anderes Geburtsdatum (' + datumDe(t.geburt) + '). Bitte vorher klären.';
+      satz.textContent = !t.geburt ? 'Bei diesem Patienten fehlt das Geburtsdatum. Bitte zuerst ergänzen (Praxis → Verzeichnis).' : passtGeb ? 'Geburtsdatum stimmt überein.' : 'Achtung: anderes Geburtsdatum (' + datumDe(t.geburt) + '). Bitte vorher klären.';
       satz.className = passtGeb ? 'fb-hinweis' : 'fb-warnung';
       satz.hidden = false;
       knopf.querySelector('span').textContent = 'Zu ' + name + ' zuordnen';
@@ -596,6 +596,9 @@
           e.preventDefault(); fehler('Bitte oben einen Patienten wählen.', pk || teil);
           var sf = pk && pk.querySelector('input[type="search"]'); if (sf) sf.focus();
         } else if (el.geburtsdatum && el.geburtsdatum.value === '') { e.preventDefault(); fehler('Bitte das Geburtsdatum eintragen.', pk || teil); el.geburtsdatum.focus(); }
+      }
+      if (!e.defaultPrevented && knopf && knopf.name === 'weg' && knopf.value === 'email' && el.email && el.email.value.trim() === '') {
+        e.preventDefault(); fehler('Bitte die E-Mail-Adresse eintragen.', pk || teil); el.email.focus();
       }
     });
 

@@ -17,7 +17,8 @@ final class BewertungAnsicht {
         }
         $o .= '</nav>';
         $e = Bewertung::einstellungen();
-        if (!Postfach::eingerichtet()) $o .= '<p class="fb-warnung">Der Briefkasten ist noch nicht verbunden' . (Ansicht::$r['admin'] ? ' (<a href="' . fb_h(Ansicht::u('/einstellungen')) . '">Einstellungen</a>)' : '') . '. Erst danach können Patienten bewerten.</p>';
+        if (!Postfach::eingerichtet()) $o .= '<p class="fb-warnung">Der Briefkasten ist noch nicht verbunden' . (Ansicht::$r['admin'] ? '' : ' – bitte den Admin fragen') . '. Erst danach können Patienten bewerten.'
+            . (Ansicht::$r['admin'] ? ' <a href="' . fb_h(Ansicht::u('/einstellungen')) . '#briefkasten">Briefkasten verbinden</a>' : '') . '</p>';
         elseif (!$e['an']) $o .= '<p class="fb-warnung">Die Bewertung ist ausgeschaltet (Reiter „Fragen“). Patienten können zurzeit nicht bewerten.</p>';
         return $o . match ($ansicht) {
             'fragen' => self::fragen($e),
@@ -173,7 +174,8 @@ final class BewertungAnsicht {
         if ($link === '') return '<section class="card"><p class="muted">Der QR-Code steht hier, sobald der Briefkasten verbunden ist.</p></section>';
         return '<section class="card"><h2>QR-Code zur Bewertung</h2><div class="fb-qr"><div class="fb-qr-bild">' . Qr::svg($aushang, 'role="img" aria-label="QR-Code zur Bewertung"') . '</div><div>'
             . '<p>Patienten scannen den Code mit der Handykamera und bewerten die Praxis in einer Minute – ohne Namen und ohne Anmeldung. Der Code gilt dauerhaft.</p>'
-            . '<p class="fb-link"><code>' . fb_h($link) . '</code></p><p class="muted klein">Den Link können Sie in eine E-Mail oder auf den Terminzettel setzen. Bitte immer vollständig, mit dem Teil hinter „#“. Für die Internetseite gibt es im Modul Homepage unter „Einstellungen“ einen fertigen Knopf.</p>'
+            . '<p class="fb-link"><code>' . fb_h($link) . '</code></p><p class="muted klein">Den Link können Sie in eine E-Mail oder auf den Terminzettel setzen. Bitte immer vollständig, mit dem Teil hinter „#“.'
+            . (Ansicht::$r['admin'] && in_array('homepage', $k->menue()['ids'], true) ? ' Für die Internetseite gibt es einen fertigen Knopf: <a href="/homepage/einrichtung#bewertung">Homepage → Einstellungen → Praxis bewerten</a>.' : '') . '</p>'
             . '<div class="fb-aktionen"><a class="button primary mit-icon" href="' . fb_h(Ansicht::u('/bewertung/aushang.pdf')) . '" target="_blank" rel="noopener">' . Ansicht::ico('druck') . 'Aushang fürs Wartezimmer (A4)</a></div>'
             . '<p class="muted klein fb-abstand">Der Aushang öffnet sich als PDF zum Drucken: Name der Praxis, die Frage „Wie zufrieden sind Sie mit uns?“ und der QR-Code.</p></div></div></section>';
     }

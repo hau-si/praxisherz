@@ -5,7 +5,7 @@ namespace PraxisherzDokumente;
 /**
  * Was der Posteingang ohne KI weiß und prüft:
  *  - Angaben aus einem eArztbrief (KIM), die das Dokument schon mitbringt (Spalte „vorgabe“),
- *  - Regeln der Praxis (Einstellungen → Regeln): „Fax von dieser Nummer ist immer …“,
+ *  - Regeln der Praxis (Einstellungen → Regeln für Dokumente): „Fax von dieser Nummer ist immer …“,
  *  - gelernte Absender: Was die Anmeldung an einem Dokument korrigiert, gilt beim nächsten Dokument desselben Absenders,
  *  - vermutlich doppelte Dokumente (gleicher Text auf anderem Weg),
  *  - passt der gewählte Patient zum Text?

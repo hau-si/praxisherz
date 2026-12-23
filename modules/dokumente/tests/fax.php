@@ -204,10 +204,10 @@ Speicher::setzen('fax_tage', '0');
 check(count(glob("$dir/daten/ausgang/*.pdf")) === count(Faxen::liste('offen')), 'keine verwaisten Dateien');
 
 // --- Einstellungen, E-Mail bei neuem Fax ---
-wirft(fn() => Faxen::einstellungenSpeichern(['fax_tage' => 'x']), 'Tage als Zahl');
-wirft(fn() => Faxen::einstellungenSpeichern(['fax_tage' => '30', 'fax_mail' => 'keine adresse']), 'Adresse ungültig');
-Faxen::einstellungenSpeichern(['fax_tage' => '30', 'fax_ausland' => '1', 'fax_mail' => 'anmeldung@example.org; praxis@example.org']);
-check(Faxen::mailAdressen() === ['anmeldung@example.org', 'praxis@example.org'] && Speicher::wert('fax_ausland') === '1' && Speicher::wert('fax_tage') === '30', 'Einstellungen gespeichert');
+Speicher::setzen('fax_tage', '30');
+wirft(fn() => Faxen::einstellungenSpeichern(['fax_mail' => 'keine adresse']), 'Adresse ungültig');
+Faxen::einstellungenSpeichern(['fax_ausland' => '1', 'fax_mail' => 'anmeldung@example.org; praxis@example.org']);
+check(Faxen::mailAdressen() === ['anmeldung@example.org', 'praxis@example.org'] && Speicher::wert('fax_ausland') === '1' && Speicher::wert('fax_tage') === '30', 'Einstellungen gespeichert, die Löschfrist bleibt');
 $k = new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => '', 'PRAXISHERZ_PRAXIS' => rawurlencode((string)json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))], "$dir/verbindungen", "$dir/schluessel");
 check(Faxen::eingangMelden($k, 2) === false && Faxen::mailStand($k)['stand'] === 'fehler', 'E-Mail nicht eingerichtet: Fehler wird gemerkt');
 file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => false, 'mail' => true]]));

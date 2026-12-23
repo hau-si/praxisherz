@@ -168,6 +168,12 @@ check(Scores::einstellungen() === ['verlauf_tage' => 730, 'angaben_tage' => 180,
 check($wirft(static fn() => Scores::einstellungenSpeichern(['verlauf_tage' => '0', 'angaben_tage' => '30', 'score_kuerzel' => 'SC']), InvalidArgumentException::class, 'Verlaufs'), 'Einstellungen geprüft');
 Scores::einstellungenSpeichern(['verlauf_tage' => '365', 'angaben_tage' => '30', 'score_kuerzel' => 'RISIKO']);
 check(Scores::einstellungen() === ['verlauf_tage' => 365, 'angaben_tage' => 30, 'kuerzel' => 'RISIKO'], 'Einstellungen gespeichert');
+foreach (['verlauf_tage' => '400', 'angaben_tage' => '40', 'score_kuerzel' => 'SC'] as $n => $w) {
+    $vor = Scores::einstellungen();
+    Scores::einstellungenSpeichern([$n => $w]);
+    check(array_keys(array_diff_assoc(Scores::einstellungen(), $vor)) === [$n === 'score_kuerzel' ? 'kuerzel' : $n], "$n allein: das andere bleibt");
+}
+Scores::einstellungenSpeichern(['verlauf_tage' => '365', 'angaben_tage' => '30', 'score_kuerzel' => 'RISIKO']);
 
 // ---- Mappe: Patient, Angaben, Verlauf ----------------------------------------------------------------------------------------
 check(Mappe::patient('x') === null, 'Patient: nur Felder');
@@ -307,7 +313,7 @@ check(($gj['aktion'] ?? '') === 'fragebogen-scores' && $gj['patient']['nummer'] 
 check(Start::patient('ctx-1', $spaet) === null && Start::token($kg, 'ctx-1', $spaet) === null && Start::patient('ctx-1', $spaet, Start::NACHLAUF) !== null, 'abgelaufen: Token weg, Patient noch bekannt');
 file_put_contents("$dir/verbindungen/fragebogen.json", $scVerb);
 Speicher::pdo()->exec('DELETE FROM score_ergebnisse WHERE id = ' . (int)$zg['id']);
-Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1']);
+Einladungen::einstellungenSpeichern('ablage', ['automatisch' => '1']);
 
 // ---- Löschfristen ----------------------------------------------------------------------------------------------------------
 Mappe::aufraeumen($jetzt + 300 * 86400);

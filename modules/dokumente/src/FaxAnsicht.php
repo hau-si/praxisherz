@@ -43,7 +43,7 @@ final class FaxAnsicht {
         $kopf = Dokumente::zahlen(Ansicht::$login) + ['aufgaben' => count(Dokumente::aufgabenOffen(Ansicht::$login)), 'fax_fehler' => $z['fehler']];
         $param = fn(array $mehr) => array_filter(['bereich' => $bereich !== 'offen' ? $bereich : '', 'q' => $suche] + $mehr, fn($x) => $x !== '' && $x !== 0);
         $o = '<main class="modul dk">' . Ansicht::kopfzeile('/ausgang', $kopf) . $meldung;
-        if (!Faxen::bereit()) $o .= '<p class="error">' . Ansicht::fehlt('Zum Faxen fehlt das Modul Telefon. Entwürfe können Sie schon vorbereiten.', '/verwaltung/module', 'Jetzt installieren') . '</p>';
+        if (!Faxen::bereit()) $o .= '<p class="error">Zum Faxen fehlt das Modul Telefon. Entwürfe können Sie schon vorbereiten. ' . $k->ziel('modul', 'telefon', 'Telefon installieren') . '</p>';
         $o .= '<div class="dk-raster dk-nur" data-dk-stand="' . dk_h(Faxen::stand()) . '" data-dk-standurl="' . dk_h(Ansicht::u('/ausgang/stand')) . '">';
         $o .= '<aside class="vg-spalte"><div class="vg-kopf"><strong>Ausgang</strong>';
         if ($bereich === 'buch') $o .= '<a class="ib haupt" href="' . dk_h(self::ZENTRAL . '?art=fest&neu=1') . '" title="Eintrag hinzufügen" aria-label="Eintrag hinzufügen">' . Ansicht::ico('plus') . '</a>';
@@ -70,7 +70,7 @@ final class FaxAnsicht {
         if ($f === null) {
             $drucker = implode(', ', array_map(fn($d) => '„' . $d['name'] . '“', Faxen::drucker()));
             return $o . '<section class="card dk-leer dk-arbeit"><h2>Nichts gewählt</h2><p class="muted">So kommt ein Dokument hierher: am PC auf den Faxdrucker ' . dk_h($drucker) . ' bzw. für Patienten auf „' . Patientenpost::DRUCKER . '“ drucken, '
-                . 'mit dem „+“ über der Liste hochladen, in den Netzwerkordner „Fax-Ausgang“ bzw. „Patienten-Ausgang“ legen oder im Posteingang am Dokument unter „Mehr“ → „Als Fax weiterleiten“ bzw. „An den Patienten schicken“ wählen. '
+                . 'mit dem „+“ über der Liste hochladen, in den Netzwerkordner „Fax-Ausgang“ bzw. „Patienten-Ausgang“ legen oder im Posteingang am Dokument unter „Mehr“ → „In den Ausgang legen“ bzw. „An den Patienten schicken“ wählen. '
                 . 'Der Weg (Fax oder E-Mail an Patienten) folgt dem Drucker bzw. Ordner und lässt sich je Entwurf umschalten.</p></section></div></main>';
         }
         $oben = $f['weg'] === 'mail' ? '<div class="dk-pk">' . PatientenpostAnsicht::oben($f) . '</div>' : '';
@@ -211,7 +211,8 @@ final class FaxAnsicht {
                 . '<button class="button secondary" name="nur" value="speichern" formnovalidate>Nur speichern</button></div>', 'dk-faxform')
                 . '<div class="dk-reihe">' . Ansicht::form('fax-loeschen', $id, '<button class="ib rot" title="Entwurf löschen" aria-label="Entwurf löschen" data-loeschen="Entwurf löschen?">' . Ansicht::ico('loeschen') . '</button>')
                 . '<span class="dk-klein">Entwürfe verschwinden nach ' . Faxen::ENTWURF_TAGE . ' Tagen.</span></div></section>';
-            return $o . (Kim::bereit() ? '' : '<p class="error dk-kasten">Zum Senden per KIM fehlen noch zwei Angaben (SMTP-Port und Mailserver für den Versand). <a href="' . dk_h(Post::basisLink('kim', (string)(current(array_filter(Post::alle(), fn($f) => $f['art'] === 'kim'))['id'] ?? ''))) . '">Jetzt eintragen</a> (nur Admin)</p>');
+            return $o . (Kim::bereit() ? '' : '<p class="error dk-kasten">' . Ansicht::fehlt('Zum Senden per KIM fehlen noch zwei Angaben (SMTP-Port und Mailserver für den Versand).',
+                Post::basisLink('kim', (string)(current(array_filter(Post::alle(), fn($f) => $f['art'] === 'kim'))['id'] ?? '')), 'Jetzt eintragen') . '</p>');
         }
         $o = '<section class="card dk-karte"><h3>Empfänger</h3><dl class="dk-dl"><dt>Name</dt><dd>' . dk_h($d['name'] !== '' ? $d['name'] : '–') . '</dd><dt>KIM-Adresse</dt><dd>' . dk_h($d['an']) . '</dd></dl></section>';
         if ($f['status'] === 'gesendet') return $o . '<div class="dk-vidiert"><strong>' . Ansicht::ico('haken') . 'An das KIM-Clientmodul übergeben</strong><p class="dk-klein">' . dk_h(Ansicht::zeit((int)$f['fertig']))
@@ -269,16 +270,21 @@ final class FaxAnsicht {
             . '<p class="dk-klein">Hier stehen alle Einträge aus dem Verzeichnis der Praxis (<a href="' . self::ZENTRAL . '?art=fest">Feste Nummern</a>), die eine Faxnummer haben. Favoriten stehen beim Senden als Knopf über dem Empfängerfeld.</p></section></div></main>';
     }
 
-    /** Bereich „Fax“ der Einstellungen (nur Admin). */
+    /** Einstellungen → Fax (nur Admin). */
     public static function einstellungen(\PraxisherzModul $k): string {
         $mail = Faxen::mailStand($k);
         $o = '<details class="fold" id="fax" data-symbol="fax"><summary><h2>Fax</h2>' . (Faxen::bereit() ? '<span class="tag ok">Telefonanlage verbunden</span>' : '<span class="tag warn">Modul Telefon fehlt</span>') . '</summary><div class="fold-body">'
-            . '<p>Gefaxt wird über die Telefonanlage des Moduls Telefon (<a href="/telefon/einstellungen?b=rufnummern">Faxleitung wählen</a>). Empfangene Faxe erscheinen im Posteingang, gesendet wird unter „Ausgang“.</p>'
+            . (Faxen::bereit() ? '<p>Gefaxt wird über die Telefonanlage des Moduls Telefon (<a href="/telefon/einstellungen?b=rufnummern">Faxleitung wählen</a>). Empfangene Faxe erscheinen im Posteingang, gesendet wird unter „Ausgang“.</p>'
+                : '<p class="notice warn">Zum Faxen fehlt das Modul Telefon. ' . $k->ziel('modul', 'telefon', 'Telefon installieren') . '</p>')
             . Ansicht::einstForm('fax-einst', Ansicht::haken('fax_ausland', 'Faxe ins Ausland erlauben', Speicher::wert('fax_ausland') === '1', 'Sonderrufnummern (0900, 0137, 0138, 019, 118) bleiben immer gesperrt.')
-                . Ansicht::feld('Gesendete und fehlgeschlagene Faxe löschen nach Tagen (0 = nie)', 'fax_tage', Speicher::wert('fax_tage'), 'inputmode="numeric" maxlength="4"')
                 . Ansicht::feld('E-Mail bei neuem Fax an (mehrere mit Komma; leer = keine)', 'fax_mail', implode(', ', Faxen::mailAdressen()), 'maxlength="400" placeholder="anmeldung@example.org"')
                 . '<p class="dk-klein">Die E-Mail nennt nur die Anzahl, nie Absender oder Inhalt.' . ($mail && $mail['stand'] === 'fehler' ? ' <span class="tag err">Letzte E-Mail nicht verschickt: ' . dk_h((string)$mail['meldung']) . '</span> <a href="/verwaltung/verbindungen?v=mail">E-Mail-Versand prüfen</a>' : '') . '</p>'
                 . '<button class="button secondary">Speichern</button>');
+        return $o . '</div></details>';
+    }
+
+    /** Einstellungen → Faxdrucker und Ordner: wie ein Dokument vom PC in den Ausgang kommt. */
+    public static function druckerFold(): string {
         $zeilen = '';
         $drucker = Faxen::drucker();
         for ($i = 0; $i < min(Faxen::MAX_DRUCKER, count($drucker) + 2); $i++) {
@@ -288,11 +294,10 @@ final class FaxAnsicht {
                 . '<td><input name="drucker[' . $i . '][nummer]" value="' . dk_h(Faxen::anzeige($d['nummer'])) . '" maxlength="40" inputmode="tel" aria-label="Feste Faxnummer"></td>'
                 . '<td><input type="checkbox" name="drucker[' . $i . '][sofort]" value="1"' . ($d['sofort'] ? ' checked' : '') . ' aria-label="Sofort senden"></td></tr>';
         }
-        return $o . '<h3>Faxdrucker ' . Ansicht::hilfe('Was am PC auf einen Faxdrucker gedruckt wird, erscheint als Entwurf im Ausgang. Ein Drucker mit fester Faxnummer belegt den Empfänger vor; mit „sofort“ wird ohne weiteren Klick gesendet (z. B. „vFaxLabor“).') . '</h3>'
+        return '<details class="fold" id="faxdrucker" data-symbol="drucken"><summary><h2>Faxdrucker und Ordner</h2></summary><div class="fold-body"><p class="hilfe-zeile">Zum Faxen aus jedem Programm am PC.' . Ansicht::hilfe('Was am PC auf einen Faxdrucker gedruckt wird, erscheint als Entwurf im Ausgang. Ein Drucker mit fester Faxnummer belegt den Empfänger vor; mit „sofort“ wird ohne weiteren Klick gesendet (z. B. „vFaxLabor“).') . '</p>'
             . Ansicht::einstForm('fax-drucker', '<div class="dk-tabelle"><table class="dk-drucker"><thead><tr><th>Name (beginnt mit ' . Faxen::VORSATZ . ')</th><th>Bezeichnung</th><th>Feste Faxnummer</th><th>Sofort</th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
                 . '<p class="dk-klein">Nach dem Speichern gleichen Sie die Drucker einmal ab: <a href="/verwaltung/drucker?bereich=virtuell">Virtuelle Drucker öffnen</a>. Leere Zeilen entfallen.</p><button class="button secondary">Speichern</button>')
             . '<h3>Ordner „Fax-Ausgang“</h3><p>Dateien (PDF, PNG, JPEG) im Netzwerkordner <strong>„Fax-Ausgang“</strong> dieses Servers werden zu Entwürfen (einschalten: <a href="/verwaltung/drucker#ablage">Praxis → Drucker → Ordner zum Ablegen</a>).</p>'
-            . '<h3>E-Mail an Patienten</h3><p>Was am PC auf den Drucker <strong>„' . Patientenpost::DRUCKER . '“</strong> gedruckt oder in den Netzwerkordner <strong>„Patienten-Ausgang“</strong> gelegt wird, erscheint im Ausgang mit dem Weg „E-Mail an Patienten“. '
-            . 'Verschickt wird verschlüsselt (ZIP oder PDF mit Passwort) über die E-Mail der Basis, das Passwort per SMS oder als Geburtsdatum (<a href="/verwaltung/verbindungen?v=mail">E-Mail einrichten</a>, <a href="/verwaltung/verbindungen?v=sms">SMS einrichten</a>).</p></div></details>';
+            . '</div></details>';
     }
 }

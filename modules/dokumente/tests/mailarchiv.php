@@ -161,9 +161,9 @@ check(Dokumente::eins($m4) !== null, 'erledigte E-Mails werden nicht nach 30 Tag
 
 // ---- Rechnungsausgang ----
 check(str_contains(Mailarchiv::exportHindernis($k), 'noch nicht gewählt'), 'ohne Ziel kein Export');
-wirft(fn() => Mailarchiv::rechnungsZielSpeichern($k, 'fremd', 'Rechnungen', 'vorschlag', 30), 'unbekanntes Ziel');
-wirft(fn() => Mailarchiv::rechnungsZielSpeichern($k, 'nas1', '../etc', 'vorschlag', 30) ?? throw new RuntimeException('x'), 'Unterordner mit ..');
-Mailarchiv::rechnungsZielSpeichern($k, 'nas1', 'Buchhaltung/Rechnungen', 'vorschlag', 30);
+wirft(fn() => Mailarchiv::rechnungsZielSpeichern($k, 'fremd', 'Rechnungen'), 'unbekanntes Ziel');
+wirft(fn() => Mailarchiv::rechnungsZielSpeichern($k, 'nas1', '../etc') ?? throw new RuntimeException('x'), 'Unterordner mit ..');
+Mailarchiv::rechnungsZielSpeichern($k, 'nas1', 'Buchhaltung/Rechnungen');
 check(Mailarchiv::exportHindernis($k) === '' && Mailarchiv::exportieren($k, $m2, 'Anna Muster') === 1, 'Export');
 $jobs = glob("$dir/ablage/*.json") ?: [];
 $job = json_decode((string)file_get_contents($jobs[0] ?? ''), true);
@@ -267,15 +267,15 @@ check(Mailarchiv::regelFuer('voruebergehend@example.org', '', '') === null, 'Reg
 
 // ---- Automatischer Export von Rechnungen ----
 array_map('unlink', glob("$dir/ablage/*") ?: []);
-Mailarchiv::rechnungsZielSpeichern($k, 'nas1', 'Rechnungen', 'vorschlag', 30, true);
+Mailarchiv::rechnungsZielSpeichern($k, 'nas1', 'Rechnungen', true);
 $m9 = $neu(['von' => 'buchhaltung@example.org', 'name' => 'Lieferant Beispiel', 'betreff' => 'Zweite Mahnung', 'text' => 'Bitte zahlen Sie.', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt - 2);
 check((int)Dokumente::eins($m9)['mail_ordner'] === $rechnungen && Mailarchiv::mail(Dokumente::eins($m9))['export'] > 0 && count(glob("$dir/ablage/*.json") ?: []) === 1, 'Regel + automatischer Export: Rechnung liegt im Rechnungsausgang');
 Mailarchiv::verschieben($m9, (string)$eingang, 'Anna Muster');
 Mailarchiv::verschieben($m9, (string)$rechnungen, 'Anna Muster');
 check(count(glob("$dir/ablage/*.json") ?: []) === 1, 'jede Rechnung nur einmal von selbst');
-Mailarchiv::rechnungsZielSpeichern($k, '', 'Rechnungen', 'vorschlag', 30, true);
+Mailarchiv::rechnungsZielSpeichern($k, '', 'Rechnungen', true);
 check(Speicher::wert('mail_rechnung_auto') === '', 'ohne Ziel kein automatischer Export');
-Mailarchiv::rechnungsZielSpeichern($k, 'nas1', 'Rechnungen', 'vorschlag', 30, false);
+Mailarchiv::rechnungsZielSpeichern($k, 'nas1', 'Rechnungen', false);
 
 // ---- Spam im Archiv ----
 $spamOrdner = Mailarchiv::fest('spam');
@@ -331,8 +331,17 @@ $s = MailAnsicht::seite('', ['o' => 'erledigt'], [], $k);
 check(str_contains($s, 'Rückfrage') && str_contains($s, 'Antwort der Praxis') && str_contains($s, 'der Befund kommt per Fax'), 'Erledigt zeigt die Antwort');
 $s = MailAnsicht::seite('', ['q' => 'atemnot'], [], $k);
 check(str_contains($s, 'in allen Ordnern') && str_contains($s, 'Atemnot seit gestern') && str_contains($s, '<span class="tag err">Dringend</span>'), 'Suche über alle Ordner, dringend markiert');
-check(str_contains(MailAnsicht::einstFold($k), 'value="mail-regel"') && str_contains(MailAnsicht::einstFold($k), 'value="mail-regel-weg"') && str_contains(MailAnsicht::einstFold($k), 'name="auto"') && str_contains(MailAnsicht::einstFold($k), 'Betreff enthält „mahnung“'), 'Einstellungen: Regeln und automatischer Export');
-check(str_contains(MailAnsicht::einstFold($k), 'value="mail-einst"') && str_contains(MailAnsicht::einstFold($k), 'Praxis-NAS'), 'Einstellungen');
+check(str_contains(MailAnsicht::regelnFold(), 'value="mail-regel"') && str_contains(MailAnsicht::regelnFold(), 'value="mail-regel-weg"') && str_contains(MailAnsicht::rechnungenFold($k), 'name="auto"') && str_contains(MailAnsicht::regelnFold(), 'Betreff enthält „mahnung“'), 'Einstellungen: Regeln und automatischer Export');
+check(str_contains(MailAnsicht::einstFold($k), 'value="mail-einst"') && !str_contains(MailAnsicht::einstFold($k), 'name="ziel"') && str_contains(MailAnsicht::rechnungenFold($k), 'value="mail-rechnung"') && str_contains(MailAnsicht::rechnungenFold($k), 'Praxis-NAS')
+    && str_contains(MailAnsicht::regelnFold(), 'id="mail-regeln"'), 'Einstellungen: Sortieren, Regeln und Rechnungen je für sich');
+// Jede Einstellung ändert nur ihre eigenen Felder
+Speicher::setzen('mail_werbung_tage', '12');
+Mailarchiv::rechnungsZielSpeichern($k, 'nas1', 'Buchhaltung', true);
+Mailarchiv::sortierenSpeichern('auto');
+check(Mailarchiv::rechnungsZiel() === ['nas1', 'Buchhaltung'] && Speicher::wert('mail_rechnung_auto') === '1' && Mailarchiv::sortieren() === 'auto' && Speicher::wert('mail_werbung_tage') === '12', 'Sortieren lässt Rechnungen und Löschfrist stehen');
+Mailarchiv::rechnungsZielSpeichern($k, 'nas1', 'Rechnungen', false);
+check(Mailarchiv::sortieren() === 'auto' && Speicher::wert('mail_werbung_tage') === '12', 'Rechnungen lassen Sortieren und Löschfrist stehen');
+wirft(fn() => Mailarchiv::sortierenSpeichern('raten'), 'unbekannte Wahl beim Sortieren');
 $h = Dokumente::hinweise(['eingang' => true, 'vidieren' => false, 'admin' => false], 'anna', '/dokumente');
 check(count(array_filter($h, fn($x) => str_contains($x['titel'], 'E-Mail') && $x['link'] === '/dokumente/emails')) === 1, 'Hinweis auf E-Mails im Eingang');
 

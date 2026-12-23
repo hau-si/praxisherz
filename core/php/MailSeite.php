@@ -114,7 +114,7 @@ final class MailSeite {
     private function weiter(string $fid): string {
         $m = $this->abrufer();
         return $m ? '<p><a href="' . V::h($m[1]) . '?post=' . V::h($fid) . '#post">Was mit eingehenden Nachrichten geschieht: ' . V::h($m[0]) . ' → Einstellungen</a></p>'
-            : '<p class="error">Zum Abrufen fehlt das Modul Dokumente. <a href="/verwaltung/module">Modul installieren</a></p>';
+            : '<p class="error">Zum Abrufen fehlt das Modul Dokumente. ' . V::ziel('modul', 'dokumente') . '</p>';
     }
 
     /** Nicht öffentlich beglaubigtes Zertifikat: Abdruck vergleichen und bestätigen; ein bestätigtes lässt sich vergessen. */
@@ -151,7 +151,7 @@ final class MailSeite {
         // Empfangen
         $o .= '<fieldset class="mail-weg"><legend>' . V::checkbox('empfangen', '1', 'Empfangen', $f !== null && !empty($f['an']))
             . ($f !== null && !empty($f['an']) ? $this->ungeprueft(true, 'postfach:' . $f['id']) : '<small class="mail-hinweis">Haken setzen, dann erscheinen hier Server, Protokoll und Port</small>') . '</legend><div class="mail-felder">'
-            . ($this->abrufer() ? '' : '<p class="muted">Zum Abrufen fehlt das Modul Dokumente. <a href="/verwaltung/module">Modul installieren</a></p>')
+            . ($this->abrufer() ? '' : '<p class="muted">Zum Abrufen fehlt das Modul Dokumente. ' . V::ziel('modul', 'dokumente') . '</p>')
             . '<div class="form-zwei drei">' . V::input('e_host', 'Server zum Empfangen', 'text', (string)($f['host'] ?? ($gmail ? 'imap.gmail.com' : '')), 'maxlength="120" spellcheck="false" placeholder="imap.example.org"')
             . self::wahl('e_protokoll', 'Protokoll', ['imap' => 'IMAP (empfohlen)', 'pop3' => 'POP3'], (string)($f['protokoll'] ?? 'imap'))
             . V::input('e_port', 'Port (IMAP 993, POP3 995)', 'number', (string)($f['port'] ?? '993'), 'min="1" max="65535"')
@@ -205,7 +205,7 @@ final class MailSeite {
     private function kimFormular(?array $f): string {
         $w = fn(string $n, string $vorgabe = ''): string => (string)($f[$n] ?? $vorgabe);
         $text = fn(string $n, string $label, string $platz = '', int $max = 120, string $mehr = 'required'): string => V::input($n, $label, 'text', $w($n), $mehr . ' maxlength="' . $max . '" spellcheck="false" autocomplete="off" placeholder="' . V::h($platz) . '"');
-        $o = ($this->abrufer() ? '' : '<p class="muted">Für KIM fehlt das Modul Dokumente. <a href="/verwaltung/module">Modul installieren</a></p>')
+        $o = ($this->abrufer() ? '' : '<p class="muted">Für KIM fehlt das Modul Dokumente. ' . V::ziel('modul', 'dokumente') . '</p>')
             . '<p class="muted">Alle Angaben stehen in T2med in den KIM-Einstellungen; sonst nennt sie Ihr IT-Dienstleister.</p><div class="form-zwei">'
             . $text('adresse', 'KIM-Adresse der Praxis', 'praxis.beispiel@kv.dox.kim.telematik')
             . self::passwort('passwort', 'Passwort des KIM-Kontos', !empty($f['passwort_gesetzt']), 'leer lassen, wenn es keins gibt (z. B. kv.dox)')

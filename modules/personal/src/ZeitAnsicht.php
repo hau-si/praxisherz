@@ -32,7 +32,7 @@ final class ZeitAnsicht {
         if ($s['vergessen']) {
             $v = $s['vergessen'];
             $o .= '<p class="notice warn">Am ' . Personal::d($v['tag']) . ' fehlt Ihre Abmeldung. '
-                . (Zeiten::selbstErlaubt($v['tag']) ? '<a href="' . pe_h(Ansicht::u('/', ['monat' => substr($v['tag'], 0, 7), 'z' => $v['id']])) . '#zeiten">Jetzt nachtragen</a>' : 'Bitte der Praxisleitung Bescheid geben.') . '</p>';
+                . (Zeiten::selbstErlaubt($v['tag']) ? '<a href="' . pe_h(Ansicht::u('/', ['monat' => substr($v['tag'], 0, 7), 'z' => $v['id']])) . '#zeit-form">Jetzt nachtragen</a>' : 'Bitte der Praxisleitung Bescheid geben.') . '</p>';
         }
         if ($heute && $s['stand'] !== 'aus') {
             $arbeit = $heute['anwesend'] - $heute['pause'];
@@ -147,8 +147,8 @@ final class ZeitAnsicht {
         $zid = (int)($get['z'] ?? 0);
         $e = $zid > 0 ? Zeiten::eintrag($zid) : null;
         if ($e && $e['mitarbeiter'] === (int)$m['id'] && $e['geloescht'] === 0 && $darf($e['tag'])) $o .= self::zeitFormular($m, $e, $u(), $leitung, '');
-        elseif (($get['nachtrag'] ?? '') === '1' && (($leitung && !$zu) || $selbst)) $o .= self::zeitFormular($m, null, $u(), $leitung, $monat === substr(Zeiten::heute(), 0, 7) ? Zeiten::heute() : $bis);
-        $o .= self::abschlussZeile($m, $monat, $stand, $eigen, $u() . '#zeiten');
+        elseif (($get['nachtrag'] ?? '') === '1' && (($leitung && !$zu) || $selbst)) $o .= self::zeitFormular($m, null, $u(), $leitung, is_string($get['tag'] ?? null) && isset($get['tag'][9]) && $get['tag'] >= $von && $get['tag'] <= $bis && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $get['tag']) ? $get['tag'] : ($monat === substr(Zeiten::heute(), 0, 7) ? Zeiten::heute() : $bis));
+        $o .= self::abschlussZeile($m, $monat, $stand, $eigen, $u() . '#zeiten', $darf, $u);
         if ($antraege = Zeiten::antraegeVon((int)$m['id'], $von, $bis)) {
             $o .= '<div class="pe-kasten" id="korrekturen"><h3>Beantragte Korrekturen</h3><ul class="pe-liste">';
             foreach ($antraege as $a) $o .= self::antragZeile($a, self::r('zeiten'), $eigen, $u() . '#zeiten', false);
@@ -224,24 +224,57 @@ final class ZeitAnsicht {
     }
 
     /** Zeile unter dem Monatskopf: bestätigt, abgeschlossen, und die Knöpfe dazu. */
-    private static function abschlussZeile(array $m, string $monat, array $stand, bool $eigen, string $ziel): string {
+    private static function abschlussZeile(array $m, string $monat, array $stand, bool $eigen, string $ziel, callable $darf, callable $u): string {
         if (!Zeiten::an() || (int)$m['zeit'] !== 1) return '';
         $o = '<div class="pe-abschluss" id="abschluss">';
         if ($stand['zu'] > 0) {
-            $o .= Ansicht::tag('abgeschlossen', 'ok') . ' <span>am ' . date('d.m.Y', $stand['zu']) . ' von ' . pe_h($stand['zu_name']) . ' · ' . Zeiten::hm($stand['ist']) . ' Std. Änderungen sind gesperrt.</span>';
+            $marke = Ansicht::tag('abgeschlossen', 'ok');
+            $o .= (self::r('zeiten') ? '<a href="' . pe_h(Ansicht::u('/team', ['ansicht' => 'zeiten', 'monat' => $monat])) . '#monatsabschluss" title="Zum Monatsabschluss">' . $marke . '</a>' : $marke) . ' <span>am ' . date('d.m.Y', $stand['zu']) . ' von ' . pe_h($stand['zu_name']) . ' · ' . Zeiten::hm($stand['ist']) . ' Std. Änderungen sind gesperrt.</span>';
             if (self::r('zeiten')) $o .= Ansicht::form('monat-oeffnen', ['ma' => $m['id'], 'monat' => $monat], 'inline', $ziel) . '<button class="secondary small" type="submit" data-frage="Monat wieder öffnen?">Wieder öffnen</button></form>';
             return $o . '</div>';
         }
         $o .= $stand['bestaetigt'] > 0 ? Ansicht::tag('bestätigt', 'ok') . ' <span>am ' . date('d.m.Y', $stand['bestaetigt']) . ' von ' . pe_h($stand['bestaetigt_name']) . '</span>'
             : (Abschluss::vorbei($monat) ? Ansicht::tag('noch nicht bestätigt', 'warn') : '<span class="muted">Der Monat läuft noch. Danach bestätigen Sie die Zeiten, und die Praxisleitung schließt den Monat ab.</span>');
         if (!Abschluss::vorbei($monat)) return $o . '</div>';
-        if ($eigen && $stand['bestaetigt'] === 0) $o .= Ansicht::form('monat-bestaetigen', ['monat' => $monat], 'inline', $ziel) . '<button class="button primary small mit-icon" type="submit">' . Ansicht::ico('ok') . 'Meine Zeiten stimmen</button></form>';
+        $link = static fn(string $tag, int $id): string => $id > 0 && $darf($tag) ? $u(['z' => $id]) . '#zeit-form' : '';
+        $fehlt = $eigen && $stand['bestaetigt'] === 0 ? Abschluss::ohneAbmeldung($m, $monat) : [];
+        if ($fehlt) $o .= self::r('zeiten') ? '' : '<span class="pe-klein">' . self::abmeldungFehlt($fehlt, $link) . (array_filter($fehlt, static fn(int $id, string $tag): bool => $link($tag, $id) === '', ARRAY_FILTER_USE_BOTH) ? ' Bitte der Praxisleitung Bescheid geben.' : ' Danach bestätigen Sie den Monat.') . '</span>';
+        elseif ($eigen && $stand['bestaetigt'] === 0) $o .= Ansicht::form('monat-bestaetigen', ['monat' => $monat], 'inline', $ziel) . '<button class="button primary small mit-icon" type="submit">' . Ansicht::ico('ok') . 'Meine Zeiten stimmen</button></form>';
         if (self::r('zeiten')) {
-            $h = Abschluss::hindernisse($m, $monat);
-            $o .= $h ? '<span class="pe-klein">Abschließen geht noch nicht: ' . pe_h(implode(' ', $h)) . '</span>'
+            $h = Abschluss::offenes($m, $monat);
+            $o .= $h ? '<span class="pe-klein">Abschließen geht noch nicht: ' . self::hindernisse($h, $link) . '</span>'
                 : Ansicht::form('monat-abschliessen', ['ma' => $m['id'], 'monat' => $monat], 'inline', $ziel) . '<button class="secondary small" type="submit"' . ($stand['bestaetigt'] === 0 ? ' data-frage="Ohne Bestätigung der Person abschließen?"' : '') . '>Monat abschließen</button></form>';
         }
         return $o . '</div>';
+    }
+
+    /** „Abmeldung fehlt am 03.12., 05.12.“ – jeder Tag als Link auf den Eintrag, wenn $link (Tag, Eintrag) einen liefert. @param array<string,int> $tage */
+    private static function abmeldungFehlt(array $tage, callable $link): string {
+        $o = [];
+        foreach (array_slice($tage, 0, 6, true) as $tag => $id) {
+            $h = $link((string)$tag, (int)$id);
+            $d = substr(Personal::d((string)$tag), 0, 6);
+            $o[] = $h !== '' ? '<a href="' . pe_h($h) . '" title="Abmeldung am ' . $d . ' nachtragen">' . $d . '</a>' : $d;
+        }
+        $mehr = count($tage) - count($o);   // das Datum endet schon mit einem Punkt
+        return 'Abmeldung fehlt am ' . implode(', ', $o) . ($mehr > 0 ? ' und an ' . ($mehr === 1 ? 'einem weiteren Tag.' : $mehr . ' weiteren Tagen.') : '');
+    }
+
+    /** Was dem Abschluss im Weg steht (Abschluss::offenes), jeweils mit dem Weg dorthin. */
+    private static function hindernisse(array $offenes, callable $link): string {
+        $team = Ansicht::u('/team', ['ansicht' => 'zeiten']);
+        // Die Karte „Zeit außerhalb des Rahmens“ reicht zwei Monate zurück; ältere Tage entscheidet man in der Monatsliste der Person.
+        $ab = date('Y-m-d', (int)strtotime(Zeiten::heute() . ' 12:00:00 -62 days'));
+        $o = [];
+        foreach ($offenes as $x) {
+            $o[] = match ($x['art']) {
+                'abmeldung' => self::abmeldungFehlt($x['tage'], $link),
+                'rahmen' => pe_h($x['text']) . (min(array_keys($x['tage'])) >= $ab ? ' <a href="' . pe_h($team) . '#ausserhalb">Entscheiden</a>' : ''),
+                'korrektur' => pe_h($x['text']) . ' <a href="' . pe_h($team) . '#freigabe">Ansehen</a>',
+                default => pe_h($x['text']),
+            };
+        }
+        return implode(' ', $o);
     }
 
     /** Karte „Zeit außerhalb des Rahmens“ (Team → Zeiten): Tage der letzten zwei Monate, die noch niemand freigegeben hat. */
@@ -269,6 +302,11 @@ final class ZeitAnsicht {
             . self::abschlussKarte(is_string($get['monat'] ?? null) ? $monat : date('Y-m', (int)strtotime($monat . '-15 12:00:00 -1 month'))) . self::protokollKarte($monat, ($get['protokoll'] ?? '') === '1');
     }
 
+    /** Direkt zum Formular eines Eintrags in der Akte (Praxisleitung). */
+    private static function eintragLink(int $ma, string $tag, int $eintrag): string {
+        return Ansicht::u('/team', ['id' => $ma, 'reiter' => 'zeiten', 'monat' => substr($tag, 0, 7), 'z' => $eintrag]) . '#zeit-form';
+    }
+
     /** Karte „Heute im Team“: wer ist da, Woche und Monat je Person; auch auf der Startseite der Leitung ohne eigene Akte. */
     public static function heuteKarte(string $monat = ''): string {
         $jetzt = Zeiten::jetzt();
@@ -279,7 +317,12 @@ final class ZeitAnsicht {
             . 'Monat ' . pe_h(Zeiten::monatText($monat)) . ' als Tabelle</a></span></div>';
         if (!Zeiten::an()) $o .= '<p class="notice warn">Die Zeiterfassung ist ausgeschaltet. <a href="' . pe_h(Ansicht::u('/einstellungen')) . '#zeit">Einschalten</a></p>';
         $leute = array_values(array_filter(Personal::liste(true, $heute), fn($m) => (int)$m['zeit'] === 1));
-        if (!$leute) return $o . '<p class="muted leerstand">Noch niemand nimmt an der Zeiterfassung teil.</p></section>';
+        if (!$leute) {
+            $alle = Personal::liste(true, $heute);
+            if (!$alle) return $o . Ansicht::ohneAkten() . '</section>';
+            return $o . '<p>Noch niemand nimmt an der Zeiterfassung teil. Eingeschaltet wird sie je Person in der Akte unter „Zeiten“:</p><p class="vg-chips">'
+                . implode('', array_map(static fn(array $m): string => '<a class="vg-chip" href="' . pe_h(Ansicht::u('/team', ['id' => $m['id'], 'reiter' => 'zeiten'])) . '#teilnahme">' . pe_h($m['name']) . '</a>', $alle)) . '</p></section>';
+        }
         $o .= '<div class="pe-breit"><table class="pe-zeiten"><tr><th>Name</th><th>Jetzt</th><th>Heute</th><th>Diese Woche</th><th>' . pe_h(Zeiten::monatText($monat)) . '</th><th>Zu prüfen</th></tr>';
         foreach ($leute as $m) {
             $s = Zeiten::stand((int)$m['id'], $jetzt);
@@ -288,7 +331,7 @@ final class ZeitAnsicht {
             $n = Zeiten::auffaellig($tage);
             $h = $w['tage'][$heute] ?? null;
             $o .= '<tr><td><a href="' . pe_h(Ansicht::u('/team', ['id' => $m['id'], 'reiter' => 'zeiten', 'monat' => $monat])) . '"><strong>' . pe_h($m['name']) . '</strong></a></td><td>'
-                . match ($s['stand']) { 'an' => Ansicht::tag('anwesend', 'ok') . ' seit ' . Zeiten::uhr($s['seit']), 'pause' => Ansicht::tag('Pause', 'warn') . ' seit ' . Zeiten::uhr($s['seit']), default => $s['vergessen'] ? Ansicht::tag('Abmeldung fehlt', 'err') : '<span class="muted">–</span>' }
+                . match ($s['stand']) { 'an' => Ansicht::tag('anwesend', 'ok') . ' seit ' . Zeiten::uhr($s['seit']), 'pause' => Ansicht::tag('Pause', 'warn') . ' seit ' . Zeiten::uhr($s['seit']), default => $s['vergessen'] ? '<a href="' . pe_h(self::eintragLink((int)$m['id'], (string)$s['vergessen']['tag'], (int)$s['vergessen']['id'])) . '" title="Abmeldung am ' . Personal::d((string)$s['vergessen']['tag']) . ' nachtragen">' . Ansicht::tag('Abmeldung fehlt', 'err') . '</a>' : '<span class="muted">–</span>' }
                 . '</td><td>' . ($h ? Zeiten::hm($h['netto']) : '–') . '</td><td>' . Zeiten::hm($w['ist']) . ($w['soll'] > 0 ? ' <span class="muted">von ' . Zeiten::hm($w['soll']) . '</span>' : '') . ($w['ueber48'] ? ' ' . Ansicht::tag('über 48 Std.', 'warn') : '') . '</td>'
                 . '<td>' . Zeiten::hm((int)array_sum(array_column($tage, 'netto'))) . '</td><td>' . ($n > 0 ? Ansicht::tag($n === 1 ? '1 Tag' : $n . ' Tage', 'warn') : '<span class="muted">–</span>') . '</td></tr>';
         }
@@ -359,7 +402,7 @@ final class ZeitAnsicht {
             if ($x['zu'] === 0 && !$x['hindernisse']) { $bereit++; if ($x['bestaetigt'] === 0) $unbest++; }
             $o .= '<tr><td><a href="' . pe_h(Ansicht::u('/team', ['id' => $m['id'], 'reiter' => 'zeiten', 'monat' => $monat])) . '#zeiten"><strong>' . pe_h($m['name']) . '</strong></a></td><td class="pe-zahl">' . Zeiten::hm($x['soll']) . '</td><td class="pe-zahl">' . Zeiten::hm($x['ist']) . '</td>'
                 . '<td>' . ($x['bestaetigt'] > 0 ? Ansicht::tag('bestätigt', 'ok') . ' <small class="muted">' . date('d.m.', $x['bestaetigt']) . '</small>' : '<span class="muted">–</span>') . '</td>'
-                . '<td>' . ($x['zu'] > 0 ? Ansicht::tag('abgeschlossen', 'ok') . ' <small class="muted">' . pe_h($x['zu_name']) . ', ' . date('d.m.', $x['zu']) . '</small>' : ($x['hindernisse'] ? '<small class="pe-klein">' . pe_h(implode(' ', $x['hindernisse'])) . '</small>' : ($x['bestaetigt'] > 0 ? Ansicht::tag('bereit', 'opt') : Ansicht::tag('noch nicht bestätigt', 'warn')))) . '</td><td class="pe-rechts">'
+                . '<td>' . ($x['zu'] > 0 ? Ansicht::tag('abgeschlossen', 'ok') . ' <small class="muted">' . pe_h($x['zu_name']) . ', ' . date('d.m.', $x['zu']) . '</small>' : ($x['hindernisse'] ? '<small class="pe-klein">' . self::hindernisse($x['offenes'], static fn(string $tag, int $id): string => $id > 0 ? self::eintragLink((int)$m['id'], $tag, $id) : '') . '</small>' : ($x['bestaetigt'] > 0 ? Ansicht::tag('bereit', 'opt') : Ansicht::tag('noch nicht bestätigt', 'warn')))) . '</td><td class="pe-rechts">'
                 . '<a class="ib" href="' . pe_h(Ansicht::u('/nachweis', ['monat' => $monat, 'ma' => $m['id']])) . '" target="_blank" rel="noopener" title="Arbeitszeitnachweis" aria-label="Arbeitszeitnachweis ' . pe_h($m['name']) . '">' . Ansicht::ico('drucken') . '</a> '
                 . ($x['zu'] > 0 ? Ansicht::form('monat-oeffnen', ['ma' => $m['id'], 'monat' => $monat], 'inline', $ziel) . '<button class="secondary small" type="submit" data-frage="Monat wieder öffnen?">Öffnen</button></form>'
                     : ($x['hindernisse'] ? '' : Ansicht::form('monat-abschliessen', ['ma' => $m['id'], 'monat' => $monat], 'inline', $ziel) . '<button class="secondary small" type="submit">Abschließen</button></form>')) . '</td></tr>';
@@ -382,7 +425,11 @@ final class ZeitAnsicht {
         if (!$liste) return $o . '<p class="muted leerstand">Nichts Auffälliges in diesem Monat.</p></section>';
         $o .= '<ul class="pe-liste pe-auff">';
         foreach (array_slice($liste, 0, 60) as $x) {
-            $o .= '<li><div><a href="' . pe_h(Ansicht::u('/team', ['id' => $x['m']['id'], 'reiter' => 'zeiten', 'monat' => substr($x['tag'], 0, 7)])) . '#zeiten"><strong>' . pe_h($x['m']['name']) . '</strong></a> · ' . Zeiten::wochentag($x['tag']) . ' ' . Personal::d($x['tag']) . '</div>'
+            $wann = Zeiten::wochentag($x['tag']) . ' ' . Personal::d($x['tag']);
+            $ma = (int)$x['m']['id'];
+            $ziel = Abschluss::zu($ma, substr($x['tag'], 0, 7)) ? '' : ($x['eintrag'] > 0 ? self::eintragLink($ma, $x['tag'], $x['eintrag'])
+                : ($x['nachtrag'] ? Ansicht::u('/team', ['id' => $ma, 'reiter' => 'zeiten', 'monat' => substr($x['tag'], 0, 7), 'nachtrag' => 1, 'tag' => $x['tag']]) . '#zeit-form' : ''));
+            $o .= '<li><div><a href="' . pe_h(Ansicht::u('/team', ['id' => $x['m']['id'], 'reiter' => 'zeiten', 'monat' => substr($x['tag'], 0, 7)])) . '#zeiten"><strong>' . pe_h($x['m']['name']) . '</strong></a> · ' . ($ziel !== '' ? '<a href="' . pe_h($ziel) . '" title="' . ($x['nachtrag'] ? 'Zeit nachtragen' : 'Eintrag ansehen und ändern') . '">' . $wann . '</a>' : $wann) . '</div>'
                 . Ansicht::tag($x['text'], $x['stufe']) . '</li>';
         }
         return $o . '</ul>' . (count($liste) > 60 ? '<p class="pe-hin">Weitere ' . (count($liste) - 60) . ' Einträge stehen in den Monatslisten der Personen.</p>' : '') . '</section>';
@@ -469,7 +516,7 @@ final class ZeitAnsicht {
     public static function reiter(array $m, array $get): string {
         $o = self::monat($m, $get, '/team', ['id' => $m['id'], 'reiter' => 'zeiten'], true);
         $ziel = Ansicht::u('/team', ['id' => $m['id'], 'reiter' => 'zeiten']);
-        $o .= '<h3>Zeiterfassung für diese Person</h3>' . Ansicht::form('zeit-akte', ['ma' => $m['id']], 'pe-form', $ziel)
+        $o .= '<h3 id="teilnahme">Zeiterfassung für diese Person</h3>' . Ansicht::form('zeit-akte', ['ma' => $m['id']], 'pe-form', $ziel)
             . '<label class="check"><input type="checkbox" name="zeit" value="1"' . ((int)$m['zeit'] === 1 ? ' checked' : '') . '> Nimmt an der Zeiterfassung teil</label><div class="pe-felder">'
             . Ansicht::wahl('Zeitmodell ' . Ansicht::hilfe('Legt fest, ab wann und bis wann gestempelte Zeit als Arbeitszeit zählt. Die Zeitmodelle legen Sie unter Einstellungen → Zeitmodelle an.'), 'zeitmodell', self::modellWahl(true), (string)(int)($m['zeitmodell'] ?? 0))
             . Ansicht::feld('Chip für das Terminal ' . Ansicht::hilfe('Feld anklicken und den Chip an das Lesegerät halten: Das Gerät tippt die Nummer selbst ein. Gespeichert wird nur ein Prüfwert, nicht die Nummer. Leer lassen = nichts ändern.'),
@@ -521,7 +568,7 @@ final class ZeitAnsicht {
         return '<details class="fold" id="zeit" data-symbol="uhr"><summary><strong>Zeiterfassung</strong> ' . (Zeiten::an() ? Ansicht::tag('an', 'ok') : Ansicht::tag('aus', 'opt')) . '</summary>'
             . '<p>Kommen, Gehen und Pausen werden gestempelt. Fehlt die vorgeschriebene Pause, markiert Praxisherz den Tag und zieht sie – je nach Einstellung unten – ab. '
             . Ansicht::hilfe('Pflichtpausen: bei mehr als 6 Stunden Arbeit 30 Minuten, bei mehr als 9 Stunden 45 Minuten; unter 18 Jahren 30 Minuten nach 4,5 und 60 Minuten nach 6 Stunden. Als Pause zählen nur Abschnitte ab 15 Minuten. '
-                . 'Gewarnt wird bei mehr als 10 Stunden am Tag, weniger als 11 Stunden Ruhezeit und mehr als 48 Stunden in der Woche. Die Zeiten bleiben gespeichert, solange unten keine Löschfrist eingetragen ist; das Gesetz verlangt mindestens zwei Jahre.') . '</p>'
+                . 'Gewarnt wird bei mehr als 10 Stunden am Tag, weniger als 11 Stunden Ruhezeit und mehr als 48 Stunden in der Woche. Die Zeiten bleiben gespeichert, solange keine Löschfrist eingetragen ist (Einstellungen → Aufbewahrung); das Gesetz verlangt mindestens zwei Jahre.') . '</p>'
             . Ansicht::form('zeit-speichern', [], 'pe-form', $hier . '#zeit') . $haken('zeit_an', 'Zeiterfassung eingeschaltet')
             . $haken('zeit_fragen_an', 'Nach der Anmeldung fragen: „Arbeitsbeginn jetzt stempeln?“') . $haken('zeit_fragen_ab', 'Beim Abmelden fragen: „Arbeitsende jetzt stempeln?“')
             . $haken('zeit_karte_kommt', 'Mitarbeiterkarte: Die erste Anmeldung mit der Karte am Tag stempelt den Arbeitsbeginn von selbst '
@@ -541,24 +588,31 @@ final class ZeitAnsicht {
             . '<div class="pe-felder">' . Ansicht::feld('Umkleidezeit beim Kommen in Minuten ' . Ansicht::hilfe('Pauschale: Die Arbeitszeit beginnt um so viele Minuten vor dem Stempeln. 0 = keine. Die gestempelte Uhrzeit bleibt zusätzlich gespeichert.'),
                 'zeit_um_kommt', Zeiten::einstellung('zeit_um_kommt'), 'number', ' min="0" max="' . Zeiten::UMKLEIDE_MAX . '" required')
             . Ansicht::feld('Umkleidezeit beim Gehen in Minuten', 'zeit_um_geht', Zeiten::einstellung('zeit_um_geht'), 'number', ' min="0" max="' . Zeiten::UMKLEIDE_MAX . '" required')
-            . Ansicht::feld('Arbeitszeiten löschen nach Jahren ' . Ansicht::hilfe('Leer = nie von selbst löschen. Das Gesetz verlangt, Arbeitszeiten mindestens zwei Jahre aufzubewahren; für die Lohnabrechnung gelten oft längere Fristen (bitte mit dem Lohnbüro oder der Steuerberatung klären). '
-                . 'Mit einer Zahl löscht Praxisherz einmal am Tag alle Zeiten, Pausen, Korrekturen und Monatsabschlüsse aus Kalenderjahren, die weiter zurückliegen. Das lässt sich nicht rückgängig machen (außer aus der Sicherung).'),
-                'zeit_aufbewahren', Zeiten::einstellung('zeit_aufbewahren') === '0' ? '' : Zeiten::einstellung('zeit_aufbewahren'), 'number', ' min="' . Zeiten::AUFBEWAHREN_MIN . '" max="' . Zeiten::AUFBEWAHREN_MAX . '" placeholder="nie"') . '</div>'
-            . self::aufbewahrung()
-            . '<p class="actions"><button class="primary">Speichern</button></p></form>'
+            . '</div><p class="actions"><button class="primary">Speichern</button></p></form>'
             . '<h4>Chip-Leser</h4><p>Ein Lesegerät, das sich wie eine Tastatur verhält, an einen Rechner am Eingang anschließen und dort die Seite <a href="' . pe_h(Ansicht::u('/terminal')) . '">Terminal</a> offen lassen. '
             . 'Das Konto an diesem Rechner braucht das Recht „Stempel-Terminal bedienen“. Die Chips ordnen Sie in der Akte im Reiter „Zeiten“ zu. Noch nicht mit einem echten Lesegerät geprüft.</p></details>' . self::modelle($hier, $get);
     }
 
-    /** Zeilen unter den Einstellungen: was die Löschfrist bewirkt, älteste Aufzeichnung, alte Akten. */
-    private static function aufbewahrung(): string {
+    /** Einstellungen → Aufbewahrung: Löschfrist der Arbeitszeiten, älteste Aufzeichnung, alte Akten. */
+    public static function aufbewahrung(string $hier): string {
+        $jahre = Zeiten::einstellung('zeit_aufbewahren');
+        return '<details class="fold" id="aufbewahrung" data-symbol="archiv"><summary><strong>Aufbewahrung</strong> ' . Ansicht::tag($jahre === '0' ? 'nie von selbst löschen' : 'nach ' . (int)$jahre . ' Jahren', 'opt') . '</summary>'
+            . Ansicht::form('zeit-aufbewahren', [], 'pe-form', $hier . '#aufbewahrung') . '<div class="pe-felder">'
+            . Ansicht::feld('Arbeitszeiten löschen nach Jahren ' . Ansicht::hilfe('Leer = nie von selbst löschen. Das Gesetz verlangt, Arbeitszeiten mindestens zwei Jahre aufzubewahren; für die Lohnabrechnung gelten oft längere Fristen (bitte mit dem Lohnbüro oder der Steuerberatung klären). '
+                . 'Mit einer Zahl löscht Praxisherz einmal am Tag alle Zeiten, Pausen, Korrekturen und Monatsabschlüsse aus Kalenderjahren, die weiter zurückliegen. Das lässt sich nicht rückgängig machen (außer aus der Sicherung).'),
+                'zeit_aufbewahren', $jahre === '0' ? '' : $jahre, 'number', ' min="' . Zeiten::AUFBEWAHREN_MIN . '" max="' . Zeiten::AUFBEWAHREN_MAX . '" placeholder="nie"') . '</div>'
+            . self::aufbewahrungStand() . '<p class="actions"><button class="primary">Speichern</button></p></form></details>';
+    }
+
+    /** Was die Löschfrist bewirkt, älteste Aufzeichnung, alte Akten. */
+    private static function aufbewahrungStand(): string {
         $alt = Abschluss::aeltester();
         $grenze = Abschluss::loeschGrenze();
-        $o = '<p class="pe-hin" id="aufbewahrung">' . ($alt !== '' ? 'Älteste gespeicherte Arbeitszeit: ' . Personal::d($alt) . '. ' : 'Noch keine Arbeitszeit gespeichert. ')
-            . ($grenze !== '' ? 'Gelöscht wird alles vor dem ' . Personal::d($grenze) . '.' : 'Es wird nichts von selbst gelöscht.') . '</p>';
+        $o = '<p class="pe-hin">' . ($alt !== '' ? 'Älteste gespeicherte Arbeitszeit: ' . Personal::d($alt) . '. ' : 'Noch keine Arbeitszeit gespeichert. ')
+            . ($grenze !== '' ? 'Gelöscht wird alles vor dem ' . Personal::d($grenze) . '.' : 'Es wird nichts von selbst gelöscht.') . ' Abgesagte Bewerbungen mit Unterlagen löscht Praxisherz immer nach ' . intdiv(Bewerbungen::LOESCHEN_TAGE, 30) . ' Monaten.</p>';
         if (self::r('akte') && ($akten = Abschluss::alteAkten())) {
-            $o .= '<p class="notice warn">Seit mehr als drei Jahren ausgeschieden: ' . pe_h(implode(', ', array_map(fn($m) => $m['name'] . ' (' . Personal::d((string)$m['austritt']) . ')', array_slice($akten, 0, 12))))
-                . '. Bitte prüfen, ob diese Akten noch gebraucht werden (Team → Akte → Stammdaten → „Akte löschen“). Unterlagen der Lohnabrechnung bewahrt das Lohnbüro nach eigenen Fristen auf.</p>';
+            $o .= '<p class="notice warn">Seit mehr als drei Jahren ausgeschieden: ' . implode(', ', array_map(static fn($m) => '<a href="' . pe_h(Ansicht::u('/team', ['id' => $m['id'], 'zeige' => 'weg'])) . '">' . pe_h($m['name']) . '</a> (' . Personal::d((string)$m['austritt']) . ')', array_slice($akten, 0, 12)))
+                . '. Bitte prüfen, ob diese Akten noch gebraucht werden (in der Akte unter „Stammdaten“ auf „Akte löschen“). Unterlagen der Lohnabrechnung bewahrt das Lohnbüro nach eigenen Fristen auf.</p>';
         }
         return $o;
     }
@@ -567,7 +621,7 @@ final class ZeitAnsicht {
     public static function terminal(string $meldung): string {
         $o = '<div class="pe">' . Ansicht::kopfzeile('/terminal') . '<section class="card pe-uhr pe-terminal"><p class="pe-uhrzeit"' . (Zeiten::$jetzt === null ? ' data-pe-uhr' : '') . ' aria-label="Uhrzeit">' . date('H:i', Zeiten::jetzt()) . '</p>'
             . '<p class="pe-datum">' . Zeiten::wochentag(Zeiten::heute()) . ', ' . Personal::d(Zeiten::heute()) . '</p><div data-pe-chip-meldung>' . $meldung . '</div>';
-        if (!Zeiten::an()) return $o . '<p class="notice warn">Die Zeiterfassung ist ausgeschaltet.</p></section></div>';
+        if (!Zeiten::an()) return $o . '<p class="notice warn">Die Zeiterfassung ist ausgeschaltet. ' . (self::r('zeiten') ? '<a href="' . pe_h(Ansicht::u('/einstellungen')) . '#zeit">Einschalten</a>' : 'Bitte die Praxisleitung fragen.') . '</p></section></div>';
         return $o . Ansicht::form('chip', [], 'pe-chip', Ansicht::u('/terminal')) . '<label>Chip an das Lesegerät halten<input type="password" name="chip" maxlength="64" autocomplete="off" autofocus required data-pe-chip></label>'
             . '<button class="primary">Stempeln</button></form><p class="pe-hin">Kommen, Gehen oder Pause beenden: Praxisherz erkennt selbst, was gerade dran ist.</p>'
             . '<p class="pe-hin pe-karte-hin" data-pe-karte="' . pe_h(Ansicht::u('/terminal/karte')) . '">Oder die Mitarbeiterkarte auf den Kartenleser dieses PCs legen. '
@@ -596,7 +650,11 @@ final class ZeitAnsicht {
         $out = [];
         if ($m && (int)$m['zeit'] === 1) {
             $s = Zeiten::stand((int)$m['id']);
-            if ($s['vergessen']) $out[] = ['titel' => 'Abmeldung fehlt', 'text' => 'Am ' . Personal::d($s['vergessen']['tag']) . ' wurde „Gehen“ nicht gestempelt.', 'marke' => 'nachtragen', 'stufe' => 'err', 'zahl' => 1, 'link' => Ansicht::u('/')];
+            if ($v = $s['vergessen']) {
+                $selbst = Zeiten::selbstErlaubt((string)$v['tag']);
+                $out[] = ['titel' => 'Abmeldung fehlt', 'text' => 'Am ' . Personal::d($v['tag']) . ' wurde „Gehen“ nicht gestempelt.' . ($selbst ? '' : ' Bitte der Praxisleitung Bescheid geben.'), 'marke' => $selbst ? 'nachtragen' : 'Zeiten', 'stufe' => 'err', 'zahl' => 1,
+                    'link' => $selbst ? Ansicht::u('/', ['monat' => substr((string)$v['tag'], 0, 7), 'z' => $v['id']]) . '#zeit-form' : Ansicht::u('/')];
+            }
             if ($ab = Zeiten::antraegeAbgelehnt((int)$m['id'])) $out[] = ['titel' => count($ab) === 1 ? 'Zeitkorrektur abgelehnt' : count($ab) . ' Zeitkorrekturen abgelehnt', 'text' => 'Betrifft den ' . Personal::d((string)$ab[0]['tag']) . '. Die Zeit bleibt, wie sie war.',
                 'marke' => 'ansehen', 'stufe' => 'warn', 'zahl' => count($ab), 'link' => Ansicht::u('/', ['monat' => substr((string)$ab[0]['tag'], 0, 7)])];
             $vormonat = date('Y-m', (int)strtotime(substr(Zeiten::heute(), 0, 7) . '-15 12:00:00 -1 month'));
@@ -616,12 +674,13 @@ final class ZeitAnsicht {
         }
         if (self::r('zeiten')) {
             if (($n = count(Zeiten::antraegeOffen())) > 0) $out[] = ['titel' => $n === 1 ? '1 Zeitkorrektur wartet auf Freigabe' : $n . ' Zeitkorrekturen warten auf Freigabe', 'text' => 'Beantragt von Mitarbeitern; bitte freigeben oder ablehnen.', 'marke' => 'Freigabe', 'stufe' => 'warn', 'zahl' => $n,
-                'link' => Ansicht::u('/team', ['ansicht' => 'zeiten'])];
-            $st = Speicher::pdo()->prepare('SELECT COUNT(DISTINCT mitarbeiter) FROM zeiten WHERE geht = 0 AND geloescht = 0 AND kommt < CAST(? AS INTEGER)');
+                'link' => Ansicht::u('/team', ['ansicht' => 'zeiten']) . '#freigabe'];
+            $st = Speicher::pdo()->prepare('SELECT id, mitarbeiter, tag FROM zeiten WHERE geht = 0 AND geloescht = 0 AND kommt < CAST(? AS INTEGER) ORDER BY kommt DESC');
             $st->execute([Zeiten::jetzt() - Zeiten::OFFEN_MAX]);
-            $n = (int)$st->fetchColumn();
+            $offen = $st->fetchAll();
+            $n = count(array_unique(array_column($offen, 'mitarbeiter')));
             if ($n > 0) $out[] = ['titel' => $n === 1 ? 'Bei 1 Person fehlt eine Abmeldung' : 'Bei ' . $n . ' Personen fehlt eine Abmeldung', 'text' => 'Zeiterfassung: bitte nachtragen lassen oder korrigieren.', 'marke' => 'Zeiten', 'stufe' => 'warn', 'zahl' => $n,
-                'link' => Ansicht::u('/team', ['ansicht' => 'zeiten'])];
+                'link' => count($offen) === 1 ? self::eintragLink((int)$offen[0]['mitarbeiter'], (string)$offen[0]['tag'], (int)$offen[0]['id']) : Ansicht::u('/team', ['ansicht' => 'zeiten'])];
         }
         return $out;
     }

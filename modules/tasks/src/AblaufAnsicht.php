@@ -176,7 +176,7 @@ final class AblaufAnsicht {
         }
         if ($schluessel === '') return $o . '<section class="card"><p class="muted leerstand">Der erste Durchgang beginnt am ' . self::d((string)$a['start']) . '.</p></section></div>';
         $st = Ablaeufe::stand($a, $schluessel);
-        if (!$st['schritte']) return $o . '<section class="card"><p class="muted leerstand">Dieser Ablauf hat noch keine Schritte.</p></section></div>';
+        if (!$st['schritte']) return $o . '<section class="card">' . self::ohneSchritte($a) . '</section></div>';
         $gew = null;
         foreach ($st['schritte'] as $i => $s) if ((int)$s['id'] === $schritt) $gew = $i;
         $gew ??= $st['aktuell'] ?? count($st['schritte']) - 1;
@@ -200,6 +200,15 @@ final class AblaufAnsicht {
         return $o . '</div>';
     }
 
+    private static function ohneSchritte(array $a): string {
+        return '<p class="muted leerstand">Dieser Ablauf hat noch keine Schritte. ' . (Ansicht::$r['listen'] ? '<a href="' . tk_h(self::u(['bearbeiten' => (int)$a['id'], 'schritt' => 'neu'])) . '">Ersten Schritt anlegen</a>' : 'Bitte die Praxisleitung fragen.') . '</p>';
+    }
+
+    private static function ausgeschaltet(array $a): string {
+        if (!Ansicht::$r['listen']) return '<p class="tk-ab-warte">Der Ablauf ist ausgeschaltet. Bitte die Praxisleitung fragen.</p>';
+        return '<div class="tk-ab-warte tk-reihe"><span>Der Ablauf ist ausgeschaltet.</span>' . self::form('ablauf-aktiv', ['id' => (int)$a['id'], 'an' => '1', 'von' => 'ablauf'], 'inline') . '<button class="secondary small">Einschalten</button></form></div>';
+    }
+
     /** Wer hat gestartet, wann wird gelöscht? */
     private static function laufKopf(array $a, array $st): string {
         $l = $st['lauf'];
@@ -213,7 +222,7 @@ final class AblaufAnsicht {
     private static function bedarfSeite(array $a, array $offen, bool $weg): string {
         $an = (int)$a['aktiv'] === 1;
         $o = $weg ? '<p class="error">Diesen Durchgang gibt es nicht mehr.</p>' : '';
-        $o .= '<section class="card"><h2>Neuer Durchgang</h2>' . (!$an ? '<p class="tk-ab-warte">Der Ablauf ist ausgeschaltet.</p>' : (Ablaeufe::schritte((int)$a['id']) ? self::startForm($a) : '<p class="muted leerstand">Dieser Ablauf hat noch keine Schritte.</p>')) . '</section>';
+        $o .= '<section class="card"><h2>Neuer Durchgang</h2>' . (!$an ? self::ausgeschaltet($a) : (Ablaeufe::schritte((int)$a['id']) ? self::startForm($a) : self::ohneSchritte($a))) . '</section>';
         $o .= '<section class="card"><h2>Offene Durchgänge</h2>' . ($offen ? self::laufListe(array_map(fn($k) => ['ablauf' => $a, 'stand' => Ablaeufe::stand($a, $k)], $offen)) : '<p class="muted leerstand">Gerade ist kein Durchgang offen.</p>');
         $fertig = array_values(array_filter(Ablaeufe::fruehere((int)$a['id'], '9999', 1000), fn($l) => (int)$l['fertig'] > 0));
         if ($fertig) {
@@ -243,7 +252,7 @@ final class AblaufAnsicht {
         // Spätere Schritte lassen sich schon vorher eintragen (Wunsch des Nutzers 14.12.2026)
         if ($s['status'] === 'spaeter') $o .= '<p class="tk-ab-warte">Dieser Schritt kommt eigentlich nach „' . tk_h((string)$st['schritte'][$st['aktuell']]['titel']) . '“'
             . ($s['ab'] !== '' ? ' und ist ab ' . self::d($s['ab']) . ' fällig' : '') . '. Sie können ihn schon jetzt eintragen.</p>';
-        if ((int)$a['aktiv'] !== 1) return $o . '<p class="tk-ab-warte">Der Ablauf ist ausgeschaltet.</p><p class="actions">' . $zurueck . '</p></section>';
+        if ((int)$a['aktiv'] !== 1) return $o . self::ausgeschaltet($a) . '<p class="actions">' . $zurueck . '</p></section>';
         if ($w) $o .= '<p class="tk-ab-erledigt">' . self::ico('haken') . ' Erledigt von ' . tk_h((string)$w['name']) . ' am ' . date('d.m.Y H:i', (int)$w['zeit'])
             . ((int)$w['geaendert'] > 0 ? ', geändert am ' . date('d.m.Y H:i', (int)$w['geaendert']) : '') . ': <strong>' . tk_h(Ablaeufe::wertText($s, $w)) . '</strong></p>';
         $o .= self::form('ablauf-schritt', ['ablauf' => (int)$a['id'], 'lauf' => $st['schluessel'], 'schritt' => (int)$s['id']], 'tk-ab-form');
@@ -264,7 +273,7 @@ final class AblaufAnsicht {
                 break;
             case 'link':
                 $o .= (string)$s['link'] !== '' ? '<p><a class="button secondary mit-icon" href="' . tk_h((string)$s['link']) . '" target="_blank" rel="noopener noreferrer">' . self::ico('link') . 'Öffnen</a> <small class="muted">' . tk_h((string)$s['link']) . '</small></p>'
-                    : '<p class="muted">Für diesen Schritt ist noch keine Adresse eingetragen' . (Ansicht::$r['listen'] ? ' (unter „Bearbeiten“).' : '.') . '</p>';
+                    : '<p class="muted">Für diesen Schritt ist noch keine Adresse eingetragen. ' . (Ansicht::$r['listen'] ? '<a href="' . tk_h(self::u(['bearbeiten' => (int)$a['id'], 'schritt' => (int)$s['id']])) . '">Adresse eintragen</a>' : 'Bitte die Praxisleitung fragen.') . '</p>';
                 break;
         }
         if ($s['art'] !== 'text') $o .= '<label>Notiz <small class="muted">(freiwillig)</small><input type="text" name="text" maxlength="300" value="' . tk_h($w ? (string)$w['text'] : '') . '"></label>';

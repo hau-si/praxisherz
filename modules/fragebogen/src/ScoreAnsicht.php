@@ -61,7 +61,7 @@ final class ScoreAnsicht {
             . '<section class="card sc-score" id="sc-score" hidden></section>'
             . '<section class="card" id="sc-angaben" hidden><h2>Angaben für alle Scores' . Ansicht::hilfe('Größe, Gewicht, Laborwerte und Vorerkrankungen geben Sie je Patient nur einmal ein; jeder Score, der sie braucht, ist damit vorbelegt. '
                 . 'T2med liefert über die Schnittstelle nur Alter und Geschlecht – Messwerte darf Praxisherz dort nicht lesen. Größe und Gewicht aus einem ausgefüllten Fragebogen des Patienten werden übernommen. '
-                . 'Werte, die älter als ' . $e['angaben_tage'] . ' Tage sind, werden nicht mehr vorbelegt (Einstellungen).') . '</h2><div id="sc-angaben-liste"></div></section>'
+                . 'Werte, die älter als ' . $e['angaben_tage'] . ' Tage sind, werden nicht mehr vorbelegt (Einstellungen → Scores).') . '</h2><div id="sc-angaben-liste"></div></section>'
             . '<section class="card" id="sc-mappe" hidden><h2>Heute in der Mappe</h2><div id="sc-mappe-liste"></div></section>'
             . '<section class="card" id="sc-verlauf" hidden><h2>Verlauf dieses Patienten</h2><div id="sc-verlauf-liste"></div></section>'
             . '<noscript><p class="error">Die Scores brauchen JavaScript.</p></noscript></div></div>';
@@ -143,12 +143,10 @@ final class ScoreAnsicht {
     /** Karte der Einstellungen (nur Admins). */
     public static function einstellungenKarte(): string {
         $e = Scores::einstellungen();
-        return '<section class="card" id="scores" data-symbol="statistik">' . Ansicht::form('score-einstellungen') . '<h2>Scores' . Ansicht::hilfe('Ausgefüllte Scores bleiben als Verlauf je Patient auf diesem Server, damit Sie Werte vergleichen können. '
-            . 'Maßgeblich ist der Eintrag in der T2med-Akte. Gemerkte Angaben (Größe, Gewicht, Laborwerte) werden in neuen Scores nur vorbelegt, solange sie nicht zu alt sind.') . '</h2><div class="fb-raster">'
-            . '<label>Verlauf aufbewahren (Tage)<input type="number" name="verlauf_tage" min="1" max="3650" required value="' . $e['verlauf_tage'] . '"></label>'
-            . '<label>Gemerkte Angaben vorbelegen bis (Tage)<input type="number" name="angaben_tage" min="1" max="3650" required value="' . $e['angaben_tage'] . '"></label>'
-            . '<label>Kürzel des Akteneintrags in T2med<input name="score_kuerzel" maxlength="10" required pattern="[A-Za-z0-9ÄÖÜäöü]{1,10}" value="' . fb_h($e['kuerzel']) . '"></label></div>'
-            . '<p class="muted klein">Knopf in T2med: Unter Einrichtung → T2med steht der Einstieg „Scores“ (<code>praxisherz://?aktion=' . Start::AKTION_SCORES . '&amp;…</code>); damit öffnet sich der Patient gleich auf der Score-Seite.</p>'
+        return '<section class="card" id="scores" data-symbol="statistik">' . Ansicht::form('score-einstellungen') . '<h2>Scores' . Ansicht::hilfe('Gemerkte Angaben (Größe, Gewicht, Laborwerte) werden in neuen Scores nur vorbelegt, solange sie nicht zu alt sind.') . '</h2><div class="fb-raster">'
+            . '<label>Gemerkte Angaben vorbelegen bis (Tage)<input type="number" name="angaben_tage" min="1" max="3650" required value="' . $e['angaben_tage'] . '"></label></div>'
+            . '<p class="muted klein">Wie lange der Verlauf bleibt: Einstellungen → Aufbewahrung. Kürzel des Akteneintrags: Einstellungen → Kürzel in T2med.</p>'
+            . '<p class="muted klein">Knopf in T2med: Unter Einrichtung → T2med → Drittanbieter steht der Einstieg „Scores“ (<code>praxisherz://?aktion=' . Start::AKTION_SCORES . '&amp;…</code>); damit öffnet sich der Patient gleich auf der Score-Seite.</p>'
             . '<button class="primary">Speichern</button></form></section>';
     }
 }

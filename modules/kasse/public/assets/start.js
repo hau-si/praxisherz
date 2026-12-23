@@ -128,13 +128,14 @@ function versandFeld(v) {
 async function akteOeffnen() {
   const p = patient(), a = ansicht && ansicht.visit === (p || {}).visit ? ansicht : null, nr = (a || p || {}).nummer || '';
   if (!/^[1-9][0-9]{0,11}$/.test(nr)) return;
-  const hinweis = text => { const g = $('pk-geb'); g.dataset.hinweis = '1'; g.textContent = text; setTimeout(() => { delete g.dataset.hinweis; patientKarte(); }, 5000); };
+  const hinweis = text => { const g = $('pk-geb'); g.dataset.hinweis = '1'; g.textContent = text; setTimeout(() => { delete g.dataset.hinweis; patientKarte(); }, 5000); };   // nur der Erfolg; Fehler bleiben als Meldung stehen
   try {
     const r = await fetch('/arbeitsplatz/akte', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json'},
       body: JSON.stringify({modul: 'kasse', csrf: SUITE_CSRF, patientennummer: nr})});
     const j = await r.json().catch(() => ({}));
-    hinweis(r.ok ? 'Akte wird in T2med geöffnet (' + (j.platz || 'dieser PC') + ').' : (j.error || 'Akte öffnen nicht möglich (HTTP ' + r.status + ').'));
-  } catch { hinweis('Keine Verbindung zum Server.'); }
+    if (r.ok) hinweis('Akte wird in T2med geöffnet (' + (j.platz || 'dieser PC') + ').');
+    else window.Praxisherz.akteFehler(j, $('patient-karte'), r.status);   // mit Knopf „Diesen PC erkennen“, wenn der PC unbekannt ist
+  } catch { meldung('Keine Verbindung zum Server.'); }
 }
 function zumPatienten() {
   const p = patient(); if (!p) return;
@@ -323,7 +324,7 @@ function zeile(invoice) {
         + ' Zum Verschicken das Kästchen anhaken und in der Leiste versenden.';
       marken.append(t);
     }
-    else if (v.wunsch) { const t = el('span', (v.wunsch === 'mail' ? 'E-Mail' : 'Post') + ' nicht möglich', 'tag warn'); t.title = v.grund || ''; marken.append(t); }
+    else if (v.wunsch) { const t = el('span', (v.wunsch === 'mail' ? 'E-Mail' : 'Post') + ' nicht möglich', 'tag warn'); marken.append(t); if (v.grund) marken.append(el('small', v.grund)); }
   }
   const knoepfe = el('span', '', 'vg-aktionen');
   knoepfe.append(symbolKnopf(invoice.parked ? 'holen' : 'zurueck', invoice.parked ? 'Zurückholen (wieder unter „Offen“)' : 'Zurückstellen (aus „Offen“ ausblenden)', () => marke(invoice, 'parked', !invoice.parked)));

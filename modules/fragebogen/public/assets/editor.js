@@ -778,7 +778,7 @@
         ueber.addEventListener('input', function () { if (b.eintrag && typeof b.eintrag === 'object') b.eintrag.titel = ueber.value; });
         extraInnen.appendChild(feld('Art des Eintrags in T2med', art));
         extraInnen.appendChild(feld('Überschrift des eigenen Eintrags', ueber));
-        if (b.typ !== 'ergebnis') extraInnen.appendChild(el('p', 'muted klein breit', 'Eintragstyp (Familienanamnese, Sozialanamnese, Alkohol): Die Antwort steht als eigener Eintrag dieser Art mit „Pat:“ davor in der Akte. Dafür muss unter Einstellungen das Kürzel stehen, das diese Zeilenart in Ihrem T2med hat.'));
+        if (b.typ !== 'ergebnis') extraInnen.appendChild(el('p', 'muted klein breit', 'Eintragstyp (Familienanamnese, Sozialanamnese, Alkohol): Die Antwort steht als eigener Eintrag dieser Art mit „Pat:“ davor in der Akte. Dafür muss unter Einstellungen → Kürzel in T2med das Kürzel stehen, das diese Zeilenart in Ihrem T2med hat.'));
       }
       }
       var kBed = null;

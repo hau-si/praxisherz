@@ -52,6 +52,7 @@ check(str_contains(Live::grund($k, $cfg), 'werden noch erzeugt'), 'Ansagen fehle
 foreach (Live::TEXTE as $n => $_) file_put_contents("$dir/daten/kienzlefon/live/$n.ulaw", 'x');
 check(Live::grund($k, $cfg) === '', 'bereit: ' . Live::grund($k, $cfg));
 check(str_contains(Live::grund($k, ['kienzlefon' => ['aktiv' => true, 'einfach' => ['an' => false]]]), 'einfachen Ablauf'), 'braucht den einfachen Ablauf');
+check(Live::grund($k, ['kienzlefon' => ['aktiv' => false]]) === 'Das Sprachmenü ist aus.', 'braucht das Sprachmenü');
 // Das Telefon liest dieselbe Datei mit denselben Regeln
 $py = 'import sys, json; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import kzf_live; e = kzf_live.lesen(Path(sys.argv[2])); print(json.dumps([e["an"], e["runden"], e["wann"], e["texte"], e["anweisung"]]))';
 $aus = shell_exec('python3 -B -c ' . escapeshellarg($py) . ' ' . escapeshellarg(dirname(__DIR__) . '/lib') . ' ' . escapeshellarg("$dir/daten"));

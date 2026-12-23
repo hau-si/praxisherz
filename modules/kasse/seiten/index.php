@@ -16,7 +16,7 @@ if (!Suite::can('kassieren')) {
         '<link rel="stylesheet" href="', ks_h(ks_url('assets/style.css')), '">',
         '<main><section class="card"><h1>Kasse</h1>',
         '<p>Für die Kasse fehlt das Recht „Kartenzahlung und Barzahlung aus T2med“. ',
-        'Bitte den Admin fragen (Praxis → Benutzer und Gruppen von Praxisherz).</p>', $weiter,
+        'Bitte den Admin fragen (Praxis → Benutzer und Gruppen).</p>', $weiter,
         '<p><a href="/">Zu Praxisherz</a></p></section></main></html>';
     return;
 }
@@ -152,11 +152,11 @@ if ($rahmen) { ?>
   <div class="col-left">
     <div class="section-heading">
       <h2>Leistungen</h2>
-      <a id="catalog-gear" class="gear" href="<?= $base ?>igel" target="_top" title="Leistungsliste bearbeiten" aria-label="Leistungsliste bearbeiten"><?= $sym('einstellungen') ?></a>
+      <a id="catalog-gear" class="gear" hidden href="<?= $base ?>igel" target="_top" title="Leistungsliste bearbeiten" aria-label="Leistungsliste bearbeiten"><?= $sym('einstellungen') ?></a>
       <button id="manage-toggle" type="button" class="text-button" aria-expanded="false">Leistungen verwalten</button>
     </div>
     <input id="service-search" class="service-search" type="search" autocomplete="off" placeholder="Ziffer oder Name suchen" aria-label="Leistungen suchen">
-    <p id="practice-hint" class="muted" hidden>Für eigene Leistungsbelege und GOÄ-Rechnungen bitte Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.</p>
+    <p id="practice-hint" class="muted" hidden>Für eigene Leistungsbelege und GOÄ-Rechnungen bitte Praxisname und Anschrift unter Einrichtung → Praxisdaten eintragen.</p>
     <div id="groups-section" hidden>
       <h3>Kombinationen</h3>
       <div id="groups"></div>
@@ -164,7 +164,7 @@ if ($rahmen) { ?>
       <h3>Einzelleistungen</h3>
     </div>
     <div id="services"></div>
-    <p id="empty" class="leerstand" hidden>Noch keine Leistungen angelegt. Über „Leistungen verwalten“ können Sie beginnen.</p>
+    <p id="empty" class="leerstand" hidden>Noch keine Leistungen angelegt. <a id="empty-neu" href="<?= $base ?>igel" target="_top" hidden>Leistung anlegen</a><span id="empty-admin">Bitte den Admin fragen.</span></p>
   </div>
   <div class="col-right">
     <div id="basket" class="basket" hidden>
@@ -320,7 +320,7 @@ echo '  ', implode('', array_map(static fn(array $k): string => $knopf(...$k), [
         <p class="muted">Adresse prüfen. Der Zahlungsbeleg wird als PDF-Anhang direkt an diese Adresse gesendet.</p>
         <button id="receipt-email-send" type="submit" class="secondary">PDF per E-Mail senden</button>
       </form>
-      <p id="receipt-mail-unconfigured" class="muted" hidden>E-Mail-Versand ist noch nicht eingerichtet (Einrichtung → Verbindungen → E-Mail und Einstellungen der Kasse).</p>
+      <p id="receipt-mail-unconfigured" class="muted" hidden>E-Mail-Versand ist nicht eingeschaltet (Einstellungen → E-Mail-Versand).</p>
     </div>
   </div>
   <div id="mock-controls" class="mock-controls" hidden>

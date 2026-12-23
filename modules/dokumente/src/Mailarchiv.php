@@ -569,18 +569,19 @@ final class Mailarchiv {
     /** Einstellung des Rechnungsausgangs: [Ziel (Kennung der Verbindung „ablage“), Unterordner]. */
     public static function rechnungsZiel(): array { return [Speicher::wert('mail_rechnung_ziel', ''), Speicher::wert('mail_rechnung_ordner', 'Rechnungen')]; }
 
-    public static function rechnungsZielSpeichern(\PraxisherzModul $k, string $ziel, string $ordner, string $sortieren, int $werbungTage, bool $auto = false): void {
+    public static function rechnungsZielSpeichern(\PraxisherzModul $k, string $ziel, string $ordner, bool $auto = false): void {
         $a = $k->verbindung('ablage');
         if ($ziel !== '' && (!$a || !in_array($ziel, array_column((array)($a['ziele'] ?? []), 'id'), true))) throw new \InvalidArgumentException('Dieses Ziel im Netzwerkspeicher gibt es nicht (mehr).');
         $ordner = trim((string)preg_replace('#[^\p{L}\p{N} ._/-]+#u', '', str_replace('\\', '/', $ordner)), " /.");
         if (str_contains($ordner, '..') || mb_strlen($ordner) > 80) throw new \InvalidArgumentException('Der Unterordner ist nicht zulässig.');
-        if (!isset(self::SORTIEREN[$sortieren])) throw new \InvalidArgumentException('Unbekannte Wahl.');
-        if ($werbungTage < 0 || $werbungTage > 3650) throw new \InvalidArgumentException('Tage für Werbung: 0 (nie löschen) bis 3650.');
         Speicher::setzen('mail_rechnung_ziel', $ziel);
         Speicher::setzen('mail_rechnung_ordner', $ordner);
-        Speicher::setzen('mail_sortieren', $sortieren);
-        Speicher::setzen('mail_werbung_tage', (string)$werbungTage);
         Speicher::setzen('mail_rechnung_auto', $auto && $ziel !== '' ? '1' : '');
+    }
+
+    public static function sortierenSpeichern(string $sortieren): void {
+        if (!isset(self::SORTIEREN[$sortieren])) throw new \InvalidArgumentException('Unbekannte Wahl.');
+        Speicher::setzen('mail_sortieren', $sortieren);
     }
 
     /** Geht der Export gerade? '' = ja, sonst der Grund. */

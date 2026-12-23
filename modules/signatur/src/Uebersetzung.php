@@ -45,7 +45,7 @@ class Uebersetzung {
      */
     public function texte(array $texte, string $sprache): array {
         if (!isset(self::ZIEL[$sprache])) throw new \InvalidArgumentException('Diese Sprache wird nicht angeboten.');
-        if (!$this->bereit()) throw new \RuntimeException('Die Übersetzung ist nicht eingerichtet (Einrichtung → Verbindungen → Übersetzung (DeepL)).');
+        if (!$this->bereit()) throw new \RuntimeException('Die Übersetzung ist nicht eingerichtet (Einrichtung → Verbindungen → Übersetzung).');
         $aus = $texte;
         $offen = [];
         foreach ($texte as $i => $t) if (trim($t) !== '') $offen[$i] = self::schuetzen($t);

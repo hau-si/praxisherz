@@ -430,7 +430,9 @@ final class ZeitenSeite {
         $heute = Zeiten::heute();
         $liste = array_values(array_filter($this->z->ereignisse(), fn($e) => $e['bis'] >= $heute && in_array($e['art'], Zeiten::SCHLIESSUNGEN, true)));
         $o = '<section class="card zt-naechste"><div class="kartenkopf"><h2>Nächste Schließungen</h2><a class="small" href="' . self::PFAD . '?ansicht=urlaube" title="Alle Schließungen als Liste">Alle</a></div>';
-        if (!$liste) $o .= '<p class="muted leerstand">Keine Schließung eingetragen. Über das „+“ oben rechts oder durch Ziehen im Kalender eintragen.' . ($this->z->feiertage()['land'] === '' ? ' Für Feiertage unter „Einstellungen“ das Bundesland wählen.' : '') . '</p>';
+        if (!$liste) $o .= '<p class="muted leerstand"><span>Keine Schließung eingetragen.</span> <a class="ziel" href="' . self::PFAD . '?neu=1">Schließung eintragen</a> <span>oder im Kalender über die Tage ziehen.</span></p>';
+        if ($this->z->feiertage()['land'] === '') $o .= '<p class="small"><a class="ziel" href="' . self::PFAD . '?ansicht=feiertage">Bundesland für Feiertage wählen</a></p>';
+        $ohnePraxis = !$this->z->praxen(); $gezeigt = false;         // ohne Vertretungspraxis führt nur die erste offene Karte zum Anlegen
         foreach (array_slice($liste, 0, 6) as $e) {
             $tage = $this->z->praxistageIn($e);
             $anfragen = Zeiten::anfragen($e);
@@ -458,9 +460,11 @@ final class ZeitenSeite {
                     . ($a['stand'] === 'offen' ? '<span class="tag warn">angefragt</span>' : ($a['stand'] === 'nein' ? '<span class="muted small">nicht möglich</span>' : '<span class="tag ok">' . V::h(Zeiten::ANFRAGE_STAND[$a['stand']]) . '</span>')) . '</li>';
             }
             $id = rawurlencode($e['id']);
-            $knoepfe = ($fehlt > 0 && $this->z->praxen() ? '<a class="button secondary small" href="' . self::PFAD . '?ansicht=vertretung#u-' . V::h($e['id']) . '">' . ($gefragt || $ok ? 'Offene Tage anfragen' : 'Vertretung anfragen') . '</a> ' : '')
+            $knoepfe = ($fehlt > 0 && !$ohnePraxis ? '<a class="button secondary small" href="' . self::PFAD . '?ansicht=vertretung#u-' . V::h($e['id']) . '">' . ($gefragt || $ok ? 'Offene Tage anfragen' : 'Vertretung anfragen') . '</a> ' : '')
+                . ($fehlt > 0 && $ohnePraxis && !$gezeigt ? '<a class="button secondary small" href="' . self::PFAD . '?ansicht=praxen">Vertretungspraxis anlegen</a> ' : '')
                 . ($anfragen || $namen ? '<a class="button secondary small" href="' . self::PFAD . '?ansicht=vertretung#u-' . V::h($e['id']) . '">Antwort eintragen</a> ' : '')
                 . '<a class="button secondary small" href="' . self::PFAD . '?e=' . $id . '">Ändern</a>';
+            $gezeigt = $gezeigt || $fehlt > 0;
             $o .= '<article class="zt-urlaub' . ($gewaehlt === $e['id'] ? ' aktiv' : '') . '" id="k-' . V::h($e['id']) . '"><h3><a href="' . self::PFAD . '?e=' . $id . '">' . V::h(Zeiten::titel($e)) . '</a>'
                 . '<small>' . V::h(Zeiten::spanne($e['von'], $e['bis'])) . ($n ? ' · ' . $n . ' ' . ($n === 1 ? 'Praxistag' : 'Praxistage') : '') . '</small></h3>'
                 . ($e['stunden'] !== '' ? '<p class="muted small">' . V::h(Zeiten::stundenText($e['stunden'])) . '</p>' : $balken . '<p class="small zt-stand">' . $stand . '</p>')
@@ -775,7 +779,7 @@ final class ZeitenSeite {
         $tabelle = static fn(array $liste): string => '<div class="tabelle-scroll"><table><tr><th>Art</th><th>Bezeichnung</th><th>Zeitraum</th><th>Dauer</th><th>Vertretung</th></tr>'
             . implode('', array_map($zeile, $liste)) . '</table></div>';
         $o = ($nurLesen ? '' : $this->kopf('urlaube')) . '<section class="card"><h2>Urlaube und Schließungen</h2>';
-        $o .= $kommend ? $tabelle($kommend) : '<p class="muted leerstand">Nichts geplant.' . ($nurLesen ? '' : ' Neue Einträge über „Schließung“ oben rechts oder einen Tag im Kalender.') . '</p>';
+        $o .= $kommend ? $tabelle($kommend) : '<p class="muted leerstand">Nichts geplant.' . ($nurLesen ? '' : ' <a class="ziel" href="' . self::PFAD . '?neu=1">Schließung eintragen</a>') . '</p>';
         $o .= '<p class="muted small">' . ($nurLesen ? 'Eintragen und ändern dürfen Mitarbeiter mit dem Recht „Öffnungszeiten“ (Praxis → Benutzer und Gruppen).'
             : 'Eintrag anklicken zum Ändern oder Löschen. Feiertage stehen unter „Einstellungen“.') . '</p></section>';
         if ($vorbei) $o .= '<details class="fold card"><summary>Vergangen (' . count($vorbei) . ')</summary>' . $tabelle(array_reverse($vorbei)) . '</details>';

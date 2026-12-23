@@ -54,6 +54,8 @@ check(js(aufruf($dir, '/sono/hinweise', ALLE)) === ['hinweise' => []], 'Hinweise
 
 // Gerät anlegen, Arbeitsplatz zuordnen
 check(code(aufruf($dir, '/sono/einstellungen', ALLE, 'admin', ['aktion' => 'geraet', 'name' => 'X', 'ae' => 'HS40'])) === 403, 'ohne CSRF kein POST');
+check(str_contains(aufruf($dir, '/sono/einstellungen', ALLE, 'admin'), '<a href="/sono/einstellungen?g=neu#geraete">Zuerst ein Gerät einrichten.</a>'), 'Messwerte ohne Gerät: Link');
+check(str_contains(aufruf($dir, '/sono/', 'auftrag'), 'Noch kein Sonogerät eingerichtet. Bitte den Admin fragen.') && str_contains(aufruf($dir, '/sono/', ALLE, 'admin'), '(Einstellungen → Sonogerät)'), 'ohne Gerät: Weg für Admins, sonst Admin fragen');
 $o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'geraet', 'g' => '0', 'name' => 'Sono Zimmer 2', 'ae' => 'HS40', 'server_ae' => '']));
 check(str_contains(ort($o), 'g=1'), 'Gerät gespeichert: ' . ort($o));
 $o = aufruf($dir, '/sono/einstellungen?g=1', ALLE, 'admin');
@@ -62,7 +64,33 @@ aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'platz', '
 check(str_contains((string)db($dir)->query('SELECT plaetze FROM geraete')->fetchColumn(), 'platz-1'), 'Arbeitsplatz zugeordnet');
 $o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'geraet', 'g' => '0', 'name' => 'Zwei', 'ae' => 'HS40']));
 check(str_contains(ort($o), 'fehler='), 'doppeltes Gerät wird gemeldet');
-aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'bilder', 'clips' => 'beides', 'behalten_monate' => '24', 'warteliste_stunden' => '8']));
+aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'bilder', 'clips' => 'beides', 'ablage_ordner' => 'Sono/Praxis']));
+$o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'aufbewahrung', 'behalten_monate' => '24', 'warteliste_stunden' => '8']));
+check(str_contains(ort($o), 'ok=') && str_ends_with(trim(ort($o)), '#aufbewahrung'), 'Aufbewahrung: zurück zum selben Teil: ' . ort($o));
+$werte = static fn(): array => db($dir)->query('SELECT name, wert FROM einstellungen')->fetchAll(PDO::FETCH_KEY_PAIR);
+$e = $werte();
+check($e['behalten_monate'] === '24' && $e['warteliste_stunden'] === '8' && $e['clips'] === 'beides' && $e['ablage_ordner'] === 'Sono/Praxis', 'Aufbewahrung ändert nur ihre Felder');
+aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'bilder', 'clips' => 'einzel']));
+$e = $werte();
+check($e['behalten_monate'] === '24' && $e['warteliste_stunden'] === '8' && $e['clips'] === 'einzel' && $e['ablage_ordner'] === 'Sono/Praxis', 'Bilder speichern setzt die Aufbewahrung nicht zurück');
+aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'aufbewahrung', 'warteliste_stunden' => '8']));
+aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'bilder', 'clips' => 'beides']));
+check($werte()['behalten_monate'] === '24', 'fehlendes Feld bleibt, wie es war');
+check(code(aufruf($dir, '/sono/einstellungen', ALLE, 'mitarbeiter', $post(['aktion' => 'aufbewahrung', 'behalten_monate' => '1']))) === 403 && $werte()['behalten_monate'] === '24', 'Aufbewahrung nur für Admins');
+// Einstellungen nach Thema: Reihenfolge und alle bisherigen Kennungen
+$o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin');
+$lage = array_map(static fn(string $id): int|false => strpos($o, ' id="' . $id . '"'), ['g-geraet', 'geraete', 'zustand', 'messwerte', 'g-bilder', 'bilder', 'uebernahme', 'pdf', 'tirads', 'akte', 'aufbewahrung']);
+$sortiert = $lage; sort($sortiert);
+check(!in_array(false, $lage, true) && $lage === $sortiert && substr_count($o, 'class="einst-thema"') === 2, 'Themen und Teile: ' . json_encode($lage));
+check(str_contains($o, 'unter Einrichtung → Module → Sono auf „Mehr“') && !str_contains($o, 'unter Einrichtung → Dienste'), 'Weg zum Neustart');
+check(str_contains($o, 'Ohne Netzwerkordner bleiben alle Bilder auf dem Server (Einstellungen → Bilder und Netzwerkordner)'), 'Aufbewahrung ohne Netzwerkordner');
+// Empfang aus: oben in der Spalte mit Folge und Weg, für alle
+$o = aufruf($dir, '/sono/', 'auftrag');
+check(str_contains($o, '<p class="error" role="alert">Der Empfang für die Sonogeräte läuft nicht, neue Bilder kommen nicht an (Einrichtung → Module → Sono).</p>') && strpos($o, 'neue Bilder kommen nicht an') < strpos($o, 'id="so-liste"'), 'Hinweis Empfang');
+file_put_contents("$dir/daten/dienst.json", json_encode(['zeit' => time(), 'warteliste' => true, 'bilder' => true]));
+$o = aufruf($dir, '/sono/', 'auftrag');
+check(!str_contains($o, 'neue Bilder kommen nicht an') && str_contains($o, 'Empfang läuft'), 'Empfang läuft');
+unlink("$dir/daten/dienst.json");
 aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'akte', 'akte_kuerzel' => 'US', 'akte_umfang' => 'kurz']));
 $e = db($dir)->query('SELECT name, wert FROM einstellungen')->fetchAll(PDO::FETCH_KEY_PAIR);
 check($e['clips'] === 'beides' && $e['akte_kuerzel'] === 'US' && $e['akte_umfang'] === 'kurz' && $e['warteliste_stunden'] === '8', 'Einstellungen gespeichert');

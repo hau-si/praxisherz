@@ -12,6 +12,8 @@ namespace PraxisherzDokumente;
  */
 final class Faxen {
     public static string $austausch = '/var/spool/praxisherz/austausch/dokumente_telefon';
+    /** Meldung ohne Telefonanlage; der Weg ist ein Ziel der Basis (core/php/Ziele.php), core.js macht daraus einen Link. */
+    public const OHNE_TELEFON = 'Die Telefonanlage ist nicht erreichbar. Zum Faxen muss das Modul Telefon installiert sein (Einrichtung → Module → Telefon).';
     public const VORSATZ = 'vFax';                 // Faxdrucker heißen vFax, vFax2, vFaxLabor … (module.toml [printer_list])
     public const MAX_DRUCKER = 9;                  // zusammen mit dem festen Drucker vPatient höchstens 10 (Basis)
     public const MAX_EMPFAENGER = 5;
@@ -80,7 +82,7 @@ final class Faxen {
     /** Tests: Ersatz für das zentrale Verzeichnis – liefert die Wege (wie Verzeichnis::festWege) oder null = es gibt keins. */
     public static ?\Closure $wege = null;
 
-    /** Wege der festen Einträge aus dem Verzeichnis der Basis (Praxis → Patienten → Feste Nummern). null = noch kein Verzeichnis. */
+    /** Wege der festen Einträge aus dem Verzeichnis der Basis (Praxis → Verzeichnis → Feste Nummern). null = noch kein Verzeichnis. */
     public static function zentralWege(string $suche = ''): ?array {
         try {
             if (self::$wege) return (self::$wege)($suche);
@@ -307,7 +309,7 @@ final class Faxen {
 
     /** Einen Auftrag für die Telefonanlage anlegen (erst vollständig in staging/, dann in die Warteschlange). */
     private static function auftrag(array $f, string $login, string $job): void {
-        if (!self::bereit()) throw new \RuntimeException('Die Telefonanlage ist nicht erreichbar. Zum Faxen muss das Modul Telefon installiert sein (Einrichtung → Module).');
+        if (!self::bereit()) throw new \RuntimeException(self::OHNE_TELEFON);
         $pdf = self::pfad($f);
         if (!is_file($pdf)) throw new \InvalidArgumentException('Das Dokument dieses Faxes gibt es nicht mehr.');
         $bau = self::axOrdner('staging') . '/' . $job;
@@ -379,7 +381,7 @@ final class Faxen {
         $f = self::eins($id) ?? throw new \InvalidArgumentException('Fax nicht gefunden.');
         if ($f['status'] !== 'entwurf') throw new \InvalidArgumentException('Dieses Fax ist schon unterwegs oder gesendet.');
         if ($f['weg'] !== 'fax') throw new \InvalidArgumentException('Dieser Entwurf geht per E-Mail an den Patienten.');
-        if (!self::bereit()) throw new \RuntimeException('Die Telefonanlage ist nicht erreichbar. Zum Faxen muss das Modul Telefon installiert sein (Einrichtung → Module).');
+        if (!self::bereit()) throw new \RuntimeException(self::OHNE_TELEFON);
         $empf = self::empfaenger($empfaenger);
         $dazu = [];
         foreach (array_slice(array_unique(array_map('intval', $anhaenge)), 0, self::MAX_ANHAENGE) as $a) {
@@ -449,7 +451,7 @@ final class Faxen {
             if ($da['status'] !== 'entwurf') return (int)$da['id'];
             self::entfernen($da);                      // beim ersten Mal vor der Übergabe abgebrochen: noch nichts gesendet, neu anfangen
         }
-        if (!self::bereit()) throw new \RuntimeException('Die Telefonanlage ist nicht erreichbar. Zum Faxen muss das Modul Telefon installiert sein (Einrichtung → Module).');
+        if (!self::bereit()) throw new \RuntimeException(self::OHNE_TELEFON);
         $e = self::empfaenger([$empfaenger])[0];
         self::nameZurNummer($dok, $e);
         $antwort = (array)($o['antwort'] ?? []);
@@ -819,14 +821,11 @@ final class Faxen {
     }
 
     public static function einstellungenSpeichern(array $p): void {
-        $tage = trim((string)($p['fax_tage'] ?? ''));
-        if (!preg_match('/^[0-9]{1,4}$/D', $tage)) throw new \InvalidArgumentException('Tage bitte als Zahl von 0 bis 9999.');
         $adressen = [];
         foreach (array_slice(preg_split('/[\s,;]+/', (string)($p['fax_mail'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 5) as $a) {
             if (filter_var($a, FILTER_VALIDATE_EMAIL) === false || strlen($a) > 120) throw new \InvalidArgumentException('E-Mail-Adresse ungültig: ' . mb_substr($a, 0, 60));
             $adressen[] = $a;
         }
-        Speicher::setzen('fax_tage', (string)(int)$tage);
         Speicher::setzen('fax_ausland', empty($p['fax_ausland']) ? '' : '1');
         Speicher::setzen('fax_mail', implode(',', $adressen));
     }
@@ -840,7 +839,7 @@ final class Faxen {
         if ($anzahl < 1 || !$an) return false;
         $datei = Speicher::$data . '/fax-mail.json';
         try {
-            if (!$k->nachrichtenBereit()['mail']) throw new \RuntimeException('E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).');
+            if (!$k->nachrichtenBereit()['mail']) throw new \RuntimeException('E-Mail ist noch nicht eingerichtet (Einrichtung → Verbindungen → E-Mail).');
             $praxis = trim((string)($k->praxis()['name'] ?? ''));
             $text = ($anzahl === 1 ? 'Ein neues Fax ist eingegangen' : "$anzahl neue Faxe sind eingegangen") . ".\n\nÖffnen: Praxisherz → Dokumente → Posteingang.\n\n"
                 . "Diese Nachricht enthält aus Datenschutzgründen weder Absender noch Inhalt.\n" . ($praxis !== '' ? "\n$praxis\n" : '');

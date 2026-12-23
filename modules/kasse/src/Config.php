@@ -212,7 +212,7 @@ final class Config {
         }
     }
 
-    /** Ablauf an der Kasse (Einstellungen → Zahlung und Druck); fehlende Werte = Vorgabe bzw. frühere Einstellung (App::ablauf). */
+    /** Ablauf an der Kasse (Einstellungen → Zahlungsart und Ablauf, Was gedruckt wird); fehlende Werte = Vorgabe bzw. frühere Einstellung (App::ablauf). */
     private function pruefeAblauf(): void {
         $erlaubt = ['zahlart' => ['card', 'cash'], 'rechnung' => ['immer', 'bezahlt', 'nie'], 'eigene' => ['nie', 'office', 'receipt'], 'weiter' => ['15', 'sofort', 'stehen']];
         foreach ($erlaubt as $feld => $werte) {

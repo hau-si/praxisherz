@@ -284,6 +284,18 @@ final class Bewerbungen {
         return array_map(static fn($r) => ['zeit' => (int)$r['zeit'], 'text' => (string)$r['text'], 'name' => (string)$r['name']], $st->fetchAll());
     }
 
+    /** E-Mail und Telefon ändern (fehlte beim Eintragen, Tippfehler); im Verlauf steht nur, dass etwas geändert wurde. */
+    public static function kontakt(int $id, array $d, array $wer): void {
+        $b = self::bewerbung($id) ?? throw new InvalidArgumentException('Diese Bewerbung gibt es nicht mehr.');
+        if ($b['stand'] === 'eingestellt') throw new InvalidArgumentException('Diese Person ist eingestellt; die Kontaktdaten stehen jetzt in der Personalakte.');
+        $email = Personal::zeile($d['email'] ?? '', 'E-Mail', 254, true);
+        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('E-Mail: bitte eine gültige Adresse.');
+        $telefon = Personal::zeile($d['telefon'] ?? '', 'Telefon', 40, true);
+        if ($email === $b['email'] && $telefon === $b['telefon']) return;
+        self::pdo()->prepare('UPDATE bewerbungen SET email = ?, telefon = ? WHERE id = ?')->execute([$email, $telefon, $id]);
+        self::verlauf($id, 'Kontaktdaten geändert', $wer);
+    }
+
     public static function notiz(int $id, mixed $notiz, mixed $bewertung, array $wer): void {
         if (!self::bewerbung($id)) throw new InvalidArgumentException('Diese Bewerbung gibt es nicht mehr.');
         $b = (int)$bewertung;

@@ -183,6 +183,6 @@ final class Fachbaustein {
         }
         $da = Postfach::fassung();
         if ($noetig === '' || ($da !== '' && version_compare($da, $noetig, '>='))) return '';
-        return self::ZU_ALT . ': Dieser Fragebogen braucht dort mindestens Fassung ' . $noetig . ($da !== '' ? ', auf dem Webspace läuft ' . $da : ' (die Fassung ist noch nicht bekannt)') . '. Danach eine Minute warten und erneut schicken.';
+        return self::ZU_ALT . ': Dieser Fragebogen braucht dort mindestens Fassung ' . $noetig . ($da !== '' ? ', auf dem Webspace läuft ' . $da : ' (die Fassung ist noch nicht bekannt)') . '. Danach eine Minute warten und erneut schicken (Einstellungen → Briefkasten).';
     }
 }

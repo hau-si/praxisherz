@@ -32,7 +32,10 @@ final class PatientenKarte {
     /** Von Hand mit Patientennummer eingegebener Patient (core.js patientWahl): gleich ins Verzeichnis, wenn er dort fehlt. achtung = bitte prüfen. */
     private function vonHand(array $patient, string $wer): array {
         $erg = Verzeichnis::melden(['format' => 1, 'patient' => Verzeichnis::angaben($patient), 'anlegen' => true, 'nur_nummer' => true, 'nur_neu' => true, 'hand' => true, 'wer' => $wer], 'hand');
-        return ['stand' => $erg, 'achtung' => in_array($erg, ['nummer', 'andere'], true), 'meldung' => match ($erg) {
+        // Der Eintrag, um den es geht: der mit dieser Nummer, bei „andere“ der mit gleichem Namen und Geburtsdatum
+        $a = Verzeichnis::angaben($patient);
+        $e = $erg === 'andere' ? Verzeichnis::finden('', $a['vorname'], $a['nachname'], $a['geburtsdatum']) : Verzeichnis::nachPatientennummer($a['nummer']);
+        return ['stand' => $erg, 'achtung' => in_array($erg, ['nummer', 'andere'], true), 'link' => $e ? PatientenSeite::PFAD . '?id=' . (int)$e['rid'] : '', 'meldung' => match ($erg) {
             'neu' => 'Neu ins Verzeichnis übernommen.',
             'ergaenzt' => 'Die Patientennummer steht jetzt auch im Verzeichnis.',
             'nummer' => 'Bitte prüfen: Diese Patientennummer gehört im Verzeichnis zu einem Patienten mit anderem Geburtsdatum.',
@@ -129,6 +132,7 @@ final class PatientenKarte {
         $grund = !$schriftlich && $angefragt === 0 ? (Verzeichnis::ANFRAGE_GRUND[(string)($e['anfrage_stand'] ?? '')] ?? '') : '';
         $kontakt = (string)$e['email'] !== '' || Verzeichnis::handyVon($e) !== '';
         $anfragen = $this->fragebogen && !$schriftlich && $angefragt === 0 && $kontakt;
+        $ohneKontakt = $this->fragebogen && !$schriftlich && $angefragt === 0 && !$kontakt ? PatientenSeite::PFAD . '?id=' . (int)$e['rid'] . '#vz-handy' : '';
         $wunsch = (string)$e['rechnung'];
         [$wq, $wz] = array_pad((array)(Verzeichnis::herkunft($e)['wunsch'] ?? []), 2, 0);
         $wq = is_string($wq) ? (Verzeichnis::EINW_QUELLE[$wq] ?? ($wq === '' ? '' : ucfirst($wq))) : '';
@@ -151,7 +155,7 @@ final class PatientenKarte {
             'mail' => ['marke' => $marke, 'kurz' => $schriftlich ? 'E-Mail' : $marke, 'stufe' => $stufe, 'text' => $text . ($grund !== '' ? ' – letzter Versuch: ' . $grund : ''),
                 'seit' => $schriftlich || $ein !== '' ? $tag((int)$e['einw_zeit']) : ($angefragt > 0 ? $tag($angefragt) : ''), 'quelle' => $ein !== '' && $ein !== 'geschickt' ? $quelle : '',
                 'wer' => $ein !== '' && !$schriftlich ? (string)$e['einw_wer'] : '',
-                'widerrufen' => $ein === 'ja', 'muendlich' => $ein !== 'ja', 'anfragen' => $anfragen, 'ja' => $ein === 'ja' && $quelle !== ''],
+                'widerrufen' => $ein === 'ja', 'muendlich' => $ein !== 'ja', 'anfragen' => $anfragen, 'ohne_kontakt' => $ohneKontakt, 'ja' => $ein === 'ja' && $quelle !== ''],
             // „stand“ = der Weg selbst statt „Ja“: ein Versandweg ist keine Einwilligung
             'rechnung' => ['marke' => $rMarke, 'kurz' => $wunsch !== '' ? 'Rechnungsweg' : $rMarke, 'stand' => $wunsch !== '' ? Verzeichnis::RECHNUNG[$wunsch] : ($unnoetig ? 'Nicht nötig' : ''), 'zurueck' => $vorher ? Verzeichnis::RECHNUNG[$vorher[0]] : '', 'stufe' => $rStufe, 'text' => $rText, 'seit' => $wunsch !== '' ? $tag((int)$wz) : '', 'quelle' => $wunsch !== '' ? $wq : '',
                 'post' => $wunsch === 'mail', 'anfragen' => $anfragen && ($wunsch === '' || $wunsch === 'mail')],

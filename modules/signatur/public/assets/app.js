@@ -260,7 +260,7 @@
     var titel = function (r) { var t = r.closest('.us-dok').querySelector('strong'); return t ? t.textContent : 'Vorlage'; };
     var senden = function (r) {
       r.checked = true; if (window.sgDokZeigen) window.sgDokZeigen();
-      if (pad && !pad.value) { hinweis.textContent = 'Vorlage „' + titel(r) + '“ gewählt. Bitte das Pad wählen und „Vorgang anlegen und ans Pad senden“ klicken.'; pad.focus(); return; }
+      if (pad && !pad.value) { hinweis.textContent = 'Vorlage „' + titel(r) + '“ gewählt. Bitte das Pad wählen und „Ans Pad schicken“ klicken.'; pad.focus(); return; }
       hinweis.textContent = 'Vorlage „' + titel(r) + '“ wird ans Pad geschickt …';
       if (form.requestSubmit) form.requestSubmit(); else form.submit();
     };

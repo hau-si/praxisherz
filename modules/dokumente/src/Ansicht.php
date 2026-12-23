@@ -90,7 +90,7 @@ class Ansicht {
 
     /** Was fehlt, mit direktem Link zur Einstellung (nur Admins kommen dorthin; alle anderen lesen, wen sie fragen). */
     public static function fehlt(string $text, string $link, string $knopf = 'Einrichten'): string {
-        return dk_h($text) . ' ' . (self::$r['admin'] ? '<a href="' . dk_h($link) . '">' . dk_h($knopf) . '</a>' : 'Bitte die Praxisleitung ansprechen.');
+        return dk_h($text) . ' ' . (self::$r['admin'] ? '<a href="' . dk_h($link) . '">' . dk_h($knopf) . '</a>' : '<span class="ziel-fragen">Bitte den Admin fragen.</span>');
     }
 
     /** Seitenkopf: auf jeder Seite dieselbe Knopfleiste. */
@@ -670,7 +670,7 @@ class Ansicht {
         // Knopfzeile (Entscheidung des Nutzers 21.12.2026, Entwurf Dokumente A; ersetzt die runden Knöpfe vom 20.12.): links die drei täglichen Schritte,
         // rechts „Aufgabe“ und „Mehr“ mit allem Seltenen, jeweils mit Symbol und Wort.
         $o = $vorn . $antworten;                     // z. B. „Antworten“ an einer E-Mail
-        $aufgabe = $grund = '';
+        $aufgabe = $grund = $leise = '';
         $merken = $weiter = $rest = [];
         if ($aktiv) {
             if ((int)$d['abgelegt']) $o .= '<span class="tag ok" title="In der Akte seit ' . dk_h(self::zeit((int)$d['abgelegt'])) . '">In der Akte</span>';
@@ -685,7 +685,7 @@ class Ansicht {
                 if ($fehlt !== null) $grund = self::fehlt($fehlt['text'], $fehlt['link'], $fehlt['knopf']);
                 elseif (!$geht) $grund = Dokumente::patientName($d) === '' || $d['p_geb'] === '' ? 'Zum Ablegen fehlt noch der Patient. <button type="button" class="dk-link" data-dk-pkauf>Patient eintragen</button>'
                     : ($d['p_stand'] === 'unbekannt' ? 'Zum Ablegen fehlt der Patient aus T2med. <button type="button" class="dk-link" data-dk-pkauf>Patient ändern</button>' : ($d['p_stand'] === 'mehrdeutig' ? 'Bitte oben den richtigen Patienten wählen.' : 'Bitte oben „Patient stimmt“ drücken.'));
-            } elseif (self::$r['admin'] && ($fehlt = Akte::hinweis($k)) !== null) $grund = self::fehlt($fehlt['text'], $fehlt['link'], $fehlt['knopf']);
+            } elseif (($fehlt = Akte::hinweis($k)) !== null) { $grund = self::fehlt($fehlt['text'], $fehlt['link'], $fehlt['knopf']); $leise = ' leise'; }       // in Praxen ohne Freischaltung an jedem Dokument
             $aerzte = '<option value="">Alle Ärztinnen und Ärzte</option>';
             $liste = Dokumente::aerzte($personen);
             foreach ($liste as $p) $aerzte .= '<option value="' . dk_h($p['login']) . '">' . dk_h($p['name']) . '</option>';
@@ -746,7 +746,7 @@ class Ansicht {
             . self::form('loeschen', $id, '<button class="button secondary" data-loeschen="Endgültig löschen?">Endgültig löschen</button>', 'inline');
         elseif ($status !== 'neu') $rest[] = self::form('papierkorb', $id, '<button class="rot" data-loeschen="' . self::papierkorbFrage($d, 'In den Papierkorb legen?') . '">' . self::ico('loeschen') . 'In den Papierkorb</button>', 'inline');
         if ($status !== 'neu') $o .= '<span class="dk-aktende">' . $senden . $aufgabe . self::mehrMenue($extra, $merken, $weiter, $technik, $rest) . '</span>';
-        return $o === '' ? '' : '<div class="dk-aktionen" data-dk-aktionen>' . $o . '</div>' . ($grund !== '' ? '<p class="dk-grund">' . self::ico('info') . '<span>' . $grund . '</span></p>' : '');
+        return $o === '' ? '' : '<div class="dk-aktionen" data-dk-aktionen>' . $o . '</div>' . ($grund !== '' ? '<p class="dk-grund' . $leise . '">' . self::ico('info') . '<span>' . $grund . '</span></p>' : '');
     }
 
     /** Menü „Mehr“: Gruppen fertiger Zeilen (Knopf, Link oder Aufklappzeile), leere Gruppen entfallen. */
@@ -981,36 +981,50 @@ class Ansicht {
                 . '<textarea name="abk" rows="5" spellcheck="false" placeholder="Reichenhall = REI">' . dk_h(Benennung::abkText($b['abk'])) . '</textarea></label>'
                 . '<div class="dk-zeile"><button class="button secondary">Speichern</button> ' . self::haken('vorgabe', 'Muster und Kürzel auf die Vorgabe zurückstellen', false) . '</div>')
             . '<h3>Beispiele mit den gespeicherten Regeln</h3><ul class="dk-bsp">' . $bsp . '</ul>'
-            . '<p class="dk-klein">Den Kurznamen (Fachrichtung, Ort, Name) und den Betreff schlägt die KI vor; beides lässt sich an jedem Dokument unter „Angaben“ ändern. Wie die KI den Betreff bildet, steht unter KI → Anweisung.</p></div></details>';
+            . '<p class="dk-klein">Den Kurznamen (Fachrichtung, Ort, Name) und den Betreff schlägt die KI vor; beides lässt sich an jedem Dokument unter „Angaben“ ändern. Wie die KI den Betreff bildet, steht unter <a href="#ki">KI</a> → „Anweisung an die KI ansehen und ändern“.</p></div></details>';
     }
 
+    /** Thema der Einstellungen (core.js, .einst-thema): links ein Eintrag, rechts seine Teile untereinander. Leere Teile entfallen. */
+    private static function thema(string $id, string $titel, string $symbol, string ...$teile): string {
+        return '<section class="einst-thema" id="' . $id . '" data-titel="' . dk_h($titel) . '" data-symbol="' . $symbol . '">' . implode('', $teile) . '</section>';
+    }
+
+    /** Einstellungen nach Thema (Wunsch des Nutzers 22.12.2026): Die Kennungen der Teile bleiben, damit Links von außen gelten. */
     public static function einstellungen(string $meldung, \PraxisherzModul $k): string {
         Post::abgleichen();
-        $w = fn(string $s): bool => Speicher::wert($s) === '1';
         $z = Dokumente::zahlen(self::$login) + ['aufgaben' => count(Dokumente::aufgabenOffen(self::$login))];
-        $ki = Ki::laden();
-        $o = '<main class="modul dk">' . self::kopfzeile('/einstellungen', $z) . $meldung . '<div data-einst>';
+        $personen = $k->personen();
+        return '<main class="modul dk">' . self::kopfzeile('/einstellungen', $z) . $meldung . '<div data-einst>'
+            . self::thema('g-eingaenge', 'Eingänge', 'eingang', self::einstEingang($k), PostAnsicht::fold(is_string($_GET['post'] ?? null) && preg_match('/^([0-9a-f]{8})$/D', $_GET['post']) ? $_GET['post'] : ''))
+            . self::thema('g-erkennen', 'Erkennen und benennen', 'ki', self::einstAufbereitung(), self::einstKi($k), self::benennung())
+            . self::thema('g-regeln', 'Sortieren und Regeln', 'filter', MailAnsicht::einstFold($k), MailAnsicht::regelnFold(),
+                self::regeln(is_string($_GET['regel'] ?? null) && preg_match('/^(neu|[0-9a-f]{8})$/D', $_GET['regel']) ? $_GET['regel'] : '', $personen), MailAnsicht::rechnungenFold($k))
+            . self::thema('g-arzt', 'Arzt und Akte', 'arzt', self::einstVidieren(), self::vertretung($personen, $k), self::einstT2med($k))
+            . self::thema('g-versand', 'Fax und Versand', 'senden', FaxAnsicht::einstellungen($k), FaxAnsicht::druckerFold(), AntwortAnsicht::einstFold(), PatientenpostAnsicht::einstFold($k))
+            . self::aufbewahrung() . self::auswertung() . '</div></main>';
+    }
 
-        $o .= '<details class="fold" id="eingaenge" data-symbol="eingang" open><summary><h2>Eingänge</h2></summary><div class="fold-body"><h3>Scaneingang</h3><p>Stellen Sie am Scanner oder Multifunktionsgerät als Ziel den Netzwerkordner <strong>„Scaneingang“</strong> dieses Servers ein '
+    /** Einstellungen → Eingänge: Scanner und woher Faxe kommen. */
+    private static function einstEingang(\PraxisherzModul $k): string {
+        return '<details class="fold" id="eingaenge" data-symbol="eingang" open><summary><h2>Scaneingang</h2></summary><div class="fold-body"><p>Stellen Sie am Scanner oder Multifunktionsgerät als Ziel den Netzwerkordner <strong>„Scaneingang“</strong> dieses Servers ein '
             . '(einschalten, Benutzer, Kennwort und der Pfad mit der IP-Adresse des Servers zum Kopieren: <a href="/verwaltung/drucker#ablage">Praxis → Drucker → Ordner zum Ablegen</a>). '
             . 'Am Scanner als Server die <strong>IP-Adresse</strong> eintragen, nicht den Servernamen, und als Anmeldung NTLMv2 wählen. Jede PDF-, PNG- oder JPEG-Datei darin wird übernommen und danach aus dem Ordner entfernt.</p>'
-            . '<h3>Fax</h3><p>' . (Faxen::bereit() ? 'Empfangene Faxe kommen von der Telefonanlage (Modul Telefon) direkt in den Posteingang.' : 'Zum Empfangen von Faxen fehlt das Modul Telefon. <a href="/verwaltung/module">Jetzt installieren</a>') . '</p>'
-            . '<h3>E-Mail und KIM</h3><p>Anhänge aus E-Mail-Postfächern (auch eFax) und KIM-Nachrichten: siehe <a href="#post">Postfächer abrufen</a>.</p></div></details>';
+            . '<h3>Faxe</h3><p>' . (Faxen::bereit() ? 'Empfangene Faxe kommen von der Telefonanlage (Modul Telefon) direkt in den Posteingang. Alles Weitere: <a href="#fax">Fax</a>.' : 'Zum Empfangen von Faxen fehlt das Modul Telefon. ' . $k->ziel('modul', 'telefon', 'Telefon installieren')) . '</p></div></details>';
+    }
 
-        $o .= PostAnsicht::fold(is_string($_GET['post'] ?? null) && preg_match('/^([0-9a-f]{8})$/D', $_GET['post']) ? $_GET['post'] : '');
-        $o .= MailAnsicht::einstFold($k);
-
-        $o .= '<details class="fold" id="aufbereitung" data-symbol="pdf"><summary><h2>Aufbereitung</h2></summary><div class="fold-body">' . self::einstForm('aufbereitung',
+    private static function einstAufbereitung(): string {
+        $w = static fn(string $s): bool => Speicher::wert($s) === '1';
+        return '<details class="fold" id="aufbereitung" data-symbol="pdf"><summary><h2>Aufbereitung</h2></summary><div class="fold-body">' . self::einstForm('aufbereitung',
             self::haken('leer', 'Leere Seiten entfernen', $w('leer'), 'Seiten fast ohne dunkle Bildpunkte (z. B. Rückseiten beim beidseitigen Scannen). Die letzte Seite bleibt immer.')
             . self::haken('ocr', 'Text erkennen, wenn das Dokument keinen Text enthält', $w('ocr'), 'Der erkannte Text liegt danach unsichtbar über dem Bild: Das PDF lässt sich durchsuchen und markieren.')
             . self::haken('drehen', 'Seiten gerade drehen', $w('drehen'), 'Nur wenn die Texterkennung die Richtung sicher erkennt.')
             . self::haken('verkleinern', 'Große Dateien verkleinern', $w('verkleinern'), 'Nur bei mehr als 400 KB je Seite und nur, wenn die Datei dadurch mindestens ein Fünftel kleiner wird. Verkleinert wird nach der Texterkennung, damit der Text gut erkannt wird.')
             . '<button class="button secondary">Speichern</button>') . '</div></details>';
+    }
 
-
-        $o .= AntwortAnsicht::einstFold();
-
-        // KI: Anbieter kommen aus der Basis (Einrichtung → Verbindungen → KI-Anbieter); hier nur die Wahl für diese Aufgabe.
+    /** Einstellungen → KI: Anbieter kommen aus der Basis (Einrichtung → Verbindungen → KI); hier nur die Wahl für diese Aufgabe. */
+    private static function einstKi(\PraxisherzModul $k): string {
+        $ki = Ki::laden();
         $zustand = Ki::zustand($k);
         $liste = $k->kiAnbieter();
         $anbieter = '<label class="dk-haken"><input type="radio" name="anbieter" value=""' . ($ki['anbieter'] === '' ? ' checked' : '') . '> Aus (Angaben von Hand eintragen)</label>';
@@ -1022,13 +1036,13 @@ class Ansicht {
                 . ' <small class="dk-klein">Modell ' . dk_h($a['modell']) . '</small></label>';
         }
         $zu = $ki['zugestimmt'];
-        $o .= '<details class="fold" id="ki" data-symbol="ki"><summary><h2>KI</h2>' . ($zustand['an'] ? '<span class="tag ok">an</span>' : ($zustand['grund'] !== '' ? '<span class="tag warn">nicht bereit</span>' : '<span class="tag">aus</span>')) . '</summary><div class="fold-body">'
+        return '<details class="fold" id="ki" data-symbol="ki"><summary><h2>KI</h2>' . ($zustand['an'] ? '<span class="tag ok">an</span>' : ($zustand['grund'] !== '' ? '<span class="tag warn">nicht bereit</span>' : '<span class="tag">aus</span>')) . '</summary><div class="fold-body">'
             . '<p>Die KI liest den Text jedes Dokuments und schlägt Art, Absender, Zusammenfassung, Patient und Dringlichkeit vor. Sie entscheidet nichts: Alles lässt sich ändern, und abgelegt wird nur auf Knopfdruck.</p>'
             . ($zustand['grund'] !== '' ? '<p class="error">' . dk_h($zustand['grund']) . '</p>' : '')
             . ($zustand['an'] && ($x = Ki::ersatzHinweis($k)) !== '' ? '<p class="notice warn">' . dk_h($x) . '</p>' : '')
-            . (!$liste ? '<p class="dk-klein">Noch ist kein KI-Anbieter eingerichtet. Ein Admin trägt ihn unter <a href="/verwaltung/verbindungen?v=ki">Einrichtung → Verbindungen → KI-Anbieter</a> ein '
+            . (!$liste ? '<p class="dk-klein">Noch ist kein KI-Anbieter eingerichtet. Tragen Sie ihn zuerst ein: <a href="/verwaltung/verbindungen?v=ki">Einrichtung → Verbindungen → KI</a> '
                 . '(eigener Server im Praxisnetz, IONOS, STACKIT, noirdoc oder OpenAI); danach lässt er sich hier wählen.</p>'
-                : '<p class="dk-klein">Anbieter, Adresse und Schlüssel stehen unter <a href="/verwaltung/verbindungen?v=ki">Einrichtung → Verbindungen → KI-Anbieter</a>. '
+                : '<p class="dk-klein">Anbieter, Adresse und Schlüssel stehen unter <a href="/verwaltung/verbindungen?v=ki">Einrichtung → Verbindungen → KI</a>. '
                 . 'Dort steht auch, welches Modul zuerst bedient wird, wenn mehrere gleichzeitig etwas von der KI wollen.</p>')
             . self::einstForm('ki', '<h3>Dokumente erfassen mit</h3>' . $anbieter
                 . self::haken('nur_lokal', 'Nur KI im Praxisnetz erlauben', (bool)$ki['nur_lokal'], 'Eingeschaltet lässt sich für Dokumente kein externer Anbieter wählen; ein schon gewählter wird nicht mehr benutzt. Kein Text eines Dokuments verlässt dann die Praxis.')
@@ -1046,13 +1060,20 @@ class Ansicht {
                     . implode('', array_map(fn($x) => '<label class="dk-haken"><input type="checkbox" name="ersatz_ja[]" value="' . dk_h($x['id']) . '"' . ($x['an'] ? ' checked' : '') . '> ' . dk_h($x['text']) . '</label>',
                         \PraxisherzModul::kiErsatzHaken(Ki::ersatzExterne($k, $ki), $ki['ersatz_ja']))) . '</div>' : '')
                 . '<button class="button secondary">Speichern</button>') . '</div></details>';
+    }
 
-        $o .= self::benennung();
-        $o .= self::regeln(is_string($_GET['regel'] ?? null) && preg_match('/^(neu|[0-9a-f]{8})$/D', $_GET['regel']) ? $_GET['regel'] : '', $k->personen());
+    /** Einstellungen → Arzt und Akte: was mit Dringendem geschieht. */
+    private static function einstVidieren(): string {
+        return '<details class="fold" id="ablauf" data-symbol="arzt"><summary><h2>Vidieren und Dringendes</h2></summary><div class="fold-body">' . self::einstForm('ablauf',
+            self::haken('dringend_arzt', 'Dringende Dokumente von selbst zusätzlich den Ärztinnen und Ärzten zeigen', Speicher::wert('dringend_arzt') === '1', 'Sie erscheinen unter „Zu vidieren“, bis eine Ärztin oder ein Arzt sie gesehen hat. Die Anmeldung kann schon damit arbeiten.')
+            . self::feld('Hinweis, wenn Dringendes länger als so viele Stunden niemand ärztlich gesehen hat (0 = kein Hinweis)', 'dringend_stunden', (string)Wissen::dringendStunden(), 'inputmode="numeric" maxlength="2"')
+            . '<button class="button secondary">Speichern</button>') . '</div></details>';
+    }
 
-        // T2med
+    private static function einstT2med(\PraxisherzModul $k): string {
+        $w = static fn(string $s): bool => Speicher::wert($s) === '1';
         $fehlt = Akte::hinweis($k);
-        $o .= '<details class="fold" id="t2med" data-symbol="herz"><summary><h2>T2med</h2>' . ($fehlt === null ? '<span class="tag ok">an</span>' : (Akte::an($k) ? '<span class="tag warn">nicht angemeldet</span>' : '<span class="tag">aus</span>')) . '</summary><div class="fold-body">'
+        return '<details class="fold" id="t2med" data-symbol="herz"><summary><h2>Ablage in T2med</h2>' . ($fehlt === null ? '<span class="tag ok">an</span>' : (Akte::an($k) ? '<span class="tag warn">nicht angemeldet</span>' : '<span class="tag">aus</span>')) . '</summary><div class="fold-body">'
             . '<p>Mit dem Zugang zu T2med legt „In die Akte“ das Dokument samt Karteieintrag beim Patienten ab. Ein- und ausgeschaltet wird das für alle Module an einer Stelle: '
             . '<a href="' . Akte::ZUGANG . '">Zugang je Modul öffnen</a>. ' . self::hilfe('GDT braucht keine Freigabe, aber die Patientennummer. Der Device Flow sucht den Patienten in T2med und legt direkt ab; dafür tragen Sie dort das Datum der Freigabe durch T2med ein. Sind beide an, nimmt Praxisherz den Device Flow und nur ersatzweise GDT.') . '</p>'
             . ($fehlt !== null ? '<p class="error">' . self::fehlt($fehlt['text'], $fehlt['link'], $fehlt['knopf']) . '</p>' : '')
@@ -1061,23 +1082,24 @@ class Ansicht {
                 . self::haken('auto_ablage', 'Vidierte Dokumente von selbst in die Akte legen', $w('auto_ablage'), 'Nur wenn alles eindeutig ist: Das Dokument wurde vorgelegt und ohne Vermerk vidiert, der Patient ist in T2med gefunden, Name und Geburtsdatum stehen im Text, die KI war sich bei Absender und Datum sicher und es gibt keine offene Aufgabe. Alles andere bleibt bei der Anmeldung.')
                 . self::feld('Kürzel des Karteieintrags', 'kuerzel', Speicher::wert('kuerzel'), 'maxlength="12"') . '<p class="dk-klein">Das Kürzel muss ein Karteikartentyp von T2med sein (z. B. „n“ für Notiz), sonst steht der Eintrag unter „Sonstige“.</p>'
                 . '<button class="button secondary">Speichern</button>') . '</div></details>';
-
-        $o .= '<details class="fold" id="ablauf" data-symbol="archiv"><summary><h2>Vidieren und Aufbewahrung</h2></summary><div class="fold-body">' . self::einstForm('ablauf',
-            self::haken('dringend_arzt', 'Dringende Dokumente von selbst zusätzlich den Ärztinnen und Ärzten zeigen', $w('dringend_arzt'), 'Sie erscheinen unter „Zu vidieren“, bis eine Ärztin oder ein Arzt sie gesehen hat. Die Anmeldung kann schon damit arbeiten.')
-            . self::feld('Hinweis, wenn Dringendes länger als so viele Stunden niemand ärztlich gesehen hat (0 = kein Hinweis)', 'dringend_stunden', (string)Wissen::dringendStunden(), 'inputmode="numeric" maxlength="2"')
-            . self::feld('Erledigte Dokumente löschen nach Tagen (0 = nie)', 'aufbewahren', Speicher::wert('aufbewahren'), 'inputmode="numeric" maxlength="4"')
-            . '<p class="dk-klein">Der Papierkorb leert sich nach ' . Dokumente::PAPIERKORB_TAGE . ' Tagen. Dokumente mit offener Aufgabe bleiben.</p><button class="button secondary">Speichern</button>') . '</div></details>';
-        $o = substr($o, 0, -strlen('</div></details>')) . self::vertretung($k->personen()) . '</div></details>';
-        $o .= FaxAnsicht::einstellungen($k);
-        $o .= self::auswertung();
-        return $o . '</div></main>';
     }
 
-    /** Einstellungen → Regeln und Gelerntes: feste Vorgaben ohne KI und was die Praxis an Absendern schon korrigiert hat. */
+    /** Einstellungen → Aufbewahrung: alle Löschfristen des Moduls an einer Stelle (eigene Aktion, ändert nur diese drei Felder). */
+    private static function aufbewahrung(): string {
+        return '<details class="fold" id="aufbewahrung" data-symbol="archiv"><summary><h2>Aufbewahrung</h2></summary><div class="fold-body"><p>Nach so vielen Tagen löscht Praxisherz von selbst. 0 = nie.</p>' . self::einstForm('aufbewahrung',
+            self::feld('Erledigte Dokumente', 'aufbewahren', Speicher::wert('aufbewahren'), 'inputmode="numeric" maxlength="4"') . '<p class="dk-klein">Dokumente mit offener Aufgabe bleiben.</p>'
+            . self::feld('Gesendete und fehlgeschlagene Faxe', 'fax_tage', Speicher::wert('fax_tage'), 'inputmode="numeric" maxlength="4"')
+            . self::feld('Werbung und Spam bei den E-Mails (kommt zuerst in den Papierkorb)', 'werbung_tage', Speicher::wert('mail_werbung_tage', '30'), 'inputmode="numeric" maxlength="4"')
+            . '<button class="button secondary">Speichern</button>')
+            . '<p class="dk-klein">Fest eingestellt: Der Papierkorb leert sich nach ' . Dokumente::PAPIERKORB_TAGE . ' Tagen, nie gesendete Entwürfe im Ausgang verschwinden nach ' . Faxen::ENTWURF_TAGE . ' Tagen. Alle anderen E-Mails im Archiv bleiben. '
+            . 'Einzelnes früher wegräumen: <a href="#regeln">Regeln für Dokumente</a>.</p></div></details>';
+    }
+
+    /** Einstellungen → Regeln für Dokumente: feste Vorgaben ohne KI und was die Praxis an Absendern schon korrigiert hat. */
     public static function regeln(string $wahl, array $personen): string {
         $regeln = Wissen::regeln();
-        $o = '<details class="fold" id="regeln" data-symbol="filter"' . ($wahl !== '' ? ' open' : '') . '><summary><h2>Regeln und Gelerntes</h2>' . ($regeln ? '<span class="tag ok">' . count($regeln) . '</span>' : '') . '</summary><div class="fold-body">'
-            . '<p>Regeln gelten sofort nach der Aufbereitung, auch ohne KI, und gehen den Vorschlägen der KI vor – zum Beispiel „Faxe von der Nummer der Kreisklinik sind immer ein Krankenhausbrief und gehen zur Ansicht an die Ärztin“ oder „Was das Wort Newsletter enthält, ist Werbung und kommt nach 3 Tagen in den Papierkorb“.</p>';
+        $o = '<details class="fold" id="regeln" data-symbol="filter"' . ($wahl !== '' ? ' open' : '') . '><summary><h2>Regeln für Dokumente</h2>' . ($regeln ? '<span class="tag ok">' . count($regeln) . '</span>' : '') . '</summary><div class="fold-body">'
+            . '<p>Für Faxe, Scans und Anhänge im Posteingang. Regeln gelten sofort nach der Aufbereitung, auch ohne KI, und gehen den Vorschlägen der KI vor – zum Beispiel „Faxe von der Nummer der Kreisklinik sind immer ein Krankenhausbrief und gehen zur Ansicht an die Ärztin“ oder „Was das Wort Newsletter enthält, ist Werbung und kommt nach 3 Tagen in den Papierkorb“.</p>';
         if ($regeln) {
             $o .= '<ul class="dk-regeln">';
             foreach ($regeln as $r) {
@@ -1120,13 +1142,13 @@ class Ansicht {
                 . ($n > 0 ? self::haken('vergessen', 'Alles Gelernte vergessen', false) : '') . '<button class="button secondary">Speichern</button>') . '</div></details>';
     }
 
-    /** Einstellungen → Vidieren: wer wen vertritt, wenn das Modul Personal jemanden als abwesend meldet. */
-    private static function vertretung(array $personen): string {
+    /** Einstellungen → Vertretung: wer wen vertritt, wenn das Modul Personal jemanden als abwesend meldet. */
+    private static function vertretung(array $personen, \PraxisherzModul $k): string {
         $aerzte = Dokumente::aerzte($personen);
-        $o = '<h3 id="vertretung">Vertretung</h3><p>Ist die Ärztin oder der Arzt abwesend, dem ein Dokument vorgelegt wurde, sieht es die Vertretung unter „Zu vidieren“. Ohne Eintrag sehen es alle mit dem Recht „vidieren“. '
+        $o = '<details class="fold" id="vertretung" data-symbol="arzt"><summary><h2>Vertretung beim Vidieren</h2></summary><div class="fold-body"><p>Ist die Ärztin oder der Arzt abwesend, dem ein Dokument vorgelegt wurde, sieht es die Vertretung unter „Zu vidieren“. Ohne Eintrag sehen es alle mit dem Recht „vidieren“. '
             . 'Wer abwesend ist, kommt aus dem Urlaubsplan des Moduls Personal (genehmigte ganze Tage; übermittelt wird nur, wer fehlt, nie der Grund).</p>'
-            . '<p class="dk-klein">' . (Vertretung::bereit() ? 'Das Modul Personal meldet die Abwesenheiten.' . (Vertretung::abwesend() ? ' Heute abwesend: ' . count(Vertretung::abwesend()) . '.' : '') : 'Das Modul Personal meldet noch keine Abwesenheiten (nicht installiert oder noch nicht aktualisiert). Bis dahin wirkt die Vertretung nicht.') . '</p>';
-        if (count($aerzte) < 2) return $o . '<p class="dk-klein">Dafür braucht es mindestens zwei Personen mit dem Recht „vidieren“.</p>';
+            . '<p class="dk-klein">' . (Vertretung::bereit() ? 'Das Modul Personal meldet die Abwesenheiten.' . (Vertretung::abwesend() ? ' Heute abwesend: ' . count(Vertretung::abwesend()) . '.' : '') : 'Das Modul Personal meldet noch keine Abwesenheiten (nicht installiert oder noch nicht aktualisiert). Bis dahin wirkt die Vertretung nicht.' . (in_array('personal', array_values($k->menue()['ids'] ?? []), true) ? '' : ' ' . $k->ziel('modul', 'personal', 'Personal installieren'))) . '</p>';
+        if (count($aerzte) < 2) return $o . '<p class="dk-klein">Dafür braucht es mindestens zwei Personen mit dem Recht „vidieren“. ' . $k->ziel('benutzer') . '</p></div></details>';
         $plan = Vertretung::plan();
         $felder = '';
         foreach ($aerzte as $a) {
@@ -1134,7 +1156,7 @@ class Ansicht {
             foreach ($aerzte as $b) if ($b['login'] !== $a['login']) $wahl .= '<option value="' . dk_h($b['login']) . '"' . (($plan[$a['login']] ?? '') === $b['login'] ? ' selected' : '') . '>' . dk_h($b['name']) . '</option>';
             $felder .= '<label class="dk-feld"><span>' . dk_h($a['name']) . ' wird vertreten von</span><select name="v[' . dk_h($a['login']) . ']">' . $wahl . '</select></label>';
         }
-        return $o . self::einstForm('vertretung', '<div class="dk-drei">' . $felder . '</div><button class="button secondary">Speichern</button>');
+        return $o . self::einstForm('vertretung', '<div class="dk-drei">' . $felder . '</div><button class="button secondary">Speichern</button>') . '</div></details>';
     }
 
     /** Einstellungen → Auswertung: Zahlen der letzten 30 Tage, nie Namen oder Inhalte. */

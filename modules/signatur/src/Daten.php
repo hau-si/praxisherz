@@ -76,7 +76,7 @@ final class Daten {
         $jetzt ??= time();
         $pad = preg_match('/^pad:([1-9][0-9]{0,9})$/D', $ziel, $m) ? Seite::pad((int)$m[1]) : null;
         if (!$pad || !(int)$pad['aktiv']) throw new \InvalidArgumentException('Dieses Unterschriftenpad gibt es nicht mehr.');
-        if (!Pad::status()['installiert']) throw new \InvalidArgumentException('Die Pad-Software fehlt noch (Signatur → Einstellungen).');
+        if (!Pad::status()['installiert']) throw new \InvalidArgumentException('Die Pad-Software fehlt noch (Signatur → Einstellungen → Pad-Software).');
         $a = \PraxisherzDaten::auftrag($patient, self::abrechnungText(), true);
         if ($a === null) throw new \InvalidArgumentException('Der Patient steht nicht eindeutig im Verzeichnis.');
         self::einsammeln($k);

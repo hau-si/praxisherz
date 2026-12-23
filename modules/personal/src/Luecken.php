@@ -8,7 +8,7 @@ use InvalidArgumentException;
  * Lücken im Dienstplan und Vorschläge, wer sie füllt (Wahl des Nutzers 21.12.2026: Zeile „Lücken“ zum Anklicken, Ausfall mit „bis wann“, Vorschläge mit kurzem Grund).
  *   ausfall   Dienst, der mit einer ganztägigen Abwesenheit weggefallen ist (gemerkt in Dienst::gemerkt()); offen, solange dort weniger Personen sind als vorher
  *   platz     Arbeitsplatz, der an einem geplanten Tag gar nicht besetzt ist
- *   mindest   Mindestbesetzung (Einstellungen → Urlaub) an einem geplanten Tag unterschritten
+ *   mindest   Mindestbesetzung (Einstellungen → Dienstplan) an einem geplanten Tag unterschritten
  * An geschlossenen und vergangenen Tagen gibt es keine Lücken. Vorschläge schreiben nichts; fuellen() rechnet sie neu und nimmt nur, was dann noch passt.
  * Nie steht hier, warum jemand fehlt: Nur wer das Recht „urlaub“ hat, sieht die Art der Abwesenheit – auf den Seiten für Urlaub, nicht hier.
  */

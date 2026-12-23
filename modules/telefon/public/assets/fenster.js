@@ -52,7 +52,7 @@
       return r.json().catch(function () { return null; }).then(function (d) {
         // andere Person angemeldet oder Sitzung abgelaufen: Marke neu holen und einmal wiederholen
         if ((d === null || r.status === 403) && !nochmal) { marke = ''; return post(pfad, daten, leise, true); }
-        if (!r.ok || !d) throw new Error((d && (d.fehler || d.error)) || 'Der Server antwortet nicht.');
+        if (!r.ok || !d) { var f = new Error((d && (d.fehler || d.error)) || 'Der Server antwortet nicht.'); f.grund = d && d.grund; throw f; }
         return d;
       });
     });
@@ -339,7 +339,7 @@
         if (meint(a)) annehmen(a); else if (meint(zweiter)) TUN['zw-annehmen']();
       });
       ua.start(); schlangeLaden(); letzteLaden();
-    }).catch(function (e) { standSetzen('weg'); if (angemeldet) { nochmal = setTimeout(function () { if (!zug && !abgegeben && angemeldet) anmelden(); }, 15000); hinweis('zugang', e.message, 'err', [['Noch einmal', function () { anmelden(); }]]); } });
+    }).catch(function (e) { standSetzen('weg'); if (angemeldet) { nochmal = setTimeout(function () { if (!zug && !abgegeben && angemeldet) anmelden(); }, 15000); hinweis('zugang', e.message, 'err', [['Noch einmal', function () { anmelden(); }]].concat(e.grund === 'pc' ? [['Diesen PC erkennen', function () { location.href = 'praxisherz://?weiter=' + encodeURIComponent(basis + '/fenster'); }, true]] : [])); } });
   }
   /** Nach einer Unterbrechung das laufende Gespräch bei der Anlage nachfragen: Gibt es das dort nicht mehr, endet es auch hier; sonst kennt sie den neuen Weg hierher. */
   function auffrischen(g, mal) {

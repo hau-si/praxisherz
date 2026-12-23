@@ -108,7 +108,7 @@ final class Ansicht {
             . '<form method="post" action="' . $h($base) . '/" id="logoform"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"></form></div>'
             . '<aside class="tz-rechts"><h2>Vorschau (Beispieldaten)</h2><div id="vorschau" class="vorschau"><img id="bild" alt="Vorschau des Bons" hidden><p id="hinweis" class="muted">Wird geladen …</p></div><p id="ungespeichert" class="error" role="alert" hidden>Ungespeicherte Änderungen: Die Vorschau zeigt den Stand des Formulars. Gedruckt wird erst nach „Speichern“.</p>'
             . '<form method="post" action="' . $h($base) . '/"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="testdruck">'
-            . '<button class="secondary"' . ($queue === '' ? ' disabled' : '') . '>Beispiel-Terminzettel drucken</button></form></aside></div>';
+            . '<button class="secondary"' . ($queue === '' ? ' disabled' : '') . '>Beispiel-Terminzettel drucken</button></form>' . ($queue === '' ? '<p class="muted">Kein Bondrucker zugeordnet. ' . tz_modul()->ziel('drucker-wahl') . '</p>' : '') . '</aside></div>';
         $einrichtung .= (static function () use ($h, $iLog, $auftraege): string {
                 $p = $auftraege;
                 $inhalt = ($p['letzter'] ? '<h3>Letzter Auftrag</h3><pre>' . $h(implode("\n", $p['letzter'])) . '</pre>' : '')

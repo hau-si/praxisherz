@@ -177,7 +177,7 @@ final class Post {
         return mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]/u', '', is_scalar($v) ? (string)$v : '')), 0, $max);
     }
 
-    /** Einstellungen → E-Mail und KIM: was mit den Nachrichten eines Postfachs geschieht. */
+    /** Einstellungen → Postfächer abrufen: was mit den Nachrichten eines Postfachs geschieht. */
     public static function umgangSpeichern(string $id, array $f): void {
         $p = self::eins($id) ?? throw new \InvalidArgumentException('Das Postfach gibt es nicht mehr.');
         $p['loeschen'] = !empty($f['loeschen']);

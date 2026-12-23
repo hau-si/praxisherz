@@ -24,10 +24,15 @@ final class BefragungAnsicht {
         return $o . '</svg>';
     }
 
+    private static function fragebogenDa(): bool { return in_array('fragebogen', qm_modul()->menue()['ids'], true); }
+
     private static function leer(): string {
+        if (!self::fragebogenDa()) return \PraxisherzModul::leer('statistik', 'Noch keine Zahlen. Sie kommen aus der Bewertung der Praxis im Modul „Fragebogen“; es ist nicht installiert oder für Sie nicht freigegeben.', qm_modul()->ziel('modul', 'fragebogen'));
+        // Die Einstellungen des Fragebogens öffnen nur Admins.
+        $admin = (bool)qm_modul()->menue()['admin'];
         return \PraxisherzModul::leer('statistik', 'Noch keine Zahlen. Sie kommen aus dem Modul „Fragebogen“ (Bewertung der Praxis): Dort muss die Bewertung eingeschaltet und der Briefkasten eingerichtet sein. '
             . 'Danach erscheinen die Zahlen hier von selbst, spätestens nach einigen Minuten.',
-            '<a class="button secondary" href="' . qm_h(self::FRAGEBOGEN) . '">Zum Fragebogen</a>');
+            '<a class="button secondary" href="' . qm_h(self::FRAGEBOGEN . '?ansicht=fragen') . '">Bewertung einschalten</a>' . ($admin ? ' <a class="button secondary" href="/fragebogen/einstellungen#briefkasten">Briefkasten einrichten</a>' : ''));
     }
 
     public static function seite(array $q, string $meldung, array $personen): string {
@@ -39,7 +44,7 @@ final class BefragungAnsicht {
         foreach (Befragung::ZEITEN as $z => $text) {
             $o .= '<a href="' . qm_h(Ansicht::u('/befragung', ['zeit' => (string)$z])) . '"' . ((string)$z === $zeit ? ' aria-current="true"' : '') . '>' . qm_h($text) . '</a>';
         }
-        $o .= '</span><span class="qm-bf-rechts"><a href="' . qm_h(self::FRAGEBOGEN . '?ansicht=fragen') . '">Fragen ändern (Fragebogen)</a>'
+        $o .= '</span><span class="qm-bf-rechts">' . (self::fragebogenDa() ? '<a href="' . qm_h(self::FRAGEBOGEN . '?ansicht=fragen') . '">Fragen ändern (Fragebogen)</a>' : '')
             . '<a class="button secondary mit-icon" target="_blank" rel="noopener" href="' . qm_h(Ansicht::u('/befragung/druck', ['zeit' => $zeit])) . '">' . Ansicht::sym('drucken') . 'Als Nachweis drucken</a></span></div>';
 
         if (!$d || !$d['fragen']) {

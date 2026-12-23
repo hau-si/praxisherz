@@ -34,9 +34,14 @@ final class Verzeichnis {
             'anrufakte' => ($d['anrufakte'] ?? true) !== false];
     }
 
+    /** Ändert nur die mitgegebenen Schalter (anrufername, anrufakte); jeder steht in einem eigenen Formular. */
     public static function einstellungenSpeichern(array $p): void {
-        file_put_contents(self::datei(), (string)json_encode(['anrufername' => !empty($p['anrufername']), 'anrufakte' => !empty($p['anrufakte'])]));
-        @chmod(self::datei(), 0644);         // Asterisk (gleicher Benutzer) liest sie im AGI
+        Anlage::gesperrt('verzeichnis', static function () use ($p): void {
+            $e = self::einstellungen();
+            $neu = [];
+            foreach (['anrufername', 'anrufakte'] as $f) $neu[$f] = array_key_exists($f, $p) ? !empty($p[$f]) : $e[$f];
+            Anlage::atomar(self::datei(), (string)json_encode($neu), 0644);         // Asterisk (gleicher Benutzer) liest sie im AGI
+        });
     }
 
     /**

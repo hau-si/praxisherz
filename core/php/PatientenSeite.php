@@ -96,7 +96,9 @@ final class PatientenSeite {
                     . '<span class="vz-z2"><small>' . V::h(self::wegeKurz($b)) . '</small></span></a>';
             }
         }
-        if (!$d['liste']) $o .= '<p class="leerstand">' . ($d['q'] !== '' || $d['filter'] !== '' ? 'Nichts gefunden.' : ($art === 'fest' ? 'Noch keine festen Nummern.' : 'Noch keine Patienten. Oben unter „Liste einlesen“ die Liste aus T2med einlesen.')) . '</p>';
+        $anlegen = static fn(string $text): string => ' <a class="ziel" href="' . self::PFAD . ($art === 'fest' ? '?art=fest&amp;neu=1' : '?neu=1') . '">' . $text . '</a>';
+        if (!$d['liste']) $o .= '<p class="leerstand">' . ($d['q'] !== '' ? 'Nichts gefunden.' . $anlegen('Neu anlegen') : ($d['filter'] !== '' ? 'Nichts gefunden.'
+            : ($art === 'fest' ? 'Noch keine festen Nummern.' . $anlegen('Feste Nummer anlegen') : 'Noch keine Patienten. ' . V::ziel('verzeichnis-einlesen')))) . '</p>';
         elseif ($art === 'patient' && $d['q'] === '' && $d['filter'] === '' && $d['zahlen']['alle'] > count($d['liste'])) $o .= '<p class="muted vz-mehr">Die ersten ' . count($d['liste']) . ' von ' . self::zahl($d['zahlen']['alle']) . '. Bitte suchen.</p>';
         $o .= '</div></section><div class="vz-rechts"><a class="vz-zurueck" href="' . self::adresse($d) . '">' . V::icon('zurueck') . 'Zur Liste</a>';
         if ($art === 'fest' && $d['eintrag'] !== null && ($bGewaehlt > 0 || !empty($d['bneu']))) $o .= $this->bereich($d['eintrag'], $bGewaehlt, $d);
@@ -251,7 +253,7 @@ final class PatientenSeite {
             . self::seg('geschlecht', Verzeichnis::GESCHLECHT, (string)($e['geschlecht'] ?? '')) . ($e ? self::her($e, 'geschlecht') : '') . '</div>'
             . '<div><span class="vz-wt">Versicherung ' . V::hilfe('Damit bekommt der Patient die passenden Fragen im Fragebogen, und bei „Privat“ fragt Praxisherz nach der Abrechnung über die PVS. Bei „Nicht festgelegt“ fragt der Aufnahmebogen den Patienten selbst; seine Antwort steht danach hier.') . '</span>'
             . self::seg('versicherung', Verzeichnis::VERSICHERUNG, (string)($e['versicherung'] ?? '')) . ($e ? self::her($e, 'versicherung') : '') . '</div></div>'
-            . '<h4>Kontakt</h4><div class="vz-zwei"><div><label>Handy (für SMS)<input type="tel" name="handy" maxlength="40" value="' . V::h((string)($e['handy'] ?? '')) . '" placeholder="' . V::h($handyVorschlag !== '' ? $handyVorschlag . ' (aus den Telefonnummern)' : '0170 1234567') . '"></label>' . ($e ? self::her($e, 'handy') : '') . '</div>'
+            . '<h4>Kontakt</h4><div class="vz-zwei"><div><label>Handy (für SMS)<input type="tel" name="handy" id="vz-handy" maxlength="40" value="' . V::h((string)($e['handy'] ?? '')) . '" placeholder="' . V::h($handyVorschlag !== '' ? $handyVorschlag . ' (aus den Telefonnummern)' : '0170 1234567') . '"></label>' . ($e ? self::her($e, 'handy') : '') . '</div>'
             . '<div><label>E-Mail<input type="email" name="email" maxlength="' . Verzeichnis::EMAIL_MAX . '" value="' . V::h((string)($e['email'] ?? '')) . '" placeholder="name@example.org" autocomplete="off"></label>' . ($e ? self::her($e, 'email') : '') . '</div></div>'
             . self::nummernFelder($e['nummern'] ?? [], 'patient')
             . V::input('notiz', 'Bemerkung', 'text', (string)($e['notiz'] ?? ''), 'maxlength="200"')
@@ -377,7 +379,7 @@ final class PatientenSeite {
             . $zeile('ok', $v['neu'], 'noch ohne Angabe', 'bekommen ' . $wort);
         foreach ($v['geaendert'] as $bisher => $n) $o .= $zeile('warn', $n, 'hier bisher „' . (Verzeichnis::VERSICHERUNG[$bisher] ?? '?') . '“', 'werden auf ' . $wort . ' geändert');
         $o .= $zeile('', $v['schon'], 'schon ' . $wort, 'bleiben so') . $zeile('err', $v['privat'], 'hier „Privat“', 'werden ausgelassen, bitte von Hand prüfen')
-            . $zeile('err', $v['andere'], 'hier mit anderem Geburtsdatum', 'werden ausgelassen, bitte von Hand prüfen') . $zeile('err', $v['fehlen'], 'nicht im Verzeichnis', 'werden ausgelassen (zuerst die ganze Liste einlesen)')
+            . $zeile('err', $v['andere'], 'hier mit anderem Geburtsdatum', 'werden ausgelassen, bitte von Hand prüfen') . $zeile('err', $v['fehlen'], 'nicht im Verzeichnis', 'werden ausgelassen – zuerst die ganze Liste einlesen (Praxis → Verzeichnis → Liste einlesen)')
             . $zeile('opt', $v['sonst'], 'hier ' . $wort . ', aber nicht in der Datei', 'bleiben ' . $wort) . '</tbody></table>';
         $neben = [];
         if ($v['verstorben'] > 0) $neben[] = self::zahl($v['verstorben']) . ' Verstorbene werden ausgelassen';

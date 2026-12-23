@@ -14,11 +14,11 @@ final class Texte {
     public const EINWILLIGUNG_MIN = 20;
     /** Teil => [Überschrift, wo er erscheint]. */
     public const TEILE = [
-        'anfrage' => ['Online-Anfrage', 'schwebender Knopf und [praxisherz_anfrage]'],
-        'bewertung' => ['Bewertung', 'schwebender Knopf und [praxisherz_bewertung]'],
-        'oeffnung' => ['Öffnungszeiten', '[praxisherz_oeffnungszeiten]'],
-        'urlaub' => ['Urlaub', '[praxisherz_urlaube]'],
-        'stellen' => ['Stellen, Lehrpraxis und Bewerbung', '[praxisherz_stellen] und [praxisherz_lehrpraxis]'],
+        'anfrage' => ['Texte der Online-Anfrage', 'schwebender Knopf und [praxisherz_anfrage]'],
+        'bewertung' => ['Texte zur Bewertung', 'schwebender Knopf und [praxisherz_bewertung]'],
+        'oeffnung' => ['Texte der Öffnungszeiten', '[praxisherz_oeffnungszeiten]'],
+        'urlaub' => ['Texte der Urlaubsliste', '[praxisherz_urlaube]'],
+        'stellen' => ['Texte zu Stellen, Lehrpraxis und Bewerbung', '[praxisherz_stellen] und [praxisherz_lehrpraxis]'],
         'kasten' => ['Platz des Kastens', 'Mitteilungen auf der Startseite'],
     ];
     /**
@@ -227,8 +227,8 @@ final class Texte {
             if ($w === $f[1]) unset($eigene[$k]); else $eigene[$k] = $w;
         }
         $urlaub = null;
-        if ($teil === 'urlaub') {
-            $m = (string)($in['monate'] ?? '12');
+        if ($teil === 'urlaub' && isset($in['monate'])) {     // ohne Zeitraum bleibt auch das Häkchen, wie es ist
+            $m = (string)$in['monate'];
             if (!preg_match('/^[0-9]{1,2}$/D', $m) || (int)$m < 1 || (int)$m > 24) throw new \InvalidArgumentException('Der Zeitraum muss zwischen 1 und 24 Monaten liegen.');
             $urlaub = ['monate' => (int)$m, 'vertretung' => !empty($in['vertretung'])];
         }

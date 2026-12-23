@@ -17,6 +17,11 @@ final class Konto {
     public const ARTEN = ['korrektur' => ['Korrektur', false], 'start' => ['Startwert', false], 'auszahlung' => ['Auszahlung (Überstunden bezahlt)', true], 'verfall' => ['Verfall (Stunden gestrichen)', true]];
 
     public static function ab(): string { return Speicher::einstellung('konto_ab', ''); }
+    /** Eigenes Formular unter Einstellungen → Arbeitszeit; leer = kein Stundenkonto. */
+    public static function abSpeichern(array $d): void {
+        if (!is_string($d['konto_ab'] ?? null)) throw new InvalidArgumentException('Bitte den Tag eintragen oder leer lassen (kein Stundenkonto).');
+        Speicher::einstellen('konto_ab', Personal::datum($d['konto_ab'], 'Stundenkonto führen ab'));
+    }
     public static function an(): bool { return Zeiten::an() && self::ab() !== ''; }
     public static function fuer(array $m): bool { return self::an() && (int)$m['zeit'] === 1; }
 

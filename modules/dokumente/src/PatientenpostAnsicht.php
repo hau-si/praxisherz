@@ -58,9 +58,9 @@ final class PatientenpostAnsicht {
         return $o . '</div>';
     }
 
-    private static function wahl(string $name, array $werte, string $an): string {
+    private static function wahl(string $name, array $werte, string $an, array $gesperrt = []): string {
         $o = '<div class="dk-wahl" role="radiogroup">';
-        foreach ($werte as $w => $text) $o .= '<label class="dk-haken"><input type="radio" name="' . $name . '" value="' . dk_h($w) . '"' . ($w === $an ? ' checked' : '') . '> ' . dk_h($text) . '</label>';
+        foreach ($werte as $w => $text) $o .= '<label class="dk-haken"><input type="radio" name="' . $name . '" value="' . dk_h($w) . '"' . ($w === $an ? ' checked' : '') . (in_array($w, $gesperrt, true) ? ' disabled' : '') . '> ' . dk_h($text) . '</label>';
         return $o . '</div>';
     }
 
@@ -83,8 +83,8 @@ final class PatientenpostAnsicht {
             if ($p['nachname'] === '') $o .= '<p class="dk-hinweis-warn"><strong>' . Ansicht::ico('person') . 'Bitte oben zuerst den Patienten eintragen.</strong></p>';
             if (($grund = Patientenpost::warteFehler($f)) !== '') $o .= '<p class="error">' . dk_h($grund) . '</p>';
             $bereit = $k->nachrichtenBereit();
-            if (!$bereit['mail']) $o .= '<p class="error">Es fehlt eine E-Mail-Adresse zum Senden. <a href="/verwaltung/verbindungen?v=mail">Jetzt einrichten</a> (nur Admin)</p>';
-            $passwort = $d['passwort'] !== '' ? $d['passwort'] : ($bereit['sms'] ? 'sms' : 'geb');
+            if (!$bereit['mail']) $o .= '<p class="error">Es fehlt eine E-Mail-Adresse zum Senden. ' . $k->ziel('mail') . '</p>';
+            $passwort = !$bereit['sms'] ? 'geb' : ($d['passwort'] !== '' ? $d['passwort'] : 'sms');         // ohne SMS geht nur das Geburtsdatum
             // Einwilligung laut Patientenverzeichnis der Basis: ohne schriftliche nur nach Haken „mündlich zugestimmt“; Fragebogen mit einem Klick
             // (der Knopf gehört zum Formular, damit eingetippte E-Mail-Adresse und Handynummer mitgehen)
             $z = $p['nachname'] !== '' ? Patientenpost::zentral($p) : null;
@@ -92,7 +92,8 @@ final class PatientenpostAnsicht {
             $o .= Ansicht::form('pp-senden', $id, Ansicht::feld('E-Mail', 'email', $d['email'], 'type="email" maxlength="254" autocomplete="off" placeholder="name@example.org"')
                 . Ansicht::feld('Handy (für das Passwort per SMS)', 'handy', $d['handy'], 'type="tel" maxlength="40" autocomplete="off" placeholder="0170 1234567"')
                 . ($p['nachname'] !== '' ? self::einwilligung($k, $f, $z, $frei) : '')
-                . '<fieldset class="dk-fs"><legend>Passwort</legend>' . self::wahl('passwort', Patientenpost::PASSWORT, $passwort) . '</fieldset>'
+                . '<fieldset class="dk-fs"><legend>Passwort</legend>' . self::wahl('passwort', Patientenpost::PASSWORT, $passwort, $bereit['sms'] ? [] : ['sms'])
+                    . ($bereit['sms'] ? '' : '<p class="dk-klein">SMS ist noch nicht eingerichtet. ' . $k->ziel('sms') . '</p>') . '</fieldset>'
                 . '<fieldset class="dk-fs"><legend>Anhang</legend>' . self::wahl('form', Patientenpost::FORM, $d['form'] !== '' ? $d['form'] : 'zip') . '</fieldset>'
                 . ($p['nachname'] !== '' && !$frei ? '<label class="dk-haken dk-warnhaken"><input type="checkbox" name="muendlich" value="1" required> Der Patient hat dem Versand per E-Mail mündlich zugestimmt <span class="dk-klein">(wird mit Ihrem Namen im Patientenverzeichnis vermerkt)</span></label>' : '')
                 . '<button class="button primary mit-icon"' . ($bereit['mail'] && $p['nachname'] !== '' ? '' : ' disabled') . '>' . Ansicht::ico('senden') . 'Per E-Mail senden</button>'
@@ -115,5 +116,15 @@ final class PatientenpostAnsicht {
         if (is_file(Faxen::pfad($f))) $o .= Ansicht::form('pp-nochmal', $id, '<button class="button ' . ($status === 'gesendet' ? 'secondary' : 'primary') . ' mit-icon"' . ($status === 'gesendet' ? ' data-frage="Noch einmal senden?"' : '') . '>'
             . Ansicht::ico('senden') . ($status === 'gesendet' ? 'Noch einmal senden' : 'Erneut senden') . '</button>');
         return $o . Ansicht::form('fax-loeschen', $id, '<button class="ib rot" title="Löschen" aria-label="Löschen" data-loeschen="Eintrag löschen?">' . Ansicht::ico('loeschen') . '</button>') . '</div>';
+    }
+
+    /** Einstellungen → E-Mail an Patienten: Drucker, Ordner und was zum Verschicken eingerichtet sein muss. */
+    public static function einstFold(\PraxisherzModul $k): string {
+        $bereit = $k->nachrichtenBereit();
+        $stand = static fn(string $was, bool $da, string $ziel): string => '<li>' . $was . ': ' . ($da ? '<span class="tag ok">eingerichtet</span>' : '<span class="tag warn">fehlt</span> ' . $k->ziel($ziel)) . '</li>';
+        return '<details class="fold" id="patientenpost" data-symbol="mail"><summary><h2>E-Mail an Patienten</h2></summary><div class="fold-body">'
+            . '<p>Was am PC auf den Drucker <strong>„' . Patientenpost::DRUCKER . '“</strong> gedruckt oder in den Netzwerkordner <strong>„Patienten-Ausgang“</strong> gelegt wird (einschalten: <a href="/verwaltung/drucker#ablage">Praxis → Drucker → Ordner zum Ablegen</a>), erscheint im Ausgang mit dem Weg „E-Mail an Patienten“. '
+            . 'Verschickt wird verschlüsselt (ZIP oder PDF mit Passwort), das Passwort kommt per SMS oder ist das Geburtsdatum.</p>'
+            . '<ul class="dk-platz">' . $stand('E-Mail zum Versenden', $bereit['mail'], 'mail') . $stand('SMS für das Passwort', $bereit['sms'], 'sms') . '</ul></div></details>';
     }
 }

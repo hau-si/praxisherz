@@ -56,7 +56,7 @@ final class HomepageAnsicht {
         $hier = self::u(['w' => $w]);
         $o = '<aside class="card pe-hpl"><div class="pe-plan-kopf"><h2>Auf der Homepage</h2><span class="pe-fuell"></span>'
             . ($r['bewerbungen'] ? '<a class="ib haupt" href="' . self::h(self::u(['w' => 'neu'])) . '" title="Stelle ausschreiben" aria-label="Stelle ausschreiben">' . Ansicht::ico('plus') . '</a>' : '') . '</div>';
-        if (!Bewerbungen::homepageDa()) $o .= '<p class="pe-hin">Zum Zeigen braucht es das Modul Homepage.</p>';
+        if (!Bewerbungen::homepageDa()) $o .= '<p class="pe-hin">Zum Zeigen braucht es das Modul Homepage. ' . pe_modul()->ziel('modul', 'homepage') . '</p>';
         if ($r['akte']) {
             $je = Lehrpraxis::anfragenJeArt();
             $o .= '<h3>Lehrpraxis</h3><ul>';

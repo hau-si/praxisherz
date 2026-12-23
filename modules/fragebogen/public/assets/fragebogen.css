@@ -426,6 +426,12 @@ button.zieh-griff:hover, button.zieh-griff:focus-visible { background: #e5f3ed; 
 .fb-korb-liste .ib { width: 28px; height: 28px; }
 .fb-ablage[hidden] { display: none; }
 .fb-ablage { margin: 4px 0; padding: 0; color: #5c6e69; font-size: 14px; }
+.fb-nachtrag[open] { flex: 1 1 100%; }
+.fb-nachtrag > summary { display: inline-flex; min-height: 42px; box-sizing: border-box; padding: 9px 16px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; color: #315f53; font-weight: 700; list-style: none; cursor: pointer; }
+.fb-nachtrag > summary::-webkit-details-marker { display: none; }
+.fb-nachtrag > form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 8px; }
+.fb-nachtrag > form label { flex: 1 1 200px; margin: 0; }
+.fb-nachtrag > form input { margin-bottom: 0; }
 .fb-gruppe-merken { margin: 6px 0 0; }
 .fb-gruppe-merken > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: #12695d; font-weight: 600; font-size: 14px; }
 .fb-gruppe-merken > summary .ico { width: 16px; height: 16px; }
@@ -501,9 +507,6 @@ svg.fb-zfarbe { flex: none; width: 14px; height: 14px; }
 .fb-fest .fb-link code { font-size: 14px; }
 .fb-fest-zeile { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 8px 0; }
 .fb-fest-zeile a { flex: 1; min-width: 0; font-weight: 600; }
-form.fb-fest-frist { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 12px; }
-form.fb-fest-frist label { margin: 0; font-weight: 600; max-width: 320px; }
-.card > form.fb-fest-frist > button.primary { margin: 0; }
 .fb-wartet { border: 2px solid #12695d; }
 .fb-wartet + .fb-wartet { margin-top: 14px; }
 #fb-wartet .card { margin-bottom: 0; }

@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace PraxisherzDokumente;
 
 /**
- * Einstellungen → E-Mail und KIM: Zustand der Postfächer und was mit ihren Nachrichten geschieht. Die Zugänge (Server, Passwort) stehen seit
+ * Einstellungen → Postfächer abrufen: Zustand der Postfächer und was mit ihren Nachrichten geschieht. Die Zugänge (Server, Passwort) stehen seit
  * 21.12.2026 in der Basis unter Einrichtung → Verbindungen; hier führen Links genau dorthin (Post::basisLink).
  */
 final class PostAnsicht {
@@ -45,7 +45,8 @@ final class PostAnsicht {
                 : 'Nur einschalten, wenn das Postfach allein für Praxisherz da ist. Gelöscht werden nur Nachrichten, aus denen ein Dokument übernommen wurde.');
         if (!$kim) $f .= Ansicht::haken('anliegen', 'Nachrichten als Anliegen ins Telefon geben (E-Mails von Patienten)', !empty($p['anliegen']),
             'Die Nachricht erscheint mit ihrem Text bei den Anliegen im Modul Telefon – dort wird sie dem Patienten zugeordnet und beantwortet. Anhänge (PDF, Bilder) kommen von dort mit einem Klick in den Posteingang. '
-            . 'Ohne Haken kommen wie bisher nur die Anhänge in den Posteingang. Braucht das Modul Telefon.' . (Anliegen::moeglich() ? '' : ' Dafür fehlt das Modul Telefon. Bis dahin kommen nur die Anhänge in den Posteingang.'));
+            . 'Ohne Haken kommen wie bisher nur die Anhänge in den Posteingang. Braucht das Modul Telefon.')
+            . (Anliegen::moeglich() ? '' : '<p class="dk-klein">Dafür fehlt das Modul Telefon. Bis dahin kommen nur die Anhänge in den Posteingang. ' . dk_modul()->ziel('modul', 'telefon', 'Telefon installieren') . '</p>');
         if (!$kim && $p['protokoll'] === 'imap') {
             $gefunden = (string)$p['spam_ort'] !== '' && (string)$p['spam_ordner'] === '' ? ' Gefunden: „' . (string)$p['spam_ort'] . '“.' : '';
             $f .= '<h4 id="post-spam">Spamordner des Postfachs (mit Anliegen)</h4>'

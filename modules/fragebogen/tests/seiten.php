@@ -47,7 +47,7 @@ check(str_contains(aufruf($dir, '/fragebogen/einstellungen', 'einladen,lesen'), 
 check(str_contains(aufruf($dir, '/fragebogen/vorlagen', 'einladen,lesen'), '#CODE=403'), 'Vorlagen nur mit Recht');
 check(str_contains(aufruf($dir, '/fragebogen/', 'vorlagen'), '#CODE=303'), 'nur Vorlagen: weiter zu den Vorlagen');
 $o = aufruf($dir, '/fragebogen/', 'einladen');
-check(str_contains($o, 'class="fb-fehlt') === (str_contains($o, 'noch nicht eingerichtet (Einrichtung → Verbindungen)') || str_contains($o, 'kein Bondrucker zugeordnet (Praxis → Drucker).') || str_contains($o, 'kein Unterschriftenpad eingerichtet (Signatur')), 'graue Versandknöpfe nennen lesbar, was fehlt und wo');
+check(str_contains($o, 'class="fb-fehlt') === (str_contains($o, 'noch nicht eingerichtet (Einrichtung → Verbindungen → ') || str_contains($o, 'kein Bondrucker zugeordnet (Praxis → Drucker → „Wofür welcher Drucker?“).') || str_contains($o, 'kein Unterschriftenpad eingerichtet (Signatur')), 'graue Versandknöpfe nennen lesbar, was fehlt und wo');
 check(!str_contains($o, '>Ausgefüllt') && str_contains($o, '>Verschickt'), 'ohne „lesen“ keine Antworten');
 check(str_contains($o, 'data-fb-verschluesselung="') === str_contains($o, 'data-fb-verschluesselung="ersatz"'), 'Startseite zeigt die Verschlüsselung nur beim Ersatzverfahren');
 
@@ -86,8 +86,47 @@ check(str_contains(ort($o), 'ok=zurueck') && db($dir)->query('SELECT status FROM
 check(str_contains(aufruf($dir, '/fragebogen/einstellungen', '', 'admin'), 'Verschlüsselung neuer Einladungen'), 'Einstellungen → Briefkasten zeigt das Verschlüsselungsverfahren');
 $o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'briefkasten', 'url' => 'https://192.0.2.1', 'schluessel' => 'zu-kurz']));
 check(str_contains(urldecode(ort($o)), 'Format'), 'Schlüssel geprüft');
-$o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'einstellungen', 'faktor' => 'waehlen', 'link_tage' => '10', 'behalten_tage' => '60', 'abgelaufen_tage' => '20', 'automatisch' => '1']));
-check(str_contains(ort($o), 'ok=einst'), 'Einstellungen gespeichert');
+check(str_ends_with(ort($o), '#briefkasten'), 'Fehler am selben Teil');
+// Einstellungen nach Thema: je Teil ein Formular, das nur seine Felder ändert
+$es = static fn() => json_decode((string)db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'einstellungen'")->fetchColumn(), true) ?: [];
+$ss = static fn() => json_decode((string)db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'score_einstellungen'")->fetchColumn(), true) ?: [];
+$sp = static function (string $aktion, array $f) use ($dir, $post): string { return ort(aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => $aktion] + $f))); };
+check($sp('ablage', ['automatisch' => '1']) === '/fragebogen/einstellungen?ok=einst#ablage', 'automatische Ablage');
+check($sp('kontaktdaten', ['kontakt_telefon' => 'zusatz', 'kontakt_email' => 'leer']) === '/fragebogen/einstellungen?ok=einst#kontaktdaten', 'Kontaktdaten');
+check($sp('aufbewahrung', ['behalten_tage' => '60', 'abgelaufen_tage' => '20', 'ohne_tage' => '45', 'verlauf_tage' => '365']) === '/fragebogen/einstellungen?ok=einst#aufbewahrung', 'Aufbewahrung');
+check($sp('score-einstellungen', ['angaben_tage' => '90']) === '/fragebogen/einstellungen?ok=einst#scores', 'Scores');
+check($sp('eintragstypen', ['eintrag_familie' => 'fa', 'eintrag_sozial' => 'soz', 'eintrag_alkohol' => 'alc', 'score_kuerzel' => 'SC']) === '/fragebogen/einstellungen?ok=einst#eintraege', 'Kürzel');
+check($sp('schutz', ['faktor' => 'waehlen', 'link_tage' => '10']) === '/fragebogen/einstellungen?ok=einst#schutz', 'Schutz');
+check($es() == ['faktor' => 'waehlen', 'link_tage' => 10, 'pruefung_sperre' => false, 'automatisch' => true, 'kontakt_telefon' => 'zusatz', 'kontakt_email' => 'leer', 'behalten_tage' => 60, 'abgelaufen_tage' => 20, 'ohne_tage' => 45]
+    && $ss() == ['verlauf_tage' => 365, 'angaben_tage' => 90, 'kuerzel' => 'SC'], 'kein Teil setzt die anderen zurück: ' . json_encode([$es(), $ss()]));
+$vorher = [$es(), $ss()];
+$x = $sp('aufbewahrung', ['behalten_tage' => '61', 'abgelaufen_tage' => '21', 'ohne_tage' => '46', 'verlauf_tage' => '0']);
+check(str_contains(urldecode($x), 'Verlaufs') && str_ends_with($x, '#aufbewahrung') && [$es(), $ss()] === $vorher, 'eine falsche Frist: nichts gespeichert');
+$x = $sp('eintragstypen', ['eintrag_familie' => 'xx', 'score_kuerzel' => 'zu lang!']);
+check(str_ends_with($x, '#eintraege') && !str_contains((string)db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'eintragstypen'")->fetchColumn(), 'xx') && $ss() === $vorher[1], 'falsches Kürzel: nichts gespeichert');
+foreach (['schutz', 'ablage', 'kontaktdaten', 'aufbewahrung', 'eintragstypen', 'score-einstellungen'] as $x) check(!str_contains(ort(aufruf($dir, '/fragebogen/', 'vorlagen,einladen', 'mitarbeiter', $post(['aktion' => $x]))), 'ok='), "$x nur für Admins");
+$o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin');
+check(str_contains(aufruf($dir, '/fragebogen/', '', 'admin'), 'einstellungen#briefkasten">Briefkasten verbinden</a>') && str_contains(aufruf($dir, '/fragebogen/bewertung', '', 'admin'), 'einstellungen#briefkasten">Briefkasten verbinden</a>')
+    && str_contains(aufruf($dir, '/fragebogen/bewertung', 'bewertung'), 'bitte den Admin fragen'), 'ohne Briefkasten: direkter Weg');
+$dom = new DOMDocument();
+@$dom->loadHTML('<?xml encoding="utf-8">' . substr($o, 0, (int)strrpos($o, '#CODE=')));
+$xp = new DOMXPath($dom);
+$aufbau = [];
+foreach ($xp->query('//div[@data-einst]/section') as $s) $aufbau[$s->getAttribute('id')] = array_map(static fn($n) => $n->getAttribute('id'), iterator_to_array($xp->query('./section[@id] | ./details[contains(@class, "fold")]', $s), false));
+check($aufbau === ['g-ausfuellen' => ['briefkasten', 'tablets', 'schutz', 'feste'], 'g-akte' => ['ablage', 'kontaktdaten', 'eintraege'], 'einwilligung' => [], 'scores' => [], 'aufbewahrung' => []], 'Themen: ' . json_encode($aufbau));
+foreach (['schutz' => ['faktor', 'link_tage', 'pruefung_sperre'], 'ablage' => ['automatisch'], 'kontaktdaten' => ['kontakt_telefon', 'kontakt_email'], 'eintraege' => ['eintrag_familie', 'score_kuerzel'], 'scores' => ['angaben_tage'],
+    'aufbewahrung' => ['behalten_tage', 'abgelaufen_tage', 'ohne_tage', 'verlauf_tage'], 'einwilligung' => ['bogen']] as $id => $namen) foreach ($namen as $n) {
+    $da = $xp->query('//form//*[@name="' . $n . '"]');
+    check($da->length > 0, "$n steht in den Einstellungen");
+    foreach ($da as $f) check($xp->query('ancestor::section[@id="' . $id . '"]', $f)->length === 1, "$n steht unter $id");
+}
+check($xp->query('//*[@id="pvs"]')->length === 1 && $xp->query('//*[@id="ohne-aufruf"]/ancestor::section[@id="ablage"]')->length === 1 && !str_contains($o, ' style="'), 'PVS-Text und Ablage ohne Aufruf');
+$ids = array_map(static fn($n) => $n->nodeValue, iterator_to_array($xp->query('//@id'), false));
+check(count($ids) === count(array_unique($ids)), 'keine Kennung doppelt');
+foreach (glob(dirname(__DIR__) . '/{src/*.php,public/index.php,public/assets/*.js}', GLOB_BRACE) as $datei) {
+    preg_match_all('/(?<![\wäöüß] → )Einstellungen → ([A-ZÄÖÜ][\wäöüß]*(?: (?:und|in) [\wäöüß]+| Kontaktdaten| Links| ablegen)*)/u', (string)file_get_contents($datei), $wege);
+    foreach ($wege[1] as $w) check(in_array($w, ['Briefkasten', 'Tablets', 'Schutz und Gültigkeit', 'Aufbewahrung', 'Scores', 'Kürzel in T2med', 'Neue Kontaktdaten', 'Bedienungshilfen'], true) && ($w === 'Bedienungshilfen' || str_contains($o, '<h2>' . $w)), basename($datei) . ": Weg zu $w gibt es");
+}
 $o = aufruf($dir, '/fragebogen/', 'einladen,lesen');
 check(str_contains($o, 'Zusätzlich einen Code per SMS verlangen') && str_contains($o, 'Gültig 10 Tage'), 'Einstellungen wirken im Formular');
 
@@ -304,6 +343,33 @@ check(str_contains(ort($o), 'ok=kontakt-spaeter') && str_contains(aufruf($dir, '
 db($dir)->exec("INSERT INTO einstellungen (name, wert) VALUES ('bk_url', 'http://127.0.0.1:9') ON CONFLICT(name) DO UPDATE SET wert = excluded.wert");
 db($dir)->prepare("INSERT INTO einstellungen (name, wert) VALUES ('bk_schluessel', ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert")->execute([$fk->verschluesseln(str_repeat('a', 64), 'briefkasten')]);
 check(str_contains(ort(aufruf($dir, '/fragebogen/einstellungen', 'einladen', 'mitarbeiter', $post(['aktion' => 'tablet-neu', 'name' => 'Wartezimmer']))), '') && (int)db($dir)->query('SELECT COUNT(*) FROM tablets')->fetchColumn() === 0, 'Tablet anlegen nur Admin');
+// Offene Einladung ohne Handynummer und E-Mail-Adresse: Feld zum Nachtragen statt eines grauen Knopfs
+$nt = str_repeat('N', 22);
+$spalten = db($dir)->query("SELECT * FROM einladungen WHERE id = '" . $e3['id'] . "'")->fetch();
+$zeile = ['id' => $nt, 'status' => 'offen', 'telefon' => '', 'email' => '', 'nachrichten' => '', 'pad' => '', 'tablet' => '', 'kontakt_offen' => '', 'ablauf' => time() + 86400] + $spalten;
+db($dir)->prepare('INSERT INTO einladungen (' . implode(', ', array_keys($zeile)) . ') VALUES (' . implode(', ', array_fill(0, count($zeile), '?')) . ')')->execute(array_values($zeile));
+$nachricht = static fn(): array => array_map(static fn($f) => json_decode((string)file_get_contents($f), true), glob("$dir/ausgang/*.json"));
+$vor = count($nachricht());
+$o = aufruf($dir, '/fragebogen/?reiter=verschickt&id=' . $nt, 'einladen');
+check(str_contains($o, 'SMS: Handynummer eintragen') && str_contains($o, 'E-Mail: Adresse eintragen') && substr_count($o, 'name="angabe"') === 2, 'Angaben nachtragen');
+$x = ort(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'senden', 'id' => $nt, 'weg' => 'sms', 'angabe' => '08651 12345'])));
+check(str_contains(urldecode($x), 'gültige Handynummer') && !str_contains(urldecode($x), '08651') && count($nachricht()) === $vor, 'Festnetz abgelehnt, Nummer nicht in der Adresse');
+$x = ort(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'senden', 'id' => $nt, 'weg' => 'email', 'angabe' => 'max.muster'])));
+check(str_contains(urldecode($x), 'E-Mail-Adresse ist ungültig') && !str_contains(urldecode($x), 'muster'), 'falsche Adresse abgelehnt');
+check(str_contains(ort(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'senden', 'id' => $nt, 'weg' => 'sms', 'angabe' => '0170 1234567']))), 'ok=gesendet')
+    && db($dir)->query("SELECT telefon FROM einladungen WHERE id = '$nt'")->fetchColumn() === '0170 1234567' && count($nachricht()) === $vor + 1, 'Nummer gespeichert und SMS verschickt');
+$o = aufruf($dir, '/fragebogen/?reiter=verschickt&id=' . $nt, 'einladen');
+check(!str_contains($o, 'SMS: Handynummer eintragen') && str_contains($o, 'Per SMS</button>'), 'danach genügt ein Klick');
+// SMS und E-Mail nicht eingerichtet: überall derselbe Grund mit vollem Weg, für andere „Bitte den Admin fragen“
+$verb = (string)file_get_contents("$dir/verbindungen/fragebogen.json");
+file_put_contents("$dir/verbindungen/fragebogen.json", json_encode(['nachrichten' => ['ausgang' => "$dir/ausgang", 'sms' => false, 'mail' => false]] + json_decode($verb, true)));
+foreach (['/fragebogen/', '/fragebogen/?reiter=verschickt&id=' . $nt] as $u) {
+    $o = aufruf($dir, $u, 'einladen');
+    check(str_contains($o, 'SMS ist noch nicht eingerichtet (Einrichtung → Verbindungen → SMS).') && str_contains($o, 'E-Mail ist noch nicht eingerichtet (Einrichtung → Verbindungen → E-Mail).') && str_contains($o, 'Bitte den Admin fragen.'), "$u nennt, was fehlt");
+    check(!str_contains(aufruf($dir, $u, '', 'admin'), 'Bitte den Admin fragen.'), "$u: Admins bekommen den Weg");
+}
+file_put_contents("$dir/verbindungen/fragebogen.json", $verb);
+db($dir)->exec("DELETE FROM einladungen WHERE id = '$nt'");
 // Noch kein Tablet: Admins sehen ein Plus zur passenden Stelle der Einstellungen, andere nichts.
 $o = aufruf($dir, '/fragebogen/', '', 'admin');
 check(str_contains($o, 'fb-tablet-plus') && str_contains($o, 'href="/fragebogen/einstellungen#tablets"'), 'ohne Tablet: Plus führt Admins zu den Einstellungen');
@@ -467,9 +533,6 @@ aufruf($dir, '/fragebogen/vorlagen?art=scores', 'scores', 'mitarbeiter', $post([
 check((int)db($dir)->query('SELECT COUNT(*) FROM scores')->fetchColumn() === 2, 'Löschen nur mit Recht');
 check(str_contains(ort(aufruf($dir, '/fragebogen/vorlagen?art=scores', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'score-loeschen', 'id' => (string)$neuId]))), 'ok=score-weg') && (int)db($dir)->query('SELECT COUNT(*) FROM scores')->fetchColumn() === 1, 'Score gelöscht');
 // Einstellungen und Starter „Scores“
-$o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin');
-check(str_contains($o, 'id="scores"') && str_contains($o, 'name="verlauf_tage"') && str_contains($o, 'name="score_kuerzel"'), 'Einstellungen der Scores');
-aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'score-einstellungen', 'verlauf_tage' => '365', 'angaben_tage' => '90', 'score_kuerzel' => 'SC']));
 $o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin');
 check(str_contains($o, 'value="365"') && str_contains($o, 'value="SC"'), 'Einstellungen gespeichert');
 

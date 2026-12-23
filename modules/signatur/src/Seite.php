@@ -452,10 +452,10 @@ final class Seite {
             // Der Patient gehört zum Kontext: Kennung, Name und Geburtsdatum kommen aus dem Aufruf von T2med, nie aus dem Formular.
             // Sonst ließe sich ein Dokument oder eine Telefonnummer in die Akte eines anderen Patienten schreiben.
             $kp = Speicher::kontextPatient($kontext, $jetzt);
-            if ($kp === null) throw new \InvalidArgumentException('Die T2med-Verbindung ist abgelaufen. Bitte den Patienten neu aus T2med aufrufen oder „Anderen Patienten wählen“.');
+            if ($kp === null) throw new \InvalidArgumentException('Die Verbindung zu T2med ist abgelaufen. Bitte den Patienten neu aus T2med aufrufen oder oben mit „Patient entfernen“ (Mülltonne) neu wählen.');
             $gebKontext = preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $kp['geburtsdatum'], $g) ? $g[3] . '.' . $g[2] . '.' . $g[1] : $kp['geburtsdatum'];
             if (self::namensform($patient) !== self::namensform($kp['name']) || ($geburtsdatum !== '' && $gebKontext !== '' && $geburtsdatum !== $gebKontext)) {
-                throw new \InvalidArgumentException('Name oder Geburtsdatum passen nicht zum Patienten, der aus T2med aufgerufen wurde. Bitte den Patienten neu aus T2med aufrufen oder „Anderen Patienten wählen“.');
+                throw new \InvalidArgumentException('Name oder Geburtsdatum passen nicht zum Patienten, der aus T2med aufgerufen wurde. Bitte den Patienten neu aus T2med aufrufen oder oben mit „Patient entfernen“ (Mülltonne) neu wählen.');
             }
             if ($geburtsdatum === '') $geburtsdatum = $gebKontext;
             $patientId = $kp['id'];
@@ -578,7 +578,7 @@ final class Seite {
         return (int)self::pdo()->lastInsertId();
     }
 
-    /** Löscht ein Pad; Vorgänge, die darauf warten, verlieren die Zuordnung und müssen ein neues Pad bekommen. */
+    /** Löscht ein Pad; Vorgänge, die darauf warten, verlieren die Zuordnung und bekommen beim nächsten Schicken ein anderes (padWahl). */
     public static function padLoeschen(int $id): void {
         if (!self::pad($id)) throw new \InvalidArgumentException('Pad nicht gefunden.');
         self::pdo()->prepare('DELETE FROM pads WHERE id=?')->execute([$id]);
@@ -610,17 +610,33 @@ final class Seite {
         return self::pdo()->query($sql)->fetchAll();
     }
 
-    /** Zeigt den Vorgang am zugeordneten Pad: Status „am_pad“, der Pad-Dienst holt ihn ab. Nur aus „wartet“ oder „fehler“. */
-    public static function amPadZeigen(int $id): void {
+    /**
+     * Pads, an die dieser Vorgang gehen kann: das zugeordnete, wenn es noch aktiv ist; sonst das des Arbeitsplatzes $platz oder das einzige aktive,
+     * sonst alle aktiven zur Auswahl. „Daten prüfen“ bleibt bei seinem Gerät (die Patientenkarte nennt es). @return list<array>
+     */
+    public static function padWahl(array $v, string $platz = ''): array {
+        $aktive = self::pads(true);
+        foreach ($aktive as $p) if ((int)$p['id'] === (int)($v['pad_id'] ?? 0)) return [$p];
+        if ($v['art'] === Daten::ART) return [];
+        $platz = mb_strtolower(trim($platz));
+        $hier = array_values(array_filter($aktive, static fn(array $p): bool => $platz !== '' && mb_strtolower(trim((string)$p['arbeitsplatz'])) === $platz));
+        return count($hier) === 1 ? $hier : $aktive;
+    }
+
+    /** Zeigt den Vorgang am Pad: Status „am_pad“, der Pad-Dienst holt ihn ab. Nur aus „wartet“ oder „fehler“. Ohne gültige Zuordnung gilt padWahl() bzw. $wahl; das Pad wird gemerkt. */
+    public static function amPadZeigen(int $id, int $wahl = 0, string $platz = ''): void {
         $v = self::vorgang($id);
         if (!$v) throw new \InvalidArgumentException('Vorgang nicht gefunden.');
         if (!in_array($v['status'], ['wartet', 'fehler'], true)) throw new \InvalidArgumentException('Dieser Vorgang kann gerade nicht am Pad gezeigt werden.');
-        $pad = (int)$v['pad_id'] > 0 ? self::pad((int)$v['pad_id']) : null;
-        if (!$pad || !(int)$pad['aktiv']) throw new \InvalidArgumentException('Dem Vorgang ist kein aktives Pad zugeordnet.');
+        $pads = self::padWahl($v, $platz);
+        if (!$pads) throw new \InvalidArgumentException($v['art'] === Daten::ART ? 'Das Pad dafür gibt es nicht mehr. Bitte „Daten prüfen“ an der Patientenkarte neu starten.' : 'Kein Pad eingerichtet (Einstellungen → Unterschriftenpads).');
+        if (count($pads) > 1) $pads = array_values(array_filter($pads, static fn(array $p): bool => (int)$p['id'] === $wahl));
+        if (!$pads) throw new \InvalidArgumentException('Bitte das Pad wählen, an dem unterschrieben wird.');
+        $pad = $pads[0];
         $busy = self::pdo()->prepare('SELECT COUNT(*) FROM vorgaenge WHERE status="am_pad" AND pad_id=? AND id<>?');
         $busy->execute([(int)$pad['id'], $id]);
         if ((int)$busy->fetchColumn() > 0) throw new \InvalidArgumentException('An diesem Pad wird gerade ein anderer Vorgang unterschrieben.');
-        self::pdo()->prepare('UPDATE vorgaenge SET status="am_pad", meldung="" WHERE id=? AND status IN ("wartet","fehler")')->execute([$id]);
+        self::pdo()->prepare('UPDATE vorgaenge SET status="am_pad", meldung="", pad_id=? WHERE id=? AND status IN ("wartet","fehler")')->execute([(int)$pad['id'], $id]);
     }
 
     /**
@@ -634,7 +650,7 @@ final class Seite {
             self::amPadZeigen($id);
             return 'Vorgang angelegt und an das Pad geschickt.';
         } catch (\InvalidArgumentException $e) {
-            return 'Vorgang angelegt. ' . $e->getMessage() . ' Er wartet und lässt sich später mit „Zum Pad senden“ schicken.';
+            return 'Vorgang angelegt. ' . $e->getMessage() . ' Er wartet; später in der Liste auf „Ans Pad schicken“ klicken.';
         }
     }
 
@@ -726,8 +742,8 @@ final class Seite {
         $musterOffen = (int)self::pdo()->query('SELECT COUNT(*) FROM vorlagen WHERE muster=1 AND aktiv=1')->fetchColumn();
         $pad = Pad::status()['installiert'];
         return [
-            ['title' => 'Benötigte Hardware: Unterschriftenpad', 'optional' => true, 'state' => 'open',
-                'hint' => 'Empfohlen wird derzeit nur das signotec Delta, Version mit Ethernet oder PoE-Ethernet.', 'link' => ''],
+            ['title' => 'Benötigte Hardware: Unterschriftenpad', 'optional' => true, 'state' => self::pads(true) ? 'done' : 'open',
+                'hint' => self::pads(true) ? count(self::pads(true)) . ' Pad(s) eingerichtet.' : 'Empfohlen wird derzeit nur das signotec Delta, Version mit Ethernet oder PoE-Ethernet.', 'link' => '/signatur/einstellungen#pads'],
             ['title' => 'Pad-Software von signotec hochladen', 'optional' => true, 'state' => $pad ? 'done' : 'open',
              'hint' => $pad ? 'Die Bibliotheken von signotec sind hinterlegt.' : 'Die Software für das Unterschriftenpad liegt nicht bei und muss einmal von einem Admin hochgeladen werden.',
              'link' => '/signatur/einstellungen#pad'],

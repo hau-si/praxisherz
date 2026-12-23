@@ -38,6 +38,12 @@ final class Speicher {
         self::pdo()->prepare('INSERT INTO einstellungen (name, wert) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert')->execute([$name, $wert]);
     }
 
+    /** Mehrere Angaben zusammen speichern: scheitert eine, bleibt alles, wie es war. */
+    public static function zusammen(callable $tun): void {
+        self::pdo()->beginTransaction();
+        try { $tun(); self::pdo()->commit(); } catch (\Throwable $x) { self::pdo()->rollBack(); throw $x; }
+    }
+
     private static function migrieren(\PDO $pdo): void {
         $v = (int)$pdo->query('PRAGMA user_version')->fetchColumn();
         if ($v >= self::VERSION) return;

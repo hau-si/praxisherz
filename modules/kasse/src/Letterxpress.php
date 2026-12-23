@@ -82,14 +82,14 @@ final class Letterxpress {
     private function reason(array $response): string {
         if ($response['status'] === 401 || $response['status'] === 403) return 'Letterxpress lehnt Benutzername oder API-Key ab.';
         $message = is_array($response['body']) && is_string($response['body']['message'] ?? null) ? preg_replace('/[\x00-\x1f\x7f]/u', ' ', $response['body']['message']) : '';
-        if (stripos($message, 'could not be determined') !== false) return 'Letterxpress findet im PDF keine lesbare Anschrift (Adressfenster der Rechnung) und kann Inland/Ausland nicht bestimmen. Anschrift im T2med-Rechnungsformular im Adressfenster prüfen oder (empfohlen) unter Einstellungen die Versandart fest auf „Nur Inland“ stellen, weil die automatische Erkennung von Letterxpress fehleranfällig ist. (HTTP ' . $response['status'] . ')';
+        if (stripos($message, 'could not be determined') !== false) return 'Letterxpress findet im PDF keine lesbare Anschrift (Adressfenster der Rechnung) und kann Inland/Ausland nicht bestimmen. Anschrift im T2med-Rechnungsformular im Adressfenster prüfen oder (empfohlen) die Versandart fest auf „Nur Inland“ stellen (Einstellungen → Letterxpress), weil die automatische Erkennung von Letterxpress fehleranfällig ist. (HTTP ' . $response['status'] . ')';
         if (stripos($message, 'verschl') !== false) return 'Letterxpress lehnt das PDF ab (verschlüsselt oder nicht A4-Hochformat). Das PDF muss A4 hoch und ohne Kennwortschutz sein (Papierformat des Windows-Druckers „vKasse“ prüfen). (HTTP ' . $response['status'] . ')';
         return 'Letterxpress antwortet mit HTTP ' . $response['status'] . ($message !== '' ? ': ' . mb_substr($message, 0, 160) : '.');
     }
 
     /** Verbindungstest für die Einstellungsseite: Zugangsdaten und Guthaben. */
     public function check(): string {
-        if (!$this->enabled()) throw new Problem('Letterxpress ist nicht eingeschaltet.', 409);
+        if (!$this->enabled()) throw new Problem('Letterxpress ist nicht eingeschaltet (Einstellungen → Letterxpress).', 409);
         try { $response = $this->request('GET', '/balance', []); }
         catch (TransportError $e) { throw new Problem($e->getMessage(), 502); }
         if ($response['status'] !== 200) throw new Problem($this->reason($response), 502);

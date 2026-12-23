@@ -11,9 +11,9 @@ final class Settings {
     public const T2MED_OHNE_SCHLUESSEL = 'Kein T2med-API-Schlüssel eingetragen. Bitte den Schlüssel der Praxis eintragen (Einrichtung → T2med → API-Schlüssel).';
     private const ROW = 'config_overrides';
 
-    /** Felder je Abschnitt: Typ, Beschriftung, Auswahl, Hilfetext. */
+    /** Felder je Abschnitt: Typ, Beschriftung, Auswahl, Hilfetext; satz = Zeile unter der Überschrift. */
     public const SCHEMA = [
-        'sumup' => ['label' => 'Betrieb und SumUp', 'fields' => [
+        'sumup' => ['label' => 'SumUp', 'fields' => [
             'mode' => ['type' => 'choice', 'label' => 'Betrieb', 'choices' => ['mock' => 'Testmodus (keine echten Zahlungen)', 'live' => 'Live (echte Kartenzahlungen)']],
             'api_key' => ['type' => 'secret', 'label' => 'SumUp API-Key', 'help' => 'SumUp → Einstellungen → Für Entwickler → API Keys (geheimer Schlüssel)'],
             'affiliate_key' => ['type' => 'secret', 'label' => 'SumUp Affiliate-Key'],
@@ -21,11 +21,11 @@ final class Settings {
             'merchant_code' => ['type' => 'string', 'label' => 'SumUp Händlercode', 'help' => 'z. B. MK01A8C2'],
             'reader_id' => ['type' => 'string', 'label' => 'SumUp Reader-ID', 'help' => 'Beginnt mit rdr_; Herkunft siehe Hinweis (?)'],
         ]],
-        'app' => ['label' => 'Zahlungen', 'fields' => [
+        'app' => ['label' => 'Höchstbetrag', 'fields' => [
             'max_amount_cents' => ['type' => 'money', 'label' => 'Höchstbetrag pro Zahlung (Euro)'],
         ]],
         // Ablauf an der Kasse (Entwurf A, Wahl des Nutzers 11.12.2026): früher Häkchen „Rechnung nach der Zahlung drucken“ in der Kasse.
-        'ablauf' => ['label' => 'Zahlung und Druck', 'fields' => [
+        'ablauf' => ['label' => 'Zahlungsart und Ablauf', 'fields' => [
             'zahlart' => ['type' => 'choice', 'label' => 'Vorgewählte Zahlungsart', 'default' => 'card', 'choices' => ['card' => 'Karte', 'cash' => 'Bar']],
             'rechnung' => ['type' => 'choice', 'label' => 'T2med-Rechnung drucken', 'default' => 'immer', 'choices' => [
                 'immer' => 'Nach Karte und Bar und bei Überweisung', 'bezahlt' => 'Nur nach Karte und Bar', 'nie' => 'Nie von selbst (nur über „Rechnung drucken“)']],
@@ -34,30 +34,30 @@ final class Settings {
             'weiter' => ['type' => 'choice', 'label' => 'Nach der Zahlung', 'default' => '15', 'choices' => [
                 '15' => 'Nach 15 Sekunden zur nächsten offenen Rechnung', 'sofort' => 'Gleich zur nächsten offenen Rechnung', 'stehen' => 'Fertig-Anzeige stehen lassen']],
         ]],
-        'fhir' => ['label' => 'T2med-Anbindung', 'fields' => [
+        'fhir' => ['label' => 'In die Akte', 'fields' => [
             'mode' => ['type' => 'choice', 'label' => 'Anbindung', 'choices' => ['mock' => 'Testmodus (Testpatient, keine Akteneinträge)', 'live' => 'Live (echte Patientenakte)'],
-                'help' => 'Adresse, Schlüssel und Zertifikat von T2med stehen zentral unter Einrichtung → T2med von Praxisherz.'],
+                'help' => 'Adresse, Schlüssel und Zertifikat von T2med stehen unter Einrichtung → T2med.'],
             'entry_code' => ['type' => 'string', 'label' => 'Aktenkürzel', 'default' => 'ZAHLUNG'],
             'auto_document' => ['type' => 'bool', 'label' => 'Nach der Bezahlung automatisch in T2med eintragen', 'default' => false],
         ]],
-        'practice' => ['label' => 'Belege (Praxisname und Anschrift: Einrichtung → Praxisdaten von Praxisherz)', 'fields' => [
+        'practice' => ['label' => 'Beleg', 'satz' => 'Praxisname und Anschrift kommen aus Einrichtung → Praxisdaten.', 'fields' => [
             'append_sumup_receipt' => ['type' => 'bool', 'label' => 'Originalen SumUp-Beleg statt lokaler Zahlungsbestätigung anhängen'],
         ]],
-        'numbers' => ['label' => 'Rechnungsnummern (in der App erzeugte Rechnungen und Stornos)', 'fields' => [
+        'numbers' => ['label' => 'Rechnungsnummern', 'satz' => 'Für Rechnungen, die die Kasse selbst erstellt, und für Stornos. T2med-Rechnungen behalten ihre Nummer.', 'fields' => [
             'igel_format' => ['type' => 'string', 'label' => 'Format der Rechnungsnummer für IGeL-Leistungen', 'default' => 'IGEL-{JJJJ}-{NNNN}'],
             'storno_format' => ['type' => 'string', 'label' => 'Format der Nummer einer Stornorechnung', 'default' => 'STORNO-{JJJJ}-{NNNN}', 'help' => 'Jede Stornierung bekommt eine eigene neue Nummer; die stornierte Rechnung bleibt für die Buchhaltung erhalten.'],
         ]],
-        'bank' => ['label' => 'Überweisung (Kontodaten: Einrichtung → Praxisdaten von Praxisherz)', 'fields' => [
+        'bank' => ['label' => 'Überweisung', 'satz' => 'Die Kontodaten stehen unter Einrichtung → Praxisdaten → Konto. Ohne sie bietet die Kasse keine Überweisung an.', 'fields' => [
             'purpose' => ['type' => 'string', 'label' => 'Verwendungszweck', 'default' => 'Rechnung {nummer}', 'optional' => true],
         ]],
-        'tax' => ['label' => 'Umsatzsteuer (Steuernummer und Kleinunternehmerregelung: Einrichtung → Praxisdaten von Praxisherz)', 'fields' => [
+        'tax' => ['label' => 'Umsatzsteuer', 'satz' => 'Steuernummer und Kleinunternehmerregelung stehen unter Einrichtung → Praxisdaten → Steuer.', 'fields' => [
             'rate' => ['type' => 'percent', 'label' => 'MwSt.-Satz in Prozent', 'default' => 1900],
             'manual_vat' => ['type' => 'bool', 'label' => '„Sonstiger Betrag“ mit MwSt. berechnen', 'default' => false],
             'exempt_note' => ['type' => 'text', 'label' => 'Hinweis bei Positionen ohne MwSt. (optional)', 'default' => ''],
             'small_business_note' => ['type' => 'text', 'label' => 'Hinweis bei Kleinunternehmerregelung', 'default' => 'Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.'],
         ]],
         'mail' => ['label' => 'E-Mail-Versand', 'fields' => [
-            'enabled' => ['type' => 'bool', 'label' => 'Belege per E-Mail senden', 'help' => 'Server, Zugang und Absender stehen zentral unter Einrichtung → Verbindungen von Praxisherz.'],
+            'enabled' => ['type' => 'bool', 'label' => 'Belege per E-Mail senden', 'help' => 'Server, Zugang und Absender stehen unter Einrichtung → Verbindungen → E-Mail.'],
             'from_name' => ['type' => 'string', 'label' => 'Absendername (z. B. Praxisname)', 'optional' => true],
         ]],
         'printing' => ['label' => 'Bondrucker', 'fields' => [
@@ -66,12 +66,12 @@ final class Settings {
             'cash_receipt_auto' => ['type' => 'bool', 'label' => 'Quittung automatisch drucken bei Barzahlung', 'default' => false],
             'card_receipt_auto' => ['type' => 'bool', 'label' => 'Quittung automatisch drucken bei Kartenzahlung', 'default' => false],
         ]],
-        'office_printing' => ['label' => 'Praxisdrucker A4', 'fields' => [
-            'enabled' => ['type' => 'bool', 'label' => 'Praxisdrucker für Rechnungen verwenden'],
+        'office_printing' => ['label' => 'Praxisdrucker', 'fields' => [
+            'enabled' => ['type' => 'bool', 'label' => 'Praxisdrucker (A4) für Rechnungen verwenden'],
             'media' => ['type' => 'choice', 'label' => 'Papier', 'choices' => ['A4' => 'A4', 'Letter' => 'Letter']],
             'duplex' => ['type' => 'bool', 'label' => 'Beidseitig drucken'],
         ]],
-        'invoice_inbox' => ['label' => 'T2med-Rechnungen übernehmen', 'fields' => [
+        'invoice_inbox' => ['label' => 'Rechnungen übernehmen', 'fields' => [
             'enabled' => ['type' => 'bool', 'label' => 'Rechnungen über den Drucker „vKasse“ übernehmen'],
             'max_age_days' => ['type' => 'int', 'label' => 'Offene Rechnungen anbieten für (Tage)', 'default' => 14],
             'label_number' => ['type' => 'list', 'label' => 'Textschnipsel vor der Rechnungsnummer (einer pro Zeile)', 'optional' => true],
@@ -81,16 +81,16 @@ final class Settings {
             'number_prefix' => ['type' => 'list', 'label' => 'Kürzel der Rechnungsnummern (einer pro Zeile, z. B. IG)', 'optional' => true],
             'label_patient' => ['type' => 'list', 'label' => 'Textschnipsel vor Patient und Geburtsdatum', 'optional' => true],
         ]],
-        'letterxpress' => ['label' => 'Letterxpress (Rechnung per Post)', 'fields' => [
-            'enabled' => ['type' => 'bool', 'label' => 'Rechnungen per Post über Letterxpress versenden', 'help' => 'Benutzername, API-Key und Test/Live stehen zentral unter Einrichtung → Verbindungen → Letterxpress.'],
+        'letterxpress' => ['label' => 'Letterxpress', 'fields' => [
+            'enabled' => ['type' => 'bool', 'label' => 'Rechnungen per Post über Letterxpress versenden', 'help' => 'Benutzername, API-Key und Test/Live stehen unter Einrichtung → Verbindungen → Letterxpress.'],
             'color' => ['type' => 'choice', 'label' => 'Druck', 'default' => '1', 'choices' => ['1' => 'Schwarz-Weiß', '4' => 'Farbe']],
             'duplex' => ['type' => 'bool', 'label' => 'Beidseitig drucken', 'default' => false],
             'shipping' => ['type' => 'choice', 'label' => 'Versandart', 'default' => 'auto', 'choices' => ['auto' => 'Automatisch (Inland oder Ausland) – fehleranfällig', 'national' => 'Nur Inland (empfohlen)', 'international' => 'Ausland']],
             'registered' => ['type' => 'choice', 'label' => 'Einschreiben', 'default' => 'none', 'choices' => ['none' => 'Kein Einschreiben', 'r1' => 'Einwurf-Einschreiben', 'r2' => 'Einschreiben']],
         ]],
-        'versand' => ['label' => 'Rechnungsversand (verschlüsselte E-Mail, Sammelversand)', 'fields' => [
+        'versand' => ['label' => 'Rechnungsversand', 'satz' => 'Rechnungen verschlüsselt per E-Mail und Regeln für den Sammelversand.', 'fields' => [
             'email' => ['type' => 'bool', 'label' => 'Rechnungen als verschlüsseltes PDF per E-Mail senden', 'default' => false,
-                'help' => 'Braucht den Abschnitt „E-Mail-Versand“. Die Rechnung geht als PDF mit Passwort an den Patienten; ohne Passwort lässt sie sich nicht öffnen.'],
+                'help' => 'Braucht den eingeschalteten E-Mail-Versand (Einstellungen → E-Mail-Versand). Die Rechnung geht als PDF mit Passwort an den Patienten; ohne Passwort lässt sie sich nicht öffnen.'],
             'form' => ['type' => 'choice', 'label' => 'Form der Rechnung in der E-Mail', 'default' => 'pdf', 'choices' => RechnungMail::FORMEN],
             'passwort' => ['type' => 'choice', 'label' => 'Passwort', 'default' => 'sms', 'choices' => RechnungMail::WEGE],
             'standard' => ['type' => 'choice', 'label' => 'Sammelversand: Patienten ohne gespeicherten Versandweg', 'default' => 'none', 'choices' => Versand::STANDARD],
@@ -100,14 +100,14 @@ final class Settings {
         ]],
         'invoice_export' => ['label' => 'Ablage im Netzwerkordner', 'fields' => [
             'enabled' => ['type' => 'bool', 'label' => 'Rechnungen als PDF in einen Netzwerkordner kopieren'],
-            'ziel' => ['type' => 'target', 'label' => 'Ziel im Netzwerkspeicher', 'help' => 'Ziele und Zugangsdaten stehen zentral unter Einrichtung → Verbindungen von Praxisherz.'],
+            'ziel' => ['type' => 'target', 'label' => 'Ziel im Netzwerkspeicher', 'help' => 'Ziele und Zugangsdaten stehen unter Einrichtung → Verbindungen → Netzwerkspeicher.'],
             'directory' => ['type' => 'string', 'label' => 'Unterordner ({jahr} und {monat} möglich)', 'default' => 'Rechnungen/{jahr}/{monat}'],
             'app_invoices' => ['type' => 'bool', 'label' => 'Auch in der App erzeugte Rechnungen ablegen'],
             'when' => ['type' => 'choice', 'label' => 'T2med-Rechnungen ablegen', 'choices' => ['paid' => 'nur per Karte bezahlte', 'received' => 'jede gedruckte']],
             'letter' => ['type' => 'bool', 'label' => 'Über den Drucker „vBriefversand“ verschickte Rechnungen ablegen'],
         ]],
         // Buchhaltung (Buchhaltung.php, Lexware.php): Konten leer = Vorgabe des Kontenrahmens; Prüfung in Buchhaltung::pruefen.
-        'buchhaltung' => ['label' => 'Buchhaltung (DATEV und Lexware Office)', 'fields' => [
+        'buchhaltung' => ['label' => 'Buchhaltung', 'fields' => [
             'datev' => ['type' => 'bool', 'label' => 'DATEV-Datei jeden Monat erstellen', 'default' => false],
             'datev_ziel' => ['type' => 'target', 'label' => 'Ablage', 'optional' => true, 'help' => 'Ohne Ziel liegt die Datei nur zum Herunterladen bereit. Ziele: Einrichtung → Verbindungen → Netzwerkspeicher.'],
             'datev_ordner' => ['type' => 'string', 'label' => 'Unterordner ({jahr} möglich)', 'default' => 'Buchhaltung/{jahr}', 'optional' => true],
@@ -128,6 +128,9 @@ final class Settings {
             'pdf' => ['type' => 'bool', 'label' => 'Rechnungs-PDF mitschicken', 'default' => true],
         ]],
     ];
+    /** Karte „Was gedruckt wird“: Felder aus mehreren Abschnitten, die für den Anwender zusammengehören. Gespeichert bleiben sie in ihrem Abschnitt. */
+    public const DRUCKEN = ['label' => 'Was gedruckt wird', 'satz' => 'Was die Kasse nach der Zahlung von selbst druckt.',
+        'felder' => ['rechnung' => 'ablauf', 'eigene' => 'ablauf', 'cash_receipt_auto' => 'printing', 'card_receipt_auto' => 'printing']];
 
     public static function read(Config $base): array {
         $path = rtrim($base->get('app', 'state_dir'), '/') . '/payments.sqlite';
@@ -170,32 +173,59 @@ final class Settings {
         $sections = [];
         foreach (self::SCHEMA as $section => $definition) {
             $fields = [];
-            foreach ($definition['fields'] as $key => $field) {
-                $value = $config->get($section, $key, $field['default'] ?? null);
-                if ($field['type'] === 'queue' || $field['type'] === 'target') {
-                    $field['choices'] = $field['type'] === 'queue' ? self::queues() : Suite::targets();
-                    if (is_string($value) && $value !== '' && !isset($field['choices'][$value])) $field['choices'][$value] = $value . ' (nicht eingerichtet)';
-                    if ($field['type'] === 'target' && !empty($field['optional'])) $field['choices'] = ['' => 'Keine Ablage (nur herunterladen)'] + $field['choices'];
-                    if (!$field['choices']) $field['choices'] = ['' => $field['type'] === 'queue' ? 'Noch kein Drucker in Praxisherz eingerichtet' : 'Noch kein Netzwerkspeicher eingerichtet'];
-                    $field['type'] = 'choice';
-                }
-                if ($field['type'] === 'secret') $value = ['set' => is_string($value) && $value !== ''];
-                elseif ($field['type'] === 'money') $value = intdiv((int)$value, 100);
-                elseif ($field['type'] === 'percent') $value = rtrim(rtrim(number_format((int)$value / 100, 2, ',', ''), '0'), ',');
-                elseif ($field['type'] === 'list') $value = implode("\n", (array)$value);
-                $fields[] = ['key' => $key, 'value' => $value] + SettingsHelp::for($section, $key) + $field;
-            }
-            $sections[] = ['id' => $section, 'label' => $definition['label'], 'fields' => $fields];
+            foreach ($definition['fields'] as $key => $field) if ((self::DRUCKEN['felder'][$key] ?? '') !== $section) $fields[] = self::feld($config, $section, $key, $field);
+            $sections[] = ['id' => $section, 'label' => $definition['label'], 'satz' => $definition['satz'] ?? '', 'fields' => $fields];
         }
+        $fields = [];
+        foreach (self::DRUCKEN['felder'] as $key => $section) $fields[] = self::feld($config, $section, $key, self::SCHEMA[$section]['fields'][$key]);
+        $sections[] = ['id' => 'drucken', 'label' => self::DRUCKEN['label'], 'satz' => self::DRUCKEN['satz'], 'fields' => $fields];
         return $sections;
     }
 
-    /** Einen Abschnitt speichern; liefert die neue wirksame Konfiguration oder wirft Problem mit Klartext. */
+    private static function feld(Config $config, string $section, string $key, array $field): array {
+        $value = $config->get($section, $key, $field['default'] ?? null);
+        if ($field['type'] === 'queue' || $field['type'] === 'target') {
+            $field['choices'] = $field['type'] === 'queue' ? self::queues() : Suite::targets();
+            if (is_string($value) && $value !== '' && !isset($field['choices'][$value])) $field['choices'][$value] = $value . ' (nicht eingerichtet)';
+            if ($field['type'] === 'target' && !empty($field['optional'])) $field['choices'] = ['' => 'Keine Ablage (nur herunterladen)'] + $field['choices'];
+            if (!$field['choices']) $field['choices'] = ['' => $field['type'] === 'queue' ? 'Noch kein Drucker in Praxisherz eingerichtet' : 'Noch kein Netzwerkspeicher eingerichtet'];
+            $field['type'] = 'choice';
+        }
+        if ($field['type'] === 'secret') $value = ['set' => is_string($value) && $value !== ''];
+        elseif ($field['type'] === 'money') $value = intdiv((int)$value, 100);
+        elseif ($field['type'] === 'percent') $value = rtrim(rtrim(number_format((int)$value / 100, 2, ',', ''), '0'), ',');
+        elseif ($field['type'] === 'list') $value = implode("\n", (array)$value);
+        return ['key' => $key, 'value' => $value] + SettingsHelp::for($section, $key) + $field;
+    }
+
+    /** Einen Abschnitt (oder die Karte „drucken“) speichern; nur mitgeschickte Felder ändern sich. Liefert die neue wirksame Konfiguration oder wirft Problem mit Klartext. */
     public static function save(Database $db, Config $base, string $section, array $input): Config {
-        if (!isset(self::SCHEMA[$section])) throw new Problem('Unbekannter Einstellungsbereich.', 404);
+        $teile = [$section => $input];
+        if ($section === 'drucken') {
+            $teile = [];
+            foreach (self::DRUCKEN['felder'] as $key => $abschnitt) if (array_key_exists($key, $input)) $teile[$abschnitt][$key] = $input[$key];
+        }
         $overrides = self::read($base);
         $current = self::effective($base);
-        $values = $overrides[$section] ?? [];
+        foreach ($teile as $abschnitt => $werte) $overrides[$abschnitt] = self::werte($current, $abschnitt, $overrides[$abschnitt] ?? [], $werte);
+        // Abhängigkeiten, die sonst eine Speicherung blockieren würden.
+        $merged = self::merge($base->values, $overrides);
+        if ($section === 'sumup' && ($overrides['sumup']['mode'] ?? '') === 'mock' && ($merged['fhir']['mode'] ?? 'mock') === 'live') {
+            throw new Problem('Im Testmodus darf T2med nicht live angebunden sein. Bitte zuerst dort den Testmodus wählen (Einstellungen → In die Akte).', 422);
+        }
+        try {
+            $config = new Config($merged);
+        } catch (\RuntimeException $e) {
+            throw new Problem($e->getMessage(), 422);
+        }
+        $db->query('INSERT INTO settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at',
+            [self::ROW, self::encrypt($overrides, $base), time()]);
+        return $config;
+    }
+
+    /** Eingaben eines Abschnitts prüfen und über seine bisherigen Werte legen. */
+    private static function werte(Config $current, string $section, array $values, array $input): array {
+        if (!isset(self::SCHEMA[$section])) throw new Problem('Unbekannter Einstellungsbereich.', 404);
         foreach (self::SCHEMA[$section]['fields'] as $key => $field) {
             if (!array_key_exists($key, $input)) continue;
             $raw = $input[$key];
@@ -205,7 +235,8 @@ final class Settings {
                 'money' => is_numeric($raw) && (int)$raw > 0 ? (int)round((float)$raw * 100) : throw new Problem($field['label'] . ': Betrag erwartet.', 422),
                 'choice' => isset($field['choices'][$raw]) ? $raw : throw new Problem($field['label'] . ': ungültige Auswahl.', 422),
                 'queue' => isset(self::queues()[$raw]) ? $raw : throw new Problem($field['label'] . ': Bitte einen Drucker aus Praxis → Drucker wählen.', 422),
-                'target' => !empty($field['optional']) && $raw === '' ? '' : (isset(Suite::targets()[$raw]) ? $raw : throw new Problem($field['label'] . ': Bitte ein Ziel aus Einrichtung → Verbindungen → Netzwerkspeicher wählen.', 422)),
+                // Ablage aus: bisheriges Ziel behalten, sonst ließe sie sich ohne Netzwerkspeicher nicht ausschalten
+                'target' => ($input['enabled'] ?? null) === false ? $current->get($section, $key, '') : (!empty($field['optional']) && $raw === '' ? '' : (isset(Suite::targets()[$raw]) ? $raw : throw new Problem($field['label'] . ': Bitte ein Ziel aus Einrichtung → Verbindungen → Netzwerkspeicher wählen.', 422))),
                 'list' => array_values(array_filter(array_map(fn($line) => rtrim(trim($line), '/'), preg_split('/[\r\n,]+/', (string)$raw)))),
                 'secret' => trim((string)$raw) === '' ? $current->get($section, $key, '') : trim((string)$raw),
                 'text' => self::text($field['label'], $raw),
@@ -223,23 +254,10 @@ final class Settings {
             throw new Problem('Für den E-Mail-Versand zuerst unter Einrichtung → Verbindungen → E-Mail den E-Mail-Versand einrichten.', 422);
         }
         if ($section === 'versand' && ($values['email'] ?? false) && !$current->get('mail', 'enabled', false)) {
-            throw new Problem('Für Rechnungen per E-Mail zuerst den E-Mail-Versand einschalten (Abschnitt „E-Mail-Versand“).', 422);
+            throw new Problem('Für Rechnungen per E-Mail zuerst den E-Mail-Versand einschalten (Einstellungen → E-Mail-Versand).', 422);
         }
         if ($section === 'buchhaltung') Buchhaltung::pruefen($values);
-        $overrides[$section] = $values;
-        // Abhängigkeiten, die sonst eine Speicherung blockieren würden.
-        $merged = self::merge($base->values, $overrides);
-        if ($section === 'sumup' && ($values['mode'] ?? '') === 'mock' && ($merged['fhir']['mode'] ?? 'mock') === 'live') {
-            throw new Problem('Im Testmodus darf T2med nicht live angebunden sein. Bitte zuerst bei der T2med-Anbindung den Testmodus wählen.', 422);
-        }
-        try {
-            $config = new Config($merged);
-        } catch (\RuntimeException $e) {
-            throw new Problem($e->getMessage(), 422);
-        }
-        $db->query('INSERT INTO settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at',
-            [self::ROW, self::encrypt($overrides, $base), time()]);
-        return $config;
+        return $values;
     }
 
     /** Prozentsatz „19“ oder „7,5“ als Hundertstelprozent (1900, 750); 0 bis 30 %. */

@@ -415,6 +415,7 @@ input.dk-titelfeld { width: 100%; box-sizing: border-box; margin: 0; font: inher
 .dk-aktende { gap: 8px; }
 .dk-grund { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 10px; font-size: 14px; color: #6b4d00; }
 .dk-grund svg { width: 18px; height: 18px; flex: none; }
+.dk-grund.leise { font-size: 13px; color: #5c6e69; }
 .dk-kifolgt { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; }
 .dk-kifolgt svg { width: 16px; height: 16px; flex: none; }
 .dk-gesehen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 16px; padding: 0 0 16px; border-bottom: 1px solid #dce5e2; }

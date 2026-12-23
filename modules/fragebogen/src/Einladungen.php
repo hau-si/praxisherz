@@ -29,7 +29,7 @@ final class Einladungen {
     public const KONTAKT_REGELN = ['frage' => 'Rückfrage beim Praxisteam', 'leer' => 'Automatisch eintragen, wenn in T2med nichts steht – sonst Rückfrage',
         'ersetzen' => 'Immer automatisch ersetzen', 'zusatz' => 'Automatisch zusätzlich eintragen (Vorhandenes bleibt)', 'nie' => 'Nie in die Patientendaten – nur als Akteneintrag'];
 
-    /** @return array{faktor:string, link_tage:int, behalten_tage:int, abgelaufen_tage:int, automatisch:bool, kontakt_telefon:string, kontakt_email:string} */
+    /** @return array{faktor:string, link_tage:int, behalten_tage:int, abgelaufen_tage:int, ohne_tage:int, automatisch:bool, pruefung_sperre:bool, kontakt_telefon:string, kontakt_email:string} */
     public static function einstellungen(): array {
         $d = json_decode(Speicher::wert('einstellungen'), true);
         $d = is_array($d) ? $d : [];
@@ -39,29 +39,41 @@ final class Einladungen {
             'kontakt_telefon' => isset(self::KONTAKT_REGELN[$d['kontakt_telefon'] ?? '']) ? $d['kontakt_telefon'] : 'frage', 'kontakt_email' => isset(self::KONTAKT_REGELN[$d['kontakt_email'] ?? '']) ? $d['kontakt_email'] : 'frage'];
     }
 
-    public static function einstellungenSpeichern(array $p): void {
-        $faktor = (string)($p['faktor'] ?? '');
-        if (!isset(self::FAKTOREN[$faktor])) throw new \InvalidArgumentException('Bitte den zweiten Schutz wählen.');
-        $o = ['faktor' => $faktor, 'automatisch' => ($p['automatisch'] ?? '') === '1', 'pruefung_sperre' => ($p['pruefung_sperre'] ?? '') === '1'];
-        foreach (['kontakt_telefon', 'kontakt_email'] as $n) {   // fehlt die Angabe (älteres Formular), bleibt es bei der Rückfrage
-            $w = (string)($p[$n] ?? 'frage');
-            if (!isset(self::KONTAKT_REGELN[$w])) throw new \InvalidArgumentException('Bitte wählen, was mit neuen Kontaktdaten geschieht.');
-            $o[$n] = $w;
+    /** Teile der Einstellungen: je Formular die Felder, die es ändert. */
+    private const TEILE = ['schutz' => ['faktor', 'link_tage', 'pruefung_sperre'], 'ablage' => ['automatisch'], 'kontaktdaten' => ['kontakt_telefon', 'kontakt_email'],
+        'aufbewahrung' => ['behalten_tage', 'abgelaufen_tage', 'ohne_tage']];
+    /** Feld => [kleinster, größter Wert, Name in der Meldung] */
+    private const TAGE = ['link_tage' => [1, 90, 'Gültigkeit des Links'], 'behalten_tage' => [1, 365, 'Aufbewahrung nach der Ablage'],
+        'abgelaufen_tage' => [1, 365, 'Aufbewahrung abgelaufener Einladungen'], 'ohne_tage' => [7, 365, 'Löschen ohne Zuordnung']];
+
+    /** Speichert genau einen Teil (Schlüssel aus TEILE); alles andere bleibt, wie es ist. Ein fehlendes Häkchen des Teils heißt „aus“. */
+    public static function einstellungenSpeichern(string $teil, array $p): void {
+        $o = self::einstellungen();
+        foreach (self::TEILE[$teil] as $n) {
+            $w = is_string($p[$n] ?? null) ? trim($p[$n]) : '';
+            if (isset(self::TAGE[$n])) {
+                [$min, $max, $text] = self::TAGE[$n];
+                if (!preg_match('/^\d{1,3}$/D', $w) || (int)$w < $min || (int)$w > $max) throw new \InvalidArgumentException($text . ': bitte ' . $min . ' bis ' . $max . ' Tage.');
+                $o[$n] = (int)$w;
+            } elseif (is_bool($o[$n])) {
+                $o[$n] = $w === '1';
+            } else {
+                if (!isset(($n === 'faktor' ? self::FAKTOREN : self::KONTAKT_REGELN)[$w])) throw new \InvalidArgumentException($n === 'faktor' ? 'Bitte den zweiten Schutz wählen.' : 'Bitte wählen, was mit neuen Kontaktdaten geschieht.');
+                $o[$n] = $w;
+            }
         }
-        foreach (['link_tage' => [1, 90, 'Gültigkeit des Links'], 'behalten_tage' => [1, 365, 'Aufbewahrung nach der Ablage'], 'abgelaufen_tage' => [1, 365, 'Aufbewahrung abgelaufener Einladungen']] as $n => [$min, $max, $text]) {
-            $w = trim((string)($p[$n] ?? ''));
-            if (!preg_match('/^\d{1,3}$/D', $w) || (int)$w < $min || (int)$w > $max) throw new \InvalidArgumentException($text . ': bitte ' . $min . ' bis ' . $max . ' Tage.');
-            $o[$n] = (int)$w;
-        }
-        $o['ohne_tage'] = self::einstellungen()['ohne_tage'];      // eigenes Formular (Feste Links)
         Speicher::setzen('einstellungen', (string)json_encode($o));
     }
 
-    /** Löschfrist der Bögen, die über einen festen Link kamen und niemandem zugeordnet wurden. */
-    public static function ohneTageSpeichern(string $tage): void {
-        if (!preg_match('/^\d{1,3}$/D', $tage) || (int)$tage < 7 || (int)$tage > 365) throw new \InvalidArgumentException('Löschen ohne Zuordnung: bitte 7 bis 365 Tage.');
-        $d = json_decode(Speicher::wert('einstellungen'), true);
-        Speicher::setzen('einstellungen', (string)json_encode(['ohne_tage' => (int)$tage] + (is_array($d) ? $d : [])));
+    /** Fehlende Handynummer bzw. E-Mail-Adresse an einer offenen Einladung nachtragen, damit der Link dorthin gehen kann. */
+    public static function angabeNachtragen(string $id, string $weg, string $wert): void {
+        $wert = trim($wert);
+        if ($weg === 'sms') {
+            if (strlen($wert) > 40 || self::handy($wert) === '') throw new \InvalidArgumentException('Bitte eine gültige Handynummer eintragen, z. B. 0170 1234567.');
+        } elseif (strlen($wert) > 254 || !filter_var($wert, FILTER_VALIDATE_EMAIL)) {
+            throw new \InvalidArgumentException('Die E-Mail-Adresse ist ungültig.');
+        }
+        Speicher::pdo()->prepare('UPDATE einladungen SET ' . ($weg === 'sms' ? 'telefon' : 'email') . " = ? WHERE id = ? AND status = 'offen'")->execute([$wert, $id]);
     }
 
     // ---- Hilfen -------------------------------------------------------------------------------------------------------------
@@ -750,7 +762,7 @@ final class Einladungen {
             'stufe' => 'warn', 'zahl' => $kf, 'link' => $base . '/?reiter=abgelegt'];
         $s = Postfach::stand();
         if (Postfach::eingerichtet() && $s && !$s['ok'] && time() - (int)$s['zeit'] < 3600) $o[] = ['titel' => 'Fragebogen: Briefkasten nicht erreichbar', 'text' => mb_substr((string)$s['meldung'], 0, 200),
-            'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . '/einstellungen'];
+            'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . '/einstellungen#briefkasten'];
         if (Pruefung::veraendert()) {
             $p = Pruefung::stand();
             $o[] = ['titel' => 'Fragebogen: Briefkasten verändert!', 'text' => 'Die Dateien auf dem Webspace stimmen nicht mit der Version überein (' . mb_substr(implode(', ', (array)$p['abweichend']), 0, 160) . '). Bitte den Webspace prüfen.',

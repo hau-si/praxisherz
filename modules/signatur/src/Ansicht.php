@@ -31,9 +31,8 @@ final class Ansicht {
         $abbrechbar = !in_array($v['status'], ['uebertragen', 'abgebrochen'], true);
         $stat = '<span class="' . self::statusKlasse($v['status']) . '">' . $h($v['status'] === 'uebertragen' && ($v['ablage'] ?? '') === 'personal' ? Ablage::STATI['personal'] : (Seite::STATI[$v['status']] ?? $v['status'])) . '</span>';
         if ($v['meldung'] !== '') $stat .= '<div class="muted klein-text">' . $h($v['meldung']) . '</div>';
-        if ($v['status'] === 'unterschrieben' && isset(Ablage::STATI[$v['ablage'] ?? ''])) {
-            $stat .= '<div class="muted klein-text">' . $h(Ablage::STATI[$v['ablage']]) . '</div>';
-        }
+        if ($v['status'] === 'unterschrieben' && isset(Ablage::STATI[$v['ablage'] ?? ''])) $stat .= '<div class="muted klein-text">' . self::ablageText($v) . '</div>';
+        if (($grund = self::ohnePad($v, $darfVorgang)) !== '') $stat .= '<div class="muted klein-text">' . $grund . '</div>';
         if ($v['status'] === 'wartet' && $v['kontext'] !== '' && !Seite::kontextGueltig($v)) $stat .= '<div class="muted klein-text">T2med-Verbindung abgelaufen: Das Ablegen braucht einen neuen Aufruf aus T2med.</div>';
         if (($v['kontakt_status'] ?? '') !== '') {
             $k = json_decode((string)$v['kontakt_neu'], true) ?: [];
@@ -44,6 +43,40 @@ final class Ansicht {
         $suche = mb_strtolower($v['patient'] . ' ' . $v['titel'] . ' ' . (Seite::ARTEN[$v['art']] ?? $v['art']));
         return '<tr data-art="' . $h($v['art']) . '" data-status="' . $h($v['status']) . '" data-archiv="' . ((int)($v['archiviert'] ?? 0) ? '1' : '0') . '" data-suche="' . $h($suche) . '"><td>' . $h(self::wann((int)$v['erstellt'])) . '</td><td><strong>' . $h($v['patient']) . '</strong></td><td>' . $h($v['titel']) . ((int)($v['vorlage_version'] ?? 0) > 0 ? '<div class="muted klein-text">Fassung ' . (int)$v['vorlage_version'] . '</div>' : '') . '</td><td>'
             . $h($padNamen[(int)($v['pad_id'] ?? 0)] ?? '–') . '</td><td>' . $stat . '</td><td class="us-aktionen"><div>' . self::aktionen($v, $csrfFeld, $darfVorgang) . '</div></td></tr>';
+    }
+
+    /** Name des PCs an diesem Browser (für das Pad seines Arbeitsplatzes) und der Zusatz hinter der Fehlermeldung (fertiges HTML); von seite() bzw. public/index.php gesetzt. */
+    private static string $platz = '';
+    public static string $fehlerZusatz = '';
+
+    /** Knopf mit Weg für Berechtigte, sonst „Bitte den Admin fragen.“ */
+    private static function weg(bool $darf, string $ziel, string $text): string {
+        return $darf ? '<a href="' . sg_h(sg_basis() . $ziel) . '">' . $text . '</a>' : 'Bitte den Admin fragen.';
+    }
+
+    /** Stand der Ablage in Worten; ohne Weg in die Akte mit Grund und nächstem Schritt (HTML). */
+    private static function ablageText(array $v): string {
+        if ($v['ablage'] !== 'manuell' || $v['quelle'] === 'kasse') return sg_h(Ablage::STATI[$v['ablage']]);
+        if ((string)($v['nummer'] ?? '') === '' && $v['kontext'] === '') return 'Nicht in der Akte, weil die Patientennummer fehlt. Bitte das PDF ansehen und in T2med ablegen.';
+        if ((string)($v['geburtsdatum'] ?? '') === '' && sg_modul()->ohneAufruf()) return 'Nicht in der Akte, weil das Geburtsdatum fehlt. Bitte das PDF ansehen und in T2med ablegen.';
+        return 'Nicht in der Akte: Die Ablage ohne Aufruf aus T2med war nicht eingeschaltet. ' . sg_modul()->ziel('t2med-zugang', 'signatur');
+    }
+
+    /** Warum ein wartender Vorgang nicht ans Pad kann (HTML; '' = geht oder betrifft ihn nicht). */
+    private static function ohnePad(array $v, bool $darfVorgang): string {
+        if (!$darfVorgang || !in_array($v['status'], ['wartet', 'fehler'], true) || Seite::padWahl($v, self::$platz)) return '';
+        if ($v['art'] === Daten::ART) return 'Das Pad dafür gibt es nicht mehr. Bitte „Daten prüfen“ an der Patientenkarte neu starten.';
+        return 'Kein Pad eingerichtet. ' . self::weg(sg_modul()->istAdmin(), '/einstellungen#pads', 'Pad einrichten');
+    }
+
+    /** „Ans Pad schicken“ in der Liste: ein Klick; ist kein Pad zugeordnet und kommen mehrere infrage, mit kleiner Auswahl davor. */
+    private static function padKnopf(array $v, string $csrfFeld): string {
+        $pads = Seite::padWahl($v, self::$platz);
+        if (!$pads) return '';
+        if (count($pads) === 1) return self::symbolKnopf($csrfFeld, 'am-pad', (int)$v['id'], self::sym('senden'), 'Ans Pad schicken', '');
+        $o = '<form method="post" class="inline us-padwahl">' . $csrfFeld . '<input type="hidden" name="aktion" value="am-pad"><input type="hidden" name="id" value="' . (int)$v['id'] . '"><select name="pad_id" required aria-label="Pad wählen"><option value="">Pad wählen</option>';
+        foreach ($pads as $p) $o .= '<option value="' . (int)$p['id'] . '">' . sg_h($p['name']) . '</option>';
+        return $o . '</select><button class="ib" type="submit" title="Ans Pad schicken" aria-label="Ans Pad schicken">' . self::sym('senden') . '</button></form> ';
     }
 
     /** Ansicht eines Vorgangs ohne PDF: eingesetzter Text, wie er am Pad erscheint. */
@@ -64,10 +97,10 @@ final class Ansicht {
         // Startseite und „Vorgänge“: alle Aktionen als runde Symbolknöpfe (docs/MODUL-GESTALTUNG.md).
         $o = '<a class="ib" href="' . sg_h(sg_basis() . '/ansehen/' . (int)$v['id']) . '" target="_blank" rel="noopener" title="' . ($pdf ? 'PDF ansehen' : 'Ansehen') . '" aria-label="' . ($pdf ? 'PDF ansehen' : 'Ansehen') . '">' . self::sym('ansehen') . '</a> ';
         $o .= self::druckKnopf($v, $pdf);
-        if (in_array($v['status'], ['wartet', 'fehler'], true) && (int)($v['pad_id'] ?? 0) > 0) $o .= self::symbolKnopf($csrfFeld, 'am-pad', (int)$v['id'], self::sym('senden'), 'Zum Pad senden', '');
+        if (in_array($v['status'], ['wartet', 'fehler'], true)) $o .= self::padKnopf($v, $csrfFeld);
         if ($v['status'] === 'am_pad' && $v['art'] !== Daten::ART) $o .= self::symbolKnopf($csrfFeld, 'vom-pad', (int)$v['id'], self::sym('rueckgaengig'), 'Vom Pad nehmen (bleibt offen)', '');
         if (in_array($v['kontakt_status'] ?? '', ['offen', 'fehler'], true) && in_array($v['status'], ['unterschrieben', 'uebertragen'], true)) $o .= self::knopf($csrfFeld, 'kontakt-uebernehmen', (int)$v['id'], 'Kontaktdaten in T2med übernehmen', 'secondary small', 'Telefon und E-Mail dieses Patienten in T2med ändern? Alle anderen Angaben bleiben unverändert.');
-        if ($v['status'] === 'unterschrieben' && (($v['ablage'] ?? '') === 'fehler' || (($v['ablage'] ?? '') === 'manuell' && ($v['quelle'] === 'kasse' || $v['kontext'] !== ''))))
+        if ($v['status'] === 'unterschrieben' && (($v['ablage'] ?? '') === 'fehler' || (($v['ablage'] ?? '') === 'manuell' && ($v['quelle'] === 'kasse' || $v['kontext'] !== '' || (string)($v['nummer'] ?? '') !== ''))))
             $o .= self::knopf($csrfFeld, 'ablage-erneut', (int)$v['id'], $v['quelle'] === 'personal' ? 'Erneut an Personal geben' : ($v['ablage'] === 'fehler' ? 'Erneut in T2med ablegen' : 'In T2med ablegen'), 'secondary small');
         if ($v['status'] === 'abgebrochen') $o .= self::knopf($csrfFeld, 'wiederaufnehmen', (int)$v['id'], 'Wieder aufnehmen', 'secondary small');
         if ($v['status'] === 'am_pad') return $o . self::symbolKnopf($csrfFeld, 'abbrechen', (int)$v['id'], self::sym('schliessen'), 'Unterschrift abbrechen', '', true);
@@ -81,18 +114,19 @@ final class Ansicht {
         $h = 'sg_h';
         $csrfFeld = '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '">';
         $admin = $pad !== null;
+        self::$platz = $platz;
         $o = '<div class="us">' . self::kopfzeile($route, $darfVorlage, $admin, $darfVorgang);
         if ($meldung) $o .= '<p class="notice" role="status">' . $h($meldung) . '</p>';
-        if ($fehler) $o .= '<p class="error" role="alert">' . $h($fehler) . '</p>';
+        if ($fehler) $o .= '<p class="error" role="alert">' . $h($fehler) . (self::$fehlerZusatz !== '' ? ' ' . self::$fehlerZusatz : '') . '</p>';
         $padNamen = [];
         foreach ($pads as $p) $padNamen[(int)$p['id']] = $p['name'];
 
         if ($route === '/vorgaenge') return $o . self::vorgangsliste($csrfFeld, $vorgaenge, $padNamen, $darfVorgang) . '</div>';
         if ($route === '/editor') return $o . ($darfVorlage ? self::editor($csrfFeld, $vorlagen) : '') . '</div>';
         if ($route === '/einstellungen') {
-            // Einheitliche Einstellungen (Entwurf C): core.js macht aus den Ausklappzeilen „Bereiche links, Inhalt rechts“.
+            // Einstellungen nach Thema: core.js macht daraus „Themen links, Inhalt rechts“.
             $o .= '<div data-einst>';
-            if ($admin) $o .= self::pads($csrfFeld, $pads) . self::pad($csrfFeld, $pad);
+            if ($admin) $o .= '<section class="einst-thema" id="g-pad" data-titel="Unterschriftenpad" data-symbol="pad">' . self::pads($csrfFeld, $pads) . self::pad($csrfFeld, $pad) . '</section>';
             if ($darfVorlage || $admin) $o .= self::einwilligungsZeit($csrfFeld);
             if ($darfVorlage || $admin) $o .= self::druckVorwahl($csrfFeld);
             if ($admin) $o .= self::ohneAkte();
@@ -130,6 +164,8 @@ final class Ansicht {
                 // Marke nur, wo etwas zu tun oder im Gang ist; „wartet“ sagt schon der Reiter „Offen“.
                 . (in_array($v['status'], ['am_pad', 'fehler'], true) ? '<span class="' . self::statusKlasse($v['status']) . '">' . $h(self::STATUS_KURZ[$v['status']]) . '</span>' : '') . '</div>'
                 . ($v['meldung'] !== '' ? '<small>' . $h($v['meldung']) . '</small>' : '')
+                . ($v['status'] === 'unterschrieben' && ($v['ablage'] ?? '') === 'manuell' && $v['quelle'] !== 'kasse' ? '<small>' . self::ablageText($v) . '</small>' : '')
+                . (($grund = self::ohnePad($v, $darfVorgang)) !== '' ? '<small>' . $grund . '</small>' : '')
                 // Live-Vorschau des Pads (Vorschlag A): app.js lädt Bild und Stand alle 2 s.
                 . ($v['status'] === 'am_pad' ? '<div class="us-padvorschau" data-vorschau="' . $h(sg_basis() . '/pad-vorschau/' . (int)$v['id']) . '"><img alt="Was der Patient gerade am Pad sieht" hidden><div class="us-pv-stand muted klein-text"><span class="us-pv-punkt"></span><span class="us-pv-text">Pad wird verbunden …</span></div>'
                     . ($darfVorgang ? '<div class="us-pv-tasten" data-pad-tasten="' . (int)$v['id'] . '"><button type="button" class="button mit-icon" data-pad-taste="zurueck" title="Am Pad eine Seite zurück">' . self::sym('zurueck') . ' Zurück</button>'
@@ -211,10 +247,12 @@ final class Ansicht {
                 foreach ($aktivePads as $p) $padOpt .= '<option value="' . (int)$p['id'] . '"' . (count($hier) === 1 && (int)$hier[0]['id'] === (int)$p['id'] ? ' selected' : '') . '>' . $h($p['name'] . ($p['arbeitsplatz'] !== '' ? ' (' . $p['arbeitsplatz'] . ')' : '')) . '</option>';
                 $padOpt .= '</select>';
             }
-            if (!$aktivePads) $padOpt = '<p class="notice warn">Es ist kein Unterschriftenpad eingerichtet; der Vorgang wartet dann nur in der Liste. ' . ($admin ? '<a href="' . $h(rtrim($route, '/')) . '/einstellungen#pads">Pad einrichten</a>' : 'Bitte den Admin fragen (Signatur → Einstellungen).') . '</p>';
+            if (!$aktivePads) $padOpt = '<p class="notice warn">Es ist kein Unterschriftenpad eingerichtet; der Vorgang wartet dann nur in der Liste. ' . self::weg($admin, '/einstellungen#pads', 'Pad einrichten') . '</p>';
+            elseif (!Pad::status()['installiert']) $padOpt .= '<p class="notice warn">Die Software für das Unterschriftenpad fehlt noch; das Pad zeigt deshalb nichts an. ' . self::weg($admin, '/einstellungen#pad', 'Pad-Software hochladen') . '</p>';
             $rechts .= '<section class="card"><h2>Dokument wählen</h2>';
             if (!$aktive) {
-                $rechts .= '<p class="muted">Es gibt keine aktive Vorlage. Bitte unter Einstellungen eine Vorlage anlegen oder aktivieren.</p>';
+                $rechts .= \PraxisherzModul::leer('dokument', 'Es gibt noch keine eingeschaltete Vorlage.' . ($darfVorlage ? '' : ' Bitte den Admin fragen.'),
+                    $darfVorlage ? '<a class="button primary" href="' . $h(sg_basis()) . '/editor">Vorlage anlegen</a>' : '');
             } else {
                 $rechts .= '<form method="post" class="us-form" id="n-form" autocomplete="off">' . $csrfFeld . '<input type="hidden" name="aktion" value="neu"><input type="hidden" name="kontext" id="n-kontext" value=""><input type="hidden" name="leistungen_json" id="n-leistungen" value=""><input type="hidden" name="quelle" id="n-quelle" value=""><input type="hidden" name="quelle_ref" id="n-quelle-ref" value="">'
                     . '<div id="n-wahl" class="us-wahl" hidden><p><strong>Für diese Leistungen sind mehrere Vorlagen hinterlegt.</strong> Welche soll ans Pad?</p><div class="us-wahl-knoepfe"></div></div>'
@@ -377,7 +415,7 @@ final class Ansicht {
             . '<details class="fold ed-mehr" id="ed-mehr"><summary><h3>Weitere Einstellungen</h3></summary><div class="ed-mehr-felder">'
             . '<label class="ed-label">Für IGeL-Leistungen (GOÄ-Ziffern oder Namen, mit Komma getrennt)<input id="ed-leistungen" maxlength="2000" placeholder="z. B. 5855, Reiseimpfung"></label>'
             . '<p class="muted klein-text">Kommt eine dieser Leistungen aus der Kasse, wird diese Vorlage gewählt; sonst der Standard-IGeL-Vertrag' . ($fest > 0 ? ' („' . $h((string)(Seite::vorlage($fest)['titel'] ?? '')) . '“)' : '') . '.</p>'
-            . '<label class="check"><input type="checkbox" id="ed-ablauf"> Einwilligung mit Ablauf (gilt ' . Seite::einwilligungMonate() . ' Monate, zentral unter Einstellungen)</label>'
+            . '<label class="check"><input type="checkbox" id="ed-ablauf"> Einwilligung mit Ablauf (gilt ' . Seite::einwilligungMonate() . ' Monate, siehe Einstellungen → Einwilligungen)</label>'
             . '<label class="ed-label">Zweite Unterschrift (Bezeichnung, z. B. „Ärztin/Arzt“; leer = keine)<input id="ed-zweite" maxlength="60" placeholder="Ärztin/Arzt"></label>'
             . self::symbolWahl()
             . '<div id="ed-sprachen"></div>'
@@ -407,7 +445,8 @@ final class Ansicht {
     /** Zentrale Gültigkeit von Einwilligungen (für alle Vorlagen mit „Einwilligung mit Ablauf“). */
     private static function ohneAkte(): string {
         $k = sg_modul();
-        return '<details class="fold" id="ohne-akte" data-symbol="herz"><summary><h2>Ablage nach mehr als 4 Stunden</h2>' . $k->ohneAufrufMarke() . '</summary><div class="us-body">'
+        return '<details class="fold" id="ohne-akte" data-symbol="herz"><summary><h2>In die Akte</h2>' . $k->ohneAufrufMarke() . '</summary><div class="us-body">'
+            . '<p>Bis 4 Stunden nach dem Aufruf aus T2med kommt das unterschriebene Dokument von selbst in die Akte. Danach und bei Patienten aus dem Verzeichnis nur, wenn die Ablage ohne Aufruf eingeschaltet ist.</p>'
             . $k->ohneAufrufZeile('Ist der Aufruf aus der Akte älter als 4 Stunden oder kommt der Patient aus dem Verzeichnis, legt die Signatur das unterschriebene Dokument trotzdem in T2med ab. Ohne Device Flow geht es per GDT, wenn GDT für die Signatur eingeschaltet ist.') . '</div></details>';
     }
 
@@ -436,30 +475,34 @@ final class Ansicht {
 
     private static function druckVorwahl(string $csrfFeld): string {
         $an = Druck::vorwahl();
-        return '<details class="fold" id="drucken" data-symbol="drucken"><summary><h2>Drucken nach der Unterschrift' . self::hilfe('Ist das an, kommt das unterschriebene Dokument von selbst aus dem Praxisdrucker; beim Schicken ans Pad lässt es sich für den einzelnen Vorgang ab- oder anwählen. '
+        return '<details class="fold" id="drucken" data-symbol="drucken"><summary><h2>Drucken' . self::hilfe('Ist das an, kommt das unterschriebene Dokument von selbst aus dem Praxisdrucker; beim Schicken ans Pad lässt es sich für den einzelnen Vorgang ab- oder anwählen. '
             . 'Vor der Unterschrift druckt ein Klick auf das Drucker-Symbol sofort ein Exemplar zum Mitlesen; danach wird dann nicht von selbst noch einmal gedruckt. Gedruckt wird am Praxisdrucker (Praxis → Drucker).') . '</h2><span class="tag ' . ($an ? 'ok">an' : '">aus') . '</span></summary><div class="us-body">'
-            . '<form method="post" class="us-form us-reihe">' . $csrfFeld . '<input type="hidden" name="aktion" value="druck-vorwahl">'
+            . (Druck::drucker(sg_modul()) === '' ? '<p class="' . ($an ? 'error' : 'muted') . '">Es ist kein Praxisdrucker zugeordnet (Praxis → Drucker → „Wofür welcher Drucker?“).</p>' : '')
+            . '<form method="post" action="' . self::anker('drucken') . '" class="us-form us-reihe">' . $csrfFeld . '<input type="hidden" name="aktion" value="druck-vorwahl">'
             . '<label class="check"><input type="checkbox" name="druck_nachher" value="1"' . ($an ? ' checked' : '') . '> Unterschriebenes Dokument von selbst drucken (vorgewählt)</label>'
             . '<button type="submit" class="primary">Speichern</button></form></div></details>';
     }
 
     private static function einwilligungsZeit(string $csrfFeld): string {
         $m = Seite::einwilligungMonate();
-        return '<details class="fold" id="einwilligungen" data-symbol="unterschrift"><summary><h2>Gültigkeit von Einwilligungen' . self::hilfe('Gilt für alle Vorlagen mit „Einwilligung mit Ablauf“ (im Editor unter „Weitere Einstellungen“, z. B. Datenschutz). Bei der Dokumentwahl steht dann je Patient „gültig bis …“ oder „abgelaufen“. '
+        return '<details class="fold" id="einwilligungen" data-symbol="unterschrift"><summary><h2>Einwilligungen' . self::hilfe('Gilt für alle Vorlagen mit „Einwilligung mit Ablauf“ (im Editor unter „Weitere Einstellungen“, z. B. Datenschutz). Bei der Dokumentwahl steht dann je Patient „gültig bis …“ oder „abgelaufen“. '
             . 'Gemerkt werden nur ein Schlüssel des Patienten (T2med-Nummer oder Prüfsumme aus Name und Geburtsdatum), die Vorlage und der Zeitraum; ein Jahr nach dem Ablauf wird der Eintrag gelöscht. '
             . 'Eine neue Dauer gilt für künftige Unterschriften.') . '</h2><span class="tag ok">' . $m . ' Monate</span></summary><div class="us-body">'
-            . '<form method="post" class="us-form us-reihe">' . $csrfFeld . '<input type="hidden" name="aktion" value="einwilligung-zeit">'
-            . '<label for="ew-monate">Gültig für (Monate)</label><input id="ew-monate" name="monate" type="number" min="1" max="120" required value="' . $m . '">'
+            . '<form method="post" action="' . self::anker('einwilligungen') . '" class="us-form us-reihe">' . $csrfFeld . '<input type="hidden" name="aktion" value="einwilligung-zeit">'
+            . '<label for="ew-monate">Einwilligungen gelten (Monate)</label><input id="ew-monate" name="monate" type="number" min="1" max="120" required value="' . $m . '">'
             . '<button type="submit" class="primary">Speichern</button></form></div></details>';
     }
+
+    /** Ziel eines Formulars der Einstellungen: dieselbe Seite am selben Teil. */
+    private static function anker(string $teil): string { return sg_h(sg_basis() . '/einstellungen#' . $teil); }
 
     private static function pads(string $csrfFeld, array $pads): string {
         $h = 'sg_h';
         $o = '<details class="fold" id="pads" data-symbol="pad"' . ($pads || self::$padSuche !== null || self::$padBearbeiten ? ' open' : '') . '><summary><h2>Unterschriftenpads' . self::hilfe('Je Arbeitsplatz mit Pad einen Eintrag. Das Pad muss im Ethernet-Modus laufen (siehe „Pad ins Netzwerk bringen“); Adresse und Port stehen im Servicemenü. Bei mehreren aktiven Pads wählt man beim Anlegen eines Vorgangs, an welchem unterschrieben wird.') . '</h2>'
-            . ($pads ? '<span class="tag ok">' . count($pads) . ' eingerichtet</span>' : '') . '</summary><div class="us-body">';
+            . ($pads ? '<span class="tag ok">' . count($pads) . ' eingerichtet</span>' : '<span class="tag warn">noch keines</span>') . '</summary><div class="us-body">';
         $feld = static function (array $p, string $knopf) use ($h, $csrfFeld): string {
             $i = (int)($p['id'] ?? 0);
-            return '<form method="post" class="us-pad-zeile" autocomplete="off">' . $csrfFeld . '<input type="hidden" name="aktion" value="pad-speichern"><input type="hidden" name="id" value="' . $i . '">'
+            return '<form method="post" action="' . self::anker('pads') . '" class="us-pad-zeile" autocomplete="off">' . $csrfFeld . '<input type="hidden" name="aktion" value="pad-speichern"><input type="hidden" name="id" value="' . $i . '">'
                 . '<label>Name<input name="name" maxlength="40" required value="' . $h($p['name'] ?? '') . '" placeholder="z. B. Pad Empfang"></label>'
                 . '<label>Arbeitsplatz<input name="arbeitsplatz" maxlength="60" value="' . $h($p['arbeitsplatz'] ?? '') . '" placeholder="z. B. Anmeldung"></label>'
                 . '<label>Adresse<input name="adresse" maxlength="100" required value="' . $h($p['adresse'] ?? '') . '" placeholder="z. B. 192.0.2.10"></label>'
@@ -475,13 +518,13 @@ final class Ansicht {
                 . '<div><code>' . $h($p['adresse']) . ':' . (int)$p['port'] . '</code></div>'
                 . '<div>' . ((int)$p['aktiv'] ? '<span class="muted">aktiv</span>' : '<span class="tag warn">pausiert</span>') . '</div>'
                 . '<div class="us-pad-aktion"><a class="ib" href="?pad=' . $i . '#pads" title="Bearbeiten" aria-label="Pad ' . $h($p['name']) . ' bearbeiten">' . self::sym('bearbeiten') . '</a>'
-                . '<form method="post" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="pad-loeschen"><input type="hidden" name="id" value="' . $i . '">'
+                . '<form method="post" action="' . self::anker('pads') . '" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="pad-loeschen"><input type="hidden" name="id" value="' . $i . '">'
                 . '<button class="ib rot" type="submit" title="Pad löschen" aria-label="Pad ' . $h($p['name']) . ' löschen" data-loeschen="Pad löschen?">' . self::sym('loeschen') . '</button></form></div></div>';
         }
         $o .= '<h3>Neues Pad</h3>' . $feld([], 'Pad hinzufügen');
         $o .= '<h3>Pad im Netzwerk suchen' . self::hilfe('Sucht in Ihrem Netz nach Geräten, die auf Port 1002 antworten (Ethernet-Modus von Delta und Alpha). Das gilt für feste Adressen und für DHCP. Gefunden wird, was gerade eingeschaltet ist; ob es ein Pad ist, zeigt erst der Verbindungstest.') . '</h3>';
         $netze = self::$padSuche['netze'] ?? Pad::eigeneNetze();
-        $o .= '<form method="post" class="us-suche" autocomplete="off">' . $csrfFeld . '<input type="hidden" name="aktion" value="pad-suchen">'
+        $o .= '<form method="post" action="' . self::anker('pads') . '" class="us-suche" autocomplete="off">' . $csrfFeld . '<input type="hidden" name="aktion" value="pad-suchen">'
             . '<label>Netz (die ersten drei Zahlen)<input name="netz" maxlength="15" required pattern="\d{1,3}\.\d{1,3}\.\d{1,3}" value="' . $h((string)($netze[0] ?? '')) . '" placeholder="z. B. 192.168.1"></label>'
             . '<button class="secondary mit-icon" type="submit">' . self::sym('suche') . ' Suchen</button></form>';
         if (self::$padSuche !== null) {
@@ -490,7 +533,7 @@ final class Ansicht {
             if (!self::$padSuche['treffer']) $o .= '<p class="muted">Im Netz ' . $h(self::$padSuche['netz']) . ' wurde nichts auf Port 1002 gefunden. Läuft das Pad im Ethernet-Modus, ist es eingeschaltet und im selben Netz?</p>';
             foreach (self::$padSuche['treffer'] as $a) {
                 if (in_array($a, $bekannt, true)) { $o .= '<div class="us-pad-fest"><code>' . $h($a) . '</code><span class="tag ok">schon eingerichtet</span></div>'; continue; }
-                $o .= '<form method="post" class="us-pad-zeile us-treffer-zeile" autocomplete="off">' . $csrfFeld . '<input type="hidden" name="aktion" value="pad-speichern"><input type="hidden" name="id" value="0">'
+                $o .= '<form method="post" action="' . self::anker('pads') . '" class="us-pad-zeile us-treffer-zeile" autocomplete="off">' . $csrfFeld . '<input type="hidden" name="aktion" value="pad-speichern"><input type="hidden" name="id" value="0">'
                     . '<input type="hidden" name="adresse" value="' . $h($a) . '"><input type="hidden" name="port" value="1002"><input type="hidden" name="aktiv" value="1">'
                     . '<div><code>' . $h($a) . ':1002</code><div class="muted">antwortet auf Port 1002</div></div>'
                     . '<label>Name<input name="name" maxlength="40" required placeholder="z. B. Pad Empfang"></label>'
@@ -515,7 +558,7 @@ final class Ansicht {
     private static function pad(string $csrfFeld, array $pad): string {
         $h = 'sg_h';
         $stand = $pad['installiert']
-            ? '<p class="notice" role="status">Installiert' . ($pad['version'] !== '' ? ': signoPAD-API Linux ' . $h($pad['version']) : '') . ($pad['zeit'] > 0 ? ', hochgeladen am ' . $h(date('d.m.Y H:i', (int)$pad['zeit'])) : '') . ($pad['von'] !== '' ? ' von ' . $h($pad['von']) : '') . '.</p>'
+            ? '<p class="notice">Installiert' . ($pad['version'] !== '' ? ': signoPAD-API Linux ' . $h($pad['version']) : '') . ($pad['zeit'] > 0 ? ', hochgeladen am ' . $h(date('d.m.Y H:i', (int)$pad['zeit'])) : '') . ($pad['von'] !== '' ? ' von ' . $h($pad['von']) : '') . '.</p>'
             : '<p class="muted">Noch nicht hochgeladen. Ohne diese Software kann das Pad nicht angesprochen werden.</p>';
         $o = '<details class="fold" id="pad" data-symbol="import"' . ($pad['installiert'] ? '' : ' open') . '><summary><h2>Pad-Software von signotec</h2>'
             . ($pad['installiert'] ? '<span class="tag ok">erledigt</span>' : '<span class="tag warn">offen</span>') . '</summary><div class="us-body">' . $stand
@@ -532,7 +575,7 @@ final class Ansicht {
             . '<label class="check"><input type="checkbox" id="pad-lizenz"> Ich habe den Lizenzvertrag von signotec gelesen und akzeptiere ihn.</label>'
             . '<div class="aktionen"><button class="primary" type="button" id="pad-los" data-ziel="pad-hochladen">Hochladen</button></div>'
             . '<p id="pad-status" class="muted" role="status" aria-live="polite"></p></div>';
-        if ($pad['installiert']) $o .= '<form method="post" class="inline us-loeschen">' . $csrfFeld . '<input type="hidden" name="aktion" value="pad-entfernen"><button class="danger small" type="submit" title="Pad-Software entfernen? Das Pad lässt sich danach nicht mehr ansprechen." data-loeschen="Pad-Software entfernen?">Pad-Software entfernen</button></form>';
+        if ($pad['installiert']) $o .= '<form method="post" action="' . self::anker('pad') . '" class="inline us-loeschen">' . $csrfFeld . '<input type="hidden" name="aktion" value="pad-entfernen"><button class="danger small" type="submit" title="Pad-Software entfernen? Das Pad lässt sich danach nicht mehr ansprechen." data-loeschen="Pad-Software entfernen?">Pad-Software entfernen</button></form>';
         return $o . '</div></details>';
     }
 

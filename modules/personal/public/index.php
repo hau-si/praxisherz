@@ -209,7 +209,7 @@ try {
     }
     if ($rel === '/zeugnis/vorschau') {
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
-        if (!$r['akte']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if (!$r['akte']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).'], 403);
         if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $d = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 20000), true);
         $m = is_array($d) && isset($d['ma']) && (is_int($d['ma']) || (is_string($d['ma']) && ctype_digit($d['ma']))) ? Personal::mitarbeiter((int)$d['ma']) : null;
@@ -225,7 +225,7 @@ try {
     // ---- Stempel-Terminal: Mitarbeiterkarte auf dem Kartenleser dieses PCs (die Basis hat sie geprüft und meldet sie im Kopf) ----
     if ($rel === '/terminal/karte') {
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
-        if (!$r['terminal']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if (!$r['terminal']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).'], 403);
         if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $karte = $k->karte();
         if (!$karte) $json(['ok' => true, 'karte' => false]);
@@ -248,7 +248,7 @@ try {
         $ma = (int)($_GET['ma'] ?? 0);
         if (($bwId = (int)($_GET['bewerbung'] ?? 0)) > 0) {
             // Unterlagen zu einer Bewerbung (Lebenslauf, Zeugnisse)
-            if (!$r['bewerbungen']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+            if (!$r['bewerbungen']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).'], 403);
             if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
             if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > Dokumente::MAX) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB).'], 413);
             $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, Dokumente::MAX + 1);
@@ -263,7 +263,7 @@ try {
         }
         if (($lehr = (int)($_GET['lehr'] ?? 0)) > 0) {
             // Dokument zu einer Person der Lehrpraxis (Bewertungsbogen, Rechnung, unterschriebene Erklärung)
-            if (!$r['akte']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+            if (!$r['akte']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).'], 403);
             if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
             if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > Dokumente::MAX) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB).'], 413);
             $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, Dokumente::MAX + 1);
@@ -277,7 +277,7 @@ try {
         }
         $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
         $eigeneMeldung = $meldung > 0 && $ich && (int)$ich['id'] === $ma && ($g = Nachweise::meldung($meldung)) && $g['mitarbeiter'] === $ma && $g['status'] === 'offen';
-        if ($gespraech > 0 ? !$r['gespraeche'] : (!$r['akte'] && !($nachweis > 0 && $r['fortbildungen']) && !$eigeneMeldung)) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if ($gespraech > 0 ? !$r['gespraeche'] : (!$r['akte'] && !($nachweis > 0 && $r['fortbildungen']) && !$eigeneMeldung)) $json(['error' => 'Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).'], 403);
         if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > Dokumente::MAX) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB).'], 413);
         $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, Dokumente::MAX + 1);
@@ -360,7 +360,7 @@ try {
                 header('Location: ' . $ort, true, 303);
                 exit;
             };
-            $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht.');
+            $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).');
             switch ($aktion) {
                 case 'stempeln':
                     $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
@@ -436,6 +436,10 @@ try {
                     $darf($r['zeiten']);
                     try { Zeiten::einstellungenSpeichern($_POST); } catch (InvalidArgumentException $e) { pe_weiter($base . '/einstellungen#zeit', '', $e->getMessage()); }
                     pe_weiter($base . '/einstellungen#zeit', 'zeit-einst');
+                case 'zeit-aufbewahren':
+                    $darf($r['zeiten']);
+                    Zeiten::aufbewahrenSpeichern($_POST);
+                    pe_weiter($base . '/einstellungen#aufbewahrung', 'art');
                 case 'monat-bestaetigen':
                     $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
                     if (!$ich) throw new InvalidArgumentException('Mit Ihrem Konto ist keine Personalakte verknüpft.');
@@ -697,7 +701,7 @@ try {
                 case 'dienst-luecken':
                     $darf($r['dienstplan']);
                     Luecken::meldungSpeichern($_POST['platz'] ?? null);
-                    pe_weiter($base . '/einstellungen#dienstplan', 'art');
+                    pe_weiter($base . '/einstellungen#dienst-luecken', 'art');
                 case 'praxisurlaub-gesehen':
                     $darf($r['dienstplan']);
                     Speicher::einstellen('praxisurlaub_dienste', '');
@@ -724,11 +728,11 @@ try {
                 case 'dienst-vorlage-loeschen':
                     $darf($r['dienstplan']);
                     Dienst::vorlageLoeschen($id);
-                    pe_weiter($base . '/einstellungen#dienstplan', 'dienst-muster-weg');
+                    pe_weiter($base . '/einstellungen#musterwochen', 'dienst-muster-weg');
                 case 'dienst-vorlage-kuerzen':
                     $darf($r['dienstplan']);
                     Dienst::vorlageKuerzen($id);
-                    pe_weiter($base . '/einstellungen#dienstplan', 'dienst-muster-kurz');
+                    pe_weiter($base . '/einstellungen#musterwochen', 'dienst-muster-kurz');
                 case 'schicht-speichern':
                     $darf($r['dienstplan']);
                     Dienst::schichtSpeichern($id, $_POST);
@@ -767,6 +771,14 @@ try {
                     $darf($r['urlaub']);
                     Urlaub::einstellungenSpeichern($_POST);
                     pe_weiter($base . '/einstellungen#urlaub', 'urlaub-einst');
+                case 'urlaub-mindest':
+                    $darf($r['urlaub']);
+                    Urlaub::mindestSpeichern($_POST);
+                    pe_weiter($base . '/einstellungen#mindestbesetzung', 'art');
+                case 'konto-ab':
+                    $darf($r['urlaub']);
+                    Konto::abSpeichern($_POST);
+                    pe_weiter($base . '/einstellungen#stundenkonto', 'art');
                 case 'sperre-neu':
                     $darf($r['urlaub']);
                     Urlaub::sperreSpeichern($_POST, $wer);
@@ -883,6 +895,7 @@ try {
                 case 'bewerbung-schritt':
                 case 'bewerbung-einstellen':
                 case 'bewerbung-notiz':
+                case 'bewerbung-kontakt':
                 case 'bewerbung-loeschen':
                 case 'bewerbung-dok-loeschen':
                 case 'stelle-online':
@@ -890,6 +903,7 @@ try {
                     $darf($r['bewerbungen']);
                     $bwu = $base . '/team?ansicht=bewerbungen';
                     $bid = (int)($_POST['b'] ?? $id);
+                    $schritt = is_string($_POST['schritt'] ?? null) && preg_match('/^[a-z]{1,20}$/D', $_POST['schritt']) ? '&schritt=' . $_POST['schritt'] : '';
                     try {
                         switch ($aktion) {
                             case 'stelle':
@@ -918,6 +932,9 @@ try {
                             case 'bewerbung-notiz':
                                 Bewerbungen::notiz($id, $_POST['notiz'] ?? '', $_POST['bewertung'] ?? 0, $wer);
                                 pe_weiter($bwu . '&b=' . $id, '', '', 'Gespeichert.');
+                            case 'bewerbung-kontakt':
+                                Bewerbungen::kontakt($id, $_POST, $wer);
+                                pe_weiter($bwu . '&b=' . $id . $schritt . ($schritt !== '' ? '#bw-schritt' : '#bw-kontakt'), '', '', 'Kontaktdaten gespeichert.');
                             case 'bewerbung-loeschen':
                                 Bewerbungen::loeschen($id);
                                 pe_weiter($bwu, '', '', 'Bewerbung gelöscht.');
@@ -926,7 +943,7 @@ try {
                                 pe_weiter($bwu . '&b=' . $bid, '', '', 'Dokument gelöscht.');
                         }
                     } catch (InvalidArgumentException | RuntimeException $e) {
-                        $zurueck = match ($aktion) { 'stelle', 'stelle-archiv', 'stelle-loeschen', 'stelle-online' => $hpu . '&w=' . ($id > 0 ? 's' . $id : 'neu'), 'bewerbung-neu' => $bwu . '&bneu=1', default => $bwu . ($bid > 0 ? '&b=' . $bid : '') };
+                        $zurueck = match ($aktion) { 'stelle', 'stelle-archiv', 'stelle-loeschen', 'stelle-online' => $hpu . '&w=' . ($id > 0 ? 's' . $id : 'neu'), 'bewerbung-neu' => $bwu . '&bneu=1', 'bewerbung-kontakt' => $bwu . '&b=' . $id . $schritt . '&kontakt=1', default => $bwu . ($bid > 0 ? '&b=' . $bid : '') };
                         pe_weiter($zurueck, '', $e->getMessage());
                     }
                     break;

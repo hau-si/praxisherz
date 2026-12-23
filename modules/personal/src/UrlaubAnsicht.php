@@ -190,7 +190,7 @@ final class UrlaubAnsicht {
             . (!$mark && !$jetzt ? '<a class="button secondary" href="' . self::h(self::u($zq)) . '">Heute</a>' : '')
             . '<a class="ib" href="' . self::h(self::u($q + $zq + $nach) . $anker) . '" title="' . $worte[1] . '" aria-label="' . $worte[1] . '">' . Ansicht::ico('weiter') . '</a>'
             . ($mark ? '' : '<a class="ib haupt" href="' . self::h(self::u(['neu' => 1, 'monat' => substr($mitte, 0, 7)])) . '" title="' . ($ich ? 'Urlaub oder FZA beantragen' : 'Abwesenheit eintragen') . '" aria-label="' . ($ich ? 'Urlaub oder FZA beantragen' : 'Abwesenheit eintragen') . '">' . Ansicht::ico('plus') . '</a>') . '</div>';
-        if (!$team) return $o . '<p class="muted leerstand">Noch keine Personalakten.</p></section>';
+        if (!$team) return $o . Ansicht::ohneAkten() . '</section>';
         if ($zeit === 'jahr') return $o . self::teamJahr($ich, $team, $bel, $pt, $mind, (int)$ab, $tag) . '</section>';
         $tage = [];
         for ($d = $von; $d <= $bis; $d = Zeiten::plus($d, 1)) $tage[] = $d;
@@ -616,7 +616,7 @@ final class UrlaubAnsicht {
         $konto = Konto::an();
         $o = '<section class="card"><div class="pe-plan-kopf"><h2>Urlaubskonten ' . $jahr . '</h2><span class="pe-fuell"></span>' . self::jahrPfeile(['ansicht' => 'team'], $jahr) . '</div>';
         $team = Personal::liste(true, $heute);
-        if (!$team) return $o . '<p class="muted leerstand">Noch keine Personalakten.</p></section>';
+        if (!$team) return $o . Ansicht::ohneAkten() . '</section>';
         $o = self::kenntnisOffenKarte($team, self::u(['ansicht' => 'team', 'jahr' => $jahr])) . $o;
         $t = static fn(float $x): string => Personal::komma($x, 1);
         $o .= '<div class="pe-breit"><table><tr><th>Name</th><th class="pe-zahl">Anspruch</th><th class="pe-zahl">Rest Vorjahr</th><th class="pe-zahl">genommen</th><th class="pe-zahl">geplant</th><th class="pe-zahl">beantragt</th><th class="pe-zahl">frei</th>'
@@ -650,16 +650,12 @@ final class UrlaubAnsicht {
             foreach ($f as $d => $n) $liste .= '<li>' . pe_h(Zeiten::wochentag((string)$d)) . ' ' . pe_h(substr((string)$d, 8, 2) . '.' . substr((string)$d, 5, 2) . '.') . ' ' . pe_h($n !== '' ? $n : 'Feiertag') . '</li>';
             $liste .= '</ul>';
         }
-        return '<details class="fold" id="urlaub" data-symbol="reise"><summary>Urlaub und Stundenkonto</summary>'
+        return '<details class="fold" id="urlaub" data-symbol="reise"><summary><strong>Urlaubsanspruch und Resturlaub</strong></summary>'
             . '<p class="muted">Feiertage und Schließtage kommen aus Praxis → Öffnungszeiten: ' . ($kommend > 0 ? $kommend . ' kommende Feiertage bekannt.' : '<strong>noch keine Feiertage bekannt</strong> – bitte das Bundesland wählen (Praxis → Öffnungszeiten → Feiertage), sonst zählen Feiertage als Urlaubstage.') . ' An diesen Tagen kostet Urlaub keinen Urlaubstag, und das Soll im Stundenkonto ist 0.</p>'
             . ($liste !== '' ? '<details class="how"><summary>Übernommene Feiertage ansehen</summary>' . $liste . '</details>' : '')
             . Ansicht::form('urlaub-einst', [], 'pe-form', Ansicht::u('/einstellungen') . '#urlaub') . '<div class="pe-felder">'
             . Ansicht::feld('Resturlaub verfällt am (Tag.Monat, leer = nie)', 'urlaub_verfall', $v !== '' ? substr($v, 3, 2) . '.' . substr($v, 0, 2) . '.' : '', 'text', ' maxlength="6" placeholder="31.03."')
             . Ansicht::feld('Erstes vollständig geführtes Jahr ' . Ansicht::hilfe('Aus diesem Jahr und allen späteren geht der Resturlaub automatisch ins nächste Jahr. Für das Jahr davor tragen Sie den Rest je Person von Hand ein (Übersicht → Name → Urlaubskonto anpassen).'), 'urlaub_start', (string)Urlaub::startjahr(), 'number', ' min="2000" max="2100" required')
-            . Ansicht::feld('Mindestbesetzung insgesamt (Personen, 0 = nicht prüfen) ' . Ansicht::hilfe('Sind an einem Tag weniger Personen anwesend, steht die Zahl im Monatsplan rot. Am Antrag stehen die betroffenen Tage, und Genehmigen fragt nach; es bleibt möglich. Offene Anträge anderer zählen dabei schon als abwesend. Zusätzlich können Sie darunter je Berufsgruppe eine eigene Zahl verlangen, zum Beispiel mindestens 2 MFA; geprüft wird jede Zahl über 0.'), 'urlaub_mindest', Urlaub::einstellung('urlaub_mindest'), 'number', ' min="0" max="200" required')
-            . implode('', array_map(static fn(string $art, string $name): string => Ansicht::feld('Mindestbesetzung ' . self::h($name) . ' (0 = nicht prüfen)', 'urlaub_mindest_' . $art, Urlaub::einstellung('urlaub_mindest_' . $art), 'number', ' min="0" max="200" required'), array_keys(Personal::ARTEN), Personal::ARTEN))
-            . Ansicht::feld('Stundenkonto führen ab (leer = kein Stundenkonto) ' . Ansicht::hilfe('Ab diesem Tag wird die gestempelte Zeit gegen das Soll aus dem Vertrag gerechnet. Wählen Sie einen Tag, ab dem alle zuverlässig stempeln, und tragen Sie vorhandene Plus- oder Minusstunden je Person als Buchung „Startwert“ ein.'),
-                'konto_ab', Konto::ab(), 'date')
             . Ansicht::wahl('Bruchteile von Urlaubstagen ' . Ansicht::hilfe('Entsteht beim Umrechnen auf Teilzeit oder bei einem angefangenen Jahr ein Bruchteil, wird ab einem halben Tag auf einen ganzen Tag aufgerundet (§ 5 Abs. 2 Bundesurlaubsgesetz). Kleinere Bruchteile bleiben nach dem Gesetz stehen; abgerundet wird nur, wenn Ihr Tarif- oder Arbeitsvertrag das vorsieht.'), 'urlaub_rundung', Urlaub::RUNDUNG, Urlaub::einstellung('urlaub_rundung'))
             . Ansicht::wahl('Heiligabend (24.12.) ' . Ansicht::hilfe('So viel Urlaub kostet ein freier 24. Dezember, und so viel Arbeitszeit ist für den Tag vorgesehen. Nach dem Manteltarifvertrag für Medizinische Fachangestellte ist ab 12 Uhr frei: ein halber Urlaubstag. In Tarifverträgen des öffentlichen Dienstes und für Ärztinnen und Ärzte an Krankenhäusern ist der ganze Tag frei, soweit der Betrieb es zulässt. Die Einstellung gilt für alle; ist der Tag unter Praxis → Öffnungszeiten als Feiertag gewählt, kostet er nie Urlaub.'), 'urlaub_2412', Urlaub::HALBTAGE, Urlaub::einstellung('urlaub_2412'))
             . Ansicht::wahl('Silvester (31.12.)', 'urlaub_3112', Urlaub::HALBTAGE, Urlaub::einstellung('urlaub_3112'))
@@ -669,14 +665,32 @@ final class UrlaubAnsicht {
                 . Ansicht::hilfe('An: Wer bis zum Verfallstag nicht auf den drohenden Verfall hingewiesen wurde, behält den Rest aus dem Vorjahr; er geht ins nächste Jahr und steht dort wieder im Hinweis. '
                     . 'Den Hinweis bestätigt die Person selbst (Startseite und Urlaub), oder Sie vermerken unter Urlaub → Übersicht, dass Sie ihn übergeben haben. Aus: Der Rest verfällt am Verfallstag in jedem Fall. Nicht rechtlich geprüft.') . '</label>'
             . '<label class="check"><input type="checkbox" name="urlaub_mail" value="1"' . (Urlaub::einstellung('urlaub_mail') === '1' ? ' checked' : '') . '> Neue Anträge per E-Mail melden (an die Adressen unter „Erinnerungen“)</label>'
-            . '<p class="actions"><button class="primary">Speichern</button></p></form>' . self::sperrenTeil() . '</details>';
+            . '<p class="actions"><button class="primary">Speichern</button></p></form></details><details class="fold" id="urlaubssperren"><summary><strong>Urlaubssperren</strong></summary>' . self::sperrenTeil() . '</details>';
+    }
+
+    /** Einstellungen → Arbeitszeit: Stichtag des Stundenkontos. */
+    public static function stundenkonto(): string {
+        return '<details class="fold" id="stundenkonto"><summary><strong>Stundenkonto</strong> ' . Ansicht::tag(Konto::ab() !== '' ? 'ab ' . Personal::d(Konto::ab()) : 'aus', 'opt') . '</summary>'
+            . Ansicht::form('konto-ab', [], 'pe-form', Ansicht::u('/einstellungen') . '#stundenkonto') . '<div class="pe-felder">'
+            . Ansicht::feld('Stundenkonto führen ab (leer = kein Stundenkonto) ' . Ansicht::hilfe('Ab diesem Tag wird die gestempelte Zeit gegen das Soll aus dem Vertrag gerechnet. Wählen Sie einen Tag, ab dem alle zuverlässig stempeln, und tragen Sie vorhandene Plus- oder Minusstunden je Person als Buchung „Startwert“ ein.'),
+                'konto_ab', Konto::ab(), 'date') . '</div>'
+            . '<p class="actions"><button class="primary">Speichern</button></p></form></details>';
+    }
+
+    /** Einstellungen → Dienstplan: Mindestbesetzung (gilt auch für den Urlaubsplan). */
+    public static function mindestbesetzung(): string {
+        return '<details class="fold" id="mindestbesetzung"><summary><strong>Mindestbesetzung</strong></summary><p class="muted">Gewarnt wird im Urlaubsplan, am Urlaubsantrag und als Lücke im Dienstplan.</p>'
+            . Ansicht::form('urlaub-mindest', [], 'pe-form', Ansicht::u('/einstellungen') . '#mindestbesetzung') . '<div class="pe-felder">'
+            . Ansicht::feld('Mindestbesetzung insgesamt (Personen, 0 = nicht prüfen) ' . Ansicht::hilfe('Sind an einem Tag weniger Personen anwesend, steht die Zahl im Urlaubsplan rot. Am Antrag stehen die betroffenen Tage, und Genehmigen fragt nach; es bleibt möglich. Offene Anträge anderer zählen dabei schon als abwesend. Zusätzlich können Sie darunter je Berufsgruppe eine eigene Zahl verlangen, zum Beispiel mindestens 2 MFA; geprüft wird jede Zahl über 0.'), 'urlaub_mindest', Urlaub::einstellung('urlaub_mindest'), 'number', ' min="0" max="200" required')
+            . implode('', array_map(static fn(string $art, string $name): string => Ansicht::feld('Mindestbesetzung ' . self::h($name) . ' (0 = nicht prüfen)', 'urlaub_mindest_' . $art, Urlaub::einstellung('urlaub_mindest_' . $art), 'number', ' min="0" max="200" required'), array_keys(Personal::ARTEN), Personal::ARTEN)) . '</div>'
+            . '<p class="actions"><button class="primary">Speichern</button></p></form></details>';
     }
 
     /** Urlaubssperren in den Einstellungen: Liste der kommenden und Formular für eine neue. */
     private static function sperrenTeil(): string {
         $hier = Ansicht::u('/einstellungen') . '#urlaubssperren';
-        $o = '<h3 id="urlaubssperren">Urlaubssperren ' . Ansicht::hilfe('In einer Urlaubssperre kann niemand Urlaub oder Freizeitausgleich beantragen, zum Beispiel zum Quartalsbeginn oder solange eine Kollegin fehlt. '
-            . 'Sie selbst können in dieser Zeit weiter Abwesenheiten eintragen. Schon genehmigter Urlaub bleibt; ein offener Antrag ist in der Liste der Anträge markiert.') . '</h3>';
+        $o = '<p>Zeiten ohne Urlaub für alle oder eine Berufsgruppe. ' . Ansicht::hilfe('In einer Urlaubssperre kann niemand Urlaub oder Freizeitausgleich beantragen, zum Beispiel zum Quartalsbeginn oder solange eine Kollegin fehlt. '
+            . 'Sie selbst können in dieser Zeit weiter Abwesenheiten eintragen. Schon genehmigter Urlaub bleibt; ein offener Antrag ist in der Liste der Anträge markiert.') . '</p>';
         $l = Urlaub::sperren();
         if ($l) {
             $o .= '<div class="pe-breit"><table><tr><th>Zeitraum</th><th>Grund</th><th>Gilt für</th><th></th></tr>';

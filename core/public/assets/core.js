@@ -632,17 +632,28 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     function weiter() { stempelWeg(); if (formular) { formular.setAttribute('data-stempel-ok', '1'); formular.setAttribute('data-abmelden-ok', '1'); abmeldenMelden().then(function () { formular.submit(); }); } }
     var ja = knopf(art === 'an' ? 'Kommen stempeln' : 'Gehen stempeln und abmelden', 'primary', function () {
       gefragtMerken();
+      var uhr = stempel.pfad + '/';
       Array.prototype.forEach.call(leiste.querySelectorAll('button'), function (k) { k.disabled = true; });
       stempelSenden(art === 'an' ? 'kommt' : 'geht').then(function (e) {
-        if (e.ok) stempel.stand = art === 'an' ? 'an' : 'aus';
-        t.textContent = e.ok ? e.text : (e.text || 'Stempeln hat nicht geklappt.') + ' Bitte im Modul stempeln.';
-        // Beim Abmelden nur weitermachen, wenn gestempelt ist; sonst bleibt die Meldung stehen.
-        if (e.ok && formular) setTimeout(weiter, 900);
-        else setTimeout(stempelWeg, e.ok ? 4000 : 9000);
+        if (e.ok) {
+          if (stempel) stempel.stand = art === 'an' ? 'an' : 'aus';
+          t.textContent = e.text;
+          setTimeout(formular ? weiter : stempelWeg, formular ? 900 : 4000);
+          return;
+        }
+        // Gescheitert: Die Leiste bleibt stehen und führt zur Stempeluhr; beim Abmelden geht „Nur abmelden“ weiter.
+        t.textContent = e.text || 'Stempeln hat nicht geklappt.';
+        ja.remove();
+        if (art === 'an') nein.remove(); else nein.disabled = false;
+        var hin = document.createElement('a');
+        hin.className = 'button primary small'; hin.href = uhr; hin.textContent = 'Zur Stempeluhr';
+        t.insertAdjacentElement('afterend', hin);
+        if (zu) { zu.disabled = false; zu.textContent = 'Schließen'; } else knopf('Schließen', 'secondary', stempelWeg);
+        hin.focus();
       });
     });
-    knopf(art === 'an' ? 'Nein' : 'Nur abmelden', 'secondary', function () { gefragtMerken(); weiter(); });
-    if (formular) knopf('Abbrechen', 'secondary', stempelWeg);
+    var nein = knopf(art === 'an' ? 'Nein' : 'Nur abmelden', 'secondary', function () { gefragtMerken(); weiter(); });
+    var zu = formular ? knopf('Abbrechen', 'secondary', stempelWeg) : null;
     document.body.appendChild(leiste);
     stempelLeiste = leiste;
     ja.focus();
@@ -939,6 +950,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     if (gesperrt.length) fehlt.push(reihe(gesperrt) + (gesperrt.length > 1 ? ' sind' : ' ist') + ' wegen der Lizenz gesperrt.');
     aus.hidden = !fehlt.length;
     aus.textContent = fehlt.join(' ');
+    // /gesperrt nennt den Grund und den nächsten Schritt, für Admins mit dem Weg zum Lizenzschlüssel
+    if (gesperrt.length) { var warum = el('a', '', 'Warum?'); warum.href = '/gesperrt'; aus.append(' ', warum); }
     heuteKuerzen(tun, 6); heuteKuerzen(leute, 6);
     if (fokus) { var f = Array.prototype.filter.call(heute.querySelectorAll('a[href]'), function (x) { return x.getAttribute('href') === fokus; })[0]; if (f) f.focus(); }
   }
@@ -1171,6 +1184,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   }
   window.Praxisherz = window.Praxisherz || {};   // das Bauteil selbst folgt weiter unten in dieser Datei
   window.Praxisherz.verlinken = verlinken;
+  /** Adresse zu einem Weg aus Ziele::ALLE („Einrichtung → Verbindungen → SMS“); '' = kein Recht dort. */
+  window.Praxisherz.weg = function (name) { return wege[name] || ''; };
   function los() {
     verlinken(document.querySelector('main'));
     if (window.MutationObserver) new MutationObserver(function (l) {
@@ -1444,7 +1459,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     return n.indexOf('+49') === 0 && !/^\+491[567][0-9]{7,10}$/.test(n) ? '' : n;
   };
   // Knöpfe, die eine SMS auslösen: data-handy="feld[,feld]" nennt die Felder des Formulars mit der Nummer (das erste ausgefüllte gilt, bei
-  // Auswahlpunkten der gewählte). Ohne gültige Handynummer ist der Knopf ausgegraut.
+  // Auswahlpunkten der gewählte). Ohne gültige Handynummer ist der Knopf ausgegraut; warum, steht einmal je Formular lesbar unter den Knöpfen
+  // (ein title erscheint am Touch-Bildschirm nicht), mit „Eintragen“ zum Feld. Ist kein Feld zu sehen (noch kein Patient gewählt), steht nichts da.
   (function () {
     var HINWEIS = 'Bitte eine gültige Handynummer eintragen, z. B. 0170 1234567.';
     function wert(form, namen) {
@@ -1456,6 +1472,32 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       }
       return '';
     }
+    /** Das Feld zum Eintragen: das erste sichtbare Textfeld aus data-handy. */
+    function feldVon(form, namen) {
+      for (var i = 0; i < namen.length; i++) {
+        var f = form.elements[namen[i]];
+        if (f && f.tagName === 'INPUT' && !/^(hidden|radio|checkbox)$/.test(f.type) && !f.disabled && !f.readOnly && f.getClientRects().length) return f;
+      }
+      return null;
+    }
+    function zeile(form) {
+      var knopf = Array.prototype.filter.call(form.elements, function (k) { return k.tagName === 'BUTTON' && k.dataset.handy && k.dataset.handyZu === '' && k.disabled && k.getClientRects().length; })[0];
+      var feld = knopf ? feldVon(form, knopf.dataset.handy.split(',')) : null, z = form.phHandyFehlt;
+      if (!feld) { if (z) z.hidden = true; if (knopf) knopf.removeAttribute('aria-describedby'); return; }
+      if (!z || !z.isConnected) {
+        z = form.phHandyFehlt = document.createElement('small'); z.className = 'handy-fehlt muted'; z.id = 'handy-fehlt-' + (++laufend);
+        z.append('Für SMS fehlt eine gültige Handynummer. ');
+        var hin = document.createElement('button'); hin.type = 'button'; hin.className = 'link'; hin.textContent = 'Eintragen';
+        hin.addEventListener('click', function () { var f = feldVon(form, form.phHandyNamen); if (f) { f.focus(); f.scrollIntoView({ block: 'nearest' }); } });
+        z.appendChild(hin);
+        // hinter die Reihe der Knöpfe; steht der Knopf allein im Formular, gleich dahinter
+        var reihe = knopf.parentElement;
+        (reihe && reihe !== form && reihe.closest('form') === form ? reihe : knopf).insertAdjacentElement('afterend', z);
+      }
+      form.phHandyNamen = knopf.dataset.handy.split(',');
+      z.hidden = false; knopf.setAttribute('aria-describedby', z.id);
+    }
+    var laufend = 0;
     function pruefen(knopf) {
       var form = knopf.form;
       if (!form) return;
@@ -1465,7 +1507,19 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       knopf.disabled = !gut;
       knopf.title = gut ? knopf.dataset.handyTitel : HINWEIS;
     }
-    function alle(wurzel) { Array.prototype.forEach.call((wurzel || document).querySelectorAll('button[data-handy]'), pruefen); }
+    function alle(wurzel) {
+      var formen = [];
+      Array.prototype.forEach.call((wurzel || document).querySelectorAll('button[data-handy]'), function (k) { pruefen(k); if (k.form && formen.indexOf(k.form) < 0) formen.push(k.form); });
+      formen.forEach(function (form) { zeile(form); beobachten(form); });
+    }
+    /** Kontaktfelder in der Patientenkarte erscheinen erst mit dem Patienten (und verschwinden mit ihm), ohne dass jemand tippt. */
+    function beobachten(form) {
+      if (!window.ResizeObserver || form.phHandyFeld) return;
+      form.phHandyFeld = new ResizeObserver(function () { zeile(form); });
+      Array.prototype.forEach.call(form.elements, function (k) {
+        if (k.tagName === 'BUTTON' && k.dataset.handy) k.dataset.handy.split(',').forEach(function (n) { var f = form.elements[n]; if (f && f.tagName === 'INPUT') form.phHandyFeld.observe(f); });
+      });
+    }
     document.addEventListener('input', function (e) { if (e.target && e.target.form) alle(e.target.form); });
     document.addEventListener('change', function (e) { if (e.target && e.target.form) alle(e.target.form); });
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { alle(); }); else alle();
@@ -1532,6 +1586,22 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     b.appendChild(window.Praxisherz.symbol('loeschen'));
     return b;
   };
+  /**
+   * „Akte öffnen“ hat nicht geklappt (Antwort j von POST /arbeitsplatz/akte, status = HTTP): Die Meldung bleibt bei „bei“ stehen. Ist dieser PC noch
+   * nicht erkannt (j.waehlen), stehen beide Wege als Knopf daneben: über den Agent erkennen (kommt auf dieselbe Seite zurück) oder von Hand wählen.
+   */
+  window.Praxisherz.akteFehler = function (j, bei, status) {
+    j = j || {};
+    var m = window.Praxisherz.meldung(j.waehlen ? 'Dieser PC ist noch nicht erkannt.' : (j.error || 'Akte öffnen nicht möglich' + (status ? ' (HTTP ' + status + ')' : '') + '.'), false, bei);
+    if (!j.waehlen) return m;
+    // Zurück auf diese Seite, aber nie mit einem Suchtext (Name) in der Adresse, die durch den Agent geht
+    var u = new URL(location.href); ['q', 'suche', 'name', 'vorname', 'nachname', 'waehlen', 'nr', 'nummer', 'geburtsdatum'].forEach(function (k) { u.searchParams.delete(k); });
+    var knopf = function (text, ziel, klasse) { var a = document.createElement('a'); a.className = 'button small' + klasse; a.href = ziel; a.textContent = text; return a; };
+    var reihe = document.createElement('span'); reihe.className = 'meldung-wege';
+    reihe.append(knopf('Diesen PC erkennen', 'praxisherz://?weiter=' + encodeURIComponent(u.pathname + u.search), ''), knopf('PC von Hand wählen', '/konto#arbeitsplatz', ' secondary'));
+    m.appendChild(reihe);
+    return m;
+  };
   // Klick auf Herz oder Name einer Patientenkarte mit Patientennummer: Akte in T2med öffnen (GDT über den Praxisherz-Agent am Arbeitsplatz).
   // Die Kasse hat einen eigenen Weg (Karte ohne data-pk-modul).
   document.addEventListener('click', function (e) {
@@ -1548,9 +1618,11 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     fetch('/arbeitsplatz/akte', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json'},
       body: JSON.stringify({modul: karte.getAttribute('data-pk-modul'), csrf: karte.getAttribute('data-pk-csrf'), patientennummer: karte.getAttribute('data-pk-nummer')})})
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) {
-        hinweis(r.ok ? 'Akte wird in T2med geöffnet (' + (j.platz || 'dieser PC') + ').' : (j.error || 'Akte öffnen nicht möglich (HTTP ' + r.status + ').'));
+        if (!r.ok) { window.Praxisherz.akteFehler(j, karte, r.status); return; }
+        var alt = document.querySelector('p.error[data-ph-meldung]'); if (alt) alt.remove();
+        hinweis('Akte wird in T2med geöffnet (' + (j.platz || 'dieser PC') + ').');
       }); })
-      .catch(function () { hinweis('Keine Verbindung zum Server.'); });
+      .catch(function () { window.Praxisherz.meldung('Keine Verbindung zum Server.', false, karte); });
   });
   /** Marke „T2med“ mit rotem Herz: Patient per FHIR aus T2med übergeben. */
   // Meldung an Ort und Stelle statt window.alert: Praxisherz.meldung('Text', false, knopf). ok = true: grün, verschwindet nach 6 s.
@@ -1920,7 +1992,10 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       else if (e.key === 'Escape') liste.hidden = true;
     });
     feld.addEventListener('focus', function () { if (liste.children.length && feld.value.trim().length >= 2) liste.hidden = false; });
-    feld.addEventListener('blur', function () { setTimeout(function () { liste.hidden = true; }, 150); });
+    // Ein Link im Hinweis unter den Treffern („Praxis → Verzeichnis → Liste einlesen“) muss sich anklicken und mit der Tab-Taste erreichen lassen.
+    liste.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    var zuklappen = function () { setTimeout(function () { if (!liste.contains(document.activeElement)) liste.hidden = true; }, 150); };
+    feld.addEventListener('blur', zuklappen); liste.addEventListener('focusout', zuklappen);
     return { suchen: suchen };
   };
   window.Praxisherz.patientWahl = function (ziel, o) {
@@ -1959,7 +2034,9 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
           if (!d || !d.meldung || !jetzt || jetzt.id !== p.id || !ziel.isConnected) return;
           var z = el('p', d.achtung ? 'error' : 'ph-ablage'); z.setAttribute('role', d.achtung ? 'alert' : 'status');
           if (!d.achtung) z.appendChild(sym('haken'));
-          z.appendChild(document.createTextNode(' ' + d.meldung)); ziel.appendChild(z);
+          z.appendChild(document.createTextNode(' ' + d.meldung));
+          if (d.achtung && d.link) { var hin = el('a', 'ziel', 'Eintrag ansehen'); hin.href = d.link; z.append(' ', hin); }
+          ziel.appendChild(z);
         }).catch(function () { /* der Patient bleibt trotzdem gewählt */ });
     }
     function nehmen(d) { var p = PH.waehlen(d); gewaehlt(p); insVerzeichnis(p); melden(p); }
@@ -2475,10 +2552,11 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
 (function () {
   const form = document.querySelector('form.vz-suche'), feld = form && form.querySelector('input[name="q"]');
   if (!feld) return;
-  let uhr = 0, abbruch = null, zuletzt = feld.value.trim();
+  let uhr = 0, abbruch = null, zuletzt = feld.value.trim(), still = false;   // still: von der Seite ausgefüllt (Patient des Tabs) – der Name kommt nicht in die Adresse
+  const gesucht = () => feld.dispatchEvent(new CustomEvent('vz-gesucht', { detail: document.querySelectorAll('.vz-liste a.vz-zeile').length }));
   const suchen = async () => {
     const q = feld.value.trim();
-    if (q === zuletzt) return;
+    if (q === zuletzt) { if (still) gesucht(); return; }
     zuletzt = q;
     if (abbruch) abbruch.abort();                 // nur die Antwort zur letzten Eingabe zählt
     abbruch = new AbortController();
@@ -2493,13 +2571,16 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
         if (alt && jetzt) alt.replaceWith(document.adoptNode(jetzt));
       }
       const hier = new URL(location.href);          // wie nach Enter: Neu laden und „Zurück zur Suche“ behalten die Eingabe
-      if (q) hier.searchParams.set('q', q); else hier.searchParams.delete('q');
+      if (q && !still) hier.searchParams.set('q', q); else hier.searchParams.delete('q');
+      if (!form.elements.filter) hier.searchParams.delete('filter');
       history.replaceState(history.state, '', hier);
+      if (still) document.querySelectorAll('.vz-liste a.vg-chip').forEach((a) => { const u = new URL(a.href); u.searchParams.delete('q'); a.href = u.href; });
+      gesucht();
     } catch (e) {
       if (e.name !== 'AbortError') zuletzt = null;   // Verbindung weg oder abgemeldet: Enter lädt die Seite wie bisher
     }
   };
-  feld.addEventListener('input', () => { clearTimeout(uhr); uhr = setTimeout(suchen, 200); });
+  feld.addEventListener('input', () => { still = feld.dataset.still === '1'; delete feld.dataset.still; clearTimeout(uhr); uhr = setTimeout(suchen, 200); });
 })();
 
 // Praxis → Verzeichnis: Liste aus T2med (CSV) einlesen. Die Datei geht roh in Teilen an die Basis (Anfragen bis 1 MB), danach liest der
@@ -3558,6 +3639,10 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     wahl = el('div', 'pk-feld pk-nummern'); wahl.hidden = true;
     var stand = el('p', 'pk-stand'); stand.setAttribute('role', 'status');
     wahl.appendChild(el('strong', '', x.j.telefone.length ? 'Mit welchem Telefon?' : 'Im Modul Telefon ist noch kein Telefon eingerichtet.'));
+    if (!x.j.telefone.length) {
+      var ein = String(x.j.telefone_link || '');
+      if (ein.indexOf(x.m.pfad + '/') === 0) { var hin = el('a', 'ziel', 'Telefon einrichten'); hin.href = ein; wahl.appendChild(hin); } else wahl.appendChild(el('span', 'ziel-fragen', 'Bitte den Admin fragen.'));
+    }
     x.j.telefone.forEach(function (t) {
       var b = knopf('secondary mit-icon', 'telefon', t.name);
       b.addEventListener('click', function () {
@@ -3569,6 +3654,19 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       wahl.appendChild(b);
     });
     wahl.appendChild(stand); box.appendChild(wahl);
+  }
+  /**
+   * Statt der Knöpfe „Anrufen“ und „SMS“ höchstens ein kurzer Link, wenn etwas dazu fehlt. Das Modul nennt den Grund nur mit dem jeweiligen Recht:
+   * ohne = {anrufen: 'nummer', sms: 'handy' | 'verbindung'}. Zum Eintragen braucht es das Recht auf das Verzeichnis, zum Einrichten den Admin.
+   */
+  function fehltTeil(k, stand, ohne, rufe) {
+    if (!ohne || typeof ohne !== 'object') return;
+    var hat = function (was) { return k.ohne.indexOf(was) < 0; }, v = stand.verzeichnis;
+    var nummer = hat('anrufen') && ohne.anrufen === 'nummer' ? 'Nummer eintragen' : (hat('sms') && ohne.sms === 'handy' ? 'Handynummer eintragen' : '');
+    var ziel = nummer ? (v ? v.link + '#vz-handy' : '') : (hat('sms') && ohne.sms === 'verbindung' && P.weg ? P.weg('Einrichtung → Verbindungen → SMS') : '');
+    if (!ziel) return;
+    var a = el('a', 'pk-ueb pk-fehlt'); a.href = ziel; a.title = nummer ? 'Im Verzeichnis steht dafür noch keine passende Nummer' : 'SMS ist noch nicht eingerichtet';
+    a.appendChild(P.symbol(nummer === 'Nummer eintragen' ? 'telefon' : 'sms')); a.appendChild(el('span', '', nummer || 'SMS einrichten')); rufe.appendChild(a);
   }
   /** Ein Feld in der Karte zeigen oder zuklappen; immer nur eines offen. */
   function zeigen(karte, box, feld, auf) {
@@ -3881,6 +3979,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       var s = el('span', 'pk-schritte');
       if (a.art === 'mail') {
         if (d.anfragen) s.appendChild(schritt('Anfragen', '', basis('anfordern')));
+        else if (d.ohne_kontakt) { var ek = el('a', 'ziel', 'Zum Anfragen Kontakt eintragen'); ek.href = d.ohne_kontakt; s.appendChild(ek); }
         if (d.muendlich) s.appendChild(schritt('Mündlich zugestimmt', 'Nur mündlich vermerken?', basis('muendlich', a.fuer)));
         if (d.papier) s.appendChild(schritt('Liegt unterschrieben vor', 'Unterschrift liegt vor?', basis('papier', a.fuer)));
         var neinWort = a.fuer !== 'email' && d.stufe !== 'ok';   // noch nie zugestimmt: ablehnen statt widerrufen
@@ -3968,6 +4067,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       x.wer = k.wer;
       if (hat('anrufen') && (x.j.anrufen || []).length) anrufTeil(karte, x, rufe, box);
       if (hat('sms') && x.j.sms) smsTeil(karte, k, x.m, x.j.sms, rufe, box);
+      fehltTeil(k, stand, x.j.ohne, rufe);
     });
     if (rufe.children.length) reihe.appendChild(rufe);
     platzieren(karte);
@@ -4249,14 +4349,39 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   var platz = document.querySelector('[data-ph-angebot]'), P = window.Praxisherz.patient, p = platz ? P.lesen() : null;
   if (!p || !p.name || !window.Praxisherz.patientKarte) return;
   var auf = document.createElement('button'); auf.type = 'button'; auf.className = 'pk-knopf'; auf.textContent = 'Übersicht'; auf.title = 'Übersicht des Patienten öffnen';
+  var fragen = function (mehr) {
+    return fetch('/patienten/karte', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(Object.assign({ modul: 'core', csrf: platz.getAttribute('data-ph-angebot'),
+      patient: { nummer: p.nummer || '', vorname: p.vorname || '', nachname: p.nachname || p.name, geburtsdatum: p.geburtsdatum || '' } }, mehr || {})) }).then(function (r) { return r.json(); });
+  };
+  var melden = function (text) { return window.Praxisherz.meldung(text, false, platz); };
+  /** Kein eindeutiger Eintrag: links gleich nach dem Namen suchen (er kommt dabei nicht in die Adresse der Seite) und das Aufnehmen anbieten. */
+  var suchen = function () {
+    var feld = document.querySelector('form.vz-suche input[name="q"]'), m = melden('Nicht eindeutig im Verzeichnis – links stehen die passenden Einträge.');
+    if (feld) {
+      if (feld.form.elements.filter) feld.form.elements.filter.remove();   // in allen suchen, sonst hieße es bei gesetztem Filter „steht noch nicht im Verzeichnis“
+      feld.addEventListener('vz-gesucht', function (e) { if (m.isConnected && !e.detail) m.firstChild.textContent = 'Dieser Patient steht noch nicht im Verzeichnis.'; }, { once: true });
+      feld.value = p.name; feld.dataset.still = '1'; feld.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    if (!/^0*[1-9]/.test(p.nummer || '') || !p.geburtsdatum) return;
+    var neu = document.createElement('button'), reihe = document.createElement('span'); neu.type = 'button'; neu.className = 'small'; neu.textContent = 'Ins Verzeichnis aufnehmen'; reihe.className = 'meldung-wege';
+    neu.addEventListener('click', function () {
+      neu.disabled = true;
+      fragen({ aktion: 'anlegen' }).then(function (j) {
+        if (j.error) { melden(j.error); return; }
+        if (!j.achtung && j.link) { location.href = j.link; return; }
+        var x = melden(j.meldung || 'Das Aufnehmen war nicht möglich.');
+        if (j.link) { var hin = document.createElement('a'); hin.className = 'ziel'; hin.href = j.link; hin.textContent = 'Eintrag ansehen'; x.append(' ', hin); }
+      }).catch(function () { melden('Keine Verbindung zum Server.'); });
+    });
+    reihe.appendChild(neu); m.appendChild(reihe);
+  };
   auf.addEventListener('click', function () {
     auf.disabled = true;
-    fetch('/patienten/karte', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ modul: 'core', csrf: platz.getAttribute('data-ph-angebot'),
-      patient: { nummer: p.nummer || '', vorname: p.vorname || '', nachname: p.nachname || p.name, geburtsdatum: p.geburtsdatum || '' } }) })
-      .then(function (r) { return r.json(); }).then(function (j) {
-        if (j.verzeichnis) { location.href = j.verzeichnis.uebersicht; return; }
-        auf.disabled = false; window.Praxisherz.meldung(j.error || 'Dieser Patient steht nicht eindeutig im Verzeichnis. Bitte links suchen.', false, platz);
-      }).catch(function () { auf.disabled = false; window.Praxisherz.meldung('Keine Verbindung zum Server.', false, platz); });
+    fragen().then(function (j) {
+      if (j.verzeichnis) { location.href = j.verzeichnis.uebersicht; return; }
+      auf.disabled = false;
+      if (j.error) melden(j.error); else suchen();
+    }).catch(function () { auf.disabled = false; melden('Keine Verbindung zum Server.'); });
   });
   var weg = window.Praxisherz.patientWeg(); weg.addEventListener('click', function () { P.vergessen(); platz.replaceChildren(); });
   var g = /^(\d{4})-(\d{2})-(\d{2})$/.exec(p.geburtsdatum || '');
@@ -4265,7 +4390,35 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
 })();
 
 // Recall (Praxis → Recall): „fällig ab“ folgt dem Anlass, beim Einlesen rechnet die Vorschau für den gewählten Anlass neu; Felder je Art des Anlasses.
+// „Anrufen“ wählt sofort; „Patient vormerken“ sucht beim Tippen wie überall und bietet den Patienten dieses Tabs an.
 (function () {
+  var PH = window.Praxisherz;
+  document.addEventListener('click', function (e) {
+    var k = e.target.closest ? e.target.closest('button[data-rc-anrufen]') : null;
+    if (k) PH.anrufen(k.getAttribute('data-rc-anrufen'), k);
+  });
+  var suche = document.querySelector('form[data-rc-suche]');
+  if (suche) (function () {
+    var feld = suche.querySelector('input[name="q"]'), anlass = suche.querySelector('input[name="anlass"]'), knopf = suche.querySelector('button[type="submit"]'), p = PH.patient && PH.patient.lesen(), m = null;
+    var hin = function (rid) { location.href = suche.getAttribute('action') + '?neu=1&rid=' + encodeURIComponent(rid) + (anlass ? '&anlass=' + encodeURIComponent(anlass.value) : ''); };
+    var s = PH.telefonbuchSuche(feld, { nach: feld.closest('label'), waehlen: function (t) { hin(t.rid); }, ohne: function (satz) { if (m && m.isConnected) m.textContent = satz; } });
+    knopf.hidden = true;
+    if (!p || !p.name) return;
+    var b = document.createElement('button'), t = document.createElement('span'); b.type = 'button'; b.className = 'secondary mit-icon rc-dieser'; t.textContent = p.name + ' vormerken';
+    b.append(PH.symbol('person'), t);
+    b.addEventListener('click', function () {
+      b.disabled = true;
+      fetch('/patienten/karte', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ modul: 'core', csrf: suche.getAttribute('data-rc-suche'),
+        patient: { nummer: p.nummer || '', vorname: p.vorname || '', nachname: p.nachname || p.name, geburtsdatum: p.geburtsdatum || '' } }) })
+        .then(function (r) { return r.json(); }).then(function (j) {
+          var rid = j.verzeichnis && (/[?&]id=([1-9][0-9]*)/.exec(j.verzeichnis.link) || [])[1];
+          if (rid) { hin(rid); return; }
+          b.disabled = false; m = PH.meldung(j.error || 'Nicht eindeutig im Verzeichnis – unter dem Suchfeld stehen die passenden Einträge.', false, b);
+          if (!j.error) { feld.value = p.name; feld.focus(); s.suchen(); }
+        }).catch(function () { b.disabled = false; PH.meldung('Keine Verbindung zum Server.', false, b); });
+    });
+    suche.insertBefore(b, suche.firstChild);
+  })();
   var wahl = document.querySelector('[data-rc-anlass]'), tag = document.querySelector('[data-rc-faellig]');
   if (wahl) wahl.addEventListener('change', function () {
     var ein = wahl.closest('[data-rc-einlesen]'), o = wahl.options[wahl.selectedIndex];

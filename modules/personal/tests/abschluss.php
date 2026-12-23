@@ -79,6 +79,11 @@ check(str_contains($verlauf, 'Arbeitszeiten November 2026 bestätigt') && str_co
 Speicher::pdo()->prepare('INSERT INTO zeiten (mitarbeiter, tag, kommt, kommt_roh, quelle, erstellt) VALUES (?, ?, ?, ?, ?, ?)')->execute([$id, '2026-11-09', $t('2026-11-09 08:00'), $t('2026-11-09 08:00'), 'klick', $t('2026-11-09 08:00')]);
 $offen = (int)Speicher::pdo()->lastInsertId();
 check(str_contains(implode(' ', Abschluss::hindernisse($m, '2026-11')), 'fehlt die Abmeldung') && fehler(fn() => Abschluss::abschliessen($id, '2026-11', $erika), 'Abmeldung') && fehler(fn() => Abschluss::bestaetigen($m, '2026-11', $annaWer), 'Abmeldung'), 'fehlende Abmeldung hält den Abschluss auf');
+$of = Abschluss::offenes($m, '2026-11');
+check($of[0]['art'] === 'abmeldung' && $of[0]['tage'] === ['2026-11-09' => $offen] && Abschluss::ohneAbmeldung($m, '2026-11') === ['2026-11-09' => $offen], 'offener Eintrag ist genannt');
+check(array_values(array_filter(Abschluss::uebersicht('2026-11'), fn($x) => (int)$x['m']['id'] === $id))[0]['offenes'] === $of, 'Übersicht nennt dieselben Punkte');
+$au = array_values(array_filter(Abschluss::auffaellig('2026-11-01', '2026-11-30'), fn($x) => $x['tag'] === '2026-11-09'));
+check($au !== [] && $au[0]['eintrag'] === $offen && !$au[0]['nachtrag'], 'Auffälligkeit nennt den Eintrag');
 Zeiten::aendern($offen, ['kommt' => '08:00', 'geht' => '16:30', 'pausen' => '12:00-12:30', 'grund' => 'vergessen'], $erika, true);
 check(Abschluss::hindernisse($m, '2026-11') === [], 'nichts mehr im Weg');
 Zeiten::modellSpeichern(0, ['name' => 'Tagdienst', 'ab' => '07:30', 'bis' => '18:00']);
@@ -154,14 +159,21 @@ $ms = Urlaub::beantragen(Personal::mitarbeiter($std), ['art' => 'mutterschutz', 
 check($ms > 0 && !str_contains(implode('|', array_column(Personal::verlauf($std), 'text')), 'utterschutz') && fehler(fn() => Urlaub::beantragen(Personal::mitarbeiter($std), ['art' => 'mutterschutz', 'von' => '2027-01-11'], ['login' => 'carla', 'name' => 'Carla Probe'], false), 'Praxisleitung'), 'Mutterschutz: nur Leitung, nie im Verlauf');
 
 // ---- Löschfrist ---------------------------------------------------------------------------------------------------------------------------
-check(fehler(fn() => Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_pause_auto' => '1', 'zeit_aufbewahren' => '1']), 'bitte 2 bis 30 Jahre'), 'unter zwei Jahren nicht möglich');
+check(fehler(fn() => Zeiten::aufbewahrenSpeichern(['zeit_aufbewahren' => '1']), 'bitte 2 bis 30 Jahre'), 'unter zwei Jahren nicht möglich');
 check(Abschluss::loeschGrenze() === '' && Abschluss::aufraeumen() === 0, 'ohne Frist wird nichts gelöscht');
 $alt = Speicher::pdo()->prepare('INSERT INTO zeiten (mitarbeiter, tag, kommt, geht, kommt_roh, quelle, erstellt) VALUES (?, ?, ?, ?, ?, ?, ?)');
 foreach (['2023-12-29', '2024-01-02'] as $tag) $alt->execute([$id, $tag, $t("$tag 08:00"), $t("$tag 12:00"), $t("$tag 08:00"), 'klick', $t("$tag 08:00")]);
 Speicher::pdo()->prepare('INSERT INTO pausen (zeit, von, bis) SELECT id, kommt + 3600, kommt + 4500 FROM zeiten WHERE tag = ?')->execute(['2023-12-29']);
 Speicher::pdo()->prepare('INSERT INTO zeit_monate (mitarbeiter, monat, zu) VALUES (?, ?, 1)')->execute([$id, '2023-12']);
 check(Abschluss::aeltester() === '2023-12-29', 'ältester Tag');
-Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_pause_auto' => '1', 'zeit_selbst' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0', 'zeit_aufbewahren' => '2']);
+// Eigenes Formular: die Löschfrist ändert keine Regel der Zeiterfassung, die Zeiterfassung keine Löschfrist (auch nicht, wenn ein altes Formular sie mitschickt)
+$regeln = static fn(): array => array_map(static fn(string $k): string => Zeiten::einstellung($k), ['zeit_an', 'zeit_pause_auto', 'zeit_selbst', 'zeit_zweite', 'zeit_um_kommt', 'zeit_um_geht']);
+$vorher = $regeln();
+Zeiten::aufbewahrenSpeichern(['zeit_aufbewahren' => '2']);
+check($regeln() === $vorher && Zeiten::einstellung('zeit_aufbewahren') === '2', 'Löschfrist ändert nur sich selbst');
+Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_pause_auto' => '1', 'zeit_selbst' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0', 'zeit_aufbewahren' => '9']);
+check(Zeiten::einstellung('zeit_aufbewahren') === '2', 'Zeiterfassung speichern lässt die Löschfrist stehen');
+check(fehler(fn() => Zeiten::aufbewahrenSpeichern([]), 'Löschfrist') && Zeiten::einstellung('zeit_aufbewahren') === '2', 'ohne Feld bleibt die Löschfrist');
 check(Abschluss::loeschGrenze() === '2024-01-01' && Abschluss::aufraeumen() === 1 && Abschluss::aeltester() === '2024-01-02' && (int)Speicher::pdo()->query('SELECT COUNT(*) FROM pausen p LEFT JOIN zeiten z ON z.id = p.zeit WHERE z.id IS NULL')->fetchColumn() === 0
     && !Abschluss::zu($id, '2023-12') && Abschluss::aufraeumen() === 0, 'ganze Kalenderjahre vor der Grenze gelöscht, mit Pausen und Abschluss');
 check(Abschluss::alteAkten(3, '2026-12-07') === [], 'keine alten Akten');

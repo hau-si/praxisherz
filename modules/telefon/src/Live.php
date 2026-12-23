@@ -100,7 +100,8 @@ final class Live {
         if (!$e['an']) return 'aus';
         $k ??= tf_modul();
         $cfg ??= Anlage::laden();
-        if (!($cfg['kienzlefon']['aktiv'] ?? false) || !Einfach::einstellungen($cfg)['an']) return 'Das Gespräch mit der KI braucht das Sprachmenü mit dem einfachen Ablauf (Sprachablauf → Art des Ablaufs).';
+        if (!($cfg['kienzlefon']['aktiv'] ?? false)) return 'Das Sprachmenü ist aus.';
+        if (!Einfach::einstellungen($cfg)['an']) return 'Für das Gespräch mit der KI bitte den einfachen Ablauf wählen.';
         $a = $k->kiAnbieterMit($e['anbieter']);
         $b = $k->kiAnbieterMit($e['anbieter_ton']);
         if (!$a || !$b) return 'Ein gewählter KI-Anbieter ist nicht mehr eingerichtet.';

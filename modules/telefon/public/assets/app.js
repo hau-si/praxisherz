@@ -14,7 +14,8 @@
       headers: {'Content-Type': 'application/octet-stream', 'X-Praxisherz-CSRF': los.dataset.csrf}})
       .then(r => r.text().then(t => { let j = null; try { j = JSON.parse(t); } catch (e) { j = null; } return {ok: r.ok, status: r.status, j}; }))
       .then(r => {
-        if (r.ok && r.j && r.j.ok) { location.href = location.pathname + '?hochgeladen=1#wartemusik'; return; }
+        // zurück an dieselbe Stelle (Warteschlange → Musik oder Baustein im Ablauf); ohne Anker, sonst lüde die Seite beim zweiten Mal nicht neu
+        if (r.ok && r.j && r.j.ok) { location.href = location.pathname + '?b=' + encodeURIComponent(new URLSearchParams(location.search).get('b') || 'wartemusik') + '&hochgeladen=1'; return; }
         status.textContent = (r.j && r.j.fehler) || ('Das Hochladen hat nicht geklappt (HTTP ' + r.status + ').');
         los.disabled = false;
       })
@@ -154,9 +155,9 @@ document.addEventListener('click', (e) => {
       const n = alsNummer(feld.value.trim());
       if (n) { liste.appendChild(wahlZeile(n)); if (!d.verzeichnis || !d.treffer.length) { liste.hidden = false; return; } }
       if (!d.verzeichnis) {
-        // Weg zur Liste nur für Admins (data-einlesen vom Server); alle anderen sollen nicht auf eine gesperrte Seite laufen
+        // Weg zur Liste nur mit dem Recht auf das Verzeichnis (data-einlesen vom Server); alle anderen sollen nicht auf eine gesperrte Seite laufen
         const p = document.createElement('p');
-        p.textContent = 'Das Verzeichnis ist noch leer. ' + (box.dataset.einlesen ? '' : 'Das richtet ein Admin ein.');
+        p.textContent = 'Das Verzeichnis ist noch leer. ' + (box.dataset.einlesen ? '' : 'Bitte den Admin fragen.');
         if (box.dataset.einlesen) { const a = document.createElement('a'); a.href = box.dataset.einlesen; a.textContent = 'Liste aus T2med einlesen'; p.appendChild(a); }
         liste.appendChild(p); liste.hidden = false; return;
       }
@@ -356,7 +357,7 @@ document.addEventListener('click', (e) => {
   else if (/\/rufgruppen$/.test(location.pathname) && (anker === 'klingeln' || anker === 'standards')) location.replace(location.pathname + '?b=reihenfolge');
 })();
 
-// Hörprobe der Google-Stimme (Einstellungen → Sprachmenü): holt einen festen Beispielsatz von /telefon/stimmprobe, Fehler stehen darunter.
+// Hörprobe der Google-Stimme (Einstellungen → Ansagen und Sprachmenü → Stimme): holt einen festen Beispielsatz von /telefon/stimmprobe, Fehler stehen darunter.
 (function () {
   const feld = document.querySelector('[data-stimmprobe]');
   if (!feld) return;
@@ -681,7 +682,7 @@ document.addEventListener('click', (e) => {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') alle().forEach((d) => { d.open = false; const s = d.querySelector('summary'); if (s && d.contains(document.activeElement)) s.focus(); }); });
 })();
 
-// Firmware der Telefone hochladen (Einstellungen → Einrichtung der Telefone): roh in Teilen, mit Fortschritt.
+// Firmware der Telefone hochladen (Einstellungen → Telefone → Firmware): roh in Teilen, mit Fortschritt.
 (() => {
   const box = document.querySelector('[data-tf-firmware]');
   if (!box || !window.fetch) return;
@@ -814,13 +815,17 @@ document.addEventListener('click', (e) => {
 
 // „Telefon auswählen“ an der Meldung: öffnet die Auswahl oben in der Leiste
 (() => {
-  document.querySelectorAll('[data-tf-telefonwahl]').forEach((k) => k.addEventListener('click', (e) => {
-    e.stopPropagation();   // sonst schließt „Klick daneben“ das Feld gleich wieder
+  const auf = () => {
     const d = document.querySelector('.tf-mein-wahl');
     if (!d) return;
     d.open = true;
     d.scrollIntoView({block: 'center'});
     const w = d.querySelector('select, a[href]');
     if (w) w.focus({preventScroll: true});
+  };
+  document.querySelectorAll('[data-tf-telefonwahl]').forEach((k) => k.addEventListener('click', (e) => {
+    e.stopPropagation();   // sonst schließt „Klick daneben“ das Feld gleich wieder
+    auf();
   }));
+  if (location.hash === '#mein-telefon') auf();   // Link von einer anderen Seite
 })();

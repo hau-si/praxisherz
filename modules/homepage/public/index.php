@@ -144,7 +144,7 @@ try {
                 case 'uebertragen':
                     $darf($r['mitteilungen'] || $r['admin']);
                     $s = Homepage::uebertragen($k);
-                    hp_weiter($hier, $s['ok'] ? 'uebertragen' : '', $s['ok'] ? '' : $s['meldung']);
+                    hp_weiter($hier, $s['ok'] ? 'uebertragen' : '', $s['ok'] ? '' : $s['meldung'], $rel === '/einrichtung' ? '#verbindung' : '');
                 case 'zeiten':
                     $darf($r['mitteilungen']);
                     Zeiten::speichern($_POST);
@@ -154,7 +154,7 @@ try {
                     $darf($r['admin']);
                     Homepage::einrichten($k, (string)($_POST['url'] ?? ''), (string)($_POST['schluessel'] ?? ''));
                     $s = Homepage::uebertragen($k);
-                    hp_weiter($base . '/einrichtung', $s['ok'] ? 'eingerichtet' : '', $s['ok'] ? '' : $s['meldung']);
+                    hp_weiter($base . '/einrichtung', $s['ok'] ? 'eingerichtet' : '', $s['ok'] ? '' : $s['meldung'], '#verbindung');
                 case 'anfrage':
                     // Online-Anfrage (Rezept, Überweisung, Sonstiges): Einstellungen speichern und mit dem Schlüssel an die Homepage übertragen.
                     $darf($r['admin']);
@@ -169,7 +169,7 @@ try {
                     $s = Homepage::eingerichtet() ? Homepage::uebertragen($k) : ['ok' => true];
                     hp_weiter($base . '/einrichtung', $s['ok'] ? 'bewertung' : '', $s['ok'] ? '' : $s['meldung'], '#bewertung');
                 case 'texte':
-                    // Texte und Anzeige auf der Homepage (Einstellungen → Texte): je Teil ein Formular.
+                    // Texte und Anzeige auf der Homepage: je Thema der Einstellungen ein Formular.
                     $darf($r['admin']);
                     $teil = is_string($_POST['id'] ?? null) ? $_POST['id'] : '';
                     $recht = Texte::speichern($teil, $_POST);
@@ -188,13 +188,19 @@ try {
                 case 'trennen':
                     $darf($r['admin']);
                     Homepage::trennen();
-                    hp_weiter($base . '/einrichtung', 'getrennt');
+                    hp_weiter($base . '/einrichtung', 'getrennt', '', '#verbindung');
                 default:
                     throw new InvalidArgumentException('Unbekannte Aktion.');
             }
         } catch (InvalidArgumentException $e) {
             $zurueck = ($rel === '/' && $id ? $base . '/?id=' . $id : $hier);
-            $anker = $aktion === 'texte' && is_string($_POST['id'] ?? null) && isset(Texte::TEILE[$_POST['id']]) ? '#texte-' . $_POST['id'] : '';
+            // Einstellungen: am selben Teil bleiben
+            $anker = $rel !== '/einrichtung' ? '' : match ($aktion) {
+                'texte' => is_string($_POST['id'] ?? null) && isset(Texte::TEILE[$_POST['id']]) ? '#texte-' . $_POST['id'] : '',
+                'anfrage', 'bewertung', 'google' => '#' . $aktion,
+                'einrichten', 'uebertragen', 'trennen' => '#verbindung',
+                default => '',
+            };
             hp_weiter($zurueck, '', $e->getMessage(), $rel === '/' && $id ? '#m' . $id : $anker);
         }
     }

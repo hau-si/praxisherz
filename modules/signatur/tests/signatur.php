@@ -103,7 +103,9 @@ check(str_contains($start, 'name="praxisherz-csrf" value="tok"') && str_contains
 check(str_contains($liste, 'id="vg-suche"') && str_contains($liste, 'data-suche="') && str_contains($liste, 'id="vg-art"'), 'Liste mit Suche und Filtern');
 check(!str_contains($start, 'id="vorlagen"') && !str_contains($liste, 'id="vorlagen"'), 'Vorlagen nur unter Einstellungen');
 $nurVorgang = Ansicht::seite('/', 'tok', [], [], true, false, null, null);
-check(str_contains($nurVorgang, 'keine aktive Vorlage'), 'ohne aktive Vorlage Hinweis');
+check(str_contains($nurVorgang, 'Es gibt noch keine eingeschaltete Vorlage. Bitte den Admin fragen.') && !str_contains($nurVorgang, 'Vorlage anlegen</a>'), 'ohne aktive Vorlage Hinweis');
+check(str_contains(Ansicht::seite('/', 'tok', [], [], true, true, null, null), '<a class="button primary" href="/signatur/editor">Vorlage anlegen</a>'), 'ohne aktive Vorlage: Weg für Berechtigte');
+check(str_contains($start, 'Es ist kein Unterschriftenpad eingerichtet; der Vorgang wartet dann nur in der Liste. Bitte den Admin fragen.'), 'ohne Pad: Admin fragen');
 check(!str_contains($start, 'Leistung oder Thema') && !str_contains($start, 'Betrag in Euro') && str_contains($start, 'type="hidden" id="n-leistung"'), 'Formular ohne Leistung/Betrag (kommen aus der Kasse)');
 // Archiv: aus der linken Spalte nehmen, bleibt in der Liste (Filter „Archiv“), zurückholen; Kopf mit Reitern und Zahnrad
 check(str_contains($start, 'title="Archivieren (bleibt unter „Vorgänge“)"') && str_contains($start, 'class="ib rot"') && str_contains($start, 'data-loeschen="Diesen Vorgang endgültig löschen?"') && str_contains($start, '/einstellungen">') && str_contains($start, '/editor"'), 'Start: Symbole Archivieren/Löschen, Reiter Editor, Zahnrad');
@@ -185,6 +187,21 @@ check((int)Seite::vorgang($v3)['pad_id'] === $p1, 'inaktive Pads zählen nicht')
 $html = Ansicht::seite('/vorgaenge', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null, null, null, Seite::pads());
 check(!str_contains($html, 'name="pad_id"'), 'kein Auswahlfeld bei einem aktiven Pad');
 check(!str_contains($html, 'Unterschriftenpads'), 'Pad-Verwaltung nur für Admins');
+// Einstellungen nach Thema; Teile je Recht, alle bisherigen Kennungen, Formulare führen zurück an ihren Teil
+$einstSeite = static fn(bool $admin, bool $vorlage): string => Ansicht::seite('/einstellungen', 'tok', [], Seite::vorlagen(), true, $vorlage, null, null, null, $admin ? Pad::status() : null, Seite::pads());
+$html = $einstSeite(true, true);
+$lage = array_map(static fn(string $id): int|false => strpos($html, ' id="' . $id . '"'), ['g-pad', 'pads', 'pad', 'einwilligungen', 'drucken', 'ohne-akte']);
+$sortiert = $lage; sort($sortiert);
+check(!in_array(false, $lage, true) && $lage === $sortiert && substr_count($html, 'class="einst-thema"') === 1, 'Einstellungen: Themen ' . json_encode($lage));
+check(str_contains($html, '<h2>Einwilligungen') && str_contains($html, '<h2>Drucken') && str_contains($html, '<h2>In die Akte') && str_contains($html, 'action="/signatur/einstellungen#pads"')
+    && str_contains($html, 'action="/signatur/einstellungen#drucken"') && str_contains($html, 'action="/signatur/einstellungen#einwilligungen"'), 'Einstellungen: Namen und Ziele');
+check(str_contains($html, 'Es ist kein Praxisdrucker zugeordnet (Praxis → Drucker → „Wofür welcher Drucker?“).'), 'Drucken ohne Praxisdrucker: Weg');
+$html = $einstSeite(false, true);
+check(!str_contains($html, 'g-pad') && !str_contains($html, 'id="ohne-akte"') && str_contains($html, 'id="einwilligungen"') && str_contains($html, 'id="drucken"'), 'ohne Admin kein Thema Unterschriftenpad');
+$html = Ansicht::seite('/', 'tok', [], Seite::vorlagen(), true, true, null, null, null, null, Seite::pads());
+check(str_contains($html, 'Die Software für das Unterschriftenpad fehlt noch') && !str_contains($html, '/signatur/einstellungen#pad"'), 'Pad-Software fehlt: ohne Admin kein Link');
+check(str_contains(Ansicht::seite('/', 'tok', [], Seite::vorlagen(), true, true, null, null, null, Pad::status(), Seite::pads()), '<a href="/signatur/einstellungen#pad">Pad-Software hochladen</a>')
+    && str_contains(Ansicht::seite('/', 'tok', [], Seite::vorlagen(), true, true, null, null, null, Pad::status(), []), '<a href="/signatur/einstellungen#pads">Pad einrichten</a>'), 'Start: direkte Wege für Admins');
 Seite::padSpeichern(['id' => $p2, 'name' => 'Pad Labor', 'adresse' => '192.0.2.11', 'aktiv' => '1']);
 $html = Ansicht::seite('/', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null, null, Pad::status(), Seite::pads()) . Ansicht::seite('/einstellungen', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null, null, Pad::status(), Seite::pads());
 check(str_contains($html, 'name="pad_id"') && str_contains($html, 'Pad Empfang (Anmeldung)') && str_contains($html, 'Unterschriftenpads'), 'Auswahl und Verwaltung sichtbar');
@@ -199,7 +216,27 @@ $pa = Seite::padSpeichern(['name' => 'Pad A', 'adresse' => '192.0.2.20', 'aktiv'
 $vp = Seite::vorgangAnlegen($neu + ['pad_id' => $pa], 'x');
 $ohnePad = Seite::vorgangAnlegen($neu + ['pad_id' => $pa], 'x');
 Speicher::pdo()->prepare('UPDATE vorgaenge SET pad_id=0 WHERE id=?')->execute([$ohnePad]);
+// ohne Zuordnung: bei mehreren Pads wählen (oder das des Arbeitsplatzes), bei einem einzigen von selbst, ohne Pad gar nicht
+wirft(fn() => Seite::amPadZeigen($ohnePad), 'mehrere Pads: ohne Wahl nicht am Pad zeigen');
+wirft(fn() => Seite::amPadZeigen($ohnePad, 99999), 'unbekanntes Pad');
+$zeile = static fn(int $id, string $platz = ''): string => Ansicht::seite('/vorgaenge', 'tok', [Seite::vorgang($id)], Seite::vorlagen(), true, true, null, null, null, null, Seite::pads(), null, $platz);
+check(str_contains($zeile($ohnePad), 'class="inline us-padwahl"') && str_contains($zeile($ohnePad), '<option value="' . $pa . '">Pad A</option>'), 'Liste: Pad wählen');
+Seite::amPadZeigen($ohnePad, $pa);
+check(Seite::vorgang($ohnePad)['status'] === 'am_pad' && (int)Seite::vorgang($ohnePad)['pad_id'] === $pa, 'gewähltes Pad wird gemerkt');
+Seite::vomPadNehmen($ohnePad);
+Speicher::pdo()->prepare('UPDATE vorgaenge SET pad_id=0 WHERE id=?')->execute([$ohnePad]);
+Speicher::pdo()->prepare("UPDATE pads SET arbeitsplatz='Anmeldung' WHERE id=?")->execute([$pa]);
+check(array_column(Seite::padWahl(Seite::vorgang($ohnePad), ' anmeldung'), 'id') == [$pa] && !str_contains($zeile($ohnePad, 'Anmeldung'), 'us-padwahl') && str_contains($zeile($ohnePad, 'Anmeldung'), 'Ans Pad schicken'), 'Pad des Arbeitsplatzes geht vor');
+Speicher::pdo()->prepare("UPDATE pads SET arbeitsplatz='' WHERE id=?")->execute([$pa]);
+$aktivVorher = array_column(Seite::pads(true), 'id');
+Speicher::pdo()->prepare('UPDATE pads SET aktiv=0 WHERE id!=?')->execute([$pa]);
+Seite::amPadZeigen($ohnePad);
+check((int)Seite::vorgang($ohnePad)['pad_id'] === $pa, 'einziges Pad wird von selbst genommen');
+Seite::vomPadNehmen($ohnePad);
+Speicher::pdo()->exec('UPDATE pads SET aktiv=0');
 wirft(fn() => Seite::amPadZeigen($ohnePad), 'ohne Pad nicht am Pad zeigen');
+check(str_contains($zeile($ohnePad), 'Kein Pad eingerichtet. Bitte den Admin fragen.') && !str_contains($zeile($ohnePad), 'value="am-pad"'), 'Liste ohne Pad: Grund statt Knopf');
+foreach ($aktivVorher as $i) Speicher::pdo()->prepare('UPDATE pads SET aktiv=1 WHERE id=?')->execute([$i]);
 wirft(fn() => Seite::amPadZeigen(99999), 'unbekannter Vorgang');
 Seite::amPadZeigen($vp);
 check(Seite::vorgang($vp)['status'] === 'am_pad', 'Status am_pad');
@@ -207,7 +244,7 @@ $zweiter = Seite::vorgangAnlegen($neu + ['pad_id' => $pa], 'x');
 wirft(fn() => Seite::amPadZeigen($zweiter), 'ein Pad zeigt nur einen Vorgang');
 wirft(fn() => Seite::amPadZeigen($vp), 'schon am Pad');
 $html = Ansicht::seite('/vorgaenge', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null, null, null, Seite::pads());
-check(str_contains($html, 'Vom Pad nehmen') && str_contains($html, 'Zum Pad senden') && str_contains($html, 's-am_pad'), 'Knöpfe und Status in der Liste');
+check(str_contains($html, 'Vom Pad nehmen') && str_contains($html, 'Ans Pad schicken') && str_contains($html, 's-am_pad'), 'Knöpfe und Status in der Liste');
 Seite::vomPadNehmen($vp);
 check(Seite::vorgang($vp)['status'] === 'wartet', 'vom Pad genommen');
 wirft(fn() => Seite::vomPadNehmen($vp), 'nicht am Pad');
@@ -707,6 +744,7 @@ check(Seite::vorgang($ueberKasse)['ablage'] === 'an_kasse' && is_file("$dir/aust
 $auftrag = json_decode((string)file_get_contents("$dir/austausch/an-kasse/$ueberKasse.json"), true);
 check($auftrag['vorgang'] === $ueberKasse && $auftrag['ref'] === 'visit_abc-1' && $auftrag['zeit'] === 1795000000 && (fileperms("$dir/austausch/an-kasse/$ueberKasse.json") & 0777) === 0660, 'Auftrag für die Kasse (0660)');
 check(Seite::vorgang($ohne)['ablage'] === 'manuell' && Seite::vorgang($ohne)['status'] === 'unterschrieben', 'ohne Weg: manuell');
+check(str_contains(Ansicht::seite('/vorgaenge', 'tok', [Seite::vorgang($ohne)], [], true, true, null, null), 'Nicht in der Akte, weil die Patientennummer fehlt.'), 'ohne Weg: Grund in der Liste');
 check(Seite::vorgang($ohnePdf)['ablage'] === '', 'ohne PDF noch warten');
 // Kontaktdaten gehen mit der Ablage von selbst nach T2med, wenn beim Anlegen angehakt (ohne Extra-Knopf)
 $fake->putStatus = 200;
@@ -838,6 +876,8 @@ check(Seite::vorgang($tb)['ablage'] === 'erledigt' && ($ga->r[0][1] ?? null) ===
 Speicher::pdo()->prepare("UPDATE vorgaenge SET ablage='', status='unterschrieben', kontext='' WHERE id=?")->execute([$tb]);
 \PraxisherzSignatur\Ablage::lauf(fn() => $ga, null, fn() => null);
 check(Seite::vorgang($tb)['ablage'] === 'manuell', 'ohne Zugang bleibt der Telefonbuch-Patient bei „manuell“');
+$html = Ansicht::seite('/vorgaenge', 'tok', [Seite::vorgang($tb)], [], true, true, null, null);
+check(str_contains($html, 'Nicht in der Akte: Die Ablage ohne Aufruf aus T2med war nicht eingeschaltet. <span class="ziel-fragen">Bitte den Admin fragen.</span>') && str_contains($html, 'value="ablage-erneut"'), 'manuell mit Patientennummer: Grund und noch einmal ablegen');
 // Ersatzweg GDT (gemeinsame Kette der Basis): Aufruf über FHIR älter als 4 Stunden, Patientennummer aus diesem Aufruf, PC des Vorgangs
 $wv = "$dir/weg_verb"; mkdir($wv, 0700); mkdir("$dir/weg_erg", 0770);
 $wegModul = function (array $z) use ($wv, $dir): PraxisherzModul {
@@ -845,6 +885,11 @@ $wegModul = function (array $z) use ($wv, $dir): PraxisherzModul {
     file_put_contents("$wv/signatur.json", json_encode(['t2med_zugang' => $z + ['weg' => 'fhir', 'gdt' => true, 'aufruf' => true, 'ohne' => false, 'ordner' => "$dir/weg_erg"]]));
     return new PraxisherzModul('signatur', [], $wv);
 };
+// Ablage ohne Aufruf ist an, es fehlt aber das Geburtsdatum: der Hinweis nennt das, nicht den Schalter
+file_put_contents("$wv/signatur.json", json_encode(['t2med_geraet' => ['token' => 'x']]));
+$vo = new ReflectionProperty(PraxisherzModul::class, 'verbindungen'); $vorher = $vo->getValue(sg_modul()); $vo->setValue(sg_modul(), $wv);
+check(str_contains(Ansicht::seite('/vorgaenge', 'tok', [['geburtsdatum' => ''] + Seite::vorgang($tb)], [], true, true, null, null), 'Nicht in der Akte, weil das Geburtsdatum fehlt.'), 'Geburtsdatum fehlt: Grund');
+$vo->setValue(sg_modul(), $vorher);
 $wegVorgang = function (string $kx) use ($at, $padT, $praxis, $dir): int {
     Speicher::tokenMerken($kx, "tok-$kx", time() + 3600, ['id' => 'p-7', 'name' => 'Erika Beispiel', 'geburtsdatum' => '1985-05-12', 'nummer' => '0815']);
     $id = Seite::vorgangAnlegen(['vorlage_id' => $at, 'pad_id' => $padT, 'patient' => 'Erika Beispiel', 'vorname' => 'Erika', 'nachname' => 'Beispiel', 'nummer' => '99999', 'telefon' => '0711 999', 'telefon_alt' => '0711 1', 'kontakt_uebernehmen' => '1'], 'x', $praxis, $kx);

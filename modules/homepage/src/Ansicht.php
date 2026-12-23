@@ -70,7 +70,7 @@ final class Ansicht {
     private static function status(bool $verweis = true): string {
         if (!Homepage::eingerichtet()) {
             return '<p class="hp-status"><span class="tag warn">Homepage noch nicht verbunden</span> '
-                . (!$verweis ? '' : (self::$r['admin'] ? '<a href="' . self::h(self::u('/einrichtung')) . '">Jetzt einrichten</a>' : '<span class="muted">Bitte den Admin fragen (Homepage → Einstellungen).</span>')) . '</p>';
+                . (!$verweis ? '' : (self::$r['admin'] ? '<a href="' . self::h(self::u('/einrichtung')) . '#verbindung">Homepage verbinden</a>' : '<span class="muted">Bitte den Admin fragen (Homepage → Einstellungen → Verbindung).</span>')) . '</p>';
         }
         $s = Homepage::stand();
         $o = '<div class="hp-status">';
@@ -289,7 +289,7 @@ final class Ansicht {
         foreach (Google::ARTEN as $k => $t) $o .= '<label class="check"><input type="checkbox" name="arten[]" value="' . $k . '"' . (in_array($k, $e['arten'], true) ? ' checked' : '') . '> ' . self::h($t) . '</label>';
         $url = Homepage::eingerichtet() ? Homepage::adresse() : '';
         $o .= '</fieldset><p class="muted hp-klein">Knopf im Beitrag: <b>Mehr erfahren</b> → ' . ($url !== '' && str_starts_with($url, 'https://') ? self::h($url)
-                : 'ohne Knopf, solange die Homepage oben nicht mit https:// eingerichtet ist') . '</p>'
+                : 'ohne Knopf, solange die Homepage nicht mit https:// verbunden ist (Einstellungen → Verbindung)') . '</p>'
             . '<div class="row-buttons"><button>Speichern</button></div></form>';
         $st = self::$google ?? ['zeit' => 0, 'ok' => true, 'meldung' => '', 'beitraege' => []];
         if (!$st['ok'] && $st['meldung'] !== '') $o .= '<p class="error">Google: ' . self::h((string)$st['meldung']) . '</p>';
@@ -321,50 +321,54 @@ final class Ansicht {
         $url = Homepage::adresse();
         $hatSchluessel = Speicher::wert('schluessel') !== '';
         $o = '<div class="hp">' . self::seitenkopf('einrichtung', 'Einstellungen') . $meldung . self::status(false);
-        $o .= '<div data-einst><section class="card" data-symbol="link"><h2>Verbindung zur Homepage ' . \PraxisherzModul::hilfe('Der Praxisserver schickt die Mitteilungen an die Homepage (unterschrieben mit dem Schlüssel). Die Homepage muss den Praxisserver nicht erreichen. Der Schlüssel wird verschlüsselt gespeichert und nicht wieder angezeigt.') . '</h2>'
+        $v = '<section class="card" id="verbindung" data-symbol="link"><h2>Verbindung zur Homepage ' . \PraxisherzModul::hilfe('Der Praxisserver schickt die Mitteilungen an die Homepage (unterschrieben mit dem Schlüssel). Die Homepage muss den Praxisserver nicht erreichen. Der Schlüssel wird verschlüsselt gespeichert und nicht wieder angezeigt.') . '</h2>'
             . '<form method="post" action="' . self::h(self::u('/einrichtung')) . '" autocomplete="off">' . self::csrfFeld()
             . '<label for="e-url">Adresse der Homepage</label><input id="e-url" name="url" inputmode="url" maxlength="200" value="' . self::h($url !== '' ? $url : (string)(self::$internet['homepage'] ?? '')) . '" placeholder="https://www.praxis-beispiel.example.org" required>'
             . '<label for="e-schluessel">Schlüssel aus WordPress <span class="muted">(Einstellungen → Praxisherz-Hinweise)</span></label>'
             . '<input id="e-schluessel" name="schluessel" type="password" maxlength="64" autocomplete="new-password" spellcheck="false" placeholder="' . ($hatSchluessel ? 'gespeichert – leer lassen, um ihn zu behalten' : '64 Zeichen') . '"' . ($hatSchluessel ? '' : ' required') . '>'
             . '<div class="row-buttons"><button name="aktion" value="einrichten">Speichern und prüfen</button>';
         if (Homepage::eingerichtet()) {
-            $o .= '<button name="aktion" value="uebertragen" class="secondary" formnovalidate>Jetzt übertragen</button>'
+            $v .= '<button name="aktion" value="uebertragen" class="secondary" formnovalidate>Jetzt übertragen</button>'
                 . '<button name="aktion" value="trennen" class="secondary" formnovalidate data-loeschen="Verbindung zur Homepage trennen?" title="Die Mitteilungen bleiben hier gespeichert.">Verbindung trennen</button>';
         }
-        $o .= '</div></form></section>';
-        $o .= '<section class="card" id="wordpress" data-symbol="import"><h2>WordPress einrichten</h2><ol class="steps">'
+        $v .= '</div></form></section>';
+        $v .= '<section class="card" id="wordpress" data-symbol="import"><h2>WordPress einrichten</h2><ol class="steps">'
             . '<li><a class="button secondary" href="' . self::h(self::u('/plugin.zip')) . '" download>Plugin herunterladen</a> <span class="muted">praxisherz-hinweise.zip, Version ' . self::h(Homepage::pluginVersion()) . '</span></li>'
             . '<li>In WordPress: <b>Plugins → Installieren → Plugin hochladen</b> → Datei wählen → <b>Jetzt installieren</b> → <b>Aktivieren</b>.</li>'
             . '<li>In WordPress: <b>Einstellungen → Praxisherz-Hinweise</b> → Schlüssel markieren und kopieren.</li>'
-            . '<li>Hier links die Adresse der Homepage und den Schlüssel eintragen → <b>Speichern und prüfen</b>.</li></ol>'
+            . '<li>Oben unter „Verbindung zur Homepage“ Adresse und Schlüssel eintragen → <b>Speichern und prüfen</b>.</li></ol>'
             . '<h3>Orte auf der Homepage</h3><ul class="hp-orte">'
             . '<li><b>Leiste oben:</b> auf allen Seiten ganz oben.</li><li><b>Kasten auf der Startseite:</b> über dem Inhalt der Startseite (<a href="#texte-kasten">Platz ändern</a>).</li>'
             . '<li><b>Fenster beim Öffnen:</b> erscheint einmal je Besuch und lässt sich schließen.</li>'
             . '<li><b>Kurzcode-Stelle:</b> dort, wo in WordPress <code>[praxisherz_hinweise]</code> in einer Seite oder einem Widget steht.</li></ul>'
             . self::pluginZeile() . '</section>';
-        return $o . self::texteKarte() . self::anfrageKarte() . self::stellenKarte() . self::bewertungKarte() . self::googleKarte($google) . '</div></div>';
+        // Ein Bereich je Thema: Schalter und die Texte dazu
+        $thema = static fn(string $id, string $titel, string $symbol, string $teile): string => '<section class="einst-thema" id="' . $id . '" data-titel="' . $titel . '" data-symbol="' . $symbol . '">' . $teile . '</section>';
+        return $o . '<div data-einst>' . $thema('g-verbindung', 'Verbindung', 'link', $v . self::texteTeil('kasten'))
+            . $thema('g-anfrage', 'Online-Anfrage', 'eingang', self::anfrageKarte() . '<span id="texte"></span>' . self::texteTeil('anfrage'))
+            . $thema('g-bewertung', 'Praxis bewerten', 'stern', self::bewertungKarte() . self::texteTeil('bewertung'))
+            . $thema('g-oeffnungszeiten', 'Öffnungszeiten', 'uhr', self::texteTeil('oeffnung') . self::texteTeil('urlaub'))
+            . $thema('g-stellen', 'Stellen und Lehrpraxis', 'team', self::stellenKarte() . self::texteTeil('stellen'))
+            . self::googleKarte($google) . '</div></div>';
     }
 
     private static function texteVerweis(string $teil, string $was): string {
-        return $was . ': ' . (self::$r['admin'] ? '<a href="' . self::h(self::u('/einrichtung')) . '#texte-' . $teil . '">Einstellungen → Texte</a>.' : 'Einstellungen → Texte (Admin).');
+        return $was . ': ' . (self::$r['admin'] ? '<a href="' . self::h(self::u('/einrichtung')) . '#texte-' . $teil . '">Einstellungen → Öffnungszeiten</a>.' : 'Einstellungen → Öffnungszeiten (Admin).');
     }
 
-    /** Texte und Anzeige auf der Homepage: je Teil eine Ausklappzeile mit eigenem Formular. */
-    private static function texteKarte(): string {
-        $o = '<section class="card hp-texte" id="texte" data-symbol="bearbeiten"><h2>Texte auf der Homepage</h2>';
+    /** Texte eines Themas (Schlüssel aus Texte::TEILE): Ausklappzeile mit eigenem Formular. */
+    private static function texteTeil(string $teil): string {
+        [$titel, $wo] = Texte::TEILE[$teil];
+        $n = Texte::geaendert($teil);
         $alt = Texte::pluginZuAlt();
-        if ($alt !== '') $o .= '<p class="hp-achtung" data-hp-plugin-alt><span class="tag warn">Plugin zu alt</span> Texte und Platz des Kastens gelten erst ab Plugin ' . Texte::TEXTE_AB
-            . ($alt === '?' ? '.' : '; in WordPress ist ' . self::h($alt) . '.') . ' Bis dahin zeigt die Homepage die bisherigen Texte. <a href="#wordpress">Zum Plugin</a></p>';
-        foreach (Texte::TEILE as $teil => [$titel, $wo]) {
-            $n = Texte::geaendert($teil);
-            $o .= '<details class="fold" id="texte-' . $teil . '"><summary><h3>' . self::h($titel) . '</h3><span class="muted hp-klein hp-wo">' . self::h($wo) . '</span>'
-                . ($n ? '<span class="tag ok">' . $n . ' geändert</span>' : '<span class="tag">Standard</span>') . '</summary>'
-                . '<form method="post" action="' . self::h(self::u('/einrichtung')) . '" data-hp-texte data-meldung-hier>' . self::csrfFeld() . '<input type="hidden" name="aktion" value="texte"><input type="hidden" name="id" value="' . $teil . '">'
-                . ($teil === 'kasten' ? self::kastenFelder() : self::textFelder($teil))
-                . ($teil === 'kasten' && Texte::kasten() === null ? '' : '<div class="row-buttons"><button>Speichern und übertragen</button>'
-                    . ($teil === 'oeffnung' ? ' <a class="button secondary" href="' . self::h(self::u('/oeffnungszeiten')) . '">Vorschau</a>' : '') . '</div>') . '</form></details>';
-        }
-        return $o . '</section>';
+        return '<details class="fold hp-texte" id="texte-' . $teil . '"><summary><h2>' . self::h($titel) . '</h2><span class="muted hp-klein hp-wo">' . self::h($wo) . '</span>'
+            . ($n ? '<span class="tag ok">' . $n . ' geändert</span>' : '<span class="tag">Standard</span>') . '</summary>'
+            . ($alt === '' ? '' : '<p class="hp-achtung" data-hp-plugin-alt><b>Plugin zu alt:</b> ' . ($teil === 'kasten' ? 'Der Platz des Kastens gilt' : 'Diese Texte gelten') . ' erst ab Plugin ' . Texte::TEXTE_AB
+                . ($alt === '?' ? '.' : '; in WordPress ist ' . self::h($alt) . '.') . ' <a href="#wordpress">Zum Plugin</a></p>')
+            . '<form method="post" action="' . self::h(self::u('/einrichtung')) . '" data-hp-texte data-meldung-hier>' . self::csrfFeld() . '<input type="hidden" name="aktion" value="texte"><input type="hidden" name="id" value="' . $teil . '">'
+            . ($teil === 'kasten' ? self::kastenFelder() : self::textFelder($teil))
+            . ($teil === 'kasten' && Texte::kasten() === null ? '' : '<div class="row-buttons"><button>Speichern und übertragen</button>'
+                . ($teil === 'oeffnung' ? ' <a class="button secondary" href="' . self::h(self::u('/oeffnungszeiten')) . '">Vorschau</a>' : '') . '</div>') . '</form></details>';
     }
 
     private static function textFelder(string $teil): string {
@@ -423,7 +427,9 @@ final class Ansicht {
         $o = '<section class="card" id="bewertung" data-symbol="stern"><h2>Praxis bewerten</h2>'
             . '<p>Ein Knopf auf der Homepage führt Patientinnen und Patienten zur anonymen Bewertung der Praxis (vier Gesichter, eine Minute). '
             . 'Fragen, Aushang und Auswertung stehen im Modul <b>Fragebogen</b> unter <b>Bewertung</b>; Antworten von der Homepage zählt die Auswertung dort eigens.</p>';
-        if ($link === '') $o .= '<p class="hp-voraus">Noch nicht möglich: Im Modul Fragebogen muss der Briefkasten verbunden und die Bewertung eingeschaltet sein (Fragebogen → Bewertung → Fragen).</p>';
+        if ($link === '') $o .= '<p class="hp-voraus">' . (self::installiert('fragebogen')
+            ? 'Noch nicht möglich: Dafür muss im Fragebogen <a href="/fragebogen/einstellungen#briefkasten">der Briefkasten verbunden</a> und <a href="/fragebogen/bewertung?ansicht=fragen">die Bewertung eingeschaltet</a> sein.'
+            : 'Noch nicht möglich: Dafür braucht es das Modul Fragebogen. ' . hp_modul()->ziel('modul', 'fragebogen', 'Fragebogen installieren')) . '</p>';
         $o .= '<form method="post" action="' . self::h(self::u('/einrichtung')) . '">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="bewertung">'
             . '<label class="check"><input type="checkbox" name="aktiv" value="1"' . ($e['aktiv'] ? ' checked' : '') . '> Bewertung auf der Homepage anbieten</label>'
             . '<label class="check"><input type="checkbox" name="knopf" value="1"' . ($e['knopf'] ? ' checked' : '') . '> Schwebender Knopf unten links auf jeder Seite</label>'
@@ -434,14 +440,17 @@ final class Ansicht {
         return $o . '</section>';
     }
 
-    /** Einrichtung der Online-Anfrage (Rezept, Überweisung, Sonstiges); die Anfragen erscheinen im Modul Telefon unter „Anliegen“. */
+    /** Steht das Modul im Menü (nur für die Einstellungen: Admins sehen dort alle)? */
+    private static function installiert(string $modul): bool { return in_array($modul, hp_modul()->menue()['ids'], true); }
+
     /** Stellen und Bewerbungen: nur Anzeige (ausgeschrieben wird im Modul Personal unter Team → Homepage). */
     private static function stellenKarte(): string {
         $o = '<section class="card" id="stellen" data-symbol="team"><h2>Stellen, Lehrpraxis und Bewerbungen</h2>';
-        if (!Bewerbungen::da()) return $o . '<p class="muted">Stellen und Lehrplätze schreiben Sie im Modul <b>Personal</b> unter Team → Homepage aus. Das Modul Personal ist nicht installiert.</p></section>';
+        if (!Bewerbungen::da()) return $o . '<p class="muted">Stellen und Lehrplätze schreiben Sie im Modul <b>Personal</b> unter Team → Homepage aus. ' . (self::installiert('personal')
+            ? 'Das Modul Personal ist installiert, aber noch nicht verbunden. Bitte Personal und Homepage aktualisieren (Einrichtung → Updates).' : 'Das Modul Personal ist nicht installiert. ' . hp_modul()->ziel('modul', 'personal', 'Personal installieren')) . '</p></section>';
         $stellen = Bewerbungen::stellen();
         $plaetze = Bewerbungen::lehre()['plaetze'];
-        $o .= '<p>Texte, freie Wochen und Ein/Aus stehen im Modul <a href="/personal/team?ansicht=homepage">Personal → Team → Homepage</a>, Überschriften und Fragen des Formulars unter <a href="#texte-stellen">Texte</a>.</p>'
+        $o .= '<p>Texte, freie Wochen und Ein/Aus stehen im Modul <a href="/personal/team?ansicht=homepage">Personal → Team → Homepage</a>, Überschriften und Fragen des Formulars <a href="#texte-stellen">weiter unten</a>.</p>'
             . '<ul><li><code>[praxisherz_stellen]</code> zeigt die offenen Stellen (mit Angaben für die Jobsuche, z. B. Google) und darunter die Lehrpraxis.</li>'
             . '<li><code>[praxisherz_lehrpraxis]</code> zeigt nur die Lehrpraxis, für eine eigene Seite. Bei den Stellen dann <code>[praxisherz_stellen lehrpraxis="nein"]</code>.</li></ul>'
             . '<p class="muted hp-klein">Alle Angaben und bis zu ' . Bewerbungen::MAX_DATEIEN . ' PDF-Dateien (je höchstens 5 MB) werden im Browser verschlüsselt; WordPress sieht nur Geheimtext. '
@@ -456,6 +465,7 @@ final class Ansicht {
         return $o . '<p class="muted hp-klein">Bitte die Datenschutzerklärung der Homepage um das Bewerbungsformular ergänzen.</p></section>';
     }
 
+    /** Einrichtung der Online-Anfrage (Rezept, Überweisung, Sonstiges); die Anfragen erscheinen im Modul Telefon unter „Anliegen“. */
     private static function anfrageKarte(): string {
         $e = Anfragen::einstellungen();
         $s = Anfragen::stand();
@@ -476,7 +486,8 @@ final class Ansicht {
                     ? 'Das Hilfsprogramm für das Hybridverfahren (lib/mlkem.py) lässt sich auf diesem Server nicht starten: Python 3 fehlt oder ist beschädigt (Modul neu installieren).'
                     : ($v['grund'] === 'plugin' ? 'Das Plugin in WordPress ist älter als ' . Anfragen::PLUGIN_HYBRID . '; es aktualisiert sich bei der nächsten Übertragung selbst (sonst von Hand ersetzen).'
                         : 'Umstellung mit der nächsten Übertragung.'))) . '</p>';
-        if (!$telefon) $o .= '<p class="hp-voraus">Das Modul Telefon fehlt oder ist noch nicht verbunden. Ohne Telefon bleiben Anfragen verschlüsselt auf der Homepage liegen.</p>';
+        if (!$telefon) $o .= '<p class="hp-voraus">' . (self::installiert('telefon') ? 'Das Telefon ist installiert, sein Schlüssel fehlt noch. Bitte einmal <a href="/telefon/">das Telefon öffnen</a>.'
+            : 'Das Modul Telefon ist nicht installiert. ' . hp_modul()->ziel('modul', 'telefon', 'Telefon installieren')) . ' Bis dahin bleiben Anfragen verschlüsselt auf der Homepage liegen.</p>';
         $o .= '<form method="post" action="' . self::h(self::u('/einrichtung')) . '">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="anfrage">'
             . '<label class="check"><input type="checkbox" name="aktiv" value="1"' . ($e['aktiv'] ? ' checked' : '') . '> Online-Anfrage auf der Homepage anbieten</label>'
             . '<label class="check"><input type="checkbox" name="knopf" value="1"' . ($e['knopf'] ? ' checked' : '') . '> Schwebender Knopf „Termin · Rezept · Überweisung · Anfrage“ unten rechts auf jeder Seite</label>'
@@ -526,9 +537,11 @@ final class Ansicht {
 
     public static function oeffnungszeiten(string $meldung, ?array $woche, ?array $daten, array $dienste, string $notdienst, int $urlaube = 0): string {
         $o = '<div class="hp">' . self::seitenkopf('oeffnungszeiten', 'Öffnungszeiten') . $meldung . '<div class="hp-zwei"><div class="hp-links">';
+        $darf = self::$r['admin'] || in_array('zeiten', hp_modul()->menue()['basis'], true);
+        $aendern = static fn(string $ziel, string $ansicht): string => $darf ? '<a class="button secondary" href="/verwaltung/zeiten?ansicht=' . $ansicht . '">Ändern</a>' : hp_modul()->ziel($ziel);
 
         $o .= '<section class="card"><div class="hp-listenkopf"><div><h2>Reguläre Sprechzeiten</h2><p class="muted hp-klein">Gepflegt zentral unter Praxis → Öffnungszeiten, '
-            . 'ebenso Feiertage, Urlaub und Sonderöffnungen.</p></div>' . (self::$r['admin'] || $woche !== null ? '<a class="button secondary" href="/verwaltung/zeiten">Ändern</a>' : '') . '</div>';
+            . 'ebenso Feiertage, Urlaub und Sonderöffnungen.</p></div>' . $aendern('zeiten-woche', 'woche') . '</div>';
         if ($woche === null) {
             $o .= '<p class="muted leerstand">Noch keine Sprechzeiten von Praxisherz erhalten. Bitte unter Praxis → Öffnungszeiten → Zeiten eintragen (Praxisherz ab Basis 0.22.0-beta.55).</p>';
         } else {
@@ -544,7 +557,7 @@ final class Ansicht {
         // Bereitschaftsdienst: gepflegt in Praxis → Öffnungszeiten → Bereitschaftsdienst (Basis); hier nur zur Übersicht.
         $o .= '<section class="card hp-liste" id="dienst"><div class="hp-listenkopf"><div><h2>Ärztlicher Bereitschaftsdienst</h2><p class="muted hp-klein">Gepflegt zentral unter '
             . 'Praxis → Öffnungszeiten → Bereitschaftsdienst: jede Woche gleich, an Feiertagen oder einzelnen Tagen abweichend.</p></div>'
-            . '<a class="button secondary" href="/verwaltung/zeiten?ansicht=dienst">Ändern</a></div>';
+            . $aendern('zeiten-dienst', 'dienst') . '</div>';
         $praxen = Praxen::nachId();
         if (!$dienste) $o .= '<p class="muted leerstand">Noch kein Bereitschaftsdienst eingetragen. Außerhalb der Sprechzeiten steht dann nur der Hinweis.</p>';
         else {
@@ -564,7 +577,7 @@ final class Ansicht {
             . '<h3>Liste der Praxisurlaube</h3><p>Alle eingetragenen Urlaube der nächsten ' . ((($m = Texte::urlaub()['monate']) === 1) ? 'vier Wochen' : $m . ' Monate') . ' als Liste, zum Beispiel für eine eigene Seite „Urlaub“ (Plugin ab Version 0.10.0). Vergangene Urlaube fallen von selbst heraus.</p>'
             . '<div class="hp-code"><code>[praxisherz_urlaube]</code><button type="button" class="secondary" data-kopieren="[praxisherz_urlaube]">Kopieren</button></div>'
             . '<p class="muted hp-klein">' . self::texteVerweis('urlaub', 'Überschrift, Zeitraum und Vertretungspraxen') . ' Nur an einer Stelle anders: <code>titel="…"</code>, <code>monate="6"</code>, <code>vertretung="nein"</code>. '
-            . 'Derzeit ' . (($n = $urlaube) === 1 ? 'steht 1 Urlaub' : 'stehen ' . $n . ' Urlaube') . ' an (Praxis → Öffnungszeiten → Urlaube).</p></section>';
+            . 'Derzeit ' . ($urlaube === 1 ? 'steht ' : 'stehen ') . '<a href="/verwaltung/zeiten?ansicht=urlaube">' . $urlaube . ($urlaube === 1 ? ' Urlaub' : ' Urlaube') . '</a> an.</p></section>';
 
         $o .= '</div><aside class="card hp-vorschau-karte" aria-label="Vorschau"><h2>So sieht es auf der Homepage aus ' . \PraxisherzModul::hilfe('Zustand jetzt. Auf der Homepage rechnet der Browser jede Minute neu: „Jetzt geöffnet“, „Mittagspause“ oder „Gerade geschlossen – öffnet in …“; außerhalb der Sprechzeiten erscheint der zuständige Bereitschaftsdienst, bei Urlaub die Vertretung.') . '</h2>'
             . ($daten ? self::karte($daten) : '<p class="muted leerstand">Noch nichts zu zeigen: Sprechzeiten unter Praxis → Öffnungszeiten → Zeiten eintragen.</p>')

@@ -767,7 +767,7 @@ final class Dokumente {
         return [
             ['title' => 'Benötigte Hardware', 'state' => 'done', 'optional' => true, 'hint' => 'Ein Scanner oder Multifunktionsgerät, das in einen Netzwerkordner scannt (Freigabe „Scaneingang“). Für Faxe das Modul Telefon mit einer Faxleitung. Für eine KI im Praxisnetz ein eigener Rechner mit Grafikkarte.'],
             ['title' => 'KI zum Erfassen der Dokumente gewählt', 'state' => Ki::an() ? 'done' : 'open', 'optional' => true, 'link' => '/dokumente/einstellungen#ki',
-                'hint' => $ki['anbieter'] === '' ? 'Ohne KI kommen die Dokumente aufbereitet in den Posteingang; Absender, Art und Patient tragen Sie dann von Hand ein. KI-Anbieter richten Sie unter Einrichtung → Verbindungen ein.' : (Ki::zustand()['grund'] ?: 'Eingestellt.')],
+                'hint' => $ki['anbieter'] === '' ? 'Ohne KI kommen die Dokumente aufbereitet in den Posteingang; Absender, Art und Patient tragen Sie dann von Hand ein. Den Anbieter richten Sie zuerst ein (Einrichtung → Verbindungen → KI).' : (Ki::zustand()['grund'] ?: 'Eingestellt.')],
             ['title' => 'Ablage in T2med freigeschaltet', 'state' => $t2 === null ? 'done' : 'open', 'optional' => true, 'link' => '/dokumente/einstellungen#t2med',
                 'hint' => $t2['text'] ?? 'Dokumente gehen mit einem Klick in die Akte.'],
         ];

@@ -692,7 +692,11 @@ function test_ki_rechner(): void {
     check(str_contains($seite, 'Schlüssel &lt;b&gt; nicht') && !str_contains($seite, 'Schlüssel <b> nicht'), 'Meldung nicht maskiert');
     check(str_contains($seite, 'restrict ' . $pub) && str_contains($seite, 'sudo useradd -m -s /bin/sh ph-aus') && str_contains($seite, 'name="aus" value="1" checked'), 'Einrichtung fehlt');
     check($b->get('/verwaltung/verbindungen?v=ki')->header('Refresh') === null, 'Ruhender Rechner: kein Neuladen');
+    check(str_contains($seite, '>Einschalten</button>') && !str_contains($seite, 'Zum Einschalten fehlt'), 'Einschalten mit MAC-Adresse');
     $rs = json_decode((string)file_get_contents(Connections::$kiRechner), true);
+    file_put_contents(Connections::$kiRechner, json_encode(['rechner' => ['192.0.2.30' => ['mac' => ''] + $rs['rechner']['192.0.2.30']]] + $rs));
+    $ohne = $b->get('/verwaltung/verbindungen?v=ki')->body;
+    check(!str_contains($ohne, '>Einschalten</button>') && str_contains($ohne, 'Zum Einschalten fehlt die MAC-Adresse. <a class="ziel" href="#ki-wol-a1b2c3d4">') && str_contains($ohne, ' id="ki-wol-a1b2c3d4"'), 'ohne MAC-Adresse: Weg zum Feld');
     $rs['rechner']['192.0.2.30']['lage'] = 'faehrt';
     file_put_contents(Connections::$kiRechner, json_encode($rs));
     $unterwegs = $b->get('/verwaltung/verbindungen?v=ki');

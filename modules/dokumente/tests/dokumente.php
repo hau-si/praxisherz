@@ -199,7 +199,7 @@ $e = Ki::laden();
 check(Ki::an() && is_file(Ki::marke()) && $e['zugestimmt']['von'] === 'anna' && $e['zugestimmt']['anbieter'] === '0a0a0a0a' && $e['zugestimmt']['anbieter_name'] === 'OpenAI', 'Zustimmung mit Name und Anbieter vermerkt');
 check(str_contains(wirft(fn() => Ki::speichern($k, ['anbieter' => '0b0b0b0b']), 'anderer Anbieter'), 'zustimmen'), 'anderer externer Anbieter = neue Zustimmung');
 Ki::speichern($k, ['anbieter' => '0b0b0b0b', 'datenschutz' => '1']);
-check(!Ki::an() && str_contains(Ki::zustand()['grund'], 'in der Basis noch nicht bestätigt') && !is_file(Ki::marke()), 'in der Basis nicht bestätigter Anbieter bleibt aus');
+check(!Ki::an() && str_contains(Ki::zustand()['grund'], 'noch nicht bestätigt (Einrichtung → Verbindungen → KI)') && !is_file(Ki::marke()), 'in der Basis nicht bestätigter Anbieter bleibt aus');
 wirft(fn() => Ki::speichern($k, ['anbieter' => 'a1b2c3d4', 'modell' => 'böses modell']), 'Modellname');
 Ki::speichern($k, ['anbieter' => '0a0a0a0a', 'datenschutz' => '1']);
 

@@ -191,6 +191,11 @@ button.ed-mini.breit { padding: 0 9px; }
 .us-reihe { display: flex; gap: 12px 16px; align-items: center; flex-wrap: wrap; }
 .us-reihe > * { margin: 0 !important; }
 .us-reihe input[type=number] { width: 120px; }
+/* Liste: Pad wählen und schicken in einer eigenen Zeile unter den Knöpfen, wenn mehrere Pads infrage kommen */
+form.us-padwahl { flex-wrap: nowrap; gap: 6px; }
+.us-aktionen > div:has(.us-padwahl) { flex-wrap: wrap; }
+:is(.vg-aktionen, .us-aktionen > div) form.us-padwahl { order: 1; flex: 1 0 100%; justify-content: inherit; }
+.us-padwahl select { width: auto; max-width: 150px; min-height: 34px; margin: 0; padding: 4px 8px; font-size: 13px; }
 /* Sprachfassungen */
 .ed-reihe { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ed-reihe select { width: auto; }

@@ -73,16 +73,8 @@ final class Urlaub {
             if (!preg_match('/^([0-9]{1,2})\.\s?([0-9]{1,2})\.?$/D', $v, $m) || !checkdate((int)$m[2], (int)$m[1], 2027)) throw new InvalidArgumentException('Verfall des Resturlaubs bitte als Tag und Monat, zum Beispiel 31.03. (leer = verfällt nicht).');
             $v = sprintf('%02d-%02d', (int)$m[2], (int)$m[1]);
         }
-        $mind = (int)Personal::zahl($d['urlaub_mindest'] ?? '0', 'Mindestbesetzung', 0, 200);
-        $ab = Personal::datum($d['konto_ab'] ?? '', 'Stundenkonto führen ab');
         if (($d['urlaub_start'] ?? '') !== '') Speicher::einstellen('urlaub_start', (string)(int)Personal::zahl($d['urlaub_start'], 'Erstes vollständiges Jahr', 2000, 2100));
         Speicher::einstellen('urlaub_verfall', $v);
-        $je = [];
-        foreach (Personal::ARTEN as $art => $name) {
-            if (isset($d['urlaub_mindest_' . $art])) $je[$art] = (int)Personal::zahl($d['urlaub_mindest_' . $art], 'Mindestbesetzung ' . $name, 0, 200);
-        }
-        Speicher::einstellen('urlaub_mindest', (string)$mind);
-        foreach ($je as $art => $n) Speicher::einstellen('urlaub_mindest_' . $art, (string)$n);
         Speicher::einstellen('urlaub_mail', ($d['urlaub_mail'] ?? '') === '1' ? '1' : '0');
         Speicher::einstellen('urlaub_verfall_hinweis', ($d['urlaub_verfall_hinweis'] ?? '') === '1' ? '1' : '0');
         if (isset($d['urlaub_rundung'])) {
@@ -95,7 +87,16 @@ final class Urlaub {
         }
         if (isset($d['urlaub_alter'])) Speicher::einstellen('urlaub_alter', (string)(int)Personal::zahl($d['urlaub_alter'], 'Alter für den Zusatzurlaub', 18, 70));
         if (isset($d['urlaub_alter_tage'])) Speicher::einstellen('urlaub_alter_tage', (string)(int)Personal::zahl($d['urlaub_alter_tage'], 'Zusatztage ab diesem Alter', 0, 10));
-        Speicher::einstellen('konto_ab', $ab);
+    }
+
+    /** Mindestbesetzung insgesamt und je Berufsgruppe: eigenes Formular unter Einstellungen → Dienstplan; ändert nur mitgeschickte Zahlen. */
+    public static function mindestSpeichern(array $d): void {
+        $neu = [];
+        foreach (['' => 'insgesamt'] + Personal::ARTEN as $art => $name) {
+            $feld = 'urlaub_mindest' . ($art === '' ? '' : '_' . $art);
+            if (isset($d[$feld])) $neu[$feld] = (int)Personal::zahl($d[$feld], 'Mindestbesetzung ' . $name, 0, 200);
+        }
+        foreach ($neu as $feld => $n) Speicher::einstellen($feld, (string)$n);
     }
 
     // ---- Feiertage und Schließtage der Praxis ---------------------------------------------------------------------------------

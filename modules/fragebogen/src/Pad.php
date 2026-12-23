@@ -24,7 +24,7 @@ final class Pad {
 
     /** Auftrag ablegen; liefert die Kennung. */
     public static function zeigen(array $e, string $praxis, ?int $jetzt = null): string {
-        if (!self::bereit()) throw new \InvalidArgumentException('Kein Unterschriftenpad eingerichtet (Modul Signatur → Einstellungen).');
+        if (!self::bereit()) throw new \InvalidArgumentException('Kein Unterschriftenpad eingerichtet (Signatur → Einstellungen → Unterschriftenpads).');
         $ordner = self::$austausch . '/pad-qr';
         if (!is_dir($ordner) && !@mkdir($ordner, 0770) && !is_dir($ordner)) throw new \RuntimeException('Der Austauschordner mit der Signatur ist nicht beschreibbar.');
         $link = Einladungen::link($e);

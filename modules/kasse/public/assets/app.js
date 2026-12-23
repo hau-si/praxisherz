@@ -54,8 +54,13 @@
     const ziel = feld('message');
     Object.assign(ziel, {textContent: satz, hidden: !satz, title: technisch.length ? 'Technische Angabe für den Admin: ' + technisch.join(', ') : ''});
     ziel.classList.toggle('ok', !!ok);
-    // Eingebettet kennt nur die Startseite die Wege zu den Einstellungen („Einrichtung → …“ wird dort zum Link).
-    try { if (window.parent !== window) window.parent.Praxisherz?.verlinken?.(ziel); } catch (e) { /* ohne Link lesbar */ }
+  }
+
+  /** Text nur bei Änderung setzen: Ein darin schon verlinkter Menüweg bleibt sonst nicht anklickbar. */
+  function satzSetzen(ziel, text) {
+    if (ziel.dataset.satz === text) return;
+    ziel.dataset.satz = text;
+    ziel.textContent = text;
   }
 
   /** Aktion an api.php. leise = ohne Zutun der Person (Kopf X-Praxisherz-Hintergrund, verlängert die Sitzung nicht); verlassen = die Ansicht geht gerade zu (ksRueck). */
@@ -181,7 +186,7 @@
     signaturKnopf(summe);
     const hinweis = feld('pay-method-note');
     hinweis.hidden = !!st.local_receipts;
-    hinweis.textContent = 'Für Bar und Überweisung bitte zuerst Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.';
+    satzSetzen(hinweis, 'Für Bar und Überweisung bitte zuerst Praxisname und Anschrift unter Einrichtung → Praxisdaten eintragen.');
     document.querySelectorAll('.invoice-pay').forEach(k => {
       k.disabled = Z.beschaeftigt || !!st.reader_payment;
       k.title = st.reader_payment ? TERMINAL_BELEGT : '';
@@ -262,7 +267,7 @@
   /**
    * Rechnung drucken (Wirkung wie das Bauteil „Drucken vor oder nach dem Vorgang“, docs/MODUL-GESTALTUNG.md): Ein Klick druckt das Original
    * sofort am Praxisdrucker; sonst druckt die Kasse nach der Zahlung von selbst, wenn der Haken danachHaken() gesetzt ist (Vorwahl aus
-   * Einstellungen → Zahlung und Druck). Schon gedruckt ⇒ danach nie noch einmal; ein zweiter Druck nur nach Rückfrage.
+   * Einstellungen → Was gedruckt wird). Schon gedruckt ⇒ danach nie noch einmal; ein zweiter Druck nur nach Rückfrage.
    */
   const vorabMoeglich = rechnung => !!(Z.stand.print?.office && rechnung.letter?.postable);
   const uhr = zeit => new Date(zeit * 1000).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'});
@@ -368,7 +373,7 @@
       sessionStorage.removeItem(schluessel);
       zahlungZeigen();
     });
-    const barZuerst = st.ablauf?.zahlart === 'cash';   // Einstellungen → Zahlung und Druck: üblich bar ⇒ „Bar“ ist der grüne Knopf
+    const barZuerst = st.ablauf?.zahlart === 'cash';   // Einstellungen → Zahlungsart und Ablauf: üblich bar ⇒ „Bar“ ist der grüne Knopf
     const ausloeser = {
       card: grossKnopf('karte', betrag + ' mit Karte', (barZuerst ? 'secondary' : 'primary') + ' invoice-pay'),
       cash: grossKnopf('bar', barZuerst ? betrag + ' bar' : 'Bar', (barZuerst ? 'primary' : 'secondary') + ' invoice-cash'),
@@ -426,7 +431,7 @@
     const mailFelder = knoten('div', '', 'invoice-versand');
     mailFelder.append(mailZeile);
     if (mitSms) mailFelder.append(handyZeile);
-    if (mitSms && st.versand && !st.versand.sms) mailFelder.append(knoten('p', 'SMS ist in Praxisherz noch nicht eingerichtet (Einrichtung → Verbindungen).', 'tag warn'));
+    if (mitSms && st.versand && !st.versand.sms) mailFelder.append(knoten('p', 'SMS ist noch nicht eingerichtet (Einrichtung → Verbindungen → SMS).', 'tag warn'));
     mailFelder.append(knoten('p', mitSms ? 'Verschlüsselt; das Passwort kommt getrennt per SMS.' : 'Verschlüsselt; Passwort ist das Geburtsdatum (TTMMJJJJ).', 'muted small'));
     const woher = {fragebogen: 'Vom Patienten im Fragebogen gewählt', signatur: 'Vom Patienten am Unterschriftenpad gewählt'}[wahl.quelle];
     const herkunft = knoten('p', woher && wahl.weg ? woher + ': ' + (wahl.weg === 'mail' ? 'per E-Mail' + ({sms: ', Passwort per SMS', birthdate: ', Passwort ist das Geburtsdatum'}[wahl.passwort] || '')
@@ -832,7 +837,7 @@
     feld('service-vat').disabled = steuer.small_business;
     const hinweis = feld('service-vat-note');
     hinweis.hidden = !steuer.small_business;
-    hinweis.textContent = 'Kleinunternehmerregelung ist eingeschaltet: Rechnungen werden ohne MwSt. erstellt (Praxisherz: Einrichtung → Praxisdaten).';
+    satzSetzen(hinweis, 'Kleinunternehmerregelung ist eingeschaltet: Rechnungen werden ohne MwSt. erstellt (Einrichtung → Praxisdaten → Steuer).');
   }
 
   // ---- GOÄ-Rechner: Einfachsatz und Endbetrag → Faktor und Preis (Hilfsfunktionen in goae-calc.js) ---------------------------------
@@ -1068,7 +1073,6 @@
       const satz = document.createElement('span');
       satz.textContent = ' Für den Eintrag in die Akte fehlt die Anmeldung bei T2med (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte). Ohne Zugriff bitte den Admin fragen.';
       ziel.append(satz);
-      try { if (window.parent !== window) window.parent.Praxisherz?.verlinken?.(satz); } catch (e) { /* ohne Link lesbar */ }
       return;
     }
     const verweis = document.createElement('a');
@@ -1168,7 +1172,9 @@
     if (erfolgreich) { fertigListe(z); feld('invoice-print-status').hidden = true; } else feld('fertig-liste').hidden = true;
     feld('payment-amount').textContent = euro(z.amount_cents);
     feld('payment-reference').textContent = z.t2med_invoice ? 'T2med-Rechnung ' + z.t2med_invoice : z.invoice_number ? 'Rechnungsnummer: ' + z.invoice_number : z.reference;
-    Object.assign(feld('payment-error'), {textContent: z.error_message, hidden: !z.error_message});
+    const technik = /\s*\((HTTP \d{3})\)/.exec(z.error_message || '');
+    satzSetzen(feld('payment-error'), (z.error_message || '').replace(technik?.[0] || '', ''));
+    Object.assign(feld('payment-error'), {hidden: !z.error_message, title: technik ? 'Technische Angabe für den Admin: ' + technik[1] : ''});
     const [titel, text, zeichen] = kartenInhalt(z);
     feld('payment-title').textContent = titel;
     feld('payment-description').textContent = text;
@@ -1215,7 +1221,7 @@
     }
   }
 
-  // ---- Rechnungsdruck nach der Zahlung (Einstellung: Einstellungen → Zahlung und Druck) -----------------------------------------------------------------------
+  // ---- Rechnungsdruck nach der Zahlung (Einstellung: Einstellungen → Was gedruckt wird) -----------------------------------------------------------------------
 
   /**
    * Hilfsaufträge nach erfolgreicher Zahlung (Rechnung drucken, Rechnungs-PDF ablegen): Der Server erledigt jeden höchstens
@@ -1283,6 +1289,8 @@
     feld('patient-link').hidden = !st.t2med;
     // Leistungen verwalten nur mit dem Recht dafür (der Server prüft es ebenfalls).
     feld('manage-toggle').hidden = !st.katalog;
+    feld('catalog-gear').hidden = feld('empty-neu').hidden = !st.katalog;
+    feld('empty-admin').hidden = !!st.katalog;
     if (!st.katalog) feld('manager').hidden = true;
     feld('patient-birth').textContent = st.patient.birthdate ? 'Geboren am ' + datumDE(st.patient.birthdate) : '';
     feld('free-patient').hidden = !st.manual;
@@ -1356,7 +1364,7 @@
     const frei = freierBetrag(), summe = auswahlRechnung(gewaehlteIds()).summe + frei;
     if (!Number.isFinite(frei)) return ['Bitte den sonstigen Betrag prüfen, z. B. 12,50.', 'manual'];
     if (!(summe > 0)) return ['Bitte zuerst eine Leistung wählen oder einen Betrag eintragen.', 'service-search'];
-    if (summe > Z.stand.max_amount_cents) return [`Der Betrag liegt über dem Höchstbetrag je Zahlung (${euro(Z.stand.max_amount_cents)}, Einstellungen → SumUp).`, 'manual'];
+    if (summe > Z.stand.max_amount_cents) return [`Der Betrag liegt über dem Höchstbetrag je Zahlung (${euro(Z.stand.max_amount_cents)}, Einstellungen → Höchstbetrag).`, 'manual'];
     return null;
   }
 
@@ -1472,7 +1480,7 @@
   feld('receipt').onclick = () => {
     if (!Z.beschaeftigt && belegMoeglich()) window.open(belegAdresse(), '_blank', 'noopener,noreferrer');
   };
-  const statusZeile = id => text => { feld(id).textContent = text; feld(id).hidden = !text; };
+  const statusZeile = id => text => { satzSetzen(feld(id), text); feld(id).hidden = !text; };
   const mailStand = statusZeile('receipt-mail-status');
   const bonStand = statusZeile('receipt-print-status');
 
@@ -1504,8 +1512,10 @@
     const knopf = feld('receipt-mail');
     knopf.hidden = false;
     if (!Z.stand.mail_enabled) {
-      knopf.textContent = 'Beleg mailen – E-Mail-Versand nicht eingerichtet';
+      knopf.textContent = 'Beleg mailen';
       knopf.disabled = true;
+      satzSetzen(feld('receipt-mail-status'), 'E-Mail-Versand ist nicht eingeschaltet (Einstellungen → E-Mail-Versand).');
+      feld('receipt-mail-status').hidden = false;
       return;
     }
     if (!Z.empfaenger) {
@@ -1744,5 +1754,14 @@
   try {
     const bauteil = window.Praxisherz?.wege ? null : window.parent !== window && window.parent.Praxisherz?.wege;
     if (bauteil) bauteil(document.body, {ziel: '_top'});
+    // Wege der Basis („Einrichtung → …“, „Praxis → …“): eingebettet läuft kein core.js, also hier auf Gezeigtes und später Eingesetztes anwenden.
+    const verlinken = window.parent !== window ? window.parent.Praxisherz?.verlinken : null;
+    if (verlinken) {
+      verlinken(document.body);
+      new MutationObserver(liste => liste.forEach(m => {
+        if (m.type === 'characterData') verlinken(m.target.parentElement);
+        else m.addedNodes.forEach(k => verlinken(k.nodeType === 1 ? k : k.parentElement));
+      })).observe(document.body, {childList: true, subtree: true, characterData: true});
+    }
   } catch { /* Rahmen nicht erreichbar: Texte bleiben Text */ }
 })();

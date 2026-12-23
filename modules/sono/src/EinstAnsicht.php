@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace PraxisherzSono;
 
-/** Oberfläche der Einstellungen (Geräte, Messwerte, Bilder und Ablage, Akteneintrag, Bilder übernehmen, Zustand) und der Bausteine. */
+/** Oberfläche der Einstellungen nach Thema (Sonogerät, Bilder, Befund-PDF, TIRADS-Rechner, In die Akte, Aufbewahrung) und der Bausteine. */
 final class EinstAnsicht {
     public const CLIPS = ['video' => 'Als Film (MP4) mit einem Standbild', 'einzel' => 'Als Einzelbilder (JPEG)', 'beides' => 'Film und Einzelbilder'];
     public const UMFANG = ['voll' => 'Messwerte, Befund und Beurteilung', 'kurz' => 'Nur die Beurteilung'];
@@ -50,7 +50,7 @@ final class EinstAnsicht {
             // Arbeitsplatz
             $hier = $platz !== null && in_array($platz['id'], array_column($g['plaetze'], 'id'), true);
             $o .= '<h3>Arbeitsplatz ' . Ansicht::hilfe('An einem zugeordneten Arbeitsplatz ist dieses Gerät bei „Neue Untersuchung“ vorgewählt. Zuordnen geht nur an dem PC selbst (Praxisherz erkennt ihn, wenn der Agent die Seite öffnet: Mein Konto → Mein Arbeitsplatz).') . '</h3>';
-            if ($platz === null) $o .= '<p class="hinweis">Dieser PC ist nicht als Arbeitsplatz erkannt. Öffnen Sie diese Seite an dem PC, der neben dem Gerät steht, über den Agent (Aufruf aus T2med oder „Praxisherz öffnen“ am Symbol in der Taskleiste).</p>';
+            if ($platz === null) $o .= '<p class="hinweis">Dieser PC ist nicht als Arbeitsplatz erkannt (Mein Konto → Mein Arbeitsplatz). Öffnen Sie diese Seite an dem PC, der neben dem Gerät steht, über den Agent (Aufruf aus T2med oder „Praxisherz öffnen“ am Symbol in der Taskleiste).</p>';
             else {
                 $o .= '<form method="post" action="' . self::h(Ansicht::u('/einstellungen', ['g' => $g['id']])) . '#geraete" class="inline">' . Ansicht::csrfFeld() . '<input type="hidden" name="aktion" value="' . ($hier ? 'platz-loesen' : 'platz') . '"><input type="hidden" name="g" value="' . $g['id'] . '">'
                     . '<button class="secondary mit-icon" type="submit">' . Ansicht::ico('bildschirm') . ($hier ? 'Zuordnung zu diesem Arbeitsplatz („' . self::h($platz['name']) . '“) lösen' : 'Diesem Arbeitsplatz („' . self::h($platz['name']) . '“) zuordnen') . '</button></form>';
@@ -74,7 +74,7 @@ final class EinstAnsicht {
     private static function messwerte(array $q): string {
         $liste = Geraete::liste();
         $o = '<section class="card" id="messwerte" data-symbol="tabelle"><h2>Messwerte ' . Ansicht::hilfe('Schickt das Gerät Messungen mit (Messbericht, „Structured Report“), ordnen Sie hier einmal zu, welche Messung zu welchem Wert im Befund gehört. Die Zuordnung ist das Profil des Geräts; es lässt sich als Datei weitergeben und bei einem gleichen Gerät einlesen.') . '</h2>';
-        if (!$liste) return $o . '<p class="leerstand">Erst ein Gerät einrichten.</p></section>';
+        if (!$liste) return $o . '<p class="leerstand"><a href="' . self::h(Ansicht::u('/einstellungen', ['g' => 'neu'])) . '#geraete">Zuerst ein Gerät einrichten.</a></p></section>';
         $mg = (int)($q['mg'] ?? $liste[0]['id']);
         $g = Geraete::eins($mg) ?? $liste[0];
         if (count($liste) > 1) {
@@ -122,11 +122,18 @@ final class EinstAnsicht {
                 . '<p class="hinweis">Darin entsteht je Patient ein Ordner mit der <strong>Patientennummer aus T2med</strong> und je Untersuchung ein Unterordner, z. B. <code>' . self::h(Uebertragung::unterordner(['nummer' => '4711', 'bilder_zeit' => time(), 'erstellt' => time(), 'art' => 'abdomen', 'nr' => 'PH00000123']))
                 . '</code> mit <code>Bild-001.jpg</code>, <code>Clip-004.mp4</code> und <code>Befund.pdf</code>. Die Dateinamen enthalten keinen Patientennamen.</p>';
         }
-        $o .= '<div class="so-felder"><label>Bilder auf dem Server behalten (Monate) ' . Ansicht::hilfe('0 = unbegrenzt. Sonst werden Bilder, die schon im Netzwerkordner liegen, nach dieser Zeit ausgelagert: Die großen Dateien liegen dann nur noch im Netzwerkordner, auf dem Server bleibt eine kleine Vorschau. Die Untersuchung bleibt sichtbar; für den Vergleich holt der Knopf „Bilder holen“ die Bilder in voller Größe zurück (nach einer Woche liegen sie wieder nur im Netzwerkordner). Bitte die Ordner im Netzwerkordner dafür nicht umbenennen oder verschieben.')
-            . '<input name="behalten_monate" inputmode="numeric" maxlength="3" value="' . (int)Speicher::wert('behalten_monate', '0') . '"></label>'
+        return $o . '<p class="so-ed-fuss"><button class="primary" type="submit">Speichern</button></p></form></section>';
+    }
+
+    /** Alle Fristen an einer Stelle: einstellbare im Formular, feste als Satz (Werte wie in lib/sonodienst.py und Auskunft). */
+    private static function aufbewahrung(): string {
+        $m = (int)Speicher::wert('behalten_monate', '0');
+        return '<section class="card" id="aufbewahrung" data-symbol="archiv"><h2>Aufbewahrung</h2>' . self::form('aufbewahrung', 'aufbewahrung') . '<div class="so-felder"><label>Bilder auf dem Server behalten (Monate) ' . Ansicht::hilfe('0 = unbegrenzt. Sonst werden Bilder, die schon im Netzwerkordner liegen, nach dieser Zeit ausgelagert: Die großen Dateien liegen dann nur noch im Netzwerkordner, auf dem Server bleibt eine kleine Vorschau. Die Untersuchung bleibt sichtbar; für den Vergleich holt der Knopf „Bilder holen“ die Bilder in voller Größe zurück (nach einer Woche liegen sie wieder nur im Netzwerkordner). Bitte die Ordner im Netzwerkordner dafür nicht umbenennen oder verschieben.')
+            . '<input name="behalten_monate" inputmode="numeric" maxlength="3" value="' . $m . '"></label>'
             . '<label>Auftrag bleibt auf der Warteliste (Stunden)<input name="warteliste_stunden" inputmode="numeric" maxlength="2" value="' . (int)Speicher::wert('warteliste_stunden', '16') . '"></label></div>'
+            . ($m > 0 && Speicher::wert('ablage_ziel') === '' ? '<p class="error">Ohne Netzwerkordner bleiben alle Bilder auf dem Server (Einstellungen → Bilder und Netzwerkordner).</p>' : '')
+            . '<p class="hinweis">0 Monate = unbegrenzt. Ausgelagert wird nur, was schon im Netzwerkordner liegt. Untersuchungen und Befunde löscht Sono nie von selbst. Fest eingestellt: von der Warteliste genommene Aufträge 1 Tag, zurückgeholte Bilder 7 Tage, nicht lesbare Dateien vom Gerät 30 Tage.</p>'
             . '<p class="so-ed-fuss"><button class="primary" type="submit">Speichern</button></p></form></section>';
-        return $o;
     }
 
     private static function pdf(\PraxisherzModul $k): string {
@@ -143,7 +150,7 @@ final class EinstAnsicht {
     }
 
     private static function akte(): string {
-        $o = '<section class="card" id="akte" data-symbol="herz"><h2>Eintrag in T2med ' . Ansicht::hilfe('Beim Übertragen entsteht in der Patientenakte ein Texteintrag mit diesem Kürzel und das PDF als Dokument. Das Kürzel muss es in T2med als Karteikartentyp geben (Vorgabe „s“ = Sono), sonst steht der Eintrag dort unter „Sonstige“. T2med nimmt Einträge nur an, solange die Akte aus T2med heraus geöffnet wurde (höchstens 4 Stunden).') . '</h2>' . self::form('akte', 'akte')
+        $o = '<section class="card" id="akte" data-symbol="herz"><h2>In die Akte ' . Ansicht::hilfe('Beim Übertragen entsteht in der Patientenakte ein Texteintrag mit diesem Kürzel und das PDF als Dokument. Das Kürzel muss es in T2med als Karteikartentyp geben (Vorgabe „s“ = Sono), sonst steht der Eintrag dort unter „Sonstige“. T2med nimmt Einträge nur an, solange die Akte aus T2med heraus geöffnet wurde (höchstens 4 Stunden).') . '</h2>' . self::form('akte', 'akte')
             . '<div class="so-felder"><label>Kürzel des Eintrags<input name="akte_kuerzel" maxlength="12" pattern="[A-Za-z0-9ÄÖÜäöü]{1,12}" value="' . self::h(Speicher::wert('akte_kuerzel', 's')) . '"></label><label>Inhalt des Eintrags<select name="akte_umfang">';
         $leistung = '<label>Kürzel der Zeile „Leistung“ ' . Ansicht::hilfe('Die Leistungsziffern gehen als eigene Freitextzeile mit diesem Kürzel an T2med (Vorgabe „Leistung“). Die Zeilenart muss es in T2med geben, sonst lehnt T2med die Übertragung ab. Ohne Kürzel stehen sie abgesetzt am Ende des Sono-Eintrags.') . '<input name="leistung_kuerzel" maxlength="12" pattern="[A-Za-z0-9ÄÖÜäöü]{0,12}" value="' . self::h(Speicher::wert('leistung_kuerzel', Bausteine::LEISTUNG_KUERZEL)) . '" placeholder="leer = im Sono-Eintrag"></label>';
         foreach (self::UMFANG as $id => $t) $o .= '<option value="' . $id . '"' . (Speicher::wert('akte_umfang', 'voll') === $id ? ' selected' : '') . '>' . self::h($t) . '</option>';
@@ -151,7 +158,7 @@ final class EinstAnsicht {
         foreach (Uebertragung::BILDER as $id => $t) $o .= '<option value="' . $id . '"' . (Uebertragung::bilderArt() === $id ? ' selected' : '') . '>' . self::h($t . ($id === 'tiff' ? ' – nicht von T2med dokumentiert' : '')) . '</option>';
         $o .= '</select></label>'
             . '</div>' . sono_modul()->ohneAufrufZeile('Ist der Patient nicht (mehr) aus T2med geöffnet, z. B. bei einem neuen Befund zu übernommenen Bildern oder nach mehr als 4 Stunden, überträgt Sono den Befund trotzdem. Ohne Device Flow geht er per GDT, wenn GDT für Sono eingeschaltet ist.')
-            . '<h3>Schnellstart aus T2med ' . Ansicht::hilfe('Neben „Sono“ gibt es in T2med (Einrichtung → T2med → Drittanbieter-Anbindung) drei Schnellstart-Knöpfe und „Archiv“. Ein Schnellstart setzt den geöffneten Patienten mit einem Klick auf die Warteliste des Geräts an diesem Arbeitsplatz. „Archiv“ zeigt die bisherigen Untersuchungen des Patienten.') . '</h3><div class="so-felder">';
+            . '<h3>Schnellstart aus T2med ' . Ansicht::hilfe('Neben „Sono“ gibt es in T2med (Einrichtung → T2med → Drittanbieter) drei Schnellstart-Knöpfe und „Archiv“. Ein Schnellstart setzt den geöffneten Patienten mit einem Klick auf die Warteliste des Geräts an diesem Arbeitsplatz. „Archiv“ zeigt die bisherigen Untersuchungen des Patienten.') . '</h3><div class="so-felder">';
         foreach ([1, 2, 3] as $n) {
             $o .= '<label>Schnellstart ' . $n . '<select name="schnell_' . $n . '">';
             foreach (Bausteine::ARTEN as $id => $t) $o .= '<option value="' . $id . '"' . (Start::schnellArt($n) === $id ? ' selected' : '') . '>' . self::h($t) . '</option>';
@@ -172,7 +179,7 @@ final class EinstAnsicht {
             }
             $o .= '</ul>';
         }
-        if ($platz === null) $o .= '<p class="hinweis">Dieser PC ist nicht als Arbeitsplatz erkannt: Praxisherz einmal über den Agent öffnen (Aufruf aus T2med oder „Praxisherz öffnen“ am Symbol in der Taskleiste; Mein Konto → Mein Arbeitsplatz).</p>';
+        if ($platz === null) $o .= '<p class="hinweis">Dieser PC ist nicht als Arbeitsplatz erkannt (Mein Konto → Mein Arbeitsplatz). Bitte Praxisherz einmal über den Agent öffnen: Aufruf aus T2med oder „Praxisherz öffnen“ am Symbol in der Taskleiste.</p>';
         elseif (!Geraete::istWahlPlatz($platz)) {
             $o .= '<form method="post" action="' . self::h(Ansicht::u('/einstellungen')) . '#geraete" class="inline">' . Ansicht::csrfFeld() . '<input type="hidden" name="aktion" value="platz-wahl">'
                 . '<button class="secondary mit-icon" type="submit">' . Ansicht::ico('bildschirm') . 'An diesem Arbeitsplatz („' . self::h($platz['name']) . '“) das Gerät immer wählen lassen</button></form>';
@@ -200,14 +207,16 @@ final class EinstAnsicht {
         $aus = array_keys(array_filter(['die Warteliste' => !$d['warteliste'], 'der Bildempfang' => !$d['bilder']]));
         return '<section class="card" id="zustand" data-symbol="verlauf"><h2>Zustand</h2><ul class="so-zeilen">' . $zeile('Warteliste für die Geräte (Port ' . $d['ports']['warteliste'] . ')', $d['warteliste'], 'läuft', 'läuft nicht')
             . $zeile('Bildempfang (Port ' . $d['ports']['bilder'] . ')', $d['bilder'], 'läuft', 'läuft nicht') . '</ul>'
-            . ($aus ? '<p class="error">Gerade ' . (count($aus) > 1 ? 'laufen ' : 'läuft ') . implode(' und ', $aus) . ' nicht. Bitte unter Einrichtung → Dienste den Dienst von Sono neu starten.</p>' : '')
+            . ($aus ? '<p class="error">Gerade ' . (count($aus) > 1 ? 'laufen ' : 'läuft ') . implode(' und ', $aus) . ' nicht. Bitte Sono neu starten: unter Einrichtung → Module → Sono auf „Mehr“, dann auf „Neu starten“.</p>' : '')
             . ($d['stau'] ? '<p class="error">Empfangene Bilder warten: Der Server kann gerade nicht speichern (Festplatte voll?). Es geht nichts verloren, Praxisherz versucht es von selbst weiter.</p>' : '')
             . ($fehler > time() - 7 * 86400 ? '<p class="error">Am ' . date('d.m.Y \u\m H:i', $fehler) . ' Uhr kam eine Datei an, die nicht gewandelt werden konnte (z. B. ein nicht unterstütztes Bildformat). Am Gerät als Bildformat „JPEG“ oder „unkomprimiert“ wählen. Die Datei bleibt 30 Tage im Datenordner des Moduls (fehler).</p>' : '')
             . '<p class="hinweis">Die Verbindung der Geräte ist nicht verschlüsselt und kennt keine Anmeldung (so arbeitet DICOM in der Praxis üblicherweise). Geschützt wird über die Firewall (nur das Netz der Geräte freigeben) und die Liste der eingetragenen Geräte.</p></section>';
     }
 
     public static function einstellungen(\PraxisherzModul $k, array $q, string $server): string {
-        return '<div data-einst>' . self::geraete($k, $q, $server) . self::messwerte($q) . self::bilder($k) . self::pdf($k) . self::tirads() . self::akte() . self::import() . self::zustand() . '</div>';
+        $thema = static fn(string $id, string $titel, string $symbol, string $teile): string => '<section class="einst-thema" id="' . $id . '" data-titel="' . $titel . '" data-symbol="' . $symbol . '">' . $teile . '</section>';
+        return '<div data-einst>' . $thema('g-geraet', 'Sonogerät', 'geraet', self::geraete($k, $q, $server) . self::zustand() . self::messwerte($q)) . $thema('g-bilder', 'Bilder', 'bild', self::bilder($k) . self::import())
+            . self::pdf($k) . self::tirads() . self::akte() . self::aufbewahrung() . '</div>';
     }
 
     // ---- EU-TIRADS -------------------------------------------------------------------------------------------------------

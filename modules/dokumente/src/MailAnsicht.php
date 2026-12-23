@@ -9,7 +9,7 @@ namespace PraxisherzDokumente;
 final class MailAnsicht extends Ansicht {
     public const MELDUNGEN = ['mail-ordner' => 'Ordner gespeichert.', 'mail-ordner-weg' => 'Ordner gelöscht. Seine E-Mails liegen wieder im Eingang.', 'mail-verschoben' => 'Verschoben.',
         'mail-sortiert' => 'Die Vorschläge der KI sind übernommen.', 'mail-vorschlag-weg' => 'Der Vorschlag ist verworfen. Die E-Mail bleibt im Eingang.', 'mail-beantwortet' => 'Die Antwort ist auf dem Weg.',
-        'mail-ki' => 'Die KI hat die E-Mail eingeordnet.', 'mail-ki-spaeter' => 'Die KI ist noch nicht so weit. Das Ergebnis kommt von selbst nach.', 'mail-einst' => 'Gespeichert.', 'mail-export' => 'In den Rechnungsausgang gelegt.', 'mail-anhang' => 'Der Anhang liegt im Posteingang und wird dort aufbereitet.',
+        'mail-ki' => 'Die KI hat die E-Mail eingeordnet.', 'mail-ki-spaeter' => 'Die KI ist noch nicht so weit. Das Ergebnis kommt von selbst nach.', 'mail-export' => 'In den Rechnungsausgang gelegt.', 'mail-anhang' => 'Der Anhang liegt im Posteingang und wird dort aufbereitet.',
         'mail-regel' => 'Regel gespeichert. Sie gilt für E-Mails, die ab jetzt eingehen.', 'mail-regel-weg' => 'Regel gelöscht.', 'mail-zurueck' => 'Das Verschieben ist zurückgenommen.',
         'mail-antwort-zurueck' => 'Zurückgenommen: Es wurde nichts verschickt. Ihr Text steht wieder im Antwortfeld.'];
     private const FEST = ['eingang' => 'eingang', 'rechnungen' => 'rechnung', 'werbung' => 'ansage', 'spam' => 'schutz'];
@@ -108,14 +108,14 @@ final class MailAnsicht extends Ansicht {
         }
         $hier = Mailarchiv::ordnerEins((int)$d['mail_ordner']);
         if ($mfa && $aktiv && $hier && !in_array($hier['fest'], ['eingang', 'spam'], true) && $adresse && Mailarchiv::regelFuer($m['von'], $m['name'], (string)$d['betreff']) === null)
-            $extra[] = self::form('mail-regel-neu', $id, '<button title="E-Mails von ' . dk_h($m['von']) . ' kommen ab jetzt gleich in den Ordner „' . dk_h((string)$hier['name']) . '“. Ändern: Einstellungen → E-Mail-Ordner und Rechnungen.">'
+            $extra[] = self::form('mail-regel-neu', $id, '<button title="E-Mails von ' . dk_h($m['von']) . ' kommen ab jetzt gleich in den Ordner „' . dk_h((string)$hier['name']) . '“. Ändern: Einstellungen → Regeln für E-Mails.">'
                 . self::ico('filter') . 'Absender immer nach „' . dk_h((string)$hier['name']) . '“</button>', 'inline');
 
         $o = '<section class="card dk-dok dk-mailkarte"><header class="dk-dokkopf"><div class="dk-dokname"><h2>' . dk_h($d['betreff'] !== '' ? (string)$d['betreff'] : '(ohne Betreff)') . '</h2><p class="muted">von ' . dk_h(trim($m['name'] . ($m['von'] !== '' ? ' <' . $m['von'] . '>' : '')) ?: 'unbekannt')
             . ' · ' . dk_h(self::zeit((int)$d['eingang'])) . '</p><p class="vg-marken">' . self::tagsVon($d, $m) . '</p></div></header>'
             . self::gesehenZeile($d) . self::aktionen($d, $personen, $k, false, $vorn, $extra) . self::hinweise($d, $personen);
-        if ($telefon === 'ohne' && $mfa && $aktiv) $o .= '<p class="dk-grund">' . self::ico('telefon') . '<span>Diese E-Mail ist ein Anliegen im Telefon und wird dort beantwortet. Dafür brauchen Sie im Telefon das Recht, Anliegen zu lesen. '
-            . (self::$r['admin'] ? '<a href="/verwaltung/gruppen">Recht vergeben</a>' : 'Bitte die Praxisleitung ansprechen.') . '</span></p>';
+        if ($telefon === 'ohne' && $mfa && $aktiv) $o .= '<p class="dk-grund">' . self::ico('telefon') . '<span>Diese E-Mail ist ein Anliegen im Telefon und wird dort beantwortet. '
+            . self::fehlt('Dafür brauchen Sie im Telefon das Recht, Anliegen zu lesen.', '/verwaltung/gruppen', 'Recht vergeben') . '</span></p>';
         if ($mfa && $aktiv && $adresse && $telefon === '' && !$kann) $o .= '<p class="dk-grund">' . self::ico('info') . '<span>' . self::fehlt('Zum Antworten fehlt noch der E-Mail-Versand der Praxis.', '/verwaltung/verbindungen?v=mail') . '</span></p>';
         // Vorschlag der KI für diese E-Mail
         $vor = $aktiv ? Mailarchiv::ordnerEins($m['vorschlag']) : null;
@@ -142,7 +142,7 @@ final class MailAnsicht extends Ansicht {
         if ($mfa && $d['status'] !== 'papierkorb' && ($m['art'] === 'rechnung' || (int)$d['mail_ordner'] === Mailarchiv::fest('rechnungen') || $m['export'] > 0)) {
             $h = Mailarchiv::exportHindernis($k);
             $o .= '<div class="dk-export">' . ($h === '' ? self::form('mail-export', $id, '<button class="button secondary mit-icon"' . ($m['export'] > 0 ? ' data-frage="Noch einmal exportieren?"' : '') . '>' . self::ico('rechnung') . 'In den Rechnungsausgang</button>', 'inline')
-                : '<span class="dk-klein">' . self::fehlt($h, Mailarchiv::rechnungsZiel()[0] !== '' ? '/verwaltung/verbindungen?v=ablage' : self::u('/einstellungen') . '#emails', 'Rechnungsausgang einrichten') . '</span>')
+                : '<span class="dk-klein">' . self::fehlt($h, Mailarchiv::rechnungsZiel()[0] !== '' ? '/verwaltung/verbindungen?v=ablage' : self::u('/einstellungen') . '#rechnungen', 'Rechnungsausgang einrichten') . '</span>')
                 . ($m['export'] > 0 ? '<span class="tag ok">exportiert ' . dk_h(self::zeit($m['export'])) . '</span>' : '') . '</div>';
         }
         foreach ($m['verlauf'] as $x) $o .= '<div class="dk-mantwort"><p class="dk-klein"><strong>Antwort der Praxis</strong> · ' . dk_h((string)($x['name'] ?? '')) . ', ' . dk_h(self::zeit((int)($x['zeit'] ?? 0)))
@@ -221,36 +221,42 @@ final class MailAnsicht extends Ansicht {
             . self::mailKarte($d, $m, $personen, $k) . '</div></div></main>';
     }
 
-    /** Einstellungen → E-Mails: Sortieren durch die KI, Rechnungsausgang, Werbung aufräumen. */
+    /** Einstellungen → E-Mail-Ordner: Sortieren durch die KI. */
     public static function einstFold(\PraxisherzModul $k): string {
+        $wahl = '';
+        foreach (Mailarchiv::SORTIEREN as $w => $text) $wahl .= '<label class="dk-haken"><input type="radio" name="sortieren" value="' . $w . '"' . (Mailarchiv::sortieren() === $w ? ' checked' : '') . '> ' . dk_h($text) . '</label>';
+        return '<details class="fold" id="emails" data-symbol="ordner"><summary><h2>E-Mail-Ordner</h2></summary><div class="fold-body">'
+            . '<p class="hilfe-zeile">E-Mails aus Postfächern mit dem Haken <a href="#post">„als Anliegen“</a> stehen unter „E-Mails“.' . self::hilfe('Jede dieser E-Mails geht sofort ans Telefon zu den Anliegen und zusätzlich ins Archiv unter „E-Mails“. Die KI (Einstellung „KI“) vergibt Art, Tags und Dringlichkeit, fasst zusammen und schlägt Antworten vor. Legen Sie eine E-Mail in einen Ordner, verschwindet sie im Telefon, solange sie dort noch niemand bearbeitet hat. Ohne KI sortieren Sie von Hand.') . '</p>'
+            . (Ki::an($k) || Mailarchiv::sortieren() === 'aus' ? '' : '<p class="dk-klein">Die KI ist noch nicht eingeschaltet, bis dahin sortieren Sie von Hand. <a href="#ki">KI einschalten</a></p>')
+            . self::einstForm('mail-einst', '<fieldset class="dk-feldgruppe"><legend>Sortieren durch die KI</legend>' . $wahl . '</fieldset><button class="button secondary">Speichern</button>') . '</div></details>';
+    }
+
+    /** Einstellungen → Rechnungen aus E-Mails: Ordner im Netzwerkspeicher (Rechnungsausgang) und ob von selbst exportiert wird. */
+    public static function rechnungenFold(\PraxisherzModul $k): string {
         $a = $k->verbindung('ablage');
-        $alleOrdner = Mailarchiv::ordner();
         [$ziel, $ordner] = Mailarchiv::rechnungsZiel();
         $ziele = '<option value="">– nicht eingerichtet –</option>';
         foreach ((array)($a['ziele'] ?? []) as $x) $ziele .= '<option value="' . dk_h((string)$x['id']) . '"' . ($ziel === (string)$x['id'] ? ' selected' : '') . '>' . dk_h((string)$x['name']) . '</option>';
-        $wahl = '';
-        foreach (Mailarchiv::SORTIEREN as $w => $text) $wahl .= '<label class="dk-haken"><input type="radio" name="sortieren" value="' . $w . '"' . (Mailarchiv::sortieren() === $w ? ' checked' : '') . '> ' . dk_h($text) . '</label>';
-        return '<details class="fold" id="emails" data-symbol="ordner"><summary><h2>E-Mail-Ordner und Rechnungen</h2></summary><div class="fold-body">'
-            . '<p class="hilfe-zeile">E-Mails aus Postfächern mit dem Haken „als Anliegen“ stehen unter „E-Mails“.' . self::hilfe('Jede dieser E-Mails geht sofort ans Telefon zu den Anliegen und zusätzlich ins Archiv unter „E-Mails“. Die KI (Einstellung „KI“) vergibt Art, Tags und Dringlichkeit, fasst zusammen und schlägt Antworten vor. Legen Sie eine E-Mail in einen Ordner, verschwindet sie im Telefon, solange sie dort noch niemand bearbeitet hat. Ohne KI sortieren Sie von Hand.') . '</p>'
-            . self::einstForm('mail-einst', '<fieldset class="dk-feldgruppe"><legend>Sortieren durch die KI</legend>' . $wahl . '</fieldset>'
-                . '<div class="dk-zwei"><label class="dk-feld"><span>Rechnungsausgang: Netzwerkspeicher</span><select name="ziel">' . $ziele . '</select></label>'
+        return '<details class="fold" id="rechnungen" data-symbol="rechnung"><summary><h2>Rechnungen aus E-Mails</h2></summary><div class="fold-body">'
+            . '<p>Rechnungen legt Praxisherz als PDF in einen Ordner im Netzwerkspeicher, zum Beispiel für die Buchhaltung (Rechnungsausgang).</p>'
+            . (!$a || !($a['ziele'] ?? []) ? '<p class="dk-klein">Legen Sie zuerst einen Netzwerkspeicher an und setzen Sie dort den Haken bei „Dokumente“. <a href="/verwaltung/verbindungen?v=ablage#ziel-neu">Jetzt einrichten</a></p>' : '')
+            . self::einstForm('mail-rechnung', '<div class="dk-zwei"><label class="dk-feld"><span>Netzwerkspeicher</span><select name="ziel">' . $ziele . '</select></label>'
                 . self::feld('Unterordner dort', 'ordner', $ordner, 'maxlength="80" placeholder="Rechnungen"') . '</div>'
-                . (!$a || !($a['ziele'] ?? []) ? '<p class="dk-klein">Legen Sie zuerst einen Netzwerkspeicher an und setzen Sie dort den Haken bei „Dokumente“. <a href="/verwaltung/verbindungen?v=ablage#ziel-neu">Jetzt einrichten</a></p>' : '')
                 . self::haken('auto', 'Rechnungen von selbst exportieren, sobald sie im Ordner „Rechnungen“ liegen', Speicher::wert('mail_rechnung_auto', '') === '1', 'Gilt für jede E-Mail einmal – egal, ob die KI, eine Regel oder Sie sie in den Ordner legen. Mit „Vorschlagen – ich bestätige“ also erst nach Ihrer Bestätigung.')
-                . self::feld('Werbung und Spam nach so vielen Tagen in den Papierkorb (0 = nie)', 'werbung_tage', Speicher::wert('mail_werbung_tage', '30'), 'type="number" min="0" max="3650"')
-                . '<button class="button primary">Speichern</button>') . self::regelnTeil($alleOrdner) . '</div></details>';
+                . '<button class="button secondary">Speichern</button>') . '</div></details>';
     }
 
-    /** Regeln nach Absender: Liste mit Löschen und ein Formular für eine neue Regel. */
-    private static function regelnTeil(array $alle): string {
+    /** Einstellungen → Regeln für E-Mails (nach Absender): Liste mit Löschen und ein Formular für eine neue Regel. */
+    public static function regelnFold(): string {
+        $alle = Mailarchiv::ordner();
+        $regeln = Mailarchiv::regeln();
         $namen = [];
         $wahl = '';
         foreach ($alle as $x) {
             $namen[(int)$x['id']] = (string)$x['name'];
             if (!in_array($x['fest'], ['eingang', 'spam'], true)) $wahl .= '<option value="' . (int)$x['id'] . '">' . ((int)$x['tiefe'] ? '– ' : '') . dk_h((string)$x['name']) . '</option>';
         }
-        $o = '<h3>Regeln nach Absender</h3><p class="hilfe-zeile">E-Mails bestimmter Absender kommen gleich in einen Ordner.' . self::hilfe('Eine Regel gilt für neu eingehende E-Mails und geht der KI vor. Absender = Adresse, der Teil hinter dem @ oder ein Teil des Namens; zusätzlich oder stattdessen ein Wort im Betreff. Achtung: Was eine Regel einsortiert, verschwindet im Telefon bei den Anliegen. Schneller geht es an einer einsortierten E-Mail mit „E-Mails von … immer nach …“.') . '</p>';
-        $regeln = Mailarchiv::regeln();
+        $o = '<details class="fold" id="mail-regeln" data-symbol="mail"><summary><h2>Regeln für E-Mails</h2>' . ($regeln ? '<span class="tag ok">' . count($regeln) . '</span>' : '') . '</summary><div class="fold-body"><p class="hilfe-zeile">E-Mails bestimmter Absender kommen gleich in einen Ordner.' . self::hilfe('Eine Regel gilt für neu eingehende E-Mails und geht der KI vor. Absender = Adresse, der Teil hinter dem @ oder ein Teil des Namens; zusätzlich oder stattdessen ein Wort im Betreff. Achtung: Was eine Regel einsortiert, verschwindet im Telefon bei den Anliegen. Schneller geht es an einer einsortierten E-Mail mit „Mehr“ → „Absender immer nach …“.') . '</p>';
         if ($regeln) {
             $o .= '<ul class="dk-mregeln">';
             foreach ($regeln as $r) $o .= '<li><span>' . ($r['absender'] !== '' ? 'Absender enthält „' . dk_h($r['absender']) . '“' : '') . ($r['absender'] !== '' && $r['betreff'] !== '' ? ' und ' : '') . ($r['betreff'] !== '' ? 'Betreff enthält „' . dk_h($r['betreff']) . '“' : '')
@@ -259,6 +265,6 @@ final class MailAnsicht extends Ansicht {
             $o .= '</ul>';
         } else $o .= '<p class="leerstand">' . self::ico('filter') . 'Noch keine Regel.</p>';
         return $o . self::einstForm('mail-regel', '<div class="dk-zwei">' . self::feld('Absender enthält', 'absender', '', 'maxlength="80" placeholder="z. B. labor.example.org"') . self::feld('Betreff enthält (freiwillig)', 'betreff', '', 'maxlength="80" placeholder="z. B. Rechnung"') . '</div>'
-            . '<label class="dk-feld"><span>In den Ordner</span><select name="ordner">' . $wahl . '</select></label><button class="button secondary">Regel hinzufügen</button>');
+            . '<label class="dk-feld"><span>In den Ordner</span><select name="ordner">' . $wahl . '</select></label><button class="button secondary">Regel hinzufügen</button>') . '</div></details>';
     }
 }

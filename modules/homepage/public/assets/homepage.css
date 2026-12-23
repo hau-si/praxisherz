@@ -1,6 +1,7 @@
 /* Homepage – im Stil der Basis (core.css); nur Ergänzungen. Keine Inline-Stile (CSP). */
 main.modul { max-width: 1400px; }   /* docs/MODUL-GESTALTUNG.md */
 .hp h2 { font-size: 16px; }
+.hp [data-einst] section.card > h2 { font-size: 18px; }
 .hp-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 14px; }
 .hp-kopf h1 { margin: 6px 0 0; }
 .hp-werkzeuge { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -137,9 +138,9 @@ label.hp-symbolwahl svg { width: 18px; height: 18px; }
 .hp-gliste li { margin: 6px 0; }
 
 /* Texte auf der Homepage (Einstellungen) */
-.hp-texte details.fold > summary { flex-wrap: wrap; }
+details.hp-texte > summary { flex-wrap: wrap; }
 .hp-texte .hp-wo { flex: 1 1 10rem; }
-.hp-texte details.fold > form { padding: 0 0 16px; }
+details.hp-texte > form { padding: 0; }
 .hp-textteil { border: 0; margin: 0 0 18px; padding: 0; min-width: 0; }
 .hp-textteil legend { padding: 0; margin: 0 0 2px; font-weight: 700; font-size: 14px; color: #315f53; }
 .hp-textraster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; align-items: start; }

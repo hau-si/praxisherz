@@ -4,7 +4,7 @@ namespace PraxisherzDokumente;
 
 /**
  * Erfassung der Dokumente durch eine KI: Absender, Art, Datum, Betreff, Patient (Name, Geburtsdatum), Zusammenfassung und ob etwas
- * dringend ist. Gefragt wird über die KI-Verbindung der Basis (Einrichtung → Verbindungen → KI-Anbieter, core_api 7): Das Modul wählt
+ * dringend ist. Gefragt wird über die KI-Verbindung der Basis (Einrichtung → Verbindungen → KI, core_api 7): Das Modul wählt
  * nur, welcher der dort eingerichteten Anbieter diese Aufgabe erledigt, und gibt den Auftrag an den Dienst der Basis – Adresse und
  * Schlüssel kennt es nicht. Wer zuerst bedient wird (z. B. Telefon vor Dokumenten), stellt die Basis ein.
  *
@@ -84,7 +84,7 @@ final class Ki {
         $a = ($k ?? dk_modul())->kiAnbieterMit($e['anbieter']);
         if (!$a) return ['an' => false, 'anbieter' => null, 'grund' => 'Die gewählte KI gibt es nicht mehr. Bitte wählen Sie unter Einstellungen → KI eine andere.'];
         if ($e['nur_lokal'] && $a['extern']) return ['an' => false, 'anbieter' => $a, 'grund' => '„' . $a['name'] . '“ liegt außerhalb der Praxis, erlaubt ist nur eine KI im Praxisnetz. Bitte ändern Sie eines von beiden.'];
-        if (!$a['bereit']) return ['an' => false, 'anbieter' => $a, 'grund' => 'Für „' . $a['name'] . '“ sind die Datenschutz-Hinweise in der Basis noch nicht bestätigt.'];
+        if (!$a['bereit']) return ['an' => false, 'anbieter' => $a, 'grund' => 'Für „' . $a['name'] . '“ sind die Datenschutz-Hinweise noch nicht bestätigt (Einrichtung → Verbindungen → KI).'];
         if ($a['extern'] && (!is_array($e['zugestimmt']) || ($e['zugestimmt']['anbieter'] ?? '') !== $a['id']))
             return ['an' => false, 'anbieter' => $a, 'grund' => '„' . $a['name'] . '“ ist ein externer Dienst: Bitte hier die Hinweise lesen und zustimmen.'];
         return ['an' => true, 'anbieter' => $a, 'grund' => ''];

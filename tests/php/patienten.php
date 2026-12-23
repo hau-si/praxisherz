@@ -108,7 +108,7 @@ check([$v['neu'], $v['gleich'], $v['geaendert'], $v['abweichend']] === [0, 3, 0,
 check(Verzeichnis::eintrag($neu) !== null && Verzeichnis::eintrag($neu)['quelle'] === 'hand', 'von Hand angelegter Patient bleibt');
 // Patientenwahl der anderen Module: nur Patienten, nur Nummer/Namen/Geburtsdatum, alle Wörter müssen passen
 $w = Verzeichnis::patientWahl('mustermann');
-check(count($w) === 1 && $w[0]['nachname'] === 'Mustermann' && array_keys($w[0]) === ['nummer', 'vorname', 'nachname', 'geburt', 'geschlecht'], 'Patientenwahl nach Name ohne Telefonnummern: ' . json_encode($w));
+check(count($w) === 1 && $w[0]['nachname'] === 'Mustermann' && array_keys($w[0]) === ['rid', 'nummer', 'vorname', 'nachname', 'geburt', 'geschlecht'], 'Patientenwahl nach Name ohne Telefonnummern: ' . json_encode($w));
 $w = Verzeichnis::patientWahl('Neu 02.02.2001');
 check(count($w) === 1 && $w[0]['vorname'] === 'Nora' && $w[0]['geburt'] === '2001-02-02', 'Patientenwahl nach Name und Geburtsdatum');
 check(Verzeichnis::patientWahl('Neu 03.02.2001') === [] && Verzeichnis::patientWahl('Apotheke') === [] && Verzeichnis::patientWahl('x') === [], 'Patientenwahl: falsches Datum, feste Nummern und zu kurze Wörter finden nichts');
@@ -794,7 +794,7 @@ check($gm('8201', ['anlegen' => true, 'nur_nummer' => true]) === 'neu' && $ges('
 check($gm('8201', ['anlegen' => true, 'nur_nummer' => true], 'male') === 'gleich' && $ges('8201') === 'female' && $gm('8202', ['anlegen' => true]) === 'neu' && $ges('8202') === '', 'sonst meldet kein Modul das Geschlecht');
 // Weitergabe
 $wahlG = json_decode($b->get('/patienten/wahl?q=8201')->body, true)['treffer'][0];
-check($wahlG === ['nummer' => '8201', 'vorname' => 'Tea', 'nachname' => 'Meldung8201', 'geburt' => '1991-01-01', 'geschlecht' => 'female'], 'Suche der Module: ' . json_encode($wahlG));
+check($wahlG === ['rid' => (int)Verzeichnis::nachPatientennummer('8201')['rid'], 'nummer' => '8201', 'vorname' => 'Tea', 'nachname' => 'Meldung8201', 'geburt' => '1991-01-01', 'geschlecht' => 'female'], 'Suche der Module: ' . json_encode($wahlG));
 $tea = (int)Verzeichnis::nachPatientennummer('8201')['rid'];
 $s = $b->get('/verwaltung/patienten?id=' . $tea)->body;
 check(preg_match('/name="geschlecht" value="female" checked/', $s) === 1 && str_contains($s, 'weiblich') && str_contains($s, '&quot;geschlecht&quot;:&quot;female&quot;'), 'Seite: gezeigt und wählbar');

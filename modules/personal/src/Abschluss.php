@@ -51,23 +51,43 @@ final class Abschluss {
     /**
      * Was dem Abschluss im Weg steht (leer = nichts): Der Monat läuft noch, eine Abmeldung fehlt, über Zeit außerhalb des Zeitmodells ist
      * nicht entschieden, eine Korrektur wartet auf die Freigabe.
-     * @return list<string>
+     * art = monat | abmeldung | rahmen | korrektur; tage = betroffene Tage => Eintrag (für Links direkt dorthin).
+     * @return list<array{art:string,text:string,tage:array<string,int>}>
      */
-    public static function hindernisse(array $m, string $monat): array {
-        if (!self::vorbei($monat)) return ['Der Monat ist noch nicht vorbei.'];
+    public static function offenes(array $m, string $monat): array {
+        if (!self::vorbei($monat)) return [['art' => 'monat', 'text' => 'Der Monat ist noch nicht vorbei.', 'tage' => []]];
         [$von, $bis] = self::bereich($monat);
         $out = [];
-        $fehlt = $offen = 0;
-        foreach (Zeiten::tage($m, $von, $bis) as $t) {
-            if ($t['vergessen'] || $t['laeuft']) $fehlt++;
-            if ($t['offen'] > 0) $offen++;
-        }
-        if ($fehlt > 0) $out[] = $fehlt === 1 ? 'An einem Tag fehlt die Abmeldung.' : 'An ' . $fehlt . ' Tagen fehlt die Abmeldung.';
-        if ($offen > 0) $out[] = ($offen === 1 ? 'An einem Tag' : 'An ' . $offen . ' Tagen') . ' liegt Zeit außerhalb des Zeitmodells, über die noch nicht entschieden ist (werten oder nicht werten).';
+        $neu = static function (string $art, string $text, array $tage = []) use (&$out): void { $out[] = ['art' => $art, 'text' => $text, 'tage' => $tage]; };
+        $alle = Zeiten::tage($m, $von, $bis);
+        $offenTage = array_map(static fn(): int => 0, array_filter($alle, static fn(array $t): bool => $t['offen'] > 0));
+        $fehltTage = self::ohneAbmeldung($m, $monat, $alle);
+        [$fehlt, $offen] = [count($fehltTage), count($offenTage)];
+        if ($fehlt > 0) $neu('abmeldung', $fehlt === 1 ? 'An einem Tag fehlt die Abmeldung.' : 'An ' . $fehlt . ' Tagen fehlt die Abmeldung.', $fehltTage);
+        if ($offen > 0) $neu('rahmen', ($offen === 1 ? 'An einem Tag' : 'An ' . $offen . ' Tagen') . ' liegt Zeit außerhalb des Zeitmodells, über die noch nicht entschieden ist (werten oder nicht werten).', $offenTage);
         $st = self::pdo()->prepare('SELECT COUNT(*) FROM zeit_antraege WHERE mitarbeiter = ? AND status = \'offen\' AND tag >= ? AND tag <= ?');
         $st->execute([(int)$m['id'], $von, $bis]);
-        if (($n = (int)$st->fetchColumn()) > 0) $out[] = $n === 1 ? 'Eine Korrektur wartet auf die Freigabe.' : $n . ' Korrekturen warten auf die Freigabe.';
+        if (($n = (int)$st->fetchColumn()) > 0) $neu('korrektur', $n === 1 ? 'Eine Korrektur wartet auf die Freigabe.' : $n . ' Korrekturen warten auf die Freigabe.');
         return $out;
+    }
+
+    /** @return list<string> */
+    public static function hindernisse(array $m, string $monat): array { return array_column(self::offenes($m, $monat), 'text'); }
+
+    /** Tage des Monats ohne Abmeldung => Eintrag, der offen ist; $tage = schon gelesene Tage des Monats. @return array<string,int> */
+    public static function ohneAbmeldung(array $m, string $monat, ?array $tage = null): array {
+        $out = [];
+        foreach ($tage ?? Zeiten::tage($m, ...self::bereich($monat)) as $tag => $t) {
+            if ($t['vergessen'] || $t['laeuft']) $out[(string)$tag] = self::offenerEintrag($t);
+        }
+        return $out;
+    }
+
+    /** Eintrag eines Tages, um den es geht: der ohne Abmeldung, sonst der letzte. */
+    private static function offenerEintrag(array $t): int {
+        $id = 0;
+        foreach ($t['eintraege'] as $e) { $id = (int)$e['id']; if ((int)$e['geht'] === 0) break; }
+        return $id;
     }
 
     private static function schreiben(int $ma, string $monat, array $felder): void {
@@ -125,13 +145,14 @@ final class Abschluss {
         return array_values(array_filter(Personal::liste(null, $bis), fn($m) => (int)$m['zeit'] === 1 && ($m['eintritt'] === '' || $m['eintritt'] <= $bis) && ($m['austritt'] === '' || $m['austritt'] >= $von)));
     }
 
-    /** @return list<array> je Person: m, ist, soll, tage (Zahl), bestaetigt, zu, zu_name, hindernisse */
+    /** @return list<array> je Person: m, ist, soll, tage (Zahl), bestaetigt, zu, zu_name, offenes, hindernisse */
     public static function uebersicht(string $monat): array {
         $out = [];
         foreach (self::leute($monat) as $m) {
             $z = self::zeile((int)$m['id'], $monat);
             $s = self::summe($m, $monat);
-            $out[] = ['m' => $m, 'ist' => $s['ist'], 'soll' => $s['soll'], 'tage' => count($s['tage']), 'hindernisse' => $z['zu'] > 0 ? [] : self::hindernisse($m, $monat)] + $z;
+            $offenes = $z['zu'] > 0 ? [] : self::offenes($m, $monat);
+            $out[] = ['m' => $m, 'ist' => $s['ist'], 'soll' => $s['soll'], 'tage' => count($s['tage']), 'offenes' => $offenes, 'hindernisse' => array_column($offenes, 'text')] + $z;
         }
         return $out;
     }
@@ -192,7 +213,8 @@ final class Abschluss {
      * Was im Zeitraum jemand ansehen sollte, neueste zuerst: Warnungen der Tage (über 10 Stunden, Pause, Ruhezeit, Abmeldung, Mutterschutz …),
      * Wochen über 48 Stunden, Arbeitstage ohne Zeit und ohne Abwesenheit (bei Minijob spätestens nach sieben Tagen – § 17 MiLoG), später
      * aufgezeichnete Tage bei Minijob, Sonn- und Feiertagsarbeit ohne Ersatzruhetag.
-     * @return list<array{m:array,tag:string,stufe:string,text:string}>
+     * eintrag = Eintrag, der sich dafür öffnen lässt (0 = keiner), nachtrag = für den Tag fehlt die Zeit ganz.
+     * @return list<array{m:array,tag:string,stufe:string,text:string,eintrag:int,nachtrag:bool}>
      */
     public static function auffaellig(string $von, string $bis, ?int $jetzt = null): array {
         $jetzt ??= Zeiten::jetzt();
@@ -203,14 +225,14 @@ final class Abschluss {
         foreach (Personal::liste(null, $heute) as $m) {
             if ((int)$m['zeit'] !== 1 || ($m['austritt'] !== '' && $m['austritt'] < $von)) continue;
             $ma = (int)$m['id'];
-            $neu = static function (string $tag, string $stufe, string $text) use (&$out, $m): void { $out[] = ['m' => $m, 'tag' => $tag, 'stufe' => $stufe, 'text' => $text]; };
+            $neu = static function (string $tag, string $stufe, string $text, int $eintrag = 0, bool $nachtrag = false) use (&$out, $m): void { $out[] = ['m' => $m, 'tag' => $tag, 'stufe' => $stufe, 'text' => $text, 'eintrag' => $eintrag, 'nachtrag' => $nachtrag]; };
             $mo = Zeiten::montag($von);
             $weit = Zeiten::tage($m, $mo, Zeiten::plus(Zeiten::montag($bis), 6), $jetzt);
             $woche = [];
             foreach ($weit as $tag => $t) {
                 $woche[Zeiten::montag($tag)] = ($woche[Zeiten::montag($tag)] ?? 0) + $t['gearbeitet'];
                 if ($tag < $von || $tag > $bis) continue;
-                foreach ($t['warn'] as [$stufe, $text]) if ($stufe !== 'opt') $neu($tag, $stufe, $text);
+                foreach ($t['warn'] as [$stufe, $text]) if ($stufe !== 'opt') $neu($tag, $stufe, $text, self::offenerEintrag($t));
                 $mini = (int)(Urlaub::stand($ma, $tag)['minijob'] ?? 0) === 1;
                 if ($mini) foreach ($t['eintraege'] as $e) {
                     if ((int)$e['erstellt'] > (int)strtotime($tag . ' 23:59:59') + 7 * 86400) { $neu($tag, 'warn', 'Minijob: erst nach mehr als 7 Tagen aufgezeichnet'); break; }
@@ -246,8 +268,8 @@ final class Abschluss {
                 if (!$l) return;
                 $alt = (int)round((strtotime($heute . ' 12:00:00') - strtotime($l['von'] . ' 12:00:00')) / 86400);
                 $wann = $l['von'] === $l['bis'] ? '' : ' (bis ' . Personal::d($l['bis']) . ', ' . $l['n'] . ' Arbeitstage)';
-                if ($l['mini']) $neu($l['von'], $alt > 7 ? 'err' : 'warn', ($alt > 7 ? 'Minijob: Aufzeichnung fehlt seit mehr als 7 Tagen' : 'Minijob: keine Zeit erfasst (spätestens nach 7 Tagen aufzeichnen)') . $wann);
-                else $neu($l['von'], 'warn', 'keine Zeit erfasst und keine Abwesenheit eingetragen' . $wann);
+                if ($l['mini']) $neu($l['von'], $alt > 7 ? 'err' : 'warn', ($alt > 7 ? 'Minijob: Aufzeichnung fehlt seit mehr als 7 Tagen' : 'Minijob: keine Zeit erfasst (spätestens nach 7 Tagen aufzeichnen)') . $wann, 0, true);
+                else $neu($l['von'], 'warn', 'keine Zeit erfasst und keine Abwesenheit eingetragen' . $wann, 0, true);
             };
             for ($d = max($von, $ab, (string)$m['eintritt']), $i = 0; $d <= $ende && $i < 400; $d = Zeiten::plus($d, 1), $i++) {
                 $fehlt = !isset($weit[$d]) && !isset($weg[$d]) && Urlaub::soll($m, $d) > 0;

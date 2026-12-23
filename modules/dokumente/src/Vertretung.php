@@ -5,7 +5,7 @@ namespace PraxisherzDokumente;
 /**
  * Vertretung beim Vidieren: Ist die Ärztin oder der Arzt, dem ein Dokument vorgelegt wurde, heute abwesend, sieht es die Vertretung
  * unter „Zu vidieren“ und darf es vidieren. Wer abwesend ist, meldet das Modul Personal (Austauschordner dokumente_personal,
- * abwesend.json: je Tag nur Anmeldenamen, nie der Grund). Wer wen vertritt, steht unter Einstellungen → Vidieren; ohne Eintrag
+ * abwesend.json: je Tag nur Anmeldenamen, nie der Grund). Wer wen vertritt, steht unter Einstellungen → Vertretung beim Vidieren; ohne Eintrag
  * sehen es alle mit dem Recht „vidieren“.
  */
 final class Vertretung {

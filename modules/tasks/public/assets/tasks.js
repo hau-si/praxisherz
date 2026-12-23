@@ -115,6 +115,19 @@
     suche.form.addEventListener('submit', (e) => { e.preventDefault(); filtern(); });
     filtern();
   }
+  // Artikel und Lieferanten: Liste der Artikel nach Namensschnipseln filtern, Lieferanten ohne Treffer ausblenden
+  const alist = document.querySelector('input[data-alist-suche]');
+  if (alist) alist.addEventListener('input', () => {
+    const woerter = alist.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let treffer = 0;
+    document.querySelectorAll('[data-alist-gruppe]').forEach((g) => {
+      let hier = 0;
+      g.querySelectorAll(':scope > details[data-suche]').forEach((d) => { const an = woerter.every((w) => d.dataset.suche.includes(w)); d.hidden = !an; if (an) hier += 1; });
+      g.hidden = hier === 0;
+      treffer += hier;
+    });
+    document.querySelector('[data-alist-nichts]').hidden = treffer > 0;
+  });
   document.addEventListener('click', (e) => {
     const knopf = e.target.closest('[data-kopieren]');
     if (!knopf) return;
@@ -270,6 +283,7 @@
   let eintraege = [];
   try { eintraege = JSON.parse(sessionStorage.getItem(SPEICHER) || '[]'); } catch (e) { eintraege = []; }
   if (!Array.isArray(eintraege)) eintraege = [];
+  const vorlage = box.querySelector('template[data-scan-artikel]');   // nur, wer bestellt: Artikel zu einem unbekannten Strichcode wählen
   let laeuft = false;
   const merken = () => { try { sessionStorage.setItem(SPEICHER, JSON.stringify(eintraege.slice(-100))); } catch (e) { /* voll: nur nicht merken */ } };
   const suchfeld = () => document.querySelector('input[data-artikel-suche]');
@@ -284,19 +298,20 @@
     liste.textContent = '';
     box.hidden = eintraege.length === 0;
     box.querySelector('[data-scan-zahl]').textContent = String(eintraege.length);
-    const fragen = eintraege.filter((x) => x.frage && !x.antwort).length;
+    const fragen = eintraege.filter((x) => (x.frage && !x.antwort) || x.waehlen).length;
     const warten = eintraege.filter((x) => x.stand === 'wartet' || x.stand === 'sendet').length;
     box.querySelector('[data-scan-offen]').textContent = [warten ? warten + ' in Arbeit' : '', fragen ? (fragen === 1 ? '1 Frage offen' : fragen + ' Fragen offen') : ''].filter(Boolean).join(' · ');
     // Neueste oben; offene Fragen zuerst, damit sie nicht untergehen
-    const reihe = eintraege.slice().reverse().sort((a, b) => (b.frage && !b.antwort ? 1 : 0) - (a.frage && !a.antwort ? 1 : 0));
+    const offen = (x) => (x.frage && !x.antwort) || x.waehlen;
+    const reihe = eintraege.slice().reverse().sort((a, b) => (offen(b) ? 1 : 0) - (offen(a) ? 1 : 0));
     reihe.forEach((x) => {
       const li = document.createElement('li');
-      const art = x.stand === 'gemeldet' ? 'ok' : x.stand === 'fehler' ? 'err' : (x.frage && !x.antwort) ? 'warn' : x.stand === 'nein' ? 'leise' : 'wartet';
+      const art = x.stand === 'gemeldet' ? 'ok' : x.stand === 'fehler' ? 'err' : (offen(x) || x.stand === 'unbekannt') ? 'warn' : x.stand === 'nein' ? 'leise' : 'wartet';
       li.className = 'tk-scanzeile ' + art;
       const was = document.createElement('span');
       was.className = 'tk-scanwas';
       const titel = document.createElement('strong');
-      titel.textContent = x.name || (x.stand === 'fehler' ? 'Nicht erkannt' : 'Wird gemeldet …');
+      titel.textContent = x.name || (x.stand === 'unbekannt' ? 'Unbekannter Strichcode' : x.stand === 'fehler' ? 'Nicht erkannt' : 'Wird gemeldet …');
       const text = document.createElement('small');
       text.textContent = (x.zeit ? x.zeit + ' · ' : '') + (x.text || (x.stand === 'wartet' || x.stand === 'sendet' ? 'Code ' + x.code.slice(0, 40) : ''));
       was.append(titel, text);
@@ -309,7 +324,22 @@
         f.append(q, knopf(x.knopf || 'Ja', 'primary small', () => antworten(x, true)), knopf('Nein', 'secondary small', () => antworten(x, false)));
         li.append(f);
       }
+      if (x.waehlen && vorlage) {
+        const f = document.createElement('span');
+        f.className = 'tk-scanfrage';
+        const wahl = vorlage.content.firstElementChild.cloneNode(true);
+        wahl.value = x.wahl || '0';
+        const ja = knopf('Code merken und melden', 'primary small', () => zuordnen(x, wahl.value));
+        ja.disabled = wahl.value === '0';
+        const feld = document.createElement('span');
+        // „input“ kommt auch aus dem Suchfeld über der Liste, das beim Tippen den ersten Treffer vorwählt
+        ['change', 'input'].forEach((art) => feld.addEventListener(art, () => { x.wahl = wahl.value; ja.disabled = wahl.value === '0'; merken(); }));
+        feld.append(wahl);
+        f.append(feld, ja, knopf('Nicht merken', 'secondary small', () => { x.waehlen = false; merken(); zeichnen(); }));
+        li.append(f);
+      }
       liste.append(li);
+      if (x.waehlen && vorlage) li.dispatchEvent(new CustomEvent('tk-inhalt', { bubbles: true }));
     });
   };
   const senden = (daten) => fetch(box.dataset.scanWarte, { method: 'POST', credentials: 'same-origin',
@@ -323,6 +353,7 @@
     if (j.artikel) x.artikel = j.artikel;
     x.frage = j.frage || '';
     x.knopf = j.knopf || '';
+    x.waehlen = j.stand === 'unbekannt' && !!j.waehlen;
   };
   // Der Reihe nach: so meldet der erste von zwei gleichen Scans, der zweite fragt nach.
   const weiter = () => {
@@ -341,6 +372,13 @@
     zeichnen();
     senden({ artikel: x.artikel, ja: true }).then((j) => { uebernehmen(x, j); x.antwort = 'ja'; merken(); zeichnen(); });
   };
+  const zuordnen = (x, artikel) => {
+    x.waehlen = false;
+    x.stand = 'merkt';
+    x.text = 'Code wird gemerkt …';
+    zeichnen();
+    senden({ code: x.code, artikel: Number(artikel), merken: true }).then((j) => { uebernehmen(x, j); merken(); zeichnen(); });
+  };
   window.tkScanWarte = (code) => {
     const jetzt = new Date();
     eintraege.push({ code: String(code).slice(0, 400), stand: 'wartet', zeit: String(jetzt.getHours()).padStart(2, '0') + ':' + String(jetzt.getMinutes()).padStart(2, '0') + ':' + String(jetzt.getSeconds()).padStart(2, '0') });
@@ -349,7 +387,7 @@
     weiter();
   };
   box.querySelector('[data-scan-leeren]').addEventListener('click', () => {
-    eintraege = eintraege.filter((x) => x.stand === 'wartet' || x.stand === 'sendet' || (x.frage && !x.antwort));
+    eintraege = eintraege.filter((x) => x.stand === 'wartet' || x.stand === 'sendet' || (x.frage && !x.antwort) || x.waehlen);
     merken();
     zeichnen();
     zurueck();

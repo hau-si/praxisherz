@@ -22,6 +22,7 @@ body.embed { background: transparent; margin: 0; }
 .embed .section-heading h2 { font-size: 18px; margin: 0; }
 .embed #manage-toggle { display: none; }
 .embed .gear { display: inline-grid; place-items: center; width: 30px; height: 30px; margin-left: auto; border-radius: 8px; border: 1px solid #dce5e2; color: inherit; text-decoration: none; font-size: 18px; }
+.embed .gear[hidden] { display: none; }
 .embed .gear:hover { background: #eef4f1; }
 .embed .service-search { margin: 0 0 6px; padding: 8px 10px; }
 .embed #services, .embed #groups { overflow-y: auto; max-height: calc(100vh - 250px); scrollbar-width: thin; }

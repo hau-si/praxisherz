@@ -335,6 +335,31 @@ function test_seite_und_recht(): void {
     Zeiten::$heute = null;
 }
 
+/** Was fehlt, steht mit dem Weg dorthin da: keine Schließung, kein Bundesland, keine Vertretungspraxis, kein Versandweg. */
+function test_direkte_wege(): void {
+    [$env, $c] = con_env([]);
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $s = $b->get('/verwaltung/zeiten')->body;
+    check(str_contains($s, 'href="/verwaltung/zeiten?neu=1">Schließung eintragen</a>') && str_contains($s, 'ansicht=feiertage">Bundesland für Feiertage wählen</a>') && !str_contains($s, 'Vertretungspraxis anlegen'), 'leerer Kalender');
+    check(str_contains($b->get('/verwaltung/zeiten?ansicht=urlaube')->body, 'Nichts geplant. <a class="ziel" href="/verwaltung/zeiten?neu=1">'), 'leere Liste der Schließungen');
+    $z = new Zeiten($env->db);
+    $z->wocheSpeichern(['mo' => '8-12', 'di' => '8-12', 'mi' => '8-12', 'do' => '8-12', 'fr' => '8-12'], []);
+    $ids = [];
+    foreach ([30, 60] as $tage) {
+        $mo = date('Y-m-d', strtotime('monday', strtotime(Zeiten::heute() . " +$tage days")));
+        $ids[] = $z->ereignisSpeichern(['art' => 'urlaub', 'von' => $mo, 'bis' => Zeiten::plus($mo, 4)]);
+    }
+    check(substr_count($b->get('/verwaltung/zeiten')->body, '?ansicht=praxen">Vertretungspraxis anlegen</a>') === 1, 'ohne Vertretungspraxis: Weg nur an der ersten Karte');
+    $ohne = $z->praxisSpeichern(['name' => 'Praxis Ohne']); $mail = $z->praxisSpeichern(['name' => 'Praxis Mail', 'email' => 'praxis@example.org']);
+    check(!str_contains($b->get('/verwaltung/zeiten')->body, 'Vertretungspraxis anlegen'), 'mit Praxis: Vertretung anfragen');
+    foreach ([$ohne => 'Bitte E-Mail-Adresse oder Faxnummer eintragen (Praxis → Öffnungszeiten → Vertretungspraxen)', $mail => 'Der E-Mail-Versand ist nicht eingerichtet (Einrichtung → Verbindungen → E-Mail)'] as $p => $text) {
+        $r = $b->post('/verwaltung/zeiten', ['aktion' => 'vertretung-senden', 'w' => [$ids[0] . '|' . $p], 'notiz' => [], 'absender' => 'Carla Muster', 'fax' => '030 1234567', 'tage' => '14']);
+        check($r->status === 422 && str_contains($r->body, $text), 'kein Versandweg: ' . $r->status . ' ' . $text);
+    }
+    check(isset(Praxisherz\Core\Ziele::wege(true, [], [])['Praxis → Öffnungszeiten → Vertretungspraxen']), 'Weg steht in der Tabelle');
+}
+
 function test_bereitschaftsdienst(): void {
     $env = new Env();
     Zeiten::$heute = '2026-12-20';

@@ -456,10 +456,6 @@ try {
                     FesteLinks::schalten($k, (int)$id, $an);
                     if (Postfach::eingerichtet()) Einladungen::abgleichen($k, $praxis);      // gleich in den Briefkasten, damit der Link sofort gilt
                     fb_weiter($base . '/vorlagen?id=' . (int)$id . '#fester-link', $an ? 'fest-an' : 'fest-aus');
-                case 'feste-frist':
-                    $darf($r['admin']);
-                    Einladungen::ohneTageSpeichern((string)($_POST['ohne_tage'] ?? ''));
-                    fb_weiter($base . '/einstellungen#feste', 'einst');
                 case 'einladen':
                     $darf($r['einladen']);
                     [$weg, $tablet] = $wegLesen(['qr', 'druck', 'pad', 'sms', 'email'], 'qr');
@@ -496,7 +492,7 @@ try {
                             Einladungen::verschicken($k, $e, in_array($weg, ['sms', 'email'], true) ? [$weg] : [], $neu['code'], $praxis, in_array($weg, ['sms', 'email'], true) ? $warten : 0, true);
                             if ($direkt) $gut = $ausgeben($e, $weg, $tablet);
                         } elseif ($neu['code'] !== '' || $weg !== 'qr') {
-                            $fehler = 'Die Einladung ist angelegt, aber noch nicht ' . ($direkt ? 'ausgegeben' : 'verschickt') . ': Der Briefkasten ist nicht verbunden.';
+                            $fehler = 'Die Einladung ist angelegt, aber noch nicht ' . ($direkt ? 'ausgegeben' : 'verschickt') . ': Der Briefkasten ist nicht verbunden (Einstellungen → Briefkasten).';
                         }
                     } catch (InvalidArgumentException | RuntimeException $x) {
                         $fehler = 'Die Einladung ist angelegt, aber ' . ($weg === 'druck' ? 'das Drucken' : ($weg === 'pad' ? 'die Anzeige am Pad' : ($weg === 'tablet' ? 'das Schicken ans Tablet' : 'das Verschicken'))) . ' scheiterte: ' . $x->getMessage();
@@ -508,6 +504,10 @@ try {
                     if (!$e || $e['status'] !== 'offen') throw new InvalidArgumentException('Die Einladung ist nicht im Briefkasten.');
                     [$weg, $tablet] = $wegLesen(['sms', 'email', 'druck', 'pad'], 'sms');
                     $gut = 'gesendet';
+                    if (in_array($weg, ['sms', 'email'], true) && isset($_POST['angabe'])) {     // Nummer oder Adresse fehlte und steht jetzt im Feld
+                        Einladungen::angabeNachtragen($id, $weg, (string)$_POST['angabe']);
+                        $e = Einladungen::eins($id);
+                    }
                     if (in_array($weg, ['druck', 'pad', 'tablet'], true)) $gut = $ausgeben($e, $weg, $tablet);
                     else Einladungen::verschicken($k, $e, [$weg], '', $praxis, $warten);
                     fb_weiter($base . '/?reiter=verschickt&id=' . $id, $gut);
@@ -643,8 +643,8 @@ try {
                     fb_weiter($base . '/?id=' . $id, $n > 0 ? 'uebersetzt' : 'nichts-zu-uebersetzen');
                 case 'abgleich':
                     $s = Einladungen::abgleichen($k, $praxis);
-                    $ziel = ($_POST['zurueck'] ?? '') === 'einstellungen' && $r['admin'] ? $base . '/einstellungen' : $base . '/';
-                    if (!Postfach::eingerichtet()) fb_weiter($ziel, '', 'Der Briefkasten ist noch nicht verbunden (Fragebogen → Einstellungen).');
+                    $ziel = ($_POST['zurueck'] ?? '') === 'einstellungen' && $r['admin'] ? $base . '/einstellungen#briefkasten' : $base . '/';
+                    if (!Postfach::eingerichtet()) fb_weiter($ziel, '', 'Der Briefkasten ist noch nicht verbunden (Einstellungen → Briefkasten).');
                     fb_weiter($ziel, $s['ok'] ? 'abgleich' : '', $s['ok'] ? '' : $s['meldung']);
                 case 'bogen-speichern':
                     $darf($r['vorlagen']);
@@ -698,7 +698,7 @@ try {
                     fb_weiter($base . '/vorlagen?art=scores', 'score-weg');
                 case 'score-einstellungen':
                     $darf($r['admin']);
-                    Scores::einstellungenSpeichern($_POST);
+                    Scores::einstellungenSpeichern(['angaben_tage' => $_POST['angaben_tage'] ?? '']);
                     fb_weiter($base . '/einstellungen#scores', 'einst');
                 case 'bogen-loeschen':
                     $darf($r['vorlagen']);
@@ -712,10 +712,18 @@ try {
                     $e = Entwurf::eins((int)($_POST['entwurf'] ?? 0));
                     if ($e) Entwurf::loeschen($e['id']);
                     fb_weiter($base . '/vorlagen' . ($e && $e['bogen'] > 0 && ($_POST['zurueck'] ?? '') === 'editor' ? '?id=' . $e['bogen'] : ''), 'entwurf-weg');
-                case 'einstellungen':
+                case 'schutz':
+                case 'ablage':
+                case 'kontaktdaten':
                     $darf($r['admin']);
-                    Einladungen::einstellungenSpeichern($_POST);
-                    fb_weiter($base . '/einstellungen', 'einst');
+                    Einladungen::einstellungenSpeichern($aktion, $_POST);
+                    fb_weiter($base . '/einstellungen#' . $aktion, 'einst');
+                case 'aufbewahrung':
+                    // Fristen der Einladungen und der Scores stehen in einem Formular: alles oder nichts
+                    $darf($r['admin']);
+                    if (!isset($_POST['verlauf_tage'])) throw new InvalidArgumentException('Bitte alle Fristen angeben.');
+                    Speicher::zusammen(static function (): void { Einladungen::einstellungenSpeichern('aufbewahrung', $_POST); Scores::einstellungenSpeichern(['verlauf_tage' => $_POST['verlauf_tage']]); });
+                    fb_weiter($base . '/einstellungen#aufbewahrung', 'einst');
                 case 'einw-bogen':
                     $darf($r['admin']);
                     \PraxisherzFragebogen\Zentral::bogenSetzen((int)($_POST['bogen'] ?? 0));
@@ -724,16 +732,16 @@ try {
                     $darf($r['admin']);
                     \PraxisherzFragebogen\Abrechnung::wahlSetzen((int)($_POST['bogen'] ?? 0));
                     \PraxisherzFragebogen\Abrechnung::bereitstellen();
-                    fb_weiter($base . '/einstellungen#einwilligung', 'einst');
+                    fb_weiter($base . '/einstellungen#pvs', 'einst');
                 case 'eintragstypen':
                     $darf($r['admin']);
-                    Boegen::eintragKuerzelSpeichern($_POST);
+                    Speicher::zusammen(static function (): void { Boegen::eintragKuerzelSpeichern($_POST); Scores::einstellungenSpeichern(array_intersect_key($_POST, ['score_kuerzel' => 1])); });
                     fb_weiter($base . '/einstellungen#eintraege', 'einst');
                 case 'briefkasten':
                     $darf($r['admin']);
                     Postfach::einrichten($k, (string)($_POST['url'] ?? ''), (string)($_POST['schluessel'] ?? ''));
                     $s = Einladungen::abgleichen($k, $praxis);
-                    fb_weiter($base . '/einstellungen', $s['ok'] ? 'bk' : '', $s['ok'] ? '' : 'Gespeichert, aber die Prüfung scheiterte: ' . $s['meldung']);
+                    fb_weiter($base . '/einstellungen#briefkasten', $s['ok'] ? 'bk' : '', $s['ok'] ? '' : 'Gespeichert, aber die Prüfung scheiterte: ' . $s['meldung']);
                 case 'briefkasten-pruefen':
                     $darf($r['admin']);
                     $e = Pruefung::jetzt();
@@ -742,11 +750,11 @@ try {
                     $darf($r['admin']);
                     Postfach::rechtlichesSpeichern($_POST);
                     $s = Postfach::eingerichtet() ? Einladungen::abgleichen($k, $praxis) : ['ok' => true];
-                    fb_weiter($base . '/einstellungen', $s['ok'] ? 'einst' : '', $s['ok'] ? '' : 'Gespeichert, aber der Abgleich scheiterte: ' . $s['meldung']);
+                    fb_weiter($base . '/einstellungen#rechtliches', $s['ok'] ? 'einst' : '', $s['ok'] ? '' : 'Gespeichert, aber der Abgleich scheiterte: ' . $s['meldung']);
                 case 'briefkasten-trennen':
                     $darf($r['admin']);
                     Postfach::trennen();
-                    fb_weiter($base . '/einstellungen', 'bk-weg');
+                    fb_weiter($base . '/einstellungen#briefkasten', 'bk-weg');
                 default:
                     throw new InvalidArgumentException('Unbekannte Aktion.');
             }
@@ -754,7 +762,14 @@ try {
             $hier = (string)($_SERVER['REQUEST_URI'] ?? $base . '/');
             $hier = str_starts_with($hier, $base . '/') ? (string)preg_replace('/([?&])(ok|fehler|s)=[^&]*/', '', $hier) : $base . '/';
             if ($aktion === 'einladen') $hier = $base . '/#einladen';
-            fb_weiter(rtrim(explode('#', $hier)[0], '?&'), '', $e->getMessage());
+            // Einstellungen: am selben Teil bleiben
+            $anker = !str_starts_with($hier, $base . '/einstellungen') ? '' : match (true) {
+                in_array($aktion, ['schutz', 'ablage', 'kontaktdaten', 'aufbewahrung'], true) => '#' . $aktion,
+                str_starts_with($aktion, 'tablet-') => '#tablets',
+                default => ['score-einstellungen' => '#scores', 'eintragstypen' => '#eintraege', 'einw-bogen' => '#einwilligung', 'pvs-bogen' => '#pvs', 'briefkasten-rechtliches' => '#rechtliches',
+                    'briefkasten' => '#briefkasten', 'briefkasten-pruefen' => '#briefkasten', 'briefkasten-trennen' => '#briefkasten'][$aktion] ?? '',
+            };
+            fb_weiter(rtrim(explode('#', $hier)[0], '?&') . $anker, '', $e->getMessage());
         }
     }
 

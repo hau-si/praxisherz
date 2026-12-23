@@ -304,4 +304,13 @@ Textvorlagen::umbenennen($so, 'Frühling');
 Textvorlagen::loeschen($wi);
 check(array_column(Textvorlagen::eigene('lehre'), 'name') === ['Frühling'], 'umbenannt und gelöscht');
 
+// ---- Kontaktdaten ändern ----
+$kb = Bewerbungen::anlegen(['vorname' => 'Kim', 'nachname' => 'Beispiel', 'stelle' => '0'], $erika, 'post');
+check(fehler(fn() => Bewerbungen::kontakt($kb, ['email' => 'keine-adresse'], $erika), 'E-Mail') && Bewerbungen::bewerbung($kb)['email'] === '', 'ungültige Adresse abgelehnt');
+Bewerbungen::kontakt($kb, ['email' => 'kim@example.org', 'telefon' => '030 1234567'], $erika);
+$kv = Bewerbungen::verlaufListe($kb);
+check(Bewerbungen::bewerbung($kb)['email'] === 'kim@example.org' && str_contains(json_encode($kv, JSON_UNESCAPED_UNICODE), 'Kontaktdaten geändert') && !str_contains(json_encode($kv), 'kim@'), 'Kontaktdaten geändert, der Verlauf nennt keinen Inhalt');
+$pdo->prepare("UPDATE bewerbungen SET stand = 'eingestellt' WHERE id = ?")->execute([$kb]);
+check(fehler(fn() => Bewerbungen::kontakt($kb, ['email' => 'neu@example.org'], $erika), 'Personalakte'), 'nach dem Einstellen nur noch in der Personalakte');
+
 echo "Bewerbungen in Ordnung.\n";

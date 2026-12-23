@@ -17,17 +17,12 @@ main.modul { max-width: 1400px; }
 .inbox-list:empty { display: none; }
 .tag.info { background: #e6eefb; color: #1f4f82; }
 @media (max-width: 900px) { .start-grid { grid-template-columns: 1fr; } .start-left { height: auto; max-height: 50vh; } .work-frame { height: 90vh; } }
-/* Einstellungen: Bereiche wie in allen Modulen (core.css .einst-*); darin die Abschnitte ohne eigenen Rahmen, mit feiner Linie getrennt */
-.setup-group > summary { display: flex; align-items: center; gap: 12px; list-style: none; }
-.setup-group > summary .tag { margin-left: auto; }
-.setup-group > .bereich-satz { margin: 0 0 4px; }
-.setup-group > .settings-card { margin: 0; padding: 20px 0 0; border: 0; border-radius: 0; background: none; overflow: visible; scroll-margin-top: 84px; }
-.setup-group > .settings-card:not([hidden]) ~ .settings-card { margin-top: 24px; border-top: 1px solid #dce5e2; }
-.setup-group > .settings-card h2 { margin: 0 0 6px; font-size: 16px; }
-.setup-group.einzeln > .settings-card { padding-top: 8px; }
-.setup-group.einzeln > .settings-card > h2, .setup-group.einzeln .bh-kopf h2 { display: none; }
-.setup-group .bh-uebersicht { padding: 0; border: 0; background: none; }
-.setup-group .bh-kopf { margin-bottom: 8px; }
+/* Einstellungen: Themen wie in allen Modulen (core.css .einst-*), darin die Karten der Abschnitte */
+.einst-thema > .bereich-satz { margin: 0 0 12px; }
+.einst-thema > .settings-card { margin: 0 0 12px; }
+.einst-thema > .settings-card h2 { margin: 0 0 6px; }
+.einst-thema > .settings-card > h2 + .muted { margin: 0 0 8px; }
+.settings-form > .hinweis-aus { margin: 0 0 4px; }
 @media (max-width: 1200px) { .settings-form.form-zwei { grid-template-columns: minmax(0, 1fr); } }
 .settings-form.form-zwei > :not(.field), .settings-form.form-zwei > .field.breit { grid-column: 1 / -1; }
 .settings-form .field { min-width: 0; margin: 10px 0; }

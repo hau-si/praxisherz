@@ -46,7 +46,7 @@ final class Patientenpost {
     /** Tests: Ersatz für das Verzeichnis (Patient → Eintrag oder null). */
     public static ?\Closure $verzeichnis = null;
 
-    /** Eintrag des Patienten im Patientenverzeichnis der Basis (Praxis → Patienten), sonst null. */
+    /** Eintrag des Patienten im Patientenverzeichnis der Basis (Praxis → Verzeichnis), sonst null. */
     public static function zentral(array $p): ?array {
         if ($p['nachname'] === '') return null;
         try {
@@ -320,11 +320,11 @@ final class Patientenpost {
     /** Was dem Senden noch im Weg steht ('' = nichts). */
     public static function hindernis(\PraxisherzModul $k, array $p, string $email, string $handy, string $passwort): string {
         $bereit = $k->nachrichtenBereit();
-        if (!$bereit['mail']) return 'E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).';
+        if (!$bereit['mail']) return 'E-Mail ist noch nicht eingerichtet (Einrichtung → Verbindungen → E-Mail).';
         if ($p['nachname'] === '') return 'Bitte zuerst den Patienten eintragen.';
         if (filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 254) return 'Bitte eine gültige E-Mail-Adresse eingeben.';
         if ($passwort === 'geb') return $p['geburtsdatum'] === '' ? 'Für das Passwort fehlt das Geburtsdatum des Patienten.' : '';
-        if (!$bereit['sms']) return 'SMS ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen). Bitte das Geburtsdatum als Passwort wählen.';
+        if (!$bereit['sms']) return 'SMS ist noch nicht eingerichtet (Einrichtung → Verbindungen → SMS). Bitte das Geburtsdatum als Passwort wählen.';
         if (\PraxisherzModul::handy($handy) === '') return 'Für das Passwort per SMS fehlt eine gültige Handynummer.';
         return '';
     }

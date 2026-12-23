@@ -92,6 +92,7 @@ $o = aufruf($dir, '/homepage/einrichtung', '', 'admin');
 check(str_contains($o, 'class="hp-voraus"') && str_contains($o, 'id="google" data-symbol="arztpraxis"'), 'fehlende Voraussetzung ist kein Fehler; Google-Beiträge mit eigenem Symbol');
 check(str_contains($o, 'Plugin herunterladen') && str_contains($o, 'Version 0.') && str_contains($o, 'Einstellungen</a>') && str_contains($o, 'type="password"'), 'Einrichtungsseite');
 $o = aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'einrichten', 'url' => 'http://example.org', 'schluessel' => str_repeat('a', 64), 'praxisherz-csrf' => $csrf]);
+check(str_ends_with(ort($o), '#verbindung'), 'Fehler am selben Teil');
 check(str_contains(ort($o), 'fehler=') && db($dir)->query("SELECT COUNT(*) FROM einstellungen WHERE name = 'url'")->fetchColumn() == 0, 'nur https');
 // 127.0.0.1:9 (Discard) ist nicht erreichbar: gespeichert, Übertragung schlägt fehl und wird gemeldet.
 $o = aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'einrichten', 'url' => 'http://127.0.0.1:9', 'schluessel' => str_repeat('a', 64), 'praxisherz-csrf' => $csrf]);
@@ -123,8 +124,11 @@ file_put_contents("$dir/verbindungen/homepage.json", json_encode(['zeiten' => ['
     'do' => [], 'fr' => [], 'sa' => [], 'so' => []], 'telefon' => []], 'ereignisse' => [], 'praxen' => $PRAXEN,
     'dienste' => [['wann' => 'mi', 'datum' => '', 'von' => '13:00', 'bis' => '19:00', 'praxis' => $ids[0]], ['wann' => 'fr', 'datum' => '', 'von' => '18:00', 'bis' => '08:00', 'praxis' => 'cccccccccccccccc']],
     'notdienst' => 'Notruf 112, Bereitschaftsdienst 116 117']]));
+$menue = static fn(bool $admin, array $basis, array $ids = []): array => ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['apps' => array_combine(array_keys($ids), array_map('ucfirst', $ids)) ?: ['/homepage/' => 'Homepage'], 'ids' => $ids, 'admin' => $admin, 'basis' => $basis]))];
 $o = aufruf($dir, '/homepage/oeffnungszeiten', 'mitteilungen');
-check(str_contains($o, 'Reguläre Sprechzeiten') && str_contains($o, '08:00–12:00 Uhr') && str_contains($o, 'href="/verwaltung/zeiten"') && str_contains($o, 'href="/verwaltung/zeiten?ansicht=dienst"')
+check(!str_contains($o, 'class="button secondary" href="/verwaltung/zeiten') && substr_count($o, 'Bitte den Admin fragen') >= 2, 'ohne Recht für die Öffnungszeiten: keine Knöpfe, die ins Leere führen');
+$o = aufruf($dir, '/homepage/oeffnungszeiten', 'mitteilungen', 'mitarbeiter', null, $menue(false, ['zeiten']));
+check(str_contains($o, 'Reguläre Sprechzeiten') && str_contains($o, '08:00–12:00 Uhr') && str_contains($o, 'href="/verwaltung/zeiten?ansicht=woche"') && str_contains($o, 'href="/verwaltung/zeiten?ansicht=urlaube"') && str_contains($o, 'href="/verwaltung/zeiten?ansicht=dienst"')
     && str_contains($o, 'class="ph-oeffnung"') && str_contains($o, '/homepage/plugin-dateien/oeffnung.js') && str_contains($o, '[praxisherz_oeffnungszeiten]'), 'Seite Öffnungszeiten');
 check(str_contains($o, 'jeden Mittwoch') && str_contains($o, '13:00–19:00') && str_contains($o, 'Praxis Dr. med. Erika Beispiel') && str_contains($o, 'Praxis fehlt') && str_contains($o, '(bis Folgetag)')
     && str_contains($o, 'Notruf 112, Bereitschaftsdienst 116 117') && !str_contains($o, 'dienst-speichern') && !str_contains($o, '+ Eintrag'), 'Dienste nur zur Übersicht');
@@ -179,6 +183,22 @@ check(!str_contains(aufruf($dir, '/homepage/hinweise', '', 'admin'), 'Google-Bei
 
 // Texte auf der Homepage: je Teil ein Formular, nur Admin
 $o = aufruf($dir, '/homepage/einrichtung', '', 'admin');
+// Themen: Schalter und Texte stehen zusammen, jede bisherige Kennung gibt es weiter
+$dom = new DOMDocument();
+@$dom->loadHTML('<?xml encoding="utf-8">' . substr($o, 0, (int)strrpos($o, '#CODE=')));
+$xp = new DOMXPath($dom);
+$aufbau = [];
+foreach ($xp->query('//div[@data-einst]/section') as $s) $aufbau[$s->getAttribute('id')] = array_map(static fn($n) => $n->getAttribute('id'), iterator_to_array($xp->query('./section[@id] | ./details[contains(@class, "fold")]', $s), false));
+check($aufbau === ['g-verbindung' => ['verbindung', 'wordpress', 'texte-kasten'], 'g-anfrage' => ['anfrage', 'texte-anfrage'], 'g-bewertung' => ['bewertung', 'texte-bewertung'], 'g-oeffnungszeiten' => ['texte-oeffnung', 'texte-urlaub'],
+    'g-stellen' => ['stellen', 'texte-stellen'], 'google' => []], 'Themen: ' . json_encode($aufbau));
+$ids2 = array_map(static fn($n) => $n->nodeValue, iterator_to_array($xp->query('//@id'), false));
+check(count($ids2) === count(array_unique($ids2)), 'keine Kennung doppelt');
+foreach ($xp->query('//div[@data-einst]//a[starts-with(@href, "#")]') as $a) check(in_array(substr($a->getAttribute('href'), 1), $ids2, true), 'Sprungziel ' . $a->getAttribute('href'));
+check(!str_contains($o, 'Einstellungen → Texte') && !str_contains($o, ' style="'), 'keine alten Wege');
+$x = aufruf($dir, '/homepage/einrichtung', '', 'admin', null, $menue(true, []));
+foreach (['fragebogen', 'personal', 'telefon'] as $m) check(str_contains($x, 'href="/verwaltung/module#m-' . $m . '">'), "$m fehlt: direkt installieren");
+$x = aufruf($dir, '/homepage/einrichtung', '', 'admin', null, $menue(true, [], ['/fragebogen/' => 'fragebogen', '/personal/' => 'personal', '/telefon/' => 'telefon']));
+check(!str_contains($x, ' installieren</a>') && str_contains($x, 'href="/fragebogen/einstellungen#briefkasten"') && str_contains($x, 'href="/fragebogen/bewertung?ansicht=fragen"') && str_contains($x, 'href="/telefon/"'), 'installiert: weiter zum fehlenden Schritt');
 check(str_contains($o, 'id="texte"') && substr_count($o, 'data-hp-texte ') === 6 && str_contains($o, 'name="t[af_einwilligung]"') && str_contains($o, 'data-standard="Anfrage an die Praxis"')
     && str_contains($o, 'Der Platz steht noch in WordPress') && !str_contains($o, 'name="ziel"') && str_contains($o, 'data-hp-plugin-alt'), 'Bereich Texte');
 $text = static fn(string $teil, array $felder, string $rechte = '', string $rolle = 'admin'): string => aufruf($dir, '/homepage/einrichtung', $rechte, $rolle, ['aktion' => 'texte', 'id' => $teil, 'praxisherz-csrf' => $csrf] + $felder);
@@ -192,6 +212,22 @@ check(str_contains($o, 'value="Schreiben Sie &quot;uns&quot; &amp; mehr"') && st
 $o = $text('anfrage', ['t' => ['af_einwilligung' => ' ']]);
 check(str_contains(urldecode(ort($o)), 'Einwilligung darf nicht leer sein') && str_ends_with(ort($o), '#texte-anfrage'), 'leere Einwilligung: ' . ort($o));
 check(str_contains(ort($text('stellen', ['t' => ['bw_einwilligung' => 'Ich willige in die Verarbeitung meiner Angaben ein.']])), 'ok=texte-recht'), 'Hinweis bei geänderter Einwilligung');
+// Ein Thema zu speichern lässt die Texte und Schalter der anderen, wie sie sind
+$stand = static function () use ($dir): array { $s = []; foreach (db($dir)->query("SELECT name, wert FROM einstellungen WHERE name IN ('texte', 'bewertung', 'anfrage', 'urlaub_anzeige')") as $z) $s[$z['name']] = json_decode($z['wert'], true); return $s; };
+$text('bewertung', ['t' => ['be_knopf' => 'Ihre Meinung']]);
+$text('urlaub', ['t' => ['ur_titel' => 'Wir machen Urlaub'], 'monate' => '6', 'vertretung' => '1']);
+$vor = $stand();
+check($vor['texte'] == ['af_fenster' => 'Schreiben Sie "uns" & mehr', 'bw_einwilligung' => 'Ich willige in die Verarbeitung meiner Angaben ein.', 'ur_titel' => 'Wir machen Urlaub'] && $vor['bewertung']['text'] === 'Ihre Meinung' && $vor['urlaub_anzeige'] === ['monate' => 6, 'vertretung' => true], 'Texte aus vier Themen: ' . json_encode($vor));
+$x = aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'anfrage', 'knopf' => '1', 'arten' => ['rezept'], 'termin' => '', 'praxisherz-csrf' => $csrf]);
+check(str_ends_with(ort($x), 'ok=anfrage#anfrage') && array_diff_key($stand(), ['anfrage' => 1]) === array_diff_key($vor, ['anfrage' => 1]), 'Schalter der Online-Anfrage: Texte bleiben');
+$vor = $stand();
+$x = aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'bewertung', 'praxisherz-csrf' => $csrf]);
+check(str_ends_with(ort($x), 'ok=bewertung#bewertung') && $stand()['bewertung'] == ['knopf' => false] + $vor['bewertung'] && $stand()['texte'] === $vor['texte'] && $stand()['anfrage'] === $vor['anfrage'], 'Schalter der Bewertung: Beschriftung und andere Themen bleiben');
+$vor = $stand();
+$text('oeffnung', ['t' => ['oe_pause' => 'Mittagsruhe']]);
+check($stand() == ['texte' => $vor['texte'] + ['oe_pause' => 'Mittagsruhe']] + $vor, 'Texte der Öffnungszeiten: alle anderen bleiben');
+$text('oeffnung', ['t' => ['oe_pause' => '']]);
+check($stand()['texte'] === $vor['texte'], 'leer = Standard, nur dieser Text');
 check(str_contains(ort($text('gibtsnicht', [])), 'fehler=') && str_contains(ort($text('kasten', ['ziel' => '#a', 'lage' => 'vor'])), 'fehler='), 'unbekannter Teil, Kasten noch in WordPress');
 db($dir)->exec("INSERT OR REPLACE INTO einstellungen (name, wert) VALUES ('kasten', '{\"ziel\":\"#aktuelles\",\"lage\":\"vor\"}')");
 $o = aufruf($dir, '/homepage/einrichtung', '', 'admin');

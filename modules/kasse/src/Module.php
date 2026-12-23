@@ -39,18 +39,18 @@ final class Module {
         $practice = trim((string)$config->get('practice', 'name', '')) !== '' && trim((string)$config->get('practice', 'street', '')) !== '';
         $items = [
             ['title' => 'Benötigte Hardware: Bondrucker', 'optional' => true, 'state' => 'open', 'hint' => 'Empfohlen: Epson TM-m30III (Bondrucker für Terminliste und Kasse).', 'link' => $link('s-checklist')],
-            ['title' => 'Praxisname und Anschrift für Rechnungen', 'state' => $practice ? 'done' : 'open', 'hint' => 'Kommen aus Praxisherz: Einrichtung → Praxisdaten (Name und Anschrift der Praxis)', 'link' => $link('s-practice')],
+            ['title' => 'Praxisname und Anschrift für Rechnungen', 'state' => $practice ? 'done' : 'open', 'hint' => 'Einrichtung → Praxisdaten (Name und Anschrift)', 'link' => $link('s-practice')],
             ['title' => Suite::gdt() ? (Suite::connected('t2med') ? 'T2med über FHIR und GDT angebunden' : 'T2med über GDT angebunden') : (Suite::connected('t2med') ? 'T2med-Verbindung von Praxisherz vorhanden' : 'T2med-Verbindung fehlt'), 'state' => Suite::gdt() || Suite::connected('t2med') ? 'done' : 'open',
-                'hint' => 'Einrichtung → T2med von Praxisherz (Adresse, API-Key, Zertifikat); der Link im Bereich „T2med-Anbindung“ führt direkt dorthin', 'link' => $link('s-fhir')],
+                'hint' => 'Einrichtung → T2med (Adresse, API-Key, Zertifikat)', 'link' => $link('s-fhir')],
             ['title' => $config->get('fhir', 'mode') === 'live' ? 'T2med-Anbindung live' : 'T2med-Anbindung noch im Testmodus', 'state' => $config->get('fhir', 'mode') === 'live' ? 'done' : 'open',
-                'hint' => 'Einstellungen → T2med', 'link' => $link('s-fhir')],
+                'hint' => 'Einstellungen → In die Akte (Anbindung auf Live stellen)', 'link' => $link('s-fhir')],
             ['title' => $config->get('sumup', 'mode') === 'live' ? 'SumUp live verbunden' : 'SumUp: noch Testmodus', 'state' => $config->get('sumup', 'mode') === 'live' ? 'done' : 'open',
-                'hint' => 'API-Key, Händlercode und Reader-ID eintragen, dann auf Live stellen', 'link' => $link('s-sumup')],
+                'hint' => 'Einstellungen → SumUp (API-Key, Händlercode und Reader-ID eintragen, dann auf Live stellen)', 'link' => $link('s-sumup')],
         ];
         if ($config->get('invoice_inbox', 'enabled', false)) {
             $q = self::invoicePrinter($config)['queue'];
             $items[] = ['title' => 'Drucker „vKasse“ ' . ($q ? 'bereit' : 'fehlt'), 'state' => $q ? 'done' : 'error',
-                'hint' => $q ? 'In T2med die Rechnung auf diesen Drucker drucken; auf den Windows-PCs richtet ihn der Praxisherz-Agent ein (Einrichtung → Arbeitsplätze)' : 'Praxis → Drucker von Praxisherz: virtuelle Drucker abgleichen', 'link' => $link('invoice-printer-help')];
+                'hint' => $q ? 'In T2med die Rechnung auf diesen Drucker drucken; auf den Windows-PCs richtet ihn der Praxisherz-Agent ein (Einrichtung → Arbeitsplätze)' : 'Praxis → Drucker → Virtuelle Drucker: „Virtuelle Drucker der Module abgleichen“', 'link' => $link('invoice-printer-help')];
         }
         if ($config->get('letterxpress', 'enabled', false)) {
             $q = null;
@@ -58,30 +58,32 @@ final class Module {
                 foreach (Suite::modul()->drucker() as $d) if ($d['name'] === self::LETTER_QUEUE) $q = $d;
             } catch (\Throwable) {}
             $items[] = ['title' => 'Drucker „vBriefversand“ ' . ($q ? 'bereit' : 'fehlt'), 'state' => $q ? 'done' : 'error',
-                'hint' => $q ? 'Rechnungen aus T2med, die darauf gedruckt werden, gehen sofort per Post an Letterxpress; auf den Windows-PCs richtet ihn der Praxisherz-Agent ein (Einrichtung → Arbeitsplätze)' : 'Praxis → Drucker von Praxisherz: virtuelle Drucker abgleichen', 'link' => $link('letter-printer-help')];
+                'hint' => $q ? 'Rechnungen aus T2med, die darauf gedruckt werden, gehen sofort per Post an Letterxpress; auf den Windows-PCs richtet ihn der Praxisherz-Agent ein (Einrichtung → Arbeitsplätze)' : 'Praxis → Drucker → Virtuelle Drucker: „Virtuelle Drucker der Module abgleichen“', 'link' => $link('letter-printer-help')];
         }
         foreach (['printing' => 'Bondrucker', 'office_printing' => 'Praxisdrucker (A4)'] as $section => $label) {
             if (!$config->get($section, 'enabled', false)) continue;
             $known = Suite::druckerRollen()[$section === 'printing' ? 'bon' : 'buero'] !== '';
             $items[] = ['title' => $label . ($known ? ' gewählt' : ': Drucker nicht in Praxisherz eingerichtet'), 'state' => $known ? 'done' : 'error',
-                'hint' => 'Praxis → Drucker von Praxisherz: unter „Wofür welcher Drucker?“ zuordnen', 'link' => $link('s-' . $section)];
+                'hint' => 'Praxis → Drucker → „Wofür welcher Drucker?“', 'link' => $link('s-' . $section)];
         }
         if ($config->get('mail', 'enabled', false) && !Suite::connected('mail')) {
-            $items[] = ['title' => 'E-Mail-Versand: Verbindung fehlt', 'state' => 'error', 'hint' => 'Einrichtung → Verbindungen von Praxisherz', 'link' => $link('s-mail')];
+            $items[] = ['title' => 'E-Mail-Versand: Verbindung fehlt', 'state' => 'error', 'hint' => 'Einrichtung → Verbindungen → E-Mail', 'link' => $link('s-mail')];
         }
         if ($config->get('letterxpress', 'enabled', false) && !Suite::connected('letterxpress')) {
-            $items[] = ['title' => 'Letterxpress: Verbindung fehlt', 'state' => 'error', 'hint' => 'Einrichtung → Verbindungen von Praxisherz (Benutzername, API-Key)', 'link' => $link('s-letterxpress')];
+            $items[] = ['title' => 'Letterxpress: Verbindung fehlt', 'state' => 'error', 'hint' => 'Einrichtung → Verbindungen → Letterxpress (Benutzername, API-Key)', 'link' => $link('s-letterxpress')];
         }
         if ($config->get('invoice_export', 'enabled', false) && !isset(Suite::targets()[(string)$config->get('invoice_export', 'ziel', '')])) {
-            $items[] = ['title' => 'Ablage: Ziel im Netzwerkspeicher fehlt', 'state' => 'error', 'hint' => 'Einrichtung → Verbindungen von Praxisherz, dann hier wählen', 'link' => $link('s-invoice_export')];
+            $items[] = ['title' => 'Ablage: Ziel im Netzwerkspeicher fehlt', 'state' => 'error', 'hint' => 'Einrichtung → Verbindungen → Netzwerkspeicher (danach hier wählen)', 'link' => $link('s-invoice_export')];
         }
+        $items[] = ['title' => 'Kontodaten für Überweisungen', 'state' => (new Bank($config))->ready() ? 'done' : 'open', 'optional' => true,
+            'hint' => 'Ohne Kontodaten bietet die Kasse keine Überweisung an (Einrichtung → Praxisdaten → Konto).', 'link' => $link('s-bank')];
         $items[] = ['title' => 'Rechnung per Post über Letterxpress versenden', 'state' => $config->get('letterxpress', 'enabled', false) ? 'done' : 'open', 'optional' => true,
-            'hint' => 'Einstellungen → Versand (Sammelversand aus T2med über den Drucker „vBriefversand“)', 'link' => $link('s-letterxpress')];
+            'hint' => 'Einstellungen → Letterxpress (Sammelversand aus T2med über den Drucker „vBriefversand“)', 'link' => $link('s-letterxpress')];
         $items[] = ['title' => 'Rechnungen im Netzwerkspeicher ablegen (z. B. für die Steuerberatung)', 'state' => $config->get('invoice_export', 'enabled', false) ? 'done' : 'open', 'optional' => true,
-            'hint' => 'Einstellungen → Praxis und Rechnungen', 'link' => $link('s-invoice_export')];
+            'hint' => 'Einstellungen → Ablage im Netzwerkordner', 'link' => $link('s-invoice_export')];
         $datevZiel = (string)$config->get('buchhaltung', 'datev_ziel', '');
         if ($config->get('buchhaltung', 'datev', false) && $datevZiel !== '' && !isset(Suite::targets()[$datevZiel])) {
-            $items[] = ['title' => 'Buchhaltung: Ziel der DATEV-Datei im Netzwerkspeicher fehlt', 'state' => 'error', 'hint' => 'Einrichtung → Verbindungen von Praxisherz, dann hier wählen', 'link' => $link('s-buchhaltung')];
+            $items[] = ['title' => 'Buchhaltung: Ziel der DATEV-Datei im Netzwerkspeicher fehlt', 'state' => 'error', 'hint' => 'Einrichtung → Verbindungen → Netzwerkspeicher (danach hier wählen)', 'link' => $link('s-buchhaltung')];
         }
         $items[] = ['title' => 'Buchhaltung: DATEV-Datei für die Steuerkanzlei oder Lexware Office', 'state' => $config->get('buchhaltung', 'datev', false) || $config->get('buchhaltung', 'lexware', false) ? 'done' : 'open', 'optional' => true,
             'hint' => 'Einstellungen → Buchhaltung (Konten mit der Steuerkanzlei abstimmen)', 'link' => $link('s-buchhaltung')];

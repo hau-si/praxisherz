@@ -12,7 +12,7 @@ register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escap
 $csrf = str_repeat('a', 32);
 
 function aufruf(string $dir, string $uri, string $rechte, string $rolle = 'benutzer', array $post = [], int $bestaetigt = 0, array $extra = []): string {
-    $server = $extra + ['REQUEST_URI' => $uri, 'REQUEST_METHOD' => $post ? 'POST' : 'GET', 'PRAXISHERZ_PFAD' => '/telefon', 'PRAXISHERZ_BENUTZER' => 'admin', 'PRAXISHERZ_ROLLE' => $rolle,
+    $server = $extra + ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['admin' => $rolle === 'admin'])), 'REQUEST_URI' => $uri, 'REQUEST_METHOD' => $post ? 'POST' : 'GET', 'PRAXISHERZ_PFAD' => '/telefon', 'PRAXISHERZ_BENUTZER' => 'admin', 'PRAXISHERZ_ROLLE' => $rolle,
         'PRAXISHERZ_RECHTE' => $rechte, 'PRAXISHERZ_CSRF' => str_repeat('a', 32), 'HTTP_HOST' => 'praxisherz.praxis.example.org', 'PRAXISHERZ_BESTAETIGT' => (string)$bestaetigt];
     $get = [];
     parse_str((string)parse_url($uri, PHP_URL_QUERY), $get);
@@ -50,7 +50,7 @@ $a = json_decode((string)file_get_contents("$dir/daten/anlage.json"), true);
 check(str_starts_with($a['leitungen'][0]['passwort'], 'v1:'), 'Passwort verschlüsselt gespeichert');
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'netz-speichern', 'praxisherz-csrf' => $csrf, 'lokal' => '192.0.2.0/24']);
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'nebenstellen-anlegen', 'praxisherz-csrf' => $csrf, 'anzahl' => '2']);
-check(str_contains($o, 'Telefone angelegt') && str_contains($o, 'tel=202') && str_contains($o, 'Tasten und Töne für alle'), 'Telefone angelegt');
+check(str_contains($o, 'Telefone angelegt') && str_contains($o, 'tel=202') && str_contains($o, '>Tasten und Töne</a>'), 'Telefone angelegt');
 $o = aufruf($dir, '/telefon/einstellungen', 'nebenstellen', 'benutzer', ['aktion' => 'nebenstelle-speichern', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'name' => 'Empfang', 'warteschlange' => '1']);
 check(str_contains($o, 'Gespeichert.') && str_contains($o, 'value="Empfang"'), 'Mitarbeiter benennt Telefon');
 $o = aufruf($dir, '/telefon/einstellungen', 'nebenstellen', 'benutzer', ['aktion' => 'nebenstelle-loeschen', 'praxisherz-csrf' => $csrf, 'nummer' => '201']);
@@ -226,7 +226,8 @@ check(str_contains($o, '#CODE=200') && str_contains($o, 'class="tf-knoten blau a
 check(str_contains(aufruf($dir, '/telefon/sprachmenue?b=e-person', 'sprachmenue'), 'name="text[geburtsdatum]"'), 'Baustein Name und Geburtsdatum');
 $o = aufruf($dir, '/telefon/sprachmenue?b=e-fach', 'sprachmenue');
 check(str_contains($o, 'href="/telefon/sprachmenue?b=e-fach#tf-bereich" aria-current="true"') && preg_match('#name="text\[fach_hinweis\]"[^>]*>Diese Leitung ist nur für#', $o) === 1 && str_contains($o, 'Rotes Telefon klingelt'), 'Baustein Rotes Telefon mit gesprochenem Text');
-check(str_contains(aufruf($dir, '/telefon/sprachmenue?b=e-zu', 'sprachmenue'), 'href="/verwaltung/zeiten">Öffnungszeiten</a>'), 'Baustein Vertretung');
+$zeitenRecht = ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['basis' => ['zeiten']]))];
+check(str_contains(aufruf($dir, '/telefon/sprachmenue?b=e-zu', 'sprachmenue', 'benutzer', [], 0, $zeitenRecht), 'href="/verwaltung/zeiten">Öffnungszeiten öffnen</a>'), 'Baustein Vertretung');
 $o = aufruf($dir, '/telefon/sprachmenue?b=e-menue', 'sprachmenue', 'benutzer', ['aktion' => 'einfach-speichern', 'praxisherz-csrf' => $csrf, 'taste' => ['rezept' => '1', 'termin' => '1']]);
 check(str_contains($o, 'nur einmal'), 'Einfach: doppelte Taste abgelehnt');
 $o = aufruf($dir, '/telefon/sprachmenue?b=e-person', 'sprachmenue', 'benutzer', ['aktion' => 'einfach-speichern', 'praxisherz-csrf' => $csrf, 'text' => ['danke' => 'Danke und auf Wiederhören.']]);
@@ -268,7 +269,9 @@ $vorher = @file_get_contents("$dir/verbindungen/telefon.json");
 $verb = json_decode((string)$vorher, true) ?: [];
 file_put_contents("$dir/verbindungen/telefon.json", json_encode($verb + ['zeiten' => ['format' => 1, 'stand' => str_repeat('c', 32), 'woche' => [], 'ereignisse' => []]]));
 $o = aufruf($dir, '/telefon/sprachmenue', 'sprachmenue');
-check(str_contains($o, 'href="/verwaltung/zeiten"') && str_contains($o, 'name="zeit[oeffnungszeiten][montag]" value="" maxlength="200" placeholder="geschlossen" pattern="[0-9:\\-, ;]*" inputmode="numeric" disabled')
+check(!str_contains($o, 'Urlaube und Schließungen</a>') && str_contains($o, 'Öffnungszeiten der Praxis') && str_contains($o, 'Bitte den Admin fragen.'), 'ohne Recht auf die Öffnungszeiten kein Link ins Leere');
+$o = aufruf($dir, '/telefon/sprachmenue', 'sprachmenue', 'benutzer', [], 0, $zeitenRecht);
+check(str_contains($o, 'href="/verwaltung/zeiten">Urlaube und Schließungen</a>') && str_contains($o, 'href="/verwaltung/zeiten?ansicht=woche">Zeiten ändern</a>') && str_contains($o, 'name="zeit[oeffnungszeiten][montag]" value="" maxlength="200" placeholder="geschlossen" pattern="[0-9:\\-, ;]*" inputmode="numeric" disabled')
     && !str_contains(aufruf($dir, '/telefon/sprachmenue?b=z-telefonzeiten', 'sprachmenue'), 'data-zeiten-von') && str_contains(aufruf($dir, '/telefon/sprachmenue?b=z-apothekenzeiten', 'sprachmenue'), 'data-zeiten-von'), 'Zeiten aus der Basis nur angezeigt');
 $o = aufruf($dir, '/telefon/sprachmenue?b=z-apothekenzeiten', 'sprachmenue');
 preg_match('/name="stand" value="([a-f0-9]{64})"/', $o, $m);
@@ -309,11 +312,11 @@ check(!str_contains($o, 'href="/telefon/einstellungen"') && !str_contains($o, 'h
 $o = aufruf($dir, '/telefon/', 'status');
 check(str_contains($o, '<h1>Telefonanlage</h1>') && str_contains($o, 'href="/telefon/anlage"><svg') && str_contains($o, '</svg>Einstellungen</a>'), 'Ohne Anliegen-Recht: Zustand der Anlage, Einstellungen führt zum Zustand');
 $o = aufruf($dir, '/telefon/anlage', 'status,nebenstellen');
-check(str_contains($o, 'class="einst-nav"') && str_contains($o, 'href="/telefon/anlage" data-b="netz" class="an" aria-current="page"') && str_contains($o, '<i class="einst-pkt rot"') && str_contains($o, 'läuft nicht</small>')
+check(str_contains($o, 'class="einst-nav"') && str_contains($o, 'href="/telefon/anlage" data-b="uebersicht" class="an" aria-current="page"') && str_contains($o, '<span>Zustand der Anlage</span>') && str_contains($o, '<i class="einst-pkt rot"') && str_contains($o, 'läuft nicht</small>')
     && str_contains($o, 'href="/telefon/einstellungen?b=telefone" data-b="telefone"') && !str_contains($o, 'data-b="leitungen"') && !str_contains($o, 'tf-unter')
     && str_contains($o, 'href="/telefon/anlage" aria-current="page"><svg'), 'Bereichsleiste der Einstellungen: ohne Admin nur Telefone und Zustand, Anlage steht rot');
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin');
-check(str_contains($o, '<small class="einst-gruppe">Telefonieren</small>') && str_contains($o, '<small class="einst-gruppe">Technik</small>') && str_contains($o, 'data-b="uebersicht" class="an"') && str_contains($o, 'href="/telefon/anlage">Ansehen</a>')
+check(!str_contains($o, 'einst-gruppe') && substr_count($o, 'data-b="') === 8 && str_contains($o, 'tf-einst-liste') && str_contains($o, 'data-b="uebersicht" class="an"') && str_contains($o, 'href="/telefon/anlage">Ansehen</a>')
     && substr_count($o, 'class="card tf-bereich"') === 1, 'Einstellungen für Admins: alle Bereiche in der Leiste, genau ein Bereich rechts');
 check(str_contains(aufruf($dir, '/telefon/einstellungen?b=aufnahme', '', 'admin'), 'Whisper einrichten') && str_contains(aufruf($dir, '/telefon/einstellungen?b=sprachmenue', '', 'admin'), 'name="tts"'), 'Bereiche Aufnahme und Sprachmenü');
 $o = aufruf($dir, '/telefon/einstellungen?b=aufnahme', '', 'admin', ['aktion' => 'ohne-whisper', 'praxisherz-csrf' => $csrf, 'an' => '1']);
@@ -593,10 +596,20 @@ $o = aufruf($dir, '/telefon/rueckfragen?b=akte', 'vorgaenge', 'benutzer', ['akti
 check(str_contains($o, 'Gespeichert.') && json_decode((string)file_get_contents("$dir/daten/antworttexte.json"), true) === ['kuerzel' => 'WEB'], 'Kürzel speichern: ' . substr($o, -300));
 $o = aufruf($dir, '/telefon/einstellungen?b=verzeichnis', '', 'admin');
 check(str_contains($o, 'id="verzeichnis"') && str_contains($o, 'href="/verwaltung/patienten"') && !str_contains($o, 'praxisherz://'), 'Einstellungen: Telefonbuch steht in der Basis');
-$o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'verzeichnis-speichern', 'praxisherz-csrf' => str_repeat('a', 32), 'ortsvorwahl' => '030', 'anrufername' => '1']);
+$o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'verzeichnis-speichern', 'praxisherz-csrf' => str_repeat('a', 32), 'ortsvorwahl' => '030', 'anrufername' => '1', 'anrufakte' => '']);
 check(str_contains($o, 'Gespeichert') && str_contains((string)file_get_contents("$dir/daten/t2med/einstellungen.json"), '"anrufername":true')
     && !str_contains((string)file_get_contents("$dir/daten/t2med/einstellungen.json"), '030'), 'Anrufername speichern (die Ortsvorwahl gehört der Basis)');
-check(str_contains((string)file_get_contents("$dir/daten/t2med/einstellungen.json"), '"anrufakte":false') && str_contains(aufruf($dir, '/telefon/einstellungen?b=verzeichnis', '', 'admin'), 'name="anrufakte"'), 'Akte am PC anbieten: Schalter');
+// Zwei Formulare, eine Datei: jedes ändert nur seinen Schalter
+$schalter = static fn(): array => (array)json_decode((string)file_get_contents("$dir/daten/t2med/einstellungen.json"), true);
+check($schalter() === ['anrufername' => true, 'anrufakte' => true] && !str_contains($o, 'name="anrufakte"') && str_contains($o, '?b=anrufakte'), 'Verzeichnis lässt „Akte des Anrufers am PC“ stehen');
+$o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'anrufakte-speichern', 'praxisherz-csrf' => $csrf]);
+check(str_contains($o, 'Gespeichert') && str_contains($o, 'id="anrufakte"') && str_contains($o, 'Letzte Anrufe: Fenster') && $schalter() === ['anrufername' => true, 'anrufakte' => false], 'Akte am PC ausschalten, Namen bleiben');
+aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'verzeichnis-speichern', 'praxisherz-csrf' => $csrf]);
+check($schalter() === ['anrufername' => false, 'anrufakte' => false], 'Namen ausschalten');
+aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'anrufakte-speichern', 'praxisherz-csrf' => $csrf, 'anrufakte' => '1']);
+check($schalter() === ['anrufername' => false, 'anrufakte' => true], 'Akte am PC einschalten, Namen bleiben aus');
+check(str_contains(aufruf($dir, '/telefon/einstellungen', 'nebenstellen', 'benutzer', ['aktion' => 'anrufakte-speichern', 'praxisherz-csrf' => $csrf]), 'nur Admins') && $schalter()['anrufakte'] === true, 'Akte am PC nur für Admins');
+aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'verzeichnis-speichern', 'praxisherz-csrf' => $csrf, 'anrufername' => '1']);
 // Statistik und Telefonverzeichnis mit vorhandenen Datenbanken (nur lesend geöffnet, unter open_basedir)
 mkdir("$dir/daten/statistik", 0700, true);
 $st = new PDO("sqlite:$dir/daten/statistik/statistik.sqlite");
@@ -689,11 +702,12 @@ check(str_contains($o, "Ja\nNein</textarea>") && !str_contains($o, 'name="v[') &
 aufruf($dir, '/telefon/rueckfragen', 'vorgaenge', 'benutzer', ['aktion' => 'rueckfragen-speichern', 'praxisherz-csrf' => $csrf, 'kurz' => ''], 0, $personen);
 // Einstellungen am Handy: ohne Admin bleibt die Leiste (nur erlaubte Punkte), kein Verweis auf eine gesperrte Übersicht
 $o = aufruf($dir, '/telefon/rueckfragen', 'vorgaenge,sprachmenue,rufgruppen');
-check(str_contains($o, 'tf-einst-kurz') && !str_contains($o, 'Alle Einstellungen') && str_contains($o, 'data-b="zeiten"') && !str_contains($o, 'data-b="leitungen"'), 'Einstellungen ohne Admin: Leiste statt Übersicht');
+check(str_contains($o, 'tf-einst-kurz') && !str_contains($o, 'Alle Einstellungen') && str_contains($o, 'data-b="sprachmenue"') && str_contains($o, '<span>Rückfragen</span>') && str_contains($o, '<span>In die Akte</span>') && !str_contains($o, 'data-b="leitungen"'), 'Einstellungen ohne Admin: Leiste statt Übersicht');
 $o = aufruf($dir, '/telefon/rueckfragen', '', 'admin');
 check(!str_contains($o, 'tf-einst-kurz') && str_contains($o, '/telefon/einstellungen?b=uebersicht">'), 'Einstellungen als Admin: Weg zur Übersicht');
 // Leeres Verzeichnis: Weg zum Einlesen nur für Admins
-check(!str_contains(aufruf($dir, '/telefon/', 'vorgaenge,patienten'), 'data-einlesen') && str_contains(aufruf($dir, '/telefon/', '', 'admin'), 'data-einlesen="/verwaltung/patienten?ansicht=einlesen"'), 'Einlesen nur für Admins verlinkt');
+check(!str_contains(aufruf($dir, '/telefon/', 'vorgaenge,patienten'), 'data-einlesen') && str_contains(aufruf($dir, '/telefon/', '', 'admin'), 'data-einlesen="/verwaltung/patienten?ansicht=einlesen"')
+    && str_contains(aufruf($dir, '/telefon/', 'vorgaenge,patienten', 'benutzer', [], 0, ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['basis' => ['patienten']]))]), 'data-einlesen='), 'Einlesen nur mit Recht auf das Verzeichnis verlinkt');
 // Telefonbuch: steht seit Telefon beta.128 in der Basis (Praxis → Patienten); das Telefon liest nur.
 $o = aufruf($dir, '/telefon/telefonbuch', 'patienten');
 check(str_contains($o, '#CODE=303') && !str_contains($o, 'buch-speichern'), 'Telefonbuch: Weiterleitung in die Basis');
@@ -703,17 +717,32 @@ check(str_contains(aufruf($dir, '/telefon/telefonbuch/einlesen', 'patienten', 'b
 zentral("$dir/patienten", static fn($z) => $z::speichern(0, ['name' => 'Apotheke am Markt', 'gruppe' => 'Apotheke', 'tel' => ['030 1234590']], 'fest'));
 $o = aufruf($dir, '/telefon/patienten/suche?q=apotheke', 'patienten');
 check(str_contains($o, '"name":"Apotheke am Markt"') && str_contains($o, '"gruppe":"Apotheke"') && str_contains($o, '"nummer":""'), 'Suchfeld oben findet feste Nummern der Basis (ohne „Akte“)');
+// SMS ohne Handynummer im Verzeichnis: mit dem Recht darauf gleich der Weg zum Eintrag
+zentral("$dir/patienten", static fn($z) => $z::speichern(0, ['vorname' => 'Nora', 'nachname' => 'Nummernlos', 'geburt' => '05.05.1975', 'nummer' => '9555'], 'patient'));
+file_put_contents("$dir/verbindungen/telefon.json", json_encode(['nachrichten' => ['sms' => true, 'mail' => true]] + (json_decode((string)@file_get_contents("$dir/verbindungen/telefon.json"), true) ?: [])));
+$o = aufruf($dir, '/telefon/sms?nr=9555', 'vorgaenge,patienten', 'benutzer', [], 0, ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['basis' => ['patienten']]))]);
+check(preg_match('#href="/verwaltung/patienten\?id=\d+">Handynummer eintragen</a>#', $o) === 1 && !str_contains(aufruf($dir, '/telefon/sms?nr=9555', 'vorgaenge,patienten'), 'Handynummer eintragen'), 'SMS: Weg zur Handynummer nur mit Recht');
 $o = aufruf($dir, '/telefon/patienten/suche?q=maria', 'patienten');
 check(str_contains($o, 'Mustermann') && str_contains($o, '"nummer":"4712"') && !str_contains($o, '"nummer":"4711"'), 'Patienten suchen');
 $o = aufruf($dir, '/telefon/einstellungen?b=verzeichnis', '', 'admin');
-check(str_contains($o, '2 Patienten'), 'Stand des Verzeichnisses in den Einstellungen');
+check(str_contains($o, '3 Patienten'), 'Stand des Verzeichnisses in den Einstellungen');
 // Frühere Adressen der Einstellungen führen weiter zum Ziel; die Leiste zeigt die neue Gliederung
 foreach (['b=telefone&t=alle' => 'Tasten für alle Telefone', 'b=tasten' => 'Tasten für alle Telefone', 'b=telefone&t=firmware' => 'Firmware', 'b=telefone&t=einrichtung' => 'utomatisch', 'b=leitungen' => '<h2>Leitungen', 'b=kanaele' => 'name="rufversuch"',
-    'b=ki' => 'KI-Hilfe', 'b=uebersicht' => 'id="uebersicht"', '' => 'id="uebersicht"'] as $q => $text) {
+    'b=ki' => 'KI-Hilfe', 'b=anrufakte' => 'id="anrufakte"', 'b=verlauf' => 'id="verlauf"', 'b=fax' => 'id="fax"', 'b=netz' => 'id="netz"', 'b=rueckruf' => 'id="rueckruf"', 'b=pc' => 'id="pc"', 'b=ausgehend' => 'id="ausgehend"', 'b=rufnummern' => 'id="rufnummern"', 'b=live' => 'id="live"', 'b=uebersicht' => 'id="uebersicht"', '' => 'id="uebersicht"'] as $q => $text) {
     $o = aufruf($dir, '/telefon/einstellungen' . ($q !== '' ? '?' . $q : ''), '', 'admin');
     check(str_contains($o, '#CODE=200') && str_contains($o, $text), "Einstellungen ?$q");
 }
-foreach (['Telefonieren', 'Anliegen', 'Technik', 'Übersicht', 'Telefone', 'Warteschlange', 'Sprachmenü', 'Zeiten und Ansagen', 'Rückfragen und Akte', 'Texte und Signatur', 'KI-Hilfe', 'Leitungen und Rufnummern', 'Fax-Leitung', 'Netz und Wartung'] as $t) check(str_contains($o, $t), "Leiste: $t");
+foreach (['Übersicht', 'Telefone', 'Warteschlange', 'Ansagen und Sprachmenü', 'Rückrufe', 'Anliegen', 'In die Akte', 'Leitungen', 'Texte und Signatur'] as $t) check(str_contains($o, "<span>$t</span>"), "Leiste: $t");
+// Teile eines Themas sind Reiter mit eigener Adresse; der Reiter der offenen Stelle ist markiert, Störungen tragen einen Punkt
+foreach (['/telefon/einstellungen?b=fax' => ['leitungen', 'Fax-Leitung'], '/telefon/einstellungen?b=firmware' => ['telefone', 'Firmware'], '/telefon/einstellungen?b=ws-rueckruf' => ['rueckruf', 'Rückruf anbieten'],
+    '/telefon/einstellungen?b=anrufakte' => ['akte', 'Akte des Anrufers am PC'], '/telefon/rueckfragen?b=akte' => ['akte', 'Akteneintrag'], '/telefon/rueckfragen' => ['anliegen', 'Rückfragen'],
+    '/telefon/sprachmenue?b=ws-musik' => ['warteschlange', 'Musik'], '/telefon/anlage' => ['uebersicht', 'Zustand der Anlage']] as $q => [$thema, $reiter]) {
+    $x = aufruf($dir, $q, '', 'admin');
+    check(str_contains($x, 'data-b="' . $thema . '" class="an"') && preg_match('#<a href="' . preg_quote($q, '#') . '" aria-current="page">(<i[^>]*></i>)?' . $reiter . '</a>#', $x) === 1, "Reiter $q");
+}
+check(str_contains($x, 'aria-current="page"><i class="einst-pkt rot"'), 'Anlage steht: roter Punkt am Reiter');
+$x = aufruf($dir, '/telefon/sprachmenue?b=ws-musik&hochgeladen=1', '', 'admin');
+check(str_contains($x, 'Eigene Wartemusik eingerichtet') && str_contains($x, 'data-b="warteschlange" class="an"') && str_contains((string)file_get_contents(dirname(__DIR__) . '/public/assets/app.js'), "'&hochgeladen=1'"), 'nach dem Hochladen der Musik wieder bei der Musik');
 // Handy: ohne ?id= steht die Liste, mit ?id= das Anliegen mit „Zurück zur Liste“
 $o = aufruf($dir, '/telefon/?bereich=bearbeitung', 'vorgaenge,patienten', 'benutzer', [], 0, $personen);
 check(str_contains($o, 'tf-arbeit tf-zwei"') && preg_match('/[?&]id=([0-9]{8}_[0-9]{6}_[A-Za-z0-9-]+)|&amp;id=([0-9]{8}_[0-9]{6}_[A-Za-z0-9-]+)/', $o, $mm) === 1, 'Liste ohne gewähltes Anliegen');

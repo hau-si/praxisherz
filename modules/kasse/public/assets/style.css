@@ -28,7 +28,6 @@ a.button{display:inline-flex;align-items:center;min-height:44px;padding:10px 16p
 .goae-calc{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.goae-result{font-size:13px;line-height:1.5;padding:10px 12px;border-radius:10px;background:#eef4f1;color:#315f53;margin:10px 0 0}.goae-result.ok{background:#e5f3ed;color:#16503f}.goae-result.warn{background:#fff8e6;color:#6b4d00}.goae-result.error{background:#fff3ed;color:#993d2b}@media(max-width:520px){.goae-calc{grid-template-columns:1fr}}
 
 .pay-knoepfe{display:flex;flex-direction:column;gap:10px;margin:0 0 8px}
-.tab-badge{position:absolute;top:5px;right:7px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:#c2410c;color:#ffffff;font-size:12px;font-weight:700;line-height:19px}
 .checklist{list-style:none;margin:6px 0 0;padding:0}.checklist li{display:flex;align-items:baseline;gap:10px;padding:9px 0;border-bottom:1px solid #eef4f1;font-size:14px}.checklist li:last-child{border-bottom:0}.checklist a{color:#203c43;text-decoration:none}.checklist a:hover{text-decoration:underline;color:var(--teal)}.checklist .mark-icon{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:13px;font-weight:700}.checklist .done .mark-icon{background:#e5f3ed;color:#16503f}.checklist .open .mark-icon{background:#fff3ed;color:#c2410c;border:1px solid #f0b9a3}.checklist .optional .mark-icon{background:#f1f5f4;color:#8a9b96}.checklist .info .mark-icon{background:#eef4f1;color:var(--teal);font:inherit;font-size:12px;font-weight:700}.checklist .open a{font-weight:650}.checklist small{color:#8a9b96}.checklist .done a{color:#5c6e69}
 
 
@@ -93,8 +92,7 @@ details.how li{margin:6px 0;overflow-wrap:anywhere}
 .ks-meldung .ks-m-zu{background:none;border:0;color:inherit;font-size:20px;line-height:1;padding:0 4px;min-height:0;cursor:pointer}
 /* Rechnungsvorlagen (Kasse beta.79): Liste, Editor mit Seitenvorschau und Rechteck */
 .vl-liste { margin: 1rem 0; }
-.vl-kopf { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
-.vl-kopf h3 { margin: 0; }
+.vl-kopf { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding-bottom: 8px; }
 .vl-zeile { display: flex; align-items: center; gap: .6rem; padding: .55rem 0; border-top: 1px solid #dce5e2; }
 .vl-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .vl-editor { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(320px, 1fr); gap: 1.2rem; align-items: start; margin-top: .6rem; }

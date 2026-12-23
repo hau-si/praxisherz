@@ -160,8 +160,8 @@ final class KiSeite {
                 . '<div><small>Aus ab</small><b>' . ($auto ? V::h(self::uhr(isset($r['heute_aus']) ? (int)$r['heute_aus'] : null)) . ', wenn leer' : 'von Hand') . '</b></div></div>'
                 . ($letzte ? '<p class="' . (($letzte['ok'] ?? false) ? 'notice' : 'error') . '">' . V::h(V::date((int)($letzte['zeit'] ?? 0))) . ': '
                     . V::h((string)($letzte['meldung'] ?? '')) . '</p>' : '')
-                . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $hidden('ki-rechner-befehl', ['host' => $host, 'tun' => 'ein'])
-                . '<button class="secondary"' . (($r['mac'] ?? '') === '' ? ' disabled title="Zum Einschalten fehlt die MAC-Adresse des Rechners; sie steht unten beim Anbieter"' : '') . '>Einschalten</button></form> '
+                . '<div class="actions">' . (($r['mac'] ?? '') === '' ? self::macFehlt($ki, (array)($r['anbieter'] ?? []))
+                    : '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $hidden('ki-rechner-befehl', ['host' => $host, 'tun' => 'ein']) . '<button class="secondary">Einschalten</button></form>') . ' '
                 . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $hidden('ki-rechner-befehl', ['host' => $host, 'tun' => 'aus'])
                 . '<button class="secondary" data-frage="KI-Rechner herunterfahren?">Herunterfahren</button></form></div>'
                 . '<form method="post" action="/verwaltung/verbindungen">' . $hidden('ki-rechner', ['host' => $host])
@@ -171,6 +171,15 @@ final class KiSeite {
                 . '</div>';
         }
         return $o;
+    }
+
+    /** Statt „Einschalten“: was dazu fehlt, mit dem Weg zum Feld beim ersten Anbieter auf diesem Rechner. */
+    private static function macFehlt(array $ki, array $namen): string {
+        $link = '';
+        foreach ((array)($ki['anbieter'] ?? []) as $a) {
+            if (is_array($a) && ($a['art'] ?? '') === 'lokal' && in_array((string)($a['name'] ?? ''), $namen, true)) { $link = ' <a class="ziel" href="#ki-wol-' . V::h((string)$a['id']) . '">Eintragen</a>'; break; }
+        }
+        return '<span class="muted">Zum Einschalten fehlt die MAC-Adresse.' . $link . '</span>';
     }
 
     /** Einmalige Einrichtung auf dem KI-Rechner: eigener Benutzer, der mit dem Schlüssel von Praxisherz nur herunterfahren kann. */
@@ -221,7 +230,7 @@ final class KiSeite {
             . '<label class="check"><input type="radio" name="zeiten" value=""' . ($praxis ? '' : ' checked') . '> Immer</label>'
             . '<label class="check"><input type="radio" name="zeiten" value="praxis"' . ($praxis ? ' checked' : '') . '> Nur zu den Praxiszeiten (Praxis → Öffnungszeiten)</label>'
             . V::input('vorlauf', 'Arbeit beginnt so viele Minuten vor Praxisbeginn (0 bis 240)', 'number', (string)(int)($a['vorlauf'] ?? 30), 'min="0" max="240"')
-            . V::input('wol', 'MAC-Adresse zum Wecken (Wake-on-LAN, freiwillig)', 'text', (string)($a['wol'] ?? ''), 'maxlength="20" placeholder="AA:BB:CC:DD:EE:FF" autocomplete="off"')
+            . V::input('wol', 'MAC-Adresse zum Wecken (Wake-on-LAN, freiwillig)', 'text', (string)($a['wol'] ?? ''), 'maxlength="20" placeholder="AA:BB:CC:DD:EE:FF" autocomplete="off"' . (($a['id'] ?? '') !== '' ? ' id="ki-wol-' . V::h((string)$a['id']) . '"' : ''))
             . '<label class="check"><input type="checkbox" name="denken" value="1"' . (($a['denken'] ?? false) === true ? ' checked' : '') . '> '
             . 'Denkmodus: gründlicher, aber etwa zehnmal langsamer – nur für Dokumente sinnvoll, nie fürs Telefon</label>'
             . '<p class="hint">Außerhalb dieser Zeit warten Anrufe und Dokumente, bis der Server wieder läuft; Gespräche mit der KI am Telefon gibt es dann nicht. '

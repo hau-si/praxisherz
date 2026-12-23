@@ -292,7 +292,7 @@ final class Anlage {
         foreach (['fax' => ['leitung'], 'telefon' => ['leitung_ein', 'leitung_aus'], 'ueberlauf' => ['leitung']] as $zweck => $felder) {
             foreach ($felder as $f) if (($cfg[$zweck][$f] ?? '') === $id) throw new \InvalidArgumentException('Die Leitung wird noch verwendet. Erst unter „Anrufe von außen“, „Anrufe nach außen“ bzw. „Fax-Leitung“ eine andere wählen.');
         }
-        foreach ((array)($cfg['durchwahlen'] ?? []) as $d) if (($d['leitung'] ?? '') === $id) throw new \InvalidArgumentException('Die Leitung wird noch für eine Direktdurchwahl verwendet. Erst unter „Anrufe von außen“ entfernen.');
+        foreach ((array)($cfg['durchwahlen'] ?? []) as $d) if (($d['leitung'] ?? '') === $id) throw new \InvalidArgumentException('Die Leitung wird noch für eine Direktdurchwahl verwendet. Bitte diese zuerst entfernen.');
         $cfg['leitungen'] = array_values(array_filter($cfg['leitungen'], fn($l) => $l['id'] !== $id));
         return $cfg;
     }
@@ -906,7 +906,7 @@ final class Anlage {
     }
 
     public static function nebenstelleLoeschen(array $cfg, string $nr): array {
-        if (self::durchwahlZu($cfg, $nr)) throw new \InvalidArgumentException('An Telefon ' . $nr . ' hängt eine Direktdurchwahl. Erst unter „Rufnummern“ ein anderes Telefon wählen.');
+        if (self::durchwahlZu($cfg, $nr)) throw new \InvalidArgumentException('An Telefon ' . $nr . ' hängt eine Direktdurchwahl. Bitte erst ein anderes Telefon dafür wählen.');
         $cfg['nebenstellen'] = array_values(array_filter($cfg['nebenstellen'], fn($n) => $n['nummer'] !== $nr));
         return $cfg;
     }

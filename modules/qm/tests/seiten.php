@@ -37,6 +37,10 @@ function stand(string $seite): string { return preg_match('/name="stand" value="
 function db(string $dir): PDO { return new PDO('sqlite:' . $dir . '/daten/qm.db', null, null, [PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]); }
 
 $alle = 'lesen,schreiben,vidieren,vorlegen';
+$o = aufruf($dir, '/qm/', 'erika', $alle);
+check(str_contains($o, 'href="/qm/neu">') && str_contains($o, 'Dokument anlegen</a>') && str_contains($o, 'href="/qm/import">Musterdokumente übernehmen</a>'), 'leeres QM: erster Schritt als Knopf');
+$o = aufruf($dir, '/qm/', 'anna', 'lesen');
+check(str_contains($o, 'Noch keine freigegebenen Dokumente.') && !str_contains($o, 'Musterdokumente übernehmen'), 'ohne Schreibrecht keine Knöpfe');
 $o = aufruf($dir, '/qm/', 'anna', 'lesen');
 check(str_contains($o, '#CODE=200') && str_contains($o, '<h1>Meine Lesemappe</h1>') && str_contains($o, 'Nichts zu lesen') && !str_contains($o, 'Neues Dokument') && str_contains($o, '<aside class="side">'), 'Startseite MFA im Rahmen');
 check(str_contains($o, '<p class="eyebrow">QM</p>') && !str_contains($o, '>Qualitätsmanagement<'), 'sichtbarer Name „QM“');
@@ -250,6 +254,11 @@ check(str_contains(aufruf($dir, '/qm/hinweise', 'anna', ''), '#CODE=403') && str
 check(str_contains(aufruf($dir, '/qm/befragung', 'anna', 'lesen'), '#CODE=403') && str_contains(aufruf($dir, '/qm/befragung/druck', 'anna', 'lesen,schreiben,vidieren,vorlegen'), '#CODE=403'), 'Patientenbefragung nur mit Recht');
 check(!str_contains(aufruf($dir, '/qm/', 'anna', 'lesen'), '/qm/befragung') && str_contains(aufruf($dir, '/qm/', 'erika', 'lesen,befragung'), 'href="/qm/befragung"'), 'Knopf nur mit Recht');
 $o = aufruf($dir, '/qm/befragung', 'erika', 'befragung');
+$menue = static fn(bool $admin, bool $fb): array => ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['apps' => ['/qm/' => 'QM'] + ($fb ? ['/fragebogen/' => 'Fragebogen'] : []), 'ids' => ['/qm/' => 'qm'] + ($fb ? ['/fragebogen/' => 'fragebogen'] : []), 'admin' => $admin]))];
+$leer = static fn(bool $admin, bool $fb): string => aufruf($dir, '/qm/befragung', 'erika', 'befragung', 'mitarbeiter', null, null, $menue($admin, $fb));
+check(str_contains($leer(true, true), 'href="/fragebogen/bewertung?ansicht=fragen">Bewertung einschalten</a>') && str_contains($leer(true, true), 'href="/fragebogen/einstellungen#briefkasten">Briefkasten einrichten</a>'), 'Befragung leer: beide Voraussetzungen als Knopf');
+check(str_contains($leer(false, true), 'Bewertung einschalten') && !str_contains($leer(false, true), 'Briefkasten einrichten</a>'), 'Briefkasten nur für Admins');
+check(str_contains($leer(true, false), 'href="/verwaltung/module#m-fragebogen"') && !str_contains($leer(true, false), 'href="/fragebogen/') && str_contains($leer(false, false), 'Bitte den Admin fragen.'), 'ohne Modul Fragebogen: Modul installieren');
 check(str_contains($o, '#CODE=200') && str_contains($o, 'Noch keine Zahlen') && str_contains($o, 'Maßnahme hinzufügen') && str_contains($o, 'aria-current="page"'), 'ohne Fragebogen: Erklärung, Maßnahmen trotzdem');
 mkdir("$dir/austausch", 0770, true);
 $fr = static fn(int $n, ?float $s): array => ['n' => $n, 'schnitt' => $s, 'verteilung' => [$n, 0, 0, 0]];

@@ -37,7 +37,7 @@ final class Personalauftrag {
         if (!is_array($d) || ($d['format'] ?? 0) !== 1 || ($d['kennung'] ?? '') !== $kennung || !is_int($d['zeit'] ?? null)) throw new \InvalidArgumentException('Der Auftrag aus dem Modul Personal ist unlesbar.');
         if ($d['zeit'] < $jetzt - self::FRIST) throw new \InvalidArgumentException('Der Auftrag ist abgelaufen. Bitte im Modul Personal erneut auf „Am Pad unterschreiben“ klicken.');
         $vorlage = self::vorlage();
-        if ($vorlage === 0) throw new \InvalidArgumentException('Es gibt keine aktive Vorlage der Art „' . Seite::ARTEN['team'] . '“. Bitte unter Vorlagen eine anlegen oder einschalten.');
+        if ($vorlage === 0) throw new \InvalidArgumentException('Es gibt keine eingeschaltete Vorlage der Art „' . Seite::ARTEN['team'] . '“. Bitte im Editor eine anlegen oder einschalten.');
         $txt = static fn(string $f): string => is_string($d[$f] ?? null) ? mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $d[$f])), 0, 80) : '';
         $name = $txt('name');
         if ($name === '') throw new \InvalidArgumentException('Im Auftrag fehlt der Name.');

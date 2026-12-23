@@ -49,8 +49,8 @@ final class Verzeichnis {
     public const PRUEFUNG_VORGABE = 12;
     public const PRUEFUNG_MAX = 60;
     /** Warum das Modul Fragebogen einen angeforderten Fragebogen zur Einwilligung nicht schicken konnte (anfrage_stand). */
-    public const ANFRAGE_GRUND = ['adresse' => 'Keine E-Mail-Adresse und keine Handynummer', 'bogen' => 'Kein Bogen zur Einwilligung eingestellt (Fragebogen → Einstellungen → Versand und Einwilligung)',
-        'versand' => 'Versand gescheitert (E-Mail/SMS der Basis prüfen)', 'daten' => 'Name oder Geburtsdatum fehlt'];
+    public const ANFRAGE_GRUND = ['adresse' => 'Keine E-Mail-Adresse und keine Handynummer', 'bogen' => 'Kein Bogen zur Einwilligung eingestellt (Fragebogen → Einstellungen → Einwilligung)',
+        'versand' => 'Versand gescheitert (bitte prüfen: Einrichtung → Verbindungen → E-Mail und Einrichtung → Verbindungen → SMS)', 'daten' => 'Name oder Geburtsdatum fehlt'];
     /** Ordner des Verzeichnisses (Tests setzen ihn). */
     public static string $ordner = '/var/lib/praxisherz/patienten';
     /** Ordner der Meldungen der Module (Tests setzen ihn). */
@@ -480,9 +480,9 @@ final class Verzeichnis {
             }
         }
         if (count($wo) < 2) return [];
-        $st = $db->prepare('SELECT nummer, vorname, nachname, geburt, geschlecht FROM patienten WHERE ' . implode(' AND ', $wo) . ' ORDER BY nachname, vorname, geburt LIMIT ' . max(1, min(20, $max)));
+        $st = $db->prepare('SELECT rid, nummer, vorname, nachname, geburt, geschlecht FROM patienten WHERE ' . implode(' AND ', $wo) . ' ORDER BY nachname, vorname, geburt LIMIT ' . max(1, min(20, $max)));
         $st->execute($werte);
-        return array_map(fn($z) => ['nummer' => (string)$z['nummer'], 'vorname' => (string)$z['vorname'], 'nachname' => (string)$z['nachname'], 'geburt' => (string)$z['geburt'], 'geschlecht' => (string)$z['geschlecht']], $st->fetchAll());
+        return array_map(fn($z) => ['rid' => (int)$z['rid'], 'nummer' => (string)$z['nummer'], 'vorname' => (string)$z['vorname'], 'nachname' => (string)$z['nachname'], 'geburt' => (string)$z['geburt'], 'geschlecht' => (string)$z['geschlecht']], $st->fetchAll());
     }
 
     /** Patient mit dieser Patientennummer (mit oder ohne führende Nullen) samt Telefonnummern; null, wenn keiner oder mehrere. */

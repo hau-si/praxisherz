@@ -30,3 +30,20 @@ check(!str_contains($m, 'token'), 'Token in der Meldung');
 echo "OK: Fehlermeldung beim Patientenabruf.\n";
 // Keine eigene Kennung der Zahlung im Akteneintrag (Rückmeldung von T2med 15.12.2026): nur die Kontext-Kennung von T2med.
 check(!defined(FhirClient::class . '::PAYMENT') && !str_contains((string)file_get_contents(dirname(__DIR__) . '/src/FhirClient.php'), 'praxisherz.de/fhir'), 'keine eigene Kennung der Zahlung');
+
+// Start am Kartenterminal: verständlicher Satz mit Weg; unklar (Stand wird nachgefragt) bleibt es bei 408, 5xx und Umleitungen.
+$start = function (int $status): PraxisherzKasse\TransportError {
+    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
+    $v['app']['encryption_key'] = str_repeat('b', 64);
+    $v['sumup'] = ['mode' => 'live', 'api_key' => 'k', 'affiliate_key' => 'a', 'app_id' => 'test.app', 'merchant_code' => 'MTEST', 'reader_id' => 'reader-test'];
+    try {
+        (new PraxisherzKasse\SumUpClient(new Config($v), new FakeHttp($status, null)))->start(['id' => 'p', 'reference' => 'ref', 'amount_cents' => 100, 'reader_id' => 'reader-test', 'description' => '']);
+    } catch (PraxisherzKasse\TransportError $e) { return $e; }
+    throw new RuntimeException("SumUp HTTP $status nicht gemeldet");
+};
+foreach ([401 => ['Einstellungen → SumUp', false], 403 => ['Einstellungen → SumUp', false], 422 => ['mit dem WLAN verbunden', false], 404 => ['mit dem WLAN verbunden', false],
+    408 => ['Stand der Zahlung wird nachgefragt', true], 500 => ['Stand der Zahlung wird nachgefragt', true]] as $status => [$satz, $unklar]) {
+    $e = $start($status);
+    check(str_contains($e->getMessage(), $satz) && $e->ambiguous === $unklar && $e->http === $status, "SumUp $status: " . $e->getMessage());
+}
+echo "OK: Meldungen beim Start am Kartenterminal.\n";

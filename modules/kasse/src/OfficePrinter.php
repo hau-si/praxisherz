@@ -14,7 +14,7 @@ class OfficePrinter {
 
     /** Übergibt die PDF an CUPS und liefert die Auftragsnummer. Der Titel enthält keine Patientendaten. */
     public function send(string $pdf, string $title): string {
-        if (!$this->enabled()) throw new Problem('Praxisdrucker ist nicht eingerichtet.', 409);
+        if (!$this->enabled()) throw new Problem('Der Praxisdrucker ist nicht eingeschaltet (Einstellungen → Praxisdrucker).', 409);
         if (!str_starts_with($pdf, '%PDF-')) throw new Problem('Druckdaten sind keine PDF.', 500);
         $title = preg_replace('/[^A-Za-z0-9 ._\/-]/', '', $title);
         $options = ['-o', 'media=' . $this->config->get('office_printing', 'media', 'A4')];

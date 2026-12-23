@@ -298,7 +298,7 @@
     var suche = window.Praxisherz && window.Praxisherz.telefonbuchSuche ? window.Praxisherz.telefonbuchSuche(psFeld, {
       nach: psFeld.closest('label'),
       nichts: 'Nicht im Verzeichnis gefunden. Bitte anders suchen oder von Hand eintragen.',
-      leer: 'Das Patientenverzeichnis ist noch leer. Bitte von Hand eintragen oder die Liste unter Praxis → Patienten einlesen.',
+      leer: 'Das Verzeichnis ist noch leer (Praxis → Verzeichnis → Liste einlesen). Bitte von Hand eintragen.',
       ohne: function () { psHand.hidden = false; },
       waehlen: function (p) {
         if (!pForm) return;

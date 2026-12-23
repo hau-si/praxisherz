@@ -72,6 +72,7 @@ final class Ziele {
         'ki' => ['Einrichtung → Verbindungen → KI', '/verwaltung/verbindungen?v=ki', 'admin', 'KI einrichten'],
         'grenzen' => ['Einrichtung → Verbindungen → Monatsgrenzen', '/verwaltung/verbindungen?v=grenzen', 'admin', 'Monatsgrenzen öffnen'],
         'guthaben' => ['Einrichtung → Verbindungen → Guthaben-Warnung', '/verwaltung/verbindungen?v=grenzen#guthaben', 'admin', 'Schwelle ändern'],
+        'einw-bogen' => ['Fragebogen → Einstellungen → Einwilligung', '/fragebogen/einstellungen#einwilligung', 'admin', 'Bogen einstellen'],
         'dienste' => ['Einrichtung → Dienste', '/verwaltung/sso', 'admin', 'Dienste öffnen'],
         // System
         'sicherung' => ['Einrichtung → Sicherung', '/verwaltung/sicherung', 'admin', 'Sicherung öffnen'],

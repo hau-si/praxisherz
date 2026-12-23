@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace PraxisherzDokumente;
 
 /**
- * Patientennummer aus dem Patientenverzeichnis der Basis (Praxis → Patienten; Wunsch des Nutzers 16.12.2026, seit Dokumente beta.31 zentral
+ * Patientennummer aus dem Patientenverzeichnis der Basis (Praxis → Verzeichnis; Wunsch des Nutzers 16.12.2026, seit Dokumente beta.31 zentral
  * statt über einen Index des Moduls Telefon): Für den GDT-Weg braucht T2med die Patientennummer. Übernommen wird eine Nummer nur, wenn
  * Nachname, Vorname und Geburtsdatum zusammen genau einen Patienten ergeben – nie geraten (PraxisherzPatienten::finden).
  */

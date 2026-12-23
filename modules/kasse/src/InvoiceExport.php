@@ -51,7 +51,7 @@ class InvoiceExport {
         $targets = Suite::targets();
         if (!isset($targets[$this->target()])) throw new Problem('Das gewählte Ziel gibt es nicht (mehr). Bitte prüfen (Einrichtung → Verbindungen → Netzwerkspeicher) und hier neu wählen.', 409);
         $this->deliver("Praxisherz Kasse: Verbindungstest\n", 'praxisherz-kasse-verbindungstest.txt', '');
-        return 'Testdatei an „' . $targets[$this->target()] . '“ übergeben. Ob sie angekommen ist, zeigt Einrichtung → Verbindungen von Praxisherz.';
+        return 'Testdatei an „' . $targets[$this->target()] . '“ übergeben. Ob sie angekommen ist, zeigt Einrichtung → Verbindungen → Netzwerkspeicher.';
     }
 
     /** Auftrag abgeben (in Tests ersetzbar). */

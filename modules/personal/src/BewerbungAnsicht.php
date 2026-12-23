@@ -19,7 +19,7 @@ final class BewerbungAnsicht {
     public static function seite(array $get): string {
         Bewerbungen::aufraeumen();
         Bewerbungen::stellenMelden();
-        if (($b = (int)($get['b'] ?? 0)) > 0 && ($bw = Bewerbungen::bewerbung($b))) return self::bewerbung($bw, (string)($get['schritt'] ?? ''));
+        if (($b = (int)($get['b'] ?? 0)) > 0 && ($bw = Bewerbungen::bewerbung($b))) return self::bewerbung($bw, is_string($get['schritt'] ?? null) ? $get['schritt'] : '', ($get['kontakt'] ?? '') === '1');
         if (($get['bneu'] ?? '') === '1') return self::neueBewerbung((int)($get['stelle'] ?? 0));
         return self::uebersicht($get);
     }
@@ -106,7 +106,7 @@ final class BewerbungAnsicht {
 
     // ---- Einzelne Bewerbung ------------------------------------------------------------------------------------------------
 
-    private static function bewerbung(array $b, string $schritt): string {
+    private static function bewerbung(array $b, string $schritt, bool $kontakt = false): string {
         Bewerbungen::gesehen($b['id']);
         $hier = self::u(['b' => $b['id']]);
         $o = '<p><a href="' . self::h(self::u($b['stelle'] > 0 ? ['stelle' => $b['stelle']] : [])) . '">' . Ansicht::ico('zurueck') . ' Alle Bewerbungen</a></p>'
@@ -122,8 +122,15 @@ final class BewerbungAnsicht {
         $o .= '</ol>' . ($b['stand'] === 'abgesagt' ? '<p class="notice">Abgesagt am ' . date('d.m.Y', $b['abgesagt']) . '. Die Bewerbung wird ' . intdiv(Bewerbungen::LOESCHEN_TAGE, 30) . ' Monate nach der Absage gelöscht.</p>' : '');
         $o .= '<div class="pe-bw">';
         // Kontakt und Unterlagen
-        $o .= '<div class="card"><h3>Kontakt und Unterlagen</h3><p>' . ($b['email'] !== '' ? '<a href="mailto:' . self::h($b['email']) . '">' . self::h($b['email']) . '</a>' : '<span class="muted">keine E-Mail</span>')
-            . ($b['telefon'] !== '' ? ' · ' . self::h($b['telefon']) : '') . '</p>' . ($b['nachricht'] !== '' ? '<blockquote class="pe-bw-text">' . nl2br(self::h($b['nachricht'])) . '</blockquote>' : '');
+        $aendern = self::u(['b' => $b['id'], 'schritt' => $schritt, 'kontakt' => 1]) . '#bw-kontakt';
+        $offen = $b['stand'] !== 'eingestellt';
+        $o .= '<div class="card" id="bw-kontakt"><div class="pe-lehrtitel"><h3>Kontakt und Unterlagen</h3>' . ($offen ? '<a class="ib" href="' . self::h($aendern) . '" title="E-Mail und Telefon ändern" aria-label="E-Mail und Telefon ändern">' . Ansicht::ico('bearbeiten') . '</a>' : '') . '</div>';
+        if ($kontakt && $offen) {
+            $o .= Ansicht::form('bewerbung-kontakt', ['id' => $b['id'], 'schritt' => $schritt], 'pe-form', $aendern) . '<div class="pe-felder">' . Ansicht::feld('E-Mail', 'email', $b['email'], 'email', ' maxlength="254" autofocus') . Ansicht::feld('Telefon', 'telefon', $b['telefon'], 'tel', ' maxlength="40"') . '</div>'
+                . '<p class="actions"><button class="primary">Speichern</button> <a class="button secondary" href="' . self::h($hier) . '">Abbrechen</a></p></form>';
+        } else $o .= '<p>' . ($b['email'] !== '' ? '<a href="mailto:' . self::h($b['email']) . '">' . self::h($b['email']) . '</a>' : '<span class="muted">keine E-Mail</span>')
+            . ($b['telefon'] !== '' ? ' · ' . self::h($b['telefon']) : '') . '</p>';
+        $o .= ($b['nachricht'] !== '' ? '<blockquote class="pe-bw-text">' . nl2br(self::h($b['nachricht'])) . '</blockquote>' : '');
         if ($ang = Bewerbungen::angabenText($b['angaben'])) {
             $o .= '<dl class="pe-bw-angaben">';
             foreach ($ang as $t => $w) $o .= '<dt>' . self::h($t) . '</dt><dd>' . nl2br(self::h($w)) . '</dd>';
@@ -176,7 +183,7 @@ final class BewerbungAnsicht {
         $o .= Ansicht::form('bewerbung-schritt', ['id' => $b['id'], 'ziel' => $wahl], 'pe-form', $hier)
             . (in_array($wahl, ['gespraech', 'probe'], true) ? Ansicht::feld('Termin', 'termin', $b['termin'], 'datetime-local', ' required') : '')
             . '<label class="pe-haken"><input type="checkbox" name="mail" value="1"' . ($mailMoeglich ? ' checked' : ' disabled') . '> E-Mail an die Bewerberin bzw. den Bewerber</label>'
-            . (!$mailMoeglich ? '<p class="muted">' . ($b['email'] === '' ? 'Keine E-Mail-Adresse eingetragen.' : 'Der E-Mail-Versand ist nicht eingerichtet (Einrichtung → Verbindungen → E-Mail).') . ' Der Text lässt sich kopieren.</p>' : '')
+            . (!$mailMoeglich ? '<p class="muted">' . ($b['email'] === '' ? 'Für diese Bewerbung ist keine E-Mail-Adresse eingetragen. <a href="' . self::h(self::u(['b' => $b['id'], 'schritt' => $wahl, 'kontakt' => 1])) . '#bw-kontakt">E-Mail-Adresse eintragen</a>.' : 'Der E-Mail-Versand ist nicht eingerichtet (Einrichtung → Verbindungen → E-Mail).') . ' Der Text lässt sich kopieren.</p>' : '')
             . HomepageAnsicht::vorlagenWahl('mail:' . $wahl, static fn(array $v): array => array_combine(['betreff', 'text'], Bewerbungen::mail($wahl, $b, self::$praxis, $b['termin'], [$v['betreff'], $v['text']])))
             . Ansicht::feld('Betreff', 'betreff', $betreff, 'text', ' maxlength="150"') . '<label>Text<textarea name="text" rows="8" maxlength="6000">' . self::h($text) . '</textarea></label>'
             . '<p class="actions"><button class="' . ($wahl === 'absage' ? 'secondary rot' : 'primary') . ' mit-icon"' . ($wahl === 'absage' ? ' data-frage="Wirklich absagen?"' : '') . '>' . Ansicht::ico($wahl === 'absage' ? 'schliessen' : 'haken') . $namen[$wahl] . '</button></p></form>';

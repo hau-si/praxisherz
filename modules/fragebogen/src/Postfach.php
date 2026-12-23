@@ -96,11 +96,11 @@ final class Postfach {
      * Ein Abgleich. @return array{0:bool,1:array,2:string} Erfolg, Antwort, Meldung (ohne Inhalte)
      */
     public static function abgleich(\PraxisherzModul $k, array $daten): array {
-        if (!self::eingerichtet()) return [false, [], 'Der Briefkasten ist noch nicht eingerichtet (Fragebogen → Einstellungen).'];
+        if (!self::eingerichtet()) return [false, [], 'Der Briefkasten ist noch nicht eingerichtet (Einstellungen → Briefkasten).'];
         try {
             $geheim = $k->entschluesseln(Speicher::wert('bk_schluessel'), 'briefkasten');
         } catch (\Throwable) {
-            return [false, [], 'Der gespeicherte Verbindungsschlüssel ist nicht lesbar. Bitte unter Einstellungen neu eintragen.'];
+            return [false, [], 'Der gespeicherte Verbindungsschlüssel ist nicht lesbar. Bitte neu eintragen (Einstellungen → Briefkasten).'];
         }
         $zeit = time();
         // Zufallswert: zwei gleiche Abgleiche in derselben Sekunde ergeben verschiedene Unterschriften (der Briefkasten nimmt jede nur einmal an).

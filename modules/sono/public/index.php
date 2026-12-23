@@ -449,9 +449,11 @@ try {
                         if ($o !== '' && (!preg_match('~^[A-Za-z0-9ÄÖÜäöüß _./-]{1,80}$~u', $o) || str_contains($o, '..') || str_contains($o, '//'))) throw new InvalidArgumentException('Unterordner: nur Buchstaben, Ziffern, Leerzeichen, „/“, „_“, „-“ und Punkt.');
                         Speicher::setzen('ablage_ordner', $o);
                     }
-                    Speicher::setzen('behalten_monate', (string)max(0, min(240, (int)($_POST['behalten_monate'] ?? 0))));
-                    Speicher::setzen('warteliste_stunden', (string)max(1, min(72, (int)($_POST['warteliste_stunden'] ?? 16))));
                     sono_weiter($einst . '#bilder', 'Gespeichert.');
+                case '/einstellungen aufbewahrung':
+                    if (isset($_POST['behalten_monate'])) Speicher::setzen('behalten_monate', (string)max(0, min(240, (int)$_POST['behalten_monate'])));
+                    if (isset($_POST['warteliste_stunden'])) Speicher::setzen('warteliste_stunden', (string)max(1, min(72, (int)$_POST['warteliste_stunden'])));
+                    sono_weiter($einst . '#aufbewahrung', 'Gespeichert.');
                 case '/einstellungen pdf':
                     Speicher::setzen('pdf_layout', isset(Pdf::LAYOUTS[(string)($_POST['pdf_layout'] ?? '')]) ? (string)$_POST['pdf_layout'] : 'c');
                     sono_weiter($einst . '#pdf', 'Gespeichert.');

@@ -425,7 +425,7 @@ final class Web {
         $pfad = $this->modules->starterMap()[self::TEL_MODUL] ?? '';
         if ($pfad !== '' && isset($this->users->access((int)$this->session['user_id'])[self::TEL_MODUL])) return Response::redirect($pfad . '/patient');
         $body = '<section class="card" data-launch-ende><h2>Patientenübersicht aus T2med</h2><p class="error" role="alert">' . ($pfad === ''
-            ? 'Dafür muss das Modul Telefon installiert sein. Es liest den Patienten aus der geöffneten Akte.'
+            ? 'Dafür muss das Modul Telefon installiert sein. Es liest den Patienten aus der geöffneten Akte. ' . V::ziel('modul', self::TEL_MODUL, null, (int)$this->session['user_admin'] === 1)
             : 'Dafür fehlt Ihnen der Zugang zum Modul Telefon. Der Admin vergibt ihn unter Praxis → Benutzer und Gruppen.') . '</p>'
             . ($this->darfPatienten() ? '<p><a class="button" href="' . PatientenSeite::PFAD . '">Patient im Verzeichnis suchen</a></p>' : '') . '</section>';
         return Response::html(V::page('Patientenübersicht', $body, $this->nav(), $this->config->practice));
@@ -644,7 +644,9 @@ final class Web {
                 elseif ($aktion === 'import') $ansicht = 'einlesen';
             }
         }
-        $seite = new RecallSeite($recall, (string)$this->session['csrf'], isset($this->users->access((int)$this->session['user_id'])[self::TEL_MODUL]), $this->darfPatienten());
+        $tel = $this->users->access((int)$this->session['user_id'])[self::TEL_MODUL] ?? null;
+        $seite = new RecallSeite($recall, (string)$this->session['csrf'], $tel !== null && ($tel['admin'] || in_array('waehlen', $tel['rights'], true)), $this->darfPatienten(),
+            (int)$this->session['user_admin'] === 1, isset($this->patientenNutzer()['fragebogen']), $this->bereiche()->pruefgeraete() !== []);
         if ($bearbeiten !== '') $body = $seite->anlass((int)$bearbeiten, $eingabe);
         elseif ($ansicht === 'einstellungen') $body = $seite->einstellungen($eingabe);
         elseif ($ansicht === 'verlauf') $body = $seite->verlauf();
@@ -841,7 +843,8 @@ final class Web {
         foreach ($gruppen as $pid => $eids) {
             $p = $z->praxis((string)$pid);
             $weg = $p['email'] !== '' && $mailBereit ? 'mail' : ($p['fax'] !== '' ? 'fax' : '');
-            if ($weg === '') throw new Problem($p['name'] . ': keine E-Mail-Adresse' . ($p['email'] !== '' ? ' (E-Mail-Versand nicht eingerichtet)' : '') . ' und keine Faxnummer.', 422);
+            if ($weg === '') throw new Problem($p['name'] . ': ' . ($p['email'] !== '' ? 'Der E-Mail-Versand ist nicht eingerichtet (Einrichtung → Verbindungen → E-Mail). Oder eine Faxnummer eintragen'
+                : 'Bitte E-Mail-Adresse oder Faxnummer eintragen') . ' (Praxis → Öffnungszeiten → Vertretungspraxen).', 422);
             if ($weg === 'mail' && $ueberFragebogen) {
                 foreach (array_keys($eids) as $eid) $z->anfrageMerken((string)$eid, (string)$pid, $weg);
                 $kennung = $va->auftrag($p, $va->offeneFuer((string)$pid), $ein['absender'], $frist, $this->config->practice, $ein['fax']);
@@ -4951,7 +4954,7 @@ final class Web {
             return Response::json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         }
         $platz = $this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r));
-        if (!$platz) return Response::json(['error' => 'Dieser PC ist nicht erkannt. Bitte Praxisherz einmal über den Agent öffnen (Aufruf aus T2med oder „Praxisherz öffnen“ am Symbol in der Taskleiste) oder unter Mein Konto → Mein Arbeitsplatz „Diesen PC erkennen“.', 'waehlen' => '/konto#arbeitsplatz'], 409);
+        if (!$platz) return Response::json(['error' => 'Dieser PC ist noch nicht erkannt (Mein Konto → Mein Arbeitsplatz).', 'waehlen' => '/konto#arbeitsplatz'], 409);
         if (time() - (int)$platz['zuletzt'] > Arbeitsplaetze::ONLINE) return Response::json(['error' => 'Der Agent auf „' . $platz['name'] . '“ antwortet gerade nicht. Bitte den PC einschalten oder neu starten (Einrichtung → Arbeitsplätze zeigt den Stand).'], 409);
         $gdt = Arbeitsplaetze::gdt((string)($json['patientennummer'] ?? ''));
         $id = $this->ap()->auftrag($platz['id'], 'gdt', ['datei' => 'AUFRUFi.gdt', 'inhalt' => $gdt]);

@@ -39,8 +39,8 @@ So kommt die Online-Anfrage oben im Modul Telefon an (eine Karte, die Anliegen e
   Fremddienst: Fangfeld, Mindestzeit mit einmal gültigem Ticket, Rechenaufgabe im Browser, Grenzen je Anschluss und Tag. Einschalten unter
   Homepage → Einstellungen → Online-Anfrage. Anfragen mit fehlerhaften Angaben (z. B. unvollständiges Geburtsdatum) kommen trotzdem an, im Modul Telefon
   mit dem Hinweis, sie zu prüfen; verworfen wird nur Spam, Unlesbares und was ohne Einwilligung kommt – das steht ohne Inhalt unter Einstellungen → Online-Anfrage.
-- **Texte auf der Homepage:** Überschriften, Beschriftungen, Hinweise und Einwilligungstexte von Online-Anfrage, Bewertung, Öffnungszeiten, Urlaub und Stellen sowie der
-  Platz des Kastens auf der Startseite stehen unter Homepage → Einstellungen → „Texte auf der Homepage“, vorbelegt mit dem Standardtext und je Text zurücksetzbar (ab Plugin 0.12.0).
+- **Texte auf der Homepage:** Überschriften, Beschriftungen, Hinweise und Einwilligungstexte stehen unter Homepage → Einstellungen beim jeweiligen Thema (Online-Anfrage, Praxis bewerten, Öffnungszeiten mit Urlaubsliste,
+  Stellen und Lehrpraxis), der Platz des Kastens auf der Startseite unter „Verbindung“, vorbelegt mit dem Standardtext und je Text zurücksetzbar (ab Plugin 0.12.0).
   Angaben am Kurzcode gehen vor. In WordPress bleiben nur der Schlüssel, „Signaturschlüssel neu lernen“ und der Schalter für die automatische Aktualisierung.
 - **Automatische Aktualisierung des Plugins** (ab Plugin 0.5.0): Meldet WordPress eine ältere Fassung, schickt Praxisherz die neue mit
   (unterschrieben); das Plugin ersetzt nur seine eigenen Dateien. In WordPress unter Einstellungen → Praxisherz-Hinweise abschaltbar.
@@ -55,7 +55,7 @@ So kommt die Online-Anfrage oben im Modul Telefon an (eine Karte, die Anliegen e
 ## Einrichten
 
 1. Unter Einrichtung → Module „Homepage“ installieren.
-2. Homepage → Einstellungen: Plugin herunterladen und in WordPress installieren, Adresse und Schlüssel eintragen.
+2. Homepage → Einstellungen → Verbindung: Plugin herunterladen und in WordPress installieren, Adresse und Schlüssel eintragen.
    Aktualisierungen des Plugins unterschreibt der Praxisserver von selbst; das Plugin merkt sich dessen Schlüssel bei der ersten Übertragung. Nach einem neu aufgesetzten Praxisserver in WordPress einmal „Signaturschlüssel neu lernen“ anklicken.
 3. Mitteilungen anlegen; Öffnungszeiten unter Praxis → Öffnungszeiten pflegen.
 

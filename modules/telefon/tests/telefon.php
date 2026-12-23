@@ -105,8 +105,27 @@ check(str_contains($html, 'Testpasswort123456789012') && str_contains($html, 'Fe
 Ansicht::$admin = true;
 Ansicht::$einstellungen = true;
 $html = EinstAnsicht::einstellungen($cfg, $status, $k->csrf(), true, $l['id'], null, 'praxisherz.praxis.example.org', null, null);
-check(str_contains($html, 'value="leitung-speichern"') && str_contains($html, 'class="einst-nav"') && str_contains($html, '<small class="einst-gruppe">Telefonieren</small>')
+check(str_contains($html, 'value="leitung-speichern"') && str_contains($html, 'class="einst-nav"') && str_contains($html, '>Anrufe von außen</a>')
     && str_contains($html, 'href="/telefon/einstellungen?b=leitungen" data-b="leitungen" class="an" aria-current="page"') && !str_contains($html, 'id="telefone"'), 'Einstellungen: Bereich Leitungen, Leiste links');
+// Meldungen nennen den Weg: Admins mit Link, alle anderen „Bitte den Admin fragen.“ (einmal)
+foreach (['Telefon 203 ist für „Normal“ noch nicht zugelassen.' => '/telefon/rufgruppen">Telefon zulassen', 'Die Telefonanlage ist noch nicht eingerichtet.' => '?b=uebersicht">Telefon einrichten',
+    'Die Telefonanlage hat nicht geantwortet.' => '/telefon/anlage">Zustand ansehen', 'An Telefon 203 hängt eine Direktdurchwahl. Bitte erst ein anderes Telefon dafür wählen.' => '?b=rufnummern">Anrufe von außen öffnen',
+    'Das Sprachmenü ist aus.' => '?b=sprachmenue">Sprachmenü öffnen', 'Für das Gespräch mit der KI bitte den einfachen Ablauf wählen.' => '/telefon/sprachmenue?b=e-ablauf">'] as $text => $weg) {
+    check(str_contains(Ansicht::uebersicht($cfg, $status, true, false, null, $text), $weg), "Weg zu: $text");
+    Ansicht::$admin = false;
+    $html = Ansicht::uebersicht($cfg, $status, true, false, null, $text);
+    check(!str_contains($html, $weg) && preg_match('#role="alert">[^<]*Bitte den Admin fragen\.</p>#', $html) === 1, "ohne Admin: $text");
+    Ansicht::$admin = true;
+}
+check(!str_contains(Ansicht::uebersicht($cfg, $status, true, false, null, 'Bitte den API-Schlüssel prüfen (Einrichtung → T2med → API-Schlüssel).'), 'T2med öffnen'), 'Weg in Worten: core.js macht den Link, kein zweiter');
+check(!str_contains(Ansicht::uebersicht($cfg, $status, true, false, null, 'SMS ist noch nicht eingerichtet (Einrichtung → Verbindungen → SMS).'), 'SMS einrichten</a>'), 'Weg in Worten: auch bei SMS kein zweiter Link');
+$html = Ansicht::uebersicht($cfg, $status, true, false, null, 'Ihr Telefon 203 ' . Anrufe::NICHT_DA . '. Ist es eingeschaltet und verbunden?');
+check(str_contains($html, 'data-tf-telefonwahl>Anderes Telefon auswählen</button>'), 'eigenes Telefon weg: gleich ein anderes wählen');
+$fragen = new ReflectionMethod(Ansicht::class, 'arztFragen');
+check(str_contains($fragen->invoke(null, [], static fn() => ''), '/verwaltung/gruppen?name=Arzt'), 'niemand für Rückfragen: Admin sieht die Stelle');
+Ansicht::$admin = false;
+check(str_contains($fragen->invoke(null, [], static fn() => ''), 'beantworten. Bitte den Admin fragen.'), 'niemand für Rückfragen: sonst den Admin fragen');
+Ansicht::$admin = true;
 Ansicht::$bereich = 'netz';
 $html = EinstAnsicht::einstellungen($cfg, $status, $k->csrf(), true, null, null, 'praxisherz.praxis.example.org', null, null);
 check(str_contains($html, 'id="netz"') && str_contains($html, 'name="lokal"') && !str_contains($html, 'id="leitungen"'), 'Einstellungen: gewählter Bereich');

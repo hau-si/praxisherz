@@ -76,7 +76,7 @@ final class Homepage {
             'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . '/']];
         // Meist geht die Uhr des Webspaces falsch (Angabe des Nutzers 19.12.2026); das Modul rechnet um, deshalb nur ein leiser Hinweis ohne Zahl.
         if (abs(self::versatz()) > 300) return [['titel' => 'Uhr der Homepage weicht ab', 'text' => 'Sie geht ' . self::abweichung(self::versatz())
-            . ' gegenüber dem Praxisserver; Praxisherz rechnet das um, nichts zu tun', 'marke' => 'Uhr', 'stufe' => '', 'zahl' => 0, 'link' => $base . '/einrichtung']];
+            . ' gegenüber dem Praxisserver; Praxisherz rechnet das um, nichts zu tun', 'marke' => 'Uhr', 'stufe' => '', 'zahl' => 0, 'link' => $base . '/einrichtung#verbindung']];
         if (self::ausstehend()) return [['titel' => 'Homepage: Änderungen noch nicht übertragen', 'text' => 'Die Mitteilungen wurden geändert, aber noch nicht an die Homepage geschickt', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => 1, 'link' => $base . '/']];
         return [];
     }
@@ -87,17 +87,17 @@ final class Homepage {
     /** Nach jeder Änderung: übertragen, wenn eingerichtet; sonst nur vormerken. Liefert den neuen Stand oder null. */
     public static function nachAenderung(\PraxisherzModul $k): ?array {
         Speicher::setzen('ausstehend', '1');
-        Google::abgleich($k);                 // Beiträge im Google-Profil (nur mit Einstellung unter Einrichtung → Google-Beiträge)
+        Google::abgleich($k);                 // Beiträge im Google-Profil (nur mit Einstellung unter Einstellungen → Google-Beiträge)
         return self::eingerichtet() ? self::uebertragen($k) : null;
     }
 
     /** Alle Mitteilungen an die Homepage schicken; hält das Ergebnis fest (ohne Schlüssel oder Inhalte). */
     public static function uebertragen(\PraxisherzModul $k, bool $nachUpdate = true): array {
-        if (!self::eingerichtet()) throw new \InvalidArgumentException('Die Homepage ist noch nicht eingerichtet.');
+        if (!self::eingerichtet()) throw new \InvalidArgumentException('Die Homepage ist noch nicht verbunden (Einstellungen → Verbindung).');
         try {
             $geheim = $k->entschluesseln(Speicher::wert('schluessel'), 'wordpress');
         } catch (\Throwable) {
-            return self::festhalten(false, 'Der gespeicherte Schlüssel ist nicht lesbar. Bitte unter „Einstellungen“ neu eintragen.', 0);
+            return self::festhalten(false, 'Der gespeicherte Schlüssel ist nicht lesbar. Bitte neu eintragen (Einstellungen → Verbindung).', 0);
         }
         $hinweise = array_merge(Mitteilungen::fuerHomepage(), Zeiten::fuerHomepage($k));   // eigene und automatische aus Praxis → Öffnungszeiten
         for ($versuch = 0; ; $versuch++) {
@@ -141,11 +141,11 @@ final class Homepage {
      * @return array{0:bool,1:array,2:string} Erfolg, Antwort, Meldung bei Fehler
      */
     public static function rest(\PraxisherzModul $k, string $route, array $daten): array {
-        if (!self::eingerichtet()) return [false, [], 'Die Homepage ist noch nicht eingerichtet.'];
+        if (!self::eingerichtet()) return [false, [], 'Die Homepage ist noch nicht verbunden (Einstellungen → Verbindung).'];
         try {
             $geheim = $k->entschluesseln(Speicher::wert('schluessel'), 'wordpress');
         } catch (\Throwable) {
-            return [false, [], 'Der gespeicherte Schlüssel ist nicht lesbar. Bitte unter „Einstellungen“ neu eintragen.'];
+            return [false, [], 'Der gespeicherte Schlüssel ist nicht lesbar. Bitte neu eintragen (Einstellungen → Verbindung).'];
         }
         for ($versuch = 0; ; $versuch++) {
             $zeit = self::zeit();
@@ -164,7 +164,7 @@ final class Homepage {
     private static function fehlerText(int $code, mixed $j, string $fehler, string $weiter): string {
         return match (true) {
             $code === 0 => 'Die Homepage ist nicht erreichbar' . ($fehler !== '' ? ' (' . $fehler . ')' : '') . '.',
-            $code >= 300 && $code < 400 => 'Die Homepage leitet weiter' . ($weiter !== '' ? ' auf ' . $weiter : '') . '. Bitte unter „Einstellungen“ die genaue Adresse eintragen.',
+            $code >= 300 && $code < 400 => 'Die Homepage leitet weiter' . ($weiter !== '' ? ' auf ' . $weiter : '') . '. Bitte die genaue Adresse eintragen (Einstellungen → Verbindung).',
             $code === 401 || $code === 403 => 'Die Homepage hat die Mitteilungen abgelehnt: ' . (is_array($j) && is_string($j['message'] ?? null) ? mb_substr($j['message'], 0, 160) : 'Schlüssel stimmt nicht') . '.'
                 . (is_array($j) && is_string($j['message'] ?? null) && str_contains($j['message'], 'Uhrzeit') ? ' ' . self::uhrText(self::$homepageUhr, time()) : ''),
             $code === 404 => 'Auf der Homepage fehlt das Plugin „Praxisherz-Hinweise“ (installiert und aktiviert?).',
@@ -389,7 +389,7 @@ final class Homepage {
         return [
             ['title' => 'WordPress-Homepage verbunden', 'state' => $verbunden ? 'done' : (self::eingerichtet() ? 'error' : 'open'),
              'hint' => $verbunden ? 'Mitteilungen gehen an ' . self::adresse() . '.' : (self::eingerichtet() ? ($stand['meldung'] ?? 'Noch nicht übertragen.') : 'Plugin „Praxisherz-Hinweise“ in WordPress installieren und den Schlüssel hier eintragen.'),
-             'link' => '/homepage/einrichtung'],
+             'link' => '/homepage/einrichtung#verbindung'],
         ];
     }
 }

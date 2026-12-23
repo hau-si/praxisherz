@@ -47,6 +47,31 @@ try {
     Settings::save($db, $base, 'sumup', ['api_key' => ''] + $sumup);
     check(Settings::effective($base)->get('sumup', 'api_key') === 'sup-geheim', 'Leeres Geheimnisfeld hat den Schlüssel gelöscht');
 
+    // Karte „Was gedruckt wird“: Felder aus „ablauf“ und „printing“. Kein Weg setzt Einstellungen einer anderen Karte zurück.
+    Settings::save($db, $base, 'ablauf', ['zahlart' => 'cash', 'weiter' => 'sofort']);
+    Settings::save($db, $base, 'printing', ['enabled' => true, 'cut' => true]);
+    Settings::save($db, $base, 'drucken', ['rechnung' => 'nie', 'eigene' => 'receipt', 'cash_receipt_auto' => true, 'card_receipt_auto' => true]);
+    $eff = Settings::effective($base);
+    check([$eff->get('ablauf', 'rechnung'), $eff->get('ablauf', 'eigene'), $eff->get('printing', 'cash_receipt_auto'), $eff->get('printing', 'card_receipt_auto')] === ['nie', 'receipt', true, true], 'Was gedruckt wird: nicht gespeichert');
+    check([$eff->get('ablauf', 'zahlart'), $eff->get('ablauf', 'weiter'), $eff->get('printing', 'enabled'), $eff->get('printing', 'cut')] === ['cash', 'sofort', true, true], '„Was gedruckt wird“ hat andere Karten zurückgesetzt');
+    Settings::save($db, $base, 'ablauf', ['zahlart' => 'card', 'weiter' => '15']);
+    Settings::save($db, $base, 'printing', ['enabled' => true, 'cut' => false]);
+    $eff = Settings::effective($base);
+    check([$eff->get('ablauf', 'rechnung'), $eff->get('ablauf', 'eigene'), $eff->get('printing', 'cash_receipt_auto'), $eff->get('printing', 'card_receipt_auto')] === ['nie', 'receipt', true, true], 'Andere Karten haben „Was gedruckt wird“ zurückgesetzt');
+    problem(fn() => Settings::save($db, $base, 'drucken', ['cash_receipt_auto' => false, 'rechnung' => 'manchmal']), 'Was gedruckt wird: ungültiger Wert angenommen', 422);
+    check(Settings::effective($base)->get('printing', 'cash_receipt_auto') === true, 'Was gedruckt wird: bei einem Fehler teilweise gespeichert');
+    // Ablage ausschalten geht auch, wenn es das Ziel nicht (mehr) gibt; einschalten nicht.
+    problem(fn() => Settings::save($db, $base, 'invoice_export', ['enabled' => true, 'ziel' => 'gibtesnicht']), 'Ablage ohne Ziel eingeschaltet', 422);
+    Settings::save($db, $base, 'invoice_export', ['enabled' => false, 'ziel' => '', 'letter' => true]);
+    check(Settings::effective($base)->get('invoice_export', 'letter') === true, 'Ausgeschaltete Ablage ohne Ziel nicht gespeichert');
+    // Jedes Feld steht genau einmal auf der Seite.
+    $orte = [];
+    foreach (Settings::view($eff) as $s) foreach ($s['fields'] as $f) $orte[] = ($s['id'] === 'drucken' ? Settings::DRUCKEN['felder'][$f['key']] : $s['id']) . '.' . $f['key'];
+    $soll = [];
+    foreach (Settings::SCHEMA as $id => $s) foreach (array_keys($s['fields']) as $f) $soll[] = "$id.$f";
+    sort($orte); sort($soll);
+    check($orte === $soll, 'Einstellungen fehlen auf der Seite oder stehen doppelt');
+
     // T2med live ohne Verbindung von Praxisherz: abgelehnt.
     problem(fn() => Settings::save($db, $base, 'fhir', ['mode' => 'live', 'entry_code' => 'ZAHLUNG']), 'T2med live ohne Verbindung', 422);
     // Ungültige Eingaben: Klartext-Fehler, nichts gespeichert.
@@ -124,10 +149,10 @@ try {
     // Kaputte Überlagerung (z. B. andere Version): Datei gilt weiter.
     $db->query("UPDATE settings SET value='kaputt' WHERE key='config_overrides'");
     check(Settings::effective($base) === $base, 'Unlesbare Einstellungen nicht ignoriert');
-    // Zahlung & Druck: eigener Bereich; die frühere Einstellung office_printing.invoice_auto gibt es nicht mehr.
+    // Ablauf: eigener Abschnitt; die frühere Einstellung office_printing.invoice_auto gibt es nicht mehr.
     $neu = Settings::merge([], ['office_printing' => ['invoice_auto' => false], 'ablauf' => ['rechnung' => 'bezahlt']]);
     check($neu['ablauf']['rechnung'] === 'bezahlt' && !isset($neu['office_printing']['invoice_auto']), 'Unbekannte frühere Einstellung übernommen');
-    check(array_keys(Settings::SCHEMA['ablauf']['fields']) === ['zahlart', 'rechnung', 'eigene', 'weiter'] && !isset(Settings::SCHEMA['office_printing']['fields']['invoice_auto']), 'Bereich „Zahlung & Druck“ fehlt');
+    check(array_keys(Settings::SCHEMA['ablauf']['fields']) === ['zahlart', 'rechnung', 'eigene', 'weiter'] && !isset(Settings::SCHEMA['office_printing']['fields']['invoice_auto']), 'Abschnitt „ablauf“ fehlt');
     echo "Einstellungen, Anmeldung und Rechte über Praxisherz ok\n";
 } finally {
     foreach ($dirs as $dir) rmtree($dir);

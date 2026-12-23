@@ -429,7 +429,7 @@ final class Recall {
         $jetzt ??= time();
         if (($h = $this->angehalten()) !== '') return $h;
         $bk = self::briefkasten($jetzt);
-        if ($bk['url'] === '') return 'Zum Abbestellen fehlt der Briefkasten des Fragebogens (oder er ist zu alt). Ohne ihn wird nichts verschickt.';
+        if ($bk['url'] === '') return 'Es wird nichts verschickt: Zum Abbestellen fehlt der Briefkasten im Modul Fragebogen, oder er ist zu alt.';
         if (!$bk['frisch']) return 'Der Briefkasten ist gerade nicht erreichbar. Der Versand geht weiter, sobald er antwortet.';
         $e = $this->einstellungen();
         if ($this->heuteZahl($jetzt) >= $e['je_tag']) return 'Die Grenze für heute ist erreicht. Morgen geht es weiter.';

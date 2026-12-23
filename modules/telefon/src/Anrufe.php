@@ -318,7 +318,7 @@ final class Anrufe {
             if (is_array($d) && ($d['bereit'] ?? false)) {
                 $t = null;
                 foreach ($d['telefone'] ?? [] as $x) if ((string)($x['nummer'] ?? '') === $eigen) $t = $x;
-                if (!($t['normal']['zugelassen'] ?? false)) throw new \InvalidArgumentException('Telefon ' . $eigen . ' ist für die Gruppe „Normal“ nicht zugelassen. Ein Admin nimmt es unter Telefon → Rufgruppen bei den Standards auf.');
+                if (!($t['normal']['zugelassen'] ?? false)) throw new \InvalidArgumentException('Telefon ' . $eigen . ' ist für „Normal“ noch nicht zugelassen.');
                 self::gruppen('schalten', ['gruppe' => 'normal', 'nummer' => $eigen, 'an' => '1', 'revision' => (string)($d['revision'] ?? '')]);
             } else {
                 $r = self::aktion($ami, 'QueueAdd', ['Queue' => 'praxis', 'Interface' => 'PJSIP/' . $eigen, 'StateInterface' => 'PJSIP/' . $eigen, 'MemberName' => 'Telefon ' . $eigen, 'Paused' => 'false']);
@@ -627,6 +627,8 @@ final class Anrufe {
 
     /** Ohne eigenes Telefon; die Seite bietet die Auswahl gleich an der Meldung an (Ansicht::meldungen). */
     public const OHNE_TELEFON = 'Bitte zuerst Ihr Telefon auswählen.';
+    /** Teil der Meldung, wenn das eigene Telefon nicht erreichbar ist (daran erkennt die Seite sie und bietet ein anderes an). */
+    public const NICHT_DA = 'ist gerade nicht erreichbar';
 
     /** Wählen: erst klingelt das eigene Telefon, nach dem Abheben wählt die Anlage die Nummer. */
     public static function waehlen(\PraxisherzModul $k, array $cfg, string $nummer): string {
@@ -685,7 +687,7 @@ final class Anrufe {
         $r = self::aktion($ami, 'Originate', ['Channel' => 'PJSIP/' . $eigen, 'Context' => 'kfx-phone-local', 'Exten' => $nr, 'Priority' => 1,
             'CallerID' => (self::zielName($nr) ?? 'Wählen') . ' <' . $nr . '>', 'Timeout' => 30000, 'Async' => 'true'] + ($direkt ? ['Variable' => self::DIREKT] : []));
         self::standVergessen();
-        if (strtolower($r[0]['response'] ?? '') !== 'success') throw new \RuntimeException('Ihr Telefon ist gerade nicht erreichbar. Bitte prüfen Sie, ob es eingeschaltet und verbunden ist.');
+        if (strtolower($r[0]['response'] ?? '') !== 'success') throw new \RuntimeException('Ihr Telefon ' . $eigen . ' ' . self::NICHT_DA . '. Ist es eingeschaltet und verbunden?');
         return $direkt ? 'Ihr Telefon ' . $eigen . ' wählt ' . $nr . '. Klingelt es stattdessen, bitte abheben.'
             : 'Ihr Telefon ' . $eigen . ' klingelt gleich. Nach dem Abheben wird ' . $nr . ' gewählt.';
     }

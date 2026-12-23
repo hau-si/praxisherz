@@ -11,7 +11,9 @@ use Praxisherz\Core\View as V;
 final class RecallSeite {
     public const PFAD = '/verwaltung/recall';
 
-    public function __construct(private Recall $r, private string $csrf, private bool $telefon = false, private bool $verzeichnis = false) {}
+    /** $telefon = darf wählen, $verzeichnis = Recht auf das Verzeichnis, $fragebogen = Modul installiert, $pruefgeraet = Tablet oder Pad für „Daten prüfen“ ist da. */
+    public function __construct(private Recall $r, private string $csrf, private bool $telefon = false, private bool $verzeichnis = false,
+        private bool $admin = false, private bool $fragebogen = false, private bool $pruefgeraet = false) {}
 
     public static function werkzeuge(string $ansicht): string {
         return V::reiter(self::PFAD, 'Recall', 'glocke', $ansicht === '') . V::reiter(self::PFAD . '?ansicht=einlesen', 'Liste einlesen', 'import', $ansicht === 'einlesen')
@@ -60,16 +62,27 @@ final class RecallSeite {
             . '<a class="ib" href="' . self::adresse(['bearbeiten' => $id]) . '" title="Anlass bearbeiten" aria-label="' . V::h($a['name']) . ' bearbeiten">' . V::icon('bearbeiten') . '</a></div></section>';
     }
 
+    /** Weg zum Briefkasten, ohne den nichts hinausgeht ('' = daran liegt es nicht). */
+    private function briefkastenWeg(): string {
+        if (Recall::briefkasten()['url'] !== '' || $this->r->angehalten() !== '') return '';
+        return ' ' . ($this->admin && $this->fragebogen ? '<a class="ziel" href="/fragebogen/einstellungen#briefkasten">Briefkasten einrichten</a>' : V::ziel('modul', 'fragebogen', null, $this->admin));
+    }
+
+    /** Zu einem Patienten im Verzeichnis, nur mit dem Recht darauf; $anker = #… der Stelle dort. */
+    private function eintragen(int $rid, string $anker, string $text): string {
+        return $this->verzeichnis ? ' <a class="ziel" href="' . V::h(PatientenSeite::PFAD . '?id=' . $rid . $anker) . '">' . $text . '</a>' : '';
+    }
+
     /** Zustand der Warteliste: wie viele, bis wann, was sie aufhält; mit „Anhalten“ und „Zurücknehmen“. */
     private function warteliste(): string {
         $n = $this->r->wartend();
         $halt = $this->r->angehalten();
         $grund = $this->r->hindernis();
-        if ($n === 0 && $halt === '') return Recall::briefkasten()['url'] === '' ? '<p class="notice warn" role="status">' . V::h($grund) . '</p>' : '';
+        if ($n === 0 && $halt === '') return Recall::briefkasten()['url'] === '' ? '<p class="notice warn" role="status">' . V::h($grund) . $this->briefkastenWeg() . '</p>' : '';
         $fertig = $halt === '' ? $this->r->fertig() : 0;
         $wann = $fertig === 0 ? '' : (date('Y-m-d', $fertig) === date('Y-m-d') ? 'fertig gegen ' . date('H:i', $fertig) : 'fertig am ' . Vertretungsanfrage::tag(date('Y-m-d', $fertig), false));
         $o = '<section class="card rc-warte' . ($halt !== '' ? ' halt' : '') . '" aria-label="Warteliste"><div class="rc-warte-text">' . V::icon($halt !== '' ? 'pause' : 'uhr') . '<p><strong>' . ($n === 1 ? '1 Nachricht wartet' : self::zahl($n) . ' Nachrichten warten')
-            . ($wann !== '' ? ', ' . $wann : '') . '</strong>' . ($grund !== '' ? '<span class="muted">' . V::h($grund) . '</span>' : '') . '</p></div><div class="vz-reihe">';
+            . ($wann !== '' ? ', ' . $wann : '') . '</strong>' . ($grund !== '' ? '<span class="muted">' . V::h($grund) . $this->briefkastenWeg() . '</span>' : '') . '</p></div><div class="vz-reihe">';
         $o .= $halt !== '' ? $this->form('weiter', [], '<button class="primary mit-icon" type="submit">' . V::icon('abspielen') . 'Weiter verschicken</button>') : $this->form('anhalten', [], '<button class="secondary mit-icon" type="submit">' . V::icon('anhalten') . 'Anhalten</button>');
         if ($n > 0) $o .= '<a class="button secondary mit-icon" href="' . self::adresse(['gruppe' => 'warte']) . '">' . V::icon('liste') . 'Ansehen</a>' . $this->form('zurueck-alle', [], '<button class="secondary" type="submit" data-frage="Alle zurücknehmen?" title="Alle wartenden Nachrichten wieder auf „fällig“ setzen">Zurücknehmen</button>');
         return $o . '</div></section>';
@@ -96,7 +109,8 @@ final class RecallSeite {
             . '<div class="vg-chips" role="group" aria-label="Anzeigen">';
         foreach (Recall::GRUPPEN as $k => $titel) if ($z[$k] > 0 || $k === $gruppe) $o .= '<a class="vg-chip' . ($k === $gruppe ? ' on' : '') . '" href="' . self::adresse($wahl + ['gruppe' => $k]) . '">' . $titel . ' ' . self::zahl($z[$k]) . '</a>';
         $o .= '</div>';
-        if ($gruppe === 'ohne') $o .= '<p class="muted">Diese Patienten wurden noch nicht gefragt, ob sie Erinnerungen möchten. Beim nächsten Besuch in der Patientenkarte „Daten prüfen“ drücken; mit dem Ja rücken sie von selbst nach.</p>';
+        if ($gruppe === 'ohne') $o .= '<p class="muted">Diese Patienten wurden noch nicht gefragt, ob sie Erinnerungen möchten. Beim nächsten Besuch fragen: in der Patientenkarte „Daten prüfen“ (mit Tablet oder Unterschriftenpad) oder mündlich über die Einwilligungen. Mit dem Ja rücken sie von selbst nach.'
+            . ($this->admin && $this->fragebogen && !$this->pruefgeraet ? ' <a class="ziel" href="/fragebogen/einstellungen#tablets">Tablet einrichten</a>' : '') . '</p>';
         if ($gruppe === 'nein') $o .= '<p class="muted">Diese Patienten möchten keine Erinnerungen und bekommen keine.</p>';
         $liste = $this->r->liste($anlass, $gruppe);
         if (!$liste) return $o . '<p class="leerstand">' . V::icon('haken') . 'Hier ist gerade niemand.</p></section>';
@@ -121,11 +135,14 @@ final class RecallSeite {
         $felder = ['id' => $id, 'gruppe' => $gruppe] + ($anlass > 0 ? ['anlass' => $anlass] : []);
         $ib = fn(string $was, string $symbol, string $titel, string $klasse = '', string $extra = ''): string => $this->form('schritt', $felder + ['was' => $was], '<button class="ib' . $klasse . '" type="submit" title="' . $titel . '" aria-label="' . $titel . '"' . $extra . '>' . V::icon($symbol) . '</button>');
         $k = '';
+        $mehr = $gruppe === 'ohne' && $this->verzeichnis ? '<span class="rc-mehr">' . $this->eintragen((int)$x['rid'], '#einwilligungen', 'Zustimmung eintragen') . '</span>' : '';
         if ($gruppe === 'faellig') $k .= $this->form('schicken', $felder, '<button class="ib haupt" type="submit" title="Diesen schicken" aria-label="Diesen schicken">' . V::icon('senden') . '</button>');
         if ($gruppe === 'anrufen') {
             $nr = Verzeichnis::eintrag((int)$x['rid'])['telefone'][0] ?? '';
-            if ($nr !== '' && $this->telefon) $k .= '<a class="ib haupt" href="/telefon/?waehlen=' . V::h(rawurlencode((string)$nr)) . '" title="Anrufen" aria-label="Anrufen">' . V::icon('anruf') . '</a>';
+            // Wählt sofort (core.js Praxisherz.anrufen); die Rückmeldung steht im eigenen Rahmen dieser Zeile, „Angerufen“ bleibt ein eigener Klick.
+            if ($nr !== '' && $this->telefon) $k .= '<section class="rc-ruf"><button class="ib haupt" type="button" data-rc-anrufen="' . V::h((string)$nr) . '" title="Anrufen" aria-label="Anrufen">' . V::icon('anruf') . '</button></section>';
             elseif ($nr !== '') $neben[] = 'Tel. ' . $nr;
+            else $mehr = '<span class="rc-mehr muted">Keine Telefonnummer.' . $this->eintragen((int)$x['rid'], '#vz-handy', 'Eintragen') . '</span>';
             $k .= $ib('angerufen', 'haken', 'Angerufen') . ($x['fehler'] !== '' ? $ib('nochmal', 'zurueck', 'Noch einmal schicken') : '');
         }
         if ($gruppe === 'warte' && $x['stand'] === 'warte') $k .= $ib('zurueck', 'zurueck', 'Aus der Warteliste nehmen');
@@ -133,7 +150,7 @@ final class RecallSeite {
             . $this->form('schritt', $felder + ['was' => 'spaeter'], '<label>Fällig ab <input name="datum" inputmode="numeric" placeholder="TT.MM.JJJJ" value="' . V::h(Zeiten::lang($x['faellig'])) . '" maxlength="10" required></label><button class="secondary" type="submit">Speichern</button>') . '</details>';
         if (in_array($gruppe, ['faellig', 'anrufen', 'spaeter', 'ohne', 'nein', 'geschickt'], true)) $k .= $gruppe === 'anrufen' ? $ib('erledigt', 'ok', 'Schon erledigt') : $ib('erledigt', 'haken', $gruppe === 'geschickt' ? 'Erledigt (Patient war da)' : 'Schon erledigt');
         if ($x['stand'] !== 'unterwegs' && $gruppe !== 'warte') $k .= $ib('entfernen', 'loeschen', 'Entfernen', ' rot', ' data-loeschen="Entfernen?"');
-        return '<li id="p-' . $id . '"><div><strong>' . $name . '</strong><span class="muted">' . V::h(implode(' · ', $neben)) . '</span>' . ($x['fehler'] !== '' && $x['stand'] === 'offen' ? '<span class="rc-fehler">Nicht verschickt: ' . V::h($x['fehler']) . '</span>' : '') . '</div>'
+        return '<li id="p-' . $id . '"><div><strong>' . $name . '</strong><span class="muted">' . V::h(implode(' · ', $neben)) . '</span>' . ($x['fehler'] !== '' && $x['stand'] === 'offen' ? '<span class="rc-fehler">Nicht verschickt: ' . V::h($x['fehler']) . '</span>' : '') . $mehr . '</div>'
             . ($ico !== '' && !in_array($gruppe, ['anrufen'], true) ? '<span class="rc-weg">' . V::icon($ico) . $wegText . '</span>' : '<span></span>') . '<div class="rc-schritte">' . $k . '</div></li>';
     }
 
@@ -152,7 +169,8 @@ final class RecallSeite {
         if ($e && $e['art'] !== 'patient') $e = null;
         $o = '<section class="card rc-neu"><h2>Patient vormerken</h2>';
         if (!$e) {
-            $o .= '<form method="get" action="' . self::PFAD . '"><input type="hidden" name="neu" value="1">' . ($anlass > 0 ? '<input type="hidden" name="anlass" value="' . $anlass . '">' : '')
+            // Mit dem Recht auf das Verzeichnis sucht das Feld beim Tippen (core.js Praxisherz.telefonbuchSuche); sonst und ohne Skript wie bisher mit „Suchen“.
+            $o .= '<form method="get" action="' . self::PFAD . '"' . ($this->verzeichnis ? ' data-rc-suche="' . V::h(Web::moduleCsrf($this->csrf, 'core')) . '"' : '') . '><input type="hidden" name="neu" value="1">' . ($anlass > 0 ? '<input type="hidden" name="anlass" value="' . $anlass . '">' : '')
                 . '<label>Patient <input type="search" name="q" value="' . V::h($suche) . '" maxlength="100" placeholder="Patient suchen" title="Name, Geburtsdatum oder Patientennummer" autofocus></label><button class="secondary mit-icon" type="submit">' . V::icon('suche') . 'Suchen</button></form>';
             if (trim($suche) === '') return $o . '</section>';
             $treffer = array_slice(Verzeichnis::liste('patient', $suche, '', 20), 0, 20);
@@ -164,7 +182,9 @@ final class RecallSeite {
         }
         $ein = (string)$e['einw_erinnerung'];
         [$stufe, $text] = match ($ein) { 'ja' => ['ok', 'Möchte Erinnerungen'], 'nein' => ['err', 'Möchte keine Erinnerungen – es geht nichts hinaus'], default => ['warn', 'Noch nicht gefragt – ohne Ja geht nichts hinaus'] };
-        return $o . '<p><strong>' . V::h(Verzeichnis::name($e)) . '</strong>' . ($e['geburt'] !== '' ? ' · geb. ' . V::h(Zeiten::lang($e['geburt'])) : '') . '<br><span class="tag ' . $stufe . '">' . $text . '</span></p>'
+        $name = V::h(Verzeichnis::name($e));
+        if ($this->verzeichnis) $name = '<a href="' . V::h(PatientenSeite::uebersichtAdresse($rid)) . '">' . $name . '</a>';
+        return $o . '<p><strong>' . $name . '</strong>' . ($e['geburt'] !== '' ? ' · geb. ' . V::h(Zeiten::lang($e['geburt'])) : '') . '<br><span class="tag ' . $stufe . '">' . $text . '</span>' . ($ein === 'ja' ? '' : $this->eintragen($rid, '#einwilligungen', $ein === 'nein' ? 'Ändern' : 'Zustimmung eintragen')) . '</p>'
             . $this->form('vormerken', ['rid' => $rid], $this->anlassWahl($anlass) . '<div class="vz-reihe"><button class="primary" type="submit">Vormerken</button><a class="button secondary" href="' . self::PFAD . '">Abbrechen</a></div>') . '</section>';
     }
 
@@ -176,7 +196,7 @@ final class RecallSeite {
             . '<table class="vz-tab"><tbody>' . $zeile('ok', 'mail', 'per E-Mail', 'werden vorgemerkt') . $zeile('ok', 'sms', 'per SMS', 'werden vorgemerkt') . $zeile('opt', 'anrufen', 'ohne E-Mail und Handynummer', 'kommen auf „Bitte anrufen“')
             . $zeile('warn', 'ohne', 'noch nicht gefragt', 'bekommen nichts, bis sie zustimmen') . $zeile('err', 'nein', 'möchten keine Erinnerungen', 'bekommen nichts') . $zeile('', 'schon', 'schon vorgemerkt', 'bleiben, wie sie sind')
             . $zeile('', 'kuerzlich', 'in den letzten ' . Recall::KUERZLICH . ' Tagen erinnert', 'werden ausgelassen') . $zeile('err', 'andere', 'hier mit anderem Geburtsdatum', 'werden ausgelassen, bitte prüfen')
-            . $zeile('err', 'fehlen', 'nicht im Verzeichnis', 'werden ausgelassen (zuerst im Verzeichnis einlesen)') . $zeile('', 'verstorben', 'verstorben', 'werden ausgelassen') . $zeile('', 'ohne_nummer', 'ohne Patientennummer', 'werden ausgelassen') . '</tbody></table>';
+            . $zeile('err', 'fehlen', 'nicht im Verzeichnis', 'werden ausgelassen – zuerst einlesen: Praxis → Verzeichnis → Liste einlesen') . $zeile('', 'verstorben', 'verstorben', 'werden ausgelassen') . $zeile('', 'ohne_nummer', 'ohne Patientennummer', 'werden ausgelassen') . '</tbody></table>';
         $abbrechen = '<button class="secondary" type="submit" name="aktion" value="import-abbrechen" formnovalidate>Abbrechen</button>';
         // Anlass zuerst: „schon vorgemerkt“ und „kürzlich erinnert“ hängen davon ab; beim Wechsel rechnet die Seite neu (recall-Block in core.js).
         return $o . '<form method="post" action="' . self::PFAD . '" data-rc-einlesen="' . self::PFAD . '?ansicht=einlesen">' . V::csrf($this->csrf) . $this->anlassWahl($anlass) . '<div class="vz-reihe">'

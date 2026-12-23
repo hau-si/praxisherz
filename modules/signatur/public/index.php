@@ -341,7 +341,7 @@ try {
                 $neu = Seite::vorgangAnlegen($_POST, $k->benutzer(), $k->praxis(), (string)($_POST['kontext'] ?? ''));
                 $meldung = Seite::gleichAnsPad($neu);
             } elseif ($aktion === 'am-pad' && $darfVorgang) {
-                Seite::amPadZeigen((int)($_POST['id'] ?? 0));
+                Seite::amPadZeigen((int)($_POST['id'] ?? 0), (int)($_POST['pad_id'] ?? 0), (string)($k->arbeitsplatz()['name'] ?? ''));
                 $meldung = 'Der Vorgang erscheint jetzt am Pad.';
             } elseif ($aktion === 'vom-pad' && $darfVorgang) {
                 Seite::vomPadNehmen((int)($_POST['id'] ?? 0));
@@ -387,11 +387,13 @@ try {
                 $netz = trim((string)($_POST['netz'] ?? ''));
                 Ansicht::$padSuche = ['netz' => $netz, 'netze' => [$netz], 'treffer' => Pad::suchen($netz)];
             } elseif ($aktion === 'pad-speichern' && $k->istAdmin()) {
+                Ansicht::$padBearbeiten = (int)($_POST['id'] ?? 0);          // bei einem Fehler bleibt das Formular offen
                 Seite::padSpeichern($_POST);
+                Ansicht::$padBearbeiten = 0;
                 $meldung = 'Pad gespeichert.';
             } elseif ($aktion === 'pad-loeschen' && $k->istAdmin()) {
                 Seite::padLoeschen((int)($_POST['id'] ?? 0));
-                $meldung = 'Pad gelöscht. Wartende Vorgänge dafür brauchen ein neues Pad.';
+                $meldung = 'Pad gelöscht. Wartende Vorgänge lassen sich in der Liste an ein anderes Pad schicken.';
             } elseif ($aktion === 'pad-entfernen' && $k->istAdmin()) {
                 Pad::entfernen();
                 $meldung = 'Pad-Software entfernt.';
@@ -404,13 +406,16 @@ try {
     }
     // Erklärung aus dem Modul Personal (Datenschutz, Schweigepflicht): Auftrag einlösen und gleich ans Pad des Arbeitsplatzes.
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && is_string($_GET['personal'] ?? null) && $rel === '/') {
-        if (!$darfVorgang) $fehler = 'Für Unterschriften am Pad fehlt das Recht „Vorgänge anlegen“ im Modul Signatur.';
+        if (!$darfVorgang) $fehler = 'Für Unterschriften am Pad fehlt Ihnen das Recht „Vorgänge anlegen“. Bitte den Admin fragen.';
         else try {
             $platz = (string)($k->arbeitsplatz()['name'] ?? '');
             $pad = 0;
             foreach (Seite::pads(true) as $p) if ($platz !== '' && (string)$p['arbeitsplatz'] === $platz) { $pad = (int)$p['id']; break; }
             [, $meldung] = \PraxisherzSignatur\Personalauftrag::einloesen((string)$_GET['personal'], $k->benutzer(), $k->praxis(), null, $pad);
-        } catch (InvalidArgumentException | RuntimeException $e) { $fehler = $e->getMessage(); }
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $fehler = $e->getMessage();
+            if (\PraxisherzSignatur\Personalauftrag::vorlage() === 0) Ansicht::$fehlerZusatz = $darfVorlage ? '<a href="' . sg_h($base) . '/editor">Zum Editor</a>' : 'Bitte den Admin fragen.';
+        }
     }
     \PraxisherzSignatur\Personalauftrag::aufraeumen();
     if ($k->istAdmin() && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') Ansicht::$padBearbeiten = (int)($_GET['pad'] ?? 0);

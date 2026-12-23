@@ -75,7 +75,7 @@
     wann.addEventListener('change', pruefen);
     pruefen();
   }
-  // Texte auf der Homepage: „Auf Standard zurücksetzen“ nur an geänderten Feldern, Hinweis bei geänderter Einwilligung
+  // Texte je Thema: „Auf Standard zurücksetzen“ nur an geänderten Feldern, Hinweis bei geänderter Einwilligung
   document.querySelectorAll('[data-hp-texte]').forEach(form => {
     const pruefen = () => {
       form.querySelectorAll('[data-hp-standard]').forEach(b => { const f = document.getElementById(b.dataset.hpStandard); b.hidden = f.value.trim() === f.dataset.standard; });

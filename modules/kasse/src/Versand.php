@@ -221,7 +221,7 @@ final class Versand {
         $aus = fn(string $weg, string $grund = ''): array => ['weg' => $weg, 'duplikat' => $weg === 'post' && $w['duplikat'], 'grund' => $grund, 'gespeichert' => $w['gespeichert'],
             'ohne_einwilligung' => $weg === 'mail' && !($w['schriftlich'] ?? false), 'abgelehnt' => $weg === 'mail' && ($w['abgelehnt'] ?? false)];
         $postGrund = match (true) {
-            !$this->post->enabled() => 'Versand per Post ist nicht eingeschaltet.',
+            !$this->post->enabled() => 'Versand per Post ist nicht eingeschaltet (Einstellungen → Letterxpress).',
             $row['pdf'] === null => 'Original-PDF liegt nicht mehr vor.',
             Letterxpress::locked($row) => 'Bereits per Post gesendet.',
             default => '',

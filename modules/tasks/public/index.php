@@ -104,7 +104,7 @@ try {
     };
     if ($rel === '/geraete/hochladen') {
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
-        if (!$r['geraete']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if (!$r['geraete']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).'], 403);
         if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > Geraete::DOK_MAX) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB).'], 413);
         $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, Geraete::DOK_MAX + 1);
@@ -142,14 +142,28 @@ try {
 
     if ($rel === '/bestellung/scan') {
         // Warteliste der Scans bei „Leer melden“ (tasks.js): je Scan eine Anfrage, der Browser nimmt währenddessen weitere Scans an.
-        // Körper JSON: {code} = Scan melden (nie doppelt, sondern mit Frage) oder {artikel, ja: true} = Antwort „mehr bestellen“.
+        // Körper JSON: {code} = Scan melden (nie doppelt, sondern mit Frage), {artikel, ja: true} = Antwort „mehr bestellen“,
+        // {code, artikel, merken: true} = unbekannten Strichcode beim Artikel hinterlegen und melden (Recht „bestellen“).
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
         if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $in = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 4096), true);
         if (!is_array($in)) $json(['error' => 'Ungültige Anfrage.'], 400);
         try {
             if (($in['ja'] ?? false) === true) $json(Bestellung::nachbestellen((int)($in['artikel'] ?? 0), $wer));
-            $json(Bestellung::scanMelden(is_string($in['code'] ?? null) ? $in['code'] : '', $wer));
+            $code = is_string($in['code'] ?? null) ? $in['code'] : '';
+            if (($in['merken'] ?? false) === true) {   // unbekannter Strichcode: beim gewählten Artikel hinterlegen, danach melden wie jeder Scan
+                if (!$r['bestellen']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).'], 403);
+                // Derselbe Code zweimal gescannt und beim ersten schon gemerkt: nichts mehr zu merken, nur melden.
+                if (Bestellung::unbekannterCode($code) !== '') try {
+                    Bestellung::codeMerken((int)($in['artikel'] ?? 0), $code);
+                } catch (InvalidArgumentException $e) {
+                    $json(['stand' => 'unbekannt', 'text' => $e->getMessage(), 'waehlen' => true]);
+                }
+            }
+            $erg = Bestellung::scanMelden($code, $wer);
+            if ($erg['stand'] === 'unbekannt') $erg += ['waehlen' => $r['bestellen']];
+            if ($erg['stand'] === 'unbekannt' && !$r['bestellen']) $erg['text'] .= ' Bitte die Person fragen, die bestellt.';
+            $json($erg);
         } catch (InvalidArgumentException $e) {
             $json(['stand' => 'fehler', 'text' => $e->getMessage()]);
         }
@@ -158,7 +172,7 @@ try {
     if ($rel === '/raster/speichern') {
         // Wochenraster (tasks.js): nach jedem Ziehen das ganze Raster eines Arbeitsplatzes. Körper JSON {platz, zeilen: [[Aufgabe, Wochentag, Zeitfenster], …]}.
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
-        if (!$r['listen']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if (!$r['listen']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).'], 403);
         if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $in = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 200000), true);
         if (!is_array($in) || !is_array($in['zeilen'] ?? null) || count($in['zeilen']) > 3500) $json(['error' => 'Ungültige Anfrage.'], 400);
@@ -174,7 +188,7 @@ try {
         // „Packung scannen“ im Formular „Artikel hinzufügen“ (tasks.js): liest den Code und liefert Ablaufdatum und Charge zum Eintragen.
         // Körper JSON {code, artikel}; schreibt nichts.
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
-        if (!$r['vorrat']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if (!$r['vorrat']) $json(['error' => 'Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).'], 403);
         if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $in = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 4096), true);
         if (!is_array($in)) $json(['error' => 'Ungültige Anfrage.'], 400);
@@ -239,7 +253,7 @@ try {
         $seite = $base . $rel;   // aktuelle Seite ohne Parameter
         $logins = array_column($personen, 'login');
         try {
-            $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht.');
+            $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht (Praxis → Benutzer und Gruppen).');
             // Abläufe: abarbeiten dürfen die Zuständigen (Arbeitsplatz heute oder Funktion), pflegen nur mit Recht „listen“.
             $ablauf = static function () use ($wer, $gruppen, $r): array {
                 $a = Ablaeufe::ablauf((int)($_POST['ablauf'] ?? $_POST['id'] ?? 0)) ?? throw new InvalidArgumentException('Diesen Ablauf gibt es nicht mehr.');
@@ -289,7 +303,7 @@ try {
                 case 'ablauf-aktiv':
                     $darf($r['listen']);
                     Ablaeufe::einschalten($id, ($_POST['an'] ?? '') === '1');
-                    tk_weiter($base . '/ablaeufe#alle', ($_POST['an'] ?? '') === '1' ? 'ab-an' : 'ab-aus');
+                    tk_weiter($base . '/ablaeufe' . (($_POST['von'] ?? '') === 'ablauf' ? '?ablauf=' . $id : '#alle'), ($_POST['an'] ?? '') === '1' ? 'ab-an' : 'ab-aus');
                 case 'ablauf-loeschen':
                     $darf($r['listen']);
                     Ablaeufe::loeschen($id);
@@ -434,7 +448,7 @@ try {
                 case 'lieferant-speichern':
                     $darf($r['bestellen']);
                     Bestellung::lieferantSpeichern($id, $_POST);
-                    tk_weiter($base . '/bestellung?ansicht=artikel#lieferanten', 'lieferant');
+                    tk_weiter($base . '/bestellung?ansicht=artikel' . ($id > 0 ? '&l=' . $id . '#lieferant-' . $id : '#lieferanten'), 'lieferant');
                 case 'lieferant-loeschen':
                     $darf($r['bestellen']);
                     Bestellung::lieferantLoeschen($id);
@@ -457,7 +471,7 @@ try {
                             tk_weiter($base . '/bestellung?ansicht=artikel#artikel', $doppelt ? 'artikel-etiketten' : 'artikel-etikett');
                         }
                     }
-                    tk_weiter($base . '/bestellung?ansicht=artikel' . ($id > 0 ? '&a=' . $id : '') . '#artikel', 'artikel');
+                    tk_weiter($base . '/bestellung?ansicht=artikel' . ($id > 0 ? '&a=' . $id . '#artikel-' . $id : '#artikel'), 'artikel');
                 case 'artikel-loeschen':
                     $darf($r['bestellen']);
                     Bestellung::artikelLoeschen($id);
@@ -522,16 +536,16 @@ try {
                 case 'muster':
                     $darf($r['listen']);
                     $erg = Muster::uebernehmen((string)($_POST['vorlage'] ?? ''), (string)($_POST['ziel'] ?? ''));
-                    tk_weiter($base . '/listen', $erg['neu'] > 0 ? 'muster' : 'muster-da');
+                    tk_weiter($base . '/listen#aufgaben', $erg['neu'] > 0 ? 'muster' : 'muster-da');
                 case 'aufgabe-loeschen':
                     $darf($r['listen']);
                     Aufgaben::loeschen($id);
-                    tk_weiter($base . '/listen', 'aufgabe-weg');
+                    tk_weiter($base . '/listen#aufgaben', 'aufgabe-weg');
                 case 'platz-speichern':
                     if (Ansicht::$bereicheBasis) throw new InvalidArgumentException('Arbeitsplätze legen Admins jetzt unter Einrichtung → Arbeitsplätze → Bereiche fest.');
                     $darf($r['listen']);
                     Aufgaben::platzSpeichern($id, (string)($_POST['name'] ?? ''), is_string($_POST['farbe'] ?? null) && ctype_digit($_POST['farbe']) ? (int)$_POST['farbe'] : null);
-                    tk_weiter($base . '/listen', 'platz-neu');
+                    tk_weiter($base . '/listen#arbeitsplaetze', 'platz-neu');
                 case 'pc-bereich':
                     if (Ansicht::$bereicheBasis) throw new InvalidArgumentException('Arbeitsplätze legen Admins jetzt unter Einrichtung → Arbeitsplätze → Bereiche fest.');
                     $darf($r['listen']);
@@ -546,19 +560,19 @@ try {
                     if (Ansicht::$bereicheBasis) throw new InvalidArgumentException('Arbeitsplätze legen Admins jetzt unter Einrichtung → Arbeitsplätze → Bereiche fest.');
                     $darf($r['listen']);
                     Aufgaben::platzLoeschen($id);
-                    tk_weiter($base . '/listen', 'platz-weg');
+                    tk_weiter($base . '/listen#arbeitsplaetze', 'platz-weg');
                 case 'funktion-speichern':
                     $darf($r['listen']);
                     Aufgaben::funktionSpeichern($id, (string)($_POST['name'] ?? ''), (string)($_POST['gruppe'] ?? ''), is_array($_POST['personen'] ?? null) ? array_values($_POST['personen']) : [], $logins);
-                    tk_weiter($base . '/listen', 'funktion');
+                    tk_weiter($base . '/listen#funktionen', 'funktion');
                 case 'funktion-loeschen':
                     $darf($r['listen']);
                     Aufgaben::funktionLoeschen($id);
-                    tk_weiter($base . '/listen', 'funktion-weg');
+                    tk_weiter($base . '/listen#funktionen', 'funktion-weg');
                 case 'plan-speichern':
                     $darf($r['listen']);
                     Aufgaben::planSpeichern(is_array($_POST['plan'] ?? null) ? $_POST['plan'] : [], $logins);
-                    tk_weiter($base . '/listen', 'plan');
+                    tk_weiter($base . '/listen#wochenplan', 'plan');
                 case 'geraet-speichern':
                     $darf($r['geraete']);
                     $neu = Geraete::speichern($id, $_POST);

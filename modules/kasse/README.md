@@ -34,7 +34,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Rechnungsvorlagen:** Für weitere Rechnungsformate aus nicht erkannten Rechnungen eine Vorlage anlegen – auf der Seitenvorschau ein Rechteck um
   jeden Wert ziehen, testen, speichern. Vorlagen lassen sich ändern und löschen.
 - **Bezahlen:** An der Rechnung liegen „Karte“ (mit Betrag), „Bar“, „Überweisung“, „Rechnung drucken“ und „Verschicken“ direkt nebeneinander, jeweils ein Klick (bar mit einer Rückfrage). Karte über SumUp, Überweisung mit EPC-QR-Code; Beleg per Bondrucker, E-Mail oder Post (Letterxpress, Drucker „vBriefversand“). Auf Wunsch druckt der Bondrucker die Quittung von selbst – einstellbar getrennt für Bar- und Kartenzahlung.
-- **Rechnung vorher oder danach drucken:** „Rechnung drucken“ druckt das Original sofort, wenn der Patient es schon vor dem Bezahlen möchte; nach der Zahlung wird es dann nicht noch einmal gedruckt. Ohne Klick druckt die Kasse nach der Zahlung von selbst (wenn so eingestellt); der Haken „Rechnung nach der Zahlung drucken“ ändert das für diese Rechnung. Vor einem zweiten Ausdruck fragt die Kasse nach. Was nach der Zahlung von selbst gedruckt wird, welche Zahlungsart vorgewählt ist und ob die Kasse danach von selbst zur nächsten offenen Rechnung geht, steht unter Einstellungen → Zahlung und Druck.
+- **Rechnung vorher oder danach drucken:** „Rechnung drucken“ druckt das Original sofort, wenn der Patient es schon vor dem Bezahlen möchte; nach der Zahlung wird es dann nicht noch einmal gedruckt. Ohne Klick druckt die Kasse nach der Zahlung von selbst (wenn so eingestellt); der Haken „Rechnung nach der Zahlung drucken“ ändert das für diese Rechnung. Vor einem zweiten Ausdruck fragt die Kasse nach. Was nach der Zahlung von selbst gedruckt wird, steht unter Einstellungen → Drucken; welche Zahlungsart vorgewählt ist und ob die Kasse danach von selbst zur nächsten offenen Rechnung geht, unter Einstellungen → Bezahlen.
 - **IGeL und GOÄ:** Leistungskatalog mit Gruppen, Suche nach Ziffer oder Namen im amtlichen GOÄ-Verzeichnis; beim Anlegen genügt der Endpreis,
   der Faktor wird nach § 5 GOÄ errechnet. Laborziffern mit H1–H4 werden automatisch auf den Höchstwert (3541.H usw.) begrenzt.
   Leistungen mit „Unterschrift erforderlich“ führen per Knopf zur Signatur; ohne eingegangene Unterschrift kassiert die Kasse nur nach Rückfrage; wer bestätigt, wird mit Namen an der Zahlung und unter Vorgänge vermerkt.
@@ -42,7 +42,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   das Passwort kommt per SMS oder ist das Geburtsdatum. „Verschicken“ nimmt den gemerkten Weg des Patienten; ohne gemerkten Weg fragt die Kasse einmal und merkt sich die Antwort. Ohne schriftliche Einwilligung bleibt die Warnung vor einer E-Mail; mehrere angehakte Rechnungen gehen im Sammelversand nach diesen Regeln hinaus.
   Wählt der Patient den Weg im Modul Fragebogen oder am Unterschriftenpad (Modul Signatur), ist das die Voreinstellung; der hinterlegte Weg steht als Abzeichen am Patientennamen und ist vorgewählt.
   SMS gehen nur an der Form nach gültige Handynummern (Festnetz nie); auf Wunsch geht eine Rechnung per Post, wenn für das Passwort per SMS keine Handynummer da ist.
-  Betreff und Text der E-Mail und die Signatur stehen unter Praxis → Texte und Signatur (aus Einstellungen → Versand mit einem Klick).
+  Betreff und Text der E-Mail und die Signatur stehen unter Praxis → Texte und Signatur (aus Einstellungen → Rechnungsversand mit einem Klick).
 - **Vorgänge:** Tag, Woche, Monat, Jahr mit Filtern, Abhaken in T2med, Storno (eigene Stornonummer; danach lässt sich die Rechnung neu kassieren), Excel-Liste für die Steuerberatung.
 - **Ablage:** Rechnungen als PDF in einen Ordner auf dem Netzwerkspeicher (z. B. `Rechnungen/{jahr}/{monat}`).
 - **Buchhaltung:** am Monatsersten automatisch eine DATEV-Datei (Buchungsstapel für die Steuerkanzlei, auf Wunsch im Netzwerkspeicher), Lexware Office bekommt jede Zahlung sofort als Beleg (mit PDF, wenn gewünscht). Monatskacheln zeigen den Stand; Patientennamen werden nur mitgeschickt, wenn es eingeschaltet ist.
@@ -60,8 +60,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 ## Einrichten
 
 1. Unter Einrichtung → Module die Kasse installieren.
-2. Kasse → Zahnrad (Einstellungen): die Punkte der Einrichtung von oben nach unten erledigen, Rotes zuerst; die rote Zahl am Zahnrad zeigt, was noch offen ist.
-3. In T2med den Aufruf der Kasse eintragen (Adresse steht unter Einrichtung → T2med → Drittanbieter-Anbindung) und in der Funktionsleiste einen Knopf dafür anlegen (z. B. „Kartenzahlung“).
+2. Kasse → Zahnrad (Einstellungen): die Punkte der Einrichtung von oben nach unten erledigen, Rotes zuerst; die rote Zahl am Zahnrad zeigt, was noch offen ist. Links stehen acht Themen: Überblick, Bezahlen, Drucken, Rechnungen aus T2med, In die Akte, Eigene Rechnungen, Versand, Buchhaltung.
+3. In T2med den Aufruf der Kasse eintragen (Adresse steht unter Einrichtung → T2med → Drittanbieter) und in der Funktionsleiste einen Knopf dafür anlegen (z. B. „Kartenzahlung“).
 
 ## Rechte
 
