@@ -714,14 +714,14 @@ function test_benutzer_wechseln_und_personen_dieses_pcs(): void {
     check(isset($b->weitere['ph_personen']) && str_contains(implode('|', array_map(fn($h) => $h[1], $b->last->headers)), 'ph_personen=') , 'Anmeldung merkt die Person an diesem PC');
     check(str_contains(implode('|', array_map(fn($h) => $h[1], $b->last->headers)), 'Path=/anmelden; Secure; HttpOnly; SameSite=Strict'), 'Cookie nur für die Anmeldeseite, nicht für Skripte');
     $html = $b->get('/konto')->body;
-    check(str_contains($html, '<a class="button secondary mit-icon wechsel" href="/wechseln?weiter=%2Fkonto"') && str_contains($html, 'Benutzer wechseln</a>'), 'Knopf unten in der Seitenleiste');
+    check(str_contains($html, '<a class="button secondary mit-icon wechsel" href="/wechseln"') && str_contains($html, 'Benutzer wechseln</a>'), 'Knopf unten in der Seitenleiste');
     check(preg_match('/<body[^>]* data-sitzung="1800"/', $html) === 1, 'Seite kennt die Zeit bis zur Abmeldung');
     $alt = $b->cookie;
     $r = $b->get('/wechseln?weiter=/konto');
-    check($r->status === 303 && $r->header('Location') === '/anmelden?wechsel=1&weiter=%2Fkonto' && $b->cookie === null, 'Wechseln meldet ab: ' . $r->header('Location'));
+    check($r->status === 303 && $r->header('Location') === '/anmelden?wechsel=1' && $b->cookie === null, 'Wechseln meldet ab, danach die Startseite: ' . $r->header('Location'));
     check($env->db->one('SELECT COUNT(*) AS n FROM sessions')['n'] == 0, 'Sitzung auf dem Server beendet');
     $html = $b->follow()->body;
-    check(str_contains($html, '<h1>Wer arbeitet jetzt?</h1>') && str_contains($html, 'href="/anmelden?weiter=%2Fkonto&amp;als=bert"') && str_contains($html, '<strong>Ben Beispiel</strong>')
+    check(str_contains($html, '<h1>Wer arbeitet jetzt?</h1>') && str_contains($html, 'href="/anmelden?weiter=%2F&amp;als=bert"') && str_contains($html, '<strong>Ben Beispiel</strong>')
         && str_contains($html, 'Jetzt kann sich die nächste Person anmelden') && str_contains($html, 'name="login"'), 'Anmeldeseite mit Kachel und normalem Formular');
     $html = $b->get('/anmelden?weiter=/konto&als=bert')->body;
     check(str_contains($html, '<input type="hidden" name="login" value="bert">') && str_contains($html, 'Passwort für Ben Beispiel') && str_contains($html, 'class="card pk gew" aria-current="true"')

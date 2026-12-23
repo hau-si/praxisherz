@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.456
+
+- „Benutzer wechseln“ führt nach der Anmeldung der nächsten Person auf deren Startseite, nicht mehr auf die Seite der vorigen Person (Meldung des Nutzers 23.12.2026:
+  nach dem Wechsel kam „Seite nicht gefunden“ – die vorige Seite gab es für die neue Person oft nicht oder sie durfte sie nicht sehen). Gilt auch, wenn die
+  Mitarbeiterkarte abgenommen wird. Ursache auf der VM nicht nachgestellt, nur Tests.
+
 ## 0.22.0-beta.455
 
 - Neue Patientennummer: Der Patient steht gleich im Verzeichnis, wenn er von Hand mit Patientennummer eingegeben wird (alle Module mit Patientenkarte)
