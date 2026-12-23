@@ -1,5 +1,18 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.457
+
+- Agent 2.24.0 (Windows, Mac und Linux): Der Rechner kann selbst das Telefon sein, ohne offenes Telefonfenster. Im Fenster am Symbol steht dafür neben dem Namen
+  des Telefons ein Kopfhörer; ein Klick schaltet ein (keine Freigabe durch den Admin). Im Fenster „Anruf“: Annehmen, Ablehnen, Auflegen, Stumm,
+  Halten, Verbinden (gleich oder nach Rückfrage) und Tasten, dazu wie bisher die Knöpfe für T2med und Praxisherz.
+- Steht am Platz ein Tischtelefon, schalten Kopfhörer und Hörer um. Es klingelt nur das gewählte Gerät, gültig ab dem nächsten Anruf.
+- Voraussetzung: Google Chrome, Microsoft Edge oder Chromium auf dem Rechner (läuft unsichtbar mit eigenem Profil) und ein Headset bzw. Mikrofon.
+  Das Telefonfenster im Browser geht weiter. Unter Windows nur am Bildschirm des PCs, nicht über Remotedesktop.
+- Neue Wege des Agents zum Telefon-Modul (`/agent/telefon`, `/agent/telefon/ws`), nur mit eigenem Zertifikat des Rechners. Ein Arbeitsplatz mit gerade
+  laufendem Agent lässt sich nicht mehr von einem anderen Rechner übernehmen.
+- Mit echter Telefonanlage (Asterisk) und Chromium unter Linux geprüft, Windows nur unter Wine ohne echten Browser, Mac nur nachgestellt; nicht an einem
+  Rechner mit echtem Headset, nicht auf der VM.
+
 ## 0.22.0-beta.456
 
 - „Benutzer wechseln“ führt nach der Anmeldung der nächsten Person auf deren Startseite, nicht mehr auf die Seite der vorigen Person (Meldung des Nutzers 23.12.2026:

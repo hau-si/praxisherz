@@ -307,7 +307,18 @@ func (t *trayZustand) fensterAktion(k Teil) {
 		}
 	case "zurueck":
 		t.schliessen()
-		go telTun(hwnd, ordner, "Ihr Telefon wählt.", func(cfg *Config) (string, error) { return telAuftrag(cfg, "waehlen", k.ID, 0, "", nil) })
+		go func() {
+			if !tonWaehlt(hwnd, TonBefehl{ID: k.ID}) {
+				telTun(hwnd, ordner, "Ihr Telefon wählt.", func(cfg *Config) (string, error) { return telAuftrag(cfg, "waehlen", k.ID, 0, "", nil) })
+			}
+		}()
+	case "geraet": // gilt ab dem nächsten Anruf
+		ton := t.ton
+		go func() {
+			if err := ton.Geraet(k.ID); err != nil {
+				telMelden(hwnd, err.Error(), true)
+			}
+		}()
 	case "akte":
 		t.schliessen()
 		go telTun(hwnd, ordner, "", func(cfg *Config) (string, error) { return telAuftrag(cfg, "akte", k.ID, k.Nr, k.Pruef, nil) })

@@ -95,6 +95,60 @@ class Anrufername(unittest.TestCase):
         self.assertEqual(lauf('ziel', '0309999999'), '', 'unbekannte Nummer')
 
 
+class Platzwechsel(unittest.TestCase):
+    """Rechner (205) neben dem Tischtelefon (201): In der Warteschlange klingelt nur das gewählte Gerät."""
+
+    def setUp(self):
+        self.w = ereignisse.Platzwechsel({'205': '201'})
+        for n in ('201', '205', '202'):
+            self.mitglied(n)
+
+    def mitglied(self, n, pausiert='0', grund='', queue='praxis', art='QueueMember'):
+        self.w.ereignis({'event': art, 'queue': queue, 'stateinterface': f'PJSIP/{n}', 'location': f'PJSIP/{n}', 'paused': pausiert, 'pausedreason': grund}, 0)
+
+    def geraet(self, n, zustand, jetzt):
+        self.w.ereignis({'event': 'DeviceStateChange', 'device': f'PJSIP/{n}', 'state': zustand}, jetzt)
+
+    def test_hin_und_zurueck(self):
+        self.geraet('205', 'NOT_INUSE', 100)
+        self.assertEqual(self.w.auftraege(set(), set(), 100), [], 'erst, wenn alle Zustände bekannt sind')
+        self.w.ereignis({'event': 'DeviceStateListComplete'}, 100)
+        self.assertEqual(self.w.auftraege(set(), set(), 100), [('praxis', 'PJSIP/201', True, 'PraxisherzPC')])
+        self.assertEqual(self.w.auftraege(set(), set(), 101), [])
+        self.geraet('205', 'UNAVAILABLE', 110)
+        self.assertEqual(self.w.auftraege(set(), set(), 112), [], 'kurz weg ändert nichts')
+        self.assertEqual([x[1:3] for x in self.w.auftraege(set(), set(), 116)], [('PJSIP/201', False)])
+        self.assertEqual(self.w.auftraege(set(), set(), 117), [])
+
+    def test_nie_ohne_klingeln(self):
+        self.w.ereignis({'event': 'DeviceStateListComplete'}, 0)
+        self.mitglied('205', art='QueueMemberRemoved')
+        self.geraet('205', 'NOT_INUSE', 100)
+        self.assertEqual(self.w.auftraege(set(), set(), 100), [], 'Rechner nicht in der Warteschlange: Tischtelefon bleibt')
+        self.mitglied('205', art='QueueMemberAdded')
+        self.assertEqual(len(self.w.auftraege(set(), set(), 101)), 1)
+        self.mitglied('205', art='QueueMemberRemoved')
+        self.assertEqual([x[1:3] for x in self.w.auftraege(set(), set(), 102)], [('PJSIP/201', False)])
+
+    def test_abmeldung_wandert_mit(self):
+        self.w.ereignis({'event': 'DeviceStateListComplete'}, 0)
+        self.geraet('205', 'INUSE', 100)
+        self.w.auftraege(set(), set(), 100)
+        self.geraet('205', 'UNAVAILABLE', 110)
+        self.assertEqual(self.w.auftraege({'205'}, set(), 116), [('praxis', 'PJSIP/201', True, 'Praxisherz')], 'von Hand abgemeldet: gilt weiter')
+        self.geraet('205', 'NOT_INUSE', 120)
+        self.assertEqual(self.w.auftraege({'201', '205'}, set(), 120), [], 'Tischtelefon ist schon abgemeldet')
+        self.geraet('205', 'UNAVAILABLE', 130)
+        self.assertEqual(self.w.auftraege({'201', '205'}, {'205'}, 136), [('praxis', 'PJSIP/201', False, 'Praxisherz')], 'nur beim Schließen abgemeldet: Tischtelefon klingelt')
+
+    def test_nach_neustart_des_dienstes(self):
+        self.mitglied('201', '1', 'PraxisherzPC')
+        self.w.ereignis({'event': 'DeviceStateListComplete'}, 0)
+        self.assertEqual(self.w.auftraege(set(), set(), 100), [('praxis', 'PJSIP/201', False, 'PraxisherzPC')], 'Rechner weg: Tischtelefon klingelt wieder')
+        self.mitglied('202', '1', 'andere')
+        self.assertEqual(self.w.auftraege(set(), set(), 101), [], 'fremde Pausen bleiben')
+
+
 class Warteschlange(unittest.TestCase):
     """Abmeldung von der Warteschlange merken und nach Neustart oder Wechsel der Rufgruppe wieder setzen."""
 

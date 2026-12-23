@@ -135,7 +135,26 @@ AGENT_PORT = 8444
 AGENT_PFADE = r'^/agent/(abholen|ergebnis|karte|zertifikat|programm/praxisherz-starter-[a-z0-9-]+(\.exe)?)$'
 
 
-def _agent_server(names: list[str], pq: bool) -> list[str]:
+def _agent_modul(m: dict) -> list[str]:
+    """Telefonieren im Agent: POST /agent/<modul> an das Modul und /agent/<modul>/ws an dessen WebSocket. Nur an diesem Port und nur mit Zugang
+    UND eingetragenem Zertifikat (/_agent-pruefen/). Den Arbeitsplatz nennt allein die Prüfung; Cookies und andere Kopfzeilen zählen nicht."""
+    web, mid = m['web'], _safe(m['module']['id'])
+    if not web.get('websocket') or web['protocol'] != 'fastcgi':
+        return []
+    socket = _safe(web['upstream'].removeprefix('unix:'))
+    return [f'    location = /agent/{mid} {{', '        limit_except POST { deny all; }', '        client_max_body_size 16k;',
+            f'        auth_request /_agent-pruefen/{mid};', '        auth_request_set $praxisherz_platz $upstream_http_x_praxisherz_arbeitsplatz;'] + _fastcgi_common() + [
+            '        fastcgi_param HTTP_COOKIE "";', '        fastcgi_param HTTP_AUTHORIZATION "";', '        fastcgi_param PRAXISHERZ_ARBEITSPLATZ $praxisherz_platz;',
+            f'        fastcgi_param SCRIPT_FILENAME {MODULE_ROOT.format(id=mid)}/{_safe(web["entry"])};', f'        fastcgi_param SCRIPT_NAME {_safe(web["path"])};',
+            '        fastcgi_param PRAXISHERZ_OEFFENTLICH agent;', f'        fastcgi_param PRAXISHERZ_PFAD {_safe(web["path"])};', f'        fastcgi_pass unix:{socket};', '    }',
+            f'    location = /agent/{mid}/ws {{', f'        auth_request /_agent-pruefen/{mid}-ws;',
+            '        proxy_http_version 1.1;', '        proxy_set_header Host 127.0.0.1;', '        proxy_set_header Upgrade $http_upgrade;',
+            '        proxy_set_header Connection "upgrade";', '        proxy_set_header Cookie "";', '        proxy_set_header Authorization "";',
+            '        proxy_set_header Origin "";', '        proxy_connect_timeout 5s;', '        proxy_read_timeout 300s;', '        proxy_send_timeout 60s;',
+            '        proxy_buffering off;', f'        proxy_pass http://127.0.0.1:{int(web["websocket"])}/ws;', '    }']
+
+
+def _agent_server(names: list[str], pq: bool, registry: dict | None = None) -> list[str]:
     """Port für Agents mit eigenem Zertifikat: nur die Pfade des Agents; das vorgelegte Zertifikat geht als PRAXISHERZ_AGENT_ZERT an die
     Basis, die es mit dem eingetragenen Fingerabdruck vergleicht (selbst unterschrieben, deshalb optional_no_ca). Keine
     Sitzungswiederaufnahme: Jede Verbindung beweist den Schlüssel neu."""
@@ -149,7 +168,14 @@ def _agent_server(names: list[str], pq: bool) -> list[str]:
             '        # Nur application/octet-stream – die JSON-Antworten mit Zugangsdaten bleiben ungepackt (kein BREACH).',
             '        gzip on;', '        gzip_types application/octet-stream;', '        gzip_min_length 1024;', '        gzip_comp_level 6;',
             '        fastcgi_param PRAXISHERZ_AGENT_ZERT $ssl_client_escaped_cert;', f'        fastcgi_param SCRIPT_FILENAME {CORE_ROOT}/public/index.php;',
-            f'        fastcgi_pass unix:{CORE_SOCKET};', '    }', '    location / { return 404; }', '}', '']
+            f'        fastcgi_pass unix:{CORE_SOCKET};', '    }',
+            '    location ^~ /_agent-pruefen/ {', '        internal;',
+            '        fastcgi_pass_request_body off;', '        fastcgi_buffer_size 32k;', '        fastcgi_buffers 8 32k;'] + _fastcgi_common() + [
+            '        fastcgi_param CONTENT_LENGTH "";', '        fastcgi_param REQUEST_URI $uri;',
+            '        fastcgi_param PRAXISHERZ_AGENT_ZERT $ssl_client_escaped_cert;',
+            f'        fastcgi_param SCRIPT_FILENAME {CORE_ROOT}/public/index.php;', f'        fastcgi_pass unix:{CORE_SOCKET};', '    }',
+            *(z for m in (registry or {}).get('modules', []) if m.get('web') for z in _agent_modul(m)),
+            '    location / { return 404; }', '}', '']
 
 
 def render(hostnames: list[str], registry: dict, pq: bool = True) -> str:
@@ -209,5 +235,5 @@ def render(hostnames: list[str], registry: dict, pq: bool = True) -> str:
                 out += _starter_kontext(m) + ['']
     out += ['    # Basis: alle übrigen Pfade', '    location / {'] + _fastcgi_common() + [
             f'        fastcgi_param SCRIPT_FILENAME {CORE_ROOT}/public/index.php;', f'        fastcgi_pass unix:{CORE_SOCKET};', '    }', '}', '']
-    out += _agent_server(names, pq)
+    out += _agent_server(names, pq, registry)
     return '\n'.join(out)

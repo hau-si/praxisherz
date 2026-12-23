@@ -203,7 +203,22 @@ func telMelden(hwnd uintptr, text string, warnung bool) {
 
 // telWaehlenAmPC (Hintergrund): Nummer an das Telefon-Modul schicken; ohne Telefon an diesem PC öffnet sich die Seite des Telefons.
 func telWaehlenAmPC(hwnd uintptr, ordner, nummer string) {
+	if tonWaehlt(hwnd, TonBefehl{Nummer: nummer}) {
+		return
+	}
 	telTun(hwnd, ordner, "Ihr Telefon wählt.", func(cfg *Config) (string, error) { return telSenden(cfg, nummer, nil) })
+}
+
+// tonWaehlt: Telefoniert dieser Rechner im Agent, wählt er selbst; das Fenster „Anruf“ zeigt es.
+func tonWaehlt(hwnd uintptr, b TonBefehl) bool {
+	if tz == nil || tz.ton == nil || tz.ton.Stand().Aktiv != "rechner" {
+		return false
+	}
+	b.Was = "waehlen"
+	if err := tz.ton.Tun(b); err != nil {
+		telMelden(hwnd, err.Error(), true)
+	}
+	return true
 }
 
 // telTun (Hintergrund): Auftrag an das Telefon-Modul; Fehler und Erfolg als Sprechblase, ein Link öffnet den Browser.

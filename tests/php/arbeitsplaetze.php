@@ -236,6 +236,24 @@ function test_agent_zertifikat(): void {
     check($port('POST', '/agent/abholen', $auth, $zwei)->status === 401 && $port('POST', '/agent/abholen', $auth, '')->status === 401, 'fremdes oder fehlendes Zertifikat abgelehnt');
     check($port('POST', '/agent/abholen', $auth, $eins)->status === 200 && $port('POST', '/agent/karte', $auth, $eins, ['ereignis' => 'entfernt'])->status === 200, 'mit eigenem Zertifikat angenommen');
     check(str_contains($b->get('/hilfe/arbeitsplatz')->body, '>Zertifikat</span>'), 'Liste zeigt das Zertifikat');
+    // Telefonieren im Agent (nginx fragt vor /agent/telefon und /agent/telefon/ws): nur mit eingetragenem Zertifikat; der Platz kommt allein aus dem Zugang
+    Praxisherz\Core\Bereiche::$wurzel = $env->dir . '/ap';
+    mkdir($env->dir . '/ap/telefon', 0777, true);
+    $pruef = static fn(string $ziel, array $h, ?string $z, string $m = 'POST'): Response => $port($m, '/_agent-pruefen/' . $ziel, $h + ['cookie' => 'ph_platz=andere'], $z);
+    $r = $pruef('kasse', $auth, $eins);
+    if ($r->status === 204) {
+        $p = json_decode(rawurldecode((string)$r->header('X-Praxisherz-Arbeitsplatz')), true);
+        check($p['id'] === $a['id'] && $p['erkannt'] === true && $p['name'] === 'LABOR-PC', 'Prüfung nennt den Rechner: ' . json_encode($p));
+    } else check(false, 'Prüfung mit eigenem Zertifikat: ' . $r->status);
+    foreach ([[$auth, $zwei], [$auth, ''], [['authorization' => 'Bearer ' . str_repeat('1', 64)], $eins], [[], $eins]] as $i => [$h, $z]) check($pruef('kasse', $h, $z)->status === 403, "Prüfung lehnt ab: $i");
+    check($pruef('gibtsnicht', $auth, $eins)->status === 403, 'fremdes Modul');
+    check($pruef('kasse-ws', $auth, $eins, 'GET')->status === 403, 'WebSocket nur für Rechner mit eigener Nebenstelle');
+    file_put_contents($env->dir . '/ap/telefon/telefone.json', json_encode(['format' => 1, 'telefone' => [['nummer' => '202', 'name' => 'Labor', 'pc' => $a['id']]]]));
+    check($pruef('kasse-ws', $auth, $eins, 'GET')->status === 204, 'WebSocket mit Nebenstelle');
+    // Ein Rechner mit laufendem Agent lässt sich mit dem Starter-Schlüssel nicht übernehmen
+    check(ap_req($b, 'POST', '/agent/anmelden', ['rechner' => 'LABOR-PC', 'system' => 'windows'], ['authorization' => 'Bearer ' . $st->key()])->status === 409
+        && $port('POST', '/agent/abholen', $auth, $eins)->status === 200, 'laufender Agent bleibt angemeldet');
+    $env->db->query('UPDATE arbeitsplaetze SET zuletzt=? WHERE id=?', [time() - 60, $a['id']]);
     // Paket neu ausführen (Anmelden mit dem Starter-Schlüssel): Eintrag gelöscht, neues Zertifikat eintragbar.
     $a2 = json_decode(ap_req($b, 'POST', '/agent/anmelden', ['rechner' => 'LABOR-PC', 'system' => 'windows'], ['authorization' => 'Bearer ' . $st->key()])->body, true);
     $auth2 = ['authorization' => 'Bearer ' . $a2['token']];

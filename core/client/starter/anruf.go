@@ -136,11 +136,12 @@ func AnrufLesen(ordner string) (AnrufAnzeige, bool) {
 
 // AnrufTeil: Text oder Knopf im Fenster „Anruf“ (Punkte vor der Skalierung; gezeichnet in anruf_windows.go).
 type AnrufTeil struct {
-	Art        string // titel | text | knopf | feld | liste
+	Art        string // titel | text | satz | meldung | knopf | feld | liste
 	X, Y, W, H float64
 	Text       string
-	Aktion     string // akte | praxisherz | annehmen | ablehnen | auflegen | alle | zu
+	Aktion     string // akte | praxisherz | annehmen | ablehnen | auflegen | alle | zu; Telefon im Agent: ton | klappen | weiter
 	Nr         int    // Stelle des Patienten; -1 = der in der Liste gewählte
+	Befehl     TonBefehl
 }
 
 const anrufWeite = 380

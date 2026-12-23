@@ -44,10 +44,12 @@ func tray(ordner string) error {
 	}
 	f.Close()
 	cmd := exec.Command(python, f.Name())
-	cmd.Env = append(os.Environ(), "PRAXISHERZ_PROGRAMM="+exe, "PRAXISHERZ_DATEN="+ordner)
+	ton := tonStarten(ordner)
+	cmd.Env = append(os.Environ(), "PRAXISHERZ_PROGRAMM="+exe, "PRAXISHERZ_DATEN="+ordner, tonUmgebung(ton))
 	cmd.Stderr = os.Stderr
-	telFensterStarten(ordner, telFensterMerken)
+	telFensterStarten(ordner, ton, telFensterMerken)
 	err = cmd.Run()
+	ton.Schluss()
 	var ende *exec.ExitError
 	if errors.As(err, &ende) && ende.ExitCode() == trayEnde {
 		_ = os.Remove(f.Name())

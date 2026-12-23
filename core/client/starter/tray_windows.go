@@ -185,6 +185,7 @@ type trayZustand struct {
 	feld     uintptr // Eingabefeld „Name oder Nummer“
 	feldAlt  uintptr // Fensterprozedur des Feldes vor dem Einhängen
 	feldFont uintptr
+	ton      *Ton // Telefon im Agent (ton.go); nil = geht hier nicht
 	frage    bool // Rückfrage offen: Fenster beim Wechsel zur Rückfrage nicht schließen
 }
 
@@ -233,7 +234,8 @@ func tray(ordner string) error {
 	pShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&tz.nid)))
 	pSetTimer.Call(tz.hwnd, 1, 3000, 0)
 	tz.feldAnlegen(inst)
-	telFensterStarten(ordner, func(an bool) { telStand.Lock(); telStand.hoerer = an; telStand.Unlock() })
+	tz.ton = tonStarten(ordner)
+	telFensterStarten(ordner, tz.ton, func(an bool) { telStand.Lock(); telStand.hoerer = an; telStand.Unlock() })
 	schutzStarten(ordner, inst)
 	t2medOrdner = ordner
 	anrufStarten(ordner, inst)
@@ -255,12 +257,13 @@ func tray(ordner string) error {
 // beendet sich – sonst bliebe das Symbol auf dem alten alten Stand stehen (rot, nicht mehr anklickbar).
 func (t *trayZustand) aktualisieren() {
 	s, ok := StatusLesen(t.ordner)
-	if AgentAktualisiert(s, ok, version) {
+	if AgentAktualisiert(s, ok, version) && !t.ton.imGespraech() { // ein Gespräch geht erst zu Ende
 		t.neustart()
 		return
 	}
 	t.ansicht = AnsichtBauen(s, ok, time.Now())
 	t.fenster.Telefon = telAktiv()
+	t.tonHolen()
 	if t.fenster.Telefon {
 		t.ansicht.Zeilen = append(t.ansicht.Zeilen, Zeile{"Telefon", "Rechtsklick: Favoriten", Grau})
 	}
@@ -286,6 +289,7 @@ func (t *trayZustand) aktualisieren() {
 // neustart: Symbol entfernen, eigenen Mutex freigeben (sonst bekäme die neue Fassung ihn nicht), eine frische Fassung
 // dieses Programms mit --tray starten und sich selbst beenden.
 func (t *trayZustand) neustart() {
+	t.ton.Schluss()
 	pShellNotifyIconW.Call(nimDelete, uintptr(unsafe.Pointer(&t.nid)))
 	if t.mutex != 0 {
 		pCloseHandle.Call(t.mutex)
@@ -374,6 +378,9 @@ func trayProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 			}
 			t2medTakt()
 			anrufTakt()
+			if t.sichtbar() && t.tonHolen() {
+				t.neu()
+			}
 			if t.gdtTakt++; t.gdtTakt%2 == 0 { // GDT-Aufträge von T2med: jede Sekunde nachsehen, Arbeit im Hintergrund
 				go gdtPruefen(t.ordner, neuePlattform(t.ordner).GDTOrdner())
 			}
@@ -403,6 +410,11 @@ func trayProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 		}
 		return 0
 	case wmDestroy:
+		return 0
+	case wmEndSession: // Abmelden oder Herunterfahren: auflegen
+		if wparam != 0 {
+			t.ton.Schluss()
+		}
 		return 0
 	}
 	if r, ok := fensterNachricht(t, nachricht, wparam, lparam); ok {
@@ -473,6 +485,20 @@ func (t *trayZustand) knopfGedrueckt(k Teil) {
 		t.fensterAktion(k)
 	}
 }
+
+// tonHolen: Stand des Telefons im Agent für die unterste Zeile; true = er hat sich geändert.
+func (t *trayZustand) tonHolen() bool {
+	if t.ton == nil {
+		return false
+	}
+	s := t.ton.Stand()
+	s.Gespraech = nil
+	neu := s != t.fenster.Ton
+	t.fenster.Ton = s
+	return neu
+}
+
+const wmEndSession = 0x0016
 
 // boolUintptr: true→1, false→0 (Ergebnis einer Hintergrundaktion als Win32-Nachrichtenparameter).
 func boolUintptr(ok bool) uintptr {
@@ -588,7 +614,7 @@ func (t *trayZustand) zeichnen() {
 			}
 			text := k.Text
 			if k.Art == "symbol" { // Zeichen aus „Segoe MDL2 Assets“ (Windows 10 und 11): Hörer und Herz
-				flags, text = dtCenter, map[string]string{"hoerer": "\uE717", "herz": "\uEB52"}[k.Text]
+				flags, text = dtCenter, map[string]string{"hoerer": "\uE717", "kopfhoerer": "\uE7F6", "herz": "\uEB52"}[k.Text]
 			}
 			if k.Umbruch {
 				flags |= dtWordbreak | dtEndEllipsis

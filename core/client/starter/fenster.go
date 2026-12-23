@@ -255,8 +255,9 @@ type Fenster struct {
 	zahl     int
 	Namen    string // Kennung des Eintrags, dessen Patienten aufgeklappt sind
 	Meldung  string
-	Zeigt    string // Titel des Knopfs unter der Maus
-	Schaltet bool   // Warteschlange wird gerade umgeschaltet
+	Zeigt    string   // Titel des Knopfs unter der Maus
+	Schaltet bool     // Warteschlange wird gerade umgeschaltet
+	Ton      TonStand // Telefon im Agent (ton.go)
 }
 
 func (f *Fenster) Leeren() {
@@ -514,8 +515,18 @@ func (f *Fenster) bauen() ([]Teil, float64) {
 		}
 	}
 	breit := b - 2*rand
+	rechts := b - rand // Lage der Symbole „dieser Rechner | Tischtelefon“
 	if geht {
 		breit -= 40
+		rechts -= 40
+	}
+	geraete := f.geraete()
+	breit -= 28 * float64(len(geraete))
+	if len(geraete) > 0 { // wenig Platz: der Schalter sagt beim Darüberfahren, was er tut
+		fuss = strings.TrimSuffix(fuss, " · Warteschlange")
+	}
+	if f.Ton.Grund != "" {
+		fuss = f.Ton.Grund
 	}
 	switch {
 	case f.Schaltet:
@@ -527,12 +538,20 @@ func (f *Fenster) bauen() ([]Teil, float64) {
 	}
 	linie(y)
 	h := 30.0
-	if n := len([]rune(fuss)); fett && float64(n) > breit/6.4 { // Fehlermeldungen brauchen mehr Zeilen: Grund und Abhilfe müssen zu lesen sein
+	if n := len([]rune(fuss)); (fett || (f.Ton.Grund != "" && fuss == f.Ton.Grund)) && float64(n) > breit/6.4 { // Fehlermeldungen brauchen mehr Zeilen: Grund und Abhilfe müssen zu lesen sein
 		h = 14 + 16*float64(1+n/int(breit/7.4))
 	}
 	t = append(t, Teil{Art: "text", X: rand, Y: y + 1, W: breit, H: h - 1, Text: fuss, Gr: 12, Fett: fett, Farbe: fGrau, Lage: "links"})
 	if h > 30 {
 		t[len(t)-1].Umbruch, t[len(t)-1].Y, t[len(t)-1].H = true, y+7, h-8
+	}
+	for i, g := range geraete {
+		k := Teil{Art: "symbol", X: rechts - 28*float64(len(geraete)-i) + 2, Y: y + (h-22)/2, W: 24, H: 22, Text: g.Text, Gr: 14, Farbe: 0x8a9b96, Titel: g.Titel, Aktion: "geraet", ID: g.ID}
+		if g.Fett { // das aktive ist grün
+			k.Farbe = fGruen
+			t = append(t, Teil{Art: "kasten", X: k.X, Y: k.Y, W: k.W, H: k.H, Rund: 8, Farbe: 0xdcebe5})
+		}
+		t = append(t, k)
 	}
 	if geht {
 		farbe, knopf := uint32(0x9aa5a2), b-rand-30
@@ -578,6 +597,26 @@ func (f *Fenster) bauen() ([]Teil, float64) {
 		y = f.knoepfe(&t, y+6, text, aktion)
 	}
 	return t, y
+}
+
+// geraete: Womit wird telefoniert? Kopfhörer = dieser Rechner, Hörer = Tischtelefon (Fett = gerade aktiv).
+func (f *Fenster) geraete() []Teil {
+	s := f.Ton
+	if !s.Moeglich {
+		return nil
+	}
+	rechner := s.Aktiv == "rechner"
+	titel := "An diesem Rechner telefonieren"
+	if rechner {
+		titel = "Dieser Rechner ist das Telefon"
+	}
+	aus := []Teil{{Text: "kopfhoerer", ID: "rechner", Titel: titel, Fett: rechner}}
+	if s.Tisch != "" {
+		aus = append(aus, Teil{Text: "hoerer", ID: "tisch", Titel: "Tischtelefon " + s.Tisch, Fett: !rechner})
+	} else if rechner {
+		aus = append(aus, Teil{Text: "hoerer", ID: "tisch", Titel: "Hier nicht mehr telefonieren"})
+	}
+	return aus
 }
 
 func (f *Fenster) knoepfe(t *[]Teil, y float64, text func(x, y, w, h float64, s string, gr float64, fett bool, farbe uint32, lage string), aktion func(a, id string, nr int)) float64 {
@@ -830,6 +869,9 @@ func telSkript(ordner string, args []string, eingabe io.Reader, oeffnen func(*Co
 		if !ok {
 			return fehler(errors.New("Bitte eine Nummer eingeben oder einen Eintrag wählen."))
 		}
+		if da, err := tonWaehlen(n, ""); da { // dieser Rechner telefoniert selbst (ton.go)
+			return gewaehlt("", err)
+		}
 		return gewaehlt(telSenden(cfg, n, client))
 	case "schlange": // Warteschlange: an | ab
 		if len(args) != 2 || (args[1] != "an" && args[1] != "ab") {
@@ -862,7 +904,16 @@ func telSkript(ordner string, args []string, eingabe io.Reader, oeffnen func(*Co
 		if args[0] == "praxisherz" { // Eintrag der Liste oder gerade klingelnder Anruf (Fenster „Anruf“)
 			return gewaehlt(telAuftrag(cfg, "praxisherz", args[1], nr, pruef, client))
 		}
+		if da, err := tonWaehlen("", args[1]); da {
+			return gewaehlt("", err)
+		}
 		return gewaehlt(telAuftrag(cfg, "waehlen", args[1], 0, "", client))
+	case "ton": // Telefonieren im Agent (ton_skript.go)
+		a, err := tonSkript(args[1:], eingabe)
+		if err != nil {
+			return fehler(err)
+		}
+		return a
 	case "telefon": // Fenster „Anruf“: <Kennung> <annehmen|ablehnen|auflegen>
 		if len(args) != 3 {
 			return fehler(errors.New("unbekannter Eintrag"))

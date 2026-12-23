@@ -5,7 +5,7 @@ declare(strict_types=1);
  * (auth_request) und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzTelefon\{Akte, Anlage, Anrufer, Patientenaufruf, Karte, Einfach, FensterAnsicht, PcTelefon, Tischtelefon, Ki, Live, Stimmprobe, Ansicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge, Wiedervorlage, Rueckfragen, Kurzverlauf, Uebersicht};
+use PraxisherzTelefon\{AgentTelefon, Akte, Anlage, Anrufer, Patientenaufruf, Karte, Einfach, FensterAnsicht, PcTelefon, Tischtelefon, Ki, Live, Stimmprobe, Ansicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge, Wiedervorlage, Rueckfragen, Kurzverlauf, Uebersicht};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -32,6 +32,24 @@ if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'ws-zu') {
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') PcTelefon::geschlossen((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 100));
     http_response_code(204);
     exit;
+}
+if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'agent') {
+    // POST /agent/telefon am Zertifikats-Port: Telefonieren direkt im Agent. Zugang und Zertifikat hat die Basis geprüft, sie nennt auch den Rechner.
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    $antwort = static function (array $d, int $code = 200): never { http_response_code($code); echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; };
+    try {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $antwort(['ok' => false, 'text' => 'POST erforderlich.'], 405);
+        $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 16385);
+        $eingabe = strlen($roh) <= 16384 ? json_decode($roh, true) : null;
+        if (!is_array($eingabe)) $antwort(['ok' => false, 'text' => 'Ungültige Anfrage.'], 400);
+        $antwort(AgentTelefon::antwort(tf_modul(), $eingabe));
+    } catch (InvalidArgumentException | RuntimeException $e) {
+        $antwort(['ok' => false, 'text' => $e->getMessage()]);
+    } catch (Throwable $e) {
+        error_log('telefon agent: ' . get_class($e));
+        $antwort(['ok' => false, 'text' => 'Das hat nicht geklappt. Bitte noch einmal versuchen.'], 500);
+    }
 }
 if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'starter') {
     // POST /starter/telefon: Aufruf „praxisherz://?aktion=telefon…“ aus T2med über den Starter (Schlüssel prüft die Basis).
@@ -649,6 +667,7 @@ try {
                 'firmware-loeschen' => null,
                 'prov-schluessel-neu' => Anlage::provisionierungSchluesselNeu($cfg),
                 'nebenstelle-loeschen' => Anlage::nebenstelleLoeschen($cfg, (string)($_POST['nummer'] ?? '')),
+                'pc-selbst-weg' => PcTelefon::ohneSelbst($k, (string)($_POST['pc'] ?? '')),
                 'passwort-neu' => Anlage::nebenstellePasswortNeu($cfg, (string)($_POST['nummer'] ?? ''), $k),
                 'zugang-zeigen', 'verzeichnis-speichern', 'kanaele-beenden', 'telefon-neu', 'firmware-link', 'firmware-pruefen' => null,
                 default => throw new InvalidArgumentException('Unbekannte Aktion.'),
@@ -879,7 +898,7 @@ try {
                     'leitung-loeschen' => 'Leitung gelöscht.', 'nebenstellen-anlegen' => 'Telefone angelegt. Die Zugangsdaten stehen beim Telefon unter „Technik“.',
                     'klingeln-speichern' => ($neu['kienzlefon']['klingeln']['art'] === 'nacheinander' ? 'Gespeichert. Die Telefone klingeln jetzt nacheinander in der eingestellten Reihenfolge.' : 'Gespeichert. Alle Telefone klingeln jetzt gleichzeitig.'),
                     'annehmen-probe' => 'Das Telefon hat abgenommen. „Annehmen“ gibt es jetzt auch am PC.', 'annehmen-aus' => '„Annehmen“ am PC ist aus.',
-                    'nebenstelle-loeschen' => 'Telefon gelöscht.', 'prov-schluessel-neu' => 'Neuer Schlüssel vergeben. Die Adresse für die Telefone hat sich geändert.', 'passwort-neu' => 'Neues Passwort vergeben. Das Telefon bitte neu einrichten.',
+                    'nebenstelle-loeschen' => 'Telefon gelöscht.', 'pc-selbst-weg' => 'Rechner entfernt.', 'prov-schluessel-neu' => 'Neuer Schlüssel vergeben. Die Adresse für die Telefone hat sich geändert.', 'passwort-neu' => 'Neues Passwort vergeben. Das Telefon bitte neu einrichten.',
                     default => 'Gespeichert.',
                 } . (($r['neustart'] ?? false) ? ' Die Anlage startet neu, sobald kein Gespräch mehr läuft.' : '')
                   . (!($r['laeuft'] ?? false) ? ' Hinweis: Die Telefonanlage läuft gerade nicht; die Einstellungen gelten beim nächsten Start.' : '');

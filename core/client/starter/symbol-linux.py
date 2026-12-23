@@ -22,6 +22,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 PROG = os.environ.get('PRAXISHERZ_PROGRAMM', '')
 DATEN = os.environ.get('PRAXISHERZ_DATEN', '/var/lib/praxisherz-agent')
 FARBEN = ['#2e9a6b', '#d99a00', '#c0392b', '#8a9b96', '#2d6aa8']   # wie das Statusfenster: gut, Hinweis, Fehler, unbekannt, arbeitet
+TON = os.environ.get('PRAXISHERZ_TON', '')       # Lage des Telefons im Agent (ton.go), leer = keines
 PUNKT = ['●', '●', '●', '○', '●']
 ENDE_NEUSTART = 3
 
@@ -59,6 +60,7 @@ class Symbol:
         self.ansicht = {}
         self.fenster = None    # Fenster „Praxisherz“ (Klasse Telefon)
         self.neustart = False
+        self.ton = None        # Telefon im Agent (Klasse Ton)
         self.ordner = tempfile.mkdtemp(prefix='praxisherz-symbol-')
         self.bilder = []
         for i, farbe in enumerate(FARBEN):
@@ -115,7 +117,8 @@ class Symbol:
         except ValueError:
             self.ansicht = {'Farbe': 2, 'Kopf': 'Zustand nicht lesbar', 'Zeilen': []}
         a = self.ansicht
-        if a.get('Neustart'):   # Agent hat sich aktualisiert: das Programm startet das Symbol neu (Ende mit 3 nach der Schleife)
+        # Agent hat sich aktualisiert (nie mitten im Gespräch): das Programm startet das Symbol neu (Ende mit 3 nach der Schleife)
+        if a.get('Neustart') and not (self.ton and self.ton.stand.get('gespraech')):
             self.neustart = True
             if Gtk.main_level() > 0:
                 Gtk.main_quit()
@@ -206,6 +209,8 @@ FENSTER_STIL = b"""
 .ph-f .ph-platzhalter { font-size: 14px; color: #8a9b96; }
 .ph-f .ph-zeile-an, .ph-f .ph-person { background-color: #eef4f1; }
 .ph-f .ph-person label { color: #315f53; }
+.ph-f button.ph-geraet { min-height: 22px; min-width: 24px; padding: 0; color: #8a9b96; }
+.ph-f button.ph-geraet.ph-an { background-color: #dcebe5; color: #12695d; }
 .ph-f separator { background-color: #e5ebe8; min-height: 1px; }
 .ph-f switch { min-height: 18px; min-width: 34px; border-radius: 999px; background-image: none; background-color: #9aa5a2; border: none; box-shadow: none; }
 .ph-f switch:checked { background-color: #12695d; }
@@ -378,6 +383,14 @@ class Telefon:
         self.schalter.set_no_show_all(True)
         self.schalter.connect('state-set', self.schlange)
         fuss.pack_end(self.schalter, False, False, 0)
+        # Womit wird telefoniert? Tischtelefon | dieser Rechner (Telefon im Agent); das aktive ist grün
+        self.geraete = Gtk.Box(spacing=2)
+        self.geraete.set_no_show_all(True)
+        self.geraet = {}
+        for was, bild in (('rechner', 'audio-headphones-symbolic'), ('tisch', 'call-start-symbolic')):
+            self.geraet[was] = self.knopf(lambda w=was: self.geraet_waehlen(w), 'ph-geraet', was, bild)
+            self.geraete.pack_end(self.geraet[was], False, False, 0)
+        fuss.pack_end(self.geraete, False, False, 0)
         aussen.pack_start(fuss, False, False, 0)
         self.details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         self.details.set_border_width(12)
@@ -513,8 +526,20 @@ class Telefon:
     def fusszeile(self):
         """Unterste Zeile: Telefon dieses PCs mit Schalter; Meldungen gehen vor."""
         s = self.stand or {}
-        self.fuss.set_text(self.meldung or ('Wird umgeschaltet …' if self.schaltet else '') or s.get('fuss') or self.symbol.ansicht.get('Unter') or '')
+        ton = self.symbol.ton.stand if self.symbol.ton else {}
+        self.fuss.set_text(self.meldung or ('Wird umgeschaltet …' if self.schaltet else '') or ton.get('grund') or s.get('fuss') or self.symbol.ansicht.get('Unter') or '')
         self.schalter.set_visible(s.get('schalter') is True)
+        self.geraete.set_visible(ton.get('moeglich') is True)
+        rechner = ton.get('aktiv') == 'rechner'
+        name = f' ({ton["name"]})' if ton.get('name') else ''
+        for was, da, titel in (('rechner', True, 'Dieser Rechner ist das Telefon' + name if rechner else 'An diesem Rechner telefonieren'),
+                               ('tisch', bool(ton.get('tisch')) or rechner, 'Tischtelefon ' + ton['tisch'] if ton.get('tisch') else 'An diesem Rechner nicht mehr telefonieren')):
+            k = self.geraet[was]
+            k.set_tooltip_text(titel)
+            k.get_accessible().set_name(titel)
+            k.set_visible(da)
+            k.get_child().show()
+            (k.get_style_context().add_class if (was == 'rechner') == rechner and (rechner or ton.get('tisch')) else k.get_style_context().remove_class)('ph-an')
         an = s.get('schlange') is True
         if self.schalter.get_active() != an and not self.schaltet:
             self.schalter.handler_block_by_func(self.schlange)
@@ -524,6 +549,20 @@ class Telefon:
         self.schalter.set_tooltip_text(titel)
         self.schalter.get_accessible().set_name(titel)
         self.schalter.set_sensitive(not self.schaltet)
+
+    def geraet_waehlen(self, was):
+        """Klick auf eines der beiden Symbole; gilt ab dem nächsten Anruf."""
+        runde = self.runde
+
+        def fertig(r):
+            if runde != self.runde or self.fenster is None:
+                if not r.get('ok'):
+                    hinweis('Praxisherz', r.get('text') or 'Das hat nicht geklappt.')
+                return
+            self.meldung = '' if r.get('ok') else r.get('text') or 'Das hat nicht geklappt.'
+            self.meldung_bis = time.monotonic() + 40
+            self.fusszeile()
+        self.fragen(['ton', 'geraet', was], fertig)
 
     def schlange(self, _s, an):
         """Dieses Telefon an der Warteschlange an- oder abmelden; der Schalter zeigt danach, was die Anlage meldet."""
@@ -977,6 +1016,57 @@ def anruf_passt(text, suche):
     return all(geburt(w) if re.fullmatch('[0-9.]+', w) else w in name for w in re.split(r'[\s,;]+', anruf_norm(suche)) if w)
 
 
+class Ton:
+    """Telefon im Agent: Das Programm am Symbol schreibt nur die Lage mit einer laufenden Nummer in eine Datei; ändert sie sich, fragt diese Klasse
+    nach dem Stand (Namen und Nummern bleiben im Speicher)."""
+
+    def __init__(self, geaendert):
+        self.stand, self.n, self.laeuft, self.geaendert = {}, None, False, geaendert
+
+    def tick(self):
+        if not TON or self.laeuft:
+            return True
+        try:
+            with open(TON, encoding='utf-8') as f:
+                n = json.loads(f.read(200)).get('n')
+        except (OSError, ValueError, AttributeError):
+            return True
+        if n != self.n:
+            self.laeuft = True
+
+            def fertig(r):
+                self.laeuft = False
+                self.n = n
+                self.stand = r if r.get('ok') else {}
+                self.geaendert()
+            self.fragen(['stand'], fertig)
+        return True
+
+    def fragen(self, args, fertig, eingabe=None):
+        def angekommen(_code, text):
+            try:
+                r = json.loads(text or '{}')
+            except ValueError:
+                r = {}
+            fertig(r if isinstance(r, dict) else {})
+            return False
+        im_hintergrund(['--telefon', 'ton'] + args, angekommen, eingabe)
+
+
+def ton_dauer(g):
+    s = max(0, int(time.time()) - g.get('seit', 0))
+    return '%d:%02d:%02d' % (s // 3600, s // 60 % 60, s % 60) if s >= 3600 else '%d:%02d' % (s // 60, s % 60)
+
+
+def ton_satz(g, lage):
+    """Zeile unter dem Namen."""
+    if g.get('rueckfrage'):
+        return ('Rückfrage mit ' if g['rueckfrage'] == 'gespraech' else 'Rückfrage: ruft ') + g.get('rueckfrage_name', '')
+    if lage == 'gespraech':
+        return ('Gehalten · ' if g.get('gehalten') else 'Stumm · ' if g.get('stumm') else '') + ton_dauer(g)
+    return 'Wird verbunden …' if g.get('annehmend') else 'klingelt an diesem Rechner' if lage == 'klingelt' else 'Wählt …'
+
+
 class Anruf:
     """Klingelt das Telefon dieses Arbeitsplatzes, legt der Agent anruf.json ab (nur Anzeigetexte): Patienten zur Nummer und am Tischtelefon
     dessen Lage (Annehmen, Ablehnen, Auflegen). Das Fenster erscheint rechts unten, nimmt der laufenden Arbeit nicht den Fokus (nur die Liste
@@ -984,7 +1074,9 @@ class Anruf:
 
     DIREKT, MAX = 3, 50    # gleich AnrufDirekt und AnrufMax in anruf.go
 
-    def __init__(self):
+    def __init__(self, ton=None):
+        self.ton = ton      # Telefon im Agent (Klasse Ton): dessen Gespräch steht im selben Fenster
+        self.teil, self.telefone, self.meldung, self.satz = '', None, '', None   # aufgeklappt: tasten | verbinden
         self.fenster = None
         self.kennung = ''   # gerade angezeigt
         self.weg = ''       # geschlossen oder Akte gewählt: dieser Anruf erscheint nicht wieder
@@ -1014,9 +1106,26 @@ class Anruf:
             self.fenster.destroy()
         self.fenster, self.kennung, self.daten = None, '', None
         self.alle, self.such, self.wahl = False, '', -1
+        self.teil, self.telefone, self.meldung, self.satz = '', None, '', None
+
+    def mit_ton(self, d):
+        """Gespräch an diesem Rechner: Knöpfe kommen vom Agent, die Patienten zur Nummer weiter aus anruf.json."""
+        s = self.ton.stand if self.ton else {}
+        g = s.get('gespraech')
+        if g:
+            da = bool(d) and g.get('richtung') != 'aus'
+            return {'kennung': 'ton-' + g['id'], 'titel': g.get('name') or g.get('nummer') or 'Unbekannte Nummer', 'server': da and d['server'], 'telefon': None,
+                    'patienten': d['patienten'] if da else [], 'ton': g, 'lage': s.get('lage'), 'anruf': d['kennung'] if d else ''}
+        if self.daten and self.daten.get('ton') is not None:   # Gespräch zu Ende: „Besetzt“ und Ähnliches bleibt kurz stehen
+            if d:
+                self.weg = d['kennung']
+            if s.get('text'):
+                return {**self.daten, 'ton': {}, 'ende': s['text'], 'patienten': []}
+            return None if d is None else d
+        return d
 
     def tick(self):
-        d = self.lesen()
+        d = self.mit_ton(self.lesen())
         if d is None:
             self.weg = ''
             self.schliessen()
@@ -1026,11 +1135,15 @@ class Anruf:
             self.schliessen()
             self.oeffnen(d)
         elif d != self.daten:   # z. B. angenommen: andere Knöpfe
-            self.daten = d
+            self.daten, self.meldung = d, ''
             self.zeichnen()
+        elif self.satz is not None and d.get('ton'):
+            self.satz.set_text(ton_satz(d['ton'], d['lage']))
         return True
 
     def zu(self):
+        if self.daten.get('ton'):
+            return              # läuft noch: erst auflegen
         self.weg = self.kennung
         self.schliessen()
 
@@ -1049,24 +1162,113 @@ class Anruf:
 
     def gewaehlt(self):
         """Akte geöffnet: Am Tischtelefon bleibt das Fenster, „Auflegen“ wird noch gebraucht."""
-        if not self.daten['telefon']:
+        if not self.daten['telefon'] and self.daten.get('ton') is None:
             self.zu()
+
+    def nummer(self):
+        """Kennung des Anrufs beim Server (für die Herzen)."""
+        return self.daten.get('anruf') or self.kennung
 
     def akte(self, nr):
         if self.daten['server']:
-            self.fragen('akte', self.kennung, str(nr))
+            self.fragen('akte', self.nummer(), str(nr))
         else:
-            lauf(['--anruf-wahl', self.kennung, str(nr)])
+            lauf(['--anruf-wahl', self.nummer(), str(nr)])
         self.gewaehlt()
 
     def praxisherz(self, nr):
-        self.fragen('praxisherz', self.kennung, str(nr))
+        self.fragen('praxisherz', self.nummer(), str(nr))
         self.gewaehlt()
 
     def leitung(self, was):
         if not self.laeuft:   # Doppelklick: ein Auftrag
             self.laeuft = True
             self.fragen('telefon', self.kennung, was)
+
+    # ---- Gespräch an diesem Rechner (ton.go) ----
+    def tun(self, was, **mehr):
+        def fertig(r):
+            self.laeuft = False
+            if self.fenster is not None and self.daten.get('ton') is not None:
+                self.meldung = '' if r.get('ok') else r.get('text') or 'Das hat nicht geklappt.'
+                self.zeichnen()
+        if not self.laeuft:
+            self.laeuft = True
+            self.ton.fragen(['tun'], fertig, json.dumps({'was': was, 'gespraech': self.daten['ton'].get('id', ''), **mehr}))
+
+    def klappen(self, teil):
+        self.teil = '' if self.teil == teil else teil
+        self.telefone, self.meldung = None, ''
+        if self.teil == 'verbinden':
+            def fertig(r):
+                if self.fenster is not None and self.teil == 'verbinden':
+                    self.telefone = r.get('telefone') or []
+                    self.meldung = '' if r.get('ok') else r.get('text') or ''
+                    self.zeichnen()
+            self.ton.fragen(['telefone'], fertig)
+        self.zeichnen()
+
+    def ton_zeichnen(self, kasten):
+        g, lage = self.daten['ton'], self.daten['lage']
+        if not g:
+            kasten.pack_start(self.text(self.daten['ende']), False, False, 0)
+            return
+        self.satz = self.text(ton_satz(g, lage))
+        kasten.pack_start(self.satz, False, False, 0)
+        an = lambda ja, t: '✓ ' + t if ja else t   # noqa: E731
+        if lage == 'klingelt':
+            knoepfe = [] if g.get('annehmend') else [('Annehmen', lambda: self.tun('annehmen'), 'suggested-action'),
+                                                      ('Ablehnen', lambda: self.tun('ablehnen'), 'destructive-action')]
+        elif g.get('rueckfrage'):
+            knoepfe = ([('Jetzt verbinden', lambda: self.tun('verbinden', wie='fertig'), 'suggested-action')] if g['rueckfrage'] == 'gespraech' else [])
+            knoepfe += [('Zurück zum Anrufer', lambda: self.tun('verbinden', wie='zurueck'), '')]
+        elif lage == 'gespraech':
+            knoepfe = [('Auflegen', lambda: self.tun('auflegen'), 'destructive-action'),
+                       (an(g.get('stumm'), 'Stumm'), lambda: self.tun('stumm', an=not g.get('stumm')), ''),
+                       (an(g.get('gehalten'), 'Halten'), lambda: self.tun('halten', an=not g.get('gehalten')), ''),
+                       ('Verbinden', lambda: self.klappen('verbinden'), ''), ('Tasten', lambda: self.klappen('tasten'), '')]
+        else:
+            knoepfe = [('Auflegen', lambda: self.tun('auflegen'), 'destructive-action')]
+        zeile = Gtk.Box(spacing=6)
+        for titel, tun, klasse in knoepfe:
+            k = self.knopf(titel, tun)
+            k.set_size_request(120 if lage == 'klingelt' else -1, 34)
+            if klasse:
+                k.get_style_context().add_class(klasse)
+            zeile.pack_start(k, False, False, 0)
+        kasten.pack_start(zeile, False, False, 0)
+        if lage == 'gespraech' and not g.get('rueckfrage') and self.teil == 'tasten':
+            gitter = Gtk.Grid(row_spacing=4, column_spacing=4)
+            for i, z in enumerate('123456789*0#'):
+                k = self.knopf(z, lambda t=z: self.tun('taste', taste=t))
+                k.set_size_request(64, 34)
+                gitter.attach(k, i % 3, i // 3, 1, 1)
+            kasten.pack_start(gitter, False, False, 0)
+        if lage == 'gespraech' and not g.get('rueckfrage') and self.teil == 'verbinden':
+            if not self.telefone:
+                kasten.pack_start(self.text('Telefone werden geholt …' if self.telefone is None else 'Kein weiteres Telefon eingerichtet.'), False, False, 0)
+            liste = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            for z in self.telefone or []:
+                reihe = Gtk.Box(spacing=6)
+                reihe.pack_start(self.text(('● ' if z.get('frei') else '○ ') + z['name'] + ('' if z.get('frei') else ' – besetzt oder aus')), True, True, 0)
+                for titel, wie in (('Verbinden', 'direkt'), ('Erst fragen', 'ankuendigen')) if z.get('frei') else ():
+                    k = self.knopf(titel, lambda n=z['nummer'], w=wie: self.tun('verbinden', wie=w, nummer=n))
+                    k.set_tooltip_text('Gleich weitergeben' if wie == 'direkt' else 'Zuerst dort anrufen, dann verbinden')
+                    reihe.pack_start(k, False, False, 0)
+                liste.pack_start(reihe, False, False, 0)
+            if len(self.telefone or []) > 6:
+                rolle = Gtk.ScrolledWindow()
+                rolle.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+                rolle.set_size_request(-1, 230)
+                rolle.add(liste)
+                liste = rolle
+            kasten.pack_start(liste, False, False, 0)
+        if self.meldung:
+            m = self.text(self.meldung)
+            m.set_ellipsize(0)
+            m.set_line_wrap(True)
+            m.set_max_width_chars(44)
+            kasten.pack_start(m, False, False, 0)
 
     def oeffnen(self, daten):
         self.kennung, self.daten = daten['kennung'], daten
@@ -1103,6 +1305,9 @@ class Anruf:
             f.get_child().destroy()
         kasten = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         kasten.pack_start(self.text(d['titel'], fett=True), False, False, 0)
+        self.satz = None
+        if d.get('ton') is not None:
+            self.ton_zeichnen(kasten)
         t = d['telefon']
         if t:
             zeile = Gtk.Box(spacing=8)
@@ -1249,12 +1454,14 @@ def main():
     symbol.fenster = Telefon(symbol)
     schutz = Schutz()
     schutz.beim_oeffnen = symbol.fenster.schliessen
-    anruf = Anruf()
+    ton = symbol.ton = Ton(lambda: (anruf.tick(), symbol.fenster.fenster is not None and symbol.fenster.fusszeile()))
+    anruf = Anruf(ton)
     symbol.aktualisieren()
     if not symbol.neustart:
         schutz.tick()
         GLib.timeout_add_seconds(5, symbol.aktualisieren)
         GLib.timeout_add(500, schutz.tick)
+        GLib.timeout_add(500, ton.tick)
         GLib.timeout_add(1000, anruf.tick)
         Gtk.main()
     if symbol.neustart:

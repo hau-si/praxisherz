@@ -104,6 +104,7 @@ python3 -B -m py_compile modules/telefon/lib/anlage.py modules/telefon/lib/anruf
   modules/telefon/lib/kzf_einfach.py modules/telefon/lib/kzf_live.py modules/telefon/lib/kzf_rueckruf.py modules/telefon/lib/rueckruf.agi modules/telefon/lib/einfach-erzeugen modules/telefon/lib/kzf-bin/kienzlefon-agi
 if command -v ruff >/dev/null; then ruff check --no-cache --select E,F,W,B --line-length 180 modules/telefon/lib/anlage.py modules/telefon/lib/zeiten-abgleich modules/telefon/lib/kzf_einfach.py modules/telefon/lib/kzf_live.py modules/telefon/lib/kzf_rueckruf.py modules/telefon/lib/rueckruf.agi modules/telefon/lib/einfach-erzeugen modules/telefon/lib/ansagen-auftrag modules/telefon/lib/kzf-bin/kienzlefon-agi modules/telefon/lib/kzf_anpassung.py modules/telefon/lib/kzf-bin/kienzlefon-worker modules/telefon/lib/anrufername.agi modules/telefon/lib/telefon-ereignisse modules/telefon/tests; fi
 php modules/telefon/tests/telefon.php
+php modules/telefon/tests/agent-telefon.php
 php modules/telefon/tests/seiten.php
 php modules/telefon/tests/t2med.php
 php modules/telefon/tests/telefonbuch.php

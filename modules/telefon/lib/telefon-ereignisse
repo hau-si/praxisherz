@@ -13,7 +13,9 @@ Dazu merkt der Dienst, welche Telefone sich von der Warteschlange abgemeldet hab
 und meldet sie wieder ab, wenn die Anlage neu startet oder ein Wechsel der Rufgruppe sie angemeldet hat.
 Klingelt ein Telefon, das einem Arbeitsplatz zugeordnet ist, und passt die Nummer zu einem bis drei Patienten, bekommt der Praxisherz-Agent
 dieses PCs über die Basis „Akte öffnen“ angeboten (Verbindung „arbeitsplatz“, siehe Anrufhinweise).
-Zugang: <daten>/ami-ereignisse.json (lesen: user, agent, call; schreiben nur agent = Warteschlange). Läuft als Dienst praxisherz-telefon-ereignisse, verbindet neu bei Abbruch.
+Ist ein Rechner neben einem Tischtelefon angemeldet, stellt der Dienst die Warteschlange dorthin um (Platzwechsel).
+Zugang: <daten>/ami-ereignisse.json (lesen: user, agent, call; schreiben nur agent = Warteschlange und reporting = Zustand der Telefone abfragen).
+Läuft als Dienst praxisherz-telefon-ereignisse, verbindet neu bei Abbruch.
 """
 from __future__ import annotations
 
@@ -79,6 +81,99 @@ def schlange(e: dict, ab: set) -> tuple[bool, str]:
             return True, ''
         return False, ''
     return False, nr if not pausiert and nr in ab else ''
+
+
+# ---- Rechner neben einem Tischtelefon -------------------------------------------------------------------------------------
+PC_GRUND = 'PraxisherzPC'     # Pause des Tischtelefons, solange der Rechner daneben das Telefon ist (nicht von Hand: zählt nicht als abgemeldet)
+WECHSEL_WARTEN = 5            # Sekunden: kurz weg (neu verbunden) ändert nichts
+WECHSEL_FRAGEN = 20           # so oft die Mitglieder abfragen, solange ein Rechner angemeldet ist (Rufgruppen wechseln)
+GERAET_DA = ('NOT_INUSE', 'INUSE', 'BUSY', 'RINGING', 'RINGINUSE', 'ONHOLD')
+MITGLIED = re.compile(r'(?:PJSIP/(\d{2,8})|Local/(\d{2,8})@[a-z0-9-]{1,40})')
+
+
+def tisch_zuordnung() -> dict[str, str]:
+    """Nebenstelle des Rechners → Nummer des Tischtelefons daneben (anlage.json, Feld tisch; src/PcTelefon.php)."""
+    try:
+        alle = json.loads((DATA / 'anlage.json').read_text(encoding='utf-8')).get('nebenstellen') or []
+        return {str(n['nummer']): str(n['tisch']) for n in alle if n.get('pc') and n.get('tisch')}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
+def von_selbst_ab() -> set:
+    """Telefone, die Praxisherz beim Abmelden der Person von der Warteschlange genommen hat (nicht von Hand, src/Anrufe.php)."""
+    try:
+        return set(json.loads((DATA / 'ws-von-selbst.json').read_text(encoding='utf-8')))
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
+class Platzwechsel:
+    """Neben dem Tischtelefon steht ein Rechner, der auch Telefon sein kann: In der Warteschlange klingelt nur das gewählte Gerät. Solange der Rechner
+    angemeldet und selbst Mitglied einer Warteschlange ist, pausiert dort das Tischtelefon – nie, wenn dann gar nichts klingeln würde.
+    Danach gilt für das Tischtelefon, was die Person am Rechner zuletzt gewählt hatte (an der Warteschlange an- oder abgemeldet)."""
+
+    def __init__(self, zuordnung: dict[str, str] | None = None) -> None:
+        self.tisch = zuordnung or {}
+        self.da: dict[str, float] = {}         # Rechner → zuletzt gesehen (inf = gerade angemeldet)
+        self.bekannt = False                   # Zustand aller Telefone einmal vollständig gemeldet
+        self.mitglieder: dict[tuple[str, str], dict] = {}
+        self.war: set[str] = set()             # Tischtelefone, deren Rechner gerade gilt
+
+    def zuordnen(self, neu: dict[str, str]) -> None:
+        self.tisch = neu
+
+    def ereignis(self, e: dict, jetzt: float) -> None:
+        art = e.get('event', '').lower()
+        if art == 'devicestatelistcomplete':
+            self.bekannt = True
+        elif art == 'devicestatechange':
+            m = WS_TELEFON.fullmatch(e.get('device', ''))
+            if m and e.get('state', '').upper() in GERAET_DA:
+                self.da[m.group(1)] = float('inf')
+            elif m and self.da.get(m.group(1)) == float('inf'):
+                self.da[m.group(1)] = jetzt
+        elif art.startswith('queuemember'):
+            m = MITGLIED.fullmatch(e.get('stateinterface') or '') or MITGLIED.fullmatch(e.get('interface') or e.get('location') or '')
+            if not m or not e.get('queue'):
+                return
+            platz = (e['queue'], m.group(1) or m.group(2))
+            if art == 'queuememberremoved':
+                self.mitglieder.pop(platz, None)
+            else:
+                pausiert = e.get('paused') == '1'
+                self.mitglieder[platz] = {'ort': e.get('interface') or e.get('location') or '', 'pausiert': pausiert, 'grund': e.get('pausedreason', '') if pausiert else ''}
+
+    def aktiv(self, jetzt: float) -> dict[str, str]:
+        """Tischtelefon → Rechner, der dort gerade das Telefon ist."""
+        return {t: pc for pc, t in self.tisch.items() if jetzt - self.da.get(pc, 0) < WECHSEL_WARTEN}
+
+    def auftraege(self, ab: set, selbst: set, jetzt: float) -> list[tuple[str, str, bool, str]]:
+        """Was in der Warteschlange umzustellen ist: (Warteschlange, Schnittstelle, pausieren?, Grund)."""
+        if not self.bekannt:
+            return []
+        aktiv, aus = self.aktiv(jetzt), []
+        # Zurück am Tischtelefon: Es übernimmt, was am Rechner zuletzt galt
+        uebernimmt = {}
+        for t in self.war - aktiv.keys():
+            pcs = [pc for pc, x in self.tisch.items() if x == t and pc in self.da]
+            letzter = max(pcs, key=lambda pc: self.da[pc], default='')
+            if letzter:
+                uebernimmt[t] = letzter in ab and letzter not in selbst
+        self.war = set(aktiv)
+        for (queue, nr), m in self.mitglieder.items():
+            if nr in aktiv and (queue, aktiv[nr]) in self.mitglieder:
+                if not m['pausiert']:
+                    aus.append((queue, m, True, PC_GRUND))
+            elif nr in uebernimmt and nr not in aktiv:
+                hand = uebernimmt[nr]
+                if m['pausiert'] != hand or (hand and m['grund'] != WS_GRUND):
+                    aus.append((queue, m, hand, WS_GRUND))
+            elif m['pausiert'] and m['grund'] == PC_GRUND:
+                aus.append((queue, m, nr in ab, WS_GRUND if nr in ab else PC_GRUND))
+        for _, m, pause, grund in aus:
+            m['pausiert'], m['grund'] = pause, grund if pause else ''
+        return [(queue, m['ort'], pause, grund) for queue, m, pause, grund in aus]
 
 
 def ws_schnittstelle(e: dict, nr: str) -> str:
@@ -215,10 +310,16 @@ def basis_telefone() -> dict | None:
         return None
     aus = {k: str(v) for k, v in d['telefone'].items() if isinstance(k, str) and PLATZ.fullmatch(k) and isinstance(v, str)}
     # „Dieser Rechner ist das Telefon“: die Nebenstelle dazu hat das Modul selbst angelegt (anlage.json, Feld pc; src/PcTelefon.php)
-    if isinstance(d.get('pc_telefone'), dict) and d['pc_telefone']:
+    # oder am Rechner selbst eingeschaltet (pc-selbst.json, src/AgentTelefon.php), solange dort kein Tischtelefon steht (sonst: plaetze_fuer)
+    rechner = set(d['pc_telefone']) if isinstance(d.get('pc_telefone'), dict) else set()
+    try:
+        rechner |= {pc for pc in json.loads((DATA / 'pc-selbst.json').read_text(encoding='utf-8'))['rechner'] if not aus.get(pc)}
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    if rechner:
         try:
             for n in json.loads((DATA / 'anlage.json').read_text(encoding='utf-8')).get('nebenstellen') or []:
-                if n.get('pc') and n['pc'] in d['pc_telefone']:
+                if n.get('pc') and n['pc'] in rechner:
                     aus[n['pc']] = str(n['nummer'])
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass
@@ -229,7 +330,13 @@ def plaetze_fuer(nebenstelle: str) -> list[str]:
     """Arbeitsplätze (PCs), denen dieses Telefon zugeordnet ist: aus der Basis, sonst wie früher aus plaetze.json („@<PC>“)."""
     basis = basis_telefone()
     if basis is not None:
-        return sorted(pc for pc, nr in basis.items() if nr == nebenstelle)
+        aus = {pc for pc, nr in basis.items() if nr == nebenstelle}
+        try:      # der Rechner neben einem Tischtelefon gehört zum selben Platz
+            aus |= {n['pc'] for n in json.loads((DATA / 'anlage.json').read_text(encoding='utf-8')).get('nebenstellen') or []
+                    if n.get('tisch') and str(n.get('nummer')) == nebenstelle and PLATZ.fullmatch(str(n.get('pc') or ''))}
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        return sorted(aus)
     try:
         p = json.loads((DATA / 'plaetze.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
@@ -513,11 +620,15 @@ class Anruferliste:
 
 
 def lesen(sock: socket.socket):
-    """AMI-Nachrichten als Wörterbücher (Schlüssel klein)."""
+    """AMI-Nachrichten als Wörterbücher (Schlüssel klein); None, wenn eine Weile nichts kam (Zeitlimit der Verbindung)."""
     puffer = b''
     while True:
         while b'\r\n\r\n' not in puffer:
-            teil = sock.recv(65536)
+            try:
+                teil = sock.recv(65536)
+            except TimeoutError:
+                yield None
+                continue
             if not teil:
                 return
             puffer += teil
@@ -532,20 +643,31 @@ def lesen(sock: socket.socket):
         yield msg
 
 
+def anlage_stand() -> tuple:
+    try:
+        s = (DATA / 'anlage.json').stat()
+        return s.st_mtime_ns, s.st_size
+    except OSError:
+        return ()
+
+
 def lauf() -> None:
     zugang = json.loads((DATA / 'ami-ereignisse.json').read_text(encoding='utf-8'))
     sock = socket.create_connection(('127.0.0.1', int(zugang.get('port', 5038))), timeout=30)
-    sock.settimeout(None)
     sock.recv(200)                                  # Begrüßung
+    sock.settimeout(1)
     sock.sendall((f"Action: Login\r\nUsername: {zugang['user']}\r\nSecret: {zugang['secret']}\r\nEvents: user,agent,call\r\n\r\n").encode())
     con = db()
     hinweise = Anrufhinweise(anruf_ordner())
     liste = Anruferliste()
-    zuletzt = geprueft = 0
+    zuletzt = geprueft = gefragt = 0
     ab = ab_lesen()
     angemeldet = False
+    wechsel, stand = Platzwechsel(), None
     for msg in lesen(sock):
-        if not angemeldet:
+        if msg is None:
+            msg = {}
+        elif not angemeldet:
             if msg.get('response', '').lower() == 'error':
                 raise ConnectionError('AMI: Anmeldung abgelehnt')
             angemeldet = msg.get('response', '').lower() == 'success'
@@ -560,11 +682,26 @@ def lauf() -> None:
                 print(f'telefon-ereignisse: Anruferliste: {type(e).__name__}', file=sys.stderr, flush=True)
             verarbeiten(con, msg)
             con.commit()
+            wechsel.ereignis(msg, time.time())
             geaendert, wieder = schlange(msg, ab)
             if geaendert:
                 ab_schreiben(ab)
             if wieder:
                 sock.sendall(f'Action: QueuePause\r\nInterface: {ws_schnittstelle(msg, wieder)}\r\nPaused: true\r\nReason: {WS_GRUND}\r\n\r\n'.encode())
+        if angemeldet and (neu := anlage_stand()) != stand:      # Einstellungen gespeichert oder erste Runde: Zuordnung neu, Zustand der Telefone abfragen
+            stand, gefragt = neu, 0
+            wechsel.zuordnen(tisch_zuordnung())
+            if wechsel.tisch:
+                sock.sendall(b'Action: DeviceStateList\r\n\r\n')
+        if wechsel.tisch or wechsel.war:
+            jetzt = time.time()
+            if bool(wechsel.aktiv(jetzt)) != bool(wechsel.war):  # gerade umgeschaltet: erst nachsehen, wer in der Warteschlange ist
+                gefragt = min(gefragt, jetzt - WECHSEL_FRAGEN)
+            if gefragt == 0 or (wechsel.aktiv(jetzt) and jetzt - gefragt >= WECHSEL_FRAGEN):
+                sock.sendall(b'Action: QueueStatus\r\n\r\n')
+                gefragt = jetzt
+            for queue, ort, pause, grund in wechsel.auftraege(ab, von_selbst_ab(), jetzt):
+                sock.sendall(f'Action: QueuePause\r\nQueue: {queue}\r\nInterface: {ort}\r\nPaused: {str(pause).lower()}\r\nReason: {grund}\r\n\r\n'.encode())
         # Beim Start und alle paar Minuten: Stand der Warteschlange abfragen (nach einem Neustart der Anlage sind alle angemeldet).
         if angemeldet and ab and time.time() - geprueft > WS_PRUEFEN:
             sock.sendall(b'Action: QueueStatus\r\n\r\n')

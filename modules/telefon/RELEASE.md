@@ -1,6 +1,6 @@
 # Release-Notizen Telefon
 
-## 0.1.0-beta.198
+## 0.1.0-beta.199
 
 - **G.722 (HD) aus allen Vorgaben genommen** (Meldung des Nutzers 23.12.2026: ging weder an den Telefonen in der Praxis noch über die Leitungen). Telefone und
   Leitungen ohne eigene Codec-Wahl sprechen jetzt nur alaw und ulaw (vorher G.722 zuerst, außer bei voip2gsm und Fonial). Bei einer Leitung, für die
@@ -9,6 +9,14 @@
 - Die zentrale Einrichtung der Snom-Telefone gibt jetzt auch die Codecs vor: `codec_priority_list` = pcma, pcmu, telephone-event (am Telefon:
   Identity 1 → RTP → Codec). Gilt nach dem nächsten Abruf der Einrichtung durch das Telefon (z. B. Neustart). Name der Einstellung nur aus der
   Dokumentation, nicht an einem echten Snom geprüft.
+
+## 0.1.0-beta.198
+
+- Telefon an diesem Rechner: Der Agent (ab 2.24.0; Windows, Mac und Linux) telefoniert selbst; jede Person schaltet es am Symbol ein. Das Modul legt die
+  Nebenstelle von selbst an. Unter Einstellungen → Anlage stehen die Rechner, der Admin kann sie entfernen.
+- Platz mit Tischtelefon: Umschalten am Symbol, Vorgabe ist das Tischtelefon. Ist der Rechner gewählt, gehen interne Anrufe, Durchwahl und Warteschlange
+  dorthin; ist er aus oder abgestürzt, klingelt nach etwa fünf Sekunden wieder das Tischtelefon. Eine Abmeldung von der Warteschlange wandert mit.
+- Braucht Basis 0.22.0-beta.457. Mit echtem Asterisk und nachgestelltem Tischtelefon geprüft, nicht mit echten Telefonen.
 
 ## 0.1.0-beta.197
 

@@ -41,6 +41,7 @@ const ROUTEN = [
     '/_health' => [['GET', '/_health', K_OFFEN, ['niemand' => 200]]],
     '/_starter-pruefen' => [['GET', '/_starter-pruefen', K_SCHLUESSEL, ['niemand' => 401]]],
     '/_starter-pruefen/*' => [['GET', '/_starter-pruefen/kasse', K_SCHLUESSEL, ['niemand' => 401]]],
+    '/_agent-pruefen/*' => [['GET', '/_agent-pruefen/telefon', K_SCHLUESSEL, ['niemand' => 403]]],
     '/agent/*' => [['GET', '/agent/gibt-es-nicht', K_SCHLUESSEL, ['niemand' => 401]]],
     '/agent/anmelden' => [['POST', '/agent/anmelden', K_SCHLUESSEL, ['niemand' => 401]]],
     '/agent/sichtschutz' => [['POST', '/agent/sichtschutz', K_SCHLUESSEL, ['niemand' => 403]]],

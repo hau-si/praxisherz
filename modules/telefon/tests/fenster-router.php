@@ -16,13 +16,14 @@ if ($pfad === '/patienten/wahl') {
     return true;
 }
 if ($pfad === '/patienten/karte') { header('Content-Type: application/json'); echo '{"module":[],"verzeichnis":null}'; return true; }
-$pc = (string)($_COOKIE['ph_platz'] ?? '');
+$pc = $pfad === '/agent/telefon' ? (string)($_SERVER['HTTP_X_PRAXISHERZ_PLATZ'] ?? '') : (string)($_COOKIE['ph_platz'] ?? '');
 $name = ['pc-a' => 'Empfang', 'pc-b' => 'Labor', 'pc-c' => 'Homeoffice'][$pc] ?? '';
 $_SERVER = ['PRAXISHERZ_PFAD' => '/telefon', 'PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_NAME' => 'Anna%20Beispiel', 'PRAXISHERZ_ROLLE' => ($_COOKIE['rolle'] ?? '') === 'admin' ? 'admin' : 'benutzer',
     'PRAXISHERZ_RECHTE' => (string)(getenv('TF_RECHTE') ?: 'waehlen,anrufe,patienten,vorgaenge,warteschlange'), 'PRAXISHERZ_CSRF' => str_repeat('a', 32),
     'PRAXISHERZ_PRAXIS' => rawurlencode((string)json_encode(['name' => 'Praxis Dr. Beispiel', 'street' => 'Musterweg 1', 'city' => '12345 Musterstadt'])),
     'PRAXISHERZ_ARBEITSPLATZ' => $name !== '' ? rawurlencode((string)json_encode(['id' => $pc, 'name' => $name, 'online' => true, 'erkannt' => ($_COOKIE['fremd'] ?? '') !== '1'])) : '']
     + ($pfad === '/telefon/ws/zu' ? ['PRAXISHERZ_OEFFENTLICH' => 'ws-zu'] : [])
+    + ($pfad === '/agent/telefon' ? ['PRAXISHERZ_OEFFENTLICH' => 'agent'] : [])        // Zugang und Zertifikat prüft die Basis (tests/core/test_nginx.py)
     + ($pfad === '/starter/telefon' ? ['PRAXISHERZ_OEFFENTLICH' => 'starter', 'PRAXISHERZ_STARTER_GEPRUEFT' => '1'] : []) + $_SERVER;      // die Prüfung des Starter-Schlüssels macht die Basis
 date_default_timezone_set('Europe/Berlin');
 require_once $root . '/modules/telefon/src/bootstrap.php';
