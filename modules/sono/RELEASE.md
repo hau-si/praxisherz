@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.56
+
+- Anleitung nennen den neuen Menüweg: Drucker sowie Benutzer und Gruppen stehen jetzt unter „Einrichtung“ (Basis 0.22.0-beta.475).
+
 ## 0.1.0-beta.55
 
 - Organsymbole über dem Befund: Ein Klick, zum Beispiel auf die Leber, öffnet deren Bausteine direkt darunter, Auffälliges steht zuerst. Organe

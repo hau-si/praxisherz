@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.102
+
+- Hinweise und Anleitung nennen den neuen Menüweg: Drucker sowie Benutzer und Gruppen stehen jetzt unter „Einrichtung“ (Basis 0.22.0-beta.475).
+
 ## 0.1.0-beta.101
 
 - **Abschnittsnamen beim Ausfüllen** (Wunsch des Nutzers 23.12.2026): Über jeder Frage steht klein, zu welchem Abschnitt sie gehört, und die Übersicht vor

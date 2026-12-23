@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.475",
+    "punkte": [
+      {
+        "titel": "Seitenleiste kürzer",
+        "text": "Links stehen nur noch die Anwendungen und „Praxis“. Wer Praxisherz verwaltet, findet alles Übrige mit einem Klick auf „Einrichtung“ – dort jetzt auch Drucker sowie Benutzer und Gruppen. „← Alle Anwendungen“ führt zurück.",
+        "link": "",
+        "modul": ""
+      },
+      {
+        "titel": "Seitenleiste schmal klappen",
+        "text": "Der Pfeil nach links oben in der Leiste lässt nur die Symbole stehen, damit die Seite mehr Platz hat. Der Pfeil nach rechts macht sie wieder breit. Ihr Browser merkt sich das.",
+        "link": "",
+        "modul": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.474",
     "punkte": [
       {
