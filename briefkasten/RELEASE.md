@@ -1,5 +1,14 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.27
+
+- Bei sehr großer Schrift am Handy brechen lange Antworten („Schilddrüsenerkrankung“) um, statt über den Rand zu ragen.
+
+## 0.1.0-beta.26
+
+- Bögen mit der Einstellung „Studierende duzen“ (Anmeldung zur Lehrpraxis) zeigen die festen Hinweise in Du-Form. Braucht Fragebogen 0.1.0-beta.104.
+  **Muss auf dem Webspace aktualisiert werden**, sonst bleibt es dort beim „Sie“.
+
 ## 0.1.0-beta.25
 
 - **Ein Abschnitt je Seite:** Fragen eines Abschnitts stehen beisammen, Nachfragen klappen unter ihrer Frage auf, am Tablet stehen kurze Fragen in zwei Spalten.

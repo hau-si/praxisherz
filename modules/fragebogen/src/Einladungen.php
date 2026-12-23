@@ -218,12 +218,13 @@ final class Einladungen {
         $rueck = $warten > 0 ? ['rueck' => $neu ? 'neu' : 'link', 'wege' => (string)$e['wege']] : [];     // „Rückgängig“: siehe zuruecknehmen()
         $ohneGeb = (string)$e['geburtsdatum'] === '';     // Anmeldung zur Lehrpraxis: kein Termin, kein Geburtsdatum
         // Fragebogen „Versand und Einwilligung“: kein Termin; der Text sagt, warum er kommt (Wunsch des Nutzers 17.12.2026).
+        $du = $ohneGeb && ($e['bogen']['anrede'] ?? '') === 'du';
         $einw = (string)($e['erstellt_von'] ?? '') === 'Verzeichnis' || Zentral::istEinwilligung((array)$e['bogen']);
         if (in_array('sms', $wege, true)) {
             $nr = self::handy((string)$e['telefon']);
             if ($nr === '') throw new \InvalidArgumentException('Für die SMS fehlt eine gültige Handynummer.');
             $text = $einw || $ohneGeb ? mb_substr($praxis, 0, 60) . ($einw ? ': Dokumente können wir Ihnen nur mit Ihrer Einwilligung elektronisch schicken. Bitte wählen Sie hier, wie Sie Rechnungen und Dokumente bekommen möchten (gültig bis '
-                : ': Bitte füllen Sie den Fragebogen aus (gültig bis ') . $bis . '): ' . $link
+                : ($du ? ': Bitte fülle den Fragebogen aus (gültig bis ' : ': Bitte füllen Sie den Fragebogen aus (gültig bis ')) . $bis . '): ' . $link
                 : $k->festerText('fragebogen_sms', ['praxis' => mb_substr($praxis, 0, 60), 'gueltig_bis' => $bis, 'link' => $link])['text'];
             $jobs[] = ['art' => 'SMS', 'job' => $k->smsSenden($nr, $text, $warten), 'zeit' => time()] + $rueck;
             $gesendet[] = 'SMS';
@@ -234,6 +235,7 @@ final class Einladungen {
                 . "Bitte wählen Sie in " . self::welche($e) . ", wie Sie Rechnungen und Dokumente von uns bekommen möchten, und unterschreiben Sie:\n\n"
                 : "Guten Tag,\n\nbitte füllen Sie " . self::welche($e) . " aus:\n\n") . $link . "\n\nDer Link gilt bis zum " . $bis . " und nur einmal." . ($ohneGeb ? '' : ' Zur Sicherheit werden Sie nach Ihrem Geburtsdatum gefragt.')
                 . " Ihre Angaben werden auf Ihrem Gerät verschlüsselt; nur die Praxis kann sie lesen.";
+            if ($du && !$einw) $text = "Hallo,\n\nbitte fülle " . self::welche($e) . " aus:\n\n" . $link . "\n\nDer Link gilt bis zum " . $bis . " und nur einmal. Deine Angaben werden auf deinem Gerät verschlüsselt; nur die Praxis kann sie lesen.";
             $betreff = ($einw ? 'Versand von Rechnungen und Dokumenten – ' : 'Fragebogen von ') . mb_substr($praxis, 0, 100);
             if (!$einw && !$ohneGeb) ['betreff' => $betreff, 'text' => $text] = $k->festerText('fragebogen_mail', ['praxis' => mb_substr($praxis, 0, 100), 'fragebogen' => self::welche($e), 'gueltig_bis' => $bis, 'link' => $link]);
             $jobs[] = ['art' => 'E-Mail', 'zeit' => time(), 'job' => $k->mailSenden((string)$e['email'], $betreff, $text . "\n\n" . $k->signatur(), null, '', [], $warten)] + $rueck;

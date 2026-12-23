@@ -7,7 +7,9 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 require __DIR__ . '/zentral.php';
 use PraxisherzTelefon\{Akte, Anlage, Anrufer, Ansicht, Ki, Verzeichnis, Vorgaenge, Wiedervorlage};
 
+// Die Anruferliste gilt je Tag: Rund um Mitternacht rechnet der Test in einer Zeitzone, in der gerade kein Tag wechselt.
 date_default_timezone_set('Europe/Berlin');
+if (date('Y-m-d', time() - 600) !== date('Y-m-d', time() + 600)) date_default_timezone_set('Asia/Tokyo');
 set_error_handler(static function (int $no, string $msg, string $file, int $line): bool { if (!(error_reporting() & $no)) return false; throw new ErrorException($msg, 0, $no, $file, $line); });
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 
@@ -273,7 +275,7 @@ foreach (array_keys($neu()) as $x) Vorgaenge::erledigen($k, $x);
 $y = $anruf('0309990040', $t + 20);
 $neu();
 $worker($y, ['anliegen' => 'Ich brauche ein Rezept']);
-$voll = 'date_default_timezone_set("Europe/Berlin"); require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . '; require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . ';'
+$voll = 'date_default_timezone_set("' . date_default_timezone_get() . '"); require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . '; require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . ';'
     . ' PraxisherzTelefon\Anlage::$data = ' . var_export("$dir/daten", true) . '; PraxisherzTelefon\Vorgaenge::$austauschHomepage = PraxisherzTelefon\Vorgaenge::$austauschDokumente = "/keine"; PraxisherzTelefon\Vorgaenge::einsammeln(); echo "fertig";';
 $aus = (string)shell_exec('trap "" XFSZ; ulimit -f 0; ' . escapeshellarg(PHP_BINARY) . ' -d display_errors=0 -d log_errors=0 -r ' . escapeshellarg($voll) . ' 2>&1 | cat');
 clearstatcache();

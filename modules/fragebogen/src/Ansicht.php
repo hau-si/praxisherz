@@ -774,6 +774,7 @@ final class Ansicht {
             . '<label>Einleitung (erste Seite für den Patienten)<textarea name="einleitung" rows="3" maxlength="3000">' . fb_h((string)($d['einleitung'] ?? '')) . '</textarea></label>'
             . '<div class="fb-raster"><label class="fb-check"><input type="hidden" name="aktiv_vorher" value="' . (($v['aktiv'] ?? true) ? '1' : '0') . '"><input type="checkbox" name="aktiv" value="1"' . (($v['aktiv'] ?? true) ? ' checked' : '') . '> Eingeschaltet (kann verschickt werden)</label>'
             . '<label class="fb-check"><input type="checkbox" name="akte" value="1"' . (($d['akte'] ?? true) ? ' checked' : '') . '> Antworten als Akteneintrag in T2med schreiben</label>'
+            . (Lehranmeldung::hat($d) ? '<label class="fb-check"><input type="checkbox" name="anrede" value="du"' . (($d['anrede'] ?? '') === 'du' ? ' checked' : '') . '> Studierende duzen (E-Mail, SMS und feste Hinweise)</label>' : '')
             . '<label>Kürzel des Akteneintrags<input name="kuerzel" maxlength="10" value="' . fb_h((string)($d['kuerzel'] ?? 'FB')) . '"></label>'
             . '<label>Kurzbeschreibung<input name="kurz" maxlength="120" value="' . fb_h((string)($v['kurz'] ?? '')) . '"></label>'
             // Kategorie: ordnet die Kacheln beim Einladen (leer = Kategorie des Musters bzw. „Weitere“)

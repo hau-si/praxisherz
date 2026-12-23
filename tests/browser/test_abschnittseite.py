@@ -113,6 +113,15 @@ class Abschnittseite(karten.unittest.TestCase):
                 self.assertEqual(pg.locator('.kopf small').inner_text(), 'Schritt 8 von 8')
                 self.assertEqual(self.fehler, [])
 
+    def test_lange_woerter(self):
+        """Kleines Handy mit größter Schrift: „Schilddrüsenerkrankung“ bricht um, statt über den Rand zu ragen."""
+        pg = self.oeffnen(breite=320, hoehe=568, gross=True)
+        self.zeile(pg, 'grund').locator('textarea').fill('Husten')
+        self.weiter(pg)
+        knopf = self.zeile(pg, 'erkr').locator('.option', has_text='Schilddrüsenerkrankung').bounding_box()
+        self.assertLessEqual(knopf['x'] + knopf['width'], 320)
+        self.passt(pg)
+
     def test_aus_der_uebersicht(self):
         pg = self.oeffnen('checkup')
         self.tippen(pg, 'beschw', 'Nein')

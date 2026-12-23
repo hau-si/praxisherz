@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.477
+
+- „Neu in Praxisherz“: Anmeldung zur Lehrpraxis auf Wunsch in Du-Form (Fragebogen 0.1.0-beta.104, Briefkasten 0.1.0-beta.26).
+
 ## 0.22.0-beta.476
 
 - „Neu in Praxisherz“: Fragebögen mit einem Abschnitt je Seite (Fragebogen 0.1.0-beta.103, Briefkasten 0.1.0-beta.25).

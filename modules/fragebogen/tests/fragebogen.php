@@ -737,7 +737,8 @@ Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
 $gesendet = Einladungen::verschicken($k, Einladungen::eins($c['id']), ['sms'], $c['code'], 'Praxis Dr. med. Erika Beispiel');
 check($gesendet === ['SMS', 'SMS-Code'], 'Link und Code in zwei SMS');
 $sms = array_map(fn($f) => json_decode(file_get_contents($f), true), glob("$dir/ausgang/*.json"));
-check(count($sms) === 2 && $sms[0]['an'] === '+491701234567' && !str_contains(json_encode($sms), 'Mustermann') && !str_contains(json_encode($sms), '1970'), 'SMS ohne Namen und Geburtsdatum');
+$smsText = str_replace([Einladungen::link(Einladungen::eins($c['id'])), $c['code']], '', implode("\n", array_column($sms, 'text')));      // zufällige Teile (Link, Code) können „1970“ enthalten
+check(count($sms) === 2 && $sms[0]['an'] === '+491701234567' && !str_contains($smsText, 'Mustermann') && !str_contains($smsText, '1970'), 'SMS ohne Namen und Geburtsdatum: ' . json_encode($sms));
 check(count(array_filter($sms, fn($m) => str_contains($m['text'], $c['code']) && !str_contains($m['text'], '/f/'))) === 1, 'Code nicht in der SMS mit dem Link');
 [$code, $j] = bk($url, '/f/' . $c['id'] . '/oeffnen', ['code' => '']);
 check($code === 403 && ($j['sms'] ?? false) && !isset($j['bogen']), 'ohne Code kein Fragebogen');
@@ -1644,6 +1645,27 @@ $lpEin = Einladungen::eins($lpNeu['id']);
 check($lpNeu['code'] === '' && $lpEin['geburtsdatum'] === '' && $lpEin['pid'] === '' && $lpEin['name'] === 'lea@example.org' && $lpEin['email'] === 'lea@example.org', 'Lehrpraxis: nur die E-Mail-Adresse gespeichert');
 $lpFb = (new ReflectionMethod(Einladungen::class, 'fuerBriefkasten'))->invoke(null, $lpEin, 'Praxis');
 check(($lpFb['inhalt']['bogen']['ohne_geb'] ?? null) === true, 'Briefkasten bekommt „ohne Geburtsdatum“');
+check(!isset($lpFb['inhalt']['bogen']['anrede']) && !isset($lpEin['bogen']['anrede']), 'Lehrpraxis siezt ohne die Einstellung weiter');
+// Anrede „du“: bleibt beim Prüfen, geht an den Briefkasten und in E-Mail und SMS; andere Werte gelten als „Sie“
+$duBogen = Boegen::pruefen($lpMuster + ['anrede' => 'du']);
+check($duBogen['anrede'] === 'du' && Boegen::fuerBriefkasten($duBogen)['anrede'] === 'du' && !isset(Boegen::pruefen(['anrede' => 'ihr'] + $lpMuster)['anrede']), 'Anrede „du“ gespeichert und weitergegeben');
+$duId = Boegen::speichern(0, 'Anmeldung zur Lehrpraxis', 'Test', true, $lpMuster + ['anrede' => 'du'], 'anna');
+$duEin = Einladungen::eins(Einladungen::anlegen($k, $duId, ['name' => '', 'email' => 'lea@example.org', 'telefon' => '0151 00000003'], false, 'anna')['id']);
+check((new ReflectionMethod(Einladungen::class, 'fuerBriefkasten'))->invoke(null, $duEin, 'Praxis')['inhalt']['bogen']['anrede'] === 'du', 'Einladung duzt am Handy');
+$anrede = static function (array $e) use ($k, $dir): string {
+    array_map('unlink', glob("$dir/ausgang/*.json"));
+    Einladungen::verschicken($k, $e, ['sms', 'email'], '', 'Praxis Dr. Beispiel');
+    return implode("\n", array_map(static function ($f) { $j = json_decode((string)file_get_contents($f), true); return implode("\n", array_filter($j, 'is_string')); }, glob("$dir/ausgang/*.json")));
+};
+$sieForm = '/\b(Sie|Ihr|Ihre[mnrs]?|Ihnen)\b/u';
+$duText = str_replace($k->signatur(), '', $anrede($duEin));      // die Signatur gehört der Praxis (Praxis → Texte und Signatur)
+check(str_contains($duText, 'Bitte fülle den Fragebogen aus') && str_contains($duText, 'Deine Angaben werden') && !preg_match($sieForm, $duText), 'E-Mail und SMS in Du-Form: ' . $duText);
+check(preg_match($sieForm, $anrede(['telefon' => '0151 00000003'] + $lpEin)) === 1, 'ohne die Einstellung siezen E-Mail und SMS weiter');
+// Jedes feste Wort mit Anrede hat eine Du-Fassung, und die Seite benutzt sie nur auf Deutsch
+$duJs = json_decode((string)shell_exec('node -e ' . escapeshellarg('const f = require(process.argv[1]), sie = /(^|[^A-Za-zÄÖÜäöüß])(Sie|Ihr|Ihre[mnrs]?|Ihnen)(?![a-zäöüß])/; f.anredeSetzen({anrede: "du"});'
+    . 'const o = {fehlt: Object.keys(f.WOERTER.de).filter(k => sie.test(f.t(k))), fremd: Object.keys(f.DUWOERTER).filter(k => !(k in f.WOERTER.de)), du: f.t("pruefen")};'
+    . 'f.sprachSetzen("en"); o.en = f.t("pruefen"); f.sprachSetzen("de"); f.anredeSetzen({}); o.sie = f.t("pruefen"); process.stdout.write(JSON.stringify(o));') . ' ' . escapeshellarg($repo . '/briefkasten/public/formular.js')), true);
+check($duJs['fehlt'] === [] && $duJs['fremd'] === [] && $duJs['du'] === 'Bitte prüfe deine Angaben' && !str_contains($duJs['en'], 'deine') && $duJs['sie'] === 'Bitte prüfen Sie Ihre Angaben', 'Du-Fassung der festen Hinweise: ' . json_encode($duJs, JSON_UNESCAPED_UNICODE));
 $normal = Einladungen::eins(Einladungen::anlegen($k, $zweit, $patient, false, 'anna')['id']);
 check(!isset((new ReflectionMethod(Einladungen::class, 'fuerBriefkasten'))->invoke(null, $normal, 'Praxis')['inhalt']['bogen']['ohne_geb']), 'sonst fragt der Briefkasten weiter nach dem Geburtsdatum');
 check($wirft(fn() => \PraxisherzFragebogen\Tablets::schicken($k, 'gibt-es-nicht', $lpEin), 'nicht ans Tablet'), 'Tablet ohne Geburtsdatum abgelehnt');

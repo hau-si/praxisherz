@@ -72,7 +72,8 @@ final class Sammelbogen {
             $aus[] = ['bogen_id' => (int)$t['bogen_id'], 'titel' => (string)$t['titel'], 'bogen' => $t['bogen'], 'ids' => array_flip($map)];
         }
         foreach (array_keys($sp) as $code) $sp[$code]['titel'] = self::kurz($sp[$code]['titel'], count($teile));
-        return ['bogen' => ['einleitung' => '', 'bausteine' => $bausteine, 'wertung' => ['aktiv' => false, 'stufen' => []], 'kuerzel' => 'FB', 'akte' => false, 'sprachen' => $sp],
+        $du = $teile && !array_filter($teile, static fn($t) => ($t['bogen']['anrede'] ?? '') !== 'du');      // nur, wenn alle Teile duzen
+        return ['bogen' => ($du ? ['anrede' => 'du'] : []) + ['einleitung' => '', 'bausteine' => $bausteine, 'wertung' => ['aktiv' => false, 'stufen' => []], 'kuerzel' => 'FB', 'akte' => false, 'sprachen' => $sp],
             'teile' => $aus];
     }
 

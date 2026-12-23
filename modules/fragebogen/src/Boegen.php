@@ -259,6 +259,7 @@ final class Boegen {
         $kategorie = Auswahl::kategorieText($d['kategorie'] ?? '');
         if ($kategorie !== '') $bogen['kategorie'] = $kategorie;      // Ordnung der Kacheln beim Einladen; leer = Kategorie des Musters bzw. „Weitere“
         if (is_string($d['versicherung'] ?? null) && isset(self::VERSICHERUNG[$d['versicherung']])) $bogen['versicherung'] = $d['versicherung'];   // fehlt = noch nicht festgelegt
+        if (($d['anrede'] ?? '') === 'du') $bogen['anrede'] = 'du';      // E-Mail, SMS und feste Hinweise in Du-Form (Lehrpraxis); fehlt = Sie
         if ($faelle = Wege::faelle($d['faelle'] ?? null)) $bogen['faelle'] = $faelle;      // Titel und Einleitung je Fall
         $bogen['sprachen'] = self::sprachenPruefen(is_array($d['sprachen'] ?? null) ? $d['sprachen'] : [], $bogen);
         return $bogen;
@@ -578,7 +579,7 @@ final class Boegen {
             if (isset($b['optionen'])) $b['optionen'] = array_map(static fn($o) => ['text' => $o['text']], $b['optionen']);
             $aus[] = Fachbaustein::fuerBriefkasten($b);
         }
-        return ['einleitung' => $bogen['einleitung'] ?? '', 'bausteine' => $aus, 'sprachen' => $bogen['sprachen'] ?? []];
+        return ['einleitung' => $bogen['einleitung'] ?? '', 'bausteine' => $aus, 'sprachen' => $bogen['sprachen'] ?? []] + (($bogen['anrede'] ?? '') === 'du' ? ['anrede' => 'du'] : []);
     }
 
     private static function zahl(mixed $w): ?float {

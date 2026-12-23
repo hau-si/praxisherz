@@ -276,12 +276,26 @@
     es: ['Contacto y consentimientos', 'Sí, acepto todo', 'Para ello necesitamos su correo electrónico. Indíquelo arriba o elija otra opción abajo.', 'Para ello necesitamos su número de móvil. Indíquelo arriba o elija otra opción abajo.']
   };
   Object.keys(KONTAKTWOERTER).forEach(function (c) { KONTAKTFOLGE.forEach(function (k, i) { WOERTER[c][k] = KONTAKTWOERTER[c][i]; }); });
+  /** Bogen mit anrede = 'du' (Anmeldung zur Lehrpraxis): deutsche Bedienwörter in Du-Form; was hier fehlt, enthält keine Anrede. */
+  var DUWOERTER = {
+    geb: 'Zur Sicherheit: dein Geburtsdatum', geb_fehlt: 'Bitte dein Geburtsdatum eingeben.', schloss: 'Deine Angaben werden auf diesem Gerät verschlüsselt. Nur die Praxis kann sie lesen.',
+    pruefen: 'Bitte prüfe deine Angaben', bw_frage: 'Wie zufrieden bist du mit uns?', danke_text: 'Deine Angaben sind verschlüsselt bei der Praxis angekommen. Du kannst dieses Fenster jetzt schließen.',
+    pflicht: 'Bitte beantworte diese Frage.', einleitung: 'Bitte beantworte die folgenden Fragen. Du kannst jederzeit zurückgehen.', sonstiges_fehlt: 'Bitte schreib kurz, was zutrifft.',
+    f_jahre_frueher: 'Wie viele Jahre hast du geraucht?', f_seit: 'Vor wie vielen Jahren hast du aufgehört?', f_rauchen: 'Rauchst du?', f_koerper: 'Wie groß und wie schwer bist du?',
+    merken: 'Du kannst später weitermachen.', m_da: 'Du hast schon angefangen. Gib dein Geburtsdatum ein, dann geht es dort weiter.', m_da_ohne: 'Du hast schon angefangen.',
+    s_schon: 'Warst du schon einmal bei uns in Behandlung?', s_wer: 'Wer bist du?', s_angaben: 'Deine Angaben',
+    s_hinweis: 'Füllst du den Bogen für jemand anderen aus, zum Beispiel für dein Kind? Dann bitte dessen Angaben.', s_vers: 'Wie bist du versichert?',
+    b_hinweis: 'Stimmt das noch? Dann tippe einfach auf „{w}“.', k_mail: 'Dafür brauchen wir deine E-Mail-Adresse. Bitte oben eintragen oder unten anders wählen.',
+    k_tel: 'Dafür brauchen wir deine Handynummer. Bitte oben eintragen oder unten anders wählen.'
+  };
+  var DU = false;
+  function anredeSetzen(bogen) { DU = !!bogen && bogen.anrede === 'du'; }
   var SCHRITT = {de: 'Schritt {n} von {m}', en: 'Step {n} of {m}', tr: 'Adım {n} / {m}', ar: 'الخطوة {n} من {m}', ru: 'Шаг {n} из {m}', uk: 'Крок {n} з {m}', pl: 'Krok {n} z {m}',
     ro: 'Pasul {n} din {m}', fr: 'Étape {n} sur {m}', it: 'Passaggio {n} di {m}', es: 'Paso {n} de {m}'};
   Object.keys(SCHRITT).forEach(function (c) { WOERTER[c].schritt = SCHRITT[c]; });
   var SP = 'de';
   function t(k, werte) {
-    var s = (WOERTER[SP] || WOERTER.de)[k] || WOERTER.de[k] || k;
+    var s = (DU && SP === 'de' && DUWOERTER[k]) || (WOERTER[SP] || WOERTER.de)[k] || WOERTER.de[k] || k;
     Object.keys(werte || {}).forEach(function (w) { s = s.split('{' + w + '}').join(werte[w]); });
     return s;
   }
@@ -1052,6 +1066,7 @@
       var soll = await abdruck(j.schluessel);
       if (!abdruckSoll || soll !== abdruckSoll) return fehler('Dieser Link ist unvollständig oder verändert. Bitte öffnen Sie ihn genau so, wie Sie ihn von der Praxis bekommen haben (z. B. den QR-Code erneut scannen).');
       z.daten = j;
+      anredeSetzen(j.bogen);
       z.zahl = null;
       z.aufgabe = rechnen(j.ticket, j.bits).then(function (n) { z.zahl = n; return n; });
       z.aufgabe.catch(function () {});
@@ -1376,6 +1391,7 @@
         var d = e.data;
         if (e.origin !== location.origin || e.source !== window.parent || !d || d.typ !== 'fb-vorschau') return;
         z.daten = {praxis: d.praxis, titel: d.titel, bogen: d.bogen, ablauf: Math.floor(Date.now() / 1000) + 14 * 86400};
+        anredeSetzen(d.bogen);
         z.antworten = d.antworten || {};
         z.offen = {}; z.jetzt = '';
         z.pos = -1;
@@ -2125,7 +2141,7 @@
 
   if (typeof window !== 'undefined') window.PraxisherzFormular = {verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, b64: b64, vonB64: vonB64, tabletLesen: tabletLesen, tabletZurueck: tabletZurueck, schriftLesen: schriftLesen, schriftSetzen: schriftSetzen, schriftWahl: schriftWahl};
   if (typeof module === 'object' && module.exports) {
-    module.exports = {abschnittTeil: abschnittTeil, gruppieren: gruppieren, schritte: schritte, fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, istBekannt: istBekannt, alsZeile: alsZeile, kontaktTeil: kontaktTeil, einverstanden: einverstanden, kontaktFehler: kontaktFehler, bestaetigte: bestaetigte, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen};
+    module.exports = {t: t, anredeSetzen: anredeSetzen, WOERTER: WOERTER, DUWOERTER: DUWOERTER, abschnittTeil: abschnittTeil, gruppieren: gruppieren, schritte: schritte, fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, istBekannt: istBekannt, alsZeile: alsZeile, kontaktTeil: kontaktTeil, einverstanden: einverstanden, kontaktFehler: kontaktFehler, bestaetigte: bestaetigte, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen};
   }
   /** Am Tablet der Praxis keine Links aus der Seite heraus: Fußzeile zeigt nur den Hinweis auf die Anmeldung. */
   function fussTablet() {
