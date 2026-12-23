@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -254,11 +255,14 @@ type SchutzAktion struct {
 	MeldungBis time.Time
 	Wartet     bool            // Anfrage an den Server läuft (Stempeln)
 	Erledigt   map[string]bool // pause, geht: schon gemerkt
+	Ruhe       time.Time       // bis dahin zählt kein Klick (schutzKlickruhe)
 }
 
 const (
 	schutzFrageZeit   = 12 * time.Second
 	schutzMeldungZeit = 20 * time.Second
+	// Nach jedem Wechsel liegen andere Knöpfe an derselben Stelle: Der zweite Klick eines Doppelklicks darf sie nicht treffen.
+	schutzKlickruhe = 600 * time.Millisecond
 )
 
 // Knoepfe: was jetzt zu sehen ist (von links nach rechts).
@@ -299,9 +303,10 @@ func (a *SchutzAktion) Klick(s Sichtschutz, id string, jetzt time.Time) string {
 	for _, k := range a.Knoepfe(s) {
 		erlaubt = erlaubt || k.ID == id
 	}
-	if !erlaubt || a.Wartet {
+	if !erlaubt || a.Wartet || jetzt.Before(a.Ruhe) {
 		return ""
 	}
+	a.Ruhe = jetzt.Add(schutzKlickruhe)
 	switch id {
 	case "abmelden", "aus":
 		a.Frage, a.FrageBis, a.Meldung = id, jetzt.Add(schutzFrageZeit), ""
@@ -340,6 +345,7 @@ func (a *SchutzAktion) Ergebnis(was, zeit string, err error, jetzt time.Time) {
 		a.Erledigt = map[string]bool{}
 	}
 	a.Erledigt[was] = true
+	a.Ruhe = jetzt.Add(schutzKlickruhe) // die Kachel fällt weg, die übrigen rücken nach
 	if !schutzUhrRe.MatchString(zeit) {
 		zeit = jetzt.Format("15:04")
 	}
@@ -364,32 +370,180 @@ func (a *SchutzAktion) Ablauf(jetzt time.Time) bool {
 	return neu
 }
 
-// SchutzFlaeche: Lage einer Schaltfläche im Fenster (Bildpunkte).
+// Aussehen der Schaltflächen (Wahl des Nutzers 23.12.2026: große Kacheln mit großem Symbol, jede in ihrer Farbe). Maße in Einheiten bei
+// 100 % Skalierung, Striche im 24er-Raster mit runden Enden. Einzige Quelle: Windows zeichnet daraus selbst (schutzKachelBild), die
+// Skripte für Linux und macOS bekommen dasselbe mit --schutz.
+const (
+	kachelBreit, kachelHoch    = 158, 118
+	kachelRund, kachelRand     = 14, 2
+	kachelSymbol, kachelOben   = 46, 20 // Symbol: Größe und Abstand vom oberen Rand
+	kachelSchrift              = 18
+	kachelLuecke, gruppeLuecke = 14, 50 // zwischen zwei Kacheln; zwischen Arbeitszeit und PC
+	kachelUnten                = 84     // Unterkante über dem unteren Bildschirmrand (darunter steht der Hinweis)
+	schutzHoehe                = 720    // so viele Einheiten braucht die ruhige Seite; ist der Bildschirm niedriger, wird alles kleiner
+)
+
+// SchutzKachel: Farbe 0xRRGGBB; Gruppe 1 Arbeitszeit, 2 PC. Striche: Linie {x1, y1, x2, y2, Dicke} oder Bogen {x, y, Radius, von, bis,
+// Dicke} – Grad im Uhrzeigersinn, 0 = rechts.
+type SchutzKachel struct {
+	ID, Text string
+	Farbe    uint32
+	Gruppe   int
+	Striche  [][]float64
+}
+
+var schutzKachelArt = map[string]SchutzKachel{
+	"pause": {Farbe: 0xf2c14e, Gruppe: 1, Striche: [][]float64{{9, 5, 9, 19, 3}, {15, 5, 15, 19, 3}}},
+	"geht": {Farbe: 0x4fc08d, Gruppe: 1, Striche: [][]float64{{11, 12, 8, 0, 360, 2}, {11, 7.5, 11, 12, 2}, {11, 12, 14, 14, 2},
+		{17, 17.5, 19, 19.5, 2.4}, {19, 19.5, 22.5, 15.5, 2.4}}},
+	"abmelden": {Farbe: 0x6db3f2, Gruppe: 2, Striche: [][]float64{{13, 4, 5, 4, 2}, {5, 4, 5, 20, 2}, {5, 20, 13, 20, 2},
+		{10, 12, 21, 12, 2}, {17, 8, 21, 12, 2}, {21, 12, 17, 16, 2}}},
+	"aus": {Farbe: 0xef6f6c, Gruppe: 2, Striche: [][]float64{{12, 3, 12, 12, 2}, {12, 12.2, 7.5, -46, 226, 2}}},
+}
+
+// schutzKacheln: die Schaltflächen der ruhigen Seite für die Skripte (Linux, macOS).
+func schutzKacheln(s Sichtschutz) []SchutzKachel {
+	var out []SchutzKachel
+	for _, k := range (&SchutzAktion{}).Knoepfe(s) {
+		a := schutzKachelArt[k.ID]
+		a.ID, a.Text = k.ID, k.Text
+		out = append(out, a)
+	}
+	return out
+}
+
+// mischen: anteil 0 = a, 1 = b (0xRRGGBB).
+func mischen(a, b uint32, anteil float64) uint32 {
+	var out uint32
+	for i := 0; i < 24; i += 8 {
+		x, y := float64(a>>i&0xFF), float64(b>>i&0xFF)
+		out |= uint32(x+(y-x)*anteil+0.5) << i
+	}
+	return out
+}
+
+// schutzKnopfFarben: Rand (und Symbol) und Fläche auf dem Grund der Seite. Die Rückfrage trägt die Farbe ihrer Kachel; unter der Maus ist
+// die Fläche heller als der Grund, sonst etwas dunkler.
+func schutzKnopfFarben(id, frage string, grund uint32, maus bool) (rand, flaeche uint32) {
+	if id == "ja" {
+		id = frage
+	}
+	rand = 0xa9b5b1
+	if a, da := schutzKachelArt[id]; da {
+		rand = a.Farbe
+	}
+	if maus {
+		return rand, mischen(grund, 0xffffff, .12)
+	}
+	return rand, mischen(grund, 0, .28)
+}
+
+// SchutzFlaeche: Lage einer Schaltfläche im Fenster (Bildpunkte). Einheit = Bildpunkte je Einheit der Maße oben.
 type SchutzFlaeche struct {
 	SchutzKnopf
 	X, Y, W, H int32
+	Einheit    float64
 }
 
-// schutzFlaechen legt die Schaltflächen nebeneinander mittig an den unteren Rand des Hauptbildschirms (ox, oy, w, h im Fenster);
-// massstab = Bildpunkte je Einheit (1 bei 96 dpi). Passen sie nicht, werden sie schmaler.
+// schutzMass: Bildpunkte je Einheit der ruhigen Seite. Auf niedrigen Bildschirmen (z. B. 1920 × 1080 bei 200 %) kleiner als die Skalierung
+// von Windows, damit sich Uhr, Texte und Schaltflächen nicht überdecken.
+func schutzMass(h int32, skala float64) float64 {
+	if skala <= 0 {
+		skala = 1
+	}
+	if h > 0 {
+		skala = min(skala, float64(h)/schutzHoehe)
+	}
+	return skala
+}
+
+// schutzFlaechen legt die Schaltflächen nebeneinander mittig an den unteren Rand des Hauptbildschirms (ox, oy, w, h im Fenster): Kacheln mit
+// einer größeren Lücke zwischen Arbeitszeit und PC, bei einer Rückfrage zwei schlichte Knöpfe. massstab = Bildpunkte je Einheit
+// (schutzMass). Passen sie nicht in die Breite, wird alles kleiner.
 func schutzFlaechen(knoepfe []SchutzKnopf, ox, oy, w, h int32, massstab float64) []SchutzFlaeche {
-	n := int32(len(knoepfe))
-	if n == 0 || w <= 0 || h <= 0 {
+	if len(knoepfe) == 0 || w <= 0 || h <= 0 {
 		return nil
 	}
 	if massstab <= 0 {
 		massstab = 1
 	}
-	px := func(v float64) int32 { return int32(v*massstab + 0.5) }
-	breit, hoch, abstand := px(210), px(48), px(16)
-	if gesamt := n*breit + (n-1)*abstand; gesamt > w-2*abstand {
-		breit = (w - 2*abstand - (n-1)*abstand) / n
+	breit, hoch, unten := 210.0, 48.0, 102.0
+	if schutzKachelArt[knoepfe[0].ID].Gruppe > 0 {
+		breit, hoch, unten = kachelBreit, kachelHoch, kachelUnten
 	}
-	links := ox + (w-(n*breit+(n-1)*abstand))/2
-	oben := oy + h - px(150)
-	out := make([]SchutzFlaeche, 0, n)
+	luecken, gesamt := make([]float64, len(knoepfe)), breit*float64(len(knoepfe))
+	for i := 1; i < len(knoepfe); i++ {
+		luecken[i] = kachelLuecke
+		if schutzKachelArt[knoepfe[i].ID].Gruppe != schutzKachelArt[knoepfe[i-1].ID].Gruppe && breit == kachelBreit {
+			luecken[i] = gruppeLuecke
+		}
+		gesamt += luecken[i]
+	}
+	e := min(massstab, float64(w)/(gesamt+2*16))
+	px := func(v float64) int32 { return int32(v*e + 0.5) }
+	summe := px(breit) * int32(len(knoepfe))
+	for _, l := range luecken {
+		summe += px(l)
+	}
+	x, oben := ox+(w-summe)/2, oy+h-int32(unten*massstab+0.5)-px(hoch)
+	out := make([]SchutzFlaeche, 0, len(knoepfe))
 	for i, k := range knoepfe {
-		out = append(out, SchutzFlaeche{k, links + int32(i)*(breit+abstand), oben, breit, hoch})
+		x += px(luecken[i])
+		out = append(out, SchutzFlaeche{k, x, oben, px(breit), px(hoch), e})
+		x += px(breit)
+	}
+	return out
+}
+
+// schutzAbstand: Abstand des Punkts (x, y) von der Mittellinie eines Strichs.
+func schutzAbstand(s []float64, x, y float64) float64 {
+	if len(s) == 6 { // Bogen
+		dx, dy := x-s[0], y-s[1]
+		w := math.Mod(math.Atan2(dy, dx)*180/math.Pi-s[3]+720, 360)
+		if w <= s[4]-s[3] {
+			return math.Abs(math.Hypot(dx, dy) - s[2])
+		}
+		ende := func(grad float64) float64 {
+			sin, cos := math.Sincos(grad * math.Pi / 180)
+			return math.Hypot(dx-s[2]*cos, dy-s[2]*sin)
+		}
+		return min(ende(s[3]), ende(s[4]))
+	}
+	dx, dy := s[2]-s[0], s[3]-s[1]
+	t := max(0, min(1, ((x-s[0])*dx+(y-s[1])*dy)/(dx*dx+dy*dy)))
+	return math.Hypot(x-s[0]-t*dx, y-s[1]-t*dy)
+}
+
+// schutzKachelBild zeichnet eine Schaltfläche ohne Text (0xRRGGBB, zeilenweise von oben) mit glatten Kanten: Rand mit runden Ecken, Fläche
+// und Symbol. GDI kann Linien und Ecken nur gezackt; deshalb wird wie beim Symbol der Taskleiste selbst gerechnet.
+func schutzKachelBild(f SchutzFlaeche, grund, rand, flaeche uint32) []uint32 {
+	b, h := float64(f.W), float64(f.H)
+	// Abstand vom abgerundeten Rechteck, das innen um „ein“ kleiner ist (negativ = innen)
+	kasten := func(x, y, ein float64) float64 {
+		r := max(0, min(kachelRund*f.Einheit, h/2)-ein)
+		qx, qy := math.Abs(x-b/2)-(b/2-ein-r), math.Abs(y-h/2)-(h/2-ein-r)
+		return math.Hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - r
+	}
+	deckt := func(abstand float64) float64 { return max(0, min(1, .5-abstand)) }
+	dick := max(1, math.Round(kachelRand*f.Einheit))
+	striche := schutzKachelArt[f.ID].Striche
+	raster := kachelSymbol * f.Einheit / 24 // Bildpunkte je Rasterschritt
+	links, oben := b/2-12*raster, kachelOben*f.Einheit
+	out := make([]uint32, int(f.W)*int(f.H))
+	for zeile := 0; zeile < int(f.H); zeile++ {
+		for spalte := 0; spalte < int(f.W); spalte++ {
+			x, y := float64(spalte)+.5, float64(zeile)+.5
+			c := mischen(grund, rand, deckt(kasten(x, y, 0)))
+			c = mischen(c, flaeche, deckt(kasten(x, y, dick)))
+			if u, v := (x-links)/raster, (y-oben)/raster; u > 0 && u < 25 && v > 0 && v < 24 {
+				nah := math.Inf(1)
+				for _, s := range striche {
+					nah = min(nah, schutzAbstand(s, u, v)-s[len(s)-1]/2)
+				}
+				c = mischen(c, rand, deckt(nah*raster))
+			}
+			out[zeile*int(f.W)+spalte] = c
+		}
 	}
 	return out
 }

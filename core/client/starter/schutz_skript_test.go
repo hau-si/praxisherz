@@ -19,13 +19,13 @@ func TestSchutzAnsicht(t *testing.T) {
 	}
 	a := schutzAnsicht(ordner, jetzt)
 	if !a.An || a.Seit != jetzt.Unix() || a.Aussehen != "c" || a.Uhr != "14:05" || a.Datum != "Samstag, 19. Dezember" || a.Kopf != "Praxis Dr. med. Erika Beispiel" ||
-		!a.Anmelden || !a.Stempel || !a.Knoepfe {
+		!a.Anmelden || !a.Stempel || !a.Knoepfe || len(a.Kacheln) != 4 || a.Kacheln[0].ID != "pause" {
 		t.Fatalf("Ansicht falsch: %+v", a)
 	}
 	// Ohne Marke kann der Server weder Passwort noch Stempeln annehmen.
 	v.Marke = "x"
 	_ = sichtschutzSchreiben(ordner, v, "Empfang 1", jetzt)
-	if a := schutzAnsicht(ordner, jetzt); !a.An || a.Anmelden || a.Stempel || !a.Knoepfe {
+	if a := schutzAnsicht(ordner, jetzt); !a.An || a.Anmelden || a.Stempel || !a.Knoepfe || len(a.Kacheln) != 2 {
 		t.Fatalf("ohne Marke: %+v", a)
 	}
 	_ = sichtschutzSchreiben(ordner, nil, "", jetzt)
