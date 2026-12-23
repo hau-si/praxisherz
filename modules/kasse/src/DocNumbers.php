@@ -37,7 +37,7 @@ final class DocNumbers {
         }
         $width = strlen(preg_match('/\{(N+)\}/', $format, $w) ? $w[1] : 'N');
         $number = $before . str_pad((string)($last + 1), $width, '0', STR_PAD_LEFT) . $after;
-        $db->query('INSERT INTO doc_numbers(number,kind,payment_id,created_at) VALUES(?,?,?,?)', [$number, $kind, $paymentId, time()]);
+        $db->query('INSERT INTO doc_numbers(number,kind,payment_id,created_at) VALUES(?,?,?,?)', [$number, $kind, $paymentId, $now->getTimestamp()]);
         return $number;
     }
 }

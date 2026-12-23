@@ -23,8 +23,15 @@ final class Bank {
     /** Verwendungszweck: Vorlage mit {nummer} (Rechnungs- bzw. Vorgangsnummer) und {betrag}. */
     public function purpose(string $number, int $cents): string {
         $template = trim((string)$this->config->get('bank', 'purpose', '')) ?: 'Rechnung {nummer}';
-        $text = strtr($template, ['{nummer}' => $number, '{betrag}' => Money::format($cents)]);
-        return mb_substr(preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $text) ?? '', 0, 140);
+        $text = self::sepaText(strtr($template, ['{nummer}' => $number, '{betrag}' => Money::format($cents)]));
+        // Zu lange Vorlage: Die Nummer darf nie abgeschnitten werden, daran erkennt die Praxis die Zahlung.
+        if (strlen($text) > 140) $text = self::sepaText('Rechnung ' . $number);
+        return substr($text, 0, 140);
+    }
+    /** Nur Zeichen, die jede Bank im Verwendungszweck unverändert weitergibt (SEPA-Grundzeichensatz); Umlaute werden umschrieben. */
+    public static function sepaText(string $text): string {
+        $text = strtr($text, ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'Ä' => 'Ae', 'Ö' => 'Oe', 'Ü' => 'Ue', 'ß' => 'ss', '€' => 'EUR', '_' => '-', '–' => '-', '&' => '+']);
+        return trim(preg_replace('/ {2,}/', ' ', preg_replace('~[^A-Za-z0-9 /?:().,\'+-]+~u', ' ', $text) ?? '') ?? '');
     }
     /** EPC069-12-Nutzlast (Version 002, UTF-8, Euro). */
     public function epc(int $cents, string $purpose): string {

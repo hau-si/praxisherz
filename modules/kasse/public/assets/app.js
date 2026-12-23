@@ -997,7 +997,7 @@
   // ---- Zahlungskarte -----------------------------------------------------------------------------------------------------------
 
   const KARTEN_KNOEPFE = ['document', 'receipt', 'receipt-mail', 'receipt-print', 'receipt-share', 'retry', 'discard', 'cancel', 'nicht-bezahlt', 'mock-controls',
-    'mock-fhir-label', 'transfer-box', 'confirm-transfer', 'switch-cash', 'switch-transfer', 'switch-later', 'naechste'];
+    'mock-fhir-label', 'transfer-box', 'confirm-transfer', 'switch-card', 'switch-cash', 'switch-transfer', 'switch-later', 'naechste', 'stornieren', 'storno-pdf', 'storno-druck'];
 
   /** Überschrift nach der Zahlung (Entwurf A): „Bezahlt · 75,88 € mit Karte“. */
   const bezahltTitel = z => 'Bezahlt · ' + euro(z.amount_cents) + ({cash: ' bar', transfer: ' per Überweisung'}[z.method] || ' mit Karte');
@@ -1041,7 +1041,7 @@
    */
   function weiterPlanen(z) {
     const art = Z.stand.ablauf?.weiter || 'stehen', hinweis = feld('weiter-hinweis');
-    const fertig = EINGEBETTET && z.doc_status === 'written' && !feld('naechste').hidden;
+    const fertig = EINGEBETTET && z.doc_status === 'written' && !z.storno && !feld('naechste').hidden;
     if (!fertig || art === 'stehen' || Z.weiterGestoppt === z.id) {
       if (Z.weiterFuer !== z.id || !fertig || Z.weiterGestoppt === z.id) { clearInterval(Z.weiterUhr); hinweis.hidden = true; Z.weiterFuer = null; }
       return;
@@ -1090,6 +1090,16 @@
   /** Titel, Text und Zeichen der Zahlungskarte; blendet nebenbei die passenden Knöpfe ein. */
   function kartenInhalt(z) {
     const st = Z.stand, zeigen = id => { feld(id).hidden = false; };
+    feld('retry').textContent = z.storno ? 'Neu kassieren' : 'Erneut versuchen';
+    if (z.storno) {
+      zeigen('storno-pdf');
+      feld('storno-druck').hidden = !st.printing_enabled;
+      // Nach dem Akteneintrag ist der Vorgang zu: neu kassieren geht dann über die Rechnungsliste bzw. „Neu“.
+      if (z.doc_status !== 'written' && !st.completed) zeigen('retry'); else if (EINGEBETTET) zeigen('naechste');
+      return ['Rechnung storniert', `Stornorechnung ${z.storno.number}. ` + (z.payment_status === 'successful' ? window.ksRueckzahlung(z.method) : 'Bezahlt war noch nichts; der Patient braucht nicht zu überweisen.')
+        + (z.t2med_invoice ? ' Die T2med-Rechnung ist wieder offen.' : ''), '×'];
+    }
+    if (z.payment_status === 'successful') feld('stornieren').hidden = !st.storno;
     if (z.doc_status === 'written') {
       const text = st.manual ? 'Die manuelle Zahlung ist abgeschlossen. Dieses Fenster kann geschlossen werden.'
         : st.akte_ohne_aufruf && z.error_message ? 'Die Zahlung ist abgeschlossen. Der Eintrag in T2med fehlt, siehe Hinweis.'
@@ -1115,10 +1125,21 @@
     if (z.payment_status === 'transfer_open') {
       ueberweisungZeigen(z);
       ['confirm-transfer', 'switch-cash', 'cancel'].forEach(zeigen);
-      feld('cancel').textContent = 'Überweisung abbrechen';
-      return ['Überweisung offen', 'Der Patient überweist mit den Kontodaten oder dem QR-Code. Sobald das Geld eingegangen ist, den Zahlungseingang bestätigen. Bis dahin kann auf eine andere Zahlart gewechselt werden.', 'ueberweisung'];
+      feld('switch-card').hidden = !z.invoice_number;
+      feld('switch-card').textContent = 'Jetzt mit Karte bezahlen';
+      feld('cancel').textContent = z.invoice_number ? 'Rechnung stornieren' : 'Überweisung abbrechen';
+      return ['Rechnung ausgestellt, Überweisung offen', 'Der Patient überweist mit den Kontodaten oder dem QR-Code. Ist das Geld da, bestätigen Sie es hier oder später unter „Vorgänge“.'
+        + (z.invoice_number ? ' Zahlt er doch mit Karte oder bar, bleibt die Rechnungsnummer dieselbe.' : ''), 'ueberweisung'];
+    }
+    if (z.offene_rechnung && ['failed', 'cancelled'].includes(z.payment_status)) {
+      // Die Rechnung ist schon beim Patienten: Sie bleibt mit ihrer Nummer offen, nur dieser Versuch ist gescheitert.
+      ['switch-card', 'switch-cash', 'discard'].forEach(zeigen);
+      feld('switch-card').textContent = 'Erneut mit Karte versuchen';
+      feld('discard').textContent = 'Zurück zur Überweisung';
+      return [z.payment_status === 'failed' ? 'Zahlung nicht erfolgt' : 'Zahlung abgebrochen', `Rechnung ${z.offene_rechnung} bleibt als Überweisung offen, bis sie bezahlt oder storniert ist.`, '×'];
     }
     if (z.payment_status === 'failed' || z.payment_status === 'cancelled') {
+      feld('discard').textContent = 'Verwerfen';
       ['retry', 'switch-cash'].forEach(zeigen);
       feld('discard').hidden = !z.discardable;
       feld('switch-transfer').hidden = !st.bank_ready || !!z.t2med_invoice;
@@ -1139,7 +1160,7 @@
     const z = Z.stand.payment, sichtbar = !!z && !Z.neuWaehlen;
     feld('selection').hidden = sichtbar;
     feld('payment').hidden = !sichtbar;
-    const erfolgreich = sichtbar && z.payment_status === 'successful';
+    const erfolgreich = sichtbar && z.payment_status === 'successful' && !z.storno;   // storniert: eigene Ansicht (kartenInhalt)
     feld('receipt-data-note').hidden = !erfolgreich || !z.local_receipt;
     terminalZeigen();
     if (sichtbar) verwaltungZeigen(false);
@@ -1159,11 +1180,11 @@
     const quittung = (z.method === 'cash' || z.method === 'transfer') && !z.local_receipt;
     const offen = z.payment_status === 'transfer_open';
     const beleg = feld('receipt'), druck = feld('receipt-print');
-    beleg.hidden = !erfolgreich && !offen;
-    beleg.textContent = offen ? 'Überweisungsdaten als PDF' : quittung ? 'Quittung als PDF' : z.local_receipt ? 'Rechnung / Leistungsbeleg als PDF' : 'Zahlungsbeleg / PDF';
+    beleg.hidden = !erfolgreich && !offen && !(z.storno && z.local_receipt);
+    beleg.textContent = z.storno ? 'Stornierte Rechnung als PDF' : offen ? (z.invoice_number ? 'Rechnung mit Überweisungsdaten als PDF' : 'Überweisungsdaten als PDF') : quittung ? 'Quittung als PDF' : z.local_receipt ? 'Rechnung / Leistungsbeleg als PDF' : 'Zahlungsbeleg / PDF';
     feld('receipt-share').hidden = !erfolgreich || quittung;
     druck.hidden = (!erfolgreich && !offen) || !Z.stand.printing_enabled;
-    if (!druck.hidden && offen) druck.textContent = 'Überweisungsdaten drucken';
+    if (!druck.hidden && offen) druck.textContent = z.invoice_number ? 'Rechnung mit Überweisungsdaten drucken' : 'Überweisungsdaten drucken';
     if (!druck.hidden && quittung) druck.textContent = 'Quittung drucken';
     if (z.quittung_message) Z.quittung[z.id] = z.quittung_message;
     if (quittung && Z.quittung[z.id] && Z.bonFuer !== z.id && !z.beleg_auto) bonStand('Quittung: ' + Z.quittung[z.id]);
@@ -1176,7 +1197,7 @@
     feld('payment-amount').hidden = erfolgreich;
     if (erfolgreich) { fertigListe(z); feld('invoice-print-status').hidden = true; } else feld('fertig-liste').hidden = true;
     feld('payment-amount').textContent = euro(z.amount_cents);
-    feld('payment-reference').textContent = z.t2med_invoice ? 'T2med-Rechnung ' + z.t2med_invoice : z.invoice_number ? 'Rechnungsnummer: ' + z.invoice_number : z.reference;
+    feld('payment-reference').textContent = z.t2med_invoice ? 'T2med-Rechnung ' + z.t2med_invoice : z.invoice_number ? 'Rechnung ' + z.invoice_number + (z.invoice_date ? ' vom ' + datumDE(z.invoice_date) : '') : z.offene_rechnung ? 'zu Rechnung ' + z.offene_rechnung : z.reference;
     const technik = /\s*\((HTTP \d{3})\)/.exec(z.error_message || '');
     satzSetzen(feld('payment-error'), (z.error_message || '').replace(technik?.[0] || '', ''));
     Object.assign(feld('payment-error'), {hidden: !z.error_message, title: technik ? 'Technische Angabe für den Admin: ' + technik[1] : ''});
@@ -1247,7 +1268,7 @@
   const rechnungAblegen = id => nachauftrag('invoice_export', {payment_id: id}, 'Rechnungs-PDF nicht abgelegt: ', 'invoice-export-status', 'invoice-export');
 
   function rechnungsdruckZeigen(z) {
-    const d = z.payment_status === 'successful' ? z.invoice_print : null;
+    const d = z.payment_status === 'successful' && !z.storno ? z.invoice_print : null;
     feld('invoice-print-status').hidden = !d;
     feld('invoice-print').hidden = !d || d.status === 'pending';
     if (!d) return;
@@ -1260,7 +1281,7 @@
     if (d.status === 'pending' && !Z.druckVersucht.has(z.id)) { Z.druckVersucht.add(z.id); rechnungDrucken(z.id, false); }
   }
   function ablageZeigen(z) {
-    const a = z.payment_status === 'successful' ? z.invoice_export : null;
+    const a = z.payment_status === 'successful' && !z.storno ? z.invoice_export : null;
     feld('invoice-export-status').hidden = !a;
     feld('invoice-export').hidden = !a || a.status !== 'failed';
     if (!a) return;
@@ -1415,6 +1436,7 @@
       await laden().catch(() => {});
       throw fehler;
     }
+    if (st.manual && patient) st.patient = {...st.patient, name: patient, birthdate: daten.patient_birthdate};   // für die Rückfragen (Storno, Bar)
     Z.neuWaehlen = false;
     Z.stand.reader_payment = null;
     Z.terminal.meldung = '';
@@ -1426,6 +1448,11 @@
   Object.entries(ZAHLKNOEPFE).forEach(([art, id]) => beiKlick(id, kassieren(art)));
 
   beiKlick('discard', async () => {
+    if (Z.stand.payment.offene_rechnung) {   // „Zurück zur Überweisung“: nur der erfolglose Versuch verschwindet
+      await api('discard', {payment_id: Z.stand.payment.id});
+      await laden();
+      return;
+    }
     const ja = await rueckfrage(feld('discard'), {titel: 'Zahlungsversuch verwerfen?', rot: true, ja: 'Ja, verwerfen',
       zeilen: [['Folge', 'Es ist noch keine Rechnungsnummer vergeben; die Eingaben werden zurückgesetzt.']]});
     if (!ja) return;
@@ -1445,10 +1472,12 @@
     zahlungZeigen();
   };
   beiKlick('switch-cash', async () => {
+    const nummer = Z.stand.payment.t2med_invoice || (Z.stand.payment.storno ? '' : Z.stand.payment.invoice_number || Z.stand.payment.offene_rechnung);
     const ja = await rueckfrage(feld('switch-cash'), {titel: euro(Z.stand.payment.amount_cents) + ' bar erhalten?', ja: 'Ja, bar erhalten',
-      zeilen: [['Patient', Z.stand.patient?.name || ''], ['Folge', 'Die Zahlung wird als bezahlt erfasst.']]});
+      zeilen: [['Patient', Z.stand.patient?.name || ''], ['Rechnung', nummer || ''], ['Folge', 'Die Zahlung wird als bezahlt erfasst.']]});
     if (ja) await wechseln('cash');
   });
+  beiKlick('switch-card', () => wechseln('card'));
   beiKlick('switch-transfer', () => wechseln('transfer'));
   beiKlick('switch-later', async () => {
     // T2med-Rechnung: Der Überweisungs-QR-Code steht auf der Rechnung. Wie „Überweisung“ in der Rechnungsliste: Rechnung
@@ -1473,7 +1502,31 @@
     Z.stand.payment = await api('confirm_transfer', {payment_id: Z.stand.payment.id});
     zahlungZeigen();
   });
-  beiKlick('cancel', async () => { Z.stand.payment = await api('cancel', {payment_id: Z.stand.payment.id}); });
+  const stornoFrage = (anker, z) => window.ksStornoFrage(anker, {nummer: z.t2med_invoice || z.invoice_number || z.reference, patient: Z.stand.patient?.name || '', betrag: euro(z.amount_cents), art: z.method,
+    offen: z.payment_status === 'transfer_open', t2med: !!z.t2med_invoice});
+  beiKlick('cancel', async () => {
+    const z = Z.stand.payment;
+    if (z.payment_status !== 'transfer_open' || !z.invoice_number) { Z.stand.payment = await api('cancel', {payment_id: z.id}); return; }
+    const antwort = await stornoFrage(feld('cancel'), z);   // ausgestellte Rechnung: verschwindet nie still
+    if (!antwort) return;
+    await api('cancel', {payment_id: z.id, note: antwort.grund});
+    await laden();
+  });
+  beiKlick('stornieren', async () => {
+    const z = Z.stand.payment, antwort = await stornoFrage(feld('stornieren'), z);
+    if (!antwort) return;
+    let r;
+    try { r = await api('storno', {payment_id: z.id, note: antwort.grund}); } finally { await laden().catch(() => {}); }
+    meldung(r.message, !r.hinweis);
+  });
+  const stornoAuftrag = {};   // Druckschlüssel je Stornorechnung: bei verlorener Antwort prüft der nächste Klick denselben Auftrag
+  beiKlick('storno-druck', async () => {
+    const id = Z.stand.payment.storno.id;
+    const r = await api('storno_print', {storno_id: id, request_id: stornoAuftrag[id] ??= neueId()});
+    if (r.status !== 'unknown') delete stornoAuftrag[id];
+    meldung(r.message, r.status !== 'unknown');
+  });
+  feld('storno-pdf').onclick = () => { if (Z.stand.payment?.storno) window.open(BASIS + 'beleg.php?s=' + encodeURIComponent(Z.stand.payment.storno.id), '_blank', 'noopener,noreferrer'); };
   beiKlick('reader-cancel', () => terminalAktion('reader_cancel'));
   beiKlick('reader-status', () => terminalAktion('reader_status'));
   beiKlick('nicht-bezahlt', () => nichtBezahlt(feld('nicht-bezahlt'), Z.stand.payment));
@@ -1481,7 +1534,7 @@
 
   // ---- Beleg: PDF, Druck, Link, E-Mail -----------------------------------------------------------------------------------------
 
-  const belegMoeglich = () => ['successful', 'transfer_open'].includes(Z.stand?.payment?.payment_status);
+  const belegMoeglich = () => ['successful', 'transfer_open'].includes(Z.stand?.payment?.payment_status) || !!Z.stand?.payment?.storno;
   const belegAdresse = (extra = {}) => BASIS + 'receipt.php?' + new URLSearchParams({v: Z.besuch, p: Z.stand.payment.id, ...extra});
   feld('receipt').onclick = () => {
     if (!Z.beschaeftigt && belegMoeglich()) window.open(belegAdresse(), '_blank', 'noopener,noreferrer');

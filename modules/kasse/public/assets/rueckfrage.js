@@ -53,6 +53,12 @@ window.ksGeldIstDa = async (anker, {nummer, patient, betrag, rechnungstag, heute
   zeilen: [['Patient', patient], ['Betrag', betrag], ['Folge', 'Die Rechnung gilt als bezahlt; die Zahlung kommt in die Buchhaltung und, wenn möglich, in die Akte.']],
   datum: {text: 'Eingegangen am', wert: heute, min: rechnungstag, max: heute}}))?.datum || '';
 
+// Storno mit Grund: gleiche Rückfrage in Kassenansicht, Startseite und Vorgängen, für eigene (IGeL) und T2med-Rechnungen. → {grund} oder null.
+window.ksStornoFrage = (anker, {nummer, patient, betrag, art, offen, t2med}) => window.ksRueckfrage(anker, {titel: 'Rechnung ' + nummer + ' stornieren?', rot: true, ja: 'Ja, stornieren', grund: true,
+  zeilen: [['Patient', patient], ['Betrag', betrag], ['Folge', 'Es entsteht eine Stornorechnung mit eigener Nummer. ' + (offen ? 'Bezahlt ist noch nichts; der Patient braucht nicht mehr zu überweisen.' : window.ksRueckzahlung(art))
+    + (t2med ? ' Die T2med-Rechnung wird wieder offen.' : '')]]});
+window.ksRueckzahlung = art => ({card: 'Die Kartenzahlung wird nicht von selbst erstattet (Rückzahlung am Terminal oder im SumUp-Konto).', cash: 'Bitte dem Patienten das Bargeld zurückgeben.'}[art] || 'Eine Rückzahlung bitte selbst überweisen.');
+
 // „Rückgängig“ nach dem Verschicken (Wunsch des Nutzers 22.12.2026): Die Kasse schickt E-Mail und Brief ohne Ausgang direkt hinaus, deshalb wartet
 // der Auftrag hier im Browser. Unter dem Anker (ohne Anker unten am Bildrand) steht n Sekunden „… [Rückgängig (n)]“, erst dann läuft senden(false).
 // ksRueck(anker, {text, senden}) → Promise mit dem Ergebnis von senden() oder null, wenn zurückgenommen wurde. n = body[data-rueck], 0 = sofort.

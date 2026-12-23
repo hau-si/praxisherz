@@ -26,7 +26,7 @@ final class PatientUebersicht {
             else $verlauf[] = $eintrag($zeit, (int)$i['amount_cents'], $verschickt ? 'mitgegeben oder verschickt' : '', $verschickt ? 'Zahlung folgt' : 'hier nicht bezahlt', '', $tag($zeit));
         }
         foreach ($this->zahlungen($patient) as $p) {
-            $zeit = (int)($p['paid_at'] ?? $p['created_at']);
+            $zeit = (int)($p['paid_at'] ?? $p['issued_at'] ?? $p['created_at']);
             $art = self::ART[$p['payment_method']] ?? '';
             [$stand, $stufe] = $p['storno_at'] !== null ? ['storniert', 'warn'] : ($p['payment_status'] === 'transfer_open' ? ['Überweisung offen', ''] : ['bezahlt', 'ok']);
             $verlauf[] = $eintrag($zeit, (int)($p['corrected_cents'] ?? $p['amount_cents']), implode(' · ', array_filter([$p['t2med_invoice'] === null ? 'IGeL' : '', $stand === 'bezahlt' ? $art : ''])), $stand, $stufe, $tag($zeit));
@@ -47,7 +47,7 @@ final class PatientUebersicht {
     /** Zahlungen (auch stornierte), neueste zuerst; Probezahlungen nur im Testmodus. @return list<array> */
     private function zahlungen(array $patient): array {
         $test = $this->config->get('sumup', 'mode') === 'mock';
-        $zeilen = $this->db->query("SELECT p.amount_cents, p.corrected_cents, p.created_at, p.paid_at, p.payment_status, p.payment_method, p.storno_at, p.t2med_invoice, p.reader_id, p.invoice_json,
+        $zeilen = $this->db->query("SELECT p.amount_cents, p.corrected_cents, p.created_at, p.issued_at, p.paid_at, p.payment_status, p.payment_method, p.storno_at, p.t2med_invoice, p.reader_id, p.invoice_json,
             v.patient_name, v.patient_birthdate, v.patient_nummer FROM visits v JOIN payments p ON p.visit_id = v.id
             WHERE (ltrim(v.patient_nummer, '0') = ? OR v.patient_birthdate = ?) AND (p.payment_status IN ('successful', 'transfer_open') OR p.storno_at IS NOT NULL)
             ORDER BY COALESCE(p.paid_at, p.created_at) DESC LIMIT 300", [$patient['nummer'] ?: '-', $patient['geburtsdatum'] ?: '-'])->fetchAll();

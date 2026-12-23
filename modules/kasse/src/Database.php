@@ -58,6 +58,8 @@ final class Database {
                 // Seit Stand 32: seit wann SumUp zu einer laufenden Kartenzahlung keinen Umsatz kennt, und wie sie geklärt wurde
                 // ('' | zeit | hand | dienst | doch | doppelt, siehe App::refreshPayment, nichtBezahlt, zahlungenAbgleichen).
                 'ohne_umsatz_seit' => 'INTEGER', 'geklaert' => $t,
+                // Seit Stand 37: Ausstellung der eigenen Rechnung (= Rechnungsdatum), ändert sich danach nie mehr; NULL bei früheren Rechnungen (App::ausgestellt).
+                'issued_at' => 'INTEGER',
             ],
             'admin_sessions' => [
                 'role' => "TEXT NOT NULL DEFAULT 'admin'", 'remember' => $z, 'net' => $t, 'label' => $t,
@@ -70,6 +72,7 @@ final class Database {
                 'pdf' => 'BLOB', 'export_status' => $t, 'export_error' => $t, 'export_path' => $t,
             ],
             'patient_versand' => ['quelle' => $t],
+            'stornos' => ['akte' => $t],   // seit Stand 37: Eintrag „storniert“ in der T2med-Akte ('' keiner nötig | ok | hand | test)
         ];
     }
 

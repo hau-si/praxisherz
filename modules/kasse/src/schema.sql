@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS payments (
     t2med_done_at INTEGER, payment_method TEXT NOT NULL DEFAULT 'card',
     corrected_cents INTEGER, voided_at INTEGER, correction_note TEXT NOT NULL DEFAULT '',
     akte_weg TEXT NOT NULL DEFAULT '', ohne_unterschrift_von TEXT NOT NULL DEFAULT '', ohne_unterschrift_at INTEGER,
-    ohne_umsatz_seit INTEGER, geklaert TEXT NOT NULL DEFAULT ''
+    ohne_umsatz_seit INTEGER, geklaert TEXT NOT NULL DEFAULT '', issued_at INTEGER
 );
 CREATE UNIQUE INDEX IF NOT EXISTS reader_busy ON payments(reader_id)
     WHERE payment_status IN ('starting','pending','unknown','cancel_requested');
@@ -88,7 +88,8 @@ CREATE TABLE IF NOT EXISTS doc_numbers (
 CREATE TABLE IF NOT EXISTS stornos (
     id TEXT PRIMARY KEY, payment_id TEXT NOT NULL REFERENCES payments(id), number TEXT NOT NULL UNIQUE,
     original_number TEXT NOT NULL DEFAULT '', amount_cents INTEGER NOT NULL, method TEXT NOT NULL DEFAULT '',
-    note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, patient_name TEXT NOT NULL DEFAULT '', invoice_json TEXT
+    note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, patient_name TEXT NOT NULL DEFAULT '', invoice_json TEXT,
+    akte TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS stornos_payment ON stornos(payment_id);
 -- Eigene Rechnungsvorlagen (Rechnungsvorlagen.php): Erkennungsmerkmal und Beschriftungen je Feld, keine Patientendaten.

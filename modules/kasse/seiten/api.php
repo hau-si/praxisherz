@@ -22,7 +22,7 @@ ks_json_antworten(static function (): array {
     $einesVon = static fn(array $rechte): bool => (bool)array_filter($rechte, static fn(string $r): bool => Suite::can($r));
     $erlaubt = Suite::can('kassieren')
         || (in_array($aktion, ['vorgaenge', 'vorgaenge_done', 'vorgaenge_post'], true) && $einesVon(['export', 'paid', 'periods', 'storno']))
-        || ($aktion === 'storno' && Suite::can('storno'));
+        || (in_array($aktion, ['storno', 'storno_print'], true) && Suite::can('storno'));
     if (!$erlaubt) throw new Problem('Für die Kasse fehlt das Recht „Kartenzahlung und Barzahlung aus T2med“. Bitte den Admin fragen (Einrichtung → Benutzer und Gruppen).', 403);
     // Bis auf das reine Abfragen des Zustands braucht jede Aktion die Marke von Praxisherz (meta praxisherz-csrf der Seite).
     if ($aktion !== 'state' && !Suite::modul()->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) throw new Problem('Sitzung abgelaufen. Bitte Seite neu laden.', 403);
@@ -104,11 +104,14 @@ ks_json_antworten(static function (): array {
             if (!is_array($eingabe['ids'] ?? null)) throw new Problem('Ungültige Auswahl.', 422);
             return $app->versandSenden($eingabe['ids'], ($eingabe['muendlich'] ?? false) === true);
         },
-        'processed' => static fn(): array => ['items' => $app->processed(7), 'now' => time(), 'heute' => (new DateTimeImmutable('now', new DateTimeZone($app->config->get('app', 'timezone'))))->format('Y-m-d'), 'rights' => ['storno' => Suite::can('storno')]],
+        'processed' => static fn(): array => ['items' => $app->processed(7), 'now' => time(), 'heute' => (new DateTimeImmutable('now', new DateTimeZone($app->config->get('app', 'timezone'))))->format('Y-m-d'), 'rights' => ['storno' => Suite::can('storno')],
+            'bondrucker' => (bool)$app->config->get('printing', 'enabled', false)],
         'storno' => static function () use ($app, $eingabe, $text, $recht): array {
             $recht('storno', 'Zum Stornieren fehlt das Recht „Rechnungen stornieren“. Bitte den Admin fragen.');
-            return $app->storno($text('payment_id'), (string)($eingabe['note'] ?? ''));
+            return $app->storno($text('payment_id'), App::string($eingabe, 'note', 400, false), Suite::modul()->benutzer());
         },
+        // Stornorechnung auf dem Bondrucker (als PDF: beleg.php?s=…)
+        'storno_print' => static fn(): array => $app->stornoPrint($text('storno_id'), $eingabe),
         'open_inbox' => static fn(): array => ['items' => $app->openInbox(), 'now' => time(),
             'letter' => ['enabled' => $app->letterEnabled()], 'versand' => $app->versandStand(), 'rights' => ['inbox' => Suite::can('inbox'), 'letter' => Suite::can('letter')]],
         // Startcode gegen den Besuch tauschen; das Cookie „ks_browser“ bindet den Besuch an diesen Browser.
@@ -129,7 +132,7 @@ ks_json_antworten(static function (): array {
     if ($aktion !== 'state' && !hash_equals($browser['csrf'], $marke)) throw new Problem('Sitzungsprüfung fehlgeschlagen. Bitte Seite neu laden.', 403);
 
     // Aktion → Methode von App, je nachdem, was sie außer dem Besuch bekommt.
-    $mitZahlung = ['confirm_transfer' => 'confirmTransfer', 'invoice_export' => 'invoiceExport', 'status' => 'poll', 'cancel' => 'cancel',
+    $mitZahlung = ['confirm_transfer' => 'confirmTransfer', 'invoice_export' => 'invoiceExport', 'status' => 'poll',
         'discard' => 'discard', 'reader_status' => 'readerAction', 'receipt_share' => 'receiptShare', 'receipt_recipient' => 'receiptRecipient'];
     $mitEingabe = ['start' => 'start', 'start_invoice' => 'startInvoice', 'switch_method' => 'switchMethod', 'invoice_letter' => 'invoiceLetter', 'invoice_email' => 'invoiceEmail',
         'invoice_later' => 'invoiceLater', 'invoice_print' => 'invoicePrint', 'rechnung_vorab' => 'rechnungVorab',
@@ -153,7 +156,9 @@ ks_json_antworten(static function (): array {
         return ['ok' => true];
     }
     return match ($aktion) {
-        'state' => $app->state($besuch, $browser) + ['katalog' => Suite::can('catalog'), 'nicht_bezahlt' => Suite::can('storno')],
+        'state' => $app->state($besuch, $browser) + ['katalog' => Suite::can('catalog'), 'nicht_bezahlt' => Suite::can('storno'), 'storno' => Suite::can('storno')],
+        // Laufende Kartenzahlung abbrechen oder offene Überweisung beenden; eine ausgestellte Rechnung bekommt dabei ihren Storno (Grund freiwillig).
+        'cancel' => $app->cancel($besuch, $text('payment_id'), App::string($eingabe, 'note', 400, false), Suite::modul()->benutzer()),
         'reader_cancel' => $app->readerAction($besuch, $text('payment_id'), true),
         // Ungeklärte Kartenzahlung von Hand beenden („Am Terminal geprüft: nicht bezahlt“): nur mit dem Recht zum Stornieren, mit Protokoll.
         'karte_nicht_bezahlt' => (static function () use ($app, $besuch, $text, $recht): array {

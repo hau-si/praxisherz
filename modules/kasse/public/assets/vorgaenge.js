@@ -85,12 +85,10 @@ function kopfZeile() {
   $('vg-th-buch').hidden = !data.buchhaltung;
 }
 async function stornieren(r, zeile) {
-  const hinweis = r.status === 'Überweisung offen' ? 'Es wurde noch nichts bezahlt; die offene Rechnung wird storniert.' : r.method === 'card' ? 'Die Kartenzahlung wird dabei NICHT automatisch erstattet (Rückzahlung am Terminal oder im SumUp-Konto).' : r.method === 'cash' ? 'Das Bargeld bitte dem Patienten zurückgeben.' : 'Eine Rückzahlung bitte selbst veranlassen.';
-  const antwort = await window.ksRueckfrage(zeile, {titel: 'Rechnung ' + r.number + ' stornieren?', rot: true, ja: 'Ja, stornieren', grund: true,
-    zeilen: [['Patient', r.patient || ''], ['Betrag', euro(r.invoice_cents)], ['Folge', 'Stornorechnung mit neuer Nummer. ' + hinweis + (r.art === 'T2med' ? ' Die T2med-Rechnung wird wieder offen.' : '')]]});
+  const antwort = await window.ksStornoFrage(zeile, {nummer: r.number, patient: r.patient || '', betrag: euro(r.invoice_cents), art: r.method, offen: r.status === 'Überweisung offen', t2med: r.art === 'T2med'});
   if (!antwort) return;
-  const grund = antwort.grund;
-  try { await api('storno', {payment_id: r.id, note: grund.slice(0, 200)}); await laden(); } catch (e) { meldung(e.message); }
+  try { const j = await api('storno', {payment_id: r.id, note: antwort.grund}); meldung(j.message, !j.hinweis); } catch (e) { meldung(e.message); }
+  await laden();   // auch nach einem Fehler: Vielleicht hat ein anderer PC sie schon storniert
 }
 /** Überweisung ist eingegangen, auch Tage später: bezahlt am gewählten Tag (die Rechnung steht danach unter diesem Tag). */
 async function geldIstDa(r, zeile, knopf) {
@@ -135,6 +133,10 @@ function knoepfe(r) {
     const a = el('a', '', 'ib'); a.href = BASE + 'beleg.php?' + (r.source === 'inbox' ? 'e=' : 'r=') + encodeURIComponent(r.id);
     a.target = '_blank'; a.rel = 'noopener'; a.title = 'Rechnung ' + r.number + ' öffnen und drucken'; a.setAttribute('aria-label', a.title); a.append(sym('drucken')); td.append(a);
   }
+  if (r.storno_id) {
+    const a = el('a', '', 'ib'); a.href = BASE + 'beleg.php?s=' + encodeURIComponent(r.storno_id);
+    a.target = '_blank'; a.rel = 'noopener'; a.title = 'Stornorechnung ' + r.storno + ' öffnen und drucken'; a.setAttribute('aria-label', a.title); a.append(sym('dokument')); td.append(a);
+  }
   if (r.nummer) {
     const b = el('button', '', 'ib'); b.type = 'button'; b.title = 'Akte von ' + (r.patient || 'Patient') + ' in T2med öffnen'; b.setAttribute('aria-label', b.title); b.append(sym('herz-voll'));
     b.onclick = () => akteOeffnen(r.nummer, b); td.append(b);
@@ -161,7 +163,7 @@ function akteMarke(td, r) {
     unklar: ['? Akte prüfen', 'tag warn', 'Schreibversuch ungeklärt: bitte in der T2med-Akte nachsehen'],
     fehler: ['! Akte fehlt', 'tag err', 'Akteneintrag fehlgeschlagen'],
     offen: ['Akte offen', 'muted small', 'Noch kein Akteneintrag'],
-  }[r.akte] || [];
+  }[r.status === 'storniert' && r.akte === 'offen' ? '' : r.akte] || [];   // storniert: kein Akteneintrag mehr nötig
   if (!text) return;
   const s = el('span', text, klasse); s.title = r.akte_text || titel; td.append(s, ' ');
 }
@@ -179,8 +181,10 @@ function zeigen() {
     const c0 = el('td'); if (r.can_done && data.rights.paid) { const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = auswahl.has(r.id); cb.setAttribute('aria-label', 'Rechnung ' + r.number + ' auswählen'); cb.onchange = () => { cb.checked ? auswahl.add(r.id) : auswahl.delete(r.id); }; c0.append(cb); }
     const status_td = el('td'); if (r.method) status_td.append(mitSymbol(el('span', ZAHLUNG[r.method] || '', 'vg-zahlung'), ZAHL_SYMBOL[r.method]), ' '); status_td.append(el('span', r.status, 'tag ' + (r.status === 'bezahlt' ? 'ok' : r.status === 'storniert' ? 'err' : r.post ? 'info' : 'warn')));
     if (r.storno) status_td.append(' ', el('span', r.storno, 'muted small'));
+    if (r.storno_hand) { const h = el('span', 'Storno: Akte von Hand', 'tag warn'); h.title = 'Das Storno steht nicht von selbst in der T2med-Akte. Bitte dort von Hand eintragen.'; status_td.append(' ', h); }
     if (r.ohne_unterschrift) { const o = el('span', 'ohne Unterschrift', 'tag warn'); o.title = 'Ohne Unterschrift kassiert, bestätigt von ' + r.ohne_unterschrift.von + ' um ' + r.ohne_unterschrift.zeit + ' Uhr'; status_td.append(' ', o, ' ', el('span', r.ohne_unterschrift.von, 'muted small')); }
     const nummer = el('td', r.number, 'vg-nummer'); nummer.append(' ', el('small', r.art));
+    if (r.rechnung_am && r.rechnung_am !== r.date) nummer.append(' ', el('small', 'vom ' + r.rechnung_am.split('-').reverse().join('.')));   // bezahlt an einem anderen Tag als ausgestellt
     const betrag = el('td', euro(r.invoice_cents), 'num');
     const ist = el('td', '', 'vg-t2med'); akteMarke(ist, r);
     if (r.art === 'T2med' && r.can_done) { const h = el('span', r.done_date ? '✓ abgerechnet ' + r.done_date.split('-').reverse().join('.') : 'nicht abgehakt', r.done_date ? 'tag ok' : 'muted small'); h.title = r.done_date ? 'In T2med als abgerechnet abgehakt' : 'Noch nicht als abgerechnet abgehakt („T2med: Auswahl abhaken“)'; ist.append(h); }
