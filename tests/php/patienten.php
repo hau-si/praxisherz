@@ -649,7 +649,7 @@ $privatListe = "Patientennummer;Vorname;Nachname;Geburtsdatum\n7301;Ada;Listenpr
 $ging = true; try { Verzeichnis::importAblegen($privatListe); } catch (InvalidArgumentException) { $ging = false; } check(!$ging, 'als ganze Patientenliste abgelehnt (Telefonspalten fehlen)');
 $t = $b->req('POST', '/verwaltung/patienten/privat?von=0&gesamt=5', [], ['x-praxisherz-csrf' => $b->csrf, 'content-type' => 'application/octet-stream']);
 check($t->status === 422 && $b->req('POST', '/verwaltung/patienten/privat?von=0&gesamt=5', [], [])->status === 403, 'eigene Route, nur mit CSRF');
-check(Verzeichnis::importAblegen($privatListe, true) === 5 && Verzeichnis::importPrivat(), 'gelesen');
+check(Verzeichnis::importAblegen($privatListe, 'privat') === 5 && (Verzeichnis::importArt() === 'privat'), 'gelesen');
 $ging = true; try { Verzeichnis::abgleich(true); } catch (InvalidArgumentException) { $ging = false; } check(!$ging && Verzeichnis::importOffen(), 'nie als ganze Patientenliste anwendbar');
 $p = Verzeichnis::privatListe();
 check([$p['zeilen'], $p['neu'], $p['gesetzlich'], $p['schon'], $p['andere'], $p['fehlen']] === [5, 1, 1, 1, 1, 1] && $p['sonst'] >= 1 && $p['liste']['andere'][0]['nummer'] === '7304' && $p['liste']['fehlen'][0]['nummer'] === '7999', 'Vorschau: ' . json_encode($p));
@@ -662,7 +662,7 @@ $n = Verzeichnis::eintrag($pl['7302']);
 check([$n['vorname'], $n['nachname'], $n['email'], $n['quelle'], $n['t2stand']] === [$vorPl['7302']['vorname'], 'Listenprobe', 'bea@example.org', $vorPl['7302']['quelle'], $vorPl['7302']['t2stand']] && Verzeichnis::herkunft($n)['versicherung'][0] === 't2med'
     && str_contains(Verzeichnis::verlauf($pl['7302'])[0]['text'], 'Liste der Privatpatienten'), 'sonst nichts geändert, mit Verlauf');
 check($b->post('/verwaltung/patienten', ['aktion' => 'privat-anwenden'])->status === 422, 'zweites Mal: keine Liste');
-Verzeichnis::importAblegen("Patientennummer\n7304\n", true);
+Verzeichnis::importAblegen("Patientennummer\n7304\n", 'privat');
 check(Verzeichnis::privatListe(true, 'Test')['neu'] === 1 && Verzeichnis::eintrag($pl['7304'])['versicherung'] === 'privat', 'die Patientennummer allein genügt');
 foreach ($pl as $r) Verzeichnis::entfernen($r, 'Test');
 check(substr_count($b->get('/verwaltung/patienten?ansicht=einlesen')->body, 'data-vz-ablage') === 2, 'zwei Flächen zum Hochladen');

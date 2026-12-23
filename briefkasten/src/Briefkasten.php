@@ -48,6 +48,7 @@ final class Briefkasten {
     public const FESTE_EINGANG_ZEICHEN = 150 * 1024 * 1024;   // … und ihr Umfang
     public const FESTE_STUNDE = 20;
     public const FESTE_TAG = 60;
+    public const ABBESTELLT_MAX = 5000;                       // noch nicht abgeholte Abbestellungen von Erinnerungen
     private const SPKI_P256 = '3059301306072a8648ce3d020106082a8648ce3d030107034200';
 
     private \PDO $pdo;
@@ -72,6 +73,7 @@ final class Briefkasten {
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS bewertungen (id INTEGER PRIMARY KEY AUTOINCREMENT, paket TEXT NOT NULL, tag INTEGER NOT NULL)');
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS feste (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, stand TEXT NOT NULL, inhalt TEXT NOT NULL, schluessel TEXT NOT NULL)');
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS feste_antworten (nr INTEGER PRIMARY KEY AUTOINCREMENT, link TEXT NOT NULL, kennung TEXT NOT NULL, paket TEXT NOT NULL, zeit INTEGER NOT NULL)');
+        $this->pdo->exec('CREATE TABLE IF NOT EXISTS abbestellt (id TEXT PRIMARY KEY, stand TEXT NOT NULL, zeit INTEGER NOT NULL)');
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS rechtliches (nr INTEGER PRIMARY KEY CHECK (nr = 1), datenschutz TEXT NOT NULL, impressum TEXT NOT NULL)');
     }
 
@@ -161,6 +163,10 @@ final class Briefkasten {
                 $this->pdo->prepare('DELETE FROM antworten WHERE id = ?')->execute([$id]);
                 $this->pdo->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$id]);
             }
+            foreach (array_slice(is_array($d['abbestellt_quittung'] ?? null) ? $d['abbestellt_quittung'] : [], 0, 500) as $q) {
+                // Mit dem Stand quittiert: „War ein Versehen“, das inzwischen dazukam, bleibt für die nächste Runde liegen.
+                if (is_array($q) && is_string($q[0] ?? null) && is_string($q[1] ?? null)) $this->pdo->prepare('DELETE FROM abbestellt WHERE id = ? AND stand = ?')->execute([$q[0], $q[1]]);
+            }
             $anzahl = (int)$this->pdo->query('SELECT COUNT(*) FROM einladungen')->fetchColumn();
             foreach (array_slice(is_array($d['neu'] ?? null) ? $d['neu'] : [], 0, 200) as $e) {
                 if (!is_array($e) || !is_string($e['id'] ?? null) || !preg_match(self::ID, $e['id'])) throw new Fehler('Einladung ungültig.');
@@ -217,6 +223,8 @@ final class Briefkasten {
             'bewertungen_mehr' => (int)$this->pdo->query('SELECT COUNT(*) FROM bewertungen')->fetchColumn() > count($bewertungen), 'umfrage' => $this->umfrage() !== null,
             // Feste Links, die hier liegen (Kennung → Stand); fehlt das Feld, kann dieser Briefkasten keine festen Links
             'feste' => (object)array_column($this->pdo->query('SELECT id, stand FROM feste')->fetchAll(), 'stand', 'id'), 'feste_antworten' => $feste, 'feste_mehr' => $festeMehr,
+            // Erinnerungen mit einem Klick abbestellen (/a/<Kennung>); fehlt das Feld, verschickt der Praxisserver keine
+            'abbestellt' => array_map(static fn(array $a): array => ['id' => $a['id'], 'stand' => $a['stand'], 'zeit' => (int)$a['zeit']], $this->pdo->query('SELECT id, stand, zeit FROM abbestellt ORDER BY zeit LIMIT 500')->fetchAll()),
             'abrechnung' => true,   // dort auch mit dem Einwilligungstext der Verrechnungsstelle (größerer Auftrag)
             'versicherung' => true, // fragt dort nach der Versicherung, danach nur bei „Privat“ nach Rechnungsweg und Verrechnungsstelle
             'daten' => true];       // kann die Seite „Stimmen Ihre Daten?“ (/d/<id>); fehlt das Feld, bietet der Praxisserver sie nicht an
@@ -506,6 +514,21 @@ final class Briefkasten {
         $this->pdo->prepare('DELETE FROM einladungen WHERE eingegangen = 0 AND ablauf < ?')->execute([$jetzt]);
         $this->pdo->prepare('DELETE FROM antworten WHERE zeit < ?')->execute([$jetzt - self::AUFBEWAHREN]);
         $this->pdo->exec('DELETE FROM einladungen WHERE eingegangen > 0 AND id NOT IN (SELECT id FROM antworten)');
+    }
+
+    // ---- Erinnerungen abbestellen ---------------------------------------------------------------------------------------------
+
+    /**
+     * „Keine Erinnerungen mehr“ ($stand weg) bzw. „War ein Versehen“ (doch). Der Briefkasten kennt weder Namen noch gültige Kennungen; der Praxisserver
+     * übernimmt nur Kennungen, die er selbst verschickt hat. Deshalb klingt die Antwort immer gleich.
+     */
+    public function abbestellen(string $id, string $stand, string $anschluss, int $jetzt): array {
+        if (!preg_match(self::ID, $id) || !in_array($stand, ['weg', 'doch'], true)) return [404, ['fehler' => 'Unbekannte Adresse.']];
+        if (!$this->zaehlen('abm:' . $anschluss, 40, 3600, $jetzt)) return [429, ['fehler' => 'Zu viele Versuche. Bitte später erneut.']];
+        $this->pdo->prepare('DELETE FROM abbestellt WHERE zeit < ?')->execute([$jetzt - self::AUFBEWAHREN]);
+        $s = $this->pdo->prepare('INSERT INTO abbestellt (id, stand, zeit) SELECT ?, ?, CAST(? AS INTEGER) WHERE (SELECT COUNT(*) FROM abbestellt WHERE id <> ?) < CAST(? AS INTEGER) ON CONFLICT(id) DO UPDATE SET stand = excluded.stand, zeit = excluded.zeit');
+        $s->execute([$id, $stand, $jetzt, $id, self::ABBESTELLT_MAX]);
+        return $s->rowCount() === 1 ? [200, ['ok' => true]] : [503, ['fehler' => 'Das hat gerade nicht geklappt. Bitte rufen Sie uns an.']];
     }
 
     // ---- Patientenseite -------------------------------------------------------------------------------------------------------

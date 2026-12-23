@@ -1,5 +1,11 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.22
+
+- **Erinnerungen abbestellen** (Seite `/a/<Kennung>`): Ein Klick auf den Link genügt, „War ein Versehen“ nimmt es zurück; dazu der Knopf „Abbestellen“ im
+  Mailprogramm. Der Briefkasten kennt dabei weder Namen noch Anlass. Nur Abrufen ohne sichtbare Seite (Virenscanner) bestellt nichts ab.
+  **Muss auf dem Webspace aktualisiert werden**, sonst verschickt der Recall nichts.
+
 ## 0.1.0-beta.21
 
 - „Stimmen Ihre Daten?“ am Tablet: „Wie sind Sie versichert?“, solange es die Praxis nicht weiß; nach „Privat“ erscheinen Rechnungsweg und

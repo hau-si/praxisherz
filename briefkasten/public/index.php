@@ -9,6 +9,8 @@ declare(strict_types=1);
  *   POST /t/<id>/abholen     Tablet fragt nach einem Auftrag (Zugang aus dem Koppel-QR-Code)
  *   GET  /d/<id>             „Stimmen Ihre Daten?“ am Tablet: die Angaben stehen nur im verschlüsselten Auftrag; Öffnen und Absenden wie /f/<id>
  *   GET  /n/<name>           fester Link zu einem Fragebogen ohne Einladung (Homepage, Terminbestätigung); POST /n/<name>/oeffnen, /n/<name>/senden
+ *   GET  /a/<id>             Erinnerungen der Praxis abbestellen (abmelden.js meldet es, sobald die Seite sichtbar ist); POST /a/<id> = Knopf „Abbestellen“
+ *                            im Mailprogramm (List-Unsubscribe-Post), POST /a/<id>/weg und /a/<id>/doch („War ein Versehen“) von der Seite
  *   GET  /b                  anonyme Bewertung der Praxis;  POST /b/oeffnen, /b/senden
  *   POST /v1/abgleich        Praxisserver: Einladungen ablegen, Antworten abholen, quittieren (HMAC-unterschrieben)
  *   /einrichten              Einrichtung im Browser, nur solange daten/einrichtung.txt abgelegt ist
@@ -162,6 +164,20 @@ try {
         if ($methode !== 'GET' && $methode !== 'HEAD') json(405, ['fehler' => 'Nur GET.']);
         $seite('Stimmen Ihre Daten?', '<main id="dt" data-basis="' . h($basisPfad) . '" data-id="' . h($m[1]) . '"><noscript><p class="fehler">Bitte JavaScript einschalten.</p></noscript><p class="laden">Wird geladen …</p></main>' . $fuss(),
             ['formular.css', 'daten.css', 'pq.js', 'formular.js', 'daten.js'], 'daten');
+    }
+
+    if (preg_match('#^/a/([A-Za-z0-9_-]{22})(/weg|/doch)?$#D', $pfad, $m)) {
+        if ($methode === 'GET' || $methode === 'HEAD') {
+            // Der Aufruf allein ändert nichts: Virenscanner und Linkvorschauen öffnen jeden Link einer E-Mail.
+            if (($m[2] ?? '') !== '') json(405, ['fehler' => 'Nur POST.']);
+            $seite('Erinnerungen abbestellen', '<main id="ab" data-basis="' . h($basisPfad) . '" data-id="' . h($m[1]) . '" aria-live="polite"><noscript><p class="fehler">Bitte JavaScript einschalten oder rufen Sie uns an.</p></noscript>'
+                . '<p class="laden">Einen Moment …</p></main>' . $fuss(), ['formular.css', 'abmelden.js'], '');
+        }
+        if ($methode !== 'POST') json(405, ['fehler' => 'Nur POST.']);
+        if (($m[2] ?? '') === '' && ($_POST['List-Unsubscribe'] ?? '') !== 'One-Click') json(400, ['fehler' => 'Ungültige Anfrage.']);
+        if (($m[2] ?? '') !== '') $eingabe(200);
+        [$code, $antwort] = $bk->abbestellen($m[1], ($m[2] ?? '') === '/doch' ? 'doch' : 'weg', $anschluss, $jetzt);
+        json($code, $antwort);
     }
 
     if (preg_match('#^/n/([a-z0-9][a-z0-9-]{1,39})(/oeffnen|/senden)?$#D', $pfad, $m)) {

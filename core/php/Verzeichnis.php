@@ -27,7 +27,7 @@ final class Verzeichnis {
     public const EINW = ['' => 'Keine', 'geschickt' => 'Fragebogen geschickt', 'ja' => 'Eingewilligt', 'nein' => 'Abgelehnt'];
     /** Merker der Basis, bis zu welchem Stand sie die Datei umgestellt hat; der Teil nach dem Punkt zählt nachgereichte Indizes (neueDb). */
     public const UMGESTELLT = self::FASSUNG . '.1';
-    public const EINW_QUELLE = ['fragebogen' => 'Fragebogen', 'signatur' => 'Unterschrift am Pad', 'muendlich' => 'Mündlich', 'hand' => 'Von Hand'];
+    public const EINW_QUELLE = ['fragebogen' => 'Fragebogen', 'signatur' => 'Unterschrift am Pad', 'muendlich' => 'Mündlich', 'hand' => 'Von Hand', 'abbestellt' => 'Vom Patienten abbestellt'];
     /**
      * Die Einwilligungen des Patienten (Fassung 7, „abrechnung“ Fassung 9): Kennung => [Spalte des Stands (dazu _quelle, _zeit, _wer), Name, Feld der Meldung]. „email“ ist die
      * bisherige Einwilligung (einw), nur sie kennt den Stand „geschickt“. „abrechnung“ = Datenweitergabe und Abrechnung über die privatärztliche
@@ -1551,7 +1551,7 @@ final class Verzeichnis {
         return [$trenn, $kopf];
     }
 
-    /** Kopfzeile auswerten: [Spaltenname => Stelle, Stelle der Telefonspalte => Art]. $privat = Liste der Privatpatienten: dort genügt die Patientennummer. */
+    /** Kopfzeile auswerten: [Spaltenname => Stelle, Stelle der Telefonspalte => Art]. $privat = Liste der Privatpatienten oder für den Recall: dort genügt die Patientennummer. */
     private static function csvSpalten(array $kopf, bool $privat = false): array {
         $spalte = array_flip($kopf);
         foreach ($privat ? ['Patientennummer'] : ['Patientennummer', 'Vorname', 'Nachname'] as $pflicht) {
@@ -1636,20 +1636,20 @@ final class Verzeichnis {
      * Einen Teil der Datei annehmen ($von = Stelle in der Datei, $gesamt = Größe der ganzen Datei). Der erste Teil ($von = 0) beginnt
      * von vorn und wird gleich geprüft (Spalten). Liefert phase (hochladen | lesen) und die bisher angekommenen Bytes.
      */
-    public static function importTeil(string $bytes, int $von, int $gesamt, ?int $jetzt = null, bool $privat = false): array {
+    public static function importTeil(string $bytes, int $von, int $gesamt, ?int $jetzt = null, string $art = 'alle'): array {
         if ($gesamt < 1 || $bytes === '') throw new \InvalidArgumentException('Die Datei ist leer.');
         if ($gesamt > self::IMPORT_MAX) throw new \InvalidArgumentException('Die Datei ist zu groß (höchstens ' . intdiv(self::IMPORT_MAX, 1_000_000) . ' MB). Bitte die Suche in T2med in zwei Teilen ausgeben.');
         if (strlen($bytes) > self::TEIL_MAX || $von < 0 || $von + strlen($bytes) > $gesamt) throw new \InvalidArgumentException(self::DURCHEINANDER);
         if ($von === 0) {
             self::importAbbrechen();
-            [$trenn, $kopf] = self::csvAnfang(substr($bytes, 0, 20000), $privat);
-            $s = ['art' => $privat ? 'privat' : 'alle', 'phase' => 'hochladen', 'groesse' => $gesamt, 'zeit' => $jetzt ?? time(), 'trenn' => $trenn, 'kopf' => $kopf];
+            [$trenn, $kopf] = self::csvAnfang(substr($bytes, 0, 20000), $art !== 'alle');
+            $s = ['art' => $art, 'phase' => 'hochladen', 'groesse' => $gesamt, 'zeit' => $jetzt ?? time(), 'trenn' => $trenn, 'kopf' => $kopf];
             file_put_contents(self::importDatei(), '');
             chmod(self::importDatei(), 0600);
         } else {
             $s = self::importStand();
             clearstatcache(true, self::importDatei());
-            if (!$s || $s['phase'] !== 'hochladen' || self::fuerPrivat($s) !== $privat || (int)$s['groesse'] !== $gesamt || @filesize(self::importDatei()) !== $von) throw new \InvalidArgumentException(self::DURCHEINANDER);
+            if (!$s || $s['phase'] !== 'hochladen' || self::artVon($s) !== $art || (int)$s['groesse'] !== $gesamt || @filesize(self::importDatei()) !== $von) throw new \InvalidArgumentException(self::DURCHEINANDER);
         }
         if (file_put_contents(self::importDatei(), $bytes, FILE_APPEND | LOCK_EX) !== strlen($bytes)) throw new \RuntimeException('Die Datei ließ sich nicht ablegen (Speicherplatz?).');
         $da = $von + strlen($bytes);
@@ -1669,7 +1669,7 @@ final class Verzeichnis {
         try {
             if ($s['phase'] === 'lesen') $s = self::importSchritt($s, $dauer);
             elseif ($s['phase'] === 'vergleich') {
-                $s['vorschau'] = self::fuerPrivat($s) ? self::privatRechnen($s, false, '') : self::abgleichRechnen($s, false, 't2med', false);
+                $s['vorschau'] = match (self::artVon($s)) { 'recall' => null, 'privat' => self::privatRechnen($s, false, ''), default => self::abgleichRechnen($s, false, 't2med', false) };
                 $s['phase'] = 'bereit';
             }
         } catch (\InvalidArgumentException $e) {
@@ -1682,7 +1682,7 @@ final class Verzeichnis {
 
     private static function importSchritt(array $s, float $dauer): array {
         $db = self::schreiben();
-        [$spalte, $tel] = self::csvSpalten((array)$s['kopf'], self::fuerPrivat($s));
+        [$spalte, $tel] = self::csvSpalten((array)$s['kopf'], self::artVon($s) !== 'alle');
         $trenn = (string)$s['trenn'];
         $f = @fopen(self::importDatei(), 'r');
         if (!$f) throw new \InvalidArgumentException('Es liegt keine Liste zum Einlesen bereit. Bitte die Datei noch einmal hochladen.');
@@ -1728,9 +1728,9 @@ final class Verzeichnis {
     }
 
     /** Ganze Liste auf einmal ablegen und lesen (kleine Listen, Tests). Liefert die Zahl der Patienten. */
-    public static function importAblegen(string $bytes, bool $privat = false): int {
+    public static function importAblegen(string $bytes, string $art = 'alle'): int {
         $gesamt = strlen($bytes);
-        for ($von = 0; $von < $gesamt || $von === 0; $von += self::TEIL_MAX) self::importTeil(substr($bytes, $von, self::TEIL_MAX), $von, $gesamt, null, $privat);
+        for ($von = 0; $von < $gesamt || $von === 0; $von += self::TEIL_MAX) self::importTeil(substr($bytes, $von, self::TEIL_MAX), $von, $gesamt, null, $art);
         do { $r = self::importLesen(); } while ($r['phase'] !== 'bereit');
         return $r['patienten'];
     }
@@ -1769,7 +1769,7 @@ final class Verzeichnis {
      * Liefert Zahlen (neu, gleich, geaendert, abweichend, fehlen, verstorben, ohne_nummer, ohne_telefon, unklar) und Beispiele.
      */
     public static function abgleich(bool $anwenden = false, string $wahl = 't2med', bool $fehlendeEntfernen = false): array {
-        if (!self::importOffen() || self::importPrivat()) throw new \InvalidArgumentException('Es liegt keine Liste zum Einlesen bereit. Bitte die Datei noch einmal hochladen.');
+        if (!self::importOffen() || self::importArt() !== 'alle') throw new \InvalidArgumentException('Es liegt keine Liste zum Einlesen bereit. Bitte die Datei noch einmal hochladen.');
         if (!in_array($wahl, ['t2med', 'hand', 'beide'], true)) throw new \InvalidArgumentException('Bitte wählen, was mit den abweichenden Einträgen geschehen soll.');
         $s = (array)self::importStand();
         if (!$anwenden && is_array($s['vorschau'] ?? null)) return $s['vorschau'];
@@ -1781,10 +1781,13 @@ final class Verzeichnis {
 
     // ---- Liste der Privatpatienten (eigene Suche in T2med): setzt nur die Marke „Privat“ ------------------------------------
 
-    private static function fuerPrivat(array $s): bool { return ($s['art'] ?? '') === 'privat'; }
+    private static function artVon(array $s): string { return (string)($s['art'] ?? 'alle'); }
 
-    /** Ist die Liste, die gerade bereitliegt, eine Liste der Privatpatienten? */
-    public static function importPrivat(): bool { return self::fuerPrivat((array)self::importStand()); }
+    /** Wofür die Liste ist, die gerade bereitliegt: alle (ganze Patientenliste) | privat | recall (Recall::ausListe). */
+    public static function importArt(): string { return self::artVon((array)self::importStand()); }
+
+    /** Beim Lesen ausgelassene Zeilen der Liste, die gerade bereitliegt. */
+    public static function importZahlen(): array { $s = (array)self::importStand(); return ['verstorben' => (int)($s['verstorben'] ?? 0), 'ohne_nummer' => (int)($s['ohne_nummer'] ?? 0)]; }
 
     /**
      * Vorschau bzw. mit $anwenden das Markieren: Wer in der Liste steht, bekommt „Privat“. Namen, Nummern, Kontaktdaten und alle, die nicht in der Liste
@@ -1793,7 +1796,7 @@ final class Verzeichnis {
      * gesetzlich, andere und fehlen.
      */
     public static function privatListe(bool $anwenden = false, string $wer = ''): array {
-        if (!self::importOffen() || !self::importPrivat()) throw new \InvalidArgumentException('Es liegt keine Liste der Privatpatienten bereit. Bitte die Datei noch einmal hochladen.');
+        if (!self::importOffen() || self::importArt() !== 'privat') throw new \InvalidArgumentException('Es liegt keine Liste der Privatpatienten bereit. Bitte die Datei noch einmal hochladen.');
         $s = (array)self::importStand();
         if (!$anwenden && is_array($s['vorschau'] ?? null)) return $s['vorschau'];
         $o = self::privatRechnen($s, $anwenden, $wer);

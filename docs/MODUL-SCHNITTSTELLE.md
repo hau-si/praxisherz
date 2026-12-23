@@ -1135,6 +1135,15 @@ Dokumente bieten die Arbeitsplätze als Ziel an. Das Modul schreibt `fuer-aufgab
 Aufgaben zählt je Modul, Art und Ziel, was heute fällig ist und die Person selbst, einen ihrer heutigen Arbeitsplätze oder alle betrifft.
 Fehlt ein Modul, fehlt sein Ordner; dann geschieht auf beiden Seiten nichts.
 
+## Erinnerungen abbestellen (Briefkasten → Fragebogen → Basis, Basis ab 0.22.0-beta.468)
+
+Der Fragebogen legt nach jedem gelungenen Abgleich im Ordner der Verbindung `arbeitsplatz` ab (0660, zuerst als Punktdatei, dann umbenannt):
+
+- `recall-briefkasten.json`: `{"format": 1, "url": "https://…", "abbestellen": true, "zeit": 1790000000}` – `abbestellen` nur, wenn der Briefkasten die Seite
+  `/a/<Kennung>` kann (Feld `abbestellt` in der Antwort auf `/v1/abgleich`). Ist die Meldung älter als 15 Minuten, verschickt der Recall nichts.
+- `recall-abbestellt-<Kennung>.json`: `{"format": 1, "kennung": "<22 Zeichen>", "stand": "weg"|"doch", "zeit": …}`. Die Basis kennt den Patienten zur
+  Kennung, setzt „Erinnerungen“ auf Nein (bzw. zurück) und löscht die Datei. Quittiert wird beim nächsten Abgleich mit `abbestellt_quittung: [[Kennung, Stand]]`.
+
 ## Vertretungsanfrage (Basis → Fragebogen → Basis, Basis ab 0.22.0-beta.377)
 
 Die Basis fragt für ihre Urlaube bei Vertretungspraxen an (Praxis → Öffnungszeiten → Vertretung). Hat das Modul Fragebogen die Verbindungen

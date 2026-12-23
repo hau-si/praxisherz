@@ -634,6 +634,7 @@ final class Einladungen {
         $bwQuittung = json_decode(Speicher::wert('bw_quittung'), true);
         $bwQuittung = is_array($bwQuittung) ? array_values(array_filter($bwQuittung, 'is_int')) : [];
         $marke = Bewertung::marke($k);
+        $abQuittung = Recall::quittung();
         for ($runde = 0; $runde < 6; $runde++) {
             $hoch = [];
             $gross = 0;
@@ -650,13 +651,14 @@ final class Einladungen {
             $feste = FesteLinks::fuerBriefkasten($praxis, $marke);
             [$ok, $antwort, $meldung] = Postfach::abgleich($k, ['neu' => $hoch, 'weg' => $weg, 'quittung' => $quittung, 'tablets' => Tablets::fuerBriefkasten($k, $praxis),
                 'tablet_auftrag' => $post['auftrag'], 'tablet_weg' => $post['weg'], 'umfrage' => Bewertung::fuerBriefkasten($k, $praxis), 'bewertung_quittung' => $bwQuittung,
-                'rechtliches' => Postfach::rechtliches(), 'feste' => $feste, 'feste_quittung' => $festeQuittung]);
+                'rechtliches' => Postfach::rechtliches(), 'feste' => $feste, 'feste_quittung' => $festeQuittung, 'abbestellt_quittung' => $abQuittung]);
             if (!$ok) {
                 Postfach::festhalten(false, $meldung, $neu);
                 return ['ok' => false, 'meldung' => $meldung, 'neu' => $neu, 'verworfen' => $verworfen];
             }
             $quittung = [];
             Speicher::setzen('quittung', '[]');
+            $abQuittung = Recall::uebernehmen($k, $antwort);
             if (Speicher::wert('bk_daten') !== (($antwort['daten'] ?? false) === true ? '1' : '')) Speicher::setzen('bk_daten', ($antwort['daten'] ?? false) === true ? '1' : '');
             if (Speicher::wert('bk_abrechnung') !== (($antwort['abrechnung'] ?? false) === true ? '1' : '')) Speicher::setzen('bk_abrechnung', ($antwort['abrechnung'] ?? false) === true ? '1' : '');
             if (Speicher::wert('bk_versicherung') !== (($antwort['versicherung'] ?? false) === true ? '1' : '')) Speicher::setzen('bk_versicherung', ($antwort['versicherung'] ?? false) === true ? '1' : '');

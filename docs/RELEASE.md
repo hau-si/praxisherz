@@ -1,5 +1,20 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.468
+
+- **Recall (Praxis → Recall):** Patienten an einen Termin erinnern, eine Karte je Anlass (Grippeimpfung, Gesundheitsuntersuchung, Sono-Kontrolle,
+  Aortenscreening, Impfung auffrischen; änderbar). Vormerken über eine Liste aus T2med (CSV) mit Vorschau, über „+“ oder „Erinnern“ in der Patientenkarte.
+- Verschickt wird nur nach Klick und nur mit Einwilligung „Erinnerungen“ – geprüft beim Einreihen und noch einmal unmittelbar vor dem Versand. Weg: E-Mail,
+  sonst SMS, sonst „Bitte anrufen“. Der Text nennt nie den Anlass.
+- **Langsamer Versand über eine Warteliste**, damit der E-Mail-Anbieter das Konto nicht sperrt: einstellbar unter Recall → Einstellungen (Vorgabe 20 in der
+  Stunde, 200 am Tag). Rechnungen, Dokumente und Fragebögen gehen sofort und zählen beim Tag mit. Anhalten und Zurücknehmen jederzeit; nach drei Fehlschlägen
+  hintereinander hält sie von selbst an. Nur an Praxistagen im eingestellten Zeitfenster.
+- **Abbestellen mit einem Klick** in jeder Nachricht und über den Knopf „Abbestellen“ im Mailprogramm. Braucht Fragebogen 0.1.0-beta.97 und Briefkasten
+  0.1.0-beta.22 auf dem Webspace; ohne ihn wird nichts verschickt.
+- Eigenes Recht „Recall“ (MFA vorgewählt), eigene Datenbank nur für die Basis, in der Sicherung enthalten.
+- Noch nicht dabei: automatischer Versand, zweite Erinnerung, Antwort über den Link, Zuordnung von Zustellfehlern, die erst nach dem Versand zurückkommen.
+- Nicht mit echtem E-Mail- oder SMS-Versand, echter Liste aus T2med, echtem Webspace oder auf der VM geprüft. Texte und Einwilligung nicht rechtlich geprüft.
+
 ## 0.22.0-beta.467
 
 - **Privatpatienten als Liste markieren** (Praxis → Verzeichnis → Liste einlesen): CSV aus einer eigenen Patientensuche in T2med, nach einer Vorschau bekommen alle

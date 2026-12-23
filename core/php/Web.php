@@ -312,6 +312,7 @@ final class Web {
         if ($this->oidc && $r->path === '/oidc/abmelden') return $get ? $this->oidcLogoutPage($r) : $this->oidcLogout($r);
         if ($r->path === '/verwaltung/zeiten') return $this->zeiten($r, $get);
         if (str_starts_with($r->path, '/verwaltung/patienten')) return $this->patienten($r, $get);
+        if (str_starts_with($r->path, '/verwaltung/recall')) return $this->recall($r, $get);
         if ($r->path === '/verwaltung/texte') return $this->texte($r, $get);
         if ($r->path === '/patienten/wahl' && $get) return $this->patientenWahl($r);
         if ($r->path === '/verwaltung/zeiten/aushang.pdf' && $get) return $this->aushangPdf($r);
@@ -434,7 +435,7 @@ final class Web {
         if (!$this->darfPatienten()) throw new Problem('Für das Verzeichnis fehlt das Recht (Praxis → Benutzer und Gruppen).', 403);
         $p = PatientenSeite::PFAD;
         $wer = (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
-        $liste = [$p . '/einlesen' => false, $p . '/privat' => true][$r->path] ?? null;       // ganze Patientenliste | nur die Privatpatienten
+        $liste = [$p . '/einlesen' => 'alle', $p . '/privat' => 'privat'][$r->path] ?? null;       // ganze Patientenliste | nur die Privatpatienten
         if (!$get && ($liste !== null || $r->path === $p . '/einlesen/lesen' || $r->path === $p . '/privat/lesen')) {
             try {
                 if ($liste === null) return Response::json(['ok' => true] + Verzeichnis::importLesen(0.7));
@@ -539,7 +540,7 @@ final class Web {
         $seite = new PatientenSeite((string)$this->session['csrf'], ((int)$this->session['user_admin'] === 1), isset($this->patientenNutzer()['fragebogen']));
         $st = Verzeichnis::stand();
         if ($ansicht === 'pruefen' && Verzeichnis::importOffen()) {
-            try { $body = Verzeichnis::importPrivat() ? $seite->pruefenPrivat(Verzeichnis::privatListe()) : $seite->pruefen(Verzeichnis::abgleich()); } catch (\InvalidArgumentException $e) { $fehler ??= $e->getMessage(); $body = $seite->einlesen($st); }
+            try { $body = Verzeichnis::importArt() === 'recall' ? $seite->einlesen($st) : (Verzeichnis::importArt() === 'privat' ? $seite->pruefenPrivat(Verzeichnis::privatListe()) : $seite->pruefen(Verzeichnis::abgleich())); } catch (\InvalidArgumentException $e) { $fehler ??= $e->getMessage(); $body = $seite->einlesen($st); }
         } elseif ($ansicht === 'einlesen' || $ansicht === 'pruefen') $body = $seite->einlesen($st);
         elseif ($ansicht === 'einstellungen') $body = $seite->einstellungen($st, array_values($this->patientenNutzer()));
         elseif ($ansicht === 'uebersicht') {
@@ -559,6 +560,98 @@ final class Web {
         }
         return Response::html(V::page($ansicht === 'uebersicht' ? 'Patient' : 'Verzeichnis', V::error($fehler) . $body, $this->nav(), $this->config->practice, 'Praxis',
             ['werkzeuge' => PatientenSeite::werkzeuge($ansicht === 'uebersicht' ? '' : $ansicht, $art), 'breit' => true]), $fehler ? 422 : 200);
+    }
+
+    // ---- Recall (Praxis → Recall; Recht „core:recall“, MFA vorgewählt) ------------------------------------------------
+
+    private function darfRecall(): bool { return in_array('recall', $this->users->basisRechte((int)$this->session['user_id']), true); }
+
+    private function recall(Request $r, bool $get): Response {
+        if (!$this->darfRecall()) throw new Problem('Für den Recall fehlt das Recht (Praxis → Benutzer und Gruppen).', 403);
+        $p = RecallSeite::PFAD;
+        if (!$get && in_array($r->path, ['/verwaltung/recall/einlesen', '/verwaltung/recall/einlesen/lesen'], true)) {
+            try {
+                return Response::json(['ok' => true] + ($r->path === '/verwaltung/recall/einlesen' ? Verzeichnis::importTeil($r->body, (int)$r->get('von', 12), (int)$r->get('gesamt', 12), null, 'recall') : Verzeichnis::importLesen(0.7)));
+            } catch (\InvalidArgumentException $e) {
+                return Response::json(['ok' => false, 'fehler' => $e->getMessage()], 422);
+            }
+        }
+        if ($r->path !== $p) throw new Problem('Seite nicht gefunden.', 404);
+        $recall = new Recall($this->db, new Zeiten($this->db), $this->config->dataDir, Recall::praxis($this->db, $this->config->practice));
+        $wer = (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
+        $q = $get ? fn(string $k, int $max = 12): string => $r->get($k, $max) : fn(string $k, int $max = 12): string => $r->field($k, $max);
+        $anlass = (int)$q('anlass');
+        if ($anlass > 0 && !isset($recall->anlaesse()[$anlass])) $anlass = 0;
+        $ansicht = $get ? $r->get('ansicht', 20) : '';
+        $fehler = null;
+        $eingabe = [];
+        $bearbeiten = $get ? $r->get('bearbeiten', 12) : '';
+        $rid = (int)$q('rid');
+        if (!$get) {
+            $aktion = $r->field('aktion', 30);
+            $liste = $p . '?' . http_build_query(($anlass > 0 ? ['anlass' => $anlass] : []) + ['gruppe' => $r->field('gruppe', 12)]);
+            try {
+                switch ($aktion) {
+                    case 'schicken':
+                        $n = $recall->schicken($anlass, $wer, (int)$r->field('id', 12));
+                        $this->audit->write((string)$this->session['login'], 'recall-warteliste', (string)$n);
+                        $fertig = $recall->fertig();
+                        $this->flash($n === 0 ? 'Es war niemand mehr fällig.' : ($n === 1 ? '1 Erinnerung steht' : $n . ' Erinnerungen stehen') . ' in der Warteliste.' . ($fertig > 0 && $recall->angehalten() === '' ? ' Fertig etwa ' . date('d.m., H:i', $fertig) . ' Uhr.' : ''));
+                        return Response::redirect($r->field('id', 12) !== '' ? $liste : $p);
+                    case 'schritt':
+                        $this->flash($recall->schritt((int)$r->field('id', 12), $r->field('was', 12), $wer, $r->field('datum', 12)));
+                        return Response::redirect($liste);
+                    case 'anhalten': case 'weiter':
+                        $recall->anhalten($aktion === 'anhalten');
+                        $this->flash($aktion === 'anhalten' ? 'Angehalten. Es geht nichts mehr hinaus, bis Sie weiter verschicken.' : 'Der Versand läuft wieder.');
+                        return Response::redirect($p);
+                    case 'zurueck-alle':
+                        $this->flash($recall->allesZurueck() . ' zurückgenommen. Sie stehen wieder unter „fällig“.');
+                        return Response::redirect($p);
+                    case 'vormerken':
+                        $recall->vormerken($rid, $anlass, $r->field('faellig', 12), $wer);
+                        $this->flash('Vorgemerkt.');
+                        return Response::redirect($p . '?anlass=' . $anlass);
+                    case 'import':
+                        $erg = $recall->ausListe($anlass, true, $r->field('faellig', 12), $wer);
+                        $n = $erg['mail'] + $erg['sms'] + $erg['anrufen'] + $erg['ohne'] + $erg['nein'];
+                        $this->audit->write((string)$this->session['login'], 'recall-liste', (string)$n);
+                        $this->flash($n . ' vorgemerkt. Verschickt wird erst, wenn Sie auf „schicken“ drücken.');
+                        return Response::redirect($p . '?anlass=' . $anlass);
+                    case 'import-abbrechen':
+                        if (Verzeichnis::importArt() === 'recall') Verzeichnis::importAbbrechen();
+                        return Response::redirect($p);
+                    case 'anlass':
+                        $recall->anlassSpeichern((int)$r->field('id', 12), $r->post);
+                        $this->flash('Gespeichert.');
+                        return Response::redirect($p);
+                    case 'anlass-loeschen':
+                        $recall->anlassLoeschen((int)$r->field('id', 12));
+                        $this->flash('Anlass gelöscht.');
+                        return Response::redirect($p);
+                    case 'einstellungen':
+                        $recall->einstellungenSpeichern($r->post);
+                        $this->flash('Gespeichert.');
+                        return Response::redirect($p . '?ansicht=einstellungen');
+                    default: throw new Problem('Unbekannte Aktion.', 400);
+                }
+            } catch (\InvalidArgumentException $e) {
+                $fehler = $e->getMessage();
+                if ($aktion === 'einstellungen') { $ansicht = 'einstellungen'; $eingabe = array_map(static fn($x) => is_string($x) ? $x : '', $r->post); }
+                elseif ($aktion === 'anlass') { $bearbeiten = (int)$r->field('id', 12) > 0 ? $r->field('id', 12) : 'neu'; $eingabe = array_map(static fn($x) => is_string($x) ? $x : '', $r->post); }
+                elseif ($aktion === 'import') $ansicht = 'einlesen';
+            }
+        }
+        $seite = new RecallSeite($recall, (string)$this->session['csrf'], isset($this->users->access((int)$this->session['user_id'])[self::TEL_MODUL]), $this->darfPatienten());
+        if ($bearbeiten !== '') $body = $seite->anlass((int)$bearbeiten, $eingabe);
+        elseif ($ansicht === 'einstellungen') $body = $seite->einstellungen($eingabe);
+        elseif ($ansicht === 'verlauf') $body = $seite->verlauf();
+        elseif ($ansicht === 'einlesen') $body = $seite->einlesen($anlass, Verzeichnis::importOffen() && Verzeichnis::importArt() === 'recall' ? $recall->ausListe($anlass) : null);
+        elseif ($rid > 0 || $q('neu', 2) === '1') $body = $seite->neu($rid, $anlass, $get ? $r->get('q', 100) : '');
+        elseif ($anlass > 0 || $q('gruppe') !== '') $body = $seite->liste($anlass, $q('gruppe'));
+        else $body = $seite->start();
+        $recall->merken();
+        return Response::html(V::page('Recall', V::error($fehler) . $body, $this->nav(), $this->config->practice, 'Praxis', ['werkzeuge' => RecallSeite::werkzeuge($ansicht)]), $fehler ? 422 : 200);
     }
 
     private function zeiten(Request $r, bool $get, ?string $fehler = null, ?array $eingabe = null): Response {
@@ -1447,6 +1540,7 @@ final class Web {
         $out = ['apps' => $apps, 'ids' => $meta, 'admin' => $admin, 'login' => $login, 'name' => (string)($ich['display'] ?? ''), 'farbe' => $this->users->farbe($uid), 'sitzung' => $sitzung, 'karte' => $karte, 'ton' => $this->tonAn($uid), 'basis' => $this->users->basisRechte($uid)] + ($rechte ? ['rechte' => $rechte] : []);
         // Module, die melden, was ansteht (`[web] hinweise`): core.js setzt ihre Zähler in die Seitenleiste.
         $out['hinweise'] = array_keys(array_filter($meta, fn($id) => $this->modules->wantsHints($id)));
+        if (in_array('recall', $this->users->basisRechte($uid), true)) $out['recall'] = (int)$this->db->setting('recall.zahl');
         if ($admin) {
             $h = $this->menuHints();
             $out['zaehler'] = $h['zaehler'];
@@ -4876,7 +4970,7 @@ final class Web {
             || !hash_equals(self::moduleCsrf((string)$this->session['csrf'], $modul), is_string($json['csrf'] ?? null) ? $json['csrf'] : '')) {
             return Response::json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         }
-        $karte = new PatientenKarte($this->darfPatienten(), isset($this->patientenNutzer()['fragebogen']) && !$this->liz()->gesperrt('fragebogen'));
+        $karte = new PatientenKarte($this->darfPatienten(), isset($this->patientenNutzer()['fragebogen']) && !$this->liz()->gesperrt('fragebogen'), $this->darfRecall());
         $wer = ($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
         // Nur die Übersicht der Basis nennt den Eintrag über seine Kennung (ihr Patient steht fest, auch ohne Nummer); Module immer über den Patienten
         $rid = $modul === 'core' && is_int($json['rid'] ?? null) ? $json['rid'] : 0;
@@ -6138,7 +6232,7 @@ final class Web {
         foreach ($meta as $k => $m) $meta[$k]['todo'] = $m['settings'] !== null ? count(array_keys($offen, $m['settings'], true)) : 0;
         return ['apps' => $apps, 'appmeta' => $meta, 'settings' => $settings, 'login' => $this->session['login'], 'name' => (string)($this->session['display'] ?? ''), 'farbe' => $this->users->farbe((int)$this->session['user_id']), 'admin' => $admin, 'csrf' => $this->session['csrf'],
             'sitzung' => (int)$this->session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), 'karte' => !empty($this->session['karte']) || ($this->req !== null && $this->kartenBrowser($this->req)), 'ton' => $this->tonAn((int)$this->session['user_id']),
-            'basis' => $this->users->basisRechte((int)$this->session['user_id']),
+            'basis' => $this->users->basisRechte((int)$this->session['user_id']), 'recall' => $this->darfRecall() ? (int)$this->db->setting('recall.zahl') : 0,
             'updates' => $admin && $this->updates ? $this->updates->count() : 0, 'module' => $admin && $this->store ? $this->store->count() : 0, 'sicherung' => $admin && $this->backup ? $this->backup->count() : 0,
             'pfad' => $this->req?->path ?? '', 'einrichtung' => $admin ? $this->openSteps() : 0, 'offenLogo' => $admin && $this->openSteps() > 0, 'offen' => $admin ? $this->openPaths() : []];
     }

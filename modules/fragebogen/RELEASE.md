@@ -1,5 +1,10 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.97
+
+- Reicht Abbestellungen von Erinnerungen (Praxis → Recall) vom Briefkasten an die Basis weiter und meldet, ob er erreichbar ist. Braucht Basis
+  0.22.0-beta.468 und Briefkasten 0.1.0-beta.22 auf dem Webspace. Nicht mit echtem Webspace geprüft.
+
 ## 0.1.0-beta.96
 
 - „Daten prüfen“ am Tablet fragt bei unbekannter Versicherung danach und bei „Privat“ gleich nach Rechnungsweg und PVS. Braucht Basis 0.22.0-beta.467 und

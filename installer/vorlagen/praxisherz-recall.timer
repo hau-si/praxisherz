@@ -1,0 +1,10 @@
+[Unit]
+Description=Praxisherz Recall jede Minute
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=60s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

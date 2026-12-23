@@ -136,6 +136,14 @@ const ROUTEN = [
         ['POST', '/verwaltung/patienten/privat?von=0&gesamt=10', K_ZEITEN, ['ok' => 422]], ['POST', '/verwaltung/patienten/privat/lesen', K_ZEITEN, ['ok' => 422]],
         ['GET', '/verwaltung/patienten/gibt-es-nicht', K_ZEITEN, ['ok' => 404]],
     ],
+    // -- Recall: Basis-Recht core:recall (Gruppe MFA hat es auch) --
+    '/verwaltung/recall*' => [
+        ['GET', '/verwaltung/recall', K_ZEITEN], ['GET', '/verwaltung/recall?ansicht=einstellungen', K_ZEITEN], ['GET', '/verwaltung/recall?neu=1', K_ZEITEN], ['GET', '/verwaltung/recall?anlass=1', K_ZEITEN],
+        ['POST', '/verwaltung/recall', K_ZEITEN, ['post' => ['aktion' => 'anhalten'], 'ok' => 303]],
+        ['GET', '/verwaltung/recall/gibt-es-nicht', K_ZEITEN, ['ok' => 404]],
+    ],
+    '/verwaltung/recall/einlesen' => [['POST', '/verwaltung/recall/einlesen?von=0&gesamt=10', K_ZEITEN, ['ok' => 422]]],
+    '/verwaltung/recall/einlesen/lesen' => [['POST', '/verwaltung/recall/einlesen/lesen', K_ZEITEN, ['ok' => 422]]],
     '/patienten/wahl' => [['GET', '/patienten/wahl?q=muster', K_ZEITEN]],
     // -- Verwaltung: nur Basis-Admin (admin()) --
     '/verwaltung/*' => [['GET', '/verwaltung/gibt-es-nicht', K_ADMIN, ['ok' => 404]], ['POST', '/verwaltung/gibt-es-nicht', K_ADMIN, ['ausgelassen' => 'nur Ablehnung']]],
@@ -257,7 +265,7 @@ function rr_umgebung_bauen(): array {
     // Mitarbeiterin der Gruppe MFA: hat von Haus aus das Basis-Recht core:zeiten.
     [$zid] = $env->user('dora');
     $env->users->setRoles($zid, ['MFA']);
-    check($env->users->basisRechte($zid) === ['zeiten', 'patienten', 'texte'], 'Gruppe MFA ohne Rechte core:zeiten, core:patienten und core:texte');
+    check($env->users->basisRechte($zid) === ['zeiten', 'patienten', 'recall', 'texte'], 'Gruppe MFA ohne Rechte core:zeiten, core:patienten, core:recall und core:texte');
     $rollen = ['admin' => $admin];
     foreach (['mitarbeiterin' => 'carla', 'zeiten' => 'dora'] as $rolle => $login) {
         $b = new Browser($env); $web($b);

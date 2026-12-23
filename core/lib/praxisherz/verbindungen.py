@@ -1023,6 +1023,12 @@ def distribute(config: dict) -> list[str]:
     for old in (ETC / 'module').glob('*.json') if (ETC / 'module').is_dir() else []:
         if old.name not in wanted:
             old.unlink()
+    # Recall der Basis (Praxis → Recall): eigener Ausgang, in den nur ph-core schreibt.
+    try:
+        _eigener_ordner(NACHRICHTEN_SPOOL / 'recall', 'ph-core', 'ph-nachrichten' if CHOWN and _group_exists('ph-nachrichten') else None)
+        senden.append('recall')
+    except (Fehler, OSError) as e:
+        notes.append(f'recall: Ordner für Nachrichten nicht anlegbar ({getattr(e, "strerror", None) or e})')
     # Zugänge für den Nachrichten-Dienst (nur ph-nachrichten liest sie) und die Liste der Module, deren Ausgang er abarbeitet.
     _write(ETC / 'nachrichten.json', {'sms': config.get('sms') or None, 'mail': config.get('mail') or None, 'module': sorted(senden),
                                       'mail_weitere': config.get('mail_weitere') or [], 'mail_wahl': mail_wahl_normal(config.get('mail_wahl')),
@@ -1426,6 +1432,8 @@ def test_mail(c: dict) -> str:
 
 
 MAIL_BEZUG = re.compile(r'^<[^<>\s]{3,190}>$')      # Message-ID einer Nachricht, auf die geantwortet wird
+# Link zum Abbestellen im Briefkasten des Fragebogens (/a/<Kennung>)
+ABBESTELLEN = re.compile(r'^https://[A-Za-z0-9./:_-]{3,320}/a/[A-Za-z0-9_-]{22}$')
 MAIL_MARKE = re.compile(r'^[0-9a-f]{16}$')          # Marke des Moduls: steht in der Message-ID, damit ein Zustellfehler zugeordnet werden kann
 
 
@@ -1452,6 +1460,9 @@ def send_mail(c: dict | None, to: list[str], subject: str, body: str, anhang: di
         bereich = str(c['absender']).rpartition('@')[2].strip('> ').lower()
         msg['Message-ID'] = f'<ph.{marke}.{secrets.token_hex(4)}@{bereich if re.fullmatch(r"[a-z0-9.-]{3,190}", bereich) else "praxisherz.invalid"}>'
         msg['X-Praxisherz-Marke'] = marke
+    ab = kopf.get('abbestellen')
+    if isinstance(ab, str) and ABBESTELLEN.match(ab):        # Knopf „Abbestellen“ im Mailprogramm, ein Klick (RFC 8058)
+        msg['List-Unsubscribe'], msg['List-Unsubscribe-Post'] = f'<{ab}>', 'List-Unsubscribe=One-Click'
     msg.set_content(body[:20000])
     if anhang:
         haupt, _, unter = str(anhang['typ']).partition('/')

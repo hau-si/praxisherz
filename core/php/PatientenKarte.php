@@ -9,7 +9,7 @@ namespace Praxisherz\Core;
  * hier noch einmal gesucht (nur sicher: Patientennummer oder Name und Geburtsdatum), eine Kennung aus dem Browser zählt nie.
  */
 final class PatientenKarte {
-    public function __construct(private bool $darf, private bool $fragebogen) {}
+    public function __construct(private bool $darf, private bool $fragebogen, private bool $recall = false) {}
 
     /** @return array<string,mixed>|null null = kein Recht oder kein sicherer Treffer */
     public function stand(array $patient): ?array {
@@ -141,6 +141,7 @@ final class PatientenKarte {
             'sms' => self::kurz($alle['sms'], 'SMS'), 'erinnerung' => self::kurz($alle['erinnerung'], 'Erinnerungen'),
             'abrechnung' => Verzeichnis::abrechnungGefragt($e) ? self::abrechnung($alle['abrechnung']) : null,
             'link' => PatientenSeite::PFAD . '?id=' . (int)$e['rid'], 'uebersicht' => PatientenSeite::uebersichtAdresse((int)$e['rid']),
+            'recall' => $this->recall ? RecallSeite::PFAD . '?neu=1&rid=' . (int)$e['rid'] : '',
             'notizen' => array_map(static fn(array $n): array => ['id' => (int)$n['nid'], 'text' => (string)$n['text'], 'wer' => (string)$n['wer'], 'wann' => date('d.m.Y', (int)$n['zeit'])], Verzeichnis::notizen((int)$e['rid'])),
             'mail' => ['marke' => $marke, 'kurz' => $schriftlich ? 'E-Mail' : $marke, 'stufe' => $stufe, 'text' => $text . ($grund !== '' ? ' – letzter Versuch: ' . $grund : ''),
                 'seit' => $schriftlich || $ein !== '' ? $tag((int)$e['einw_zeit']) : ($angefragt > 0 ? $tag($angefragt) : ''), 'quelle' => $ein !== '' && $ein !== 'geschickt' ? $quelle : '',

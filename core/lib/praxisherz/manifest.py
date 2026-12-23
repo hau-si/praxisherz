@@ -37,7 +37,7 @@ PORT = re.compile(r'^(\d{1,5})(?:-(\d{1,5}))?$')
 CONTROL = re.compile(r'[\x00-\x1f\x7f-\x9f  ]')
 
 # IDs, die Benutzer, Datenordner oder Dienste der Basis belegen.
-RESERVED_IDS = frozenset({'core', 'praxisherz', 'admin', 'ablage', 'sicherung', 'drucker', 'zertifikat', 'firewall',
+RESERVED_IDS = frozenset({'core', 'recall', 'praxisherz', 'admin', 'ablage', 'sicherung', 'drucker', 'zertifikat', 'firewall',
                           'update', 'updates', 'beta', 'stabil', 'requests', 'run'})
 # Pfade des Webinterfaces der Basis.
 RESERVED_PATHS = frozenset({'/anmelden', '/abmelden', '/verwaltung', '/einrichtung', '/konto', '/hilfe', '/assets',

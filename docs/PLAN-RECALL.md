@@ -1,6 +1,6 @@
 # Plan: Recall (Patienten erinnern)
 
-Stand 22.12.2026, Entwurf. Noch nichts gebaut. Wunsch des Nutzers: Erinnerungsfunktion, die sich auf die Einwilligung des Patienten beruft
+Stand 23.12.2026. Stufe 1 gebaut (Basis 0.22.0-beta.468, Entwurf B mit einer Karte je Anlass). Wunsch des Nutzers: Erinnerungsfunktion, die sich auf die Einwilligung des Patienten beruft
 und bevorzugt per E-Mail schreibt, sonst per SMS.
 
 ## Grundsätze
@@ -19,6 +19,8 @@ und bevorzugt per E-Mail schreibt, sonst per SMS.
   `List-Unsubscribe` und `List-Unsubscribe-Post` (Knopf „Abbestellen“ im Mailprogramm). Abgleich jede Minute, dazu unmittelbar vor jedem Versand;
   ist der Briefkasten nicht erreichbar, wartet der automatische Versand. Folge: „Erinnerungen: nein“ im Verzeichnis (Quelle „vom Patienten
   abbestellt“), alles Offene gestoppt; E-Mail- und SMS-Einwilligung bleiben. Gehört in Stufe 1.
+- **Langsam über eine Warteliste** (Wunsch des Nutzers 23.12.2026): einstellbar im Recall, Vorgabe 20 in der Stunde und 200 am Tag; andere E-Mails gehen
+  vor und zählen beim Tag mit.
 - Kein Anlass wird geraten. Fachliche Abstände trägt die Praxis selbst ein bzw. bestätigt die Vorschläge vor dem Einschalten.
 
 ## Woher der Anlass kommt
@@ -29,8 +31,8 @@ T2med gibt über die dokumentierte Schnittstelle keine Liste fälliger Untersuch
 2. **Aus Praxisherz:** abgeschlossene Sonographie (Kontrolle in …), ausgefüllte Gesundheitsuntersuchung ⇒ Vorschlag, nie von selbst.
 3. **Liste aus T2med (CSV) – Hauptweg für viele Patienten (Wunsch des Nutzers 22.12.2026, in Stufe 1):** Patientensuche in T2med, Datei auf
    die Recall-Seite ziehen, Anlass und Termin wählen. Gleiche Datei und gleicher Einleser wie im Verzeichnis (`Verzeichnis::csvLesen`).
-   - Zuordnung nur über die Patientennummer, Geburtsdatum als Gegenprobe; wer im Verzeichnis fehlt, wird mit angelegt (Kontaktdaten nach den
-     Regeln des Verzeichnisses), Verstorbene fallen weg.
+   - Zuordnung nur über die Patientennummer, Geburtsdatum als Gegenprobe; wer im Verzeichnis fehlt, wird ausgelassen und
+     gezählt (ohne Eintrag gibt es keine Einwilligung; zuerst dort einlesen), Verstorbene fallen weg.
    - Vorschau vor dem Übernehmen mit Zahlen: per E-Mail | per SMS | bitte anrufen | ohne Einwilligung | abgelehnt | schon vorgemerkt.
      Einzelne lassen sich abwählen.
    - „Ohne Einwilligung“ bekommt keine Erinnerung; die Liste bleibt für den nächsten Besuch (Marke an der Patientenkarte: Einwilligung erfragen).
@@ -42,8 +44,8 @@ T2med gibt über die dokumentierte Schnittstelle keine Liste fälliger Untersuch
 
 ## Aufbau
 
-- Daten in der Basis beim Verzeichnis (Tabelle `recall`: Patient, Anlass, fällig, Stand, Weg, gesendet, zweite Erinnerung, wer), weil dort
-  Einwilligung und Kontakt liegen und alle Module den Knopf brauchen. Module melden über `PraxisherzPatienten::melden`.
+- Daten in der Basis beim Verzeichnis in einer eigenen Datei `recall.sqlite`, die kein Modul lesen kann: Der Anlass sagt
+  etwas über die Gesundheit. Einwilligung und Kontakt kommen immer frisch aus dem Verzeichnis.
 - Seite Praxis → Recall: „Diese Woche fällig“ | „Bitte anrufen“ | „Geschickt“ | „Einstellungen“ (Anlässe mit Abstand und Text).
 - Versand über den Nachrichten-Ausgang: Monatsgrenzen für SMS, Absenderadresse, „Rückgängig“ und Rückmeldung bei Fehlern wie überall.
   Zeitfenster nur an Praxistagen zu Sprechzeiten; Höchstzahl je Tag, damit das Telefon nicht überläuft.
@@ -61,4 +63,3 @@ T2med gibt über die dokumentierte Schnittstelle keine Liste fälliger Untersuch
 ## Offen
 
 - Anlässe und Abstände der Praxis; Texte und Einwilligung nicht rechtlich geprüft (auch: gilt eine mündliche Zustimmung für Erinnerungen?).
-- Gestaltung: vor dem Bau drei Entwürfe zeigen.

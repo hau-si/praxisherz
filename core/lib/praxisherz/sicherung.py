@@ -1064,13 +1064,14 @@ def prepare() -> tuple[list[str], list[str], list[str]]:
     os.chmod(stand, 0o711)                    # die Modulbenutzer erreichen nur ihren eigenen Unterordner (die übrigen sind 0700)
     (stand / 'core').mkdir(mode=0o700)
     notes = []
-    db = DATA / 'core' / 'core.sqlite'
-    if db.is_file():
-        con = sqlite3.connect(f'file:{db}?mode=ro', uri=True, timeout=30)
-        try:
-            con.execute('VACUUM INTO ?', (str(stand / 'core' / 'core.sqlite'),))
-        finally:
-            con.close()
+    for name in ('core.sqlite', 'recall.sqlite'):          # recall.sqlite: Erinnerungen (Praxis → Recall)
+        db = DATA / 'core' / name
+        if db.is_file() and not db.is_symlink():
+            con = sqlite3.connect(f'file:{db}?mode=ro', uri=True, timeout=30)
+            try:
+                con.execute('VACUUM INTO ?', (str(stand / 'core' / name),))
+            finally:
+                con.close()
     # Verzeichnis der Basis (Praxis → Verzeichnis): ebenfalls als stimmige Kopie, die laufende Datei nie.
     vz = DATA / 'patienten' / 'patienten.sqlite'
     if vz.is_file() and not vz.is_symlink():
@@ -1084,7 +1085,7 @@ def prepare() -> tuple[list[str], list[str], list[str]]:
     paths = [str(stand), str(PRAXISHERZ_ETC), str(DATA / 'core')] + ([str(DATA / 'ablage' / '.ssh')] if (DATA / 'ablage' / '.ssh').is_dir() else [])
     # Nie in die Sicherung: das Passwort selbst, das Blatt mit dem Passwort, die laufende Datenbank (dafür der Stand oben).
     excludes = [str(ETC / 'passwort'), str(STATE / 'blatt.html'), str(DATA / 'core' / 'core.sqlite'), str(DATA / 'core' / 'core.sqlite-wal'),
-                str(DATA / 'core' / 'core.sqlite-shm'), str(DATA / 'core' / 'anfragen')]
+                str(DATA / 'core' / 'core.sqlite-shm'), str(DATA / 'core' / 'recall.sqlite'), str(DATA / 'core' / 'recall.sqlite-journal'), str(DATA / 'core' / 'anfragen')]
     registry = _registry()
     _system_stand(stand / SYSTEM, registry, notes)
     for m in registry:
@@ -1905,8 +1906,8 @@ def import_settings(path: Path, password: str, apply: bool, target: Path | None 
 
 
 # ---- Anfragen des Webinterfaces ----------------------------------------------------------------------------------
-STOP = {'core': ['systemctl stop praxisherz-patienten.path praxisherz-core-php.service praxisherz-patienten.service']}
-START = {'core': ['systemctl start praxisherz-core-php.service praxisherz-patienten.path']}
+STOP = {'core': ['systemctl stop praxisherz-patienten.path praxisherz-recall.timer praxisherz-core-php.service praxisherz-patienten.service praxisherz-recall.service']}
+START = {'core': ['systemctl start praxisherz-core-php.service praxisherz-patienten.path praxisherz-recall.timer']}
 
 
 def handle() -> None:

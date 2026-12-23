@@ -1898,6 +1898,15 @@ check(Einladungen::abgleichen($vtK2, 'Praxis Dr. med. Erika Beispiel')['ok'], 'A
 $vtA = json_decode((string)@file_get_contents("$vtDir/vertretung-$vtK.json"), true);
 check(is_array($vtA) && $vtA['antworten'] === [['urlaub' => 'aaaaaaaaaaaaaaaa', 'stand' => 'teil', 'tage' => ['2026-12-23', '2026-12-28']], ['urlaub' => 'bbbbbbbbbbbbbbbb', 'stand' => 'ganz', 'tage' => []]]
     && $vtA['notiz'] === 'Sprechstunde nur vormittags' && $vtA['name'] === 'Max Muster' && Einladungen::eins($vtE['id'])['status'] === 'abgelegt', 'Antwort an die Basis: ' . json_encode($vtA, JSON_UNESCAPED_UNICODE));
+// Recall der Basis: Stand des Briefkastens und Abbestellungen als Dateien, erst danach quittiert
+$rcS = json_decode((string)file_get_contents("$vtDir/recall-briefkasten.json"), true);
+check($rcS['url'] === $url && $rcS['abbestellen'] === true && time() - $rcS['zeit'] < 60 && substr(sprintf('%o', fileperms("$vtDir/recall-briefkasten.json")), -3) === '660', 'Stand an den Recall: ' . json_encode($rcS));
+$rcK = str_repeat('R', 22);
+check(bk($url, '/a/' . $rcK . '/weg', [])[0] === 200 && Einladungen::abgleichen($vtK2, 'Praxis')['ok'], 'abbestellt und abgeholt');
+$rcF = "$vtDir/recall-abbestellt-$rcK.json";
+check((json_decode((string)@file_get_contents($rcF), true)['stand'] ?? '') === 'weg', 'Abbestellung an die Basis');
+unlink($rcF); Einladungen::abgleichen($vtK2, 'Praxis'); @unlink($rcF); Einladungen::abgleichen($vtK2, 'Praxis');
+check(!is_file($rcF) && Speicher::wert('recall_quittung') === '[]', 'quittiert: kommt nicht wieder');
 file_put_contents("$dir/verbindungen/fragebogen.json", json_encode($vtVerb));
 \PraxisherzFragebogen\Vertretung::$ordner = null;
 

@@ -11,7 +11,7 @@ final class View {
      * „Praxis“ = was täglich gebraucht wird, „Einrichtung“ = selten Gebrauchtes mit Zwischenüberschriften. Nur Admins sehen beides ganz.
      */
     public const MENU = [
-        'Praxis' => ['' => ['/verwaltung/zeiten' => 'Öffnungszeiten', '/verwaltung/patienten' => 'Verzeichnis', '/verwaltung/texte' => 'Texte und Signatur', '/verwaltung/benutzer' => 'Benutzer und Gruppen', '/verwaltung/drucker' => 'Drucker']],
+        'Praxis' => ['' => ['/verwaltung/zeiten' => 'Öffnungszeiten', '/verwaltung/patienten' => 'Verzeichnis', '/verwaltung/recall' => 'Recall', '/verwaltung/texte' => 'Texte und Signatur', '/verwaltung/benutzer' => 'Benutzer und Gruppen', '/verwaltung/drucker' => 'Drucker']],
         'Einrichtung' => [
             'Praxis und Geräte' => ['/verwaltung/praxis' => 'Praxisdaten', '/hilfe/arbeitsplatz' => 'Arbeitsplätze', '/verwaltung/server' => 'Server'],
             'Anbindungen' => ['/verwaltung/t2med' => 'T2med', '/verwaltung/verbindungen' => 'Verbindungen', '/verwaltung/sso' => 'Dienste'],
@@ -29,6 +29,15 @@ final class View {
         ['Patientendaten erneut prüfen nach …', '/verwaltung/patienten?ansicht=einstellungen#pruefung', 'Praxis → Verzeichnis', 'daten prüfen intervall monate jahre aktualisieren abgleich handynummer einwilligung sms erinnerung'],
         ['Einwilligungen eines Patienten (E-Mail, SMS, Erinnerungen, PVS)', '/verwaltung/patienten', 'Praxis → Verzeichnis', 'einwilligung zustimmung pvs verrechnungsstelle abrechnung privatpatient schweigepflicht widerrufen abgelehnt'],
         ['Ortsvorwahl des Verzeichnisses', '/verwaltung/patienten?ansicht=einstellungen#ortsvorwahl', 'Praxis → Verzeichnis', 'vorwahl anruferkennung telefonbuch'],
+    ];
+
+    /** Suchziele des Recalls (für Admins in SUCHE_BASIS, sonst mit dem Recht „recall“). */
+    public const SUCHE_RECALL = [
+        ['Recall (Patienten erinnern)', '/verwaltung/recall', 'Praxis', 'recall erinnerung erinnern impfung vorsorge gesundheitsuntersuchung kontrolle wiedereinbestellen einbestellen fällig warteliste'],
+        ['Patient für eine Erinnerung vormerken', '/verwaltung/recall?neu=1', 'Praxis → Recall', 'recall vormerken erinnern patient kontrolle termin'],
+        ['Liste für den Recall einlesen', '/verwaltung/recall?ansicht=einlesen', 'Praxis → Recall', 'recall csv import liste t2med patientensuche'],
+        ['Erinnerungen: wie viele E-Mails in der Stunde und am Tag', '/verwaltung/recall?ansicht=einstellungen#grenzen', 'Praxis → Recall', 'recall grenze anzahl e-mails pro stunde tag gmail gesperrt sperre langsam drosseln uhrzeit'],
+        ['Text der Erinnerungen', '/verwaltung/recall?ansicht=einstellungen#texte', 'Praxis → Recall', 'recall text vorlage sms e-mail abbestellen terminbuchung link'],
     ];
 
     /** Suchziele der Texte (für Admins in SUCHE_BASIS, sonst mit dem Recht „texte“). */
@@ -273,11 +282,12 @@ final class View {
         if (!empty($nav['admin'])) {
             foreach (self::MENU as $gruppe => $teile) foreach ($teile as $items) foreach ($items as $href => $label) $seiten[] = [$label, $href, $gruppe, ''];
             foreach (self::SUCHE_BASIS as $e) $einst[] = $e;
-            foreach ([...array_slice(self::SUCHE_PATIENTEN, 1), ...self::SUCHE_TEXTE] as $e) $einst[] = $e;
+            foreach ([...array_slice(self::SUCHE_PATIENTEN, 1), ...array_slice(self::SUCHE_RECALL, 1), ...self::SUCHE_TEXTE] as $e) $einst[] = $e;
         } elseif (isset($nav['basis'])) {
             $b = (array)$nav['basis'];
             $seiten[] = in_array('zeiten', $b, true) ? ['Öffnungszeiten', '/verwaltung/zeiten', 'Praxis', 'urlaub feiertage vertretung'] : ['Urlaube', '/verwaltung/zeiten?ansicht=urlaube', 'Praxis', 'urlaub schließung vertretung'];
             if (in_array('patienten', $b, true)) foreach (self::SUCHE_PATIENTEN as $e) $seiten[] = $e;
+            if (in_array('recall', $b, true)) foreach (self::SUCHE_RECALL as $e) $seiten[] = $e;
             if (in_array('texte', $b, true)) foreach (self::SUCHE_TEXTE as $e) $seiten[] = $e;
         }
         return (string)json_encode(['seiten' => $seiten, 'einstellungen' => $einst, 'vorgaenge' => $vorg], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP);
@@ -291,7 +301,7 @@ final class View {
     /**
      * Frühere Namen der Basis → gemeinsame Symbole (core/php/Symbole.php). Neue Stellen nennen das Symbol direkt beim Namen, z. B. icon('loeschen').
      */
-    private const ALIAS = ['stift' => 'bearbeiten', '/' => 'start', '/konto' => 'person', 'settings' => 'einstellungen', 'st:zeit' => 'uhr', '/verwaltung/zeiten' => 'uhr', '/verwaltung/patienten' => 'adressbuch', '/verwaltung/texte' => 'bearbeiten', 'st:post' => 'senden', 'st:sms' => 'sms', 'st:aktualisieren' => 'aktualisieren', '/verwaltung/updates' => 'aktualisieren', 'st:oeffnen' => 'oeffnen', 'st:mehr' => 'mehr', 'st:papierkorb' => 'loeschen', 'st:schloss' => 'schloss', 'st:plus' => 'plus', 'st:euro' => 'euro', 'st:kalender' => 'kalender', 'st:stern' => 'stern', 'st:haken' => 'haken', 'st:zahnrad' => 'einstellungen', 'st:liste' => 'liste', 'st:hoch' => 'hoch', 'st:herunter' => 'herunter'];
+    private const ALIAS = ['stift' => 'bearbeiten', '/' => 'start', '/konto' => 'person', 'settings' => 'einstellungen', 'st:zeit' => 'uhr', '/verwaltung/zeiten' => 'uhr', '/verwaltung/patienten' => 'adressbuch', '/verwaltung/recall' => 'glocke', '/verwaltung/texte' => 'bearbeiten', 'st:post' => 'senden', 'st:sms' => 'sms', 'st:aktualisieren' => 'aktualisieren', '/verwaltung/updates' => 'aktualisieren', 'st:oeffnen' => 'oeffnen', 'st:mehr' => 'mehr', 'st:papierkorb' => 'loeschen', 'st:schloss' => 'schloss', 'st:plus' => 'plus', 'st:euro' => 'euro', 'st:kalender' => 'kalender', 'st:stern' => 'stern', 'st:haken' => 'haken', 'st:zahnrad' => 'einstellungen', 'st:liste' => 'liste', 'st:hoch' => 'hoch', 'st:herunter' => 'herunter'];
 
     /** Symbole, die nur die Basis braucht (Menüpunkte, Module, Rollen, Serverwerte). Alles Allgemeine steht in Symbole::ALLE. */
     private const ICONS = [
@@ -446,14 +456,14 @@ final class View {
         $kopf = '<div class="side-kopf' . ($pf >= 1 && $pf <= 20 ? ' pf-' . $pf : '') . '">' . $brand
             . ($wer !== '' ? '<a class="side-person" href="/konto" data-login="' . self::h((string)($nav['login'] ?? '')) . '" title="Angemeldet als ' . self::h($wer) . ' – zu „Mein Konto“">' . self::avatar($wer, []) . '<span><strong>' . self::h($wer) . '</strong><small>' . self::h('Mein Konto' . ((string)($nav['login'] ?? '') !== '' && $nav['login'] !== $wer ? ' · ' . $nav['login'] : '')) . '</small></span></a>' : '') . '</div>';
         $path = (string)($nav['pfad'] ?? '');
-        $badges = ['/verwaltung/einrichtung' => [(int)($nav['einrichtung'] ?? 0), 'Offene Punkte'], '/verwaltung/sicherung' => [(int)($nav['sicherung'] ?? 0), 'Hinweise zur Sicherung'],
+        $badges = ['/verwaltung/einrichtung' => [(int)($nav['einrichtung'] ?? 0), 'Offene Punkte'], '/verwaltung/sicherung' => [(int)($nav['sicherung'] ?? 0), 'Hinweise zur Sicherung'], '/verwaltung/recall' => [(int)($nav['recall'] ?? 0), 'Heute fällige Erinnerungen'],
             '/verwaltung/updates' => [(int)($nav['updates'] ?? 0), 'Neue Version verfügbar'], '/verwaltung/module' => [(int)($nav['module'] ?? 0), 'Neue Modulversion verfügbar']];
         $link = function (string $href, string $label, ?string $icon = null, string $sub = '') use ($path, $badges, $nav): string {
             $current = $path === $href || ($href !== '/' && str_starts_with($path, $href . '/'));
             [$n, $hint] = $badges[$href] ?? [0, ''];
             $todo = count(array_keys((array)($nav['offen'] ?? []), strtok($href, '?#') ?: $href, true));
             return '<a href="' . $href . '"' . ($current ? ' class="current" aria-current="page"' : '') . '><span>' . ($icon ?? self::icon($href)) . ($sub !== '' ? '<span class="menu-konto">' . self::h($label) . '<small>' . self::h($sub) . '</small></span>' : self::h($label)) . '</span>'
-                . ($n > 0 ? '<span class="badge" title="' . self::h($hint) . '">' . $n . '</span>' : '')
+                . ($n > 0 ? '<span class="badge' . ($href === '/verwaltung/recall' ? ' leise' : '') . '" title="' . self::h($hint) . '">' . $n . '</span>' : '')
                 . ($todo ? self::offenZahl($todo) : '') . '</a>';
         };
         // Suche (Entwurf A): Seiten, Einstellungen und Sprung in die Suche der Module; Ergebnisliste klappt darunter auf (core.js).
@@ -498,6 +508,7 @@ final class View {
             $menu .= '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>'
                 . (in_array('zeiten', $b, true) ? $link('/verwaltung/zeiten', 'Öffnungszeiten') : $link('/verwaltung/zeiten?ansicht=urlaube', 'Urlaube'))
                 . (in_array('patienten', $b, true) ? $link('/verwaltung/patienten', 'Verzeichnis') : '')
+                . (in_array('recall', $b, true) ? $link('/verwaltung/recall', 'Recall') : '')
                 . (in_array('texte', $b, true) ? $link('/verwaltung/texte', 'Texte und Signatur') : '') . '</details>';
         }
         $menu .= '</nav>';

@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.468",
+    "punkte": [
+      {
+        "titel": "Recall: Patienten erinnern",
+        "text": "Unter Praxis → Recall merken Sie Patienten für eine Erinnerung vor, etwa zur Grippeimpfung oder Gesundheitsuntersuchung: mit einer Liste aus T2med oder einzeln über „Erinnern“ in der Patientenkarte. Verschickt wird erst nach Ihrem Klick und nur an Patienten, die Erinnerungen zugestimmt haben.",
+        "link": "/verwaltung/recall",
+        "modul": ""
+      },
+      {
+        "titel": "Erinnerungen gehen langsam hinaus",
+        "text": "Damit Ihr E-Mail-Konto nicht gesperrt wird, warten Erinnerungen in einer Liste und gehen nacheinander hinaus. Wie viele in der Stunde und am Tag, stellen Sie im Recall unter „Einstellungen“ ein.",
+        "link": "/verwaltung/recall?ansicht=einstellungen#grenzen",
+        "modul": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.467",
     "punkte": [
       {

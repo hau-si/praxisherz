@@ -16,6 +16,8 @@ Fehlschläge beim Versand werden 30 Minuten lang erneut versucht. Je Modul höch
 Ob der Versand je Art gerade funktioniert, steht in STATE/stand.json (0644, ohne Empfänger und Inhalte): Die Basis zeigt einen
 Fehlschlag (z. B. abgelaufene Google-Anmeldung) sofort rot unter Einrichtung → Verbindungen und im Einrichtungs-Überblick.
 Ins Protokoll kommen nie Empfänger oder Inhalte, nur Modul, Art und Ergebnis.
+Der Recall der Basis (Praxis → Recall) legt seine Nachrichten genauso ab, im Ordner „recall“; wie schnell, bestimmt er selbst (Recall.php).
+Wie viele E-Mails heute hinausgingen, steht in STATE/tag.json (0644, nur die Zahl).
 Monatsgrenzen (grenzen.py): SMS der Module zählt dieser Dienst je Monat in STATE/monat.json (0644, nur Zahlen) und sperrt an der Grenze;
 die Warn-E-Mails für SMS und KI-Anfragen (Zahl aus dem Stand des KI-Dienstes) schickt er auch, je Monat und Stufe einmal.
 """
@@ -106,6 +108,11 @@ def pruefen(job: dict) -> dict:
                 if not isinstance(wert, str) or not muster.match(wert):
                     raise Fehler('Angabe zum Gesprächsfaden ungültig.')
                 out[feld] = wert
+        ab = job.get('abbestellen')          # Link zum Abbestellen (Recall): Kopfzeilen List-Unsubscribe
+        if ab not in (None, ''):
+            if not isinstance(ab, str) or not verbindungen.ABBESTELLEN.match(ab):
+                raise Fehler('Link zum Abbestellen ungültig.')
+            out['abbestellen'] = ab
         anhang = job.get('anhang')
         if anhang is not None:
             if not isinstance(anhang, dict) or anhang.get('typ') not in ANHANG_TYPEN:
@@ -125,7 +132,7 @@ def senden(cfg: dict, job: dict) -> None:
         else:
             # Absender: vom Modul gewünscht (job.von), sonst die für das Modul eingestellte Adresse, sonst die erste Verbindung
             verbindungen.send_mail(verbindungen.mail_konto(cfg, str(job.get('von') or '')), job['an'], job['betreff'], job['text'], job.get('anhang'),
-                                   {'antwort_auf': job.get('antwort_auf'), 'marke': job.get('marke')})
+                                   {'antwort_auf': job.get('antwort_auf'), 'marke': job.get('marke'), 'abbestellen': job.get('abbestellen')})
     except verbindungen.Fehler as e:
         raise Fehler(str(e)) from None
 
@@ -137,6 +144,17 @@ def _zaehler() -> dict:
         d = {}
     stunde = int(time.time() // 3600)
     return d if d.get('stunde') == stunde else {'stunde': stunde, 'anzahl': {}}
+
+
+def tag_zaehlen(n: int, now: float) -> None:
+    """Verschickte E-Mails des Tages (Empfänger, alle Module) in STATE/tag.json: Der Recall hält damit die Tagesgrenze des Anbieters ein."""
+    tag = time.strftime('%Y-%m-%d', time.localtime(now))
+    try:
+        d = json.loads((STATE / 'tag.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        d = {}
+    bisher = int(d.get('mail') or 0) if isinstance(d, dict) and d.get('tag') == tag else 0
+    _schreiben(STATE / 'tag.json', {'tag': tag, 'mail': bisher + n}, 0o644)
 
 
 def _schreiben(path: Path, data: dict, mode: int) -> None:
@@ -303,6 +321,8 @@ def _ausgang(mid: str, ordner: Path, cfg: dict, now: float, send, grenze: dict, 
         stand_merken(job['art'], True, now=now)
         zaehler['anzahl'][schluessel] = zaehler['anzahl'].get(schluessel, 0) + 1
         _schreiben(STATE / 'zaehler.json', zaehler, 0o600)
+        if job['art'] == 'mail':
+            tag_zaehlen(len(job['an']), now)
         if job['art'] == 'sms':
             monat['sms'] = int(monat['sms']) + 1
             _schreiben(STATE / 'monat.json', monat, 0o644)
@@ -331,7 +351,8 @@ def abarbeiten(now: float | None = None, send=senden) -> dict:
     zaehler = _zaehler()
     monat = _monat(now)
     grenze = grenzen.normal(cfg.get('grenzen'))
-    for mid in cfg.get('module', []):
+    # Der Recall zuletzt: Rechnungen, Dokumente und Fragebögen gehen vor.
+    for mid in sorted(cfg.get('module', []), key=lambda m: m == 'recall'):
         ordner = SPOOL / str(mid)
         if not MID.match(str(mid)) or not ordner.is_dir() or ordner.is_symlink():
             continue

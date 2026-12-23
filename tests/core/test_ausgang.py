@@ -81,6 +81,28 @@ class Ausgaenge(unittest.TestCase):
         for ab in ('x', True, int(jetzt) + 9999):        # ungültig oder viel zu weit weg: nie ewig liegen lassen
             self.assertFalse(self.n.zu_frueh({'ab': ab}, jetzt))
 
+    def test_recall_zuletzt_mit_tageszahl(self):
+        """Recall der Basis: geht nach den Nachrichten der Module, mit Kopfzeilen zum Abbestellen; die Zahl der E-Mails des Tages steht in tag.json."""
+        (self.t / 'nachrichten.json').write_text(json.dumps({'module': ['recall', 'alpha'], 'mail': {'art': 'smtp', 'absender': 'praxis@example.org'}}))
+        (self.t / 'nachrichten/recall').mkdir()
+        link = 'https://bogen.example.org/a/' + 'k' * 22
+        mail = {'art': 'mail', 'an': ['eva@example.org'], 'betreff': 'Erinnerung', 'text': 'Guten Tag'}
+        for ordner, name, job in (('recall', 'erinnerung1', {**mail, 'abbestellen': link}), ('recall', 'erinnerung2', {**mail, 'abbestellen': 'https://x.example.org/'}),
+                                  ('alpha', 'rechnung1', {**mail, 'an': ['a@example.org', 'b@example.org']})):
+            (self.t / 'nachrichten' / ordner / f'{name}.json').write_text(json.dumps(job))
+        briefe = []
+        with mock.patch.object(self.n.verbindungen, '_smtp', lambda c, f: f(mock.Mock(send_message=briefe.append))):
+            r = self.n.abarbeiten()
+        self.assertEqual((r['gesendet'], r['fehler']), (2, 1))
+        self.assertEqual([b['To'] for b in briefe], ['a@example.org, b@example.org', 'eva@example.org'])
+        self.assertEqual((briefe[1]['List-Unsubscribe'], briefe[1]['List-Unsubscribe-Post']), (f'<{link}>', 'List-Unsubscribe=One-Click'))
+        self.assertIsNone(briefe[0]['List-Unsubscribe'])
+        stand = json.loads((self.t / 'nstate/tag.json').read_text())
+        self.assertEqual(stand, {'tag': time.strftime('%Y-%m-%d'), 'mail': 3})
+        (self.t / 'nstate/tag.json').write_text(json.dumps({'tag': '2020-01-01', 'mail': 99}))
+        self.n.tag_zaehlen(1, time.time())
+        self.assertEqual(json.loads((self.t / 'nstate/tag.json').read_text())['mail'], 1)
+
     def test_vorabpruefung(self):
         self.assertTrue(self.da.noetig(), 'ohne Zeitmarke voll laufen')
         self.da.gelaufen()

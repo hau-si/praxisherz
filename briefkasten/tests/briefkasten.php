@@ -181,6 +181,25 @@ check($db3->tabletAbholen($tid, ['token' => $tz, 'laeuft' => $a], $jetzt)[1]['gi
 [$code, $j] = $db3->senden($a, ['ticket' => $db3->ticket($a, $jetzt), 'zahl' => 'x'], $jetzt + 1);
 check($code === 404 && !str_contains($j['fehler'], 'langsamer'), 'Absenden nach dem Zurückziehen: ' . $j['fehler']);
 
+// ---- Erinnerungen abbestellen (/a/<Kennung>) ------------------------------------------------------------------------------
+$ak = str_repeat('K', 22);
+$db4 = new Briefkasten("$dir/daten/e.sqlite", $config);
+check($db4->abgleich([], $jetzt)['abbestellt'] === [], 'Feld gehört zur Antwort (daran erkennt der Praxisserver die Fähigkeit)');
+check($db4->abbestellen($ak, 'weg', 'x', $jetzt) === [200, ['ok' => true]] && $db4->abbestellen('kurz', 'weg', 'x', $jetzt)[0] === 404 && $db4->abbestellen($ak, 'quatsch', 'x', $jetzt)[0] === 404, 'abbestellt');
+check($db4->abgleich([], $jetzt)['abbestellt'] === [['id' => $ak, 'stand' => 'weg', 'zeit' => $jetzt]], 'liegt bis zur Quittung');
+$db4->abbestellen($ak, 'doch', 'x', $jetzt + 5);
+check(array_column($db4->abgleich(['abbestellt_quittung' => [[$ak, 'weg']]], $jetzt + 6)['abbestellt'], 'stand') === ['doch'], '„War ein Versehen“ geht bei der Quittung nicht verloren');
+check($db4->abgleich(['abbestellt_quittung' => [[$ak, 'doch'], 'quatsch', [1]]], $jetzt + 7)['abbestellt'] === [], 'quittiert');
+for ($i = 0, $c = 200; $i < 50 && $c === 200; $i++) [$c] = $db4->abbestellen(sprintf('%022d', $i), 'weg', 'viel', $jetzt);
+check($c === 429, 'Bremse je Anschluss');
+[$code, , $body] = holen($port, '/a/' . $ak);
+check($code === 200 && str_contains($body, 'abmelden.js') && !str_contains((string)file_get_contents(dirname(__DIR__) . '/public/abmelden.js'), 'innerHTML'), 'Seite');
+check(holen($port, '/a/' . $ak . '/weg')[0] === 405 && holen($port, '/a/kurz')[0] === 404, 'Öffnen allein bestellt nichts ab');
+$ein = static function (string $koerper) use ($port, $ak): int {
+    $c = curl_init("http://127.0.0.1:$port/a/$ak"); curl_setopt_array($c, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $koerper, CURLOPT_RETURNTRANSFER => true, CURLOPT_PROXY => '']); curl_exec($c); return (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE);
+};
+check($ein('List-Unsubscribe=One-Click') === 200 && $ein('x=1') === 400, 'Knopf „Abbestellen“ im Mailprogramm');
+
 // ---- Schriftgröße und Tablet-Darstellung ----------------------------------------------------------------------------------
 $css = (string)file_get_contents(dirname(__DIR__) . '/public/formular.css');
 $js = (string)file_get_contents(dirname(__DIR__) . '/public/formular.js');

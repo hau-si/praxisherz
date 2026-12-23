@@ -3903,6 +3903,10 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       var ueb = el('a', 'pk-ueb'); ueb.href = stand.verzeichnis.uebersicht; ueb.title = 'Übersicht des Patienten: Offenes, Zuletzt, Notizen'; ueb.setAttribute('aria-label', 'Übersicht des Patienten');
       ueb.appendChild(P.symbol('verlauf')); ueb.appendChild(el('span', '', 'Übersicht')); reihe.appendChild(ueb);
     }
+    if (stand.verzeichnis && stand.verzeichnis.recall) {
+      var rec = el('a', 'pk-ueb'); rec.href = stand.verzeichnis.recall; rec.title = 'Für eine Erinnerung vormerken (Recall)'; rec.setAttribute('aria-label', rec.title);
+      rec.appendChild(P.symbol('glocke')); rec.appendChild(el('span', '', 'Erinnern')); reihe.appendChild(rec);
+    }
     stand.module.forEach(function (x) {
       x.wer = k.wer;
       if (hat('anrufen') && (x.j.anrufen || []).length) anrufTeil(karte, x, rufe, box);
@@ -4201,4 +4205,19 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   var g = /^(\d{4})-(\d{2})-(\d{2})$/.exec(p.geburtsdatum || '');
   platz.appendChild(window.Praxisherz.patientKarte({ name: p.name, nachname: p.nachname, vorname: p.vorname, info: [g ? 'geb. ' + g[3] + '.' + g[2] + '.' + g[1] : '', p.nummer ? 'Nr. ' + p.nummer : ''].filter(Boolean).join(' · '),
     t2med: !p.quelle, quelle: p.quelle, knoepfe: [auf, weg] }));
+})();
+
+// Recall (Praxis → Recall): „fällig ab“ folgt dem Anlass, beim Einlesen rechnet die Vorschau für den gewählten Anlass neu; Felder je Art des Anlasses.
+(function () {
+  var wahl = document.querySelector('[data-rc-anlass]'), tag = document.querySelector('[data-rc-faellig]');
+  if (wahl) wahl.addEventListener('change', function () {
+    var ein = wahl.closest('[data-rc-einlesen]'), o = wahl.options[wahl.selectedIndex];
+    if (ein) { location.href = ein.getAttribute('data-rc-einlesen') + (wahl.value ? '&anlass=' + encodeURIComponent(wahl.value) : ''); return; }
+    if (tag && o && o.getAttribute('data-faellig')) tag.value = o.getAttribute('data-faellig');
+  });
+  var art = document.querySelector('[data-rc-art]');
+  if (art) {
+    var zeigen = function () { document.querySelectorAll('[data-rc-nur]').forEach(function (e) { e.hidden = e.getAttribute('data-rc-nur') !== art.value; }); };
+    art.addEventListener('change', zeigen); zeigen();
+  }
 })();
