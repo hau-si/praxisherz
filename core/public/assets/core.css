@@ -524,7 +524,7 @@ button.pk-name { display: block; width: auto; align-self: flex-start; border: 0;
 @media (min-width: 641px) { .patient-karte { min-height: 94px; } .ph-wahl .ph-wahl-hinweis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
 /* Schmale Arbeitsfläche: Knöpfe rutschen unter den Namen, statt ihn zu verdecken */
 @media (min-width: 641px) and (max-width: 1200px) { .patient-karte { flex-wrap: wrap; } .pk-text { flex: 1 1 190px; } }
-@media (max-width: 640px) { .patient-karte { flex-wrap: wrap; } .pk-knoepfe { width: 100%; justify-content: flex-start; } .pk-knoepfe:has(> .pk-weg:only-child) { width: auto; } .pk-text { padding: 10px 12px; } .pk-text strong { font-size: 18px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; } .pk-text .pk-name { max-width: 100%; text-align: left; } }
+@media (max-width: 640px) { .patient-karte { flex-wrap: wrap; } .pk-knoepfe { width: 100%; justify-content: flex-start; } .pk-knoepfe:has(> .pk-weg:only-child) { width: auto; } .pk-text { padding: 10px 12px; } .pk-text strong { font-size: 18px; hyphens: auto; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; } .pk-text .pk-name { max-width: 100%; text-align: left; } }
 /* Neben der Liste ist die Karte am Tablet schmal: der Name bricht um und wird nie abgeschnitten */
 /* In jedem Modul gleich (core.js, data-pk-wer), bewusst flach: Anrufen und SMS rund neben dem Namen, Einwilligungen unter dem Geburtsdatum, darunter eine Zeile
    „Offen für diesen Patienten“. .schmal setzt core.js nach der Breite der Karte: dann steht alles zusammen in der umbrechenden Zeile. */
