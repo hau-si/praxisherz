@@ -1,5 +1,17 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.461
+
+- Firewall: Freigaben für Ports der Module gingen nach einem Update verloren oder zeigten auf einen anderen Port (Meldung: Die Freigabe für
+  Sprache und Fax (RTP) des Telefons war aus, Gespräche blieben in beide Richtungen stumm). Ursache: Gemerkt war nur die laufende Nummer des
+  Ports im Modul; das Telefon hat mit den Ports 5062 und 5063 zwei Einträge in der Mitte dazubekommen. Jetzt merkt sich die Firewall zu jeder
+  Freigabe den Port selbst und findet ihn nach einem Update wieder. Gibt es den Port nicht mehr, entfällt die Freigabe; ein anderer Port wird
+  nie geöffnet.
+- Die Seite Einrichtung → Sicherheit zeigt bei aktiver Firewall die Haken der Modul-Ports so, wie sie wirklich gelten.
+- Wer vor dieser Version aktualisiert hat: Unter Einrichtung → Sicherheit → Firewall die Haken der Modul-Ports einmal ansehen und neu
+  speichern. Was dort schon verschoben war, kann die Basis nicht mehr zurückrechnen.
+- Nur mit Tests und nachgebautem nftables geprüft, nicht auf der VM.
+
 ## 0.22.0-beta.460
 
 - Agent 2.25.0 (Windows, Mac und Linux): Das Fenster „Anruf“ ist kleiner und zeigt runde Symbole statt beschrifteter Knöpfe (Wahl: Entwurf A).

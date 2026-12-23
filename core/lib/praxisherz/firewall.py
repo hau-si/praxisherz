@@ -137,6 +137,40 @@ def module_ports(path: str = '') -> dict[str, dict]:
     return out
 
 
+def abdruck(p: dict) -> str:
+    """Woran ein Modul-Port wiedererkannt wird, wenn ein Update seine Nummer im Modul verschiebt."""
+    return f"{p['proto']}:{p['from']}-{p['to']}:{p['scope']}"
+
+
+def abdruecke(chosen: list[str], catalog: dict[str, dict]) -> dict[str, str]:
+    return {c: abdruck(catalog[c]) for c in chosen}
+
+
+def wiederfinden(gewaehlt: list, gemerkt, catalog: dict[str, dict]) -> list[str]:
+    """Gewählte Modul-Ports nach einem Update: Die Kennung „<modul>/<n>“ zählt nur die Einträge des Moduls durch.
+
+    Fügt ein Modul einen Port in der Mitte ein, zeigt dieselbe Kennung auf einen anderen Port (Telefon: die Freigabe für
+    Sprache/RTP war so nach einem Update weg). Deshalb wird je Kennung der Port gemerkt; passt er nicht mehr, gilt der Eintrag
+    desselben Moduls mit genau diesem Port. Gibt es ihn nicht mehr, fällt die Freigabe weg – nie wird ein anderer Port geöffnet.
+    """
+    gemerkt = gemerkt if isinstance(gemerkt, dict) else {}
+    out = []
+    for c in gewaehlt:
+        if not isinstance(c, str):
+            continue
+        soll = gemerkt.get(c)
+        if not isinstance(soll, str):          # Stand von früher ohne gemerkte Ports: Kennung gilt wie bisher
+            if c in catalog:
+                out.append(c)
+            continue
+        if c in catalog and abdruck(catalog[c]) == soll:
+            out.append(c)
+            continue
+        modul = c.split('/', 1)[0] + '/'
+        out.extend(k for k, p in catalog.items() if k.startswith(modul) and abdruck(p) == soll)
+    return out
+
+
 def clean_modules(values, catalog: dict[str, dict]) -> list[str]:
     if values is None:
         return []
@@ -292,6 +326,7 @@ def handle() -> None:
         status('failed', 'Regeln konnten nicht geladen werden: ' + applied.stderr.strip()[:200])
         return
     summary = {'networks': nets, 'ssh': ssh is not None, 'ipp': ipp, 'samba': samba, 'strict': strict, 'modules': chosen, 'custom': custom,
+               'modul_ports': abdruecke(chosen, catalog),
                'ports': sorted({UMLEITUNG_PORT, WEB_PORT, AGENT_PORT, *(ssh or []), *([IPP_PORT] if ipp else []), *([SAMBA_PORT] if samba else [])})}
     deadline = int(time.time()) + WAIT
     status('pending', f'Firewall geladen. Bitte binnen {WAIT} Sekunden bestätigen, sonst wird sie zurückgesetzt.', deadline=deadline, **summary)
@@ -332,11 +367,15 @@ def nachziehen(laden: bool = True) -> str:
         ssh = ssh_ports() if s.get('ssh') is True else None
         ipp, samba, strict = s.get('ipp') is True, s.get('samba') is True, s.get('strict') is not False
         gewaehlt = s.get('modules') if isinstance(s.get('modules'), list) else []
-        chosen = clean_modules([m for m in gewaehlt if m in catalog], catalog)   # entfernte Module fallen weg
+        chosen = clean_modules(wiederfinden(gewaehlt, s.get('modul_ports'), catalog), catalog)   # entfernte Module fallen weg
+        merken = abdruecke(chosen, catalog)
         custom = clean_custom(s.get('custom') if isinstance(s.get('custom'), list) else [])
         rules = build_rules(nets, ssh, ipp, samba, strict, [catalog[c] for c in chosen], custom)
         with open(RULES, encoding='utf-8') as f:
             if f.read() == rules:
+                if s.get('modul_ports') != merken or s.get('modules') != chosen:   # Stand von früher: Ports ab jetzt merken
+                    s.update(modules=chosen, modul_ports=merken)
+                    status(s.pop('state'), str(s.pop('message', '')), **{k: v for k, v in s.items() if k != 'time'})
                 return 'gleich'
     except (Rejected, ValueError, OSError, KeyError, TypeError):
         return 'fehler'
@@ -351,7 +390,7 @@ def nachziehen(laden: bool = True) -> str:
         return 'fehler'
     ports = sorted({UMLEITUNG_PORT, WEB_PORT, AGENT_PORT, *(ssh or []), *([IPP_PORT] if ipp else []), *([SAMBA_PORT] if samba else [])})
     status('active', 'Firewall aktiv und bestätigt. Neue Ports der Basis wurden nach dem Update ergänzt.', networks=nets, ssh=ssh is not None,
-           ipp=ipp, samba=samba, strict=strict, modules=chosen, custom=custom, ports=ports)
+           ipp=ipp, samba=samba, strict=strict, modules=chosen, custom=custom, modul_ports=merken, ports=ports)
     return 'angepasst'
 
 

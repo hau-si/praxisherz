@@ -187,6 +187,36 @@ class Dienst(unittest.TestCase):
         self.assertEqual(oct((self.t / 'etc/firewall.nft').stat().st_mode & 0o777), '0o600')
         self.assertEqual(self.fw.nachziehen(), 'gleich')
 
+    def test_nachziehen_findet_verschobenen_modul_port(self):
+        # Meldung des Nutzers 23.12.2026: Das Telefon bekam Ports in der Mitte dazu, „telefon/4“ meinte danach einen anderen
+        # Port, und die Freigabe für Sprache (RTP) war nach dem Update weg.
+        rtp = {'name': 'Sprache', 'proto': 'udp', 'from': 12000, 'to': 12999, 'scope': 'any'}
+        sip = {'name': 'Telefone', 'proto': 'udp', 'from': 5060, 'to': 5060, 'scope': 'nets'}
+        tls = {'name': 'Verschlüsselt', 'proto': 'tcp', 'from': 5063, 'to': 5063, 'scope': 'nets'}
+        self.registry({'modules': [{'module': {'id': 'telefon'}, 'firewall': [sip, rtp]}]})
+        self.request({'action': 'apply', 'cidrs': ['192.0.2.0/24'], 'modules': ['telefon/2']}, confirm_after=1)
+        self.assertEqual(self.state()['modul_ports'], {'telefon/2': 'udp:12000-12999:any'})
+        self.assertIn('12000-12999', self.rules())
+        self.registry({'modules': [{'module': {'id': 'telefon'}, 'firewall': [sip, tls, rtp]}]})
+        self.assertEqual(self.fw.nachziehen(), 'gleich')
+        self.assertEqual(self.state()['modules'], ['telefon/3'])
+        self.assertEqual(self.state()['state'], 'active')
+        self.assertIn('12000-12999', self.rules())
+        self.assertNotIn('5063', self.rules())
+        self.registry({'modules': [{'module': {'id': 'telefon'}, 'firewall': [sip, tls]}]})   # Port gibt es nicht mehr
+        self.assertEqual(self.fw.nachziehen(), 'angepasst')
+        self.assertEqual(self.state()['modules'], [])
+        self.assertNotIn('5063', self.rules())
+
+    def test_nachziehen_merkt_ports_bei_altem_stand(self):
+        self.request({'action': 'apply', 'cidrs': ['192.0.2.0/24'], 'modules': ['beispiel/1']}, confirm_after=1)
+        st = self.state()
+        del st['modul_ports']
+        (self.t / 'state/status.json').write_text(json.dumps(st))
+        self.assertEqual(self.fw.nachziehen(), 'gleich')
+        self.assertEqual(self.state()['modul_ports'], {'beispiel/1': 'tcp:8766-8766:nets'})
+        self.assertEqual(self.state()['state'], 'active')
+
     def test_nachziehen_beim_start(self):
         self.request({'action': 'apply', 'cidrs': ['192.0.2.0/24']}, confirm_after=1)
         (self.t / 'etc/firewall.nft').write_text(self.rules().replace(', 8444', ''))

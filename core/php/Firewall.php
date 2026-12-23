@@ -44,6 +44,13 @@ final class Firewall {
             else foreach ($net['interfaces'] as $i) foreach ($i['addresses'] as $a) if ($a['private'] && $a['family'] === 4 && !in_array($a['network'], $suggest, true)) $suggest[] = $a['network'];
             $config = ['cidrs' => $suggest, 'ssh' => true, 'ipp' => false, 'samba' => false, 'strict' => true, 'modules' => [], 'custom' => []];
         }
+        // Aktive Firewall: Die Haken der Modul-Ports kommen vom Dienst. Er findet einen Port wieder, wenn ein Update seine
+        // Nummer im Modul verschoben hat; die hier gespeicherte Wahl zeigte sonst auf einen anderen Port.
+        $stand = $this->status();
+        if ($stand['state'] === 'active' && is_array($stand['modules'])) {
+            $katalog = $this->catalog();
+            $config['modules'] = array_values(array_filter($stand['modules'], fn($m) => is_string($m) && isset($katalog[$m])));
+        }
         return ['network' => $net, 'client' => ['ip' => $client, 'network' => $covering, 'loopback' => Network::isLoopback($client)],
             'config' => $config, 'catalog' => $this->catalog(), 'saved' => $this->config() !== null, 'status' => $this->status(), 'service' => is_file(self::$unit)];
     }

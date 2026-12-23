@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.461",
+    "punkte": [
+      {
+        "titel": "Firewall behält die Freigaben der Module",
+        "text": "Nach einem Update konnte die Freigabe für Sprache und Fax des Telefons ausgeschaltet sein, Gespräche blieben dann stumm. Das passiert nicht mehr. Bitte sehen Sie die Haken der Modul-Ports einmal an.",
+        "link": "/verwaltung/sicherheit",
+        "admin": true
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.460",
     "punkte": [
       {

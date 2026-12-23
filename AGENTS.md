@@ -38,9 +38,15 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.460 (Agent 2.25.0), Dokumente (`dokumente`) 0.1.0-beta.74, Sono (`sono`) 0.1.0-beta.54, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.94, Briefkasten 0.1.0-beta.20, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.157, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.108, Telefon 0.1.0-beta.199, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.461 (Agent 2.25.0), Dokumente (`dokumente`) 0.1.0-beta.74, Sono (`sono`) 0.1.0-beta.54, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.94, Briefkasten 0.1.0-beta.20, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.157, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.108, Telefon 0.1.0-beta.199, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Firewall: Modul-Ports am Port wiedererkennen (Basis beta.461; Meldung des Nutzers 23.12.2026 „Firewall-Zugriff auf RTP hatte sich mit einem Update ausgeschaltet“)
+
+- Kennung einer Freigabe ist „<modul>/<n>“ = laufende Nummer der `[[firewall]]`-Einträge. Das Telefon bekam 5062 und 5063 in der Mitte dazu, danach meinte dieselbe Kennung einen anderen Port.
+  `firewall.py`: `abdruck|abdruecke|wiederfinden`, Feld `modul_ports` in `status.json`; `nachziehen` findet den Port im selben Modul wieder, sonst fällt er weg. `Firewall::overview` nimmt die Haken bei aktiver Firewall aus dem Stand des Dienstes.
+  **Neue `[[firewall]]`-Einträge eines Moduls trotzdem nur am Ende anhängen** (ältere Stände ohne `modul_ports` lassen sich nicht zurückrechnen). Nur Tests.
 
 ### Fenster „Anruf“ als schmale Karte mit Symbolen (Basis beta.460, Agent 2.25.0; Meldung des Nutzers 23.12.2026 „sehr hässlich, kleiner und mit Symbolen“, Wahl: Entwurf A)
 
