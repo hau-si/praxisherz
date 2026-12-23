@@ -424,7 +424,7 @@ http {{ access_log off; client_body_temp_path {t}/tmp; proxy_temp_path {t}/tmp; 
         self.zuordnen()
         self.assertIn('gehört noch kein Telefon', self.fenster('pc-a').locator('main').inner_text())
         self.assertNotIn('"pc"', (self.t / 'daten/anlage.json').read_text())
-        self.assertIn('enabled=no', (self.etc / 'http.conf').read_text())
+        self.bis(lambda: 'enabled=no' in (self.etc / 'http.conf').read_text(), 20)      # eine andere Anfrage wendet es gerade an
 
     def test_headset(self):
         """Geräte nachgestellt (Liste und Ausgang), Gespräch echt: abziehen, über Lautsprecher weiter, wieder einstecken; Kennung wechselt."""
@@ -659,6 +659,21 @@ http {{ access_log off; client_body_temp_path {t}/tmp; proxy_temp_path {t}/tmp; 
         self.ruf(b, '201')
         self.bis(lambda: tisch.stand() == ['klingelt'])
         b.locator('[data-ff="auflegen"]:visible').first.click(timeout=5000)
+
+    def test_keine_verbindung(self):
+        # „nicht verbunden“ nennt den Grund: die Telefonverbindung kommt im Browser nicht zustande, der Server antwortet aber
+        self.zuordnen(pc_a='Empfang')
+        zu = '''window.WebSocket = class { close() {} send() {}
+          constructor() { setTimeout(() => { this.onclose && this.onclose({wasClean: false, code: 1006, reason: ''}); }, 50); } };'''
+        s = self.fenster('pc-a', vorher=zu)
+        s.locator('[data-ff-h="netz"]', has_text='dieser Browser baut die Telefonverbindung nicht auf').wait_for(timeout=15000)
+        self.assertEqual(s.locator('body').get_attribute('data-stand'), 'weg')
+        # Sitzung abgelaufen, danach Anlage weg
+        codes = []
+        s.route('**/telefon/ws', lambda r: r.fulfill(status=codes[-1], body=''))
+        for code, text in ((401, 'Anmeldung an Praxisherz ist abgelaufen'), (502, 'Telefonanlage antwortet nicht')):
+            codes.append(code)
+            s.locator('[data-ff-h="netz"]', has_text=text).wait_for(timeout=25000)
 
     # ---- Mehrere Anrufe, Störungen, Abmelden ----
     def paar(self, vor: str = '', drei: bool = False) -> list:

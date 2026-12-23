@@ -245,6 +245,8 @@ final class Studien {
             } catch (\Throwable) {
                 continue;
             }
+            // Abschnitte, die es beim Vorbefund noch nicht gab (z. B. Darm), beginnen wie sonst mit dem Normalbefund
+            if (is_array($b) && ($b['art'] ?? '') === $s['art'] && is_array($b['organe'] ?? null)) $b['organe'] += Bausteine::normalbefund($s['art'], (string)$s['geschlecht'])['organe'];
             if (is_array($b) && ($b['art'] ?? '') === $s['art']) return ['id' => (int)$v['id'], 'zeit' => (int)($v['bilder_zeit'] ?: $v['erstellt']), 'befund' => Bausteine::pruefen($s['art'], $b, (string)$s['geschlecht'], true)];
         }
         return null;

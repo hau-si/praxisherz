@@ -115,6 +115,19 @@ check(in_array('Prostata', $namen(Bausteine::vorlage('abdomen', 'm')), true) && 
     && count(array_intersect(['Prostata', 'Uterus'], $namen(Bausteine::vorlage('abdomen', '')))) === 2 && count(array_intersect(['Prostata', 'Uterus'], $namen(Bausteine::vorlage('abdomen', 'd')))) === 2, 'Abdomen: Prostata nur bei Männern, Uterus nur bei Frauen, bei unbekanntem Geschlecht beide');
 $ids = array_column(Bausteine::vorlage('abdomen')['organe'], 'id', 'name');
 check($ids['Freie Flüssigkeit'] === 'o10' && $ids['Harnblase'] === 'o9' && $ids['Prostata'] === 'prostata' && $ids['Uterus'] === 'uterus', 'Kennungen der früheren Abschnitte bleiben (alte Befunde passen weiter)');
+// Darm im Abdomen (Wunsch des Nutzers, 23.12.2026): steht hinter der Aorta, verschiebt keine frühere Kennung
+check($ids['Darm'] === 'darm' && array_search('Darm', array_keys($ids), true) === array_search('Aorta', array_keys($ids), true) + 1
+    && in_array('K57.32', array_column(Bausteine::diagnosen('abdomen', Bausteine::pruefen('abdomen', ['organe' => ['darm' => ['c' => ['Divertikulitis'], 't' => '']]])), 'icd'), true), 'Darm mit Diagnosen');
+// Fassung 10: eigene Bausteine des Abdomens bekommen den Abschnitt einmal dazu, ein eigener Darm-Abschnitt bleibt
+foreach ([[['Leber', 'Harnblase', 'Milz'], ['Leber', 'Darm', 'Harnblase', 'Milz']], [['Leber', 'Aorta', 'Milz'], ['Leber', 'Aorta', 'Darm', 'Milz']], [['Leber', 'Milz'], ['Leber', 'Milz', 'Darm']], [['Leber', 'Dickdarm'], ['Leber', 'Dickdarm']]] as [$vorher, $nachher]) {
+    Bausteine::speichern('abdomen', ['titel' => 'Abdomen', 'organ' => array_map(static fn($n) => ['name' => $n, 'text' => '+unauffällig'], $vorher)], 'anna');
+    Speicher::pdo()->exec('PRAGMA user_version = 9');
+    (new ReflectionProperty(Speicher::class, 'pdo'))->setValue(null, null);
+    check(array_column(Bausteine::vorlage('abdomen')['organe'], 'name') === $nachher, 'Darm ergänzt: ' . json_encode(array_column(Bausteine::vorlage('abdomen')['organe'], 'name')));
+}
+Bausteine::zuruecksetzen('abdomen');
+// Organauswahl: Symbole nach dem Namen des Abschnitts
+check(array_map([Bausteine::class, 'organSymbol'], ['Leber', 'Niere rechts', 'Freie Flüssigkeit', 'Darm', 'Nebenniere', 'Isthmus']) === ['leber', 'niere', 'tropfen', 'darm', '', ''], 'Organsymbole');
 $nm = Bausteine::normalbefund('abdomen', 'm'); $nw = Bausteine::normalbefund('abdomen', 'w'); $nu = Bausteine::normalbefund('abdomen', '');
 check($nm['organe']['prostata']['c'] === ['normal groß, glatt begrenzt'] && !isset($nm['organe']['uterus']) && $nw['organe']['uterus']['c'] === ['unauffällig, soweit einsehbar'] && !isset($nw['organe']['prostata'])
     && $nu['organe']['prostata']['c'] === [] && $nu['organe']['uterus']['c'] === [] && $nu['organe']['o1']['c'] !== [], 'Normalbefund wählt den passenden Abschnitt vor, bei unbekanntem Geschlecht keinen');
@@ -243,7 +256,7 @@ check(str_starts_with($pdf, '%PDF-1.') && str_contains($pdf, '%%EOF') && substr_
 if (is_file('/usr/bin/pdftotext')) {
     file_put_contents("$dir/b.pdf", $pdf);
     $txt = (string)shell_exec('/usr/bin/pdftotext -layout ' . escapeshellarg("$dir/b.pdf") . ' - 2>/dev/null');
-    check(str_contains($txt, 'Max Mustermann') && str_contains($txt, 'Sonographie Abdomen') && str_contains($txt, '148 mm') && str_contains($txt, 'Praxis Dr. Beispiel'), 'PDF-Text: ' . substr($txt, 0, 300));
+    check(str_contains($txt, 'Max Mustermann') && !str_contains($txt, 'Patientennummer') && !str_contains($txt, '4711') && str_contains($txt, 'Sonographie Abdomen') && str_contains($txt, '148 mm') && str_contains($txt, 'Praxis Dr. Beispiel'), 'PDF-Text: ' . substr($txt, 0, 300));
 }
 
 // --- Vergleich mit Voruntersuchungen ---
@@ -263,6 +276,9 @@ $neu = Studien::anlegen($pat, 'abdomen', $g1, 't2med', 'anna');
 $bn = Studien::befund($k, Studien::eins($neu));
 check(isset($bn['vor']) && $bn['organe'][$leber]['c'] === ['Steatose I°'] && $bn['werte'] === [] && str_contains($bn['beurteilung'], 'Steatose'), 'Vorbefund vorbelegt: ' . json_encode($bn, JSON_UNESCAPED_UNICODE));
 check(str_contains(Ansicht::befundKarte(Studien::eins($neu), Bausteine::vorlage('abdomen'), $bn, [], ''), 'id="so-vorbefund"'), 'Hinweis auf den Vorbefund');
+$ow = Ansicht::befundKarte(Studien::eins($neu), Bausteine::vorlage('abdomen'), $bn, [], '');
+check(preg_match('/class="so-organ auff" data-so-organwahl="' . $leber . '"/', $ow) === 1 && str_contains($ow, 'class="so-organ" data-so-organwahl="darm"') && str_contains($ow, 'so-spiegel')
+    && !str_contains(Ansicht::befundKarte(['art' => 'echo'] + Studien::eins($neu), Bausteine::vorlage('echo'), Bausteine::normalbefund('echo') + $bn, [], ''), 'data-so-organwahl'), 'Organauswahl: Leber auffällig, Darm normal, ohne eigene Symbole keine Auswahl');
 check(($bn['leistung']['art'] ?? '') === 'privat' && $bn['leistung']['seite'] === 'li' && $bn['leistung']['text'] === Bausteine::leistungText(Bausteine::vorlage('abdomen'), 'privat', 'li') && !empty($bn['leistung_vor'])
     && str_contains(Ansicht::befundKarte(Studien::eins($neu), Bausteine::vorlage('abdomen'), $bn, [], ''), 'id="so-leistung-vor"'), 'Leistung wie zuletzt vorbelegt und markiert: ' . json_encode($bn['leistung'] ?? null));
 $sd = Studien::anlegen($pat, 'schilddruese', $g1, 't2med', 'anna');

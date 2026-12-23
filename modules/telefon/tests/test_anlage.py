@@ -345,11 +345,57 @@ class Anlage(unittest.TestCase):
         b['nebenstellen'][1]['port'] = 5061
         with self.assertRaises(self.a.Fehler):
             self.a.check(b)
+        # Telefon mit Port 5063 bekommt die Stelle des Zertifikats, andere nicht (Meldung des Nutzers 23.12.2026: „Unbekannte Zertifikate“)
+        xml = self.a.snom_datei(c['nebenstellen'][1], schluessel='ab' * 16)
+        self.assertIn(f'<certificate url="http://{{{{IP}}}}:{self.a.PROV_PORT}/{"ab" * 16}/anlage-ca.der"/>', xml)
+        self.assertNotIn('<certificates>', self.a.snom_datei(c['nebenstellen'][0], schluessel='ab' * 16))
+
+    def test_zertifikat_der_anlage(self):
+        import ssl
+        from cryptography import x509
         ordner = self.tmp / 'tls'
-        self.assertTrue(self.a.tls_zertifikat(ordner))
-        self.assertFalse(self.a.tls_zertifikat(ordner))
-        self.assertIn('BEGIN CERTIFICATE', (ordner / 'anlage.crt').read_text())
-        self.assertEqual((ordner / 'anlage.key').stat().st_mode & 0o777, 0o600)
+        ordner.mkdir()
+        (ordner / 'anlage.crt').write_text('alt')     # früheres, selbst unterschriebenes Zertifikat wird ersetzt
+        (ordner / 'anlage.key').write_text('alt')
+        namen = (['praxis.example.org'], ['192.0.2.5'])
+        self.assertTrue(self.a.tls_zertifikat(ordner, namen))
+        self.assertFalse(self.a.tls_zertifikat(ordner, namen))
+        stelle = (ordner / 'anlage-ca.der').read_bytes()
+        for f in ('anlage.key', 'anlage-ca.key'):
+            self.assertEqual((ordner / f).stat().st_mode & 0o777, 0o600)
+        self.assertTrue(self.a.tls_zertifikat(ordner, (['praxis.example.org'], ['192.0.2.5', '192.0.2.6'])))    # neue Adresse
+        self.assertFalse(self.a.tls_zertifikat(ordner, namen))
+        self.assertEqual((ordner / 'anlage-ca.der').read_bytes(), stelle)    # dieselbe Stelle: Telefone müssen nichts neu holen
+
+        def verbinden(name: str) -> None:
+            server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            server.load_cert_chain(ordner / 'anlage.crt', ordner / 'anlage.key')
+            kunde = ssl.create_default_context(cadata=stelle)
+            kunde.verify_flags |= ssl.VERIFY_X509_STRICT
+            a, b, c, d = (ssl.MemoryBIO() for _ in range(4))
+            k, s = kunde.wrap_bio(a, b, server_hostname=name), server.wrap_bio(c, d, server_side=True)
+            fertig = set()
+            for _ in range(8):
+                for wer in (k, s):
+                    try:
+                        wer.do_handshake()
+                        fertig.add(wer)
+                    except ssl.SSLWantReadError:
+                        pass
+                    c.write(b.read())
+                    a.write(d.read())
+            self.assertEqual(len(fertig), 2)
+        for name in ('praxis.example.org', '192.0.2.5', '192.0.2.6'):
+            verbinden(name)
+        with self.assertRaises(ssl.SSLCertVerificationError):
+            verbinden('192.0.2.7')
+        # Namen und Adressen: aus dem Zertifikat der Basis und den eigenen Adressen, nie 127.x
+        trie = self.tmp / 'fib_trie'
+        trie.write_text('Local:\n  +-- 0.0.0.0/0 3 0 5\n     |-- 192.0.2.9\n        /32 host LOCAL\n     |-- 127.0.0.1\n        /32 host LOCAL\n'
+                        '     |-- 192.0.2.255\n        /32 link BROADCAST\n')
+        self.assertEqual(self.a.tls_namen(ordner / 'anlage.crt', trie), (['praxis.example.org'], ['192.0.2.5', '192.0.2.6', '192.0.2.9']))
+        self.assertEqual(self.a.tls_namen(self.tmp / 'fehlt', trie), ([], ['192.0.2.9']))
+        self.assertTrue(x509.load_der_x509_certificate(stelle).extensions.get_extension_for_class(x509.BasicConstraints).value.ca)
 
     def test_codecs_je_leitung(self):
         # Codecs je Leitung wählbar und in Reihenfolge (Wunsch des Nutzers 21.12.2026, voip2gsm kann G.722)
@@ -1280,6 +1326,14 @@ class ProvDienst(unittest.TestCase):
                 self.assertEqual(hole(f'/{schluessel}/firmware/D735.xml'), (200, '<f>http://praxis.example.org:8780/x.bin</f>'))
                 self.assertEqual(hole(f'/{schluessel}/firmware/D785.xml')[0], 404)
                 self.assertEqual(hole(f'/{schluessel}/firmware/../prov/x.bin')[0], 404)
+                # Stelle des Zertifikats: nur mit gültigem Schlüssel, nie der geheime Teil
+                self.assertEqual(hole(f'/{schluessel}/anlage-ca.der')[0], 404)
+                (Path(d) / 'tls').mkdir()
+                (Path(d) / 'tls' / 'anlage-ca.der').write_bytes(b'STELLE')
+                (Path(d) / 'tls' / 'anlage-ca.key').write_bytes(b'GEHEIM')
+                self.assertEqual(hole(f'/{schluessel}/anlage-ca.der'), (200, 'STELLE'))
+                self.assertEqual(hole(f'/{"00" * 16}/anlage-ca.der')[0], 404)
+                self.assertEqual(hole(f'/{schluessel}/anlage-ca.key')[0], 404)
                 self.assertEqual(hole(f'/{schluessel}/000413a1b2c3.xml', 'böse host')[0], 400)
                 dienst.fehler.clear()
                 for _ in range(dienst.FEHLER_MAX):

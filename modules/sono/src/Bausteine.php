@@ -44,6 +44,21 @@ final class Bausteine {
     public const NUR = ['' => 'für alle', 'm' => 'nur männlich', 'w' => 'nur weiblich'];
     public const MAX_BAUSTEINE = 30;
 
+    /** Abschnitt Darm im Abdomen; Datenbankfassung 10 ergänzt ihn auch in eigenen Bausteinen der Praxis. */
+    public const DARM = ['id' => 'darm', 'name' => 'Darm', 'bausteine' => ['+keine Wandverdickung, soweit einsehbar', 'eingeschränkt einsehbar (Darmgas)', '!Wandverdickung | R93.3 | Wandverdickung des Darms | akut',
+        '!Divertikel | K57.30 | Divertikulose des Dickdarms | dauer', '!Divertikulitis | K57.32 | Divertikulitis des Dickdarms | akut', '!Appendix verdickt | R93.3 | Verdickte Appendix | akut',
+        '!dilatierte Schlingen | R93.3 | Dilatierte Darmschlingen | akut', '!Pendelperistaltik', '!Koprostase | K59.09 | Obstipation | akut', '!vergrößerte mesenteriale Lymphknoten', '!Raumforderung | R93.3 | Unklare Raumforderung des Darms | akut']];
+
+    /** Symbol eines Abschnitts (Wortanfang im Namen => Symbol der Basis) für die Organauswahl am Befund. */
+    private const ORGAN_SYMBOLE = ['leber' => 'leber', 'gallenblase' => 'gallenblase', 'gallenw' => 'gallenwege', 'pankreas' => 'pankreas', 'bauchspeichel' => 'pankreas', 'milz' => 'milz', 'niere' => 'niere', 'aorta' => 'sono-aorta',
+        'darm' => 'darm', 'appendix' => 'darm', 'magen' => 'magen', 'harnblase' => 'harnblase', 'restharn' => 'harnblase', 'prostata' => 'prostata', 'uterus' => 'uterus', 'freie flüssigkeit' => 'tropfen', 'lunge' => 'lunge'];
+
+    /** Symbol zum Namen eines Abschnitts, '' = keines. */
+    public static function organSymbol(string $name): string {
+        foreach (self::ORGAN_SYMBOLE as $wort => $symbol) if (preg_match('/(?<!\\pL)' . $wort . '/iu', $name)) return $symbol;
+        return '';
+    }
+
     private const VORGABE = [
         'abdomen' => ['titel' => 'Sonographie Abdomen', 'normal' => 'Unauffälliger sonographischer Befund des Abdomens.',
             'werte' => ['leber_mcl', 'pfortader', 'dhc', 'milz_l', 'niere_re_l', 'niere_li_l', 'aorta_d'],
@@ -56,7 +71,9 @@ final class Bausteine {
                 ['Niere rechts', ['+normal groß, Parenchym regelrecht, kein Stau', '!Zyste | N28.1 | Nierenzyste | dauer', '!Konkrement | N20.0 | Nierenstein | akut', '!Harnstau I° | N13.3 | Harnstauungsniere | akut', '!Harnstau II° | N13.3 | Harnstauungsniere | akut', '!Parenchym verschmälert | R93.4 | Parenchymverschmälerung der Niere | akut', '!Raumforderung | R93.4 | Unklare Raumforderung der Niere | akut']],
                 ['Niere links', ['+normal groß, Parenchym regelrecht, kein Stau', '!Zyste | N28.1 | Nierenzyste | dauer', '!Konkrement | N20.0 | Nierenstein | akut', '!Harnstau I° | N13.3 | Harnstauungsniere | akut', '!Harnstau II° | N13.3 | Harnstauungsniere | akut', '!Parenchym verschmälert | R93.4 | Parenchymverschmälerung der Niere | akut', '!Raumforderung | R93.4 | Unklare Raumforderung der Niere | akut']],
                 ['Aorta', ['+normal weit', '!Wandverkalkungen | I70.0 | Atherosklerose der Aorta | dauer', '!Ektasie', '!Aneurysma | I71.4 | Aneurysma der Aorta abdominalis | dauer', 'nicht einsehbar']],
-                ['Harnblase', ['+unauffällig', 'gering gefüllt', '!Wand verdickt | R93.4 | Wandverdickung der Harnblase | akut', '!Raumforderung | R93.4 | Unklare Raumforderung der Harnblase | akut']],
+// Darm (Wunsch des Nutzers, 23.12.2026); die Harnblase behält ihre frühere Kennung o9
+                self::DARM,
+                ['id' => 'o9', 'name' => 'Harnblase', 'bausteine' => ['+unauffällig', 'gering gefüllt', '!Wand verdickt | R93.4 | Wandverdickung der Harnblase | akut', '!Raumforderung | R93.4 | Unklare Raumforderung der Harnblase | akut']],
                 // feste Kennungen: Befunde von früher (Abschnitte o1–o10 nach der Reihenfolge) bleiben zugeordnet
                 ['id' => 'prostata', 'name' => 'Prostata', 'nur' => 'm', 'bausteine' => ['+normal groß, glatt begrenzt', '!vergrößert | N40 | Prostatahyperplasie | dauer', '!inhomogen', '!Verkalkungen', 'nicht einsehbar']],
                 ['id' => 'uterus', 'name' => 'Uterus', 'nur' => 'w', 'bausteine' => ['+unauffällig, soweit einsehbar', '!Myom | D25.9 | Leiomyom des Uterus | dauer', '!vergrößert', '!Endometrium verdickt', 'Z. n. Hysterektomie', 'nicht einsehbar']],

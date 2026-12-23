@@ -43,7 +43,7 @@ check($o === ['Krankenhausbrief|dringend|err', 'Facharztbrief|beim Arzt|info', '
 check($d['offen'][0]['text'] === 'Fax, gestern 10:00' && str_ends_with($d['offen'][1]['text'], 'bei Dr. Berta Beispiel') && $d['offen'][0]['link'] === "/dokumente/?id=$a" && $d['offen'][4]['link'] === "/dokumente/ausgang?id=$f", 'woher und bei wem');
 check(array_map(static fn($z) => $z['titel'] . '|' . $z['stand'], $d['verlauf']) === ['E-Mail an den Patienten|gesendet', 'Facharztbrief Kardiologie|in der Akte', 'Dokument|erledigt', 'E-Mail an den Patienten|gesendet'] && $d['verlauf'][1]['text'] === 'vidiert von Dr. Berta Beispiel'
     && $d['verlauf'][1]['link'] === "/dokumente/?id=$c" && $d['verlauf'][0]['link'] === "/dokumente/ausgang?bereich=gesendet&id=$g", 'verlauf: ' . json_encode($d['verlauf'], JSON_UNESCAPED_UNICODE));
-check(!preg_match('/Geheim|4711|Mustermann|1970/', (string)json_encode($d)), 'kein Betreff, keine Patientendaten');
+check(!preg_match('/Geheim|(?<!\d)4711(?!\d)|Mustermann|(?<!\d)1970(?!\d)/', (string)json_encode($d)), 'kein Betreff, keine Patientendaten');
 // Rechte: nur vidieren = Vorgelegtes und selbst Vidiertes; ohne „fax“ keine Post
 $v = Uebersicht::daten($arzt, 'berta', $p);
 check($v['offen'][0]['titel'] === 'Facharztbrief' && $v['offen'][0]['link'] === "/dokumente/vidieren?id=$b" && array_column($v['verlauf'], 'titel') === ['Facharztbrief Kardiologie'] && $v['verlauf'][0]['link'] === '', 'Ärztin: ' . json_encode($v, JSON_UNESCAPED_UNICODE));

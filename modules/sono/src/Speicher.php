@@ -11,7 +11,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/sono';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 9;
+    public const VERSION = 10;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/sono.db';
@@ -166,6 +166,17 @@ final class Speicher {
             // Patientenkarte und Übersicht des Patienten suchen über Nummer und Geburtsdatum, ohne alle Untersuchungen zu lesen
             $pdo->exec("CREATE INDEX IF NOT EXISTS studien_nummer ON studien (ltrim(nummer, '0'))");
             $pdo->exec('CREATE INDEX IF NOT EXISTS studien_geb ON studien (geburtsdatum)');
+        }
+        if ($v < 10) {
+            // Abschnitt „Darm“ auch in eigene Bausteine des Abdomens (hinter die Aorta bzw. vor die Harnblase, sonst ans Ende); eigene Darm-Abschnitte bleiben
+            $d = json_decode((string)$pdo->query("SELECT daten FROM bausteine WHERE art = 'abdomen'")->fetchColumn(), true);
+            $namen = is_array($d) && is_array($d['organe'] ?? null) ? array_map(static fn($o) => (string)($o['name'] ?? ''), $d['organe']) : [];
+            if ($namen && !preg_grep('/darm/iu', $namen) && !in_array('darm', array_column($d['organe'], 'id'), true)) {
+                $wo = count($namen);
+                foreach (['/^aorta/iu' => 1, '/^harnblase/iu' => 0] as $m => $dazu) if ($t = preg_grep($m, $namen)) { $wo = array_key_first($t) + $dazu; break; }
+                array_splice($d['organe'], $wo, 0, [Bausteine::DARM + ['nur' => '']]);
+                $pdo->prepare("UPDATE bausteine SET daten = ? WHERE art = 'abdomen'")->execute([(string)json_encode($d, JSON_UNESCAPED_UNICODE)]);
+            }
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

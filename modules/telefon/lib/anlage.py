@@ -22,6 +22,7 @@ from __future__ import annotations
 import contextlib
 import datetime
 import glob
+import hashlib
 import ipaddress
 import json
 import os
@@ -650,7 +651,7 @@ def render_pjsip(c: dict) -> tuple[str, str]:
             # Eigenes Zertifikat der Anlage (tls_zertifikat); Telefone melden sich ohne eigenes Zertifikat an (Name und Passwort wie sonst).
             phone += (f'\n[transport-kfx-phone-tls]\ntype=transport\nprotocol=tls\nbind=0.0.0.0:{PHONE_PORT_TLS}\nmethod=tlsv1_2\n'
                       f'cert_file={TLS_ORDNER / "anlage.crt"}\npriv_key_file={TLS_ORDNER / "anlage.key"}\nca_list_file={CA_LIST}\n'
-                      'verify_client=no\nrequire_client_cert=no\nverify_server=no\nallow_reload=no\n' + ''.join(f'local_net={n}\n' for n in lokal))
+                      'verify_client=no\nrequire_client_cert=no\nverify_server=no\nallow_reload=no\n' + ''.join(f'local_net={n}\n' for n in lokal) + tls_marke())
     carries = fax_line(c)
     for line in c['leitungen']:
         out += render_line(line, line['id'] in carries, line['id'] in carries and bool(c['fax'].get('t38')))
@@ -1823,31 +1824,94 @@ def phone_transport(x: dict) -> str:
 TLS_ORDNER = DATA / 'tls'
 
 
-def tls_zertifikat(ordner: Path | None = None) -> bool:
-    """Schlüssel und selbst unterschriebenes Zertifikat der Anlage für Telefone mit Port 5063 (einmal erzeugt, 10 Jahre gültig).
-    Die Telefone prüfen es nicht gegen eine Stelle; es schützt die Anmeldung und den Schlüssel der Sprache (SRTP) vor Mitlesen im Netz.
-    Liefert True, wenn es neu entstanden ist."""
-    ordner = ordner or TLS_ORDNER
-    if (ordner / 'anlage.crt').is_file() and (ordner / 'anlage.key').is_file():
-        return False
-    import datetime
+SERVER_CRT = Path('/etc/praxisherz/ca/server.crt')   # öffentliches Zertifikat der Basis: nennt Namen und Adressen des Servers
+
+
+def tls_namen(server_crt: Path | None = None, trie: Path | None = None) -> tuple[list[str], list[str]]:
+    """(Namen, IPv4-Adressen), unter denen Telefone diesen Server erreichen: aus dem Zertifikat der Basis und den eigenen Adressen."""
+    namen: set[str] = set()
+    ips: list[str] = []
+    from cryptography import x509
+    try:
+        san = x509.load_pem_x509_certificate((server_crt or SERVER_CRT).read_bytes()).extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+        namen = set(san.get_values_for_type(x509.DNSName))
+        ips = [str(i) for i in san.get_values_for_type(x509.IPAddress) if i.version == 4]
+    except (OSError, ValueError, x509.ExtensionNotFound):
+        pass
+    try:
+        ips += re.findall(r'\|-- ([0-9.]{7,15})\n\s+/32 host LOCAL', (trie or Path('/proc/net/fib_trie')).read_text(encoding='utf-8'))
+    except OSError:
+        pass
+    return sorted(namen), [i for i in dict.fromkeys(ips) if not i.startswith('127.')]
+
+
+def tls_zertifikat(ordner: Path | None = None, namen: tuple[list[str], list[str]] | None = None) -> bool:
+    """Zertifikat der Anlage für Telefone mit Port 5063, unterschrieben von einer eigenen Stelle nur für die Telefone (10 Jahre gültig).
+    Snom prüft ab Firmware 10 die Stelle und den Namen des Servers, abschaltbar ist das nicht (Meldung des Nutzers 23.12.2026, D785): Die Stelle
+    (anlage-ca.der) holt das Telefon mit seiner Einrichtung (lib/prov-dienst), Namen und Adressen des Servers stehen im Zertifikat.
+    Neu ausgestellt wird nur, wenn ein Name oder eine Adresse fehlt; die Stelle bleibt dabei dieselbe. Liefert True, wenn es neu entstanden ist."""
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import ec
-    from cryptography.x509.oid import NameOID
-    key = ec.generate_private_key(ec.SECP256R1())
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'Praxisherz Telefonanlage')])
-    jetzt = datetime.datetime.now(datetime.timezone.utc)
-    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
-            .serial_number(x509.random_serial_number()).not_valid_before(jetzt - datetime.timedelta(days=1))
-            .not_valid_after(jetzt + datetime.timedelta(days=3650))
-            .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
-            .sign(key, hashes.SHA256()))
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+    ordner = ordner or TLS_ORDNER
+    dns, ips = namen if namen is not None else tls_namen()
+    pem = serialization.Encoding.PEM
+
+    def schluessel_text(k) -> str:
+        return k.private_bytes(pem, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
+
+    def bauen(name: str, key, stelle: str, stellen_key, ca: bool):
+        jetzt = datetime.datetime.now(datetime.timezone.utc)
+        n, i = (x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, t)]) for t in (name, stelle))
+        return (x509.CertificateBuilder().subject_name(n).issuer_name(i).public_key(key.public_key()).serial_number(x509.random_serial_number())
+                .not_valid_before(jetzt - datetime.timedelta(days=1)).not_valid_after(jetzt + datetime.timedelta(days=3650))
+                .add_extension(x509.BasicConstraints(ca=ca, path_length=0 if ca else None), critical=True)
+                .add_extension(x509.KeyUsage(not ca, False, not ca, False, False, ca, ca, False, False), critical=True)
+                .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
+                .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(stellen_key.public_key()), critical=False))
+
     ordner.mkdir(mode=0o700, parents=True, exist_ok=True)
-    write(ordner / 'anlage.key', key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                                                   serialization.NoEncryption()).decode(), 0o600)
-    write(ordner / 'anlage.crt', cert.public_bytes(serialization.Encoding.PEM).decode(), 0o600)
+    stelle = 'Praxisherz Telefonanlage Stelle'
+    try:
+        ca_key = serialization.load_pem_private_key((ordner / 'anlage-ca.key').read_bytes(), None)
+        ca = x509.load_der_x509_certificate((ordner / 'anlage-ca.der').read_bytes())
+        if ca.public_key().public_numbers() != ca_key.public_key().public_numbers():
+            raise ValueError
+    except (OSError, ValueError):
+        ca_key = rsa.generate_private_key(65537, 2048)
+        ca = bauen(stelle, ca_key, stelle, ca_key, True).sign(ca_key, hashes.SHA256())
+        write(ordner / 'anlage-ca.key', schluessel_text(ca_key), 0o600)
+        neu = ordner / '.anlage-ca.der.neu'
+        neu.write_bytes(ca.public_bytes(serialization.Encoding.DER))
+        neu.chmod(0o600)
+        os.replace(neu, ordner / 'anlage-ca.der')
+    try:
+        if not (ordner / 'anlage.key').is_file():
+            raise ValueError
+        alt = x509.load_pem_x509_certificate((ordner / 'anlage.crt').read_bytes())
+        alt.verify_directly_issued_by(ca)
+        san = alt.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+        if set(dns) <= set(san.get_values_for_type(x509.DNSName)) and set(ips) <= {str(i) for i in san.get_values_for_type(x509.IPAddress)}:
+            return False
+    except Exception:   # noqa: BLE001  fehlt, unlesbar, von einer anderen Stelle (bis beta.201 selbst unterschrieben) oder ohne Namen
+        pass
+    key = rsa.generate_private_key(65537, 2048)
+    eintraege = [x509.DNSName(d) for d in dns] + [x509.IPAddress(ipaddress.ip_address(i)) for i in ips]
+    cert = (bauen(((ips or dns or ['Praxisherz Telefonanlage'])[0])[:64], key, stelle, ca_key, False)
+            .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+            .add_extension(x509.SubjectAlternativeName(eintraege or [x509.DNSName('praxisherz')]), critical=False).sign(ca_key, hashes.SHA256()))
+    write(ordner / 'anlage.key', schluessel_text(key), 0o600)
+    write(ordner / 'anlage.crt', cert.public_bytes(pem).decode(), 0o600)
     return True
+
+
+def tls_marke() -> str:
+    """Kommentar im Transport: ändert sich das Zertifikat, ändert sich der Abschnitt und die Anlage startet neu (Transporte lädt sie nicht nach)."""
+    try:
+        return f'; Zertifikat {hashlib.sha256((TLS_ORDNER / "anlage.crt").read_bytes()).hexdigest()[:16]}\n'
+    except OSError:
+        return ''
 
 
 def transports(text: str) -> str:
@@ -1871,7 +1935,7 @@ SNOM_VORLAGE = '''<?xml version="1.0" encoding="utf-8"?>
     <timezone perm="">GER+1</timezone>
     <tone_scheme perm="">GER</tone_scheme>
     <call_waiting perm="">on</call_waiting>{direkt}{zeit}{admin}{klingel}{abruf}{update}
-  </phone-settings>{tasten}{firmware}
+  </phone-settings>{tasten}{firmware}{stelle}
 </settings>
 '''
 
@@ -1976,7 +2040,10 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitse
              f'\n    <pnp_config perm="R">off</pnp_config>\n    <settings_refresh_timer perm="R">{ABRUF_SEKUNDEN}</settings_refresh_timer>') if schluessel else ''
     # Snom: Die Firmware-Adresse darf nicht in der Einstellungsdatei stehen, nur firmware_status (Zeiger auf die eigene Firmware-Datei).
     # Mit beidem fragte das Telefon die Firmware gar nicht an (Protokoll des Nutzers 20.12.2026).
-    return SNOM_VORLAGE.format(name=escape(x['name']), nummer=escape(x['nummer']), passwort=escape(x['passwort']), tasten=block, firmware='',
+    # Stelle des Zertifikats der Anlage (tls_zertifikat): ohne sie lehnt das Telefon die verschlüsselte Anmeldung ab („Unbekannte Zertifikate“).
+    stelle = (f'\n  <certificates>\n    <certificate url="http://{{{{IP}}}}:{PROV_PORT}/{schluessel}/anlage-ca.der"/>\n  </certificates>'
+              if tls and schluessel else '')
+    return SNOM_VORLAGE.format(stelle=stelle, name=escape(x['name']), nummer=escape(x['nummer']), passwort=escape(x['passwort']), tasten=block, firmware='',
                                update=update, host_port=host_port, outbound=outbound, zeit=zeit, admin=admin, klingel=klingel, direkt=direkt, abruf=abruf)
 
 
@@ -2037,6 +2104,8 @@ def anwenden(cfg: dict) -> dict:
     else:
         (DATA / PC_MARKE).unlink(missing_ok=True)
     grund = grundgeruest()
+    if any(x.get('port') == PHONE_PORT_TLS for x in c['nebenstellen']):
+        tls_zertifikat()
     files = render(c)
     if c['kienzlefon']['aktiv']:
         files = kienzlefon_anwenden({**files, **{n: t for n, t in base_files().items() if n in ('features.conf', 'musiconhold.conf')}}, c)
@@ -2063,8 +2132,6 @@ def anwenden(cfg: dict) -> dict:
             old += (ETC / name).read_text(encoding='utf-8')
         except OSError:
             pass
-    if any(x.get('port') == PHONE_PORT_TLS for x in c['nebenstellen']):
-        tls_zertifikat()
     changed = [name for name, text in files.items() if write(ETC / name, text)]
     provisionierung_schreiben(c)
     if c['praxis'] or not (DATA / 'praxis.txt').exists():

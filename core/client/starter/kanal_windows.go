@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -25,7 +26,7 @@ import (
 var errKeinKanal = errors.New("Telefonieren im Agent gibt es auf diesem System nicht")
 
 var (
-	pGetNamedPipeServerProcessId = k32.NewProc("GetNamedPipeServerProcessId")
+	pGetNamedPipeServerSessionId = k32.NewProc("GetNamedPipeServerSessionId")
 	pCreateEventW                = k32.NewProc("CreateEventW")
 	pSetEvent                    = k32.NewProc("SetEvent")
 	pResetEvent                  = k32.NewProc("ResetEvent")
@@ -44,7 +45,8 @@ const (
 	errorNotConnected   = syscall.Errno(233)
 	errorIoPending      = syscall.Errno(997)
 	pipePuffer          = 64 << 10
-	kanalRechteVerbinde = "0x12019b" // lesen und schreiben, aber keine eigene Pipe gleichen Namens anlegen
+	kanalRechteVerbinde = "0x12019b" // lesen und schreiben, aber keine eigene Pipe gleichen Namens anlegen (FILE_CREATE_PIPE_INSTANCE = 4 fehlt)
+	kanalZugriff        = 0x12019b   // genau diese Rechte verlangt auch das Verbinden
 )
 
 func dienstKanal(pfad string) bool { return filepath.Base(pfad) == "telefon.sock" }
@@ -427,25 +429,32 @@ func eigeneSitzung() uint32 {
 	return s
 }
 
+// pipeOeffnen verlangt genau die Rechte aus kanalRechteVerbinde, nicht mehr.
+func pipeOeffnen(name string) (syscall.Handle, error) {
+	return syscall.CreateFile(w16(name), kanalZugriff, 0, nil, syscall.OPEN_EXISTING, syscall.FILE_FLAG_OVERLAPPED|sqosIdentifikation, 0)
+}
+
 func kanalVerbinden(pfad string) (net.Conn, error) {
 	name := w16(kanalName(pfad))
 	ende := time.Now().Add(5 * time.Second)
 	for {
-		h, err := syscall.CreateFile(name, syscall.GENERIC_READ|syscall.GENERIC_WRITE, 0, nil, syscall.OPEN_EXISTING, syscall.FILE_FLAG_OVERLAPPED|sqosIdentifikation, 0)
+		h, err := pipeOeffnen(kanalName(pfad))
 		if err == nil {
-			var pid, sitzung uint32
-			r, _, _ := pGetNamedPipeServerProcessId.Call(uintptr(h), uintptr(unsafe.Pointer(&pid)))
-			if r != 0 {
-				r, _, _ = pProcessIdToSessionId.Call(uintptr(pid), uintptr(unsafe.Pointer(&sitzung)))
-			}
-			// Den Pfad des Dienstes (SYSTEM) darf eine angemeldete Person nicht lesen; Sitzung 0 haben nur Dienste.
+			// Nur die Sitzung, direkt von der Pipe erfragt: Über den Prozess des Dienstes (SYSTEM) erfährt eine angemeldete Person nichts.
+			// Sitzung 0 haben nur Dienste.
+			var sitzung uint32
+			r, _, grund := pGetNamedPipeServerSessionId.Call(uintptr(h), uintptr(unsafe.Pointer(&sitzung)))
 			soll := eigeneSitzung()
 			if dienstKanal(pfad) {
 				soll = kanalServerSitzung()
 			}
-			if r == 0 || sitzung != soll {
+			if r == 0 {
 				syscall.CloseHandle(h)
-				return nil, errors.New("unerwartete Gegenstelle")
+				return nil, fmt.Errorf("Sitzung der Gegenstelle unbekannt: %w", grund)
+			}
+			if sitzung != soll {
+				syscall.CloseHandle(h)
+				return nil, fmt.Errorf("unerwartete Gegenstelle (Sitzung %d statt %d)", sitzung, soll)
 			}
 			return neueVerbindung(h, kanalName(pfad))
 		}

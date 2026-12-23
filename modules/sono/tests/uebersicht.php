@@ -33,7 +33,7 @@ $d = Uebersicht::daten($recht, '/sono', $p);
 check(count($d['offen']) === 1 && $d['offen'][0]['titel'] === 'Sono Abdomen' && $d['offen'][0]['stand'] === 'Befund fehlt' && $d['offen'][0]['stufe'] === 'warn' && $d['offen'][0]['text'] === 'heute 08:05 · von Carla Muster'
     && $d['offen'][0]['link'] === "/sono/?id=$a", 'offen: ' . json_encode($d['offen'], JSON_UNESCAPED_UNICODE));
 check(array_column($d['verlauf'], 'titel') === ['Sono Schilddrüse', 'Echokardiographie', 'Sono'] && array_column($d['verlauf'], 'stand') === ['übertragen', 'abgeschlossen', 'Bilder'] && $d['verlauf'][0]['text'] === 'Dr. med. Erika Beispiel', 'verlauf: ' . json_encode($d['verlauf'], JSON_UNESCAPED_UNICODE));
-check(!preg_match('/Geheim|4711|Mustermann|1970/', (string)json_encode($d)), 'kein Befund, keine Patientendaten');
+check(!preg_match('/Geheim|(?<!\d)4711(?!\d)|Mustermann|(?<!\d)1970(?!\d)/', (string)json_encode($d)), 'kein Befund, keine Patientendaten');
 check(Uebersicht::daten(['auftrag' => false, 'befund' => false], '/sono', $p) === ['offen' => [], 'verlauf' => []], 'ohne Recht nichts');
 check(count(Karte::zeilen($recht, '/sono', $p, '')) === 1 && Karte::zeilen($recht, '/sono', $p, (string)$a) === [], 'Patientenkarte unverändert');
 check(count(Uebersicht::daten($recht, '/sono', ['nur_nummer' => true] + $p)['verlauf']) === 2, 'Namensvetter: nur mit Patientennummer');

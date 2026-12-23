@@ -1,12 +1,51 @@
 [
   {
-    "version": "0.22.0-beta.464",
+    "version": "0.22.0-beta.467",
     "punkte": [
       {
         "titel": "KI-Rechner zeigt seinen wirklichen Zustand",
         "text": "Die Karte des KI-Rechners zeigt jetzt „startet …“, „fährt herunter …“, „läuft“ oder „aus“ und aktualisiert sich dabei von selbst.",
         "link": "/verwaltung/verbindungen?v=ki",
         "admin": true
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.466",
+    "punkte": [
+      {
+        "titel": "Sono: Organe direkt anklicken",
+        "text": "Über dem Befund stehen jetzt kleine Organsymbole. Ein Klick, zum Beispiel auf die Leber, öffnet die Auswahl direkt darunter, Auffälliges zuerst. Beim Abdomen gibt es neu den Darm, und die Patientennummer steht nicht mehr auf dem Befund.",
+        "link": "/sono/",
+        "modul": "sono"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.465",
+    "punkte": [
+      {
+        "titel": "Verschlüsselte Snom-Telefone",
+        "text": "Telefone mit Port 5063 bekommen das Zertifikat der Telefonanlage jetzt mit ihrer Einrichtung. Starten Sie ein verschlüsseltes Telefon nach dem Update einmal neu.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.464",
+    "punkte": [
+      {
+        "titel": "Telefonieren am Windows-PC",
+        "text": "Im Fenster am Herz-Symbol erscheinen jetzt auch unter Windows die beiden Symbole für Tischtelefon und Kopfhörer. Zeigt das Telefonfenster im Browser „nicht verbunden“, steht darunter jetzt der Grund.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Dokument nach der Einwilligung von selbst verschicken",
+        "text": "Klicken Sie im Ausgang auf „Fragebogen zur Einwilligung schicken“. Stimmt der Patient zu, geht das Dokument danach von selbst so hinaus, wie er es gewählt hat. Lehnt er ab, bekommen Sie einen Hinweis.",
+        "link": "/dokumente/ausgang",
+        "modul": "dokumente"
       }
     ]
   },

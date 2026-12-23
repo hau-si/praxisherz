@@ -82,11 +82,13 @@ final class Patientenpost {
     /**
      * Fragebogen „Versand und Einwilligung“ anfordern (ein Klick, Wunsch des Nutzers 17.12.2026): Die Basis merkt die Anforderung, das Modul
      * Fragebogen schickt ihn in der nächsten Minute – per E-Mail, sonst per SMS. E-Mail und Handy aus dem Entwurf gehen mit.
+     * Danach wartet der Entwurf auf die Antwort und geht nach schriftlicher Zustimmung von selbst hinaus (wartende(), Wunsch des Nutzers 23.12.2026).
      */
-    public static function einwilligungAnfordern(int $id, array $e, array $wer): void {
+    public static function einwilligungAnfordern(int $id, array $e, array $wer, string $praxis = ''): void {
         $f = self::entwurf($id);
         $p = self::patient($f);
         $d = self::daten($f);
+        $wahl = array_filter(['passwort' => isset(self::PASSWORT[(string)($e['passwort'] ?? '')]) ? (string)$e['passwort'] : '', 'form' => isset(self::FORM[(string)($e['form'] ?? '')]) ? (string)$e['form'] : ''], 'strlen');
         $email = trim((string)($e['email'] ?? $d['email']));
         if ($email !== '' && (filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 254)) $email = '';
         $handy = \PraxisherzModul::handy(trim((string)($e['handy'] ?? $d['handy'])));
@@ -98,7 +100,8 @@ final class Patientenpost {
         if (!self::melden($p, array_filter(['email' => $email, 'handy' => $handy], 'strlen') + ['anfordern' => true, 'wer' => (string)$wer['name']])) {
             throw new \RuntimeException('Das Patientenverzeichnis der Basis ist nicht erreichbar.');
         }
-        self::speichern($id, ['mail' => self::datenSetzen($f, ['email' => $email, 'handy' => $handy]), 'verlauf' => self::vermerk($f, (string)$wer['name'], self::ANGEFORDERT)]);
+        self::speichern($id, ['mail' => self::datenSetzen($f, ['email' => $email, 'handy' => $handy, 'danach' => $f['weg'] === 'mail' ? ['zeit' => time(), 'wer' => mb_substr((string)$wer['name'], 0, 80), 'praxis' => mb_substr($praxis, 0, 100)] : null, 'danach_fehler' => ''] + $wahl),
+            'verlauf' => self::vermerk($f, (string)$wer['name'], self::ANGEFORDERT)]);
     }
 
     private const ANGEFORDERT = 'Fragebogen zur Einwilligung angefordert';
@@ -121,8 +124,66 @@ final class Patientenpost {
         $s = method_exists($k, 'rueckSekunden') ? $k->rueckSekunden() : 0;
         if ($s === 0 || ($jetzt ?? time()) > self::angefordert($f) + $s + 3) throw new \InvalidArgumentException('Zu spät: Der Fragebogen ist schon unterwegs.');
         if (!self::melden(self::patient($f), ['anfordern' => false, 'wer' => (string)$wer['name']])) throw new \RuntimeException('Das Patientenverzeichnis der Basis ist nicht erreichbar.');
-        self::speichern($id, ['verlauf' => self::vermerk($f, (string)$wer['name'], 'Fragebogen zur Einwilligung zurückgenommen')]);
+        self::speichern($id, ['mail' => self::datenSetzen($f, ['danach' => null]), 'verlauf' => self::vermerk($f, (string)$wer['name'], 'Fragebogen zur Einwilligung zurückgenommen')]);
     }
+
+    /** Wartet der Entwurf auf die Einwilligung des Patienten, um dann von selbst hinauszugehen? ['zeit', 'wer', 'praxis'] oder null. */
+    public static function wartet(array $f): ?array {
+        $d = json_decode((string)($f['mail'] ?? ''), true);
+        $w = is_array($d) && is_array($d['danach'] ?? null) ? $d['danach'] : null;
+        return $w === null || $f['status'] !== 'entwurf' || $f['weg'] !== 'mail' ? null : ['zeit' => (int)($w['zeit'] ?? 0), 'wer' => (string)($w['wer'] ?? ''), 'praxis' => (string)($w['praxis'] ?? '')];
+    }
+
+    /** Warum ein wartender Entwurf nach der Antwort nicht von selbst hinausging ('' = nichts zu melden). */
+    public static function warteFehler(array $f): string {
+        $d = json_decode((string)($f['mail'] ?? ''), true);
+        return $f['status'] === 'entwurf' && $f['weg'] === 'mail' && is_string($d['danach_fehler'] ?? null) ? $d['danach_fehler'] : '';
+    }
+
+    /** Doch nicht von selbst senden; der Fragebogen bleibt beim Patienten. */
+    public static function nichtVonSelbst(int $id, array $wer): void {
+        $f = self::entwurf($id);
+        if (self::wartet($f) === null) return;
+        self::speichern($id, ['mail' => self::datenSetzen($f, ['danach' => null]), 'verlauf' => self::vermerk($f, (string)$wer['name'], 'Dokument geht nicht mehr von selbst hinaus')]);
+    }
+
+    /**
+     * Wartende Entwürfe: Hat der Patient schriftlich zugestimmt, geht das Dokument so hinaus, wie er es gewählt hat (Adresse und Passwortweg aus dem
+     * Verzeichnis). Hat er abgelehnt oder fehlt etwas, bleibt es Entwurf mit Hinweis – nie auf einem anderen Weg und nie ein zweiter Versuch von selbst.
+     */
+    private static function wartende(\PraxisherzModul $k): int {
+        $n = 0;
+        foreach (Speicher::pdo()->query("SELECT * FROM faxe WHERE weg = 'mail' AND status = 'entwurf' AND mail LIKE '%\"danach\":{%'")->fetchAll() as $f) {
+            $w = self::wartet($f);
+            if ($w === null || ($z = self::zentral(self::patient($f))) === null) continue;
+            $einw = (string)($z['einw'] ?? '');
+            $nein = ($einw === 'nein' && (int)($z['einw_zeit'] ?? 0) >= $w['zeit'])
+                || ($einw === 'ja' && in_array($z['einw_quelle'] ?? '', ['fragebogen', 'signatur'], true) && ($z['dokumente'] ?? '') === 'nein');
+            if (!$nein && !self::ohneRueckfrage($z)) continue;      // noch keine Antwort
+            $id = (int)$f['id'];
+            $fehler = 'Der Patient möchte Dokumente nicht per E-Mail. Bitte in der Praxis geben oder per Post schicken.';
+            // Erst das Warten beenden (nur, wenn niemand den Entwurf inzwischen geändert hat), dann senden: so geht nichts zweimal hinaus
+            $ohne = ['mail' => self::datenSetzen($f, ['danach' => null, 'danach_fehler' => $nein ? $fehler : ''])] + ($nein ? ['verlauf' => self::vermerk($f, '', $fehler)] : []);
+            if (self::speichern($id, $ohne, $f) !== 1) continue;
+            if ($nein) { $n++; continue; }
+            $d = self::daten($f);
+            $wunsch = (string)($z['passwort'] ?? '');
+            self::$praxisName = $w['praxis'];
+            try {
+                self::senden($k, $id, ['email' => trim((string)($z['email'] ?? '')) ?: $d['email'], 'handy' => trim((string)($z['handy'] ?? '')) ?: $d['handy'],
+                    'passwort' => isset(self::PASSWORT[$wunsch]) ? $wunsch : $d['passwort'], 'form' => $d['form']], ['name' => $w['wer'], 'login' => '']);
+            } catch (\InvalidArgumentException | \RuntimeException $e) {
+                $f = Faxen::eins($id) ?? $f;
+                $fehler = 'Der Patient hat zugestimmt, das Dokument ging aber nicht von selbst hinaus: ' . $e->getMessage();
+                self::speichern($id, ['mail' => self::datenSetzen($f, ['danach_fehler' => mb_substr($fehler, 0, 300)]), 'verlauf' => self::vermerk($f, '', $fehler)]);
+            } finally { self::$praxisName = ''; }
+            $n++;
+        }
+        return $n;
+    }
+
+    /** Name der Praxis im Hintergrunddienst (gemerkt beim Anfordern). */
+    private static string $praxisName = '';
 
     /** Felder speichern; mit $gelesen nur, wenn Status, Stand und E-Mail-Angaben noch so sind wie dort (in einem Schritt geprüft). Liefert die Zahl der geänderten Zeilen. */
     private static function speichern(int $id, array $felder, ?array $gelesen = null): int {
@@ -158,7 +219,7 @@ final class Patientenpost {
         if ($f['weg'] === $weg) return;
         $felder = ['weg' => $weg, 'verlauf' => self::vermerk($f, $wer, $weg === 'mail' ? 'Weg: E-Mail an Patienten' : 'Weg: Fax'), 'sofort' => 0];
         if ($weg === 'mail') { $felder['name'] = self::patientName(self::patient($f)); $felder['nummer'] = ''; }
-        else $felder['name'] = '';
+        else { $felder['name'] = ''; $felder['mail'] = self::datenSetzen($f, ['danach' => null, 'danach_fehler' => '']); }
         self::speichern($id, $felder);
     }
 
@@ -176,7 +237,7 @@ final class Patientenpost {
         // Anderer Patient: Kontaktangaben des vorigen nicht stehen lassen
         $alt = self::patient($f);
         $anders = $alt['nachname'] !== '' && (Telefonbuch::norm($alt['nachname'] . $alt['vorname']) !== Telefonbuch::norm($nach . $vor) || $alt['geburtsdatum'] !== $geb);
-        $mail = $anders ? self::datenSetzen($f, ['email' => '', 'handy' => '', 'passwort' => '', 'form' => '']) : (string)$f['mail'];
+        $mail = $anders ? self::datenSetzen($f, ['email' => '', 'handy' => '', 'passwort' => '', 'form' => '', 'danach' => null, 'danach_fehler' => '']) : (string)$f['mail'];
         // Kontakt und Passwortweg aus dem Patientenverzeichnis der Basis vorbelegen (nur leere Felder)
         if ($nach !== '' && ($z = self::zentral($neu)) !== null) {
             $d = self::daten(['mail' => $mail]);
@@ -245,7 +306,7 @@ final class Patientenpost {
     }
 
     // ---- Senden ---------------------------------------------------------------------------------------------------
-    private static function praxis(\PraxisherzModul $k): string { return trim($k->praxis()['name']) ?: 'Ihre Praxis'; }
+    private static function praxis(\PraxisherzModul $k): string { return trim($k->praxis()['name']) ?: (self::$praxisName ?: 'Ihre Praxis'); }
 
     /** Betreff und Text der E-Mail (Praxis → Texte und Signatur, „Dokument im Anhang“): ohne Titel, Inhalt oder Namen des Patienten (E-Mail ist nicht Ende-zu-Ende verschlüsselt). */
     public static function mail(\PraxisherzModul $k, string $passwort, string $form): array {
@@ -311,7 +372,7 @@ final class Patientenpost {
             + ($muendlich ? ['einwilligung' => 'ja', 'einw_quelle' => 'muendlich', 'dokumente' => 'mail'] : []));
         self::speichern($id, ['status' => 'wartet', 'stand' => 'mail', 'auftrag_zeit' => time(), 'fertig' => 0, 'grund' => '', 'fehlertext' => '', 'von' => mb_substr((string)$wer['name'], 0, 80),
             'geheim' => $passwort === 'sms' ? $k->verschluesseln($geheim, 'patientenpost') : '',
-            'mail' => self::datenSetzen($f, ['mail_job' => $job, 'sms_job' => '', 'an' => $email, 'praxis' => self::praxis($k),
+            'mail' => self::datenSetzen($f, ['danach' => null, 'danach_fehler' => '', 'mail_job' => $job, 'sms_job' => '', 'an' => $email, 'praxis' => self::praxis($k),
                 'vorher' => $warten > 0 ? ['von' => (string)$f['von'], 'auftrag_zeit' => (int)$f['auftrag_zeit'], 'fertig' => (int)$f['fertig']] : null]), 'verlauf' => self::vermerk($f, (string)$wer['name'], $text)]);
     }
 
@@ -350,7 +411,7 @@ final class Patientenpost {
     }
 
     private static function abgleichenGesperrt(\PraxisherzModul $k, int $jetzt): int {
-        $fertig = 0;
+        $fertig = self::wartende($k);
         foreach (Speicher::pdo()->query("SELECT * FROM faxe WHERE weg = 'mail' AND status = 'wartet'")->fetchAll() as $f) {
             $id = (int)$f['id'];
             $d = self::daten($f);

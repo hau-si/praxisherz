@@ -1,5 +1,14 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.75
+
+- **Dokument geht nach der Einwilligung von selbst hinaus** (Wunsch des Nutzers): Nach „Fragebogen zur Einwilligung schicken“ wartet das Dokument im
+  Ausgang („Wartet auf Einwilligung“). Stimmt der Patient mit Unterschrift zu, geht es in der nächsten Minute per E-Mail hinaus, an die Adresse und mit
+  dem Passwortweg, die er gewählt hat. Lehnt er ab oder fehlt etwas (etwa die Handynummer für die SMS), geht nichts hinaus; das Dokument bleibt mit
+  Hinweis im Ausgang, und die Startseite meldet es. „Nicht von selbst senden“, ein anderer Patient oder ein anderer Weg beenden das Warten.
+  Nur mit Tests geprüft, nicht mit echtem Versand oder auf der VM.
+- Fehlt der Bogen zur Einwilligung, nennt die Meldung am Dokument die Stelle, an der man ihn einstellt.
+
 ## 0.1.0-beta.74
 
 - Fertige Dokumente, die per GDT in die Akte gingen: Im Menü „Mehr“ steht „Erneut an T2med schicken“ – für den Fall, dass der Auftrag in T2med nicht

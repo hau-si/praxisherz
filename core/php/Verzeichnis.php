@@ -45,7 +45,7 @@ final class Verzeichnis {
     public const PRUEFUNG_VORGABE = 12;
     public const PRUEFUNG_MAX = 60;
     /** Warum das Modul Fragebogen einen angeforderten Fragebogen zur Einwilligung nicht schicken konnte (anfrage_stand). */
-    public const ANFRAGE_GRUND = ['adresse' => 'Keine E-Mail-Adresse und keine Handynummer', 'bogen' => 'Im Fragebogen ist kein Bogen zur Einwilligung eingestellt',
+    public const ANFRAGE_GRUND = ['adresse' => 'Keine E-Mail-Adresse und keine Handynummer', 'bogen' => 'Kein Bogen zur Einwilligung eingestellt (Fragebogen → Einstellungen → Versand und Einwilligung)',
         'versand' => 'Versand gescheitert (E-Mail/SMS der Basis prüfen)', 'daten' => 'Name oder Geburtsdatum fehlt'];
     /** Ordner des Verzeichnisses (Tests setzen ihn). */
     public static string $ordner = '/var/lib/praxisherz/patienten';

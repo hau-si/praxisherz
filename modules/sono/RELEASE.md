@@ -1,5 +1,13 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.55
+
+- Organsymbole über dem Befund: Ein Klick, zum Beispiel auf die Leber, öffnet deren Bausteine direkt darunter, Auffälliges steht zuerst. Organe
+  mit auffälligem Befund sind gelb. Gibt es bei Abdomen und Nieren/Harnwegen.
+- Neuer Abschnitt „Darm“ in der Sonographie des Abdomens. Wer eigene Bausteine für das Abdomen hat, bekommt ihn dazu.
+- Die Patientennummer steht nicht mehr im Befund-PDF.
+- Braucht Basis 0.22.0-beta.466 (Symbole). Bausteine und Diagnosen zum Darm sind nicht fachlich geprüft.
+
 ## 0.1.0-beta.54
 
 - Neue Patienten aus einem Aufruf aus T2med oder von Hand mit Patientennummer stehen gleich im Verzeichnis (neue Verbindung „Verzeichnis“). Braucht Basis 0.22.0-beta.455.

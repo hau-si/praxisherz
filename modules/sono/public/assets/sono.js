@@ -179,12 +179,12 @@
     if (typeof j.dx === 'string' && document.getElementById('so-dx').innerHTML !== j.dx) mitFokus(function () { setze(document.getElementById('so-dx'), j.dx); }, neu);
     if (j.stand) document.getElementById('so-befundstand').value = j.stand;
     if (typeof j.inhalt === 'string') {
-      var auf = form.querySelector('.so-org.auf');
+      var auf = form.querySelector('.so-org.auf'), oben = !!auf && auf.classList.contains('oben');
       mitFokus(function () { form.innerHTML = j.inhalt; if (typeof j.kopf === 'string') document.getElementById('so-kopf').innerHTML = j.kopf; }, neu);
-      if (auf) klappen(organ(auf.getAttribute('data-organ')), true);
+      if (auf) klappen(organ(auf.getAttribute('data-organ')), true, oben);
     }
     Object.keys(j.felder || {}).forEach(function (id) { var o = organ(id); if (o) mitFokus(function () { o.querySelector('.so-feld').innerHTML = j.felder[id]; }, neu); });
-    Object.keys(j.kurz || {}).forEach(function (id) { var o = organ(id); if (o) setze(o.querySelector('[data-kurz]'), j.kurz[id]); });
+    Object.keys(j.kurz || {}).forEach(function (id) { var o = organ(id); if (o) setze(o.querySelector('[data-kurz]'), j.kurz[id]); organStand(id); });
     Object.keys(j.herde || {}).forEach(function (id) { setze(form.querySelector('[data-ergebnis="' + id + '"]'), j.herde[id]); });
     // „1,8 cm“ steht danach als 18 im Feld (nicht, solange der Cursor darin steht)
     Object.keys(j.masse || {}).forEach(function (n) { var i = form.elements[n]; if (i && !neu.has(n) && i !== document.activeElement) i.value = j.masse[n]; });
@@ -241,10 +241,22 @@
     clearTimeout(wartet);
     wartet = setTimeout(function () { speichern(); }, sofort ? 150 : 900);
   }
-  function klappen(o, auf) {
+  var organKnopf = function (id) { return form.querySelector('[data-so-organwahl="' + id + '"]'); };
+  /** Farbe des Organsymbols wie der Kurztext der Zeile: gelb = Auffälliges, grau = ohne Angabe. */
+  function organStand(id) {
+    var k = organKnopf(id), o = organ(id);
+    if (!k || !o) return;
+    k.classList.toggle('auff', !!o.querySelector('[data-kurz] .so-k.auff'));
+    k.classList.toggle('leer', !!o.querySelector('[data-kurz] .so-leer'));
+  }
+  /** oben = über das Organsymbol geöffnet: Das Feld steht gleich unter den Symbolen, Auffälliges zuerst. */
+  function klappen(o, auf, oben) {
     if (!o) return;
     if (auf) form.querySelectorAll('.so-org.auf').forEach(function (x) { if (x !== o) klappen(x, false); });
     o.classList.toggle('auf', auf);
+    o.classList.toggle('oben', auf && !!oben);
+    var ok = organKnopf(o.getAttribute('data-organ'));
+    if (ok) ok.setAttribute('aria-expanded', auf ? 'true' : 'false');
     o.querySelector('.so-okopf').setAttribute('aria-expanded', auf ? 'true' : 'false');
   }
   if (form) {
@@ -254,6 +266,13 @@
     arbeit.addEventListener('click', function (e) {
       var t = e.target.closest ? e.target : null;
       if (!t) return;
+      var wahl = t.closest('[data-so-organwahl]');
+      if (wahl) {
+        var wo = organ(wahl.getAttribute('data-so-organwahl')), vorher = wahl.getBoundingClientRect().top;
+        klappen(wo, !(wo.classList.contains('auf') && wo.classList.contains('oben')), true);
+        window.scrollBy(0, wahl.getBoundingClientRect().top - vorher);
+        return;
+      }
       var kopf = t.closest('.so-okopf');
       if (kopf) {
         var o = kopf.closest('.so-org'), oben = kopf.getBoundingClientRect().top;

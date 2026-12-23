@@ -1,10 +1,30 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.464
+## 0.22.0-beta.467
 
 - KI-Rechner (Einrichtung → Verbindungen → KI): Die Karte zeigt den wirklichen Zustand – „startet …“, „fährt herunter …“, „läuft“ oder „aus“ – und lädt sich dabei selbst neu. Die Meldung „Wird heruntergefahren.“ bleibt nicht mehr stehen: Danach steht dort „Ist ausgeschaltet.“ bzw. nach drei Minuten rot, dass es nicht geklappt hat. Genauso nach dem Einschalten („Läuft.“ oder nach fünf Minuten der Hinweis auf Wake-on-LAN).
 - „Herunterfahren“ bei einem Rechner, der noch startet oder schon aus ist, meldet das verständlich statt „Connection timed out“.
 - Nur mit Tests geprüft, nicht mit dem echten KI-Rechner.
+
+## 0.22.0-beta.466
+
+- Neue Symbole für Organe (Leber, Gallenblase, Gallenwege, Pankreas, Milz, Darm, Harnblase, Prostata, Uterus), genutzt von Sono 0.1.0-beta.55.
+
+## 0.22.0-beta.465
+
+- Zusammen mit Telefon 0.1.0-beta.202: Verschlüsselte Snom-Telefone vertrauen dem Zertifikat der Telefonanlage. An der Basis selbst ändert
+  sich nur der Eintrag unter „Neu in Praxisherz“.
+
+## 0.22.0-beta.464
+
+- Agent 2.26.1: Telefonieren im Agent unter Windows (Meldung des Nutzers: Die Symbole Tischtelefon/Kopfhörer fehlten im Fenster). Vermutliche
+  Ursache: Das Programm am Symbol prüfte den Dienst des Agents über dessen Prozess; eine angemeldete Person ohne Adminrechte darf den nicht
+  abfragen. Jetzt fragt es den lokalen Kanal selbst.
+- Klappt das Telefon an einem Rechner nicht, steht der Grund im Protokoll des Agents („Telefon an diesem Rechner: …“), je Grund einmal.
+- Prüfung bei GitHub: Die Tests von Kanal, Telefon und T2med-Anmeldung des Agents laufen dort jetzt zusätzlich unter echtem Windows. Drei
+  Tests, die je nach Uhrzeit oder Zufall scheiterten, sind behoben.
+- Hier nur unter Wine und mit Tests geprüft, nicht an einem Praxis-PC.
+- Verzeichnis: Fehlt der Bogen zur Einwilligung, nennt die Meldung die Stelle zum Einstellen (Fragebogen 0.1.0-beta.95, Dokumente 0.1.0-beta.75).
 
 ## 0.22.0-beta.463
 

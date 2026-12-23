@@ -1,5 +1,10 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.95
+
+- „Fragebogen zur Einwilligung schicken“ (Dokumente, Verzeichnis) findet den Bogen jetzt auch, wenn das mitgelieferte Muster gelöscht oder ausgeschaltet
+  ist und ein anderer eingeschalteter Bogen dieser Art da ist, etwa ein importierter. Eine Wahl unter Einstellungen → Versand und Einwilligung geht vor.
+
 ## 0.1.0-beta.94
 
 - Aufruf aus T2med mit einer neuen Patientennummer: Der Patient steht gleich im Verzeichnis. Braucht Basis 0.22.0-beta.455.

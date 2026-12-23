@@ -96,7 +96,8 @@ check(count($v) === 1 && $v[0]['titel'] === 'Rezept' && $v[0]['text'] === 'von A
 foreach (glob("$dir/daten/kienzlefon/vorgaenge/*.*") as $f) touch($f, time() - 60);
 check(count(PatientIndex::pflegen($k)) === 3, 'Index');
 $roh = (string)file_get_contents("$dir/daten/kurzverlauf.sqlite") . (string)file_get_contents("$dir/daten/patient-index.json");
-foreach (['4711', 'Mustermann', 'Rezept', 'Anna', 'Geheim', '1234567', '1970'] as $wort) check(!str_contains($roh, $wort), "nichts im Klartext: $wort");
+// Ziffern nur als ganze Zahl: in Prüfwerten und Zeitangaben kommen „4711“ und „1970“ zufällig vor
+foreach (['4711', 'Mustermann', 'Rezept', 'Anna', 'Geheim', '1234567', '1970'] as $wort) check(!preg_match('/(?<![0-9A-Za-z+\/])' . $wort . '(?![0-9A-Za-z+\/=])/', $roh), "nichts im Klartext: $wort");
 check(daten($person(['anrufe', 'patienten']), $p)['verlauf'] === [], 'Anliegen im Verlauf nur mit Recht');
 // wieder geöffnet: die Zeile verschwindet
 $idW = Vorgaenge::anlegen($k, ['art' => 'termin', 'text' => 'x', 'nummer' => '4711']);

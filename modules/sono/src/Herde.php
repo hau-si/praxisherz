@@ -39,7 +39,7 @@ final class Herde {
         '/milz/iu' => ['zyste', 'raumforderung'],
         '/pankreas/iu' => ['zyste', 'raumforderung'],
         '/gallenblase/iu' => ['polyp'],
-        '/harnblase|prostata|pleura (rechts|links)|^lunge|thoraxwand/iu' => ['raumforderung'],
+        '/^darm|harnblase|prostata|pleura (rechts|links)|^lunge|thoraxwand/iu' => ['raumforderung'],
         '/uterus/iu' => ['myom', 'zyste'],
         '/lymphknoten/iu' => ['lymphknoten'],
         '/^sonstiges$/iu' => ['zyste', 'raumforderung'],

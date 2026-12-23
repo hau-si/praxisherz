@@ -1,5 +1,20 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.202
+
+- **Verschlüsselte Snom-Telefone (Port 5063) meldeten sich weiter nicht an** (Meldung des Nutzers 23.12.2026, D785): Das Telefon lehnte das
+  Zertifikat der Anlage ab („Unbekannte Zertifikate“). Die Anlage hat jetzt eine eigene Zertifikatsstelle nur für die Telefone, und im
+  Zertifikat stehen Name und Adressen des Servers. Telefone mit Port 5063 bekommen das Vertrauen mit ihrer Einrichtung.
+- Nach dem Update startet die Anlage neu, sobald kein Gespräch mehr läuft. Danach das verschlüsselte Telefon neu starten.
+- Telefone, die nicht über Praxisherz eingerichtet werden, müssen das Zertifikat von Hand annehmen.
+- Mit Asterisk 22.5 unter Ubuntu 26.04 und einer prüfenden Gegenstelle geprüft, nicht an einem Snom-Telefon.
+
+## 0.1.0-beta.201
+
+- Telefonfenster im Browser: Steht dort „nicht verbunden“, nennt der Hinweis jetzt den Grund (Anmeldung abgelaufen, Telefonanlage antwortet nicht,
+  dieser Browser baut die Verbindung nicht auf, Server nicht erreichbar) mit einer Meldungsnummer. Anlass: Meldung des Nutzers vom Mac; die
+  Ursache dort ist noch nicht bekannt. Mit Asterisk 22.5 unter Ubuntu 26.04 klappt die Anmeldung über denselben Weg. Nicht mit Safari geprüft.
+
 ## 0.1.0-beta.200
 
 - **Verschlüsselte Snom-Telefone (Port 5063) meldeten sich nicht an** (Meldung des Nutzers 23.12.2026, D785): Das Telefon zeigte beim

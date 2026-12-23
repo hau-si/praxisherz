@@ -291,6 +291,22 @@
       if (ua.isConnected()) ua.register();       // ohne Verbindung meldet sich die Bibliothek nach dem Wiederverbinden selbst an
     }, Math.min(30, Math.pow(2, Math.min(5, ++abgelehnt))) * 1000);
   }
+  var fragen = 0;
+  /** Warum kommt keine Verbindung zustande? Dieselbe Adresse noch einmal als gewöhnliche Anfrage: Die Antwort nennt die Stelle, an der es hängt. */
+  function ursache() {
+    clearTimeout(fragen); var u = ua;
+    if (!u || u.isConnected() || abgegeben || weggeben) return;
+    fragen = setTimeout(ursache, 10000);       // solange nichts verbunden ist, bleibt der Hinweis aktuell
+    fetch(basis + '/ws', { method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'manual' }).then(function (r) {
+      if (u !== ua || abgegeben || weggeben || stand !== 'weg') return;
+      var t = r.type === 'opaqueredirect' || r.status === 401 ? 'Die Anmeldung an Praxisherz ist abgelaufen. Bitte neu anmelden und das Fenster neu öffnen.'
+        : r.status === 403 ? 'Der Praxisserver lässt das Telefon in diesem Browser nicht zu. Bitte neu anmelden und das Fenster neu öffnen.'
+          : r.status === 429 ? 'Zu viele Versuche. Es geht gleich von selbst weiter.'
+            : [500, 502, 503, 504].indexOf(r.status) >= 0 ? 'Der Praxisserver ist da, aber die Telefonanlage antwortet nicht. Sie startet vielleicht gerade neu; es wird weiter versucht.'
+              : 'Praxisserver und Telefonanlage sind da, aber dieser Browser baut die Telefonverbindung nicht auf. Bitte Praxisherz hier in Chrome, Edge oder Firefox öffnen. Bei Safari: das Zertifikat der Praxis muss auf diesem Mac als vertrauenswürdig eingetragen sein (Praxisherz-Agent neu einrichten).';
+      hinweis('netz', t + ' (Meldung ' + (r.status || 'Anmeldung') + ')', 'err');
+    }).catch(function () { /* Server nicht erreichbar: der Hinweis mit dem VPN stimmt */ });
+  }
   function anmelden(uebernehmen) {
     clearTimeout(nochmal); standSetzen('los');
     post('zugang', { fenster: ID, vorher: vorher, uebernehmen: uebernehmen === true }).then(function (z) {
@@ -308,12 +324,12 @@
         if (unterbrochen) { unterbrochen = false; gespraeche().forEach(function (g) { auffrischen(g, 5); }); }
       });
       ua.on('unregistered', function () { if (!abgegeben && !weggeben && u === ua) standSetzen('weg'); });
-      ua.on('registrationFailed', function () {
+      ua.on('registrationFailed', function (d) {
         if (abgegeben || weggeben || u !== ua) return;
         standSetzen('weg'); anmeldenSpaeter();
-        if (abgelehnt > 1) hinweis('netz', 'Das Telefon ist gerade nicht angemeldet, es klingelt hier nicht. Es wird weiter versucht.', 'err');
+        if (abgelehnt > 1) hinweis('netz', 'Das Telefon ist gerade nicht angemeldet, es klingelt hier nicht. Es wird weiter versucht. (Meldung Anlage ' + (d && d.response ? d.response.status_code : d && d.cause || 'ohne Antwort') + ')', 'err');
       });
-      ua.on('disconnected', function () { if (abgegeben || u !== ua) return; unterbrochen = true; if (weggeben) return; standSetzen('weg'); markeHolen(true); hinweis('netz', 'Keine Verbindung zum Praxisserver. Es klingelt hier gerade nicht. Von zu Hause: VPN der Praxis eingeschaltet?', 'err'); });
+      ua.on('disconnected', function () { if (abgegeben || u !== ua) return; unterbrochen = true; if (weggeben) return; standSetzen('weg'); markeHolen(true); hinweis('netz', 'Keine Verbindung zum Praxisserver. Es klingelt hier gerade nicht. Von zu Hause: VPN der Praxis eingeschaltet?', 'err'); ursache(); });
       ua.on('newRTCSession', function (d) { if (d.originator === 'remote') ankommend(d.session, d.request); });
       // „Annehmen“ im Fenster „Anruf“ des Agenten: Die eigene Anlage schickt den Auftrag „talk“ (Tischtelefon::abheben). Gemeint ist der klingelnde Anruf.
       ua.on('sipEvent', function (d) {

@@ -560,8 +560,12 @@ try {
                     dk_weiter($base . '/ausgang?id=' . $id, '');
                 case 'pp-senden':
                     if (($_POST['dann'] ?? '') === 'einwilligung') {     // Knopf „Fragebogen zur Einwilligung schicken“ im Senden-Formular: nimmt E-Mail und Handy mit
-                        Patientenpost::einwilligungAnfordern($id, $_POST, $wer);
+                        Patientenpost::einwilligungAnfordern($id, $_POST, $wer, (string)($k->praxis()['name'] ?? ''));
                         dk_weiter($base . '/ausgang?id=' . $id, 'pp-einwilligung');
+                    }
+                    if (($_POST['dann'] ?? '') === 'nicht-von-selbst') {
+                        Patientenpost::nichtVonSelbst($id, $wer);
+                        dk_weiter($base . '/ausgang?id=' . $id, 'pp-nicht-von-selbst');
                     }
                     Patientenpost::senden($k, $id, $_POST, $wer, $warten);
                     dk_weiter($base . '/ausgang?id=' . $id, 'pp-gesendet');
@@ -572,7 +576,7 @@ try {
                     Patientenpost::anforderungZurueck($k, $id, $wer);
                     dk_weiter($base . '/ausgang?id=' . $id, 'pp-einwilligung-zurueck');
                 case 'pp-einwilligung':
-                    Patientenpost::einwilligungAnfordern($id, $_POST, $wer);
+                    Patientenpost::einwilligungAnfordern($id, $_POST, $wer, (string)($k->praxis()['name'] ?? ''));
                     dk_weiter($base . '/ausgang?id=' . $id, 'pp-einwilligung');
                 case 'pp-nochmal':
                     Patientenpost::nochmal($id, $wer['name']);
