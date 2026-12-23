@@ -15,6 +15,7 @@ const ZAHL_SYMBOL = {card: 'karte', cash: 'bar', transfer: 'ueberweisung'};
 const mitSymbol = (e, name) => { if (name) e.prepend(sym(name), ' '); return e; };
 const ART = {card: 'Karte', cash: 'Bar', transfer: 'Überweisung'};
 const ARTEN = [['alle', 'Alle'], ['t2med', 'T2med'], ['igel', 'IGeL']];
+let heute = '';      // Tag des Servers (Vorgabe für „Geld ist da“)
 let fertig = null;   // Rechnung, deren Vorgang abgeschlossen ist: dann öffnen sich neue Rechnungen wieder von selbst
 let rechte = {}, art = 'alle', items = [], erledigt = [], jetzt = Math.floor(Date.now() / 1000), letter = false, aktiv = null, filter = 'offen', bekannt = null, ersterLauf = true, versand = {};
 let versendet = false;   // Sammelversand wartet („Rückgängig“) oder läuft
@@ -266,13 +267,25 @@ async function marke(invoice, tag, an) {
   try { await api('inbox_tag', {invoice_id: invoice.id, tag, on: an}); await liste(); } catch (error) { meldung(error.message); }
 }
 function detail(item) {
-  arbeitWeg(); handyAuf(); aktiv = item.id; $('work').hidden = true; const box = $('detail'); box.hidden = false; box.replaceChildren();
+  arbeitWeg(); handyAuf(); aktiv = item.id; ansicht = null; $('work').hidden = true; const box = $('detail'); box.hidden = false; box.replaceChildren();
   const pdf = BASE + 'beleg.php?p=' + encodeURIComponent(item.id);
   box.append(el('h2', (item.t2med ? 'T2med-Rechnung ' : 'Rechnung ') + item.number), el('p', (item.patient || 'Patient') + ' · ' + euro(item.amount_cents) + ' · ' + (ART[item.method] || item.method)));
-  box.append(el('p', (item.open_transfer ? 'Überweisung offen (zurückgestellt) seit ' : 'Bezahlt am ') + new Date(item.at * 1000).toLocaleString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'}), 'muted'));
+  box.append(el('p', (item.open_transfer ? 'Überweisung offen (zurückgestellt) seit ' : 'Bezahlt am ') + new Date(item.at * 1000).toLocaleString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric', ...(item.nur_tag ? {} : {hour: '2-digit', minute: '2-digit'})}), 'muted'));
   const aktionen = el('div', '', 'actions');
   const a = el('a', 'Rechnung / Beleg (PDF)', 'button secondary'); a.href = pdf; a.target = '_blank'; a.rel = 'noopener'; aktionen.append(a);
   box.append(aktionen);
+  if (item.open_transfer) {
+    const g = el('button', '', 'primary mit-icon'); g.type = 'button'; g.append(sym('euro'), 'Geld ist da'); g.title = 'Die Überweisung ist eingegangen'; aktionen.prepend(g);
+    g.onclick = async () => {
+      const datum = await window.ksGeldIstDa(aktionen, {nummer: item.number, patient: item.patient || '', betrag: euro(item.amount_cents), rechnungstag: item.rechnungstag, heute});
+      if (!datum || g.disabled) return;
+      g.disabled = true; g.setAttribute('aria-busy', 'true');
+      try { const j = await api('geldeingang', {payment_id: item.id, datum}); meldung(j.message, !j.hinweis); tag(true); } catch (error) { meldung(error.message); }
+      await liste();   // auch nach einem Fehler: Vielleicht hat ein anderer PC sie schon bestätigt
+      if (aktiv !== item.id) return;   // inzwischen eine andere Rechnung geöffnet
+      const neu = erledigt.find(x => x.id === item.id); if (neu) detail(neu); else frei();
+    };
+  }
   if (item.storno) {
     const s = el('div', '', 'storno-box'); s.append(el('p', 'Storniert am ' + new Date(item.storno.at * 1000).toLocaleString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'}) + ' mit Stornorechnung ' + item.storno.number + '. Die ursprüngliche Rechnung bleibt für die Buchhaltung erhalten.', 'tag warn'));
     const l = el('a', 'Stornorechnung (PDF)', 'button secondary'); l.href = BASE + 'beleg.php?s=' + encodeURIComponent(item.storno.id); l.target = '_blank'; l.rel = 'noopener'; s.append(l); box.append(s);
@@ -425,7 +438,7 @@ async function listeLaden(still) {
   try {
     // offene und erledigte Rechnungen gleichzeitig holen (früher nacheinander)
     const [result, proc] = await Promise.all([api('open_inbox', {}, still), api('processed', {}, still).catch(() => null)]); items = result.items || [];
-    if (proc) { rechte = {...rechte, ...(proc.rights || {})}; erledigt = (proc.items || []).map(x => ({...x, erledigt: true})); } else erledigt = [];
+    if (proc) { heute = proc.heute || heute; rechte = {...rechte, ...(proc.rights || {})}; erledigt = (proc.items || []).map(x => ({...x, erledigt: true})); } else erledigt = [];
     letter = !!(result.letter && result.letter.enabled); versand = result.versand || {};
     jetzt = result.now || Math.floor(Date.now() / 1000); rechte = {...rechte, ...(result.rights || {})};
     items.sort((a, b) => b.received_at - a.received_at);
@@ -456,7 +469,7 @@ async function listeLaden(still) {
 async function tag(still = false) {
   try {
     const s = await api('day_stats', {}, still);
-    $('day-stats').textContent = 'Heute: ' + euro(s.total_cents) + ' · ' + s.card + ' Karte · ' + s.cash + ' bar';
+    $('day-stats').textContent = 'Heute: ' + euro(s.total_cents) + ' · ' + s.card + ' Karte · ' + s.cash + ' bar' + (s.transfer ? ' · ' + s.transfer + ' Überweisung' + (s.transfer === 1 ? '' : 'en') : '');
   } catch { /* Tageswerte sind nur Beiwerk */ }
 }
 async function einrichtung() {
@@ -490,8 +503,10 @@ window.addEventListener('message', event => {
     let ph = alt && alt.visit === x.visit && alt.ph ? alt.ph : uebernahmeId;
     if (!ph && PH) ph = PH.merken({modul: 'kasse', pfad: BASE, ref: x.visit, csrf: SUITE_CSRF, name: x.name, geburtsdatum: x.geburt, nummer: x.nummer});
     try { sessionStorage.setItem(PK, JSON.stringify({visit: x.visit, name: x.name, geburt: x.geburt, nummer: x.nummer, ph})); } catch { /* ohne sessionStorage */ }
-    ansicht = {modus: 'patient', ...x}; aktiv = 'patient'; anzeigen();
+    if ($('detail').hidden) { ansicht = {modus: 'patient', ...x}; aktiv = 'patient'; }   // sonst ist inzwischen eine Einzelansicht offen
+    anzeigen();
   } else if (d && d.typ === 'ks-ansicht' && typeof d.visit === 'string') {
+    if (!$('detail').hidden) return;   // fertig geladen, als schon die Einzelansicht einer anderen Rechnung offen war: nie deren Patienten darüber zeigen
     ansicht = {modus: 'eingang', ...sauber(d)}; patientKarte();
   } else if (d && d.typ === 'ks-patient-aus') {
     if (ansicht && ansicht.visit === d.visit) ansicht = null;

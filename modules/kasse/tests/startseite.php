@@ -25,7 +25,7 @@ function enter(App $app, string $url): array {
 [$visit, $browser] = enter($app, $app->manualOpen()['url']);
 check(str_starts_with((string)$visit['context_id'], 'manual-'), 'Freie Eingabe ist kein manueller Vorgang');
 check($app->state($visit, $browser)['manual'] === true, 'Zustand kennt die freie Eingabe nicht');
-check($app->dayStats() === ['total_cents' => 0, 'card' => 0, 'cash' => 0], 'Tageswerte am Anfang nicht leer');
+check($app->dayStats() === ['total_cents' => 0, 'card' => 0, 'cash' => 0, 'transfer' => 0], 'Tageswerte am Anfang nicht leer');
 // 2. Offene Rechnung: Vorgang mit Patient der Rechnung; unbekannte Nummern werden abgelehnt.
 check($app->openInbox() === [], 'Eingang nicht leer');
 $stored = $app->storeInvoice(['number' => 'RE2026-0042', 'invoice_date' => date('Y-m-d'), 'amount_cents' => 4250, 'patient_name' => 'Erika Musterfrau', 'patient_birthdate' => '1980-04-12']);

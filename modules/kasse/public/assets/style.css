@@ -123,12 +123,14 @@ svg.ico.gross { width: 30px; height: 30px; }
 .tag.t2med svg { width: 13px; height: 13px; color: #d5281b; stroke: #d5281b; }
 .tag.t2med[hidden] { display: none; }
 /* Rückfrage bei Geld (Entwurf B): Feld klappt unter der Zeile bzw. dem Knopf auf (rueckfrage.js). */
-.ks-frage { margin: 8px 0 10px; padding: 12px 14px; border: 1px solid #fff0ca; border-radius: 10px; background: #fff3ed; text-align: left; font-weight: 400; }
+.ks-frage { margin: 8px 0 10px; padding: 12px 14px; border: 1px solid #fff0ca; border-radius: 10px; background: #fff3ed; text-align: left; font-weight: 400; overflow-wrap: anywhere; scroll-margin: 12px 0 96px; }
 .ks-frage.rot { border-color: #f3c9c3; background: #fff3ed; }
 .ks-frage > strong { display: block; font-size: 15px; }
 .ks-frage dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 8px 0 10px; }
-.ks-frage dt { color: #5c6e69; } .ks-frage dd { margin: 0; font-weight: 600; }
+.ks-frage dt { color: #5c6e69; overflow-wrap: normal; } .ks-frage dd { margin: 0; font-weight: 600; }
 .ks-frage input { width: 100%; margin: 0 0 10px; }
+.ks-frage-datum { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 12px; color: #5c6e69; font-weight: 400; }
+.ks-frage .ks-frage-datum input { width: auto; margin: 0; }
 .ks-frage { font-size: 14px; } .ks-frage-knoepfe button { padding: 8px 12px; } .ks-frage-knoepfe .text-button { padding: 8px 4px; }
 .ks-frage .ks-frage-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
 .ks-frage button.danger { background: #c0392b; color: #ffffff; border-color: #c0392b; }

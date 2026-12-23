@@ -43,6 +43,7 @@ final class Vorgaenge {
             $mock = $r['reader_id'] === 'mock-reader' || (!empty($r['invoice_json']) && !empty(json_decode($r['invoice_json'], true)['mock'] ?? null));
             if ($mock && !$test) continue;
             [$day, $time] = $when((int)($r['paid_at'] ?? $r['created_at']));
+            if (App::nurTag($r, $zone)) $time = '';   // nachgetragener Geldeingang: nur der Tag ist bekannt
             $t2med = $r['t2med_invoice'] !== null;
             $amount = (int)($r['corrected_cents'] ?? $r['amount_cents']);
             $status = $r['storno_at'] !== null ? 'storniert' : ($r['payment_status'] === 'transfer_open' ? 'Überweisung offen' : 'bezahlt');
@@ -60,8 +61,8 @@ final class Vorgaenge {
                 'method' => $method, 'status' => $status, 'invoice_cents' => $amount, 'vat_cents' => $vat, 'net_cents' => $t2med ? 0 : $amount - $vat, 'paid_cents' => $status === 'bezahlt' ? $amount : 0, 'storno' => (string)($r['snumber'] ?? ''),
                 'ohne_unterschrift' => (string)($r['ohne_unterschrift_von'] ?? '') !== '' ? ['von' => (string)$r['ohne_unterschrift_von'], 'zeit' => $when((int)$r['ohne_unterschrift_at'])[1]] : null,
                 'pdf' => $t2med ? (int)($r['hat_pdf'] ?? 0) === 1 : $r['invoice_json'] !== null, 'nummer' => preg_match('/^[1-9][0-9]{0,11}$/D', (string)($r['pnr'] ?? '')) ? (string)$r['pnr'] : '',
-                'akte' => $akte, 'akte_date' => $akte === 'ok' && $r['fhir_written_at'] !== null ? $when((int)$r['fhir_written_at'])[0] : '',
-                'done_date' => $r['t2med_done_at'] !== null ? $when((int)$r['t2med_done_at'])[0] : '', 'can_done' => $t2med && $r['payment_status'] === 'successful' && $r['storno_at'] === null, 'can_storno' => $r['storno_at'] === null && in_array($r['payment_status'], ['successful', 'transfer_open'], true), 'sort' => (int)($r['paid_at'] ?? $r['created_at'])];
+                'akte' => $akte, 'akte_text' => $akte === 'hand' ? (string)$r['error_message'] : '', 'akte_date' => $akte === 'ok' && $r['fhir_written_at'] !== null ? $when((int)$r['fhir_written_at'])[0] : '',
+                'done_date' => $r['t2med_done_at'] !== null ? $when((int)$r['t2med_done_at'])[0] : '', 'can_done' => $t2med && $r['payment_status'] === 'successful' && $r['storno_at'] === null, 'can_geld' => $method === 'transfer' && $r['payment_status'] === 'transfer_open' && $r['storno_at'] === null, 'can_storno' => $r['storno_at'] === null && in_array($r['payment_status'], ['successful', 'transfer_open'], true), 'sort' => (int)($r['paid_at'] ?? $r['created_at'])];
         }
         // Noch nicht bezahlte T2med-Rechnungen aus dem Eingang (offen, zurückgestellt, überwiesen, abgelaufen).
         $limit = time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400;
@@ -90,7 +91,7 @@ final class Vorgaenge {
             }
             unset($r);
         }
-        return ['buchhaltung' => $buchAn ? ['datev' => $buch->datev(), 'lexware' => $buch->lexware()] : null, 'period' => ['art' => $art, 'label' => $p['label'], 'file' => $p['file'], 'from' => $p['from'], 'to' => $p['to']], 'items' => $out, 'now' => time()];
+        return ['heute' => $when(time())[0], 'buchhaltung' => $buchAn ? ['datev' => $buch->datev(), 'lexware' => $buch->lexware()] : null, 'period' => ['art' => $art, 'label' => $p['label'], 'file' => $p['file'], 'from' => $p['from'], 'to' => $p['to']], 'items' => $out, 'now' => time()];
     }
 
     public function filename(string $art, string $date): string { return 'Vorgaenge-' . $this->period($art, $date)['file'] . '.xlsx'; }

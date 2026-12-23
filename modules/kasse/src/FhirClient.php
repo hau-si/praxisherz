@@ -219,7 +219,7 @@ final class FhirClient {
         $zeilen = [
             $titel . ' – ' . Money::format($payment['amount_cents']),
             implode('; ', array_map([self::class, 'postenText'], $posten)),
-            sprintf('Zahlung am %s um %s Uhr %s', $bezahlt->format('d.m.Y'), $bezahlt->format('H:i'), $abschluss),
+            'Zahlung am ' . $bezahlt->format(App::nurTag($payment, $zone) ? 'd.m.Y' : 'd.m.Y \u\m H:i \U\h\r') . ' ' . $abschluss,
             'Transaktionsreferenz: ' . $payment['reference'],
         ];
         if (!empty($payment['invoice_json'])) {
