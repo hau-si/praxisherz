@@ -2,9 +2,9 @@
 
 ## 0.22.0-beta.464
 
-- Agent 2.26.1: Telefonieren im Agent unter Windows (Meldung des Nutzers: Die Symbole Tischtelefon/Kopfhörer fehlten im Fenster). Ursache: Das
-  Programm am Symbol verlangte am lokalen Kanal zum Dienst mehr Rechte, als der Dienst einer angemeldeten Person gibt; Windows lehnte das ab.
-  Jetzt verlangt es genau die erlaubten.
+- Agent 2.26.1: Telefonieren im Agent unter Windows (Meldung des Nutzers: Die Symbole Tischtelefon/Kopfhörer fehlten im Fenster). Vermutliche
+  Ursache: Das Programm am Symbol prüfte den Dienst des Agents über dessen Prozess; eine angemeldete Person ohne Adminrechte darf den nicht
+  abfragen. Jetzt fragt es den lokalen Kanal selbst.
 - Klappt das Telefon an einem Rechner nicht, steht der Grund im Protokoll des Agents („Telefon an diesem Rechner: …“), je Grund einmal.
 - Prüfung bei GitHub: Die Tests von Kanal, Telefon und T2med-Anmeldung des Agents laufen dort jetzt zusätzlich unter echtem Windows. Drei
   Tests, die je nach Uhrzeit oder Zufall scheiterten, sind behoben.

@@ -429,8 +429,7 @@ func eigeneSitzung() uint32 {
 	return s
 }
 
-// pipeOeffnen verlangt nur die Rechte aus kanalRechteVerbinde. GENERIC_WRITE enthielte auch das Anlegen weiterer Instanzen; das hat nur der Dienst,
-// Windows lehnte das Verbinden dann mit „Zugriff verweigert“ ab (Meldung des Nutzers 23.12.2026: kein Kopfhörer am Symbol).
+// pipeOeffnen verlangt genau die Rechte aus kanalRechteVerbinde, nicht mehr.
 func pipeOeffnen(name string) (syscall.Handle, error) {
 	return syscall.CreateFile(w16(name), kanalZugriff, 0, nil, syscall.OPEN_EXISTING, syscall.FILE_FLAG_OVERLAPPED|sqosIdentifikation, 0)
 }

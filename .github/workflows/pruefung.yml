@@ -38,8 +38,8 @@ jobs:
       # Erzeugte Firewall-Regeln mit echtem nft prüfen (braucht root, daher hier mit sudo und nicht im Container).
       - if: matrix.gruppe == 'kern'
         run: sudo bash tests/integration/pakete.sh nftables && sudo python3 -B -m unittest -v tests.core.test_firewall.EchtesNft
-  # Agent unter echtem Windows: Zugriffsrechte der lokalen Kanäle, Telefon, T2med-Anmeldung. Am 23.12.2026 lehnte Windows das Verbinden ab,
-  # was unter Linux und Wine nicht auffiel.
+  # Agent unter echtem Windows: Zugriffsrechte der lokalen Kanäle, Telefon, T2med-Anmeldung.
+  # Unter Wine sind Dienst und Person derselbe Benutzer; was Windows ihnen untereinander verbietet, zeigt nur das echte.
   windows:
     runs-on: windows-latest
     timeout-minutes: 20
@@ -52,6 +52,9 @@ jobs:
           persist-credentials: false
       - run: go vet .
       - run: go test -v -run "Ton|Kanal|Gleiches|T2med" .
+      - name: Kanal zwischen SYSTEM-Dienst und gewöhnlichem Benutzer
+        continue-on-error: true
+        run: ../../../scripts/windows-kanal-probe.ps1
   # Zielplattform: dieselben Tests mit Python, PHP und OpenSSL aus Ubuntu 26.04, dazu die Ende-zu-Ende-Prüfung
   # mit echtem nginx und php-fpm (ohne systemd, Dienste werden von Hand gestartet).
   ubuntu-26-04:

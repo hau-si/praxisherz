@@ -80,8 +80,7 @@ func TestKanalWindows(t *testing.T) {
 	}
 }
 
-// Wer nur die Rechte aus kanalRechteVerbinde hat (am echten PC: die Person am Bildschirm; der Kanal gehört SYSTEM), muss sich verbinden können.
-// Mit GENERIC_WRITE lehnt Windows das ab.
+// Die Rechte aus kanalRechteVerbinde (mehr hat die Person am Bildschirm am Kanal des Dienstes nicht) müssen zum Verbinden reichen.
 func TestKanalNurMitVerbindeRecht(t *testing.T) {
 	var sd uintptr
 	if r, _, e := pConvertSddl.Call(uintptr(unsafe.Pointer(w16("D:P(A;;"+kanalRechteVerbinde+";;;WD)"))), 1, uintptr(unsafe.Pointer(&sd)), 0); r == 0 {
@@ -95,12 +94,6 @@ func TestKanalNurMitVerbindeRecht(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer syscall.CloseHandle(syscall.Handle(h))
-	if !wine() { // Wine prüft die Rechte an Pipes nicht
-		if c, err := syscall.CreateFile(w16(name), syscall.GENERIC_READ|syscall.GENERIC_WRITE, 0, nil, syscall.OPEN_EXISTING, syscall.FILE_FLAG_OVERLAPPED, 0); err != syscall.ERROR_ACCESS_DENIED {
-			syscall.CloseHandle(c)
-			t.Fatal("das zu große Recht wurde nicht abgelehnt:", err)
-		}
-	}
 	c, err := pipeOeffnen(name)
 	if err != nil {
 		t.Fatal(err)
@@ -109,5 +102,56 @@ func TestKanalNurMitVerbindeRecht(t *testing.T) {
 	var sitzung uint32
 	if r, _, e := pGetNamedPipeServerSessionId.Call(uintptr(c), uintptr(unsafe.Pointer(&sitzung))); r == 0 || sitzung != eigeneSitzung() {
 		t.Fatal("Sitzung:", sitzung, e)
+	}
+}
+
+// Die echte Lage am Praxis-PC, von scripts/windows-kanal-probe.ps1 gestartet: PRAXISHERZ_KANAL_PROBE=dienst läuft als SYSTEM, =person als gewöhnlicher
+// angemeldeter Benutzer ohne Adminrechte (nur bei der Prüfung auf GitHub). Beide sind dasselbe Programm, wie am PC.
+func TestKanalProbe(t *testing.T) {
+	art := os.Getenv("PRAXISHERZ_KANAL_PROBE")
+	pfad := filepath.Join(os.Getenv("PRAXISHERZ_KANAL_ORDNER"), "telefon.sock")
+	switch art {
+	case "dienst":
+		l, err := kanalOeffnen(pfad)
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.AfterFunc(60*time.Second, func() { l.Close() })
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			sitzung, erkannt := gegenstelle(c)
+			t.Logf("Dienst: Gegenstelle in Sitzung %d, erkannt: %v", sitzung, erkannt)
+			if erkannt {
+				_, _ = c.Write([]byte("ja"))
+			}
+			c.Close()
+		}
+	case "person":
+		var pid, sitzung uint32
+		h, err := syscall.CreateFile(w16(kanalName(pfad)), syscall.GENERIC_READ|syscall.GENERIC_WRITE, 0, nil, syscall.OPEN_EXISTING, syscall.FILE_FLAG_OVERLAPPED, 0)
+		t.Log("Verbinden mit GENERIC_WRITE:", err)
+		if err == nil {
+			r, _, e := k32.NewProc("GetNamedPipeServerProcessId").Call(uintptr(h), uintptr(unsafe.Pointer(&pid)))
+			t.Log("Prozess des Dienstes:", r != 0, e)
+			r, _, e = pProcessIdToSessionId.Call(uintptr(pid), uintptr(unsafe.Pointer(&sitzung)))
+			t.Log("Sitzung über den Prozess:", r != 0, sitzung, e)
+			syscall.CloseHandle(h)
+			time.Sleep(300 * time.Millisecond)
+		}
+		c, err := kanalVerbinden(pfad) // wie am PC: der Dienst muss in Sitzung 0 laufen
+		if err != nil {
+			t.Fatal("Verbinden wie der Agent:", err)
+		}
+		defer c.Close()
+		_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+		b := make([]byte, 2)
+		if _, err := io.ReadFull(c, b); err != nil {
+			t.Fatal("Der Dienst hat das Programm am Symbol nicht erkannt:", err)
+		}
+	default:
+		t.Skip("nur mit scripts/windows-kanal-probe.ps1")
 	}
 }
