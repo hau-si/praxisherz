@@ -195,6 +195,10 @@ button.ib[aria-busy="true"] { opacity: .6; }
 .weiter-hinweis { text-align: center; margin: 8px 0 0; }
 .weiter-hinweis .text-button { min-height: 0; padding: 0 2px; font-size: 13px; }
 
+/* Breite Knöpfe der Zahlungskarte (Überweisung offen, Storno) nie aneinander */
+.payment-card > .wide { margin-top: 8px; }
+.text-button.danger { color: #993d2b; }
+
 /* Hilfetexte als Sprechblase über allem (tipfit.js; im Rahmen dieselbe Regel wie core.css) */
 .ph-blase { position: fixed; inset: auto; z-index: 90; box-sizing: border-box; width: max-content; max-width: min(420px, calc(100vw - 20px)); margin: 0; padding: 10px 13px; border: 0; border-radius: 10px; background: #203c43; color: #ffffff; font-size: 14px; font-style: normal; font-weight: 400; line-height: 1.45; text-align: left; text-transform: none; letter-spacing: 0; white-space: pre-line; overflow-wrap: anywhere; overflow-y: auto; box-shadow: 0 8px 24px rgba(0, 0, 0, .2); }
 .ph-blase > span { display: block; }

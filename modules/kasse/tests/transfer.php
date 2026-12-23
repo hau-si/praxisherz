@@ -48,14 +48,15 @@ try {
     $app->saveService($v1, ['label' => 'Attest', 'price' => '15,00']);
     $ids = $app->db->query('SELECT id FROM services')->fetchAll(PDO::FETCH_COLUMN);
 
-    // Überweisung direkt starten: offen, mit QR, ohne Nummer.
+    // Überweisung direkt starten: offen, mit QR und schon mit der Rechnungsnummer (auch im Verwendungszweck).
+    $nr1 = 'TEST-IGEL-' . date('Y') . '-0001';
     $t = $app->start($v1, ['services' => $ids, 'request_id' => App::id(), 'method' => 'transfer']);
-    check($t['method'] === 'transfer' && $t['payment_status'] === 'transfer_open' && $t['invoice_number'] === null, 'Überweisung falsch gestartet: ' . json_encode($t));
-    check(($t['transfer']['iban'] ?? '') === 'DE02 1203 0000 0000 2020 51' && str_contains($t['transfer']['qr_svg'], '<svg') && str_starts_with($t['transfer']['purpose'], 'Rechnung UEB-'), 'Überweisungsdaten falsch: ' . json_encode($t['transfer'] ?? null));
+    check($t['method'] === 'transfer' && $t['payment_status'] === 'transfer_open' && $t['invoice_number'] === $nr1, 'Überweisung falsch gestartet: ' . json_encode($t));
+    check(($t['transfer']['iban'] ?? '') === 'DE02 1203 0000 0000 2020 51' && str_contains($t['transfer']['qr_svg'], '<svg') && $t['transfer']['purpose'] === 'Rechnung ' . $nr1, 'Überweisungsdaten falsch: ' . json_encode($t['transfer'] ?? null));
     check(str_starts_with($app->receipt($v1, $t['id']), '%PDF'), 'Überweisungs-Bon (PDF) fehlt');
-    // Wechsel auf bar: die offene Überweisung wird beendet, neue Barzahlung mit denselben Positionen.
+    // Wechsel auf bar: die offene Überweisung wird beendet, neue Barzahlung mit denselben Positionen und derselben Rechnungsnummer.
     $cash = $app->switchMethod($v1, ['payment_id' => $t['id'], 'request_id' => App::id(), 'method' => 'cash']);
-    check($cash['method'] === 'cash' && $cash['payment_status'] === 'successful' && $cash['amount_cents'] === 1500 && str_starts_with((string)$cash['invoice_number'], 'TEST-BAR-'), 'Wechsel auf bar falsch: ' . json_encode($cash));
+    check($cash['method'] === 'cash' && $cash['payment_status'] === 'successful' && $cash['amount_cents'] === 1500 && $cash['invoice_number'] === $nr1, 'Wechsel auf bar falsch: ' . json_encode($cash));
     check($app->db->one('SELECT payment_status FROM payments WHERE id=?', [$t['id']])['payment_status'] === 'cancelled', 'Offene Überweisung nicht beendet');
     problem(fn() => $app->switchMethod($v1, ['payment_id' => $cash['id'], 'request_id' => App::id(), 'method' => 'transfer']), 'Wechsel nach erfolgreicher Zahlung erlaubt', 409);
 
@@ -70,7 +71,7 @@ try {
     check($open['payment_status'] === 'transfer_open' && $open['amount_cents'] === 1500, 'Wechsel auf Überweisung falsch');
     check($app->switchMethod($v2, ['payment_id' => $card['id'], 'request_id' => $request, 'method' => 'transfer'])['id'] === $open['id'], 'Wechsel nicht idempotent');
     $done = $app->confirmTransfer($v2, $open['id']);
-    check($done['payment_status'] === 'successful' && $done['invoice_number'] === 'TEST-IGEL-' . date('Y') . '-0001', 'Bestätigung falsch: ' . json_encode($done));
+    check($done['payment_status'] === 'successful' && $done['invoice_number'] === $open['invoice_number'] && $done['invoice_number'] === 'TEST-IGEL-' . date('Y') . '-0002', 'Bestätigung falsch: ' . json_encode($done));
     problem(fn() => $app->confirmTransfer($v2, $open['id']), 'Zweite Bestätigung akzeptiert', 409);
     check(str_starts_with($app->receipt($v2, $open['id']), '%PDF'), 'Kein PDF für Überweisung');
     $row = $app->db->one('SELECT * FROM payments WHERE id=?', [$open['id']]);

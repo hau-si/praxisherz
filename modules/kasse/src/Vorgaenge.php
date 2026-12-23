@@ -35,14 +35,15 @@ final class Vorgaenge {
         $zone = $this->zone();
         $when = static fn(int $t): array => [(new \DateTimeImmutable('@' . $t))->setTimezone($zone)->format('Y-m-d'), (new \DateTimeImmutable('@' . $t))->setTimezone($zone)->format('H:i')];
         $out = [];
-        $rows = $this->db->query("SELECT p.*, v.patient_name AS pname, v.patient_birthdate AS pbirth, v.patient_nummer AS pnr, s.number AS snumber,
+        $rows = $this->db->query("SELECT p.*, v.patient_name AS pname, v.patient_birthdate AS pbirth, v.patient_nummer AS pnr, s.id AS sid, s.number AS snumber, s.akte AS sakte,
             (SELECT i.pdf IS NOT NULL FROM invoice_inbox i WHERE i.id=p.inbox_id) AS hat_pdf FROM payments p JOIN visits v ON v.id=p.visit_id LEFT JOIN stornos s ON s.payment_id=p.id
-            WHERE (p.payment_status IN ('successful','transfer_open') OR p.storno_at IS NOT NULL) AND COALESCE(p.paid_at,p.created_at) >= CAST(? AS INTEGER) AND COALESCE(p.paid_at,p.created_at) < CAST(? AS INTEGER)
-            ORDER BY COALESCE(p.paid_at,p.created_at) DESC, p.rowid DESC", [$p['from'], $p['to']])->fetchAll();
+            WHERE (p.payment_status IN ('successful','transfer_open') OR p.storno_at IS NOT NULL) AND COALESCE(p.paid_at,p.issued_at,p.created_at) >= CAST(? AS INTEGER) AND COALESCE(p.paid_at,p.issued_at,p.created_at) < CAST(? AS INTEGER)
+            ORDER BY COALESCE(p.paid_at,p.issued_at,p.created_at) DESC, p.rowid DESC", [$p['from'], $p['to']])->fetchAll();
         foreach ($rows as $r) {
             $mock = $r['reader_id'] === 'mock-reader' || (!empty($r['invoice_json']) && !empty(json_decode($r['invoice_json'], true)['mock'] ?? null));
             if ($mock && !$test) continue;
-            [$day, $time] = $when((int)($r['paid_at'] ?? $r['created_at']));
+            $zeit = (int)($r['paid_at'] ?? $r['issued_at'] ?? $r['created_at']);   // bezahlt am, offene Rechnung: ausgestellt am
+            [$day, $time] = $when($zeit);
             if (App::nurTag($r, $zone)) $time = '';   // nachgetragener Geldeingang: nur der Tag ist bekannt
             $t2med = $r['t2med_invoice'] !== null;
             $amount = (int)($r['corrected_cents'] ?? $r['amount_cents']);
@@ -62,7 +63,9 @@ final class Vorgaenge {
                 'ohne_unterschrift' => (string)($r['ohne_unterschrift_von'] ?? '') !== '' ? ['von' => (string)$r['ohne_unterschrift_von'], 'zeit' => $when((int)$r['ohne_unterschrift_at'])[1]] : null,
                 'pdf' => $t2med ? (int)($r['hat_pdf'] ?? 0) === 1 : $r['invoice_json'] !== null, 'nummer' => preg_match('/^[1-9][0-9]{0,11}$/D', (string)($r['pnr'] ?? '')) ? (string)$r['pnr'] : '',
                 'akte' => $akte, 'akte_text' => $akte === 'hand' ? (string)$r['error_message'] : '', 'akte_date' => $akte === 'ok' && $r['fhir_written_at'] !== null ? $when((int)$r['fhir_written_at'])[0] : '',
-                'done_date' => $r['t2med_done_at'] !== null ? $when((int)$r['t2med_done_at'])[0] : '', 'can_done' => $t2med && $r['payment_status'] === 'successful' && $r['storno_at'] === null, 'can_geld' => $method === 'transfer' && $r['payment_status'] === 'transfer_open' && $r['storno_at'] === null, 'can_storno' => $r['storno_at'] === null && in_array($r['payment_status'], ['successful', 'transfer_open'], true), 'sort' => (int)($r['paid_at'] ?? $r['created_at'])];
+                'done_date' => $r['t2med_done_at'] !== null ? $when((int)$r['t2med_done_at'])[0] : '', 'can_done' => $t2med && $r['payment_status'] === 'successful' && $r['storno_at'] === null, 'can_geld' => $method === 'transfer' && $r['payment_status'] === 'transfer_open' && $r['storno_at'] === null, 'can_storno' => $r['storno_at'] === null && in_array($r['payment_status'], ['successful', 'transfer_open'], true), 'sort' => $zeit,
+                // Tag der eigenen Rechnung (steht seit dem Ausstellen fest), Stornorechnung zum Öffnen und ob das Storno von Hand in die Akte gehört
+                'rechnung_am' => $r['issued_at'] !== null ? $when((int)$r['issued_at'])[0] : '', 'storno_id' => (string)($r['sid'] ?? ''), 'storno_hand' => ($r['sakte'] ?? '') === 'hand'];
         }
         // Noch nicht bezahlte T2med-Rechnungen aus dem Eingang (offen, zurückgestellt, überwiesen, abgelaufen).
         $limit = time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400;
@@ -103,11 +106,11 @@ final class Vorgaenge {
             if ($kind === 't2med' && $r['art'] !== 'T2med' || $kind === 'igel' && $r['art'] !== 'IGeL') continue;
             if ($pay !== 'alle' && $r['method'] !== $pay) continue;
             $rows[] = [$r['date'], $r['time'], $r['art'], $r['number'], $r['patient'], $r['birthdate'] ?: null, ['card' => 'Karte', 'cash' => 'Bar', 'transfer' => 'Überweisung', '' => ''][$r['method']] ?? '',
-                $r['status'], $r['invoice_cents'], $r['net_cents'], $r['vat_cents'], $r['paid_cents'], $r['storno'], $r['art'] === 'T2med' ? ($r['done_date'] ?: null) : null];
+                $r['status'], $r['invoice_cents'], $r['net_cents'], $r['vat_cents'], $r['paid_cents'], $r['storno'], $r['art'] === 'T2med' ? ($r['done_date'] ?: null) : null, ($r['rechnung_am'] ?? '') ?: null];
         }
         $columns = [['title' => 'Datum', 'type' => 'date', 'width' => 12], ['title' => 'Uhrzeit', 'width' => 8], ['title' => 'Art', 'width' => 8], ['title' => 'Rechnungsnummer', 'width' => 24], ['title' => 'Patient', 'width' => 28],
             ['title' => 'Geburtsdatum', 'type' => 'date', 'width' => 14], ['title' => 'Zahlungsart', 'width' => 14], ['title' => 'Status', 'width' => 18], ['title' => 'Rechnungsbetrag', 'type' => 'money', 'width' => 16], ['title' => 'davon Netto', 'type' => 'money', 'width' => 14], ['title' => 'davon MwSt.', 'type' => 'money', 'width' => 14],
-            ['title' => 'Bezahlt (ohne Storno)', 'type' => 'money', 'width' => 20], ['title' => 'Stornonummer', 'width' => 22], ['title' => 'In T2med abgehakt am', 'type' => 'date', 'width' => 20]];
+            ['title' => 'Bezahlt (ohne Storno)', 'type' => 'money', 'width' => 20], ['title' => 'Stornonummer', 'width' => 22], ['title' => 'In T2med abgehakt am', 'type' => 'date', 'width' => 20], ['title' => 'Rechnungsdatum (eigene)', 'type' => 'date', 'width' => 22]];
         $x = new Xlsx(); $x->sheet('Vorgänge', $columns, $rows, true);
         return $x->build();
     }

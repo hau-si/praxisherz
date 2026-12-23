@@ -288,15 +288,19 @@ if ($rahmen) { ?>
 <?php
 // Aktionen der Zahlungskarte ohne Zwischenraum hintereinander (sichtbar ist je Zustand nur ein Teil davon).
 echo '  ', implode('', array_map(static fn(array $k): string => $knopf(...$k), [
+    ['storno-pdf', 'secondary wide', 'Stornorechnung als PDF'],
+    ['storno-druck', 'secondary wide', 'Stornorechnung drucken'],
     ['document', 'primary wide', 'Dokumentation in der Akte'],
     ['naechste', 'primary wide', 'Nächste offene Rechnung →'],
     ['confirm-transfer', 'primary wide', 'Zahlungseingang bestätigt'],
     ['retry', 'primary wide', 'Erneut versuchen'],
+    ['switch-card', 'secondary wide', 'Jetzt mit Karte bezahlen'],
     ['switch-cash', 'secondary wide', 'Stattdessen bar bezahlt'],
     ['switch-transfer', 'secondary wide', 'Patient zahlt später (Überweisung)'],
     ['switch-later', 'secondary wide', 'Patient zahlt später (Überweisung)'],
     ['discard', 'text-button', 'Verwerfen'],
     ['cancel', 'text-button', 'Zahlung abbrechen'],
+    ['stornieren', 'text-button danger', 'Rechnung stornieren'],
     ['nicht-bezahlt', 'text-button', 'Am Terminal geprüft: nicht bezahlt'],
     ['receipt-share', 'text-button', 'Beleglink / E-Mail-Adresse ändern'],
 ])), "\n";

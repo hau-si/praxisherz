@@ -33,8 +33,9 @@ function werte(bool $echt, array $buch = []): array {
     return $v;
 }
 function kasse(array $werte, ?AkteNetz $netz = null): App { $app = new App(new Config($werte), $netz ?? new AkteNetz()); $app->db->migrate(); return $app; }
-/** Offene Überweisung von vor $tage Tagen (12:00), Besuch abgelaufen und aufgeräumt wie im Betrieb; liefert [Kennung, Browser, Besuch-ID]. */
-function offen(App $app, int $tage, bool $frei = false): array {
+/** Offene Überweisung von vor $tage Tagen (12:00), Besuch abgelaufen und aufgeräumt wie im Betrieb; $alt = aus einem früheren Stand, noch ohne Nummer. Liefert [Kennung, Browser, Besuch-ID]. */
+function offen(App $app, int $tage, bool $frei = false, bool $alt = false): array {
+    $app->zeit = strtotime("-$tage days 12:00");
     if ($frei) {
         $start = $app->manualOpen(); parse_str((string)parse_url($start['url'], PHP_URL_FRAGMENT), $f);
         $x = $app->exchange($f['launch'], null); $browser = $app->browser($x['cookie']); $v = $app->visit($browser, $x['visit_id']);
@@ -42,7 +43,8 @@ function offen(App $app, int $tage, bool $frei = false): array {
     $p = $app->start($v, ['manual_amount' => '15,00', 'manual_label' => 'Attest', 'request_id' => App::id(), 'method' => 'transfer'] + ($frei ? ['patient_name' => 'Erika Beispiel'] : []));
     pruefe($p['payment_status'] === 'transfer_open', 'Überweisung nicht offen: ' . json_encode($p));
     $am = strtotime("-$tage days 12:00");
-    $app->db->query('UPDATE payments SET created_at=? WHERE id=?', [$am, $p['id']]);
+    $app->zeit = null;
+    if ($alt) { $app->db->query("UPDATE payments SET doc_number='', issued_at=NULL WHERE id=?", [$p['id']]); $app->db->query('DELETE FROM doc_numbers WHERE payment_id=?', [$p['id']]); }
     $app->db->query("UPDATE visits SET created_at=?, expires_at=?, oauth_cipher='', kontakt_cipher='' WHERE id=?", [$am, $am + 8 * 3600, $v['id']]);
     return [$p['id'], $browser, $v['id']];
 }
@@ -52,6 +54,7 @@ $de = static fn(string $t): string => implode('.', array_reverse(explode('-', $t
 // ---- Der Fehler: Nach Tagen ist der Besuch zu, über ihn lässt sich nichts mehr bestätigen, und in der Buchhaltung fehlt das Geld ------------------
 $app = kasse(werte(false, ['datev' => true, 'berater' => '1234567', 'mandant' => '10001', 'kontenrahmen' => 'skr03']));
 [$a, $browser, $besuch] = offen($app, 5);
+$jahr = date('Y'); $jahrA = date('Y', strtotime('-5 days'));
 pruefe(abgelehnt(fn() => $app->confirmTransfer($app->visit($browser, $besuch), $a), 'abgelaufener Besuch')->http === 401, 'Besuch nach fünf Tagen noch offen');
 $buch = $app->buchhaltung();
 pruefe($buch->einzeln('z:' . $a) === null, 'offene Überweisung ist noch nicht gebucht');
@@ -69,14 +72,13 @@ foreach ([[date('Y-m-d', strtotime('+1 day')), 'Zukunft'], [$tag(6), 'vor der Re
     pruefe($p->http === 422 && str_contains($p->getMessage(), $wort), "Datum $d: " . $p->getMessage());
 }
 pruefe(abgelehnt(fn() => $app->geldeingang('x', '', 'anna'), 'Kennung')->http === 422 && abgelehnt(fn() => $app->geldeingang(str_repeat('0', 32), '', 'anna'), 'unbekannt')->http === 404, 'Kennung');
-pruefe(zahlungZeile($app, $a)['payment_status'] === 'transfer_open' && zeilen($app, 'doc_numbers') === 0, 'Ablehnung hat etwas verändert');
+pruefe(zahlungZeile($app, $a)['payment_status'] === 'transfer_open' && zahlungZeile($app, $a)['doc_number'] === "TEST-IGEL-$jahrA-0001" && zeilen($app, 'doc_numbers') === 1, 'Ablehnung hat etwas verändert');
 
 // ---- Eingang vor zwei Tagen -----------------------------------------------------------------------------------------------------------------------
 $r = $app->geldeingang($a, $tag(2), 'anna');
 $p = zahlungZeile($app, $a);
-$jahr = date('Y');
-pruefe($r['payment']['payment_status'] === 'successful' && !$r['hinweis'] && $r['datum'] === $tag(2) && str_contains($r['message'], 'Geldeingang vom ' . $de($tag(2)) . " vermerkt, Rechnung TEST-IGEL-$jahr-0001."), 'Antwort: ' . json_encode($r));
-pruefe($p['paid_at'] === strtotime($tag(2)) && $p['transaction_id'] === "TEST-UEB-$jahr-0001" && $p['doc_number'] === "TEST-IGEL-$jahr-0001", 'Datum und Nummern: ' . json_encode($p));
+pruefe($r['payment']['payment_status'] === 'successful' && !$r['hinweis'] && $r['datum'] === $tag(2) && str_contains($r['message'], 'Geldeingang vom ' . $de($tag(2)) . " vermerkt, Rechnung TEST-IGEL-$jahrA-0001."), 'Antwort: ' . json_encode($r));
+pruefe($p['paid_at'] === strtotime($tag(2)) && $p['transaction_id'] === "TEST-UEB-$jahr-0001" && $p['doc_number'] === "TEST-IGEL-$jahrA-0001", 'Datum und Nummern: ' . json_encode($p));
 pruefe($p['doc_status'] === 'written' && zeilen($app, 'mock_records') === 1 && $app->db->one('SELECT completed_at FROM visits WHERE id=?', [$besuch])['completed_at'] !== null, 'Akteneintrag und Abschluss wie am selben Tag');
 $text = $app->db->one('SELECT resource_json FROM mock_records')['resource_json'];
 pruefe(str_contains($text, 'Zahlung am ' . $de($tag(2)) . ' per Überweisung eingegangen.') && !str_contains($text, '00:00 Uhr'), 'Akte ohne erfundene Uhrzeit: ' . $text);
@@ -84,10 +86,10 @@ $z = $liste($app, $tag(2))[$a];
 pruefe(!isset($liste($app, $tag(5))[$a]) && $z['status'] === 'bezahlt' && !$z['can_geld'] && $z['time'] === '' && $z['paid_cents'] === 1500, 'Vorgänge danach: ' . json_encode($z));
 pruefe(array_column($app->processed(7), null, 'id')[$a]['nur_tag'] === true, 'Startseite ohne Uhrzeit');
 pruefe(str_starts_with($app->processedPdf($a), '%PDF'), 'Rechnung als PDF');
-// Beleg: ausgestellt heute (Nummernkreis von heute), bezahlt am Tag des Eingangs ohne Uhrzeit
+// Beleg: Rechnungsdatum bleibt der Tag des Ausstellens, bezahlt am Tag des Eingangs ohne Uhrzeit
 $quelle = (new ReflectionMethod($app, 'receiptSource'))->invoke($app, $p);
 $beleg = html_entity_decode(strip_tags(str_replace('</text>', "\n", $quelle)), ENT_XML1, 'UTF-8');
-pruefe(str_contains($beleg, date('d.m.Y')) && str_contains($beleg, $de($tag(2))) && !str_contains($beleg, $de($tag(2)) . ' 00:00'), 'Datum auf dem Beleg: ' . $beleg);
+pruefe(str_contains($beleg, "Rechnungsdatum:\n" . $de($tag(5))) && !str_contains($beleg, date('d.m.Y')) && str_contains($beleg, $de($tag(2))) && !str_contains($beleg, $de($tag(2)) . ' 00:00'), 'Datum auf dem Beleg: ' . $beleg);
 $posten = $buch->einzeln('z:' . $a);
 pruefe($posten['datum'] === $tag(2) && $posten['methode'] === 'transfer' && $posten['nummer'] === $p['doc_number'] && $posten['summe'] === 1500, 'Buchung am Tag des Eingangs');
 $protokoll = (string)file_get_contents((new PraxisherzKasse\AuditLog((string)$app->config->get('app', 'state_dir')))->path());
@@ -122,6 +124,16 @@ $r = $app->geldeingang($e, '', 'anna');
 pruefe(abs((int)zahlungZeile($app, $e)['paid_at'] - time()) < 5 && $r['datum'] === date('Y-m-d') && (App::nurTag(zahlungZeile($app, $e), new DateTimeZone('Europe/Berlin')) === (date('H:i:s') === '00:00:00')), 'heute mit Uhrzeit');
 $heute = $app->dayStats();
 pruefe($heute['transfer'] === 1 && $heute['card'] === 0 && $heute['total_cents'] === 1500, 'Tageswerte: Überweisung zählt nicht als Karte: ' . json_encode($heute));
+
+// ---- Früherer Stand: offene Überweisung ohne Nummer bekommt sie wie bisher erst mit dem Geld (Rechnungsdatum = dieser Tag) bzw. für das Storno ----------
+[$fr] = offen($app, 9, false, true);
+pruefe($liste($app, $tag(9))[$fr]['number'] === zahlungZeile($app, $fr)['reference'], 'früherer Stand nicht nachträglich nummeriert');
+$app->geldeingang($fr, $tag(1), 'anna');
+$p = zahlungZeile($app, $fr);
+$beleg = html_entity_decode(strip_tags(str_replace('</text>', "\n", (new ReflectionMethod($app, 'receiptSource'))->invoke($app, $p))), ENT_XML1, 'UTF-8');
+pruefe(str_starts_with($p['doc_number'], 'TEST-IGEL-' . $jahr) && str_contains($beleg, "Rechnungsdatum:\n" . date('d.m.Y')), 'früherer Stand beim Eingang: ' . $beleg);
+[$fr] = offen($app, 9, false, true);
+pruefe(str_starts_with($app->storno($fr, '')['original_number'], 'TEST-IGEL-' . $jahr), 'früherer Stand beim Storno');
 
 // ---- Freie Eingabe ohne Akte: abgeschlossen wie immer, ohne Eintrag und ohne Warnung ----------------------------------------------------------------
 [$f] = offen($app, 4, true);

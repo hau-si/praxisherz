@@ -4,7 +4,7 @@ namespace PraxisherzKasse;
 
 /**
  * Belege der Kasse als SVG im Bonformat (420 Einheiten = 52,5 mm, 8 Einheiten je mm):
- * bezahlte Rechnung, Quittung, Stornorechnung und Überweisungszettel. Alles entsteht
+ * bezahlte und offene Rechnung, Quittung, Stornorechnung und Überweisungszettel. Alles entsteht
  * lokal; an SumUp geht dabei nichts.
  */
 final class InvoiceReceipt {
@@ -134,37 +134,7 @@ final class InvoiceReceipt {
         $bon = self::neu();
         $art = $payment['method'] ?? 'card';
         $karte = $art === 'card';
-        $steuer = $invoice['tax'] ?? null; // ältere Rechnungen kennen keine Steuerangaben
-
-        if ($payment['mock']) self::testhinweis($bon);
-        self::praxiskopf($bon, $invoice['practice']);
-        if ($steuer && ($steuer['tax_id'] ?? '') !== '') self::zeile($bon, 'St.-Nr./USt-IdNr.: ' . $steuer['tax_id'], false, 20);
-        self::linie($bon);
-
-        self::zeile($bon, $invoice['title'], true);
-        $sumupNummer = $karte && $invoice['number'] === ($payment['transaction_id'] ?? '');
-        self::zeile($bon, $sumupNummer ? 'Rechnungsnummer (SumUp):' : 'Rechnungsnummer:');
-        self::zeile($bon, $invoice['number'], false, 20);
-        self::zeile($bon, 'Rechnungsdatum:');
-        self::zeile($bon, self::datum($invoice['issued_date']));
-        self::abstand($bon, 10);
-
-        $patient = $invoice['patient'];
-        self::zeile($bon, 'Patient:', true);
-        self::zeile($bon, $patient['name']);
-        if ($patient['birthdate'] !== '') self::zeile($bon, 'Geb.: ' . self::datum($patient['birthdate']));
-        foreach ($patient['address'] as $anschrift) self::zeile($bon, $anschrift);
-        self::abstand($bon, 10);
-        self::zeile($bon, 'Leistungsdatum:');
-        self::zeile($bon, self::datum($invoice['service_date']));
-        self::linie($bon);
-
-        foreach ($invoice['items'] as $posten) self::leistung($bon, $posten);
-        self::linie($bon);
-        self::posten($bon, 'GESAMT', $invoice['total_cents'], true);
-        if ($steuer) self::steuerteil($bon, $invoice['items'], $steuer);
-        self::linie($bon);
-
+        self::rechnungsteil($bon, $invoice, $payment['mock'], $karte && $invoice['number'] === ($payment['transaction_id'] ?? ''));
         if ($sumupReceipt === null) {
             self::zeile($bon, 'ZAHLUNGSBESTÄTIGUNG', true);
             [$wie, $stand] = match ($art) {
@@ -187,6 +157,38 @@ final class InvoiceReceipt {
         self::zeile($bon, 'Vielen Dank.');
         if ($sumupReceipt !== null) self::originalbeleg($bon, $sumupReceipt);
         return self::fertig($bon);
+    }
+
+    /** Rechnung bis zur Summe: Praxis, Nummer, Datum, Patient, Leistungen, Steuer. */
+    private static function rechnungsteil(array &$bon, array $invoice, bool $test, bool $sumupNummer = false): void {
+        $steuer = $invoice['tax'] ?? null; // ältere Rechnungen kennen keine Steuerangaben
+        if ($test) self::testhinweis($bon);
+        self::praxiskopf($bon, $invoice['practice']);
+        if ($steuer && ($steuer['tax_id'] ?? '') !== '') self::zeile($bon, 'St.-Nr./USt-IdNr.: ' . $steuer['tax_id'], false, 20);
+        self::linie($bon);
+
+        self::zeile($bon, $invoice['title'], true);
+        self::zeile($bon, $sumupNummer ? 'Rechnungsnummer (SumUp):' : 'Rechnungsnummer:');
+        self::zeile($bon, $invoice['number'], false, 20);
+        self::zeile($bon, 'Rechnungsdatum:');
+        self::zeile($bon, self::datum($invoice['issued_date']));
+        self::abstand($bon, 10);
+
+        $patient = $invoice['patient'];
+        self::zeile($bon, 'Patient:', true);
+        self::zeile($bon, $patient['name']);
+        if ($patient['birthdate'] !== '') self::zeile($bon, 'Geb.: ' . self::datum($patient['birthdate']));
+        foreach ($patient['address'] as $anschrift) self::zeile($bon, $anschrift);
+        self::abstand($bon, 10);
+        self::zeile($bon, 'Leistungsdatum:');
+        self::zeile($bon, self::datum($invoice['service_date']));
+        self::linie($bon);
+
+        foreach ($invoice['items'] as $posten) self::leistung($bon, $posten);
+        self::linie($bon);
+        self::posten($bon, 'GESAMT', $invoice['total_cents'], true);
+        if ($steuer) self::steuerteil($bon, $invoice['items'], $steuer);
+        self::linie($bon);
     }
 
     private static function leistung(array &$bon, array $p): void {
@@ -287,6 +289,7 @@ final class InvoiceReceipt {
         self::zeile($bon, $d['number'], true, 22);
         self::feld($bon, 'Datum:', $d['date']);
         self::feld($bon, 'Storno zu Rechnung:', $d['original_number'], true, 22);
+        if (($d['original_date'] ?? '') !== '') self::zeile($bon, 'vom ' . $d['original_date']);
         if (($d['patient'] ?? '') !== '') self::feld($bon, 'Patient:', $d['patient'], true);
         if (($d['note'] ?? '') !== '') {
             self::abstand($bon, 6);
@@ -316,8 +319,40 @@ final class InvoiceReceipt {
         if (($konto['bank'] ?? '') !== '') self::feld($bon, 'Bank:', $konto['bank']);
         self::feld($bon, 'Verwendungszweck:', $konto['purpose'], true);
         self::linie($bon);
+        self::qrCode($bon, $d['epc']);
+        return self::fertig($bon);
+    }
 
-        [$pfad, $module] = Qr::path($d['epc']);
+    /**
+     * Ausgestellte, noch nicht bezahlte Rechnung: dieselben Angaben wie die bezahlte, darunter Kontodaten und QR-Code statt der Zahlungsbestätigung.
+     * Mit $storno (Stornonummer) nur der Vermerk, dass sie nicht mehr zu bezahlen ist.
+     */
+    public static function offen(array $invoice, ?array $konto, string $epc, string $storno = ''): string {
+        $bon = self::neu();
+        self::rechnungsteil($bon, $invoice, !empty($invoice['mock']));
+        if ($konto === null) {
+            self::zeile($bon, 'STORNIERT', true, 28);
+            self::zeile($bon, 'mit Stornorechnung:');
+            self::zeile($bon, $storno, true, 22);
+            self::zeile($bon, 'Bitte nicht mehr bezahlen.');
+            self::linie($bon);
+            return self::fertig($bon);
+        }
+        self::zeile($bon, 'NOCH ZU BEZAHLEN', true);
+        self::zeile($bon, 'Bitte per Überweisung:');
+        self::grosserBetrag($bon, $invoice['total_cents']);
+        self::feld($bon, 'Empfänger:', $konto['holder'], true);
+        self::feld($bon, 'IBAN:', $konto['iban'], true, 20);
+        if (($konto['bic'] ?? '') !== '') self::feld($bon, 'BIC:', $konto['bic']);
+        if (($konto['bank'] ?? '') !== '') self::feld($bon, 'Bank:', $konto['bank']);
+        self::feld($bon, 'Verwendungszweck:', $konto['purpose'], true);
+        self::linie($bon);
+        self::qrCode($bon, $epc);
+        return self::fertig($bon);
+    }
+
+    private static function qrCode(array &$bon, string $epc): void {
+        [$pfad, $module] = Qr::path($epc);
         $kante = 300;
         $seite = $module + 8; // vier Module Ruhezone je Seite
         $bon['teile'][] = '<g transform="translate(60 ' . $bon['y'] . ') scale(' . ($kante / $seite) . ')">'
@@ -326,6 +361,5 @@ final class InvoiceReceipt {
         self::abstand($bon, $kante + 20);
         self::zeile($bon, 'QR-Code mit der Banking-App scannen: Betrag und Verwendungszweck sind eingetragen.', false, 20);
         self::abstand($bon, 6);
-        return self::fertig($bon);
     }
 }

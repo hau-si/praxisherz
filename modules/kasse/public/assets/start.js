@@ -17,7 +17,7 @@ const ART = {card: 'Karte', cash: 'Bar', transfer: 'Überweisung'};
 const ARTEN = [['alle', 'Alle'], ['t2med', 'T2med'], ['igel', 'IGeL']];
 let heute = '';      // Tag des Servers (Vorgabe für „Geld ist da“)
 let fertig = null;   // Rechnung, deren Vorgang abgeschlossen ist: dann öffnen sich neue Rechnungen wieder von selbst
-let rechte = {}, art = 'alle', items = [], erledigt = [], jetzt = Math.floor(Date.now() / 1000), letter = false, aktiv = null, filter = 'offen', bekannt = null, ersterLauf = true, versand = {};
+let bondrucker = false, rechte = {}, art = 'alle', items = [], erledigt = [], jetzt = Math.floor(Date.now() / 1000), letter = false, aktiv = null, filter = 'offen', bekannt = null, ersterLauf = true, versand = {};
 let versendet = false;   // Sammelversand wartet („Rückgängig“) oder läuft
 const markiert = new Set();   // für den Sammelversand markierte Rechnungen (nur im Browser)
 
@@ -270,7 +270,7 @@ function detail(item) {
   arbeitWeg(); handyAuf(); aktiv = item.id; ansicht = null; $('work').hidden = true; const box = $('detail'); box.hidden = false; box.replaceChildren();
   const pdf = BASE + 'beleg.php?p=' + encodeURIComponent(item.id);
   box.append(el('h2', (item.t2med ? 'T2med-Rechnung ' : 'Rechnung ') + item.number), el('p', (item.patient || 'Patient') + ' · ' + euro(item.amount_cents) + ' · ' + (ART[item.method] || item.method)));
-  box.append(el('p', (item.open_transfer ? 'Überweisung offen (zurückgestellt) seit ' : 'Bezahlt am ') + new Date(item.at * 1000).toLocaleString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric', ...(item.nur_tag ? {} : {hour: '2-digit', minute: '2-digit'})}), 'muted'));
+  box.append(el('p', (item.open_transfer ? 'Überweisung offen seit ' : item.bezahlt ? 'Bezahlt am ' : 'Ausgestellt am ') + new Date(item.at * 1000).toLocaleString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric', ...(item.nur_tag ? {} : {hour: '2-digit', minute: '2-digit'})}), 'muted'));
   const aktionen = el('div', '', 'actions');
   const a = el('a', 'Rechnung / Beleg (PDF)', 'button secondary'); a.href = pdf; a.target = '_blank'; a.rel = 'noopener'; aktionen.append(a);
   box.append(aktionen);
@@ -288,19 +288,26 @@ function detail(item) {
   }
   if (item.storno) {
     const s = el('div', '', 'storno-box'); s.append(el('p', 'Storniert am ' + new Date(item.storno.at * 1000).toLocaleString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'}) + ' mit Stornorechnung ' + item.storno.number + '. Die ursprüngliche Rechnung bleibt für die Buchhaltung erhalten.', 'tag warn'));
-    const l = el('a', 'Stornorechnung (PDF)', 'button secondary'); l.href = BASE + 'beleg.php?s=' + encodeURIComponent(item.storno.id); l.target = '_blank'; l.rel = 'noopener'; s.append(l); box.append(s);
+    const l = el('a', 'Stornorechnung (PDF)', 'button secondary'); l.href = BASE + 'beleg.php?s=' + encodeURIComponent(item.storno.id); l.target = '_blank'; l.rel = 'noopener';
+    const knoepfe = el('div', '', 'actions'); knoepfe.append(l); s.append(knoepfe); box.append(s);
+    if (bondrucker) {
+      const d = el('button', '', 'secondary mit-icon'), auftrag = 'storno-' + crypto.randomUUID(); d.type = 'button'; d.append(sym('drucken'), 'Stornorechnung drucken'); knoepfe.append(d);
+      d.onclick = async () => {
+        d.disabled = true;
+        try { const j = await api('storno_print', {storno_id: item.storno.id, request_id: auftrag}); meldung(j.message, j.status !== 'unknown'); } catch (error) { meldung(error.message); } finally { d.disabled = false; }
+      };
+    }
   } else if (rechte.storno) {
-    const f = el('details', '', 'fold'); f.append(el('summary', item.open_transfer ? 'Offene Rechnung stornieren …' : 'Stornieren …'));
-    const grund = document.createElement('input'); grund.maxLength = 200; grund.placeholder = 'Grund (optional)'; grund.setAttribute('aria-label', 'Grund der Stornierung');
-    const knopf = el('button', 'Stornorechnung mit neuer Nummer erstellen', 'secondary'); knopf.type = 'button';
+    const knopf = el('button', '', 'secondary mit-icon danger'); knopf.type = 'button'; knopf.append(sym('storno'), 'Stornieren'); aktionen.append(knopf);
     knopf.onclick = async () => {
-      const folge = item.open_transfer ? 'Es wurde noch nichts bezahlt; die offene Rechnung wird storniert.' : item.method === 'card' ? 'Die Kartenzahlung wird NICHT automatisch erstattet (Rückzahlung am Terminal oder im SumUp-Konto).' : item.method === 'cash' ? 'Das Bargeld bitte dem Patienten zurückgeben.' : 'Eine Rückzahlung per Überweisung bitte selbst veranlassen.';
-      const antwort = await window.ksRueckfrage(f, {titel: 'Rechnung ' + item.number + ' stornieren?', rot: true, ja: 'Ja, stornieren',
-        zeilen: [['Patient', item.patient || item.name || ''], ['Betrag', euro(item.amount_cents)], ['Folge', 'Stornorechnung mit neuer Nummer. ' + folge + (item.t2med ? ' Die T2med-Rechnung wird wieder offen.' : '')]]});
-      if (!antwort) return;
-      try { await api('storno', {payment_id: item.id, note: grund.value}); await liste(); const neu = erledigt.find(x => x.id === item.id); if (neu) detail(neu); } catch (error) { meldung(error.message); }
+      const antwort = await window.ksStornoFrage(aktionen, {nummer: item.number, patient: item.patient || '', betrag: euro(item.amount_cents), art: item.method, offen: item.open_transfer, t2med: item.t2med});
+      if (!antwort || knopf.disabled) return;
+      knopf.disabled = true; knopf.setAttribute('aria-busy', 'true');
+      try { const j = await api('storno', {payment_id: item.id, note: antwort.grund}); meldung(j.message, !j.hinweis); } catch (error) { meldung(error.message); }
+      await liste();   // auch nach einem Fehler: Vielleicht hat ein anderer PC sie schon storniert
+      if (aktiv !== item.id) return;
+      const neu = erledigt.find(x => x.id === item.id); if (neu) detail(neu); else frei();
     };
-    f.append(el('p', 'Die Rechnung bleibt für die Buchhaltung erhalten; es entsteht ein Stornobeleg mit eigener neuer Nummer. ' + (item.t2med ? 'Die T2med-Rechnung wird wieder offen.' : ''), 'muted small'), grund, knopf); box.append(f);
   }
   anzeigen();
 }
@@ -438,7 +445,7 @@ async function listeLaden(still) {
   try {
     // offene und erledigte Rechnungen gleichzeitig holen (früher nacheinander)
     const [result, proc] = await Promise.all([api('open_inbox', {}, still), api('processed', {}, still).catch(() => null)]); items = result.items || [];
-    if (proc) { heute = proc.heute || heute; rechte = {...rechte, ...(proc.rights || {})}; erledigt = (proc.items || []).map(x => ({...x, erledigt: true})); } else erledigt = [];
+    if (proc) { heute = proc.heute || heute; bondrucker = !!proc.bondrucker; rechte = {...rechte, ...(proc.rights || {})}; erledigt = (proc.items || []).map(x => ({...x, erledigt: true})); } else erledigt = [];
     letter = !!(result.letter && result.letter.enabled); versand = result.versand || {};
     jetzt = result.now || Math.floor(Date.now() / 1000); rechte = {...rechte, ...(result.rights || {})};
     items.sort((a, b) => b.received_at - a.received_at);
