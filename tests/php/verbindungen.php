@@ -691,6 +691,15 @@ function test_ki_rechner(): void {
     check(str_contains($seite, 'KI-Rechner 192.0.2.30') && str_contains($seite, 'läuft') && str_contains($seite, '2 Aufträge warten') && str_contains($seite, ', wenn leer'), 'Karte KI-Rechner');
     check(str_contains($seite, 'Schlüssel &lt;b&gt; nicht') && !str_contains($seite, 'Schlüssel <b> nicht'), 'Meldung nicht maskiert');
     check(str_contains($seite, 'restrict ' . $pub) && str_contains($seite, 'sudo useradd -m -s /bin/sh ph-aus') && str_contains($seite, 'name="aus" value="1" checked'), 'Einrichtung fehlt');
+    check($b->get('/verwaltung/verbindungen?v=ki')->header('Refresh') === null, 'Ruhender Rechner: kein Neuladen');
+    $rs = json_decode((string)file_get_contents(Connections::$kiRechner), true);
+    $rs['rechner']['192.0.2.30']['lage'] = 'faehrt';
+    file_put_contents(Connections::$kiRechner, json_encode($rs));
+    $unterwegs = $b->get('/verwaltung/verbindungen?v=ki');
+    check(str_contains($unterwegs->body, 'fährt herunter …') && $unterwegs->header('Refresh') === '5', 'Fährt herunter: Zustand sichtbar, Seite lädt neu');
+    $rs['rechner']['192.0.2.30']['lage'] = 'startet';
+    file_put_contents(Connections::$kiRechner, json_encode($rs));
+    check(str_contains($b->get('/verwaltung/verbindungen?v=ki')->body, 'startet …'), 'Startet: Zustand sichtbar');
     $b->post('/verwaltung/verbindungen', ['aktion' => 'ki-rechner', 'host' => '192.0.2.30', 'aus' => '1']);
     check(req_v($env) === ['action' => 'ki-rechner', 'host' => '192.0.2.30', 'aus' => true], 'Auftrag automatisch aus');
     $b->post('/verwaltung/verbindungen', ['aktion' => 'ki-rechner-befehl', 'host' => '192.0.2.30', 'tun' => 'aus']);

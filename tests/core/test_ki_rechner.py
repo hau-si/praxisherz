@@ -111,6 +111,51 @@ class Rechner(unittest.TestCase):
         with self.assertRaises(ValueError):
             kr.befehl_schreiben(self.befehle, '192.0.2.30', 'neustart')
 
+    def test_wirklicher_zustand(self):
+        # Meldung des Nutzers 23.12.2026: Die Karte zeigte ewig „Wird heruntergefahren“.
+        h = '192.0.2.30'
+        cfg = {**self.cfg, 'rechner': {}}
+        self.s.schritt(cfg, {}, set(), 1000)
+        kr.befehl_schreiben(self.befehle, h, 'aus', now=1000)
+        self.s.befehl(cfg, 1010)
+        stand = json.loads((self.state / 'rechner.json').read_text())['rechner'][h]
+        self.assertEqual((stand['lage'], stand['letzte']['meldung']), ('faehrt', 'Wird heruntergefahren.'))     # sofort sichtbar
+        self.assertEqual(self.s.schritt(cfg, {}, set(), 1040)['rechner'][h]['lage'], 'faehrt')
+        self.an = False
+        r = self.s.schritt(cfg, {}, set(), 1070)['rechner'][h]
+        self.assertEqual((r['lage'], r['letzte']['meldung'], r['letzte']['ok']), ('aus', 'Ist ausgeschaltet.', True))
+        # Einschalten: „startet“, bis die KI antwortet
+        kr.befehl_schreiben(self.befehle, h, 'ein', now=1100)
+        self.s.befehl(cfg, 1100)
+        self.assertEqual(json.loads((self.state / 'rechner.json').read_text())['rechner'][h]['lage'], 'startet')
+        # Gleich wieder herunterfahren, solange er noch startet: verständliche Meldung statt „Connection timed out“
+        self.ssh.rc, self.ssh.fehler = 255, 'ssh: connect to host 192.0.2.30 port 22: Connection timed out'
+        kr.befehl_schreiben(self.befehle, h, 'aus', now=1110)
+        self.s.befehl(cfg, 1110)
+        self.assertIn('startet gerade noch', self.s.letzte[h]['meldung'])
+        self.assertEqual(self.s.schritt(cfg, {}, set(), 1130)['rechner'][h]['lage'], 'startet')
+        self.an = True
+        r = self.s.schritt(cfg, {}, set(), 1160)['rechner'][h]
+        self.assertEqual((r['lage'], r['letzte']['meldung']), ('an', 'Läuft.'))
+        # Herunterfahren kommt nicht an: nach der Frist rot, Zustand wieder „an“
+        self.ssh.rc, self.ssh.fehler = 0, ''
+        kr.befehl_schreiben(self.befehle, h, 'aus', now=2000)
+        self.s.befehl(cfg, 2000)
+        r = self.s.schritt(cfg, {}, set(), 2000 + kr.AUS_FRIST + 1)['rechner'][h]
+        self.assertEqual((r['lage'], r['letzte']['ok']), ('an', False))
+        # Weckruf ohne Wirkung
+        self.an = False
+        self.s.schritt(cfg, {}, set(), 3000)
+        kr.befehl_schreiben(self.befehle, h, 'ein', now=3000)
+        self.s.befehl(cfg, 3000)
+        r = self.s.schritt(cfg, {}, set(), 3000 + kr.EIN_FRIST + 1)['rechner'][h]
+        self.assertEqual((r['lage'], r['letzte']['ok']), ('aus', False))
+        # Schon aus und „Herunterfahren“: kein Fehler
+        self.ssh.rc, self.ssh.fehler = 255, 'ssh: connect to host 192.0.2.30 port 22: No route to host'
+        kr.befehl_schreiben(self.befehle, h, 'aus', now=4000)
+        self.s.befehl(cfg, 4000)
+        self.assertEqual((self.s.letzte[h]['ok'], self.s.letzte[h]['meldung']), (True, 'Der Rechner ist schon aus.'))
+
     def test_einschalten_ohne_mac(self):
         cfg = {**self.cfg, 'anbieter': [{**TEXT, 'wol': ''}, TON]}
         kr.befehl_schreiben(self.befehle, '192.0.2.30', 'ein', now=1000)
@@ -123,7 +168,7 @@ class Rechner(unittest.TestCase):
         for rc, fehler, ok, teil in ((0, '', True, 'heruntergefahren'), (255, 'Connection to 192.0.2.30 closed by remote host.', True, 'heruntergefahren'),
                                      (255, 'ph-aus@192.0.2.30: Permission denied (publickey).', False, 'Einrichtung'),
                                      (255, 'Host key verification failed.', False, 'anderen Schlüssel'),
-                                     (255, 'ssh: connect to host 192.0.2.30 port 22: Connection refused', False, 'Connection refused')):
+                                     (255, 'ssh: connect to host 192.0.2.30 port 22: Connection refused', False, 'nicht erreichbar')):
             with self.subTest(fehler):
                 erg, meldung = kr.ausschalten('192.0.2.30', ordner, Ssh(rc, fehler))
                 self.assertEqual(erg, ok)

@@ -1,6 +1,6 @@
 # Plan: Recall (Patienten erinnern)
 
-Stand 23.12.2026. Stufe 1 gebaut (Basis 0.22.0-beta.468, Entwurf B mit einer Karte je Anlass). Wunsch des Nutzers: Erinnerungsfunktion, die sich auf die Einwilligung des Patienten beruft
+Stand 23.12.2026. Stufe 1 gebaut (Basis 0.22.0-beta.469, Entwurf B mit einer Karte je Anlass). Wunsch des Nutzers: Erinnerungsfunktion, die sich auf die Einwilligung des Patienten beruft
 und bevorzugt per E-Mail schreibt, sonst per SMS.
 
 ## Grundsätze

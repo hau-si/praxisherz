@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.468
+## 0.22.0-beta.469
 
 - **Recall (Praxis → Recall):** Patienten an einen Termin erinnern, eine Karte je Anlass (Grippeimpfung, Gesundheitsuntersuchung, Sono-Kontrolle,
   Aortenscreening, Impfung auffrischen; änderbar). Vormerken über eine Liste aus T2med (CSV) mit Vorschau, über „+“ oder „Erinnern“ in der Patientenkarte.
@@ -14,6 +14,12 @@
 - Eigenes Recht „Recall“ (MFA vorgewählt), eigene Datenbank nur für die Basis, in der Sicherung enthalten.
 - Noch nicht dabei: automatischer Versand, zweite Erinnerung, Antwort über den Link, Zuordnung von Zustellfehlern, die erst nach dem Versand zurückkommen.
 - Nicht mit echtem E-Mail- oder SMS-Versand, echter Liste aus T2med, echtem Webspace oder auf der VM geprüft. Texte und Einwilligung nicht rechtlich geprüft.
+
+## 0.22.0-beta.468
+
+- KI-Rechner (Einrichtung → Verbindungen → KI): Die Karte zeigt den wirklichen Zustand – „startet …“, „fährt herunter …“, „läuft“ oder „aus“ – und lädt sich dabei selbst neu. Die Meldung „Wird heruntergefahren.“ bleibt nicht mehr stehen: Danach steht dort „Ist ausgeschaltet.“ bzw. nach drei Minuten rot, dass es nicht geklappt hat. Genauso nach dem Einschalten („Läuft.“ oder nach fünf Minuten der Hinweis auf Wake-on-LAN).
+- „Herunterfahren“ bei einem Rechner, der noch startet oder schon aus ist, meldet das verständlich statt „Connection timed out“.
+- Nur mit Tests geprüft, nicht mit dem echten KI-Rechner.
 
 ## 0.22.0-beta.467
 

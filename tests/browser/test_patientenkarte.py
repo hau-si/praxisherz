@@ -1,12 +1,14 @@
 """Patientenkarte im echten Browser (Chromium über Playwright) gegen die Vorschau mit erfundenen Daten: Offenes aus den anderen Modulen ohne Klick,
 eigener Vorgang nicht doppelt, Links an genau die Stelle, SMS und Einwilligungen in der Karte; der Patient nie in einer Adresse.
 Aufruf: python3 -B -m unittest -v tests/browser/test_patientenkarte.py"""
+import contextlib
 import datetime
 import json
 import os
 import pathlib
 import shutil
 import socket
+import sqlite3
 import subprocess
 import tempfile
 import time
@@ -65,6 +67,20 @@ class Patientenkarte(unittest.TestCase):
             os.killpg(cls.server.pid, 15)   # eigene Gruppe: Server und seine Arbeiter
             cls.server.wait(timeout=10)
         shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def privat(self, karte):
+        """Als privat markieren: Knopf und Rückfrage (ein einzelner Klick ändert nichts)."""
+        karte.get_by_role('button', name='+ Privat').click()
+        karte.get_by_text('Als „Privat“ markieren?').wait_for()
+        self.assertEqual(karte.locator('.pk-privat.an').count(), 0)
+        karte.locator('.pk-marken .loeschen-frage button').first.click()
+        karte.locator('.pk-privat.an').wait_for()
+        self.assertEqual(karte.locator('button.pk-privat').count(), 0)      # entfernen nur im Verzeichnis
+
+    def nicht_privat(self):
+        """Für die anderen Tests zurück: in der Karte geht das bewusst nicht mehr."""
+        with contextlib.closing(sqlite3.connect(f'{self.tmp}/module/patienten/patienten.sqlite', timeout=10)) as db, db:
+            db.execute("UPDATE patienten SET versicherung = '' WHERE nummer = '4711'")
 
     @staticmethod
     def zu(pg):
@@ -511,23 +527,22 @@ class Patientenkarte(unittest.TestCase):
         if os.environ.get('PH_BILD'):
             pg.screenshot(path=os.environ['PH_BILD'])
         karte.locator('.pk-einw').click()
-        karte.get_by_role('button', name='+ Privat').click()
+        self.addCleanup(self.nicht_privat)
+        self.privat(karte)
         karte.locator('.pk-einw', has_text='Rechnungsweg offen').wait_for()
         self.assertTrue(karte.locator('.pk-privat.an').evaluate('(e) => e === document.activeElement'))
-        karte.locator('.pk-privat.an').click()        # für die anderen Tests zurück
         self.fertig()
 
     def test_privat_und_keine_sms(self):
-        """Marke „Privat“ mit einem Klick hin und zurück; „keine SMS“ fragt vor dem Senden nach, ohne zu sperren."""
+        """Marke „Privat“ nur mit Rückfrage und in der Karte nicht zurück; „keine SMS“ fragt vor dem Senden nach, ohne zu sperren."""
         pg = self.neu()
         pg.route('**/signatur/patient-karte', self.antworten('{"zeilen": [], "anzahl": 0}'))        # die Vorschau meldet dort Pads
         pg.goto(self.url + '/sono/?id=3', wait_until='networkidle')
         karte = pg.locator('.patient-karte').first
         self.assertEqual(karte.locator('.pk-pruef').count(), 0)     # kein Modul mit Gerät: kein Knopf und keine Mahnung „nie geprüft“
         self.assertNotIn('nie geprüft', karte.inner_text())
-        karte.get_by_role('button', name='+ Privat').click()
-        karte.locator('.pk-privat.an').click()
-        karte.get_by_role('button', name='+ Privat').wait_for()
+        self.addCleanup(self.nicht_privat)
+        self.privat(karte)
         karte.locator('.pk-einw').click()
         zeile = karte.locator('.pk-zeile', has_text='Nachrichten per SMS')
         self.assertEqual(karte.locator('.pk-zeile', has_text='Erinnerungen').count(), 1)
@@ -558,7 +573,8 @@ class Patientenkarte(unittest.TestCase):
         zeile = karte.locator('.pk-zeile', has_text='Abrechnung über PVS')
         karte.locator('.pk-zeile', has_text='Erinnerungen').wait_for()
         self.assertEqual(zeile.count(), 0)
-        karte.get_by_role('button', name='+ Privat').click()
+        self.addCleanup(self.nicht_privat)
+        self.privat(karte)
         zeile.wait_for()                                             # die offene Tafel zieht mit
         self.assertEqual(zeile.get_by_role('button', name='Mündlich zugestimmt').count(), 0)
         if os.environ.get('PH_BILDER'):
@@ -573,9 +589,6 @@ class Patientenkarte(unittest.TestCase):
         zeile.get_by_role('button', name='Zurücksetzen').click()
         zeile.locator('.loeschen-frage button').first.click()
         zeile.get_by_role('button', name='Liegt unterschrieben vor').wait_for()
-        karte.locator('.pk-privat.an').click()
-        karte.get_by_role('button', name='+ Privat').wait_for()
-        zeile.wait_for(state='detached')
         self.fertig()
 
     def test_spaete_antwort_nach_patientenwechsel(self):

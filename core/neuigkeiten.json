@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.22.0-beta.468",
+    "version": "0.22.0-beta.469",
     "punkte": [
       {
         "titel": "Recall: Patienten erinnern",
@@ -13,6 +13,17 @@
         "text": "Damit Ihr E-Mail-Konto nicht gesperrt wird, warten Erinnerungen in einer Liste und gehen nacheinander hinaus. Wie viele in der Stunde und am Tag, stellen Sie im Recall unter „Einstellungen“ ein.",
         "link": "/verwaltung/recall?ansicht=einstellungen#grenzen",
         "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.468",
+    "punkte": [
+      {
+        "titel": "KI-Rechner zeigt seinen wirklichen Zustand",
+        "text": "Die Karte des KI-Rechners zeigt jetzt „startet …“, „fährt herunter …“, „läuft“ oder „aus“ und aktualisiert sich dabei von selbst.",
+        "link": "/verwaltung/verbindungen?v=ki",
+        "admin": true
       }
     ]
   },

@@ -3,7 +3,7 @@
 ## 0.1.0-beta.97
 
 - Reicht Abbestellungen von Erinnerungen (Praxis → Recall) vom Briefkasten an die Basis weiter und meldet, ob er erreichbar ist. Braucht Basis
-  0.22.0-beta.468 und Briefkasten 0.1.0-beta.22 auf dem Webspace. Nicht mit echtem Webspace geprüft.
+  0.22.0-beta.469 und Briefkasten 0.1.0-beta.22 auf dem Webspace. Nicht mit echtem Webspace geprüft.
 
 ## 0.1.0-beta.96
 

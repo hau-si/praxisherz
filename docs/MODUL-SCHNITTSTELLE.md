@@ -1135,7 +1135,7 @@ Dokumente bieten die Arbeitsplätze als Ziel an. Das Modul schreibt `fuer-aufgab
 Aufgaben zählt je Modul, Art und Ziel, was heute fällig ist und die Person selbst, einen ihrer heutigen Arbeitsplätze oder alle betrifft.
 Fehlt ein Modul, fehlt sein Ordner; dann geschieht auf beiden Seiten nichts.
 
-## Erinnerungen abbestellen (Briefkasten → Fragebogen → Basis, Basis ab 0.22.0-beta.468)
+## Erinnerungen abbestellen (Briefkasten → Fragebogen → Basis, Basis ab 0.22.0-beta.469)
 
 Der Fragebogen legt nach jedem gelungenen Abgleich im Ordner der Verbindung `arbeitsplatz` ab (0660, zuerst als Punktdatei, dann umbenannt):
 
