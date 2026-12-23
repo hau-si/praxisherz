@@ -1,10 +1,14 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
-## 0.1.0-beta.102
+## 0.1.0-beta.103
 
 - **Schneller ausfüllen: ein Abschnitt je Seite** (Wahl des Nutzers 23.12.2026: Entwurf B). Der ausführliche Aufnahmebogen hat damit rund 10 Seiten statt
   etwa 30. Gilt für alle Bögen mit mindestens zwei Abschnitten; Bögen ohne Abschnitte bleiben bei einer Frage je Bildschirm. Die Patientenansicht im
   Editor zeigt es genauso. Braucht Briefkasten 0.1.0-beta.25 auf dem Webspace, vorher erscheint der Bogen wie bisher.
+
+## 0.1.0-beta.102
+
+- Hinweise und Anleitung nennen den neuen Menüweg: Drucker sowie Benutzer und Gruppen stehen jetzt unter „Einrichtung“ (Basis 0.22.0-beta.475).
 
 ## 0.1.0-beta.101
 

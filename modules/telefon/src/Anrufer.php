@@ -649,7 +649,7 @@ final class Anrufer {
         $anliegen = $k->recht('vorgaenge') ? self::offenesAnliegen($k, $rid) : '';
         if ($anliegen !== '') return ['ziel' => tf_basis() . '/?id=' . rawurlencode($anliegen), 'meldung' => ''];
         return ['ziel' => '', 'meldung' => ($k->recht('vorgaenge') ? 'Zu diesem Patienten gibt es gerade kein offenes Anliegen. ' : '')
-            . 'Für die Seite des Patienten fehlt Ihnen das Recht „Verzeichnis“. Der Admin vergibt es unter Praxis → Benutzer und Gruppen.'];
+            . 'Für die Seite des Patienten fehlt Ihnen das Recht „Verzeichnis“. Der Admin vergibt es unter Einrichtung → Benutzer und Gruppen.'];
     }
 
     /** Offene Anliegen dieses Patienten bzw. ohne Patienten die dieser Nummer, neueste zuerst (Telefonfenster am PC). @return list<array> */

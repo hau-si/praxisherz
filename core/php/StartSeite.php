@@ -15,7 +15,7 @@ final class StartSeite {
     private const WOCHENTAGE = ['', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
     /** @var ?list<array> Störungen des Servers, einmal je Seite gelesen */
     private ?array $server = null;
-    /** Wortlaut je Druckerrolle der Basis (Praxis → Drucker → Zuordnung). */
+    /** Wortlaut je Druckerrolle der Basis (Einrichtung → Drucker → Zuordnung). */
     private const DRUCKER = ['bon' => 'Bondrucker', 'buero' => 'Bürodrucker', 'etikett' => 'Etikettendrucker'];
 
     /**

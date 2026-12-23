@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.158
+
+- Hinweise und Anleitung nennen den neuen Menüweg: Drucker sowie Benutzer und Gruppen stehen jetzt unter „Einrichtung“ (Basis 0.22.0-beta.475).
+
 ## 2.3.4-beta.157
 
 - Aufruf aus T2med mit einer neuen Patientennummer: Der Patient steht gleich im Verzeichnis. Braucht Basis 0.22.0-beta.455.

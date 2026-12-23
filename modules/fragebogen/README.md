@@ -70,7 +70,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 - Einen Webspace mit PHP ab 8.1 (`pdo_sqlite`, `mbstring`) und einer Subdomain mit HTTPS für den **Briefkasten** (Ordner [`briefkasten`](../../briefkasten/README.md)).
 - Für SMS und E-Mail die Verbindungen der Basis (Einrichtung → Verbindungen); für die Ablage die T2med-Verbindung (Einrichtung → T2med).
-- Für den QR-Bon einen Bondrucker unter Praxis → Drucker („Wofür welcher Drucker?“ → Bondrucker); für die Anzeige am Pad das Modul Signatur mit eingerichtetem Pad.
+- Für den QR-Bon einen Bondrucker unter Einrichtung → Drucker („Wofür welcher Drucker?“ → Bondrucker); für die Anzeige am Pad das Modul Signatur mit eingerichtetem Pad.
 - Freiwillig: „Übersetzung (DeepL)“ für Sprachfassungen und „Übersetzung auf diesem Server“ für Antworten (beides unter Einrichtung → Verbindungen).
 
 ## Einrichten

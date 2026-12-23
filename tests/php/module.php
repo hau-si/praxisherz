@@ -153,7 +153,7 @@ function test_einrichtungsassistent(): void {
     check(str_contains($start, '<section class="card" id="erste-schritte">') && str_contains($start, 'href="/hilfe/arbeitsplatz?einrichten=1"') && str_contains($start, '<span class="tag err">nötig</span>')
         && substr_count($start, '<details class="es-wozu" open>') === 1 && str_contains($start, '<dt>Sie brauchen</dt>') && str_contains($start, 'Datensicherung einrichten')
         && str_contains($start, 'Konten für das Team anlegen</strong> <span class="tag warn">empfohlen</span>'), 'Startseite: Liste „Ihr Start“ mit Erklärungen');
-    check(str_contains($start, 'id="ph-tour" data-auto="1"') && str_contains($start, 'data-menu=\\"einrichtung\\"]'), 'Tour für Admins mit dem Schritt „Einrichtung“');
+    check(str_contains($start, 'id="ph-tour" data-auto="1"') && str_contains($start, 'a[data-menu-zeigen=\\"einrichtung\\"]'), 'Tour für Admins mit dem Schritt „Einrichtung“');
     $s = $b->get('/verwaltung/assistent?schritt=1')->body;
     check(str_contains($s, '<ol class="as-schritte">') && substr_count($s, '<li class="') === 5 && str_contains($s, 'aria-current="step"><b>') && str_contains($s, 'Schritt 1 von 5') && str_contains($s, 'name="aktion" value="praxis"'), 'Schritt 1 mit Leiste');
     check($b->post('/verwaltung/assistent', ['aktion' => 'praxis', 'praxis' => ' '])->status === 422, 'leerer Praxisname abgelehnt');

@@ -89,7 +89,7 @@ final class SettingsPage {
         if (in_array($action, ['get'], true)) return;
         foreach ($rights as $right) if (in_array($action, self::RIGHTS[$right][1] ?? [], true)) return;
         $this->audit->write('verweigert', $action . ' ' . $this->who());
-        throw new Problem('Dafür fehlt das Recht. Bitte den Admin fragen (Praxis → Benutzer und Gruppen von Praxisherz).', 403);
+        throw new Problem('Dafür fehlt das Recht. Bitte den Admin fragen (Einrichtung → Benutzer und Gruppen von Praxisherz).', 403);
     }
 
     /** Mitarbeiter sehen nur Modus, Version und die freigegebenen Bereiche – keine Einstellungen, Schlüssel oder Zugangsdaten. */
@@ -125,7 +125,7 @@ final class SettingsPage {
             if ($config->get('buchhaltung', 'lexware', false)) $message .= ' Ab jetzt gehen neue Zahlungen innerhalb einer Minute an Lexware Office.';
             if ($config->get('buchhaltung', 'datev', false)) $message .= ' Die DATEV-Datei für diesen Monat entsteht am 1. des nächsten Monats; frühere Monate über die Monatskacheln.';
         }
-        if ($section === 'invoice_inbox' && $config->get('invoice_inbox', 'enabled', false)) $message .= ' Der Drucker „vKasse“ steht in Praxisherz bereit (Praxis → Drucker); auf den Windows-PCs richtet ihn der Praxisherz-Agent ein.';
+        if ($section === 'invoice_inbox' && $config->get('invoice_inbox', 'enabled', false)) $message .= ' Der Drucker „vKasse“ steht in Praxisherz bereit (Einrichtung → Drucker); auf den Windows-PCs richtet ihn der Praxisherz-Agent ein.';
         return $this->view() + ['message' => $message];
     }
 

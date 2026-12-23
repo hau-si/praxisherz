@@ -5,7 +5,7 @@
 [module]
 id = "dokumente"
 name = "Dokumente"
-version = "0.1.0-beta.75"
+version = "0.1.0-beta.76"
 core_api = "19"
 description = "Posteingang und Ausgang der Praxis: Faxe und gescannte Post aufbereiten, von einer KI lesen lassen, vidieren, Aufgaben, Ablage in T2med. Fax senden über Faxdrucker (braucht das Modul Telefon); Dokumente verschlüsselt per E-Mail an Patienten."
 
@@ -27,7 +27,7 @@ hinweise = true
 # Antwortet der Patientenkarte (POST <pfad>/patient-karte): was für den Patienten offen ist.
 patient = true
 
-# Ordner „scan“ als Windows-Freigabe „Scaneingang“ (aus, bis ein Admin sie unter Praxis → Drucker einschaltet): Der Scanner legt dort
+# Ordner „scan“ als Windows-Freigabe „Scaneingang“ (aus, bis ein Admin sie unter Einrichtung → Drucker einschaltet): Der Scanner legt dort
 # PDF oder Bilder ab, das Modul übernimmt sie in den Posteingang.
 [[fileshare]]
 id = "scan"
@@ -73,7 +73,7 @@ paper = "A4"
 share = ["ipp", "samba"]
 
 # Faxdrucker: ein Drucker „vFax“; weitere (vFax2, vFaxLabor …) trägt der Admin in den Einstellungen des Moduls ein. Das Modul schreibt die
-# Namen nach drucker.json, die Basis legt sie beim Abgleichen an (Praxis → Drucker → „Virtuelle Drucker der Module abgleichen“).
+# Namen nach drucker.json, die Basis legt sie beim Abgleichen an (Einrichtung → Drucker → „Virtuelle Drucker der Module abgleichen“).
 [printer_list]
 prefix = "vFax"
 default = ["vFax"]

@@ -1,5 +1,9 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.111
+
+- Hinweise und Anleitung nennen den neuen Menüweg: Drucker sowie Benutzer und Gruppen stehen jetzt unter „Einrichtung“ (Basis 0.22.0-beta.475).
+
 ## 0.1.0-beta.110
 
 - „Daten prüfen“ am Pad: Ein Tipp auf „Ja, mit allem einverstanden“ beantwortet alle offenen Fragen, danach die Unterschrift. Ein „Nein“ bleibt, die

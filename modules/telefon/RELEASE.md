@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.204
+
+- Hinweise und Anleitung nennen den neuen Menüweg: Drucker sowie Benutzer und Gruppen stehen jetzt unter „Einrichtung“ (Basis 0.22.0-beta.475).
+
 ## 0.1.0-beta.203
 
 - **Name beim Rauswählen** (Meldung des Nutzers 23.12.2026): Die Anlage fand den Namen im Verzeichnis, schickte ihn dem Telefon aber nie. Jetzt geht er

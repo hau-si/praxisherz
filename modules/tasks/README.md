@@ -38,7 +38,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   Krankenversicherung (EHIC, GHIC, Ersatzbescheinigung PEB) – neun Schritte vom Nachweis bis zur Post an die Kasse, vorbelegt mit der AOK Bayern; andere Praxen ändern das unter „Bearbeiten“.
 - **Team-Tafel:** alle Arbeitsplätze auf einen Blick, Verlauf der erledigten Aufgaben.
 - **Gerätebuch:** Geräte mit Wartungsintervallen, Fälligkeiten und Ansprechpartnern; Wartungen eintragen.
-- **Bestellung:** Alle melden per Kachel oder QR-Etikett (Handy), was leer wird – mit Standardmenge und Schutz gegen Doppelbestellung; Suche nach Namensteilen. Daraus entsteht je Lieferant eine Bestellliste zum Drucken, Kopieren oder Mailen. QR-Etiketten druckt Praxisherz direkt auf dem Etikettendrucker (Praxis → Drucker, Größe dort einstellbar, z. B. 50 × 25 mm für den Zebra ZD411) – beim Anlegen eines Artikels auf Wunsch gleich mit („Anlegen und Etikett drucken“, wahlweise 2×) – oder im Browser – als A4-Bogen zum Ausschneiden oder mit großem Artikelnamen für Etikettenbögen A4 mit 12 Etiketten zu 105 × 48 mm (z. B. Avery Zweckform 3424).
+- **Bestellung:** Alle melden per Kachel oder QR-Etikett (Handy), was leer wird – mit Standardmenge und Schutz gegen Doppelbestellung; Suche nach Namensteilen. Daraus entsteht je Lieferant eine Bestellliste zum Drucken, Kopieren oder Mailen. QR-Etiketten druckt Praxisherz direkt auf dem Etikettendrucker (Einrichtung → Drucker, Größe dort einstellbar, z. B. 50 × 25 mm für den Zebra ZD411) – beim Anlegen eines Artikels auf Wunsch gleich mit („Anlegen und Etikett drucken“, wahlweise 2×) – oder im Browser – als A4-Bogen zum Ausschneiden oder mit großem Artikelnamen für Etikettenbögen A4 mit 12 Etiketten zu 105 × 48 mm (z. B. Avery Zweckform 3424).
 - **Lieferanten aus dem Verzeichnis:** Ein Lieferant lässt sich aus Praxis → Verzeichnis (feste Einträge) wählen; Name, Telefon und E-Mail werden dann nur dort gepflegt.
 - **Gruppen und SSB:** Bestellartikel stehen unter Gruppen (Medikamente, Medizinbedarf, Büro, eigene) und lassen sich als Sprechstundenbedarf (SSB) kennzeichnen und danach filtern.
 - **Vorrat mit Ablaufdatum:** Inhalt von Notfallkoffer, Medikamentenvorrat und eigenen Lagerorten mit Menge, Charge und Ablaufdatum. Eine einstellbare Zeit vorher (Standard 2 Monate) erscheint die Aufgabe
@@ -60,7 +60,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Rechte
 
-Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
+Vergeben unter Einrichtung → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
 
 - **Aufgaben und Team-Tafel abhaken, Gerätebuch lesen, Leeres melden** (`abhaken`)
 - **Aufgabenlisten, Abläufe, Arbeitsplätze, Funktionen und Wochenplan pflegen** (`listen`); Abläufe abarbeiten dürfen die Zuständigen mit `abhaken`

@@ -94,7 +94,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 ## Einrichten
 
 1. Einrichtung → Module → „Dokumente“ installieren.
-2. Praxis → Drucker → „Ordner zum Ablegen (Windows-Freigabe)“: Freigabe „Scaneingang“ einschalten, Kennwort vergeben; am Scanner den dort gezeigten Pfad mit der IP-Adresse (z. B. `\\192.0.2.10\Scaneingang`) als Ziel und die Anmeldung NTLMv2 eintragen.
+2. Einrichtung → Drucker → „Ordner zum Ablegen (Windows-Freigabe)“: Freigabe „Scaneingang“ einschalten, Kennwort vergeben; am Scanner den dort gezeigten Pfad mit der IP-Adresse (z. B. `\\192.0.2.10\Scaneingang`) als Ziel und die Anmeldung NTLMv2 eintragen.
 3. Für die KI: Einrichtung → Verbindungen → KI-Anbieter anlegen.
 4. Dokumente → Einstellungen: Eingänge, Aufbereitung, KI (Anbieter wählen) nach Bedarf einschalten. Nicht lesbare Scans meldet der Posteingang oben (ansehen, noch einmal einlesen, löschen).
 5. Für E-Mail, eFax oder KIM: Einrichtung → Verbindungen → E-Mail bzw. KIM → Adresse hinzufügen, „Speichern und prüfen“; was mit den Nachrichten geschieht, steht unter Dokumente → Einstellungen → E-Mail und KIM. Für KIM brauchen Sie
@@ -106,8 +106,8 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
    Senden per KIM (freiwillig): unter Einrichtung → Verbindungen → KIM den SMTP-Port des Clientmoduls und den Mailserver des Anbieters für den Versand eintragen.
    Danach gibt es im Ausgang den Weg „Per KIM“; Empfänger sind Einträge mit KIM-Adresse unter Praxis → Patienten → Feste Nummern. Noch nicht
    an einem echten Clientmodul geprüft – zuerst an die eigene KIM-Adresse senden.
-5. Für Fax: Dokumente → Einstellungen → Fax (Faxdrucker anlegen), danach Praxis → Drucker; die Drucker richtet der Praxisherz-Agent an den PCs ein.
-6. Praxis → Benutzer und Gruppen: Ärztinnen und Ärzten das Recht „Dokumente vidieren“ geben.
+5. Für Fax: Dokumente → Einstellungen → Fax (Faxdrucker anlegen), danach Einrichtung → Drucker; die Drucker richtet der Praxisherz-Agent an den PCs ein.
+6. Einrichtung → Benutzer und Gruppen: Ärztinnen und Ärzten das Recht „Dokumente vidieren“ geben.
 
 ## Rechte
 

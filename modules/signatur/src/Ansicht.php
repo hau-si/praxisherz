@@ -437,7 +437,7 @@ final class Ansicht {
     private static function druckVorwahl(string $csrfFeld): string {
         $an = Druck::vorwahl();
         return '<details class="fold" id="drucken" data-symbol="drucken"><summary><h2>Drucken nach der Unterschrift' . self::hilfe('Ist das an, kommt das unterschriebene Dokument von selbst aus dem Praxisdrucker; beim Schicken ans Pad lässt es sich für den einzelnen Vorgang ab- oder anwählen. '
-            . 'Vor der Unterschrift druckt ein Klick auf das Drucker-Symbol sofort ein Exemplar zum Mitlesen; danach wird dann nicht von selbst noch einmal gedruckt. Gedruckt wird am Praxisdrucker (Praxis → Drucker).') . '</h2><span class="tag ' . ($an ? 'ok">an' : '">aus') . '</span></summary><div class="us-body">'
+            . 'Vor der Unterschrift druckt ein Klick auf das Drucker-Symbol sofort ein Exemplar zum Mitlesen; danach wird dann nicht von selbst noch einmal gedruckt. Gedruckt wird am Praxisdrucker (Einrichtung → Drucker).') . '</h2><span class="tag ' . ($an ? 'ok">an' : '">aus') . '</span></summary><div class="us-body">'
             . '<form method="post" class="us-form us-reihe">' . $csrfFeld . '<input type="hidden" name="aktion" value="druck-vorwahl">'
             . '<label class="check"><input type="checkbox" name="druck_nachher" value="1"' . ($an ? ' checked' : '') . '> Unterschriebenes Dokument von selbst drucken (vorgewählt)</label>'
             . '<button type="submit" class="primary">Speichern</button></form></div></details>';

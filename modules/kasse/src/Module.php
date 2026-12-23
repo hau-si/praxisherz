@@ -50,7 +50,7 @@ final class Module {
         if ($config->get('invoice_inbox', 'enabled', false)) {
             $q = self::invoicePrinter($config)['queue'];
             $items[] = ['title' => 'Drucker „vKasse“ ' . ($q ? 'bereit' : 'fehlt'), 'state' => $q ? 'done' : 'error',
-                'hint' => $q ? 'In T2med die Rechnung auf diesen Drucker drucken; auf den Windows-PCs richtet ihn der Praxisherz-Agent ein (Einrichtung → Arbeitsplätze)' : 'Praxis → Drucker von Praxisherz: virtuelle Drucker abgleichen', 'link' => $link('invoice-printer-help')];
+                'hint' => $q ? 'In T2med die Rechnung auf diesen Drucker drucken; auf den Windows-PCs richtet ihn der Praxisherz-Agent ein (Einrichtung → Arbeitsplätze)' : 'Einrichtung → Drucker von Praxisherz: virtuelle Drucker abgleichen', 'link' => $link('invoice-printer-help')];
         }
         if ($config->get('letterxpress', 'enabled', false)) {
             $q = null;
@@ -58,13 +58,13 @@ final class Module {
                 foreach (Suite::modul()->drucker() as $d) if ($d['name'] === self::LETTER_QUEUE) $q = $d;
             } catch (\Throwable) {}
             $items[] = ['title' => 'Drucker „vBriefversand“ ' . ($q ? 'bereit' : 'fehlt'), 'state' => $q ? 'done' : 'error',
-                'hint' => $q ? 'Rechnungen aus T2med, die darauf gedruckt werden, gehen sofort per Post an Letterxpress; auf den Windows-PCs richtet ihn der Praxisherz-Agent ein (Einrichtung → Arbeitsplätze)' : 'Praxis → Drucker von Praxisherz: virtuelle Drucker abgleichen', 'link' => $link('letter-printer-help')];
+                'hint' => $q ? 'Rechnungen aus T2med, die darauf gedruckt werden, gehen sofort per Post an Letterxpress; auf den Windows-PCs richtet ihn der Praxisherz-Agent ein (Einrichtung → Arbeitsplätze)' : 'Einrichtung → Drucker von Praxisherz: virtuelle Drucker abgleichen', 'link' => $link('letter-printer-help')];
         }
         foreach (['printing' => 'Bondrucker', 'office_printing' => 'Praxisdrucker (A4)'] as $section => $label) {
             if (!$config->get($section, 'enabled', false)) continue;
             $known = Suite::druckerRollen()[$section === 'printing' ? 'bon' : 'buero'] !== '';
             $items[] = ['title' => $label . ($known ? ' gewählt' : ': Drucker nicht in Praxisherz eingerichtet'), 'state' => $known ? 'done' : 'error',
-                'hint' => 'Praxis → Drucker von Praxisherz: unter „Wofür welcher Drucker?“ zuordnen', 'link' => $link('s-' . $section)];
+                'hint' => 'Einrichtung → Drucker von Praxisherz: unter „Wofür welcher Drucker?“ zuordnen', 'link' => $link('s-' . $section)];
         }
         if ($config->get('mail', 'enabled', false) && !Suite::connected('mail')) {
             $items[] = ['title' => 'E-Mail-Versand: Verbindung fehlt', 'state' => 'error', 'hint' => 'Einrichtung → Verbindungen von Praxisherz', 'link' => $link('s-mail')];

@@ -77,7 +77,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 ## Einrichten
 
 1. Unter Einrichtung → Module „Personal“ installieren.
-2. Unter Praxis → Benutzer und Gruppen die Rechte vergeben (siehe unten).
+2. Unter Einrichtung → Benutzer und Gruppen die Rechte vergeben (siehe unten).
 3. Unter Personal → Einstellungen → Tarif die Tabelle einmal mit dem Tarifvertrag Ihrer Ärztekammer vergleichen.
 4. Unter Personal → Team die Akten anlegen, jeweils das Konto in Praxisherz wählen und den ersten Vertragsstand eintragen.
 5. Auf Wunsch unter Einstellungen → Erinnerungen die E-Mail-Adresse der Praxisleitung eintragen.
@@ -93,7 +93,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Rechte
 
-Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
+Vergeben unter Einrichtung → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
 
 - **Den eigenen Bereich sehen und Arbeitszeit stempeln** (`eigenes`, für die MFA vorgewählt)
 - **Personalakten anlegen und pflegen, Dokumente, Fristen und Erinnerungen** (`akte`)

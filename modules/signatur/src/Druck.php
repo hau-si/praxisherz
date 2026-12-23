@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace PraxisherzSignatur;
 
 /**
- * Drucken vor und nach der Unterschrift am Praxisdrucker (Praxis → Drucker, Zuordnung „Praxisdrucker“).
+ * Drucken vor und nach der Unterschrift am Praxisdrucker (Einrichtung → Drucker, Zuordnung „Praxisdrucker“).
  * Vorher: das eingesetzte Dokument zum Mitlesen, sofort beim Klick. Danach: das unterschriebene PDF, von selbst
  * (Haken am Vorgang, Vorwahl in den Einstellungen) oder auf Knopfdruck. Titel der Druckaufträge ohne Patientendaten.
  */
@@ -29,7 +29,7 @@ final class Druck {
 
     private static function senden(\PraxisherzModul $k, string $pdf, string $titel): string {
         $q = self::drucker($k);
-        if ($q === '') throw new \RuntimeException('Es ist kein Praxisdrucker zugeordnet (Praxis → Drucker → „Wofür welcher Drucker?“).');
+        if ($q === '') throw new \RuntimeException('Es ist kein Praxisdrucker zugeordnet (Einrichtung → Drucker → „Wofür welcher Drucker?“).');
         if (!str_starts_with($pdf, '%PDF-')) throw new \RuntimeException('Das Dokument konnte nicht aufbereitet werden.');
         return $k->drucken($q, $pdf, $titel, ['media=A4']);
     }

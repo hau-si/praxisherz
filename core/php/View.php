@@ -11,9 +11,9 @@ final class View {
      * „Praxis“ = was täglich gebraucht wird, „Einrichtung“ = selten Gebrauchtes mit Zwischenüberschriften. Nur Admins sehen beides ganz.
      */
     public const MENU = [
-        'Praxis' => ['' => ['/verwaltung/zeiten' => 'Öffnungszeiten', '/verwaltung/patienten' => 'Verzeichnis', '/verwaltung/recall' => 'Recall', '/verwaltung/texte' => 'Texte und Signatur', '/verwaltung/benutzer' => 'Benutzer und Gruppen', '/verwaltung/drucker' => 'Drucker']],
+        'Praxis' => ['' => ['/verwaltung/patienten' => 'Verzeichnis', '/verwaltung/recall' => 'Recall', '/verwaltung/zeiten' => 'Öffnungszeiten', '/verwaltung/texte' => 'Texte und Signatur']],
         'Einrichtung' => [
-            'Praxis und Geräte' => ['/verwaltung/praxis' => 'Praxisdaten', '/hilfe/arbeitsplatz' => 'Arbeitsplätze', '/verwaltung/server' => 'Server'],
+            'Praxis und Geräte' => ['/verwaltung/praxis' => 'Praxisdaten', '/verwaltung/benutzer' => 'Benutzer und Gruppen', '/hilfe/arbeitsplatz' => 'Arbeitsplätze', '/verwaltung/drucker' => 'Drucker', '/verwaltung/server' => 'Server'],
             'Anbindungen' => ['/verwaltung/t2med' => 'T2med', '/verwaltung/verbindungen' => 'Verbindungen', '/verwaltung/sso' => 'Dienste'],
             'System' => ['/verwaltung/sicherung' => 'Sicherung', '/verwaltung/updates' => 'Updates', '/verwaltung/module' => 'Module', '/verwaltung/sicherheit' => 'Sicherheit', '/verwaltung/uebersichten' => 'Übersichten'],
         ],
@@ -450,10 +450,15 @@ final class View {
         if (!$nav) {
             return $head . '<div class="solo">' . $brand . '<main><h1>' . self::h($title) . '</h1>' . self::cards($body) . '</main></div></body></html>';
         }
+        // Schmale Leiste (Wunsch des Nutzers 23.12.2026): Der Pfeil im Kopf lässt nur die Symbole stehen. Die Wahl steht im Cookie ph_leiste (core.js), damit
+        // jede Seite – auch die der Module – gleich in der richtigen Breite aufgebaut wird und nichts springt.
+        $schmal = ($_COOKIE['ph_leiste'] ?? '') === 'schmal';
+        $klappen = '<button type="button" class="side-klappen" data-leiste-klappen aria-expanded="' . ($schmal ? 'false' : 'true') . '" title="' . ($schmal ? 'Leiste breit machen' : 'Leiste schmal machen, nur Symbole') . '" aria-label="Seitenleiste breit oder schmal">'
+            . self::icon('zurueck') . '</button>';
         // Kopf der Seitenleiste: Logo wie im übrigen Design, darunter der Bereich der angemeldeten Person (Avatar und Name) in ihrer Farbe (Wunsch des Nutzers 06.12.2026).
         $pf = (int)($nav['farbe'] ?? 0);
         $wer = (string)($nav['name'] ?? '') !== '' ? (string)$nav['name'] : (string)($nav['login'] ?? '');
-        $kopf = '<div class="side-kopf' . ($pf >= 1 && $pf <= 20 ? ' pf-' . $pf : '') . '">' . $brand
+        $kopf = '<div class="side-kopf' . ($pf >= 1 && $pf <= 20 ? ' pf-' . $pf : '') . '"><div class="side-oben">' . $brand . $klappen . '</div>'
             . ($wer !== '' ? '<a class="side-person" href="/konto" data-login="' . self::h((string)($nav['login'] ?? '')) . '" title="Angemeldet als ' . self::h($wer) . ' – zu „Mein Konto“">' . self::avatar($wer, []) . '<span><strong>' . self::h($wer) . '</strong><small>' . self::h('Mein Konto' . ((string)($nav['login'] ?? '') !== '' && $nav['login'] !== $wer ? ' · ' . $nav['login'] : '')) . '</small></span></a>' : '') . '</div>';
         $path = (string)($nav['pfad'] ?? '');
         $badges = ['/verwaltung/einrichtung' => [(int)($nav['einrichtung'] ?? 0), 'Offene Punkte'], '/verwaltung/sicherung' => [(int)($nav['sicherung'] ?? 0), 'Hinweise zur Sicherung'], '/verwaltung/recall' => [(int)($nav['recall'] ?? 0), 'Heute fällige Erinnerungen'],
@@ -467,12 +472,13 @@ final class View {
                 . ($todo ? self::offenZahl($todo) : '') . '</a>';
         };
         // Suche (Entwurf A): Seiten, Einstellungen und Sprung in die Suche der Module; Ergebnisliste klappt darunter auf (core.js).
-        $suche = '<div class="menu-suche" role="search"><input type="search" id="menu-suche" placeholder="Suchen …" autocomplete="off" aria-label="Seiten, Einstellungen und Vorgänge suchen" aria-controls="menu-treffer">'
+        $suche = '<div class="menu-suche" role="search">' . self::icon('suche') . '<input type="search" id="menu-suche" placeholder="Suchen …" autocomplete="off" aria-label="Seiten, Einstellungen und Vorgänge suchen" aria-controls="menu-treffer">'
             . '<kbd>Strg K</kbd><div id="menu-treffer" class="menu-treffer" role="listbox" hidden></div>'
             . '<script type="application/json" id="menu-suchindex">' . self::suchIndex($nav) . '</script>'
             . '<script type="application/json" id="ph-wege">' . self::wege($nav) . '</script></div>';
         $menu = '<nav class="menu" aria-label="Menü">' . $suche;
-        // Anwendungen: nur noch ein Eintrag je Modul (mit Symbol des Moduls); der Punkt zeigt offene Einstellungen. Einklappbar, weil weitere Module dazukommen.
+        $alltag = '';
+        // Anwendungen: nur noch ein Eintrag je Modul (mit Symbol des Moduls); der Punkt zeigt offene Einstellungen.
         if (!empty($nav['apps'])) {
             $links = '';
             $open = false;
@@ -484,45 +490,59 @@ final class View {
                     . (!empty($meta['todo']) ? self::offenZahl((int)$meta['todo'], true) : '') . '</a></div>';
             }
             // Reihenfolge wählt jeder selbst: per Ziehen (oder Alt + Pfeiltaste), im Browser gemerkt, siehe core.js.
-            $menu .= '<details class="menu-group menu-fold" data-menu="anwendungen" open><summary class="menu-title">Anwendungen</summary>' . $links . '</details>';
+            $alltag .= '<div class="menu-group" role="group" aria-label="Anwendungen" data-menu="anwendungen">' . $links . '</div>';
         }
+        // Zwei Ansichten derselben Leiste (Entwurf A, Wahl des Nutzers 23.12.2026: „wird ganz schön lang und unübersichtlich“): Alltag (Anwendungen und Praxis)
+        // und Einrichtung. Beide stehen immer im HTML – Zähler, Töne und die Leiste am Handy lesen die Anwendungen daraus –, core.js schaltet ohne Neuladen um.
         $group = null;
+        $einrichtung = '';
         if ($nav['admin']) {
             foreach (self::MENU as $title2 => $teile) {
-                $menu .= '<details class="menu-group menu-fold" data-menu="' . self::h(strtolower($title2)) . '" open><summary class="menu-title">' . self::h($title2) . '</summary>';
+                $inhalt = '';
                 foreach ($teile as $unter => $items) {
                     if (isset($items[$path]) || array_filter(array_keys($items), fn($h) => str_starts_with($path, $h . '/'))) $group = $title2;
                     // Je Abschnitt wie bei den Anwendungen per Ziehen oder Alt + Pfeil sortierbar (Reihenfolge im Browser, core.js).
                     $zeilen = '';
                     foreach ($items as $href => $label) $zeilen .= '<div class="menu-app" draggable="true" data-app="' . self::h($href) . '">'
                         . preg_replace('/^<a /', '<a draggable="false" title="Zum Sortieren ziehen oder Alt + Pfeil nach oben/unten" ', $link($href, $label), 1) . '</div>';
-                    $menu .= $unter === '' ? $zeilen : '<div class="menu-unter" data-menu-teil="' . self::h(strtolower(preg_replace('/[^A-Za-z]/', '', $unter))) . '"><p class="menu-untertitel">' . self::h($unter) . '</p>' . $zeilen . '</div>';
+                    $inhalt .= $unter === '' ? $zeilen : '<div class="menu-unter" data-menu-teil="' . self::h(strtolower(preg_replace('/[^A-Za-z]/', '', $unter))) . '"><p class="menu-untertitel">' . self::h($unter) . '</p>' . $zeilen . '</div>';
                 }
-                $menu .= '</details>';
+                if ($title2 === 'Praxis') $alltag .= '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>' . $inhalt . '</details>';
+                else $einrichtung .= $inhalt;
             }
         }
         elseif (isset($nav['basis'])) {
             // Ohne Basis-Admin: nur die Seiten der Basis, für die ein Recht besteht (z. B. MFA: Öffnungszeiten, Patienten);
             // alle Angemeldeten sehen wenigstens die Urlaube (nur lesen; Wunsch des Nutzers).
             $b = (array)$nav['basis'];
-            $menu .= '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>'
-                . (in_array('zeiten', $b, true) ? $link('/verwaltung/zeiten', 'Öffnungszeiten') : $link('/verwaltung/zeiten?ansicht=urlaube', 'Urlaube'))
+            $alltag .= '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>'
                 . (in_array('patienten', $b, true) ? $link('/verwaltung/patienten', 'Verzeichnis') : '')
                 . (in_array('recall', $b, true) ? $link('/verwaltung/recall', 'Recall') : '')
+                . (in_array('zeiten', $b, true) ? $link('/verwaltung/zeiten', 'Öffnungszeiten') : $link('/verwaltung/zeiten?ansicht=urlaube', 'Urlaube'))
                 . (in_array('texte', $b, true) ? $link('/verwaltung/texte', 'Texte und Signatur') : '') . '</details>';
         }
-        $menu .= '</nav>';
-        $restart = '';
-        if ($nav['admin']) {
-            $restart = '<details class="menu-fold"' . (str_starts_with($path, '/verwaltung/neustart') ? ' open' : '') . '><summary class="menu-title">' . self::icon('/verwaltung/neustart') . 'Neu starten</summary>'
-                . $link('/verwaltung/neustart?art=dienste', 'Dienste neu starten') . $link('/verwaltung/neustart?art=server', 'Server neu starten') . '</details>';
+        if ($einrichtung !== '') {
+            // Seiten der Verwaltung, die nicht zu „Praxis“ gehören (auch Lizenz, Gruppen, Assistent …), zeigen die Einrichtung.
+            $dort = $group !== 'Praxis' && (str_starts_with($path, '/verwaltung/') || $path === '/hilfe/arbeitsplatz');
+            $neu = (int)($nav['updates'] ?? 0) + (int)($nav['module'] ?? 0) + (int)($nav['sicherung'] ?? 0);
+            $punkte = (int)($nav['einrichtung'] ?? 0);
+            $zahl = $punkte > 0 ? '<span class="todo-dot todo-zahl" title="' . $punkte . ($punkte === 1 ? ' Punkt' : ' Punkte') . ' der Einrichtung noch offen">' . $punkte . '</span>' : '';
+            $alltag .= '<a class="menu-wechsel" href="/verwaltung/einrichtung" data-menu-zeigen="einrichtung"' . ($dort ? ' aria-current="true"' : '') . '><span>' . self::icon('settings') . 'Einrichtung</span><span class="menu-rechts">'
+                . ($neu > 0 ? '<span class="badge" title="Neue Versionen oder Hinweise zur Sicherung">' . $neu . '</span>' : '') . $zahl . '<span class="menu-pfeil" aria-hidden="true">›</span></span></a>';
+            $einrichtung = '<a class="menu-zurueck" href="/" data-menu-zeigen="alltag"><span><span class="menu-pfeil" aria-hidden="true">←</span>Alle Anwendungen</span></a>'
+                . '<div class="menu-group"><a href="/verwaltung/einrichtung"' . ($path === '/verwaltung/einrichtung' ? ' class="current" aria-current="page"' : '') . '><span>' . self::icon('start:einrichtung') . 'Offene Punkte</span>' . $zahl . '</a></div>'
+                . $einrichtung . '<div class="menu-group menu-ende"><a href="/verwaltung/server?bereich=neustart"><span>' . self::icon('/verwaltung/neustart') . 'Neu starten</span></a></div>';
+            $menu .= '<div class="menu-ansicht" data-menu-ansicht="alltag"' . ($dort ? ' hidden' : '') . '>' . $alltag . '</div><div class="menu-ansicht" data-menu-ansicht="einrichtung"' . ($dort ? '' : ' hidden') . '>' . $einrichtung . '</div>';
+        } else {
+            $menu .= '<div class="menu-ansicht" data-menu-ansicht="alltag">' . $alltag . '</div>';
         }
+        $menu .= '</nav>';
         // Anmeldename steht bei „Mein Konto“, Abmelden auf der Seite „Mein Konto“.
         // Entwurf A (28.11.2026): „Benutzer wechseln“ fest unten – meldet ab; die nächste Person landet auf ihrer eigenen Startseite
         // (Wunsch des Nutzers 23.12.2026: die Seite der vorigen Person gab es für sie oft nicht – „Seite nicht gefunden“).
         $wechsel = '<a class="button secondary mit-icon wechsel" href="/wechseln" title="Abmelden, damit sich die nächste Person an diesem PC anmelden kann">'
             . '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3l4 4-4 4M20 7H8M8 21l-4-4 4-4M4 17h12"/></svg>Benutzer wechseln</a>';
-        $foot = '<div class="side-foot">' . $restart . $wechsel . '</div>';
+        $foot = '<div class="side-foot">' . $wechsel . '</div>';
         // Jede Seite im Rahmen hat die kleine Zeile über dem Titel (sonst springt der Titel beim Wechsel); ohne Gruppe steht dort der Produktname.
         $eyebrow = ($eyebrow ?? $group) ?: ($nav !== null ? 'Praxisherz' : '');
         // 'werkzeuge': Knopfleiste rechts im Seitenkopf (docs/MODUL-GESTALTUNG.md); solche Seiten sind breit wie die Module.
@@ -551,7 +571,7 @@ final class View {
         $mnav = '<nav class="mnav" aria-label="Schnellzugriff">' . $mnav . '<button type="button" data-mnav-mehr aria-expanded="false"' . ($path !== '/' && !$inApp ? ' class="an"' : '') . '>'
             . self::icon('st:mehr') . '<small>Mehr</small></button></nav>';
         $ansicht = '<button type="button" class="link ansicht-wahl" data-ansicht hidden></button>';
-        return $head . '<div class="layout"><aside class="side">' . $kopf . $menu . $foot . $ansicht . '</aside><main' . $klasse . '>' . $inner . '</main>' . $mnav . '</div></body></html>';
+        return $head . '<div class="layout"><aside class="side' . ($schmal ? ' schmal' : '') . '">' . $kopf . $menu . $foot . $ansicht . '</aside><main' . $klasse . '>' . $inner . '</main>' . $mnav . '</div></body></html>';
     }
 
     /** Inhalt in Karten aufteilen: Jede Überschrift h2 beginnt eine neue Karte; Meldungen am Anfang bleiben darüber. */

@@ -201,7 +201,7 @@ class Ziehen(unittest.TestCase):
           p.textContent = 'SMS fehlt (Einrichtung → Verbindungen → SMS). Siehe Einstellungen → Zeiterfassung oder in T2med Einstellungen → Kalender.';
           document.querySelector('main').append(p); await new Promise(r => setTimeout(r, 50));
           const vorher = [...p.querySelectorAll('a')].map(a => a.getAttribute('href'));
-          const q = document.createElement('p'); q.dataset.ohneWege = ''; q.textContent = 'Bitte unter Praxis → Drucker zuordnen.';
+          const q = document.createElement('p'); q.dataset.ohneWege = ''; q.textContent = 'Bitte unter Einrichtung → Drucker zuordnen.';
           document.querySelector('main').append(q); await new Promise(r => setTimeout(r, 50));
           return [vorher.sort(), q.querySelectorAll('a').length, p.textContent];
         }""")

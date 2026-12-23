@@ -1,5 +1,9 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.53
+
+- Anleitung nennen den neuen Menüweg: Drucker sowie Benutzer und Gruppen stehen jetzt unter „Einrichtung“ (Basis 0.22.0-beta.475).
+
 ## 0.1.0-beta.52
 
 - WordPress-Plugin 0.13.0: Stellen und Lehrplätze mit frei wählbaren Texten, Bewerbung für Famulatur, PJ, Blockpraktikum und Weiterbildung;
