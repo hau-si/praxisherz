@@ -759,6 +759,33 @@ Speicher::pdo()->prepare('DELETE FROM aufgaben WHERE dokument = ?')->execute([$k
 Dokumente::setzen($kb, ['abgelegt' => 0, 'abgelegt_von' => '', 'dok_ok' => 0, 'eintrag_ok' => 0]);
 check(Akte::nachVidieren($k, $kb) === true && Dokumente::eins($kb)['status'] === 'erledigt' && (int)Dokumente::eins($kb)['abgelegt'] > 0 && Dokumente::eins($kb)['abgelegt_von'] === 'Von selbst nach dem Vidieren', 'eindeutig: von selbst in der Akte');
 Speicher::setzen('auto_ablage', '');
+// --- Gleich beim Vorlegen in die Akte (Einstellung; der Eintrag folgt nach dem Vidieren) ---
+$vorlage = function (array $mehr = []) use ($kb, $anna, $personen): void {
+    Dokumente::setzen($kb, $mehr + ['status' => 'offen', 'abgelegt' => 0, 'abgelegt_von' => '', 'erledigt' => 0, 'dok_ok' => 0, 'eintrag_ok' => 0, 'p_geb' => '1970-04-01', 'p_bestaetigt' => '', 'fehler' => '', 'akte_unklar' => '']);
+    Dokumente::anArzt($kb, 'erika', '', $anna, $personen);
+};
+$erika = ['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel'];
+$vorlage();
+check(Akte::beimVorlegen($k, $kb, 'Anna Muster') === '' && !(int)Dokumente::eins($kb)['dok_ok'], 'Vorgabe aus: beim Vorlegen nichts in die Akte');
+Speicher::setzen('arzt_ablage', '1');
+check(Akte::beimVorlegen($k, $kb, 'Anna Muster') === 'ablage' && ($x = Dokumente::eins($kb))['status'] === 'arzt' && (int)$x['dok_ok'] === 1 && !(int)$x['eintrag_ok'] && !(int)$x['abgelegt'] && $x['akte_unklar'] === '', 'beim Vorlegen: Dokument in der Akte, bleibt bei der Ärztin');
+check(Akte::beimVorlegen($k, $kb, 'Anna Muster') === '', 'nie doppelt');
+$e = Speicher::wert('eintrag'); Speicher::setzen('eintrag', '1');
+Dokumente::vidieren($kb, 'Bitte Termin', $erika);
+check(Akte::nachVidieren($k, $kb) === false && Dokumente::eins($kb)['status'] === 'vidiert', 'mit Vermerk sieht es erst die Anmeldung');
+Akte::ablegen($k, $kb, true, 'Anna Muster');
+check((int)Dokumente::eins($kb)['eintrag_ok'] === 1 && Dokumente::eins($kb)['status'] === 'erledigt', 'dann geht nur noch der Eintrag hinterher');
+$vorlage(); Akte::beimVorlegen($k, $kb, 'Anna Muster');
+Dokumente::vidieren($kb, '', $erika);
+check(Akte::nachVidieren($k, $kb) === true && Dokumente::eins($kb)['status'] === 'erledigt' && (int)Dokumente::eins($kb)['eintrag_ok'] === 1, 'ohne Vermerk: Eintrag und erledigt von selbst');
+$vorlage(['p_geb' => '1999-09-09']);
+check(Akte::beimVorlegen($k, $kb, 'Anna Muster') === 'patient' && Dokumente::eins($kb)['status'] === 'arzt' && !(int)Dokumente::eins($kb)['dok_ok'], 'Patient passt nicht: nur vorgelegt');
+$zugangDatei = file_get_contents("$dir/zugang/dokumente.json"); unlink("$dir/zugang/dokumente.json");
+$vorlage();
+check(Akte::beimVorlegen($k, $kb, 'Anna Muster') === 'fehler' && Dokumente::eins($kb)['status'] === 'arzt' && Dokumente::eins($kb)['fehler'] !== '', 'T2med nicht erreichbar: vorgelegt, Grund am Dokument: ' . json_encode(Dokumente::eins($kb)['fehler']));
+file_put_contents("$dir/zugang/dokumente.json", $zugangDatei);
+$vorlage(); Akte::beimVorlegen($k, $kb, 'Anna Muster'); Dokumente::vidieren($kb, '', $erika); Akte::nachVidieren($k, $kb);
+Speicher::setzen('arzt_ablage', ''); Speicher::setzen('eintrag', $e);
 // --- Medikation nach Art, Aufgabe aus „Zu tun“ ---
 $mk = Dokumente::kernPruefen(['medikation' => [['art' => 'abgesetzt', 'text' => 'Metamizol 500 mg'], ['art' => 'neu', 'text' => 'Pantoprazol 40 mg 1-0-0'], ['art' => 'geaendert', 'text' => 'Ramipril 2,5 mg → 5 mg 1-0-0'],
     'ASS 100 mg weiter', ['art' => 'erfunden', 'text' => 'Metformin 1000 mg'], ['art' => 'neu', 'text' => '']], 'zu_tun' => ['Blutbild in 4 Wochen kontrollieren']]);

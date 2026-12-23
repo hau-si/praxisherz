@@ -428,7 +428,8 @@ try {
                     dk_weiter($zurueck . '#dk-telefonat', 'telefonat-notiz');
                 case 'an-arzt':
                     Dokumente::anArzt($id, $text('arzt'), $text('frage'), $wer, $personen);
-                    dk_weiter($heim($base . '/'), 'vorgelegt');
+                    $akte = Akte::beimVorlegen($k, $id, $wer['name']);
+                    dk_weiter($heim($base . '/'), 'vorgelegt' . ($akte !== '' ? '-' . $akte : ''));
                 case 'uebernehmen':
                     Uebernahme::uebernehmen($text('von'), $wer, $r, $personen);
                     dk_weiter($zurueck);                        // die Zeile „Von … übernommen“ mit „Rückgängig“ ist die Bestätigung
@@ -619,6 +620,7 @@ try {
                     $kuerzel = trim($text('kuerzel'));
                     if (!preg_match('/^[A-Za-z0-9äöüÄÖÜ]{1,12}$/Du', $kuerzel)) throw new InvalidArgumentException('Kürzel: 1 bis 12 Buchstaben oder Ziffern.');
                     Speicher::setzen('eintrag', empty($_POST['eintrag']) ? '' : '1');
+                    Speicher::setzen('arzt_ablage', empty($_POST['arzt_ablage']) ? '' : '1');
                     Speicher::setzen('auto_ablage', empty($_POST['auto_ablage']) ? '' : '1');
                     Speicher::setzen('kuerzel', $kuerzel);
                     dk_weiter($base . '/einstellungen#t2med', 'gespeichert');

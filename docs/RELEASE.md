@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.454
+
+- Mitgeliefertes Modul Dokumente 0.1.0-beta.72: beim Vorlegen gleich in die Akte (Einstellung). An der Basis selbst ändert sich nichts.
+
 ## 0.22.0-beta.453
 
 - Mitgeliefertes Modul Telefon 0.1.0-beta.196: Das Fenster „Anruf“ am PC erscheint jetzt wirklich. An der Basis selbst ändert sich nichts.

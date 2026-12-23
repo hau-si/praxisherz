@@ -124,16 +124,37 @@ final class Akte {
 
     public static function autoAn(): bool { return self::an() && Speicher::wert('auto_ablage') === '1'; }
 
+    public static function vorlegenAn(): bool { return self::an() && Speicher::wert('arzt_ablage') === '1'; }
+
+    /**
+     * Beim Vorlegen („An Arzt“) gleich in die Akte (Einstellung, Vorgabe aus; Wunsch des Nutzers 23.12.2026). Jetzt geht nur das Dokument; der Eintrag folgt nach
+     * dem Vidieren, damit der Vermerk der Ärztin oder des Arztes darin steht. Am Vorlegen ändert das nichts.
+     * Liefert 'ablage' (liegt in der Akte), 'patient' (Patient fehlt oder ist nicht bestätigt), 'fehler' (steht am Dokument) oder '' (nichts zu tun).
+     */
+    public static function beimVorlegen(\PraxisherzModul $k, int $id, string $wer): string {
+        $d = Dokumente::eins($id);
+        if (!$d || !self::vorlegenAn() || $d['status'] !== 'arzt' || (int)$d['dok_ok'] || $d['akte_unklar'] !== '') return '';
+        if ($d['p_stand'] !== 'gefunden' || $d['p_pid'] === '' || self::zweifel($d) !== '') return 'patient';
+        try {
+            self::ablegen($k, $id, false, $wer, null, false, 0, true);
+            return 'ablage';
+        } catch (\Throwable $e) {
+            if ((string)(Dokumente::eins($id)['fehler'] ?? '') === '') Dokumente::setzen($id, ['fehler' => mb_substr($e->getMessage(), 0, 300)]);
+            return 'fehler';
+        }
+    }
+
     /**
      * Nach dem Vidieren von selbst ablegen (Einstellung, Vorgabe aus): nur ein vorgelegtes Dokument, dessen Patient in T2med gefunden ist und
      * zum Text passt, ohne Vermerk der Ärztin oder des Arztes – sonst soll die Anmeldung es erst sehen. Eine Aufgabe hält die Ablage nicht auf (Entscheidung
      * des Nutzers 21.12.2026): das Dokument geht in die Akte und bleibt mit der Aufgabe offen sichtbar; $vermerkIstAufgabe = der Vermerk steht schon als
-     * Aufgabe da und zählt deshalb nicht als Vermerk. Liefert, ob abgelegt wurde; ein Fehler steht danach am Dokument, es bleibt bei der Anmeldung.
+     * Aufgabe da und zählt deshalb nicht als Vermerk. Liegt das Dokument seit dem Vorlegen in der Akte, geht so nur noch der Eintrag hinterher. Liefert, ob abgelegt wurde; ein Fehler steht danach am Dokument, es bleibt bei der Anmeldung.
      */
     public static function nachVidieren(\PraxisherzModul $k, int $id, bool $vermerkIstAufgabe = false): bool {
         $d = Dokumente::eins($id);
-        if (!$d || !self::autoAn() || $d['status'] !== 'vidiert' || $d['p_stand'] !== 'gefunden' || $d['p_pid'] === '' || ($d['vidiert_notiz'] !== '' && !$vermerkIstAufgabe) || $d['wieder'] !== '' || $d['akte_unklar'] !== ''
-            || self::hindernis($k) !== '' || self::zweifel($d) !== '' || Dokumente::unsicher($d)) return false;
+        $schonDa = $d && (int)$d['dok_ok'] && self::vorlegenAn();
+        if (!$d || (!self::autoAn() && !$schonDa) || $d['status'] !== 'vidiert' || $d['p_stand'] !== 'gefunden' || $d['p_pid'] === '' || ($d['vidiert_notiz'] !== '' && !$vermerkIstAufgabe) || $d['wieder'] !== '' || $d['akte_unklar'] !== ''
+            || self::hindernis($k) !== '' || self::zweifel($d) !== '' || (Dokumente::unsicher($d) && !($schonDa && Speicher::wert('eintrag') !== '1'))) return false;
         $aufgabe = Dokumente::aufgabeOffen($id);
         try {
             self::ablegen($k, $id, Speicher::wert('eintrag') === '1', 'Von selbst nach dem Vidieren');
@@ -392,12 +413,13 @@ final class Akte {
     /**
      * Dokument in die Akte legen, auf Wunsch mit Eintrag, und erledigen. Das Dokument geht nie doppelt (dok_ok); scheitert nur der Eintrag,
      * bleibt das Dokument offen und der Knopf schickt beim nächsten Mal nur noch ihn. Ist der Ausgang ungeklärt, geht nichts mehr hinaus, bis jemand in
-     * T2med nachgesehen hat ($nachgesehen = Zeit des ungeklärten Versuchs, zu dem die Rückfrage gehörte).
+     * T2med nachgesehen hat ($nachgesehen = Zeit des ungeklärten Versuchs, zu dem die Rückfrage gehörte). $beimArzt = beim Vorlegen: Das Dokument bleibt bei
+     * Ärztin oder Arzt und wird nicht erledigt.
      */
-    public static function ablegen(\PraxisherzModul $k, int $id, bool $mitEintrag, string $wer, ?int $jetzt = null, bool $trotzdem = false, int $nachgesehen = 0): void {
+    public static function ablegen(\PraxisherzModul $k, int $id, bool $mitEintrag, string $wer, ?int $jetzt = null, bool $trotzdem = false, int $nachgesehen = 0, bool $beimArzt = false): void {
         $jetzt ??= time();
         $d = Dokumente::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
-        if (!in_array($d['status'], ['offen', 'vidiert'], true)) throw new \InvalidArgumentException($d['status'] === 'arzt' ? 'Das Dokument liegt noch bei Ärztin oder Arzt.' : 'Dieses Dokument lässt sich gerade nicht ablegen.');
+        if (!in_array($d['status'], $beimArzt ? ['arzt'] : ['offen', 'vidiert'], true)) throw new \InvalidArgumentException($d['status'] === 'arzt' ? 'Das Dokument liegt noch bei Ärztin oder Arzt.' : 'Dieses Dokument lässt sich gerade nicht ablegen.');
         $grund = self::hindernis($k);
         if ($grund !== '') throw new \RuntimeException($grund);
         if ($d['p_stand'] !== 'gefunden' || $d['p_pid'] === '') throw new \InvalidArgumentException('Bitte bestätigen Sie zuerst oben den Patienten.');
@@ -457,7 +479,7 @@ final class Akte {
             if ($r['weg'] === 'gdt') $wie = 'Per GDT an T2med übergeben, an den PC „' . $pc . '“';
             if ($r['grund'] !== '') $weil = ', weil ' . $r['grund'];
         }
-        self::abgelegt($id, $wer, $jetzt);
+        if ($beimArzt) Dokumente::setzen($id, ['fehler' => '', 'akte_unklar' => '']); else self::abgelegt($id, $wer, $jetzt);
         Dokumente::vermerken($id, $wer, $wie . $weil . ($mitEintrag ? ' (mit Eintrag)' : '') . ($zweifel !== '' ? ' – Patient trotz Hinweis bestätigt' : ''));
     }
 }

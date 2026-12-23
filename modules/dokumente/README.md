@@ -33,7 +33,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 - **Wiedervorlage, Tagesübersicht, Vertretung:** Dokumente lassen sich mit Datum zurücklegen (Reiter „Später“). Ärztinnen und Ärzte sehen
   unter „Zu vidieren“ auf Wunsch alle Zusammenfassungen auf einer Seite („Neu für Sie“). Ist jemand laut Urlaubsplan (Modul Personal)
   abwesend, sieht die Vertretung die vorgelegten Dokumente. Auf Wunsch legt Praxisherz eindeutig zugeordnete Dokumente nach dem Vidieren
-  von selbst in die Akte, und die KI lässt sich auf das Praxisnetz beschränken.
+  von selbst in die Akte oder schon beim Vorlegen („An Arzt“; der Karteieintrag mit dem Vermerk folgt dann nach dem Vidieren), und die KI lässt sich auf das Praxisnetz beschränken.
 - **Fotografieren mit dem Handy:** Papier Seite für Seite aufnehmen; Praxisherz schneidet zu, dreht gerade, hellt auf und legt die
   Seiten als ein Dokument in den Posteingang. Die Medikation steht in den Kernaussagen getrennt nach neu, abgesetzt und Dosis geändert;
   aus jedem Punkt unter „Zu tun“ wird mit einem Klick eine Aufgabe.

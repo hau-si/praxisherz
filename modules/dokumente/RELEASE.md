@@ -1,5 +1,11 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.72
+
+- Neue Einstellung „Beim Vorlegen gleich in die Akte legen“ (Vorgabe aus): Mit „An Arzt“ wird das Dokument sofort in der Akte in T2med abgelegt und
+  bleibt zum Vidieren offen. Fehlt der Patient oder klappt die Ablage nicht, wird trotzdem vorgelegt, und die Meldung sagt es.
+- Nach dem Vidieren wird nichts doppelt abgelegt. Vorlagen durch eine Regel (im Hintergrund) gehen nicht sofort in die Akte. Nicht mit echtem T2med geprüft.
+
 ## 0.1.0-beta.71
 
 - Texte in der Antwort auf eine E-Mail: Anrede mit „Frau/Herr“, wenn der zugeordnete Patient selbst schreibt.

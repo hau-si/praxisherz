@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.454",
+    "punkte": [
+      {
+        "titel": "Vorlegen und gleich ablegen",
+        "text": "Auf Wunsch landet ein Dokument schon beim Vorlegen („An Arzt“) in der Akte. Der Admin schaltet das unter Dokumente → Einstellungen ein.",
+        "link": "/dokumente/einstellungen",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.453",
     "punkte": [
       {
