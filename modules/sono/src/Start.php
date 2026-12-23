@@ -83,6 +83,7 @@ final class Start {
         self::nachDerAntwort(static function () use ($k, $fhir, $kontext, $token, $hash, $jetzt): void {
             try {
                 $p = $fhir->patient($kontext, $token);
+                \PraxisherzPatienten::neu($p, 'Aufruf aus T2med');      // neue Patientennummer: gleich ins Verzeichnis (Wunsch des Nutzers 23.12.2026)
                 // Nur was für Warteliste, Befund und Ordner gebraucht wird (keine Kontaktdaten, keine Anschrift)
                 $patient = ['pid' => $p['id'], 'nummer' => $p['nummer'], 'name' => $p['name'], 'vorname' => $p['vorname'], 'nachname' => $p['nachname'],
                     'geburtsdatum' => $p['geburtsdatum'], 'geschlecht' => self::geschlecht((string)$p['geschlecht'])];

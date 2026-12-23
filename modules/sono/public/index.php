@@ -340,6 +340,7 @@ try {
                     if ($geraet <= 0 && Geraete::fuerPlatz($k->arbeitsplatz()) === -1) throw new InvalidArgumentException('Bitte das Gerät wählen, an dem untersucht wird.');
                     $neu = Studien::anlegen($patient ?? ['name' => $_POST['name'] ?? '', 'geburtsdatum' => $_POST['geburtsdatum'] ?? '', 'nummer' => $_POST['nummer'] ?? '',
                         'geschlecht' => Start::geschlecht(is_string($_POST['geschlecht'] ?? null) ? $_POST['geschlecht'] : '')], (string)($_POST['art'] ?? ''), $geraet, $patient ? 't2med' : (($_POST['pquelle'] ?? '') === 'telefonbuch' && trim((string)($_POST['nummer'] ?? '')) !== '' ? 'telefonbuch' : 'hand'), $wer, $patient ? $kontext : '');
+                    if (!$patient && ($_POST['pquelle'] ?? '') !== 'telefonbuch') PraxisherzPatienten::neu(Studien::eins($neu) ?? [], $wer, true);      // von Hand mit Patientennummer: gleich ins Verzeichnis
                     if ($patient) Import::ausT2med($patient);           // nur geprüfte Daten aus T2med, nie von Hand eingegebene
                     Geraete::wahlMerken($k->arbeitsplatz(), $geraet);
                     sono_weiter(Ansicht::u('/', ['id' => $neu]), 'Der Patient steht jetzt auf der Warteliste des Geräts.', '', true);

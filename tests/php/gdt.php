@@ -59,6 +59,43 @@ function test_weg_und_ablage(): void {
     check(PraxisherzGdt::istKontext($g['kontext']) && $g['patient']['nummer'] === '4711' && $g['patient']['id'] === '', 'Kontext angelegt');
     $d = PraxisherzGdt::holen("$dir/daten", $g['kontext']);
     check($d !== null && $d['aktion'] === 'sono-archiv' && $d['platz'] === str_repeat('ab', 8), 'Auftrag gemerkt');
+    // Neue Patientennummer: gleich ans Verzeichnis gemeldet; eine bekannte nicht; ohne Verzeichnis stört es den Aufruf nicht
+    mkdir("$dir/verz"); mkdir("$dir/meld");
+    [$o, $m, $V] = [PraxisherzPatienten::$ordner, PraxisherzPatienten::$meldungen, 'Praxisherz\\Core\\Verzeichnis'];
+    PraxisherzPatienten::$ordner = "$dir/verz"; PraxisherzPatienten::$meldungen = "$dir/meld";
+    $ruf = static function (string $nr) use ($k, $dir): array {
+        PraxisherzGdt::anlegen($k, "$dir/daten", ['gdt' => base64_encode(gdt_auftrag($nr))]);
+        return array_map(static fn($f) => json_decode((string)file_get_contents($f), true), glob("$dir/meld/*.json") ?: []);
+    };
+    check($ruf('4711') === [], 'ohne Verzeichnis keine Meldung');
+    require_once dirname(__DIR__, 2) . '/core/php/Verzeichnis.php';
+    [$vo, $vn] = [$V::$ordner, $V::$nurLesen];
+    $V::$ordner = "$dir/verz"; $V::$nurLesen = false; $V::zuruecksetzen();
+    $V::speichern(0, ['nummer' => '4711', 'vorname' => 'Jürgen', 'nachname' => 'Müller', 'geburt' => '01.02.1970'], 'patient', 'Test');
+    $V::zuruecksetzen();
+    $x = $ruf('004711');
+    check(count($x) === 1 && ($x[0]['ergaenzen'] ?? false) === true && $x[0]['email'] === 'juergen@example.org' && isset($x[0]['telefon']), 'schon im Verzeichnis: nur Telefon und E-Mail zum Ergänzen');
+    array_map('unlink', glob("$dir/meld/*.json") ?: []);
+    check(!PraxisherzPatienten::neu(['nummer' => '4711', 'vorname' => 'Jürgen', 'nachname' => 'Müller', 'geburtsdatum' => '1970-02-01', 'email' => 'x@example.org'], 'Aufruf aus T2med'), 'ohne ergaenzen (FHIR) keine Meldung');
+    $x = $ruf('4712');
+    check(count($x) === 1 && $x[0]['patient'] === ['nummer' => '4712', 'vorname' => 'Jürgen', 'nachname' => 'Müller', 'geburtsdatum' => '1970-02-01', 'geschlecht' => 'male'] && $x[0]['anlegen'] && $x[0]['nur_nummer'] && $x[0]['nur_neu']
+        && !$x[0]['hand'] && !isset($x[0]['ergaenzen']) && $x[0]['email'] === 'juergen@example.org' && isset($x[0]['telefon']), 'neue Nummer gemeldet: ' . json_encode($x));
+    // FHIR-Aufruf: jedes Modul meldet den gelesenen Patienten, auch mit den Feldnamen von Kasse und Telefon
+    $neu = static function (array $p) use ($dir): array {
+        array_map('unlink', glob("$dir/meld/*.json") ?: []);
+        PraxisherzPatienten::neu($p, 'Aufruf aus T2med');
+        return array_map(static fn($f) => json_decode((string)file_get_contents($f), true), glob("$dir/meld/*.json") ?: []);
+    };
+    $soll = ['nummer' => '4713', 'vorname' => 'Eva', 'nachname' => 'Neu', 'geburtsdatum' => '1981-02-03', 'geschlecht' => 'female'];
+    foreach ([['geburtsdatum' => '1981-02-03', 'telefon' => '0171 5550101', 'geschlecht' => 'female', 'vorname' => 'Eva', 'nachname' => 'Neu'], ['birthdate' => '1981-02-03', 'given' => 'Eva', 'family' => 'Neu', 'gender' => 'female', 'phone' => '0171 5550101'],
+        ['geburt' => '1981-02-03', 'vorname' => 'Eva', 'nachname' => 'Neu', 'geschlecht' => 'female', 'telefone' => ['0171 5550101', '030 5550100']]] as $p) {
+        $x = $neu(['nummer' => '4713'] + $p);
+        check(count($x) === 1 && $x[0]['patient'] === $soll && $x[0]['handy'] === '0171 5550101' && isset($x[0]['telefon']) === isset($p['telefone']), 'Felder der Module: ' . json_encode($x));
+    }
+    check($neu(['nummer' => '', 'nachname' => 'Neu', 'geburtsdatum' => '1981-02-03']) === [] && $neu(['nummer' => '4711', 'nachname' => 'Müller', 'geburtsdatum' => '1970-02-01']) === [], 'ohne Nummer oder schon da: nichts');
+    foreach (['kasse/src/App.php', 'signatur/src/Start.php', 'fragebogen/src/Start.php', 'sono/src/Start.php', 'telefon/src/Akte.php'] as $f)
+        check(str_contains((string)file_get_contents(dirname(__DIR__, 2) . "/modules/$f"), "PraxisherzPatienten::neu("), "FHIR-Aufruf meldet neue Patienten: $f");
+    [PraxisherzPatienten::$ordner, PraxisherzPatienten::$meldungen, $V::$ordner, $V::$nurLesen] = [$o, $m, $vo, $vn]; $V::zuruecksetzen();
     check(PraxisherzGdt::holen("$dir/daten", $g['kontext'], time() + 90000) === null, 'nach 24 Stunden abgelaufen');
     check(PraxisherzGdt::holen("$dir/daten", 'gdt-../../x') === null, 'ungültiger Kontext');
 

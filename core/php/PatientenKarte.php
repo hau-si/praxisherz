@@ -29,10 +29,23 @@ final class PatientenKarte {
         return implode('', $a) === '' || Verzeichnis::dieselbePerson($a, ['geburtsdatum' => $e['geburt']] + $e);
     }
 
+    /** Von Hand mit Patientennummer eingegebener Patient (core.js patientWahl): gleich ins Verzeichnis, wenn er dort fehlt. achtung = bitte prüfen. */
+    private function vonHand(array $patient, string $wer): array {
+        $erg = Verzeichnis::melden(['format' => 1, 'patient' => Verzeichnis::angaben($patient), 'anlegen' => true, 'nur_nummer' => true, 'nur_neu' => true, 'hand' => true, 'wer' => $wer], 'hand');
+        return ['stand' => $erg, 'achtung' => in_array($erg, ['nummer', 'andere'], true), 'meldung' => match ($erg) {
+            'neu' => 'Neu ins Verzeichnis übernommen.',
+            'ergaenzt' => 'Die Patientennummer steht jetzt auch im Verzeichnis.',
+            'nummer' => 'Bitte prüfen: Diese Patientennummer gehört im Verzeichnis zu einem Patienten mit anderem Geburtsdatum.',
+            'andere' => 'Bitte prüfen: Dieser Patient steht im Verzeichnis mit einer anderen Patientennummer.',
+            default => '',
+        }];
+    }
+
     /** Schritt an der Karte ausführen: notiz (text, sendung) | notiz-weg (kennung) | widerrufen | muendlich (je mit „fuer“ = email | sms | erinnerung) | papier | einw-zurueck | widerrufen (fuer = abrechnung) | privat | privat-weg | anfordern | anfordern-zurueck | rechnung-post | rechnung-zurueck. Liefert Meldung und neuen Stand. */
     public function aktion(array $in, string $wer, int $rid = 0): array {
         if (!$this->darf) throw new \InvalidArgumentException('Dafür fehlt das Recht auf das Verzeichnis (Praxis → Benutzer und Gruppen).');
         $patient = is_array($in['patient'] ?? null) ? $in['patient'] : [];
+        if ($in['aktion'] === 'anlegen') return $this->vonHand($patient, $wer);
         $e = $rid > 0 ? Verzeichnis::eintrag($rid) : Verzeichnis::sicher($patient);
         if ($rid > 0 && (!$e || $e['art'] !== 'patient' || !self::passt($e, $patient))) throw new \InvalidArgumentException('Dieser Patient wurde inzwischen geändert oder gelöscht. Bitte die Seite neu laden.');
         if (!$e || $e['art'] !== 'patient') throw new \InvalidArgumentException('Der Patient steht nicht eindeutig im Verzeichnis.');

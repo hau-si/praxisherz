@@ -38,9 +38,13 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.454 (Agent 2.23.0), Dokumente (`dokumente`) 0.1.0-beta.72, Sono (`sono`) 0.1.0-beta.53, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.93, Briefkasten 0.1.0-beta.20, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.156, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.107, Telefon 0.1.0-beta.196, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.455 (Agent 2.23.0), Dokumente (`dokumente`) 0.1.0-beta.73, Sono (`sono`) 0.1.0-beta.54, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.94, Briefkasten 0.1.0-beta.20, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.157, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.108, Telefon 0.1.0-beta.197, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Neue Patientennummer gleich ins Verzeichnis (Basis beta.455, core_api 19, alle sechs Module mit Patient; Wunsch des Nutzers 23.12.2026)
+
+- Meldung mit `nur_neu` (+ `anlegen`, `nur_nummer`; `hand` = von Hand) über `PraxisherzPatienten::neu($patient, $wer, $hand)`: `PraxisherzGdt::anlegen` (jedes GDT-Modul), `Dokumente::patientSpeichern`, `Patientenpost::patientSetzen`, Sono `anlegen`; `Praxisherz.patientWahl` → `POST /patienten/karte` Aktion `anlegen` (nur mit Recht auf das Verzeichnis). **Neue Stelle mit Patientennummer von Hand ⇒ dieselbe Funktion.** Ändert nie Vorhandenes; gleicher Name + Geburtsdatum ohne Nummer: von Hand ergänzt, GDT tut nichts (`ohne-nummer`); andere Nummer von Hand ⇒ Warnung `andere`. FHIR-Aufrufe genauso (Starts von Kasse, Signatur, Fragebogen, Sono, `Akte::starten`; Kasse nie im Testmodus); „Patientenübersicht“ wartet mit `&w=1` auf den neuen Eintrag. **GDT:** `lesen` liefert `telefone` (3618, 3626), `neu(…, $ergaenzen = true)` füllt bei vorhandenen Patienten nur leere Felder (Feld `ergaenzen`; von Hand Geleertes bleibt leer; bei FHIR nicht); Gerätedateien immer mit Telefon und E-Mail (`T2medZugang::KONTAKT` gibt es nicht mehr).
 
 ### Beim Vorlegen gleich in die Akte (Dokumente beta.72, Basis beta.454; Wunsch des Nutzers 23.12.2026)
 

@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.94
+
+- Aufruf aus T2med mit einer neuen Patientennummer: Der Patient steht gleich im Verzeichnis. Braucht Basis 0.22.0-beta.455.
+
 ## 0.1.0-beta.93
 
 - Beim Schicken ist „Patient fragen“ vorgewählt: Der Patient gibt gesetzlich oder privat selbst an, die Antwort geht ins Verzeichnis. Ist die

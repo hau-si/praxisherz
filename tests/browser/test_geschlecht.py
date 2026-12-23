@@ -72,6 +72,30 @@ class Geschlecht(unittest.TestCase):
     def db(self, modul):
         return sqlite3.connect(next(f for f in glob.glob(self.tmp + '/module/**/*', recursive=True) if modul in f and f.endswith(('.db', '.sqlite'))))
 
+    def test_von_hand_ins_verzeichnis(self):
+        """Von Hand mit Patientennummer eingegeben: geht gleich an das Verzeichnis, die Karte sagt es; ohne Nummer nicht."""
+        pg = self.seite('/fragebogen/')
+        post = []
+
+        def karte_basis(route):
+            j = json.loads(route.request.post_data)
+            if j.get('aktion') != 'anlegen':
+                return route.fallback()
+            post.append(j)
+            route.fulfill(json={'ok': True, 'stand': 'neu', 'achtung': False, 'meldung': 'Neu ins Verzeichnis übernommen.'})
+        pg.route(lambda u: u.endswith('/patienten/karte'), karte_basis)
+        for nr in ('', '9200'):
+            weg = pg.locator('#fb-patient .pk-weg')
+            if weg.count():
+                weg.first.click()
+            pg.locator('#fb-patient button', has_text='Von Hand').click()
+            for feld, wert in (('nachname', 'Neuhand'), ('vorname', 'Nora'), ('geburtsdatum', '06.05.1982'), ('nummer', nr)):
+                pg.fill(f'#fb-patient .ph-hand input[name={feld}]', wert)
+            pg.locator('#fb-patient .ph-hand button[type=submit]').click()
+        pg.locator('#fb-patient .ph-ablage', has_text='Neu ins Verzeichnis übernommen.').wait_for()
+        self.assertEqual([p['patient'] for p in post], [{'nummer': '9200', 'vorname': 'Nora', 'nachname': 'Neuhand', 'geburtsdatum': '1982-05-06'}])
+        self.assertTrue(post[0]['csrf'] and post[0]['modul'] == 'fragebogen')
+
     def signatur_start(self, pg, vorname, nachname, geburt, geschlecht):
         """Aufruf der Signatur aus T2med: Startcode in der Vorschau ablegen und einlösen."""
         code = hashlib.sha256((vorname + geschlecht).encode()).hexdigest()

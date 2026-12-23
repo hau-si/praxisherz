@@ -1,5 +1,16 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.455
+
+- Neue Patientennummer: Der Patient steht gleich im Verzeichnis, wenn er von Hand mit Patientennummer eingegeben wird (alle Module mit Patientenkarte)
+  oder ein Aufruf aus T2med kommt (FHIR und GDT). Vorhandene Einträge ändert das nicht (Ausnahme: nächster Punkt).
+- GDT: Telefon, Handy und E-Mail aus dem Auftrag kommen mit ins Verzeichnis; bei bekannten Patienten nur in leere Felder (von Hand Geleertes bleibt leer).
+- GDT-Gerätedateien: „Telefon übertragen“ und „E-Mail übertragen“ sind bei jedem Gerät an (vorher nicht bei Sono). Schon in T2med angelegte Geräte ändern sich
+  dadurch nicht: dort die beiden Haken setzen oder die Datei neu importieren.
+- Von Hand: Passt die Nummer nicht zum Verzeichnis, steht eine Warnung unter der Karte. Fehlt die Nummer an einem vorhandenen Eintrag, wird sie ergänzt.
+- core_api 19 (`PraxisherzPatienten::neu`, `nur_neu`); Dokumente 0.1.0-beta.73, Sono 0.1.0-beta.54,
+  Kasse 2.3.4-beta.157, Signatur 0.1.0-beta.108, Fragebogen 0.1.0-beta.94, Telefon 0.1.0-beta.197. Nicht mit echtem T2med geprüft.
+
 ## 0.22.0-beta.454
 
 - Mitgeliefertes Modul Dokumente 0.1.0-beta.72: beim Vorlegen gleich in die Akte (Einstellung). An der Basis selbst ändert sich nichts.

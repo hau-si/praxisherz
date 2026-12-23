@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.54
+
+- Neue Patienten aus einem Aufruf aus T2med oder von Hand mit Patientennummer stehen gleich im Verzeichnis (neue Verbindung „Verzeichnis“). Braucht Basis 0.22.0-beta.455.
+
 ## 0.1.0-beta.53
 
 - Geschlecht aus dem Verzeichnis: Prostata oder Uterus erscheinen auch ohne Aufruf aus T2med passend.

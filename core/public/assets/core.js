@@ -1948,7 +1948,21 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       if (o.ablage && p.nummer && p.geburtsdatum) { var a = el('p', 'ph-ablage'); a.appendChild(sym('haken')); a.appendChild(document.createTextNode(' ' + o.ablage)); ziel.appendChild(a); }
     }
     function melden(p, beimLaden) { if (o.waehlen) { if (beimLaden) o.waehlen(p, true); else o.waehlen(p); } nachsehen(p); }
-    function nehmen(d) { var p = PH.waehlen(d); gewaehlt(p); melden(p); }
+    // Von Hand mit Patientennummer eingegeben: gleich ins Verzeichnis übernehmen, wenn er dort fehlt (Recht auf das Verzeichnis); sagt es unter der Karte.
+    function insVerzeichnis(p) {
+      if (!telPfad || !window.fetch || p.quelle !== 'hand' || !p.nummer || !p.geburtsdatum) return;
+      fetch('/patienten/karte', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ modul: o.modul, csrf: o.csrf, aktion: 'anlegen', patient: { nummer: p.nummer, vorname: p.vorname, nachname: p.nachname, geburtsdatum: p.geburtsdatum } }) })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          var jetzt = PH.lesen();
+          if (!d || !d.meldung || !jetzt || jetzt.id !== p.id || !ziel.isConnected) return;
+          var z = el('p', d.achtung ? 'error' : 'ph-ablage'); z.setAttribute('role', d.achtung ? 'alert' : 'status');
+          if (!d.achtung) z.appendChild(sym('haken'));
+          z.appendChild(document.createTextNode(' ' + d.meldung)); ziel.appendChild(z);
+        }).catch(function () { /* der Patient bleibt trotzdem gewählt */ });
+    }
+    function nehmen(d) { var p = PH.waehlen(d); gewaehlt(p); insVerzeichnis(p); melden(p); }
     // Patient ohne Geschlecht im Tab (z. B. aus einer Liste geöffnet, T2med-Zugang abgelaufen): einmal im Verzeichnis nachsehen, nur bei gleicher
     // Patientennummer und gleichem Geburtsdatum.
     function nachsehen(p) {

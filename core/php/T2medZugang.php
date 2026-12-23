@@ -36,8 +36,6 @@ final class T2medZugang {
     public const ZEILEN = ['sono' => 99, 'fragebogen' => 99];
     public const ZEILEN_VORGABE = 5;
 
-    /** Module, die Telefon und E-Mail aus T2med brauchen (SMS, E-Mail, Platzhalter im Dokument); alle anderen bekommen sie nicht. */
-    public const KONTAKT = ['kasse', 'signatur', 'fragebogen', 'telefon'];
 
     public const ORDNER = 'C:\\Praxisherz\\GDT';
     public const T2MED_ID = 'T2MED_PX';                  // GDT-ID von T2med (Empfänger der Ergebnisse), wie beim Gerät „Akte öffnen“
@@ -158,7 +156,6 @@ final class T2medZugang {
      */
     public static function geraetDatei(array $g): array {
         $k = self::kennungen($g['aktion']);
-        $kontakt = in_array($g['modul'], self::KONTAKT, true);
         $name = mb_substr('Praxisherz ' . $g['name'], 0, 60);
         return ['geraet' => [
             'konfiguration' => [
@@ -179,7 +176,8 @@ final class T2medZugang {
                     'automatischeZuordnung' => 1,        // keine automatische Zuordnung
                 ],
                 'dokumenteUebernehmen' => true, 'kurzeintragGewuenscht' => true, 'koerpermassStrukturiertUebernehmen' => false,
-                'kostentraegerIKUebertragen' => false, 'sswUebertragen' => false, 'telefonUebertragen' => $kontakt, 'emailUebertragen' => $kontakt,
+                'kostentraegerIKUebertragen' => false, 'sswUebertragen' => false, 
+                'telefonUebertragen' => true, 'emailUebertragen' => true,   // bei jedem Gerät (Wunsch des Nutzers 23.12.2026): kommen ins Verzeichnis
                 'zeitpunktUebernehmen' => true, 'messauftragGruppenweitSuchen' => false, 'inhaltsbeschreibungUebernehmen' => true,
                 'anzahlDerZeilen' => self::ZEILEN[$g['modul']] ?? self::ZEILEN_VORGABE, 'messergebnisPraesentationTyp' => 1, 'freieKategorieAuswertung' => 1, 'nachtraeglicheBefundung' => 1,
                 'verwendeteMessergebnisFelder' => [2],   // Befund (6220)

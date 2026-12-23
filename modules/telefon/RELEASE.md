@@ -1,5 +1,10 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.197
+
+- Aufruf aus T2med mit einer neuen Patientennummer: Der Patient steht gleich im Verzeichnis. Braucht Basis 0.22.0-beta.455.
+- „Patientenübersicht“ aus T2med öffnet bei neuen Patienten von selbst die Übersicht; „Anlegen“ kommt nur noch, wenn das nicht geht.
+
 ## 0.1.0-beta.196
 
 - Fehler behoben: Das Fenster „Anruf“ am PC erschien nie. Der Telefondienst legte den Hinweis so ab, dass die Basis ihn nicht lesen durfte; unter

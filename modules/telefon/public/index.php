@@ -304,7 +304,11 @@ try {
                 // Kontext und Name für den Patienten dieses Tabs (andere Module übernehmen ihn beim Öffnen).
                 $kontext = (string)(Akte::aktuell($k)['kontext'] ?? '');
                 $weiter = tf_basis() . ($ziel === 'sms' ? '/sms' : '/?akte=1');
-                if ($ziel === 'patient') $weiter = Patientenaufruf::lage($k, $p)['ziel'] ?: Patientenaufruf::adresse($kontext);      // Meldung oder „Anlegen“ zeigt die Seite
+                if ($ziel === 'patient') {
+                    // Neue Patienten sind schon ans Verzeichnis gemeldet (Akte::starten, GDT): kurz warten, dann die Übersicht; sonst zeigt die Seite Meldung oder „Anlegen“
+                    $l = Patientenaufruf::lage($k, $p);
+                    $weiter = $l['ziel'] ?: Patientenaufruf::adresse($kontext) . ($l['art'] === 'neu' && PraxisherzPatienten::verzeichnis() ? '&w=1' : '');
+                }
                 $json(['ok' => true, 'akte' => true, 'weiter' => $weiter, 'kontext' => $kontext, 'vorname' => (string)($p['vorname'] ?? ''), 'nachname' => (string)($p['nachname'] ?? ''), 'nummer' => (string)($p['nummer'] ?? ''),
                     'name' => trim(($p['vorname'] ?? '') . ' ' . ($p['nachname'] ?? '')), 'geburtsdatum' => (string)($p['geburt'] ?? ''), 'geschlecht' => (string)($p['geschlecht'] ?? '')]);
             }

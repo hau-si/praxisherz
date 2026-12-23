@@ -1,5 +1,9 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.108
+
+- Aufruf aus T2med mit einer neuen Patientennummer: Der Patient steht gleich im Verzeichnis. Braucht Basis 0.22.0-beta.455.
+
 ## 0.1.0-beta.107
 
 - Anrede aus dem Verzeichnis vorbelegt, unter 18 Jahren neutral. Nach einem Aufruf aus T2med bleibt nie die Anrede des vorigen Patienten stehen;

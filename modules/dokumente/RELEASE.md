@@ -1,5 +1,9 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.73
+
+- Patient von Hand mit Patientennummer eingetragen (am Dokument oder im Ausgang): Fehlt er im Verzeichnis, wird er dort gleich angelegt. Braucht Basis 0.22.0-beta.455.
+
 ## 0.1.0-beta.72
 
 - Neue Einstellung „Beim Vorlegen gleich in die Akte legen“ (Vorgabe aus): Mit „An Arzt“ wird das Dokument sofort in der Akte in T2med abgelegt und

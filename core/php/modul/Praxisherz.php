@@ -1724,7 +1724,7 @@ final class PraxisherzGdt {
 
     /**
      * Auftrag von T2med lesen (Satzart 6302 „Neue Untersuchung anfordern“, auch 6301 „Stammdaten übermitteln“).
-     * @return array{satz:string,telefon:string,email:string,nummer:string,vorname:string,nachname:string,name:string,geburtsdatum:string,geschlecht:string,empfaenger:string,absender:string,verfahren:string}
+     * @return array{satz:string,telefon:string,telefone:list<string>,email:string,nummer:string,vorname:string,nachname:string,name:string,geburtsdatum:string,geschlecht:string,empfaenger:string,absender:string,verfahren:string}
      */
     public static function lesen(string $roh): array {
         $w = [];
@@ -1742,10 +1742,9 @@ final class PraxisherzGdt {
         if ($nach === '') throw new InvalidArgumentException('Die GDT-Datei von T2med enthält keinen Namen.');
         $kennung = static fn(string $x): string => preg_match('/^[A-Za-z0-9_]{1,8}$/D', $x) ? $x : '';
         // Telefon und E-Mail schickt T2med nur, wenn beim Gerät eingeschaltet (3618 Mobiltelefon, 3626 Telefon, 3619 E-Mail; im Auftrag von T2med gesehen).
-        $tel = '';
-        foreach (['3618', '3626'] as $f) if ($tel === '' && preg_match('/^[0-9 +()\/.-]{3,40}$/D', $w[$f] ?? '')) $tel = $w[$f];
+        $tel = array_values(array_filter([$w['3618'] ?? '', $w['3626'] ?? ''], static fn(string $x): bool => (bool)preg_match('/^[0-9 +()\/.-]{3,40}$/D', $x)));
         $mail = strlen($w['3619'] ?? '') <= 254 && filter_var($w['3619'] ?? '', FILTER_VALIDATE_EMAIL) ? (string)$w['3619'] : '';
-        return ['satz' => $satz, 'telefon' => $tel, 'email' => $mail, 'nummer' => $nr, 'vorname' => $vor, 'nachname' => $nach, 'name' => mb_substr(trim($vor . ' ' . $nach), 0, 80),
+        return ['satz' => $satz, 'telefon' => $tel[0] ?? '', 'telefone' => $tel, 'email' => $mail, 'nummer' => $nr, 'vorname' => $vor, 'nachname' => $nach, 'name' => mb_substr(trim($vor . ' ' . $nach), 0, 80),
             'geburtsdatum' => $geb, 'geschlecht' => $geschlecht, 'empfaenger' => $kennung($w['8315'] ?? ''), 'absender' => $kennung($w['8316'] ?? ''),
             'verfahren' => $kennung($w['8402'] ?? '')];
     }
@@ -1770,7 +1769,10 @@ final class PraxisherzGdt {
         $platz = is_string($eingabe['arbeitsplatz'] ?? null) && preg_match('/^[0-9a-f]{16}$/D', $eingabe['arbeitsplatz']) ? $eingabe['arbeitsplatz'] : '';
         $patient = ['id' => '', 'nummer' => $a['nummer'], 'name' => $a['name'], 'vorname' => $a['vorname'], 'nachname' => $a['nachname'],
             'geschlecht' => $a['geschlecht'], 'geburtsdatum' => $a['geburtsdatum'], 'telefon' => $a['telefon'], 'email' => $a['email'], 'adresse' => ''];
-        return self::merken($daten, $aktion, $platz, $patient, $jetzt, $jetzt);
+        $g = self::merken($daten, $aktion, $platz, $patient, $jetzt, $jetzt);
+        // Neue Patientennummer: gleich ins Verzeichnis, mit Telefon und E-Mail; bei bekannten nur, was dort noch leer ist (Wünsche des Nutzers 23.12.2026)
+        PraxisherzPatienten::neu(['telefone' => $a['telefone']] + $patient, 'GDT-Auftrag aus T2med', false, true);
+        return $g;
     }
 
     /** Kontext „gdt-…“ im Datenordner des Moduls anlegen (Patient, Aktion, Arbeitsplatz); $zeit = Beginn der 24 Stunden. */
@@ -2520,6 +2522,34 @@ final class PraxisherzPatienten {
         if (@file_put_contents("$dir/.$name.neu", $json) !== strlen($json)) { @unlink("$dir/.$name.neu"); return false; }
         @chmod("$dir/.$name.neu", 0640);                  // Gruppe ph-patienten: die Basis (ph-core) liest sie
         return @rename("$dir/.$name.neu", "$dir/$name.json");
+    }
+
+    /**
+     * Neuen Patienten mit Patientennummer ins Verzeichnis übernehmen (Aufruf aus T2med über FHIR oder GDT, Eingabe von Hand). Steht die Nummer schon dort, geschieht nichts;
+     * ein vorhandener Eintrag wird nie geändert, nur eine fehlende Nummer ergänzt, wenn sie von Hand kommt ($hand). Ohne Nummer, Nachname oder
+     * Geburtsdatum und ohne Zugang zum Verzeichnis: false. $ergaenzen: Telefon und E-Mail eines vorhandenen Patienten in leere Felder eintragen (GDT). Stört das Modul nie. Telefon und Kasse nennen die Felder anders (geburt, telefone; birthdate …).
+     */
+    public static function neu(array $p, string $wer, bool $hand = false, bool $ergaenzen = false): bool {
+        $k = self::verzeichnis();
+        if (!$k) return false;
+        try {
+            $p += ['geburtsdatum' => $p['geburt'] ?? $p['birthdate'] ?? '', 'vorname' => $p['given'] ?? '', 'nachname' => $p['family'] ?? '', 'geschlecht' => $p['gender'] ?? ''];
+            $a = $k::angaben($p);
+            if ($a['nummer'] === '' || $a['nachname'] === '' || $a['geburtsdatum'] === '' ) return false;
+            $da = $k::nachPatientennummer($a['nummer']);
+            if ($da && (!$ergaenzen || $hand || ($da['email'] !== '' && $da['handy'] !== '' && $da['telefone']))) return false;
+            $m = ['patient' => $a, 'anlegen' => true, 'nur_nummer' => true, 'nur_neu' => true, 'hand' => $hand, 'wer' => $wer];
+            if (!$hand) {
+                foreach (is_array($p['telefone'] ?? null) ? $p['telefone'] : [$p['telefon'] ?? $p['phone'] ?? ''] as $tel)       // je Art die erste Nummer
+                    if (is_string($tel) && $tel !== '') $m += [$k::handy($tel) !== '' ? 'handy' : 'telefon' => $tel];
+                if (is_string($p['email'] ?? null) && $p['email'] !== '') $m['email'] = $p['email'];
+            }
+            if ($da) {
+                if (!array_intersect_key($m, ['email' => 1, 'handy' => 1, 'telefon' => 1])) return false;
+                $m['ergaenzen'] = true;
+            }
+            return self::melden($m);
+        } catch (Throwable) { return false; }
     }
 
     /**

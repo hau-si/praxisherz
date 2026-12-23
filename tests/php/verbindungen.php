@@ -156,6 +156,8 @@ function test_zugang_je_modul(): void {
         && $g['gdtAbsender'] === 'T2MED_PX' && $g['satzart'] === 1 && $g['betriebsmodus'] === 1, 'Gerätedatei: Kennungen');
     check(($j['geraet']['stationZuordnung']['importverzeichnis'] ?? '') === 'C:\\Praxisherz\\GDT' && $j['geraet']['stationZuordnung']['programm'] === null
         && $j['geraet']['konfiguration']['telefonUebertragen'] === true, 'Gerätedatei: Station');
+    $so = Praxisherz\Core\T2medZugang::geraetDatei(['aktion' => 'sono', 'modul' => 'sono', 'name' => 'Sono'])['geraet']['konfiguration'];
+    check($so['telefonUebertragen'] === true && $so['emailUebertragen'] === true, 'Telefon und E-Mail bei jedem Gerät');
     // Je Gerät eine eigene Gerätegruppe (T2med nimmt je Arbeitsplatz nur ein Gerät je Gruppe)
     $gr = (string)($j['geraet']['konfiguration']['gruppe'] ?? '');
     check($gr !== 'Praxisherz' && str_contains($gr, 'PH') && mb_strlen($gr) <= 16, 'Gerätedatei: eigene Gruppe, höchstens 16 Zeichen');

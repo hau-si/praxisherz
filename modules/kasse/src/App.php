@@ -212,6 +212,8 @@ final class App {
             return;
         }
         $this->db->transaction(fn() => $this->besuchFuerPatient($kontext, $token, $patient, $besuch));
+        // neue Patientennummer: gleich ins Verzeichnis (Wunsch des Nutzers 23.12.2026); nie der erfundene Patient des Testmodus
+        if ($this->config->get('fhir', 'mode') !== 'mock') \PraxisherzPatienten::neu($patient, 'Aufruf aus T2med');
     }
 
     /** Abgelaufenes entfernen (in einer Transaktion aufrufen). */

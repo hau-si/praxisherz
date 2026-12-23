@@ -321,6 +321,15 @@ check(Dokumente::eins($idTb)['p_nummer'] === '', 'mehrdeutig: keine Nummer');
 Dokumente::setzen($idTb, ['p_stand' => 'ki', 'p_nachname' => 'Beispiel', 'p_vorname' => 'Lara', 'p_geb' => '2001-05-05', 'p_nummer' => '']);
 $fhir->treffer = [];
 check(Akte::zuordnen($k, $idTb) === 'unbekannt' && Dokumente::eins($idTb)['p_nummer'] === '502', 'Suche ergänzt die Nummer vor T2med');
+// Von Hand mit neuer Patientennummer: gleich ans Verzeichnis gemeldet; bekannte Nummer oder Wahl aus dem Verzeichnis nicht
+mkdir("$dir/pmeld"); PraxisherzPatienten::$meldungen = "$dir/pmeld";
+$pm = static fn(): array => array_map(static fn($f) => json_decode((string)file_get_contents($f), true), glob("$dir/pmeld/*.json") ?: []);
+Dokumente::patientSpeichern($idTb, ['nachname' => 'Beispiel', 'vorname' => 'Lena', 'geburtsdatum' => '05.05.2001', 'nummer' => '501'], 'Anna Muster');
+Dokumente::patientSpeichern($idTb, ['nachname' => 'Neuling', 'vorname' => 'Nora', 'geburtsdatum' => '06.05.1982', 'nummer' => '7101', 'quelle' => 'telefonbuch'], 'Anna Muster');
+check($pm() === [], 'nichts Neues: keine Meldung');
+Dokumente::patientSpeichern($idTb, ['nachname' => 'Neuling', 'vorname' => 'Nora', 'geburtsdatum' => '06.05.1982', 'nummer' => '7101'], 'Anna Muster');
+check(count($pm()) === 1 && $pm()[0]['patient']['nummer'] === '7101' && $pm()[0]['hand'] === true && $pm()[0]['wer'] === 'Anna Muster', 'neuer Patient gemeldet: ' . json_encode($pm()));
+PraxisherzPatienten::$meldungen = null;
 PraxisherzPatienten::$ordner = "$dir/kein-verzeichnis";
 Dokumente::setzen($idTb, ['status' => 'papierkorb']);
 Dokumente::loeschen($idTb);

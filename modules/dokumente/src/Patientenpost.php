@@ -185,6 +185,7 @@ final class Patientenpost {
         }
         self::speichern($id, ['patient' => $neu['nachname'] === '' ? '' : (string)json_encode($neu, JSON_UNESCAPED_UNICODE), 'name' => self::patientName($neu), 'mail' => $mail,
             'verlauf' => self::vermerk($f, $wer, $nach === '' ? 'Patient entfernt' : 'Patient: ' . self::patientName($neu))]);
+        if ($neu['quelle'] === 'hand') \PraxisherzPatienten::neu($neu, $wer, true);       // mit Patientennummer: gleich ins Verzeichnis
     }
 
     // ---- Verschlüsseln ----------------------------------------------------------------------------------------------

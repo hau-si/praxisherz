@@ -1275,6 +1275,30 @@ final class Verzeichnis {
         if ($nurNummer && ($nr === '' || ($e && $e['geburt'] !== '' && $geb !== $e['geburt']))) return 'nummer';
         $db = self::schreiben();
         $neu = false;
+        // nur_neu (Eingabe von Hand mit Patientennummer oder GDT-Auftrag, Wunsch des Nutzers 23.12.2026): legt nur Fehlendes an, ändert sonst nichts
+        $hand = ($m['hand'] ?? false) === true;
+        if (($m['nur_neu'] ?? false) === true) {
+            if ($e) {
+                // ergaenzen (Telefon und E-Mail aus einem GDT-Auftrag): füllt nur leere Felder; was jemand von Hand geleert hat, bleibt leer
+                if (!$nurNummer || ($m['ergaenzen'] ?? false) !== true) return 'gleich';
+                $her = self::herkunft($e);
+                $leer = static fn(string $f): bool => (string)$e[$f] === '' && ($her[$f][0] ?? '') !== 'hand';
+                $m = array_intersect_key($m, ['format' => 1, 'patient' => 1, 'wer' => 1] + ($leer('email') ? ['email' => 1] : []) + ($leer('handy') ? ['handy' => 1] : []) + (!$e['telefone'] ? ['telefon' => 1] : []));
+            }
+            if (!$nurNummer) return 'format';
+            $a = ['nummer' => $nr, 'vorname' => $vor, 'nachname' => $nach, 'geburtsdatum' => $geb];
+            $b = $e ? null : self::finden('', $vor, $nach, $geb);
+            if ($b && self::dieselbePerson(['nummer' => ''] + $a, self::alsAngaben($b))) {
+                if (ltrim((string)$b['nummer'], '0') === '') {
+                    // Eintrag ohne Nummer: Wer sie von Hand dazu eingibt, ergänzt sie; ein GDT-Auftrag ordnet nie von selbst zu und legt auch nichts doppelt an
+                    if (!$hand) return 'ohne-nummer';
+                    $db->prepare("UPDATE patienten SET nummer = ?, geaendert = ? WHERE rid = ? AND ltrim(nummer, '0') = ''")->execute([$nr, $jetzt, (int)$b['rid']]);
+                    self::vermerk($db, (int)$b['rid'], self::text($m['wer'] ?? '', 80) !== '' ? self::text($m['wer'], 80) : 'Modul ' . $modul, 'Patientennummer ergänzt', $jetzt);
+                    return 'ergaenzt';
+                }
+                if ($hand) return 'andere';        // derselbe Name und dasselbe Geburtsdatum mit anderer Nummer: vermutlich vertippt
+            }
+        }
         if (!$e) {
             if (($m['anlegen'] ?? false) !== true || $nach === '' || $geb === '') return 'unbekannt';
             if ($nr !== '' && self::nachPatientennummer($nr)) return 'nummer';
@@ -1290,7 +1314,7 @@ final class Verzeichnis {
             $neu = true;
         }
         $rid = (int)$e['rid'];
-        $felder = []; $was = $neu && $nurNummer ? ['Angelegt mit den Angaben aus T2med'] : [];
+        $felder = []; $was = $neu && $nurNummer ? [$hand ? 'Von Hand angelegt' : 'Angelegt mit den Angaben aus T2med'] : [];
         $h = self::herkunft($e);
         $mail = self::email(self::text($m['email'] ?? '', self::EMAIL_MAX));
         if ($mail !== '' && $mail !== $e['email']) { $felder['email'] = $mail; $h['email'] = [$modul, $jetzt]; $was[] = 'E-Mail'; }

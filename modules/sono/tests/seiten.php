@@ -26,7 +26,7 @@ function aufruf(string $dir, string $uri, string $rechte, string $rolle = 'mitar
         . ($roh !== null ? ' $GLOBALS["sono_eingabe"] = stream_get_contents(STDIN);' : '')
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . "\n#ORT=" . ($GLOBALS["sono_ort"] ?? ""); });'
         . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, ['PRAXISHERZ_DATEN' => "$dir/daten", 'PATH' => '/usr/bin:/bin']);
+    $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, ($GLOBALS['um'] ?? []) + ['PRAXISHERZ_DATEN' => "$dir/daten", 'PATH' => '/usr/bin:/bin']);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
     $out = (string)stream_get_contents($pipes[1]);
@@ -367,4 +367,11 @@ foreach ([6 => 'wenige', 7 => 'viele'] as $n => $klasse) {
     while ((int)db($dir)->query("SELECT COUNT(*) FROM bilder WHERE studie = $ab")->fetchColumn() < $n) db($dir)->exec("INSERT INTO bilder (studie, nr, art, datei, sop, zeit) SELECT $ab, COUNT(*) + 1, 'bild', '1.jpg', 't:' || COUNT(*), 1 FROM bilder WHERE studie = $ab");
     check(str_contains(aufruf($dir, '/sono/?id=' . $ab, ALLE), 'so-bilder ' . $klasse), "$n Bilder: $klasse");
 }
+// Von Hand mit neuer Patientennummer: gleich ans Verzeichnis gemeldet
+require_once dirname(__DIR__, 3) . '/core/php/Verzeichnis.php';
+mkdir("$dir/verz"); mkdir("$dir/meld");
+Praxisherz\Core\Verzeichnis::$ordner = "$dir/verz";
+$mitVerz = static function (array $um, callable $f) use ($dir): int { $GLOBALS['um'] = $um; $f(); $GLOBALS['um'] = []; return count(glob("$dir/meld/*.json") ?: []); };
+Praxisherz\Core\Verzeichnis::speichern(0, ['nummer' => '4790', 'vorname' => 'Erika', 'nachname' => 'Beispiel', 'geburt' => '02.03.1960'], 'patient', 'Test');
+check($mitVerz(['PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/verz", 'PRAXISHERZ_PATIENTEN_MELDUNGEN' => "$dir/meld"], fn() => aufruf($dir, '/sono/', 'auftrag', 'mitarbeiter', $post(['aktion' => 'anlegen', 'name' => 'Neuling, Nora', 'geburtsdatum' => '06.05.1982', 'nummer' => '7101', 'art' => 'abdomen', 'geraet' => '1']))) === 1, 'neuer Patient gemeldet');
 echo "Sono: Seiten in Ordnung\n";

@@ -141,6 +141,9 @@ $marke = Patientenaufruf::marke('ctx-1');
 check($code === 200 && str_contains($o, 'gilt nicht mehr'), 'ohne geöffneten Patienten');
 $t->p = ['6003', 'Nina', 'Neuling', '2003-03-03'];
 Akte::einloesen($start(), $t, $k);
+$x = glob("$dir/meldungen/*.json");
+check(count($x) === 1 && json_decode((string)file_get_contents($x[0]), true)['patient']['nummer'] === '6003', 'neuer Patient gleich beim Aufruf ans Verzeichnis gemeldet');
+unlink($x[0]);      // Basis nimmt gerade nichts an: dann bleibt der Weg über den Knopf
 [$code, $o] = $aufruf("/telefon/patient?k=$marke", [], true);
 check($code === 200 && str_contains($o, 'Anlegen und Übersicht öffnen') && str_contains($o, 'Nina Neuling') && str_contains($o, '03.03.2003'), 'Seite „Neuer Patient“');
 check(str_contains($aufruf('/telefon/patient?k=' . Patientenaufruf::marke('ctx-2'), [], true)[1], 'gilt nicht mehr'), 'Adresse eines anderen Aufrufs zeigt nicht diesen Patienten');
@@ -164,6 +167,10 @@ check($schritt($c, [], true)[0] >= 400, 'Code nur einmal');
 $t->p[3] = '1961-02-01';
 [, $j] = $schritt($start(), [], true);
 check($j['weiter'] === "/telefon/patient?k=$marke" && str_contains($aufruf($j['weiter'], [], true)[1], 'nichts geöffnet'), 'Widerspruch: Meldung statt Übersicht');
+$t->p = ['6004', 'Nora', 'Neuer', '2004-04-04'];
+[, $j] = $schritt($start(), [], true);
+check($j['weiter'] === "/telefon/patient?k=$marke&w=1" && str_contains($aufruf($j['weiter'], [], true)[1], 'wird angelegt') && ($dienst()['neu'] ?? 0) === 1 && $aufruf($j['weiter'], [], true)[0] === 303, 'neuer Patient: von selbst zur Übersicht');
+$t->p = ['4711', 'Max', 'Mustermann', '1961-02-01'];
 $sms = Akte::starten(['aktion' => Sms::AKTION] + $ein, $t, $k, 'praxisherz.example.org', null, 'sms')['url'];
 check(preg_match('/launch=([0-9a-f]{64})/', $sms, $m) === 1 && $schritt($m[1], [], true)[0] === 403, 'SMS weiter nur mit dem Recht „Anliegen“');
 

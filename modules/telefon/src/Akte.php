@@ -52,6 +52,7 @@ final class Akte {
         self::nachDerAntwort(static function () use ($t2med, $k, $datei, $start): void {
             try {
                 $p = $t2med->patientZumKontext($start['basis'], $start['kontext'], $start['token']);
+                \PraxisherzPatienten::neu($p, 'Aufruf aus T2med');      // neue Patientennummer: gleich ins Verzeichnis (Wunsch des Nutzers 23.12.2026)
                 $neu = $start + ['patient' => $p];
             } catch (\Throwable $e) {
                 $text = $e instanceof \RuntimeException || $e instanceof \InvalidArgumentException ? $e->getMessage() : 'Der Patient ließ sich nicht aus T2med laden. Bitte erneut aus T2med öffnen.';

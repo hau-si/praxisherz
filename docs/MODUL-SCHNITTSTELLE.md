@@ -525,7 +525,7 @@ Der Einstieg „Patientenübersicht“ des Telefons (`praxisherz://?aktion=telef
 2. `/telefon/patient` löst den Code ein (`/telefon/verzeichnis/schritt`) und merkt den Patienten für den Tab (`Praxisherz.patient`), damit gilt er auch in den anderen Modulen.
    Es genügt das Recht „Verzeichnis“ oder „Anliegen“; ohne beide bleibt der Patient ungelesen.
 3. Es entscheidet die **Patientennummer** (führende Nullen zählen nicht); widerspricht das Geburtsdatum, öffnet sich nichts. Mit dem Recht „Verzeichnis“ folgt die Übersicht, sonst das offene Anliegen.
-4. Fehlt der Patient, zeigt `/telefon/patient?k=<Prüfwert des Aufrufs>` den Knopf „Anlegen und Übersicht öffnen“ (Recht „Verzeichnis“). Er meldet den Patienten mit `anlegen` und `nur_nummer`.
+4. Fehlt der Patient, ist er schon ans Verzeichnis gemeldet (`PraxisherzPatienten::neu`), und die Seite wartet kurz darauf. Klappt das nicht, zeigt `/telefon/patient?k=<Prüfwert des Aufrufs>` den Knopf „Anlegen und Übersicht öffnen“ (Recht „Verzeichnis“). Er meldet den Patienten mit `anlegen` und `nur_nummer`.
 
 Kam der Patient über GDT aus einem anderen Modul ins Telefon, gehen Akteneinträge weiter an das Gerät „SMS an Patienten“ (`PHTS`), nie an „Patientenübersicht“ (`T2medZugang::NUR_HIN|rueckAktion`).
 
@@ -966,6 +966,9 @@ für E-Mail, SMS und Erinnerungen. Bis Telefon 0.1.0-beta.127 lag das Telefonbuc
   `dokumente` nein|mail, `passwort` sms|geb, `einwilligung` geschickt|ja|nein. Den Patienten sucht die Basis wie `finden`; unbekannt
   bleibt die Meldung ohne Wirkung, außer `anlegen` ist `true` (dann mit Nachname und Geburtsdatum als Eintrag „Von Hand“).
   Mit `nur_nummer: true` zählt allein die Patientennummer (Aufruf aus T2med): Name und Geburtsdatum ordnen dann nie zu, und bei abweichendem Geburtsdatum oder doppelter Nummer ändert sich nichts.
+  Mit `nur_neu: true` (nur zusammen mit `anlegen` und `nur_nummer`; `PraxisherzPatienten::neu($patient, $wer, $hand)`) legt die Meldung nur einen fehlenden Patienten an und ändert an einem
+  vorhandenen nichts. Mit `ergaenzen: true` (GDT-Auftrag) kommen E-Mail, Handy und Telefon bei einem vorhandenen Patienten in leere Felder; von Hand Geleertes bleibt leer. Gibt es denselben Menschen (Name und Geburtsdatum) ohne Nummer, ergänzt `hand: true` die Nummer dort; ein GDT-Auftrag legt dann nichts an. Jeder GDT-Auftrag
+  meldet so von selbst (`PraxisherzGdt::anlegen`), jedes Modul nach dem FHIR-Aufruf mit dem gelesenen Patienten, ebenso die Eingabe von Hand mit Patientennummer in `Praxisherz.patientWahl`, Dokumente und Sono.
   Nur beim Anlegen mit `nur_nummer` zählt auch `patient.geschlecht` (male|female|other); an einem vorhandenen Eintrag ändert keine Meldung das Geschlecht.
 - **Einwilligung:** Als schriftlich gilt sie nur aus den Modulen `fragebogen` und `signatur` (der Patient hat dort selbst gewählt und
   unterschrieben); nur dann ist `ohneRueckfrage()` wahr. Schickt eines der beiden trotzdem `einw_quelle = muendlich` (Fragebogen: fester Link, dessen Kontakt das

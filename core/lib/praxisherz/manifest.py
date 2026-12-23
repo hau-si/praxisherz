@@ -61,7 +61,7 @@ DISABLES = frozenset({'asterisk.service'})
 EXCHANGE_BASE = '/var/spool/praxisherz/austausch'
 # Abschnitte und Schlüssel, die erst ab dieser API-Version gelten.
 API_2 = '2'
-API_KARTE = '18'          # [web] patient: das Modul antwortet der Patientenkarte
+API_KARTE = 18            # ab hier [web] patient: das Modul antwortet der Patientenkarte
 FORMAT = re.compile(r'^[a-z]+/[a-z0-9.+-]{1,60}$')
 
 LIMITS = {'exchange': 10, 'starters': 5, 'packages': 50, 'services': 20, 'firewall': 20, 'rights': 30, 'printers': 10, 'paths': 20, 'fileshares': 3,
@@ -251,7 +251,7 @@ class _Checker:
             self.error('web.personen', 'gibt es erst mit core_api = "2".')
         if out['web'] and out['web']['hinweise'] and module.get('core_api') == '1':
             self.error('web.hinweise', 'gibt es erst mit core_api = "2".')
-        if out['web'] and out['web']['patient'] and str(module.get('core_api')) != API_KARTE:
+        if out['web'] and out['web']['patient'] and not (API.match(str(module.get('core_api'))) and int(module['core_api']) >= API_KARTE):
             self.error('web.patient', f'gibt es erst mit core_api = "{API_KARTE}".')
         out['setup'] = self.setup(data.get('setup', {}))
         out['hooks'] = self.hooks(data.get('hooks', {}))

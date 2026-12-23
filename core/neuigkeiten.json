@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.455",
+    "punkte": [
+      {
+        "titel": "Neue Patienten gleich im Verzeichnis",
+        "text": "Geben Sie einen Patienten mit Patientennummer von Hand ein oder rufen Sie ihn aus T2med auf, steht er sofort im Verzeichnis. Telefon und E-Mail aus GDT-Aufträgen kommen mit, bei bekannten Patienten nur in leere Felder.",
+        "link": "/verwaltung/patienten",
+        "modul": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.454",
     "punkte": [
       {

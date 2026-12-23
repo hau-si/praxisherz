@@ -270,6 +270,8 @@ final class Dokumente {
         self::setzen($id, ['p_nachname' => $nach, 'p_vorname' => $vor, 'p_geb' => self::datum($geb), 'p_nummer' => $nummer, 'p_pid' => '', 'p_stand' => $leer ? '' : ($buch ? 'telefonbuch' : 'hand'), 'p_treffer' => '']);
         self::vermerken($id, $wer, $leer ? 'Patient entfernt' : ($buch ? 'Patient aus dem Verzeichnis gewählt' : 'Patient von Hand eingetragen'));
         if (!$leer && !$buch && $nummer === '') Telefonbuch::ergaenzen($id);
+        // von Hand mit Patientennummer: fehlt er im Verzeichnis, gleich übernehmen
+        elseif (!$leer && !$buch) \PraxisherzPatienten::neu(['nummer' => $nummer, 'vorname' => $vor, 'nachname' => $nach, 'geburtsdatum' => self::datum($geb)], $wer, true);
     }
 
     public static function patientName(array $d): string { return trim($d['p_nachname'] . ($d['p_vorname'] !== '' ? ', ' . $d['p_vorname'] : '')); }

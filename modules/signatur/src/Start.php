@@ -63,6 +63,7 @@ final class Start {
         self::nachDerAntwort(static function () use ($fhir, $kontext, $token, $hash, $jetzt): void {
             try {
                 $patient = $fhir->patient($kontext, $token);
+                \PraxisherzPatienten::neu($patient, 'Aufruf aus T2med');      // neue Patientennummer: gleich ins Verzeichnis (Wunsch des Nutzers 23.12.2026)
                 Speicher::pdo()->prepare('UPDATE starts SET patient = ?, geburtsdatum = ?, telefon = ?, email = ?, adresse = ?, vorname = ?, nachname = ?, geschlecht = ?, pid = ?, nummer = ?, laedt = 0 WHERE hash = ?')
                     ->execute([$patient['name'], $patient['geburtsdatum'], (string)($patient['telefon'] ?? ''), (string)($patient['email'] ?? ''), (string)($patient['adresse'] ?? ''),
                         (string)($patient['vorname'] ?? ''), (string)($patient['nachname'] ?? ''), (string)($patient['geschlecht'] ?? 'unknown'), (string)($patient['id'] ?? ''), ltrim((string)($patient['nummer'] ?? ''), '0'), $hash]);

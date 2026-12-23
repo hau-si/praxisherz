@@ -773,4 +773,26 @@ check($uwe(['einwilligung_abrechnung' => 'ja'], 'signatur') === 'ok' && $pe()['s
 check($uwe(['einwilligung_abrechnung' => 'nein', 'zeit' => time() - 3600]) === 'gleich' && $pe()['stand'] === 'ja', 'ältere Antwort geht nie über einen neueren Stand');
 Verzeichnis::versicherungSetzen($pv, 'gesetzlich', 'Test');
 check($pe()['schriftlich'] && !str_contains($seite(), 'name="fuer" value="abrechnung"') && !str_contains($seite(), 'Liegt unterschrieben vor'), 'nicht mehr privat: Stand bleibt, wird nicht gezeigt');
+
+// ---- Neue Patientennummer von Hand oder per GDT: gleich ins Verzeichnis (Wunsch des Nutzers 23.12.2026) -----------------------------------------
+$nn = static fn(string $nr, string $nach, bool $hand, string $geb = '1977-07-07', array $mehr = []): string => Verzeichnis::melden(['format' => 1, 'patient' => ['nummer' => $nr, 'vorname' => 'Neo', 'nachname' => $nach, 'geburtsdatum' => $geb],
+    'anlegen' => true, 'nur_nummer' => true, 'nur_neu' => true, 'hand' => $hand, 'wer' => 'Carla'] + $mehr, 'sono');
+$vn = static fn(string $nr): ?array => Verzeichnis::nachPatientennummer($nr);
+check($nn('9301', 'Gdt', false, mehr: ['email' => 'neo@example.org', 'handy' => '0171 5550100']) === 'neu' && $vn('9301')['email'] === 'neo@example.org' && $vn('9301')['handy'] === '+491715550100', 'GDT: angelegt mit Kontakt');
+check($nn('9301', 'Gdt', false, mehr: ['email' => 'anders@example.org']) === 'gleich' && $vn('9301')['email'] === 'neo@example.org', 'schon da: nichts geändert');
+check($nn('9301', 'Gdt', true, '1977-07-08') === 'nummer' && $nn('9302', 'Gdt', true) === 'andere' && $vn('9302') === null, 'von Hand vertippt: nichts angelegt');
+check($nn('9302', 'Gdt', false) === 'neu' && $vn('9302')['rid'] !== $vn('9301')['rid'], 'GDT mit anderer Nummer: eigener Mensch');
+$ohne = Verzeichnis::speichern(0, ['vorname' => 'Neo', 'nachname' => 'Ohne', 'geburt' => '07.07.1977'], 'patient', 'Test');
+check($nn('9303', 'Ohne', false) === 'ohne-nummer' && $vn('9303') === null, 'GDT ordnet nie von selbst zu');
+check($nn('9303', 'Ohne', true) === 'ergaenzt' && (int)$vn('9303')['rid'] === $ohne && str_contains((string)json_encode(Verzeichnis::verlauf($ohne), JSON_UNESCAPED_UNICODE), 'Patientennummer ergänzt'), 'von Hand: Nummer ergänzt');
+// GDT-Auftrag zu einem vorhandenen Patienten: Telefon und E-Mail nur in leere Felder
+$gdtM = static fn(array $mehr): string => Verzeichnis::melden(['format' => 1, 'patient' => ['nummer' => '991001', 'vorname' => 'Greta', 'nachname' => 'Ergänzt', 'geburtsdatum' => '1966-06-06'], 'anlegen' => true, 'nur_nummer' => true, 'nur_neu' => true, 'ergaenzen' => true] + $mehr, 'sono');
+$gr = Verzeichnis::speichern(0, ['nummer' => '991001', 'vorname' => 'Greta', 'nachname' => 'Ergänzt', 'geburt' => '06.06.1966'], 'patient', 'Test');
+check($gdtM(['email' => 'greta@example.org', 'handy' => '0171 5550111', 'telefon' => '030 5550112', 'rechnung' => 'mail']) === 'ok', 'ergänzt');
+$ge = Verzeichnis::nachPatientennummer('991001');
+check($ge['email'] === 'greta@example.org' && Verzeichnis::handy($ge['handy']) === Verzeichnis::handy('0171 5550111') && $ge['telefone'] === ['030 5550112'] && $ge['rechnung'] === '', 'leere Felder gefüllt, sonst nichts: ' . json_encode($ge));
+check($gdtM(['email' => 'anders@example.org', 'handy' => '0171 5550999', 'telefon' => '030 5550999']) === 'gleich' && Verzeichnis::nachPatientennummer('991001')['email'] === 'greta@example.org', 'Vorhandenes bleibt');
+Verzeichnis::speichern((int)$ge['rid'], ['nummer' => '991001', 'vorname' => 'Greta', 'nachname' => 'Ergänzt', 'geburt' => '06.06.1966', 'email' => '', 'handy' => '0171 5550111', 'tel' => ['030 5550112']], 'patient', 'Test');
+check($gdtM(['email' => 'greta@example.org']) === 'gleich' && Verzeichnis::nachPatientennummer('991001')['email'] === '', 'von Hand geleert bleibt leer');
+check(Verzeichnis::melden(['format' => 1, 'patient' => ['vorname' => 'Neo', 'nachname' => 'Leer', 'geburtsdatum' => '1977-07-07'], 'anlegen' => true, 'nur_nummer' => true, 'nur_neu' => true], 'sono') === 'nummer', 'ohne Nummer nie');
 echo "patienten ok\n";
