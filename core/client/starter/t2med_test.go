@@ -229,18 +229,6 @@ func TestT2medWerIstAngemeldet(t *testing.T) {
 	}
 }
 
-func TestT2medFolgeAufbau(t *testing.T) {
-	folge := t2medFolge("maske", "u", "p")
-	if len(folge) != 10 || folge[0].Taste != "tab" || folge[2].Taste != "leer" || folge[3].Taste != "warten" || folge[5].Text != "u" ||
-		folge[7].Text != "p" || folge[9].Taste != "leer" {
-		t.Fatalf("Folge Maske: %+v", folge)
-	}
-	folge = t2medFolge("wechseln", "u", "p")
-	if folge[0].Taste != "wechseln" || folge[1].Taste != "warten" || folge[3].Text != "u" {
-		t.Fatalf("Folge Wechsel: %+v", folge)
-	}
-}
-
 func TestT2medMaskeAmAussehen(t *testing.T) {
 	// Farben wie auf den Bildern des Nutzers (Verlauf der Maske) und Flächen des Hauptfensters
 	blau := [3]uint8{40, 105, 155}

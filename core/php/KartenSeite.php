@@ -101,8 +101,11 @@ final class KartenSeite {
             . V::hilfe('Jede Person hinterlegt ihre T2med-Zugangsdaten selbst unter Mein Konto; sie sind mit ihrem Praxisherz-Passwort verschlüsselt, auch Admins sehen sie nicht. '
                 . 'Freigegeben werden sie nur, wenn sich die Person am selben Tag mit Passwort angemeldet hat, die Karte am Server geprüft wurde und es an diesem PC eingeschaltet ist (Tabelle unten). '
                 . 'Der Agent tippt nur, wenn die blaue Anmeldemaske von T2med vorn ist (erkannt an Titel und Aussehen), und bricht ab, sobald ein anderes Fenster nach vorn kommt. '
+                . 'Solange jemand klickt oder tippt, wartet er. Während er tippt (etwa zwei Sekunden), nimmt der PC keine Klicks und Tasten an. Das Passwort gibt er nur ein, wenn feststeht, dass der Cursor im Passwortfeld steht; '
+                . 'sonst hört er auf, und am Symbol in der Taskleiste erscheint „Bitte selbst anmelden“. So kann das Passwort auch nach einem falschen Klick nicht lesbar im Feld Benutzername stehen. '
+                . 'Zum Prüfen benutzt er kurz die Zwischenablage; kopierter Text ist danach wieder da, ein kopiertes Bild oder kopierte Dateien nicht. Den Benutzernamen (nie das Passwort) kann der Zwischenablageverlauf von Windows behalten. '
                 . 'Er wählt immer zuerst „Benutzer wechseln“ und gibt dann Benutzername und Passwort ein – so geht ein Passwort nie an das Konto der Person, die die Maske gerade zeigt. '
-                . 'Scheitert die Anmeldung, versucht er es nicht erneut. T2med hat diesen Weg nicht freigegeben; fragen Sie im Zweifel dort nach.') . '</p>'
+                . 'Scheitert die Anmeldung, versucht er es nicht erneut, solange die Karte liegt. T2med hat diesen Weg nicht freigegeben; fragen Sie im Zweifel dort nach.') . '</p>'
             . '<form method="post" action="/verwaltung/karten">' . $this->hidden('t2med')
             . V::checkbox('t2med', '1', 'Anmeldung in T2med mit der Karte erlauben', $t2->an())
             . '<div class="form-zwei"><label>Titel des T2med-Fensters ' . V::hilfe('Steht oben links in der Titelzeile von T2med (Vorgabe „T2med“). Muss genau passen; ein Browser-Reiter „T2med – …“ zählt nicht.')
