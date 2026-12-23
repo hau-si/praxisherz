@@ -28,6 +28,8 @@ final class Ziele {
         'zeiten-feiertage' => ['Praxis → Öffnungszeiten → Feiertage', '/verwaltung/zeiten?ansicht=feiertage', 'zeiten', 'Bundesland wählen'],
         'verzeichnis' => ['Praxis → Verzeichnis', '/verwaltung/patienten', 'patienten', 'Verzeichnis öffnen'],
         'verzeichnis-einlesen' => ['Praxis → Verzeichnis → Liste einlesen', '/verwaltung/patienten?ansicht=einlesen', 'patienten', 'Patienten einlesen'],
+        'recall' => ['Praxis → Recall', '/verwaltung/recall', 'recall', 'Recall öffnen'],
+        'recall-einst' => ['Praxis → Recall → Einstellungen', '/verwaltung/recall?ansicht=einstellungen', 'recall', 'Recall einstellen'],
         'texte' => ['Praxis → Texte und Signatur', '/verwaltung/texte', 'texte', 'Texte und Signatur öffnen'],
         'signatur-mail' => ['Praxis → Texte und Signatur → E-Mail-Signatur', '/verwaltung/texte#signatur', 'texte', 'Signatur ändern'],
         'ortsvorwahl' => ['Praxis → Verzeichnis → Ortsvorwahl', '/verwaltung/patienten?ansicht=einstellungen#ortsvorwahl', 'patienten', 'Ortsvorwahl eintragen'],
@@ -35,12 +37,16 @@ final class Ziele {
         'drucker' => ['Praxis → Drucker', '/verwaltung/drucker', 'admin', 'Drucker öffnen'],
         'drucker-neu' => ['Praxis → Drucker → Drucker hinzufügen', '/verwaltung/drucker?neu=1#neu', 'admin', 'Drucker hinzufügen'],
         'drucker-wahl' => ['Praxis → Drucker → „Wofür welcher Drucker?“', '/verwaltung/drucker?bereich=zuordnung', 'admin', 'Drucker auswählen'],
+        'drucker-ordner' => ['Praxis → Drucker → Ordner zum Ablegen', '/verwaltung/drucker#ablage', 'admin', 'Ordner einschalten'],
         'drucker-etikett' => ['Praxis → Drucker → Etikettendrucker', '/verwaltung/drucker?bereich=zuordnung#rolle-etikett', 'admin', 'Etikettendrucker auswählen'],
         // Praxis und Geräte
         'praxis' => ['Einrichtung → Praxisdaten', '/verwaltung/praxis', 'admin', 'Praxisdaten öffnen'],
+        'praxis-internet' => ['Einrichtung → Praxisdaten → Internet', '/verwaltung/praxis?bereich=internet', 'admin', 'Internetadressen eintragen'],
+        'praxis-logo' => ['Einrichtung → Praxisdaten → Praxislogo', '/verwaltung/praxis#logo', 'admin', 'Logo hochladen'],
         'plaetze' => ['Einrichtung → Arbeitsplätze', '/hilfe/arbeitsplatz#plaetze', 'admin', 'Arbeitsplätze öffnen'],
         'bereiche' => ['Einrichtung → Arbeitsplätze → Bereiche', '/hilfe/arbeitsplatz?ansicht=bereiche', 'admin', 'Bereiche öffnen'],
         'paket' => ['Einrichtung → Arbeitsplätze → PC einrichten', '/hilfe/arbeitsplatz?einrichten=1#paket', '', 'Diesen PC einrichten'],
+        'pcs' => ['Einrichtung → Arbeitsplätze → PCs', '/hilfe/arbeitsplatz#plaetze', 'admin', 'PCs öffnen'],
         'pc-telefon' => ['Einrichtung → Arbeitsplätze → Bereich und Telefon', '/hilfe/arbeitsplatz#zuordnung', 'admin', 'Telefon zuordnen'],
         'server' => ['Einrichtung → Server', '/verwaltung/server', 'admin', 'Server öffnen'],
         'server-uhr' => ['Einrichtung → Server → Uhrzeit', '/verwaltung/server?bereich=zustand#server-uhr', 'admin', 'Uhrzeit prüfen'],
@@ -77,6 +83,7 @@ final class Ziele {
         'module' => ['Einrichtung → Module', '/verwaltung/module', 'admin', 'Module öffnen'],
         'modul' => ['Einrichtung → Module → %s', '/verwaltung/module#m-%s', 'admin', 'Modul installieren'],
         'sicherheit' => ['Einrichtung → Sicherheit', '/verwaltung/sicherheit', 'admin', 'Sicherheit öffnen'],
+        'virenschutz' => ['Einrichtung → Sicherheit → Virenschutz', '/verwaltung/sicherheit?bereich=viren', 'admin', 'Virenschutz einrichten'],
         'firewall' => ['Einrichtung → Sicherheit → Firewall', '/verwaltung/sicherheit?bereich=firewall', 'admin', 'Firewall öffnen'],
         'karten-t2med' => ['Einrichtung → Sicherheit → Karten → Anmeldung in T2med', '/verwaltung/sicherheit?bereich=karte#karten-t2med', 'admin', 'Anmeldung in T2med einschalten'],
         'karten' => ['Einrichtung → Sicherheit → Karten', '/verwaltung/sicherheit?bereich=karte#karten-an', 'admin', 'Karte einschalten'],
@@ -96,7 +103,7 @@ final class Ziele {
         return preg_match('/^[a-z0-9][a-z0-9_-]{0,40}$/D', $zusatz) ? sprintf($a, $zusatz) : (string)strtok($a, '#');
     }
 
-    /** @param list<string> $basis Rechte der Basis dieser Person (zeiten, patienten, texte) */
+    /** @param list<string> $basis Rechte der Basis dieser Person (zeiten, patienten, texte, recall) */
     public static function darf(string $ziel, bool $admin, array $basis = []): bool {
         $recht = self::ALLE[$ziel][2] ?? 'admin';
         return $admin || $recht === '' || in_array($recht, $basis, true);

@@ -36,8 +36,8 @@ function ziel_browser(Env $env): Browser {
 function test_jedes_ziel_gibt_es(): void {
     $env = new Env();
     $b = ziel_browser($env);
-    // Nur unter Bedingungen auf der Seite: Zuordnung erst mit Bereichen oder Telefonen, T2med-Anmeldung erst nach dem Einschalten, Dienste erst mit SSO, Paket erst mit einem Modul mit Starter.
-    $bedingt = ['pc-telefon', 'konto-t2med', 'dienste', 'paket'];
+    // Nur unter Bedingungen auf der Seite: Zuordnung erst mit Bereichen oder Telefonen, T2med-Anmeldung erst nach dem Einschalten, Dienste erst mit SSO, Ordner zum Ablegen erst mit einem Modul, das einen anbietet, Paket erst mit einem Modul mit Starter.
+    $bedingt = ['drucker-ordner', 'pc-telefon', 'konto-t2med', 'dienste', 'paket'];
     $seiten = $fehlt = [];
     foreach (Ziele::ALLE as $k => $_) {
         if (in_array($k, $bedingt, true)) continue;

@@ -2238,7 +2238,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
 })();
 
 // Einstellungen der Module einheitlich (Entwurf C, Wahl des Nutzers 02.12.2026): Ein Behälter mit data-einst, dessen Kinder Ausklappzeilen
-// (details.fold) oder Karten (section.card mit Überschrift) sind, wird zu „Bereiche links mit Symbol, Inhalt rechts“. Ein Punkt steht nur dort, wo etwas zu tun ist: Rot zuerst, dann Gelb. Ohne Skript bleiben die Ausklappzeilen.
+// (details.fold) oder Karten (section.card mit Überschrift) sind, wird zu „Bereiche links mit Symbol, Inhalt rechts“. Ein Punkt steht nur dort, wo etwas zu tun ist; die Reihenfolge bleibt immer gleich. Ohne Skript bleiben die Ausklappzeilen.
 // Der gewählte Bereich steht in der Adresse (#id), damit Links aus dem Einrichtungs-Überblick weiter stimmen.
 (function () {
   'use strict';
@@ -2298,11 +2298,14 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     return 'einstellungen';
   };
   var einst = function (kasten, nr) {
-    var zeilen = Array.prototype.filter.call(kasten.children, function (k) { return (k.tagName === 'DETAILS' && k.classList.contains('fold')) || (k.tagName === 'SECTION' && k.classList.contains('card') && k.querySelector('h2, h3')); });
+    // Ein Bereich ist eine Ausklappzeile, eine Karte oder ein Thema (section.einst-thema[data-titel]) mit mehreren davon untereinander.
+    var zeilen = Array.prototype.filter.call(kasten.children, function (k) { return k.classList.contains('einst-thema') || (k.tagName === 'DETAILS' && k.classList.contains('fold')) || (k.tagName === 'SECTION' && k.classList.contains('card') && k.querySelector('h2, h3')); });
     if (zeilen.length < 2) return;
     var nav = document.createElement('nav'), inhalt = document.createElement('div');
     nav.className = 'einst-nav'; nav.setAttribute('aria-label', 'Bereiche der Einstellungen'); inhalt.className = 'einst-inhalt';
+    var teile = function (z) { return Array.prototype.filter.call(z.children, function (k) { return k.matches('details.fold, section.card'); }); };
     var titel = function (z) {
+      if (z.hasAttribute('data-titel')) return z.getAttribute('data-titel');
       var s = z.querySelector(':scope > summary');
       if (!s) { s = z.querySelector('h2, h3'); if (!s) return 'Bereich'; s = s.cloneNode(true); Array.prototype.forEach.call(s.querySelectorAll('.tag, .zaehler, svg, small, button'), function (x) { x.remove(); }); return s.textContent.trim(); }
       var t = s.querySelector('h2, h3, strong'); if (t) return t.textContent.trim();
@@ -2310,6 +2313,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       return kopie.textContent.trim();
     };
     var stufe = function (z) {
+      if (z.classList.contains('einst-thema')) return Math.max.apply(null, [0].concat(teile(z).map(stufe)));
       var s = z.querySelector(':scope > summary') || z.querySelector('h2, h3'); if (!s) return 0;
       if (s.querySelector('.tag.err, .mark-icon.err, .mark-icon.bad, .mark-icon.error') || z.classList.contains('err')) return 2;
       if (s.querySelector('.tag.warn, .mark-icon.warn, .mark-icon.todo, .mark-icon.open') || z.classList.contains('warn')) return 1;
@@ -2317,12 +2321,13 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     };
     // Punkt: Zustand der Überschrift; hat sie keinen, zählt eine sichtbare Fehlermeldung im Bereich (sonst fiele sie links nicht auf).
     var lage = function (z) {
+      if (z.classList.contains('einst-thema')) return Math.max.apply(null, [0].concat(teile(z).map(lage)));
       var s = z.querySelector(':scope > summary') || z.querySelector('h2, h3');
       return stufe(z) || (s && !s.querySelector('.tag, .mark-icon') && z.querySelector('p.error:not([hidden]):not(:empty)') ? 1 : 0);
     };
     var merker = 'ph-einst:' + location.pathname + ':' + nr, knoepfe = [];
     var waehlen = function (z, merken) {
-      zeilen.forEach(function (x, i) { var an = x === z; x.hidden = !an; if (an && x.tagName === 'DETAILS') x.open = true; knoepfe[i].classList.toggle('an', an); if (an) knoepfe[i].setAttribute('aria-current', 'true'); else knoepfe[i].removeAttribute('aria-current'); });
+      zeilen.forEach(function (x, i) { var an = x === z; x.hidden = !an; if (an && x.tagName === 'DETAILS') x.open = true; if (an) teile(x).forEach(function (t) { if (t.tagName === 'DETAILS' && x.classList.contains('einst-thema')) t.open = true; }); knoepfe[i].classList.toggle('an', an); if (an) knoepfe[i].setAttribute('aria-current', 'true'); else knoepfe[i].removeAttribute('aria-current'); });
       if (merken) { try { sessionStorage.setItem(merker, String(zeilen.indexOf(z))); } catch (e) { /* ohne Merker */ } if (z.id && history.replaceState) history.replaceState(null, '', '#' + z.id); }
     };
     // Punkt nur, wenn etwas zu tun ist; für Vorleseprogramme mit Text
@@ -2332,11 +2337,19 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       p.className = klasse; p.title = t;
       if (t) { p.setAttribute('role', 'img'); p.setAttribute('aria-label', t); } else { p.removeAttribute('role'); p.removeAttribute('aria-label'); }
     };
-    var ordnen = function () {
-      zeilen.map(function (z, i) { return [stufe(z), i]; }).sort(function (a, b) { return b[0] - a[0] || a[1] - b[1]; }).forEach(function (p) {
-        var k = knoepfe[p[1]]; punkt(k, lage(zeilen[p[1]])); nav.appendChild(k);
+    // Die Reihenfolge links bleibt immer gleich, damit jeder Punkt an seinem Platz steht; wo etwas fehlt, zeigt es der Punkt.
+    var ordnen = function () { zeilen.forEach(function (z, i) { punkt(knoepfe[i], lage(z)); if (!knoepfe[i].parentElement) nav.appendChild(knoepfe[i]); }); };
+    // Thema aus drei oder mehr Teilen: oben ihre Namen zum Anspringen
+    zeilen.forEach(function (z) {
+      var t = teile(z); if (!z.classList.contains('einst-thema') || t.length < 3) return;
+      var leiste = document.createElement('nav'); leiste.className = 'vg-chips einst-teile'; leiste.setAttribute('aria-label', titel(z));
+      t.forEach(function (x) {
+        var k = document.createElement('button'); k.type = 'button'; k.className = 'vg-chip'; k.textContent = titel(x);
+        k.addEventListener('click', function () { x.scrollIntoView({ block: 'start', behavior: 'smooth' }); if (x.id && history.replaceState) history.replaceState(null, '', '#' + x.id); });
+        leiste.appendChild(k);
       });
-    };
+      z.insertBefore(leiste, z.firstChild);
+    });
     zeilen.forEach(function (z) {
       var k = document.createElement('button'); k.type = 'button';
       var wort = titel(z), text = document.createElement('span'); text.textContent = wort;
@@ -2354,7 +2367,10 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     if (!start) { try { var g = sessionStorage.getItem(merker); if (g !== null && zeilen[+g]) start = zeilen[+g]; } catch (e) { /* ohne Merker */ } }
     if (!start) { var rot = zeilen.filter(function (z) { return stufe(z) === 2; })[0], gelb = zeilen.filter(function (z) { return stufe(z) === 1; })[0]; start = rot || gelb || zeilen[0]; }
     waehlen(start, false);
-    window.addEventListener('hashchange', function () { var a = location.hash.slice(1), el = a && document.getElementById(a); if (el) zeilen.forEach(function (z) { if (z === el || z.contains(el)) waehlen(z, false); }); });
+    // In einem Thema mit mehreren Teilen zum gesuchten Teil rollen (oben in der Seite war es beim Öffnen noch verborgen).
+    var hin = function () { var el = location.hash.length > 1 && document.getElementById(location.hash.slice(1)); if (el && el.closest('.einst-thema') && !el.matches('.einst-thema')) el.scrollIntoView({ block: 'start' }); };
+    hin();
+    window.addEventListener('hashchange', function () { var a = location.hash.slice(1), el = a && document.getElementById(a); if (el) { zeilen.forEach(function (z) { if (z === el || z.contains(el)) waehlen(z, false); }); hin(); } });
     if (window.MutationObserver) new MutationObserver(ordnen).observe(inhalt, { subtree: true, attributes: true, attributeFilter: ['class'] });
   };
   Array.prototype.forEach.call(document.querySelectorAll('[data-einst]'), einst);
@@ -3219,7 +3235,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     muster.lastIndex = 0;
     var m, ab = 0, dok = knoten.ownerDocument, neu = dok.createDocumentFragment(), etwas = false;
     while ((m = muster.exec(text))) {
-      var href = modul[0] + '#' + modul[1][m[1]];
+      var zu = modul[1][m[1]], href = zu.charAt(0) === '/' ? zu : modul[0] + '#' + zu;   // Seite und Anker oder eigene Adresse (Telefon)
       var a = dok.createElement('a');
       a.href = href; a.textContent = m[0]; a.className = 'weg-link';
       if (ziel) a.target = ziel;

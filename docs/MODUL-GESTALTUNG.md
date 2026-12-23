@@ -115,7 +115,12 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 ### Hilfe, Einstellungen, Zähler, Meldungen (seit Basis 0.22.0-beta.115)
 
 - **Hilfe an Ort und Stelle:** `PraxisherzModul::hilfe('Text')` (Basis `V::hilfe`) neben Überschrift oder Beschriftung; kein langer grauer Erklärtext über Formularen.
-- **Einstellungsseiten:** Bereiche als `details.fold` (mit `id`, Überschrift im `summary`, Zustand als `tag ok|warn|err`) in einem Behälter `<div data-einst>`. `core.js` zeigt sie als Liste links (Symbol, dazu ein gelber oder roter Punkt nur bei Handlungsbedarf, Rot zuerst) und Inhalt rechts.
+- **Einstellungsseiten:** Bereiche als `details.fold` (mit `id`, Überschrift im `summary`, Zustand als `tag ok|warn|err`) in einem Behälter `<div data-einst>`. `core.js` zeigt sie als Liste links (Symbol, dazu ein gelber oder roter Punkt nur bei Handlungsbedarf; die Reihenfolge bleibt immer gleich) und Inhalt rechts.
+- **Ordnung nach Thema (Wahl des Nutzers 23.12.2026, Weg A; „denke immer aus Anwendersicht, was erwarte ich wo“):** Links steht das Thema, unter dem MFA oder Arzt den Punkt suchen würden,
+  nicht, wie er technisch entstanden ist. Gehören mehrere Bereiche zusammen, stehen sie in einem Thema untereinander:
+  `<section class="einst-thema" id="g-akte" data-titel="In die Akte" data-symbol="herz">` mit den bisherigen `details.fold`/`section.card` (ihre `id` bleiben, damit alle Links gelten).
+  Ab drei Teilen zeigt `core.js` oben deren Namen zum Anspringen. **Gleiches heißt in jedem Modul gleich:** „In die Akte“ (T2med, Kürzel, automatische Ablage), „Drucken“, „Versand“,
+  „Einwilligung(en)“, „Aufbewahrung“ (alle Löschfristen des Moduls, immer an dieser einen Stelle, steht unten). Eine Einstellung steht nur an einer Stelle.
   Liegen die Bereiche auf mehreren Seiten (Telefon), baut das Modul dieselbe Leiste selbst: `<div class="einst-an"><nav class="einst-nav">` mit Zwischenüberschriften `<small class="einst-gruppe">` und Links `<a class="an"><i class="einst-pkt rot|gelb|grau"></i>Titel</a>`, daneben `<div class="einst-inhalt">` mit genau einem Bereich (`?b=<id>`).
 - **Zähler:** `.zaehler` bzw. `.badge` (rot = jetzt handeln), `.zaehler.leise` (grau = zur Kenntnis). Keine eigenen Zähler-Stile im Modul.
 - **Meldungen:** `<p class="notice" role="status">` (erledigt) und `<p class="error" role="alert">` (Fehler) – in Basis und allen Modulen dieselben

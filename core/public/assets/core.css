@@ -1231,10 +1231,12 @@ button[aria-busy="true"]::after, .button[aria-busy="true"]::after { content: "";
 .einst-nav button > svg.ico, .einst-nav a > svg { flex: none; width: 18px; height: 18px; color: var(--grau-9); }
 .einst-nav .an > svg { color: var(--teal); }
 .einst-pkt.gelb { background: var(--gelb-4); } .einst-pkt.rot { background: var(--rot-8); }
-.einst-inhalt > details.fold[hidden], .einst-inhalt > section.card[hidden] { display: none; }
-.einst-inhalt > details.fold > summary { pointer-events: none; list-style: none; }
-.einst-inhalt > details.fold > summary::-webkit-details-marker { display: none; }
-.einst-inhalt > details.fold > summary::before, .einst-inhalt > details.fold > summary::after { display: none !important; }
+.einst-inhalt > details.fold[hidden], .einst-inhalt > section.card[hidden], .einst-thema[hidden] { display: none; }
+.einst-teile { margin: 0 0 12px; }
+.einst-thema > :is(details.fold, section.card) { scroll-margin-top: 12px; }
+:is(.einst-inhalt, .einst-thema) > details.fold > summary { pointer-events: none; list-style: none; }
+:is(.einst-inhalt, .einst-thema) > details.fold > summary::-webkit-details-marker { display: none; }
+:is(.einst-inhalt, .einst-thema) > details.fold > summary::before, :is(.einst-inhalt, .einst-thema) > details.fold > summary::after { display: none !important; }
 @media (max-width: 760px) {
   .einst-an { display: block; }
   .einst-nav { position: static; flex-direction: row; overflow-x: auto; margin-bottom: 12px; scrollbar-width: none; }
@@ -1524,10 +1526,10 @@ main fieldset.mail-weg { margin: 24px 0 0; padding: 0; border: 0; border-top: 1p
 .notice.schwebt, .error.schwebt { position: fixed; z-index: 60; left: 50%; bottom: 24px; transform: translateX(-50%); width: max-content; max-width: min(560px, calc(100vw - 32px)); margin: 0; box-shadow: 0 6px 24px rgba(0, 0, 0, .22); }
 @media (max-width: 760px) { .notice.schwebt, .error.schwebt { bottom: 84px; } }
 /* Bereich der Einstellungen ist überall eine weiße Karte; Module mit eigener Regel behalten ihre Abstände */
-.einst-inhalt > details.fold { margin: 0 0 12px; padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--weiss); }
-.einst-inhalt > details.fold > summary { padding-top: 0; }
-.einst-inhalt > details.fold > summary > :is(h2, h3, strong) { margin-right: 0; font-size: 18px; }
-.einst-inhalt > details.fold > summary h2 { margin: 0 0 8px; }
+:is(.einst-inhalt, .einst-thema) > details.fold { margin: 0 0 12px; padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--weiss); }
+:is(.einst-inhalt, .einst-thema) > details.fold > summary { padding-top: 0; }
+:is(.einst-inhalt, .einst-thema) > details.fold > summary > :is(h2, h3, strong) { margin-right: 0; font-size: 18px; }
+:is(.einst-inhalt, .einst-thema) > details.fold > summary h2 { margin: 0 0 8px; }
 a.vg-chip { text-decoration: none; }
 .filter-weg { display: none !important; }
 .filter-leer { padding: 12px 0; color: var(--grau-9); }
