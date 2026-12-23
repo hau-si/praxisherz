@@ -332,12 +332,14 @@ class Anlage(unittest.TestCase):
         _, ohne = self.a.render_pjsip(self.a.check(beispiel()))
         self.assertNotIn('transport-kfx-phone-tls', ohne)
         xml = self.a.snom_datei(c['nebenstellen'][1], [{'art': 'blf', 'ziel': '201', 'name': 'Empfang'}])
-        self.assertIn('{{HOST}}:5063;transport=tls</user_host>', xml)
+        self.assertIn('<user_host idx="1" perm="R">{{HOST}}:5063</user_host>', xml)   # Snom lehnt „;transport=tls“ im Registrar ab
+        self.assertIn('<user_outbound idx="1" perm="R">sip:{{HOST}}:5063;transport=tls</user_outbound>', xml)
         self.assertIn('<user_srtp idx="1" perm="R">on</user_srtp>', xml)
         self.assertIn('<user_savp idx="1" perm="R">mandatory</user_savp>', xml)
         self.assertIn('201@{{HOST}}:5063;transport=tls;user=phone', xml)
         xml = self.a.snom_datei(c['nebenstellen'][0])
         self.assertIn('<user_savp idx="1" perm="R">off</user_savp>', xml)
+        self.assertIn('<user_outbound idx="1" perm="R"></user_outbound>', xml)
         self.assertIn('<codec_priority_list idx="1" perm="R">pcma,pcmu,telephone-event</codec_priority_list>', xml)   # zentral nur alaw/ulaw, nie G.722
         self.assertNotIn('g722', xml)
         b['nebenstellen'][1]['port'] = 5061

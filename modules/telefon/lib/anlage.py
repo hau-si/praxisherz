@@ -1861,10 +1861,10 @@ SNOM_VORLAGE = '''<?xml version="1.0" encoding="utf-8"?>
     <user_active idx="1" perm="R">on</user_active>
     <user_realname idx="1" perm="R">{name}</user_realname>
     <user_name idx="1" perm="R">{nummer}</user_name>
-    <user_host idx="1" perm="R">{{{{HOST}}}}{port}</user_host>
+    <user_host idx="1" perm="R">{{{{HOST}}}}{host_port}</user_host>
     <user_pname idx="1" perm="R">{nummer}</user_pname>
     <user_pass idx="1" perm="R">{passwort}</user_pass>
-    <user_outbound idx="1" perm="R"></user_outbound>
+    <user_outbound idx="1" perm="R">{outbound}</user_outbound>
     <language perm="">Deutsch</language>
     <web_language perm="">Deutsch</web_language>
     <ui_theme perm="">Dark</ui_theme>
@@ -1898,6 +1898,10 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitse
     from xml.sax.saxutils import escape, quoteattr
     tls = x.get('port') == PHONE_PORT_TLS
     port = f':{PHONE_PORT_TLS};transport=tls' if tls else (f':{PHONE_PORT_VPN}' if x.get('port') == PHONE_PORT_VPN else '')
+    # Registrar (user_host) nimmt beim Snom nur Name und Port: mit „;transport=tls“ zeigt das Telefon „user-host1-illegal-host-port“ und
+    # meldet sich nicht an (Meldung des Nutzers 23.12.2026, D785). Der Weg über TLS steht deshalb im Outbound-Proxy.
+    host_port = f':{PHONE_PORT_TLS}' if tls else port
+    outbound = f'sip:{{{{HOST}}}}:{PHONE_PORT_TLS};transport=tls' if tls else ''
     zeit = f'\n    <ntp_server perm="R">{escape(zeitserver)}</ntp_server>' if zeitserver else ''
     adm = TELEFON_ADMIN.match(x.get('admin') or '')
     # Eigener Admin-Zugang je Telefon: Webmenü (Benutzer admin) und Admin-PIN am Gerät; ersetzt die Abfrage beim ersten Start.
@@ -1973,7 +1977,7 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitse
     # Snom: Die Firmware-Adresse darf nicht in der Einstellungsdatei stehen, nur firmware_status (Zeiger auf die eigene Firmware-Datei).
     # Mit beidem fragte das Telefon die Firmware gar nicht an (Protokoll des Nutzers 20.12.2026).
     return SNOM_VORLAGE.format(name=escape(x['name']), nummer=escape(x['nummer']), passwort=escape(x['passwort']), tasten=block, firmware='',
-                               update=update, port=port, zeit=zeit, admin=admin, klingel=klingel, direkt=direkt, abruf=abruf)
+                               update=update, host_port=host_port, outbound=outbound, zeit=zeit, admin=admin, klingel=klingel, direkt=direkt, abruf=abruf)
 
 
 def modell_erkannt(mac: str) -> str:

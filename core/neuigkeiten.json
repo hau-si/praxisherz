@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.463",
+    "punkte": [
+      {
+        "titel": "Verschlüsselte Telefone melden sich an",
+        "text": "Snom-Telefone mit „Port 5063, verschlüsselt“ nahmen die Einrichtung nicht an. Das ist berichtigt. Bitte starten Sie das Telefon nach dem Update einmal neu.",
+        "link": "/telefon/einstellungen",
+        "admin": true
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.462",
     "punkte": [
       {

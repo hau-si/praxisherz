@@ -1,5 +1,15 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.200
+
+- **Verschlüsselte Snom-Telefone (Port 5063) meldeten sich nicht an** (Meldung des Nutzers 23.12.2026, D785): Das Telefon zeigte beim
+  Registrar „user-host1-illegal-host-port“. Snom nimmt im Registrar nur Name und Port, nicht den Zusatz „;transport=tls“. Die Einrichtung
+  schreibt jetzt den Registrar als `<Server>:5063` und den Weg über TLS in den Outbound-Proxy (`sip:<Server>:5063;transport=tls`). Bei allen
+  anderen Telefonen bleibt der Outbound-Proxy leer.
+- Nach dem Update das Telefon einmal neu starten, damit es die Einrichtung neu holt.
+- Nicht an einem Snom-Telefon geprüft (Schreibweise nach der Beschreibung des Herstellers); ob die Anmeldung und die Sprache (SRTP) danach
+  gehen, zeigt erst der Versuch am Gerät.
+
 ## 0.1.0-beta.199
 
 - **G.722 (HD) aus allen Vorgaben genommen** (Meldung des Nutzers 23.12.2026: ging weder an den Telefonen in der Praxis noch über die Leitungen). Telefone und

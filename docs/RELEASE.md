@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.463
+
+- Telefon 0.1.0-beta.200 mitgeliefert: Einrichtung verschlüsselter Snom-Telefone berichtigt (siehe Release-Notizen des Telefons).
+
 ## 0.22.0-beta.462
 
 - Agent 2.26.0: Ein Klick auf das rote Herz (Patient in T2med öffnen) holt T2med zusätzlich nach vorn – im Fenster am Symbol und im
