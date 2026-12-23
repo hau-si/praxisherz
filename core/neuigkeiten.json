@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.465",
+    "punkte": [
+      {
+        "titel": "Verschlüsselte Snom-Telefone",
+        "text": "Telefone mit Port 5063 bekommen das Zertifikat der Telefonanlage jetzt mit ihrer Einrichtung. Starten Sie ein verschlüsseltes Telefon nach dem Update einmal neu.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.464",
     "punkte": [
       {

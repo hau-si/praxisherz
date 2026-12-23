@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.465
+
+- Zusammen mit Telefon 0.1.0-beta.202: Verschlüsselte Snom-Telefone vertrauen dem Zertifikat der Telefonanlage. An der Basis selbst ändert
+  sich nur der Eintrag unter „Neu in Praxisherz“.
+
 ## 0.22.0-beta.464
 
 - Agent 2.26.1: Telefonieren im Agent unter Windows (Meldung des Nutzers: Die Symbole Tischtelefon/Kopfhörer fehlten im Fenster). Vermutliche

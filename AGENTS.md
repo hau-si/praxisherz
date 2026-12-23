@@ -38,9 +38,13 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.464 (Agent 2.26.1), Dokumente (`dokumente`) 0.1.0-beta.75, Sono (`sono`) 0.1.0-beta.54, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.95, Briefkasten 0.1.0-beta.20, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.157, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.108, Telefon 0.1.0-beta.201, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.465 (Agent 2.26.1), Dokumente (`dokumente`) 0.1.0-beta.75, Sono (`sono`) 0.1.0-beta.54, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.95, Briefkasten 0.1.0-beta.20, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.157, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.108, Telefon 0.1.0-beta.202, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Verschlüsselte Snom-Telefone: eigene Zertifikatsstelle der Anlage (Telefon beta.202, Basis beta.465; Meldung des Nutzers 23.12.2026, Bild „Unbekannte Zertifikate“ vom Telefon)
+
+- Ursache: Snom prüft ab Firmware 10 Stelle und Servernamen (nicht abschaltbar); das Zertifikat war selbst unterschrieben und ohne Namen. `anlage.py` `tls_zertifikat`: Stelle `<daten>/tls/anlage-ca.der|.key` (bleibt immer dieselbe) unterschreibt `anlage.crt` (RSA 2048, Namen/IPv4 aus `tls_namen` = `server.crt` der Basis + `/proc/net/fib_trie`); neu nur, wenn ein Name fehlt; `tls_marke` im Transport löst dann den Neustart aus. Snom holt die Stelle über `<certificates><certificate url=…/anlage-ca.der/>` (nur bei Port 5063) vom `prov-dienst`. **Das Zertifikat vor `render` erzeugen.** Mit Asterisk 22.5/Ubuntu 26.04 und prüfendem OpenSSL-Gegenstück geprüft, **nicht am Snom** (ob es die Stelle aus der Einrichtung übernimmt).
 
 ### Dokument nach der Einwilligung von selbst verschicken (Dokumente beta.75, Fragebogen beta.95, Basis beta.464; Wunsch des Nutzers 23.12.2026, keine Entwürfe gezeigt)
 
