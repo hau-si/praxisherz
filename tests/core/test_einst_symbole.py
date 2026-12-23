@@ -14,7 +14,7 @@ BEREICHE = {
     'homepage': ['wordpress', 'texte', 'anfrage', 'stellen', 'bewertung', 'google'],
     'personal': ['zeit', 'zeitmodelle', 'urlaub', 'dienstplan', 'tarif', 'rechner', 'arten', 'checklisten', 'erinnerungen'],
     'signatur': ['pads', 'pad', 'einwilligungen', 'drucken', 'ohne-akte'],
-    'sono': ['geraete', 'messwerte', 'bilder', 'pdf', 'tirads', 'akte', 'uebernahme', 'zustand'],
+    'sono': ['geraete', 'messwerte', 'bilder', 'pdf', 'tirads', 'recall', 'akte', 'uebernahme', 'zustand'],
     'telefon': [],   # Leiste vom Server, eigener Test (test_telefon_leiste)
     'tasks': ['aufgaben', 'zeitfenster', 'arbeitsplaetze', 'funktionen', 'wochenplan', 'benachrichtigung'],
 }
@@ -24,7 +24,7 @@ FAELLE = {
     'Gültigkeit von Einwilligungen': 'unterschrift', 'Drucken nach der Unterschrift': 'drucken', 'Ablage nach mehr als 4 Stunden': 'herz', 'Briefkasten': 'link',
     'Tablets': 'pad', 'Schutz und Zeiten': 'schloss', 'Eintragstypen in T2med': 'herz', 'Versand und Einwilligung': 'unterschrift', 'Scores': 'statistik',
     'Sonogeräte': 'geraet', 'Messwerte': 'tabelle', 'Bilder und Netzwerkordner': 'bild', 'Befund-PDF': 'pdf', 'Eintrag in T2med': 'herz',
-    'Bilder übernehmen': 'import', 'Zustand': 'verlauf',
+    'Bilder übernehmen': 'import', 'Kontrolle vormerken': 'glocke', 'Zustand': 'verlauf',
 }
 
 

@@ -729,6 +729,7 @@
                 "id": "einwerin",
                 "typ": "auswahl",
                 "frage": "Dürfen wir Sie per SMS oder E-Mail an Termine und Vorsorge erinnern?",
+                "hilfe": "In einer Erinnerung kann stehen, worum es geht, z. B. „Ultraschallkontrolle“.",
                 "pflicht": false,
                 "kurz": "Einwilligung Erinnerungen",
                 "akte": true,
@@ -993,6 +994,7 @@
                     },
                     "einwerin": {
                         "frage": "May we remind you of appointments and check-ups by text message or email?",
+                        "hilfe": "A reminder may mention what it is about, e.g. “ultrasound check-up”.",
                         "optionen": [
                             "Yes",
                             "No"
@@ -1231,6 +1233,7 @@
                     },
                     "einwerin": {
                         "frage": "Чи можемо ми нагадувати Вам про прийоми та профілактичні огляди через SMS або електронною поштою?",
+                        "hilfe": "У нагадуванні може бути вказано, про що йдеться, наприклад «контрольне УЗД».",
                         "optionen": [
                             "Так",
                             "Ні"

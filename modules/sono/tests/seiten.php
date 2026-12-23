@@ -367,6 +367,29 @@ foreach ([6 => 'wenige', 7 => 'viele'] as $n => $klasse) {
     while ((int)db($dir)->query("SELECT COUNT(*) FROM bilder WHERE studie = $ab")->fetchColumn() < $n) db($dir)->exec("INSERT INTO bilder (studie, nr, art, datei, sop, zeit) SELECT $ab, COUNT(*) + 1, 'bild', '1.jpg', 't:' || COUNT(*), 1 FROM bilder WHERE studie = $ab");
     check(str_contains(aufruf($dir, '/sono/?id=' . $ab, ALLE), 'so-bilder ' . $klasse), "$n Bilder: $klasse");
 }
+// Kontrolle für den Recall: Zeile folgt dem Procedere, Abschluss meldet an die Basis, die Adresse verrät nichts
+mkdir("$dir/spool");
+$vorher = (string)file_get_contents("$dir/verbindungen/sono.json");
+file_put_contents("$dir/verbindungen/sono.json", json_encode(['arbeitsplatz' => ['ordner' => "$dir/spool"]] + json_decode($vorher, true)));
+$o = aufruf($dir, '/sono/', 'auftrag', 'mitarbeiter', $post(['aktion' => 'anlegen', 'name' => 'Rita Recall', 'geburtsdatum' => '02.03.1961', 'nummer' => '7300', 'art' => 'schilddruese', 'geraet' => '0']));
+$rc = (int)db($dir)->query("SELECT MAX(id) FROM studien")->fetchColumn();
+$o = aufruf($dir, '/sono/?id=' . $rc, ALLE);
+check(str_contains($o, 'id="so-recall" data-stand="') && !str_contains($o, 'name="recall"'), 'Platz für die Zeile, ohne Kontrolle leer');
+$f = $felder($o);
+$a = js(aufruf($dir, '/sono/befund', ALLE, 'mitarbeiter', null, $kopf, json_encode(['id' => $rc, 'form' => http_build_query(['procedere' => 'Kontrolle Sono Schilddrüse in 6 Monaten'] + $f)])));
+check(str_contains((string)($a['recall'] ?? ''), 'Recall: Ultraschallkontrolle Schilddrüse') && str_contains($a['recall'], 'name="recall" value="1" checked') && preg_match('/^[0-9a-f]{12}$/D', $a['recall_stand']) === 1, 'Antwort mit Zeile: ' . json_encode($a));
+$f = $felder(aufruf($dir, '/sono/?id=' . $rc, ALLE));
+$o = aufruf($dir, '/sono/', ALLE, 'mitarbeiter', $post(['aktion' => 'abschliessen', 'gesehen' => ''] + $f));
+check(str_contains(urldecode(ort($o)), 'vorgemerkt') && !str_contains(urldecode(ort($o)), 'Schilddrüse') && count(glob("$dir/spool/recall-*.json")) === 1, 'Abschluss meldet: ' . ort($o));
+check(str_contains(aufruf($dir, '/sono/?id=' . $rc, ALLE), 'Für den Recall vorgemerkt: Ultraschallkontrolle Schilddrüse'), 'steht an der Untersuchung');
+$o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin');
+check(str_contains($o, 'id="recall" data-symbol="glocke"') && str_contains($o, 'name="recall" value="1" checked') && code(aufruf($dir, '/sono/einstellungen', ALLE, 'mitarbeiter', $post(['aktion' => 'recall']))) === 403, 'Schalter: Vorgabe an, nur Admin');
+$davor = db($dir)->query("SELECT name, wert FROM einstellungen WHERE name != 'recall' ORDER BY name")->fetchAll();
+$o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'recall']));
+check(str_ends_with(ort($o), '#recall') && !str_contains(aufruf($dir, '/sono/einstellungen', ALLE, 'admin'), 'name="recall" value="1" checked') && db($dir)->query("SELECT name, wert FROM einstellungen WHERE name != 'recall' ORDER BY name")->fetchAll() === $davor, 'ausgeschaltet, sonst nichts geändert');
+$o = aufruf($dir, '/sono/', ALLE, 'mitarbeiter', $post(['aktion' => 'loeschen', 'id' => (string)$rc]));
+check(str_contains(urldecode(ort($o)), 'aus dem Recall') && (json_decode((string)file_get_contents(glob("$dir/spool/recall-*.json")[0]), true)['geloescht'] ?? false) === true, 'gelöscht: Kontrolle zurückgezogen');
+file_put_contents("$dir/verbindungen/sono.json", $vorher);
 // Von Hand mit neuer Patientennummer: gleich ans Verzeichnis gemeldet
 require_once dirname(__DIR__, 3) . '/core/php/Verzeichnis.php';
 mkdir("$dir/verz"); mkdir("$dir/meld");

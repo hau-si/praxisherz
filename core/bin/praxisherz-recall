@@ -1,7 +1,7 @@
 #!/usr/bin/php
 <?php
 declare(strict_types=1);
-// Recall (Praxis → Recall): jede Minute vom Dienst praxisherz-recall als ph-core gestartet. Übernimmt Abbestellungen und Ergebnisse und gibt die
+// Recall (Praxis → Recall): jede Minute vom Dienst praxisherz-recall als ph-core gestartet. Übernimmt Abbestellungen, Kontrollen aus Sono und Ergebnisse und gibt die
 // nächsten Nachrichten der Warteliste an den Nachrichten-Ausgang, höchstens so schnell wie eingestellt. Ins Protokoll nur Anzahlen, nie Inhalte.
 require dirname(__DIR__) . '/php/bootstrap.php';
 
@@ -9,7 +9,7 @@ use Praxisherz\Core\{Config, Database, Recall, Texte, Zeiten};
 
 date_default_timezone_set('Europe/Berlin');
 $config = Config::load(getenv('PRAXISHERZ_CORE_CONFIG') ?: Config::FILE);
-if (!is_file($config->dataDir . '/recall.sqlite')) exit(0);          // die Seite wurde noch nie geöffnet
+if (!is_file($config->dataDir . '/recall.sqlite') && !Recall::sonoWartet()) exit(0);          // die Seite wurde noch nie geöffnet, und Sono hat nichts gemeldet
 $db = new Database($config->dataDir);
 $erg = array_filter((new Recall($db, new Zeiten($db), $config->dataDir, Recall::praxis($db, $config->practice)))->lauf());
 if ($erg) echo 'Recall: ' . implode(', ', array_map(fn($k, $n) => "$n $k", array_keys($erg), $erg)) . "\n";

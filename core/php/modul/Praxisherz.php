@@ -2731,7 +2731,7 @@ final class PraxisherzDaten {
      */
     public const ABRECHNUNG = 'Abrechnung über die PVS';
     public const ABRECHNUNG_MAX = 12000;
-    public const HINWEIS = 'Freiwillig, jederzeit für die Zukunft widerrufbar. E-Mail und SMS laufen über andere Anbieter.';
+    public const HINWEIS = 'Freiwillig, jederzeit für die Zukunft widerrufbar. E-Mail und SMS laufen über andere Anbieter. In einer Erinnerung kann stehen, worum es geht, z. B. „Ultraschallkontrolle“.';
     public const RECHNUNG = ['mail' => 'Per E-Mail', 'post' => 'Per Post', 'postdup' => 'Per Post mit Duplikat'];
     /** Nur gefragt, solange im Verzeichnis nichts steht; bei „Privat“ folgen gleich der Weg der Rechnungen und die Verrechnungsstelle. */
     public const VERSICHERUNG_FRAGE = 'Wie sind Sie versichert?';

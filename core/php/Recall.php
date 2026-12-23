@@ -10,10 +10,16 @@ namespace Praxisherz\Core;
  *
  * Ablauf: Eintrag „offen“ → Klick auf „schicken“ → „warte“ (Warteliste) → der Dienst praxisherz-recall gibt jede Minute so viele Nachrichten an den
  * Nachrichten-Ausgang, wie die Grenzen erlauben („unterwegs“) → „gesendet“ → „erledigt“. Ohne „ja“ bei „Erinnerungen“ geht nie etwas hinaus; geprüft
- * wird beim Einreihen und noch einmal beim Übergeben. Mehrere Anlässe eines Patienten = eine Nachricht. Der Text nennt nie den Anlass.
+ * wird beim Einreihen und noch einmal beim Übergeben. Mehrere Anlässe eines Patienten = eine Nachricht.
+ *
+ * Der Text nennt den Anlass nur, wenn dort etwas unter „So steht es in der Nachricht“ steht ({{anlass}}, Wunsch des Nutzers 23.12.2026); der Name des
+ * Patienten steht nie darin, und der Betreff bleibt neutral.
+ *
+ * „faellig“ ist der Termin; fällig wird der Eintrag um den Vorlauf seines Anlasses (Wochen) früher. „zusatz“ = Untersuchungsart aus Sono, damit Bauch
+ * und Schilddrüse nebeneinander stehen; „quelle“ = Kennung der Untersuchung, „stichtag“ = ihr Tag (sonoMeldungen).
  */
 final class Recall {
-    private const FASSUNG = 1;
+    private const FASSUNG = 2;
     public const ARTEN = ['monat' => 'Jedes Jahr in einem Monat', 'abstand' => 'Wiederkehrend nach Monaten', 'einmalig' => 'Einmalig', 'eintrag' => 'Termin je Patient'];
     public const MONATE = [1 => 'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
     public const SYMBOLE = ['glocke', 'spritze', 'checkliste', 'sono-abdomen', 'sono-aorta', 'herz', 'lunge', 'tropfen', 'kalender', 'person'];
@@ -25,22 +31,40 @@ final class Recall {
     public const JE_TAG_MAX = 1500;
     public const VORGABE = ['je_stunde' => 20, 'je_tag' => 200, 'von' => 8, 'bis' => 19, 'termin' => '',
         'betreff' => 'Erinnerung von Ihrer Praxis',
-        'mail' => "Guten Tag,\n\nwir möchten Sie an einen Termin in unserer Praxis erinnern. Bitte melden Sie sich bei uns.\n\nTelefon: {{praxis_telefon}}\nOnline buchen: {{termin}}\n\n{{signatur}}\n\nKeine Erinnerungen mehr? Ein Klick genügt:\n{{abbestellen}}",
+        'mail' => "Guten Tag,\n\nwir möchten Sie an einen Termin in unserer Praxis erinnern.\nWorum es geht: {{anlass}}\nBitte melden Sie sich bei uns.\n\nTelefon: {{praxis_telefon}}\nOnline buchen: {{termin}}\n\n{{signatur}}\n\nKeine Erinnerungen mehr? Ein Klick genügt:\n{{abbestellen}}",
+        'sms' => "{{praxis}}: Wir möchten Sie an einen Termin in unserer Praxis erinnern.\nWorum es geht: {{anlass}}\nTel. {{praxis_telefon}}\nKeine Erinnerungen mehr: {{abbestellen}}"];
+    /** Texte vor {{anlass}}: Wer sie nie geändert, aber mitgespeichert hat, bekommt beim Umstellen die neuen (einmal, Fassung 2). */
+    private const ALTE_TEXTE = ['mail' => "Guten Tag,\n\nwir möchten Sie an einen Termin in unserer Praxis erinnern. Bitte melden Sie sich bei uns.\n\nTelefon: {{praxis_telefon}}\nOnline buchen: {{termin}}\n\n{{signatur}}\n\nKeine Erinnerungen mehr? Ein Klick genügt:\n{{abbestellen}}",
         'sms' => "{{praxis}}: Wir möchten Sie an einen Termin in unserer Praxis erinnern.\nTel. {{praxis_telefon}}\nKeine Erinnerungen mehr: {{abbestellen}}"];
-    public const PLATZHALTER = ['praxis', 'praxis_telefon', 'termin', 'signatur', 'abbestellen'];
+    public const PLATZHALTER = ['anlass', 'praxis', 'praxis_telefon', 'termin', 'signatur', 'abbestellen'];
     public const SMS_MAX = 320;
+    private const LINK_PROBE = 'https://xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';          // so lang wird der Link höchstens
     private const MUSTER = [['Grippeimpfung', 'spritze', 'monat', 10, 0], ['Gesundheitsuntersuchung', 'checkliste', 'abstand', 0, 36], ['Sono-Kontrolle', 'sono-abdomen', 'eintrag', 0, 0],
         ['Aortenscreening', 'sono-aorta', 'einmalig', 0, 0], ['Impfung auffrischen', 'spritze', 'abstand', 0, 120]];
 
-    /** Nur Tests: Ausgang der Nachrichten, Stand des Nachrichten-Dienstes, Meldungen des Fragebogens. */
+    public const VORLAUF_MAX = 26;          // Wochen
+    public const TEXT_MAX = 60;             // „So steht es in der Nachricht“
+    /** Untersuchungsarten aus Sono und ihr Name für Patienten (gleich in modules/sono/src/Recall.php, Test). „frei“ = ohne Zusatz. */
+    public const SONO_ARTEN = ['abdomen' => 'Bauch', 'urogenital' => 'Nieren und Blase', 'carotis' => 'Halsschlagader', 'echo' => 'Herz', 'venen' => 'Beinvenen', 'schilddruese' => 'Schilddrüse',
+        'thorax' => 'Brustkorb', 'aorta' => 'Bauchschlagader', 'frei' => ''];
+    private const SONO_ANLASS = ['name' => 'Sono-Kontrolle', 'symbol' => 'sono-abdomen', 'art' => 'eintrag', 'vorlauf' => 4, 'text' => 'Ultraschallkontrolle'];
+    public const SONO_WARTEN = 7 * 86400;   // so lange wartet eine Meldung aus Sono auf einen Patienten, den das Verzeichnis noch nicht kennt
+    private const SONO_JE_LAUF = 2000;
+    /** „wer“ an Einträgen, die eine spätere Untersuchung erledigt hat bzw. die Sono selbst zurückgezogen hat; nur solche kommen bei einer neuen Meldung wieder. */
+    private const SONO_WER = 'Sono';
+    private const SONO_ZURUECK = 'Sono (zurückgezogen)';
+
+    /** Nur Tests: Ausgang der Nachrichten, Stand des Nachrichten-Dienstes, Meldungen des Fragebogens und von Sono. */
     public static string $ausgang = '/var/spool/praxisherz/nachrichten/recall';
     public static string $tagesstand = '/var/lib/praxisherz/nachrichten/tag.json';
     public static string $meldungen = '/var/spool/praxisherz/arbeitsplatz/fragebogen';
 
+    public static string $sono = '/var/spool/praxisherz/arbeitsplatz/sono';
+
     private \PDO $pdo;
 
     /** @param array{name:string, telefon:string, signatur:string} $praxis */
-    public function __construct(private Database $db, private Zeiten $zeiten, string $ordner, private array $praxis = ['name' => '', 'telefon' => '', 'signatur' => '']) {
+    public function __construct(private Database $db, private Zeiten $zeiten, private string $ordner, private array $praxis = ['name' => '', 'telefon' => '', 'signatur' => '']) {
         $datei = $ordner . '/recall.sqlite';
         $neu = !is_file($datei);
         $this->pdo = new \PDO('sqlite:' . $datei, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
@@ -64,21 +88,38 @@ final class Recall {
     private function anlegen(): void {
         $this->pdo->exec('BEGIN IMMEDIATE');
         try {
-            if ((int)$this->pdo->query('PRAGMA user_version')->fetchColumn() < 1) {
+            $v = (int)$this->pdo->query('PRAGMA user_version')->fetchColumn();
+            if ($v < 1) {
                 $this->pdo->exec("CREATE TABLE anlaesse (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, symbol TEXT NOT NULL, art TEXT NOT NULL, monat INTEGER NOT NULL DEFAULT 0, abstand INTEGER NOT NULL DEFAULT 0)");
                 $this->pdo->exec("CREATE TABLE posten (id INTEGER PRIMARY KEY AUTOINCREMENT, rid INTEGER NOT NULL, anlass INTEGER NOT NULL, faellig TEXT NOT NULL, stand TEXT NOT NULL DEFAULT 'offen',
                     weg TEXT NOT NULL DEFAULT '', kennung TEXT NOT NULL DEFAULT '', uebergeben INTEGER NOT NULL DEFAULT 0, gesendet INTEGER NOT NULL DEFAULT 0, erledigt INTEGER NOT NULL DEFAULT 0,
                     fehler TEXT NOT NULL DEFAULT '', wer TEXT NOT NULL DEFAULT '', erstellt INTEGER NOT NULL)");
-                // Je Patient und Anlass höchstens ein offener Eintrag: dieselbe Liste zweimal einlesen schickt nichts doppelt.
-                $this->pdo->exec("CREATE UNIQUE INDEX posten_offen ON posten (rid, anlass) WHERE stand IN ('offen', 'warte', 'unterwegs')");
                 $this->pdo->exec('CREATE INDEX posten_stand ON posten (anlass, stand, faellig)');
                 $this->pdo->exec('CREATE INDEX posten_kennung ON posten (kennung)');
                 $this->pdo->exec('CREATE INDEX posten_zeit ON posten (uebergeben)');
                 $this->pdo->exec("CREATE TABLE abbestellt (kennung TEXT PRIMARY KEY, rid INTEGER NOT NULL, zeit INTEGER NOT NULL, vorher TEXT NOT NULL)");
                 $st = $this->pdo->prepare('INSERT INTO anlaesse (name, symbol, art, monat, abstand) VALUES (?, ?, ?, ?, ?)');
                 foreach (self::MUSTER as $m) $st->execute($m);
-                $this->pdo->exec('PRAGMA user_version = ' . self::FASSUNG);
             }
+            if ($v < 2) {
+                $this->pdo->exec('ALTER TABLE anlaesse ADD COLUMN vorlauf INTEGER NOT NULL DEFAULT 0');
+                foreach (['text', 'quelle'] as $s) $this->pdo->exec("ALTER TABLE anlaesse ADD COLUMN $s TEXT NOT NULL DEFAULT ''");
+                foreach (['zusatz', 'quelle', 'stichtag'] as $s) $this->pdo->exec("ALTER TABLE posten ADD COLUMN $s TEXT NOT NULL DEFAULT ''");
+                // Je Patient, Anlass und Untersuchungsart höchstens ein offener Eintrag: dieselbe Liste zweimal einlesen schickt nichts doppelt.
+                $this->pdo->exec('DROP INDEX IF EXISTS posten_offen');
+                $this->pdo->exec("CREATE UNIQUE INDEX posten_offen ON posten (rid, anlass, zusatz) WHERE stand IN ('offen', 'warte', 'unterwegs')");
+                $this->pdo->exec('CREATE INDEX posten_quelle ON posten (quelle)');
+                // Kontrollen aus Sono, deren Patient nicht sicher im Verzeichnis steht: nur Nummer, damit die Praxis nachsehen kann
+                $this->pdo->exec("CREATE TABLE sono_offen (kennung TEXT PRIMARY KEY, nummer TEXT NOT NULL, zusatz TEXT NOT NULL, termin TEXT NOT NULL, verfallen INTEGER NOT NULL DEFAULT 0)");
+                // Der mitgelieferte Anlass „Sono-Kontrolle“, auch mit eigenem Rhythmus; umbenannt nur, wenn er weiter Ultraschall meint – sonst stünde ein falscher Grund in der Nachricht
+                $this->tun("UPDATE anlaesse SET quelle = 'sono', vorlauf = CAST(? AS INTEGER), text = ? WHERE id = (SELECT id FROM anlaesse WHERE name = 'Sono-Kontrolle' COLLATE NOCASE
+                    OR (id = 3 AND art = 'eintrag' AND symbol = 'sono-abdomen' AND (name LIKE '%sono%' OR name LIKE '%ultraschall%')) ORDER BY name = 'Sono-Kontrolle' COLLATE NOCASE DESC LIMIT 1)", [self::SONO_ANLASS['vorlauf'], self::SONO_ANLASS['text']]);
+                $e = json_decode((string)$this->db->setting('recall.einst'), true);
+                $neu = $e;
+                if (is_array($e)) foreach (self::ALTE_TEXTE as $k => $alt) if (($e[$k] ?? null) === $alt) $neu[$k] = self::VORGABE[$k];
+                if ($neu !== $e) $this->db->store('recall.einst', (string)json_encode($neu, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+            }
+            $this->pdo->exec('PRAGMA user_version = ' . self::FASSUNG);
             $this->pdo->exec('COMMIT');
         } catch (\Throwable $e) { $this->pdo->exec('ROLLBACK'); throw $e; }
     }
@@ -120,14 +161,18 @@ final class Recall {
             preg_match_all('/\{\{\s*([^}]*?)\s*\}\}/', $o[$k], $m);
             if ($fremd = array_diff($m[1], self::PLATZHALTER)) throw new \InvalidArgumentException("$was: Den Platzhalter {{" . reset($fremd) . '}} gibt es nicht.');
         }
-        $lang = mb_strlen($this->text($o['sms'], 'https://' . str_repeat('x', 65), $o));
+        // Eine Zeile entfällt, sobald eine ihrer Angaben fehlt: Der Link zum Abbestellen darf mit keiner anderen Angabe in einer Zeile stehen.
+        foreach (['mail' => 'E-Mail', 'sms' => 'SMS'] as $k => $was) foreach (explode("\n", $o[$k]) as $z)
+            if (preg_match('/\{\{\s*abbestellen\s*\}\}/', $z) && preg_match('/\{\{\s*(anlass|praxis_telefon|termin|signatur)\s*\}\}/', $z, $m))
+                throw new \InvalidArgumentException("$was: Bitte {{abbestellen}} in eine eigene Zeile schreiben, getrennt von {{" . $m[1] . '}}. Fehlt diese Angabe, entfällt sonst auch der Link.');
+        $lang = mb_strlen($this->text($o['sms'], self::LINK_PROBE, $o));
         if ($lang > self::SMS_MAX) throw new \InvalidArgumentException("SMS: Der Text ist mit Link $lang Zeichen lang, erlaubt sind " . self::SMS_MAX . '.');
         $this->db->store('recall.einst', (string)json_encode($o, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
     }
 
-    /** Text mit eingesetzten Angaben; eine Zeile, deren Platzhalter leer bleibt, entfällt ganz. */
-    public function text(string $vorlage, string $link, ?array $einst = null): string {
-        $werte = ['praxis' => $this->praxis['name'] !== '' ? $this->praxis['name'] : 'Ihre Praxis', 'praxis_telefon' => $this->praxis['telefon'], 'termin' => ($einst ?? $this->einstellungen())['termin'],
+    /** Text mit eingesetzten Angaben; eine Zeile, deren Platzhalter leer bleibt, entfällt ganz. $anlass: worum es geht ('' = steht nicht darin). */
+    public function text(string $vorlage, string $link, ?array $einst = null, string $anlass = ''): string {
+        $werte = ['anlass' => $anlass, 'praxis' => $this->praxis['name'] !== '' ? $this->praxis['name'] : 'Ihre Praxis', 'praxis_telefon' => $this->praxis['telefon'], 'termin' => ($einst ?? $this->einstellungen())['termin'],
             'signatur' => $this->praxis['signatur'], 'abbestellen' => $link];
         $zeilen = array_filter(explode("\n", $vorlage), static function (string $z) use ($werte): bool {
             foreach ($werte as $k => $w) if ($w === '' && preg_match('/\{\{\s*' . $k . '\s*\}\}/', $z)) return false;
@@ -135,6 +180,41 @@ final class Recall {
         });
         return Texte::einsetzen(implode("\n", $zeilen), $werte);
     }
+
+    /** Länge der SMS mit Link und dem längsten Anlass, den es gerade gibt. */
+    public function smsLaenge(array $e): int {
+        $lang = 0;
+        foreach ($this->anlaesse() as $a) foreach ($a['quelle'] === 'sono' ? array_keys(self::SONO_ARTEN) : [''] as $z) $lang = max($lang, mb_strlen($this->text((string)$e['sms'], self::LINK_PROBE, $e, self::worum([['atext' => $a['text'], 'zusatz' => $z]]))));
+        return $lang;
+    }
+
+    /** SMS mit dem Anlass; wird sie damit zu lang, fallen erst die letzten Anlässe weg („u. a.“), dann der Anlass ganz. @param list<array> $posten */
+    public function sms(string $link, array $e, array $posten): string {
+        for ($n = count($posten); $n > 0; $n--) {
+            $a = self::worum(array_slice($posten, 0, $n));
+            if ($a === '') break;
+            $t = $this->text($e['sms'], $link, $e, $a . ($n < count($posten) ? ' u. a.' : ''));
+            if (mb_strlen($t) <= self::SMS_MAX) return $t;
+        }
+        return $this->text($e['sms'], $link, $e);
+    }
+
+    /**
+     * Worum es in der Nachricht geht, aus Einträgen mit atext (So steht es in der Nachricht) und zusatz: „Ultraschallkontrolle Schilddrüse“, bei mehreren
+     * Untersuchungen „Ultraschallkontrolle (Bauch, Schilddrüse)“, weitere Anlässe mit Komma. Anlässe ohne Text kommen nicht vor; '' = keiner hat einen.
+     */
+    public static function worum(array $posten): string {
+        $je = [];
+        foreach ($posten as $x) {
+            if ((string)$x['atext'] === '') continue;
+            $je[$x['atext']] ??= [];
+            if (($z = self::zusatz((string)$x['zusatz'])) !== '' && !in_array($z, $je[$x['atext']], true)) $je[$x['atext']][] = $z;
+        }
+        return implode(', ', array_map(static fn($t, $z) => $t . match (count($z)) { 0 => '', 1 => ' ' . $z[0], default => ' (' . implode(', ', $z) . ')' }, array_map('strval', array_keys($je)), $je));
+    }
+
+    /** Name der Untersuchungsart eines Eintrags („Schilddrüse“), '' = ohne. */
+    public static function zusatz(string $z): string { return self::SONO_ARTEN[$z] ?? ''; }
 
     // ---- Anlässe -------------------------------------------------------------------------------------------------------------
 
@@ -149,6 +229,18 @@ final class Recall {
         };
     }
 
+    /** Rhythmus mit Vorlauf für die Anzeige: „nach Eintrag, 4 Wochen vorher“. */
+    public static function wann(array $a): string { return self::rhythmus($a) . ((int)$a['vorlauf'] > 0 ? ', ' . ((int)$a['vorlauf'] === 1 ? '1 Woche' : (int)$a['vorlauf'] . ' Wochen') . ' vorher' : ''); }
+
+    /** Beschriftung des Datums beim Vormerken: Bei einem Anlass mit Vorlauf ist es der Termin selbst, erinnert wird vorher. */
+    public static function datumTitel(?array $a): string {
+        $w = (int)($a['vorlauf'] ?? 0);
+        return $w > 0 ? 'Termin (Erinnerung ' . ($w === 1 ? '1 Woche' : $w . ' Wochen') . ' vorher)' : 'Fällig ab';
+    }
+
+    /** Ab wann erinnert wird: Termin minus Vorlauf des Anlasses. */
+    public static function ab(string $termin, int $vorlauf): string { return $vorlauf > 0 ? Zeiten::plus($termin, -7 * $vorlauf) : $termin; }
+
     public function anlassSpeichern(int $id, array $in): int {
         $name = trim((string)preg_replace('/\s+/u', ' ', is_string($in['name'] ?? null) ? $in['name'] : ''));
         $art = is_string($in['art'] ?? null) ? $in['art'] : '';
@@ -159,15 +251,20 @@ final class Recall {
         $abstand = $art === 'abstand' ? (int)($in['abstand'] ?? 0) : 0;
         if ($art === 'monat' && !isset(self::MONATE[$monat])) throw new \InvalidArgumentException('Bitte einen Monat wählen.');
         if ($art === 'abstand' && ($abstand < 1 || $abstand > 240)) throw new \InvalidArgumentException('Abstand: 1 bis 240 Monate.');
-        return $this->sperre(function () use ($id, $name, $symbol, $art, $monat, $abstand): int {
+        $alt = $this->anlaesse()[$id] ?? ['vorlauf' => 0, 'text' => ''];
+        $vorlauf = trim((string)(is_scalar($in['vorlauf'] ?? null) ? $in['vorlauf'] : $alt['vorlauf']));
+        if (!ctype_digit($vorlauf) || strlen($vorlauf) > 3 || (int)$vorlauf > self::VORLAUF_MAX) throw new \InvalidArgumentException('Vorlauf: bitte 0 bis ' . self::VORLAUF_MAX . ' Wochen.');
+        $text = trim((string)preg_replace('/\s+/u', ' ', is_string($in['text'] ?? null) ? $in['text'] : (string)$alt['text']));
+        if (mb_strlen($text) > self::TEXT_MAX || preg_match('/[\x00-\x1f\x7f<>{}]/u', $text)) throw new \InvalidArgumentException('So steht es in der Nachricht: höchstens ' . self::TEXT_MAX . ' Zeichen, ohne Klammern wie { oder <.');
+        return $this->sperre(function () use ($id, $name, $symbol, $art, $monat, $abstand, $vorlauf, $text): int {
             if ($this->eins('SELECT 1 FROM anlaesse WHERE name = ? COLLATE NOCASE AND id <> CAST(? AS INTEGER)', [$name, $id])) throw new \InvalidArgumentException('Diesen Anlass gibt es schon.');
             if ($id > 0) {
                 if (!$this->eins('SELECT 1 FROM anlaesse WHERE id = CAST(? AS INTEGER)', [$id])) throw new \InvalidArgumentException('Diesen Anlass gibt es nicht mehr.');
-                $this->tun('UPDATE anlaesse SET name = ?, symbol = ?, art = ?, monat = ?, abstand = ? WHERE id = CAST(? AS INTEGER)', [$name, $symbol, $art, $monat, $abstand, $id]);
+                $this->tun('UPDATE anlaesse SET name = ?, symbol = ?, art = ?, monat = ?, abstand = ?, vorlauf = CAST(? AS INTEGER), text = ? WHERE id = CAST(? AS INTEGER)', [$name, $symbol, $art, $monat, $abstand, $vorlauf, $text, $id]);
                 return $id;
             }
             if ((int)$this->eins('SELECT COUNT(*) FROM anlaesse') >= self::MAX_ANLAESSE) throw new \InvalidArgumentException('Höchstens ' . self::MAX_ANLAESSE . ' Anlässe.');
-            $this->tun('INSERT INTO anlaesse (name, symbol, art, monat, abstand) VALUES (?, ?, ?, ?, ?)', [$name, $symbol, $art, $monat, $abstand]);
+            $this->tun('INSERT INTO anlaesse (name, symbol, art, monat, abstand, vorlauf, text) VALUES (?, ?, ?, ?, ?, ?, ?)', [$name, $symbol, $art, $monat, $abstand, $vorlauf, $text]);
             return (int)$this->pdo->lastInsertId();
         });
     }
@@ -210,12 +307,15 @@ final class Recall {
 
     private function von(): string { return 'FROM posten x ' . ($this->verzeichnisDa() ? "LEFT JOIN v.patienten p ON p.rid = x.rid AND p.art = 'patient'" : ''); }
 
+    /** Tag, bis zu dem ein Termin schon dran ist: heute plus Vorlauf des Anlasses (Tabelle a); $heute als ein Wert. */
+    private const DRAN = "date(?, '+' || (7 * a.vorlauf) || ' days')";
+
     /** Zahlen je Anlass: faellig (jetzt schickbar), spaeter, ohne, nein, anrufen, warte, geschickt, erledigt. @return array<int, array<string,int>> */
     public function zahlen(?string $heute = null): array {
         $heute ??= Zeiten::heute();
         $leer = ['faellig' => 0, 'spaeter' => 0, 'ohne' => 0, 'nein' => 0, 'anrufen' => 0, 'warte' => 0, 'geschickt' => 0, 'erledigt' => 0];
         $o = array_map(static fn() => $leer, $this->anlaesse());
-        foreach ($this->alle('SELECT x.anlass, x.stand, x.faellig <= ? AS dran, ' . $this->lage() . ' AS lage, COUNT(*) AS n ' . $this->von() . ' GROUP BY 1, 2, 3, 4', [$heute]) as $z) {
+        foreach ($this->alle('SELECT x.anlass, x.stand, x.faellig <= ' . self::DRAN . ' AS dran, ' . $this->lage() . ' AS lage, COUNT(*) AS n ' . $this->von() . ' JOIN anlaesse a ON a.id = x.anlass GROUP BY 1, 2, 3, 4', [$heute]) as $z) {
             if (!isset($o[$z['anlass']])) continue;
             $k = match (true) {
                 in_array($z['stand'], ['warte', 'unterwegs'], true) => 'warte',
@@ -239,12 +339,12 @@ final class Recall {
         if (!$this->verzeichnisDa()) return [];
         $heute ??= Zeiten::heute();
         $wo = match ($gruppe) {
-            'faellig' => "stand = 'offen' AND lage IN ('mail', 'sms') AND faellig <= ?", 'anrufen' => "stand = 'offen' AND lage = 'anrufen' AND faellig <= ?",
-            'spaeter' => "stand = 'offen' AND lage IN ('mail', 'sms', 'anrufen') AND faellig > ?", 'ohne' => "stand = 'offen' AND lage = 'ohne' AND ? <> ''", 'nein' => "stand = 'offen' AND lage = 'nein' AND ? <> ''",
-            'warte' => "stand IN ('warte', 'unterwegs') AND ? <> ''", 'geschickt' => "stand = 'gesendet' AND ? <> ''", 'erledigt' => "stand = 'erledigt' AND ? <> ''", default => '? IS NULL',
+            'faellig' => "stand = 'offen' AND lage IN ('mail', 'sms') AND dran", 'anrufen' => "stand = 'offen' AND lage = 'anrufen' AND dran",
+            'spaeter' => "stand = 'offen' AND lage IN ('mail', 'sms', 'anrufen') AND NOT dran", 'ohne' => "stand = 'offen' AND lage = 'ohne'", 'nein' => "stand = 'offen' AND lage = 'nein'",
+            'warte' => "stand IN ('warte', 'unterwegs')", 'geschickt' => "stand = 'gesendet'", 'erledigt' => "stand = 'erledigt'", default => '0',
         };
         $ord = match ($gruppe) { 'geschickt' => 'gesendet DESC', 'erledigt' => 'erledigt DESC', 'warte' => "stand = 'warte', id", default => 'faellig, nachname COLLATE NOCASE, vorname COLLATE NOCASE' };
-        return $this->alle('SELECT * FROM (SELECT x.*, a.name AS anlassname, p.vorname, p.nachname, p.nummer, p.geburt, ' . $this->lage() . ' AS lage ' . $this->von()
+        return $this->alle('SELECT * FROM (SELECT x.*, a.name AS anlassname, a.vorlauf, a.text AS atext, x.faellig <= ' . self::DRAN . ' AS dran, p.vorname, p.nachname, p.nummer, p.geburt, ' . $this->lage() . ' AS lage ' . $this->von()
             . " JOIN anlaesse a ON a.id = x.anlass WHERE p.rid IS NOT NULL) WHERE $wo" . ($anlass > 0 ? ' AND anlass = ' . $anlass : '') . " ORDER BY $ord, id LIMIT " . $max, [$heute]);
     }
 
@@ -259,8 +359,8 @@ final class Recall {
 
     private static function datum(string $d): string {
         $iso = Verzeichnis::datum($d);
-        if ($iso === '') throw new \InvalidArgumentException('Fällig ab: bitte ein Datum wie 01.10.2027.');
-        if ($iso > date('Y-m-d', time() + 25 * 366 * 86400) || $iso < '2020-01-01') throw new \InvalidArgumentException('Fällig ab: Das Datum liegt zu weit weg.');
+        if ($iso === '') throw new \InvalidArgumentException('Bitte ein Datum wie 01.10.2027 eintragen.');
+        if ($iso > date('Y-m-d', time() + 25 * 366 * 86400) || $iso < '2020-01-01') throw new \InvalidArgumentException('Das Datum liegt zu weit weg.');
         return $iso;
     }
 
@@ -271,8 +371,8 @@ final class Recall {
         if (!$e || $e['art'] !== 'patient') throw new \InvalidArgumentException('Diesen Patienten gibt es im Verzeichnis nicht mehr.');
         if (!isset($this->anlaesse()[$anlass])) throw new \InvalidArgumentException('Bitte einen Anlass wählen.');
         $this->sperre(function () use ($rid, $anlass, $faellig, $wer): void {
-            if ($this->eins("SELECT 1 FROM posten WHERE rid = CAST(? AS INTEGER) AND anlass = CAST(? AS INTEGER) AND stand IN ('warte', 'unterwegs')", [$rid, $anlass])) throw new \InvalidArgumentException('Die Erinnerung steht gerade in der Warteliste.');
-            if ($this->tun("UPDATE posten SET faellig = ?, wer = ?, fehler = '' WHERE rid = CAST(? AS INTEGER) AND anlass = CAST(? AS INTEGER) AND stand = 'offen'", [$faellig, $wer, $rid, $anlass]) === 0)
+            if ($this->eins("SELECT 1 FROM posten WHERE rid = CAST(? AS INTEGER) AND anlass = CAST(? AS INTEGER) AND zusatz = '' AND stand IN ('warte', 'unterwegs')", [$rid, $anlass])) throw new \InvalidArgumentException('Die Erinnerung steht gerade in der Warteliste.');
+            if ($this->tun("UPDATE posten SET faellig = ?, wer = ?, fehler = '' WHERE rid = CAST(? AS INTEGER) AND anlass = CAST(? AS INTEGER) AND zusatz = '' AND stand = 'offen'", [$faellig, $wer, $rid, $anlass]) === 0)
                 $this->tun('INSERT INTO posten (rid, anlass, faellig, wer, erstellt) VALUES (?, ?, ?, ?, ?)', [$rid, $anlass, $faellig, $wer, time()]);
         });
     }
@@ -289,8 +389,8 @@ final class Recall {
         $o = ['zeilen' => 0, 'mail' => 0, 'sms' => 0, 'anrufen' => 0, 'ohne' => 0, 'nein' => 0, 'schon' => 0, 'kuerzlich' => 0, 'andere' => 0, 'fehlen' => 0] + Verzeichnis::importZahlen();
         // Zu einer Patientennummer gilt der älteste Eintrag, wie beim Einlesen des Verzeichnisses.
         $zeilen = $this->alle("SELECT p.rid, p.rid IS NOT NULL AND p.geburt <> '' AND i.geburt <> '' AND p.geburt <> i.geburt AS andere, " . str_replace('x.fehler', "''", $this->lage()) . " AS lage,
-            EXISTS (SELECT 1 FROM posten a WHERE a.rid = p.rid AND a.anlass = CAST(? AS INTEGER) AND a.stand IN ('offen', 'warte', 'unterwegs')) AS schon,
-            EXISTS (SELECT 1 FROM posten a WHERE a.rid = p.rid AND a.anlass = CAST(? AS INTEGER) AND a.stand = 'gesendet' AND a.gesendet > CAST(? AS INTEGER)) AS kuerzlich
+            EXISTS (SELECT 1 FROM posten a WHERE a.rid = p.rid AND a.anlass = CAST(? AS INTEGER) AND a.zusatz = '' AND a.stand IN ('offen', 'warte', 'unterwegs')) AS schon,
+            EXISTS (SELECT 1 FROM posten a WHERE a.rid = p.rid AND a.anlass = CAST(? AS INTEGER) AND a.zusatz = '' AND a.stand = 'gesendet' AND a.gesendet > CAST(? AS INTEGER)) AS kuerzlich
             FROM v.imp i LEFT JOIN v.patienten p ON p.rid = (SELECT MIN(q.rid) FROM v.patienten q WHERE q.art = 'patient' AND q.nummer = i.nummer)", [$anlass, $anlass, time() - self::KUERZLICH * 86400]);
         $neu = [];
         foreach ($zeilen as $z) {
@@ -308,6 +408,141 @@ final class Recall {
         return $o;
     }
 
+    // ---- Kontrollen aus Sono -------------------------------------------------------------------------------------------------
+
+    /** Warten Meldungen aus Sono? (Der Dienst legt recall.sqlite dafür auch an, wenn die Seite noch nie geöffnet wurde.) */
+    public static function sonoWartet(): bool { return self::sonoDateien('json') !== [] || self::sonoDateien('arbeit') !== []; }
+
+    /** Meldungen im Ordner von Sono; der Ordner gehört dem Modul, deshalb nur gewöhnliche Dateien (und Verweise, die verworfen werden). */
+    private static function sonoDateien(string $endung): array {
+        return array_slice(array_values(array_filter(@glob(self::$sono . '/recall-*.' . $endung) ?: [], static fn($f) => is_link($f) || is_file($f))), 0, self::SONO_JE_LAUF);
+    }
+
+    /**
+     * Meldungen von Sono übernehmen (recall-<kennung>.json, Aufbau in docs/MODUL-SCHNITTSTELLE.md): Termin der vereinbarten Kontrolle, '' = keine, oder
+     * „geloescht“ = die Untersuchung gibt es nicht mehr. Dieselbe Untersuchung ersetzt ihren eigenen Eintrag; eine spätere derselben Art erledigt den alten.
+     * Zurückgezogen wird allein über die Kennung, auch wenn das Verzeichnis den Patienten inzwischen anders führt. Wer (noch) nicht mit Nummer und
+     * Geburtsdatum im Verzeichnis steht, wartet SONO_WARTEN; danach verfällt die Meldung und wird gezählt. Angelegt wird hier nie ein Patient.
+     * Liefert die Zahl der vorgemerkten Kontrollen.
+     */
+    public function sonoMeldungen(?int $jetzt = null): int {
+        $sperre = @fopen($this->ordner . '/recall-sono.lock', 'c');
+        if (!$sperre || !flock($sperre, LOCK_EX | LOCK_NB)) return 0;                             // Seite und Dienst nie gleichzeitig
+        try { return $this->sonoUebernehmen($jetzt ?? time()); } finally { fclose($sperre); }
+    }
+
+    private function sonoUebernehmen(int $jetzt): int {
+        $n = 0;
+        $offen = $alle = [];
+        // Erst in Besitz nehmen, dann lesen: Was Sono inzwischen neu schreibt, liegt daneben und kommt beim nächsten Lauf dran.
+        foreach (self::sonoDateien('json') as $f) if (is_link($f)) { @unlink($f); $offen[] = self::sonoUngueltig($f); } else @rename($f, substr($f, 0, -4) . 'arbeit');
+        foreach (self::sonoDateien('arbeit') as $f) {
+            $m = self::sonoLesen($f, $jetzt);
+            if ($m === null) { @unlink($f); $offen[] = self::sonoUngueltig($f); } else $alle[] = ['datei' => $f] + $m;
+        }
+        // Zuerst alles zurückziehen, was für seine Untersuchung nicht mehr gilt (gelöscht, andere Art, anderer Termin); dann eintragen, älteste Untersuchung zuerst.
+        $alle = array_values(array_filter($alle, function (array $m) use ($jetzt): bool {
+            if (!$this->sperre(fn(): bool => $this->sonoZurueck($m['kennung'], $m['geloescht'] ? '' : 'zusatz <> ? OR faellig <> ?', $m['geloescht'] ? [] : [$m['zusatz'], $m['termin']], $jetzt))) return false;
+            if ($m['geloescht']) @unlink($m['datei']);
+            return !$m['geloescht'];
+        }));
+        usort($alle, static fn($a, $b) => [$a['untersucht'], $a['zeit']] <=> [$b['untersucht'], $b['zeit']]);
+        foreach ($alle as $m) {
+            $e = Verzeichnis::nachPatientennummer($m['nummer']);
+            if ($e && (string)$e['geburt'] === $m['geburt']) {
+                $was = $this->sonoEintragen((int)$e['rid'], $m, $jetzt);
+                if ($was === 'warten') continue;                                                 // die alte Erinnerung ist gerade unterwegs: nächste Minute
+                @unlink($m['datei']);
+                if ($was === 'vor') $n++;
+                continue;
+            }
+            // Solange die Zuordnung nicht stimmt, darf auch der frühere Eintrag dieser Untersuchung nicht hinaus.
+            if (!$this->sperre(fn(): bool => $this->sonoZurueck($m['kennung'], '', [], $jetzt))) continue;
+            $verfallen = $m['zeit'] < $jetzt - self::SONO_WARTEN;
+            if ($m['termin'] === '' || $verfallen) @unlink($m['datei']);
+            if ($m['termin'] !== '') $offen[] = [$m['kennung'], $m['nummer'], $m['zusatz'], $m['termin'], (int)$verfallen];
+        }
+        if ($offen || $alle || $this->eins('SELECT 1 FROM sono_offen WHERE verfallen = 0 LIMIT 1')) $this->sperre(function () use ($offen): void {
+            $this->tun('DELETE FROM sono_offen WHERE verfallen = 0');
+            foreach ($offen as $o) $this->tun('INSERT OR REPLACE INTO sono_offen (kennung, nummer, zusatz, termin, verfallen) VALUES (?, ?, ?, ?, ?)', $o);
+        });
+        return $n;
+    }
+
+    /** Zeile „nicht vorgemerkt“ für eine unbrauchbare Meldung; die Kennung hängt am Dateinamen, damit dieselbe Datei nie mehrfach zählt. */
+    private static function sonoUngueltig(string $f): array { return [substr(hash('sha256', pathinfo($f, PATHINFO_FILENAME)), 0, 16), '', '', '', 1]; }
+
+    /** Kontrollen, die nicht vorgemerkt sind, weil der Patient nicht sicher im Verzeichnis steht (verfallen = 1: es wird nicht mehr gewartet). @return list<array> */
+    public function sonoOffen(): array { return $this->alle('SELECT * FROM sono_offen ORDER BY verfallen DESC, termin'); }
+    public function sonoGesehen(): void { $this->tun('DELETE FROM sono_offen WHERE verfallen = 1'); }
+
+    /** Eine Meldung lesen und jeden Wert prüfen; null = ungültig. */
+    private static function sonoLesen(string $f, int $jetzt): ?array {
+        if (is_link($f) || !preg_match('/^recall-([0-9a-f]{16})\.(?:json|arbeit)$/D', basename($f), $k)) return null;
+        $h = @fopen($f, 'rn');                        // n: eine untergeschobene Pipe hält den Dienst nicht an
+        $d = $h && ((fstat($h)['mode'] ?? 0) & 0170000) === 0100000 ? json_decode((string)fread($h, 2048), true) : null;
+        if ($h) fclose($h);
+        if (!is_array($d) || ($d['format'] ?? 0) !== 1 || ($d['kennung'] ?? '') !== $k[1]) return null;
+        if (($d['geloescht'] ?? false) === true) return ['kennung' => $k[1], 'geloescht' => true];
+        $tag = static fn(mixed $t): bool => is_string($t) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $t, $m) === 1 && checkdate((int)$m[2], (int)$m[3], (int)$m[1]);
+        if (!is_string($d['nummer'] ?? null) || !preg_match('/^[0-9]{1,12}$/D', $d['nummer']) || !$tag($d['geburt'] ?? null) || !isset(self::SONO_ARTEN[is_string($d['art'] ?? null) ? $d['art'] : ''])) return null;
+        if (!$tag($d['untersucht'] ?? null) || $d['untersucht'] > date('Y-m-d', $jetzt + 86400) || !is_string($d['termin'] ?? null) || !is_int($d['zeit'] ?? null)) return null;
+        if ($d['termin'] !== '' && (!$tag($d['termin']) || $d['termin'] <= $d['untersucht'] || $d['termin'] > Zeiten::plus($d['untersucht'], 20 * 366))) return null;
+        // Ein freier Befund kann jedes Organ sein: Er steht für sich, eine andere freie Untersuchung erledigt ihn nicht.
+        return ['kennung' => $k[1], 'geloescht' => false, 'nummer' => $d['nummer'], 'geburt' => $d['geburt'], 'zusatz' => $d['art'] === 'frei' ? 'frei:' . $k[1] : $d['art'], 'untersucht' => $d['untersucht'], 'termin' => $d['termin'], 'zeit' => min($d['zeit'], $jetzt)];
+    }
+
+    /** 'vor' = vorgemerkt, 'ok' = nichts (mehr) vorzumerken, 'warten' = später noch einmal. */
+    private function sonoEintragen(int $rid, array $m, int $jetzt): string {
+        return $this->sperre(function () use ($rid, $m, $jetzt): string {
+            $anlass = $this->sonoAnlass($m['termin'] !== '');
+            if ($anlass === 0) return 'ok';
+            $wo = "rid = CAST(? AS INTEGER) AND anlass = CAST(? AS INTEGER) AND zusatz = ?";
+            $werte = [$rid, $anlass, $m['zusatz']];
+            if ($this->eins("SELECT 1 FROM posten WHERE $wo AND stand = 'unterwegs'", $werte)) return 'warten';
+            // Eintrag derselben Untersuchung bei einem anderen Patienten: Die Zuordnung wurde berichtigt.
+            if (!$this->sonoZurueck($m['kennung'], 'rid <> CAST(? AS INTEGER)', [$rid], $jetzt)) return 'warten';
+            $this->tun("UPDATE posten SET stand = 'erledigt', erledigt = CAST(? AS INTEGER), fehler = '', wer = ? WHERE $wo AND quelle <> ? AND stichtag <= ? AND stand IN ('offen', 'warte', 'gesendet')", [$jetzt, self::SONO_WER, ...$werte, $m['kennung'], $m['untersucht']]);
+            if ($m['termin'] === '') return 'ok';
+            if ($this->eins("SELECT 1 FROM posten WHERE $wo AND quelle <> ? AND stichtag > ? AND wer <> ?", [...$werte, $m['kennung'], $m['untersucht'], self::SONO_ZURUECK])) { $this->sonoZurueck($m['kennung'], '', [], $jetzt); return 'ok'; }
+            // Steht der Termin schon da, bleibt er, wie er ist (offen, erinnert oder von der Praxis erledigt). Was Sono selbst erledigt oder zurückgezogen hatte, gilt wieder.
+            $mit = [...$werte, $m['kennung'], $m['termin']];
+            if ($this->eins("SELECT 1 FROM posten WHERE $wo AND quelle = ? AND faellig = ? AND (stand <> 'erledigt' OR wer NOT IN (?, ?))", [...$mit, self::SONO_WER, self::SONO_ZURUECK])) return 'ok';
+            if ($alt = (int)$this->eins("SELECT MAX(id) FROM posten WHERE $wo AND quelle = ? AND faellig = ?", $mit)) {
+                $this->tun("UPDATE posten SET stand = CASE WHEN gesendet > 0 THEN 'gesendet' ELSE 'offen' END, erledigt = 0, fehler = '', wer = ? WHERE id = CAST(? AS INTEGER)", [self::SONO_WER, $alt]);
+                return $this->eins("SELECT 1 FROM posten WHERE id = CAST(? AS INTEGER) AND stand = 'offen'", [$alt]) ? 'vor' : 'ok';
+            }
+            $this->tun("INSERT INTO posten (rid, anlass, zusatz, quelle, faellig, stichtag, wer, erstellt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [...$mit, $m['untersucht'], self::SONO_WER, $jetzt]);
+            return 'vor';
+        });
+    }
+
+    /**
+     * Einträge einer Untersuchung zurückziehen ($wo = welche davon, '' = alle). Ging dazu schon einmal eine Nachricht hinaus, bleiben sie als erledigt stehen:
+     * Ihr Link zum Abbestellen muss weiter gelten. false = einer davon wird gerade verschickt, bitte später noch einmal.
+     */
+    private function sonoZurueck(string $kennung, string $wo, array $werte, int $jetzt): bool {
+        $wo = 'quelle = ?' . ($wo !== '' ? " AND ($wo)" : '');
+        $werte = [$kennung, ...$werte];
+        if ($this->eins("SELECT 1 FROM posten WHERE $wo AND stand = 'unterwegs'", $werte)) return false;
+        $this->tun("DELETE FROM posten WHERE $wo AND stand IN ('offen', 'warte') AND kennung = ''", $werte);
+        $this->tun("UPDATE posten SET stand = 'erledigt', erledigt = CAST(? AS INTEGER), fehler = '', wer = ? WHERE $wo AND stand IN ('offen', 'warte', 'gesendet')", [$jetzt, self::SONO_ZURUECK, ...$werte]);
+        return true;
+    }
+
+    /** Der Anlass der Sono-Kontrollen (0 = keiner). Hat ihn die Praxis gelöscht und wird wieder eine Kontrolle vorgemerkt, kommt er zurück. */
+    private function sonoAnlass(bool $anlegen): int {
+        $id = (int)$this->eins("SELECT id FROM anlaesse WHERE quelle = 'sono' LIMIT 1");
+        if ($id > 0 || !$anlegen) return $id;
+        $a = self::SONO_ANLASS;
+        if ($id = (int)$this->eins('SELECT id FROM anlaesse WHERE name = ? COLLATE NOCASE', [$a['name']])) {
+            $this->tun("UPDATE anlaesse SET quelle = 'sono', vorlauf = CASE vorlauf WHEN 0 THEN CAST(? AS INTEGER) ELSE vorlauf END, text = CASE text WHEN '' THEN ? ELSE text END WHERE id = CAST(? AS INTEGER)", [$a['vorlauf'], $a['text'], $id]);
+            return $id;
+        }
+        $this->tun("INSERT INTO anlaesse (name, symbol, art, vorlauf, text, quelle) VALUES (?, ?, ?, ?, ?, 'sono')", array_values($a));
+        return (int)$this->pdo->lastInsertId();
+    }
+
     // ---- Schritte an einem Eintrag -------------------------------------------------------------------------------------------
 
     /** erledigt | angerufen | spaeter ($datum) | entfernen | nochmal (nach Fehler) | zurueck (aus der Warteliste) | offen (Erledigt zurücknehmen). Liefert die Meldung. */
@@ -323,10 +558,11 @@ final class Recall {
                     if (!in_array($x['stand'], ['offen', 'gesendet', 'warte'], true)) throw new \InvalidArgumentException('Der Eintrag ist schon erledigt.');
                     $setzen("stand = 'erledigt', erledigt = ?, fehler = ''", [time()]);
                     $a = $this->anlaesse()[$x['anlass']] ?? null;
-                    $naechster = $a ? self::termin($a, Zeiten::heute(), true) : '';
+                    // Den nächsten Termin einer Sono-Kontrolle bestimmt die nächste Untersuchung, nicht der Rhythmus des Anlasses.
+                    $naechster = $a && $x['quelle'] === '' ? self::termin($a, Zeiten::heute(), true) : '';
                     if ($naechster === '') return 'Erledigt.';
-                    $this->tun('INSERT OR IGNORE INTO posten (rid, anlass, faellig, wer, erstellt) VALUES (?, ?, ?, ?, ?)', [$x['rid'], $x['anlass'], $naechster, $wer, time()]);
-                    return 'Erledigt. Nächste Erinnerung ab ' . Zeiten::lang($naechster) . '.';
+                    $this->tun('INSERT OR IGNORE INTO posten (rid, anlass, zusatz, faellig, wer, erstellt) VALUES (?, ?, ?, ?, ?, ?)', [$x['rid'], $x['anlass'], $x['zusatz'], $naechster, $wer, time()]);
+                    return 'Erledigt. Nächste Erinnerung ab ' . Zeiten::lang(self::ab($naechster, (int)$a['vorlauf'])) . '.';
                 case 'angerufen':
                     if (!$offen) throw new \InvalidArgumentException('Der Eintrag ist schon weiter.');
                     $setzen("stand = 'gesendet', weg = 'tel', gesendet = ?, fehler = ''", [time()]);
@@ -440,7 +676,7 @@ final class Recall {
     /** Ein Lauf des Dienstes (jede Minute). @return array<string,int> nur Zahlen, fürs Protokoll */
     public function lauf(?int $jetzt = null): array {
         $jetzt ??= time();
-        $o = ['abbestellt' => $this->abbestellungen($jetzt), 'gesendet' => 0, 'fehler' => 0, 'uebergeben' => 0];
+        $o = ['abbestellt' => $this->abbestellungen($jetzt), 'aus Sono vorgemerkt' => $this->sonoMeldungen($jetzt), 'gesendet' => 0, 'fehler' => 0, 'uebergeben' => 0];
         $this->merken();
         [$o['gesendet'], $o['fehler']] = $this->ergebnisse($jetzt);
         // Im Verzeichnis gelöschte Patienten: ihre Einträge gehen mit.
@@ -473,8 +709,13 @@ final class Recall {
             if ($an === '') { $this->tun("UPDATE posten SET stand = 'offen' WHERE rid = CAST(? AS INTEGER) AND stand = 'warte'", [$rid]); return 'zurueck'; }
             $kennung = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
             $link = $url . '/a/' . $kennung;
-            $job = $weg === 'mail' ? ['art' => 'mail', 'an' => [$an], 'betreff' => $e['betreff'], 'text' => $this->text($e['mail'], $link, $e), 'abbestellen' => $link]
-                : ['art' => 'sms', 'an' => $an, 'text' => $this->text($e['sms'], $link, $e)];
+            $posten = $this->alle("SELECT x.zusatz, a.text AS atext FROM posten x JOIN anlaesse a ON a.id = x.anlass WHERE x.rid = CAST(? AS INTEGER) AND x.stand = 'warte' ORDER BY x.id", [$rid]);
+            $job = $weg === 'mail' ? ['art' => 'mail', 'an' => [$an], 'betreff' => $e['betreff'], 'text' => $this->text($e['mail'], $link, $e, self::worum($posten)), 'abbestellen' => $link]
+                : ['art' => 'sms', 'an' => $an, 'text' => $this->sms($link, $e, $posten)];
+            if (!str_contains($job['text'], $link)) {            // ältere eigene Texte: nie ohne Abmeldelink, und schon gar nicht leer
+                $this->anhalten(true, 'Angehalten: Im Text der ' . ($weg === 'mail' ? 'E-Mail' : 'SMS') . ' fehlt der Link zum Abbestellen. Bitte unter Einstellungen {{abbestellen}} in eine eigene Zeile schreiben.');
+                return '';
+            }
             $this->tun("UPDATE posten SET stand = 'unterwegs', weg = ?, kennung = ?, uebergeben = ? WHERE rid = CAST(? AS INTEGER) AND stand = 'warte'", [$weg, $kennung, $jetzt, $rid]);
             self::ablegen(self::datei($kennung), $job);        // scheitert das, nimmt die Sperre alles zurück
             return 'uebergeben';

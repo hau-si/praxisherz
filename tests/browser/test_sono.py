@@ -107,6 +107,39 @@ class Sono(unittest.TestCase):
                 self.assertEqual(s.locator('.so-org[data-organ=o1] .so-herd').count(), 1)
                 s.close()
 
+    def test_recall_zeile_folgt_dem_procedere(self):
+        """Vereinbarte Kontrolle: Zeile erscheint beim Tippen, Haken und eigenes Datum bleiben, ein neuer Abstand setzt das Datum neu."""
+        s = self.seite(8, 250)
+        self.assertEqual(s.locator('#so-recall input[name=recall]').count(), 0)
+        s.locator('#so-procedere').press_sequentially('Kontrolle Sono in 6 Monaten', delay=30)
+        s.wait_for_timeout(2200)
+        self.assertIn('Recall: Ultraschallkontrolle Bauch', s.locator('#so-recall').inner_text())
+        self.assertTrue(s.locator('#so-recall input[name=recall]').is_checked())
+        self.assertEqual(s.evaluate('document.activeElement.id'), 'so-procedere', 'der Cursor bleibt im Procedere')
+        sechs = s.locator('#so-recall input[name=recall_tag]').input_value()
+        s.locator('#so-recall input[name=recall]').click()
+        s.wait_for_timeout(1500)
+        self.assertFalse(s.locator('#so-recall input[name=recall]').is_checked())
+        s.locator('#so-procedere').fill('Kontrolle Sono in 12 Monaten')
+        s.wait_for_timeout(2200)
+        zwoelf = s.locator('#so-recall input[name=recall_tag]').input_value()
+        self.assertGreater(zwoelf, sechs)
+        self.assertFalse(s.locator('#so-recall input[name=recall]').is_checked(), 'abgewählt bleibt abgewählt')
+        s.locator('#so-recall input[name=recall]').click()
+        eigen = f'{zwoelf[:5]}{"11" if zwoelf[5:7] != "11" else "10"}-15'
+        eigen = eigen if eigen > sechs else zwoelf[:4] + '-12-30'
+        s.locator('#so-recall input[name=recall_tag]').fill(eigen)
+        s.wait_for_timeout(2200)
+        s.reload()
+        self.assertEqual(s.locator('#so-recall input[name=recall_tag]').input_value(), eigen, 'eigenes Datum gespeichert')
+        self.assertTrue(s.locator('#so-recall input[name=recall]').is_checked())
+        if os.environ.get('PH_BILD'):
+            s.locator('#so-recall').scroll_into_view_if_needed()
+            s.screenshot(path=os.environ['PH_BILD'] + '/recall-befund.png')
+            s.set_viewport_size({'width': 390, 'height': 800})
+            s.locator('#so-recall').scroll_into_view_if_needed()
+            s.screenshot(path=os.environ['PH_BILD'] + '/recall-handy.png')
+
     def test_neuer_herd_erstes_mass(self):
         s = self.seite(8, 250)
         self.auf(s, 'o1')

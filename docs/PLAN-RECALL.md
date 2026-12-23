@@ -9,8 +9,10 @@ und bevorzugt per E-Mail schreibt, sonst per SMS.
   Ein Widerruf stoppt alles Offene.
 - **Weg:** gültige E-Mail-Adresse und E-Mail nicht abgelehnt ⇒ E-Mail; sonst gültige Handynummer und SMS nicht abgelehnt ⇒ SMS; sonst auf die
   Liste „Bitte anrufen“. Kommt die E-Mail als unzustellbar zurück ⇒ SMS bzw. Liste, nie beides gleichzeitig.
-- **Nachricht neutral:** Praxis, Bitte um einen Termin, Rückweg (Telefon oder Link zur Terminbuchung), Hinweis zum Abbestellen. Nie Diagnose,
-  Befund oder DMP im Text, in SMS und Betreff auch nicht der Anlass.
+- **Nachricht:** Praxis, Bitte um einen Termin, Rückweg (Telefon oder Link zur Terminbuchung), Hinweis zum Abbestellen. **Der Anlass darf im Text stehen**
+  (Wunsch des Nutzers 23.12.2026: „Ultraschallkontrolle Bauch oder Schilddrüse“): je Anlass das Feld „So steht es in der Nachricht“, Platzhalter
+  `{{anlass}}`; leer = ohne Anlass, die Zeile entfällt (deshalb steht `{{abbestellen}}` immer in einer eigenen Zeile; ohne Abmeldelink geht nichts hinaus). **Nie der Name des Patienten, nie Diagnose, Befund oder DMP; der Betreff bleibt neutral.**
+  Die mitgelieferten Fragen zur Einwilligung sagen, dass in einer Erinnerung stehen kann, worum es geht.
 - **Versand:** Vorgabe erst nach Klick, einzeln oder „Alle fälligen schicken“; automatisch als Option je Anlass (Wünsche des Nutzers 22.12.2026),
   einschaltbar nur durch den Admin. Automatisch: Tagesliste am Morgen, Versand erst einige Stunden später, bis dahin anhalten oder Einzelne abwählen.
 - **Abbestellen mit einem Klick** in jeder Nachricht (Wunsch des Nutzers): Link auf den Briefkasten mit zufälliger Kennung (dort kein Name, kein
@@ -28,7 +30,11 @@ und bevorzugt per E-Mail schreibt, sonst per SMS.
 T2med gibt über die dokumentierte Schnittstelle keine Liste fälliger Untersuchungen und keine Termine heraus. Deshalb:
 
 1. **Am Patienten mit einem Klick:** Knopf „Erinnern“ in Patientenkarte und Übersicht (3, 6, 12, 24, 36 Monate oder Datum, Anlass aus der Liste).
-2. **Aus Praxisherz:** abgeschlossene Sonographie (Kontrolle in …), ausgefüllte Gesundheitsuntersuchung ⇒ Vorschlag, nie von selbst.
+2. **Aus Praxisherz:** abgeschlossene Sonographie mit „Kontrolle … in 6 Monaten“ im Procedere ⇒ von selbst vorgemerkt (gebaut; Wunsch des Nutzers
+   23.12.2026: automatisch, in Sono → Einstellungen → Kontrolle vormerken abstellbar). Die Zeile steht vor dem Abschluss im Befund, mit änderbarem Termin
+   und Haken zum Weglassen. Eine spätere Untersuchung derselben Art erledigt die alte Kontrolle; Bauch und Schilddrüse stehen nebeneinander. Fällig wird
+   sie um den Vorlauf des Anlasses früher (Vorgabe 4 Wochen). Verschickt wird auch hier erst nach Klick und nur mit Einwilligung.
+   Ausgefüllte Gesundheitsuntersuchung ⇒ Vorschlag, nie von selbst (offen).
 3. **Liste aus T2med (CSV) – Hauptweg für viele Patienten (Wunsch des Nutzers 22.12.2026, in Stufe 1):** Patientensuche in T2med, Datei auf
    die Recall-Seite ziehen, Anlass und Termin wählen. Gleiche Datei und gleicher Einleser wie im Verzeichnis (`Verzeichnis::csvLesen`).
    - Zuordnung nur über die Patientennummer, Geburtsdatum als Gegenprobe; wer im Verzeichnis fehlt, wird ausgelassen und
@@ -37,7 +43,8 @@ T2med gibt über die dokumentierte Schnittstelle keine Liste fälliger Untersuch
      Einzelne lassen sich abwählen.
    - „Ohne Einwilligung“ bekommt keine Erinnerung; die Liste bleibt für den nächsten Besuch (Marke an der Patientenkarte: Einwilligung erfragen).
    - Dieselbe Liste später noch einmal einlesen: gleicher Anlass wird nicht doppelt vorgemerkt; wer kürzlich erinnert wurde, wird angezeigt.
-   - Die Datei wird nach dem Lesen gelöscht; der Anlass (z. B. eine Diagnosesuche in T2med) steht nie in der Nachricht.
+   - Die Datei wird nach dem Lesen gelöscht; der Suchbegriff (z. B. eine Diagnosesuche in T2med) steht nirgends. In die Nachricht kommt nur, was am Anlass unter
+     „So steht es in der Nachricht“ eingetragen ist.
 4. **Alter und Geschlecht** aus dem Verzeichnis (z. B. Aortenscreening Männer ab 65): Vorschlagsliste zum Durchsehen, weil Praxisherz nicht weiß,
    ob die Untersuchung schon gemacht wurde.
 5. **Später Termine:** Erinnerung an den Termin selbst erst, wenn T2med Termine über die Schnittstelle anbietet.
@@ -56,10 +63,11 @@ T2med gibt über die dokumentierte Schnittstelle keine Liste fälliger Untersuch
 ## Stufen
 
 1. CSV aus T2med mit Vorschau, Knopf „Erinnern“, Liste, Versand per Klick mit Einwilligungsprüfung und Weg E-Mail → SMS → Anruf, Abbestellen mit einem Klick, Anlässe und Texte.
-2. Vorschläge aus Sonographie, Gesundheitsuntersuchung, Alter und Geschlecht; automatischer Versand als Option (Vorgabe aus).
+2. Sonographie (gebaut); Vorschläge aus Gesundheitsuntersuchung, Alter und Geschlecht; automatischer Versand als Option (Vorgabe aus).
 3. Antwort über den Link, zweite Erinnerung, Auswertung (geschickt, Termin vereinbart).
 4. Terminerinnerung, sobald T2med Termine bereitstellt.
 
 ## Offen
 
-- Anlässe und Abstände der Praxis; Texte und Einwilligung nicht rechtlich geprüft (auch: gilt eine mündliche Zustimmung für Erinnerungen?).
+- Anlässe und Abstände der Praxis; Texte und Einwilligung nicht rechtlich geprüft (auch: gilt eine mündliche Zustimmung für Erinnerungen?
+  Reicht eine Einwilligung aus der Zeit vor dem Hinweis, dass der Anlass in der Nachricht stehen kann?).

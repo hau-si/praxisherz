@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Rolle und Rechte als PRAXISHERZ_* übergeben. Ausnahme: POST /starter/sono (Arbeitsplatz-Starter, von der Basis geprüft).
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzSono\{Ansicht, Bausteine, EinstAnsicht, Geraete, Import, Messwerte, Pdf, Speicher, Start, Studien, Tirads, Uebertragung};
+use PraxisherzSono\{Ansicht, Bausteine, EinstAnsicht, Geraete, Import, Messwerte, Pdf, Recall, Speicher, Start, Studien, Tirads, Uebertragung};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -121,6 +121,7 @@ try {
     if ($rel === '/hinweise') {
         // Für Seitenleiste und Morgenübersicht der Basis: nur Zahlen, keine Patientennamen.
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
+        Recall::nachholen($k);
         $json(['hinweise' => Studien::hinweise($k)]);
     }
     if ($rel === '/patient-uebergabe' || $rel === '/uebergabe-einloesen') {
@@ -269,7 +270,8 @@ try {
                 }
             }
             $bilder = Studien::bilder((int)$s['id']);
-            $json(($aus ?? []) + ['ok' => true, 'vorschau' => Ansicht::vorschau($k, $s, $befund, $bilder), 'beurteilung' => $befund['beurteilung'], 'hand' => $befund['hand'], 'dx' => Ansicht::diagnosen($s, $befund),
+            $recall = Recall::zeile($k, $s, $befund);
+            $json(($aus ?? []) + ['ok' => true, 'recall' => $recall, 'recall_stand' => Recall::stand($recall), 'vorschau' => Ansicht::vorschau($k, $s, $befund, $bilder), 'beurteilung' => $befund['beurteilung'], 'hand' => $befund['hand'], 'dx' => Ansicht::diagnosen($s, $befund),
                 'zahl' => count(array_filter($bilder, static fn($b) => (int)$b['pdf'] === 1)), 'bilder' => count($bilder)]);
         } catch (InvalidArgumentException $x) {
             $json(['error' => $x->getMessage()], 422);
@@ -364,8 +366,7 @@ try {
                     sono_weiter(Ansicht::u('/'), 'Von der Warteliste genommen.');
                 case '/ loeschen':
                     $darf($r['befund']);
-                    Studien::loeschen($id);
-                    sono_weiter(Ansicht::u('/'), 'Untersuchung gelöscht.');
+                    sono_weiter(Ansicht::u('/'), rtrim('Untersuchung gelöscht. ' . Recall::loeschen($k, $id)));
                 case '/ uebernehmen':
                     $darf($r['befund']);
                     Studien::uebernehmen($k, $id, (int)($_POST['von'] ?? 0), $wer);
@@ -399,11 +400,13 @@ try {
                     if ($aktion === 'senden' && !$teile && !(int)(Studien::eins($id)['dok_ok'] ?? 0)) throw new InvalidArgumentException('Bitte wählen, was in die Akte soll (PDF, Sono-Eintrag oder beides).');
                     $naechste = $weiter ? Studien::naechste($id) : 0;
                     Uebertragung::abschliessen($k, sono_fhir(), $id, $wer, $aktion === 'senden', $teile);
+                    $recall = rtrim(' ' . Recall::melden($k, $id));
                     $getan = $aktion === 'senden' ? 'Untersuchung ' . $st['nr'] . ' ist in der Akte.' : 'Untersuchung ' . $st['nr'] . ' ist abgeschlossen.';
                     if ($aktion === 'senden' && ($weg = trim((string)(Studien::eins($id)['akte_weg'] ?? ''))) !== '') $getan .= ' ' . $weg;
+                    $getan .= $recall;
                     if ($weiter && $naechste) sono_weiter(Ansicht::u('/', ['id' => $naechste, 'neu_da' => 1]), $getan . ' Das ist die nächste offene Untersuchung.', '', true);
                     if ($weiter) sono_weiter(Ansicht::u('/', ['liste' => 1]), $getan . ' Es gibt keine weitere offene Untersuchung.', '', true);
-                    sono_weiter($hier, $aktion === 'senden' ? trim('An T2med übertragen. ' . (string)(Studien::eins($id)['akte_weg'] ?? '')) : 'Abgeschlossen.');
+                    sono_weiter($hier, ($aktion === 'senden' ? trim('An T2med übertragen. ' . (string)(Studien::eins($id)['akte_weg'] ?? '')) : 'Abgeschlossen.') . $recall);
                 case '/ oeffnen':
                     $darf($r['befund']);
                     Uebertragung::oeffnen($id);
@@ -455,6 +458,9 @@ try {
                 case '/einstellungen pdf':
                     Speicher::setzen('pdf_layout', isset(Pdf::LAYOUTS[(string)($_POST['pdf_layout'] ?? '')]) ? (string)$_POST['pdf_layout'] : 'c');
                     sono_weiter($einst . '#pdf', 'Gespeichert.');
+                case '/einstellungen recall':
+                    Recall::einstellen(($_POST['recall'] ?? '') === '1');
+                    sono_weiter($einst . '#recall', 'Gespeichert.');
                 case '/einstellungen tirads':
                     $zurueck = isset($_POST['zuruecksetzen']);
                     $w = [];
@@ -536,7 +542,7 @@ try {
             }
             $befund = Studien::befund($k, $s);
             if ($s['status'] === 'uebertragen') {
-                $mitte .= '<div class="so-arbeit">' . $davor . Ansicht::bilderStreifen($s, $bilder, false) . Ansicht::fertig($s, Bausteine::text($s['art'], $befund), $r['befund']) . '</div>';
+                $mitte .= '<div class="so-arbeit">' . $davor . Ansicht::bilderStreifen($s, $bilder, false) . Ansicht::fertig($s, Bausteine::text($s['art'], $befund), $r['befund'], Recall::anzeige($k, $s, $befund)) . '</div>';
             } elseif ($r['befund']) {
                 $mitte .= Ansicht::befundKarte($s, Bausteine::vorlage($s['art'], (string)$s['geschlecht']), $befund, sono_vorwerte($k, $vorher), Uebertragung::hindernis($k, $s),
                     ['zuletzt' => Studien::vorbefund($k, $s), 'mitte' => $davor, 'bilder' => $bilder, 'vorschau' => Ansicht::vorschau($k, $s, $befund, $bilder), 'auf' => is_string($_GET['auf'] ?? null) ? $_GET['auf'] : '']);

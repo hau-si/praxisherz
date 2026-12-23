@@ -2264,7 +2264,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     ['schloss', ['schutz', 'sicherheit', 'sperren']],
     ['wartet', ['zeitmodell']],
     ['uhr', ['zeiterfassung', 'zeitfenster', 'öffnungszeit', '^zeiten ']],
-    ['glocke', ['erinner', 'benachrichtig', '^töne ']],
+    ['glocke', ['erinner', 'vormerk', 'benachrichtig', '^töne ']],
     ['reise', ['urlaub']],
     ['kalender', ['plan ', 'termin']],
     ['sono-schilddruese', ['tirads']],
@@ -3214,7 +3214,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     '/personal': ['/personal/einstellungen', {'Zeiterfassung': 'zeit', 'Zeitmodelle': 'zeitmodelle', 'Urlaub': 'urlaub', 'Dienstplan': 'dienstplan', 'Fortbildungen und Nachweise': 'arten', 'Checklisten': 'checklisten', 'Erinnerungen': 'erinnerungen', 'Tarif': 'tarif'}],
     '/fragebogen': ['/fragebogen/einstellungen', {'Briefkasten': 'briefkasten', 'Tablets': 'tablets', 'Schutz und Zeiten': 'schutz'}],
     '/signatur': ['/signatur/einstellungen', {'Unterschriftenpads': 'pads'}],
-    '/sono': ['/sono/einstellungen', {'Geräte': 'geraete', 'Bilder': 'bilder', 'Befund-PDF': 'pdf'}],
+    '/sono': ['/sono/einstellungen', {'Geräte': 'geraete', 'Bilder': 'bilder', 'Befund-PDF': 'pdf', 'Kontrolle vormerken': 'recall'}],
     '/tasks': ['/tasks/listen', {'Zeitfenster': 'zeitfenster', 'Arbeitsplätze': 'arbeitsplaetze', 'Benachrichtigung': 'benachrichtigung'}]
   };
   var NICHT = 'a, button, summary, textarea, select, script, style, svg, label, [contenteditable], [data-hochladen], [data-ohne-wege], .tour-blase';
@@ -4271,6 +4271,8 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     var ein = wahl.closest('[data-rc-einlesen]'), o = wahl.options[wahl.selectedIndex];
     if (ein) { location.href = ein.getAttribute('data-rc-einlesen') + (wahl.value ? '&anlass=' + encodeURIComponent(wahl.value) : ''); return; }
     if (tag && o && o.getAttribute('data-faellig')) tag.value = o.getAttribute('data-faellig');
+    var titel = document.querySelector('[data-rc-titel]');            // mit Vorlauf ist das Datum der Termin, erinnert wird vorher
+    if (titel && o && o.getAttribute('data-titel')) titel.textContent = o.getAttribute('data-titel');
   });
   var art = document.querySelector('[data-rc-art]');
   if (art) {

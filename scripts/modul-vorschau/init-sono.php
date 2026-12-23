@@ -5,7 +5,8 @@ require_once dirname(__DIR__, 2) . '/modules/sono/src/bootstrap.php';
 use PraxisherzSono\{Geraete, Messwerte, Speicher as SonoSpeicher, Studien};
 if (!is_dir("$ziel/sono")) mkdir("$ziel/sono", 0755, true);
 if (!is_file("$ziel/schluessel/sono.key")) file_put_contents("$ziel/schluessel/sono.key", bin2hex(random_bytes(32)));
-if (!is_file("$ziel/verbindungen/sono.json")) file_put_contents("$ziel/verbindungen/sono.json", json_encode(['t2med' => ['base_url' => 'https://t2med.example.org:16567', 'launch_urls' => ['https://t2med.example.org:16567']]]));
+if (!is_file("$ziel/verbindungen/sono.json")) file_put_contents("$ziel/verbindungen/sono.json", json_encode(['t2med' => ['base_url' => 'https://t2med.example.org:16567', 'launch_urls' => ['https://t2med.example.org:16567']], 'arbeitsplatz' => ['ordner' => "$ziel/sono-recall"]]));
+if (!is_dir("$ziel/sono-recall")) mkdir("$ziel/sono-recall", 0755, true);      // Meldungen an den Recall der Basis
 SonoSpeicher::$data = "$ziel/sono";
 SonoSpeicher::zuruecksetzen();
 // Der Empfang läuft in der Vorschau nicht; der Stand wird als „läuft“ nachgestellt

@@ -429,7 +429,7 @@ final class Ansicht {
         // Procedere: nie vorbelegt, Vorschläge nur zum Anklicken
         $o .= '<div class="organ"><strong><label for="so-procedere">Procedere</label></strong><div><input name="procedere" id="so-procedere" maxlength="' . Bausteine::PROCEDERE_MAX . '" value="' . sono_h((string)($befund['procedere'] ?? '')) . '" placeholder="leer = kein Procedere" autocomplete="off"><div class="chips">';
         foreach ($vorlage['procedere'] as $pv) $o .= '<button type="button" class="chip" data-proc="' . sono_h($pv) . '">' . sono_h($pv) . '</button>';
-        $o .= '</div>' . ($zuletzt && $zuletzt['befund']['procedere'] !== '' && $zuletzt['befund']['procedere'] !== $befund['procedere'] ? $damals('vor_proc', $zuletzt['befund']['procedere']) : '') . '</div></div>'
+        $o .= '</div>' . ($zuletzt && $zuletzt['befund']['procedere'] !== '' && $zuletzt['befund']['procedere'] !== $befund['procedere'] ? $damals('vor_proc', $zuletzt['befund']['procedere']) : '') . self::recallZeile($s, $befund) . '</div></div>'
             . '<div class="organ"><strong>Diagnosen ' . self::hilfe('Diagnosen stehen an den Bausteinen (Seite „Bausteine“). Ist ein solcher Baustein gewählt oder ein Herd dieser Art angelegt, erscheint die Diagnose hier und geht mit dem Sono-Eintrag als gesicherte Diagnose an T2med. Eine Dauerdiagnose wird je Patient nur beim ersten Mal geschickt.') . '</strong><div id="so-dx">' . self::diagnosen($s, $befund) . '</div></div>';
         // Leistung: Kasse oder Privat, Ziffern vorbelegt und änderbar
         $l = ($befund['leistung'] ?? []) + ['art' => '', 'seite' => 're', 'text' => ''];
@@ -463,6 +463,12 @@ final class Ansicht {
         $o .= '<form method="post" action="' . sono_h(self::u('/')) . '" id="so-befund" data-id="' . (int)$s['id'] . '" data-ziel="' . sono_h(self::u('/befund')) . '" data-nicht-merken autocomplete="off">' . self::befundFelder($s, $vorlage, $befund, $vorwerte, $hindernis, $zuletzt, (string)($mehr['auf'] ?? '')) . '</form>' . self::untersuchungFormulare($s);
         if (isset($mehr['vorschau'])) $o .= '<details class="card so-vorschaukarte"><summary>Vorschau des PDF</summary><div id="so-vorschau">' . $mehr['vorschau'] . '</div></details>';
         return $o . '</div>';
+    }
+
+    /** Vereinbarte Kontrolle für den Recall der Basis; folgt dem Procedere (nach jedem Speichern neu vom Server). */
+    private static function recallZeile(array $s, array $befund): string {
+        $z = Recall::zeile(sono_modul(), $s, $befund);
+        return '<div id="so-recall" data-stand="' . Recall::stand($z) . '">' . $z . '</div>';
     }
 
     /** Diagnosen des Befunds zum An- und Abwählen (wird nach jedem Speichern neu vom Server geholt). */
@@ -587,7 +593,7 @@ final class Ansicht {
     }
 
     // ---- abgeschlossene Untersuchung -------------------------------------------------------------------------------------------------------
-    public static function fertig(array $s, array $text, bool $befundRecht): string {
+    public static function fertig(array $s, array $text, bool $befundRecht, string $recall = ''): string {
         $o = '<section class="card" id="so-fertig"><div class="so-kartenkopf"><h2>Befund</h2><span class="tag ok">' . ($s['quelle'] === 'import' ? 'Übernommen' : 'Abgeschlossen am ' . date('d.m.Y', (int)$s['uebertragen'])) . '</span></div>';
         if ($s['quelle'] === 'import') {
             $o .= '<p class="hinweis">Diese Bilder stammen aus einem früheren Bilderordner und dienen dem Vergleich. Einen Befundtext gibt es dazu hier nicht.</p>';
@@ -600,7 +606,7 @@ final class Ansicht {
                 . '<label>Neuer Befund zu diesen Bildern <select name="art" required>' . $arten . '</select></label> <button class="mit-icon" type="submit">' . self::ico('bearbeiten') . 'Befund anlegen</button>'
                 . '<p class="hinweis">Legt eine neue Untersuchung mit Kopien der Bilder an. Den Befund schreiben Sie dort wie gewohnt und übertragen ihn bei Bedarf an T2med (dafür den Patienten aus T2med in Sono öffnen).</p></form></section>';
         }
-        $o .= '<div class="so-lesen">' . self::befundText($text) . '</div><p class="hinweis">' . sono_h(($s['kontext'] !== '' || $s['akte_weg'] !== '' ? 'An T2med übertragen' : 'Ohne T2med abgeschlossen') . ($s['uebertragen_von'] !== '' ? ' von ' . $s['uebertragen_von'] : '') . '.' . ($s['akte_weg'] !== '' ? ' ' . $s['akte_weg'] : '')) . '</p>'
+        $o .= '<div class="so-lesen">' . self::befundText($text) . '</div><p class="hinweis">' . sono_h(($s['kontext'] !== '' || $s['akte_weg'] !== '' ? 'An T2med übertragen' : 'Ohne T2med abgeschlossen') . ($s['uebertragen_von'] !== '' ? ' von ' . $s['uebertragen_von'] : '') . '.' . ($s['akte_weg'] !== '' ? ' ' . $s['akte_weg'] : '')) . '</p>' . $recall
             . '<div class="so-abschluss">' . self::untersuchungKnoepfe($s) . '<span class="so-knoepfe"><a class="button secondary mit-icon" href="' . sono_h(self::u('/pdf/' . (int)$s['id'])) . '" target="_blank" rel="noopener">' . self::ico('pdf') . 'PDF ansehen</a>';
         if ($befundRecht) {
             $o .= '<form method="post" action="' . sono_h(self::u('/')) . '" class="inline">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="oeffnen"><input type="hidden" name="id" value="' . (int)$s['id'] . '">'

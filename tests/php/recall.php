@@ -9,9 +9,9 @@ use Praxisherz\Core\{Groups, Recall, Verzeichnis, Zeiten};
 date_default_timezone_set('Europe/Berlin');
 $env = new Env();
 $dir = tmpdir();
-foreach (['patienten', 'aus', 'meld'] as $d) mkdir("$dir/$d");
+foreach (['patienten', 'aus', 'meld', 'sono', 'alt'] as $d) mkdir("$dir/$d");
 Verzeichnis::$ordner = "$dir/patienten"; Verzeichnis::zuruecksetzen();
-Recall::$ausgang = "$dir/aus"; Recall::$meldungen = "$dir/meld"; Recall::$tagesstand = "$dir/tag.json";
+Recall::$ausgang = "$dir/aus"; Recall::$meldungen = "$dir/meld"; Recall::$tagesstand = "$dir/tag.json"; Recall::$sono = "$dir/sono";
 $wirft = static function (callable $f, string $text): void { try { $f(); } catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), $text), "Meldung „{$text}“: " . $e->getMessage()); return; } check(false, "ohne Fehler: $text"); };
 
 $pat = static fn(string $nr, string $vor, string $mail = '', string $tel = ''): int => Verzeichnis::speichern(0, ['nummer' => $nr, 'vorname' => $vor, 'nachname' => 'Beispiel', 'geburt' => '01.02.1970', 'email' => $mail, 'tel' => [$tel]], 'patient', 'Test');
@@ -60,7 +60,7 @@ check($r->lauf($jetzt)['uebergeben'] === 1 && $r->lauf($jetzt + 60)['uebergeben'
 $jobs = glob("$dir/aus/*.json");
 $j = json_decode((string)file_get_contents($jobs[0]), true);
 check(count($jobs) === 1 && $j['art'] === 'mail' && $j['an'] === ['eva@example.org'] && preg_match('#^https://bogen\.example\.org/a/([A-Za-z0-9_-]{22})$#D', $j['abbestellen'], $m) === 1 && str_contains($j['text'], $j['abbestellen']), 'Auftrag: ' . json_encode($j));
-check(!preg_match('/Grippe|Impf|Eva|Beispiel,/', $j['betreff'] . $j['text']) && !str_contains($j['text'], '{{') && !str_contains($j['text'], 'Online buchen') && str_contains($j['text'], '030 1234500'), 'neutraler Text ohne leere Zeilen: ' . $j['text']);
+check(!preg_match('/Grippe|Impf|Eva|Beispiel,/', $j['betreff'] . $j['text']) && !str_contains($j['text'], '{{') && !str_contains($j['text'], 'Online buchen') && !str_contains($j['text'], 'Worum') && !str_contains($j['text'], "\n\n\n") && str_contains($j['text'], '030 1234500'), 'ohne „So steht es in der Nachricht“: neutraler Text ohne leere Zeilen: ' . $j['text']);
 check(!str_contains(basename($jobs[0]), $m[1]) && (fileperms($jobs[0]) & 0777) === 0660, 'Dateiname verrät die Kennung nicht');
 $evaK = $m[1];
 $ergebnis = static function (string $f, string $stand, string $meldung = '') use ($jetzt): void { unlink($f); file_put_contents(substr($f, 0, -5) . '.ergebnis', json_encode(['stand' => $stand, 'meldung' => $meldung, 'zeit' => $jetzt + 30])); };
@@ -134,7 +134,8 @@ check($r->zahlen()[3]['faellig'] === 1 && (int)(new PDO("sqlite:$dir/recall.sqli
 $gut = array_map('strval', Recall::VORGABE);
 $wirft(fn() => $r->einstellungenSpeichern(['sms' => 'ohne Link'] + $gut), 'abbestellen');
 $wirft(fn() => $r->einstellungenSpeichern(['je_stunde' => '0'] + $gut), 'Je Stunde');
-$wirft(fn() => $r->einstellungenSpeichern(['mail' => '{{abbestellen}} {{anlass}}'] + $gut), 'anlass');
+$wirft(fn() => $r->einstellungenSpeichern(['mail' => '{{abbestellen}} {{name}}'] + $gut), 'name');
+foreach (['sms' => "{{praxis}}: Bitte melden wegen {{anlass}}, Tel. 1. Abmelden: {{abbestellen}}", 'mail' => "Guten Tag\nTel. {{ praxis_telefon }} – {{abbestellen}}"] as $w => $t2) $wirft(fn() => $r->einstellungenSpeichern([$w => $t2] + $gut), 'eigene Zeile');
 $wirft(fn() => $r->einstellungenSpeichern(['termin' => 'http://example.org'] + $gut), 'https');
 $r->einstellungenSpeichern(['je_stunde' => '30', 'termin' => 'https://termin.example.org/buchen'] + $gut);
 check($r->einstellungen()['je_stunde'] === 30 && str_contains($r->text($r->einstellungen()['mail'], 'L'), 'Online buchen: https://termin.example.org/buchen'), 'gespeichert, Terminlink im Text');
@@ -169,6 +170,168 @@ check(!str_contains($b->get('/verwaltung/patienten?ansicht=pruefen')->body, 'imp
 check($b->post('/verwaltung/recall', ['aktion' => 'import', 'anlass' => '4', 'faellig' => $heute])->status === 303, 'übernommen');
 $f = $b->post('/verwaltung/recall', ['aktion' => 'einstellungen', 'mail' => 'kein Link'] + $gut);
 check($f->status === 422 && str_contains($f->body, 'kein Link') && str_contains($f->body, 'abbestellen'), 'Fehler: Eingabe bleibt');
+// ---- Vorlauf und „So steht es in der Nachricht“ -------------------------------------------------------------------------------
+check((int)$an[3]['vorlauf'] === 4 && $an[3]['text'] === 'Ultraschallkontrolle' && $an[3]['quelle'] === 'sono' && (int)$an[1]['vorlauf'] === 0 && $an[1]['text'] === '' && Recall::wann($an[3]) === 'nach Eintrag, 4 Wochen vorher', 'Sono-Kontrolle: 4 Wochen vorher');
+$wirft(fn() => $r->anlassSpeichern(1, ['vorlauf' => '27'] + $an[1]), 'Vorlauf');
+$wirft(fn() => $r->anlassSpeichern(1, ['text' => '{{signatur}}'] + $an[1]), 'Nachricht');
+$worum = static fn(array ...$x): string => Recall::worum(array_map(static fn($y) => ['atext' => $y[0], 'zusatz' => $y[1] ?? ''], $x));
+check($worum(['Ultraschallkontrolle', 'schilddruese']) === 'Ultraschallkontrolle Schilddrüse' && $worum(['Ultraschallkontrolle', 'frei:0123456789abcdef']) === 'Ultraschallkontrolle' && $worum(['']) === ''
+    && $worum(['Ultraschallkontrolle', 'abdomen'], [''], ['Impfung'], ['Ultraschallkontrolle', 'schilddruese']) === 'Ultraschallkontrolle (Bauch, Schilddrüse), Impfung', 'worum es geht');
+
+// ---- Kontrollen aus Sono: in der Datei, die auch die Seite benutzt ----------------------------------------------------
+$datei = $env->config->dataDir . '/recall.sqlite';
+(new PDO("sqlite:$datei"))->exec('DELETE FROM posten');
+$r = new Recall($env->db, new Zeiten($env->db), $env->config->dataDir, ['name' => 'Praxis Beispiel', 'telefon' => '030 1234500', 'signatur' => 'Ihr Praxisteam']);
+$pia = $pat('7001', 'Pia', 'pia@example.org', '0170 7000001'); $ja($pia);
+$tag = static fn(int $n): string => Zeiten::plus(Zeiten::heute(), $n);
+$k = static fn(int $n): string => sprintf('%016x', $n);
+$melde = static function (int $n, string $art, string $untersucht, string $termin, array $mehr = []) use ($dir, $k): string {
+    file_put_contents($f = "$dir/sono/recall-{$k($n)}.json", json_encode($mehr + ['format' => 1, 'kennung' => $k($n), 'nummer' => '007001', 'geburt' => '1970-02-01', 'art' => $art, 'untersucht' => $untersucht, 'termin' => $termin, 'zeit' => time()]));
+    return $f;
+};
+$po = static fn(int $rid): array => array_column((new PDO("sqlite:$datei"))->query("SELECT zusatz, stand || ' ' || faellig AS s FROM posten WHERE rid = $rid ORDER BY id")->fetchAll(PDO::FETCH_ASSOC), 's', 'zusatz');
+$melde(1, 'abdomen', $tag(-1), $tag(29)); $melde(2, 'schilddruese', $tag(-1), $tag(20)); $melde(3, 'frei', $tag(-1), $tag(300));
+check(Recall::sonoWartet() && $r->lauf()['aus Sono vorgemerkt'] === 3 && !Recall::sonoWartet(), 'übernommen, Dateien weg');
+check($po($pia) === ['abdomen' => 'offen ' . $tag(29), 'schilddruese' => 'offen ' . $tag(20), 'frei:' . $k(3) => 'offen ' . $tag(300)], 'Bauch und Schilddrüse nebeneinander: ' . json_encode($po($pia)));
+check(array_column($r->liste(3, 'faellig'), 'zusatz') === ['schilddruese'] && count(array_filter($r->liste(3, 'spaeter'), static fn($x) => $x['rid'] == $pia)) === 2, '20 Tage vorher fällig, 29 Tage vorher noch nicht');
+$z = $r->zahlen()[3]; check($z['faellig'] === 1, 'Karte rechnet mit demselben Vorlauf: ' . json_encode($z));
+$melde(1, 'abdomen', $tag(-1), $tag(27)); $r->lauf();
+check($po($pia)['abdomen'] === 'offen ' . $tag(27) && count($po($pia)) === 3 && $r->zahlen()[3]['faellig'] === 2, 'dieselbe Untersuchung ersetzt ihren Eintrag');
+$melde(1, 'abdomen', $tag(-1), $tag(27)); check($r->lauf()['aus Sono vorgemerkt'] === 0, 'noch einmal gemeldet: nichts doppelt');
+// Beide in einer Nachricht, mit Untersuchung, ohne Namen; Betreff neutral
+$p = $b->get('/verwaltung/recall?anlass=3');
+check(str_contains($p->body, 'Schilddrüse') && str_contains($p->body, 'Termin ' . Zeiten::lang($tag(20))) && str_contains($b->get('/verwaltung/recall?anlass=3&gruppe=spaeter')->body, 'Erinnerung ab ' . Zeiten::lang($tag(300 - 28))), 'Liste zeigt den Termin der Kontrolle');
+foreach (glob("$dir/aus/*") as $f) unlink($f);
+$pdo = new PDO("sqlite:$datei"); $pdo->exec("UPDATE posten SET stand = 'offen' WHERE stand IN ('warte', 'unterwegs')"); $pdo->exec('UPDATE posten SET uebergeben = 0');
+$ja($pia, ''); $r->anhalten(false); check($r->schicken(3, 'x') === 0, 'ohne Ja kommt auch die Sono-Kontrolle nicht in die Warteliste'); $ja($pia);
+check($r->schicken(3, 'Carla') === 2 && $r->wartend() === 1, 'zwei Kontrollen, eine Nachricht');
+$t = $jetzt + 20 * 86400; $bk($t);          // Montag, 11.01.2027
+check($r->lauf($t)['uebergeben'] === 1, 'übergeben: ' . $r->hindernis($t));
+$j = json_decode((string)file_get_contents(glob("$dir/aus/*.json")[0]), true);
+check(str_contains($j['text'], 'Worum es geht: Ultraschallkontrolle (Schilddrüse, Bauch)') || str_contains($j['text'], 'Worum es geht: Ultraschallkontrolle (Bauch, Schilddrüse)'), 'beide genannt: ' . $j['text']);
+check($j['betreff'] === Recall::VORGABE['betreff'] && !preg_match('/Pia|Beispiel,/', $j['text']), 'Betreff neutral, kein Name');
+// Solange die Nachricht unterwegs ist, wartet die spätere Untersuchung; danach erledigt sie die alte Erinnerung
+$f = $melde(4, 'abdomen', $tag(0), $tag(180)); $r->lauf($t + 5);
+$wartet = glob("$dir/sono/*"); check(count($wartet) === 1 && Recall::sonoWartet(), 'unterwegs: später noch einmal');
+$ergebnis(glob("$dir/aus/*.json")[0], 'gesendet'); $r->lauf($t + 60);
+check($r->sonoMeldungen() === 1 && glob("$dir/sono/*") === [] && $pdo->query("SELECT stand FROM posten WHERE quelle = '{$k(1)}'")->fetchColumn() === 'erledigt' && $po($pia)['abdomen'] === 'offen ' . $tag(180) && str_starts_with($po($pia)['schilddruese'], 'gesendet'), 'spätere Untersuchung derselben Art: alte erledigt, nächste vorgemerkt');
+$melde(1, 'abdomen', $tag(-1), $tag(40)); $r->lauf();
+check($po($pia)['abdomen'] === 'offen ' . $tag(180), 'frühere Untersuchung noch einmal abgeschlossen: die spätere zählt');
+$melde(5, 'schilddruese', $tag(0), ''); $melde(4, 'abdomen', $tag(0), ''); $r->lauf();
+check($po($pia) == ['abdomen' => 'erledigt ' . $tag(27), 'schilddruese' => 'erledigt ' . $tag(20), 'frei:' . $k(3) => 'offen ' . $tag(300)], 'ohne neue Kontrolle: erledigt bzw. zurückgezogen: ' . json_encode($po($pia)));
+// Nicht im Verzeichnis: warten, dann zählen; nie jemanden anlegen
+$n0 = Verzeichnis::stand()['patienten'];
+$melde(6, 'echo', $tag(0), $tag(90), ['nummer' => '7002']); $melde(7, 'echo', $tag(0), $tag(90), ['geburt' => '1971-02-01']); $melde(8, 'echo', $tag(0), '', ['nummer' => '7003']); $r->lauf();
+check(count($r->sonoOffen()) === 2 && array_sum(array_column($r->sonoOffen(), 'verfallen')) === 0 && count(glob("$dir/sono/*")) === 2, 'anderes Geburtsdatum und unbekannte Nummer warten');
+check(str_contains($b->get('/verwaltung/recall')->body, '2 Kontrollen aus Sono warten') && str_contains($b->get('/verwaltung/recall')->body, 'Nr. 7002'), 'auf der Seite zu sehen');
+$ole = Verzeichnis::speichern(0, ['nummer' => '7002', 'vorname' => 'Ole', 'nachname' => 'Beispiel', 'geburt' => '01.02.1970', 'email' => 'ole@example.org', 'tel' => ['']], 'patient', 'Test');
+check($r->lauf()['aus Sono vorgemerkt'] === 1 && $po($ole)['echo'] === 'offen ' . $tag(90) && Verzeichnis::stand()['patienten'] === $n0 + 1, 'sobald er dort steht, vorgemerkt');
+$r->lauf(time() + Recall::SONO_WARTEN + 60);
+check(array_column($r->sonoOffen(), 'verfallen') === [1] && glob("$dir/sono/*") === [], 'wartet nicht ewig');
+check(str_contains($b->get('/verwaltung/recall')->body, 'nicht vorgemerkt') && $b->post('/verwaltung/recall', ['aktion' => 'sono-gesehen'])->status === 303 && $r->sonoOffen() === [], 'gesehen');
+// Ungültiges verfällt, ohne etwas anzulegen
+foreach ([['format' => 2], ['kennung' => $k(99)], ['nummer' => '7001; DROP'], ['geburt' => '1970-02-30'], ['art' => 'unbekannt'], ['art' => ['x']], ['termin' => $tag(-5)], ['untersucht' => $tag(9)], ['zeit' => 'x']] as $i => $falsch) $melde(20 + $i, 'aorta', $tag(0), $tag(90), $falsch);
+file_put_contents("$dir/sono/recall-xx.json", '{}'); symlink('/etc/passwd', "$dir/sono/recall-{$k(50)}.json"); $r->lauf();
+check(glob("$dir/sono/*") === [] && count($po($pia)) === 3 && count($r->sonoOffen()) === 11 && is_file('/etc/passwd'), 'Ungültiges verworfen: ' . count($r->sonoOffen()));
+$r->sonoGesehen();
+check(!str_contains((string)file_get_contents("$dir/patienten/patienten.sqlite"), 'Ultraschall') && !str_contains((string)file_get_contents("$dir/patienten/patienten.sqlite"), 'schilddruese'), 'nichts davon im Patientenverzeichnis');
+// Anlass bearbeiten: Vorlauf und Text in der Nachricht
+$p = $b->get('/verwaltung/recall?bearbeiten=3')->body;
+check(str_contains($p, 'So steht es in der Nachricht') && str_contains($p, 'value="Ultraschallkontrolle"') && str_contains($p, 'name="vorlauf" type="number" min="0" max="26" value="4"') && !str_contains($p, 'nie in der Nachricht'), 'Formular des Anlasses');
+check($b->post('/verwaltung/recall', ['aktion' => 'anlass', 'id' => '1', 'name' => 'Grippeimpfung', 'art' => 'monat', 'monat' => '10', 'symbol' => 'spritze', 'vorlauf' => '2', 'text' => 'Grippeimpfung'])->status === 303 && (int)$r->anlaesse()[1]['vorlauf'] === 2 && $r->anlaesse()[1]['text'] === 'Grippeimpfung', 'gespeichert');
+check(str_contains($b->get('/verwaltung/recall?ansicht=einstellungen')->body, 'Worum es geht: Ultraschallkontrolle Schilddrüse'), 'Probe zeigt den Anlass');
+// Gelöschter Anlass kommt mit der nächsten Kontrolle zurück
+$r->anlassLoeschen(3); $melde(9, 'venen', $tag(0), ''); $r->lauf(); check(!in_array('sono', array_column($r->anlaesse(), 'quelle'), true), 'ohne Kontrolle bleibt er weg');
+$melde(9, 'venen', $tag(0), $tag(90)); $r->lauf(); $s = array_values(array_filter($r->anlaesse(), static fn($a) => $a['quelle'] === 'sono'));
+check(count($s) === 1 && (int)$s[0]['vorlauf'] === 4 && $s[0]['text'] === 'Ultraschallkontrolle', 'Anlass wieder da');
+// SMS: der längste Anlass passt, sonst entfällt er statt abzuschneiden
+check($r->smsLaenge($r->einstellungen()) <= Recall::SMS_MAX, 'Vorgabe der SMS passt mit Anlass: ' . $r->smsLaenge($r->einstellungen()));
+$lang = ['sms' => str_repeat('a', 210) . "\nWorum: {{anlass}}\n{{abbestellen}}"] + $r->einstellungen(); $link = 'https://' . str_repeat('x', 65);
+$alle = array_map(static fn($z) => ['atext' => 'Ultraschallkontrolle', 'zusatz' => $z], ['abdomen', 'schilddruese']);
+check(!str_contains($r->sms($link, $lang, $alle), 'Worum') && mb_strlen($r->sms($link, $lang, $alle)) <= Recall::SMS_MAX, 'zu lang: ohne Anlass');
+$lang['sms'] = str_repeat('a', 202) . "\nWorum: {{anlass}}\n{{abbestellen}}";
+check(str_contains($r->sms($link, $lang, $alle), 'Ultraschallkontrolle Bauch u. a.'), 'etwas zu lang: u. a.: ' . $r->sms($link, $lang, $alle));
+
+// ---- Sono: ersetzen, zurückziehen, wiederkommen ------------------------------------------------------------------------------
+$pdo->exec('DELETE FROM posten'); $nr = 100;
+$lauf = static function () use ($r): void { $r->sonoMeldungen(); };
+$alle = static fn(int $n): array => $pdo->query("SELECT zusatz || ' ' || stand || ' ' || faellig FROM posten WHERE quelle = '{$k($n)}' ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
+$weg = static fn(int $n) => file_put_contents("$dir/sono/recall-{$k($n)}.json", json_encode(['format' => 1, 'kennung' => $k($n), 'geloescht' => true]));
+$leer = static function () use ($pdo): void { $pdo->exec('DELETE FROM posten'); };
+// Art berichtigt, mit und ohne neue Kontrolle
+$melde(1, 'abdomen', $tag(-1), $tag(180)); $lauf(); $melde(1, 'schilddruese', $tag(-1), $tag(180)); $lauf();
+check($alle(1) === ['schilddruese offen ' . $tag(180)], 'andere Art: alter Eintrag weg: ' . json_encode($alle(1)));
+$melde(1, 'abdomen', $tag(-1), ''); $lauf(); check($alle(1) === [], 'andere Art ohne Kontrolle: nichts bleibt');
+// Termin nach einer verschickten Erinnerung geändert und zurückgeändert
+$melde(2, 'abdomen', $tag(-1), $tag(20)); $lauf(); $pdo->exec("UPDATE posten SET stand = 'gesendet', gesendet = 5, kennung = 'abc'");
+$melde(2, 'abdomen', $tag(-1), $tag(365)); $lauf(); check($alle(2) === ['abdomen erledigt ' . $tag(20), 'abdomen offen ' . $tag(365)], 'verschickt, neuer Termin: ' . json_encode($alle(2)));
+$melde(2, 'abdomen', $tag(-1), $tag(20)); $lauf(); check($alle(2) === ['abdomen gesendet ' . $tag(20)], 'zurückgeändert: ' . json_encode($alle(2)));
+// Nach gescheitertem Versand zurückgezogen und wieder vereinbart; von der Praxis Erledigtes kommt nicht wieder
+$leer(); $melde(3, 'abdomen', $tag(-1), $tag(180)); $lauf(); $pdo->exec("UPDATE posten SET kennung = 'abd', fehler = 'x'");
+$melde(3, 'abdomen', $tag(-1), ''); $lauf(); check($alle(3) === ['abdomen erledigt ' . $tag(180)], 'zurückgezogen');
+$melde(3, 'abdomen', $tag(-1), $tag(180)); check($r->sonoMeldungen() === 1 && $alle(3) === ['abdomen offen ' . $tag(180)], 'wieder vereinbart: wieder offen');
+$r->schritt((int)$pdo->query('SELECT id FROM posten')->fetchColumn(), 'erledigt', 'Carla'); $melde(3, 'abdomen', $tag(-1), $tag(180)); $lauf(); check($alle(3) === ['abdomen erledigt ' . $tag(180)], 'von der Praxis erledigt bleibt erledigt');
+// Spätere Untersuchung versehentlich abgeschlossen und gelöscht: die frühere Kontrolle gilt wieder (beides in einem Lauf), auch wenn die spätere schon einmal hinausging
+foreach (['', 'abe'] as $kn) {
+    $leer(); $melde(4, 'abdomen', $tag(-30), $tag(180)); $lauf(); $melde(5, 'abdomen', $tag(0), $tag(300)); $lauf(); $pdo->exec("UPDATE posten SET kennung = '$kn' WHERE quelle = '{$k(5)}'");
+    check($alle(4) === ['abdomen erledigt ' . $tag(180)] && $alle(5) === ['abdomen offen ' . $tag(300)], 'spätere erledigt die frühere');
+    $weg(5); $melde(4, 'abdomen', $tag(-30), $tag(180)); $lauf();
+    check($alle(4) === ['abdomen offen ' . $tag(180)] && $alle(5) === ($kn === '' ? [] : ['abdomen erledigt ' . $tag(300)]) && glob("$dir/sono/*") === [], 'gelöscht: die frühere gilt wieder: ' . json_encode([$alle(4), $alle(5)]));
+}
+// Geburtsdatum im Verzeichnis inzwischen anders: zurückgezogen wird trotzdem, und bei einer neuen Meldung wartet auch der alte Eintrag
+$leer(); $geb = static fn(string $g) => Verzeichnis::speichern($pia, ['nummer' => '7001', 'vorname' => 'Pia', 'nachname' => 'Beispiel', 'geburt' => $g, 'email' => 'pia@example.org', 'tel' => ['0170 7000001']], 'patient', 'Test');
+$melde(6, 'abdomen', $tag(-1), $tag(20)); $melde(7, 'echo', $tag(-1), $tag(20)); $melde(8, 'venen', $tag(-1), $tag(20)); $lauf(); $geb('11.02.1970');
+$melde(6, 'abdomen', $tag(-1), ''); $weg(7); $melde(8, 'venen', $tag(-1), $tag(20)); $lauf();
+check([$alle(6), $alle(7), $alle(8)] === [[], [], []] && count($r->sonoOffen()) === 1 && $r->schicken((int)$s[0]['id'], 'x') === 0, 'Rückzug über die Kennung, Ungeklärtes ist nicht schickbar');
+$geb('01.02.1970'); $lauf(); check($alle(8) === ['venen offen ' . $tag(20)] && $r->sonoOffen() === [], 'wieder zugeordnet');
+$pdo->exec("UPDATE posten SET stand = 'unterwegs', kennung = 'abf'"); $weg(8); $lauf(); check(count(glob("$dir/sono/*")) === 1, 'Rückzug wartet, solange die Nachricht unterwegs ist');
+// Liegt schon eine neuere Meldung derselben Untersuchung da, zählt sie; eine liegen gebliebene Arbeitsdatei wird nachgeholt
+$pdo->exec("UPDATE posten SET stand = 'offen'"); $melde(8, 'venen', $tag(-1), $tag(20)); $lauf(); check($alle(8) === ['venen offen ' . $tag(20)] && glob("$dir/sono/*") === [], 'die neuere Meldung zählt');
+rename($weg(8) ? "$dir/sono/recall-{$k(8)}.json" : '', "$dir/sono/recall-{$k(8)}.arbeit"); check(Recall::sonoWartet(), 'Arbeitsdatei zählt als wartend'); $lauf(); check($alle(8) === ['venen erledigt ' . $tag(20)] && !Recall::sonoWartet(), 'Arbeitsdatei nachgeholt');
+$sperre = fopen($env->config->dataDir . '/recall-sono.lock', 'c'); flock($sperre, LOCK_EX); $melde(9, 'echo', $tag(0), $tag(90)); $lauf(); check(count(glob("$dir/sono/*.json")) === 1, 'Seite und Dienst nicht gleichzeitig'); fclose($sperre); $lauf(); check($alle(9) !== [], 'danach');
+// Der Ordner gehört dem Modul: Pipe und Ordner mit passendem Namen halten nichts auf und zählen nicht immer wieder
+posix_mkfifo("$dir/sono/recall-{$k(70)}.json", 0600); mkdir("$dir/sono/recall-{$k(71)}.json"); posix_mkfifo("$dir/sono/recall-{$k(72)}.arbeit", 0600); file_put_contents("$dir/sono/recall-{$k(73)}.json", 'x');
+for ($i = 0; $i < 3; $i++) { $lauf(); if ($i < 2) file_put_contents("$dir/sono/recall-{$k(73)}.json", 'x'); }
+check(count($r->sonoOffen()) === 1 && !(new ReflectionMethod(Recall::class, 'sonoLesen'))->invoke(null, "$dir/sono/recall-{$k(72)}.arbeit", time()), 'dieselbe unbrauchbare Datei zählt einmal: ' . count($r->sonoOffen()));
+unlink("$dir/sono/recall-{$k(70)}.json"); rmdir("$dir/sono/recall-{$k(71)}.json"); unlink("$dir/sono/recall-{$k(72)}.arbeit"); $r->sonoGesehen();
+// Sono-Kontrolle erledigt: Den nächsten Termin bestimmt die nächste Untersuchung, auch wenn der Anlass einen Rhythmus hat
+$leer(); $sid = (int)$s[0]['id']; $r->anlassSpeichern($sid, ['name' => 'Sono-Kontrolle', 'art' => 'abstand', 'abstand' => '12', 'symbol' => 'sono-abdomen']); $melde(80, 'echo', $tag(0), $tag(90)); $lauf();
+check($r->schritt((int)$pdo->query('SELECT id FROM posten')->fetchColumn(), 'erledigt', 'Carla') === 'Erledigt.', 'kein nächster Termin aus dem Rhythmus');
+// Datum beim Vormerken: mit Vorlauf ist es der Termin
+$p = $b->get('/verwaltung/recall?neu=1&rid=' . $pia . '&anlass=' . $sid)->body; check(str_contains($p, '<span data-rc-titel>Termin (Erinnerung 4 Wochen vorher)</span>') && str_contains($p, 'data-titel="Fällig ab"'), 'Beschriftung folgt dem Vorlauf');
+// Eigener Text aus früherer Zeit, dem ohne Anlass der Link fehlt: angehalten statt leer verschickt
+$leer(); foreach (glob("$dir/aus/*") as $f) unlink($f); $vor = (string)$env->db->setting('recall.einst'); $env->db->store('recall.einst', json_encode(['mail' => 'Wegen {{anlass}}: {{abbestellen}}']));
+$r->vormerken($pia, 4, $heute, 'x'); $r->schicken(4, 'x'); $r->anhalten(false); $bk($t + 864000 * 7);
+check($r->lauf($t + 864000 * 7)['uebergeben'] === 0 && glob("$dir/aus/*") === [] && str_contains($r->angehalten(), 'Abbestellen') && $r->wartend() === 1, 'nie ohne Abmeldelink: ' . $r->hindernis($t + 864000 * 7));
+$r->anhalten(false); $env->db->store('recall.einst', $vor); $leer();
+
+// ---- Umstellen einer Datei der ersten Fassung: Einträge bleiben, alte Vorgabetexte werden neu, geänderte bleiben ---------------
+$alt = new PDO("sqlite:$dir/alt/recall.sqlite", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$alt->exec("CREATE TABLE anlaesse (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, symbol TEXT NOT NULL, art TEXT NOT NULL, monat INTEGER NOT NULL DEFAULT 0, abstand INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE posten (id INTEGER PRIMARY KEY AUTOINCREMENT, rid INTEGER NOT NULL, anlass INTEGER NOT NULL, faellig TEXT NOT NULL, stand TEXT NOT NULL DEFAULT 'offen', weg TEXT NOT NULL DEFAULT '', kennung TEXT NOT NULL DEFAULT '',
+    uebergeben INTEGER NOT NULL DEFAULT 0, gesendet INTEGER NOT NULL DEFAULT 0, erledigt INTEGER NOT NULL DEFAULT 0, fehler TEXT NOT NULL DEFAULT '', wer TEXT NOT NULL DEFAULT '', erstellt INTEGER NOT NULL);
+    CREATE UNIQUE INDEX posten_offen ON posten (rid, anlass) WHERE stand IN ('offen', 'warte', 'unterwegs'); CREATE TABLE abbestellt (kennung TEXT PRIMARY KEY, rid INTEGER NOT NULL, zeit INTEGER NOT NULL, vorher TEXT NOT NULL);
+    INSERT INTO anlaesse (name, symbol, art, monat, abstand) VALUES ('Grippeimpfung', 'spritze', 'monat', 10, 0), ('Check-up', 'checkliste', 'abstand', 0, 36), ('Ultraschall', 'sono-abdomen', 'eintrag', 0, 0);
+    INSERT INTO posten (rid, anlass, faellig, erstellt) VALUES ($pia, 1, '2027-10-01', 1), ($pia, 3, '2027-05-01', 1); PRAGMA user_version = 1;");
+$altMail = "Guten Tag,\n\nwir möchten Sie an einen Termin in unserer Praxis erinnern. Bitte melden Sie sich bei uns.\n\nTelefon: {{praxis_telefon}}\nOnline buchen: {{termin}}\n\n{{signatur}}\n\nKeine Erinnerungen mehr? Ein Klick genügt:\n{{abbestellen}}";
+$env->db->store('recall.einst', json_encode(['mail' => $altMail, 'sms' => 'Eigener Text {{abbestellen}}', 'je_stunde' => 12]));
+$r2 = new Recall($env->db, new Zeiten($env->db), "$dir/alt", ['name' => 'P', 'telefon' => '', 'signatur' => 'S']);
+$a2 = $r2->anlaesse();
+check(count($r2->liste(0, 'spaeter')) === 2 && (int)$a2[1]['vorlauf'] === 0 && (int)$a2[3]['vorlauf'] === 4 && $a2[3]['quelle'] === 'sono' && $a2[3]['name'] === 'Ultraschall', 'umgestellt, Einträge und eigener Name bleiben');
+check($r2->einstellungen()['mail'] === Recall::VORGABE['mail'] && $r2->einstellungen()['sms'] === 'Eigener Text {{abbestellen}}' && $r2->einstellungen()['je_stunde'] === 12, 'nur unveränderte Texte sind neu');
+$melde(60, 'abdomen', $tag(0), $tag(90)); check($r2->lauf()['aus Sono vorgemerkt'] === 1 && $r2->zahlen()[3]['spaeter'] === 2, 'Sono-Eintrag neben dem Eintrag von Hand');
+
+// Eigener Rhythmus am mitgelieferten Anlass; umbenannt für etwas anderes: nichts ungefragt in die Nachricht
+foreach ([['Sono-Kontrolle', 'abstand', 12, 4, 'Ultraschallkontrolle', 'sono'], ['Darmspiegelung', 'eintrag', 0, 0, '', '']] as $i => [$name, $art, $abst, $vl, $txt, $q]) {
+    mkdir("$dir/alt$i"); $alt = new PDO("sqlite:$dir/alt$i/recall.sqlite", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    foreach ((new PDO("sqlite:$dir/alt/recall.sqlite"))->query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name IN ('posten', 'abbestellt', 'anlaesse')")->fetchAll(PDO::FETCH_COLUMN) as $sql) $alt->exec((string)preg_replace("/, (?:vorlauf INTEGER NOT NULL DEFAULT 0|(?:text|zusatz|quelle|stichtag) TEXT NOT NULL DEFAULT '')/", '', $sql));
+    $alt->exec("INSERT INTO anlaesse (id, name, symbol, art, abstand) VALUES (3, '$name', 'sono-abdomen', '$art', $abst); PRAGMA user_version = 1");
+    $r3 = new Recall($env->db, new Zeiten($env->db), "$dir/alt$i"); $a3 = $r3->anlaesse()[3];
+    check([(int)$a3['vorlauf'], $a3['text'], $a3['quelle'], $a3['name'], $a3['art']] === [$vl, $txt, $q, $name, $art], "umgestellt: $name: " . json_encode($a3));
+    $melde(90, 'abdomen', $tag(0), $tag(20)); $r3->sonoMeldungen(); $n3 = array_values(array_filter($r3->anlaesse(), static fn($x) => $x['quelle'] === 'sono'));
+    check(count($n3) === 1 && $n3[0]['name'] === 'Sono-Kontrolle' && $r3->zahlen()[$n3[0]['id']]['faellig'] === 1, "Sono-Kontrolle fällig neben $name");
+}
+
 $env->users->setRoles($cid, []);
 $c2 = new Browser($env); $c2->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']); $c2->get('/konto');
 check($c2->get('/verwaltung/recall')->status === 403 && !str_contains($c2->get('/konto')->body, '/verwaltung/recall'), 'ohne Recht');

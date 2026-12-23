@@ -47,7 +47,7 @@
     "id": "einwinfo",
     "typ": "info",
     "frage": "E-Mail, SMS und Erinnerungen",
-    "text": "Freiwillig, jederzeit für die Zukunft widerrufbar. E-Mail und SMS laufen über andere Anbieter."
+    "text": "Freiwillig, jederzeit für die Zukunft widerrufbar. E-Mail und SMS laufen über andere Anbieter. In einer Erinnerung kann stehen, worum es geht, z. B. „Ultraschallkontrolle“."
    },
    {
     "id": "einw",
@@ -591,7 +591,7 @@
      },
      "einwinfo": {
       "frage": "Email, text messages and reminders",
-      "text": "Voluntary; you can withdraw your consent at any time for the future. Emails and text messages are carried by other providers."
+      "text": "Voluntary; you can withdraw your consent at any time for the future. Emails and text messages are carried by other providers. A reminder may mention what it is about, e.g. “ultrasound check-up”."
      },
      "einw": {
       "frage": "May we send you documents and invoices by email? (encrypted)",
@@ -763,7 +763,7 @@
      },
      "einwinfo": {
       "frage": "Електронна пошта, SMS і нагадування",
-      "text": "Добровільно; згоду можна будь-коли відкликати на майбутнє. Електронні листи та SMS передаються через інших постачальників."
+      "text": "Добровільно; згоду можна будь-коли відкликати на майбутнє. Електронні листи та SMS передаються через інших постачальників. У нагадуванні може бути вказано, про що йдеться, наприклад «контрольне УЗД»."
      },
      "einw": {
       "frage": "Чи можемо ми надсилати Вам документи та рахунки електронною поштою? (зашифровано)",

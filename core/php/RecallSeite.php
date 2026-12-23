@@ -33,14 +33,14 @@ final class RecallSeite {
 
     public function start(): string {
         $zahlen = $this->r->zahlen();
-        $o = $this->warteliste() . '<div class="rc-raster">';
+        $o = $this->warteliste() . $this->sono() . '<div class="rc-raster">';
         foreach ($this->r->anlaesse() as $id => $a) $o .= $this->karte($a, $zahlen[$id]);
         $o .= '<section class="card rc-einlesen" aria-label="Liste aus T2med einlesen">' . $this->ablage() . '</section></div>';
         $rufen = $this->r->liste(0, 'anrufen', 7);
         if ($rufen) {
             $n = array_sum(array_column($zahlen, 'anrufen'));
             $o .= '<section class="card rc-rufen"><div class="kartenkopf"><h2>Bitte anrufen <span class="badge leise">' . self::zahl($n) . '</span></h2><div class="vz-reihe">';
-            foreach (array_slice($rufen, 0, 6) as $x) $o .= '<a class="button secondary mit-icon" href="' . self::adresse(['anlass' => $x['anlass'], 'gruppe' => 'anrufen']) . '#p-' . (int)$x['id'] . '" title="' . V::h($x['anlassname']) . '">' . V::icon('anruf') . V::h(Verzeichnis::name($x)) . '</a>';
+            foreach (array_slice($rufen, 0, 6) as $x) $o .= '<a class="button secondary mit-icon" href="' . self::adresse(['anlass' => $x['anlass'], 'gruppe' => 'anrufen']) . '#p-' . (int)$x['id'] . '" title="' . V::h(self::anlassname($x)) . '">' . V::icon('anruf') . V::h(Verzeichnis::name($x)) . '</a>';
             $o .= ($n > 6 ? '<a class="button secondary" href="' . self::adresse(['gruppe' => 'anrufen']) . '">Alle ' . self::zahl($n) . '</a>' : '') . '</div></div></section>';
         }
         return $o;
@@ -52,12 +52,28 @@ final class RecallSeite {
         $wert = static fn(string $gruppe, int $n, string $text, string $klasse = ''): string => '<a class="rc-zahl' . $klasse . '" href="' . self::adresse(['anlass' => $id, 'gruppe' => $gruppe]) . '"><b>' . self::zahl($n) . '</b><span>' . $text . '</span></a>';
         $knopf = $z['faellig'] > 0 ? $this->form('schicken', ['anlass' => $id], '<button class="primary mit-icon" type="submit" data-wartet>' . V::icon('senden') . self::zahl($z['faellig']) . ' schicken</button>')
             : '<span class="tag ' . ($z['warte'] > 0 ? 'opt">' . self::zahl($z['warte']) . ' in der Warteliste' : 'ok">nichts fällig') . '</span>';
-        return '<section class="card rc-karte"><h2>' . V::icon($a['symbol']) . V::h($a['name']) . '</h2><p class="muted">' . V::h(Recall::rhythmus($a)) . ($z['spaeter'] > 0 ? ' · ' . self::zahl($z['spaeter']) . ' später' : '') . '</p>'
+        return '<section class="card rc-karte"><h2>' . V::icon($a['symbol']) . V::h($a['name']) . '</h2><p class="muted">' . V::h(Recall::wann($a)) . ($z['spaeter'] > 0 ? ' · ' . self::zahl($z['spaeter']) . ' später' : '') . '</p>'
             . '<div class="rc-zahlen">' . $wert('faellig', $z['faellig'], 'fällig', ' haupt') . $wert('geschickt', $z['geschickt'], 'geschickt') . $wert('erledigt', $z['erledigt'], 'erledigt') . $wert('ohne', $z['ohne'], 'ohne Ja') . '</div>'
             . '<svg class="rc-balken" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="r0" width="100" height="4"/><rect class="r2" width="' . round(100 * ($z['erledigt'] + $z['geschickt']) / $summe, 1) . '" height="4"/><rect class="r1" width="' . round(100 * $z['erledigt'] / $summe, 1) . '" height="4"/></svg>'
             . '<div class="rc-knoepfe">' . $knopf . '<a class="button secondary mit-icon" href="' . self::adresse(['anlass' => $id]) . '">' . V::icon('liste') . 'Liste</a>'
             . '<a class="ib" href="' . self::adresse(['ansicht' => 'einlesen', 'anlass' => $id]) . '" title="Liste aus T2med einlesen" aria-label="Liste aus T2med für ' . V::h($a['name']) . ' einlesen">' . V::icon('import') . '</a>'
             . '<a class="ib" href="' . self::adresse(['bearbeiten' => $id]) . '" title="Anlass bearbeiten" aria-label="' . V::h($a['name']) . ' bearbeiten">' . V::icon('bearbeiten') . '</a></div></section>';
+    }
+
+    /** Kontrollen aus Sono, deren Patient nicht sicher im Verzeichnis steht: nur mit Patientennummer, den Namen kennt die Basis nicht. */
+    private function sono(): string {
+        $o = '';
+        foreach ([1, 0] as $verfallen) {
+            $l = array_values(array_filter($this->r->sonoOffen(), static fn($x) => (int)$x['verfallen'] === $verfallen));
+            if (!$l) continue;
+            $n = count($l);
+            $wer = array_filter(array_map(static fn($x) => $x['nummer'] === '' ? '' : 'Nr. ' . $x['nummer'] . (($z = Recall::zusatz($x['zusatz'])) !== '' ? ' (' . $z . ', ' : ' (') . Zeiten::lang($x['termin']) . ')', array_slice($l, 0, 20)));
+            $o .= '<section class="card rc-warte' . ($verfallen ? ' halt' : '') . '" aria-label="Kontrollen aus Sono"><div class="rc-warte-text">' . V::icon('info') . '<p><strong>' . ($n === 1 ? '1 Kontrolle' : self::zahl($n) . ' Kontrollen') . ' aus Sono ' . ($verfallen ? 'nicht vorgemerkt' : ($n === 1 ? 'wartet' : 'warten')) . '</strong><span class="muted">'
+                . ($verfallen ? 'Der Patient steht nicht im Verzeichnis oder dort mit einem anderen Geburtsdatum. Bitte hier von Hand vormerken.' : 'Der Patient steht noch nicht mit Patientennummer und Geburtsdatum im Verzeichnis. Sobald er dort steht, wird die Kontrolle von selbst vorgemerkt.')
+                . '</span>' . ($wer ? '<span class="muted">' . V::h(implode(' · ', $wer)) . ($n > 20 ? ' …' : '') . '</span>' : '') . '</p></div>'
+                . ($verfallen ? '<div class="vz-reihe">' . $this->form('sono-gesehen', [], '<button class="secondary mit-icon" type="submit">' . V::icon('haken') . 'Gesehen</button>') . '</div>' : '') . '</section>';
+        }
+        return $o;
     }
 
     /** Zustand der Warteliste: wie viele, bis wann, was sie aufhält; mit „Anhalten“ und „Zurücknehmen“. */
@@ -107,15 +123,18 @@ final class RecallSeite {
 
     private const WEG = ['mail' => ['mail', 'E-Mail'], 'sms' => ['sms', 'SMS'], 'tel' => ['telefon', 'Anruf'], 'anrufen' => ['telefon', 'Anrufen']];
 
+    private static function anlassname(array $x): string { $z = Recall::zusatz($x['zusatz']); return $x['anlassname'] . ($z !== '' ? ' ' . $z : ''); }
+
     private function zeile(array $x, string $gruppe, int $anlass): string {
         $id = (int)$x['id'];
         $weg = in_array($gruppe, ['geschickt', 'erledigt', 'warte'], true) && $x['weg'] !== '' ? $x['weg'] : $x['lage'];
         [$ico, $wegText] = self::WEG[$weg] ?? ['', ''];
         $wann = match ($gruppe) {
             'geschickt' => ($x['weg'] === 'tel' ? 'angerufen am ' : 'geschickt am ') . self::tag((int)$x['gesendet']), 'erledigt' => 'erledigt am ' . self::tag((int)$x['erledigt']) . ((int)$x['gesendet'] > 0 ? ', erinnert am ' . self::tag((int)$x['gesendet']) : ''),
-            'warte' => $x['stand'] === 'unterwegs' ? 'wird gerade verschickt' : 'wartet', default => ($x['faellig'] <= Zeiten::heute() ? 'fällig seit ' : 'fällig ab ') . Zeiten::lang($x['faellig']),
+            'warte' => $x['stand'] === 'unterwegs' ? 'wird gerade verschickt' : 'wartet',
+            default => (int)$x['vorlauf'] > 0 ? 'Termin ' . Zeiten::lang($x['faellig']) . ($x['dran'] ? '' : ', Erinnerung ab ' . Zeiten::lang(Recall::ab($x['faellig'], (int)$x['vorlauf']))) : ($x['faellig'] <= Zeiten::heute() ? 'fällig seit ' : 'fällig ab ') . Zeiten::lang($x['faellig']),
         };
-        $neben = array_filter([$x['geburt'] !== '' ? 'geb. ' . Zeiten::lang($x['geburt']) : '', $x['nummer'] !== '' ? 'Nr. ' . $x['nummer'] : '', $anlass === 0 ? $x['anlassname'] : '', $wann]);
+        $neben = array_filter([$x['geburt'] !== '' ? 'geb. ' . Zeiten::lang($x['geburt']) : '', $x['nummer'] !== '' ? 'Nr. ' . $x['nummer'] : '', $anlass === 0 ? self::anlassname($x) : Recall::zusatz($x['zusatz']), $wann]);
         $name = V::h(Verzeichnis::name($x));
         if ($this->verzeichnis) $name = '<a href="' . V::h(PatientenSeite::uebersichtAdresse((int)$x['rid'])) . '">' . $name . '</a>';
         $felder = ['id' => $id, 'gruppe' => $gruppe] + ($anlass > 0 ? ['anlass' => $anlass] : []);
@@ -130,7 +149,7 @@ final class RecallSeite {
         }
         if ($gruppe === 'warte' && $x['stand'] === 'warte') $k .= $ib('zurueck', 'zurueck', 'Aus der Warteliste nehmen');
         if (in_array($gruppe, ['faellig', 'anrufen', 'spaeter', 'ohne', 'nein'], true)) $k .= '<details class="rc-spaeter"><summary class="ib" title="Anderes Datum" aria-label="Anderes Datum">' . V::icon('kalender') . '</summary>'
-            . $this->form('schritt', $felder + ['was' => 'spaeter'], '<label>Fällig ab <input name="datum" inputmode="numeric" placeholder="TT.MM.JJJJ" value="' . V::h(Zeiten::lang($x['faellig'])) . '" maxlength="10" required></label><button class="secondary" type="submit">Speichern</button>') . '</details>';
+            . $this->form('schritt', $felder + ['was' => 'spaeter'], '<label>' . ((int)$x['vorlauf'] > 0 ? 'Termin' : 'Fällig ab') . ' <input name="datum" inputmode="numeric" placeholder="TT.MM.JJJJ" value="' . V::h(Zeiten::lang($x['faellig'])) . '" maxlength="10" required></label><button class="secondary" type="submit">Speichern</button>') . '</details>';
         if (in_array($gruppe, ['faellig', 'anrufen', 'spaeter', 'ohne', 'nein', 'geschickt'], true)) $k .= $gruppe === 'anrufen' ? $ib('erledigt', 'ok', 'Schon erledigt') : $ib('erledigt', 'haken', $gruppe === 'geschickt' ? 'Erledigt (Patient war da)' : 'Schon erledigt');
         if ($x['stand'] !== 'unterwegs' && $gruppe !== 'warte') $k .= $ib('entfernen', 'loeschen', 'Entfernen', ' rot', ' data-loeschen="Entfernen?"');
         return '<li id="p-' . $id . '"><div><strong>' . $name . '</strong><span class="muted">' . V::h(implode(' · ', $neben)) . '</span>' . ($x['fehler'] !== '' && $x['stand'] === 'offen' ? '<span class="rc-fehler">Nicht verschickt: ' . V::h($x['fehler']) . '</span>' : '') . '</div>'
@@ -141,9 +160,9 @@ final class RecallSeite {
 
     private function anlassWahl(int $gewaehlt, bool $mitDatum = true): string {
         $o = '<label>Anlass <select name="anlass" required data-rc-anlass><option value="">Bitte wählen</option>';
-        foreach ($this->r->anlaesse() as $id => $a) $o .= '<option value="' . $id . '" data-faellig="' . V::h(Zeiten::lang(Recall::termin($a, Zeiten::heute()))) . '"' . ($id === $gewaehlt ? ' selected' : '') . '>' . V::h($a['name'] . ' (' . Recall::rhythmus($a) . ')') . '</option>';
+        foreach ($this->r->anlaesse() as $id => $a) $o .= '<option value="' . $id . '" data-faellig="' . V::h(Zeiten::lang(Recall::termin($a, Zeiten::heute()))) . '" data-titel="' . V::h(Recall::datumTitel($a)) . '"' . ($id === $gewaehlt ? ' selected' : '') . '>' . V::h($a['name'] . ' (' . Recall::wann($a) . ')') . '</option>';
         $a = $this->r->anlaesse()[$gewaehlt] ?? null;
-        return $o . '</select></label>' . ($mitDatum ? '<label>Fällig ab <input name="faellig" inputmode="numeric" placeholder="TT.MM.JJJJ" maxlength="10" required value="' . V::h(Zeiten::lang($a ? Recall::termin($a, Zeiten::heute()) : Zeiten::heute())) . '" data-rc-faellig></label>' : '');
+        return $o . '</select></label>' . ($mitDatum ? '<label><span data-rc-titel>' . V::h(Recall::datumTitel($a)) . '</span> <input name="faellig" inputmode="numeric" placeholder="TT.MM.JJJJ" maxlength="10" required value="' . V::h(Zeiten::lang($a ? Recall::termin($a, Zeiten::heute()) : Zeiten::heute())) . '" data-rc-faellig></label>' : '');
     }
 
     /** Einen Patienten vormerken: aus der Patientenkarte (rid) oder über die Suche im Verzeichnis. */
@@ -186,13 +205,15 @@ final class RecallSeite {
     // ---- Anlass, Verlauf, Einstellungen --------------------------------------------------------------------------------------
 
     public function anlass(int $id, array $in = []): string {
-        $a = $in + ($this->r->anlaesse()[$id] ?? ['name' => '', 'symbol' => 'glocke', 'art' => 'abstand', 'monat' => 10, 'abstand' => 12]);
-        $o = '<label>Name <input name="name" maxlength="40" required value="' . V::h((string)$a['name']) . '" placeholder="z. B. Grippeimpfung"></label><p class="muted">Der Name steht nur hier, nie in der Nachricht.</p>'
+        $a = $in + ($this->r->anlaesse()[$id] ?? ['name' => '', 'symbol' => 'glocke', 'art' => 'abstand', 'monat' => 10, 'abstand' => 12, 'vorlauf' => 0, 'text' => '', 'quelle' => '']);
+        $o = '<label>Name <input name="name" maxlength="40" required value="' . V::h((string)$a['name']) . '" placeholder="z. B. Grippeimpfung"></label>'
+            . '<label>So steht es in der Nachricht <input name="text" maxlength="' . Recall::TEXT_MAX . '" value="' . V::h((string)$a['text']) . '" placeholder="leer = ohne Anlass"></label><p class="muted">'
+            . ($a['quelle'] === 'sono' ? 'Sono hängt die Untersuchung an, z. B. „Ultraschallkontrolle Schilddrüse“.' : 'E-Mails und SMS können andere mitlesen. Leer lassen, wenn der Patient nur allgemein erinnert werden soll.') . '</p>'
             . '<label>Wie oft? <select name="art" data-rc-art>';
         foreach (Recall::ARTEN as $k => $t) $o .= '<option value="' . $k . '"' . ($a['art'] === $k ? ' selected' : '') . '>' . $t . '</option>';
         $o .= '</select></label><label data-rc-nur="monat">Monat <select name="monat">';
         foreach (Recall::MONATE as $k => $t) $o .= '<option value="' . $k . '"' . ((int)$a['monat'] === $k ? ' selected' : '') . '>' . $t . '</option>';
-        $o .= '</select></label><label data-rc-nur="abstand">Abstand in Monaten <input name="abstand" type="number" min="1" max="240" value="' . max(1, (int)$a['abstand']) . '"></label><fieldset class="vz-symwahl"><legend>Symbol</legend>';
+        $o .= '</select></label><label data-rc-nur="abstand">Abstand in Monaten <input name="abstand" type="number" min="1" max="240" value="' . max(1, (int)$a['abstand']) . '"></label><label>Vorlauf in Wochen <input name="vorlauf" type="number" min="0" max="' . Recall::VORLAUF_MAX . '" value="' . V::h((string)$a['vorlauf']) . '" title="So viele Wochen vor dem Termin ist die Erinnerung fällig"></label><fieldset class="vz-symwahl"><legend>Symbol</legend>';
         foreach (Recall::SYMBOLE as $s) $o .= '<label title="' . $s . '"><input type="radio" name="symbol" value="' . $s . '"' . ($a['symbol'] === $s ? ' checked' : '') . '><span>' . V::icon($s) . '</span></label>';
         $o = '<section class="card rc-neu"><h2>' . ($id > 0 ? 'Anlass bearbeiten' : 'Neuer Anlass') . '</h2>' . $this->form('anlass', ['id' => $id], $o . '</fieldset><div class="vz-reihe"><button class="primary" type="submit">Speichern</button><a class="button secondary" href="' . self::PFAD . '">Abbrechen</a></div>');
         if ($id > 0) $o .= $this->form('anlass-loeschen', ['id' => $id], '<button class="danger" type="submit" data-loeschen="Mit allen Einträgen löschen?">Anlass löschen</button>', ' class="rc-weg-form"');
@@ -208,20 +229,26 @@ final class RecallSeite {
         return $o . '</ul></section>';
     }
 
+    /** Hinweis, wenn die SMS mit dem längsten Anlass zu lang wird (dann lässt der Versand ihn weg). */
+    private function smsLaenge(array $e): string {
+        $n = $this->r->smsLaenge($e);
+        return $n <= Recall::SMS_MAX ? '' : '<p class="notice warn">Mit Link und Anlass wird die SMS bis zu ' . $n . ' Zeichen lang, erlaubt sind ' . Recall::SMS_MAX . '. Zu lange SMS gehen ohne den Anlass hinaus. Bitte den Text etwas kürzen.</p>';
+    }
+
     public function einstellungen(array $in = []): string {
         $e = array_intersect_key($in, Recall::VORGABE) + $this->r->einstellungen();
         $zahl = static fn(string $k, string $t, int $min, int $max): string => '<label>' . $t . ' <input name="' . $k . '" type="number" min="' . $min . '" max="' . $max . '" required value="' . V::h((string)$e[$k]) . '"></label>';
         $o = '<section class="card" id="grenzen"><div class="kartenkopf"><h2>Wie schnell verschickt wird</h2>' . V::hilfe('Erinnerungen gehen einzeln und mit Abstand hinaus, damit der E-Mail-Anbieter das Konto nicht sperrt. Rechnungen, Dokumente und Fragebögen gehen immer sofort und zählen bei der Grenze für den Tag mit. Ein normales Gmail-Konto erlaubt etwa 500 E-Mails am Tag, ein Firmenkonto von Google etwa 2.000; beim eigenen Anbieter bitte nachsehen.') . '</div>'
             . '<div class="form-zwei"><div>' . $zahl('je_stunde', 'Höchstens in der Stunde', 1, Recall::JE_STUNDE_MAX) . $zahl('je_tag', 'Höchstens am Tag, mit allen anderen E-Mails', 1, Recall::JE_TAG_MAX) . '</div>'
             . '<div>' . $zahl('von', 'Von (Uhr)', 0, 22) . $zahl('bis', 'Bis (Uhr)', 1, 23) . '<p class="muted">Nur an Tagen, an denen die Praxis geöffnet hat.</p></div></div></section>';
-        $o .= '<section class="card" id="texte"><div class="kartenkopf"><h2>Text der Nachricht</h2>' . V::hilfe('Der Text gilt für alle Anlässe und nennt nie, worum es geht: E-Mails und SMS können andere mitlesen. {{abbestellen}} ist der Link, mit dem sich der Patient mit einem Klick abmeldet. Eine Zeile, zu der eine Angabe fehlt, entfällt.') . '</div>'
+        $o .= '<section class="card" id="texte"><div class="kartenkopf"><h2>Text der Nachricht</h2>' . V::hilfe('Der Text gilt für alle Anlässe. {{anlass}} ist, worum es geht, z. B. „Ultraschallkontrolle Schilddrüse“: Es steht am Anlass unter „So steht es in der Nachricht“; ist dort nichts eingetragen, entfällt die Zeile. Der Name des Patienten steht nie im Text, und der Betreff nennt nichts: E-Mails und SMS können andere mitlesen. {{abbestellen}} ist der Link, mit dem sich der Patient mit einem Klick abmeldet. Eine Zeile, zu der eine Angabe fehlt, entfällt; deshalb steht {{abbestellen}} immer in einer eigenen Zeile.') . '</div>'
             . '<label>Link zur Terminbuchung (freiwillig) <input name="termin" type="url" maxlength="300" placeholder="https://" value="' . V::h($e['termin']) . '"></label>'
             . '<div class="form-zwei"><div><label>Betreff der E-Mail <input name="betreff" maxlength="150" required value="' . V::h($e['betreff']) . '"></label><label>E-Mail <textarea name="mail" rows="13" maxlength="4000" required>' . V::h($e['mail']) . '</textarea></label></div>'
-            . '<div><label>SMS <textarea name="sms" rows="6" maxlength="1000" required>' . V::h($e['sms']) . '</textarea></label><p class="muted">Platzhalter: ' . V::h(implode(' ', array_map(static fn($p) => '{{' . $p . '}}', Recall::PLATZHALTER))) . '</p>'
-            . '<details class="how"><summary>So sieht die E-Mail aus</summary><pre class="rc-probe">' . V::h($this->r->text($e['mail'], 'https://fragebogen.example.org/a/…', $e)) . '</pre></details></div></div></section>';
+            . '<div><label>SMS <textarea name="sms" rows="6" maxlength="1000" required>' . V::h($e['sms']) . '</textarea></label><p class="muted">Platzhalter: ' . V::h(implode(' ', array_map(static fn($p) => '{{' . $p . '}}', Recall::PLATZHALTER))) . '</p>' . $this->smsLaenge($e)
+            . '<details class="how"><summary>So sieht die E-Mail aus</summary><pre class="rc-probe">' . V::h($this->r->text($e['mail'], 'https://fragebogen.example.org/a/…', $e, 'Ultraschallkontrolle Schilddrüse')) . '</pre></details></div></div></section>';
         $o = $this->form('einstellungen', [], $o . '<div class="vz-reihe rc-speichern"><button class="primary" type="submit">Speichern</button></div>');
         $o .= '<section class="card" id="anlaesse"><div class="kartenkopf"><h2>Anlässe</h2><a class="ib haupt" href="' . self::PFAD . '?bearbeiten=neu" title="Neuer Anlass" aria-label="Neuer Anlass">' . V::icon('plus') . '</a></div><ul class="rc-liste">';
-        foreach ($this->r->anlaesse() as $id => $a) $o .= '<li><div><strong>' . V::icon($a['symbol']) . ' ' . V::h($a['name']) . '</strong><span class="muted">' . V::h(Recall::rhythmus($a)) . '</span></div><span></span><div class="rc-schritte"><a class="ib" href="' . self::adresse(['bearbeiten' => $id]) . '" title="Bearbeiten" aria-label="' . V::h($a['name']) . ' bearbeiten">' . V::icon('bearbeiten') . '</a></div></li>';
+        foreach ($this->r->anlaesse() as $id => $a) $o .= '<li><div><strong>' . V::icon($a['symbol']) . ' ' . V::h($a['name']) . '</strong><span class="muted">' . V::h(Recall::wann($a) . ($a['text'] !== '' ? ' · in der Nachricht: ' . $a['text'] : ' · ohne Anlass in der Nachricht')) . '</span></div><span></span><div class="rc-schritte"><a class="ib" href="' . self::adresse(['bearbeiten' => $id]) . '" title="Bearbeiten" aria-label="' . V::h($a['name']) . ' bearbeiten">' . V::icon('bearbeiten') . '</a></div></li>';
         return $o . '</ul></section>';
     }
 }

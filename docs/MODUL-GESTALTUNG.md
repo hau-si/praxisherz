@@ -176,7 +176,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Schutz und Sicherheit | `schloss` | `schutz`, `sicherheit`, `sperren` |
 | Zeitmodelle | `wartet` | `zeitmodell` |
 | Zeiten, Zeiterfassung, Zeitfenster | `uhr` | `zeiterfassung`, `zeitfenster`, `öffnungszeit`, `^zeiten ` |
-| Benachrichtigung und Erinnerung | `glocke` | `erinner`, `benachrichtig`, `^töne ` |
+| Benachrichtigung und Erinnerung | `glocke` | `erinner`, `vormerk`, `benachrichtig`, `^töne ` |
 | Urlaub | `reise` | `urlaub` |
 | Dienstplan, Wochenplan, Termine | `kalender` | `plan `, `termin` |
 | TIRADS-Rechner | `sono-schilddruese` | `tirads` |

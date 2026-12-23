@@ -161,6 +161,11 @@ details.how li { margin: 6px 0; }
 .so-dx small { color: #5c6e69; font-size: 12px; }
 #so-procedere { margin: 0 0 8px; font-size: 14px; }
 #so-procedere.so-neu { background: #fff8e6; border-color: #ecd28a; }
+#so-recall { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font-size: 14px; }
+#so-recall label.check { margin: 6px 0; font-weight: 400; }
+#so-recall .so-recall-tag { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; }
+#so-recall input[type="date"] { width: auto; margin: 0; padding: 5px 8px; font-size: 14px; }
+#so-recall .hinweis { margin: 6px 0; }
 #so-leistung [hidden] { display: none; }
 #so-leistung .so-seite { margin: 6px 0 0; }
 
