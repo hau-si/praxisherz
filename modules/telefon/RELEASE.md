@@ -1,5 +1,15 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.199
+
+- **G.722 (HD) aus allen Vorgaben genommen** (Meldung des Nutzers 23.12.2026: ging weder an den Telefonen in der Praxis noch über die Leitungen). Telefone und
+  Leitungen ohne eigene Codec-Wahl sprechen jetzt nur alaw und ulaw (vorher G.722 zuerst, außer bei voip2gsm und Fonial). Bei einer Leitung, für die
+  G.722 von Hand gewählt ist, bleibt die Wahl stehen – dort unter Einstellungen → Leitungen „1. Wahl“ auf „Vorgabe des Anbieters“ oder alaw stellen.
+  Der Browser als Telefon nutzt weiter Opus, wenn vorhanden. Nicht mit echten Telefonen geprüft.
+- Die zentrale Einrichtung der Snom-Telefone gibt jetzt auch die Codecs vor: `codec_priority_list` = pcma, pcmu, telephone-event (am Telefon:
+  Identity 1 → RTP → Codec). Gilt nach dem nächsten Abruf der Einrichtung durch das Telefon (z. B. Neustart). Name der Einstellung nur aus der
+  Dokumentation, nicht an einem echten Snom geprüft.
+
 ## 0.1.0-beta.198
 
 - Telefon an diesem Rechner: Der Agent (ab 2.24.0; Windows, Mac und Linux) telefoniert selbst; jede Person schaltet es am Symbol ein. Das Modul legt die
