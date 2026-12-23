@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.105
+
+- Patientenansicht im Editor wie im Briefkasten 0.1.0-beta.27: Lange Antworten brechen bei sehr großer Schrift um.
+
 ## 0.1.0-beta.104
 
 - **Anmeldung zur Lehrpraxis auf Wunsch in Du-Form** (Wunsch des Nutzers 23.12.2026): neuer Haken „Studierende duzen“ in den Bogen-Einstellungen dieses Bogens. Dann duzen die
