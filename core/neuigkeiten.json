@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.459",
+    "punkte": [
+      {
+        "titel": "Dokument erneut an T2med schicken",
+        "text": "Ist ein Dokument in T2med nicht angekommen? Öffnen Sie es unter „Erledigt“ und wählen Sie unter „Mehr“ den Punkt „Erneut an T2med schicken“. Nach der Rückfrage geht es noch einmal an Ihren PC.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.458",
     "punkte": [
       {

@@ -423,6 +423,21 @@ check(count($erg) === 1 && $j['platz'] === str_repeat('ab', 8) && $j['patient'][
 check($j['titel'] === mb_substr(Dokumente::titel($fd), 0, \PraxisherzGdt::TITEL_MAX) && $j['text'] === Dokumente::titel($fd), 'Titel auch als Befundzeile (ohne Eintrag)');
 check($fd['status'] === 'erledigt' && str_contains(implode('|', array_column(Dokumente::verlauf($idFax), 'text')), 'an den PC „Empfang“'), 'Verlauf nennt den PC');
 unlink($erg[0]);
+// Kam der Auftrag in T2med nicht an: fertiges Dokument noch einmal schicken (nur erledigt + in der Akte + GDT, an den PC dieses Browsers)
+$empfang = $gdtModul(['id' => str_repeat('ab', 8), 'name' => 'Empfang', 'online' => true]);
+check(Akte::nochmalMoeglich($empfang, $fd) && !Akte::nochmalMoeglich($empfang, ['status' => 'offen'] + $fd) && !Akte::nochmalMoeglich($empfang, ['p_nummer' => ''] + $fd), 'erneut schicken: nur fertige Dokumente mit Patientennummer');
+check(str_contains(wirft(fn() => Akte::nochmal($gdtModul(null), $idFax, 'Anna Muster'), 'erneut ohne PC'), 'Mein Arbeitsplatz') && glob("$dir/gdt-erg/gdt-*.json") === [], 'erneut schicken: ohne bekannten PC nichts');
+Akte::nochmal($empfang, $idFax, 'Carla Muster');
+$erg = glob("$dir/gdt-erg/gdt-*.json");
+$j = json_decode((string)file_get_contents($erg[0] ?? ''), true);
+check(count($erg) === 1 && $j['platz'] === str_repeat('ab', 8) && $j['patient']['nummer'] === '4711' && $j['pdf'] !== '' && $j['text'] === Dokumente::titel($fd), 'erneut schicken: derselbe Auftrag noch einmal');
+check(Dokumente::eins($idFax)['status'] === 'erledigt' && str_contains(implode('|', array_column(Dokumente::verlauf($idFax), 'text')), 'Erneut per GDT an T2med geschickt, an den PC „Empfang“'), 'erneut schicken: bleibt erledigt, Verlauf nennt es');
+$knoepfe = new ReflectionMethod(\PraxisherzDokumente\Ansicht::class, 'aktionen');
+\PraxisherzDokumente\Ansicht::$r = ["eingang" => true, "vidieren" => false, "fax" => false, "admin" => false];
+$zeile = $knoepfe->invoke(null, Dokumente::eins($idFax), [], $empfang);
+check(str_contains($zeile, 'name="aktion" value="akte-nochmal"') && str_contains($zeile, 'data-frage="Wirklich neu schicken?"'), 'erneut schicken: Zeile im Menü „Mehr“ mit Rückfrage');
+check(!str_contains($knoepfe->invoke(null, ['p_nummer' => ''] + Dokumente::eins($idFax), [], $empfang), 'akte-nochmal'), 'erneut schicken: ohne Patientennummer keine Zeile');
+unlink($erg[0]);
 // Device Flow und GDT zusammen: Lehnt T2med den Device Flow ab, geht es per GDT weiter (mit Grund im Verlauf); bei ungeklärtem Ausgang nicht
 @mkdir("$dir/zugang-beide");
 $beide = json_decode((string)file_get_contents("$dir/verbindungen/dokumente.json"), true);

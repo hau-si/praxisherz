@@ -406,6 +406,25 @@ final class Akte {
         return true;
     }
 
+    /** Lässt sich ein fertiges Dokument noch einmal per GDT an T2med schicken (liegt in der Akte, GDT an, Patientennummer und Datei da)? */
+    public static function nochmalMoeglich(\PraxisherzModul $k, array $d): bool {
+        return $d['status'] === 'erledigt' && (int)$d['abgelegt'] > 0 && self::gdt($k) && preg_match('/^[1-9][0-9]{0,11}$/D', ltrim((string)$d['p_nummer'], '0')) === 1
+            && is_file($datei = Dokumente::pfad($d)) && filesize($datei) <= self::MAX_AKTE;
+    }
+
+    /**
+     * Fertiges Dokument noch einmal per GDT an T2med schicken (Wunsch des Nutzers 23.12.2026: der Auftrag kam in T2med nicht an). Nur nach Rückfrage
+     * auf der Seite; geht an den PC, an dem gerade gearbeitet wird. Das Dokument bleibt erledigt. Lag das erste doch in der Akte, liegt es danach doppelt.
+     */
+    public static function nochmal(\PraxisherzModul $k, int $id, string $wer, ?int $jetzt = null): void {
+        $d = Dokumente::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+        if (!self::nochmalMoeglich($k, $d)) throw new \InvalidArgumentException('Dieses Dokument lässt sich nicht erneut per GDT schicken.');
+        $platz = \PraxisherzGdt::platzHier($k, 'Es wurde nichts geschickt.');
+        $titel = Dokumente::titel($d);
+        \PraxisherzGdt::schreiben($k, 'dokumente', self::patient($d), (int)$d['eintrag_ok'] ? self::eintragText($d) : $titel, (string)file_get_contents(Dokumente::pfad($d)), $titel, $platz, $jetzt);
+        Dokumente::vermerken($id, $wer, 'Erneut per GDT an T2med geschickt, an den PC „' . (string)($k->arbeitsplatz()['name'] ?? '') . '“');
+    }
+
     private static function abgelegt(int $id, string $wer, int $jetzt): void {
         Dokumente::setzen($id, ['status' => 'erledigt', 'abgelegt' => $jetzt, 'abgelegt_von' => mb_substr($wer, 0, 80), 'erledigt' => $jetzt, 'erledigt_von' => mb_substr($wer, 0, 80), 'fehler' => '', 'akte_unklar' => '']);
     }
