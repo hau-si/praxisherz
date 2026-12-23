@@ -53,7 +53,6 @@ jobs:
       - run: go vet .
       - run: go test -v -run "Ton|Kanal|Gleiches|T2med" .
       - name: Kanal zwischen SYSTEM-Dienst und gewöhnlichem Benutzer
-        continue-on-error: true
         run: ../../../scripts/windows-kanal-probe.ps1
   # Zielplattform: dieselben Tests mit Python, PHP und OpenSSL aus Ubuntu 26.04, dazu die Ende-zu-Ende-Prüfung
   # mit echtem nginx und php-fpm (ohne systemd, Dienste werden von Hand gestartet).
