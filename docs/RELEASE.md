@@ -1,5 +1,16 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.464
+
+- Agent 2.26.1: Telefonieren im Agent unter Windows (Meldung des Nutzers: Die Symbole Tischtelefon/Kopfhörer fehlten im Fenster). Ursache: Das
+  Programm am Symbol verlangte am lokalen Kanal zum Dienst mehr Rechte, als der Dienst einer angemeldeten Person gibt; Windows lehnte das ab.
+  Jetzt verlangt es genau die erlaubten.
+- Klappt das Telefon an einem Rechner nicht, steht der Grund im Protokoll des Agents („Telefon an diesem Rechner: …“), je Grund einmal.
+- Prüfung bei GitHub: Die Tests von Kanal, Telefon und T2med-Anmeldung des Agents laufen dort jetzt zusätzlich unter echtem Windows. Drei
+  Tests, die je nach Uhrzeit oder Zufall scheiterten, sind behoben.
+- Hier nur unter Wine und mit Tests geprüft, nicht an einem Praxis-PC.
+- Verzeichnis: Fehlt der Bogen zur Einwilligung, nennt die Meldung die Stelle zum Einstellen (Fragebogen 0.1.0-beta.95, Dokumente 0.1.0-beta.75).
+
 ## 0.22.0-beta.463
 
 - Telefon 0.1.0-beta.200 mitgeliefert: Einrichtung verschlüsselter Snom-Telefone berichtigt (siehe Release-Notizen des Telefons).

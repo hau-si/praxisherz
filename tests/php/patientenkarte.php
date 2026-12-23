@@ -161,7 +161,7 @@ foreach ($module as $m => [$text, $recht]) {
 foreach (['kasse' => 'Rechnung 84,20 €', 'telefon' => 'Überweisung', 'dokumente' => 'Facharztbrief Kardiologie', 'fragebogen' => 'Aufnahmebogen', 'signatur' => 'Datenschutz', 'sono' => 'Sono Schilddrüse'] as $m => $titel) {
     [$c, $j, $roh] = $ruf($m, ['umfang' => 'uebersicht']);
     check($c === 200 && ($j['offen'] ?? []) !== [] && str_contains(implode('|', array_column($j['verlauf'] ?? [], 'titel')), $titel), "$m: Übersicht: $roh");
-    foreach ([...$j['offen'], ...$j['verlauf']] as $z) check(($z['link'] === '' || str_starts_with($z['link'], "/$m/")) && $z['bereich'] !== '' && $z['zeit'] > 0 && !preg_match('/4711|ustermann|1970/', json_encode($z)), "$m: Zeile der Übersicht: " . json_encode($z, JSON_UNESCAPED_UNICODE));
+    foreach ([...$j['offen'], ...$j['verlauf']] as $z) check(($z['link'] === '' || str_starts_with($z['link'], "/$m/")) && $z['bereich'] !== '' && $z['zeit'] > 0 && !preg_match('/(?<!\d)4711(?!\d)|ustermann|(?<!\d)1970(?!\d)/', json_encode($z)), "$m: Zeile der Übersicht: " . json_encode($z, JSON_UNESCAPED_UNICODE));
     [, $j, $roh] = $ruf($m, ['umfang' => 'uebersicht'], 'mitarbeiter', 'gibtsnicht');
     check(($j['offen'] ?? []) === [] && ($j['verlauf'] ?? []) === [], "$m: ohne Recht keine Übersicht: $roh");
     check(!isset($ruf($m, [])[1]['verlauf']), "$m: die Karte bleibt schlank");

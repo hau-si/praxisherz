@@ -46,11 +46,14 @@ final class PatientenpostAnsicht {
         $fb = in_array('fragebogen', array_values($k->menue()['ids'] ?? []), true);
         if ((int)($z['anfrage'] ?? 0) > 0) $o .= '<p class="dk-klein">Fragebogen zur Einwilligung angefordert am ' . dk_h(date('d.m.Y H:i', (int)$z['anfrage'])) . ' – geht in der nächsten Minute hinaus.</p>';
         elseif (($z['einw'] ?? '') === 'geschickt') $o .= '<p class="dk-klein">Fragebogen zur Einwilligung geschickt am ' . dk_h(date('d.m.Y', (int)($z['einw_zeit'] ?? 0))) . ', noch nicht ausgefüllt.</p>';
+        if (($w = Patientenpost::wartet($f)) !== null) $o .= '<p role="status"><strong>' . Ansicht::ico('uhr') . 'Wartet auf die Antwort des Patienten</strong> Stimmt der Patient zu, geht dieses Dokument von selbst per E-Mail hinaus, mit dem Passwortweg, den er wählt (veranlasst von '
+            . dk_h($w['wer']) . ').</p><button class="button secondary" name="dann" value="nicht-von-selbst" formnovalidate>Nicht von selbst senden</button> ';
         if ($fb && (int)($z['anfrage'] ?? 0) === 0) {
-            $gruende = ['adresse' => 'keine E-Mail-Adresse und keine Handynummer', 'bogen' => 'im Fragebogen ist kein Bogen zur Einwilligung eingestellt', 'versand' => 'Versand gescheitert', 'daten' => 'Name oder Geburtsdatum fehlt'];
+            $gruende = ['adresse' => 'keine E-Mail-Adresse und keine Handynummer', 'bogen' => 'kein Bogen zur Einwilligung eingestellt (Fragebogen → Einstellungen → Versand und Einwilligung)', 'versand' => 'Versand gescheitert', 'daten' => 'Name oder Geburtsdatum fehlt'];
             if ((string)($z['anfrage_stand'] ?? '') !== '') $o .= '<p class="dk-klein">Letzter Versuch ging nicht: ' . dk_h($gruende[(string)$z['anfrage_stand']] ?? 'unbekannter Grund') . '.</p>';
             $o .= '<button class="button secondary mit-icon" name="dann" value="einwilligung" formnovalidate title="Der Patient bekommt den Fragebogen „Versand und Einwilligung“ per E-Mail, ohne E-Mail-Adresse per SMS, und unterschreibt dort.">'
-                . Ansicht::ico('mail') . (($z['einw'] ?? '') === 'geschickt' ? 'Fragebogen erneut schicken' : 'Fragebogen zur Einwilligung schicken') . '</button>';
+                . Ansicht::ico('mail') . (($z['einw'] ?? '') === 'geschickt' ? 'Fragebogen erneut schicken' : 'Fragebogen zur Einwilligung schicken') . '</button>'
+                . ($w === null ? '<p class="dk-klein">Stimmt der Patient dort zu, geht dieses Dokument danach von selbst per E-Mail hinaus.</p>' : '');
         }
         return $o . '</div>';
     }
@@ -78,6 +81,7 @@ final class PatientenpostAnsicht {
         if ($status === 'entwurf') {
             $o = '<section class="card dk-karte dk-pp"><h3>E-Mail an den Patienten</h3>';
             if ($p['nachname'] === '') $o .= '<p class="dk-hinweis-warn"><strong>' . Ansicht::ico('person') . 'Bitte oben zuerst den Patienten eintragen.</strong></p>';
+            if (($grund = Patientenpost::warteFehler($f)) !== '') $o .= '<p class="error">' . dk_h($grund) . '</p>';
             $bereit = $k->nachrichtenBereit();
             if (!$bereit['mail']) $o .= '<p class="error">Es fehlt eine E-Mail-Adresse zum Senden. <a href="/verwaltung/verbindungen?v=mail">Jetzt einrichten</a> (nur Admin)</p>';
             $passwort = $d['passwort'] !== '' ? $d['passwort'] : ($bereit['sms'] ? 'sms' : 'geb');

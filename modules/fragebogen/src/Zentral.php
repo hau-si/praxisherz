@@ -169,13 +169,16 @@ final class Zentral {
         return $n;
     }
 
-    /** Bogen für „Versand und Einwilligung“: Einstellung, sonst das mitgelieferte Muster. */
+    /** Bogen für „Versand und Einwilligung“: Einstellung, sonst das eingeschaltete Muster, sonst der erste eingeschaltete Bogen dieser Art (z. B. selbst importiert). */
     public static function bogenId(): int {
         $id = (int)Speicher::wert('einw_bogen', '0');
         if ($id > 0 && Boegen::eins($id)) return $id;
-        $s = Speicher::pdo()->prepare('SELECT id FROM boegen WHERE muster = ? ORDER BY id LIMIT 1');
-        $s->execute([self::MUSTER]);
-        return (int)($s->fetchColumn() ?: 0);
+        $muster = $anderer = $aus = 0;
+        foreach (Boegen::alle() as $b) {
+            if ($b['muster'] === self::MUSTER) { if ($b['aktiv']) $muster = $muster ?: $b['id']; else $aus = $aus ?: $b['id']; }
+            elseif ($b['aktiv'] && self::istEinwilligung($b['daten'])) $anderer = $anderer ?: $b['id'];
+        }
+        return $muster ?: ($anderer ?: $aus);
     }
 
     public static function bogenSetzen(int $id): void {

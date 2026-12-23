@@ -38,9 +38,13 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.463 (Agent 2.26.0), Dokumente (`dokumente`) 0.1.0-beta.74, Sono (`sono`) 0.1.0-beta.54, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.94, Briefkasten 0.1.0-beta.20, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.157, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.108, Telefon 0.1.0-beta.200, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.464 (Agent 2.26.1), Dokumente (`dokumente`) 0.1.0-beta.75, Sono (`sono`) 0.1.0-beta.54, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.95, Briefkasten 0.1.0-beta.20, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.157, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.108, Telefon 0.1.0-beta.201, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Dokument nach der Einwilligung von selbst verschicken (Dokumente beta.75, Fragebogen beta.95, Basis beta.464; Wunsch des Nutzers 23.12.2026, keine Entwürfe gezeigt)
+
+- `Patientenpost::einwilligungAnfordern` setzt am Entwurf `faxe.mail.danach` {zeit, wer, praxis} (`wartet()`); `wartende()` (in `abgleichen`, jede Minute und beim Öffnen des Ausgangs) sendet nur bei `ohneRueckfrage` (schriftlich) mit Adresse und Passwortweg aus dem Verzeichnis, einmal und nie auf einem anderen Weg; Ablehnung oder Hindernis ⇒ `danach_fehler` (Hinweis `liegen` in `Faxen::hinweise`). `Zentral::bogenId` im Fragebogen: Einstellung > eingeschaltetes Muster > erster eingeschalteter Bogen mit `istEinwilligung`. Nur Tests.
 
 ### Verschlüsselte Snom-Telefone: TLS im Outbound-Proxy (Telefon beta.200, Basis beta.463; Meldung des Nutzers 23.12.2026)
 
@@ -77,6 +81,7 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 
 ### Telefonieren im Agent (Basis beta.457, Agent 2.24.0, Telefon beta.198; Wünsche des Nutzers 23.12.2026, Wahl: Entwurf A mit zwei Symbolen)
 
+- **Lokaler Kanal unter Windows (Basis beta.464, Agent 2.26.1):** Die Pipe zum Dienst nur mit genau `kanalZugriff` öffnen (`pipeOeffnen`), nie mit GENERIC_WRITE – das enthält FILE_CREATE_PIPE_INSTANCE, und Windows lehnt dann ab. **Wine prüft keine Rechte an Pipes**; deshalb der Job `windows` in `pruefung.yml`. Gründe stehen im Protokoll (`Ton.warumMelden`, „Telefon an diesem Rechner: …“). Telefonfenster: `ursache()` in `fenster.js` fragt bei „nicht verbunden“ dieselbe Adresse per POST und nennt den Grund; warum es am Mac des Nutzers nicht verbindet, ist offen.
 - **Vorgaben:** jede Person schaltet selbst ein (keine Adminfreigabe, Admin entfernt nur), Tischtelefon am Platz ist Vorgabe, es klingelt nur das gewählte Gerät, das Telefonfenster im Browser bleibt Rückfall. **Nie von selbst annehmen, was nicht an diesem Rechner ausgelöst wurde.**
 - **Aufbau:** Dienst (root) reicht nur durch: `dienst_telefon.go` + `kanal_*.go`, Socket `telefon.sock` im Datenordner, nur für die Person am Bildschirm (Peer-Kennung), nur `POST /telefon` und `GET /telefon/ws` → nginx `/agent/telefon[/ws]` (Port 8444, `Web::agentPruefen` verlangt das eingetragene Zertifikat) → `modules/telefon/src/AgentTelefon.php` (stand|einschalten|da|aus|telefone|nummer, `<daten>/pc-selbst.json`). Programm am Symbol: `ton.go` (Zustand, Seite auf 127.0.0.1 unter Zufallsschlüssel, `Tun` prüft jeden Auftrag), `ton/ton.js` (SIP/WebRTC mit JsSIP, gleiche Datei wie im Modul – Test), `tonbrowser_*.go` (unsichtbarer Chrome/Edge/Chromium mit eigenem Profil; am Mac über `open`, damit die Mikrofonfreigabe zum Browser gehört), `ton_skript.go` (`--telefon ton stand|geraet|telefone|tun`; Aufträge nur über die Standardeingabe).
 - **Namen, Nummern und das Passwort der Nebenstelle nie in Dateien:** die Skripte sehen nur `lage` {n, lage} (Env `PRAXISHERZ_TON`) und fragen bei Änderung. `symbol-linux.py` (Klassen `Ton`, `Anruf.ton_zeichnen`) und `symbol-macos.js` (`ton*`, `anrufZeichnen`) gleich halten.

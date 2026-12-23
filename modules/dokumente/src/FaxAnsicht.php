@@ -17,7 +17,7 @@ final class FaxAnsicht {
         'pp-entwurf' => 'Im Ausgang abgelegt. Jetzt E-Mail und Passwortweg prüfen.', 'pp-gesendet' => 'Die E-Mail ist unterwegs; das Passwort folgt per SMS bzw. ist das Geburtsdatum.',
         'pp-nochmal' => 'Wieder ein Entwurf. Beim Senden gibt es ein neues Passwort.',
         'pp-einwilligung-zurueck' => 'Zurückgenommen: Es wurde nichts verschickt.', 'pp-senden-zurueck' => 'Zurückgenommen: Es wurde nichts verschickt. Der Entwurf ist wieder da.',
-        'pp-einwilligung' => 'Angefordert. Das Modul Fragebogen schickt dem Patienten in der nächsten Minute den Fragebogen „Versand und Einwilligung“ (per E-Mail, sonst per SMS).'];
+        'pp-einwilligung' => 'Angefordert. Das Modul Fragebogen schickt dem Patienten in der nächsten Minute den Fragebogen „Versand und Einwilligung“ (per E-Mail, sonst per SMS). Stimmt er zu, geht das Dokument danach von selbst hinaus.', 'pp-nicht-von-selbst' => 'Das Dokument geht nicht mehr von selbst hinaus. Der Fragebogen bleibt beim Patienten.'];
     public const STAND = ['mail' => 'E-Mail wird verschickt', 'sms' => 'Passwort per SMS unterwegs', 'queued' => 'Wartet auf die Leitung', 'preparing' => 'Wird vorbereitet', 'calling' => 'Wählt', 'sending' => 'Sendet', 'retry' => 'Wartet auf den nächsten Versuch', 'abbruch' => 'Wird abgebrochen'];
 
     private static function u(array $q = []): string { return Ansicht::u('/ausgang', $q); }
@@ -28,9 +28,9 @@ final class FaxAnsicht {
         // Eine ruhige graue Zeile; ein Schild trägt nur, was nicht geklappt hat
         $n = count(Faxen::versuche($f));
         $wann = (int)($f['fertig'] ?: ($f['auftrag_zeit'] ?: $f['erstellt']));
-        $info = [['mail' => 'E-Mail', 'kim' => 'KIM'][$f['weg']] ?? 'Fax', match ($f['status']) { 'entwurf' => 'Entwurf', 'wartet' => self::STAND[$f['stand']] ?? 'Unterwegs', default => '' }, Ansicht::kurz($wann),
+        $info = [['mail' => 'E-Mail', 'kim' => 'KIM'][$f['weg']] ?? 'Fax', match ($f['status']) { 'entwurf' => Patientenpost::wartet($f) !== null ? 'Wartet auf Einwilligung' : 'Entwurf', 'wartet' => self::STAND[$f['stand']] ?? 'Unterwegs', default => '' }, Ansicht::kurz($wann),
             $n > 1 || ($n === 1 && $f['status'] === 'wartet' && $f['stand'] === 'retry') ? $n . ($n === 1 ? ' Versuch' : ' Versuche') : '', (int)$f['seiten'] . ((int)$f['seiten'] === 1 ? ' Seite' : ' Seiten')];
-        $marke = ['fehler' => '<span class="tag err">Nicht gesendet</span>', 'abgebrochen' => '<span class="tag">Abgebrochen</span>'][$f['status']] ?? '';
+        $marke = ['fehler' => '<span class="tag err">Nicht gesendet</span>', 'abgebrochen' => '<span class="tag">Abgebrochen</span>'][$f['status']] ?? (Patientenpost::warteFehler($f) !== '' ? '<span class="tag err">Bitte ansehen</span>' : '');
         return '<a class="vg-zeile dk-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" href="' . dk_h($ziel) . '"' . ($aktiv ? ' aria-current="true"' : '') . '><strong>'
             . dk_h($f['name'] !== '' ? $f['name'] : ($f['weg'] === 'mail' ? 'Noch kein Patient' : 'Noch kein Empfänger')) . '</strong><span class="dk-ztext">' . dk_h($f['titel']) . '</span><small>' . dk_h(Ansicht::infozeile($info)) . '</small>'
             . ($marke !== '' ? '<span class="vg-marken">' . $marke . '</span>' : '') . '</a>';

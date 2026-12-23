@@ -279,9 +279,10 @@ final class Faxen {
     public static function zahlen(): array {
         $z = ['entwurf' => 0, 'wartet' => 0, 'fehler' => 0, 'gesendet' => 0, 'abgebrochen' => 0];
         foreach (Speicher::pdo()->query('SELECT status, COUNT(*) n FROM faxe GROUP BY status') as $r) if (isset($z[$r['status']])) $z[$r['status']] = (int)$r['n'];
-        $s = Speicher::pdo()->prepare("SELECT COUNT(*) FROM faxe WHERE status = 'entwurf' AND erstellt < ? AND geaendert < ?");
+        $s = Speicher::pdo()->prepare("SELECT COUNT(*) FROM faxe WHERE status = 'entwurf' AND erstellt < ? AND geaendert < ? AND mail NOT LIKE '%\"danach\":{%'");      // wartet auf die Einwilligung des Patienten: nicht vergessen
         $s->execute([time() - self::ENTWURF_ALT, time() - self::ENTWURF_ALT]);
         $z['vergessen'] = (int)$s->fetchColumn();
+        $z['liegen'] = (int)Speicher::pdo()->query("SELECT COUNT(*) FROM faxe WHERE status = 'entwurf' AND weg = 'mail' AND mail LIKE '%\"danach_fehler\":\"_%'")->fetchColumn();
         return $z + ['offen' => $z['entwurf'] + $z['wartet'] + $z['fehler'], 'fertig' => $z['gesendet'] + $z['abgebrochen'], 'buch' => count(self::kontakte())];
     }
 
@@ -860,6 +861,7 @@ final class Faxen {
         $n = $z['fehler'];
         $alt = $z['vergessen'];
         $h = $alt > 0 ? [['titel' => $alt === 1 ? '1 Entwurf wartet im Ausgang' : $alt . ' Entwürfe warten im Ausgang', 'text' => 'Seit mehr als zwei Stunden nicht gesendet', 'marke' => '', 'stufe' => 'warn', 'zahl' => $alt, 'link' => $base . '/ausgang']] : [];
+        if (($l = $z['liegen']) > 0) array_unshift($h, ['titel' => $l === 1 ? '1 Dokument ging nicht von selbst an den Patienten' : $l . ' Dokumente gingen nicht von selbst an die Patienten', 'text' => 'Die Antwort des Patienten ist da, bitte im Ausgang ansehen', 'marke' => '', 'stufe' => 'err', 'zahl' => $l, 'link' => $base . '/ausgang']);
         return $n > 0 ? [['titel' => $n === 1 ? '1 Fax nicht gesendet' : $n . ' Faxe nicht gesendet', 'text' => 'Im Fax-Ausgang erneut senden oder löschen', 'marke' => '', 'stufe' => 'err', 'zahl' => $n, 'link' => $base . '/ausgang'], ...$h] : $h;
     }
 }

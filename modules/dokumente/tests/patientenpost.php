@@ -181,6 +181,54 @@ check(str_contains(PatientenpostAnsicht::rechts(Faxen::eins($ew), $kf), 'angefor
 Patientenpost::senden($k, $ew, ['email' => 'erika@example.org', 'passwort' => 'geb', 'form' => 'zip', 'muendlich' => '1'], $anna);
 $m = $meldungen();
 check(Faxen::eins($ew)['status'] === 'wartet' && count($m) === 1 && $m[0]['einwilligung'] === 'ja' && $m[0]['einw_quelle'] === 'muendlich' && $m[0]['wer'] === 'Anna Muster', 'mündlich: gesendet und gemeldet: ' . json_encode($m));
+// Nach der Antwort auf den Fragebogen geht das Dokument von selbst hinaus, so wie der Patient es gewählt hat
+$offen = ['einw' => '', 'einw_quelle' => '', 'einw_zeit' => 0, 'dokumente' => '', 'email' => 'erika@example.org', 'handy' => '', 'passwort' => '', 'anfrage' => 0, 'anfrage_stand' => ''];
+$warten = static function (string $titel) use (&$zentral, $offen, $brief, $anna, $meldungen): int {
+    $zentral = $offen;
+    $id = Faxen::druckAblegen(Patientenpost::DRUCKER, $brief, $titel);
+    Patientenpost::patientSetzen($id, ['nachname' => 'Beispiel', 'vorname' => 'Erika', 'geburtsdatum' => '12.05.1985', 'quelle' => 'telefonbuch'], 'Anna Muster');
+    Patientenpost::einwilligungAnfordern($id, ['email' => 'erika@example.org', 'passwort' => 'geb', 'form' => 'pdf'], $anna, 'Praxis Dr. Beispiel');
+    $meldungen();
+    return $id;
+};
+$w1 = $warten('Befund wartet');
+check(Patientenpost::wartet(Faxen::eins($w1))['wer'] === 'Anna Muster' && str_contains(PatientenpostAnsicht::rechts(Faxen::eins($w1), $kf), 'Wartet auf die Antwort des Patienten'), 'wartet und zeigt es');
+foreach ([['einw' => 'geschickt', 'einw_quelle' => 'fragebogen', 'einw_zeit' => time()], ['einw' => 'ja', 'einw_quelle' => 'muendlich', 'einw_zeit' => time()], ['einw' => 'nein', 'einw_quelle' => 'fragebogen', 'einw_zeit' => time() - 86400], ['dokumente' => 'nein']] as $x) {
+    $zentral = $x + $offen;
+    Patientenpost::abgleichen($k);
+    check(Faxen::eins($w1)['status'] === 'entwurf' && Patientenpost::wartet(Faxen::eins($w1)) !== null, 'ohne neue schriftliche Antwort wartet es weiter: ' . json_encode($x));
+}
+$zentral = ['einw' => 'ja', 'einw_quelle' => 'fragebogen', 'einw_zeit' => time(), 'dokumente' => 'mail', 'email' => 'neu@example.org', 'handy' => '+491701112223', 'passwort' => 'sms'] + $offen;
+$ohnePraxis = new PraxisherzModul('dokumente', [], "$dir/verbindungen", "$dir/schluessel");       // Dienst im Hintergrund kennt den Namen der Praxis nicht
+Patientenpost::abgleichen($ohnePraxis);
+$f1 = Faxen::eins($w1); $d1 = Patientenpost::daten($f1); $n1 = count(glob("$dir/nachrichten/*.json") ?: []);
+check($f1['status'] === 'wartet' && $d1['an'] === 'neu@example.org' && $d1['passwort'] === 'sms' && $d1['form'] === 'pdf' && $d1['praxis'] === 'Praxis Dr. Beispiel' && $f1['von'] === 'Anna Muster', 'von selbst gesendet wie gewählt: ' . json_encode($d1));
+Patientenpost::abgleichen($ohnePraxis);
+check(count(glob("$dir/nachrichten/*.json") ?: []) === $n1, 'nur einmal');
+$meldungen();
+// Abgelehnt: bleibt Entwurf mit Hinweis
+$w2 = $warten('Befund abgelehnt');
+$zentral = ['einw' => 'ja', 'einw_quelle' => 'fragebogen', 'einw_zeit' => time(), 'dokumente' => 'nein'] + $offen;
+Patientenpost::abgleichen($k);
+$f2 = Faxen::eins($w2);
+check($f2['status'] === 'entwurf' && Patientenpost::wartet($f2) === null && str_contains(PatientenpostAnsicht::rechts($f2, $kf), 'nicht per E-Mail. Bitte in der Praxis') && str_contains((string)json_encode(Faxen::hinweise('/dokumente'), JSON_UNESCAPED_UNICODE), '1 Dokument ging nicht von selbst'), 'abgelehnt: Hinweis, nichts verschickt');
+Faxen::loeschen($w2);
+// Zugestimmt, aber für die gewählte SMS fehlt die Handynummer: Hinweis, kein anderer Weg
+$w3 = $warten('Befund ohne Handy');
+$zentral = ['einw' => 'ja', 'einw_quelle' => 'signatur', 'einw_zeit' => time(), 'dokumente' => 'mail', 'passwort' => 'sms'] + $offen;
+Patientenpost::abgleichen($k);
+check(Faxen::eins($w3)['status'] === 'entwurf' && str_contains(Patientenpost::warteFehler(Faxen::eins($w3)), 'Handynummer'), 'es fehlt etwas: ' . Patientenpost::warteFehler(Faxen::eins($w3)));
+Faxen::loeschen($w3);
+// Abgebrochen, anderer Patient, anderer Weg: geht nicht mehr von selbst hinaus
+foreach ([fn($i) => Patientenpost::nichtVonSelbst($i, $anna), fn($i) => Patientenpost::patientSetzen($i, ['nachname' => 'Anders', 'vorname' => 'Max'], 'Anna Muster'), fn($i) => Patientenpost::wegSetzen($i, 'fax', 'Anna Muster'), fn($i) => Patientenpost::anforderungZurueck($k, $i, $anna)] as $nr => $tun) {
+    $w4 = $warten('Befund Abbruch');
+    $tun($w4);
+    $zentral = ['einw' => 'ja', 'einw_quelle' => 'fragebogen', 'einw_zeit' => time(), 'dokumente' => 'mail', 'passwort' => 'geb'] + $offen;
+    Patientenpost::abgleichen($k);
+    check(Faxen::eins($w4)['status'] === 'entwurf', "nicht mehr von selbst ($nr)");
+    Faxen::loeschen($w4);
+}
+$meldungen();
 // „Rückgängig“: Die E-Mail bleibt kurz liegen; zurückgenommen ist der Eintrag wieder derselbe Entwurf
 $rg = Faxen::druckAblegen(Patientenpost::DRUCKER, $brief, 'Befund Rückgängig');
 Patientenpost::patientSetzen($rg, ['nachname' => 'Beispiel', 'vorname' => 'Erika', 'geburtsdatum' => '12.05.1985'], 'Berta Vorher');

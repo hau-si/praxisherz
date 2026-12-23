@@ -35,7 +35,7 @@ $ein->execute([$u, 'h:x', 'Datenschutz', $tag(5), time() + 86400, $hn, $hp, 0]);
 $d = Uebersicht::daten(true, '/signatur', $p);
 check(array_column($d['offen'], 'titel') === ['Aufklärung Belastungs-EKG', 'IGeL-Vertrag'] && array_column($d['offen'], 'stand') === ['noch offen', 'fehlgeschlagen'] && array_column($d['offen'], 'link') === ["/signatur/#v-$a", '/signatur/vorgaenge'], 'offen: ' . json_encode($d['offen'], JSON_UNESCAPED_UNICODE));
 check(array_column($d['verlauf'], 'stand') === ['in der Akte', 'unterschrieben', 'unterschrieben', 'widerrufen'] && $d['verlauf'][1]['text'] === 'noch nicht in der Akte' && $d['verlauf'][0]['link'] === "/signatur/ansehen/$u" && $d['verlauf'][2]['link'] === '', 'verlauf: ' . json_encode($d['verlauf'], JSON_UNESCAPED_UNICODE));
-check(!preg_match('/Geheim|4711|Mustermann|1970/', (string)json_encode($d)), 'kein Vertragstext, keine Patientendaten');
+check(!preg_match('/Geheim|(?<!\d)4711(?!\d)|Mustermann|(?<!\d)1970(?!\d)/', (string)json_encode($d)), 'kein Vertragstext, keine Patientendaten');
 check(Uebersicht::daten(false, '/signatur', $p) === ['offen' => [], 'verlauf' => []], 'ohne Recht nichts');
 check(count(Karte::zeilen(true, '/signatur', $p, '')) === 2 && count(Karte::zeilen(true, '/signatur', $p, (string)$a)) === 1, 'Patientenkarte unverändert');
 

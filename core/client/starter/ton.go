@@ -125,6 +125,9 @@ type Ton struct {
 	fehl                    int
 	pauseBis                time.Time
 	grund                   string
+	melden                  func(text string) // fürs Protokoll: warum das Telefon hier gerade nicht geht (nie Namen oder Nummern)
+	standFehl               int
+	gemeldetWarum           string
 	lauf                    *tonLauf
 	lfd                     int
 	lageAlt                 string
@@ -145,6 +148,7 @@ func tonOrdner() string {
 func neuesTon(ordner, eigen string) *Ton {
 	t := &Ton{ordner: ordner, eigen: eigen, jetzt: time.Now, wecken: make(chan struct{}, 1)}
 	t.fragen = t.dienstFragen
+	t.melden = func(text string) { symbolMelden(ordner, "Telefon an diesem Rechner: %s", text) }
 	t.browser = func(adresse string) error { return tonBrowserStarten(eigen, adresse) }
 	t.browserZu = func() { tonBrowserBeenden(eigen) }
 	if roh, err := os.ReadFile(filepath.Join(eigen, "wahl")); err == nil {
@@ -164,6 +168,7 @@ func tonStarten(ordner string) *Ton {
 	t := neuesTon(ordner, eigen)
 	t.browserZu() // Reste eines Absturzes
 	if err := t.skriptKanal(); err != nil {
+		t.melden("nicht möglich (" + err.Error() + ")")
 		return nil
 	}
 	ende := make(chan os.Signal, 1)
@@ -199,6 +204,48 @@ func dienstClient(ordner string) *http.Client {
 
 var errTonFern = errors.New("Der Praxisserver ist gerade nicht erreichbar.")
 
+// tonFern: errTonFern mit der Ursache fürs Protokoll.
+type tonFern struct{ warum string }
+
+func (f *tonFern) Error() string { return errTonFern.Error() }
+func (f *tonFern) Unwrap() error { return errTonFern }
+
+func tonAntwortWarum(code int) string {
+	switch code {
+	case http.StatusForbidden:
+		return "abgelehnt (HTTP 403: Zertifikat dieses Rechners nicht eingetragen, Modul gesperrt oder kein Platz am Bildschirm, z. B. Remotedesktop)"
+	case http.StatusNotFound:
+		return "der Server kennt das noch nicht (HTTP 404: Modul Telefon ab 0.1.0-beta.198 nötig)"
+	case http.StatusBadGateway:
+		return fmt.Sprintf("Server am Port %s nicht erreichbar (Firewall?) oder Modul Telefon gestoppt (HTTP 502)", AgentPort)
+	case http.StatusServiceUnavailable:
+		return fmt.Sprintf("dieser Rechner ist noch nicht mit Zertifikat angemeldet (Port %s am Server frei?)", AgentPort)
+	}
+	return fmt.Sprintf("unerwartete Antwort (HTTP %d)", code)
+}
+
+// warumMelden: jeden neuen Grund einmal ins Protokoll, einen Fehler erst beim dritten Mal hintereinander (kurz weg ist normal). warum = "" heißt: geht wieder.
+func (t *Ton) warumMelden(warum string, fehler bool) {
+	t.mu.Lock()
+	if fehler {
+		t.standFehl++
+	} else {
+		t.standFehl = 0
+	}
+	still := warum == t.gemeldetWarum || (fehler && t.standFehl < 3)
+	if !still {
+		t.gemeldetWarum = warum
+	}
+	t.mu.Unlock()
+	if still || t.melden == nil {
+		return
+	}
+	if warum == "" {
+		warum = "geht wieder"
+	}
+	t.melden(warum)
+}
+
 // dienstFragen: Frage an das Telefon-Modul über den Dienst. Ein „nein“ des Servers (ok = false) kommt als Fehler mit seinem Text.
 func (t *Ton) dienstFragen(aktion string, daten map[string]any) (map[string]any, error) {
 	if daten == nil {
@@ -208,12 +255,16 @@ func (t *Ton) dienstFragen(aktion string, daten map[string]any) (map[string]any,
 	roh, _ := json.Marshal(daten)
 	r, err := dienstClient(t.ordner).Post("http://praxisherz/telefon", "application/json", bytes.NewReader(roh))
 	if err != nil {
-		return nil, errTonFern
+		var u *url.Error
+		if errors.As(err, &u) {
+			err = u.Err
+		}
+		return nil, &tonFern{"Agent-Dienst nicht erreichbar (" + err.Error() + ")"}
 	}
 	defer r.Body.Close()
 	var a map[string]any
 	if json.NewDecoder(io.LimitReader(r.Body, 256<<10)).Decode(&a) != nil || a == nil {
-		return nil, errTonFern
+		return nil, &tonFern{tonAntwortWarum(r.StatusCode)}
 	}
 	if ok, _ := a["ok"].(bool); !ok {
 		text, _ := a["text"].(string)
@@ -263,7 +314,22 @@ func (t *Ton) schritt() {
 				t.tisch = telText(fmt.Sprintf("%v (%v)", m["name"], m["nummer"]), 60)
 			}
 		}
+		geht := t.moeglich
+		if err != nil && t.standFehl < 2 {
+			t.gefragt = jetzt.Add(5*time.Second - tonStandAlt) // bald noch einmal, nicht erst nach einer halben Minute
+		}
 		t.mu.Unlock()
+		var fern *tonFern
+		switch {
+		case errors.As(err, &fern):
+			t.warumMelden(fern.warum, true)
+		case err != nil:
+			t.warumMelden(err.Error(), true)
+		case !geht:
+			t.warumMelden("Die Telefonanlage ist noch nicht eingerichtet.", false)
+		default:
+			t.warumMelden("", false)
+		}
 	}
 	t.mu.Lock()
 	l := t.lauf

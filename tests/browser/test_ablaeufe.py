@@ -167,9 +167,11 @@ class Ablaeufe(unittest.TestCase):
         # Gemerkter Weg E-Mail (Versandt-Liste bleibt unberührt): ein Klick, nur die Warnung ohne schriftliche Einwilligung bleibt
         pg = self.seite('versand', '/kasse/', 1440)
         gesendet = self.aktionen(pg)
-        pg.locator('.vg-zeile .vg-zeile-kopf').last.click()
+        zeile = pg.locator('.vg-zeile').last
+        nr = zeile.get_attribute('data-id')
+        zeile.locator('.vg-zeile-kopf').click()
         f = pg.frame_locator('iframe')
-        f.locator('.invoice-send').wait_for()
+        f.locator(f'.invoice[data-id="{nr}"] .invoice-send').wait_for()      # nicht die Karte der vorher gezeigten Rechnung
         f.locator('.invoice-weg input[value=mail]').check()
         f.locator('.invoice-versand-feld input[type=email]').fill('erika@example.org')
         f.locator('.invoice-send', has_text='Verschicken (E-Mail)').click()

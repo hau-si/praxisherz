@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.464",
+    "punkte": [
+      {
+        "titel": "Telefonieren am Windows-PC",
+        "text": "Im Fenster am Herz-Symbol erscheinen jetzt auch unter Windows die beiden Symbole für Tischtelefon und Kopfhörer. Zeigt das Telefonfenster im Browser „nicht verbunden“, steht darunter jetzt der Grund.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Dokument nach der Einwilligung von selbst verschicken",
+        "text": "Klicken Sie im Ausgang auf „Fragebogen zur Einwilligung schicken“. Stimmt der Patient zu, geht das Dokument danach von selbst so hinaus, wie er es gewählt hat. Lehnt er ab, bekommen Sie einen Hinweis.",
+        "link": "/dokumente/ausgang",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.463",
     "punkte": [
       {

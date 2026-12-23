@@ -1581,6 +1581,15 @@ $V = \Praxisherz\Core\Verzeichnis::class;
 $ewId = $Z::bogenId();
 $ewB = Boegen::eins($ewId);
 check($ewId > 0 && $ewB['aktiv'] && $ewB['titel'] === 'Versand und Einwilligung' && $Z::istEinwilligung($ewB['daten']), 'Muster „Versand und Einwilligung“ eingeschaltet und gefunden');
+// Muster aus- und ein eigener Bogen dieser Art eingeschaltet (z. B. importiert): der eigene wird genommen; ohne ihn bleibt es beim Muster
+$ewKopie = Boegen::kopieren($ewId, 'Test');
+Boegen::einschalten($ewId, false, 'Test');
+check($Z::bogenId() === $ewId, 'eigener Bogen noch ausgeschaltet');
+Boegen::einschalten($ewKopie, true, 'Test');
+check($Z::bogenId() === $ewKopie, 'eigener eingeschalteter Bogen zur Einwilligung gefunden');
+Boegen::einschalten($ewId, true, 'Test');
+check($Z::bogenId() === $ewId, 'eingeschaltetes Muster geht vor');
+Boegen::einschalten($ewKopie, false, 'Test');
 check(!isset(array_values(array_filter(Boegen::fuerBriefkasten($ewB['daten'])['bausteine'], fn($b) => $b['id'] === 'einw'))[0]['einwilligung']), 'Bedeutung geht nicht an den Briefkasten');
 foreach (['rgversand', 'privat'] as $mu) {
     $ids = array_column(json_decode((string)file_get_contents(dirname(__DIR__) . "/muster/$mu.json"), true)['daten']['bausteine'], 'id');

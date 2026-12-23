@@ -394,3 +394,54 @@ func TestTelefonKanal(t *testing.T) {
 		t.Fatal("fremde Person darf fragen")
 	}
 }
+
+// Geht das Telefon hier nicht, steht der Grund im Protokoll: einmal je Grund, erst nach drei Fehlschlägen, und wenn es wieder geht.
+func TestTonGrundImProtokoll(t *testing.T) {
+	p := neueTonProbe(t)
+	var zeilen []string
+	p.melden = func(s string) { zeilen = append(zeilen, s) }
+	echt, fehler := p.fragen, error(nil)
+	p.fragen = func(was string, d map[string]any) (map[string]any, error) {
+		if fehler != nil {
+			return nil, fehler
+		}
+		return echt(was, d)
+	}
+	p.schritt()
+	if len(zeilen) != 0 {
+		t.Fatal(zeilen)
+	}
+	fehler = &tonFern{"Agent-Dienst nicht erreichbar (Access is denied.)"}
+	for i := 0; i < 12; i++ {
+		p.weiter(tonStandAlt)
+	}
+	if len(zeilen) != 1 || !strings.Contains(zeilen[0], "Access is denied") {
+		t.Fatal(zeilen)
+	}
+	fehler = nil
+	p.weiter(tonStandAlt)
+	p.weiter(tonStandAlt)
+	if len(zeilen) != 2 || zeilen[1] != "geht wieder" {
+		t.Fatal(zeilen)
+	}
+	p.server["moeglich"] = false
+	p.weiter(tonStandAlt)
+	if len(zeilen) != 3 || !strings.Contains(zeilen[2], "nicht eingerichtet") {
+		t.Fatal(zeilen)
+	}
+}
+
+// Die Ursache kommt aus der Antwort des Dienstes; die Person sieht weiter nur „nicht erreichbar“.
+func TestTonUrsache(t *testing.T) {
+	ton := neuesTon(t.TempDir(), t.TempDir())
+	_, err := ton.dienstFragen("stand", nil)
+	var f *tonFern
+	if !errors.As(err, &f) || !errors.Is(err, errTonFern) || err.Error() != errTonFern.Error() || !strings.HasPrefix(f.warum, "Agent-Dienst nicht erreichbar (") || strings.Contains(f.warum, "http://") {
+		t.Fatalf("%v %+v", err, f)
+	}
+	for code, teil := range map[int]string{403: "403", 404: "beta.198", 502: "8444", 503: "Zertifikat", 500: "HTTP 500"} {
+		if w := tonAntwortWarum(code); !strings.Contains(w, teil) {
+			t.Error(code, w)
+		}
+	}
+}
