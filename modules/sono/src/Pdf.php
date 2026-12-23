@@ -383,7 +383,8 @@ final class Pdf {
         $p->text($text['titel'], 17, true, 0, $farbe);
         $p->abstand(4);
         $geb = Studien::datumText((string)$s['geburtsdatum']);
-        $p->text('Patient: ' . $s['name'] . ($geb !== '' ? ', geb. ' . $geb : '') . ($s['nummer'] !== '' ? ' · Patientennummer ' . $s['nummer'] : ''), 10.5, true);
+        // Ohne Patientennummer (Wunsch des Nutzers, 23.12.2026): sie ist nur für die Praxis
+        $p->text('Patient: ' . $s['name'] . ($geb !== '' ? ', geb. ' . $geb : ''), 10.5, true);
         $zeit = (int)($s['bilder_zeit'] ?: $s['erstellt']);
         $p->text('Untersuchung am ' . date('d.m.Y', $zeit) . ($geraet !== '' ? ' · Gerät: ' . $geraet : '') . ' · Auftrag ' . $s['nr'], 10);
         $p->linie();

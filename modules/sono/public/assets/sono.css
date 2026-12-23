@@ -340,6 +340,20 @@ button.so-okopf .so-okurz { display: flex; flex-wrap: wrap; align-items: center;
 .so-rest { justify-content: flex-start; border-top: 1px solid #dce5e2; padding-top: 8px; }
 .so-feld { grid-column: 1 / -1; padding: 8px 12px 14px 20px; background: #f3faf7; border-radius: 0 0 10px 10px; }
 .so-feld textarea { margin: 8px 0 0; min-height: 0; padding: 7px 10px; font-size: 14px; border-radius: 10px; resize: vertical; background: #ffffff; }
+/* Organauswahl: Symbol je Abschnitt, gelb = Auffälliges, gestrichelt = ohne Angabe; das geöffnete Feld steht direkt darunter */
+.so-organwahl { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; margin: 0 0 10px; }
+.so-mitte button.so-organ { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px; min-width: 0; min-height: 58px; margin: 0; padding: 7px 2px 5px; border: 1px solid #dce5e2; border-radius: 10px; background: #ffffff; color: #12695d; font-size: 12px; font-weight: 600; line-height: 1.2; text-align: center; }
+.so-organ .ico { width: 26px; height: 26px; flex: 0 0 auto; }
+.so-organ .so-spiegel { transform: scaleX(-1); }
+.so-organ span { max-width: 100%; color: #315f53; overflow-wrap: anywhere; }
+.so-mitte button.so-organ:hover { background: #f3faf7; }
+.so-mitte button.so-organ.leer { border-style: dashed; color: #5c6e69; }
+.so-mitte button.so-organ.auff { background: #fff0ca; border-color: #fff0ca; color: #6b4d00; }
+.so-organ.auff span { color: #6b4d00; }
+.so-mitte button.so-organ[aria-expanded="true"] { border: 2px solid #12695d; padding: 6px 1px 4px; }
+.so-org.oben .so-feld { order: -1; border-radius: 10px; margin-bottom: 10px; }
+.so-org.oben .chips .chip.auff { order: -1; }
+@media (scripting: none) { .so-organwahl { display: none; } }
 /* Mit Skript ist höchstens ein Abschnitt offen; ohne Skript stehen alle offen da. Neue Browser wissen es vor dem Skript (kein Aufblitzen). */
 .so-js .so-org:not(.auf) .so-feld { display: none; }
 @media (scripting: enabled) { .so-org:not(.auf) .so-feld { display: none; } }

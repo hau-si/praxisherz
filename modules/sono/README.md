@@ -20,6 +20,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 - **Warteliste am Gerät:** Der Knopf „Sono“ in der T2med-Akte legt den Patienten auf die Warteliste des Sonogeräts (DICOM Worklist). Kein Eintippen am Gerät. Ohne Aufruf aus T2med: oben den Patienten im Verzeichnis (Praxis → Verzeichnis) suchen oder von Hand eingeben (mit Patientennummer geht der Befund auch ohne Aufruf in die Akte, wenn in der Basis der Device Flow für Sono eingeschaltet ist: Einrichtung → T2med → Zugang je Modul).
 - **Bilder zurück:** Das Gerät schickt Bilder und Clips an Praxisherz. Bilder werden als JPEG gespeichert, Clips als MP4 – oder als Einzelbilder (einstellbar).
+- **Organe anklicken:** Über dem Befund (Abdomen, Nieren und Harnwege) stehen Organsymbole; ein Klick öffnet die Bausteine des Organs, Auffälliges zuerst, gelb markiert ist, was auffällig ist.
 - **Netzwerkordner:** Alles liegt im Netzwerkspeicher, ein Ordner je Patientennummer aus T2med, darin je Untersuchung ein Ordner mit Datum.
 - **Schallbedingungen** bei jeder Untersuchung (gut oder eingeschränkt beurteilbar); im Akteneintrag steht jedes Organ in einer eigenen Zeile, die Beurteilung abgesetzt darunter.
 - **Leistung:** Kasse oder Privat wählen, die Ziffern der Untersuchung sind vorbelegt (unter „Bausteine“ änderbar, bei Beinvenen mit rechts/links) und gehen als Zeile „Leistung“ an T2med.

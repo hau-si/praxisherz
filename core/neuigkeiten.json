@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.466",
+    "punkte": [
+      {
+        "titel": "Sono: Organe direkt anklicken",
+        "text": "Über dem Befund stehen jetzt kleine Organsymbole. Ein Klick, zum Beispiel auf die Leber, öffnet die Auswahl direkt darunter, Auffälliges zuerst. Beim Abdomen gibt es neu den Darm, und die Patientennummer steht nicht mehr auf dem Befund.",
+        "link": "/sono/",
+        "modul": "sono"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.465",
     "punkte": [
       {

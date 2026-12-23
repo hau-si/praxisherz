@@ -245,6 +245,21 @@ final class Ansicht {
         return $o !== '' ? $o : '<span class="so-leer">ohne Angabe</span>';
     }
 
+    /** Organauswahl über der Übersicht: je Abschnitt ein Symbol, ein Klick öffnet seine Bausteine (Auffälliges zuerst). Nur, wenn mindestens drei Abschnitte ein eigenes Symbol haben. */
+    private static function organwahl(array $s, array $vorlage, array $befund, string $auf): string {
+        $symbole = array_map(static fn($o) => Bausteine::organSymbol($o['name']), $vorlage['organe']);
+        if (count(array_filter($symbole)) < 3) return '';
+        $o = '<div class="so-organwahl" role="group" aria-label="Organ wählen">';
+        foreach ($vorlage['organe'] as $i => $org) {
+            $kurz = self::kurz($s, $org, $befund);
+            $stand = str_contains($kurz, 'so-k auff') ? ' auff' : (str_contains($kurz, 'so-leer') ? ' leer' : '');
+            // Bild wie von vorn gesehen: die linke Niere ist gespiegelt
+            $svg = $symbole[$i] === '' ? self::artIco($s['art'], 'ico') : self::ico($symbole[$i], 'ico' . ($symbole[$i] === 'niere' && preg_match('/links/iu', $org['name']) ? ' so-spiegel' : ''));
+            $o .= '<button type="button" class="so-organ' . $stand . '" data-so-organwahl="' . sono_h($org['id']) . '" aria-expanded="' . ($auf === $org['id'] ? 'true' : 'false') . '" aria-controls="feld-' . sono_h($org['id']) . '" title="' . sono_h($org['name']) . ': Befund öffnen">' . $svg . '<span>' . sono_h(str_replace([' rechts', ' links'], [' re', ' li'], $org['name'])) . '</span></button>';
+        }
+        return $o . '</div>';
+    }
+
     /** Ergebnis eines Herds: Volumen, Wachstum, Rückfragen und – für Schilddrüsenknoten bei eingeschaltetem Rechner – EU-TIRADS mit Vorschlag. Kommt nach jedem Speichern neu. */
     public static function herdErgebnis(array $s, array $vorlage, array $befund, array $h, ?array $einst = null): string {
         $einst ??= Tirads::einstellung();
@@ -389,7 +404,7 @@ final class Ansicht {
         if (self::$fenster === '') self::$fenster = bin2hex(random_bytes(6));
         $o = self::csrfFeld() . '<input type="hidden" name="id" value="' . (int)$s['id'] . '"><input type="hidden" name="stand" id="so-befundstand" value="' . Studien::standKennung($s) . '"><input type="hidden" name="fenster" value="' . self::$fenster . '"><input type="hidden" name="mit_befund" value="1"><input type="hidden" name="fuer_art" value="' . $s['art'] . '"><input type="hidden" name="lk" id="so-lk" value="' . sono_h($befund['lk']) . '">';
         $wo = Bausteine::werteJeOrgan($vorlage, $befund);
-        $o .= '<section class="card so-uebersicht" id="so-uebersicht"><div class="so-kartenkopf"><h2>Befund</h2><span class="hinweis">Zeile anklicken, um etwas zu ändern</span></div><div class="so-zeilenraster">';
+        $o .= '<section class="card so-uebersicht" id="so-uebersicht"><div class="so-kartenkopf"><h2>Befund</h2><span class="hinweis">Organ oder Zeile anklicken, um etwas zu ändern</span></div>' . self::organwahl($s, $vorlage, $befund, $auf) . '<div class="so-zeilenraster">';
         foreach ($vorlage['organe'] as $org) {
             $id = sono_h($org['id']);
             $offen = $auf === $org['id'] || count($vorlage['organe']) === 1;   // ein einziger Abschnitt (freier Befund): das Textfeld steht gleich da

@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.466
+
+- Neue Symbole für Organe (Leber, Gallenblase, Gallenwege, Pankreas, Milz, Darm, Harnblase, Prostata, Uterus), genutzt von Sono 0.1.0-beta.55.
+
 ## 0.22.0-beta.465
 
 - Zusammen mit Telefon 0.1.0-beta.202: Verschlüsselte Snom-Telefone vertrauen dem Zertifikat der Telefonanlage. An der Basis selbst ändert
