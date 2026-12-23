@@ -104,6 +104,13 @@ aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' 
     'daten' => $daten, 'wertung' => '1', 'stufen' => "0: wenig\n5: viel", 'symbol' => 'rauchen', 'farbe' => '9']));
 $dn = json_decode(db($dir)->query('SELECT daten FROM boegen WHERE id = ' . (int)$neu['id'])->fetchColumn(), true);
 check($dn['symbol'] === 'rauchen' && $dn['farbe'] === 9, 'Symbol und Farbe gespeichert');
+// „Studierende duzen“ steht nur bei der Anmeldung zur Lehrpraxis und wird mit dem Formular gespeichert
+$lehrLesen = static function () use ($dir): array { $b = db($dir)->query("SELECT * FROM boegen WHERE muster = 'lehrpraxis'")->fetch(); return ['daten' => json_decode($b['daten'], true)] + $b; };
+$lehrB = $lehrLesen();
+$lehrSeite = static fn(): string => aufruf($dir, '/fragebogen/vorlagen?id=' . $lehrB['id'], 'vorlagen', 'mitarbeiter');
+check(str_contains($lehrSeite(), 'name="anrede" value="du">') && !str_contains(aufruf($dir, '/fragebogen/vorlagen?id=' . $neu['id'], 'vorlagen', 'mitarbeiter'), 'name="anrede"'), 'Haken „Studierende duzen“ nur bei der Lehrpraxis');
+aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-speichern', 'id' => (string)$lehrB['id'], 'titel' => $lehrB['titel'], 'anrede' => 'du', 'akte' => '1', 'daten' => json_encode(['bausteine' => $lehrB['daten']['bausteine']], JSON_UNESCAPED_UNICODE)]));
+check(($lehrLesen()['daten']['anrede'] ?? '') === 'du' && str_contains($lehrSeite(), 'name="anrede" value="du" checked>'), 'Haken gespeichert');
 aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-speichern', 'id' => '0', 'titel' => 'Unsinn', 'daten' => $daten, 'symbol' => '../x', 'farbe' => '99']));
 $du = json_decode(db($dir)->query("SELECT daten FROM boegen WHERE titel = 'Unsinn'")->fetchColumn(), true);
 check($du['symbol'] === 'dokument' && $du['farbe'] === 0, 'unbekanntes Symbol/Farbe → Vorgabe');

@@ -38,9 +38,15 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.475 (Agent 2.27.0), Dokumente (`dokumente`) 0.1.0-beta.76, Sono (`sono`) 0.1.0-beta.56, Personal (`personal`) 0.1.0-beta.70, Fragebogen (`fragebogen`) 0.1.0-beta.102, Briefkasten 0.1.0-beta.24, Lizenzserver 0.1.0-beta.22, Kasse (`kasse`) 2.3.4-beta.158, Terminzettel 1.3.0-beta.53, Signatur 0.1.0-beta.111, Telefon 0.1.0-beta.204, QM (`qm`) 0.1.0-beta.31, Aufgaben (`tasks`) 0.1.0-beta.51, Homepage (`homepage`) 0.1.0-beta.53, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.476 (Agent 2.27.0), Dokumente (`dokumente`) 0.1.0-beta.76, Sono (`sono`) 0.1.0-beta.56, Personal (`personal`) 0.1.0-beta.70, Fragebogen (`fragebogen`) 0.1.0-beta.103, Briefkasten 0.1.0-beta.25, Lizenzserver 0.1.0-beta.22, Kasse (`kasse`) 2.3.4-beta.158, Terminzettel 1.3.0-beta.53, Signatur 0.1.0-beta.111, Telefon 0.1.0-beta.204, QM (`qm`) 0.1.0-beta.31, Aufgaben (`tasks`) 0.1.0-beta.51, Homepage (`homepage`) 0.1.0-beta.53, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Anmeldung zur Lehrpraxis duzt auf Wunsch (Fragebogen beta.103, Briefkasten beta.25, Basis beta.476; Wunsch des Nutzers 23.12.2026)
+
+- Bogenfeld `anrede = 'du'` (fehlt = Sie; `Boegen::pruefen|fuerBriefkasten`, `Entwurf::ausFormular`, `Sammelbogen` nur wenn alle Teile duzen), Haken „Studierende duzen“ in den Bogen-Einstellungen **nur bei `Lehranmeldung::hat`**.
+  Wirkt auf E-Mail und SMS (`Einladungen::verschicken`) und auf `DUWOERTER` in `formular.js`. **Ausnahme zur Regel „überall Sie“ nur hier**; das mitgelieferte Muster siezt weiter.
+  Neues deutsches Wort mit Anrede in `WOERTER` ⇒ auch in `DUWOERTER` (Test). Fehlerseiten vor dem Öffnen des Bogens siezen immer (Bogen noch unbekannt).
 
 ### Seitenleiste mit zwei Ansichten, schmal klappbar (Basis beta.475, alle Module nur Texte; Wahl des Nutzers 23.12.2026: Entwurf A, dazu „umklappen auf schmal mit Klick auf Pfeil nach links“)
 

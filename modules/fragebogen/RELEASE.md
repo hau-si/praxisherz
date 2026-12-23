@@ -1,5 +1,11 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.103
+
+- **Anmeldung zur Lehrpraxis auf Wunsch in Du-Form** (Wunsch des Nutzers 23.12.2026): neuer Haken „Studierende duzen“ in den Bogen-Einstellungen dieses Bogens. Dann duzen die
+  E-Mail, die SMS und die festen Hinweise beim Ausfüllen. Die Fragen selbst ändert der Haken nicht; ohne ihn bleibt alles beim „Sie“.
+- Die festen Hinweise brauchen Briefkasten 0.1.0-beta.25 auf dem Webspace; E-Mail und SMS nicht. Schon verschickte Bögen ändern sich nicht. Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.102
 
 - Hinweise und Anleitung nennen den neuen Menüweg: Drucker sowie Benutzer und Gruppen stehen jetzt unter „Einrichtung“ (Basis 0.22.0-beta.475).

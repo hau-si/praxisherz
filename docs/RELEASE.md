@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.476
+
+- „Neu in Praxisherz“: Anmeldung zur Lehrpraxis auf Wunsch in Du-Form (Fragebogen 0.1.0-beta.103, Briefkasten 0.1.0-beta.25).
+
 ## 0.22.0-beta.475
 
 - **Seitenleiste aufgeräumt (Entwurf A):** Die Leiste zeigt nur noch Anwendungen und Praxis. „Einrichtung“ ist eine Zeile darunter; ein Klick zeigt an derselben Stelle nur deren Seiten,

@@ -1,5 +1,10 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.25
+
+- Bögen mit der Einstellung „Studierende duzen“ (Anmeldung zur Lehrpraxis) zeigen die festen Hinweise in Du-Form. Braucht Fragebogen 0.1.0-beta.103.
+  **Muss auf dem Webspace aktualisiert werden**, sonst bleibt es dort beim „Sie“.
+
 ## 0.1.0-beta.24
 
 - Über jeder Frage steht der Name des Abschnitts (z. B. „Medikamente und Allergien“), ebenso in der Übersicht vor dem Absenden. In anderen Sprachen nur,
