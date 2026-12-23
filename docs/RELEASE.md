@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.462
+
+- Agent 2.26.0: Ein Klick auf das rote Herz (Patient in T2med öffnen) holt T2med zusätzlich nach vorn – im Fenster am Symbol und im
+  Fenster „Anruf“ (Wunsch des Nutzers). Vorher öffnete T2med die Akte hinter dem Browser. Windows: das Fenster mit dem Titel „T2med“ bzw.
+  dem unter Sicherheit → Karten eingestellten Titel und Programm. Mac: das laufende Programm, dessen Name mit „T2med“ beginnt. Läuft T2med
+  nicht, geschieht nichts.
+- Linux: nicht gebaut. Unter Wayland (Vorgabe von Ubuntu) darf ein Programm kein fremdes Fenster nach vorn holen.
+- Unter Windows und am Mac nur übersetzt bzw. auf Schreibfehler geprüft, nicht ausgeführt.
+
 ## 0.22.0-beta.461
 
 - Firewall: Freigaben für Ports der Module gingen nach einem Update verloren oder zeigten auf einen anderen Port (Meldung: Die Freigabe für

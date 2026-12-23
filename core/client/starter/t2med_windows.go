@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -327,15 +328,16 @@ func t2medTakt() {
 const t2medTaktZeit = 500 * time.Millisecond
 
 var (
-	t2medSuche     T2medFenster
-	t2medGefunden  uintptr
-	t2medSucheRuf  = syscall.NewCallback(t2medSucheFenster)
-	pEnumWindowsT2 = u32.NewProc("EnumWindows")
-	pIsVisibleT2   = u32.NewProc("IsWindowVisible")
-	pIsIconicT2    = u32.NewProc("IsIconic")
-	pShowWindowT2  = u32.NewProc("ShowWindow")
-	pSetFgT2       = u32.NewProc("SetForegroundWindow")
-	pKeybdT2       = u32.NewProc("keybd_event")
+	t2medSuche       T2medFenster
+	t2medSucheSperre sync.Mutex
+	t2medGefunden    uintptr
+	t2medSucheRuf    = syscall.NewCallback(t2medSucheFenster)
+	pEnumWindowsT2   = u32.NewProc("EnumWindows")
+	pIsVisibleT2     = u32.NewProc("IsWindowVisible")
+	pIsIconicT2      = u32.NewProc("IsIconic")
+	pShowWindowT2    = u32.NewProc("ShowWindow")
+	pSetFgT2         = u32.NewProc("SetForegroundWindow")
+	pKeybdT2         = u32.NewProc("keybd_event")
 )
 
 // t2medSucheFenster: Rückruf für EnumWindows (nur im Fenster-Thread des Symbols).
@@ -358,9 +360,21 @@ func t2medSucheFenster(hwnd, _ uintptr) uintptr {
 
 // t2medFensterSuchen: sichtbares Fenster von T2med (Titel und, wenn eingestellt, Programm); 0 = keins.
 func t2medFensterSuchen(f T2medFenster) uintptr {
+	t2medSucheSperre.Lock() // auch aus dem Hintergrund (Klick auf das rote Herz), nicht nur aus dem Fenster-Thread
+	defer t2medSucheSperre.Unlock()
 	t2medSuche, t2medGefunden = f, 0
 	pEnumWindowsT2.Call(t2medSucheRuf, 0)
 	return t2medGefunden
+}
+
+// t2medNachKlickVorn: nach einem Klick auf das rote Herz (Fenster am Symbol, Fenster „Anruf“) T2med nach vorn holen. Die Akte
+// öffnet T2med kurz danach selbst; ohne das bliebe sie hinter dem Browser verborgen. Läuft T2med nicht, geschieht nichts.
+func t2medNachKlickVorn(ordner string) {
+	if w := t2medFensterSuchen(t2medVornZiel(T2medFensterLesen(ordner, time.Now()))); w != 0 {
+		if vorn, _, _ := pGetForegroundWindowT2.Call(); vorn != w {
+			fensterNachVorn(w)
+		}
+	}
 }
 
 // fensterNachVorn: aus der Taskleiste holen und nach vorn. Windows verweigert das Programmen im Hintergrund manchmal; ein kurzer

@@ -367,9 +367,19 @@ func (f *anrufFenster) tun(aktion string, nr int) {
 		return
 	case "akte":
 		if !f.a.Server {
-			go func() { _ = AnrufWahlSchreiben(ordner, kennung, nr) }()
+			go func() {
+				if AnrufWahlSchreiben(ordner, kennung, nr) == nil {
+					t2medNachKlickVorn(ordner)
+				}
+			}()
 		} else if tz != nil {
-			go telTun(tz.hwnd, ordner, "", func(cfg *Config) (string, error) { return telAuftrag(cfg, "akte", kennung, nr, "", nil) })
+			go telTun(tz.hwnd, ordner, "", func(cfg *Config) (string, error) {
+				link, err := telAuftrag(cfg, "akte", kennung, nr, "", nil)
+				if err == nil {
+					t2medNachKlickVorn(ordner)
+				}
+				return link, err
+			})
 		}
 	case "praxisherz":
 		if tz != nil {

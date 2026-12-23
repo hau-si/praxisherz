@@ -321,7 +321,13 @@ func (t *trayZustand) fensterAktion(k Teil) {
 		}()
 	case "akte":
 		t.schliessen()
-		go telTun(hwnd, ordner, "", func(cfg *Config) (string, error) { return telAuftrag(cfg, "akte", k.ID, k.Nr, k.Pruef, nil) })
+		go telTun(hwnd, ordner, "", func(cfg *Config) (string, error) {
+			link, err := telAuftrag(cfg, "akte", k.ID, k.Nr, k.Pruef, nil)
+			if err == nil {
+				t2medNachKlickVorn(ordner)
+			}
+			return link, err
+		})
 	case "praxisherz":
 		t.schliessen()
 		go praxisherzOeffnen(hwnd, ordner, k.ID, k.Nr, k.Pruef)

@@ -39,6 +39,19 @@ func TestT2medDateiOhneGeheimnisse(t *testing.T) {
 	}
 }
 
+func TestT2medVornZiel(t *testing.T) {
+	if z := t2medVornZiel(T2medFenster{}); !z.An || z.Titel != "T2med" || z.Programm != "" {
+		t.Fatalf("ohne Karte gilt der übliche Titel: %+v", z)
+	}
+	z := t2medVornZiel(T2medFenster{An: true, Titel: "Praxis T2", Programm: "t2.exe", Kennung: "abc", Wechseln: true})
+	if z.Titel != "Praxis T2" || z.Programm != "t2.exe" || z.Kennung != "" || z.Wechseln {
+		t.Fatalf("eingestellter Titel und Programm, sonst nichts: %+v", z)
+	}
+	if !t2medPasst(t2medVornZiel(T2medFenster{}), "t2med", "") || t2medPasst(t2medVornZiel(T2medFenster{}), "T2med Hilfe", "") {
+		t.Fatal("nur das Fenster mit genau diesem Titel")
+	}
+}
+
 func TestT2medFensterErkennen(t *testing.T) {
 	f := T2medFenster{An: true, Nr: 1, Titel: "T2med Anmeldung", Programm: "javaw.exe"}
 	faelle := []struct {

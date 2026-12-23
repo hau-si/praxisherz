@@ -114,6 +114,18 @@ func T2medFensterLesen(ordner string, jetzt time.Time) T2medFenster {
 // t2medPasst: Ist dieses Fenster T2med? Titel genau wie eingestellt (ohne Rücksicht auf Groß-/Kleinschreibung; ein Browser-Reiter
 // „T2med – …“ passt also nicht), und – wenn eingestellt – das Programm hat genau diesen Dateinamen. Ob es die Anmeldemaske oder das
 // Hauptfenster ist (beide heißen „T2med“), entscheidet erst das Aussehen (t2medMaske).
+// t2medTitelVorgabe: Titel des Hauptfensters von T2med, solange in Praxisherz kein anderer eingestellt ist (wie T2medKarte::TITEL_VORGABE).
+const t2medTitelVorgabe = "T2med"
+
+// t2medVornZiel: Welches Fenster nach einem Klick auf das rote Herz nach vorn kommt. Liegt eine Karte mit eingestelltem Titel und
+// Programm bereit, gilt das; sonst das Fenster mit dem üblichen Titel.
+func t2medVornZiel(f T2medFenster) T2medFenster {
+	if f.An && len([]rune(strings.TrimSpace(f.Titel))) >= 3 {
+		return T2medFenster{An: true, Titel: f.Titel, Programm: f.Programm}
+	}
+	return T2medFenster{An: true, Titel: t2medTitelVorgabe}
+}
+
 func t2medPasst(f T2medFenster, titel, programmPfad string) bool {
 	if !f.An || titel == "" || !strings.EqualFold(strings.TrimSpace(titel), strings.TrimSpace(f.Titel)) {
 		return false

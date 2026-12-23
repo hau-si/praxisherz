@@ -19,6 +19,12 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'core' / 'lib'))
+
+import praxisherz.drucker  # noqa: E402
+
+# Die Sicherung fragt den Druckdienst des Rechners nach echten Druckern. Liegt „lpstat“ auf dem Testrechner, ohne dass der
+# Druckdienst läuft, scheiterte das und die Tests meldeten einen Hinweis zu viel. Tests fragen nie den echten Druckdienst.
+praxisherz.drucker.BIN['lpstat'] = '/nicht-vorhanden/lpstat'
 REAL = shutil.which('restic')
 RESTIC = REAL or str(ROOT / 'tests' / 'core' / 'fake_restic.py')
 

@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.462",
+    "punkte": [
+      {
+        "titel": "Rotes Herz holt T2med nach vorn",
+        "text": "Klicken Sie am Patienten auf das rote Herz, öffnet T2med die Akte und kommt jetzt von selbst nach vorn – im Fenster am Herz-Symbol und im Fenster „Anruf“. Gilt für Windows und Mac.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.461",
     "punkte": [
       {

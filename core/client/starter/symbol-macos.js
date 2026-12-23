@@ -350,7 +350,19 @@ function anrufFragen(args) {
   telFragen(args, '', function (r) { anruf.laeuft = false; if (!r.ok) hinweis('Praxisherz', r.text || 'Das hat nicht geklappt.'); });
 }
 
+// Nach einem Klick auf das rote Herz T2med nach vorn holen (die Akte öffnet T2med kurz danach selbst). Läuft T2med nicht, geschieht nichts.
+function t2medNachVorn() {
+  try {
+    var apps = $.NSWorkspace.sharedWorkspace.runningApplications, n = Number(apps.count);
+    for (var i = 0; i < n; i++) {
+      var a = apps.objectAtIndex(i), name = ObjC.unwrap(a.localizedName);
+      if (name && String(name).toLowerCase().indexOf('t2med') === 0) { a.activateWithOptions(2); return; }   // 2 = auch vor andere Programme
+    }
+  } catch (e) {}
+}
+
 function anrufTun(was, nr) {
+  if (was === 'akte') t2medNachVorn();
   if (was === 'akte' && !anruf.daten.server) lauf(['--anruf-wahl', anruf.daten.anruf || anruf.kennung, String(nr)]);
   else anrufFragen([was, anruf.daten.anruf || anruf.kennung, String(nr)]);
   if (!anruf.daten.telefon && anruf.daten.ton === undefined) anrufWeg();   // am Tischtelefon bleibt das Fenster: „Auflegen“ wird noch gebraucht
@@ -816,7 +828,7 @@ function telZeichnen() {
       liste.slice(teil.ab, teil.bis).forEach(function (a) {
         var patienten = a.patienten || [], selbst = telSelbst(a), auf = tel.namen === a.id, breit = B - R - 16 - 31;
         function herzen(p, nr, oben, gr, grund, stelle) {
-          var tun = function (was) { return function () { telTun([was, a.id, String(nr), p.pruef || '']); }; };
+          var tun = function (was) { return function () { if (was === 'akte') t2medNachVorn(); telTun([was, a.id, String(nr), p.pruef || '']); }; };
           if (p.t2med) rund(stelle + 1, oben, gr, grund, T2MED, 'heart.fill', 0xc0392b, '♥', tun('akte'));
           if (p.praxisherz) rund(stelle, oben, gr, grund, PRAXISHERZ, 'heart.fill', 0x2e9a6b, '♥', tun('praxisherz'));
         }
