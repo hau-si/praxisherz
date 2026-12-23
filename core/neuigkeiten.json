@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.464",
+    "punkte": [
+      {
+        "titel": "KI-Rechner zeigt seinen wirklichen Zustand",
+        "text": "Die Karte des KI-Rechners zeigt jetzt „startet …“, „fährt herunter …“, „läuft“ oder „aus“ und aktualisiert sich dabei von selbst.",
+        "link": "/verwaltung/verbindungen?v=ki",
+        "admin": true
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.463",
     "punkte": [
       {

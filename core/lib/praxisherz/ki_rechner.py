@@ -27,6 +27,9 @@ from . import dateien, ki_zeiten
 NUTZER = 'ph-aus'
 NACHLAUF = 300          # Sekunden nach Praxisende, bevor automatisch ausgeschaltet wird
 BEFEHL_ALTER = 120      # ältere Befehle verwerfen (z. B. nach einem Neustart des Dienstes)
+AUS_FRIST = 180         # so lange darf das Herunterfahren dauern, danach gilt es als nicht angekommen
+EIN_FRIST = 300         # so lange darf der Rechner nach dem Weckruf brauchen, bis die KI antwortet
+WEG = ('timed out', 'No route to host', 'Connection refused', 'Network is unreachable')
 
 
 def host_port(a: dict) -> tuple[str, int]:
@@ -94,6 +97,8 @@ def ausschalten(host: str, ordner: Path, lauf=subprocess.run) -> tuple[bool, str
         return False, 'Der Rechner kennt den Schlüssel von Praxisherz nicht (Einrichtung auf dem KI-Rechner fehlt).'
     if 'Host key verification failed' in fehler or 'REMOTE HOST IDENTIFICATION' in fehler:
         return False, 'Der Rechner meldet sich mit einem anderen Schlüssel als beim ersten Mal (neu installiert?).'
+    if any(w in fehler for w in WEG):
+        return False, 'Der Rechner ist nicht erreichbar (aus oder noch beim Starten).'
     return False, (fehler.splitlines()[-1] if fehler else f'SSH endete mit {r.returncode}.')[:200]
 
 
@@ -107,6 +112,7 @@ class Steuerung:
         self.aus_am: dict = {}        # Adresse → Tag (ISO), an dem automatisch ausgeschaltet wurde
         self.letzte: dict = {}        # Adresse → {zeit, was, ok, meldung}
         self.hand_aus: dict = {}      # Adresse → Zeit, zu der er von Hand heruntergefahren wurde
+        self.vorgang: dict = {}       # Adresse → ('ein' | 'aus', Beginn): läuft gerade, bis der Rechner wirklich an bzw. aus ist
 
     def _merken(self, host: str, was: str, ok: bool, meldung: str, now: float, log) -> None:
         self.letzte[host] = {'zeit': int(now), 'was': was, 'ok': ok, 'meldung': meldung}
@@ -133,13 +139,67 @@ class Steuerung:
             try:
                 ki_zeiten.wecken(m, self.sende)
                 self._merken(host, 'ein', True, 'Weckruf gesendet.', now, log)
+                self.vorgang[host] = ('ein', now)
             except OSError as e:
                 self._merken(host, 'ein', False, f'Weckruf nicht möglich: {e.strerror or e}', now, log)
         elif d.get('tun') == 'aus':
+            an = any(self.pruefen(host, host_port(a)[1]) for a in g[host])
             ok, meldung = ausschalten(host, self.ordner / 'ssh', self.lauf)
+            if not ok and not an and 'nicht erreichbar' in meldung:
+                if self.vorgang.get(host, ('',))[0] == 'ein':
+                    meldung = 'Der Rechner startet gerade noch. Bitte herunterfahren, sobald er läuft.'
+                else:
+                    ok, meldung = True, 'Der Rechner ist schon aus.'
+                    self.vorgang.pop(host, None)
+            elif ok:
+                self.vorgang[host] = ('aus', now)
             self._merken(host, 'aus', ok, meldung, now, log)
             if ok:
                 self.hand_aus[host] = now
+        self._nachtragen(host, now)
+
+    def lage(self, host: str, an: bool, now: float, log=print) -> str:
+        """an | aus | startet | faehrt: der wirkliche Zustand. Ein laufender Vorgang endet, sobald er sichtbar geklappt hat oder die Frist um ist."""
+        art, seit = self.vorgang.get(host, ('', 0.0))
+        if art == 'aus':
+            if not an:
+                del self.vorgang[host]
+                self._merken(host, 'aus', True, 'Ist ausgeschaltet.', now, log)
+            elif now - seit > AUS_FRIST:
+                del self.vorgang[host]
+                self._merken(host, 'aus', False, 'Läuft noch: Das Herunterfahren hat nicht geklappt.', now, log)
+            else:
+                return 'faehrt'
+        elif art == 'ein':
+            if an:
+                del self.vorgang[host]
+                self._merken(host, 'ein', True, 'Läuft.', now, log)
+            elif now - seit > EIN_FRIST:
+                del self.vorgang[host]
+                self._merken(host, 'ein', False, 'Hat sich nach dem Weckruf nicht gemeldet (Wake-on-LAN am Rechner und MAC-Adresse prüfen).', now, log)
+            else:
+                return 'startet'
+        return 'an' if an else 'aus'
+
+    def _nachtragen(self, host: str, now: float) -> None:
+        """Nach einem Knopfdruck Meldung und Zustand gleich in den Stand schreiben (der volle Stand folgt mit dem nächsten Schritt)."""
+        ziel = self.ordner / 'rechner.json'
+        try:
+            stand = json.loads(ziel.read_text(encoding='utf-8'))
+            r = stand['rechner'][host]
+        except (OSError, ValueError, KeyError, TypeError):
+            return
+        r['letzte'] = self.letzte.get(host)
+        art = self.vorgang.get(host, ('',))[0]
+        r['lage'] = {'ein': 'startet', 'aus': 'faehrt'}.get(art, r.get('lage') or ('an' if r.get('an') else 'aus'))
+        self._schreiben(stand)
+
+    def _schreiben(self, stand: dict) -> None:
+        ziel = self.ordner / 'rechner.json'
+        neu = ziel.with_name('.rechner.json.neu')
+        neu.write_text(json.dumps(stand, ensure_ascii=False), encoding='utf-8')
+        os.chmod(neu, 0o644)
+        os.replace(neu, ziel)
 
     def ruhe(self, cfg: dict) -> set:
         """Kennungen der Anbieter, deren Rechner von Hand heruntergefahren wurde (nicht wecken)."""
@@ -170,15 +230,13 @@ class Steuerung:
             if (auto and an and f and now >= f[1] + NACHLAUF and not sum(wach.get(i, 0) for i in ids) and not (ids & laufend) and self.aus_am.get(host) != heute):
                 ok, meldung = ausschalten(host, self.ordner / 'ssh', self.lauf)
                 self._merken(host, 'automatisch aus', ok, meldung, now, log)
+                if ok:
+                    self.vorgang[host] = ('aus', now)
                 self.aus_am[host] = heute       # auch bei Fehlschlag nur einmal am Tag versuchen
             stand['rechner'][host] = {
-                'an': an, 'wartend': n, 'anbieter': sorted(a.get('name', '') for a in g), 'mac': mac(g), 'aus': auto,
+                'an': an, 'lage': self.lage(host, an, now, log), 'wartend': n, 'anbieter': sorted(a.get('name', '') for a in g), 'mac': mac(g), 'aus': auto,
                 'heute_an': int(f[0]) if f else None, 'heute_aus': int(f[1]) if f else None, 'letzte': self.letzte.get(host)}
-        ziel = self.ordner / 'rechner.json'
-        neu = ziel.with_name('.rechner.json.neu')
-        neu.write_text(json.dumps(stand, ensure_ascii=False), encoding='utf-8')
-        os.chmod(neu, 0o644)
-        os.replace(neu, ziel)
+        self._schreiben(stand)
         return stand
 
 

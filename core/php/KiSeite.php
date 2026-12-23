@@ -128,6 +128,14 @@ final class KiSeite {
      * Eine Karte je KI-Rechner (eigene Server mit derselben Adresse; Wahl des Nutzers 19.12.2026: Entwurf B): Zustand, wartende Aufträge,
      * heutige Zeiten, Einschalten/Herunterfahren, automatisch aus nach Praxisende und die Einrichtung des Herunterfahrens auf dem Rechner.
      */
+    /** Ein Rechner startet oder fährt gerade herunter: Die Seite lädt sich neu, bis der Zustand feststeht. */
+    public static function rechnerUnterwegs(array $stand): bool {
+        foreach ((array)($stand['rechner'] ?? []) as $r) {
+            if (is_array($r) && in_array($r['lage'] ?? '', ['startet', 'faehrt'], true)) return true;
+        }
+        return false;
+    }
+
     public static function rechnerKarten(array $ki, array $stand, callable $hidden): string {
         $o = '';
         $einst = (array)($ki['rechner'] ?? []);
@@ -136,11 +144,17 @@ final class KiSeite {
             $host = (string)$host;
             $an = ($r['an'] ?? false) === true;
             $n = (int)($r['wartend'] ?? 0);
+            $lage = (string)($r['lage'] ?? '');
+            $marke = match ($lage) {
+                'startet' => '<span class="tag warn">startet …</span>',
+                'faehrt' => '<span class="tag warn">fährt herunter …</span>',
+                default => $an ? '<span class="tag ok">läuft</span>' : '<span class="tag">aus</span>',
+            };
             $auto = ($einst[$host]['aus'] ?? false) === true;
             $letzte = is_array($r['letzte'] ?? null) ? $r['letzte'] : null;
             $o .= '<div class="ki-rechner" id="rechner-' . V::h(preg_replace('/[^a-z0-9]/', '-', $host)) . '">'
                 . '<div class="ki-rechner-kopf"><span class="ki-rechner-punkt ' . ($an ? 'an' : 'aus') . '">' . Symbole::svg('geraet') . '</span><div>'
-                . '<h3>KI-Rechner ' . V::h($host) . ' ' . ($an ? '<span class="tag ok">läuft</span>' : '<span class="tag">aus</span>') . '</h3>'
+                . '<h3>KI-Rechner ' . V::h($host) . ' ' . $marke . '</h3>'
                 . '<p class="muted">' . ($n ? self::anzahl($n) : 'Nichts wartet') . ' · für ' . V::h(implode(', ', array_map('strval', (array)($r['anbieter'] ?? [])))) . '</p></div></div>'
                 . '<div class="ki-rechner-zeiten"><div><small>Heute an</small><b>' . V::h(self::uhr(isset($r['heute_an']) ? (int)$r['heute_an'] : null)) . '</b></div>'
                 . '<div><small>Aus ab</small><b>' . ($auto ? V::h(self::uhr(isset($r['heute_aus']) ? (int)$r['heute_aus'] : null)) . ', wenn leer' : 'von Hand') . '</b></div></div>'

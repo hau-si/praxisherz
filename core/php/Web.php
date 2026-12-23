@@ -4022,7 +4022,9 @@ final class Web {
             $body = $kopf . '<div class="gruppen-raster verb-raster">' . $tiles . '</div>';
         }
         $response = Response::html(V::page('Verbindungen', $body, $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge !== '' ? $werkzeuge : ' ']), $error ? 422 : 200);
-        return $st['pending'] ? $response->with('Refresh', '2') : $response;
+        if ($st['pending']) return $response->with('Refresh', '2');
+        // KI-Rechner startet oder fährt herunter: neu laden, bis der wirkliche Zustand feststeht
+        return !$error && $auswahl === 'ki' && KiSeite::rechnerUnterwegs($this->con()->kiRechnerStand()) ? $response->with('Refresh', '5') : $response;
     }
 
     /** Einrichtung → Verbindungen → Monatsgrenzen (Wunsch des Nutzers 16.12.2026): SMS, Briefe, KI je Monat; Warnung per E-Mail. */

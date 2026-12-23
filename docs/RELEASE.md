@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.464
+
+- KI-Rechner (Einrichtung → Verbindungen → KI): Die Karte zeigt den wirklichen Zustand – „startet …“, „fährt herunter …“, „läuft“ oder „aus“ – und lädt sich dabei selbst neu. Die Meldung „Wird heruntergefahren.“ bleibt nicht mehr stehen: Danach steht dort „Ist ausgeschaltet.“ bzw. nach drei Minuten rot, dass es nicht geklappt hat. Genauso nach dem Einschalten („Läuft.“ oder nach fünf Minuten der Hinweis auf Wake-on-LAN).
+- „Herunterfahren“ bei einem Rechner, der noch startet oder schon aus ist, meldet das verständlich statt „Connection timed out“.
+- Nur mit Tests geprüft, nicht mit dem echten KI-Rechner.
+
 ## 0.22.0-beta.463
 
 - Telefon 0.1.0-beta.200 mitgeliefert: Einrichtung verschlüsselter Snom-Telefone berichtigt (siehe Release-Notizen des Telefons).

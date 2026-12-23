@@ -38,9 +38,13 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.463 (Agent 2.26.0), Dokumente (`dokumente`) 0.1.0-beta.74, Sono (`sono`) 0.1.0-beta.54, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.94, Briefkasten 0.1.0-beta.20, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.157, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.108, Telefon 0.1.0-beta.200, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.464 (Agent 2.26.0), Dokumente (`dokumente`) 0.1.0-beta.74, Sono (`sono`) 0.1.0-beta.54, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.94, Briefkasten 0.1.0-beta.20, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.157, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.108, Telefon 0.1.0-beta.200, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### KI-Rechner: wirklicher Zustand in der Karte (Basis beta.464; Meldung des Nutzers 23.12.2026 „zeigt ewig herunterfahren an“)
+
+- `ki_rechner.Steuerung.vorgang` (Adresse → ein|aus, Beginn) und `lage()` ⇒ Feld `lage` an|aus|startet|faehrt in `rechner.json`; die Meldung wird nachgeführt („Ist ausgeschaltet.“, „Läuft.“, nach `AUS_FRIST` 180 s / `EIN_FRIST` 300 s rot). `_nachtragen` schreibt nach einem Knopfdruck sofort. „Herunterfahren“ bei nicht erreichbarem Rechner: „startet gerade noch“ bzw. „ist schon aus“ statt der SSH-Meldung. Seite lädt alle 5 s neu, solange `KiSeite::rechnerUnterwegs`. **„Automatisch aus“ hängt an der Adresse: nach einem Adresswechsel neu setzen** (beim Nutzer so passiert). Nur Tests.
 
 ### Verschlüsselte Snom-Telefone: TLS im Outbound-Proxy (Telefon beta.200, Basis beta.463; Meldung des Nutzers 23.12.2026)
 
