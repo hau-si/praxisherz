@@ -307,6 +307,7 @@ python3 -B -m unittest tests/browser/test_patient_uebersicht.py
 python3 -B -m unittest tests/browser/test_t2med_uebersicht.py
 python3 -B -m unittest tests/browser/test_kasse_rueck.py
 python3 -B -m unittest tests/browser/test_fragebogen_karten.py
+python3 -B -m unittest tests/browser/test_abschnittseite.py
 python3 -B -m unittest tests/browser/test_fragebogen_bekannt.py
 python3 -B -m unittest tests/browser/test_kontaktseite.py
 python3 -B -m unittest tests/browser/test_fragebogen_zeichnung.py

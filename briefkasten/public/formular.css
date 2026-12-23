@@ -77,7 +77,7 @@ button.klein{margin-top:.6rem;font:inherit;font-size:.95rem;font-weight:650;back
 .karte button{font:inherit;font-weight:700;padding:.6rem 1.2rem;border:0;border-radius:8px;background:var(--gruen);color:#fff}
 pre.schluessel{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f5f7;padding:.7rem;border-radius:6px;font:600 .95rem ui-monospace,monospace;user-select:all}
 body.verwaltung .fehler,body.verwaltung .ok{margin:0 1rem 1rem}
-@media(min-width:40rem){.skala.skala{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}main{margin:1rem auto;min-height:calc(100vh - 2rem);min-height:calc(100dvh - 2rem);border-radius:18px;overflow:hidden;box-shadow:0 10px 30px #1d3a3322}}
+@media(min-width:40rem){.skala.skala{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}main{margin:1rem auto;min-height:calc(100vh - 2rem);min-height:calc(100dvh - 2rem);border-radius:18px;overflow:hidden;overflow:clip;box-shadow:0 10px 30px #1d3a3322}}
 /* Tablets und große Bildschirme: größere Schrift und die Breite nutzen, kein schmaler Kasten in der Mitte */
 @media(min-width:700px){html{font-size:125%}html.gr-1{font-size:150%}html.gr-2{font-size:180%}main{max-width:min(46rem,calc(100vw - 2rem))}.unterschrift canvas{height:280px}}
 .schrift{float:right;display:flex;gap:.3rem;margin:-.2rem 0 .4rem .8rem}
@@ -104,6 +104,22 @@ main[dir=rtl] .option{text-align:right}
 .k-alles[aria-pressed=true]{background:var(--gruen);color:#fff}.k-alles[aria-pressed=true]::before{content:"✓ "}
 .k-alles:focus-visible,.k-zeile .aendern:focus-visible{outline:3px solid #12695d55;outline-offset:2px}
 @media(min-width:560px){.k-zeile.neben{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between}.k-zeile.neben .k-frage{flex:1 1 16rem}.k-zeile.neben .k-wahl{flex:none;width:12rem}.k-zeile.neben .fehler{flex-basis:100%}}
+/* Ein Abschnitt je Seite: Fragen beisammen, Nachfragen darunter eingerückt; am Tablet zwei Spalten */
+.fort.schritte{display:flex;gap:4px;background:none;overflow:visible}.fort.schritte i{flex:1;background:#ffffff44}.fort.schritte .da{background:#fff}.fort.schritte .jetzt{background:#ffd98a}
+.s-gruppe{padding:.9rem 0;border-top:1px solid #e2eae7}.s-gruppe:first-child{border-top:0;padding-top:0}
+.s-zeile{display:flex;flex-direction:column;gap:.45rem}.s-gruppe[hidden],.s-zeile[hidden]{display:none}
+.s-folge{margin-top:.7rem;padding-inline-start:.8rem;border-inline-start:3px solid #bcd9d0}
+.s-zeile .hinweis,.s-zeile .text,.s-zeile .fehler,.s-zeile .teile,.s-zeile .enden{margin:0}.s-zeile .fehler{padding:.5rem .8rem}
+.s-wahl,.seite .wahl.status{display:flex;flex-wrap:wrap;gap:.45rem}
+.seite .option{width:auto;flex:1 1 auto;min-height:2.9rem;padding:.45rem .9rem;justify-content:center;text-align:center}
+.s-wahl.gleich .option{flex-basis:0}
+.seite .option.mehr{flex:0 1 auto;gap:.45rem}.seite .option.mehr[aria-pressed=true]::after{margin:0;color:inherit}
+.seite .option[aria-pressed=true]{background:var(--gruen);border-color:var(--gruen);color:#fff}
+.seite textarea{field-sizing:content;min-height:4.4rem;max-height:14rem}
+.s-einheit{display:flex;align-items:center;gap:.6rem}.s-einheit .eingabe{flex:0 1 9rem;min-width:0}
+@media(min-width:700px){html:not(.gr-2) .s-gitter{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem}
+html:not(.gr-2) .s-gruppe,html:not(.gr-2) .s-gruppe:first-child{padding:.8rem .9rem;border:1px solid #e2eae7;border-radius:14px;background:#fbfdfc}.s-gruppe.breit{grid-column:1/-1}}
+@media(min-width:700px) and (max-width:1000px){html.gr-1 .s-gitter.s-gitter{grid-template-columns:minmax(0,1fr)}}
 main[dir=rtl] .schloss::before{content:""}
 /* Schon Festgelegtes: Stand je Zeile, „Weiter“ genügt */
 .bekannt{list-style:none;margin:0 0 1rem;padding:0;display:flex;flex-direction:column;gap:.6rem}
