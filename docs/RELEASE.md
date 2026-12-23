@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.453
+
+- Mitgeliefertes Modul Telefon 0.1.0-beta.196: Das Fenster „Anruf“ am PC erscheint jetzt wirklich. An der Basis selbst ändert sich nichts.
+
 ## 0.22.0-beta.452
 
 - Agent 2.23.0: Fenster am Symbol schmaler und niedriger (264 statt 372 breit). Je Anrufer eine Zeile mit rotem Herz (T2med), grünem Herz (Praxisherz)

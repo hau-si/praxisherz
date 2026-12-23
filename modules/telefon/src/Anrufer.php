@@ -442,6 +442,8 @@ final class Anrufer {
         $name = '';
         foreach ((array)($cfg['nebenstellen'] ?? []) as $n) if ((string)$n['nummer'] === $telefon) $name = (string)($n['name'] ?? '');
         $apparat = $telefon === '' ? null : ['nummer' => $telefon, 'name' => $name, 'schlange' => Anrufe::schlangeGemerkt($k, $telefon)];
+        // Der Rechner selbst ist das Telefon: „nicht verbunden“ heißt dann nur, dass das Telefonfenster zu ist (Meldung des Nutzers 23.12.2026)
+        if ($apparat && $apparat['schlange'] === 'getrennt' && PcTelefon::istPc($cfg, $telefon) && !PcTelefon::offen($telefon)) $apparat = ['name' => 'Telefonfenster ist nicht geöffnet', 'schlange' => ''] + $apparat;
         if (self::pcAus($pc)) return ['ok' => true, 'an' => false, 'telefon' => $apparat, 'anrufer' => []];     // ohne Liste bleibt der Schalter der Warteschlange
         self::lauf($k, $jetzt);
         $aus = $wer = [];
@@ -614,9 +616,9 @@ final class Anrufer {
     /** Größte Datei eines Anrufs (50 Patienten; gleich Arbeitsplaetze::ANRUF_BYTES der Basis). */
     private const ANRUF_BYTES = 32768;
 
-    /** Annehmen, Ablehnen, Auflegen im Fenster „Anruf“ des Agenten: nur der Anruf, der an diesem PC angezeigt wird, nur am Tischtelefon dieses PCs. */
+    /** Annehmen, Ablehnen, Auflegen im Fenster „Anruf“ des Agenten: nur der Anruf, der an diesem PC angezeigt wird, nur am Telefon dieses PCs (Tischtelefon oder der Rechner selbst). */
     public static function telefonTun(\PraxisherzModul $k, array $cfg, string $pc, string $id, string $was): void {
-        $n = Tischtelefon::nebenstelle($cfg, Anrufe::telefonVonPc($pc)) ?? throw new \InvalidArgumentException('Zu diesem PC gehört kein Tischtelefon.');
+        $n = PcTelefon::fuerAnruf($cfg, $pc) ?? Tischtelefon::nebenstelle($cfg, Anrufe::telefonVonPc($pc)) ?? throw new \InvalidArgumentException('Zu diesem PC gehört kein Telefon.');
         $d = self::anrufAmPc($pc, $id, time()) ?? throw new \InvalidArgumentException('Dieser Anruf ist schon vorbei.');
         Tischtelefon::tun($k, $cfg, $n, $was, (string)($d['anruf'] ?? ''));
     }

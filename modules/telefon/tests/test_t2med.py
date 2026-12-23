@@ -199,7 +199,7 @@ class AnrufAmArbeitsplatz(unittest.TestCase):
         (self.ordner / 'pc-telefon.json').unlink()
 
     def klingeln(self, nummer, ziel='PJSIP/201-0000001a', kanal='1700000000.11'):
-        self.h.ereignis({'event': 'DialBegin', 'destchannel': ziel, 'destuniqueid': kanal, 'calleridnum': nummer}, 1_700_000_000)
+        self.h.ereignis({'event': 'DialBegin', 'destchannel': ziel, 'destuniqueid': kanal, 'channel': 'Local/x', 'calleridnum': nummer}, 1_700_000_000)
 
     def test_zuordnung_der_basis(self):
         # Telefon je PC aus Einrichtung → Arbeitsplätze (pc-telefon.json) ersetzt die früheren „@<PC>“ in plaetze.json
@@ -283,18 +283,39 @@ class AnrufAmArbeitsplatz(unittest.TestCase):
         neu = json.loads((self.ordner / 'platz-labor.json').read_text())
         self.assertEqual((neu['telefon']['lage'], neu['kennung'], neu['patienten']), ('gespraech', d['kennung'], d['patienten']))
         self.h.ereignis({'event': 'Hangup', 'uniqueid': '1700000000.11'})
-        self.klingeln('0309999999')
-        self.assertEqual(list(self.ordner.iterdir()), [], 'unbekannte Nummer ohne „Annehmen“: wie bisher nichts')
-        anlage(annehmen='dialog')
-        for roh, nummer in (('0309999999', '0309999999'), ('anonymous', '')):
+        (self.t / 't2med' / 'einstellungen.json').write_text(json.dumps({'anrufakte': False}))
+        for pc in ('', 'pc-a'):
+            anlage(pc=pc)
+            self.klingeln('0309999999')
+            self.klingeln('anonymous')
+            self.assertEqual(list(self.ordner.iterdir()), [], 'ausgeschaltet: nichts, außer an Tischtelefonen mit „Annehmen“')
+        (self.t / 't2med' / 'einstellungen.json').unlink()
+        for roh, nummer, weg in (('0309999999', '0309999999', ''), ('anonymous', '', ''), ('0309999999', '0309999999', 'dialog'), ('anonymous', '', 'dialog')):
+            anlage(annehmen=weg)
             self.klingeln(roh)
             d = json.loads((self.ordner / 'platz-empfang.json').read_text())
-            self.assertEqual((d['nummer'], d['patienten'], d['telefon']['annehmen']), (nummer, [], True))
+            self.assertEqual((d['nummer'], d['patienten'], d['telefon']['annehmen']), (nummer, [], weg != ''))
             self.h.ereignis({'event': 'DialEnd', 'destuniqueid': '1700000000.11', 'dialstatus': 'BUSY'})
         self.klingeln('202')
+        self.assertEqual(list(self.ordner.iterdir()), [], 'interner Anruf: nichts')
         anlage(pc='pc-a')
+        self.h.ereignis({'event': 'DialBegin', 'destchannel': 'PJSIP/201-0000001a', 'destuniqueid': 'w.1'})
+        self.assertEqual(list(self.ordner.iterdir()), [], 'selbst gewählt (ohne rufenden Kanal): nichts')
         self.klingeln('0309999999')
-        self.assertEqual(list(self.ordner.iterdir()), [], 'intern und PC als Telefon: nichts')
+        self.assertTrue(json.loads((self.ordner / 'platz-empfang.json').read_text())['telefon']['annehmen'], 'Rechner als Telefon: sein Telefonfenster nimmt immer an')
+
+    def test_basis_darf_lesen(self):
+        # Meldung des Nutzers 23.12.2026: Es kam nie ein Fenster. Der Dienst läuft mit UMask 0077, die Datei war für die Basis unlesbar.
+        dienst = (Path(ereignisse.__file__).resolve().parents[1] / 'systemd/praxisherz-telefon-ereignisse.service').read_text()
+        self.assertIn('UMask=0077', dienst)
+        alt = os.umask(0o077)
+        try:
+            self.klingeln('01701234567')
+            self.assertEqual((self.ordner / 'platz-empfang.json').stat().st_mode & 0o777, 0o640)
+            self.h.ereignis({'event': 'DialEnd', 'destuniqueid': '1700000000.11', 'dialstatus': 'ANSWER'})
+        finally:
+            os.umask(alt)
+        self.assertEqual((self.ordner / 'platz-empfang.json').stat().st_mode & 0o777, 0o640)
 
     def test_ohne_patientennummer(self):
         # Die Akte in T2med geht dann nicht, „In Praxisherz öffnen“ schon: angeboten ohne Nummer
@@ -315,7 +336,7 @@ class AnrufAmArbeitsplatz(unittest.TestCase):
 
     def test_ohne_ordner(self):
         h = ereignisse.Anrufhinweise(None)
-        h.ereignis({'event': 'DialBegin', 'destchannel': 'PJSIP/201-1', 'destuniqueid': 'x', 'calleridnum': '01701234567'})
+        h.ereignis({'event': 'DialBegin', 'destchannel': 'PJSIP/201-1', 'destuniqueid': 'x', 'channel': 'Local/x', 'calleridnum': '01701234567'})
         self.assertEqual(json.loads((self.t / 'anruf-stand.json').read_text())[0]['grund'], 'kein_ordner')
         h.ereignis({'event': 'Hangup', 'uniqueid': 'x'})
         with mock.patch.dict('os.environ', {'PRAXISHERZ_ARBEITSPLATZ_ORDNER': str(self.ordner)}):

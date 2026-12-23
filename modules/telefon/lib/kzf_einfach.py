@@ -34,7 +34,7 @@ TEXTE = {
     'termin_menue': ('Menü: Terminwunsch', 'Termin: die {taste}.'),
     'praxis_menue': ('Menü: Mit der Praxis sprechen', 'Persönlich sprechen: die {taste}.'),
     'fach_menue': ('Menü: Medizinisches Fachpersonal', 'Fachpersonal und Rettungsdienst: die {taste}.'),
-    'fach_hinweis': ('Nach der Taste für Fachpersonal: Warnung',
+    'fach_hinweis': ('Ansage nach der Taste, bevor das rote Telefon klingelt',
                      'Diese Leitung ist nur für Arztpraxen, Kliniken, Apotheken, Pflege und Rettungsdienst. Missbräuchliche Nutzung wird nicht bearbeitet.'),
     'hinweis': ('Hinweis auf die Aufnahme (vor den Fragen)',
                 'Ihre Angaben werden aufgezeichnet, sonst bitte auflegen. Sprechen Sie jeweils nach der Frage.'),

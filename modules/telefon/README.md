@@ -153,7 +153,7 @@ als Hinweis; ein erledigtes Anliegen liegt dann wieder unter „Neu“. Antworte
 
 Unter „Anrufe“ lässt sich jedem Arbeitsplatz ein Telefon zuordnen. Wer sich dort anmeldet, wählt von selbst mit diesem Telefon; den Arbeitsplatz wählt jede Person einmal unter „Mein Konto“.
 
-Klingelt dieses Telefon und steht die Nummer im Telefonbuch, zeigt der Praxisherz-Agent am PC (Windows) rechts unten ein kleines Fenster mit „Akte öffnen“; haben zwei oder drei Patienten dieselbe Nummer, stehen alle zur Auswahl. Bei mehr Treffern oder unbekannter Nummer erscheint nichts. Ausschalten unter Einstellungen → Telefonverzeichnis („Akte des Anrufers am PC anbieten“).
+Klingelt dieses Telefon, auch bei einem Anruf aus der Warteschlange, zeigt der Praxisherz-Agent am PC rechts unten ein kleines Fenster mit „In T2med öffnen“ und „In Praxisherz öffnen“; haben mehrere Patienten dieselbe Nummer, stehen alle zur Auswahl. Es erscheint auch bei unbekannter Nummer. Ist der Rechner selbst das Telefon, stehen „Annehmen“ und „Ablehnen“ immer da, solange das Telefonfenster offen ist; am Tischtelefon gibt es „Ablehnen“ und – nach der Probe unter Einstellungen → Telefone → Annehmen am PC – „Annehmen“. Ausschalten unter Einstellungen → Telefonverzeichnis („Akte des Anrufers am PC anbieten“).
 
 ## Stand
 

@@ -1,5 +1,15 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.196
+
+- Fehler behoben: Das Fenster „Anruf“ am PC erschien nie. Der Telefondienst legte den Hinweis so ab, dass die Basis ihn nicht lesen durfte; unter
+  „Letzte Anrufe“ stand trotzdem „Fenster angeboten“.
+- Klingelt ein Tischtelefon, kommt das Fenster jetzt auch bei unbekannter und unterdrückter Nummer, nicht mehr nur mit eingeschaltetem „Annehmen“.
+- Ist der PC oder Mac selbst das Telefon, hat das Fenster „Anruf“ des Agenten jetzt auch „Annehmen“, „Ablehnen“ und „Auflegen“ und kommt bei jedem Anruf.
+  Das Telefonfenster muss dafür offen sein; ist es zu, sagt der Agent das statt „nicht verbunden“.
+- Sprachablauf: eigener Baustein „Rotes Telefon“ mit der Ansage, die Fachpersonal nach der Taste hört. In allen Textfeldern steht jetzt der gesprochene Text.
+- Mit echter Telefonanlage und nachgestelltem Tischtelefon und Chromium geprüft, mit und ohne Sprachmenü; nicht mit echtem Telefon oder auf der VM.
+
 ## 0.1.0-beta.195
 
 - Fenster am Symbol des Agenten: Schalter meldet das Telefon dieses PCs an der Warteschlange an oder ab, genauso wie die Taste am Telefon. Er bleibt

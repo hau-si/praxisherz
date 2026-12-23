@@ -315,6 +315,13 @@
       });
       ua.on('disconnected', function () { if (abgegeben || u !== ua) return; unterbrochen = true; if (weggeben) return; standSetzen('weg'); markeHolen(true); hinweis('netz', 'Keine Verbindung zum Praxisserver. Es klingelt hier gerade nicht. Von zu Hause: VPN der Praxis eingeschaltet?', 'err'); });
       ua.on('newRTCSession', function (d) { if (d.originator === 'remote') ankommend(d.session, d.request); });
+      // „Annehmen“ im Fenster „Anruf“ des Agenten: Die eigene Anlage schickt den Auftrag „talk“ (Tischtelefon::abheben). Gemeint ist der klingelnde Anruf.
+      ua.on('sipEvent', function (d) {
+        if (u !== ua || abgegeben || !/^talk\b/i.test(String(d.request.getHeader('Event') || ''))) return;
+        var ruf = String(d.request.getHeader('X-Praxisherz-Ruf') || ''), a = akt && !akt.angenommen && akt.richtung === 'ein' ? akt : null;
+        var meint = function (g) { return !!g && (ruf ? g.ruf === ruf : !(a && zweiter)); };      // ohne Kennung nur, wenn einer klingelt
+        if (meint(a)) annehmen(a); else if (meint(zweiter)) TUN['zw-annehmen']();
+      });
       ua.start(); schlangeLaden(); letzteLaden();
     }).catch(function (e) { standSetzen('weg'); if (angemeldet) { nochmal = setTimeout(function () { if (!zug && !abgegeben && angemeldet) anmelden(); }, 15000); hinweis('zugang', e.message, 'err', [['Noch einmal', function () { anmelden(); }]]); } });
   }
@@ -379,7 +386,7 @@
     var wer = s.remote_identity, nr = nummerRein(wer.uri && wer.uri.user), name = wer.display_name || '';
     if (!/^\+?\d+$/.test(nr)) nr = '';
     if (name === nr || /^anonymous$/i.test(name)) name = '';
-    var g = neu(s, 'ein', nr, name);
+    var g = neu(s, 'ein', nr, name); g.ruf = req.call_id;
     // Von selbst annehmen nur, wenn am eigenen Rechner gewählt wurde (Kopf der eigenen Anlage, Anrufe::DIREKT)
     var selbst = !akt && /answer-after\s*=\s*0/i.test(String(req.getHeader('Alert-Info') || '') + String(req.getHeader('Call-Info') || ''));
     if (akt || rueck) {

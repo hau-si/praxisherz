@@ -923,6 +923,18 @@ WebSocket.prototype.send = function (d) {
         self.assertRegex(self.rx('queue show praxis'), r'has 1 calls')
         self.assertEqual(s.fehler, [])
 
+    def tun(self, pc: str, was: str, kennung: str) -> dict:
+        """Knopf im Fenster „Anruf“ des Agenten."""
+        v = ssl.create_default_context(cafile=str(self.t / 'c.pem'))
+        daten = {'action': 'telefon', 'was': was, 'id': kennung, 'arbeitsplatz': pc}
+        r = urllib.request.Request(f'https://localhost:{self.port}/starter/telefon', json.dumps(daten).encode(),
+                                   {'Cookie': 'sitzung=an', 'Content-Type': 'application/json', 'X-Praxisherz-Weg': 'tel'})
+        try:
+            with urllib.request.urlopen(r, context=v, timeout=20) as a:
+                return json.loads(a.read())
+        except urllib.error.HTTPError as e:
+            return json.loads(e.read())
+
     def test_tisch_agent(self):
         tel = self.tisch('endpunkt')
         self.assertIn('hat abgenommen', self.einstellung('Ausprobieren und einschalten'))
@@ -931,15 +943,7 @@ WebSocket.prototype.send = function (d) {
         datei = self.t / 'arbeitsplatz/pc-b.json'
 
         def tun(was: str, kennung: str) -> dict:
-            v = ssl.create_default_context(cafile=str(self.t / 'c.pem'))
-            daten = {'action': 'telefon', 'was': was, 'id': kennung, 'arbeitsplatz': 'pc-b'}
-            r = urllib.request.Request(f'https://localhost:{self.port}/starter/telefon', json.dumps(daten).encode(),
-                                       {'Cookie': 'sitzung=an', 'Content-Type': 'application/json', 'X-Praxisherz-Weg': 'tel'})
-            try:
-                with urllib.request.urlopen(r, context=v, timeout=20) as a:
-                    return json.loads(a.read())
-            except urllib.error.HTTPError as e:
-                return json.loads(e.read())
+            return self.tun('pc-b', was, kennung)
         self.anruf_aussen('0305550000', '201')      # unbekannte Nummer: mit „Annehmen“ trotzdem ein Fenster
         self.bis(datei.exists)
         d = json.loads(datei.read_text())
@@ -951,6 +955,42 @@ WebSocket.prototype.send = function (d) {
         self.assertIn('schon angenommen', tun('ablehnen', d['kennung'])['error'])
         self.assertEqual(tun('auflegen', d['kennung']), {'ok': True})
         self.bis(lambda: tel.stand() == [] and not datei.exists())
+
+    def test_pc_agent(self):
+        """Rechner als Telefon: Das Fenster „Anruf“ des Agenten nimmt den Anruf im Telefonfenster an, auch bei unbekannter Nummer und im Hintergrund."""
+        self.zuordnen(pc_a='Empfang')
+        s = self.fenster('pc-a')
+        s.locator('body[data-stand="bereit"]').wait_for(timeout=20000)
+        self.starten(['/usr/bin/python3', '-B', str(MODUL / 'lib/telefon-ereignisse')])
+        time.sleep(2)
+        datei = self.t / 'arbeitsplatz/pc-a.json'
+        for was, nummer in (('annehmen', '0305550000'), ('ablehnen', '0305550001')):
+            self.anruf_aussen(nummer, '202')
+            self.bis(datei.exists)
+            d = json.loads(datei.read_text())
+            self.assertEqual((d['nummer'], d['telefon']), (nummer, {'lage': 'klingelt', 'annehmen': True}))
+            self.lage(s, 'klingelt')
+            self.assertEqual(self.tun('pc-a', was, d['kennung']), {'ok': True})
+            if was == 'annehmen':
+                self.lage(s, 'gespraech')
+                self.bis(lambda: json.loads(datei.read_text())['telefon']['lage'] == 'gespraech')
+                self.assertEqual(self.tun('pc-a', 'auflegen', d['kennung']), {'ok': True})
+            self.lage(s, '')
+            self.bis(lambda: not datei.exists())
+            self.rx('channel request hangup all')
+        # Zwei Anrufe klingeln: „Annehmen“ meint den, den der Agent zeigt (den jüngeren), nicht den ersten
+        self.anruf_aussen('0305550002', '202')
+        self.bis(datei.exists)
+        self.lage(s, 'klingelt')
+        self.zweiter(s, '0305550003')
+        self.bis(lambda: json.loads(datei.read_text())['nummer'] == '0305550003')
+        self.assertEqual(self.tun('pc-a', 'annehmen', json.loads(datei.read_text())['kennung']), {'ok': True})
+        self.lage(s, 'gespraech')
+        self.assertIn('0305550003', s.locator('.ff-anruf').inner_text())
+        self.assertIn('0305550002', s.locator('[data-ff-zweiter]').inner_text())
+        self.rx('channel request hangup all')
+        self.lage(s, '')
+        self.assertEqual(s.fehler, [])
 
     def test_nur_mit_anmeldung(self):
         kopf = ('GET /telefon/ws HTTP/1.1\r\nHost: 127.0.0.1:{p}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\n'

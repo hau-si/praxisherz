@@ -7,10 +7,14 @@ import shutil
 import signal
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sip_telefon import Telefon  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 MODUL = HERE.parent
@@ -265,6 +269,81 @@ class Anrufe(unittest.TestCase):
         self.assertIn('PJSIP/201', [x.get('device') for x in d['geraete']])
         self.assertIn('praxisherz-web', rx('manager show user praxisherz-web'))
         rx('core stop now')
+
+    def test_fenster_am_pc(self):
+        """Ein Anruf kommt in die Warteschlange: Klingelt ein (nachgestelltes) Tischtelefon, liegt der Hinweis für den Agent des PCs da – lesbar für die Basis,
+        auch bei unbekannter Nummer; nach dem Auflegen ist er weg. Ohne Sprachmenü und mit Rufgruppen (Mitglieder sind dann Local-Kanäle)."""
+        for rufgruppen in (False, True):
+            with self.subTest(rufgruppen=rufgruppen):
+                self.fenster(rufgruppen)
+
+    def fenster(self, rufgruppen):
+        t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, t, True)
+        platz = t / 'arbeitsplatz'
+        platz.mkdir()
+        (platz / 'pc-telefon.json').write_text(json.dumps({'format': 1, 'telefone': {'pc-empfang': '201'}}))
+        env = {'PATH': '/usr/bin:/bin', 'PRAXISHERZ_DATEN': str(t), 'PRAXISHERZ_PROGRAMM': str(MODUL), 'PRAXISHERZ_ASTERISK': '/bin/false', 'LANG': 'C.UTF-8',
+               'PRAXISHERZ_ARBEITSPLATZ_ORDNER': str(platz)}
+        cfg = {'leitungen': [{'id': 'l1', 'name': 'Test', 'anbieter': 'andere', 'benutzer': '4930123456', 'passwort': 'nurtest', 'domain': 'sip.example.invalid'}],
+               'telefon': {'leitung_ein': 'l1', 'nummer_ein': '4930123456'}, 'netz': {'lokal': '127.0.0.0/8'},
+               'nebenstellen': [{'nummer': '201', 'name': 'Empfang', 'passwort': 'A' * 24, 'warteschlange': True}],
+               **({'kienzlefon': {'aktiv': True, 'tts': 'piper', 'rufgruppen': True}} if rufgruppen else {})}
+        (t / 'anlage.json').write_text(json.dumps({'nebenstellen': [{'nummer': '201', 'name': 'Empfang'}]}))
+        r = subprocess.run(['/usr/bin/python3', '-B', str(MODUL / 'lib/anlage.py'), 'anwenden'], input=json.dumps(cfg), capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        with open(t / 'asterisk/etc/extensions.conf', 'a', encoding='utf-8') as f:
+            f.write('\n[ph-probe]\nexten => anrufer,1,Set(CALLERID(num)=0309999999)\n same => n,Answer()\n'
+                    + ''.join(f' same => n,Set(__{n}={w})\n' for n, w in (('KF_QUEUE_NAME', 'praxis'), ('KF_QUEUE_CALLER', '${CHANNEL}'), ('KF_QUEUE_ENTERED', '${EPOCH}'),
+                                                                          ('KF_QUEUE_RING', '30'), ('KF_QUEUE_RETRY', '1')))      # wie queue_dispatch.enter
+                    + ' same => n,Queue(praxis)\n')
+        conf = str(t / 'asterisk/etc/asterisk.conf')
+        laufend = []
+
+        def starten(*befehl, **mehr):
+            laufend.append(subprocess.Popen(befehl, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **mehr))
+
+        def rx(cmd):
+            return subprocess.run([ASTERISK, '-C', conf, '-rx', cmd], capture_output=True, text=True, timeout=20).stdout
+
+        def bis(was, zeit=20.0):
+            ende = time.monotonic() + zeit
+            while time.monotonic() < ende:
+                if was():
+                    return True
+                time.sleep(0.2)
+            return False
+        telefon = None
+        try:
+            starten(ASTERISK, '-f', '-n', '-C', conf)
+            self.assertTrue(bis(lambda: 'Asterisk' in rx('core show version')))
+            if rufgruppen:
+                starten(str(MODUL / 'lib/kzf-bin/kienzlefon-control'), '--config', str(t / 'kienzlefon/kienzlefon.toml'))
+            self.assertTrue(bis(lambda: 'PJSIP/201' in rx('queue show praxis'), 40), 'Telefon nicht in der Warteschlange')
+            telefon = Telefon('201', 'A' * 24)
+            starten('/usr/bin/python3', '-B', str(MODUL / 'lib/telefon-ereignisse'), umask=0o077)       # wie der Dienst
+            self.assertTrue(bis(lambda: 'praxisherz-erei' in rx('manager show connected')))
+            rx('channel originate Local/anrufer@ph-probe application Wait 60')
+            datei = platz / 'pc-empfang.json'
+            self.assertTrue(bis(datei.exists), 'kein Hinweis für den PC: ' + rx('core show channels verbose') + rx('queue show praxis'))
+            d = json.loads(datei.read_text())
+            self.assertEqual((d['nummer'], d['patienten'], d['telefon']), ('0309999999', [], {'lage': 'klingelt', 'annehmen': False}))
+            self.assertEqual(datei.stat().st_mode & 0o777, 0o640)
+            self.assertEqual(telefon.stand(), ['klingelt'])
+            rx('channel request hangup all')
+            self.assertTrue(bis(lambda: not datei.exists()), 'Hinweis bleibt nach dem Auflegen')
+            # Selbst gewählt: Die Anlage ruft zuerst das eigene Telefon an – kein Anruf von außen, kein Fenster
+            rx('channel originate PJSIP/201 application Wait 10')
+            self.assertTrue(bis(lambda: telefon.stand() == ['klingelt']))
+            time.sleep(1)
+            self.assertFalse(datei.exists(), 'Fenster beim eigenen Wählen')
+            rx('channel request hangup all')
+        finally:
+            if telefon:
+                telefon.zu()
+            for p in reversed(laufend):
+                p.terminate()
+                p.wait(10)
 
 
 @unittest.skipUnless(ok(), 'Asterisk oder python3-cryptography fehlt (oder Port 5038 belegt)')

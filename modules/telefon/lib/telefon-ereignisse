@@ -166,7 +166,8 @@ def aufraeumen(con: sqlite3.Connection, jetzt: int | None = None) -> None:
 # Klingelt ein Telefon, das unter „Anrufe“ einem Arbeitsplatz zugeordnet ist (plaetze.json, Schlüssel „@<Arbeitsplatz>“), und passt die
 # Nummer des Anrufers zu einem bis drei Patienten im Telefonbuch, legt der Dienst für diesen Arbeitsplatz eine Datei in den Ordner der
 # Verbindung „arbeitsplatz“ der Basis. Der Praxisherz-Agent des PCs zeigt dann „Akte öffnen“ (Format in docs/MODUL-SCHNITTSTELLE.md).
-# Mehr als drei Patienten oder unbekannte Nummer: nichts. Die Datei verschwindet, sobald das Telefon nicht mehr klingelt bzw. aufgelegt ist.
+# Auch ohne passenden Patienten (unbekannte oder unterdrückte Nummer): dann ohne Akte, zum Annehmen und Ablehnen.
+# Die Datei verschwindet, sobald das Telefon nicht mehr klingelt bzw. aufgelegt ist.
 ANRUF_MAX = 50            # so viele Patienten einer Nummer höchstens (Fenster „Anruf“: drei gleich, die übrigen in der Liste mit Suchfeld)
 ANRUF_FRIST = 15 * 60
 ANRUF_ZIEL = re.compile(r'PJSIP/(\d{2,8})-')
@@ -239,11 +240,12 @@ def plaetze_fuer(nebenstelle: str) -> list[str]:
 
 
 def tischtelefon(nebenstelle: str) -> dict | None:
-    """Einstellung eines Tischtelefons für die Knöpfe im Fenster „Anruf“ ({'annehmen': …}); None = ein Rechner ist selbst das Telefon oder unbekannt."""
+    """Telefon dieses Platzes für die Knöpfe im Fenster „Anruf“ ({'pc': …, 'annehmen': …}); None = unbekannt. Ist der Rechner selbst das Telefon, nimmt sein
+    Telefonfenster den Auftrag immer an (assets/fenster.js, sipEvent)."""
     try:
         for n in json.loads((DATA / 'anlage.json').read_text(encoding='utf-8')).get('nebenstellen') or []:
             if str(n.get('nummer')) == nebenstelle:
-                return None if n.get('pc') else {'annehmen': n.get('annehmen') in ('dialog', 'endpunkt', 'webmenue')}
+                return {'pc': bool(n.get('pc')), 'annehmen': bool(n.get('pc')) or n.get('annehmen') in ('dialog', 'endpunkt', 'webmenue')}
     except (OSError, ValueError, TypeError, AttributeError):
         pass
     return None
@@ -264,11 +266,16 @@ def zuletzt_gewaehlt(schluessel: str | None) -> int:
         return 0
 
 
+def fenster_an() -> bool:
+    """Schalter „Akte des Anrufers am PC anbieten“ (Einstellungen → Verzeichnis)."""
+    return anrufername().einstellungen(DATA).get('anrufakte', True) is not False
+
+
 def patienten_grund(nummer: str) -> tuple[list[dict], str]:
     """Patienten mit dieser Nummer und '' – sonst leer und der Grund (für die Anzeige, ohne Nummern). Zuerst der bei dieser Nummer zuletzt gewählte, dann nach Namen."""
-    agi = anrufername()
-    if agi.einstellungen(DATA).get('anrufakte', True) is False:
+    if not fenster_an():
         return [], 'aus'
+    agi = anrufername()
     try:
         rows = agi.treffer(nummer, grenze=ANRUF_MAX + 1, nur_patienten=True, mit_rid=True)
     except sqlite3.Error:
@@ -320,7 +327,7 @@ def stand_merken(telefon: str, plaetze: list[str], grund: str, jetzt: int) -> No
 
 class Anrufhinweise:
     """Dateien je klingelndem Telefon: angelegt bei DialBegin, entfernt bei DialEnd (nicht angenommen) oder Hangup. An einem Tischtelefon steht dabei, ob
-    es klingelt oder gesprochen wird (Knöpfe Annehmen, Ablehnen, Auflegen); geht „Annehmen am PC“ dort, erscheint das Fenster auch bei unbekannter Nummer."""
+    es klingelt oder gesprochen wird (Knöpfe Annehmen, Ablehnen, Auflegen); dort erscheint das Fenster auch bei unbekannter und unterdrückter Nummer."""
 
     def __init__(self, ordner: Path | None):
         self.ordner = ordner
@@ -339,8 +346,8 @@ class Anrufhinweise:
             m = ANRUF_ZIEL.match(e.get('destchannel', ''))
             ziel = e.get('destuniqueid', '')
             nummer = e.get('calleridnum', '')
-            if not m or not ziel:
-                return
+            if not m or not ziel or not e.get('channel'):
+                return                     # ohne rufenden Kanal hat dieses Telefon selbst gewählt (Klick auf „Anrufen“, Probe): kein Anruf von außen
             jetzt = jetzt or int(time.time())
             telefon = m.group(1)
             plaetze = plaetze_fuer(telefon)
@@ -348,20 +355,22 @@ class Anrufhinweise:
                 return                     # interner Anruf zwischen Telefonen: nicht anzeigen
             if not plaetze:
                 return stand_merken(telefon, plaetze, 'kein_platz', jetzt)
+            self.ordner = self.ordner or anruf_ordner()      # die Basis hat ihn erst nach dem Start dieses Dienstes angelegt
             if not self.ordner:
                 return stand_merken(telefon, plaetze, 'kein_ordner', jetzt)
             tisch = tischtelefon(telefon)
             if re.fullmatch(r'\+?[0-9]{3,20}', nummer):
                 patienten, grund = patienten_grund(nummer)
             else:
-                nummer, patienten, grund = '', [], 'unterdrueckt'
-            if not patienten and not (tisch and tisch['annehmen']):
+                nummer, patienten, grund = '', [], 'unterdrueckt' if fenster_an() else 'aus'
+            # Ausgeschaltet: nur noch am Tischtelefon mit „Annehmen am PC“ (dort eigens eingeschaltet); ein Rechner als Telefon hat sein Telefonfenster
+            if not patienten and not (tisch and (grund != 'aus' or (tisch['annehmen'] and not tisch['pc']))):
                 return stand_merken(telefon, plaetze, grund, jetzt)
-            stand_merken(telefon, plaetze, 'angeboten', jetzt)
+            stand_merken(telefon, plaetze, 'verzeichnis' if grund == 'verzeichnis' else 'angeboten', jetzt)      # Störung bleibt sichtbar, auch wenn das Fenster kommt
             kennung = secrets.token_hex(8)
             daten = json.dumps({'format': 1, 'art': 'anruf', 'kennung': kennung, 'zeit': jetzt, 'bis': jetzt + ANRUF_FRIST, 'nummer': nummer, 'patienten': patienten,
                                 'oeffnen': True,      # dieses Modul kennt „In Praxisherz öffnen“
-                                **({'anruf': anruf_id(ziel), 'telefon': {'lage': 'klingelt', **tisch}} if tisch else {})})
+                                **({'anruf': anruf_id(ziel), 'telefon': {'lage': 'klingelt', 'annehmen': tisch['annehmen']}} if tisch else {})})
             for platz in plaetze:
                 self.schreiben(platz, kennung, daten)
             self.offen[ziel] = (kennung, plaetze)
@@ -383,6 +392,7 @@ class Anrufhinweise:
     def schreiben(self, platz: str, kennung: str, daten: str) -> None:
         tmp = self.ordner / f'.{platz}.{kennung}.tmp'
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o640)
+        os.fchmod(fd, 0o640)       # die Basis (ph-core) liest über die Gruppe; der Dienst läuft mit UMask 0077, sonst bliebe die Datei unlesbar
         with os.fdopen(fd, 'w', encoding='utf-8') as f:
             f.write(daten)
         os.replace(tmp, self.ordner / f'{platz}.json')

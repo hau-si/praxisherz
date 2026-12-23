@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.453",
+    "punkte": [
+      {
+        "titel": "Fenster bei jedem Anruf",
+        "text": "Klingelt Ihr Telefon, erscheint am PC unten rechts ein kleines Fenster mit dem Anrufer und den Knöpfen für T2med und Praxisherz, auch bei unbekannter Nummer. Ist der PC oder Mac selbst das Telefon, nehmen Sie dort auch gleich an.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.452",
     "punkte": [
       {

@@ -137,6 +137,15 @@ final class PcTelefon {
     /** Nebenstelle eines Rechners, dessen Telefonfenster gerade zu ist? */
     public static function zu(array $cfg, string $nummer): bool { return self::istPc($cfg, $nummer) && !isset(self::fenster()[$nummer]); }
 
+    /** Ist das Telefonfenster dieser Nebenstelle offen? Etwas großzügiger als FRISCH: Browser drosseln Fenster im Hintergrund. */
+    public static function offen(string $nummer): bool { return time() - (int)(self::fenster()[$nummer]['zeit'] ?? 0) < 120; }
+
+    /** Rechner als Telefon für die Knöpfe im Fenster „Anruf“ des Agenten: Sein Telefonfenster nimmt den Auftrag „talk“ immer an (assets/fenster.js). */
+    public static function fuerAnruf(array $cfg, string $pc): ?array {
+        $n = self::nebenstellen($cfg)[$pc] ?? null;
+        return $n === null ? null : ['annehmen' => 'endpunkt'] + $n;
+    }
+
     /** Nebenstelle des Rechners, an dem dieser Browser sitzt (null = dieser Rechner ist kein Telefon). */
     public static function hier(\PraxisherzModul $k, array $cfg): ?array {
         $a = $k->arbeitsplatz();

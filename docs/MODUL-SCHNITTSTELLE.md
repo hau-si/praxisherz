@@ -688,11 +688,11 @@ Einzige Art bisher: `anruf` (Modul Telefon, `lib/telefon-ereignisse`):
 ```
 
 - `patienten`: bis 50 Einträge (`Arbeitsplaetze::ANRUF_LISTE`; Datei höchstens 32 KB), in der Reihenfolge der Anzeige; `nummer` = Patientennummer in T2med (ohne führende 0; leer nur mit `oeffnen`), `name` höchstens 60 Zeichen,
-  `geburtsdatum` leer oder JJJJ-MM-TT. Mehr Treffer oder unbekannte Nummer: keine Datei.
+  `geburtsdatum` leer oder JJJJ-MM-TT. Ohne Treffer leer: Das Fenster zeigt dann nur die Nummer (nur mit `telefon`).
 - Mehr als drei (`ANRUF_MAX`): nur an Agents ab 2.22.0 (`ANRUF_AGENT`), ohne GDT-Sätze, mit `server: true` und je Patient `t2med`. Das Fenster zeigt drei und
   „Alle anzeigen“ (Liste mit Suchfeld); jeder Klick geht mit Kennung und Stelle über das Modul (`akte`, `praxisherz`, unten). Ältere Agents bekommen wie bisher nichts.
-- Freiwillig `telefon` (nur am Tischtelefon, nur an Agents ab 2.22.0): `lage` klingelt | gespraech, `annehmen` = „Annehmen am PC“ ist für dieses Telefon
-  eingeschaltet. Mit `telefon` dürfen `patienten` und `nummer` (unterdrückt) leer sein. `anruf` = Prüfwert des Kanals, liest nur das Modul selbst.
+- Freiwillig `telefon` (Tischtelefon oder Rechner, der selbst das Telefon ist; nur an Agents ab 2.22.0): `lage` klingelt | gespraech, `annehmen` = „Annehmen am PC“ ist für dieses Telefon
+  eingeschaltet (am Rechner als Telefon immer). Mit `telefon` dürfen `patienten` und `nummer` (unterdrückt) leer sein. `anruf` = Prüfwert des Kanals, liest nur das Modul selbst.
 - `bis` > jetzt und höchstens 1 h nach `zeit`; das Modul löscht die Datei, sobald das Telefon nicht mehr klingelt bzw. aufgelegt ist.
 - Freiwillig `"oeffnen": true` und je Patient `rid` (Nummer im Verzeichnis, liest nur das Modul Telefon selbst): Das Fenster zeigt dann auch „In Praxisherz öffnen“ (unten).
 - Der Agent bekommt `anruf` {kennung, titel, patienten [{text, gdt}], praxisherz} (`praxisherz` nur bei `oeffnen`, `gdt` leer ohne Patientennummer) – den GDT-Satz (6301) baut die Basis, der Agent schreibt ihn nach einem Klick.
@@ -730,7 +730,7 @@ Austausch im Ordner der Verbindung `arbeitsplatz` (atomar ersetzen, kein Verweis
 
 Telefonfenster (`POST /starter/telefon`, Kopf `X-Praxisherz-Weg: tel`): `{"action": "fenster", "arbeitsplatz"}` antwortet `{ok, fenster}` – Pfad der Seite, die der Agent nach der
 Anmeldung am Rechner einmal öffnet; leer = dieser Rechner ist kein Telefon. Steht am Platz ein Tischtelefon, ist `fenster` leer und `tisch` nennt den Pfad: nur für „Telefon öffnen“ im Menü.
-`{"action": "telefon", "was": "annehmen"|"ablehnen"|"auflegen", "id": "<Kennung des Anrufs>", "arbeitsplatz"}` steuert das Tischtelefon dieses Platzes → `{ok}` oder `{error}`. Das Modul geht
+`{"action": "telefon", "was": "annehmen"|"ablehnen"|"auflegen", "id": "<Kennung des Anrufs>", "arbeitsplatz"}` steuert das Telefon dieses Platzes (Tischtelefon oder Telefonfenster) → `{ok}` oder `{error}`. Das Modul geht
 von Arbeitsplatz über das zugeordnete Telefon zum laufenden Anruf; Kanalnamen verlassen den Server nie, ein fremder oder beendeter Anruf wird abgelehnt.
 Agent ↔ Telefon (`POST /starter/telefon`, Kopf `X-Praxisherz-Weg: tel`): `{"action": "anrufer"}` liefert je Anrufer `akten` (Namen mit Patientennummer, für ältere Agents)
 und `patienten` [{name, t2med, pruef}] – gleiche Stellen wie `akten`, danach Patienten ohne Patientennummer (`t2med: false`). `{"action": "akte", "id", "nr", "pruef"}` öffnet T2med,

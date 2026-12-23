@@ -664,6 +664,10 @@ check(str_contains($o, 'Charge freigeben') && !str_contains(explode('</form>', e
 $o = aufruf($dir, '/tasks/', 'ben', 'abhaken', 'mitarbeiter', $post(['aktion' => 'uebernehmen', 'aufgaben' => [(string)$aid]]), $kopf3(true));
 check(str_contains($o, 'ok=uebernommen-nichts'), 'zweimal geht nicht');
 // Fehlt danach auch Ben, geht die übernommene Aufgabe an Carla weiter; je abwesender Person ein eigenes Sprungziel
+$pdo->exec("INSERT INTO funktionen (name) VALUES ('Kaffeemaschine')");      // eigene Aufgabe von Ben an jedem Wochentag
+$fid = (int)$pdo->lastInsertId();
+$pdo->prepare('INSERT INTO funktion_personen (funktion, login) VALUES (?, ?)')->execute([$fid, 'ben']);
+$pdo->prepare("INSERT INTO aufgaben (titel, art, ziel, intervall, erstellt) VALUES ('Entkalken', 'funktion', ?, 'tag', ?)")->execute([$fid, time()]);
 $beide = ['PRAXISHERZ_PERSONEN' => rawurlencode(json_encode(array_map(fn($p) => in_array($p['l'], ['anna', 'ben'], true) ? $p + ['x' => true] : $p, PERSONEN)))];
 $u = $voll(aufruf($dir, '/tasks/hinweise', 'carla', 'abhaken', 'mitarbeiter', null, $beide))['uebernehmen'] ?? [];
 check(in_array('/tasks/#uebernehmen-ben', array_column($u, 'link'), true) && count(array_unique(array_column($u, 'link'))) === count($u), 'eigener Link je Person: ' . json_encode($u));

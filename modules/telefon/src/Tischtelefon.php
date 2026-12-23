@@ -16,6 +16,8 @@ final class Tischtelefon {
     public const WEGE = ['dialog', 'endpunkt', 'webmenue'];
     /** So lange (Sekunden) darf das Telefon brauchen, bis es nach dem Auftrag abnimmt. */
     public const FRIST = 2.0;
+    /** Rechner als Telefon: Das Telefonfenster holt sich vor dem Annehmen erst das Mikrofon. */
+    public const FRIST_PC = 5.0;
     /** @var callable|null Nur Tests: statt des Webmenüs des Telefons; bekommt Adresse und Passwort, liefert bool. */
     public static $webmenue = null;
     /** Nur Tests: Pause zwischen zwei Abfragen in Mikrosekunden. */
@@ -84,7 +86,7 @@ final class Tischtelefon {
         return null;
     }
 
-    /** Klick am PC: $was = annehmen | ablehnen | auflegen, $n = Tischtelefon dieses Arbeitsplatzes. */
+    /** Klick am PC: $was = annehmen | ablehnen | auflegen, $n = Telefon dieses Arbeitsplatzes (Rechner als Telefon: PcTelefon::fuerAnruf). */
     public static function tun(\PraxisherzModul $k, array $cfg, array $n, string $was, string $kennung): void {
         if (!in_array($was, ['annehmen', 'ablehnen', 'auflegen'], true) || !preg_match('/^[0-9a-f]{16}$/D', $kennung)) throw new \InvalidArgumentException('Ungültige Anfrage.');
         $nr = (string)$n['nummer'];
@@ -96,7 +98,7 @@ final class Tischtelefon {
             if ($was === 'annehmen') {
                 if (!$klingelt) return;                          // schon am Telefon abgehoben
                 if (!self::annehmbar($n)) throw new \InvalidArgumentException('Für dieses Telefon ist „Annehmen am PC“ nicht eingeschaltet. Bitte am Telefon abheben.');
-                if (!self::abheben($k, $cfg, $n, $ami, $c['kanal'], $kennung, (string)$n['annehmen'])) throw new \RuntimeException('Das Telefon hat nicht abgenommen. Bitte am Telefon abheben.');
+                if (!self::abheben($k, $cfg, $n, $ami, $c['kanal'], $kennung, (string)$n['annehmen'])) throw new \RuntimeException(($n['pc'] ?? '') !== '' ? 'Das Telefonfenster hat nicht angenommen. Bitte dort annehmen (Mikrofon erlaubt?).' : 'Das Telefon hat nicht abgenommen. Bitte am Telefon abheben.');
                 return;
             }
             // Ablehnen gilt nur einem klingelnden Anruf: Wer inzwischen abgehoben hat, soll nicht mitten im Gespräch getrennt werden
@@ -112,10 +114,14 @@ final class Tischtelefon {
         if ($weg === 'webmenue') { if (!self::webmenueTaste($k, $cfg, $n)) return false; }
         else {
             $felder = [$weg === 'dialog' ? 'Channel' : 'Endpoint' => $weg === 'dialog' ? $kanal : (string)$n['nummer'], 'Variable' => 'Event=talk'];
+            if (($n['pc'] ?? '') !== '') {      // Rechner als Telefon: Klingeln dort zwei Anrufe, muss das Telefonfenster wissen, welcher gemeint ist
+                $ruf = (string)(Anrufe::aktion($ami, 'Getvar', ['Channel' => $kanal, 'Variable' => 'CHANNEL(pjsip,call-id)'])[0]['value'] ?? '');
+                if (preg_match('/^[A-Za-z0-9@._-]{1,200}$/D', $ruf)) $felder['Variable'] = ['Event=talk', 'X-Praxisherz-Ruf=' . $ruf];
+            }
             $r = Anrufe::$ami ? (Anrufe::$ami)('PJSIPNotify', $felder) : Ami::verbinden(2.0, 'ami-abheben.json')->aktion('PJSIPNotify', $felder);
             if (strtolower($r[0]['response'] ?? '') !== 'success') return false;
         }
-        for ($bis = microtime(true) + self::FRIST; microtime(true) < $bis;) {
+        for ($bis = microtime(true) + (($n['pc'] ?? '') !== '' ? self::FRIST_PC : self::FRIST); microtime(true) < $bis;) {
             usleep(self::$takt);
             $c = self::kanal($ami, (string)$n['nummer'], $kennung);
             if ($c === null) return false;

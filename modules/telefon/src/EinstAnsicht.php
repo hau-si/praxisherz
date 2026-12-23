@@ -260,7 +260,7 @@ final class EinstAnsicht extends Ansicht {
             $liste = [];
             foreach ($namen as $t) {
                 foreach (isset($nachName[$t]) ? [$nachName[$t]] : ($gruppen[$t] ?? []) as $a) {
-                    if (isset($vergeben[$a['name']])) continue;
+                    if (isset($vergeben[$a['name']]) || $a['name'] === 'specialist_agent') continue;      // spielt diese Anlage nicht (fachstellen_ansage aus)
                     $vergeben[$a['name']] = true;
                     $liste[] = $a;
                 }
@@ -296,7 +296,7 @@ final class EinstAnsicht extends Ansicht {
         $w = Anlage::wartemusik();
         $kurz['wartemusik'] = $wartemusik === 'musik' && $w['bereit'] ? ($w['quelle'] === 'eigene' ? 'eigene Musik' : 'Musik von Johannes Plachetka') : 'Klingelzeichen';
         $e = Einfach::einstellungen(self::$cfg);
-        foreach (self::einfachTeile($e, $csrf) as $id => [$titel, $knapp, $html]) { $teile[$id] = $html; $kurz[$id] = $knapp; $titelVon[$id] = $titel; }
+        foreach (self::einfachTeile($e, $csrf, $wartemusik === 'musik' && $w['bereit']) as $id => [$titel, $knapp, $html]) { $teile[$id] = $html; $kurz[$id] = $knapp; $titelVon[$id] = $titel; }
         if ($eigene === 'zeiten') {
             // Zeiten und Ansagen: eine Zeile je Zeitplan und die Ansage bei geschlossener Praxis; ein Klick klappt den Eintrag auf
             self::$alsZeile = false;
@@ -444,15 +444,15 @@ final class EinstAnsicht extends Ansicht {
             . $innen . '<button class="primary" type="submit">Speichern</button></form>';
     }
 
-    /** Textfelder (Vorgabe als Platzhalter, eigener Text als Wert). */
+    /** Textfelder: Es steht immer der Text da, der gesprochen wird; die unveränderte Vorgabe speichert Einfach::speichern als leer. */
     private static function einfachTexte(array $e, array $namen): string {
         $h = 'tf_h';
         $o = '';
         foreach ($namen as $n) {
             [$titel, $vorgabe] = Einfach::TEXTE[$n];
-            $wert = (string)($e['texte'][$n] ?? '');
+            $wert = trim((string)($e['texte'][$n] ?? ''));
             $o .= '<div class="tf-ansage"><label for="e-' . $h($n) . '">' . $h($titel) . '</label><textarea id="e-' . $h($n) . '" name="text[' . $h($n) . ']" rows="2" maxlength="' . Einfach::MAX_TEXT
-                . '" placeholder="' . $h($vorgabe) . '">' . $h($wert) . '</textarea>' . ($wert !== '' ? '<small class="muted">Leer = Vorgabe: „' . $h($vorgabe) . '“</small>' : '') . '</div>';
+                . '" placeholder="' . $h($vorgabe) . '">' . $h($wert !== '' ? $wert : $vorgabe) . '</textarea>' . ($wert !== '' ? '<small class="muted">Leer = Vorgabe: „' . $h($vorgabe) . '“</small>' : '') . '</div>';
         }
         return $o;
     }
@@ -461,7 +461,7 @@ final class EinstAnsicht extends Ansicht {
      * Bausteine des einfachen Ablaufs (Wunsch des Nutzers 10.12.2026; keine Entwürfe gezeigt): Kennung → [Titel, Kurztext, Bereich].
      * „e-ablauf“ (einfach oder ausführlich) gibt es immer, damit man zurückschalten kann.
      */
-    private static function einfachTeile(array $e, string $csrf): array {
+    private static function einfachTeile(array $e, string $csrf, bool $musik = false): array {
         $h = 'tf_h';
         $out = [];
         $bereit = Einfach::bereit($e);
@@ -489,13 +489,15 @@ final class EinstAnsicht extends Ansicht {
             'e-termin' => 'Wie Rezept: Name (und Geburtsdatum), dann der Terminwunsch als Aufnahme. Steht unter „Anliegen“ als „Termin“.',
             'e-person' => 'Steht die Nummer des Anrufers im Verzeichnis, fragt das Telefon nur Vor- und Nachnamen; sonst zusätzlich das Geburtsdatum. Ohne übertragene Nummer fragt es nach einer Rückrufnummer.',
             'e-praxis' => 'Zu Telefonzeiten geht der Anruf in die Warteschlange der Praxis. Außerhalb sagt das Telefon den Text unten und bietet die Tasten noch einmal an.',
+            'e-fach' => 'Wer die Taste für Fachpersonal drückt, hört erst diese Ansage; danach klingelt das rote Telefon. Beim Warten kommt keine weitere Ansage, nur ' . ($musik ? 'die Wartemusik' : 'das Klingelzeichen') . '.',
             'e-zu' => 'Ist die Praxis geschlossen, sagt das Telefon nach der Begrüßung an, wer vertritt (Vertretungspraxis aus den Öffnungszeiten, sonst Bereitschaftsdienst) und wann die Praxis wieder öffnet. Danach gehen Rezept, Termin und Fachpersonal weiter.',
         ];
         $knapp = ['e-rezept' => 'Aufnahme → „Anliegen“', 'e-termin' => 'Aufnahme → „Anliegen“', 'e-person' => 'bekannt: Name · unbekannt: Name und Geburtsdatum',
-            'e-praxis' => 'Warteschlange, nur zu Telefonzeiten', 'e-zu' => 'Vertretung bzw. Wiederöffnung'];
+            'e-praxis' => 'Warteschlange, nur zu Telefonzeiten', 'e-zu' => 'Vertretung bzw. Wiederöffnung',
+            'e-fach' => '„' . mb_strimwidth(Einfach::text($e, 'fach_hinweis'), 0, 58, ' …') . '“'];
         foreach ($hilfe as $id => $text) {
             [$titel, $namen] = Einfach::BAUSTEINE[$id];
-            $extra = '';
+            $extra = $id === 'e-fach' ? '<p><a href="' . $h(tf_basis()) . '/sprachmenue?b=e-menue#tf-bereich">Taste und Menütext ändern</a> · <a href="' . $h(tf_basis()) . '/sprachmenue?b=z-fachstellenzeiten#tf-bereich">Zeiten ändern</a></p>' : '';
             if ($id === 'e-zu') {
                 $zu = Einfach::zuAbschnitte();
                 $extra = $zu ? '<details class="how" open><summary>So klingt es in den nächsten Tagen</summary><ul class="tf-zu">' . implode('', array_map(fn($x) => '<li><span class="muted">'
@@ -547,7 +549,11 @@ final class EinstAnsicht extends Ansicht {
             $knoten('t-warteschlange', 'wartet', 'Warteschlange', 'Ansage der Warteposition'),
             $knoten('wartemusik', 'musik', 'Wartemusik', ''),
         ]) : '';
-        $fach = $t['fach'] !== '' ? $knoten('z-fachstellenzeiten', 'flagge', $taste('fach', 'Medizinisches Fachpersonal'), 'rotes Telefon: ' . ($kurz['z-fachstellenzeiten'] ?? ''), 'rot') : '';
+        $fach = $t['fach'] !== '' ? $kette([
+            $knoten('e-fach', 'ansage', $taste('fach', 'Medizinisches Fachpersonal'), '', 'rot'),
+            $knoten('z-fachstellenzeiten', 'uhr', 'Zeiten des roten Telefons', '', 'gelb'),
+            $knoten('', 'flagge', 'Rotes Telefon klingelt', 'mit Vorrang; Warten ohne Ansage', 'rot', self::$rufgruppen ? tf_basis() . '/rufgruppen' : ''),
+        ]) : '';
         $zu = $kette([
             $knoten('t-begruessung', 'ansage', 'Ansage', $ausschnitt('greeting_closed'), 'rot'),
             $knoten('e-zu', 'kalender', 'Vertretung und Wiederöffnung', '', 'gelb'),

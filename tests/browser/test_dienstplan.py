@@ -188,6 +188,7 @@ class Dienstplan(unittest.TestCase):
         dienst = self.feld(pg, 'Greta', 0).locator('a[data-dienst]')
         nr = dienst.get_attribute('data-dienst')
         self.feld(pg, 'Greta', 0).evaluate('e => e.scrollIntoView({block: "center"})')
+        pg.locator('.pe-breit').first.evaluate('e => { e.scrollLeft = 0; }')      # je nach Wochentag steht der Plan sonst schon weiter rechts
         a, b = dienst.bounding_box(), self.feld(pg, 'Greta', 1).bounding_box()
         cdp = pg.context.new_cdp_session(pg)
         x, y = a['x'] + 25, a['y'] + 15

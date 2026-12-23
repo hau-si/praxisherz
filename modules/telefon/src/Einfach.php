@@ -16,7 +16,7 @@ final class Einfach {
         'termin_menue' => ['Menü: Terminwunsch', 'Termin: die {taste}.'],
         'praxis_menue' => ['Menü: Mit der Praxis sprechen', 'Persönlich sprechen: die {taste}.'],
         'fach_menue' => ['Menü: Medizinisches Fachpersonal', 'Fachpersonal und Rettungsdienst: die {taste}.'],
-        'fach_hinweis' => ['Nach der Taste für Fachpersonal: Warnung', 'Diese Leitung ist nur für Arztpraxen, Kliniken, Apotheken, Pflege und Rettungsdienst. Missbräuchliche Nutzung wird nicht bearbeitet.'],
+        'fach_hinweis' => ['Ansage nach der Taste, bevor das rote Telefon klingelt', 'Diese Leitung ist nur für Arztpraxen, Kliniken, Apotheken, Pflege und Rettungsdienst. Missbräuchliche Nutzung wird nicht bearbeitet.'],
         'hinweis' => ['Hinweis auf die Aufnahme (vor den Fragen)', 'Ihre Angaben werden aufgezeichnet, sonst bitte auflegen. Sprechen Sie jeweils nach der Frage.'],
         'name' => ['Frage: Name', 'Ihr Vor- und Nachname?'],
         'geburtsdatum' => ['Frage: Geburtsdatum (nur bei unbekannter Nummer)', 'Ihr Geburtsdatum?'],
@@ -30,11 +30,12 @@ final class Einfach {
     ];
     /** Bausteine des Sprachablaufs (Kennung → Titel, Texte). */
     public const BAUSTEINE = [
-        'e-menue' => ['Auswahl mit Tasten', ['rezept_menue', 'termin_menue', 'praxis_menue', 'fach_menue', 'fach_hinweis', 'ungueltig']],
+        'e-menue' => ['Auswahl mit Tasten', ['rezept_menue', 'termin_menue', 'praxis_menue', 'fach_menue', 'ungueltig']],
         'e-rezept' => ['Rezept oder Überweisung', ['rezept_frage']],
         'e-termin' => ['Terminwunsch', ['termin_frage']],
         'e-person' => ['Name und Geburtsdatum', ['hinweis', 'name', 'geburtsdatum', 'rueckrufnummer', 'danke']],
         'e-praxis' => ['Mit der Praxis sprechen', ['praxis_zu']],
+        'e-fach' => ['Rotes Telefon (Fachpersonal)', ['fach_hinweis']],
         'e-zu' => ['Vertretung und Wiederöffnung', ['zu_notruf']],
     ];
     public const MAX_TEXT = 600;
@@ -98,6 +99,7 @@ final class Einfach {
         foreach (self::TEXTE as $name => $_) {
             $f = str_ends_with($name, '_menue') ? substr($name, 0, -6) : '';
             if ($f !== '' && ($e['tasten'][$f] ?? '') === '') continue;
+            if ($name === 'fach_hinweis') continue;      // darf fehlen (gleich bereit in lib/kzf_einfach.py)
             if (!is_file(Anlage::$data . '/kienzlefon/einfach/' . $name . '.ulaw')) return false;
         }
         return true;

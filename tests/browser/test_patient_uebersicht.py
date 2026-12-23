@@ -5,6 +5,7 @@ import contextlib
 import hashlib
 import os
 import pathlib
+import re
 import shutil
 import socket
 import sqlite3
@@ -242,7 +243,7 @@ class PatientUebersicht(unittest.TestCase):
     def aufgabe(self, pg, text, tag='heute'):
         form = pg.locator('.pu-form')
         form.locator('textarea').fill(text)
-        form.locator('.vg-chip', has_text=tag).click()
+        form.locator('.vg-chip', has_text=re.compile(rf'^\s*{tag}\s*$')).click()      # „morgen“ nicht auch in „übermorgen“
         form.get_by_role('button', name='Speichern').click()
 
     def zurueck(self, pg):
