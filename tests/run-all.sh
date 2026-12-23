@@ -85,13 +85,13 @@ fi
 
 if gruppe kern; then
 step 'Shell: Syntax'
-bash -n tests/run-all.sh installer/install.sh tests/integration/nginx.sh tests/integration/ubuntu-26-04.sh scripts/schluessel-erzeugen
-if command -v shellcheck >/dev/null; then shellcheck -S warning tests/run-all.sh installer/install.sh tests/integration/nginx.sh tests/integration/ubuntu-26-04.sh iso/bauen.sh vm/bauen.sh scripts/starter-bauen scripts/schluessel-erzeugen; else werkzeug_fehlt shellcheck; fi
+bash -n tests/run-all.sh installer/install.sh tests/integration/nginx.sh tests/integration/ubuntu-26-04.sh tests/integration/pakete.sh scripts/schluessel-erzeugen
+if command -v shellcheck >/dev/null; then shellcheck -S warning tests/run-all.sh installer/install.sh tests/integration/nginx.sh tests/integration/ubuntu-26-04.sh tests/integration/pakete.sh iso/bauen.sh vm/bauen.sh scripts/starter-bauen scripts/schluessel-erzeugen; else werkzeug_fehlt shellcheck; fi
 fi
 
 if gruppe kern; then
 step 'Python: Prüfprogramm, Zertifikate, nginx-Vorlage (tests/core)'
-python3 -B -m unittest discover -s tests/core
+python3 -B tests/gleichzeitig.py tests/core test_sicherung   # mehrere Prozesse; test_sicherung (echtes restic) je Klasse
 fi
 
 if gruppe kern; then
@@ -302,11 +302,10 @@ python3 -B -m unittest tests/browser/test_geschlecht.py
 fi
 
 if gruppe browser2; then
-step 'Browser: Patientenübersicht, Daten prüfen, Fragebogen, Texte, Stellen'
+step 'Browser: Patientenübersicht, Fragebogen, Texte, Stellen'
 python3 -B -m unittest tests/browser/test_patient_uebersicht.py
 python3 -B -m unittest tests/browser/test_t2med_uebersicht.py
 python3 -B -m unittest tests/browser/test_kasse_rueck.py
-python3 -B -m unittest tests/browser/test_daten_pruefen.py
 python3 -B -m unittest tests/browser/test_fragebogen_karten.py
 python3 -B -m unittest tests/browser/test_fragebogen_bekannt.py
 python3 -B -m unittest tests/browser/test_fragebogen_zeichnung.py
@@ -316,8 +315,9 @@ python3 -B -m unittest tests/browser/test_stellen_personal.py
 fi
 
 if gruppe browser1; then
-step 'Browser: Sono, Befundseite'
+step 'Browser: Sono, Befundseite, Daten prüfen'
 python3 -B -m unittest tests/browser/test_sono.py
+python3 -B -m unittest tests/browser/test_daten_pruefen.py
 fi
 
 if gruppe browser2; then

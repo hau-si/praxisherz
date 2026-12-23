@@ -16,6 +16,7 @@ jobs:
   tests:
     name: tests (${{ matrix.gruppe }})
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -28,7 +29,7 @@ jobs:
         with:
           persist-credentials: false
       # Dazu die Werkzeuge des Moduls Kasse (PDF, Bilder, Excel-Prüfung, Texterkennung).
-      - run: sudo apt-get update && sudo apt-get install -y shellcheck php-cli php-sqlite3 php-mbstring php-gd php-curl php-xml php-zip openssl nginx librsvg2-bin poppler-utils qpdf fonts-dejavu-core ghostscript python3-openpyxl python3-pil python3-fonttools dcmtk python3-pydicom python3-numpy python3-qrcode tesseract-ocr tesseract-ocr-deu asterisk asterisk-modules asterisk-prompt-de libtiff-tools python3-reportlab python3-pypdf python3-pytest python3-cryptography python3-yaml ffmpeg
+      - run: sudo bash tests/integration/pakete.sh shellcheck php-cli php-sqlite3 php-mbstring php-gd php-curl php-xml php-zip openssl nginx librsvg2-bin poppler-utils qpdf fonts-dejavu-core ghostscript python3-openpyxl python3-pil python3-fonttools dcmtk python3-pydicom python3-numpy python3-qrcode tesseract-ocr tesseract-ocr-deu asterisk asterisk-modules asterisk-prompt-de libtiff-tools python3-reportlab python3-pypdf python3-pytest python3-cryptography python3-yaml ffmpeg
       # Playwright für die Browser-Tests (tests/browser); als Browser dient das Chrome des Runners, fehlt es, werden sie übersprungen.
       - run: python3 -m pip install --user --break-system-packages ruff playwright
       # Paketdienst von Asterisk anhalten; der Faxtest des Moduls Telefon startet eine eigene Instanz.
@@ -36,12 +37,13 @@ jobs:
       - run: bash tests/run-all.sh "$GRUPPE"
       # Erzeugte Firewall-Regeln mit echtem nft prüfen (braucht root, daher hier mit sudo und nicht im Container).
       - if: matrix.gruppe == 'kern'
-        run: sudo apt-get install -y nftables && sudo python3 -B -m unittest -v tests.core.test_firewall.EchtesNft
+        run: sudo bash tests/integration/pakete.sh nftables && sudo python3 -B -m unittest -v tests.core.test_firewall.EchtesNft
   # Zielplattform: dieselben Tests mit Python, PHP und OpenSSL aus Ubuntu 26.04, dazu die Ende-zu-Ende-Prüfung
   # mit echtem nginx und php-fpm (ohne systemd, Dienste werden von Hand gestartet).
   ubuntu-26-04:
     name: ubuntu-26-04 (${{ matrix.gruppe }})
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:

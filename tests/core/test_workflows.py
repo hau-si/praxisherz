@@ -2,6 +2,8 @@
 und ruff) vor jeder Veröffentlichung, kein Zugriffstoken im ausgecheckten Arbeitsordner."""
 import re
 import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -47,7 +49,7 @@ class Workflows(unittest.TestCase):
         tests = w['jobs']['tests']
         self.assertEqual(tests['env']['PRUEFWERKZEUGE'], 'pflicht')
         text = '\n'.join(s.get('run', '') for s in tests['steps'])
-        self.assertRegex(text, r'apt-get install[^\n]* shellcheck')
+        self.assertRegex(text, r'integration/pakete\.sh [^\n]*shellcheck')
         self.assertIn('ruff', text)
         self.assertIn('bash tests/run-all.sh "$GRUPPE"', text)
 
@@ -107,6 +109,19 @@ class Testlauf(unittest.TestCase):
         self.assertEqual(sum(len(re.findall(r"^ *step '", b[1], re.M)) for b in bloecke), len(re.findall(r"^ *step '", text, re.M)))
         rest = re.sub(r'^if gruppe [a-z0-9 ]+; then\n.*?^fi$(?=\n\n)', '', rumpf, flags=re.M | re.S).split()
         self.assertEqual(rest[:3], ['if', '[', '"$GEWAEHLT"'])          # übrig bleibt nur die Schlusszeile
+
+    def test_gleichzeitig_zaehlt_nach(self):
+        """tests/gleichzeitig.py: alles läuft, ein roter Test, eine kaputte Datei und eine Datei, die vorzeitig endet, fallen auf."""
+        gut = 'import unittest\nclass A(unittest.TestCase):\n    def test_1(self): pass\nclass B(unittest.TestCase):\n    def test_2(self): %s\n'
+        faelle = {'gut': ('pass', 0, '3 von 3 Tests in 3 Teilen'), 'rot': ('self.fail("x")', 1, 'test_a.B (Ende 1'),
+                  'weg': ('import os; os._exit(0)', 1, '(Ende 0, 0 von 1 Tests)'), 'kaputt': ('((', 1, 'SyntaxError')}
+        for name, (rumpf, code, text) in faelle.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as d:
+                (Path(d) / 'test_a.py').write_text(gut % rumpf)
+                (Path(d) / 'test_b.py').write_text('import unittest\nclass C(unittest.TestCase):\n    def test_3(self): pass\n')
+                r = subprocess.run([sys.executable, '-B', str(ROOT / 'tests' / 'gleichzeitig.py'), d, 'test_a'], capture_output=True, text=True)
+                self.assertEqual(r.returncode, code, r.stdout + r.stderr)
+                self.assertIn(text, r.stdout)
 
     def test_unbekannte_gruppe(self):
         r = subprocess.run(['bash', 'tests/run-all.sh', 'gibtesnicht'], cwd=ROOT, capture_output=True, text=True)

@@ -22,11 +22,7 @@ holen() {
 holen
 docker run --rm -i -v "$repo:/quelle:ro" "$abbild" bash -s -- "$@" <<'INNEN'
 set -euo pipefail
-export DEBIAN_FRONTEND=noninteractive
-{
-  apt-get update
-  apt-get install -y --no-install-recommends git ca-certificates python3 shellcheck restic php-cli php-sqlite3 php-mbstring php-gd php-curl php-xml php-zip openssl librsvg2-bin poppler-utils qpdf fonts-dejavu-core ghostscript python3-openpyxl python3-pil python3-fonttools dcmtk python3-pydicom python3-numpy python3-qrcode tesseract-ocr tesseract-ocr-deu asterisk asterisk-modules asterisk-prompt-de libtiff-tools python3-reportlab python3-pypdf python3-pytest python3-cryptography python3-yaml python3-venv ffmpeg
-} < /dev/null
+bash /quelle/tests/integration/pakete.sh git ca-certificates python3 shellcheck restic php-cli php-sqlite3 php-mbstring php-gd php-curl php-xml php-zip openssl librsvg2-bin poppler-utils qpdf fonts-dejavu-core ghostscript python3-openpyxl python3-pil python3-fonttools dcmtk python3-pydicom python3-numpy python3-qrcode tesseract-ocr tesseract-ocr-deu asterisk asterisk-modules asterisk-prompt-de libtiff-tools python3-reportlab python3-pypdf python3-pytest python3-cryptography python3-yaml python3-venv ffmpeg < /dev/null
 # Eigene Kopie, die root gehört; die Tests prüfen Dateirechte über die Modusbits und legen Dateien an.
 cp -r --preserve=mode,timestamps,links /quelle /pruefung
 cd /pruefung
