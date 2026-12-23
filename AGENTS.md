@@ -38,9 +38,15 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.472 (Agent 2.27.0), Dokumente (`dokumente`) 0.1.0-beta.75, Sono (`sono`) 0.1.0-beta.55, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.100, Briefkasten 0.1.0-beta.23, Lizenzserver 0.1.0-beta.22, Kasse (`kasse`) 2.3.4-beta.157, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.110, Telefon 0.1.0-beta.203, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.473 (Agent 2.27.0), Dokumente (`dokumente`) 0.1.0-beta.75, Sono (`sono`) 0.1.0-beta.55, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.100, Briefkasten 0.1.0-beta.23, Lizenzserver 0.1.0-beta.22, Kasse (`kasse`) 2.3.4-beta.157, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.110, Telefon 0.1.0-beta.203, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.50, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Abläufe „bei Bedarf“ und EU-Abkommen (Aufgaben beta.50, Basis beta.472; Auftrag des Nutzers 23.12.2026, Texte und Patientennummer von ihm festgelegt)
+
+- `Ablaeufe::INTERVALLE['bedarf']`: `durchgang` = null, Durchgang nur über `starten($a, $nummer, $wer)` (Aktion `ablauf-starten`, Zuständige), Schlüssel `JJJJ-MM-TT-NNN` (`SCHLUESSEL`, `ablaeufe.zuletzt` = nie doppelt vergeben), `verwerfen` (offene, sofort gelöscht, auch bei ausgeschaltetem Ablauf), `startbar`, `aufraeumen` (abgeschlossene nach `loesch_tage`, Vorgabe 30; bei jeder Seite und `/hinweise`, kein Zeitdienst). DB 15 (`ablaeufe.mit_nummer|loesch_tage|zuletzt`, `ablauf_laeufe.nummer|login|name`), `secure_delete`.
+- **Patientennummer ist der einzige Patientenbezug im Modul:** nur Ziffern, nie in Adresse, Schlüssel, Meldung, Protokoll oder Hinweisen der Basis (`standText` ohne Nummer); `vorher` ist bei `bedarf` immer null; ein unbekannter `lauf` öffnet nie einen anderen Durchgang (`AblaufAnsicht::bedarfSeite`). **Kein Knopf im Patientenkopf** (Antwort des Nutzers „nein“).
+- Muster `eu-abkommen` ohne `funktion`/`beginn` (gilt für alle, eingeschaltet), Kasse AOK Bayern. Verglichen mit den Hinweisen der KVB (Februar/Mai 2024), PraxisInfoSpezial der KBV nicht abrufbar. Nicht auf der VM.
 
 ### Snom: Name beim Rauswählen, Telefonbuch vom Server, Farbschema, Privat-Kennzeichen (Telefon beta.203, Basis beta.471; Wünsche des Nutzers 23.12.2026, keine Entwürfe gezeigt)
 
@@ -49,7 +55,7 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 - **Telefonbuch liegt nie auf dem Gerät** (Wunsch des Nutzers): `dkey_directory` = `url …/<Schlüssel>/telefonbuch.xml`, `prov-dienst` (`buch_xml|buch_treffer`) liefert Suchmaske und Treffer, Patienten erst ab `PATIENT_MIN` 3 Zeichen; Suchwörter nie protokollieren.
 - Privat: `anlage` schreibt `<daten>/privat-anzeige.json`, die AGI setzt „Privat:“ vor den Namen und `__PH_BILD` (Adresse aus `prov-stand/*.json` Feld `server`), `ph-klingelton` macht daraus `Call-Info … purpose=icon`; Bild `medien/privat.jpg` ohne Schlüssel. **Am Snom ungeprüft:** Bild, Taste „Verzeichnis“, helles Schema.
 
-### Gliederung der mitgelieferten Bögen (Fragebogen beta.100, Basis beta.472; Wunsch des Nutzers 23.12.2026, keine Entwürfe gezeigt)
+### Gliederung der mitgelieferten Bögen (Fragebogen beta.100, Basis beta.473; Wunsch des Nutzers 23.12.2026, keine Entwürfe gezeigt)
 
 - `src/Gliederung.php` `plaene()` = Abschnitte und Reihenfolge je Muster (Anlass → Gesundheit → Lebensstil → Beruf/Notfall → Versicherung → Kontakt und Einwilligungen → Abschluss). `Muster::alle|dateien` liefern gegliedert, **die Dateien in `muster/` behalten die frühere Reihenfolge** (`Muster::roh`, daran erkennt `nachtragen`, ob die Praxis umsortiert hat). **Neue Frage in einem Muster ⇒ auch in `plaene()` eintragen** (Test).
 - `nachtragen` (Haken update, einmal): nur Bögen ohne Abschnitte und mit unveränderter Reihenfolge; Editor-Knopf „In Abschnitte gliedern“ nutzt `vorschlag`. Der Patient sieht nur die Reihenfolge, keine Abschnittstitel.

@@ -305,6 +305,9 @@ ol.tk-ab-gl li.kopf { border-bottom: 1px solid #eef4f1; border-radius: 10px 10px
 .tk-ab-erledigt { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: #e5f3ed; color: #16503f; border-radius: 10px; padding: 10px 14px; }
 .tk-ab-erledigt svg { width: 16px; height: 16px; }
 .tk-ab-zurueck { margin: 8px 0 0; }
+.tk-ab-start { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 0; }
+.tk-ab-start label { margin: 0; width: 170px; }
+.tk-ab-start button { margin: 0; }
 .tk-ab-fort { flex: none; min-width: 44px; text-align: center; font-size: 13px; font-weight: 600; color: #16503f; background: #e5f3ed; border-radius: 999px; padding: 4px 8px; }
 fieldset.tk-chips { border: 0; padding: 0; margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
 fieldset.tk-chips legend { padding: 0; margin-bottom: 6px; font-weight: 600; }

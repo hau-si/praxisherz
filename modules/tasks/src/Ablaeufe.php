@@ -9,12 +9,14 @@ use InvalidArgumentException;
  * Wahl des Nutzers 11.12.2026: Editor mit Gliederung links und Feldern des Schritts rechts (Entwurf C), Abarbeiten als Assistent
  * mit Schrittliste links (Entwurf B). Schritte: abhaken, Zahl, Text, Rechnung aus früheren Zahlen (Vorschläge + Runden), Link.
  * Jeder Schritt kann ein Datum haben, ab dem er fällig ist (n Tage nach dem vorigen oder fester Tag im Jahr des Durchgangs bzw. danach).
- * Gespeichert werden nur Zahlen, Texte der Mitarbeitenden und wer wann erledigt hat – keine Patientendaten.
+ * Gespeichert werden Zahlen, Texte der Mitarbeitenden und wer wann erledigt hat. Einziger Patientenbezug: Ein Ablauf „bei Bedarf“ kann je Durchgang eine
+ * Patientennummer verlangen (Wahl des Nutzers 23.12.2026; nie Name oder Geburtsdatum). Sie steht nur auf den Seiten der Abläufe und auf „Meine Aufgaben“,
+ * nie in Adresse, Schlüssel, Meldung, Protokoll oder den Hinweisen der Startseite; der Durchgang wird nach dem Abschluss von selbst gelöscht (aufraeumen).
  */
 final class Ablaeufe {
     public const ARTEN = ['haken' => 'Abhaken', 'zahl' => 'Zahl eintragen', 'text' => 'Text eintragen', 'rechnung' => 'Rechnung aus früheren Zahlen', 'link' => 'Link öffnen und abhaken'];
     public const ARTEN_KURZ = ['haken' => 'Haken', 'zahl' => 'Zahl', 'text' => 'Text', 'rechnung' => 'Rechnung', 'link' => 'Link'];
-    public const INTERVALLE = ['jahr' => 'jährlich', 'halbjahr' => 'halbjährlich', 'quartal' => 'vierteljährlich', 'monat' => 'monatlich', 'einmal' => 'einmalig'];
+    public const INTERVALLE = ['jahr' => 'jährlich', 'halbjahr' => 'halbjährlich', 'quartal' => 'vierteljährlich', 'monat' => 'monatlich', 'einmal' => 'einmalig', 'bedarf' => 'bei Bedarf'];
     private const MONATE = ['jahr' => 12, 'halbjahr' => 6, 'quartal' => 3, 'monat' => 1];
     public const MAX_ABLAEUFE = 60;
     public const MAX_SCHRITTE = 20;
@@ -22,6 +24,11 @@ final class Ablaeufe {
     public const TAGE_MAX = 730;
     public const RUNDEN_MAX = 1000;
     public const TEXT_MAX = 500;
+    /** Schlüssel eines Durchgangs: erster Tag, bei Bedarf Tag des Starts und laufende Nummer (2026-12-23-001). */
+    public const SCHLUESSEL = '/^[0-9]{4}-[0-9]{2}-[0-9]{2}(-[0-9]{3})?$/D';
+    public const LOESCH_TAGE = 30;
+    public const LOESCH_MAX = 365;
+    public const MAX_OFFEN = 200;
 
     /**
      * Mitgelieferte Abläufe (Wunsch des Nutzers 11.12.2026). Jeder wird einmal angelegt (Merkliste „ablauf_muster“, Gelöschte kommen nicht wieder)
@@ -40,6 +47,25 @@ final class Ablaeufe {
                 ['titel' => 'Bestellmenge im KV-Portal melden', 'art' => 'link', 'hinweis' => 'Die Adresse des Portals Ihrer Kassenärztlichen Vereinigung tragen Sie unter „Bearbeiten“ ein.'],
                 ['titel' => 'Bestellung an Firma und Apotheke melden', 'art' => 'text', 'hinweis' => 'Bei welcher Firma und welcher Apotheke wie viele Dosen bestellt wurden.'],
                 ['titel' => 'SSB-Rezept an die Apotheke schicken', 'art' => 'haken', 'faellig' => 'datum:08-01:1', 'hinweis' => 'Rezept über Sprechstundenbedarf für die bestellte Menge.'],
+            ],
+        ],
+        // Wunsch des Nutzers 23.12.2026; verglichen mit den Abrechnungshinweisen der KVB zum Sozialversicherungsabkommen (Stand Februar 2024). Kasse der Praxis: AOK Bayern.
+        'eu-abkommen' => [
+            'titel' => 'EU-Abkommen (EHIC)',
+            'hinweis' => 'Für Patienten mit EHIC, GHIC oder Ersatzbescheinigung (PEB). Je Patient einmal starten.',
+            'intervall' => 'bedarf', 'mit_nummer' => true,
+            'schritte' => [
+                ['titel' => 'Nachweis prüfen: EHIC, GHIC oder PEB', 'art' => 'haken', 'hinweis' => 'Gültigkeit prüfen. Kein Nachweis: GOÄ-Rechnung und Privatrezept. Nachgereicht zählt EHIC/GHIC nur bis zum nächsten Arbeitstag, die PEB bis Quartalsende. '
+                    . 'Geplante Behandlung oder Land wie Türkei, Serbien: nur mit nationalem Anspruchsnachweis der Kasse.'],
+                ['titel' => 'Nachweis 2x kopieren', 'art' => 'haken', 'hinweis' => 'Nur EHIC, GHIC oder PEB kopieren.'],
+                ['titel' => 'Ausweis ansehen', 'art' => 'haken', 'hinweis' => 'Name und Geburtsdatum mit dem Nachweis vergleichen. Perso oder Reisepass nicht kopieren.'],
+                ['titel' => 'Patientenerklärung ausfüllen lassen', 'art' => 'haken', 'hinweis' => 'Aus T2med in passender Sprache drucken. Kasse: AOK Bayern, außer der Patient hat schon eine andere gewählt. Aufenthaltsdauer und Unterschrift vor der Behandlung.'],
+                ['titel' => 'Fall in T2med anlegen', 'art' => 'haken', 'hinweis' => 'Fallart SVA. Kasse AOK Bayern/SVA, IK 108310400. Versichertenart Mitglied. Besondere Personengruppe (7) SVA. Name des Auslands: Land, in dem der Patient versichert ist, '
+                    . 'nicht die Staatsangehörigkeit.'],
+                ['titel' => 'Arzt: Patientenerklärung bestätigen', 'art' => 'haken', 'hinweis' => 'Name, Stempel und Unterschrift. Rezept auf Muster 16, kein eRezept. AU nur auf Papier, alle drei Ausfertigungen mitgeben.'],
+                ['titel' => 'Patientenerklärung 1x kopieren', 'art' => 'haken', 'hinweis' => 'Erst nach Stempel und Unterschrift des Arztes.'],
+                ['titel' => 'Heute an die AOK Bayern senden', 'art' => 'haken', 'hinweis' => 'Original der Patientenerklärung und eine Kopie des Nachweises. Nicht bis zur Quartalsabrechnung warten.'],
+                ['titel' => 'Kopien ablegen', 'art' => 'haken', 'hinweis' => 'Kopie der Patientenerklärung und zweite Kopie des Nachweises, 2 Jahre aufbewahren.'],
             ],
         ],
     ];
@@ -82,15 +108,27 @@ final class Ablaeufe {
         $hinweis = Aufgaben::zeile($d['hinweis'] ?? '', 'Hinweis', 300, false);
         [$art, $ziel] = self::ziel($d['ziel'] ?? '');
         $intervall = is_string($d['intervall'] ?? null) && isset(self::INTERVALLE[$d['intervall']]) ? $d['intervall'] : throw new InvalidArgumentException('Wiederholung: bitte aus der Liste wählen.');
-        $start = Aufgaben::datum($d['start'] ?? '', 'Beginn', true);
+        $bedarf = $intervall === 'bedarf';
+        $start = $bedarf ? '' : Aufgaben::datum($d['start'] ?? '', 'Beginn', true);
+        $nummer = $bedarf && ($d['mit_nummer'] ?? '') === '1' ? 1 : 0;
+        $tage = self::LOESCH_TAGE;
+        if ($bedarf) {
+            $t = is_string($d['loesch_tage'] ?? null) ? trim($d['loesch_tage']) : (string)self::LOESCH_TAGE;
+            if ($t === '' && !$nummer) $t = '0';
+            if (!ctype_digit($t) || strlen($t) > 3 || (int)$t > self::LOESCH_MAX || ($nummer && (int)$t < 1)) throw new InvalidArgumentException('Löschen: bitte 1 bis ' . self::LOESCH_MAX . ' Tage eingeben' . ($nummer ? '' : ' (leer = nie)') . '.');
+            $tage = (int)$t;
+        }
         if ($id > 0) {
-            if (!self::ablauf($id)) throw new InvalidArgumentException('Diesen Ablauf gibt es nicht mehr.');
-            self::pdo()->prepare('UPDATE ablaeufe SET titel = ?, hinweis = ?, art = ?, ziel = ?, intervall = ?, start = ? WHERE id = ?')->execute([$titel, $hinweis, $art, $ziel, $intervall, $start, $id]);
+            $alt = self::ablauf($id) ?? throw new InvalidArgumentException('Diesen Ablauf gibt es nicht mehr.');
+            // Die Schlüssel der Durchgänge passen nur zu ihrer Art der Wiederholung.
+            if (($alt['intervall'] === 'bedarf') !== $bedarf && self::eins('SELECT 1 FROM ablauf_laeufe WHERE ablauf = ? LIMIT 1', [$id]))
+                throw new InvalidArgumentException('Zu diesem Ablauf gibt es schon Durchgänge. „bei Bedarf“ lässt sich dann nicht mehr umstellen, bitte einen neuen Ablauf anlegen.');
+            self::pdo()->prepare('UPDATE ablaeufe SET titel = ?, hinweis = ?, art = ?, ziel = ?, intervall = ?, start = ?, mit_nummer = ?, loesch_tage = ? WHERE id = ?')->execute([$titel, $hinweis, $art, $ziel, $intervall, $start, $nummer, $tage, $id]);
             return $id;
         }
         if ((int)self::pdo()->query('SELECT COUNT(*) FROM ablaeufe')->fetchColumn() >= self::MAX_ABLAEUFE) throw new InvalidArgumentException('Höchstens ' . self::MAX_ABLAEUFE . ' Abläufe.');
-        self::pdo()->prepare('INSERT INTO ablaeufe (titel, hinweis, art, ziel, intervall, start, aktiv, muster, pos, erstellt) VALUES (?, ?, ?, ?, ?, ?, 1, \'\', (SELECT COALESCE(MAX(pos), 0) + 1 FROM ablaeufe), ?)')
-            ->execute([$titel, $hinweis, $art, $ziel, $intervall, $start, time()]);
+        self::pdo()->prepare('INSERT INTO ablaeufe (titel, hinweis, art, ziel, intervall, start, aktiv, muster, pos, erstellt, mit_nummer, loesch_tage) VALUES (?, ?, ?, ?, ?, ?, 1, \'\', (SELECT COALESCE(MAX(pos), 0) + 1 FROM ablaeufe), ?, ?, ?)')
+            ->execute([$titel, $hinweis, $art, $ziel, $intervall, $start, time(), $nummer, $tage]);
         return (int)self::pdo()->lastInsertId();
     }
 
@@ -217,8 +255,13 @@ final class Ablaeufe {
     }
 
     public static function schrittLoeschen(int $ablauf, int $id): void {
+        $a = self::ablauf($ablauf);
+        $bedarf = $a && $a['intervall'] === 'bedarf';
+        if ($bedarf && count(self::schritte($ablauf)) === 1 && self::offeneLaeufe($a)) throw new InvalidArgumentException('Es gibt noch offene Durchgänge: Der letzte Schritt lässt sich erst löschen, wenn sie erledigt oder verworfen sind.');
         self::pdo()->prepare('DELETE FROM ablauf_schritte WHERE id = ? AND ablauf = ?')->execute([$id, $ablauf]);
         self::quelleEntfernen($ablauf, $id);
+        // War das der letzte offene Schritt eines Durchgangs, ist der damit abgeschlossen (sonst bliebe seine Patientennummer unsichtbar liegen).
+        if ($bedarf) foreach (self::offeneLaeufe($a) as $k) if (self::stand($a, $k)['fertig']) self::pdo()->prepare('UPDATE ablauf_laeufe SET fertig = ? WHERE ablauf = ? AND schluessel = ?')->execute([time(), $ablauf, $k]);
     }
 
     /** Schritt eine Stelle nach oben (-1) oder unten (+1). Grundlagen, die danach hinter ihrer Rechnung stünden, fallen weg. Liefert die Titel der betroffenen Rechnungen. @return list<string> */
@@ -258,27 +301,28 @@ final class Ablaeufe {
     }
 
     /**
-     * Mitgelieferten Ablauf anlegen. $ziel leer = die Funktion des Musters (ausgeschaltet, wenn es sie nicht gibt).
+     * Mitgelieferten Ablauf anlegen. $ziel leer = die Funktion des Musters (ausgeschaltet, wenn es sie nicht gibt); Muster ohne Funktion gelten für alle.
      * Beginn = der letzte Stichtag (MM-TT) bis heute, damit der laufende Durchgang gleich erscheint.
      */
     public static function musterUebernehmen(string $schluessel, string $ziel = '', ?string $heute = null): int {
         $m = self::MUSTER[$schluessel] ?? throw new InvalidArgumentException('Diese Vorlage gibt es nicht.');
         $heute ??= date('Y-m-d');
         $aktiv = 1;
+        if ($ziel === '' && !isset($m['funktion'])) $ziel = 'alle';
         if ($ziel === '') {
-            $f = array_values(array_filter(Aufgaben::funktionen(), fn($x) => mb_strtolower($x['name']) === mb_strtolower($m['funktion'])));
+            $f = self::musterFunktion($m);
             $ziel = $f ? 'funktion:' . (int)$f[0]['id'] : 'alle';
             if (!$f) $aktiv = 0;
         }
         [$art, $zid] = self::ziel($ziel);
         $jahr = (int)substr($heute, 0, 4);
-        $start = $jahr . '-' . $m['beginn'];
+        $start = isset($m['beginn']) ? $jahr . '-' . $m['beginn'] : '';
         if ($start > $heute) $start = ($jahr - 1) . '-' . $m['beginn'];
         $p = self::pdo();
         $p->beginTransaction();
         try {
-            $p->prepare('INSERT INTO ablaeufe (titel, hinweis, art, ziel, intervall, start, aktiv, muster, pos, erstellt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(pos), 0) + 1 FROM ablaeufe), ?)')
-                ->execute([$m['titel'], $m['hinweis'], $art, $zid, $m['intervall'], $start, $aktiv, $schluessel, time()]);
+            $p->prepare('INSERT INTO ablaeufe (titel, hinweis, art, ziel, intervall, start, aktiv, muster, pos, erstellt, mit_nummer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(pos), 0) + 1 FROM ablaeufe), ?, ?)')
+                ->execute([$m['titel'], $m['hinweis'], $art, $zid, $m['intervall'], $start, $aktiv, $schluessel, time(), ($m['mit_nummer'] ?? false) ? 1 : 0]);
             $id = (int)$p->lastInsertId();
             $ids = [];
             $st = $p->prepare('INSERT INTO ablauf_schritte (ablauf, pos, titel, hinweis, art, einheit, quellen, zusammen, vorschlaege, runden, link, faellig) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, \'\', ?)');
@@ -295,6 +339,81 @@ final class Ablaeufe {
         return $id;
     }
 
+    /** Funktion, für die ein Muster gedacht ist. @return list<array> leer = keine genannt oder nicht vorhanden */
+    public static function musterFunktion(array $m): array {
+        return isset($m['funktion']) ? array_values(array_filter(Aufgaben::funktionen(), fn($x) => mb_strtolower($x['name']) === mb_strtolower($m['funktion']))) : [];
+    }
+
+    // ---- Durchgänge bei Bedarf ----------------------------------------------------------------------------------------
+
+    /**
+     * Neuen Durchgang eines Ablaufs „bei Bedarf“ beginnen; liefert seinen Schlüssel. Mehrere dürfen offen sein, je Patientennummer nur einer.
+     * Meldungen nennen die Nummer nie (sie gehen durch die Adresse).
+     */
+    public static function starten(array $a, mixed $nummer, array $wer, ?int $zeit = null): string {
+        $zeit ??= time();
+        $id = (int)$a['id'];
+        if ($a['intervall'] !== 'bedarf') throw new InvalidArgumentException('Dieser Ablauf beginnt von selbst.');
+        if ((int)$a['aktiv'] !== 1) throw new InvalidArgumentException('Dieser Ablauf ist ausgeschaltet.');
+        if (!self::schritte($id)) throw new InvalidArgumentException('Dieser Ablauf hat noch keine Schritte.');
+        $nr = '';
+        if ((int)$a['mit_nummer'] === 1) {
+            $nr = is_string($nummer) ? trim($nummer) : '';
+            if ($nr === '') throw new InvalidArgumentException('Bitte die Patientennummer eintragen.');
+            if (!preg_match('/^[0-9]{1,12}$/D', $nr)) throw new InvalidArgumentException('Patientennummer: nur Ziffern, kein Name.');
+        }
+        $p = self::pdo();
+        $p->beginTransaction();
+        try {
+            $p->prepare('UPDATE ablaeufe SET zuletzt = zuletzt WHERE id = ?')->execute([$id]);      // Schreibsperre: zwei gleichzeitige Starts nacheinander
+            $offen = self::alle('SELECT nummer FROM ablauf_laeufe WHERE ablauf = ? AND fertig = 0', [$id]);
+            if (count($offen) >= self::MAX_OFFEN) throw new InvalidArgumentException('Zu viele offene Durchgänge (höchstens ' . self::MAX_OFFEN . '). Bitte zuerst offene abschließen oder verwerfen.');
+            if ($nr !== '' && in_array(ltrim($nr, '0'), array_map(static fn($x) => ltrim((string)$x['nummer'], '0'), array_filter($offen, static fn($x) => $x['nummer'] !== '')), true))
+                throw new InvalidArgumentException('Für diese Patientennummer ist schon ein Durchgang offen.');
+            $tag = date('Y-m-d', $zeit);
+            $alt = (string)(self::ablauf($id)['zuletzt'] ?? '');
+            $n = str_starts_with($alt, $tag . '-') ? (int)substr($alt, 11) + 1 : 1;
+            if ($n > 999) throw new InvalidArgumentException('Heute wurden schon 999 Durchgänge gestartet.');
+            $k = sprintf('%s-%03d', $tag, $n);
+            $p->prepare('UPDATE ablaeufe SET zuletzt = ? WHERE id = ?')->execute([$k, $id]);
+            $p->prepare('INSERT INTO ablauf_laeufe (ablauf, schluessel, begonnen, fertig, nummer, login, name) VALUES (?, ?, ?, 0, ?, ?, ?)')->execute([$id, $k, $zeit, $nr, $wer['login'], $wer['name']]);
+            $p->commit();
+        } catch (\Throwable $e) {
+            $p->rollBack();
+            throw $e;
+        }
+        return $k;
+    }
+
+    /** Offenen Durchgang „bei Bedarf“ samt Nummer und Notizen sofort löschen (versehentlich gestartet oder kein Nachweis); auch bei ausgeschaltetem Ablauf. */
+    public static function verwerfen(array $a, string $schluessel): void {
+        if ($a['intervall'] !== 'bedarf') throw new InvalidArgumentException('Nur Durchgänge „bei Bedarf“ lassen sich verwerfen.');
+        $st = self::pdo()->prepare('DELETE FROM ablauf_laeufe WHERE ablauf = ? AND schluessel = ? AND fertig = 0');
+        $st->execute([(int)$a['id'], $schluessel]);
+        if ($st->rowCount() === 0) throw new InvalidArgumentException('Diesen offenen Durchgang gibt es nicht mehr.');
+    }
+
+    /** Tage nach dem Abschluss bis zum Löschen; 0 = nie (nur ohne Patientennummer). */
+    public static function loeschTage(array $a, ?array $lauf): int {
+        $t = (int)$a['loesch_tage'];
+        return $t > 0 ? $t : ((string)($lauf['nummer'] ?? '') !== '' ? self::LOESCH_TAGE : 0);
+    }
+
+    /** Abgeschlossene Durchgänge „bei Bedarf“ nach ihrer Frist samt Patientennummer und Notizen löschen; offene bleiben. Läuft bei jedem Aufruf des Moduls und bei der minütlichen Abfrage der Startseite. */
+    public static function aufraeumen(?int $jetzt = null): int {
+        $jetzt ??= time();
+        $n = 0;
+        foreach (self::alle('SELECT * FROM ablaeufe WHERE intervall = \'bedarf\'') as $a) {
+            foreach (self::alle('SELECT id, fertig, nummer FROM ablauf_laeufe WHERE ablauf = ? AND fertig > 0', [(int)$a['id']]) as $l) {
+                $t = self::loeschTage($a, $l);
+                if ($t === 0 || (int)$l['fertig'] > $jetzt - $t * 86400) continue;
+                self::pdo()->prepare('DELETE FROM ablauf_laeufe WHERE id = ? AND fertig > 0')->execute([(int)$l['id']]);
+                $n++;
+            }
+        }
+        return $n;
+    }
+
     // ---- Durchgänge -------------------------------------------------------------------------------------------------
 
     /** Datum plus Monate, ohne in den nächsten Monat zu rutschen (31.01. + 1 Monat = 28./29.02.). */
@@ -306,8 +425,9 @@ final class Ablaeufe {
         return sprintf('%04d-%02d-%02d', $y, $m, min($d, (int)date('t', mktime(0, 0, 0, $m, 1, $y))));
     }
 
-    /** Durchgang an einem Tag: [schluessel = erster Tag, von, bis] oder null (noch nicht begonnen bzw. einmalig schon vorbei ist egal). */
+    /** Durchgang an einem Tag: [schluessel = erster Tag, von, bis] oder null (noch nicht begonnen bzw. einmalig schon vorbei ist egal; „bei Bedarf“ nie von selbst). */
     public static function durchgang(array $a, ?string $heute = null): ?array {
+        if ($a['intervall'] === 'bedarf') return null;
         $heute ??= date('Y-m-d');
         $start = (string)$a['start'];
         if ($start === '' || $heute < $start) return null;
@@ -348,9 +468,9 @@ final class Ablaeufe {
         return $out;
     }
 
-    /** Wert desselben Schritts im letzten früheren Durchgang („Vorjahr“) oder null. */
+    /** Wert desselben Schritts im letzten früheren Durchgang („Vorjahr“) oder null. „Bei Bedarf“ immer null: Der vorige Durchgang gehört zu einem anderen Patienten. */
     public static function vorher(int $ablauf, int $schritt, string $vor): ?array {
-        return self::eins('SELECT w.* FROM ablauf_werte w JOIN ablauf_laeufe l ON l.id = w.lauf WHERE l.ablauf = ? AND w.schritt = ? AND l.schluessel < ? ORDER BY l.schluessel DESC LIMIT 1', [$ablauf, $schritt, $vor]);
+        return self::eins('SELECT w.* FROM ablauf_werte w JOIN ablauf_laeufe l ON l.id = w.lauf JOIN ablaeufe a ON a.id = l.ablauf AND a.intervall <> \'bedarf\' WHERE l.ablauf = ? AND w.schritt = ? AND l.schluessel < ? ORDER BY l.schluessel DESC LIMIT 1', [$ablauf, $schritt, $vor]);
     }
 
     /** Ab wann ein Schritt fällig ist, wenn der vorige am Tag $vorige erledigt wurde ($vorige = Beginn beim ersten Schritt). */
@@ -373,7 +493,8 @@ final class Ablaeufe {
         $lauf = self::lauf((int)$a['id'], $schluessel);
         $werte = self::werte($lauf);
         $schritte = self::schritte((int)$a['id']);
-        $vorige = $schluessel;
+        $beginn = substr($schluessel, 0, 10);       // bei Bedarf steht dahinter noch die laufende Nummer
+        $vorige = $beginn;
         $aktuell = null;
         $erledigt = 0;
         $out = [];
@@ -381,7 +502,7 @@ final class Ablaeufe {
             $w = $werte[(int)$s['id']] ?? null;
             $ab = $aktuell === null ? self::ab((string)$s['faellig'], $vorige, $schluessel) : '';
             // Feste Daten zeigt der Assistent auch für spätere Schritte schon an.
-            if ($ab === '' && str_starts_with((string)$s['faellig'], 'datum:')) $ab = self::ab((string)$s['faellig'], $schluessel, $schluessel);
+            if ($ab === '' && str_starts_with((string)$s['faellig'], 'datum:')) $ab = self::ab((string)$s['faellig'], $beginn, $beginn);
             if ($w) {
                 $status = 'fertig';
                 $erledigt++;
@@ -416,6 +537,11 @@ final class Ablaeufe {
             }
         }
         return $out;
+    }
+
+    /** Abläufe „bei Bedarf“, die eine Person starten darf (eingeschaltet, mit Schritten). @param list<int> $funktionen @return list<array> */
+    public static function startbar(int $platz, array $funktionen, bool $alle = false): array {
+        return array_values(array_filter(self::liste(), fn($a) => $a['intervall'] === 'bedarf' && (int)$a['aktiv'] === 1 && self::fuer($a, $platz, $funktionen, $alle) && self::schritte((int)$a['id'])));
     }
 
     // ---- Rechnung ----------------------------------------------------------------------------------------------------
@@ -533,7 +659,7 @@ final class Ablaeufe {
             $p->prepare('INSERT OR REPLACE INTO ablauf_werte (lauf, schritt, wert, text, daten, login, name, kuerzel, zeit, geaendert) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
                 ->execute([$lid, $schritt, $wert, $text, $daten, $wer['login'], $wer['name'], Aufgaben::kuerzel($wer['name']), $alt ? (int)$alt['zeit'] : $zeit, $alt ? $zeit : 0]);
             $neu = self::stand($a, $schluessel, $heute);
-            $p->prepare('UPDATE ablauf_laeufe SET fertig = ? WHERE id = ?')->execute([$neu['fertig'] ? $zeit : 0, $lid]);
+            $p->prepare('UPDATE ablauf_laeufe SET fertig = ? WHERE id = ?')->execute([$neu['fertig'] ? ((int)($lauf['fertig'] ?? 0) ?: $zeit) : 0, $lid]);     // spätere Änderungen verschieben die Löschfrist nicht
             $p->commit();
         } catch (\Throwable $e) {
             $p->rollBack();

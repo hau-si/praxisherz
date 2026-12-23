@@ -1,8 +1,12 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.472
+## 0.22.0-beta.473
 
 - „Neu in Praxisherz“: gegliederte Fragebögen (Fragebogen 0.1.0-beta.100).
+
+## 0.22.0-beta.472
+
+- Aufgaben 0.1.0-beta.50: Ablauf „EU-Abkommen (EHIC)“ und Abläufe „bei Bedarf“, auf Wunsch mit Patientennummer. Die Suche im Menü findet ihn unter EHIC, PEB, Ausland und SVA.
 
 ## 0.22.0-beta.471
 

@@ -33,6 +33,9 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Abläufe:** Arbeiten aus mehreren Schritten nacheinander, die sich wiederholen (z. B. jährlich), für einen Arbeitsplatz oder eine Funktion. Schritte: abhaken, Zahl, Text, Link
   und Rechnung aus früheren Zahlen mit Vorschlägen zur Wahl (z. B. gleich viel, +5 %, +10 %, auf volle 10 aufgerundet); jeder Schritt kann ein eigenes Datum haben, ab dem er fällig ist.
   Abarbeiten als Assistent (Schrittliste links, aktueller Schritt rechts), Editor für die Praxisleitung. Mitgeliefert: „Grippeimpfstoff bestellen“ für das Impfmanagement.
+- **Abläufe bei Bedarf:** beginnen nur mit „Neu starten“, mehrere dürfen gleichzeitig offen sein. Auf Wunsch fragt der Ablauf beim Starten nach der Patientennummer (nie nach
+  Namen oder Geburtsdatum). Einen versehentlich begonnenen Durchgang löscht „Durchgang verwerfen“ sofort. Mitgeliefert: „EU-Abkommen (EHIC)“ für Patienten mit europäischer
+  Krankenversicherung (EHIC, GHIC, Ersatzbescheinigung PEB) – neun Schritte vom Nachweis bis zur Post an die Kasse, vorbelegt mit der AOK Bayern; andere Praxen ändern das unter „Bearbeiten“.
 - **Team-Tafel:** alle Arbeitsplätze auf einen Blick, Verlauf der erledigten Aufgaben.
 - **Gerätebuch:** Geräte mit Wartungsintervallen, Fälligkeiten und Ansprechpartnern; Wartungen eintragen.
 - **Bestellung:** Alle melden per Kachel oder QR-Etikett (Handy), was leer wird – mit Standardmenge und Schutz gegen Doppelbestellung; Suche nach Namensteilen. Daraus entsteht je Lieferant eine Bestellliste zum Drucken, Kopieren oder Mailen. QR-Etiketten druckt Praxisherz direkt auf dem Etikettendrucker (Praxis → Drucker, Größe dort einstellbar, z. B. 50 × 25 mm für den Zebra ZD411) – beim Anlegen eines Artikels auf Wunsch gleich mit („Anlegen und Etikett drucken“, wahlweise 2×) – oder im Browser – als A4-Bogen zum Ausschneiden oder mit großem Artikelnamen für Etikettenbögen A4 mit 12 Etiketten zu 105 × 48 mm (z. B. Avery Zweckform 3424).
@@ -64,6 +67,13 @@ Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abw
 - **Gerätebuch pflegen und Wartungen eintragen** (`geraete`)
 - **Bestellungen aufgeben: Artikel und Lieferanten pflegen, Bestellliste erstellen und abhaken** (`bestellen`); melden dürfen alle mit `abhaken`
 - **Vorrat pflegen: Artikel, Ablaufdaten, Lagerorte, Einstellungen** (`vorrat`); ansehen und nachbestellen dürfen alle mit `abhaken`
+
+## Datenschutz
+
+Aufgaben, Gerätebuch, Bestellung und Vorrat enthalten keine Patientendaten. Ausnahme sind Abläufe bei Bedarf, die nach der Patientennummer fragen: Je Durchgang stehen dort die
+Patientennummer, wer wann welchen Schritt erledigt hat und die Notizen (bitte ohne Namen). Das sehen nur die Zuständigen des Ablaufs und wer Abläufe pflegen darf; die Nummer steht
+nie in einer Adresse, im Protokoll oder in den Hinweisen der Startseite. Verworfene Durchgänge werden sofort gelöscht, abgeschlossene nach 30 Tagen (je Ablauf einstellbar), offene
+nie von selbst. In älteren Sicherungen bleiben sie, bis diese ablaufen.
 
 ## Stand
 
