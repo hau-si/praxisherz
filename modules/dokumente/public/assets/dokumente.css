@@ -157,6 +157,7 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
 .dk-ausgang > .dk-rechts > .dk-fold > summary h3 { font-size: 15px; display: flex; align-items: center; gap: 6px; }
 .dk-ausgang > .dk-rechts > :is(.dk-dringend, .dk-vorlage, .dk-vidiert) { border: 0; border-radius: 10px; }
 /* Fax-Ausgang */
+.dk-pkfax { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; }
 .dk-fxchips { margin: 0 0 4px; }
 .dk-empf { align-items: end; }
 .dk-auf .dk-empf { margin-bottom: 8px; }

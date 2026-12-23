@@ -25,6 +25,9 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 - **Direkt am Dokument faxen:** „Senden“ faxt jedes Dokument sofort an den Absender, einen Favoriten oder einen Eintrag mit Faxnummer, auf Wunsch
   „danach erledigt“. In der Liste steht „Fax unterwegs“, „Fax angekommen“ oder „Fax nicht angekommen“. Für mehrere Empfänger, Anhänge oder KIM:
   „Mehr → In den Ausgang legen“. Entwürfe, die länger als zwei Stunden liegen, zählen am Knopf „Ausgang“; nach 30 Tagen werden sie gelöscht.
+- **Fax ans Pflegeheim vorgewählt:** Wohnt der Patient des Dokuments laut Verzeichnis in einem Heim, steht dessen Faxnummer schon als Empfänger da
+  (Wohnbereich vor Heim, „Heim des Patienten“). Gibt es einen Absender oder haben Sie selbst gewählt, geht das vor, und das Heim ist ein Klick daneben. Gesendet wird nie von selbst;
+  wechselt der Patient, wechselt die Vorwahl mit. Ohne sichere Zuordnung wird nichts vorgewählt.
 - **Beim Vidieren gleich eine Aufgabe geben:** Punkte aus „Zu tun“ antippen, den eigenen Vermerk per Haken zur Aufgabe machen, dann „Gesehen“ –
   auch in der Übersicht und im Lesemodus. „Erledigt“ fragt nach, solange eine Aufgabe offen ist.
 - **Kernaussagen und Markierungen:** Die KI nennt Diagnosen, geänderte Medikamente und „Zu tun“ als Listen; im Seitenbild sind Patient,

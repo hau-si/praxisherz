@@ -50,6 +50,12 @@ final class Karte {
             $nr = preg_replace('/[^0-9+]/', '', $roh) ?? '';
             if (preg_match('/^\+?[0-9]{3,20}$/D', $nr)) $nummern[Sms::nummer($roh) ?: $nr] ??= ['nummer' => $nr, 'anzeige' => trim($roh), 'art' => mb_substr($art, 0, 30)];
         }
+        // Heimpatient (ältere Basis: gibt es nicht): Wohnbereich vor Heim, nach den eigenen Nummern des Patienten; nur zum Anrufen, nie für SMS
+        $v = \PraxisherzPatienten::verzeichnis();
+        foreach ($v && method_exists($v, 'heimVon') ? ($v::heimVon($e)['rufe'] ?? []) : [] as $r) {
+            $nr = preg_replace('/[^0-9+]/', '', $r['nummer']) ?? '';
+            if (preg_match('/^\+?[0-9]{3,20}$/D', $nr)) $nummern[Sms::nummer($r['nummer']) ?: $nr] ??= ['nummer' => $nr, 'anzeige' => trim($r['nummer']), 'art' => $r['art'], 'heim' => true];
+        }
         if ($waehlen && $nummern) $out['anrufen'] = array_values($nummern);
         elseif ($waehlen) $out['ohne']['anrufen'] = 'nummer';      // die Karte zeigt dann den Weg ins Verzeichnis (core.js fehltTeil)
         // Ohne Telefon an diesem Platz gleich hier eines für die Person wählen (dieselbe Auswahl wie „Mein Telefon“ im Modul)

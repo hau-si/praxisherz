@@ -724,7 +724,7 @@ $vorher = Verzeichnis::stand()['patienten'];
 Verzeichnis::zuruecksetzen(); Verzeichnis::$nurLesen = true;
 check(Verzeichnis::finden('8101', '', '', '') === null, 'Module: Datei der Fassung 8 gilt bis zur Umstellung als kein Verzeichnis');
 Verzeichnis::$nurLesen = false; Verzeichnis::zuruecksetzen();
-check($ges('8101') === '' && Verzeichnis::stand()['patienten'] === $vorher && (int)(new PDO('sqlite:' . Verzeichnis::datei()))->query('PRAGMA user_version')->fetchColumn() === 9, 'Fassung 8 umgestellt, alles bleibt');
+check($ges('8101') === '' && Verzeichnis::stand()['patienten'] === $vorher && (int)(new PDO('sqlite:' . Verzeichnis::datei()))->query('PRAGMA user_version')->fetchColumn() === Verzeichnis::FASSUNG, 'Fassung 8 umgestellt, alles bleibt');
 // Nur das Geschlecht fehlt: nie ein Konflikt, auch nicht bei von Hand Geänderten und von Hand Angelegten
 $udo = (int)Verzeichnis::nachPatientennummer('8102')['rid'];
 Verzeichnis::speichern($udo, ['nummer' => '8102', 'vorname' => 'Udo', 'nachname' => 'Probe', 'geburt' => '02.02.1980', 'tel' => ['030 1234502', '0170 5550199']], 'patient', 'Test');

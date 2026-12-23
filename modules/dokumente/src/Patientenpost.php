@@ -221,9 +221,11 @@ final class Patientenpost {
         if ($weg === 'mail') { $felder['name'] = self::patientName(self::patient($f)); $felder['nummer'] = ''; }
         else { $felder['name'] = ''; $felder['mail'] = self::datenSetzen($f, ['danach' => null, 'danach_fehler' => '']); }
         self::speichern($id, $felder);
+        // Der Patient stand schon am Fax-Entwurf: jetzt auch E-Mail und Handy aus dem Verzeichnis
+        if ($weg === 'mail' && ($p = self::patient($f))['nachname'] !== '' && self::daten($f)['email'] === '') self::patientSetzen($id, $p, $wer);
     }
 
-    /** Patient eines E-Mail-Entwurfs (aus dem Telefonbuch gewählt oder von Hand). */
+    /** Patient eines Entwurfs (aus dem Verzeichnis gewählt oder von Hand): Empfänger der E-Mail; am Fax bestimmt er, welches Heim vorgewählt ist. */
     public static function patientSetzen(int $id, array $p, string $wer): void {
         $f = self::entwurf($id);
         $zeile = fn(string $k) => trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', mb_substr((string)($p[$k] ?? ''), 0, 80)));
@@ -244,8 +246,11 @@ final class Patientenpost {
             $mail = self::datenSetzen(['mail' => $mail], array_filter(['email' => $d['email'] === '' ? (string)($z['email'] ?? '') : '', 'handy' => $d['handy'] === '' ? (string)($z['handy'] ?? '') : '',
                 'passwort' => $d['passwort'] === '' && isset(self::PASSWORT[(string)($z['passwort'] ?? '')]) ? (string)$z['passwort'] : ''], 'strlen'));
         }
-        self::speichern($id, ['patient' => $neu['nachname'] === '' ? '' : (string)json_encode($neu, JSON_UNESCAPED_UNICODE), 'name' => self::patientName($neu), 'mail' => $mail,
-            'verlauf' => self::vermerk($f, $wer, $nach === '' ? 'Patient entfernt' : 'Patient: ' . self::patientName($neu))]);
+        // Fax: Der Empfänger bleibt, außer es war das Heim des bisherigen Patienten – das gilt nicht für den neuen.
+        $empf = $f['weg'] === 'mail' ? ['name' => self::patientName($neu)] : [];
+        if ($f['weg'] === 'fax' && $f['nummer'] !== '' && (Faxen::heim($alt)['nummer'] ?? '') === $f['nummer'] && (Faxen::heim($neu)['nummer'] ?? '') !== $f['nummer']) $empf = ['name' => '', 'nummer' => ''];
+        self::speichern($id, ['patient' => $neu['nachname'] === '' ? '' : (string)json_encode($neu, JSON_UNESCAPED_UNICODE), 'mail' => $mail,
+            'verlauf' => self::vermerk($f, $wer, $nach === '' ? 'Patient entfernt' : 'Patient: ' . self::patientName($neu))] + $empf);
         if ($neu['quelle'] === 'hand') \PraxisherzPatienten::neu($neu, $wer, true);       // mit Patientennummer: gleich ins Verzeichnis
     }
 

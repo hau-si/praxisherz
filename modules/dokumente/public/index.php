@@ -527,6 +527,7 @@ try {
                     // Direkt am Dokument faxen: genau ein Empfänger, sofort
                     $d = Dokumente::eins($id);
                     if (!$d || !is_file(Dokumente::pfad($d)) || in_array($d['status'], ['neu', 'papierkorb'], true)) throw new InvalidArgumentException('Dieses Dokument lässt sich gerade nicht faxen.');
+                    Faxen::markePruefen($text('fuer'), Faxen::markeDokument($d));
                     Faxen::dokumentSenden($id, (string)file_get_contents(Dokumente::pfad($d)), ['name' => $text('name'), 'nummer' => $text('nummer')], $wer, $text('schluessel'), ['titel' => Dokumente::titel($d), 'erledigt' => $r['eingang'] && !empty($_POST['erledigt'])]);
                     dk_weiter($zurueck, 'dok-gesendet');
                 case 'dok-fax-erneut':
@@ -544,9 +545,9 @@ try {
                 case 'fax-entwurf':
                     $d = Dokumente::eins($id);
                     if (!$d || !is_file(Dokumente::pfad($d)) || in_array($d['status'], ['neu', 'papierkorb'], true)) throw new InvalidArgumentException('Dieses Dokument lässt sich gerade nicht faxen.');
-                    // weg=mail: „An Patienten“ – der Patient des Dokuments wird übernommen
+                    // weg=mail: „An Patienten“ – der Patient des Dokuments wird übernommen; beim Fax nur ein sicher zugeordneter (sein Heim ist dann vorgewählt)
                     $mail = ($_POST['weg'] ?? '') === 'mail';
-                    $patient = $mail && $d['p_nachname'] !== '' ? ['nachname' => $d['p_nachname'], 'vorname' => $d['p_vorname'], 'geburtsdatum' => Dokumente::datumText((string)$d['p_geb']), 'nummer' => $d['p_nummer'], 'quelle' => 'dokument'] : [];
+                    $patient = $mail && $d['p_nachname'] !== '' || !$mail && Faxen::patientSicher($d) ? ['nachname' => $d['p_nachname'], 'vorname' => $d['p_vorname'], 'geburtsdatum' => Dokumente::datumText((string)$d['p_geb']), 'nummer' => $d['p_nummer'], 'quelle' => 'dokument'] : [];
                     $fax = Faxen::entwurf((string)file_get_contents(Dokumente::pfad($d)), 'dokument', Dokumente::titel($d), $wer['name'], [], false, '', $mail ? 'mail' : 'fax', $patient);
                     Dokumente::vermerken($id, $wer['name'], $mail ? 'Als E-Mail an den Patienten in den Ausgang gelegt' : 'Als Fax-Entwurf in den Ausgang gelegt');
                     dk_weiter($base . '/ausgang?id=' . $fax, $mail ? 'pp-entwurf' : 'fax-entwurf');
@@ -562,6 +563,7 @@ try {
                     Patientenpost::wegSetzen($id, $text('weg'), $wer['name']);
                     dk_weiter($base . '/ausgang?id=' . $id, '');
                 case 'pp-patient':
+                    Faxen::empfaengerMerken($id, $text('empf_name'), $text('empf_nummer'));
                     Patientenpost::patientSetzen($id, $_POST, $wer['name']);
                     dk_weiter($base . '/ausgang?id=' . $id, '');
                 case 'pp-senden':
@@ -588,6 +590,7 @@ try {
                     Patientenpost::nochmal($id, $wer['name']);
                     dk_weiter($base . '/ausgang?id=' . $id, 'pp-nochmal');
                 case 'fax-senden':
+                    if ($f = Faxen::eins($id)) Faxen::markePruefen($text('fuer'), Faxen::markeEntwurf($f));
                     $n = Faxen::senden($id, is_array($_POST['empf'] ?? null) ? $_POST['empf'] : [], is_array($_POST['anhang'] ?? null) ? $_POST['anhang'] : [], $wer, !empty($_POST['merken']));
                     dk_weiter($base . '/ausgang?id=' . $id, $n > 1 ? 'fax-mehrere' : 'fax-gesendet');
                 case 'fax-erneut':

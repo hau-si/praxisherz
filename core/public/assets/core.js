@@ -201,7 +201,7 @@
     });
     const kennung = (form) => {
       const teil = (n) => { const f = form.querySelector('input[type=hidden][name=' + n + ']:not([data-wechselt])'); return f ? f.value : ''; };
-      return (form.getAttribute('action') || '') + '|' + ['aktion', 'id', 'nummer', 'modul', 'punkt'].map(teil).join('|');   // mehrere gleiche Formulare auseinanderhalten; data-wechselt = füllt erst ein Skript (gewählter Patient)
+      return (form.getAttribute('action') || '') + '|' + ['aktion', 'id', 'nummer', 'modul', 'punkt', 'fuer'].map(teil).join('|');   // mehrere gleiche Formulare auseinanderhalten (fuer = für welchen Patienten: nach einem Wechsel gelten die Eingaben nicht mehr); data-wechselt = füllt erst ein Skript (gewählter Patient)
     };
     document.addEventListener('submit', (e) => {
       const form = e.target;
@@ -3572,9 +3572,9 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   function ridVon(karte) { var s = karte.closest('[data-ph-uebersicht]'); return s ? parseInt(s.getAttribute('data-ph-uebersicht'), 10) || undefined : undefined; }
   function lesen(karte) {
     try {
-      var wer = JSON.parse(karte.getAttribute('data-pk-wer') || 'null');
+      var wer = JSON.parse(karte.getAttribute('data-pk-wer') || 'null'), wohnt = JSON.parse(karte.getAttribute('data-pk-wohnt') || 'null');
       return wer ? { wer: wer, von: karte.getAttribute('data-pk-von') || '', marke: karte.getAttribute('data-pk-marke') || '', vorgang: karte.getAttribute('data-pk-vorgang') || '',
-        ohne: (karte.getAttribute('data-pk-ohne') || '').split(' ').filter(Boolean), rid: ridVon(karte) } : null;
+        ohne: (karte.getAttribute('data-pk-ohne') || '').split(' ').filter(Boolean), rid: ridVon(karte), wohnt: wohnt } : null;
     } catch (e) { return null; }
   }
   /**
@@ -3626,7 +3626,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     if (vor !== nach && nach && nach.closest && nach.closest('a, button, input, select, textarea, label, summary, [draggable]')) sperre = Date.now() + 400;
   }
 
-  function leeren(karte) { Array.prototype.forEach.call(karte.querySelectorAll('.pk-mehr, .pk-rufe, .pk-einw, .pk-vers, .pk-pruef, .pk-zusatz, p[data-ph-meldung]'), function (e) { e.remove(); }); clearTimeout(karte.phPruefUhr); karte.classList.remove('mit-mehr'); }
+  function leeren(karte) { Array.prototype.forEach.call(karte.querySelectorAll('.pk-mehr, .pk-rufe, .pk-einw, .pk-vers, .pk-heim, .pk-pruef, .pk-zusatz, p[data-ph-meldung]'), function (e) { e.remove(); }); clearTimeout(karte.phPruefUhr); karte.classList.remove('mit-mehr'); }
   /** Platz für die Zeile „Offen“, bis die Module geantwortet haben. */
   function freihalten(karte, k) {
     if (k.ohne.indexOf('offen') >= 0) return;
@@ -3669,7 +3669,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       var mehr = el('button', 'pk-andere'); mehr.type = 'button'; mehr.title = 'Andere Nummer wählen'; mehr.setAttribute('aria-label', mehr.title); mehr.appendChild(winkel());
       var feld = el('div', 'pk-feld pk-nummern'); feld.hidden = true;
       ruf.forEach(function (r) {
-        var b = knopf('secondary mit-icon', 'telefon', r.anzeige + (r.art ? ' · ' + r.art : ''));
+        var b = knopf('secondary mit-icon', 'telefon', r.heim ? r.art + ' anrufen · ' + r.anzeige : r.anzeige + (r.art ? ' · ' + r.art : ''));
         b.addEventListener('click', function () { los(r.nummer, b); });
         feld.appendChild(b);
       });
@@ -4089,6 +4089,25 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     a.appendChild(P.symbol('notiz')); a.appendChild(el('span', '', n[0].text)); if (n.length > 1) a.appendChild(el('small', '', '+ ' + (n.length - 1)));
     reihe.appendChild(a);
   }
+  /** Heimpatient: eine Zeile unter dem Geburtsdatum. Kommt der Vorgang aus einem Heim und ist hier noch keines eingetragen: ein Klick übernimmt es, nie von selbst. */
+  function heimTeil(karte, k, stand, box) {
+    var v = stand.verzeichnis, text = karte.querySelector('.pk-text'), was = karte.phKarte;
+    Array.prototype.forEach.call(karte.querySelectorAll('.pk-heim, .pk-heimfrage'), function (e) { e.remove(); });
+    if (v && v.heim && text) { var a = el('a', 'pk-heim', v.heim.text.replace(/Zi\. /, 'Zi.\u00a0')); a.href = v.heim.link; a.title = 'Heim im Verzeichnis öffnen'; text.appendChild(a); }
+    if (!v || !('heim' in v) || v.heim || !k.wohnt || !k.wohnt.heim) return;
+    var z = el('div', 'pk-heimfrage'), b = el('button', 'secondary', 'Übernehmen'), melden = el('span', 'pk-stand schlecht');
+    b.type = 'button'; melden.setAttribute('role', 'status');
+    z.appendChild(el('span', '', 'Wohnt in ' + k.wohnt.text + '?')); z.appendChild(b); z.appendChild(melden);
+    b.addEventListener('click', function () {
+      b.disabled = true;
+      schicken('/patienten/karte', { modul: k.von, csrf: k.marke, rid: k.rid, patient: k.wer, aktion: 'heim', heim: k.wohnt.heim, bereich: k.wohnt.bereich || 0 }, '', false).then(function (j) {
+        if ('verzeichnis' in j) stand.verzeichnis = j.verzeichnis;
+        if (karte.isConnected && karte.phKarte === was) heimTeil(karte, k, stand, box);
+        P.meldung(j.meldung || 'Übernommen.', true);
+      }, function (f) { b.disabled = false; melden.textContent = f.message; });
+    });
+    box.appendChild(z);
+  }
   function zeichnen(karte, k, stand) {
     leeren(karte);
     if (!stand || (!stand.module.length && !stand.verzeichnis)) return;
@@ -4113,7 +4132,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     if (rufe.children.length) reihe.appendChild(rufe);
     platzieren(karte);
     if (hat('einwilligung')) einwilligungTeil(karte, k, stand, box);
-    smsFrage(karte, stand); versicherungTeil(karte, k, stand, box); pruefTeil(karte, k, stand, box);
+    smsFrage(karte, stand); versicherungTeil(karte, k, stand, box); heimTeil(karte, k, stand, box); pruefTeil(karte, k, stand, box);
     if (breite) breite.observe(karte);
   }
   function karteLaden(karte) {
@@ -4428,6 +4447,29 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   var g = /^(\d{4})-(\d{2})-(\d{2})$/.exec(p.geburtsdatum || '');
   platz.appendChild(window.Praxisherz.patientKarte({ name: p.name, nachname: p.nachname, vorname: p.vorname, info: [g ? 'geb. ' + g[3] + '.' + g[2] + '.' + g[1] : '', p.nummer ? 'Nr. ' + p.nummer : ''].filter(Boolean).join(' · '),
     t2med: !p.quelle, quelle: p.quelle, knoepfe: [auf, weg] }));
+})();
+
+// Heimpatient (Praxis → Verzeichnis): Wohnbereiche nur des gewählten Heims; am Eintrag des Heims „Bewohner hinzufügen“ über die gemeinsame Suche.
+(function () {
+  var heim = document.querySelector('select[data-vz-hw]'), hb = document.querySelector('.vz-heim select[data-vz-hb]');
+  if (heim && hb) (function () {
+    var gruppen = Array.prototype.slice.call(hb.querySelectorAll('optgroup'));
+    var zeigen = function () {
+      var war = hb.value, da = false;
+      gruppen.forEach(function (g) { if (g.getAttribute('data-heim') === heim.value) { hb.appendChild(g); da = true; } else g.remove(); });
+      hb.value = war; if (hb.selectedIndex < 0) hb.value = '0';
+      hb.closest('label').hidden = !da;
+    };
+    heim.addEventListener('change', zeigen); zeigen();
+  })();
+  var f = document.querySelector('form[data-vz-bewohner]');
+  if (f) (function () {
+    var feld = f.querySelector('[data-vz-bsuche]'), daten = f.querySelector('[data-vz-bdaten]');
+    window.Praxisherz.telefonbuchSuche(feld, { nach: feld.closest('label'), waehlen: function (t) {
+      f.elements.patient.value = t.rid; f.querySelector('[data-vz-bname]').textContent = [t.nachname, t.vorname].filter(Boolean).join(', ');
+      daten.hidden = false; feld.value = ''; f.elements.zimmer.focus();
+    } });
+  })();
 })();
 
 // Recall (Praxis → Recall): „fällig ab“ folgt dem Anlass, beim Einlesen rechnet die Vorschau für den gewählten Anlass neu; Felder je Art des Anlasses.

@@ -16,7 +16,7 @@ namespace Praxisherz\Core;
  */
 final class Verzeichnis {
     public const MAX_PATIENTEN = 200000;
-    public const FASSUNG = 9;
+    public const FASSUNG = 10;
     /** Kennung eines neuen Eintrags: höher als jede, die es gibt oder gab (meta rid_max, Auslöser patient_rid). */
     private const RID_NEU = "(SELECT MAX(COALESCE((SELECT MAX(rid) FROM patienten), 0), COALESCE((SELECT CAST(v AS INTEGER) FROM meta WHERE k = 'rid_max'), 0)) + 1)";
     /** Wünsche des Patienten: Rechnungen, Dokumente, Passwort der verschlüsselten E-Mail. */
@@ -202,6 +202,8 @@ final class Verzeichnis {
      * _zeit, _wer; geprueft = Zeit, zu der der Patient seine Daten zuletzt bestätigt hat, geprueft_quelle (fragebogen | signatur | hand); versicherung.
      * Fassung 8: Notizzettel. Fassung 9: geschlecht ('' | male | female | other) und die Einwilligung in die Abrechnung
      * über die Verrechnungsstelle (einw_abrechnung mit _quelle, _zeit, _wer).
+     * Fassung 10 („Heim am Patienten“): anschrift (fester Eintrag und Patient, nur von Hand); am Patienten heim = rid des festen Eintrags, heim_bereich = bid
+     * eines Bereichs dieses Heims (0 = nicht angegeben), zimmer. Nur Verweise: Namen, Nummern und Anschrift des Heims stehen allein an dessen Eintrag.
      */
     private static function schema(\PDO $pdo): void {
         $fertig = static fn(): bool => (int)$pdo->query('PRAGMA user_version')->fetchColumn() >= self::FASSUNG;
@@ -225,9 +227,11 @@ final class Verzeichnis {
             'dokumente' => "''", 'passwort' => "''", 'einw' => "''", 'einw_quelle' => "''", 'einw_zeit' => '0', 'einw_wer' => "''", 'herkunft' => "''", 'geaendert' => '0', 'anfrage' => '0', 'anfrage_stand' => "''", 'kurz' => "''", 'symbol' => "''",
             'einw_sms' => "''", 'einw_sms_quelle' => "''", 'einw_sms_zeit' => '0', 'einw_sms_wer' => "''", 'einw_erinnerung' => "''", 'einw_erinnerung_quelle' => "''", 'einw_erinnerung_zeit' => '0',
             'einw_erinnerung_wer' => "''", 'geprueft' => '0', 'geprueft_quelle' => "''", 'versicherung' => "''", 'geschlecht' => "''",
-            'einw_abrechnung' => "''", 'einw_abrechnung_quelle' => "''", 'einw_abrechnung_zeit' => '0', 'einw_abrechnung_wer' => "''"] as $spalte => $vorgabe) {
+            'einw_abrechnung' => "''", 'einw_abrechnung_quelle' => "''", 'einw_abrechnung_zeit' => '0', 'einw_abrechnung_wer' => "''",
+            'anschrift' => "''", 'heim' => '0', 'heim_bereich' => '0', 'zimmer' => "''"] as $spalte => $vorgabe) {
             if (!in_array($spalte, $p, true)) $pdo->exec("ALTER TABLE patienten ADD COLUMN $spalte " . ($vorgabe === '0' ? 'INTEGER' : 'TEXT') . " NOT NULL DEFAULT $vorgabe");
         }
+        $pdo->exec('CREATE INDEX IF NOT EXISTS patienten_heim ON patienten(heim) WHERE heim > 0');
         $pdo->exec('CREATE TABLE IF NOT EXISTS verlauf (rid INTEGER NOT NULL, zeit INTEGER NOT NULL, wer TEXT NOT NULL, text TEXT NOT NULL)');
         $pdo->exec('CREATE INDEX IF NOT EXISTS verlauf_rid ON verlauf(rid)');
         if (!in_array('art', $hat('telefone'), true)) $pdo->exec("ALTER TABLE telefone ADD COLUMN art TEXT NOT NULL DEFAULT ''");
@@ -277,11 +281,13 @@ final class Verzeichnis {
         return array_slice($o, 0, self::MAX_BEREICHE + 1);
     }
 
-    /** Wege eines festen Eintrags ersetzen (Zeile 0 = die Einrichtung) und das Suchregister telefone daraus neu schreiben. */
+    /** Wege eines festen Eintrags ersetzen (Zeile 0 = die Einrichtung) und das Suchregister telefone daraus neu schreiben. Vorhandene behalten ihre bid: Bewohner verweisen darauf. */
     private static function bereicheSchreiben(\PDO $db, int $rid, array $bereiche, ?string $vorwahl = null): void {
         $db->prepare('DELETE FROM bereiche WHERE rid = ?')->execute([$rid]);
-        $st = $db->prepare('INSERT INTO bereiche (rid, pos, name, kurz, telefon, fax, email, kim, notiz, symbol) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-        foreach (array_values($bereiche) as $pos => $b) $st->execute([$rid, $pos, $b['name'], $b['kurz'], $b['telefon'], $b['fax'], $b['email'], $b['kim'], $b['notiz'], $b['symbol'] ?? '']);
+        $st = $db->prepare('INSERT INTO bereiche (bid, rid, pos, name, kurz, telefon, fax, email, kim, notiz, symbol) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        $bereiche = array_values($bereiche);
+        uasort($bereiche, static fn(array $a, array $b): int => empty($a['bid']) <=> empty($b['bid']));      // vorhandene Kennungen zuerst, sonst bekäme ein neuer Bereich eine davon
+        foreach ($bereiche as $pos => $b) $st->execute([$b['bid'] ?? null, $rid, $pos, $b['name'], $b['kurz'], $b['telefon'], $b['fax'], $b['email'], $b['kim'], $b['notiz'], $b['symbol'] ?? '']);
         self::registerSchreiben($db, $rid, $vorwahl);
     }
 
@@ -632,7 +638,8 @@ final class Verzeichnis {
 
     /** Filter der Patientenliste (Seite Praxis → Verzeichnis). */
     public const FILTER = ['email' => ['E-Mail', "email <> ''"], 'wunsch' => ['Wunsch E-Mail', "(rechnung = 'mail' OR dokumente = 'mail')"],
-        'einw' => ['Einwilligung', "einw = 'ja'"], 'privat' => ['Privat', "versicherung = 'privat'"], 'hzv' => ['HZV', "versicherung = 'hzv'"], 'hand' => ['von Hand', "(quelle = 'hand' OR hand = 1)"]];
+        'einw' => ['Einwilligung', "einw = 'ja'"], 'privat' => ['Privat', "versicherung = 'privat'"], 'hzv' => ['HZV', "versicherung = 'hzv'"],
+        'heim' => ['Heimpatienten', 'heim > 0'], 'hand' => ['von Hand', "(quelle = 'hand' OR hand = 1)"]];
 
     /** Zahl der Patienten je Filter (und alle). */
     public static function zahlen(): array {
@@ -755,8 +762,8 @@ final class Verzeichnis {
     }
 
     /**
-     * Eintrag anlegen ($rid = 0) oder ändern. Feste Nummer: name, gruppe, notiz, tel[]. Patient: vorname, nachname, geburt (TT.MM.JJJJ),
-     * nummer, geschlecht, versicherung, tel[], email, handy, rechnung, dokumente, passwort. Die Patientennummer eines Patienten aus T2med ändert nur, wer die Warnung
+     * Eintrag anlegen ($rid = 0) oder ändern. Feste Nummer: name, gruppe, notiz, tel[], anschrift. Patient: vorname, nachname, geburt (TT.MM.JJJJ),
+     * nummer, geschlecht, versicherung, tel[], email, handy, rechnung, dokumente, passwort, anschrift und mit heim_da = 1 auch heimpatient, heim, heim_bereich, zimmer. Die Patientennummer eines Patienten aus T2med ändert nur, wer die Warnung
      * bestätigt hat (nummer_aendern = 1); sie entscheidet über den Abgleich mit der Liste aus T2med. Ein Patient aus T2med gilt danach als
      * „von Hand geändert“. $wer steht im Verlauf (ohne Werte).
      */
@@ -778,7 +785,10 @@ final class Verzeichnis {
             } else {
                 $wege = self::bereicheAusNummern($nummern);
                 if ($alt) { $wege[0] += ['email' => '', 'kim' => '']; $wege[0]['email'] = (string)($alt['wege']['email'] ?? ''); $wege[0]['kim'] = (string)($alt['wege']['kim'] ?? ''); }
+                $bids = array_column($alt['bereiche'] ?? [], 'bid', 'name');
+                foreach ($wege as $i => $b) if ($i > 0 && isset($bids[$b['name']])) { $wege[$i]['bid'] = $bids[$b['name']]; unset($bids[$b['name']]); }
             }
+            if (isset($alt['wege']['bid'])) $wege[0]['bid'] = $alt['wege']['bid'];
             $hat = false;
             foreach ($wege as $b) if ($b['telefon'] !== '' || $b['fax'] !== '' || $b['email'] !== '' || $b['kim'] !== '') $hat = true;
             if (!$hat) throw new \InvalidArgumentException('Bitte mindestens eine Telefonnummer, Faxnummer, E-Mail- oder KIM-Adresse eintragen.');
@@ -809,6 +819,11 @@ final class Verzeichnis {
             $geschlecht = self::wahl($p, 'geschlecht', self::GESCHLECHT, (string)($alt['geschlecht'] ?? ''));
             $versicherung = self::wahl($p, 'versicherung', self::VERSICHERUNG, (string)($alt['versicherung'] ?? ''));
         }
+        $wohnt = [(int)($alt['heim'] ?? 0), (int)($alt['heim_bereich'] ?? 0), (string)($alt['zimmer'] ?? '')];
+        // Wie bei den Wünschen: auf der Seite nichts geändert ⇒ es gilt, was inzwischen eingetragen (oder mit dem Heim gelöscht) wurde
+        if (isset($p['vorher_heim']) && $p['vorher_heim'] === (empty($p['heimpatient']) ? '0|0|' : (int)($p['heim'] ?? 0) . '|' . (int)($p['heim_bereich'] ?? 0) . '|' . self::text($p['zimmer'] ?? '', self::ZIMMER_MAX))) unset($p['heim_da']);
+        $wohntNeu = $art === 'patient' && !empty($p['heim_da']) ? (empty($p['heimpatient']) ? [0, 0, ''] : self::heimPruefen($p['heim'] ?? 0, $p['heim_bereich'] ?? 0, $p['zimmer'] ?? '')) : $wohnt;
+        $anschrift = array_key_exists('anschrift', $p) ? self::anschrift($p['anschrift']) : (string)($alt['anschrift'] ?? '');
         $db = self::schreiben();
         if ($art === 'patient' && $nr !== '') {
             $st = $db->prepare("SELECT rid FROM patienten WHERE art = 'patient' AND nummer = ? AND rid <> ?");
@@ -829,6 +844,8 @@ final class Verzeichnis {
             $was[] = 'Geschlecht';
         }
         if ($versicherung !== (string)($alt['versicherung'] ?? '')) { $herkunft['versicherung'] = ['hand', $jetzt]; $was[] = self::versText($versicherung); }
+        if ($anschrift !== (string)($alt['anschrift'] ?? '')) $was[] = 'Anschrift';
+        if ($wohntNeu !== $wohnt) $was[] = 'Heim';
         $db->beginTransaction();
         if ($alt) {
             if ($nr !== (string)$alt['nummer']) $was[] = 'Patientennummer';
@@ -845,9 +862,11 @@ final class Verzeichnis {
         if ($art === 'fest') {
             $db->prepare('UPDATE patienten SET kurz = ?, symbol = ? WHERE rid = ?')->execute([$kurz, $symbol, $rid]);
             self::bereicheSchreiben($db, $rid, $wege, $vorwahl);
+            foreach (array_diff(array_column($alt['bereiche'] ?? [], 'bid'), array_column($wege, 'bid')) as $weg) self::bewohnerLoesen($db, 'heim_bereich', (int)$weg, $wer);
         } else {
             self::nummernSchreiben($db, $rid, $nummern, $vorwahl);
         }
+        $db->prepare('UPDATE patienten SET anschrift = ?, heim = ?, heim_bereich = ?, zimmer = ? WHERE rid = ?')->execute([$anschrift, ...$wohntNeu, $rid]);
         if ($wer !== '' && $was) self::vermerk($db, $rid, $wer, implode(', ', array_unique($was)) . ($alt ? ' geändert' : ''), $jetzt);
         $db->commit();
         self::vorschauVerwerfen();
@@ -913,9 +932,102 @@ final class Verzeichnis {
         $st->execute([$bid, $rid]);
         if ($st->rowCount() > 0) {
             self::registerSchreiben($db, $rid);
+            self::bewohnerLoesen($db, 'heim_bereich', $bid, $wer);
             if ($wer !== '') self::vermerk($db, $rid, $wer, 'Bereich gelöscht');
         }
         $db->commit();
+    }
+
+    // ---- Heim am Patienten -------------------------------------------------------------------------------------------
+    public const ZIMMER_MAX = 20;
+    public const ANSCHRIFT_MAX = 200;
+
+    /** Anschrift: höchstens fünf Zeilen, ohne leere Zeilen. */
+    private static function anschrift(mixed $v): string {
+        $z = array_filter(array_map(static fn(string $t): string => self::text($t, self::ANSCHRIFT_MAX), preg_split('/\R/u', is_scalar($v) ? (string)$v : '') ?: []), 'strlen');
+        return trim(mb_substr(implode("\n", array_slice($z, 0, 5)), 0, self::ANSCHRIFT_MAX));
+    }
+
+    /** Heim, Wohnbereich und Zimmer aus einem Formular prüfen: [rid, bid, Zimmer]. Der Bereich muss zu diesem Heim gehören. */
+    private static function heimPruefen(mixed $heim, mixed $bereich, mixed $zimmer): array {
+        $zahl = static fn(mixed $v): int => is_scalar($v) && ctype_digit((string)$v) ? (int)$v : 0;
+        $h = $zahl($heim) > 0 ? self::eintrag($zahl($heim)) : null;
+        if (!$h || $h['art'] !== 'fest') throw new \InvalidArgumentException('Bitte das Heim wählen, in dem der Patient wohnt, oder den Haken „Heimpatient“ entfernen.');
+        $b = $zahl($bereich);
+        if ($b > 0 && !in_array($b, array_map('intval', array_column($h['bereiche'], 'bid')), true)) throw new \InvalidArgumentException('Dieser Wohnbereich gehört nicht zum gewählten Heim. Bitte den Wohnbereich neu wählen.');
+        return [(int)$h['rid'], $b, self::text($zimmer, self::ZIMMER_MAX)];
+    }
+
+    /** Feste Einträge zur Auswahl als Heim, Pflegeheime zuerst: rid, name, pflegeheim (bool), bereiche [[bid, name]]. @return list<array> */
+    public static function heime(): array {
+        $db = self::db();
+        if (!$db) return [];
+        $z = $db->query("SELECT rid, nachname, symbol FROM patienten WHERE art = 'fest' ORDER BY symbol = 'pflegeheim' DESC, nachname COLLATE NOCASE, rid LIMIT 2000")->fetchAll();
+        $b = self::bereicheVon(array_column($z, 'rid'));
+        return array_map(static fn(array $e): array => ['rid' => (int)$e['rid'], 'name' => (string)$e['nachname'], 'pflegeheim' => $e['symbol'] === 'pflegeheim',
+            'bereiche' => array_values(array_map(static fn(array $x): array => ['bid' => (int)$x['bid'], 'name' => (string)$x['name']], array_filter($b[(int)$e['rid']] ?? [], static fn(array $x): bool => (int)$x['pos'] > 0)))], $z);
+    }
+
+    /**
+     * Wo wohnt der Patient? null = kein Heimpatient. Alles frisch vom Eintrag des Heims (umbenannt = hier sofort richtig): rid, bid (0 = ohne Wohnbereich), heim, bereich
+     * (volle Namen), zimmer, text („Seniorenheim Beispiel · Wohnbereich Zwiesel · Zi. 214“, Kurznamen), anschrift, rufe [[nummer, art]] und fax ['nummer', 'bid'] – jeweils
+     * der Wohnbereich vor dem Heim; fax['bid'] ist die Kennung aus festWege(), nummer '' = keine Faxnummer eingetragen.
+     */
+    public static function heimVon(array $e): ?array {
+        $h = (int)($e['heim'] ?? 0) > 0 ? self::eintrag((int)$e['heim']) : null;
+        if (!$h || $h['art'] !== 'fest') return null;
+        $b = null;
+        foreach ($h['bereiche'] as $x) if ((int)$x['bid'] === (int)$e['heim_bereich']) $b = $x;
+        $zi = (string)$e['zimmer'];
+        [$rufe, $fax] = [[], ['nummer' => '', 'bid' => 0]];
+        foreach (array_filter([[$b, 'Wohnbereich'], [$h['wege'], 'Heim']], static fn(array $w): bool => $w[0] !== null) as [$w, $art]) {
+            if ($w['telefon'] !== '') $rufe[] = ['nummer' => (string)$w['telefon'], 'art' => $art];
+            if ($w['fax'] !== '' && $fax['nummer'] === '') $fax = ['nummer' => (string)$w['fax'], 'bid' => (int)($w['bid'] ?? 0)];
+        }
+        return ['rid' => (int)$h['rid'], 'bid' => (int)($b['bid'] ?? 0), 'heim' => (string)$h['nachname'], 'bereich' => (string)($b['name'] ?? ''), 'zimmer' => $zi,
+            'text' => implode(' · ', array_filter([self::benennung($h), $b ? self::benennung([], $b) : '', $zi === '' ? '' : (preg_match('/^zi/i', $zi) ? $zi : 'Zi. ' . $zi)], 'strlen')),
+            'anschrift' => (string)$h['anschrift'], 'rufe' => $rufe, 'fax' => $fax];
+    }
+
+    /** Anschrift, unter der man den Patienten antrifft: im Heim die des Heims (nie die alte eigene), sonst die eigene; '' = keine eingetragen. */
+    public static function anschriftVon(array $e): string { return (string)(self::heimVon($e) ?? $e)['anschrift']; }
+
+    /** Bewohner eines Heims, nach Wohnbereich (Reihenfolge des Eintrags, ohne Bereich zuletzt), Zimmer (2 vor 10) und Namen: rid, vorname, nachname, geburt, bid, bereich, zimmer. */
+    public static function bewohner(int $heim): array {
+        $db = self::db();
+        if (!$db) return [];
+        $folge = []; $namen = [];
+        foreach (self::bereicheVon([$heim])[$heim] ?? [] as $i => $b) if ((int)$b['pos'] > 0) { $folge[(int)$b['bid']] = $i; $namen[(int)$b['bid']] = (string)$b['name']; }
+        $st = $db->prepare("SELECT rid, vorname, nachname, geburt, heim_bereich AS bid, zimmer FROM patienten WHERE heim = ? AND heim > 0 AND art = 'patient' LIMIT 2000");
+        $st->execute([$heim]);
+        $o = array_map(static fn(array $z): array => $z + ['bereich' => $namen[(int)$z['bid']] ?? ''], $st->fetchAll());
+        usort($o, static fn(array $a, array $b): int => ($folge[(int)$a['bid']] ?? 999) <=> ($folge[(int)$b['bid']] ?? 999) ?: ($a['zimmer'] === '') <=> ($b['zimmer'] === '')
+            ?: strnatcasecmp($a['zimmer'], $b['zimmer']) ?: strcasecmp(self::suchname($a['vorname'], $a['nachname']), self::suchname($b['vorname'], $b['nachname'])));
+        return $o;
+    }
+
+    /** Als Bewohner eintragen (Eintrag des Heims, Vorschlag an der Patientenkarte). Wohnt der Patient laut Verzeichnis schon woanders, geschieht nichts. */
+    public static function heimSetzen(int $rid, int $heim, int $bereich, string $zimmer, string $wer): void {
+        $e = self::eintrag($rid);
+        if (!$e || $e['art'] !== 'patient') throw new \InvalidArgumentException('Bitte den Patienten aus der Liste wählen.');
+        $neu = self::heimPruefen($heim, $bereich, $zimmer);
+        if ((int)$e['heim'] > 0 && (int)$e['heim'] !== $heim) throw new \InvalidArgumentException('Der Patient ist schon in einem anderen Heim eingetragen. Ist er umgezogen, bitte an seinem Eintrag ändern.');
+        if ((int)$e['heim'] === $heim) throw new \InvalidArgumentException('Der Patient ist hier schon eingetragen.');
+        $db = self::schreiben();
+        $jetzt = time();
+        $db->beginTransaction();
+        $db->prepare('UPDATE patienten SET heim = ?, heim_bereich = ?, zimmer = ?, geaendert = ? WHERE rid = ?')->execute([...$neu, $jetzt, $rid]);
+        self::vermerk($db, $rid, $wer, 'Heim geändert', $jetzt);
+        $db->commit();
+    }
+
+    /** Heim ($feld heim) oder Wohnbereich (heim_bereich) gibt es nicht mehr: nur der Verweis verschwindet, nie der Patient. */
+    private static function bewohnerLoesen(\PDO $db, string $feld, int $id, string $wer): void {
+        if ($id <= 0) return;
+        $st = $db->prepare("SELECT rid FROM patienten WHERE $feld = ?");
+        $st->execute([$id]);
+        foreach ($st->fetchAll(\PDO::FETCH_COLUMN) as $rid) self::vermerk($db, (int)$rid, $wer !== '' ? $wer : 'Verzeichnis', $feld === 'heim' ? 'Heim entfernt (sein Eintrag wurde gelöscht)' : 'Wohnbereich entfernt (er wurde beim Heim gelöscht)');
+        $db->prepare('UPDATE patienten SET ' . ($feld === 'heim' ? "heim = 0, heim_bereich = 0, zimmer = ''" : 'heim_bereich = 0') . " WHERE $feld = ?")->execute([$id]);
     }
 
     /**
@@ -1514,12 +1626,13 @@ final class Verzeichnis {
         return preg_match('/^ph-([a-z][a-z0-9_]{1,31})$/D', $n, $x) ? $x[1] : '';
     }
 
-    public static function entfernen(int $rid): void {
+    public static function entfernen(int $rid, string $wer = ''): void {
         $db = self::db();
         if (!$db) return;
         $db->beginTransaction();
         $db->prepare('DELETE FROM telefone WHERE rid = ?')->execute([$rid]);
         $db->prepare('DELETE FROM bereiche WHERE rid = ?')->execute([$rid]);
+        self::bewohnerLoesen($db, 'heim', $rid, $wer);
         $db->prepare('DELETE FROM verlauf WHERE rid = ?')->execute([$rid]);
         $db->prepare('DELETE FROM patienten WHERE rid = ?')->execute([$rid]);
         $db->commit();
@@ -1947,7 +2060,7 @@ final class Verzeichnis {
         }
         $neuP = $db->prepare("INSERT INTO patienten (rid, id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, t2stand, email, geschlecht) VALUES (" . self::RID_NEU . ", ?, ?, ?, ?, ?, ?, 'patient', 't2med', 0, ?, ?, ?)");
         $aendern = $db->prepare("UPDATE patienten SET vorname = ?, nachname = ?, geburt = ?, suchname = ?, quelle = 't2med', hand = ?, t2stand = ?, email = ?, herkunft = ? WHERE rid = ?");
-        $ohneG = $db->prepare("UPDATE patienten SET geschlecht = '' WHERE rid = ?");
+        $ohneG = $db->prepare("UPDATE patienten SET geschlecht = '', anschrift = '', heim = 0, heim_bereich = 0, zimmer = '' WHERE rid = ?");      // hinter der Nummer steht jetzt jemand anderes
         $merken = $db->prepare("UPDATE patienten SET quelle = 't2med', hand = ?, t2stand = ? WHERE rid = ?");
         $telefone = $db->prepare('SELECT original, art FROM telefone WHERE rid = ? ORDER BY rowid');
         $stapel = $db->prepare("SELECT i.rowid AS zeile, i.nummer, i.vorname, i.nachname, i.geburt, i.nummern, i.stand, i.email, i.geschlecht, p.rid, p.vorname AS p_vorname, p.nachname AS p_nachname, p.geburt AS p_geburt, p.email AS p_email, p.herkunft AS p_herkunft, p.quelle, p.hand, p.t2stand
@@ -2030,7 +2143,7 @@ final class Verzeichnis {
             AND instr(p.herkunft, '\"geschlecht\":[\"hand\"') = 0 AND CASE WHEN p.geburt <> '' AND i.geburt <> '' THEN p.geburt = i.geburt OR (p.vorname = i.vorname AND p.nachname = i.nachname) ELSE p.nachname = i.nachname END");
     }
 
-    /** Steht in der Liste hinter der Patientennummer jemand anderes als im Verzeichnis? Dann gilt auch ein von Hand gewähltes Geschlecht nicht weiter. */
+    /** Steht in der Liste hinter der Patientennummer jemand anderes als im Verzeichnis? Dann gelten auch ein von Hand gewähltes Geschlecht, Heim und Anschrift nicht weiter. */
     private static function anderePerson(array $a, array $c): bool {
         [$vor, $nach] = [$a['vorname'] !== $c['vorname'], $a['nachname'] !== $c['nachname']];
         return $a['geburt'] !== '' && $c['geburt'] !== '' ? $a['geburt'] !== $c['geburt'] && ($vor || $nach) : $vor && $nach;

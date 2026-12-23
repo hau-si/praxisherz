@@ -2466,7 +2466,7 @@ final class PraxisherzDatei {
  * Verzeichnis der Basis (Praxis → Verzeichnis) für Module mit `[[connections]] id = "patienten"` (ab core_api 11, Basis 0.22.0-beta.358):
  * Telefonbuch (Patienten und feste Nummern), Handy, E-Mail, Wünsche für Rechnungen und Dokumente, Einwilligung in den Versand per E-Mail.
  * Lesen: verzeichnis() liefert die Klasse Praxisherz\Core\Verzeichnis der Basis, nur lesend (finden, nachPatientennummer, patientWahl, suchen,
- * nachNummer, eintrag, ohneRueckfrage, handyVon …). Ändern nur über melden(): eine Datei im Ordner der Meldungen, die Basis übernimmt sie
+ * nachNummer, eintrag, ohneRueckfrage, handyVon, heimVon, anschriftVon, bewohner …). Ändern nur über melden(): eine Datei im Ordner der Meldungen, die Basis übernimmt sie
  * (Format in docs/MODUL-SCHNITTSTELLE.md, „Verzeichnis“). Das Modul gehört dafür zur Gruppe ph-patienten (Modulverwaltung).
  */
 final class PraxisherzPatienten {

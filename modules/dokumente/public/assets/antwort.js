@@ -59,6 +59,7 @@
     var nehmen = function (n, z) {
       name.value = n; nr.value = z; paar = {name: n, nr: z};
       wer.querySelector('[data-dk-empf-name]').textContent = n; wer.querySelector('[data-dk-empf-nr]').textContent = z;
+      var h = wer.querySelector('[data-dk-empf-heim]'); if (h) h.hidden = h.dataset.dkEmpfHeim !== z;
       wer.hidden = false; felder.hidden = true; liste.hidden = true;
       e.dispatchEvent(new CustomEvent('dk-empf', {bubbles: true}));
     };
@@ -94,6 +95,8 @@
       if (x.key === 'Enter') { x.preventDefault(); var b = !liste.hidden && liste.querySelector('button'); if (b) b.click(); else nr.focus(); }
       if (x.key === 'Escape' && !liste.hidden) { x.stopPropagation(); liste.hidden = true; }
     });
+    // Nach einer Fehlermeldung hat core.js die Eingaben wieder eingetragen: zeigen, wohin es wirklich geht, nicht die Vorwahl der Seite
+    if (name.hasAttribute('data-wieder') || nr.hasAttribute('data-wieder')) { wer.hidden = true; felder.hidden = false; }
     var form = e.closest('form');
     form.querySelectorAll('[data-dk-empf-wahl]').forEach(function (b) { b.addEventListener('click', function () { nehmen(b.dataset.name, b.dataset.nr); }); });
     // Versteckte Pflichtfelder könnten das Absenden still blockieren: vor dem Prüfen sichtbar machen
@@ -137,12 +140,14 @@
   // Der ganze Stand (Text, Lage, Empfänger, Akte) bleibt in diesem Tab: Für die Akte wird oben oft erst der Patient bestätigt, das lädt die Seite neu.
   // „Der Patient stimmt“ gehört nicht dazu, es gilt nur für den gerade gezeigten Patienten.
   var wahl = function (n) { var r = form.querySelector('input[name=' + n + ']:checked'); return r ? r.value : ''; };
+  // Heim des Patienten: Nach einem Wechsel des Patienten gilt das gemerkte Heim des vorigen nicht mehr
+  var heimNr = function () { var h = form.querySelector('[data-dk-empf-heim]'); return h ? h.dataset.dkEmpfHeim : ''; };
   var merken = function () {
     if (!bereit || fertig) return;
     var w = form.querySelector('[data-dk-empf-felder]');
     try {
       sessionStorage.setItem(merker, JSON.stringify({text: text.value, eigen: eigen, L: L, grenze: grenze, vonHand: vonHand, verschoben: verschoben, nur: form.elements.nur.checked, akte: wahl('akte'),
-        erledigt: form.elements.erledigt ? form.elements.erledigt.checked : null, name: form.elements.name.value, nummer: form.elements.nummer.value, offen: !w.hidden}));
+        erledigt: form.elements.erledigt ? form.elements.erledigt.checked : null, name: form.elements.name.value, nummer: form.elements.nummer.value, offen: !w.hidden, heim: heimNr()}));
     } catch (e) { /* dann eben nicht */ }
   };
   var vergessen = function () { fertig = true; try { sessionStorage.removeItem(merker); } catch (e) { /* nichts gemerkt */ } };
@@ -272,7 +277,8 @@
     var alteAkte = form.querySelector('input[name=akte][value="' + (/^[a-z]*$/.test(gemerkt.akte) ? gemerkt.akte : '') + '"]'), E = form.querySelector('[data-dk-empf]');
     if (alteAkte) alteAkte.checked = true;
     if (form.elements.erledigt && typeof gemerkt.erledigt === 'boolean') form.elements.erledigt.checked = gemerkt.erledigt;
-    if (gemerkt.nummer && !gemerkt.offen) E.dkNehmen(gemerkt.name, gemerkt.nummer);
+    if (gemerkt.heim && gemerkt.nummer === gemerkt.heim && gemerkt.heim !== heimNr()) { /* Vorwahl der Seite behalten */ }
+    else if (gemerkt.nummer && !gemerkt.offen) E.dkNehmen(gemerkt.name, gemerkt.nummer);
     else if (gemerkt.offen) { E.querySelector('[data-dk-empf-wer]').hidden = true; E.querySelector('[data-dk-empf-felder]').hidden = false; form.elements.name.value = gemerkt.name; form.elements.nummer.value = gemerkt.nummer; }
   }
   bereit = true;
@@ -381,7 +387,8 @@
     unterwegs = true; knopf.disabled = true; knopf.setAttribute('aria-busy', 'true'); melden('');
     var frei = function (m) { unterwegs = false; knopf.disabled = false; knopf.removeAttribute('aria-busy'); melden(m); };
     post(D.senden, {id: D.id, schluessel: D.schluessel, text: t, eigene: eigen, seite: L.seite, x: L.x, y: L.y, w: L.w, h: L.h, nur: form.elements.nur.checked, akte: wahl('akte'),
-      trotzdem: !!(form.elements.trotzdem && form.elements.trotzdem.checked), erledigt: !!(erledigt && erledigt.checked), name: form.elements.name.value, nummer: form.elements.nummer.value}).then(function (a) {
+      trotzdem: !!(form.elements.trotzdem && form.elements.trotzdem.checked), erledigt: !!(erledigt && erledigt.checked), name: form.elements.name.value, nummer: form.elements.nummer.value,
+      fuer: form.elements.fuer ? form.elements.fuer.value : ''}).then(function (a) {
       if (!a.ok) { frei(a.d.error || 'Senden nicht möglich. Bitte noch einmal versuchen.'); return; }
       vergessen();
       location.href = D.ziel + (D.ziel.indexOf('?') < 0 ? '?' : '&') + 'ok=antwort-gesendet';

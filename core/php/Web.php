@@ -470,8 +470,12 @@ final class Web {
                         Verzeichnis::bereichLoeschen($rid, (int)$r->field('bid', 12), $wer);
                         $this->flash('Bereich gelöscht.');
                         return Response::redirect($p . '?' . http_build_query(['art' => 'fest', 'id' => $rid]));
+                    case 'bewohner':
+                        Verzeichnis::heimSetzen((int)$r->field('patient', 12), $rid, (int)$r->field('heim_bereich', 12), $r->field('zimmer', Verzeichnis::ZIMMER_MAX), $wer);
+                        $this->flash('Als Bewohner eingetragen.');
+                        return Response::redirect($p . '?' . http_build_query(['art' => 'fest', 'id' => $rid]) . '#bewohner');
                     case 'loeschen':
-                        Verzeichnis::entfernen($rid);
+                        Verzeichnis::entfernen($rid, $wer);
                         $this->audit->write((string)$this->session['login'], 'verzeichnis-eintrag-geloescht', '');
                         $this->flash('Gelöscht.');
                         return Response::redirect($ziel);
@@ -556,7 +560,7 @@ final class Web {
             $filter = $r->get('filter', 10);
             $d = ['art' => $art, 'q' => $r->get('q', 100), 'filter' => isset(Verzeichnis::FILTER[$filter]) ? $filter : '', 'gruppe' => $r->get('gruppe', 40), 'gruppen' => Verzeichnis::gruppen(),
                 'zahlen' => Verzeichnis::zahlen(), 'stand' => $st, 'eintrag' => $eintrag, 'neu' => $r->get('neu', 2) === '1', 'verlauf' => $eintrag ? Verzeichnis::verlauf($id) : [],
-                'bereich' => (int)$r->get('b', 12), 'bneu' => $r->get('bneu', 2) === '1', 'vor' => ['name' => $r->get('name', 80), 'fax' => $r->get('fax', 40)]];
+                'bereich' => (int)$r->get('b', 12), 'bneu' => $r->get('bneu', 2) === '1', 'vor' => ['name' => $r->get('name', 80), 'fax' => $r->get('fax', 40), 'symbol' => $r->get('symbol', 20)]];
             $d['liste'] = Verzeichnis::liste($art, $d['q'], $d['gruppe'], 200, $d['filter']);
             $body = $seite->liste($d);
         }

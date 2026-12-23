@@ -74,7 +74,7 @@ final class FaxAnsicht {
                 . 'mit dem „+“ über der Liste hochladen, in den Netzwerkordner „Fax-Ausgang“ bzw. „Patienten-Ausgang“ legen oder im Posteingang am Dokument unter „Mehr“ → „In den Ausgang legen“ bzw. „An den Patienten schicken“ wählen. '
                 . 'Der Weg (Fax oder E-Mail an Patienten) folgt dem Drucker bzw. Ordner und lässt sich je Entwurf umschalten.</p></section></div></main>';
         }
-        $oben = $f['weg'] === 'mail' ? '<div class="dk-pk">' . PatientenpostAnsicht::oben($f) . '</div>' : '';
+        $oben = $f['weg'] === 'mail' || ($f['weg'] === 'fax' && ($f['status'] === 'entwurf' || Patientenpost::patient($f)['nachname'] !== '')) ? '<div class="dk-pk">' . PatientenpostAnsicht::oben($f) . '</div>' : '';
         return $o . '<div class="dk-arbeit">' . Ansicht::zurListe(self::u($param([]))) . $oben . '<div class="dk-flaeche dk-ausgang">' . self::dokument($f) . self::rechts($f, $k) . '</div></div></div></main>';
     }
 
@@ -92,8 +92,9 @@ final class FaxAnsicht {
         return $o . '</div></section>';
     }
 
-    private static function empfZeile(int $i, string $name = '', string $nummer = ''): string {
-        return '<div class="dk-zwei dk-empf" data-fx-empf><label class="dk-feld"><span>' . ($i === 0 ? 'Empfänger' : 'Empfänger ' . ($i + 1)) . '</span><input name="empf[' . $i . '][name]" value="' . dk_h($name) . '" maxlength="80" list="fx-buch" autocomplete="off" placeholder="Name"' . ($i === 0 ? ' autofocus' : '') . '></label>'
+    /** $vor: nur vorgewählt (Heim des Patienten) – der nächste Klick auf einen Empfänger ersetzt die Zeile, statt einen zweiten hinzuzufügen. */
+    private static function empfZeile(int $i, string $name = '', string $nummer = '', bool $vor = false): string {
+        return '<div class="dk-zwei dk-empf" data-fx-empf' . ($vor ? ' data-fx-vor' : '') . '><label class="dk-feld"><span>' . ($i === 0 ? 'Empfänger' : 'Empfänger ' . ($i + 1)) . '</span><input name="empf[' . $i . '][name]" value="' . dk_h($name) . '" maxlength="80" list="fx-buch" autocomplete="off" placeholder="Name"' . ($i === 0 ? ' autofocus' : '') . '></label>'
             . '<label class="dk-feld"><span>Faxnummer</span><input name="empf[' . $i . '][nummer]" value="' . dk_h($nummer) . '" maxlength="40" inputmode="tel" autocomplete="off" placeholder="030 1234567"></label></div>';
     }
 
@@ -139,8 +140,16 @@ final class FaxAnsicht {
             $kontakte = Faxen::kontakte();
             $symbolZu = array_column($kontakte, 'symbol', 'nummer');
             foreach ($kontakte as $c) $buch .= '<option value="' . dk_h($c['name']) . '" data-nummer="' . dk_h(Faxen::anzeige($c['nummer'])) . '">' . dk_h(Faxen::anzeige($c['nummer'])) . '</option>';
+            // Heim des Patienten: vorgewählt, solange am Entwurf noch kein anderer Empfänger steht; erst beim Anzeigen bestimmt, wechselt also mit dem Patienten
+            $heim = Faxen::heim(Patientenpost::patient($f));
+            $vor = $heim && $heim['nummer'] !== '' && $f['nummer'] === '' && $f['name'] === '';
             $chips = '';
             $schon = [];
+            if ($heim && $heim['nummer'] !== '') {
+                $schon[$heim['nummer']] = true;
+                $chips .= '<button type="button" class="vg-chip" data-fx-wahl data-name="' . dk_h($heim['name']) . '" data-nummer="' . dk_h(Faxen::anzeige($heim['nummer'])) . '" title="' . dk_h(Faxen::anzeige($heim['nummer'])) . '">'
+                    . self::kontaktSymbol(['symbol' => 'pflegeheim']) . dk_h($heim['name']) . ' (Heim des Patienten)</button>';
+            }
             foreach ([...array_filter($kontakte, fn($c) => (int)$c['favorit'] === 1), ...Faxen::zuletzt()] as $c) {
                 if (isset($schon[$c['nummer']]) || count($schon) >= 10) continue;
                 $schon[$c['nummer']] = true;
@@ -156,7 +165,8 @@ final class FaxAnsicht {
             }
             $o .= '<section class="card dk-karte"><h3>Senden an</h3>' . Ansicht::form('fax-senden', $id, '<datalist id="fx-buch">' . $buch . '</datalist>'
                 . ($chips !== '' ? '<div class="vg-chips dk-fxchips" aria-label="Favoriten und zuletzt gewählt">' . $chips . '</div>' : '')
-                . self::empfZeile(0, (string)$f['name'], Faxen::anzeige((string)$f['nummer']))
+                . ($heim && $heim['nummer'] === '' ? AntwortAnsicht::heimOhneFax($heim) : '') . ($heim ? '<input type="hidden" name="fuer" value="' . Faxen::markeEntwurf($f) . '">' : '')
+                . ($vor ? self::empfZeile(0, $heim['name'], Faxen::anzeige($heim['nummer']), true) : self::empfZeile(0, (string)$f['name'], Faxen::anzeige((string)$f['nummer'])))
                 . '<details class="dk-auf"><summary>' . Ansicht::ico('plus') . 'Weitere Empfänger (jeder bekommt ein eigenes Fax)</summary>' . $weitere . '</details>'
                 . ($andere !== '' ? '<details class="dk-auf"><summary>' . Ansicht::ico('dokument') . 'Weitere Entwürfe anhängen</summary><p class="dk-klein">Angehakte Entwürfe werden hinten angefügt und als ein Fax gesendet.</p>' . $andere . '</details>' : '')
                 . '<label class="dk-haken"><input type="checkbox" name="merken" value="1"> Neue Empfänger ins Verzeichnis aufnehmen</label>'

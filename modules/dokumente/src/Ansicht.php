@@ -367,7 +367,10 @@ class Ansicht {
         dk_modul();
         $info = implode(' · ', array_filter([$d['p_geb'] !== '' ? 'geb. ' . Dokumente::datumText((string)$d['p_geb']) : '', $d['p_nummer'] !== '' ? 'Nr. ' . $d['p_nummer'] : '']));
         $stand = (string)$d['p_stand'];
-        return \PraxisherzModul::patientKarte(($name !== '' ? ['nachname' => (string)$d['p_nachname'], 'vorname' => (string)$d['p_vorname']] : ['name' => $d['p_geb'] !== '' ? 'Name unbekannt' : 'Kein Patient erkannt']) + ['info' => $info, 't2med' => $stand === 'gefunden',
+        // Fax aus einem Pflegeheim des Verzeichnisses: Die Karte bietet „Wohnt in …?“ an, wenn beim Patienten noch kein Heim steht
+        $c = $d['quelle'] === 'fax' && $d['status'] !== 'papierkorb' && Faxen::patientSicher($d) ? Faxen::zurFaxnummer((string)$d['herkunft']) : null;
+        $wohnt = $c && $c['symbol'] === 'pflegeheim' ? ['wohnt' => ['heim' => $c['rid'], 'bereich' => $c['pos'] > 0 ? $c['bid'] : 0, 'text' => $c['name']]] : [];
+        return \PraxisherzModul::patientKarte($wohnt + (($name !== '' ? ['nachname' => (string)$d['p_nachname'], 'vorname' => (string)$d['p_vorname']] : ['name' => $d['p_geb'] !== '' ? 'Name unbekannt' : 'Kein Patient erkannt'])) + ['info' => $info, 't2med' => $stand === 'gefunden',
             'quelle' => $stand === 'telefonbuch' ? 'telefonbuch' : ($stand === 'hand' ? 'hand' : ''), 'akte' => $d['p_nummer'] !== '' && $d['status'] !== 'papierkorb',
             'nummer' => (string)$d['p_nummer'], 'modul' => 'dokumente', 'csrf' => self::$csrf, 'geburtsdatum' => (string)$d['p_geb'], 'vorgang' => (string)$d['id'],
             // Nur geraten (KI unsicher, mehrere Treffer) oder Papierkorb: nichts aus anderen Modulen zeigen

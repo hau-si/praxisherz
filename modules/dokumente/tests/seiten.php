@@ -354,6 +354,9 @@ check(str_contains($s, 'An den Patienten schicken</button>') && str_contains($s,
 $s = aufruf($dir, '/dokumente/ausgang?id=2', 'anna');
 check(str_contains($s, 'class="dk-weg"') && str_contains($s, '<span class="dk-weg-an" aria-current="true">') && str_contains($s, 'Per E-Mail</button>') && !preg_match('/<button[^>]*disabled[^>]*>[^<]*<svg[^>]*>.*?Per Fax/s', $s)
     && str_contains($s, 'name="empf[0][name]"'), 'Umschalter über dem Fax-Formular, gewählter Weg markiert, nicht ausgegraut');
+// Der sicher zugeordnete Patient des Dokuments steht schon am Fax-Entwurf; für die Schritte ohne Patient wieder leeren
+(new PDO("sqlite:$dir/daten/dokumente.db"))->exec("UPDATE faxe SET patient = '', mail = '' WHERE id = 2");
+check(str_contains(aufruf($dir, '/dokumente/ausgang?id=2', 'anna'), 'Patient wählen</button>'), 'Fax ohne Patient: nur ein Knopf');
 check(str_ends_with(ort(aktion($dir, 'anna', ['aktion' => 'pp-weg', 'id' => '2', 'weg' => 'mail'])), '/dokumente/ausgang?id=2'), 'auf E-Mail umgeschaltet');
 $s = aufruf($dir, '/dokumente/ausgang?id=2', 'anna');
 check(str_contains($s, 'value="pp-patient"') && str_contains($s, 'data-dk-psuche') && str_contains($s, 'value="pp-senden"') && str_contains($s, 'name="passwort" value="sms" checked') && str_contains($s, 'name="form" value="zip" checked')
@@ -744,4 +747,85 @@ foreach (["/dokumente/?id=$fx", "/dokumente/?id=$fx&antwort=1"] as $u) {
     $s = aufruf($dir, $u, 'anna');
     check(!str_contains($s, 'Bitte prüfen</strong>') && !str_contains($s, 'value="patient-stimmt"') && !str_contains($s, 'name="trotzdem"') && str_contains($s, 'aria-label="Patient ändern"'), "nach der Bestätigung keine Frage mehr: $u");
 }
+// --- Heim des Patienten: Faxnummer vorgewählt, nie von selbst gesendet; das Verzeichnis schreibt die Basis (hier nachgestellt) ---
+require_once dirname(__DIR__, 3) . '/core/php/Verzeichnis.php';
+$vz = Praxisherz\Core\Verzeichnis::class;
+if (!is_dir("$dir/patienten")) mkdir("$dir/patienten", 0700);
+$basis = static function (callable $f) use ($vz, $dir): mixed { $vz::$ordner = "$dir/patienten"; $vz::$nurLesen = false; $vz::zuruecksetzen(); try { return $f($vz); } finally { $vz::zuruecksetzen(); } };
+[$hA, $wb, $hB, $hC] = $basis(static function (string $v): array {
+    $v::einstellungenSpeichern(['ortsvorwahl' => '030']);
+    $a = $v::speichern(0, ['name' => 'Seniorenheim Beispiel', 'symbol' => 'pflegeheim', 'telefon' => '030 5550100', 'fax' => '030 5550199'], 'fest');
+    $wb = $v::bereichSpeichern($a, 0, ['name' => 'Wohnbereich Zwiesel', 'telefon' => '030 5550120', 'fax' => '030 5550129']);
+    $b = $v::speichern(0, ['name' => 'Haus am See', 'symbol' => 'pflegeheim', 'fax' => '030 7770199'], 'fest');
+    $c = $v::speichern(0, ['name' => 'Haus ohne Fax', 'symbol' => 'pflegeheim', 'telefon' => '030 8880100'], 'fest');
+    foreach ([['9101', 'Rosa', 'Heimlich', $a, $wb], ['9102', 'Otto', 'Seemann', $b, 0], ['9103', 'Ida', 'Ohnefax', $c, 0], ['9104', 'Paul', 'Zuhause', 0, 0]] as [$nr, $vor, $nach, $h, $ber]) {
+        $rid = $v::speichern(0, ['nummer' => $nr, 'vorname' => $vor, 'nachname' => $nach, 'geburt' => '02.02.1935'], 'patient');
+        if ($h) $v::heimSetzen($rid, $h, $ber, '214', 'Test');
+    }
+    return [$a, $wb, $b, $c];
+});
+$db = new PDO("sqlite:$dir/daten/dokumente.db", null, null, [PDO::ATTR_TIMEOUT => 5]);
+$pat = static function (int $id, string $nr, string $vor, string $nach, string $stand = 'telefonbuch') use ($db): void {
+    $db->prepare("UPDATE dokumente SET status = 'offen', quelle = 'scan', herkunft = '', text = '', kern = '', p_nummer = ?, p_vorname = ?, p_nachname = ?, p_geb = '1935-02-02', p_stand = ?, p_pid = '', p_bestaetigt = '' WHERE id = ?")->execute([$nr, $vor, $nach, $stand, $id]);
+};
+$anzahl = static fn(): int => (int)$db->query("SELECT COUNT(*) FROM faxe WHERE status != 'entwurf'")->fetchColumn();
+$vorher = [$anzahl(), count(glob("$dir/austausch/queue/*") ?: [])];
+$pat($fx, '9101', 'Rosa', 'Heimlich');
+// Senden-Bereich am Dokument: kein Absender ⇒ Heim vorgewählt
+$s = aufruf($dir, "/dokumente/?id=$fx", 'anna');
+check(str_contains($s, 'name="name" maxlength="80" autocomplete="off" value="Seniorenheim Beispiel · Wohnbereich Zwiesel"') && str_contains($s, 'value="0305550129"') && str_contains($s, 'data-dk-empf-heim="0305550129">(Heim des Patienten)')
+    && preg_match('/value="dok-senden".*?name="fuer" value="([0-9a-f]{16})"/s', $s, $mg) === 1, 'Heim am Dokument vorgewählt');
+// Absender des Faxes geht vor, das Heim steht als ein Klick daneben; Karte bietet das Heim des Absenders an
+$db->exec("UPDATE dokumente SET quelle = 'fax', herkunft = '0307770199' WHERE id = $fx");
+$s = aufruf($dir, "/dokumente/?id=$fx", 'anna');
+check(preg_match('/value="dok-senden".*?name="nummer"[^>]*value="0307770199"/s', $s) === 1 && preg_match('/data-dk-empf-wahl data-name="Seniorenheim Beispiel · Wohnbereich Zwiesel" data-nr="0305550129">[^<]*\(Heim des Patienten\)/', $s) === 1, 'Absender bleibt vorgewählt, Heim daneben');
+check(str_contains($s, 'data-pk-wohnt="{&quot;heim&quot;:' . $hB . ',&quot;bereich&quot;:0'), 'Karte: Heim des Absenders als Vorschlag');
+$s = aufruf($dir, "/dokumente/?id=$fx&antwort=1", 'anna');
+check(preg_match('/name="nummer"[^>]*value="0307770199"/', $s) === 1 && str_contains($s, '(Heim des Patienten)</button>'), 'Antwort geht weiter an den Absender');
+// Patient nicht sicher, zu Hause, Heim ohne Faxnummer
+$pat($fx, '9101', 'Rosa', 'Heimlich', 'mehrdeutig');
+check(!str_contains(aufruf($dir, "/dokumente/?id=$fx", 'anna'), 'Heim des Patienten'), 'nicht sicher zugeordnet: keine Vorauswahl');
+$pat($fx, '9101', 'Rosa', 'Andersname');
+$db->exec("UPDATE dokumente SET p_geb = '1940-01-01' WHERE id = $fx");
+check(!str_contains(aufruf($dir, "/dokumente/?id=$fx", 'anna'), 'Heim des Patienten'), 'Nummer gehört zu jemand anderem: keine Vorauswahl');
+$pat($fx, '9104', 'Paul', 'Zuhause');
+check(!str_contains(aufruf($dir, "/dokumente/?id=$fx", 'anna'), 'Heim des Patienten'), 'nicht im Heim');
+$pat($fx, '9103', 'Ida', 'Ohnefax');
+$darf = ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['apps' => [], 'basis' => ['patienten']]))];
+check(str_contains(aufruf($dir, "/dokumente/?id=$fx", 'anna', null, $darf), 'dort steht noch keine Faxnummer. <a class="ziel" href="/verwaltung/patienten?art=fest&amp;id=' . $hC . '">Faxnummer eintragen</a>')
+    && !str_contains(aufruf($dir, "/dokumente/?id=$fx", 'anna'), 'Faxnummer eintragen</a>'), 'Heim ohne Faxnummer: Satz, Link nur mit Recht');
+// Patient inzwischen geändert: das Fax ans alte Heim geht nicht hinaus
+check(str_contains(urldecode(ort(aktion($dir, 'anna', ['aktion' => 'dok-senden', 'id' => (string)$fx, 'fuer' => $mg[1], 'name' => 'Seniorenheim Beispiel', 'nummer' => '030 5550129', 'schluessel' => str_repeat('a', 32)]))), 'inzwischen geändert'), 'dok-senden mit altem Patienten abgelehnt');
+// Ausgang: Entwurf nimmt den Patienten mit, die Vorauswahl entsteht erst beim Anzeigen
+$pat($fx, '9101', 'Rosa', 'Heimlich');
+preg_match('/id=(\d+)&ok=fax-entwurf/', ort(aktion($dir, 'anna', ['aktion' => 'fax-entwurf', 'id' => (string)$fx])), $me);
+$fe = (int)($me[1] ?? 0);
+$zeile = static fn(): array => $db->query("SELECT name, nummer, weg, status, sofort, patient FROM faxe WHERE id = $fe")->fetch(PDO::FETCH_ASSOC);
+$seite = static fn(): string => aufruf($dir, "/dokumente/ausgang?id=$fe", 'anna');
+$s = $seite();
+check($zeile()['nummer'] === '' && $zeile()['status'] === 'entwurf' && (int)$zeile()['sofort'] === 0 && str_contains($s, 'data-fx-empf data-fx-vor') && str_contains($s, 'value="Seniorenheim Beispiel · Wohnbereich Zwiesel"') && str_contains($s, 'value="0305550129"')
+    && str_contains($s, 'Wohnbereich Zwiesel (Heim des Patienten)</button>') && str_contains($s, 'Rosa Heimlich') && preg_match('/name="fuer" value="([0-9a-f]{16})"/', $s, $mf) === 1, 'Ausgang: vorgewählt, am Entwurf nichts gespeichert');
+$waehle = static fn(string $nr, string $vor, string $nach, array $m = []): string => ort(aktion($dir, 'anna', $m + ['aktion' => 'pp-patient', 'id' => (string)$fe, 'nachname' => $nach, 'vorname' => $vor, 'geburtsdatum' => '02.02.1935', 'nummer' => $nr, 'quelle' => 'telefonbuch']));
+$waehle('9102', 'Otto', 'Seemann');
+$s = $seite();
+check(str_contains($s, 'value="Haus am See"') && str_contains($s, 'value="0307770199"') && !str_contains($s, 'value="0305550129"'), 'anderer Patient, anderes Heim');
+check(str_contains(urldecode(ort(aktion($dir, 'anna', ['aktion' => 'fax-senden', 'id' => (string)$fe, 'fuer' => $mf[1], 'empf' => [['name' => 'Seniorenheim Beispiel', 'nummer' => '030 5550129']]]))), 'inzwischen geändert'), 'Seite von vorhin sendet nicht mehr');
+// Heim selbst geändert (Umzug, neue Faxnummer): auch dann noch einmal prüfen
+preg_match('/name="fuer" value="([0-9a-f]{16})"/', $s, $mf);
+$basis(static fn(string $v) => $v::speichern($hB, ['name' => 'Haus am See', 'symbol' => 'pflegeheim', 'fax' => '030 7770188'], 'fest'));
+check(str_contains(urldecode(ort(aktion($dir, 'anna', ['aktion' => 'fax-senden', 'id' => (string)$fe, 'fuer' => $mf[1], 'empf' => [['name' => 'Haus am See', 'nummer' => '030 7770199']]]))), 'sein Heim wurde inzwischen geändert') && str_contains($seite(), 'value="0307770188"'), 'alte Faxnummer des Heims sendet nicht mehr');
+$basis(static fn(string $v) => $v::speichern($hB, ['name' => 'Haus am See', 'symbol' => 'pflegeheim', 'fax' => '030 7770199'], 'fest'));
+$waehle('9104', 'Paul', 'Zuhause');
+check(!str_contains($seite(), 'data-fx-vor'), 'Patient ohne Heim: nichts vorgewählt');
+$waehle('9101', 'Rosa', 'Heimlich', ['empf_name' => 'Labor Beispiel', 'empf_nummer' => '030 9876543']);
+$s = $seite();
+check($zeile()['nummer'] === '49309876543' && !str_contains($s, 'data-fx-vor') && preg_match('/data-fx-wahl data-name="Seniorenheim Beispiel · Wohnbereich Zwiesel"/', $s) === 1, 'von Hand gewählte Nummer bleibt, Heim ein Klick daneben');
+$db->exec("UPDATE faxe SET name = 'Seniorenheim Beispiel', nummer = '49305550129' WHERE id = $fe");
+$waehle('9102', 'Otto', 'Seemann');
+check($zeile()['nummer'] === '' && str_contains($seite(), 'value="0307770199"'), 'gespeichertes Heim des vorigen Patienten geht nie mit');
+check([$anzahl(), count(glob("$dir/austausch/queue/*") ?: [])] === $vorher, 'von selbst wird nie gesendet: ' . json_encode([$vorher, $anzahl()]));
+// Versandwunsch und E-Mail bleiben unberührt
+aktion($dir, 'anna', ['aktion' => 'pp-weg', 'id' => (string)$fe, 'weg' => 'mail']);
+$s = $seite();
+check($zeile()['weg'] === 'mail' && str_contains($s, 'value="pp-senden"') && !str_contains($s, 'Heim des Patienten') && str_contains($s, 'Otto Seemann'), 'E-Mail an den Patienten: kein Heim');
 echo "dokumente: Seiten ok\n";

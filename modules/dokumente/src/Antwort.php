@@ -328,6 +328,7 @@ final class Antwort {
         if ($d['status'] === 'arzt' && !$vidierbar) throw new \InvalidArgumentException('Das Fax liegt noch bei Ärztin oder Arzt. Bitte zuerst „Vorlage zurückholen“.');
         $s = static fn(string $n): string => is_string($p[$n] ?? null) ? $p[$n] : '';
         if (($da = Faxen::zumSchluessel($s('schluessel'))) !== null && (int)$da['dokument'] === $id && $da['status'] !== 'entwurf') return (int)$da['id'];      // Doppelklick
+        Faxen::markePruefen($s('fuer'), Faxen::markeDokument($d), 'Bitte die Seite neu laden (Ihr Text bleibt stehen) und den Empfänger noch einmal prüfen.');
         $text = self::pruefen($s('text'));
         $lage = self::lage($d, $p);
         $akte = isset(self::AKTE[$s('akte')]) ? $s('akte') : '';

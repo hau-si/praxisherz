@@ -61,7 +61,7 @@ final class PatientenSeite {
         if ($art === 'patient') {
             $z = $d['zahlen'];
             $o .= '<div class="vg-chips" role="group" aria-label="Filter"><a class="vg-chip' . ($d['filter'] === '' ? ' on' : '') . '" href="' . self::adresse(['filter' => ''] + $d) . '">Alle ' . self::zahl($z['alle']) . '</a>';
-            foreach (Verzeichnis::FILTER as $k => [$titel]) $o .= '<a class="vg-chip' . ($d['filter'] === $k ? ' on' : '') . '"' . ($k === 'email' ? ' title="Patienten mit E-Mail-Adresse"' : ($k === 'wunsch' ? ' title="Rechnung oder Dokumente per E-Mail gewünscht"' : '')) . ' href="' . self::adresse(['filter' => $k] + $d) . '">' . V::h($titel) . ' ' . self::zahl($z[$k]) . '</a>';
+            foreach (Verzeichnis::FILTER as $k => [$titel]) if ($k !== 'heim' || $z[$k] > 0 || $d['filter'] === $k) $o .= '<a class="vg-chip' . ($d['filter'] === $k ? ' on' : '') . '"' . ($k === 'email' ? ' title="Patienten mit E-Mail-Adresse"' : ($k === 'wunsch' ? ' title="Rechnung oder Dokumente per E-Mail gewünscht"' : '')) . ' href="' . self::adresse(['filter' => $k] + $d) . '">' . V::h($titel) . ' ' . self::zahl($z[$k]) . '</a>';
             $o .= '</div>';
         } elseif (count($d['gruppen']) > 1) {
             $o .= '<div class="vg-chips" role="group" aria-label="Gruppe"><a class="vg-chip' . ($d['gruppe'] === '' ? ' on' : '') . '" href="' . self::PFAD . '?art=fest">Alle</a>';
@@ -83,6 +83,7 @@ final class PatientenSeite {
             } elseif ($z['gruppe'] !== '') $marken = '<span class="tag">' . V::h($z['gruppe']) . '</span>';
             $eigen = $art === 'fest' ? array_values(array_filter($bereiche[(int)$z['rid']] ?? [], fn($b) => (int)$b['pos'] === 0))[0] ?? null : null;
             $unter = $art === 'fest' ? ($eigen ? self::wegeKurz($eigen) : implode(' · ', $z['telefone'])) : self::datum((string)$z['geburt']);
+            if ($art === 'patient' && $d['filter'] === 'heim' && ($h = Verzeichnis::heimVon($z))) $unter = implode(' · ', array_filter([$unter, $h['text']]));
             $o .= '<a class="vz-zeile' . ($an ? ' an' : '') . '" href="' . ($art === 'fest' ? self::adresse($d, ['id' => (int)$z['rid']]) : V::h(self::uebersichtAdresse((int)$z['rid']))) . '"' . ($an ? ' aria-current="true"' : '') . '>'
                 . '<span class="vz-z1"><strong>' . ($art === 'fest' ? self::symbol((string)($z['symbol'] ?? '')) : '') . V::h(Verzeichnis::name($z)) . '</strong>'
                 . ($art === 'fest' && ($z['kurz'] ?? '') !== '' ? '<small>' . V::h((string)$z['kurz']) . '</small>' : '') . ($art === 'patient' && $z['nummer'] !== '' ? '<small>Nr. ' . V::h($z['nummer']) . '</small>' : '') . '</span>'
@@ -188,11 +189,66 @@ final class PatientenSeite {
             . '<label>Kurzname' . V::hilfe('Kurze Form für die Benennung von Dokumenten, z. B. „APH Kirchberg“. Kommt ein Fax von einer Nummer dieses Eintrags, steht der Kurzname im Namen des Dokuments – bei einem Bereich mit dessen Kurznamen dahinter.')
             . '<input type="text" name="kurz" maxlength="40" value="' . V::h((string)($e['kurz'] ?? '')) . '" placeholder="z. B. APH Kirchberg"></label>'
             . '<label>Gruppe<input type="text" name="gruppe" maxlength="40" list="vz-gruppen" value="' . V::h((string)($e['gruppe'] ?? '')) . '" placeholder="z. B. Pflegeheim"></label></div><datalist id="vz-gruppen">' . $gruppen . '</datalist>'
-            . self::symbolWahl((string)($e['symbol'] ?? ''), false)
-            . self::wegeFelder($e['wege'] ?? ['fax' => preg_match('/^\+?[0-9 ]{5,25}$/D', (string)($d['vor']['fax'] ?? '')) ? (string)$d['vor']['fax'] : ''], false) . V::input('notiz', 'Bemerkung', 'text', (string)($e['notiz'] ?? ''), 'maxlength="200"')
+            . self::symbolWahl((string)($e['symbol'] ?? ($d['vor']['symbol'] ?? '')), false)
+            . self::wegeFelder($e['wege'] ?? ['fax' => preg_match('/^\+?[0-9 ]{5,25}$/D', (string)($d['vor']['fax'] ?? '')) ? (string)$d['vor']['fax'] : ''], false) . self::anschriftFeld((string)($e['anschrift'] ?? '')) . V::input('notiz', 'Bemerkung', 'text', (string)($e['notiz'] ?? ''), 'maxlength="200"')
             . '<button class="primary">Speichern</button>', '', 'vz-form');
         if ($e && !$e['bereiche']) $o .= '<p class="muted small">Mehrere Wohnbereiche, Stationen oder Stockwerke mit eigenen Nummern? Mit dem „+“ oben einen Bereich hinzufügen.</p>';
-        return $o . ($e ? '<div class="vz-reihe">' . $this->loeschen($e, 'fest') . '</div>' : '') . '</section>';
+        return $o . ($e ? '<div class="vz-reihe">' . $this->loeschen($e, 'fest') . '</div>' : '') . '</section>' . ($e ? $this->bewohner($e) : '');
+    }
+
+    private static function anschriftFeld(string $wert, string $klasse = ''): string {
+        return '<label' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . '>Anschrift<textarea name="anschrift" rows="2" maxlength="' . Verzeichnis::ANSCHRIFT_MAX . '" placeholder="Musterstraße 1&#10;12345 Musterstadt">' . V::h($wert) . '</textarea></label>';
+    }
+
+    /** Wohnbereiche zur Auswahl, je Heim eine Gruppe; core.js zeigt nur die des gewählten Heims, der Server prüft es beim Speichern. */
+    private static function bereichWahl(array $heime, int $an): string {
+        $o = '<select name="heim_bereich" data-vz-hb><option value="0">Nicht angegeben</option>';
+        foreach ($heime as $h) {
+            if (!$h['bereiche']) continue;
+            $o .= '<optgroup label="' . V::h($h['name']) . '" data-heim="' . $h['rid'] . '">';
+            foreach ($h['bereiche'] as $b) $o .= '<option value="' . $b['bid'] . '"' . ($b['bid'] === $an ? ' selected' : '') . '>' . V::h($b['name']) . '</option>';
+            $o .= '</optgroup>';
+        }
+        return $o . '</select>';
+    }
+
+    /**
+     * „Heimpatient“ am Patienten (Vorgabe des Nutzers: ein Klick, dann erweiterte Auswahl). Aufgeklappt wird nur per CSS (:has), gespeichert erst mit
+     * „Speichern“; die eigene Anschrift ist im Heim ausgeblendet und bleibt erhalten.
+     */
+    private static function heimTeil(?array $e): string {
+        $heime = Verzeichnis::heime();
+        $pflege = array_values(array_filter($heime, static fn(array $h): bool => $h['pflegeheim']));
+        $an = (int)($e['heim'] ?? 0);
+        $wahl = $an > 0 ? $an : (count($pflege) === 1 ? $pflege[0]['rid'] : 0);
+        $opt = static function (array $liste) use ($wahl): string {
+            return implode('', array_map(static fn(array $h): string => '<option value="' . $h['rid'] . '"' . ($h['rid'] === $wahl ? ' selected' : '') . '>' . V::h($h['name']) . '</option>', $liste));
+        };
+        $rest = $opt(array_values(array_filter($heime, static fn(array $h): bool => !$h['pflegeheim'])));
+        $neu = '<a class="ziel" href="' . self::PFAD . '?art=fest&amp;neu=1&amp;symbol=pflegeheim">Heim anlegen</a>';
+        $zimmer = V::input('zimmer', 'Zimmer', 'text', (string)($e['zimmer'] ?? ''), 'maxlength="' . Verzeichnis::ZIMMER_MAX . '" autocomplete="off" placeholder="z. B. 214"');
+        return '<div class="vz-heim"><input type="hidden" name="heim_da" value="1"><input type="hidden" name="vorher_heim" value="' . V::h($an . '|' . (int)($e['heim_bereich'] ?? 0) . '|' . (string)($e['zimmer'] ?? '')) . '">' . V::checkbox('heimpatient', '1', 'Heimpatient', $an > 0)
+            . '<div class="vz-heimfelder">' . ($heime ? '<div class="vz-drei"><label>Heim<select name="heim" data-vz-hw><option value="0">Bitte wählen</option>' . $opt($pflege)
+                . ($rest !== '' ? '<optgroup label="Andere feste Einträge">' . $rest . '</optgroup>' : '') . '</select></label><label>Wohnbereich' . self::bereichWahl($heime, (int)($e['heim_bereich'] ?? 0)) . '</label>' . $zimmer . '</div>' : '')
+            . '<p class="small">' . ($pflege ? 'Nicht in der Liste? ' : 'Noch kein Pflegeheim im Verzeichnis. ') . $neu . '</p></div>' . self::anschriftFeld((string)($e['anschrift'] ?? ''), 'vz-anschrift') . '</div>';
+    }
+
+    /** Bewohner eines Pflegeheims (oder jedes festen Eintrags, der schon welche hat) und „Bewohner hinzufügen“ über die gemeinsame Suche (core.js). */
+    private function bewohner(array $e): string {
+        $liste = Verzeichnis::bewohner((int)$e['rid']);
+        if (!$liste && $e['symbol'] !== 'pflegeheim') return '';
+        $o = '<section class="card" id="bewohner"><h2>' . V::icon('person') . ' Bewohner' . ($liste ? ' <span class="muted">(' . count($liste) . ')</span>' : '') . '</h2>';
+        $zeilen = '';
+        foreach ($liste as $b) {
+            $wo = implode(' · ', array_filter([$b['bereich'], $b['zimmer'] !== '' ? 'Zi. ' . $b['zimmer'] : ''], 'strlen'));
+            $zeilen .= '<a class="vz-zeile" href="' . V::h(self::uebersichtAdresse((int)$b['rid'])) . '"><span class="vz-z1"><strong>' . V::h(Verzeichnis::name($b)) . '</strong><small>' . V::h($wo) . '</small></span></a>';
+        }
+        $o .= $zeilen !== '' ? '<div class="vz-zeilen">' . $zeilen . '</div>' : '<p class="muted">Noch keine Bewohner eingetragen.</p>';
+        $heim = ['rid' => (int)$e['rid'], 'name' => 'Wohnbereiche', 'bereiche' => array_map(static fn(array $b): array => ['bid' => (int)$b['bid'], 'name' => (string)$b['name']], $e['bereiche'])];
+        return $o . $this->form('bewohner', '<input type="hidden" name="art" value="fest"><input type="hidden" name="rid" value="' . (int)$e['rid'] . '"><input type="hidden" name="patient" value="">'
+            . '<label>Bewohner hinzufügen<input type="search" data-vz-bsuche maxlength="100" placeholder="Patient suchen"></label>'
+            . '<div data-vz-bdaten hidden><p><strong data-vz-bname></strong></p><div class="vz-zwei">' . ($heim['bereiche'] ? '<label>Wohnbereich' . self::bereichWahl([$heim], 0) . '</label>' : '')
+            . V::input('zimmer', 'Zimmer', 'text', '', 'maxlength="' . Verzeichnis::ZIMMER_MAX . '" autocomplete="off" placeholder="z. B. 214"') . '</div><button class="primary">Hinzufügen</button></div>', ' data-vz-bewohner', 'vz-form') . '</section>';
     }
 
     /** Ein Bereich einer Einrichtung (eigener kleiner Eintrag mit Kurzname, Nummern, Adressen und Bemerkung). */
@@ -255,7 +311,7 @@ final class PatientenSeite {
             . self::seg('versicherung', Verzeichnis::VERSICHERUNG, (string)($e['versicherung'] ?? '')) . ($e ? self::her($e, 'versicherung') : '') . '</div></div>'
             . '<h4>Kontakt</h4><div class="vz-zwei"><div><label>Handy (für SMS)<input type="tel" name="handy" id="vz-handy" maxlength="40" value="' . V::h((string)($e['handy'] ?? '')) . '" placeholder="' . V::h($handyVorschlag !== '' ? $handyVorschlag . ' (aus den Telefonnummern)' : '0170 1234567') . '"></label>' . ($e ? self::her($e, 'handy') : '') . '</div>'
             . '<div><label>E-Mail<input type="email" name="email" maxlength="' . Verzeichnis::EMAIL_MAX . '" value="' . V::h((string)($e['email'] ?? '')) . '" placeholder="name@example.org" autocomplete="off"></label>' . ($e ? self::her($e, 'email') : '') . '</div></div>'
-            . self::nummernFelder($e['nummern'] ?? [], 'patient')
+            . self::nummernFelder($e['nummern'] ?? [], 'patient') . self::heimTeil($e)
             . V::input('notiz', 'Bemerkung', 'text', (string)($e['notiz'] ?? ''), 'maxlength="200"')
             . '<button class="primary">Speichern</button>', ' id="vz-haupt"', 'vz-form') . '</section>' . $this->wuensche($e);
         if (!$e) return $o;
