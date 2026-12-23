@@ -77,9 +77,11 @@ ks_json_antworten(static function (): array {
             if ($art === 'monat' || $art === 'jahr') $recht('periods', 'Für die Monats- und Jahresansicht fehlt das Recht „Monats- und Jahresansicht der Vorgänge“.');
             $liste = $vorgaenge()->list($art, $text('date', 10));
             $liste['rights'] = [];
-            foreach (['export', 'paid', 'periods', 'storno', 'letter'] as $name) $liste['rights'][$name] = Suite::can($name);
+            foreach (['kassieren', 'export', 'paid', 'periods', 'storno', 'letter'] as $name) $liste['rights'][$name] = Suite::can($name);
             return $liste;
         },
+        // „Geld ist da“: Geldeingang einer offenen Überweisung ohne eigenen Besuch (Recht „kassieren“ wie beim Bestätigen in der Kassenansicht, oben geprüft).
+        'geldeingang' => static fn(): array => $app->geldeingang($text('payment_id'), App::string($eingabe, 'datum', 10, false), Suite::modul()->benutzer()),
         'vorgaenge_post' => static function () use ($app, $text, $recht): array {
             $recht('letter', 'Zum Versand per Post fehlt das Recht „Rechnungen per Post (Letterxpress) senden“. Bitte den Admin fragen.');
             return $app->vorgangPost($text('invoice_id'));
@@ -102,7 +104,7 @@ ks_json_antworten(static function (): array {
             if (!is_array($eingabe['ids'] ?? null)) throw new Problem('Ungültige Auswahl.', 422);
             return $app->versandSenden($eingabe['ids'], ($eingabe['muendlich'] ?? false) === true);
         },
-        'processed' => static fn(): array => ['items' => $app->processed(7), 'now' => time(), 'rights' => ['storno' => Suite::can('storno')]],
+        'processed' => static fn(): array => ['items' => $app->processed(7), 'now' => time(), 'heute' => (new DateTimeImmutable('now', new DateTimeZone($app->config->get('app', 'timezone'))))->format('Y-m-d'), 'rights' => ['storno' => Suite::can('storno')]],
         'storno' => static function () use ($app, $eingabe, $text, $recht): array {
             $recht('storno', 'Zum Stornieren fehlt das Recht „Rechnungen stornieren“. Bitte den Admin fragen.');
             return $app->storno($text('payment_id'), (string)($eingabe['note'] ?? ''));

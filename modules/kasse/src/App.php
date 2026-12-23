@@ -534,10 +534,10 @@ final class App {
     public function dayStats(): array {
         $tz = new \DateTimeZone($this->config->get('app', 'timezone'));
         $from = (new \DateTimeImmutable('today', $tz))->getTimestamp();
-        $out = ['total_cents' => 0, 'card' => 0, 'cash' => 0];
+        $out = ['total_cents' => 0, 'card' => 0, 'cash' => 0, 'transfer' => 0];
         foreach ($this->db->query("SELECT amount_cents, corrected_cents, payment_method FROM payments WHERE payment_status='successful' AND voided_at IS NULL AND paid_at>=?", [$from])->fetchAll() as $p) {
             $out['total_cents'] += (int)($p['corrected_cents'] ?? $p['amount_cents']);
-            $out[$p['payment_method'] === 'cash' ? 'cash' : 'card']++;
+            $out[in_array($p['payment_method'], ['cash', 'transfer'], true) ? $p['payment_method'] : 'card']++;
         }
         return $out;
     }
@@ -698,6 +698,7 @@ final class App {
         foreach ($rows as $p) {
             $out[] = ['id' => $p['id'], 'number' => self::displayNumber($p), 'patient' => (string)$p['pname'], 'amount_cents' => (int)($p['corrected_cents'] ?? $p['amount_cents']),
                 'method' => (string)($p['payment_method'] ?: 'card'), 'at' => (int)($p['paid_at'] ?? $p['created_at']), 'open_transfer' => $p['payment_status'] === 'transfer_open' && $p['storno_at'] === null,
+                'nur_tag' => self::nurTag($p, $this->zone()), 'rechnungstag' => (new \DateTimeImmutable('@' . (int)$p['created_at']))->setTimezone($this->zone())->format('Y-m-d'),
                 't2med' => $p['t2med_invoice'] !== null, 'storno' => $p['sid'] ? ['id' => $p['sid'], 'number' => $p['snumber'], 'at' => (int)$p['sat']] : null];
         }
         return $out;
@@ -1135,14 +1136,88 @@ final class App {
             $zahlung = $this->payment($visit, $id);
             $offen = ($zahlung['payment_method'] ?? '') === 'transfer' && $zahlung['payment_status'] === 'transfer_open';
             if (!$offen) throw new Problem('Dieser Vorgang ist keine offene Überweisung.', 409);
-            $this->db->transaction(function () use ($id): void {
-                $nummer = $this->cashNumber('transfer');
-                $this->db->query("UPDATE payments SET payment_status = 'successful', paid_at = ?, transaction_id = ? WHERE payment_status = 'transfer_open' AND id = ?", [time(), $nummer, $id]);
-            });
-            $this->numberIssued($id);
+            $this->db->transaction(fn() => $this->eingangBuchen($id, time()));
             $neu = $this->db->one('SELECT * FROM payments WHERE id=?', [$id]);
             return $this->publicPayment($neu);
         });
+    }
+    /** Offene Überweisung als bezahlt buchen und die Nummern vergeben (Nummernkreis von heute). Nur in der Transaktion aufrufen. */
+    private function eingangBuchen(string $id, int $zeit): void {
+        $n = $this->db->query("UPDATE payments SET payment_status = 'successful', paid_at = ?, transaction_id = ?, error_message = '' WHERE payment_status = 'transfer_open' AND storno_at IS NULL AND id = ?",
+            [$zeit, $this->cashNumber('transfer'), $id])->rowCount();
+        if ($n !== 1) throw new Problem('Dieser Vorgang ist keine offene Überweisung mehr. Bitte die Liste neu laden.', 409);
+        $this->numberIssued($id);
+    }
+    /**
+     * „Geld ist da“ (Vorgänge und Startseite): Geldeingang einer offenen Überweisung ohne eigenen Besuch bestätigen, auch Tage später. $datum = Tag des
+     * Eingangs (JJJJ-MM-TT, '' = heute), nicht vor der Rechnung und nicht in der Zukunft. Danach läuft alles wie am selben Tag: Nummern, Buchhaltung,
+     * Akteneintrag über den Weg, der noch geht (sonst Abschluss mit Hinweis), Ablage und Druck. $wer (Anmeldename) kommt ins Protokoll.
+     */
+    public function geldeingang(string $id, string $datum, string $wer): array {
+        if (!preg_match('/^[a-f0-9]{32}$/D', $id)) throw new Problem('Ungültige Zahlung.', 422);
+        $heute = new \DateTimeImmutable('today', $this->zone());
+        $tag = $datum === '' ? $heute : \DateTimeImmutable::createFromFormat('!Y-m-d', $datum, $this->zone());
+        if (!$tag || ($datum !== '' && $tag->format('Y-m-d') !== $datum)) throw new Problem('Bitte das Datum des Geldeingangs prüfen.', 422);
+        if ($tag > $heute) throw new Problem('Der Geldeingang kann nicht in der Zukunft liegen.', 422);
+        // Buchen und Akteneintrag unter einer Sperre: Ein zweiter Klick dazwischen ließe die Zahlung sonst ohne Eintrag zurück, und niemand käme mehr an den Besuch.
+        return $this->db->locked('payment-' . $id, function () use ($id, $tag, $heute, $wer): array {
+            $z = $this->db->one('SELECT * FROM payments WHERE id=?', [$id]) ?? throw new Problem('Zahlung nicht gefunden.', 404);
+            if ($z['storno_at'] !== null) throw new Problem('Diese Rechnung ist storniert.', 409);
+            if ($z['payment_method'] === 'transfer' && $z['payment_status'] === 'successful') {
+                throw new Problem('Der Geldeingang ist schon vermerkt (' . (new \DateTimeImmutable('@' . (int)$z['paid_at']))->setTimezone($this->zone())->format('d.m.Y') . ').', 409);
+            }
+            if ($z['payment_method'] !== 'transfer' || $z['payment_status'] !== 'transfer_open') throw new Problem('Dieser Vorgang ist keine offene Überweisung (mehr).', 409);
+            $rechnung = $z['invoice_json'] ? json_decode((string)$z['invoice_json'], true) : null;
+            // sonst bekäme eine echte Rechnung im Testmodus eine TEST-Nummer (und umgekehrt)
+            if (is_array($rechnung) && !empty($rechnung['mock']) !== ($this->config->get('sumup', 'mode') === 'mock')) throw new Problem('Diese Rechnung stammt aus dem ' . (empty($rechnung['mock']) ? 'echten Betrieb; die Kasse läuft gerade im Testmodus.' : 'Testmodus.'), 409);
+            $vom = (new \DateTimeImmutable('@' . (int)$z['created_at']))->setTimezone($this->zone());
+            if ($tag->format('Y-m-d') < $vom->format('Y-m-d')) throw new Problem('Der Geldeingang kann nicht vor der Rechnung liegen (' . $vom->format('d.m.Y') . ').', 422);
+            // T2med-Rechnung (offene Überweisung aus früheren Ständen): kann in einem anderen Vorgang schon bezahlt sein.
+            $anders = $z['t2med_invoice'] !== null && $this->db->one('SELECT 1 FROM payments WHERE t2med_invoice=? AND storno_at IS NULL AND payment_status IN (' . self::AKTIV_SQL . ')', [$z['t2med_invoice']]) !== null;
+            if ($anders || $this->aktiveZahlung($z['visit_id']) !== null) throw new Problem('Diese Rechnung wurde inzwischen anders bezahlt. Bitte die offene Überweisung stornieren.', 409);
+            // Früherer Tag: Mitternacht = nur der Tag ist bekannt (nurTag), Belege und Akte nennen dann keine Uhrzeit.
+            $zeit = $tag == $heute ? time() : $tag->getTimestamp();
+            $this->db->transaction(function () use ($id, $zeit): void {
+                $this->eingangBuchen($id, $zeit);
+                $this->buchhaltung()->einreihen($id);
+            });
+            (new AuditLog((string)$this->config->get('app', 'state_dir')))->write('ueberweisung_eingang', $wer . ' ' . $id . ' ' . $tag->format('Y-m-d'));
+            // Ab hier ist das Geld verbucht: Was danach nicht klappt, wird nur noch gemeldet.
+            $hinweise = [];
+            try {
+                $besuch = $this->db->one('SELECT v.* FROM visits v JOIN payments p ON p.visit_id = v.id WHERE p.id = ?', [$id]);
+                $this->document($besuch, $id, false, true);
+            } catch (Problem $e) {
+                $hinweise[] = 'Akteneintrag: ' . $e->getMessage();
+            } catch (\Throwable $e) {
+                error_log('praxisherz-kasse: Geldeingang ' . $id . ': ' . get_class($e) . ': ' . $e->getMessage());
+                $stand = $this->db->one('SELECT * FROM payments WHERE id=?', [$id]);
+                $hinweis = 'Bitte in der Akte nachsehen, ob die Zahlung eingetragen ist.';
+                if ($stand['doc_status'] === 'writing') $this->manuellMitHinweis($stand, $hinweis); else $hinweise[] = $hinweis;
+            }
+            $neu = $this->db->one('SELECT * FROM payments WHERE id=?', [$id]);
+            $text = 'Geldeingang vom ' . $tag->format('d.m.Y') . ' vermerkt, Rechnung ' . self::displayNumber($neu) . '.';
+            if ($neu['error_message'] !== '') $hinweise[] = $neu['error_message'];
+            elseif ($neu['doc_status'] === 'written') $text .= $neu['fhir_resource_id'] === 'manuell' ? ' In T2med wird nichts eingetragen.' : ' ' . ($neu['akte_weg'] ?: 'In die Akte eingetragen.');
+            $druck = $this->printState($neu);
+            if (($druck['status'] ?? '') === 'done') $text .= ' Rechnung gedruckt (' . $druck['label'] . ').';
+            if (($druck['status'] ?? '') === 'failed') $hinweise[] = 'Rechnung nicht gedruckt: ' . $druck['error'];
+            $ablage = $this->exportState($neu);
+            if (($ablage['status'] ?? '') === 'failed') $hinweise[] = 'Rechnung nicht abgelegt: ' . $ablage['error'];
+            if (($nachtrag = $this->buchhaltung()->nachtragText($tag->format('Y-m'), time())) !== '') $text .= ' ' . $nachtrag;
+            return ['payment' => $this->publicPayment($neu), 'datum' => $tag->format('Y-m-d'), 'message' => trim($text . ' ' . implode(' ', $hinweise)), 'hinweis' => $hinweise !== []];
+        });
+    }
+    /** Überweisung mit nachgetragenem Eingangstag: Nur der Tag ist bekannt, gespeichert als Mitternacht (geldeingang). */
+    public static function nurTag(array $zahlung, \DateTimeZone $zone): bool {
+        return ($zahlung['payment_method'] ?? '') === 'transfer' && !empty($zahlung['paid_at']) && (new \DateTimeImmutable('@' . (int)$zahlung['paid_at']))->setTimezone($zone)->format('H:i:s') === '00:00:00';
+    }
+    /** Bezahlt am, für Belege: mit Uhrzeit, außer wenn nur der Tag bekannt ist. */
+    private static function bezahltText(array $zahlung, \DateTimeImmutable $bezahlt): string { return $bezahlt->format(self::nurTag($zahlung, $bezahlt->getTimezone()) ? 'd.m.Y' : 'd.m.Y H:i'); }
+    /** Datum der eigenen Rechnung: der Tag der Zahlung; bei nachgetragenem Geldeingang der Tag, an dem sie ihre Nummer bekam. */
+    private function ausgestellt(array $zahlung, \DateTimeImmutable $bezahlt): string {
+        $vergeben = self::nurTag($zahlung, $bezahlt->getTimezone()) ? $this->db->one('SELECT created_at FROM doc_numbers WHERE number=?', [(string)($zahlung['doc_number'] ?? '')]) : null;
+        return ($vergeben ? (new \DateTimeImmutable('@' . (int)$vergeben['created_at']))->setTimezone($bezahlt->getTimezone()) : $bezahlt)->format('Y-m-d');
     }
     /** Schickt eine als „starting“ gespeicherte Kartenzahlung an das Terminal. Der Aufrufer hält die Terminalsperre. */
     private function begin(array $payment): array {
@@ -1343,7 +1418,7 @@ final class App {
                 $bezahlt = (new \DateTimeImmutable('@' . $zeile['paid_at']))->setTimezone(new \DateTimeZone($daten['timezone']));
                 // Gleiche Fassung wie beim Herunterladen, Mailen und Drucken.
                 $dokument = ReceiptPdf::convert($this->receiptSource($zeile));
-                $kopf = ['invoice_number' => (string)$zeile['transaction_id'], 'invoice_date' => $bezahlt->format('Y-m-d'), 'amount_cents' => $zeile['amount_cents']];
+                $kopf = ['invoice_number' => (string)$zeile['transaction_id'], 'invoice_date' => $this->ausgestellt($zeile, $bezahlt), 'amount_cents' => $zeile['amount_cents']];
                 $zusatz = ($zeile['payment_method'] ?? 'card') === 'cash' ? 'Bar' : true;
                 $ziel = $this->export->export($kopf, $dokument, $zusatz);
                 $this->db->query("UPDATE payments SET export_status = 'done', export_error = '', export_path = ? WHERE id = ?", [$ziel, $paymentId]);
@@ -1567,10 +1642,10 @@ final class App {
         if ($nummer === '') throw new Problem('Die SumUp-Transaktions-ID für die Rechnungsnummer fehlt. Bitte den Zahlungsstatus prüfen.', 409);
         $bezahlt = (new \DateTimeImmutable('@' . $zeile['paid_at']))->setTimezone(new \DateTimeZone($rechnung['timezone']));
         $rechnung['number'] = $nummer;
-        $rechnung['issued_date'] = $bezahlt->format('Y-m-d');
+        $rechnung['issued_date'] = $this->ausgestellt($zeile, $bezahlt);
         $angaben = [
             'status' => $zeile['payment_status'],
-            'paid_date' => $bezahlt->format('d.m.Y H:i'),
+            'paid_date' => self::bezahltText($zeile, $bezahlt),
             'reference' => $zeile['reference'],
             'transaction_id' => (string)$zeile['transaction_id'],
             'mock' => $rechnung['mock'],
@@ -1615,7 +1690,7 @@ final class App {
             'invoice_date' => $rechnungsdatum,
             'patient' => (string)($besuch['patient_name'] ?? ''),
             'amount_cents' => (int)$zeile['amount_cents'],
-            'paid_date' => $bezahlt->format('d.m.Y H:i'),
+            'paid_date' => self::bezahltText($zeile, $bezahlt),
             'method' => $zeile['payment_method'] ?? 'cash',
         ]);
     }
@@ -2219,9 +2294,10 @@ final class App {
     /**
      * Schreibt die Zahlung in die Akte. War ein früherer Versuch ungeklärt (writing/unknown), wird erst nach Bestätigung
      * ($bestaetigt) erneut geschrieben: T2med lässt keine Suche nach vorhandenen Einträgen zu, die Mitarbeiterin sieht selbst nach.
+     * $ohneFenster (geldeingang): Der Besuch ist meist längst abgelaufen, niemand könnte den Eintrag wiederholen – scheitert er, gleich mit Hinweis abschließen. Die Sperre der Zahlung hält dann schon der Aufrufer.
      */
-    public function document(array $visit, string $id, bool $bestaetigt = false): array {
-        return $this->db->locked('payment-' . $id, function () use ($visit, $id, $bestaetigt): array {
+    public function document(array $visit, string $id, bool $bestaetigt = false, bool $ohneFenster = false): array {
+        $schreiben = function () use ($visit, $id, $bestaetigt, $ohneFenster): array {
             $zeile = $this->payment($visit, $id);
             if ($zeile['doc_status'] === 'written') return $this->publicPayment($zeile);
             if ($zeile['payment_status'] !== 'successful') throw new Problem('Die Zahlung ist noch nicht als erfolgreich bestätigt.', 409);
@@ -2230,7 +2306,8 @@ final class App {
             $ohneAkte = self::ohneAkte($visit);
             $ausBuch = self::isManual($visit) && (string)($visit['patient_nummer'] ?? '') !== '' && (string)$visit['patient_birthdate'] !== '';
             if ($ohneAkte && !$this->gdtOhneAuftrag($visit) && !(($visit['patient_id'] === 'inbox' || $ausBuch) && $this->ohneAkteZugang() !== null)) return $this->finish($zeile, 'manuell');
-            $sofort = $ohneAkte || self::istGdt($visit);      // scheitert der Eintrag, gleich mit Hinweis abschließen statt über die Kasse zu wiederholen
+            $ohneFhir = $ohneAkte || self::istGdt($visit);
+            $sofort = $ohneFhir || $ohneFenster;      // scheitert der Eintrag, gleich mit Hinweis abschließen statt über die Kasse zu wiederholen
             $echt = $this->config->get('fhir', 'mode') === 'live';
             if ($echt && $zeile['invoice_json']) {
                 $rechnung = json_decode($zeile['invoice_json'], true, 32, JSON_THROW_ON_ERROR);
@@ -2243,8 +2320,9 @@ final class App {
                 return $this->publicPayment($this->payment($visit, $id));
             }
             $this->db->query("UPDATE payments SET doc_status = 'writing', error_message = '' WHERE id = ?", [$id]);
-            if (!$echt && !$sofort) {
+            if (!$echt && !$ohneFhir) {
                 if ($visit['mock_document_fail']) {
+                    if ($sofort) return $this->manuellMitHinweis($zeile, 'Nicht in T2med eingetragen: simulierter Fehler.');
                     $this->db->query("UPDATE payments SET doc_status = 'failed', error_message = 'Simulierter t2med-Fehler. Testfehler ausschalten und erneut klicken.' WHERE id = ?", [$id]);
                     return $this->publicPayment($this->payment($visit, $id));
                 }
@@ -2268,7 +2346,8 @@ final class App {
             }
             $this->db->query('UPDATE payments SET akte_weg = ? WHERE id = ?', [mb_substr($weg['text'], 0, 400), $id]);
             return $this->finish($zeile, $weg['weg'] === 'gdt' ? 'gdt' : $ziel);
-        });
+        };
+        return $ohneFenster ? $schreiben() : $this->db->locked('payment-' . $id, $schreiben);
     }
 
     /**

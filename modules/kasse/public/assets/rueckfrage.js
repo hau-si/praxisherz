@@ -1,6 +1,7 @@
 // Kasse: Rückfrage bei Geld (Entwurf B, Wahl des Nutzers 02.12.2026): Unter der Zeile bzw. dem Knopf klappt ein Feld auf mit
 // Überschrift, Zusammenfassung (Patient, Betrag, Folge) und zwei Textknöpfen. Kein Browser-Fenster.
 // ksRueckfrage(anker, {titel, zeilen: [[Bezeichnung, Wert], …], ja, rot, grund}) → Promise mit {grund} bei „Ja“, sonst null.
+// Mit datum: {text, wert, min, max} (JJJJ-MM-TT) zusätzlich ein Datumsfeld → {grund, datum}; außerhalb der Grenzen bleibt die Rückfrage offen.
 // Mit wahl: [[wert, Text], …] statt „Ja“ ein Knopf je Möglichkeit → {wahl: wert}.
 window.ksRueckfrage = (anker, opt) => new Promise((fertig) => {
   document.querySelectorAll('.ks-frage, .ks-frage-zeile').forEach((alt) => { if (alt.ksZu) alt.ksZu(); else alt.remove(); });
@@ -16,6 +17,11 @@ window.ksRueckfrage = (anker, opt) => new Promise((fertig) => {
   let grund = null;
   if (opt.grund) {
     grund = document.createElement('input'); grund.maxLength = 200; grund.placeholder = 'Grund (optional)'; grund.setAttribute('aria-label', 'Grund (optional)'); feld.append(grund);
+  }
+  let datum = null;
+  if (opt.datum) {
+    const zeile = document.createElement('label'); zeile.className = 'ks-frage-datum'; zeile.textContent = opt.datum.text;
+    datum = Object.assign(document.createElement('input'), {type: 'date', required: true, min: opt.datum.min, max: opt.datum.max, value: opt.datum.wert}); zeile.append(datum); feld.append(zeile);
   }
   const knoepfe = document.createElement('p'); knoepfe.className = 'ks-frage-knoepfe';
   const ja = document.createElement('button'); ja.type = 'button'; ja.className = opt.rot ? 'danger' : 'primary'; ja.textContent = opt.ja || 'Ja';
@@ -34,13 +40,18 @@ window.ksRueckfrage = (anker, opt) => new Promise((fertig) => {
   const zu = (ergebnis) => { huelle.remove(); document.removeEventListener('keydown', taste); fertig(ergebnis); };
   const taste = (e) => { if (e.key === 'Escape') zu(null); };
   huelle.ksZu = () => zu(null);
-  ja.onclick = () => zu({grund: grund ? grund.value.slice(0, 200) : ''});
+  ja.onclick = () => { if (!datum || datum.reportValidity()) zu({grund: grund ? grund.value.slice(0, 200) : '', ...(datum ? {datum: datum.value} : {})}); };
   nein.onclick = () => zu(null);
   document.addEventListener('keydown', taste);
   if (anker && anker.parentNode) anker.insertAdjacentElement('afterend', huelle); else document.body.append(huelle);
   if (feld.scrollIntoView) feld.scrollIntoView({block: 'nearest'});
   (grund || nein).focus();
 });
+
+// „Geld ist da“ an einer offenen Überweisung (Vorgänge und Startseite): eine Rückfrage, der Tag des Eingangs ist mit heute vorbelegt. → JJJJ-MM-TT oder ''.
+window.ksGeldIstDa = async (anker, {nummer, patient, betrag, rechnungstag, heute}) => (await window.ksRueckfrage(anker, {titel: 'Geld für Rechnung ' + nummer + ' ist da?', ja: 'Ja, Geld ist da',
+  zeilen: [['Patient', patient], ['Betrag', betrag], ['Folge', 'Die Rechnung gilt als bezahlt; die Zahlung kommt in die Buchhaltung und, wenn möglich, in die Akte.']],
+  datum: {text: 'Eingegangen am', wert: heute, min: rechnungstag, max: heute}}))?.datum || '';
 
 // „Rückgängig“ nach dem Verschicken (Wunsch des Nutzers 22.12.2026): Die Kasse schickt E-Mail und Brief ohne Ausgang direkt hinaus, deshalb wartet
 // der Auftrag hier im Browser. Unter dem Anker (ohne Anker unten am Bildrand) steht n Sekunden „… [Rückgängig (n)]“, erst dann läuft senden(false).

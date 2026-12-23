@@ -55,7 +55,7 @@ async function api(action, body = {}, verlassen = false) {
   if (!r.ok || j.error) throw new Error(j.error || 'Anfrage fehlgeschlagen.');
   return j;
 }
-const gruppeStatus = s => s === 'bezahlt' ? 'bezahlt' : s === 'storniert' ? 'storniert' : s === 'offen' ? 'offen' : /Letterxpress|Postversand/.test(s) ? 'post' : 'zurueck';
+const gruppeStatus = s => s === 'bezahlt' ? 'bezahlt' : s === 'storniert' ? 'storniert' : ['offen', 'Überweisung offen', 'überwiesen (offen)'].includes(s) ? 'offen' : /Letterxpress|Postversand/.test(s) ? 'post' : 'zurueck';
 // Zeitraum (Tag | Woche | Monat | Jahr) als Umschalter der Basis (.zeitwahl), Filter als Blasen (.vg-chips).
 function chips(box, list, current, set) {
   const zeitraum = box.classList.contains('zeitwahl');
@@ -91,6 +91,14 @@ async function stornieren(r, zeile) {
   if (!antwort) return;
   const grund = antwort.grund;
   try { await api('storno', {payment_id: r.id, note: grund.slice(0, 200)}); await laden(); } catch (e) { meldung(e.message); }
+}
+/** Überweisung ist eingegangen, auch Tage später: bezahlt am gewählten Tag (die Rechnung steht danach unter diesem Tag). */
+async function geldIstDa(r, zeile, knopf) {
+  const datum = await window.ksGeldIstDa(zeile, {nummer: r.number, patient: r.patient || '', betrag: euro(r.invoice_cents), rechnungstag: r.date, heute: data.heute});
+  if (!datum || knopf.disabled) return;
+  knopf.disabled = true; knopf.setAttribute('aria-busy', 'true');
+  try { const j = await api('geldeingang', {payment_id: r.id, datum}); meldung(j.message + (j.datum === r.date ? '' : ' Der Vorgang steht jetzt unter dem ' + j.datum.split('-').reverse().join('.') + '.'), !j.hinweis); } catch (e) { meldung(e.message); }
+  await laden();   // auch nach einem Fehler: Vielleicht hat ein anderer PC sie schon bestätigt
 }
 const unterwegs = new Set();   // Rechnungen, deren Postversand wartet („Rückgängig“) oder läuft
 async function perPost(r, knopf) {
@@ -155,7 +163,7 @@ function akteMarke(td, r) {
     offen: ['Akte offen', 'muted small', 'Noch kein Akteneintrag'],
   }[r.akte] || [];
   if (!text) return;
-  const s = el('span', text, klasse); s.title = titel; td.append(s, ' ');
+  const s = el('span', text, klasse); s.title = r.akte_text || titel; td.append(s, ' ');
 }
 function zeigen() {
   chips($('vg-art'), ARTEN.filter(([id]) => data.rights.periods || (id !== 'monat' && id !== 'jahr')), art, id => { art = id; laden(); });
@@ -179,6 +187,7 @@ function zeigen() {
     tr.append(c0, el('td', r.date.split('-').reverse().join('.') + ' ' + r.time), nummer, el('td', r.patient || '–'), status_td, betrag, ist);
     if (data.buchhaltung) tr.append(buchung(r));
     const tun = knoepfe(r), rund = (zeichen, titel, klasse, fn) => { const k = el('button', '', 'ib' + klasse); k.type = 'button'; k.title = titel; k.setAttribute('aria-label', titel); k.append(sym(zeichen)); k.onclick = () => fn(k); tun.append(k); };
+    if (data.rights.kassieren && r.can_geld) rund('euro', 'Geld ist da: Überweisung zu Rechnung ' + r.number + ' ist eingegangen', ' haupt', k => geldIstDa(r, tr, k));
     if (data.rights.letter && r.can_post) rund('brief', 'Rechnung ' + r.number + ' per Post senden', '', k => perPost(r, k));
     if (data.rights.storno && r.can_storno) rund('storno', 'Rechnung ' + r.number + ' stornieren', ' rot', () => stornieren(r, tr));
     tr.append(tun);

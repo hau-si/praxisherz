@@ -172,6 +172,14 @@ try {
     check($code === 422, 'Storno mit Recht „storno“ und ungültiger Zahlung: ' . $code);
     [$code] = $vg(['export'], ['action' => 'storno', 'payment_id' => str_repeat('a', 32), 'note' => '']);
     check($code === 403, 'Storno ohne Recht „storno“: ' . $code);
+    // „Geld ist da“ an einer offenen Überweisung: Recht „kassieren“ (wie beim Bestätigen in der Kassenansicht) und Marke von Praxisherz.
+    $geld = ['action' => 'geldeingang', 'payment_id' => str_repeat('0', 32), 'datum' => date('Y-m-d')];
+    [$code, $out] = $vg(['export', 'paid', 'periods', 'storno'], $geld);
+    check($code === 403, 'Geldeingang ohne Recht „kassieren“: ' . $code . ' ' . $out);
+    [$code] = page($root, $post + staff_server(['kassieren']), json_encode($geld));
+    check($code === 403, 'Geldeingang ohne CSRF-Marke: ' . $code);
+    [$code, $out] = $vg(['kassieren'], $geld);
+    check($code === 404, 'Geldeingang zu unbekannter Zahlung: ' . $code . ' ' . $out);
     $appJs = (string)file_get_contents(dirname(__DIR__) . '/public/assets/app.js');
     $indexPhp = (string)file_get_contents(dirname(__DIR__) . '/seiten/index.php');
     check(str_contains($appJs, '#uebergabe=') && str_contains($appJs, 'signaturSenden') && str_contains($indexPhp, 'id="sign-send"') && str_contains($indexPhp, "=== 'signatur'"), 'Knopf „Zur Unterschrift“ (Übergabe an Signatur) fehlt');

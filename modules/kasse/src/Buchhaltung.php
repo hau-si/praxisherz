@@ -421,6 +421,24 @@ final class Buchhaltung {
         return $zeilen;
     }
 
+    /**
+     * Lexware Office: nachgetragenen Geldeingang (App::geldeingang) gleich einreihen. lauf() sucht nur Zahlungen ab dem Einschalten; läge der Eingangstag
+     * davor, käme die Buchung nie an, obwohl sie erst jetzt entsteht.
+     */
+    public function einreihen(string $zahlung): void {
+        $p = $this->lexware() ? $this->einzeln('z:' . $zahlung) : null;
+        if ($p && !$p['test']) $this->db->query('INSERT OR IGNORE INTO buch_lexware(posten,monat) VALUES(?,?)', [$p['key'], $p['monat']]);
+    }
+
+    /** DATEV: Was mit einer Buchung in einem schon abgelaufenen Monat geschieht (Satz für die Meldung); '' = nichts Besonderes. */
+    public function nachtragText(string $monat, int $jetzt): string {
+        if (!$this->datev() || $monat >= (new \DateTimeImmutable('@' . $jetzt))->setTimezone($this->zone())->format('Y-m')) return '';
+        $name = self::MONATE[(int)substr($monat, 5, 2)] . ' ' . substr($monat, 0, 4);
+        if ($this->db->one('SELECT 1 FROM buch_stapel WHERE monat=?', [$monat])) return 'Die Buchung kommt als Nachtrag in eine weitere DATEV-Datei für ' . $name . '.';
+        $ab = $this->merker('datev_ab') ?? $jetzt;
+        return $monat < (new \DateTimeImmutable('@' . $ab))->setTimezone($this->zone())->format('Y-m') ? 'Für ' . $name . ' erstellt die Kasse keine DATEV-Datei von selbst (Einstellungen → Buchhaltung).' : '';
+    }
+
     private function lexwareSenden(array $r, Lexware $api, int $jetzt): string {
         $p = $this->einzeln($r['posten']);
         if (!$p) { $this->db->query("UPDATE buch_lexware SET status='fehler', fehler='Zahlung nicht mehr vorhanden.' WHERE posten=?", [$r['posten']]); return 'Lexware: Posten fehlt'; }
