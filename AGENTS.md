@@ -38,9 +38,15 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.470 (Agent 2.27.0), Dokumente (`dokumente`) 0.1.0-beta.75, Sono (`sono`) 0.1.0-beta.55, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.98, Briefkasten 0.1.0-beta.23, Lizenzserver 0.1.0-beta.22, Kasse (`kasse`) 2.3.4-beta.157, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.110, Telefon 0.1.0-beta.202, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.472 (Agent 2.27.0), Dokumente (`dokumente`) 0.1.0-beta.75, Sono (`sono`) 0.1.0-beta.55, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.98, Briefkasten 0.1.0-beta.23, Lizenzserver 0.1.0-beta.22, Kasse (`kasse`) 2.3.4-beta.157, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.110, Telefon 0.1.0-beta.202, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.50, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Abläufe „bei Bedarf“ und EU-Abkommen (Aufgaben beta.50, Basis beta.472; Auftrag des Nutzers 23.12.2026, Texte und Patientennummer von ihm festgelegt)
+
+- `Ablaeufe::INTERVALLE['bedarf']`: `durchgang` = null, Durchgang nur über `starten($a, $nummer, $wer)` (Aktion `ablauf-starten`, Zuständige), Schlüssel `JJJJ-MM-TT-NNN` (`SCHLUESSEL`, `ablaeufe.zuletzt` = nie doppelt vergeben), `verwerfen` (offene, sofort gelöscht, auch bei ausgeschaltetem Ablauf), `startbar`, `aufraeumen` (abgeschlossene nach `loesch_tage`, Vorgabe 30; bei jeder Seite und `/hinweise`, kein Zeitdienst). DB 15 (`ablaeufe.mit_nummer|loesch_tage|zuletzt`, `ablauf_laeufe.nummer|login|name`), `secure_delete`.
+- **Patientennummer ist der einzige Patientenbezug im Modul:** nur Ziffern, nie in Adresse, Schlüssel, Meldung, Protokoll oder Hinweisen der Basis (`standText` ohne Nummer); `vorher` ist bei `bedarf` immer null; ein unbekannter `lauf` öffnet nie einen anderen Durchgang (`AblaufAnsicht::bedarfSeite`). **Kein Knopf im Patientenkopf** (Antwort des Nutzers „nein“).
+- Muster `eu-abkommen` ohne `funktion`/`beginn` (gilt für alle, eingeschaltet), Kasse AOK Bayern. Verglichen mit den Hinweisen der KVB (Februar/Mai 2024), PraxisInfoSpezial der KBV nicht abrufbar. Nicht auf der VM.
 
 ### Patientenkopf mit Symbolen, eine Karte „Wünsche und Einwilligungen“, Ein-Tipp-Zustimmung (Basis beta.470, Signatur beta.110, Fragebogen beta.98, Briefkasten beta.23; Wünsche des Nutzers 23.12.2026, Wahl: Kopf Entwurf C, Verzeichnis Entwurf A, „Daten prüfen ja“)
 

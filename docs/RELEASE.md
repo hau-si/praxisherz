@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.472
+
+- Aufgaben 0.1.0-beta.50: Ablauf „EU-Abkommen (EHIC)“ und Abläufe „bei Bedarf“, auf Wunsch mit Patientennummer. Die Suche im Menü findet ihn unter EHIC, PEB, Ausland und SVA.
+
 ## 0.22.0-beta.470
 
 - **Patientenkopf aufgeräumt:** Einwilligungen stehen als kleine Symbole (E-Mail, SMS, Erinnerungen, PVS, Datenschutz, Rechnungsweg) mit ✓ ja, ? offen,

@@ -280,6 +280,7 @@ Grundsatz: **so wenig Daten wie möglich, so wenig Rechte wie möglich, nichts a
 - Datensparsamkeit: an externe Dienste nur, was nötig ist (SumUp: Betrag und Referenz, keine Patientendaten).
   Für Letterxpress und Netzwerkspeicher sind Auftragsverarbeitungsverträge nötig.
 - Löschfristen je Modul einstellbar (Rechnungen: steuerliche Aufbewahrung; Faxe, Aufnahmen, Transkripte: kurz).
+- Das Modul Aufgaben speichert als einzigen Patientenbezug die Patientennummer von Abläufen „bei Bedarf“ und löscht den Durchgang nach dem Abschluss von selbst (Vorgabe 30 Tage).
 - Protokolle ohne Patientendaten; ein Änderungsprotokoll hält fest, wer wann welche Einstellung geändert hat.
 
 ### Daten, die den Praxisserver verlassen

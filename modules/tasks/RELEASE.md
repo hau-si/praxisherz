@@ -1,5 +1,15 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.50
+
+- **Neuer Ablauf „EU-Abkommen (EHIC)“** für Patienten mit europäischer Krankenversicherung (EHIC, GHIC, Ersatzbescheinigung PEB): neun Schritte zum Abhaken, vom Prüfen des
+  Nachweises bis zum Versand an die AOK Bayern. Er wird einmal von selbst angelegt, ist eingeschaltet und gilt für alle.
+- **Abläufe „bei Bedarf“:** Ein Durchgang beginnt nur mit „Neu starten“, mehrere dürfen offen sein. Der Ablauf kann beim Starten nach der Patientennummer fragen (je Patient ein
+  offener Durchgang). „Durchgang verwerfen“ löscht ihn sofort; abgeschlossene löscht Praxisherz nach 30 Tagen, einstellbar unter „Bearbeiten“. Offene bleiben immer.
+- Datenschutz: Die Patientennummer steht nie in Adresse, Protokoll oder Hinweisen der Startseite; Werte eines Durchgangs erscheinen nie in einem anderen. Datenbank-Fassung 15.
+- Texte verglichen mit den Abrechnungshinweisen der KVB zum Sozialversicherungsabkommen (Stand Februar 2024) und deren Merkblättern (Mai 2024); die PraxisInfoSpezial der KBV ließ sich nicht
+  abrufen, die Hinweise zu eRezept, AU und den Feldern in T2med stammen aus der Praxis. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.49
 
 - Schneller: Die Artikelseite der Bestellung setzt Formulare erst beim Aufklappen ein; der Etikettenbogen entsteht zügiger.

@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.472",
+    "punkte": [
+      {
+        "titel": "Neuer Ablauf: EU-Abkommen (EHIC)",
+        "text": "Für Patienten mit europäischer Krankenversicherung: unter Aufgaben, Abläufe die Patientennummer eintragen und „Neu starten“ drücken. Neun Schritte zum Abhaken führen vom Nachweis bis zur Post an die Kasse. Nach dem Abschluss löscht Praxisherz den Durchgang von selbst.",
+        "link": "/tasks/ablaeufe",
+        "modul": "tasks"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.470",
     "punkte": [
       {

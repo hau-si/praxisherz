@@ -273,8 +273,11 @@ class KasseRueckgaengig(unittest.TestCase):
                 for z in d['items']:
                     z['can_post'] = True
             route.fulfill(response=r, json=d)
+        pg.wait_for_load_state('networkidle')   # erst die Liste vom Öffnen der Seite abwarten, sonst zeichnet sie die Rückfrage unter Last wieder weg
         pg.route('**/kasse/api.php', mit_post)
         pg.locator('#vg-today').click()
+        pg.wait_for_load_state('networkidle')
+        pg.locator('#vg-body button[title$="per Post senden"]').first.wait_for()
 
     def test_ansicht_ausgeblendet(self):
         """Bezahlte Rechnung geöffnet bzw. am Handy zurück zur Liste: Der Auftrag geht gleich hinaus, eine Ablehnung steht auf der Startseite."""

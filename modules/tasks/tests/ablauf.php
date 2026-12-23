@@ -17,11 +17,23 @@ $impf = (int)array_values(array_filter(Aufgaben::funktionen(), fn($f) => $f['nam
 // Mitgelieferter Ablauf: einmal angelegt, der Funktion Impfmanagement zugeordnet, Beginn = letzter 01.12.
 Ablaeufe::musterAnlegen('2026-11-15');
 $l = Ablaeufe::liste();
-check(count($l) === 1 && $l[0]['muster'] === 'grippe' && $l[0]['art'] === 'funktion' && (int)$l[0]['ziel'] === $impf && (int)$l[0]['aktiv'] === 1 && $l[0]['start'] === '2025-12-01', 'Grippe-Ablauf angelegt');
+check(array_column($l, 'muster') === ['grippe', 'eu-abkommen'] && $l[0]['muster'] === 'grippe' && $l[0]['art'] === 'funktion' && (int)$l[0]['ziel'] === $impf && (int)$l[0]['aktiv'] === 1 && $l[0]['start'] === '2025-12-01', 'Grippe-Ablauf angelegt');
 $g = $l[0];
 $gs = Ablaeufe::schritte((int)$g['id']);
 check(array_column($gs, 'art') === ['zahl', 'zahl', 'rechnung', 'link', 'text', 'haken'] && $gs[2]['quellen'] === $gs[0]['id'] . ',' . $gs[1]['id'] && $gs[2]['vorschlaege'] === '0;+5 %;+10 %'
     && (int)$gs[2]['runden'] === 10 && $gs[5]['faellig'] === 'datum:08-01:1' && $gs[3]['link'] === '', 'Schritte des Grippe-Ablaufs');
+// EU-Abkommen: für alle, eingeschaltet, bei Bedarf mit Patientennummer; Texte passen in die Felder
+$eu = $l[1];
+$es = Ablaeufe::schritte((int)$eu['id']);
+check($eu['titel'] === 'EU-Abkommen (EHIC)' && $eu['art'] === 'alle' && $eu['intervall'] === 'bedarf' && (int)$eu['aktiv'] === 1 && (int)$eu['mit_nummer'] === 1 && (int)$eu['loesch_tage'] === 30 && $eu['start'] === '', 'EU-Abkommen angelegt');
+check(count($es) === 9 && array_unique(array_column($es, 'art')) === ['haken'] && str_contains($es[4]['hinweis'], 'IK 108310400'), 'Schritte des EU-Abkommens');
+foreach (Ablaeufe::MUSTER as $m) {
+    check(mb_strlen($m['titel']) <= 80 && mb_strlen($m['hinweis']) <= 300, 'Länge ' . $m['titel']);
+    foreach ($m['schritte'] as $s) check(mb_strlen($s['titel']) <= 120 && mb_strlen($s['hinweis'] ?? '') <= 300, 'Länge: ' . $s['titel']);
+}
+Ablaeufe::musterAnlegen('2026-11-16');
+check(count(Ablaeufe::liste()) === 2, 'nichts doppelt');
+Ablaeufe::loeschen((int)$eu['id']);
 Ablaeufe::loeschen((int)$g['id']);
 check(Ablaeufe::liste() === [], 'gelöschter mitgelieferter Ablauf kommt nicht wieder');
 $gid = Ablaeufe::musterUebernehmen('grippe', 'alle', '2026-12-11');
@@ -135,4 +147,87 @@ check(array_column(Ablaeufe::rechenzeilen($st['schritte'][2], array_column($st['
 foreach ([[2, ['wahl' => '2']], [3, []], [4, ['text' => 'Firma Beispiel und Apotheke am Markt']]] as [$i, $d]) Ablaeufe::erledigen($gab, '2026-12-01', $gs[$i], $d, $anna, $t0, '2026-12-11');
 $st = Ablaeufe::stand($gab, '2026-12-01', '2026-12-11');
 check($st['schritte'][5]['status'] === 'wartet' && $st['schritte'][5]['ab'] === '2027-08-01' && Ablaeufe::wertText($st['schritte'][2], $st['schritte'][2]['wert']) === '210 Dosen, 110 Dosen (+10 %)', 'Grippe: SSB-Rezept ab 01.08. im Folgejahr');
+
+// Bei Bedarf: nur von Hand gestartet, mehrere offen, Patientennummer
+Ablaeufe::$musterAn = false;
+$eid = Ablaeufe::musterUebernehmen('eu-abkommen', '', '2026-12-23');
+$eu = Ablaeufe::ablauf($eid);
+$es = array_map('intval', array_column(Ablaeufe::schritte($eid), 'id'));
+$t1 = (int)strtotime('2026-12-23 09:00');
+check((int)$eu['aktiv'] === 1 && $eu['art'] === 'alle', 'Muster ohne Funktion ist eingeschaltet und gilt für alle');
+check(Ablaeufe::durchgang($eu, '2026-12-23') === null && Ablaeufe::offeneLaeufe($eu, '2026-12-23') === [] && !array_filter(Ablaeufe::meine(0, []), fn($x) => $x['ablauf']['id'] == $eid), 'kein Durchgang ohne Start');
+check(array_column(Ablaeufe::startbar(0, []), 'id') == [$eid], 'startbar für alle');
+check(fehler(fn() => Ablaeufe::erledigen($eu, '2026-12-23', $es[0], [], $anna, $t1), 'gibt es nicht') && fehler(fn() => Ablaeufe::erledigen($eu, '2026-12-23-001', $es[0], [], $anna, $t1), 'gibt es nicht'), 'Abhaken legt keinen Durchgang an');
+foreach (['' => 'Patientennummer eintragen', 'Max Mustermann' => 'nur Ziffern', '12 34' => 'nur Ziffern', '1234567890123' => 'nur Ziffern'] as $nr => $teil) check(fehler(fn() => Ablaeufe::starten($eu, (string)$nr, $anna, $t1), $teil), "Nummer „{$nr}“ abgelehnt");
+check(fehler(fn() => Ablaeufe::starten($eu, null, $anna, $t1), 'Patientennummer') && fehler(fn() => Ablaeufe::starten($gab, '', $anna, $t1), 'von selbst'), 'ohne Nummer nicht, andere Abläufe nicht von Hand');
+$k1 = Ablaeufe::starten($eu, '4711', $anna, $t1);
+$k2 = Ablaeufe::starten($eu, '4712', $ben, $t1 + 5);
+check([$k1, $k2] === ['2026-12-23-001', '2026-12-23-002'] && !str_contains($k1 . $k2, '471') && Ablaeufe::offeneLaeufe($eu) === [$k1, $k2], 'zwei Durchgänge am selben Tag, Nummer nicht im Schlüssel');
+$doppelt = '';
+try { Ablaeufe::starten($eu, '04711', $ben, $t1); } catch (InvalidArgumentException $e) { $doppelt = $e->getMessage(); }
+check(str_contains($doppelt, 'schon ein Durchgang offen') && !str_contains($doppelt, '4711'), 'je Patient nur ein offener Durchgang; Meldung ohne Nummer');
+Ablaeufe::erledigen($eu, $k1, $es[0], ['text' => 'Karte bis Juni gültig'], $anna, $t1 + 10);
+check(Ablaeufe::vorher($eid, $es[0], $k2) === null && Ablaeufe::stand($eu, $k2, '2026-12-23')['schritte'][0]['wert'] === null && Ablaeufe::stand($eu, $k2, '2026-12-23')['bereit'], 'kein Wert eines anderen Durchgangs');
+// Fristen rechnen ab dem Tag des Starts
+Ablaeufe::schrittSpeichern($eid, $es[0], ['titel' => 'Nachweis prüfen', 'art' => 'haken', 'faellig_art' => 'tage', 'faellig_tage' => '2']);
+check(Ablaeufe::stand($eu, $k2, '2026-12-23')['schritte'][0]['ab'] === '2026-12-25', 'Frist ab dem Start');
+Ablaeufe::schrittSpeichern($eid, $es[0], ['titel' => 'Nachweis prüfen', 'art' => 'haken', 'faellig_art' => 'sofort']);
+// Verwerfen löscht sofort, der Schlüssel kommt nicht wieder
+$texte = fn(): string => json_encode([Speicher::pdo()->query('SELECT * FROM ablauf_laeufe')->fetchAll(), Speicher::pdo()->query('SELECT * FROM ablauf_werte')->fetchAll()], JSON_UNESCAPED_UNICODE);
+Ablaeufe::verwerfen($eu, $k2);
+check(!str_contains($texte(), '4712') && Ablaeufe::offeneLaeufe($eu) === [$k1] && fehler(fn() => Ablaeufe::verwerfen($eu, $k2), 'nicht mehr') && fehler(fn() => Ablaeufe::verwerfen($gab, '2026-12-01'), 'bei Bedarf'), 'verworfen und gelöscht');
+$k3 = Ablaeufe::starten($eu, '4712', $ben, $t1 + 20);
+check($k3 === '2026-12-23-003', 'Schlüssel eines verworfenen Durchgangs wird nicht wieder vergeben');
+// Löschen nach der Frist, offene bleiben; spätere Änderung verschiebt die Frist nicht
+foreach ($es as $x) Ablaeufe::erledigen($eu, $k1, $x, ['text' => 'Notiz zum Fall'], $anna, $t1 + 60);
+Ablaeufe::erledigen($eu, $k1, $es[1], ['text' => 'nachgetragen'], $anna, $t1 + 5 * 86400);
+check((int)Ablaeufe::lauf($eid, $k1)['fertig'] === $t1 + 60 && fehler(fn() => Ablaeufe::verwerfen($eu, $k1), 'nicht mehr'), 'abgeschlossen; Verwerfen nur für offene');
+check(Ablaeufe::aufraeumen($t1 + 59 + 30 * 86400) === 0 && Ablaeufe::aufraeumen($t1 + 60 + 30 * 86400) === 1, 'nach 30 Tagen gelöscht');
+check(!str_contains($texte(), '4711') && !str_contains($texte(), 'Notiz zum Fall') && Ablaeufe::offeneLaeufe($eu) === [$k3] && Ablaeufe::aufraeumen($t1 + 4000 * 86400) === 0, 'Nummer und Notizen weg, offene bleiben immer');
+check((int)Speicher::pdo()->query('SELECT COUNT(*) FROM ablauf_werte w JOIN ablauf_laeufe l ON l.id = w.lauf WHERE l.ablauf = ' . $gid)->fetchColumn() === 5, 'Grippe-Ablauf wird nie aufgeräumt');
+// Einstellungen des Ablaufs
+$kopf = ['titel' => 'EU', 'ziel' => 'alle', 'intervall' => 'bedarf', 'mit_nummer' => '1', 'loesch_tage' => '7'];
+check(Ablaeufe::speichern($eid, $kopf) === $eid && (int)Ablaeufe::ablauf($eid)['loesch_tage'] === 7 && Ablaeufe::ablauf($eid)['start'] === '', 'Frist einstellbar, kein Datum nötig');
+foreach (['', '0', '366', 'x'] as $x) check(fehler(fn() => Ablaeufe::speichern($eid, ['loesch_tage' => $x] + $kopf), 'Tage'), "Frist „{$x}“ mit Patientennummer abgelehnt");
+check(fehler(fn() => Ablaeufe::speichern($eid, ['intervall' => 'jahr', 'start' => '2026-01-01'] + $kopf), 'nicht mehr umstellen'), 'mit Durchgängen kein Wechsel der Wiederholung');
+$oid = Ablaeufe::speichern(0, ['titel' => 'Ohne Nummer', 'ziel' => 'alle', 'intervall' => 'bedarf', 'loesch_tage' => '']);
+check(fehler(fn() => Ablaeufe::starten(Ablaeufe::ablauf($oid), '', $anna, $t1), 'keine Schritte'), 'ohne Schritte kein Start');
+$o1 = Ablaeufe::schrittSpeichern($oid, 0, ['titel' => 'Eins', 'art' => 'haken']);
+$o2 = Ablaeufe::schrittSpeichern($oid, 0, ['titel' => 'Zwei', 'art' => 'haken']);
+$ohne = Ablaeufe::ablauf($oid);
+$ko = Ablaeufe::starten($ohne, '4711', $anna, $t1);
+check(Ablaeufe::lauf($oid, $ko)['nummer'] === '', 'Ablauf ohne Patientennummer speichert auch keine');
+Ablaeufe::erledigen($ohne, $ko, $o1, [], $anna, $t1);
+Ablaeufe::schrittLoeschen($oid, $o2);
+check((int)Ablaeufe::lauf($oid, $ko)['fertig'] > 0 && Ablaeufe::aufraeumen($t1 + 4000 * 86400) === 0, 'letzter offener Schritt gelöscht schließt den Durchgang ab; ohne Frist bleibt er');
+Ablaeufe::starten($ohne, '', $anna, $t1);
+check(fehler(fn() => Ablaeufe::schrittLoeschen($oid, $o1), 'offene Durchgänge'), 'letzter Schritt nicht löschbar, solange Durchgänge offen sind');
+// Ausgeschaltet: kein Start, Verwerfen geht noch
+Ablaeufe::einschalten($eid, false);
+$eu = Ablaeufe::ablauf($eid);
+check(fehler(fn() => Ablaeufe::starten($eu, '4713', $anna, $t1), 'ausgeschaltet') && !in_array($eid, array_column(Ablaeufe::startbar(0, []), 'id')), 'ausgeschaltet nicht startbar');
+Ablaeufe::verwerfen($eu, $k3);
+check(Ablaeufe::offeneLaeufe($eu) === [], 'offener Durchgang eines ausgeschalteten Ablaufs verworfen');
+check((int)Speicher::pdo()->query('PRAGMA secure_delete')->fetchColumn() === 1, 'sicheres Löschen eingeschaltet');
+
+// Aktualisierung von Fassung 14: Spalten kommen dazu, Einträge bleiben, zweiter Lauf ändert nichts
+$dir2 = $dir . '/alt';
+mkdir($dir2);
+Speicher::zuruecksetzen();
+Speicher::$data = $dir2;
+Ablaeufe::$musterAn = false;
+$p = Speicher::pdo();
+$aid = Ablaeufe::musterUebernehmen('grippe', 'alle', '2026-12-11');
+Ablaeufe::erledigen(Ablaeufe::ablauf($aid), '2026-12-01', (int)Ablaeufe::schritte($aid)[0]['id'], ['wert' => '190'], $anna, $t0, '2026-12-11');
+foreach (['ablaeufe' => ['mit_nummer', 'loesch_tage', 'zuletzt'], 'ablauf_laeufe' => ['nummer', 'login', 'name']] as $t => $sp) foreach ($sp as $x) $p->exec("ALTER TABLE $t DROP COLUMN $x");
+$p->prepare("INSERT OR REPLACE INTO einstellungen (name, wert) VALUES ('ablauf_muster', 'grippe')")->execute();
+foreach ([14, 14] as $v) {
+    Speicher::pdo()->exec("PRAGMA user_version = $v");
+    $p = null;
+    Speicher::zuruecksetzen();
+    Ablaeufe::$musterAn = true;
+    check(array_column(Ablaeufe::liste(), 'muster') === ['grippe', 'eu-abkommen'] && (int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 15, 'aktualisiert, neues Muster einmal angelegt');
+}
+$alt = Ablaeufe::ablauf($aid);
+check((float)Ablaeufe::stand($alt, '2026-12-01', '2026-12-11')['schritte'][0]['wert']['wert'] === 190.0 && $alt['start'] === '2026-12-01' && (int)$alt['mit_nummer'] === 0, 'Grippe-Ablauf unverändert');
 echo "tasks ablauf: in Ordnung\n";
