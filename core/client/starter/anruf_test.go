@@ -245,6 +245,7 @@ func TestAnrufTelefon(t *testing.T) {
 // anrufKnoepfe: Aktionen der Knöpfe in ihrer Reihenfolge; prüft nebenbei, dass nichts übersteht oder sich überlappt.
 func anrufKnoepfe(t *testing.T, a AnrufAnzeige, alle bool) (s string) {
 	teile, h := AnrufTeile(a, alle)
+	zu := ""
 	for i, k := range teile {
 		if k.X < 0 || k.X+k.W > anrufWeite || k.Y+k.H > h {
 			t.Fatalf("außerhalb: %+v", k)
@@ -254,9 +255,14 @@ func anrufKnoepfe(t *testing.T, a AnrufAnzeige, alle bool) (s string) {
 				t.Fatalf("überlappen: %+v %+v", k, b)
 			}
 		}
-		if k.Art == "knopf" {
+		if k.Aktion == "zu" { // „Schließen“ steht oben rechts; hier zuletzt genannt
+			zu = "zu "
+		} else if k.Art == "knopf" || k.Art == "rund" {
 			s += k.Aktion + strings.Repeat("+", max(k.Nr, 0)) + " "
 		}
+		if k.Art == "rund" && (k.Text == "" || k.Symbol == "" || k.W != k.H) {
+			t.Fatalf("runder Knopf ohne Zeichen oder Erklärung: %+v", k)
+		}
 	}
-	return s
+	return s + zu
 }

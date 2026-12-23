@@ -19,6 +19,8 @@ var (
 	pDestroyWindow  = user32.NewProc("DestroyWindow")
 	pGetStockObject = gdi32.NewProc("GetStockObject")
 	pEnableWindow   = user32.NewProc("EnableWindow")
+	comctl32        = syscall.NewLazyDLL("comctl32.dll")
+	pInitCommonCtrl = comctl32.NewProc("InitCommonControls")
 )
 
 const (
@@ -31,6 +33,13 @@ const (
 	wsSysMenu        = 0x00080000
 	wsExNoActivate   = 0x08000000
 	bsPushButton     = 0x0
+	bsOwnerDraw      = 0xB
+	ssLinie          = 0x10 // SS_ETCHEDHORZ
+	wmDrawItem       = 0x002B
+	odsGedrueckt     = 0x0001
+	ttmAddToolW      = 0x0432 // WM_USER + 50
+	ttfHwnd          = 0x0001 // TTF_IDISHWND
+	ttfSubclass      = 0x0010
 	ssLeft           = 0x4080 // SS_ENDELLIPSIS, SS_NOPREFIX: lange Namen kürzen, „&“ zeigen
 	swShowNoActivate = 4
 	anrufKnopf       = 100
@@ -79,7 +88,32 @@ type anrufFenster struct {
 	feldRuf     uintptr
 	schrift     uintptr
 	fett        uintptr
+	klein       uintptr
+	grau        map[uintptr]bool // Kinder mit grauer Schrift
+	zeichen     map[float64]uintptr
+	hinweis     uintptr // Sprechblase: was ein runder Knopf tut
 }
+
+// drawItem: DRAWITEMSTRUCT
+type drawItem struct {
+	CtlType, CtlID, ItemID, ItemAction, ItemState uint32
+	HwndItem, DC                                  uintptr
+	Rc                                            rect
+	ItemData                                      uintptr
+}
+
+// toolInfo: TTTOOLINFOW bis lpszText (alte Größe: gilt mit jeder Fassung der Bedienelemente)
+type toolInfo struct {
+	Size, Flags uint32
+	Hwnd, ID    uintptr
+	Rc          rect
+	Inst        uintptr
+	Text        *uint16
+}
+
+// anrufZeichen: Zeichen aus „Segoe MDL2 Assets“ (Windows 10 und 11).
+var anrufZeichen = map[string]string{"hoerer": "\uE717", "auflegen": "\uE778", "mikro": "\uE720", "pause": "\uE769", "verbinden": "\uE8AB",
+	"tasten": "\uE75F", "herz": "\uEB52", "zu": "\uE711"}
 
 var af *anrufFenster
 
@@ -92,9 +126,16 @@ func anrufStarten(ordner string, inst uintptr) {
 	pRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
 	af = &anrufFenster{ordner: ordner, inst: inst}
 	af.hwnd, _, _ = pCreateWindowExW.Call(wsExToolwin|wsExTopmost|wsExNoActivate, uintptr(unsafe.Pointer(wc.ClassName)), uintptr(unsafe.Pointer(w16("Anruf – Praxisherz"))),
-		wsPopup|wsCaption|wsSysMenu, 0, 0, 100, 100, 0, 0, inst, 0)
+		wsPopup|wsRahmen, 0, 0, 100, 100, 0, 0, inst, 0) // ohne Titelleiste: schmale Karte (Entwurf A)
+	af.grau, af.zeichen = map[uintptr]bool{}, map[float64]uintptr{}
 	if tz != nil {
-		af.schrift, af.fett = tz.font(15, false), tz.font(16, true)
+		af.schrift, af.fett, af.klein = tz.font(14, false), tz.font(15, true), tz.font(12, false)
+	}
+	// Sprechblase für die runden Knöpfe; ohne sie (ältere Bedienelemente) bleiben die Knöpfe ohne Erklärung benutzbar
+	if pInitCommonCtrl.Find() == nil {
+		pInitCommonCtrl.Call()
+		af.hinweis, _, _ = pCreateWindowExW.Call(wsExTopmost, uintptr(unsafe.Pointer(w16("tooltips_class32"))), 0, wsPopup|0x03, // TTS_ALWAYSTIP, TTS_NOPREFIX
+			0, 0, 0, 0, af.hwnd, 0, inst, 0)
 	}
 }
 
@@ -155,6 +196,7 @@ func (f *anrufFenster) weg() {
 
 func (f *anrufFenster) leeren() {
 	f.feld, f.liste, f.satz = 0, 0, 0
+	f.grau = map[uintptr]bool{}
 	for _, k := range f.kinder {
 		pDestroyWindow.Call(k)
 	}
@@ -192,6 +234,7 @@ func (f *anrufFenster) zeigen() {
 	f.tonMu.Unlock()
 	f.teile = teile
 	breite := px(weite) + 2*rahmenBreite()
+	pInvalidateRect.Call(f.hwnd, 0, 1)
 	var feld, liste uintptr
 	for i, k := range teile { // genau ein Kind je Teil: kinder[i] gehört zu teile[i]
 		x, y, w, h := px(k.X), px(k.Y), px(k.W), px(k.H)
@@ -200,13 +243,26 @@ func (f *anrufFenster) zeigen() {
 			f.kind("STATIC", k.Text, ssLeft, 0, x, y, w, h, f.fett)
 		case "text":
 			f.kind("STATIC", k.Text, ssLeft, 0, x, y, w, h, f.schrift)
+		case "klein":
+			f.kind("STATIC", k.Text, ssLeft, 0, x, y, w, h, f.klein)
+			f.grau[f.kinder[len(f.kinder)-1]] = true
 		case "satz":
-			f.kind("STATIC", k.Text, ssLeft, 0, x, y, w, h, f.schrift)
+			f.kind("STATIC", k.Text, ssLeft, 0, x, y, w, h, f.klein)
 			f.satz, f.satzText = f.kinder[len(f.kinder)-1], k.Text
+			f.grau[f.satz] = true
 		case "meldung": // darf umbrechen
-			f.kind("STATIC", k.Text, 0x80, 0, x, y, w, h, f.schrift)
+			f.kind("STATIC", k.Text, 0x80, 0, x, y, w, h, f.klein)
+		case "linie":
+			f.kind("STATIC", "", ssLinie, 0, x, y, w, 1, 0)
 		case "knopf":
-			f.kind("BUTTON", k.Text, bsPushButton, uintptr(anrufKnopf+i), x, y, w, h, f.schrift)
+			f.kind("BUTTON", k.Text, bsPushButton, uintptr(anrufKnopf+i), x, y, w, h, f.klein)
+		case "rund": // selbst gezeichnet (wmDrawItem); was er tut, sagt die Sprechblase
+			f.kind("BUTTON", k.Text, bsOwnerDraw, uintptr(anrufKnopf+i), x, y, w, h, 0)
+			if kindHwnd := f.kinder[len(f.kinder)-1]; f.hinweis != 0 && kindHwnd != 0 {
+				ti := toolInfo{Flags: ttfHwnd | ttfSubclass, Hwnd: f.hwnd, ID: kindHwnd, Text: w16(k.Text)}
+				ti.Size = uint32(unsafe.Sizeof(ti))
+				pSendMessageW.Call(f.hinweis, ttmAddToolW, 0, uintptr(unsafe.Pointer(&ti)))
+			}
 		case "feld":
 			f.kind("EDIT", f.such, wsRahmen|esAutoHScroll, anrufFeldID, x, y, w, h, f.schrift)
 			feld = f.kinder[len(f.kinder)-1]
@@ -224,9 +280,7 @@ func (f *anrufFenster) zeigen() {
 	if liste != 0 {
 		f.filtern()
 	}
-	y := px(hoch)
-	rahmen, _, _ := pGetSystemMetrics.Call(4) // SM_CYCAPTION
-	h := y + int32(rahmen) + px(8)
+	h := px(hoch) + 2*rahmenBreite()
 	var a2 rect
 	pSystemParametersInfoW.Call(0x30, 0, uintptr(unsafe.Pointer(&a2)), 0)                                                             // SPI_GETWORKAREA
 	pSetWindowPos.Call(f.hwnd, ^uintptr(0), uintptr(a2.R-breite-px(12)), uintptr(a2.B-h-px(12)), uintptr(breite), uintptr(h), 0x0010) // HWND_TOPMOST, SWP_NOACTIVATE
@@ -329,10 +383,49 @@ func (f *anrufFenster) tun(aktion string, nr int) {
 	f.weg()
 }
 
-// rahmenBreite: Rand eines Fensters mit Titelleiste.
+// rahmenBreite: dünner Rand des Fensters (ohne Titelleiste).
 func rahmenBreite() int32 {
-	r, _, _ := pGetSystemMetrics.Call(7) // SM_CXFIXEDFRAME
+	r, _, _ := pGetSystemMetrics.Call(5) // SM_CXBORDER
 	return int32(r)
+}
+
+// rundZeichnen: runder Knopf mit Zeichen (Entwurf A). Gedrückt etwas dunkler, damit der Klick zu sehen ist.
+func (f *anrufFenster) rundZeichnen(d *drawItem, k AnrufTeil) {
+	weiss, _, _ := pGetStockObject.Call(0)
+	pFillRect.Call(d.DC, uintptr(unsafe.Pointer(&d.Rc)), weiss)
+	grund, rand := k.Grund, k.Grund
+	if k.Rand {
+		rand = 0xcfd9d5
+		if k.An {
+			rand = fGruen
+		}
+	}
+	if d.ItemState&odsGedrueckt != 0 {
+		dunkler := func(c uint32) uint32 { return (c>>16&0xFF*7/8)<<16 | (c>>8&0xFF*7/8)<<8 | c&0xFF*7/8 }
+		grund = dunkler(grund)
+	}
+	pinsel, _, _ := pCreateSolidBrush.Call(farbeRGB(grund))
+	stift, _, _ := pCreatePen.Call(0, 1, farbeRGB(rand))
+	altP, _, _ := pSelectObject.Call(d.DC, pinsel)
+	altS, _, _ := pSelectObject.Call(d.DC, stift)
+	pEllipse.Call(d.DC, uintptr(d.Rc.L), uintptr(d.Rc.T), uintptr(d.Rc.R), uintptr(d.Rc.B))
+	pSelectObject.Call(d.DC, altP)
+	pSelectObject.Call(d.DC, altS)
+	pDeleteObject.Call(pinsel)
+	pDeleteObject.Call(stift)
+	if tz == nil {
+		return
+	}
+	gr := k.W * 0.42
+	schrift, da := f.zeichen[gr]
+	if !da {
+		schrift = tz.symbolFont(gr)
+		f.zeichen[gr] = schrift
+	}
+	alt, _, _ := pSelectObject.Call(d.DC, schrift)
+	pSetBkMode.Call(d.DC, 1) // TRANSPARENT
+	tz.text(d.DC, anrufZeichen[k.Symbol], d.Rc, farbeRGB(k.Farbe), dtCenter|dtVCenter|dtSingleLine)
+	pSelectObject.Call(d.DC, alt)
 }
 
 // tonTun: Knopf des Gesprächs an diesem Rechner; ein Fehler steht im Fenster.
@@ -441,7 +534,7 @@ func anrufProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 					}
 				}
 			case art == 0: // BN_CLICKED
-				if i := id - anrufKnopf; i >= 0 && i < len(f.teile) && f.teile[i].Art == "knopf" {
+				if i := id - anrufKnopf; i >= 0 && i < len(f.teile) && (f.teile[i].Art == "knopf" || f.teile[i].Art == "rund") {
 					switch k := f.teile[i]; k.Aktion {
 					case "ton":
 						f.tonTun(k.Befehl)
@@ -469,8 +562,17 @@ func anrufProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 				f.zeigen()
 			}
 			return 0
+		case wmDrawItem:
+			d := *(**drawItem)(unsafe.Pointer(&lparam)) // Zeiger des Systems, nur während dieser Nachricht gültig
+			if i := int(d.CtlID) - anrufKnopf; i >= 0 && i < len(f.teile) && f.teile[i].Art == "rund" {
+				f.rundZeichnen(d, f.teile[i])
+				return 1
+			}
 		case wmCtlColorStatic:
 			pSetBkMode.Call(wparam, 1) // TRANSPARENT
+			if f.grau[lparam] {
+				pSetTextColor.Call(wparam, farbeRGB(fGrau))
+			}
 			weiss, _, _ := pGetStockObject.Call(0)
 			return weiss
 		case wmClose:

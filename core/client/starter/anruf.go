@@ -136,78 +136,118 @@ func AnrufLesen(ordner string) (AnrufAnzeige, bool) {
 
 // AnrufTeil: Text oder Knopf im Fenster „Anruf“ (Punkte vor der Skalierung; gezeichnet in anruf_windows.go).
 type AnrufTeil struct {
-	Art        string // titel | text | satz | meldung | knopf | feld | liste
+	Art        string // titel | text | klein | satz | meldung | knopf | rund | linie | feld | liste
 	X, Y, W, H float64
-	Text       string
+	Text       string // rund: was der Knopf tut (steht da, solange die Maus darauf zeigt)
+	Symbol     string // rund: hoerer | auflegen | mikro | pause | verbinden | tasten | herz | zu
+	Grund      uint32 // rund: Farbe der Fläche (0xRRGGBB)
+	Farbe      uint32 // rund: Farbe des Zeichens
+	Rand       bool   // rund: weiße Fläche mit dünnem Rand
+	An         bool   // rund: gerade eingeschaltet (Stumm, Halten, aufgeklappt)
 	Aktion     string // akte | praxisherz | annehmen | ablehnen | auflegen | alle | zu; Telefon im Agent: ton | klappen | weiter
 	Nr         int    // Stelle des Patienten; -1 = der in der Liste gewählte
 	Befehl     TonBefehl
 }
 
-const anrufWeite = 380
+// Fenster „Anruf“ (Wahl des Nutzers 23.12.2026: Entwurf A, schmale Karte mit runden Symbolen): so breit wie das Fenster am Symbol.
+// Gleich in symbol-linux.py (ANRUF_BREITE) und symbol-macos.js (ANRUF_B).
+const (
+	anrufWeite = 264
+	anrufRand  = 12.0
+	anrufRund  = 36.0 // Knöpfe des Gesprächs
+	anrufHerz  = 28.0 // Herzen am Patienten
+)
 
-// AnrufTeile: oben die Knöpfe des Tischtelefons, dann je Patient der Name und darunter die beiden Knöpfe; bei mehr als dreien drei und
-// „Alle anzeigen“ bzw. (alle) Suchfeld und Liste mit einem Knopfpaar. Liefert auch die Höhe des Inhalts.
-func AnrufTeile(a AnrufAnzeige, alle bool) ([]AnrufTeil, float64) {
-	const rand = 14.0
-	t := []AnrufTeil{{Art: "titel", X: rand, Y: rand, W: anrufWeite - 2*rand, H: 24, Text: a.Titel}}
-	y := rand + 32
-	x := rand
-	knopf := func(text, aktion string, nr int) {
-		t = append(t, AnrufTeil{Art: "knopf", X: x, Y: y, W: 170, H: 34, Text: text, Aktion: aktion, Nr: nr})
-		x += 170 + 8
+// anrufRundTeil: runder Knopf mit Zeichen. stil: gruen | rot | an | herzrot | herzgruen | ” (weiß mit Rand).
+func anrufRundTeil(x, y, gr float64, symbol, titel, stil, aktion string, nr int) AnrufTeil {
+	k := AnrufTeil{Art: "rund", X: x, Y: y, W: gr, H: gr, Text: titel, Symbol: symbol, Grund: fWeiss, Farbe: 0x315f53, Rand: true, Aktion: aktion, Nr: nr}
+	switch stil {
+	case "gruen":
+		k.Grund, k.Farbe, k.Rand = fGruen, fWeiss, false
+	case "rot":
+		k.Grund, k.Farbe, k.Rand = fHerzRot, fWeiss, false
+	case "an":
+		k.Grund, k.Farbe, k.An = 0xdcebe5, fGruen, true
+	case "herzrot":
+		k.Farbe = fHerzRot
+	case "herzgruen":
+		k.Farbe = fHerzGruen
 	}
+	return k
+}
+
+// AnrufTeile: Name, darunter die runden Knöpfe des Tischtelefons, dann je Patient eine Zeile mit den beiden Herzen (rot = T2med, grün =
+// Praxisherz); bei mehr als dreien drei und „Alle anzeigen“ bzw. (alle) Suchfeld und Liste. Liefert auch die Höhe des Inhalts.
+func AnrufTeile(a AnrufAnzeige, alle bool) ([]AnrufTeil, float64) {
+	const rand = anrufRand
+	t := []AnrufTeil{{Art: "titel", X: rand, Y: rand, W: anrufWeite - 2*rand - 30, H: 22, Text: a.Titel},
+		anrufRundTeil(anrufWeite-rand-24, rand-2, 24, "zu", "Schließen", "", "zu", 0)}
+	y := rand + 30
 	if a.Telefon != nil {
+		x := rand
+		knopf := func(symbol, titel, stil, aktion string) {
+			t = append(t, anrufRundTeil(x, y, anrufRund, symbol, titel, stil, aktion, 0))
+			x += anrufRund + 8
+		}
 		switch {
 		case a.Telefon.Lage == "gespraech":
-			knopf("Auflegen", "auflegen", 0)
+			knopf("auflegen", "Auflegen", "rot", "auflegen")
 		case a.Telefon.Annehmen:
-			knopf("Annehmen", "annehmen", 0)
-			knopf("Ablehnen", "ablehnen", 0)
+			knopf("hoerer", "Annehmen", "gruen", "annehmen")
+			knopf("auflegen", "Ablehnen", "rot", "ablehnen")
 		default:
-			knopf("Ablehnen", "ablehnen", 0)
-			t = append(t, AnrufTeil{Art: "text", X: x, Y: y + 8, W: anrufWeite - rand - x, H: 20, Text: "Am Telefon abheben."})
+			knopf("auflegen", "Ablehnen", "rot", "ablehnen")
+			t = append(t, AnrufTeil{Art: "klein", X: x + 2, Y: y + 9, W: anrufWeite - rand - x - 2, H: 18, Text: "Am Telefon abheben."})
 		}
-		y += 34 + 14
+		y += anrufRund + 10
+	}
+	rest, h := anrufPatienten(a, alle, y)
+	return append(t, rest...), h
+}
+
+// anrufPatienten: die Zeilen der Patienten ab y; liefert auch die Höhe des ganzen Inhalts.
+func anrufPatienten(a AnrufAnzeige, alle bool, y float64) ([]AnrufTeil, float64) {
+	const rand = anrufRand
+	var t []AnrufTeil
+	breit := anrufWeite - 2*rand
+	herzen := func(y, gr float64, nr int, t2med bool) {
+		if t2med {
+			t = append(t, anrufRundTeil(anrufWeite-rand-2*gr-4, y, gr, "herz", knopfT2med, "herzrot", "akte", nr))
+		}
+		if a.Praxisherz {
+			t = append(t, anrufRundTeil(anrufWeite-rand-gr, y, gr, "herz", knopfPraxisherz, "herzgruen", "praxisherz", nr))
+		}
 	}
 	alle = alle && len(a.Patienten) > AnrufDirekt
 	if alle {
-		breit := anrufWeite - 2*rand
-		t = append(t, AnrufTeil{Art: "text", X: rand, Y: y, W: breit, H: 20, Text: "Name oder Geburtsdatum"},
-			AnrufTeil{Art: "feld", X: rand, Y: y + 22, W: breit, H: 28}, AnrufTeil{Art: "liste", X: rand, Y: y + 56, W: breit, H: 220})
-		x, y = rand, y+56+220+8
-		knopf(knopfT2med, "akte", -1)
-		if a.Praxisherz {
-			knopf(knopfPraxisherz, "praxisherz", -1)
-		}
-		y += 34 + 12
+		t = append(t, AnrufTeil{Art: "linie", X: 0, Y: y, W: anrufWeite, H: 1}, AnrufTeil{Art: "klein", X: rand, Y: y + 8, W: breit, H: 18, Text: "Name oder Geburtsdatum"},
+			AnrufTeil{Art: "feld", X: rand, Y: y + 28, W: breit, H: 26}, AnrufTeil{Art: "liste", X: rand, Y: y + 60, W: breit, H: 180})
+		y += 60 + 180 + 8
+		t = append(t, AnrufTeil{Art: "klein", X: rand, Y: y + 9, W: breit - 2*anrufRund - 12, H: 18, Text: "Gewählten öffnen"})
+		herzen(y, anrufRund, -1, true)
+		return t, y + anrufRund + rand
 	}
 	for i, p := range a.Patienten {
-		if alle || i >= AnrufDirekt {
+		if i >= AnrufDirekt {
 			break
 		}
 		name, geburt := nameGeburt(p)
-		breit := anrufWeite - 2*rand
-		if geburt != "" { // eigenes Feld: ein langer Name darf das Geburtsdatum nicht verdrängen
-			breit -= 138
-			t = append(t, AnrufTeil{Art: "text", X: rand + breit + 8, Y: y, W: 130, H: 20, Text: "geb. " + geburt})
+		links := breit - 2*anrufHerz - 12
+		t = append(t, AnrufTeil{Art: "linie", X: 0, Y: y, W: anrufWeite, H: 1})
+		if geburt != "" { // eigene Zeile: ein langer Name darf das Geburtsdatum nicht verdrängen
+			t = append(t, AnrufTeil{Art: "text", X: rand, Y: y + 5, W: links, H: 18, Text: name}, AnrufTeil{Art: "klein", X: rand, Y: y + 23, W: links, H: 16, Text: "geb. " + geburt})
+		} else {
+			t = append(t, AnrufTeil{Art: "text", X: rand, Y: y + 12, W: links, H: 18, Text: name})
 		}
-		t = append(t, AnrufTeil{Art: "text", X: rand, Y: y, W: breit, H: 20, Text: name})
-		y += 24
-		x = rand
-		if i >= len(a.T2med) || a.T2med[i] {
-			knopf(knopfT2med, "akte", i)
-		}
-		if a.Praxisherz {
-			knopf(knopfPraxisherz, "praxisherz", i)
-		}
-		y += 34 + 12
+		herzen(y+7, anrufHerz, i, i >= len(a.T2med) || a.T2med[i])
+		y += 42
 	}
-	if n := len(a.Patienten); n > AnrufDirekt && !alle {
-		t = append(t, AnrufTeil{Art: "knopf", X: rand, Y: y, W: 170, H: 30, Text: fmt.Sprintf("Alle anzeigen (%d)", n), Aktion: "alle"})
+	if n := len(a.Patienten); n > AnrufDirekt {
+		t = append(t, AnrufTeil{Art: "linie", X: 0, Y: y, W: anrufWeite, H: 1},
+			AnrufTeil{Art: "knopf", X: rand, Y: y + 8, W: 160, H: 26, Text: fmt.Sprintf("Alle anzeigen (%d)", n), Aktion: "alle"})
+		y += 8 + 26
 	}
-	t = append(t, AnrufTeil{Art: "knopf", X: anrufWeite - rand - 110, Y: y, W: 110, H: 30, Text: "Schließen", Aktion: "zu"})
-	return t, y + 30 + rand
+	return t, y + rand - 4
 }
 
 func anrufWahlDatei(ordner string) string { return filepath.Join(ordner, "anstoss", "akte") }

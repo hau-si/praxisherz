@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.460",
+    "punkte": [
+      {
+        "titel": "Fenster „Anruf“ kleiner und mit Symbolen",
+        "text": "Klingelt es, erscheint rechts unten eine schmale Karte: grüner Hörer zum Annehmen, roter zum Ablehnen oder Auflegen. Am Patienten öffnet das rote Herz T2med, das grüne Praxisherz. Zeigen Sie mit der Maus auf ein Symbol, steht da, was es tut.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.459",
     "punkte": [
       {
