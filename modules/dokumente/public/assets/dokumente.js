@@ -380,7 +380,11 @@
     faxform.addEventListener('click', function (e) {
       var c = e.target.closest('[data-fx-wahl]');
       if (!c) return;
-      var frei = zeilen().filter(function (z) { var f = felder(z); return f.name.value === '' && f.nummer.value === ''; })[0] || zeilen()[0];
+      if (zeilen().some(function (z) { return felder(z).nummer.value === c.dataset.nummer; })) return;
+      // Nur vorgewählt (Heim des Patienten): der Klick ersetzt, sonst ginge das Fax an beide
+      var vor = faxform.querySelector('[data-fx-vor]'), unberuehrt = vor && felder(vor).name.value === felder(vor).name.defaultValue && felder(vor).nummer.value === felder(vor).nummer.defaultValue;
+      if (unberuehrt) vor.removeAttribute('data-fx-vor');
+      var frei = unberuehrt ? vor : zeilen().filter(function (z) { var f = felder(z); return f.name.value === '' && f.nummer.value === ''; })[0] || zeilen()[0];
       var f = felder(frei), auf = frei.closest('details');
       if (auf) auf.open = true;
       f.name.value = c.dataset.name || '';
@@ -393,6 +397,13 @@
       if (o && felder(z).nummer.value === '') felder(z).nummer.value = o.dataset.nummer || '';
     });
   }
+
+  // Patient am Fax-Entwurf gewechselt: Ein von Hand gewählter Empfänger geht mit, das vorgewählte Heim nicht
+  var ppat = document.querySelector('[data-dk-pkform] input[name="empf_nummer"]');
+  if (ppat && faxform && faxform.querySelector('[data-fx-empf]')) ppat.form.addEventListener('submit', function () {
+    var i = faxform.querySelector('[data-fx-empf]').querySelectorAll('input');
+    if (i[1].value.trim() !== '' && i[1].value !== i[1].defaultValue) { ppat.form.elements.empf_name.value = i[0].value; ppat.value = i[1].value; }
+  });
 
   // Neues im Hintergrund: nur der kurze Stand; neu geladen wird nur, wenn gerade niemand etwas eingibt.
   var raster = document.querySelector('[data-dk-stand]');

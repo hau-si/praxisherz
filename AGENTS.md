@@ -42,6 +42,12 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
+### Heim am Patienten (Basis, Dokumente, Telefon; Wunsch des Nutzers 23.12.2026: „ein Klick Heimpatient, dann erweiterte Auswahl“, Fax ans Heim vorausgewählt; Grundlage für eine spätere Seite „Hausbesuche“)
+
+- `Verzeichnis` Fassung 10: `patienten.anschrift|heim (rid)|heim_bereich (bid)|zimmer`; nur Verweise, nie Kopien. **Bereiche behalten beim Speichern ihre `bid`** (vorher neu vergeben). `heime|heimVon|anschriftVon|bewohner|heimSetzen`; Löschen von Heim oder Bereich löst nur die Verweise (`bewohnerLoesen`, Vermerk ohne Inhalte); `speichern` ändert das Heim nur mit `heim_da=1`. Einlesen lässt alles stehen, außer hinter der Nummer steht jemand anderes. Anschrift nur von Hand, nicht aus der CSV.
+- Seite: Haken `heimpatient` (`.vz-heim`, CSS `:has()`), Filter `?filter=heim`, Karte `#bewohner` (Aktion `bewohner`). Patientenkarte: Zeile `.pk-heim`, Vorschlag `.pk-heimfrage` aus `wohnt` (Schritt `heim`), Nummern des Heims als `anrufen[].heim` aus dem Telefon.
+- Dokumente `Faxen::heim|heimZumDokument|patientSicher`: Vorwahl nur beim Anzeigen berechnet, **nie am Entwurf gespeichert, nie mit `sofort`**; `fuer` (`Faxen::markeDokument|markeEntwurf`, an Senden, Antwort und Ausgang) lehnt das Senden ab, wenn sich Patient oder Heim (Bereich, Faxnummer) inzwischen geändert haben; dieselbe Marke hindert core.js (`eingabenBehalten`), nach der Meldung die alte Nummer wieder einzutragen. Fax-Entwürfe tragen jetzt auch einen Patienten (Leiste oben). Angaben nie in Protokolle, Adressen, Hinweise, KI. Tests `tests/php/heim.php`, `tests/browser/test_heim.py`, Dokumente `seiten.php`. Nicht auf der VM.
+
 ### Seitenleiste mit zwei Ansichten, schmal klappbar (Basis beta.475, alle Module nur Texte; Wahl des Nutzers 23.12.2026: Entwurf A, dazu „umklappen auf schmal mit Klick auf Pfeil nach links“)
 
 - `View::page`: `div.menu-ansicht[data-menu-ansicht=alltag|einrichtung]`, **beide immer im HTML** (Zähler, Ton, Handy-Leiste und `Praxisherz.*` lesen die Anwendungen aus `[data-menu=anwendungen]`), eine davon `hidden`;

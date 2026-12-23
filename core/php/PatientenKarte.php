@@ -44,7 +44,7 @@ final class PatientenKarte {
         }];
     }
 
-    /** Schritt an der Karte ausführen: notiz (text, sendung) | notiz-weg (kennung) | widerrufen | muendlich (je mit „fuer“ = email | sms | erinnerung) | papier | einw-zurueck | widerrufen (fuer = abrechnung) | versicherung (wert) | alles-muendlich | anfordern | anfordern-zurueck | rechnung-post | rechnung-zurueck. Liefert Meldung und neuen Stand. */
+    /** Schritt an der Karte ausführen: notiz (text, sendung) | notiz-weg (kennung) | widerrufen | muendlich (je mit „fuer“ = email | sms | erinnerung) | papier | einw-zurueck | widerrufen (fuer = abrechnung) | versicherung (wert) | heim (heim, bereich) | alles-muendlich | anfordern | anfordern-zurueck | rechnung-post | rechnung-zurueck. Liefert Meldung und neuen Stand. */
     public function aktion(array $in, string $wer, int $rid = 0): array {
         if (!$this->darf) throw new \InvalidArgumentException('Dafür fehlt das Recht auf das Verzeichnis (Einrichtung → Benutzer und Gruppen).');
         $patient = is_array($in['patient'] ?? null) ? $in['patient'] : [];
@@ -85,6 +85,10 @@ final class PatientenKarte {
                 if ($wert === '') throw new \InvalidArgumentException('Ungültige Auswahl.');
                 Verzeichnis::versicherungSetzen($rid, $wert, $wer);
                 $text = ['privat' => 'Als privat versichert vermerkt.', 'hzv' => 'Als HZV-Patient vermerkt.'][$wert] ?? 'Als gesetzlich versichert vermerkt.';
+                break;
+            case 'heim':                        // Vorschlag „Wohnt in …?“ an einem Dokument aus diesem Heim, nur auf Klick
+                Verzeichnis::heimSetzen($rid, is_int($in['heim'] ?? null) ? $in['heim'] : 0, is_int($in['bereich'] ?? null) ? $in['bereich'] : 0, '', $wer);
+                $text = 'Als Heimpatient eingetragen. Das Zimmer lässt sich im Verzeichnis ergänzen.';
                 break;
             case 'alles-muendlich':
                 $text = Verzeichnis::allesMuendlich($rid, $wer);
@@ -145,7 +149,9 @@ final class PatientenKarte {
             default => ['Rechnung per ' . Verzeichnis::RECHNUNG[$wunsch], 'ok', ''],
         };
         $alle = Verzeichnis::einwilligungen($e);
+        $heim = Verzeichnis::heimVon($e);
         return [
+            'heim' => $heim ? ['text' => $heim['text'], 'link' => PatientenSeite::PFAD . '?art=fest&id=' . $heim['rid']] : null,
             'versicherung' => (string)$e['versicherung'], 'offen' => Verzeichnis::allesMuendlichFelder($e) !== [], 'geprueft' => self::geprueft($e),
             'sms' => self::kurz($alle['sms'], 'SMS'), 'erinnerung' => self::kurz($alle['erinnerung'], 'Erinnerungen'),
             'abrechnung' => Verzeichnis::abrechnungGefragt($e) ? self::abrechnung($alle['abrechnung']) : null,

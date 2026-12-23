@@ -34,6 +34,21 @@ if ($path === '/verwaltung/patienten' && ($_GET['ansicht'] ?? '') === 'uebersich
         ['werkzeuge' => Praxisherz\Core\PatientenSeite::werkzeuge('', 'patient'), 'breit' => true]);
     return true;
 }
+// Verzeichnis (Seite der Basis) ansehen und die Suche der Module; Heimpatienten legt tests/browser/test_heim.py an
+if (in_array($path, ['/verwaltung/patienten', '/patienten/wahl'], true)) {
+    date_default_timezone_set('Europe/Berlin');
+    spl_autoload_register(static function (string $c) use ($root): void { if (str_starts_with($c, 'Praxisherz\\Core\\') && is_file($f = $root . '/core/php/' . substr($c, 16) . '.php')) require $f; });
+    $v = Praxisherz\Core\Verzeichnis::class; $v::$ordner = $daten . '/patienten';
+    if ($path === '/patienten/wahl') { header('Content-Type: application/json'); echo json_encode(['ok' => true, 'verzeichnis' => true, 'treffer' => $v::patientWahl((string)($_GET['q'] ?? ''))], JSON_UNESCAPED_UNICODE); return true; }
+    $g = static fn(string $n): string => (string)($_GET[$n] ?? '');
+    $art = $g('art') === 'fest' ? 'fest' : 'patient';
+    $e = $g('id') !== '' ? $v::eintrag((int)$g('id')) : null;
+    echo Praxisherz\Core\View::page('Verzeichnis', (new Praxisherz\Core\PatientenSeite('x', true))->liste(['art' => $art, 'q' => $g('q'), 'filter' => $g('filter'), 'gruppe' => '', 'gruppen' => $v::gruppen(), 'zahlen' => $v::zahlen(), 'stand' => $v::stand(),
+        'eintrag' => $e, 'neu' => $g('neu') === '1', 'verlauf' => $e ? $v::verlauf((int)$e['rid']) : [], 'bereich' => (int)$g('b'), 'bneu' => $g('bneu') === '1', 'vor' => ['name' => '', 'fax' => '', 'symbol' => $g('symbol')], 'liste' => $v::liste($art, $g('q'), '', 200, $g('filter'))]),
+        ['admin' => true, 'apps' => ['/telefon/' => 'Telefon'], 'appmeta' => ['/telefon/' => ['id' => 'telefon']], 'name' => 'Anna Beispiel', 'login' => 'anna', 'farbe' => 3, 'csrf' => 'x', 'pfad' => $path], 'Praxis Dr. Beispiel', 'Praxis',
+        ['werkzeuge' => Praxisherz\Core\PatientenSeite::werkzeuge('', $art), 'breit' => true]);
+    return true;
+}
 // Aufruf „Patientenübersicht“ aus T2med: die Basis reicht ans Telefon weiter
 if ($path === '/patient-oeffnen') { header('Location: /telefon/patient', true, 303); return true; }
 // Kasse unter derselben Adresse (Daten aus scripts/kasse-vorschau/init.php in $VORSCHAU_KASSE)

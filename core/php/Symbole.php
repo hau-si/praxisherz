@@ -215,6 +215,8 @@ final class Symbole {
      * Mit modul, csrf und Patientennummer bzw. Name und Geburtsdatum (geburtsdatum oder „geb. TT.MM.JJJJ“ in info) ergänzt core.js die Karte in jedem
      * Modul gleich: Anrufen, SMS, Einwilligungen, „Offen für diesen Patienten“. ohne = was die Seite schon selbst hat (Liste aus anrufen, sms, offen,
      * einwilligung), vorgang = Kennung des gerade geöffneten Vorgangs (wird nicht noch einmal genannt), sicher = false: Zuordnung nur geraten, nichts ergänzen.
+     * wohnt = [heim (rid), bereich (bid oder 0), text]: Der Vorgang kommt aus diesem Heim; wohnt der Patient laut Verzeichnis nirgends, bietet die Karte
+     * „Wohnt in …?“ mit einem Klick an.
      */
     public static function patientKarte(array $p, string $knoepfe = ''): string {
         $h = static fn($s): string => htmlspecialchars((string)$s, ENT_QUOTES);
@@ -251,7 +253,8 @@ final class Symbole {
         if ($nr === '' && ($geb === '' || !preg_match('/\pL\S*[\s,]+\S*\pL/u', trim($vor . ' ' . $nach)))) return '';
         $h = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES);
         return ' data-pk-wer="' . $h((string)json_encode(['nummer' => $nr, 'vorname' => $vor, 'nachname' => $nach, 'geburtsdatum' => $geb], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '" data-pk-von="' . $h($modul) . '" data-pk-marke="' . $h($csrf) . '"'
-            . (($p['ohne'] ?? []) ? ' data-pk-ohne="' . $h(implode(' ', (array)$p['ohne'])) . '"' : '') . ((string)($p['vorgang'] ?? '') !== '' ? ' data-pk-vorgang="' . $h((string)$p['vorgang']) . '"' : '');
+            . (($p['ohne'] ?? []) ? ' data-pk-ohne="' . $h(implode(' ', (array)$p['ohne'])) . '"' : '') . ((string)($p['vorgang'] ?? '') !== '' ? ' data-pk-vorgang="' . $h((string)$p['vorgang']) . '"' : '')
+            . (is_array($p['wohnt'] ?? null) ? ' data-pk-wohnt="' . $h((string)json_encode($p['wohnt'], JSON_UNESCAPED_UNICODE)) . '"' : '');
     }
 
     /** Knopf „Patient entfernen“ der Patientenkarte: Mülltonne mit Titel. $attr = weitere Attribute (fertiges HTML), $typ = button oder submit. */

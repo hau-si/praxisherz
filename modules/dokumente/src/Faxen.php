@@ -138,6 +138,62 @@ final class Faxen {
         return null;
     }
 
+    // ---- Heim des Patienten: Faxempfänger vorwählen (nie von selbst senden) -------------------------------------------
+    /** Tests: Ersatz für das Verzeichnis (Patient → Verzeichnis::heimVon oder null). */
+    public static ?\Closure $heim = null;
+
+    /**
+     * Heim des Patienten als Faxempfänger: rid, bid (0 = ohne Wohnbereich), name (wie in kontakte()), nummer ('' = dort steht keine Faxnummer); das Fax des
+     * Wohnbereichs geht vor. Nur, wenn die Patientennummer im Verzeichnis sicher zu genau diesem Patienten gehört, sonst null: Ein falsches Heim wäre ein Datenschutzfehler.
+     */
+    public static function heim(array $p): ?array {
+        $nr = ltrim((string)($p['nummer'] ?? ''), '0');
+        if ($nr === '') return null;
+        try {
+            if (self::$heim) $h = (self::$heim)($p);
+            else {
+                $v = \PraxisherzPatienten::verzeichnis();
+                $e = $v && method_exists($v, 'heimVon') ? $v::sicher($p) : null;
+                $h = $e && ltrim((string)$e['nummer'], '0') === $nr ? $v::heimVon($e) : null;
+            }
+        } catch (\Throwable) {
+            return null;
+        }
+        if (!$h) return null;
+        $n = self::nummer((string)$h['fax']['nummer']);
+        return ['rid' => (int)$h['rid'], 'bid' => (int)$h['bid'], 'nummer' => $n, 'name' => $h['heim'] . ($h['bereich'] !== '' && ($n === '' || $h['fax']['bid'] === $h['bid']) ? ' · ' . $h['bereich'] : '')];
+    }
+
+    /** Heim des Patienten an einem Dokument; ist die Zuordnung noch zu prüfen, null. */
+    public static function heimZumDokument(array $d): ?array {
+        return self::patientSicher($d) ? self::heim(['nummer' => $d['p_nummer'], 'vorname' => $d['p_vorname'], 'nachname' => $d['p_nachname'], 'geburtsdatum' => $d['p_geb']]) : null;
+    }
+
+    public static function patientSicher(array $d): bool {
+        return $d['p_nummer'] !== '' && $d['p_nachname'] !== '' && !in_array($d['p_stand'], ['mehrdeutig', 'unbekannt'], true) && !in_array('patient', Dokumente::unsicher($d), true) && Akte::zweifel($d) === '';
+    }
+
+    /** Für welchen Patienten und welches Heim wurde angeboten (verstecktes Feld „fuer“)? Ändert sich eines davon, geht das Fax nicht hinaus; core.js trägt danach auch die alte Nummer nicht wieder ein. */
+    private static function heimMarke(string $patient, ?array $heim): string {
+        return substr(hash('sha256', $patient . '|' . ($heim ? $heim['rid'] . '|' . $heim['bid'] . '|' . $heim['nummer'] : '')), 0, 16);
+    }
+
+    public static function markeDokument(array $d): string { return self::heimMarke(Akte::patientMarke($d), self::heimZumDokument($d)); }
+
+    public static function markeEntwurf(array $f): string { return self::heimMarke((string)$f['patient'], self::heim(Patientenpost::patient($f))); }
+
+    /** @param string $gezeigt Marke der Seite, '' = dort war kein Heim angeboten */
+    public static function markePruefen(string $gezeigt, string $jetzt, string $tun = 'Bitte den Empfänger noch einmal prüfen.'): void {
+        if ($gezeigt !== '' && $gezeigt !== $jetzt) throw new \InvalidArgumentException('Der Patient oder sein Heim wurde inzwischen geändert. ' . $tun);
+    }
+
+    /** Von Hand gewählter Empfänger eines Entwurfs: bleibt, wenn danach der Patient gewechselt wird. */
+    public static function empfaengerMerken(int $id, string $name, string $nummer): void {
+        $f = self::eins($id);
+        $n = self::nummer($nummer);
+        if ($f && $f['status'] === 'entwurf' && $f['weg'] === 'fax' && $n !== '') self::setzen($id, ['name' => self::zeile($name, 80), 'nummer' => $n]);
+    }
+
     /** Neuen Empfänger („Empfänger merken“) ins Verzeichnis der Praxis geben; was dort schon steht, bleibt, wie es ist. */
     public static function merken(string $name, string $nummer): void {
         $name = self::zeile($name, 80);
@@ -260,7 +316,7 @@ final class Faxen {
             ->execute(['entwurf', $name, $titel !== '' ? $titel : 'Dokument', $seiten, strlen($pdf), $quelle, self::zeile($herkunft, 60), time(), mb_substr($wer, 0, 80),
                 $n !== '' ? self::zeile($empf['name'] ?? '', 80) : '', $n, $sofort && $n !== '' ? 1 : 0, time(), $weg]);
         $id = (int)$pdo->lastInsertId();
-        if ($weg === 'mail' && $patient) Patientenpost::patientSetzen($id, $patient, $wer);
+        if ($patient) Patientenpost::patientSetzen($id, $patient, $wer);
         return $id;
     }
 

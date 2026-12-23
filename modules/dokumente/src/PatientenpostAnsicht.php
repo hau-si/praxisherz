@@ -25,7 +25,7 @@ final class PatientenpostAnsicht {
         return '<section class="card dk-karte dk-pkform" data-dk-pkform' . ($auf ? '' : ' hidden') . '><h3>' . ($p['nachname'] === '' ? 'Patient eintragen' : 'Patient ändern') . '</h3>'
             . '<div class="dk-psuche" data-dk-psuche hidden><label class="dk-feld"><span>Im Verzeichnis suchen</span><input type="search" data-dk-psuche-feld value="' . dk_h(trim($p['nachname'] . ' ' . $p['vorname'])) . '" maxlength="100" autocomplete="off" placeholder="Name, Geburtsdatum oder Patientennummer"></label>'
             . '<p class="dk-klein" data-dk-pstand aria-live="polite"></p><button type="button" class="dk-link" data-dk-phand>Von Hand eintragen</button></div>'
-            . Ansicht::form('pp-patient', $id, '<input type="hidden" name="quelle" value="" data-dk-pquelle><div data-dk-phandfelder><div class="dk-vier">'
+            . Ansicht::form('pp-patient', $id, '<input type="hidden" name="quelle" value="" data-dk-pquelle>' . ($f['weg'] === 'fax' ? '<input type="hidden" name="empf_name" value=""><input type="hidden" name="empf_nummer" value="">' : '') . '<div data-dk-phandfelder><div class="dk-vier">'
                 . Ansicht::feld('Nachname', 'nachname', $p['nachname'], 'maxlength="80" required') . Ansicht::feld('Vorname', 'vorname', $p['vorname'], 'maxlength="80"')
                 . Ansicht::feld('Geburtsdatum', 'geburtsdatum', Dokumente::datumText($p['geburtsdatum']), 'placeholder="TT.MM.JJJJ" maxlength="10" inputmode="numeric"')
                 . Ansicht::feld('Patientennummer', 'nummer', $p['nummer'], 'maxlength="12" inputmode="numeric"') . '</div><button class="button primary">Übernehmen</button></div>') . '</section>';
@@ -69,6 +69,8 @@ final class PatientenpostAnsicht {
         $p = Patientenpost::patient($f);
         if ($f['status'] !== 'entwurf') return self::patientKarte($f);
         $ohne = $p['nachname'] === '';
+        // Fax ohne Patient: nur ein Knopf, die meisten Faxe brauchen keinen
+        if ($ohne && $f['weg'] === 'fax') return '<p class="dk-pkfax"><button type="button" class="button secondary mit-icon" data-dk-pkauf aria-expanded="false">' . Ansicht::ico('person') . 'Patient wählen</button> <span class="dk-klein">Wohnt er in einem Heim, ist dessen Faxnummer vorgewählt.</span></p>' . self::patientForm($f, false);
         $mehr = '<button type="button" class="' . ($ohne ? 'button primary mit-icon' : 'ib" title="Patient ändern" aria-label="Patient ändern') . '" data-dk-pkauf aria-expanded="' . ($ohne ? 'true' : 'false') . '">' . Ansicht::ico('bearbeiten') . ($ohne ? 'Patient eintragen' : '') . '</button>';
         return self::patientKarte($f, $mehr) . self::patientForm($f, $ohne);
     }

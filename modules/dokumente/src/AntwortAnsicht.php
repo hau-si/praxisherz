@@ -39,13 +39,25 @@ final class AntwortAnsicht extends Ansicht {
     }
 
     /** Empfänger eines Faxes: Name und Nummer groß, „ändern“ zeigt die Felder mit Suche im Telefonbuch (nur Einträge mit Faxnummer). */
-    private static function empfaenger(array $e, string $leer): string {
+    private static function empfaenger(array $e, string $leer, ?array $heim = null): string {
         $da = $e['nummer'] !== '';
-        return '<div class="dk-empf" data-dk-empf="' . dk_h(self::u('/kontakte')) . '"><p class="dk-empf-wer" data-dk-empf-wer' . ($da ? '' : ' hidden') . '><strong data-dk-empf-name>' . dk_h($e['name'] !== '' ? $e['name'] : 'Absender ohne Namen') . '</strong><b data-dk-empf-nr>' . dk_h(Faxen::anzeige($e['nummer'])) . '</b>'
+        $h = $heim && $heim['nummer'] !== '' ? $heim : null;
+        return '<div class="dk-empf" data-dk-empf="' . dk_h(self::u('/kontakte')) . '"><p class="dk-empf-wer" data-dk-empf-wer' . ($da ? '' : ' hidden') . '><strong data-dk-empf-name>' . dk_h($e['name'] !== '' ? $e['name'] : 'Absender ohne Namen') . '</strong>'
+            . ($h ? '<small data-dk-empf-heim="' . dk_h(Faxen::anzeige($h['nummer'])) . '"' . ($h['nummer'] === $e['nummer'] ? '' : ' hidden') . '>(Heim des Patienten)</small>' : '') . '<b data-dk-empf-nr>' . dk_h(Faxen::anzeige($e['nummer'])) . '</b>'
             . '<button type="button" class="dk-link" data-dk-empf-aendern>Empfänger ändern</button></p>'
             . '<div class="dk-empf-felder" data-dk-empf-felder' . ($da ? ' hidden' : '') . '>' . ($da ? '' : '<p class="dk-klein">' . dk_h($leer) . '</p>')
             . '<label class="dk-feld"><span>Empfänger</span><input name="name" maxlength="80" autocomplete="off" value="' . dk_h($e['name']) . '" placeholder="Name im Verzeichnis suchen" data-dk-empf-fname></label><ul class="dk-empf-liste" data-dk-empf-liste hidden></ul>'
-            . '<label class="dk-feld"><span>Faxnummer</span><input name="nummer" type="tel" inputmode="tel" maxlength="30" autocomplete="off" required value="' . dk_h(Faxen::anzeige($e['nummer'])) . '" data-dk-empf-fnr></label></div></div>';
+            . '<label class="dk-feld"><span>Faxnummer</span><input name="nummer" type="tel" inputmode="tel" maxlength="30" autocomplete="off" required value="' . dk_h(Faxen::anzeige($e['nummer'])) . '" data-dk-empf-fnr></label></div></div>'
+            . ($h && $h['nummer'] !== $e['nummer'] ? '<div class="vg-chips" aria-label="Heim des Patienten"><button type="button" class="vg-chip" data-dk-empf-wahl data-name="' . dk_h($h['name']) . '" data-nr="' . dk_h(Faxen::anzeige($h['nummer'])) . '">' . dk_h($h['name']) . ' (Heim des Patienten)</button></div>' : '')
+            . ($heim && !$h ? self::heimOhneFax($heim) : '');
+    }
+
+    private static function fuer(array $d, ?array $heim): string { return $heim ? '<input type="hidden" name="fuer" value="' . Faxen::markeDokument($d) . '">' : ''; }
+
+    /** Heimpatient, aber weder am Wohnbereich noch am Heim steht eine Faxnummer: kurz sagen, wo sie hingehört. */
+    public static function heimOhneFax(array $heim): string {
+        return '<p class="dk-klein">Heim des Patienten: ' . dk_h($heim['name']) . ', dort steht noch keine Faxnummer. ' . (dk_modul()->darfPatienten()
+            ? '<a class="ziel" href="' . dk_h(FaxAnsicht::ZENTRAL . '?art=fest&id=' . $heim['rid'] . ($heim['bid'] > 0 ? '&b=' . $heim['bid'] : '')) . '">Faxnummer eintragen</a>' : 'Eintragen kann sie, wer das Verzeichnis bearbeiten darf.') . '</p>';
     }
 
     /** Aufklappfeld „Senden“ an jedem Dokument: Absender vorgewählt, Favoriten, sofort faxen. */
@@ -55,6 +67,9 @@ final class AntwortAnsicht extends Ansicht {
         if (!Faxen::bereit()) $innen = '<p class="dk-klein">Zum Faxen fehlt das Modul Telefon. ' . dk_modul()->ziel('modul', 'telefon', 'Telefon installieren') . '</p>';
         else {
             $e = Antwort::absender($d);
+            $heim = Faxen::heimZumDokument($d);
+            // Kein Absender, an den es zurückginge: Heim des Patienten vorgewählt, sonst steht es als ein Klick daneben
+            if ($e['nummer'] === '' && $heim && $heim['nummer'] !== '') $e = ['name' => $heim['name'], 'nummer' => $heim['nummer']];
             $chips = '';
             $n = 0;
             foreach (Faxen::kontakte() as $c) {
@@ -62,7 +77,8 @@ final class AntwortAnsicht extends Ansicht {
                 $chips .= '<button type="button" class="vg-chip" data-dk-empf-wahl data-name="' . dk_h((string)$c['name']) . '" data-nr="' . dk_h(Faxen::anzeige((string)$c['nummer'])) . '">' . dk_h((string)$c['name']) . '</button>';
             }
             $innen = self::form('dok-senden', $id, '<input type="hidden" name="schluessel" value="' . Faxen::neuerSchluessel() . '"><p class="dk-klein">Das Dokument wird sofort gefaxt' . ((int)$d['seiten'] > 0 ? ' (' . (int)$d['seiten'] . ((int)$d['seiten'] === 1 ? ' Seite' : ' Seiten') . ')' : '') . ':</p>'
-                . self::empfaenger($e, $d['quelle'] === 'fax' ? 'Der Absender hat keine Nummer übermittelt. Bitte den Empfänger wählen.' : 'Bitte den Empfänger wählen oder die Faxnummer eintragen.')
+                . self::empfaenger($e, $d['quelle'] === 'fax' ? 'Der Absender hat keine Nummer übermittelt. Bitte den Empfänger wählen.' : 'Bitte den Empfänger wählen oder die Faxnummer eintragen.', $heim)
+                . self::fuer($d, $heim)
                 . ($chips !== '' ? '<div class="vg-chips" aria-label="Favoriten">' . $chips . '</div>' : '')
                 . (self::$r['eingang'] && in_array($d['status'], ['offen', 'vidiert'], true) ? self::erledigtHaken($d, false) : '')
                 . '<button class="button primary mit-icon">' . self::ico('senden') . 'Jetzt faxen</button>', '', 'data-dk-senden');
@@ -133,7 +149,8 @@ final class AntwortAnsicht extends Ansicht {
         if ($alt !== null && $f !== null) $e = ['name' => (string)$f['name'], 'nummer' => (string)$f['nummer']];
         $haken = self::$r['eingang'] ? self::erledigtHaken($d, $alt === null || !empty($alt['erledigt']), self::vidierbar($d)) : '';
         $erledigt = str_contains($haken, ' checked');
-        $o .= '<section class="dk-af-ab"><h3>Zurückfaxen an</h3>' . self::empfaenger($e, 'Der Absender hat keine Nummer übermittelt. Bitte den Empfänger wählen.')
+        $heim = Faxen::heimZumDokument($d);
+        $o .= '<section class="dk-af-ab"><h3>Zurückfaxen an</h3>' . self::empfaenger($e, 'Der Absender hat keine Nummer übermittelt. Bitte den Empfänger wählen.', $heim) . self::fuer($d, $heim)
             . $haken
             . '<p class="error" role="alert" data-dk-af-fehler hidden></p>'
             . '<button class="button primary mit-icon" data-dk-af-senden>' . self::ico('senden') . '<span data-dk-af-sendetext>' . ($erledigt ? 'Zurückfaxen und erledigt' : 'Zurückfaxen') . '</span></button></section>';

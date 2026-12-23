@@ -462,6 +462,7 @@ Das Modul gibt der Karte nur mit:
 | `vorgang` | Kennung des gerade geöffneten Vorgangs; das eigene Modul nennt ihn nicht noch einmal |
 | `ohne` | Teile, die die Seite schon hat: `anrufen`, `sms`, `offen`, `einwilligung`, `rechnung` |
 | `sicher` = `false` | Patient nur vermutet (z. B. Vorschlag der KI): nichts ergänzen |
+| `wohnt` | Der Vorgang kommt aus einem Pflegeheim des Verzeichnisses: `{heim (rid), bereich (bid oder 0), text}`. Steht beim Patienten noch kein Heim, fragt die Karte „Wohnt in …?“ mit „Übernehmen“ (Schritt `heim` der Basis); nie von selbst, nie über ein eingetragenes Heim |
 
 **Ablauf:** Der Browser fragt zuerst die Basis (`POST /patienten/karte`: Module der Person mit `[web] patient = true` samt CSRF-Marke, dazu Einwilligungen aus dem
 Verzeichnis, nur mit dem Recht darauf), dann jedes Modul einmal: `POST <pfad>/patient-karte` mit Kopf `X-Praxisherz-Csrf` und
@@ -485,7 +486,7 @@ PraxisherzKarte::beantworten($k, static fn(array $patient, string $vorgang): arr
 - **Nie raten:** Zugehörigkeit nur über `PraxisherzKarte::passt($patient, $eintrag)` (gleiche Patientennummer, sonst Name und Geburtsdatum).
 - Schnell antworten: nur offene Vorgänge ansehen, nie T2med, einen Dienst oder ein anderes Modul fragen.
 
-Weitere Felder über den dritten Parameter: Telefon `anrufen` (Liste {nummer, anzeige, art}), `telefone` (Liste {nummer, name}, nur wenn an diesem Platz noch kein Telefon gewählt ist;
+Weitere Felder über den dritten Parameter: Telefon `anrufen` (Liste {nummer, anzeige, art, heim}; `heim: true` = Nummer des Wohnbereichs oder Heims, nach den eigenen Nummern des Patienten, nie für SMS), `telefone` (Liste {nummer, name}, nur wenn an diesem Platz noch kein Telefon gewählt ist;
 Schritt `telefon` merkt die Wahl) und `sms` (Kennung der Nummer, Texte mit gefüllten Platzhaltern),
 Signatur und Fragebogen `datenschutz` ({stufe, marke, kurz, text, seit, quelle, ansehen, anfragen, widerrufen, zeit, ende}; `zeit` = Unterschrift, `ende` = letzter Widerruf, Unix-Zeit, 0 = keiner). Die Karte
 zeigt die neuere gültige Unterschrift; ein Widerruf gilt für alle davor, auch die des anderen Moduls (Austausch unten). Ein Modul liefert das Feld nur, wenn `PraxisherzKarte::DATENSCHUTZ_MEHRERE` da ist
@@ -495,7 +496,7 @@ Jede SMS trägt `sendung` (32 Hex-Zeichen): Kommt dieselbe Sendung noch einmal, 
 einem Schritt, bleibt der Schritt trotzdem erfolgreich. Ein Schritt darf eine Zuordnung
 mit `rueckgaengig` {aktion, kennung, sekunden} zurückgeben; die Karte zeigt dann „Rückgängig“ und schickt `aktion` mit `kennung` an dieselbe Route. Nach einem Anruf aus der Karte meldet sie das Ereignis `ph-angerufen` (Dokumente vermerkt damit das Telefonat).
 
-Die Angaben aus dem Verzeichnis (Einwilligungen für E-Mail, SMS und Erinnerungen, Versicherung G/P/?, „Daten geprüft …“) zeichnet die Karte selbst; hat der Patient SMS abgelehnt, fragt sie vor dem Senden nach.
+Die Angaben aus dem Verzeichnis (Einwilligungen für E-Mail, SMS und Erinnerungen, Versicherung G/P/?, „Daten geprüft …“) und die Zeile mit Heim, Wohnbereich und Zimmer zeichnet die Karte selbst; hat der Patient SMS abgelehnt, fragt sie vor dem Senden nach.
 
 ### Übersicht des Patienten (Praxis → Verzeichnis)
 
@@ -941,6 +942,12 @@ für E-Mail, SMS und Erinnerungen. Bis Telefon 0.1.0-beta.127 lag das Telefonbuc
   (weder Nummer noch Geburtsdatum oder Name widersprechen, ohne Nummer nur Name **und** Geburtsdatum; ältere Basis: Methode fehlt, vorher `method_exists` prüfen). Module füllen damit nur leere Felder, eine Angabe aus dem
   Aufruf von T2med oder eine Wahl von Hand geht vor; bei einem anderen Patienten nie die alte stehen lassen. Nicht an KI-Dienste, nicht in Protokolle.
   Beim Ergebnis per GDT ergänzt die Basis ein fehlendes Geschlecht selbst.
+- **Heim und Anschrift (Fassung 10):** Ein Patient kann in einem festen Eintrag wohnen (`$e['heim']` = rid, `$e['heim_bereich']` = bid oder 0, `$e['zimmer']`). Module nehmen nie diese Spalten, sondern
+  `Verzeichnis::heimVon($e)`: `null` oder `rid`, `bid`, `heim`, `bereich`, `zimmer`, `text` („SH Beispiel · WB Zwiesel · Zi. 214“), `anschrift`, `rufe` (Liste {nummer, art Wohnbereich|Heim}, Wohnbereich zuerst)
+  und `fax` ({nummer, bid}: Fax des Wohnbereichs, sonst das des Heims, '' = keines). `Verzeichnis::anschriftVon($e)` = Anschrift des Heims, sonst die eigene (mehrzeilig, von Hand);
+  `Verzeichnis::bewohner($rid)` = Bewohner nach Wohnbereich und Zimmer, `Verzeichnis::heime()` = zur Auswahl. Vorher `method_exists($k, 'heimVon')` prüfen (ältere Basis). Es sind nur Verweise: Umbenennen wirkt sofort,
+  mit dem Heim oder Wohnbereich verschwindet nur der Verweis. Keine Meldung ändert sie. **Heim, Zimmer und Anschrift nie in Protokolle, Adressen, Hinweise oder an KI-Dienste.**
+  Wer ans Heim faxt (Dokumente, `Faxen::heim`), wählt nur vor und nur bei sicherem Treffer mit Patientennummer (`Verzeichnis::sicher`); wechselt der Patient, wechselt die Vorwahl mit.
 - **Schreiben** nie in die Datei, nur als Meldung: `\PraxisherzPatienten::melden($m)` legt eine Datei `<JJJJMMTT-HHMMSS>-<12 Hex>.json`
   (0640) in `/var/spool/praxisherz/patienten` ab; die Basis übernimmt sie (`praxisherz-patienten.path`) und löscht sie. Das meldende
   Modul ergibt sich aus dem Besitzer der Datei (`ph-<modul>`), nie aus dem Inhalt. Aufbau (höchstens 16 KB):
