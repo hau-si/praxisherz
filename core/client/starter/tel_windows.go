@@ -52,6 +52,7 @@ var telStand struct {
 	geladen   time.Time
 	laedt     bool
 	meldung   string // nächste Sprechblase
+	titel     string // ihre Überschrift
 	warnung   bool
 	hoerer    bool // dieser Rechner ist selbst das Telefon (telefonfenster.go)
 	hotkey    bool // Tastenkürzel ist angemeldet (nur Fenster-Thread)
@@ -195,8 +196,13 @@ func telMenue(t *trayZustand) bool {
 
 // telMelden: Text für die Sprechblase ablegen und den Fenster-Thread wecken.
 func telMelden(hwnd uintptr, text string, warnung bool) {
+	symbolBlase(hwnd, "Praxisherz – Telefon", text, warnung)
+}
+
+// symbolBlase: Sprechblase des Symbols, auch für andere Meldungen als das Telefon.
+func symbolBlase(hwnd uintptr, titel, text string, warnung bool) {
 	telStand.Lock()
-	telStand.meldung, telStand.warnung = text, warnung
+	telStand.titel, telStand.meldung, telStand.warnung = titel, text, warnung
 	telStand.Unlock()
 	pPostMessageW.Call(hwnd, wmTelFertig, 0, 0)
 }
@@ -266,7 +272,7 @@ func telNachricht(t *trayZustand, nachricht, wparam uintptr) bool {
 		return true
 	case nachricht == wmTelFertig:
 		telStand.Lock()
-		text, warnung := telStand.meldung, telStand.warnung
+		ueber, text, warnung := telStand.titel, telStand.meldung, telStand.warnung
 		telStand.meldung = ""
 		telStand.Unlock()
 		if text == "" {
@@ -276,7 +282,7 @@ func telNachricht(t *trayZustand, nachricht, wparam uintptr) bool {
 		n.Flags |= nifInfo
 		inhalt, _ := syscall.UTF16FromString(kuerzen(text, 250))
 		copy(n.Info[:255], inhalt)
-		titel, _ := syscall.UTF16FromString("Praxisherz – Telefon")
+		titel, _ := syscall.UTF16FromString(ueber)
 		copy(n.InfoTitle[:63], titel)
 		n.InfoFlags = 1 // NIIF_INFO
 		if warnung {

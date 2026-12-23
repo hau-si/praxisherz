@@ -121,12 +121,12 @@ ist damit aufgehoben; T2med hat diesen Weg nicht freigegeben (Rückfrage an API@
 - **Agent:** hält die Daten nur im Arbeitsspeicher, solange die Karte liegt (höchstens bis Mitternacht, höchstens 3 Abgaben je Auflegen).
   `t2med.json` enthält nur Titel, Programm und Nummer des Auflegens. Das Symbol holt die Daten über die lokale Pipe `\\.\pipe\PraxisherzT2med`
   (nur lesbar für Personen am PC; Gegenstelle muss dasselbe Programm in der Sitzung am Bildschirm sein) und tippt nur, solange das erkannte
-  Fenster vorn ist; je Fenster nur einmal (sonst droht eine Kontosperre in T2med).
+  Fenster vorn ist; je Auflegen nur einmal, bis das Hauptfenster drei Sekunden lang zu sehen war (sonst droht eine Kontosperre in T2med).
 
 **Erkennung und Tippfolge** (nach Bildern des Nutzers): Anmeldemaske und Hauptfenster heißen beide „T2med“. Die Maske ist eine ganz blaue Fläche
 (Sperrmaske mit vorgewähltem Benutzer, nur Passwortfeld mit Cursor, darunter „Benutzer wechseln“; nach „Benutzer wechseln“ Benutzername mit Cursor
 und markiertem alten Namen, Passwort, „Anmelden“). Der Agent prüft acht Messpunkte (`t2medMesspunkte`), alle müssen blau sein. Folge in der
-Sperrmaske: Tab, Tab, Leertaste, warten bis die Maske wieder erkannt ist, Strg+A, Benutzername, Tab, Passwort, Tab, Leertaste. Knöpfe reagieren
+Sperrmaske: Tab, Tab, Leertaste, warten bis die Maske wieder erkannt ist, dann Benutzername, Tab, Passwort, Tab, Leertaste (mit den Prüfungen unten). Knöpfe reagieren
 auf die Leertaste, nicht auf Enter. Strg+Umschalt+Q (Benutzer wechseln) geht nur aus dem angemeldeten Hauptfenster und setzt den Cursor ins
 Feld Benutzername (Angabe des Nutzers). **Wer angemeldet ist**, weiß das Symbol aus dem eigenen Verlauf (`T2medTipper.Sehen|Getippt|Wer`): nach dem
 eigenen Tippen erscheint innerhalb von 15 s das Hauptfenster ⇒ diese Person (Prüfwert `t2medKennung` des T2med-Benutzernamens, auch in `t2med.json`);
@@ -134,6 +134,34 @@ Maske, anderer T2med-Prozess oder Anmeldung von Hand ⇒ unbekannt. Das Symbol s
 (Kartenwechsel am Leser) ⇒ Strg+Umschalt+Q, einmal je Auflegen; dieselbe Person ⇒ nichts; unbekannt ⇒ nur mit der Einstellung „Auch wechseln,
 wenn der Agent nicht weiß, wer in T2med angemeldet ist“. Den Namen unten links im Hauptfenster liest der Agent nicht. Über das Menü unten links (Name → „Abmelden“)
 lässt sich T2med abmelden; ein Abmelden beim Abnehmen der Karte ist **nicht** gebaut (bräuchte Mausklicks im Hauptfenster).
+
+**Klicken oder Tippen währenddessen (Meldung des Nutzers 23.12.2026: Nach einem Klick stünde das Passwort lesbar im Feld Benutzername).** Ablauf in
+`core/client/starter/t2med_tippen.go`, Windows-Aufrufe in `t2med_tippen_windows.go`:
+
+1. **Vorher:** Solange jemand klickt oder tippt, wartet der Agent (eine halbe Sekunde Ruhe nötig); erst dann holt er die Zugangsdaten.
+2. **Eingaben aufhalten:** Während er tippt, kommen Klicks und Tasten der Person nirgends an (`WH_MOUSE_LL`, `WH_KEYBOARD_LL`; in der Regel ein bis zwei
+   Sekunden; jede Sperre endet nach höchstens fünf von selbst). Mausbewegungen bleiben frei. Beim Warten auf die Maske wird nicht gesperrt; wer dann tippt,
+   meldet sich selbst an. Tippt jemand schon beim Klick auf „Benutzer wechseln“ (vielleicht das eigene Passwort, der Cursor springt dabei ins lesbare Feld
+   Benutzername), gibt der Agent erst nach einer kurzen Pause wieder frei. Nach einem Klick wartet er vor dem Tippen ebenfalls kurz. Lassen sich die Haken
+   nicht setzen oder wirken sie nicht mehr, tippt der Agent nicht.
+3. **Nachweis:** Der Benutzername muss sich aus dem Feld genau so wieder herauskopieren lassen. Im nächsten Feld steht dann ein harmloses „x“; ein Feld
+   zurück (Umschalt+Tab) muss der Benutzername unverändert stehen, und das „x“ selbst darf sich nicht kopieren lassen. Erst dann kommt das Passwort,
+   Zeichen für Zeichen, vor jedem: T2med vorn, Sperre wirkt, keine Eingabe durchgerutscht.
+4. **Vor „Anmelden“:** Im Feld Benutzername steht noch genau der Benutzername. Das Passwort selbst wird nie kopiert.
+5. **Abbruch:** Getipptes löschen (nur in der unberührten Maske), nie „Anmelden“, Sprechblase am Symbol „T2med: Bitte selbst anmelden – …“, Grund einmal
+   im Protokoll ohne Inhalte. Kein weiterer Versuch bei diesem Auflegen.
+
+Zwischenablage: Vorher kopierter Text wird zurückgelegt, Bilder, Dateien und Formatierungen nicht. Was der Agent hineinlegt, ist vom Verlauf (Windows+V)
+und von der Cloud ausgenommen; den Benutzernamen kopiert T2med selbst, er kann deshalb im Verlauf und bei Programmen erscheinen, die die Zwischenablage
+mitlesen. UI Automation wird bewusst nicht benutzt: Schon die Abfrage schaltet in manchen Programmen deren Bedienungshilfen ein und kann hängen.
+
+Grenzen: Strg+Alt+Entf und Windows+L kommen immer durch (dann Abbruch). Berührungen am Touchscreen gehen an den Haken vorbei; sie fallen vor dem nächsten
+Zeichen auf, sobald Windows sie als Mausklick meldet, ein einzelnes Zeichen kann dann noch daneben landen. Ein Fenster, das genau zwischen Prüfung und
+Tastendruck von selbst nach vorn springt, kann ebenso ein einzelnes Zeichen bekommen. Setzte T2med den Cursor mitten im Passwort von selbst in ein anderes
+Feld, fiele das erst vor „Anmelden“ auf (Feld wird geleert, etwa eine Sekunde lang wäre es zu sehen). Hat jemand auf der Sperrmaske den Cursor vorher
+mit der Tabulatortaste auf „Benutzer wechseln“ gesetzt, trifft die Leertaste „Anmelden“ mit leerem Passwort. Geprüft mit nachgestellter Maske an jeder
+Stelle des Ablaufs und unter Wine mit echten Windows-Feldern; **nicht mit T2med und nicht an einem Praxis-PC**. Lässt T2med das Kopieren aus dem Feld
+Benutzername nicht zu, bricht der Agent immer ab (Protokoll: „Der Cursor stand nicht im Feld Benutzername“).
 
 **Nach vorn holen (seit Agent 2.12.2, je PC, Vorgabe aus):** Beim Auflegen sucht das Symbol höchstens 15 s ein sichtbares T2med-Fenster, holt es aus der
 Taskleiste und nach vorn; danach Anmeldung bzw. Benutzerwechsel wie oben.

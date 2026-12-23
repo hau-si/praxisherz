@@ -260,7 +260,7 @@ func tray(ordner string) error {
 // beendet sich – sonst bliebe das Symbol auf dem alten alten Stand stehen (rot, nicht mehr anklickbar).
 func (t *trayZustand) aktualisieren() {
 	s, ok := StatusLesen(t.ordner)
-	if AgentAktualisiert(s, ok, version) && !t.ton.imGespraech() { // ein Gespräch geht erst zu Ende
+	if AgentAktualisiert(s, ok, version) && !t.ton.imGespraech() && !t2medLaeuft { // ein Gespräch und eine Anmeldung in T2med gehen erst zu Ende
 		t.neustart()
 		return
 	}

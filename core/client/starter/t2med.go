@@ -21,8 +21,8 @@ import (
 // das Anmeldefenster zu erkennen ist – nie Benutzername oder Passwort.
 //
 // Das Symbol (läuft in der Windows-Sitzung der Person) sieht nach, ob das Anmeldefenster von T2med vorn ist, holt die Daten dann
-// über eine lokale Pipe, die nur das eigene Programm in der Sitzung am Bildschirm bedienen kann, und tippt sie ein. Kommt dabei ein
-// anderes Fenster nach vorn, hört es sofort auf. Nichts davon steht im Protokoll.
+// über eine lokale Pipe, die nur das eigene Programm in der Sitzung am Bildschirm bedienen kann, und tippt sie ein (Ablauf und Prüfungen in
+// t2med_tippen.go: das Passwort nur, wenn der Cursor nachweislich im Passwortfeld steht). Nichts davon steht im Protokoll.
 
 // T2medVorgabe: was der Server mitschickt.
 type T2medVorgabe struct {
@@ -69,6 +69,8 @@ const (
 	t2medPruefFrist  = 15 * time.Second // so lange gilt ein Fenster nach dem Tippen als behandelt (danach: gescheitert, nicht wieder)
 	t2medFensterMerk = 200
 	t2medHolenPause  = 3 * time.Second  // nach „nichts erhalten“ von der Pipe
+	t2medHauptFrist  = 3 * time.Second  // so lange muss das Hauptfenster zu sehen sein, bevor bei diesem Auflegen erneut getippt werden darf
+	t2medHauptLuecke = 2 * time.Second  // länger nicht gesehen (anderes Programm vorn): die Frist beginnt neu
 	t2medVornFrist   = 15 * time.Second // so lange nach dem Auflegen ein T2med-Fenster zum Nach-vorn-Holen suchen
 )
 
@@ -228,7 +230,13 @@ type T2medTipper struct {
 	pid      uint32    // Prozess von T2med, zu dem wer gehört
 	getippt  string    // Kennung der zuletzt eingetippten Person, bis das Hauptfenster erscheint
 	seit     time.Time // Zeitpunkt dieses Tippens
-	titel    T2medFenster
+	// Abgeschlossen: Bei diesem Auflegen (Nr) wurde das Passwort getippt oder der Versuch abgebrochen. Kein weiterer, egal in welchem Fenster
+	// (T2med zeigt die Maske nach einer gescheiterten Anmeldung vielleicht als neues), bis das Hauptfenster t2medHauptFrist lang zu sehen war.
+	fertigNr  int64
+	fertig    bool
+	hauptSeit time.Time // Hauptfenster ununterbrochen zu sehen seit
+	hauptZul  time.Time // zuletzt gesehen
+	titel     T2medFenster
 	// Protokoll: je Auflegen jeden Grund nur einmal (das Symbol sieht zweimal je Sekunde hin).
 	gemeldet   map[string]bool
 	gemeldetNr int64
@@ -309,7 +317,15 @@ func (t *T2medTipper) Sehen(pid uint32, maske bool, jetzt time.Time) {
 	}
 	if maske {
 		t.wer = "" // gesperrt oder abgemeldet
+		t.hauptSeit = time.Time{}
 		return
+	}
+	luecke := jetzt.Sub(t.hauptZul) > t2medHauptLuecke
+	t.hauptZul = jetzt
+	if t.hauptSeit.IsZero() || luecke {
+		t.hauptSeit = jetzt
+	} else if jetzt.Sub(t.hauptSeit) >= t2medHauptFrist {
+		t.fertig = false
 	}
 	if t.getippt != "" {
 		if jetzt.Sub(t.seit) <= t2medPruefFrist {
@@ -324,9 +340,17 @@ func (t *T2medTipper) Getippt(kennung string, jetzt time.Time) {
 	t.getippt, t.seit, t.wer = kennung, jetzt, ""
 }
 
+// Abschliessen: Versuch mit diesen Zugangsdaten ist zu Ende (getippt oder abgebrochen); siehe fertigNr.
+func (t *T2medTipper) Abschliessen(nr int64) {
+	t.fertig, t.fertigNr, t.hauptSeit = true, nr, time.Time{}
+}
+
 // Was: "" = nichts, "maske" = Anmeldemaske ausfüllen, "wechseln" = Strg+Umschalt+Q, dann ausfüllen.
 func (t *T2medTipper) Was(f T2medFenster, fenster uintptr, titel, programmPfad string, maske bool) string {
 	if fenster == 0 || !t2medPasst(f, titel, programmPfad) {
+		return ""
+	}
+	if t.fertig && t.fertigNr == f.Nr {
 		return ""
 	}
 	m := t2medSchluessel("m", f.Nr, fenster)
@@ -337,7 +361,7 @@ func (t *T2medTipper) Was(f T2medFenster, fenster uintptr, titel, programmPfad s
 		return ""
 	}
 	delete(t.erledigt, m) // Maske weg: angemeldet
-	if _, schon := t.erledigt[t2medSchluessel("w", f.Nr, fenster)]; schon || t.getippt != "" {
+	if _, schon := t.erledigt[t2medSchluessel("w", f.Nr, 0)]; schon || t.getippt != "" {
 		return ""
 	}
 	switch {
@@ -345,16 +369,19 @@ func (t *T2medTipper) Was(f T2medFenster, fenster uintptr, titel, programmPfad s
 		return "" // diese Person ist schon angemeldet
 	case t.wer != "":
 		return "wechseln" // eine andere Person ist angemeldet (Kartenwechsel)
-	case f.Wechseln:
+	case f.Wechseln && t.fertigNr != f.Nr: // nach einem Versuch bei diesem Auflegen ist es wohl diese Person (langsam oder von Hand angemeldet)
 		return "wechseln" // unbekannt, wer angemeldet ist
 	}
 	return ""
 }
 
-// Erledigt: gilt auch bei Fehlschlag. art "m" (Maske) oder "w" (Wechsel).
+// Erledigt: gilt auch bei Fehlschlag. art "m" (Maske in diesem Fenster) oder "w" (Wechsel, je Auflegen einmal, egal in welchem Fenster).
 func (t *T2medTipper) Erledigt(art string, nr int64, fenster uintptr, jetzt time.Time) {
 	if t.erledigt == nil {
 		t.erledigt = map[string]time.Time{}
+	}
+	if art == "w" {
+		fenster = 0
 	}
 	if len(t.erledigt) >= t2medFensterMerk {
 		for k, z := range t.erledigt {
@@ -364,25 +391,6 @@ func (t *T2medTipper) Erledigt(art string, nr int64, fenster uintptr, jetzt time
 		}
 	}
 	t.erledigt[t2medSchluessel(art, nr, fenster)] = jetzt
-}
-
-// t2medTaste: ein Schritt beim Tippen. Text = Zeichen einzeln (Unicode), sonst eine Taste.
-type t2medTaste struct {
-	Text  string
-	Taste string // "alles" (Strg+A), "tab", "leer", "wechseln" (Strg+Umschalt+Q), "warten" (kurz warten, dann Maske erneut prüfen)
-}
-
-// t2medFolge: Sperrmaske (Passwortfeld der zuletzt angemeldeten Person hat den Cursor): Tab, Tab, Leertaste = „Benutzer wechseln“;
-// Hauptfenster: Strg+Umschalt+Q. Danach in der Maske mit Benutzername und Passwort (Cursor im Benutzernamen): Feld leeren,
-// Benutzername, Tab, Passwort, Tab, Leertaste = „Anmelden“ (Enter löst in T2med keine Knöpfe aus, die Leertaste schon – Angabe des Nutzers).
-// So geht ein Passwort nie an das Konto der Person, die die Sperrmaske gerade zeigt.
-func t2medFolge(art, benutzer, passwort string) []t2medTaste {
-	f := []t2medTaste{{Taste: "tab"}, {Taste: "tab"}, {Taste: "leer"}, {Taste: "warten"}}
-	if art == "wechseln" {
-		f = []t2medTaste{{Taste: "wechseln"}, {Taste: "warten"}}
-	}
-	return append(f, t2medTaste{Taste: "alles"}, t2medTaste{Text: benutzer}, t2medTaste{Taste: "tab"}, t2medTaste{Text: passwort},
-		t2medTaste{Taste: "tab"}, t2medTaste{Taste: "leer"})
 }
 
 // t2medDaten: Antwort der Pipe lesen.

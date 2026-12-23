@@ -12,7 +12,8 @@ namespace Praxisherz\Core;
  * Meldet sich die Person mit ihrem Passwort an, legt die Basis eine Tageskopie an (nur mit dem Schlüssel der Basis verschlüsselt, gilt bis
  * Mitternacht). Nur mit dieser Tageskopie und einer am Server geprüften Karte (DESFire, nicht nur die Kartennummer) bekommt der Agent des PCs
  * die Zugangsdaten über seine eigene, mit Zertifikat gesicherte Verbindung. Er hält sie nur im Arbeitsspeicher, solange die Karte liegt,
- * und tippt sie nur in das erkannte Anmeldefenster von T2med. Geheimnisse stehen nie im Protokoll.
+ * und tippt sie nur in das erkannte Anmeldefenster von T2med – das Passwort nur, wenn der Cursor nachweislich im Passwortfeld steht
+ * (docs/KARTENANMELDUNG.md). Geheimnisse stehen nie im Protokoll.
  */
 final class T2medKarte {
     /** Gibt der Server die Zugangsdaten an den Agent? (Ab Agent 2.11.0 erkennt er die Maske an Titel und Aussehen, ab 2.12.0 wechselt er bei Kartenwechsel.) Tests schalten es ab. */

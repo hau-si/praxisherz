@@ -2607,7 +2607,9 @@ final class Web {
             $hat = $t2->hinterlegt($uid);
             $folds .= '<div id="k-t2med">' . $fold('T2med-Anmeldung mit Karte', $ok($hat, $t2->entsperrt($uid) ? 'hinterlegt, heute bereit' : 'hinterlegt', 'nicht hinterlegt'),
                 '<p class="muted">Liegt Ihre Mitarbeiterkarte auf dem Leser, meldet der Praxisherz-Agent Sie im Anmeldefenster von T2med an. Das klappt, nachdem Sie sich am selben Tag einmal mit Ihrem Praxisherz-Passwort angemeldet haben '
-                . '(nicht mit Passkey). ' . V::hilfe('Ihr T2med-Passwort wird mit Ihrem Praxisherz-Passwort verschlüsselt. Niemand sonst kann es lesen, auch kein Admin. Bis Mitternacht hält der Server eine Kopie bereit; '
+                . '(nicht mit Passkey). Bitte klicken und tippen Sie nach dem Auflegen zwei bis drei Sekunden lang nicht. ' . V::hilfe('Wenn Sie doch klicken oder tippen: Solange wartet der Agent. Während er tippt, nimmt der PC keine Eingaben an. '
+                    . 'Ihr Passwort gibt er nur ein, wenn der Cursor sicher im Passwortfeld steht. Sonst hört er auf, und am Symbol in der Taskleiste steht „Bitte selbst anmelden“. '
+                    . 'Ihr T2med-Passwort wird mit Ihrem Praxisherz-Passwort verschlüsselt. Niemand sonst kann es lesen, auch kein Admin. Bis Mitternacht hält der Server eine Kopie bereit; '
                     . 'der Agent am PC bekommt sie nur mit Ihrer geprüften Karte, hält sie nur im Arbeitsspeicher und tippt sie nur in das T2med-Anmeldefenster. Ändern Sie Ihr T2med-Passwort, tragen Sie es hier neu ein. '
                     . 'Wird Ihr Praxisherz-Passwort von einem Admin zurückgesetzt, sind die Daten weg.') . '</p>'
                 . ($hat ? '<p>Hinterlegt am ' . date('d.m.Y', $t2->seit($uid)) . '.</p>' : '')
