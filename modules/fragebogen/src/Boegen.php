@@ -540,7 +540,7 @@ final class Boegen {
         }
         $bogen['bausteine'] = $aus;
         foreach ($bogen['sprachen'] ?? [] as $code => $sp) $bogen['sprachen'][$code]['bausteine'] = array_diff_key($sp['bausteine'], $weg);
-        return $wahl !== null ? Wege::anwenden($bogen, $wahl) : $bogen;
+        return Kontaktseite::ordnen($wahl !== null ? Wege::anwenden($bogen, $wahl) : $bogen);
     }
 
     /** Was der Briefkasten bekommt: ohne Rechenfelder, Akte-Angaben und Bedingungen nach Geschlecht/Alter (schon angewandt). */

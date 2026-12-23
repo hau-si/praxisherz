@@ -18,6 +18,7 @@ import (
 
 var (
 	pKillTimer        = user32.NewProc("KillTimer")
+	pGetWindowRect    = user32.NewProc("GetWindowRect")
 	pSetWindowTextW   = user32.NewProc("SetWindowTextW")
 	pCallWindowProcW  = user32.NewProc("CallWindowProcW")
 	pSetWindowLongPtr = user32.NewProc("SetWindowLongPtrW")
@@ -138,6 +139,7 @@ func (t *trayZustand) neu() {
 }
 
 func (t *trayZustand) oeffnen() {
+	t.mausX, t.mausY, t.schwebt = -1, -1, -1
 	t.fenster.Leeren()
 	telErgebnisse.Lock()
 	telErgebnisse.runde++
@@ -408,10 +410,15 @@ func fensterNachricht(t *trayZustand, nachricht, wparam, lparam uintptr) (uintpt
 		}
 	case wmMouseMove: // steht die Maus auf einem Knopf, sagt die unterste Zeile, was er tut
 		x, y := int32(int16(lparam&0xFFFF)), int32(int16((lparam>>16)&0xFFFF))
-		if titel := TitelAuf(t.teile, float64(x)/t.skala, float64(y)/t.skala); titel != t.fenster.Zeigt {
+		t.mausX, t.mausY = float64(x)/t.skala, float64(y)/t.skala
+		_, nr := Schwebt(t.teile, t.mausX, t.mausY)
+		if titel := TitelAuf(t.teile, t.mausX, t.mausY); titel != t.fenster.Zeigt {
 			t.fenster.Zeigt = titel
 			t.neu()
+		} else if nr != t.schwebt {
+			pInvalidateRect.Call(t.hwnd, 0, 0)
 		}
+		t.schwebt = nr
 		tme := struct {
 			groesse, was uint32
 			fenster      uintptr
@@ -421,7 +428,9 @@ func fensterNachricht(t *trayZustand, nachricht, wparam, lparam uintptr) (uintpt
 		pTrackMouseEvent.Call(uintptr(unsafe.Pointer(&tme)))
 		return 0, true
 	case wmMouseLeave:
-		if t.fenster.Zeigt != "" && t.sichtbar() {
+		weg := t.fenster.Zeigt != "" || t.schwebt >= 0
+		t.mausX, t.mausY, t.schwebt = -1, -1, -1
+		if weg && t.sichtbar() {
 			t.fenster.Zeigt = ""
 			t.neu()
 		}

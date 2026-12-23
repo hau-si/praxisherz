@@ -401,7 +401,7 @@ var ANRUF_BILDER = { hoerer: ['phone.fill', '☎'], auflegen: ['phone.down.fill'
 function anrufZeichnen() {
   var a = anruf.daten, inhalt = anruf.fenster.contentView, B = ANRUF_B, R = 12, y = R, x = R;
   (ObjC.unwrap(inhalt.subviews) || []).forEach(function (v) { if (!anruf.feld || !v.isEqual(anruf.feld)) v.removeFromSuperview; });
-  anruf.aktionen = [];
+  anruf.aktionen = []; schwebt.anruf = [];
   function text(links, oben, w, s, art) {
     var t = $.NSTextField.labelWithString($(s));
     if (art === 'fett') t.font = $.NSFont.boldSystemFontOfSize(14);
@@ -451,6 +451,7 @@ function anrufZeichnen() {
     k.enabled = an !== false;
     k.setFrame($.NSMakeRect(links, oben, gr, gr));
     inhalt.addSubview(k);
+    if (an !== false) schweben('anruf', b, grund, k);
     return k;
   }
   function reihe(titel, bild, stil, tun) { rund(x, y, 36, titel, bild, stil, tun); x += 44; }
@@ -619,6 +620,31 @@ function telFarbe(hex) {
   return $.NSColor.colorWithSRGBRedGreenBlueAlpha(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255, 1);
 }
 
+// Symbole färben sich, solange die Maus darauf steht (gleiche Farben wie schwebeFarbe in fenster.go). Ein Bereich je Knopf meldet Betreten und Verlassen an
+// ziel; steht die Maus beim Neuzeichnen schon darauf, gilt es gleich. Jeder Schritt abgefangen: ohne das bleiben die Knöpfe wie bisher.
+var schwebt = { tel: [], anruf: [] };
+function schwebeFarbe(c) {
+  var r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255;
+  return r + g + b > 600 ? 0xbfe0d2 : (Math.floor(r * 4 / 5) << 16) | (Math.floor(g * 4 / 5) << 8) | Math.floor(b * 4 / 5);
+}
+function schweben(wo, flaeche, grund, sicht) {
+  try {
+    var nr = schwebt[wo].length;
+    schwebt[wo].push({ flaeche: flaeche, grund: grund });
+    sicht.addTrackingArea($.NSTrackingArea.alloc.initWithRectOptionsOwnerUserInfo(sicht.bounds, 0x81, ziel, $({ wo: wo, nr: nr })));   // MouseEnteredAndExited, ActiveAlways
+    var p = sicht.convertPointFromView(sicht.window.mouseLocationOutsideOfEventStream, $());
+    if ($.NSPointInRect(p, sicht.bounds)) schwebeSetzen(wo, nr, true);
+  } catch (e) {}
+}
+function schwebeSetzen(wo, nr, an) {
+  var x = (schwebt[wo] || [])[nr];
+  if (!x) return;
+  x.flaeche.fillColor = x.grund === null ? (an ? telFarbe(0xe5f3ed) : $.NSColor.clearColor) : telFarbe(an ? schwebeFarbe(x.grund) : x.grund);
+}
+function schwebeMelden(ereignis, an) {
+  try { var u = ObjC.deepUnwrap(ereignis.trackingArea.userInfo); schwebeSetzen(String(u.wo), parseInt(u.nr, 10), an); } catch (e) {}
+}
+
 function telFragen(args, eingabe, fertig) {
   var task = $.NSTask.alloc.init;
   task.launchPath = $(PROG);
@@ -738,7 +764,7 @@ function telZeichnen() {
   var inhalt = tel.fenster.contentView, B = TEL_B, R = 12, y = 0;
   var alt = ObjC.unwrap(inhalt.subviews) || [];
   alt.forEach(function (v) { if (!v.isEqual(tel.feld)) v.removeFromSuperview; });
-  tel.aktionen = [];
+  tel.aktionen = []; schwebt.tel = [];
   function text(x, oben, w, h, s, gr, fett, hex, lage) {
     var t = $.NSTextField.labelWithString($(String(s || '')));
     t.font = fett ? $.NSFont.boldSystemFontOfSize(gr) : $.NSFont.systemFontOfSize(gr);
@@ -775,14 +801,25 @@ function telZeichnen() {
     inhalt.addSubview(k);
     return k;
   }
-  function leise(k) { k.bordered = false; return k; }   // nur Schrift bzw. Zeichen
+  function leise(k, ohne) {   // nur Schrift bzw. Zeichen; unter der Maus mit einer Fläche dahinter (ohne: der Knopf hat schon eine)
+    k.bordered = false;
+    if (!ohne) {
+      try {
+        var b = $.NSBox.alloc.initWithFrame(k.frame);
+        b.boxType = 4; b.borderWidth = 0; b.titlePosition = 0; b.cornerRadius = 8; b.fillColor = $.NSColor.clearColor;
+        inhalt.addSubviewPositionedRelativeTo(b, -1, k);   // NSWindowBelow
+        schweben('tel', b, null, k);
+      } catch (e) {}
+    }
+    return k;
+  }
   function rund(stelle, oben, gr, grund, titel, bild, farbe, zeichen, tun) {   // rechts, von rechts gezählt; jeder immer an derselben Stelle
     var x = B - 10 - gr - stelle * 31;
     var b = $.NSBox.alloc.initWithFrame($.NSMakeRect(x, oben, gr, gr));
     b.boxType = 4; b.borderWidth = 0; b.titlePosition = 0; b.cornerRadius = gr / 2;
     b.fillColor = telFarbe(grund);
     inhalt.addSubview(b);
-    leise(knopf(x, oben, gr, gr, titel, bild, tun, farbe, zeichen));
+    schweben('tel', b, grund, leise(knopf(x, oben, gr, gr, titel, bild, tun, farbe, zeichen), true));
   }
   var PUNKTE = [0x2e9a6b, 0xd99a00, 0xc0392b, 0x9aa5a2, 0x2d6aa8], SCHRIFT = [0x12695d, 0x6b4d00, 0x993d2b, 0x12695d, 0x1f4f82], GRUND = [0xffffff, 0xfff6dd, 0xfbebe8, 0xffffff, 0xe6eefb];
   var kurz = ansicht.Kurz || { Farbe: ansicht.Farbe || 0, Text: ansicht.Kopf || '', Zeilen: [] };
@@ -971,6 +1008,8 @@ ObjC.registerSubclass({
     'telOeffnen:': { types: ['void', ['id']], implementation: function () { try { telOeffnen(); } catch (e) {} } },
     'telGesperrt:': { types: ['void', ['id']], implementation: function () { try { telSchliessen(); } catch (e) {} } },
     'telEnter:': { types: ['void', ['id']], implementation: function () { try { telEnter(); } catch (e) {} } },
+    'mouseEntered:': { types: ['void', ['id']], implementation: function (e) { schwebeMelden(e, true); } },
+    'mouseExited:': { types: ['void', ['id']], implementation: function (e) { schwebeMelden(e, false); } },
     'telKlick:': {
       types: ['void', ['id']],
       implementation: function (sender) { try { var f = tel.aktionen[parseInt(sender.tag, 10) || 0]; if (f) f(); } catch (e) {} }

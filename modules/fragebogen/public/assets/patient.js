@@ -260,6 +260,22 @@
     es: ['Guardado en nuestra consulta', '¿Sigue siendo correcto? Entonces pulse simplemente «{w}».', 'Cambiar', 'confirmado', 'Documentos y facturas por correo electrónico', 'Mensajes por SMS', 'Recordatorios por SMS o correo electrónico', 'Facturas', 'Facturación a través de la PVS (servicio privado de facturación médica)']
   };
   Object.keys(BEKANNTWOERTER).forEach(function (c) { BEKANNTFOLGE.forEach(function (k, i) { WOERTER[c][k] = BEKANNTWOERTER[c][i]; }); });
+  // Kontakt und Einwilligungen auf einer Seite (Bausteine mit seite = 'kontakt', Kontaktseite.php im Praxisserver)
+  var KONTAKTFOLGE = 'k_titel k_alles k_mail k_tel'.split(' ');
+  var KONTAKTWOERTER = {
+    de: ['Kontakt und Einwilligungen', 'Ja, mit allem einverstanden', 'Dafür brauchen wir Ihre E-Mail-Adresse. Bitte oben eintragen oder unten anders wählen.', 'Dafür brauchen wir Ihre Handynummer. Bitte oben eintragen oder unten anders wählen.'],
+    en: ['Contact and consent', 'Yes, I agree to everything', 'We need your email address for this. Please enter it above or choose differently below.', 'We need your mobile number for this. Please enter it above or choose differently below.'],
+    tr: ['İletişim ve onaylar', 'Evet, hepsini kabul ediyorum', 'Bunun için e-posta adresinize ihtiyacımız var. Lütfen yukarıya yazın veya aşağıda farklı seçin.', 'Bunun için cep telefonu numaranıza ihtiyacımız var. Lütfen yukarıya yazın veya aşağıda farklı seçin.'],
+    ar: ['بيانات الاتصال والموافقات', 'نعم، أوافق على كل شيء', 'نحتاج لذلك إلى بريدك الإلكتروني. يرجى إدخاله أعلاه أو اختيار إجابة أخرى أدناه.', 'نحتاج لذلك إلى رقم هاتفك المحمول. يرجى إدخاله أعلاه أو اختيار إجابة أخرى أدناه.'],
+    ru: ['Контакты и согласия', 'Да, я со всем согласен (согласна)', 'Для этого нам нужен ваш адрес электронной почты. Укажите его выше или выберите ниже другой ответ.', 'Для этого нам нужен номер вашего мобильного телефона. Укажите его выше или выберите ниже другой ответ.'],
+    uk: ['Контакти та згоди', 'Так, я з усім погоджуюся', 'Для цього нам потрібна ваша електронна адреса. Вкажіть її вище або виберіть нижче іншу відповідь.', 'Для цього нам потрібен номер вашого мобільного телефону. Вкажіть його вище або виберіть нижче іншу відповідь.'],
+    pl: ['Kontakt i zgody', 'Tak, zgadzam się na wszystko', 'Do tego potrzebujemy Państwa adresu e-mail. Proszę wpisać go powyżej lub wybrać poniżej inną odpowiedź.', 'Do tego potrzebujemy Państwa numeru telefonu komórkowego. Proszę wpisać go powyżej lub wybrać poniżej inną odpowiedź.'],
+    ro: ['Contact și acorduri', 'Da, sunt de acord cu tot', 'Pentru aceasta avem nevoie de adresa dvs. de e-mail. Introduceți-o mai sus sau alegeți altceva mai jos.', 'Pentru aceasta avem nevoie de numărul dvs. de mobil. Introduceți-l mai sus sau alegeți altceva mai jos.'],
+    fr: ['Coordonnées et consentements', 'Oui, j’accepte tout', 'Pour cela, nous avons besoin de votre adresse e-mail. Veuillez l’indiquer ci-dessus ou choisir autrement ci-dessous.', 'Pour cela, nous avons besoin de votre numéro de portable. Veuillez l’indiquer ci-dessus ou choisir autrement ci-dessous.'],
+    it: ['Contatti e consensi', 'Sì, acconsento a tutto', 'Per questo ci serve il Suo indirizzo e-mail. Lo inserisca sopra oppure scelga diversamente sotto.', 'Per questo ci serve il Suo numero di cellulare. Lo inserisca sopra oppure scelga diversamente sotto.'],
+    es: ['Contacto y consentimientos', 'Sí, acepto todo', 'Para ello necesitamos su correo electrónico. Indíquelo arriba o elija otra opción abajo.', 'Para ello necesitamos su número de móvil. Indíquelo arriba o elija otra opción abajo.']
+  };
+  Object.keys(KONTAKTWOERTER).forEach(function (c) { KONTAKTFOLGE.forEach(function (k, i) { WOERTER[c][k] = KONTAKTWOERTER[c][i]; }); });
   var SP = 'de';
   function t(k, werte) {
     var s = (WOERTER[SP] || WOERTER.de)[k] || WOERTER.de[k] || k;
@@ -692,6 +708,36 @@
   /** Nur bestätigte Bausteine (gezeigt, nicht geändert): ihre Kennungen gehen mit den Antworten an die Praxis. */
   function bestaetigte(bogen, antworten, offen) {
     return folge(bogen, antworten, offen).filter(function (b) { return istBekannt(b) && !offen[b.id] && antworten[b.id] === b.bekannt; }).map(function (b) { return b.id; });
+  }
+
+  // ---- Kontakt und Einwilligungen auf einer Seite ---------------------------------------------------------------------------
+
+  /** Sichtbare Bausteine der Seite, zu der die Stelle pos gehört: {von, liste}; null = eine gewöhnliche Frage. */
+  function kontaktTeil(bogen, antworten, offen, pos) {
+    var f = folge(bogen, antworten, offen), von = pos, bis = pos;
+    if (!f[pos] || f[pos].seite !== 'kontakt') return null;
+    while (von > 0 && f[von - 1].seite === 'kontakt') von--;
+    while (f[bis + 1] && f[bis + 1].seite === 'kontakt') bis++;
+    return {von: von, liste: f.slice(von, bis + 1)};
+  }
+  /** „Ja, mit allem einverstanden“: Antworten für alles, was noch offen ist – nie über eine eigene Antwort. */
+  function einverstanden(liste, antworten) {
+    var o = {};
+    liste.forEach(function (b) { if (b.typ === 'auswahl' && typeof b.ja === 'number' && leer(b, antworten[b.id])) o[b.id] = b.ja; });
+    return o;
+  }
+  /** Erster Fehler der Seite: {id, text}, sonst null. Wer etwas per E-Mail oder SMS möchte, gibt dafür Adresse oder Nummer an. */
+  function kontaktFehler(liste, antworten) {
+    var o = null;
+    liste.some(function (b) { var x = pruefen(b, antworten[b.id]); if (x) o = {id: b.id, text: x}; return !!x; });
+    if (o) return o;
+    [['email', 'mail', 'k_mail'], ['telefon', 'tel', 'k_tel']].some(function (a) {
+      var feld = liste.filter(function (b) { return b.typ === a[0]; })[0];
+      if (!feld || !leer(feld, antworten[feld.id]) || !liste.some(function (b) { return (b[a[1]] || []).indexOf(antworten[b.id]) >= 0; })) return false;
+      o = {id: feld.id, text: t(a[2])};
+      return true;
+    });
+    return o;
   }
 
   function antwortText(b, w, bogen) {
@@ -1205,8 +1251,8 @@
         var a = angaben();
         if (a.falsch) { meld.textContent = a.falsch[1]; meld.hidden = false; a.falsch[0].i.focus(); return; }
         annehmen(a.s);
-        z.pos = 0;
-        if (zurUebersicht === true) uebersicht(); else frage();
+        z.pos = -1; z.jetzt = '';
+        if (zurUebersicht === true) uebersicht(); else weiterGehen();
       };
       unten(function () {
         if (zurUebersicht !== true) { festhalten(); startSeite(); return; }
@@ -1217,6 +1263,12 @@
       }, weiter, t('weiter'));
     }
 
+    /** Fester Link: Diese Angabe steht schon auf der ersten Seite („Ihre Angaben“). Sie geht mit, wird aber nicht noch einmal gefragt; ändern lässt sie sich in der Übersicht. */
+    function schonDa(b) {
+      var vor = fest && z.stamm.neu === true && z.alle && z.alle.vorbelegen || {};
+      return Object.keys(vor).some(function (f) { return vor[f] === b.id && !!z.stamm[f] && z.antworten[b.id] === z.stamm[f] && !pruefen(b, z.antworten[b.id]); });
+    }
+    function ueberspringen(b) { return !!b && b.seite !== 'kontakt' && schonDa(b); }
     function weiterGehen() {
       var f = folge(z.daten.bogen, z.antworten, z.offen);
       if (z.jetzt) {
@@ -1224,7 +1276,8 @@
         z.jetzt = '';
         if ([f[z.pos - 1], f[z.pos + 1]].some(function (x) { return x && alsZeile(z.daten.bogen, z.antworten, z.offen, x); })) { frage(); return; }
       }
-      z.pos++;
+      z.zeigen = '';
+      do z.pos++; while (ueberspringen(f[z.pos]));
       if (z.pos >= f.length) uebersicht(); else frage();
     }
     /** „Ändern“ an Zeile i. Gehören ein Text oder eine Unterschrift dazu, beginnt der Patient beim Text und antwortet neu; sonst öffnet sich nur die Frage. */
@@ -1246,7 +1299,8 @@
     function zurueckGehen() {
       if (z.jetzt) { z.jetzt = ''; frage(); return; }
       if (dochNicht()) { frage(); return; }
-      z.pos--;
+      var davor = folge(z.daten.bogen, z.antworten, z.offen);
+      do z.pos--; while (ueberspringen(davor[z.pos]));
       if (z.pos < 0) { z.pos = -1; if (fest) stammSeite(); else startSeite(); } else frage();
     }
 
@@ -1282,10 +1336,10 @@
     /** Schon Festgelegtes: alle aufeinanderfolgenden Punkte auf einem Bildschirm, je Zeile der Stand und „Ändern“. „Weiter“ genügt. */
     function bekanntSeite() {
       var bg = z.daten.bogen, von = z.pos, bis = z.pos, zeilen = [], b;
-      while (von > 0 && zeileHier(von - 1)) von--;
+      while (von > 0 && zeileHier(von - 1) && zeileHier(von - 1).seite !== 'kontakt') von--;
       z.pos = von;
       // Der gezeigte Stand gilt als Antwort; daran können Folgefragen hängen, deshalb nach jeder Zeile neu nachsehen.
-      for (bis = von; (b = zeileHier(bis)); bis++) {
+      for (bis = von; (b = zeileHier(bis)) && b.seite !== 'kontakt'; bis++) {
         if (!z.offen[b.id]) z.antworten[b.id] = b.bekannt;
         zeilen.push(b);
       }
@@ -1321,15 +1375,117 @@
       unten(zurueckGehen, function () { z.pos = bis; weiterGehen(); }, t('weiter'));
     }
 
+    /**
+     * Kontakt und Einwilligungen: alles auf einem Bildschirm, ein Tipp für „Ja, mit allem einverstanden“. Schon Festgelegtes steht als Zeile mit „Ändern“ da und
+     * gilt ohne Tipp als bestätigt. auf = Kennungen, die mit „Ändern“ geöffnet wurden.
+     */
+    function kontaktSeite(meldung, auf, stelle) {
+      var bg = z.daten.bogen, f = folge(bg, z.antworten, z.offen), teil = kontaktTeil(bg, z.antworten, z.offen, z.pos), fehlerId = meldung && f[z.pos] ? f[z.pos].id : '', erste = !auf;
+      melden(f[z.pos].id);
+      auf = auf || {};
+      teil.liste.forEach(function (b) {
+        if (!leer(b, z.antworten[b.id]) || b.typ !== 'auswahl') return;
+        if (alsZeile(bg, z.antworten, z.offen, b)) z.antworten[b.id] = b.bekannt;
+        else if (typeof b.vorwahl === 'number' && (b.optionen || [])[b.vorwahl]) z.antworten[b.id] = b.vorwahl;     // Vorbelegung der Praxis
+      });
+      teil = kontaktTeil(bg, z.antworten, z.offen, teil.von);
+      z.pos = teil.von;
+      f = folge(bg, z.antworten, z.offen);
+      var doppelt = function (x) { return schonDa(x) && z.zeigen !== x.id && fehlerId !== x.id; };       // steht schon auf der ersten Seite; aus der Übersicht geöffnet erscheint es hier
+      var fragen = f.filter(function (x) { return x.typ !== 'info' && !doppelt(x); }), hier = teil.liste.filter(function (x) { return x.typ !== 'info' && !doppelt(x); }), nr = fragen.indexOf(hier[0]) + 1;
+      var oben = window.scrollY;
+      leeren();
+      kopf(titel(), t('frage', {n: hier.length > 1 ? nr + '–' + (nr + hier.length - 1) : nr, m: fragen.length}), teil.von / f.length);
+      var s = el('section', 'inhalt kontakt');
+      s.appendChild(el('h2', '', t('k_titel')));
+      var meld = {}, felder = {};
+      function lesen() { Object.keys(felder).forEach(function (n) { var w = felder[n].value.trim(); if (w) z.antworten[n] = w; else delete z.antworten[n]; }); }
+      /** Nach einer Wahl neu zeichnen: Weitere Zeilen können dazukommen; Bildlauf und Fokus bleiben. */
+      function neu(id) { lesen(); z.pos = teil.von; merkSchreiben(); kontaktSeite('', auf, id); }
+      teil.liste.forEach(function (b) {
+        if (doppelt(b)) return;
+        if (b.typ === 'info') { var i = el('div', 'klausel'); i.appendChild(absaetze(txt(bg, b, 'text'))); s.appendChild(i); return; }
+        var reihe = el('div', 'k-zeile'), name = el(b.typ === 'auswahl' ? 'p' : 'label', 'k-frage', txt(bg, b, 'frage'));
+        name.id = 'k-' + b.id;
+        var m1 = meld[b.id] = el('p', 'fehler'); m1.hidden = true; m1.setAttribute('role', 'alert');
+        if (b.typ !== 'auswahl') {
+          var e = felder[b.id] = el('input', 'eingabe');
+          e.id = 'kf-' + b.id; name.htmlFor = e.id;
+          e.type = b.typ === 'email' ? 'email' : 'tel'; e.autocomplete = b.typ === 'email' ? 'email' : 'tel'; e.maxLength = b.typ === 'email' ? 254 : 30;
+          e.value = z.antworten[b.id] === undefined ? '' : String(z.antworten[b.id]);
+          e.addEventListener('input', function () { m1.hidden = true; });
+          e.addEventListener('keydown', function (x) { if (x.key === 'Enter') { x.preventDefault(); weiter(); } });
+          reihe.appendChild(name); reihe.appendChild(e);
+        } else if (istBekannt(b) && !auf[b.id] && !z.offen[b.id] && z.antworten[b.id] === b.bekannt) {
+          var k = knopf(t('b_aendern'), 'aendern', function () { auf[b.id] = true; neu(b.id); });
+          k.setAttribute('aria-label', t('b_aendern') + ': ' + name.textContent);
+          reihe.classList.add('fest');
+          name.appendChild(el('b', '', ' ' + antwortText(b, z.antworten[b.id], bg)));
+          reihe.appendChild(name); reihe.appendChild(k);
+        } else {
+          var texte = (b.optionen || []).map(function (o, n) { return optText(bg, b, n); }), kurz = texte.length === 2 && texte.join('').length <= 14;
+          var g = el('div', 'k-wahl' + (kurz ? ' kurz' : ''));
+          g.setAttribute('role', 'group'); g.setAttribute('aria-labelledby', name.id);
+          texte.forEach(function (text, n) {
+            var o = el('button', 'option' + (kurz ? ' halb' : ''), text);
+            o.type = 'button'; o.setAttribute('aria-pressed', String(z.antworten[b.id] === n)); o.setAttribute('data-k', b.id + ':' + n);
+            o.addEventListener('click', function () { z.antworten[b.id] = n; if (istBekannt(b)) z.offen[b.id] = true; neu(b.id + ':' + n); });
+            g.appendChild(o);
+          });
+          if (kurz) reihe.classList.add('neben');
+          reihe.appendChild(name); reihe.appendChild(g);
+        }
+        reihe.appendChild(m1);
+        s.appendChild(reihe);
+      });
+      var ja = teil.liste.filter(function (b) { return typeof b.ja === 'number'; }), offenes = Object.keys(einverstanden(teil.liste, z.antworten)).length;
+      if (ja.length > 1 && (offenes || z.k_alles)) {
+        var alles = knopf(t('k_alles'), 'k-alles', function () {
+          lesen();
+          var o = einverstanden(teil.liste, z.antworten);
+          Object.keys(o).forEach(function (n) { z.antworten[n] = o[n]; });
+          z.k_alles = true;
+          neu('alles');
+        });
+        var alleJa = !offenes && ja.every(function (b) { return z.antworten[b.id] === b.ja; });
+        alles.setAttribute('aria-pressed', String(alleJa)); alles.setAttribute('data-k', 'alles');
+        if (offenes || alleJa) s.appendChild(alles);
+      }
+      main.appendChild(s);
+      schloss();
+      m.angaben = false;
+      merkZeile();
+      merkSchreiben();
+      merkBeimTippen(s, lesen);
+      function zeigen(id, text) {
+        Object.keys(meld).forEach(function (n) { meld[n].hidden = n !== id; if (n === id) meld[n].textContent = text; });
+        if (meld[id]) { meld[id].parentNode.scrollIntoView({block: 'center'}); if (felder[id]) felder[id].focus({preventScroll: true}); }
+      }
+      function weiter() {
+        lesen();
+        var x = kontaktFehler(teil.liste, z.antworten);
+        if (x) { zeigen(x.id, x.text); return; }
+        z.pos = teil.von + teil.liste.length - 1;
+        weiterGehen();
+      }
+      unten(function () { lesen(); z.pos = teil.von; zurueckGehen(); }, weiter, t('weiter'));
+      if (!erste) {
+        window.scrollTo(0, oben);
+        var ziel = stelle && (s.querySelector('[data-k="' + stelle + '"]') || s.querySelector('[data-k^="' + stelle + ':"]'));
+        if (ziel) ziel.focus({preventScroll: true});
+      } else if (meldung) zeigen(fehlerId, meldung);
+    }
+
     /** Karte der Frage z.pos; meldung = Hinweis, warum sie noch einmal erscheint. */
     function frage(meldung) {
       bekanntPruefen();
+      if (kontaktTeil(z.daten.bogen, z.antworten, z.offen, z.pos)) { z.jetzt = ''; kontaktSeite(meldung); return; }
       if (!z.jetzt && !meldung && zeileHier(z.pos)) { bekanntSeite(); return; }
       var f = folge(z.daten.bogen, z.antworten, z.offen);
       if (z.pos >= f.length) { uebersicht(); return; }
       var b = f[z.pos];
       melden(b.id);
-      var fragen = f.filter(function (x) { return x.typ !== 'info'; });
+      var fragen = f.filter(function (x) { return x.typ !== 'info' && (x === b || !schonDa(x)); });
       var nr = fragen.indexOf(b) + 1;
       leeren();
       var bg = z.daten.bogen;
@@ -1596,7 +1752,7 @@
         k.type = 'button';
         k.appendChild(el('span', 'f', txt(z.daten.bogen, b, 'frage')));
         k.appendChild(el('span', 'a', antwortText(b, z.antworten[b.id], z.daten.bogen) + (nurBestaetigt.indexOf(b.id) >= 0 ? ' (' + t('b_bestaetigt') + ')' : '')));
-        k.addEventListener('click', function () { if (zeileHier(i)) { aendern(b, i); return; } z.pos = i; frage(); });
+        k.addEventListener('click', function () { if (zeileHier(i) && b.seite !== 'kontakt') { aendern(b, i); return; } z.pos = i; z.zeigen = b.id; frage(); });
         li.appendChild(k);
         dl.appendChild(li);
       });
@@ -1719,7 +1875,7 @@
 
   if (typeof window !== 'undefined') window.PraxisherzFormular = {verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, b64: b64, vonB64: vonB64, tabletLesen: tabletLesen, tabletZurueck: tabletZurueck, schriftLesen: schriftLesen, schriftSetzen: schriftSetzen, schriftWahl: schriftWahl};
   if (typeof module === 'object' && module.exports) {
-    module.exports = {fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, istBekannt: istBekannt, alsZeile: alsZeile, bestaetigte: bestaetigte, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen};
+    module.exports = {fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, istBekannt: istBekannt, alsZeile: alsZeile, kontaktTeil: kontaktTeil, einverstanden: einverstanden, kontaktFehler: kontaktFehler, bestaetigte: bestaetigte, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen};
   }
   /** Am Tablet der Praxis keine Links aus der Seite heraus: Fußzeile zeigt nur den Hinweis auf die Anmeldung. */
   function fussTablet() {

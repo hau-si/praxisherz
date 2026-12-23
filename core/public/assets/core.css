@@ -5,7 +5,7 @@
   --grau-1: #fbfcfb; --grau-2: #f1f5f4; --grau-3: #eef4f1; --grau-4: #e3ebe8; --grau-5: #dce5e2; --grau-6: #cad8d2; --grau-7: #b9c7c3; --grau-8: #8a9b96; --grau-9: #5c6e69; --grau-10: #4f635e; --grau-11: #203c43; --grau-12: #1d2b27;
   --gruen-1: #f3faf7; --gruen-2: #e5f3ed; --gruen-3: #d5ebe4; --gruen-4: #bfe0d2; --gruen-5: #a3d0c2; --gruen-6: #2e9a6b; --gruen-7: #1f6f5c; --gruen-8: #12695d; --gruen-9: #315f53; --gruen-10: #16503f;
   --rot-1: #fff3ed; --rot-2: #fbeeea; --rot-3: #f9e4df; --rot-4: #f3c9c3; --rot-5: #f0b9a3; --rot-6: #d5281b; --rot-7: #c2410c; --rot-8: #c0392b; --rot-9: #b42318; --rot-10: #993d2b; --rot-11: #7f1d1d;
-  --gelb-1: #fff8e6; --gelb-2: #fff0ca; --gelb-3: #ecd28a; --gelb-4: #d99a00; --gelb-5: #886100; --gelb-6: #6b4d00;
+  --gelb-1: #fff8e6; --gelb-2: #fff0ca; --gelb-3: #ecd28a; --gelb-4: #d99a00; --gelb-5: #886100; --gelb-6: #6b4d00; --orange-1: #c2570c;
   /* Farben der Personen (Avatar, Kopf der Seitenleiste; Users::FARBEN): weiße Schrift darauf bleibt lesbar (mindestens 4,5:1). */
   --person-1: #1f7a62; --person-2: #2f6fb5; --person-3: #7b4bb7; --person-4: #b0407a; --person-5: #b83227; --person-6: #a85d0f; --person-7: #7a6c10; --person-8: #4d6b2f; --person-9: #1b7f8c; --person-10: #56616b;
   --person-11: #2b4a8b; --person-12: #5a55c8; --person-13: #9a3fa8; --person-14: #8c2f4f; --person-15: #7d5236; --person-16: #2e5d3a; --person-17: #0f6674; --person-18: #1d78a8; --person-19: #2f3a40; --person-20: #c2338f;
@@ -518,21 +518,38 @@ html.ohne-anker { overflow-anchor: none; }
 .pk-offen :is(a, button):not(.warn, .err) svg.ico { color: var(--gruen-9); }
 .pk-nichts { font-size: 13px; color: var(--grau-9); }
 .patient-karte svg.ico.pk-winkel { width: 14px; height: 14px; flex: none; transform: rotate(90deg); }
-[aria-expanded="true"] > svg.ico.pk-winkel, [aria-expanded="true"] .pk-ja svg.ico.pk-winkel { transform: rotate(-90deg); }
+[aria-expanded="true"] > svg.ico.pk-winkel { transform: rotate(-90deg); }
 .pk-rufe { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .pk-rufe button.pk-andere { width: 22px; height: 34px; min-height: 0; margin: 0 0 0 -4px; padding: 0; border: 0; background: none; color: var(--gruen-9); display: inline-grid; place-items: center; }
 .schmal > .pk-rufe { padding: 0 8px 8px 0; }
 .schmal .pk-reihe .pk-rufe { order: -1; margin-right: 4px; }
-button.pk-einw { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; align-self: flex-start; gap: 1px 8px; width: auto; max-width: 100%; min-height: 0; margin: 2px 0 0 -4px; padding: 1px 4px; border: 0; border-radius: 6px; background: none; color: var(--grau-9); font: inherit; font-size: 13px; text-align: left; }
-.pk-reihe > button.pk-einw { align-self: center; margin: 0; }
+/* Einwilligungen als kleine Symbole mit Zeichen (✓ ja, ? offen, ✕ nein); ein Klick öffnet die Tafel (Wahl des Nutzers 23.12.2026: Entwurf C) */
+button.pk-einw { display: inline-flex; flex: none; align-items: center; gap: 10px; width: auto; min-height: 0; margin: 0; padding: 4px 8px 6px 4px; border: 0; border-radius: 10px; background: none; }
 button.pk-einw:hover { background: var(--grau-2); }
-.pk-text button.pk-einw span { font-size: 13px; color: inherit; }
-.pk-text button.pk-einw .pk-ja.ok, .pk-ja.ok { color: var(--gruen-10); }
-.pk-text button.pk-einw .pk-ja.warn, .pk-ja.warn { color: var(--gelb-5); }
-.pk-text button.pk-einw .pk-ja.err, .pk-ja.err { color: var(--rot-9); }
-.pk-ja { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
-.pk-ja svg.ico { width: 14px; height: 14px; flex: none; }
-.pk-ja svg.ico.pk-winkel { color: var(--grau-9); margin-left: 4px; }
+.patient-karte.schmal button.pk-einw { gap: 7px; padding: 2px 5px 6px 0; }
+.pk-knoepfe > button.pk-einw:not(:last-child) { margin-right: 14px; position: relative; }
+.pk-knoepfe > button.pk-einw:not(:last-child)::after { content: ""; position: absolute; right: -11px; top: 4px; bottom: 4px; width: 1px; background: var(--grau-5); }
+.pk-ja { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: var(--grau-3); color: var(--grau-9); }
+.pk-ja svg.ico { width: 17px; height: 17px; }
+.pk-ja i { position: absolute; right: -5px; bottom: -5px; width: 16px; height: 16px; border: 2px solid var(--weiss); border-radius: 999px; font: 700 12px/12px sans-serif; text-align: center; background: var(--grau-9); color: var(--weiss); }
+.pk-ja.ok { background: var(--gruen-2); color: var(--gruen-10); } .pk-ja.ok i { background: var(--gruen-9); }
+.pk-ja.warn { background: var(--gelb-2); color: var(--gelb-5); } .pk-ja.warn i { background: var(--gelb-5); }
+.pk-ja.err { background: var(--rot-3); color: var(--rot-9); } .pk-ja.err i { background: var(--rot-9); }
+.pk-wort { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pk-namezeile { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.pk-namezeile > .pk-name, .pk-namezeile > strong { min-width: 0; }
+.pk-vers, button.pk-vers { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 8px; font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1; }
+.pk-vers.g { background: var(--gruen-7); color: var(--weiss); }
+.pk-vers.h { background: var(--orange-1); color: var(--weiss); }
+.pk-vers.p { background: var(--blau-4); color: var(--weiss); }
+.pk-vers.q { background: var(--gelb-2); color: var(--gelb-6); }
+button.pk-vers:hover { filter: brightness(.94); }
+.pk-versicherung { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.pk-versicherung button { width: auto; min-height: 0; margin: 0; padding: 7px 12px; font-size: 14px; }
+.pk-versicherung button[aria-pressed="true"] { opacity: 1; background: var(--gruen-2); }
+.pk-allem { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.pk-allem button { width: auto; min-height: 0; margin: 0; padding: 7px 12px; font-size: 14px; }
+.pk-geprueft { margin: 0; }
 .pk-feld { border-top: 1px solid var(--grau-4); padding: 10px 0 4px; margin: 8px 0 0; }
 .pk-liste { list-style: none; display: grid; gap: 2px; }
 .pk-liste a { display: inline-block; padding: 5px 0; font-size: 14px; color: var(--gruen-9); }
@@ -559,20 +576,6 @@ button.pk-einw:hover { background: var(--grau-2); }
 .pk-schritte button, .pk-schritte a.button { min-height: 0; padding: 7px 11px; font-size: 13px; margin: 0; }
 .pk-schritte .loeschen-frage button { padding: 0; }
 /* „Daten prüfen“ und Marken in der Patientenkarte: „Privat“ (Knopf mit Rückfrage; gesetzt nur Anzeige), „Daten geprüft …“, Vergleich „Bisher | Neu“ */
-.pk-unten { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin-top: 2px; }
-.patient-karte.eng .pk-einw-titel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.pk-unten button.pk-einw { margin-top: 0; align-self: center; }
-.pk-marken { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
-.pk-text .pk-marken .pk-ja span { color: inherit; }
-.pk-text .pk-marken .pk-ja.ok, .pk-text .pk-marken .pk-ja.ok span { color: var(--gruen-10); }
-.pk-text .pk-marken .pk-ja.warn, .pk-text .pk-marken .pk-ja.warn span { color: var(--gelb-5); }
-.pk-marken .pk-ja { font-size: 13px; }
-/* Schmale Karte: der grüne Knopf „Daten prüfen“ steht direkt daneben und sagt dasselbe */
-.schmal .pk-reihe:has(> .pk-pruef:not(.laeuft)) .pk-marken .pk-ja.warn { display: none; }
-.schmal .pk-reihe > .pk-pruef, .schmal .pk-reihe > .pk-marken { order: 2; }
-button.pk-privat, .pk-knoepfe form.inline button.pk-privat:not(.danger):not(.primary) { width: auto; min-height: 0; margin: 0; padding: 1px 8px; border: 1px dashed var(--grau-6); border-radius: 999px; background: none; color: var(--grau-9); font: inherit; font-size: 12px; font-weight: 600; line-height: 1.5; }
-button.pk-privat:hover, .pk-knoepfe form.inline button.pk-privat:not(.danger):not(.primary):hover { border-color: var(--gruen-9); color: var(--gruen-9); }
-span.pk-privat.an, .pk-text .pk-marken span.pk-privat.an { display: inline-block; flex: none; padding: 1px 8px; border: 1px solid var(--blau-5); border-radius: 999px; background: var(--blau-1); color: var(--blau-5); font-size: 12px; font-weight: 700; line-height: 1.5; }
 .pk-pruef { display: inline-flex; align-items: center; gap: 1px; flex: none; }
 .pk-pruef button { width: auto; min-height: 34px; margin: 0; padding: 6px 12px; font-size: 14px; }
 .pk-reihe > .pk-pruef button { min-height: 30px; padding: 4px 10px; font-size: 13px; }
@@ -603,13 +606,19 @@ span.pk-privat.an, .pk-text .pk-marken span.pk-privat.an { display: inline-block
 .vz-pruefung { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .vz-pruefung input[type="number"][name] { width: 84px; min-width: 0; margin: 0; }
 /* Praxis → Verzeichnis, Karte „Einwilligungen“: je Art eine Zeile (Name | Stand | Knöpfe) */
-.vz-einw { display: grid; grid-template-columns: 170px minmax(210px, 1fr) fit-content(50%); gap: 4px 14px; align-items: center; padding: 8px 0; border-top: 1px solid var(--grau-4); font-size: 14px; }
+.vz-einw { display: grid; grid-template-columns: 170px minmax(0, 1fr) fit-content(50%); gap: 4px 14px; align-items: center; padding: 9px 0; border-top: 1px solid var(--grau-4); font-size: 14px; }
 .vz-einw :is(h4, p) { margin: 0; font-size: 14px; }
 .vz-einw .vz-reihe { justify-content: flex-end; }
-.vz-einw .vz-reihe button { min-height: 34px; margin: 0; padding: 6px 11px; font-size: 13px; }
-.vz-einw .vz-reihe .loeschen-frage button { padding: 0; }
-.vz-einw-mehr { grid-column: 1 / -1; }
-@media (max-width: 1400px) { .vz-einw { grid-template-columns: 1fr; } .vz-einw .vz-reihe { justify-content: flex-start; } }
+:is(.vz-einw, .vz-mail) .vz-reihe button { min-height: 34px; margin: 0; padding: 6px 11px; font-size: 13px; }
+:is(.vz-einw, .vz-mail) .vz-reihe .loeschen-frage button { padding: 0; }
+.vz-mail { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin: 4px 0 10px; padding: 10px 14px; border: 1px solid var(--gelb-3); border-radius: 12px; background: var(--gelb-1); font-size: 14px; }
+.vz-mail p { margin: 0; flex: 1 1 260px; }
+.vz-mail.ok { background: var(--gruen-1); border-color: var(--gruen-3); } .vz-mail.err { background: var(--rot-2); border-color: var(--rot-4); }
+.vz-mail-mehr { margin: 0 0 10px; font-size: 14px; }
+.vz-passwort { display: none; }
+#einwilligungen:has(:is([name="rechnung"], [name="dokumente"])[value="mail"]:checked) .vz-passwort { display: grid; }
+.vz-fuss { margin: 12px 0 0; }
+@media (max-width: 760px) { .vz-einw { grid-template-columns: 1fr; } .vz-einw .vz-reihe { justify-content: flex-start; } .vz-einw .vz-reihe:empty { display: none; } }
 .vz-pruefung select { width: auto; margin: 0; }
 @media (max-width: 1000px) { .pk-tafel .pk-zeile { grid-template-columns: 1fr; padding-bottom: 8px; border-bottom: 1px solid var(--grau-3); } .pk-schritte { justify-content: flex-start; } }
 @media (max-width: 640px) {
@@ -1327,7 +1336,6 @@ input[type="file"]::file-selector-button:hover { background: var(--gruen-2); }
 .vz-nummern legend { font-weight: 700; padding: 0; margin-bottom: 4px; }
 .vz-nr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; }
 .vz-nr input { margin: 0; }
-.vz-wunsch { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
 .vz-wt { display: block; font-size: 13px; font-weight: 700; margin-bottom: 4px; }
 .vz-seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .vz-seg label { margin: 0; cursor: pointer; }

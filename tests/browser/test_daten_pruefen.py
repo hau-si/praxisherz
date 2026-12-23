@@ -146,6 +146,23 @@ class DatenPruefen(unittest.TestCase):
         self.bild(tb, 'offen')
         self.passt(tb)
 
+        # Ein Tipp für alles Offene; ein „Nein“ bleibt stehen. Danach wieder zurück auf offen.
+        alles = tb.get_by_role('button', name='Ja, mit allem einverstanden')
+        einw = tb.locator('.dt-einw')
+        einw.nth(1).get_by_role('button', name='Nein').click()
+        alles.click()
+        self.assertEqual(einw.locator('[aria-pressed=true]').all_inner_texts(), ['Ja', 'Nein', 'Ja'])
+        self.assertEqual(tb.locator('.dt-rechnung [aria-pressed=true]').inner_text(), 'Per E-Mail')
+        self.assertFalse(alles.is_visible(), 'nichts mehr offen')
+        einw.nth(1).get_by_role('button', name='Ja').click()
+        self.assertEqual(alles.get_attribute('aria-pressed'), 'true')
+        self.bild(tb, 'alles-ja')
+        self.passt(tb)
+        for n in range(3):
+            einw.nth(n).get_by_role('button', name='Ja').click()
+        tb.locator('.dt-rechnung [aria-pressed=true]').click()
+        self.assertEqual(tb.locator('.dt-blatt .dt-option[aria-pressed=true]').count(), 0)
+
         # Handynummer ändern: Festnetz wird abgelehnt, danach die neue
         tb.get_by_role('button', name='Handy ändern').click()
         tb.locator('#dt-handy').fill('030 123456')

@@ -1,5 +1,40 @@
 [
   {
+    "version": "0.22.0-beta.470",
+    "punkte": [
+      {
+        "titel": "Patientenkopf mit kleinen Symbolen",
+        "text": "E-Mail, SMS, Erinnerungen, Datenschutz und Rechnungsweg stehen jetzt als kleine Symbole neben dem Patienten: Haken heißt Ja, Fragezeichen offen, Kreuz Nein. Ein Klick zeigt alles dazu. Groß vor dem Namen sehen Sie die Versicherung: P privat, H HZV, G gesetzlich oder ?; ändern geht nur nach einer Rückfrage.",
+        "link": "",
+        "modul": ""
+      },
+      {
+        "titel": "HZV-Patienten als Liste einlesen",
+        "text": "Genauso wie die Privatpatienten: in T2med eine Suche mit allen HZV-Patienten ausgeben und die Datei hier ablegen. Nach einer Vorschau steht das H vor jedem Namen.",
+        "link": "/verwaltung/patienten?ansicht=einlesen#hzv",
+        "modul": ""
+      },
+      {
+        "titel": "Aufnahmebogen: Kontakt und Einwilligungen auf einer Seite",
+        "text": "Der Patient beantwortet E-Mail-Adresse, Handynummer und alle Einwilligungen auf einer Seite und nur einmal; „Ja, mit allem einverstanden“ genügt. Die Antworten stehen danach von selbst im Verzeichnis. Bitte den Briefkasten auf dem Webspace aktualisieren.",
+        "link": "",
+        "modul": "fragebogen"
+      },
+      {
+        "titel": "Allem mündlich zugestimmt",
+        "text": "Im Verzeichnis und im Patientenkopf setzen Sie mit einem Klick alles Offene auf Ja. Bis zur Unterschrift fragt Praxisherz vor jedem Versand per E-Mail weiter nach.",
+        "link": "/verwaltung/patienten",
+        "modul": ""
+      },
+      {
+        "titel": "„Daten prüfen“ mit einem Tipp",
+        "text": "Der Patient tippt am Tablet oder Pad auf „Ja, mit allem einverstanden“ und unterschreibt. Einzelnes kann er weiter mit „Nein“ beantworten. Für das Tablet bitte den Briefkasten auf dem Webspace aktualisieren.",
+        "link": "",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.469",
     "punkte": [
       {

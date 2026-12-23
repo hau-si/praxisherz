@@ -32,13 +32,23 @@ final class Sammelbogen {
         foreach ($sprachen ?? [] as $code) $sp[$code] = ['titel' => '', 'einleitung' => '', 'bausteine' => []];
         $aus = [];
         $versfrage = '';
+        $kontakt = [];      // Telefonnummer und E-Mail: nur im ersten Bogen gefragt, die Antwort gilt für alle
         foreach ($teile as $n => $t) {
             $map = [];
             $doppelt = [];
             foreach ($t['bogen']['bausteine'] as $b) {
                 // Frage nach der Versicherung (Wege): der Patient beantwortet sie nur einmal, die Antwort gilt für alle Bögen.
                 if (($b['versfrage'] ?? false) && $versfrage !== '') { $map[$b['id']] = $versfrage; $doppelt[$b['id']] = true; continue; }
+                $art = Kontaktseite::kontaktfrage($b);
+                if ($art !== '' && isset($kontakt[$art])) {
+                    $map[$b['id']] = $kontakt[$art];
+                    $doppelt[$b['id']] = true;
+                    if (!empty($b['pflicht'])) foreach ($bausteine as &$x) if ($x['id'] === $kontakt[$art]) $x['pflicht'] = true;
+                    unset($x);
+                    continue;
+                }
                 $map[$b['id']] = $frei($b['id']);
+                if ($art !== '') $kontakt[$art] = $map[$b['id']];
                 if ($b['versfrage'] ?? false) $versfrage = $map[$b['id']];
             }
             $trenner = $frei('teil' . ($n + 1));

@@ -435,8 +435,8 @@ final class Web {
         if (!$this->darfPatienten()) throw new Problem('Für das Verzeichnis fehlt das Recht (Praxis → Benutzer und Gruppen).', 403);
         $p = PatientenSeite::PFAD;
         $wer = (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
-        $liste = [$p . '/einlesen' => 'alle', $p . '/privat' => 'privat'][$r->path] ?? null;       // ganze Patientenliste | nur die Privatpatienten
-        if (!$get && ($liste !== null || $r->path === $p . '/einlesen/lesen' || $r->path === $p . '/privat/lesen')) {
+        $liste = [$p . '/einlesen' => 'alle', $p . '/privat' => 'privat', $p . '/hzv' => 'hzv'][$r->path] ?? null;       // ganze Patientenliste | nur die Privat- oder HZV-Patienten
+        if (!$get && ($liste !== null || $r->path === $p . '/einlesen/lesen' || $r->path === $p . '/privat/lesen' || $r->path === $p . '/hzv/lesen')) {
             try {
                 if ($liste === null) return Response::json(['ok' => true] + Verzeichnis::importLesen(0.7));
                 return Response::json(['ok' => true] + Verzeichnis::importTeil($r->body, (int)$r->get('von', 12), (int)$r->get('gesamt', 12), null, $liste));
@@ -455,7 +455,12 @@ final class Web {
                 switch ($aktion) {
                     case 'speichern':
                         $rid = Verzeichnis::speichern($rid, $r->post, $art, $wer);
-                        $this->flash('Gespeichert.');
+                        $alles = '';
+                        if ($art === 'patient') {
+                            Verzeichnis::einwilligungenAusFormular($rid, $r->post, $wer);
+                            if ($r->field('alles', 2) === '1') $alles = ' ' . Verzeichnis::allesMuendlich($rid, $wer);
+                        }
+                        $this->flash('Gespeichert.' . $alles);
                         return Response::redirect($p . '?' . http_build_query(array_filter(['art' => $art === 'fest' ? 'fest' : '', 'id' => $rid])));
                     case 'bereich-speichern':
                         $bid = Verzeichnis::bereichSpeichern($rid, (int)$r->field('bid', 12), $r->post, $wer);
@@ -478,10 +483,6 @@ final class Web {
                         Verzeichnis::geprueftSetzen($rid, $wer);
                         $this->flash('Vermerkt: Daten geprüft.');
                         return Response::redirect($p . '?id=' . $rid);
-                    case 'versicherung':
-                        Verzeichnis::versicherungSetzen($rid, $r->field('wert', 12), $wer);
-                        $this->flash($r->field('wert', 12) === 'privat' ? 'Als „Privat“ markiert.' : 'Marke „Privat“ entfernt.');
-                        return Response::redirect($p . '?id=' . $rid);
                     case 'pruefung':
                         Verzeichnis::pruefungSpeichern($r->field('zahl', 5), $r->field('einheit', 10));
                         $this->flash('Gespeichert.');
@@ -500,12 +501,13 @@ final class Web {
                         $this->audit->write((string)$this->session['login'], 'verzeichnis-eingelesen', (string)$erg['zeilen']);
                         $this->flash('Eingelesen: ' . $erg['neu'] . ' neu, ' . $erg['geaendert'] . ' geändert.');
                         return Response::redirect($p);
-                    case 'privat-anwenden':
-                        $erg = Verzeichnis::privatListe(true, $wer);
-                        $n = $erg['neu'] + $erg['gesetzlich'];
-                        $this->audit->write((string)$this->session['login'], 'verzeichnis-privatliste', (string)$n);
-                        $this->flash($n === 0 ? 'Es gab nichts zu ändern.' : ($n === 1 ? '1 Patient ist jetzt als „Privat“ markiert.' : $n . ' Patienten sind jetzt als „Privat“ markiert.'));
-                        return Response::redirect($p . '?filter=privat');
+                    case 'versliste-anwenden':
+                        $erg = Verzeichnis::versListe(true, $wer);
+                        $n = $erg['setzen'];
+                        $this->audit->write((string)$this->session['login'], 'verzeichnis-versliste', $erg['ziel'] . ' ' . $n);
+                        $wort = '„' . Verzeichnis::VERSICHERUNG[$erg['ziel']] . '“';
+                        $this->flash($n === 0 ? 'Es gab nichts zu ändern.' : ($n === 1 ? '1 Patient ist jetzt als ' . $wort . ' markiert.' : $n . ' Patienten sind jetzt als ' . $wort . ' markiert.'));
+                        return Response::redirect($p . '?filter=' . $erg['ziel']);
                     case 'import-abbrechen':
                         Verzeichnis::importAbbrechen();
                         return Response::redirect($p . '?ansicht=einlesen');
@@ -533,14 +535,14 @@ final class Web {
                 $bidF = (int)$r->field('bid', 12);
                 $r = new Request('GET', $p, array_filter(['art' => $art === 'fest' ? 'fest' : '', 'id' => $rid > 0 ? (string)$rid : '', 'neu' => $rid > 0 ? '' : ($aktion === 'speichern' ? '1' : ''),
                     'b' => $aktion === 'bereich-speichern' && $bidF > 0 ? (string)$bidF : '', 'bneu' => $aktion === 'bereich-speichern' && $bidF === 0 ? '1' : '',
-                    'ansicht' => in_array($aktion, ['einstellungen', 'pruefung', 'regeln', 'alle-loeschen', 'import-anwenden', 'privat-anwenden'], true) ? (in_array($aktion, ['import-anwenden', 'privat-anwenden'], true) ? 'pruefen' : 'einstellungen') : '']));
+                    'ansicht' => in_array($aktion, ['einstellungen', 'pruefung', 'regeln', 'alle-loeschen', 'import-anwenden', 'versliste-anwenden'], true) ? (in_array($aktion, ['import-anwenden', 'versliste-anwenden'], true) ? 'pruefen' : 'einstellungen') : '']));
             }
         }
         $ansicht = $r->get('ansicht', 20);
         $seite = new PatientenSeite((string)$this->session['csrf'], ((int)$this->session['user_admin'] === 1), isset($this->patientenNutzer()['fragebogen']));
         $st = Verzeichnis::stand();
         if ($ansicht === 'pruefen' && Verzeichnis::importOffen()) {
-            try { $body = Verzeichnis::importArt() === 'recall' ? $seite->einlesen($st) : (Verzeichnis::importArt() === 'privat' ? $seite->pruefenPrivat(Verzeichnis::privatListe()) : $seite->pruefen(Verzeichnis::abgleich())); } catch (\InvalidArgumentException $e) { $fehler ??= $e->getMessage(); $body = $seite->einlesen($st); }
+            try { $body = Verzeichnis::importArt() === 'recall' ? $seite->einlesen($st) : (isset(Verzeichnis::VERSLISTE[Verzeichnis::importArt()]) ? $seite->pruefenVers(Verzeichnis::versListe()) : $seite->pruefen(Verzeichnis::abgleich())); } catch (\InvalidArgumentException $e) { $fehler ??= $e->getMessage(); $body = $seite->einlesen($st); }
         } elseif ($ansicht === 'einlesen' || $ansicht === 'pruefen') $body = $seite->einlesen($st);
         elseif ($ansicht === 'einstellungen') $body = $seite->einstellungen($st, array_values($this->patientenNutzer()));
         elseif ($ansicht === 'uebersicht') {

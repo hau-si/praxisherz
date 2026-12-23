@@ -804,6 +804,51 @@ func TitelAuf(teile []Teil, x, y float64) string {
 	return ""
 }
 
+// schwebeFarbe: Farbe eines Knopfs, solange die Maus darauf steht: Helles wird sichtbar grün, Kräftiges etwas dunkler.
+func schwebeFarbe(c uint32) uint32 {
+	r, g, b := c>>16&0xFF, c>>8&0xFF, c&0xFF
+	if r+g+b > 600 {
+		return 0xbfe0d2 // --gruen-4 der Basis
+	}
+	return r*4/5<<16 | g*4/5<<8 | b*4/5
+}
+
+// Schwebt: Teile fürs Zeichnen, der Knopf unter der Maus hervorgehoben (die Liste für Klicks bleibt unverändert); nr = seine Stelle, -1 = keiner.
+func Schwebt(teile []Teil, x, y float64) ([]Teil, int) {
+	k := TrefferAuf(teile, x, y)
+	if k == nil {
+		return teile, -1
+	}
+	nr := 0
+	for i := range teile {
+		if &teile[i] == k {
+			nr = i
+		}
+	}
+	aus := append([]Teil{}, teile...)
+	if k.Art == "kasten" { // Schalter der Warteschlange
+		aus[nr].Farbe = schwebeFarbe(k.Farbe)
+		return aus, nr
+	}
+	if nr > 0 { // Fläche oder Rand genau dahinter: runder Knopf, Knopf mit Worten, „2 ▾“
+		if v := teile[nr-1]; (v.Art == "kasten" || v.Art == "rahmen") && v.X == k.X && v.Y == k.Y && v.W == k.W && v.H == k.H {
+			if v.Art == "rahmen" {
+				aus[nr-1].Art, aus[nr-1].Farbe = "kasten", schwebeFarbe(fWeiss)
+			} else {
+				aus[nr-1].Farbe = schwebeFarbe(v.Farbe)
+			}
+			return aus, nr
+		}
+	}
+	// Nur Schrift oder Zeichen: eine Fläche dahinter
+	f := Teil{Art: "kasten", X: k.X, Y: k.Y, W: k.W, H: k.H, Rund: 8, Farbe: 0xe5f3ed}
+	if k.Art == "text" && !k.Umbruch {
+		f.Y, f.H = k.Y+3, k.H-6
+		f.X, f.W = k.X-6, k.W+12
+	}
+	return append(aus[:nr:nr], append([]Teil{f}, aus[nr:]...)...), nr
+}
+
 // ---- Weg der Skripte (Linux, macOS): praxisherz-starter --telefon <was> -------------------------------------------------------------
 
 // telSkript beantwortet eine Anfrage des Symbols als JSON {ok, text, …}. Suchtexte und Nummern kommen über die Standardeingabe.

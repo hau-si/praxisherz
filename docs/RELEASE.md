@@ -1,5 +1,21 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.470
+
+- **Patientenkopf aufgeräumt:** Einwilligungen stehen als kleine Symbole (E-Mail, SMS, Erinnerungen, PVS, Datenschutz, Rechnungsweg) mit ✓ ja, ? offen,
+  ✕ nein. Ein Klick darauf zeigt wie bisher alles mit den nächsten Schritten. Groß vor dem Namen steht die Versicherung: P (blau), H = HZV
+  (orange), G (grün) oder ?. Ändern geht in alle Richtungen, immer nur nach einer Rückfrage.
+- **HZV als dritte Versicherung** im Verzeichnis mit eigenem Filter. HZV-Patienten gelten überall sonst als gesetzlich versichert. Einlesen als Liste (CSV)
+  wie bei den Privatpatienten (Praxis → Verzeichnis → Liste einlesen): „Gesetzlich“ wird dabei „HZV“, „Privat“ bleibt stehen und wird genannt.
+- **Verzeichnis: eine Karte „Wünsche und Einwilligungen“** statt zwei. Oben steht einmal, ob E-Mail erlaubt ist und was fehlt. SMS und Erinnerungen sind
+  „Offen, Ja, Nein“. Gespeichert wird nur, was auf der Seite geändert wurde; eine Antwort des Patienten von eben geht nicht verloren.
+- **„Allem mündlich zugestimmt“** setzt mit einem Klick alles Offene auf Ja (E-Mail, SMS, Erinnerungen, Rechnungen und Dokumente per E-Mail, Passwort per
+  SMS). Ein „Nein“ und eine getroffene Wahl bleiben; die Abrechnung über die PVS gehört nie dazu. Bis zur Unterschrift kommt vor jedem Versand weiter eine
+  Rückfrage. Wer Rechnungen oder Dokumente von Hand auf E-Mail stellt, vermerkt damit auch die mündliche Zustimmung.
+- **Agent 2.27.0:** Symbole und Knöpfe im Fenster des Agenten und im Fenster „Anruf“ färben sich, wenn die Maus darauf steht (Windows, macOS, Linux). Nicht
+  unter Windows oder am Mac geprüft.
+- Schnittstelle der Karte: Feld `versicherung` statt `privat`, Schritte `versicherung` und `alles-muendlich`. Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.469
 
 - **Recall (Praxis → Recall):** Patienten an einen Termin erinnern, eine Karte je Anlass (Grippeimpfung, Gesundheitsuntersuchung, Sono-Kontrolle,

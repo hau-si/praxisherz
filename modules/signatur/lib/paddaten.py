@@ -22,6 +22,7 @@ JA_NEIN = 132
 PVS_SCHRIFT, PVS_ZEILE = 26, 37
 PVS_TEXT, PVS_FRAGE = 'pvs', 'einw_abrechnung'
 PRIVAT = 1                           # Stelle von „Privat“ in PraxisherzDaten::VERSICHERUNG (Test in tests/daten.php)
+ALLES = 'Ja, mit allem einverstanden'
 NAMEN = {'einw_email': 'E-Mail', 'einw_sms': 'SMS', 'einw_erinnerung': 'Erinnerungen', PVS_FRAGE: 'Abrechnung über die PVS'}
 # Gleiche Regeln und gleicher Wortlaut wie Verzeichnis::handy|email und PraxisherzDaten::pruefen der Basis (Test in tests/signatur.php).
 KEIN_HANDY = 'Das ist keine Handynummer (z. B. 0170 1234567).'
@@ -173,6 +174,21 @@ def antippen(bloecke: list[dict], antworten: dict, taste: str) -> None:
         antworten['rechnung'] = b['vorwahl']      # abgewählt: wieder der gespeicherte Weg
 
 
+def einverstanden(bloecke: list[dict], antworten: dict) -> dict:
+    """„Ja, mit allem einverstanden“: was ein Tipp setzt (wie einverstanden() in briefkasten/public/daten.js) – nur Offenes, nie über ein „Nein“, nie die
+    Verrechnungsstelle. {} oder weniger als zwei Fragen auf der Seite: kein Knopf."""
+    fragen = [b['id'] for b in bloecke if b['id'].startswith('einw_') and b['id'] != PVS_FRAGE]
+    neu = {f: 0 for f in fragen if antworten.get(f) is None}
+    if len(fragen) < 2 or not neu:
+        return {}
+    b = _block(bloecke, 'rechnung')
+    if b is not None and privat(bloecke, antworten) and antworten.get('rechnung') is None and (antworten.get('kontakt') or {}).get('email'):
+        mail = (neu | {k: w for k, w in antworten.items() if w is not None}).get('einw_email')
+        if mail == 0 or (mail is None and b.get('email_stand') == 'ja'):
+            neu['rechnung'] = 0
+    return neu
+
+
 def eingabe(bloecke: list[dict], antworten: dict, feld: str, wert: str) -> None:
     """Geänderte Angabe übernehmen; leer = wieder die bisherige."""
     antworten['kontakt'][feld] = wert.strip() or str(((_block(bloecke, 'kontakt') or {}).get('werte') or {}).get(feld, ''))
@@ -246,7 +262,13 @@ def zeichne(bloecke: list[dict], antworten: dict, hinweis: str = '') -> dict:
     name, text = hauptknopf(bloecke, antworten)
     oben, hoch = ps.HOEHE - ps.FUSS + 14, ps.FUSS - 40
     tasten['Abbrechen'] = (ps.RAND, oben, 260, hoch)
-    tasten[name] = (ps.RAND + 284, oben, RECHTS - ps.RAND - 284, hoch)
+    links = ps.RAND + 284
+    if einverstanden(bloecke, antworten):         # in der Knopfreihe: Die Seite bleibt eine Seite
+        tasten[ALLES] = (links, oben, 460, hoch)
+        _taste(d, tasten[ALLES], ALLES)
+        links += 484
+        text = 'Zur Unterschrift' if text == 'Weiter zur Unterschrift' else text
+    tasten[name] = (links, oben, RECHTS - links, hoch)
     ps.knopf(d, tasten['Abbrechen'], 'Abbrechen')
     ps.knopf(d, tasten[name], text, True)
     return {'bild': bild, 'knoepfe': tasten}

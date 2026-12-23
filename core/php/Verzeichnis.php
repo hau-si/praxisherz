@@ -38,7 +38,11 @@ final class Verzeichnis {
         'erinnerung' => ['einw_erinnerung', 'Erinnerungen', 'einwilligung_erinnerung'],
         'abrechnung' => ['einw_abrechnung', 'Abrechnung über PVS', 'einwilligung_abrechnung']];
     /** Versicherung (Fassung 7): nur von Hand oder durch eine ausdrückliche Meldung, nie aus Rechnungen geschlossen (die gibt es auch für gesetzlich Versicherte). */
-    public const VERSICHERUNG = ['' => 'Nicht festgelegt', 'privat' => 'Privat', 'gesetzlich' => 'Gesetzlich'];
+    public const VERSICHERUNG = ['' => 'Nicht festgelegt', 'privat' => 'Privat', 'hzv' => 'HZV', 'gesetzlich' => 'Gesetzlich'];
+    /** Gesetzlich versichert; „hzv“ = dazu in die Hausarztzentrierte Versorgung eingeschrieben. Module behandeln beides gleich. */
+    public const KASSE = ['gesetzlich', 'hzv'];
+    /** Listen aus T2med, die nur die Versicherung setzen (Verzeichnis::versListe): Name in der Oberfläche. */
+    public const VERSLISTE = ['privat' => 'Privatpatienten', 'hzv' => 'HZV-Patienten'];
     /** Geschlecht (Fassung 9, Kennungen wie in FHIR): aus der Spalte der Liste aus T2med oder von Hand, nie aus Anrede oder Vornamen geraten. */
     public const GESCHLECHT = ['' => 'Unbekannt', 'female' => 'Weiblich', 'male' => 'Männlich', 'other' => 'Divers'];
     /** Patientendaten erneut prüfen nach so vielen Monaten (0 = nie). */
@@ -628,7 +632,7 @@ final class Verzeichnis {
 
     /** Filter der Patientenliste (Seite Praxis → Verzeichnis). */
     public const FILTER = ['email' => ['E-Mail', "email <> ''"], 'wunsch' => ['Wunsch E-Mail', "(rechnung = 'mail' OR dokumente = 'mail')"],
-        'einw' => ['Einwilligung', "einw = 'ja'"], 'privat' => ['Privat', "versicherung = 'privat'"], 'hand' => ['von Hand', "(quelle = 'hand' OR hand = 1)"]];
+        'einw' => ['Einwilligung', "einw = 'ja'"], 'privat' => ['Privat', "versicherung = 'privat'"], 'hzv' => ['HZV', "versicherung = 'hzv'"], 'hand' => ['von Hand', "(quelle = 'hand' OR hand = 1)"]];
 
     /** Zahl der Patienten je Filter (und alle). */
     public static function zahlen(): array {
@@ -797,6 +801,8 @@ final class Verzeichnis {
             $roh = self::text($p['handy'] ?? ($alt['handy'] ?? ''), 40);
             $handy = $roh === '' ? '' : self::handy($roh);
             if ($roh !== '' && $handy === '') throw new \InvalidArgumentException('Das ist keine Handynummer (z. B. 0170 1234567).');
+            // Nur, was auf der Seite geändert wurde: Die Antwort des Patienten kann seit dem Öffnen gekommen sein
+            if ($alt) foreach (['rechnung', 'dokumente', 'passwort'] as $f) if (isset($p['vorher_' . $f]) && ($p[$f] ?? null) === $p['vorher_' . $f]) unset($p[$f]);
             $rechnung = self::wahl($p, 'rechnung', self::RECHNUNG, (string)($alt['rechnung'] ?? ''));
             $dokumente = self::wahl($p, 'dokumente', self::DOKUMENTE, (string)($alt['dokumente'] ?? ''));
             $passwort = self::wahl($p, 'passwort', self::PASSWORT, (string)($alt['passwort'] ?? ''));
@@ -970,6 +976,70 @@ final class Verzeichnis {
         $db->commit();
     }
 
+    /**
+     * „Allem mündlich zugestimmt“ (Wunsch des Nutzers 23.12.2026): was dabei gesetzt wird – nur Offenes, nie ein „Nein“ oder eine getroffene Wahl.
+     * Ohne Adresse bzw. Handynummer bleibt der Weg offen. Die Abrechnung über die PVS gehört nie dazu (nur mit Unterschrift).
+     * @return array<string,string> email | sms | erinnerung => 'ja', dazu rechnung | dokumente | passwort => neuer Wert
+     */
+    public static function allesMuendlichFelder(array $e): array {
+        $ew = self::einwilligungen($e);
+        $mail = (string)$e['email'] !== '';
+        $handy = self::handyVon($e) !== '';
+        $offen = static fn(string $a): bool => !in_array($ew[$a]['stand'], ['ja', 'nein'], true);
+        $o = [];
+        if ($mail && $offen('email')) $o['email'] = 'ja';
+        if ($handy && $offen('sms')) $o['sms'] = 'ja';
+        if (($mail || $handy) && $offen('erinnerung')) $o['erinnerung'] = 'ja';
+        if ($mail && ($ew['email']['stand'] === 'ja' || isset($o['email']))) {
+            foreach (['rechnung' => 'mail', 'dokumente' => 'mail'] as $f => $w) if ((string)$e[$f] === '') $o[$f] = $w;
+            if ($handy && (string)$e['passwort'] === '') $o['passwort'] = 'sms';
+        }
+        return $o;
+    }
+
+    /** Setzt allesMuendlichFelder() und sagt, was fehlt. Vor dem Versand per E-Mail kommt bis zur Unterschrift weiter eine Rückfrage. */
+    public static function allesMuendlich(int $rid, string $wer): string {
+        $e = self::eintrag($rid);
+        if (!$e || $e['art'] !== 'patient') throw new \InvalidArgumentException('Diesen Patienten gibt es nicht mehr.');
+        $f = self::allesMuendlichFelder($e);
+        $fehlt = implode(' und ', array_filter([(string)$e['email'] === '' ? 'E-Mail-Adresse' : '', self::handyVon($e) === '' ? 'Handynummer' : '']));
+        if (!$f) throw new \InvalidArgumentException($fehlt !== '' ? 'Nichts zu setzen: ' . $fehlt . ' fehlt.' : 'Hier ist nichts mehr offen.');
+        foreach (['email', 'sms', 'erinnerung'] as $art) if (isset($f[$art])) self::einwilligungSetzen($rid, 'ja', 'muendlich', $wer, null, $art);
+        self::wuenscheSetzen($rid, array_intersect_key($f, ['rechnung' => 1, 'dokumente' => 1, 'passwort' => 1]), $wer);
+        return 'Mündliche Zustimmung zu allem Offenen vermerkt.' . ($fehlt !== '' ? ' Noch offen: ' . $fehlt . ' fehlt.' : '');
+    }
+
+    /** Wünsche (rechnung, dokumente, passwort) setzen; geprüft hat sie der Aufrufer (allesMuendlichFelder). */
+    private static function wuenscheSetzen(int $rid, array $w, string $wer): void {
+        if (!$w) return;
+        $e = self::eintrag($rid);
+        $jetzt = time();
+        $h = ['wunsch' => ['hand', $jetzt]] + self::herkunft($e);
+        $db = self::schreiben();
+        $db->beginTransaction();
+        $db->prepare('UPDATE patienten SET rechnung = ?, dokumente = ?, passwort = ?, herkunft = ?, geaendert = ? WHERE rid = ?')
+            ->execute([$w['rechnung'] ?? $e['rechnung'], $w['dokumente'] ?? $e['dokumente'], $w['passwort'] ?? $e['passwort'], (string)json_encode($h), $jetzt, $rid]);
+        self::vermerk($db, $rid, $wer, 'Wünsche geändert', $jetzt);
+        $db->commit();
+    }
+
+    /**
+     * Karte „Wünsche und Einwilligungen“ im Formular des Patienten: SMS und Erinnerungen (Offen | Ja | Nein). Es zählt nur, was jemand geändert hat
+     * (vorher_…): Eine Antwort des Patienten, die inzwischen kam, überschreibt eine ältere Seite nie. „Ja“ von Hand gilt als mündlich; wer Rechnungen
+     * oder Dokumente neu auf E-Mail stellt, vermerkt damit auch die mündliche Zustimmung zum Versand per E-Mail.
+     */
+    public static function einwilligungenAusFormular(int $rid, array $p, string $wer): void {
+        foreach (['sms', 'erinnerung'] as $art) {
+            $w = $p['einw_' . $art] ?? null;
+            if (!in_array($w, ['', 'ja', 'nein'], true) || $w === ($p['vorher_einw_' . $art] ?? '')) continue;
+            $da = self::einwilligungen((array)self::eintrag($rid))[$art];
+            if ($w !== $da['stand']) self::einwilligungSetzen($rid, $w, $w === 'ja' ? 'muendlich' : 'hand', $wer, null, $art);
+        }
+        $neu = false;
+        foreach (['rechnung', 'dokumente'] as $f) if (($p[$f] ?? '') === 'mail' && isset($p['vorher_' . $f]) && $p['vorher_' . $f] !== 'mail') $neu = true;
+        if ($neu && self::einwilligungen((array)self::eintrag($rid))['email']['stand'] !== 'ja') self::einwilligungSetzen($rid, 'ja', 'muendlich', $wer);
+    }
+
     /** Wortlaut für den Verlauf. */
     private static function einwText(string $art, string $stand, string $quelle): string {
         $was = $art === 'email' ? 'Einwilligung' : 'Einwilligung ' . self::EINW_ARTEN[$art][1];
@@ -1014,7 +1084,7 @@ final class Verzeichnis {
     }
 
     private static function versText(string $wert): string {
-        return $wert === '' ? 'Marke „Privat“ entfernt' : ($wert === 'privat' ? 'Als privat versichert markiert' : 'Als gesetzlich versichert vermerkt');
+        return ['' => 'Versicherung wieder offen', 'privat' => 'Als privat versichert markiert', 'hzv' => 'Als HZV-Patient markiert'][$wert] ?? 'Als gesetzlich versichert vermerkt';
     }
 
     // ---- Daten prüfen ------------------------------------------------------------------------------------------------
@@ -1669,7 +1739,7 @@ final class Verzeichnis {
         try {
             if ($s['phase'] === 'lesen') $s = self::importSchritt($s, $dauer);
             elseif ($s['phase'] === 'vergleich') {
-                $s['vorschau'] = match (self::artVon($s)) { 'recall' => null, 'privat' => self::privatRechnen($s, false, ''), default => self::abgleichRechnen($s, false, 't2med', false) };
+                $s['vorschau'] = match (self::artVon($s)) { 'recall' => null, 'privat', 'hzv' => self::versRechnen($s, false, ''), default => self::abgleichRechnen($s, false, 't2med', false) };
                 $s['phase'] = 'bereit';
             }
         } catch (\InvalidArgumentException $e) {
@@ -1779,53 +1849,62 @@ final class Verzeichnis {
         return $o;
     }
 
-    // ---- Liste der Privatpatienten (eigene Suche in T2med): setzt nur die Marke „Privat“ ------------------------------------
+    // ---- Liste der Privatpatienten oder der HZV-Patienten (eigene Suche in T2med): setzt nur die Versicherung ---------------
 
     private static function artVon(array $s): string { return (string)($s['art'] ?? 'alle'); }
 
-    /** Wofür die Liste ist, die gerade bereitliegt: alle (ganze Patientenliste) | privat | recall (Recall::ausListe). */
+    /** Wofür die Liste ist, die gerade bereitliegt: alle (ganze Patientenliste) | privat | hzv | recall (Recall::ausListe). */
     public static function importArt(): string { return self::artVon((array)self::importStand()); }
 
     /** Beim Lesen ausgelassene Zeilen der Liste, die gerade bereitliegt. */
     public static function importZahlen(): array { $s = (array)self::importStand(); return ['verstorben' => (int)($s['verstorben'] ?? 0), 'ohne_nummer' => (int)($s['ohne_nummer'] ?? 0)]; }
 
     /**
-     * Vorschau bzw. mit $anwenden das Markieren: Wer in der Liste steht, bekommt „Privat“. Namen, Nummern, Kontaktdaten und alle, die nicht in der Liste
-     * stehen, bleiben unberührt; neue Patienten legt sie nicht an. Steht hinter der Patientennummer ein anderes Geburtsdatum, wird nichts gesetzt.
-     * Liefert Zahlen (zeilen, neu, gesetzlich, schon, andere, fehlen, sonst = hier privat, aber nicht in der Liste) und bis zu 50 Beispiele zu
-     * gesetzlich, andere und fehlen.
+     * Vorschau bzw. mit $anwenden das Markieren: Wer in der Liste steht, bekommt „Privat“ bzw. „HZV“ (importArt). Namen, Nummern, Kontaktdaten und alle, die
+     * nicht in der Liste stehen, bleiben unberührt; neue Patienten legt sie nicht an. Steht hinter der Patientennummer ein anderes Geburtsdatum, wird nichts
+     * gesetzt; „Privat“ überschreibt die HZV-Liste nie (privat Versicherte sind nie in der HZV: das prüft jemand von Hand).
+     * Liefert Zahlen (zeilen, neu = bisher ohne Angabe, geaendert = [bisher => Zahl], schon, privat = ausgelassen, andere, fehlen, sonst = hier markiert,
+     * aber nicht in der Liste, setzen = Summe der Änderungen) und bis zu 50 Beispiele zu geaendert, privat, andere und fehlen.
      */
-    public static function privatListe(bool $anwenden = false, string $wer = ''): array {
-        if (!self::importOffen() || self::importArt() !== 'privat') throw new \InvalidArgumentException('Es liegt keine Liste der Privatpatienten bereit. Bitte die Datei noch einmal hochladen.');
+    public static function versListe(bool $anwenden = false, string $wer = ''): array {
+        if (!self::importOffen() || !isset(self::VERSLISTE[self::importArt()])) throw new \InvalidArgumentException('Es liegt keine Liste zum Markieren bereit. Bitte die Datei noch einmal hochladen.');
         $s = (array)self::importStand();
         if (!$anwenden && is_array($s['vorschau'] ?? null)) return $s['vorschau'];
-        $o = self::privatRechnen($s, $anwenden, $wer);
+        $o = self::versRechnen($s, $anwenden, $wer);
         if ($anwenden) self::importAbbrechen();
         else self::importStandSchreiben(['vorschau' => $o] + $s);
         return $o;
     }
 
-    private static function privatRechnen(array $s, bool $anwenden, string $wer): array {
+    private static function versRechnen(array $s, bool $anwenden, string $wer): array {
         $db = self::schreiben();
+        $ziel = self::artVon($s);       // privat | hzv: feste Werte aus VERSLISTE, nie aus einer Eingabe
+        if (!isset(self::VERSLISTE[$ziel])) throw new \InvalidArgumentException('Unbekannte Liste.');
         $db->exec('CREATE INDEX IF NOT EXISTS patienten_nummer ON patienten(nummer)');
         $da = "FROM imp i JOIN patienten p ON p.art = 'patient' AND p.nummer = i.nummer";
         $passt = "(p.geburt = '' OR i.geburt = '' OR p.geburt = i.geburt)";
         $fehlt = "FROM imp i WHERE NOT EXISTS (SELECT 1 FROM patienten p WHERE p.art = 'patient' AND p.nummer = i.nummer)";
+        $andereWerte = $ziel === 'privat' ? "('gesetzlich', 'hzv')" : "('gesetzlich')";
+        $bleibt = $ziel === 'privat' ? '0' : "p.versicherung = 'privat'";
+        $namen = "SELECT p.nummer, p.vorname, p.nachname $da WHERE $passt";
         $zahl = static fn(string $sql): int => (int)$db->query($sql)->fetchColumn();
-        $liste = static fn(string $sql): array => $db->query($sql . ' LIMIT 50')->fetchAll();
-        $o = ['zeilen' => $zahl('SELECT COUNT(*) FROM imp'), 'neu' => $zahl("SELECT COUNT(*) $da WHERE $passt AND p.versicherung = ''"), 'gesetzlich' => $zahl("SELECT COUNT(*) $da WHERE $passt AND p.versicherung = 'gesetzlich'"),
-            'schon' => $zahl("SELECT COUNT(*) $da WHERE $passt AND p.versicherung = 'privat'"), 'andere' => $zahl("SELECT COUNT(*) $da WHERE NOT $passt"), 'fehlen' => $zahl("SELECT COUNT(*) $fehlt"),
-            'sonst' => $zahl("SELECT COUNT(*) FROM patienten p WHERE p.art = 'patient' AND p.versicherung = 'privat' AND NOT EXISTS (SELECT 1 FROM imp i WHERE i.nummer = p.nummer)"),
+        $liste = static fn(string $sql): array => $db->query($sql . ' COLLATE NOCASE LIMIT 50')->fetchAll();
+        $geaendert = array_map(intval(...), $db->query("SELECT p.versicherung, COUNT(*) $da WHERE $passt AND p.versicherung IN $andereWerte GROUP BY p.versicherung")->fetchAll(\PDO::FETCH_KEY_PAIR));
+        $o = ['ziel' => $ziel, 'zeilen' => $zahl('SELECT COUNT(*) FROM imp'), 'neu' => $zahl("SELECT COUNT(*) $da WHERE $passt AND p.versicherung = ''"), 'geaendert' => $geaendert,
+            'schon' => $zahl("SELECT COUNT(*) $da WHERE $passt AND p.versicherung = '$ziel'"), 'privat' => $zahl("SELECT COUNT(*) $da WHERE $passt AND $bleibt"),
+            'andere' => $zahl("SELECT COUNT(*) $da WHERE NOT $passt"), 'fehlen' => $zahl("SELECT COUNT(*) $fehlt"),
+            'sonst' => $zahl("SELECT COUNT(*) FROM patienten p WHERE p.art = 'patient' AND p.versicherung = '$ziel' AND NOT EXISTS (SELECT 1 FROM imp i WHERE i.nummer = p.nummer)"),
             'verstorben' => (int)$s['verstorben'], 'ohne_nummer' => (int)$s['ohne_nummer'],
-            'liste' => ['gesetzlich' => $liste("SELECT p.nummer, p.vorname, p.nachname $da WHERE $passt AND p.versicherung = 'gesetzlich' ORDER BY p.nachname COLLATE NOCASE"),
-                'andere' => $liste("SELECT p.nummer, p.vorname, p.nachname $da WHERE NOT $passt ORDER BY p.nachname COLLATE NOCASE"), 'fehlen' => $liste("SELECT i.nummer, i.vorname, i.nachname $fehlt ORDER BY i.nachname COLLATE NOCASE")]];
+            'liste' => ['geaendert' => $liste("$namen AND p.versicherung IN $andereWerte ORDER BY p.nachname"), 'privat' => $liste("$namen AND $bleibt ORDER BY p.nachname"),
+                'andere' => $liste("SELECT p.nummer, p.vorname, p.nachname $da WHERE NOT $passt ORDER BY p.nachname"), 'fehlen' => $liste("SELECT i.nummer, i.vorname, i.nachname $fehlt ORDER BY i.nachname")]];
+        $o['setzen'] = $o['neu'] + array_sum($geaendert);
         if (!$anwenden) return $o;
         $jetzt = time();
         $db->beginTransaction();
-        $setzen = $db->prepare("UPDATE patienten SET versicherung = 'privat', herkunft = ?, geaendert = ? WHERE rid = ?");
-        foreach ($db->query("SELECT p.rid, p.herkunft $da WHERE $passt AND p.versicherung <> 'privat'")->fetchAll() as $p) {
-            $setzen->execute([(string)json_encode(['versicherung' => ['t2med', $jetzt]] + self::herkunft($p)), $jetzt, (int)$p['rid']]);
-            self::vermerk($db, (int)$p['rid'], $wer, self::versText('privat') . ' (Liste der Privatpatienten)', $jetzt);
+        $setzen = $db->prepare('UPDATE patienten SET versicherung = ?, herkunft = ?, geaendert = ? WHERE rid = ?');
+        foreach ($db->query("SELECT p.rid, p.herkunft $da WHERE $passt AND p.versicherung <> '$ziel' AND NOT ($bleibt)")->fetchAll() as $p) {
+            $setzen->execute([$ziel, (string)json_encode(['versicherung' => ['t2med', $jetzt]] + self::herkunft($p)), $jetzt, (int)$p['rid']]);
+            self::vermerk($db, (int)$p['rid'], $wer, self::versText($ziel) . ' (Liste der ' . self::VERSLISTE[$ziel] . ')', $jetzt);
         }
         $db->commit();
         return $o;

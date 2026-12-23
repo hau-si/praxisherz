@@ -69,16 +69,17 @@ class Patientenkarte(unittest.TestCase):
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def privat(self, karte):
-        """Als privat markieren: Knopf und Rückfrage (ein einzelner Klick ändert nichts)."""
-        karte.get_by_role('button', name='+ Privat').click()
-        karte.get_by_text('Als „Privat“ markieren?').wait_for()
-        self.assertEqual(karte.locator('.pk-privat.an').count(), 0)
-        karte.locator('.pk-marken .loeschen-frage button').first.click()
-        karte.locator('.pk-privat.an').wait_for()
-        self.assertEqual(karte.locator('button.pk-privat').count(), 0)      # entfernen nur im Verzeichnis
+        """Als privat vermerken: Buchstabe neben dem Namen, Auswahl, Rückfrage (ein einzelner Klick ändert nichts)."""
+        karte.locator('.pk-vers').click()
+        karte.locator('.pk-versicherung').get_by_role('button', name='Privat').click()
+        karte.get_by_text('Auf „Privat“ ändern?').wait_for()
+        self.assertEqual(karte.locator('.pk-vers.p').count(), 0)
+        karte.locator('.pk-versicherung .loeschen-frage button').first.click()
+        karte.locator('.pk-vers.p').wait_for()
+        self.assertEqual(karte.locator('.pk-vers').inner_text(), 'P')
 
     def nicht_privat(self):
-        """Für die anderen Tests zurück: in der Karte geht das bewusst nicht mehr."""
+        """Für die anderen Tests zurück auf „noch nicht bekannt“."""
         with contextlib.closing(sqlite3.connect(f'{self.tmp}/module/patienten/patienten.sqlite', timeout=10)) as db, db:
             db.execute("UPDATE patienten SET versicherung = '' WHERE nummer = '4711'")
 
@@ -355,9 +356,9 @@ class Patientenkarte(unittest.TestCase):
             knopf = karte.get_by_role('button', name='Daten prüfen', exact=True)
             knopf.wait_for()
             self.assertIn('primary', knopf.get_attribute('class'))      # noch nie geprüft
-            self.assertIn('Daten nie geprüft', karte.locator('.pk-marken').text_content())
+            self.assertIn('Daten nie geprüft', knopf.get_attribute('title'))
             pg.wait_for_timeout(300)
-            self.assertLessEqual(karte.bounding_box()['height'], 205 if breite == 1440 else 330)
+            self.assertLessEqual(karte.bounding_box()['height'], 205 if breite == 1440 else 365)
             if os.environ.get('PH_BILD2'):
                 karte.get_by_role('button', name='Daten prüfen: anderes Gerät').click()
                 karte.screenshot(path=f"{os.environ['PH_BILD2']}-{breite}-a.png")
@@ -425,7 +426,7 @@ class Patientenkarte(unittest.TestCase):
         pg.wait_for_timeout(7000)          # das Nachsehen davor ist zu Ende
         basis.update(zeit=2000, ab=basis['n'] + 3)
         karte.get_by_role('button', name='Übernehmen').click()
-        karte.get_by_text('Daten geprüft heute 10:00').wait_for(timeout=9000)
+        karte.locator('.pk-pruef [title*="Daten geprüft heute 10:00"]').first.wait_for(timeout=9000)
         self.assertEqual(karte.locator('.pk-ende').count(), 0)      # inzwischen geprüft: der alte Hinweis ist überholt
         # „Abbrechen“ zeigt, was das Modul meldet
         karte.get_by_role('button', name='Daten prüfen', exact=True).click()
@@ -506,10 +507,10 @@ class Patientenkarte(unittest.TestCase):
 
         def basis(route):
             ein, a = json.loads(route.request.post_data), route.fetch()
-            if ein.get('aktion') == 'privat':
+            if ein.get('aktion') == 'versicherung':
                 art['v'] = 'privat'
             j = a.json()
-            j['verzeichnis']['privat'] = art['v'] == 'privat'
+            j['verzeichnis']['versicherung'] = art['v']
             unnoetig = {'stufe': '', 'marke': 'Rechnungsversand nicht nötig', 'kurz': 'Rechnungsversand nicht nötig', 'stand': 'Nicht nötig',
                         'text': 'gesetzlich versichert', 'anfragen': True}
             offen = {'stufe': 'warn', 'marke': 'Rechnungsweg offen', 'kurz': 'Rechnungsweg offen', 'stand': '', 'text': 'Nicht festgelegt'}
@@ -530,11 +531,11 @@ class Patientenkarte(unittest.TestCase):
         self.addCleanup(self.nicht_privat)
         self.privat(karte)
         karte.locator('.pk-einw', has_text='Rechnungsweg offen').wait_for()
-        self.assertTrue(karte.locator('.pk-privat.an').evaluate('(e) => e === document.activeElement'))
+        self.assertTrue(karte.locator('.pk-vers.p').evaluate('(e) => e === document.activeElement'))
         self.fertig()
 
     def test_privat_und_keine_sms(self):
-        """Marke „Privat“ nur mit Rückfrage und in der Karte nicht zurück; „keine SMS“ fragt vor dem Senden nach, ohne zu sperren."""
+        """G und P in beide Richtungen nur mit Rückfrage; „keine SMS“ fragt vor dem Senden nach, ohne zu sperren."""
         pg = self.neu()
         pg.route('**/signatur/patient-karte', self.antworten('{"zeilen": [], "anzahl": 0}'))        # die Vorschau meldet dort Pads
         pg.goto(self.url + '/sono/?id=3', wait_until='networkidle')
@@ -542,6 +543,12 @@ class Patientenkarte(unittest.TestCase):
         self.assertEqual(karte.locator('.pk-pruef').count(), 0)     # kein Modul mit Gerät: kein Knopf und keine Mahnung „nie geprüft“
         self.assertNotIn('nie geprüft', karte.inner_text())
         self.addCleanup(self.nicht_privat)
+        self.assertEqual(karte.locator('.pk-vers').inner_text(), '?')
+        self.privat(karte)
+        karte.locator('.pk-vers').click()
+        karte.locator('.pk-versicherung').get_by_role('button', name='Gesetzlich').click()
+        karte.locator('.pk-versicherung .loeschen-frage button').first.click()
+        karte.locator('.pk-vers.g').wait_for()
         self.privat(karte)
         karte.locator('.pk-einw').click()
         zeile = karte.locator('.pk-zeile', has_text='Nachrichten per SMS')
@@ -575,7 +582,8 @@ class Patientenkarte(unittest.TestCase):
         self.assertEqual(zeile.count(), 0)
         self.addCleanup(self.nicht_privat)
         self.privat(karte)
-        zeile.wait_for()                                             # die offene Tafel zieht mit
+        karte.locator('.pk-einw').click()
+        zeile.wait_for()
         self.assertEqual(zeile.get_by_role('button', name='Mündlich zugestimmt').count(), 0)
         if os.environ.get('PH_BILDER'):
             karte.screenshot(path=os.environ['PH_BILDER'] + '/karte-pvs-offen.png')
@@ -612,14 +620,14 @@ class Patientenkarte(unittest.TestCase):
             karte.locator('.pk-zeile', has_text='Rechnungsversand').locator('.pk-schritte button').first.click()
             karte.evaluate("""(k) => { const p = JSON.parse(k.dataset.pkWer);
                 k.dataset.pkWer = JSON.stringify({...p, nummer: '9999', vorname: 'Eva', nachname: 'Muster', geburtsdatum: '1960-03-03'}); }""")
-            karte.get_by_text('Stand von Eva').first.wait_for()
+            karte.locator('.pk-einw', has_text='E-Mail von Eva offen').wait_for()
             self.assertEqual(len(offen), 1)
             offen[0].fulfill(status=stand, content_type='application/json', body=json.dumps({
                 'ok': stand == 200, 'error': 'Fehler von Max', 'meldung': 'Stand von Max', 'verzeichnis': {
                 'mail': {'marke': 'Max', 'kurz': 'Max', 'stufe': 'ok'}, 'rechnung': {'marke': 'Max', 'kurz': 'Max', 'stufe': 'ok'}, 'link': '/x'}}))
             pg.wait_for_timeout(400)
             self.assertNotIn('von Max', karte.inner_text())
-            self.assertIn('Stand von Eva', karte.locator('.pk-einw').inner_text())
+            self.assertIn('E-Mail von Eva offen', karte.locator('.pk-einw').inner_text())
             self.assertEqual(self.fehler, [])
             pg.close()
 

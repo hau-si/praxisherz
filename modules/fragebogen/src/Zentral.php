@@ -99,7 +99,7 @@ final class Zentral {
         if ($handy === '') foreach ((array)($z['telefone'] ?? []) as $t) { if (($handy = Einladungen::handy((string)$t)) !== '') break; }
         $mail = trim((string)($z['email'] ?? ''));
         return ['telefon' => $handy, 'email' => filter_var($mail, FILTER_VALIDATE_EMAIL) !== false ? $mail : '',
-            'versicherung' => in_array($z['versicherung'] ?? '', ['privat', 'gesetzlich'], true) ? $z['versicherung'] : '', 'geschlecht' => self::geschlecht($nummer, $name, $geburtsdatum)];
+            'versicherung' => ['privat' => 'privat', 'gesetzlich' => 'gesetzlich', 'hzv' => 'gesetzlich'][$z['versicherung'] ?? ''] ?? '', 'geschlecht' => self::geschlecht($nummer, $name, $geburtsdatum)];
     }
 
     /** Geschlecht laut Verzeichnis (w | m | d), nur wenn der Patient sicher derselbe ist; '' = nicht bekannt oder ältere Basis. */

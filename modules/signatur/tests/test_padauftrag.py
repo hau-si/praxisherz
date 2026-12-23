@@ -108,6 +108,19 @@ class DatenTest(unittest.TestCase):
         erg, f, _, _ = self.lauf(['o:einw_email:0', 'Weiter', 'OK'], b, unterschrieben=False)
         self.assertEqual(erg, 'fehler')              # leeres Feld bestätigt nie
 
+    def test_mit_allem_einverstanden(self):
+        b = [self.KONTAKT, self.rechnung(), self.frage('email'), self.frage('sms'), self.frage('erinnerung')]
+        start = padformular.antworten_start(b)
+        self.passt(paddaten.zeichne(b, start)['knoepfe'])
+        erg, _, _, a = self.lauf([paddaten.ALLES, 'Weiter', 'OK'], b)
+        self.assertEqual((erg, a['einw_email'], a['einw_sms'], a['einw_erinnerung'], a['rechnung']), ('unterschrieben', 0, 0, 0, 0))
+        erg, _, _, a = self.lauf(['o:einw_email:1', paddaten.ALLES, 'Weiter', 'OK'], b)      # ein „Nein“ bleibt, dann auch keine Rechnung per E-Mail
+        self.assertEqual((erg, a['einw_email'], a['einw_sms'], a['rechnung']), ('unterschrieben', 1, 0, None))
+        self.assertNotIn(paddaten.ALLES, paddaten.zeichne(b, start | {'einw_email': 0, 'einw_sms': 1, 'einw_erinnerung': 0})['knoepfe'])      # nichts mehr offen
+        self.assertEqual(paddaten.einverstanden([self.KONTAKT, self.frage('sms')], {}), {})                     # eine Frage: Ja/Nein genügt
+        pvs = {**self.frage('abrechnung'), 'id': paddaten.PVS_FRAGE}
+        self.assertNotIn(paddaten.PVS_FRAGE, paddaten.einverstanden([*b, pvs], padformular.antworten_start([*b, pvs])))
+
     def test_angaben_aendern(self):
         weg = ['e:kontakt:telefon'] + ['k:zurueck'] * 20
         tasten = weg + ['k:' + z for z in '030123456'] + ['k:OK'] + ['k:zurueck'] * 20 + ['k:' + z for z in '01711112223'] + ['k:OK', 'Fertig']

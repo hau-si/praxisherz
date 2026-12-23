@@ -26,6 +26,13 @@ body.daten [hidden]{display:none}
 .dt-meldung{margin:.25rem 0 0;color:#a12a1c;font-weight:600;font-size:.95rem}
 .dt-hinweis{margin:.2rem 0 0;color:#315f53;font-size:.9rem}
 .dt-klausel{margin:.5rem 0;color:var(--grau);font-size:.85rem;line-height:1.4}
+.dt-alles{font:inherit;font-weight:700;font-size:1.1rem;min-height:2.9rem;margin:.1rem 0 .3rem;padding:.35rem 1rem;border:2px solid var(--gruen);border-radius:12px;background:#edf7f3;color:var(--gruen);cursor:pointer}
+.dt-alles[aria-pressed=true]{background:var(--gruen);color:#fff}
+.dt-alles[aria-pressed=true]::before{content:"✓ "}
+.dt-alles:focus-visible{outline:3px solid #12695d55;outline-offset:2px}
+.dt-reihe:empty{display:none}
+@media(min-width:700px){.dt-reihe{display:flex;align-items:center;gap:1rem}.dt-klausel{flex:1}.dt-alles{flex:none}}
+@media(max-width:699px){.dt-alles{width:100%}}
 .dt-pvs{margin-top:.8rem}
 .dt-pvs h2{font-size:1.2rem;margin:0 0 .4rem}
 .dt-text{max-height:15rem;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:.7rem .9rem;border:1.5px solid var(--linie);border-radius:12px;background:#fbfdfc;line-height:1.45}
@@ -54,5 +61,5 @@ body.daten footer.rechtliches{padding:.3rem 1.25rem .6rem;font-size:.8rem}
 @media(max-width:560px){.dt-rechnung,.dt-einw{flex-direction:column;align-items:stretch}.dt-wahl{flex-wrap:nowrap}.dt-rechnung .dt-wahl{flex-direction:column}.dt-option{flex:1}}
 @media(min-width:700px){body.daten main{max-width:min(50rem,calc(100vw - 2rem));margin:.6rem auto;min-height:calc(100vh - 3.4rem);min-height:calc(100dvh - 3.4rem)}.dt-blatt{padding:1.4rem 1.8rem 0}}
 /* quer (z. B. 1024 × 768): Handy und E-Mail nebeneinander, damit alles ohne Rollen auf die Seite passt */
-@media(min-width:900px){.dt-angaben{display:grid;grid-template-columns:1fr 1fr;gap:0 1.6rem}.dt-blatt{padding-top:1rem}.dt-unterschrift{height:6rem}.dt-zeile{padding:.4rem 0}}
+@media(min-width:900px){.dt-alles{min-height:2.5rem;margin:0}.dt-klausel{margin:.3rem 0}.dt-angaben{display:grid;grid-template-columns:1fr 1fr;gap:0 1.6rem}.dt-blatt{padding-top:1rem}.dt-unterschrift{height:6rem}.dt-zeile{padding:.4rem 0}}
 @media(min-width:700px) and (max-width:899px),(min-width:900px) and (max-height:900px){html:not(.gr-1):not(.gr-2):has(body.daten){font-size:112%}}

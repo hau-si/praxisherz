@@ -182,6 +182,9 @@ type trayZustand struct {
 	skala    float64
 	fenster  Fenster // Inhalt (fenster.go); Namen und Nummern darin nur, solange das Fenster offen ist
 	teile    []Teil  // zuletzt gezeichnet: für Klicks
+	mausX    float64 // Maus im Fenster (vor der Skalierung), -1 = nicht darin
+	mausY    float64
+	schwebt  int     // Knopf unter der Maus (Stelle in teile), -1 = keiner
 	feld     uintptr // Eingabefeld „Name oder Nummer“
 	feldAlt  uintptr // Fensterprozedur des Feldes vor dem Einhängen
 	feldFont uintptr
@@ -572,7 +575,8 @@ func (t *trayZustand) zeichnen() {
 		pDeleteObject.Call(pinsel)
 		pDeleteObject.Call(stift)
 	}
-	for _, k := range t.teile {
+	teile, _ := Schwebt(t.teile, t.mausX, t.mausY)
+	for _, k := range teile {
 		r := rect{t.px(k.X), t.px(k.Y), t.px(k.X + k.W), t.px(k.Y + k.H)}
 		switch k.Art {
 		case "linie":

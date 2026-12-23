@@ -201,7 +201,9 @@ FENSTER_STIL = b"""
 .ph-f button.ph-rund { background-color: #eef4f1; border-radius: 999px; min-width: 25px; min-height: 25px; padding: 0; }
 .ph-f button.ph-rund:hover, .ph-f button.ph-rund:focus { background-color: #cfe3db; }
 .ph-f .ph-person button.ph-rund { background-color: #ffffff; }
+.ph-f .ph-person button.ph-rund:hover, .ph-f button.ph-rund:hover { background-color: #bfe0d2; }
 .ph-f button.ph-haupt { background-color: #12695d; border-color: #12695d; color: #ffffff; min-width: 32px; padding: 0; }
+.ph-f button.ph-haupt:hover { background-color: #0e544a; border-color: #0e544a; }
 .ph-f button.ph-mehrere { border-color: #c9d6d2; border-radius: 999px; min-height: 22px; min-width: 34px; padding: 0; }
 .ph-f button.ph-mehrere label, .ph-f button.ph-fett label { font-weight: 700; }
 .ph-f button.ph-flach label { color: #5c6e69; }
@@ -211,6 +213,7 @@ FENSTER_STIL = b"""
 .ph-f .ph-person label { color: #315f53; }
 .ph-f button.ph-geraet { min-height: 22px; min-width: 24px; padding: 0; color: #8a9b96; }
 .ph-f button.ph-geraet.ph-an { background-color: #dcebe5; color: #12695d; }
+.ph-f button.ph-geraet:hover { background-color: #bfe0d2; }
 .ph-f separator { background-color: #e5ebe8; min-height: 1px; }
 .ph-f switch { min-height: 18px; min-width: 34px; border-radius: 999px; background-image: none; background-color: #9aa5a2; border: none; box-shadow: none; }
 .ph-f switch:checked { background-color: #12695d; }
@@ -1080,7 +1083,9 @@ ANRUF_STIL = b"""
 .ph-anruf button.ph-a-rund.gruen { background-color: #12695d; border-color: #12695d; color: #ffffff; }
 .ph-anruf button.ph-a-rund.rot { background-color: #c0392b; border-color: #c0392b; color: #ffffff; }
 .ph-anruf button.ph-a-rund.an { background-color: #dcebe5; border-color: #12695d; color: #12695d; }
-.ph-anruf button.ph-a-rund:hover { box-shadow: 0 0 0 2px #cfe3db; }
+.ph-anruf button.ph-a-rund:hover { background-color: #bfe0d2; border-color: #bfe0d2; }
+.ph-anruf button.ph-a-rund.gruen:hover { background-color: #0e544a; border-color: #0e544a; }
+.ph-anruf button.ph-a-rund.rot:hover { background-color: #992d22; border-color: #992d22; }
 """
 ANRUF_BILDER = {'hoerer': 'call-start-symbolic', 'auflegen': 'call-stop-symbolic', 'mikro': 'audio-input-microphone-symbolic',
                 'pause': 'media-playback-pause-symbolic', 'verbinden': 'mail-forward-symbolic', 'tasten': 'input-dialpad-symbolic',

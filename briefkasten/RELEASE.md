@@ -1,5 +1,12 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.23
+
+- Neue Seite „Kontakt und Einwilligungen“ in Fragebögen (elf Sprachen) mit „Ja, mit allem einverstanden“; bei festen Links wird eine schon angegebene
+  E-Mail-Adresse oder Handynummer nicht noch einmal gefragt.
+- „Stimmen Ihre Daten?“ am Tablet: Der Knopf „Ja, mit allem einverstanden“ beantwortet alle offenen Fragen mit einem Tipp (bei Privatpatienten auch
+  Rechnungen per E-Mail). Nichts ist vorangekreuzt, ein „Nein“ bleibt, die Abrechnung über die PVS wird immer eigens gefragt.
+
 ## 0.1.0-beta.22
 
 - **Erinnerungen abbestellen** (Seite `/a/<Kennung>`): Ein Klick auf den Link genügt, „War ein Versehen“ nimmt es zurück; dazu der Knopf „Abbestellen“ im

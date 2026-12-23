@@ -292,11 +292,11 @@ foreach ([['fremd', true, 'kein Telefon'], ['', false, 'kein Telefon'], ['pc1', 
 }
 // Telefon nicht angemeldet: am Tischtelefon „nicht verbunden“, ist der Rechner selbst das Telefon, fehlt nur das offene Telefonfenster
 file_put_contents(Anlage::$data . '/anrufe-zwischen', $k->verschluesseln((string)json_encode(['laeuft' => true, 'telefone' => [['nummer' => '201', 'art' => 'aus', 'schlange' => 'an']], 'warteschlange' => []]), 'anrufe-stand'));
-check(Anrufer::fuerPc($k, $cfg, 'pc1')['telefon']['schlange'] === 'getrennt', 'Tischtelefon nicht angemeldet');
+check(Anrufer::fuerPc($k, $cfg, 'pc1', $t + 4400)['telefon']['schlange'] === 'getrennt', 'Tischtelefon nicht angemeldet');
 $alsPc = $cfg;
 foreach ($alsPc['nebenstellen'] as &$n) if ((string)$n['nummer'] === '201') $n['pc'] = 'pc1';
 unset($n);
-check(Anrufer::fuerPc($k, $alsPc, 'pc1')['telefon'] === ['name' => 'Telefonfenster ist nicht geöffnet', 'schlange' => '', 'nummer' => '201'], 'Rechner ist das Telefon: Fenster zu');
+check(Anrufer::fuerPc($k, $alsPc, 'pc1', $t + 4400)['telefon'] === ['name' => 'Telefonfenster ist nicht geöffnet', 'schlange' => '', 'nummer' => '201'], 'Rechner ist das Telefon: Fenster zu');
 Anrufe::standVergessen();
 Anrufe::$ami = $amiAlt;
 Anrufer::akte($k, 'pc1', $familie['id'], 1);

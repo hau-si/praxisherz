@@ -297,9 +297,9 @@ $r = $b->post('/verwaltung/patienten', ['aktion' => 'speichern', 'art' => 'patie
 check($r->status === 303 && preg_match('/id=(\d+)/', (string)$r->header('Location'), $x) === 1, 'Patient anlegen: ' . $r->status . ' ' . substr($r->body, 0, 300));
 $mia = (int)$x[1];
 $p = $b->follow();
-check(str_contains($p->body, 'Muster, Mia</strong>') && str_contains($p->body, 'id="einwilligungen"') && str_contains($p->body, 'Mündlich zugestimmt') && str_contains($p->body, 'Gespeichert.'), 'Patient angezeigt');
+check(str_contains($p->body, 'Muster, Mia</strong>') && str_contains($p->body, 'id="einwilligungen"') && str_contains($p->body, 'Allem mündlich zugestimmt') && str_contains($p->body, 'E-Mail gewählt, Unterschrift fehlt') && substr_count($p->body, 'id="einwilligungen"') === 1 && str_contains($p->body, 'Gespeichert.'), 'Patient angezeigt');
 $r = $b->post('/verwaltung/patienten', ['aktion' => 'einwilligung', 'rid' => (string)$mia, 'stand' => 'ja', 'quelle' => 'muendlich']);
-check($r->status === 303 && Verzeichnis::eintrag($mia)['einw_wer'] === 'Carla' && str_contains($b->follow()->body, 'vor jedem Versand per E-Mail kommt eine Warnung'), 'mündlich vermerkt mit Namen');
+check($r->status === 303 && Verzeichnis::eintrag($mia)['einw_wer'] === 'Carla' && str_contains($b->follow()->body, 'Bis zur Unterschrift fragt Praxisherz vor jedem Versand nach.'), 'mündlich vermerkt mit Namen');
 $r = $b->post('/verwaltung/patienten', ['aktion' => 'speichern', 'art' => 'patient', 'rid' => (string)$mia, 'vorname' => 'Mia', 'nachname' => 'Muster', 'geburt' => '31.02.2003']);
 check($r->status === 422 && str_contains($r->body, 'TT.MM.JJJJ') && str_contains($r->body, 'Muster, Mia</strong>'), 'Fehler bleibt auf der Seite: ' . $r->status);
 $j = json_decode($b->get('/patienten/wahl?q=muster')->body, true);
@@ -437,7 +437,7 @@ try { Verzeichnis::anfordern($tomRid, 'Carla'); check(false, 'nach schriftlicher
 Verzeichnis::$besitzerVon = null;
 $seite = new Praxisherz\Core\PatientenSeite('x', false, true);
 $mia = Verzeichnis::nachPatientennummer('6001');
-check(str_contains((new ReflectionMethod($seite, 'einwilligung'))->invoke($seite, $mia), 'value="anfordern"') === ((string)$mia['email'] !== '' || Verzeichnis::handyVon($mia) !== ''), 'Knopf nur mit Adresse');
+check(str_contains((new ReflectionMethod($seite, 'wuensche'))->invoke($seite, $mia), 'value="anfordern"') === ((string)$mia['email'] !== '' || Verzeichnis::handyVon($mia) !== ''), 'Knopf nur mit Adresse');
 PraxisherzPatienten::$ordner = $dir . '/fehlt';
 check(PraxisherzPatienten::verzeichnis() === null && PraxisherzPatienten::finden('6002') === null, 'ohne Verzeichnis: null');
 // ---- Regeln, Löschen mit Bestätigung, erneutes Einlesen (am Ende: löscht alle Patienten) ----
@@ -625,9 +625,8 @@ Verzeichnis::abgleich(true, 't2med');
 check(str_contains((string)json_encode(Verzeichnis::eintrag($pa)), '9998887') && $ew()['email']['schriftlich'] && (int)Verzeichnis::eintrag($pa)['geprueft'] === $t, 'erneutes Einlesen: Nummer neu, Einwilligungen und Prüfung bleiben');
 check(Verzeichnis::eintrag($pa)['versicherung'] === 'privat' && array_column(Verzeichnis::liste('patient', '', '', 50, 'privat'), 'rid') === [$pa] && Verzeichnis::zahlen()['privat'] === 1, 'Filter „Privat“');
 $s = $b->get('/verwaltung/patienten?id=' . $pa)->body;
-check(str_contains($s, '<span class="pk-privat an"') && !str_contains($s, 'value="versicherung"') && str_contains($s, 'Nachrichten per SMS') && str_contains($s, 'Erinnerungen') && str_contains($s, 'Daten geprüft') && str_contains($s, 'filter=privat'), 'Seite des Patienten');
-$r = $b->post('/verwaltung/patienten', ['aktion' => 'versicherung', 'rid' => (string)$pa, 'wert' => '']);
-check($r->status === 303 && Verzeichnis::eintrag($pa)['versicherung'] === '' && str_contains($b->follow()->body, 'data-frage="Als „Privat“ markieren?"'), 'ohne Marke: Knopf mit Rückfrage');
+check(str_contains($s, 'data-pk-ohne="offen notiz uebersicht einwilligung anrufen sms"') && str_contains($s, 'name="einw_sms"') && str_contains($s, 'name="einw_erinnerung"') && !str_contains($s, 'pk-privat') && str_contains($s, 'Daten geprüft') && str_contains($s, 'filter=privat'), 'Seite des Patienten');
+Verzeichnis::versicherungSetzen($pa, '', 'Test');
 check($ole(['versicherung' => 'gesetzlich']) === 'ok' && Verzeichnis::eintrag($pa)['versicherung'] === 'gesetzlich' && $ole(['versicherung' => 'privat']) === 'ok' && Verzeichnis::eintrag($pa)['versicherung'] === 'privat', 'leer → gesetzlich → privat');
 // Als Einstellung im Formular des Patienten (Wunsch des Nutzers 22.12.2026)
 $vsForm = ['aktion' => 'speichern', 'art' => 'patient', 'rid' => (string)$pa, 'nummer' => '7101', 'vorname' => 'Ole', 'nachname' => 'Beispiel', 'geburt' => '03.03.1975', 'email' => 'ole@example.org'];
@@ -635,7 +634,7 @@ $vsAn = static fn(string $html): string => preg_match('/name="versicherung" valu
 check($vsAn($b->get('/verwaltung/patienten?id=' . $pa)->body) === 'privat', 'Formular zeigt die Versicherung');
 $b->post('/verwaltung/patienten', $vsForm + ['versicherung' => 'gesetzlich']);
 $s = $b->get('/verwaltung/patienten?id=' . $pa)->body;
-check(Verzeichnis::eintrag($pa)['versicherung'] === 'gesetzlich' && $vsAn($s) === 'gesetzlich' && str_contains($s, '+ Privat') && Verzeichnis::herkunft(Verzeichnis::eintrag($pa))['versicherung'][0] === 'hand', 'von Hand auf „Gesetzlich“');
+check(Verzeichnis::eintrag($pa)['versicherung'] === 'gesetzlich' && $vsAn($s) === 'gesetzlich' && Verzeichnis::herkunft(Verzeichnis::eintrag($pa))['versicherung'][0] === 'hand', 'von Hand auf „Gesetzlich“');
 $b->post('/verwaltung/patienten', $vsForm + ['versicherung' => 'quatsch']);
 check(Verzeichnis::eintrag($pa)['versicherung'] === 'gesetzlich', 'Unbekanntes ändert nichts');
 $b->post('/verwaltung/patienten', $vsForm + ['versicherung' => '']);
@@ -651,25 +650,49 @@ $t = $b->req('POST', '/verwaltung/patienten/privat?von=0&gesamt=5', [], ['x-prax
 check($t->status === 422 && $b->req('POST', '/verwaltung/patienten/privat?von=0&gesamt=5', [], [])->status === 403, 'eigene Route, nur mit CSRF');
 check(Verzeichnis::importAblegen($privatListe, 'privat') === 5 && (Verzeichnis::importArt() === 'privat'), 'gelesen');
 $ging = true; try { Verzeichnis::abgleich(true); } catch (InvalidArgumentException) { $ging = false; } check(!$ging && Verzeichnis::importOffen(), 'nie als ganze Patientenliste anwendbar');
-$p = Verzeichnis::privatListe();
-check([$p['zeilen'], $p['neu'], $p['gesetzlich'], $p['schon'], $p['andere'], $p['fehlen']] === [5, 1, 1, 1, 1, 1] && $p['sonst'] >= 1 && $p['liste']['andere'][0]['nummer'] === '7304' && $p['liste']['fehlen'][0]['nummer'] === '7999', 'Vorschau: ' . json_encode($p));
+$p = Verzeichnis::versListe();
+check([$p['zeilen'], $p['neu'], $p['geaendert'], $p['schon'], $p['andere'], $p['fehlen'], $p['privat']] === [5, 1, ['gesetzlich' => 1], 1, 1, 1, 0] && $p['sonst'] >= 1 && $p['liste']['andere'][0]['nummer'] === '7304' && $p['liste']['fehlen'][0]['nummer'] === '7999', 'Vorschau: ' . json_encode($p));
 $s = $b->get('/verwaltung/patienten?ansicht=pruefen')->body;
 check(str_contains($s, 'Noch ist nichts geändert') && str_contains($s, '2 Patienten als „Privat“ markieren') && !str_contains($s, 'value="import-anwenden"') && Verzeichnis::eintrag($pl['7301'])['versicherung'] === 'gesetzlich', 'Seite zeigt die Vorschau');
-$r = $b->post('/verwaltung/patienten', ['aktion' => 'privat-anwenden']);
+$r = $b->post('/verwaltung/patienten', ['aktion' => 'versliste-anwenden']);
 check($r->status === 303 && str_contains($b->follow()->body, '2 Patienten sind jetzt als „Privat“ markiert.') && !Verzeichnis::importOffen(), 'angewendet');
 check(array_map(static fn($r) => Verzeichnis::eintrag($r)['versicherung'], $pl) === ['7301' => 'privat', '7302' => 'privat', '7303' => 'privat', '7304' => ''] && Verzeichnis::nachPatientennummer('7999') === null, 'nur passende markiert, niemand angelegt');
 $n = Verzeichnis::eintrag($pl['7302']);
 check([$n['vorname'], $n['nachname'], $n['email'], $n['quelle'], $n['t2stand']] === [$vorPl['7302']['vorname'], 'Listenprobe', 'bea@example.org', $vorPl['7302']['quelle'], $vorPl['7302']['t2stand']] && Verzeichnis::herkunft($n)['versicherung'][0] === 't2med'
     && str_contains(Verzeichnis::verlauf($pl['7302'])[0]['text'], 'Liste der Privatpatienten'), 'sonst nichts geändert, mit Verlauf');
-check($b->post('/verwaltung/patienten', ['aktion' => 'privat-anwenden'])->status === 422, 'zweites Mal: keine Liste');
+check($b->post('/verwaltung/patienten', ['aktion' => 'versliste-anwenden'])->status === 422, 'zweites Mal: keine Liste');
 Verzeichnis::importAblegen("Patientennummer\n7304\n", 'privat');
-check(Verzeichnis::privatListe(true, 'Test')['neu'] === 1 && Verzeichnis::eintrag($pl['7304'])['versicherung'] === 'privat', 'die Patientennummer allein genügt');
+check(Verzeichnis::versListe(true, 'Test')['neu'] === 1 && Verzeichnis::eintrag($pl['7304'])['versicherung'] === 'privat', 'die Patientennummer allein genügt');
+// Dasselbe für HZV (Wunsch des Nutzers 23.12.2026): „Gesetzlich“ wird HZV, „Privat“ bleibt und wird gemeldet
+Verzeichnis::versicherungSetzen($pl['7301'], 'gesetzlich', 'Test'); Verzeichnis::versicherungSetzen($pl['7302'], '', 'Test');
+check($b->req('POST', '/verwaltung/patienten/hzv?von=0&gesamt=5', [], ['x-praxisherz-csrf' => $b->csrf, 'content-type' => 'application/octet-stream'])->status === 422, 'Route für HZV');
+Verzeichnis::importAblegen("Patientennummer;Geburtsdatum\n7301;01.01.1970\n7302;\n7303;01.01.1970\n7998;\n", 'hzv');
+$s = $b->get('/verwaltung/patienten?ansicht=pruefen')->body;
+check(str_contains($s, 'HZV-Patienten markieren') && str_contains($s, '2 Patienten als „HZV“ markieren') && str_contains($s, 'hier „Privat“'), 'Vorschau HZV');
+$b->post('/verwaltung/patienten', ['aktion' => 'versliste-anwenden']);
+check(str_contains($b->follow()->body, '2 Patienten sind jetzt als „HZV“ markiert.') && array_map(static fn($r) => Verzeichnis::eintrag($r)['versicherung'], $pl) === ['7301' => 'hzv', '7302' => 'hzv', '7303' => 'privat', '7304' => 'privat'],
+    'HZV gesetzt, Privat bleibt');
+check(Verzeichnis::zahlen()['hzv'] === 2 && str_contains(Verzeichnis::verlauf($pl['7301'])[0]['text'], 'Liste der HZV-Patienten') && !Verzeichnis::abrechnungGefragt(Verzeichnis::eintrag($pl['7301'])), 'Filter HZV, Verlauf, keine PVS-Frage');
 foreach ($pl as $r) Verzeichnis::entfernen($r, 'Test');
-check(substr_count($b->get('/verwaltung/patienten?ansicht=einlesen')->body, 'data-vz-ablage') === 2, 'zwei Flächen zum Hochladen');
+check(substr_count($b->get('/verwaltung/patienten?ansicht=einlesen')->body, 'data-vz-ablage') === 3, 'drei Flächen zum Hochladen');
 $vsNeu = Verzeichnis::speichern(0, ['nummer' => '7199', 'vorname' => 'Nele', 'nachname' => 'Neuprobe', 'geburt' => '04.04.1980', 'versicherung' => 'privat'], 'patient', 'Test');
 check(Verzeichnis::eintrag($vsNeu)['versicherung'] === 'privat', 'schon beim Anlegen'); Verzeichnis::entfernen($vsNeu, 'Test');
 Verzeichnis::versicherungSetzen($pa, '', 'Test');
 $b->post('/verwaltung/patienten', ['aktion' => 'einwilligung', 'rid' => (string)$pa, 'fuer' => 'erinnerung', 'stand' => 'ja', 'quelle' => 'muendlich']);
+// Karte „Wünsche und Einwilligungen“: gespeichert wird nur, was auf der Seite geändert wurde; E-Mail neu gewählt = mündliche Zustimmung
+$wk = Verzeichnis::speichern(0, ['nummer' => '7401', 'vorname' => 'Kim', 'nachname' => 'Kartenprobe', 'geburt' => '01.01.1970', 'email' => 'kim@example.org', 'tel' => ['0170 5550199']], 'patient', 'Test');
+$wf = ['aktion' => 'speichern', 'art' => 'patient', 'rid' => (string)$wk, 'nummer' => '7401', 'vorname' => 'Kim', 'nachname' => 'Kartenprobe', 'geburt' => '01.01.1970', 'email' => 'kim@example.org', 'tel' => ['0170 5550199'],
+    'vorher_rechnung' => '', 'vorher_dokumente' => '', 'vorher_passwort' => '', 'rechnung' => '', 'dokumente' => '', 'passwort' => '', 'vorher_einw_sms' => '', 'vorher_einw_erinnerung' => '', 'einw_sms' => '', 'einw_erinnerung' => ''];
+$we = static fn(): array => Verzeichnis::einwilligungen(Verzeichnis::eintrag($wk));
+Verzeichnis::melden(['format' => 1, 'patient' => ['nummer' => '7401'], 'einwilligung_sms' => 'nein', 'rechnung' => 'postdup'], 'fragebogen');
+$b->post('/verwaltung/patienten', $wf);
+check($we()['sms']['stand'] === 'nein' && Verzeichnis::eintrag($wk)['rechnung'] === 'postdup' && $we()['email']['stand'] === '', 'die Antwort von eben bleibt, unverändert Gespeichertes setzt nichts');
+$b->post('/verwaltung/patienten', ['dokumente' => 'mail', 'passwort' => 'geb', 'einw_erinnerung' => 'ja'] + $wf);
+check([Verzeichnis::eintrag($wk)['dokumente'], Verzeichnis::eintrag($wk)['passwort'], $we()['email']['stand'], $we()['email']['quelle'], $we()['erinnerung']['stand'], $we()['erinnerung']['wer']] === ['mail', 'geb', 'ja', 'muendlich', 'ja', 'Carla']
+    && !Verzeichnis::ohneRueckfrage(Verzeichnis::eintrag($wk)), 'Dokumente per E-Mail = mündlich erlaubt: ' . json_encode($we()));
+$b->post('/verwaltung/patienten', ['alles' => '1'] + $wf);
+check($we()['sms']['stand'] === 'nein' && str_contains($b->get('/verwaltung/patienten?id=' . $wk)->body, 'Hier ist nichts mehr offen') === false, 'mündlich hebt kein Nein auf');
+Verzeichnis::entfernen($wk, 'Test');
 check($ew()['erinnerung']['stand'] === 'ja' && $ew()['email']['schriftlich'], 'Erinnerung von Hand, E-Mail unberührt');
 check($b->post('/verwaltung/patienten', ['aktion' => 'einwilligung', 'rid' => (string)$pa, 'fuer' => 'einw', 'stand' => 'ja', 'quelle' => 'muendlich'])->status === 422, 'unbekannte Art');
 check($b->post('/verwaltung/patienten', ['aktion' => 'geprueft', 'rid' => (string)$pa])->status === 303 && Verzeichnis::eintrag($pa)['geprueft_quelle'] === 'hand', 'von Hand geprüft');
@@ -792,7 +815,7 @@ $s = $seite();
 check(str_contains($s, 'Abrechnung über PVS') && str_contains($s, 'Liegt unterschrieben vor') && str_contains($s, 'data-frage="Unterschrift liegt vor?"'), 'privat: Zeile mit Papier statt mündlich');
 $setzen = static fn(string $stand, string $quelle = 'hand') => $b->post('/verwaltung/patienten', ['aktion' => 'einwilligung', 'rid' => (string)$pv, 'fuer' => 'abrechnung', 'stand' => $stand, 'quelle' => $quelle]);
 check($setzen('ja', 'muendlich')->status === 422 && $pe()['stand'] === '', 'mündlich abgelehnt');
-check($setzen('ja')->status === 303 && $pe()['stand'] === 'ja' && $pe()['quelle'] === 'hand' && str_contains($seite(), 'liegt unterschrieben vor'), 'Papier: ' . json_encode($pe()));
+check($setzen('ja')->status === 303 && $pe()['stand'] === 'ja' && $pe()['quelle'] === 'hand' && str_contains($seite(), 'Liegt unterschrieben vor, seit'), 'Papier: ' . json_encode($pe()));
 check($setzen('nein')->status === 303 && $pe()['stand'] === 'nein' && $setzen('')->status === 303 && $pe()['stand'] === '', 'abgelehnt, zurückgesetzt');
 check($uwe(['einwilligung_abrechnung' => 'ja'], 'telefon') === 'gleich' && $uwe(['einwilligung_abrechnung' => 'ja', 'einw_quelle' => 'muendlich'], 'kasse') === 'gleich' && $pe()['stand'] === '', 'andere Module melden nie „ja“');
 check($uwe(['einwilligung_abrechnung' => 'ja'], 'signatur') === 'ok' && $pe()['schriftlich'], 'vom Pad: schriftlich');
