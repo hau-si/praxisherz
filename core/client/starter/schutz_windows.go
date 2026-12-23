@@ -12,6 +12,7 @@ package main
 
 import (
 	"errors"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,6 +32,9 @@ var (
 	pKeybdEvent          = user32.NewProc("keybd_event")
 	pIsWindow            = user32.NewProc("IsWindow")
 	pIsWindowVisibleS    = user32.NewProc("IsWindowVisible")
+	pSetCursor           = user32.NewProc("SetCursor")
+	pSetViewportOrgEx    = gdi32.NewProc("SetViewportOrgEx")
+	pSetDIBitsToDevice   = gdi32.NewProc("SetDIBitsToDevice")
 )
 
 const (
@@ -58,7 +62,9 @@ type schutzFenster struct {
 	aktion        SchutzAktion // Schaltflächen: Pause, Ausstempeln, Abmelden, Herunterfahren
 	uebersprungen int64        // „seit“ des Sichtschutzes, der hier mit Passwort aufgehoben wurde (bis der Agent die Datei ändert)
 	gezeichnet    string
-	x, y, w, h    int32 // Lage über alle Bildschirme
+	x, y, w, h    int32  // Lage über alle Bildschirme
+	mausX, mausY  int32  // Mauszeiger im Fenster
+	schwebt       string // Schaltfläche unter der Maus (heller, Handzeiger)
 	versuch       time.Time
 	vorher        uintptr // Fenster, das vor dem Sichtschutz vorn war (danach wieder nach vorn, z. B. T2med)
 
@@ -130,6 +136,7 @@ func (f *schutzFenster) zeigen() {
 	f.eingabe.Schliessen()
 	f.aktion = SchutzAktion{}
 	f.gezeichnet = ""
+	f.mausX, f.mausY, f.schwebt = -1<<30, -1<<30, "" // erst nach der ersten Bewegung hervorheben
 	f.sichtbar = true
 	if tz != nil {
 		pShowWindow.Call(tz.hwnd, swHide)
@@ -194,8 +201,44 @@ func (f *schutzFenster) neuZeichnen() {
 	}
 	if bild != f.gezeichnet {
 		f.gezeichnet = bild
+		f.schwebt = f.unterMaus()
 		pInvalidateRect.Call(f.hwnd, 0, 0)
 	}
+}
+
+// unterMaus: Schaltfläche unter dem Mauszeiger, "" = keine.
+func (f *schutzFenster) unterMaus() string {
+	if !f.sichtbar || f.eingabe.Offen {
+		return ""
+	}
+	return schutzTreffer(f.flaechen(), f.mausX, f.mausY)
+}
+
+// maus: Zeiger bewegt; nur die betroffenen Schaltflächen neu zeichnen.
+func (f *schutzFenster) maus(x, y int32) {
+	f.mausX, f.mausY = x, y
+	neu, alt := f.unterMaus(), f.schwebt
+	if neu == alt {
+		return
+	}
+	f.schwebt = neu
+	f.zeiger()
+	for _, k := range f.flaechen() {
+		if k.ID == neu || k.ID == alt {
+			r := rect{k.X, k.Y, k.X + k.W, k.Y + k.H}
+			pInvalidateRect.Call(f.hwnd, uintptr(unsafe.Pointer(&r)), 0)
+		}
+	}
+}
+
+// zeiger: Hand über einer Schaltfläche, sonst Pfeil.
+func (f *schutzFenster) zeiger() {
+	art := uintptr(32512) // IDC_ARROW
+	if f.schwebt != "" {
+		art = 32649 // IDC_HAND
+	}
+	c, _, _ := pLoadCursorW.Call(0, art)
+	pSetCursor.Call(c)
 }
 
 func schutzHaken(code uintptr, wparam uintptr, k *kbdllHookStruct) uintptr {
@@ -237,6 +280,14 @@ func schutzProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 		return 1
 	case wmClose:
 		return 0 // schließen nur über Karte oder Passwort
+	case wmMouseMove:
+		f.maus(int32(int16(lparam&0xFFFF)), int32(int16((lparam>>16)&0xFFFF)))
+		return 0
+	case wmSetCursor:
+		if lparam&0xFFFF == 1 { // HTCLIENT
+			f.zeiger()
+			return 1
+		}
 	case wmLButtonDown:
 		f.versuch = time.Time{}
 		f.vordergrund()
@@ -313,12 +364,18 @@ func (f *schutzFenster) hauptbildschirm() (ox, oy, w, h int32) {
 
 // flaechen: wo die Schaltflächen gerade liegen (dieselbe Rechnung für Zeichnen und Mausklick).
 func (f *schutzFenster) flaechen() []SchutzFlaeche {
+	ox, oy, w, h := f.hauptbildschirm()
+	return schutzFlaechen(f.aktion.Knoepfe(f.s), ox, oy, w, h, f.mass())
+}
+
+// mass: Bildpunkte je Einheit der ruhigen Seite.
+func (f *schutzFenster) mass() float64 {
 	skala := 1.0
 	if tz != nil {
 		skala = tz.skala
 	}
-	ox, oy, w, h := f.hauptbildschirm()
-	return schutzFlaechen(f.aktion.Knoepfe(f.s), ox, oy, w, h, skala)
+	_, _, _, h := f.hauptbildschirm()
+	return schutzMass(h, skala)
 }
 
 // ausfuehren: Stempeln fragt im Hintergrund den Server; Abmelden und Herunterfahren übernimmt Windows selbst (shutdown.exe,
@@ -354,12 +411,39 @@ func (f *schutzFenster) ausfuehren(was string) {
 
 func (f *schutzFenster) zeichnen() {
 	var ps paintStruct
-	dc, _, _ := pBeginPaint.Call(f.hwnd, uintptr(unsafe.Pointer(&ps)))
+	ziel, _, _ := pBeginPaint.Call(f.hwnd, uintptr(unsafe.Pointer(&ps)))
 	defer pEndPaint.Call(f.hwnd, uintptr(unsafe.Pointer(&ps)))
 	t := tz
 	if t == nil {
 		return
 	}
+	// Zuerst in ein Bild im Speicher, nur so groß wie der ungültige Teil (kein Flackern unter der Maus); geht das nicht, direkt.
+	dc := ziel
+	if b, h := ps.Rc.R-ps.Rc.L, ps.Rc.B-ps.Rc.T; b > 0 && h > 0 {
+		speicher, _, _ := pCreateCompatibleDC.Call(ziel)
+		bild, _, _ := pCreateCompatibleBitmap.Call(ziel, uintptr(b), uintptr(h))
+		if speicher != 0 && bild != 0 {
+			alt, _, _ := pSelectObject.Call(speicher, bild)
+			pSetViewportOrgEx.Call(speicher, uintptr(-ps.Rc.L), uintptr(-ps.Rc.T), 0)
+			dc = speicher
+			defer func() {
+				pSetViewportOrgEx.Call(speicher, 0, 0, 0)
+				pBitBlt.Call(ziel, uintptr(ps.Rc.L), uintptr(ps.Rc.T), uintptr(b), uintptr(h), speicher, 0, 0, 0x00CC0020) // SRCCOPY
+				pSelectObject.Call(speicher, alt)
+				pDeleteObject.Call(bild)
+				pDeleteDC.Call(speicher)
+			}()
+		} else {
+			pDeleteObject.Call(bild)
+			pDeleteDC.Call(speicher)
+		}
+	}
+	// Maß: in der ruhigen Seite auf niedrigen Bildschirmen kleiner als die Skalierung von Windows (schutzMass)
+	mass := t.skala
+	if !f.eingabe.Offen {
+		mass = f.mass()
+	}
+	px := func(v float64) int32 { return int32(math.Round(v * mass)) }
 	gruen := f.s.Aussehen == "c"
 	grund, hell, leise, akzent := rgb(0, 0, 0), rgb(255, 255, 255), rgb(0xA9, 0xB5, 0xB1), rgb(0x7F, 0xD1, 0xC4)
 	if gruen {
@@ -376,7 +460,7 @@ func (f *schutzFenster) zeichnen() {
 	ox, oy, w, h := f.hauptbildschirm()
 	mitte := oy + h/2
 	schrift := func(groesse float64, gewicht uintptr, name string) uintptr {
-		s, _, _ := pCreateFontW.Call(uintptr(-t.px(groesse)), 0, 0, 0, gewicht, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(w16(name))))
+		s, _, _ := pCreateFontW.Call(uintptr(-max(px(groesse), 12)), 0, 0, 0, gewicht, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(w16(name))))
 		return s
 	}
 	zeile := func(text string, oben, hoehe float64, groesse float64, gewicht uintptr, name string, farbe uintptr) {
@@ -385,7 +469,7 @@ func (f *schutzFenster) zeichnen() {
 		}
 		s := schrift(groesse, gewicht, name)
 		alt, _, _ := pSelectObject.Call(dc, s)
-		t.text(dc, text, rect{ox, mitte + t.px(oben), ox + w, mitte + t.px(oben+hoehe)}, farbe, dtCenter|dtVCenter|dtSingleLine|dtEndEllipsis)
+		t.text(dc, text, rect{ox, mitte + px(oben), ox + w, mitte + px(oben+hoehe)}, farbe, dtCenter|dtVCenter|dtSingleLine|dtEndEllipsis)
 		pSelectObject.Call(dc, alt)
 		pDeleteObject.Call(s)
 	}
@@ -400,7 +484,7 @@ func (f *schutzFenster) zeichnen() {
 		} else {
 			s := schrift(15, 400, "Segoe UI")
 			alt, _, _ := pSelectObject.Call(dc, s)
-			t.text(dc, tx.Kopf, rect{ox + t.px(28), oy + t.px(20), ox + w - t.px(28), oy + t.px(48)}, leise, dtLeft|dtVCenter|dtSingleLine|dtEndEllipsis)
+			t.text(dc, tx.Kopf, rect{ox + px(28), oy + px(20), ox + w - px(28), oy + px(48)}, leise, dtLeft|dtVCenter|dtSingleLine|dtEndEllipsis)
 			pSelectObject.Call(dc, alt)
 			pDeleteObject.Call(s)
 			zeile(tx.Uhr, -190, 150, 118, 300, "Segoe UI Light", hell)
@@ -409,28 +493,43 @@ func (f *schutzFenster) zeichnen() {
 		}
 		s := schrift(15, 400, "Segoe UI")
 		alt, _, _ := pSelectObject.Call(dc, s)
-		t.text(dc, tx.Hinweis, rect{ox, oy + h - t.px(64), ox + w, oy + h - t.px(34)}, leise, dtCenter|dtVCenter|dtSingleLine)
-		// Schaltflächen (Pause, Ausstempeln, Abmelden, Herunterfahren) mit Rückfrage bzw. Meldung darüber
-		fl := f.flaechen()
-		rand, flaeche := rgb(0x3A, 0x4B, 0x47), rgb(0x16, 0x21, 0x1F)
-		if gruen {
-			rand, flaeche = rgb(0x4F, 0x8F, 0x84), rgb(0x08, 0x36, 0x30)
-		}
-		for _, k := range fl {
-			farbe, kante := hell, rand
-			if k.ID == "ja" {
-				kante = rgb(0xF2, 0xC1, 0x4E)
-			}
-			fuellen(rect{k.X, k.Y, k.X + k.W, k.Y + k.H}, kante)
-			fuellen(rect{k.X + t.px(2), k.Y + t.px(2), k.X + k.W - t.px(2), k.Y + k.H - t.px(2)}, flaeche)
-			t.text(dc, k.Text, rect{k.X + t.px(8), k.Y, k.X + k.W - t.px(8), k.Y + k.H}, farbe, dtCenter|dtVCenter|dtSingleLine|dtEndEllipsis)
+		t.text(dc, tx.Hinweis, rect{ox, oy + h - px(64), ox + w, oy + h - px(34)}, leise, dtCenter|dtVCenter|dtSingleLine)
+		// Rückfrage bzw. Meldung über den Schaltflächen
+		fl, unten := f.flaechen(), oy+h-px(162)
+		if len(fl) > 0 {
+			unten = fl[0].Y - px(12)
 		}
 		if z := f.aktion.Zeile(); z != "" {
 			farbe := akzent
 			if f.aktion.Frage != "" {
 				farbe = rgb(0xF2, 0xC1, 0x4E)
 			}
-			t.text(dc, z, rect{ox + t.px(20), oy + h - t.px(196), ox + w - t.px(20), oy + h - t.px(162)}, farbe, dtCenter|dtVCenter|dtSingleLine|dtEndEllipsis)
+			t.text(dc, z, rect{ox + px(20), unten - px(34), ox + w - px(20), unten}, farbe, dtCenter|dtVCenter|dtSingleLine|dtEndEllipsis)
+		}
+		// Schaltflächen (Pause, Ausstempeln, Abmelden, Herunterfahren): Kachel mit Symbol selbst gerechnet, Text von Windows
+		g := uint32(0)
+		if gruen {
+			g = 0x0B453D
+		}
+		for _, k := range fl {
+			if k.X >= ps.Rc.R || k.X+k.W <= ps.Rc.L || k.Y >= ps.Rc.B || k.Y+k.H <= ps.Rc.T {
+				continue // unverändert
+			}
+			rand, flaeche := schutzKnopfFarben(k.ID, f.aktion.Frage, g, k.ID == f.schwebt)
+			bild := schutzKachelBild(k, g, rand, flaeche)
+			bi := bitmapInfoHeader{Width: k.W, Height: -k.H, Planes: 1, BitCount: 32}
+			bi.Size = uint32(unsafe.Sizeof(bi))
+			pSetDIBitsToDevice.Call(dc, uintptr(k.X), uintptr(k.Y), uintptr(k.W), uintptr(k.H), 0, 0, 0, uintptr(k.H),
+				uintptr(unsafe.Pointer(&bild[0])), uintptr(unsafe.Pointer(&bi)), 0)
+			oben, hoch, groesse := k.Y, k.H, 16.0
+			if schutzKachelArt[k.ID].Gruppe > 0 {
+				oben, hoch, groesse = k.Y+int32(70*k.Einheit), int32(34*k.Einheit), kachelSchrift
+			}
+			s := schrift(groesse*k.Einheit/mass, 400, "Segoe UI")
+			alt, _, _ := pSelectObject.Call(dc, s)
+			t.text(dc, k.Text, rect{k.X + int32(6*k.Einheit), oben, k.X + k.W - int32(6*k.Einheit), oben + hoch}, hell, dtCenter|dtVCenter|dtSingleLine|dtEndEllipsis)
+			pSelectObject.Call(dc, alt)
+			pDeleteObject.Call(s)
 		}
 		pSelectObject.Call(dc, alt)
 		pDeleteObject.Call(s)
@@ -441,12 +540,12 @@ func (f *schutzFenster) zeichnen() {
 	if gruen {
 		kasten, feldFarbe = rgb(0x08, 0x36, 0x30), rgb(0x05, 0x26, 0x22)
 	}
-	links, breit := ox+w/2-t.px(280), t.px(560)
-	fuellen(rect{links, mitte - t.px(190), links + breit, mitte + t.px(190)}, kasten)
+	links, breit := ox+w/2-px(280), px(560)
+	fuellen(rect{links, mitte - px(190), links + breit, mitte + px(190)}, kasten)
 	innen := func(text string, oben, hoehe, groesse float64, gewicht uintptr, farbe uintptr) {
 		s := schrift(groesse, gewicht, "Segoe UI")
 		alt, _, _ := pSelectObject.Call(dc, s)
-		t.text(dc, text, rect{links + t.px(36), mitte + t.px(oben), links + breit - t.px(36), mitte + t.px(oben+hoehe)}, farbe, dtLeft|dtVCenter|dtSingleLine|dtEndEllipsis)
+		t.text(dc, text, rect{links + px(36), mitte + px(oben), links + breit - px(36), mitte + px(oben+hoehe)}, farbe, dtLeft|dtVCenter|dtSingleLine|dtEndEllipsis)
 		pSelectObject.Call(dc, alt)
 		pDeleteObject.Call(s)
 	}
@@ -457,11 +556,11 @@ func (f *schutzFenster) zeichnen() {
 			rahmen = rgb(0x7F, 0xD1, 0xC4)
 			wert += "|"
 		}
-		fuellen(rect{links + t.px(36), mitte + t.px(oben+26), links + breit - t.px(36), mitte + t.px(oben+72)}, rahmen)
-		fuellen(rect{links + t.px(38), mitte + t.px(oben+28), links + breit - t.px(38), mitte + t.px(oben+70)}, feldFarbe)
+		fuellen(rect{links + px(36), mitte + px(oben+26), links + breit - px(36), mitte + px(oben+72)}, rahmen)
+		fuellen(rect{links + px(38), mitte + px(oben+28), links + breit - px(38), mitte + px(oben+70)}, feldFarbe)
 		s := schrift(18, 400, "Segoe UI")
 		alt, _, _ := pSelectObject.Call(dc, s)
-		t.text(dc, wert, rect{links + t.px(50), mitte + t.px(oben+28), links + breit - t.px(50), mitte + t.px(oben+70)}, hell, dtLeft|dtVCenter|dtSingleLine)
+		t.text(dc, wert, rect{links + px(50), mitte + px(oben+28), links + breit - px(50), mitte + px(oben+70)}, hell, dtLeft|dtVCenter|dtSingleLine)
 		pSelectObject.Call(dc, alt)
 		pDeleteObject.Call(s)
 	}

@@ -5,6 +5,7 @@
 # Braucht GTK 3 für Python (python3-gi, gir1.2-gtk-3.0); für das Symbol AppIndicator (gir1.2-ayatanaappindicator3-0.1), sonst das
 # ältere Statussymbol von GTK. Ohne beides gibt es kein Symbol, der Sichtschutz läuft trotzdem.
 import json
+import math
 import os
 import re
 import subprocess
@@ -776,7 +777,7 @@ class Telefon:
 
 
 # ---- Sichtschutz -------------------------------------------------------------------------------------------------------------------
-STIL = b"""
+STIL = """
 .ph-schutz { background-color: #000000; color: #ffffff; }
 .ph-schutz.ph-c { background-color: #12695d; }
 .ph-schutz label { color: #ffffff; }
@@ -789,7 +790,41 @@ STIL = b"""
   border: 1px solid rgba(255, 255, 255, 0.55); border-radius: 10px; box-shadow: none; text-shadow: none; }
 .ph-schutz button:hover, .ph-schutz button:focus { background-color: rgba(255, 255, 255, 0.28); }
 .ph-schutz entry { font-size: 16px; min-width: 280px; padding: 8px 10px; border-radius: 10px; }
+.ph-schutz button.ph-kachel { padding: 0; border-width: 2px; border-radius: 14px; min-width: 154px; min-height: 114px;
+  background-color: rgba(0, 0, 0, 0.28); -gtk-icon-shadow: none; }
+.ph-schutz button.ph-kachel label { font-size: 18px; }
+.ph-schutz button.ph-kachel:hover, .ph-schutz button.ph-kachel:focus { background-color: rgba(255, 255, 255, 0.12); }
 """
+# Kacheln: Maße wie in schutz.go (Einheiten), Farben und Striche liefert das Starterprogramm („Kacheln“ in --schutz)
+SYMBOL, LUECKE, GRUPPE = 46, 14, 50
+
+
+def schutz_stil(f, kacheln):
+    """Stil der ruhigen Seite; f < 1 = kleiner Bildschirm (Schrift und Maße unter 12 Punkten bleiben)."""
+    farben = ''.join('.ph-schutz button.ph-k-%s { border-color: #%06x; }\n' % (k['ID'], k['Farbe']) for k in kacheln)
+    return (re.sub(r'(\d+)px', lambda m: '%dpx' % max(min(int(m[1]), 12), round(int(m[1]) * f)), STIL) + farben).encode()
+
+
+def strich_abstand(s, x, y):
+    """Abstand von der Mittellinie eines Strichs, wie schutzAbstand in schutz.go: Linie (5 Werte) oder Bogen (6 Werte)."""
+    if len(s) == 6:
+        dx, dy = x - s[0], y - s[1]
+        if (math.degrees(math.atan2(dy, dx)) - s[3]) % 360 <= s[4] - s[3]:
+            return abs(math.hypot(dx, dy) - s[2])
+        return min(math.hypot(dx - s[2] * math.cos(math.radians(g)), dy - s[2] * math.sin(math.radians(g))) for g in s[3:5])
+    dx, dy = s[2] - s[0], s[3] - s[1]
+    t = max(0, min(1, ((x - s[0]) * dx + (y - s[1]) * dy) / (dx * dx + dy * dy)))
+    return math.hypot(x - s[0] - t * dx, y - s[1] - t * dy)
+
+
+def strich_bild(striche, farbe, n):
+    """Symbol aus Strichen (24er-Raster), n Bildpunkte groß, glatte Kanten. Gerechnet wie das Herz: braucht kein Zusatzpaket (Cairo für Python fehlt oft)."""
+    bild, rgb = bytearray(), [farbe >> 16 & 255, farbe >> 8 & 255, farbe & 255]
+    for y in range(n):
+        for x in range(n):
+            nah = min(strich_abstand(s, (x + .5) * 24 / n, (y + .5) * 24 / n) - s[-1] / 2 for s in striche)
+            bild += bytes(rgb + [round(255 * max(0, min(1, .5 - nah * n / 24)))])
+    return GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(bild)), GdkPixbuf.Colorspace.RGB, True, 8, n, n, n * 4)
 
 
 class Schutz:
@@ -801,9 +836,10 @@ class Schutz:
         self.wartet = False
         self.runde = 0
         self.beim_oeffnen = None   # Fenster „Praxisherz“ schließen: keine Namen neben dem Sichtschutz
-        anbieter = Gtk.CssProvider()
-        anbieter.load_from_data(STIL)
-        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), anbieter, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.f = 1.0           # Maß der Seite: kleiner auf kleinen Bildschirmen
+        self.stil = Gtk.CssProvider()
+        self.stil.load_from_data(schutz_stil(1, []))
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.stil, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
     def datei(self):
         """sichtschutz.json selbst lesen (für alle lesbar): nur „liegt er?“ – Texte kommen vom Starterprogramm."""
@@ -874,11 +910,17 @@ class Schutz:
                 f.move(g.x, g.y)
                 f.set_default_size(g.width, g.height)
             if i == haupt:
+                if monitor:
+                    self.f = min(1, g.height / 768, g.width / 742)
+                self.fein = monitor.get_scale_factor() if monitor else 1
+                self.stil.load_from_data(schutz_stil(self.f, a.get('Kacheln') or []))
                 f.add(self.inhalt(a))
             f.show_all()
             f.fullscreen_on_monitor(Gdk.Screen.get_default(), i)
             self.fenster.append(f)
         self.anmeldefeld.hide()
+        if 'anmelden' in self.knopfliste:   # nie eine Kachel vorwählen: eine Taste soll nichts stempeln
+            self.knopfliste['anmelden'].grab_focus()
         self.fenster[haupt].present()
 
     def marke(self, text, klasse):
@@ -897,15 +939,22 @@ class Schutz:
         self.meldung = self.marke('', 'ph-meldung')
         for m in (self.uhr, self.datum, self.kopf, self.zeile, self.meldung):
             kasten.pack_start(m, False, False, 0)
-        self.knoepfe = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        self.knoepfe.set_halign(Gtk.Align.CENTER)
-        kasten.pack_start(self.knoepfe, False, False, 12)
-        self.knopfliste = {}
-        self.knopf('anmelden', 'Ohne Karte anmelden', self.anmelden_zeigen, a.get('Anmelden'))
-        self.knopf('pause', 'Pause beginnen', lambda: self.stempeln('pause'), a.get('Stempel'))
-        self.knopf('geht', 'Ausstempeln', lambda: self.stempeln('geht'), a.get('Stempel'))
-        self.knopf('abmelden', 'Abmelden', lambda: self.sitzung('abmelden', 'Von diesem PC abmelden?'), a.get('Knoepfe'))
-        self.knopf('aus', 'Herunterfahren', lambda: self.sitzung('aus', 'Diesen PC herunterfahren?'), a.get('Knoepfe'))
+        self.knopfliste, self.gruppen = {}, {}
+        kacheln = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=round(GRUPPE * self.f))
+        kacheln.set_halign(Gtk.Align.CENTER)
+        tun = {'pause': lambda: self.stempeln('pause'), 'geht': lambda: self.stempeln('geht'),
+               'abmelden': lambda: self.sitzung('abmelden', 'Von diesem PC abmelden?'), 'aus': lambda: self.sitzung('aus', 'Diesen PC herunterfahren?')}
+        for k in a.get('Kacheln') or []:   # Arbeitszeit und PC mit einer größeren Lücke dazwischen
+            if k['Gruppe'] not in self.gruppen:
+                self.gruppen[k['Gruppe']] = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=round(LUECKE * self.f))
+                kacheln.pack_start(self.gruppen[k['Gruppe']], False, False, 0)
+            self.gruppen[k['Gruppe']].pack_start(self.kachel(k, tun[k['ID']]), False, False, 0)
+        kasten.pack_start(kacheln, False, False, 6)
+        if a.get('Anmelden'):
+            self.knopfliste['anmelden'] = Gtk.Button(label='Ohne Karte anmelden')
+            self.knopfliste['anmelden'].set_halign(Gtk.Align.CENTER)
+            self.knopfliste['anmelden'].connect('clicked', lambda _b: self.anmelden_zeigen())
+            kasten.pack_start(self.knopfliste['anmelden'], False, False, 0)
         self.anmeldefeld = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.anmeldefeld.set_halign(Gtk.Align.CENTER)
         self.name = Gtk.Entry()
@@ -925,13 +974,25 @@ class Schutz:
         kasten.pack_start(self.anmeldefeld, False, False, 0)
         return kasten
 
-    def knopf(self, kennung, titel, aktion, zeigen):
-        if not zeigen:
-            return
-        k = Gtk.Button(label=titel)
+    def kachel(self, art, aktion):
+        """Große Schaltfläche in ihrer Farbe: Symbol, darunter der Text; die ganze Kachel ist der Knopf."""
+        n = round(SYMBOL * self.f)
+        bild = Gtk.Image.new_from_gicon(strich_bild(art['Striche'], art['Farbe'], n * self.fein), Gtk.IconSize.DIALOG)
+        bild.set_pixel_size(n)
+        innen = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=round(10 * self.f))
+        innen.set_valign(Gtk.Align.CENTER)
+        innen.pack_start(bild, False, False, 0)
+        innen.pack_start(Gtk.Label(label=art['Text']), False, False, 0)
+        k = Gtk.Button()
+        k.set_focus_on_click(False)   # sonst bliebe die Kachel nach dem Klick hell wie unter der Maus
+        k.add(innen)
+        k.get_accessible().set_name(art['Text'])
+        k.get_style_context().add_class('ph-kachel')
+        k.get_style_context().add_class('ph-k-' + art['ID'])
         k.connect('clicked', lambda _b: aktion())
-        self.knoepfe.pack_start(k, False, False, 0)
-        self.knopfliste[kennung] = k
+        k.connect('realize', lambda b: b.get_event_window().set_cursor(Gdk.Cursor.new_from_name(b.get_display(), 'pointer')))
+        self.knopfliste[art['ID']] = k
+        return k
 
     def texte(self):
         a = self.ansicht()
@@ -983,6 +1044,8 @@ class Schutz:
                 for kennung in (('pause', 'geht') if art == 'geht' else ('pause',)):
                     if kennung in self.knopfliste:
                         self.knopfliste[kennung].hide()
+                for g in self.gruppen.values():   # leere Gruppe weg, sonst bliebe die Lücke
+                    g.set_visible(any(k.get_visible() for k in g.get_children()))
             return False
         im_hintergrund(['--schutz-stempel', art], fertig)
 

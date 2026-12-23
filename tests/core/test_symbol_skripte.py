@@ -283,6 +283,45 @@ assert not t.geraete.get_visible()
 print('gut')
 """
 
+SICHTSCHUTZ = r"""
+import sys, time
+q = open(sys.argv[1], encoding='utf-8').read().rstrip()
+g = {'__name__': 'symbol'}
+exec(compile(q[:-6], 'symbol', 'exec'), g)
+Gtk = g['Gtk']
+strich = [[12, 3, 12, 12, 2], [12, 12.2, 7.5, -46, 226, 2]]
+kachel = lambda i, n, f: {'ID': i, 'Text': i, 'Farbe': f, 'Gruppe': n, 'Striche': strich}
+a = {'An': True, 'Seit': 5, 'Aussehen': 'c', 'Uhr': '10:42', 'Datum': 'Mittwoch, 23. Dezember', 'Kopf': 'Praxis Beispiel', 'Zeile': 'Einen Moment bitte',
+     'Anmelden': True, 'Kacheln': [kachel('pause', 1, 0xf2c14e), kachel('geht', 1, 0x4fc08d), kachel('abmelden', 2, 0x6db3f2), kachel('aus', 2, 0xef6f6c)]}
+s = g['Schutz']()
+s.ansicht = lambda: a
+def warte():
+    for _ in range(40):
+        while Gtk.events_pending():
+            Gtk.main_iteration()
+        time.sleep(.01)
+def lage(k):
+    r = s.knopfliste[k].get_allocation()
+    return r.x, r.y, r.width, r.height
+s.oeffnen(5)
+warte()
+x = [lage(k) for k in ('pause', 'geht', 'abmelden', 'aus')]
+assert all(r[2:] == (158, 118) for r in x), x
+assert [b[0] - v[0] - 158 for v, b in zip(x, x[1:])] == [14, 50, 14], x
+assert s.knopfliste['anmelden'].has_focus() or s.fenster[0].get_focus() is s.knopfliste['anmelden'], 'eine Taste darf nichts stempeln'
+s.anmelden_zeigen()
+warte()
+l = s.los.get_allocation()
+u = s.uhr.get_allocation()
+assert u.y >= 0 and l.y + l.height <= 768, (u.y, l.y, l.height)   # auch mit Anmeldefeld alles auf dem Bildschirm
+# Ausgestempelt: die Gruppe verschwindet samt Lücke, der Rest rückt in die Mitte
+g['im_hintergrund'] = lambda args, fertig, eingabe=None: fertig(0, 'gemerkt')
+s.stempeln('geht')
+warte()
+assert not s.gruppen[1].get_visible() and lage('abmelden')[0] == (1366 - 2 * 158 - 14) // 2, lage('abmelden')
+print('gut')
+"""
+
 
 def gtk():
     return shutil.which('xvfb-run') and subprocess.run([PYTHON, '-c', "import gi; gi.require_version('Gtk', '3.0')"], capture_output=True).returncode == 0
@@ -316,6 +355,24 @@ aus.neu = telAusschnitt(liste, 3, 0, 'k3', 900);   // ein neuer Anrufer oben sch
 console.log(JSON.stringify(aus));"""
         r = json.loads(subprocess.run(['node', '-e', node], capture_output=True, text=True, check=True).stdout)
         self.assertEqual(r, {'fehler': [], 'leer': {'ab': 0, 'bis': 0}, 'drei': {'ab': 0, 'bis': 3}, 'neu': {'ab': 1, 'bis': 4}})
+
+    @unittest.skipUnless(shutil.which('node'), 'node fehlt')
+    def test_sichtschutz_macos(self):
+        # Kacheln des Sichtschutzes: Lage wie unter Windows (schutz_test.go), Farben gemischt wie in schutz.go
+        js = (ORDNER / 'symbol-macos.js').read_text(encoding='utf-8')
+        js = js[js.index('function schutzMischen('):js.index('// Symbol aus Strichen')] + """
+var g = function (l) { return l.map(function (n) { return { Gruppe: n }; }); };
+console.log(JSON.stringify([schutzLage(g([1, 1, 2, 2]), 1920, 1), schutzLage(g([2, 2]), 1920, 1), schutzLage(g([1, 1, 2, 2]), 640, 0.85)[0] > 0,
+  schutzLage([], 1920, 1), schutzMischen(0, 0xffffff, 1), schutzMischen(0x12695d, 0, 0)]));"""
+        r = json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(r, [[605, 777, 985, 1157], [795, 967], True, [], 0xffffff, 0x12695d])
+
+    @unittest.skipUnless(gtk(), 'GTK oder Xvfb fehlt')
+    def test_sichtschutz_linux(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = subprocess.run(['xvfb-run', '-a', '-s', '-screen 0 1366x768x24', PYTHON, '-c', SICHTSCHUTZ, str(ORDNER / 'symbol-linux.py')],
+                               capture_output=True, text=True, timeout=60, env={**os.environ, 'PRAXISHERZ_DATEN': t})
+        self.assertEqual(r.stdout.strip(), 'gut', r.stderr)
 
     def test_jssip_gleich(self):
         # Telefon im Agent und Telefonfenster nutzen dieselbe Fassung der Bibliothek

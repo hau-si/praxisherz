@@ -34,6 +34,7 @@ type SchutzAnsicht struct {
 	Anmelden bool
 	Stempel  bool
 	Knoepfe  bool
+	Kacheln  []SchutzKachel // Aussehen der Schaltflächen (schutz.go)
 }
 
 func schutzAnsicht(ordner string, jetzt time.Time) SchutzAnsicht {
@@ -43,7 +44,7 @@ func schutzAnsicht(ordner string, jetzt time.Time) SchutzAnsicht {
 	}
 	t := schutzTexte(s, jetzt)
 	return SchutzAnsicht{An: true, Seit: s.Seit, Aussehen: s.Aussehen, Uhr: t.Uhr, Datum: t.Datum, Kopf: t.Kopf, Zeile: t.Zeile,
-		Anmelden: s.Marke != "", Stempel: s.Stempel && s.Marke != "", Knoepfe: s.Knoepfe}
+		Anmelden: s.Marke != "", Stempel: s.Stempel && s.Marke != "", Knoepfe: s.Knoepfe, Kacheln: schutzKacheln(s)}
 }
 
 // schutzAnmeldenLesen: zwei Zeilen (Anmeldename, Passwort), begrenzt wie das Anmeldefeld unter Windows.

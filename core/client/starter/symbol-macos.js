@@ -54,7 +54,7 @@ function laufMit(args, eingabe) {
 // Texte und alles, was den Server braucht, kommen vom Starterprogramm (--schutz, --schutz-anmelden, --schutz-stempel,
 // --schutz-knopf; schutz_skript.go). Jeder Schritt ist abgefangen: Ein Fehler hier darf das Symbol in der Menüleiste nicht beenden.
 var SCHUTZ_DATEI = '/Library/Application Support/Praxisherz/sichtschutz.json';
-var schutz = { fenster: [], seit: 0, weg: 0, runde: 0, teile: {}, knoepfe: {} };
+var schutz = { fenster: [], seit: 0, weg: 0, runde: 0, teile: {}, knoepfe: {}, kacheln: [], f: 1 };
 
 ObjC.registerSubclass({
   name: 'PraxisherzSchutzFenster',
@@ -80,7 +80,8 @@ function schutzAnsicht() {
 
 function schutzSchliessen() {
   schutz.fenster.forEach(function (f) { try { f.orderOut(null); f.close; } catch (e) {} });
-  schutz.fenster = []; schutz.seit = 0; schutz.teile = {}; schutz.knoepfe = {};
+  schutz.fenster = []; schutz.seit = 0; schutz.teile = {}; schutz.knoepfe = {}; schutz.kacheln = [];
+  schwebt.schutz = [];
 }
 
 function schutzText(inhalt, text, groesse, fett) {
@@ -103,7 +104,7 @@ function schutzOeffnen(seit) {
   if (!a.An) return;
   schutz.seit = seit;
   telSchliessen();   // keine Namen neben dem Sichtschutz
-  var farbe = a.Aussehen === 'c' ? $.NSColor.colorWithSRGBRedGreenBlueAlpha(0.07, 0.41, 0.365, 1) : $.NSColor.blackColor;
+  var farbe = telFarbe(schutzGrund(a));
   var schirme = $.NSScreen.screens;
   var zahl = schirme.count;
   for (var i = 0; i < zahl; i++) {
@@ -122,42 +123,114 @@ function schutzOeffnen(seit) {
   if (schutz.fenster.length) schutz.fenster[0].makeKeyAndOrderFront(null);
 }
 
-function schutzKnopf(inhalt, kennung, titel, aktion) {
-  var k = $.NSButton.buttonWithTitleTargetAction($(titel), ziel, aktion);
-  inhalt.addSubview(k);
-  schutz.knoepfe[kennung] = k;
-  return k;
+function schutzGrund(a) { return a.Aussehen === 'c' ? 0x12695d : 0; }
+
+// anteil 0 = a, 1 = b (0xRRGGBB); wie mischen in schutz.go
+function schutzMischen(a, b, anteil) {
+  return [16, 8, 0].reduce(function (c, i) { var x = a >> i & 255; return c | Math.round(x + ((b >> i & 255) - x) * anteil) << i; }, 0);
+}
+
+// Kacheln (Aussehen, Farben und Striche liefert das Starterprogramm, schutz.go): Lage von links für die sichtbaren, zusammen mittig; zwischen
+// Arbeitszeit (Gruppe 1) und PC (Gruppe 2) eine größere Lücke. f < 1 = kleiner Bildschirm.
+var KACHEL_B = 158, KACHEL_H = 118;
+function schutzLage(kacheln, breite, f) {
+  var x = 0, lage = kacheln.map(function (k, i) {
+    if (i) x += Math.round((kacheln[i - 1].Gruppe === k.Gruppe ? 14 : 50) * f);
+    var hier = x;
+    x += Math.round(KACHEL_B * f);
+    return hier;
+  });
+  return lage.map(function (l) { return Math.round((breite - x) / 2) + l; });
+}
+
+// Symbol aus Strichen im 24er-Raster (Linie: x1, y1, x2, y2, Dicke; Bogen: x, y, Radius, von, bis, Dicke). Cocoa zählt von unten.
+function schutzBild(striche, farbe, gr) {
+  var m = gr / 24, bild = $.NSImage.alloc.initWithSize($.NSMakeSize(gr, gr));
+  bild.lockFocus;
+  try {
+    telFarbe(farbe).setStroke;
+    striche.forEach(function (s) {
+      var p = $.NSBezierPath.bezierPath;
+      p.lineWidth = s[s.length - 1] * m;
+      p.lineCapStyle = 1;   // rund
+      if (s.length === 6 && s[4] - s[3] >= 360) p.appendBezierPathWithOvalInRect($.NSMakeRect((s[0] - s[2]) * m, gr - (s[1] + s[2]) * m, 2 * s[2] * m, 2 * s[2] * m));
+      else if (s.length === 6) p.appendBezierPathWithArcWithCenterRadiusStartAngleEndAngleClockwise($.NSMakePoint(s[0] * m, gr - s[1] * m), s[2] * m, -s[3], -s[4], true);
+      else { p.moveToPoint($.NSMakePoint(s[0] * m, gr - s[1] * m)); p.lineToPoint($.NSMakePoint(s[2] * m, gr - s[3] * m)); }
+      p.stroke;
+    });
+  } finally { bild.unlockFocus; }
+  return bild;
+}
+
+var SCHUTZ_TUN = { pause: 'schutzPause:', geht: 'schutzGeht:', abmelden: 'schutzAbmelden:', aus: 'schutzAus:' };
+
+// Eine Kachel: Fläche mit farbigem Rand, Symbol, Text und darüber ein unsichtbarer Knopf in voller Größe. Liefert alle Teile.
+function schutzKachel(inhalt, k, grund, x, y, f) {
+  var b = Math.round(KACHEL_B * f), h = Math.round(KACHEL_H * f), gr = Math.round(46 * f), teile = [];
+  var ruhe = schutzMischen(grund, 0, 0.28);
+  var kasten = $.NSBox.alloc.initWithFrame($.NSMakeRect(x, y, b, h));
+  kasten.boxType = 4; kasten.titlePosition = 0; kasten.cornerRadius = 14 * f; kasten.borderWidth = 2;
+  kasten.fillColor = telFarbe(ruhe);
+  try { kasten.borderColor = telFarbe(k.Farbe); } catch (e) {}
+  inhalt.addSubview(kasten); teile.push(kasten);
+  try {
+    var sicht = $.NSImageView.alloc.initWithFrame($.NSMakeRect(x + Math.round((b - gr) / 2), y + h - Math.round(20 * f) - gr, gr, gr));
+    sicht.image = schutzBild(k.Striche, k.Farbe, gr);
+    inhalt.addSubview(sicht); teile.push(sicht);
+  } catch (e) {}   // ohne Symbol bleiben Farbe und Text
+  var text = schutzText(inhalt, k.Text, Math.max(12, Math.round(18 * f)), false);
+  text.sizeToFit;
+  text.setFrameOrigin($.NSMakePoint(x + Math.round((b - text.frame.size.width) / 2), y + Math.round(20 * f)));
+  teile.push(text);
+  var knopf = $.NSButton.buttonWithTitleTargetAction($(''), ziel, SCHUTZ_TUN[k.ID]);
+  knopf.bordered = false;
+  try { knopf.setAccessibilityLabel($(k.Text)); } catch (e) {}
+  knopf.setFrame($.NSMakeRect(x, y, b, h));
+  inhalt.addSubview(knopf); teile.push(knopf);
+  schweben('schutz', kasten, ruhe, knopf, schutzMischen(grund, 0xffffff, 0.12));
+  return teile;
+}
+
+// Kachelreihe zeichnen; nach dem Stempeln noch einmal ohne die erledigten (die übrigen rücken in die Mitte).
+function schutzReihe() {
+  var t = schutz.teile, da = schutz.kacheln.filter(function (k) { return !schutz.knoepfe[k.ID] || !schutz.knoepfe[k.ID].weg; });
+  Object.keys(schutz.knoepfe).forEach(function (id) { schutz.knoepfe[id].teile.forEach(function (w) { w.removeFromSuperview; }); schutz.knoepfe[id].teile = []; });
+  schwebt.schutz = [];
+  var x = schutzLage(da, t.breite, schutz.f);
+  da.forEach(function (k, i) { schutz.knoepfe[k.ID] = { weg: false, teile: schutzKachel(t.inhalt, k, t.grund, x[i], t.kachelY, schutz.f) }; });
 }
 
 function schutzInhalt(f, a, breite, hoehe) {
   var inhalt = f.contentView;
   var t = schutz.teile;
-  var y = Math.round(hoehe / 2) + 120;
-  t.uhr = schutzText(inhalt, a.Uhr, 96, false); schutzMitte(t.uhr, breite, y);
-  t.datum = schutzText(inhalt, a.Datum, 24, false); schutzMitte(t.datum, breite, y - 44);
-  t.kopf = schutzText(inhalt, a.Kopf, 28, true); schutzMitte(t.kopf, breite, y - 110);
-  t.zeile = schutzText(inhalt, a.Zeile, 20, false); schutzMitte(t.zeile, breite, y - 146);
-  t.meldung = schutzText(inhalt, ' ', 16, false); schutzMitte(t.meldung, breite, y - 186);
-  t.breite = breite; t.meldungY = y - 186;
-  // Knopfreihe: nebeneinander, zusammen mittig
-  var reihe = [];
-  if (a.Anmelden) reihe.push(schutzKnopf(inhalt, 'anmelden', 'Ohne Karte anmelden', 'schutzAnmeldenZeigen:'));
-  if (a.Stempel) { reihe.push(schutzKnopf(inhalt, 'pause', 'Pause beginnen', 'schutzPause:')); reihe.push(schutzKnopf(inhalt, 'geht', 'Ausstempeln', 'schutzGeht:')); }
-  if (a.Knoepfe) { reihe.push(schutzKnopf(inhalt, 'abmelden', 'Abmelden', 'schutzAbmelden:')); reihe.push(schutzKnopf(inhalt, 'aus', 'Herunterfahren', 'schutzAus:')); }
-  var gesamt = 0;
-  reihe.forEach(function (k) { k.sizeToFit; gesamt += k.frame.size.width + 10; });
-  var x = Math.round((breite - gesamt + 10) / 2);
-  reihe.forEach(function (k) { k.setFrameOrigin($.NSMakePoint(x, y - 236)); x += k.frame.size.width + 10; });
+  // Maß: kleiner auf kleinen Bildschirmen, damit Uhr, Kacheln und Anmeldefeld untereinander passen
+  schutz.f = Math.min(1, hoehe / 740, breite / 742);
+  function s(v) { return Math.round(v * schutz.f); }
+  var y = Math.round(hoehe / 2) + s(190);
+  t.inhalt = inhalt; t.grund = schutzGrund(a); t.breite = breite;
+  t.uhr = schutzText(inhalt, a.Uhr, s(96), false); schutzMitte(t.uhr, breite, y);
+  t.datum = schutzText(inhalt, a.Datum, s(24), false); schutzMitte(t.datum, breite, y - s(44));
+  t.kopf = schutzText(inhalt, a.Kopf, s(28), true); schutzMitte(t.kopf, breite, y - s(110));
+  t.zeile = schutzText(inhalt, a.Zeile, s(20), false); schutzMitte(t.zeile, breite, y - s(146));
+  t.meldungY = y - s(186);
+  t.meldung = schutzText(inhalt, ' ', Math.max(12, s(16)), false); schutzMitte(t.meldung, breite, t.meldungY);
+  t.kachelY = y - s(200) - s(KACHEL_H);
+  schutz.kacheln = (a.Kacheln || []).filter(function (k) { return SCHUTZ_TUN[k.ID]; });
+  schutzReihe();
+  if (a.Anmelden) {
+    var k = $.NSButton.buttonWithTitleTargetAction($('Ohne Karte anmelden'), ziel, 'schutzAnmeldenZeigen:');
+    inhalt.addSubview(k);
+    schutzMitte(k, breite, y - s(362));
+  }
   // Anmeldefeld (zweiter Weg ohne Karte): erst nach „Ohne Karte anmelden“ sichtbar
   var links = Math.round((breite - 280) / 2);
-  t.name = $.NSTextField.alloc.initWithFrame($.NSMakeRect(links, y - 282, 280, 26));
+  t.name = $.NSTextField.alloc.initWithFrame($.NSMakeRect(links, y - s(402), 280, 26));
   t.name.placeholderString = $('Anmeldename');
-  t.passwort = $.NSSecureTextField.alloc.initWithFrame($.NSMakeRect(links, y - 316, 280, 26));
+  t.passwort = $.NSSecureTextField.alloc.initWithFrame($.NSMakeRect(links, y - s(436), 280, 26));
   t.passwort.placeholderString = $('Passwort');
   t.passwort.target = ziel; t.passwort.action = 'schutzAnmelden:';   // Eingabetaste im Passwortfeld
   t.los = $.NSButton.buttonWithTitleTargetAction($('Anmelden'), ziel, 'schutzAnmelden:');
-  t.los.sizeToFit;
-  t.los.setFrameOrigin($.NSMakePoint(Math.round((breite - t.los.frame.size.width) / 2), y - 356));
+  schutzMitte(t.los, breite, y - s(476));
   [t.name, t.passwort, t.los].forEach(function (w) { w.hidden = true; inhalt.addSubview(w); });
 }
 
@@ -171,7 +244,9 @@ function schutzMeldung(text) {
 function schutzStempeln(art) {
   var r = laufMit(['--schutz-stempel', art], '');
   schutzMeldung(r.text);
-  if (r.ende === 0) (art === 'geht' ? ['pause', 'geht'] : ['pause']).forEach(function (k) { if (schutz.knoepfe[k]) schutz.knoepfe[k].hidden = true; });
+  if (r.ende !== 0) return;
+  (art === 'geht' ? ['pause', 'geht'] : ['pause']).forEach(function (k) { if (schutz.knoepfe[k]) schutz.knoepfe[k].weg = true; });
+  schutzReihe();
 }
 
 function schutzSitzung(was, frage) {
@@ -622,15 +697,15 @@ function telFarbe(hex) {
 
 // Symbole färben sich, solange die Maus darauf steht (gleiche Farben wie schwebeFarbe in fenster.go). Ein Bereich je Knopf meldet Betreten und Verlassen an
 // ziel; steht die Maus beim Neuzeichnen schon darauf, gilt es gleich. Jeder Schritt abgefangen: ohne das bleiben die Knöpfe wie bisher.
-var schwebt = { tel: [], anruf: [] };
+var schwebt = { tel: [], anruf: [], schutz: [] };
 function schwebeFarbe(c) {
   var r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255;
   return r + g + b > 600 ? 0xbfe0d2 : (Math.floor(r * 4 / 5) << 16) | (Math.floor(g * 4 / 5) << 8) | Math.floor(b * 4 / 5);
 }
-function schweben(wo, flaeche, grund, sicht) {
+function schweben(wo, flaeche, grund, sicht, hell) {   // hell: eigene Farbe unter der Maus
   try {
     var nr = schwebt[wo].length;
-    schwebt[wo].push({ flaeche: flaeche, grund: grund });
+    schwebt[wo].push({ flaeche: flaeche, grund: grund, hell: hell });
     sicht.addTrackingArea($.NSTrackingArea.alloc.initWithRectOptionsOwnerUserInfo(sicht.bounds, 0x81, ziel, $({ wo: wo, nr: nr })));   // MouseEnteredAndExited, ActiveAlways
     var p = sicht.convertPointFromView(sicht.window.mouseLocationOutsideOfEventStream, $());
     if ($.NSPointInRect(p, sicht.bounds)) schwebeSetzen(wo, nr, true);
@@ -639,7 +714,7 @@ function schweben(wo, flaeche, grund, sicht) {
 function schwebeSetzen(wo, nr, an) {
   var x = (schwebt[wo] || [])[nr];
   if (!x) return;
-  x.flaeche.fillColor = x.grund === null ? (an ? telFarbe(0xe5f3ed) : $.NSColor.clearColor) : telFarbe(an ? schwebeFarbe(x.grund) : x.grund);
+  x.flaeche.fillColor = x.grund === null ? (an ? telFarbe(0xe5f3ed) : $.NSColor.clearColor) : telFarbe(an ? (x.hell === undefined ? schwebeFarbe(x.grund) : x.hell) : x.grund);
 }
 function schwebeMelden(ereignis, an) {
   try { var u = ObjC.deepUnwrap(ereignis.trackingArea.userInfo); schwebeSetzen(String(u.wo), parseInt(u.nr, 10), an); } catch (e) {}
