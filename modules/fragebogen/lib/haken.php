@@ -29,6 +29,7 @@ try {
         try {
             $s = Einladungen::abgleichen(fb_modul(), Speicher::wert('praxis'));
             // Liegengebliebene Meldungen an das Verzeichnis (Einwilligung, Versandwunsch) nachholen.
+            PraxisherzFragebogen\Zentral::geprueftNachtragen();
             $nach = PraxisherzFragebogen\Zentral::nachholen(fb_modul());
             if ($nach > 0) echo 'Verzeichnis: ' . $nach . " nachgemeldet\n";
             // „Daten prüfen“: Tablets für die Auswahl je PC, Liegengebliebenes nachholen.

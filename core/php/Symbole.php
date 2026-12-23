@@ -240,7 +240,7 @@ final class Symbole {
     }
 
     /** Attribute, mit denen core.js die Karte ergänzt; '' ohne sicheren Patienten (Karte bleibt, wie sie ist). Der Patient steht nur hier in der Seite. */
-    private static function karteWer(array $p, string $modul, string $csrf): string {
+    public static function karteWer(array $p, string $modul, string $csrf): string {
         if (($p['sicher'] ?? true) === false || $csrf === '' || !preg_match('/^[a-z][a-z0-9-]{1,28}$/D', $modul)) return '';
         $nr = ltrim(trim((string)($p['nummer'] ?? '')), '0');
         if (!preg_match('/^[1-9][0-9]{0,11}$/D', $nr)) $nr = '';

@@ -20,7 +20,7 @@ final class Zentral {
     /**
      * Angaben des Patienten für das Verzeichnis, leer ohne passende Fragen. Schlüssel wie in der Meldung: rechnung (post|postdup|mail),
      * passwort (sms|geb), dokumente (mail|nein), einwilligung, einwilligung_sms, einwilligung_erinnerung (ja|nein), einwilligung_abrechnung (ja nur mit der Unterschrift dazu | nein; Abrechnung), email, handy, versicherung (privat|gesetzlich,
-     * Feld des Bogens), geprueft (true, wenn der Patient nach Telefonnummer und E-Mail-Adresse gefragt wurde – wegen einer Bedingung ausgeblendete Fragen zählen nicht).
+     * Feld des Bogens), geprueft (true bei jedem Aufnahmebogen und wenn der Patient nach Telefonnummer und E-Mail-Adresse gefragt wurde – wegen einer Bedingung ausgeblendete Fragen zählen nicht).
      */
     public static function wahl(array $e, array $inhalt): array {
         $antworten = is_array($inhalt['antworten'] ?? null) ? $inhalt['antworten'] : [];
@@ -64,11 +64,33 @@ final class Zentral {
             if ($mail === '') $mail = (string)($inhalt['stamm']['email'] ?? '');
             if ($handy === '' && Rechnungsversand::mobil((string)($inhalt['stamm']['handy'] ?? ''))) $handy = (string)$inhalt['stamm']['handy'];
         }
-        if (isset($fragt['email'], $fragt['telefon'])) $m['geprueft'] = true;
+        if (isset($fragt['email'], $fragt['telefon']) || self::istAufnahme($e)) $m['geprueft'] = true;
         if (($v = Wege::versicherung($e['bogen'] ?? [], $antworten)) !== '') $m['versicherung'] = $v;      // Wahl beim Schicken oder Antwort des Patienten
         if ($mail !== '') $m['email'] = $mail;
         if ($handy !== '') $m['handy'] = $handy;
         return FesteLinks::filtern($e, $m);      // fester Link: nichts Unbestätigtes
+    }
+
+    /**
+     * Aufnahmebogen? Er gilt immer als „Daten geprüft“ am Tag des Ausfüllens (Wunsch des Nutzers 23.12.2026), auch wenn eine ältere oder eigene
+     * Fassung nicht nach Handynummer und E-Mail fragt. Erkannt am Titel; damit zählen auch umbenannte Kopien wie „Erstaufnahme“.
+     */
+    public static function istAufnahme(array $e): bool {
+        return ($e['vertretung'] ?? '') === '' && preg_match('/aufnahme|anamnesebogen/iu', (string)($e['titel'] ?? '')) === 1;
+    }
+
+    /** Einmal nach dem Update: schon ausgefüllte Aufnahmebögen als „Daten geprüft“ melden – nur das, mit dem Tag des Ausfüllens. @return int Meldungen */
+    public static function geprueftNachtragen(): int {
+        if (Speicher::wert('geprueft_nachtrag', '') === '1' || !class_exists('PraxisherzPatienten') || \PraxisherzPatienten::verzeichnis() === null) return 0;
+        $n = 0;
+        foreach (Speicher::pdo()->query("SELECT * FROM einladungen WHERE status IN ('ausgefuellt', 'abgelegt') AND geb_ok = 1 AND vertretung = '' AND ausgefuellt > 0")->fetchAll() as $e) {
+            if (!self::istAufnahme($e) || !($p = self::patient($e)) || !($m = FesteLinks::filtern($e, ['geprueft' => true]))) continue;
+            try { $ok = \PraxisherzPatienten::melden(['patient' => $p, 'zeit' => (int)$e['ausgefuellt'], 'wer' => 'Patient (Fragebogen)'] + $m); } catch (\Throwable) { $ok = false; }
+            if (!$ok) return $n;       // Meldeordner nicht erreichbar: beim nächsten Abgleich von vorn, doppelte Meldungen ändern nichts
+            $n++;
+        }
+        Speicher::setzen('geprueft_nachtrag', '1');
+        return $n;
     }
 
     /** Patient der Einladung für die Meldung (Name „Vorname Nachname“: das letzte Wort gilt als Nachname). */
@@ -99,7 +121,7 @@ final class Zentral {
         if ($handy === '') foreach ((array)($z['telefone'] ?? []) as $t) { if (($handy = Einladungen::handy((string)$t)) !== '') break; }
         $mail = trim((string)($z['email'] ?? ''));
         return ['telefon' => $handy, 'email' => filter_var($mail, FILTER_VALIDATE_EMAIL) !== false ? $mail : '',
-            'versicherung' => in_array($z['versicherung'] ?? '', ['privat', 'gesetzlich'], true) ? $z['versicherung'] : '', 'geschlecht' => self::geschlecht($nummer, $name, $geburtsdatum)];
+            'versicherung' => ['privat' => 'privat', 'gesetzlich' => 'gesetzlich', 'hzv' => 'gesetzlich'][$z['versicherung'] ?? ''] ?? '', 'geschlecht' => self::geschlecht($nummer, $name, $geburtsdatum)];
     }
 
     /** Geschlecht laut Verzeichnis (w | m | d), nur wenn der Patient sicher derselbe ist; '' = nicht bekannt oder ältere Basis. */

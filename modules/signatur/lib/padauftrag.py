@@ -493,6 +493,8 @@ def _daten(c: sqlite3.Connection, vorgang: sqlite3.Row, geraet, ausgabe: str, je
             tastatur = {'feld': feld, 'wert': antworten['kontakt'].get(feld, ''), 'modus': 'tel' if feld == 'telefon' else 'abc', 'hinweis': ''}
         elif taste.startswith('o:'):
             paddaten.antippen(bloecke, antworten, taste)
+        elif taste == paddaten.ALLES:
+            antworten.update(paddaten.einverstanden(bloecke, antworten))
         elif taste in ('Weiter', 'Fertig'):
             hinweis, sperrt = paddaten.rechnung_hinweis(bloecke, antworten) if stelle == rechnung() else ('', False)
             if not sperrt and stelle < letzte():

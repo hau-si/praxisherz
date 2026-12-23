@@ -134,6 +134,7 @@ const ROUTEN = [
         ['POST', '/verwaltung/patienten', K_ZEITEN, ['post' => ['aktion' => 'einstellungen', 'ortsvorwahl' => '030'], 'ok' => 303]],
         ['POST', '/verwaltung/patienten/einlesen?von=0&gesamt=10', K_ZEITEN, ['ok' => 422]], ['POST', '/verwaltung/patienten/einlesen/lesen', K_ZEITEN, ['ok' => 422]],
         ['POST', '/verwaltung/patienten/privat?von=0&gesamt=10', K_ZEITEN, ['ok' => 422]], ['POST', '/verwaltung/patienten/privat/lesen', K_ZEITEN, ['ok' => 422]],
+        ['POST', '/verwaltung/patienten/hzv?von=0&gesamt=10', K_ZEITEN, ['ok' => 422]], ['POST', '/verwaltung/patienten/hzv/lesen', K_ZEITEN, ['ok' => 422]],
         ['GET', '/verwaltung/patienten/gibt-es-nicht', K_ZEITEN, ['ok' => 404]],
     ],
     // -- Recall: Basis-Recht core:recall (Gruppe MFA hat es auch) --

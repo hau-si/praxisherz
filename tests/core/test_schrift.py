@@ -84,19 +84,19 @@ class Schriftstufen(unittest.TestCase):
         """Farben nur aus den festen Stufen: Die Basis nennt sie als Variablen (--grau-1 … --blau-6) und nutzt sonst keine Einzelwerte;
         Module schreiben denselben Wert aus (sie müssen auch mit einer älteren Basis und ohne core.css richtig aussehen)."""
         css = (WURZEL / 'core/public/assets/core.css').read_text(encoding='utf-8')
-        stufen = dict(re.findall(r'--((?:weiss|grau|gruen|rot|gelb|blau)(?:-\d+)?): (#[0-9a-f]{6});', css))
+        stufen = dict(re.findall(r'--((?:weiss|grau|gruen|rot|gelb|orange|blau)(?:-\d+)?): (#[0-9a-f]{6});', css))
         self.assertGreaterEqual(len(stufen), 40)
         self.assertLessEqual(len(stufen), 50, 'Neue Farbe? Erst prüfen, ob eine vorhandene Stufe passt.')
         self.assertEqual(len(set(stufen.values())), len(stufen), 'Zwei Stufen mit gleichem Wert')
         farbe = re.compile(r'#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![0-9a-fA-F])')
-        ohne_palette = re.sub(r'--(?:weiss|grau|gruen|rot|gelb|blau)(?:-\d+)?: #[0-9a-f]{6};', '', css)
+        ohne_palette = re.sub(r'--(?:weiss|grau|gruen|rot|gelb|orange|blau)(?:-\d+)?: #[0-9a-f]{6};', '', css)
         # Daneben genau zehn Farben der Personen (Avatar, Kopf der Seitenleiste); nur core.css nennt sie, alles andere nutzt die Klassen pf-1 … pf-10.
         personen = re.findall(r'--person-(\d+): (#[0-9a-f]{6});', ohne_palette)
         self.assertEqual([int(n) for n, _ in personen], list(range(1, 21)))
         self.assertEqual(len({w for _, w in personen}), 20, 'Zwei Personenfarben mit gleichem Wert')
         ohne_palette = re.sub(r'--person-\d+: #[0-9a-f]{6};', '', ohne_palette)
         self.assertEqual(sorted(set(farbe.findall(ohne_palette))), [], 'core.css: Farbe als Einzelwert statt var(--stufe)')
-        for name in set(re.findall(r'var\(--((?:weiss|grau|gruen|rot|gelb|blau)(?:-\d+)?)\)', css)):
+        for name in set(re.findall(r'var\(--((?:weiss|grau|gruen|rot|gelb|orange|blau)(?:-\d+)?)\)', css)):
             self.assertIn(name, stufen, f'var(--{name}) ist nicht festgelegt')
         for datei in MODULE:
             if 'druck' in datei.name or 'etikett' in datei.name:

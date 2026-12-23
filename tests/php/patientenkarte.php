@@ -98,25 +98,40 @@ check(str_contains($zur['meldung'] ?? '', 'nichts verschickt') && ($zur['verzeic
 check($frage($a, ['aktion' => 'anfordern-zurueck'])->status === 422, 'zweites Mal: zu spät');
 // SMS, Erinnerungen, Privat, zuletzt geprüft
 $v = json_decode($frage($a, [])->body, true)['verzeichnis'];
-check($v['sms']['stufe'] === 'warn' && $v['erinnerung']['muendlich'] && $v['privat'] === false && $v['geprueft']['stufe'] === 'warn' && $v['geprueft']['nie'], 'noch nichts gefragt, nie geprüft: ' . json_encode($v));
+check($v['sms']['stufe'] === 'warn' && $v['erinnerung']['muendlich'] && $v['versicherung'] === '' && $v['geprueft']['stufe'] === 'warn' && $v['geprueft']['nie'], 'noch nichts gefragt, nie geprüft: ' . json_encode($v));
 $v = json_decode($frage($a, ['aktion' => 'widerrufen', 'fuer' => 'sms'])->body, true)['verzeichnis'];
 check($v['sms']['stufe'] === 'err' && $v['sms']['marke'] === 'Keine SMS' && $v['mail']['stufe'] === 'err' && $v['erinnerung']['stufe'] === 'warn', 'nur SMS abgelehnt');
 $v = json_decode($frage($a, ['aktion' => 'muendlich', 'fuer' => 'erinnerung'])->body, true)['verzeichnis'];
 check($v['erinnerung']['stufe'] === 'ok' && $v['erinnerung']['wer'] !== '', 'Erinnerung mündlich');
 check($frage($a, ['aktion' => 'muendlich', 'fuer' => 'post'])->status === 422, 'unbekannte Art');
-check(json_decode($frage($a, ['aktion' => 'privat'])->body, true)['verzeichnis']['privat'] === true && $frage($a, ['aktion' => 'privat-weg'])->status === 422 && Verzeichnis::eintrag($rid)['versicherung'] === 'privat', 'Privat gesetzt; entfernen geht hier nicht');
+$vs = static fn(string $wert): string => json_decode($frage($a, ['aktion' => 'versicherung', 'wert' => $wert])->body, true)['verzeichnis']['versicherung'] ?? '?';
+check($vs('privat') === 'privat' && $vs('hzv') === 'hzv' && $vs('gesetzlich') === 'gesetzlich' && $frage($a, ['aktion' => 'versicherung', 'wert' => ''])->status === 422 && $frage($a, ['aktion' => 'versicherung', 'wert' => 'quatsch'])->status === 422
+    && $frage($a, ['aktion' => 'versicherung'])->status === 422 && Verzeichnis::eintrag($rid)['versicherung'] === 'gesetzlich', 'G, H und P in beide Richtungen, sonst nichts');
 Verzeichnis::versicherungSetzen($rid, '', 'Test');
-check($frage($b, ['aktion' => 'privat'])->status === 422 && Verzeichnis::eintrag($rid)['versicherung'] === '', 'ohne Recht auf das Verzeichnis keine Marke');
+check($frage($b, ['aktion' => 'versicherung', 'wert' => 'privat'])->status === 422 && Verzeichnis::eintrag($rid)['versicherung'] === '', 'ohne Recht auf das Verzeichnis keine Marke');
 // Abrechnung über die PVS: nur bei Privat, Papier statt mündlich, zurücksetzbar
 $pvs = static fn(string $aktion): array => json_decode($frage($a, ['aktion' => $aktion, 'fuer' => 'abrechnung'])->body, true)['verzeichnis']['abrechnung'] ?? [];
 check($v['abrechnung'] === null, 'nicht privat: kein Punkt');
-$frage($a, ['aktion' => 'privat']);
+$vs('privat');
 $v = json_decode($frage($a, [])->body, true)['verzeichnis']['abrechnung'];
 check($v['stufe'] === 'warn' && $v['marke'] === 'PVS offen' && $v['papier'] && !$v['muendlich'] && !$v['zurueck'], 'offen: ' . json_encode($v));
 check($frage($a, ['aktion' => 'muendlich', 'fuer' => 'abrechnung'])->status === 422 && $frage($a, ['aktion' => 'papier', 'fuer' => 'sms'])->status === 422, 'mündlich gibt es hier nicht, Papier nur hier');
 check(($v = $pvs('papier'))['stufe'] === 'ok' && $v['text'] === 'Liegt unterschrieben vor' && $v['zurueck'] && !$v['papier'], 'Papier: ' . json_encode($v));
 check($pvs('widerrufen')['stufe'] === 'err' && $pvs('einw-zurueck')['marke'] === 'PVS offen', 'abgelehnt, zurückgesetzt');
 Verzeichnis::versicherungSetzen($rid, '', 'Test');
+// „Allem mündlich zugestimmt“: nur Offenes, nie ein Nein, nie die PVS; ohne Adresse bleibt der Weg offen
+$alles = Verzeichnis::speichern(0, ['nummer' => '4801', 'vorname' => 'Alma', 'nachname' => 'Beispiel', 'geburt' => '01.02.1960', 'versicherung' => 'privat', 'tel' => ['0170 5550123']], 'patient', 'Test');
+$alma = ['nummer' => '4801', 'vorname' => 'Alma', 'nachname' => 'Beispiel', 'geburtsdatum' => '1960-02-01'];
+$am = static fn(): array => json_decode($frage($a, ['aktion' => 'alles-muendlich', 'patient' => $alma])->body, true) ?? [];
+$x = $am();
+check(str_contains($x['meldung'] ?? '', 'Noch offen: E-Mail-Adresse fehlt.') && $x['verzeichnis']['sms']['stufe'] === 'ok' && $x['verzeichnis']['mail']['stufe'] === 'warn' && $x['verzeichnis']['offen'] === false && Verzeichnis::eintrag($alles)['rechnung'] === '', 'ohne E-Mail-Adresse: ' . json_encode($x));
+check(isset($am()['error']), 'ein zweites Mal: nichts zu setzen');
+Verzeichnis::speichern($alles, ['nummer' => '4801', 'vorname' => 'Alma', 'nachname' => 'Beispiel', 'geburt' => '01.02.1960', 'email' => 'alma@example.org', 'rechnung' => 'post', 'tel' => ['0170 5550123']], 'patient', 'Test');
+Verzeichnis::einwilligungSetzen($alles, 'nein', 'hand', 'Test', null, 'erinnerung');
+$x = $am(); $e = Verzeichnis::eintrag($alles);
+check($x['verzeichnis']['mail']['ja'] === true && $x['verzeichnis']['erinnerung']['stufe'] === 'err' && $x['verzeichnis']['abrechnung']['stufe'] === 'warn' && [$e['rechnung'], $e['dokumente'], $e['passwort']] === ['post', 'mail', 'sms']
+    && !Verzeichnis::ohneRueckfrage($e), 'Nein, Post und PVS bleiben: ' . json_encode($e));
+Verzeichnis::entfernen($alles, 'Test');
 $jetzt = strtotime('2026-12-22 15:00');
 $g = static fn(string $wann): array => PatientenKarte::geprueft(['geprueft' => strtotime($wann)], $jetzt);
 check($g('2026-12-22 09:12')['marke'] === 'Daten geprüft heute 09:12' && $g('2026-12-22 09:12')['stufe'] === 'ok' && $g('2026-03-04 10:00')['marke'] === 'Daten geprüft 04.03.2026'

@@ -37,6 +37,8 @@ const (
 	ssLinie          = 0x10 // SS_ETCHEDHORZ
 	wmDrawItem       = 0x002B
 	odsGedrueckt     = 0x0001
+	wmSetCursor      = 0x0020
+	zeitSchweben     = 71     // Zeitgeber am Fenster „Anruf“
 	ttmAddToolW      = 0x0432 // WM_USER + 50
 	ttfHwnd          = 0x0001 // TTF_IDISHWND
 	ttfSubclass      = 0x0010
@@ -92,6 +94,7 @@ type anrufFenster struct {
 	grau        map[uintptr]bool // Kinder mit grauer Schrift
 	zeichen     map[float64]uintptr
 	hinweis     uintptr // Sprechblase: was ein runder Knopf tut
+	unter       uintptr // runder Knopf unter der Maus
 }
 
 // drawItem: DRAWITEMSTRUCT
@@ -200,7 +203,31 @@ func (f *anrufFenster) leeren() {
 	for _, k := range f.kinder {
 		pDestroyWindow.Call(k)
 	}
-	f.kinder = nil
+	f.kinder, f.unter = nil, 0
+}
+
+// schweben: Die Maus steht auf diesem Kind (0 = auf keinem); der runde Knopf darunter färbt sich.
+func (f *anrufFenster) schweben(k uintptr) {
+	rund := uintptr(0)
+	for i, kind := range f.kinder {
+		if kind == k && k != 0 && i < len(f.teile) && f.teile[i].Art == "rund" {
+			rund = k
+		}
+	}
+	if rund == f.unter {
+		return
+	}
+	for _, h := range []uintptr{f.unter, rund} {
+		if h != 0 {
+			pInvalidateRect.Call(h, 0, 0)
+		}
+	}
+	f.unter = rund
+	if rund != 0 { // Verlassen meldet Windows hier nicht: nachsehen, solange einer gefärbt ist
+		pSetTimer.Call(f.hwnd, zeitSchweben, 120, 0)
+	} else {
+		pKillTimer.Call(f.hwnd, zeitSchweben)
+	}
 }
 
 // fokus: Nur mit dem Suchfeld darf das Fenster die Tastatur bekommen; sonst stört es die laufende Arbeit nicht.
@@ -410,6 +437,12 @@ func (f *anrufFenster) rundZeichnen(d *drawItem, k AnrufTeil) {
 			rand = fGruen
 		}
 	}
+	if d.HwndItem == f.unter && f.unter != 0 {
+		grund = schwebeFarbe(grund)
+		if rand != fGruen {
+			rand = grund
+		}
+	}
 	if d.ItemState&odsGedrueckt != 0 {
 		dunkler := func(c uint32) uint32 { return (c>>16&0xFF*7/8)<<16 | (c>>8&0xFF*7/8)<<8 | c&0xFF*7/8 }
 		grund = dunkler(grund)
@@ -572,6 +605,19 @@ func anrufProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 				f.zeigen()
 			}
 			return 0
+		case wmSetCursor: // kommt bei jeder Mausbewegung über einem Kind, wparam = dessen Fenster
+			f.schweben(wparam)
+		case wmTimer:
+			if wparam == zeitSchweben {
+				var p struct{ X, Y int32 }
+				pGetCursorPosTel.Call(uintptr(unsafe.Pointer(&p)))
+				var r rect
+				pGetWindowRect.Call(f.unter, uintptr(unsafe.Pointer(&r)))
+				if f.unter == 0 || p.X < r.L || p.X >= r.R || p.Y < r.T || p.Y >= r.B {
+					f.schweben(0)
+				}
+				return 0
+			}
 		case wmDrawItem:
 			d := *(**drawItem)(unsafe.Pointer(&lparam)) // Zeiger des Systems, nur während dieser Nachricht gültig
 			if i := int(d.CtlID) - anrufKnopf; i >= 0 && i < len(f.teile) && f.teile[i].Art == "rund" {

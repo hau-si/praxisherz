@@ -88,6 +88,20 @@ main[dir=rtl] .schrift{float:left;margin:-.2rem .8rem .4rem 0}
 .sprachen .sprache{font:inherit;font-size:.9rem;font-weight:600;padding:.35rem .8rem;border:1.5px solid var(--linie);border-radius:999px;background:#fff;color:inherit;cursor:pointer}
 .sprachen .sprache[aria-pressed=true]{border-color:var(--gruen);background:var(--sanft)}
 main[dir=rtl] .option{text-align:right}
+/* Kontakt und Einwilligungen auf einer Seite */
+.k-zeile{padding:.7rem 0;border-top:1px solid #e2eae7;display:flex;flex-direction:column;gap:.45rem}
+.k-frage{margin:0;font-weight:650;line-height:1.35}.k-frage b{display:inline;color:var(--gruen)}
+.k-zeile .fehler{margin:0}.k-zeile .eingabe{margin:0}
+.k-wahl{display:flex;flex-direction:column;gap:.45rem}.k-wahl.kurz{flex-direction:row}
+.kontakt .option{min-height:2.75rem;padding:.5rem .9rem}
+.kontakt .option[aria-pressed=true]{background:var(--gruen);border-color:var(--gruen);color:#fff}
+.k-zeile .aendern{font:inherit;font-weight:650;min-height:2.75rem;padding:.4rem 1.1rem;border:1.5px solid #9bb3ad;border-radius:12px;background:#fff;color:var(--gruen);cursor:pointer}
+.k-zeile.fest{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between}.k-zeile.fest .k-frage{flex:1 1 12rem}
+.kontakt .klausel{color:var(--grau);font-size:.92rem;padding-top:.7rem;border-top:1px solid #e2eae7}
+.k-alles{display:block;width:100%;font:inherit;font-weight:700;font-size:1.05rem;min-height:3.1rem;margin:.4rem 0 1rem;padding:.5rem 1rem;border:2px solid var(--gruen);border-radius:14px;background:var(--sanft);color:var(--gruen);cursor:pointer}
+.k-alles[aria-pressed=true]{background:var(--gruen);color:#fff}.k-alles[aria-pressed=true]::before{content:"✓ "}
+.k-alles:focus-visible,.k-zeile .aendern:focus-visible{outline:3px solid #12695d55;outline-offset:2px}
+@media(min-width:560px){.k-zeile.neben{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between}.k-zeile.neben .k-frage{flex:1 1 16rem}.k-zeile.neben .k-wahl{flex:none;width:12rem}.k-zeile.neben .fehler{flex-basis:100%}}
 main[dir=rtl] .schloss::before{content:""}
 /* Schon Festgelegtes: Stand je Zeile, „Weiter“ genügt */
 .bekannt{list-style:none;margin:0 0 1rem;padding:0;display:flex;flex-direction:column;gap:.6rem}

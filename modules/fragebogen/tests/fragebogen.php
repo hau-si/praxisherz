@@ -751,6 +751,32 @@ Speicher::pdo()->prepare('INSERT INTO starts (hash, kontext, bis) VALUES (?, ?, 
 check(Start::einloesen(str_repeat('c', 64))['name'] === 'Max Mustermann' && Start::einloesen(str_repeat('c', 64)) === null, 'Startcode einmal');
 check(Start::token($k, 'k1') === 'tok' && Start::token($k, 'k2') === null, 'Token je Kontext');
 
+// ---- Kontakt und Einwilligungen auf einer Seite, E-Mail und Telefonnummer nur einmal (Wünsche des Nutzers 23.12.2026) ------------
+$musterBogen = static fn(string $m): array => json_decode((string)file_get_contents($repo . '/modules/fragebogen/muster/' . $m . '.json'), true)['daten'];
+foreach (['aufnahmelang' => ['einw', 'einwsms', 'einwerin'], 'privat' => ['rgversand', 'dokversand', 'einw', 'einwsms', 'einwerin']] as $m => $dabei) {
+    $kb = Boegen::fuerPatient($musterBogen($m), 'w', 40);
+    $auf = array_values(array_filter($kb['bausteine'], static fn(array $b): bool => isset($b['seite'])));
+    $typen = array_count_values(array_column($kb['bausteine'], 'typ'));
+    check(array_diff($dabei, array_column($auf, 'id')) === [] && array_slice(array_column($auf, 'typ'), 0, 2) === ['email', 'telefon'] && ($typen['email'] ?? 0) === 1, "$m: eine Kontaktseite, E-Mail zuerst und nur einmal: " . json_encode(array_column($auf, 'id')));
+    check(PraxisherzFragebogen\Kontaktseite::ordnen($kb) === $kb, "$m: noch einmal ordnen ändert nichts");
+}
+$zweimal = ['titel' => 'Zweimal', 'bausteine' => [
+    ['id' => 'weg', 'typ' => 'auswahl', 'frage' => 'Rechnung?', 'optionen' => ['E-Mail', 'Brief'], 'versand' => ['email', 'post']],
+    ['id' => 'rgmail', 'typ' => 'email', 'frage' => 'E-Mail für die Rechnung', 'pflicht' => true, 'wenn' => ['id' => 'weg', 'wert' => 0]],
+    ['id' => 'tel', 'typ' => 'telefon', 'frage' => 'Ihre Nummer'], ['id' => 'mail', 'typ' => 'email', 'frage' => 'Ihre E-Mail'], ['id' => 'mail2', 'typ' => 'email', 'frage' => 'E-Mail wiederholen', 'pflicht' => true],
+    ['id' => 'grund', 'typ' => 'text', 'frage' => 'Warum?', 'wenn' => ['id' => 'mail2', 'op' => 'gefuellt']]]];
+$z1 = array_column(PraxisherzFragebogen\Kontaktseite::ordnen($zweimal)['bausteine'], null, 'id');
+check(!isset($z1['rgmail'], $z1['mail2']) && isset($z1['tel'], $z1['weg']) && $z1['mail']['pflicht'] === true && $z1['grund']['wenn']['id'] === 'mail', 'E-Mail nur einmal, Bedingung zeigt auf die gebliebene Frage: ' . json_encode(array_keys($z1)));
+$kbA = ['titel' => 'A', 'bausteine' => [['id' => 'tel', 'typ' => 'telefon', 'frage' => 'Ihre Nummer'], ['id' => 'g', 'typ' => 'text', 'frage' => 'Grund']]];
+$kbB = ['titel' => 'B', 'bausteine' => [['id' => 'nr', 'typ' => 'telefon', 'frage' => 'Telefon', 'pflicht' => true], ['id' => 'x', 'typ' => 'text', 'frage' => 'Noch etwas', 'wenn' => ['id' => 'nr', 'op' => 'gefuellt']]]];
+$kbS = \PraxisherzFragebogen\Sammelbogen::bauen([['bogen_id' => 1, 'titel' => 'A', 'bogen' => $kbA], ['bogen_id' => 2, 'titel' => 'B', 'bogen' => $kbB]]);
+$kbTel = array_values(array_filter($kbS['bogen']['bausteine'], static fn(array $b): bool => $b['typ'] === 'telefon'));
+$kbT = \PraxisherzFragebogen\Sammelbogen::aufteilen($kbS['teile'], ['antworten' => [$kbTel[0]['id'] => '0170 1234567']]);
+check(count($kbTel) === 1 && ($kbTel[0]['pflicht'] ?? false) === true && $kbT[0]['inhalt']['antworten'] === ['tel' => '0170 1234567'] && $kbT[1]['inhalt']['antworten'] === ['nr' => '0170 1234567'],
+    'zwei Bögen in einem Link: Telefonnummer einmal gefragt, Antwort in beiden: ' . json_encode($kbT[1]['inhalt'] ?? null));
+$notfall = ['titel' => 'Notfall', 'bausteine' => [['id' => 'tel', 'typ' => 'telefon', 'frage' => 'Ihre Telefonnummer'], ['id' => 'not', 'typ' => 'telefon', 'frage' => 'Telefonnummer der Person für den Notfall']]];
+check(!Boegen::fremderKontakt($notfall['bausteine'][1]) || count(PraxisherzFragebogen\Kontaktseite::ordnen($notfall)['bausteine']) === 2, 'Notfallkontakt bleibt');
+
 // ---- Logik im Browser (formular.js) ----------------------------------------------------------------------------------------
 $js = 'const f = require(process.argv[1]); const b = JSON.parse(process.argv[2]); const o = [];'
     . 'o.push(f.folge(b, {}).map(x => x.id).join(","), f.folge(b, {j: "ja"}).map(x => x.id).join(","));'
@@ -1823,6 +1849,23 @@ check($Z::wahl($e, $in)['einwilligung'] === 'nein', 'auch ohne Vergleich zählt 
 $alsBekannt(static fn() => $V::meldungen(['fragebogen']));
 check($V::eintrag($ewRid)['einw'] === 'nein' && $V::eintrag($ewRid)['einw_sms'] === 'ja', 'im Verzeichnis: „Nein“, SMS unverändert');
 Speicher::pdo()->prepare('DELETE FROM boegen WHERE id = ?')->execute([$bkDoppelt]);
+// Aufnahmebogen ohne Fragen nach Handynummer und E-Mail (ältere oder eigene Fassung): trotzdem „Daten geprüft“ am Tag des Ausfüllens
+$gpBogen = Boegen::speichern(0, 'Erstaufnahme (alt)', '', true, Boegen::pruefen(['bausteine' => [['id' => 'g', 'typ' => 'text', 'frage' => 'Weshalb kommen Sie?']]]), 'Test');
+$bkStand(['geprueft' => 0, 'geprueft_quelle' => '']);
+[$e, $in] = $bkHin($gpId = $bkAnlegen([], $gpBogen), ['g' => 'Husten'], null);
+check($Z::wahl($e, $in) === ['geprueft' => true] && !isset($Z::wahl(['titel' => 'Rückenschmerz'] + $e, $in)['geprueft']), 'Aufnahmebogen gilt als geprüft, andere Bögen ohne Kontaktfragen nicht: ' . json_encode($Z::wahl($e, $in)));
+$alsBekannt(static fn() => $V::meldungen(['fragebogen']));
+check((int)$V::eintrag($ewRid)['geprueft'] === (int)$e['ausgefuellt'] && $V::eintrag($ewRid)['geprueft_quelle'] === 'fragebogen', 'Datum steht im Verzeichnis');
+// Schon früher ausgefüllte Bögen einmal nachtragen: nur „geprüft“, mit dem Tag des Ausfüllens, sonst nichts
+$gpAlt = (int)strtotime('-20 days');
+Speicher::pdo()->exec("UPDATE einladungen SET geb_ok = 0 WHERE id <> '$gpId'");
+Speicher::pdo()->prepare('UPDATE einladungen SET ausgefuellt = ? WHERE id = ?')->execute([$gpAlt, $gpId]);
+$bkStand(['geprueft' => 0, 'geprueft_quelle' => '', 'email' => 'neu@example.org']);
+Speicher::setzen('geprueft_nachtrag', '');
+check($Z::geprueftNachtragen() === 1 && $Z::geprueftNachtragen() === 0, 'einmal nachgetragen');
+$alsBekannt(static fn() => $V::meldungen(['fragebogen']));
+check((int)$V::eintrag($ewRid)['geprueft'] === $gpAlt && $V::eintrag($ewRid)['email'] === 'neu@example.org', 'Nachtrag mit dem Tag des Ausfüllens, Kontakt unverändert');
+Speicher::pdo()->prepare('DELETE FROM boegen WHERE id = ?')->execute([$gpBogen]);
 // Sammelbogen: neue Kennungen, danach je Bogen wieder die eigenen
 $bkStand(['einw' => 'ja', 'einw_quelle' => 'muendlich', 'rechnung' => 'mail', 'passwort' => 'sms']);
 $bkId = $bkAnlegen([], [$bkZwei, $ewB['id']]);

@@ -495,7 +495,7 @@ Jede SMS trägt `sendung` (32 Hex-Zeichen): Kommt dieselbe Sendung noch einmal, 
 einem Schritt, bleibt der Schritt trotzdem erfolgreich. Ein Schritt darf eine Zuordnung
 mit `rueckgaengig` {aktion, kennung, sekunden} zurückgeben; die Karte zeigt dann „Rückgängig“ und schickt `aktion` mit `kennung` an dieselbe Route. Nach einem Anruf aus der Karte meldet sie das Ereignis `ph-angerufen` (Dokumente vermerkt damit das Telefonat).
 
-Die Angaben aus dem Verzeichnis (Einwilligungen für E-Mail, SMS und Erinnerungen, „Privat“, „Daten geprüft …“) zeichnet die Karte selbst; hat der Patient SMS abgelehnt, fragt sie vor dem Senden nach.
+Die Angaben aus dem Verzeichnis (Einwilligungen für E-Mail, SMS und Erinnerungen, Versicherung G/P/?, „Daten geprüft …“) zeichnet die Karte selbst; hat der Patient SMS abgelehnt, fragt sie vor dem Senden nach.
 
 ### Übersicht des Patienten (Praxis → Verzeichnis)
 
@@ -958,7 +958,7 @@ für E-Mail, SMS und Erinnerungen. Bis Telefon 0.1.0-beta.127 lag das Telefonbuc
   mit einem Klick) fordert den Fragebogen „Versand und Einwilligung“ an; nur das Modul Fragebogen meldet dazu `anfrage: "erledigt"` bzw.
   `anfrage: "fehler"` mit `anfrage_grund` adresse|bogen|versand|daten (Basis ab 0.22.0-beta.359).
   Seit Fassung 7 des Verzeichnisses außerdem `einwilligung_sms` und `einwilligung_erinnerung` (ja|nein, Regeln wie `einwilligung`), `geprueft: true` (nur `fragebogen` und
-  `signatur`: Der Patient hat seine Daten bestätigt) und `versicherung` privat|gesetzlich. `zeit` (Unix-Zeit, freiwillig) = wann der Patient geantwortet hat, wenn die Meldung später kommen kann:
+  `signatur`: Der Patient hat seine Daten bestätigt oder einen Aufnahmebogen ausgefüllt) und `versicherung` privat|gesetzlich. `zeit` (Unix-Zeit, freiwillig) = wann der Patient geantwortet hat, wenn die Meldung später kommen kann:
   Ein älteres „ja“ hebt dann einen seither vermerkten Widerruf nicht auf, und `geprueft` geht nie zurück; ein „nein“ gilt immer.
   Seit Fassung 9 auch `einwilligung_abrechnung` (ja|nein) = Datenweitergabe und Abrechnung über die privatärztliche Verrechnungsstelle: „ja“ nur aus `fragebogen` und `signatur` (die es nur mit Unterschrift
   melden), nie mündlich; mit `zeit` nie über einen neueren Stand, auch nicht mit „nein“. Gezeigt wird sie nur bei `versicherung` = privat (`Verzeichnis::abrechnungGefragt`); von Hand trägt die Praxis nur
@@ -980,7 +980,7 @@ für E-Mail, SMS und Erinnerungen. Bis Telefon 0.1.0-beta.127 lag das Telefonbuc
 - **Drei Einwilligungen (Fassung 7):** `Verzeichnis::einwilligungen($e)` liefert `email`, `sms`, `erinnerung`, je `{stand '' | geschickt (nur email) | ja | nein, quelle, zeit, wer, schriftlich}`.
   „Mündlich“ ersetzt nie „schriftlich“; ein „nein“ des Patienten gilt immer. Erinnerungen verschickt Praxisherz noch nicht, die Einwilligung wird nur gespeichert.
 - **Daten geprüft, Privat (Fassung 7):** `$e['geprueft']` (Zeit, 0 = nie), `$e['geprueft_quelle']` fragebogen|signatur|hand, `Verzeichnis::pruefungFaellig($e)` nach dem Zeitraum unter Praxis → Verzeichnis →
-  Einstellungen (0 = nie, höchstens 60 Monate, Vorgabe 12). `$e['versicherung']` '' | privat | gesetzlich: nur ausdrücklich gesetzt, nie aus einer Rechnung geschlossen.
+  Einstellungen (0 = nie, höchstens 60 Monate, Vorgabe 12). `$e['versicherung']` '' | privat | hzv | gesetzlich (hzv = gesetzlich mit Hausarztvertrag, `Verzeichnis::KASSE`): nur ausdrücklich gesetzt, nie aus einer Rechnung geschlossen.
 - **Fragebogen zur Einwilligung (Basis ab 0.22.0-beta.359):** Der Knopf unter Praxis → Verzeichnis bzw. die Meldung `anfordern` setzt am Eintrag
   `anfrage` (Zeit). Das Modul Fragebogen liest `Verzeichnis::anfragen()` jede Minute, legt eine Einladung mit dem eingestellten Bogen an
   (Vorgabe: Muster „Versand und Einwilligung“), schickt sie per E-Mail, ohne E-Mail-Adresse per SMS, und meldet `einwilligung: "geschickt"` +

@@ -63,6 +63,18 @@
     return (z.fragen.email || a.email_stand) === 'nein' ? a.texte.rechnung_nein : '';
   }
 
+  /**
+   * „Ja, mit allem einverstanden“: welche Antworten ein Tipp setzt – nur, was noch offen ist, nie über ein „Nein“. Rechnungen per E-Mail nur bei
+   * Privatpatienten mit Adresse. Die Verrechnungsstelle gehört nie dazu: Ihr Text wird eigens gelesen und beantwortet.
+   */
+  function einverstanden(a, z) {
+    var o = {};
+    Object.keys(a.fragen).forEach(function (f) { if (!z.fragen[f]) o[f] = 'ja'; });
+    var mail = z.fragen.email || a.email_stand;
+    if (a.rechnung && privat(a, z) && !z.rechnung && (z.email || a.email) && (o.email || mail === 'ja')) o.rechnung = 'mail';
+    return o;
+  }
+
   function el(tag, klasse, text) {
     var e = document.createElement(tag);
     if (klasse) e.className = klasse;
@@ -152,7 +164,7 @@
       function meldFeld(feld) { var m = el('p', 'dt-meldung'); m.setAttribute('role', 'alert'); m.hidden = true; melder[feld] = m; return m; }
 
       // ---- Handynummer und E-Mail: Wert groß, „Ändern“ macht daraus ein Eingabefeld ----
-      var offen = {};
+      var offen = {}, setzer = {};
       var angaben = el('div', 'dt-angaben');
       [['handy', 'Handy', a.handy, 'tel', 30], ['email', 'E-Mail', a.email, 'email', 254]].forEach(function (f) {
         var zeile = el('div', 'dt-zeile dt-angabe');
@@ -201,13 +213,14 @@
         links.appendChild(name); links.appendChild(meldFeld(feld));
         var g = el('div', 'dt-wahl');
         g.setAttribute('role', 'group'); g.setAttribute('aria-labelledby', name.id);
+        function waehlen(wert) {
+          Array.prototype.forEach.call(g.children, function (x, n) { x.setAttribute('aria-pressed', wahl[n][0] === wert ? 'true' : 'false'); });
+          setzen(wert);
+          melden('', ''); hinweise();
+        }
+        setzer[feld] = waehlen;
         wahl.forEach(function (w) {
-          var k = knopf(w[1], 'dt-option', function () {
-            var an = k.getAttribute('aria-pressed') !== 'true';
-            Array.prototype.forEach.call(g.children, function (x) { x.setAttribute('aria-pressed', x === k && an ? 'true' : 'false'); });
-            setzen(an ? w[0] : '');
-            melden('', ''); hinweise();
-          });
+          var k = knopf(w[1], 'dt-option', function () { waehlen(k.getAttribute('aria-pressed') !== 'true' ? w[0] : ''); });
           k.setAttribute('aria-pressed', w[0] === gewaehlt ? 'true' : 'false');
           g.appendChild(k);
         });
@@ -231,11 +244,27 @@
         r.appendChild(melder.hinweis);
         nurPrivat.push(r.parentNode);
       }
-      function hinweise() { gilt(); if (!melder.hinweis) return; var t = rechnungHinweis(a, z); melder.hinweis.textContent = t; melder.hinweis.hidden = !t; }
+      function hinweise() { gilt(); schnellZeigen(); if (!melder.hinweis) return; var t = rechnungHinweis(a, z); melder.hinweis.textContent = t; melder.hinweis.hidden = !t; }
       Object.keys(a.fragen).forEach(function (f) {
         wahlZeile(f, a.fragen[f], [['ja', 'Ja'], ['nein', 'Nein']], '', function (w) { if (w) z.fragen[f] = w; else delete z.fragen[f]; }, 'dt-einw');
       });
-      if (a.hinweis) s.appendChild(el('p', 'dt-klausel', a.hinweis));
+      var reihe = el('div', 'dt-reihe');
+      if (a.hinweis) reihe.appendChild(el('p', 'dt-klausel', a.hinweis));
+      s.appendChild(reihe);
+      var schnell = Object.keys(a.fragen).length > 1 ? knopf('Ja, mit allem einverstanden', 'dt-alles', function () {
+        var o = einverstanden(a, z);
+        Object.keys(o).forEach(function (f) { setzer[f](o[f]); });
+        if (feld) feld.feld.scrollIntoView({block: 'nearest'});
+      }) : null;
+      if (schnell) reihe.appendChild(schnell);
+      /** Alles beantwortet: Der Knopf bleibt als Bestätigung stehen, wenn überall „Ja“ steht, sonst verschwindet er. */
+      function schnellZeigen() {
+        if (!schnell) return;
+        var werte = Object.keys(a.fragen).map(function (f) { return z.fragen[f] || ''; }), offenes = werte.indexOf('') >= 0;
+        var alle = werte.every(function (w) { return w === 'ja'; });
+        schnell.setAttribute('aria-pressed', alle ? 'true' : 'false');
+        schnell.style.visibility = offenes || alle ? '' : 'hidden';
+      }
       if (a.abrechnung) {
         var pvs = el('section', 'dt-pvs'), text = el('div', 'dt-text');
         pvs.appendChild(el('h2', '', a.abrechnung.name));
@@ -359,7 +388,7 @@
     }
   }
 
-  if (typeof module === 'object' && module.exports) module.exports = {lesen: lesen, handy: handy, email: email, pruefen: pruefen, zugestimmt: zugestimmt, rechnungHinweis: rechnungHinweis};
+  if (typeof module === 'object' && module.exports) module.exports = {lesen: lesen, handy: handy, email: email, pruefen: pruefen, zugestimmt: zugestimmt, rechnungHinweis: rechnungHinweis, einverstanden: einverstanden};
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   }

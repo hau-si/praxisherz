@@ -501,3 +501,39 @@ func TestTelSkript(t *testing.T) {
 		return nil
 	})
 }
+
+// Der Knopf unter der Maus wird hervorgehoben, die Liste für Klicks bleibt unverändert.
+func TestSchwebt(t *testing.T) {
+	f := &Fenster{Telefon: true, Ton: TonStand{Moeglich: true, Aktiv: "rechner", Tisch: "201"}, Stand: &TelStand{An: true, Telefon: &TelAnschluss{Nummer: "201", Schlange: "an"},
+		Anrufer: []Anrufer{{ID: "a", Name: "Pflegeheim Beispiel", Zeit: "10:00", Waehlen: true, Patienten: []AnruferPatient{{Name: "Muster, Erika"}, {Name: "Mustermann, Max"}}}}}}
+	teile, _ := f.Teile()
+	vorher := fmt.Sprint(teile)
+	gesehen := map[string]bool{}
+	for i, k := range teile {
+		if k.Aktion == "" {
+			continue
+		}
+		neu, nr := Schwebt(teile, k.X+k.W/2, k.Y+k.H/2)
+		if nr != i || fmt.Sprint(neu) == vorher || fmt.Sprint(teile) != vorher {
+			t.Fatal(k.Aktion, nr, i)
+		}
+		gesehen[k.Aktion] = true
+		if k.Aktion == "zurueck" && (neu[i-1].Farbe != schwebeFarbe(fHell) || len(neu) != len(teile)) {
+			t.Fatal("runder Knopf", neu[i-1])
+		}
+		if k.Aktion == "details" && (len(neu) != len(teile)+1 || neu[i].Art != "kasten" || neu[i+1].Aktion != "details") {
+			t.Fatal("Schrift ohne Fläche")
+		}
+	}
+	for _, a := range []string{"oeffnen", "start", "zurueck", "namen", "details", "geraet", "schlange"} {
+		if !gesehen[a] {
+			t.Fatal("fehlt:", a)
+		}
+	}
+	if neu, nr := Schwebt(teile, -1, -1); nr != -1 || len(neu) != len(teile) {
+		t.Fatal("ohne Maus")
+	}
+	if schwebeFarbe(fGruen) != 0x0e544a || schwebeFarbe(fWeiss) != 0xbfe0d2 || schwebeFarbe(fHerzRot) != 0x992d22 {
+		t.Fatalf("%06x", schwebeFarbe(fGruen))
+	}
+}

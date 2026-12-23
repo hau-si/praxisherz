@@ -1,5 +1,10 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.110
+
+- „Daten prüfen“ am Pad: Ein Tipp auf „Ja, mit allem einverstanden“ beantwortet alle offenen Fragen, danach die Unterschrift. Ein „Nein“ bleibt, die
+  Abrechnung über die PVS wird immer eigens gefragt. Nicht am echten Pad geprüft.
+
 ## 0.1.0-beta.109
 
 - „Daten prüfen“ am Pad fragt bei unbekannter Versicherung danach; nach „Privat“ folgen Rechnungsweg und PVS auf eigenen Seiten. Braucht Basis

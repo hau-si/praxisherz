@@ -1,5 +1,23 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.99
+
+- **Aufnahmebogen setzt „Daten geprüft“** (Wunsch des Nutzers 23.12.2026) mit dem Tag des Ausfüllens, auch wenn eine ältere oder eigene Fassung nicht
+  nach Handynummer und E-Mail fragt. Erkannt am Titel („Aufnahme…“, „Erstaufnahme“, „Anamnesebogen“). Bei falschem Geburtsdatum wie bisher erst nach der
+  Freigabe.
+- Schon ausgefüllte Aufnahmebögen, die noch gespeichert sind, werden nach dem Update einmal nachgetragen – nur das Datum. Nicht auf der VM geprüft.
+
+## 0.1.0-beta.98
+
+- **Kontakt und Einwilligungen auf einer Seite:** Hat ein Bogen Fragen nach E-Mail, Handynummer, Rechnungsweg und Einwilligungen, rücken sie beim Schicken von
+  selbst zusammen (auch in vorhandenen Bögen). „Ja, mit allem einverstanden“ beantwortet alles Offene; nichts ist vorangekreuzt, ein „Nein“ bleibt. Fehlt zu
+  einem Ja die Adresse oder Handynummer, fragt die Seite danach. Bereits Festgelegtes steht mit „Ändern“ da.
+- **E-Mail-Adresse und Telefonnummer nur einmal:** doppelte Fragen in einem Bogen und in mehreren Bögen eines Links entfallen, ebenso bei festen Links, wenn die
+  Angabe schon auf der ersten Seite steht. Der Notfallkontakt wird weiter gefragt.
+- Patienten mit der Versicherung „HZV“ bekommen die Fragen für gesetzlich Versicherte.
+- Fehlen einem Bogen Fragen nach der Einwilligung, zeigt der Editor das wie bisher und ergänzt sie mit einem Klick.
+- „Daten prüfen“ am Tablet mit „Ja, mit allem einverstanden“; braucht Briefkasten 0.1.0-beta.23 auf dem Webspace.
+
 ## 0.1.0-beta.97
 
 - Reicht Abbestellungen von Erinnerungen (Praxis → Recall) vom Briefkasten an die Basis weiter und meldet, ob er erreichbar ist. Braucht Basis

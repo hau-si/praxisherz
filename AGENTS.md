@@ -38,21 +38,35 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.470 (Agent 2.26.1), Dokumente (`dokumente`) 0.1.0-beta.75, Sono (`sono`) 0.1.0-beta.55, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.97, Briefkasten 0.1.0-beta.22, Lizenzserver 0.1.0-beta.22, Kasse (`kasse`) 2.3.4-beta.157, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.109, Telefon 0.1.0-beta.203, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.471 (Agent 2.27.0), Dokumente (`dokumente`) 0.1.0-beta.75, Sono (`sono`) 0.1.0-beta.55, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.99, Briefkasten 0.1.0-beta.23, Lizenzserver 0.1.0-beta.22, Kasse (`kasse`) 2.3.4-beta.157, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.110, Telefon 0.1.0-beta.203, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
-### Snom: Name beim Rauswählen, Telefonbuch vom Server, Farbschema, Privat-Kennzeichen (Telefon beta.203, Basis beta.470; Wünsche des Nutzers 23.12.2026, keine Entwürfe gezeigt)
+### Snom: Name beim Rauswählen, Telefonbuch vom Server, Farbschema, Privat-Kennzeichen (Telefon beta.203, Basis beta.471; Wünsche des Nutzers 23.12.2026, keine Entwürfe gezeigt)
 
 - Telefone bekommen Namen nur mit `send_pai|send_rpid|trust_id_outbound` am Endpunkt (`render_pjsip`; ohne sie blieb `CONNECTEDLINE` aus `anrufername.agi` wirkungslos, mit echtem Asterisk geprüft).
 - `provisionierung` in `anlage.json`: `thema` Dark|Light, `telefonbuch` aus|fest|patienten (Vorgabe fest), `privat` aus|name|bild (Vorgabe aus); Listen `THEMEN|TELEFONBUCH|PRIVAT` in `lib/anlage.py` und `Anlage.php` gleich halten.
 - **Telefonbuch liegt nie auf dem Gerät** (Wunsch des Nutzers): `dkey_directory` = `url …/<Schlüssel>/telefonbuch.xml`, `prov-dienst` (`buch_xml|buch_treffer`) liefert Suchmaske und Treffer, Patienten erst ab `PATIENT_MIN` 3 Zeichen; Suchwörter nie protokollieren.
 - Privat: `anlage` schreibt `<daten>/privat-anzeige.json`, die AGI setzt „Privat:“ vor den Namen und `__PH_BILD` (Adresse aus `prov-stand/*.json` Feld `server`), `ph-klingelton` macht daraus `Call-Info … purpose=icon`; Bild `medien/privat.jpg` ohne Schlüssel. **Am Snom ungeprüft:** Bild, Taste „Verzeichnis“, helles Schema.
 
-### Verzeichnis sucht beim Tippen (Basis beta.470; Wunsch des Nutzers 23.12.2026)
+### Aufnahmebogen = „Daten geprüft“ (Fragebogen beta.99; Wunsch des Nutzers 23.12.2026)
+
+- `Zentral::istAufnahme` (am Titel) ⇒ `geprueft` in jeder Meldung, unabhängig von Kontaktfragen; `geprueftNachtragen` (Abgleich, einmal, Merker `geprueft_nachtrag`) meldet für frühere Bögen nur das Datum.
+
+### Verzeichnis sucht beim Tippen (Basis beta.471; Wunsch des Nutzers 23.12.2026)
 
 - `core.js` (Block vor `data-vz-nr`): `form.vz-suche` holt dieselbe Seite und tauscht nur `.vg-chips` und `.vz-zeilen`; rechts Geöffnetes bleibt, `q` steht danach in der Adresse. Test `test_suche_beim_tippen`. Am Snom keine Live-Suche (Nutzer: „nicht nötig, wird am Agenten gesucht“).
 - Tests mit festen Daten geben jedem Aufruf die Testzeit mit (`Anrufer::fuerPc(…, $jetzt)`); am 23.12.2026 ab 20 Uhr scheiterte `anrufer.php` sonst überall. Probe mit `faketime`.
+
+### Patientenkopf mit Symbolen, eine Karte „Wünsche und Einwilligungen“, Ein-Tipp-Zustimmung (Basis beta.470, Signatur beta.110, Fragebogen beta.98, Briefkasten beta.23; Wünsche des Nutzers 23.12.2026, Wahl: Kopf Entwurf C, Verzeichnis Entwurf A, „Daten prüfen ja“)
+
+- **Kopf (`core.js`):** `einwilligungTeil` baut `button.pk-einw` aus `zeichen(a)` (`span.pk-ja.ok|warn|err`, Zeichen ✓ ? ✕, Wort in `.pk-wort` nur für Vorleseprogramme und Hinweis); `platzieren`: ab 900 px Kartenbreite links vor den Knöpfen, sonst in der Zeile mit dem Offenen. `versicherungTeil` = Marke `button.pk-vers.g|p|q` in `.pk-namezeile`, Auswahl `.pk-versicherung` mit `data-frage`, Aktion `versicherung` (wert gesetzlich|privat; leer nur im Verzeichnis). `.pk-privat`, `.pk-marken`, Aktion `privat` gibt es nicht mehr. „Zuletzt geprüft“ steht in der Tafel und im Hinweis des Knopfs.
+- **Verzeichnis:** `PatientenSeite::wuensche` (Felder per `form="vz-haupt"`, `mailStand`, `pvs`). `vorher_*`-Felder: gespeichert wird nur, was jemand geändert hat (`Verzeichnis::einwilligungenAusFormular`, `speichern`). **Neue Felder dort genauso, sonst überschreibt eine alte Seite die Antwort des Patienten.** Der Kopf der Seite ist die gemeinsame Karte (`Symbole::karteWer`).
+- **`Verzeichnis::allesMuendlich|allesMuendlichFelder`:** nur Offenes, nie ein „Nein“, nie die PVS; mündlich ⇒ weiter Rückfrage vor jedem Versand (`ohneRueckfrage`).
+- **„Ja, mit allem einverstanden“** (`einverstanden()` in `briefkasten/public/daten.js` und `paddaten.py`, gleich halten): **Einwilligungen nie vorankreuzen**, der Patient tippt selbst; PVS nie dabei. Am Pad nur in Tests, nicht auf der VM.
+- **HZV (gleicher Stand; Wünsche des Nutzers 23.12.2026: Farben „Privat Blau, HZV orange, Gesetzlich grün“, Buchstabe vor dem Namen, CSV wie bei Privat):** `Verzeichnis::VERSICHERUNG` mit `hzv`, `KASSE` = gesetzlich|hzv (**auf „gesetzlich“ nie direkt prüfen**; an Module geht über `Zentral` weiter „gesetzlich“), `VERSLISTE`, `versListe|versRechnen` (früher `privatListe`; HZV überschreibt „Privat“ nie), Routen `/verwaltung/patienten/hzv[/lesen]`, Aktion `versliste-anwenden`, `PatientenSeite::pruefenVers`, zwei Ablagen je in `[data-vz-feld]`, Farbstufe `--orange-1`.
+- **Kontaktseite im Fragebogen (Wünsche des Nutzers 23.12.2026: „alle abfragen beim erstaufnahmebogen“, „möglichst einfach“, „email und handynummer nur einmal“):** `modules/fragebogen/src/Kontaktseite.php` `ordnen` (am Ende von `Boegen::fuerPatient`, idempotent; `einmal` entfernt doppelte eigene Telefon-/E-Mail-Fragen, `kontaktfrage`), Marke `seite = kontakt` + `ja|mail|tel` am Baustein; `Sammelbogen::bauen` fragt Kontaktfragen nur im ersten Bogen; `formular.js` `kontaktSeite|kontaktTeil|einverstanden|kontaktFehler`, `schonDa|ueberspringen` (feste Links). Einwilligungen nie vorankreuzen. Tests `tests/browser/test_kontaktseite.py`, `fragebogen.php`.
+- **Schweben im Agenten (Agent 2.27.0):** `fenster.go` `Schwebt|schwebeFarbe`, `anruf_windows.go` `schweben` (WM_SETCURSOR der Kinder, Zeitgeber fürs Verlassen), `symbol-macos.js` `schweben` (NSTrackingArea), `symbol-linux.py` CSS – neue Knöpfe dort genauso. Windows und Mac nicht ausgeführt.
 
 ### Recall, Stufe 1 (Basis beta.469, Fragebogen beta.97, Briefkasten beta.22; Wahl des Nutzers 23.12.2026: Entwurf B = Karte je Anlass, „b, … anzahl an emails pro zeiteinheit begrenzbar … als warteliste langsam“, „einstellbar im modul“; Plan `docs/PLAN-RECALL.md`)
 

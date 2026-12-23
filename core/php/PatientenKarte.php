@@ -41,7 +41,7 @@ final class PatientenKarte {
         }];
     }
 
-    /** Schritt an der Karte ausführen: notiz (text, sendung) | notiz-weg (kennung) | widerrufen | muendlich (je mit „fuer“ = email | sms | erinnerung) | papier | einw-zurueck | widerrufen (fuer = abrechnung) | privat | privat-weg | anfordern | anfordern-zurueck | rechnung-post | rechnung-zurueck. Liefert Meldung und neuen Stand. */
+    /** Schritt an der Karte ausführen: notiz (text, sendung) | notiz-weg (kennung) | widerrufen | muendlich (je mit „fuer“ = email | sms | erinnerung) | papier | einw-zurueck | widerrufen (fuer = abrechnung) | versicherung (wert) | alles-muendlich | anfordern | anfordern-zurueck | rechnung-post | rechnung-zurueck. Liefert Meldung und neuen Stand. */
     public function aktion(array $in, string $wer, int $rid = 0): array {
         if (!$this->darf) throw new \InvalidArgumentException('Dafür fehlt das Recht auf das Verzeichnis (Praxis → Benutzer und Gruppen).');
         $patient = is_array($in['patient'] ?? null) ? $in['patient'] : [];
@@ -77,9 +77,14 @@ final class PatientenKarte {
                 Verzeichnis::einwilligungSetzen($rid, '', 'hand', $wer, null, $fuer);
                 $text = 'Zurückgesetzt: Abrechnung über PVS ist wieder offen.';
                 break;
-            case 'privat':                      // entfernen bewusst nur im Verzeichnis (Versicherung)
-                Verzeichnis::versicherungSetzen($rid, 'privat', $wer);
-                $text = 'Als „Privat“ markiert.';
+            case 'versicherung':                // Buchstabe G | H | P | ? vor dem Namen, in der Karte nur nach einer Rückfrage
+                $wert = is_string($in['wert'] ?? null) ? $in['wert'] : '';
+                if ($wert === '') throw new \InvalidArgumentException('Ungültige Auswahl.');
+                Verzeichnis::versicherungSetzen($rid, $wert, $wer);
+                $text = ['privat' => 'Als privat versichert vermerkt.', 'hzv' => 'Als HZV-Patient vermerkt.'][$wert] ?? 'Als gesetzlich versichert vermerkt.';
+                break;
+            case 'alles-muendlich':
+                $text = Verzeichnis::allesMuendlich($rid, $wer);
                 break;
             case 'anfordern':
                 if (!$this->fragebogen) throw new \InvalidArgumentException('Das Modul Fragebogen ist nicht eingerichtet.');
@@ -128,7 +133,7 @@ final class PatientenKarte {
         [$wq, $wz] = array_pad((array)(Verzeichnis::herkunft($e)['wunsch'] ?? []), 2, 0);
         $wq = is_string($wq) ? (Verzeichnis::EINW_QUELLE[$wq] ?? ($wq === '' ? '' : ucfirst($wq))) : '';
         // Gesetzlich versichert: Rechnungen sind die Ausnahme, ohne Festlegung ist nichts offen (Entscheidung des Nutzers 22.12.2026)
-        $unnoetig = $wunsch === '' && (string)$e['versicherung'] === 'gesetzlich';
+        $unnoetig = $wunsch === '' && in_array((string)$e['versicherung'], Verzeichnis::KASSE, true);
         [$rMarke, $rStufe, $rText] = match (true) {
             $unnoetig => ['Rechnungsversand nicht nötig', '', 'gesetzlich versichert'],
             $wunsch === '' => ['Rechnungsweg offen', 'warn', 'Nicht festgelegt'],
@@ -137,7 +142,7 @@ final class PatientenKarte {
         };
         $alle = Verzeichnis::einwilligungen($e);
         return [
-            'privat' => (string)$e['versicherung'] === 'privat', 'geprueft' => self::geprueft($e),
+            'versicherung' => (string)$e['versicherung'], 'offen' => Verzeichnis::allesMuendlichFelder($e) !== [], 'geprueft' => self::geprueft($e),
             'sms' => self::kurz($alle['sms'], 'SMS'), 'erinnerung' => self::kurz($alle['erinnerung'], 'Erinnerungen'),
             'abrechnung' => Verzeichnis::abrechnungGefragt($e) ? self::abrechnung($alle['abrechnung']) : null,
             'link' => PatientenSeite::PFAD . '?id=' . (int)$e['rid'], 'uebersicht' => PatientenSeite::uebersichtAdresse((int)$e['rid']),
@@ -146,7 +151,7 @@ final class PatientenKarte {
             'mail' => ['marke' => $marke, 'kurz' => $schriftlich ? 'E-Mail' : $marke, 'stufe' => $stufe, 'text' => $text . ($grund !== '' ? ' – letzter Versuch: ' . $grund : ''),
                 'seit' => $schriftlich || $ein !== '' ? $tag((int)$e['einw_zeit']) : ($angefragt > 0 ? $tag($angefragt) : ''), 'quelle' => $ein !== '' && $ein !== 'geschickt' ? $quelle : '',
                 'wer' => $ein !== '' && !$schriftlich ? (string)$e['einw_wer'] : '',
-                'widerrufen' => $ein === 'ja', 'muendlich' => $ein !== 'ja', 'anfragen' => $anfragen],
+                'widerrufen' => $ein === 'ja', 'muendlich' => $ein !== 'ja', 'anfragen' => $anfragen, 'ja' => $ein === 'ja' && $quelle !== ''],
             // „stand“ = der Weg selbst statt „Ja“: ein Versandweg ist keine Einwilligung
             'rechnung' => ['marke' => $rMarke, 'kurz' => $wunsch !== '' ? 'Rechnungsweg' : $rMarke, 'stand' => $wunsch !== '' ? Verzeichnis::RECHNUNG[$wunsch] : ($unnoetig ? 'Nicht nötig' : ''), 'zurueck' => $vorher ? Verzeichnis::RECHNUNG[$vorher[0]] : '', 'stufe' => $rStufe, 'text' => $rText, 'seit' => $wunsch !== '' ? $tag((int)$wz) : '', 'quelle' => $wunsch !== '' ? $wq : '',
                 'post' => $wunsch === 'mail', 'anfragen' => $anfragen && ($wunsch === '' || $wunsch === 'mail')],
