@@ -1,9 +1,18 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.26
+
+- Bögen mit der Einstellung „Studierende duzen“ (Anmeldung zur Lehrpraxis) zeigen die festen Hinweise in Du-Form. Braucht Fragebogen 0.1.0-beta.104.
+  **Muss auf dem Webspace aktualisiert werden**, sonst bleibt es dort beim „Sie“.
+
 ## 0.1.0-beta.25
 
-- Bögen mit der Einstellung „Studierende duzen“ (Anmeldung zur Lehrpraxis) zeigen die festen Hinweise in Du-Form. Braucht Fragebogen 0.1.0-beta.103.
-  **Muss auf dem Webspace aktualisiert werden**, sonst bleibt es dort beim „Sie“.
+- **Ein Abschnitt je Seite:** Fragen eines Abschnitts stehen beisammen, Nachfragen klappen unter ihrer Frage auf, am Tablet stehen kurze Fragen in zwei Spalten.
+  Oben „Schritt 3 von 8“ statt „Frage 7 von 35“. Fehlt etwas, steht der Hinweis an jeder betroffenen Frage. Enter springt ins nächste Feld, nach einer
+  Wahl holt die Seite die nächste offene Frage ins Bild. Unterschrift, Zeichnung und lange Texte bleiben für sich.
+- Bögen ohne Abschnitte zeigen wie bisher eine Frage je Bildschirm. Aus der Übersicht geöffnete Abschnitte führen mit „Weiter“ gleich dorthin zurück.
+- „Weiter“ bleibt am Tablet immer sichtbar. **Muss auf dem Webspace aktualisiert werden.** In Chromium in fünf Bildschirmgrößen geprüft, nicht auf
+  echten Geräten.
 
 ## 0.1.0-beta.24
 

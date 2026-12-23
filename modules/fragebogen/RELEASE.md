@@ -1,10 +1,16 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
-## 0.1.0-beta.103
+## 0.1.0-beta.104
 
 - **Anmeldung zur Lehrpraxis auf Wunsch in Du-Form** (Wunsch des Nutzers 23.12.2026): neuer Haken „Studierende duzen“ in den Bogen-Einstellungen dieses Bogens. Dann duzen die
   E-Mail, die SMS und die festen Hinweise beim Ausfüllen. Die Fragen selbst ändert der Haken nicht; ohne ihn bleibt alles beim „Sie“.
-- Die festen Hinweise brauchen Briefkasten 0.1.0-beta.25 auf dem Webspace; E-Mail und SMS nicht. Schon verschickte Bögen ändern sich nicht. Mit Tests geprüft, nicht auf der VM.
+- Die festen Hinweise brauchen Briefkasten 0.1.0-beta.26 auf dem Webspace; E-Mail und SMS nicht. Schon verschickte Bögen ändern sich nicht. Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.103
+
+- **Schneller ausfüllen: ein Abschnitt je Seite** (Wahl des Nutzers 23.12.2026: Entwurf B). Der ausführliche Aufnahmebogen hat damit rund 10 Seiten statt
+  etwa 30. Gilt für alle Bögen mit mindestens zwei Abschnitten; Bögen ohne Abschnitte bleiben bei einer Frage je Bildschirm. Die Patientenansicht im
+  Editor zeigt es genauso. Braucht Briefkasten 0.1.0-beta.25 auf dem Webspace, vorher erscheint der Bogen wie bisher.
 
 ## 0.1.0-beta.102
 
