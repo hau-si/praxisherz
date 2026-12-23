@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.474",
+    "punkte": [
+      {
+        "titel": "Patienten sehen, wo sie im Fragebogen sind",
+        "text": "Über jeder Frage steht jetzt der Abschnitt, zum Beispiel „Medikamente und Allergien“. Auch die Namen Ihrer eigenen Abschnitte sind sichtbar. Bitte den Briefkasten auf dem Webspace aktualisieren.",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.473",
     "punkte": [
       {

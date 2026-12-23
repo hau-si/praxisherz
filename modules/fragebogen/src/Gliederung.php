@@ -124,6 +124,39 @@ final class Gliederung {
         return $n;
     }
 
+    /** Abschnittsnamen der Muster mit Sprachfassung; die Übersetzung der Praxis (Sprachfassung, Feld „abschnitt“) geht vor. */
+    public const SPRACHEN = [
+        'en' => ['Anlass' => 'Reason for your visit', 'Erkrankungen und Operationen' => 'Illnesses and operations', 'Medikamente und Allergien' => 'Medication and allergies', 'Rauchen, Größe und Gewicht' => 'Smoking, height and weight',
+            'Beruf' => 'Occupation', 'Notfallkontakt' => 'Emergency contact', 'Anschrift und Notfallkontakt' => 'Address and emergency contact', 'Versicherung und Rechnung' => 'Insurance and invoice', 'Verrechnungsstelle' => 'Billing service',
+            'Kontakt und Einwilligungen' => 'Contact and consent', 'Kontakt' => 'Contact', 'Gesundheit' => 'Health', 'Abschluss' => 'Final questions'],
+        'uk' => ['Anlass' => 'Причина візиту', 'Erkrankungen und Operationen' => 'Захворювання та операції', 'Medikamente und Allergien' => 'Ліки та алергії', 'Rauchen, Größe und Gewicht' => 'Куріння, зріст і вага',
+            'Beruf' => 'Професія', 'Notfallkontakt' => 'Контакт на випадок надзвичайної ситуації', 'Anschrift und Notfallkontakt' => 'Адреса та контакт на випадок надзвичайної ситуації', 'Versicherung und Rechnung' => 'Страхування та рахунок',
+            'Verrechnungsstelle' => 'Розрахункова служба', 'Kontakt und Einwilligungen' => 'Контакти та згоди', 'Kontakt' => 'Контакти', 'Gesundheit' => 'Здоров’я', 'Abschluss' => 'Завершення'],
+    ];
+
+    /**
+     * Name des Abschnitts an jede Frage schreiben („ab“), bevor Fragen wegfallen oder zusammenrücken: So bleibt er richtig, auch wenn die erste Frage des
+     * Abschnitts für diesen Patienten nicht gilt. Übersetzt in jeder Sprachfassung; ohne Übersetzung zeigt formular.js dort keinen Namen. Erst ab zwei Abschnitten.
+     */
+    public static function fuerPatient(array $bogen): array {
+        $alle = $bogen['bausteine'] ?? [];
+        if (array_filter($alle, static fn(array $b): bool => isset($b['ab']))) return $bogen;       // fester Link: schon beim Bereitstellen geschehen
+        $namen = array_diff(array_unique(array_filter(array_column($alle, 'abschnitt'))), ['Neuer Abschnitt']);
+        if (count($namen) < 2) return $bogen;
+        $name = ''; $erste = '';
+        foreach ($bogen['bausteine'] as &$b) {
+            if (($b['abschnitt'] ?? '') !== '') { $name = in_array($b['abschnitt'], $namen, true) ? $b['abschnitt'] : ''; $erste = $b['id']; }
+            if ($name === '') continue;
+            $b['ab'] = $name;
+            foreach ($bogen['sprachen'] ?? [] as $code => $sp) {
+                $t = (string)($sp['bausteine'][$erste]['abschnitt'] ?? '') ?: (self::SPRACHEN[$code][$name] ?? '');
+                if ($t !== '') $bogen['sprachen'][$code]['bausteine'][$b['id']]['ab'] = $t;
+            }
+        }
+        unset($b);
+        return $bogen;
+    }
+
     /** Für den Editor („In Abschnitte gliedern“): [[Kennung, Abschnitt], …] oder [] ohne passendes Muster. @return list<array{0:string,1:string}> */
     public static function vorschlag(array $bausteine, string $muster): array {
         $k = self::muster($bausteine, $muster);

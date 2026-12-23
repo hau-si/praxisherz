@@ -1,5 +1,13 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.101
+
+- **Abschnittsnamen beim Ausfüllen** (Wunsch des Nutzers 23.12.2026): Über jeder Frage steht klein, zu welchem Abschnitt sie gehört, und die Übersicht vor
+  dem Absenden ist danach gegliedert. Das gilt für alle Bögen mit mindestens zwei Abschnitten, auch für eigene – **Namen selbst angelegter Abschnitte sind
+  damit für Patienten sichtbar**. „Neuer Abschnitt“ wird nie gezeigt.
+- Englisch und Ukrainisch sind für die Aufnahmebögen mitgeliefert; in anderen Sprachen erscheint der Name, sobald die Sprachfassung ihn enthält.
+- Braucht Briefkasten 0.1.0-beta.24 auf dem Webspace. In Chromium am Handy- und Tabletformat geprüft, nicht auf echten Geräten.
+
 ## 0.1.0-beta.100
 
 - **Mitgelieferte Bögen in Abschnitte gegliedert und neu sortiert** (Wunsch des Nutzers 23.12.2026): Aufnahmebögen, Gesundheitsuntersuchung, Reisemedizin,

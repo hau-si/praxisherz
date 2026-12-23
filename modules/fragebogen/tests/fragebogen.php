@@ -55,6 +55,19 @@ foreach (Gliederung::plaene() as $glK => $glPlan) {
 $glSicht = array_column(Boegen::fuerPatient(Boegen::pruefen(Muster::alle()['privat']), 'w', 30)['bausteine'], 'id');
 check(array_slice($glSicht, -10) === ['baszr34t', 'b78s7d2c', 'rgversand', 'dokversand', 'einwinfo', 'einw', 'einwsms', 'einwerin', 'sonst', 'unterschrift'],
     'Privatbogen: Kontakt und Einwilligungen auf einer Seite, dann Freitext und Unterschrift: ' . implode(',', $glSicht));
+// Abschnittsnamen beim Patienten: an jeder Frage, auch wenn die erste des Abschnitts wegfällt; übersetzt, zweimal angewandt gleich, nie bei nur einem Abschnitt
+$abB = Boegen::pruefen(['bausteine' => [['id' => 'a', 'typ' => 'text', 'frage' => 'A?', 'abschnitt' => 'Anlass'], ['id' => 'b', 'typ' => 'text', 'frage' => 'B?', 'abschnitt' => 'Für Frauen', 'nur' => ['geschlecht' => ['w']]], ['id' => 'c', 'typ' => 'text', 'frage' => 'C?']],
+    'sprachen' => ['en' => ['bausteine' => ['b' => ['frage' => 'B', 'abschnitt' => 'Women']]], 'tr' => ['bausteine' => ['c' => ['frage' => 'C']]]]]);
+$abP = Boegen::fuerPatient($abB, 'm', 40);
+$abK = Boegen::fuerBriefkasten($abP);
+check(array_column($abK['bausteine'], 'ab', 'id') === ['a' => 'Anlass', 'c' => 'Für Frauen'] && !isset($abK['bausteine'][0]['abschnitt']) && $abK['sprachen']['en']['bausteine']['a']['ab'] === 'Reason for your visit' && $abK['sprachen']['en']['bausteine']['c']['ab'] === 'Women'
+    && !isset($abK['sprachen']['tr']['bausteine']['c']['ab']) && Boegen::fuerPatient($abP, '', null) == $abP, 'Abschnittsnamen an jeder Frage: ' . json_encode($abK));
+$abB['bausteine'][1]['abschnitt'] = 'Neuer Abschnitt';
+check(array_column(Boegen::fuerPatient($abB, '', null)['bausteine'], 'ab') === [] && !isset(array_column(Boegen::pruefen($abP)['bausteine'], null, 'id')['a']['ab']), 'ein einziger oder unbenannter Abschnitt bleibt unsichtbar');
+foreach (['aufnahmelang', 'privat', 'vertretung'] as $m) {
+    $abP = Boegen::fuerPatient(Boegen::pruefen(Muster::alle()[$m]), 'w', 30);
+    foreach (['en', 'uk'] as $code) check(!array_filter($abP['bausteine'], static fn(array $b): bool => ($abP['sprachen'][$code]['bausteine'][$b['id']]['ab'] ?? '') === ''), "Muster $m: Abschnitte auf $code");
+}
 // Schon angelegte Bögen: unveränderte und Kopien „(neues Muster)“ mit eigener Frage werden einmal gegliedert, umsortierte und schon gegliederte nie
 $glRoh = Muster::roh()['privat'];
 $glEigen = $glRoh; array_splice($glEigen['bausteine'], 3, 0, [['id' => 'eigen', 'typ' => 'text', 'frage' => 'Haustiere?']]);   // hinter „strasse“

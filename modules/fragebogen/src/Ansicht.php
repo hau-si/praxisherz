@@ -776,7 +776,7 @@ final class Ansicht {
             . '<div class="fb-ed" data-sicht="fragen"><div class="fb-gl"><input type="search" class="fb-suchfeld" data-fb-gl-suche placeholder="Frage suchen" aria-label="Frage suchen">'
             . '<p class="fb-hinweis" data-fb-gliedern hidden>Übersichtlicher mit Abschnitten. <button type="button" class="secondary">In Abschnitte gliedern</button></p>'
             . '<ol class="fb-gliederung" data-fb-gliederung></ol><p class="muted klein" data-fb-leer hidden>Noch keine Fragen.</p><p class="muted klein" data-fb-nichts hidden>Keine passende Frage.</p>'
-            . '<div class="fb-gl-neu"><button type="button" class="primary" data-fb-neu title="Neue Frage hinter der gewählten">+ Frage</button><button type="button" class="secondary" data-fb-neu-abschnitt title="Mit der gewählten Frage beginnt ein neuer Abschnitt">+ Abschnitt</button>'
+            . '<div class="fb-gl-neu"><button type="button" class="primary" data-fb-neu title="Neue Frage hinter der gewählten">+ Frage</button><button type="button" class="secondary" data-fb-neu-abschnitt title="Mit der gewählten Frage beginnt ein neuer Abschnitt; der Patient sieht den Namen über den Fragen">+ Abschnitt</button>'
             . '<details class="fb-gruppen" data-fb-gruppen><summary class="button secondary">+ Gruppe</summary><div></div></details></div></div>'
             . '<div class="fb-ed-mitte"><h3 class="fb-ed-wo" data-fb-wahl-titel>Frage</h3><div data-fb-bausteine></div><div class="fb-ed-weiter"><button type="button" class="secondary" data-fb-naechste>Nächste Frage</button></div></div>'
             . '<div class="fb-ed-patient"><h3>So sieht es der Patient</h3><div class="fb-als" data-fb-als></div>'

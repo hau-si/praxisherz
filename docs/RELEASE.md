@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.474
+
+- „Neu in Praxisherz“: Abschnittsnamen beim Ausfüllen der Fragebögen (Fragebogen 0.1.0-beta.101, Briefkasten 0.1.0-beta.24).
+
 ## 0.22.0-beta.473
 
 - „Neu in Praxisherz“: gegliederte Fragebögen (Fragebogen 0.1.0-beta.100).

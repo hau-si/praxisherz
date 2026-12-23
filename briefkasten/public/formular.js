@@ -292,6 +292,12 @@
     if (feld === 'frage' && FACH[b.typ] && b.frage === WOERTER.de['f_' + b.typ]) return t('f_' + b.typ);
     return b[feld] || '';
   }
+  /** Name des Abschnitts, zu dem die Frage gehört; in anderen Sprachen nur, wenn er übersetzt ist. */
+  function abschnitt(bogen, b) {
+    if (!b.ab || SP === 'de') return b.ab || '';
+    var sp = bogen && bogen.sprachen && bogen.sprachen[SP], x = sp && sp.bausteine && sp.bausteine[b.id];
+    return (x && x.ab) || '';
+  }
   function optText(bogen, b, i) {
     var sp = SP !== 'de' && bogen && bogen.sprachen && bogen.sprachen[SP];
     var x = sp && sp.bausteine && sp.bausteine[b.id];
@@ -1491,6 +1497,8 @@
       var bg = z.daten.bogen;
       kopf(titel(), b.typ === 'info' ? t('hinweis') : t('frage', {n: nr, m: fragen.length}), f.length ? z.pos / f.length : 0);
       var s = el('section', 'inhalt');
+      var ab = abschnitt(bg, b);
+      if (ab && ab !== txt(bg, b, 'frage')) s.appendChild(el('p', 'abschnitt', ab));
       if (b.frage) s.appendChild(el('h2', '', txt(bg, b, 'frage')));
       if (b.typ === 'info') s.appendChild(absaetze(txt(bg, b, 'text')));
       if (b.hilfe) s.appendChild(el('p', 'hinweis', txt(bg, b, 'hilfe')));
@@ -1745,8 +1753,12 @@
         person.appendChild(pk);
         dl.appendChild(person);
       }
+      var letzter = '';
       f.forEach(function (b, i) {
         if (b.typ === 'info') return;
+        var ab = abschnitt(z.daten.bogen, b);
+        if (ab && ab !== letzter) { var ueber = el('li', 'teil-kopf'); ueber.appendChild(el('h3', 'abschnitt', ab)); dl.appendChild(ueber); }
+        letzter = ab;
         var li = el('li');
         var k = el('button', 'zeile');
         k.type = 'button';

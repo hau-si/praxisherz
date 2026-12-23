@@ -23,7 +23,7 @@ final class Boegen {
     /** Zahl-Fragen, aus denen ein Rechenfeld rechnet (je Rechnung zwei Felder des Bausteins). */
     public const RECHENFELDER = ['bmi' => ['groesse', 'gewicht'], 'packyears' => ['zig', 'jahre']];
     /** Felder, die übersetzt werden (Sprachfassungen). */
-    public const UEBERSETZBAR = ['frage', 'hilfe', 'text', 'links', 'rechts', 'einheit'];
+    public const UEBERSETZBAR = ['frage', 'hilfe', 'text', 'links', 'rechts', 'einheit', 'abschnitt'];
     public const MAX_BAUSTEINE = 80;
     /** Bedeutung einer Antwort für den Rechnungsversand der Kasse (Auswahlfrage, Feld versand = Liste je Antwort). */
 /** Eintragstypen von T2med, die eine Frage bekommen kann (Angabe des Nutzers; nur diese, keine weiteren erfinden). */
@@ -131,7 +131,7 @@ final class Boegen {
             // Versicherung und Vertretung (Wege): ebenso beim Einladen entschieden; „immer bei Privat“ warnt nur, wenn jemand die Frage dort abschaltet.
             if ($weg = Wege::nur($nur)) $n['nur'] = ($n['nur'] ?? []) + $weg;
             if (($b['immer_privat'] ?? false) === true) $n['immer_privat'] = true;
-            // Ordnung im Editor: Mit dieser Frage beginnt ein Abschnitt; der Patient sieht davon nichts.
+            // Mit dieser Frage beginnt ein Abschnitt; der Patient sieht seinen Namen über den Fragen (Gliederung::fuerPatient).
             if (($abschnitt = trim(self::text($b['abschnitt'] ?? '', 40))) !== '') $n['abschnitt'] = $abschnitt;
             if ($typ === 'auswahl' || $typ === 'mehrfach') {
                 $opt = [];
@@ -524,6 +524,7 @@ final class Boegen {
      * gehen so nie in den Briefkasten. $wahl = Versicherung und Vertretung (Wege::pruefen); ohne $wahl bleibt der Bogen in diesem Punkt, wie er ist.
      */
     public static function fuerPatient(array $bogen, string $geschlecht, ?int $alter, ?array $wahl = null): array {
+        $bogen = Gliederung::fuerPatient($bogen);
         $weg = [];
         $aus = [];
         foreach ($bogen['bausteine'] as $b) {
