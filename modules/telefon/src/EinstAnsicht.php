@@ -171,7 +171,7 @@ final class EinstAnsicht extends Ansicht {
         }
         // voip2gsm: Vorgabe alaw/ulaw; G.722 geht, wenn es im Kundenbereich von voip2gsm eingestellt ist (Angabe des Nutzers 21.12.2026)
         if ($anbieter === 'voip2gsm') $html .= '<p class="muted tf-klein">voip2gsm: G.722 nur wählen, wenn im Kundenbereich von voip2gsm „HD nutzen, falls verfügbar“ eingeschaltet ist. Verschlüsselung (TLS/SRTP) bietet voip2gsm nicht an.</p>';
-        return $html . '<p class="muted tf-klein">G.722 klingt deutlich klarer, wenn der Anbieter es kann. alaw oder ulaw muss als Rückfall dabei sein. '
+        return $html . '<p class="muted tf-klein">Vorgabe: alaw und ulaw. G.722 (HD) nur wählen, wenn der Anbieter es nachweislich kann und Gespräche damit hörbar sind; alaw oder ulaw muss als Rückfall dabei sein. '
             . ($fax ? '<strong>Über diese Leitung läuft Fax: sie bleibt fest bei alaw/ulaw.</strong>' : 'Läuft über die Leitung Fax, gilt dort immer alaw/ulaw.') . '</p></fieldset>';
     }
 

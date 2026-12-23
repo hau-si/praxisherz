@@ -262,7 +262,7 @@ final class Anlage {
 
     /** Wählbare Codecs einer Leitung (gleich CODECS in lib/anlage.py). */
     public const CODECS = ['g722', 'alaw', 'ulaw'];
-    public const CODEC_NAMEN = ['g722' => 'G.722 (HD-Sprache)', 'alaw' => 'G.711 a-law (alaw)', 'ulaw' => 'G.711 µ-law (ulaw)'];
+    public const CODEC_NAMEN = ['g722' => 'G.722 (HD-Sprache, nur wenn der Anbieter es kann)', 'alaw' => 'G.711 a-law (alaw)', 'ulaw' => 'G.711 µ-law (ulaw)'];
 
     // ---- Änderungen aus den Formularen ------------------------------------------------------------------------
     public static function leitungSpeichern(array $cfg, array $p, \PraxisherzModul $k): array {

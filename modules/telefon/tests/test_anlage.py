@@ -338,6 +338,8 @@ class Anlage(unittest.TestCase):
         self.assertIn('201@{{HOST}}:5063;transport=tls;user=phone', xml)
         xml = self.a.snom_datei(c['nebenstellen'][0])
         self.assertIn('<user_savp idx="1" perm="R">off</user_savp>', xml)
+        self.assertIn('<codec_priority_list idx="1" perm="R">pcma,pcmu,telephone-event</codec_priority_list>', xml)   # zentral nur alaw/ulaw, nie G.722
+        self.assertNotIn('g722', xml)
         b['nebenstellen'][1]['port'] = 5061
         with self.assertRaises(self.a.Fehler):
             self.a.check(b)
@@ -359,6 +361,9 @@ class Anlage(unittest.TestCase):
         self.assertIn('allow=g722,alaw\n', self.a.render_line(c['leitungen'][0], False))
         self.assertIn('allow=alaw,ulaw\n', self.a.render_line(c['leitungen'][0], True))   # Fax: immer alaw/ulaw
         self.assertEqual(self.a.codecs_von({'anbieter': 'voip2gsm', 'codecs': ''}, False), 'alaw,ulaw')
+        self.assertEqual(self.a.codecs_von({'anbieter': '1und1', 'codecs': ''}, False), 'alaw,ulaw')   # G.722 in keiner Vorgabe mehr (23.12.2026)
+        r = self.a.render_pjsip(self.a.check(beispiel()))
+        self.assertNotIn('g722', r)
         self.assertEqual(self.a.codecs_von({'anbieter': 'voip2gsm', 'codecs': 'g722,alaw'}, False), 'g722,alaw')
         for falsch in ('g722', 'opus,alaw'):
             b['leitungen'][0]['codecs'] = falsch

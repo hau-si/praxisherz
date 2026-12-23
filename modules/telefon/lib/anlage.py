@@ -564,12 +564,13 @@ def _codecs(roh, name: str) -> str:
 
 
 def codecs_von(line: dict, carries_fax: bool) -> str:
-    """Codecs einer Leitung: Fax nur mit alaw/ulaw (G.722 verfälscht Faxtöne), sonst die gewählte Reihenfolge, ohne Wahl die Vorgabe des Anbieters."""
+    """Codecs einer Leitung: Fax nur mit alaw/ulaw (G.722 verfälscht Faxtöne), sonst die gewählte Reihenfolge, ohne Wahl alaw/ulaw.
+    G.722 ist in keiner Vorgabe mehr (Meldung des Nutzers 23.12.2026: ging weder intern noch über die Leitungen); nur wer es ausdrücklich wählt."""
     if carries_fax:
         return 'alaw,ulaw'
     if line.get('codecs'):
         return line['codecs']
-    return 'alaw,ulaw' if ANBIETER[line['anbieter']].get('line') else 'g722,alaw,ulaw'
+    return 'alaw,ulaw'
 
 
 def render_line(line: dict, carries_fax: bool, t38: bool = False) -> str:
@@ -657,7 +658,7 @@ def render_pjsip(c: dict) -> tuple[str, str]:
                                                   + 'contact_deny=0.0.0.0/0.0.0.0\n' + ''.join(f'contact_permit={a}\n' for a in allowed))
         phone += (f'\n[{n}-auth]\ntype=auth\nauth_type=userpass\nusername={n}\npassword={cfg_value(x["passwort"])}\n'
                 f'\n[{n}]\ntype=aor\nmax_contacts={x.get("geraete", 1)}\nremove_existing=yes\nqualify_frequency=30\n'
-                f'\n[{n}]\ntype=endpoint\ntransport={phone_transport(x)}\ncontext=kfx-phone-local\ndisallow=all\nallow=g722,alaw,ulaw\n'
+                f'\n[{n}]\ntype=endpoint\ntransport={phone_transport(x)}\ncontext=kfx-phone-local\ndisallow=all\nallow=alaw,ulaw\n'
                 f'auth={n}-auth\naors={n}\ncallerid={x["name"]} <{n}>\ndirect_media=no\nrewrite_contact=yes\nrtp_symmetric=yes\n'
                 f'force_rport=yes\ndevice_state_busy_at=1\nallow_subscribe=yes\ncall_group=1\npickup_group=1\n{acl}'
                 + ('media_encryption=sdes\nmedia_encryption_optimistic=no\n' if x.get('port') == PHONE_PORT_TLS else ''))
@@ -675,7 +676,7 @@ def pc_endpunkt(x: dict) -> str:
     n = x['nummer']
     return (f'\n; PC als Telefon\n[{n}-auth]\ntype=auth\nauth_type=userpass\nusername={n}\npassword={cfg_value(x["passwort"])}\n'
             f'\n[{n}]\ntype=aor\nmax_contacts=1\nremove_existing=yes\nqualify_frequency=30\n'
-            f'\n[{n}]\ntype=endpoint\ncontext=kfx-phone-local\ndisallow=all\nallow={"opus," if opus_da() else ""}g722,alaw,ulaw\nwebrtc=yes\n'
+            f'\n[{n}]\ntype=endpoint\ncontext=kfx-phone-local\ndisallow=all\nallow={"opus," if opus_da() else ""}alaw,ulaw\nwebrtc=yes\n'
             f'auth={n}-auth\naors={n}\ncallerid={x["name"]} <{n}>\ndirect_media=no\nrtp_symmetric=yes\nforce_rport=yes\nrewrite_contact=yes\n'
             'device_state_busy_at=1\ncall_group=1\npickup_group=1\nrtp_timeout=30\nrtp_timeout_hold=3600\ndeny=0.0.0.0/0.0.0.0\npermit=127.0.0.1/255.255.255.255\n')
 
@@ -1842,6 +1843,9 @@ WEITERVERBINDEN = {'angekuendigt': 'attended', 'direkt': 'blind'}
 WEITERVERBINDEN_VORGABE = 'angekuendigt'
 
 
+SNOM_CODECS = 'pcma,pcmu,telephone-event'   # Snom-Schreibweise: pcma = alaw, pcmu = ulaw, telephone-event = Tastentöne (DTMF)
+
+
 def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitserver: str = '', klingelton: dict | None = None, firmware_direkt: bool = False,
                nur_firmware: bool = False, weiterverbinden: str = WEITERVERBINDEN_VORGABE) -> str:
     """Einstellungsdatei eines Snom-Telefons (D7xx). Der Platzhalter {{HOST}} setzt der Dienst aus der Adresse ein, unter der das Telefon ihn erreicht.
@@ -1874,6 +1878,8 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitse
                f'\n    <quick_transfer perm="">{art}</quick_transfer>')
     # Verschlüsselt (Port 5063): Anmeldung über TLS, Sprache nur mit SRTP. Namen der Einstellungen nach der Beschreibung des Herstellers,
     # nicht an einem Gerät geprüft.
+    # Codecs der Identität 1 (Telefon: Identity 1 → RTP → Codec): nur alaw/ulaw wie an der Anlage, G.722 nie (Meldung des Nutzers 23.12.2026).
+    direkt += f'\n    <codec_priority_list idx="1" perm="R">{SNOM_CODECS}</codec_priority_list>'
     direkt += (f'\n    <user_srtp idx="1" perm="R">{"on" if tls else "off"}</user_srtp>'
                f'\n    <user_savp idx="1" perm="R">{"mandatory" if tls else "off"}</user_savp>')
     zeilen = ''
