@@ -12,6 +12,7 @@ final class AblaufAnsicht {
         'ab-schritt-grundlage' => 'Reihenfolge geändert. Achtung: Eine Rechnung braucht einen Schritt, der jetzt erst nach ihr kommt – er zählt dort nicht mehr mit. Bitte die Rechnung öffnen und die Grundlagen prüfen oder zurückschieben und dort wieder anhaken.',
         'ab-an' => 'Ablauf eingeschaltet.', 'ab-aus' => 'Ablauf ausgeschaltet.', 'ab-muster' => 'Ablauf übernommen. Unter „Bearbeiten“ lässt er sich anpassen.',
         'ab-erledigt' => 'Schritt erledigt.', 'ab-fertig' => 'Alle Schritte erledigt – dieser Durchgang ist abgeschlossen.', 'ab-zurueck' => 'Schritt zurückgenommen.',
+        'ab-gestartet' => 'Durchgang gestartet.', 'ab-verworfen' => 'Durchgang verworfen und gelöscht.',
     ];
 
     private static function u(array $q = []): string {
@@ -58,11 +59,17 @@ final class AblaufAnsicht {
     /** „jährlich ab 01.12.“, „monatlich ab 15.01.2027“, „einmalig am …“ */
     private static function wiederholung(array $a): string {
         $s = (string)$a['start'];
+        if ($a['intervall'] === 'bedarf') return Ablaeufe::INTERVALLE['bedarf'];
         if ($a['intervall'] === 'einmal') return 'einmalig am ' . self::d($s);
         return (Ablaeufe::INTERVALLE[$a['intervall']] ?? '') . ' ab ' . ($a['intervall'] === 'jahr' ? date('d.m.', (int)strtotime($s)) : self::d($s));
     }
 
-    private static function durchgangText(array $a, string $schluessel): string {
+    /** Name eines Durchgangs. Bei Bedarf steht hier die Patientennummer: nur für die Anzeige auf der Seite, nie für Adressen, Meldungen oder Hinweise. */
+    private static function durchgangText(array $a, string $schluessel, ?array $lauf = null): string {
+        if ($a['intervall'] === 'bedarf') {
+            $nr = (string)($lauf['nummer'] ?? '');
+            return $nr !== '' ? 'Patientennr. ' . $nr : 'Durchgang ' . (int)substr($schluessel, 11) . ' vom ' . self::d(substr($schluessel, 0, 10));
+        }
         if ($a['intervall'] === 'einmal') return 'einmalig ab ' . self::d($schluessel);
         if ($a['intervall'] === 'jahr') {
             $y = (int)substr($schluessel, 0, 4);
@@ -71,14 +78,28 @@ final class AblaufAnsicht {
         return 'Durchgang ab ' . self::d($schluessel);
     }
 
+    /** „Neu starten“ eines Ablaufs bei Bedarf, auf Wunsch mit Patientennummer. */
+    private static function startForm(array $a): string {
+        return self::form('ablauf-starten', ['ablauf' => (int)$a['id']], 'tk-ab-start')
+            . ((int)$a['mit_nummer'] === 1 ? '<label>Patientennummer<input type="text" name="nummer" inputmode="numeric" pattern="[0-9]{1,12}" maxlength="12" autocomplete="off" required title="Nur die Patientennummer aus T2med, kein Name"></label>' : '')
+            . '<button class="primary mit-icon">' . self::ico('plus') . 'Neu starten</button></form>';
+    }
+
     // ---- Übersicht ---------------------------------------------------------------------------------------------------
 
     /** @param list<int> $funktionen */
     public static function uebersicht(string $meldung, array $gruppen, int $platz, array $funktionen): string {
         $o = '<div class="tk">' . Ansicht::kopfzeile('/ablaeufe', Ansicht::zaehler($gruppen)) . $meldung;
         $meine = Ablaeufe::meine($platz, $funktionen);
+        $bedarf = Ablaeufe::startbar($platz, $funktionen);
+        if ($bedarf) {
+            $o .= '<section class="card" id="bedarf"><h2>Bei Bedarf</h2><ul class="tk-liste">';
+            foreach ($bedarf as $a) $o .= '<li><span class="tk-text"><strong><a href="' . tk_h(self::u(['ablauf' => (int)$a['id']])) . '">' . tk_h((string)$a['titel']) . '</a></strong>'
+                . ((string)$a['hinweis'] !== '' ? '<small>' . tk_h((string)$a['hinweis']) . '</small>' : '') . '</span>' . self::startForm($a) . '</li>';
+            $o .= '</ul></section>';
+        }
         $o .= '<section class="card"><h2>Meine Abläufe</h2>';
-        if (!$meine) $o .= '<p class="muted leerstand">Gerade steht kein Ablauf für Sie an. Abläufe erscheinen hier, wenn ein Durchgang beginnt und Sie zuständig sind (Arbeitsplatz oder Funktion).</p>';
+        if (!$meine) $o .= '<p class="muted leerstand">Gerade steht kein Ablauf für Sie an. Abläufe erscheinen hier, wenn ein Durchgang beginnt oder gestartet wird und Sie zuständig sind (Arbeitsplatz oder Funktion).</p>';
         else $o .= self::laufListe($meine);
         $o .= '</section>';
         if (!Ansicht::$r['listen']) return $o . '</div>';
@@ -107,7 +128,7 @@ final class AblaufAnsicht {
         foreach (Ablaeufe::MUSTER as $k => $m) {
             $o .= '<div class="tk-musterkarte"><h3>' . tk_h($m['titel']) . '</h3><p class="muted">' . tk_h($m['hinweis']) . '</p><ol>';
             foreach ($m['schritte'] as $s) $o .= '<li>' . tk_h($s['titel']) . ' <small class="muted">' . tk_h(Ablaeufe::ARTEN_KURZ[$s['art']]) . '</small></li>';
-            $f = array_values(array_filter(Aufgaben::funktionen(), fn($x) => mb_strtolower($x['name']) === mb_strtolower($m['funktion'])));
+            $f = Ablaeufe::musterFunktion($m);
             $o .= '</ol>' . self::form('ablauf-muster', ['vorlage' => $k], 'tk-musterform') . '<label>Zuständig' . self::zielWahl($f ? 'funktion:' . $f[0]['id'] : 'alle') . '</label><button class="secondary">Übernehmen</button></form></div>';
         }
         return $o . '</div></details></section></div>';
@@ -120,7 +141,7 @@ final class AblaufAnsicht {
             [$text, $marke, $stufe] = self::standText($st);
             $n = count($st['schritte']);
             $o .= '<li><span class="tk-ab-fort" aria-hidden="true">' . $st['erledigt'] . '/' . $n . '</span><span class="tk-text"><strong><a href="' . tk_h(self::u(['ablauf' => (int)$a['id'], 'lauf' => $st['schluessel']])) . '">'
-                . tk_h((string)$a['titel']) . '</a></strong><small>' . tk_h(self::durchgangText($a, $st['schluessel']) . ' · ' . $text) . '</small></span>' . self::tag($marke, $stufe)
+                . tk_h((string)$a['titel']) . '</a></strong><small>' . tk_h(self::durchgangText($a, $st['schluessel'], $st['lauf']) . ' · ' . $text) . '</small></span>' . self::tag($marke, $stufe)
                 . ' <a class="button ' . ($st['bereit'] ? 'primary' : 'secondary') . ' small" href="' . tk_h(self::u(['ablauf' => (int)$a['id'], 'lauf' => $st['schluessel']])) . '">' . ($st['bereit'] ? 'Weiter' : 'Ansehen') . '</a></li>';
         }
         return $o . '</ul>';
@@ -133,15 +154,22 @@ final class AblaufAnsicht {
         $o = '<div class="tk">' . Ansicht::kopfzeile('/ablaeufe', Ansicht::zaehler($gruppen), (string)$a['titel']) . $meldung;
         $offen = Ablaeufe::offeneLaeufe($a);
         $frueher = array_column(Ablaeufe::fruehere((int)$a['id'], '9999'), 'schluessel');
-        if ($schluessel === '' || (!in_array($schluessel, $offen, true) && !in_array($schluessel, $frueher, true))) $schluessel = $offen[0] ?? ($frueher[0] ?? '');
+        $bedarf = $a['intervall'] === 'bedarf';
+        $weg = false;
+        if ($bedarf) {
+            // Nie von selbst auf einen anderen Durchgang ausweichen: Er gehört zu einem anderen Patienten.
+            if ($schluessel !== '' && !Ablaeufe::lauf((int)$a['id'], $schluessel)) { $schluessel = ''; $weg = true; }
+        } elseif ($schluessel === '' || (!in_array($schluessel, $offen, true) && !in_array($schluessel, $frueher, true))) $schluessel = $offen[0] ?? ($frueher[0] ?? '');
         $o .= '<p class="tk-ab-kopf"><a href="' . tk_h(self::u()) . '">← Alle Abläufe</a> · ' . tk_h(self::zustaendig($a)) . ' · ' . tk_h(Ablaeufe::INTERVALLE[$a['intervall']] ?? '')
             . ((int)$a['aktiv'] !== 1 ? ' ' . self::tag('ausgeschaltet', 'warn') : '')
             . (Ansicht::$r['listen'] ? ' · <a href="' . tk_h(self::u(['bearbeiten' => (int)$a['id']])) . '">Bearbeiten</a>' : '') . '</p>';
         if ((string)$a['hinweis'] !== '') $o .= '<p class="muted">' . tk_h((string)$a['hinweis']) . '</p>';
-        // Andere Durchgänge zur Wahl
+        if ($bedarf && $schluessel === '') return $o . self::bedarfSeite($a, $offen, $weg) . '</div>';
+        // Andere Durchgänge zur Wahl (bei Bedarf über „Offene Durchgänge“)
+        if ($bedarf) $o .= '<p class="tk-filter"><a class="button small secondary" href="' . tk_h(self::u(['ablauf' => (int)$a['id']])) . '">Alle offenen Durchgänge (' . count($offen) . ')</a></p>';
         $wahl = array_values(array_unique(array_merge($offen, $frueher)));
         rsort($wahl);
-        if (count($wahl) > 1) {
+        if (!$bedarf && count($wahl) > 1) {
             $o .= '<p class="tk-filter">';
             foreach (array_slice($wahl, 0, 6) as $k) $o .= '<a class="button small ' . ($k === $schluessel ? 'primary' : 'secondary') . '" href="' . tk_h(self::u(['ablauf' => (int)$a['id'], 'lauf' => $k])) . '"' . ($k === $schluessel ? ' aria-current="true"' : '') . '>' . tk_h(self::durchgangText($a, $k)) . '</a> ';
             $o .= '</p>';
@@ -154,7 +182,7 @@ final class AblaufAnsicht {
         $gew ??= $st['aktuell'] ?? count($st['schritte']) - 1;
         $q = ['ablauf' => (int)$a['id'], 'lauf' => $schluessel];
 
-        $o .= '<div class="tk-ab"><nav class="card tk-ab-liste" aria-label="Schritte"><h2>' . tk_h(self::durchgangText($a, $schluessel)) . '</h2><ol class="tk-ab-schritte">';
+        $o .= '<div class="tk-ab"><nav class="card tk-ab-liste" aria-label="Schritte"><h2>' . tk_h(self::durchgangText($a, $schluessel, $st['lauf'])) . '</h2>' . ($bedarf ? self::laufKopf($a, $st) : '') . '<ol class="tk-ab-schritte">';
         foreach ($st['schritte'] as $i => $s) {
             $klein = match ($s['status']) {
                 'fertig' => Ablaeufe::wertText($s, $s['wert']),
@@ -165,8 +193,39 @@ final class AblaufAnsicht {
             $o .= '<li class="' . $s['status'] . ($i === $gew ? ' gew' : '') . '"><a href="' . tk_h(self::u($q + ['schritt' => (int)$s['id']])) . '"' . ($i === $gew ? ' aria-current="step"' : '') . '><i>'
                 . ($s['status'] === 'fertig' ? self::ico('haken') : $s['nr']) . '</i><span><strong>' . tk_h((string)$s['titel']) . '</strong>' . ($klein !== '' ? '<small>' . tk_h($klein) . '</small>' : '') . '</span></a></li>';
         }
-        $o .= '</ol></nav>' . self::schrittKarte($a, $st, $gew, $q) . '</div>';
+        $o .= '</ol>';
+        // Versehentlich gestartet oder kein Nachweis: ganzen Durchgang verwerfen
+        if ($bedarf && !$st['fertig']) $o .= self::form('ablauf-verwerfen', ['ablauf' => (int)$a['id'], 'lauf' => $schluessel], 'tk-ab-zurueck') . '<button class="link" data-loeschen="Durchgang verwerfen?" title="Löscht diesen Durchgang mit allen Einträgen sofort">Durchgang verwerfen</button></form>';
+        $o .= '</nav>' . self::schrittKarte($a, $st, $gew, $q) . '</div>';
         return $o . '</div>';
+    }
+
+    /** Wer hat gestartet, wann wird gelöscht? */
+    private static function laufKopf(array $a, array $st): string {
+        $l = $st['lauf'];
+        $o = 'Gestartet am ' . date('d.m.Y', (int)$l['begonnen']) . ((string)$l['name'] !== '' ? ' von ' . $l['name'] : '') . '.';
+        $t = Ablaeufe::loeschTage($a, $l);
+        if ((int)$l['fertig'] > 0 && $t > 0) $o .= ' Abgeschlossen, wird am ' . date('d.m.Y', (int)$l['fertig'] + $t * 86400) . ' gelöscht.';
+        return '<p class="muted tk-klein">' . tk_h($o) . '</p>';
+    }
+
+    /** Ablauf „bei Bedarf“ ohne gewählten Durchgang: neu starten, offene und abgeschlossene. @param list<string> $offen */
+    private static function bedarfSeite(array $a, array $offen, bool $weg): string {
+        $an = (int)$a['aktiv'] === 1;
+        $o = $weg ? '<p class="error">Diesen Durchgang gibt es nicht mehr.</p>' : '';
+        $o .= '<section class="card"><h2>Neuer Durchgang</h2>' . (!$an ? '<p class="tk-ab-warte">Der Ablauf ist ausgeschaltet.</p>' : (Ablaeufe::schritte((int)$a['id']) ? self::startForm($a) : '<p class="muted leerstand">Dieser Ablauf hat noch keine Schritte.</p>')) . '</section>';
+        $o .= '<section class="card"><h2>Offene Durchgänge</h2>' . ($offen ? self::laufListe(array_map(fn($k) => ['ablauf' => $a, 'stand' => Ablaeufe::stand($a, $k)], $offen)) : '<p class="muted leerstand">Gerade ist kein Durchgang offen.</p>');
+        $fertig = array_values(array_filter(Ablaeufe::fruehere((int)$a['id'], '9999', 1000), fn($l) => (int)$l['fertig'] > 0));
+        if ($fertig) {
+            $o .= '<details class="fold tk-innen"><summary>Abgeschlossen <span class="muted">· ' . count($fertig) . '</span></summary><ul class="tk-liste">';
+            foreach ($fertig as $l) {
+                $t = Ablaeufe::loeschTage($a, $l);
+                $o .= '<li><span class="tk-text"><strong><a href="' . tk_h(self::u(['ablauf' => (int)$a['id'], 'lauf' => $l['schluessel']])) . '">' . tk_h(self::durchgangText($a, (string)$l['schluessel'], $l)) . '</a></strong><small>abgeschlossen am '
+                    . date('d.m.Y', (int)$l['fertig']) . ($t > 0 ? ' · wird am ' . date('d.m.Y', (int)$l['fertig'] + $t * 86400) . ' gelöscht' : '') . '</small></span></li>';
+            }
+            $o .= '</ul></details>';
+        }
+        return $o . '</section>';
     }
 
     private static function schrittKarte(array $a, array $st, int $i, array $q): string {
@@ -209,6 +268,7 @@ final class AblaufAnsicht {
                 break;
         }
         if ($s['art'] !== 'text') $o .= '<label>Notiz <small class="muted">(freiwillig)</small><input type="text" name="text" maxlength="300" value="' . tk_h($w ? (string)$w['text'] : '') . '"></label>';
+        if ($a['intervall'] === 'bedarf') $o .= '<p class="muted tk-klein">Bitte keine Namen eintragen.</p>';
         $offen = count(array_filter($st['schritte'], fn($x) => $x['status'] !== 'fertig'));
         $letzter = !$w && $offen === 1;
         $o .= '<p class="actions">' . $zurueck . '<button class="primary">' . ($w ? 'Änderung speichern' : ($letzter ? 'Übernehmen und abschließen' : 'Übernehmen und weiter')) . '</button></p></form>';
@@ -285,14 +345,19 @@ final class AblaufAnsicht {
 
     private static function kopfFormular(?array $a): string {
         $ziel = $a ? ($a['art'] === 'alle' ? 'alle' : $a['art'] . ':' . $a['ziel']) : 'alle';
+        $fest = implode(' ', array_diff(array_keys(Ablaeufe::INTERVALLE), ['bedarf']));
+        $tage = $a && $a['intervall'] === 'bedarf' ? (int)$a['loesch_tage'] : Ablaeufe::LOESCH_TAGE;
         $o = '<h2>' . ($a ? 'Ablauf' : 'Neuer Ablauf') . '</h2>' . self::form('ablauf-speichern', ['id' => $a ? (int)$a['id'] : 0]) . '<div class="tk-felder">'
             . '<label>Titel<input type="text" name="titel" maxlength="80" required value="' . tk_h($a ? (string)$a['titel'] : '') . '"></label>'
             . '<label>Zuständig' . self::zielWahl($ziel) . '</label>'
-            . '<label>Wiederholung<select name="intervall">';
+            . '<label>Wiederholung<select name="intervall" data-intervall>';
         foreach (Ablaeufe::INTERVALLE as $k => $t) $o .= '<option value="' . $k . '"' . (($a['intervall'] ?? 'jahr') === $k ? ' selected' : '') . '>' . tk_h($t) . '</option>';
-        $o .= '</select></label><label>Erster Durchgang beginnt am<input type="date" name="start" required value="' . tk_h($a ? (string)$a['start'] : date('Y-m-d')) . '"></label></div>'
+        $o .= '</select></label><label data-nur="' . $fest . '">Erster Durchgang beginnt am<input type="date" name="start" required value="' . tk_h($a && (string)$a['start'] !== '' ? (string)$a['start'] : date('Y-m-d')) . '"></label>'
+            . '<label data-nur="bedarf">Abgeschlossene Durchgänge löschen nach Tagen<input type="text" name="loesch_tage" inputmode="numeric" maxlength="3" value="' . tk_h($tage > 0 ? (string)$tage : '') . '"><small class="muted">Vorgabe 30; leer = nie (nur ohne Patientennummer)</small></label></div>'
+            . '<div data-nur="bedarf"><label class="check"><input type="checkbox" name="mit_nummer" value="1"' . ((int)($a['mit_nummer'] ?? 0) === 1 ? ' checked' : '') . '> Beim Starten nach der Patientennummer fragen</label></div>'
             . '<label>Hinweis <small class="muted">(freiwillig)</small><input type="text" name="hinweis" maxlength="300" value="' . tk_h($a ? (string)$a['hinweis'] : '') . '"></label>'
-            . '<p class="muted tk-klein">Ein Durchgang beginnt am gewählten Tag und dann wieder nach der Wiederholung (z. B. jedes Jahr am selben Tag). Die Schritte erscheinen nacheinander bei den Zuständigen.</p>'
+            . '<p class="muted tk-klein" data-nur="bedarf">Ein Durchgang beginnt nur mit „Neu starten“; mehrere dürfen gleichzeitig offen sein. Mit Patientennummer wird jeder Durchgang nach seinem Abschluss von selbst gelöscht.</p>'
+            . '<p class="muted tk-klein" data-nur="' . $fest . '">Ein Durchgang beginnt am gewählten Tag und dann wieder nach der Wiederholung (z. B. jedes Jahr am selben Tag). Die Schritte erscheinen nacheinander bei den Zuständigen.</p>'
             . '<p class="actions"><button class="primary">' . ($a ? 'Speichern' : 'Ablauf anlegen') . '</button></p></form>';
         return $o;
     }

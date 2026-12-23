@@ -69,6 +69,29 @@ class Kontaktseite(karten.unittest.TestCase):
         pg.locator('.unten .zweit').click()                  # zurück: alles steht noch da
         self.assertEqual((self.an(pg), pg.locator('input[type=tel]').input_value()), (['einw:0', 'einwsms:0', 'einwerin:0'], '0170 1234567'))
 
+    def test_abschnittsnamen(self):
+        a = subprocess.run(['php', '-r', '''require "modules/fragebogen/src/bootstrap.php"; use PraxisherzFragebogen\\{Boegen, Muster};
+            $b = Boegen::fuerPatient(Boegen::pruefen(Muster::alle()["vertretung"]), "m", 50);
+            $b["bausteine"] = array_values(array_filter($b["bausteine"], fn($x) => in_array($x["id"], ["hausarzt", "erkrw", "sonst"], true)));
+            echo json_encode(["titel" => "Aufnahmebogen"] + Boegen::fuerBriefkasten($b));'''], cwd=ROOT, check=True, capture_output=True, text=True)
+        for breite in (390, 1024):
+            pg = karten.Karten.bogen(self, breite, 844, bogen=json.loads(a.stdout))
+            self.beginnen(pg)
+            for name in ('Anlass', 'Gesundheit', 'Abschluss'):
+                self.assertEqual(pg.locator('.inhalt > .abschnitt').inner_text(), name)
+                self.passt(pg)
+                pg.locator('.eingabe').fill('Beispiel')
+                pg.locator('.unten .haupt').click()
+                pg.wait_for_timeout(100)
+            pg.locator('.pruef').wait_for()
+            self.assertEqual(pg.locator('.pruef h3').all_inner_texts(), ['Anlass', 'Gesundheit', 'Abschluss'])
+            self.passt(pg)
+            if os.environ.get('PH_BILDER'):
+                pg.screenshot(path=f"{os.environ['PH_BILDER']}/abschnitt-{breite}.png")
+                pg.locator('.unten .zweit').click()
+                pg.locator('.eingabe').wait_for()
+                pg.screenshot(path=f"{os.environ['PH_BILDER']}/abschnitt-frage-{breite}.png")
+
     def test_schon_festgelegt(self):
         pg = self.oeffnen('privat', 'bekannt')
         fest = pg.locator('.k-zeile.fest')

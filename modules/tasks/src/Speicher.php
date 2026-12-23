@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/tasks';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 14;
+    public const VERSION = 15;
 
     /** Gruppen der Bestellartikel und Lagerorte beim ersten Start (frei änderbar). */
     public const ARTIKELGRUPPEN = ['Medikamente', 'Medizinbedarf', 'Büro'];
@@ -23,7 +23,7 @@ final class Speicher {
         if (!is_dir(self::$data) && !mkdir(self::$data, 0700, true) && !is_dir(self::$data)) throw new \RuntimeException('Datenordner nicht anlegbar.');
         $pdo = new \PDO('sqlite:' . $datei, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
         @chmod($datei, 0600);
-        $pdo->exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000');
+        $pdo->exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA busy_timeout=5000');
         self::migrieren($pdo);
         self::$pdo = $pdo;
         self::$pfad = $datei;
@@ -230,6 +230,14 @@ final class Speicher {
         if ($v < 14) {
             // Lieferant aus dem Verzeichnis der Basis (fester Eintrag „<id>|<Bereich>“, '' = von Hand gepflegt)
             if (!in_array('vz', array_column($pdo->query('PRAGMA table_info(lieferanten)')->fetchAll(), 'name'), true)) $pdo->exec("ALTER TABLE lieferanten ADD COLUMN vz TEXT NOT NULL DEFAULT ''");
+        }
+        if ($v < 15) {
+            // Abläufe „bei Bedarf“ (Wunsch des Nutzers 23.12.2026): von Hand gestartete Durchgänge, auf Wunsch mit Patientennummer.
+            // zuletzt = zuletzt vergebener Schlüssel (nie noch einmal vergeben, auch nicht nach dem Verwerfen); loesch_tage = Tage nach dem Abschluss, 0 = nie.
+            $da = static fn(string $t): array => array_column($pdo->query("PRAGMA table_info($t)")->fetchAll(), 'name');
+            foreach (['mit_nummer' => 'INTEGER NOT NULL DEFAULT 0', 'loesch_tage' => 'INTEGER NOT NULL DEFAULT 30', 'zuletzt' => "TEXT NOT NULL DEFAULT ''"] as $sp => $typ)
+                if (!in_array($sp, $da('ablaeufe'), true)) $pdo->exec("ALTER TABLE ablaeufe ADD COLUMN $sp $typ");
+            foreach (['nummer', 'login', 'name'] as $sp) if (!in_array($sp, $da('ablauf_laeufe'), true)) $pdo->exec("ALTER TABLE ablauf_laeufe ADD COLUMN $sp TEXT NOT NULL DEFAULT ''");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

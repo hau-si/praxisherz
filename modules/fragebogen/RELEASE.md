@@ -1,5 +1,23 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.101
+
+- **Abschnittsnamen beim Ausfüllen** (Wunsch des Nutzers 23.12.2026): Über jeder Frage steht klein, zu welchem Abschnitt sie gehört, und die Übersicht vor
+  dem Absenden ist danach gegliedert. Das gilt für alle Bögen mit mindestens zwei Abschnitten, auch für eigene – **Namen selbst angelegter Abschnitte sind
+  damit für Patienten sichtbar**. „Neuer Abschnitt“ wird nie gezeigt.
+- Englisch und Ukrainisch sind für die Aufnahmebögen mitgeliefert; in anderen Sprachen erscheint der Name, sobald die Sprachfassung ihn enthält.
+- Braucht Briefkasten 0.1.0-beta.24 auf dem Webspace. In Chromium am Handy- und Tabletformat geprüft, nicht auf echten Geräten.
+
+## 0.1.0-beta.100
+
+- **Mitgelieferte Bögen in Abschnitte gegliedert und neu sortiert** (Wunsch des Nutzers 23.12.2026): Aufnahmebögen, Gesundheitsuntersuchung, Reisemedizin,
+  Kopfschmerz und die DMP-Bögen. Zuerst Anlass und Gesundheit, dann Rauchen, Größe und Gewicht, Beruf; Versicherung, Kontakt und Einwilligungen
+  gegen Ende; „Möchten Sie uns noch etwas mitteilen?“ und die Unterschrift zuletzt. Wortlaut und Antworten sind unverändert.
+- Schon angelegte Bögen mit diesen Fragen werden beim Update einmal genauso gegliedert, auch Kopien „(neues Muster)“; eigene Fragen bleiben bei ihrer
+  Nachbarfrage. Bögen mit eigenen Abschnitten oder geänderter Reihenfolge bleiben, wie sie sind.
+- Im Editor sortiert „In Abschnitte gliedern“ solche Bögen auf Wunsch genauso; gültig erst mit „Übernehmen“. Patienten sehen die neue Reihenfolge, aber
+  keine Abschnittstitel. Verschickte Bögen ändern sich nicht. Reihenfolge der DMP-Bögen nicht fachlich geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.99
 
 - **Aufnahmebogen setzt „Daten geprüft“** (Wunsch des Nutzers 23.12.2026) mit dem Tag des Ausfüllens, auch wenn eine ältere oder eigene Fassung nicht

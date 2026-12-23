@@ -24,7 +24,7 @@ final class Muster {
      */
     public static function gruppen(): array {
         $alle = self::dateien();
-        $aus = static fn(string $muster, array $ids): array => array_map(static function (array $b): array { unset($b['eintrag']); return $b; },
+        $aus = static fn(string $muster, array $ids): array => array_map(static function (array $b): array { unset($b['eintrag'], $b['abschnitt']); return $b; },
             array_values(array_filter($alle[$muster]['bausteine'] ?? [], static fn($b) => in_array($b['id'] ?? '', $ids, true))));
         $g = ['Einwilligungen (E-Mail, SMS, Erinnerungen)' => self::einwilligungen(), 'Telefon und E-Mail' => $aus('aufnahmelang', ['baszr34t', 'b78s7d2c']), 'Anschrift' => $aus('privat', ['strasse', 'plz', 'ort']),
             'Notfallkontakt' => $aus('aufnahmelang', ['notfallname', 'notfalltel']), 'Beruf' => $aus('aufnahmelang', ['beruf', 'berufstd', 'berufhaltung']),
@@ -38,15 +38,25 @@ final class Muster {
 
     /** @return array<string, array{titel:string, kurz:string, aktiv:bool, einleitung:string, bausteine:list<array>, wertung:array}> */
     public static function alle(): array {
-        return self::eingebaut() + self::dateien();
+        return self::gegliedert(self::eingebaut()) + self::dateien();
     }
+
+    /** Alle Muster in der früher ausgelieferten Reihenfolge, ohne Abschnitte (Gliederung). */
+    public static function roh(): array { return self::eingebaut() + self::ausDateien(); }
+
+    private static function gegliedert(array $muster): array {
+        foreach ($muster as $k => &$m) $m['bausteine'] = Gliederung::anwenden($m['bausteine'], (string)$k) ?? $m['bausteine'];
+        return $muster;
+    }
+
+    public static function dateien(): array { return self::gegliedert(self::ausDateien()); }
 
     /**
      * Muster aus dem Ordner „muster“ des Moduls (Dateien im Austauschformat „praxisherz-fragebogen“, wie sie der Export unter Vorlagen
      * erzeugt). Sie werden ausgeschaltet angelegt: Die Praxis sieht sie durch, passt sie an (z. B. den Text ihrer Verrechnungsstelle) und
      * schaltet sie dann ein. Unlesbare Dateien werden übergangen.
      */
-    public static function dateien(): array {
+    private static function ausDateien(): array {
         $aus = [];
         foreach (self::DATEIEN as $schluessel) {
             $d = json_decode((string)@file_get_contents(dirname(__DIR__) . '/muster/' . $schluessel . '.json'), true);

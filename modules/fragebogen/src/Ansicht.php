@@ -736,7 +736,7 @@ final class Ansicht {
         $stufen = implode("\n", array_map(static fn($s) => $s['ab'] . ': ' . $s['text'], $d['wertung']['stufen'] ?? []));
         $vers = $e ? (isset(Boegen::VERSICHERUNG[$d['versicherung'] ?? '-']) ? $d['versicherung'] : null) : ($b ? Boegen::versicherung($b) : '');
         $aussehen = $v ? Boegen::aussehen(['daten' => $d, 'muster' => $b['muster'] ?? '']) : ['symbol' => Boegen::SYMBOL_VORGABE, 'farbe' => 0];
-        $js = ['bausteine' => $d['bausteine'], 'typen' => Boegen::TYPEN, 'geschlechter' => Boegen::GESCHLECHTER, 'rechnungen' => Boegen::RECHNUNGEN, 'eintraege' => Boegen::EINTRAGSARTEN,
+        $js = ['bausteine' => $d['bausteine'], 'gliederung' => Gliederung::vorschlag($d['bausteine'], (string)($b['muster'] ?? '')), 'typen' => Boegen::TYPEN, 'geschlechter' => Boegen::GESCHLECHTER, 'rechnungen' => Boegen::RECHNUNGEN, 'eintraege' => Boegen::EINTRAGSARTEN,
             'eintragstypen' => Boegen::EINTRAEGE, 'einwilligungen' => Muster::einwilligungen(), 'gruppen' => Muster::gruppen(), 'arzt' => Kurzfassung::ARTEN, 'arzttypen' => Kurzfassung::TYPEN,
             'zeichnen' => ['namen' => Zeichenbild::BILDER_NAMEN, 'bilder' => Zeichenbild::fuerEditor(), 'farben' => Zeichenbild::FARBEN], 'praxis' => Speicher::wert('praxis')];
         return '<section class="card fb-editor">' . self::form('bogen-speichern', ['id' => (int)($b['id'] ?? 0), 'entwurf' => (int)($e['id'] ?? 0), 'stand' => (int)($e['stand'] ?? 0), 'version' => (int)($b['version'] ?? 0)], 'fb-editor-form')
@@ -776,7 +776,7 @@ final class Ansicht {
             . '<div class="fb-ed" data-sicht="fragen"><div class="fb-gl"><input type="search" class="fb-suchfeld" data-fb-gl-suche placeholder="Frage suchen" aria-label="Frage suchen">'
             . '<p class="fb-hinweis" data-fb-gliedern hidden>Übersichtlicher mit Abschnitten. <button type="button" class="secondary">In Abschnitte gliedern</button></p>'
             . '<ol class="fb-gliederung" data-fb-gliederung></ol><p class="muted klein" data-fb-leer hidden>Noch keine Fragen.</p><p class="muted klein" data-fb-nichts hidden>Keine passende Frage.</p>'
-            . '<div class="fb-gl-neu"><button type="button" class="primary" data-fb-neu title="Neue Frage hinter der gewählten">+ Frage</button><button type="button" class="secondary" data-fb-neu-abschnitt title="Mit der gewählten Frage beginnt ein neuer Abschnitt">+ Abschnitt</button>'
+            . '<div class="fb-gl-neu"><button type="button" class="primary" data-fb-neu title="Neue Frage hinter der gewählten">+ Frage</button><button type="button" class="secondary" data-fb-neu-abschnitt title="Mit der gewählten Frage beginnt ein neuer Abschnitt; der Patient sieht den Namen über den Fragen">+ Abschnitt</button>'
             . '<details class="fb-gruppen" data-fb-gruppen><summary class="button secondary">+ Gruppe</summary><div></div></details></div></div>'
             . '<div class="fb-ed-mitte"><h3 class="fb-ed-wo" data-fb-wahl-titel>Frage</h3><div data-fb-bausteine></div><div class="fb-ed-weiter"><button type="button" class="secondary" data-fb-naechste>Nächste Frage</button></div></div>'
             . '<div class="fb-ed-patient"><h3>So sieht es der Patient</h3><div class="fb-als" data-fb-als></div>'

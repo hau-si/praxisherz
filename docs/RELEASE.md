@@ -1,5 +1,17 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.474
+
+- „Neu in Praxisherz“: Abschnittsnamen beim Ausfüllen der Fragebögen (Fragebogen 0.1.0-beta.101, Briefkasten 0.1.0-beta.24).
+
+## 0.22.0-beta.473
+
+- „Neu in Praxisherz“: gegliederte Fragebögen (Fragebogen 0.1.0-beta.100).
+
+## 0.22.0-beta.472
+
+- Aufgaben 0.1.0-beta.50: Ablauf „EU-Abkommen (EHIC)“ und Abläufe „bei Bedarf“, auf Wunsch mit Patientennummer. Die Suche im Menü findet ihn unter EHIC, PEB, Ausland und SVA.
+
 ## 0.22.0-beta.471
 
 - **Praxis → Verzeichnis sucht beim Tippen** (Wunsch des Nutzers 23.12.2026): Treffer und Filterzahlen erscheinen sofort, Namensteile in beliebiger

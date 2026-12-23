@@ -80,6 +80,7 @@ try {
         header('Cache-Control: no-store');
         if ($methode !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
         Vorrat::automatik();   // nur wenn eingeschaltet: Ablaufendes mit Bestellartikel einmal auf die Bestellliste
+        Ablaeufe::aufraeumen();   // die Startseite fragt minütlich: abgeschlossene Durchgänge mit Patientennummer verschwinden so auch ohne Aufruf des Moduls
         if ($r['listen'] && Aufgaben::meldeAdressen() && method_exists($k, 'nachrichtGemerkt')) Ansicht::$melden = $k->nachrichtGemerkt(Speicher::$data . '/melden-letzte.json');
         $antwort = ['hinweise' => Ansicht::hinweise($gruppen)];
         // Morgenübersicht: eigener Arbeitsplatz (ohne Dienstplan des Moduls Personal kennt ihn nur dieses Modul) und offene Aufgaben Abwesender
@@ -245,7 +246,7 @@ try {
                 if (!Ablaeufe::fuer($a, Aufgaben::platzVon($wer['login'])['platz'], Aufgaben::funktionenVon($wer['login'], $gruppen), $r['listen'])) throw new InvalidArgumentException('Für diesen Ablauf sind Sie nicht eingetragen.');
                 return $a;
             };
-            $lauf = is_string($_POST['lauf'] ?? null) && preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/D', $_POST['lauf']) ? $_POST['lauf'] : '';
+            $lauf = is_string($_POST['lauf'] ?? null) && preg_match(Ablaeufe::SCHLUESSEL, $_POST['lauf']) ? $_POST['lauf'] : '';
             switch ($aktion) {
                 case 'ablauf-schritt':
                     $a = $ablauf();
@@ -257,6 +258,22 @@ try {
                         tk_weiter($zu . '&schritt=' . $sid, '', $e->getMessage());
                     }
                     tk_weiter($zu . ($erg['naechster'] ? '&schritt=' . $erg['naechster'] : ''), $erg['fertig'] ? 'ab-fertig' : 'ab-erledigt');
+                case 'ablauf-starten':      // „bei Bedarf“; die Patientennummer steht nur im Körper der Anfrage, nie in der Adresse
+                    $a = $ablauf();
+                    try {
+                        $neu = Ablaeufe::starten($a, $_POST['nummer'] ?? '', $wer);
+                    } catch (InvalidArgumentException $e) {
+                        tk_weiter($base . '/ablaeufe?ablauf=' . (int)$a['id'], '', $e->getMessage());
+                    }
+                    tk_weiter($base . '/ablaeufe?' . http_build_query(['ablauf' => (int)$a['id'], 'lauf' => $neu]), 'ab-gestartet');
+                case 'ablauf-verwerfen':
+                    $a = $ablauf();
+                    try {
+                        Ablaeufe::verwerfen($a, $lauf);
+                    } catch (InvalidArgumentException $e) {
+                        tk_weiter($base . '/ablaeufe?ablauf=' . (int)$a['id'], '', $e->getMessage());
+                    }
+                    tk_weiter($base . '/ablaeufe', 'ab-verworfen');
                 case 'ablauf-zurueck':
                     $a = $ablauf();
                     Ablaeufe::zuruecknehmen($a, $lauf, (int)($_POST['schritt'] ?? 0), $wer, $r['listen']);
@@ -292,7 +309,11 @@ try {
                     tk_weiter($base . '/ablaeufe?bearbeiten=' . $aid . '&schritt=' . $sid, 'ab-schritt');
                 case 'ablauf-schritt-loeschen':
                     $darf($r['listen']);
-                    Ablaeufe::schrittLoeschen((int)($_POST['ablauf'] ?? 0), $id);
+                    try {
+                        Ablaeufe::schrittLoeschen((int)($_POST['ablauf'] ?? 0), $id);
+                    } catch (InvalidArgumentException $e) {
+                        tk_weiter($base . '/ablaeufe?bearbeiten=' . (int)($_POST['ablauf'] ?? 0) . '&schritt=' . $id, '', $e->getMessage());
+                    }
                     tk_weiter($base . '/ablaeufe?bearbeiten=' . (int)($_POST['ablauf'] ?? 0), 'ab-schritt-weg');
                 case 'ablauf-schritt-schieben':
                     $darf($r['listen']);
@@ -591,6 +612,7 @@ try {
     Ansicht::$mailBereit = $rel === '/listen' && $k->nachrichtenBereit()['mail'];
     if ($rel === '/listen' && method_exists($k, 'nachrichtGemerkt')) Ansicht::$melden = $k->nachrichtGemerkt(Speicher::$data . '/melden-letzte.json');
     Vorrat::automatik();
+    Ablaeufe::aufraeumen();   // abgeschlossene Durchgänge „bei Bedarf“ nach ihrer Frist löschen
     $inhalt = match ($rel) {
         '/' => Ansicht::start($meldung, $gruppen),
         '/team' => Ansicht::team($meldung, $personen, $gruppen),
@@ -604,7 +626,7 @@ try {
             }
             $a = Ablaeufe::ablauf((int)($_GET['ablauf'] ?? 0));
             if ($a && Ablaeufe::fuer($a, $platz, $fids, $r['listen'])) {
-                return AblaufAnsicht::assistent($meldung, $gruppen, $a, is_string($_GET['lauf'] ?? null) && preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/D', $_GET['lauf']) ? $_GET['lauf'] : '', $schritt());
+                return AblaufAnsicht::assistent($meldung, $gruppen, $a, is_string($_GET['lauf'] ?? null) && preg_match(Ablaeufe::SCHLUESSEL, $_GET['lauf']) ? $_GET['lauf'] : '', $schritt());
             }
             return AblaufAnsicht::uebersicht($meldung, $gruppen, $platz, $fids);
         })(),

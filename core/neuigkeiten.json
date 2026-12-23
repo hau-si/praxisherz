@@ -1,5 +1,38 @@
 [
   {
+    "version": "0.22.0-beta.474",
+    "punkte": [
+      {
+        "titel": "Patienten sehen, wo sie im Fragebogen sind",
+        "text": "Über jeder Frage steht jetzt der Abschnitt, zum Beispiel „Medikamente und Allergien“. Auch die Namen Ihrer eigenen Abschnitte sind sichtbar. Bitte den Briefkasten auf dem Webspace aktualisieren.",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.473",
+    "punkte": [
+      {
+        "titel": "Fragebögen übersichtlich gegliedert",
+        "text": "Die mitgelieferten Bögen haben jetzt Abschnitte und eine durchgehende Reihenfolge: zuerst Anlass und Gesundheit, am Ende Kontakt, Einwilligungen und Unterschrift. Bögen, die Sie selbst umsortiert haben, bleiben, wie sie sind.",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.472",
+    "punkte": [
+      {
+        "titel": "Neuer Ablauf: EU-Abkommen (EHIC)",
+        "text": "Für Patienten mit europäischer Krankenversicherung: unter Aufgaben, Abläufe die Patientennummer eintragen und „Neu starten“ drücken. Neun Schritte zum Abhaken führen vom Nachweis bis zur Post an die Kasse. Nach dem Abschluss löscht Praxisherz den Durchgang von selbst.",
+        "link": "/tasks/ablaeufe",
+        "modul": "tasks"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.471",
     "punkte": [
       {

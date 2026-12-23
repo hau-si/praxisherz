@@ -78,7 +78,11 @@ final class Env {
         $id = $this->users->create($login, ucfirst($login), $admin);
         $this->users->setPassword($id, $password);
         $secret = '';
-        if ($otp) { $secret = Praxisherz\Core\Totp::generateSecret(); $this->users->enableOtp($id, $secret, 0); }
+        if ($otp) {
+            // „000000“ dient in den Tests als falscher Code: Er darf auch zu keiner Uhrzeit der nächsten und letzten Tage passen (Totp::skew), sonst scheitert etwa jeder 170. Lauf
+            do $secret = Praxisherz\Core\Totp::generateSecret(); while (Praxisherz\Core\Totp::skew($secret, '000000', null, 48) !== null);
+            $this->users->enableOtp($id, $secret, 0);
+        }
         return [$id, $secret];
     }
 }

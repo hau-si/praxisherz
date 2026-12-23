@@ -12,6 +12,7 @@ body.verwaltung main,main>h1{padding:1.5rem 1rem}
 .fort{height:6px;background:#ffffff44;border-radius:3px;margin-top:.7rem;overflow:hidden}.fort i{display:block;height:6px;background:#fff;border-radius:3px;transition:width .2s}
 .inhalt{padding:1.4rem 1.25rem;flex:1}
 .inhalt h2{font-size:1.35rem;line-height:1.3;margin:0 0 .8rem}
+.abschnitt{margin:0 0 .35rem;color:var(--gruen);font-size:.95rem;font-weight:700}
 .text{margin:0 0 .8rem}.hinweis{color:var(--grau);font-size:.95rem;margin:0 0 1rem}
 .feld{display:block;font-weight:650;margin:1rem 0}.feld span{display:block;margin-bottom:.3rem}
 input,textarea,.eingabe{display:block;width:100%;font:inherit;padding:.75rem .8rem;border:1.5px solid var(--linie);border-radius:12px;background:#fff;color:inherit}
@@ -65,6 +66,7 @@ button.klein{margin-top:.6rem;font:inherit;font-size:.95rem;font-weight:650;back
 .status{font-weight:600;color:var(--gruen)}
 .pruef{list-style:none;margin:0;padding:0}.pruef li{border-top:1px solid #e2eae7}
 .pruef .zeile{display:flex;flex-direction:column;align-items:flex-start;gap:.1rem;width:100%;text-align:left;background:none;border:0;font:inherit;padding:.65rem 0;color:inherit;cursor:pointer}
+.pruef .teil-kopf{border-top:0;padding-top:1.1rem}.pruef .teil-kopf .abschnitt{margin:0 0 .3rem}.pruef .teil-kopf+li{border-top-color:var(--linie)}
 .pruef .f{font-size:.9rem;color:var(--grau)}.pruef .a{font-weight:650}
 .fertig h2{color:var(--gruen)}
 .bw-angebot{margin-top:1.6rem;padding:1.1rem 1.2rem;border-radius:14px;background:var(--sanft)}.bw-angebot h3{margin:0 0 .3rem;font-size:1.1rem}.bw-angebot p{margin:0 0 .9rem}
