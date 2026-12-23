@@ -64,7 +64,9 @@ class Workflows(unittest.TestCase):
             self.assertEqual(jobs[name]['env']['GRUPPE'], '${{ matrix.gruppe }}', name)
             teile += len(s['matrix']['gruppe'])
         self.assertLessEqual(teile, 10)          # Prüfung und Beta-Release laufen zugleich, GitHub erlaubt 20 Jobs
-        self.assertIn('tests/integration/nginx.sh', '\n'.join(x.get('run', '') for x in jobs['ubuntu-26-04']['steps']))
+        self.assertIn('bash tests/integration/ubuntu-26-04.sh "${gruppen[@]}"', '\n'.join(x.get('run', '') for x in jobs['ubuntu-26-04']['steps']))
+        innen = (ROOT / 'tests' / 'integration' / 'ubuntu-26-04.sh').read_text(encoding='utf-8')
+        self.assertIn('then bash tests/integration/nginx.sh < /dev/null; else bash tests/run-all.sh "$@" < /dev/null; fi', innen)
 
     def test_kein_token_im_arbeitsordner(self):
         for datei in sorted(WF.glob('*.yml')):

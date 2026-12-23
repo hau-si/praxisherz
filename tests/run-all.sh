@@ -85,8 +85,8 @@ fi
 
 if gruppe kern; then
 step 'Shell: Syntax'
-bash -n tests/run-all.sh installer/install.sh tests/integration/nginx.sh scripts/schluessel-erzeugen
-if command -v shellcheck >/dev/null; then shellcheck -S warning tests/run-all.sh installer/install.sh tests/integration/nginx.sh iso/bauen.sh vm/bauen.sh scripts/starter-bauen scripts/schluessel-erzeugen; else werkzeug_fehlt shellcheck; fi
+bash -n tests/run-all.sh installer/install.sh tests/integration/nginx.sh tests/integration/ubuntu-26-04.sh scripts/schluessel-erzeugen
+if command -v shellcheck >/dev/null; then shellcheck -S warning tests/run-all.sh installer/install.sh tests/integration/nginx.sh tests/integration/ubuntu-26-04.sh iso/bauen.sh vm/bauen.sh scripts/starter-bauen scripts/schluessel-erzeugen; else werkzeug_fehlt shellcheck; fi
 fi
 
 if gruppe kern; then

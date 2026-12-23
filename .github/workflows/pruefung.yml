@@ -49,20 +49,11 @@ jobs:
         gruppe: [kern module browser1 browser2, telefon, anlage, nginx]
     env:
       GRUPPE: ${{ matrix.gruppe }}
-    # Offizielles Ubuntu-Abbild vom Spiegel bei Amazon: Docker Hub lehnte am 16.12.2026 jeden Abruf ab („authentication required“, 429).
-    container: public.ecr.aws/ubuntu/ubuntu:26.04
     steps:
-      - run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git ca-certificates python3 shellcheck restic php-cli php-sqlite3 php-mbstring php-gd php-curl php-xml php-zip openssl librsvg2-bin poppler-utils qpdf fonts-dejavu-core ghostscript python3-openpyxl python3-pil python3-fonttools dcmtk python3-pydicom python3-numpy python3-qrcode tesseract-ocr tesseract-ocr-deu asterisk asterisk-modules asterisk-prompt-de libtiff-tools python3-reportlab python3-pypdf python3-pytest python3-cryptography python3-yaml python3-venv ffmpeg
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      # Im Container gehört der Arbeitsordner einem anderen Benutzer; git braucht die ausdrückliche Freigabe.
-      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      # Im Container läuft alles als root; die Tests prüfen Dateirechte über die Modusbits.
-      - if: matrix.gruppe != 'nginx'
-        shell: bash
-        run: |
+      # Kein „container:“ mehr: Der Anbieter des Abbilds lehnt zeitweise ab; das Skript kennt mehrere Quellen.
+      - run: |
           read -ra gruppen <<< "$GRUPPE"
-          bash tests/run-all.sh "${gruppen[@]}"
-      - if: matrix.gruppe == 'nginx'
-        run: bash tests/integration/nginx.sh
+          bash tests/integration/ubuntu-26-04.sh "${gruppen[@]}"
