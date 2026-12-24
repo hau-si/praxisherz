@@ -49,10 +49,11 @@ label = "Fragebogen: Warnzeichen als „Gesehen“ vermerken (Ärztin oder Arzt)
 id = "vorlagen"
 label = "Fragebogen: Fragebögen und Scores anlegen, ändern, importieren und exportieren"
 
-# Scores füllt der Arzt oder das Praxisteam selbst aus (Vorschlag: nur Ärztinnen und Ärzte; deshalb für die MFA nicht vorgewählt).
+# Scores und Geri-Assessment füllt das Praxisteam aus (Entscheidung des Nutzers 24.12.2026: auch die MFA; vorher nur Ärztinnen und Ärzte).
 [[rights]]
 id = "scores"
-label = "Fragebogen: Scores für Patienten ausfüllen, Verlauf sehen und in T2med ablegen"
+label = "Fragebogen: Scores und Geri-Assessment ausfüllen, Verlauf sehen und in T2med ablegen"
+mfa = true
 
 [[rights]]
 id = "bewertung"

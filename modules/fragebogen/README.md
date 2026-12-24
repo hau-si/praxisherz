@@ -103,7 +103,7 @@ Aus Sicht des Patienten, am Handy und „Stimmen Ihre Daten?“ am Tablet:
 - **Löschen** (`loeschen`): Fragebögen und Einladungen aus der Liste löschen (für die MFA nicht vorgewählt).
 - **Warnzeichen „Gesehen“** (`warnzeichen`): nur Ärztinnen und Ärzte (für die MFA nicht vorgewählt). Haben Sie die Gruppe „Arzt“ selbst angepasst, vergeben Sie das Recht einmal unter Einrichtung → Benutzer und Gruppen.
 - **Fragebögen und Scores anlegen und ändern** (`vorlagen`), auch Import und Export.
-- **Scores ausfüllen** (`scores`): Seite „Scores“, Verlauf, Ablage in T2med (für die MFA nicht vorgewählt).
+- **Scores ausfüllen** (`scores`): Seite „Scores“ mit Geri-Assessment, Verlauf, Ablage in T2med (für die MFA vorgewählt).
 - **Auswertung der Praxisbewertung** (`bewertung`): Auswertung ansehen, QR-Code und Aushang drucken. Fragen ändern: `vorlagen`; Anmerkungen löschen: `loeschen`.
 - Einstellungen und Tablets: nur Admins.
 
