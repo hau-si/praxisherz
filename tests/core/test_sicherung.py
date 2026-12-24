@@ -393,6 +393,46 @@ class Schluesselblatt(Umgebung):
 
 
 class Wiederherstellen(Umgebung):
+    def test_auskunft(self):
+        """Unterschriebene Auskünfte (PDFs neben dem Verzeichnis) kommen mit und beim Zurückspielen zusammen mit der Datenbank zurück."""
+        self.ready()
+        ordner = self.t / 'data/patienten/auskunft'
+        ordner.mkdir(parents=True, mode=0o700)
+        db = self.t / 'data/patienten/patienten.sqlite'
+        con = sqlite3.connect(db)
+        con.execute('CREATE TABLE auskunft (datei TEXT)')
+        con.execute("INSERT INTO auskunft VALUES ('aa')")
+        con.commit()
+        con.close()
+        (ordner / 'aa.pdf').write_text('%PDF-1.4 erfunden')
+        (ordner / 'aa.pdf').chmod(0o600)
+        self.s.backup()
+        (ordner / 'aa.pdf').unlink()
+        (ordner / 'bb.pdf').write_text('später')
+        self.s.restore_part('latest', 'core', ['true'], ['true'])
+        self.assertEqual([p.name for p in ordner.iterdir()], ['aa.pdf'])
+        self.assertEqual((ordner / 'aa.pdf').read_text(), '%PDF-1.4 erfunden')
+        self.assertEqual(stat.S_IMODE((ordner / 'aa.pdf').stat().st_mode), 0o600)
+        con = sqlite3.connect(db)
+        self.assertEqual(con.execute('SELECT datei FROM auskunft').fetchall(), [('aa',)])
+        con.close()
+        # Totalausfall: ganze Wiederherstellung
+        pw = (self.t / 'etc/praxisherz/sicherung/passwort').read_text().strip()
+        shutil.rmtree(self.t / 'data/patienten')
+        (self.t / 'data/core/core.sqlite').unlink()
+        self.s.full_restore({'art': 'lokal', 'pfad': str(self.t / 'repo-eltern' / 'repo')}, pw)
+        self.assertEqual((ordner / 'aa.pdf').read_text(), '%PDF-1.4 erfunden')
+        self.assertTrue(db.is_file())
+        # Rechte danach: Module lesen das Verzeichnis, die PDFs nur die Basis
+        (ordner / 'aa.pdf').chmod(0o644)
+        besitz = {}
+        with mock.patch.dict(os.environ, {'PRAXISHERZ_SICHERUNG_CHOWN': '1'}), mock.patch.object(self.s.grp, 'getgrnam'), \
+                mock.patch.object(self.s.shutil, 'chown', side_effect=lambda p, u, g: besitz.update({Path(p).name: (u, g)})):
+            self.s._patienten_rechte()
+        self.assertEqual(besitz, {'patienten': ('ph-core', 'ph-patienten'), 'patienten.sqlite': ('ph-core', 'ph-patienten'),
+                                  'auskunft': ('ph-core', 'ph-core'), 'aa.pdf': ('ph-core', 'ph-core')})
+        self.assertEqual([stat.S_IMODE(p.stat().st_mode) for p in (ordner, ordner / 'aa.pdf', db)], [0o700, 0o600, 0o640])
+
     def test_basis(self):
         self.ready()
         self.s.backup()

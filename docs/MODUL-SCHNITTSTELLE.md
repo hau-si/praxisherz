@@ -497,7 +497,7 @@ Jede SMS trägt `sendung` (32 Hex-Zeichen): Kommt dieselbe Sendung noch einmal, 
 einem Schritt, bleibt der Schritt trotzdem erfolgreich. Ein Schritt darf eine Zuordnung
 mit `rueckgaengig` {aktion, kennung, sekunden} zurückgeben; die Karte zeigt dann „Rückgängig“ und schickt `aktion` mit `kennung` an dieselbe Route. Nach einem Anruf aus der Karte meldet sie das Ereignis `ph-angerufen` (Dokumente vermerkt damit das Telefonat).
 
-Die Angaben aus dem Verzeichnis (Einwilligungen für E-Mail, SMS und Erinnerungen, Versicherung G/P/?, „Daten geprüft …“) und die Zeile mit Heim, Wohnbereich und Zimmer zeichnet die Karte selbst; hat der Patient SMS abgelehnt, fragt sie vor dem Senden nach.
+Die Angaben aus dem Verzeichnis (Einwilligungen für E-Mail, SMS und Erinnerungen, Versicherung G/P/?, „Daten geprüft …“) und die Zeile mit Heim, Wohnbereich und Zimmer sowie die Zeile „Auskunft: Anna Beispiel, Ehefrau +2“ (`verzeichnis.auskunft`: Liste {name, wer, stand gilt|kuenftig|abgelaufen|widerrufen, hinweis, telefon, unterschrieben}; `ohne: ['auskunft']` blendet sie aus) zeichnet die Karte selbst; hat der Patient SMS abgelehnt, fragt sie vor dem Senden nach.
 
 ### Kontaktdaten in T2med
 
@@ -699,6 +699,20 @@ Austauschordner `personal_signatur` (beide Module melden ihn mit `[[exchange]]` 
   "titel": "…", "zeit": …}`). Wohin das PDF gehört (Personalakte oder Person der Lehrpraxis), weiß nur Personal; unbekannte Kennungen verwirft es.
   Nie nach T2med.
 
+## Auskunft am Pad (Verzeichnis der Basis ↔ Signatur)
+
+Unterschrift zu „Wer darf Auskunft bekommen?“ (Praxis → Verzeichnis). Kein Austauschordner, sondern die vorhandenen Verbindungen `arbeitsplatz` und `patienten`.
+
+- Angeboten wird der Weg nur, wenn `signatur/pruefgeraete.json` mindestens ein Pad und `"auskunft": true` enthält (Signatur meldet das nur mit eingeschalteter
+  Vorlage der Art `auskunft`) und die Person in der Signatur Vorgänge anlegen darf.
+- Die Basis legt `arbeitsplatz/signatur/auskunft-<16 Hex>.json` ab: `{"format": 1, "kennung", "zeit", "patient": {"nummer", "vorname", "nachname", "geburtsdatum"},
+  "person": {"name", "verhaeltnis", "umfang": "alles"|"termine", "ab", "bis"}}` (nie die Telefonnummer) und öffnet `/signatur/?auskunft=<kennung>`. Signatur löst den Auftrag einmal ein
+  (höchstens eine Stunde alt), löscht die Datei, legt einen Vorgang mit der ersten aktiven Vorlage der Art `auskunft` an (Platzhalter `{{auskunftsperson}}`, `{{verhaeltnis}}`, `{{umfang}}`,
+  `{{gueltig}}`) und gibt ihn ans Pad; dieselbe Kennung noch einmal (Seite neu geladen) legt nichts Neues an. Unterschrieben wird nur dort, nie vom PC aus.
+- Nach der Unterschrift meldet Signatur das PDF über `\PraxisherzPatienten::melden(['auskunft' => ['kennung' => …]], $pdfPfad)`: zuerst `<name>.pdf`, dann `<name>.json` mit demselben Namen im
+  Meldungsordner des Verzeichnisses. Zu wem die Kennung gehört, weiß nur die Basis; angenommen wird sie einmal, nur von der Signatur, höchstens 14 Tage und nicht nach einem Widerruf. Danach geht das PDF
+  wie jedes andere Dokument nach T2med.
+
 ## Hinweise an Arbeitsplätze (Verbindung `arbeitsplatz`, Basis ab 0.22.0-beta.312, Agent ab 2.8.4)
 
 Ein Modul mit `[[connections]] id = "arbeitsplatz"` bekommt in seiner Verbindungsdatei `arbeitsplatz.ordner` (`/var/spool/praxisherz/arbeitsplatz/<modul>`,
@@ -720,6 +734,7 @@ Einzige Art bisher: `anruf` (Modul Telefon, `lib/telefon-ereignisse`):
   eingeschaltet (am Rechner als Telefon immer). Mit `telefon` dürfen `patienten` und `nummer` (unterdrückt) leer sein. `anruf` = Prüfwert des Kanals, liest nur das Modul selbst.
 - `bis` > jetzt und höchstens 1 h nach `zeit`; das Modul löscht die Datei, sobald das Telefon nicht mehr klingelt bzw. aufgelegt ist.
 - Freiwillig `"oeffnen": true` und je Patient `rid` (Nummer im Verzeichnis, liest nur das Modul Telefon selbst): Das Fenster zeigt dann auch „In Praxisherz öffnen“ (unten).
+- Freiwillig `"auskunft": "<Name>"` (Nummer gehört nur einer Auskunftsperson, '' = mehreren mit verschiedenen Namen) und je Patient `"umfang": "termine"`: Der Titel heißt dann „Anna Beispiel ruft an für“, am Patienten steht „nur Termine und Rezepte“.
 - Der Agent bekommt `anruf` {kennung, titel, patienten [{text, gdt}], praxisherz} (`praxisherz` nur bei `oeffnen`, `gdt` leer ohne Patientennummer) – den GDT-Satz (6301) baut die Basis, der Agent schreibt ihn nach einem Klick.
 
 ## Bereiche und Telefon je PC (Basis ab 0.22.0-beta.432, core_api 14)
@@ -1033,6 +1048,10 @@ für E-Mail, SMS und Erinnerungen. Bis Telefon 0.1.0-beta.127 lag das Telefonbuc
   `Verzeichnis::bewohner($rid)` = Bewohner nach Wohnbereich und Zimmer, `Verzeichnis::heime()` = zur Auswahl. Vorher `method_exists($k, 'heimVon')` prüfen (ältere Basis). Es sind nur Verweise: Umbenennen wirkt sofort,
   mit dem Heim oder Wohnbereich verschwindet nur der Verweis. Keine Meldung ändert sie. **Heim, Zimmer und Anschrift nie in Protokolle, Adressen, Hinweise oder an KI-Dienste.**
   Wer ans Heim faxt (Dokumente, `Faxen::heim`), wählt nur vor und nur bei sicherem Treffer mit Patientennummer (`Verzeichnis::sicher`); wechselt der Patient, wechselt die Vorwahl mit.
+- **Auskunftspersonen (Fassung 12):** „Wer darf Auskunft bekommen?“ – je Patient bis 10 Personen (Tabelle `auskunft`). Module lesen nur `Verzeichnis::auskunftVon($rid)` (alle, gültige zuerst; `stand` gilt|kuenftig|abgelaufen|widerrufen,
+  `nachweis` ''|pad|pdf, `passt` = seit der Unterschrift unverändert) und `Verzeichnis::auskunftZurNummer($nummer)` (nur heute gültige; {rid, name, wer, umfang alles|termine, patient}; teilen sich mehrere Auskunftspersonen eines Patienten die Nummer: `name` = „Anna Beispiel oder Tom Muster“, `wer` leer, engster `umfang`); vorher `method_exists` prüfen. **Die Nummer einer Auskunftsperson ist nie die des Patienten:**
+  `nachNummer|alleNachNummer|suchen` finden sie nicht, eigene Nummern gehen vor, von selbst zugeordnet wird darüber niemand, und `Verzeichnis::auskunftNummer($rid, $nummer)` = nicht beim Patienten eintragen (Meldungen des Telefons lehnt die Basis dann ab).
+  Nie von selbst SMS oder E-Mail an sie. Die unterschriebenen PDFs liegen in `auskunft/` neben der Datei (0700, 0600) und sind für Module nicht lesbar. **Namen und Nummern nie in Protokolle, Adressen, Hinweise, `sessionStorage` oder an KI-Dienste.**
 - **Schreiben** nie in die Datei, nur als Meldung: `\PraxisherzPatienten::melden($m)` legt eine Datei `<JJJJMMTT-HHMMSS>-<12 Hex>.json`
   (0640) in `/var/spool/praxisherz/patienten` ab; die Basis übernimmt sie (`praxisherz-patienten.path`) und löscht sie. Das meldende
   Modul ergibt sich aus dem Besitzer der Datei (`ph-<modul>`), nie aus dem Inhalt. Aufbau (höchstens 16 KB):

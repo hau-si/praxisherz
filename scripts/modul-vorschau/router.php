@@ -43,7 +43,17 @@ if ($path === '/verwaltung/patienten' && ($_GET['ansicht'] ?? '') === 'uebersich
         ['werkzeuge' => Praxisherz\Core\PatientenSeite::werkzeuge('', 'patient'), 'breit' => true]);
     return true;
 }
-// Verzeichnis (Seite der Basis) ansehen und die Suche der Module; Heimpatienten legt tests/browser/test_heim.py an
+// Unterschriebenes PDF einer Auskunftsperson hochladen (tests/browser/test_auskunft.py)
+if ($path === '/verwaltung/patienten/auskunft') {
+    spl_autoload_register(static function (string $c) use ($root): void { if (str_starts_with($c, 'Praxisherz\\Core\\') && is_file($f = $root . '/core/php/' . substr($c, 16) . '.php')) require $f; });
+    Praxisherz\Core\Verzeichnis::$ordner = $daten . '/patienten';
+    header('Content-Type: application/json');
+    try {
+        echo json_encode(['ok' => true, 'fertig' => Praxisherz\Core\Auskunft::teil((int)$_POST['rid'], (int)$_POST['aid'], (int)$_POST['von'], (int)$_POST['gesamt'], (string)base64_decode(strtr($_POST['daten'], '-_', '+/')), 'Anna', 'x')]);
+    } catch (InvalidArgumentException $e) { http_response_code(422); echo json_encode(['ok' => false, 'meldung' => $e->getMessage()], JSON_UNESCAPED_UNICODE); }
+    return true;
+}
+// Verzeichnis (Seite der Basis) ansehen und die Suche der Module; Heimpatienten legt tests/browser/test_heim.py an, Auskunftspersonen test_auskunft.py
 if (in_array($path, ['/verwaltung/patienten', '/patienten/wahl'], true)) {
     date_default_timezone_set('Europe/Berlin');
     spl_autoload_register(static function (string $c) use ($root): void { if (str_starts_with($c, 'Praxisherz\\Core\\') && is_file($f = $root . '/core/php/' . substr($c, 16) . '.php')) require $f; });
@@ -53,7 +63,7 @@ if (in_array($path, ['/verwaltung/patienten', '/patienten/wahl'], true)) {
     $art = $g('art') === 'fest' ? 'fest' : 'patient';
     $e = $g('id') !== '' ? $v::eintrag((int)$g('id')) : null;
     echo Praxisherz\Core\View::page('Verzeichnis', (new Praxisherz\Core\PatientenSeite('x', true))->liste(['art' => $art, 'q' => $g('q'), 'filter' => $g('filter'), 'gruppe' => '', 'gruppen' => $v::gruppen(), 'zahlen' => $v::zahlen(), 'stand' => $v::stand(),
-        'eintrag' => $e, 'neu' => $g('neu') === '1', 'verlauf' => $e ? $v::verlauf((int)$e['rid']) : [], 'bereich' => (int)$g('b'), 'bneu' => $g('bneu') === '1', 'vor' => ['name' => '', 'fax' => '', 'symbol' => $g('symbol')], 'liste' => $v::liste($art, $g('q'), '', 200, $g('filter'))]),
+        'eintrag' => $e, 'neu' => $g('neu') === '1', 'verlauf' => $e ? $v::verlauf((int)$e['rid']) : [], 'bereich' => (int)$g('b'), 'bneu' => $g('bneu') === '1', 'pad' => true, 'auskunft' => (int)$g('a'), 'vor' => ['name' => '', 'fax' => '', 'symbol' => $g('symbol')], 'liste' => $v::liste($art, $g('q'), '', 200, $g('filter'))]),
         ['admin' => true, 'apps' => ['/telefon/' => 'Telefon'], 'appmeta' => ['/telefon/' => ['id' => 'telefon']], 'name' => 'Anna Beispiel', 'login' => 'anna', 'farbe' => 3, 'csrf' => 'x', 'pfad' => $path], 'Praxis Dr. Beispiel', 'Praxis',
         ['werkzeuge' => Praxisherz\Core\PatientenSeite::werkzeuge('', $art), 'breit' => true]);
     return true;

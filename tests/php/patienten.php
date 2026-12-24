@@ -636,7 +636,7 @@ Verzeichnis::abgleich(true, 't2med');
 check(str_contains((string)json_encode(Verzeichnis::eintrag($pa)), '9998887') && $ew()['email']['schriftlich'] && (int)Verzeichnis::eintrag($pa)['geprueft'] === $t, 'erneutes Einlesen: Nummer neu, Einwilligungen und Prüfung bleiben');
 check(Verzeichnis::eintrag($pa)['versicherung'] === 'privat' && array_column(Verzeichnis::liste('patient', '', '', 50, 'privat'), 'rid') === [$pa] && Verzeichnis::zahlen()['privat'] === 1, 'Filter „Privat“');
 $s = $b->get('/verwaltung/patienten?id=' . $pa)->body;
-check(str_contains($s, 'data-pk-ohne="offen notiz uebersicht einwilligung anrufen sms"') && str_contains($s, 'name="einw_sms"') && str_contains($s, 'name="einw_erinnerung"') && !str_contains($s, 'pk-privat') && str_contains($s, 'Daten geprüft') && str_contains($s, 'filter=privat'), 'Seite des Patienten');
+check(str_contains($s, 'data-pk-ohne="offen notiz uebersicht einwilligung anrufen sms auskunft"') && str_contains($s, 'name="einw_sms"') && str_contains($s, 'name="einw_erinnerung"') && !str_contains($s, 'pk-privat') && str_contains($s, 'Daten geprüft') && str_contains($s, 'filter=privat'), 'Seite des Patienten');
 Verzeichnis::versicherungSetzen($pa, '', 'Test');
 check($ole(['versicherung' => 'gesetzlich']) === 'ok' && Verzeichnis::eintrag($pa)['versicherung'] === 'gesetzlich' && $ole(['versicherung' => 'privat']) === 'ok' && Verzeichnis::eintrag($pa)['versicherung'] === 'privat', 'leer → gesetzlich → privat');
 // Als Einstellung im Formular des Patienten (Wunsch des Nutzers 22.12.2026)

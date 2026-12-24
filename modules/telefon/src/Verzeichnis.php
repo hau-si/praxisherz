@@ -110,6 +110,35 @@ final class Verzeichnis {
     /** Alle Einträge zu einer Nummer (gemeinsame Festnetznummern ergeben mehrere Treffer). */
     public static function alleNachNummer(string $nummer, int $max = 10): array { return self::lesen(fn($k) => $k::alleNachNummer($nummer, $max), []); }
 
+    /**
+     * Gehört die Nummer einer Auskunftsperson (Praxis → Verzeichnis, „Wer darf Auskunft bekommen?“)? Je Patient eine Zeile {rid, name, wer, umfang, patient},
+     * nur Personen, deren Erlaubnis heute gilt. Eine eigene Nummer geht vor: Dann ist die Liste leer, außer mit $auch (für einen Hinweis daneben);
+     * eigen = der Patient hat die Nummer selbst (gemeinsamer Anschluss): Niemand weiß, wer von beiden anruft.
+     */
+    public static function auskunft(string $nummer, int $max = 10, bool $auch = false): array {
+        if ($nummer === '' || (!$auch && self::alleNachNummer($nummer, 1))) return [];
+        $l = self::lesen(fn($k) => method_exists($k, 'auskunftZurNummer') ? $k::auskunftZurNummer($nummer, $max) : [], []);
+        $eigene = $l && $auch ? array_map('intval', array_column(self::alleNachNummer($nummer, 50), 'rid')) : [];
+        return array_map(static fn(array $a): array => $a + ['eigen' => in_array((int)$a['rid'], $eigene, true)], $l);
+    }
+
+    /** Gehört die Nummer einer Auskunftsperson dieses Patienten (auch einer früheren)? Dann ist sie nicht seine eigene und wird nie bei ihm eingetragen. */
+    public static function auskunftNummer(array $p, string $nummer): bool {
+        return $nummer !== '' && isset($p['rid']) && self::lesen(fn($k) => method_exists($k, 'auskunftNummer') && $k::auskunftNummer((int)$p['rid'], $nummer), false);
+    }
+
+    /** „Anna Beispiel (Ehefrau)“ */
+    public static function auskunftPerson(array $a): string { return $a['name'] . ($a['wer'] !== '' ? ' (' . $a['wer'] . ')' : ''); }
+
+    /** Wer ruft an, wenn die Nummer nur Auskunftspersonen gehört: ein Name, wenn es überall dieselbe Person ist, sonst ''. */
+    public static function auskunftName(array $liste): string {
+        $n = array_unique(array_column($liste, 'name'));
+        return count($n) === 1 ? (string)reset($n) : '';
+    }
+
+    /** Satz zu einem Patienten: „Anna Beispiel (Ehefrau) ruft an, Auskunft nur zu Terminen und Rezepten“; hat er die Nummer selbst, „Unter dieser Nummer auch: …“. */
+    public static function auskunftSatz(array $a): string { return (($a['eigen'] ?? false) ? 'Unter dieser Nummer auch: ' . self::auskunftPerson($a) : self::auskunftPerson($a) . ' ruft an') . ($a['umfang'] === 'termine' ? ', Auskunft nur zu Terminen und Rezepten' : ''); }
+
     /** Patienten mit dieser E-Mail-Adresse (ältere Basis ohne die Funktion: keine). */
     public static function nachEmail(string $mail, int $max = 5): array { return self::lesen(fn($k) => method_exists($k, 'nachEmail') ? $k::nachEmail($mail, $max) : [], []); }
 
@@ -149,10 +178,16 @@ final class Verzeichnis {
         // Namenstreffer: Vor- und Nachname; falsch verstandener Nachname: Vorname + Geburtsdatum.
         if ($nachname !== '') foreach (self::suchen(trim("$vorname $nachname"), 30, 'patient') as $p) $merken($p, 'name');
         if ($geb !== '' && ($vorname !== '' || $nachname !== '')) foreach (self::mitGeburt($vorname !== '' ? $vorname : $nachname, $geb) as $p) $merken($p, 'name');
+        // Auskunftsperson ruft an: Patienten, für die sie anrufen darf. Hat jemand die Nummer als eigene, zählt das nur, wenn auch der Name des Patienten genannt ist.
+        // Hat der Patient die Nummer selbst (gemeinsamer Anschluss), ist es dasselbe Merkmal: Zweimal gezählt gälte er allein über die Nummer als sicher.
+        foreach (array_unique(array_filter(array_map('trim', $nummern))) as $n) {
+            $eigen = self::alleNachNummer($n, 1) !== [];
+            foreach (self::auskunft($n, 50, true) as $a) if (!$eigen || (isset($treffer[$a['rid']]) && !isset($treffer[$a['rid']]['gruende']['nummer']))) $merken($a['patient'], 'auskunft');
+        }
         foreach ($treffer as &$p) {
             if ($geb !== '' && $p['geburt'] === $geb) $p['gruende']['geburt'] = true;
             $g = $p['gruende'];
-            $p['punkte'] = (isset($g['nummer']) ? 2 : 0) + (isset($g['email']) ? 2 : 0) + (isset($g['name']) ? 2 : 0) + (isset($g['geburt']) ? 3 : 0);
+            $p['punkte'] = (isset($g['nummer']) ? 2 : 0) + (isset($g['email']) ? 2 : 0) + (isset($g['auskunft']) ? 2 : 0) + (isset($g['name']) ? 2 : 0) + (isset($g['geburt']) ? 3 : 0);
             $p['sicher'] = count($g) >= 2;
             $p['gruende'] = array_keys($g);
         }
@@ -190,7 +225,7 @@ final class Verzeichnis {
 
     /**
      * Zuordnung eines Anliegens (Wunsch des Nutzers 16.12.2026): eindeutig = genau ein sicherer Treffer (zwei Merkmale) oder überhaupt nur ein
-     * Treffer über Nummer oder Name ⇒ gilt von selbst; sonst bis VORSCHLAEGE Vorschläge; mehr ⇒ nur Suche von Hand.
+     * Treffer über Nummer oder Name ⇒ gilt von selbst (nie, wenn nur eine Auskunftsperson anruft: dann ein Vorschlag); sonst bis VORSCHLAEGE Vorschläge; mehr ⇒ nur Suche von Hand.
      * @param list<array> $treffer passende(…, max: VORSCHLAEGE + 1)
      * @return array{p: ?array, vorschlaege: list<array>, zuviele: bool}
      */
@@ -198,7 +233,7 @@ final class Verzeichnis {
 
     public static function zuordnen(array $treffer): array {
         $sicher = array_values(array_filter($treffer, fn($p) => $p['sicher']));
-        if ($treffer && ((count($sicher) === 1 && $sicher[0] === $treffer[0]) || count($treffer) === 1)) return ['p' => $treffer[0], 'vorschlaege' => [], 'zuviele' => false];
+        if ($treffer && ((count($sicher) === 1 && $sicher[0] === $treffer[0]) || (count($treffer) === 1 && $treffer[0]['gruende'] !== ['auskunft']))) return ['p' => $treffer[0], 'vorschlaege' => [], 'zuviele' => false];
         return count($treffer) > self::VORSCHLAEGE ? ['p' => null, 'vorschlaege' => [], 'zuviele' => true] : ['p' => null, 'vorschlaege' => $treffer, 'zuviele' => false];
     }
 
@@ -220,7 +255,7 @@ final class Verzeichnis {
         $d = (array)($v['daten'] ?? []);
         $w = static fn(string $f): string => is_scalar($d[$f] ?? null) ? trim((string)$d[$f]) : '';
         $handy = Vorgaenge::handynummer($w('telefon')) ?: Vorgaenge::handynummer($w('id'));
-        if ($nummer === '' || $handy === '' || !preg_match('/^[A-Za-z0-9_-]{1,80}$/D', (string)($v['id'] ?? ''))) return false;
+        if ($nummer === '' || $handy === '' || self::auskunftNummer($p, $handy) || !preg_match('/^[A-Za-z0-9_-]{1,80}$/D', (string)($v['id'] ?? ''))) return false;
         try { $z = \PraxisherzPatienten::finden($nummer); } catch (\Throwable) { return false; }
         if ($z === null || Vorgaenge::handynummer((string)($z['handy'] ?? '')) === $handy) return false;
         $datei = Anlage::$data . '/kontakt-gemeldet.json';
@@ -253,7 +288,7 @@ final class Verzeichnis {
             $w = is_scalar($d[$f] ?? null) ? trim((string)$d[$f]) : '';
             if (preg_match('/^\+?[0-9][0-9 \/()-]{4,30}$/D', $w) && self::schluessel($w, self::einstellungen()['ortsvorwahl']) !== null) { $roh = $w; break; }
         }
-        if ($roh === '') return '';
+        if ($roh === '' || self::auskunftNummer($p, $roh)) return '';
         foreach (self::alleNachNummer($roh, 50) as $x) if (ltrim((string)($x['nummer'] ?? ''), '0') === $nummer) return '';
         try { $z = \PraxisherzPatienten::finden($nummer); } catch (\Throwable) { return ''; }
         $handy = Vorgaenge::handynummer($roh);

@@ -199,8 +199,8 @@ final class Ansicht {
             . '<div id="n-patient-feld"><label for="n-patient" class="sr-only">Patient</label><input id="n-patient" name="patient" form="n-form" maxlength="80" required placeholder="Name des Patienten, z. B. Max Mustermann"></div></div>'
             . '<div class="pk-knoepfe"><a class="button primary pk-knopf" id="n-zur-kasse" href="#" hidden>' . self::sym('weiter') . ' Zur Kasse</a>' . \PraxisherzModul::patientWeg('Patient entfernen', 'id="n-gewaehlt-weg" hidden') . '</div></section>';
 
-        // Erklärungen für Team und Praktikum kommen nur über das Modul Personal, nicht in die Auswahl für Patienten.
-        $aktive = array_values(array_filter($vorlagen, fn($v) => (int)$v['aktiv'] && $v['art'] !== 'team'));
+        // Erklärungen für Team und Praktikum kommen nur über das Modul Personal, Auskunft an Angehörige nur über das Verzeichnis: nicht in die Auswahl für Patienten.
+        $aktive = array_values(array_filter($vorlagen, fn($v) => (int)$v['aktiv'] && !in_array($v['art'], Seite::NUR_AUFTRAG, true)));
         if ($darfVorgang) {
             // Dokumentliste (Wunsch des Nutzers, wie im Fax): Suche nach Namensteilen, Favoriten oben, zuletzt gewählte, Gruppen als Filter.
             usort($aktive, fn($x, $y) => ((int)$y['favorit'] <=> (int)$x['favorit']) ?: strcasecmp((string)$x['titel'], (string)$y['titel']));

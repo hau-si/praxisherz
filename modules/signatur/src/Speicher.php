@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/signatur';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 28;
+    public const VERSION = 29;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/signatur.db';
@@ -290,13 +290,18 @@ final class Speicher {
         }
         // Vertrag gilt für alle Behandlungen innerhalb von so vielen Monaten ab der Unterschrift (Vertrag::MONATE); 0 = eine Behandlung.
         if ($v < 28 && !in_array('gilt', array_column($pdo->query('PRAGMA table_info(vorlagen)')->fetchAll(), 'name'), true)) $pdo->exec('ALTER TABLE vorlagen ADD COLUMN gilt INTEGER NOT NULL DEFAULT 0');
+        if ($v < 29 && $v > 0) {
+            // „Wer darf Auskunft bekommen?“ (Verzeichnis der Basis): Muster einmal anlegen; neue Installationen bekommen es mit den anderen Mustern.
+            [$art, $titel, $text] = Seite::AUSKUNFT_MUSTER;
+            $pdo->prepare('INSERT INTO vorlagen (art, titel, text, aktiv, muster, geaendert) VALUES (?, ?, ?, 1, 1, ?)')->execute([$art, $titel, $text, time()]);
+        }
         $pdo->exec('PRAGMA user_version=' . self::VERSION);
         $pdo->commit();
     }
 
     private static function musterAnlegen(\PDO $pdo): void {
         $st = $pdo->prepare('INSERT INTO vorlagen (art, titel, text, aktiv, muster, geaendert) VALUES (?, ?, ?, 1, 1, ?)');
-        foreach ([...Seite::muster(), Seite::TEAM_MUSTER] as [$art, $titel, $text]) $st->execute([$art, $titel, $text, time()]);
+        foreach ([...Seite::muster(), Seite::TEAM_MUSTER, Seite::AUSKUNFT_MUSTER] as [$art, $titel, $text]) $st->execute([$art, $titel, $text, time()]);
     }
 
     /** Muster „Versand und Einwilligung“ mit Bausteinen: Wahl von Rechnungen und Dokumenten, Einwilligung in den E-Mail-Versand (Verzeichnis). */

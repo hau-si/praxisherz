@@ -288,7 +288,7 @@ final class PatientenSeite {
             // „Daten prüfen“ und G | P | ? kommen aus der gemeinsamen Patientenkarte (core.js); Wünsche und Einwilligungen stehen hier schon darunter.
             $marke = Web::moduleCsrf($this->csrf, 'core');
             $wer = Symbole::karteWer(['vorname' => (string)$e['vorname'], 'nachname' => (string)$e['nachname'], 'nummer' => (string)$e['nummer'], 'geburtsdatum' => (string)$e['geburt'],
-                'ohne' => ['offen', 'notiz', 'uebersicht', 'einwilligung', 'anrufen', 'sms']], 'core', $marke);
+                'ohne' => ['offen', 'notiz', 'uebersicht', 'einwilligung', 'anrufen', 'sms', 'auskunft']], 'core', $marke);
             $o .= '<div class="patient-karte"' . $tab . $wer . '><div class="pk-marke ' . $quelle[0] . '">' . V::icon($e['quelle'] === 't2med' ? 'adressbuch' : 'person') . '<span>' . $quelle[1] . '</span></div>'
                 . '<div class="pk-text"><strong>' . V::h(Verzeichnis::name($e)) . '</strong><span>' . V::h(implode(' · ', array_filter([
                     $e['geburt'] !== '' ? 'geb. ' . self::datum((string)$e['geburt']) : '', $e['nummer'] !== '' ? 'Nr. ' . $e['nummer'] : 'ohne Patientennummer', $e['geschlecht'] !== '' ? strtolower(Verzeichnis::GESCHLECHT[$e['geschlecht']] ?? '') : '',
@@ -315,6 +315,7 @@ final class PatientenSeite {
             . V::input('notiz', 'Bemerkung', 'text', (string)($e['notiz'] ?? ''), 'maxlength="200"')
             . '<button class="primary">Speichern</button>', ' id="vz-haupt"', 'vz-form') . '</section>' . $this->wuensche($e);
         if (!$e) return $o;
+        $o .= Auskunft::karte($e, $this->csrf, (bool)($d['pad'] ?? false), (int)($d['auskunft'] ?? 0), $d['auskunft_eingabe'] ?? null);
         $verlauf = '';
         foreach ($d['verlauf'] as $v) $verlauf .= '<li><span class="muted">' . V::h(date('d.m.Y H:i', (int)$v['zeit'])) . '</span> ' . V::h((string)$v['text']) . ((string)$v['wer'] !== '' ? ' <span class="muted">· ' . V::h((string)$v['wer']) . '</span>' : '') . '</li>';
         $o .= '<details class="fold"><summary>Verlauf</summary>' . ($verlauf !== '' ? '<ul class="vz-verlauf">' . $verlauf . '</ul>' : '<p class="muted">Noch keine Änderungen.</p>') . '</details>';

@@ -1089,7 +1089,10 @@ try {
         $vielleicht = $darfVorgaenge && $auswahl !== null && !isset($auswahl['fehler']) ? Anrufer::vielleicht($k, $auswahl) : [];
         $namen = $darfPatienten || $darfVorgaenge ? Vorgaenge::patientNamen($k, $liste, $darfPatienten) : [];
         // „Hat aufgelegt“: auch feste Einträge (Pflegeheim, Klinik) mit Namen
-        if ($darfPatienten) foreach ($liste as $v) if (($v['typ'] ?? '') === 'aufgelegt' && ($namen[$v['id']] ?? '') === '') $namen[$v['id']] = Anrufer::wer((string)($v['daten']['telefon'] ?? ''))['name'];
+        if ($darfPatienten) foreach ($liste as $v) if (($v['typ'] ?? '') === 'aufgelegt' && ($namen[$v['id']] ?? '') === '') {
+            $w = Anrufer::wer((string)($v['daten']['telefon'] ?? ''));
+            $namen[$v['id']] = $w['name'] . ($w['name'] !== '' && $w['fuer'] !== '' ? ' ' . $w['fuer'] : '');
+        }
         $inhalt = Ansicht::start($liste, $bereich, Vorgaenge::anzahl(), $auswahl, ['csrf' => $k->csrf(), 'hier' => $hier, 'ich' => $k->benutzer(), 'admin' => $admin, 'ruecksprache' => $darfRuecksprache,
             // Vorbelegung des Wählfelds aus einem anderen Modul (z. B. „Absender anrufen“ in Dokumente): nur eine Nummer, gewählt wird erst auf Knopfdruck.
             'nummer_vor' => $nummerVor,

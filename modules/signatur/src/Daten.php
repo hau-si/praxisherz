@@ -42,7 +42,7 @@ final class Daten {
 
     /** Geräteliste an die Basis geben; schreibt nur bei einer Änderung. */
     public static function melden(\PraxisherzModul $k): void {
-        if (class_exists('PraxisherzDaten')) \PraxisherzDaten::geraeteMelden($k, self::geraete());
+        if (class_exists('PraxisherzDaten')) \PraxisherzDaten::geraeteMelden($k, self::geraete(), ['auskunft' => Auskunftsauftrag::vorlage() > 0]);
     }
 
     /** Feld „pruefen“ der Patientenkarte; null = kein Pad eingerichtet und nichts offen. */
@@ -178,7 +178,7 @@ final class Daten {
     }
 
     /** Gültiger Aufruf dieses Patienten aus T2med: Kontext, Zugang und Ablauf; [] = keiner. */
-    private static function zugang(array $patient, int $jetzt): array {
+    public static function zugang(array $patient, int $jetzt): array {
         $s = Seite::pdo()->prepare("SELECT kontext, bis, patient, geburtsdatum, nummer FROM tokens WHERE bis > CAST(? AS INTEGER) AND patient <> '' ORDER BY bis DESC");
         $s->execute([$jetzt]);
         foreach ($s->fetchAll() as $t) {

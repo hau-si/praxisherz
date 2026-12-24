@@ -104,7 +104,7 @@ fi
 
 if gruppe module; then
 step 'PHP: Basis (tests/php)'
-for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/erste_einrichtung.php tests/php/firewall.php tests/php/updates.php tests/php/lizenz.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php tests/php/bereiche.php tests/php/zeiten.php tests/php/texte.php tests/php/aushang.php tests/php/karten.php tests/php/routen_rollen.php tests/php/fhir.php tests/php/uebergabe.php tests/php/modul_datei.php tests/php/gdt.php tests/php/rueckweg.php tests/php/patienten.php tests/php/recall.php tests/php/ziele.php tests/php/ki_schlange.php tests/php/uebersichten.php tests/php/patientenkarte.php tests/php/t2med_kontakt.php tests/php/heim.php tests/php/daten_pruefen.php tests/php/tempo.php tests/php/arztvertretung.php; do echo "-- $t"; php "$t"; done
+for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/erste_einrichtung.php tests/php/firewall.php tests/php/updates.php tests/php/lizenz.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php tests/php/bereiche.php tests/php/zeiten.php tests/php/texte.php tests/php/aushang.php tests/php/karten.php tests/php/routen_rollen.php tests/php/fhir.php tests/php/uebergabe.php tests/php/modul_datei.php tests/php/gdt.php tests/php/rueckweg.php tests/php/patienten.php tests/php/recall.php tests/php/ziele.php tests/php/ki_schlange.php tests/php/uebersichten.php tests/php/patientenkarte.php tests/php/t2med_kontakt.php tests/php/heim.php tests/php/daten_pruefen.php tests/php/tempo.php tests/php/arztvertretung.php tests/php/auskunft.php; do echo "-- $t"; php "$t"; done
 fi
 
 if gruppe kern; then
@@ -161,6 +161,7 @@ php modules/telefon/tests/wiedervorlage.php
 php modules/telefon/tests/uebersicht.php
 php modules/telefon/tests/anliegen.php
 php modules/telefon/tests/anrufer.php
+php modules/telefon/tests/auskunft.php
 php modules/telefon/tests/patientenaufruf.php
 php modules/telefon/tests/band.php
 php modules/telefon/tests/pc-telefon.php
@@ -322,6 +323,7 @@ python3 -B -m unittest tests/browser/test_vertraege_editor.py
 python3 -B -m unittest tests/browser/test_fragebogen_karten.py
 python3 -B -m unittest tests/browser/test_abschnittseite.py
 python3 -B -m unittest tests/browser/test_heim.py
+python3 -B -m unittest tests/browser/test_auskunft.py
 python3 -B -m unittest tests/browser/test_fragebogen_bekannt.py
 python3 -B -m unittest tests/browser/test_kontaktseite.py
 python3 -B -m unittest tests/browser/test_fragebogen_zeichnung.py

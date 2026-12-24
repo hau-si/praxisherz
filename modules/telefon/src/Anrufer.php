@@ -410,17 +410,21 @@ final class Anrufer {
 
     // ---- Anzeige: wer ist das? --------------------------------------------------------------------------------------
     /**
-     * @return array{name:string, leute:list<array>, patienten:list<array>} Name nur bei genau einem Eintrag; leute = Patienten mit Patientennummer (für „Akte“,
-     * höchstens 3); patienten = dieselben an gleicher Stelle, danach die ohne Patientennummer (nur „In Praxisherz öffnen“)
+     * @return array{name:string, fuer:string, leute:list<array>, patienten:list<array>} Name nur bei genau einem Eintrag; leute = Patienten mit Patientennummer (für „Akte“,
+     * höchstens 3); patienten = dieselben an gleicher Stelle, danach die ohne Patientennummer (nur „In Praxisherz öffnen“). Gehört die Nummer nur einer
+     * Auskunftsperson, ist name ihr Name, fuer = „für Mustermann, Max“ und die Patienten sind die, für die sie anrufen darf.
      */
     public static function wer(string $nummer): array {
         $alle = $nummer === '' ? [] : Verzeichnis::alleNachNummer($nummer, 5);
+        $ausk = $alle ? [] : Verzeichnis::auskunft($nummer, 50);
+        if ($ausk) $alle = array_column($ausk, 'patient');
         $mit = $ohne = [];
         foreach (count($alle) <= 3 ? $alle : [] as $p) {
             if ($p['art'] !== 'patient') continue;
             if (preg_match('/^[1-9][0-9]{0,11}$/D', ltrim((string)$p['nummer'], '0'))) $mit[] = $p; else $ohne[] = $p;
         }
-        return ['name' => count($alle) === 1 ? Verzeichnis::name($alle[0]) : '', 'leute' => $mit, 'patienten' => [...$mit, ...$ohne]];
+        $fuer = $ausk ? 'für ' . (count($alle) === 1 ? Verzeichnis::name($alle[0]) . ($ausk[0]['umfang'] === 'termine' ? ', Auskunft nur zu Terminen und Rezepten' : '') : count($alle) . ' Patienten') : '';
+        return ['name' => $ausk ? Verzeichnis::auskunftName($ausk) : (count($alle) === 1 ? Verzeichnis::name($alle[0]) : ''), 'fuer' => $fuer, 'leute' => $mit, 'patienten' => [...$mit, ...$ohne]];
     }
 
     // ---- Fenster des Praxisherz-Agenten -------------------------------------------------------------------------------
@@ -453,7 +457,7 @@ final class Anrufer {
             $w = $wer[$e['nummer']] ??= self::wer($e['nummer']);
             $heute = date('Y-m-d', $e['zeit']) === date('Y-m-d', $jetzt ?? time());
             $aus[] = ['id' => $e['id'], 'zeit' => ($heute ? '' : ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][(int)date('N', $e['zeit']) - 1] . ' ') . date('H:i', $e['zeit']),
-                'name' => $w['name'] !== '' ? $w['name'] : ($e['nummer'] === '' ? 'Nummer unterdrückt' : $e['nummer']), 'text' => self::ERGEBNIS[$e['art']][0], 'ton' => self::ERGEBNIS[$e['art']][1],
+                'name' => $w['name'] !== '' ? $w['name'] . ($w['fuer'] !== '' ? ' ' . $w['fuer'] : '') : ($e['nummer'] === '' ? 'Nummer unterdrückt' : $e['nummer']), 'text' => self::ERGEBNIS[$e['art']][0], 'ton' => self::ERGEBNIS[$e['art']][1],
                 // akten: ältere Agents (nur Akte); patienten: „In T2med öffnen“ (t2med) und „In Praxisherz öffnen“, gleiche Stelle wie in akten
                 'waehlen' => $e['nummer'] !== '', 'akten' => array_map(fn($p) => self::akteName($p, count($w['leute']) > 1), $w['leute']),
                 'patienten' => array_map(fn($p, $i) => ['name' => self::akteName($p, count($w['patienten']) > 1), 't2med' => $gdt && $i < count($w['leute']), 'pruef' => self::pruef($e['id'], $p)], $w['patienten'], array_keys($w['patienten']))];

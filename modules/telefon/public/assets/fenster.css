@@ -74,6 +74,7 @@ body.ff { min-height: 100vh; margin: 0; padding: 0 16px 16px; display: flex; fle
 .ff-patient strong { overflow-wrap: anywhere; }
 .ff-patient .muted { font-size: 13px; font-weight: 400; white-space: nowrap; }
 .ff-patient.gewaehlt { background: #eef4f1; border-color: #12695d; }
+.ff-auskunft { margin: 0; padding: 0 4px; font-size: 14px; }
 .ff-wahl:has([data-ff-filterfeld]:not([hidden])) .ff-patienten { max-height: 340px; overflow-y: auto; }
 .ff-abheben { margin: 4px 0 0; }
 .ff-anruf button:disabled, .ff-zweiter button:disabled { opacity: .5; }

@@ -1,6 +1,13 @@
 // Signatur: Aufklappbereiche per Adresse öffnen (#vorlagen) und Löschen bestätigen. Keine Inline-Skripte (CSP).
 (function () {
   'use strict';
+  // Auftrag aus Personal oder dem Verzeichnis ist mit diesem Aufruf eingelöst: aus der Adresse nehmen, sonst löste ihn jedes Neuladen (auch das von selbst
+  // nach der Unterschrift) noch einmal ein und zeigte „Diesen Auftrag gibt es nicht (mehr)“.
+  (function () {
+    var u = new URL(location.href), da = false;
+    ['auskunft', 'personal'].forEach(function (f) { if (u.searchParams.has(f)) { u.searchParams.delete(f); da = true; } });
+    if (da) history.replaceState(null, '', u.pathname + u.search + u.hash);
+  })();
   var ANFANG = location.hash || '';   // vor dem Aufräumen der Adresse merken (Start aus T2med oder Übergabe der Kasse)
   function oeffneAusAdresse() {
     var id = (location.hash || '').replace(/^#/, '');

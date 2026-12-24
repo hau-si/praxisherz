@@ -2549,14 +2549,16 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     for (var i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
     return btoa(s).replace(/\+/g, '-').replace(/\//g, '_');
   }
-  document.querySelectorAll('input[data-avv-hochladen]').forEach(function (feld) {
+  // Unterschriebenes PDF einer Auskunftsperson (Praxis → Verzeichnis): gleicher Weg, eigene Adresse; der Name der Datei geht nicht mit
+  document.querySelectorAll('input[data-avv-hochladen], input[data-ap-hochladen]').forEach(function (feld) {
+    var ap = feld.hasAttribute('data-ap-hochladen');
     feld.addEventListener('change', function () {
       var datei = feld.files && feld.files[0];
       if (!datei) return;
-      var key = feld.getAttribute('data-avv-hochladen');
+      var key = feld.getAttribute(ap ? 'data-ap-hochladen' : 'data-avv-hochladen');
       var teil = parseInt(feld.getAttribute('data-teil'), 10) || 524288;
       var max = parseInt(feld.getAttribute('data-max'), 10) || 10485760;
-      var meldung = document.querySelector('[data-avv-meldung="' + key + '"]');
+      var meldung = document.querySelector('[data-' + (ap ? 'ap' : 'avv') + '-meldung="' + key + '"]');
       var zeigen = function (text, fehler) { if (!meldung) return; meldung.hidden = false; meldung.textContent = text; meldung.classList.toggle('error', !!fehler); };
       if (datei.size > max) { zeigen('Das PDF darf höchstens ' + Math.round(max / 1048576) + ' MB groß sein.', true); feld.value = ''; return; }
       var knopf = feld.closest('label');
@@ -2568,10 +2570,12 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
           var stueck = bytes.subarray(von, Math.min(von + teil, bytes.length));
           var daten = new URLSearchParams();
           daten.set('csrf', feld.getAttribute('data-csrf'));
-          daten.set('aktion', 'avv-teil'); daten.set('v', key); daten.set('von', String(von)); daten.set('gesamt', String(bytes.length));
-          daten.set('name', datei.name); daten.set('daten', b64(stueck));
+          if (ap) { daten.set('rid', feld.getAttribute('data-rid')); daten.set('aid', key); }
+          else { daten.set('aktion', 'avv-teil'); daten.set('v', key); daten.set('name', datei.name); }
+          daten.set('von', String(von)); daten.set('gesamt', String(bytes.length));
+          daten.set('daten', b64(stueck));
           zeigen('Wird hochgeladen … ' + Math.round(von * 100 / bytes.length) + ' %');
-          return fetch('/verwaltung/verbindungen', { method: 'POST', body: daten, credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+          return fetch(ap ? '/verwaltung/patienten/auskunft' : '/verwaltung/verbindungen', { method: 'POST', body: daten, credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
             .then(function (r) { return r.json().catch(function () { return { ok: false, meldung: 'Fehler beim Hochladen (HTTP ' + r.status + ').' }; }); })
             .then(function (j) {
               if (!j.ok) throw new Error(j.meldung || 'Fehler beim Hochladen.');
@@ -3631,7 +3635,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     if (vor !== nach && nach && nach.closest && nach.closest('a, button, input, select, textarea, label, summary, [draggable]')) sperre = Date.now() + 400;
   }
 
-  function leeren(karte) { Array.prototype.forEach.call(karte.querySelectorAll('.pk-mehr, .pk-rufe, .pk-einw, .pk-vers, .pk-heim, .pk-pruef, .pk-zusatz, p[data-ph-meldung]'), function (e) { e.remove(); }); clearTimeout(karte.phPruefUhr); karte.classList.remove('mit-mehr'); }
+  function leeren(karte) { Array.prototype.forEach.call(karte.querySelectorAll('.pk-mehr, .pk-rufe, .pk-einw, .pk-vers, .pk-heim, .pk-ausk, .pk-pruef, .pk-zusatz, p[data-ph-meldung]'), function (e) { e.remove(); }); clearTimeout(karte.phPruefUhr); karte.classList.remove('mit-mehr'); }
   /** Platz für die Zeile „Offen“, bis die Module geantwortet haben. */
   function freihalten(karte, k) {
     if (k.ohne.indexOf('offen') >= 0) return;
@@ -4203,6 +4207,26 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       b.focus({ preventScroll: true });
     }
   }
+  /**
+   * Wer darf Auskunft bekommen? Eine Zeile unter dem Geburtsdatum („Auskunft: Anna Beispiel, Ehefrau“), bei mehreren „+2“ zum Aufklappen mit Telefonnummer.
+   * Nur Text aus dem Verzeichnis, nichts davon bleibt im Browser. Gilt keine (mehr), steht „Keine Auskunft an …“ da – nie der Name wie eine Erlaubnis.
+   */
+  function auskunftTeil(karte, k, stand, box) {
+    var alle = (stand.verzeichnis && stand.verzeichnis.auskunft) || [], text = karte.querySelector('.pk-text');
+    if (!alle.length || !text) return;
+    var wort = function (a) { return a.name + (a.wer ? ', ' + a.wer : ''); }, zeile = el('span', 'pk-ausk'), erste = alle[0], ja = erste.stand === 'gilt';
+    zeile.appendChild(el('span', ja ? '' : 'nein', ja ? 'Auskunft: ' + wort(erste) + (erste.hinweis ? ' (' + erste.hinweis + ')' : '') : 'Keine Auskunft an ' + erste.name + ' (' + erste.hinweis + ')'));
+    var b = el('button', '', alle.length > 1 ? '+' + (alle.length - 1) : ''), feld = el('ul', 'pk-feld pk-liste pk-ausklapp'); b.type = 'button'; feld.hidden = true;
+    b.title = 'Auskunftspersonen zeigen'; b.setAttribute('aria-label', b.title); b.appendChild(winkel());
+    alle.forEach(function (a) {
+      var li = el('li', a.stand === 'gilt' ? '' : 'nein');
+      li.appendChild(el('strong', '', wort(a)));
+      li.appendChild(el('span', '', [a.hinweis || 'alles', a.stand === 'gilt' ? a.telefon : '', a.stand === 'gilt' ? (a.unterschrieben ? 'unterschrieben' : 'nicht unterschrieben') : ''].filter(Boolean).join(' · ')));
+      feld.appendChild(li);
+    });
+    if (stand.verzeichnis.link) { var li = el('li'), l = el('a', '', 'Im Verzeichnis ändern'); l.href = stand.verzeichnis.link + '#auskunft'; li.appendChild(l); feld.appendChild(li); }
+    klappen(karte, b, feld, box); zeile.appendChild(b); text.appendChild(zeile); box.appendChild(feld);
+  }
   function zeichnen(karte, k, stand) {
     leeren(karte);
     if (!stand || (!stand.module.length && !stand.verzeichnis)) return;
@@ -4228,7 +4252,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     if (rufe.children.length) reihe.appendChild(rufe);
     platzieren(karte);
     if (hat('einwilligung')) einwilligungTeil(karte, k, stand, box);
-    smsFrage(karte, stand); versicherungTeil(karte, k, stand, box); heimTeil(karte, k, stand, box); t2medTeil(karte, k, stand, box); pruefTeil(karte, k, stand, box);
+    smsFrage(karte, stand); versicherungTeil(karte, k, stand, box); heimTeil(karte, k, stand, box); if (hat('auskunft')) auskunftTeil(karte, k, stand, box); t2medTeil(karte, k, stand, box); pruefTeil(karte, k, stand, box);
     if (breite) breite.observe(karte);
   }
   function karteLaden(karte) {

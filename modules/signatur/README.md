@@ -32,6 +32,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Weg in die Akte:** Aufruf aus T2med (FHIR, bis 4 Stunden), sonst Device Flow (nur mit Freigabe durch T2med), sonst GDT – je nachdem, was unter Einrichtung → T2med → Zugang je Modul an ist. Der Weg steht am Vorgang, wenn es nicht der einfache war.
 - **Neue Kontaktdaten in T2med:** Ohne gültigen Aufruf aus T2med (oder bei Ablage per GDT) steht eine neue Handynummer oder E-Mail-Adresse an der Patientenkarte zum Übernehmen; „Nein“ gilt für diesen Wert auch in den anderen Modulen und auch für die Übernahme von selbst nach der Unterschrift.
 - **Versand und Einwilligung:** Die Vorlage „Versand und Einwilligung (Muster)“ fragt am Pad nach Rechnungen, Dokumenten und der Einwilligung in den Versand per E-Mail; nach der Unterschrift geht alles ins Verzeichnis der Basis (Praxis → Verzeichnis) und gilt dort als schriftlich.
+- **Auskunft an Angehörige:** Im Verzeichnis der Basis (Praxis → Verzeichnis) beim Patienten auf „Am Pad unterschreiben lassen“ klicken: Die Vorlage „Auskunft an Angehörige (Muster)“ kommt mit Person, Verhältnis, Umfang und
+  Gültigkeit ans Pad. Das unterschriebene PDF steht danach von selbst im Verzeichnis und geht wie jedes Dokument in die Akte. Den Mustertext bitte vor dem Einsatz prüfen lassen.
 
 ## Was man braucht
 

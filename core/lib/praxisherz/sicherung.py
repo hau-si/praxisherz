@@ -103,6 +103,10 @@ TAG = 'praxisherz'
 FILTER = ('--host', HOST, '--tag', TAG)
 
 
+# Unterschriebene Auskünfte (Praxis → Verzeichnis): PDFs neben der Datenbank des Verzeichnisses, nur für ph-core lesbar.
+AUSKUNFT = 'auskunft'
+
+
 def _includes(pfade: list[str]) -> list[str]:
     return [a for q in pfade for a in ('--include', q)]
 
@@ -973,7 +977,7 @@ def _groesse(pfade: list[str], ausschluss: list[str]) -> int:
 def teile_groesse(excludes: list[str]) -> dict:
     """Platzbedarf je Teil (Basis und Module mit Sicherung) vor Kompression – für die Anzeige „was wie viel braucht“ (Wunsch des Nutzers 20.12.2026)."""
     stand = STATE / 'stand'
-    basis = [str(stand / 'core'), str(stand / 'patienten'), str(stand / SYSTEM), str(PRAXISHERZ_ETC), str(DATA / 'core')]
+    basis = [str(stand / 'core'), str(stand / 'patienten'), str(DATA / 'patienten' / AUSKUNFT), str(stand / SYSTEM), str(PRAXISHERZ_ETC), str(DATA / 'core')]
     out = {'core': _groesse([p for p in basis if os.path.exists(p)], excludes)}
     for m in _registry():
         b = m.get('backup')
@@ -1083,6 +1087,10 @@ def prepare() -> tuple[list[str], list[str], list[str]]:
             con.close()
     # Der SSH-Schlüssel des Netzwerkspeichers kommt mit: Nach einem Totalausfall erreicht die neue VM das NAS sofort wieder.
     paths = [str(stand), str(PRAXISHERZ_ETC), str(DATA / 'core')] + ([str(DATA / 'ablage' / '.ssh')] if (DATA / 'ablage' / '.ssh').is_dir() else [])
+    # Unterschriebene Auskünfte: nach dem Stand der Datenbank gelesen, damit zu jedem Eintrag darin auch das PDF mitkommt.
+    auskunft = DATA / 'patienten' / AUSKUNFT
+    if auskunft.is_dir() and not auskunft.is_symlink():
+        paths.append(str(auskunft))
     # Nie in die Sicherung: das Passwort selbst, das Blatt mit dem Passwort, die laufende Datenbank (dafür der Stand oben).
     excludes = [str(ETC / 'passwort'), str(STATE / 'blatt.html'), str(DATA / 'core' / 'core.sqlite'), str(DATA / 'core' / 'core.sqlite-wal'),
                 str(DATA / 'core' / 'core.sqlite-shm'), str(DATA / 'core' / 'recall.sqlite'), str(DATA / 'core' / 'recall.sqlite-journal'), str(DATA / 'core' / 'anfragen')]
@@ -1321,7 +1329,7 @@ def restore_part(snapshot: str, part: str, stop: list[str], start: list[str]) ->
     s = settings()
     behalten: list[str] = []
     if part == 'core':
-        includes = [str(STATE / 'stand' / 'core'), str(STATE / 'stand' / 'patienten'), str(DATA / 'core')]
+        includes = [str(STATE / 'stand' / 'core'), str(STATE / 'stand' / 'patienten'), str(DATA / 'patienten' / AUSKUNFT), str(DATA / 'core')]
     else:
         m = next((x for x in _registry() if x['module']['id'] == part and x.get('backup')), None)
         if not m:
@@ -1343,6 +1351,7 @@ def restore_part(snapshot: str, part: str, stop: list[str], start: list[str]) ->
         stand = tmp / str(STATE / 'stand').lstrip('/')
         quellen = {Path(p): tmp / p.lstrip('/') for p in includes if not p.startswith(str(STATE))}
         if part == 'core':
+            del quellen[DATA / 'patienten' / AUSKUNFT]            # kommt mit dem ganzen Ordner des Verzeichnisses
             quellen[DATA / 'patienten'] = tmp / str(DATA / 'patienten').lstrip('/')
         for db in _stand_datenbanken(stand):
             ziel = tmp / str(DATA / db.relative_to(stand)).lstrip('/')
@@ -1522,7 +1531,8 @@ def _fix_owner(part: str, wurzel: Path | None = None) -> None:
 
 
 def _patienten_rechte(wurzel: Path | None = None) -> None:
-    """Verzeichnis nach dem Zurückspielen: Ordner 2750, Datei 0640, ph-core:ph-patienten (Module der Gruppe lesen es)."""
+    """Verzeichnis nach dem Zurückspielen: Ordner 2750, Datei 0640, ph-core:ph-patienten (Module der Gruppe lesen es); die unterschriebenen
+    Auskünfte liest nur die Basis (Ordner 0700, Dateien 0600, ph-core)."""
     base = (wurzel or DATA) / 'patienten'
     if E('PRAXISHERZ_SICHERUNG_CHOWN', '1') != '1' or not base.is_dir() or base.is_symlink():
         return
@@ -1537,6 +1547,14 @@ def _patienten_rechte(wurzel: Path | None = None) -> None:
         if p.is_file() and not p.is_symlink():
             shutil.chown(p, 'ph-core', gruppe)
             os.chmod(p, 0o640)
+    auskunft = base / AUSKUNFT
+    if auskunft.is_dir() and not auskunft.is_symlink():
+        shutil.chown(auskunft, 'ph-core', 'ph-core')
+        os.chmod(auskunft, 0o700)
+        for p in auskunft.iterdir():
+            if p.is_file() and not p.is_symlink():
+                shutil.chown(p, 'ph-core', 'ph-core')
+                os.chmod(p, 0o600)
 
 
 def install_ssh_key(text: str) -> None:

@@ -444,12 +444,16 @@ final class Web {
                 return Response::json(['ok' => false, 'fehler' => $e->getMessage()], 422);
             }
         }
+        if ($r->path === $p . '/auskunft' && $get) return $this->auskunftPdf((int)$r->get('id', 12), (int)$r->get('a', 12));
+        if ($r->path === $p . '/auskunft') return $this->auskunftTeil($r, $wer);
         if ($r->path !== $p) throw new Problem('Seite nicht gefunden.', 404);
         $art = $r->get('art', 10) === 'fest' || $r->field('art', 10) === 'fest' ? 'fest' : 'patient';
         $fehler = null;
+        $eingabe = null;
         if (!$get) {
             $aktion = $r->field('aktion', 30);
             $rid = (int)$r->field('rid', 12);
+            $aid = (int)$r->field('aid', 12);
             $ziel = $p . ($art === 'fest' ? '?art=fest' : '');
             try {
                 switch ($aktion) {
@@ -474,6 +478,29 @@ final class Web {
                         Verzeichnis::heimSetzen((int)$r->field('patient', 12), $rid, (int)$r->field('heim_bereich', 12), $r->field('zimmer', Verzeichnis::ZIMMER_MAX), $wer);
                         $this->flash('Als Bewohner eingetragen.');
                         return Response::redirect($p . '?' . http_build_query(['art' => 'fest', 'id' => $rid]) . '#bewohner');
+                    case 'auskunft-speichern':
+                        $aid = Verzeichnis::auskunftSpeichern($rid, $aid, $r->post, $wer);
+                        $this->flash('Gespeichert.');
+                        return Response::redirect($p . '?id=' . $rid . '&a=' . $aid . '#auskunft');
+                    case 'auskunft-widerrufen':
+                        Verzeichnis::auskunftWiderrufen($rid, $aid, $wer, $r->field('tag', 10));
+                        $this->flash('Vermerkt: Diese Person bekommt keine Auskunft mehr.');
+                        return Response::redirect($p . '?id=' . $rid . '#auskunft');
+                    case 'auskunft-zurueck':
+                        Verzeichnis::auskunftWiderrufen($rid, $aid, $wer, '', true);
+                        $this->flash('Widerruf zurückgenommen.');
+                        return Response::redirect($p . '?id=' . $rid . '&a=' . $aid . '#auskunft');
+                    case 'auskunft-loeschen':
+                        Verzeichnis::auskunftLoeschen($rid, $aid, $wer);
+                        $this->flash('Auskunftsperson gelöscht.');
+                        return Response::redirect($p . '?id=' . $rid . '#auskunft');
+                    case 'auskunft-pdf-loeschen':
+                        Verzeichnis::auskunftPdfLoeschen($rid, $aid, $wer);
+                        $this->flash('PDF gelöscht.');
+                        return Response::redirect($p . '?id=' . $rid . '&a=' . $aid . '#auskunft');
+                    case 'auskunft-pad':
+                        if (!$this->auskunftPad()) throw new \InvalidArgumentException('Für Unterschriften am Pad braucht es das Modul Signatur mit eingerichtetem Pad und Ihr Recht darauf.');
+                        return Response::redirect($this->modules->starterMap()['signatur'] . '/?auskunft=' . Auskunft::padAuftrag($rid, $aid, $wer));
                     case 'loeschen':
                         Verzeichnis::entfernen($rid, $wer);
                         $this->audit->write((string)$this->session['login'], 'verzeichnis-eintrag-geloescht', '');
@@ -537,6 +564,8 @@ final class Web {
             } catch (\InvalidArgumentException $e) {
                 $fehler = $e->getMessage();
                 $bidF = (int)$r->field('bid', 12);
+                if (str_starts_with($aktion, 'auskunft-')) $eingabe = ['aid' => $aktion === 'auskunft-speichern' ? $aid : -1, 'werte' => $r->post];      // die Seite trägt sie selbst wieder ein, nie der Browser
+                $apOffen = $aid;
                 $r = new Request('GET', $p, array_filter(['art' => $art === 'fest' ? 'fest' : '', 'id' => $rid > 0 ? (string)$rid : '', 'neu' => $rid > 0 ? '' : ($aktion === 'speichern' ? '1' : ''),
                     'b' => $aktion === 'bereich-speichern' && $bidF > 0 ? (string)$bidF : '', 'bneu' => $aktion === 'bereich-speichern' && $bidF === 0 ? '1' : '',
                     'ansicht' => in_array($aktion, ['einstellungen', 'pruefung', 'regeln', 'alle-loeschen', 'import-anwenden', 'versliste-anwenden'], true) ? (in_array($aktion, ['import-anwenden', 'versliste-anwenden'], true) ? 'pruefen' : 'einstellungen') : '']));
@@ -560,12 +589,40 @@ final class Web {
             $filter = $r->get('filter', 10);
             $d = ['art' => $art, 'q' => $r->get('q', 100), 'filter' => isset(Verzeichnis::FILTER[$filter]) ? $filter : '', 'gruppe' => $r->get('gruppe', 40), 'gruppen' => Verzeichnis::gruppen(),
                 'zahlen' => Verzeichnis::zahlen(), 'stand' => $st, 'eintrag' => $eintrag, 'neu' => $r->get('neu', 2) === '1', 'verlauf' => $eintrag ? Verzeichnis::verlauf($id) : [],
+                'pad' => $eintrag && $art === 'patient' && $this->auskunftPad(), 'auskunft' => $apOffen ?? (int)$r->get('a', 12), 'auskunft_eingabe' => $eingabe,
                 'bereich' => (int)$r->get('b', 12), 'bneu' => $r->get('bneu', 2) === '1', 'vor' => ['name' => $r->get('name', 80), 'fax' => $r->get('fax', 40), 'symbol' => $r->get('symbol', 20)]];
             $d['liste'] = Verzeichnis::liste($art, $d['q'], $d['gruppe'], 200, $d['filter']);
             $body = $seite->liste($d);
         }
         return Response::html(V::page($ansicht === 'uebersicht' ? 'Patient' : 'Verzeichnis', V::error($fehler) . $body, $this->nav(), $this->config->practice, 'Praxis',
             ['werkzeuge' => PatientenSeite::werkzeuge($ansicht === 'uebersicht' ? '' : $ansicht, $art), 'breit' => true]), $fehler ? 422 : 200);
+    }
+
+    /** Unterschrift der Auskunft am Pad anbieten? Nur mit Modul Signatur, gemeldetem Pad und dem Recht, dort Vorgänge anzulegen. */
+    private function auskunftPad(): bool {
+        $z = $this->users->access((int)$this->session['user_id'])['signatur'] ?? null;
+        return $z !== null && ($z['admin'] || in_array('vorgaenge', $z['rights'], true)) && isset($this->modules->starterMap()['signatur']) && Auskunft::padDa();
+    }
+
+    /** Unterschriebenes PDF einer Auskunftsperson ansehen (nur mit dem Recht auf das Verzeichnis; Adresse und Dateiname ohne Angaben zur Person). */
+    private function auskunftPdf(int $rid, int $aid): Response {
+        $datei = Verzeichnis::auskunftDatei($rid, $aid);
+        if ($datei === null) throw new Problem('Hier ist kein unterschriebenes PDF hinterlegt.', 404);
+        return new Response(200, (string)file_get_contents($datei), [['Content-Type', 'application/pdf'], ['Content-Disposition', 'inline; filename="Auskunft.pdf"'],
+            ['Cache-Control', 'no-store'], ['X-Content-Type-Options', 'nosniff']]);
+    }
+
+    /** Ein Teil des unterschriebenen PDFs (core.js, [data-ap-hochladen]); wie beim AVV Base64 im Feld „daten“, nie multipart. */
+    private function auskunftTeil(Request $r, string $wer): Response {
+        try {
+            $daten = base64_decode(strtr($r->field('daten', 800000), '-_', '+/'), true);
+            if ($daten === false) throw new \InvalidArgumentException('Ungültiger Teil der Datei.');
+            $fertig = Auskunft::teil((int)$r->field('rid', 12), (int)$r->field('aid', 12), (int)$r->field('von', 12), (int)$r->field('gesamt', 12), $daten, $wer, (string)$this->session['csrf']);
+        } catch (\InvalidArgumentException $e) {
+            return Response::json(['ok' => false, 'meldung' => $e->getMessage()], 422);
+        }
+        if ($fertig) $this->flash('Unterschriebenes PDF gespeichert.');
+        return Response::json(['ok' => true, 'fertig' => $fertig]);
     }
 
     // ---- Recall (Praxis → Recall; Recht „core:recall“, MFA vorgewählt) ------------------------------------------------

@@ -176,6 +176,7 @@ final class PatientenKarte {
         // Handynummer oder E-Mail, die in T2med noch fehlt: fragt core.js, wenn der Patient gerade aus T2med geöffnet ist; bei reinem GDT nur ein Hinweis
         $t2 = array_map(static fn(array $z): array => ['feld' => $z['feld'], 'was' => Verzeichnis::T2MED_FELDER[$z['feld']], 'wert' => $z['feld'] === 'handy' ? (string)preg_replace('/^\+49(\d{3})/', '0$1 ', $z['wert']) : $z['wert'], 'kennung' => $z['kennung']], Verzeichnis::t2medOffen($e));
         return ($t2 ? ['t2med' => $t2, 't2med_hand' => $this->nurGdt !== null && ($this->nurGdt)()] : []) + [
+            'auskunft' => Auskunft::fuerKarte((int)$e['rid']),
             'heim' => $heim ? ['text' => $heim['text'], 'link' => PatientenSeite::PFAD . '?art=fest&id=' . $heim['rid']] : null,
             'versicherung' => (string)$e['versicherung'], 'offen' => Verzeichnis::allesMuendlichFelder($e) !== [], 'geprueft' => self::geprueft($e),
             'sms' => self::kurz($alle['sms'], 'SMS'), 'erinnerung' => self::kurz($alle['erinnerung'], 'Erinnerungen'),
