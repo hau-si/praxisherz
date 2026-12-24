@@ -202,7 +202,7 @@ final class Kurzbogen {
             $unklar = $inhalt['unklar'][$b['id']] ?? null;
             if (in_array($b['typ'], ['info', 'ergebnis', 'unterschrift', 'zeichnung'], true) || ($w === null && !is_string($unklar)) || $w === [] || $w === '') continue;
             $gewaehlt = is_array($w) ? $w : [$w];
-            $hin = ($b['arzt'] ?? '') === 'hinweis' && array_filter($gewaehlt, static fn($i) => is_int($i) && ($b['optionen'][$i]['arzt'] ?? false));
+            $hin = array_filter($gewaehlt, static fn($i) => is_int($i) && (($b['arzt'] ?? '') === 'hinweis' ? ($b['optionen'][$i]['arzt'] ?? false) : (($b['arzt'] ?? '') === 'warnzeichen' && ($b['optionen'][$i]['still'] ?? false))));
             $zeilen[] = ['frage' => mb_substr((string)($b['kurz'] ?? $b['frage']), 0, 120), 'text' => mb_substr($w !== null ? Boegen::antwortText($b, $w) : $unklar . ' (bitte prüfen)', 0, 3000)] + ($hin ? ['hinweis' => true] : []);
         }
         return ['warn' => Kurzfassung::warnzeichen($bogen, $inhalt), 'zeilen' => $zeilen];

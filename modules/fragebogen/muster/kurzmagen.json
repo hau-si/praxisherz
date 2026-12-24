@@ -90,7 +90,8 @@
      {
       "text": "Seit mehr als 2 Tagen keine Besserung",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "still": true
      },
      {
       "text": "Nichts davon",

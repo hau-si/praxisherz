@@ -44,7 +44,11 @@ final class Kurzfassung {
             $an = 0;
             // Antwortmöglichkeiten ohne Text fallen in Boegen::pruefen weg: über den Text zuordnen, nicht über die Stelle
             $roh = array_values(array_filter(is_array($b['optionen'] ?? null) ? $b['optionen'] : [], static fn($o) => is_array($o) && trim((string)($o['text'] ?? '')) !== ''));
-            foreach ($n['optionen'] as $i => $o) if (($roh[$i]['arzt'] ?? false) === true) { $n['optionen'][$i]['arzt'] = true; $an++; }
+            foreach ($n['optionen'] as $i => $o) if (($roh[$i]['arzt'] ?? false) === true) {
+                $n['optionen'][$i]['arzt'] = true; $an++;
+                // „still“: diese Antwort nur als Hinweis hervorheben, kein Warnzeichen und kein Stopp-Hinweis beim Patienten
+                if ($art === 'warnzeichen' && ($roh[$i]['still'] ?? false) === true) $n['optionen'][$i]['still'] = true;
+            }
             if (!$an && empty($n['sonstiges'])) return $n;       // keine Antwort gewählt: nichts hervorzuheben
         }
         $n['arzt'] = $art;
@@ -107,7 +111,8 @@ final class Kurzfassung {
                 $texte[] = $art === 'warnzeichen' ? $name . ($w === 'nein' ? ': nein' : '') : ucfirst((string)$w);
             } elseif (in_array($b['typ'], ['auswahl', 'mehrfach'], true)) {
                 foreach (is_array($w) ? $w : ($w === null ? [] : [$w]) as $i) {
-                    if (is_int($i) && ($b['optionen'][$i]['arzt'] ?? false)) $texte[] = $b['optionen'][$i]['text'] . Bekannt::zusatz($inhalt, $b['id']);
+                    if (is_int($i) && $art === 'warnzeichen' && ($b['optionen'][$i]['still'] ?? false)) $normal[] = $name . ': ' . $b['optionen'][$i]['text'];
+                    elseif (is_int($i) && ($b['optionen'][$i]['arzt'] ?? false)) $texte[] = $b['optionen'][$i]['text'] . Bekannt::zusatz($inhalt, $b['id']);
                     elseif (is_string($i) && !self::nichts($i)) $texte[] = self::einzeilig($i);
                 }
                 if ($texte && $art === 'warnzeichen' && $b['typ'] === 'auswahl') $texte = [$name . ': ' . $texte[0]];

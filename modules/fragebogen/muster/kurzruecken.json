@@ -70,7 +70,8 @@
      {
       "text": "Krebserkrankung, jetzt oder früher",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "still": true
      },
      {
       "text": "Ungewollt Gewicht verloren",

@@ -77,6 +77,19 @@ check(!str_contains((string)json_encode($bk), 'warnzeichen') && !isset($bk['kurz
 // „Nichts davon“ neben einem Warnzeichen (älterer Briefkasten): Das Warnzeichen gilt
 check(Boegen::antwortenPruefen($b, ['a' => [0, 2], 'b' => 'ja'])['a'] === [0] && Boegen::antwortenPruefen($b, ['a' => [2]])['a'] === [2], '„Nichts davon“ verdrängt nie ein Warnzeichen');
 check(Kurzfassung::warnzeichen($b, ['antworten' => ['a' => [0], 'b' => 'nein']]) !== [], 'Warnzeichen');
+// „still“: Die Praxis sieht die Antwort als Hinweis, der Patient bekommt keine Warnung (Entscheidung des Nutzers 24.12.2026)
+foreach (['kurzruecken' => 'Krebserkrankung, jetzt oder früher', 'kurzmagen' => 'Seit mehr als 2 Tagen keine Besserung'] as $m => $text) {
+    $s = $da[$m]['daten']['bausteine'][1];
+    $i = array_search($text, array_column($s['optionen'], 'text'), true);
+    $inhalt = ['antworten' => [$s['id'] => [$i]]];
+    $sg = Boegen::fuerBriefkasten($da[$m]['daten'])['bausteine'][1]['stopp']['bei'];
+    check(($s['optionen'][$i]['still'] ?? false) && !in_array($i, $sg, true) && count($sg) === count($s['optionen']) - 2, "$m: ohne Warnung beim Patienten, alle anderen Zeichen mit");
+    check(Kurzfassung::warnzeichen($da[$m]['daten'], $inhalt) === [] && str_contains(implode('', Kurzfassung::zeilen($da[$m]['daten'], $inhalt)['normal']), $text), "$m: in der Praxis ein Hinweis, kein Warnzeichen");
+    check((Kurzbogen::inhalt($da[$m]['daten'], $inhalt)['zeilen'][0]['hinweis'] ?? false) === true, "$m: am Anliegen im Telefon farbig");
+    check(!str_contains((string)json_encode(Boegen::fuerBriefkasten($da[$m]['daten'])), 'still'), "$m: der Briefkasten erfährt es nicht");
+}
+$dr = $da['kurzdruck']['daten']['bausteine'][3];
+check(Warnzeichen::stopp($dr) === ['art' => 'heute', 'bei' => [1, 4]], 'Blutdruck über 180 warnt weiter');
 
 // ---- Gleiche Regeln in formular.js -------------------------------------------------------------------------------------------------
 $js = 'const f = require(process.argv[1]), b = JSON.parse(process.argv[2]), [a, j, c] = b.bausteine; const o = {'

@@ -19,7 +19,7 @@ final class Warnzeichen {
     /** Was der Briefkasten für den Stopp-Hinweis braucht: Art und auslösende Antworten – nicht, was die Praxis sonst hervorhebt. @return array{art:string, bei:list<int|string>}|null */
     public static function stopp(array $b): ?array {
         if (!isset($b['stopp']) || ($b['arzt'] ?? '') !== 'warnzeichen') return null;
-        $bei = ($b['typ'] ?? '') === 'janein' ? [($b['arzt_nein'] ?? false) === true ? 'nein' : 'ja'] : array_keys(array_filter($b['optionen'] ?? [], static fn($o) => ($o['arzt'] ?? false) === true));
+        $bei = ($b['typ'] ?? '') === 'janein' ? [($b['arzt_nein'] ?? false) === true ? 'nein' : 'ja'] : array_keys(array_filter($b['optionen'] ?? [], static fn($o) => ($o['arzt'] ?? false) === true && ($o['still'] ?? false) !== true));
         return $bei ? ['art' => (string)$b['stopp'], 'bei' => $bei] : null;
     }
 
