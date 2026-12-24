@@ -297,7 +297,12 @@ try {
         $d = strlen($roh) <= 2000 ? json_decode($roh, true) : null;
         if (!is_array($d)) $json(['error' => 'Ungültige Anfrage.'], 400);
         $text = static fn(string $f): string => is_string($d[$f] ?? null) ? $d[$f] : '';
-        $json(['ok' => true] + \PraxisherzFragebogen\Zentral::kontakt($text('nummer'), $text('name'), $text('geburtsdatum')));
+        // Danach sagt die Seite, wem Nummer und Adresse gehören: die im Verzeichnis und, mit „telefon“/„email“, die gerade in den Feldern
+        $kontakt = \PraxisherzFragebogen\Zentral::kontakt($text('nummer'), $text('name'), $text('geburtsdatum'));
+        $wem = \PraxisherzFragebogen\Zentral::fremde($d, mb_substr($text('telefon'), 0, 40) ?: $kontakt['telefon'], mb_substr($text('email'), 0, 254) ?: $kontakt['email']);
+        $kontakt['fremd'] = array_map(static fn(array $f): array => ['satz' => $f['satz'], 'marke' => $f['marke'], 'frage' => \PraxisherzPatienten::fremdFrage([$f])], $wem['fremd']);
+        $kontakt['aendern'] = $wem['fremd'] && $wem['eintrag'] && $k->darfPatienten() ? '/verwaltung/patienten?id=' . (int)$wem['eintrag']['rid'] . '#fremd' : '';
+        $json(['ok' => true] + $kontakt);
     }
     if ($rel === '/wartend') {
         // Über einen festen Link ausgefüllte Bögen, die zum gewählten Patienten passen (Karte unter der Patientenkarte); „nein“ = für ihn nicht mehr fragen.
@@ -472,6 +477,7 @@ try {
                     $patient['email'] = trim((string)($_POST['email'] ?? '')) !== '' ? (string)$_POST['email'] : (string)($t2['email'] ?? '');
                     if ($weg === 'sms' && Einladungen::handy((string)$patient['telefon']) === '') throw new InvalidArgumentException('Für den Versand per SMS fehlt eine gültige Handynummer.');
                     if ($weg === 'email' && trim((string)$patient['email']) === '') throw new InvalidArgumentException('Für den Versand per E-Mail fehlt die E-Mail-Adresse.');
+                    \PraxisherzFragebogen\Zentral::fremdPruefen($patient, [$weg, ($_POST['sms_code'] ?? '') === '1' ? 'sms' : ''], (string)$patient['telefon'], (string)$patient['email'], $_POST['fremd'] ?? '');
                     // Gewählte Bögen (Kacheln mit Haken, ältere Formulare: ein „bogen“) in der Reihenfolge des Korbs (reihenfolge = Kennungen mit Komma).
                     $wahl = is_array($_POST['boegen'] ?? null) ? array_values(array_filter($_POST['boegen'], 'is_string')) : (is_string($_POST['bogen'] ?? null) ? [$_POST['bogen']] : []);
                     $folge = array_values(array_filter(explode(',', (string)($_POST['reihenfolge'] ?? '')), 'ctype_digit'));
@@ -512,7 +518,11 @@ try {
                         $e = Einladungen::eins($id);
                     }
                     if (in_array($weg, ['druck', 'pad', 'tablet'], true)) $gut = $ausgeben($e, $weg, $tablet);
-                    else Einladungen::verschicken($k, $e, [$weg], '', $praxis, $warten);
+                    else {
+                        try { \PraxisherzFragebogen\Zentral::fremdPruefen($e, [$weg], (string)$e['telefon'], (string)$e['email'], $_POST['fremd'] ?? ''); }
+                        catch (InvalidArgumentException $x) { fb_weiter($base . '/?reiter=verschickt&id=' . $id, '', $x->getMessage()); }       // an der Einladung steht es dann über dem Knopf
+                        Einladungen::verschicken($k, $e, [$weg], '', $praxis, $warten);
+                    }
                     fb_weiter($base . '/?reiter=verschickt&id=' . $id, $gut);
                 case 'senden-zurueck':
                     $darf($r['einladen']);

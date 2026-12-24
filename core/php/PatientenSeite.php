@@ -295,6 +295,7 @@ final class PatientenSeite {
                     (int)$e['hand'] === 1 ? 'hier geändert' : '']))) . '</span></div>'
                 . '<div class="pk-knoepfe"><a class="button secondary pk-knopf" href="' . V::h(self::uebersichtAdresse((int)$e['rid'])) . '">' . V::icon('person') . 'Übersicht</a><button type="button" class="pk-knopf pk-weg pk-symbol" data-ph-weg="' . self::adresse($d) . '" title="Patient entfernen (der Eintrag im Verzeichnis bleibt)" aria-label="Patient entfernen">' . V::icon('loeschen') . '</button></div></div>';
         }
+        if ($e) $o .= $this->fremdes($e);
         $t2 = $e && $e['quelle'] === 't2med';
         $nr = (string)($e['nummer'] ?? '');
         $nrFeld = '<label>Patientennummer (T2med)<input type="text" name="nummer" maxlength="12" inputmode="numeric" value="' . V::h($nr) . '"' . ($t2 ? ' readonly data-vz-nr' : '') . '></label>';
@@ -320,6 +321,15 @@ final class PatientenSeite {
         foreach ($d['verlauf'] as $v) $verlauf .= '<li><span class="muted">' . V::h(date('d.m.Y H:i', (int)$v['zeit'])) . '</span> ' . V::h((string)$v['text']) . ((string)$v['wer'] !== '' ? ' <span class="muted">· ' . V::h((string)$v['wer']) . '</span>' : '') . '</li>';
         $o .= '<details class="fold"><summary>Verlauf</summary>' . ($verlauf !== '' ? '<ul class="vz-verlauf">' . $verlauf . '</ul>' : '<p class="muted">Noch keine Änderungen.</p>') . '</details>';
         return $o . '<div class="vz-reihe">' . $this->loeschen($e, 'patient') . '</div>';
+    }
+
+    /** Hinweis: Beim Patienten steht die Nummer oder Adresse eines Heims oder einer Auskunftsperson. Alle Wege hinaus richten sich danach (Verzeichnis::fremderKontakt). */
+    private function fremdes(array $e): string {
+        $o = '';
+        foreach (Verzeichnis::fremdeKontakte($e) as $f) $o .= '<div class="vz-mail' . ($f['fest'] || $f['widerrufen'] ? ' err' : '') . '"' . ($o === '' ? ' id="fremd"' : '') . '><p><strong>' . V::h($f['satz']) . '</strong> ' . V::h($f['wert'] . ($f['fest'] || $f['widerrufen']
+            ? ' ist hier eingetragen. Von selbst geht dorthin nichts, vor jeder Nachricht wird gefragt.' : ' ist hier auch als seine eigene eingetragen.')) . '</p><div class="vz-reihe">'
+            . $this->form('fremd-entfernen', '<input type="hidden" name="rid" value="' . (int)$e['rid'] . '"><input type="hidden" name="wert" value="' . V::h($f['wert']) . '"><button class="secondary" title="Nur beim Patienten entfernen" data-loeschen="Beim Patienten entfernen?">Entfernen</button>', '', 'inline') . '</div></div>';
+        return $o;
     }
 
     /**
@@ -376,7 +386,8 @@ final class PatientenSeite {
         $rid = '<input type="hidden" name="rid" value="' . (int)$e['rid'] . '">';
         $stand = (string)$e['einw'];
         $am = date('d.m.Y', (int)$e['einw_zeit']);
-        $kontakt = (string)$e['email'] !== '' || Verzeichnis::handyVon($e) !== '';
+        $kann = Verzeichnis::eigenerKontakt($e);
+        $kontakt = $kann !== ['email' => '', 'handy' => ''];
         $schriftlich = Verzeichnis::ohneRueckfrage($e);
         $bis = 'Bis zur Unterschrift fragt Praxisherz vor jedem Versand nach.';
         [$klasse, $titel, $text] = match (true) {
@@ -394,7 +405,7 @@ final class PatientenSeite {
             $mehr .= '<p><span class="tag warn">Angefordert</span> Fragebogen zur Einwilligung am ' . date('d.m.Y H:i', (int)$e['anfrage']) . ' angefordert – das Modul Fragebogen schickt ihn in der nächsten Minute.</p>';
         } elseif (!$schriftlich) {
             if ((string)($e['anfrage_stand'] ?? '') !== '') $mehr = '<p class="error">Fragebogen nicht geschickt: ' . V::h(Verzeichnis::ANFRAGE_GRUND[$e['anfrage_stand']] ?? 'unbekannter Grund') . '.</p>';
-            if ($this->fragebogen && $kontakt) $k .= $this->form('anfordern', $rid . '<button class="primary mit-icon" title="Geht ' . ((string)$e['email'] !== '' ? 'per E-Mail' : 'per SMS') . ' an den Patienten; er wählt dort und unterschreibt">' . V::icon('mail') . 'Fragebogen schicken</button>', '', 'inline');
+            if ($this->fragebogen && $kontakt) $k .= $this->form('anfordern', $rid . '<button class="primary mit-icon" title="Geht ' . ($kann['email'] !== '' ? 'per E-Mail' : 'per SMS') . ' an den Patienten; er wählt dort und unterschreibt">' . V::icon('mail') . 'Fragebogen schicken</button>', '', 'inline');
         }
         if (Verzeichnis::allesMuendlichFelder($e)) $k .= '<button class="secondary" form="vz-haupt" name="alles" value="1" title="Setzt alles Offene auf Ja: E-Mail, SMS, Erinnerungen, Rechnungen und Dokumente per E-Mail">Allem mündlich zugestimmt</button>';
         $setzen = fn(string $wert, string $wort, string $frage): string => $this->form('einwilligung', $rid . '<input type="hidden" name="stand" value="' . $wert . '"><input type="hidden" name="quelle" value="hand"><button class="secondary"' . ($frage !== '' ? ' data-frage="' . $frage . '"' : '') . '>' . $wort . '</button>', '', 'inline');

@@ -2002,7 +2002,21 @@ $V::$nurLesen = true; $V::zuruecksetzen();
 check($Z::auftraege($k, 'Praxis') === 0, 'ohne E-Mail und Handy nichts geschickt');
 $V::$nurLesen = false; $V::zuruecksetzen(); $V::meldungen(['fragebogen']);
 check($V::eintrag($ewOhne)['anfrage_stand'] === 'adresse' && (int)$V::eintrag($ewOhne)['anfrage'] === 0, 'Grund zurückgemeldet');
-$V::$besitzerVon = null;
+// Nur Adresse und Nummer eines Heims: von selbst nie dorthin; hat der Patient daneben eine eigene Handynummer, geht es per SMS an sie
+$V::speichern(0, ['name' => 'Seniorenheim Beispiel', 'kurz' => 'SH Beispiel', 'telefon' => '0171 4445556', 'fax' => '', 'email_fest' => 'station@example.org', 'kim' => ''], 'fest', 'Test');
+$ewHeim = static function (array $tel) use ($V, $ewOhne, $ewDir): void {
+    $V::$nurLesen = false; $V::zuruecksetzen();
+    $V::speichern($ewOhne, ['nummer' => '4712', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '12.05.1985', 'tel' => $tel, 'handy' => '0171 4445556', 'email' => 'station@example.org'], 'patient', 'Test');
+    (new PDO("sqlite:$ewDir/patienten/patienten.sqlite"))->exec('UPDATE patienten SET anfrage = ' . count($tel) . " + 6 WHERE rid = $ewOhne");
+    $V::$nurLesen = true; $V::zuruecksetzen();
+};
+$ewHeim([]); $ewZahl = static fn(): int => (int)Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen')->fetchColumn(); $ewVor = $ewZahl();
+check($Z::auftraege($k, 'Praxis') === 0 && $ewZahl() === $ewVor, 'nichts ans Heim');
+$V::$nurLesen = false; $V::zuruecksetzen(); $V::meldungen(['fragebogen']);
+check($V::eintrag($ewOhne)['anfrage_stand'] === 'fremd', 'Grund steht am Patienten');
+$ewHeim(['0170 7654321']);
+check($Z::auftraege($k, 'Praxis') === 1 && Speicher::pdo()->query('SELECT telefon || email FROM einladungen ORDER BY rowid DESC LIMIT 1')->fetchColumn() === '+491707654321', 'an die eigene Nummer');
+$V::$nurLesen = false; $V::zuruecksetzen(); $V::$besitzerVon = null;
 exec('rm -r ' . escapeshellarg($ewDir));
 
 // ---- Vertretungsanfrage der Basis: Auftrag im Paket „zeiten“, Antwortseite ohne Geburtsdatum, Antwort als Datei an die Basis ----

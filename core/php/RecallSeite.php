@@ -157,11 +157,14 @@ final class RecallSeite {
         $mehr = $gruppe === 'ohne' && $this->verzeichnis ? '<span class="rc-mehr">' . $this->eintragen((int)$x['rid'], '#einwilligungen', 'Zustimmung eintragen') . '</span>' : '';
         if ($gruppe === 'faellig') $k .= $this->form('schicken', $felder, '<button class="ib haupt" type="submit" title="Diesen schicken" aria-label="Diesen schicken">' . V::icon('senden') . '</button>');
         if ($gruppe === 'anrufen') {
-            $nr = Verzeichnis::eintrag((int)$x['rid'])['telefone'][0] ?? '';
+            $e = Verzeichnis::eintrag((int)$x['rid']);
+            $nr = $e['telefone'][0] ?? '';
             // Wählt sofort (core.js Praxisherz.anrufen); die Rückmeldung steht im eigenen Rahmen dieser Zeile, „Angerufen“ bleibt ein eigener Klick.
             if ($nr !== '' && $this->telefon) $k .= '<section class="rc-ruf"><button class="ib haupt" type="button" data-rc-anrufen="' . V::h((string)$nr) . '" title="Anrufen" aria-label="Anrufen">' . V::icon('anruf') . '</button></section>';
             elseif ($nr !== '') $neben[] = 'Tel. ' . $nr;
             else $mehr = '<span class="rc-mehr muted">Keine Telefonnummer.' . $this->eintragen((int)$x['rid'], '#vz-handy', 'Eintragen') . '</span>';
+            // Nummer oder Adresse gehört einem Heim: dort steht der Hinweis mit „Entfernen“
+            if ($e && $x['fehler'] !== '' && $this->verzeichnis && Verzeichnis::fremdeKontakte($e)) $mehr .= '<span class="rc-mehr">' . $this->eintragen((int)$x['rid'], '#fremd', 'Im Verzeichnis ändern') . '</span>';
             $k .= $ib('angerufen', 'haken', 'Angerufen') . ($x['fehler'] !== '' ? $ib('nochmal', 'zurueck', 'Noch einmal schicken') : '');
         }
         if ($gruppe === 'warte' && $x['stand'] === 'warte') $k .= $ib('zurueck', 'zurueck', 'Aus der Warteliste nehmen');

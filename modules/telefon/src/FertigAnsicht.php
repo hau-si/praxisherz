@@ -21,12 +21,16 @@ final class FertigAnsicht extends Ansicht {
 
     /** Der Text, der mit einem Klick hinausgeht, und an welche Nummer. */
     public static function sofortText(array $s): string {
-        return '<p class="tf-sofort-text"><small>SMS an ' . tf_h(self::nummerLesbar($s['an'])) . ', danach erledigt:</small> ' . tf_h($s['text']) . '</p>';
+        return '<p class="tf-sofort-text"><small>SMS an ' . tf_h(self::nummerLesbar($s['an'])) . ', danach erledigt:</small> ' . tf_h($s['text']) . '</p>' . self::fremdText($s);
     }
 
-    /** Hinweis neben der Nummer, wenn die Nachricht nicht an den Patienten, sondern an seine Auskunftsperson ginge. */
+    /** Rückfrage am Senden-Knopf, wenn die Nachricht an ein Heim ginge (Sofort::hinweis). */
+    public static function fremdFrage(array $f): string { return ($f['frage'] ?? '') !== '' ? ' data-frage="' . tf_h($f['frage']) . '"' : ''; }
+
+    /** Hinweis neben der Nummer, wenn die Nachricht nicht (nur) an den Patienten ginge, sondern an seine Auskunftsperson oder sein Heim. */
     public static function fremdText(array $f): string {
-        return ($f['wem'] ?? '') === '' ? '' : '<p class="tf-sms-nein">' . self::sym('warnung') . ' Die Nummer gehört ' . tf_h($f['wem']) . ', nicht dem Patienten.</p>';
+        $satz = ($f['wem'] ?? '') !== '' ? 'Die Nummer gehört ' . (($f['auch'] ?? false) ? 'auch ' : '') . $f['wem'] . (($f['auch'] ?? false) ? '' : ', nicht dem Patienten') . '.' : (string)($f['satz'] ?? '');
+        return $satz === '' ? '' : '<p class="tf-sms-nein">' . self::sym('warnung') . ' ' . tf_h($satz) . '</p>';
     }
 
     /** „+491701234567“ → „0170 1234567“ */
@@ -54,8 +58,9 @@ final class FertigAnsicht extends Ansicht {
             $eben = self::ebenVergeblich($v['stand']);
             $dazu('tf-nicht', 'anruf', 'Nicht erreicht', self::nichtTeil($v, $f, $formular, $eben), $eben);
         }
+        $wem = ($f['fremd'] ?? '') !== '' ? ['fremd' => (string)$f['fremd']] : [];
         if (($f['karte'] ?? '') !== '') $dazu('tf-karte', 'karte', 'Karte fehlt', '<h3>Bitte mit der Versichertenkarte kommen</h3>' . $text($f['karte'])
-            . $formular('vorgang-karte', '<button class="primary mit-icon" type="submit" data-wartet="Wird geschickt …">' . self::sym('senden') . $was . ' schicken und warten</button>', 'tf-inline')
+            . $formular('vorgang-karte', '<button class="primary mit-icon" type="submit" data-wartet="Wird geschickt …"' . self::fremdFrage($f) . '>' . self::sym('senden') . $was . ' schicken und warten</button>', 'tf-inline', $wem)
             . '<small class="muted">Das Anliegen wartet dann ' . Wiedervorlage::KARTE_TAGE . ' Tage unter „Später“ und kommt von selbst wieder nach oben.</small>', $post === 'vorgang-karte' && !empty($c['misslungen']));
         if (($f['termin'] ?? '') !== '') {
             $auf = $post === 'vorgang-termin' && !empty($c['misslungen']);
@@ -66,8 +71,8 @@ final class FertigAnsicht extends Ansicht {
                 . $text($f['termin'], ' data-tf-termin-text')
                 . '<p class="error tf-termin-warnung" data-tf-termin-warnung role="status" hidden></p>'
                 . '<label class="check tf-termin-trotzdem" data-tf-termin-trotzdem' . ($trotzdem ? '' : ' hidden') . '><input type="checkbox" name="trotzdem" value="1"> Trotzdem mitteilen</label>'
-                . '<button class="primary mit-icon" type="submit" data-wartet="Wird geschickt …">' . self::sym('senden') . 'Mitteilen und erledigt</button>'
-                . '<small class="muted">Der Grund des Termins steht nie in der Nachricht. Den Termin bitte wie gewohnt in T2med eintragen.</small>', 'tf-form tf-termin'), $auf);
+                . '<button class="primary mit-icon" type="submit" data-wartet="Wird geschickt …"' . self::fremdFrage($f) . '>' . self::sym('senden') . 'Mitteilen und erledigt</button>'
+                . '<small class="muted">Der Grund des Termins steht nie in der Nachricht. Den Termin bitte wie gewohnt in T2med eintragen.</small>', 'tf-form tf-termin', $wem), $auf);
         }
         return $knoepfe === '' ? '' : '<div class="tf-weitere" role="group" aria-label="Weitere Antworten">' . $knoepfe . '</div>' . $felder;
     }
@@ -84,7 +89,7 @@ final class FertigAnsicht extends Ansicht {
         $o = '<h3>' . ($eben ? 'Nicht erreicht? Wie geht es weiter?' : 'Nicht erreicht – wie geht es weiter?') . '</h3><div class="tf-nicht">'
             . $formular('vorgang-nicht', '<button class="secondary mit-icon" type="submit" name="was" value="stunde">' . self::sym('uhr') . 'In 1 Stunde noch mal</button>'
                 . '<button class="secondary mit-icon" type="submit" name="was" value="morgen">' . self::sym('kalender') . $h(mb_strtoupper(mb_substr($morgen, 0, 1)) . mb_substr($morgen, 1)) . '</button>'
-                . (($f['nicht'] ?? '') !== '' ? '<button class="secondary mit-icon" type="submit" name="was" value="sms" data-wartet="Wird geschickt …">' . self::sym('sms') . 'SMS: Wir haben versucht, Sie zu erreichen</button>' : ''), 'tf-nicht-form') . '</div>';
+                . (($f['nicht'] ?? '') !== '' ? '<button class="secondary mit-icon" type="submit" name="was" value="sms" data-wartet="Wird geschickt …"' . self::fremdFrage($f) . '>' . self::sym('sms') . 'SMS: Wir haben versucht, Sie zu erreichen</button>' : ''), 'tf-nicht-form', ($f['nicht'] ?? '') !== '' && ($f['fremd'] ?? '') !== '' ? ['fremd' => (string)$f['fremd']] : []) . '</div>';
         if (($f['nicht'] ?? '') !== '') $o .= '<p class="tf-sofort-text"><small>Die SMS an ' . $h(self::nummerLesbar($f['an'])) . ':</small> ' . $h($f['nicht']) . '</p>' . self::fremdText($f);
         return $o . '<small class="muted">Das Anliegen kommt dann von selbst wieder nach oben' . (($f['nicht'] ?? '') !== '' ? ', nach der SMS am nächsten Praxistag' : '') . '.</small>';
     }

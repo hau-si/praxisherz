@@ -83,6 +83,37 @@ $ichE = Verzeichnis::nachPatientennummer($ich['nummer']);
 $fk = Verzeichnis::fremderKontakt($ichE, '+491714445556');
 check($fk['fest'] && str_contains($fk['wem'], 'SH Beispiel') && Verzeichnis::fremderKontakt($ichE, 'Station@example.org')['fest'] && Verzeichnis::fremderKontakt($ichE, '0170 1112223') !== null && !Verzeichnis::fremderKontakt($ichE, '0170 1112223')['fest']
     && Verzeichnis::fremderKontakt($ichE, '0170 9998887') === null && Verzeichnis::fremderKontakt($ichE, 'ich@example.org') === null, 'wem ein Kontakt gehört: ' . json_encode($fk));
+check($fk['satz'] === 'Die Handynummer gehört SH Beispiel WB 1, nicht dem Patienten.' && Verzeichnis::fremderKontakt([], 'station@example.org')['satz'] === 'Die E-Mail-Adresse gehört SH Beispiel, nicht dem Patienten.'
+    && Verzeichnis::fremderKontakt($ichE, '0170 1112223')['satz'] === 'Die Handynummer gehört auch Anna Beispiel.' && !Verzeichnis::fremderKontakt($ichE, '0170 1112223')['widerrufen'] && Verzeichnis::fremderKontakt([], '0170 1112223') === null, 'Satz für die Seite');
+// Beim Patienten eingetragen: von selbst nie dorthin; Kasse und Dokumente machen das Ziel einer Nachricht nie zur Angabe des Patienten
+foreach (['kasse', 'dokumente'] as $modul) check(Verzeichnis::melden(['format' => 1, 'patient' => $ich, 'handy' => '0171 4445556', 'email' => 'station@example.org'], $modul) === 'gleich', "$modul trägt das Heim nicht ein");
+check(Verzeichnis::fremdeKontakte($ichE) === [] && Verzeichnis::eigenerKontakt($ichE) === ['email' => '', 'handy' => '+491709998887'], 'nur eigene Angaben: nichts zu zeigen');
+// Familiennummer ohne Eintrag als Auskunftsperson und ein Heim ohne Handynummer: nichts zu fragen
+$fam = Verzeichnis::speichern(0, ['nummer' => '4998', 'vorname' => 'Fritz', 'nachname' => 'Familie', 'geburt' => '01.01.2015', 'handy' => $ichE['handy']], 'patient', 'Test');
+$nurFest = Verzeichnis::speichern(0, ['name' => 'Heim nur Festnetz', 'telefon' => '030 5559900', 'fax' => '', 'email_fest' => '', 'kim' => ''], 'fest', 'Test');
+$famE = Verzeichnis::eintrag($fam);
+check($famE['handy'] !== '' && Verzeichnis::fremderKontakt($famE, $famE['handy']) === null && Verzeichnis::fremdeKontakte($famE) === [] && Verzeichnis::eigenerKontakt($famE)['handy'] === $famE['handy']
+    && Verzeichnis::fremderKontakt(Verzeichnis::eintrag($max), $famE['handy']) === null && Verzeichnis::fremderKontakt($famE, '') === null, 'gemeinsame Familiennummer blockiert nichts');
+Verzeichnis::entfernen($fam); Verzeichnis::entfernen($nurFest);
+$ohneHeim = Verzeichnis::eintrag($max);
+Verzeichnis::speichern($max, ['handy' => '0171 4445556', 'email' => 'station@example.org', 'tel' => ['030 1234567', '0171 / 4445556', '0170 1112223', '0170 9998887'], 'tel_art' => ['Privat']] + $maxF, 'patient', 'Test');
+$ichH = Verzeichnis::eintrag($max);
+check(array_column(Verzeichnis::fremdeKontakte($ichH), 'fest', 'wert') === ['station@example.org' => true, '+491714445556' => true, '0170 1112223' => false], 'Hinweise: ' . json_encode(array_column(Verzeichnis::fremdeKontakte($ichH), 'wert')));
+check(Verzeichnis::eigenerKontakt($ichH) === ['email' => '', 'handy' => '+491701112223'], 'die geteilte Nummer darf');
+Verzeichnis::auskunftWiderrufen($max, $a1, 'Carla', '');
+check(Verzeichnis::fremderKontakt($ichH, '0170 1112223')['widerrufen'] && !str_contains(Verzeichnis::fremderKontakt($ichH, '0170 1112223')['satz'], 'Anna') && Verzeichnis::eigenerKontakt($ichH)['handy'] === '+491709998887', 'widerrufen: die nächste eigene');
+Verzeichnis::auskunftWiderrufen($max, $a1, 'Carla', '', true);
+Verzeichnis::speichern($max, ['handy' => '0171 4445556', 'email' => 'station@example.org', 'tel' => ['030 1234567']] + $maxF, 'patient', 'Test');
+wirft(static fn() => Verzeichnis::anfordern($max, 'Carla'), 'Fragebogen nur an den Patienten', 'gehört SH Beispiel');
+wirft(static fn() => Verzeichnis::fremdenKontaktEntfernen($max, '030 1234567', 'Carla'), 'eigene Nummer bleibt', 'steht nicht mehr');
+Verzeichnis::speichern($max, ['handy' => '0171 4445556', 'email' => 'station@example.org', 'tel' => ['030 1234567', '01714445556'], 'tel_art' => ['Privat', 'Station']] + $maxF, 'patient', 'Test');
+Verzeichnis::fremdenKontaktEntfernen($max, '+491714445556', 'Carla');
+$da = Verzeichnis::eintrag($max);
+check([$da['handy'], $da['telefone'], $da['nummern'][0]['art'], $da['email']] === ['', ['030 1234567'], 'Privat', 'station@example.org'], 'Handyfeld und Telefonliste, sonst nichts');
+Verzeichnis::fremdenKontaktEntfernen($max, 'station@example.org', 'Carla');
+$v = Verzeichnis::verlauf($max);
+check(Verzeichnis::eintrag($max)['email'] === '' && Verzeichnis::fremdeKontakte(Verzeichnis::eintrag($max)) === [] && in_array('Fremde E-Mail-Adresse entfernt', array_column($v, 'text'), true) && !str_contains(json_encode($v), 'station@'), 'Verlauf ohne Adresse');
+Verzeichnis::speichern($max, ['handy' => $ohneHeim['handy'], 'tel' => $ohneHeim['telefone']] + $maxF, 'patient', 'Test');
 Verzeichnis::entfernen($heimE);
 Verzeichnis::einstellungenSpeichern(['ortsvorwahl' => '040']);
 Verzeichnis::auskunftSpeichern($max, $tom, ['name' => 'Tom Muster', 'art' => 'kind', 'telefon' => '7778889', 'umfang' => 'termine', 'bis' => $de(30)], 'Carla');
@@ -214,6 +245,16 @@ check($bb->get("$p?id=$max&a=$a1")->status === 200 && !str_contains($bb->get("$p
 $r = $b->post($p, ['aktion' => 'auskunft-pad', 'rid' => (string)$max, 'aid' => (string)$a1]);
 check($r->status === 303 && preg_match('#^/signatur/\?auskunft=([0-9a-f]{16})$#D', (string)$r->header('Location'), $mm) === 1 && is_file(Auskunft::$ordner . '/auskunft-' . $mm[1] . '.json'), 'ans Pad: ' . $r->header('Location'));
 check(str_contains($b->get("$p?id=$max&a=$a1")->body, 'auf die Unterschrift am Pad'), 'wartet');
+
+// ---- Nummer eines Heims beim Patienten: Hinweis mit „Entfernen“, nichts von selbst ----
+$hz = Verzeichnis::speichern(0, ['name' => 'Seniorenheim Beispiel', 'kurz' => 'SH Beispiel', 'telefon' => '0171 4445556', 'fax' => '', 'email_fest' => 'station@example.org', 'kim' => ''], 'fest', 'Anna');
+$fremdMax = Verzeichnis::speichern(0, ['nummer' => '4999', 'vorname' => 'Rita', 'nachname' => 'Heim', 'geburt' => '01.01.1935', 'handy' => '0171 4445556'], 'patient', 'Test');
+$h = $b->get("$p?id=$fremdMax")->body;
+check(str_contains($h, 'id="fremd"') && str_contains($h, 'Die Handynummer gehört SH Beispiel, nicht dem Patienten.') && str_contains($h, 'value="fremd-entfernen"') && str_contains($h, 'data-loeschen="Beim Patienten entfernen?"')
+    && !str_contains($h, 'Fragebogen schicken') && !str_contains($b->get("$p?id=$max")->body, 'fremd-entfernen'), 'Hinweis nur, wo etwas fremd ist');
+$r = $b->post($p, ['aktion' => 'fremd-entfernen', 'rid' => (string)$fremdMax, 'wert' => '+491714445556']);
+check($r->status === 303 && (string)$r->header('Location') === "$p?id=$fremdMax" && Verzeichnis::eintrag($fremdMax)['handy'] === '' && Verzeichnis::eintrag($hz)['wege']['telefon'] === '0171 4445556' && !str_contains($b->get("$p?id=$fremdMax")->body, 'fremd-entfernen'), 'mit einem Klick entfernt, das Heim behält sie');
+Verzeichnis::entfernen($fremdMax); Verzeichnis::entfernen($hz);
 
 // ---- Patientenkarte ----
 $frage = static fn(Browser $b, array $j = []): array => json_decode($b->defaultWeb()->handle(new Request('POST', '/patienten/karte', [], [], [Auth::COOKIE => $b->cookie],

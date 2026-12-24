@@ -2513,6 +2513,44 @@ final class PraxisherzPatienten {
     }
 
     /**
+     * Vor jeder Nachricht an einen Patienten: Welche dieser Nummern und Adressen gehören nicht (nur) ihm, sondern einem Heim oder einer Auskunftsperson
+     * (Verzeichnis::fremderKontakt, die eine Regel für alle Module)? Von selbst geht nichts hinaus, wenn eine davon fest ist; von Hand steht satz auf der Seite,
+     * der Knopf fragt nach und schickt die marke mit (fremdPruefen). $e = Eintrag im Verzeichnis, null = nicht dort. Leer = alles wie immer (auch ohne Verzeichnis).
+     * @return list<array{wem:string, fest:bool, widerrufen:bool, satz:string, marke:string}>
+     */
+    public static function fremd(?array $e, string ...$kontakte): array {
+        $k = self::verzeichnis();
+        $o = [];
+        foreach ($k && method_exists($k, 'fremderKontakt') ? $kontakte : [] as $kontakt) {
+            try { $f = $k::fremderKontakt($e ?? ['rid' => 0], $kontakt); } catch (\PDOException) { $f = null; }
+            if ($f) $o[] = $f + ['marke' => substr(hash('sha256', $f['satz'] . '|' . ($k::handy($kontakt) ?: mb_strtolower(trim($kontakt)))), 0, 16)];
+        }
+        return $o;
+    }
+
+    /** Rückfrage am Senden-Knopf (data-frage), wenn etwas an ein Heim oder an jemanden mit widerrufener Auskunft ginge; '' = keine. */
+    public static function fremdFrage(array $fremd): string { return array_filter($fremd, static fn(array $f): bool => $f['fest'] || $f['widerrufen']) ? 'Trotzdem dorthin senden?' : ''; }
+
+    /** Marken derer, an die auch von selbst etwas gehen darf (gemeinsame Nummer mit einer Auskunftsperson): für Dienste, die niemanden fragen können. */
+    public static function fremdVonSelbst(array $fremd): string { return implode(',', array_column(array_filter($fremd, static fn(array $f): bool => !$f['fest'] && !$f['widerrufen']), 'marke')); }
+
+    /** Hinweis im Formular vor dem Senden-Knopf, mit den Marken (Feld „fremd“) und dem Weg zum Patienten im Verzeichnis; '' ohne fremde Nummer. $feld: Attribute des versteckten Felds (form="…"). */
+    public static function fremdHinweis(array $fremd, ?array $e, PraxisherzModul $k, string $feld = ''): string {
+        if (!$fremd) return '';
+        $h = static fn(string $t): string => htmlspecialchars($t, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $frage = self::fremdFrage($fremd) !== '';
+        return '<div class="ph-fremd' . ($frage ? ' stark' : '') . '" role="note">' . $k->symbol($frage ? 'warnung' : 'info') . '<p>' . $h(implode(' ', array_unique(array_column($fremd, 'satz'))))
+            . (($rid = (int)($e['rid'] ?? 0)) > 0 && $k->darfPatienten() ? ' <a href="/verwaltung/patienten?id=' . $rid . '#fremd">Im Verzeichnis ändern</a>' : '') . '</p><input type="hidden" name="fremd" value="' . $h(implode(',', array_column($fremd, 'marke'))) . '"' . $feld . '></div>';
+    }
+
+    /** Hat die Person am Bildschirm alles gesehen, was fremd() jetzt sagt? $gezeigt = Marken mit Komma aus dem Formular. '' = ja, sonst die Meldung (nichts senden). */
+    public static function fremdPruefen(array $fremd, mixed $gezeigt): string {
+        $da = is_string($gezeigt) ? explode(',', $gezeigt) : [];
+        $neu = array_filter($fremd, static fn(array $f): bool => !in_array($f['marke'], $da, true));
+        return $neu ? implode(' ', array_column($neu, 'satz')) . ' Es wurde nichts verschickt. Bitte prüfen und noch einmal senden.' : '';
+    }
+
+    /**
      * Seit wann gehört diese Patientennummer der Person im Verzeichnis (0 = schon immer oder nicht bekannt)? Was ein Modul nur unter der Nummer gemerkt hat, gilt
      * erst ab dann: Davor gehörte sie jemand anderem.
      */

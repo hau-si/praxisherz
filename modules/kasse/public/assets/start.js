@@ -343,7 +343,8 @@ function zeile(invoice) {
         + ' Zum Verschicken das Kästchen anhaken und in der Leiste versenden.';
       marken.append(t);
     }
-    else if (v.wunsch) { const t = el('span', (v.wunsch === 'mail' ? 'E-Mail' : 'Post') + ' nicht möglich', 'tag warn'); marken.append(t); if (v.grund) marken.append(el('small', v.grund)); }
+    else if (v.wunsch) { const t = el('span', (v.wunsch === 'mail' ? 'E-Mail' : 'Post') + ' nicht möglich', 'tag warn'); marken.append(t); if (v.grund) marken.append(el('small', v.grund));
+      if (v.fremd && v.rid && rechte.patienten) marken.append(Object.assign(el('a', 'Im Verzeichnis ändern'), {href: '/verwaltung/patienten?id=' + v.rid + '#fremd'})); }
   }
   const knoepfe = el('span', '', 'vg-aktionen');
   knoepfe.append(symbolKnopf(invoice.parked ? 'holen' : 'zurueck', invoice.parked ? 'Zurückholen (wieder unter „Offen“)' : 'Zurückstellen (aus „Offen“ ausblenden)', () => marke(invoice, 'parked', !invoice.parked)));
@@ -375,7 +376,11 @@ function versandLeiste() {
     const wahl = items.filter(i => markiert.has(i.id) && !wartet(i)), plan = w => wahl.filter(i => (i.versand || {}).weg === w);
     const post = plan('post'), mail = plan('mail'), aus = wahl.length - post.length - mail.length;
     const zeilen = [['Per Post', post.length + (post.some(i => i.versand.duplikat) ? ' (davon ' + post.filter(i => i.versand.duplikat).length + ' mit Duplikat)' : '')], ['Per E-Mail', String(mail.length) + (mail.length ? ' (verschlüsselt)' : '')]];
-    if (aus) zeilen.push(['Ausgelassen', aus + ' (kein Versandweg gespeichert oder Versand nicht möglich)']);
+    // Adresse oder Nummer eines Heims: geht hier nie mit; eine Auskunftsperson hat dieselbe Nummer: nur sagen
+    for (const i of wahl.filter(i => i.versand?.fremd)) zeilen.push(['Ausgelassen', 'Rechnung ' + i.number + ': ' + i.versand.grund]);
+    for (const i of mail.filter(i => i.versand.hinweis)) zeilen.push(['Hinweis', 'Rechnung ' + i.number + ': ' + i.versand.hinweis]);
+    const uebrig = aus - wahl.filter(i => i.versand?.fremd).length;
+    if (uebrig) zeilen.push(['Ausgelassen', uebrig + ' (kein Versandweg gespeichert oder Versand nicht möglich)']);
     // Per E-Mail ohne schriftliche Einwilligung (Fragebogen, Unterschrift am Pad): nur nach dieser Warnung; gilt dann als mündlich (Praxis → Verzeichnis).
     const ohne = mail.filter(i => i.versand.ohne_einwilligung).length;
     if (ohne) zeilen.push(['Achtung', ohne + ' per E-Mail ohne schriftliche Einwilligung – nur senden, wenn diese Patienten mündlich zugestimmt haben; das wird mit Ihrem Namen vermerkt.']);

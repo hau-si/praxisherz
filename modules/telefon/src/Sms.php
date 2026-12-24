@@ -33,13 +33,23 @@ final class Sms {
     /** Nummern des Patienten für die Auswahl: Handynummern zuerst, Festnetz dahinter (dorthin kommt eine SMS meist nicht an). @return list<array{nummer:string,anzeige:string,mobil:bool}> */
     public static function nummern(array $patient): array {
         $o = [];
-        foreach ((array)($patient['telefone'] ?? []) as $t) {
+        foreach ([...(array)($patient['telefone'] ?? []), FertigAnsicht::nummerLesbar((string)($patient['handy'] ?? ''))] as $t) {       // handy: im Verzeichnis ein eigenes Feld
             $n = self::nummer((string)$t);
             if ($n !== '' && !isset($o[$n])) $o[$n] = ['nummer' => $n, 'anzeige' => trim((string)$t), 'mobil' => self::mobil($n)];
         }
         $o = array_values($o);
         usort($o, static fn($a, $b) => (int)$b['mobil'] <=> (int)$a['mobil']);
         return $o;
+    }
+
+    /** Eintrag im Verzeichnis der Basis zum Patienten der Seite SMS: aus T2med, sonst der gewählte (?nr=, nur mit Recht); null = keiner. */
+    public static function eintrag(\PraxisherzModul $k): ?array {
+        if (($a = Akte::aktuell($k)) !== null) {
+            $v = \PraxisherzPatienten::verzeichnis();
+            try { return $v ? $v::sicher(['nummer' => (string)$a['patient']['nummer'], 'vorname' => (string)$a['patient']['vorname'], 'nachname' => (string)$a['patient']['nachname'], 'geburtsdatum' => (string)$a['patient']['geburt']]) : null; } catch (\PDOException) { return null; }
+        }
+        $nr = is_string($_GET['nr'] ?? null) ? $_GET['nr'] : '';
+        return $nr !== '' && $k->recht('patienten') ? Verzeichnis::nachPatientennummer($nr) : null;
     }
 
     /** Werte für die Platzhalter der Antworttexte aus dem Patienten (wie ein Anliegen). */

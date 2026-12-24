@@ -50,7 +50,8 @@ final class Verzeichnis {
     public const PRUEFUNG_MAX = 60;
     /** Warum das Modul Fragebogen einen angeforderten Fragebogen zur Einwilligung nicht schicken konnte (anfrage_stand). */
     public const ANFRAGE_GRUND = ['adresse' => 'Keine E-Mail-Adresse und keine Handynummer', 'bogen' => 'Kein Bogen zur Einwilligung eingestellt (Fragebogen → Einstellungen → Einwilligung)',
-        'versand' => 'Versand gescheitert (bitte prüfen: Einrichtung → Verbindungen → E-Mail und Einrichtung → Verbindungen → SMS)', 'daten' => 'Name oder Geburtsdatum fehlt'];
+        'versand' => 'Versand gescheitert (bitte prüfen: Einrichtung → Verbindungen → E-Mail und Einrichtung → Verbindungen → SMS)', 'daten' => 'Name oder Geburtsdatum fehlt',
+        'fremd' => 'Die eingetragene Adresse oder Nummer gehört nicht dem Patienten'];
     /** Ordner des Verzeichnisses (Tests setzen ihn). */
     public static string $ordner = '/var/lib/praxisherz/patienten';
     /** Ordner der Meldungen der Module (Tests setzen ihn). */
@@ -642,22 +643,83 @@ final class Verzeichnis {
         $vw = self::einstellungen()['ortsvorwahl'];
         $k = self::schluessel($nummer, $vw);
         if ($k === null || !in_array($feld, ['fax', 'telefon'], true)) return null;
-        foreach (self::festWege() as $w) if ($w[$feld] !== '' && self::schluessel((string)$w[$feld], $vw) === $k) return $w;
+        foreach (self::festWege('', 20000) as $w) if ($w[$feld] !== '' && self::schluessel((string)$w[$feld], $vw) === $k) return $w;
         return null;
     }
 
     /**
-     * Gehört diese Handynummer oder E-Mail-Adresse nicht (nur) dem Patienten? null = seine eigene oder unbekannt. fest = Heim, Pflegedienst …: dorthin geht nie eine
-     * Nachricht für ihn, auch wenn sie als seine eigene eingetragen ist; sonst eine Auskunftsperson (auch eine frühere) mit derselben Nummer: vorher fragen.
-     * @return ?array{wem:string, fest:bool}
+     * Gehört diese Nummer oder E-Mail-Adresse nicht (nur) dem Patienten? null = seine eigene oder unbekannt. Einzige Regel für alle Wege hinaus:
+     * fest = Heim, Pflegedienst …, auch wenn sie als seine eigene eingetragen ist: nie von selbst, von Hand nur nach einer Rückfrage.
+     * Sonst eine Auskunftsperson (auch eine frühere) mit derselben Nummer: erst zeigen, dann darf es hinaus; widerrufen = der Patient hat ihr die Auskunft entzogen, dann nie von selbst.
+     * satz sagt es für die Seite: „Die Handynummer gehört SH Beispiel, nicht dem Patienten.“
+     * @return ?array{wem:string, fest:bool, widerrufen:bool, satz:string}
      */
     public static function fremderKontakt(array $e, string $kontakt): ?array {
-        $mail = str_contains($kontakt, '@') ? self::email($kontakt) : '';
-        $w = $mail === '' ? self::festZurNummer($kontakt, 'telefon') : (array_values(array_filter(self::festWege(), static fn(array $w): bool => self::email((string)$w['email']) === $mail))[0] ?? null);
-        if ($w) return ['wem' => (string)$w['benennung'], 'fest' => true];
-        if ($mail !== '' || !self::auskunftNummer((int)($e['rid'] ?? 0), $kontakt)) return null;
-        foreach (self::auskunftZurNummer($kontakt, 50) as $a) if ($a['rid'] === (int)$e['rid']) return ['wem' => $a['name'], 'fest' => false];
-        return ['wem' => 'einer früheren Auskunftsperson', 'fest' => false];
+        if (trim($kontakt) === '') return null;
+        $mail = str_contains($kontakt, '@');
+        $was = $mail ? 'Die E-Mail-Adresse' : (self::handy($kontakt) !== '' ? 'Die Handynummer' : 'Die Nummer');
+        if (($w = self::festZumKontakt($kontakt)) !== null) return ['wem' => (string)$w['benennung'], 'fest' => true, 'widerrufen' => false, 'satz' => $was . ' gehört ' . $w['benennung'] . ', nicht dem Patienten.'];
+        $rid = (int)($e['rid'] ?? 0);
+        if ($mail || $rid < 1 || !self::auskunftNummer($rid, $kontakt)) return null;
+        $o = ['wem' => 'einer früheren Auskunftsperson', 'fest' => false, 'widerrufen' => false];
+        $k = self::schluessel($kontakt, self::einstellungen()['ortsvorwahl']);
+        $stand = array_column(array_filter(self::auskunftVon($rid), static fn(array $a): bool => $a['schluessel'] === $k), 'stand');
+        foreach (self::auskunftZurNummer($kontakt, 50) as $a) if ($a['rid'] === $rid) $o['wem'] = $a['name'];
+        $o['widerrufen'] = !in_array('gilt', $stand, true) && in_array('widerrufen', $stand, true);
+        return $o + ['satz' => $was . ' gehört auch ' . ($o['widerrufen'] ? 'einer Person, der der Patient die Auskunft entzogen hat' : $o['wem']) . '.'];
+    }
+
+    /** Fester Eintrag (Zeile wie festWege), dem diese Nummer oder Adresse gehört. Erst die Frage an die Datenbank: Fast immer ist es keiner, und Listen fragen für viele Patienten. */
+    private static function festZumKontakt(string $kontakt): ?array {
+        $db = self::db();
+        $mail = str_contains($kontakt, '@') ? self::email($kontakt) : null;
+        $wert = $mail ?? self::schluessel($kontakt, self::einstellungen()['ortsvorwahl']);
+        if (!$db || $wert === null || $wert === '') return null;
+        try {
+            $st = $db->prepare($mail !== null ? 'SELECT 1 FROM bereiche WHERE lower(email) = ? LIMIT 1' : "SELECT 1 FROM telefone t JOIN patienten p ON p.rid = t.rid WHERE t.schluessel = ? AND p.art = 'fest' LIMIT 1");
+            $st->execute([$wert]);
+            if ($st->fetchColumn() === false) return null;
+        } catch (\PDOException) { return null; }
+        if ($mail === null) return self::festZurNummer($kontakt, 'telefon');
+        foreach (self::festWege('', 20000) as $w) if (self::email((string)$w['email']) === $mail) return $w;
+        return null;
+    }
+
+    /**
+     * Wohin von selbst etwas gehen darf: E-Mail-Adresse und Handynummer des Patienten ohne die eines Heims und ohne die einer Person, der er die Auskunft entzogen hat
+     * ('' = keine). Ist das Handyfeld fremd, zählt die nächste eigene Handynummer unter seinen Telefonnummern. @return array{email:string, handy:string}
+     */
+    public static function eigenerKontakt(array $e): array {
+        $darf = static fn(string $n): bool => $n !== '' && (($f = self::fremderKontakt($e, $n)) === null || (!$f['fest'] && !$f['widerrufen']));
+        $o = ['email' => $darf((string)$e['email']) ? (string)$e['email'] : '', 'handy' => ''];
+        foreach ([(string)$e['handy'], ...array_map(static fn($t): string => self::handy((string)$t), (array)($e['telefone'] ?? []))] as $n) if ($darf($n)) { $o['handy'] = $n; break; }
+        return $o;
+    }
+
+    /** Nummern und Adresse, die beim Patienten eingetragen sind, aber nicht (nur) ihm gehören (für die Seite Verzeichnis). @return list<array{feld:string, wert:string, wem:string, fest:bool, widerrufen:bool, satz:string}> */
+    public static function fremdeKontakte(array $e): array {
+        if (($e['art'] ?? '') !== 'patient') return [];
+        $o = [];
+        foreach ([['email', (string)$e['email']], ['handy', (string)$e['handy']], ...array_map(static fn($t): array => ['telefon', (string)$t], (array)($e['telefone'] ?? []))] as [$feld, $wert]) {
+            $k = $feld === 'email' ? $wert : (string)self::schluessel($wert, self::einstellungen()['ortsvorwahl']);
+            if ($wert !== '' && !isset($o[$k]) && ($f = self::fremderKontakt($e, $wert))) $o[$k] = ['feld' => $feld, 'wert' => $wert] + $f;
+        }
+        return array_values($o);
+    }
+
+    /** Fremde Nummer oder Adresse beim Patienten entfernen (Handyfeld und Telefonnummern); nur, was jetzt noch dort steht und ihm nicht (allein) gehört. */
+    public static function fremdenKontaktEntfernen(int $rid, string $wert, string $wer): void {
+        $e = self::eintrag($rid);
+        if (!$e || $e['art'] !== 'patient') throw new \InvalidArgumentException('Diesen Patienten gibt es nicht mehr.');
+        if (!in_array($wert, array_column(self::fremdeKontakte($e), 'wert'), true)) throw new \InvalidArgumentException('Das steht nicht mehr beim Patienten.');
+        $vw = self::einstellungen()['ortsvorwahl'];
+        $k = str_contains($wert, '@') ? null : self::schluessel($wert, $vw);
+        $weg = static fn(string $n): bool => $k !== null && $n !== '' && self::schluessel($n, $vw) === $k;
+        $nummern = array_values(array_filter($e['nummern'], static fn(array $n): bool => !$weg((string)$n['original'])));
+        self::speichern($rid, ['vorname' => $e['vorname'], 'nachname' => $e['nachname'], 'geburt' => $e['geburt'], 'notiz' => $e['notiz'], 'email' => $k === null ? '' : $e['email'], 'handy' => $weg((string)$e['handy']) ? '' : $e['handy'],
+            'tel' => array_column($nummern, 'original'), 'tel_art' => array_column($nummern, 'art')], 'patient', '');
+        $db = self::schreiben();
+        self::vermerk($db, $rid, $wer, $k === null ? 'Fremde E-Mail-Adresse entfernt' : 'Fremde Telefonnummer entfernt');
     }
 
     /** Gruppen der festen Nummern mit Anzahl (Apotheke => 2 …), nach Namen sortiert. */
@@ -1308,6 +1370,7 @@ final class Verzeichnis {
         if (!$e || $e['art'] !== 'patient') throw new \InvalidArgumentException('Diesen Patienten gibt es nicht mehr.');
         if (self::ohneRueckfrage($e)) throw new \InvalidArgumentException('Der Patient hat schon schriftlich eingewilligt.');
         if ((string)$e['email'] === '' && self::handyVon($e) === '') throw new \InvalidArgumentException('Für den Fragebogen fehlt eine E-Mail-Adresse oder Handynummer.');
+        if (self::eigenerKontakt($e) === ['email' => '', 'handy' => '']) throw new \InvalidArgumentException(implode(' ', array_column(self::fremdeKontakte($e), 'satz')) . ' Für den Fragebogen bitte seine eigene Adresse oder Handynummer eintragen.');
         $zeit ??= time();
         $db = self::schreiben();
         $db->beginTransaction();
@@ -1572,15 +1635,17 @@ final class Verzeichnis {
         $felder = []; $was = $neu && $nurNummer ? [$hand ? 'Von Hand angelegt' : 'Angelegt mit den Angaben aus T2med'] : [];
         $h = self::herkunft($e);
         $mail = self::email(self::text($m['email'] ?? '', self::EMAIL_MAX));
-        if ($mail !== '' && $mail !== $e['email']) { $felder['email'] = $mail; $h['email'] = [$modul, $jetzt]; $was[] = 'E-Mail'; }
+        // Was in Kasse oder Dokumente von Hand als Ziel eingetippt wurde und einem Heim gehört, wird nie die Angabe des Patienten.
+        $heim = static fn(string $n): bool => $n !== '' && in_array($modul, ['telefon', 'kasse', 'dokumente'], true) && (self::fremderKontakt(['rid' => 0], $n)['fest'] ?? false);
+        if ($mail !== '' && !$heim($mail) && $mail !== $e['email']) { $felder['email'] = $mail; $h['email'] = [$modul, $jetzt]; $was[] = 'E-Mail'; }
         // Aus dem Telefon (Rückrufnummer eines Anliegens): Gehört die Nummer einer Auskunftsperson des Patienten oder einem Heim, wird sie nie seine eigene.
         $fremd = static fn(string $n): bool => $n !== '' && $modul === 'telefon' && self::fremderKontakt(['rid' => $rid], $n) !== null;
         $handy = self::handy(self::text($m['handy'] ?? '', 40));
-        if ($handy !== '' && !$fremd($handy) && $handy !== $e['handy']) { $felder['handy'] = $handy; $h['handy'] = [$modul, $jetzt]; $was[] = 'Handy'; }
+        if ($handy !== '' && !$fremd($handy) && !$heim($handy) && $handy !== $e['handy']) { $felder['handy'] = $handy; $h['handy'] = [$modul, $jetzt]; $was[] = 'Handy'; }
         // weitere Telefonnummer des Patienten (z. B. die Rückrufnummer aus einem Anliegen): kommt nur dazu, ersetzt nie eine vorhandene
         $tel = self::text($m['telefon'] ?? '', 40);
         $telSchluessel = preg_match('/^\+?[0-9][0-9 \/()-]{4,30}$/D', $tel) ? (string)(self::schluessel($tel, self::einstellungen()['ortsvorwahl']) ?? '') : '';
-        if ($fremd($tel)) $telSchluessel = '';
+        if ($fremd($tel) || $heim($tel)) $telSchluessel = '';
         if ($telSchluessel !== '') {
             $st = $db->prepare('SELECT 1 FROM telefone WHERE rid = ? AND schluessel = ?');
             $st->execute([$rid, $telSchluessel]);

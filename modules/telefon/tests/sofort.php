@@ -339,6 +339,12 @@ $x = Sofort::angebote($anna, $eins($t));
 check($x['sofort'] === null && $x['karte'] !== '' && $x['termin'] !== '' && str_contains($x['wem'], 'Tanja Beispiel'), 'Tochter ruft an: kein Versand mit einem Klick: ' . json_encode($x, JSON_UNESCAPED_UNICODE));
 $h = $html($anna, $t);
 check(!str_contains($h, 'vorgang-sofort') && substr_count($h, 'Die Nummer gehört Tanja Beispiel') === 4, 'an jeder Stelle mit dieser Nummer steht, wem sie gehört: ' . substr_count($h, 'Die Nummer gehört Tanja Beispiel'));
+$zahl = static fn(): int => count(glob("$dir/nachrichten/*.json") ?: []);
+$n0 = $zahl();
+wirft(fn() => Sofort::karte($anna, $t, 0), 'stand der Hinweis nicht am Knopf, geht nichts hinaus', 'nichts verschickt');
+check($zahl() === $n0 && $x['frage'] === '' && $x['fremd'] !== '' && str_contains($h, 'name="fremd" value="' . $x['fremd'] . '"') && !str_contains($h, 'Trotzdem dorthin senden?'), 'Tochter: Hinweis, keine Rückfrage');
+Sofort::karte($anna, $t, 0, $x['fremd']);
+check($zahl() === $n0 + 1, 'mit Hinweis geht die Bitte um die Karte hinaus');
 $w = $neu(['art' => 'rezept', 'text' => 'Ramipril 5 mg', 'telefon' => '0175 1112221']);
 $x = Sofort::angebote($anna, $eins($w));
 check($x['sofort'] === null && $x['karte'] === '' && $x['termin'] === '' && $x['nicht'] === '', 'widerrufen: gar keine fertige Nachricht dorthin');
@@ -347,6 +353,15 @@ $h = $html($anna, $w);
 check(str_contains($h, 'einer früheren Auskunftsperson') && preg_match('/name="an" value=""/', $h) === 1, 'das Feld ist nicht mit ihrer Nummer vorbelegt');
 $g = $neu(['art' => 'rezept', 'text' => 'Ramipril 5 mg']);
 check(($x = Sofort::angebote($anna, $eins($g)))['sofort'] !== null && $x['wem'] === '' && !str_contains($html($anna, $g), 'Die Nummer gehört'), 'eigene Nummer des Patienten (auch wenn die Ehefrau sie mitbenutzt): wie bisher');
+check($x['sofort']['satz'] === 'Die Handynummer gehört auch Paula Beispiel.' && str_contains($html($anna, $g), 'Die Handynummer gehört auch Paula Beispiel.') && !str_contains($html($anna, $g), 'Trotzdem dorthin'), 'geteilte Nummer: ein Klick, aber der Hinweis steht da');
+// Neu eingetragen, während die Seite offen war: Der alte Knopf schickt nichts
+$n = $neu(['art' => 'rezept', 'text' => 'Ramipril 5 mg', 'name' => 'Petra Probe', 'geburtsdatum' => '03.04.1960', 'telefon' => '0171 7654321']);
+$alt = Sofort::angebote($anna, $eins($n))['sofort'];
+check($alt !== null && $alt['satz'] === '' && !str_contains($html($anna, $n), 'tf-sms-nein') && !str_contains($html($anna, $n), 'name="fremd"'), 'ohne fremde Nummer ändert sich nichts');
+zentral("$dir/patienten", static fn(string $v) => $v::auskunftSpeichern((int)$v::nachPatientennummer('4712')['rid'], 0, ['name' => 'Otto Probe', 'art' => 'ehe', 'telefon' => '0171 7654321'], 'Test'));
+wirft(fn() => Sofort::senden($anna, $n, $alt['marke'], 0), 'Seite noch ohne Hinweis', 'nichts verschickt');
+Sofort::senden($anna, $n, Sofort::angebote($anna, $eins($n))['sofort']['marke'], 0);
+check(Vorgaenge::ort($n) === 'erledigt', 'mit Hinweis ein Klick');
 $o = $neu(['art' => 'rezept', 'text' => 'x', 'name' => 'Unbekannt Verstanden', 'geburtsdatum' => '', 'telefon' => '0175 1112220']);
 check(str_contains(Sofort::angebote($anna, $eins($o))['wem'], 'Tanja Beispiel'), 'auch ohne zugeordneten Patienten');
 foreach ([$t, $w, $g, $o] as $id) Vorgaenge::verschieben($id, 'papierkorb');
@@ -362,6 +377,40 @@ Vorgaenge::patientWaehlen($anna, $s, '4711');
 $x = Sofort::angebote($anna, $eins($s));
 check($x['sofort'] === null && $x['karte'] !== '' && str_contains($x['wem'], 'SH Beispiel'), 'Heim ruft an: kein Versand mit einem Klick: ' . json_encode($x, JSON_UNESCAPED_UNICODE));
 check(!str_contains($h = $html($anna, $s), 'vorgang-sofort') && str_contains($h, 'Die Nummer gehört SH Beispiel'), 'am Feld steht, wem die Nummer gehört');
+check(substr_count($h, 'data-frage="Trotzdem dorthin senden?"') === 4 && substr_count($h, 'name="fremd" value="' . $x['fremd'] . '"') === 4, 'Heim: jeder Knopf fragt nach: ' . substr_count($h, 'data-frage="Trotzdem dorthin senden?"') . '/' . substr_count($h, 'name="fremd"'));
+$n0 = $zahl();
+wirft(fn() => Sofort::karte($anna, $s, 0), 'Heim: nie ohne Hinweis (Karte)', 'nichts verschickt');
+wirft(fn() => Sofort::termin($anna, $s, '2027-01-08', '10:30', true, 0), 'Heim: nie ohne Hinweis (Termin)', 'nichts verschickt');
+wirft(fn() => Sofort::nichtErreicht($anna, $s, 0), 'Heim: nie ohne Hinweis (nicht erreicht)', 'nichts verschickt');
+// Von Hand getippte Heimnummer am Anliegen: Der Server lehnt ab, danach steht der Hinweis da, der Text bleibt
+$hz = $neu(['art' => 'rezept', 'text' => 'Ramipril 5 mg']);
+$hzPost = ['aktion' => 'vorgang-sms', 'id' => $hz, 'praxisherz-csrf' => str_repeat('a', 32), 'an' => '0175 1112229', 'text' => 'Bitte melden Sie sich.'];
+$o = $web('/telefon/?bereich=neu&id=' . $hz, 'anna', 'vorgaenge', $hzPost)[2];
+check($zahl() === $n0 && str_contains($o, 'Es wurde nichts verschickt') && str_contains($o, 'gehört SH Beispiel WB 1, nicht dem Patienten') && str_contains($o, '>Bitte melden Sie sich.</textarea>') && preg_match('/name="an" value="0175 1112229"[^>]*data-sms-frage="Trotzdem/', $o) === 1
+    && preg_match('/data-handy="an" data-frage="Trotzdem dorthin senden\?"/', $o) === 1 && preg_match('/value="vorgang-sms">.*?name="fremd" value="([a-f0-9]{16})"/s', $o, $m) === 1, 'getippte Heimnummer');
+$web('/telefon/?bereich=neu&id=' . $hz, 'anna', 'vorgaenge', $hzPost + ['fremd' => $m[1] ?? '']);
+check($zahl() === $n0 + 1, 'nach der Rückfrage geht sie hinaus');
+Vorgaenge::verschieben($hz, 'papierkorb');
+// E-Mail-Anliegen: Beim Patienten steht die Adresse des Heims. Der Absender ist vorgewählt, an die andere geht es nur mit Hinweis und Rückfrage.
+zentral("$dir/patienten", static function (string $v): void {
+    $r = (int)$v::festZurNummer('030 5550100', 'telefon')['rid'];
+    $v::speichern($r, ['name' => 'Seniorenheim Beispiel', 'kurz' => 'SH Beispiel', 'symbol' => 'pflegeheim', 'telefon' => '030 5550100', 'fax' => '', 'email_fest' => 'heim@example.org', 'kim' => '', 'anschrift' => ''], 'fest', 'Test');
+});
+$mailAn = static function (string $von, array $patient, string $wahl = '') use ($mailV): array {
+    $v = ['daten' => ['email' => $von] + $mailV['daten']] + $mailV;
+    $f = null;
+    return [(new ReflectionMethod(Ansicht::class, 'mailAn'))->invokeArgs(null, [$v, $patient, Vorgaenge::mailEmpfaenger($v, $patient), $wahl, &$f]), $f];
+};
+$p = Sofort::patient($anna, $eins($s));
+wirft(fn() => Sofort::hinweisPruefen($anna, $s, 'heim@example.org', ''), 'an die Heimadresse geht ohne Hinweis nichts', 'nichts verschickt');
+[$o, $f] = $mailAn('max@example.org', ['email' => 'heim@example.org'] + $p);
+check($f === '' && str_contains($o, 'heim@example.org: Die E-Mail-Adresse gehört SH Beispiel, nicht dem Patienten.') && preg_match('/<option value="heim@example.org" data-sms-frage="Trotzdem/', $o) === 1 && str_contains($o, 'name="fremd"'), 'Antwort: Heimadresse in der Auswahl');
+check($mailAn('max@example.org', ['email' => 'heim@example.org'] + $p, 'heim@example.org')[1] === 'Trotzdem dorthin senden?', 'gewählt: mit Rückfrage');
+[$o, $f] = $mailAn('heim@example.org', $p);
+check($f === '' && str_contains($o, 'gehört SH Beispiel') && !str_contains($o, 'data-sms-frage'), 'das Heim hat selbst geschrieben: Hinweis, keine Rückfrage');
+check($mailAn('max@example.org', $p)[0] === '<p class="tf-mail-an">an <strong>max@example.org</strong></p>', 'sonst wie bisher');
+check(PraxisherzTelefon\Verzeichnis::mailFehlt(['daten' => ['email' => 'heim@example.org'] + $mailV['daten']] + $mailV, $p, true) === null
+    && PraxisherzTelefon\Verzeichnis::mailFehlt(['daten' => ['email' => 'neu@example.org'] + $mailV['daten']] + $mailV, $p, true) === ['neu@example.org', ''], 'Heimadresse wird nicht zum Speichern beim Patienten angeboten');
 $p = Sofort::patient($anna, $eins($s));
 check($p !== null && !PraxisherzTelefon\Verzeichnis::handyUebernehmen($eins($s), $p) && PraxisherzTelefon\Verzeichnis::nummerFehlt($eins($s), $p) === '', 'die Nummer der Station wird nie beim Bewohner eingetragen');
 Vorgaenge::verschieben($s, 'papierkorb');

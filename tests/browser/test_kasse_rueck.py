@@ -23,6 +23,9 @@ except ImportError:  # pragma: no cover
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BROWSER = next((c for c in ('/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser') if os.path.exists(c)), None)
+HEIM = '''require "core/php/modul/Praxisherz.php"; PraxisherzPatienten::$ordner = $argv[1]; mkdir($argv[1]); PraxisherzPatienten::verzeichnis();
+$v = Praxisherz\\Core\\Verzeichnis::class; $v::$ordner = $argv[1]; $v::$nurLesen = false;
+$v::speichern(0, ["name" => "Seniorenheim Beispiel", "kurz" => "SH Beispiel", "telefon" => "", "fax" => "", "email_fest" => "station@example.org", "kim" => ""], "fest", "Test");'''
 VERSAND = ('invoice_letter', 'invoice_email', 'receipt_email', 'versand_senden', 'vorgaenge_post')
 
 
@@ -76,7 +79,8 @@ class KasseRueckgaengig(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix='ph-rueck-')
-        env = dict(os.environ, VORSCHAU_DATEN=cls.tmp, VORSCHAU_VERSAND='1')
+        env = dict(os.environ, VORSCHAU_DATEN=cls.tmp, VORSCHAU_VERSAND='1', PRAXISHERZ_PATIENTEN_ORDNER=cls.tmp + '/patienten')
+        subprocess.run(['php', '-r', HEIM, '--', cls.tmp + '/patienten'], cwd=ROOT, check=True)
         subprocess.run(['php', 'scripts/kasse-vorschau/init.php'], cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         db = sqlite3.connect(next(pathlib.Path(cls.tmp).rglob('payments.sqlite')))   # genug offene Rechnungen (erfunden): Manche Tests kassieren eine
         for i in range(4):
@@ -225,6 +229,26 @@ class KasseRueckgaengig(unittest.TestCase):
         expect(f.locator('.invoice-versand-feld input[type=email]')).to_be_enabled()
         expect(f.locator('.invoice-weg input[value=mail]')).to_be_checked()
         self.assertEqual(self.aktionen(), [])
+        self.assertEqual(self.fehler, [])
+
+    def test_adresse_eines_heims(self):
+        """Die Adresse gehört einem Heim: steht am Feld, „Verschicken“ fragt nach, und die Marke dessen, was dastand, geht mit."""
+        pg = self.seite(0)
+        f = pg.frame_locator('iframe')
+        f.locator('.invoice-weg input[value=mail]').check()
+        feld = f.locator('.invoice-versand-feld input[type=email]')
+        feld.fill('station@example.org')
+        feld.blur()
+        expect(f.locator('.ks-fremd')).to_have_text('Die E-Mail-Adresse gehört SH Beispiel, nicht dem Patienten.')
+        f.locator('.invoice-send').click()
+        expect(f.locator('.ks-frage')).to_contain_text('gehört SH Beispiel, nicht dem Patienten')
+        f.locator('.ks-frage').get_by_text('Abbrechen').click()
+        self.assertEqual(self.aktionen(), [])
+        f.locator('.invoice-send').click()
+        f.get_by_text('Trotzdem dorthin senden').click()
+        pg.wait_for_timeout(1200)
+        self.assertEqual(self.aktionen(), ['invoice_email'])
+        self.assertRegex(Zwischen.gesendet[0]['fremd'], '^[a-f0-9]{16}$')
         self.assertEqual(self.fehler, [])
 
     def test_fehlschlag_nennt_die_rechnung(self):

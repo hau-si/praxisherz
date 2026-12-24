@@ -17,6 +17,10 @@ BAUSTEINE = [
     {'id': 'warn', 'typ': 'mehrfach', 'frage': 'Trifft etwas davon zu?', 'optionen': [{'text': 'Brustschmerz'}, {'text': 'Nichts davon'}]},
     {'id': 'beruf', 'typ': 'text', 'frage': 'Welchen Beruf üben Sie aus?', 'nur': {'vertretung': 'nein'}},
     {'id': 'strasse', 'typ': 'text', 'frage': 'Straße und Hausnummer', 'pflicht': True, 'nur': {'versicherung': ['privat']}, 'immer_privat': True}]
+HEIM = r'''require "core/php/modul/Praxisherz.php"; PraxisherzPatienten::$ordner = $argv[1]; PraxisherzPatienten::verzeichnis(); $v = Praxisherz\Core\Verzeichnis::class;
+$v::$ordner = $argv[1]; $v::$nurLesen = false;
+$v::speichern(0, ["name" => "Seniorenheim Beispiel", "kurz" => "SH Beispiel", "telefon" => "0171 4445556", "fax" => "", "email_fest" => "", "kim" => ""], "fest", "Test");
+$v::speichern(0, ["vorname" => "Rita", "nachname" => "Heimer", "geburt" => "01.01.1935", "nummer" => "9801", "handy" => "0171 4445556"], "patient", "Test");'''
 ANLEGEN = r'''require "core/php/modul/Praxisherz.php"; require "modules/fragebogen/src/bootstrap.php"; use PraxisherzFragebogen\{Boegen, Speicher, Wege};
 Speicher::$data = $argv[1]; $id = Boegen::speichern(0, "Bogen für alle Fälle", "", true, ["bausteine" => json_decode($argv[2], true), "versicherung" => ""], "anna");
 Speicher::pdo()->prepare("INSERT INTO bogen_wahl (benutzer, bogen_id, favorit, pos) VALUES ('anna', ?, 1, 0)")->execute([$id]);
@@ -45,6 +49,30 @@ class WegeImBrowser(unittest.TestCase):
         pg.on('pageerror', lambda e: self.fehler.append(str(e)))
         pg.goto(f'http://127.0.0.1:{self.ports["module"]}{pfad}', wait_until='networkidle')
         return pg
+
+    def test_nummer_eines_heims(self):
+        """Handynummer und Adresse eines Heims: steht unter den Feldern, nur der Knopf dieses Wegs fragt nach; beim Entfernen des Patienten ist alles weg."""
+        ordner = f'{self.tmp}/module/patienten'
+        os.makedirs(ordner, exist_ok=True)
+        subprocess.run(['php', '-r', HEIM, '--', ordner], cwd=ROOT, check=True)
+        pg = self.seite('/fragebogen/', 1440)
+        pg.locator(f'.fb-kachel[data-fb-bogen="{self.id}"] .fb-kachel-wahl').click()
+        pg.locator('#fb-patient .ph-wahl .pk-knopf').click()
+        for feld, wert in (('nachname', 'Heimer'), ('vorname', 'Rita'), ('geburtsdatum', '01.01.1935')):
+            pg.fill(f'#fb-patient .ph-hand input[name={feld}]', wert)
+        pg.locator('#fb-patient .ph-hand button[type=submit]').click()
+        kasten = pg.locator('[data-fb-fremd] .ph-fremd')
+        kasten.wait_for()
+        self.assertIn('Die Handynummer gehört SH Beispiel, nicht dem Patienten.', kasten.inner_text())
+        frage = 'els => els.map(e => e.value + ":" + (e.dataset.frage || ""))'
+        self.assertEqual({x for x in pg.eval_on_selector_all('#fb-einladen button[name=weg][value=sms], #fb-einladen button[name=weg][value=email]', frage)},
+                         {'sms:Trotzdem dorthin senden?', 'email:'})
+        self.assertRegex(pg.locator('input[name=fremd]').input_value(), '^[a-f0-9]{16}$')
+        pg.fill('[data-fb-feld=telefon]', '0170 1234567')
+        pg.locator('[data-fb-feld=telefon]').blur()
+        kasten.wait_for(state='detached')
+        self.assertEqual(pg.locator('#fb-einladen button[name=weg][data-frage]').count(), 0)
+        self.assertEqual(self.fehler, [])
 
     def test_schicken(self):
         for breite in (390, 1440):

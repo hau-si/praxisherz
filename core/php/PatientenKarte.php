@@ -177,7 +177,7 @@ final class PatientenKarte {
         };
         $vorher = Verzeichnis::rechnungVorher($e);
         $grund = !$schriftlich && $angefragt === 0 ? (Verzeichnis::ANFRAGE_GRUND[(string)($e['anfrage_stand'] ?? '')] ?? '') : '';
-        $kontakt = (string)$e['email'] !== '' || Verzeichnis::handyVon($e) !== '';
+        $kontakt = Verzeichnis::eigenerKontakt($e) !== ['email' => '', 'handy' => ''];
         $anfragen = $this->fragebogen && !$schriftlich && $angefragt === 0 && $kontakt;
         $ohneKontakt = $this->fragebogen && !$schriftlich && $angefragt === 0 && !$kontakt ? PatientenSeite::PFAD . '?id=' . (int)$e['rid'] . '#vz-handy' : '';
         $wunsch = (string)$e['rechnung'];

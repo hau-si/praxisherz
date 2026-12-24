@@ -535,6 +535,10 @@ final class Web {
                         $this->audit->write((string)$this->session['login'], 'verzeichnis-eintrag-geloescht', '');
                         $this->flash('Gelöscht.');
                         return Response::redirect($ziel);
+                    case 'fremd-entfernen':
+                        Verzeichnis::fremdenKontaktEntfernen($rid, $r->field('wert', Verzeichnis::EMAIL_MAX), $wer);
+                        $this->flash('Entfernt. Der andere Eintrag bleibt unverändert.');
+                        return Response::redirect($p . '?id=' . $rid);
                     case 'einwilligung':
                         Verzeichnis::einwilligungSetzen($rid, $r->field('stand', 12), $r->field('quelle', 12), $wer, null, $r->field('fuer', 12) ?: 'email');
                         $this->flash('Vermerkt.');
@@ -693,7 +697,10 @@ final class Web {
                         $n = $recall->schicken($anlass, $wer, (int)$r->field('id', 12));
                         $this->audit->write((string)$this->session['login'], 'recall-warteliste', (string)$n);
                         $fertig = $recall->fertig();
-                        $this->flash($n === 0 ? 'Es war niemand mehr fällig.' : ($n === 1 ? '1 Erinnerung steht' : $n . ' Erinnerungen stehen') . ' in der Warteliste.' . ($fertig > 0 && $recall->angehalten() === '' ? ' Fertig etwa ' . date('d.m., H:i', $fertig) . ' Uhr.' : ''));
+                        $ohne = $recall->uebersprungen;
+                        $ohne = $ohne === 0 ? '' : ($ohne === 1 ? '1 Erinnerung geht' : $ohne . ' Erinnerungen gehen') . ' nicht hinaus: Nummer oder Adresse gehört nicht dem Patienten. Mehr dazu unter „Bitte anrufen“.';
+                        if ($n === 0 && $ohne !== '') $this->flash($ohne);
+                        else $this->flash(($n === 0 ? 'Es war niemand mehr fällig.' : ($n === 1 ? '1 Erinnerung steht' : $n . ' Erinnerungen stehen') . ' in der Warteliste.' . ($fertig > 0 && $recall->angehalten() === '' ? ' Fertig etwa ' . date('d.m., H:i', $fertig) . ' Uhr.' : '')) . ($ohne !== '' ? ' ' . $ohne : ''));
                         return Response::redirect($r->field('id', 12) !== '' ? $liste : $p);
                     case 'schritt':
                         $this->flash($recall->schritt((int)$r->field('id', 12), $r->field('was', 12), $wer, $r->field('datum', 12)));

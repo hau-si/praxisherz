@@ -582,6 +582,17 @@ final class App {
         $seit = self::seit($input['wartete'] ?? 0);
         return $this->versand->geschuetzt(self::rechnungsKennung($input), $seit, fn(): array => $this->rechnungMailen($visit, $input, $seit));
     }
+    /**
+     * Vor dem Versand an der Kasse: Gehören diese Adresse und Handynummer einem Heim oder einer Auskunftsperson? Mit invoice_id zum Patienten der Rechnung, sonst zu dem
+     * des Besuchs. Die Kasse zeigt satz, fragt bei frage nach und schickt die marke als „fremd“ mit. Leer = nichts zu sagen.
+     */
+    public function kontaktFremd(array $visit, array $input): array {
+        $wert = static fn(string $f, int $max): string => is_string($input[$f] ?? null) ? trim(mb_substr($input[$f], 0, $max)) : '';
+        $rid = isset($input['invoice_id']) ? $this->versand->wahlZurRechnung(self::rechnungsKennung($input))['rid'] : (int)($this->verzeichnisEintrag($visit)['rid'] ?? 0);
+        $fremd = Versand::fremd($rid, $wert('email', 254), $wert('handy', 40));
+        return ['fremd' => array_map(static fn(array $f): array => ['satz' => $f['satz'], 'marke' => $f['marke'], 'frage' => $f['fest'] || $f['widerrufen']], $fremd),
+            'aendern' => $fremd && $rid > 0 && Suite::modul()->darfPatienten() ? '/verwaltung/patienten?id=' . $rid . '#fremd' : ''];
+    }
     private function rechnungMailen(array $visit, array $input, int $seit): array {
         $rechnungId = $this->rechnungFuerBesuch($visit, $input, $seit);
         $email = self::string($input, 'email', 254);
@@ -591,6 +602,7 @@ final class App {
         // Ohne schriftliche Einwilligung (Fragebogen, Unterschrift am Pad) nur nach der Warnung an der Kasse; das gilt dann als mündliche Einwilligung.
         if (!$bisher['schriftlich'] && empty($input['muendlich'])) throw new Problem('Der Patient hat nicht schriftlich in den Versand per E-Mail eingewilligt. Bitte bestätigen, dass er mündlich zugestimmt hat.', 409);
         $wunsch = $bisher['weg'] === 'mail' ? $bisher['passwort'] : '';   // vom Patienten gewählter Weg des Passworts geht der Einstellung vor
+        Versand::fremdPruefen(Versand::fremd($bisher['rid'], $email, $this->rechnungMail->wegFuer($wunsch) === 'sms' ? $handy : ''), $input['fremd'] ?? '');
         if (!empty($input['merken'])) $this->versand->merken($rechnungId, ['weg' => 'mail', 'email' => $email, 'handy' => $handy, 'duplikat' => $bisher['duplikat'], 'wer' => self::wer(), 't2mails' => $this->t2medMails($visit)]);
         $ergebnis = $this->rechnungMail->send($rechnungId, $email, $handy, $wunsch, !empty($input['nochmal']), $seit);
         if (!$bisher['schriftlich'] && ($ergebnis['status'] ?? '') !== 'unknown') $this->versand->muendlich($this->db->one('SELECT * FROM invoice_inbox WHERE id=?', [$rechnungId]) ?? [], self::wer());
@@ -2256,6 +2268,7 @@ final class App {
         if ($this->payment($visit, self::string($input, 'payment_id', 32))['payment_status'] !== 'successful') throw new Problem('E-Mail-Adresse erst nach erfolgreicher Zahlung verfügbar.', 409);
         $adresse = mb_strtolower(self::string($input, 'email', 254));
         if (filter_var($adresse, FILTER_VALIDATE_EMAIL) === false) throw new Problem('Bitte eine gültige E-Mail-Adresse eingeben.');
+        if (Versand::fremd(0, $adresse)) throw new Problem(implode(' ', array_column(Versand::fremd(0, $adresse), 'satz')) . ' Sie wird nicht beim Patienten gespeichert.', 409);
         $e = $this->verzeichnisEintrag($visit, true);
         if ($e === null) throw new Problem('Der Patient steht nicht eindeutig im Verzeichnis, oder Ihnen fehlt das Recht dafür.', 409);
         $da = (string)$e['email'];
@@ -2274,6 +2287,7 @@ final class App {
         if (filter_var($adresse, FILTER_VALIDATE_EMAIL) === false) throw new Problem('Bitte eine gültige E-Mail-Adresse eingeben.');
         $versandId = self::anfrageSchluessel($input, 'Ungültiger Versandschlüssel.');
         $seit = self::seit($input['wartete'] ?? 0);
+        Versand::fremdPruefen(Versand::fremd((int)($this->verzeichnisEintrag($visit)['rid'] ?? 0), $adresse), $input['fremd'] ?? '');
         return $this->db->locked('receipt-email-' . $id, function () use ($visit, $id, $adresse, $versandId, $seit): array {
             $zeile = $this->payment($visit, $id);
             if ($zeile['payment_status'] !== 'successful') throw new Problem('E-Mail erst nach erfolgreicher Zahlung möglich.', 409);

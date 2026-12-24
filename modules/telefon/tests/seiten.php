@@ -722,6 +722,23 @@ zentral("$dir/patienten", static fn($z) => $z::speichern(0, ['vorname' => 'Nora'
 file_put_contents("$dir/verbindungen/telefon.json", json_encode(['nachrichten' => ['sms' => true, 'mail' => true]] + (json_decode((string)@file_get_contents("$dir/verbindungen/telefon.json"), true) ?: [])));
 $o = aufruf($dir, '/telefon/sms?nr=9555', 'vorgaenge,patienten', 'benutzer', [], 0, ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['basis' => ['patienten']]))]);
 check(preg_match('#href="/verwaltung/patienten\?id=\d+">Handynummer eintragen</a>#', $o) === 1 && !str_contains(aufruf($dir, '/telefon/sms?nr=9555', 'vorgaenge,patienten'), 'Handynummer eintragen'), 'SMS: Weg zur Handynummer nur mit Recht');
+// Handynummer eines Heims beim Patienten: Die Seite SMS nennt es an der Nummer, der Knopf fragt nach; ohne diesen Hinweis geht nichts hinaus
+$hz = [];
+zentral("$dir/patienten", static function ($z) use (&$hz) {
+    $hz[] = $z::speichern(0, ['name' => 'Seniorenheim Beispiel', 'kurz' => 'SH Beispiel', 'telefon' => '0171 4445556', 'fax' => '', 'email_fest' => '', 'kim' => ''], 'fest');
+    $hz[] = $z::speichern(0, ['vorname' => 'Rita', 'nachname' => 'Heim', 'geburt' => '01.01.1935', 'nummer' => '9556', 'handy' => '0171 4445556'], 'patient');
+});
+$o = aufruf($dir, '/telefon/sms?nr=9556', 'vorgaenge,patienten');
+check(str_contains($o, 'Die Handynummer gehört SH Beispiel, nicht dem Patienten.') && preg_match('#data-handy="an_frei,an" data-frage="Trotzdem dorthin senden\?"#', $o) === 1 && preg_match('#name="fremd" value="([a-f0-9]{16})"#', $o, $hzM) === 1, 'SMS: Heim an der Nummer');
+$hzCfg = (string)file_get_contents("$dir/verbindungen/telefon.json");
+file_put_contents("$dir/verbindungen/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => true, 'mail' => true]] + (array)json_decode($hzCfg, true)));
+$hzPost = ['aktion' => 'sms-senden', 'praxisherz-csrf' => $csrf, 'an' => '+491714445556', 'text' => 'Bitte rufen Sie an.'];
+check(str_contains($o = aufruf($dir, '/telefon/sms?nr=9556', 'vorgaenge,patienten', 'benutzer', $hzPost), 'Es wurde nichts verschickt') && str_contains($o, '>Bitte rufen Sie an.</textarea>'), 'SMS: ohne Hinweis nichts');
+$o = aufruf($dir, '/telefon/sms?nr=9556', 'vorgaenge,patienten', 'benutzer', $hzPost + ['fremd' => $hzM[1]]);
+check(str_contains($o, 'SMS wird gleich verschickt') && !str_contains($o, 'nichts verschickt'), 'SMS: nach der Rückfrage');
+check(str_contains($o = aufruf($dir, '/telefon/sms', 'vorgaenge', 'benutzer', ['an' => '', 'an_frei' => '0171 4445556'] + $hzPost), 'nichts verschickt') && preg_match('#name="an_frei"[^>]*data-sms-frage="Trotzdem#', $o) === 1 && str_contains($o, 'name="fremd" value="' . $hzM[1]), 'SMS: getippte Heimnummer');
+zentral("$dir/patienten", static function ($z) use ($hz) { foreach ($hz as $r) $z::entfernen($r); });
+file_put_contents("$dir/verbindungen/telefon.json", $hzCfg);
 $o = aufruf($dir, '/telefon/patienten/suche?q=maria', 'patienten');
 check(str_contains($o, 'Mustermann') && str_contains($o, '"nummer":"4712"') && !str_contains($o, '"nummer":"4711"'), 'Patienten suchen');
 $o = aufruf($dir, '/telefon/einstellungen?b=verzeichnis', '', 'admin');

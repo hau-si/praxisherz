@@ -111,14 +111,14 @@ try {
     $st = $app->state($vi, $br);
     $id = $st['invoices'][0]['id'];
     check($st['versand'] === ['email' => true, 'passwort' => 'sms', 'sms' => true, 'live' => false], 'Stand des Rechnungsversands falsch');
-    check($st['invoices'][0]['versand'] == ['weg' => '', 'duplikat' => false, 'email' => '', 'handy' => '', 'passwort' => '', 'gespeichert' => false, 'quelle' => '', 'schriftlich' => true, 'abgelehnt' => false], 'Vorgabe ohne gespeicherten Versandweg falsch');
+    check($st['invoices'][0]['versand'] == ['weg' => '', 'duplikat' => false, 'email' => '', 'handy' => '', 'passwort' => '', 'gespeichert' => false, 'quelle' => '', 'schriftlich' => true, 'abgelehnt' => false, 'rid' => 0], 'Vorgabe ohne gespeicherten Versandweg falsch');
     rejects(fn() => $app->invoiceEmail($vi, ['invoice_id' => $id, 'email' => 'erika@example.org']), 'Versand ohne Handynummer', 422);
     rejects(fn() => $app->invoiceEmail($vi, ['invoice_id' => $id, 'email' => 'keine-adresse', 'handy' => '0170 1234567']), 'Versand an ungültige Adresse', 422);
     $e = $app->invoiceEmail($vi, ['invoice_id' => $id, 'email' => 'erika@example.org', 'handy' => '0170 1234567', 'merken' => true]);
     check($e['status'] === 'simulated' && !$mailer->mails && !$sms, 'Im Testmodus wurde etwas verschickt');
     $inv = $app->state($vi, $br)['invoices'][0];
     check($inv['mail']['status'] === 'simulated' && $inv['mail']['weg'] === 'sms', 'Versandstand nicht gespeichert');
-    check($inv['versand'] == ['weg' => 'mail', 'duplikat' => false, 'gespeichert' => true, 'quelle' => '', 'email' => 'erika@example.org', 'handy' => '+491701234567', 'passwort' => '', 'schriftlich' => true, 'abgelehnt' => false], 'Versandweg nicht für den Patienten gemerkt');
+    check($inv['versand'] == ['weg' => 'mail', 'duplikat' => false, 'gespeichert' => true, 'quelle' => '', 'email' => 'erika@example.org', 'handy' => '+491701234567', 'passwort' => '', 'schriftlich' => true, 'abgelehnt' => false, 'rid' => 0], 'Versandweg nicht für den Patienten gemerkt');
     // Kein Klartext in der Datenbank: weder Name noch Adresse noch Nummer.
     $zeile = $app->db->one('SELECT * FROM patient_versand');
     check(!str_contains(json_encode($zeile), 'example.org') && !str_contains(json_encode($zeile), '1701234567') && !str_contains(json_encode($zeile), 'Musterfrau') && strlen($zeile['schluessel']) === 64, 'Kontakt im Klartext gespeichert');
@@ -372,6 +372,38 @@ try {
     $vorher = $gefragt;
     $h = $app->hinweise('/kasse');
     check($vorher > 0 && $gefragt === $vorher && array_sum(array_column($h, 'zahl')) === $offen, "Hinweise zählen $offen offene Rechnungen ohne Versandplan: " . json_encode($h));
+    Versand::$verzeichnis = static fn(): array => $schriftlich;
+
+    // 6b. Adresse oder Handynummer gehören einem Heim: im Sammelversand nie dorthin (mit Grund), einzeln nur, wenn es vorher auf dem Bildschirm stand. Eine Auskunftsperson: Hinweis genügt.
+    $vz = Praxisherz\Core\Verzeichnis::class;
+    PraxisherzPatienten::$ordner = sys_get_temp_dir() . '/ks-vz-' . bin2hex(random_bytes(6)); mkdir(PraxisherzPatienten::$ordner); $dirs[] = PraxisherzPatienten::$ordner;
+    PraxisherzPatienten::verzeichnis(); $vz::$ordner = PraxisherzPatienten::$ordner; $vz::$nurLesen = false; $vz::zuruecksetzen();
+    $vz::speichern(0, ['name' => 'Seniorenheim Beispiel', 'kurz' => 'SH Beispiel', 'telefon' => '0171 4445556', 'fax' => '', 'email_fest' => 'station@example.org', 'kim' => ''], 'fest', 'Test');
+    $hRid = $vz::speichern(0, ['nummer' => '991', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '12.04.1980', 'handy' => '0171 4445556', 'email' => 'station@example.org'], 'patient', 'Test');
+    Versand::$verzeichnis = static fn(): array => $schriftlich + ['rid' => $hRid]; $schriftlichHeim = ['rechnung' => 'mail', 'email' => 'station@example.org', 'handy' => '+491714445556', 'rid' => $hRid] + $schriftlich;
+    Versand::$verzeichnis = static function () use (&$schriftlichHeim): array { return $schriftlichHeim; };
+    $v = werte(['email' => true, 'passwort' => 'sms'], 'live'); $dirs[] = $v['app']['state_dir'];
+    $sms = []; $mailer = new VsMailer(new Config($v));
+    $app = new App(new Config($v), new VsHttp(), $mailer, null, null, null, function (string $an, string $text) use (&$sms): void { $sms[] = [$an, $text]; }, fn(): bool => true);
+    $app->db->migrate(); [$hVi, $hBr] = besuch($app); $app->storeInvoice($rechnung, $pdf); $hId = $app->state($hVi, $hBr)['invoices'][0]['id'];
+    $plan = $app->openInbox()[0]['versand'];
+    check($plan['weg'] === '' && ($plan['fremd'] ?? false) === true && $plan['rid'] === $hRid && str_starts_with($plan['grund'], 'Die E-Mail-Adresse gehört SH Beispiel, nicht dem Patienten. Die Handynummer gehört'), 'Plan nennt das Heim: ' . json_encode($plan));
+    $s = $app->versandSenden([$hId]);
+    check($s['fehler'] === 1 && $s['mail'] === 0 && str_contains($s['message'], 'gehört SH Beispiel') && !$mailer->mails && !$sms, 'Sammelversand ans Heim: ' . $s['message']);
+    $hWerte = ['invoice_id' => $hId, 'email' => 'Station@example.org', 'handy' => '0171 4445556'];
+    check(str_contains(rejects(fn() => $app->invoiceEmail($hVi, $hWerte + ['merken' => true]), 'einzeln ohne Rückfrage', 409)->getMessage(), 'Es wurde nichts verschickt') && !$mailer->mails, 'nichts verschickt');
+    $f = $app->kontaktFremd($hVi, $hWerte);
+    check(count($f['fremd']) === 2 && $f['fremd'][0]['frage'] === true && $app->kontaktFremd($hVi, ['invoice_id' => $hId, 'email' => 'erika@example.org', 'handy' => '0170 1234567']) === ['fremd' => [], 'aendern' => ''], 'Auskunft für die Kasse: ' . json_encode($f));
+    check($app->invoiceEmail($hVi, $hWerte + ['fremd' => implode(',', array_column($f['fremd'], 'marke'))])['status'] === 'sent' && count($mailer->mails) === 1 && count($sms) === 1, 'nach der Rückfrage geht es');
+    // dieselbe Nummer wie die Tochter: im Sammelversand mit Hinweis, der Patient bekommt sein Passwort dorthin
+    $app->db->query('UPDATE invoice_inbox SET mail_status=\'\', mail_sent_at=NULL');
+    $vz::$nurLesen = false; $vz::zuruecksetzen();
+    $vz::auskunftSpeichern($hRid, 0, ['name' => 'Anna Beispiel', 'art' => 'kind', 'telefon' => '0170 7654321'], 'Test');
+    $schriftlichHeim = ['email' => 'erika@example.org', 'handy' => '+491707654321'] + $schriftlichHeim;
+    $plan = $app->openInbox()[0]['versand'];
+    check($plan['weg'] === 'mail' && ($plan['hinweis'] ?? '') === 'Die Handynummer gehört auch Anna Beispiel.', 'Hinweis auf die Tochter: ' . json_encode($plan));
+    check($app->versandSenden([$hId])['mail'] === 1, 'geht hinaus');
+    PraxisherzPatienten::$ordner = null; $vz::zuruecksetzen();
     Versand::$verzeichnis = static fn(): array => $schriftlich;
 
     // 7. Einstellungen: E-Mail-Rechnungen nur mit eingeschaltetem E-Mail-Versand; unbekannte Auswahl abgelehnt.

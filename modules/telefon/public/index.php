@@ -670,7 +670,10 @@ try {
             } else {
                 $halten = Sms::haltezeit($warten, !empty($_POST['akte']));   // der Akteneintrag darf dauern, der Knopf steht danach noch da
                 $ab = time() + $halten;
-                $meldung = Sms::senden($k, tf_t2med($k), (string)(($_POST['an_frei'] ?? '') !== '' ? $_POST['an_frei'] : ($_POST['an'] ?? '')), (string)($_POST['text'] ?? ''), !empty($_POST['akte']), Antworttexte::kuerzel(), null, '', $halten, $job);
+                $an = (string)(($_POST['an_frei'] ?? '') !== '' ? $_POST['an_frei'] : ($_POST['an'] ?? ''));
+                // Gehört die Nummer einem Heim oder einer Auskunftsperson, muss das vor dem Senden dagestanden haben; sonst steht es jetzt unter der Nummer
+                if (($f = Verzeichnis::fremd(Sms::eintrag($k), $an)) && ($grund = \PraxisherzPatienten::fremdPruefen($f, $_POST['fremd'] ?? '')) !== '') throw new InvalidArgumentException($grund);
+                $meldung = Sms::senden($k, tf_t2med($k), $an, (string)($_POST['text'] ?? ''), !empty($_POST['akte']), Antworttexte::kuerzel(), null, '', $halten, $job);
                 if ($warten > 0) $gesendet = ['job' => (string)$job, 'zeit' => time(), 'ab' => $ab, 'id' => ''] + $eingaben();
             }
         } catch (InvalidArgumentException | RuntimeException $e) {
@@ -839,20 +842,20 @@ try {
                     })(),
                     'vorgang-karte' => (function () use ($k, $id, $warten, $gleich, $werWas, $verschickt) {
                         $wer = $werWas($id);
-                        $r = Sofort::karte($k, $id, $warten);
+                        $r = Sofort::karte($k, $id, $warten, $_POST['fremd'] ?? '');
                         $verschickt($r, false);
                         return ($r['weg'] === 'mail' ? 'E-Mail' : 'SMS') . $gleich . ': Bitte mit der Karte kommen (' . $wer . '). Das Anliegen wartet bis ' . $r['wann'] . ' unter „Später“.';
                     })(),
                     'vorgang-termin' => (function () use ($k, $id, $warten, $gleich, $werWas, $verschickt) {
                         $wer = $werWas($id);
-                        $r = Sofort::termin($k, $id, (string)($_POST['tag'] ?? ''), (string)($_POST['uhr'] ?? ''), ($_POST['trotzdem'] ?? '') === '1', $warten);
+                        $r = Sofort::termin($k, $id, (string)($_POST['tag'] ?? ''), (string)($_POST['uhr'] ?? ''), ($_POST['trotzdem'] ?? '') === '1', $warten, $_POST['fremd'] ?? '');
                         $verschickt($r, true);
                         return ($r['weg'] === 'mail' ? 'E-Mail' : 'SMS') . $gleich . ': ' . Sofort::terminText(...Sofort::terminLesen((string)$_POST['tag'], (string)$_POST['uhr'])) . '. Erledigt: ' . $wer . '.';
                     })(),
                     'vorgang-nicht' => (function () use ($k, $id, $warten, $gleich, $sekunden, $werWas, $verschickt, &$abKennung) {
                         $wer = $werWas($id);
                         if (($_POST['was'] ?? '') === 'sms') {
-                            $r = Sofort::nichtErreicht($k, $id, $warten);
+                            $r = Sofort::nichtErreicht($k, $id, $warten, $_POST['fremd'] ?? '');
                             $verschickt($r, false);
                             return 'SMS' . $gleich . ' (' . $wer . '). ' . $r['meldung'];
                         }
@@ -888,7 +891,7 @@ try {
                         $abKennung = Vorgaenge::abschliessen($k, $id, 'papierkorb', $sekunden);
                         return 'In den Papierkorb gelegt: ' . $wer . '. Dort bleibt es 7 Tage.';
                     })(),
-                    'vorgang-sms' => (function () use ($k, $id, $warten, $halten, &$auftrag) { $auftrag = Vorgaenge::smsSenden($k, $id, (string)($_POST['an'] ?? ''), (string)($_POST['text'] ?? ''), $halten); return $warten > 0 ? 'SMS wird gleich verschickt.' : 'SMS wird verschickt (innerhalb einer Minute). Der Stand steht an der Karte.'; })(),
+                    'vorgang-sms' => (function () use ($k, $id, $warten, $halten, &$auftrag) { Sofort::hinweisPruefen($k, $id, Sms::handy((string)($_POST['an'] ?? '')), $_POST['fremd'] ?? ''); $auftrag = Vorgaenge::smsSenden($k, $id, (string)($_POST['an'] ?? ''), (string)($_POST['text'] ?? ''), $halten); return $warten > 0 ? 'SMS wird gleich verschickt.' : 'SMS wird verschickt (innerhalb einer Minute). Der Stand steht an der Karte.'; })(),
                     'vorgang-senden-zurueck' => (function () use ($k, $id, $akteBleibt) {
                         $r = Vorgaenge::zuruecknehmen($k, $id, is_string($_POST['kennung'] ?? null) ? $_POST['kennung'] : '');
                         return Sms::zurueckMeldung($r['art'], $r['schon']) . ($r['geoeffnet'] ? ' Das Anliegen ist wieder offen.' : '') . ($r['akte'] ? $akteBleibt : '');
@@ -954,7 +957,10 @@ try {
                     'vorgang-ki-text' => (function () use ($k, $id) { return Ki::inText($k, $id) !== null ? 'Der KI-Text steht bei den Aufnahmen.' : 'Der KI-Text kommt nach. ' . Ki::folgt($k, 'kitext', $id); })(),
                     'vorgang-ki-antwort' => (function () use ($k, $id) { $r = Ki::vorschlagen($k, $id); if ($r === null) return 'Die Vorschläge kommen nach. ' . Ki::folgt($k, 'kisms', $id); $n = count($r); return $n . ($n === 1 ? ' Vorschlag steht' : ' Vorschläge stehen') . ' über dem Antwortfeld.'; })(),
                     // E-Mail-Anliegen: Antwort als E-Mail (nie SMS), Anhänge in den Posteingang von Dokumente, Spam einordnen
-                    'vorgang-mail' => (function () use ($k, $id, $warten, &$auftrag) { $auftrag = Vorgaenge::mailSenden($k, $id, (string)($_POST['text'] ?? ''), trim((string)($k->praxis()['name'] ?? '')), is_string($_POST['von'] ?? null) ? $_POST['von'] : null, is_string($_POST['an'] ?? null) ? $_POST['an'] : null, $warten); return $warten > 0 ? 'E-Mail wird gleich verschickt.' : 'E-Mail wird verschickt (innerhalb einer Minute).'; })(),
+                    'vorgang-mail' => (function () use ($k, $id, $warten, &$auftrag) {
+                        // Die Antwort an den Absender geht an den, der geschrieben hat; an eine andere gewählte Adresse (Heim beim Patienten eingetragen) nur, wenn es dastand
+                        if (is_string($_POST['an'] ?? null) && strcasecmp(trim($_POST['an']), (string)(Vorgaenge::eins($k, $id)['daten']['email'] ?? '')) !== 0) Sofort::hinweisPruefen($k, $id, trim($_POST['an']), $_POST['fremd'] ?? '');
+                        $auftrag = Vorgaenge::mailSenden($k, $id, (string)($_POST['text'] ?? ''), trim((string)($k->praxis()['name'] ?? '')), is_string($_POST['von'] ?? null) ? $_POST['von'] : null, is_string($_POST['an'] ?? null) ? $_POST['an'] : null, $warten); return $warten > 0 ? 'E-Mail wird gleich verschickt.' : 'E-Mail wird verschickt (innerhalb einer Minute).'; })(),
                     'vorgang-anhaenge' => (function () use ($k, $id) {
                         $v = Vorgaenge::eins($k, $id) ?? throw new InvalidArgumentException('Anliegen nicht gefunden.');
                         // Patient wie am Anliegen zugeordnet: von Hand gewählt, sonst der sichere Treffer im Patientenverzeichnis – auf dem Server neu ermittelt
@@ -1123,7 +1129,7 @@ try {
         $zuletzt = array_map(fn($e) => $e + ['stand' => $k->nachricht($e['job'])], Sms::liste($k));
         $zurueck = $fehler === null && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['aktion'] ?? '') === 'sms-zurueck';   // Text und Nummer stehen danach wieder im Feld
         $inhalt = Ansicht::sms(['patient' => $akte['patient'] ?? null, 'buch' => $buch, 'wahl' => $akte === null && $darfPatienten, 'nr' => preg_match('/^[0-9]{1,12}$/D', $nr) ? $nr : '', 'bereit' => $k->nachrichtenBereit()['sms'], 'praxis' => $k->praxis(), 'texte' => Antworttexte::liste('sms'), 'gesendet' => $zuletzt,
-            'text' => $fehler !== null || $zurueck ? (string)($_POST['text'] ?? '') : '', 'an' => $fehler !== null || $zurueck ? (string)($_POST['an_frei'] ?? '') : '', 'an_wahl' => $zurueck ? (string)($_POST['an'] ?? '') : '',
+            'text' => $fehler !== null || $zurueck ? (string)($_POST['text'] ?? '') : '', 'an' => $fehler !== null || $zurueck ? (string)($_POST['an_frei'] ?? '') : '', 'an_wahl' => $fehler !== null || $zurueck ? (string)($_POST['an'] ?? '') : '', 'eintrag' => $buch ?? ($akte !== null ? Sms::eintrag($k) : null),
             'senden' => $gesendet !== null ? ['rest' => Sms::knopfRest($k, $gesendet)] + $gesendet : null, 'csrf' => $k->csrf()], $meldung, $fehler);
     } elseif ($rel === '/rueckfragen') {
         $inhalt = Ansicht::rueckfragen(['kuerzel' => Antworttexte::kuerzel(), 'aerzte' => Vorgaenge::aerzte($k->personen()), 'admin' => $admin, 'ohne_akte' => Akte::ohneAkteAn($k), 'gdt' => Akte::gdt($k), 'patient_merken' => Akte::merken()], $k->csrf(), $meldung, $fehler);
@@ -1247,7 +1253,7 @@ try {
             'waehlen' => $darfWaehlen, 'mein' => $mein, 'mein_name' => $nameVon($mein), 'inzwischen' => $inzwischen, 'hinweis_oben' => $hinweisOben,
             'marke' => $marke, 'gerade' => Gerade::anzeige($k->benutzer()), 'rueckrufe' => $darfRuecksprache ? tf_rueckrufe($k) : [], 'abschluss' => $abschluss, 'misslungen' => (string)$fehler, 'zuletzt_arzt' => Rueckfragen::zuletzt($k->benutzer()),
             'fertig' => $darfVorgaenge && $auswahl !== null ? Sofort::angebote($k, $auswahl) : [],
-            'senden' => $gesendet !== null ? ['rest' => Sms::knopfRest($k, $gesendet)] + $gesendet : null, 'entwurf' => $getan === 'vorgang-senden-zurueck' ? ['id' => (string)($_POST['id'] ?? '')] + $eingaben() : null,
+            'senden' => $gesendet !== null ? ['rest' => Sms::knopfRest($k, $gesendet)] + $gesendet : null, 'entwurf' => $getan === 'vorgang-senden-zurueck' || ($fehler !== null && in_array($_POST['aktion'] ?? '', ['vorgang-sms', 'vorgang-mail'], true)) ? ['id' => (string)($_POST['id'] ?? '')] + $eingaben() : null,
             'meldung_ort' => $getan === 'vorgang-zurueck' || $gesendet !== null || $abschluss !== null ? 'oben' : ($getan === 'vorgang-alle-uebernehmen' ? 'liste' : ($naechstes && $auswahl !== null ? 'danach' : '')), 'offen' => $gewollt || $naechstes, 'selbst' => $naechstes, 'angeklickt' => $angeklickt, 'status' => $status, 'aufschreiben' => $aufschreiben,
             'abwesend' => Rueckfragen::abwesend(), 'verwaist' => $darfVorgaenge ? Vorgaenge::verwaist($k->benutzer()) : [], 'rueckgaengig' => $rueckgaengig, 'kurz' => Rueckfragen::kurz(),
             'anrufe' => $darfAnrufe, 'stand' => $darfAnrufe ? $standLive : [], 'schlange' => $schlangeVon($standLive, $mein), 'darf_schlange' => $darfSchlange, 'cfg' => $cfg, 'platz' => $k->arbeitsplatz(), 'platz_telefon' => Anrufe::platzTelefon($k, $cfg), 'nur_ruecksprache' => $nurRs, 'suche' => mb_substr((string)($_GET['suche'] ?? ''), 0, 100),

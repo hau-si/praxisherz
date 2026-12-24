@@ -324,6 +324,12 @@ $pt = ['p_vorname' => 'Max', 'p_nachname' => 'Mustermann', 'p_geb' => '1970-04-0
 check($text($pt) === 'Guten Tag Herr Mustermann, bitte rufen Sie an.', 'zugeordneter Patient: ' . $text($pt));
 check($text(['p_stand' => 'ki'] + $pt) === 'Guten Tag Max Mustermann, bitte rufen Sie an.', 'nur von der KI erkannt: neutral');
 check($text(['p_vorname' => 'Lena', 'p_nummer' => ''] + $pt) === 'Guten Tag, bitte rufen Sie an.', 'ein Angehöriger schreibt: ohne Namen');
+// Der Absender ist ein Heim: Über dem Antwortfeld steht, wem die Adresse gehört
+$mVon = Mailarchiv::mail((array)Dokumente::eins($m7))['von'];
+$mSeite = static fn(): string => MailAnsicht::seite('', ['id' => (string)$m7], [], $kT);
+check($mVon !== '' && !str_contains($mSeite(), 'ph-fremd'), 'eigene Adresse: kein Hinweis');
+$z::$nurLesen = false; $z::zuruecksetzen(); $z::speichern(0, ['name' => 'Seniorenheim Beispiel', 'kurz' => 'SH Beispiel', 'telefon' => '', 'fax' => '', 'email_fest' => $mVon, 'kim' => ''], 'fest', 'Test'); $z::zuruecksetzen();
+check(str_contains($mSeite(), 'Die E-Mail-Adresse gehört SH Beispiel, nicht dem Patienten.'), 'Heim: Hinweis an der Antwort');
 file_put_contents("$dir/verbindungen/dokumente.json", $cfgVor); file_put_contents("$dir/ax/telefon-schluessel.pem", $telefonKey);
 $GLOBALS['dk_test_modul'] = $k; PraxisherzPatienten::$ordner = null;
 Dokumente::setzen($m7, ['status' => 'papierkorb']);

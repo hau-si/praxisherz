@@ -411,6 +411,26 @@ foreach ([['Sono-Kontrolle', 'abstand', 12, 4, 'Ultraschallkontrolle', 'sono'], 
     check(count($n3) === 1 && $n3[0]['name'] === 'Sono-Kontrolle' && $r3->zahlen()[$n3[0]['id']]['faellig'] === 1, "Sono-Kontrolle fällig neben $name");
 }
 
+// ---- Nummer oder Adresse eines Heims beim Patienten: geht nie hinaus, steht mit Grund unter „Bitte anrufen“ und zählt nicht als gescheiterter Versand ----
+$r->anhalten(false); $pdo->exec('DELETE FROM posten'); foreach (glob("$dir/aus/*") as $f) unlink($f);
+Verzeichnis::speichern(0, ['name' => 'Seniorenheim Beispiel', 'kurz' => 'SH Beispiel', 'telefon' => '0171 4445556', 'fax' => '', 'email_fest' => 'station@example.org', 'kim' => ''], 'fest', 'Test');
+$tn = Verzeichnis::speichern(0, ['nummer' => '901', 'vorname' => 'Tina', 'nachname' => 'Heim', 'geburt' => '01.02.1940', 'email' => 'station@example.org', 'tel' => ['030 1112220']], 'patient', 'Test');
+$ole = Verzeichnis::speichern(0, ['nummer' => '902', 'vorname' => 'Ole', 'nachname' => 'Heim', 'geburt' => '01.02.1941', 'tel' => ['0171 4445556']], 'patient', 'Test');
+$uwe = Verzeichnis::speichern(0, ['nummer' => '903', 'vorname' => 'Uwe', 'nachname' => 'Geteilt', 'geburt' => '01.02.1942', 'tel' => ['0170 5556667']], 'patient', 'Test');
+$aus = Verzeichnis::auskunftSpeichern($uwe, 0, ['name' => 'Tanja Beispiel', 'art' => 'ehe', 'telefon' => '0170 5556667', 'umfang' => 'alles'], 'Test');
+foreach ([$tn, $ole, $uwe] as $x) { $ja($x); $r->vormerken($x, 4, $heute, 'Carla'); }
+$t = (int)strtotime('2026-12-22 10:00:00') + 86400 * 28; $bk($t);
+check($r->schicken(4, 'Carla') === 1 && $r->uebersprungen === 2 && $r->wartend() === 1 && $r->zahlen()[4]['anrufen'] === 2, 'nur die geteilte Nummer kommt in die Warteliste');
+$g = array_column($r->liste(4, 'anrufen'), 'fehler', 'vorname');
+check(str_contains($g['Tina'], 'Die E-Mail-Adresse gehört SH Beispiel') && str_contains($g['Ole'], 'Die Handynummer gehört SH Beispiel') && !preg_match('/Tina|Ole|0171|station@/', implode($g)), 'Grund ohne Patient und Nummer');
+$h = $b->get('/verwaltung/recall?anlass=4&gruppe=anrufen')->body;
+check(str_contains($h, 'Nicht verschickt: Die Handynummer gehört SH Beispiel') && str_contains($h, '/verwaltung/patienten?id=' . $ole . '#fremd'), 'sichtbar gemeldet, mit Link zum Patienten im Verzeichnis');
+check($r->lauf($t)['uebergeben'] === 1 && count(glob("$dir/aus/*.json")) === 1, 'geteilte Nummer: geht hinaus');
+// Erst nach dem Einreihen geändert: Der Dienst prüft beim Verschicken noch einmal
+$pdo->exec('DELETE FROM posten'); foreach (glob("$dir/aus/*") as $f) unlink($f); $r->vormerken($uwe, 4, $heute, 'Carla'); $r->schicken(4, 'Carla'); Verzeichnis::auskunftWiderrufen($uwe, $aus, 'Test', '');
+$r->vormerken($eva, 4, $heute, 'Carla'); $r->schicken(4, 'Carla'); $t += 86400; $bk($t);
+check($r->lauf($t)['uebergeben'] === 1 && $r->liste(4, 'anrufen')[0]['vorname'] === 'Uwe' && str_contains($r->liste(4, 'anrufen')[0]['fehler'], 'die Auskunft entzogen') && $r->angehalten() === '' && (string)$env->db->setting('recall.fehler') !== '1', 'widerrufen: übersprungen, der Nächste ist dran');
+
 $env->users->setRoles($cid, []);
 $c2 = new Browser($env); $c2->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']); $c2->get('/konto');
 check($c2->get('/verwaltung/recall')->status === 403 && !str_contains($c2->get('/konto')->body, '/verwaltung/recall'), 'ohne Recht');

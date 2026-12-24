@@ -105,7 +105,43 @@
     };
     /** Versicherung aus dem Verzeichnis für die Wahl in den Zeilen (Gesetzlich | Privat); '' = neuer oder unbekannter Patient: „Patient fragen“. */
     var vorwaehlen = function (art) { document.dispatchEvent(new CustomEvent('fb-versicherung', {detail: art})); };
+    // Gehört die Nummer oder Adresse einem Heim oder einer Auskunftsperson, steht es unter den Feldern; ans Heim nur nach einer Rückfrage am Knopf (geprüft wird auf dem Server).
+    var fremdLauf = 0;
+    var fremdZeigen = function (j) {
+      var kasten = document.querySelector('[data-fb-fremd]'), form = document.getElementById('fb-einladen');
+      if (!kasten || !form) return;
+      var f = (j && j.fremd) || {}, code = form.elements.sms_code;
+      kasten.replaceChildren();
+      var marken = ['telefon', 'email'].filter(function (n) { return f[n]; }).map(function (n, i) {
+        var z = el('div', 'ph-fremd' + (f[n].frage ? ' stark' : '')), satz = el('p', '', f[n].satz);
+        z.setAttribute('role', 'note');
+        if (window.Praxisherz && window.Praxisherz.symbol) z.appendChild(window.Praxisherz.symbol(f[n].frage ? 'warnung' : 'info'));
+        if (i === 0 && j.aendern) { var a = el('a', '', 'Im Verzeichnis ändern'); a.href = j.aendern; satz.append(' ', a); }
+        z.appendChild(satz);
+        kasten.appendChild(z);
+        return f[n].marke;
+      });
+      if (marken.length) { var i = el('input'); i.type = 'hidden'; i.name = 'fremd'; i.value = marken.join(','); i.setAttribute('form', 'fb-einladen'); kasten.appendChild(i); }
+      var fragen = function () {
+        form.querySelectorAll('button[name="weg"]').forEach(function (b) {
+          var frage = (b.value === 'email' && f.email && f.email.frage) || ((b.value === 'sms' || (code && code.checked)) && f.telefon && f.telefon.frage) || '';
+          if (frage) b.setAttribute('data-frage', frage); else b.removeAttribute('data-frage');
+        });
+      };
+      fragen();
+      if (code) code.onchange = fragen;
+    };
+    var fremdHolen = function () {
+      var w = function (n) { var i = document.querySelector(n); return i ? i.value.trim() : ''; }, nr = ++fremdLauf;
+      var d = {nummer: w('[data-fb-nummer]'), name: w('[data-fb-feld="name"]'), geburtsdatum: w('[data-fb-feld="geburtsdatum"]'), telefon: w('[data-fb-feld="telefon"]'), email: w('[data-fb-feld="email"]')};
+      if ((!d.telefon && !d.email) || !window.fetch) { fremdZeigen(null); return; }
+      fetch(basis + '/kontakt', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf, 'X-Praxisherz-Hintergrund': '1'}, body: JSON.stringify(d)})
+        .then(function (a) { return a.ok ? a.json() : null; }).then(function (j) { if (j && nr === fremdLauf) fremdZeigen(j); }).catch(function () { /* der Server prüft beim Schicken */ });
+    };
+    document.querySelectorAll('[data-fb-feld="telefon"], [data-fb-feld="email"]').forEach(function (i) { i.onchange = fremdHolen; });
     var kontaktHolen = function (wer) {
+      fremdLauf++;
+      fremdZeigen(null);
       passende('');
       // Wechsel von einem Patienten zum anderen: neu wählen. Wer zuerst den Bogen wählt und dann den ersten Patienten, behält seine Wahl.
       var jetzt = wer && wer.name ? [wer.nummer || '', wer.name, wer.geburtsdatum || ''].join('|') : '';
@@ -126,6 +162,9 @@
           });
           geschlechtErgaenzen(j.geschlecht);
           kurz();
+          // Steht in den Feldern dasselbe wie im Verzeichnis, reicht diese Antwort; sonst (von Hand getippt) noch einmal fragen
+          var gleich = ['telefon', 'email'].every(function (f) { var i = document.querySelector('[data-fb-feld="' + f + '"]'); return !i || i.value.trim() === (j[f] || ''); });
+          if (gleich) { fremdLauf++; fremdZeigen(j); } else fremdHolen();
         }).catch(function () { /* ohne Vorbelegung weiter */ });
     };
     // Bögen aus einem festen Link, die auf diesen Namen und dieses Geburtsdatum warten (Entwurf C): Die Karte fragt, zugeordnet wird nur mit „Ja“.
@@ -183,6 +222,8 @@
           wartendHolen(w);
         },
         entfernen: function () {
+          fremdLauf++;
+          fremdZeigen(null);
           geschlechtSetzen(null);
           wartendHolen(null);
           passende('');
