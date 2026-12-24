@@ -1,10 +1,18 @@
-# Eigener KI-Server in der Praxis
-
+---
+titel: Eigener KI-Server in der Praxis
+kurz: Welche Grafikkarte, welches Modell? Einen Rechner für die KI einrichten, damit alle Daten im Haus bleiben.
+gruppe: Technik
+reihe: 200
+suche: ki-server ki server rechner grafikkarte nvidia rtx gpu grafikspeicher 12 gb 16 gb 24 gb ollama whisper gemma modell lokale ki eigene ki anleitung einrichten installieren spracherkennung
+programm: /verwaltung/verbindungen?v=ki
+symbol: server
+stand: 24.12.2026
+---
 Diese Anleitung richtet einen Rechner mit Grafikkarte ein, der für Praxisherz Texte zusammenfasst und Aufnahmen in Text umwandelt. Alles bleibt im Haus. Sie brauchen keine Programmierkenntnisse: Jeder Schritt besteht aus Befehlen zum Kopieren und einem Satz, woran Sie erkennen, dass er geklappt hat.
 
 **Was davon erprobt ist:** Die Karte RTX 3060 mit dem Programm Ollama und dem Modell Gemma 4 12B QAT läuft so in einer Praxis mit Praxisherz. Die Befehle unten sind aus den Anleitungen der Hersteller zusammengestellt und noch nicht als Ganzes auf einem Rechner mit Grafikkarte durchgespielt worden. Das gilt besonders für den Whisper-Dienst (Schritte 10 bis 12) und für das Wecken und Herunterfahren (Schritte 14 und 15). Kommt etwas anders als beschrieben: anhalten und unter [Fehlerhilfe](#fehlerhilfe) nachsehen.
 
-## 1. Welche Karte, welches Modell
+## Welche Karte, welches Modell
 
 | Grafikkarte | Texte (Name bei Ollama) | Aufnahmen | Stand |
 |---|---|---|---|
@@ -24,7 +32,7 @@ Die Textmodelle heißen Gemma 4 12B QAT und Gemma 4 26B A4B QAT und laufen beide
 
 **Kosten und Lizenz:** Alle Programme und Modelle dieser Anleitung sind kostenlos und dürfen auch in einer Praxis genutzt werden (Ollama, whisper.cpp und Whisper: MIT-Lizenz, Gemma 4: Apache 2.0). Keines davon ist ein Medizinprodukt.
 
-## 2. Einrichten Schritt für Schritt
+## Einrichten Schritt für Schritt
 
 ### Bevor Sie anfangen
 
@@ -55,7 +63,7 @@ Beim ersten Mal fragt der PC, ob er dem Rechner vertrauen soll. Tippen Sie `yes`
 - Fragt der Rechner nach dem Passwort, sehen Sie beim Tippen nichts. Das ist normal.
 - Erscheint danach nur wieder die Eingabezeile, ohne Meldung, hat der Befehl geklappt.
 
-### Schritt 1: Ubuntu aktualisieren
+#### Ubuntu aktualisieren
 
 ```bash
 sudo apt update && sudo apt upgrade -y
@@ -69,7 +77,7 @@ sudo reboot
 
 Warten Sie etwa zwei Minuten und melden Sie sich wieder an.
 
-### Schritt 2: Treiber der Grafikkarte installieren
+#### Treiber der Grafikkarte installieren
 
 ```bash
 sudo ubuntu-drivers install
@@ -81,7 +89,7 @@ Das dauert einige Minuten. Danach neu starten:
 sudo reboot
 ```
 
-### Schritt 3: Prüfen, ob die Karte erkannt wird
+#### Prüfen, ob die Karte erkannt wird
 
 ```bash
 nvidia-smi
@@ -89,7 +97,7 @@ nvidia-smi
 
 Sie sehen eine Tabelle mit dem Namen Ihrer Karte. Unter „Memory-Usage“ steht rechts der Grafikspeicher, zum Beispiel `12288MiB` für 12 GB. Machen Sie erst weiter, wenn diese Tabelle erscheint.
 
-### Schritt 4: Zugriff nur für Praxisherz erlauben
+#### Zugriff nur für Praxisherz erlauben
 
 Ollama und dieser Whisper-Dienst fragen **nicht** nach einem Passwort. Deshalb darf nur Praxisherz sie erreichen. Diese Befehle kommen, bevor Sie beides installieren.
 
@@ -133,7 +141,7 @@ sudo ufw status verbose
 
 Sie sehen „Status: active“, „deny (incoming)“ und darunter nur die Adressen von Praxisherz und Ihrem PC. Steht dort in einer Zeile „Anywhere“ unter „From“, ist der Rechner an dieser Stelle für alle offen.
 
-### Schritt 5: Ollama installieren
+#### Ollama installieren
 
 ```bash
 curl -fsSL https://ollama.com/install.sh | sh
@@ -141,7 +149,7 @@ curl -fsSL https://ollama.com/install.sh | sh
 
 In einer der letzten Zeilen steht „NVIDIA GPU installed.“ Steht dort „No NVIDIA/AMD GPU detected“, zurück zu Schritt 3.
 
-### Schritt 6: Ollama einstellen
+#### Ollama einstellen
 
 ```bash
 sudo mkdir -p /etc/systemd/system/ollama.service.d
@@ -172,7 +180,7 @@ systemctl is-active ollama
 
 Sie sehen `active`.
 
-### Schritt 7: Das Modell laden
+#### Das Modell laden
 
 Für Karten mit 12 und 16 GB (etwa 7 GB Download):
 
@@ -188,7 +196,7 @@ ollama pull gemma4:26b-a4b-it-qat
 
 Am Ende steht `success`.
 
-### Schritt 8: Eine erste Frage stellen
+#### Eine erste Frage stellen
 
 Bei einer Karte mit 24 GB ersetzen Sie den Modellnamen durch `gemma4:26b-a4b-it-qat`.
 
@@ -198,7 +206,7 @@ curl http://127.0.0.1:11434/v1/chat/completions -H 'Content-Type: application/js
 
 Beim ersten Mal lädt das Modell, das kann eine Minute dauern. In der Antwort steht „bereit“.
 
-### Schritt 9: Prüfen, ob die Grafikkarte rechnet
+#### Prüfen, ob die Grafikkarte rechnet
 
 ```bash
 ollama ps
@@ -206,7 +214,7 @@ ollama ps
 
 In der Zeile des Modells steht `100% GPU` und bei „CONTEXT“ `16384`.
 
-### Schritt 10: Whisper installieren
+#### Whisper installieren
 
 Whisper wandelt Aufnahmen vom Telefon in Text um. Brauchen Sie das nicht, springen Sie zu Schritt 13.
 
@@ -220,7 +228,7 @@ vulkaninfo --summary
 
 In der Liste steht Ihre NVIDIA-Karte.
 
-### Schritt 11: Das Whisper-Modell laden
+#### Das Whisper-Modell laden
 
 ```bash
 sudo install -d /opt/whisper-modelle
@@ -251,7 +259,7 @@ Die lange Zahl am Anfang muss so lauten:
 | Turbo (12 und 24 GB) | `e050f7970618a659205450ad97eb95a18d69c9ee` |
 | Genauer (16 GB) | `ad82bf6a9043ceed055076d0fd39f5f186ff8062` |
 
-### Schritt 12: Whisper als Dienst einrichten
+#### Whisper als Dienst einrichten
 
 Ein eigener Benutzer, der sonst nichts darf:
 
@@ -303,7 +311,7 @@ nvidia-smi
 
 Unten in der Tabelle steht `whisper-server`, daneben Ollama.
 
-### Schritt 13: Neustart ausprobieren
+#### Neustart ausprobieren
 
 ```bash
 sudo reboot
@@ -317,7 +325,7 @@ systemctl is-active ollama whisper-server
 
 Sie sehen zweimal `active`. Beide Programme starten also von selbst. Mit `nvidia-smi` sehen Sie, ob Whisper auch nach dem Neustart die Grafikkarte benutzt. Ollama steht dort erst nach der ersten Frage wieder.
 
-### Schritt 14: Wecken vorbereiten (freiwillig)
+#### Wecken vorbereiten (freiwillig)
 
 Nur nötig, wenn Praxisherz den Rechner morgens einschalten soll. Der Rechner muss dafür am Netzwerkkabel hängen, im selben Netz wie Praxisherz.
 
@@ -364,13 +372,13 @@ sudo ethtool enp3s0 | grep Wake-on
 
 In der Zeile „Wake-on:“ steht `g`.
 
-### Schritt 15: Herunterfahren vorbereiten (freiwillig)
+#### Herunterfahren vorbereiten (freiwillig)
 
-Das geht erst, wenn der Rechner in Praxisherz eingetragen ist (Abschnitt 3). Dann steht unter **Einrichtung → Verbindungen → KI-Anbieter** eine Karte „KI-Rechner“ mit dem Punkt **„Herunterfahren einrichten (einmal auf dem KI-Rechner)“**. Geben Sie die vier Befehle von dort einzeln auf dem KI-Rechner ein. Der Schlüssel darin kann nur ausschalten, sonst nichts. Der dort genannte Firewall-Befehl ist mit Schritt 4 schon erledigt.
+Das geht erst, wenn der Rechner in Praxisherz eingetragen ist (Abschnitt „In Praxisherz eintragen“). Dann steht unter **Einrichtung → Verbindungen → KI** eine Karte „KI-Rechner“ mit dem Punkt **„Herunterfahren einrichten (einmal auf dem KI-Rechner)“**. Geben Sie die vier Befehle von dort einzeln auf dem KI-Rechner ein. Der Schlüssel darin kann nur ausschalten, sonst nichts. Der dort genannte Firewall-Befehl ist mit Schritt 4 schon erledigt.
 
-## 3. In Praxisherz eintragen
+## In Praxisherz eintragen
 
-Öffnen Sie als Admin **Einrichtung → Verbindungen → KI-Anbieter** und dort **„KI-Anbieter hinzufügen“**. Legen Sie zwei Einträge an, einen für Texte und einen für Aufnahmen:
+Öffnen Sie als Admin **Einrichtung → Verbindungen → KI** und dort **„KI-Anbieter hinzufügen“**. Legen Sie zwei Einträge an, einen für Texte und einen für Aufnahmen:
 
 | Feld | Eintrag für Texte | Eintrag für Aufnahmen |
 |---|---|---|
@@ -399,15 +407,15 @@ Ein eingetragener Anbieter tut noch nichts. Erst hier bestimmen Sie, was die KI 
 - **Telefon → Einstellungen → Gespräch mit der KI** (freiwillig): „Antworten der KI von“ = KI-Rechner Texte; „Verstehen (Sprache in Text) mit“ = KI-Rechner Aufnahmen.
 - **Dokumente → Einstellungen → KI:** „Dokumente erfassen mit“ = KI-Rechner Texte. Der Haken „Nur KI im Praxisnetz erlauben“ verhindert, dass dort später ein externer Dienst gewählt wird.
 
-## 4. Prüfen
+## Prüfen
 
-1. Unter **Einrichtung → Verbindungen → KI-Anbieter** beide Einträge aufklappen und **„Verbindung prüfen“** drücken. Bei Texten steht danach „antwortet“ mit der Zeit, bei Aufnahmen „wandelt Aufnahmen in Text um“. Dass der zweite Eintrag keine Texte beantwortet, ist richtig.
+1. Unter **Einrichtung → Verbindungen → KI** beide Einträge aufklappen und **„Verbindung prüfen“** drücken. Bei Texten steht danach „antwortet“ mit der Zeit, bei Aufnahmen „wandelt Aufnahmen in Text um“. Dass der zweite Eintrag keine Texte beantwortet, ist richtig.
 2. Neben beiden Namen steht „im Praxisnetz“, nicht „extern“.
 3. Im Telefon an einem Anliegen „Mit KI zusammenfassen“ drücken und das Ergebnis mit dem Original vergleichen.
 4. In Dokumente einen erfundenen Brief hochladen und nachsehen, ob Art, Absender und Zusammenfassung stimmen.
 5. An Ihrem PC und an einem weiteren PC der Praxis im Browser `http://192.0.2.20:11434` und `http://192.0.2.20:8000` öffnen. Beide Seiten dürfen **nicht** erscheinen. Erscheint eine, ist der Rechner für alle offen: Schritt 4 wiederholen und erst danach weiter benutzen.
 
-## 5. Datenschutz und Sicherheit
+## Datenschutz und Sicherheit
 
 - **Die Inhalte bleiben im Haus.** Praxisherz schickt Texte und Aufnahmen nur an den KI-Rechner. Ins Internet geht der Rechner für Updates und zum Laden der Modelle.
 - **Die Adresse gilt nur im Praxisnetz.** Richten Sie im Router nie eine Portfreigabe für diesen Rechner ein und stellen Sie ihn nie ins Gäste-WLAN. Jeder, der die Anschlüsse 11434 oder 8000 erreicht, kann sie ohne Passwort benutzen.

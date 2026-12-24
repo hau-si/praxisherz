@@ -142,6 +142,7 @@ final class PraxisherzModul {
         if (!is_file($file)) return $inhalt;
         require_once dirname(__DIR__) . '/Symbole.php';   // die Symbole des Rahmens (View::icon) stehen in der gemeinsamen Tabelle
         require_once dirname(__DIR__) . '/Ziele.php';
+        require_once dirname(__DIR__) . '/Hilfe.php';     // Suche der Seitenleiste nennt die Hilfeseiten
         require_once $file;
         $m = $this->menue();
         $nav = ['apps' => $m['apps'], 'appmeta' => array_map(fn($id) => ['id' => $id, 'todo' => false], $m['ids']), 'settings' => [], 'login' => $m['login'], 'name' => $m['name'] !== '' ? $m['name'] : $this->name(), 'farbe' => $m['farbe'], 'admin' => $m['admin'],

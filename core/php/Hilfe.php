@@ -2,85 +2,254 @@
 declare(strict_types=1);
 namespace Praxisherz\Core;
 
-use Praxisherz\Core\View as V;
-
 /**
- * Anleitungen im Programm (/hilfe/<name>): dieselbe Datei wie unter docs/, in core/hilfe/ mitgeliefert, weil docs/ nicht im Release liegt (Test hält beide gleich).
- * Es gibt je Anleitung nur diese eine, zur installierten Version passende Fassung.
- * html() versteht nur, was diese eigenen Dateien brauchen: Überschriften ##/###, Absätze, Listen, Tabellen, Kästen mit Befehlen, **fett**, `code`
- * und Verweise innerhalb der Seite (#…). Alles andere erscheint als Text; aller Text wird maskiert.
+ * Hilfeseiten aus core/hilfe/<name>.md – die eine Quelle für die Seite „Hilfe“ im Programm (HilfeSeite), die Internetseite und die Textfassung
+ * für KI-Agenten (scripts/hilfe-seite.py liest dieselben Bausteine über seite()). Immer nur die aktuelle Fassung: keine Versionen, kein Archiv.
+ *
+ * Kopf der Datei zwischen zwei Zeilen „---“ (je Zeile „schlüssel: wert“):
+ *   titel, kurz (ein Satz), gruppe (Überschrift in der Übersicht), reihe (Zahl, Reihenfolge), suche (Suchwörter), programm (zugehörige Seite im
+ *   Programm, z. B. /verwaltung/assistent), symbol (Name aus Symbole::ALLE), stand (Datum).
+ * Danach nur diese Auszeichnung, sonst nichts (kein HTML, es würde als Text erscheinen):
+ *   ## Abschnitt {#kennung}          neue Karte und Eintrag der Inhaltsliste
+ *   ### Überschrift                  Zwischenüberschrift
+ *   #### Titel                       ein Schritt; alles bis zur nächsten Überschrift gehört dazu, die Nummer zählt von selbst
+ *   ::: Weg A – Titel {#kennung}     aufklappbarer Weg bis zur Zeile „:::“; Schritte darin heißen A1, A2 …
+ *   - Punkt    1. Punkt    - [ ] Punkt zum Abhaken
+ *   | Spalte | Spalte |              Tabelle; die zweite Zeile (|---|---|) trennt die Kopfzeile ab
+ *   ```bash … ```                   Kasten mit einem Befehl und Knopf „Kopieren“ (genau so, wie er dasteht)
+ *   > Danach: Text                   Kasten; Danach (= „Das sehen Sie danach“), Tipp, Achtung, Klappt nicht
+ *   ![Beschreibung](bild.png)        Bild aus core/public/assets/hilfe/, darunter auf Wunsch „Bildunterschrift“ hinter dem Namen: (bild.png "Text")
+ * Im Text: **fett**, [[Knopf]] (Beschriftung eines Knopfs oder Felds), `Eingabe`, [Text](/pfad oder https://…).
  */
 final class Hilfe {
-    /** Name in der Adresse => [Titel, Datei in core/hilfe]. */
-    public const SEITEN = ['ki-server' => ['Eigener KI-Server in der Praxis', 'ki-server.md']];
+    public const KASTEN = ['Danach' => 'danach', 'Tipp' => 'tipp', 'Achtung' => 'achtung', 'Klappt nicht' => 'fehler'];
+    /** Überschriften der Kästen; dieselben Worte nutzt scripts/hilfe-seite.py. */
+    public const KASTEN_TITEL = ['danach' => 'Das sehen Sie danach', 'tipp' => 'Tipp', 'achtung' => 'Achtung', 'fehler' => 'Klappt es nicht?'];
+    private const NAME = '/^[a-z][a-z0-9-]{1,39}$/D';
 
-    public static function seite(string $name): string {
-        $text = @file_get_contents(dirname(__DIR__) . '/hilfe/' . self::SEITEN[$name][1]);
-        if (!is_string($text)) throw new Problem('Die Anleitung fehlt auf diesem Server. Ein Update von Praxisherz bringt sie wieder mit.', 503);
-        return self::html($text);
-    }
+    /** Ordner der Hilfedateien (Tests setzen einen eigenen). */
+    public static string $ordner = '';
 
-    /** Sprungmarke wie bei GitHub, damit die Verweise in der Datei an beiden Orten gelten. */
-    private static function marke(string $titel): string {
-        return str_replace(' ', '-', (string)preg_replace('/[^\p{L}\p{N} -]/u', '', mb_strtolower($titel)));
-    }
+    private static function ordner(): string { return self::$ordner !== '' ? self::$ordner : dirname(__DIR__) . '/hilfe'; }
 
-    private static function zeile(string $t): string {
-        $o = '';
-        foreach (preg_split('/(`[^`]+`)/', $t, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [] as $teil) {
-            if (preg_match('/^`([^`]+)`$/D', $teil, $m)) { $o .= '<code>' . V::h($m[1]) . '</code>'; continue; }
-            $h = (string)preg_replace('/\*\*(.+?)\*\*/', '<strong>$1</strong>', V::h($teil));
-            $o .= preg_replace('/\[([^\]]+)\]\((#[\p{L}\p{N}-]+)\)/u', '<a href="$2">$1</a>', $h);
+    /**
+     * Alle Hilfeseiten, geordnet nach „reihe“, dann Titel. Liest nur den Kopf jeder Datei: Die Liste steht auch im Suchindex jeder Seite.
+     * @return array<string,array{titel:string,kurz:string,gruppe:string,reihe:int,suche:string,programm:string,symbol:string,stand:string}>
+     */
+    public static function liste(): array {
+        $out = [];
+        foreach (glob(self::ordner() . '/*.md') ?: [] as $datei) {
+            $name = basename($datei, '.md');
+            if (!preg_match(self::NAME, $name) || $name === 'arbeitsplatz') continue;   // /hilfe/arbeitsplatz ist eine eigene Seite des Programms
+            $kopf = self::kopf((string)@file_get_contents($datei, false, null, 0, 4096));
+            if ($kopf !== null) $out[$name] = $kopf;
         }
-        return $o;
+        uasort($out, static fn(array $a, array $b): int => $a['reihe'] <=> $b['reihe'] ?: strcoll($a['titel'], $b['titel']));
+        return $out;
     }
 
-    private static function tabelle(array $zeilen): string {
-        $o = '';
-        foreach ($zeilen as $i => $z) {
-            if ($i === 1) continue;      // |---|---|
-            $tag = $i === 0 ? 'th' : 'td';
-            $o .= '<tr>';
-            foreach (explode('|', trim($z, '| ')) as $f) $o .= "<$tag>" . self::zeile(trim($f)) . "</$tag>";
-            $o .= '</tr>' . ($i === 0 ? '</thead><tbody>' : '');
+    /** @return array<string,mixed>|null null = kein Kopf oder kein Titel */
+    private static function kopf(string $text): ?array {
+        if (!preg_match('/^---\n(.*?)\n---(?:\n|$)/s', str_replace("\r\n", "\n", $text), $m)) return null;
+        $k = [];
+        foreach (explode("\n", $m[1]) as $z) if (preg_match('/^([a-z]+): *(.*)$/D', $z, $f)) $k[$f[1]] = trim($f[2]);
+        if (($k['titel'] ?? '') === '') return null;
+        $programm = $k['programm'] ?? '';
+        return ['titel' => $k['titel'], 'kurz' => $k['kurz'] ?? '', 'gruppe' => $k['gruppe'] ?? 'Weitere Themen', 'reihe' => (int)($k['reihe'] ?? 1000), 'suche' => $k['suche'] ?? '',
+            'programm' => self::ziel($programm) !== '' && $programm[0] === '/' ? $programm : '', 'symbol' => isset(Symbole::ALLE[$k['symbol'] ?? '']) ? $k['symbol'] : 'hilfe', 'stand' => $k['stand'] ?? ''];
+    }
+
+    /**
+     * Eine Hilfeseite: Kopf wie liste(), dazu 'name' und 'abschnitte' => [['id', 'titel', 'bloecke' => […]], …]; Text vor der ersten „##“ steht in
+     * einem Abschnitt ohne Titel. null = gibt es nicht.
+     */
+    public static function seite(string $name): ?array {
+        if (!preg_match(self::NAME, $name)) return null;
+        $datei = self::ordner() . '/' . $name . '.md';
+        $text = is_file($datei) ? str_replace("\r\n", "\n", (string)file_get_contents($datei)) : '';
+        $kopf = self::kopf($text);
+        if ($kopf === null) return null;
+        $zeilen = explode("\n", (string)preg_replace('/^---\n.*?\n---(?:\n|$)/s', '', $text));
+        $ids = [];
+        $kennung = static function (string $titel) use (&$ids): array {
+            $id = '';
+            if (preg_match('/^(.*?)\s*\{#([a-z][a-z0-9-]{0,40})\}$/Du', $titel, $m)) [$titel, $id] = [$m[1], $m[2]];
+            if ($id === '') $id = self::kennung($titel);
+            for ($n = 2, $grund = $id; isset($ids[$id]); $n++) $id = $grund . '-' . $n;
+            $ids[$id] = true;
+            return [$titel, $id];
+        };
+        $abschnitte = [];
+        $teil = ['id' => '', 'titel' => '', 'zeilen' => []];
+        foreach ($zeilen as $z) {
+            if (preg_match('/^## +(.+)$/Du', $z, $m)) {
+                $abschnitte[] = $teil;
+                [$titel, $id] = $kennung(trim($m[1]));
+                $teil = ['id' => $id, 'titel' => $titel, 'zeilen' => []];
+            } else $teil['zeilen'][] = $z;
         }
-        return '<div class="hilfe-tab"><table><thead>' . $o . '</tbody></table></div>';
+        $abschnitte[] = $teil;
+        $out = [];
+        foreach ($abschnitte as $a) {
+            $bloecke = self::bloecke($a['zeilen'], '', $kennung);
+            if ($bloecke || $a['titel'] !== '') $out[] = ['id' => $a['id'], 'titel' => $a['titel'], 'bloecke' => $bloecke];
+        }
+        return ['name' => $name] + $kopf + ['abschnitte' => $out];
     }
 
-    public static function html(string $text): string {
-        $karten = [];          // [Marke, Titel, Inhalt]; die erste ohne Titel = Einleitung
-        $karte = ['', '', ''];
-        $z = explode("\n", str_replace("\r\n", "\n", $text));
-        for ($i = 0, $n = count($z); $i < $n; $i++) {
-            $l = $z[$i];
-            if (trim($l) === '' || str_starts_with($l, '# ')) continue;      // Titel der Datei = Titel der Seite
-            if (str_starts_with($l, '## ')) {
-                $karten[] = $karte;
-                $karte = [self::marke(substr($l, 3)), substr($l, 3), ''];
-            } elseif (str_starts_with($l, '### ')) {
-                $karte[2] .= '<h3 id="' . V::h(self::marke(substr($l, 4))) . '">' . self::zeile(substr($l, 4)) . '</h3>';
-            } elseif (str_starts_with($l, '```')) {
-                for ($b = [], $i++; $i < $n && !str_starts_with($z[$i], '```'); $i++) $b[] = $z[$i];
-                $b = implode("\n", $b);
-                $karte[2] .= '<div class="hilfe-befehl"><pre class="ki-befehl"><code>' . V::h($b) . '</code></pre><button type="button" class="secondary" data-copy="' . V::h($b) . '">Kopieren</button></div>';
-            } elseif ($l[0] === '|') {
-                for ($t = []; $i < $n && str_starts_with($z[$i], '|'); $i++) $t[] = $z[$i];
+    /** Kennung (Anker) aus einer Überschrift. */
+    private static function kennung(string $titel): string {
+        $t = trim((string)preg_replace('/[^a-z0-9]+/', '-', self::norm($titel)), '-');
+        return preg_match('/^[a-z]/', $t) ? rtrim(substr($t, 0, 40), '-') : rtrim('t-' . substr($t, 0, 38), '-');
+    }
+
+    /** @param list<string> $zeilen @return list<array<string,mixed>> */
+    private static function bloecke(array $zeilen, string $buchstabe, callable $kennung): array {
+        $out = [];
+        $schritt = null;    // Stelle des offenen Schritts in $out
+        $nr = 0;
+        $dazu = static function (array $b) use (&$out, &$schritt): void {
+            if ($schritt === null) $out[] = $b; else $out[$schritt]['bloecke'][] = $b;
+        };
+        for ($i = 0, $n = count($zeilen); $i < $n; $i++) {
+            $z = rtrim($zeilen[$i]);
+            if ($z === '') continue;
+            if (str_starts_with($z, '```')) {
+                $innen = [];
+                for ($i++; $i < $n && !str_starts_with($zeilen[$i], '```'); $i++) $innen[] = $zeilen[$i];
+                $dazu(['art' => 'befehl', 'text' => [['text', implode("\n", $innen)]]]);
+                continue;
+            }
+            if (str_starts_with($z, '::: ') && $buchstabe === '') {
+                $innen = [];
+                for ($i++; $i < $n && rtrim($zeilen[$i]) !== ':::'; $i++) $innen[] = $zeilen[$i];
+                [$titel, $id] = $kennung(trim(substr($z, 4)));
+                $schritt = null;
+                $out[] = ['art' => 'weg', 'id' => $id, 'titel' => $titel, 'bloecke' => self::bloecke($innen, preg_match('/^Weg ([A-Z])\b/', $titel, $m) ? $m[1] : '-', $kennung)];
+                continue;
+            }
+            if (preg_match('/^#### +(.+)$/Du', $z, $m)) {
+                [$titel, $id] = $kennung(trim($m[1]));
+                $nr++;
+                $out[] = ['art' => 'schritt', 'id' => $id, 'nr' => ($buchstabe === '-' ? '' : $buchstabe) . $nr, 'titel' => $titel, 'bloecke' => []];
+                $schritt = count($out) - 1;
+                continue;
+            }
+            if (preg_match('/^### +(.+)$/Du', $z, $m)) {
+                [$titel, $id] = $kennung(trim($m[1]));
+                $schritt = null;
+                $out[] = ['art' => 'ueberschrift', 'id' => $id, 'titel' => $titel];
+                continue;
+            }
+            if (preg_match('/^!\[([^\]]*)\]\(([a-z0-9][a-z0-9-]{0,60}\.(?:png|webp))(?: +"([^"]*)")?\)$/Du', $z, $m)) {
+                $dazu(['art' => 'bild', 'datei' => $m[2], 'alt' => $m[1], 'unterschrift' => $m[3] ?? '']);
+                continue;
+            }
+            if ($z[0] === '>') {
+                $text = '';
+                for ($von = $i; $i < $n && str_starts_with($zeilen[$i], '>') && ($i === $von || !preg_match('/^> (' . implode('|', array_keys(self::KASTEN)) . '):/', $zeilen[$i])); $i++) {
+                    $text .= ' ' . trim(substr(rtrim($zeilen[$i]), 1));   // ein neues Kennwort beginnt einen neuen Kasten
+                }
                 $i--;
-                $karte[2] .= self::tabelle($t);
-            } elseif (preg_match('/^(-|\d+\.) /', $l, $m)) {
-                $muster = $m[1] === '-' ? '/^- (.+)$/D' : '/^\d+\. (.+)$/D';
-                for ($t = ''; $i < $n && preg_match($muster, $z[$i], $p); $i++) $t .= '<li>' . self::zeile($p[1]) . '</li>';
+                $text = trim($text);
+                $art = 'tipp';
+                foreach (self::KASTEN as $wort => $a) if (str_starts_with($text, $wort . ':')) { $art = $a; $text = ltrim(substr($text, strlen($wort) + 1)); break; }
+                $dazu(['art' => 'kasten', 'kasten' => $art, 'text' => self::inline($text)]);
+                continue;
+            }
+            if ($z[0] === '|') {
+                $tab = [];
+                for (; $i < $n && str_starts_with($zeilen[$i], '|'); $i++) $tab[] = array_map(static fn(string $f): string => trim($f), explode('|', trim(rtrim($zeilen[$i]), '|')));
                 $i--;
-                $karte[2] .= $m[1] === '-' ? "<ul>$t</ul>" : '<ol' . ((int)$m[1] > 1 ? ' start="' . (int)$m[1] . '"' : '') . ">$t</ol>";
-            } else $karte[2] .= '<p>' . self::zeile($l) . '</p>';
+                $kopf = isset($tab[1]) && preg_match('/^[-: ]+$/', implode('', $tab[1])) ? $tab[0] : [];
+                if ($kopf) $tab = array_slice($tab, 2);
+                $dazu(['art' => 'tabelle', 'kopf' => array_map(self::inline(...), $kopf), 'zeilen' => array_map(static fn(array $r): array => array_map(self::inline(...), $r), $tab)]);
+                continue;
+            }
+            if (preg_match('/^(-|\d+\.) +/', $z)) {
+                $art = $z[0] !== '-' ? 'nummern' : (str_starts_with($z, '- [ ] ') ? 'haken' : 'punkte');
+                $muster = $art === 'nummern' ? '/^\d+\. +(.*)$/Du' : ($art === 'haken' ? '/^- \[ \] +(.*)$/Du' : '/^- +(.*)$/Du');
+                $punkte = [];
+                for (; $i < $n && rtrim($zeilen[$i]) !== ''; $i++) {
+                    if (preg_match($muster, rtrim($zeilen[$i]), $m)) $punkte[] = $m[1];
+                    elseif ($punkte && $zeilen[$i][0] === ' ') $punkte[count($punkte) - 1] .= ' ' . trim($zeilen[$i]);
+                    else break;
+                }
+                $i--;
+                $dazu(['art' => $art, 'punkte' => array_map(self::inline(...), $punkte)]);
+                continue;
+            }
+            $text = $z;
+            while ($i + 1 < $n && rtrim($zeilen[$i + 1]) !== '' && !preg_match('/^(#|>|\||:::|```|!\[|- |\d+\. )/', $zeilen[$i + 1])) $text .= ' ' . trim($zeilen[++$i]);
+            $dazu(['art' => 'absatz', 'text' => self::inline($text)]);
         }
-        $karten[] = $karte;
-        $inhalt = $o = '';
-        foreach ($karten as [$marke, $titel, $text]) {
-            if ($titel === '') continue;
-            $inhalt .= '<li><a href="#' . V::h($marke) . '">' . V::h($titel) . '</a></li>';
-            $o .= '<section class="card hilfe-text" id="' . V::h($marke) . '"><h2>' . V::h($titel) . '</h2>' . $text . '</section>';
+        return $out;
+    }
+
+    /**
+     * Text in Teile zerlegen: ['text'|'fett'|'knopf'|'eingabe', Text] oder ['link', Text, Ziel]. Es gibt kein Ineinander und kein HTML.
+     * @return list<array{0:string,1:string,2?:string}>
+     */
+    public static function inline(string $text): array {
+        $out = [];
+        foreach (preg_split('/(\[\[[^\]]+\]\]|\*\*[^*]+\*\*|`[^`]+`|\[[^\]\[]+\]\([^()\s]+\))/u', $text, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY) ?: [] as $t) {
+            if (preg_match('/^\[\[(.+)\]\]$/Dsu', $t, $m)) $out[] = ['knopf', $m[1]];
+            elseif (preg_match('/^\*\*(.+)\*\*$/Dsu', $t, $m)) $out[] = ['fett', $m[1]];
+            elseif (preg_match('/^`(.+)`$/Dsu', $t, $m)) $out[] = ['eingabe', $m[1]];
+            elseif (preg_match('/^\[(.+)\]\((.+)\)$/Dsu', $t, $m)) $out[] = self::ziel($m[2]) !== '' ? ['link', $m[1], $m[2]] : ['text', $m[1]];
+            else $out[] = ['text', $t];
         }
-        return '<section class="card hilfe-text">' . $karten[0][2] . '<ul class="hilfe-inhalt">' . $inhalt . '</ul></section>' . $o;
+        return $out;
+    }
+
+    /** Erlaubtes Linkziel: Seite im Programm, Sprung auf der Seite oder https-Adresse; sonst ''. */
+    private static function ziel(string $z): string {
+        return preg_match('~^(/(?!/)[A-Za-z0-9/_?=&#.-]*|#[a-z][a-z0-9-]*|https://[a-z0-9.-]+\.[a-z]{2,}(/[A-Za-z0-9/_?=&#.%-]*)?)$~D', $z) && !str_contains($z, '..') ? $z : '';
+    }
+
+    /** Teile als reiner Text. @param list<array<int,string>> $teile */
+    public static function text(array $teile): string { return implode('', array_column($teile, 1)); }
+
+    /** Vergleichsform der Suche: klein, Umlaute ausgeschrieben. */
+    public static function norm(string $t): string { return strtr(mb_strtolower($t), ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'ß' => 'ss']); }
+
+    /** Ganzer Text eines Blocks (für die Suche). */
+    private static function blockText(array $b): string {
+        $t = [$b['titel'] ?? ''];
+        if (isset($b['text'])) $t[] = self::text($b['text']);
+        foreach ($b['punkte'] ?? [] as $p) $t[] = self::text($p);
+        foreach ($b['zeilen'] ?? [] as $z) foreach ($z as $f) $t[] = self::text($f);
+        foreach ($b['bloecke'] ?? [] as $k) $t[] = self::blockText($k);
+        return implode(' ', array_filter($t, static fn(string $x): bool => $x !== ''));
+    }
+
+    /**
+     * Suche über alle Seiten: jedes Wort muss in Titel, Suchwörtern und Überschriften der Seite oder in einem ihrer Abschnitte bzw. Schritte vorkommen.
+     * @return list<array{name:string,titel:string,kurz:string,symbol:string,stellen:list<array{id:string,titel:string}>}> beste Treffer zuerst
+     */
+    public static function suchen(string $was): array {
+        $worte = array_slice(preg_split('/[^a-z0-9]+/', self::norm($was), -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 8);
+        if (!$worte) return [];
+        $alle = static function (string $text) use ($worte): bool {
+            $text = self::norm($text);
+            foreach ($worte as $w) if (!str_contains($text, $w)) return false;
+            return true;
+        };
+        $oben = $unten = [];
+        foreach (self::liste() as $name => $k) {
+            $s = self::seite($name);
+            $stellen = [];
+            foreach ($s['abschnitte'] ?? [] as $a) {
+                $genau = [];
+                foreach ($a['bloecke'] as $b) foreach ($b['art'] === 'weg' ? [$b, ...$b['bloecke']] : [$b] as $x) {
+                    if ($x['art'] === 'schritt' && $alle($x['titel'] . ' ' . self::blockText($x))) $genau[] = ['id' => $x['id'], 'titel' => 'Schritt ' . $x['nr'] . ': ' . $x['titel']];
+                }
+                if (!$genau && $a['id'] !== '' && $alle($a['titel'] . ' ' . implode(' ', array_map(self::blockText(...), $a['bloecke'])))) $genau[] = ['id' => $a['id'], 'titel' => $a['titel']];
+                array_push($stellen, ...$genau);
+            }
+            $treffer = ['name' => $name, 'titel' => $k['titel'], 'kurz' => $k['kurz'], 'symbol' => $k['symbol'], 'stellen' => array_slice($stellen, 0, 6)];
+            if ($alle($k['titel'] . ' ' . $k['suche'])) $oben[] = $treffer; elseif ($stellen) $unten[] = $treffer;
+        }
+        return [...$oben, ...$unten];
     }
 }

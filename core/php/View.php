@@ -117,7 +117,6 @@ final class View {
         ['Übersetzung (DeepL)', '/verwaltung/verbindungen?v=uebersetzung', 'Verbindungen', 'deepl sprache'],
         ['Auftragsverarbeitung (AVV)', '/verwaltung/verbindungen', 'Verbindungen', 'avv auftragsverarbeitung vertrag dsgvo datenschutz art 28'],
         ['KI-Anbieter', '/verwaltung/verbindungen?v=ki', 'Verbindungen', 'ki künstliche intelligenz openai ionos stackit noirdoc chatgpt llm ollama sprachmodell zusammenfassung gleichzeitige anfragen plätze slots parallel ki-server ki-rechner whisper'],
-        ['Eigener KI-Server: Anleitung und Grafikkarte', '/hilfe/ki-server', 'Verbindungen', 'ki-server ki server rechner grafikkarte nvidia rtx gpu grafikspeicher 16 gb 24 gb ollama whisper gemma modell lokale ki eigene ki anleitung hilfe einrichten installieren spracherkennung'],
         ['Netzwerkspeicher (NAS)', '/verwaltung/verbindungen?v=ablage', 'Verbindungen', 'nas sftp smb ablage'],
         ['Google-Unternehmensprofil', '/verwaltung/verbindungen?v=google', 'Verbindungen', 'google maps öffnungszeiten'],
         ['Dienst hinzufügen (Anmeldung über Praxisherz)', '/verwaltung/sso?neu=1', 'Dienste', 'oidc sso openid'],
@@ -301,6 +300,8 @@ final class View {
         $seiten = $einst = $vorg = [];
         $seiten[] = ['Mein Konto', '/konto', '', 'passwort e-mail authenticator passkey abmelden'];
         foreach (self::SUCHE_KONTO as $e) $einst[] = $e;
+        $seiten[] = ['Hilfe', '/hilfe', '', 'hilfe anleitung anleitungen handbuch erklaerung wie geht das'];
+        foreach (Hilfe::liste() as $name => $k) $einst[] = [$k['titel'], '/hilfe/' . $name, 'Hilfe', $k['suche']];
         foreach ((array)($nav['apps'] ?? []) as $href => $name) {
             $meta = (array)($nav['appmeta'][$href] ?? []);
             $id = (string)($meta['id'] ?? '');
@@ -578,7 +579,8 @@ final class View {
         // (Wunsch des Nutzers 23.12.2026: die Seite der vorigen Person gab es für sie oft nicht – „Seite nicht gefunden“).
         $wechsel = '<a class="button secondary mit-icon wechsel" href="/wechseln" title="Abmelden, damit sich die nächste Person an diesem PC anmelden kann">'
             . '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3l4 4-4 4M20 7H8M8 21l-4-4 4-4M4 17h12"/></svg>Benutzer wechseln</a>';
-        $foot = '<div class="side-foot">' . $wechsel . '</div>';
+        $hilfe = '<a class="hilfe-link" href="/hilfe"' . ($path === '/hilfe' || (str_starts_with($path, '/hilfe/') && $path !== '/hilfe/arbeitsplatz') ? ' aria-current="page"' : '') . ' title="Anleitungen zu Praxisherz">' . self::icon('hilfe') . '<span>Hilfe</span></a>';
+        $foot = '<div class="side-foot">' . $wechsel . $hilfe . '</div>';
         // Jede Seite im Rahmen hat die kleine Zeile über dem Titel (sonst springt der Titel beim Wechsel); ohne Gruppe steht dort der Produktname.
         $eyebrow = ($eyebrow ?? $group) ?: ($nav !== null ? 'Praxisherz' : '');
         // 'werkzeuge': Knopfleiste rechts im Seitenkopf (docs/MODUL-GESTALTUNG.md); solche Seiten sind breit wie die Module.

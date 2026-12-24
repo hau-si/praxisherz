@@ -335,6 +335,17 @@ Die Zeilen dürfen Links sein (`a.vg-zeile`, Auswahl über `?id=`, so im Telefon
   (`id`) auf der Seite setzen; `tests/php/ziele.php` prüft, dass es ihn gibt.
 - Anmeldung und Bestätigung führen mit Reiter, Abfrage und Anker zurück an die Stelle.
 
+### Hilfeseiten (`core/hilfe/*.md`)
+
+- Eine Datei je Thema ist die einzige Quelle: Das Programm zeigt sie unter `/hilfe/<name>` (Übersicht und Suche `/hilfe`), `python3 scripts/hilfe-seite.py <Ordner>` macht
+  daraus WordPress-Blöcke für die Internetseite und eine reine Textfassung für KI-Agenten. Immer nur die aktuelle Fassung, keine Versionen, kein Archiv.
+- Kopf (Titel, Kurztext, Gruppe, Reihe, Suchwörter, zugehörige Programmseite, Symbol, Stand) und erlaubte Auszeichnung stehen am Anfang von `core/php/Hilfe.php`. HTML gibt es nicht.
+  Neue Datei ⇒ sie erscheint von selbst in Übersicht, Suche und Seitenleiste; `php tests/php/hilfe.php` prüft Kopf, Sprungziele, Bilder und Menüwege.
+- Schreiben für Menschen ohne Technikwissen: ein Schritt = eine Handlung, genauer Knopfname in `[[…]]`, darunter `> Danach:`. Fachwörter beim ersten Mal in einem Halbsatz erklären.
+  Menüwege fett und genau wie in `Ziele::ALLE` („**Einrichtung → Server**“); core.js macht daraus Links für alle, die dort ein Recht haben.
+- Bilder: `core/public/assets/hilfe/`, erzeugt mit `python3 scripts/hilfe-bilder.py` aus der Testumgebung, wichtige Stelle umrandet, höchstens 120 KB. Von fremden Programmen keine nachgemachten Bilder.
+  Ändert sich eine gezeigte Seite, Text und Bild mitziehen.
+
 ### Prüfen vor dem Push
 
 - Bildschirmfoto mit `scripts/modul-vorschau` (Port 8098) und neben ein anderes Modul legen: gleiche Breite, gleicher Kopf.

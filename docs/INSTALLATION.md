@@ -1,6 +1,7 @@
 # Installation Praxisherz (Basis)
 
-Für die Praxis bzw. die betreuende IT. Was dabei technisch passiert: `docs/ARCHITEKTUR.md`.
+**Für die Praxis** gibt es eine Anleitung Schritt für Schritt ohne Fachsprache: im Programm unter „Hilfe“ (`/hilfe/installation`, Datei `core/hilfe/installation.md`).
+Diese Datei hier ist für die betreuende IT. Was dabei technisch passiert: `docs/ARCHITEKTUR.md`.
 Prüfliste für die Test-VM: `docs/VM-TEST.md`.
 
 ## Voraussetzungen
@@ -29,12 +30,13 @@ Prüfliste für die Test-VM: `docs/VM-TEST.md`.
 3. Am Ende zeigt der Installer
    - die Adresse(n), unter denen Praxisherz erreichbar ist (zunächst über die IP),
    - den **Fingerabdruck der Zertifizierungsstelle** (zum Vergleich auf den Arbeitsplätzen),
-   - den **einmaligen Einrichtungslink** für den ersten Admin (gilt 24 Stunden).
+   - den **einmaligen Einrichtungslink** für den ersten Admin (gilt 3 Tage). In dieser Zeit und solange es keinen Admin gibt,
+     genügt es auch, die Adresse zu öffnen: Dort erscheint gleich die Seite „Einrichtung“, ohne Link.
 4. Auf dem ersten Arbeitsplatz `https://<IP-der-VM>/ca.crt` laden und als **vertrauenswürdige
    Stammzertifizierungsstelle** eintragen (Windows: Doppelklick → Zertifikat installieren → Lokaler Computer →
    „Vertrauenswürdige Stammzertifizierungsstellen“). Fingerabdruck vergleichen. Das ist nur für diesen ersten Zugriff
    nötig: Weitere PCs bekommen das Zertifikat mit dem Paket unter **Einrichtung → Arbeitsplätze** (siehe Schritt 8).
-5. Einrichtungslink öffnen, Passwort setzen, Authenticator-App einrichten, Wiederherstellungscodes ausdrucken.
+5. Adresse oder Einrichtungslink öffnen, ersten Admin anlegen, Authenticator-App einrichten (dringend empfohlen, keine Pflicht), Wiederherstellungscodes ausdrucken.
 6. **Einrichtung → Server:** Namen festlegen, unter dem die Arbeitsplätze Praxisherz erreichen (z. B. `praxisherz`,
    Eintrag im DNS bzw. Router nötig), dazu den Praxisnamen. Das Server-Zertifikat wird dabei neu ausgestellt; die
    Zertifizierungsstelle bleibt. Passkeys funktionieren nur über diesen Namen.
@@ -47,7 +49,7 @@ Prüfliste für die Test-VM: `docs/VM-TEST.md`.
 ## Eigener KI-Server (freiwillig)
 
 Praxisherz kann Texte zusammenfassen und Aufnahmen in Text umwandeln, ohne dass Inhalte die Praxis verlassen. Dafür braucht es einen zweiten Rechner mit Grafikkarte.
-Welche Karte zu welchem Modell passt und wie Sie ihn einrichten, steht in [KI-SERVER.md](KI-SERVER.md).
+Welche Karte zu welchem Modell passt und wie Sie ihn einrichten, steht in der Hilfe im Programm (Quelle: [core/hilfe/ki-server.md](../core/hilfe/ki-server.md)).
 
 ## Unbeaufsichtigt (autoinstall)
 
@@ -62,7 +64,7 @@ Welche Karte zu welchem Modell passt und wie Sie ihn einrichten, steht in [KI-SE
 
 ## Fertige VM (vm/): einfachster Weg
 
-Auf **https://download.praxisherz.de** gibt es Praxisherz als fertige virtuelle Maschine: `praxisherz-vm.ova` für VMware, VirtualBox und Proxmox (Import ab 8.2)
+Auf **https://download.praxisherz.de** gibt es Praxisherz als fertige virtuelle Maschine: `praxisherz-vm.ova` für VMware, VirtualBox und Proxmox (Import über die Oberfläche sicher ab 8.3)
 und `praxisherz-vm-hyperv.zip` (Festplatte `praxisherz.vhdx` für Hyper-V Generation 2, Sicherheit: „Microsoft UEFI-Zertifizierungsstelle“). Die Seite zeigt die
 Schritte je Programm. Grundlage ist das offizielle Ubuntu-Server-26.04-Cloud-Abbild mit 50 GB Festplatte; wer sie vor dem ersten Start vergrößert (empfohlen 200 GB),
 bekommt den Platz beim Start von selbst. Gebaut wird nur aus `main` (`.github/workflows/vm.yml`, Release „vm-abbild“, monatlich neu); die VM installiert dann den
@@ -72,9 +74,9 @@ Warnung; die fertige VM installiert ohne Rückfrage weiter (`--ohne-rueckfrage`)
 Der erste Start läuft ohne Eingabe durch. Die VM enthält kein cloud-init (es hing beim ersten Start); `praxisherz-vorbereiten.service` vergrößert bei jedem Start
 Partition und Dateisystem auf die Plattengröße und erzeugt fehlende SSH-Hostschlüssel. Auf das Netz wartet sie höchstens 30 Sekunden, eine serielle Schnittstelle
 braucht sie nicht, und das GRUB-Menü steht 3 Sekunden (Notfall: `e`, Startoptionen ändern). Der Wartungszugang `praxisadmin` (Konsole und SSH) bekommt ein
-zufälliges erstes Passwort, das auf der ersten Konsole und am Anmeldebildschirm steht und beim ersten Anmelden geändert werden muss; danach verschwindet der Hinweis. Danach installiert
+zufälliges erstes Passwort, das auf der ersten Konsole und am Anmeldebildschirm steht und gültig bleibt, bis es jemand ändert (es steht auch auf dem Schlüsselblatt der Sicherung); der Hinweis verschwindet, sobald das Blatt als gedruckt bestätigt ist. Danach installiert
 er die beim Bauen mitgelieferte Basis (`/usr/share/praxisherz-iso/basis`, aus `vm/basis_holen.py`; kein Download, `praxisherz-erststart.service`, Fortschritt mit
-`journalctl -fu praxisherz-erststart`). Den **Lizenzschlüssel** trägt die Praxis danach im Browser ein (Einrichtung → Lizenz; bis dahin 21 Tage Frist,
+`journalctl -fu praxisherz-erststart`). Den **Lizenzschlüssel** trägt die Praxis danach im Browser ein (Einrichtung → Updates → Lizenz; bis dahin 21 Tage Frist,
 der Überblick zeigt den Punkt rot). Updates kommen erst mit Schlüssel. Fehlt die mitgelieferte Basis, fragt der Server wie früher am Bildschirm nach dem Schlüssel. Netz per DHCP, Servername `praxisherz`, Tastatur deutsch, Zeitzone Berlin. Arbeitsspeicher wie im Betrieb (4 GB genügen).
 Geprüft in einer Test-VM (QEMU), noch mit cloud-init und Passwortabfrage: Anmeldung, Netz, Vergrößern der Platte; der Stand ohne cloud-init ist noch nicht gestartet, nicht mit VMware, Hyper-V, VirtualBox oder Proxmox selbst.
 
@@ -82,20 +84,20 @@ Geprüft in einer Test-VM (QEMU), noch mit cloud-init und Passwortabfrage: Anmel
 
 **Lizenzschlüssel:** Seit Basis 0.22.0-beta.324 bringt auch die Start-ISO die neueste Basis mit (`/praxisherz/basis` auf der ISO; die Installation
 kopiert sie nach `/usr/share/praxisherz-iso/basis`). Der erste Start installiert daraus ohne Download und ohne Schlüssel; den Schlüssel
-(`PH-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`, ein Testschlüssel genügt) trägt die Praxis danach im Browser ein (Einrichtung → Lizenz, 21 Tage Frist).
+(`PH-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`, ein Testschlüssel genügt) trägt die Praxis danach im Browser ein (Einrichtung → Updates → Lizenz, 21 Tage Frist).
 Findet die Installation die Basis auf dem Startmedium nicht, fragt der Server wie früher am Bildschirm nach dem Schlüssel und lädt über den
 Lizenzserver. Noch nicht an einem echten Rechner ausprobiert.
 
 Die kleine Start-ISO (rund 130–180 MB) gibt es auf **https://download.praxisherz.de** (ohne Lizenzschlüssel, mit Prüfsumme und Anleitung je VM-Programm).
-Sie wird von `.github/workflows/iso.yml` als GitHub-Release **„start-iso“** gebaut; die Download-Seite reicht sie über den Lizenzserver weiter (das Repository ist privat). Auf Windows reicht: Datei laden, mit Rufus oder balenaEtcher auf einen USB-Stick schreiben (oder an die VM hängen),
+Sie wird von `.github/workflows/iso.yml` als GitHub-Release **„start-iso“** gebaut; die Download-Seite reicht sie über den Lizenzserver weiter. Auf Windows reicht: Datei laden, mit Rufus oder balenaEtcher auf einen USB-Stick schreiben (oder an die VM hängen),
 davon starten.
 
 - **Voraussetzungen:** Internet per DHCP beim Start, mindestens 2 Prozessorkerne und 50 GB Festplatte (empfohlen 4 Kerne, 200 GB) und **zum Installieren 8 GB Arbeitsspeicher**: Ubuntu Server 26.04.1 wird beim Start geladen
   (2,7 GB) und im Arbeitsspeicher gehalten; mit 4 oder 6 GB bricht der Start mit „Unable to find a live file system“ ab (getestet 30.11.2026). Nach der Installation genügen 4 GB. Eine feste Adresse für den Download: Menüeintrag mit „e“ bearbeiten (Hinweis steht in der Menüdatei).
 - **Eingaben:** Nur drei Ubuntu-Bildschirme bleiben: **Netzwerk** (DHCP oder feste Adresse), **Datenträger** (Platte und Größe, Rest bleibt frei)
-  und **Servername/Benutzer/Passwort** (Vorschlag: Servername `praxisherz`, Benutzer `praxisadmin`). Sprache, Tastatur (de), Zeitzone, SSH-Server und Sicherheitsupdates laufen ohne Rückfrage.
+  und **Servername/Benutzer/Passwort** (nichts vorbelegt; empfohlen: Servername `praxisherz`, Benutzer `praxisadmin`). Sprache, Tastatur (de), Zeitzone, SSH-Server und Sicherheitsupdates laufen ohne Rückfrage.
 - **Startmenü:** Vorgabe ist *Endversion*: die neueste Endversion aus `main`; ist sie nicht signiert oder gibt es noch keine (dann die neueste Vorabversion), erscheint am
-  Bildschirm eine Warnung mit Rückfrage (j/n). Dazu *nur signierte Endversion* und *Beta-Vorabversionen*. Die Einträge für die Zweige entfallen (Repository privat).
+  Bildschirm eine Warnung mit Rückfrage (j/n). Dazu *nur signierte Endversion* und *Beta-Vorabversionen*. Einträge für Zweige gibt es nicht.
 - **Danach** holt `praxisherz-holen` beim ersten Start das neueste Release des Kanals, prüft die Ed25519-Signatur mit den Schlüsseln aus
   `installer/release-keys` (in der ISO eingebettet), packt es nach `/opt/praxisherz-installer` und startet `install.sh`. Schlägt etwas fehl, bleibt das
   System bestehen und der Dienst versucht es nach 2 Minuten erneut (`sudo journalctl -u praxisherz-erstinstallation`).

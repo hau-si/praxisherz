@@ -34,8 +34,10 @@ FAELLE = {
     'antworttexte': '/verwaltung/texte',
     'textbausteine': '/verwaltung/texte',
     'signatur e-mail': '/verwaltung/texte#signatur',
+    'anleitung installation': '/hilfe/installation',
+    'synology': '/hilfe/installation',
 }
-PHP = r'''require "core/php/Symbole.php"; require "core/php/View.php";
+PHP = r'''require "core/php/bootstrap.php";
 $m = new ReflectionMethod(Praxisherz\Core\View::class, "suchIndex"); $m->setAccessible(true);
 echo $m->invoke(null, ["admin" => true, "apps" => [], "appmeta" => []]);'''
 
@@ -122,7 +124,7 @@ class Suche(unittest.TestCase):
 
 
     def test_module_nur_mit_recht(self):
-        php = '''require "core/php/Symbole.php"; require "core/php/View.php";
+        php = '''require "core/php/bootstrap.php";
 $m = new ReflectionMethod(Praxisherz\\Core\\View::class, "suchIndex"); $m->setAccessible(true); $aus = [];
 foreach ([["telefon" => ["vorgaenge"], "personal" => ["eigenes"], "dokumente" => ["eingang"], "kasse" => ["kassieren"]], null] as $r) { $apps = $meta = [];
   foreach (["telefon", "personal", "dokumente", "kasse"] as $id) { $apps["/$id/"] = $id; $meta["/$id/"] = ["id" => $id, "rechte" => $r[$id] ?? null]; }

@@ -20,3 +20,4 @@ Alle Bilder zeigen erfundene Daten (Praxis Beispiel, example.org, 192.0.2.0/24).
 - Telefon: `init-fax-telefon.php` schaltet Sprachmenü und Rufgruppen ein (erfundene Zeiten und erfundene bestätigte Teilnahme), `router.php` gibt der Seite „Anrufe“ einen erfundenen Stand (`Anrufe::$ami`); daraus entstehen `telefon-sprachablauf.png`, `telefon-anrufe.png` und `telefon-rufgruppen.png`.
 - Patienten (Praxis → Verzeichnis): Basis-Vorschau und Modul-Vorschau nutzen dasselbe erfundene Verzeichnis in `<VORSCHAU_DATEN>/patienten` (`init-fax-telefon.php`, ergänzt von `init-bilder.php`; `PRAXISHERZ_PATIENTEN_ORDNER` in `router.php`).
 - Der Browser läuft mit deutscher Oberfläche (`--lang=de-DE`), damit Datumsfelder TT.MM.JJJJ zeigen. `tasks-ablaeufe.png` zeigt den Assistenten eines Ablaufs.
+- Bilder der Hilfe liegen nicht hier, sondern in `core/public/assets/hilfe/` (sie werden mit der Basis ausgeliefert); `python3 scripts/hilfe-bilder.py [Name …]` erzeugt sie neu.

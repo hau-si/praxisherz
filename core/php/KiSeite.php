@@ -32,7 +32,7 @@ final class KiSeite {
         'Qwen/Qwen3-VL-235B-A22B-Instruct-FP8' => 'Qwen3-VL 235B – am gründlichsten, teurer',
     ];
     /**
-     * Eigener Server: welche Karte, welches Modell (Wunsch des Nutzers 24.12.2026; ausführlich in docs/KI-SERVER.md, im Programm /hilfe/ki-server – Test hält die Namen
+     * Eigener Server: welche Karte, welches Modell (Wunsch des Nutzers 24.12.2026; ausführlich in core/hilfe/ki-server.md = /hilfe/ki-server – Test hält die Namen
      * gleich). Getestet ist nur die Lösung des Nutzers; 16 und 24 GB sind gerechnet, nicht erprobt. Modellnamen wie bei Ollama.
      */
     public const KARTEN = [['NVIDIA RTX 3060 mit 12 GB', 'gemma4:12b-it-qat', true, 'Whisper large-v3-turbo'],

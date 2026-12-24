@@ -5304,3 +5304,38 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     ton.play().catch(function () { if (ton === dieser) ende('Nicht abspielbar'); });
   });
 })();
+
+// Hilfe: Bilder groß zeigen (data-bild-gross am Link zum Bild) und den gerade gelesenen Abschnitt in der Inhaltsliste kennzeichnen.
+(function () {
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[data-bild-gross]');
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey || typeof HTMLDialogElement === 'undefined') return;   // sonst öffnet der Link das Bild in einem neuen Tab
+    e.preventDefault();
+    var d = document.createElement('dialog'), klein = a.querySelector('img'), b = document.createElement('img');
+    d.className = 'bild-gross';
+    b.src = a.href; b.alt = klein ? klein.alt : '';
+    d.setAttribute('aria-label', 'Bild groß; mit Esc oder Klick schließen'); d.tabIndex = -1;
+    d.appendChild(b);
+    d.addEventListener('click', function () { d.close(); });
+    d.addEventListener('close', function () { d.remove(); a.focus(); });
+    document.body.appendChild(d);
+    d.showModal();
+  });
+  // Drucken: nur der aufgeklappte Weg; ist noch keiner gewählt, alle (sonst fehlte auf dem Papier ein ganzer Teil).
+  var zuMachen = [];
+  window.addEventListener('beforeprint', function () {
+    if (document.querySelector('.hilfe-weg[open]')) return;
+    zuMachen = Array.prototype.slice.call(document.querySelectorAll('.hilfe-weg'));
+    zuMachen.forEach(function (d) { d.open = true; });
+  });
+  window.addEventListener('afterprint', function () { zuMachen.forEach(function (d) { d.open = false; }); zuMachen = []; });
+  var links = Array.prototype.slice.call(document.querySelectorAll('.hilfe-inhalt a[href^="#"]'));
+  if (!links.length || !window.IntersectionObserver) return;
+  var sichtbar = {};
+  var seher = new IntersectionObserver(function (liste) {
+    liste.forEach(function (x) { sichtbar[x.target.id] = x.isIntersecting; });
+    var an = links.filter(function (l) { return sichtbar[l.getAttribute('href').slice(1)]; })[0];
+    if (an) links.forEach(function (l) { if (l === an) l.setAttribute('aria-current', 'true'); else l.removeAttribute('aria-current'); });
+  }, { rootMargin: '0px 0px -60% 0px' });
+  links.forEach(function (l) { var z = document.getElementById(l.getAttribute('href').slice(1)); if (z) seher.observe(z); });
+})();

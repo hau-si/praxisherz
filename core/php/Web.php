@@ -280,13 +280,13 @@ final class Web {
         $routes = [
             'GET /' => fn() => $this->start(),
             'GET /konto' => fn() => $this->account(),
-            'GET /hilfe/ki-server' => fn() => Response::html(V::page(Hilfe::SEITEN['ki-server'][0], Hilfe::seite('ki-server'), $this->nav(), $this->config->practice, 'Anleitung')),
             'POST /neu/gelesen' => fn() => $this->neuGelesen(),
             'POST /konto/hinweise' => fn() => $this->saveTon($r),
             'POST /erste-schritte/ausblenden' => fn() => $this->ersteSchritteAus(),
             'POST /tour/gesehen' => fn() => $this->tourGesehen(),
             'GET /gesperrt' => fn() => $this->gesperrtSeite(),
             'GET /patient-oeffnen' => fn() => $this->patientOeffnen(),
+            'GET /hilfe' => fn() => $this->hilfeUebersicht($r->get('suche', 80)),
             'POST /konto/passwort' => fn() => $this->changePassword($r),
             'GET /konto/otp' => fn() => $this->enrollPage(),
             'POST /konto/otp' => fn() => $this->enroll($r),
@@ -312,6 +312,7 @@ final class Web {
         if ($this->oidc && $get && $r->path === '/oidc/authorize') return Response::redirect($this->oidc->authorize($r->query, $this->session));
         if ($this->oidc && $get && preg_match('#^/oidc/fortsetzen/([0-9a-f]{32})$#D', $r->path, $m)) return Response::redirect($this->oidc->authorize($this->oidc->unpark($m[1]), $this->session));
         if ($this->oidc && $r->path === '/oidc/abmelden') return $get ? $this->oidcLogoutPage($r) : $this->oidcLogout($r);
+        if ($get && preg_match('#^/hilfe/([a-z][a-z0-9-]{1,39})$#D', $r->path, $m)) return $this->hilfeSeite($m[1]);
         if ($r->path === '/verwaltung/zeiten') return $this->zeiten($r, $get);
         if (str_starts_with($r->path, '/verwaltung/patienten')) return $this->patienten($r, $get);
         if (str_starts_with($r->path, '/verwaltung/recall')) return $this->recall($r, $get);
@@ -322,6 +323,21 @@ final class Web {
         if ($r->path === '/verwaltung/zeiten/vertretung.pdf' && $get) return $this->vertretungPdf($r);
         if (str_starts_with($r->path, '/verwaltung/')) return $this->admin($r, $get);
         throw new Problem('Seite nicht gefunden.', 404);
+    }
+
+    // ---- Hilfe (/hilfe, /hilfe/<name>; Dateien core/hilfe/*.md) – für jede angemeldete Person ------------------------
+
+    private function hilfe(): HilfeSeite { return new HilfeSeite((int)$this->session['user_admin'] === 1, $this->users->basisRechte((int)$this->session['user_id'])); }
+
+    private function hilfeUebersicht(string $suche): Response {
+        return Response::html(V::page('Hilfe', $this->hilfe()->uebersicht($suche), $this->nav(), $this->config->practice));
+    }
+
+    private function hilfeSeite(string $name): Response {
+        $s = Hilfe::seite($name);
+        if ($s === null) throw new Problem('Diese Hilfeseite gibt es nicht.', 404);
+        $h = $this->hilfe();
+        return Response::html(V::page($s['titel'], $h->anleitung($s), $this->nav(), $this->config->practice, 'Hilfe', ['werkzeuge' => $h->werkzeuge($s)]));
     }
 
     // ---- Texte und Signatur (Praxis → Texte und Signatur; Basis-Admins und Recht „core:texte“) ---------------------
@@ -2290,7 +2306,7 @@ final class Web {
         $user = $info['user_id'] ? $this->users->find($info['user_id']) : null;
         $body = V::error($error) . '<form method="post" action="/einrichten" class="box"><input type="hidden" name="t" value="' . V::h($token) . '">'
             . ($user ? '<p>Konto: <strong>' . V::h($user['login']) . '</strong></p>'
-                : '<p>Ersten Admin anlegen. Er verwaltet Benutzer, Firewall, Updates und Sicherung Danach wird dringend empfohlen, eine Authenticator-App einzurichten (Anmeldung mit Passwort und Code).</p>'
+                : '<p>Ersten Admin anlegen. Er verwaltet Benutzer, Firewall, Updates und Sicherung. Danach wird dringend empfohlen, eine Authenticator-App einzurichten (Anmeldung mit Passwort und Code).</p>'
                 . V::input('login', 'Anmeldename', 'text', $this->req?->field('login', 64) ?? '', 'autocomplete="username" autocapitalize="none" required')
                 . V::input('display', 'Name (optional)', 'text', $this->req?->field('display', 80) ?? ''))
             . V::input('password', 'Neues Passwort (mindestens ' . PasswordPolicy::load($this->db)['min'] . ' Zeichen)', 'password', '', 'autocomplete="new-password" required ' . $this->passwordAttrs($user ? $user['login'] : '', $user ? '' : 'login'))
@@ -2602,7 +2618,7 @@ final class Web {
             $o .= '<li class="' . ($x['fertig'] ? 'fertig' : 'offen') . '"><span class="es-box" aria-hidden="true">' . ($x['fertig'] ? '✓' : '') . '</span><span><strong>' . V::h($x['titel']) . '</strong>' . $marke . ' <small class="muted">' . V::h($x['text']) . '</small>' . $wozu . '</span>'
                 . ($x['fertig'] ? '' : '<a class="button small ' . ($erste ? 'primary' : 'secondary') . '" href="' . V::h($x['link']) . '">' . ($stufe !== '' ? 'Einrichten' : 'Öffnen') . '</a>') . '</li>';
         }
-        return $o . '</ul>' . ($admin ? '<p class="muted es-tipps">Alles Weitere (Kartenleser, Firewall, zweiter Admin …) steht unter <a href="/verwaltung/einrichtung">Einrichtung</a>' . V::h($mehr) . '.</p>' : '') . '</section>';
+        return $o . '</ul>' . ($admin ? '<p class="muted es-tipps">Jeder Schritt mit Bildern: <a href="/hilfe/installation">Praxisherz installieren – Schritt für Schritt</a>. Alles Weitere (Kartenleser, Firewall, zweiter Admin …) steht unter <a href="/verwaltung/einrichtung">Einrichtung</a>' . V::h($mehr) . '.</p>' : '') . '</section>';
     }
 
     private function ersteSchritteAus(): Response {
@@ -3765,7 +3781,7 @@ final class Web {
                 : 'Die fünf Grundschritte sind erledigt.') . ' Alles Weitere – T2med, Kartenleser, Drucker – zeigt die Liste unter Startseite → Einrichtung, das Wichtigste zuerst.</p>'
                 . '<p class="as-fuss"><a class="button secondary" href="/verwaltung/assistent?schritt=5">Zurück</a><span class="as-fuell"></span><a class="button primary" href="/verwaltung/einrichtung">Zur Einrichtungsliste</a> <a class="button secondary" href="/">Zur Startseite</a></p>';
         }
-        $response = Response::html(V::page('Einrichtungsassistent', V::error($error) . $leiste . '<section class="card as-karte">' . $inhalt . '</section>', $this->nav(), $this->config->practice, 'Einrichtung'), $error ? 422 : 200);
+        $response = Response::html(V::page('Einrichtungsassistent', V::error($error) . $leiste . '<section class="card as-karte">' . $inhalt . '</section><p class="muted hilfe-verweis">' . V::icon('hilfe') . '<span>Jeder Schritt mit Bildern: <a href="/hilfe/installation#assistent">Praxisherz installieren – Schritt für Schritt</a></span></p>', $this->nav(), $this->config->practice, 'Einrichtung'), $error ? 422 : 200);
         return $refresh !== null ? $response->with('Refresh', $refresh) : $response;
     }
 
