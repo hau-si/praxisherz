@@ -4,6 +4,7 @@ Ohne Playwright, Browser oder MariaDB übersprungen. BILDER=<Ordner> legt Bilder
 import contextlib
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import tempfile
@@ -88,10 +89,11 @@ class Ablauf(unittest.TestCase):
         self.warten(lambda: self.termine() == ['gebucht'], 'der Termin steht nach wenigen Sekunden im Kalender')
         a = self.sms()
         self.assertEqual(a['an'], '+491701234567')
-        self.assertRegex(a['text'], r'^Praxis Dr\. Beispiel: Ihr Termin \w\w \d\d\.\d\d\., \d\d:\d\d Uhr\. Absagen: http://\S+/\?pt#[A-Za-z0-9_-]{22}$')
+        self.assertRegex(a['text'], r'^Guten Tag, Ihr Termin ist am \w+, \d+\. \w+ um \d\d:\d\d Uhr\. Absagen: http://\S+/\?pt#[A-Za-z0-9_-]{22} Ihre Praxis Dr\. Beispiel$')
+        link = re.search(r'http\S+', a['text'])[0]
         # Link aus der SMS: öffnen allein sagt nichts ab
         adressen.clear()
-        s.goto(a['text'].split('Absagen: ')[1])
+        s.goto(link)
         ja = s.get_by_role('button', name='Ja, absagen')
         expect(ja).to_be_visible()
         time.sleep(1.5)
@@ -99,8 +101,8 @@ class Ablauf(unittest.TestCase):
         ja.click()
         expect(ja).to_be_hidden(timeout=30000)
         self.warten(lambda: self.termine() == ['abgesagt'], 'abgesagt')
-        self.assertRegex(self.sms()['text'], r'^Praxis Dr\. Beispiel: .+ ist abgesagt\.$')
-        code = a['text'].rsplit('#', 1)[1]
+        self.assertRegex(self.sms()['text'], r'^Guten Tag, Ihr Termin am .+ Uhr ist abgesagt\. Ihre Praxis Dr\. Beispiel$')
+        code = link.rsplit('#', 1)[1]
         self.assertEqual([u for u in adressen if code in u and '#' not in u], [], 'Code geht nie in eine Adresse')
         self.assertEqual([u for u in adressen if not u.startswith(self.ort['url'])], [])
         self.assertEqual(fehler, [])

@@ -57,7 +57,8 @@ class Workflows(unittest.TestCase):
         self.assertEqual(len(db), 1)
         self.assertIn('php-mysql', db[0]['run'])
         lauf = (ROOT / 'tests' / 'run-all.sh').read_text(encoding='utf-8')
-        for datei in ('modules/homepage/tests/termin-plugin.php', 'modules/homepage/tests/termin.php', 'tests/browser/test_termin_homepage.py', 'tests/browser/test_termin_ablauf.py'):
+        for datei in ('modules/homepage/tests/termin-plugin.php', 'modules/homepage/tests/termin.php',
+                      'tests/browser/test_termin_homepage.py', 'tests/browser/test_termin_ablauf.py'):
             gruppe = re.findall(r'^if gruppe (\w+); then$', lauf[:lauf.index(datei)], re.M)[-1]
             self.assertIn(f"matrix.gruppe == '{gruppe}'", db[0]['if'], datei)
 

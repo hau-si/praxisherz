@@ -83,9 +83,12 @@ class Suche(unittest.TestCase):
         index = subprocess.run(['php', '-r', php], capture_output=True, text=True, check=True, cwd=WURZEL).stdout
         js = (WURZEL / 'core/public/assets/core.js').read_text(encoding='utf-8')
         start = js.index('  function norm(t) {')
-        online, woerter, karte, direkt = '/kalender/einstellungen#online', '/kalender/einstellungen#woerter', '/homepage/einrichtung#akuttermin', '/homepage/einrichtung#direktlinks'
-        faelle = {'online buchen': online, 'Terminbuchung': online, 'Terminbuchung aktivieren': online, 'Akuttermin Homepage': online, 'Termin Homepage': online, 'Notfallwörter': woerter,
-                  'Krise': woerter, 'Akuttermin online': karte, 'andere Termine': karte, 'Unternehmensprofil': direkt, 'Google Link': direkt, 'Direktlink': direkt, 'Google Unternehmensprofil Link': direkt}
+        online, woerter = '/kalender/einstellungen#online', '/kalender/einstellungen#woerter'
+        karte, direkt = '/homepage/einrichtung#akuttermin', '/homepage/einrichtung#direktlinks'
+        faelle = {'online buchen': online, 'Terminbuchung': online, 'Terminbuchung aktivieren': online, 'Akuttermin Homepage': online,
+                  'Termin Homepage': online, 'Notfallwörter': woerter,
+                  'Krise': woerter, 'Akuttermin online': karte, 'andere Termine': karte,
+                  'Unternehmensprofil': direkt, 'Google Link': direkt, 'Direktlink': direkt, 'Google Unternehmensprofil Link': direkt}
         node = js[start:js.index('  function zeile(titel, ort, href)', start)] + 'var index = ' + index + ';\nvar out = {};\n' + json.dumps(list(faelle)) + \
             '.forEach(function (q) { out[q] = treffer(index.einstellungen, norm(q).split(/\\s+/).filter(Boolean), 10)' \
             '.map(function (e) { return e[1]; }); });\nconsole.log(JSON.stringify(out));'

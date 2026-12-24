@@ -487,7 +487,8 @@ class Akuttermin(unittest.TestCase):
         self.assertFalse(s.locator('dialog').evaluate('d => d.open'), 'Neuladen: normale Seite')
         s = neu('/praxis/?anfrage=kontakt')
         expect(s.locator('textarea[name=nachricht]')).to_be_focused()
-        self.assertTrue(s.locator('textarea[name=nachricht]').evaluate('e => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }'), 'ohne Scrollen zu sehen')
+        self.assertTrue(s.locator('textarea[name=nachricht]').evaluate('e => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }'),
+                        'ohne Scrollen zu sehen')
         self.assertEqual(s.locator('input[name=art]').evaluate_all('l => l.filter(i => i.checked).map(i => i.value)'), ['sonstiges'])
         self.assertEqual(s.url, self.url + '/praxis/')
         # angehalten: wie beim Tippen auf die Kachel
