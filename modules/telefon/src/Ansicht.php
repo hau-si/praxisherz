@@ -503,7 +503,8 @@ class Ansicht {
         $ohneVorschlag = in_array($folge, ['frei', 'rueckruf'], true) || ($folge === 'termin' && ($texte[0]['id'] ?? '') !== Sofort::ERST_TERMIN);
         $erster = $ohneVorschlag ? '' : ($texte[0]['text'] ?? Antworttexte::ersatz($v, (string)($sms['praxis'] ?? '')));
         $entwurf = self::entwurf($v, 'text');      // eben zurückgenommen: der eigene Text steht wieder da
-        if ($entwurf !== '') { $erster = $entwurf; $nr = self::entwurf($v, 'an') ?: $nr; }
+        if ($entwurf !== '') { $erster = $entwurf; if (($x = self::entwurf($v, 'an')) !== '' && Vorgaenge::handynummer($x) !== Vorgaenge::handynummer($nr)) { $nr = $x; $fremd = null; } }
+        $wem = Sofort::hinweis($v, $patient, Sms::handy($nr));
         // „bitte rufen Sie uns an“ oder nur einer von mehreren Wünschen (Rezept und Rückruf): das Anliegen ist damit nicht erledigt
         $teil = Antworttexte::gemischt($v);
         $offenBleibt = static fn(array $t): string => $folge === 'termin' && $t['id'] === Sofort::ERST_TERMIN ? '' : ($teil && $t['art'] !== 'alle' ? ' data-offen="1"' : self::offenMarke($t['text']));
@@ -521,16 +522,16 @@ class Ansicht {
         return $o . '<section class="tf-weg tf-sms"><h3>' . self::sym('sms') . ' SMS an den Patienten</h3><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
             . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '">' . self::naechstesFeld() . '<input type="hidden" name="aktion" value="vorgang-sms"><input type="hidden" name="id" value="' . $h((string)$v['id']) . '">'
             . (($sms['nein'] ?? false) ? '<p class="tf-sms-nein">' . self::sym('warnung') . ' Dieser Patient möchte keine SMS (Angabe im Patientenverzeichnis).</p>' : '')
-            . FertigAnsicht::fremdText(['wem' => $fremd['wer'] ?? ''])
+            . FertigAnsicht::fremdText(['wem' => $fremd['wer'] ?? '', 'auch' => $fremd['auch'] ?? false] + $wem) . ($wem['fremd'] !== '' ? '<input type="hidden" name="fremd" value="' . $h($wem['fremd']) . '">' : '')
             . ($chips !== '' ? '<div class="vg-chips tf-sms-texte" role="group" aria-label="Antworttexte">' . $chips . '</div>' : '')
             . ($kiChips !== '' ? '<p class="tf-ki-vor muted">Vorschläge der KI – bitte vor dem Senden prüfen:</p><div class="vg-chips tf-sms-texte tf-ki-chips" role="group" aria-label="Vorschläge der KI">' . $kiChips . '</div>' : '')
             . ($kiFolgt !== '' ? '<p class="tf-ki-vor muted">' . self::sym('uhr') . ' Vorschläge: ' . $h($kiFolgt) . '</p>' : '')
             . ($kiKnopf ? '<p class="tf-ki-vor"><button class="small secondary" type="submit" name="aktion" value="vorgang-ki-antwort" formnovalidate data-wartet="KI schlägt vor …">' . self::sym('ki') . ' Antworten vorschlagen (KI)</button></p>' : '')
             . '<textarea name="text" rows="4" maxlength="' . Antworttexte::MAX_TEXT . '"' . ($ohneVorschlag && $erster === '' ? ' placeholder="Oben einen Text wählen oder selbst schreiben"' : '') . ' required aria-label="Text der SMS">' . $h($erster) . '</textarea>'
-            . '<label class="tf-sms-an">an<input name="an" value="' . $h($nr) . '" inputmode="tel" maxlength="20" required aria-label="Handynummer"></label>'
+            . '<label class="tf-sms-an">an<input name="an" value="' . $h($nr) . '" inputmode="tel" maxlength="20" required aria-label="Handynummer"' . ($wem['frage'] !== '' ? ' data-sms-frage="' . $h($wem['frage']) . '"' : '') . '></label>'
             . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', !$bitte, '') : '')
             . ($offen && $akte ? self::haken('akte', 'Auch in die Akte (mit dem Text der SMS)', true, '', 'dokument') : '')
-            . '<button class="' . ($kraeftig ? 'primary' : 'secondary') . ' mit-icon" type="submit" data-handy="an">' . self::sym('senden') . '<span data-senden-text>' . ($offen && !$bitte ? 'Senden und erledigt' : 'SMS senden') . '</span></button>'
+            . '<button class="' . ($kraeftig ? 'primary' : 'secondary') . ' mit-icon" type="submit" data-handy="an"' . FertigAnsicht::fremdFrage($wem) . '>' . self::sym('senden') . '<span data-senden-text>' . ($offen && !$bitte ? 'Senden und erledigt' : 'SMS senden') . '</span></button>'
             . '<small class="muted">Nicht verschlüsselt: keine Befunde oder Diagnosen.' . self::hilfe('Höchstens ' . Antworttexte::MAX_TEXT . ' Zeichen.') . ' ' . self::texteLink('Texte ändern', '', 'sms') . '</small></form></section>';
     }
 
@@ -614,20 +615,41 @@ class Ansicht {
         }
         $nummern = Sms::nummern($p ?? $buch ?? []);
         $o .= '<form method="post" action="' . $b . '/sms' . ($buch !== null ? '?nr=' . rawurlencode((string)$c['nr']) : '') . '" class="tf-form">' . $csrf . '<input type="hidden" name="aktion" value="sms-senden">';
+        // Neben jeder Nummer, die nicht (nur) dem Patienten gehört, steht, wem; ans Heim nur nach einer Rückfrage (app.js: gilt für die gewählte Nummer)
+        $eintrag = $c['eintrag'] ?? null;
+        $marken = [];
+        $wem = static function (string $nr) use ($eintrag, &$marken): array {
+            $f = Verzeichnis::fremd($eintrag, $nr);
+            array_push($marken, ...array_column($f, 'marke'));
+            return [implode(' ', array_column($f, 'satz')), $f ? \PraxisherzPatienten::fremdFrage($f) : ''];
+        };
+        [$freiSatz, $freiFrage] = $wem((string)$c['an']);
+        $freiAttr = $freiFrage !== '' ? ' data-sms-frage="' . $h($freiFrage) . '"' : '';
+        $freiHinweis = $freiSatz !== '' ? '<p class="tf-sms-nein">' . self::sym('warnung') . ' ' . $h($freiSatz) . '</p>' : '';
+        $frage = $freiFrage;
         if ($nummern) {
+            $fremd = [];
+            foreach ($nummern as $n) $fremd[$n['nummer']] = $n['mobil'] ? $wem($n['nummer']) : ['', ''];
+            usort($nummern, static fn($a, $b) => ($fremd[$a['nummer']][1] !== '') <=> ($fremd[$b['nummer']][1] !== ''));      // vorgewählt ist eine eigene Nummer
+            usort($nummern, static fn($a, $b) => (int)$b['mobil'] <=> (int)$a['mobil']);
             $o .= '<fieldset><legend>An</legend>';
             $erste = true;
             $wahl = in_array($c['an_wahl'] ?? '', array_column(array_filter($nummern, static fn($n) => $n['mobil']), 'nummer'), true) ? (string)$c['an_wahl'] : '';
             foreach ($nummern as $n) {
-                $o .= '<label class="check"><input type="radio" name="an" value="' . $h($n['nummer']) . '"' . ($n['mobil'] ? (($wahl !== '' ? $n['nummer'] === $wahl : $erste) ? ' checked' : '') : ' disabled') . '> ' . $h($n['anzeige'])
+                [$satz, $f] = $fremd[$n['nummer']];
+                $an = $n['mobil'] && ($wahl !== '' ? $n['nummer'] === $wahl : $erste);
+                if ($an && (string)$c['an'] === '') $frage = $f;
+                $o .= '<label class="check"><input type="radio" name="an" value="' . $h($n['nummer']) . '"' . ($n['mobil'] ? ($an ? ' checked' : '') : ' disabled') . ($f !== '' ? ' data-sms-frage="' . $h($f) . '"' : '') . '> ' . $h($n['anzeige'])
+                    . ($satz !== '' ? ' <span class="tag warn">' . $h($satz) . '</span>' : '')
                     . ($n['mobil'] ? '' : ' <span class="tag warn">keine Handynummer – SMS nicht möglich</span>') . '</label>';
                 if ($n['mobil']) $erste = false;
             }
-            $o .= '<label>Andere Nummer<input name="an_frei" type="tel" maxlength="40" value="' . $h((string)$c['an']) . '" placeholder="leer lassen, wenn oben gewählt"></label></fieldset>';
+            $o .= '<label>Andere Nummer<input name="an_frei" type="tel" maxlength="40" value="' . $h((string)$c['an']) . '" placeholder="leer lassen, wenn oben gewählt"' . $freiAttr . '></label>' . $freiHinweis . '</fieldset>';
         } else {
             $o .= ($p !== null ? '<p class="tag warn">In der T2med-Akte steht keine Telefonnummer.</p>' : ($buch !== null ? '<p class="tag warn">Im Verzeichnis steht für diesen Patienten keine Nummer.</p>' . (tf_modul()->darfPatienten() && (int)($buch['rid'] ?? 0) > 0 ? '<p><a href="/verwaltung/patienten?id=' . (int)$buch['rid'] . '">Handynummer eintragen</a></p>' : '') : ''))
-                . '<label>Handynummer<input name="an_frei" type="tel" maxlength="40" value="' . $h((string)$c['an']) . '" placeholder="0170 1234567" required></label>';
+                . '<label>Handynummer<input name="an_frei" type="tel" maxlength="40" value="' . $h((string)$c['an']) . '" placeholder="0170 1234567" required' . $freiAttr . '></label>' . $freiHinweis;
         }
+        if ($marken) $o .= '<input type="hidden" name="fremd" value="' . $h(implode(',', array_unique($marken))) . '">';
         $chips = '';
         $anliegen = Sms::alsAnliegen($p ?? $buch);
         foreach ($c['texte'] as $t) {
@@ -638,7 +660,7 @@ class Ansicht {
             . '<label>Text<textarea name="text" rows="5" maxlength="' . Antworttexte::MAX_TEXT . '" required>' . $h((string)$c['text']) . '</textarea></label>'
             . '<small class="muted">Höchstens ' . Antworttexte::MAX_TEXT . ' Zeichen. SMS sind nicht verschlüsselt – bitte keine Befunde oder Diagnosen schreiben.</small>'
             . ($p !== null ? '<label class="check"><input type="checkbox" name="akte" value="1" checked> In die Akte schreiben</label>' : '')
-            . '<button class="primary mit-icon" type="submit" data-handy="an_frei,an">' . self::sym('senden') . 'SMS senden</button></form>' . $ende;
+            . '<button class="primary mit-icon" type="submit" data-handy="an_frei,an"' . ($frage !== '' ? ' data-frage="' . $h($frage) . '"' : '') . '>' . self::sym('senden') . 'SMS senden</button></form>' . $ende;
         return $o;
     }
 
@@ -1454,7 +1476,7 @@ class Ansicht {
         $kiFehlt = $kiChips === '' && $offen && !$kiAn && self::$admin ? '<p class="tf-ki-vor muted">Antwortvorschläge der KI sind ausgeschaltet. ' . self::einstLink('/einstellungen?b=ki', 'Einschalten') . '</p>' : '';
         return $o . '<section class="tf-weg tf-mail"><h3>' . self::sym('mail') . ' Antwort per E-Mail</h3><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
             . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '">' . self::naechstesFeld() . '<input type="hidden" name="aktion" value="vorgang-mail"><input type="hidden" name="id" value="' . $h((string)$v['id']) . '">'
-            . self::mailAn(Vorgaenge::mailEmpfaenger($v, $patient), self::entwurf($v, 'an')) . self::mailVon((array)($sms['mail_konten'] ?? []), self::entwurf($v, 'text') !== '' ? self::entwurf($v, 'von') : (string)($sms['mail_von'] ?? ''))
+            . self::mailAn($v, $patient, Vorgaenge::mailEmpfaenger($v, $patient), self::entwurf($v, 'an'), $frage) . self::mailVon((array)($sms['mail_konten'] ?? []), self::entwurf($v, 'text') !== '' ? self::entwurf($v, 'von') : (string)($sms['mail_von'] ?? ''))
             . ($chips !== '' ? '<div class="vg-chips tf-sms-texte" role="group" aria-label="Antworttexte">' . $chips . '</div>' : '')
             . ($kiChips !== '' ? '<p class="tf-ki-vor muted">Vorschläge der KI – bitte vor dem Senden prüfen:</p><div class="vg-chips tf-sms-texte tf-ki-chips" role="group" aria-label="Vorschläge der KI">' . $kiChips . '</div>' : '')
             . ($kiFolgt !== '' ? '<p class="tf-ki-vor muted">' . self::sym('uhr') . ' Vorschläge: ' . $h($kiFolgt) . '</p>' : '')
@@ -1463,18 +1485,28 @@ class Ansicht {
             . '<textarea name="text" rows="12" maxlength="' . Vorgaenge::MAIL_MAX . '" required aria-label="Text der E-Mail">' . $h(self::entwurf($v, 'text') ?: Vorgaenge::mailVorlage($v, $patient)) . '</textarea>'
             . '<div class="tf-mail-sig">' . nl2br($h(Antworttexte::signatur())) . '<br>' . self::texteLink('Signatur ändern', 'signatur') . (tf_modul()->darfTexte() ? ' · ' . self::texteLink('Texte ändern', '', 'mail') : '') . '</div>'
             . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true, '') : '')
-            . '<button class="primary mit-icon" type="submit">' . self::sym('senden') . '<span data-senden-text>' . ($offen ? 'Senden und erledigt' : 'E-Mail senden') . '</span></button>'
+            . '<button class="primary mit-icon" type="submit" data-tf-senden' . FertigAnsicht::fremdFrage(['frage' => $frage]) . '>' . self::sym('senden') . '<span data-senden-text>' . ($offen ? 'Senden und erledigt' : 'E-Mail senden') . '</span></button>'
             . '<small class="muted">Nicht verschlüsselt: keine Befunde oder Diagnosen.' . self::hilfe('Die Antwort geht an die Absenderadresse dieser Nachricht (oder an die Adresse des Patienten bzw. eine im Text genannte, wenn Sie sie unter „an“ wählen), mit „Re:“ vor dem Betreff. Darunter steht die Signatur. Der Text steht danach im Verlauf.') . '</small></form></section>';
     }
 
-    /** Empfänger der Antwort: eine Adresse als Text, mehrere als Auswahl (vorgewählt der Absender). */
-    protected static function mailAn(array $liste, string $gewaehlt = ''): string {
-        if (count($liste) < 2) return '<p class="tf-mail-an">an <strong>' . tf_h((string)($liste[0]['adresse'] ?? '')) . '</strong></p>';
+    /**
+     * Empfänger der Antwort: eine Adresse als Text, mehrere als Auswahl (vorgewählt der Absender). Gehört eine davon einem Heim, steht es darunter; an den Absender geht
+     * die Antwort dann ohne Rückfrage (er hat geschrieben), an eine andere nur mit. $frage = Rückfrage zur vorgewählten Adresse (app.js zieht sie bei einer anderen Wahl nach).
+     */
+    protected static function mailAn(array $v, ?array $patient, array $liste, string $gewaehlt = '', ?string &$frage = null): string {
+        $wem = array_map(static fn(array $x): array => Sofort::hinweis($v, $patient, $x['adresse'], $x['grund'] === 'absender'), $liste);
+        $marken = implode(',', array_filter(array_column($wem, 'fremd'), 'strlen'));
+        $hinweis = '';
+        foreach ($wem as $i => $w) $hinweis .= FertigAnsicht::fremdText(count($liste) < 2 || $w['satz'] === '' ? $w : ['satz' => $liste[$i]['adresse'] . ': ' . $w['satz']]);
+        if ($marken !== '') $hinweis .= '<input type="hidden" name="fremd" value="' . tf_h($marken) . '">';
+        $frage = '';
+        if (count($liste) < 2) return '<p class="tf-mail-an">an <strong>' . tf_h((string)($liste[0]['adresse'] ?? '')) . '</strong></p>' . $hinweis;
         $woher = ['absender' => 'Absender', 'patient' => 'im Verzeichnis', 'text' => 'im Text genannt'];
         $opt = '';
         $wahl = max(0, (int)array_search($gewaehlt, array_column($liste, 'adresse'), true));
-        foreach ($liste as $i => $x) $opt .= '<option value="' . tf_h($x['adresse']) . '"' . ($i === $wahl ? ' selected' : '') . '>' . tf_h($x['adresse'] . ' (' . ($woher[$x['grund']] ?? '') . ')') . '</option>';
-        return '<label class="tf-mail-von tf-mail-an">an<select name="an" aria-label="Empfängeradresse">' . $opt . '</select></label>';
+        $frage = $wem[$wahl]['frage'];
+        foreach ($liste as $i => $x) $opt .= '<option value="' . tf_h($x['adresse']) . '"' . ($i === $wahl ? ' selected' : '') . ($wem[$i]['frage'] !== '' ? ' data-sms-frage="' . tf_h($wem[$i]['frage']) . '"' : '') . '>' . tf_h($x['adresse'] . ' (' . ($woher[$x['grund']] ?? '') . ')') . '</option>';
+        return '<label class="tf-mail-von tf-mail-an">an<select name="an" aria-label="Empfängeradresse">' . $opt . '</select></label>' . $hinweis;
     }
 
     /** Absender der Antwort: bei mehreren Adressen der Basis eine Auswahl, vorgewählt nach der Regel (Vorgaenge::mailAbsender). */

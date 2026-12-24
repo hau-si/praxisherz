@@ -155,6 +155,7 @@ final class MailAnsicht extends Ansicht {
                 'sicher' => in_array($d['p_stand'], ['telefonbuch', 'gefunden'], true), 'absender' => $m['name']]) as $t) $vorlagen .= '<button type="button" class="vg-chip" data-dk-antwort="' . dk_h($t['text']) . '" title="' . dk_h($t['text']) . '">' . dk_h($t['titel']) . '</button>';
             $o .= '<details class="dk-mantworten" id="dk-antwort"' . ($m['entwurf'] !== '' || ($m['antworten'] && !$m['verlauf']) ? ' open' : '') . '><summary>' . self::ico('mail') . 'Antwort schreiben</summary>'
                 . self::form('mail-antwort', $id, '<p class="dk-klein">an <strong>' . dk_h($m['von']) . '</strong></p>'
+                    . (($wem = Patientenpost::fremdeZiele(null, $m['von'], '', 'geb')) ? '<div class="ph-fremd" role="note">' . self::ico('info') . '<p>' . dk_h(implode(' ', array_column($wem, 'satz'))) . '</p></div>' : '')      // Absender ist ein Heim: Er bekommt die Antwort, nicht der Patient
                     . ($chips !== '' ? '<p class="dk-klein">Vorschläge der KI – bitte vor dem Senden prüfen:</p><div class="vg-chips">' . $chips . '</div>' : '')
                     . ($vorlagen !== '' ? '<div class="vg-chips" role="group" aria-label="Texte der Praxis">' . $vorlagen . '</div>' : '')
                     . '<textarea name="text" rows="9" maxlength="' . Mailarchiv::ANTWORT_MAX . '" required aria-label="Text der Antwort" data-dk-antworttext>' . dk_h($m['entwurf'] !== '' ? $m['entwurf'] : "Guten Tag,\n\nvielen Dank für Ihre Nachricht. ") . '</textarea>'

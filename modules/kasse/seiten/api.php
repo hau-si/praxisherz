@@ -128,7 +128,7 @@ ks_json_antworten(static function (): array {
         // Stornorechnung auf dem Bondrucker (als PDF: beleg.php?s=…): wer kassieren oder stornieren darf, wie das PDF
         'storno_print' => static fn(): array => $app->stornoPrint($text('storno_id'), $eingabe),
         'open_inbox' => static fn(): array => ['items' => $app->openInbox(), 'now' => time(),
-            'letter' => ['enabled' => $app->letterEnabled()], 'versand' => $app->versandStand(), 'rights' => ['inbox' => Suite::can('inbox'), 'letter' => Suite::can('letter')]],
+            'letter' => ['enabled' => $app->letterEnabled()], 'versand' => $app->versandStand(), 'rights' => ['inbox' => Suite::can('inbox'), 'letter' => Suite::can('letter'), 'patienten' => Suite::modul()->darfPatienten()]],
         // Startcode gegen den Besuch tauschen; das Cookie „ks_browser“ bindet den Besuch an diesen Browser.
         'exchange' => static function () use ($app, $text): array {
             $antwort = $app->exchange($text('ticket', 64), $_COOKIE['ks_browser'] ?? null);
@@ -149,7 +149,7 @@ ks_json_antworten(static function (): array {
     // Aktion → Methode von App, je nachdem, was sie außer dem Besuch bekommt.
     $mitZahlung = ['confirm_transfer' => 'confirmTransfer', 'invoice_export' => 'invoiceExport', 'status' => 'poll',
         'discard' => 'discard', 'reader_status' => 'readerAction', 'receipt_share' => 'receiptShare', 'receipt_recipient' => 'receiptRecipient'];
-    $mitEingabe = ['start' => 'start', 'start_invoice' => 'startInvoice', 'switch_method' => 'switchMethod', 'invoice_letter' => 'invoiceLetter', 'invoice_email' => 'invoiceEmail',
+    $mitEingabe = ['start' => 'start', 'start_invoice' => 'startInvoice', 'switch_method' => 'switchMethod', 'invoice_letter' => 'invoiceLetter', 'invoice_email' => 'invoiceEmail', 'kontakt_fremd' => 'kontaktFremd',
         'invoice_later' => 'invoiceLater', 'invoice_print' => 'invoicePrint', 'rechnung_vorab' => 'rechnungVorab', 'vertrag_ungueltig' => 'vertragUngueltig',
         'receipt_email' => 'receiptEmail', 'receipt_email_merken' => 'receiptEmailMerken', 'receipt_print' => 'receiptPrint'];
     $nurBesuch = ['patient_kontakt' => 'patientKontakt', 'signatur_offen' => 'signaturOffen'];

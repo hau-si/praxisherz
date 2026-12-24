@@ -62,6 +62,11 @@ final class Patientenpost {
         try { $v = \PraxisherzPatienten::verzeichnis(); return $v && method_exists($v, 'fremderKontakt') ? $v::fremderKontakt($e, $kontakt) : null; } catch (\PDOException) { return null; }
     }
 
+    /** Ziele dieser Sendung, die nicht (nur) dem Patienten gehören: Adresse und, wenn das Passwort per SMS geht, die Handynummer (PraxisherzPatienten::fremd der Basis). */
+    public static function fremdeZiele(?array $z, string $email, string $handy, string $passwort): array {
+        return method_exists('PraxisherzPatienten', 'fremd') ? \PraxisherzPatienten::fremd($z, $email, ...($passwort === 'geb' ? [] : [$handy])) : [];
+    }
+
     /** Ohne eigenes Handyfeld im Verzeichnis: erste Handynummer unter den Telefonnummern (aus dem Telefonbuch eingelesen) nehmen. */
     public static function handyAusTelefonen(array $z): array {
         if (trim((string)($z['handy'] ?? '')) !== '') return $z;
@@ -103,6 +108,10 @@ final class Patientenpost {
         if ($p['nachname'] === '' || $p['geburtsdatum'] === '') throw new \InvalidArgumentException('Für den Fragebogen braucht der Patient Name und Geburtsdatum.');
         $z = self::zentral($p);
         if ($email === '' && $handy === '' && (string)($z['email'] ?? '') === '' && (string)($z['handy'] ?? '') === '') throw new \InvalidArgumentException('Für den Fragebogen bitte zuerst E-Mail-Adresse oder Handynummer eintragen.');
+        // Der Fragebogen geht von selbst hinaus: nie nur an ein Heim
+        $ziele = array_filter([$email !== '' ? $email : (string)($z['email'] ?? ''), $handy !== '' ? $handy : (string)($z['handy'] ?? '')], 'strlen');
+        $fremd = array_filter(self::fremdeZiele($z, reset($ziele), (string)next($ziele), 'sms'), static fn(array $f): bool => $f['fest'] || $f['widerrufen']);
+        if (count($fremd) === count($ziele)) throw new \InvalidArgumentException(implode(' ', array_column($fremd, 'satz')) . ' Für den Fragebogen bitte seine eigene Adresse oder Handynummer eintragen.');
         if (!self::melden($p, array_filter(['email' => $email, 'handy' => $handy], 'strlen') + ['anfordern' => true, 'wer' => (string)$wer['name']])) {
             throw new \RuntimeException('Das Patientenverzeichnis der Basis ist nicht erreichbar.');
         }
@@ -175,9 +184,11 @@ final class Patientenpost {
             $d = self::daten($f);
             $wunsch = (string)($z['passwort'] ?? '');
             self::$praxisName = $w['praxis'];
+            [$an, $handy, $pw] = [trim((string)($z['email'] ?? '')) ?: $d['email'], trim((string)($z['handy'] ?? '')) ?: $d['handy'], isset(self::PASSWORT[$wunsch]) ? $wunsch : $d['passwort']];
+            // Von selbst nie an ein Heim (dann bleibt der Entwurf mit Hinweis stehen); eine mit der Auskunftsperson geteilte Nummer darf
+            $gesehen = ($fremd = self::fremdeZiele($z, $an, $handy, $pw)) ? \PraxisherzPatienten::fremdVonSelbst($fremd) : '';
             try {
-                self::senden($k, $id, ['email' => trim((string)($z['email'] ?? '')) ?: $d['email'], 'handy' => trim((string)($z['handy'] ?? '')) ?: $d['handy'],
-                    'passwort' => isset(self::PASSWORT[$wunsch]) ? $wunsch : $d['passwort'], 'form' => $d['form']], ['name' => $w['wer'], 'login' => '']);
+                self::senden($k, $id, ['email' => $an, 'handy' => $handy, 'passwort' => $pw, 'form' => $d['form'], 'fremd' => $gesehen], ['name' => $w['wer'], 'login' => '']);
             } catch (\InvalidArgumentException | \RuntimeException $e) {
                 $f = Faxen::eins($id) ?? $f;
                 $fehler = 'Der Patient hat zugestimmt, das Dokument ging aber nicht von selbst hinaus: ' . $e->getMessage();
@@ -358,8 +369,11 @@ final class Patientenpost {
         self::speichern($id, ['mail' => self::datenSetzen($f, ['email' => mb_substr($email, 0, 254), 'handy' => $handy !== '' ? $handy : mb_substr($handyRoh, 0, 40), 'passwort' => $passwort, 'form' => $form])]);
         $grund = self::hindernis($k, $p, $email, $handy, $passwort);
         if ($grund !== '') throw new \InvalidArgumentException($grund);
-        // Ohne schriftliche Einwilligung (Fragebogen, Unterschrift am Pad) nur nach der Warnung; das gilt dann als mündliche Einwilligung.
+        // Adresse oder Nummer eines Heims oder einer Auskunftsperson: nur, wenn das vor dem Klick dastand (Feld fremd)
         $z = self::zentral($p);
+        $fremd = self::fremdeZiele($z, $email, $handy, $passwort);
+        if ($fremd && ($grund = \PraxisherzPatienten::fremdPruefen($fremd, $e['fremd'] ?? '')) !== '') throw new \InvalidArgumentException($grund);
+        // Ohne schriftliche Einwilligung (Fragebogen, Unterschrift am Pad) nur nach der Warnung; das gilt dann als mündliche Einwilligung.
         $muendlich = !self::ohneRueckfrage($z);
         if ($muendlich && empty($e['muendlich'])) {
             throw new \InvalidArgumentException(($z['dokumente'] ?? '') === 'nein' ? 'Der Patient möchte Dokumente nur in der Praxis bekommen. Nur senden, wenn er jetzt mündlich zugestimmt hat (Haken setzen).'

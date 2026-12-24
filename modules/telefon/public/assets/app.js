@@ -930,3 +930,24 @@ document.addEventListener('click', (e) => {
   }));
   if (location.hash === '#mein-telefon') auf();   // Link von einer anderen Seite
 })();
+
+// Gehört die gewählte Nummer oder Adresse einem Heim, fragt der Senden-Knopf nach (Seite „SMS“, SMS und E-Mail am Anliegen): data-sms-frage steht an der Nummer
+// bzw. Auswahl, eine neu getippte prüft der Server.
+(() => {
+  const ziel = (form) => {
+    const frei = form.elements.an_frei, an = form.elements.an;
+    if (frei && frei.value.trim() !== '') return frei.value === frei.defaultValue ? frei : null;
+    if (!an) return null;
+    if (an.tagName === 'SELECT') return an.selectedOptions[0];
+    return form.querySelector('input[name="an"]:checked') || (an.type === 'text' && an.value === an.defaultValue ? an : null);
+  };
+  const pruefen = (e) => {
+    const form = e.target.closest && e.target.closest('.tf-sms-neu form, .tf-sms form, .tf-mail form');
+    const knopf = form && form.querySelector('[data-sms-frage]') && form.querySelector('button[data-handy], button[data-tf-senden]');
+    if (!knopf) return;
+    const wahl = ziel(form);
+    if (wahl && wahl.dataset.smsFrage) knopf.setAttribute('data-frage', wahl.dataset.smsFrage); else knopf.removeAttribute('data-frage');
+  };
+  document.addEventListener('input', pruefen);
+  document.addEventListener('change', pruefen);
+})();

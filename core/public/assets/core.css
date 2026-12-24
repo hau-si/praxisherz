@@ -668,6 +668,11 @@ button.pk-vers:hover { filter: brightness(.94); }
 .vz-mail p { margin: 0; flex: 1 1 260px; }
 .vz-mail.ok { background: var(--gruen-1); border-color: var(--gruen-3); } .vz-mail.err { background: var(--rot-2); border-color: var(--rot-4); }
 .vz-mail-mehr { margin: 0 0 10px; font-size: 14px; }
+/* Nummer oder Adresse gehört nicht (nur) dem Patienten: vor dem Senden, in allen Modulen gleich (PraxisherzPatienten::fremdHinweis) */
+.ph-fremd { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; padding: 9px 12px; border: 1px solid var(--gelb-3); border-radius: 10px; background: var(--gelb-1); font-size: 14px; }
+.ph-fremd.stark { background: var(--rot-2); border-color: var(--rot-4); }
+.ph-fremd p { margin: 0; }
+.ph-fremd svg { flex: none; width: 18px; height: 18px; }
 .vz-passwort { display: none; }
 #einwilligungen:has(:is([name="rechnung"], [name="dokumente"])[value="mail"]:checked) .vz-passwort { display: grid; }
 .vz-fuss { margin: 12px 0 0; }

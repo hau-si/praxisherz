@@ -127,6 +127,11 @@ final class Verzeichnis {
         return $nummer === '' ? '' : (string)(self::lesen(fn($k) => method_exists($k, 'festZurNummer') ? $k::festZurNummer($nummer, 'telefon') : null, null)['benennung'] ?? '');
     }
 
+    /** Gehören diese Nummern nicht (nur) dem Patienten? PraxisherzPatienten::fremd der Basis (ältere Basis: leer). $p = Eintrag mit rid oder null. */
+    public static function fremd(?array $p, string ...$nummern): array {
+        return method_exists('PraxisherzPatienten', 'fremd') ? \PraxisherzPatienten::fremd($p, ...array_filter($nummern, static fn(string $n): bool => $n !== '')) : [];
+    }
+
     /** Gehört die Nummer einer Auskunftsperson dieses Patienten (auch einer früheren) oder einem Heim? Dann ist sie nicht seine eigene und wird nie bei ihm eingetragen. */
     public static function nichtSeine(array $p, string $nummer): bool { return self::auskunftNummer($p, $nummer) || self::festName($nummer) !== ''; }
 
@@ -140,6 +145,8 @@ final class Verzeichnis {
      */
     public static function fremdeNummer(?array $p, string $nummer): ?array {
         if (($heim = self::festName($nummer)) !== '') return ['wer' => $heim, 'gilt' => true];
+        // auch seine eigene Nummer: Hat er der Person, die sie mitbenutzt, die Auskunft entzogen, geht nichts mehr von selbst dorthin
+        if ($nummer !== '' && $p !== null && array_filter(self::fremd($p, $nummer), static fn(array $f): bool => $f['widerrufen'])) return ['wer' => 'einer früheren Auskunftsperson', 'gilt' => false, 'auch' => in_array((int)($p['rid'] ?? 0), array_map('intval', array_column(self::alleNachNummer($nummer, 50), 'rid')), true)];
         if ($nummer === '' || ($p !== null && ($p['handy'] ?? '') === $nummer)) return null;
         if ($p === null) return ($l = self::auskunft($nummer, 50)) ? ['wer' => count(array_unique(array_map(self::auskunftPerson(...), $l))) === 1 ? self::auskunftPerson($l[0]) : (self::auskunftName($l) ?: 'einer Auskunftsperson'), 'gilt' => true] : null;
         foreach (self::auskunft($nummer, 50, true) as $a) if ((int)$a['rid'] === (int)($p['rid'] ?? 0)) return $a['eigen'] ? null : ['wer' => self::auskunftPerson($a), 'gilt' => true];
@@ -352,7 +359,7 @@ final class Verzeichnis {
         if ($p === null || $k === null || $nummer === '' || (!$gewaehlt && ($p['sicher'] ?? false) !== true) || ($d['quelle'] ?? '') !== 'email' || ($d['echt'] ?? '') === 'nein'
             || Vorgaenge::istSpam((string)($v['id'] ?? ''), (array)($v['stand'] ?? []))) return null;
         $neu = $k::email(is_scalar($d['email'] ?? null) ? (string)$d['email'] : '');
-        if ($neu === '') return null;
+        if ($neu === '' || self::fremd(null, $neu)) return null;       // die Adresse eines Heims wird nie die des Patienten
         try {
             $wartend = \PraxisherzPatienten::wartend(['nummer' => $nummer]);
             $z = \PraxisherzPatienten::finden($nummer);

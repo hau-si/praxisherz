@@ -660,6 +660,12 @@ final class Ansicht {
         $sms = $weg === 'sms';
         $ico = self::ico($sms ? 'sms' : 'mail');
         $da = $sms ? Einladungen::handy((string)$e['telefon']) !== '' : $e['email'] !== '';
+        if ($geht && $da) {
+            ['eintrag' => $z, 'fremd' => $f] = Zentral::fremde($e, $sms ? (string)$e['telefon'] : '', $sms ? '' : (string)$e['email']);
+            // Gehört die Nummer einem Heim oder einer Auskunftsperson, steht es am Knopf, ans Heim nur nach einer Rückfrage
+            if ($f) return self::form('senden', $hier + ['weg' => $weg]) . \PraxisherzPatienten::fremdHinweis(array_values($f), $z, fb_modul()) . '<button class="secondary mit-icon"'
+                . (($frage = \PraxisherzPatienten::fremdFrage(array_values($f))) !== '' ? ' data-frage="' . fb_h($frage) . '"' : '') . '>' . $ico . ($sms ? 'Per SMS' : 'Per E-Mail') . '</button></form>';
+        }
         if (!$geht || $da) return self::form('senden', $hier + ['weg' => $weg], 'inline') . '<button class="secondary mit-icon"' . ($geht ? '' : ' disabled title="' . ($sms ? 'SMS' : 'E-Mail') . ' ist noch nicht eingerichtet"') . '>' . $ico . ($sms ? 'Per SMS' : 'Per E-Mail') . '</button></form>';
         return '<details class="fb-nachtrag"><summary class="button secondary mit-icon">' . $ico . ($sms ? 'SMS: Handynummer eintragen' : 'E-Mail: Adresse eintragen') . '</summary>' . self::form('senden', $hier + ['weg' => $weg])
             . '<label>' . ($sms ? 'Handynummer<input type="tel" name="angabe" maxlength="40" required autocomplete="off" placeholder="z. B. 0170 1234567">' : 'E-Mail-Adresse<input type="email" name="angabe" maxlength="254" required autocomplete="off">') . '</label>'
@@ -677,7 +683,7 @@ final class Ansicht {
             . '<label>Geburtsdatum<input type="date" name="geburtsdatum"' . $f . ' data-fb-feld="geburtsdatum"></label>'
             . '<label>Geschlecht<select name="geschlecht"' . $f . ' data-fb-feld="geschlecht"><option value="">unbekannt</option><option value="w">weiblich</option><option value="m">männlich</option><option value="d">divers</option></select></label>'
             . '<label>Handynummer<input name="telefon" maxlength="40" inputmode="tel" autocomplete="off"' . $f . ' data-fb-feld="telefon"></label>'
-            . '<label>E-Mail<input type="email" name="email" maxlength="254" autocomplete="off"' . $f . ' data-fb-feld="email"></label></div>'
+            . '<label>E-Mail<input type="email" name="email" maxlength="254" autocomplete="off"' . $f . ' data-fb-feld="email"></label></div><div data-fb-fremd aria-live="polite"></div>'
             . ($ablage !== '' ? '<p class="ph-ablage" data-fb-ablage-satz hidden>' . self::ico('haken') . ' ' . fb_h($ablage) . '</p>' : '') . '</fieldset>';
     }
 

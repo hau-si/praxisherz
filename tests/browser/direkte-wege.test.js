@@ -55,6 +55,7 @@ const kopf = (inhalt, wege, extra) => `<!doctype html><html lang="de"><head><met
     const stand = (telefon, verz) => ({ '/patienten/karte': { ok: true, module: [{ id: 'telefon', name: 'Telefon', pfad: '/telefon', csrf: 't' }], verzeichnis: verz }, '/telefon/patient-karte': telefon });
     const v = {"versicherung": "", "offen": false, "geprueft": {"stufe": "warn", "marke": "Daten nie geprüft", "zeit": 0, "nie": true}, "sms": {"marke": "SMS offen", "kurz": "SMS offen", "stufe": "warn", "text": "Noch nicht gefragt", "seit": "", "quelle": "", "wer": "", "widerrufen": true, "muendlich": true}, "erinnerung": {"marke": "Erinnerungen offen", "kurz": "Erinnerungen offen", "stufe": "warn", "text": "Noch nicht gefragt", "seit": "", "quelle": "", "wer": "", "widerrufen": true, "muendlich": true}, "abrechnung": null, "link": "/verwaltung/patienten?id=5", "uebersicht": "/verwaltung/patienten?id=5&ansicht=uebersicht", "recall": "", "notizen": [], "mail": {"marke": "E-Mail offen", "kurz": "E-Mail offen", "stufe": "warn", "text": "Keine Einwilligung", "seit": "", "quelle": "", "wer": "", "widerrufen": false, "muendlich": true, "anfragen": false, "ohne_kontakt": "/verwaltung/patienten?id=5#vz-handy", "ja": false}, "rechnung": {"marke": "Rechnungsweg offen", "kurz": "Rechnungsweg offen", "stand": "", "zurueck": "", "stufe": "warn", "text": "Nicht festgelegt", "seit": "", "quelle": "", "post": false, "anfragen": false}};
     for (const [ohne, soll, ziel, verz, wege] of [[{ anrufen: 'nummer', sms: 'handy' }, 'Nummer eintragen', '/verwaltung/patienten?id=5#vz-handy', v], [{ sms: 'handy' }, 'Handynummer eintragen', '/verwaltung/patienten?id=5#vz-handy', v],
+      [{ sms: 'handy', wem: 'SH Beispiel' }, 'Keine SMS: Handynummer gehört SH Beispiel', '/verwaltung/patienten?id=5#fremd', v],
       [{ sms: 'verbindung' }, 'SMS einrichten', '/verwaltung/verbindungen?v=sms', v], [{ sms: 'verbindung' }, '', '', v, { 'Einrichtung → Verbindungen → SMS': '' }], [{ sms: 'handy' }, '', '', null], [undefined, '', '', v]]) {
       const t = { zeilen: [], ohne };
       const a = stand(t, verz); a['/telefon/patient-karte'] = t;
@@ -62,6 +63,14 @@ const kopf = (inhalt, wege, extra) => `<!doctype html><html lang="de"><head><met
       const l = page.locator('.pk-fehlt');
       if (!soll) { assert.strictEqual(await l.count(), 0, JSON.stringify(ohne)); continue; }
       assert.strictEqual(await l.innerText(), soll); assert.strictEqual(await l.getAttribute('href'), ziel); await bild('karte-' + soll.split(' ')[0]);
+    }
+
+    // Dieselbe Nummer hat jemand anderes: steht vor dem Senden da; nach einem Widerruf fragt der Knopf nach, die Marke geht mit
+    for (const frage of ['', 'Trotzdem dorthin senden?']) {
+      await auf(karte(), '/sono/', { antwort: stand({ zeilen: [], sms: { kennung: 'a', anzeige: '0170 7654321', max: 320, texte: [], hinweis: 'Die Handynummer gehört auch Anna Beispiel.', frage, fremd: 'abc' } }, v) }); await page.waitForTimeout(500);
+      await page.getByRole('button', { name: /^SMS an/ }).click();
+      assert.strictEqual(await page.locator('.pk-sms .ph-fremd').innerText(), 'Die Handynummer gehört auch Anna Beispiel.');
+      assert.strictEqual(await page.locator('.pk-sms button[type="submit"]').getAttribute('data-frage'), frage || null); await bild('sms-fremd' + (frage ? '-frage' : ''));
     }
 
     // Einwilligungen: ohne E-Mail und Handy statt „Anfragen“ der Weg zum Eintragen; kein Telefon eingerichtet
@@ -127,6 +136,20 @@ const kopf = (inhalt, wege, extra) => `<!doctype html><html lang="de"><head><met
     await page.waitForTimeout(400); await page.getByRole('button', { name: 'Abmelden' }).click(); await leiste.waitFor(); await leiste.locator('button').first().click(); await zurUhr.waitFor();
     assert.deepStrictEqual(await leiste.locator('button').evaluateAll((l) => l.map((b) => [b.textContent, b.disabled])), [['Nur abmelden', false], ['Schließen', false]]);
     await leiste.getByRole('button', { name: 'Nur abmelden' }).click(); await page.waitForTimeout(500); assert.ok(gesendet.some(([p]) => p === '/abmelden'), 'Nur abmelden meldet ab');
+
+    // Telefon: Die Rückfrage am Senden-Knopf gilt nur, solange die Nummer oder Adresse des Heims gewählt ist
+    const heim = 'data-sms-frage="Trotzdem dorthin senden?"', tfJs = path.join(__dirname, '../../modules/telefon/public/assets/app.js');
+    const frage = (s) => page.locator(s).first().getAttribute('data-frage');
+    await auf(`<div class="tf-sms"><form id="a"><input type="text" name="an" value="0171 4445556" ${heim}><button data-handy="an" data-frage="Trotzdem dorthin senden?">Senden</button></form></div>`
+      + `<div class="tf-mail"><form id="b"><select name="an"><option value="max@example.org">max@example.org</option><option value="heim@example.org" ${heim}>heim@example.org</option></select><button data-tf-senden>Senden</button></form></div>`
+      + `<div class="tf-sms-neu"><form id="c"><input type="radio" name="an" value="a" checked><input type="radio" name="an" value="b" ${heim}><input type="text" name="an_frei"><button data-handy="an_frei">Senden</button></form></div>`, '/telefon/');
+    await page.addScriptTag({ content: fs.readFileSync(tfJs, 'utf8') }).catch(() => page.evaluate(fs.readFileSync(tfJs, 'utf8')));
+    await page.fill('#a input', '0170 1234567'); assert.strictEqual(await frage('#a button'), null, 'andere Nummer: keine Rückfrage');
+    await page.fill('#a input', '0171 4445556'); assert.strictEqual(await frage('#a button'), 'Trotzdem dorthin senden?');
+    await page.selectOption('#b select', 'heim@example.org'); assert.strictEqual(await frage('#b button'), 'Trotzdem dorthin senden?', 'E-Mail an das Heim');
+    await page.selectOption('#b select', 'max@example.org'); assert.strictEqual(await frage('#b button'), null);
+    await page.check('#c input[value=b]'); assert.strictEqual(await frage('#c button'), 'Trotzdem dorthin senden?', 'Seite SMS');
+    await page.fill('#c input[type=text]', '0170 1234567'); assert.strictEqual(await frage('#c button'), null);
 
     assert.deepStrictEqual(fehler, []);
     assert.ok(!adressen.some((a) => /ustermann|4711|1970/.test(a) && !a.startsWith('/patienten/wahl') && !a.startsWith('/verwaltung/patienten?q=') && !a.includes('q=Mustermann')), adressen.filter((a) => /ustermann|4711|1970/.test(a)).join(' '));

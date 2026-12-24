@@ -65,11 +65,17 @@ final class Karte {
             if (($out['telefone'] ?? null) === [] && $k->recht('nebenstellen')) $out['telefone_link'] = tf_basis() . '/einstellungen?b=telefone';
         }
         $handy = $sms ? self::handys($e) : [];
-        if ($sms && !$handy) $out['ohne']['sms'] = 'handy';
+        if ($sms && !$handy) {
+            $out['ohne']['sms'] = 'handy';
+            // Eingetragen ist nur die Handynummer des Heims: dorthin geht nichts, die Karte sagt es und führt zum Eintrag
+            if (($heim = Verzeichnis::festName(Sms::handy((string)($e['handy'] ?? '')))) !== '') $out['ohne']['wem'] = $heim;
+        }
         if ($handy) {
             $wer = Sms::alsAnliegen($e);
             $out['sms'] = ['kennung' => (string)array_key_first($handy), 'anzeige' => (string)reset($handy)[1], 'max' => Antworttexte::MAX_TEXT, 'aendern' => $k->darfTexte() ? \PraxisherzModul::texteAdresse('', 'sms') : '',
                 'texte' => array_map(static fn($t) => ['titel' => (string)$t['titel'], 'text' => Antworttexte::einsetzen((string)$t['text'], $wer, $k->praxis(), null, $e)], $k->texte('sms', 'karte'))];
+            // Dieselbe Nummer hat eine Auskunftsperson: Hinweis vor dem Senden; hat der Patient ihr die Auskunft entzogen, dazu eine Rückfrage
+            if ($f = Verzeichnis::fremd($e, (string)reset($handy)[0])) $out['sms'] += ['hinweis' => implode(' ', array_column($f, 'satz')), 'frage' => \PraxisherzPatienten::fremdFrage($f), 'fremd' => implode(',', array_column($f, 'marke'))];
         }
         return $out;
     }
@@ -106,6 +112,7 @@ final class Karte {
         $e = self::eintrag($patient);
         $ziel = $e ? self::handys($e)[is_string($ein['an'] ?? null) ? $ein['an'] : ''] ?? null : null;
         if ($ziel === null) throw new \InvalidArgumentException('Die Handynummer im Verzeichnis hat sich geändert. Bitte die Seite neu laden.');
+        if (($f = Verzeichnis::fremd($e, $ziel[0])) && ($grund = \PraxisherzPatienten::fremdPruefen($f, $ein['fremd'] ?? '')) !== '') throw new \InvalidArgumentException($grund);
         $text = is_string($ein['text'] ?? null) ? trim($ein['text']) : '';
         $warten = method_exists($k, 'rueckWarten') ? $k->rueckWarten() : 0;
         $los = static function () use ($k, $t2med, $ziel, $text, $e, $warten, $patient): array {

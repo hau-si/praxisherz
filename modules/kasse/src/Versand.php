@@ -142,6 +142,18 @@ final class Versand {
         return $z !== null && ($z['einw'] ?? '') === 'ja' && in_array($z['einw_quelle'] ?? '', ['fragebogen', 'signatur'], true);
     }
 
+    /**
+     * Ziele, die nicht (nur) dem Patienten gehören, sondern einem Heim oder einer Auskunftsperson (PraxisherzPatienten::fremd, die eine Regel der Basis).
+     * $rid = Eintrag im Verzeichnis, 0 = nicht dort. Leer = alles wie immer.
+     */
+    public static function fremd(int $rid, string ...$ziele): array {
+        return class_exists('PraxisherzPatienten') && method_exists('PraxisherzPatienten', 'fremd') ? \PraxisherzPatienten::fremd(['rid' => $rid], ...array_filter($ziele, static fn(string $z): bool => $z !== '')) : [];
+    }
+    /** Vor dem Versand von Hand: Stand auf dem Bildschirm, wem Adresse und Nummer gehören ($gezeigt = Feld „fremd“ der Anfrage)? Sonst geht nichts hinaus. */
+    public static function fremdPruefen(array $fremd, mixed $gezeigt): void {
+        if ($fremd && ($grund = \PraxisherzPatienten::fremdPruefen($fremd, $gezeigt)) !== '') throw new Problem($grund, 409);
+    }
+
     /** Änderung an das Verzeichnis der Basis melden (Wunsch, Kontakt, mündliche Einwilligung). Wirft nie. */
     private function melden(array $row, array $m): void {
         $name = trim((string)$row['patient_name']);
@@ -160,7 +172,7 @@ final class Versand {
     public function wahl(array $row): array {
         $z = $this->zentral($row);
         $g = $this->zeile((string)$row['patient_name'], (string)$row['patient_birthdate']);
-        $einw = ['schriftlich' => self::schriftlich($z), 'abgelehnt' => ($z['einw'] ?? '') === 'nein'];
+        $einw = ['schriftlich' => self::schriftlich($z), 'abgelehnt' => ($z['einw'] ?? '') === 'nein', 'rid' => (int)($z['rid'] ?? 0)];
         if ($z !== null && in_array((string)($z['rechnung'] ?? ''), ['post', 'postdup', 'mail'], true)) {
             $handy = (string)($z['handy'] ?? '');
             if ($handy === '') foreach ((array)($z['telefone'] ?? []) as $t) if (RechnungMail::mobil(RechnungMail::handy((string)$t))) { $handy = RechnungMail::handy((string)$t); break; }
@@ -214,7 +226,8 @@ final class Versand {
     }
 
     /**
-     * Was beim Sammelversand mit dieser Rechnung geschähe: weg post|mail oder '' mit Grund.
+     * Was beim Sammelversand mit dieser Rechnung geschähe: weg post|mail oder '' mit Grund. An die Adresse oder Nummer eines Heims (oder an jemanden, dem der Patient
+     * die Auskunft entzogen hat) geht so nie etwas: fremd = true mit rid im Verzeichnis (0 = nicht dort), einzeln an der Kasse geht es nach einer Rückfrage.
      * @return array{weg:string,duplikat:bool,grund:string,gespeichert:bool}
      */
     public function plan(array $row, ?array $w = null): array {
@@ -229,14 +242,21 @@ final class Versand {
         };
         if ($w['weg'] === 'mail') {
             $grund = ($row['mail_status'] ?? '') === 'sent' ? 'Bereits per E-Mail gesendet.' : $this->mail->hindernis($row, $w['email'], $w['handy'], $w['passwort']);
-            if ($grund === '') return $aus('mail');
+            $fremd = [];
+            if ($grund === '') {
+                $f = self::fremd((int)($w['rid'] ?? 0), $w['email'], $this->mail->wegFuer($w['passwort']) === 'sms' ? $w['handy'] : '');
+                $hart = array_filter($f, static fn(array $x): bool => $x['fest'] || $x['widerrufen']);
+                if (!$hart) return $aus('mail') + ($f ? ['hinweis' => implode(' ', array_column($f, 'satz'))] : []);
+                $grund = implode(' ', array_column($hart, 'satz')) . ' Bitte einzeln verschicken oder im Verzeichnis ändern.';
+                $fremd = ['fremd' => true, 'rid' => (int)($w['rid'] ?? 0)];
+            }
             // Passwort per SMS, aber keine gültige Handynummer – und der Patient hat dem Geburtsdatum als Passwort nicht zugestimmt: auf Wunsch der Praxis per Post.
             $ohneHandy = $this->config->get('versand', 'ohne_handy', false) && ($row['mail_status'] ?? '') !== 'sent' && $w['passwort'] !== 'birthdate'
                 && $this->mail->wegFuer($w['passwort']) === 'sms' && !RechnungMail::mobil($w['handy'])
                 && $this->mail->hindernis($row, $w['email'], '+4917000000000', $w['passwort']) === '';   // sonst stünde dem Versand noch etwas anderes im Weg
             if ($ohneHandy && $postGrund === '') return $aus('post');
             $ersatz = $this->config->get('versand', 'ersatz', false) && ($row['mail_status'] ?? '') !== 'sent';
-            return $ersatz && $postGrund === '' ? $aus('post') : $aus('', $grund);
+            return $ersatz && $postGrund === '' ? $aus('post') : $aus('', $grund) + $fremd;
         }
         if ($w['weg'] === 'post') return $postGrund === '' ? $aus('post') : $aus('', $postGrund);
         return $aus('', 'Kein Versandweg für diesen Patienten gespeichert.');

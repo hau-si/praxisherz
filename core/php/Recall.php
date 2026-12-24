@@ -753,13 +753,22 @@ final class Recall {
 
     // ---- Warteliste ----------------------------------------------------------------------------------------------------------
 
+    /** Beim letzten schicken() ausgelassen, weil Nummer oder Adresse einem Heim gehört (stehen mit Grund unter „Bitte anrufen“). */
+    public int $uebersprungen = 0;
+
     /** Fällige eines Anlasses (oder nur einen Eintrag) in die Warteliste stellen. Liefert die Zahl der Einträge. */
     public function schicken(int $anlass, string $wer, int $nur = 0): int {
-        $ids = array_column($this->liste($nur > 0 ? 0 : $anlass, 'faellig', 100000), 'id');
-        if ($nur > 0) $ids = array_values(array_intersect($ids, [$nur]));
+        $ids = array_column($this->liste($nur > 0 ? 0 : $anlass, 'faellig', 100000), null, 'id');
+        if ($nur > 0) $ids = array_intersect_key($ids, [$nur => 1]);
+        $this->uebersprungen = 0;
         return $this->sperre(function () use ($ids, $wer): int {
             $n = 0;
-            foreach ($ids as $id) $n += $this->tun("UPDATE posten SET stand = 'warte', fehler = '', wer = ? WHERE id = CAST(? AS INTEGER) AND stand = 'offen'", [$wer, $id]);
+            foreach ($ids as $id => $x) {
+                $p = in_array($x['lage'], ['mail', 'sms'], true) ? Verzeichnis::eintrag((int)$x['rid']) : null;
+                $fremd = $p ? self::fremd($p, $x['lage'] === 'mail' ? (string)$p['email'] : Verzeichnis::handyVon($p)) : '';
+                $ok = $this->tun("UPDATE posten SET stand = ?, fehler = ?, wer = ? WHERE id = CAST(? AS INTEGER) AND stand = 'offen'", [$fremd === '' ? 'warte' : 'offen', $fremd, $wer, $id]);
+                if ($fremd === '') $n += $ok; else $this->uebersprungen += $ok;
+            }
             return $n;
         });
     }
@@ -864,6 +873,12 @@ final class Recall {
         return $o;
     }
 
+    /**
+     * Warum an diese Nummer oder Adresse nichts von selbst geht ('' = es darf): Sie gehört einem Heim oder jemandem, dem der Patient die Auskunft entzogen hat.
+     * Teilt er sie mit einer Auskunftsperson, geht die Erinnerung hinaus. Ohne Namen von Personen.
+     */
+    private static function fremd(array $p, string $an): string { $f = Verzeichnis::fremderKontakt($p, $an); return $f && ($f['fest'] || $f['widerrufen']) ? $f['satz'] : ''; }
+
     /** Die nächste Nachricht übergeben. '' = keine mehr, 'zurueck' = Einwilligung oder Weg fehlt inzwischen. */
     private function naechste(string $url, array $e, int $jetzt): string {
         return $this->sperre(function () use ($url, $e, $jetzt): string {
@@ -873,6 +888,10 @@ final class Recall {
             $weg = (string)$this->eins('SELECT ' . $this->lage() . ' ' . $this->von() . " WHERE x.rid = CAST(? AS INTEGER) AND x.stand = 'warte' ORDER BY x.id LIMIT 1", [$rid]);
             $p = in_array($weg, ['mail', 'sms'], true) ? Verzeichnis::eintrag($rid) : null;
             $an = $p ? ($weg === 'mail' ? (string)$p['email'] : Verzeichnis::handyVon($p)) : '';
+            if ($an !== '' && ($fremd = self::fremd($p, $an)) !== '') {      // nie von selbst an ein Heim: steht mit Grund unter „Bitte anrufen“, zählt nicht als gescheiterter Versand
+                $this->tun("UPDATE posten SET stand = 'offen', fehler = ? WHERE rid = CAST(? AS INTEGER) AND stand = 'warte'", [$fremd, $rid]);
+                return 'zurueck';
+            }
             if ($an === '') { $this->tun("UPDATE posten SET stand = 'offen' WHERE rid = CAST(? AS INTEGER) AND stand = 'warte'", [$rid]); return 'zurueck'; }
             $kennung = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
             $link = $url . '/a/' . $kennung;

@@ -536,6 +536,23 @@
   }
 
   /**
+   * Gehören Adresse oder Handynummer einem Heim oder einer Auskunftsperson (Verzeichnis der Basis)? → {fremd: [{satz, marke, frage}], aendern}. Ohne Antwort leer:
+   * Dann lehnt der Server ab, was hier nicht zu sehen war.
+   */
+  const kontaktFremd = async daten => (daten.email || daten.handy ? api('kontakt_fremd', daten, true).catch(() => ({fremd: [], aendern: '', offen: true})) : {fremd: [], aendern: ''});
+  const fremdZeilen = f => f.fremd.map(x => ['Achtung', x.satz]);
+  const fremdMarken = f => f.fremd.map(x => x.marke).join(',');
+  /** Dasselbe als Kasten auf der Seite, vor dem Verschicken. */
+  function fremdKasten(kasten, f) {
+    const stark = f.fremd.some(x => x.frage), text = knoten('p', f.fremd.map(x => x.satz).join(' '));
+    kasten.className = 'ks-fremd' + (stark ? ' stark' : '');
+    kasten.setAttribute('role', 'note');
+    kasten.hidden = !f.fremd.length;
+    if (f.aendern) text.append(' ', Object.assign(document.createElement('a'), {href: f.aendern, target: '_top', textContent: 'Im Verzeichnis ändern'}));
+    kasten.replaceChildren(...(f.fremd.length ? [symbol(stark ? 'warnung' : 'info'), text] : []));
+  }
+
+  /**
    * „Verschicken“ an der Rechnung: geht sofort auf dem gemerkten (oder hier gewählten) Weg des Patienten hinaus. Gefragt wird nur ohne
    * gemerkten Weg, bei einer schon verschickten Rechnung und ohne schriftliche Einwilligung in die E-Mail.
    */
@@ -574,15 +591,28 @@
     merke('merken', merken, 'checked');
     merke('mail', mailFeld, 'value');
     merke('handy', handyFeld, 'value');
+    // Steht hier, bevor jemand auf „Verschicken“ klickt: Adresse oder Nummer gehören nicht (nur) dem Patienten
+    const fremd = knoten('div', '', 'ks-fremd');
+    fremd.hidden = true;
     const mailFelder = knoten('div', '', 'invoice-versand');
     mailFelder.append(mailZeile);
     if (mitSms) mailFelder.append(handyZeile);
     if (mitSms && st.versand && !st.versand.sms) mailFelder.append(knoten('p', 'SMS ist noch nicht eingerichtet (Einrichtung → Verbindungen → SMS).', 'tag warn'));
-    mailFelder.append(knoten('p', mitSms ? 'Verschlüsselt; das Passwort kommt getrennt per SMS.' : 'Verschlüsselt; Passwort ist das Geburtsdatum (TTMMJJJJ).', 'muted small'));
+    mailFelder.append(fremd, knoten('p', mitSms ? 'Verschlüsselt; das Passwort kommt getrennt per SMS.' : 'Verschlüsselt; Passwort ist das Geburtsdatum (TTMMJJJJ).', 'muted small'));
     const woher = {fragebogen: 'Vom Patienten im Fragebogen gewählt', signatur: 'Vom Patienten am Unterschriftenpad gewählt'}[wahl.quelle];
     const herkunft = knoten('p', woher && wahl.weg ? woher + ': ' + (wahl.weg === 'mail' ? 'per E-Mail' + ({sms: ', Passwort per SMS', birthdate: ', Passwort ist das Geburtsdatum'}[wahl.passwort] || '')
       : 'per Brief' + (wahl.duplikat ? ' mit Duplikat' : '')) + '.' : '', 'muted small');
     const felder = knoten('div', '', 'invoice-versand invoice-versand-felder');
+    let fremdWerte = '', fremdStand = {fremd: [], aendern: ''};
+    const ziele = () => ({invoice_id: rechnung.id, email: mailFeld.value.trim(), handy: mitSms ? handyFeld.value.trim() : ''});
+    const fremdPruefen = async () => {
+      const z = ziele(), werte = z.email + '|' + z.handy;
+      if (werte === fremdWerte) return fremdStand;
+      const f = await kontaktFremd(z), jetzt = ziele();
+      if (!f.offen && werte === jetzt.email + '|' + jetzt.handy) { fremdWerte = werte; fremdStand = f; fremdKasten(fremd, f); }
+      return f;
+    };
+    for (const f of [mailFeld, handyFeld]) f.addEventListener('change', fremdPruefen);
     // Bei einem Patienten aus T2med Adresse und Handynummer aus der Akte vorschlagen (nur leere Felder, nur einmal je Karte).
     let kontakt = null;
     const kontaktHolen = () => {
@@ -602,7 +632,7 @@
       mailFelder.hidden = sicht !== 'mail';
       herkunft.hidden = !herkunft.textContent || weg !== wahl.weg;
       merken.checked = !wahl.gespeichert || weg === '' || weg === wahl.weg;
-      if (sicht === 'mail') kontaktHolen();
+      if (sicht === 'mail') kontaktHolen().then(fremdPruefen);
     };
     const setzeWeg = weg => { Z.rechnungen.weg.set(rechnung.id, weg); delete getippt.merken; zeigen(); };
     if (wege.length > 1) {
@@ -637,15 +667,17 @@
       if (mitSms && !handyGueltig(handyFeld.value)) { meldung('Bitte eine gültige Handynummer für das Passwort per SMS eintragen, z. B. 0170 1234567.'); return handyFeld; }
       const echt = !!st.versand.live, schon = rechnung.mail?.status === 'sent' && echt;
       // Ohne schriftliche Einwilligung (Fragebogen oder Unterschrift am Pad): Warnung; mit „Ja“ gilt die Zustimmung als mündlich (Praxis → Verzeichnis).
-      if ((schon || !wahl.schriftlich) && !await rueckfrage(knopf, {
+      const gesehen = fremdWerte === ziele().email + '|' + ziele().handy, wem = await fremdPruefen();   // Heim: immer fragen; Auskunftsperson: nur, wenn es noch nicht dastand
+      const fragen = wem.fremd.some(x => x.frage) || (!gesehen && wem.fremd.length > 0);
+      if ((schon || !wahl.schriftlich || fragen) && !await rueckfrage(knopf, {
         titel: schon ? `Rechnung ${rechnung.number} wurde schon per E-Mail gesendet – wirklich noch einmal?` : `Rechnung ${rechnung.number} per E-Mail senden?`,
-        ja: schon ? 'Ja, noch einmal senden' : 'Ja, senden', rot: !wahl.schriftlich,
+        ja: schon ? 'Ja, noch einmal senden' : fragen ? 'Trotzdem dorthin senden' : 'Ja, senden', rot: !wahl.schriftlich || fragen,
         zeilen: [['Patient', st.patient.name], ['An', adresse], ['Passwort', mitSms ? 'per SMS an ' + handyFeld.value.trim() : 'Geburtsdatum (TTMMJJJJ)'],
           ['Folge', echt ? 'Die Rechnung geht verschlüsselt an diese Adresse.' : 'Im Testmodus wird nichts verschickt.']]
-          .concat(wahl.schriftlich ? [] : [['Achtung', wahl.abgelehnt ? 'Der Patient hat den Versand per E-Mail abgelehnt. Nur senden, wenn er jetzt mündlich zugestimmt hat.'
+          .concat(fremdZeilen(wem), wahl.schriftlich ? [] : [['Achtung', wahl.abgelehnt ? 'Der Patient hat den Versand per E-Mail abgelehnt. Nur senden, wenn er jetzt mündlich zugestimmt hat.'
             : 'Keine schriftliche Einwilligung in den Versand per E-Mail. Nur senden, wenn der Patient mündlich zugestimmt hat – das wird mit Ihrem Namen vermerkt.']]),
       })) return;
-      verschicken(rechnung.id, rechnung.number, 'per E-Mail', 'invoice_email', {invoice_id: rechnung.id, email: adresse, handy: handyFeld.value.trim(), merken: merken.checked, nochmal: schon, muendlich: !wahl.schriftlich});
+      verschicken(rechnung.id, rechnung.number, 'per E-Mail', 'invoice_email', {invoice_id: rechnung.id, email: adresse, handy: handyFeld.value.trim(), merken: merken.checked, nochmal: schon, muendlich: !wahl.schriftlich, fremd: fremdMarken(wem)});
     };
     /** Einmal fragen: nur, wenn kein Weg gemerkt oder gewählt ist. '' = abgebrochen. */
     const wegFragen = async () => {
@@ -1828,7 +1860,10 @@
     if (!adresse || /[\r\n]/.test(adresse) || !eingabe.checkValidity()) { belegDetails(); eingabe.reportValidity(); return; }
     sperrend(async () => {
       // Gleiche Adresse = gleicher Versandauftrag (der Server sendet ihn höchstens einmal).
+      const wem = await kontaktFremd({email: adresse});
+      if (wem.fremd.length && !await rueckfrage(feld('receipt-mail'), {titel: 'Beleg an diese Adresse senden?', rot: true, ja: 'Trotzdem dorthin senden', zeilen: [['An', adresse], ...fremdZeilen(wem)]})) return;
       if (Z.mailAnfrage?.email !== adresse) Z.mailAnfrage = {request_id: neueId(), email: adresse, payment_id: Z.stand.payment.id};
+      Z.mailAnfrage.fremd = fremdMarken(wem);
       mailStand('');
       const z = Z.stand.payment;
       verschicken('z:' + z.id, z.t2med_invoice || z.invoice_number || z.reference, 'per E-Mail', 'receipt_email', Z.mailAnfrage);

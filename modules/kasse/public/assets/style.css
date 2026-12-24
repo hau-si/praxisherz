@@ -170,6 +170,7 @@ tr.ks-frage-zeile > td { padding: 0 8px; background: transparent; }
 .bh-uebersicht>.bh-zeile>select{flex:0 0 110px;max-width:110px}
 .basket-line small.hw-hinweis{display:block}
 
+.ks-fremd{display:flex;gap:8px;align-items:flex-start;padding:9px 12px;border:1px solid #ecd28a;border-radius:10px;background:#fff8e6;font-size:14px}.ks-fremd.stark{background:#fbeeea;border-color:#f3c9c3}.ks-fremd[hidden]{display:none}.ks-fremd p{margin:0}.ks-fremd svg{flex:none;width:18px;height:18px}
 .invoice-versand{display:flex;flex-direction:column;gap:6px;margin:0 0 4px}.invoice-versand[hidden]{display:none}.invoice-versand-haken{display:flex;align-items:center;gap:10px;min-height:28px;font-size:14px;cursor:pointer}.invoice-versand-haken[hidden]{display:none}.invoice .invoice-versand-haken input[type]{width:18px;height:18px;min-height:0;margin:0;padding:0;flex:none;accent-color:var(--teal)}.invoice-versand-feld{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#5c6e69}.invoice-versand-feld input{font-size:15px;padding:8px 10px;border:1px solid #cad8d2;border-radius:8px}.invoice-versand p{margin:0}
 
 /* Unterschriebene Verträge aus Signatur und Fragebogen über der Leistungsliste: eine Zeile je Vertrag, Leistungen als Blasen (wie .vg-chip) */

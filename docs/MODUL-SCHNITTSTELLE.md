@@ -511,7 +511,8 @@ PraxisherzKarte::beantworten($k, static fn(array $patient, string $vorgang): arr
 
 Weitere Felder über den dritten Parameter: Telefon `anrufen` (Liste {nummer, anzeige, art, heim}; `heim: true` = Nummer des Wohnbereichs oder Heims, nach den eigenen Nummern des Patienten, nie für SMS), `telefone` (Liste {nummer, name}, nur wenn an diesem Platz noch kein Telefon gewählt ist;
 Schritt `telefon` merkt die Wahl; `telefone_link` = Adresse der Einstellung im eigenen Modul, wenn noch kein Telefon angelegt ist und die Person es anlegen darf), `sms` (Kennung der
-Nummer, Texte mit gefüllten Platzhaltern) und `ohne` (warum ein Knopf fehlt: {anrufen: `nummer`, sms: `handy`|`verbindung`}; die Karte zeigt dann den direkten Weg dorthin),
+Nummer, Texte mit gefüllten Platzhaltern) und `ohne` (warum ein Knopf fehlt: {anrufen: `nummer`, sms: `handy`|`verbindung`, wem: Name des Heims, wenn nur dessen Handynummer eingetragen ist}; die Karte zeigt dann den direkten Weg dorthin).
+`sms` hat zusätzlich `hinweis`, `frage` und `fremd`, wenn die Nummer auch eine Auskunftsperson hat (siehe „Fremde Nummern und Adressen“ beim Verzeichnis): Die Karte zeigt den Satz, fragt bei `frage` nach und schickt `fremd` mit;
 Signatur und Fragebogen `datenschutz` ({stufe, marke, kurz, text, seit, quelle, ansehen, anfragen, widerrufen, zeit, ende}; `zeit` = Unterschrift, `ende` = letzter Widerruf, Unix-Zeit, 0 = keiner). Die Karte
 zeigt die neuere gültige Unterschrift; ein Widerruf gilt für alle davor, auch die des anderen Moduls (Austausch unten). Ein Modul liefert das Feld nur, wenn `PraxisherzKarte::DATENSCHUTZ_MEHRERE` da ist
 `merkblaetter` (nur Dokumente, „Merkblatt geben“: `druck` ja/nein, `mail` und `sms` je `{an, frage, grund}` – ohne `an` gibt es den Weg nicht, `frage` = Rückfrage davor –, `alle` = Seite im Modul,
@@ -1084,6 +1085,13 @@ für E-Mail, SMS und Erinnerungen. Bis Telefon 0.1.0-beta.127 lag das Telefonbuc
   `nachweis` ''|pad|pdf, `passt` = seit der Unterschrift unverändert) und `Verzeichnis::auskunftZurNummer($nummer)` (nur heute gültige; {rid, name, wer, umfang alles|termine, patient}; teilen sich mehrere Auskunftspersonen eines Patienten die Nummer: `name` = „Anna Beispiel oder Tom Muster“, `wer` leer, engster `umfang`); vorher `method_exists` prüfen. **Die Nummer einer Auskunftsperson ist nie die des Patienten:**
   `nachNummer|alleNachNummer|suchen` finden sie nicht, eigene Nummern gehen vor, von selbst zugeordnet wird darüber niemand, und `Verzeichnis::auskunftNummer($rid, $nummer)` = nicht beim Patienten eintragen (Meldungen des Telefons lehnt die Basis dann ab).
   Nie von selbst SMS oder E-Mail an sie. Die unterschriebenen PDFs liegen in `auskunft/` neben der Datei (0700, 0600) und sind für Module nicht lesbar. **Namen und Nummern nie in Protokolle, Adressen, Hinweise, `sessionStorage` oder an KI-Dienste.**
+- **Fremde Nummern und Adressen:** Steht beim Patienten die Handynummer oder E-Mail-Adresse eines Heims (fester Eintrag, Wohnbereich) oder einer Auskunftsperson, gilt überall dieselbe Regel; **jeder Weg, der etwas an einen
+  Patienten verschickt, nutzt sie** (vorher `method_exists('PraxisherzPatienten', 'fremd')`). An ein Heim und an jemanden, dem der Patient die Auskunft entzogen hat, geht nie etwas von selbst; von Hand steht vorher da, wem sie gehört, und der Knopf fragt nach. Hat
+  eine Auskunftsperson dieselbe Nummer, genügt der Hinweis. Ohne fremde Nummer ändert sich nichts.
+  - `\PraxisherzPatienten::fremd($eintrag, $nummer, $adresse …)` → Liste `{wem, fest, widerrufen, satz, marke}`, leer = nichts zu sagen; `$eintrag` null = Patient nicht im Verzeichnis.
+  - Von Hand: `fremdHinweis($fremd, $eintrag, $k)` (Kasten `.ph-fremd` mit Feld `fremd` und Weg ins Verzeichnis) vor dem Knopf, `fremdFrage($fremd)` als `data-frage`; beim Senden `fremdPruefen($fremd, $_POST['fremd'] ?? '')` mit den **abgeschickten** Werten:
+    '' = stand da, sonst nichts senden und die Meldung zeigen (danach muss der Hinweis zu genau diesen Werten auf der Seite stehen).
+  - Von selbst: `Verzeichnis::eigenerKontakt($eintrag)` = `{email, handy}` ohne fremde ('' = keine; dann überspringen und sichtbar melden), oder nur weiter, wenn `fremdFrage` '' liefert.
 - **Schreiben** nie in die Datei, nur als Meldung: `\PraxisherzPatienten::melden($m)` legt eine Datei `<JJJJMMTT-HHMMSS>-<12 Hex>.json`
   (0640) in `/var/spool/praxisherz/patienten` ab; die Basis übernimmt sie (`praxisherz-patienten.path`) und löscht sie. Das meldende
   Modul ergibt sich aus dem Besitzer der Datei (`ph-<modul>`), nie aus dem Inhalt. Aufbau (höchstens 16 KB):

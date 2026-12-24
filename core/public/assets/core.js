@@ -3958,11 +3958,11 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   function fehltTeil(k, stand, ohne, rufe) {
     if (!ohne || typeof ohne !== 'object') return;
     var hat = function (was) { return k.ohne.indexOf(was) < 0; }, v = stand.verzeichnis;
-    var nummer = hat('anrufen') && ohne.anrufen === 'nummer' ? 'Nummer eintragen' : (hat('sms') && ohne.sms === 'handy' ? 'Handynummer eintragen' : '');
-    var ziel = nummer ? (v ? v.link + '#vz-handy' : '') : (hat('sms') && ohne.sms === 'verbindung' && P.weg ? P.weg('Einrichtung → Verbindungen → SMS') : '');
+    var nummer = hat('anrufen') && ohne.anrufen === 'nummer' ? 'Nummer eintragen' : (hat('sms') && ohne.sms === 'handy' ? 'Handynummer eintragen' : ''), heim = nummer === 'Handynummer eintragen' && ohne.wem;
+    var ziel = nummer ? (v ? v.link + (heim ? '#fremd' : '#vz-handy') : '') : (hat('sms') && ohne.sms === 'verbindung' && P.weg ? P.weg('Einrichtung → Verbindungen → SMS') : '');
     if (!ziel) return;
-    var a = el('a', 'pk-ueb pk-fehlt'); a.href = ziel; a.title = nummer ? 'Im Verzeichnis steht dafür noch keine passende Nummer' : 'SMS ist noch nicht eingerichtet';
-    a.appendChild(P.symbol(nummer === 'Nummer eintragen' ? 'telefon' : 'sms')); a.appendChild(el('span', '', nummer || 'SMS einrichten')); rufe.appendChild(a);
+    var a = el('a', 'pk-ueb pk-fehlt'); a.href = ziel; a.title = heim ? 'Handynummer des Patienten im Verzeichnis eintragen' : nummer ? 'Im Verzeichnis steht dafür noch keine passende Nummer' : 'SMS ist noch nicht eingerichtet';
+    a.appendChild(P.symbol(nummer === 'Nummer eintragen' ? 'telefon' : 'sms')); a.appendChild(el('span', '', heim ? 'Keine SMS: Handynummer gehört ' + ohne.wem : nummer || 'SMS einrichten')); rufe.appendChild(a);
   }
   /** Ein Feld in der Karte zeigen oder zuklappen; immer nur eines offen. */
   function zeigen(karte, box, feld, auf) {
@@ -4008,6 +4008,9 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     });
     if (chips.children.length) form.appendChild(chips);
     form.appendChild(feld);
+    // Die Nummer hat auch eine Auskunftsperson: steht vor dem Senden da (frage: hat der Patient ihr die Auskunft entzogen, dazu eine Rückfrage, smsFrage)
+    if (sms.hinweis) { var wem = el('div', 'ph-fremd' + (sms.frage ? ' stark' : '')); wem.setAttribute('role', 'note'); wem.appendChild(P.symbol(sms.frage ? 'warnung' : 'info')); wem.appendChild(el('p', '', sms.hinweis)); form.appendChild(wem); }
+    if (sms.frage) senden.setAttribute('data-sms-frage', sms.frage);
     fuss.appendChild(senden); fuss.appendChild(zahl); form.appendChild(fuss); form.appendChild(stand);
     zaehlen = P.smsZeile(feld, zahl); senden.disabled = !feld.value.trim();
     feld.addEventListener('input', neu);
@@ -4016,7 +4019,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       if (!feld.value.trim() || senden.disabled) return;
       var text = feld.value;
       senden.disabled = feld.readOnly = true; stand.className = 'pk-stand'; stand.textContent = 'Wird gesendet …';
-      schicken(modul.pfad + '/patient-karte', { aktion: 'sms', patient: k.wer, an: sms.kennung, text: text, sendung: e.kennung }, modul.csrf, false).then(function (j) {
+      schicken(modul.pfad + '/patient-karte', { aktion: 'sms', patient: k.wer, an: sms.kennung, text: text, sendung: e.kennung, fremd: sms.fremd || '' }, modul.csrf, false).then(function (j) {
         entwuerfe[schluessel] = e = { text: '', vorlage: '', kennung: sendung() };
         feld.readOnly = false; stand.className = 'pk-stand gut'; stand.textContent = j.meldung || 'SMS wird verschickt.';
         feld.value = ''; neu();
@@ -4121,7 +4124,9 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   function smsFrage(karte, stand) {
     var b = karte.querySelector('.pk-sms button[type="submit"]'), v = stand.verzeichnis;
     if (!b) return;
-    if (v && v.sms && v.sms.stufe === 'err') b.setAttribute('data-frage', 'Patient möchte keine SMS. Trotzdem senden?'); else b.removeAttribute('data-frage');
+    if (v && v.sms && v.sms.stufe === 'err') b.setAttribute('data-frage', 'Patient möchte keine SMS. Trotzdem senden?');
+    else if (b.hasAttribute('data-sms-frage')) b.setAttribute('data-frage', b.getAttribute('data-sms-frage'));
+    else b.removeAttribute('data-frage');
   }
   /** Der Name mit dem Buchstaben daneben in einer Zeile. */
   function namenszeile(karte) {

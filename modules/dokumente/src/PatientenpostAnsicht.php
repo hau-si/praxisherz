@@ -49,7 +49,8 @@ final class PatientenpostAnsicht {
         if (($w = Patientenpost::wartet($f)) !== null) $o .= '<p role="status"><strong>' . Ansicht::ico('uhr') . 'Wartet auf die Antwort des Patienten</strong> Stimmt der Patient zu, geht dieses Dokument von selbst per E-Mail hinaus, mit dem Passwortweg, den er wählt (veranlasst von '
             . dk_h($w['wer']) . ').</p><button class="button secondary" name="dann" value="nicht-von-selbst" formnovalidate>Nicht von selbst senden</button> ';
         if ($fb && (int)($z['anfrage'] ?? 0) === 0) {
-            $gruende = ['adresse' => 'keine E-Mail-Adresse und keine Handynummer', 'bogen' => 'kein Bogen zur Einwilligung eingestellt (Fragebogen → Einstellungen → Einwilligung)', 'versand' => 'Versand gescheitert', 'daten' => 'Name oder Geburtsdatum fehlt'];
+            $gruende = ['adresse' => 'keine E-Mail-Adresse und keine Handynummer', 'bogen' => 'kein Bogen zur Einwilligung eingestellt (Fragebogen → Einstellungen → Einwilligung)', 'versand' => 'Versand gescheitert', 'daten' => 'Name oder Geburtsdatum fehlt',
+                'fremd' => 'die eingetragene Adresse oder Nummer gehört nicht dem Patienten'];
             if ((string)($z['anfrage_stand'] ?? '') !== '') $o .= '<p class="dk-klein">Letzter Versuch ging nicht: ' . dk_h($gruende[(string)$z['anfrage_stand']] ?? 'unbekannter Grund') . '.</p>';
             $o .= '<button class="button secondary mit-icon" name="dann" value="einwilligung" formnovalidate title="Der Patient bekommt den Fragebogen „Versand und Einwilligung“ per E-Mail, ohne E-Mail-Adresse per SMS, und unterschreibt dort.">'
                 . Ansicht::ico('mail') . (($z['einw'] ?? '') === 'geschickt' ? 'Fragebogen erneut schicken' : 'Fragebogen zur Einwilligung schicken') . '</button>'
@@ -91,6 +92,8 @@ final class PatientenpostAnsicht {
             // (der Knopf gehört zum Formular, damit eingetippte E-Mail-Adresse und Handynummer mitgehen)
             $z = $p['nachname'] !== '' ? Patientenpost::zentral($p) : null;
             $frei = Patientenpost::ohneRueckfrage($z);
+            $fremd = Patientenpost::fremdeZiele($z, $d['email'], $d['handy'], '');       // auch die Handynummer, falls gerade noch „Geburtsdatum“ gewählt ist
+            $frage = $fremd ? \PraxisherzPatienten::fremdFrage($fremd) : '';
             $o .= Ansicht::form('pp-senden', $id, Ansicht::feld('E-Mail', 'email', $d['email'], 'type="email" maxlength="254" autocomplete="off" placeholder="name@example.org"')
                 . Ansicht::feld('Handy (für das Passwort per SMS)', 'handy', $d['handy'], 'type="tel" maxlength="40" autocomplete="off" placeholder="0170 1234567"')
                 . ($p['nachname'] !== '' ? self::einwilligung($k, $f, $z, $frei) : '')
@@ -98,7 +101,8 @@ final class PatientenpostAnsicht {
                     . ($bereit['sms'] ? '' : '<p class="dk-klein">SMS ist noch nicht eingerichtet. ' . $k->ziel('sms') . '</p>') . '</fieldset>'
                 . '<fieldset class="dk-fs"><legend>Anhang</legend>' . self::wahl('form', Patientenpost::FORM, $d['form'] !== '' ? $d['form'] : 'zip') . '</fieldset>'
                 . ($p['nachname'] !== '' && !$frei ? '<label class="dk-haken dk-warnhaken"><input type="checkbox" name="muendlich" value="1" required> Der Patient hat dem Versand per E-Mail mündlich zugestimmt <span class="dk-klein">(wird mit Ihrem Namen im Patientenverzeichnis vermerkt)</span></label>' : '')
-                . '<button class="button primary mit-icon"' . ($bereit['mail'] && $p['nachname'] !== '' ? '' : ' disabled') . '>' . Ansicht::ico('senden') . 'Per E-Mail senden</button>'
+                . ($fremd ? \PraxisherzPatienten::fremdHinweis($fremd, $z, $k) : '')
+                . '<button class="button primary mit-icon"' . ($frage !== '' ? ' data-frage="' . dk_h($frage) . '"' : '') . ($bereit['mail'] && $p['nachname'] !== '' ? '' : ' disabled') . '>' . Ansicht::ico('senden') . 'Per E-Mail senden</button>'
                 . '<p class="dk-klein">Betreff und Text nennen weder Titel noch Inhalt des Dokuments; die Datei heißt „Dokument ' . date('d.m.Y') . '“. ' . Textbausteine::link('Begleittext ändern', 'dokument_mail') . '</p>', 'dk-faxform')
                 . '<div class="dk-reihe">' . Ansicht::form('fax-loeschen', $id, '<button class="ib rot" title="Entwurf löschen" aria-label="Entwurf löschen" data-loeschen="Entwurf löschen?">' . Ansicht::ico('loeschen') . '</button>')
                 . '<span class="dk-klein">Entwürfe verschwinden nach ' . Faxen::ENTWURF_TAGE . ' Tagen.</span></div></section>';

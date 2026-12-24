@@ -326,4 +326,29 @@ Patientenpost::abgleichen($k);
 check(Patientenpost::ohneRueckfrage(Patientenpost::zentral(['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Nachfolger', 'geburtsdatum' => '1980-09-09'])), 'der Neue hat eingewilligt');
 check(Faxen::eins($w)['status'] === 'entwurf' && !glob("$dir/nachrichten/*.json") && Patientenpost::zentral(Patientenpost::patient(Faxen::eins($w))) === null, 'nichts an die andere Person');
 
+// Adresse oder Handynummer eines Heims beim Patienten: vorher sichtbar, nur nach Rückfrage; von selbst nie
+$schreiben(static function () use ($v): void {
+    $v::speichern(0, ['name' => 'Seniorenheim Beispiel', 'kurz' => 'SH Beispiel', 'telefon' => '0171 4445556', 'fax' => '', 'email_fest' => 'station@example.org', 'kim' => ''], 'fest', 'Test');
+    $rid = $v::speichern(0, ['nummer' => '4800', 'vorname' => 'Rita', 'nachname' => 'Heim', 'geburt' => '01.01.1935', 'email' => 'station@example.org', 'handy' => '0171 4445556', 'dokumente' => 'mail'], 'patient', 'Test');
+    $v::einwilligungSetzen($rid, 'ja', 'fragebogen', 'Patient', time(), 'email');
+});
+$leeren = static function () use ($dir): void { foreach (glob("$dir/nachrichten/*") ?: [] as $f) unlink($f); };
+$rita = ['nachname' => 'Heim', 'vorname' => 'Rita', 'geburtsdatum' => '01.01.1935', 'nummer' => '4800', 'quelle' => 'telefonbuch'];
+$h = Faxen::druckAblegen(Patientenpost::DRUCKER, $brief, 'Befund Heim'); Patientenpost::patientSetzen($h, $rita, 'Anna Muster'); $leeren();
+$html = PatientenpostAnsicht::rechts(Faxen::eins($h), $k);
+check(str_contains($html, 'Die E-Mail-Adresse gehört SH Beispiel, nicht dem Patienten. Die Handynummer gehört SH Beispiel') && str_contains($html, 'data-frage="Trotzdem dorthin senden?"') && preg_match('/name="fremd" value="([0-9a-f,]+)"/', $html, $mm) === 1, 'steht vor dem Senden da');
+$ein = ['email' => 'station@example.org', 'handy' => '0171 4445556', 'passwort' => 'sms', 'form' => 'zip'];
+check(str_contains(wirft(fn() => Patientenpost::senden($k, $h, $ein, $anna), 'ohne Rückfrage'), 'Es wurde nichts verschickt') && !glob("$dir/nachrichten/*.json"), 'Formular von früher: nichts geht hinaus');
+check(str_contains(wirft(fn() => Patientenpost::senden($k, $h, ['email' => 'Station@example.org', 'handy' => '0170 1234567'] + $ein, $anna), 'umgetippt'), 'gehört SH Beispiel') && !str_contains(wirft(fn() => Patientenpost::senden($k, $h, ['email' => 'rita@example.org', 'passwort' => 'sms'] + $ein, $anna), 'nur die Nummer'), 'E-Mail-Adresse'), 'geprüft wird, was abgeschickt wurde');
+Patientenpost::senden($k, $h, $ein + ['fremd' => $mm[1]], $anna);
+check(count(glob("$dir/nachrichten/*.json")) === 1 && Faxen::eins($h)['status'] === 'wartet', 'nach der Rückfrage geht es hinaus');
+$leeren(); $h2 = Faxen::druckAblegen(Patientenpost::DRUCKER, $brief, 'Befund eigene'); Patientenpost::patientSetzen($h2, $rita, 'Anna Muster');
+Patientenpost::senden($k, $h2, ['email' => 'rita@example.org', 'handy' => '0170 1234567'] + $ein, $anna);
+check(count(glob("$dir/nachrichten/*.json")) === 1, 'eigene Adresse und Nummer: wie bisher ohne Frage');
+$h3 = Faxen::druckAblegen(Patientenpost::DRUCKER, $brief, 'Befund wartet'); Patientenpost::patientSetzen($h3, $rita, 'Anna Muster');
+check(str_contains(wirft(fn() => Patientenpost::einwilligungAnfordern($h3, ['email' => 'station@example.org', 'handy' => '0171 4445556'], $anna), 'Fragebogen ans Heim'), 'seine eigene Adresse'), 'der Fragebogen geht nicht ans Heim');
+Speicher::pdo()->prepare('UPDATE faxe SET mail = ? WHERE id = ?')->execute([json_encode(['danach' => ['zeit' => time() - 60, 'wer' => 'Anna Muster', 'praxis' => 'Praxis Dr. Beispiel']] + json_decode(Faxen::eins($h3)['mail'], true)), $h3]);
+$leeren(); Patientenpost::abgleichen($k);
+check(Faxen::eins($h3)['status'] === 'entwurf' && Patientenpost::wartet(Faxen::eins($h3)) === null && str_contains(Patientenpost::warteFehler(Faxen::eins($h3)), 'gehört SH Beispiel') && str_contains(PatientenpostAnsicht::rechts(Faxen::eins($h3), $k), 'nicht von selbst hinaus'), 'von selbst nie: ' . Patientenpost::warteFehler(Faxen::eins($h3)));
+
 echo "dokumente: E-Mail an Patienten ok\n";

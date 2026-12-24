@@ -437,6 +437,27 @@ check(str_starts_with($satz([], ['nummer' => '816', 'geschlecht' => ''] + $erika
 mkdir("$dir/v-anrede"); file_put_contents("$dir/v-anrede/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => true, 'mail' => false]]));
 $kRecht = new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER' => 'mfa1', 'PRAXISHERZ_ROLLE' => 'benutzer', 'PRAXISHERZ_RECHTE' => 'patienten,vorgaenge'], "$dir/v-anrede", "$dir/schluessel");
 check(str_starts_with(Karte::mehr($kRecht, ['nummer' => '816', 'vorname' => 'Erika', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-03-04'])['sms']['texte'][0]['text'] ?? '', 'Guten Tag Frau Mustermann, '), 'SMS aus der Patientenkarte');
+// Handynummer eines Heims beim Patienten: keine SMS, die Karte sagt, wem sie gehört; dieselbe Nummer wie die Tochter: Hinweis, nach Widerruf auch eine Rückfrage
+$hzP = [];
+zentral("$dir/patienten-heim", static function ($z) use (&$hzP) {
+    $z::speichern(0, ['name' => 'Seniorenheim Beispiel', 'kurz' => 'SH Beispiel', 'telefon' => '0171 4445556', 'fax' => '', 'email_fest' => '', 'kim' => ''], 'fest', 'Test');
+    $z::speichern(0, ['vorname' => 'Rita', 'nachname' => 'Heim', 'geburt' => '01.01.1935', 'nummer' => '980', 'handy' => '0171 4445556'], 'patient', 'Test');
+    $hzP['paul'] = $z::speichern(0, ['vorname' => 'Paul', 'nachname' => 'Geteilt', 'geburt' => '02.02.1940', 'nummer' => '981', 'handy' => '0170 7654321'], 'patient', 'Test');
+    $hzP['anna'] = $z::auskunftSpeichern($hzP['paul'], 0, ['name' => 'Anna Beispiel', 'art' => 'kind', 'telefon' => '0170 7654321'], 'Test');
+});
+$hzWer = static fn(string $nr, string $vor, string $nach, string $geb): array => PraxisherzKarte::patient(['nummer' => $nr, 'vorname' => $vor, 'nachname' => $nach, 'geburtsdatum' => $geb]);
+$hzR = $hzWer('980', 'Rita', 'Heim', '1935-01-01'); $hzPaul = $hzWer('981', 'Paul', 'Geteilt', '1940-02-02');
+$m = Karte::mehr($kRecht, $hzR);
+check(!isset($m['sms']) && $m['ohne'] === ['sms' => 'handy', 'wem' => 'SH Beispiel'], 'Karte: Heimnummer: ' . json_encode($m));
+$m = Karte::mehr($kRecht, $hzPaul)['sms'];
+check($m['hinweis'] === 'Die Handynummer gehört auch Anna Beispiel.' && $m['frage'] === '' && strlen($m['fremd']) === 16, 'Karte: Tochter: ' . json_encode($m));
+wirft(fn() => Karte::sms($kRecht, $t, $hzPaul, ['an' => $m['kennung'], 'text' => 'Bitte melden.']), 'Karte: ohne den Hinweis geht nichts', 'nichts verschickt');
+$hzZahl = count(glob("$dir/nachrichten/*.json") ?: []);
+Karte::sms($kRecht, $t, $hzPaul, ['an' => $m['kennung'], 'text' => 'Bitte melden.', 'fremd' => $m['fremd']]);
+check(count(glob("$dir/nachrichten/*.json") ?: []) === $hzZahl + 1, 'mit Hinweis geht sie hinaus');
+zentral("$dir/patienten-heim", static fn($z) => $z::auskunftWiderrufen($hzP['paul'], $hzP['anna'], 'Test'));
+check(Karte::mehr($kRecht, $hzPaul)['sms']['frage'] === 'Trotzdem dorthin senden?', 'Karte: nach dem Widerruf mit Rückfrage');
+check((PraxisherzTelefon\Verzeichnis::fremdeNummer(PraxisherzTelefon\Verzeichnis::nachPatientennummer('981'), '+491707654321')['gilt'] ?? null) === false, 'fertige Antwort: nicht mehr mit einem Klick');
 // Von selbst zugeordnet, aber der genannte Name ist ein anderer (Namenssuche trifft auch Namensanfänge): nie „Frau/Herr“ des Treffers
 $zu = static function (array $p, array $d) use ($dir, $satz): string {
     static $n = 0;

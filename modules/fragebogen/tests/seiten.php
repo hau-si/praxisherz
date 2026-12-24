@@ -672,6 +672,32 @@ $foNeu('fremd@example.org');
 check(str_ends_with($foPost(['kontakt' => '1']), 'ok=zugeordnet') && !str_contains(aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $foId, 'einladen,lesen'), 'wurden nicht übernommen'), 'mit Haken');
 db($dir)->exec("DELETE FROM einladungen WHERE id = '$foId'");
 
+// Handynummer und Adresse eines Heims: steht vor dem Schicken da; ohne diese Rückfrage geht nichts hinaus
+$vz::zuruecksetzen(); $vz::$nurLesen = false;
+$vz::speichern(0, ['name' => 'Seniorenheim Beispiel', 'kurz' => 'SH Beispiel', 'telefon' => '0171 4445556', 'fax' => '', 'email_fest' => 'station@example.org', 'kim' => ''], 'fest', 'Test');
+$heRid = $vz::speichern(0, ['nummer' => '980', 'vorname' => 'Rita', 'nachname' => 'Heim', 'geburt' => '01.01.1935', 'handy' => '0171 4445556'], 'patient', 'Test');
+$vz::zuruecksetzen();
+$heK = static fn(array $m = []) => json_decode(strtok(aufruf($dir, '/fragebogen/kontakt', 'einladen', 'mitarbeiter', null, ['HTTP_X_PRAXISHERZ_CSRF' => CSRF], (string)json_encode($m + ['nummer' => '980', 'name' => 'Rita Heim', 'geburtsdatum' => '1935-01-01'])), "\n"), true);
+$he = $heK();
+check(($he['fremd']['telefon']['satz'] ?? '') === 'Die Handynummer gehört SH Beispiel, nicht dem Patienten.' && $he['fremd']['telefon']['frage'] === 'Trotzdem dorthin senden?' && !isset($he['fremd']['email']), 'Vorbelegung nennt das Heim: ' . json_encode($he));
+check(isset($heK(['email' => 'station@example.org'])['fremd']['email']) && $heK(['telefon' => '0170 1234567'])['fremd'] === [], 'auch Getipptes');
+$heBogen = (string)db($dir)->query('SELECT id FROM boegen WHERE aktiv = 1 LIMIT 1')->fetchColumn();
+$hePost = static fn(array $m = []) => urldecode(ort(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post($m + ['aktion' => 'einladen', 'boegen' => [$heBogen], 'nummer' => '980', 'name' => 'Rita Heim', 'geburtsdatum' => '1935-01-01', 'telefon' => '0171 4445556', 'weg' => 'sms']))));
+$heZahl = static fn(): int => (int)db($dir)->query("SELECT COUNT(*) FROM einladungen WHERE name = 'Rita Heim'")->fetchColumn();
+check(str_contains($hePost(), 'gehört SH Beispiel') && $heZahl() === 0, 'ohne Rückfrage keine Einladung');
+check(str_contains($hePost(['weg' => 'qr', 'sms_code' => '1']), 'gehört SH Beispiel') && $heZahl() === 0, 'auch der SMS-Code nicht');
+check(!str_contains($hePost(['weg' => 'qr']), 'gehört SH Beispiel') && $heZahl() === 1, 'QR-Code am Bildschirm: nichts geht an die Nummer');
+check(!str_contains($hePost(['fremd' => $he['fremd']['telefon']['marke']]), 'gehört SH Beispiel') && $heZahl() === 2, 'nach der Rückfrage');
+// Aus einer offenen Einladung noch einmal schicken: Hinweis und Rückfrage am Knopf
+db($dir)->exec("UPDATE einladungen SET status = 'offen', schluessel = 'AAAA', ablauf = " . (time() + 86400) . " WHERE name = 'Rita Heim'");
+$heId = (string)db($dir)->query("SELECT id FROM einladungen WHERE name = 'Rita Heim' LIMIT 1")->fetchColumn();
+file_put_contents("$dir/verbindungen/fragebogen.json", json_encode(['nachrichten' => ['ausgang' => "$dir/daten", 'mail' => true, 'sms' => true]] + (array)json_decode($heAlt = (string)@file_get_contents("$dir/verbindungen/fragebogen.json"), true)));
+$o = aufruf($dir, '/fragebogen/?reiter=verschickt&id=' . $heId, 'einladen,lesen');
+check(preg_match('#name="weg" value="sms">.{0,200}?class="ph-fremd stark".*?name="fremd" value="' . $he['fremd']['telefon']['marke'] . '".*?data-frage="Trotzdem dorthin senden\?"#s', $o) === 1, 'erneut senden: ' . strpos($o, 'ph-fremd'));
+check(str_contains(urldecode(ort(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'senden', 'id' => $heId, 'weg' => 'sms'])))), 'Es wurde nichts verschickt'), 'ohne Rückfrage nichts');
+if ($heAlt !== '') file_put_contents("$dir/verbindungen/fragebogen.json", $heAlt); else unlink("$dir/verbindungen/fragebogen.json");
+db($dir)->exec("DELETE FROM einladungen WHERE name = 'Rita Heim'");
+
 // Nur bestätigter Stand (Bekannt): vor der Freigabe neu mit dem Verzeichnis verglichen, Abweichung sichtbar
 $beId = str_repeat('B', 22);
 $beFrage = ['id' => 'einw', 'typ' => 'auswahl', 'frage' => 'Unterlagen per E-Mail?', 'optionen' => [['text' => 'Ja'], ['text' => 'Nein']], 'einwilligung' => ['ja', 'nein'], 'bekannt' => 0, 'thema' => 'email'];

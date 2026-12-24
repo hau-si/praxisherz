@@ -124,6 +124,25 @@ final class Zentral {
             'versicherung' => ['privat' => 'privat', 'gesetzlich' => 'gesetzlich', 'hzv' => 'gesetzlich'][$z['versicherung'] ?? ''] ?? '', 'geschlecht' => self::geschlecht($nummer, $name, $geburtsdatum)];
     }
 
+    /**
+     * Welche dieser Angaben gehört nicht (nur) dem Patienten, sondern einem Heim oder einer Auskunftsperson (PraxisherzPatienten::fremd der Basis)? $p = nummer, name,
+     * geburtsdatum. Je Feld telefon | email eine Zeile, leer = wie immer. @return array{eintrag:?array, fremd:array<string,array>}
+     */
+    public static function fremde(array $p, string $telefon, string $email): array {
+        $leer = ['eintrag' => null, 'fremd' => []];
+        if (!class_exists('PraxisherzPatienten') || !method_exists('PraxisherzPatienten', 'fremd')) return $leer;
+        $nummer = ltrim(trim((string)($p['nummer'] ?? '')), '0');
+        try { $z = \PraxisherzPatienten::finden(preg_match('/^[0-9]{1,12}$/D', $nummer) ? $nummer : '', '', trim(mb_substr((string)($p['name'] ?? ''), 0, 160)), (string)($p['geburtsdatum'] ?? '')); } catch (\Throwable) { $z = null; }
+        foreach (['telefon' => trim($telefon), 'email' => trim($email)] as $feld => $wert) if ($wert !== '' && ($f = \PraxisherzPatienten::fremd($z, $wert))) $leer['fremd'][$feld] = $f[0];
+        return ['eintrag' => $z] + $leer;
+    }
+
+    /** Vor dem Schicken: Steht vor dem Klick da, wem Nummer und Adresse gehören ($gezeigt = Feld „fremd“)? Sonst eine Ausnahme, es geht nichts hinaus. $wege: sms | email. */
+    public static function fremdPruefen(array $p, array $wege, string $telefon, string $email, mixed $gezeigt): void {
+        $f = self::fremde($p, in_array('sms', $wege, true) ? $telefon : '', in_array('email', $wege, true) ? $email : '')['fremd'];
+        if ($f && ($grund = \PraxisherzPatienten::fremdPruefen(array_values($f), $gezeigt)) !== '') throw new \InvalidArgumentException($grund);
+    }
+
     /** Geschlecht laut Verzeichnis (w | m | d), nur wenn der Patient sicher derselbe ist; '' = nicht bekannt oder ältere Basis. */
     public static function geschlecht(string $nummer, string $name, string $geburtsdatum): string {
         if (!class_exists('PraxisherzPatienten') || !method_exists('PraxisherzPatienten', 'geschlecht')) return '';
@@ -229,7 +248,11 @@ final class Zentral {
             $grund = '';
             if ((string)$p['nachname'] === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)$p['geburt'])) $grund = 'daten';
             elseif ($mail === '' && $handy === '') $grund = 'adresse';
-            elseif (($bogen = self::bogenId()) === 0) $grund = 'bogen';
+            elseif (method_exists($v, 'eigenerKontakt')) {      // nie an ein Heim oder jemanden, dem der Patient die Auskunft entzogen hat; ein eigener anderer Weg geht vor
+                ['email' => $mail, 'handy' => $handy] = $v::eigenerKontakt($p);
+                if ($mail === '' && $handy === '') $grund = 'fremd';
+            }
+            if ($grund === '' && ($bogen = self::bogenId()) === 0) $grund = 'bogen';
             if ($grund === '') {
                 try {
                     $neu = Einladungen::anlegen($k, $bogen, ['name' => trim($p['vorname'] . ' ' . $p['nachname']), 'geburtsdatum' => (string)$p['geburt'], 'telefon' => $handy,

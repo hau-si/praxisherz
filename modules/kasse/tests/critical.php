@@ -231,6 +231,17 @@ $auftrag = ['payment_id' => $zahlung['id'], 'email' => 'max@example.org', 'reque
 pruefe($mailApp->receiptEmail($besuch, $auftrag)['status'] === 'sent', 'Beleg nicht gemailt');
 $mailApp->receiptEmail($besuch, $auftrag);
 pruefe($mailer->gesendet === 1, 'Gleicher Versand zweimal ausgeführt');
+// Adresse eines Heims: erst sagen, wem sie gehört, dann geht es nach der Rückfrage
+$hVor = PraxisherzPatienten::$ordner; $hOrdner = sys_get_temp_dir() . '/ks-heim-' . bin2hex(random_bytes(4));
+PraxisherzPatienten::$ordner = $hOrdner; PraxisherzPatienten::verzeichnis(); $gV::$ordner = $hOrdner; $gV::$nurLesen = false; $gV::zuruecksetzen();
+$gV::speichern(0, ['name' => 'Seniorenheim Beispiel', 'kurz' => 'SH Beispiel', 'telefon' => '', 'fax' => '', 'email_fest' => 'station@example.org', 'kim' => ''], 'fest', 'Test');
+$hAuftrag = ['email' => 'station@example.org', 'request_id' => App::id()] + $auftrag;
+pruefe(str_contains(abgelehnt(fn() => $mailApp->receiptEmail($besuch, $hAuftrag), 'Beleg ans Heim ohne Rückfrage')->getMessage(), 'gehört SH Beispiel') && $mailer->gesendet === 1, 'Beleg ans Heim: nennt es nicht');
+$hFremd = $mailApp->kontaktFremd($besuch, ['email' => 'station@example.org'])['fremd'];
+pruefe($hFremd[0]['frage'] === true && $mailApp->receiptEmail($besuch, $hAuftrag + ['fremd' => $hFremd[0]['marke']])['status'] === 'sent' && $mailer->gesendet === 2, 'Beleg ans Heim nach der Rückfrage');
+pruefe(str_contains(abgelehnt(fn() => $app->receiptEmailMerken($gBesuch, ['payment_id' => $zahlung['id'], 'email' => 'Station@example.org']), 'Heimadresse beim Patienten gespeichert')->getMessage(), 'gehört SH Beispiel'), 'Heimadresse speichern: nennt das Heim nicht');
+$mailer->gesendet = 1;
+$gV::zuruecksetzen(); PraxisherzPatienten::$ordner = $hVor; array_map(unlink(...), glob("$hOrdner/*") ?: []); rmdir($hOrdner);
 abgelehnt(fn() => $mailApp->receiptEmail($besuch, ['email' => 'jemand@example.org'] + $auftrag), 'Gleiche Versand-ID mit anderem Empfänger angenommen');
 $mailer->verloren = true;
 $auftrag['request_id'] = App::id();
