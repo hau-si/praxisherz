@@ -174,12 +174,13 @@ class T2medKontakt(unittest.TestCase):
                 rand = k.bounding_box()
                 for x in k.locator('button:visible, a:visible').all():
                     b = x.bounding_box()
-                    self.assertLessEqual(b['x'] + b['width'], rand['x'] + rand['width'] + 1, x.inner_text())
+                    if not x.evaluate("e => !!e.closest('.handy .pk-reihe')"):         # am Handy eine Zeile zum Wischen
+                        self.assertLessEqual(b['x'] + b['width'], rand['x'] + rand['width'] + 1, x.inner_text())
                 oben = [k.locator(x).first.bounding_box()['y'] for x in ('.pk-heim', '.pk-raster', '.pk-recall li', '.pk-t2med')]
                 self.assertEqual(oben, sorted(oben))
                 self.assertLess(k.locator('.pk-notiz').bounding_box()['y'], oben[1])        # Notizzettel und Auskunft oben beim Namen
                 self.assertLess(k.locator('.pk-ausk').bounding_box()['y'], oben[1])
-                self.assertLess(k.bounding_box()['height'], 500 if breite > 1024 else 910)        # alles auf einmal, zwei Kachelreihen; über die ganze Breite ist es weniger
+                self.assertLess(k.bounding_box()['height'], {1440: 500, 1024: 910, 390: 640}[breite])        # alles auf einmal
                 self.fertig(pg)
 
     def test_nach_daten_pruefen(self):

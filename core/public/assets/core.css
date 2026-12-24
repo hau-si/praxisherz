@@ -505,7 +505,12 @@ main.modul { max-width: 1400px; }
   html:not(.ph-da) .pk-platz:has(> .patient-karte[data-pk-wer]) { padding-bottom: 132px; }
   html:not(.ph-da) .pk-platz:has(> .patient-karte[data-pk-ohne~="offen"]) { padding-bottom: 86px; }
 }
-@media (max-width: 760px) { .pk-gleich:empty, .pk-platz.pk-gleich:empty { display: block; min-height: 147px; } }
+@media (max-width: 760px) {
+  .pk-gleich:empty, .pk-platz.pk-gleich:empty { display: block; min-height: 147px; }
+  html:not(.ph-da) .pk-platz > .patient-karte[data-pk-wer] { min-height: 94px; }
+  html:not(.ph-da) .pk-platz:has(> .patient-karte[data-pk-wer]) { padding-bottom: 131px; }
+  html:not(.ph-da) .pk-platz:has(> .patient-karte[data-pk-ohne~="offen"]) { padding-bottom: 80px; }
+}
 @media (min-width: 761px) and (max-width: 1200px) { html:not(.ph-da) .pk-platz:has(> .patient-karte[data-pk-wer]:not([data-pk-ohne~="offen"])) { padding-bottom: 250px; } }
 .pk-platz .patient-karte { margin: 0; }
 .pk-platz :is(.ph-treffer, .ph-hand, .ph-ablage) { margin: 8px 0 0; }
@@ -716,6 +721,61 @@ html.ohne-anker { overflow-anchor: none; }
 .patient-karte.schmal .pk-vergleich thead { display: none; }
 .patient-karte.schmal .pk-vergleich td { display: flex; gap: 6px; padding: 1px 0; min-width: 0; overflow-wrap: anywhere; }
 .patient-karte.schmal .pk-vergleich td::before { content: attr(data-was); flex: 0 0 48px; font-size: 12px; font-weight: 600; line-height: 1.7; color: var(--grau-9); }
+/* Am Handy (.handy setzt core.js: Kopf einer Seite, Fenster bis 760 px) ist der Kopf geschlossen höchstens etwa 330 px hoch: oben Quelle | Name, Angaben | Entfernen und darunter die Notiz in einer Zeile,
+   dann die Kacheln, dann das Offene in EINER Zeile zum Wischen, Rotes zuerst. Alles hat seinen Platz schon beim Laden (min-height der Quelle, freihalten in core.js):
+   Kommt die Antwort spät, rutscht nichts unter dem Finger weg. Ohne Notiz steht der Name in der Mitte dieses Platzes. */
+.patient-karte.handy.mit-mehr:not(.knapp) { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; min-height: 0; }
+.patient-karte.handy.mit-mehr:not(.knapp) > * { grid-column: 1 / -1; }
+.patient-karte.handy.mit-mehr:not(.knapp) > .pk-marke { grid-area: 1 / 1 / span 2 / auto; min-width: 74px; min-height: max(94px, var(--pk-kopf, 0px) + 40px); padding: 4px 2px; font-size: 12px; }
+.patient-karte.handy.mit-mehr:not(.knapp):has(> .pk-tabs) > .pk-marke { min-height: max(100px, var(--pk-kopf, 0px) + 40px); }      /* Kasse: „Versand: …“ kommt als dritte Zeile nach */
+.patient-karte.handy.mit-mehr[data-pk-ohne~="notiz"]:not(.knapp) > .pk-marke { min-height: 64px; }
+.patient-karte.handy.mit-mehr:not(.knapp) > .pk-text { grid-area: 1 / 2 / span 2 / auto; gap: 0 10px; padding: 4px 2px 4px 8px; }
+.patient-karte.handy.mit-mehr:not(.knapp):has(> .pk-notiz) > .pk-text { grid-row: 1; align-content: end; padding-bottom: 0; }
+.patient-karte.handy.mit-mehr:not(.knapp) .pk-text strong { display: block; font-size: 18px; line-height: 22px; }
+.patient-karte.handy.mit-mehr.langer-name:not(.knapp) .pk-text strong { font-size: 16px; line-height: 20px; }
+.patient-karte.handy.mit-mehr:not(.knapp) .pk-text > :not(.pk-namezeile, .pk-name, strong) { font-size: 13px; line-height: 17px; }
+/* Auskunft in einer Zeile gekürzt; die ganze Zeile klappt alle mit Nummer auf */
+.patient-karte.handy.mit-mehr:not(.knapp) .pk-ausk { position: relative; display: flex; flex-wrap: nowrap; flex: 1 0 100%; }
+.patient-karte.handy.mit-mehr:not(.knapp) .pk-ausk > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.patient-karte.handy.mit-mehr:not(.knapp) .pk-ausk button { flex: none; min-height: 17px; }
+.patient-karte.handy.mit-mehr:not(.knapp) .pk-ausk button::after { content: ""; position: absolute; inset: -6px 0; }
+.patient-karte.handy.mit-mehr:not(.knapp) .pk-namezeile { gap: 8px; }
+.patient-karte.handy.mit-mehr:not(.knapp) .pk-vers { position: relative; width: 24px; height: 22px; border-radius: 6px; font-size: 14px; }
+.patient-karte.handy.mit-mehr:not(.knapp) button.pk-vers::after { content: ""; position: absolute; inset: -10px -8px -10px -10px; }        /* größere Fläche zum Tippen */
+.pk-vers.leer { visibility: hidden; }
+.patient-karte.handy.mit-mehr:not(.knapp) > .pk-knoepfe { grid-area: 1 / 3 / span 2 / auto; flex-wrap: nowrap; align-self: center; margin: 0; padding: 0 2px 0 0; }
+.patient-karte.handy.mit-mehr:not(.knapp):has(> .pk-notiz) > .pk-knoepfe:not(:has(> :nth-child(2))) { grid-row: 1; }
+.patient-karte.handy.mit-mehr:not(.knapp) > .pk-knoepfe:has(> .ib) { flex-direction: column-reverse; gap: 2px; }      /* „Patient ändern“ unter „Entfernen“: Der Name behält seine Breite */
+.patient-karte.handy.mit-mehr:not(.knapp) .pk-weg.pk-symbol { min-width: 56px; min-height: 44px; padding: 2px 0; }
+/* Knöpfe mit Text (Verzeichnis, Übersicht, „Zum Patienten“) in einer eigenen Zeile; „Entfernen“ bleibt auch dann oben rechts */
+.patient-karte.handy.mit-mehr:not(.knapp) > .pk-knoepfe:has(> .pk-knopf:not(.pk-symbol, [hidden])) { grid-area: auto / 1 / auto / -1; flex-wrap: wrap; justify-content: flex-start; align-self: auto; padding: 5px 8px; border-top: 1px solid var(--grau-4); }
+.patient-karte.handy.mit-mehr:not(.knapp) > .pk-knoepfe:has(> .pk-knopf:not(.pk-symbol, [hidden])) .pk-weg { position: absolute; top: 10px; right: 4px; }
+.patient-karte.handy.mit-mehr:not(.knapp):has(> .pk-knoepfe > .pk-knopf:not(.pk-symbol, [hidden])):has(> .pk-knoepfe .pk-weg:not([hidden])) > .pk-text { margin-right: 62px; }
+.patient-karte.handy.mit-mehr:not(.knapp) > .pk-notiz { position: relative; grid-area: 2 / 2 / auto / -1; align-self: start; justify-self: start; max-width: calc(100% - 16px); min-height: 26px; margin: 2px 8px 6px; padding: 3px 10px; border-radius: 8px; line-height: 18px; }
+.patient-karte.handy.mit-mehr:not(.knapp):has(> .pk-knoepfe > .ib) > .pk-notiz { grid-column: 2; margin-right: 2px; max-width: calc(100% - 10px); }
+.patient-karte.handy:not(.knapp) .pk-notiz::after { content: ""; position: absolute; inset: -8px -8px -7px; }
+button.pk-notiz { width: auto; border: 0; font-weight: 400; text-align: left; }      /* am Handy ein Knopf, der den ganzen Text aufklappt */
+.pk-notiz[aria-expanded="true"] { background: var(--gelb-2); }
+.pk-notizen { list-style: none; }
+.pk-notizen li { display: flex; flex-wrap: wrap; gap: 0 10px; padding: 4px 0; font-size: 14px; }
+.pk-notizen strong { flex: 1 0 100%; font-weight: 600; white-space: pre-line; overflow-wrap: anywhere; } .pk-notizen span { font-size: 13px; color: var(--grau-9); }
+.pk-notizen a { padding: 8px 0; color: var(--gruen-9); }
+.patient-karte.handy:not(.knapp) .pk-raster { gap: 4px; padding: 6px; }
+.patient-karte.handy:not(.knapp) .pk-k { gap: 2px; height: 54px; }
+.patient-karte.handy:not(.knapp) .pk-k[aria-expanded="true"], .patient-karte.handy:not(.knapp) .pk-k-paar:has(> [aria-expanded="true"]) > .pk-k { padding: 0; }
+.patient-karte.handy:not(.knapp) :is(.pk-k-bild, .pk-k-bild > svg.ico) { width: 20px; height: 20px; }
+.patient-karte.handy:not(.knapp) .pk-k-bild > :is(i, b) { left: 12px; top: 6px; }
+.patient-karte.handy:not(.knapp) .pk-mehr > .pk-reihe { flex-wrap: nowrap; height: 51px; min-height: 0; padding: 5px 8px; overflow: auto hidden; overscroll-behavior-x: contain; scroll-padding: 0 44px 0 8px; scrollbar-width: none; reading-flow: flex-visual; }
+.patient-karte.handy:not(.knapp) .pk-reihe * { white-space: nowrap; }
+.patient-karte.handy:not(.knapp) .pk-reihe :is(li, a, button) { flex: none; }
+.patient-karte.handy:not(.knapp) .pk-besuch { flex: none; flex-wrap: nowrap; order: 3; }
+.patient-karte.handy:not(.knapp) .pk-offen > li { order: 4; } .patient-karte.handy:not(.knapp) .pk-offen > li:has(> .err) { order: 1; } .patient-karte.handy:not(.knapp) :is(.pk-offen > li:has(> .warn), .pk-recall > li.warn) { order: 2; }
+.patient-karte.handy:not(.knapp) .pk-recall > li { order: 5; } .patient-karte.handy:not(.knapp) .pk-reihe > .pk-pfeil { order: 6; }
+/* Pfeil über der angeschnittenen Marke, solange rechts noch etwas kommt; nimmt keinen Platz */
+.pk-weiter { display: none; }
+.patient-karte.handy:not(.knapp) .pk-reihe > .pk-weiter { position: sticky; right: -8px; z-index: 1; order: 9; display: flex; align-items: center; justify-content: flex-end; flex: none; width: 44px; min-height: 40px; margin: 0 -8px 0 -50px; padding: 0 8px 0 0; border: 0; border-radius: 0; background: linear-gradient(to right, transparent, var(--weiss) 55%); color: var(--gruen-9); visibility: hidden; }
+.patient-karte.handy:not(.knapp) .pk-reihe.mehr-rechts > .pk-weiter { visibility: visible; } .pk-reihe > .pk-weiter:not(:disabled):hover { filter: none; }
+.pk-weiter svg.ico { width: 18px; height: 18px; }
 /* Knappe Form (Klasse „knapp“ an der Karte: Fenster „Anruf“, Vollbild, Lesemodus): kleinere Kacheln ohne Wort */
 .patient-karte.knapp { min-height: 0; }
 .patient-karte.knapp .pk-text strong { font-size: 18px; }
