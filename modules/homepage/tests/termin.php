@@ -69,7 +69,7 @@ update_option('praxisherz_anfrage', ['schluessel' => base64_encode('PHQ1' . str_
 $dienst = static function (string $was) use (&$laeuft, $o, $ordner): void { $laeuft[$was] = proc_open([PHP_BINARY, __FILE__, 'dienst', $was, $o], [1 => ['file', "$ordner/$was.log", 'a'], 2 => ['file', "$ordner/$was.log", 'a']], $r); };
 Homepage::einrichten($h, $url, praxisherz_hinweise_schluessel());
 Terminarten::zeitenSpeichern($k, 'akut', TAEGLICH);
-$ein = ['online' => '1', 'vorlauf_tage' => '2', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'gesperrt' => '1', 'woerter' => '1'];
+$ein = ['online' => '1', 'vorlauf_tage' => '2', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'freigabe' => 'sofort', 'gesperrt' => '1', 'woerter' => '1'];
 
 if ($buehne) {      // für den Browser-Test: beide Dienste wie im Betrieb
     check(Homepage::uebertragen($h)['ok'], 'Homepage verbunden');

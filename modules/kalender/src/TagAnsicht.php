@@ -8,23 +8,28 @@ final class TagAnsicht extends Ansicht {
     /** Nur der erste Wartende bekommt den grünen Knopf. */
     private static bool $erster = true;
 
-    /** $wahl = Termin, der hervorgehoben wird; $trotz = abgesagter Termin, dessen Zeit inzwischen vergeben ist. */
-    public static function seite(\PraxisherzModul $k, string $tag, int $wahl = 0, int $trotz = 0): string {
+    /** @var array<string, array<int, array<string,string>>> Online::warum() für die gezeigten Tage */
+    private static array $warum = [];
+
+    /** $wahl = Termin, der hervorgehoben wird; $trotz = abgesagter Termin, dessen Zeit inzwischen vergeben ist; $sperren = Formular „Zeit sperren“ offen („1“ oder „10:20-10:40“), $von = woche: danach dorthin zurück. */
+    public static function seite(\PraxisherzModul $k, string $tag, int $wahl = 0, int $trotz = 0, string $sperren = '', string $von = ''): string {
         self::$sms = $k->nachrichtenBereit()['sms'];
         $paket = Oeffnung::paket($k);
         $p = Tagesplan::tag($k, $tag, $paket);
         $leer = !self::mitZeiten();
         if ($leer && !Speicher::zahl('SELECT COUNT(*) FROM termine WHERE tag >= ?', [min($tag, Zeit::heute())])) return self::ohneZeiten();
         $danach = Tagesplan::naechsterTag($k, $tag, $paket);
+        self::$warum = Online::warum($k, array_values(array_filter([$tag >= Zeit::heute() ? $tag : null, $danach])), $paket);
+        $sperren = $sperren !== '' && SperrAnsicht::geht($p) ? SperrAnsicht::formular($paket, $tag, $sperren, $von) : '';
         return self::zuKlaeren($k) . ($leer ? self::ohneZeiten() : self::schnell($k, $paket))
-            . '<div class="kal-tage' . ($danach ? '' : ' allein') . '">' . self::liste($k, $p, $wahl, $trotz) . ($danach ? self::naechster(Tagesplan::tag($k, $danach, $paket)) : '') . '</div>'
+            . '<div class="kal-tage' . ($danach ? '' : ' allein') . '">' . self::liste($k, $p, $wahl, $trotz, $sperren) . ($danach ? self::naechster(Tagesplan::tag($k, $danach, $paket)) : '') . '</div>'
             . '<p hidden data-kal-stand="' . self::a('/stand') . '" data-kal-jetzt="' . self::stand($k) . '"></p>';
     }
 
-    /** Prüfwert über alle Termine und gesperrten Tage: Ändert ihn jemand an einem anderen PC, lädt die Liste neu. Ohne Angaben zum Patienten. */
+    /** Prüfwert über alle Termine, gesperrten Tage und Zeiten: Ändert ihn jemand an einem anderen PC, lädt die Liste neu. Ohne Angaben zum Patienten. */
     public static function stand(\PraxisherzModul $k): string {
         $z = Speicher::zeile('SELECT COUNT(*) AS n, COALESCE(MAX(id), 0) AS m, COALESCE(SUM(fassung), 0) AS f FROM termine');
-        return substr(hash('sha256', implode('.', array_map('strval', (array)$z)) . '|' . Zeit::heute() . '|' . Tagessperre::stand() . '|' . Online::pruefwert($k)), 0, 16);
+        return substr(hash('sha256', implode('.', array_map('strval', (array)$z)) . '|' . Zeit::heute() . '|' . Tagessperre::stand() . '|' . Zeitsperre::stand() . '|' . Online::pruefwert($k)), 0, 16);
     }
 
     // ---- Oben -------------------------------------------------------------------------------------------------------
@@ -115,7 +120,7 @@ final class TagAnsicht extends Ansicht {
 
     private static function zahlen(array $p): string {
         $z = $p['zahlen'];
-        return implode(' · ', array_filter([implode(', ', array_unique($p['zeiten'])) . ($p['zeiten'] ? ' Uhr' : ''), $p['zeiten'] ? '<strong>' . $z['frei'] . ' frei</strong>' : '', $z['online'] ? $z['online'] . ' online angeboten' : '', $z['fertig'] ? $z['fertig'] . ' fertig' : '', $z['da'] ? $z['da'] . ($z['da'] === 1 ? ' wartet' : ' warten') : '', $z['offen'] ? $z['offen'] . ' vergeben' : '', $z['weg'] ? $z['weg'] . ' nicht erschienen' : '']));
+        return implode(' · ', array_filter([implode(', ', array_unique($p['zeiten'])) . ($p['zeiten'] ? ' Uhr' : ''), $p['zeiten'] ? '<strong>' . $z['frei'] . ' frei</strong>' : '', $z['luft'] ? $z['luft'] . ' Luft' : '', $z['online'] ? $z['online'] . ' online angeboten' : '', $z['fertig'] ? $z['fertig'] . ' fertig' : '', $z['da'] ? $z['da'] . ($z['da'] === 1 ? ' wartet' : ' warten') : '', $z['offen'] ? $z['offen'] . ' vergeben' : '', $z['weg'] ? $z['weg'] . ' nicht erschienen' : '']));
     }
 
     private static function zu(array $p): string {
@@ -130,10 +135,10 @@ final class TagAnsicht extends Ansicht {
         $erste = null;
         foreach (Terminarten::liste() as $a) foreach (Frei::tag((string)$a['kennung'], $p['tag'], [])['plaetze'] as $x) if ($x['grund'] === Tagessperre::GRUND && ($erste === null || $x['beginn'] < $erste[0])) $erste = [$x['beginn'], (string)$a['kennung']];
         return '<div class="kal-sperre" role="note">' . self::ico('schloss') . '<strong>' . Tagessperre::GRUND . '</strong>' . ($erste ? '<a href="' . self::a('/vergeben?art=' . $erste[1] . '&beginn=' . $erste[0] . '&trotz=einschieben') . '">Trotzdem einschieben</a>' : '')
-            . self::form('tag-freigeben', ['tag' => $p['tag'], 'von_tag' => $p['tag']], '<button class="secondary small">Aufheben</button>', 'inline') . '</div>';
+            . self::form('tag-freigeben', ['tag' => $p['tag'], 'von_tag' => $p['tag']], '<button class="secondary small">Aufheben</button>', 'inline') . SperrAnsicht::draussen($p['haengt'], $p['haengt_bis']) . '</div>';
     }
 
-    private static function liste(\PraxisherzModul $k, array $p, int $wahl, int $trotz): string {
+    private static function liste(\PraxisherzModul $k, array $p, int $wahl, int $trotz, string $sperren): string {
         $tag = $p['tag'];
         $heute = Zeit::heute();
         $offen = Termine::offeneAm($tag);
@@ -142,7 +147,7 @@ final class TagAnsicht extends Ansicht {
             . ($tag !== $heute ? '<a class="button secondary small" href="' . self::a('/') . '">Heute</a>' : '')
             . '<form method="get" action="' . self::a('/') . '" class="kal-datum"><input type="date" name="tag" value="' . $tag . '" aria-label="Tag wählen" title="Tag wählen" data-kal-datum></form>'
             . '<a class="ib" href="' . self::a('/druck?tag=' . $tag) . '" target="_blank" rel="noopener" title="Tagesliste drucken" aria-label="Tagesliste drucken" data-tasten-druck>' . self::ico('drucken') . '</a></div>'
-            . (($z = self::zahlen($p)) !== '' ? '<p class="kal-zahlen">' . $z . '</p>' : '') . self::zu($p) . self::sperre($p) . ($tag >= $heute ? self::online($k, $tag) : '');
+            . (($z = self::zahlen($p)) !== '' ? '<p class="kal-zahlen">' . $z . '</p>' : '') . self::zu($p) . self::sperre($p) . ($tag >= $heute ? self::online($k, $tag) : '') . $sperren;
         if (!$p['zeilen']) $o .= \PraxisherzModul::leer('kalender', $p['zu'] !== '' ? 'An diesem Tag gibt es keine Termine.' : ($p['zeiten'] ? ($p['sperre'] && $tag >= $heute ? 'An diesem Tag ist kein Termin vergeben.' : 'Alle Zeiten dieses Tages sind vorbei.') : 'An diesem Tag gibt es keine Terminzeiten.'));
         else {
             $o .= '<ul class="kal-liste">';
@@ -151,7 +156,7 @@ final class TagAnsicht extends Ansicht {
             $strich = '<li class="kal-jetzt"><span>' . Zeit::uhrVon($jetzt) . '</span></li>';
             foreach ($p['zeilen'] as $i => $z) {
                 if (!$linie && $z['beginn'] > $jetzt) { if ($i) $o .= $strich; $linie = true; }
-                $o .= match ($z['typ']) { 'frei' => self::frei($z), 'online' => self::angeboten($z), default => self::zeile($z, $wahl) };
+                $o .= match ($z['typ']) { 'frei' => self::frei($z, $tag), 'online' => self::angeboten($z), 'sperre' => SperrAnsicht::zeile($z, $tag), default => self::zeile($z, $wahl) };
             }
             $o .= '</ul>';
         }
@@ -167,8 +172,10 @@ final class TagAnsicht extends Ansicht {
             }
             $o .= '</ul></details>';
         }
+        $geht = SperrAnsicht::geht($p);
         $unten = (!empty(self::$r['absagen_alle']) && $tag >= $heute && $offen ? self::allen($k, $tag, $offen, $p['sperre']) : '')
-            . (!$p['sperre'] && $p['zu'] === '' && $p['zeiten'] && ($tag > $heute || array_filter($p['zeilen'], static fn(array $z): bool => $z['ende'] > Zeit::jetzt())) ? self::form('tag-sperren', ['tag' => $tag, 'von_tag' => $tag], '<button class="link" title="Freie Zeiten dieses Tages nicht mehr anbieten. Vergebene Termine bleiben.">Tag für neue Termine sperren</button>', 'kal-sperren') : '');
+            . ($geht && $sperren === '' ? '<a class="button secondary small mit-icon kal-zs-knopf" href="' . SperrAnsicht::adresse($tag) . '">' . self::ico('schloss') . 'Zeit sperren</a>' : '')
+            . (!$p['sperre'] && $p['zu'] === '' && $p['zeiten'] && ($tag > $heute || $geht) ? self::form('tag-sperren', ['tag' => $tag, 'von_tag' => $tag], '<button class="link" title="Freie Zeiten dieses Tages nicht mehr anbieten. Vergebene Termine bleiben.">Tag für neue Termine sperren</button>', 'kal-sperren') : '');
         return $o . ($unten !== '' ? '<div class="kal-unten">' . $unten . '</div>' : '') . '</section>';
     }
 
@@ -181,14 +188,18 @@ final class TagAnsicht extends Ansicht {
             . self::form('alle-absagen', ['tag' => $tag, 'von_tag' => $tag, 'ids' => implode(',', $ids)], ($mit ? '<label class="check"><input type="checkbox" name="sms" value="1" checked> SMS an ' . $mit . ' schicken</label>' : '') . ($gesperrt ? '' : '<label class="check"><input type="checkbox" name="sperren" value="1" checked> Tag für neue Termine sperren</label>') . '<button class="danger" data-loeschen="' . self::n($n, 'Termin', 'Terminen') . ' absagen?">' . ($n === 1 ? 'Einen Termin absagen' : 'Alle ' . $n . ' absagen') . '</button>') . '</div></details>';
     }
 
-    private static function frei(array $z): string {
+    /** Grund, warum diese freie Zeit nicht online steht; bei Luft und Höchstzahl steht er schon da */
+    private static function nichtOnline(array $z, string $tag): ?array { return $z['mehr'] || !in_array(Online::arten()[0]['kennung'] ?? '', $z['arten'], true) ? null : self::$warum[$tag][$z['beginn']] ?? null; }
+
+    private static function frei(array $z, string $tag): string {
         $ziel = '/vergeben?beginn=' . $z['beginn'] . (count(Terminarten::liste()) > 1 ? '&art=' . $z['arten'][0] : '');
-        return '<li class="kal-z frei"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer muted">' . ($z['mehr'] ? 'Höchstzahl erreicht' : 'frei') . '</div><div class="kal-knoepfe"><a class="button secondary small mit-icon" href="' . self::a($ziel) . '">' . self::ico('plus') . ($z['mehr'] ? 'Trotzdem' : 'Eintragen') . '</a></div></li>';
+        return '<li class="kal-z frei"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer muted">' . ($z['mehr'] ? ($z['luft'] ? 'Luft <small>soll frei bleiben</small>' : Frei::VOLL) : 'frei') . self::warum(self::nichtOnline($z, $tag)) . '</div><div class="kal-knoepfe"><a class="button secondary small mit-icon" href="' . self::a($ziel) . '">' . self::ico('plus') . ($z['mehr'] ? 'Trotzdem' : 'Eintragen') . '</a>'
+            . '<details class="plus-menue"><summary class="ib" title="Mehr" aria-label="Mehr zu ' . $z['uhr'] . '">' . self::ico('mehr') . '</summary><div class="plus-menue-liste"><a href="' . SperrAnsicht::adresse($tag, $z['uhr'] . '-' . Zeit::uhrVon($z['ende'])) . '">Zeit sperren</a></div></details></div></li>';
     }
 
     /** Zeit, die gerade auf der Homepage steht */
     private static function angeboten(array $z): string {
-        return '<li class="kal-z frei online"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer muted">online angeboten</div><div class="kal-knoepfe">' . self::holen($z['arten'][0], $z['beginn'], 'Holen und vergeben', '/vergeben?art=' . $z['arten'][0] . '&beginn=' . $z['beginn']) . '</div></li>';
+        return '<li class="kal-z frei online"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer muted">' . ($z['geht'] ? 'wird gerade geholt' : 'online angeboten') . '</div><div class="kal-knoepfe">' . self::holen($z['arten'][0], $z['beginn'], 'Holen und vergeben', '/vergeben?art=' . $z['arten'][0] . '&beginn=' . $z['beginn']) . '</div></li>';
     }
 
     private static function marken(array $t): string {
@@ -250,10 +261,11 @@ final class TagAnsicht extends Ansicht {
     private static function naechster(array $p): string {
         $o = '<section class="card kal-naechster"><h2><a href="' . self::a('/?tag=' . $p['tag']) . '">' . self::h(Zeit::titel($p['tag'])) . '</a></h2><p class="kal-zahlen">' . self::zahlen($p) . '</p>' . self::zu($p) . ($p['sperre'] ? '<p class="kal-zu"><span class="tag warn">Gesperrt</span> ' . Tagessperre::GRUND . '</p>' : '') . '<ul class="kal-liste kurz">';
         foreach ($p['zeilen'] as $z) {
-            if ($z['typ'] === 'online') $o .= '<li class="kal-z frei online"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer muted">online angeboten</div></li>';
+            if ($z['typ'] === 'online') $o .= '<li class="kal-z frei online"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer muted">' . ($z['geht'] ? 'wird gerade geholt' : 'online angeboten') . '</div></li>';
+            elseif ($z['typ'] === 'sperre') $o .= SperrAnsicht::zeile($z, $p['tag'], true);
             elseif ($z['typ'] === 'frei') {
                 if ($z['mehr']) continue;
-                $o .= '<li class="kal-z frei"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer muted">frei</div><a class="ib" href="' . self::a('/vergeben?beginn=' . $z['beginn'] . '&art=' . $z['arten'][0]) . '" title="Um ' . $z['uhr'] . ' eintragen" aria-label="Um ' . $z['uhr'] . ' eintragen">' . self::ico('plus') . '</a></li>';
+                $o .= '<li class="kal-z frei"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer muted">frei' . (($w = self::nichtOnline($z, $p['tag'])) ? '<small title="' . self::h($w['satz']) . '">' . self::h($w['wort']) . '</small>' : '') . '</div><a class="ib" href="' . self::a('/vergeben?beginn=' . $z['beginn'] . '&art=' . $z['arten'][0]) . '" title="Um ' . $z['uhr'] . ' eintragen" aria-label="Um ' . $z['uhr'] . ' eintragen">' . self::ico('plus') . '</a></li>';
             } else {
                 $was = implode(' · ', array_filter([$z['quelle'] === 'homepage' ? 'online' : '', self::anlass($z), $z['au'] ? 'AU' : '', $z['rezept'] ? 'Rezept' : '']));
                 $o .= '<li class="kal-z"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer"><a href="' . self::a('/?tag=' . $p['tag'] . '&id=' . $z['id']) . '#t' . $z['id'] . '"><strong>' . self::h($z['name']) . '</strong></a>' . ($was !== '' ? '<small class="muted">' . self::h($was) . '</small>' : '') . '</div></li>';

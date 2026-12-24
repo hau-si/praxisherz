@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // 20 echte Prozesse vergeben, verlegen und sagen im selben Augenblick ab: Nie liegen zwei Termine auf derselben Zeit, nie bleibt etwas Halbes. Nur erfundene Daten.
 require __DIR__ . '/hilfe.php';
-use PraxisherzKalender\{Anliegen, Belegt, Speicher, Terminarten, Termine, Zeit};
+use PraxisherzKalender\{Anliegen, Belegt, Speicher, Terminarten, Termine, Zeit, Zeitsperre};
 const PROZESSE = 20;
 
 if (($argv[1] ?? '') === 'lauf') {
@@ -17,6 +17,13 @@ if (($argv[1] ?? '') === 'lauf') {
     $wer = ['patient' => ['nachname' => "Beispiel$nr"]];
     if ($was === 'einer') {
         try { $gut[] = Termine::vergeben($k, $wer + ['terminart' => 'akut', 'tag' => '2027-01-12', 'uhr' => '10:20'], 'x')['id']; } catch (Belegt) { }
+    } elseif ($was === 'sperren') {
+        // Die Hälfte sperrt 10:20 bis 10:40, die andere vergibt darin. Wer gesperrt hat, bekommt darin danach nichts mehr
+        $zeit = ['tag' => '2027-02-02', 'uhr' => Zeit::uhr(620 + 5 * ((int)$nr % 4))];
+        try {
+            if ((int)$nr % 2) $gut[] = Termine::vergeben($k, $wer + $zeit + ['terminart' => 'akut'], 'x')['id'];
+            else { Zeitsperre::setzen(['tag' => '2027-02-02', 'von' => '10:20', 'bis' => '10:40', 'wie' => (int)$nr % 4 ? 'woche' : 'einmal'], 'x'); Termine::vergeben($k, $wer + $zeit + ['terminart' => 'akut'], 'x'); $gut[] = -1; }
+        } catch (Belegt) { }
     } elseif ($was === 'anliegen') {
         // Zwei am Tresen klicken am selben Anliegen verschiedene Zeiten an
         Anliegen::$austausch = "$dir/austausch";
@@ -90,4 +97,8 @@ $e = $alle('anliegen');
 check(count(array_filter($e)) === 1 && Speicher::zahl("SELECT COUNT(*) FROM termine WHERE tag = '2027-01-26' AND stand = 'gebucht'") === 1, ($vorgang !== '' ? 'ein Anliegen' : 'ein Patient, viele Anliegen') . ', ein Termin: ' . json_encode($e));
 if ($vorgang !== '') check(json_decode((string)file_get_contents("$dir/austausch/termine/$vorgang.json"), true)['termin'] === array_merge(...$e)[0], 'die Standdatei nennt ihn');
 }
+// 5. Zeit sperren und vergeben im selben Augenblick
+$e = array_merge(...$alle('sperren'));
+$t2 = Speicher::zeilen("SELECT id, beginn FROM termine WHERE tag = '2027-02-02' AND stand = 'gebucht' AND eingeschoben = 0");
+check(!in_array(-1, $e, true) && count($t2) === count($e) && count($t2) <= 4 && Speicher::zahl('SELECT COUNT(*) FROM zeitsperren') === 2, 'je Art eine Sperre, danach nichts mehr vergeben: ' . json_encode($e) . Speicher::zahl('SELECT COUNT(*) FROM zeitsperren'));
 echo 'Kalender: ' . PROZESSE . ' gleichzeitige Prozesse, ' . count($t) . " Termine ohne Überschneidung.\n";

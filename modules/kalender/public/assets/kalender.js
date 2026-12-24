@@ -15,9 +15,9 @@
   });
 
   // ---- Offene Menüs „…“: nur eines zugleich, Klick daneben oder Esc schließt
-  document.addEventListener('click', function (e) { alle('.kal-tag details.plus-menue[open]').forEach(function (d) { if (!d.contains(e.target)) d.open = false; }); });
+  document.addEventListener('click', function (e) { alle('main details.plus-menue[open], details.kal-warum[open]').forEach(function (d) { if (!d.contains(e.target)) d.open = false; }); });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') alle('.kal-tag details.plus-menue[open]').forEach(function (d) { d.open = false; eins('summary', d).focus(); });
+    if (e.key === 'Escape') alle('main details.plus-menue[open], details.kal-warum[open]').forEach(function (d) { d.open = false; eins('summary', d).focus(); });
   });
 
   // ---- Terminart der Schnellleiste
@@ -427,6 +427,36 @@
   // ---- Online buchen: Beispiel zum gewählten Anteil
   alle('[data-kal-anteil]').forEach(function (r) { r.addEventListener('change', function () { alle('[data-kal-anteil-text]').forEach(function (x) { x.hidden = x.getAttribute('data-kal-anteil-text') !== r.value; }); }); });
 
+  // ---- Luft lassen: Beispiel zur gewählten Zahl
+  alle('[data-kal-luft]').forEach(function (f) { f.addEventListener('input', function () { alle('[data-kal-luft-text]').forEach(function (x) { x.hidden = x.getAttribute('data-kal-luft-text') !== f.value; }); }); });
+
+  // ---- Freigabe zur festen Uhrzeit: Wer die Uhrzeit ändert, meint auch diese Wahl
+  alle('.kal-freigabe input[type="time"]').forEach(function (f) { f.addEventListener('input', function () { eins('input[type="radio"]', f.parentNode).checked = true; }); });
+
+  // ---- Zeit sperren: Gründe zum Antippen; vor dem Klick steht da, welche Termine darin liegen
+  alle('[data-kal-zsperre]').forEach(function (form) {
+    var lage = eins('[data-kal-lage]', form), uhr = 0, folge = 0, felder = form.elements;
+    function gruende() { alle('[data-kal-grund]', form).forEach(function (b) { var an = b.getAttribute('data-kal-grund') === felder.grund.value; b.classList.toggle('on', an); b.setAttribute('aria-pressed', an); }); }
+    form.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-kal-grund]');
+      if (!b) return;
+      felder.grund.value = b.classList.contains('on') ? '' : b.getAttribute('data-kal-grund');
+      gruende();
+    });
+    function nachsehen() {
+      var n = ++folge;
+      if (!felder.von.value || !felder.bis.value) { lage.hidden = true; return; }
+      fetch(form.getAttribute('data-kal-zsperre') + '?' + new URLSearchParams({ tag: felder.tag.value, von: felder.von.value, bis: felder.bis.value, wie: felder.wie.value, bis_tag: felder.bis_tag.value }), { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+          if (n !== folge || !d) return;
+          lage.textContent = d.text; lage.hidden = !d.text; lage.classList.toggle('fehler', !!d.fehler);
+        }).catch(function () { /* beim Speichern prüft der Server */ });
+    }
+    form.addEventListener('input', function (e) { if (e.target.name === 'grund') { gruende(); return; } clearTimeout(uhr); uhr = setTimeout(nachsehen, 250); });
+    gruende();
+    nachsehen();
+  });
+
   // ---- Frisch vergebener oder gesuchter Termin im Bild
   var wahlZeile = eins('.kal-z.wahl');
   if (wahlZeile && /[?&]ok=/.test(location.search)) wahlZeile.scrollIntoView({ block: 'nearest' });
@@ -436,7 +466,7 @@
   if (stand) setInterval(function () {
     if (document.hidden) return;
     var a = document.activeElement;
-    if ((a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || eins('.kal-holt, main details.plus-menue[open], main .kal-allen[open], .loeschen-frage, .kal-dazu input:checked, form.rueck, .ph-hand:not([hidden])')) return;
+    if ((a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || eins('.kal-holt, main details.plus-menue[open], main .kal-allen[open], .loeschen-frage, .kal-dazu input:checked, form.rueck, .kal-zsperre, .kal-warum[open], .ph-hand:not([hidden])')) return;
     fetch(stand.getAttribute('data-kal-stand'), { credentials: 'same-origin', headers: { 'X-Praxisherz-Hintergrund': '1' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d || !d.stand || d.stand === stand.getAttribute('data-kal-jetzt')) return;
       var u = new URL(location.href);

@@ -19,7 +19,7 @@ function neuePraxis(array $texte = []): array {
     $wp = ['folge' => 0, 'angebot' => [], 'buchungen' => []];
     $k = modul($dir);
     Terminarten::zeitenSpeichern($k, 'akut', WOCHE);
-    Online::speichern($k, 'akut', ['online' => '1', 'vorlauf_tage' => '0', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'gesperrt' => '1', 'woerter' => '1'], 'Dr. Beispiel');
+    Online::speichern($k, 'akut', ['online' => '1', 'vorlauf_tage' => '0', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'freigabe' => 'sofort', 'gesperrt' => '1', 'woerter' => '1'], 'Dr. Beispiel');
     bote(); Online::schritt($k); bote();
     return [$dir, $k];
 }
@@ -149,6 +149,24 @@ ende(kind('stirbt', $dir, (string)Zeit::$jetzt, 'AFTER INSERT ON main.online WHE
 check(soll()['angebot'] === [] && kaestchen() === 0 && Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand = 'angeboten'") === 0, 'Abbruch beim Anbieten: nichts Halbes');
 Online::schritt($k);
 check(count(soll()['angebot']) === 12, 'danach vollständig');
+
+// ---- Vergeben, geholt, gesperrt mit Grund, Luft: Die Homepage sieht jedes Mal dasselbe, nämlich eine Zeit weniger ----
+$bilder = [];
+foreach (['vergeben', 'geholt', 'gesperrt', 'jede Woche gesperrt', 'Luft'] as $weg) {
+    [$dir, $k] = neuePraxis();
+    $z = uhr('2027-01-12', '10:25');
+    if (in_array($weg, ['vergeben', 'geholt'], true)) Online::holen($k, 'akut', $z, 'x');
+    elseif ($weg === 'Luft') Terminarten::speichern($k, 'akut', ['luft' => 11]);                  // 10:55 wird Luft
+    else PraxisherzKalender\Zeitsperre::setzen(['tag' => '2027-01-12', 'von' => '10:25', 'bis' => '10:30', 'grund' => 'Teambesprechung'] + ($weg === 'gesperrt' ? [] : ['wie' => 'woche']), 'Carla Muster');
+    Online::schritt($k); bote(); Online::schritt($k);
+    if ($weg === 'vergeben') Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => $z, 'patient' => ['nachname' => 'Beispiel']], 'x');
+    Online::schritt($k); bote(); Online::schritt($k);
+    $s = soll();
+    foreach (['Teambesprechung', 'Carla', 'Luft', 'luft', 'sperre', 'bleibt', 'warum', 'freigabe'] as $wort) check(!str_contains(json_encode(array_diff_key($s, ['texte' => 1])), $wort), "$weg: „{$wort}“ geht nicht hinaus");
+    $heute = array_values(array_filter(array_column($s['angebot'], 'beginn'), static fn(int $b): bool => Zeit::tagVon($b) === '2027-01-12'));
+    $bilder[$weg] = json_encode([array_keys($s), array_keys($s['angebot'][0]), count($heute), $s['texte']]);
+}
+check(count(array_unique($bilder)) === 1, 'von außen nicht zu unterscheiden: ' . json_encode(array_map(static fn(string $b): string => substr($b, 0, 200), $bilder)));
 
 // ---- Team und Homepage im selben Augenblick: je Zeit genau ein Termin ----
 [$dir, $k] = neuePraxis();

@@ -75,7 +75,7 @@ final class Termine {
         foreach (Frei::tag((string)$art['kennung'], $tag, $paket, $ohne)['plaetze'] as $p) {
             if ($p['beginn'] !== $beginn) continue;
             if ($p['frei'] || ($p['mehr'] && $mehr)) return ['beginn' => $beginn, 'ende' => $ende, 'eingeschoben' => false, 'fenster' => $p['fenster'], 'ressourcen' => $p['ressourcen'], 'trotz' => ''];
-            if (!$einschieben) throw new Belegt($p['mehr'] ? 'Die Höchstzahl für diesen Zeitraum ist erreicht.' : 'Diese Zeit ist nicht mehr frei (' . $p['grund'] . ').', !$p['mehr'], $p['mehr']);
+            if (!$einschieben) throw new Belegt($p['mehr'] ? Frei::mehrText($p) : 'Diese Zeit ist nicht mehr frei (' . $p['grund'] . ').', !$p['mehr'], $p['mehr']);
             $grund = $p['grund'];
             break;
         }
@@ -168,7 +168,7 @@ final class Termine {
             'doppelt' => $doppelt = (bool)self::fuerPatient($k, $patient, true), 'viele' => !$doppelt && self::mitNummer($k, $daten['handy']) >= self::NUMMER_MAX, 'ohne_sms' => $daten['handy'] === '', 'spaet' => $beginn <= Zeit::jetzt()]));
         $person = self::person($k, $patient);
         $id = self::anlegen($k, $buchung, $art, $tag, ['beginn' => $beginn, 'ende' => $ende, 'eingeschoben' => false, 'fenster' => 0, 'ressourcen' => []], $person, 'homepage', $daten, $anliegen);
-        Speicher::tun('UPDATE termine SET sicher = ?, link_hash = ? WHERE id = ?', [(int)$sicher, hash('sha256', self::absageCode($k, $buchung)), $id]);
+        Speicher::tun('UPDATE termine SET sicher = ?, link_hash = ?, link_kennung = ? WHERE id = ?', [(int)$sicher, hash('sha256', self::absageCode($k, $buchung)), $buchung, $id]);
         // Die Kästchen dieser Zeit gehen von der Homepage auf den Termin über. Fehlt eines, ist er eingeschoben und nimmt, was noch frei ist
         $zellen = $z ? (array)json_decode((string)$z['zellen'], true) : [];
         $ganz = $zellen !== [];
@@ -250,10 +250,10 @@ final class Termine {
 
     /** Der Absagelink in der Hand des Patienten gilt für den Termin, der jetzt gilt. */
     private static function linkUmziehen(int $von, int $nach): void {
-        $h = Speicher::zeile('SELECT link_hash FROM termine WHERE id = ?', [$von])['link_hash'] ?? null;
-        if ($h === null) return;
-        Speicher::tun('UPDATE termine SET link_hash = NULL WHERE id = ?', [$von]);
-        Speicher::tun('UPDATE termine SET link_hash = ? WHERE id = ?', [$h, $nach]);
+        $l = Speicher::zeile('SELECT link_hash, link_kennung FROM termine WHERE id = ? AND link_hash IS NOT NULL', [$von]);
+        if (!$l) return;
+        Speicher::tun("UPDATE termine SET link_hash = NULL, link_kennung = '' WHERE id = ?", [$von]);
+        Speicher::tun('UPDATE termine SET link_hash = ?, link_kennung = ? WHERE id = ?', [$l['link_hash'], $l['link_kennung'], $nach]);
     }
 
     /** Verlegung rückgängig machen: Der alte Termin gilt wieder, wenn seine Zeit noch frei ist. @return int Nummer des alten Termins */

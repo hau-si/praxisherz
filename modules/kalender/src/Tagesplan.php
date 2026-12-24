@@ -6,31 +6,48 @@ namespace PraxisherzKalender;
 final class Tagesplan {
     /**
      * zu = Grund, wenn an dem Tag geschlossen ist; gesperrt = geschlossene Stunden; sperre = für neue Termine gesperrt (Tagessperre); zeiten = Terminzeiten je Terminart.
-     * zeilen: typ „termin“ (alle Felder aus Termine::eins), „frei“ (beginn, uhr, arten = Kennungen, die dort beginnen können; mehr = nur über die Höchstzahl) oder
-     * „online“ (gerade auf der Homepage angeboten: erst holen).
-     * @return array{tag:string, titel:string, zu:string, gesperrt:list<string>, sperre:bool, zeiten:array<string,string>, zeilen:list<array<string,mixed>>, zahlen:array{frei:int,online:int,offen:int,da:int,fertig:int,weg:int}}
+     * zeilen: typ „termin“ (alle Felder aus Termine::eins), „frei“ (beginn, uhr, arten = Kennungen, die dort beginnen können; mehr = nur mit Rückfrage, luft = weil sie frei bleiben soll),
+     * „online“ (gerade auf der Homepage angeboten: erst holen; geht = wird schon geholt) oder „sperre“ (eine gesperrte Zeit, zusammengefasst; draussen = Uhrzeiten, die bis
+     * draussen_bis noch online gebucht werden können).
+     * @return array{tag:string, titel:string, zu:string, gesperrt:list<string>, sperre:bool, zeiten:array<string,string>, zeilen:list<array<string,mixed>>, haengt:list<string>, haengt_bis:int, zahlen:array{frei:int,luft:int,online:int,offen:int,da:int,fertig:int,weg:int}}
      */
     public static function tag(\PraxisherzModul $k, string $tag, ?array $paket = null): array {
         $paket ??= Oeffnung::paket($k);
         $lage = Oeffnung::tag($paket, $tag);
         $frei = $online = $zeiten = [];
+        $draussen = Online::draussen($tag);
+        $geht = array_column(array_filter($draussen, static fn(array $d): bool => $d['geht']), 'beginn');
         foreach (Terminarten::liste() as $a) {
             $f = Frei::tag((string)$a['kennung'], $tag, $paket);
             if ($f['fenster']) $zeiten[(string)$a['kennung']] = Zeit::zeitraeumeText(array_map(static fn(array $x): array => [$x['von'], $x['bis']], $f['fenster']));
-            foreach ($f['plaetze'] as $p) if ($p['online'] && $p['ende'] > Zeit::jetzt()) $online[$p['beginn']] ??= ['typ' => 'online', 'beginn' => $p['beginn'], 'ende' => $p['ende'], 'uhr' => $p['uhr'], 'arten' => [(string)$a['kennung']]];
+            foreach ($f['plaetze'] as $p) if ($p['online'] && $p['ende'] > Zeit::jetzt()) $online[$p['beginn']] ??= ['typ' => 'online', 'beginn' => $p['beginn'], 'ende' => $p['ende'], 'uhr' => $p['uhr'], 'arten' => [(string)$a['kennung']], 'geht' => in_array($p['beginn'], $geht, true)];
             elseif ($p['frei'] || $p['mehr']) {
-                $frei[$p['beginn']] ??= ['typ' => 'frei', 'beginn' => $p['beginn'], 'ende' => $p['ende'], 'uhr' => $p['uhr'], 'arten' => [], 'mehr' => true];
+                $frei[$p['beginn']] ??= ['typ' => 'frei', 'beginn' => $p['beginn'], 'ende' => $p['ende'], 'uhr' => $p['uhr'], 'arten' => [], 'mehr' => true, 'luft' => false];
                 $frei[$p['beginn']]['arten'][] = (string)$a['kennung'];
                 if ($p['frei']) $frei[$p['beginn']]['mehr'] = false;
+                if ($p['grund'] === Frei::LUFT) $frei[$p['beginn']]['luft'] = true;
             }
         }
         $termine = array_map(static fn(array $t): array => ['typ' => 'termin'] + $t, Termine::amTag($k, $tag));
         $online = array_diff_key($online, $frei);
-        $zeilen = [...$termine, ...array_values($frei), ...array_values($online)];
-        usort($zeilen, static fn(array $a, array $b): int => [$a['beginn'], $a['typ'] !== 'termin', $a['id'] ?? 0] <=> [$b['beginn'], $b['typ'] !== 'termin', $b['id'] ?? 0]);
+        $sperren = [];
+        // Was die Homepage noch nicht zurückgegeben hat, obwohl es hier gesperrt ist: je Sperre, sonst für den ganzen Tag
+        $rest = array_filter($draussen, static fn(array $d): bool => !isset($online[$d['beginn']]) && !isset($frei[$d['beginn']]) && $d['bis'] > Zeit::jetzt());
+        $uhren = static fn(array $d): array => array_values(array_map(static fn(array $x): string => Zeit::uhrVon($x['beginn']), $d));
+        foreach ($lage['zu'] === '' && !Tagessperre::gilt($tag) ? Zeitsperre::amTag($tag) : [] as $s) {
+            $ende = Zeit::punkt($tag, $s['bis']) ?? (int)Zeit::punkt($tag, $s['bis'] + 60);
+            if ($ende <= Zeit::jetzt()) continue;
+            $darin = array_filter($rest, static fn(array $d): bool => Zeitsperre::trifft([$s], $m = Zeit::minuteVon($d['beginn']), $m + intdiv($d['ende'] - $d['beginn'], 60)) !== null);
+            $rest = array_diff_key($rest, $darin);
+            $sperren[] = ['typ' => 'sperre', 'sperre' => $s['id'], 'beginn' => Zeit::punkt($tag, $s['von']) ?? (int)Zeit::punkt($tag, $s['von'] + 60), 'ende' => $ende, 'uhr' => Zeit::uhr($s['von']), 'spanne' => Zeitsperre::spanne($s),
+                'grund' => $s['grund'], 'woche' => $s['woche'], 'wann' => Zeitsperre::wann($s), 'wer' => $s['wer'], 'draussen' => $uhren($darin), 'draussen_bis' => $darin ? max(array_column($darin, 'bis')) : 0];
+        }
+        $zeilen = [...$termine, ...array_values($frei), ...array_values($online), ...$sperren];
+        $rang = static fn(array $z): array => [$z['beginn'], ['sperre' => 0, 'termin' => 1][$z['typ']] ?? 2, $z['id'] ?? 0];
+        usort($zeilen, static fn(array $a, array $b): int => $rang($a) <=> $rang($b));
         $zahl = static fn(string ...$s): int => count(array_filter($termine, static fn(array $t): bool => in_array($t['stand'], $s, true)));
         return ['tag' => $tag, 'titel' => Zeit::lang($tag), 'zu' => $lage['zu'], 'gesperrt' => array_map(static fn(array $s): string => Zeit::uhr($s[0]) . '–' . Zeit::uhr($s[1]) . ' ' . $s[2], $lage['sperren']), 'sperre' => Tagessperre::gilt($tag),
-            'zeiten' => $zeiten, 'zeilen' => $zeilen, 'zahlen' => ['frei' => count(array_filter($frei, static fn(array $f): bool => !$f['mehr'])), 'online' => count($online), 'offen' => $zahl('gebucht', 'vorgemerkt', 'halten'), 'da' => $zahl('da'), 'fertig' => $zahl('fertig'), 'weg' => $zahl('nicht_erschienen')]];
+            'zeiten' => $zeiten, 'haengt' => $uhren($rest), 'haengt_bis' => $rest ? max(array_column($rest, 'bis')) : 0, 'zeilen' => $zeilen, 'zahlen' => ['frei' => count(array_filter($frei, static fn(array $f): bool => !$f['mehr'])), 'luft' => count(array_filter($frei, static fn(array $f): bool => $f['mehr'] && $f['luft'])), 'online' => count($online), 'offen' => $zahl('gebucht', 'vorgemerkt', 'halten'), 'da' => $zahl('da'), 'fertig' => $zahl('fertig'), 'weg' => $zahl('nicht_erschienen')]];
     }
 
     /** Nächster Tag nach $nach mit Terminzeiten (nicht geschlossen) oder schon vergebenen Terminen; null = keiner in Sicht. */

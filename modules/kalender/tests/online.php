@@ -45,7 +45,7 @@ $jetzt = Zeit::$jetzt;
 
 // ---- Einschalten: nur mit SMS, Zeiten und beiden Haken; Name und Zeit stehen dabei ----
 check(!is_file("$dir/homepage/soll.json") && Online::schritt($k) === 0 && !is_file(Online::marke()), 'Vorgabe aus: kein Angebot, kein Dienst');
-$ein = ['online' => '1', 'vorlauf_tage' => '0', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'gesperrt' => '1', 'woerter' => '1'];
+$ein = ['online' => '1', 'vorlauf_tage' => '0', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'freigabe' => 'sofort', 'gesperrt' => '1', 'woerter' => '1'];
 scheitert(fn() => Online::speichern($k, 'akut', ['gesperrt' => ''] + $ein, 'Dr. Beispiel'), InvalidArgumentException::class, 'ohne „in T2med gesperrt“');
 scheitert(fn() => Online::speichern($k, 'akut', ['woerter' => ''] + $ein, 'Dr. Beispiel'), InvalidArgumentException::class, 'ohne geprüfte Wörter');
 check(!Online::arten() && !Online::haken('akut') && !Online::woerterHaken(), 'nichts halb gespeichert');
@@ -323,6 +323,23 @@ foreach (array_slice(angebot('2027-01-13'), 0, 3) as $i => $uhr) {
 }
 check($bild === [[], [], ['viele']], 'der dritte Name mit derselben Nummer steht unter „Bitte klären“: ' . json_encode($bild));
 
+// ---- Datenbank der veröffentlichten Fassung 4: online eingeschaltet, eine Buchung verlegt und wieder verlegt, eine SMS wartet
+const RUECKBAU5 = 'DROP TABLE zeitsperren_aus; DROP TABLE zeitsperren; DROP TABLE verzug_info; ALTER TABLE rueck DROP COLUMN sperre; ALTER TABLE terminarten DROP COLUMN luft; ALTER TABLE terminarten DROP COLUMN freigabe; ALTER TABLE terminarten DROP COLUMN freigabe_uhr;
+    ALTER TABLE tage DROP COLUMN verzug; ALTER TABLE tage DROP COLUMN verzug_seit; ALTER TABLE tage DROP COLUMN verzug_wer; ALTER TABLE termine DROP COLUMN link_kennung; PRAGMA user_version = 4';
+$t = Speicher::zeile("SELECT id FROM termine WHERE link_hash IS NOT NULL AND stand = 'gebucht' ORDER BY id DESC LIMIT 1")['id'];
+foreach (['10:00', '10:10'] as $uhr) $t = Termine::verlegen($k, (int)$t, ['tag' => '2027-01-21', 'uhr' => $uhr], 'x')['id'];
+$kette = Speicher::zeilen('SELECT id, link_hash, link_kennung FROM termine ORDER BY id');
+check($kette && (int)end($kette)['id'] === $t && hash('sha256', Termine::absageCode($k, (string)end($kette)['link_kennung'])) === end($kette)['link_hash'], 'die Link-Kennung zieht beim Verlegen mit');
+check(!Speicher::zahl("SELECT COUNT(*) FROM termine WHERE (link_hash IS NULL) <> (link_kennung = '')"), 'Kennung und Prüfwert immer zusammen');
+$sms = Speicher::zeilen('SELECT * FROM nachrichten ORDER BY id');
+foreach ([1, 0] as $online) {
+    Speicher::pdo()->exec("UPDATE terminarten SET online = $online; " . RUECKBAU5);
+    Speicher::zuruecksetzen();
+    $a = Terminarten::eine('akut');
+    check(Speicher::zahl('PRAGMA user_version') === Speicher::VERSION && [$a['freigabe'], (int)$a['freigabe_uhr'], (int)$a['luft']] === [$online ? 'sofort' : 'abend', 1080, 0], 'wer schon online bucht, behält „sofort“, sonst am Abend vorher: ' . json_encode($a));
+    check(Speicher::zeilen('SELECT id, link_hash, link_kennung FROM termine ORDER BY id') === $kette && $sms && Speicher::zeilen('SELECT * FROM nachrichten ORDER BY id') === $sms && Speicher::zeilen('PRAGMA foreign_key_check') === [], 'Links und SMS wie vorher');
+}
+
 // ---- Datenbank der veröffentlichten Fassungen 1 bis 3 mit Terminen, wartender SMS, eigenem Hinweissatz und eigener Terminart ----
 foreach ([[1, 'Nur Akutabklärung, keine anderen Anliegen.', 'Nur für akute Beschwerden, keine anderen Anliegen.'], [2, 'Nur Akutabklärung, keine anderen Anliegen.', 'Nur für akute Beschwerden, keine anderen Anliegen.'],
     [2, 'Bitte mit Maske.', 'Bitte mit Maske.'], [2, '', ''], [3, 'Nur Akutabklärung, keine anderen Anliegen.', 'Nur Akutabklärung, keine anderen Anliegen.'], [3, 'Bitte mit Maske.', 'Bitte mit Maske.']] as [$von, $satz, $soll]) {
@@ -339,6 +356,7 @@ foreach ([[1, 'Nur Akutabklärung, keine anderen Anliegen.', 'Nur für akute Bes
     $bild = static fn(): array => [Speicher::zeilen('SELECT id, terminart, tag, beginn, ende, stand, person, daten FROM termine ORDER BY id'), Speicher::zeilen('SELECT * FROM zellen'), Speicher::zeilen('SELECT id, termin, art, fassung, job, stand FROM nachrichten'), Speicher::zeilen('SELECT kennung, name, dauer, pos, aktiv FROM terminarten ORDER BY kennung')];
     $vorher = $bild();
     $db = Speicher::pdo();
+    $db->exec(RUECKBAU5);
     $db->exec('DELETE FROM anliegen_woerter; DROP TABLE online; DROP TABLE online_eingang; DROP TABLE klaeren; DROP INDEX termine_link; ALTER TABLE nachrichten DROP COLUMN ab; UPDATE terminarten SET vorlauf_tage = 14; DELETE FROM einstellungen WHERE name = \'online_art\'');
     if ($von < 2) $db->exec('DROP TABLE vorgaenge; DROP TABLE uebergaben');
     $db->exec("PRAGMA user_version = $von");

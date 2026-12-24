@@ -10,6 +10,8 @@ final class Terminarten {
     public const MUSTER = 'normal';
     public const DAUER_MIN = 5;
     public const DAUER_MAX = 240;
+    public const LUFT_MIN = 3;
+    public const LUFT_MAX = 12;
     private const PRAXIS = 1;
 
     /** @return list<array<string,mixed>> in der eingestellten Reihenfolge */
@@ -28,14 +30,14 @@ final class Terminarten {
     }
 
     /**
-     * Anlegen ($kennung = '') oder ändern; nur mitgegebene Felder ändern sich: name, dauer, puffer_vor, puffer_nach, takt, farbe (1–20), symbol, hinweis, pos, aktiv.
+     * Anlegen ($kennung = '') oder ändern; nur mitgegebene Felder ändern sich: name, dauer, puffer_vor, puffer_nach, takt, farbe (1–20), symbol, hinweis, luft (0 = aus oder 3–12), pos, aktiv.
      * Vergebene Termine behalten Uhrzeit und Länge. @return string Kennung
      */
     public static function speichern(\PraxisherzModul $k, string $kennung, array $in): string {
         $kennung = Speicher::schreiben(static function () use ($kennung, $in): string {
             $alt = $kennung !== '' ? self::eine($kennung) : null;
             if ($kennung !== '' && !$alt) throw new \InvalidArgumentException('Diese Terminart gibt es nicht mehr.');
-            $n = $alt ?? ['name' => '', 'dauer' => 0, 'puffer_vor' => 0, 'puffer_nach' => 0, 'takt' => 0, 'farbe' => 1, 'symbol' => 'kalender', 'hinweis' => '', 'pos' => Speicher::zahl('SELECT COALESCE(MAX(pos), -1) + 1 FROM terminarten'), 'aktiv' => 1];
+            $n = $alt ?? ['name' => '', 'dauer' => 0, 'puffer_vor' => 0, 'puffer_nach' => 0, 'takt' => 0, 'farbe' => 1, 'symbol' => 'kalender', 'hinweis' => '', 'luft' => 0, 'pos' => Speicher::zahl('SELECT COALESCE(MAX(pos), -1) + 1 FROM terminarten'), 'aktiv' => 1];
             if (array_key_exists('name', $in)) $n['name'] = self::text($in['name'], 60);
             if ($n['name'] === '') throw new \InvalidArgumentException('Bitte einen Namen für die Terminart eintragen.');
             if (Speicher::zahl('SELECT COUNT(*) FROM terminarten WHERE lower(name) = lower(?) AND kennung <> ?', [$n['name'], $kennung])) throw new \InvalidArgumentException('Eine Terminart mit diesem Namen gibt es schon.');
@@ -50,15 +52,19 @@ final class Terminarten {
             if (array_key_exists('hinweis', $in)) $n['hinweis'] = self::text($in['hinweis'], 120);
             // Der Hinweis steht in der SMS. Der Name der Terminart verriete den Grund des Termins.
             if ($n['hinweis'] !== '' && mb_stripos($n['hinweis'], $n['name']) !== false) throw new \InvalidArgumentException('Der Hinweis steht in der SMS. Bitte dort den Namen der Terminart weglassen.');
+            if (array_key_exists('luft', $in)) {
+                $n['luft'] = is_scalar($in['luft']) && ctype_digit(trim((string)$in['luft'])) ? (int)$in['luft'] : -1;
+                if ($n['luft'] !== 0 && ($n['luft'] < self::LUFT_MIN || $n['luft'] > self::LUFT_MAX)) throw new \InvalidArgumentException('Luft lassen: bitte nach je ' . self::LUFT_MIN . ' bis ' . self::LUFT_MAX . ' Terminen.');
+            }
             if (array_key_exists('pos', $in)) $n['pos'] = max(0, min(999, (int)$in['pos']));
             if (array_key_exists('aktiv', $in)) $n['aktiv'] = $in['aktiv'] ? 1 : 0;
-            $werte = [$n['name'], $n['dauer'], $n['puffer_vor'], $n['puffer_nach'], $n['takt'], $n['farbe'], $n['symbol'], $n['hinweis'], $n['pos'], $n['aktiv']];
+            $werte = [$n['name'], $n['dauer'], $n['puffer_vor'], $n['puffer_nach'], $n['takt'], $n['farbe'], $n['symbol'], $n['hinweis'], $n['luft'], $n['pos'], $n['aktiv']];
             if ($alt) {
-                Speicher::tun('UPDATE terminarten SET name=?, dauer=?, puffer_vor=?, puffer_nach=?, takt=?, farbe=?, symbol=?, hinweis=?, pos=?, aktiv=? WHERE kennung = ?', [...$werte, $kennung]);
+                Speicher::tun('UPDATE terminarten SET name=?, dauer=?, puffer_vor=?, puffer_nach=?, takt=?, farbe=?, symbol=?, hinweis=?, luft=?, pos=?, aktiv=? WHERE kennung = ?', [...$werte, $kennung]);
                 return $kennung;
             }
             $neu = 't' . bin2hex(random_bytes(5));
-            Speicher::tun('INSERT INTO terminarten(name, dauer, puffer_vor, puffer_nach, takt, farbe, symbol, hinweis, pos, aktiv, kennung) VALUES(?,?,?,?,?,?,?,?,?,?,?)', [...$werte, $neu]);
+            Speicher::tun('INSERT INTO terminarten(name, dauer, puffer_vor, puffer_nach, takt, farbe, symbol, hinweis, luft, pos, aktiv, kennung) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', [...$werte, $neu]);
             Speicher::tun('INSERT INTO bedarf(terminart, gruppe, ressource) VALUES(?, 1, ?)', [$neu, self::PRAXIS]);
             return $neu;
         });

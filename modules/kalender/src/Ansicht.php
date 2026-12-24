@@ -42,10 +42,10 @@ class Ansicht {
         return $ok;
     }
 
-    /** Knopf „Rückgängig“ der Basis, solange er etwas bewirkt. */
-    public static function rueck(\PraxisherzModul $k, string $tag): string {
+    /** Knopf „Rückgängig“ der Basis, solange er etwas bewirkt. $seite = '' (Tag) | woche | einstellungen */
+    public static function rueck(\PraxisherzModul $k, string $tag, string $seite = ''): string {
         $z = Rueckgaengig::offen($k, $k->benutzer());
-        return $z ? \PraxisherzModul::rueckLeiste($z['rest'], self::u('/aktion'), ['aktion' => 'rueckgaengig', 'id' => (string)$z['id'], 'zurueck' => $tag, 'praxisherz-csrf' => self::$csrf], $z['text']) : '';
+        return $z ? \PraxisherzModul::rueckLeiste($z['rest'], self::u('/aktion'), ['aktion' => 'rueckgaengig', 'id' => (string)$z['id'], 'zurueck' => $tag, 'seite' => $seite, 'praxisherz-csrf' => self::$csrf], $z['text']) : '';
     }
 
     /** Gehört der gewählte Termin zu einem Anliegen des Telefons, führt ein Klick dorthin zurück. */
@@ -57,6 +57,13 @@ class Ansicht {
     /** Chip zum Antippen (Häkchen oder Auswahl); die Farbe folgt dem Feld ohne Skript. */
     protected static function chip(string $typ, string $name, string $wert, string $text, bool $an = false, string $attr = ''): string {
         return '<label class="vg-chip kal-chip"><input type="' . $typ . '" name="' . $name . '" value="' . self::h($wert) . '"' . ($an ? ' checked' : '') . $attr . '>' . $text . '</label>';
+    }
+
+    /** Warum steht diese freie Zeit nicht online? Ein graues Wort, beim Antippen der ganze Satz (Online::warum). */
+    protected static function warum(?array $w): string {
+        if (!$w) return '';
+        $ziel = $w['ziel'] !== '' && !empty(self::$r['einstellen']) ? ' <a href="' . self::a('/einstellungen' . $w['ziel']) . '">Einstellung ansehen</a>' : '';
+        return '<details class="kal-warum"><summary title="' . self::h($w['satz']) . '">' . self::h($w['wort']) . '</summary><p>' . self::h($w['satz']) . $ziel . '</p></details>';
     }
 
     protected static function geb(string $datum): string { return $datum !== '' ? 'geb. ' . Zeit::datum($datum) . substr($datum, 0, 4) : ''; }

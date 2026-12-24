@@ -104,7 +104,7 @@ check(str_starts_with($a['ort'], "/kalender/angaben?id=$id&fehler=") && str_cont
 $h = $inhalt(anfrage('/')['html']);
 check(str_contains($h, 'AU ab 11.01. für 3 Tage (bis 13.01.)') && str_contains($h, 'Kommt mit Rollstuhl') && str_contains($h, 'data-loeschen="Termin absagen?"') && str_contains($h, "/verlegen?id=$id"), 'Zeile mit Marken und Menü');
 $h = $inhalt(anfrage('/woche')['html']);
-check(substr_count($h, 'class="kal-wtag') === 5 && substr_count($h, 'class="frei"') === 48 && str_contains($h, '11. bis 15. Januar 2027') && preg_match('/class="belegt gebucht"[^>]*title="10:05 &lt;b&gt;Mustermann/', $h) === 1, 'Woche: ' . substr_count($h, 'class="frei"'));
+check(substr_count($h, 'class="kal-wspalte') === 5 && substr_count($h, 'class="frei"') === 48 && str_contains($h, '11. bis 15. Januar 2027') && preg_match('/class="belegt gebucht"[^>]*title="10:05 &lt;b&gt;Mustermann/', $h) === 1, 'Woche: ' . substr_count($h, 'class="frei"'));
 $h = anfrage('/druck?tag=2027-01-12')['html'];
 check(str_contains($h, 'Praxis Dr. Beispiel') && str_contains($h, '&lt;b&gt;Mustermann') && substr_count($h, 'class="frei"') === 11 && str_contains($h, 'data-drucken') && !preg_match('/<script(?! src)/', $h) && !str_contains($h, '0151'), 'Druck ohne Handynummern');
 
@@ -246,7 +246,7 @@ Online::$austausch = "$dir/homepage";
 $h = $inhalt(anfrage('/einstellungen')['html']);
 check(str_contains($h, 'name="homepage_anteil"') && str_contains($h, 'Diese Zeiten sind in T2med gesperrt: <strong>Mo 10:00–11:00') && str_contains($h, 'Online-Buchung einschalten</button>') && substr_count($h, 'value="woerter-entfernen"') > 30, 'Einstellungen „Online buchen“ und Wörter');
 check(str_contains($h, 'Heute 12 Zeiten: <strong>6 online, 6 sofort für Sie.</strong>') || preg_match('/(Heute|Morgen) \d+ Zeiten: <strong>/', $h) === 1, 'Beispiel zum Anteil');
-$ein = ['aktion' => 'online-speichern', 'art' => 'akut', 'online' => '1', 'vorlauf_tage' => '0', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'woerter' => '1'];
+$ein = ['aktion' => 'online-speichern', 'art' => 'akut', 'online' => '1', 'vorlauf_tage' => '0', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'freigabe' => 'sofort', 'woerter' => '1'];
 $a = $tun($ein);
 check(str_ends_with($a['ort'], '#online') && $text($a) === 'Zum Einschalten bitte beide Haken setzen.', 'ohne Haken: ' . $text($a));
 check($tun($ein, 'kalender')['code'] === 303 && !Online::arten() && $text($tun(['gesperrt' => '1'] + $ein, 'kalender')) !== '' && !Online::arten(), 'nur mit dem Recht „einstellen“');
@@ -306,8 +306,55 @@ $tun(['aktion' => 'anlass-speichern', 'id' => '3', 'name' => 'Fieber', 'symbol' 
 check(array_column(soll()['texte']['anlaesse'], 'woerter', 'id')[3] === ['frösteln', 'Hitze'], 'Schlagwörter: ' . json_encode(array_column(soll()['texte']['anlaesse'], 'woerter', 'id')[3] ?? null));
 $tun(['aktion' => 'anlass-speichern', 'id' => '3', 'name' => 'Fieber', 'symbol' => 'thermometer', 'pos' => '2', 'aktiv' => '1']);
 check(count(array_column(soll()['texte']['anlaesse'], 'woerter', 'id')[3]) === 2, 'Schalter lässt die Schlagwörter stehen');
+// ---- Zeit sperren, Luft, „Warum nicht online?“, Uhrzeit der Freigabe
+$do = '2027-01-28';
+$h = $inhalt(anfrage("/?tag=$do")['html']);
+check(str_contains($h, "/kalender/?tag=$do&amp;sperren=1#sperren") || str_contains($h, "/kalender/?tag=$do&sperren=1#sperren"), 'Knopf „Zeit sperren“');
+check(str_contains($h, 'class="kal-warum"') && str_contains($h, 'noch nicht online</summary>') && str_contains($h, '/kalender/einstellungen#online">Einstellung ansehen</a>'), 'an der freien Zeit steht, warum sie nicht online ist');
+check(!str_contains($inhalt(anfrage("/?tag=$do", null, 'kalender')['html']), 'Einstellung ansehen'), 'ohne Recht auf Einstellungen kein Link');
+$h = $inhalt(anfrage("/?tag=$do&sperren=10:20-10:40")['html']);
+check(str_contains($h, 'id="sperren"') && str_contains($h, 'name="von" step="300" required value="10:20"') && str_contains($h, 'name="bis" step="300" required value="10:40"') && preg_match('/value="einmal" checked/', $h) === 1 && str_contains($h, 'ohne Patientennamen') && substr_count($h, 'data-kal-grund="') === 4 && preg_match('/<form[^>]*data-kal-zsperre.*name="aktion" value="zeit-sperren".*<button class="primary">Sperren/s', $h) === 1, 'Formular, vorbelegt');
+check(!str_contains($inhalt(anfrage('/?tag=2027-01-11&sperren=1')['html']), 'id="sperren"') && !str_contains($inhalt(anfrage('/?tag=2027-01-16&sperren=1')['html']), 'id="sperren"'), 'nicht für Vergangenes und Tage ohne Termine');
+$tun(['aktion' => 'vergeben', 'terminart' => 'akut', 'beginn' => (string)uhr($do, '10:25'), 'kennung' => bin2hex(random_bytes(16)), 'patient' => ['nachname' => 'Beispiel']]);
+$j = json_decode(anfrage("/zeit-lage?tag=$do&von=10:20&bis=10:40&wie=einmal")['html'], true);
+check($j === ['text' => '1 Termin liegt darin und bleibt: 10:25.'], json_encode($j, JSON_UNESCAPED_UNICODE));
+check((json_decode(anfrage("/zeit-lage?tag=$do&von=10:40&bis=10:20")['html'], true)['fehler'] ?? false) === true && anfrage("/zeit-lage?tag=$do&von=10:20&bis=10:40", null, 'einstellen')['code'] === 403, 'Prüfung und Recht');
+$s = ['aktion' => 'zeit-sperren', 'tag' => $do, 'von_tag' => $do, 'von' => '10:20', 'bis' => '10:40', 'wie' => 'woche', 'grund' => '<b>Team</b>'];
+check(anfrage('/aktion', $s)['code'] === 403 && $tun($s, 'einstellen')['code'] !== 200 && Speicher::zahl('SELECT COUNT(*) FROM zeitsperren') === 0, 'nur mit Marke und Recht');
+$a = $tun(['von' => '10:40', 'bis' => '10:20'] + $s);
+check(str_contains($a['ort'], 'sperren=1') && str_contains($a['ort'], 'fehler=') && str_contains($a['ort'], '#sperren'), 'nach einem Fehler steht das Formular wieder da: ' . $a['ort']);
+$a = $tun($s);
+check($text($a) === 'Zeit gesperrt.' && !str_contains($a['ort'], 'Team'), 'Grund steht nicht in der Adresse: ' . $a['ort']);
+$h = $inhalt(anfrage(substr($a['ort'], strlen('/kalender')))['html']);
+check(str_contains($h, 'Gesperrt bis 10:40</strong> &lt;b&gt;Team&lt;/b&gt;') && !str_contains($h, '<b>Team') && str_contains($h, 'jeden Donnerstag ab 28.01.') && str_contains($h, 'Nur am Do 28.01.</button>') && str_contains($h, 'Ganz, jede Woche</button>') && str_contains($h, 'Rückgängig') && !str_contains((string)strstr($h, 'kal-naechster', true), '>10:30</span>'), 'eine Zeile mit Grund und „Freigeben“');
+$w = $inhalt(anfrage("/woche?tag=$do")['html']);
+check(substr_count($w, 'class="sperre"') === 1 && str_contains($w, '10:20–10:40 &lt;b&gt;Team') && str_contains($w, 'seite=woche') && str_contains($w, 'kal-worte'), 'in der Woche zusammengefasst');
+check(str_contains(anfrage("/druck?tag=$do")['html'], 'gesperrt bis 10:40: &lt;b&gt;Team'), 'im Ausdruck');
+$e = $inhalt(anfrage('/einstellungen')['html']);
+check(str_contains($e, 'id="gesperrt"') && str_contains($e, 'Jeden Donnerstag ab 28.01., 10:20–10:40') && str_contains($e, 'name="seite" value="einstellungen"'), 'Liste in den Einstellungen');
+check(!str_contains(anfrage('/einstellungen', null, 'einstellen')['html'], 'value="zeit-freigeben"'), 'freigeben nur mit dem Recht „kalender“');
+$sid = (string)Speicher::zahl('SELECT id FROM zeitsperren');
+$a = $tun(['aktion' => 'zeit-freigeben', 'id' => $sid, 'von_tag' => $do, 'tag' => $do, 'wie' => 'einmal']);
+check(!str_contains($inhalt(anfrage("/?tag=$do")['html']), 'Gesperrt bis') && str_contains($inhalt(anfrage('/?tag=2027-02-04')['html']), 'Gesperrt bis 10:40') && str_contains($inhalt(anfrage('/einstellungen')['html']), 'nicht am Do 28.01.'), 'nur dieses Mal frei');
+$a = $tun(['aktion' => 'zeit-freigeben', 'id' => $sid, 'von_tag' => $do, 'seite' => 'einstellungen']);
+check(str_contains($a['ort'], '/einstellungen') && str_contains($inhalt(anfrage(substr($a['ort'], strlen('/kalender')))['html']), 'Rückgängig') && str_contains($inhalt(anfrage('/einstellungen')['html']), 'keine einzelne Zeit gesperrt'), 'aus den Einstellungen, mit „Rückgängig“ dort: ' . $a['ort']);
+// Luft: Schalter und Zahl; aus = 0, auch wenn die Zahl noch dasteht
+$art = ['aktion' => 'art-speichern', 'art' => 'akut', 'name' => 'Akuttermin', 'dauer' => '5', 'aktiv' => '1', 'luft' => '5'];
+$tun($art + ['luft_an' => '1']);
+$e = $inhalt(anfrage('/einstellungen')['html']);
+check((int)Terminarten::eine('akut')['luft'] === 5 && str_contains($e, '10:00–11:00 Uhr: 12 Zeiten, 2 davon Luft (10:25, 10:55).') && preg_match('/name="luft_an" value="1" checked/', $e) === 1, 'Luft nach je fünf');
+$h = $inhalt(anfrage("/?tag=$do")['html']);
+check(str_contains($h, 'Luft <small>soll frei bleiben') && str_contains($h, ' · 1 Luft'), 'steht als Luft im Tag');
+check(str_contains(anfrage('/vergeben?art=akut&beginn=' . uhr($do, '10:55'))['html'], 'Diese Zeit soll als Luft frei bleiben. Trotzdem um 10:55 vergeben.'), 'mit Rückfrage zu vergeben');
+check(str_contains($inhalt(anfrage("/woche?tag=$do")['html']), 'class="luft"'), 'Woche zeigt Luft');
+check(str_contains($text($tun(['luft' => '2'] + $art + ['luft_an' => '1'])), '3') && (int)Terminarten::eine('akut')['luft'] === 5, 'Grenze');
+$tun($art);
+check((int)Terminarten::eine('akut')['luft'] === 0, 'Schalter aus');
+// Freigabe
+$e = $inhalt(anfrage('/einstellungen')['html']);
+check(substr_count($e, 'name="freigabe" value="') === 3 && str_contains($e, 'name="freigabe_abend"') && str_contains($e, 'name="freigabe_tag"'), 'drei Möglichkeiten');
 // ---- Keine Inline-Styles, kein Skript im Text (CSP)
-foreach (['/', '/woche', '/vergeben', "/angaben?id=$id", "/verlegen?id=$t2", '/?tag=2027-01-14', '/einstellungen', '/einstellungen?art=neu'] as $s) check(!preg_match('/<main[^>]*>.*(?: style="| on[a-z]+="|<script(?! src| type="application\/json))/s', anfrage($s)['html']), "CSP: $s");
+foreach (['/', '/woche', '/vergeben', "/angaben?id=$id", "/verlegen?id=$t2", '/?tag=2027-01-14', '/?tag=2027-01-28&sperren=1', '/einstellungen', '/einstellungen?art=neu'] as $s) check(!preg_match('/<main[^>]*>.*(?: style="| on[a-z]+="|<script(?! src| type="application\/json))/s', anfrage($s)['html']), "CSP: $s");
 // ---- Haken und Einrichtungs-Überblick
 $lauf = static function (string $datei, string ...$arg) use ($dir, $wurzel): array {
     $p = proc_open([PHP_BINARY, dirname(__DIR__) . "/lib/$datei", ...$arg], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $r, null, ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => "$wurzel/core/php/modul/Praxisherz.php", 'PATH' => (string)getenv('PATH')]);

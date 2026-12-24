@@ -271,6 +271,7 @@ php modules/kalender/tests/wunsch.php
 php modules/kalender/tests/anliegen.php
 php modules/kalender/tests/online.php
 php modules/kalender/tests/online_gleich.php
+php modules/kalender/tests/alltag.php
 php modules/kalender/tests/woerter.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/kalender/module.toml | head -1)" modules/kalender/VERSION || { echo 'modules/kalender/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/kalender/bin/*; do sh -n "$h"; done
