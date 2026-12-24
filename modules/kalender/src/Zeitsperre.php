@@ -41,6 +41,14 @@ final class Zeitsperre {
         return 'jeden ' . array_values(Zeit::TAGE)[$s['wochentag'] - 1] . ($s['ab'] > Zeit::heute() ? ' ab ' . Zeit::datum($s['ab']) : '') . ($s['bis_tag'] !== '' ? ' bis ' . Zeit::datum($s['bis_tag']) . substr($s['bis_tag'], 0, 4) : '');
     }
 
+    /** „Di 12.01., 10:20–10:40 gesperrt“ nach dem Klick: Wer sich vertippt hat, sieht es sofort. $tag = nur an diesem Tag freigegeben */
+    public static function satz(int $id, bool $gesperrt, string $tag = ''): string {
+        $z = Speicher::zeile('SELECT * FROM zeitsperren WHERE id = ?', [$id]);
+        if (!$z) return $gesperrt ? 'Zeit gesperrt' : 'Zeit freigegeben';
+        $s = self::lesen($z);
+        return ($tag !== '' ? Zeit::kurz($tag) : ucfirst(self::wann($s))) . ', ' . self::spanne($s) . ($gesperrt ? ' gesperrt' : ' wieder frei');
+    }
+
     /**
      * Angaben des Formulars prüfen: tag, von und bis („10:20“), wie (einmal | woche), bis_tag (nur bei „jede Woche“, leer = ohne Ende), grund.
      * @return array{tag:string, von:int, bis:int, woche:bool, bis_tag:string, grund:string}

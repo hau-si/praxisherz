@@ -326,7 +326,7 @@ check(str_contains($a['ort'], 'sperren=1') && str_contains($a['ort'], 'fehler=')
 $a = $tun($s);
 check($text($a) === 'Zeit gesperrt.' && !str_contains($a['ort'], 'Team'), 'Grund steht nicht in der Adresse: ' . $a['ort']);
 $h = $inhalt(anfrage(substr($a['ort'], strlen('/kalender')))['html']);
-check(str_contains($h, 'Gesperrt bis 10:40</strong> &lt;b&gt;Team&lt;/b&gt;') && !str_contains($h, '<b>Team') && str_contains($h, 'jeden Donnerstag ab 28.01.') && str_contains($h, 'Nur am Do 28.01.</button>') && str_contains($h, 'Ganz, jede Woche</button>') && str_contains($h, 'Rückgängig') && !str_contains((string)strstr($h, 'kal-naechster', true), '>10:30</span>'), 'eine Zeile mit Grund und „Freigeben“');
+check(str_contains($h, 'Gesperrt bis 10:40</strong> &lt;b&gt;Team&lt;/b&gt;') && !str_contains($h, '<b>Team') && str_contains($h, 'jeden Donnerstag ab 28.01.') && str_contains($h, 'Nur am Do 28.01.</button>') && str_contains($h, 'Ganz, jede Woche</button>') && str_contains($h, 'Rückgängig') && str_contains($h, 'Jeden Donnerstag ab 28.01., 10:20–10:40 gesperrt.') && !str_contains((string)strstr($h, 'kal-naechster', true), '>10:30</span>'), 'eine Zeile mit Grund und „Freigeben“');
 $w = $inhalt(anfrage("/woche?tag=$do")['html']);
 check(substr_count($w, 'class="sperre"') === 1 && str_contains($w, '10:20–10:40 &lt;b&gt;Team') && str_contains($w, 'seite=woche') && str_contains($w, 'kal-worte'), 'in der Woche zusammengefasst');
 check(str_contains(anfrage("/druck?tag=$do")['html'], 'gesperrt bis 10:40: &lt;b&gt;Team'), 'im Ausdruck');

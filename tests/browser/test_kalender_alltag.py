@@ -28,6 +28,7 @@ class KalenderAlltag(unittest.TestCase):
             zeile.locator('summary[title="Mehr"]').click()
             zeile.get_by_role('link', name='Zeit sperren').click()
             expect(s.locator('#sperren')).to_be_visible()
+            expect(s.locator('[name=bis]')).to_be_focused()        # der Anfang steht schon fest: gleich das Ende tippen
             self.assertEqual([s.input_value('[name=von]'), s.input_value('[name=bis]')], ['10:20', '10:25'])
             expect(s.locator('[name=bis_tag]')).to_be_hidden()
             s.click('label:has([name=wie][value=woche])')
@@ -50,6 +51,7 @@ class KalenderAlltag(unittest.TestCase):
             expect(s.locator('.kal-tag .kal-z.gesperrt')).to_contain_text('Gesperrt bis 10:40 Hausbesuch')
             self.assertEqual(s.locator('.kal-tag .kal-z.frei').count(), frei - 4)
             # „Rückgängig“ und noch einmal sperren, dann mit einem Klick freigeben
+            expect(s.locator('form.rueck')).to_contain_text('Fr 15.01., 10:20–10:40 gesperrt.')
             s.click('form.rueck button')
             expect(s.locator('.kal-tag .kal-z.gesperrt')).to_have_count(0)
             s.goto(self.url + '/?tag=2027-01-15&sperren=10:20-10:40')
@@ -72,8 +74,12 @@ class KalenderAlltag(unittest.TestCase):
         s.click('.kal-zsperre button.primary')
         expect(s).to_have_url(re.compile('/woche'))
         expect(s.locator('.kal-wblock .sperre')).to_have_count(3)
-        zuviel = s.evaluate('Math.max(...[...document.querySelectorAll(".kal-wblock small")].map(e => e.scrollWidth - e.parentNode.clientWidth))')
-        self.assertLessEqual(zuviel, 1, 'kurze Worte passen in ihr Kästchen')
+        for breite in (1440, 1200, 1100, 960, 768, 390):
+            s.set_viewport_size({'width': breite, 'height': 1000})
+            zuviel = s.evaluate('Math.max(...[...document.querySelectorAll(".kal-wblock small")].map(e => e.offsetWidth - e.parentNode.clientWidth))')
+            self.assertLessEqual(zuviel, 0, f'kurze Worte passen bei {breite} px in ihr Kästchen')
+            self.assertLessEqual(s.evaluate('document.documentElement.scrollWidth - innerWidth'), 0, breite)
+        s.set_viewport_size({'width': 1440, 'height': 1000})
         s.goto(self.url + '/woche?tag=2027-01-22')
         self.assertEqual(s.locator('.kal-wspalte', has_text='Fr 22.01.').locator('.sperre').count(), 1)
         # Dieser Freitag wird ausgenommen, der nächste bleibt gesperrt
@@ -137,6 +143,11 @@ class KalenderAlltag(unittest.TestCase):
         for breite in (1440, 390):
             s = self.seite(breite)
             self.assertEqual(s.locator('.kal-verzug').count(), 0)
+            vorher = s.locator('.kal-liste').first.bounding_box()['y']
+            s.get_by_text('Wir liegen zurück').click()
+            self.assertEqual(s.locator('.kal-liste').first.bounding_box()['y'], vorher, 'die Liste rutscht nicht')
+            s.keyboard.press('Escape')
+            expect(s.locator('.kal-verzug-wahl button').first).to_be_hidden()
             s.get_by_text('Wir liegen zurück').click()
             self.bild(s, f'verzug-waehlen-{breite}', False)
             s.locator('.kal-verzug-wahl button', has_text='30').click()
@@ -148,7 +159,9 @@ class KalenderAlltag(unittest.TestCase):
             streifen.locator('.kal-verzug-sms summary').click()
             text = 'Guten Tag, heute warten Sie etwa 30 Minuten länger. Bitte kommen Sie trotzdem pünktlich. Ihre Praxis Dr. Beispiel'
             expect(streifen.locator('.kal-verzug-sms blockquote')).to_have_text(text)
-            zahl = int(re.search(r'\d+', streifen.locator('.kal-verzug-sms summary').inner_text())[0])
+            wer = streifen.locator('.kal-verzug-sms summary').inner_text()
+            self.assertNotIn('1 Patienten', wer)
+            zahl = 1 if 'Einen' in wer else int(re.search(r'\d+', wer)[0])
             self.bild(s, f'verzug-sms-{breite}')
             streifen.locator('.kal-verzug-sms button').click()
             expect(s.locator('form.rueck')).to_contain_text('Patienten informiert.')
@@ -299,7 +312,16 @@ class KalenderAlltag(unittest.TestCase):
         frage = s.locator('.kal-warn input[type=checkbox]')
         expect(s.locator('.kal-warn')).to_contain_text('Diese Zeit soll als Luft frei bleiben.')
         expect(frage).not_to_be_checked()
+        # Vergisst man den Haken, führt der Knopf dorthin; eine andere Zeit braucht ihn nicht
+        s.click('button:has-text("Termin vergeben")')
+        expect(s.locator('.kal-warn-fehlt')).to_be_in_viewport()
+        expect(frage).to_be_focused()
+        self.assertIn('/vergeben', s.url)
         self.bild(s, 'luft-vergeben')
+        s.locator('.kal-zeit').nth(1).click()
+        expect(s.locator('.kal-warn')).to_be_hidden()
+        expect(s.locator('.kal-warn-fehlt')).to_have_count(0)
+        s.locator('.kal-zeit').first.click()
         frage.check()
         s.click('button:has-text("Termin vergeben")')
         expect(s.locator('.kal-tag .kal-z.termin, .kal-tag .kal-z:not(.frei)', has_text='Beispiel, Paula').filter(has_text='10:25')).to_have_count(1)
@@ -331,6 +353,10 @@ class KalenderAlltag(unittest.TestCase):
             s.goto(self.url + '/einstellungen#online')
             s.reload()
             s.fill('[name=freigabe_abend]', '18:00')
+            expect(s.locator('.kal-nur-morgen')).to_be_hidden()
+            s.select_option('[name=vorlauf_tage]', '3')
+            expect(s.locator('.kal-nur-morgen')).to_be_visible()        # gleich beim Wählen, nicht erst nach dem Speichern
+            s.select_option('[name=vorlauf_tage]', '1')
             s.locator('#online form.kal-online-form button:has-text("Speichern")').click()
             expect(s.locator('p.notice').first).to_be_visible()
             self.assertEqual(self.fehler, [])

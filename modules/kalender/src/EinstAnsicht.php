@@ -137,7 +137,7 @@ final class EinstAnsicht extends Ansicht {
             $o .= '<div><label class="check"><input type="radio" name="freigabe" value="' . $wie . '"' . ($an ? ' checked' : '') . '> ' . $text . '</label>'
                 . ($uhr === null ? '' : '<input type="time" name="freigabe_' . $wie . '" step="300" required value="' . Zeit::uhr($an ? (int)$a['freigabe_uhr'] : $uhr) . '" aria-label="' . $text . '"> Uhr') . '</div>';
         }
-        return $o . '</div><p class="muted">Neue Zeiten kommen damit immer zur selben Uhrzeit auf die Homepage, auch vor einem Wochenende oder Feiertag am Kalendertag davor. Was heute noch frei ist, bleibt online.' . ((int)$a['vorlauf_tage'] > 1 && $a['freigabe'] !== 'sofort' ? ' Weiter als bis zum nächsten Tag kann dann niemand online buchen.' : '') . '</p>';
+        return $o . '</div><p class="muted">Neue Zeiten kommen damit immer zur selben Uhrzeit auf die Homepage, auch vor einem Wochenende oder Feiertag am Kalendertag davor. Was heute noch frei ist, bleibt online.<span class="kal-nur-morgen"> Weiter als bis zum nächsten Tag kann dann niemand online buchen.</span></p>';
     }
 
     /** Notfall- und Krisenwörter: ergänzen frei, entfernen mit Rückfrage. */

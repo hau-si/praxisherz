@@ -44,9 +44,10 @@
   })();
 
   // ---- Offene Menüs „…“: nur eines zugleich, Klick daneben oder Esc schließt
-  document.addEventListener('click', function (e) { alle('main details.plus-menue[open], details.kal-warum[open]').forEach(function (d) { if (!d.contains(e.target)) d.open = false; }); });
+  var ZU = 'main details.plus-menue[open], details.kal-warum[open], .kal-zahlen-zeile .kal-verzug-wahl[open]';
+  document.addEventListener('click', function (e) { alle(ZU).forEach(function (d) { if (!d.contains(e.target)) d.open = false; }); });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') alle('main details.plus-menue[open], details.kal-warum[open]').forEach(function (d) { d.open = false; eins('summary', d).focus(); });
+    if (e.key === 'Escape') alle(ZU).forEach(function (d) { d.open = false; eins('summary', d).focus(); });
   });
 
   // ---- Terminart der Schnellleiste
@@ -95,6 +96,10 @@
       text = d && u ? ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][new Date(+d[1], +d[2] - 1, +d[3]).getDay()] + ' ' + d[3] + '.' + d[2] + '., ' + ('0' + u[1]).slice(-2) + ':' + u[2] + ' Uhr' : '';
       satz = d && u ? satzZeit(new Date(+d[1], +d[2] - 1, +d[3]), ('0' + u[1]).slice(-2) + ':' + u[2]) : '';
     }
+    // Luft oder Höchstzahl: Die Rückfrage gilt nur der Zeit, zu der sie gehört
+    var warn = eins('[data-kal-warn]'), fehlt = eins('.kal-warn-fehlt');
+    if (warn) { warn.hidden = !z || z.value !== warn.getAttribute('data-kal-warn'); eins('input', warn).disabled = warn.hidden; }
+    if (fehlt && (warn.hidden || eins('input', warn).checked)) fehlt.remove();
     alle('[data-kal-wann]').forEach(function (x) { x.textContent = text || (x.tagName === 'STRONG' ? 'Bitte eine Zeit wählen' : '…'); });
     alle('[data-kal-satzzeit]').forEach(function (x) { x.textContent = satz || '…'; });
   }
@@ -208,8 +213,15 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.documentElement.classList.contains('kal-gross')) gross(false); });
     // Ohne Zeit nicht absenden, sondern dorthin führen
     document.addEventListener('click', function (e) {
-      var b = e.target.closest ? e.target.closest('button.kal-los') : null;
-      if (!b || !b.form || b.form.id !== 'kal-form' || (!sucht && eins('[data-kal-zeit]:checked'))) return;
+      var b = e.target.closest ? e.target.closest('button.kal-los') : null, luft = eins('[data-kal-warn]:not([hidden]) input:not(:checked)');
+      if (!b || !b.form || b.form.id !== 'kal-form') return;
+      if (!sucht && luft) {      // die Rückfrage steht weiter oben: dorthin führen statt nach dem Absenden mit einem Fehler zurückzukommen
+        e.preventDefault(); e.stopImmediatePropagation();
+        luft.parentNode.scrollIntoView({ block: 'center' }); luft.focus({ preventScroll: true });
+        if (!eins('.kal-warn-fehlt')) { var fehlt = neu('p', 'Bitte Haken setzen oder eine andere Zeit wählen.', 'error kal-warn-fehlt'); fehlt.setAttribute('role', 'alert'); luft.parentNode.after(fehlt); }
+        return;
+      }
+      if (!sucht && eins('[data-kal-zeit]:checked')) return;
       e.preventDefault(); e.stopImmediatePropagation();
       if (PH.meldung) PH.meldung(sucht ? 'Die Zeiten werden noch gesucht. Bitte gleich noch einmal klicken.' : 'Bitte zuerst eine Zeit wählen.', false, zeile);
       zeile.scrollIntoView({ block: 'nearest' });
@@ -484,6 +496,9 @@
     form.addEventListener('input', function (e) { if (e.target.name === 'grund') { gruende(); return; } clearTimeout(uhr); uhr = setTimeout(nachsehen, 250); });
     gruende();
     nachsehen();
+    // Am PC gleich tippen: Kam man über „…“ an einer Zeit, steht der Anfang schon fest
+    // (erst nach dem Laden: Der Sprung zu #sperren nähme den Fokus wieder weg)
+    if (matchMedia('(hover: hover) and (pointer: fine)').matches) window.addEventListener('load', function () { setTimeout(function () { felder[/[?&]sperren=\d\d:/.test(decodeURIComponent(location.search)) ? 'bis' : 'von'].focus({ preventScroll: true }); }, 0); });
   });
 
   // ---- Frisch vergebener oder gesuchter Termin im Bild

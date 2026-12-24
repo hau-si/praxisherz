@@ -58,7 +58,7 @@ final class WocheAnsicht extends Ansicht {
         $zu = array_filter([$lage['zu'], ...array_map(static fn(array $s): string => Zeit::uhr($s[0]) . '–' . Zeit::uhr($s[1]) . ' ' . $s[2], $lage['sperren'])]);
         $noch = $am >= $heute && $lage['zu'] === '' && $bloecke && !Tagessperre::gilt($am) && (int)Zeit::punkt($am, 1440) > Zeit::jetzt();
         $html = '<div class="kal-wspalte' . ($am === $heute ? ' heute' : ($am < $heute ? ' vorbei' : '')) . '">' . ($noch ? '<details class="plus-menue kal-wmenue"><summary class="ib" title="Mehr" aria-label="Mehr zu ' . Zeit::kurz($am) . '">' . self::ico('mehr') . '</summary><div class="plus-menue-liste"><a href="' . SperrAnsicht::adresse($am, '', 'woche') . '">Zeit sperren</a></div></details>' : '') . '<a class="kal-wkopf" href="' . self::a('/?tag=' . $am) . '"><strong>' . Zeit::kurz($am) . '</strong>' . ($am === $heute ? ' <span class="tag ok">heute</span>' : '')
-            . '<small>' . ($am < $heute ? 'vorbei' : ($bloecke && $lage['zu'] === '' ? '<b>' . ($frei === 1 ? '1 Zeit' : $frei . ' Zeiten') . ' frei</b>' : '&nbsp;')) . '</small></a>';
+            . '<small>' . ($am < $heute ? 'vorbei' : ($bloecke && $lage['zu'] === '' ? '<b>' . ($frei ?: 'nichts') . ' frei</b>' : '&nbsp;')) . '</small></a>';
         foreach ($zu as $g) $html .= '<p class="kal-wzu">Geschlossen: ' . self::h($g) . '</p>';
         if ($am >= $heute && Tagessperre::gilt($am)) $html .= '<p class="kal-wzu">' . Tagessperre::GRUND . '</p>';
         if (!$bloecke && !$zu) $html .= '<p class="kal-wleer">keine Termine</p>';
@@ -100,6 +100,6 @@ final class WocheAnsicht extends Ansicht {
             elseif ($p['online']) $o .= '<span class="online" title="' . $p['uhr'] . ' online angeboten">' . ($kurz ? $uhr . '<small>online</small>' : '<b>' . $uhr . '</b> online angeboten') . '</span>';
             elseif ($kurz || $p['grund'] !== 'belegt') $o .= '<span class="nicht" title="' . $p['uhr'] . ' ' . self::h($p['grund']) . '">' . ($kurz ? $uhr : '<b>' . $uhr . '</b> ' . self::h($p['grund'])) . '</span>';
         }
-        return '<div class="kal-wblock pf-' . (int)$a['farbe'] . '"><p>' . self::ico((string)$a['symbol']) . '<strong>' . self::h((string)$a['name']) . '</strong><span>' . Zeit::uhr($x['von']) . '–' . Zeit::uhr($x['bis']) . ($vorbei ? '' : ' · ' . ($frei ? $frei . ' frei' : 'nichts frei')) . '</span></p><div class="' . ($kurz ? 'raster' : 'zeilen') . '">' . $o . '</div></div>';
+        return '<div class="kal-wblock pf-' . (int)$a['farbe'] . '"><p>' . self::ico((string)$a['symbol']) . '<strong>' . self::h((string)$a['name']) . '</strong><span>' . Zeit::uhr($x['von']) . '–' . Zeit::uhr($x['bis']) . ($vorbei ? '' : ' ·&nbsp;' . ($frei ?: 'nichts') . '&nbsp;frei') . '</span></p><div class="' . ($kurz ? 'raster' : 'zeilen') . '">' . $o . '</div></div>';
     }
 }

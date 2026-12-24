@@ -51,7 +51,7 @@ check(((string)file_get_contents("$dir/arbeitsplatz/terminzeiten.json") ?: json_
 // Rückgängig: über die Knöpfe
 $tun = static fn(array $in): array => Aktionen::tun($k, $in, 'carla', 'Carla Muster');
 $a = $tun(['aktion' => 'zeit-freigeben', 'id' => (string)$s['id'], 'von_tag' => DI]);
-check($a === ['Zeit freigegeben.', '/?tag=' . DI] && count(frei()) === 10 && Rueckgaengig::offen($k, 'carla')['text'] === 'Zeit freigegeben.', 'freigegeben: ' . json_encode($a, JSON_UNESCAPED_UNICODE));
+check($a === ['Zeit freigegeben.', '/?tag=' . DI] && count(frei()) === 10 && Rueckgaengig::offen($k, 'carla')['text'] === 'Di 12.01., 10:20–10:40 wieder frei.', 'freigegeben: ' . json_encode($a, JSON_UNESCAPED_UNICODE));
 scheitert(fn() => $tun(['aktion' => 'zeit-freigeben', 'id' => (string)$s['id']]), InvalidArgumentException::class, 'zweimal freigeben');
 $a = $tun(['aktion' => 'rueckgaengig', 'id' => (string)Rueckgaengig::offen($k, 'carla')['id'], 'zurueck' => DI]);
 check(str_contains($a[0], 'wieder gesperrt') && count(frei()) === 8, 'Freigeben zurückgenommen');
@@ -62,7 +62,7 @@ $s = $sperren('10:20', '10:40', ['grund' => 'Team besprechung']);
 scheitert(fn() => $tun(['aktion' => 'rueckgaengig', 'id' => (string)Rueckgaengig::offen($k, 'carla')['id']]), InvalidArgumentException::class, 'inzwischen neu gesperrt');
 check($s['neu'] && Speicher::zahl('SELECT COUNT(*) FROM zeitsperren WHERE weg = 0') === 1 && $sperren('10:25', '10:35') === ['id' => $s['id'], 'neu' => false], 'eine Sperre, auch wenn jemand einen Teil davon noch einmal sperrt');
 $a = $tun(['aktion' => 'zeit-sperren', 'tag' => DI, 'von' => '10:50', 'bis' => '11:00', 'seite' => 'woche']);
-check($a === ['Zeit gesperrt.', '/woche?tag=' . DI] && grund('10:55') === 'gesperrt' && Rueckgaengig::offen($k, 'carla')['text'] === 'Zeit gesperrt.', 'ohne Grund: ' . json_encode($a));
+check($a === ['Zeit gesperrt.', '/woche?tag=' . DI] && grund('10:55') === 'gesperrt' && Rueckgaengig::offen($k, 'carla')['text'] === 'Di 12.01., 10:50–11:00 gesperrt.', 'ohne Grund: ' . json_encode($a));
 $tun(['aktion' => 'rueckgaengig', 'id' => (string)Rueckgaengig::offen($k, 'carla')['id']]);
 check(grund('10:55') === '', 'Sperren zurückgenommen');
 check($tun(['aktion' => 'zeit-sperren', 'tag' => DI, 'von' => '10:20', 'bis' => '10:40'])[0] === 'Diese Zeit ist schon gesperrt.' && Rueckgaengig::offen($k, 'carla') === null, 'nichts Neues: nichts zum Zurücknehmen');

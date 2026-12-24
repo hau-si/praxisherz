@@ -30,7 +30,7 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
   Ändert sich der Verzug oder ist er aufgeholt, werden SMS angehalten, die noch warten. Länger als eine Viertelstunde und über den Beginn des Termins hinaus wartet keine (in einer Stunde gehen höchstens 60 hinaus):
   Diese Patienten stehen dann unter „Bitte anrufen“. Ausschalten unter Einstellungen → Wir liegen zurück.
 - **Luft lassen** (je Terminart, Vorgabe aus): nach je 3 bis 12 Terminen bleibt eine Zeit frei. Welche das sind, steht gleich in den Einstellungen. Luft wird nie vorgeschlagen und geht nie online; das Team
-  vergibt sie nach einer Rückfrage.
+  vergibt sie über „Trotzdem“ mit einem Haken; ohne den Haken führt „Termin vergeben“ dorthin.
 - **Online buchen:** Patienten nehmen auf der Homepage selbst einen Akuttermin und sagen ihn über den Link in der SMS ab. Vorgabe aus, zuerst nur Akuttermine. Alle anderen Termine laufen dort weiter über den Link der Praxis (Kachel „Andere Termine“). Ein Teil der freien Zeiten geht online
   (jede dritte, jede zweite oder zwei von drei), der Rest bleibt sofort für das Team. Online Gebuchtes trägt in der Tagesliste die Marke „online“.
   - **Holen und vergeben:** Braucht das Team eine online angebotene Zeit, holt ein Klick sie zurück; das dauert wenige Sekunden. War ein Patient schneller, steht sein Termin da. Antwortet die Homepage nicht,
@@ -42,7 +42,7 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
   - **Eine Zeit sperren, die gerade online steht:** Der Kalender holt sie zurück. Bis die Homepage das bestätigt, steht an der Sperre, was noch gebucht werden kann und wie lange höchstens.
   - **Anhalten:** ein Klick auf der Tagesseite, für alle mit dem Recht `kalender`. Gebuchte Termine bleiben.
 - **Absagen per Link:** Ist das Modul Homepage mit Ihrer Internetseite verbunden, enthält auch die SMS zu Terminen, die Sie selbst vergeben oder verlegen, den Link „Absagen“. Sagt der Patient dort ab, ist die Zeit
-  sofort frei; am Tag steht „vom Patienten abgesagt“, und das Anliegen im Telefon erfährt es. Ausschalten unter Einstellungen → Online buchen; geht auch, wenn die Online-Buchung aus ist (dann mit Plugin ab 0.17.0).
+  sofort frei; unter der Tagesliste steht „1 abgesagt, vom Patienten“, und das Anliegen im Telefon erfährt es. Ausschalten unter Einstellungen → Online buchen; geht auch, wenn die Online-Buchung aus ist (dann mit Plugin ab 0.17.0).
 - **SMS** mit Praxis, Tag und Uhrzeit. Der Anlass steht nie darin. Lange Striche und deutsche Anführungszeichen (etwa im Praxisnamen) werden schlicht geschrieben, sonst würden aus einer SMS mehrere. Was sonst noch darin steht, hängt von der Nummer ab:
 
 | Nummer | Text der SMS |

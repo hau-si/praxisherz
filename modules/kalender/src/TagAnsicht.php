@@ -150,7 +150,7 @@ final class TagAnsicht extends Ansicht {
     /** „Wir liegen zurück“, solange heute noch jemand kommt. */
     private static function verzugKnopf(): string {
         if (empty(self::$r['kalender']) || !Verzug::an() || Verzug::heute() || !Verzug::kommtNoch()) return '';
-        return '<details class="kal-verzug-wahl"><summary class="button secondary small mit-icon">' . self::ico('uhr') . 'Wir liegen zurück</summary><div><p>Um etwa wie viel? Es geht noch keine SMS hinaus.</p>' . self::verzugMinuten() . '</div></details>';
+        return '<details class="kal-verzug-wahl"><summary class="button secondary small mit-icon">' . self::ico('uhr') . 'Wir liegen zurück</summary><div><p>Wie lange etwa? Es geht noch keine SMS hinaus.</p>' . self::verzugMinuten() . '</div></details>';
     }
 
     /** Gelber Streifen: wie viel, seit wann, wer; darin die SMS an alle, die noch kommen, und wer angerufen werden muss. */
@@ -164,7 +164,7 @@ final class TagAnsicht extends Ansicht {
         $n = count($l['sms']);
         $schon = count($l['informiert']);
         $teile = '';
-        if ($n && $darf) $teile .= '<details class="kal-verzug-sms"><summary>' . self::ico('sms') . self::n($n, $schon ? 'weiteren Patienten' : 'Patienten', $schon ? 'weitere Patienten' : 'Patienten') . ' per SMS informieren</summary><div><p>Alle bekommen denselben Text:</p><blockquote class="kal-wortlaut">' . self::h(Nachricht::verzugText($k, $v['minuten'])) . '</blockquote>'
+        if ($n && $darf) $teile .= '<details class="kal-verzug-sms"><summary>' . self::ico('sms') . ($n === 1 ? ($schon ? 'Noch einen' : 'Einen') : $n . ($schon ? ' weitere' : '')) . ' Patienten per SMS informieren</summary><div><p>' . ($n === 1 ? 'Text der SMS:' : 'Alle bekommen denselben Text:') . '</p><blockquote class="kal-wortlaut">' . self::h(Nachricht::verzugText($k, $v['minuten'])) . '</blockquote>'
             . '<p class="muted">An ' . implode(', ', array_map(static fn(array $t): string => $t['uhr'] . ' ' . self::name($t['name'], 'span'), $l['sms'])) . '</p>'
             . self::form('verzug-sms', ['minuten' => $v['minuten'], 'ids' => implode(',', array_column($l['sms'], 'id'))], '<button class="primary mit-icon">' . self::ico('senden') . self::n($n, 'SMS', 'SMS') . ' schicken</button>') . '</div></details>';
         if ($l['anrufen']) {
@@ -172,7 +172,7 @@ final class TagAnsicht extends Ansicht {
             foreach ($l['anrufen'] as $z) {
                 $t = $z['termin'];
                 $nr = $t['handy'] !== '' ? $t['handy'] : (string)(((array)(Kontakt::eintrag($t['patient'])['telefone'] ?? []))[0] ?? '');
-                $teile .= '<li><strong>' . $t['uhr'] . '</strong> ' . self::name($t['name'], 'span') . ($nr !== '' ? ' <a class="kal-nr" data-kal-p href="tel:' . self::h((string)preg_replace('/[^0-9+]/', '', $nr)) . '">' . self::h(self::nr($nr)) . '</a>' : '') . ' <small>' . self::h($z['grund']) . '</small></li>';
+                $teile .= '<li><strong>' . $t['uhr'] . '</strong> ' . self::name($t['name'], 'span') . ($nr !== '' ? ' <a class="kal-nr" data-kal-p href="tel:' . self::h((string)preg_replace('/[^0-9+]/', '', $nr)) . '">' . self::h(self::nr($nr)) . '</a>' : '') . ' <small>' . self::h($nr === '' ? 'keine Telefonnummer' : $z['grund']) . '</small></li>';
             }
             $teile .= '</ul></details>';
         }
@@ -204,11 +204,12 @@ final class TagAnsicht extends Ansicht {
         }
         $weg = array_filter(Termine::amTag($k, $tag, true), static fn(array $t): bool => $t['stand'] === 'abgesagt');
         if ($weg) {
-            $o .= '<details class="kal-weg"' . ($trotz || in_array($wahl, array_column($weg, 'id'), true) ? ' open' : '') . '><summary>' . count($weg) . ' abgesagt</summary><ul class="kal-liste">';
-            foreach ($weg as $t) {
+            $selbst = array_filter($weg, self::vomPatienten(...));
+            $o .= '<details class="kal-weg"' . ($trotz || in_array($wahl, array_column($weg, 'id'), true) ? ' open' : '') . '><summary>' . count($weg) . ' abgesagt' . ($selbst ? ', ' . (count($selbst) === count($weg) ? '' : count($selbst) . ' davon ') . 'vom Patienten' : '') . '</summary><ul class="kal-liste">';
+            foreach ($weg as $i => $t) {
                 $kann = $t['ende'] > Zeit::jetzt();
                 $sms = $t['sms'] && $t['sms']['stand'] === 'fehler' && $kann ? Kontakt::sms($t) : null;
-                $o .= '<li class="kal-z weg" id="t' . $t['id'] . '"><span class="kal-uhr">' . $t['uhr'] . '</span><div class="kal-wer">' . self::name($t['name']) . self::smsZeile($t) . ($kann && (($t['sms']['art'] ?? '') !== 'absage' || $t['sms']['stand'] === 'zurueck') ? '<small class="muted">Absage ohne SMS</small>' : '') . (Speicher::zahl("SELECT COUNT(*) FROM online_eingang WHERE termin = ? AND art = 'absage'", [$t['id']]) ? '<small class="muted">vom Patienten abgesagt</small>' : '') . '</div><div class="kal-knoepfe">'
+                $o .= '<li class="kal-z weg" id="t' . $t['id'] . '"><span class="kal-uhr">' . $t['uhr'] . '</span><div class="kal-wer">' . self::name($t['name']) . self::smsZeile($t) . ($kann && (($t['sms']['art'] ?? '') !== 'absage' || $t['sms']['stand'] === 'zurueck') ? '<small class="muted">Absage ohne SMS</small>' : '') . (isset($selbst[$i]) ? '<small class="muted">vom Patienten abgesagt</small>' : '') . '</div><div class="kal-knoepfe">'
                     . ($sms && $sms['grund'] === '' ? self::form('sms', ['id' => $t['id'], 'nochmal' => 1], self::nummerHinweis($sms) . '<button class="secondary small"' . (($f = self::nummerFrage($sms)) !== '' ? ' data-frage="' . self::h($f) . '"' : '') . '>Absage noch einmal per SMS</button>', 'inline') : '')
                     . ($kann ? self::form('zurueckholen', ['id' => $t['id'], 'von_tag' => $tag] + ($trotz === $t['id'] ? ['einschieben' => 1] : []), '<button class="secondary small">' . ($trotz === $t['id'] ? 'Trotzdem einschieben' : 'Zurückholen') . '</button>', 'inline') : '') . '</div></li>';
             }
@@ -220,6 +221,9 @@ final class TagAnsicht extends Ansicht {
             . (!$p['sperre'] && $p['zu'] === '' && $p['zeiten'] && ($tag > $heute || $geht) ? self::form('tag-sperren', ['tag' => $tag, 'von_tag' => $tag], '<button class="link" title="Freie Zeiten dieses Tages nicht mehr anbieten. Vergebene Termine bleiben.">Tag für neue Termine sperren</button>', 'kal-sperren') : '');
         return $o . ($unten !== '' ? '<div class="kal-unten">' . $unten . '</div>' : '') . '</section>';
     }
+
+    /** Hat der Patient den Termin selbst über den Link abgesagt? */
+    private static function vomPatienten(array $t): bool { return Speicher::zahl("SELECT COUNT(*) FROM online_eingang WHERE termin = ? AND art = 'absage'", [$t['id']]) > 0; }
 
     /** „Allen absagen“: sagt vorher, wer eine SMS bekommt und wen das Team anrufen muss. */
     private static function allen(\PraxisherzModul $k, string $tag, array $ids, bool $gesperrt): string {
@@ -235,7 +239,7 @@ final class TagAnsicht extends Ansicht {
 
     private static function frei(array $z, string $tag): string {
         $ziel = '/vergeben?beginn=' . $z['beginn'] . (count(Terminarten::liste()) > 1 ? '&art=' . $z['arten'][0] : '');
-        return '<li class="kal-z frei"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer muted">' . ($z['mehr'] ? ($z['luft'] ? 'Luft <small>soll frei bleiben</small>' : Frei::VOLL) : 'frei') . self::warum(self::nichtOnline($z, $tag)) . '</div><div class="kal-knoepfe"><a class="button secondary small mit-icon" href="' . self::a($ziel) . '">' . self::ico('plus') . ($z['mehr'] ? 'Trotzdem' : 'Eintragen') . '</a>'
+        return '<li class="kal-z frei"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer muted">' . ($z['mehr'] ? ($z['luft'] ? 'Luft <small>soll frei bleiben</small>' : Frei::VOLL) : 'frei') . self::warum(self::nichtOnline($z, $tag)) . '</div><div class="kal-knoepfe"><a class="button secondary small mit-icon" href="' . self::a($ziel) . '">' . ($z['mehr'] ? 'Trotzdem' : self::ico('plus') . 'Eintragen') . '</a>'
             . '<details class="plus-menue"><summary class="ib" title="Mehr" aria-label="Mehr zu ' . $z['uhr'] . '">' . self::ico('mehr') . '</summary><div class="plus-menue-liste"><a href="' . SperrAnsicht::adresse($tag, $z['uhr'] . '-' . Zeit::uhrVon($z['ende'])) . '">Zeit sperren</a></div></details></div></li>';
     }
 

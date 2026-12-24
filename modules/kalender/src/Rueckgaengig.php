@@ -20,7 +20,7 @@ final class Rueckgaengig {
         $z = Speicher::zeile('SELECT * FROM rueck WHERE login = ? ORDER BY id DESC LIMIT 1', [$login]);
         $rest = $z ? $k->rueckRest((int)$z['zeit'], Zeit::jetzt()) : 0;
         $sms = $z ? count((array)json_decode((string)$z['nachrichten'], true)) : 0;
-        return $rest > 0 ? ['id' => (int)$z['id'], 'rest' => $rest, 'text' => self::TEXT[$z['aktion']] . ['.', '. Die SMS wird gleich verschickt.', '. Die SMS werden gleich verschickt.'][min(2, $sms)]] : null;
+        return $rest > 0 ? ['id' => (int)$z['id'], 'rest' => $rest, 'text' => ((int)$z['sperre'] ? Zeitsperre::satz((int)$z['sperre'], $z['aktion'] === 'zeit-sperren', (string)$z['gesperrt']) : self::TEXT[$z['aktion']]) . ['.', '. Die SMS wird gleich verschickt.', '. Die SMS werden gleich verschickt.'][min(2, $sms)]] : null;
     }
 
     /** @return string Meldung */
