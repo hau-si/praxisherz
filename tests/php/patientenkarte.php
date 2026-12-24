@@ -54,6 +54,29 @@ $j = json_decode($frage($a, ['aktion' => 'widerrufen'])->body, true);
 check($j['ok'] && $j['verzeichnis']['mail']['stufe'] === 'err' && $j['verzeichnis']['rechnung']['stufe'] === 'warn' && !Verzeichnis::ohneRueckfrage(Verzeichnis::eintrag($rid)), 'widerrufen: ' . json_encode($j));
 $j = json_decode($frage($a, ['aktion' => 'muendlich'])->body, true);
 check($j['verzeichnis']['mail']['stufe'] === 'warn' && !Verzeichnis::ohneRueckfrage(Verzeichnis::eintrag($rid)), 'mündlich bleibt gelb, Rückfrage vor jedem Versand');
+// Recall an der Karte: nur mit dem Recht darauf, „Erledigt“ mit einem Klick und Rückgängig, nur Einträge dieses Patienten
+$rech = $env->config->dataDir . '/recall.sqlite';
+check(!is_file($rech) && json_decode($frage($a, [])->body, true)['verzeichnis']['erinnerungen'] === [] && !is_file($rech), 'nie benutzter Recall: leer, die Karte legt nichts an');
+$rec = new Praxisherz\Core\Recall($env->db, new Praxisherz\Core\Zeiten($env->db), $env->config->dataDir);
+$tagJ = static fn(int $t): string => Praxisherz\Core\Zeiten::lang(Praxisherz\Core\Zeiten::plus(Praxisherz\Core\Zeiten::heute(), $t));
+$rec->vormerken($rid, 2, $tagJ(-3), 'Test'); $rec->vormerken($rid, 5, $tagJ(200), 'Test'); $rec->vormerken((int)$nora['rid'], 4, $tagJ(-3), 'Test');
+$er = json_decode($frage($a, [])->body, true)['verzeichnis']['erinnerungen'];
+check(array_column($er, 'art') === ['faellig', 'spaeter'] && $er[0]['text'] === 'Gesundheitsuntersuchung fällig' && $er[1]['text'] === 'Impfung auffrischen ab ' . $tagJ(200), 'Stand an der Karte: ' . json_encode($er, JSON_UNESCAPED_UNICODE));
+$j = json_decode($frage($a, ['aktion' => 'recall-erledigt', 'kennung' => $er[0]['id']])->body, true);
+check(str_contains($j['meldung'], 'Nächste Erinnerung ab') && $j['rueckgaengig'] === ['aktion' => 'recall-offen', 'kennung' => $er[0]['id']] && array_column($j['verzeichnis']['erinnerungen'], 'art') === ['spaeter', 'spaeter'], 'erledigt, der Rhythmus läuft weiter: ' . json_encode($j['verzeichnis']['erinnerungen'], JSON_UNESCAPED_UNICODE));
+$j = json_decode($frage($a, ['aktion' => 'recall-erledigt', 'kennung' => $er[0]['id']])->body, true);
+check($j['ok'] && $j['meldung'] === 'Das war schon erledigt.' && $j['rueckgaengig'] === null && count($j['verzeichnis']['erinnerungen']) === 2, 'zweiter PC: kein Fehler, nichts doppelt, frischer Stand');
+$j = json_decode($frage($a, ['aktion' => 'recall-offen', 'kennung' => $er[0]['id']])->body, true);
+check($j['verzeichnis']['erinnerungen'] === $er, 'Rückgängig: alles wie vorher, der neue Termin ist weg: ' . json_encode($j, JSON_UNESCAPED_UNICODE));
+$fremdId = $rec->fuerPatient((int)$nora['rid'])[0]['id'];
+foreach ([$fremdId, 0, (string)$er[0]['id'], 99999] as $falsch) check($frage($a, ['aktion' => 'recall-erledigt', 'kennung' => $falsch])->status === 422, 'nur Einträge dieses Patienten');
+check($rec->fuerPatient((int)$nora['rid'])[0]['art'] === 'faellig', 'Eintrag des anderen Patienten unberührt');
+$ohneR = new PatientenKarte(true, false);
+check($ohneR->stand(MAX)['erinnerungen'] === [] && $ohneR->stand(MAX)['recall'] === '', 'ohne Recht auf den Recall steht nichts da');
+try { $ohneR->aktion(['aktion' => 'recall-erledigt', 'kennung' => $er[0]['id'], 'patient' => MAX], 'x'); check(false, 'ohne Recht abgehakt'); } catch (InvalidArgumentException $x) { check(str_contains($x->getMessage(), 'Recht'), $x->getMessage()); }
+check($rec->fuerPatient($rid)[0]['art'] === 'faellig', 'ohne Recht bleibt es offen');
+$kaputt = new PatientenKarte(true, false, static function (): never { throw new PDOException('database is locked'); });
+check($kaputt->stand(MAX)['erinnerungen'] === [] && $kaputt->stand(MAX)['mail'] !== [], 'Recall gerade nicht lesbar: die Karte bleibt');
 // Rechnungsweg: „Künftig per Post“ mit Rückweg (samt Quelle), der Weg selbst statt „Ja“
 $vor = Verzeichnis::eintrag($rid);
 $j = json_decode($frage($a, ['aktion' => 'rechnung-post'])->body, true);

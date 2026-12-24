@@ -116,6 +116,11 @@ purpose = "Patientenverzeichnis der Basis: Patientennummer für den GDT-Weg, E-M
 required = false
 
 [[connections]]
+id = "arbeitsplatz"
+purpose = "Kontrollen aus Briefen nach Klick für den Recall vormerken (Nummer, Geburtsdatum, Anlass, Termin; kein Text)"
+required = false
+
+[[connections]]
 id = "ablage"
 purpose = "Rechnungen aus dem E-Mail-Archiv mit einem Klick in einen Netzwerkordner legen (Rechnungsausgang)"
 required = false

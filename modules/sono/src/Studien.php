@@ -277,6 +277,19 @@ final class Studien {
             'weg' => is_array($roh['weg']['herde'] ?? null) ? ['herde' => $roh['weg']['herde'], 'proc_auto' => (string)($roh['weg']['proc_auto'] ?? '')] : null];
     }
 
+    /** Versicherung im Verzeichnis der Basis => [Art der Leistung, Name]. HZV zählt zur Kasse: dieselben Ziffern (Angabe des Nutzers 23.12.2026). */
+    public const VERSICHERUNG = ['privat' => ['privat', 'Privat'], 'gesetzlich' => ['kasse', 'Kasse'], 'hzv' => ['kasse', 'Kasse (HZV)']];
+
+    /** Versicherung laut Verzeichnis: nur mit Patientennummer und passendem Geburtsdatum, sonst '' (auch ohne Verzeichnis oder ohne Angabe). */
+    public static function versichert(array $s): string {
+        if (self::nummerGleich((string)$s['nummer']) === '' || (string)$s['geburtsdatum'] === '') return '';
+        $v = \PraxisherzPatienten::verzeichnis();
+        try { $e = $v && method_exists($v, 'sicher') ? $v::sicher($s) : null; } catch (\PDOException) { return ''; }
+        if (!$e || (string)$e['nummer'] === '' || (string)$e['geburt'] === '') return '';
+        $w = (string)($e['versicherung'] ?? '');
+        return isset(self::VERSICHERUNG[$w]) ? $w : '';
+    }
+
     /**
      * Befund einer Untersuchung: gespeicherter Stand; sonst bei offenen Untersuchungen der Vorbefund des Patienten zur selben Untersuchungsart
      * (Schlüssel `vor` = ['id', 'zeit'], ohne dessen Messwerte), sonst der Normalbefund. Messwerte vom Gerät werden ergänzt, solange dort nichts von Hand steht.
@@ -285,6 +298,7 @@ final class Studien {
     public static function befund(\PraxisherzModul $k, array $s): array {
         $offen = in_array($s['status'], self::OFFEN, true);
         $b = self::gespeichert($k, $s);
+        $neu = $offen && $b === null;
         $intern = self::intern($b ?? []);
         $vor = null;
         $altLeistung = null;
@@ -300,12 +314,18 @@ final class Studien {
         $b = Bausteine::pruefen($s['art'], $b, (string)$s['geschlecht'], true) + $intern;
         if ($offen) $b = self::abgleich($s, $b);
         if ($vor) $b['vor'] = $vor;
-        // Kasse/Privat und Seite wie beim letzten Mal vorbelegen (sichtbar markiert); Ziffern aus der heutigen Vorbelegung der Untersuchungsart.
-        $la = (string)($altLeistung['art'] ?? '');
+        // Kasse oder Privat vorbelegen, solange noch nichts gespeichert ist: zuerst laut Verzeichnis, sonst wie bei der letzten Untersuchung desselben
+        // Patienten (beides sichtbar markiert); Ziffern aus der heutigen Vorbelegung der Untersuchungsart. Eine gespeicherte Wahl bleibt immer stehen.
+        $b['leistung_verz'] = $offen ? self::versichert($s) : '';
+        $verz = $neu && $b['leistung_verz'] !== '';
+        $la = $verz ? self::VERSICHERUNG[$b['leistung_verz']][0] : (string)($altLeistung['art'] ?? '');
         if ($la !== '' && isset(Bausteine::LEISTUNG_ARTEN[$la])) {
             $seite = isset(Bausteine::SEITEN[$altLeistung['seite'] ?? '']) ? (string)$altLeistung['seite'] : 're';
-            $text = Bausteine::leistungText(Bausteine::vorlage($s['art'], (string)$s['geschlecht']), $la, $seite);
-            if ($text !== '') { $b['leistung'] = ['art' => $la, 'seite' => $seite, 'text' => $text]; $b['leistung_vor'] = true; }
+            $vorlage = Bausteine::vorlage($s['art'], (string)$s['geschlecht']);
+            $text = Bausteine::leistungText($vorlage, $la, $seite);
+            if ($text !== '' || $verz) { $b['leistung'] = ['art' => $la, 'seite' => $seite, 'text' => $text]; $b['leistung_vor'] = !$verz; }
+            // Ziffern mit Seite, ohne Klick vorbelegt: Die Seite steht erst fest, wenn jemand hingesehen hat
+            if ($verz && str_contains((string)$vorlage['leistung'][$la], '{seite}')) $b['leistung_seite_pruefen'] = true;
         }
         $g = (int)$s['geraet'] ? Geraete::eins((int)$s['geraet']) : null;
         if ($g && $s['status'] !== 'uebertragen') {

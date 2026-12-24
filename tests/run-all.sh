@@ -258,6 +258,7 @@ step 'Modul Dokumente (modules/dokumente/tests)'
 php modules/dokumente/tests/dokumente.php
 php modules/dokumente/tests/seiten.php
 php modules/dokumente/tests/migration.php
+php modules/dokumente/tests/erinnern.php
 php modules/dokumente/tests/fax.php
 php modules/dokumente/tests/antwort.php
 php modules/dokumente/tests/mailarchiv.php
@@ -305,6 +306,7 @@ fi
 if gruppe browser2; then
 step 'Browser: Patientenübersicht, Fragebogen, Texte, Stellen'
 python3 -B -m unittest tests/browser/test_patient_uebersicht.py
+python3 -B -m unittest tests/browser/test_recall_karte.py
 python3 -B -m unittest tests/browser/test_t2med_uebersicht.py
 python3 -B -m unittest tests/browser/test_kasse_rueck.py
 python3 -B -m unittest tests/browser/test_fragebogen_karten.py

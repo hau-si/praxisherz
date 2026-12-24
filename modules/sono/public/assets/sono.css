@@ -180,6 +180,7 @@ details.how li { margin: 6px 0; }
 #so-recall .hinweis { margin: 6px 0; }
 #so-leistung [hidden] { display: none; }
 #so-leistung .so-seite { margin: 6px 0 0; }
+#so-leistung-verz { margin: 0 0 8px; }
 
 /* Symbol der Untersuchungsart */
 .so-art { width: 16px; height: 16px; flex: none; vertical-align: -3px; margin-right: 4px; }

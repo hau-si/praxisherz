@@ -19,7 +19,7 @@ foreach ([16 => ['zus_ki', 'zus_von', 'akte_unklar', 'p_bestaetigt'], 17 => ['zu
     Speicher::pdo()->exec('VACUUM INTO ' . Speicher::pdo()->quote("$dir/v$alt/dokumente.db"));
     $p = new PDO("sqlite:$dir/v$alt/dokumente.db", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     foreach ($fehlen as $s) $p->exec("ALTER TABLE dokumente DROP COLUMN $s");
-    $p->exec('DROP TABLE uebernahmen; DROP TABLE fax_melden');
+    $p->exec('DROP TABLE uebernahmen; DROP TABLE fax_melden; DROP TABLE erinnerungen');
     $p->exec("CREATE TABLE fax_kontakte (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, nummer TEXT NOT NULL UNIQUE, notiz TEXT NOT NULL DEFAULT '', favorit INTEGER NOT NULL DEFAULT 0, symbol TEXT NOT NULL DEFAULT '', telefon TEXT NOT NULL DEFAULT '', gemeldet INTEGER NOT NULL DEFAULT 0)");
     $p->exec("INSERT INTO fax_kontakte (name, nummer, notiz, favorit, symbol, telefon, gemeldet) VALUES ('Labor Beispiel', '49309876543', 'Befunde', 1, 'labor', '49309876500', 1), ('Heim Beispiel', '49305550100', '', 0, '', '', 0)");
     $p->exec("INSERT INTO dokumente (quelle, datei, eingang, status, zusammenfassung, ki_stand) VALUES ('scan', 'a.pdf', 1, 'offen', 'Echo normal.', 'ok')");
@@ -36,6 +36,7 @@ foreach ([16 => ['zus_ki', 'zus_von', 'akte_unklar', 'p_bestaetigt'], 17 => ['zu
     Dokumente::zusammenfassungSpeichern(1, 'Selbst geschrieben.', 'Anna Muster');
     $d = Dokumente::eins(1);
     check([$d['zusammenfassung'], $d['zus_ki'], $d['zus_von']] === ['Selbst geschrieben.', 'Echo normal.', 'Anna Muster'], "Fassung $alt: neue Spalten werden benutzt");
+    check($p->query('SELECT COUNT(*) FROM erinnerungen')->fetchColumn() === 0 && $p->query("SELECT 1 FROM sqlite_master WHERE name = 'erinnerungen_dokument'")->fetchColumn(), "Fassung $alt: Tabelle für vorgemerkte Kontrollen, leer");
     Speicher::$data = "$dir/neu";
 }
 echo "dokumente: Datenbank-Aktualisierung ok\n";

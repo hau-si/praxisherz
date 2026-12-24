@@ -35,7 +35,7 @@ final class RecallSeite {
 
     public function start(): string {
         $zahlen = $this->r->zahlen();
-        $o = $this->warteliste() . $this->sono() . '<div class="rc-raster">';
+        $o = $this->warteliste() . $this->ungeklaert() . '<div class="rc-raster">';
         foreach ($this->r->anlaesse() as $id => $a) $o .= $this->karte($a, $zahlen[$id]);
         $o .= '<section class="card rc-einlesen" aria-label="Liste aus T2med einlesen">' . $this->ablage() . '</section></div>';
         $rufen = $this->r->liste(0, 'anrufen', 7);
@@ -73,18 +73,18 @@ final class RecallSeite {
         return $this->verzeichnis ? ' <a class="ziel" href="' . V::h(PatientenSeite::PFAD . '?id=' . $rid . $anker) . '">' . $text . '</a>' : '';
     }
 
-    /** Kontrollen aus Sono, deren Patient nicht sicher im Verzeichnis steht: nur mit Patientennummer, den Namen kennt die Basis nicht. */
-    private function sono(): string {
+    /** Kontrollen aus Sono und aus Arztbriefen, deren Patient nicht sicher im Verzeichnis steht: nur mit Patientennummer, den Namen kennt die Basis nicht. */
+    private function ungeklaert(): string {
         $o = '';
-        foreach ([1, 0] as $verfallen) {
-            $l = array_values(array_filter($this->r->sonoOffen(), static fn($x) => (int)$x['verfallen'] === $verfallen));
+        foreach ([['sono', 1, 'aus Sono'], ['brief', 1, 'aus Dokumente'], ['sono', 0, 'aus Sono'], ['brief', 0, 'aus Dokumente']] as [$woher, $verfallen, $aus]) {
+            $l = array_values(array_filter($this->r->sonoOffen($woher), static fn($x) => (int)$x['verfallen'] === $verfallen));
             if (!$l) continue;
             $n = count($l);
             $wer = array_filter(array_map(static fn($x) => $x['nummer'] === '' ? '' : 'Nr. ' . $x['nummer'] . (($z = Recall::zusatz($x['zusatz'])) !== '' ? ' (' . $z . ', ' : ' (') . Zeiten::lang($x['termin']) . ')', array_slice($l, 0, 20)));
-            $o .= '<section class="card rc-warte' . ($verfallen ? ' halt' : '') . '" aria-label="Kontrollen aus Sono"><div class="rc-warte-text">' . V::icon('info') . '<p><strong>' . ($n === 1 ? '1 Kontrolle' : self::zahl($n) . ' Kontrollen') . ' aus Sono ' . ($verfallen ? 'nicht vorgemerkt' : ($n === 1 ? 'wartet' : 'warten')) . '</strong><span class="muted">'
+            $o .= '<section class="card rc-warte' . ($verfallen ? ' halt' : '') . '" aria-label="Kontrollen ' . $aus . '"><div class="rc-warte-text">' . V::icon('info') . '<p><strong>' . ($n === 1 ? '1 Kontrolle' : self::zahl($n) . ' Kontrollen') . ' ' . $aus . ' ' . ($verfallen ? 'nicht vorgemerkt' : ($n === 1 ? 'wartet' : 'warten')) . '</strong><span class="muted">'
                 . ($verfallen ? 'Der Patient steht nicht im Verzeichnis oder dort mit einem anderen Geburtsdatum. Bitte hier von Hand vormerken.' : 'Der Patient steht noch nicht mit Patientennummer und Geburtsdatum im Verzeichnis. Sobald er dort steht, wird die Kontrolle von selbst vorgemerkt.')
                 . '</span>' . ($wer ? '<span class="muted">' . V::h(implode(' · ', $wer)) . ($n > 20 ? ' …' : '') . '</span>' : '') . '</p></div>'
-                . ($verfallen ? '<div class="vz-reihe">' . $this->form('sono-gesehen', [], '<button class="secondary mit-icon" type="submit">' . V::icon('haken') . 'Gesehen</button>') . '</div>' : '') . '</section>';
+                . ($verfallen ? '<div class="vz-reihe">' . $this->form('sono-gesehen', ['woher' => $woher], '<button class="secondary mit-icon" type="submit">' . V::icon('haken') . 'Gesehen</button>') . '</div>' : '') . '</section>';
         }
         return $o;
     }
@@ -168,6 +168,7 @@ final class RecallSeite {
         if (in_array($gruppe, ['faellig', 'anrufen', 'spaeter', 'ohne', 'nein'], true)) $k .= '<details class="rc-spaeter"><summary class="ib" title="Anderes Datum" aria-label="Anderes Datum">' . V::icon('kalender') . '</summary>'
             . $this->form('schritt', $felder + ['was' => 'spaeter'], '<label>' . ((int)$x['vorlauf'] > 0 ? 'Termin' : 'Fällig ab') . ' <input name="datum" inputmode="numeric" placeholder="TT.MM.JJJJ" value="' . V::h(Zeiten::lang($x['faellig'])) . '" maxlength="10" required></label><button class="secondary" type="submit">Speichern</button>') . '</details>';
         if (in_array($gruppe, ['faellig', 'anrufen', 'spaeter', 'ohne', 'nein', 'geschickt'], true)) $k .= $gruppe === 'anrufen' ? $ib('erledigt', 'ok', 'Schon erledigt') : $ib('erledigt', 'haken', $gruppe === 'geschickt' ? 'Erledigt (Patient war da)' : 'Schon erledigt');
+        if ($gruppe === 'erledigt') $k .= $ib('offen', 'zurueck', 'Doch nicht erledigt');
         if ($x['stand'] !== 'unterwegs' && $gruppe !== 'warte') $k .= $ib('entfernen', 'loeschen', 'Entfernen', ' rot', ' data-loeschen="Entfernen?"');
         return '<li id="p-' . $id . '"><div><strong>' . $name . '</strong><span class="muted">' . V::h(implode(' · ', $neben)) . '</span>' . ($x['fehler'] !== '' && $x['stand'] === 'offen' ? '<span class="rc-fehler">Nicht verschickt: ' . V::h($x['fehler']) . '</span>' : '') . $mehr . '</div>'
             . ($ico !== '' && !in_array($gruppe, ['anrufen'], true) ? '<span class="rc-weg">' . V::icon($ico) . $wegText . '</span>' : '<span></span>') . '<div class="rc-schritte">' . $k . '</div></li>';

@@ -222,7 +222,7 @@ final class Dokumente {
 
     public static function datumText(string $iso): string { return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $iso, $m) ? "$m[3].$m[2].$m[1]" : ''; }
 
-    private static function zeile(mixed $v, int $max): string {
+    public static function zeile(mixed $v, int $max): string {
         return mb_substr(trim((string)preg_replace('/\s+/u', ' ', (string)preg_replace('/[\x00-\x1f\x7f]/u', ' ', is_scalar($v) ? (string)$v : ''))), 0, $max);
     }
 

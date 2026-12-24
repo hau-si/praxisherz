@@ -421,6 +421,14 @@
         document.getElementById('so-leistung-seite').hidden = muster.indexOf('{seite}') < 0;
         feld.hidden = !art;
         feld.value = muster.split('{seite}').join(seite);
+        var verz = document.getElementById('so-leistung-verz'), wieVor = document.getElementById('so-leistung-vor');
+        if (verz) {
+          verz.querySelector('[data-passt]').hidden = art !== verz.getAttribute('data-soll');
+          verz.querySelector('[data-anders]').hidden = art === verz.getAttribute('data-soll');
+        }
+        var seiteP = document.querySelector('#so-leistung-seite [data-seite-pruefen]');
+        if (seiteP) seiteP.hidden = true;
+        if (wieVor && i.name === 'leistung_art') wieVor.hidden = true;   // jetzt selbst gewählt
       }
       if (i.type === 'checkbox' && i.checked && i.hasAttribute('data-a')) {
         // Auffälliges gewählt: hat das Organ genau einen Normalbaustein („unauffällig“), wird er abgewählt

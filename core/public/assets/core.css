@@ -546,6 +546,17 @@ html.ohne-anker { overflow-anchor: none; }
 .pk-offen a.err, .pk-offen button.err { background: var(--rot-3); border-color: var(--rot-3); color: var(--rot-9); }
 .pk-offen svg.ico { width: 15px; height: 15px; flex: none; }
 .pk-offen :is(a, button):not(.warn, .err) svg.ico { color: var(--gruen-9); }
+/* Recall an der Karte: „Grippeimpfung fällig“ mit „Erledigt“ im selben Feld */
+.pk-recall { display: contents; list-style: none; margin: 0; padding: 0; }
+.pk-recall[hidden] { display: none; }
+.pk-recall li { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; margin: 0; padding: 0 3px 0 8px; border: 1px solid var(--grau-5); border-radius: 10px; background: var(--weiss); color: var(--grau-12); font-size: 13px; font-weight: 600; line-height: 1.3; }
+.pk-recall li.warn { background: var(--gelb-2); border-color: var(--gelb-2); color: var(--gelb-5); }
+.pk-recall li > svg.ico { width: 15px; height: 15px; flex: none; color: var(--gruen-9); }
+.pk-recall li.warn > svg.ico { color: var(--gelb-5); }
+.pk-recall button { display: inline-flex; align-items: center; gap: 4px; width: auto; min-height: 24px; margin: 0 0 0 3px; padding: 2px 8px; border: 1px solid var(--gruen-9); border-radius: 8px; background: var(--weiss); color: var(--gruen-9); font: inherit; font-size: 13px; font-weight: 650; }
+.pk-recall button:hover, .pk-recall button:focus-visible { background: var(--gruen-9); color: var(--weiss); }
+.pk-recall button svg.ico { width: 14px; height: 14px; }
+.pk-recall li > a { padding: 4px 8px 4px 0; color: var(--gruen-9); text-decoration: none; }
 .pk-nichts { font-size: 13px; color: var(--grau-9); }
 .patient-karte svg.ico.pk-winkel { width: 14px; height: 14px; flex: none; transform: rotate(90deg); }
 [aria-expanded="true"] > svg.ico.pk-winkel { transform: rotate(-90deg); }
@@ -631,7 +642,7 @@ button.pk-vers:hover { filter: brightness(.94); }
 .schmal .pk-vergleich thead { display: none; }
 .schmal .pk-vergleich td { display: flex; gap: 6px; padding: 1px 0; min-width: 0; overflow-wrap: anywhere; }
 .schmal .pk-vergleich td::before { content: attr(data-was); flex: 0 0 48px; font-size: 12px; font-weight: 600; line-height: 1.7; color: var(--grau-9); }
-@media (max-width: 640px) { .pk-pruef button, .pk-reihe > .pk-pruef button, .pk-geraete button { min-height: 38px; } .pk-pruef.laeuft { flex: 1 1 100%; justify-content: space-between; } }
+@media (max-width: 640px) { .pk-recall button { min-height: 36px; } .pk-recall li { padding: 2px 3px 2px 8px; } .pk-pruef button, .pk-reihe > .pk-pruef button, .pk-geraete button { min-height: 38px; } .pk-pruef.laeuft { flex: 1 1 100%; justify-content: space-between; } }
 /* Praxis → Verzeichnis → Einstellungen: „erneut prüfen nach [Zahl] [Einheit]“ in einer Zeile */
 .vz-pruefung { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .vz-pruefung input[type="number"][name] { width: 84px; min-width: 0; margin: 0; }
