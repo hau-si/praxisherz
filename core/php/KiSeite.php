@@ -35,9 +35,9 @@ final class KiSeite {
      * Eigener Server: welche Karte, welches Modell (Wunsch des Nutzers 24.12.2026; ausführlich in docs/KI-SERVER.md, im Programm /hilfe/ki-server – Test hält die Namen
      * gleich). Getestet ist nur die Lösung des Nutzers; 16 und 24 GB sind gerechnet, nicht erprobt. Modellnamen wie bei Ollama.
      */
-    public const KARTEN = [['NVIDIA RTX 3060', 'gemma4:12b-it-qat', true], ['NVIDIA mit 16 GB', 'gemma4:12b-it-qat', false], ['NVIDIA mit 24 GB', 'gemma4:26b-a4b-it-qat', false]];
+    public const KARTEN = [['NVIDIA RTX 3060 mit 12 GB', 'gemma4:12b-it-qat', true], ['NVIDIA mit 24 GB', 'gemma4:26b-a4b-it-qat', false]];
     public const LOKAL_TEXT = [
-        'gemma4:12b-it-qat' => 'Gemma 4 12B – mit RTX 3060 in der Praxis getestet; auch für 16 GB (nicht selbst getestet)',
+        'gemma4:12b-it-qat' => 'Gemma 4 12B – für 12 GB, mit RTX 3060 in der Praxis getestet',
         'gemma4:26b-a4b-it-qat' => 'Gemma 4 26B – für 24 GB (nicht selbst getestet)',
     ];
     /** Vorgaben je Art für leere Modellfelder: [Texte, Aufnahmen]. */
@@ -275,7 +275,7 @@ final class KiSeite {
             $o .= '<li>' . V::h($karte) . ': <code>' . V::h($modell) . '</code> ' . ($getestet ? '<span class="tag ok">in der Praxis getestet</span>' : '<span class="tag opt">nicht selbst getestet</span>') . '</li>';
         }
         return '<details class="how" data-ki-art="lokal"' . ($offen ? ' open' : '') . ($lokal ? '' : ' hidden') . '><summary>Eigener Server: welche Grafikkarte, welches Modell?</summary>'
-            . '<ul>' . $o . '</ul><p>Alle drei mit Ollama und ohne Denkmodus. Aufnahmen wandelt ein zweiter Eintrag mit Whisper um. '
+            . '<ul>' . $o . '</ul><p>Beide mit Ollama und ohne Denkmodus. Aufnahmen wandelt ein zweiter Eintrag mit Whisper um. '
             . '<a href="/hilfe/ki-server">Anleitung: eigenen KI-Server Schritt für Schritt einrichten</a></p></details>';
     }
 

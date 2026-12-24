@@ -8,17 +8,14 @@ Diese Anleitung richtet einen Rechner mit Grafikkarte ein, der für Praxisherz T
 
 | Grafikkarte | Modell für Texte | Name bei Ollama | Stand |
 |---|---|---|---|
-| NVIDIA RTX 3060 | Gemma 4 12B QAT, ohne Denkmodus | `gemma4:12b-it-qat` | **In der Praxis getestet** |
-| NVIDIA mit 16 GB | Gemma 4 12B QAT, ohne Denkmodus | `gemma4:12b-it-qat` | Nicht selbst getestet |
+| NVIDIA RTX 3060 mit 12 GB | Gemma 4 12B QAT, ohne Denkmodus | `gemma4:12b-it-qat` | **In der Praxis getestet** |
 | NVIDIA mit 24 GB | Gemma 4 26B A4B QAT, ohne Denkmodus | `gemma4:26b-a4b-it-qat` | Nicht selbst getestet |
 
 **Getestet (RTX 3060):** Eine kurze Antwort mit 28 Wörtern war nach 0,8 Sekunden da. Mit eingeschaltetem Denkmodus, bei dem das Modell vor der Antwort erst ausführlich überlegt, wurden daraus 747 Wörter in 18 Sekunden. Deshalb bleibt der Denkmodus aus. Auf demselben Rechner läuft auch Whisper, das Aufnahmen in Text umwandelt; die Schritte 10 bis 12 sind dafür ein Vorschlag und nicht genau diese getestete Einrichtung.
 
-**Warum diese Empfehlung für 16 GB:** Es ist dasselbe Modell wie in der getesteten Lösung. Zusammen mit Whisper belegt es rechnerisch etwa 10 bis 13 GB, es bleibt also Reserve. Das nächstgrößere Modell passt rechnerisch nicht sicher.
-
 **Warum diese Empfehlung für 24 GB:** Das größere Modell schneidet in den Sprachtests des Herstellers besser ab und passt zusammen mit Whisper rechnerisch noch auf die Karte (etwa 18 bis 21 GB). Ob es für Ihre Briefe wirklich besser ist, zeigt nur der Versuch. Das kleinere Modell läuft auf dieser Karte ebenfalls.
 
-**Vor dem Kauf:** Die RTX 3060 gibt es mit 8 und mit 12 GB Grafikspeicher. Welche der beiden im Test lief, ist nicht vermerkt. Für Modell und Whisper zusammen reichen 8 GB rechnerisch nicht. Nehmen Sie eine Karte mit mindestens 12 GB.
+**Vor dem Kauf:** Die RTX 3060 gibt es mit 8 und mit 12 GB Grafikspeicher. Nehmen Sie die mit 12 GB; 8 GB reichen für Modell und Whisper zusammen rechnerisch nicht. Auch mit 12 GB bleibt neben Whisper wenig Reserve.
 
 **Kosten und Lizenz:** Alle Programme und Modelle dieser Anleitung sind kostenlos und dürfen auch in einer Praxis genutzt werden (Ollama, whisper.cpp und Whisper: MIT-Lizenz, Gemma 4: Apache 2.0). Keines davon ist ein Medizinprodukt.
 
@@ -172,7 +169,7 @@ Sie sehen `active`.
 
 ### Schritt 7: Das Modell laden
 
-Für RTX 3060 und Karten mit 16 GB (etwa 7 GB Download):
+Für die RTX 3060 mit 12 GB (etwa 7 GB Download):
 
 ```bash
 ollama pull gemma4:12b-it-qat
