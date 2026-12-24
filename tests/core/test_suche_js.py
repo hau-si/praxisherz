@@ -86,7 +86,9 @@ class Suche(unittest.TestCase):
         online, woerter = '/kalender/einstellungen#online', '/kalender/einstellungen#woerter'
         karte, direkt = '/homepage/einrichtung#akuttermin', '/homepage/einrichtung#direktlinks'
         faelle = {'online buchen': online, 'Terminbuchung': online, 'Terminbuchung aktivieren': online, 'Akuttermin Homepage': online,
-                  'Termin Homepage': online, 'Notfallwörter': woerter, 'Zeit sperren': '/kalender/einstellungen#gesperrt', 'Luft': '/kalender/einstellungen#luft', 'Puffer': '/kalender/einstellungen#luft', 'Uhrzeit Freigabe': '/kalender/einstellungen#freigabe',
+                  'Termin Homepage': online, 'Notfallwörter': woerter, 'Zeit sperren': '/kalender/einstellungen#gesperrt',
+                  'Namen ausblenden': '/kalender/',
+                  'Luft': '/kalender/einstellungen#luft', 'Puffer': '/kalender/einstellungen#luft', 'Uhrzeit Freigabe': '/kalender/einstellungen#freigabe',
                   'Krise': woerter, 'Akuttermin online': karte, 'andere Termine': karte,
                   'Unternehmensprofil': direkt, 'Google Link': direkt, 'Direktlink': direkt, 'Google Unternehmensprofil Link': direkt}
         node = js[start:js.index('  function zeile(titel, ort, href)', start)] + 'var index = ' + index + ';\nvar out = {};\n' + json.dumps(list(faelle)) + \

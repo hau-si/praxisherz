@@ -175,7 +175,8 @@ class KalenderAlltag(unittest.TestCase):
     # Alles, was ein Mensch auf der Seite sehen, markieren oder beim Überfahren lesen kann
     LESBAR = """() => { const w = getSelection(); w.selectAllChildren(document.querySelector('main')); const markiert = w.toString(); w.removeAllRanges();
         const da = [...document.querySelectorAll('main, main *')].filter(e => e.checkVisibility());
-        return [document.querySelector('main').innerText, markiert, document.title, ...da.flatMap(e => [...['title', 'aria-label', 'placeholder', 'data-frage'].map(n => e.getAttribute(n) || ''),
+        return [document.querySelector('main').innerText, markiert, document.title,
+            ...da.flatMap(e => [...['title', 'aria-label', 'placeholder', 'data-frage'].map(n => e.getAttribute(n) || ''),
             e.matches('input:not([type=hidden]), textarea') ? e.value : ''])].join(' | '); }"""
     PATIENT = re.compile(r'Udo|Sabine|Max\b|Lena|Mia|Ute\b|Paul|Neumann|Mustermann|Musterfrau|Beispielmann|geb\. |0151|030 |Fieber|Durchfall|Schwindel|Husten|Rücken')
 
