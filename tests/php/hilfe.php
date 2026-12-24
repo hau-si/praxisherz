@@ -35,8 +35,8 @@ function test_darstellung_maskiert(): void {
 
 function test_empfehlungen(): void {
     $text = (string)file_get_contents(dirname(__DIR__, 2) . '/docs/KI-SERVER.md');
-    foreach (KiSeite::KARTEN as [$karte, $modell, $getestet]) {
-        check(preg_match('/^\| ' . preg_quote($karte, '/') . ' \|.*`' . preg_quote($modell, '/') . '` \| ' . ($getestet ? '\*\*In der Praxis getestet\*\*' : 'Nicht selbst getestet') . ' \|$/m', $text) === 1, 'Anleitung nennt für ' . $karte . ' etwas anderes');
+    foreach (KiSeite::KARTEN as [$karte, $modell, $getestet, $ton]) {
+        check(preg_match('/^\| ' . preg_quote($karte, '/') . ' \|.*`' . preg_quote($modell, '/') . '` \| ' . preg_quote($ton, '/') . ' \| ' . ($getestet ? '\*\*In der Praxis getestet\*\*' : 'Nicht selbst getestet') . ' \|$/m', $text) === 1, 'Anleitung nennt für ' . $karte . ' etwas anderes');
         check(isset(KiSeite::LOKAL_TEXT[$modell]), 'Vorschlag fehlt: ' . $modell);
     }
     check(array_sum(array_column(KiSeite::KARTEN, 2)) === 1, 'getestet ist nur eine Lösung');

@@ -728,7 +728,7 @@ Teile dieses Abschnitts ersetzen ältere Angaben. Nur Tests und Chromium, nicht 
 
 - **Anleitung „Eigener KI-Server“ (Wunsch des Nutzers 24.12.2026; keine Entwürfe gezeigt):** `docs/KI-SERVER.md` und wortgleich `core/hilfe/ki-server.md` (docs/ liegt nicht im Release; **immer beide ändern**, Test `tests/php/hilfe.php`),
   im Programm `/hilfe/ki-server` (`core/php/Hilfe.php`, kleiner eigener Markdown-Leser: nur ##/###, Absätze, Listen, Tabellen, Befehlskästen, fett, `code`, Verweise `#…`). Weitere Anleitungen in `Hilfe::SEITEN` und als Route eintragen.
-  Empfehlungen `KiSeite::KARTEN|LOKAL_TEXT` (Karte → Modell; müssen in der Anleitung stehen). **„Getestet“ heißt nur: RTX 3060 + Ollama + Gemma 4 12B QAT ohne Denkmodus (Lösung des Nutzers); 24 GB ist gerechnet; nur diese beiden Zeilen (Wunsch des Nutzers 24.12.2026).** Die Befehle der Anleitung
+  Empfehlungen `KiSeite::KARTEN|LOKAL_TEXT` (Karte → Modell; müssen in der Anleitung stehen). **„Getestet“ heißt nur: RTX 3060 + Ollama + Gemma 4 12B QAT ohne Denkmodus (Lösung des Nutzers); 16 GB (mit dem genaueren Whisper large-v3, Wunsch des Nutzers 24.12.2026) und 24 GB sind gerechnet.** Die Befehle der Anleitung
   (Treiber, Firewall, Whisper mit whisper.cpp) sind nie auf einem Rechner mit Grafikkarte gelaufen; Whisper-Programm, Whisper-Modell, Grafikspeicher und Betriebssystem des Nutzers sind unbekannt – nicht erfinden.
 
 ### KI-Anbieter STACKIT und noirdoc (Basis beta.344, Telefon beta.125, Dokumente beta.28; Auftrag des Nutzers 16.12.2026)

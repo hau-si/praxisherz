@@ -6,12 +6,17 @@ Diese Anleitung richtet einen Rechner mit Grafikkarte ein, der für Praxisherz T
 
 ## 1. Welche Karte, welches Modell
 
-| Grafikkarte | Modell für Texte | Name bei Ollama | Stand |
+| Grafikkarte | Texte (Name bei Ollama) | Aufnahmen | Stand |
 |---|---|---|---|
-| NVIDIA RTX 3060 mit 12 GB | Gemma 4 12B QAT, ohne Denkmodus | `gemma4:12b-it-qat` | **In der Praxis getestet** |
-| NVIDIA mit 24 GB | Gemma 4 26B A4B QAT, ohne Denkmodus | `gemma4:26b-a4b-it-qat` | Nicht selbst getestet |
+| NVIDIA RTX 3060 mit 12 GB | `gemma4:12b-it-qat` | Whisper large-v3-turbo | **In der Praxis getestet** |
+| NVIDIA mit 16 GB | `gemma4:12b-it-qat` | Whisper large-v3 | Nicht selbst getestet |
+| NVIDIA mit 24 GB | `gemma4:26b-a4b-it-qat` | Whisper large-v3-turbo | Nicht selbst getestet |
+
+Die Textmodelle heißen Gemma 4 12B QAT und Gemma 4 26B A4B QAT und laufen beide ohne Denkmodus.
 
 **Getestet (RTX 3060):** Eine kurze Antwort mit 28 Wörtern war nach 0,8 Sekunden da. Mit eingeschaltetem Denkmodus, bei dem das Modell vor der Antwort erst ausführlich überlegt, wurden daraus 747 Wörter in 18 Sekunden. Deshalb bleibt der Denkmodus aus. Auf demselben Rechner wandelt Whisper die Aufnahmen in Text um, mit dem Modell `deepdml/faster-whisper-large-v3-turbo-ct2` (Programm faster-whisper). Die Schritte 10 bis 12 richten Whisper mit einem anderen Programm (whisper.cpp) ein; sie sind ein Vorschlag und nicht genau diese getestete Einrichtung.
+
+**Warum diese Empfehlung für 16 GB:** Das Textmodell ist dasselbe wie in der getesteten Lösung. Der zusätzliche Speicher geht in das genauere Whisper large-v3. Die Turbo-Fassung ist laut Hersteller nur wenig ungenauer, dafür deutlich schneller. Zusammen belegen beide Modelle rechnerisch etwa 13 bis 14 GB. Das nächstgrößere Textmodell passt auf 16 GB rechnerisch nicht sicher.
 
 **Warum diese Empfehlung für 24 GB:** Das größere Modell schneidet in den Sprachtests des Herstellers besser ab und passt zusammen mit Whisper rechnerisch noch auf die Karte (etwa 18 bis 21 GB). Ob es für Ihre Briefe wirklich besser ist, zeigt nur der Versuch. Das kleinere Modell läuft auf dieser Karte ebenfalls.
 
@@ -169,7 +174,7 @@ Sie sehen `active`.
 
 ### Schritt 7: Das Modell laden
 
-Für die RTX 3060 mit 12 GB (etwa 7 GB Download):
+Für Karten mit 12 und 16 GB (etwa 7 GB Download):
 
 ```bash
 ollama pull gemma4:12b-it-qat
@@ -221,17 +226,30 @@ In der Liste steht Ihre NVIDIA-Karte.
 sudo install -d /opt/whisper-modelle
 ```
 
-```bash
-sudo curl -L --fail -o /opt/whisper-modelle/ggml-large-v3-turbo-q5_0.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
-```
-
-Das sind etwa 550 MB. Prüfen Sie, ob die Datei vollständig ist:
+Für 12 und 24 GB die schnellere Turbo-Fassung (etwa 550 MB Download):
 
 ```bash
-sha1sum /opt/whisper-modelle/ggml-large-v3-turbo-q5_0.bin
+sudo curl -L --fail -o /opt/whisper-modelle/whisper.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
 ```
 
-Die lange Zahl am Anfang muss `e050f7970618a659205450ad97eb95a18d69c9ee` lauten.
+Oder für 16 GB das genauere Modell (etwa 3 GB Download):
+
+```bash
+sudo curl -L --fail -o /opt/whisper-modelle/whisper.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3.bin
+```
+
+Prüfen Sie, ob die Datei vollständig ist:
+
+```bash
+sha1sum /opt/whisper-modelle/whisper.bin
+```
+
+Die lange Zahl am Anfang muss so lauten:
+
+| Modell | Zahl |
+|---|---|
+| Turbo (12 und 24 GB) | `e050f7970618a659205450ad97eb95a18d69c9ee` |
+| Genauer (16 GB) | `ad82bf6a9043ceed055076d0fd39f5f186ff8062` |
 
 ### Schritt 12: Whisper als Dienst einrichten
 
@@ -254,7 +272,7 @@ Wants=network-online.target
 User=whisper
 Group=whisper
 SupplementaryGroups=video render
-ExecStart=/usr/bin/whisper-server --host 0.0.0.0 --port 8000 --inference-path /v1/audio/transcriptions -l de -m /opt/whisper-modelle/ggml-large-v3-turbo-q5_0.bin
+ExecStart=/usr/bin/whisper-server --host 0.0.0.0 --port 8000 --inference-path /v1/audio/transcriptions -l de -m /opt/whisper-modelle/whisper.bin
 Restart=always
 RestartSec=3
 NoNewPrivileges=yes
