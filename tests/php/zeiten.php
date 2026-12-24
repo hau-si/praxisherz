@@ -5,7 +5,7 @@ require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 require __DIR__ . '/verbindungen_hilfe.php';
 
-use Praxisherz\Core\{Bereiche, Connections, FesteEintraege, Verzeichnis, Feiertage, Groups, Problem, Zeiten, ZeitenSeite};
+use Praxisherz\Core\{Schliessungsstand, StartSeite, Bereiche, Connections, FesteEintraege, Verzeichnis, Feiertage, Groups, Problem, Zeiten, ZeitenSeite};
 
 function test_verzeichnis(): void {
     $env = new Env();
@@ -41,6 +41,69 @@ function test_verzeichnis(): void {
     $f->nachziehen($z);
     check($z->praxis($id)['vz'] === '' && $z->praxis($id)['name'] === 'Praxis Dr. Beispiel-Neu', 'gelöscht: Praxis bleibt');
     Bereiche::$wurzel = null;
+}
+
+function test_schliessungsstand(): void {
+    $env = new Env();
+    Zeiten::$heute = '2027-03-01';      // Montag
+    $z = new Zeiten($env->db);
+    $z->wocheSpeichern(array_fill_keys(['mo', 'di', 'mi', 'do', 'fr'], '08:00-12:00'), []);
+    $id = $z->ereignisSpeichern(['art' => 'urlaub', 'von' => '2027-03-08', 'bis' => '2027-03-12', 'telefon' => '1', 'homepage' => '1', 'google' => '1']);
+    $id = is_array($id) ? $id['id'] : $id;
+    Bereiche::$wurzel = $env->dir . '/arbeitsplatz-stand';
+    foreach (['telefon', 'homepage'] as $m) mkdir(Bereiche::$wurzel . '/' . $m, 0700, true);
+    $e = $z->paket('Praxis')['ereignisse'][0]; $stand = $z->paket('Praxis')['stand'];
+    check($e['id'] === $id, 'Eintrag im Paket');
+    // Prüfwert in Basis, Telefon und Homepage gleich, auch nach dem Weg über die Verbindungsdatei
+    require_once dirname(__DIR__, 2) . '/modules/telefon/src/Ansagenstand.php';
+    require_once dirname(__DIR__, 2) . '/modules/homepage/src/Zeiten.php';
+    $weg = json_decode((string)json_encode($e), true); $p = Schliessungsstand::pruef($e);
+    check($p === PraxisherzTelefon\Ansagenstand::pruef($weg) && $p === PraxisherzHomepage\Zeiten::pruef($weg) && strlen($p) === 16, 'Prüfwert überall gleich');
+    $google = ['ort' => 'locations/1', 'special' => true, 'letzte' => ['ok' => true, 'stand' => $stand]];
+    $neu = static fn(array $pfade = ['telefon' => '/telefon', 'homepage' => '/homepage'], array $verwaltet = ['basis', 'telefon'], ?array $g = null, ?array $fehler = null, array $nutzer = ['telefon' => 'Telefon', 'homepage' => 'Homepage']): Schliessungsstand
+        => new Schliessungsstand($z, 'Praxis', $nutzer, $g ?? $google, $fehler, $pfade, $verwaltet);
+    $melden = static function (string $modul, string $stand, string $grund = '', ?string $pruef = null) use ($id, $p): void {
+        file_put_contents(Bereiche::ordner($modul) . ($modul === 'telefon' ? '/ansagen.json' : '/homepage.json'), json_encode(['format' => 1, 'ereignisse' => [$id => ['pruef' => $pruef ?? $p, 'stand' => $stand, 'grund' => $grund]]]));
+        clearstatcache();
+    };
+    $s = static fn(Schliessungsstand $x): array => array_column($x->fuer($id), 'stand', 'ziel');
+    check($s($neu()) === ['telefon' => 'unbekannt', 'homepage' => 'unbekannt', 'google' => 'fertig'], 'noch keine Meldung');
+    $melden('telefon', 'fertig'); $melden('homepage', 'fertig');
+    $z1 = $neu()->fuer($id);
+    check($s($neu()) === ['telefon' => 'fertig', 'homepage' => 'fertig', 'google' => 'fertig'] && $z1[0]['hoeren'] === '/telefon/ansage-schliessung/' . $id . '.wav', 'alles fertig, Ansage anhören');
+    check($neu([])->fuer($id)[0]['hoeren'] === '' && array_keys($s($neu(nutzer: ['homepage' => 'Homepage'], g: ['ort' => '']))) === ['homepage'], 'ohne Zugang zum Telefon kein Anhören; was es nicht gibt, fehlt');
+    Zeiten::$heute = '2027-03-04';       // zwei Praxistage vor Montag, 8. März
+    check($neu()->offen() === [], 'nichts offen');
+    $melden('telefon', 'fertig', '', 'aaaaaaaaaaaaaaaa');
+    check($s($neu())['telefon'] === 'laeuft' && $neu()->offen() === [], 'geänderter Eintrag: vorige Fassung ist nicht fertig, aber auch keine Störung');
+    $melden('telefon', 'laeuft');
+    check($neu()->offen() === [], 'kein Alarm, solange gesprochen wird');
+    $melden('telefon', 'fehlt', 'stimme');
+    $o = $neu()->offen();
+    check(count($o) === 1 && $o[0]['titel'] === 'Praxisurlaub ab 08.03.: Telefonansage fehlt' && str_contains($o[0]['text'], 'Keine Stimme') && $o[0]['link'] === '/telefon/einstellungen?b=sprachmenue', 'Punkt mit direktem Weg: ' . json_encode($o, JSON_UNESCAPED_UNICODE));
+    check($neu(verwaltet: [])->offen()[0]['link'] === '/verwaltung/zeiten#k-' . $id, 'ohne Verwaltung des Telefons führt er zur Karte');
+    Zeiten::$heute = '2027-03-03';
+    check($neu()->offen() === [], 'drei Praxistage vorher noch nicht');
+    Zeiten::$heute = '2027-03-10';
+    check(str_contains($neu()->offen()[0]['titel'] ?? '', 'läuft: Telefonansage fehlt'), 'auch während des Urlaubs');
+    Zeiten::$heute = '2027-03-05';
+    $google['letzte'] = ['ok' => false, 'stand' => $stand];
+    $o = $neu(g: $google)->offen();
+    check(count($o) === 1 && str_contains($o[0]['titel'], 'Telefonansage und Google fehlen') && $o[0]['link'] === '/verwaltung/zeiten#k-' . $id, 'zwei Ziele: eine Zeile');
+    check($s($neu(fehler: ['meldung' => 'x'])) === ['telefon' => 'fehlt', 'homepage' => 'fehlt', 'google' => 'fehlt'], 'nicht verteilt');
+    touch(Bereiche::ordner('telefon') . '/ansagen.json', time() - 7200); clearstatcache();
+    check($s($neu())['telefon'] === 'unbekannt', 'alter Stand zählt nicht');
+    // Startseite: für Personen mit dem Recht, auch ohne Admin; die Karte im Kalender zeigt den Stand
+    touch(Bereiche::ordner('telefon') . '/ansagen.json'); clearstatcache();
+    $start = new StartSeite($env->db, 'carla', false);
+    check(!str_contains($start->html(true), 'Telefonansage'), 'ohne Recht keine Zeile');
+    $start->schliessung = $neu(verwaltet: []);
+    check(str_contains($start->html(true), 'Praxisurlaub ab 08.03.: Telefonansage fehlt') && !str_contains($start->html(true), 'data-admin'), 'Startseite');
+    $melden('telefon', 'fertig');
+    $seite = new ZeitenSeite($z, 'tok'); $seite->stand = $neu();
+    $h = $seite->kalenderSeite([], null, null);
+    check(str_contains($h, 'data-hoeren="/telefon/ansage-schliessung/' . $id . '.wav"') && str_contains($h, '<span>Homepage</span>') && str_contains($h, 'übertragen</span>'), 'Karte zeigt Telefonansage, Homepage und Google');
+    Bereiche::$wurzel = null; Zeiten::$heute = null;
 }
 
 function test_feiertage(): void {

@@ -19,11 +19,13 @@ try {
         Speicher::pdo();
         echo Zeiten::abgleich(hp_modul()) . "\n";
         Google::abgleich(hp_modul());
+        Zeiten::melden(hp_modul());
         exit(0);
     }
     if ($haken === 'anfragen') {
         // Dienst praxisherz-homepage-anfragen (jede Minute): Online-Anfragen bei WordPress abholen und an das Telefon geben. Nur Zahlen ins Protokoll.
         Speicher::pdo();
+        Zeiten::melden(hp_modul());        // Stand der Schließungen für die Basis
         // Beiträge im Google-Profil: neue Liste ablegen, wenn sich etwas geändert hat (auch durch den Tageswechsel).
         $g = Google::abgleich(hp_modul());
         if (str_ends_with($g, 'abgelegt') || str_contains($g, 'gescheitert')) echo 'Google-Beiträge: ' . $g . "\n";
@@ -32,6 +34,9 @@ try {
             Speicher::setzen('praxis_web_neu', '0');
             if (Homepage::eingerichtet()) echo 'Praxisdaten: ' . (Homepage::uebertragen(hp_modul())['ok'] ? 'übertragen' : 'Übertragung gescheitert') . "\n";
         }
+        // Letzte Übertragung gescheitert (Homepage kurz nicht erreichbar): alle 15 Minuten erneut, sonst stünde ein Urlaub erst nach der nächsten Änderung dort.
+        $l = Homepage::stand();
+        if ($l && !$l['ok'] && Homepage::eingerichtet() && time() - (int)$l['zeit'] >= 900 && Homepage::uebertragen(hp_modul())['ok']) echo "Mitteilungen: nachgeholt\n";
         // Neue Fassung des WordPress-Plugins (kommt mit dem Modul) gleich einspielen, nicht erst bei der nächsten Änderung.
         $w = Homepage::pluginNachziehen(hp_modul());
         if ($w !== '') echo 'Plugin: ' . $w . "\n";

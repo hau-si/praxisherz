@@ -5,7 +5,7 @@ declare(strict_types=1);
  * (auth_request) und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzTelefon\{AgentTelefon, Akte, Anlage, Anrufer, Patientenaufruf, Karte, Einfach, FensterAnsicht, PcTelefon, Tischtelefon, Ki, Live, Stimmprobe, Ansicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge, Wiedervorlage, Rueckfragen, Kurzverlauf, Uebersicht};
+use PraxisherzTelefon\{Ansagenstand, FertigAnsicht, Stoerung, Gerade, Sofort, AgentTelefon, Akte, Anlage, Anrufer, Patientenaufruf, Karte, Einfach, FensterAnsicht, PcTelefon, Tischtelefon, Ki, Live, Stimmprobe, Ansicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge, Wiedervorlage, Rueckfragen, Kurzverlauf, Uebersicht};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -25,6 +25,45 @@ function tf_t2med(PraxisherzModul $k): T2med {
         if (!is_file($ca) || file_get_contents($ca) !== trim((string)$v['ca_pem']) . "\n") { file_put_contents($ca, trim((string)$v['ca_pem']) . "\n"); chmod($ca, 0600); }
     }
     return new T2med($v, $ca);
+}
+
+/** Anliegen eines Reiters; $nurMeine = nur Rückfragen an diese Person (ohne das Recht „Anliegen“). */
+function tf_liste(PraxisherzModul $k, string $bereich, bool $nurMeine): array {
+    $liste = Vorgaenge::liste($k, $bereich);
+    if ($bereich === 'neu') $liste = Vorgaenge::fehlerZusammenfassen($liste);
+    // Ohne den Reiter „Später“ bleiben eigene Rückrufe („In 1 Stunde noch mal“) in der Liste, sonst ließen sie sich nicht mehr öffnen
+    if ($nurMeine && $bereich === 'ruecksprache') $liste = [...$liste, ...array_filter(Vorgaenge::selbstListe($k), static fn($v) => Wiedervorlage::spaeter($v['stand']))];
+    return $nurMeine ? array_values(array_filter($liste, fn($v) => Rueckfragen::sieht($k->benutzer(), (string)($v['stand']['rs']['an'] ?? '')))) : $liste;
+}
+
+/** Namen für die Liste: zugeordnete Patienten, bei „Hat aufgelegt“ auch feste Einträge (Pflegeheim, Klinik). */
+function tf_namen(PraxisherzModul $k, array $liste, bool $darfPatienten, bool $darfVorgaenge): array {
+    $namen = $darfPatienten || $darfVorgaenge ? Vorgaenge::patientNamen($k, $liste, $darfPatienten) : [];
+    if ($darfPatienten) foreach ($liste as $v) if (($v['typ'] ?? '') === 'aufgelegt' && ($namen[$v['id']] ?? '') === '') {
+        $w = Anrufer::wer((string)($v['daten']['telefon'] ?? ''));
+        $namen[$v['id']] = $w['name'] . ($w['name'] !== '' && $w['fuer'] !== '' ? ' ' . $w['fuer'] : '');
+    }
+    return $namen;
+}
+
+/** Prüfwert über alles, was die Liste zeigt (Dateistände, fällige Wiedervorlagen, wer gerade dran ist): gleich = die Liste ist aktuell. */
+function tf_marke(PraxisherzModul $k, string $bereich): string {
+    return substr(hash('sha256', $bereich . '|' . $k->benutzer() . '|' . Vorgaenge::listenStand() . '|' . json_encode(Gerade::anzeige($k->benutzer()))), 0, 20);
+}
+
+/** „Meine Rückrufe“: Anliegen mit „Ich rufe selbst an“ dieser Person. */
+function tf_rueckrufe(PraxisherzModul $k): array {
+    $o = [];
+    try { $v = Vorgaenge::selbstListe($k); } catch (RuntimeException) { return []; }
+    $namen = Vorgaenge::patientNamen($k, $v, false);
+    foreach ($v as $x) {
+        $frage = '';
+        foreach ((array)$x['kommentare'] as $y) if (($y['art'] ?? '') === 'frage') $frage = (string)$y['text'];
+        $wert = static fn(string $f): string => is_scalar($x['daten'][$f] ?? null) ? (string)$x['daten'][$f] : '';
+        $o[] = ['id' => (string)$x['id'], 'name' => Ansicht::anzeigename($x, $namen[$x['id']] ?? ''), 'frage' => $frage, 'nummer' => Anrufe::nummerNormal($wert('telefon')) ?? Anrufe::nummerNormal($wert('id')) ?? '',
+            'wann' => Vorgaenge::selbst($x['stand']), 'spaeter' => Wiedervorlage::spaeter($x['stand']) ? Wiedervorlage::wannText($x['stand']['wv']) : '', 'versuch' => (int)($x['stand']['versuch']['n'] ?? 0)];
+    }
+    return $o;
 }
 
 if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'ws-zu') {
@@ -350,6 +389,16 @@ try {
         readfile($file);
         exit;
     }
+    if (preg_match('#^/ansage-schliessung/([A-Za-z0-9_-]{1,64})\.wav$#D', $rel, $m)) {
+        // Ansage zu einem Urlaub oder einer Schließung, Knopf „Anhören“ in Praxis → Öffnungszeiten: Anrufer hören dasselbe, deshalb für alle mit Zugang zum Telefon.
+        $file = Ansagenstand::ton(Wiedervorlage::paket($k), $m[1]);
+        if ($file === null) { http_response_code(404); exit; }
+        header('Content-Type: audio/wav');
+        header('Cache-Control: private, no-cache');
+        header('Content-Length: ' . filesize($file));
+        readfile($file);
+        exit;
+    }
     if ($rel === '/wartemusik.wav') {
         if (!$darfSprachmenue) $k->verweigern();
         $file = Anlage::$data . '/kienzlefon/wartemusik/wartemusik.wav16';
@@ -478,7 +527,10 @@ try {
         if (($_GET['team'] ?? '') === '1' && Anlage::status(60)['laeuft']) $zusatz['laeuft'] = 'Telefon';
         // Morgenübersicht: angefangene Anliegen von Personen, die heute fehlen (Übernehmen selbst nur mit dem Knopf in der Liste)
         if (($_GET['team'] ?? '') === '1' && $darfVorgaenge && ($u = Vorgaenge::uebernehmenMelden($k->benutzer(), tf_basis() . '/?bereich=bearbeitung'))) $zusatz['uebernehmen'] = $u;
-        echo json_encode($zusatz + ['hinweise' => $darfVorgaenge || $darfRuecksprache ? Vorgaenge::hinweise(tf_basis(), $k->benutzer(), $darfVorgaenge, $darfRuecksprache, $admin) : []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        // Telefon ausgefallen: für alle mit Zugang zum Telefon, der Admin mit dem direkten Weg
+        $gestoert = [];
+        try { $gestoert = Stoerung::hinweise(Anlage::laden(), Anlage::status(30), $admin, tf_basis()); } catch (Throwable $e) { error_log('telefon stoerung: ' . get_class($e)); }
+        echo json_encode($zusatz + ['hinweise' => [...$gestoert, ...($darfVorgaenge || $darfRuecksprache ? Vorgaenge::hinweise(tf_basis(), $k->benutzer(), $darfVorgaenge, $darfRuecksprache, $admin) : [])]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
     if ($rel === '/warteschlange-ab') {
@@ -509,6 +561,39 @@ try {
         if (is_string($_GET['text'] ?? null)) $z['text'] = Vorgaenge::umwandlungFertig($_GET['text']);     // Ist der Text der offenen Aufnahme inzwischen da?
         echo json_encode($z);
         exit;
+    }
+    if ($rel === '/vorgaenge/live') {
+        // Liste links ohne Neuladen (app.js, alle paar Sekunden): Zahlen der Reiter, wer was offen hat oder anruft, und – nur bei Änderungen – die Zeilen.
+        if (!$darfVorgaenge && !$darfRuecksprache) $k->verweigern();
+        $bereich = $darfVorgaenge && isset(Vorgaenge::BEREICHE[$b = is_string($_GET['bereich'] ?? null) ? $_GET['bereich'] : '']) ? $b : ($darfVorgaenge ? 'neu' : 'ruecksprache');
+        $id = is_string($_GET['id'] ?? null) && Vorgaenge::ort($_GET['id']) !== null ? $_GET['id'] : '';
+        if ($darfVorgaenge && isset($_GET['offen'])) Gerade::offen($k, $_GET['offen'] === '1' ? $id : '');      // fehlt bei einem Tab im Hintergrund: der sichtbare zählt
+        Gerade::abgleichen();
+        $zahlen = Vorgaenge::anzahl();       // sammelt neue Anliegen ein, deshalb zuerst
+        $marke = tf_marke($k, $bereich);
+        $knopf = $darfVorgaenge ? $zahlen['neu'] : Vorgaenge::meine($k->benutzer())['ruecksprache'];      // Zahl am Knopf „Anliegen“ im Seitenkopf
+        // Wer nur Rückfragen beantwortet, sieht nur die eigenen; die Zahlen der ganzen Praxis gehen nicht hinaus
+        $aus = ['marke' => $marke, 'neu' => $knopf, 'knopf' => $knopf, 'zahlen' => $darfVorgaenge ? array_intersect_key($zahlen, Vorgaenge::BEREICHE) : ['ruecksprache' => count(tf_liste($k, 'ruecksprache', !$admin))]];
+        if (is_string($_GET['text'] ?? null) && $darfVorgaenge) $aus['text'] = Vorgaenge::umwandlungFertig($_GET['text']);
+        $gerade = Gerade::anzeige($k->benutzer());
+        if ($marke !== ($_GET['marke'] ?? '')) {
+            $liste = tf_liste($k, $bereich, !$darfVorgaenge && !$admin);
+            $aus['html'] = Ansicht::zeilen($liste, $bereich, $id, ['ich' => $k->benutzer(), 'namen' => tf_namen($k, $liste, $darfPatienten, $darfVorgaenge), 'gerade' => $gerade, 'nur_ruecksprache' => !$darfVorgaenge]);
+        }
+        if (is_string($_GET['id'] ?? null) && $_GET['id'] !== '') {
+            $st = $id !== '' ? Vorgaenge::stand($id) : null;
+            $aus['anliegen'] = ['ort' => $id !== '' ? Vorgaenge::ort($id) : 'weg', 'gerade' => $gerade[$id]['text'] ?? '', 'vergeblich' => $st !== null && FertigAnsicht::ebenVergeblich($st) && ($st['versuch']['von'] ?? '') === $k->benutzer(),
+                'wer' => ($st['erledigt']['von'] ?? '') !== $k->benutzer() ? (string)($st['erledigt']['name'] ?? '') : ''];
+        }
+        $json($aus);
+    }
+    if ($rel === '/vorgaenge/sprechzeit') {
+        // „Termin mitteilen“: Ist die Praxis dann offen? Nur Tag und Uhrzeit, keine Patientendaten.
+        if (!$darfVorgaenge) $k->verweigern();
+        $tag = is_string($_GET['tag'] ?? null) ? $_GET['tag'] : '';
+        $uhr = is_string($_GET['uhr'] ?? null) ? $_GET['uhr'] : '';
+        try { [$tag, $uhr] = Sofort::terminLesen($tag, $uhr); } catch (InvalidArgumentException $e) { $json(['warnung' => $e->getMessage(), 'geht' => false, 'text' => '']); }
+        $json(['warnung' => Wiedervorlage::keineSprechzeit($tag, $uhr, Wiedervorlage::paket($k)), 'geht' => true, 'text' => Sofort::terminText($tag, $uhr)]);
     }
     if ($rel === '/vorgaenge/ki-text') {
         // KI-Text direkt am Anliegen ändern (app.js, [data-ki-text]): nur mit Recht, eigener Marke im Kopf und dem Stand, von dem aus geändert wurde.
@@ -554,6 +639,7 @@ try {
     $rueckgaengig = '';   // eben beantwortete Rückfrage (kurz zurücknehmbar)
     // SMS und E-Mail an Patienten bleiben ein paar Sekunden liegen, solange „Rückgängig“ dasteht (Dauer: Praxis → Texte und Signatur).
     $warten = method_exists($k, 'rueckWarten') ? $k->rueckWarten() : 0;
+    $abschluss = null;    // eben erledigt oder in den Papierkorb gelegt: id, kennung, rest
     $gesendet = null;     // eben verschickt: job, zeit, id (Anliegen) und die Eingaben, damit der Text nach „Rückgängig“ wieder im Feld steht
     $akteBleibt = ' Der Eintrag in der T2med-Akte steht schon dort, bitte dort löschen.';
     $eingaben = static fn(): array => array_map(static fn($f) => is_string($_POST[$f] ?? null) ? $_POST[$f] : '', ['an' => 'an', 'an_frei' => 'an_frei', 'von' => 'von', 'text' => 'text']);
@@ -596,7 +682,7 @@ try {
             $aktion = (string)($_POST['aktion'] ?? '');
             $vorgaengeAktionen = ['vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-angaben', 'vorgang-anliegen',
                 'vorgang-ruecksprache', 'vorgang-zurueck', 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-ki-antwort', 'vorgang-patient', 'vorgang-nummer', 'vorgang-email', 'vorgang-wv', 'vorgang-wv-weg', 'vorgang-mail', 'vorgang-anhaenge', 'vorgang-zustell-gesehen', 'vorgang-spam',
-                'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck'];
+                'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck', 'vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-selbst', 'vorgang-abschluss-zurueck'];
             $vorgang = in_array($aktion, $vorgaengeAktionen, true);
             // Beim Erledigen (auch nach einer SMS) gleich in die Akte schreiben (Wunsch des Nutzers 19.12.2026): nur mit passendem Patienten aus T2med
             // oder eindeutigem Patienten ohne Aufruf aus der Akte; Text wie im Feld „In die Akte“ (Vorgabe), dazu die SMS. Liefert den Zusatz zur Meldung.
@@ -623,10 +709,13 @@ try {
             };
             $nur = ['nebenstelle-speichern', 'sprachmenue-texte', 'einfach-speichern', 'wartemusik', ...$vorgaengeAktionen, 'rufgruppe-schalten', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'akte-einst', 'rueckfragen-speichern'];
             // Wer nur Rücksprachen bekommt (Recht „ruecksprache“ ohne „vorgaenge“), darf nur antworten und kommentieren – und nur bei Anliegen zur Rücksprache.
-            $rsStand = $vorgang ? Vorgaenge::stand((string)($_POST['id'] ?? '')) : [];
+            $rsStand = $vorgang || ($aktion === 'anrufen' && ($_POST['id'] ?? '') !== '') ? Vorgaenge::stand((string)($_POST['id'] ?? '')) : [];
             $rsMeine = ($rsStand['status'] ?? '') === 'ruecksprache' && Rueckfragen::sieht($k->benutzer(), (string)($rsStand['rs']['an'] ?? ''));
-            $vorgangErlaubt = $darfVorgaenge ? (!in_array($aktion, ['vorgang-zurueck', 'vorgang-zurueck-weg'], true) || $darfRuecksprache || $admin)
-                : ($darfRuecksprache && (($rsMeine && in_array($aktion, ['vorgang-zurueck', 'vorgang-kommentar'], true)) || $aktion === 'vorgang-zurueck-weg'));
+            // „Ich rufe selbst an“: diesen einen Rückruf führt die Ärztin bzw. der Arzt auch ohne das Recht „Anliegen“ zu Ende (anrufen, nicht erreicht, erledigt)
+            $rsSelbst = Vorgaenge::selbst($rsStand + ['status' => '', 'rs' => null]) > 0 && ($rsStand['rs']['an'] ?? '') === $k->benutzer();
+            $vorgangErlaubt = $darfVorgaenge ? (!in_array($aktion, ['vorgang-zurueck', 'vorgang-zurueck-weg', 'vorgang-selbst'], true) || $darfRuecksprache || $admin)
+                : ($darfRuecksprache && (($rsMeine && in_array($aktion, ['vorgang-zurueck', 'vorgang-kommentar', 'vorgang-selbst'], true)) || ($rsSelbst && (in_array($aktion, ['vorgang-erledigt'], true) || ($aktion === 'vorgang-nicht' && in_array($_POST['was'] ?? '', ['stunde', 'morgen'], true))))
+                    || in_array($aktion, ['vorgang-zurueck-weg', 'vorgang-abschluss-zurueck'], true)));
             if (!$admin && !in_array($aktion, $nur, true)) throw new InvalidArgumentException('Das dürfen nur Admins.');
             $erlaubt = match (true) {
                 $vorgang => $vorgangErlaubt && in_array($rel, ['/', '/vorgaenge'], true) && (!in_array($aktion, ['vorgang-patient', 'vorgang-nummer', 'vorgang-email'], true) || $darfPatienten),
@@ -645,7 +734,7 @@ try {
                 'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'live-speichern', 'ws-abmelden', 'rueckrufliste', 'kurzverlauf', 'pc-favoriten', 'rufgruppe-schalten', 'rufgruppe-zulassen', 'rufgruppen-speichern', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'akte-einst', 'rueckfragen-speichern' => null,
                 'vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-angaben', 'vorgang-anliegen', 'vorgang-ruecksprache', 'vorgang-zurueck',
                 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-ki-antwort', 'vorgang-patient', 'vorgang-nummer', 'vorgang-email', 'vorgang-wv', 'vorgang-wv-weg', 'vorgang-mail', 'vorgang-anhaenge', 'vorgang-zustell-gesehen', 'vorgang-spam',
-                'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck' => null,
+                'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck', 'vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-selbst', 'vorgang-abschluss-zurueck' => null,
                 'einfach-speichern' => Einfach::speichern($cfg, $_POST),
                 'whisper-einrichten' => Anlage::whisperWahl($cfg, $_POST),
                 'leitung-speichern' => Anlage::leitungSpeichern($cfg, $_POST, $k),
@@ -681,12 +770,15 @@ try {
                 if ($admin && isset($_POST['patient_merken'])) Akte::merkenSetzen((string)$_POST['patient_merken']);
                 $meldung = 'Gespeichert.';
             } elseif ($aktion === 'rueckfragen-speichern') {
-                Rueckfragen::kurzSpeichern((string)($_POST['kurz'] ?? ''));
+                Rueckfragen::kurzSpeichern((string)($_POST['kurz'] ?? ''), is_string($_POST['fragen'] ?? null) ? $_POST['fragen'] : null);
                 $meldung = 'Gespeichert.';
             } elseif ($aktion === 'anrufen') {
-                $meldung = Anrufe::waehlen($k, $cfg, (string)($_POST['nummer'] ?? ''));
-                // Rückruf aus einem Anliegen: die anderen sehen unter „Bearbeitung“, dass schon jemand anruft
-                if ($darfVorgaenge && Vorgaenge::ort((string)($_POST['id'] ?? '')) === 'offen') Vorgaenge::tat($k, (string)$_POST['id'], 'hat angerufen');
+                // Rückruf aus einem Anliegen: die anderen sehen in der Liste „Anna ruft an“; das Ende meldet die Anlage (Gerade)
+                $aus = is_string($_POST['id'] ?? null) && ($darfVorgaenge || $rsSelbst) && Vorgaenge::ort($_POST['id']) === 'offen' ? $_POST['id'] : '';
+                $ruf = $aus !== '' ? Gerade::anrufVormerken($k, $aus) : '';
+                try { $meldung = Anrufe::waehlen($k, $cfg, (string)($_POST['nummer'] ?? ''), $ruf); }
+                catch (Throwable $e) { Gerade::anrufVerwerfen($ruf); throw $e; }
+                if ($aus !== '') Vorgaenge::anrufBegonnen($k, $aus);
             } elseif ($aktion === 'pc-favoriten') {
                 $namen = is_array($_POST['fav_name'] ?? null) ? $_POST['fav_name'] : [];
                 $nummern = is_array($_POST['fav_nummer'] ?? null) ? $_POST['fav_nummer'] : [];
@@ -718,15 +810,66 @@ try {
             } elseif ($vorgang) {
                 $id = (string)($_POST['id'] ?? '');
                 Vorgaenge::leerZurueck($id);        // während der Bearbeitung als leer entfernt
-                $halten = Sms::haltezeit($warten, $aktion === 'vorgang-sms' && !empty($_POST['erledigt']) && !empty($_POST['akte']));   // der Akteneintrag darf dauern, der Knopf steht danach noch da
+                $halten = Sms::haltezeit($warten, ($aktion === 'vorgang-sofort' || ($aktion === 'vorgang-sms' && !empty($_POST['erledigt']))) && !empty($_POST['akte']));   // der Akteneintrag darf dauern, der Knopf steht danach noch da
                 $ab = time() + $halten;
                 $auftrag = '';
+                // „Rückgängig“ für Erledigt und Papierkorb: gleiche Sekunden wie beim Senden (Praxis → Texte und Signatur, 0 = aus)
+                $sekunden = method_exists($k, 'rueckSekunden') ? $k->rueckSekunden() : 0;
+                $abKennung = '';
+                // „Max Mustermann, Rezept“ für die Bestätigung – das nächste Anliegen steht dann schon da
+                $werWas = static function (string $id) use ($k): string {
+                    $v = Vorgaenge::eins($k, $id);
+                    if ($v === null || isset($v['fehler'])) return 'Anliegen';
+                    return Ansicht::anzeigename($v, Vorgaenge::patientNamen($k, [$v], false)[$id] ?? '') . ', ' . preg_replace('/^Homepage · /u', '', Vorgaenge::typText($v));
+                };
+                // Fertige Antwort: Empfänger, Text und Haken so hinterlegen, wie sie aus dem Feld gekommen wären (Akteneintrag, „Rückgängig“)
+                $verschickt = static function (array $r, bool $erledigt) use (&$auftrag): void { $auftrag = $r['job']; $_POST['an'] = $r['an']; $_POST['text'] = $r['text']; if ($erledigt) $_POST['erledigt'] = '1'; };
+                $gleich = $warten > 0 ? ' wird gleich verschickt' : ' wird verschickt';
                 $meldung = match ($aktion) {
-                    'vorgang-erledigt' => (function () use ($k, $id, $akteNebenbei) {
-                        Vorgaenge::erledigen($k, $id);
-                        return 'Als erledigt markiert. Erledigte Anliegen werden nach 7 Tagen gelöscht.' . (!empty($_POST['akte']) ? $akteNebenbei($id, '') : '');
+                    'vorgang-erledigt' => (function () use ($k, $id, $akteNebenbei, $sekunden, $werWas, &$abKennung) {
+                        $wer = $werWas($id);
+                        $abKennung = Vorgaenge::abschliessen($k, $id, 'erledigt', $sekunden);
+                        return 'Erledigt: ' . $wer . '.' . (!empty($_POST['akte']) ? $akteNebenbei($id, '') : '');
                     })(),
-                    'vorgang-ruecksprache' => 'Frage an ' . Vorgaenge::ruecksprache($k, $id, (string)($_POST['an'] ?? ''), $k->personen(), (string)($_POST['frage'] ?? '')) . ' geschickt.',
+                    'vorgang-sofort' => (function () use ($k, $id, $halten, $gleich, $werWas, $verschickt, $akteNebenbei) {
+                        $wer = $werWas($id);
+                        $r = Sofort::senden($k, $id, is_string($_POST['marke'] ?? null) ? $_POST['marke'] : '', $halten);
+                        $verschickt($r, true);
+                        return 'SMS' . $gleich . ', erledigt: ' . $wer . '.' . (!empty($_POST['akte']) ? $akteNebenbei($id, 'SMS an ' . $r['an'] . ': ' . $r['text']) : '');
+                    })(),
+                    'vorgang-karte' => (function () use ($k, $id, $warten, $gleich, $werWas, $verschickt) {
+                        $wer = $werWas($id);
+                        $r = Sofort::karte($k, $id, $warten);
+                        $verschickt($r, false);
+                        return ($r['weg'] === 'mail' ? 'E-Mail' : 'SMS') . $gleich . ': Bitte mit der Karte kommen (' . $wer . '). Das Anliegen wartet bis ' . $r['wann'] . ' unter „Später“.';
+                    })(),
+                    'vorgang-termin' => (function () use ($k, $id, $warten, $gleich, $werWas, $verschickt) {
+                        $wer = $werWas($id);
+                        $r = Sofort::termin($k, $id, (string)($_POST['tag'] ?? ''), (string)($_POST['uhr'] ?? ''), ($_POST['trotzdem'] ?? '') === '1', $warten);
+                        $verschickt($r, true);
+                        return ($r['weg'] === 'mail' ? 'E-Mail' : 'SMS') . $gleich . ': ' . Sofort::terminText(...Sofort::terminLesen((string)$_POST['tag'], (string)$_POST['uhr'])) . '. Erledigt: ' . $wer . '.';
+                    })(),
+                    'vorgang-nicht' => (function () use ($k, $id, $warten, $gleich, $sekunden, $werWas, $verschickt, &$abKennung) {
+                        $wer = $werWas($id);
+                        if (($_POST['was'] ?? '') === 'sms') {
+                            $r = Sofort::nichtErreicht($k, $id, $warten);
+                            $verschickt($r, false);
+                            return 'SMS' . $gleich . ' (' . $wer . '). ' . $r['meldung'];
+                        }
+                        return $wer . ': ' . Vorgaenge::nichtErreicht($k, $id, (string)($_POST['was'] ?? ''), $sekunden, kennung: $abKennung);
+                    })(),
+                    'vorgang-selbst' => (function () use ($k, $id) { $an = ($_POST['an'] ?? '') === '1'; Vorgaenge::selbstAnrufen($k, $id, $an); return $an ? 'Das Anliegen steht jetzt oben unter „Meine Rückrufe“. Das Team sieht, dass Sie selbst anrufen.' : 'Die Frage liegt wieder offen bei Ihnen.'; })(),
+                    'vorgang-abschluss-zurueck' => (function () use ($k, $id, $akteBleibt) {
+                        $r = Vorgaenge::abschlussZurueck($k, $id, is_string($_POST['kennung'] ?? null) ? $_POST['kennung'] : '');
+                        return ($r['schon'] ? 'Schon zurückgenommen.' : 'Zurückgenommen. Das Anliegen liegt wieder, wo es war.') . ($r['akte'] ? $akteBleibt : '') . ($r['sms'] ? ' Schon verschickte Nachrichten bleiben verschickt.' : '');
+                    })(),
+                    'vorgang-ruecksprache' => (function () use ($k, $id) {
+                        $an = (string)($_POST['an'] ?? '');
+                        $frage = trim((is_string($_POST['schnell'] ?? null) ? $_POST['schnell'] : '') . "\n" . (string)($_POST['frage'] ?? ''));   // angetippte Frage, dazu Geschriebenes
+                        $wer = Vorgaenge::ruecksprache($k, $id, $an, $k->personen(), $frage);
+                        Rueckfragen::zuletztMerken($k->benutzer(), $an);
+                        return 'Frage an ' . $wer . ' geschickt.';
+                    })(),
                     'vorgang-zurueck' => (function () use ($k, $id) {
                         $text = trim((string)($_POST['kurz'] ?? '') !== '' ? (string)$_POST['kurz'] : (string)($_POST['antwort'] ?? ''));
                         $v = Vorgaenge::eins($k, $id);
@@ -738,7 +881,13 @@ try {
                     'vorgang-neu' => (function () use ($k, $darfPatienten, &$neueId) { $neueId = Vorgaenge::anlegen($k, ['nummer' => $darfPatienten ? ($_POST['nummer'] ?? '') : ''] + $_POST); return 'Anliegen aufgeschrieben. Es steht unter „Neu“.'; })(),
                     'vorgang-alle-uebernehmen' => (function () use ($k) { $n = Vorgaenge::alleUebernehmen($k, (string)($_POST['von'] ?? '')); return $n . ' Anliegen übernommen.'; })(),
                     'vorgang-offen' => (function () use ($k, $id) { $war = Vorgaenge::ort($id); Vorgaenge::verschieben($id, 'offen'); Vorgaenge::tat($k, $id, $war === 'papierkorb' ? 'hat das Anliegen wiederhergestellt' : 'hat das Anliegen wieder geöffnet'); return 'Wieder offen.'; })(),
-                    'vorgang-loeschen' => (function () use ($k, $id) { $weg = Vorgaenge::loeschen($id); if (!$weg) Vorgaenge::tat($k, $id, 'hat das Anliegen in den Papierkorb gelegt'); return $weg; })() ? 'Anliegen endgültig gelöscht.' : 'In den Papierkorb gelegt (wird nach 7 Tagen gelöscht, bis dahin wiederherstellbar).',
+                    'vorgang-loeschen' => (function () use ($k, $id, $sekunden, $werWas, &$abKennung) {
+                        // Endgültig nur mit dem Knopf, der so heißt: Doppelklick, zweiter PC oder eine neu geladene Seite löschen nie mehr als gedacht
+                        if (Vorgaenge::ort($id) === 'papierkorb' && ($_POST['endgueltig'] ?? '') === '1') { Vorgaenge::loeschen($id); return 'Anliegen endgültig gelöscht.'; }
+                        $wer = $werWas($id);
+                        $abKennung = Vorgaenge::abschliessen($k, $id, 'papierkorb', $sekunden);
+                        return 'In den Papierkorb gelegt: ' . $wer . '. Dort bleibt es 7 Tage.';
+                    })(),
                     'vorgang-sms' => (function () use ($k, $id, $warten, $halten, &$auftrag) { $auftrag = Vorgaenge::smsSenden($k, $id, (string)($_POST['an'] ?? ''), (string)($_POST['text'] ?? ''), $halten); return $warten > 0 ? 'SMS wird gleich verschickt.' : 'SMS wird verschickt (innerhalb einer Minute). Der Stand steht an der Karte.'; })(),
                     'vorgang-senden-zurueck' => (function () use ($k, $id, $akteBleibt) {
                         $r = Vorgaenge::zuruecknehmen($k, $id, is_string($_POST['kennung'] ?? null) ? $_POST['kennung'] : '');
@@ -751,7 +900,7 @@ try {
                     'vorgang-angaben' => (function () use ($k, $id) { Vorgaenge::handSetzen($k, $id, (string)($_POST['art'] ?? ''), (string)($_POST['name'] ?? '')); return 'Gespeichert.'; })(),
                     'vorgang-wv' => Wiedervorlage::setzen($k, $id, $_POST),
                     'vorgang-wv-weg' => (function () use ($k, $id) { Wiedervorlage::aufheben($k, $id); return 'Wiedervorlage aufgehoben.'; })(),
-                    'vorgang-akte' => (function () use ($k, $id) {
+                    'vorgang-akte' => (function () use ($k, $id, $sekunden, $werWas, &$abKennung) {
                         Vorgaenge::einsammeln();
                         $v = Vorgaenge::eins($k, $id);
                         $war = (string)($v['ort'] ?? '');
@@ -767,7 +916,7 @@ try {
                             Akte::schreiben($k, tf_t2med($k), $id, $v, (string)($_POST['text'] ?? ''), Antworttexte::kuerzel(), null, $gewaehlt);
                         }
                         // ein Klick für beides (Wunsch des Nutzers 11.12.2026): Haken „Danach als erledigt markieren“, vorbelegt bei offenen Anliegen
-                        if ($war === 'offen' && !empty($_POST['erledigt'])) { Vorgaenge::erledigen($k, $id); return 'Akteneintrag in T2med geschrieben und Anliegen als erledigt markiert.'; }
+                        if ($war === 'offen' && !empty($_POST['erledigt'])) { $wer = $werWas($id); $abKennung = Vorgaenge::abschliessen($k, $id, 'erledigt', $sekunden); return 'Akteneintrag in T2med geschrieben. Erledigt: ' . $wer . '.'; }
                         return 'Akteneintrag in T2med geschrieben.';
                     })(),
                     'akte-vergessen' => (function () use ($k) { Akte::vergessen($k); return 'Patient aus T2med vergessen.'; })(),
@@ -826,13 +975,14 @@ try {
                 if ($aktion === 'vorgang-neu') { $_GET['id'] = (string)$neueId; unset($_GET['neu']); }
                 if ($aktion === 'vorgang-alle-uebernehmen') unset($_GET['id']);
                 if ($aktion === 'vorgang-zurueck') $rueckgaengig = $id;
-                if ($aktion === 'vorgang-senden-zurueck') { $_GET['id'] = $id; unset($_GET['bereich']); }   // zurück zum Anliegen in seinem Reiter
+                if (in_array($aktion, ['vorgang-senden-zurueck', 'vorgang-abschluss-zurueck'], true)) { $_GET['id'] = $id; unset($_GET['bereich']); }   // zurück zum Anliegen in seinem Reiter
                 if ($aktion === 'vorgang-mail' && !empty($_POST['erledigt'])) { Vorgaenge::erledigen($k, $id, $auftrag); $meldung .= ' Anliegen als erledigt markiert.'; }
                 if ($aktion === 'vorgang-sms' && !empty($_POST['erledigt'])) {
                     Vorgaenge::erledigen($k, $id, $auftrag);
                     $meldung .= ' Anliegen als erledigt markiert.';
                     if (!empty($_POST['akte'])) $meldung .= $akteNebenbei($id, 'SMS an ' . trim((string)($_POST['an'] ?? '')) . ': ' . trim((string)($_POST['text'] ?? '')));
                 }
+                if ($abKennung !== '') $abschluss = ['id' => $id, 'kennung' => $abKennung, 'rest' => $sekunden];
                 if ($auftrag !== '' && $warten > 0) $gesendet = ['job' => $auftrag, 'zeit' => time(), 'ab' => $ab, 'id' => $id] + $eingaben();
             } elseif ($aktion === 'whisper-einrichten') {
                 Anlage::speichern($neu, $k);
@@ -999,12 +1149,13 @@ try {
         $bereich = isset(Vorgaenge::BEREICHE[(string)($_GET['bereich'] ?? '')]) ? (string)$_GET['bereich'] : ($nurRs ? 'ruecksprache' : 'neu');
         // Hat die Aktion das Anliegen abgeschlossen oder weitergegeben? Dann folgt das nächste der Liste.
         $getan = $fehler === null && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' ? (string)($_POST['aktion'] ?? '') : '';
-        $abgeschlossen = in_array($getan, ['vorgang-erledigt', 'vorgang-loeschen', 'vorgang-zurueck', 'vorgang-ruecksprache', 'vorgang-wv', 'vorgang-spam', 'vorgang-offen'], true)
+        $abgeschlossen = in_array($getan, ['vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-erledigt', 'vorgang-loeschen', 'vorgang-zurueck', 'vorgang-ruecksprache', 'vorgang-wv', 'vorgang-spam', 'vorgang-offen'], true)
             || (in_array($getan, ['vorgang-sms', 'vorgang-mail', 'vorgang-akte'], true) && !empty($_POST['erledigt']));
         $gid = is_string($_GET['id'] ?? null) ? $_GET['id'] : '';
         $inzwischen = $hinweisOben = '';
         $warLeer = false;
         // Rückmeldungen aus Aufgaben (abgehakte Wiedervorlagen) und – bei einem Verweis ?id= ohne Bereich (z. B. aus Aufgaben) – den passenden Reiter wählen
+        Gerade::abgleichen();       // beendete Rückrufe zuerst: „Nicht erreicht“ steht dann gleich am Anliegen
         if ($darfVorgaenge) {
             try { Wiedervorlage::melden(); } catch (Throwable) {}
             Anrufer::lauf($k);
@@ -1029,10 +1180,9 @@ try {
             } elseif ($gid !== '' && !$abgeschlossen) $hinweisOben = ($warLeer = Vorgaenge::warLeer($gid)) ? 'Die Aufnahme war leer, das Anliegen wurde entfernt.' : 'Dieses Anliegen gibt es nicht mehr.';
         }
         if ($nurRs) $bereich = 'ruecksprache';
+        $marke = tf_marke($k, $bereich);      // vor dem Lesen: Änderungen dazwischen kommen mit der nächsten Abfrage
         try {
-            $liste = Vorgaenge::liste($k, $bereich);
-            if ($bereich === 'neu') $liste = Vorgaenge::fehlerZusammenfassen($liste);
-            if ($nurRs && !$admin) $liste = array_values(array_filter($liste, fn($v) => Rueckfragen::sieht($k->benutzer(), (string)($v['stand']['rs']['an'] ?? ''))));
+            $liste = tf_liste($k, $bereich, $nurRs && !$admin);
         } catch (RuntimeException $e) {
             $liste = [];
             $fehler ??= $e->getMessage();
@@ -1087,18 +1237,18 @@ try {
         }
         $hier = '?' . http_build_query(['bereich' => $bereich] + ($gewollt || ($naechstes && $auswahl !== null) ? ['id' => (string)$auswahl['id']] : []) + ($nummerVor !== '' ? ['waehlen' => $nummerVor] : []));
         $vielleicht = $darfVorgaenge && $auswahl !== null && !isset($auswahl['fehler']) ? Anrufer::vielleicht($k, $auswahl) : [];
-        $namen = $darfPatienten || $darfVorgaenge ? Vorgaenge::patientNamen($k, $liste, $darfPatienten) : [];
-        // „Hat aufgelegt“: auch feste Einträge (Pflegeheim, Klinik) mit Namen
-        if ($darfPatienten) foreach ($liste as $v) if (($v['typ'] ?? '') === 'aufgelegt' && ($namen[$v['id']] ?? '') === '') {
-            $w = Anrufer::wer((string)($v['daten']['telefon'] ?? ''));
-            $namen[$v['id']] = $w['name'] . ($w['name'] !== '' && $w['fuer'] !== '' ? ' ' . $w['fuer'] : '');
-        }
-        $inhalt = Ansicht::start($liste, $bereich, Vorgaenge::anzahl(), $auswahl, ['csrf' => $k->csrf(), 'hier' => $hier, 'ich' => $k->benutzer(), 'admin' => $admin, 'ruecksprache' => $darfRuecksprache,
+        $namen = tf_namen($k, $liste, $darfPatienten, $darfVorgaenge);
+        // Eigenes angeklicktes Anliegen gleich für die anderen anzeigen („Anna hat es offen“); app.js hält es am Leben, sonst verfällt es
+        if ($angeklickt && $darfVorgaenge && ($auswahl['ort'] ?? '') === 'offen') Gerade::offen($k, (string)$auswahl['id']);
+        // Wer nur Fragen beantwortet, sieht am Reiter die Zahl der eigenen Liste (wie /vorgaenge/live), nicht die aller Ärzte
+        $inhalt = Ansicht::start($liste, $bereich, $nurRs && !$admin ? ['ruecksprache' => count($liste)] + Vorgaenge::anzahl() : Vorgaenge::anzahl(), $auswahl, ['csrf' => $k->csrf(), 'hier' => $hier, 'ich' => $k->benutzer(), 'admin' => $admin, 'ruecksprache' => $darfRuecksprache,
             // Vorbelegung des Wählfelds aus einem anderen Modul (z. B. „Absender anrufen“ in Dokumente): nur eine Nummer, gewählt wird erst auf Knopfdruck.
             'nummer_vor' => $nummerVor,
             'waehlen' => $darfWaehlen, 'mein' => $mein, 'mein_name' => $nameVon($mein), 'inzwischen' => $inzwischen, 'hinweis_oben' => $hinweisOben,
+            'marke' => $marke, 'gerade' => Gerade::anzeige($k->benutzer()), 'rueckrufe' => $darfRuecksprache ? tf_rueckrufe($k) : [], 'abschluss' => $abschluss, 'misslungen' => (string)$fehler, 'zuletzt_arzt' => Rueckfragen::zuletzt($k->benutzer()),
+            'fertig' => $darfVorgaenge && $auswahl !== null ? Sofort::angebote($k, $auswahl) : [],
             'senden' => $gesendet !== null ? ['rest' => Sms::knopfRest($k, $gesendet)] + $gesendet : null, 'entwurf' => $getan === 'vorgang-senden-zurueck' ? ['id' => (string)($_POST['id'] ?? '')] + $eingaben() : null,
-            'meldung_ort' => $getan === 'vorgang-zurueck' || $gesendet !== null ? 'oben' : ($getan === 'vorgang-alle-uebernehmen' ? 'liste' : ($naechstes && $auswahl !== null ? 'danach' : '')), 'offen' => $gewollt || $naechstes, 'selbst' => $naechstes, 'angeklickt' => $angeklickt, 'status' => $status, 'aufschreiben' => $aufschreiben,
+            'meldung_ort' => $getan === 'vorgang-zurueck' || $gesendet !== null || $abschluss !== null ? 'oben' : ($getan === 'vorgang-alle-uebernehmen' ? 'liste' : ($naechstes && $auswahl !== null ? 'danach' : '')), 'offen' => $gewollt || $naechstes, 'selbst' => $naechstes, 'angeklickt' => $angeklickt, 'status' => $status, 'aufschreiben' => $aufschreiben,
             'abwesend' => Rueckfragen::abwesend(), 'verwaist' => $darfVorgaenge ? Vorgaenge::verwaist($k->benutzer()) : [], 'rueckgaengig' => $rueckgaengig, 'kurz' => Rueckfragen::kurz(),
             'anrufe' => $darfAnrufe, 'stand' => $darfAnrufe ? $standLive : [], 'schlange' => $schlangeVon($standLive, $mein), 'darf_schlange' => $darfSchlange, 'cfg' => $cfg, 'platz' => $k->arbeitsplatz(), 'platz_telefon' => Anrufe::platzTelefon($k, $cfg), 'nur_ruecksprache' => $nurRs, 'suche' => mb_substr((string)($_GET['suche'] ?? ''), 0, 100),
             'wv' => $darfVorgaenge && $auswahl !== null && ($auswahl['ort'] ?? '') === 'offen' && !isset($auswahl['fehler']) ? ['vorschlaege' => Wiedervorlage::vorschlaege($k), 'plaetze' => Wiedervorlage::plaetze(),

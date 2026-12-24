@@ -38,6 +38,11 @@ id = "google_beitraege"
 purpose = "Aktive Mitteilungen als Beiträge im Google-Unternehmensprofil zeigen (Homepage → Einrichtung → Google-Beiträge)"
 required = false
 
+[[connections]]
+id = "arbeitsplatz"
+purpose = "Der Basis melden, ob ein Urlaub schon auf der Homepage steht (Praxis → Öffnungszeiten)"
+required = false
+
 [[exchange]]
 module = "telefon"
 purpose = "Online-Anfragen von der Homepage (Rezept, Überweisung, Sonstiges) verschlüsselt an „Anliegen“ im Telefon geben"

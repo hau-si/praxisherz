@@ -521,6 +521,10 @@ final class Vorgaenge {
             'selbst' => is_array($d['selbst'] ?? null) && is_string($d['selbst']['art'] ?? null) ? $d['selbst'] : null,
             // zuletzt verschickte SMS oder E-Mail, solange sie sich zurücknehmen lässt (zuruecknehmen): job, art, von, zeit, ab … und vor = Stand vor dem Erledigen
             'rueck' => is_array($d['rueck'] ?? null) && is_string($d['rueck']['job'] ?? null) ? $d['rueck'] : null,
+            // Rückrufe aus dem Anliegen: rief = letzter Anruf (zeit, von, name), versuch = vergebliche Versuche (n, zeit, name, offen = noch nicht entschieden, wie es weitergeht)
+            'rief' => is_int($d['rief']['zeit'] ?? null) ? $d['rief'] : null, 'versuch' => is_int($d['versuch']['n'] ?? null) && $d['versuch']['n'] > 0 ? $d['versuch'] : null,
+            // eben erledigt oder in den Papierkorb gelegt, solange „Rückgängig“ dasteht (abschlussZurueck): kennung, von, art, zeit und vor = Stand davor
+            'abschluss' => is_array($d['abschluss'] ?? null) && is_string($d['abschluss']['kennung'] ?? null) ? $d['abschluss'] : null,
             // Anruf vom Band: folgt = Text kommt noch, leer = nichts darauf, fehler = kein Text zu bekommen; hand = Name und Art von Hand (verschlüsselt)
             'umwandlung' => in_array($d['umwandlung'] ?? null, ['folgt', 'leer', 'fehler'], true) ? $d['umwandlung'] : null,
             'hand' => is_string($d['hand']['d'] ?? null) ? $d['hand'] : null];
@@ -672,6 +676,13 @@ final class Vorgaenge {
             };
             $mail ? $weg('mail', '') : $weg('tat', 'hat eine SMS geschickt: ');
             $s['rueck'] = null;
+            // „Karte fehlt“ und „Nicht erreicht“ haben mit der Nachricht auch den Tag gesetzt: der gehört zu diesem Klick und geht mit zurück
+            if (is_array($r['dazu'] ?? null) && $ort === 'offen' && ($s['wv']['seit'] ?? 0) === ($r['dazu']['seit'] ?? -1)) {
+                $s['wv'] = $r['dazu']['wv'];
+                $s['versuch'] = $r['dazu']['versuch'];
+                $weg('', 'Wiedervorlage ');
+                $wvZurueck = true;
+            }
             // Nur wieder öffnen, was durch dieses Senden erledigt wurde und seitdem niemand bewegt hat
             $auf = $vor !== null && $ort === 'erledigt' && ($s['erledigt']['von'] ?? '') === $k->benutzer() && (int)($s['erledigt']['zeit'] ?? 0) === (int)$vor['zeit'];
             if ($auf) {
@@ -681,6 +692,7 @@ final class Vorgaenge {
             }
             self::kommentareSchreiben($k, $id, $ort, $verlauf);
             self::standSchreiben($id, $ort, $s);
+            if (isset($wvZurueck)) Wiedervorlage::melden();
             if ($auf && $vor['ort'] !== 'erledigt') {
                 self::$mailStill = true;
                 try { self::verschieben($id, (string)$vor['ort']); } finally { self::$mailStill = false; }
@@ -699,6 +711,146 @@ final class Vorgaenge {
         if (!$aus['schon']) self::tat($k, $id, $aus['art'] === 'mail' ? 'hat die E-Mail zurückgenommen, nicht verschickt' : 'hat die SMS zurückgenommen, nicht verschickt');
         return $aus;
     }
+
+    // ---- Erledigt und Papierkorb zurücknehmen (Wunsch des Nutzers 24.12.2026) -----------------------------------------------------------
+    /**
+     * Anliegen erledigen oder in den Papierkorb legen und für $sekunden merken, wie es davor war. Liefert die Kennung für „Rückgängig“ ('' = nichts gemerkt).
+     * Bei E-Mail-Anliegen erfährt Dokumente davon erst, wenn die Zeit um ist.
+     */
+    public static function abschliessen(\PraxisherzModul $k, string $id, string $art, int $sekunden): string {
+        if (!in_array($art, ['erledigt', 'papierkorb'], true)) throw new \InvalidArgumentException('Unbekanntes Ziel.');
+        return self::gesperrt(static function () use ($k, $id, $art, $sekunden): string {
+            $vorOrt = self::ortOderFehler($id);
+            $s = self::stand($id, $vorOrt);
+            $jetzt = time();
+            // Zweiter Klick oder neu geladene Seite: nichts noch einmal tun, „Rückgängig“ gehört weiter zum ersten Klick
+            if ($vorOrt === $art) {
+                $a = $s['abschluss'];
+                return $a !== null && ($a['von'] ?? '') === $k->benutzer() && ($a['art'] ?? '') === $art && ($a['zurueck'] ?? false) !== true && $jetzt - (int)$a['zeit'] <= $sekunden ? $a['kennung'] : '';
+            }
+            $kennung = $sekunden > 0 ? bin2hex(random_bytes(8)) : '';
+            $vor = ['ort' => $vorOrt, 'wv' => $s['wv'], 'erledigt' => $s['erledigt'], 'datei' => (int)@filemtime(self::pfad($id, $vorOrt)), 'spam' => self::spamWertung($id)];
+            $meldung = self::verschieben($id, $art, $kennung !== '' ? $jetzt + $sekunden + 7 : 0);
+            $neu = $art === 'erledigt' ? ['erledigt' => ['von' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'zeit' => $jetzt]] : [];
+            $neu['abschluss'] = $kennung !== '' ? ['kennung' => $kennung, 'von' => $k->benutzer(), 'art' => $art, 'zeit' => $jetzt, 'bis' => $jetzt + $sekunden + 60, 'vor' => $vor, 'meldung' => $meldung] : null;
+            self::standSchreiben($id, $art, $neu + self::stand($id, $art));
+            self::tat($k, $id, $art === 'erledigt' ? 'hat das Anliegen erledigt' : 'hat das Anliegen in den Papierkorb gelegt');
+            return $kennung;
+        });
+    }
+
+    /**
+     * „Rückgängig“ zu abschliessen(): das Anliegen liegt wieder, wo es war (Reiter, Bearbeitung, Wiedervorlage, Platz in der Liste). Nur die Person selbst und nur,
+     * solange es niemand weiterbewegt hat. @return array{schon:bool, akte:bool, sms:bool} schon = steht längst wieder dort (zweiter Klick); akte, sms = bleibt bestehen
+     */
+    public static function abschlussZurueck(\PraxisherzModul $k, string $id, string $kennung): array {
+        return self::gesperrt(static function () use ($k, $id, $kennung): array {
+            $ort = self::ortOderFehler($id);
+            $s = self::stand($id, $ort);
+            $a = $s['abschluss'];
+            if ($a !== null && hash_equals($a['kennung'], $kennung) && ($a['zurueck'] ?? false) === true) return ['schon' => true, 'akte' => false, 'sms' => false];
+            if ($a === null || !hash_equals($a['kennung'], $kennung) || ($a['von'] ?? '') !== $k->benutzer() || $ort !== $a['art'] || time() > (int)$a['bis']
+                || ($ort === 'erledigt' && (int)($s['erledigt']['zeit'] ?? 0) !== (int)$a['zeit'])) {
+                throw new \InvalidArgumentException('Zu spät zum Zurücknehmen. ' . ($ort === 'papierkorb' ? 'Unter „Papierkorb“ lässt es sich wiederherstellen.' : ($ort === 'erledigt' ? 'Unter „Erledigt“ lässt es sich wieder öffnen.' : 'Das Anliegen hat inzwischen jemand bewegt.')));
+            }
+            $vor = (array)$a['vor'];
+            $verlauf = self::kommentare($k, $id, $ort);
+            if ($a['art'] === 'offen') {        // „Nicht erreicht“: Wiedervorlage und Zählung wie vorher
+                if (($s['wv']['seit'] ?? 0) !== $vor['seit']) throw new \InvalidArgumentException('Das Anliegen hat inzwischen jemand bewegt.');
+                for ($i = count($verlauf) - 1; $i >= 0; $i--) if (($verlauf[$i]['art'] ?? '') === '' && ($verlauf[$i]['von'] ?? '') === $k->benutzer() && str_starts_with((string)$verlauf[$i]['text'], 'Wiedervorlage ')) { array_splice($verlauf, $i, 1); break; }
+                self::kommentareSchreiben($k, $id, $ort, $verlauf);
+                self::standSchreiben($id, $ort, ['wv' => $vor['wv'], 'versuch' => $vor['versuch'], 'abschluss' => ['zurueck' => true] + $a] + $s);
+                Wiedervorlage::melden();
+                return ['schon' => false, 'akte' => false, 'sms' => false];
+            }
+            $tat = $a['art'] === 'erledigt' ? 'hat das Anliegen erledigt' : 'hat das Anliegen in den Papierkorb gelegt';
+            for ($i = count($verlauf) - 1; $i >= 0; $i--) if (($verlauf[$i]['art'] ?? '') === 'tat' && ($verlauf[$i]['von'] ?? '') === $k->benutzer() && $verlauf[$i]['text'] === $tat) { array_splice($verlauf, $i, 1); break; }
+            self::kommentareSchreiben($k, $id, $ort, $verlauf);
+            self::standSchreiben($id, $ort, ['wv' => $vor['wv'], 'erledigt' => $vor['erledigt'], 'abschluss' => ['zurueck' => true] + $a] + $s);
+            $mail = self::herkunft($id) === 'email';
+            $datei = (string)($a['meldung'] ?? '');
+            $gelesen = $mail && preg_match('/^[0-9A-Za-z_-]+\.json$/D', $datei) && !@unlink(self::$austauschDokumente . '/mail-stand/' . $datei);
+            self::$mailStill = true;
+            try { self::verschieben($id, (string)$vor['ort']); } finally { self::$mailStill = false; }
+            if ((int)$vor['datei'] > 0) @touch(self::pfad($id, (string)$vor['ort']), (int)$vor['datei']);
+            if ($vor['wv'] !== null) Wiedervorlage::melden();
+            if ($gelesen) self::mailMelden($id, (string)$vor['ort'], $k->name() ?: $k->benutzer());
+            if ($mail) { if (is_bool($vor['spam'] ?? null)) self::spamMelden($id, $vor['spam']); else @unlink(self::$austauschDokumente . '/spam-lernen/' . $id . '.json'); }
+            return ['schon' => false, 'akte' => is_array($s['akte']), 'sms' => (self::smsListe()[$id] ?? []) !== [] || (array)($s['mail']['antworten'] ?? []) !== []];
+        });
+    }
+
+    // ---- Rückruf aus dem Anliegen (Gerade, Wunsch des Nutzers 24.12.2026) ----------------------------------------------------------------
+    /** So lange nach einem vergeblichen Anruf gehört „Nicht erreicht“ noch zu diesem Versuch und zählt ihn nicht doppelt. */
+    public const VERSUCH_FRIST = 900;
+
+    /** Rückruf aus dem Anliegen begonnen: „zuletzt 10:12 Anna“ in der Liste. */
+    public static function anrufBegonnen(\PraxisherzModul $k, string $id): void {
+        self::gesperrt(static function () use ($k, $id): void {
+            if (self::ort($id) !== 'offen') return;
+            self::standSchreiben($id, 'offen', ['rief' => ['zeit' => time(), 'von' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer()]] + self::stand($id, 'offen'));
+        });
+        self::tat($k, $id, 'hat angerufen');
+    }
+
+    /** Ende eines Rückrufs laut Anlage (Gerade::abgleichen, unter der Sperre): vergeblich zählt einen Versuch, ein Gespräch hebt die Zählung auf. */
+    public static function anrufEnde(string $id, array $r): void {
+        if (self::ort($id) !== 'offen') return;
+        $s = self::stand($id, 'offen');
+        // Ein Gespräch beendet die Zählung nur in der Anzeige: War es der Anrufbeantworter, zählt „Nicht erreicht“ von Hand weiter
+        if ($r['stand'] === 'erreicht') { if ($s['versuch'] === null) return; $s['versuch'] = ['gespraech' => $r['seit'] ?: time(), 'offen' => false] + $s['versuch']; }
+        elseif ($r['stand'] === 'vergeblich') $s['versuch'] = ['n' => (int)($s['versuch']['n'] ?? 0) + 1, 'zeit' => $r['seit'] ?: time(), 'von' => $r['von'], 'name' => $r['name'], 'offen' => true];
+        else return;
+        self::standSchreiben($id, 'offen', $s);
+    }
+
+    /**
+     * „Nicht erreicht“ – wie es weitergeht: Wiedervorlage in einer Stunde (stunde) oder am nächsten Praxistag (morgen, auch nach der SMS). Hat die Anlage den
+     * vergeblichen Anruf eben schon gezählt, zählt er nicht noch einmal. Liefert die Meldung; $davor bekommt den Stand vor dem Klick (für „Rückgängig“ der SMS).
+     */
+    public static function nichtErreicht(\PraxisherzModul $k, string $id, string $was, int $sekunden = 0, ?array &$davor = null, ?string &$kennung = null): string {
+        if (!in_array($was, ['stunde', 'morgen'], true)) throw new \InvalidArgumentException('Bitte wählen, wann es noch einmal versucht werden soll.');
+        $h = Wiedervorlage::heute();
+        [$tag, $uhr] = $was === 'stunde' ? Wiedervorlage::inEinerStunde() : [Wiedervorlage::naechster(Wiedervorlage::paket($k), $h), ''];
+        $kennung = $sekunden > 0 ? bin2hex(random_bytes(8)) : '';
+        return self::gesperrt(static function () use ($k, $id, $tag, $uhr, $sekunden, &$kennung, &$davor): string {
+            if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Dieses Anliegen ist nicht mehr offen.');
+            $s = self::stand($id, 'offen');
+            $v = $s['versuch'];
+            // Doppelklick: derselbe Klick zählt keinen zweiten Versuch
+            if (($s['wv']['grund'] ?? '') === 'nicht' && ($s['wv']['von'] ?? '') === $k->benutzer() && ($s['wv']['tag'] ?? '') === $tag && time() - (int)($s['wv']['seit'] ?? 0) < 5 && ($s['abschluss']['zurueck'] ?? false) !== true) {
+                $kennung = (string)($s['abschluss']['kennung'] ?? '');
+                return 'Nicht erreicht. Das Anliegen kommt ' . Wiedervorlage::wannText($s['wv']) . ' von selbst wieder nach oben.';
+            }
+            $gezaehlt = $v !== null && ($v['offen'] ?? false) === true && time() - (int)$v['zeit'] < self::VERSUCH_FRIST;
+            $wv = self::wvStand($k, $tag, $uhr, 'nicht');
+            $davor = ['wv' => $s['wv'], 'versuch' => $v, 'seit' => $wv['seit']];
+            $n = $gezaehlt ? (int)$v['n'] : (int)($v['n'] ?? 0) + 1;
+            self::standSchreiben($id, 'offen', ['wv' => $wv, 'versuch' => ['n' => $n, 'zeit' => $gezaehlt ? (int)$v['zeit'] : time(), 'von' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'offen' => false],
+                'abschluss' => $kennung !== '' ? ['kennung' => $kennung, 'von' => $k->benutzer(), 'art' => 'offen', 'zeit' => time(), 'bis' => time() + $sekunden + 60, 'vor' => ['ort' => 'offen'] + $davor, 'meldung' => ''] : null] + $s);
+            self::kommentieren($k, $id, 'Wiedervorlage ' . Wiedervorlage::wannText($wv) . ': nicht erreicht, ' . self::versuchText($n) . '.');
+            Wiedervorlage::melden();
+            return 'Nicht erreicht. Das Anliegen kommt ' . Wiedervorlage::wannText($wv) . ' von selbst wieder nach oben.';
+        });
+    }
+
+    /** Wiedervorlage „für alle“ mit Grund (und Uhrzeit), wie sie im Stand steht. */
+    public static function wvStand(\PraxisherzModul $k, string $tag, string $uhr, string $grund): array {
+        return ['tag' => $tag, 'uhr' => $uhr, 'grund' => $grund, 'fuer' => '', 'fuer_name' => '', 'von' => $k->benutzer(), 'von_name' => $k->name() ?: $k->benutzer(), 'seit' => time()];
+    }
+
+    /** Was zu einer eben verschickten Nachricht gehört (Wiedervorlage, Versuche): geht mit „Rückgängig“ zurück. */
+    public static function rueckDazu(string $id, string $job, array $davor): void {
+        self::gesperrt(static function () use ($id, $job, $davor): void {
+            $s = self::stand($id, self::ortOderFehler($id));
+            if (($s['rueck']['job'] ?? '') !== $job) return;
+            $s['rueck']['dazu'] = $davor;
+            self::standSchreiben($id, self::ortOderFehler($id), $s);
+        });
+    }
+
+    /** „1-mal versucht“, „2-mal versucht“. */
+    public static function versuchText(int $n): string { return $n . '-mal versucht'; }
 
     /**
      * Name als eine Aufnahme (einfacher Ablauf seit Telefon beta.81: „Bitte nennen Sie Ihren Vor- und Nachnamen“, Feld nachname, Datei name.wav):
@@ -818,10 +970,10 @@ final class Vorgaenge {
         // Offene Anliegen: älteste zuerst (wer am längsten wartet, steht oben); Erledigte und Papierkorb: neueste zuerst. Dringende immer oben.
         $alter = fn($v) => ($t = strtotime((string)$v['zeit'])) !== false ? $t : $v['geaendert'];
         $aufsteigend = $ort === 'offen';
-        $wv = fn($v) => $bereich === 'spaeter' ? (string)($v['stand']['wv']['tag'] ?? '') : '';
+        $wv = fn($v) => $bereich === 'spaeter' ? (string)($v['stand']['wv']['tag'] ?? '') . Wiedervorlage::uhrVon((array)$v['stand']['wv']) : '';
         $dran = fn($v) => $ort === 'offen' && $bereich !== 'spaeter' && Wiedervorlage::faellig($v['stand']);
         // „Beim Arzt“: Fragen an mich (oder die ich vertrete) stehen oben
-        $mir = fn($v) => $bereich === 'ruecksprache' && Rueckfragen::sieht($k->benutzer(), (string)($v['stand']['rs']['an'] ?? ''));
+        $mir = fn($v) => $bereich === 'ruecksprache' && Rueckfragen::sieht($k->benutzer(), (string)($v['stand']['rs']['an'] ?? '')) ? (self::selbst($v['stand']) > 0 && $v['stand']['rs']['an'] === $k->benutzer() ? 2 : 1) : 0;
         // Mehrfach angerufen, ohne jemanden zu erreichen: weiter oben (wer öfter anrief, zuerst)
         $oft = fn($v) => $ort === 'offen' ? Vorgaenge::vergeblich($v) : 0;
         // Zugesagte Rückrufe stehen gleich hinter den dringenden
@@ -963,12 +1115,19 @@ final class Vorgaenge {
 
     /** Für einen Benutzer: Anliegen, die zur Rücksprache bei ihm liegen, und unbesehene Antworten auf eigene Rückfragen. */
     public static function meine(string $login): array {
-        $n = ['ruecksprache' => 0, 'antworten' => 0, 'dringend' => 0, 'aelteste' => 0, 'antwort_id' => ''];
+        $n = ['ruecksprache' => 0, 'antworten' => 0, 'dringend' => 0, 'aelteste' => 0, 'antwort_id' => '', 'rueckrufe' => 0, 'liegen' => 0, 'vertreten' => 0];
         if ($login === '') return $n;
         foreach (glob(self::ordner() . '/*.json.enc') ?: [] as $f) {
             $id = substr(basename($f), 0, -strlen('.json.enc'));
             $s = self::stand($id, 'offen');
-            if ($s['status'] === 'ruecksprache' && Rueckfragen::sieht($login, (string)($s['rs']['an'] ?? ''))) {
+            if (($t = self::selbst($s)) > 0) {
+                // „Ich rufe selbst an“: keine Frage mehr, sondern eine Zusage; am nächsten Praxistag noch offen ⇒ Punkt auf der eigenen Startseite
+                if (!Rueckfragen::sieht($login, (string)$s['rs']['an'])) continue;
+                // Fehlt die Ärztin bzw. der Arzt heute, kann die Vertretung den zugesagten Rückruf übernehmen
+                if ($s['rs']['an'] !== $login) { $n['vertreten']++; continue; }
+                $n['rueckrufe']++;
+                if (!Wiedervorlage::spaeter($s) && Wiedervorlage::naechster($paket ??= Wiedervorlage::paket(tf_modul()), date('Y-m-d', $t)) <= Wiedervorlage::heute()) $n['liegen']++;
+            } elseif ($s['status'] === 'ruecksprache' && Rueckfragen::sieht($login, (string)($s['rs']['an'] ?? ''))) {
                 $n['ruecksprache']++;
                 if ($s['dringend']) $n['dringend']++;
                 $seit = (int)($s['rs']['seit'] ?? 0);
@@ -989,8 +1148,10 @@ final class Vorgaenge {
         $out = [];
         if ($ruecksprache && $m['ruecksprache'] > 0) $out[] = ['titel' => $m['ruecksprache'] === 1 ? '1 Rückfrage an Sie' : $m['ruecksprache'] . ' Rückfragen an Sie',
             'text' => ($m['dringend'] > 0 ? $m['dringend'] . ' dringend · ' : '') . ($m['ruecksprache'] > 1 ? 'älteste ' : '') . self::seitText($m['aelteste']), 'marke' => 'rücksprache', 'stufe' => 'warn', 'zahl' => $m['ruecksprache'], 'ton' => true, 'link' => $base . '/?bereich=ruecksprache'];
-        if ($admin && ($steht = self::umwandlungSteht()) > 0) $out[] = ['titel' => 'Umwandlung der Aufnahmen steht ' . self::seitText($steht), 'text' => 'Anrufe werden weiter angenommen und stehen bei den Anliegen. Bitte anhören.',
-            'marke' => 'gestört', 'stufe' => 'err', 'zahl' => 0, 'link' => $base . '/einstellungen?b=aufnahme'];
+        if ($ruecksprache && $m['liegen'] > 0) $out[] = ['titel' => $m['liegen'] === 1 ? '1 Rückruf wollten Sie selbst machen' : $m['liegen'] . ' Rückrufe wollten Sie selbst machen', 'text' => 'Noch nicht erledigt', 'marke' => 'zurückrufen', 'stufe' => 'warn',
+            'zahl' => $m['liegen'], 'link' => $base . '/?bereich=ruecksprache#meine-rueckrufe'];
+        if ($ruecksprache && $m['vertreten'] > 0) $out[] = ['titel' => $m['vertreten'] === 1 ? '1 zugesagter Rückruf ohne Arzt' : $m['vertreten'] . ' zugesagte Rückrufe ohne Arzt', 'text' => 'Wer anrufen wollte, fehlt heute', 'marke' => 'zurückrufen', 'stufe' => 'warn',
+            'zahl' => $m['vertreten'], 'link' => $base . '/?bereich=ruecksprache'];
         if (!$vorgaenge) return $out;
         if (($zf = self::zustellfehlerOffen()) > 0) $out[] = ['titel' => $zf === 1 ? '1 E-Mail kam nicht an' : $zf . ' E-Mails kamen nicht an',
             'text' => 'Antwort unzustellbar – bitte anders erreichen', 'marke' => 'unzustellbar', 'stufe' => 'err', 'zahl' => $zf, 'link' => $base . '/'];
@@ -1216,6 +1377,57 @@ final class Vorgaenge {
             self::standSchreiben($id, 'offen', ['status' => 'ruecksprache', 'bearbeiter' => '', 'name' => '', 'seit' => 0, 'rs' => $a['rs'], 'antwort' => null] + $s);
         });
     }
+
+    /**
+     * „Ich rufe selbst an“ (Wunsch des Nutzers 24.12.2026): Das Anliegen bleibt bei der Ärztin bzw. dem Arzt und steht dort unter „Meine Rückrufe“; die anderen
+     * sehen „Dr. … ruft selbst an“. $an = false nimmt es zurück, die Frage liegt wieder offen da.
+     */
+    public static function selbstAnrufen(\PraxisherzModul $k, string $id, bool $an = true): void {
+        self::gesperrt(static function () use ($k, $id, $an): void {
+            if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Dieses Anliegen ist nicht mehr offen.');
+            $s = self::stand($id, 'offen');
+            if ($s['status'] !== 'ruecksprache') throw new \InvalidArgumentException('Dieses Anliegen liegt nicht beim Arzt.');
+            if ($an && self::selbst($s) && $s['rs']['an'] !== $k->benutzer() && !Rueckfragen::sieht($k->benutzer(), (string)$s['rs']['an'])) throw new \InvalidArgumentException('Diesen Rückruf hat jemand anders übernommen.');
+            if ($an && (!self::selbst($s) || $s['rs']['an'] !== $k->benutzer())) {
+                $s['rs']['vorher'] ??= ['an' => $s['rs']['an'], 'an_name' => $s['rs']['an_name'] ?? ''];      // die Vertretung übernimmt den Rückruf
+                $s['rs'] = ['an' => $k->benutzer(), 'an_name' => $k->name() ?: $k->benutzer(), 'selbst' => time()] + $s['rs'];
+                self::standSchreiben($id, 'offen', $s);
+                self::tat($k, $id, 'ruft selbst an');
+            } elseif (!$an && self::selbst($s)) {
+                if ($s['rs']['an'] !== $k->benutzer()) throw new \InvalidArgumentException('Diesen Rückruf hat jemand anders übernommen.');
+                $rs = (array)($s['rs']['vorher'] ?? []) + $s['rs'];
+                unset($rs['selbst'], $rs['vorher']);
+                self::standSchreiben($id, 'offen', ['rs' => $rs] + $s);
+                self::tat($k, $id, 'ruft doch nicht selbst an');
+            }
+        });
+    }
+
+    /** Offene Anliegen, bei denen diese Person „Ich rufe selbst an“ gewählt hat, die älteste Zusage zuerst. */
+    public static function selbstListe(\PraxisherzModul $k): array {
+        $o = [];
+        foreach (self::offeneKennungen() as $id) {
+            $s = self::stand((string)$id, 'offen');
+            if (self::selbst($s) > 0 && ($s['rs']['an'] ?? '') === $k->benutzer() && ($v = self::eins($k, (string)$id)) !== null && !isset($v['fehler'])) $o[] = $v;
+        }
+        usort($o, static fn($a, $b) => self::selbst($a['stand']) <=> self::selbst($b['stand']));
+        return $o;
+    }
+
+    /** Stand aller Dateien, aus denen die Listen entstehen, samt der Zahl schon fälliger Wiedervorlagen (die ändert sich ohne neue Datei). */
+    public static function listenStand(): string {
+        $t = '';
+        foreach (self::ORTE as $o) {
+            $ordner = self::ordner() . $o;
+            foreach (@scandir($ordner) ?: [] as $f) if (preg_match('/\.(json\.enc|stand\.json|kommentare)$/D', $f)) { $s = @stat("$ordner/$f"); $t .= $f . ':' . ($s['mtime'] ?? 0) . ':' . ($s['ino'] ?? 0) . ':' . ($s['size'] ?? 0) . "\n"; }
+        }
+        $dran = 0;
+        foreach (self::wiedervorlagen() as $wv) if (Wiedervorlage::faellig(['wv' => $wv])) $dran++;
+        return hash('sha256', $t . $dran . Wiedervorlage::heute());
+    }
+
+    /** Hat die Ärztin bzw. der Arzt übernommen, selbst anzurufen (Zeit), sonst 0? */
+    public static function selbst(array $stand): int { return $stand['status'] === 'ruecksprache' ? (int)($stand['rs']['selbst'] ?? 0) : 0; }
 
     /** Antwort vom Arzt als gesehen merken (die eigene Person hat das Anliegen geöffnet). */
     public static function antwortGesehen(string $login, string $id): void {

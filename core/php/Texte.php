@@ -21,11 +21,14 @@ final class Texte {
     public const ARTEN = ['alle' => 'Alle Anliegen', 'rezept' => 'Rezept', 'ueberweisung' => 'Überweisung', 'termin' => 'Termin', 'rueckruf' => 'Rückruf', 'sonstiges' => 'Sonstiges', 'email' => 'E-Mail'];
     /** Beschriftung der Knöpfe zum Einfügen und Beispiel für die Vorschau (erfundener Patient). */
     public const BEISPIELE = ['anrede' => ['Anrede', 'Guten Tag Herr Mustermann'], 'vorname' => ['Vorname', 'Max'], 'nachname' => ['Nachname', 'Mustermann'], 'medikamente' => ['Medikamente', 'Beispielmittel 5 mg'],
-        'fachrichtung' => ['Fachrichtung', 'Augenheilkunde'], 'praxis' => ['Name der Praxis', ''], 'praxis_telefon' => ['Telefon der Praxis', ''], 'praxis_telefon_satz' => ['', ''], 'datum' => ['Datum', ''],
+        'fachrichtung' => ['Fachrichtung', 'Augenheilkunde'], 'praxis' => ['Name der Praxis', ''], 'praxis_telefon' => ['Telefon der Praxis', ''], 'praxis_telefon_satz' => ['', ''], 'datum' => ['Datum', ''], 'termin' => ['Termin', 'Dienstag, 12. Januar 2027, 10:30 Uhr'],
         'anhang' => ['Hinweis zum Anhang', 'Die PDF-Datei ist mit einem Passwort geschützt.'], 'passwort' => ['Hinweis zum Passwort', 'Das Passwort bekommen Sie per SMS.'],
         'link' => ['Link', 'https://fragebogen.example.org/f/…'], 'gueltig_bis' => ['Gültig bis', ''], 'fragebogen' => ['Name des Fragebogens', 'den Fragebogen „Aufnahme“']];
     public const PLATZHALTER = ['anrede' => '„Guten Tag Frau Nachname“ oder „Guten Tag Herr Nachname“; ist das Geschlecht nicht sicher bekannt oder der Patient minderjährig: „Guten Tag Vorname Nachname“', 'vorname' => 'Vorname', 'nachname' => 'Nachname', 'medikamente' => 'Medikamente aus dem Anliegen (in einer Zeile)',
-        'fachrichtung' => 'Fachrichtung der Überweisung', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis', 'datum' => 'heutiges Datum'];
+        'fachrichtung' => 'Fachrichtung der Überweisung', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis', 'datum' => 'heutiges Datum',
+        'termin' => 'Tag und Uhrzeit aus „Termin mitteilen“ am Anliegen'];
+    /** {{termin}} füllt nur „Termin mitteilen“ im Telefon; an anderen Orten bliebe die Stelle leer. */
+    private const NUR_TELEFON = 'termin';
     /** Ein Fax geht an eine Einrichtung, nicht an den Patienten: nur Angaben der Praxis. */
     public const PLATZHALTER_FAX = ['praxis', 'praxis_telefon', 'datum'];
     /** Erlaubt, aber ohne Knopf: „ (01234 56789)“, fällt ohne Telefonnummer der Praxis ganz weg. */
@@ -54,6 +57,10 @@ final class Texte {
             ['id' => 'm0000006', 'titel' => 'Termin: bitte zurückrufen', 'art' => 'termin', 'text' => '{{anrede}}, bitte rufen Sie uns wegen Ihres Terminwunsches zurück{{praxis_telefon_satz}}. Ihre {{praxis}}', 'wege' => ['sms'], 'orte' => ['telefon', 'karte']],
             ['id' => 'm0000004', 'titel' => 'Bitte zurückrufen', 'art' => 'alle', 'text' => '{{anrede}}, bitte rufen Sie uns wegen Ihres Anliegens zurück{{praxis_telefon_satz}}. Ihre {{praxis}}', 'wege' => ['sms', 'mail'], 'orte' => ['telefon', 'karte']],
             ['id' => 'm0000005', 'titel' => 'Erledigt', 'art' => 'alle', 'text' => '{{anrede}}, wir haben Ihr Anliegen erhalten und bearbeitet. Ihre {{praxis}}', 'wege' => ['sms', 'mail'], 'orte' => ['telefon', 'karte']],
+            ['id' => 'm0000011', 'titel' => 'Bitte Termin vereinbaren', 'art' => 'alle', 'text' => '{{anrede}}, für Ihr Anliegen brauchen wir zuerst einen Termin in der Praxis. Bitte rufen Sie uns dafür an{{praxis_telefon_satz}}. Ihre {{praxis}}', 'wege' => ['sms', 'mail'], 'orte' => ['telefon']],
+            ['id' => 'm0000008', 'titel' => 'Karte fehlt', 'art' => 'alle', 'text' => '{{anrede}}, für Ihr Anliegen brauchen wir Ihre Versichertenkarte. Bitte kommen Sie damit kurz in der Praxis vorbei. Ihre {{praxis}}', 'wege' => ['sms', 'mail'], 'orte' => ['telefon']],
+            ['id' => 'm0000009', 'titel' => 'Termin mitteilen', 'art' => 'alle', 'text' => '{{anrede}}, Ihr Termin bei uns: {{termin}}. Passt er nicht, rufen Sie uns bitte an{{praxis_telefon_satz}}. Ihre {{praxis}}', 'wege' => ['sms', 'mail'], 'orte' => ['telefon']],
+            ['id' => 'm0000010', 'titel' => 'Nicht erreicht', 'art' => 'alle', 'text' => '{{anrede}}, wir haben versucht, Sie zu erreichen. Bitte rufen Sie uns zurück{{praxis_telefon_satz}}. Ihre {{praxis}}', 'wege' => ['sms'], 'orte' => ['telefon']],
         ],
         'dokumente' => [
             ['id' => 'f0000001', 'titel' => 'Medikation wie bisher', 'art' => 'alle', 'text' => 'Bitte geben Sie die Medikation unverändert wie bisher.', 'wege' => ['fax'], 'orte' => ['dokumente']],
@@ -64,6 +71,12 @@ final class Texte {
             ['id' => 'f0000006', 'titel' => 'Erst Termin', 'art' => 'alle', 'text' => 'Dafür brauchen wir zuerst einen Termin in der Praxis. Bitte rufen Sie uns an.', 'wege' => ['fax'], 'orte' => ['dokumente']],
         ],
     ];
+
+    /**
+     * Später dazugekommene mitgelieferte Texte (Wunsch des Nutzers 24.12.2026): Sie kommen in eine vorhandene Liste einmal dazu (laden()); „bekannt“ merkt sich
+     * die Kennungen, damit ein gelöschter Text nicht wiederkommt. Das Telefon findet sie an der Kennung (Antworttexte::FERTIG) – nie ändern.
+     */
+    public const NEU = ['m0000008', 'm0000009', 'm0000010', 'm0000011'];
 
     /**
      * Feste Begleittexte beim Versand aus einem Modul: nicht löschbar, Weg und Ort stehen fest. „pflicht“ = Platzhalter, ohne die die Nachricht
@@ -131,7 +144,12 @@ final class Texte {
             $f = is_array($d) ? ($d['fest'][$id] ?? null) : null;
             if (is_array($f) && is_string($f['text'] ?? null) && $f['text'] !== '') $fest[$id] = ['betreff' => (string)($f['betreff'] ?? ''), 'text' => $f['text']];
         }
-        return ['liste' => is_array($d['liste'] ?? null) ? self::bereinigt($d['liste']) : self::vorgabe(), 'fest' => $fest, 'signatur' => is_string($d['signatur'] ?? null) ? $d['signatur'] : '',
+        $liste = is_array($d['liste'] ?? null) ? self::bereinigt($d['liste']) : null;
+        if ($liste !== null) {
+            $da = array_column($liste, 'id');
+            foreach (self::vorgabe() as $t) if (in_array($t['id'], self::NEU, true) && !in_array($t['id'], (array)($d['bekannt'] ?? []), true) && !in_array($t['id'], $da, true) && count($liste) < self::GRENZE) $liste[] = $t;
+        }
+        return ['liste' => $liste ?? self::vorgabe(), 'bekannt' => self::NEU, 'fest' => $fest, 'signatur' => is_string($d['signatur'] ?? null) ? $d['signatur'] : '',
             'rueck' => is_int($d['rueck'] ?? null) && isset(self::RUECK[$d['rueck']]) ? $d['rueck'] : self::RUECK_VORGABE, 'uebernommen' => array_values(array_filter((array)($d['uebernommen'] ?? []), 'is_string'))];
     }
 
@@ -185,6 +203,7 @@ final class Texte {
         $fax = in_array('fax', $wege, true);
         self::pruefen($titel, $text, min(array_intersect_key(self::ZEICHEN, array_flip($wege))), [...($fax ? self::PLATZHALTER_FAX : array_keys(self::PLATZHALTER)), ...self::VERSTECKT],
             $fax ? 'gibt es im Fax nicht (es geht an eine Einrichtung, nicht an den Patienten).' : '');
+        if (preg_match('/\{\{\s*' . self::NUR_TELEFON . '\s*\}\}/', $text) && $orte !== ['telefon']) throw new Problem('„' . $titel . '“: {{termin}} geht nur im Telefon („Termin mitteilen“). Bitte unter „Zeigen in“ nur Telefon wählen.', 422);
         $neu = ['titel' => $titel, 'text' => $text, 'art' => isset(self::ARTEN[$in['art'] ?? '']) ? $in['art'] : 'alle', 'wege' => $wege, 'orte' => $orte];
         return $this->aendern(function (array &$d) use ($id, $neu): string {
             foreach ($d['liste'] as $i => $t) if ($id !== '' && $t['id'] === $id) { $d['liste'][$i] = ['id' => $id] + $neu; return $id; }
@@ -286,7 +305,7 @@ final class Texte {
                 if (!is_array($alt['liste'] ?? null)) continue;      // nie geändert: die mitgelieferten gelten weiter
                 $vorgabe = array_column(self::VORGABEN[$modul], null, 'id');
                 $stelle = null;
-                foreach ($d['liste'] as $i => $t) if (($vorgabe[$t['id']] ?? null) == $t) { $stelle ??= $i; unset($d['liste'][$i]); }
+                foreach ($d['liste'] as $i => $t) if (($vorgabe[$t['id']] ?? null) == $t && !in_array($t['id'], self::NEU, true)) { $stelle ??= $i; unset($d['liste'][$i]); }
                 $rest = array_values($d['liste']);
                 $vor = $stelle === null ? $rest : array_values(array_filter($d['liste'], static fn($i) => $i < $stelle, ARRAY_FILTER_USE_KEY));
                 $neu = [];

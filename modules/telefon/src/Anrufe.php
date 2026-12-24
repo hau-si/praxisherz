@@ -631,10 +631,10 @@ final class Anrufe {
     public const NICHT_DA = 'ist gerade nicht erreichbar';
 
     /** Wählen: erst klingelt das eigene Telefon, nach dem Abheben wählt die Anlage die Nummer. */
-    public static function waehlen(\PraxisherzModul $k, array $cfg, string $nummer): string {
+    public static function waehlen(\PraxisherzModul $k, array $cfg, string $nummer, string $ruf = ''): string {
         $eigen = self::meinTelefon($k, $cfg);
         if ($eigen === '') throw new \InvalidArgumentException(self::OHNE_TELEFON);
-        return self::waehlenVon($cfg, $eigen, $nummer);
+        return self::waehlenVon($cfg, $eigen, $nummer, $ruf);
     }
 
     /**
@@ -665,7 +665,7 @@ final class Anrufe {
     }
 
     /** Vom Telefon $eigen aus wählen: Die Anlage ruft es an (mit „selbst annehmen“ geht es sofort an) und verbindet dann mit der Nummer. */
-    public static function waehlenVon(array $cfg, string $eigen, string $nummer): string {
+    public static function waehlenVon(array $cfg, string $eigen, string $nummer, string $ruf = ''): string {
         if (!in_array($eigen, array_map('strval', array_column($cfg['nebenstellen'] ?? [], 'nummer')), true)) throw new \InvalidArgumentException('Unbekanntes Telefon.');
         $nr = self::nummerNormal($nummer);
         if ($nr === null) throw new \InvalidArgumentException('Bitte eine Telefonnummer eingeben (nur Ziffern, + am Anfang erlaubt).');
@@ -685,7 +685,7 @@ final class Anrufe {
             }
         }
         $r = self::aktion($ami, 'Originate', ['Channel' => 'PJSIP/' . $eigen, 'Context' => 'kfx-phone-local', 'Exten' => $nr, 'Priority' => 1,
-            'CallerID' => (self::zielName($nr) ?? 'Wählen') . ' <' . $nr . '>', 'Timeout' => 30000, 'Async' => 'true'] + ($direkt ? ['Variable' => self::DIREKT] : []));
+            'CallerID' => (self::zielName($nr) ?? 'Wählen') . ' <' . $nr . '>', 'Timeout' => 30000, 'Async' => 'true'] + ($ruf !== '' ? ['ChannelId' => 'phruf-' . $ruf] : []) + ($direkt ? ['Variable' => self::DIREKT] : []));
         self::standVergessen();
         if (strtolower($r[0]['response'] ?? '') !== 'success') throw new \RuntimeException('Ihr Telefon ' . $eigen . ' ' . self::NICHT_DA . '. Ist es eingeschaltet und verbunden?');
         return $direkt ? 'Ihr Telefon ' . $eigen . ' wählt ' . $nr . '. Klingelt es stattdessen, bitte abheben.'

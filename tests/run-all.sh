@@ -159,6 +159,7 @@ php modules/telefon/tests/antworten.php
 php modules/telefon/tests/ki.php
 php modules/telefon/tests/live.php
 php modules/telefon/tests/wiedervorlage.php
+php modules/telefon/tests/sofort.php
 php modules/telefon/tests/uebersicht.php
 php modules/telefon/tests/anliegen.php
 php modules/telefon/tests/anrufer.php

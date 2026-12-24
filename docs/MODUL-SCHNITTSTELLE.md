@@ -1584,3 +1584,20 @@ prüft jede Angabe und speichert nichts.
   `{"name", "login", "art": "mfa", "tag": "2027-02-08", "von": 450, "bis": 780, "platz": "Empfang"}` (Minuten seit Mitternacht).
 - `mindest` (darf fehlen): Mindestbesetzung `[{"art": "mfa", "name": "MFA", "zahl": 2}]`, `art` leer = alle zusammen.
 - Höchstens 512 KB und 3000 Zeilen je Ebene; ungültige Zeilen fallen weg, ein anderes `format` wird nicht gelesen.
+
+## Stand der Schließungen (Telefon, Homepage → Basis)
+
+Praxis → Öffnungszeiten zeigt an jeder Schließung, ob sie in Telefonansage, Homepage und Google angekommen ist. Die Module schreiben dafür eine Datei in ihren
+Ordner der Verbindung `arbeitsplatz` (Datei 0640, die Basis liest nur, ersetzt über eine Zwischendatei): `telefon/ansagen.json` und `homepage/homepage.json`. Google kennt die Basis selbst.
+
+```json
+{"format": 1, "ereignisse": {"0a1b2c3d4e5f6071": {"pruef": "9f86d081884c7d65", "stand": "fehlt", "grund": "stimme", "seit": 1804060800}}}
+```
+
+- Schlüssel = `id` des Eintrags aus dem Paket `zeiten`.
+- `pruef` = die ersten 16 Zeichen von SHA-256 über die JSON-Liste aus `id, von, bis, stunden, ansage, satz, hinweis, vertretung`. Rechnen müssen alle drei gleich:
+  `Schliessungsstand::pruef` (Basis), `Ansagenstand::pruef` (Telefon), `Zeiten::pruef` (Homepage); ein Test vergleicht sie. Passt der Wert nicht, gilt der Stand als „wird erzeugt“.
+- `stand`: `fertig`, `laeuft`, `spaeter` (die Ansage entsteht erst kurz vorher), `aus` (dort nicht eingeschaltet), `fehlt` mit `grund` (`stimme`, `menue`, `fehler`; bei `aus` auch `verbindung`). `seit` (nur Telefon) = Beginn dieses Stands.
+- Beide Module melden mindestens jede Minute aus ihren Hintergrunddiensten. Ist die Datei älter als eine Stunde, zeigt die Basis „Stand unbekannt“.
+- „Anhören“ lädt `GET /telefon/ansage-schliessung/<id>.wav` (alle mit Zugang zum Telefon).
+- Die Startseite meldet nur `fehlt`, ab zwei Praxistagen vorher bis zum letzten Tag, für Admins und Personen mit dem Recht Öffnungszeiten. Während des Erzeugens gibt es keinen Alarm.

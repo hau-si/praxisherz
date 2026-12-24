@@ -824,3 +824,61 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
 /* „Ablage: Erledigt · Papierkorb · Spam“ bleibt auch in der schmaleren Spalte in einer Zeile */
 @media (min-width: 1001px) and (max-width: 1500px) { .tf-spalte .vg-ablage { column-gap: 0; } .tf-spalte .vg-ablage a { padding: 3px 1px; } .tf-spalte .vg-ablage a:first-child { padding-left: 3px; } }
 @media (min-width: 1001px) and (max-width: 1150px) { .tf-spalte .vg-ablage a, .tf-spalte .vg-ablage a:first-child { padding: 3px 0; } }
+
+/* Fertige Antworten am Anliegen, „Meine Rückrufe“ und wer gerade dran ist (24.12.2026) */
+.tf-aktionen > form.tf-sofort { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tf-sofort .check { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; }
+.tf-sofort .ib { margin: 0; }
+.tf-sofort-text { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid #12695d; border-radius: 0 8px 8px 0; background: #f3faf7; font-size: 14px; }
+.tf-sofort-text small { display: block; color: #5c6e69; }
+.tf-weitere { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 12px; }
+.tf-weitere button.link { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; margin: 0; padding: 4px 0; border: 0; background: none; color: #12695d; font-size: 14px; font-weight: 600; cursor: pointer; }
+.tf-weitere button.link svg { width: 16px; height: 16px; }
+.tf-weitere button.link[aria-expanded="true"] { text-decoration: underline; }
+.tf-fertig { max-width: 760px; box-sizing: border-box; margin: 0 0 12px; padding: 12px 14px; border: 1px solid #dce5e2; border-radius: 12px; background: #fbfcfb; }
+.tf-fertig[hidden], .tf-gerade[hidden], .tf-termin-warnung[hidden], .tf .check[hidden] { display: none !important; }
+.tf-fertig h3 { margin: 0 0 8px; font-size: 14px; }
+.tf-fertig > small, .tf-fertig form > small { display: block; margin: 8px 0 0; }
+.tf-fertig form { margin: 8px 0 0; max-width: none; }
+.tf-fertig button { margin: 0; }
+.tf-fertig-text { margin: 0; padding: 8px 12px; border-left: 3px solid #12695d; border-radius: 0 8px 8px 0; background: #ffffff; font-size: 14px; }
+.tf-termin-wann { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.tf-termin-wann label { margin: 0; }
+.tf-termin-wann input { width: auto; min-width: 140px; margin: 4px 0 0; }
+.tf-termin-warnung { margin: 0; }
+.tf-termin > button { justify-self: start; }
+.tf-nicht-form, .tf-selbst { display: flex; flex-wrap: wrap; gap: 8px; }
+.tf-nicht-form { margin: 0 !important; }
+.tf-nicht + .tf-sofort-text { margin: 10px 0 0; }
+.tf-selbst { margin: 8px 0 0; }
+.tf-selbst form, .tf-selbst button, .tf-selbst-knopf button { margin: 0; }
+.tf-selbst + h3 { margin: 14px 0 8px; font-size: 14px; }
+.tf-selbst + .tf-fertig { margin-top: 12px; }
+.tf-selbst-knopf { margin: 8px 0; }
+.tf-gerade { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; background: #e6eefb; color: #1f4f82; }
+.tf-gerade svg { width: 18px; height: 18px; flex: none; }
+.tf-zeile-gerade { color: #1f4f82; font-weight: 700; white-space: nowrap; }
+.tf-zeile-gerade svg { width: 12px; height: 12px; margin-right: 3px; vertical-align: -1px; }
+.vg-zeile.tf-frisch { background: #f3faf7; }
+.vg-liste.tf-alt::before { content: "Keine Verbindung – die Liste ist vielleicht nicht aktuell."; display: block; padding: 8px 12px; border-radius: 10px; background: #fff8e6; color: #6b4d00; font-size: 13px; }
+.tf-sms-nein { display: flex; align-items: center; gap: 6px; margin: 0; color: #b42318; font-weight: 600; }
+.tf-sms-nein svg { width: 16px; height: 16px; flex: none; }
+.tf-rueckrufe { margin: 0 0 16px; }
+.tf-rueckrufe h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 18px; }
+.tf-rueckrufe h2 .n { padding: 1px 9px; border-radius: 999px; background: #12695d; color: #ffffff; font-size: 13px; }
+.tf-rueckrufe ul { list-style: none; margin: 0; padding: 0; }
+.tf-rueckrufe li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 0; border-top: 1px solid #e3ebe8; }
+.tf-rueckrufe li:first-child { border-top: 0; }
+.tf-rueckruf-wer { flex: 1 1 260px; min-width: 0; color: inherit; text-decoration: none; }
+.tf-rueckruf-wer strong { color: #12695d; }
+.tf-rueckruf-wer small { display: block; color: #5c6e69; }
+.tf-rueckruf-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tf-rueckruf-knoepfe form, .tf-rueckruf-knoepfe button { margin: 0; }
+@media (max-width: 760px) {
+  .tf-aktionen > form.tf-sofort { flex: 1 1 100%; }
+  .tf-sofort > .primary { flex: 1 1 calc(100% - 60px); }
+  .tf-weitere { gap: 2px 16px; }
+  .tf-nicht-form button, .tf-rueckruf-knoepfe { width: 100%; }
+  .tf-rueckruf-knoepfe form { flex: 1; }
+  .tf-rueckruf-knoepfe button { width: 100%; justify-content: center; }
+}

@@ -23,7 +23,37 @@ final class Wiedervorlage {
 
     public static function heute(): string { return self::$heute ?? date('Y-m-d'); }
 
-    private static function plus(string $d, int $n): string { return (new \DateTimeImmutable($d))->modify(($n >= 0 ? '+' : '') . $n . ' days')->format('Y-m-d'); }
+    /** Uhrzeit HH:MM (Tests setzen sie fest). */
+    public static ?string $uhr = null;
+    public static function uhrJetzt(): string { return self::$uhr ?? date('H:i'); }
+
+    /** Warum das Anliegen später wiederkommt: die Marke in der Liste. '' = von Hand gewählt. */
+    public const GRUND = ['' => 'Wiedervorlage', 'karte' => 'wartet auf Karte', 'nicht' => 'nicht erreicht'];
+    /** So viele Tage wartet ein Anliegen auf die Versichertenkarte. */
+    public const KARTE_TAGE = 7;
+
+    /** Uhrzeit einer Wiedervorlage ('' = der ganze Tag). */
+    public static function uhrVon(array $wv): string { return is_string($wv['uhr'] ?? null) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', $wv['uhr']) ? $wv['uhr'] : ''; }
+
+    /** Ist diese Wiedervorlage dran? Mit Uhrzeit erst ab dann, sonst ab dem Morgen des Tages. */
+    private static function dran(array $wv, ?string $heute = null): bool {
+        $h = $heute ?? self::heute();
+        return (string)$wv['tag'] < $h || ((string)$wv['tag'] === $h && self::uhrVon($wv) <= self::uhrJetzt());
+    }
+
+    /** „heute um 15:10“, „morgen“, „Di, 05.01.“ */
+    public static function wannText(array $wv): string { return self::tagText((string)$wv['tag']) . (($u = self::uhrVon($wv)) !== '' ? ' um ' . $u : ''); }
+
+    /** Kurz für die Marke in der Liste: „um 15:10“, „morgen“. */
+    public static function markeText(array $wv): string { return ($u = self::uhrVon($wv)) !== '' && (string)$wv['tag'] === self::heute() ? 'um ' . $u : self::tagText((string)$wv['tag']); }
+
+    /** In einer Stunde: [Tag, Uhrzeit]. */
+    public static function inEinerStunde(): array {
+        $t = (new \DateTimeImmutable(self::heute() . ' ' . self::uhrJetzt()))->modify('+1 hour');
+        return [$t->format('Y-m-d'), $t->format('H:i')];
+    }
+
+    public static function plus(string $d, int $n): string { return (new \DateTimeImmutable($d))->modify(($n >= 0 ? '+' : '') . $n . ' days')->format('Y-m-d'); }
 
     public static function paket(?\PraxisherzModul $k): ?array {
         if (self::$paket !== null) return self::$paket;
@@ -54,6 +84,21 @@ final class Wiedervorlage {
         foreach ((array)($p['ereignisse'] ?? []) as $e) if (is_array($e) && ($e['art'] ?? '') === 'sonder' && (string)($e['von'] ?? '') <= $d && (string)($e['bis'] ?? '') >= $d) $zeiten = (array)($e['zeiten'] ?? []);
         $zeiten = array_values(preg_grep('/^\d\d:\d\d-\d\d:\d\d$/D', array_filter($zeiten, 'is_string')) ?: []);
         return $zeiten !== [] && min(array_map(fn($z) => substr($z, 0, 5), $zeiten)) <= date('H:i', $jetzt) && date('H:i', $jetzt) < max(array_map(fn($z) => substr($z, 6), $zeiten));
+    }
+
+    /** Warum an diesem Tag zu dieser Uhrzeit kein Termin passt („… ist geschlossen: Praxisurlaub“); '' = Sprechzeit oder keine Zeiten bekannt. */
+    public static function keineSprechzeit(string $d, string $uhr, ?array $p): string {
+        if ($p === null || array_filter((array)($p['woche']['sprech'] ?? [])) === []) return '';
+        $wann = self::tagText($d);
+        $wann = in_array($wann, ['heute', 'morgen', 'übermorgen'], true) ? mb_strtoupper(mb_substr($wann, 0, 1)) . mb_substr($wann, 1) : 'Am ' . $wann;
+        if (!self::offen($d, $p)) {
+            $grund = '';
+            foreach ((array)($p['ereignisse'] ?? []) as $e) if (is_array($e) && (string)($e['von'] ?? '') <= $d && (string)($e['bis'] ?? '') >= $d && ($e['art'] ?? '') !== 'sonder' && is_string($e['titel'] ?? null)) $grund = trim($e['titel']);
+            return $wann . ' ist die Praxis geschlossen' . ($grund !== '' ? ' (' . $grund . ')' : '') . '.';
+        }
+        $zeiten = array_values(preg_grep('/^\d\d:\d\d-\d\d:\d\d$/D', array_filter(Rueckfragen::fenster($d, $p), 'is_string')) ?: []);
+        foreach ($zeiten as $z) if ($uhr >= substr($z, 0, 5) && $uhr < substr($z, 6)) return '';
+        return $wann . ' ist um ' . $uhr . ' Uhr keine Sprechzeit' . ($zeiten ? ' (' . implode(' und ', array_map(static fn($z) => str_replace('-', ' bis ', $z), $zeiten)) . ' Uhr)' : '') . '.';
     }
 
     /** n-ter Praxistag nach $ab (höchstens MAX_TAGE weit; findet sich keiner, der Tag danach). */
@@ -151,7 +196,7 @@ final class Wiedervorlage {
 
     /** Ist die Wiedervorlage noch nicht dran (Reiter „Später“)? Hat die Person seitdem vergeblich angerufen, steht das Anliegen schon vorher wieder in seinem Reiter. */
     public static function spaeter(array $st, ?string $heute = null): bool {
-        return is_array($st['wv'] ?? null) && (string)$st['wv']['tag'] > ($heute ?? self::heute()) && !self::angerufen($st);
+        return is_array($st['wv'] ?? null) && !self::dran($st['wv'], $heute) && !self::angerufen($st);
     }
 
     /** Vergeblicher Anruf, seit die Wiedervorlage gesetzt wurde (und danach kein Gespräch)? Eine neue Wiedervorlage legt das Anliegen wieder zurück. */
@@ -163,7 +208,7 @@ final class Wiedervorlage {
     }
 
     /** Ist sie heute dran (oder überfällig)? */
-    public static function faellig(array $st, ?string $heute = null): bool { return is_array($st['wv'] ?? null) && (string)$st['wv']['tag'] <= ($heute ?? self::heute()); }
+    public static function faellig(array $st, ?string $heute = null): bool { return is_array($st['wv'] ?? null) && self::dran($st['wv'], $heute); }
 
     /** Tag einer Wiedervorlage (JJJJ-MM-TT): nach heute, höchstens MAX_TAGE voraus; $heute = heute geht auch. */
     public static function tagPruefen(string $wann, bool $heute = false): void {

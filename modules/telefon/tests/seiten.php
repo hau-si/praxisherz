@@ -365,14 +365,14 @@ check(str_contains(aufruf($dir, '/telefon/', 'vorgaenge'), 'Anliegen<span class=
 check(str_contains(aufruf($dir, '/telefon/anrufe', 'anrufe'), '<span class="zaehler"') === false, 'Ohne Recht kein Zähler');
 check(str_contains(aufruf($dir, '/telefon/vorgaenge', 'sprachmenue', 'benutzer', ['aktion' => 'vorgang-erledigt', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001']), '#CODE=403'), 'Erledigen ohne Recht');
 $o = aufruf($dir, '/telefon/vorgaenge', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-erledigt', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001']);
-check(str_contains($o, 'Als erledigt markiert') && str_contains($o, 'Neu<span class="n">0</span>'), 'Erledigt');
+check(str_contains($o, 'Erledigt: Max Mustermann, Termin') && str_contains($o, 'value="vorgang-abschluss-zurueck"') && str_contains($o, 'Neu<span class="n">0</span>'), 'Erledigt');
 check(str_contains(aufruf($dir, '/telefon/vorgaenge?bereich=erledigt', 'vorgaenge'), 'Max Mustermann'), 'Reiter Erledigt');
 check(str_contains(aufruf($dir, '/telefon/sprachmenue', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-loeschen', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001']), 'fehlt das Recht'), 'Löschen nur auf der Startseite');
 $o = aufruf($dir, '/telefon/vorgaenge?bereich=erledigt', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-loeschen', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001']);
 check(str_contains($o, 'In den Papierkorb gelegt') && !glob("$dir/daten/kienzlefon/vorgaenge/erledigt/*.enc"), 'In den Papierkorb');
 $o = aufruf($dir, '/telefon/vorgaenge?bereich=papierkorb', 'vorgaenge');
 check(str_contains($o, 'Max Mustermann') && str_contains($o, 'Endgültig löschen') && str_contains($o, 'Wiederherstellen'), 'Reiter Papierkorb');
-$o = aufruf($dir, '/telefon/vorgaenge?bereich=papierkorb', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-loeschen', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001']);
+$o = aufruf($dir, '/telefon/vorgaenge?bereich=papierkorb', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-loeschen', 'endgueltig' => '1', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001']);
 check(str_contains($o, 'endgültig gelöscht') && !glob("$dir/daten/kienzlefon/vorgaenge/papierkorb/*"), 'Endgültig gelöscht');
 // Bearbeitung: übernehmen (angemeldeter Benutzer), dringend, Kommentar (verschlüsselt), Zähler-Abfrage.
 exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py, dirname(__DIR__) . '/kienzlefon', "$dir/daten/kienzlefon/telepraxis-public.pem", "$dir/daten/kienzlefon/vorgaenge"])), $aus, $rc);
@@ -513,7 +513,7 @@ check(str_contains(aufruf($dir, '/telefon/vorgaenge/ton/20261126_111500_000004/f
 check(str_contains(aufruf($dir, '/telefon/vorgaenge/ton/..%2F..%2Fanlage/x.wav', 'vorgaenge'), '#CODE=404'), 'Kein Pfad nach außen');
 aufruf($dir, '/telefon/vorgaenge?bereich=neu', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-loeschen', 'praxisherz-csrf' => $csrf, 'id' => '20261126_111500_000004']);
 check(is_dir("$dir/daten/kienzlefon/spool/ready/20261126_111500_000004"), 'Papierkorb behält die Aufnahmen');
-aufruf($dir, '/telefon/vorgaenge?bereich=papierkorb', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-loeschen', 'praxisherz-csrf' => $csrf, 'id' => '20261126_111500_000004']);
+aufruf($dir, '/telefon/vorgaenge?bereich=papierkorb', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-loeschen', 'endgueltig' => '1', 'praxisherz-csrf' => $csrf, 'id' => '20261126_111500_000004']);
 clearstatcache();
 check(!is_dir("$dir/daten/kienzlefon/spool/ready/20261126_111500_000004"), 'Endgültig gelöscht samt Aufnahmen');
 // Startseite seit 19.12.2026: Anliegen breit, darüber die schmale Live-Leiste; Warteschlange und Telefone stehen auf der Seite „Anrufe“ (Knopf im Kopf)
@@ -690,7 +690,7 @@ $o = aufruf($dir, '/telefon/?bereich=neu&id=' . $hand[1][0], 'vorgaenge', 'benut
 check(str_contains($o, 'name="naechstes" value="' . $hand[1][1] . '"'), 'nächstes Anliegen im Formular');
 $o = aufruf($dir, '/telefon/?bereich=neu&id=' . $hand[1][0], 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-erledigt', 'praxisherz-csrf' => $csrf, 'id' => $hand[1][0], 'naechstes' => $hand[1][1]], 0, $personen);
 check(str_contains($o, 'tf-zwei offen') && preg_match('#<section class="card tf-vorgang.*#s', $o, $m) && str_contains($m[0], 'name="id" value="' . $hand[1][1] . '"'), 'nach „Erledigt“ öffnet sich das nächste Anliegen');
-check(str_contains($o, '<div class="notice tf-danach" role="status" data-stelle-neu>Als erledigt markiert') && !str_contains($o, '<p class="notice"'), 'Bestätigung steht über dem nächsten Anliegen');
+check(str_contains($o, '<div class="notice tf-rueck" role="status"><span>Erledigt: ') && !str_contains($o, '<p class="notice"'), 'Bestätigung steht über dem nächsten Anliegen');
 // Das offene Anliegen hat inzwischen eine Kollegin erledigt: es selbst zeigen und sagen, was war – nie still ein anderes
 $anja = ['PRAXISHERZ_BENUTZER' => 'mfa2', 'PRAXISHERZ_NAME' => 'Anja%20Muster'] + $personen;
 $o = aufruf($dir, '/telefon/?bereich=neu&id=' . $hand[1][0], 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-kommentar', 'praxisherz-csrf' => $csrf, 'id' => $hand[1][0], 'text' => 'Holt es ab'], 0, $anja);

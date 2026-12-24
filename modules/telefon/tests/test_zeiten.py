@@ -50,6 +50,21 @@ class Zeiten(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr[-800:])
         return r.stdout.strip()
 
+    def ansagenstand(self) -> tuple[dict, dict]:
+        """Stand je Schließung, wie ihn das Modul der Basis meldet (src/Ansagenstand.php): Kennung → (stand, grund) und die Töne zum Anhören."""
+        ordner = self.t / 'arbeitsplatz'
+        ordner.mkdir(exist_ok=True)
+        code = ('require $argv[1] . "/../../core/php/modul/Praxisherz.php"; require $argv[1] . "/src/bootstrap.php";'
+                'date_default_timezone_set(trim((string)shell_exec("date +%Z")) === "UTC" ? "UTC" : "Europe/Berlin");'
+                'PraxisherzTelefon\\Anlage::$data = $argv[2]; $p = json_decode(file_get_contents($argv[3]), true)["zeiten"];'
+                'PraxisherzTelefon\\Ansagenstand::melden($p, $argv[4]); $t = [];'
+                'foreach ($p["ereignisse"] as $e) $t[$e["id"]] = PraxisherzTelefon\\Ansagenstand::ton($p, $e["id"]); echo json_encode($t);')
+        r = subprocess.run(['php', '-r', code, str(MODUL), str(self.t / 'daten'), str(self.verb), str(ordner)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        d = json.loads((ordner / 'ansagen.json').read_text())
+        self.assertNotIn('geschlossen', json.dumps(d), 'keine Texte in der Meldung')
+        return {k: (x['stand'], x['grund']) for k, x in d['ereignisse'].items()}, json.loads(r.stdout)
+
     def test_ohne_sprachmenue_und_abgleich(self):
         self.assertIn('Sprachmenü aus', self.lauf())
         cfg = {'leitungen': [{'id': 'l1', 'anbieter': 'andere', 'benutzer': '4930123456', 'passwort': 'nurtest', 'domain': 'sip.example.invalid'}],
@@ -74,6 +89,8 @@ class Zeiten(unittest.TestCase):
         self.assertEqual([d.name for d in (kzf / 'ansagen-master' / 'sonderansagen').iterdir()], [])
         self.assertEqual(list((kzf / 'spool' / 'error').glob('*')) if (kzf / 'spool' / 'error').is_dir() else [], [])
         self.assertFalse((kzf / 'zeiten-stand.json').exists())
+        (self.t / 'daten' / 'anlage.json').write_text(json.dumps({'kienzlefon': {'tts': 'piper', 'aktiv': True}}))
+        self.assertEqual(self.ansagenstand()[0], {'e1': ('fehlt', 'stimme'), 'f-neujahr-2100': ('fehlt', 'stimme'), 'e2': ('aus', '')}, 'ohne Stimme fehlt die Ansage')
         # Google-Schlüssel gespeichert und Piper nicht eingerichtet: Google spricht; mit Piper gilt wieder die Auswahl. (Kein Aufruf bei Google.)
         code = ('import sys, json\nfrom importlib.machinery import SourceFileLoader\n'
                 f'z = SourceFileLoader("zeiten_abgleich", {str(MODUL / "lib/zeiten-abgleich")!r}).load_module()\n'
@@ -91,6 +108,8 @@ class Zeiten(unittest.TestCase):
         self.assertEqual(wirksam(), 'google')
         self.assertEqual(tomllib.loads((kzf / 'kienzlefon.toml').read_text())['tts']['engine'], 'google')
         bereit.write_text('{}')
+        (self.t / 'daten' / 'anlage.json').write_text(json.dumps({'kienzlefon': {'tts': 'piper', 'aktiv': True}}))
+        self.assertEqual(self.ansagenstand()[0]['e1'], ('laeuft', ''), 'Stimme da: wird gesprochen, keine Störung')
         self.assertEqual(wirksam(), 'piper')
         self.assertEqual(tomllib.loads((kzf / 'kienzlefon.toml').read_text())['tts']['engine'], 'piper')
         (kzf / 'google-tts.conf').unlink()
@@ -100,6 +119,7 @@ class Zeiten(unittest.TestCase):
         r = subprocess.run([sys.executable, '-B', str(MODUL / 'lib/zeiten-abgleich')], capture_output=True, text=True, env=self.env, timeout=900)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn('wartet', self.lauf())
+        self.assertEqual(self.ansagenstand()[0]['e1'], ('fehlt', 'fehler'))
         haupt.write_text(FAKE_PIPER)
         st = json.loads((kzf / 'zeiten-stand.json').read_text())
         st['fehler']['zeit'] -= 2 * 3600
@@ -114,6 +134,11 @@ class Zeiten(unittest.TestCase):
         zu = json.loads((einfach / 'zu.json').read_text())
         self.assertTrue(zu['abschnitte'])
         self.assertTrue(all((einfach / 'zu' / f"{x['datei']}.ulaw").is_file() for x in zu['abschnitte']))
+        stand, ton = self.ansagenstand()
+        self.assertEqual(stand, {'e1': ('fertig', ''), 'f-neujahr-2100': ('fertig', ''), 'e2': ('aus', '')})
+        self.assertTrue(ton['e1'].endswith('/tts.wav') and Path(ton['e1']).is_file(), 'weit vorher: die Ansage aus den Öffnungszeiten')
+        self.assertIn('/einfach/zu/', ton['f-neujahr-2100'], 'in den nächsten Tagen: genau das, was der einfache Ablauf spielt')
+        self.assertIsNone(ton['e2'])
         self.assertIn('wieder für Sie da', zu['abschnitte'][0]['text'] + zu['abschnitte'][-1]['text'] + ' '.join(x['text'] for x in zu['abschnitte']))
         toml = tomllib.loads((kzf / 'kienzlefon.toml').read_text())
         self.assertEqual(toml['oeffnungszeiten']['montag'], ['08:00-12:00', '14:00-18:00'])

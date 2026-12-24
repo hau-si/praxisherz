@@ -22,6 +22,7 @@ So kommt die Online-Anfrage oben im Modul Telefon an (eine Karte, die Anliegen e
 - **Automatisch:** Urlaub mit Vertretungspraxen, Feiertage und Sonderöffnungen aus Praxis → Öffnungszeiten; bei stundenweiser Schließung zeigt die Karte die verbleibenden Sprechzeiten.
 - **Google-Beiträge:** aktive Mitteilungen auf Wunsch zusätzlich als Beitrag im Google-Unternehmensprofil, mit Knopf „Mehr erfahren“ zur Homepage.
   Einschalten unter Homepage → Einstellungen → Google-Beiträge; braucht die Google-Verbindung unter Einrichtung → Verbindungen.
+- **Angekommen?** Unter Praxis → Öffnungszeiten steht an jeder Schließung, ob sie auf der Homepage steht. Eine gescheiterte Übertragung wiederholt Praxisherz alle 15 Minuten.
 - **Öffnungszeiten-Karte** (`[praxisherz_oeffnungszeiten]`): Sprechzeiten, „jetzt geöffnet / Mittagspause / geschlossen“, außerhalb der Sprechzeiten
   der ärztliche Bereitschaftsdienst.
 - **Liste der Praxisurlaube** (`[praxisherz_urlaube]`): alle Urlaube der nächsten zwölf Monate ab heute mit Vertretung, z. B. für eine eigene Seite; Zeitraum einstellbar (`monate="6"`).

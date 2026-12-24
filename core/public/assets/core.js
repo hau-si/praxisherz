@@ -936,13 +936,16 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     if (!heute) return;
     var ul = function (n) { return document.querySelector('#heute-' + n + ' ul'); };
     var wichtig = ul('wichtig'), leute = ul('team'), tun = ul('tun');
-    var wartet = 0, stumm = [], gesperrt = [], abgemeldet = false, laeuft = (heute.getAttribute('data-laeuft') || '').split('|').filter(Boolean), platz = null, arbeit = {};
+    var wartet = 0, stumm = [], ausfall = [], gesperrt = [], abgemeldet = false, laeuft = (heute.getAttribute('data-laeuft') || '').split('|').filter(Boolean), platz = null, arbeit = {};
     eintraege.forEach(function (e) {
       var s = stand[e.getAttribute('data-hinweise')];
       if (!s) { wartet++; return; }
       if (s.gesperrt) { if (s.gesperrt === 'lizenz') gesperrt.push(e.getAttribute('data-name') || ''); return; }
       if (s.abgemeldet) { abgemeldet = true; return; }
-      if (!s.ok || s.alt) stumm.push(e.getAttribute('data-name') || '');
+      if (!s.ok || s.alt) {
+        if (e.getAttribute('data-modul') === 'telefon' && langeStumm(e.getAttribute('data-hinweise'))) ausfall.push(e);
+        else stumm.push(e.getAttribute('data-name') || '');
+      }
       if (!s.ok || !s.heute) return;
       if (s.heute.laeuft && laeuft.indexOf(s.heute.laeuft) < 0) laeuft.unshift(s.heute.laeuft);
       platz = platz || (s.heute.platz ? { pfad: e.getAttribute('data-hinweise'), p: s.heute.platz } : null);
@@ -950,6 +953,10 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     });
     var fokus = document.activeElement && heute.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
     heute.querySelectorAll('li.neu').forEach(function (li) { li.remove(); });
+    ausfall.forEach(function (e) {
+      var admin = heute.hasAttribute('data-admin');
+      wichtig.insertBefore(heuteZeile('err', e.getAttribute('data-hinweise'), 'Telefon in Praxisherz antwortet nicht', admin ? 'Bitte prüfen, ob noch Anrufe ankommen, und das Modul neu starten.' : 'Bitte den Admin rufen.', admin ? '/verwaltung/module#m-telefon' : ''), wichtig.firstChild);
+    });
     alle.sort(function (x, y) { return rang[x.z.stufe] - rang[y.z.stufe]; });
     alle.forEach(function (e) {
       var z = e.z;
@@ -1017,7 +1024,21 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     else return false;
     return true;
   }
-  function stummMerken(pfad) { if (stand[pfad] && stand[pfad].ok) stand[pfad].alt = true; else stand[pfad] = { ok: false, zeilen: [] }; }
+  /**
+   * Telefon ohne Antwort: Dann steht die Praxis vielleicht still, das gehört unter „Jetzt wichtig“ – aber erst nach zwei Minuten (Neustart, Update).
+   * Gemerkt je Tab; klafft eine Lücke zwischen den Versuchen (Tab im Hintergrund, PC aus), zählt die Dauer neu.
+   */
+  var STUMM_AB = 120000, STUMM_LUECKE = 180000;
+  function stummSeit(pfad, fehlt) {
+    var k = 'ph-stumm:' + pfad, d = null, jetzt = Date.now();
+    try {
+      if (!fehlt) { sessionStorage.removeItem(k); return; }
+      d = JSON.parse(sessionStorage.getItem(k) || 'null');
+      sessionStorage.setItem(k, JSON.stringify({ ab: d && jetzt - d.zu < STUMM_LUECKE ? d.ab : jetzt, zu: jetzt }));
+    } catch (e) { /* ohne Speicher bleibt es bei der leisen Zeile */ }
+  }
+  function langeStumm(pfad) { try { var d = JSON.parse(sessionStorage.getItem('ph-stumm:' + pfad) || 'null'); return !!d && d.zu - d.ab >= STUMM_AB; } catch (e) { return false; } }
+  function stummMerken(pfad) { stummSeit(pfad, true); if (stand[pfad] && stand[pfad].ok) stand[pfad].alt = true; else stand[pfad] = { ok: false, zeilen: [] }; }
   function laden(frisch) {
     var hier = location.pathname;
     var offen = eintraege.length;
@@ -1037,7 +1058,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
           var zeilen = pruefen(pfad, d);
           stempelPruefen(pfad, d);
           abmeldenPruefen(pfad, d);
-          if (zeilen) { stand[pfad] = { ok: true, zeilen: zeilen, team: teamPruefen(pfad, d), heute: heutePruefen(pfad, d) }; merken(pfad, zeilen); }
+          if (zeilen) { stand[pfad] = { ok: true, zeilen: zeilen, team: teamPruefen(pfad, d), heute: heutePruefen(pfad, d) }; merken(pfad, zeilen); stummSeit(pfad, false); }
           else stummMerken(pfad);
         })
         .catch(function () { stummMerken(pfad); })
@@ -4637,4 +4658,24 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     var zeigen = function () { document.querySelectorAll('[data-rc-nur]').forEach(function (e) { e.hidden = e.getAttribute('data-rc-nur') !== art.value; }); };
     art.addEventListener('change', zeigen); zeigen();
   }
+})();
+
+// „Anhören“ (data-hoeren = Adresse des Tons): ein Klick spielt, der nächste hält an; immer nur ein Ton zugleich.
+(function () {
+  var ton = null, knopf = null;
+  function text(k, t) { var s = k.querySelector('span'); if (s) s.textContent = t; }
+  function ende(t) { if (ton) { ton.pause(); ton = null; } if (knopf) { text(knopf, t || 'Anhören'); knopf.removeAttribute('aria-pressed'); knopf = null; } }
+  document.addEventListener('click', function (e) {
+    var k = e.target.closest && e.target.closest('[data-hoeren]');
+    if (!k) return;
+    var war = knopf === k;
+    ende();
+    if (war) return;
+    knopf = k; ton = new Audio(k.getAttribute('data-hoeren'));
+    text(k, 'Anhalten'); k.setAttribute('aria-pressed', 'true');
+    var dieser = ton;
+    ton.addEventListener('ended', function () { if (ton === dieser) ende(); });
+    ton.addEventListener('error', function () { if (ton === dieser) ende('Nicht abspielbar'); });
+    ton.play().catch(function () { if (ton === dieser) ende('Nicht abspielbar'); });
+  });
 })();

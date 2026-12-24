@@ -655,6 +655,61 @@ class Anruferliste:
         os.replace(tmp, ziel)
 
 
+RUF = re.compile(r'phruf-([0-9a-f]{16})')
+
+
+class Rueckrufe:
+    """Rückrufe aus einem Anliegen („Zurückrufen“): Die Seite vergibt dem Anruf eine Kennung (ChannelId „phruf-<16 Hex>“, src/Gerade.php) und legt
+    anrufversuche/<Hex>.json an; der Dienst schreibt daneben <Hex>.stand.json {stand, zeit}: klingelt | spricht | vergeblich | kurz | erreicht | nicht
+    (das eigene Telefon wurde nie abgehoben). Ohne Nummern und Namen. Die anderen sehen damit „Anna ruft an“, danach fragt die Seite „Nicht erreicht?“."""
+
+    def __init__(self) -> None:
+        self.laeuft: dict[str, dict] = {}
+        # Dienst neu gestartet: das Ende laufender Rückrufe ist nicht mehr zu erfahren
+        for f in self.ordner().glob('*.stand.json') if self.ordner().is_dir() else []:
+            try:
+                if json.loads(f.read_text(encoding='utf-8')).get('stand') in ('klingelt', 'spricht'):
+                    self.melden(f.name[:16], 'nicht', int(time.time()))
+            except (OSError, ValueError, AttributeError):
+                continue
+
+    @staticmethod
+    def ordner() -> Path:
+        return DATA / 'anrufversuche'
+
+    def ereignis(self, e: dict, jetzt: int | None = None) -> None:
+        m = RUF.fullmatch(e.get('linkedid', ''))
+        if not m:
+            return
+        jetzt = jetzt or int(time.time())
+        art, ruf = e.get('event', '').lower(), m.group(1)
+        a = self.laeuft.get(ruf)
+        if a is None:
+            if art == 'hangup' or len(self.laeuft) > 200:
+                return
+            a = self.laeuft[ruf] = {'gewaehlt': False, 'seit': 0}
+            self.melden(ruf, 'klingelt', jetzt)
+        if art == 'dialbegin' and e.get('uniqueid') == e['linkedid']:
+            a['gewaehlt'] = True               # das eigene Telefon ist abgehoben, die Nummer wird gewählt
+        elif art == 'dialend' and e.get('dialstatus', '').upper() == 'ANSWER' and a['gewaehlt'] and not a['seit']:
+            a['seit'] = jetzt
+            self.melden(ruf, 'spricht', jetzt)
+        elif art == 'hangup' and e.get('uniqueid') == e['linkedid']:
+            del self.laeuft[ruf]
+            if a['seit']:
+                self.melden(ruf, 'erreicht' if jetzt - a['seit'] >= ERREICHT_AB else 'kurz', jetzt)
+            else:
+                self.melden(ruf, 'vergeblich' if a['gewaehlt'] else 'nicht', jetzt)
+
+    def melden(self, ruf: str, stand: str, jetzt: int) -> None:
+        if not (self.ordner() / f'{ruf}.json').is_file():
+            return
+        tmp = self.ordner() / f'.{ruf}.neu'
+        tmp.write_text(json.dumps({'stand': stand, 'zeit': jetzt}), encoding='utf-8')
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, self.ordner() / f'{ruf}.stand.json')
+
+
 def lesen(sock: socket.socket):
     """AMI-Nachrichten als Wörterbücher (Schlüssel klein); None, wenn eine Weile nichts kam (Zeitlimit der Verbindung)."""
     puffer = b''
@@ -696,6 +751,7 @@ def lauf() -> None:
     con = db()
     hinweise = Anrufhinweise(anruf_ordner())
     liste = Anruferliste()
+    rueckrufe = Rueckrufe()
     zuletzt = geprueft = gefragt = 0
     ab = ab_lesen()
     angemeldet = False
@@ -716,6 +772,10 @@ def lauf() -> None:
                 liste.ereignis(msg)
             except (OSError, ValueError, KeyError) as e:           # ebenso die Anruferliste
                 print(f'telefon-ereignisse: Anruferliste: {type(e).__name__}', file=sys.stderr, flush=True)
+            try:
+                rueckrufe.ereignis(msg)
+            except (OSError, ValueError, KeyError) as e:           # nur eine Anzeige am Anliegen
+                print(f'telefon-ereignisse: Rückruf: {type(e).__name__}', file=sys.stderr, flush=True)
             verarbeiten(con, msg)
             con.commit()
             wechsel.ereignis(msg, time.time())

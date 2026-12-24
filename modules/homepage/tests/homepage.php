@@ -276,7 +276,20 @@ check($auto[0]['orte'] === ['fenster'] && $auto[0]['farbe'] === 'blau' && $auto[
 wirft(fn() => Zeiten::speichern(['orte' => [], 'vorlauf' => '1', 'feiertage' => '1']), 'ohne Ort', 'Ort');
 wirft(fn() => Zeiten::speichern(['orte' => ['leiste'], 'farbe' => 'pink', 'vorlauf' => '1', 'feiertage' => '1']), 'Farbe');
 wirft(fn() => Zeiten::speichern(['orte' => ['leiste'], 'vorlauf' => '99', 'feiertage' => '1']), 'Vorlauf', 'Tage');
+// Stand der Schließungen für die Basis (homepage.json): vor der Übertragung in Arbeit, danach fertig; ein geänderter Eintrag zählt wieder als offen
+$standOrdner = sys_get_temp_dir() . '/hp-stand-' . bin2hex(random_bytes(4)); mkdir($standOrdner, 0700);
+$gemeldet = static function () use ($k, $standOrdner): array { Zeiten::$ordner = $standOrdner; Zeiten::melden($k); return json_decode((string)file_get_contents($standOrdner . '/homepage.json'), true)['ereignisse']; };
+$paketJetzt = Zeiten::paket($k); $e0 = $paketJetzt['ereignisse'][0];
+check($gemeldet()[$e0['id']]['stand'] === ($e0['homepage'] ? 'laeuft' : 'aus') || $gemeldet()[$e0['id']]['stand'] === 'fertig', 'Stand vor der Übertragung');
 check(Zeiten::abgleich($k) === 'übertragen' && Zeiten::abgleich($k) === 'unverändert', 'Abgleich bei neuem Stand');
+check($gemeldet()[$e0['id']] === ['pruef' => Zeiten::pruef($e0), 'stand' => 'fertig', 'grund' => ''] && !str_contains((string)file_get_contents($standOrdner . '/homepage.json'), 'Praxis'), 'Stand nach der Übertragung, ohne Texte');
+// Vor dem Update schon übertragen, der Merker fehlt noch: nicht ewig „wird übertragen …“
+Speicher::setzen('zeiten.uebertragen', '');
+check($gemeldet()[$e0['id']]['stand'] === 'fertig', 'nach dem Update gilt die frühere Übertragung');
+Zeiten::$paket = ['ereignisse' => [['bis' => '2027-02-01'] + $e0]] + $paketJetzt;
+check($gemeldet()[$e0['id']]['stand'] === 'laeuft', 'geänderter Eintrag steht noch nicht auf der Homepage');
+Zeiten::$paket = null;
+unlink($standOrdner . '/homepage.json'); rmdir($standOrdner); Zeiten::$ordner = null;
 $wp = json_decode((string)file_get_contents($optionen), true);
 $ids = array_column($wp['praxisherz_hinweise']['hinweise'], 'id');
 check(count($ids) === 5 && in_array($auto[0]['id'], $ids, true), 'automatische Mitteilungen in WordPress angekommen (Plugin unverändert): ' . json_encode($ids));

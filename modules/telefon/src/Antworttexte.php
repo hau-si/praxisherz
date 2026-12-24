@@ -83,10 +83,25 @@ final class Antworttexte {
         if (is_file(self::dateiSignatur())) unlink(self::dateiSignatur());
     }
 
-    /** Texte für einen Weg (sms|mail) in der Reihenfolge der Praxis. @return list<array{id:string,titel:string,text:string,art:string}> */
-    public static function liste(string $weg): array {
+    /** Alle Texte für einen Weg (sms|mail) in der Reihenfolge der Praxis. @return list<array{id:string,titel:string,text:string,art:string}> */
+    public static function alle(string $weg): array {
         $alt = self::alt();
         return $alt === null ? tf_modul()->texte($weg) : array_values(array_filter($alt, static fn($t) => in_array($weg, $t['wege'], true)));
+    }
+
+    /** Wie alle(), aber ohne Texte mit {{termin}}: die füllt nur „Termin mitteilen“ am Anliegen (Sofort). */
+    public static function liste(string $weg): array { return array_values(array_filter(self::alle($weg), static fn($t) => !preg_match('/\{\{\s*termin\s*\}\}/', (string)$t['text']))); }
+
+    /** Bittet der Text um einen Rückruf (oder darum, die Karte zu bringen), ist das Anliegen damit noch nicht erledigt. */
+    public static function laesstOffen(string $text): bool {
+        return preg_match('/\b(rufen Sie|zurückrufen|zurückzurufen|Rückruf|melden Sie sich|anzurufen)\b/iu', $text) === 1 || (self::bittetUmKarte($text) && !preg_match('/\bbereit\b|\bfertig\b|abhol|abzuholen/iu', $text));
+    }
+
+    /** „Bitte bringen Sie zuerst Ihre Karte vorbei“, „Ihre Karte muss eingelesen werden“. */
+    public static function bittetUmKarte(string $text): bool {
+        $karte = preg_match('/e-rezept|\bauf (ihrer|der|die|ihre) \S*karte/iu', $text);
+        $abhol = !$karte && preg_match('/abhol|abzuholen/iu', $text) && !preg_match('/apotheke/iu', $text);
+        return !$abhol && preg_match('/\bbringen Sie|\beinles|\beinzulesen|\bvorlegen\b|\bbrauchen wir (zuerst |noch )?ihre \S*karte/iu', $text) === 1;
     }
 
     /** Signatur unter jeder E-Mail an Patienten (Praxis → Texte und Signatur). */
@@ -161,8 +176,7 @@ final class Antworttexte {
         $karte = (bool)preg_match('/e-rezept|\bauf (ihrer|der|die|ihre) \S*karte/iu', $text);
         $abhol = !$karte && preg_match('/abhol|abzuholen/iu', $text) && !preg_match('/apotheke/iu', $text);
         // „Bitte bringen Sie zuerst Ihre Karte vorbei“ ist nie der Vorschlag
-        $bitte = (bool)preg_match('/\bbringen Sie|\beinles|\beinzulesen|\bvorlegen\b/iu', $text) && !$abhol;
-        if ($bitte) return 3;
+        if (self::bittetUmKarte($text)) return 3;
         if ($abholen) return $abhol ? 0 : 1;
         return $abhol ? 2 : ($karte ? 0 : 1);
     }
@@ -173,6 +187,7 @@ final class Antworttexte {
      */
     public static function fuer(array $v, array $praxis, string $weg = 'sms', ?array $patient = null, ?array $texte = null): array {
         $texte ??= self::liste($weg);
+        if (isset($v['id'])) $texte = array_values(array_filter($texte, static fn($t) => !in_array($t['id'], Sofort::EIGEN, true)));      // haben am Anliegen einen eigenen Knopf
         $rang = $weg === 'mail' ? ['email' => 0, 'sonstiges' => 1, 'alle' => 2] : array_flip(self::arten($v)) + ['alle' => 9];
         if ($weg !== 'mail') $texte = array_values(array_filter($texte, static fn($t) => isset($rang[$t['art']])));
         $abholen = $weg !== 'mail' && isset($rang['rezept']) && self::abholen($v);
@@ -211,7 +226,7 @@ final class Antworttexte {
     }
 
     /** Platzhalter einsetzen; leere Werte fallen weg (doppelte Leerzeichen und Satzzeichen werden bereinigt). */
-    public static function einsetzen(string $text, array $v, array $praxis, ?int $jetzt = null, ?array $patient = null, int $max = self::MAX_TEXT): string {
+    public static function einsetzen(string $text, array $v, array $praxis, ?int $jetzt = null, ?array $patient = null, int $max = self::MAX_TEXT, array $mehr = []): string {
         $d = is_array($v['daten'] ?? null) ? $v['daten'] : [];
         $anrede = self::anrede($d, $patient);
         // Zugeordneter Patient (gewählt oder sicher erkannt) gilt für den Namen: ohne Whisper steht im Anliegen sonst „(Aufnahme anhören)“ (Hinweis des Nutzers 20.12.2026)
@@ -231,7 +246,7 @@ final class Antworttexte {
         $werte = ['anrede' => $anrede, 'vorname' => $w('vorname'), 'nachname' => $w('nachname'), 'medikamente' => $med,
             'fachrichtung' => $fachText, 'praxis' => trim((string)($praxis['name'] ?? '')) ?: 'Praxis', 'praxis_telefon' => $telefon,
             'praxis_telefon_satz' => $telefon !== '' ? ' (' . $telefon . ')' : '', 'datum' => date('d.m.Y', $jetzt ?? time())];
-        return mb_substr(tf_modul()->textEinsetzen($text, $werte), 0, $max);
+        return mb_substr(tf_modul()->textEinsetzen($text, $mehr + $werte), 0, $max);
     }
 
     /** Erste Telefonnummer aus „Kontakt“ der Praxisdaten (z. B. „Tel. 01234 56789 · info@…“). */

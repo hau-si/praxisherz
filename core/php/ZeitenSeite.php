@@ -22,6 +22,8 @@ final class ZeitenSeite {
     public ?Aushang $aushang = null;
     /** Letzter gescheiterter Versuch des Verteilens (Meldung des Dienstes), von Web::zeitenSeite gesetzt, solange die Module den Stand nicht haben. */
     public ?array $verteilFehler = null;
+    /** Kommt eine Schließung bei Telefon, Homepage und Google an? Von Web::zeitenSeite gesetzt. */
+    public ?Schliessungsstand $stand = null;
     /** @var list<string> */
     public array $drucker = [];
     /** Ebenen aus dem Modul Personal (Kalenderebenen::lesen), null = Modul fehlt oder hat nichts gemeldet; von Web::zeitenSeite gesetzt. */
@@ -422,6 +424,19 @@ final class ZeitenSeite {
         };
     }
 
+    /** Telefonansage, Homepage und Google: steht der Eintrag dort schon? Mit „Anhören“ für die fertige Ansage und dem Weg zum Beheben, wenn etwas fehlt. */
+    private function ankunft(array $e): string {
+        $o = '';
+        foreach ($this->stand?->fuer($e['id']) ?? [] as $z) {
+            if ($z['stand'] === 'aus' && $z['text'] === 'nicht gewählt') continue;      // so eingetragen, dazu gibt es nichts zu melden
+            $marke = match ($z['stand']) { 'fertig' => 'tag ok', 'fehlt' => 'tag err', 'laeuft' => 'tag warn', default => 'muted small' };
+            $o .= '<li><span>' . V::h($z['name']) . '</span><span class="zt-ankunft-stand">'
+                . ($z['hoeren'] !== '' ? '<button type="button" class="link zt-hoeren" data-hoeren="' . V::h($z['hoeren']) . '">' . V::icon('abspielen') . '<span>Anhören</span></button>' : '')
+                . '<span class="' . $marke . '">' . V::h($z['text']) . '</span>' . ($z['link'] !== '' ? '<a class="small" href="' . V::h($z['link']) . '">Beheben</a>' : '') . '</span></li>';
+        }
+        return $o === '' ? '' : '<ul class="zt-praxen zt-ankunft" aria-label="Telefonansage, Homepage und Google">' . $o . '</ul>';
+    }
+
     /**
      * Linke Spalte des Kalenders (Wahl des Nutzers 19.12.2026): die nächsten Schließungen als Karten mit Abdeckung – grün = Vertretung zugesagt,
      * gelb = angefragt, rot = offen –, je Praxis der Stand und der Weg zum Anfragen; darunter „Wir vertreten“.
@@ -468,7 +483,7 @@ final class ZeitenSeite {
             $o .= '<article class="zt-urlaub' . ($gewaehlt === $e['id'] ? ' aktiv' : '') . '" id="k-' . V::h($e['id']) . '"><h3><a href="' . self::PFAD . '?e=' . $id . '">' . V::h(Zeiten::titel($e)) . '</a>'
                 . '<small>' . V::h(Zeiten::spanne($e['von'], $e['bis'])) . ($n ? ' · ' . $n . ' ' . ($n === 1 ? 'Praxistag' : 'Praxistage') : '') . '</small></h3>'
                 . ($e['stunden'] !== '' ? '<p class="muted small">' . V::h(Zeiten::stundenText($e['stunden'])) . '</p>' : $balken . '<p class="small zt-stand">' . $stand . '</p>')
-                . ($zeilen !== '' ? '<ul class="zt-praxen">' . $zeilen . '</ul>' : '') . $this->bereitschaft($e) . '<p class="zt-urlaub-knoepfe">' . $knoepfe . '</p></article>';
+                . ($zeilen !== '' ? '<ul class="zt-praxen">' . $zeilen . '</ul>' : '') . $this->bereitschaft($e) . $this->ankunft($e) . '<p class="zt-urlaub-knoepfe">' . $knoepfe . '</p></article>';
         }
         if (count($liste) > 6) $o .= '<p class="muted small">' . (count($liste) - 6) . ' weitere unter „Alle“.</p>';
         $o .= '</section>';
