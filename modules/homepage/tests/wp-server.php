@@ -17,12 +17,12 @@ if ($pfad === '/stellen/' || $pfad === '/studium/') {
         . '<body><header>Praxis Dr. med. Erika Beispiel</header><main>' . $GLOBALS['wp_kurzcodes'][$pfad === '/stellen/' ? 'praxisherz_stellen' : 'praxisherz_lehrpraxis']([]) . '</main><script src="' . $adresse . 'anfrage.js"></script></body></html>';
     return true;
 }
-// Seiten mit Akuttermin: /praxis/ mit schwebendem Knopf und Fenster, /termin/ mit dem Kurzcode (tests/browser/test_termin_homepage.py)
-if ($pfad === '/praxis/' || $pfad === '/termin/') {
+// Seiten mit Akuttermin: /praxis/ mit schwebendem Knopf und Fenster, /termin/ mit dem Kurzcode, /anfrage/ mit dem der Online-Anfrage weit unten (tests/browser/test_termin_homepage.py)
+if (in_array($pfad, ['/praxis/', '/termin/', '/anfrage/'], true)) {
     $adresse = plugins_url('', '');
     echo '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Praxis Dr. med. Erika Beispiel</title><link rel="stylesheet" href="' . $adresse . 'anfrage.css">'
         . '<style>body{margin:0;background:#f7f5f0;font:16px/1.5 system-ui,sans-serif;color:#1f2a27}header{background:#fff;padding:18px 24px;font:20px Georgia,serif;border-bottom:1px solid #e4e0d6}main{max-width:720px;margin:0 auto;padding:20px 16px 60px}h2{font:26px Georgia,serif}.karte{background:#fff;padding:18px;border-radius:14px}</style></head>'
-        . '<body><header>Praxis Dr. med. Erika Beispiel</header><main><h2>Willkommen</h2><p>Hausarztpraxis in Musterstadt</p>' . ($pfad === '/termin/' ? '<div class="karte">' . $GLOBALS['wp_kurzcodes']['praxisherz_termin']([]) . '</div>' : '') . '</main>' . ($pfad === '/praxis/' ? praxisherz_anfrage_knopf() : '')
+        . '<body><header>Praxis Dr. med. Erika Beispiel</header><main><h2>Willkommen</h2><p>Hausarztpraxis in Musterstadt</p>' . ($pfad === '/termin/' ? '<div class="karte">' . $GLOBALS['wp_kurzcodes']['praxisherz_termin']([]) . '</div>' : '') . ($pfad === '/anfrage/' ? '<p style="height:1500px">Unsere Praxis</p>' . $GLOBALS['wp_kurzcodes']['praxisherz_anfrage']() : '') . '</main>' . ($pfad === '/praxis/' ? praxisherz_anfrage_knopf() : '')
         . '<script src="' . $adresse . 'anfrage.js"></script></body></html>';
     return true;
 }

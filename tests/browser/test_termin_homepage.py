@@ -182,11 +182,15 @@ class Akuttermin(unittest.TestCase):
         for breite in (390, 1440):
             with self.subTest(breite=breite):
                 self.setUp()
+                self.angebot(termin='https://termine.example.org/praxis')
                 s = self.seite('/praxis/', breite)
                 t = s.locator('.ph-termin')
                 s.locator('.ph-af-knopf').click()
                 kachel = s.locator('.ph-t-kachel')
                 expect(kachel).to_contain_text('Termin heute, 10:25 Uhr')
+                andere = s.locator('.ph-af-termin')
+                expect(andere).to_contain_text('Andere Termine')
+                self.assertEqual([andere.get_attribute('href'), andere.get_attribute('target')], ['https://termine.example.org/praxis', '_blank'])
                 self.bild(s, f'1-fenster-{breite}')
                 kachel.click()
                 expect(t.locator('.ph-t-schritt')).to_have_text('Schritt 1 von 3 · Worum geht es?')
@@ -461,6 +465,62 @@ class Akuttermin(unittest.TestCase):
         expect(s.locator('.ph-t-schritt')).to_contain_text('Schritt 1 von 3')
         expect(s.locator('.ph-t-nur')).to_have_text('Nur akute Beschwerden, bitte mit Maske.')
         self.assertEqual(s.locator('.ph-t-weg:visible, .ph-t-zurueck:visible').count(), 0)
+
+    def test_direktlinks(self):
+        """?anfrage=akut|kontakt, zum Beispiel aus dem Google-Unternehmensprofil."""
+        def neu(pfad, breite=390, **mehr):
+            if self.kontext:
+                self.kontext.close()
+            return self.seite(pfad, breite, **mehr)
+        self.angebot()
+        s = neu('/praxis/?x=1&anfrage=akut&y=2#oben')
+        t = s.locator('.ph-termin')
+        expect(t.locator('.ph-t-schritt')).to_have_text('Schritt 1 von 3 · Worum geht es?')
+        self.assertTrue(s.locator('dialog').evaluate('d => d.open'))
+        self.assertEqual(s.evaluate('document.activeElement.className'), 'ph-t-titel')
+        self.assertEqual(s.url, self.url + '/praxis/?x=1&y=2#oben', 'nur dieser Parameter verschwindet')
+        self.assertFalse([u for u in self.adressen[1:] if 'anfrage=' in u])
+        t.locator('.ph-t-zurueck').click()
+        expect(s.locator('.ph-t-kachel')).to_be_visible()
+        s.reload()
+        expect(s.locator('.ph-af-knopf')).to_be_visible()
+        self.assertFalse(s.locator('dialog').evaluate('d => d.open'), 'Neuladen: normale Seite')
+        s = neu('/praxis/?anfrage=kontakt')
+        expect(s.locator('textarea[name=nachricht]')).to_be_focused()
+        self.assertTrue(s.locator('textarea[name=nachricht]').evaluate('e => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }'), 'ohne Scrollen zu sehen')
+        self.assertEqual(s.locator('input[name=art]').evaluate_all('l => l.filter(i => i.checked).map(i => i.value)'), ['sonstiges'])
+        self.assertEqual(s.url, self.url + '/praxis/')
+        # angehalten: wie beim Tippen auf die Kachel
+        self.angebot(buchen=False)
+        s = neu('/praxis/?anfrage=akut')
+        expect(s.locator('.ph-t-satz')).to_be_visible()
+        # nicht eingerichtet: die Auswahl, nichts angekreuzt
+        self.angebot(zeigen=False)
+        s = neu('/praxis/?anfrage=akut')
+        expect(s.locator('.ph-af-kacheln')).to_be_visible()
+        self.assertEqual([s.locator('.ph-t-kachel').count(), s.locator('input[name=art]:checked').count()], [0, 0])
+        self.angebot(arten=('rezept', 'ueberweisung'))
+        s = neu('/praxis/?anfrage=kontakt')
+        expect(s.locator('.ph-af-kacheln')).to_be_visible()
+        self.assertEqual(s.locator('input[name=art]:checked').count(), 0)
+        # nur der Akuttermin: Wer Kontakt sucht, bleibt auf der Seite. Unbekannte Werte ebenso
+        self.angebot(arten=())
+        for pfad in ('/praxis/?anfrage=kontakt', '/praxis/?anfrage=akutes', '/praxis/?anfrage=', '/praxis/?xanfrage=akut'):
+            s = neu(pfad)
+            self.assertFalse(s.locator('dialog').evaluate('d => d.open'), pfad)
+        self.angebot()
+        self.assertEqual(neu('/praxis/?anfrage=akut', java_script_enabled=False).locator('dialog:visible').count(), 0, 'ohne JavaScript normale Seite')
+        # nur der Kurzcode auf der Seite: dorthin springen
+        s = neu('/termin/?anfrage=kontakt')
+        expect(s.locator('textarea[name=nachricht]')).to_be_focused()
+        expect(s.locator('.ph-t-titel')).to_be_hidden()
+        for ziel, stelle in (('akut', '.ph-t-titel'), ('kontakt', 'textarea[name=nachricht]')):
+            s = neu(f'/anfrage/?anfrage={ziel}')
+            expect(s.locator(stelle)).to_be_focused()
+            expect(s.locator(stelle)).to_be_in_viewport()
+            self.assertEqual(s.url, self.url + '/anfrage/')
+        s = neu('/anfrage/')
+        self.assertEqual(s.evaluate('scrollY'), 0)
 
     def test_ohne_javascript(self):
         s = self.seite('/termin/', java_script_enabled=False)

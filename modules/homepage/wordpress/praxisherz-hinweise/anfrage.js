@@ -23,7 +23,8 @@
  * Das Formular wird im Browser verschlüsselt: ab 0.9.0 hybrid und nachquantensicher (X25519 + ML-KEM-768 aus pq.js, beide Geheimnisse in
  * HKDF-SHA-256), mit einem älteren Schlüssel des Praxisservers ECDH P-256 (Web Crypto); daraus ein AES-256-GCM-Schlüssel. WordPress speichert
  * nur den Geheimtext.
- * Ab 0.16.0 auch der Akuttermin (Kachel, Kurzcode, Absage-Seite /?pt) mit demselben Verfahren und eigenem Schlüssel.
+ * Ab 0.16.0 auch der Akuttermin (Kachel, Kurzcode, Absage-Seite /?pt) mit demselben Verfahren und eigenem Schlüssel, dazu die Direktlinks
+ * ?anfrage=akut und ?anfrage=kontakt (zum Beispiel fürs Google-Unternehmensprofil).
  * Spamschutz: Ticket vom Plugin (Mindestzeit, einmal gültig) und eine kleine Rechenaufgabe (SHA-256 mit führenden Null-Bits).
  * Kein Cookie, keine fremden Dienste.
  */
@@ -1088,7 +1089,7 @@
       knopf.textContent = 'Termin buchen';
     };
     /** Hinweis der Praxis zu dieser Terminart. */
-    var nur = function () { return (frei && frei.hinweis) || 'Nur Akutabklärung, keine anderen Anliegen.'; };
+    var nur = function () { return (frei && frei.hinweis) || 'Nur für akute Beschwerden, keine anderen Anliegen.'; };
     var fertig = function (wann) {
       var k = eins('.ph-t-fertig'), t = teileZeit(wann);
       vergessen();
@@ -1202,7 +1203,14 @@
     form.addEventListener('submit', function (e) { e.preventDefault(); if (seite === 1) schritt1(); else if (seite === 3) buchen(); });
     window.addEventListener('pagehide', function () { wache = false; vergessen(); if (seite !== 'anruf') zeigen(frei ? 1 : 'anruf', true); });
     setInterval(function () { if (sichtbar() && !document.hidden && !sendet && [1, 2, 3, 'au', 'anruf'].indexOf(seite) >= 0) laden(); }, TERMIN_NEU);
-    if (kachel) kachel.addEventListener('click', function () { andere.hidden = true; eigen.hidden = false; beginnen(); eins('.ph-t-titel').focus({preventScroll: true}); if (fenster) fenster.scrollTop = 0; });
+    var hierher = function () {
+      if (kachel && eigen.hidden) { andere.hidden = true; eigen.hidden = false; beginnen(); }
+      eins('.ph-t-titel').focus({preventScroll: true});
+      if (fenster) fenster.scrollTop = 0;
+    };
+    if (kachel) kachel.addEventListener('click', hierher);
+    box.phAkut = hierher;             // für die Direktlinks, siehe direktlink()
+    if (andere) box.phAnfrage = zurAnfrage;
     if (fenster) {
       fenster.addEventListener('cancel', function (e) { if (!wache || !sichtbar()) return; e.preventDefault(); zurueck(); });    // Esc und Zurück-Taste neuerer Handys
       fenster.addEventListener('close', function () { wacheAus(); vergessen(); if (huelle) { eigen.hidden = !zuerst; andere.hidden = zuerst; } });
@@ -1239,18 +1247,47 @@
     });
   }
 
+  /**
+   * Direktlink zur Homepage: ?anfrage=akut öffnet den Akuttermin, ?anfrage=kontakt das Anliegen „Sonstiges“; was es gerade nicht gibt, zeigt stattdessen die
+   * Auswahl. Entschieden wird nur hier im Browser, die Seite kann aus einem Zwischenspeicher kommen. oeffnen = Fenster öffnen; null = es gibt keines.
+   */
+  function direktlink(fenster, oeffnen) {
+    var ziel = (location.search.match(/[?&]anfrage=(akut|kontakt)(?=&|$)/) || [])[1];
+    if (!ziel) return;
+    var kacheln = '.ph-anfrage:not(.ph-termin)', passt = ziel === 'akut' ? '.ph-termin' : kacheln, wo = oeffnen ? fenster : null;
+    if (!wo) {                         // Kurzcode auf der Seite: dorthin springen
+      var da = Array.prototype.filter.call(document.querySelectorAll('.ph-anfrage'), function (x) { return !x.closest('dialog'); });
+      wo = da.filter(function (x) { return x.matches(passt); })[0] || da[0];
+      wo = wo && (wo.closest('.ph-af-huelle') || wo);
+    }
+    var eins = function (s) { return !wo ? null : wo.matches(s) ? wo : wo.querySelector(s); };
+    if (!wo || (ziel === 'kontakt' && !eins(kacheln))) return;   // nur der Akuttermin: Wer Kontakt sucht, bleibt auf der Seite
+    // Aus der Adresse nehmen: „Zurück“, Neuladen und Lesezeichen führen auf die normale Seite
+    if (window.history && history.replaceState) history.replaceState(history.state, '', location.pathname + location.search.replace(/([?&])anfrage=[^&]*(&|$)/, function (x, vor, nach) { return nach ? vor : ''; }) + location.hash);
+    if (oeffnen) oeffnen(); else wo.scrollIntoView();
+    var t = eins('.ph-termin');
+    if (ziel === 'akut') { if (t && t.phAkut) t.phAkut(); return; }
+    if (t && t.phAnfrage) t.phAnfrage('sonstiges');
+    var i = wo.querySelector('input[name="art"][value="sonstiges"]'), teil = wo.querySelector('.ph-af-teil[data-art="sonstiges"]');
+    if (!i || i.disabled || !teil) return;
+    if (!i.checked) { i.checked = true; i.dispatchEvent(new Event('change', {bubbles: true})); }
+    teil.scrollIntoView();
+    teil.querySelector('textarea').focus({preventScroll: true});
+  }
+
   function start() {
     document.querySelectorAll('.ph-anfrage').forEach(einrichten);
     document.querySelectorAll('.ph-bewerbung').forEach(bewerbungEinrichten);
     document.querySelectorAll('.ph-termin').forEach(terminEinrichten);
     document.querySelectorAll('.ph-absage').forEach(absageEinrichten);
     var knopf = document.querySelector('.ph-af-knopf');
-    var fenster = document.querySelector('.ph-af-fenster');
+    var fenster = document.querySelector('.ph-af-fenster'), oeffnen = null;
     // Steht das Formular schon auf der Seite (Kurzcode), braucht es den schwebenden Knopf nicht: Er läge auf der Taste „Weiter“.
     if (knopf && Array.prototype.some.call(document.querySelectorAll('.ph-termin'), function (t) { return !t.closest('dialog'); })) {
       knopf.hidden = true;
     } else if (knopf && fenster && typeof fenster.showModal === 'function') {
-      knopf.addEventListener('click', function () { fenster.showModal(); var i = fenster.querySelector('.ph-af-kacheln a, .ph-af-kacheln input, .ph-t-kachel'), t = fenster.querySelector('.ph-termin'); if (i) i.focus(); if (t && t.phOeffnen) t.phOeffnen(); });
+      oeffnen = function () { fenster.showModal(); var i = fenster.querySelector('.ph-af-kacheln a, .ph-af-kacheln input, .ph-t-kachel'), t = fenster.querySelector('.ph-termin'); if (i) i.focus(); if (t && t.phOeffnen) t.phOeffnen(); };
+      knopf.addEventListener('click', oeffnen);
       fenster.querySelector('.ph-af-zu').addEventListener('click', function () { fenster.close(); });
       // Klick daneben schließt nur ein Fenster, in dem noch nichts eingetragen ist
       fenster.addEventListener('click', function (e) {
@@ -1262,6 +1299,7 @@
     } else if (knopf) {
       knopf.hidden = true;
     }
+    direktlink(fenster, oeffnen);
   }
 
   if (typeof module === 'object' && module.exports) module.exports = {wortsuche: wortsuche, handyNummer: handyNummer, geburtstag: geburtstag, wannText: wannText, terminSenden: terminSenden, ticketVorrat: ticketVorrat, ANLASS_SYMBOLE: ANLASS_SYMBOLE, TERMIN_INFO: TERMIN_INFO, TERMIN_INFO2: TERMIN_INFO2, TERMIN_STUFE: TERMIN_STUFE, urlaub: urlaub, antwortSatz: antwortSatz, hatLink: hatLink, LINK: LINK, ADRESSE: ADRESSE, GETRENNT: GETRENNT, bewerbungVerschluesseln: bewerbungVerschluesseln, verschluesseln: verschluesseln, auffuellen: auffuellen, STUFEN: STUFEN, rechnen: rechnen, nullBits: nullBits, datenAus: datenAus, textAus: textAus};

@@ -1066,10 +1066,18 @@ function praxisherz_anfrage_js_texte(array $namen): string {
     return ' data-texte="' . esc_attr((string)wp_json_encode($t, PRAXISHERZ_JSON_ATTRIBUT)) . '"';
 }
 
-/** Kachel „Termin buchen“: Link zur Terminbuchung der Praxis, groß in einer neuen Seite. */
+/**
+ * Kachel „Termin buchen“: Link zur Terminbuchung der Praxis, groß in einer neuen Seite. Neben dem Akuttermin (ab 0.16.0) heißt sie „Andere Termine“;
+ * ein von der Praxis geänderter Text gilt unverändert.
+ */
 function praxisherz_anfrage_termin_link(string $url, string $klasse): string {
+    $text = static function (string $k, string $neben): string {
+        $t = praxisherz_text($k);
+        return $t === PRAXISHERZ_TEXTE[$k][0] && praxisherz_termin_einstellungen() ? $neben : $t;
+    };
+    $klein = $text('af_termin_klein', 'z. B. Vorsorge oder Impfung, öffnet neue Seite');
     return '<a class="' . esc_attr($klasse) . '" href="' . esc_url($url) . '" target="_blank" rel="noopener">' . praxisherz_anfrage_symbol('termin')
-        . '<span><b>' . esc_html(praxisherz_text('af_termin')) . ' ' . praxisherz_anfrage_symbol('neu', 'ph-af-neuseite') . '</b>' . praxisherz_anfrage_klein('af_termin_klein') . '</span></a>';
+        . '<span><b>' . esc_html($text('af_termin', 'Andere Termine')) . ' ' . praxisherz_anfrage_symbol('neu', 'ph-af-neuseite') . '</b>' . ($klein !== '' ? '<small>' . esc_html($klein) . '</small>' : '') . '</span></a>';
 }
 
 /**
@@ -1597,7 +1605,7 @@ function praxisherz_termin_kachel(): string {
 
 /** Notfallzeile; steht in jedem Schritt oben. Text und Nummern sind fest: Sie dürfen nicht von einer Einstellung abhängen. */
 function praxisherz_termin_notfall(): string {
-    return '<div class="ph-t-notfall"><p><b>Notfall?</b> <span>Brustschmerz, Atemnot, Lähmung</span></p>' . praxisherz_termin_anruf('112', 'ph-t-112') . praxisherz_termin_anruf('116117', 'ph-t-116', '116 117') . '</div>';
+    return '<div class="ph-t-notfall"><p><b>Notfall?</b> <span>Brustschmerz oder plötzliche starke Atemnot</span></p>' . praxisherz_termin_anruf('112', 'ph-t-112') . praxisherz_termin_anruf('116117', 'ph-t-116', '116 117') . '</div>';
 }
 
 /**
@@ -1637,7 +1645,7 @@ function praxisherz_termin_formular(string $p, array $wege): string {
         . '<div class="ph-t-seite" data-seite="anruf"><p class="ph-t-gross">Bitte rufen Sie uns an</p><p class="ph-t-satz">Online gerade nicht möglich, bitte rufen Sie uns an.</p>'
         . praxisherz_termin_anruf($e['telefon'], 'ph-t-haupt') . '<p class="ph-t-klein">Praxis geschlossen? Ärztlicher Bereitschaftsdienst: <a href="tel:116117">116&nbsp;117</a></p><button type="button" class="ph-t-zweit ph-t-nochmal" hidden>Noch einmal versuchen</button>' . $melden . '</div>'
         . '<div class="ph-t-seite ph-t-laden" data-seite="laden" role="status" hidden>Freie Zeiten werden geladen …</div>'
-        . '<form class="ph-t-form" method="post" autocomplete="off" novalidate hidden><fieldset class="ph-af-sperre" disabled><p class="ph-t-nur">Nur Akutabklärung, keine anderen Anliegen.</p>'
+        . '<form class="ph-t-form" method="post" autocomplete="off" novalidate hidden><fieldset class="ph-af-sperre" disabled><p class="ph-t-nur">Nur für akute Beschwerden, keine anderen Anliegen.</p>'
         // Schritt 1: Worum geht es?
         . '<div class="ph-t-seite" data-seite="1" hidden><p class="ph-t-frage">Worum geht es? <small>Mehreres möglich</small></p><div class="ph-t-anlaesse" role="group" aria-label="Worum geht es?"></div>'
         . '<label class="ph-af-feld" for="' . esc_attr($p) . '-t-text">Oder schreiben Sie es kurz:</label><input id="' . esc_attr($p) . '-t-text" name="text" maxlength="120" autocomplete="off" placeholder="zum Beispiel: Ohr tut weh"><p class="ph-t-klein">Bitte ohne Namen.</p>'

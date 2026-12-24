@@ -101,7 +101,7 @@ if (($argv[1] ?? '') === 'prozess') {
         $d = json_decode($argv[3], true);
         update_option('praxisherz_hinweise_signaturschluessel', bin2hex(sodium_crypto_sign_publickey($paar)));
         if (!get_option('test_schluessel')) update_option('test_schluessel', base64_encode('PHQ1' . sodium_crypto_scalarmult_base(random_bytes(32)) . PraxisherzHomepage\Mlkem::erzeugen()['ek']));
-        if ($d['arten']) update_option('praxisherz_anfrage', ['schluessel' => get_option('test_schluessel'), 'arten' => $d['arten'], 'knopf' => true, 'termin' => '']); else delete_option('praxisherz_anfrage');
+        if ($d['arten']) update_option('praxisherz_anfrage', ['schluessel' => get_option('test_schluessel'), 'arten' => $d['arten'], 'knopf' => true, 'termin' => $d['termin'] ?? '']); else delete_option('praxisherz_anfrage');
         praxisherz_ablage_aelter(PRAXISHERZ_ANFRAGE_ZAEHLER, 9999999999);   // alle Tests kommen vom selben Anschluss
         $a = praxisherz_termine_abgleichen(['schluessel' => get_option('test_schluessel'), 'angebot' => array_map(static fn($z) => ['platz' => (time() + $z) . '.5', 'beginn' => time() + $z, 'ende' => time() + $z + 300, 'bis' => time() + $z - 900, 'zellen' => ["b.$z"]], $d['zeiten'])] + $d + uebertragung([]), time())[0];
         echo json_encode($a);
@@ -140,7 +140,19 @@ $nur = praxisherz_anfrage_knopf();
 check(str_contains($nur, '<span>Akuttermin</span></button>') && str_contains($nur, 'class="ph-anfrage ph-termin"') && !str_contains($nur, 'ph-af-huelle') && !str_contains($nur, 'class="ph-af"'), 'ohne Online-Anfrage zeigt das Fenster nur den Akuttermin');
 update_option('praxisherz_anfrage', ['schluessel' => $oeffentlich, 'arten' => ['rezept', 'sonstiges'], 'knopf' => true, 'termin' => 'https://termine.example.org/']);
 $beides = praxisherz_anfrage_knopf();
-check(str_contains($beides, '<span>Akuttermin · Rezept · Anfrage</span>') && strpos($beides, 'ph-t-kachel') < strpos($beides, 'ph-af-termin') && str_contains($beides, 'href="https://termine.example.org/"'), 'Kachel „Ich bin akut krank“ zuerst, „Termin buchen“ bleibt');
+check(str_contains($beides, '<span>Akuttermin · Rezept · Anfrage</span>') && strpos($beides, 'ph-t-kachel') < strpos($beides, 'ph-af-termin') && str_contains($beides, 'href="https://termine.example.org/"'), 'Kachel „Ich bin akut krank“ zuerst, der Link zur Terminbuchung bleibt');
+// Alle anderen Termine: dieselbe Kachel mit dem Link der Praxis, neben dem Akuttermin mit eigener Vorgabe; eigene Texte gelten unverändert
+check(str_contains($beides, '<b>Andere Termine ') && str_contains($beides, '<small>z. B. Vorsorge oder Impfung, öffnet neue Seite</small>') && !str_contains($beides, 'Termin buchen <svg') && !str_contains($beides, 'öffnet die Terminbuchung'), 'neben dem Akuttermin heißt sie „Andere Termine“');
+foreach ([[['af_termin' => 'Vorsorge buchen'], '<b>Vorsorge buchen ', '<small>z. B. Vorsorge oder'], [['af_termin_klein' => 'nicht bei Beschwerden'], '<b>Andere Termine ', '<small>nicht bei Beschwerden</small>'], [['af_termin_klein' => ''], '<b>Andere Termine ', '</b></span></a>']] as [$t, $titel, $klein]) {
+    update_option('praxisherz_texte', $t);
+    preg_match('~<a class="ph-af-kachel ph-af-termin".*?</a>~s', praxisherz_anfrage_knopf(), $m);
+    check(str_contains($m[0], $titel) && str_contains($m[0], $klein), 'eigener Text: ' . json_encode($t, JSON_UNESCAPED_UNICODE));
+}
+delete_option('praxisherz_texte');
+delete_option('praxisherz_termin');
+check(str_contains(praxisherz_anfrage_knopf(), '<b>Termin buchen ') && str_contains(praxisherz_anfrage_knopf(), '<small>öffnet die Terminbuchung in neuer Seite</small>'), 'ohne Akuttermin wie bisher');
+update_option('praxisherz_termin', ['an' => true, 'telefon' => '030 23125100']);
+check(str_contains($beides, 'Brustschmerz oder plötzliche starke Atemnot') && !str_contains($beides, 'Lähmung') && str_contains($beides, 'Nur für akute Beschwerden, keine anderen Anliegen.'), 'Notfallzeile und Hinweis');
 $kurz = $wp_kurzcodes['praxisherz_termin']([]);
 check(strpos($kurz, 'ph-termin"') > strpos($kurz, 'ph-t-zuerst') && str_contains($kurz, '<div hidden><div class="ph-anfrage" data-route'), 'Kurzcode beginnt mit dem Akuttermin, die Anfrage wartet dahinter');
 check(str_contains($beides, '<div hidden><div class="ph-anfrage ph-termin"'), 'im Fenster zuerst die Kacheln');
