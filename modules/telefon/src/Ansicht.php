@@ -599,7 +599,7 @@ class Ansicht {
             $o .= '<div class="pk-platz">' . \PraxisherzModul::patientKarte(['nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 't2med' => true, 'nummer' => (string)$p['nummer'], 'modul' => 'telefon',
                 'csrf' => (string)$c['csrf'], 'ohne' => ['sms'], 'info' => implode(' · ', array_filter([$geb !== '' ? 'geb. ' . $geb : '', (string)$p['nummer'] !== '' ? 'Nr. ' . $p['nummer'] : '']))],
                 '<form method="post" action="' . $b . '/sms">' . $csrf . '<input type="hidden" name="aktion" value="sms-vergessen">' . \PraxisherzModul::patientWeg('Patient vergessen', '', 'submit') . '</form>') . '</div>';
-        } else $o .= !empty($c['wahl']) ? '<div id="tf-sms-wahl" class="pk-platz tf-sms-wahl" data-nr="' . $h((string)($c['nr'] ?? '')) . '"></div>' : self::leereKarte('Kein Patient gewählt', 'Aus T2med aufrufen oder unten die Nummer eintragen.');
+        } else $o .= !empty($c['wahl']) ? '<div id="tf-sms-wahl" class="pk-platz pk-gleich tf-sms-wahl" data-nr="' . $h((string)($c['nr'] ?? '')) . '"></div>' : self::leereKarte('Kein Patient gewählt', 'Aus T2med aufrufen oder unten die Nummer eintragen.');
         $o .= $rueck;
         // Zuerst schreiben, daneben „Zuletzt gesendet“ (nur mit Inhalt)
         $zuletzt = '';

@@ -614,7 +614,7 @@ $o = aufruf($dir, '/telefon/rueckfragen', 'vorgaenge');
 check(str_contains($o, 'name="kurz"') && str_contains($o, 'href="/verwaltung/texte?weg=sms"') === false && str_contains($o, '#CODE=200') && str_contains(aufruf($dir, '/telefon/rueckfragen', 'statistik'), '#CODE=403'), 'Seite Rückfragen und Recht');
 $o = aufruf($dir, '/telefon/sms', 'vorgaenge');
 check(str_contains($o, 'SMS an Patienten') && str_contains($o, '#CODE=200') && str_contains(aufruf($dir, '/telefon/sms', 'statistik'), '#CODE=403'), 'Seite SMS und Recht: ' . substr($o, -300));
-check(!str_contains($o, 'id="tf-sms-wahl"') && str_contains(aufruf($dir, '/telefon/sms', 'vorgaenge,patienten'), 'id="tf-sms-wahl" class="pk-platz tf-sms-wahl" data-nr=""'), 'SMS: Patientenwahl nur mit Recht patienten');
+check(!str_contains($o, 'id="tf-sms-wahl"') && str_contains(aufruf($dir, '/telefon/sms', 'vorgaenge,patienten'), 'id="tf-sms-wahl" class="pk-platz pk-gleich tf-sms-wahl" data-nr=""'), 'SMS: Patientenwahl nur mit Recht patienten');
 check(str_contains(aufruf($dir, '/telefon/sms?nr=4711', 'vorgaenge,patienten'), 'data-nr="4711"'), 'SMS: gewählte Patientennummer bleibt (Verzeichnis leer ⇒ keine Nummern)');
 $o = aufruf($dir, '/telefon/rueckfragen?b=akte', 'vorgaenge', 'benutzer', ['aktion' => 'akte-einst', 'praxisherz-csrf' => $csrf, 'kuerzel' => 'WEB']);
 check(str_contains($o, 'Gespeichert.') && json_decode((string)file_get_contents("$dir/daten/antworttexte.json"), true) === ['kuerzel' => 'WEB'], 'Kürzel speichern: ' . substr($o, -300));

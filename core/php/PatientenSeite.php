@@ -87,7 +87,7 @@ final class PatientenSeite {
         $o = ($d['eintrag'] === null && !$d['neu'] ? $this->selbstHinweis((int)($d['selbst'] ?? 0)) : '');
         // Kopf mit dem Patienten über die ganze Breite, vor Liste und Eintrag (docs/MODUL-GESTALTUNG.md); ohne Eintrag bietet core.js dort den Patienten des Tabs an
         if ($art === 'patient' && $d['eintrag'] !== null) $o .= $this->karte($d['eintrag'], $d);
-        elseif ($art === 'patient' && !$d['neu']) $o .= '<div class="pk-platz" data-ph-angebot="' . V::h(Web::moduleCsrf($this->csrf, 'core')) . '"></div>';
+        elseif ($art === 'patient' && !$d['neu']) $o .= '<div class="pk-platz" data-ph-angebot="' . V::h(Web::moduleCsrf($this->csrf, 'core')) . '">' . self::leereKarte() . '</div>';
         $o .= '<div class="vz' . ($d['eintrag'] !== null || $d['neu'] ? ' vz-auf' : '') . '">';
         $o .= '<section class="card vz-liste"><form method="get" action="' . self::PFAD . '" class="vz-suche">' . ($art === 'fest' ? '<input type="hidden" name="art" value="fest">' : '')
             . ($d['filter'] !== '' ? '<input type="hidden" name="filter" value="' . V::h($d['filter']) . '">' : '')
@@ -363,6 +363,11 @@ final class PatientenSeite {
         $o = '<div class="vz-seg" role="radiogroup">';
         foreach ($werte as $w => $text) $o .= '<label><input type="radio" name="' . $name . '" value="' . V::h((string)$w) . '"' . ((string)$w === $an ? ' checked' : '') . $attr . '><span>' . V::h($text) . '</span></label>';
         return $o . '</div>';
+    }
+
+    /** Kein Patient geöffnet: leere Karte an derselben Stelle, damit Liste und Eintrag beim Öffnen möglichst wenig rutschen (am Handy unsichtbar, dort steht nur die Liste). */
+    private static function leereKarte(): string {
+        return '<div class="patient-karte vz-ohne"><div class="pk-marke neutral">' . V::icon('person') . '<span>Patient</span></div><div class="pk-text"><strong>Kein Patient gewählt</strong></div></div>';
     }
 
     /** Der geöffnete Patient als Kopf der Seite. */

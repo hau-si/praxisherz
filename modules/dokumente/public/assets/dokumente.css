@@ -681,10 +681,13 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
 @media (min-width: 761px) { .dk-raster:has(.dk-antwort) { grid-template-columns: minmax(0, 1fr); } .dk-raster:has(.dk-antwort) > .vg-spalte { display: none; } .dk-antwort .dk-innen > .dk-seiten { max-width: 1000px; } }
 /* Knopfleiste auch bei 1280 Punkt Breite in einer Zeile */
 @media (min-width: 761px) { .dk .start-tools .zaehler { margin-left: 0; } }
-@media (min-width: 761px) and (max-width: 1420px) { .dk .start-tools { gap: 6px; } .dk .start-tools .button { padding-left: 11px; padding-right: 11px; gap: 6px; } }
-/* Ab 1421 Punkt steht die Leiste auf jeder Seite neben dem Titel, immer rechtsbündig an derselben Stelle: dafür sind die Knöpfe etwas enger */
-@media (min-width: 1421px) { main.dk > .seitenkopf { flex-wrap: nowrap; } main.dk > .seitenkopf h1 { white-space: nowrap; } .dk .start-tools { flex-wrap: nowrap; } }
-@media (min-width: 1421px) and (max-width: 1680px) { .dk .start-tools { gap: 5px; } .dk .start-tools .button { padding-left: 9px; padding-right: 9px; gap: 6px; font-size: 13px; white-space: nowrap; } }
+@media (min-width: 761px) and (max-width: 1200px) { .dk .start-tools { gap: 6px; } .dk .start-tools .button { padding-left: 11px; padding-right: 11px; gap: 6px; } }
+/* Ab 1201 Punkt steht die Leiste wie in allen Modulen neben dem Titel (der Patientenkopf beginnt überall gleich hoch), immer rechtsbündig an derselben Stelle: dafür sind die Knöpfe
+   etwas enger, bis 1420 Punkt sind die Einstellungen nur das Zahnrad, bis 1300 Punkt stehen die anderen ohne Symbol da */
+@media (min-width: 1201px) { main.dk > .seitenkopf { flex-wrap: nowrap; } main.dk > .seitenkopf h1 { white-space: nowrap; } .dk .start-tools { flex-wrap: nowrap; } }
+@media (min-width: 1201px) and (max-width: 1420px) { main.dk .start-tools .button[data-nur-symbol] { width: 42px; padding: 0; gap: 0; justify-content: center; font-size: 0; } main.dk .start-tools .button[data-nur-symbol] .ico { width: 18px; height: 18px; } }
+@media (min-width: 1201px) and (max-width: 1300px) { main.dk .start-tools .button:not([data-nur-symbol]) > .ico { display: none; } }
+@media (min-width: 1201px) and (max-width: 1680px) { .dk .start-tools { gap: 5px; } .dk .start-tools .button { padding-left: 9px; padding-right: 9px; gap: 6px; font-size: 13px; white-space: nowrap; } }
 @media (max-width: 760px) {
   .dk-antwort .dk-innen { display: flex; flex-direction: column; }
   /* Schreiben, dann das Fax mit dem Ergebnis, erst danach Akte, Empfänger und Senden */
@@ -709,10 +712,11 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
 @media (max-width: 389px) { .dk .vg-kopf-knoepfe:has(> :nth-child(5)) > .ib { width: 34px; height: 34px; min-width: 0; min-height: 0; } }
 .dk .vg-spalte > .dk-fehlt-alle { margin: 0; }
 /* Schmale Fenster: sechs Knöpfe mit Zählern in einer Reihe, ohne über den Rand zu stehen */
-@media (min-width: 761px) and (max-width: 1100px) { main.dk .seitenkopf > .start-tools { gap: 4px; } main.dk .seitenkopf > .start-tools a.button:not([data-nur-symbol]) { padding: 0 8px; gap: 4px; } }
+@media (min-width: 761px) and (max-width: 1100px) { main.dk .seitenkopf > .start-tools { gap: 4px; } main.dk .seitenkopf > .start-tools a.button:not([data-nur-symbol]) { padding: 0 7px; gap: 4px; } main.dk .start-tools .button:not([data-nur-symbol]) > .ico { display: none; } }
 
 /* Tablet: Rand wie in den anderen Modulen, die Knöpfe brechen um, statt die Seite breiter zu machen */
-@media (min-width: 761px) and (max-width: 900px) { main.modul:has(> main.dk) { padding: 20px 16px 48px; } main.dk .seitenkopf.seitenkopf > .start-tools.start-tools { flex-wrap: wrap; } }
+@media (min-width: 761px) and (max-width: 900px) { main.modul:has(> main.dk) { padding: 20px 16px 48px; } main.dk .seitenkopf.seitenkopf > .start-tools.start-tools { flex-wrap: wrap; gap: 2px; } main.dk .seitenkopf > .start-tools a.button.button:not([data-nur-symbol]) { padding: 0 4px; } }
+@media (min-width: 761px) and (max-width: 940px) { main.dk .seitenkopf > .start-tools a.button.button:not([data-nur-symbol]) { font-size: 12px; } }
 
 /* Telefonat aus der Patientenkarte: nur Träger für den Vermerk am Dokument (dokumente.js) */
 .dk-telefonat { display: none; }
@@ -877,3 +881,5 @@ html.dk-lesen .zieh-meldung { z-index: 950; }
 @media (min-width: 1101px) { html.dk-lesen .dk-nk.unten { display: none; } }
 @media (max-width: 1100px) { .dk-lesekopf > .dk-nk { display: none; } }
 @media (max-width: 760px) { .dk .dk-nk .button { min-height: 44px; } .dk .dk-nkfeld .dk-nktext { min-height: 44px; font-size: 16px; } .dk .dk-nkfeld .button { width: 100%; justify-content: center; } }
+/* Leere Patientenkarte: Die Felder „Von Hand“ klappt das Skript ein; bis dahin (nur wenn der Browser Skripte ausführt) nicht erst zeigen, sonst rutscht die Seite beim Laden */
+@media (scripting: enabled) { html:not(.ph-da) .ph-wahl ~ .dk-pkform { display: none; } }

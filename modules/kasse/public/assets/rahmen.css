@@ -5,14 +5,15 @@ main.modul .settings-main, main.modul .settings-card { max-width: none; }
 .seitenkopf h1 { margin: 6px 0 0; }
 main.modul footer { text-align: left; padding: 8px 0 0; color: #5c6e69; font-size: 12px; }
 main.modul ul.checklist small, main.modul ol.checklist small, main.modul .checklist small { font-family: inherit; font-size: 13px; }
-/* Startseite: oben der Patient (start.js setzt --ks-kopf auf seine Höhe), links Rechnungen (Filter, Suche, Marken), rechts die eingebettete Kassenansicht */
+/* Startseite (der Rand der eingebetteten Ansicht, 4/2 px für die Fokusrahmen, liegt außerhalb: gleiche Kanten wie Kopf und Liste): oben der Patient (start.js setzt --ks-kopf auf seine Höhe), links Rechnungen (Filter, Suche, Marken), rechts die eingebettete Kassenansicht */
 main.modul { max-width: 1400px; }
 .start-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .button.mit-icon { display: inline-flex; align-items: center; gap: 8px; }
 .start-grid { display: grid; grid-template-columns: var(--liste, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .start-left { height: calc(100vh - 176px - var(--ks-kopf, 0px) - var(--ks-rueck, 0px)); min-height: 440px; display: flex; flex-direction: column; box-sizing: border-box; }
 .start-right { min-width: 0; }
-.work-frame { width: 100%; height: calc(100vh - 176px - var(--ks-kopf, 0px) - var(--ks-rueck, 0px)); min-height: 440px; border: 0; background: transparent; display: block; }
+@media (min-width: 1201px) { html:not(.ph-da) #pk-platz { min-height: 209px; } }        /* bis die Skripte laufen, danach start.js */
+.work-frame { width: calc(100% + 4px); height: calc(100vh - 172px - var(--ks-kopf, 0px) - var(--ks-rueck, 0px)); min-height: 440px; margin: -4px -2px 0; border: 0; background: transparent; display: block; }
 .inbox-list { overflow-y: auto; flex: 1; min-height: 0; scrollbar-width: thin; }
 .inbox-list:empty { display: none; }
 .tag.info { background: #e6eefb; color: #1f4f82; }

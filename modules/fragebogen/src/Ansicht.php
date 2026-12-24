@@ -749,7 +749,7 @@ final class Ansicht {
         // Patientenkarte der Basis (rot mit Herz „T2med“); fragebogen.js zeichnet sie, sobald ein Patient aus T2med im Tab gespeichert ist.
         // Ohne Patienten aus T2med: Auswahl aus dem Telefonbuch oder von Hand (Praxisherz.patientWahl), nur mit Recht zum Einladen.
         $ablage = $k->ohneAufrufBereit() || \PraxisherzGdt::an($k) ? 'Ausgefüllte Bögen werden mit Patientennummer und Geburtsdatum auch ohne Aufruf aus der Akte abgelegt.' : '';
-        $platz = '<div class="pk-platz"><div id="fb-patient"' . (self::$r['einladen'] ? ' data-wahl' : '') . '></div>' . (self::$r['einladen'] ? self::kontaktFelder($ablage) : '') . '</div>';
+        $platz = '<div class="pk-platz"><div id="fb-patient"' . (self::$r['einladen'] ? ' class="pk-gleich" data-wahl' : '') . '></div>' . (self::$r['einladen'] ? self::kontaktFelder($ablage) : '') . '</div>';
         $rechts = (self::$r['lesen'] && $zaehler['ohne'] > 0 ? '<div id="fb-wartet" data-offen="' . fb_h($e['id'] ?? '') . '"></div>' : '');
         $eReiter = $e ? Einladungen::reiter($e['status'], (int)$e['archiviert'], (string)$e['vertretung']) : '';
         if ($e) $rechts .= self::detail($k, $e, $eReiter);

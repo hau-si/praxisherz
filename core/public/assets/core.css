@@ -40,6 +40,7 @@ nav.menu a.current { background: var(--gruen-2); color: var(--gruen-10); font-we
 /* Platz für den Rollbalken immer freihalten: sonst springen Breite und Knopfleiste beim Wechsel zwischen kurzen und langen Seiten (19.12.2026) */
 html { scrollbar-gutter: stable; }
 main { flex: 1 1 0; min-width: 0; max-width: 1400px; padding: 32px 40px 48px; }
+@media (min-width: 761px) and (max-width: 900px) { main { padding: 20px 16px 48px; } }        /* Tablet hochkant: überall derselbe Rand */
 .solo { max-width: 560px; margin: 0 auto; padding: 40px 24px; }
 .solo .brand { padding: 0; margin-bottom: 26px; }
 .solo main { padding: 0; max-width: none; }
@@ -497,6 +498,14 @@ main.modul { max-width: 1400px; }
    grau von Hand. .schmal setzt core.js nach der Breite der Karte. */
 .pk-platz { grid-column: 1 / -1; min-width: 0; margin: 0 0 14px; }
 .pk-platz:empty { display: none; }
+/* Beim Laden ist der Platz schon frei, damit Liste und Arbeitsfläche nicht rutschen: für Kacheln und Offenes, bis core.js läuft (ph-da), und mit „pk-gleich“ für die leere Karte,
+   die das Skript des Moduls dort einsetzt */
+@media (min-width: 761px) {
+  .pk-gleich:empty, .pk-platz.pk-gleich:empty { display: block; min-height: 86px; }
+  html:not(.ph-da) .pk-platz:has(> .patient-karte[data-pk-wer]) { padding-bottom: 132px; }
+  html:not(.ph-da) .pk-platz:has(> .patient-karte[data-pk-ohne~="offen"]) { padding-bottom: 86px; }
+}
+@media (min-width: 761px) and (max-width: 1200px) { html:not(.ph-da) .pk-platz:has(> .patient-karte[data-pk-wer]:not([data-pk-ohne~="offen"])) { padding-bottom: 250px; } }
 .pk-platz .patient-karte { margin: 0; }
 .pk-platz :is(.ph-treffer, .ph-hand, .ph-ablage) { margin: 8px 0 0; }
 /* Eigene Angaben des Moduls zum Patienten (Fragebogen: Handynummer, E-Mail …): Streifen unten an der Karte */
@@ -545,6 +554,10 @@ button.pk-vers:hover { filter: brightness(.94); }
 .pk-ausk button:hover { background: var(--gruen-1); }
 .pk-notiz { display: inline-flex; align-items: center; align-self: center; gap: 6px; flex: 0 1 auto; min-width: 0; max-width: 34%; min-height: 34px; margin: 6px 4px; padding: 6px 12px; border-radius: 10px; background: var(--gelb-1); color: var(--gelb-6); font-size: 13px; text-decoration: none; }
 .pk-notiz:hover { background: var(--gelb-2); }
+/* langer Name (ab 31 Zeichen, core.js): etwas kleiner, und er bekommt zuerst seinen Platz, der Notizzettel den Rest (ganz im title) */
+.patient-karte.langer-name .pk-text strong { font-size: 20px; }
+.patient-karte.langer-name:not(.eng) > .pk-text { flex: 12 1 260px; max-width: max-content; margin-right: auto; }
+.patient-karte.langer-name:not(.eng) > .pk-notiz { flex: 1 1 160px; max-width: max-content; }
 .pk-notiz span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pk-notiz small { flex: none; font-size: 12px; }
 .pk-notiz .ico { width: 16px; height: 16px; flex: none; }
@@ -596,7 +609,7 @@ html.ohne-anker { overflow-anchor: none; }
 .pk-frage > .pk-stand, .pk-frage > .rueck { flex: 1 0 100%; margin: 0; }
 .pk-frage > .rueck > .pk-stand { flex: 0 1 auto; }
 .pk-schritte { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
-.pk-schritte :is(button, a.button), .pk-frage > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: 132px; min-height: 38px; margin: 0; padding: 6px 13px; border-radius: 10px; font-size: 14px; }
+.pk-schritte :is(button, a.button), .pk-frage > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: 108px; min-height: 38px; margin: 0; padding: 6px 13px; border-radius: 10px; font-size: 14px; }
 .pk-schritte svg.ico, .pk-frage > button svg.ico { width: 16px; height: 16px; flex: none; }
 .pk-schritte button.nein { color: var(--rot-10); }
 .pk-frage > button.pk-allem { margin-left: auto; }
@@ -1963,7 +1976,7 @@ form.box.wide > h2 { margin: 28px 0 12px; }
 /* Verzeichnis: rechte Karte beginnt mit der Liste; schmal zeigt die Seite entweder die Liste oder den gewählten Eintrag */
 .vz-zurueck { display: none; }
 @media (max-width: 1000px) {
-  .vz.vz-auf > .vz-liste, .vz-leer:not(:has(p + p)) { display: none; }
+  .vz.vz-auf > .vz-liste, .vz-leer:not(:has(p + p)), .pk-platz:has(> .vz-ohne) { display: none; }
   .vz.vz-auf > .vz-rechts > .vz-zurueck { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; min-height: 40px; color: var(--teal); font-weight: 650; text-decoration: none; }
   .vz-zurueck .ico { width: 18px; height: 18px; }
 }

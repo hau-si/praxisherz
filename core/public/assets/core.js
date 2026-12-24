@@ -3928,6 +3928,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   function platzieren(karte) {
     var breit = karte.clientWidth, raster = karte.querySelector('.pk-raster'), n, je;
     karte.classList.toggle('schmal', breit < 600); karte.classList.toggle('eng', breit < 900); karte.phBreite = breit;
+    var name = karte.querySelector('.pk-text strong'); karte.classList.toggle('langer-name', !!name && name.textContent.length > 30);
     if (!raster) return;
     n = Array.prototype.filter.call(raster.children, function (e) { return !e.hidden; }).length; raster.hidden = !n;
     je = breit < 600 ? Math.min(5, n) : n;
@@ -4859,7 +4860,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     s.lauf.then(function (stand) { if (gilt()) ruhig(function () { if (gilt()) einfuegen(karte, function () { zeichnen(karte, k, stand); }); }); });
   }
   var geplant = false;
-  function alle() { geplant = false; Array.prototype.forEach.call(document.querySelectorAll('.patient-karte'), function (karte) { alter(karte); if (karte.phKarte || karte.hasAttribute('data-pk-wer')) karteLaden(karte); }); }
+  function alle() { geplant = false; document.documentElement.classList.add('ph-da'); Array.prototype.forEach.call(document.querySelectorAll('.patient-karte'), function (karte) { alter(karte); if (karte.phKarte || karte.hasAttribute('data-pk-wer')) karteLaden(karte); }); }
   function planen() { if (!geplant) { geplant = true; requestAnimationFrame(alle); } }
   if (window.MutationObserver) new MutationObserver(planen).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-pk-wer', 'data-pk-ohne', 'data-pk-vorgang', 'data-pk-besuch', 'data-pk-liste'] });
   planen();
@@ -5159,9 +5160,9 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       if (j.error) melden(j.error); else suchen();
     }).catch(function () { auf.disabled = false; melden('Keine Verbindung zum Server.'); });
   });
-  var weg = window.Praxisherz.patientWeg(); weg.addEventListener('click', function () { P.vergessen(); platz.replaceChildren(); });
+  var weg = window.Praxisherz.patientWeg(), leer = platz.firstElementChild; weg.addEventListener('click', function () { P.vergessen(); if (leer) platz.replaceChildren(leer); else platz.replaceChildren(); });
   var g = /^(\d{4})-(\d{2})-(\d{2})$/.exec(p.geburtsdatum || '');
-  platz.appendChild(window.Praxisherz.patientKarte({ name: p.name, nachname: p.nachname, vorname: p.vorname, info: [g ? 'geb. ' + g[3] + '.' + g[2] + '.' + g[1] : '', p.nummer ? 'Nr. ' + p.nummer : ''].filter(Boolean).join(' · '),
+  platz.replaceChildren(window.Praxisherz.patientKarte({ name: p.name, nachname: p.nachname, vorname: p.vorname, info: [g ? 'geb. ' + g[3] + '.' + g[2] + '.' + g[1] : '', p.nummer ? 'Nr. ' + p.nummer : ''].filter(Boolean).join(' · '),
     t2med: !p.quelle, quelle: p.quelle, knoepfe: [auf, weg] }));
 })();
 
