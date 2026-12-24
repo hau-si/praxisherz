@@ -179,7 +179,7 @@ final class VerbandbuchAnsicht {
             $o .= '</ul></div>';
         }
         $o .= '<dl class="vb-daten"><div class="breit"><dt>Hergang</dt><dd>' . nl2br(pe_h($e['hergang'])) . '</dd></div>';
-        foreach (['Verletzung' => $e['verletzung'], 'Erste Hilfe' => $e['hilfe'], 'Geholfen hat' => $e['helfer'] . ', ' . $e['hilfe_um'] . ' Uhr', 'Zeugen' => $e['zeugen'] !== '' ? $e['zeugen'] : 'keine angegeben', 'Eingetragen' => $e['von']['name'] . ', ' . self::uhr($e['erstellt'])] as $t => $w) $o .= '<div><dt>' . $t . '</dt><dd>' . nl2br(pe_h($w)) . '</dd></div>';
+        foreach (['Verletzung' => $e['verletzung'], 'Erste Hilfe' => $e['hilfe'], 'Geholfen hat' => $e['helfer'] . ', ' . Verbandbuch::hilfeZeit($e), 'Zeugen' => $e['zeugen'] !== '' ? $e['zeugen'] : 'keine angegeben', 'Eingetragen' => $e['von']['name'] . ', ' . self::uhr($e['erstellt'])] as $t => $w) $o .= '<div><dt>' . $t . '</dt><dd>' . nl2br(pe_h($w)) . '</dd></div>';
         $o .= '</dl>';
         foreach ($e['nachtraege'] as $n) $o .= '<div class="vb-nachtrag"><small>Nachtrag · ' . pe_h($n['name'] . ', ' . self::uhr($n['zeit'])) . '</small><p>' . nl2br(pe_h($n['text'])) . '</p></div>';
         $o .= '<div class="vb-ergaenzen' . (self::$nachtrag !== null ? ' offen' : '') . '" id="nachtrag">' . str_replace('<form ', '<form autocomplete="off" data-nicht-merken ', Ansicht::form('verband-nachtrag', ['id' => $e['id']], '', $hier))
@@ -199,7 +199,7 @@ final class VerbandbuchAnsicht {
             . '<header><p class="nw-praxis">' . pe_h($praxis) . '</p><h1>Verbandbuch</h1><p class="nw-klein">Dokumentation der Ersten Hilfe · Vertraulich</p></header><dl class="vd-kasten"><h2>Unfall</h2><div class="ganz"><dt>Was ist passiert?</dt><dd>';
         foreach (Verbandbuch::ARTEN as $art => [$name]) $o .= $kreuz($art === $e['art'], $name);
         $o .= '</dd></div>' . $feld('Name der verletzten Person', $e['name'], 'halb') . $feld('Tag und Uhrzeit', Personal::d($e['tag']) . ', ' . $e['um']) . $feld('Ort', $e['ort']) . $feld('Hergang', $e['hergang'], 'ganz') . $feld('Verletzung', $e['verletzung'], 'halb') . $feld('Zeugen', $e['zeugen'], 'halb')
-            . '<h2>Erste Hilfe</h2>' . $feld('Was wurde getan?', $e['hilfe'], 'halb') . $feld('Wer hat geholfen?', $e['helfer']) . $feld('Uhrzeit', $e['hilfe_um']) . '</dl>';
+            . '<h2>Erste Hilfe</h2>' . $feld('Was wurde getan?', $e['hilfe'], 'halb') . $feld('Wer hat geholfen?', $e['helfer']) . $feld('Uhrzeit', Verbandbuch::hilfeZeit($e)) . '</dl>';
         if ($e['schritte']) {
             $o .= '<h2>Nächste Schritte</h2><ul class="vd-schritte">';
             foreach ($e['schritte'] as $x) $o .= '<li>' . $kreuz($x['erledigt'] !== null, $x['text']) . '<small>' . pe_h($x['erledigt'] ? date('d.m.Y, H:i', $x['erledigt']['zeit']) . ' Uhr · ' . $x['erledigt']['name'] : ($x['wann'] !== '' ? 'am ' . Personal::d($x['wann']) : 'offen')) . '</small></li>';

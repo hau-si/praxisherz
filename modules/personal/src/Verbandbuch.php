@@ -102,6 +102,11 @@ final class Verbandbuch {
         return $o;
     }
 
+    /** Uhrzeit der Ersten Hilfe; war sie erst am nächsten Tag, mit Datum. */
+    public static function hilfeZeit(array $e): string {
+        return $e['hilfe_um'] . ' Uhr' . ($e['hilfe_um'] < $e['um'] ? ' am ' . date('d.m.Y', (int)strtotime($e['tag'] . ' 12:00 +1 day')) : '');
+    }
+
     /** Schlüssel der angemeldeten Person in personen(). */
     public static function ich(string $login): string { $m = Personal::zumLogin($login, Zeiten::heute()); return $m ? 'ma:' . $m['id'] : 'k:' . $login; }
 
@@ -120,10 +125,9 @@ final class Verbandbuch {
         $jetzt = Zeiten::jetzt();
         if (strtotime("$tag $um") > $jetzt + 120) throw new InvalidArgumentException('Der Unfall kann nicht in der Zukunft liegen.');
         if ($tag < date('Y-m-d', (int)strtotime(Zeiten::heute() . ' 12:00 -' . self::JAHRE . ' years'))) throw new InvalidArgumentException('Tag: bitte prüfen, er liegt mehr als fünf Jahre zurück.');
-        // Kurz nach Mitternacht darf die Uhrzeit der Ersten Hilfe kleiner sein; sonst ist es ein Tippfehler.
+        // Kleinere Uhrzeit = am nächsten Tag geholfen (Sturz am Abend, versorgt am Morgen). Läge das in der Zukunft, ist es ein Tippfehler.
         $folgetag = $hilfeUm < $um;
-        if ($folgetag && (strtotime("$tag $hilfeUm") + 86400 - strtotime("$tag $um")) > 6 * 3600) throw new InvalidArgumentException('Die Erste Hilfe kann nicht vor dem Unfall liegen.');
-        if (strtotime("$tag $hilfeUm" . ($folgetag ? ' +1 day' : '')) > $jetzt + 120) throw new InvalidArgumentException('Die Erste Hilfe kann nicht in der Zukunft liegen.');
+        if (strtotime("$tag $hilfeUm" . ($folgetag ? ' +1 day' : '')) > $jetzt + 120) throw new InvalidArgumentException('Die Erste Hilfe kann nicht ' . ($folgetag ? 'vor dem Unfall' : 'in der Zukunft') . ' liegen.');
         $ort = is_string($d['ort'] ?? null) && $d['ort'] !== '' && $d['ort'] !== '-' ? Personal::zeile($d['ort'], 'Ort', 60) : Personal::zeile($d['ort_name'] ?? '', 'Ort', 60, true);
         if ($ort === '') throw new InvalidArgumentException('Bitte eintragen, wo es passiert ist.');
         $pflicht = static function (string $feld, string $was, int $max) use ($d): string { $t = Personal::text($d[$feld] ?? '', $was, $max); if ($t === '') throw new InvalidArgumentException($was . ' fehlt.'); return $t; };

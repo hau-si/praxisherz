@@ -160,6 +160,11 @@ foreach (['2028-02-29 13:00' => '2033-02-28', '2027-02-28 23:59:59' => '2032-02-
     check(V::aufraeumen() === 1, "$wann: am Tag nach $bis gelöscht");
 }
 $um('2026-12-23 12:00');
+// Sturz am Abend, Erste Hilfe am nächsten Morgen: geht, mit Datum in Ansicht und Druck (Tag weit genug zurück)
+$abend = date('Y-m-d', strtotime(\PraxisherzPersonal\Zeiten::heute() . ' 12:00 -3 days'));
+$x = V::eintrag(V::eintragen($d(['tag' => $abend, 'um' => '17:50', 'hilfe_um' => '08:00', 'wem' => '-', 'wem_name' => 'Gast Beispiel', 'helfer' => '-', 'helfer_name' => 'Eva Beispiel']), V::personen([]), $erika));
+check(V::hilfeZeit($x) === '08:00 Uhr am ' . date('d.m.Y', strtotime($abend . ' 12:00 +1 day')) && V::hilfeZeit(['hilfe_um' => '18:00'] + $x) === '18:00 Uhr', 'Erste Hilfe am nächsten Tag');
+$pdo->exec('DELETE FROM verbandbuch');
 $b = V::eintragen($d(['wem' => 'k:ben', 'art' => 'sturz', 'um' => '09:00']), $personen, $anna);
 $gast = V::eintragen($d(['wem' => '-', 'wem_name' => 'Max Mustermann', 'um' => '08:00']), $personen, $anna);
 Personal::loeschen($ma, $erika);
@@ -168,4 +173,5 @@ V::$auf = static fn(string $t): string => throw new RuntimeException('Schlüssel
 check(V::alle() === [] && V::$unlesbar === 3, 'falscher Schlüssel: gezählt statt Absturz');
 $um('2032-01-01 08:00');
 check(V::aufraeumen() === 3, 'Löschen braucht keinen Schlüssel');
+
 echo "Modul personal – Verbandbuch: OK\n";
