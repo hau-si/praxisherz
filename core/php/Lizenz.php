@@ -8,7 +8,7 @@ namespace Praxisherz\Core;
  * Webinterface nach dem Eintragen nicht mehr lesbar.
  *
  * Zustände: aus (keine Lizenzprüfung auf diesem Server) | ok | frist (Lizenz zählt nicht mehr als gültig, 21 Tage Zeit) | gesperrt
- * (Frist vorbei: Module außer Telefon und Fax sind gesperrt, die Verwaltung bleibt erreichbar).
+ * (Frist vorbei: Module außer Telefon und Dokumente sind gesperrt, die Verwaltung bleibt erreichbar).
  */
 final class Lizenz {
     public static string $state = '/var/lib/praxisherz/lizenz';
@@ -143,8 +143,8 @@ final class Lizenz {
     public function hinweis(): string {
         $s = $this->stand();
         return match ($s['zustand']) {
-            'frist' => 'Lizenz: ' . $s['grund'] . ' In ' . $s['rest_tage'] . ($s['rest_tage'] === 1 ? ' Tag' : ' Tagen') . ' (ab ' . date('d.m.Y', $s['sperre_ab']) . ') werden die Module außer Telefon und Fax gesperrt.',
-            'gesperrt' => 'Lizenz: ' . $s['grund'] . ' Die Module außer Telefon und Fax sind gesperrt' . ($s['status'] === 'pausiert' ? ', bis das Abo fortgesetzt wird.' : '.'),
+            'frist' => 'Lizenz: ' . $s['grund'] . ' In ' . $s['rest_tage'] . ($s['rest_tage'] === 1 ? ' Tag' : ' Tagen') . ' (ab ' . date('d.m.Y', $s['sperre_ab']) . ') werden die Module außer Telefon und Dokumente gesperrt.',
+            'gesperrt' => 'Lizenz: ' . $s['grund'] . ' Die Module außer Telefon und Dokumente sind gesperrt' . ($s['status'] === 'pausiert' ? ', bis das Abo fortgesetzt wird.' : '.'),
             'ok' => $s['bald'] ? 'Lizenz: Der Schlüssel läuft am ' . date('d.m.Y', $s['gueltig_bis']) . ' ab.' : '',
             default => '',
         };

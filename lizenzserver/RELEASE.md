@@ -1,5 +1,9 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.23
+
+- Download-Seite: Menüweg zum Lizenzschlüssel (Einrichtung → Updates → Lizenz), Proxmox ab 8.3, Einleitung der fertigen VM ohne Lizenzabfrage. Muss auf dem Webspace aktualisiert werden.
+
 ## 0.1.0-beta.22
 
 - Download-Seite: Kasten „Es klemmt?“ mit „Mit Claude fragen“ (öffnet claude.ai im Konto des Anwenders). Muss auf dem Webspace aktualisiert werden.

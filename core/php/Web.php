@@ -67,7 +67,7 @@ final class Web {
         if ($s['zustand'] !== 'gesperrt') return Response::redirect('/');
         $admin = (int)$this->session['user_admin'] === 1;
         $body = '<section class="card"><h2>Diese Anwendung ist gesperrt</h2><p>' . V::h($s['grund']) . ($s['status'] === 'pausiert' ? ' Solange es pausiert ist, sind die Module gesperrt.' : ' Die Frist von 21 Tagen ist abgelaufen.')
-            . ' Telefon und Fax laufen weiter; die Daten bleiben erhalten.</p>'
+            . ' Telefon und Dokumente (mit Fax) laufen weiter; die Daten bleiben erhalten.</p>'
             . '<p>' . ($admin ? '<a class="button" href="/verwaltung/lizenz">Lizenzschlüssel eintragen oder prüfen</a>' : 'Bitte wenden Sie sich an die Praxisleitung bzw. den Administrator.') . '</p></section>';
         return Response::html(V::page('Gesperrt', $body, $this->nav(), $this->config->practice));
     }
@@ -98,7 +98,7 @@ final class Web {
             . ($s['zustand'] !== 'ok' ? '<p class="error">' . V::h($l->hinweis()) . '</p>' : ($s['bald'] ? '<p class="error">' . V::h($l->hinweis()) . '</p>' : ''))
             . ($s['fehler'] !== '' ? '<p class="muted">Letzte Meldung der Prüfung: ' . V::h($s['fehler']) . '</p>' : '')
             . '<p class="muted">Die Lizenz wird einmal im Monat beim Herausgeber geprüft. Dabei werden nur der Schlüssel, eine zufällige Kennung dieses Servers und die Version übertragen, keine Praxis- oder Patientendaten. '
-            . 'Gelingt die Prüfung nicht oder läuft die Lizenz ab, bleiben 21 Tage Zeit; danach sind die Module außer Telefon und Fax gesperrt. Updates gibt es nur mit gültiger Lizenz.</p>'
+            . 'Gelingt die Prüfung nicht oder läuft die Lizenz ab, bleiben 21 Tage Zeit; danach sind die Module außer Telefon und Dokumente gesperrt. Updates gibt es nur mit gültiger Lizenz.</p>'
             . '<form method="post" action="/verwaltung/lizenz">' . $csrf . '<input type="hidden" name="aktion" value="pruefen"><button class="secondary"' . ($s['wartet'] ? ' disabled' : '') . '>Jetzt prüfen</button></form></section>'
             . $this->aboBereich($s, $csrf)
             . '<details class="fold"' . (in_array($s['status'], ['gueltig', 'pausiert'], true) ? '' : ' open') . '><summary><h2>Lizenzschlüssel ' . ($s['schluessel'] !== '' ? 'ändern' : 'eintragen') . '</h2></summary>'
@@ -146,7 +146,7 @@ final class Web {
                 . '<div class="abo-kacheln">'
                 . '<div class="abo-kachel"><strong>Stellen ändern</strong><small>Neue Kollegin, weniger Stunden, Weiterbildung: Die Abbuchung passt sich anteilig an.</small><a class="button ' . ($pausiert ? 'secondary' : 'primary') . '" href="#abo-stellen">Stellen ändern</a></div>'
                 . '<div class="abo-kachel"><strong>' . ($pausiert ? 'Abo fortsetzen' : 'Abo pausieren') . '</strong><small>' . ($pausiert ? 'Die Module werden sofort wieder freigeschaltet, die Abbuchung läuft weiter.'
-                    : 'Zum Beispiel bei längerer Schließung. In der Pause wird nichts abgebucht; die Module sind solange gesperrt, Telefon und Fax laufen weiter, die Daten bleiben.') . '</small>'
+                    : 'Zum Beispiel bei längerer Schließung. In der Pause wird nichts abgebucht; die Module sind solange gesperrt, Telefon und Dokumente (mit Fax) laufen weiter, die Daten bleiben.') . '</small>'
                 . $form($pausiert ? 'abo-fortsetzen' : 'abo-pause', $pausiert ? '<button class="primary"' . $aus . '>Fortsetzen</button>' : '<button class="secondary" data-frage="Abo pausieren? Die Module werden sofort gesperrt."' . $aus . '>Pausieren</button>') . '</div>'
                 . '<div class="abo-kachel"><strong>Zahlung und Rechnungen</strong><small>Zahlungsart ändern, Rechnungen laden oder kündigen – auf der Seite des Zahlungsdienstes.</small>'
                 . $form('abo-portal', '<button class="secondary"' . $aus . '>Öffnen</button>') . '</div></div>'
@@ -1718,7 +1718,7 @@ final class Web {
         $this->claimFirstAdmin((int)$session['user_id']);
         $access = $this->users->access((int)$session['user_id'])[$module] ?? null;
         if (!$access) return new Response(403);
-        // Lizenz abgelaufen und Frist vorbei: Module außer Telefon und Fax sind gesperrt; nginx leitet dann auf /gesperrt (Kopfzeile X-Praxisherz-Gesperrt).
+        // Lizenz abgelaufen und Frist vorbei: Module außer Telefon und Dokumente sind gesperrt; nginx leitet dann auf /gesperrt (Kopfzeile X-Praxisherz-Gesperrt).
         if ($this->liz()->gesperrt($module)) return (new Response(403))->with('X-Praxisherz-Gesperrt', 'lizenz');
         $zt = new Zeiten($this->db);
         if ((new Vertretungsanfrage($zt, $this->db))->einsammeln() && $this->connections) $zt->verteilen($this->connections, $this->config->practice);
@@ -2305,7 +2305,7 @@ final class Web {
     private function setupPage(string $token, ?string $error = null): Response {
         $info = $token === '' && $this->ersteEinrichtung() ? ['user_id' => null] : $this->users->setupInfo($token);
         if (!$info) return Response::html(V::page('Einrichtungslink ungültig', '<p>Der Link ist abgelaufen oder wurde schon verwendet. '
-            . 'Einen neuen Link erzeugt ein Admin (für Mitarbeiter) oder an der Server-Konsole: <code>sudo praxisherz-admin zuruecksetzen &lt;anmeldename&gt;</code></p>', null, $this->config->practice), 404);
+            . 'Einen neuen Link erzeugt ein Admin unter Einrichtung → Benutzer und Gruppen.</p><p>Gibt es noch kein Konto oder kommt kein Admin mehr hinein, geht es an der Server-Konsole: <code>sudo praxisherz-admin einrichtungslink</code> für das erste Konto, <code>sudo praxisherz-admin zuruecksetzen ANMELDENAME</code> für ein vorhandenes.</p>', null, $this->config->practice), 404);
         $user = $info['user_id'] ? $this->users->find($info['user_id']) : null;
         $body = V::error($error) . '<form method="post" action="/einrichten" class="box"><input type="hidden" name="t" value="' . V::h($token) . '">'
             . ($user ? '<p>Konto: <strong>' . V::h($user['login']) . '</strong></p>'
@@ -3745,7 +3745,7 @@ final class Web {
         $refresh = null;
         if ($schritt === 1) {
             $inhalt = '<h2>Schritt 1 von 5: Wie heißt Ihre Praxis?</h2><p class="muted">Der Name steht oben links, auf Belegen und Terminzetteln. Anschrift und Bankverbindung tragen Sie später unter Einrichtung → Praxisdaten ein.</p>'
-                . $form('praxis', V::input('praxis', 'Name der Praxis', 'text', $this->config->practice, 'maxlength="80" required placeholder="z. B. Praxis Dr. med. Erika Beispiel"') . $fuss('<button class="primary">Speichern und weiter</button>'));
+                . $form('praxis', V::input('praxis', 'Name der Praxis', 'text', $this->config->practice, 'maxlength="60" required placeholder="z. B. Praxis Dr. med. Erika Beispiel"') . $fuss('<button class="primary">Speichern und weiter</button>'));
         } elseif ($schritt === 2) {
             $gruppen = '';
             foreach (['MFA' => 'Medizinische Fachangestellte', 'Arzt' => 'Ärztin oder Arzt'] as $g => $t) $gruppen .= '<option value="' . $g . '">' . $t . ' (Gruppe ' . $g . ')</option>';
