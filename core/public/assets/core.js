@@ -3759,10 +3759,10 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       zahl.textContent = n + ' von ' + max + ' Zeichen' + (laengen ? ' (mit Link und Name der Praxis)' : '');
       zahl.classList.toggle('zuviel', n > max);
       vorschau.hidden = !/\{\{/.test(feld.value);
-      // In SMS stehen Anrede und Namen nur, wenn die Praxis es eingeschaltet hat (Texte::werte): Vorschau und Hinweis zeigen, was hinausgeht
-      const sms = ohneName && form.querySelector('[data-tx-max][value="sms"]:checked') ? ohneName : {};
-      vorschau.textContent = (Object.keys(sms).length ? 'Vorschau der SMS: ' : 'Vorschau: ') + einsetzen(feld.value, (name, ganz) => name in sms ? sms[name] : name in beispiele ? beispiele[name] : ganz).replace(/[ \t]{2,}/g, ' ').replace(/ ([,.!?])/g, '$1');
-      if (hinweis) hinweis.hidden = !Object.keys(sms).some((name) => new RegExp('\\{\\{\\s*' + name + '\\s*\\}\\}').test(feld.value));
+      // In SMS und E-Mails stehen Anrede und Namen nur, wenn die Praxis es eingeschaltet hat (Texte::werte): Vorschau und Hinweis zeigen, was hinausgeht
+      const ohne = ohneName && form.querySelector('[data-tx-max][value="sms"]:checked, [data-tx-max][value="mail"]:checked') ? ohneName : {};
+      vorschau.textContent = 'Vorschau: ' + einsetzen(feld.value, (name, ganz) => name in ohne ? ohne[name] : name in beispiele ? beispiele[name] : ganz).replace(/[ \t]{2,}/g, ' ').replace(/ ([,.!?])/g, '$1').replace(/,(?=[.!?](?:\s|$))/g, '');
+      if (hinweis) hinweis.hidden = !Object.keys(ohne).some((name) => new RegExp('\\{\\{\\s*' + name + '\\s*\\}\\}').test(feld.value));
     };
     // Neuer Text: „Zeigen in“ folgt dem Weg (Fax gibt es nur in Dokumente), bis jemand selbst wählt.
     const orte = [...form.querySelectorAll('[name="orte[]"][type=checkbox]')];

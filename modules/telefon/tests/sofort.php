@@ -102,7 +102,7 @@ $r = Sofort::termin($anna, $c, '2027-01-09', '10:30', true, 0);
 check(Vorgaenge::ort($c) === 'erledigt' && str_contains($job($r['job'])['text'], 'Samstag, 9. Januar'), 'trotz Warnung, wenn es so gewollt ist');
 // Dieselben Texte bei einem E-Mail-Anliegen per E-Mail
 $mailId = '20270105_081500_mail-0123456789ab';
-$mailV = ['id' => $mailId, 'ort' => 'offen', 'typ' => 'email', 'daten' => ['quelle' => 'email', 'email' => 'max@example.org', 'name' => 'Max Mustermann', 'betreff' => 'Termin'], 'kommentare' => [], 'stand' => Vorgaenge::stand($mailId)];
+$mailV = ['id' => $mailId, 'ort' => 'offen', 'typ' => 'email', 'daten' => ['quelle' => 'email', 'email' => 'max@example.org', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'betreff' => 'Termin'], 'kommentare' => [], 'stand' => Vorgaenge::stand($mailId)];
 check(Sofort::weg($mailV, null, ['bereit' => true, 'mail_bereit' => true]) === ['weg' => 'mail', 'an' => 'max@example.org', 'wem' => '', 'hinterlegt' => false, 'stimmt' => '', 'bisher' => ''] && Sofort::weg($mailV, null, ['bereit' => true]) === null, 'E-Mail-Anliegen: per E-Mail, nie per SMS');
 check(str_contains(Sofort::text(Sofort::TERMIN, $mailV, $anna->praxis(), 'mail', null, ['termin' => 'Freitag']), 'Freitag') && Sofort::text(Sofort::NICHT, $mailV, $anna->praxis(), 'mail', null) === '', 'Termin auch per E-Mail; „Nicht erreicht“ nur als SMS');
 
@@ -474,11 +474,25 @@ $mp = PraxisherzTelefon\Verzeichnis::nachPatientennummer('4711');
 $mt = static function (?array $p) use ($mv, $anna): string { $GLOBALS['tf_test_modul'] = $anna; return (new ReflectionMethod(Ansicht::class, 'mailTeil'))->invoke(null, $mv('neu@example.org'), 'neu', 'x', ['mail_bereit' => true, 'praxis_daten' => ['name' => 'Praxis Beispiel']], true, $p); };
 $bekannt = $mt($mp);
 check(str_contains($bekannt, 'name="stimmt"') && str_contains($bekannt, 'ist beim Patienten noch nicht hinterlegt'), 'E-Mail: Adresse lässt sich mit dem Senden bestätigen');
+// Der Haken lässt sich herausnehmen (die Tochter ruft an); schreibt jemand mit anderem oder ohne Namen, wird nichts zum Eintragen angeboten
+check(preg_match('/<input type="checkbox" name="stimmt" value="[a-f0-9]{16}" checked data-sms-stimmt="/', $bekannt) === 1 && str_contains($bekannt, 'Adresse stimmt, beim Patienten eintragen'), 'sichtbarer Haken statt verstecktem Feld');
+foreach ([['vorname' => 'Tanja'], ['vorname' => '', 'nachname' => '']] as $x) check(Sofort::kontakt(['daten' => $x + $mv('neu@example.org')['daten']] + $mailV, $mp, 'neu@example.org') === ['hinterlegt' => false, 'stimmt' => '', 'bisher' => ''], 'anderer Absender: Adresse wird nicht nebenbei die des Patienten');
 zentral("$dir/patienten", static fn(string $v) => $v::speichern((int)$mp['rid'], ['nachname' => 'Mustermann', 'vorname' => 'Max', 'geburt' => '01.02.1950', 'handy' => '0170 1234567', 'nummer' => '4711', 'geschlecht' => 'male', 'email' => 'max@example.org'], 'patient', 'anna'));
 $mp = PraxisherzTelefon\Verzeichnis::nachPatientennummer('4711');
 $gleich = static fn(string $h): string => preg_match('/<textarea[^>]*>(.*?)<\/textarea>/s', $h, $m) ? $m[1] : '?';
 check(!str_contains($mt($mp), 'Herr Mustermann') && $gleich($mt($mp)) === $gleich($mt(null)) && substr_count($mt($mp), 'data-sms-text=') === 1, 'andere Adresse hinterlegt: dieselbe Vorlage wie bei Unbekannten: ' . $gleich($mt($mp)));
 putenv('PRAXISHERZ_PATIENTEN_MELDUNGEN'); PraxisherzPatienten::$meldungen = null;
+
+// Fertige Antworten und SMS-Feld urteilen gleich – auch ohne Recht „patienten“ und wenn nur Name und Handynummer passen (kein Geburtsdatum genannt)
+zentral("$dir/patienten", static fn(string $v) => $v::speichern(0, ['nachname' => 'Handmann', 'vorname' => 'Hanna', 'geburt' => '08.09.1956', 'nummer' => '4795', 'handy' => '0160 5555555'], 'patient', 'anna'));
+$hanna = $neu(['name' => 'Hanna Handmann', 'geburtsdatum' => '', 'telefon' => '0160 5555555'] + $rx);
+foreach (['vorgaenge', 'vorgaenge,patienten'] as $r) {
+    $o = $web('/telefon/?bereich=neu&id=' . $hanna, 'anna', $r)[2];
+    check(str_contains($o, 'vorgang-sofort') && !str_contains($o, 'bei keinem zugeordneten Patienten hinterlegt') && !str_contains($o, 'data-sms-frage='), "hinterlegte Nummer gilt überall ($r)");
+}
+$fremdeNr = $neu(['name' => 'Hanna Handmann', 'geburtsdatum' => '', 'telefon' => '0160 6666666'] + $rx);
+$o = $web('/telefon/?bereich=neu&id=' . $fremdeNr, 'anna', 'vorgaenge')[2];
+check(!str_contains($o, 'vorgang-sofort') && str_contains($o, 'bei keinem zugeordneten Patienten hinterlegt'), 'Gegenprobe: andere Nummer');
 
 // Keine Namen und Nummern in Adressen der Seite und in den Hinweisen für die Startseite
 $o = $web('/telefon/?bereich=neu', 'anna', 'vorgaenge,waehlen')[2];

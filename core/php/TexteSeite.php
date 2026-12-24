@@ -116,7 +116,7 @@ final class TexteSeite {
         return '<label>' . $label . '<textarea name="' . $name . '" rows="' . $zeilen . '" required data-tx-text' . ($max ? ' data-tx-grenze="' . $max . '"' : '') . ($laengen ? ' data-tx-laengen="' . V::h((string)json_encode($laengen)) . '"' : '')
             . ($name === 'text' && !in_array('name', $this->t->nennen(), true) ? ' data-tx-sms="' . V::h((string)json_encode(Texte::werte('sms', [], []), JSON_UNESCAPED_UNICODE)) . '"' : '')
             . ' data-tx-beispiele="' . V::h((string)json_encode($werte, JSON_UNESCAPED_UNICODE)) . '">' . V::h($wert) . '</textarea></label><small class="muted tx-zahl" data-tx-zahl></small><p class="tx-vorschau" data-tx-vorschau hidden></p>'
-            . '<p class="muted" data-tx-ohne-name hidden>In SMS steht für die Anrede nur „Guten Tag“, Vor- und Nachname fallen weg: SMS können andere mitlesen. Das ist so eingestellt unter <a href="#nennen">Was Nachrichten nennen dürfen</a>.</p>';
+            . '<p class="muted" data-tx-ohne-name hidden>Für die Anrede steht nur „Guten Tag“, Vor- und Nachname fallen weg: SMS und E-Mails können andere mitlesen. Das ist so eingestellt unter <a href="#nennen">Was Nachrichten nennen dürfen</a>.</p>';
     }
 
     /** „Was Nachrichten nennen dürfen“ (Wunsch des Nutzers 24.12.2026): Vorgabe aus, einschalten nur ein Admin nach Bestätigung, ausschalten ohne Rückfrage. */

@@ -528,7 +528,7 @@ class Ansicht {
             . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '">' . self::naechstesFeld() . '<input type="hidden" name="aktion" value="vorgang-sms"><input type="hidden" name="id" value="' . $h((string)$v['id']) . '">'
             . (($sms['nein'] ?? false) ? '<p class="tf-sms-nein">' . self::sym('warnung') . ' Dieser Patient möchte keine SMS (Angabe im Patientenverzeichnis).</p>' : '')
             . FertigAnsicht::fremdText(['wem' => $fremd['wer'] ?? '', 'auch' => $fremd['auch'] ?? false] + $wem) . ($wem['fremd'] !== '' ? '<input type="hidden" name="fremd" value="' . $h($wem['fremd']) . '">' : '')
-            . FertigAnsicht::kontaktText($kontakt) . '<input type="hidden" name="ungeprueft" value="1">' . ($kontakt['stimmt'] !== '' ? '<input type="hidden" name="stimmt" value="' . $h($kontakt['stimmt']) . '">' : '')
+            . FertigAnsicht::kontaktText($kontakt) . '<input type="hidden" name="ungeprueft" value="1">' . FertigAnsicht::stimmtHaken($kontakt)
             . ($chips !== '' ? '<div class="vg-chips tf-sms-texte" role="group" aria-label="Antworttexte">' . $chips . '</div>' : '')
             . ($kiChips !== '' ? '<p class="tf-ki-vor muted">Vorschläge der KI – bitte vor dem Senden prüfen:</p><div class="vg-chips tf-sms-texte tf-ki-chips" role="group" aria-label="Vorschläge der KI">' . $kiChips . '</div>' : '')
             . ($kiFolgt !== '' ? '<p class="tf-ki-vor muted">' . self::sym('uhr') . ' Vorschläge: ' . $h($kiFolgt) . '</p>' : '')
@@ -538,7 +538,6 @@ class Ansicht {
             . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', !$bitte, '') : '')
             . ($offen && $akte ? self::haken('akte', 'Auch in die Akte (mit dem Text der SMS)', true, '', 'dokument') : '')
             . '<button class="' . ($kraeftig ? 'primary' : 'secondary') . ' mit-icon" type="submit" data-handy="an"' . FertigAnsicht::fremdFrage($wem) . '>' . self::sym('senden') . '<span data-senden-text>' . ($offen && !$bitte ? 'Senden und erledigt' : 'SMS senden') . '</span></button>'
-            . ($kontakt['stimmt'] !== '' ? '<small class="muted">Mit dem Senden wird die Nummer beim Patienten eingetragen.</small>' : '')
             . '<small class="muted">Nicht verschlüsselt: keine Befunde oder Diagnosen.' . self::hilfe('Höchstens ' . Antworttexte::MAX_TEXT . ' Zeichen.') . ' ' . self::texteLink('Texte ändern', '', 'sms') . '</small></form></section>';
     }
 
@@ -1542,7 +1541,7 @@ class Ansicht {
         return $o . '<section class="tf-weg tf-mail"><h3>' . self::sym('mail') . ' Antwort per E-Mail</h3><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
             . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '">' . self::naechstesFeld() . '<input type="hidden" name="aktion" value="vorgang-mail"><input type="hidden" name="id" value="' . $h((string)$v['id']) . '">'
             . self::mailAn($v, $patient, Vorgaenge::mailEmpfaenger($v, $patient), self::entwurf($v, 'an'), $frage)
-            . FertigAnsicht::kontaktText($kontakt) . '<input type="hidden" name="ungeprueft" value="1">' . ($kontakt['stimmt'] !== '' ? '<input type="hidden" name="stimmt" value="' . $h($kontakt['stimmt']) . '">' : '') . self::mailVon((array)($sms['mail_konten'] ?? []), self::entwurf($v, 'text') !== '' ? self::entwurf($v, 'von') : (string)($sms['mail_von'] ?? ''))
+            . FertigAnsicht::kontaktText($kontakt) . '<input type="hidden" name="ungeprueft" value="1">' . FertigAnsicht::stimmtHaken($kontakt) . self::mailVon((array)($sms['mail_konten'] ?? []), self::entwurf($v, 'text') !== '' ? self::entwurf($v, 'von') : (string)($sms['mail_von'] ?? ''))
             . ($chips !== '' ? '<div class="vg-chips tf-sms-texte" role="group" aria-label="Antworttexte">' . $chips . '</div>' : '')
             . ($kiChips !== '' ? '<p class="tf-ki-vor muted">Vorschläge der KI – bitte vor dem Senden prüfen:</p><div class="vg-chips tf-sms-texte tf-ki-chips" role="group" aria-label="Vorschläge der KI">' . $kiChips . '</div>' : '')
             . ($kiFolgt !== '' ? '<p class="tf-ki-vor muted">' . self::sym('uhr') . ' Vorschläge: ' . $h($kiFolgt) . '</p>' : '')

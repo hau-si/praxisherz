@@ -75,6 +75,8 @@ final class Sofort {
         $ausk = $mail ? null : self::fremd($v, $patient, $an);
         if ($ausk !== null) return ['hinterlegt' => $ausk['gilt'] && Verzeichnis::festName($an) === ''] + $o;
         if (($mail && ($v['daten']['echt'] ?? '') === 'nein') || (!$mail && self::smsNein($patient))) return $o;       // gefälschter Absender, keine SMS gewünscht: nichts zum Bestätigen
+        // Schreibt jemand mit anderem oder ohne Namen (Tochter, Pflegekraft), wird seine Adresse nicht nebenbei die des Patienten; dafür gibt es „beim Patienten speichern“
+        if ($mail && !\PraxisherzModul::selbst(trim((string)($v['daten']['vorname'] ?? '') . ' ' . (string)($v['daten']['nachname'] ?? '')), $patient)) return $o;
         $bisher = Verzeichnis::bisher($patient, $an);
         if ($bisher === null) return $o;
         return $bisher !== '' ? ['bisher' => $bisher] + $o : ['stimmt' => substr(hash('sha256', 'stimmt|' . ltrim((string)$patient['nummer'], '0') . '|' . mb_strtolower($an)), 0, 16)] + $o;

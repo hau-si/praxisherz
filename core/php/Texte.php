@@ -126,11 +126,11 @@ final class Texte {
 
     /**
      * „Was Nachrichten nennen dürfen“ (Vorgabe überall aus; einschalten nur ein Admin nach Bestätigung): Kennung => [Titel, was sich damit ändert, was andere dann mitlesen].
-     * Einzige Regel für alle Module: Sie geht mit dem Paket hinaus (nennen), gefragt wird PraxisherzModul::darfNennen(), Namen in SMS regelt werte().
+     * Einzige Regel für alle Module: Sie geht mit dem Paket hinaus (nennen), gefragt wird PraxisherzModul::darfNennen(), Namen in SMS und E-Mail regelt werte().
      * Sie gilt nur für hinterlegte Nummern und Adressen (Verzeichnis::seineNummer, seineAdresse); an alle anderen geht immer der neutrale Text.
      */
     public const NENNEN = [
-        'name' => ['Name des Patienten', 'SMS beginnen mit „Guten Tag Frau Mustermann“ statt „Guten Tag“. Auch Vorname und Nachname in Ihren eigenen SMS-Texten werden dann eingesetzt.', 'wie der Patient heißt und dass er bei Ihnen Patient ist'],
+        'name' => ['Name des Patienten', 'SMS und Antworten per E-Mail beginnen mit „Guten Tag Frau Mustermann“ statt „Guten Tag“. Auch Vorname und Nachname in Ihren eigenen Texten werden dann eingesetzt.', 'wie der Patient heißt und dass er bei Ihnen Patient ist'],
         'termin' => ['Terminart oder Grund des Termins', 'Nachrichten zu einem Termin nennen, worum es geht. Gilt für den Kalender, sobald er da ist; bisher nennt keine Nachricht den Grund eines Termins.', 'wegen welcher Untersuchung oder Behandlung der Patient kommt'],
         'erinnerung' => ['Grund der Erinnerung mit Organ', 'Der Recall schreibt „Ultraschallkontrolle Schilddrüse“ statt „Ultraschallkontrolle“.', 'welches Organ kontrolliert wird'],
     ];
@@ -161,15 +161,15 @@ final class Texte {
         return $out;
     }
 
-    /** Werte für Platzhalter auf diesem Weg: In einer SMS steht der Name des Patienten nur mit der Einstellung (nennen), sonst „Guten Tag“ und keine Namen. @param list<string> $nennen */
+    /** Werte für Platzhalter auf diesem Weg: In SMS und E-Mail steht der Name des Patienten nur mit der Einstellung (nennen), sonst „Guten Tag“ und keine Namen. @param list<string> $nennen */
     public static function werte(string $weg, array $werte, array $nennen): array {
-        return $weg !== 'sms' || in_array('name', $nennen, true) ? $werte : ['anrede' => 'Guten Tag', 'patient' => '', 'vorname' => '', 'nachname' => ''] + $werte;
+        return !in_array($weg, ['sms', 'mail'], true) || in_array('name', $nennen, true) ? $werte : ['anrede' => 'Guten Tag', 'patient' => '', 'vorname' => '', 'nachname' => ''] + $werte;
     }
 
     /** Platzhalter einsetzen (ein Durchgang: eingesetzte Werte werden nicht noch einmal gelesen); leere Werte fallen samt überzähligen Leerzeichen weg. */
     public static function einsetzen(string $text, array $werte): string {
         $out = (string)preg_replace_callback('/\{\{\s*([a-z_]+)\s*\}\}/', static fn(array $m): string => (string)($werte[$m[1]] ?? ''), $text);
-        return trim((string)preg_replace(['/[ \t]{2,}/', '/ ([,.!?])/', '/\n{3,}/'], [' ', '$1', "\n\n"], $out));
+        return trim((string)preg_replace(['/[ \t]{2,}/', '/ ([,.!?])/', '/,(?=[.!?](?:\s|$))/', '/\n{3,}/'], [' ', '$1', '', "\n\n"], $out));
     }
 
     /** Erste Telefonnummer aus „Kontakt“ der Praxisdaten (z. B. „Tel. 01234 56789 · info@…“). */

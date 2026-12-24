@@ -35,6 +35,14 @@ final class FertigAnsicht extends Ansicht {
         return '<p class="tf-kontakt">' . self::sym('info') . '<span>' . tf_h($t) . '</span></p>';
     }
 
+    /**
+     * Haken am Feld für selbst Geschriebenes: Nummer oder Adresse mit dem Senden beim Patienten eintragen. Ruft die Tochter an, nimmt man ihn heraus; dann fragt der
+     * Senden-Knopf nach (app.js, data-sms-stimmt), und eingetragen wird nichts.
+     */
+    public static function stimmtHaken(array $f): string {
+        return ($f['stimmt'] ?? '') === '' ? '' : '<label class="check"><input type="checkbox" name="stimmt" value="' . tf_h((string)$f['stimmt']) . '" checked data-sms-stimmt="' . tf_h(self::UNGEPRUEFT) . '"> ' . (str_contains((string)$f['an'], '@') ? 'Adresse' : 'Nummer') . ' stimmt, beim Patienten eintragen</label>';
+    }
+
     /** Der Text, der mit einem Klick hinausgeht, und an welche Nummer. */
     public static function sofortText(array $s): string {
         return '<p class="tf-sofort-text"><small>SMS an ' . tf_h(self::nummerLesbar($s['an'])) . ', danach erledigt:</small> ' . tf_h($s['text']) . '</p>' . self::fremdText($s) . self::kontaktText(['hinterlegt' => ($s['stimmt'] ?? '') === ''] + $s);

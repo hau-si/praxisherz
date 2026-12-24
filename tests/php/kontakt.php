@@ -114,7 +114,7 @@ check($b->post('/verwaltung/texte', ['aktion' => 'nennen', 'was' => 'name', 'an'
 // Einsetzen: eine Stelle für alle Module
 $w = ['anrede' => 'Guten Tag Herr Mustermann', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'praxis' => 'Praxis Beispiel'];
 $satz = static fn(string $weg, array $an): string => Texte::einsetzen('{{anrede}}, Ihr Rezept ist fertig, {{vorname}} {{nachname}}. Ihre {{praxis}}', Texte::werte($weg, $w, $an));
-check($satz('sms', []) === 'Guten Tag, Ihr Rezept ist fertig,. Ihre Praxis Beispiel' && !str_contains($satz('sms', ['termin', 'erinnerung']), 'Muster') && str_contains($satz('sms', ['name']), 'Herr Mustermann') && str_contains($satz('mail', []), 'Max Mustermann'), 'SMS ohne Namen: ' . $satz('sms', []));
+check($satz('sms', []) === 'Guten Tag, Ihr Rezept ist fertig. Ihre Praxis Beispiel' && !str_contains($satz('sms', ['termin', 'erinnerung']), 'Muster') && str_contains($satz('sms', ['name']), 'Herr Mustermann') && $satz('mail', []) === $satz('sms', []) && $satz('mail', ['name']) === $satz('sms', ['name']) && str_contains($satz('fax', []), 'Max Mustermann'), 'SMS und E-Mail ohne Namen: ' . $satz('sms', []));
 foreach (Texte::vorgabe() as $v) if (in_array('sms', $v['wege'], true)) check(str_starts_with(Texte::einsetzen($v['text'], Texte::werte('sms', $w, [])), 'Guten Tag, '), 'mitgelieferter Text ' . $v['titel']);
 check(!preg_match('/anrede|name|anliegen/i', Texte::NEUTRAL), 'neutraler Text');
 echo "kontakt ok\n";

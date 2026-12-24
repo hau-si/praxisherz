@@ -214,7 +214,7 @@ Klasse `core/php/Texte.php`). Module lesen nur; eigene Textlisten, eigene Signat
 $k->texte('sms');                       // Texte zum Anklicken für diesen Weg (sms|mail|fax), die im eigenen Modul erscheinen sollen, in der Reihenfolge der Praxis
 $k->texte('sms', 'karte');              // … für die Patientenkarte
 $k->textEinsetzen($t['text'], ['anrede' => PraxisherzModul::anrede($patient)]);   // Platzhalter; praxis, praxis_telefon und datum setzt die Hilfe selbst ein
-$k->textEinsetzen($t['text'], $werte, 'sms');                             // … in einer SMS: Anrede und Namen nur, wenn die Praxis es erlaubt
+$k->textEinsetzen($t['text'], $werte, 'sms');                             // … in SMS und E-Mail (sms|mail): Anrede und Namen nur, wenn die Praxis es erlaubt
 $k->darfNennen('termin');               // Was Nachrichten nennen dürfen: name | termin (Terminart, Grund des Termins) | erinnerung (Organ)
 $k->neutralerText();                    // der eine Text für nicht hinterlegte Nummern und Adressen („Bitte rufen Sie uns an“)
 $k->festerText('rechnung_mail', ['anhang' => '…', 'passwort' => '…']);     // fester Begleittext: ['betreff' => …, 'text' => …]
@@ -232,7 +232,7 @@ $k->darfTexte() ? PraxisherzModul::texteAdresse($t['id']) : '';            // Ad
   neutral. Bei E-Mails prüft `PraxisherzModul::selbst($absender, $patient)`, ob der Patient selbst geschrieben hat. Feste Begleittexte (Link, Passwort) und Betreffzeilen nennen keinen Namen.
 - **Was Nachrichten nennen dürfen** (`Texte::NENNEN`, Vorgabe überall aus; einschalten kann nur ein Admin mit angekreuzter Bestätigung, gespeichert werden Name und Zeit): Das Paket enthält dafür
   `nennen` = Liste der eingeschalteten Kennungen (`name`, `termin`, `erinnerung`). Fehlt das Feld (ältere Basis oder ein Auftrag von vor dem Update), gilt nichts davon; ältere Module übergehen es, bei ihnen
-  bleibt alles wie bisher. Die Regel für Namen steckt nur in `Texte::werte()`: **jede SMS mit eingesetzten Angaben ruft `textEinsetzen(…, 'sms')`**, dann wird `{{anrede}}` zu „Guten Tag“, und
+  bleibt alles wie bisher. Die Regel für Namen steckt nur in `Texte::werte()`: **jede SMS oder E-Mail mit eingesetzten Angaben ruft `textEinsetzen(…, 'sms')` bzw. `'mail'`**, dann wird `{{anrede}}` zu „Guten Tag“, und
   `{{vorname}}`, `{{nachname}}` und `{{patient}}` fallen weg. `termin` fragt der Kalender mit `darfNennen('termin')`, bevor Terminart oder Grund in eine Nachricht oder auf die Seite hinter dem Link kommt.
   `erinnerung` wertet der Recall der Basis aus. Rechnungen und Dokumente per E-Mail, Link- und Passwort-SMS und die Ansagen am Telefon nennen nie einen Namen, auch nicht mit dem Schalter.
 - **Alle Schalter gelten nur für hinterlegte Nummern und Adressen** (`PraxisherzPatienten::seine`, Abschnitt „Patientenverzeichnis“); an alle anderen geht `neutralerText()`, gleich ob der Patient bekannt ist.

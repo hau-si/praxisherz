@@ -65,7 +65,7 @@ final class Mitteilen {
             $fs['fest'] ?? false => $zu('Die Handynummer gehört ' . $fs['wem'] . '.'),
             ($e['einw_sms'] ?? '') === 'nein' => $zu('Der Patient möchte keine SMS.'),
             ($e['einw_sms'] ?? '') !== 'ja' => $zu('Einwilligung für SMS fehlt.'),
-            default => ['an' => $handy, 'grund' => '', 'frage' => $fs ? 'Nummer gehört auch ' . $fs['wem'] . '. Senden?' : ''],
+            default => ['an' => $handy, 'grund' => '', 'frage' => $fs ? 'Nummer gehört auch ' . $fs['wem'] . '. Senden?' : (Patientenpost::ungeprueft($e, $handy) ? 'Nummer noch nicht bestätigt. Senden?' : '')],
         };
         $mail = match (true) {
             !$bereit['mail'] => $zu('E-Mail ist nicht eingerichtet.'),
@@ -73,7 +73,7 @@ final class Mitteilen {
             $fm['fest'] ?? false => $zu('Die E-Mail-Adresse gehört ' . $fm['wem'] . '.'),
             ($e['einw'] ?? '') === 'nein' => $zu('Der Patient möchte keine E-Mails.'),
             ($e['einw'] ?? '') !== 'ja' => $zu('Einwilligung für E-Mail fehlt.'),
-            default => ['an' => $email, 'grund' => '', 'frage' => Patientenpost::ohneRueckfrage($e) ? '' : 'Nur mündlich zugestimmt. Senden?'],
+            default => ['an' => $email, 'grund' => '', 'frage' => Patientenpost::ungeprueft($e, $email) ? 'Adresse noch nicht bestätigt. Senden?' : (Patientenpost::ohneRueckfrage($e) ? '' : 'Nur mündlich zugestimmt. Senden?')],
         };
         $telefon = '';
         foreach ([...(array)($e['telefone'] ?? []), (string)($e['handy'] ?? '')] as $t) if ($telefon === '' && preg_match('/^\+?[0-9]{5,20}$/D', $n = (string)preg_replace('/[^0-9+]/', '', is_array($t) ? (string)($t['nummer'] ?? '') : (string)$t))) $telefon = $n;

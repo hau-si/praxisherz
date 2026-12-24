@@ -1287,7 +1287,8 @@ try {
             'akte' => $akte !== null ? ['patient' => $akte['patient'], 'bis' => (int)$akte['bis']] : ($darfVorgaenge ? ($ohneAkte !== null ? ['ohne' => $ohneAkte] : []) : null), 'akte_neu' => isset($_GET['akte']),
             'ich_name' => $k->name() ?: $k->benutzer(), 'gewaehlt' => $gewaehlt,
             // sicher zugeordneter Patient aus dem Telefonbuch (für den Namen in der SMS, wenn das Anliegen keinen lesbaren Namen hat)
-            'zugeordnet' => $patienten ? (($zp = Verzeichnis::zuordnen((array)$patienten)['p']) !== null && ($zp['sicher'] ?? false) ? $zp : null) : null, 'namen' => $namen, 'vielleicht' => $vielleicht, 'uebrig' => $uebrig, 'darf_waehlen_patient' => $darfVorgaenge && $darfPatienten,
+            // (dieselbe Regel wie beim Senden: sonst gälte seine Nummer im SMS-Feld als nicht hinterlegt und an den fertigen Antworten als hinterlegt)
+            'zugeordnet' => $auswahl !== null && ($darfPatienten || $darfVorgaenge) ? Sofort::patient($k, $auswahl) : null, 'namen' => $namen, 'vielleicht' => $vielleicht, 'uebrig' => $uebrig, 'darf_waehlen_patient' => $darfVorgaenge && $darfPatienten,
             'sms' => ['bereit' => $k->nachrichtenBereit()['sms'], 'mail_bereit' => $k->nachrichtenBereit()['mail'], 'mail_konten' => method_exists($k, 'mailKonten') ? $k->mailKonten() : [],
                 'mail_von' => $auswahl !== null && !isset($auswahl['fehler']) ? Vorgaenge::mailAbsender($k, $auswahl)[0] : '', 'praxis' => trim((string)($k->praxis()['name'] ?? '')), 'praxis_daten' => $k->praxis(), 'stand' => $stand]]
             + ($darfPatienten ? ['patienten' => $patienten ?? []] : []), $meldung, $fehler);

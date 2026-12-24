@@ -95,6 +95,37 @@ class TexteSeite(unittest.TestCase):
         pg.locator('#text textarea').fill('Ohne Platzhalter')
         self.assertTrue(pg.locator('[data-tx-vorschau]').is_hidden())
 
+    def test_vorschau_ohne_namen(self):
+        """SMS und E-Mail nennen in der Vorgabe keinen Namen: Vorschau und Hinweis zeigen es, ohne übrig gebliebene Satzzeichen. Im Fax bleibt alles stehen."""
+        pg = self.seite('neu')
+        pg.locator('#text textarea').fill('{{anrede}}, fertig, {{vorname}} {{nachname}}. Danke')
+        vorschau, hinweis = pg.locator('[data-tx-vorschau]'), pg.locator('[data-tx-ohne-name]')
+        self.assertEqual(vorschau.inner_text(), 'Vorschau: Guten Tag, fertig. Danke')
+        pg.locator('label', has_text='E-Mail').locator('input').check(force=True)
+        pg.locator('label', has_text='SMS').locator('input').uncheck(force=True)
+        self.assertEqual(vorschau.inner_text(), 'Vorschau: Guten Tag, fertig. Danke')
+        self.assertTrue(hinweis.is_visible())
+        pg.locator('label', has_text='Fax').locator('input').check(force=True)
+        pg.locator('label', has_text='E-Mail').locator('input').uncheck(force=True)
+        self.assertNotEqual(vorschau.inner_text(), 'Vorschau: Guten Tag, fertig. Danke')
+        self.assertTrue(hinweis.is_hidden())
+
+    def test_haken_nummer_stimmt(self):
+        """SMS-Feld am Anliegen (app.js des Telefons): Wer den Haken „Nummer stimmt“ herausnimmt, wird vor dem Senden gefragt."""
+        pg = self.browser.new_page()
+        self.addCleanup(pg.close)
+        pg.set_content('<section class="tf-sms"><form><input name="an" value="0170 1234567" data-sms-frei="Andere?"><input type="checkbox" name="stimmt" value="x" checked data-sms-stimmt="Trotzdem?">'
+                       '<button type="submit" data-handy="an">Senden</button></form></section>')
+        pg.add_script_tag(path=ROOT / 'modules/telefon/public/assets/app.js')
+        knopf, haken = pg.locator('button'), pg.locator('[name=stimmt]')
+        self.assertIsNone(knopf.get_attribute('data-frage'))
+        haken.uncheck()
+        self.assertEqual(knopf.get_attribute('data-frage'), 'Trotzdem?')
+        haken.check()
+        self.assertIsNone(knopf.get_attribute('data-frage'))
+        pg.locator('[name=an]').fill('0170 7654321')
+        self.assertEqual(knopf.get_attribute('data-frage'), 'Andere?')
+
     def test_neuer_text(self):
         pg = self.seite('neu')
         orte = '[name="orte[]"]:checked'

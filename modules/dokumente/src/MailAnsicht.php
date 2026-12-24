@@ -164,7 +164,7 @@ final class MailAnsicht extends Ansicht {
                     . '<textarea name="text" rows="9" maxlength="' . Mailarchiv::ANTWORT_MAX . '" required aria-label="Text der Antwort" data-dk-antworttext>' . dk_h($m['entwurf'] !== '' ? $m['entwurf'] : "Guten Tag,\n\nvielen Dank für Ihre Nachricht. ") . '</textarea>'
                     . '<div class="dk-klein">' . nl2br(dk_h($k->signatur())) . '<br>' . Textbausteine::link('Signatur ändern', 'signatur') . ($k->darfTexte() ? ' · ' : '') . Textbausteine::link('Texte ändern', '', 'mail') . '</div>'
                     . '<label class="dk-haken"><input type="checkbox" name="erledigt" value="1" checked> Danach als erledigt ablegen</label>'
-                    . '<button class="button primary mit-icon">' . self::ico('senden') . 'Senden</button><small class="muted">Nicht verschlüsselt: keine Befunde oder Diagnosen.</small>', '', 'data-nicht-merken') . '</details>';
+                    . '<button class="button primary mit-icon"' . (!$seine && !$wem && ($d['p_nachname'] !== '' || $d['p_nummer'] !== '') ? ' data-frage="Adresse nicht hinterlegt – senden?"' : '') . '>' . self::ico('senden') . 'Senden</button><small class="muted">Nicht verschlüsselt: keine Befunde oder Diagnosen.</small>', '', 'data-nicht-merken') . '</details>';
         }
         if ($d['status'] !== 'neu') $o .= '<details class="dk-alspdf"><summary>' . self::ico('pdf') . 'So kommt die E-Mail als PDF in die Akte</summary>' . self::seiten($d) . '</details>';
         return $o . '</div>' . self::seitenleiste($d, $personen, $k, 'eingang') . '</div></section>';

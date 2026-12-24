@@ -372,7 +372,7 @@ final class PraxisherzModul {
 
     /**
      * Platzhalter einsetzen; Name und Telefon der Praxis und das Datum kommen dazu. Angaben zum Patienten gibt das Modul in $werte mit. $weg = sms|mail|fax:
-     * bei einer SMS bleiben Anrede und Namen neutral, solange die Praxis sie nicht erlaubt hat (Texte::werte).
+     * bei SMS und E-Mail bleiben Anrede und Namen neutral, solange die Praxis sie nicht erlaubt hat (Texte::werte).
      */
     public function textEinsetzen(string $text, array $werte = [], string $weg = ''): string {
         self::texteLaden();
@@ -3112,7 +3112,8 @@ final class PraxisherzDaten {
             $f = ['Handy' => 'handy', 'E-Mail' => 'email', 'Rechnungen' => 'rechnung'][$z['was']];
             $m[$f] = $antwort[$f];
         }
-        return $m ? ['patient' => $auftrag['patient'], 'wer' => $wer] + $m : null;
+        // „Übernehmen“ klickt jemand vom Team, der bisher und neu gesehen hat: Handynummer und Adresse gelten damit als bestätigt (Verzeichnis::seineNummer)
+        return $m ? ['patient' => $auftrag['patient'], 'wer' => $wer] + (isset($m['handy']) || isset($m['email']) ? ['kontakt_bestaetigt' => true] : []) + $m : null;
     }
 
     /**

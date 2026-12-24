@@ -218,4 +218,21 @@ $l = Mitteilen::lage($k, Dokumente::eins($h));
 check($l['weg'] === 'sms' && str_contains($l['sms']['frage'], 'Tanja Beispiel') && Mitteilen::beimVidieren($k, Dokumente::eins($h), 'm_termin') === null, 'gemeinsame Nummer mit der Tochter: Rückfrage, nie über den Knopf beim Vidieren');
 check(str_contains(wirft(static fn() => Mitteilen::senden($k, $h, 'termin', 'sms', $erika, true, $marke($h), ['n0'], 0), 'Rückfrage fehlt'), 'Tanja Beispiel') && $auftraege() === [], 'nichts ging still hinaus');
 check(str_contains(Merkblatt::wege($k, $da)['sms']['frage'], 'Tanja Beispiel') && Merkblatt::wege($k, $da)['mail']['frage'] === '', 'Merkblatt fragt ebenso');
+// Nummer und Adresse nur aus einem Fragebogen, im Team noch nicht bestätigt: Befund und Merkblatt gehen nie ohne Rückfrage dorthin
+$z = 'Praxisherz\\Core\\Verzeichnis'; require_once dirname(__DIR__, 3) . '/core/php/Verzeichnis.php';
+mkdir("$dir/vz"); Patientenpost::$verzeichnis = null; $leeren();
+$alsBasis = static function (callable $f) use ($z, $dir): void { $z::$ordner = "$dir/vz"; $z::$nurLesen = false; $z::zuruecksetzen(); $f($z); $z::zuruecksetzen(); PraxisherzPatienten::$ordner = "$dir/vz"; };
+$max = ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-04-01'];
+$alsBasis(static function (string $v) use ($max): void {
+    $v::speichern(0, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'nummer' => '4711'], 'patient', 'Test');
+    check($v::melden(['format' => 1, 'patient' => $max, 'handy' => '+4915123456789', 'email' => 'max@example.org', 'einwilligung' => 'ja', 'einwilligung_sms' => 'ja'], 'fragebogen') === 'ok', 'aus dem Fragebogen');
+});
+$n = $neu(); $l = Mitteilen::lage($k, Dokumente::eins($n));
+check($l['sms']['frage'] === 'Nummer noch nicht bestätigt. Senden?' && $l['mail']['frage'] === 'Adresse noch nicht bestätigt. Senden?' && Mitteilen::beimVidieren($k, Dokumente::eins($n), 'm_termin') === null, 'unbestätigt: Rückfrage, nie über den Knopf beim Vidieren: ' . json_encode($l, JSON_UNESCAPED_UNICODE));
+check(str_contains(wirft(static fn() => Mitteilen::senden($k, $n, 'termin', 'sms', $erika, true, $marke($n), ['n0'], 0), 'Rückfrage fehlt'), 'noch nicht bestätigt') && $auftraege() === [], 'unbestätigt: nichts ging still hinaus');
+$w = Merkblatt::wege($k, $max);
+check($w['sms']['frage'] === 'Nummer noch nicht bestätigt. Senden?' && $w['mail']['frage'] === 'Adresse noch nicht bestätigt. Senden?', 'Merkblatt fragt ebenso');
+$alsBasis(static function (string $v) use ($max): void { check($v::melden(['format' => 1, 'patient' => $max, 'handy' => '+4915123456789', 'email' => 'max@example.org', 'kontakt_bestaetigt' => true], 'telefon') === 'ok', 'vom Team bestätigt'); });
+$l = Mitteilen::lage($k, Dokumente::eins($n)); $w = Merkblatt::wege($k, $max);
+check([$l['sms']['frage'], $l['mail']['frage'], $w['sms']['frage'], $w['mail']['frage']] === ['', '', '', ''], 'bestätigt: ohne Rückfrage: ' . json_encode([$l, $w], JSON_UNESCAPED_UNICODE));
 echo "dokumente: Befund mitteilen und Merkblätter ok\n";

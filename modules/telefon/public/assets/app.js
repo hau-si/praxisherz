@@ -998,9 +998,10 @@ document.addEventListener('click', (e) => {
   };
   const pruefen = (e) => {
     const form = e.target.closest && e.target.closest('.tf-sms-neu form, .tf-sms form, .tf-mail form');
-    const knopf = form && form.querySelector('[data-sms-frage], [data-sms-frei]') && form.querySelector('button[data-handy], button[data-tf-senden]');
+    const knopf = form && form.querySelector('[data-sms-frage], [data-sms-frei], [data-sms-stimmt]') && form.querySelector('button[data-handy], button[data-tf-senden]');
     if (!knopf) return;
-    const wahl = ziel(form), frage = (wahl && wahl.dataset.smsFrage) || getippt(form);
+    const wahl = ziel(form), haken = form.elements.stimmt;
+    const frage = (wahl && wahl.dataset.smsFrage) || getippt(form) || (haken && !haken.checked ? haken.dataset.smsStimmt : '');
     if (frage) knopf.setAttribute('data-frage', frage); else knopf.removeAttribute('data-frage');
   };
   document.addEventListener('input', pruefen);
