@@ -104,10 +104,30 @@ Zeit::$jetzt = (int)$n['ab'] - 1; Online::schritt($k);
 check(ausgang() === [], 'eine Sekunde vorher noch nicht');
 Zeit::$jetzt++; Online::schritt($k); Online::schritt($k);
 $sms = ausgang();
-check(count($sms) === 1 && preg_match('~^Praxis Dr\. Beispiel: Ihr Termin Di 12\.01\., 10:25 Uhr\. Absagen: https://www\.example\.org/\?pt#([A-Za-z0-9_-]{22})$~D', $sms[0]['text'], $m) === 1, 'SMS: ' . json_encode($sms, JSON_UNESCAPED_UNICODE));
+check(count($sms) === 1 && preg_match('~^Guten Tag, Ihr Termin ist am Dienstag, 12\. Januar um 10:25 Uhr\. Absagen: https://www\.example\.org/\?pt#([A-Za-z0-9_-]{22}) Ihre Praxis Dr\. Beispiel$~D', $sms[0]['text'], $m) === 1, 'SMS: ' . json_encode($sms, JSON_UNESCAPED_UNICODE));
 $code = $m[1];
 check(!str_contains((string)file_get_contents("$dir/daten/kalender.db"), $code), 'der Code steht nirgends');
 leeren();
+// Eine SMS, auch am längsten Tag. Ob der Gruß entfällt, hängt nur an Praxisname und Adresse: jeden Tag derselbe Wortlaut, für bekannt und unbekannt, ohne Punkt am Link
+$adresse = Speicher::wert('online_adresse');
+foreach ([['Praxis Dr. med. B. Beispiel', 'https://www.praxis-beispielort.de', ''], ['Praxis Dr. Beispiel', 'https://www.example.org', 'Guten Tag, ']] as [$name, $url, $gruss]) {
+    verbinden($dir, [], [], ['texte' => ['praxis' => ['name' => $name, 'telefon' => ''], 'nennen' => []]]);
+    Speicher::setzen('online_adresse', $url);
+    $lang = 0;
+    foreach (['2027-09-23' => 'Donnerstag, 23. September', '2027-01-18' => 'Montag, 18. Januar', '2027-05-04' => 'Dienstag, 4. Mai'] as $tag => $wort) foreach (['+491701234567', '+491709999999'] as $nr) {
+        $text = Nachricht::onlineText(modul($dir), ['tag' => $tag, 'uhr' => '10:25', 'handy' => $nr] + Termine::eins($k, $t['id']), 'neu');
+        check($text === "{$gruss}Ihr Termin ist am $wort um 10:25 Uhr. Absagen: $url/?pt#$code Ihre $name", 'Wortlaut: ' . $text);
+        $lang = max($lang, mb_strlen($text));
+        $text = Nachricht::onlineText(modul($dir), ['tag' => $tag, 'uhr' => '10:25', 'handy' => $nr] + Termine::eins($k, $t['id']), 'absage');
+        check($text === "Guten Tag, Ihr Termin am $wort um 10:25 Uhr ist abgesagt. Ihre $name", 'Absage: ' . $text);
+    }
+    check($lang > 145 && $lang <= 160, "$name: $lang Zeichen am längsten Tag");
+}
+check(mb_strlen('Praxis Dr. med. B. Beispiel') === 27 && strlen('https://www.praxis-beispielort.de') === 33, 'Längen wie verlangt');
+Speicher::setzen('online_adresse', 'https://www.example.org/' . str_repeat('a', 170));
+check(Nachricht::onlineText(modul($dir), Termine::eins($k, $t['id']), 'neu') === 'Guten Tag, Ihr Termin ist am Dienstag, 12. Januar um 10:25 Uhr. Ihre Praxis Dr. Beispiel', 'überlange Adresse: lieber ohne Link als gar nicht');
+Speicher::setzen('online_adresse', $adresse);
+verbinden($dir, [], [], $texte());
 
 // Dieselbe Buchung noch einmal (Quittung verloren): nichts doppelt
 eingang($b, $t ? Speicher::zeile('SELECT platz FROM online_eingang WHERE buchung = ?', [$b])['platz'] : '', ['buchung' => $b] + PATIENT);
@@ -122,7 +142,7 @@ sagtAb($code); Online::schritt($k);
 check(Termine::eins($k, $t['id'])['stand'] === 'abgesagt' && in_array($b, soll()['frei'], true) && in_array('10:25', team(), true), 'abgesagt, Zeit frei');
 sagtAb($code); Online::schritt($k);
 Zeit::$jetzt += 200; Online::schritt($k);
-check(count($sms = ausgang()) === 1 && $sms[0]['text'] === 'Praxis Dr. Beispiel: Ihr Termin Di 12.01., 10:25 Uhr ist abgesagt.', 'eine Bestätigung der Absage');
+check(count($sms = ausgang()) === 1 && $sms[0]['text'] === 'Guten Tag, Ihr Termin am Dienstag, 12. Januar um 10:25 Uhr ist abgesagt. Ihre Praxis Dr. Beispiel', 'eine Bestätigung der Absage');
 leeren();
 bote();
 // Wieder online geht sie erst zur vollen zehnten Minute, gesammelt

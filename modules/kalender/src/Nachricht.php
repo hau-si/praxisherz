@@ -23,12 +23,17 @@ final class Nachricht {
         $anrede = $eigen && $k->darfNennen('name') ? $k->textEinsetzen('{{anrede}}', ['anrede' => \PraxisherzModul::anrede($t['patient'])], 'sms') : '';
         $was = $eigen && $k->darfNennen('termin') ? ' (' . $t['art_name'] . ')' : '';
         $hinweis = $eigen && $art === 'neu' && $t['hinweis'] !== '' ? ' ' . $t['hinweis'] : '';
+        return self::fassen($k, $anrede, $was, $wann, static fn(string $w): string => $w . match ($art) {
+            'verlegt' => ' ist jetzt am ' . $wann . '. Der bisherige Termin entfällt.',
+            'absage' => ' am ' . $wann . ' entfällt leider. Bitte rufen Sie uns an.',
+            default => ' ist am ' . $wann . '.',
+        } . $hinweis);
+    }
+
+    /** Anrede, „Ihr Termin“, $satz(Terminart) und Unterschrift. */
+    private static function fassen(\PraxisherzModul $k, string $anrede, string $was, string $wann, \Closure $satz): string {
         foreach ([$anrede, ''] as $a) foreach ([$was, ''] as $w) {
-            $text = ($a !== '' ? $a : 'Guten Tag') . ', Ihr Termin' . $w . match ($art) {
-                'verlegt' => ' ist jetzt am ' . $wann . '. Der bisherige Termin entfällt.',
-                'absage' => ' am ' . $wann . ' entfällt leider. Bitte rufen Sie uns an.',
-                default => ' ist am ' . $wann . '.',
-            } . $hinweis . ' ' . self::gruss($k);
+            $text = ($a !== '' ? $a : 'Guten Tag') . ', Ihr Termin' . $satz($w) . ' ' . self::gruss($k);
             if (mb_strlen($text) <= 320) break 2;
         }
         // Neutral soll sie in eine SMS passen, auch am längsten Tag („Donnerstag, 24. September um 10:00 Uhr“ hat 38 Zeichen; so ändert sich der Wortlaut nicht je nach Datum): Bei langem Praxisnamen entfällt der Gruß.
@@ -38,7 +43,7 @@ final class Nachricht {
 
     /** Unterschrift: „Ihre Praxis Dr. Beispiel“; heißt sie nicht „…praxis“, nur ihr Name. */
     private static function gruss(\PraxisherzModul $k): string {
-        $praxis = mb_substr(trim((string)preg_replace('/\s+/u', ' ', $k->praxis()['name'])), 0, 60);
+        $praxis = Woerter::praxis($k)[0];                                                            // auch im Hintergrunddienst
         return $praxis === '' ? 'Ihre Arztpraxis' : (preg_match('/^\S*praxis\b/iu', $praxis) ? 'Ihre ' : '') . $praxis;
     }
 
@@ -118,19 +123,16 @@ final class Nachricht {
     /** Wortlaut; Name, Terminart und Hinweissatz nur mit Freigabe der Praxis und nur an die beim Patienten hinterlegte Nummer. */
     public static function onlineText(\PraxisherzModul $k, array $t, string $art): string {
         $eigen = \PraxisherzPatienten::seine(Kontakt::eintrag($t['patient']), $t['handy']);
-        $praxis = Woerter::praxis($k)[0];
-        $anrede = $eigen && $k->darfNennen('name') ? $k->textEinsetzen('{{anrede}}', ['anrede' => \PraxisherzModul::anrede($t['patient'])], 'sms') . ', ' : '';
+        $anrede = $eigen && $k->darfNennen('name') ? $k->textEinsetzen('{{anrede}}', ['anrede' => \PraxisherzModul::anrede($t['patient'])], 'sms') : '';
         $was = $eigen && $k->darfNennen('termin') ? ' (' . $t['art_name'] . ')' : '';
-        $hinweis = $was !== '' && $art === 'neu' && $t['hinweis'] !== '' ? ' ' . $t['hinweis'] : '';
-        $wann = Zeit::kurz($t['tag']) . ', ' . $t['uhr'] . ' Uhr';
+        $hinweis = $t['hinweis'] !== '' ? ' ' . $t['hinweis'] : '';
+        $wann = Zeit::satz($t['tag'], $t['uhr']);
         $adresse = Speicher::wert('online_adresse');
         $kennung = (string)(Speicher::zeile("SELECT buchung FROM online_eingang WHERE termin = ? AND art = 'buchung'", [$t['id']])['buchung'] ?? '');
-        $link = $art === 'neu' && $adresse !== '' && $kennung !== '' ? ' Absagen: ' . $adresse . '/?pt#' . Termine::absageCode($k, $kennung) : '';
-        foreach ([[$anrede, $was, $hinweis], ['', $was, $hinweis], ['', '', ''], ['', '', '']] as $i => [$a, $w, $h]) {
-            $text = ($praxis !== '' ? $praxis : 'Ihre Arztpraxis') . ': ' . $a . 'Ihr Termin ' . $wann . $w . ($art === 'absage' ? ' ist abgesagt.' : '.') . $h . ($i < 3 ? $link : '');
-            if (mb_strlen($text) <= 320) break;
-        }
-        return $text;
+        $link = $adresse !== '' && $kennung !== '' ? ' Absagen: ' . $adresse . '/?pt#' . Termine::absageCode($k, $kennung) : '';
+        if (mb_strlen($link) > 180) $link = '';                                                       // sonst über 320 Zeichen, gleich bei wem und an welchem Tag
+        return self::fassen($k, $anrede, $was, $wann, static fn(string $w): string => $w . ($art === 'absage' ? ' am ' . $wann . ' ist abgesagt.'
+            : ' ist am ' . $wann . '.' . ($w !== '' ? $hinweis : '') . $link));                       // direkt hinter dem Link nie ein Punkt: Am Handy gehörte er zur Adresse
     }
 
     /** Noch nicht verschickte SMS zurücknehmen. false = zu spät. */

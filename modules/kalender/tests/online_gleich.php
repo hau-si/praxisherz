@@ -106,7 +106,7 @@ foreach ([[], ['nennen' => ['name', 'termin']]] as $runde => $texte) foreach ($f
     $soll ??= $bild;
     check($bild === $soll, "$name sieht außen anders aus: " . json_encode([$soll, $bild], JSON_UNESCAPED_UNICODE));
 }
-check($soll['sms'] === ['+491701234567', 'Praxis Dr. Beispiel: Ihr Termin Di 12.01., 10:25 Uhr. Absagen: https://www.example.org/?pt#…', 1], json_encode($soll['sms'], JSON_UNESCAPED_UNICODE));
+check($soll['sms'] === ['+491701234567', 'Guten Tag, Ihr Termin ist am Dienstag, 12. Januar um 10:25 Uhr. Absagen: https://www.example.org/?pt#… Ihre Praxis Dr. Beispiel', 1], json_encode($soll['sms'], JSON_UNESCAPED_UNICODE));
 
 // ---- Abbruch an jeder Stelle: Der nächste Schritt holt nach, nichts doppelt, nichts verloren ----
 [$dir, $k] = neuePraxis();
