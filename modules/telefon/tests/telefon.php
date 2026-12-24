@@ -333,7 +333,8 @@ check(count($ls) === 1 && $ls[0]['daten']['anliegen'] === "Danke 😊\nBrauche i
 check(Vorgaenge::zumSmsAuftrag($sJob) === $rid && Vorgaenge::zumSmsAuftrag('20261220-080500-000000000000') === null && Vorgaenge::zumSmsAuftrag('../x') === null, 'Bezug zur letzten SMS der Praxis');
 $html = $alle($ls, 'neu', $ks->csrf());
 check(str_contains($html, '&lt;b&gt;die Karte') && str_contains($html, '/?id=' . $rid . '">früheres Anliegen öffnen') && str_contains($html, 'data-quelle="sms"'), 'SMS auf der Seite mit Verweis auf das frühere Anliegen');
-check(\PraxisherzTelefon\Sofort::weg($ls[0], null, ['bereit' => true]) === ['weg' => 'sms', 'an' => '+491701234567', 'wem' => ''] && \PraxisherzTelefon\Ki::fuerAntwort($ls[0]), 'Antwort geht als SMS an den Absender');
+$smsWeg = \PraxisherzTelefon\Sofort::weg($ls[0], null, ['bereit' => true]);
+check(array_slice((array)$smsWeg, 0, 3) === ['weg' => 'sms', 'an' => '+491701234567', 'wem' => ''] && $smsWeg['hinterlegt'] === false && \PraxisherzTelefon\Ki::fuerAntwort($ls[0]), 'Antwort geht als SMS an den Absender');
 check(str_starts_with(\PraxisherzTelefon\Akte::text($ls[0]), 'Nachricht an die Praxis – SMS: Anliegen: Danke') && \PraxisherzTelefon\Uebersicht::titel($ls[0]) === 'SMS', 'Text für die Akte');
 Vorgaenge::loeschen($ls[0]['id']); Vorgaenge::loeschen($ls[0]['id']);
 // E-Mail-Anliegen (Auftrag des Nutzers 19./20.12.2026): Dokumente legt E-Mails von Patienten verschlüsselt in dokumente_telefon/anfragen ab.
