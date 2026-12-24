@@ -128,29 +128,32 @@ final class FensterAnsicht extends Ansicht {
             $w = $wer[$e['nummer']] ??= Anrufer::wer($e['nummer']);
             $name = $w['name'] !== '' ? $w['name'] : ($e['nummer'] === '' ? 'Nummer unterdrückt' : $e['nummer']);
             [$text, $ton] = Anrufer::ERGEBNIS[$e['art']];
-            $o .= '<li><span class="ff-l-zeit">' . $h(Anrufer::wann($e['zeit'])) . '</span><span class="ff-l-name"><strong>' . $h($name) . '</strong><small class="ff-l-' . $ton . '">' . $h($text) . '</small></span>'
+            $o .= '<li><span class="ff-l-zeit">' . $h(Anrufer::wann($e['zeit'])) . '</span><span class="ff-l-name"><strong>' . $h($name) . '</strong>' . ($w['fuer'] !== '' ? '<small>' . $h($w['fuer']) . '</small>' : '') . '<small class="ff-l-' . $ton . '">' . $h($text) . '</small></span>'
                 . ($e['nummer'] !== '' ? '<button type="button" class="ib" data-ff-ruf="' . $h($e['nummer']) . '" title="' . $h($name) . ' anrufen" aria-label="' . $h($name) . ' anrufen">' . self::sym('telefon') . '</button>' : '') . '</li>';
         }
         return $o === '' ? '<p class="leerstand muted">Heute noch keine Anrufe.</p>' : '<ul class="ff-liste">' . $o . '</ul>';
     }
 
-    private static function zeile(array $p, bool $versteckt = false): string {
+    private static function zeile(array $p, bool $versteckt = false, string $dazu = ''): string {
         $geb = preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)$p['geburt']) ? 'geb. ' . date('d.m.Y', (int)strtotime((string)$p['geburt'])) : '';
-        return '<li' . ($versteckt ? ' hidden' : '') . '><button type="button" class="ff-patient" data-ff-rid="' . (int)$p['rid'] . '"><strong>' . tf_h(Verzeichnis::name($p)) . '</strong><span class="muted">' . tf_h($geb) . '</span></button></li>';
+        return '<li' . ($versteckt ? ' hidden' : '') . '><button type="button" class="ff-patient" data-ff-rid="' . (int)$p['rid'] . '"><strong>' . tf_h(Verzeichnis::name($p)) . '</strong><span class="muted">' . tf_h(implode(' · ', array_filter([$geb, $dazu]))) . '</span></button></li>';
     }
 
     /**
      * Wer ruft an? Patientenkarte bei genau einem Patienten oder nach der Wahl ($rid bzw. $patient = Patientennummer aus der Suche), sonst die ersten drei zur
      * Auswahl und die übrigen hinter „Alle anzeigen“ mit Suchfeld (fenster.js filtert); dazu die offenen Anliegen. Nach T2med und in die Akte geht nichts von selbst.
+     * Ruft eine Auskunftsperson an, stehen die Patienten zur Auswahl, für die sie anrufen darf – auch ein einzelner wird nie von selbst gewählt.
      */
     public static function amTelefon(\PraxisherzModul $k, string $nummer, int $rid, string $patient): array {
         $h = 'tf_h';
         $alle = $nummer === '' ? [] : Verzeichnis::alleNachNummer($nummer, self::MAX);
         $mehr = count($alle) >= self::MAX;
         $leute = array_values(array_filter($alle, static fn(array $p): bool => $p['art'] === 'patient'));
+        $ausk = array_column(Verzeichnis::auskunft($nummer, 50, true), null, 'rid');
+        $nurAusk = $ausk && !$alle;
         $p = null;
         if ($patient !== '') $p = Verzeichnis::nachPatientennummer($patient) ?? throw new \InvalidArgumentException('Diesen Patienten gibt es im Verzeichnis nicht (mehr).');
-        elseif ($rid > 0) { foreach ($leute as $x) if ((int)$x['rid'] === $rid) $p = $x; if ($p === null) throw new \InvalidArgumentException('Zu diesem Anrufer hat sich etwas geändert. Bitte noch einmal wählen.'); }
+        elseif ($rid > 0) { foreach ([...array_column($ausk, 'patient'), ...$leute] as $x) if ((int)$x['rid'] === $rid) $p = $x; if ($p === null) throw new \InvalidArgumentException('Zu diesem Anrufer hat sich etwas geändert. Bitte noch einmal wählen.'); }
         elseif (count($alle) === 1 && $leute) $p = $leute[0];
         if ($p !== null && ($rid > 0 || $patient !== '')) Anrufer::wahlMerken($nummer, (int)$p['rid']);
         elseif ($p === null) $leute = Anrufer::sortiert($k, $nummer, $leute);
@@ -161,6 +164,12 @@ final class FensterAnsicht extends Ansicht {
             $geb = preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)$p['geburt']) ? 'geb. ' . date('d.m.Y', (int)strtotime((string)$p['geburt'])) : '';
             $o .= \PraxisherzModul::patientKarte(['nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 'quelle' => 'telefonbuch', 'nummer' => $nr, 'modul' => 'telefon', 'csrf' => $k->csrf(), 'ohne' => ['anrufen'],
                 'info' => implode(' · ', array_filter([$geb, $nr !== '' ? 'Nr. ' . $nr : '']))], '<button type="button" class="ib" data-ff="anderer" title="Anderer Patient" aria-label="Anderer Patient">' . self::sym('bearbeiten') . '</button>');
+        } elseif ($nurAusk) {
+            $name = Verzeichnis::auskunftName($ausk);
+            $o .= '<section class="card ff-wahl"><h2>' . $h($name !== '' ? $name . ' ruft an für' : 'Ruft an für') . '</h2><ul class="ff-patienten">'
+                . implode('', array_map(static fn(array $a): string => self::zeile($a['patient'], false, ($name === '' ? Verzeichnis::auskunftPerson($a) : $a['wer']) . ($a['umfang'] === 'termine' ? ', Auskunft nur zu Terminen und Rezepten' : '')), array_slice(array_values($ausk), 0, 10)))
+                . '</ul>' . (count($ausk) > 10 ? '<p class="muted">Dazu ' . (count($ausk) - 10) . ' weitere Patienten. Bitte im Verzeichnis suchen.</p>' : '') . $suche . '</section>';
+            $suche = '';
         } elseif ($leute) {
             $viele = count($leute) > self::DIREKT;
             $o .= '<section class="card ff-wahl"><h2>Wer ruft an?</h2>'
@@ -175,6 +184,12 @@ final class FensterAnsicht extends Ansicht {
             $o .= '<section class="card ff-wahl"><h2>' . ($fest !== null ? $h(Verzeichnis::name($fest)) : ($nummer === '' ? 'Nummer unterdrückt' : 'Nummer nicht im Verzeichnis')) . '</h2>' . $suche . '</section>';
             $suche = '';
         }
+        // Gewählt ist der Patient einer Auskunftsperson: Wer ruft an, und worüber darf gesprochen werden? Sonst nur der Hinweis, für wen sie außerdem anrufen darf
+        if ($p !== null && isset($ausk[(int)$p['rid']])) $o .= '<p class="ff-auskunft">' . $h(Verzeichnis::auskunftSatz($ausk[(int)$p['rid']])) . '</p>';
+        elseif ($alle && $ausk) {
+            $o .= '<section class="card ff-wahl"><h2>Darf auch Auskunft bekommen zu</h2><ul class="ff-patienten">'
+                . implode('', array_map(static fn(array $a): string => self::zeile($a['patient'], false, Verzeichnis::auskunftPerson($a) . ($a['umfang'] === 'termine' ? ', nur Termine und Rezepte' : '')), array_slice(array_values($ausk), 0, 10))) . '</ul></section>';
+        }
         $o .= $suche !== '' ? '<section class="card ff-wahl" data-ff-anderer hidden>' . str_replace(' hidden', '', $suche) . '</section>' : '';
         $erstes = '';
         if ($k->recht('vorgaenge')) {
@@ -188,6 +203,8 @@ final class FensterAnsicht extends Ansicht {
             }
             if ($zeilen !== '') $o .= '<section class="card ff-anliegen"><h2>Offene Anliegen</h2><ul class="ff-liste">' . $zeilen . '</ul></section>';
         }
+        $anna = $nurAusk ? Verzeichnis::auskunftName($ausk) : '';
+        if ($anna !== '') return ['html' => $o, 'name' => $anna . ($p !== null ? ' für ' . Verzeichnis::name($p) : ''), 'patient' => $p !== null ? ltrim((string)$p['nummer'], '0') : ''];
         return ['html' => $o, 'name' => $p !== null ? Verzeichnis::name($p) : (count($alle) === 1 ? Verzeichnis::name($alle[0]) : ''), 'patient' => $p !== null ? ltrim((string)$p['nummer'], '0') : ''];
     }
 }

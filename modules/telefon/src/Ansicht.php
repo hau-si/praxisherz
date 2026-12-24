@@ -1680,30 +1680,36 @@ class Ansicht {
             return \PraxisherzModul::patientKarte(['nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 'quelle' => 'telefonbuch', 'nummer' => $nr, 'modul' => 'telefon', 'csrf' => self::$csrf,
                 'ohne' => ['anrufen', 'sms'], 'vorgang' => (string)($v['id'] ?? ''), 'sicher' => $sicher, 'klasse' => 'tf-pk', 'info' => implode(' · ', array_filter([$geb, $nr !== '' ? 'Nr. ' . $nr : '', $info]))], $knopf);
         };
+        // Ruft eine Auskunftsperson an (Verzeichnis, „Wer darf Auskunft bekommen?“), steht am Patienten, wer das ist und worüber gesprochen werden darf
+        $ausk = [];
+        foreach (array_unique(array_filter([self::wert($v['daten']['telefon'] ?? ''), self::wert($v['daten']['id'] ?? '')])) as $n) $ausk += array_column(Verzeichnis::auskunft($n, 50, true), null, 'rid');
+        $ruft = static fn(array $p): string => isset($ausk[(int)($p['rid'] ?? 0)]) ? '<p class="tf-auskunft">' . self::sym('person') . $h(Verzeichnis::auskunftSatz($ausk[(int)$p['rid']])) . '</p>' : '';
         if ($gewaehlt !== null) {
             $st = (array)($v['stand']['patient'] ?? []);
             $info = 'gewählt von ' . (string)($st['name'] ?? '') . (isset($st['zeit']) ? ', ' . self::uhr((int)$st['zeit']) : '');
             $o = '<section class="tf-patient mit-karte" data-meldung-hier>' . $karte($gewaehlt, $info, $aendern() . ($darf ? $formular('vorgang-patient', \PraxisherzModul::patientWeg('Wahl aufheben', '', 'submit'), 'tf-inline', ['nummer' => '']) : ''));
-            return $o . $merken($gewaehlt) . $aendernFeld . '</section>';
+            return $o . $ruft($gewaehlt) . $merken($gewaehlt) . $aendernFeld . '</section>';
         }
         $z = Verzeichnis::zuordnen($treffer);
         if ($z['p'] !== null) {
             // eindeutig (ein sicherer Treffer oder überhaupt nur einer über Nummer oder Name): gilt von selbst (Wunsch des Nutzers 16.12.2026)
             // zwei Merkmale passen: kein Zusatz in der Karte; passt nur eines, steht es dort. Der Grund steht immer am Knopf „Patient ändern“
             $passt = 'passt: ' . self::gruende($z['p']['gruende']);
-            $o = '<section class="tf-patient mit-karte" data-meldung-hier>' . $karte($z['p'], ($z['p']['sicher'] ?? false) ? '' : $passt, $aendern($passt), ($z['p']['sicher'] ?? false) === true) . $merken($z['p']);
+            $o = '<section class="tf-patient mit-karte" data-meldung-hier>' . $karte($z['p'], ($z['p']['sicher'] ?? false) ? '' : $passt, $aendern($passt), ($z['p']['sicher'] ?? false) === true) . $ruft($z['p']) . $merken($z['p']);
             return $o . $aendernFeld . '</section>';
         }
         if (!$treffer) {
             $o .= '<p class="muted">Kein passender Patient gefunden.' . ($darf ? ' Bitte im Verzeichnis suchen.' : '') . '</p>';
         } elseif ($z['zuviele']) {
             $o .= '<p class="muted">Mehr als ' . Verzeichnis::VORSCHLAEGE . ' Patienten kommen in Frage – ' . ($darf ? 'bitte im Verzeichnis suchen.' : 'bitte die Akte in T2med suchen.') . '</p>';
+        } elseif (count($z['vorschlaege']) === 1) {
+            $o .= '<p class="muted">Bitte prüfen, ob es um diesen Patienten geht' . ($darf ? ', und ihn wählen – oder im Verzeichnis suchen' : '') . '.</p>';
         } else {
             $o .= '<p class="muted">Mehrere kommen in Frage – ' . ($darf ? 'bitte den richtigen wählen oder im Verzeichnis suchen.' : 'die Akte des richtigen öffnen.') . '</p>';
         }
         if ($z['vorschlaege']) {
             $o .= '<ul class="tf-kandidaten">';
-            foreach ($z['vorschlaege'] as $p) $o .= $zeile($p, 'passt: ' . self::gruende($p['gruende']), $waehlenKnopf((string)$p['nummer']));
+            foreach ($z['vorschlaege'] as $p) $o .= $zeile($p, isset($ausk[(int)($p['rid'] ?? 0)]) && !$ausk[(int)$p['rid']]['eigen'] ? Verzeichnis::auskunftSatz($ausk[(int)$p['rid']]) : 'passt: ' . self::gruende($p['gruende']), $waehlenKnopf((string)$p['nummer']));
             $o .= '</ul>';
         }
         if ($suche !== '') $o .= $suche;
@@ -1712,7 +1718,7 @@ class Ansicht {
     }
 
     protected static function gruende(array $g): string {
-        return implode(', ', array_map(fn($x) => ['nummer' => 'Telefonnummer', 'name' => 'Name', 'geburt' => 'Geburtsdatum'][$x] ?? $x, $g));
+        return implode(', ', array_map(fn($x) => ['nummer' => 'Telefonnummer', 'name' => 'Name', 'geburt' => 'Geburtsdatum', 'auskunft' => 'Auskunftsperson'][$x] ?? $x, $g));
     }
 
     /** Seite „Rufgruppen“ (Entwurf C): je Gruppe eine Karte mit den Telefonen als Knöpfe; Standards zugeklappt (nur Admins). */
@@ -1926,8 +1932,9 @@ class Ansicht {
         $zeilen = $rest = '';
         foreach (array_values($liste) as $i => $e) {
             $nr = (string)$e['nummer'];
-            $wer[$nr] ??= self::$patienten ? Anrufer::wer($nr) : ['name' => '', 'leute' => []];
+            $wer[$nr] ??= self::$patienten ? Anrufer::wer($nr) : ['name' => '', 'fuer' => '', 'leute' => []];
             $z = '';
+            $fuer = $wer[$nr]['fuer'];
             if (date('Y-m-d', $e['zeit']) !== $tag) {
                 $tag = date('Y-m-d', $e['zeit']);
                 $z .= '<li class="tf-tag">' . $h($tag === date('Y-m-d') ? 'Heute' : ($tag === date('Y-m-d', strtotime('yesterday')) ? 'Gestern' : ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'][(int)date('N', $e['zeit']) - 1] . ', ' . date('d.m.', $e['zeit']))) . '</li>';
@@ -1936,7 +1943,8 @@ class Ansicht {
             $name = $wer[$nr]['name'];
             $platz = $e['telefon'] !== '' ? ' · ' . (($namen[$e['telefon']] ?? '') !== '' ? $namen[$e['telefon']] : 'Telefon ' . $e['telefon']) : '';
             $leute = $wer[$nr]['leute'];
-            $z .= '<li><time>' . date('H:i', $e['zeit']) . '</time><span class="tf-wer"><strong>' . $h($name !== '' ? $name : ($nr === '' ? 'Nummer unterdrückt' : $nr)) . '</strong><small>' . ($name !== '' ? $h($nr) . ' · ' : ($leute && count($leute) > 1 ? count($leute) . ' Patienten mit dieser Nummer · ' : ''))
+            $z .= '<li><time>' . date('H:i', $e['zeit']) . '</time><span class="tf-wer"><strong>' . $h($name !== '' ? $name : ($nr === '' ? 'Nummer unterdrückt' : $nr)) . '</strong><small>' . ($name !== '' ? $h($nr) . ' · ' : ($fuer === '' && $leute && count($leute) > 1 ? count($leute) . ' Patienten mit dieser Nummer · ' : ''))
+                . ($fuer !== '' ? $h('ruft an ' . $fuer) . ' · ' : '')
                 . '<span class="tf-erg ' . $ton . '">' . $h($text) . '</span>' . $h($platz) . (($e['vorgang'] ?? '') !== '' && self::$vorgaenge !== null && Vorgaenge::ort((string)$e['vorgang']) !== null ? ' · <a href="' . $b . '/?id=' . $h((string)$e['vorgang']) . '">Anliegen öffnen</a>' : '') . '</small></span><span class="tf-knopfpaar">';
             if (count($leute) === 1) $z .= '<button type="button" class="ib tf-akte" data-akte="' . $h(ltrim((string)$leute[0]['nummer'], '0')) . '" title="Akte in T2med öffnen" aria-label="Akte von ' . $h(Verzeichnis::name($leute[0])) . ' öffnen">' . self::sym('oeffnen') . '</button>';
             elseif ($leute) {
@@ -1987,6 +1995,14 @@ class Ansicht {
         $h = 'tf_h';
         $extern = self::$patienten && $nummer !== '' && !preg_match('/^\d{2,4}$/D', $nummer);
         $p = $extern ? Verzeichnis::nachNummer($nummer) : null;
+        $ausk = $extern && !$p ? Verzeichnis::auskunft($nummer, 50) : [];     // Auskunftsperson: ihr Name, „ruft an für …“; die Akte öffnet niemand von selbst
+        if ($ausk) {
+            $fuer = count($ausk) === 1 ? Verzeichnis::name($ausk[0]['patient']) : count($ausk) . ' Patienten';
+            $name = Verzeichnis::auskunftName($ausk);
+            $o = array_values(array_filter([$name !== '' ? $anzeige : '', 'ruft an für ' . $fuer, count($ausk) === 1 && $ausk[0]['umfang'] === 'termine' ? 'Auskunft nur zu Terminen und Rezepten' : '', $dazu], static fn($x) => $x !== ''));
+            if (count($ausk) === 1 && ($nr = ltrim((string)$ausk[0]['patient']['nummer'], '0')) !== '') $knopf = '<button type="button" class="ib tf-akte" data-akte="' . $h($nr) . '" title="Akte in T2med öffnen" aria-label="Akte von ' . $h($fuer) . ' öffnen">' . self::sym('oeffnen') . '</button>' . $knopf;
+            return '<span class="tf-wer">' . $vor . '<strong>' . $h($name !== '' ? $name : $anzeige) . '</strong><small>' . $h(implode(' · ', $o)) . '</small></span>' . ($knopf !== '' ? '<span class="tf-knopfpaar">' . $knopf . '</span>' : '');
+        }
         $klein = array_map($h, array_filter([$p ? $anzeige : '', $dazu], static fn($x) => $x !== ''));
         if ($extern && !$p && Verzeichnis::stand()['anzahl'] > 0) $klein[] = '<button type="button" class="link small tf-suchen" data-suche="' . $h($nummer) . '">Im Verzeichnis suchen</button>';
         if ($p && $p['nummer'] !== '') $knopf = '<button type="button" class="ib tf-akte" data-akte="' . $h($p['nummer']) . '" title="Akte in T2med öffnen" aria-label="Akte von ' . $h(Verzeichnis::name($p)) . ' öffnen">' . self::sym('oeffnen') . '</button>' . $knopf;

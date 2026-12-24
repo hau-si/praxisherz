@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/signatur';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 26;
+    public const VERSION = 27;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/signatur.db';
@@ -281,13 +281,18 @@ final class Speicher {
             // Hinweis „noch nicht in der Akte“ für Dokumente ohne Weg in die Akte erst ab jetzt, nicht rückwirkend für alles Frühere (Fehlgeschlagenes meldet er immer).
             $pdo->prepare('INSERT OR IGNORE INTO einstellungen (schluessel, wert) VALUES (?, ?)')->execute(['akte_hinweis_ab', (string)($v > 0 ? time() : 0)]);
         }
+        if ($v < 27 && $v > 0) {
+            // „Wer darf Auskunft bekommen?“ (Verzeichnis der Basis): Muster einmal anlegen; neue Installationen bekommen es mit den anderen Mustern.
+            [$art, $titel, $text] = Seite::AUSKUNFT_MUSTER;
+            $pdo->prepare('INSERT INTO vorlagen (art, titel, text, aktiv, muster, geaendert) VALUES (?, ?, ?, 1, 1, ?)')->execute([$art, $titel, $text, time()]);
+        }
         $pdo->exec('PRAGMA user_version=' . self::VERSION);
         $pdo->commit();
     }
 
     private static function musterAnlegen(\PDO $pdo): void {
         $st = $pdo->prepare('INSERT INTO vorlagen (art, titel, text, aktiv, muster, geaendert) VALUES (?, ?, ?, 1, 1, ?)');
-        foreach ([...Seite::muster(), Seite::TEAM_MUSTER] as [$art, $titel, $text]) $st->execute([$art, $titel, $text, time()]);
+        foreach ([...Seite::muster(), Seite::TEAM_MUSTER, Seite::AUSKUNFT_MUSTER] as [$art, $titel, $text]) $st->execute([$art, $titel, $text, time()]);
     }
 
     /** Muster „Versand und Einwilligung“ mit Bausteinen: Wahl von Rechnungen und Dokumenten, Einwilligung in den E-Mail-Versand (Verzeichnis). */

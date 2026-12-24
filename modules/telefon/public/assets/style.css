@@ -360,6 +360,8 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-patient.mit-karte .patient-karte { margin-bottom: 0; }
 .tf-patient.mit-karte .tf-panders { margin: 8px 0 0; padding: 10px 20px 14px; border: 1px solid #dce5e2; border-radius: 16px; background: #ffffff; font-size: 13px; }
 .tf-patient.mit-karte .tf-panders[hidden] { display: none; }
+.tf-patient .tf-auskunft { display: flex; align-items: center; gap: 6px; margin: 6px 2px 0; font-size: 14px; }
+.tf-patient .tf-auskunft svg { flex: none; width: 16px; height: 16px; color: #8a9b96; }
 .tf-patient.mit-karte .tf-nr-merken { display: block; margin: 6px 2px 0; }
 /* Knopfzeile am Anliegen (Entwurf B): Hauptschritte unter dem Kopf, runde Symbole oben rechts */
 /* Startseite seit 19.12.2026: Liste links, Anliegen breit; Wählen und Zustand als schmale Leiste oben (Rest auf der Seite „Anrufe“) */

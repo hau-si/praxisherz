@@ -51,11 +51,16 @@ class Ablage {
                 } catch (\Throwable $e) { self::setzen($vid, 'unterschrieben', 'fehler', mb_substr($e->getMessage(), 0, 300)); }
                 continue;
             }
-            $eigen = $v['quelle'] !== Daten::ART;                     // „Daten prüfen“ hat seine Antworten schon selbst gemeldet
+            // „Daten prüfen“ hat seine Antworten schon selbst gemeldet, „Auskunft an Angehörige“ gehört nur dem Verzeichnis
+            $eigen = !in_array($v['quelle'], [Daten::ART, Auskunftsauftrag::QUELLE], true);
             if ($eigen) Seite::einwilligungMerken($v, $jetzt);
             if ($eigen && Rechnungsversand::melden($v)) $log[] = "Vorgang $vid: Rechnungsversand an die Kasse gemeldet";
             if ($eigen && Zentral::melden($v)) $log[] = "Vorgang $vid: Wünsche und Einwilligung an das Verzeichnis gemeldet";
             try {
+                if ($v['quelle'] === Auskunftsauftrag::QUELLE) {
+                    if (!Auskunftsauftrag::abgeben($v, $pdf)) throw new \RuntimeException('Das Verzeichnis der Basis ist nicht erreichbar. Das PDF liegt in der Signatur.');
+                    $log[] = "Vorgang $vid: PDF zur Auskunft ans Verzeichnis gemeldet";
+                }
                 if ($v['quelle'] === 'kasse') {
                     if (!self::anKasse($v, (string)file_get_contents($pdf), $jetzt)) { self::setzen($vid, 'unterschrieben', 'manuell', 'Die Kasse ist nicht erreichbar (Austauschordner fehlt). Das PDF liegt in der Signatur.'); continue; }
                     self::setzen($vid, 'unterschrieben', 'an_kasse', '');

@@ -378,6 +378,17 @@ def fenster_an() -> bool:
     return anrufername().einstellungen(DATA).get('anrufakte', True) is not False
 
 
+def patient(zeile: tuple) -> dict:
+    """Zeile (nummer, nachname, vorname, geburt, rid) des Verzeichnisses für den Anrufhinweis."""
+    nr, nach, vor, geb, rid = zeile
+    nr = str(nr).lstrip('0') if str(nr).isdigit() else ''
+    if not PATIENTENNUMMER.fullmatch(nr):
+        nr = ''                      # die Akte in T2med lässt sich damit nicht öffnen, die Seite in Praxisherz schon
+    name = re.sub(r'[\x00-\x1f\x7f]', '', ', '.join(x for x in (str(nach or ''), str(vor or '')) if x))[:60].strip()
+    # rid bleibt auf dem Server: Die Basis gibt dem PC nur Namen und GDT-Satz, „In Praxisherz öffnen“ löst Anrufer::klingelt auf
+    return {'rid': int(rid), 'nummer': nr, 'name': name or 'Patient', 'geburtsdatum': str(geb) if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(geb or '')) else ''}
+
+
 def patienten_grund(nummer: str) -> tuple[list[dict], str]:
     """Patienten mit dieser Nummer und '' – sonst leer und der Grund (für die Anzeige, ohne Nummern). Zuerst der bei dieser Nummer zuletzt gewählte, dann nach Namen."""
     if not fenster_an():
@@ -393,15 +404,35 @@ def patienten_grund(nummer: str) -> tuple[list[dict], str]:
         return [], 'viele'
     zuletzt = zuletzt_gewaehlt(agi.schluessel(nummer, agi.ortsvorwahl())) if len(rows) > 1 else 0
     rows.sort(key=lambda r: (int(r[4]) != zuletzt, str(r[1] or '').casefold(), str(r[2] or '').casefold()))
-    out = []
-    for nr, nach, vor, geb, rid in rows:
-        nr = str(nr).lstrip('0') if str(nr).isdigit() else ''
-        if not PATIENTENNUMMER.fullmatch(nr):
-            nr = ''                      # die Akte in T2med lässt sich damit nicht öffnen, die Seite in Praxisherz schon
-        name = re.sub(r'[\x00-\x1f\x7f]', '', ', '.join(x for x in (str(nach or ''), str(vor or '')) if x))[:60].strip()
-        # rid bleibt auf dem Server: Die Basis gibt dem PC nur Namen und GDT-Satz, „In Praxisherz öffnen“ löst Anrufer::klingelt auf
-        out.append({'rid': int(rid), 'nummer': nr, 'name': name or 'Patient', 'geburtsdatum': str(geb) if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(geb or '')) else ''})
-    return out, ''
+    return [patient(r) for r in rows], ''
+
+
+def auskunft_fuer(nummer: str) -> tuple[list[dict], str]:
+    """Die Nummer gehört niemandem selbst, aber einer Auskunftsperson (Verzeichnis, „Wer darf Auskunft bekommen?“): Patienten, für die sie anrufen darf,
+    und ihr Name ('' = verschiedene Namen). Teilen sich mehrere Auskunftspersonen eines Patienten die Nummer, nennt der Name alle und es gilt der engste
+    Umfang (wie Verzeichnis::auskunftZurNummer der Basis). Nur Erlaubnisse, die heute gelten; ein Verzeichnis ohne diese Tabelle zählt wie keine."""
+    agi = anrufername()
+    db = agi.verzeichnis()
+    try:
+        k = agi.schluessel(nummer, agi.ortsvorwahl(db))
+        if k is None or not db.is_file():
+            return [], ''
+        con = sqlite3.connect(f'file:{db}?mode=ro', uri=True, timeout=0.3)
+        try:
+            rows = con.execute("SELECT p.nummer, p.nachname, p.vorname, p.geburt, p.rid, a.name, a.umfang FROM auskunft a JOIN patienten p ON p.rid = a.rid"
+                               " WHERE a.schluessel = ? AND a.widerrufen = '' AND a.ab <= ? AND (a.bis = '' OR a.bis >= ?) ORDER BY p.nachname, p.vorname, a.aid LIMIT ?",
+                               (k, *[time.strftime('%Y-%m-%d')] * 2, ANRUF_MAX + 1)).fetchall()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return [], ''
+    je = {}
+    for r in rows:
+        je.setdefault(int(r[4]), []).append(r)
+    if len(je) > ANRUF_MAX:
+        return [], ''
+    namen = {re.sub(r'[\x00-\x1f\x7f]', '', ' oder '.join(str(r[5] or '') for r in z))[:60].strip() for z in je.values()}
+    return [{**patient(z[0][:5]), **({'umfang': 'termine'} if any(r[6] == 'termine' for r in z) else {})} for z in je.values()], namen.pop() if len(namen) == 1 else ''
 
 
 def patienten_fuer(nummer: str) -> list[dict]:
@@ -466,8 +497,12 @@ class Anrufhinweise:
             if not self.ordner:
                 return stand_merken(telefon, plaetze, 'kein_ordner', jetzt)
             tisch = tischtelefon(telefon)
+            auskunft = None
             if re.fullmatch(r'\+?[0-9]{3,20}', nummer):
                 patienten, grund = patienten_grund(nummer)
+                if grund == 'unbekannt':
+                    patienten, name = auskunft_fuer(nummer)
+                    auskunft = name if patienten else None
             else:
                 nummer, patienten, grund = '', [], 'unterdrueckt' if fenster_an() else 'aus'
             # Ausgeschaltet: nur noch am Tischtelefon mit „Annehmen am PC“ (dort eigens eingeschaltet); ein Rechner als Telefon hat sein Telefonfenster
@@ -477,6 +512,7 @@ class Anrufhinweise:
             kennung = secrets.token_hex(8)
             daten = json.dumps({'format': 1, 'art': 'anruf', 'kennung': kennung, 'zeit': jetzt, 'bis': jetzt + ANRUF_FRIST, 'nummer': nummer, 'patienten': patienten,
                                 'oeffnen': True,      # dieses Modul kennt „In Praxisherz öffnen“
+                                **({'auskunft': auskunft} if auskunft is not None else {}),      # Auskunftsperson: „Anna Beispiel ruft an für …“
                                 **({'anruf': anruf_id(ziel), 'telefon': {'lage': 'klingelt', 'annehmen': tisch['annehmen']}} if tisch else {})})
             for platz in plaetze:
                 self.schreiben(platz, kennung, daten)

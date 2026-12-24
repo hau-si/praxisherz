@@ -420,7 +420,19 @@ try {
             if (\PraxisherzSignatur\Personalauftrag::vorlage() === 0) Ansicht::$fehlerZusatz = $darfVorlage ? '<a href="' . sg_h($base) . '/editor">Zum Editor</a>' : 'Bitte den Admin fragen.';
         }
     }
+    // Auskunft an Angehörige aus dem Verzeichnis der Basis: genauso, das PDF geht danach dorthin zurück und in die Akte.
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && is_string($_GET['auskunft'] ?? null) && $rel === '/') {
+        if (!$darfVorgang) $fehler = 'Für Unterschriften am Pad fehlt Ihnen das Recht „Vorgänge anlegen“. Bitte den Admin fragen.';
+        else try {
+            [, $text] = \PraxisherzSignatur\Auskunftsauftrag::einloesen($k, (string)$_GET['auskunft']);
+            if ($text !== '') $meldung = $text;
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $fehler = $e->getMessage();
+            if (\PraxisherzSignatur\Auskunftsauftrag::vorlage() === 0) Ansicht::$fehlerZusatz = $darfVorlage ? '<a href="' . sg_h($base) . '/editor">Zum Editor</a>' : 'Bitte den Admin fragen.';
+        }
+    }
     \PraxisherzSignatur\Personalauftrag::aufraeumen();
+    \PraxisherzSignatur\Auskunftsauftrag::aufraeumen($k);
     if ($k->istAdmin() && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') Ansicht::$padBearbeiten = (int)($_GET['pad'] ?? 0);
     Ansicht::$editorVorlage = (string)($_GET['vorlage'] ?? '');
     Seite::aufraeumen();

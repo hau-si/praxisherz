@@ -151,6 +151,7 @@ final class PatientenKarte {
         $alle = Verzeichnis::einwilligungen($e);
         $heim = Verzeichnis::heimVon($e);
         return [
+            'auskunft' => Auskunft::fuerKarte((int)$e['rid']),
             'heim' => $heim ? ['text' => $heim['text'], 'link' => PatientenSeite::PFAD . '?art=fest&id=' . $heim['rid']] : null,
             'versicherung' => (string)$e['versicherung'], 'offen' => Verzeichnis::allesMuendlichFelder($e) !== [], 'geprueft' => self::geprueft($e),
             'sms' => self::kurz($alle['sms'], 'SMS'), 'erinnerung' => self::kurz($alle['erinnerung'], 'Erinnerungen'),

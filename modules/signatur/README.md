@@ -30,6 +30,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Ablage:** PDF und auf Wunsch ein Akteneintrag in T2med; Start aus der Kasse gibt das Dokument an die Kasse zurück, die es ablegt. Nach Freigabe durch T2med auch nach mehr als 4 Stunden (Einstellung für Admins, nutzt die Anmeldung der Basis ohne Aufruf aus der Akte).
 - **Weg in die Akte:** Aufruf aus T2med (FHIR, bis 4 Stunden), sonst Device Flow (nur mit Freigabe durch T2med), sonst GDT – je nachdem, was unter Einrichtung → T2med → Zugang je Modul an ist. Der Weg steht am Vorgang, wenn es nicht der einfache war.
 - **Versand und Einwilligung:** Die Vorlage „Versand und Einwilligung (Muster)“ fragt am Pad nach Rechnungen, Dokumenten und der Einwilligung in den Versand per E-Mail; nach der Unterschrift geht alles ins Verzeichnis der Basis (Praxis → Verzeichnis) und gilt dort als schriftlich.
+- **Auskunft an Angehörige:** Im Verzeichnis der Basis (Praxis → Verzeichnis) beim Patienten auf „Am Pad unterschreiben lassen“ klicken: Die Vorlage „Auskunft an Angehörige (Muster)“ kommt mit Person, Verhältnis, Umfang und
+  Gültigkeit ans Pad. Das unterschriebene PDF steht danach von selbst im Verzeichnis und geht wie jedes Dokument in die Akte. Den Mustertext bitte vor dem Einsatz prüfen lassen.
 
 ## Was man braucht
 

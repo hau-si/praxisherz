@@ -655,6 +655,39 @@ button.pk-vers:hover { filter: brightness(.94); }
 .vz-heimfelder { padding: 10px 14px 4px; border: 1px solid var(--gruen-3); border-radius: 12px; background: var(--gruen-1); }
 .vz-drei { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 14px; }
 .vz-form textarea[name="anschrift"] { min-height: 0; }
+/* Auskunftspersonen: ohne Eintrag nur die Zeile „+ Auskunftsperson“; sonst je Person eine Zeile, aufgeklappt mit Unterschrift und Angaben */
+.vz-apleer { padding-top: 10px; padding-bottom: 10px; }
+.vz-apneu > summary, .vz-ap > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 40px; cursor: pointer; list-style: none; }
+.vz-apneu > summary { gap: 6px; font-size: 14px; font-weight: 650; color: var(--teal); }
+.vz-apneu > summary .ico { width: 18px; height: 18px; }
+:is(.vz-apneu, .vz-ap) > summary::-webkit-details-marker { display: none; }
+.vz-apneu[open] > .vz-form { margin-top: 8px; }
+.vz-aps { margin: 0 0 8px; }
+.vz-ap { border-top: 1px solid var(--grau-4); }
+.vz-ap > summary { justify-content: space-between; padding: 6px 0; font-size: 15px; }
+.vz-ap > summary:hover .vz-apname { text-decoration: underline; }
+.vz-ap.aus .vz-apname { color: var(--grau-9); }
+.vz-ap.aus .vz-apname strong { font-weight: 400; text-decoration: line-through; }
+.vz-apname { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.vz-apmarken { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.vz-ap > summary { position: relative; padding-right: 28px; }
+.vz-ap > summary::after { content: ""; position: absolute; right: 8px; top: 16px; width: 7px; height: 7px; border: solid var(--grau-9); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.vz-ap[open] > summary::after { transform: rotate(45deg); }
+.vz-apinhalt { padding: 4px 0 14px; }
+.vz-apumfang { margin-top: 16px; }
+.vz-apumfang .vz-wt { display: block; margin-bottom: 8px; }
+.vz-apnachweis { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--grau-4); border-radius: 12px; font-size: 14px; }
+.vz-apnachweis p { margin: 0 0 8px; }
+.vz-apnachweis p[data-ap-meldung] { margin: 8px 0 0; }
+.vz-apnachweis :is(button:not(.ib), .button) { min-height: 38px; margin: 0; padding: 7px 12px; font-size: 14px; }
+.vz-aphoch { display: inline-flex; border: 1px solid var(--grau-6); border-radius: 10px; background: var(--weiss); cursor: pointer; }
+.vz-aphoch:hover { background: var(--grau-3); }
+.vz-aphoch input { display: none !important; }
+.vz-apende { justify-content: flex-end; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--grau-4); }
+.vz-apende form { display: flex; align-items: center; gap: 8px; }
+.vz-apwid { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; white-space: nowrap; }
+.vz-apende .vz-apwid input { width: 116px; min-width: 0; max-width: 116px; margin: 0; }
+@media (max-width: 760px) { .vz-apende, .vz-apende form { flex-wrap: wrap; justify-content: flex-start; } }
 @media (max-width: 760px) { .vz-einw { grid-template-columns: 1fr; } .vz-einw .vz-reihe { justify-content: flex-start; } .vz-einw .vz-reihe:empty { display: none; } }
 .vz-pruefung select { width: auto; margin: 0; }
 @media (max-width: 1000px) { .pk-tafel .pk-zeile { grid-template-columns: 1fr; padding-bottom: 8px; border-bottom: 1px solid var(--grau-3); } .pk-schritte { justify-content: flex-start; } }
@@ -1939,6 +1972,12 @@ a.pu-z:hover, a.pu-z:focus-visible { background: var(--gruen-1); }
 .schmal .pk-ueb { min-width: 34px; justify-content: center; border: 1px solid var(--grau-5); } .schmal .pk-ueb span { display: none; } .schmal .pk-ueb .ico { width: 18px; height: 18px; }
 .pk-heim { align-self: flex-start; max-width: 100%; font-size: 13px; color: var(--grau-9); text-decoration: none; overflow-wrap: anywhere; }
 .pk-heim:hover { text-decoration: underline; }
+.pk-ausk { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 4px; max-width: 100%; font-size: 13px; color: var(--grau-9); overflow-wrap: anywhere; }
+.pk-ausk .nein, .pk-ausklapp .nein span { color: var(--rot-9); }
+.pk-ausk button { display: inline-flex; align-items: center; gap: 2px; width: auto; min-width: 28px; min-height: 28px; margin: 0; padding: 2px 6px; border: 0; border-radius: 8px; background: transparent; font-size: 13px; font-weight: 650; color: var(--teal); }
+.pk-ausk button:hover { background: var(--gruen-1); }
+.pk-ausklapp li { display: flex; flex-wrap: wrap; gap: 0 8px; padding: 3px 0; font-size: 14px; }
+.pk-ausklapp .nein strong { font-weight: 400; text-decoration: line-through; }
 .pk-heimfrage { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 4px 0; font-size: 14px; }
 .pk-heimfrage button { width: auto; min-height: 34px; margin: 0; padding: 5px 12px; font-size: 13px; }
 .pk-notiz { display: flex; align-items: center; gap: 6px; flex: 1 1 200px; order: 5; min-width: 0; padding: 2px 8px; border-radius: 8px; background: var(--gelb-1); color: var(--gelb-6); font-size: 13px; text-decoration: none; }

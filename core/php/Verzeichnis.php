@@ -16,7 +16,7 @@ namespace Praxisherz\Core;
  */
 final class Verzeichnis {
     public const MAX_PATIENTEN = 200000;
-    public const FASSUNG = 10;
+    public const FASSUNG = 11;
     /** Kennung eines neuen Eintrags: höher als jede, die es gibt oder gab (meta rid_max, Auslöser patient_rid). */
     private const RID_NEU = "(SELECT MAX(COALESCE((SELECT MAX(rid) FROM patienten), 0), COALESCE((SELECT CAST(v AS INTEGER) FROM meta WHERE k = 'rid_max'), 0)) + 1)";
     /** Wünsche des Patienten: Rechnungen, Dokumente, Passwort der verschlüsselten E-Mail. */
@@ -132,6 +132,8 @@ final class Verzeichnis {
             $db->beginTransaction();
             $neu = $db->prepare('UPDATE telefone SET schluessel = ? WHERE rowid = ?');
             foreach ($db->query('SELECT rowid AS r, original FROM telefone')->fetchAll() as $t) $neu->execute([self::schluessel((string)$t['original'], $vw) ?? '', $t['r']]);
+            $neu = $db->prepare('UPDATE auskunft SET schluessel = ? WHERE aid = ?');
+            foreach ($db->query("SELECT aid, telefon FROM auskunft WHERE telefon <> ''")->fetchAll() as $t) $neu->execute([self::schluessel((string)$t['telefon'], $vw) ?? '', $t['aid']]);
             $db->commit();
         }
     }
@@ -204,6 +206,8 @@ final class Verzeichnis {
      * über die Verrechnungsstelle (einw_abrechnung mit _quelle, _zeit, _wer).
      * Fassung 10 („Heim am Patienten“): anschrift (fester Eintrag und Patient, nur von Hand); am Patienten heim = rid des festen Eintrags, heim_bereich = bid
      * eines Bereichs dieses Heims (0 = nicht angegeben), zimmer. Nur Verweise: Namen, Nummern und Anschrift des Heims stehen allein an dessen Eintrag.
+     * Fassung 11 (Auskunftspersonen): Tabelle auskunft = wer Auskunft über den Patienten bekommen darf. Die Telefonnummern stehen bewusst nur dort, nie in telefone –
+     * lib/anrufername.agi, Suche und Zuordnung hielten den Anrufer sonst für den Patienten. Die unterschriebenen PDFs liegen unter auskunft/<datei>.pdf.
      */
     private static function schema(\PDO $pdo): void {
         $fertig = static fn(): bool => (int)$pdo->query('PRAGMA user_version')->fetchColumn() >= self::FASSUNG;
@@ -253,7 +257,15 @@ final class Verzeichnis {
         // stünden sie später bei einem neuen Patienten, der dieselbe Kennung bekommt.
         $pdo->exec("CREATE TABLE IF NOT EXISTS notizen (nid INTEGER PRIMARY KEY AUTOINCREMENT, rid INTEGER NOT NULL, zeit INTEGER NOT NULL, wer TEXT NOT NULL, text TEXT NOT NULL, sendung TEXT NOT NULL DEFAULT '')");
         $pdo->exec('CREATE INDEX IF NOT EXISTS notizen_rid ON notizen(rid)');
-        $pdo->exec('CREATE TRIGGER IF NOT EXISTS patient_weg AFTER DELETE ON patienten BEGIN DELETE FROM notizen WHERE rid = OLD.rid; DELETE FROM verlauf WHERE rid = OLD.rid; END');
+        // Fassung 11: Auskunftspersonen; derselbe Auslöser nimmt auch sie mit (die PDFs entfernt danach auskunftAufraeumen()).
+        $pdo->exec("CREATE TABLE IF NOT EXISTS auskunft (aid INTEGER PRIMARY KEY AUTOINCREMENT, rid INTEGER NOT NULL, name TEXT NOT NULL, art TEXT NOT NULL, art_text TEXT NOT NULL DEFAULT '', telefon TEXT NOT NULL DEFAULT '', "
+            . "schluessel TEXT NOT NULL DEFAULT '', umfang TEXT NOT NULL DEFAULT 'alles', notiz TEXT NOT NULL DEFAULT '', ab TEXT NOT NULL DEFAULT '', bis TEXT NOT NULL DEFAULT '', widerrufen TEXT NOT NULL DEFAULT '', "
+            . "nachweis TEXT NOT NULL DEFAULT '', datei TEXT NOT NULL DEFAULT '', nachweis_zeit INTEGER NOT NULL DEFAULT 0, nachweis_fuer TEXT NOT NULL DEFAULT '', auftrag TEXT NOT NULL DEFAULT '', auftrag_zeit INTEGER NOT NULL DEFAULT 0, "
+            . "auftrag_fuer TEXT NOT NULL DEFAULT '', sendung TEXT NOT NULL DEFAULT '', geaendert INTEGER NOT NULL DEFAULT 0)");
+        $pdo->exec('CREATE INDEX IF NOT EXISTS auskunft_rid ON auskunft(rid)');
+        $pdo->exec("CREATE INDEX IF NOT EXISTS auskunft_schluessel ON auskunft(schluessel) WHERE schluessel <> ''");
+        $pdo->exec('DROP TRIGGER IF EXISTS patient_weg');
+        $pdo->exec('CREATE TRIGGER patient_weg AFTER DELETE ON patienten BEGIN DELETE FROM notizen WHERE rid = OLD.rid; DELETE FROM verlauf WHERE rid = OLD.rid; DELETE FROM auskunft WHERE rid = OLD.rid; END');
         // Eine Kennung wird nie wieder vergeben (RID_NEU): Offene Seiten, Verlauf und Lesezeichen des Browsers zeigten sonst auf eine andere Person.
         $pdo->exec("CREATE TRIGGER IF NOT EXISTS patient_rid AFTER DELETE ON patienten WHEN OLD.rid > COALESCE((SELECT MAX(rid) FROM patienten), 0)
             BEGIN INSERT OR REPLACE INTO meta (k, v) VALUES ('rid_max', MAX(OLD.rid, COALESCE((SELECT CAST(v AS INTEGER) FROM meta WHERE k = 'rid_max'), 0))); END");
@@ -374,6 +386,7 @@ final class Verzeichnis {
         $db->exec("DELETE FROM patienten WHERE art = 'patient'");
         $db->exec("DELETE FROM meta WHERE k IN ('stand', 'anzahl', 'begrenzt')");
         $db->commit();
+        self::auskunftAufraeumen();
     }
 
     private static function mitTelefonen(array $zeilen): array {
@@ -1500,11 +1513,14 @@ final class Verzeichnis {
         $h = self::herkunft($e);
         $mail = self::email(self::text($m['email'] ?? '', self::EMAIL_MAX));
         if ($mail !== '' && $mail !== $e['email']) { $felder['email'] = $mail; $h['email'] = [$modul, $jetzt]; $was[] = 'E-Mail'; }
+        // Aus dem Telefon (Rückrufnummer eines Anliegens): Gehört die Nummer einer Auskunftsperson des Patienten, wird sie nie seine eigene.
+        $fremd = static fn(string $n): bool => $n !== '' && $modul === 'telefon' && self::auskunftNummer($rid, $n);
         $handy = self::handy(self::text($m['handy'] ?? '', 40));
-        if ($handy !== '' && $handy !== $e['handy']) { $felder['handy'] = $handy; $h['handy'] = [$modul, $jetzt]; $was[] = 'Handy'; }
+        if ($handy !== '' && !$fremd($handy) && $handy !== $e['handy']) { $felder['handy'] = $handy; $h['handy'] = [$modul, $jetzt]; $was[] = 'Handy'; }
         // weitere Telefonnummer des Patienten (z. B. die Rückrufnummer aus einem Anliegen): kommt nur dazu, ersetzt nie eine vorhandene
         $tel = self::text($m['telefon'] ?? '', 40);
         $telSchluessel = preg_match('/^\+?[0-9][0-9 \/()-]{4,30}$/D', $tel) ? (string)(self::schluessel($tel, self::einstellungen()['ortsvorwahl']) ?? '') : '';
+        if ($fremd($tel)) $telSchluessel = '';
         if ($telSchluessel !== '') {
             $st = $db->prepare('SELECT 1 FROM telefone WHERE rid = ? AND schluessel = ?');
             $st->execute([$rid, $telSchluessel]);
@@ -1604,19 +1620,23 @@ final class Verzeichnis {
         $o = [];
         foreach (array_slice(glob(self::$meldungen . '/*.json') ?: [], 0, $max) as $datei) {
             $erg = 'datei';
+            $pdf = substr($datei, 0, -5) . '.pdf';       // nur bei unterschriebenen Dokumenten (auskunft); wird vor der Meldung geschrieben
             try {
                 if (is_link($datei) || !is_file($datei) || !preg_match('/^[a-z0-9-]{1,40}\.json$/D', basename($datei)) || (int)filesize($datei) > 16384) continue;
                 $modul = self::$besitzerVon ? (self::$besitzerVon)($datei) : self::besitzer($datei);
                 if ($modul === '' || !in_array($modul, $erlaubt, true)) { $erg = 'fremd'; continue; }
                 $m = json_decode((string)file_get_contents($datei), true);
-                $erg = is_array($m) ? self::melden($m, $modul) : 'format';
+                $erg = !is_array($m) ? 'format' : (is_array($m['auskunft'] ?? null) ? self::auskunftVomPad($m, $modul, $pdf) : self::melden($m, $modul));
             } catch (\Throwable) {
                 $erg = 'fehler';
             } finally {
                 @unlink($datei);
+                @unlink($pdf);
                 $o[$erg] = ($o[$erg] ?? 0) + 1;
             }
         }
+        foreach (glob(self::$meldungen . '/*.pdf') ?: [] as $datei) if ((int)@filemtime($datei) < time() - 3600) @unlink($datei);      // zu keiner Meldung gehörig
+        foreach (glob(self::auskunftOrdner() . '/*.teil') ?: [] as $teil) if ((int)@filemtime($teil) < time() - 3600) @unlink($teil);        // abgebrochenes Hochladen
         return $o;
     }
 
@@ -1636,6 +1656,7 @@ final class Verzeichnis {
         $db->prepare('DELETE FROM verlauf WHERE rid = ?')->execute([$rid]);
         $db->prepare('DELETE FROM patienten WHERE rid = ?')->execute([$rid]);
         $db->commit();
+        self::auskunftAufraeumen();
         self::vorschauVerwerfen();
     }
 
@@ -1692,6 +1713,267 @@ final class Verzeichnis {
         if ($da) self::vermerk($db, $rid, $wer, 'Notizzettel entfernt');
         $db->exec('COMMIT');
         return $da;
+    }
+
+    // ---- Auskunftspersonen („Wer darf Auskunft bekommen?“) --------------------------------------------------------------------
+    public const AUSKUNFT_MAX = 10;
+    /** Verhältnis zum Patienten; art_text = eigenes Wort dafür („Ehefrau“), bei „andere“ Pflicht. */
+    public const AUSKUNFT_ARTEN = ['ehe' => 'Ehepartner/in', 'kind' => 'Kind', 'eltern' => 'Elternteil', 'betreuer' => 'Betreuer/in', 'bevollmaechtigt' => 'Bevollmächtigte/r', 'pflegedienst' => 'Pflegedienst', 'andere' => 'Andere'];
+    public const AUSKUNFT_UMFANG = ['alles' => 'Alles', 'termine' => 'Nur Termine und Rezepte'];
+    public const AUSKUNFT_NACHWEIS = ['pad' => 'am Pad unterschrieben', 'pdf' => 'unterschrieben (PDF)'];
+    public const AUSKUNFT_PDF_MAX = 10 * 1024 * 1024;
+    /** So lange wartet ein Auftrag ans Unterschriftenpad auf die Unterschrift (Tage). */
+    public const AUSKUNFT_WARTEN = 14;
+
+    /** Einträge aus der Datenbank um die abgeleiteten Angaben ergänzen: wer (Verhältnis als Wort), stand gilt | kuenftig | abgelaufen | widerrufen, passt (Unterschrift gilt für die heutige Fassung), wartet (liegt am Pad). */
+    private static function auskunftZeile(array $z, ?string $heute = null): array {
+        $heute ??= date('Y-m-d');
+        $z['aid'] = (int)$z['aid'];
+        $z['wer'] = $z['art_text'] !== '' ? (string)$z['art_text'] : (self::AUSKUNFT_ARTEN[$z['art']] ?? '');
+        $z['stand'] = match (true) {
+            $z['widerrufen'] !== '' => 'widerrufen',
+            $z['bis'] !== '' && $z['bis'] < $heute => 'abgelaufen',
+            $z['ab'] > $heute => 'kuenftig',
+            default => 'gilt',
+        };
+        $z['passt'] = $z['nachweis'] !== '' && $z['nachweis_fuer'] === self::auskunftFuer($z);
+        $z['wartet'] = $z['auftrag'] !== '' && (int)$z['auftrag_zeit'] > time() - self::AUSKUNFT_WARTEN * 86400;
+        return $z;
+    }
+
+    /** Was unterschrieben wurde: Ändert sich danach Name, Umfang oder Ende, gilt die Unterschrift nicht mehr für diese Fassung. */
+    private static function auskunftFuer(array $z): string { return substr(hash('sha256', json_encode([(string)$z['name'], (string)$z['umfang'], (string)$z['bis']], JSON_THROW_ON_ERROR)), 0, 32); }
+
+    /** Auskunftspersonen eines Patienten: erst die gültigen, dann künftige, abgelaufene und widerrufene. Nie eine Aussage ohne Prüfung von `stand`. @return list<array> */
+    public static function auskunftVon(int $rid, ?string $heute = null): array {
+        $db = self::db();
+        if (!$db) return [];
+        $st = $db->prepare('SELECT * FROM auskunft WHERE rid = ? ORDER BY aid LIMIT 50');
+        $st->execute([$rid]);
+        $o = array_map(static fn(array $z): array => self::auskunftZeile($z, $heute), $st->fetchAll());
+        $folge = array_flip(['gilt', 'kuenftig', 'abgelaufen', 'widerrufen']);
+        usort($o, static fn(array $a, array $b): int => $folge[$a['stand']] <=> $folge[$b['stand']] ?: $a['aid'] <=> $b['aid']);
+        return $o;
+    }
+
+    /**
+     * Für welche Patienten darf, wer von dieser Nummer anruft, gerade Auskunft bekommen? Je Zeile aid, rid, name (Auskunftsperson), wer, umfang, patient (der Eintrag
+     * mit seinen Nummern). Nur gültige. Eigene Funktion und nie Teil von nachNummer()/alleNachNummer(): Der Anrufer ist nicht der Patient, zugeordnet wird nur von Hand.
+     * Die eigene Nummer eines Patienten geht vor – das entscheidet, wer fragt (erst alleNachNummer(), dann hier). Haben mehrere Auskunftspersonen eines Patienten
+     * dieselbe Nummer, weiß niemand, wer anruft: name nennt dann alle („Anna Beispiel oder Tom Muster“), wer ist leer, umfang der engste. @return list<array>
+     */
+    public static function auskunftZurNummer(string $nummer, int $max = 10, ?string $heute = null): array {
+        $db = self::db();
+        $k = $db ? self::schluessel($nummer, self::einstellungen()['ortsvorwahl']) : null;
+        if ($k === null) return [];
+        $heute ??= date('Y-m-d');
+        $st = $db->prepare("SELECT a.aid, a.rid, a.name, a.art, a.art_text, a.umfang FROM auskunft a JOIN patienten p ON p.rid = a.rid
+            WHERE a.schluessel = ? AND a.widerrufen = '' AND a.ab <= ? AND (a.bis = '' OR a.bis >= ?) ORDER BY p.nachname, p.vorname, a.aid LIMIT " . max(1, min(50, $max)));
+        $st->execute([$k, $heute, $heute]);
+        $o = [];
+        foreach ($st->fetchAll() as $z) {
+            if (isset($o[$z['rid']])) {
+                $da = &$o[$z['rid']];
+                $da['name'] .= ' oder ' . $z['name'];
+                $da['wer'] = '';
+                if ($z['umfang'] !== 'alles') $da['umfang'] = (string)$z['umfang'];
+                unset($da);
+            } elseif ($p = self::eintrag((int)$z['rid'])) $o[$z['rid']] = ['aid' => (int)$z['aid'], 'rid' => (int)$z['rid'], 'name' => (string)$z['name'], 'wer' => $z['art_text'] !== '' ? (string)$z['art_text'] : (self::AUSKUNFT_ARTEN[$z['art']] ?? ''),
+                'umfang' => (string)$z['umfang'], 'patient' => $p];
+        }
+        return array_values($o);
+    }
+
+    /** Gehört diese Nummer einer Auskunftsperson des Patienten (auch einer früheren)? Dann ist sie nicht seine eigene. */
+    public static function auskunftNummer(int $rid, string $nummer): bool {
+        $db = self::db();
+        $k = $db ? self::schluessel($nummer, self::einstellungen()['ortsvorwahl']) : null;
+        if ($k === null) return false;
+        $st = $db->prepare('SELECT 1 FROM auskunft WHERE rid = ? AND schluessel = ?');
+        $st->execute([$rid, $k]);
+        return $st->fetchColumn() !== false;
+    }
+
+    /** Eine Änderung an den Auskunftspersonen: Patient muss da sein, alles in einer Schreibsperre, Verlauf ohne Namen und Nummern. */
+    private static function auskunftAendern(int $rid, string $wer, callable $tun): mixed {
+        $db = self::schreiben();
+        $db->exec('BEGIN IMMEDIATE');
+        try {
+            $st = $db->prepare("SELECT 1 FROM patienten WHERE rid = ? AND art = 'patient'");
+            $st->execute([$rid]);
+            if ($st->fetchColumn() === false) throw new \InvalidArgumentException('Diesen Patienten gibt es im Verzeichnis nicht mehr.');
+            [$erg, $was] = $tun($db);
+            if ($was !== '') self::vermerk($db, $rid, $wer, $was);
+            $db->exec('COMMIT');
+        } catch (\Throwable $e) {
+            $db->exec('ROLLBACK');
+            throw $e;
+        }
+        return $erg;
+    }
+
+    private static function auskunftEine(\PDO $db, int $rid, int $aid): array {
+        $st = $db->prepare('SELECT * FROM auskunft WHERE rid = ? AND aid = ?');
+        $st->execute([$rid, $aid]);
+        return $st->fetch() ?: throw new \InvalidArgumentException('Diese Auskunftsperson gibt es nicht mehr. Bitte die Seite neu laden.');
+    }
+
+    /** Auskunftsperson eintragen ($aid = 0) oder ändern: name, art, art_text, telefon, umfang, notiz, ab, bis (TT.MM.JJJJ); sendung gegen Doppelklick. Liefert ihre Kennung. */
+    public static function auskunftSpeichern(int $rid, int $aid, array $p, string $wer): int {
+        $name = self::text($p['name'] ?? '', 80);
+        if ($name === '') throw new \InvalidArgumentException('Bitte den Namen der Auskunftsperson eintragen.');
+        $art = is_string($p['art'] ?? null) ? $p['art'] : '';
+        if (!isset(self::AUSKUNFT_ARTEN[$art])) throw new \InvalidArgumentException('Bitte das Verhältnis zum Patienten wählen.');
+        $artText = self::text($p['art_text'] ?? '', 40);
+        if ($art === 'andere' && $artText === '') throw new \InvalidArgumentException('Bei „Andere“ bitte eintragen, wer die Person ist (z. B. „Nachbarin“).');
+        $umfang = is_string($p['umfang'] ?? null) ? $p['umfang'] : 'alles';
+        if (!isset(self::AUSKUNFT_UMFANG[$umfang])) throw new \InvalidArgumentException('Ungültige Auswahl.');
+        $tel = self::text($p['telefon'] ?? '', 40);
+        if ($tel !== '' && (!preg_match('/^\+?[0-9 ()\/.-]{3,40}$/D', $tel) || strlen(preg_replace('/\D/', '', $tel) ?? '') < 3)) throw new \InvalidArgumentException('Telefonnummer der Auskunftsperson: nur Ziffern, Leerzeichen, + ( ) / . und -.');
+        $tage = [];
+        foreach (['ab' => 'Gültig ab', 'bis' => 'Gültig bis'] as $f => $wort) {
+            $roh = self::text($p[$f] ?? '', 20);
+            $tage[$f] = $roh === '' ? '' : self::datum($roh);
+            if ($roh !== '' && $tage[$f] === '') throw new \InvalidArgumentException($wort . ': bitte als TT.MM.JJJJ.');
+        }
+        if ($tage['ab'] === '') $tage['ab'] = date('Y-m-d');
+        if ($tage['bis'] !== '' && $tage['bis'] < $tage['ab']) throw new \InvalidArgumentException('„Gültig bis“ liegt vor „Gültig ab“.');
+        $sendung = is_string($p['sendung'] ?? null) && preg_match('/^[a-f0-9]{32}$/D', $p['sendung']) ? $p['sendung'] : '';
+        $werte = [$name, $art, $artText, $tel, self::schluessel($tel, self::einstellungen()['ortsvorwahl']) ?? '', $umfang, self::text($p['notiz'] ?? '', 120), $tage['ab'], $tage['bis'], time()];
+        return self::auskunftAendern($rid, $wer, static function (\PDO $db) use ($rid, $aid, $werte, $sendung): array {
+            if ($aid > 0) {
+                self::auskunftEine($db, $rid, $aid);
+                $db->prepare('UPDATE auskunft SET name = ?, art = ?, art_text = ?, telefon = ?, schluessel = ?, umfang = ?, notiz = ?, ab = ?, bis = ?, geaendert = ? WHERE aid = ?')->execute([...$werte, $aid]);
+                return [$aid, 'Auskunftsperson geändert'];
+            }
+            $st = $db->prepare("SELECT COUNT(*) AS n, MAX(CASE WHEN sendung = ? AND sendung <> '' THEN aid END) AS da FROM auskunft WHERE rid = ?");
+            $st->execute([$sendung, $rid]);
+            $z = $st->fetch();
+            if ((int)$z['da'] > 0) return [(int)$z['da'], ''];
+            if ((int)$z['n'] >= self::AUSKUNFT_MAX) throw new \InvalidArgumentException('Höchstens ' . self::AUSKUNFT_MAX . ' Auskunftspersonen je Patient. Bitte erst einen alten Eintrag löschen.');
+            $db->prepare('INSERT INTO auskunft (name, art, art_text, telefon, schluessel, umfang, notiz, ab, bis, geaendert, rid, sendung) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([...$werte, $rid, $sendung]);
+            return [(int)$db->lastInsertId(), 'Auskunftsperson eingetragen'];
+        });
+    }
+
+    /** Widerruf vermerken ($tag TT.MM.JJJJ, leer = heute): ab sofort keine Auskunft mehr, der Eintrag bleibt in der Liste. $zurueck = Versehen, wieder erlauben. */
+    public static function auskunftWiderrufen(int $rid, int $aid, string $wer, string $tag = '', bool $zurueck = false): void {
+        $d = trim($tag) === '' ? date('Y-m-d') : self::datum($tag);
+        if ($d === '') throw new \InvalidArgumentException('Widerrufen am: bitte als TT.MM.JJJJ.');
+        if ($d > date('Y-m-d')) throw new \InvalidArgumentException('Der Widerruf gilt sofort. Für ein späteres Ende bitte „Gültig bis“ eintragen.');
+        self::auskunftAendern($rid, $wer, static function (\PDO $db) use ($rid, $aid, $d, $zurueck): array {
+            $a = self::auskunftEine($db, $rid, $aid);
+            if (($a['widerrufen'] === '') === $zurueck) return [null, ''];
+            // Ein Auftrag am Pad gilt nach dem Widerruf nicht mehr: Sonst trüge eine alte Unterschrift sich danach wieder ein.
+            $db->prepare("UPDATE auskunft SET widerrufen = ?, auftrag = '', geaendert = ? WHERE aid = ?")->execute([$zurueck ? '' : $d, time(), $aid]);
+            return [null, $zurueck ? 'Widerruf der Auskunft zurückgenommen' : 'Auskunft widerrufen'];
+        });
+    }
+
+    public static function auskunftLoeschen(int $rid, int $aid, string $wer): void {
+        self::auskunftAendern($rid, $wer, static function (\PDO $db) use ($rid, $aid): array {
+            $st = $db->prepare('DELETE FROM auskunft WHERE rid = ? AND aid = ?');
+            $st->execute([$rid, $aid]);
+            return [null, $st->rowCount() > 0 ? 'Auskunftsperson gelöscht' : ''];
+        });
+        self::auskunftAufraeumen();
+    }
+
+    /** Ordner der unterschriebenen PDFs: nur für die Basis (0700), die Module lesen ihn nie. */
+    public static function auskunftOrdner(): string { return self::ordner() . '/auskunft'; }
+
+    /** Prüfen, ob eine Datei wirklich ein PDF in erlaubter Größe ist (Kopf und Ende, nicht der Dateiname). */
+    private static function auskunftIstPdf(string $datei): bool {
+        $n = is_link($datei) || !is_file($datei) ? 0 : (int)filesize($datei);
+        if ($n < 20 || $n > self::AUSKUNFT_PDF_MAX) return false;
+        return (string)file_get_contents($datei, false, null, 0, 5) === '%PDF-' && str_contains((string)file_get_contents($datei, false, null, max(0, $n - 2048)), '%%EOF');
+    }
+
+    /** Unterschriebenes PDF an die Person hängen (ersetzt ein vorhandenes). $quelle wird kopiert, der Name hier ist zufällig. $art pad | pdf; $kennung = Auftrag ans Pad. */
+    private static function auskunftAblegen(int $rid, int $aid, string $quelle, string $art, string $wer, string $kennung = ''): void {
+        if (!self::auskunftIstPdf($quelle)) throw new \InvalidArgumentException('Das ist kein lesbares PDF (oder es ist größer als ' . (self::AUSKUNFT_PDF_MAX >> 20) . ' MB).');
+        $ordner = self::auskunftOrdner();
+        if (!is_dir($ordner) && !@mkdir($ordner, 0700) && !is_dir($ordner)) throw new \RuntimeException('Der Ordner für unterschriebene PDFs lässt sich nicht anlegen.');
+        @chmod($ordner, 0700);
+        $name = bin2hex(random_bytes(16));
+        $ziel = "$ordner/$name.pdf";
+        try {
+            self::auskunftAendern($rid, $wer, static function (\PDO $db) use ($rid, $aid, $quelle, $art, $kennung, $name, $ziel): array {
+                $a = self::auskunftEine($db, $rid, $aid);
+                if ($kennung !== '' && !hash_equals((string)$a['auftrag'], $kennung)) throw new \InvalidArgumentException('Der Auftrag gilt nicht mehr.');
+                $alt = umask(0077);
+                $ok = copy($quelle, $ziel);
+                umask($alt);
+                if (!$ok || !chmod($ziel, 0600)) throw new \RuntimeException('Das PDF lässt sich nicht speichern.');
+                $db->prepare("UPDATE auskunft SET nachweis = ?, datei = ?, nachweis_zeit = ?, nachweis_fuer = ?, auftrag = '', geaendert = ? WHERE aid = ?")
+                    ->execute([$art, $name, time(), $kennung !== '' ? (string)$a['auftrag_fuer'] : self::auskunftFuer($a), time(), $aid]);
+                return [null, $art === 'pad' ? 'Auskunft am Pad unterschrieben' : 'Unterschriebenes PDF zur Auskunft hinterlegt'];
+            });
+        } catch (\Throwable $e) {
+            @unlink($ziel);
+            throw $e;
+        }
+        self::auskunftAufraeumen();
+    }
+
+    /** Hochgeladenes PDF übernehmen (Auskunft::teil hat die Teile zusammengesetzt). */
+    public static function auskunftPdf(int $rid, int $aid, string $quelle, string $wer): void { self::auskunftAblegen($rid, $aid, $quelle, 'pdf', $wer); }
+
+    public static function auskunftPdfLoeschen(int $rid, int $aid, string $wer): void {
+        self::auskunftAendern($rid, $wer, static function (\PDO $db) use ($rid, $aid): array {
+            if (self::auskunftEine($db, $rid, $aid)['nachweis'] === '') return [null, ''];
+            $db->prepare("UPDATE auskunft SET nachweis = '', datei = '', nachweis_zeit = 0, nachweis_fuer = '', geaendert = ? WHERE aid = ?")->execute([time(), $aid]);
+            return [null, 'Unterschriebenes PDF zur Auskunft gelöscht'];
+        });
+        self::auskunftAufraeumen();
+    }
+
+    /** Pfad des unterschriebenen PDFs dieser Person; null = keins. */
+    public static function auskunftDatei(int $rid, int $aid): ?string {
+        foreach (self::auskunftVon($rid) as $a) if ($a['aid'] === $aid && preg_match('/^[0-9a-f]{32}$/D', (string)$a['datei'])) {
+            $f = self::auskunftOrdner() . '/' . $a['datei'] . '.pdf';
+            return is_file($f) && !is_link($f) ? $f : null;
+        }
+        return null;
+    }
+
+    /** Auftrag ans Unterschriftenpad vormerken und seine Angaben liefern; $kennung '' = Auftrag zurücknehmen. Ein neuer Auftrag löst einen früheren ab. */
+    public static function auskunftAuftrag(int $rid, int $aid, string $kennung, string $wer): array {
+        if ($kennung !== '' && !preg_match('/^[0-9a-f]{16}$/D', $kennung)) throw new \InvalidArgumentException('Ungültige Kennung.');
+        return self::auskunftAendern($rid, $wer, static function (\PDO $db) use ($rid, $aid, $kennung): array {
+            $a = self::auskunftZeile(self::auskunftEine($db, $rid, $aid));
+            if ($kennung !== '' && in_array($a['stand'], ['widerrufen', 'abgelaufen'], true)) throw new \InvalidArgumentException('Diese Auskunft gilt nicht mehr. Bitte erst den Eintrag ändern.');
+            $db->prepare('UPDATE auskunft SET auftrag = ?, auftrag_zeit = ?, auftrag_fuer = ? WHERE aid = ?')->execute([$kennung, $kennung === '' ? 0 : time(), $kennung === '' ? '' : self::auskunftFuer($a), $aid]);
+            return [$a, $kennung !== '' ? 'Auskunft zur Unterschrift ans Pad gegeben' : ''];
+        });
+    }
+
+    /** Meldung der Signatur: unterschriebenes PDF zu einem Auftrag (Kennung). Zu wem es gehört, weiß nur das Verzeichnis – die Meldung nennt niemanden. */
+    private static function auskunftVomPad(array $m, string $modul, string $pdf): string {
+        $k = is_string($m['auskunft']['kennung'] ?? null) ? $m['auskunft']['kennung'] : '';
+        if (($m['format'] ?? null) !== 1 || !preg_match('/^[0-9a-f]{16}$/D', $k)) return 'format';
+        if ($modul !== 'signatur' || !is_file($pdf) || is_link($pdf) || (self::$besitzerVon ? (self::$besitzerVon)($pdf) : self::besitzer($pdf)) !== $modul) return 'fremd';
+        $st = self::schreiben()->prepare("SELECT rid, aid FROM auskunft WHERE auftrag = ? AND auftrag <> '' AND auftrag_zeit > CAST(? AS INTEGER)");
+        $st->execute([$k, time() - self::AUSKUNFT_WARTEN * 86400]);
+        $z = $st->fetch();
+        if (!$z) return 'unbekannt';
+        self::auskunftAblegen((int)$z['rid'], (int)$z['aid'], $pdf, 'pad', 'Unterschriftenpad', $k);
+        return 'ok';
+    }
+
+    /** PDFs entfernen, zu denen es keine Auskunftsperson mehr gibt (Patient gelöscht, beim Einlesen entfernt oder ersetzt), dazu liegengebliebene Teile eines Uploads. */
+    public static function auskunftAufraeumen(): void {
+        $ordner = self::auskunftOrdner();
+        if (self::$nurLesen || !is_dir($ordner) || is_link($ordner)) return;
+        $db = self::db();
+        if (!$db) return;
+        $db->exec('BEGIN IMMEDIATE');         // solange legt niemand ein PDF ab, dessen Zeile hier noch fehlt
+        try {
+            $da = array_flip(array_map(static fn($d): string => $d . '.pdf', $db->query("SELECT datei FROM auskunft WHERE datei <> ''")->fetchAll(\PDO::FETCH_COLUMN)));
+            foreach (scandir($ordner) ?: [] as $f) {
+                if (preg_match('/^[0-9a-f]{32}\.pdf$/D', $f) ? !isset($da[$f]) : (str_ends_with($f, '.teil') && (int)@filemtime("$ordner/$f") < time() - 3600)) @unlink("$ordner/$f");
+            }
+        } finally { $db->exec('COMMIT'); }
     }
 
     /** Angaben aller Patienten zum Vergleichen (nummer, vorname, nachname, geburt), damit Module Aufbewahrtes zu gelöschten Patienten finden; null = Verzeichnis nicht bereit. */
@@ -2061,6 +2343,7 @@ final class Verzeichnis {
         $neuP = $db->prepare("INSERT INTO patienten (rid, id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, t2stand, email, geschlecht) VALUES (" . self::RID_NEU . ", ?, ?, ?, ?, ?, ?, 'patient', 't2med', 0, ?, ?, ?)");
         $aendern = $db->prepare("UPDATE patienten SET vorname = ?, nachname = ?, geburt = ?, suchname = ?, quelle = 't2med', hand = ?, t2stand = ?, email = ?, herkunft = ? WHERE rid = ?");
         $ohneG = $db->prepare("UPDATE patienten SET geschlecht = '', anschrift = '', heim = 0, heim_bereich = 0, zimmer = '' WHERE rid = ?");      // hinter der Nummer steht jetzt jemand anderes
+        $ohneA = $db->prepare('DELETE FROM auskunft WHERE rid = ?');
         $merken = $db->prepare("UPDATE patienten SET quelle = 't2med', hand = ?, t2stand = ? WHERE rid = ?");
         $telefone = $db->prepare('SELECT original, art FROM telefone WHERE rid = ? ORDER BY rowid');
         $stapel = $db->prepare("SELECT i.rowid AS zeile, i.nummer, i.vorname, i.nachname, i.geburt, i.nummern, i.stand, i.email, i.geschlecht, p.rid, p.vorname AS p_vorname, p.nachname AS p_nachname, p.geburt AS p_geburt, p.email AS p_email, p.herkunft AS p_herkunft, p.quelle, p.hand, p.t2stand
@@ -2100,7 +2383,7 @@ final class Verzeichnis {
                     $o['geaendert']++;
                     [$mail, $h] = $mailWahl($a['email'], $herkunft, $c['email']);
                     if ($anwenden) {
-                        if (self::anderePerson($a, $c)) { unset($h['geschlecht']); $ohneG->execute([$rid]); }
+                        if (self::anderePerson($a, $c)) { unset($h['geschlecht']); $ohneG->execute([$rid]); $ohneA->execute([$rid]); }
                         $aendern->execute([$c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), 0, $stand, $mail, (string)json_encode((object)$h), $rid]);
                         self::nummernSchreiben($db, $rid, $c['nummern'], $vorwahl);
                     }
@@ -2120,7 +2403,7 @@ final class Verzeichnis {
                 // E-Mail nach der Regel; beim Zusammenführen bleibt die eigene auch ohne vermerkte Herkunft, wenn T2med keine hat
                 [$mail, $h] = $mailWahl($a['email'], $herkunft, $c['email']);
                 if ($wahl === 'beide' && $c['email'] === '' && $a['email'] !== '') $mail = $a['email'];
-                if (self::anderePerson($a, $c)) { unset($h['geschlecht']); $ohneG->execute([$rid]); }
+                if (self::anderePerson($a, $c)) { unset($h['geschlecht']); $ohneG->execute([$rid]); $ohneA->execute([$rid]); }
                 $aendern->execute([$c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), $wahl === 'beide' && (count($nummern) > count($c['nummern']) || $mail !== $c['email']) ? 1 : 0, $stand, $mail, (string)json_encode((object)$h), $rid]);
                 self::nummernSchreiben($db, $rid, $nummern, $vorwahl);
             }
@@ -2129,6 +2412,7 @@ final class Verzeichnis {
             self::geschlechtErgaenzen($db, $zu);
             $db->prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)')->execute(['stand', (string)time()]);
             $db->commit();
+            self::auskunftAufraeumen();        // entfernte Patienten, andere Person hinter der Nummer: auch die unterschriebenen PDFs
         }
         return $o;
     }
@@ -2143,7 +2427,7 @@ final class Verzeichnis {
             AND instr(p.herkunft, '\"geschlecht\":[\"hand\"') = 0 AND CASE WHEN p.geburt <> '' AND i.geburt <> '' THEN p.geburt = i.geburt OR (p.vorname = i.vorname AND p.nachname = i.nachname) ELSE p.nachname = i.nachname END");
     }
 
-    /** Steht in der Liste hinter der Patientennummer jemand anderes als im Verzeichnis? Dann gelten auch ein von Hand gewähltes Geschlecht, Heim und Anschrift nicht weiter. */
+    /** Steht in der Liste hinter der Patientennummer jemand anderes als im Verzeichnis? Dann gelten auch ein von Hand gewähltes Geschlecht, Heim, Anschrift und die Auskunftspersonen nicht weiter. */
     private static function anderePerson(array $a, array $c): bool {
         [$vor, $nach] = [$a['vorname'] !== $c['vorname'], $a['nachname'] !== $c['nachname']];
         return $a['geburt'] !== '' && $c['geburt'] !== '' ? $a['geburt'] !== $c['geburt'] && ($vor || $nach) : $vor && $nach;

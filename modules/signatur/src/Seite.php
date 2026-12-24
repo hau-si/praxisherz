@@ -7,10 +7,13 @@ namespace PraxisherzSignatur;
  * ruft nur diese Funktionen. Alle Eingaben werden hier geprüft; Fehler als InvalidArgumentException mit lesbarem Text.
  */
 final class Seite {
-    public const ARTEN = ['igel' => 'IGeL-Vertrag', 'aufklaerung' => 'Patientenaufklärung', 'datenschutz' => 'Datenschutzerklärung', 'sonstige' => 'Sonstiges Dokument', 'team' => 'Team und Praktikum (Erklärung)'];
+    public const ARTEN = ['igel' => 'IGeL-Vertrag', 'aufklaerung' => 'Patientenaufklärung', 'datenschutz' => 'Datenschutzerklärung', 'sonstige' => 'Sonstiges Dokument', 'team' => 'Team und Praktikum (Erklärung)', 'auskunft' => 'Auskunft an Angehörige'];
+    /** Nur über einen Auftrag (Modul Personal, Verzeichnis der Basis), nie in der Auswahl für Patienten. */
+    public const NUR_AUFTRAG = ['team', 'auskunft'];
     public const STATI = ['wartet' => 'Wartet auf Unterschrift', 'am_pad' => 'Wird am Pad unterschrieben', 'unterschrieben' => 'Unterschrieben', 'uebertragen' => 'In T2med abgelegt', 'fehler' => 'Fehler', 'abgebrochen' => 'Abgebrochen', 'bestaetigt' => 'Bestätigt'];
     /** Platzhalter in Vertragstexten: {{name}} wird beim Anlegen des Vorgangs eingesetzt. */
-    public const PLATZHALTER = ['patient' => 'Name des Patienten', 'datum' => 'Heutiges Datum', 'praxis' => 'Name der Praxis', 'leistung' => 'Leistung oder Thema', 'vorname' => 'Vorname des Patienten', 'nachname' => 'Nachname des Patienten', 'anrede' => 'Anrede: Herr oder Frau (nur wenn T2med das Geschlecht kennt)', 'briefanrede' => 'Briefanrede, z. B. Sehr geehrter Herr Mustermann', 'geburtsdatum' => 'Geburtsdatum des Patienten', 'telefon' => 'Telefonnummer des Patienten', 'email' => 'E-Mail-Adresse des Patienten', 'adresse' => 'Anschrift des Patienten', 'leistungen' => 'Liste der Leistungen mit Preisen (aus der Kasse, sonst die Leistung)', 'betrag' => 'Betrag in Euro'];
+    public const PLATZHALTER = ['patient' => 'Name des Patienten', 'datum' => 'Heutiges Datum', 'praxis' => 'Name der Praxis', 'leistung' => 'Leistung oder Thema', 'vorname' => 'Vorname des Patienten', 'nachname' => 'Nachname des Patienten', 'anrede' => 'Anrede: Herr oder Frau (nur wenn T2med das Geschlecht kennt)', 'briefanrede' => 'Briefanrede, z. B. Sehr geehrter Herr Mustermann', 'geburtsdatum' => 'Geburtsdatum des Patienten', 'telefon' => 'Telefonnummer des Patienten', 'email' => 'E-Mail-Adresse des Patienten', 'adresse' => 'Anschrift des Patienten', 'leistungen' => 'Liste der Leistungen mit Preisen (aus der Kasse, sonst die Leistung)', 'betrag' => 'Betrag in Euro',
+        'auskunftsperson' => 'Auskunft: Name der Person', 'verhaeltnis' => 'Auskunft: Verhältnis zum Patienten', 'umfang' => 'Auskunft: Umfang', 'gueltig' => 'Auskunft: Gültigkeit'];
     public const MAX_LEISTUNGEN = 40;
     public const MAX_TEXT = 20000;
     /** Wie lange abgeschlossene Vorgänge (übertragen, abgebrochen) aufbewahrt werden, in Tagen. */
@@ -30,6 +33,9 @@ final class Seite {
      * der Praxis (ggf. juristisch) prüfen lassen.
      */
     public const TEAM_MUSTER = ['team', 'Schweigepflicht und Datenschutz (Team und Praktikum)', "Verpflichtung auf Schweigepflicht und Datenschutz\n\nName: {{patient}}\nDatum: {{datum}}\nPraxis: {{praxis}}\n\nIch verpflichte mich, über alles, was mir bei meiner Tätigkeit in der Praxis über Patientinnen und Patienten und ihre Angehörigen bekannt wird, Stillschweigen zu bewahren – auch gegenüber Familie und Freunden und auch nach dem Ende meiner Tätigkeit. Mir ist bekannt, dass eine Verletzung der Schweigepflicht strafbar ist (§ 203 Strafgesetzbuch).\n\nPersonenbezogene Daten, insbesondere Gesundheitsdaten, verarbeite ich nur, soweit es meine Aufgabe erfordert, und nur nach Weisung der Praxis. Ich gebe keine Daten, Unterlagen oder Fotos aus der Praxis weiter, nehme sie nicht mit und speichere sie nicht auf eigenen Geräten.\n\nIch wurde über die Regeln der Praxis zum Umgang mit Patientendaten unterrichtet und habe Gelegenheit gehabt, Fragen zu stellen."];
+
+    /** Muster „Wer darf Auskunft bekommen?“ (Art „auskunft“, ausgelöst im Verzeichnis der Basis). Nur ein Gerüst: vor Gebrauch von der Praxis (ggf. juristisch) prüfen lassen. */
+    public const AUSKUNFT_MUSTER = ['auskunft', 'Auskunft an Angehörige (Muster)', "Auskunft an Angehörige und Vertrauenspersonen\n\nPatient/in: {{patient}}\nGeboren am: {{geburtsdatum}}\nDatum: {{datum}}\n\nIch erlaube dieser Praxis ({{praxis}}), der folgenden Person Auskunft über mich zu geben, auch am Telefon:\n\nName: {{auskunftsperson}}\nVerhältnis zu mir: {{verhaeltnis}}\nUmfang: {{umfang}}\nGültig: {{gueltig}}\n\nInsoweit entbinde ich die Ärztinnen und Ärzte und das Team der Praxis von der Schweigepflicht.\n\nMeine Erlaubnis ist freiwillig. Ich kann sie jederzeit und ohne Angabe von Gründen in der Praxis widerrufen. Ab dem Widerruf bekommt diese Person keine Auskunft mehr. Gebe ich keine Erlaubnis, hat das keinen Einfluss auf meine Behandlung."];
 
     public static function pdo(): \PDO { return Speicher::pdo(); }
 
@@ -192,7 +198,7 @@ final class Seite {
             'waage', 'ernaehrung', 'bewegung', 'schlaf', 'rauchen', 'glas', 'stimmung', 'kind', 'reise', 'schutz', 'arzt'],
         'Sonographie' => ['sono-abdomen', 'sono-schilddruese', 'sono-echo', 'sono-carotis', 'sono-venen'],
         'Allgemein' => ['dokument', 'checkliste', 'unterschrift', 'person', 'team', 'kalender', 'sprache', 'stern', 'info', 'euro']];
-    public const ART_SYMBOL = ['igel' => 'euro', 'aufklaerung' => 'arzt', 'datenschutz' => 'schutz', 'sonstige' => 'dokument', 'team' => 'team'];
+    public const ART_SYMBOL = ['igel' => 'euro', 'aufklaerung' => 'arzt', 'datenschutz' => 'schutz', 'sonstige' => 'dokument', 'team' => 'team', 'auskunft' => 'person'];
     public const FARBEN = 20;
 
     /** Symbol und Farbe einer Vorlage; ohne Wahl das Symbol der Dokumentart, Farbe 0 = Vorgabe. @return array{symbol:string,farbe:int} */
@@ -526,6 +532,8 @@ final class Seite {
             'geburtsdatum' => $geburtsdatum, 'telefon' => $telefon, 'email' => $email, 'adresse' => $adresse,
             'vorname' => $vorname, 'nachname' => $nachname, 'anrede' => $anrede, 'briefanrede' => $briefanrede,
         ];
+        $auskunft = is_array($in['auskunft'] ?? null) ? $in['auskunft'] : [];       // nur aus Auskunftsauftrag
+        foreach (['auskunftsperson', 'verhaeltnis', 'umfang', 'gueltig'] as $f) $werte[$f] = self::zeile($auskunft[$f] ?? '', 'Auskunft', 120, false);
         // Bausteine mit eingesetzten Platzhaltern fest am Vorgang (der Patient unterschreibt genau diese Fassung).
         $bloecke = Bausteine::einsetzen(self::bloeckeVon($vorlage), $werte);
         $text = Bausteine::alsText($bloecke);

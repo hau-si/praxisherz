@@ -114,6 +114,14 @@ function test_agent(): void {
     check($falsch(['bis' => $jetzt - 1]) && $falsch(['patienten' => $p4]) && $falsch(['patienten' => []]) && $falsch(['kennung' => 'x'])
         && $falsch(['patienten' => [['nummer' => '0815', 'name' => 'A', 'geburtsdatum' => '']]]) && $falsch(['patienten' => [['nummer' => '1', 'name' => "A\nB", 'geburtsdatum' => '']]])
         && $falsch(['bis' => $jetzt + 7200]) && $falsch(['art' => 'anderes']), 'ungültige, abgelaufene oder zu viele Patienten: nichts anzeigen');
+    // Auskunftsperson: Der Titel sagt, wer für wen anruft; Unbrauchbares im Feld gilt als nicht da
+    $aus = static function (mixed $name, string $umfang = '') use ($falsch, $anruf, $ordner, $a, $b, $auth): array {
+        $falsch(['auskunft' => $name, 'patienten' => [['umfang' => $umfang] + $anruf['patienten'][0]]]);
+        return json_decode(ap_req($b, 'POST', '/agent/abholen', ['version' => '1.0.0'], $auth)->body, true)['anruf'];
+    };
+    $r1 = $aus('Anna Beispiel', 'termine');
+    check($r1['titel'] === 'Anna Beispiel ruft an für' && $r1['patienten'][0]['text'] === 'Mustermann, Max · geb. 01.02.1960 · nur Termine und Rezepte', 'ruft an für: ' . json_encode($r1));
+    check($aus('')['titel'] === '+4930123456 ruft an für' && $aus("A\nB")['titel'] === 'Anruf von +4930123456' && $aus(['x'])['titel'] === 'Anruf von +4930123456' && $aus(str_repeat('x', 61), 'termine')['patienten'][0]['text'] === 'Mustermann, Max · geb. 01.02.1960', 'mehrere Namen, Unbrauchbares');
     // „In Praxisherz öffnen“: nur wenn das Modul es kennt, dann auch ohne Patientennummer; der PC bekommt weder Patientennummer noch Verzeichnisnummer
     $ohneNr = [['rid' => 987654, 'nummer' => '4711', 'name' => 'Mustermann, Max', 'geburtsdatum' => ''], ['rid' => 987655, 'nummer' => '', 'name' => 'Neu, Nora', 'geburtsdatum' => '']];
     check($falsch(['patienten' => $ohneNr]) && !isset($r['anruf']['praxisherz']), 'ohne „oeffnen“ wie bisher');

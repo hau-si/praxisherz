@@ -351,6 +351,7 @@ final class Arbeitsplaetze {
      * Klingelt gerade das Telefon dieses Arbeitsplatzes mit einem bekannten Anrufer? Liefert für den Agent Kennung, Titel und je Patient
      * Anzeigetext und GDT-Satz (leer ohne Patientennummer; nur, wenn das Modul „In Praxisherz öffnen“ kennt: praxisherz = true), sonst null. Bei mehr als drei
      * Patienten geht kein GDT-Satz mit (server = true, je Patient t2med): Der Klick holt ihn über das Modul. An einem Tischtelefon dazu telefon {lage, annehmen}. Liest nur, prüft jedes Feld; was nicht passt, gilt als nicht vorhanden.
+     * auskunft = Name der Auskunftsperson, der die Nummer gehört („Anna Beispiel ruft an für“; '' = mehrere), umfang „termine“ steht dann beim Patienten.
      */
     public function anruf(string $platz, ?int $jetzt = null, string $version = ''): ?array {
         $neu = version_compare($version !== '' ? $version : '0', self::ANRUF_AGENT, '>=');
@@ -372,6 +373,7 @@ final class Arbeitsplaetze {
             if (!preg_match('/^\+?[0-9]{3,20}$/D', $nummer) && !($nummer === '' && !$p && $telefon)) continue;
             if (!$p && !$telefon) continue;
             $server = count($p) > self::ANRUF_MAX;
+            $ausk = $p && is_string($d['auskunft'] ?? null) && mb_check_encoding($d['auskunft'], 'UTF-8') && mb_strlen($d['auskunft']) <= 60 && !preg_match('/[\x00-\x1f\x7f]/', $d['auskunft']) ? trim($d['auskunft']) : null;
             $liste = [];
             $oeffnen = ($d['oeffnen'] ?? false) === true;
             foreach ($p as $x) {
@@ -380,10 +382,10 @@ final class Arbeitsplaetze {
                 $geb = is_array($x) ? (string)($x['geburtsdatum'] ?? '') : '';
                 if ((!preg_match('/^[1-9][0-9]{0,11}$/D', $nr) && !($oeffnen && $nr === '')) || $name === '' || mb_strlen($name) > 60 || preg_match('/[\x00-\x1f\x7f]/', $name) || !mb_check_encoding($name, 'UTF-8')
                     || ($geb !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb))) { $liste = null; break; }
-                $liste[] = ['text' => $name . ($geb !== '' ? ' · geb. ' . substr($geb, 8, 2) . '.' . substr($geb, 5, 2) . '.' . substr($geb, 0, 4) : ''), 'gdt' => $nr !== '' && !$server ? self::gdt($nr) : ''] + ($server ? ['t2med' => $nr !== ''] : []);
+                $liste[] = ['text' => $name . ($geb !== '' ? ' · geb. ' . substr($geb, 8, 2) . '.' . substr($geb, 5, 2) . '.' . substr($geb, 0, 4) : '') . ($ausk !== null && ($x['umfang'] ?? '') === 'termine' ? ' · nur Termine und Rezepte' : ''), 'gdt' => $nr !== '' && !$server ? self::gdt($nr) : ''] + ($server ? ['t2med' => $nr !== ''] : []);
             }
             if ($liste === null || ($beste !== null && $beste[0] >= $zeit)) continue;
-            $beste = [$zeit, ['kennung' => (string)$d['kennung'], 'titel' => $nummer !== '' ? 'Anruf von ' . $nummer : 'Anruf – Nummer unterdrückt', 'patienten' => $liste]
+            $beste = [$zeit, ['kennung' => (string)$d['kennung'], 'titel' => $ausk !== null ? ($ausk !== '' ? $ausk . ' ruft an für' : $nummer . ' ruft an für') : ($nummer !== '' ? 'Anruf von ' . $nummer : 'Anruf – Nummer unterdrückt'), 'patienten' => $liste]
                 + ($oeffnen ? ['praxisherz' => true] : []) + ($server ? ['server' => true] : []) + ($telefon ? ['telefon' => $telefon] : [])];
         }
         return $beste[1] ?? null;

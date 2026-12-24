@@ -13,11 +13,11 @@ mkdir($dir, 0700);
 Speicher::$data = $dir;
 register_shutdown_function(function () use ($dir) { Speicher::zuruecksetzen(); foreach (array_merge(glob("$dir/unterschriften/*") ?: [], glob("$dir/*") ?: []) as $f) @unlink($f); @rmdir("$dir/unterschriften"); @rmdir($dir); });
 
-// Erster Start: fünf Mustervorlagen (vier für Patienten – darunter „Versand und Einwilligung“ mit Bausteinen –, eine für Team und Praktikum), Schemaversion gesetzt
+// Erster Start: sechs Mustervorlagen (vier für Patienten – darunter „Versand und Einwilligung“ mit Bausteinen –, eine für Team und Praktikum, eine für Auskunft an Angehörige), Schemaversion gesetzt
 $vl = Seite::vorlagen();
-check(count($vl) === 5 && count(array_unique(array_column($vl, 'art'))) === 4 && in_array('Versand und Einwilligung (Muster)', array_column($vl, 'titel'), true), 'fünf Mustervorlagen erwartet');
+check(count($vl) === 6 && count(array_unique(array_column($vl, 'art'))) === 5 && in_array('Versand und Einwilligung (Muster)', array_column($vl, 'titel'), true), 'sechs Mustervorlagen erwartet');
 check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION, 'Schemaversion');
-check(count(Seite::vorlagen()) === 5, 'Muster dürfen nicht doppelt angelegt werden');
+check(count(Seite::vorlagen()) === 6, 'Muster dürfen nicht doppelt angelegt werden');
 check(Seite::ueberblick()[2]['state'] === 'open', 'Überblick: Mustertexte offen');
 
 // Platzhalter
@@ -1120,4 +1120,6 @@ Seite::vorlageLoeschen($kiId);
 // „Daten prüfen“ am Pad: eigener Prozess, weil der Test ein eigenes Patientenverzeichnis anlegt
 passthru(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/daten.php'), $rcDaten);
 check($rcDaten === 0, 'Daten prüfen am Pad');
+passthru(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/auskunft.php'), $rcAuskunft);
+check($rcAuskunft === 0, 'Auskunft an Angehörige am Pad');
 echo "Signatur-Tests grün.\n";

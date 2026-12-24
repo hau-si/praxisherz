@@ -2512,14 +2512,16 @@ final class PraxisherzPatienten {
      * (ja|nein, Abrechnung über die PVS: „ja“ nur aus Fragebogen und Signatur und nur, wenn dafür unterschrieben wurde; mit 'zeit' nie über einen neueren Stand), 'geprueft' (true, nur Fragebogen
      * und Signatur: der Patient hat seine Daten bestätigt), 'bestaetigt' (Liste der Einwilligungsfelder, die der Patient nur bestätigt hat: gelten nur, solange dort noch „ja“ steht), 'versicherung' (privat|gesetzlich), 'wer' (Name der Person), 'anlegen' (true = unbekannten Patienten anlegen)]. Schriftliche
      * Einwilligungen nimmt die Basis nur von Fragebogen und Signatur an. false = Ordner fehlt (Verbindung nicht angemeldet).
+     * $pdf = Pfad eines PDFs, das zur Meldung gehört (nur Signatur: 'auskunft' => ['kennung' => …], unterschriebene Auskunft an Angehörige).
      */
-    public static function melden(array $m): bool {
+    public static function melden(array $m, string $pdf = ''): bool {
         $dir = self::$meldungen ?? (getenv('PRAXISHERZ_PATIENTEN_MELDUNGEN') ?: '/var/spool/praxisherz/patienten');
         if (!@is_dir($dir)) return false;
         $json = (string)json_encode(['format' => 1] + $m, JSON_UNESCAPED_UNICODE);
         if (strlen($json) > 16000) throw new RuntimeException('Meldung an das Verzeichnis zu groß.');
         $name = date('Ymd-His') . '-' . bin2hex(random_bytes(6));
-        if (@file_put_contents("$dir/.$name.neu", $json) !== strlen($json)) { @unlink("$dir/.$name.neu"); return false; }
+        if ($pdf !== '' && (!@copy($pdf, "$dir/$name.pdf") || !@chmod("$dir/$name.pdf", 0640))) { @unlink("$dir/$name.pdf"); return false; }      // vor der Meldung: sie ist das Zeichen für die Basis
+        if (@file_put_contents("$dir/.$name.neu", $json) !== strlen($json)) { @unlink("$dir/.$name.neu"); @unlink("$dir/$name.pdf"); return false; }
         @chmod("$dir/.$name.neu", 0640);                  // Gruppe ph-patienten: die Basis (ph-core) liest sie
         return @rename("$dir/.$name.neu", "$dir/$name.json");
     }
@@ -2888,10 +2890,10 @@ final class PraxisherzDaten {
      * Geräte für „Einrichtung → Arbeitsplätze → PCs“ melden: pruefgeraete.json im Ordner der Verbindung „arbeitsplatz“. $geraete = list<['id' =>
      * 'tablet:<Kennung>' (Fragebogen) | 'pad:<Kennung>' (Signatur), 'name' => …]>. Schreibt nur bei einer Änderung; false = Verbindung fehlt.
      */
-    public static function geraeteMelden(PraxisherzModul $k, array $geraete): bool {
+    public static function geraeteMelden(PraxisherzModul $k, array $geraete, array $mehr = []): bool {
         $ordner = (string)($k->verbindung('arbeitsplatz')['ordner'] ?? '');
         if ($ordner === '' || !@is_dir($ordner)) return false;
-        $neu = (string)json_encode(['format' => 1, 'geraete' => array_map(static fn(array $g): array => ['id' => (string)$g['id'], 'name' => (string)$g['name']], array_values($geraete))], JSON_UNESCAPED_UNICODE);
+        $neu = (string)json_encode(['format' => 1, 'geraete' => array_map(static fn(array $g): array => ['id' => (string)$g['id'], 'name' => (string)$g['name']], array_values($geraete))] + $mehr, JSON_UNESCAPED_UNICODE);
         $datei = $ordner . '/pruefgeraete.json';
         if ((string)@file_get_contents($datei) === $neu) return true;
         if (@file_put_contents($datei . '.neu', $neu) !== strlen($neu)) return false;
