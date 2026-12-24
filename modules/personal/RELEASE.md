@@ -1,5 +1,10 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.71
+
+- Einstellungen nach Thema geordnet (Zeiterfassung, Stundenkonto, Urlaub, Mindestbesetzung, Dienstplan, Arbeitsplätze und Lücken …), alle Löschfristen unter „Aufbewahrung“;
+  fehlende Einrichtung mit direktem Link. Keine Einstellung ist weggefallen.
+
 ## 0.1.0-beta.70
 
 - Hinweise und Anleitung nennen den neuen Menüweg: Drucker sowie Benutzer und Gruppen stehen jetzt unter „Einrichtung“ (Basis 0.22.0-beta.475).

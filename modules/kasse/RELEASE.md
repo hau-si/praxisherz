@@ -1,5 +1,21 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.159
+
+- **„Geld ist da“:** Eine offene Überweisung lässt sich jetzt auch Tage später bestätigen, unter Vorgänge (Filter „Offen“) und in der Einzelansicht der Startseite.
+  Vorher ging das nur am selben Tag, danach blieb die Zahlung offen und fehlte in der Buchhaltung.
+- **Rechnungsnummer sofort:** Eigene Rechnungen per Überweisung haben Nummer und Datum ab dem Ausstellen, auch im Verwendungszweck. Der Geldeingang ändert beides nicht mehr.
+  Zahlt der Patient doch mit Karte oder bar, bleibt es dieselbe Rechnung.
+- **Storno bei IGeL:** Eigene und T2med-Rechnungen lassen sich gleich stornieren: nach der Zahlung, auf der Startseite und unter Vorgänge, mit eigener Stornonummer und Stornorechnung.
+  Offene Überweisungen darf stornieren, wer kassieren darf; bezahlte Rechnungen nur, wer das Recht „Rechnungen stornieren“ hat. Geld wird nie von selbst zurückgezahlt.
+- **Unterschrift je Leistung:** Bei zwei Leistungen mit eigenem Vertrag gilt die Unterschrift nur für die unterschriebene. Bitte in der Signatur im Editor zuordnen,
+  welcher Vertrag zu welcher Leistung gehört.
+- **Verschicken mit zehn Sekunden Bedenkzeit:** Nach dem Klick auf „Verschicken“ läuft unten eine Zeile mit „Rückgängig (10)“, danach geht Brief oder E-Mail von selbst hinaus.
+  Die Kasse ist dabei sofort frei, auch für mehrere Rechnungen hintereinander. Wird eine Rechnung in dieser Zeit storniert, geht sie nicht mehr hinaus.
+- Tageswerte zählen Überweisungen nicht mehr als Kartenzahlung.
+- Einstellungen in acht Themen, fehlende Einrichtung mit direktem Link; Rückfragen passen am Handy auf den Bildschirm.
+- Datenbankfassung 37. Bitte zusammen mit Signatur 0.1.0-beta.112 installieren. Nicht mit echtem T2med, Lexware oder Drucker geprüft, steuerlich nicht geprüft.
+
 ## 2.3.4-beta.158
 
 - Hinweise und Anleitung nennen den neuen Menüweg: Drucker sowie Benutzer und Gruppen stehen jetzt unter „Einrichtung“ (Basis 0.22.0-beta.475).

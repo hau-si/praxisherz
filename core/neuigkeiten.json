@@ -1,5 +1,64 @@
 [
   {
+    "version": "0.22.0-beta.478",
+    "punkte": [
+      {
+        "titel": "Heimpatient",
+        "text": "Im Verzeichnis genügt ein Haken, dann wählen Sie Heim, Wohnbereich und Zimmer. Ein Fax zu diesem Patienten hat das Heim schon als Empfänger vorgewählt.",
+        "link": "/verwaltung/patienten",
+        "modul": ""
+      },
+      {
+        "titel": "„Geld ist da“",
+        "text": "Offene Überweisungen lassen sich jetzt auch Tage später bestätigen, unter Vorgänge oder in der Einzelansicht der Rechnung.",
+        "link": "/kasse/vorgaenge",
+        "modul": "kasse"
+      },
+      {
+        "titel": "IGeL: Nummer sofort, Storno überall",
+        "text": "Die Rechnungsnummer steht ab dem Ausstellen fest. Stornieren geht nach der Zahlung, auf der Startseite und unter Vorgänge.",
+        "link": "/kasse/vorgaenge",
+        "modul": "kasse"
+      },
+      {
+        "titel": "Verschicken und gleich weiterarbeiten",
+        "text": "Nach „Verschicken“ haben Sie zehn Sekunden für „Rückgängig“. Die Kasse ist dabei sofort frei für die nächste Rechnung.",
+        "link": "/kasse/",
+        "modul": "kasse"
+      },
+      {
+        "titel": "Sono: Kontrolle mit einem Klick",
+        "text": "Abstand antippen, fertig. Die Kontrolle steht dann von selbst auf der Recall-Liste; verschickt wird erst nach Ihrem Klick.",
+        "link": "/sono/",
+        "modul": "sono"
+      },
+      {
+        "titel": "Unterschrieben, aber nicht in der Akte?",
+        "text": "Die Signatur zeigt solche Dokumente jetzt rot auf der Startseite, mit dem Grund und „Erneut ablegen“.",
+        "link": "/signatur/",
+        "modul": "signatur"
+      },
+      {
+        "titel": "Einstellungen nach Thema",
+        "text": "In allen Modulen steht links das Thema und rechts alles, was dazugehört. Fehlt etwas, führt ein Link direkt dorthin.",
+        "link": "",
+        "modul": ""
+      },
+      {
+        "titel": "Sperrbildschirm mit farbigen Kacheln",
+        "text": "Pause, Ausstempeln, Abmelden und Herunterfahren sind groß und auf einen Blick zu unterscheiden.",
+        "link": "",
+        "modul": ""
+      },
+      {
+        "titel": "T2med-Anmeldung mit der Karte sicherer",
+        "text": "Während der Anmeldung sind Maus und Tastatur kurz gesperrt. Ist der Agent nicht sicher, dass er im Passwortfeld steht, bittet er Sie, sich selbst anzumelden.",
+        "link": "",
+        "modul": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.477",
     "punkte": [
       {

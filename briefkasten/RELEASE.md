@@ -1,5 +1,9 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.28
+
+- „Daten prüfen“ passt am quer gehaltenen Tablet wieder auf eine Seite.
+
 ## 0.1.0-beta.27
 
 - Bei sehr großer Schrift am Handy brechen lange Antworten („Schilddrüsenerkrankung“) um, statt über den Rand zu ragen.

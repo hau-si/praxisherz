@@ -1,5 +1,13 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.106
+
+- Einstellungen nach Thema geordnet (Ausfüllen, In die Akte, Einwilligung, Scores, Aufbewahrung), fehlende Einrichtung mit direktem Link.
+- Scores: Liste links wie in den anderen Modulen.
+- Beim Schicken fehlt die E-Mail-Adresse? Das steht sofort am Feld, nicht erst nach dem Absenden.
+- Einwilligung zu Erinnerungen nennt, dass der Anlass im Text stehen kann. Vorhandene Bögen bitte selbst ergänzen (Vorlage im Muster „Aufnahmebogen“).
+- „Daten prüfen“ passt am quer gehaltenen Tablet wieder auf eine Seite (Briefkasten 0.1.0-beta.28).
+
 ## 0.1.0-beta.105
 
 - Patientenansicht im Editor wie im Briefkasten 0.1.0-beta.27: Lange Antworten brechen bei sehr großer Schrift um.

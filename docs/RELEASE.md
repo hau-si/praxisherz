@@ -1,5 +1,20 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.478
+
+- **Heimpatient:** Im Verzeichnis genügt ein Haken „Heimpatient“, dann wählen Sie Heim, Wohnbereich und Zimmer. Beides steht auf der Patientenkarte, das Heim zeigt seine
+  Bewohner. Dazu ein Feld für die Anschrift, von Hand gepflegt (Verzeichnis Fassung 10). Das Einlesen aus T2med lässt alles stehen, außer hinter der Patientennummer steht jemand anderes.
+- **T2med-Anmeldung mit der Karte (Agent 2.28.0):** Das Passwort wird nur noch getippt, wenn der Cursor nachweislich im Passwortfeld steht. Maus und Tastatur sind dabei wenige Sekunden
+  gesperrt; sonst bricht der Agent ab und bittet, sich selbst anzumelden. Je Auflegen höchstens ein Versuch. **Nicht mit echtem Windows, T2med oder echter Karte geprüft, bitte zuerst an einem PC testen.**
+- **Sperrbildschirm:** Pause, Ausstempeln, Abmelden und Herunterfahren sind große farbige Kacheln; ein Doppelklick bestätigt keine Rückfrage mehr. Nur mit Tests, Wine und Linux geprüft.
+- **Einstellungen aller Module nach Thema** und direkte Links, wo etwas fehlt oder nicht eingerichtet ist. Alte Adressen führen weiter.
+- **„Rückgängig“ nach dem Verschicken** steht jetzt zehn statt fünf Sekunden da (Praxis → Texte und Signatur). Eine von Ihnen gewählte Zeit bleibt; nur eine früher ungefragt mitgespeicherte 5 wird zu 10 (Datenbankfassung 10 der Basis).
+- **Recall:** Kontrollen aus dem Sono kommen von selbst auf die Liste; je Anlass ein Vorlauf in Wochen und ein Text, der sagt, worum es geht (nie der Name).
+- Lange Namen brechen am Handy mit Trennstrich um.
+- **Nach dem Update einmal nötig:** `cd ~/praxisherz && git pull && sudo bash installer/install.sh` (Dienst für den Recall und Ordner für Sono).
+- Dazu Dokumente 0.1.0-beta.77, Fragebogen 0.1.0-beta.106, Homepage 0.1.0-beta.54, Kasse 2.3.4-beta.159, Personal 0.1.0-beta.71, QM 0.1.0-beta.32, Signatur 0.1.0-beta.112, Sono 0.1.0-beta.57,
+  Aufgaben 0.1.0-beta.52, Telefon 0.1.0-beta.205, Terminzettel 1.3.0-beta.54, Briefkasten 0.1.0-beta.28. Nichts davon auf der VM geprüft.
+
 ## 0.22.0-beta.477
 
 - „Neu in Praxisherz“: Anmeldung zur Lehrpraxis auf Wunsch in Du-Form (Fragebogen 0.1.0-beta.104, Briefkasten 0.1.0-beta.26).

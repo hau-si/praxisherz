@@ -1,5 +1,12 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.205
+
+- **Heimpatienten:** An der Patientenkarte stehen „Wohnbereich anrufen“ und „Heim anrufen“.
+- **Fehler behoben:** Bei Rezeptwünschen vom Anrufbeantworter fehlte der passende SMS-Text „Rezept ist fertig“.
+- Einstellungen in acht Themen (Übersicht, Telefone, Warteschlange, Ansagen und Sprachmenü, Rückrufe, Anliegen, In die Akte, Leitungen), fehlende Einrichtung mit direktem Link.
+- Kopf der Liste wie in den anderen Modulen: Aktualisieren und Ablage oben.
+
 ## 0.1.0-beta.204
 
 - Hinweise und Anleitung nennen den neuen Menüweg: Drucker sowie Benutzer und Gruppen stehen jetzt unter „Einrichtung“ (Basis 0.22.0-beta.475).

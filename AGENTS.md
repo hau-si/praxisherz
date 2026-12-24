@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.477 (Agent 2.27.0), Dokumente (`dokumente`) 0.1.0-beta.76, Sono (`sono`) 0.1.0-beta.56, Personal (`personal`) 0.1.0-beta.70, Fragebogen (`fragebogen`) 0.1.0-beta.105, Briefkasten 0.1.0-beta.27, Lizenzserver 0.1.0-beta.22, Kasse (`kasse`) 2.3.4-beta.158, Terminzettel 1.3.0-beta.53, Signatur 0.1.0-beta.111, Telefon 0.1.0-beta.204, QM (`qm`) 0.1.0-beta.31, Aufgaben (`tasks`) 0.1.0-beta.51, Homepage (`homepage`) 0.1.0-beta.53, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.478 (Agent 2.28.0), Dokumente (`dokumente`) 0.1.0-beta.77, Sono (`sono`) 0.1.0-beta.57, Personal (`personal`) 0.1.0-beta.71, Fragebogen (`fragebogen`) 0.1.0-beta.106, Briefkasten 0.1.0-beta.28, Lizenzserver 0.1.0-beta.22, Kasse (`kasse`) 2.3.4-beta.159, Terminzettel 1.3.0-beta.54, Signatur 0.1.0-beta.112, Telefon 0.1.0-beta.205, QM (`qm`) 0.1.0-beta.32, Aufgaben (`tasks`) 0.1.0-beta.52, Homepage (`homepage`) 0.1.0-beta.54, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
