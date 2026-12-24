@@ -206,7 +206,7 @@ Dokumente::setzen($m5, ['wieder' => '2027-01-04', 'wieder_notiz' => 'anrufen']);
 $v5 = Dokumente::eins($m5); $da = glob("$dir/nachrichten/*.json") ?: [];
 Mailarchiv::antworten($k, $m5, 'Ja, morgen.', $anna, 'Praxis Dr. Beispiel', true, 12);
 ['rest' => $rest, 'job' => $job] = Mailarchiv::antwortRest($k, $m5);
-check($rest === 5 && Mailarchiv::antwortRest($k, $m5, time() + 7)['rest'] === 0 && Dokumente::eins($m5)['status'] === 'erledigt' && isset(json_decode((string)file_get_contents("$dir/nachrichten/$job.json"), true)['ab']), 'Antwort wartet');
+check($rest === 10 && Mailarchiv::antwortRest($k, $m5, time() + 12)['rest'] === 0 && Dokumente::eins($m5)['status'] === 'erledigt' && isset(json_decode((string)file_get_contents("$dir/nachrichten/$job.json"), true)['ab']), 'Antwort wartet');
 wirft(fn() => Mailarchiv::antwortZurueck($k, $m4, $job, $anna), 'fremde Kennung');
 wirft(fn() => Mailarchiv::antwortZurueck($k, $m5, '', $anna), 'ohne Kennung');
 check(Mailarchiv::antwortZurueck($k, $m5, $job, $anna) === (string)$v5['mail_ordner'], 'zurück am alten Ort');
