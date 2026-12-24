@@ -1994,6 +1994,21 @@ $hiP = $V::eintrag($ewRid);
 check($hiP['email'] === 'neu@example.org' && $hiP['einw'] === 'ja' && !$V::einwilligungen($hiP)['email']['schriftlich'], 'nach der Bestätigung übernommen, Einwilligung nicht als schriftlich: ' . json_encode([$hiP['email'], $hiP['einw'], $hiP['einw_quelle']]));
 check($wirft(fn() => FesteLinks::bestaetigen($k, $e['id'], 'anna'), 'nichts (mehr)') && !str_contains($hiAnsicht(Einladungen::eins($e['id']), $in), 'kontakt-bestaetigen'), 'nur einmal');
 $alsBekannt(static function () use ($V, $ewRid) { $V::speichern($ewRid, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'email' => 'max@example.org', 'handy' => '0170 1234567', 'geschlecht' => 'male', 'versicherung' => ''], 'patient', 'Test'); });
+// Erst nach dem Ablegen bestätigt: bis dahin in der Liste gekennzeichnet, danach mit T2med vergleichen (beim Ablegen ging der Kontakt nicht dorthin)
+$hiEinst = Speicher::wert('einstellungen');
+Speicher::setzen('einstellungen', (string)json_encode(['kontakt_email' => 'ersetzen'] + Einladungen::einstellungen()));
+[$e] = $bkHin($bkAnlegen($hiFremd), ['ewmail' => 'spaeter@example.org', 'ewhandy' => '0170 1234567'] + $bkA, []);
+Einladungen::abgelegt($e['id'], 'automatisch', '');
+\PraxisherzFragebogen\Ansicht::$r = ['lesen' => true] + \PraxisherzFragebogen\Ansicht::$r;
+$hiZeile = static fn(): string => preg_match('#<div class="vg-zeile[^>]*>(?:(?!<div class="vg-zeile).)*' . preg_quote($e['id'], '#') . '(?:(?!<div class="vg-zeile).)*#s', (string)(new ReflectionMethod(\PraxisherzFragebogen\Ansicht::class, 'spalte'))->invoke(null, $k, 'abgelegt', '', array_fill_keys(array_keys(Einladungen::REITER), 0)), $m) ? $m[0] : '';
+check(str_contains($hiZeile(), 'Kontakt prüfen') && Einladungen::eins($e['id'])['kontakt_offen'] === '', 'abgelegt, aber noch zu klären: Marke in der Liste: ' . $hiZeile());
+FesteLinks::bestaetigen($k, $e['id'], 'anna');
+$hiOffen = Uebertragung::kontaktOffen($k, Einladungen::eins($e['id']));
+check(($hiOffen['email'] ?? '') === 'spaeter@example.org' && ($hiOffen['unbekannt'] ?? false) === true, 'nach der Bestätigung wartet der Vergleich mit T2med: ' . json_encode($hiOffen));
+Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$e['id']]);
+Speicher::setzen('einstellungen', $hiEinst);
+$alsBekannt(static fn() => $V::meldungen(['fragebogen']));
+$alsBekannt(static function () use ($V, $ewRid) { $V::speichern($ewRid, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'email' => 'max@example.org', 'handy' => '0170 1234567', 'geschlecht' => 'male', 'versicherung' => ''], 'patient', 'Test'); });
 $bkStand(['einw' => 'ja', 'einw_quelle' => 'muendlich', 'rechnung' => 'mail', 'passwort' => 'sms']);
 // Zwei Bögen im selben Abgleich: In A bewusst „Nein“ und Brief, danach B nur bestätigt. Die Meldung aus A liegt noch im Ordner.
 $bkZweiter = $bkAnlegen();

@@ -202,19 +202,8 @@ final class Uebertragung {
             if ($t2 !== null) self::merker($e, $inhalt, 'steht', array_diff_key(Einladungen::kontakt($e, $inhalt), $abw));
             if ($abw) $abw = self::kontaktRegeln($fhir, $e, $inhalt, $t2, $benutzt[1], $abw, $extra, $nicht);
         } elseif ($abw = self::abweichend($e, $inhalt, $p !== null && !\PraxisherzGdt::istKontext((string)$p['kontext']) ? $p : null)) {
-            // Nur GDT: Telefonnummer und E-Mail-Adresse kann GDT nicht ändern. Fragen soll die Patientenkarte; den Rest mit FHIR-Zugang zur Entscheidung merken
-            // (nächster Aufruf), sonst sagen. Was die Einstellung von selbst erledigt, wartet nur auf den Zugang; mit „nie“ fragt auch die Karte nicht.
-            $fhirDa = \PraxisherzGdt::haken($k)['fhir'] || $k->ohneAufruf();
-            $regeln = Einladungen::einstellungen();
-            $rest = array_diff_key($abw, ['telefon' => 1, 'email' => 1]);
-            $werte = array_diff_key($abw, $rest);
-            $nach = static fn(array $regel): array => array_filter($werte, static fn(string $art): bool => in_array($regeln['kontakt_' . $art], $regel, true), ARRAY_FILTER_USE_KEY);
-            self::merker($e, $inhalt, 'nein', $nach(['nie']));
-            $selbst = $fhirDa ? $nach(['ersetzen', 'zusatz', 'nie']) : [];
-            $frage = array_diff_key($werte, $selbst, $nach(['nie']));      // „nie“ ohne Zugang: steht im PDF, mehr ist nicht zu tun
-            if ($frage) $selbst += array_intersect_key(self::anKarte($e, $inhalt, $frage + $rest, $extra), $werte);
-            $abw = $selbst ? $selbst + $rest : [];
-            if ($abw && !$fhirDa) {
+            $abw = self::ohneVergleich($k, $e, $inhalt, $abw, $extra);
+            if ($abw === null) {
                 $satz .= ' Kontaktdaten aus dem Bogen (stehen im PDF) ändert GDT nicht: bitte in T2med vergleichen und von Hand eintragen.';
                 $abw = [];
                 $lesen = true;
@@ -224,6 +213,32 @@ final class Uebertragung {
         Speicher::pdo()->prepare('UPDATE einladungen SET akte_weg = ? WHERE id = ?')->execute([mb_substr(trim($satz), 0, 400), $id]);
         if ($satz !== '') array_unshift($extra, trim($satz));
         return ['extra' => $extra, 'nicht' => $nicht, 'kontakt' => (bool)$abw, 'weg' => $weg, 'lesen' => $lesen];
+    }
+
+    /**
+     * Abweichende Kontaktdaten ohne Vergleich mit T2med (Ablage per GDT, oder erst nach dem Ablegen bestätigt): Telefonnummer und E-Mail-Adresse kann GDT nicht ändern.
+     * Fragen soll die Patientenkarte; der Rest wird mit FHIR-Zugang für den nächsten Aufruf gemerkt. Was die Einstellung von selbst erledigt, wartet nur auf den Zugang;
+     * mit „nie“ fragt auch die Karte nicht. Liefert, was am Bogen offen bleibt; null = bleibt offen, aber ohne Zugang nur von Hand zu erledigen.
+     */
+    private static function ohneVergleich(\PraxisherzModul $k, array $e, array $inhalt, array $abw, array &$extra): ?array {
+        $fhirDa = \PraxisherzGdt::haken($k)['fhir'] || $k->ohneAufruf();
+        $regeln = Einladungen::einstellungen();
+        $rest = array_diff_key($abw, ['telefon' => 1, 'email' => 1]);
+        $werte = array_diff_key($abw, $rest);
+        $nach = static fn(array $regel): array => array_filter($werte, static fn(string $art): bool => in_array($regeln['kontakt_' . $art], $regel, true), ARRAY_FILTER_USE_KEY);
+        self::merker($e, $inhalt, 'nein', $nach(['nie']));
+        $selbst = $fhirDa ? $nach(['ersetzen', 'zusatz', 'nie']) : [];
+        $frage = array_diff_key($werte, $selbst, $nach(['nie']));      // „nie“ ohne Zugang: steht im PDF, mehr ist nicht zu tun
+        if ($frage) $selbst += array_intersect_key(self::anKarte($e, $inhalt, $frage + $rest, $extra), $werte);
+        if (!$selbst) return [];
+        return $fhirDa ? $selbst + $rest : null;
+    }
+
+    /** Kontaktdaten eines schon abgelegten Bogens gelten erst jetzt (FesteLinks::bestaetigen): Beim Ablegen gingen sie nicht nach T2med, also nachholen. */
+    public static function kontaktNachholen(\PraxisherzModul $k, array $e, array $inhalt): void {
+        $extra = [];
+        if ($e['status'] !== 'abgelegt' || ($e['kontakt_offen'] ?? '') !== '' || !($abw = self::abweichend($e, $inhalt, null))) return;
+        if ($abw = self::ohneVergleich($k, $e, $inhalt, $abw, $extra)) self::kontaktSetzen($k, (string)$e['id'], $abw);
     }
 
     /**

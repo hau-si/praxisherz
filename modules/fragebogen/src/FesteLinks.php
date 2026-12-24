@@ -362,7 +362,9 @@ final class FesteLinks {
         $s->execute([(string)json_encode($f, JSON_UNESCAPED_UNICODE), time(), $id, $e['fest']]);
         if ($s->rowCount() !== 1) throw new \InvalidArgumentException('Hier ist nichts (mehr) zu bestätigen.');
         $e = Einladungen::eins($id);
-        Zentral::meldenMerken($e, Bekannt::auffrischen($k, $e, Einladungen::antworten($k, $e)));
+        $inhalt = Bekannt::auffrischen($k, $e, Einladungen::antworten($k, $e));
+        Zentral::meldenMerken($e, $inhalt);
+        Uebertragung::kontaktNachholen($k, $e, $inhalt);
     }
 
     /** Wahl zum Rechnungsversand direkt an die Kasse? Dort gilt sie als schriftlich, deshalb nur mit belegtem Kontakt; sonst liest die Kasse das Verzeichnis. */

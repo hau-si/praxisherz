@@ -159,10 +159,11 @@ final class Ansicht {
         $farbe = match ($e['status']) { 'ausgefuellt' => (int)$e['geb_ok'] === 0 ? 'rot' : 'blau', 'neu', 'offen' => 'gelb', 'abgelegt' => 'gruen', default => 'grau' };
         // Marken nur, wo etwas zu tun ist; den normalen Stand sagen schon Reiter und Zeitangabe.
         $wege = implode(', ', array_map(static fn($w) => ['qr' => 'QR-Code', 'pad' => 'Pad', 'sms' => 'SMS', 'email' => 'E-Mail', 'tablet' => 'Tablet'][$w] ?? $w, array_filter(explode(',', (string)$e['wege']))));
+        $klaeren = !empty($e['klaeren']) ? self::tag('Kontakt prüfen', 'warn') : '';
         $marken = match ($e['status']) {
-            'ausgefuellt' => ((int)$e['geb_ok'] === 0 ? self::tag('Geb.-Datum falsch', 'err') : '') . (($e['auto_fehler'] ?? '') !== '' ? self::tag('T2med-Fehler', 'err') : ''),
+            'ausgefuellt' => ((int)$e['geb_ok'] === 0 ? self::tag('Geb.-Datum falsch', 'err') : '') . (($e['auto_fehler'] ?? '') !== '' ? self::tag('T2med-Fehler', 'err') : '') . $klaeren,
             'neu' => self::tag('wird übertragen', 'warn'),
-            'abgelegt' => ($e['kontakt_offen'] ?? '') !== '' ? self::tag('Kontakt prüfen', 'warn') : '',
+            'abgelegt' => $klaeren === '' && ($e['kontakt_offen'] ?? '') !== '' ? self::tag('Kontakt prüfen', 'warn') : $klaeren,
             default => '',
         };
         $zeit = match ($e['status']) {
@@ -241,6 +242,12 @@ final class Ansicht {
         return $rest > 0 ? $k->rueckLeiste($rest, self::u('/'), ['praxisherz-csrf' => self::$csrf, 'aktion' => 'warn-zurueck', 'id' => $id], 'Warnzeichen als gesehen vermerkt.') : '';
     }
 
+    /** Wartet Kontakt oder Einwilligung aus diesem Bogen noch auf die Bestätigung (ging an eine Nummer, die nicht beim Patienten steht)? Auch nach dem Ablegen sichtbar. */
+    private static function zuKlaeren(\PraxisherzModul $k, array $e): bool {
+        if (!self::$r['lesen'] || !in_array($e['status'], ['ausgefuellt', 'abgelegt'], true) || !FesteLinks::fremdesZiel($e) || !FesteLinks::ohneKontakt($e)) return false;
+        try { return ($e = Einladungen::eins((string)$e['id'])) !== null && FesteLinks::zurueckgehalten($e, Einladungen::antworten($k, $e)); } catch (\Throwable) { return false; }
+    }
+
     private static function spalte(\PraxisherzModul $k, string $reiter, string $aktiv, array $zaehler): string {
         $liste = Einladungen::liste($reiter);
         $oben = 0;
@@ -275,7 +282,7 @@ final class Ansicht {
         }
         $o .= '<div class="vg-liste">';
         // Vorschläge nur für die neuesten Zeilen nachschlagen (große Verzeichnisse); ältere zeigen ihn beim Öffnen
-        foreach ($liste as $i => $e) $o .= self::zeile($e, $e['id'] === $aktiv, $reiter, $reiter === 'ohne' && $i < 40 ? FesteLinks::vorschlag($e) : null);
+        foreach ($liste as $i => $e) $o .= self::zeile($e + ['klaeren' => $reiter !== 'ohne' && self::zuKlaeren($k, $e)], $e['id'] === $aktiv, $reiter, $reiter === 'ohne' && $i < 40 ? FesteLinks::vorschlag($e) : null);
         if (!$liste) $o .= '<p class="vg-leer">' . fb_h($oben > 0 ? 'Sonst nichts. Die Warnzeichen stehen oben.' : match ($reiter) { 'ausgefuellt' => 'Keine ausgefüllten Fragebögen.', 'ohne' => 'Alles zugeordnet.', 'verschickt' => 'Keine offenen Einladungen.', 'abgelegt' => 'Noch nichts abgelegt.', 'archiv' => 'Das Archiv ist leer.', default => 'Nichts abgelaufen.' }) . '</p>';
         return $o . '</div></aside>';
     }
@@ -513,13 +520,13 @@ final class Ansicht {
     private static function kontaktFrage(\PraxisherzModul $k, array $e): string {
         $d = Uebertragung::kontaktOffen($k, $e);
         if (!$d) return '';
-        $unbekannt = !empty($d['unbekannt']);      // Ablage per GDT: T2med wurde nicht gefragt
+        $unbekannt = !empty($d['unbekannt']);      // Ablage per GDT oder erst danach bestätigt: T2med wurde nicht gefragt
         $keine = $unbekannt ? 'nicht bekannt' : 'keine';
         $zeilen = '';
         if (($d['telefon'] ?? '') !== '') $zeilen .= '<li>Telefonnummer: <b>' . fb_h((string)$d['telefon']) . '</b> <small class="muted">(in T2med: ' . fb_h($d['t2_telefon'] !== '' ? (string)$d['t2_telefon'] : $keine) . ')</small></li>';
         if (($d['email'] ?? '') !== '') $zeilen .= '<li>E-Mail-Adresse: <b>' . fb_h((string)$d['email']) . '</b> <small class="muted">(in T2med: ' . fb_h($d['t2_email'] !== '' ? (string)$d['t2_email'] : $keine) . ')</small></li>';
         $o = '<div class="fb-kontaktfrage"><p><b>' . ($unbekannt ? 'Kontaktdaten aus dem Bogen, noch nicht mit T2med verglichen.' : 'Der Patient hat andere Kontaktdaten angegeben.') . '</b></p><ul>' . $zeilen . '</ul>'
-            . ($unbekannt ? '<p class="muted klein">Der Bogen ging per GDT in die Akte; dabei sagt T2med nicht, was dort steht. Beim nächsten Öffnen mit „Fragebogen“ aus T2med vergleicht Praxisherz von selbst; stimmt alles, verschwindet diese Frage.</p>' : '')
+            . ($unbekannt ? '<p class="muted klein">Beim Ablegen hat Praxisherz diese Angaben nicht mit T2med verglichen. Beim nächsten Öffnen mit „Fragebogen“ aus T2med vergleicht Praxisherz von selbst; stimmt alles, verschwindet diese Frage.</p>' : '')
             . (!empty($d['unklar']) ? '<p class="error">Ob der Akteneintrag mit den Kontaktdaten gespeichert ist, ist unklar. Bitte in der Akte nachsehen und nur wenn er fehlt noch einmal wählen.</p>' : '');
         if (($d['wahl'] ?? '') !== '') {
             return $o . '<p class="muted klein">Gewählt: ' . (['ja' => 'in T2med ersetzen', 'zusatz' => 'in T2med zusätzlich eintragen'][$d['wahl']] ?? 'nur als Akteneintrag')
