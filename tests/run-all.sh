@@ -232,7 +232,9 @@ php modules/personal/tests/dienst.php
 php modules/personal/tests/lehrpraxis.php
 php modules/personal/tests/bewerbungen.php
 php modules/personal/tests/abschluss.php
+php modules/personal/tests/verbandbuch.php
 php modules/personal/tests/seiten.php
+php modules/personal/tests/verbandbuch-seiten.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/personal/module.toml | head -1)" modules/personal/VERSION || { echo 'modules/personal/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/personal/bin/*; do sh -n "$h"; done
 fi
@@ -343,6 +345,7 @@ python3 -B -m unittest tests/browser/test_texte_seite.py
 python3 -B -m unittest tests/browser/test_stellen_homepage.py
 python3 -B -m unittest tests/browser/test_homepage_urlaub.py
 python3 -B -m unittest tests/browser/test_stellen_personal.py
+python3 -B -m unittest tests/browser/test_verbandbuch.py
 fi
 
 if gruppe browser1; then

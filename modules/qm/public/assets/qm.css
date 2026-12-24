@@ -365,6 +365,7 @@ ul.fe-haeufig svg.qm-bf-balken { width: 100%; max-width: none; min-width: 0; } s
 .fe-chips .vg-chip { position: relative; display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 7px 13px; font-size: 14px; cursor: pointer; } .fe-chips .vg-chip .ico { width: 16px; height: 16px; }
 .fe-chips input { position: absolute; width: 1px !important; height: 1px !important; min-height: 0 !important; margin: 0; opacity: 0; } .fe-chips label.vg-chip:has(input:checked) { background: #12695d; color: #ffffff; }
 .fe-chips label.vg-chip:has(input:focus-visible) { outline: 3px solid #a3d0c2; outline-offset: 2px; }
+.fe-unfall { margin: 0 0 16px; font-size: 14px; }
 .fe-feld { margin: 0 0 18px; } .fe-feld > h3 { margin: 0 0 8px; } .fe-feld h3 label { margin: 0; font-size: inherit; font-weight: inherit; } .fe h3 small { font-weight: 400; } .fe textarea { margin: 0; }
 .fe-hinweis { display: block; margin-top: 6px; } .fe-hinweis .ico { width: 15px; height: 15px; vertical-align: -3px; margin-right: 4px; }
 .notice.fe-neu-ok { margin: 0 0 16px; scroll-margin-top: 12px; } .fe-nurb { display: none; } form:has(input[name="art"][value="beschwerde"]:checked) .fe-nurb { display: block; }
