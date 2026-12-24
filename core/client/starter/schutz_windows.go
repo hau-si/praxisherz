@@ -29,7 +29,6 @@ var (
 	pGetAsyncKeyState    = user32.NewProc("GetAsyncKeyState")
 	pGetForegroundWindow = user32.NewProc("GetForegroundWindow")
 	pSetFocus            = user32.NewProc("SetFocus")
-	pKeybdEvent          = user32.NewProc("keybd_event")
 	pIsWindow            = user32.NewProc("IsWindow")
 	pIsWindowVisibleS    = user32.NewProc("IsWindowVisible")
 	pSetCursor           = user32.NewProc("SetCursor")
@@ -179,8 +178,7 @@ func (f *schutzFenster) vordergrund() {
 	}
 	if time.Since(f.versuch) >= 2*time.Second {
 		f.versuch = time.Now()
-		pKeybdEvent.Call(0x12, 0, 0, 0) // VK_MENU
-		pKeybdEvent.Call(0x12, 0, 2, 0) // KEYEVENTF_KEYUP
+		altTippen()
 	}
 	pSetForegroundWindow.Call(f.hwnd)
 	pSetFocus.Call(f.hwnd)

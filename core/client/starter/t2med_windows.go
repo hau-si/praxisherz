@@ -415,14 +415,24 @@ func t2medNachKlickVorn(ordner string) {
 }
 
 // fensterNachVorn: aus der Taskleiste holen und nach vorn. Windows verweigert das Programmen im Hintergrund manchmal; ein kurzer
-// Druck auf Alt hebt die Sperre auf (wie beim Sichtschutz).
+// Druck auf Alt hebt die Sperre auf (wie beim Sichtschutz). Ist es schon vorn, wird nichts gedrückt.
 func fensterNachVorn(hwnd uintptr) {
+	if vorn, _, _ := pGetForegroundWindowT2.Call(); vorn != 0 && vorn == hwnd {
+		return
+	}
 	if klein, _, _ := pIsIconicT2.Call(hwnd); klein != 0 {
 		pShowWindowT2.Call(hwnd, 9) // SW_RESTORE
 	}
-	pKeybdT2.Call(0x12, 0, 0, 0) // VK_MENU
-	pKeybdT2.Call(0x12, 0, 2, 0) // KEYEVENTF_KEYUP
+	altTippen()
 	pSetFgT2.Call(hwnd)
+}
+
+// altTippen: Alt kurz drücken, ohne dass das Programm davor sein Menü anwählt. Alt allein tut genau das; das Menü verschluckt dann die nächste
+// Tastenkombination (unter echtem Windows geprüft: Strg+A und „Benutzer wechseln“ kamen nicht an). Die Taste 0xE8 dazwischen ist nirgends belegt.
+func altTippen() {
+	for _, t := range [][2]uintptr{{0x12, 0}, {0xE8, 0}, {0xE8, 2}, {0x12, 2}} { // 0x12 = VK_MENU, 2 = KEYEVENTF_KEYUP
+		pKeybdT2.Call(t[0], 0, t[1], 0)
+	}
 }
 
 // zeichenFolge: ein Zeichen. Was es auf der Tastatur gibt (Buchstaben, Ziffern, Zeichen mit Umschalt), als echter Tastendruck; alles andere

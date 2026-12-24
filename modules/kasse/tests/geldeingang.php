@@ -186,8 +186,10 @@ pruefe(str_contains(abgelehnt(fn() => $app->geldeingang($t, '', 'anna'), 'Testre
 // ---- Oberfläche: Filter „Offen“ findet sie (auch „Alle“), Knopf nur mit Recht, Rückfrage mit Datum ---------------------------------------------------
 $js = (string)file_get_contents(dirname(__DIR__) . '/public/assets/vorgaenge.js');
 pruefe(preg_match('/^const gruppeStatus = .*$/m', $js, $m) === 1, 'gruppeStatus');
-$aus = (string)shell_exec('node -e ' . escapeshellarg($m[0] . ' console.log(["Überweisung offen","überwiesen (offen)","offen","bezahlt","storniert","zurückgestellt","per Letterxpress verschickt"].map(gruppeStatus).join())'));
-pruefe(trim($aus) === 'offen,offen,offen,bezahlt,storniert,zurueck,post', 'Statusfilter: ' . $aus);
+if (trim((string)shell_exec('command -v node')) !== '') {
+    $aus = (string)shell_exec('node -e ' . escapeshellarg($m[0] . ' console.log(["Überweisung offen","überwiesen (offen)","offen","bezahlt","storniert","zurückgestellt","per Letterxpress verschickt"].map(gruppeStatus).join())'));
+    pruefe(trim($aus) === 'offen,offen,offen,bezahlt,storniert,zurueck,post', 'Statusfilter: ' . $aus);
+}
 pruefe(str_contains($js, 'data.rights.kassieren && r.can_geld') && str_contains((string)file_get_contents(dirname(__DIR__) . '/public/assets/start.js'), "'Geld ist da'"), 'Knopf fehlt');
 
 // ---- Schnittstelle: CSRF und Recht -----------------------------------------------------------------------------------------------------------------
