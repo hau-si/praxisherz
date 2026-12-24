@@ -5,7 +5,7 @@ declare(strict_types=1);
 // Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
 require __DIR__ . '/hilfe.php';
 require __DIR__ . '/bote.php';
-use PraxisherzKalender\{Absagelink, Belegt, Frei, Klaeren, Kontakt, Nachricht, Oeffnung, Online, Speicher, Tagessperre, Terminarten, Termine, Woerter, Zeit};
+use PraxisherzKalender\{Absagelink, Belegt, Frei, Klaeren, Kontakt, Nachricht, Oeffnung, Online, Speicher, T2medSperre, Tagessperre, Terminarten, Termine, Woerter, Zeit};
 
 $dir = einrichten();
 verbinden($dir);
@@ -50,7 +50,7 @@ Absagelink::setzen(true);
 $ein = ['online' => '1', 'vorlauf_tage' => '0', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'freigabe' => 'sofort', 'gesperrt' => '1', 'woerter' => '1'];
 scheitert(fn() => Online::speichern($k, 'akut', ['gesperrt' => ''] + $ein, 'Dr. Beispiel'), InvalidArgumentException::class, 'ohne „in T2med gesperrt“');
 scheitert(fn() => Online::speichern($k, 'akut', ['woerter' => ''] + $ein, 'Dr. Beispiel'), InvalidArgumentException::class, 'ohne geprüfte Wörter');
-check(!Online::arten() && !Online::haken('akut') && !Online::woerterHaken(), 'nichts halb gespeichert');
+check(!Online::arten() && !T2medSperre::bestaetigt('akut') && !Online::woerterHaken(), 'nichts halb gespeichert');
 foreach ([['vorlauf_tage' => '15'], ['vorlauf_min' => '4'], ['homepage_anteil' => '40'], ['vorlauf_tage' => 'x']] as $falsch) scheitert(fn() => Online::speichern($k, 'akut', $falsch + $ein, 'x'), InvalidArgumentException::class, 'geprüft: ' . key($falsch));
 verbinden($dir, [], [], ['nachrichten' => ['sms' => false]] + $texte());
 check(str_contains(scheitert(fn() => Online::speichern(modul($dir), 'akut', $ein, 'x'), InvalidArgumentException::class, 'ohne SMS'), 'SMS'), 'Grund: SMS');
@@ -60,7 +60,7 @@ Terminarten::speichern($k, 'akut', ['aktiv' => 0]);
 check(str_contains(Online::geht($k, 'akut'), 'ausgeschaltet') && str_contains(scheitert(fn() => Online::speichern($k, 'akut', $ein, 'x'), InvalidArgumentException::class, 'Terminart aus'), 'ausgeschaltet'), 'ausgeschaltete Terminart: nicht so tun, als stünden gleich Zeiten auf der Homepage');
 Terminarten::speichern($k, 'akut', ['aktiv' => 1]);
 Online::speichern($k, 'akut', $ein, 'Dr. Beispiel');
-check(Online::haken('akut')['name'] === 'Dr. Beispiel' && Online::woerterHaken()['zeit'] === $jetzt && is_file(Online::marke()), 'Haken mit Name und Zeit, Dienst startet');
+check(T2medSperre::bestaetigt('akut')['name'] === 'Dr. Beispiel' && Online::woerterHaken()['zeit'] === $jetzt && is_file(Online::marke()), 'Haken mit Name und Zeit, Dienst startet');
 // Erst Kontakt, dann Kästchen: Solange die Homepage nicht antwortet, bleibt alles beim Team
 check(soll()['angebot'] === [] && soll()['buchen'] === true && count(team()) === 12, 'ohne Kontakt keine Zeit vergeben');
 check(Online::zustand($k)['art'] === 'wartet', 'Zustand: wartet');
@@ -269,9 +269,9 @@ Tagessperre::setzen('2027-01-13', false, 'x');
 bote(); Online::schritt($k);
 Terminarten::zeitenSpeichern($k, 'akut', ['mi' => '8-9:30'] + WOCHE);
 Zeit::$jetzt = uhr('2027-01-12', '09:31'); bote(); Online::schritt($k);
-check(max(angebot('2027-01-13')) === '08:45' && Online::unbestaetigt('akut') === 'Mittwoch 08:00–09:30', 'neue Zeiten erst nach dem Haken: ' . Online::unbestaetigt('akut') . ' ' . implode(' ', angebot('2027-01-13')));
+check(max(angebot('2027-01-13')) === '08:45' && T2medSperre::unbestaetigt('akut') === 'Mittwoch 08:00–09:30', 'neue Zeiten erst nach dem Haken: ' . T2medSperre::unbestaetigt('akut') . ' ' . implode(' ', angebot('2027-01-13')));
 Online::speichern($k, 'akut', $ein, 'Dr. Beispiel');
-check(max(angebot('2027-01-13')) === '09:25' && Online::unbestaetigt('akut') === '', 'bestätigt: gleich dabei');
+check(max(angebot('2027-01-13')) === '09:25' && T2medSperre::unbestaetigt('akut') === '', 'bestätigt: gleich dabei');
 Terminarten::zeitenSpeichern($k, 'akut', WOCHE, 6);
 bote(); Online::schritt($k); bote(); Online::schritt($k); Online::weiter($k, false); bote(); Online::schritt($k);
 check(count(angebot('2027-01-13')) <= 3, 'höchstens der Anteil der Höchstzahl: ' . count(angebot('2027-01-13')));

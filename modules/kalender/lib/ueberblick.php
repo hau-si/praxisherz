@@ -2,10 +2,10 @@
 declare(strict_types=1);
 // Einrichtungs-Überblick des Moduls kalender als JSON (Aufruf über bin/setup-overview).
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzKalender\Terminarten;
+use PraxisherzKalender\{T2medSperre, Terminarten};
 
 $zeiten = array_filter(Terminarten::liste(), static fn(array $a): bool => Terminarten::zeitenText((string)$a['kennung']) !== '');
-$t2med = Terminarten::t2medHinweis();
+$t2med = T2medSperre::hinweis();
 $punkte = [
     ['title' => 'Terminzeiten eingetragen', 'state' => $zeiten ? 'done' : 'open', 'hint' => $zeiten ? 'Zeiten stehen für: ' . implode(', ', array_column($zeiten, 'name')) . '.' : 'Wochentage, Uhrzeiten und Dauer eintragen. Vorher gibt es keine freien Termine.', 'link' => '/kalender/einstellungen#zeiten'],
 ];

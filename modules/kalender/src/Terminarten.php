@@ -119,7 +119,7 @@ final class Terminarten {
                 }
             }
             Speicher::tun('UPDATE fenster_arten SET hoechstens = ? WHERE terminart = ?', [$hoechstens, $kennung]);
-            if ($anders) Speicher::setzen('t2med_sperren', (string)Zeit::jetzt());
+            if ($anders) T2medSperre::geaendert();
             return true;
         });
         if ($geaendert) Terminzeiten::schreiben($k);
@@ -141,15 +141,6 @@ final class Terminarten {
         }
         return $o;
     }
-
-    /** Muss nach einer Änderung noch in T2med gesperrt werden? Praxisherz kann das nicht prüfen, das Team hakt es ab. '' = nichts offen. */
-    public static function t2medHinweis(): string {
-        if (Speicher::wert('t2med_sperren') === '') return '';
-        $t = [];
-        foreach (self::liste() as $a) if (($z = self::zeitenText((string)$a['kennung'])) !== '') $t[] = $a['name'] . ': ' . $z;
-        return $t ? 'Bitte diese Zeiten auch in T2med sperren: ' . implode('; ', $t) . '.' : 'Es gibt keine Terminzeiten mehr. Bitte die gesperrten Zeiten in T2med wieder freigeben.';
-    }
-    public static function t2medErledigt(): void { Speicher::setzen('t2med_sperren', ''); }
 
     // ---- Anlässe zum Antippen ---------------------------------------------------------------------------------------
 

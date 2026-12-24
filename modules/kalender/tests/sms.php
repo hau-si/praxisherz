@@ -3,7 +3,7 @@ declare(strict_types=1);
 // SMS, „Rückgängig“, Hinweise, Patientenkarte, Löschen. Nachgestellter Ausgang und erfundenes Verzeichnis; es wird nichts verschickt.
 require __DIR__ . '/hilfe.php';
 use Praxisherz\Core\Verzeichnis;
-use PraxisherzKalender\{Aktionen, Auskunft, Hinweise, Karte, Kontakt, Nachricht, Pflege, Rueckgaengig, Speicher, Tagessperre, Terminarten, Termine, Zeit};
+use PraxisherzKalender\{Aktionen, Auskunft, Hinweise, Karte, Kontakt, Nachricht, Pflege, Rueckgaengig, Speicher, T2medSperre, Tagessperre, Terminarten, Termine, Zeit};
 
 $dir = einrichten();
 mkdir("$dir/patienten"); mkdir("$dir/meldungen");
@@ -12,7 +12,7 @@ verbinden($dir);
 Speicher::$data = "$dir/daten";
 $k = modul($dir);
 Terminarten::zeitenSpeichern($k, 'akut', WOCHE);
-Terminarten::t2medErledigt();
+T2medSperre::bestaetigen();
 $auftraege = static function () use ($dir): array { return array_map(static fn(string $f): array => json_decode((string)file_get_contents($f), true), glob("$dir/ausgang/*.json") ?: []); };
 $leeren = static function () use ($dir): void { foreach (glob("$dir/ausgang/*") ?: [] as $f) unlink($f); };
 $heute = '2027-01-12';

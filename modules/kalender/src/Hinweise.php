@@ -20,7 +20,7 @@ final class Hinweise {
             $da = Speicher::zahl("SELECT COUNT(*) FROM termine WHERE tag = ? AND stand = 'da'", [Zeit::heute()]);
             if ($heute) $o[] = ['titel' => 'Termine heute', 'text' => 'Noch ' . $n($heute) . ($da ? ', davon ' . $da . ' schon da' : ''), 'marke' => 'heute', 'stufe' => '', 'zahl' => $heute, 'link' => $base . '/'];
         }
-        if (!empty($r['einstellen']) && ($t = Terminarten::t2medHinweis()) !== '') $o[] = ['titel' => 'Terminzeiten in T2med', 'text' => mb_substr($t, 0, 200), 'marke' => 'T2med', 'stufe' => 'warn', 'zahl' => 0, 'link' => $base . '/einstellungen#zeiten'];
+        if (!empty($r['einstellen']) && ($t = T2medSperre::hinweis()) !== '') $o[] = ['titel' => 'Terminzeiten in T2med', 'text' => mb_substr($t, 0, 200), 'marke' => 'T2med', 'stufe' => 'warn', 'zahl' => 0, 'link' => $base . '/einstellungen#zeiten'];
         return $o;
     }
 }

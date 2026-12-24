@@ -2,7 +2,7 @@
 // Kalender: erfundene Terminzeiten und Termine für heute und die nächsten Tage. Eingebunden von init.php ($ziel).
 require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__, 2) . '/modules/kalender/src/bootstrap.php';
-use PraxisherzKalender\{Frei, Nachricht, Oeffnung, Online, Speicher as KalenderSpeicher, Terminarten, Termine, Zeit as KalenderZeit, Zeitsperre};
+use PraxisherzKalender\{Frei, Nachricht, Oeffnung, Online, Speicher as KalenderSpeicher, T2medSperre, Terminarten, Termine, Zeit as KalenderZeit, Zeitsperre};
 foreach (['kalender', 'kalender-ausgang', 'kalender-platz', 'verbindungen', 'austausch/kalender_telefon'] as $o) if (!is_dir("$ziel/$o")) mkdir("$ziel/$o", 0755, true);
 if (!is_file("$ziel/schluessel/kalender.key")) file_put_contents("$ziel/schluessel/kalender.key", bin2hex(random_bytes(32)));
 $sprech = ['mo' => ['08:00-12:00', '15:00-18:00'], 'di' => ['08:00-12:00'], 'mi' => ['08:00-12:00'], 'do' => ['08:00-12:00', '15:00-18:00'], 'fr' => ['08:00-12:00'], 'sa' => [], 'so' => []];
@@ -13,7 +13,7 @@ KalenderSpeicher::zuruecksetzen();
 if (is_file("$ziel/kalender/kalender.db")) return;
 $kk = new PraxisherzModul('kalender', ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster'], "$ziel/verbindungen", "$ziel/schluessel");
 Terminarten::zeitenSpeichern($kk, 'akut', ['mo' => '10-11', 'di' => '10-11', 'mi' => '8-9', 'do' => '10-11', 'fr' => '10-11']);
-Terminarten::t2medErledigt();
+T2medSperre::bestaetigen();
 $leute = [['Beispielmann', 'Udo', '1958-03-09', [6], []], ['Beispiel', 'Ina', '1988-11-30', [2], []], ['Musterfrau', 'Sabine', '1979-07-17', [4], ['rezept' => 1]], ['Beispielfrau', 'Gerda', '1948-02-09', [], ['anlass' => 'Schwindel seit gestern', 'beratung' => 1]],
     ['Mustermann', 'Max', '1970-04-01', [1, 3], ['au' => 1, 'au_vor' => '0', 'au_tage' => '3', 'rezept' => 1]], ['Beispiel', 'Heinz', '1951-08-14', [], ['notiz' => 'Kommt mit Rollstuhl']], ['Muster', 'Lena', '2019-03-06', [5], ['beratung' => 1]]];
 // Heute und der nächste Termintag: morgens vergeben (auch Zeiten, die jetzt schon vorbei sind), danach „fertig“ und „ist da“ passend zur Uhrzeit. Dazwischen bleibt etwas frei.

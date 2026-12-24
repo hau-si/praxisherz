@@ -14,7 +14,7 @@ final class EinstAnsicht extends Ansicht {
         foreach ($arten as $a) if ($a['kennung'] === $wahl) $art = $a;
         if ($wahl !== 'neu') $art ??= $arten[0] ?? null;
         $o = '<div data-einst><details class="fold" id="zeiten" data-symbol="kalender" open><summary><h2>Terminzeiten</h2></summary>';
-        if (($t = Terminarten::t2medHinweis()) !== '') $o .= TagAnsicht::t2med($t);
+        if (($t = T2medSperre::hinweis()) !== '') $o .= TagAnsicht::t2med($t);
         $o .= '<div class="vg-chips kal-arten">';
         foreach ($arten as $a) $o .= '<a class="vg-chip' . ($art && $a['kennung'] === $art['kennung'] ? ' on" aria-current="true' : '') . '" href="' . self::a('/einstellungen?art=' . $a['kennung']) . '#zeiten">' . self::ico((string)$a['symbol']) . self::h((string)$a['name']) . ((int)$a['aktiv'] ? '' : ' (aus)') . '</a>';
         $o .= '<a class="vg-chip' . ($art ? '' : ' on" aria-current="true') . '" href="' . self::a('/einstellungen?art=neu') . '#zeiten">' . self::ico('plus') . 'Neue Terminart</a></div>' . ($art ? self::art($k, $art) : self::neu()) . SperrAnsicht::liste() . '</details>';
@@ -95,8 +95,8 @@ final class EinstAnsicht extends Ansicht {
             $chips .= self::chip('radio', 'homepage_anteil', (string)$n, $text, $da, ' data-kal-anteil');
             if ($b) $satz .= '<span data-kal-anteil-text="' . $n . '"' . ($da ? '' : ' hidden') . '>' . Zeit::nah($b['tag']) . ' ' . $b['zahl'] . ' Zeiten: <strong>' . $b['online'][$n] . ' online, ' . ($b['zahl'] - $b['online'][$n] - $b['luft']) . ' sofort für Sie' . ($b['luft'] ? ', ' . $b['luft'] . ' Luft' : '') . '.</strong></span>';
         }
-        $neu = Online::unbestaetigt($art);
-        $haken = Online::haken($art);
+        $neu = T2medSperre::unbestaetigt($art);
+        $haken = T2medSperre::bestaetigt($art);
         $zeiten = implode(', ', array_filter(array_map(static fn(string $t, array $z): string => $z ? ucfirst($t) . ' ' . Zeit::zeitraeumeText($z) : '', array_keys(Terminarten::zeiten($art)), Terminarten::zeiten($art))));
         $w = Online::woerterHaken();
         return $o . self::form('online-speichern', ['art' => $art], '<div class="form-zwei"><label>Buchbar<select name="vorlauf_tage">' . $tage . '</select></label><label>Spätestens so viele Minuten vorher<input type="number" name="vorlauf_min" min="5" max="240" value="' . (int)$a['vorlauf_min'] . '" required></label></div>'

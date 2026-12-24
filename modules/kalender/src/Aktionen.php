@@ -115,7 +115,7 @@ final class Aktionen {
                 $n = $aktion === 'woerter-ergaenzen' ? Woerter::ergaenzen($text('liste'), $text('woerter'), $wer) : Woerter::entfernen($text('liste'), $text('wort'), $wer);
                 Online::schritt($k);
                 return [$n > 0 ? ($n === 1 ? 'Ein Wort ergänzt.' : $n . ' Wörter ergänzt.') : ($n < 0 ? 'Wort entfernt.' : 'Das steht schon in der Liste.'), '/einstellungen#woerter'];
-            default: Terminarten::t2medErledigt(); return ['Erledigt.', '/einstellungen#zeiten'];
+            default: T2medSperre::bestaetigen(); return ['Erledigt.', '/einstellungen#zeiten'];
         }
     }
 

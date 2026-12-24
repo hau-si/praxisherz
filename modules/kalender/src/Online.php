@@ -40,21 +40,8 @@ final class Online {
         };
     }
 
-    /** Haken „Diese Zeiten sind in T2med gesperrt“: wer, wann und für welche Zeiten. @return array{name:string, zeit:int, zeiten:array<string,list<array{0:int,1:int}>>}|null */
-    public static function haken(string $art): ?array { $d = json_decode(Speicher::wert('online_haken.' . $art), true); return is_array($d) && is_array($d['zeiten'] ?? null) ? $d : null; }
     /** Haken „Notfall- und Krisenwörter sind ärztlich geprüft“. @return array{name:string, zeit:int}|null */
     public static function woerterHaken(): ?array { $d = json_decode(Speicher::wert('woerter_haken'), true); return is_array($d) ? $d : null; }
-
-    /** Zeiten, die noch niemand als in T2med gesperrt bestätigt hat; sie gehen erst nach dem Haken hinaus. '' = alle bestätigt */
-    public static function unbestaetigt(string $art): string {
-        $h = self::haken($art);
-        $o = [];
-        foreach (Terminarten::zeiten($art) as $t => $z) foreach ($z as [$von, $bis]) if (!self::bestaetigt($h, $t, $von, $bis)) $o[] = Zeit::TAGE[$t] . ' ' . Zeit::uhr($von) . '–' . Zeit::uhr($bis);
-        return implode(', ', $o);
-    }
-    public static function bestaetigt(?array $haken, string $wochentag, int $von, int $bis): bool {
-        return (bool)array_filter((array)($haken['zeiten'][$wochentag] ?? []), static fn(array $f): bool => $von >= $f[0] && $bis <= $f[1]);
-    }
 
     /**
      * „Online buchen“ speichern: online, vorlauf_tage (0 = heute und der nächste Termintag), vorlauf_min, homepage_anteil, freigabe (sofort | abend | tag) mit freigabe_abend
@@ -83,11 +70,7 @@ final class Online {
         if ($an && ($grund = self::geht($k, $kennung)) !== '') throw new \InvalidArgumentException($grund);
         $wer = mb_substr($wer, 0, 120);
         Speicher::schreiben(static function () use ($kennung, $in, $wer, $an, $war, $tage, $min, $anteil, $frei, $uhr): void {
-            if (!empty($in['gesperrt'])) {
-                Speicher::setzen('online_haken.' . $kennung, (string)json_encode(['name' => $wer, 'zeit' => Zeit::jetzt(), 'zeiten' => Terminarten::zeiten($kennung)], JSON_UNESCAPED_UNICODE));
-                // Dieselbe Bestätigung wie der Hinweis über den Terminzeiten, wenn nur diese Terminart Zeiten hat
-                if (!array_filter(Terminarten::liste(), static fn(array $x): bool => $x['kennung'] !== $kennung && Terminarten::zeitenText((string)$x['kennung']) !== '')) Terminarten::t2medErledigt();
-            }
+            if (!empty($in['gesperrt'])) T2medSperre::bestaetigen($kennung, $wer);
             if (!empty($in['woerter'])) Speicher::setzen('woerter_haken', (string)json_encode(['name' => $wer, 'zeit' => Zeit::jetzt()], JSON_UNESCAPED_UNICODE));
             if ($an && !$war && (empty($in['gesperrt']) || !self::woerterHaken())) throw new \InvalidArgumentException('Zum Einschalten bitte beide Haken setzen.');
             Speicher::tun('UPDATE terminarten SET online = ?, vorlauf_tage = ?, vorlauf_min = ?, homepage_anteil = ?, freigabe = ?, freigabe_uhr = ? WHERE kennung = ?', [(int)$an, $tage, $min, $anteil, $frei, $uhr, $kennung]);

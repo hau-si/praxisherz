@@ -33,13 +33,13 @@ final class OnlineAngebot {
      * Was hält diese Zeit davon ab, online zu gehen? '' = nichts; nur was an der Zeit und den Einstellungen liegt, nicht am Stand der Homepage. Eine Stelle für das Angebot
      * (rechnen) und für die Auskunft ans Team (warum).
      */
-    private static function hindernis(array $a, string $tag, array $p, array $raum, ?array $haken): string {
+    private static function hindernis(array $a, string $tag, array $p, array $raum): string {
         $m = Zeit::minuteVon($p['beginn']);
         return match (true) {
             $p['luft'] => 'luft',
             !self::verteilt($a, $raum['von'], $raum['bis'], $m) => 'team',
             $p['beginn'] - (int)$a['vorlauf_min'] * 60 <= Zeit::jetzt() => 'kurz',
-            !Online::bestaetigt($haken, array_keys(Zeit::TAGE)[Zeit::wochentag($tag) - 1], $m, $m + (int)$a['dauer']) => 'offen',
+            !T2medSperre::gilt((string)$a['kennung'], $tag, $m, $m + (int)$a['dauer']) => 'offen',
             Speicher::zahl('SELECT COUNT(*) FROM online WHERE terminart = ? AND beginn = ? AND bleibt = 1', [$a['kennung'], $p['beginn']]) > 0 => 'geholt',
             self::freigabe($a, $tag) > Zeit::jetzt() => 'spaeter',
             default => '',
@@ -70,10 +70,9 @@ final class OnlineAngebot {
         $zahl = Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand = 'angeboten'");
         foreach ($an ? Online::arten() : [] as $a) {
             $art = (string)$a['kennung'];
-            $haken = Online::haken($art);
             foreach (self::tage($a, $paket) as $tag) {
                 if (Speicher::zahl('SELECT online_aus FROM tage WHERE tag = ?', [$tag])) continue;
-                $l = self::lage($a, $tag, $paket, $haken);
+                $l = self::lage($a, $tag, $paket);
                 foreach ($l['zurueck'] as $nr) Speicher::tun('UPDATE online SET bleibt = 1 WHERE nr = ?', [$nr]);
                 foreach ($l['bleibt'] as $nr => $bis) Speicher::tun("UPDATE online SET bis = ?, stand = 'angeboten' WHERE nr = ? AND (bis <> CAST(? AS INTEGER) OR stand <> 'angeboten')", [$bis, $nr, $bis]);
                 $behalten += $l['bleibt'];
@@ -105,7 +104,7 @@ final class OnlineAngebot {
      * Ein Tag aus Sicht der Homepage; ändert nichts. bleibt = angebotene Zeiten, die es bleiben (Nummer → buchbar bis), zurueck = Nummern, die heute zu viel sind und dem Team
      * gehören, kandidaten = Zeiten, die hinausdürfen, platz = wie viele noch je Zeitraum, team = freie Zeiten des Teams.
      */
-    private static function lage(array $a, string $tag, array $paket, ?array $haken): array {
+    private static function lage(array $a, string $tag, array $paket): array {
         $jetzt = Zeit::jetzt();
         $art = (string)$a['kennung'];
         $f = Frei::tag($art, $tag, $paket);
@@ -117,7 +116,7 @@ final class OnlineAngebot {
             if ($p['frei'] && $p['ende'] > $jetzt) $team++;
             $z = $da[$p['beginn']] ?? null;
             if (!$p['frei'] && !($z && $p['online'])) continue;
-            $h = self::hindernis($a, $tag, $p, $raeume[$p['fenster']], $haken);
+            $h = self::hindernis($a, $tag, $p, $raeume[$p['fenster']]);
             $bis = $p['beginn'] - (int)$a['vorlauf_min'] * 60;
             if ($z && $p['online'] && in_array($h, ['', 'offen'], true) && (int)$z['ende'] === $p['ende']) $bleibt[$p['fenster']][(int)$z['nr']] = $bis;
             elseif ($p['frei'] && $h === '') $kandidaten[] = $p + ['bis' => $bis];
@@ -156,21 +155,20 @@ final class OnlineAngebot {
         $art = (string)$a['kennung'];
         $paket ??= Oeffnung::paket($k);
         $jetzt = Zeit::jetzt();
-        $haken = Online::haken($art);
         $buchbar = self::tage($a, $paket);
         $zustand = Online::zustand($k);
         $zahl = Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand = 'angeboten'");
         $anteil = Online::ANTEILE[(int)$a['homepage_anteil']] ?? '';
         $o = [];
         foreach ($tage as $tag) {
-            $l = self::lage($a, $tag, $paket, $haken);
+            $l = self::lage($a, $tag, $paket);
             $geht = [];
             self::waehlen($l, $zahl, static function (array $p) use (&$geht): bool { $geht[$p['beginn']] = true; return true; });
             $ab = self::freigabe($a, $tag);
             $abTag = Zeit::tagVon($ab); $abUhr = preg_replace('/^0|:00$/', '', Zeit::uhrVon($ab));
             foreach (Frei::tag($art, $tag, $paket)['plaetze'] as $p) {
                 if (!($p['frei'] || $p['mehr']) || $p['ende'] <= $jetzt) continue;
-                $h = $p['grund'] === Frei::VOLL && !$p['luft'] ? 'voll' : self::hindernis($a, $tag, $p, $l['raeume'][$p['fenster']], $haken);
+                $h = $p['grund'] === Frei::VOLL && !$p['luft'] ? 'voll' : self::hindernis($a, $tag, $p, $l['raeume'][$p['fenster']]);
                 if (in_array($h, ['', 'spaeter'], true)) $h = match (true) {
                     $zustand['art'] === 'halt' => 'halt', $zustand['art'] !== 'an' => 'kontakt', !in_array($tag, $buchbar, true) => 'tage', $h === 'spaeter' => 'spaeter',
                     Speicher::zahl('SELECT online_aus FROM tage WHERE tag = ?', [$tag]) > 0 => 'aus', isset($geht[$p['beginn']]) => 'gleich', $l['heute'] && $l['platz'][$p['fenster']] > 0 => 'mindest', default => 'anteil' };

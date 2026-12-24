@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Freie Zeiten, Vergeben, Verlegen, Absagen, Stand, Angaben. Nur erfundene Daten.
 require __DIR__ . '/hilfe.php';
-use PraxisherzKalender\{Angaben, Belegt, Frei, Oeffnung, Pflege, Speicher, Tagesplan, Tagessperre, Terminarten, Termine, Terminzeiten, Zeit};
+use PraxisherzKalender\{Angaben, Belegt, Frei, Oeffnung, Pflege, Speicher, T2medSperre, Tagesplan, Tagessperre, Terminarten, Termine, Terminzeiten, Zeit};
 
 $dir = einrichten();
 verbinden($dir);
@@ -15,7 +15,7 @@ $neu = static fn(string $tag, string $u, array $mehr = [], string $art = 'akut')
 
 // ---- Anfangs leer: eine Terminart, keine Zeiten
 check(array_column(Terminarten::liste(), 'name') === ['Akuttermin'] && Terminarten::zeitenText('akut') === '' && $uhren('akut', $heute) === [] && Frei::naechste('akut', []) === [], 'mitgeliefert ohne Zeiten');
-check(count(Terminarten::anliegen('akut')) === 13 && Terminarten::t2medHinweis() === '', 'Anlässe da, nichts in T2med zu sperren');
+check(count(Terminarten::anliegen('akut')) === 13 && T2medSperre::hinweis() === '', 'Anlässe da, nichts in T2med zu sperren');
 scheitert(fn() => $neu($heute, '10:00'), Belegt::class, 'ohne Zeiten keine Vergabe');
 
 // ---- Zeiten eintragen
@@ -23,10 +23,10 @@ foreach (['10-9' => 'Ende', '10' => 'nicht verstanden', '10:03-11' => '5-Minuten
     check(str_contains(scheitert(fn() => Terminarten::zeitenSpeichern($k, 'akut', ['mo' => (string)$falsch]), InvalidArgumentException::class, "Zeit $falsch"), $wort), "Zeit „{$falsch}“");
 Terminarten::zeitenSpeichern($k, 'akut', WOCHE);
 check(Terminarten::zeitenText('akut') === 'Mo Di Do Fr 10:00–11:00, Mi 08:00–09:00', Terminarten::zeitenText('akut'));
-check(str_contains(Terminarten::t2medHinweis(), 'Mo Di Do Fr 10:00–11:00'), 'Hinweis: in T2med sperren');
-Terminarten::t2medErledigt();
+check(str_contains(T2medSperre::hinweis(), 'Mo Di Do Fr 10:00–11:00'), 'Hinweis: in T2med sperren');
+T2medSperre::bestaetigen();
 Terminarten::zeitenSpeichern($k, 'akut', WOCHE);
-check(Terminarten::t2medHinweis() === '', 'gleiche Zeiten gespeichert: nichts zu sperren');
+check(T2medSperre::hinweis() === '', 'gleiche Zeiten gespeichert: nichts zu sperren');
 $a = $uhren('akut', $heute);
 check(count($a) === 12 && $a[0] === '10:00' && end($a) === '10:55' && count($uhren('akut', '2027-01-13')) === 12 && $uhren('akut', '2027-01-16') === [], 'zwölf Plätze zu 5 Minuten, Mittwoch 8–9, Samstag keine');
 check(Terminarten::ausserhalb(Oeffnung::paket($k), 'akut') === [], 'innerhalb der Sprechzeiten');

@@ -47,7 +47,7 @@ final class TagAnsicht extends Ansicht {
             $o .= '<div class="kal-hinweis err" role="note">' . self::ico('sms') . '<div><strong>' . self::n(count($z), 'SMS', 'SMS') . ' nicht verschickt.</strong> Bitte anrufen oder noch einmal senden.<p class="kal-links">' . $liste($z, static fn(array $t): string => Zeit::kurz((string)$t['tag']) . ', ' . Zeit::uhrVon((int)$t['beginn'])) . '</p></div></div>';
         }
         if (!Oeffnung::paket($k)) $o .= '<div class="kal-hinweis" role="note">' . self::ico('warnung') . '<div>Urlaub, Feiertage und geschlossene Stunden sind hier nicht bekannt. Bitte selbst darauf achten und unter Praxis → Öffnungszeiten einmal speichern.</div></div>';
-        if (!empty(self::$r['einstellen']) && ($t = Terminarten::t2medHinweis()) !== '') $o .= self::t2med($t);
+        if (!empty(self::$r['einstellen']) && ($t = T2medSperre::hinweis()) !== '') $o .= self::t2med($t);
         return $o;
     }
 
