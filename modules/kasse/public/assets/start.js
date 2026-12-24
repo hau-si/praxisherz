@@ -42,7 +42,7 @@ function patientKarte() {
   const p = patient(), karte = $('patient-karte');
   const a = ansicht && (ansicht.modus === 'eingang' || (p && ansicht.visit === p.visit)) ? ansicht : null;
   const d = a || p;
-  karte.hidden = !d; document.querySelector('.start-right').classList.toggle('mit-patient', !!d || !!(window.Praxisherz && window.Praxisherz.patientWahl));
+  karte.hidden = !d;
   wahlZeigen(!d);
   if (!d) { if (window.Praxisherz && window.Praxisherz.karteWer) window.Praxisherz.karteWer(karte, null); return; }
   const ausT2med = !a || a.modus === 'patient';
@@ -518,6 +518,8 @@ window.addEventListener('message', event => {
     patientKarte();
   }
 });
+// Liste und Kassenansicht enden am Bildrand: Der Patientenkopf darüber ist je nach Patient verschieden hoch.
+new ResizeObserver(() => document.documentElement.style.setProperty('--ks-kopf', $('pk-platz').offsetHeight + 14 + 'px')).observe($('pk-platz'));
 $('pk-zum').onclick = zumPatienten;
 $('pk-weg').onclick = patientEntfernen;
 $('pk-marke').onclick = akteOeffnen;

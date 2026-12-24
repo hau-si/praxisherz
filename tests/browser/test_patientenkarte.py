@@ -153,7 +153,7 @@ class Patientenkarte(unittest.TestCase):
                 self.assertEqual(pg.locator('.patient-karte.mit-mehr .pk-text').first.inner_text().count('Jahre'), 1, f'{modul}: Alter einmal')
                 if modul == 'kasse':
                     knopf = pg.frame_locator('.start-right iframe').locator('button', has_text='mit Karte').first.bounding_box()
-                    self.assertLess(knopf['y'] + knopf['height'], 660 if breite == 1440 else 1000, f'{breite}: „mit Karte“ ohne Scrollen')
+                    self.assertLess(knopf['y'] + knopf['height'], {1440: 500, 1024: 700, 390: 860}[breite], f'{breite}: „mit Karte“ ohne Scrollen')
                 self.fertig()
                 self.zu(pg)
 
@@ -194,6 +194,41 @@ class Patientenkarte(unittest.TestCase):
             self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0)
             self.fertig()
             self.zu(pg)
+
+    def test_lage_kasse_und_signatur(self):
+        """Mit und ohne Patient an derselben Stelle, gleich breit, vor Liste und Arbeitsfläche; nichts lässt sich waagrecht schieben."""
+        for breite in (1440, 1100, 820, 390):
+            lagen = set()
+            for pfad in ('/kasse/', '/signatur/'):
+                for patient in (False, True):
+                    pg = self.neu(breite)
+                    pg.goto(self.url + pfad, wait_until='networkidle')
+                    if patient:
+                        pg.evaluate(f'() => window.Praxisherz.patient.waehlen({MAX})')
+                        pg.goto(self.url + pfad, wait_until='networkidle')
+                    if pfad == '/kasse/':
+                        if breite < 700:     # am Handy zuerst nur die Liste, ohne Kopf
+                            self.assertFalse(pg.locator('.pk-platz').is_visible())
+                        if patient and breite < 700:
+                            pg.locator('.vg-zeile-kopf').first.click()
+                        elif not patient:
+                            pg.locator('#free-entry').click()
+                    karte = pg.locator('.pk-platz .patient-karte:visible')
+                    (pg.locator('.pk-offen li').first if patient else pg.locator('.pk-platz .ph-wahl')).wait_for()
+                    pg.wait_for_timeout(500)
+                    k, kopf = karte.bounding_box(), pg.locator('.seitenkopf').bounding_box()
+                    wo = f'{pfad} {breite} {"mit" if patient else "ohne"} Patient'
+                    self.assertEqual(karte.count(), 1, wo)
+                    self.assertAlmostEqual(k['width'], kopf['width'], delta=1, msg=wo)
+                    self.assertAlmostEqual(k['y'] - kopf['y'] - kopf['height'], 14, delta=4, msg=wo)
+                    for darunter in ('.vg-spalte', '#work', '.us-rechts'):
+                        for r in pg.locator(darunter + ':visible').all():
+                            self.assertGreaterEqual(r.bounding_box()['y'], k['y'] + k['height'] + 13, f'{wo}: {darunter}')
+                    self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0, wo)
+                    lagen.add((round(k['x']), round(k['width'])) + ((round(k['y']),) if breite > 1400 else ()))
+                    self.assertEqual(self.fehler, [], wo)
+                    self.zu(pg)
+            self.assertEqual(len(lagen), 1, f'{breite}: {lagen}')
 
     def test_verzeichnis_bietet_den_patienten_an(self):
         """Praxis → Verzeichnis ohne geöffneten Eintrag: Karte des Patienten dieses Tabs, und das Skript läuft danach weiter (F1)."""

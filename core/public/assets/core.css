@@ -497,7 +497,8 @@ main.modul { max-width: 1400px; }
    grau von Hand. .schmal setzt core.js nach der Breite der Karte. */
 .pk-platz { grid-column: 1 / -1; min-width: 0; margin: 0 0 14px; }
 .pk-platz:empty { display: none; }
-.pk-platz > .patient-karte { margin: 0; }
+.pk-platz .patient-karte { margin: 0; }
+.pk-platz :is(.ph-treffer, .ph-hand, .ph-ablage) { margin: 8px 0 0; }
 /* Eigene Angaben des Moduls zum Patienten (Fragebogen: Handynummer, E-Mail …): Streifen unten an der Karte */
 .pk-platz > .pk-anhang { margin: -1px 0 0; padding: 8px 16px; border: 1px solid var(--grau-5); border-top-color: var(--grau-4); border-radius: 0 0 16px 16px; background: var(--weiss); }
 .pk-platz > .pk-anhang[hidden] { display: none; }

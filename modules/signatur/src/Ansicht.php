@@ -145,6 +145,16 @@ final class Ansicht {
             return $o . '</div>';
         }
 
+        // Patientenkarte (Bauteil der Basis, docs/MODUL-GESTALTUNG.md) über die ganze Breite direkt unter dem Seitenkopf, wie in jedem Modul: ohne Patient mit Namensfeld, sonst Name groß,
+        // Etikett „T2med“ mit Herz (bei Patienten aus T2med) und die Knöpfe „Zur Kasse“ (Übergabe aus der Kasse) und „Entfernen“.
+        $kasse = function_exists('sg_modulPfad') && Uebergabe::kasseBereit() ? sg_modulPfad('kasse') : null;
+        // Ohne Patienten aus T2med oder der Kasse: Patientenwahl der Basis (Telefonbuch oder von Hand, Entwurf A; app.js schaltet um).
+        if ($darfVorgang) $o .= '<div class="pk-platz"><div id="n-phwahl" hidden' . (sg_modul()->ohneAufrufBereit() ? ' data-ablage="Ablage in T2med ohne Aufruf aus der Akte möglich, wenn Name, Geburtsdatum und Patientennummer zu genau einem Patienten passen."' : '') . '></div>';
+        if ($darfVorgang) $o .= '<section class="patient-karte us-gewaehlt" id="n-gewaehlt"' . ($kasse !== null ? ' data-kasse="' . $h($kasse) . '"' : '') . '><div class="pk-marke neutral" id="n-gewaehlt-marke">' . \PraxisherzModul::symbol('herz-voll', 'ico pk-herz') . \PraxisherzModul::symbol('person', 'ico pk-person') . '<span id="n-gewaehlt-quelle">Patient</span><small id="n-gewaehlt-akte" class="pk-akte-text" hidden>Akte öffnen</small></div>'
+            . '<div class="pk-text"><div id="n-gewaehlt-anzeige" class="us-pk-anzeige" hidden><strong id="n-gewaehlt-name"></strong><span id="n-gewaehlt-info"></span></div>'
+            . '<div id="n-patient-feld"><label for="n-patient" class="sr-only">Patient</label><input id="n-patient" name="patient" form="n-form" maxlength="80" required placeholder="Name des Patienten, z. B. Max Mustermann"></div></div>'
+            . '<div class="pk-knoepfe"><a class="button primary pk-knopf" id="n-zur-kasse" href="#" hidden>' . self::sym('weiter') . ' Zur Kasse</a>' . \PraxisherzModul::patientWeg('Patient entfernen', 'id="n-gewaehlt-weg" hidden') . '</div></section></div>';
+
         // Unterschrieben, aber nicht in der Akte angekommen: auch hier sagen, mit einem Klick zu Grund und „Erneut ablegen“.
         if ($darfVorgang && ($n = count(self::$fehlt = Ablage::fehlt())) > 0) $o .= '<div class="us-akte-fehlt" role="status">' . self::sym('warnung') . '<span>' . $h(Seite::fehltText($n)) . '.</span><a class="button secondary" href="' . $h(sg_basis()) . '/vorgaenge?stand=akte">Ansehen</a></div>';
 
@@ -187,18 +197,7 @@ final class Ansicht {
         }
         $links .= '</div><p class="vg-leer" id="vg-links-leer"' . ($zahl['offen'] ? ' hidden' : '') . '>' . ($offene ? 'Keine Vorgänge in dieser Ansicht.' : 'Keine Vorgänge in den letzten Tagen. Rechts einen neuen anlegen.') . '</p>'
             . '<p class="muted klein-text">Letzte 7 Tage · <a href="' . $h(sg_basis()) . '/vorgaenge">Alle in „Vorgänge“</a></p></aside>';
-        // Patient aus T2med oder der Kasse: Kasten oben rechts (JS blendet ihn ein und das Patientenfeld im Formular aus).
         $rechts = '';
-        // Patientenkarte (Entwurf B3, Bauteil der Basis, docs/MODUL-GESTALTUNG.md): ohne Patient mit Namensfeld, sonst Name groß,
-        // Etikett „T2med“ mit Herz (bei Patienten aus T2med) und die Knöpfe „Zur Kasse“ (Übergabe aus der Kasse) und „Entfernen“.
-        $kasse = function_exists('sg_modulPfad') && Uebergabe::kasseBereit() ? sg_modulPfad('kasse') : null;
-        // Ohne Patienten aus T2med oder der Kasse: Patientenwahl der Basis (Telefonbuch oder von Hand, Entwurf A; app.js schaltet um).
-        if ($darfVorgang) $rechts .= '<div id="n-phwahl" class="us-phwahl" hidden' . (sg_modul()->ohneAufrufBereit() ? ' data-ablage="Ablage in T2med ohne Aufruf aus der Akte möglich, wenn Name, Geburtsdatum und Patientennummer zu genau einem Patienten passen."' : '') . '></div>';
-        if ($darfVorgang) $rechts .= '<section class="patient-karte us-gewaehlt" id="n-gewaehlt"' . ($kasse !== null ? ' data-kasse="' . $h($kasse) . '"' : '') . '><div class="pk-marke neutral" id="n-gewaehlt-marke">' . \PraxisherzModul::symbol('herz-voll', 'ico pk-herz') . \PraxisherzModul::symbol('person', 'ico pk-person') . '<span id="n-gewaehlt-quelle">Patient</span><small id="n-gewaehlt-akte" class="pk-akte-text" hidden>Akte öffnen</small></div>'
-            . '<div class="pk-text"><div id="n-gewaehlt-anzeige" class="us-pk-anzeige" hidden><strong id="n-gewaehlt-name"></strong><span id="n-gewaehlt-info"></span></div>'
-            . '<div id="n-patient-feld"><label for="n-patient" class="sr-only">Patient</label><input id="n-patient" name="patient" form="n-form" maxlength="80" required placeholder="Name des Patienten, z. B. Max Mustermann"></div></div>'
-            . '<div class="pk-knoepfe"><a class="button primary pk-knopf" id="n-zur-kasse" href="#" hidden>' . self::sym('weiter') . ' Zur Kasse</a>' . \PraxisherzModul::patientWeg('Patient entfernen', 'id="n-gewaehlt-weg" hidden') . '</div></section>';
-
         // Erklärungen für Team und Praktikum kommen nur über das Modul Personal, Auskunft an Angehörige nur über das Verzeichnis: nicht in die Auswahl für Patienten.
         $aktive = array_values(array_filter($vorlagen, fn($v) => (int)$v['aktiv'] && !in_array($v['art'], Seite::NUR_AUFTRAG, true)));
         if ($darfVorgang) {

@@ -62,8 +62,6 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 .us-platz { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 2px 0 6px; }
 .us-platz button { font-family: ui-monospace, monospace; }
 
-.us-gewaehlt { border-left: 0; }
-
 .button.mit-icon { display: inline-flex; align-items: center; gap: 8px; }
 
 /* Start: links Vorgänge, rechts groß Patient und Dokumentauswahl (wie die Leistungsliste der Kasse) */
@@ -73,15 +71,14 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 .us-dok input { width: 21px; height: 21px; accent-color: var(--teal); flex-shrink: 0; }
 .us-dok span { display: grid; gap: 2px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.us-gewaehlt #n-patient-feld { min-width: 280px; flex: 1; }
-.us-gewaehlt #n-patient-feld input { width: 100%; font-size: 20px; }
 a.button.small { min-height: 0; padding: 4px 10px; font-size: 13px; }
 .us-dokument { white-space: pre-wrap; line-height: 1.55; max-width: 820px; }
 
-/* Patientenkarte: Grundlage in core.css; ohne Patient trägt sie das Namensfeld. */
-.us-gewaehlt #n-patient-feld input { margin: 0; }
-.us-pk-anzeige { display: flex; flex-direction: column; }
-.us-pk-anzeige[hidden] { display: none; }
+/* Patientenkarte: Lage und Maße in core.css (pk-platz); ohne Patient trägt sie das Namensfeld. */
+.us-pk-anzeige { flex: 1 1 100%; }
+.us-pk-anzeige > :is(strong, span) { display: block; }
+#n-patient-feld { flex: 1 1 100%; }
+#n-patient-feld input { width: 100%; margin: 0; font-size: 18px; }
 
 /* Live-Vorschau des Pads in der Vorgangskarte */
 .us-padvorschau { margin: 8px 0 4px; }

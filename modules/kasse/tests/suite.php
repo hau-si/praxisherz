@@ -65,6 +65,7 @@ try {
 
     // Seiten: Kasse nur mit Recht „kassieren“, Einstellungen nur mit Rechten, unbekannte Adressen 404, Dateien aus assets.
     [$code, $html] = page($root, admin_server(['REQUEST_URI' => '/kasse/']));
+    check(preg_match('~</header>\s*<div class="pk-platz" id="pk-platz"><div id="patient-karte".*id="pk-wahl"[^>]*></div></div>\s*<div class="start-grid">\s*<aside~s', $html) === 1, 'Patientenkopf steht nicht über Liste und Kassenansicht');
     check($code === 200 && str_contains($html, '/kasse/assets/start.js') && str_contains($html, 'id="inv-search"') && str_contains($html, 'id="work"') && str_contains($html, 'name="praxisherz-csrf" content="' . TEST_CSRF . '"'), 'Startseite der Kasse fehlt');
     check(preg_match('/ data-rueck="\d+"/', $html) === 1, '„Rückgängig“: Sekunden fehlen an der Startseite');
     // Klingel des Rechnungseingangs: nur ein Wert, nur mit Recht „kassieren“, nur GET

@@ -5,14 +5,14 @@ main.modul .settings-main, main.modul .settings-card { max-width: none; }
 .seitenkopf h1 { margin: 6px 0 0; }
 main.modul footer { text-align: left; padding: 8px 0 0; color: #5c6e69; font-size: 12px; }
 main.modul ul.checklist small, main.modul ol.checklist small, main.modul .checklist small { font-family: inherit; font-size: 13px; }
-/* Startseite: links Rechnungen (Filter, Suche, Marken), rechts die eingebettete Kassenansicht */
+/* Startseite: oben der Patient (start.js setzt --ks-kopf auf seine Höhe), links Rechnungen (Filter, Suche, Marken), rechts die eingebettete Kassenansicht */
 main.modul { max-width: 1400px; }
 .start-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .button.mit-icon { display: inline-flex; align-items: center; gap: 8px; }
 .start-grid { display: grid; grid-template-columns: var(--liste, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
-.start-left { height: calc(100vh - 190px - var(--ks-rueck, 0px)); min-height: 520px; display: flex; flex-direction: column; box-sizing: border-box; }
+.start-left { height: calc(100vh - 176px - var(--ks-kopf, 0px) - var(--ks-rueck, 0px)); min-height: 440px; display: flex; flex-direction: column; box-sizing: border-box; }
 .start-right { min-width: 0; }
-.work-frame { width: 100%; height: calc(100vh - 190px - var(--ks-rueck, 0px)); min-height: 520px; border: 0; background: transparent; display: block; }
+.work-frame { width: 100%; height: calc(100vh - 176px - var(--ks-kopf, 0px) - var(--ks-rueck, 0px)); min-height: 440px; border: 0; background: transparent; display: block; }
 .inbox-list { overflow-y: auto; flex: 1; min-height: 0; scrollbar-width: thin; }
 .inbox-list:empty { display: none; }
 .tag.info { background: #e6eefb; color: #1f4f82; }
@@ -35,6 +35,8 @@ td .tag { display: inline-block; white-space: nowrap; }   /* „Überweisung off
 .settings-form .muted { margin: 6px 0 0; }
 #message { margin: 14px 0 0; }
 .seitenkopf + #message { margin: 0 0 16px; }
+/* Tablet: Abstände wie in den anderen Modulen, Tageswerte neben der Überschrift (sonst ragten die Knöpfe über den Rand) */
+@media (min-width: 761px) and (max-width: 900px) { main.modul { padding: 20px 16px 48px; } .seitenkopf:has(#day-stats) { position: relative; } #day-stats { position: absolute; top: 30px; right: 0; } }
 #mode.badge { height: auto; min-width: 0; padding: 5px 10px; line-height: 1.2; align-self: center; }
 
 .start-detail { padding: 16px 20px; overflow: auto; }
@@ -75,40 +77,29 @@ main.modul #welcome { max-width: 780px; }
 
 /* Alle Seiten der Kasse gleich breit wie die Startseite (IGeL, Einstellungen, Vorgänge; Wunsch der Praxis). */
 .layout > main, main.modul { max-width: 1400px; }
-/* Patientenkarte (Entwurf B3): Bauteil der Basis (core.css, docs/MODUL-GESTALTUNG.md); hier nur die Höhe der Kassenansicht darunter. */
-.start-right.mit-patient .work-frame { height: calc(100vh - 280px - var(--ks-rueck, 0px)); }
-@media (max-width: 900px) { .start-right.mit-patient .work-frame { height: 85vh; } }
-/* Tablet, eine Spalte: der Patient steht über der Liste */
-@media (min-width: 761px) and (max-width: 900px) { .start-right { display: contents; } .start-right > .patient-karte, .start-right > #pk-wahl { order: -1; } }
-
-/* Patientenkarte der Kasse: langer Name bricht um, nie abgeschnitten, „T2m-Rechnung“ | „IGeL“,
-   Mülltonne zum Entfernen, Klick auf Name oder Etikett öffnet die Akte in T2med (GDT über den Praxisherz-Agent). */
-#patient-karte { flex-wrap: wrap; }
-#patient-karte .pk-text { flex: 1 1 260px; max-width: 100%; }
-#patient-karte .pk-text strong { white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
+/* Patientenkopf: Lage, Breite und Schrift kommen aus core.css (pk-platz, docs/MODUL-GESTALTUNG.md). Hier nur, was es allein in der Kasse gibt. */
 #patient-karte .pk-knoepfe:not(:has(> :not([hidden]))) { display: none; }
 button.pk-marke:disabled, button.pk-name:disabled { opacity: 1; }
-.pk-tabs { display: flex; align-items: center; gap: 6px; padding: 8px 4px 8px 14px; }
+.pk-tabs { display: flex; align-items: center; gap: 4px; padding: 8px 14px 8px 4px; }
+#patient-karte:not(.schmal) > .pk-tabs:has(+ .pk-knoepfe > :not([hidden])) { padding-right: 0; }
+/* Mittlere Breite: Name, Umschalter und Knopf in einer Zeile */
+#patient-karte.eng:not(.schmal) > .pk-text { flex-basis: 170px; }
+#patient-karte > .pk-knoepfe { margin-left: auto; }
 .pk-tabs[hidden] { display: none; }
-/* Schmaler Bildschirm: Umschalter kleiner, damit die Karte einzeilig (und so hoch wie in den anderen Modulen) bleibt */
-@media (max-width: 1390px) { .pk-text { padding: 10px; } .pk-text strong { font-size: 20px; } .pk-tabs { padding: 8px 0; gap: 4px; } .pk-tabs .pk-tab { padding: 6px 8px; font-size: 13px; gap: 4px; } .pk-tabs .pk-tab[aria-pressed="true"] { padding: 5px 7px; } .patient-karte .pk-knoepfe { padding: 10px 8px; } }
-.pk-tab { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 7px 12px; border-radius: 10px; border: 1px solid #cad8d2; background: #fbfcfb; color: #315f53; font-size: 14px; font-weight: 650; }
-.pk-tab[aria-pressed="true"] { border: 2px solid var(--teal, #12695d); background: #e5f3ed; color: #16503f; padding: 6px 11px; }
+.pk-tab { display: inline-flex; align-items: center; gap: 5px; min-height: 0; padding: 7px 9px; border-radius: 10px; border: 1px solid #cad8d2; background: #fbfcfb; color: #315f53; font-size: 13px; font-weight: 650; }
+.pk-tab[aria-pressed="true"] { border: 2px solid var(--teal, #12695d); background: #e5f3ed; color: #16503f; padding: 6px 8px; }
 .pk-tab[data-tab="rechnung"] svg { color: #c0392b; }
-/* Schmal: Name in voller Breite, darunter Umschalter und Knöpfe zusammen in einer Zeile */
-@media (min-width: 761px) and (max-width: 1390px) { #patient-karte .pk-text { flex: 1 1 calc(100% - 100px); } #patient-karte .pk-tabs { padding: 4px 12px 12px; } }
-@media (max-width: 1150px) { #patient-karte .pk-text { flex: 1 1 180px; } .pk-tabs { padding: 4px 12px 12px; } }
-/* Schmale Karte: Anrufen und SMS stehen neben den Umschaltern */
-#patient-karte.schmal > .pk-tabs { padding: 4px 4px 10px 12px; }
-@media (max-width: 640px) { #patient-karte .pk-text { flex-basis: 140px; } #patient-karte .pk-knoepfe { width: auto; } }
+/* Schmale Karte: Umschalter in eigener Zeile unter dem Namen */
+#patient-karte.schmal > .pk-tabs { order: 2; flex: 1 0 100%; padding: 0 14px 10px; }
+#patient-karte.schmal > .pk-tabs > .pk-tab { flex: 1 1 0; justify-content: center; min-height: 44px; }
 /* Handy (Entwurf A): erst die Liste, die Kassenansicht als ganze Seite mit „Rechnungen“ zurück (start.js setzt body.ks-auf). */
 .ks-zurueck { display: none; }
 @media (max-width: 760px) {
   .start-grid { display: block; }
   .start-left { max-height: none !important; height: auto !important; }
-  .start-right { display: none; }
+  .start-right, #pk-platz { display: none; }
   body.ks-auf .start-left { display: none; }
-  body.ks-auf .start-right { display: block; }
+  body.ks-auf :is(.start-right, #pk-platz) { display: block; }
   body.ks-auf .ks-zurueck { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 8px; padding: 8px 12px; border: 0; border-radius: 10px; background: var(--soft, #eef4f1); color: #16503f; font-weight: 700; }
   body.ks-auf .work-frame { height: calc(100vh - 190px - var(--ks-rueck, 0px)) !important; min-height: 420px; }
 }
@@ -124,8 +115,9 @@ button.pk-marke:disabled, button.pk-name:disabled { opacity: 1; }
 /* Neben dem Geburtsdatum: gemerkter Versandweg als Textlink */
 .pk-zeile { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
 button.pk-versand { min-height: 0; padding: 2px 0; border: 0; border-radius: 0; background: none; color: #16503f; font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.pk-versand-feld { margin: 8px 0; padding: 12px 14px; display: grid; gap: 8px; max-width: 460px; }
-.pk-versand-feld[hidden], .pk-versand-feld .kontakt[hidden] { display: none; }
+.pk-platz > .pk-versand-feld { padding: 12px 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); align-items: start; gap: 8px 16px; }
+.pk-versand-feld > :is(strong, .knoepfe) { grid-column: 1 / -1; }
+.pk-platz > .pk-versand-feld[hidden], .pk-versand-feld .kontakt[hidden] { display: none; }
 .pk-versand-feld > strong { margin-bottom: 2px; }
 .pk-versand-feld label { display: flex; gap: 10px; align-items: center; justify-content: flex-start; margin: 0; padding: 8px 10px; border: 1px solid #e3ebe8; border-radius: 10px; font-weight: 400; text-align: left; cursor: pointer; }
 .pk-versand-feld label:has(input:checked) { border-color: #12695d; background: #e5f3ed; }
