@@ -1,5 +1,11 @@
 # Kalender – Release-Notizen
 
+## 0.1.0-beta.3
+
+- **SMS in ganzen Sätzen:** „Guten Tag, Ihr Termin ist am Montag, 4. Januar um 11:00 Uhr. Nur für akute Beschwerden, keine anderen Anliegen. Ihre Praxis Dr. Beispiel“. Genauso beim Verlegen und Absagen.
+- Der Hinweissatz des Akuttermins ist neu formuliert; einen selbst geänderten lässt das Update stehen. Datenbank Fassung 3.
+- Der Text passt in eine SMS (160 Zeichen). Bei langem Praxisnamen entfällt dafür „Guten Tag“; mit sehr langem Namen, eigenem Hinweissatz oder eingeschaltetem Patientennamen können es zwei werden. Nicht mit echter SMS geprüft.
+
 ## 0.1.0-beta.2
 
 - **Wunschzeit beim Vergeben:** „in 6 Wochen“ antippen oder schreiben, dazu Vormittag oder Nachmittag, Wochentage oder ein Datum. Die nächstliegende freie Zeit ist gewählt; passt nichts, steht das klar da.

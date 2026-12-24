@@ -222,7 +222,7 @@
   };
   const smsText = (z) => {
     const platz = teil('sms'); if (!platz || !lage.sms) return;
-    platz.lastElementChild.textContent = lage.sms.split(lage.platz).join(z.wann); platz.hidden = false;
+    platz.lastElementChild.textContent = lage.sms.split(lage.platz).join(z.satz || z.wann); platz.hidden = false;
   };
   const zeichnen = () => {
     const reihe = teil('zeiten'); reihe.textContent = '';

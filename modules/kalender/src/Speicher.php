@@ -8,7 +8,7 @@ final class Speicher {
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
     private static int $tiefe = 0;
-    public const VERSION = 2;
+    public const VERSION = 3;
 
     /** Anlässe beim ersten Start (frei änderbar): Name, Symbol der Basis. */
     private const ANLAESSE = [['Erkältung oder Husten', 'virus'], ['Halsschmerzen', 'schmerz'], ['Fieber', 'thermometer'], ['Durchfall oder Erbrechen', 'magen'], ['Bauchschmerzen', 'schmerz'],
@@ -58,7 +58,7 @@ final class Speicher {
             $pdo->exec("INSERT INTO muster(kennung, name, regel) VALUES('normal', 'Normal', 'normal')");
             // Erste Terminart, ohne Zeiten: Die trägt die Praxis selbst ein. Im Programm hängt nichts an ihrer Kennung.
             $pdo->exec("INSERT INTO terminarten(kennung, name, farbe, symbol, pos, aktiv, dauer, takt, dringend, warn_minuten, aendern_bis, hinweis)
-                VALUES('akut', 'Akuttermin', 6, 'thermometer', 0, 1, 5, 5, 1, 0, 15, 'Nur Akutabklärung, keine anderen Anliegen.')");
+                VALUES('akut', 'Akuttermin', 6, 'thermometer', 0, 1, 5, 5, 1, 0, 15, 'Nur für akute Beschwerden, keine anderen Anliegen.')");
             $pdo->exec("INSERT INTO bedarf(terminart, gruppe, ressource) VALUES('akut', 1, 1)");
             $st = $pdo->prepare("INSERT INTO anliegen(name, symbol, terminart, pos) VALUES(?, ?, 'akut', ?)");
             foreach (self::ANLAESSE as $i => [$name, $symbol]) $st->execute([$name, $symbol, $i]);
@@ -66,6 +66,8 @@ final class Speicher {
         // Termin am Anliegen (Klasse Anliegen): Je Anliegen des Telefons höchstens ein Termin; fuer = Marke des Telefons, nur dort lesbar. uebergaben = Seite „Andere Zeit“
         if ($v < 2) $pdo->exec("CREATE TABLE vorgaenge(vorgang TEXT PRIMARY KEY, termin INT NOT NULL UNIQUE REFERENCES termine(id), fuer TEXT NOT NULL DEFAULT '', fassung INT NOT NULL DEFAULT 0, gemeldet TEXT NOT NULL DEFAULT '') WITHOUT ROWID;
             CREATE TABLE uebergaben(id TEXT PRIMARY KEY, login TEXT NOT NULL, daten TEXT NOT NULL, zeit INT NOT NULL) WITHOUT ROWID");
+        // Hinweissatz der SMS als ganzer Satz; ein selbst geänderter bleibt
+        if ($v < 3) $pdo->exec("UPDATE terminarten SET hinweis = 'Nur für akute Beschwerden, keine anderen Anliegen.' WHERE hinweis = 'Nur Akutabklärung, keine anderen Anliegen.'");
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }
 

@@ -36,7 +36,7 @@ final class Anliegen {
     public static function angebot(\PraxisherzModul $k, string $base, array $patient): ?array {
         $art = self::art();
         if (!$art) return null;
-        $zeiten = array_map(static fn(array $p): array => ['beginn' => $p['beginn'], 'nah' => Zeit::nah($p['tag']), 'uhr' => $p['uhr'], 'wann' => self::wann($p['beginn'])], Frei::naechste((string)$art['kennung'], Oeffnung::paket($k), 3));
+        $zeiten = array_map(static fn(array $p): array => ['beginn' => $p['beginn'], 'nah' => Zeit::nah($p['tag']), 'uhr' => $p['uhr'], 'wann' => self::wann($p['beginn']), 'satz' => Zeit::satz($p['tag'], $p['uhr'])], Frei::naechste((string)$art['kennung'], Oeffnung::paket($k), 3));
         return ['art' => (string)$art['kennung'], 'name' => (string)$art['name'], 'dauer' => (int)$art['dauer'], 'zeiten' => $zeiten, 'seite' => $base . '/vergeben',
             'termine' => array_map(static fn(array $t): array => ['wann' => self::wann($t['beginn']), 'name' => $t['art_name'], 'link' => $base . '/?tag=' . $t['tag'] . '&id=' . $t['id'] . '#t' . $t['id']], Termine::fuerPatient($k, $patient, true)),
             'sms' => $k->nachrichtenBereit()['sms'] ? Nachricht::text($k, ['hinweis' => (string)$art['hinweis'], 'art_name' => (string)$art['name'], 'patient' => $patient], 'neu', true, Nachricht::WANN) : '', 'platz' => Nachricht::WANN];

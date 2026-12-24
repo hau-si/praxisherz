@@ -38,7 +38,7 @@ check(Anliegen::angebot($k, '/kalender', MAX) === null && !Anliegen::da(), 'ohne
 Terminarten::zeitenSpeichern($k, 'akut', WOCHE);
 check(Anliegen::da(), 'mit Terminzeiten');
 $a = Anliegen::angebot($k, '/kalender', MAX);
-check(array_column($a['zeiten'], 'uhr') === ['10:00', '10:05', '10:10'] && $a['zeiten'][0]['nah'] === 'Heute' && $a['termine'] === [] && str_contains($a['sms'], $a['platz']) && str_contains($a['sms'], 'Nur Akutabklärung'), 'drei nächste Zeiten: ' . json_encode($a, JSON_UNESCAPED_UNICODE));
+check(array_column($a['zeiten'], 'uhr') === ['10:00', '10:05', '10:10'] && $a['zeiten'][0]['nah'] === 'Heute' && $a['termine'] === [] && str_contains($a['sms'], $a['platz']) && str_contains($a['sms'], 'akute Beschwerden'), 'drei nächste Zeiten: ' . json_encode($a, JSON_UNESCAPED_UNICODE));
 
 // ---- Ein Klick: Termin, SMS, Stand ----
 $code = $gib();
@@ -101,7 +101,7 @@ check($r['sms'] === 'keine' && $r['grund'] !== '' && $auftraege() === [] && glob
 Anliegen::zurueck($k, $r['termin'], 'carla', 'Carla Muster');
 $r = $klick($gib($nr('p2') + ['patient' => $pia, 'handy' => '+491601234567', 'stimmt' => true]), '10:00', ['stimmt' => 1]);
 $meldung = json_decode((string)file_get_contents(glob("$dir/meldungen/*.json")[0]), true);
-check($r['sms'] === 'wartet' && count($auftraege()) === 1 && $meldung['kontakt_bestaetigt'] === true && $meldung['wer'] === 'Carla Muster' && str_contains($auftraege()[0]['text'], 'Nur Akutabklärung'), '„Nummer stimmt“: eingetragen und verschickt: ' . json_encode($r));
+check($r['sms'] === 'wartet' && count($auftraege()) === 1 && $meldung['kontakt_bestaetigt'] === true && $meldung['wer'] === 'Carla Muster' && str_contains($auftraege()[0]['text'], 'akute Beschwerden'), '„Nummer stimmt“: eingetragen und verschickt: ' . json_encode($r));
 $leeren(); $leeren('meldungen');
 $r = $klick($gib($nr('p3') + ['handy' => '+491609999999', 'stimmt' => false]), '10:05', ['stimmt' => 1, 'zweiter' => 1]);
 check($r['sms'] === 'keine' && $auftraege() === [] && glob("$dir/meldungen/*") === [], 'andere Nummer als hinterlegt: keine SMS, auch nicht mit untergeschobenem „stimmt“');

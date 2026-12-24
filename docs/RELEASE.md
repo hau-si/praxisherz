@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.488
+
+- **Termin-SMS in ganzen Sätzen** (Kalender 0.1.0-beta.3, Telefon 0.1.0-beta.214): Wochentag und Monat ausgeschrieben, die Praxis steht am Ende.
+- Schließt ein anderer Vorgang gerade die Datenbank der Basis, wartet die Prüfung der Schreibrechte jetzt länger, bevor sie einen Fehler meldet.
+- Nicht mit echtem Versand und nicht auf der VM geprüft.
+
 ## 0.22.0-beta.487
 
 - **Termin direkt am Telefon-Anliegen** (Telefon 0.1.0-beta.213, Kalender 0.1.0-beta.2): ein Klick auf eine der nächsten freien Zeiten vergibt, schickt die SMS und erledigt das Anliegen. Basis, Telefon und Kalender bitte zusammen aktualisieren.

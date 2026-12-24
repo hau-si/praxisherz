@@ -16,10 +16,10 @@ final class Database {
 
     /** Fehlt die Datei, ist das in Ordnung. Schließt gerade ein anderer, verschwinden -wal und -shm zwischen zwei Blicken: Erst wer mehrmals hintereinander da und gesperrt ist, zählt. */
     private static function beschreibbar(string $datei): bool {
-        for ($i = 0; $i < 5; $i++) {
+        for ($i = 0; $i < 15; $i++) {
             clearstatcache(true, $datei);
             if (!file_exists($datei) || is_writable($datei)) return true;
-            usleep(2000);
+            usleep(random_int(500, 3000));      // ungleichmäßig, damit es nicht im Takt des anderen immer wieder danebengeht
         }
         return false;
     }
