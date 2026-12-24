@@ -1,5 +1,12 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.113
+
+- **Vertrag für eine Leistung der Kasse:** Im Editor wählen Sie Leistung, Betrag und Zeitraum („eine Behandlung“ oder z. B. 12 Monate). Fehlt etwas im Text, fügt ein Klick es ein.
+- **Auskunft an Angehörige:** Muster zum Unterschreiben am Pad. Bitte vor dem ersten Einsatz lesen und anpassen; rechtlich nicht geprüft.
+- **Fehler behoben:** Nach der Unterschrift erschien manchmal zu Unrecht „Diesen Auftrag gibt es nicht (mehr)“.
+- Datenbankfassung 29. Bitte zusammen mit Kasse 2.3.4-beta.160 installieren. Nicht am Pad geprüft.
+
 ## 0.1.0-beta.112
 
 - **Nicht in der Akte:** Kommt ein unterschriebenes Dokument nicht in T2med an, steht das rot auf der Startseite. Ein Klick zeigt den Grund und „Erneut ablegen“; selbst abgelegte

@@ -1,5 +1,13 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.33
+
+- **Kühlschrank:** Ampel je Kühlschrank, Monatskalender mit niedrigstem und höchstem Wert, bei Abweichungen die Frage „Was wurde unternommen?“ zum Antippen, Monatsnachweis zum
+  Drucken und als PDF. Messwerte kommen als CSV-Datei per E-Mail oder durch Hineinziehen. Das ist kein Alarm; den gibt weiter das Messgerät.
+- **Fehler und Beschwerden:** Beinahefehler, Fehler oder Beschwerde in einer Minute eintragen, auf Wunsch ohne Namen. Daraus entstehen Maßnahmen und Punkte für die Teambesprechung,
+  dazu ein Nachweis ohne Namen. Maßnahmen und Löschen brauchen das neue Recht „Fehlerbuch“ (nicht für MFA vorgewählt).
+- „Import“ steht jetzt im Handbuch. Datenbankfassung 4. Nur mit erfundenen Messdateien geprüft.
+
 ## 0.1.0-beta.32
 
 - Fehlende Einrichtung mit direktem Link; Bedienung an die anderen Module angeglichen.

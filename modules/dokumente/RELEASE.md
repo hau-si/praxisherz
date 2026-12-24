@@ -1,5 +1,16 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.78
+
+- **„Patient erinnern“:** Steht im Brief „Kontrolle in 6 Monaten“, merkt ein Knopf den Patienten im Recall vor, mit Anlass und Termin zum Ändern. Vorgemerkt wird nur nach
+  Ihrem Klick, nie durch die KI; verschickt wird wie immer erst im Recall und nur mit Einwilligung.
+- **Absender aus dem Verzeichnis:** Einrichtungen werden an Faxnummer, E-Mail- und KIM-Adresse erkannt. Bei Scans steht ein Vorschlag mit „Übernehmen“, unbekannte Absender kommen mit
+  „Ins Verzeichnis“ hinein. Patienten werden nie als Einrichtung gemerkt; gelernte Absender verschwinden nach zwei Jahren ohne neues Dokument.
+- **Ärztliche Vertretung** steht jetzt an einer Stelle: Einrichtung → Benutzer und Gruppen → Vertretung. **Bitte einmal neu eintragen;** bis dahin sehen alle Ärztinnen und Ärzte die Briefe.
+- Messdateien eines Kühlschrank-Messgeräts gehen aus dem Postfach gleich ins QM.
+- **Fehler behoben:** In seltenen Fällen konnte dieselbe E-Mail zweimal ankommen. Frühere Dokumente einer anderen Person hinter derselben Patientennummer erscheinen nicht mehr.
+- Datenbankfassung 23. Nicht mit echtem Postfach, Fax oder KI geprüft.
+
 ## 0.1.0-beta.77
 
 - **Fax ans Pflegeheim:** Wohnt der Patient des Dokuments laut Verzeichnis in einem Heim, ist dessen Faxnummer als Empfänger vorgewählt (Wohnbereich vor

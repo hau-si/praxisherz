@@ -1,5 +1,9 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.55
+
+- Beim gleichzeitigen Öffnen nach einem Update stören sich die Seiten nicht mehr. Das Plugin für WordPress ist unverändert.
+
 ## 0.1.0-beta.54
 
 - Einstellungen nach Thema geordnet: Verbindung, Online-Anfrage, Bewertung, Öffnungszeiten, Google, Stellen und Lehrpraxis, jeweils mit den Texten dazu.

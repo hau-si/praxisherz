@@ -1,5 +1,64 @@
 [
   {
+    "version": "0.22.0-beta.479",
+    "punkte": [
+      {
+        "titel": "Ärztliche Vertretung bitte neu eintragen",
+        "text": "Sie steht jetzt an einer Stelle für Briefe und Rückfragen: Einrichtung → Benutzer und Gruppen → Vertretung.",
+        "link": "/verwaltung/vertretung",
+        "modul": "admin"
+      },
+      {
+        "titel": "Wer darf Auskunft bekommen?",
+        "text": "Am Patienten tragen Sie Angehörige oder Betreuer ein, mit Unterschrift am Pad oder als PDF. Ruft die Person an, sehen Sie, für wen.",
+        "link": "/verwaltung/patienten",
+        "modul": ""
+      },
+      {
+        "titel": "Kühlschrank im QM",
+        "text": "Ampel, Monatskalender und fertiger Nachweis. Bei einer Abweichung tippen Sie an, was unternommen wurde.",
+        "link": "/qm/kuehlschrank",
+        "modul": "qm"
+      },
+      {
+        "titel": "Fehler und Beschwerden",
+        "text": "In einer Minute eingetragen, auf Wunsch ohne Namen. Daraus werden Maßnahmen und Punkte für die Teambesprechung.",
+        "link": "/qm/fehler",
+        "modul": "qm"
+      },
+      {
+        "titel": "Vertrag unterschrieben? Die Kasse weiß es",
+        "text": "Unterschreibt ein Patient einen Vertrag, ist die Leistung in der Kasse mit einem Klick gewählt. Verträge können auch ein ganzes Jahr gelten.",
+        "link": "/kasse/",
+        "modul": "kasse"
+      },
+      {
+        "titel": "Noch in T2med buchen",
+        "text": "Alle bezahlten T2med-Rechnungen ohne Haken auf einen Blick, über alle Tage.",
+        "link": "/kasse/vorgaenge",
+        "modul": "kasse"
+      },
+      {
+        "titel": "Patient aus dem Brief erinnern",
+        "text": "Steht im Brief „Kontrolle in 6 Monaten“, merkt ein Klick den Patienten für die Erinnerung vor.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      },
+      {
+        "titel": "Neue Nummer? Gleich in T2med übernehmen",
+        "text": "Die Patientenkarte fragt, ob eine neue Handynummer oder E-Mail-Adresse in T2med eingetragen werden soll.",
+        "link": "/verwaltung/patienten",
+        "modul": ""
+      },
+      {
+        "titel": "Praxis zu, keine Aufgaben",
+        "text": "An Feiertagen und im Praxisurlaub gibt es keine Aufgaben mehr. Größere rücken auf den nächsten Praxistag.",
+        "link": "/tasks/",
+        "modul": "tasks"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.478",
     "punkte": [
       {

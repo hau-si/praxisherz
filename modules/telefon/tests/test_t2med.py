@@ -303,7 +303,9 @@ class AnrufAmArbeitsplatz(unittest.TestCase):
         heute = time.strftime('%Y-%m-%d')
         for z in ((1, 'Anna Beispiel', '491701112223', 'alles', heute, '', ''), (3, 'Anna Beispiel', '491701112223', 'termine', '2020-01-01', heute, ''),
                   (1, 'Uwe Abgelaufen', '49305550001', 'alles', '2020-01-01', '2020-02-01', ''), (1, 'Wilma Widerrufen', '49305550002', 'alles', '2020-01-01', '', '2020-03-01'),
-                  (1, 'Karl Kuenftig', '49305550003', 'alles', '2099-01-01', '', ''), (1, 'Bea Beispiel', '49305550004', 'alles', heute, '', ''), (1, 'Uwe Beispiel', '49305550004', 'termine', heute, '', ''), (3, 'Max Mustermann', '491701234567', 'alles', heute, '', '')):
+                  (1, 'Karl Kuenftig', '49305550003', 'alles', '2099-01-01', '', ''),
+                  (1, 'Bea Beispiel', '49305550004', 'alles', heute, '', ''), (1, 'Uwe Beispiel', '49305550004', 'termine', heute, '', ''),
+                  (3, 'Max Mustermann', '491701234567', 'alles', heute, '', '')):
             con.execute('INSERT INTO auskunft (rid, name, schluessel, umfang, ab, bis, widerrufen) VALUES (?, ?, ?, ?, ?, ?, ?)', z)
         con.commit()
         con.close()

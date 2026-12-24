@@ -1,5 +1,13 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.206
+
+- **Auskunftspersonen:** Ruft eine eingetragene Person an, steht „ruft an für …“ dabei. Zugeordnet wird nie von selbst.
+- Ein angeklicktes Anliegen mit sicher zugeordnetem Patienten wählt ihn auch in den anderen Modulen.
+- E-Mail-Anliegen: „Adresse beim Patienten speichern“ mit einem Klick.
+- **Ärztliche Vertretung** steht jetzt unter Einrichtung → Benutzer und Gruppen → Vertretung und muss einmal neu eingetragen werden.
+- **Fehler behoben:** Haben Patient und Angehörige denselben Anschluss, gilt der Patient nicht mehr allein deshalb als sicher zugeordnet. Nicht mit echter Anlage geprüft.
+
 ## 0.1.0-beta.205
 
 - **Heimpatienten:** An der Patientenkarte stehen „Wohnbereich anrufen“ und „Heim anrufen“.

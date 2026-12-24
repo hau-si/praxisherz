@@ -1,5 +1,10 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.53
+
+- **Praxis zu = keine Aufgaben:** An Feiertagen, im Urlaub und an Tagen ohne Sprechzeit gibt es keine Aufgaben und keine Messungen, und nichts gilt als versäumt. Was mehr als einen Tag
+  Zeit hat, ist am nächsten Praxistag fällig. Datenbankfassung 16.
+
 ## 0.1.0-beta.52
 
 - Einstellungen nach Thema geordnet, fehlende Einrichtung mit direktem Link; Bedienung an die anderen Module angeglichen.

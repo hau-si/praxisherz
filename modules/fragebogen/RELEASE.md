@@ -1,5 +1,13 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.107
+
+- **Vertrag mit Leistung und Betrag:** Am Baustein „Unterschrift“ wählen Sie Leistungen aus der Liste der Kasse, den Betrag und wie lange der Vertrag gilt. Die Kasse zeigt dann
+  „Vertrag unterschrieben am …“.
+- Neue Handynummer oder E-Mail: Gefragt wird nur noch einmal, an der Patientenkarte. Festnetznummern bleiben beim Eintragen in T2med stehen.
+- Unterschriften einer früheren Person hinter derselben Patientennummer gelten nicht für die neue.
+- Der Briefkasten braucht dafür keine neue Fassung.
+
 ## 0.1.0-beta.106
 
 - Einstellungen nach Thema geordnet (Ausfüllen, In die Akte, Einwilligung, Scores, Aufbewahrung), fehlende Einrichtung mit direktem Link.

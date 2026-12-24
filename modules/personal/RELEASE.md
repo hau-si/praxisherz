@@ -1,5 +1,9 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.72
+
+- Der Dienstplan zeigt Sonderöffnungen (grün, mit Uhrzeit) und stundenweise Schließungen (gelb). Ein Samstag mit Sonderöffnung erscheint von selbst.
+
 ## 0.1.0-beta.71
 
 - Einstellungen nach Thema geordnet (Zeiterfassung, Stundenkonto, Urlaub, Mindestbesetzung, Dienstplan, Arbeitsplätze und Lücken …), alle Löschfristen unter „Aufbewahrung“;

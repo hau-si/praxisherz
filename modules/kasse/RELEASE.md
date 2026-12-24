@@ -1,5 +1,13 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.160
+
+- **Vertrag unterschrieben:** Hat der Patient am Pad oder im Fragebogen einen Vertrag unterschrieben, steht das über der Leistungsliste, und die Leistung ist mit einem Klick gewählt.
+  Steht der Betrag im Vertrag, fragt die Kasse nicht mehr nach der Unterschrift. Ein Vertrag gilt für eine Behandlung oder für alle Behandlungen in einem Zeitraum, z. B. ein Jahr.
+- **Noch in T2med buchen:** eigener Reiter in den Vorgängen über alle Tage; ein Haken genügt, „Rückgängig“ nimmt ihn zurück. Abschaltbar unter Einstellungen → „In die Akte“.
+- **Beleg per E-Mail:** Die Adresse kommt aus dem Verzeichnis und lässt sich mit einem Klick beim Patienten speichern.
+- Datenbankfassung 39. Nicht mit echtem Pad, T2med oder Terminal geprüft; Vertragstexte nicht rechtlich geprüft.
+
 ## 2.3.4-beta.159
 
 - **„Geld ist da“:** Eine offene Überweisung lässt sich jetzt auch Tage später bestätigen, unter Vorgänge (Filter „Offen“) und in der Einzelansicht der Startseite.

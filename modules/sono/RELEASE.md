@@ -1,5 +1,10 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.58
+
+- „Kasse“ oder „Privat“ ist laut Verzeichnis vorgewählt (HZV wie Kasse), ein Klick ändert es.
+- Voruntersuchungen einer anderen Person hinter derselben Patientennummer erscheinen nicht mehr.
+
 ## 0.1.0-beta.57
 
 - **Kontrolle mit einem Klick:** Unter dem Procedere stehen „6 Wochen“ bis „2 Jahre“. Ein Klick trägt die Kontrolle ein oder tauscht den Abstand.

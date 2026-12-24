@@ -1,5 +1,20 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.479
+
+- **Auskunftspersonen am Patienten:** Wer darf Auskunft bekommen? Name, Verhältnis, Telefon und Umfang, mit Unterschrift am Pad oder hochgeladenem PDF. Steht auf der Patientenkarte
+  und beim Anruf dabei (Verzeichnis Fassung 12).
+- **„In T2med übernehmen?“** Eine neue Handynummer oder E-Mail fragt die Patientenkarte einmal für alle Module; „Nein“ gilt dauerhaft für diesen Wert. **Bitte zuerst mit einem Testpatienten ausprobieren.**
+- **Recall an der Patientenkarte:** Fälliges steht dort und ist mit einem Klick erledigt.
+- **Ärztliche Vertretung an einer Stelle:** Einrichtung → Benutzer und Gruppen → Vertretung. Die bisherigen Einträge aus Dokumente und Telefon werden nicht übernommen, **bitte einmal neu eintragen.**
+- **Praxis zu:** An Schließtagen und Tagen ohne Sprechzeit gibt es keine Aufgaben.
+- **Andere Person hinter derselben Patientennummer:** Beim Einlesen aus T2med verschwinden Kontaktdaten, Einwilligungen, Notizen und Erinnerungen der früheren Person; die Vorschau nennt die Zahl.
+  Heirat, Tippfehler oder ein berichtigtes Geburtsdatum löschen nichts.
+- Nach einem Update stören sich gleichzeitig geöffnete Seiten beim Umstellen der Datenbanken nicht mehr.
+- **Nach dem Update einmal nötig:** `cd ~/praxisherz && git pull && sudo bash installer/install.sh` (Dienst für den Recall, neue Ordner zwischen den Modulen).
+- Dazu Dokumente 0.1.0-beta.78, Fragebogen 0.1.0-beta.107, Homepage 0.1.0-beta.55, Kasse 2.3.4-beta.160, Personal 0.1.0-beta.72, QM 0.1.0-beta.33, Signatur 0.1.0-beta.113,
+  Sono 0.1.0-beta.58, Aufgaben 0.1.0-beta.53, Telefon 0.1.0-beta.206. Nichts davon auf der VM geprüft.
+
 ## 0.22.0-beta.478
 
 - **Heimpatient:** Im Verzeichnis genügt ein Haken „Heimpatient“, dann wählen Sie Heim, Wohnbereich und Zimmer. Beides steht auf der Patientenkarte, das Heim zeigt seine
