@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie die Module auf dem Server
 // Verträge mit Unterschrift (Vertrag.php): Leistung und Betrag am Baustein, Anzeige beim Patienten, Meldung an die Kasse. Nur erfundene Daten.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
@@ -52,6 +53,33 @@ foreach (['„Nein“ vor der Unterschrift' => [$e, $in('nein')], 'keine Untersc
 $wahl = Boegen::fuerPatient($bogen(['leistungen' => [$A]], ['id' => 'ja', 'typ' => 'auswahl', 'frage' => 'Impfung?', 'optionen' => [['text' => 'Ja, gerne'], ['text' => 'Nein']]]), '', null);
 check(!Vertrag::melden(['bogen' => $wahl] + $e, ['antworten' => ['ja' => 1, 'sign' => $png]]) && Vertrag::melden(['bogen' => $wahl] + $e, ['antworten' => ['ja' => 0, 'sign' => $png]]), '„Nein“ als Auswahl');
 check(strlen(Pdf::fragebogen($e, $in(), 'Praxis Dr. Beispiel')) > 1000, 'PDF');
+// Zeitraum: Satz über dem Unterschriftenfeld in jeder Sprache, im PDF mit letztem Tag, Meldung mit Monaten
+$bz = $bogen(['leistungen' => [$A], 'betrag' => 4500, 'gilt' => 12]);
+check($bz['bausteine'][1]['gilt'] === 12 && !isset($b['bausteine'][1]['gilt']) && !isset($bogen(['gilt' => 12])['bausteine'][1]['gilt']) && !isset($bogen(['leistungen' => [$A], 'gilt' => 0])['bausteine'][1]['gilt']), 'gespeichert, nur mit Leistung; Vorgabe eine Behandlung');
+foreach ([7, '12', true, -1, 1200] as $falsch) wirft(fn() => $bogen(['leistungen' => [$A], 'gilt' => $falsch]), 'unerlaubter Zeitraum ' . json_encode($falsch));
+$pz = Boegen::fuerPatient(Boegen::fuerPatient($bz, '', null), 'w', 40);
+check($pz['bausteine'][1]['hilfe'] === 'Leistung: Reiseimpfung (GOÄ 5855) – 45,00 €. Diese Vereinbarung gilt für alle Behandlungen bis 12 Monate nach der Unterschrift; der Betrag gilt je Behandlung. Bitte unterschreiben', 'Anzeige: ' . $pz['bausteine'][1]['hilfe']);
+check($pz['sprachen']['en']['bausteine']['sign']['hilfe'] === 'Reiseimpfung (GOÄ 5855) – 45,00 €. This agreement applies to all treatments up to 12 months after signing; the amount applies to each treatment. Please sign', 'englisch: ' . $pz['sprachen']['en']['bausteine']['sign']['hilfe']);
+check(!str_contains(json_encode(Boegen::fuerBriefkasten($pz)), '"gilt"'), 'Briefkasten kennt das Feld nicht');
+check(array_diff(['de', ...array_keys(Boegen::SPRACHEN)], array_keys(Vertrag::ZEITRAUM)) === [], 'Satz in jeder Sprache');
+foreach (array_keys(Vertrag::ZEITRAUM) as $s) foreach (Vertrag::MONATE as $m) {
+    $t = Vertrag::zeitraum(['gilt' => $m] + $pz['bausteine'][1], $s);
+    check(!str_contains($t, '#') && ($m === 1 || str_contains($t, (string)$m)) && $t !== Vertrag::zeitraum(['gilt' => $m, 'betrag' => 0] + $pz['bausteine'][1], $s), "Satz $s/$m: $t");
+}
+$ez = ['bogen' => $pz] + $e;
+check(Vertrag::melden($ez, $in()) && ($d = $lesen())['monate'] === 12 && $d['betrag'] === 4500 && !isset($d['bis']), 'Meldung mit Zeitraum: ' . json_encode($d));
+$ende = date('d.m.', 1790000000) . ((int)date('Y', 1790000000) + 1);
+check(Vertrag::text($ez, $in()) === 'Reiseimpfung (GOÄ 5855) – 45,00 €, gilt für alle Behandlungen bis ' . $ende, 'Ansicht: ' . Vertrag::text($ez, $in()));
+check(Vertrag::fuerPdf($pz['bausteine'][1], 1790000000) === "Leistung: Reiseimpfung (GOÄ 5855) – 45,00 €\nDiese Vereinbarung gilt für alle Behandlungen bis 12 Monate nach der Unterschrift; der Betrag gilt je Behandlung. Letzter Tag: $ende." && Vertrag::fuerPdf($p['bausteine'][1], 1790000000) === 'Leistung: Reiseimpfung (GOÄ 5855) – 45,00 €', 'PDF-Text');
+check(Vertrag::bis(['gilt' => 1] + $pz['bausteine'][1], (int)strtotime('2027-01-31 12:00')) === '28.02.2027', 'Monatsende');
+// Tag der Praxis, auch im Hintergrunddienst (PHP dort in UTC): nachts um 00:30 Uhr ausgefüllt, gleiche Rechnung wie die Kasse
+foreach (['UTC', 'Europe/Berlin'] as $zone) {
+    date_default_timezone_set($zone);
+    foreach ([['2026-12-23 23:30', 12, '24.12.2027'], ['2027-06-30 22:15', 1, '01.08.2027'], ['2028-02-28 23:30', 12, '28.02.2029'], ['2027-04-29 22:30', 6, '30.10.2027']] as [$am, $m, $soll])
+        check(Vertrag::bis(['gilt' => $m] + $pz['bausteine'][1], (int)strtotime($am . ' UTC')) === $soll, "letzter Tag $am in $zone");
+}
+file_put_contents("$dir/z.pdf", Pdf::fragebogen($ez, $in(), 'Praxis Dr. Beispiel'));
+if (is_file('/usr/bin/pdftotext')) check(str_contains((string)preg_replace('/\s+/', ' ', (string)shell_exec('pdftotext ' . escapeshellarg("$dir/z.pdf") . ' -')), "Letzter Tag: $ende."), 'Zeitraum im PDF');
 // Von Hand gelöscht, bevor er abgelegt war: Der Vertrag gilt an der Kasse nicht mehr; nach der Ablage bleibt er
 $anlegen = static function (string $status) use ($e): void {
     $f = ['id' => $e['id'], 'bogen_id' => 1, 'titel' => $e['titel'], 'bogen' => json_encode($e['bogen']), 'pid' => '', 'name' => $e['name'], 'geburtsdatum' => $e['geburtsdatum'], 'telefon' => '', 'email' => '', 'schluessel' => 'x', 'geheim' => '', 'sms_hash' => '',

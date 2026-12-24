@@ -9,6 +9,8 @@ namespace PraxisherzSignatur;
  */
 final class Vertrag {
     private const MAX = 40;
+    /** Zeiträume in Monaten, für die ein Vertrag alle Behandlungen abdecken kann (gleich in Kasse und Fragebogen). */
+    public const MONATE = [1, 3, 6, 12, 24];
 
     /** Leistungsliste der Kasse; leer, wenn die Kasse fehlt oder noch keine Liste geschrieben hat. @return list<array{id:string, name:string, code:string}> */
     public static function liste(): array {
@@ -68,6 +70,40 @@ final class Vertrag {
         return (int)($vorlage['preis'] ?? 0) ?: ((int)$vorlage['original'] > 0 ? (int)(Seite::vorlage((int)$vorlage['original'])['preis'] ?? 0) : 0);
     }
 
+    /** „Gilt für“ aus dem Editor: 0 = eine Behandlung, sonst Monate. */
+    public static function monate(mixed $wert): int {
+        $m = is_int($wert) || (is_string($wert) && ctype_digit($wert)) ? (int)$wert : ($wert === '' || $wert === null ? 0 : -1);
+        if ($m !== 0 && !in_array($m, self::MONATE, true)) throw new \InvalidArgumentException('Ein Vertrag kann für eine Behandlung oder für ' . implode(', ', self::MONATE) . ' Monate gelten.');
+        return $m;
+    }
+
+    /** Zeitraum (Monate) laut Vorlage, 0 = eine Behandlung; Sprachfassung wie das Original. */
+    public static function gilt(array $vorlage): int {
+        $m = (int)($vorlage['gilt'] ?? 0) ?: ((int)$vorlage['original'] > 0 ? (int)(Seite::vorlage((int)$vorlage['original'])['gilt'] ?? 0) : 0);
+        return in_array($m, self::MONATE, true) ? $m : 0;
+    }
+
+    /** Letzter Tag des Zeitraums ({{gilt_bis}}, TT.MM.JJJJ), wenn heute unterschrieben wird; '' = eine Behandlung. 31.01. + 1 Monat = letzter Tag im Februar. */
+    public static function bis(int $ab, int $monate): string {
+        if ($monate <= 0) return '';
+        $tag = (new \DateTimeImmutable('@' . $ab))->setTimezone(new \DateTimeZone('Europe/Berlin'));     // Hintergrunddienste laufen in UTC, die Kasse rechnet in der Zeit der Praxis
+        $ziel = $tag->modify('first day of this month')->modify('+' . $monate . ' months');
+        return str_pad((string)min((int)$tag->format('d'), (int)$ziel->format('t')), 2, '0', STR_PAD_LEFT) . $ziel->format('.m.Y');
+    }
+
+    /**
+     * Steht der Zeitraum im Text? Entweder der letzte Tag ({{gilt_bis}}) oder in einem Satz „gilt … für alle Behandlungen … 12 Monate“ (auch „ein Jahr“).
+     * Der Editor prüft genauso (editor.js, giltImText).
+     */
+    public static function zeitraumImText(string $text, int $monate, string $bis): bool {
+        if ($monate <= 0) return false;
+        if ($bis !== '' && str_contains($text, $bis)) return true;
+        $zahl = [1 => '(?:1|eine[mns])\s+Monats?\b', 3 => '(?:3|drei)\s+Monaten?\b', 6 => '(?:6|sechs)\s+Monaten?\b', 12 => '(?:(?:12|zwölf)\s+Monaten?|(?:1|eine?[mns]?)\s+Jahr(?:es)?)\b', 24 => '(?:(?:24|vierundzwanzig)\s+Monaten?|(?:2|zwei)\s+Jahren?)\b'][$monate];
+        foreach (preg_split('/[.!?\n]+/u', $text) ?: [] as $satz)
+            if (preg_match('/(?<![\p{L}\d])' . $zahl . '/iu', $satz) === 1 && preg_match('/\b(?:gilt|gelten|gültig)/iu', $satz) === 1 && preg_match('/\b(?:alle[nr]?|jede[nr]?|sämtliche[nr]?|weitere[nr]?)\b/iu', $satz) === 1) return true;
+        return false;
+    }
+
     /** „45“, „45,00“, „45,5“ → Cent; leer = 0. */
     public static function cent(mixed $wert): int {
         $w = trim(str_replace('€', '', is_int($wert) || is_float($wert) ? (string)$wert : (is_string($wert) ? $wert : '?')));
@@ -98,10 +134,11 @@ final class Vertrag {
     }
 
     /**
-     * Was unterschreibt der Patient hier? Leistungen, für die das Dokument gilt, und der Betrag – nur wenn er im fertigen Text wirklich steht.
+     * Was unterschreibt der Patient hier? Leistungen, für die das Dokument gilt, der Betrag und der Zeitraum ($bis = eingesetztes Ende) –
+     * beide nur, wenn sie im fertigen Text wirklich stehen; ohne Zeitraum gilt der Vertrag für eine Behandlung.
      * '' = kein Vertrag über Leistungen. $liste: Übergabe aus der Kasse (dann mit $deckt = Seite::deckt).
      */
-    public static function festhalten(array $vorlage, array $liste, array $deckt, string $text): string {
+    public static function festhalten(array $vorlage, array $liste, array $deckt, string $text, string $bis = ''): string {
         if ($liste) {
             $schluessel = static fn(array $z): string => ($z['id'] ?? '') . '|' . $z['code'] . '|' . $z['label'];
             $namen = array_map($schluessel, $deckt);
@@ -122,7 +159,9 @@ final class Vertrag {
             $preis = self::preis($vorlage);
             $betrag = self::betragImText($text, $preis) ? $preis : null;
         }
-        return $leistungen ? (string)json_encode(['leistungen' => $leistungen, 'betrag' => $betrag], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '';
+        $monate = self::gilt($vorlage);
+        $zeitraum = !self::zeitraumImText($text, $monate, $bis) ? [] : ['monate' => $monate] + ($bis !== '' && str_contains($text, $bis) ? ['bis' => implode('-', array_reverse(explode('.', $bis)))] : []);
+        return $leistungen ? (string)json_encode(['leistungen' => $leistungen, 'betrag' => $betrag] + $zeitraum, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '';
     }
 
     /**
@@ -155,7 +194,7 @@ final class Vertrag {
         $nummer = ltrim((string)($v['nummer'] ?? ''), '0');
         if ($nummer === '' && $geb === '') return false;                // ohne Nummer oder Geburtsdatum lässt sich der Patient nicht sicher zuordnen
         $neu = ['format' => 1] + ($weg ? ['weg' => true] : ['name' => (string)$v['patient'], 'geburtsdatum' => $geb, 'nummer' => $nummer, 'am' => (int)$v['unterschrieben'],
-            'titel' => (string)$v['titel'], 'betrag' => is_int($vertrag['betrag'] ?? null) ? $vertrag['betrag'] : null, 'leistungen' => $vertrag['leistungen']]);
+            'titel' => (string)$v['titel'], 'betrag' => is_int($vertrag['betrag'] ?? null) ? $vertrag['betrag'] : null, 'leistungen' => $vertrag['leistungen']] + array_intersect_key($vertrag, ['monate' => 1, 'bis' => 1]));
         $ordner = Ablage::$austausch . '/vertrag';
         if (!@is_dir($ordner) && !@mkdir($ordner, 0770) && !@is_dir($ordner)) return false;
         @chmod($ordner, 0770);

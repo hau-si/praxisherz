@@ -159,6 +159,82 @@ $frei2 = $besuch(['patient_id' => 'manual', 'context_id' => 'manual-2', 'patient
 $app->vertragUngueltig($frei2, ['kennung' => $stand($wv)[0]['kennung'], 'patient_name' => 'Wanda Widerruf', 'patient_birthdate' => '1970-04-01', 'patient_nummer' => '']);
 pruefe($stand($wv) === [], 'freie Eingabe');
 
+// Zeitraum statt einer Behandlung: bis zum letzten Tag zählt jede Zahlung, jede einzeln bis zur Höhe des Betrags
+$serie = ['patient_name' => 'Sina Serie', 'patient_nummer' => ''];
+$SV = static fn(array $mehr = []): array => $mehr + ['name' => 'Sina Serie', 'leistungen' => [$S], 'betrag' => 4500, 'monate' => 12];
+$in12 = static function (int $am, int $monate = 12): string { $z = new DateTimeImmutable(date('Y-m-01', $am)); $z = $z->modify("+$monate months"); return min((int)date('d', $am), (int)$z->format('t')) . '|' . $z->format('m.Y'); };
+$kurz = static fn(string $tag): string => (int)substr($tag, 0, 2) . '|' . substr($tag, 3);
+$sk = $melden($SV(['am' => $sam = time() - 100 * 86400]));
+$sv = $stand($besuch($serie));
+pruefe(count($sv) === 1 && $kurz($sv[0]['bis']) === $in12($sam) && $sv[0]['bezahlt'] === '', 'gilt bis, auch nach den 90 Tagen der Einstellung: ' . json_encode($sv));
+for ($i = 0, $serienzahlung = []; $i < 3; $i++) $serienzahlung[] = $zahlen($besuch($serie), [$sono], ['method' => 'cash'])['id'];
+pruefe((int)$app->db->one("SELECT COUNT(*) n FROM payments WHERE ohne_unterschrift_von<>'' AND id IN (?,?,?)", $serienzahlung)['n'] === 0, 'dreimal bezahlt, nie gefragt');
+$app->db->query('UPDATE payments SET paid_at=? WHERE id=?', [time() - 5 * 86400, $serienzahlung[0]]);
+$app->db->query('UPDATE payments SET paid_at=? WHERE id=?', [time() - 3 * 86400, $serienzahlung[1]]);
+$sv = $stand($besuch($serie))[0];
+pruefe($sv['bezahlt'] === 'zuletzt bezahlt am ' . date('d.m.Y') && $sv['offen'] === [$sono] && $sv['rest'] === 4500, 'zuletzt bezahlt am …: ' . json_encode($sv));
+$app->db->query('UPDATE payments SET storno_at=? WHERE id=?', [time(), $serienzahlung[2]]);
+pruefe($stand($besuch($serie))[0]['bezahlt'] === 'zuletzt bezahlt am ' . date('d.m.Y', time() - 3 * 86400), 'nach dem Storno die Zahlung davor');
+$su = $besuch($serie); $sue = $zahlen($su, [$sono]);
+pruefe($stand($besuch($serie))[0]['bezahlt'] === 'zuletzt Überweisung, offen seit ' . date('d.m.Y'), 'offene Überweisung ist nicht bezahlt');
+$app->switchMethod($su, ['payment_id' => $sue['id'], 'request_id' => App::id(), 'method' => 'cash']);
+pruefe($stand($besuch($serie))[0]['bezahlt'] === 'zuletzt bezahlt am ' . date('d.m.Y'), 'Zahlungsart gewechselt');
+// Preis im Katalog inzwischen höher: fragen, danach wieder nicht
+$app->db->query('UPDATE services SET price_cents=5000 WHERE id=?', [$sono]);
+$abgelehnt(fn() => $zahlen($besuch($serie), [$sono]), 'Preis inzwischen höher als im Vertrag');
+$app->db->query('UPDATE services SET price_cents=4500 WHERE id=?', [$sono]);
+$abgelehnt(fn() => $zahlen($besuch($serie), [$sono, $reise]), 'andere Leistung gehört nicht dazu');
+// Fünf neuere Einzelverträge verdrängen ihn nicht
+for ($i = 1; $i <= 6; $i++) $melden(['name' => 'Sina Serie', 'leistungen' => [['id' => $reise, 'name' => 'Reiseberatung', 'code' => '1']], 'betrag' => 3000, 'am' => time() - $i * 3600], 'fragebogen');
+$sv = $stand($besuch($serie));
+pruefe(count($sv) === 5 && $sv[4]['bis'] !== '' && array_filter(array_column(array_slice($sv, 0, 4), 'bis')) === [], 'bleibt unter den fünf gezeigten: ' . json_encode(array_column($sv, 'bis')));
+// Widerruf beendet ihn sofort, auch wenn dieselbe Unterschrift noch einmal gemeldet wird
+$app->vertragUngueltig($besuch($serie), ['kennung' => 'signatur:' . $sk]); $melden($SV(['am' => $sam]), 'signatur', $sk);
+pruefe(array_filter(array_column($stand($besuch($serie)), 'bis')) === [], 'widerrufen');
+$abgelehnt(fn() => $zahlen($besuch($serie), [$sono]), 'nach dem Widerruf wird wieder gefragt');
+// Letzter Tag, Ende, Tag aus dem Dokument, unerlaubte Werte; Aufräumen löscht nicht vor dem Ende
+$zeitraum = static function (array $mehr) use ($melden, $SV, $app): string {
+    static $m = 0; $name = 'Zeit Nummer' . ++$m;
+    $melden($SV($mehr + ['name' => $name])); $app->vertraegeAbgleichen();
+    return (string)($app->db->one('SELECT bis FROM vertraege ORDER BY rowid DESC LIMIT 1')['bis'] ?? '');
+};
+$um = static fn(string $tag): int => (int)strtotime($tag . ' 12:00');
+pruefe($zeitraum(['am' => $um('2025-01-31'), 'monate' => 1]) === '2025-02-28' && $zeitraum(['am' => $um('2025-08-31'), 'monate' => 6]) === '2026-02-28' && $zeitraum(['am' => $um('2025-03-15'), 'monate' => 24]) === '2027-03-15', 'Monatsende');
+pruefe($zeitraum(['am' => $um('2026-03-10'), 'bis' => '2027-03-08']) === '2027-03-08' && $zeitraum(['am' => $um('2026-03-10'), 'bis' => '2030-01-01']) === '2027-03-10', 'nie länger als im Dokument und nie länger als der Zeitraum');
+foreach ([['monate' => 7], ['monate' => '12'], ['monate' => 0], ['monate' => -1], ['monate' => 1200], ['bis' => 'morgen'], ['bis' => '2027-02-31'], ['bis' => '']] as $falsch) pruefe($zeitraum($falsch) === '', 'eine Behandlung bei ' . json_encode($falsch));
+pruefe($zeitraum(['monate' => null]) === '', 'ohne Zeitraum wie bisher eine Behandlung');
+$ende = static function (string $name, string $bis, int $am) use ($melden, $SV, $app, $stand, $besuch): int {
+    $k = $melden($SV(['name' => $name, 'monate' => 24])); $app->vertraegeAbgleichen();
+    $app->db->query('UPDATE vertraege SET bis=?, am=? WHERE kennung=?', [$bis, $am, 'signatur:' . $k]);
+    $app->vertraegeAbgleichen();
+    return count($stand($besuch(['patient_name' => $name, 'patient_nummer' => ''])));
+};
+pruefe($ende('Lena Letzter', date('Y-m-d'), time() - 731 * 86400) === 1, 'am letzten Tag noch gültig, auch nach mehr als 730 Tagen nicht weggeräumt');
+pruefe($ende('Vera Vorbei', date('Y-m-d', time() - 86400), time() - 731 * 86400) === 0 && $ende('Uwe Um', date('Y-m-d', time() - 86400), time() - 400 * 86400) === 0, 'danach zählt er nicht mehr');
+// Unterschrieben nachts um 00:30 Uhr der Praxis, Schaltjahr
+pruefe($zeitraum(['am' => (int)strtotime('2024-02-28 23:30 UTC'), 'monate' => 12]) === '2025-02-28' && $zeitraum(['am' => (int)strtotime('2026-06-30 22:15 UTC'), 'monate' => 1]) === '2026-08-01', 'Tag der Unterschrift in der Zeit der Praxis');
+// Zwei Leistungen: je Zahlung zusammen höchstens der Betrag
+$melden($SV(['name' => 'Zora Zwei', 'leistungen' => [$S, ['id' => $reise, 'name' => 'Reiseberatung', 'code' => '1']], 'betrag' => 7499]));
+$zora = ['patient_name' => 'Zora Zwei', 'patient_nummer' => ''];
+$zahlen($besuch($zora), [$sono], ['method' => 'cash']); $zahlen($besuch($zora), [$reise], ['method' => 'cash']); $zahlen($besuch($zora), [$sono], ['method' => 'cash']);
+$abgelehnt(fn() => $zahlen($besuch($zora), [$sono, $reise]), 'beide zusammen über dem Betrag je Behandlung');
+// dieselben beiden als Kombination: gleiche Grenze, sonst gilt der Vertrag auch dafür
+$katalog->saveGroup(['label' => 'Reisepaket', 'services' => [$sono, $reise]]);
+$paket = (string)$app->db->one("SELECT id FROM service_groups WHERE label='Reisepaket'")['id'];
+$abgelehnt(fn() => $zahlen($besuch($zora), [], ['groups' => [$paket]]), 'Kombination über dem Betrag je Behandlung');
+$melden($SV(['name' => 'Zora Zwei', 'leistungen' => [$S, ['id' => $reise, 'name' => 'Reiseberatung', 'code' => '1']], 'betrag' => 7500]));
+for ($i = 0; $i < 2; $i++) pruefe($zahlen($besuch($zora), [], ['groups' => [$paket], 'method' => 'cash'])['payment_status'] === 'successful', 'Kombination innerhalb des Betrags, auch beim zweiten Mal');
+// gleicher Name, aber andere Patientennummer: nie dessen Vertrag
+$melden($SV(['name' => 'Nina Nummer', 'nummer' => '501']));
+$abgelehnt(fn() => $zahlen($besuch(['patient_name' => 'Nina Nummer', 'patient_nummer' => '502']), [$sono]), 'Zeitraum eines anderen Patienten');
+// Ohne Betrag zählt auch ein Zeitraum nicht
+$melden($SV(['name' => 'Olga Ohne', 'betrag' => null]));
+$abgelehnt(fn() => $zahlen($besuch(['patient_name' => 'Olga Ohne', 'patient_nummer' => '']), [$sono]), 'Zeitraum ohne Betrag');
+// Datenbank vom Stand davor: Spalte kommt dazu, vorhandene Verträge gelten für eine Behandlung
+$altdb = new PraxisherzKasse\Database($ordner . '/altstand'); $altdb->migrate();
+$altdb->pdo->exec("ALTER TABLE vertraege DROP COLUMN bis; INSERT INTO vertraege(kennung,quelle,leistungen,am) VALUES('a','signatur','[]',1); PRAGMA user_version=38"); $altdb->migrate();
+pruefe($altdb->one('SELECT bis FROM vertraege')['bis'] === '', 'Umstellung: eine Behandlung');
+
 // Zurückgenommen, abgelaufen, Unbrauchbares
 $melden(['weg' => true], 'signatur', $ohne);
 pruefe(count($stand($besuch())) === 0, 'zurückgenommener Vertrag gilt nicht mehr');
@@ -178,7 +254,7 @@ $app->vertraegeAbgleichen();
 pruefe((int)$app->db->one('SELECT COUNT(*) n FROM vertraege')['n'] === $vorher, 'Unbrauchbares wird nicht übernommen');
 pruefe(array_map('basename', glob("$aus/signatur/vertrag/*.json")) === [str_repeat('a', 16) . '.json', 'anders.json'], 'Unbrauchbares gelöscht, Fremdes nicht angefasst');
 unlink("$aus/signatur/vertrag/" . str_repeat('a', 16) . '.json');
-$app->db->query('UPDATE vertraege SET am = 1000'); $app->vertraegeAbgleichen();
+$app->db->query("UPDATE vertraege SET am = 1000, bis = CASE WHEN bis = '' THEN '' ELSE '2020-01-01' END"); $app->vertraegeAbgleichen();
 pruefe((int)$app->db->one('SELECT COUNT(*) n FROM vertraege')['n'] === 0, 'Uraltes wird entfernt');
 
 // ---- „Noch in T2med buchen“ -----------------------------------------------------------------------------------------------------------

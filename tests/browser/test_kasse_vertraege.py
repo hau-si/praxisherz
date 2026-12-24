@@ -190,6 +190,48 @@ class KasseVertraege(unittest.TestCase):
         expect(zwei.locator('.vertrag')).to_have_count(1)
         self.assertEqual(self.fehler, [])
 
+    def test_vertrag_mit_zeitraum(self):
+        self.vertrag('f' * 16, name='Sina Serie', betrag=1500, monate=12, am=int(time.time()) - 100 * 86400)
+        name = {'#free-name': 'Sina Serie', '#free-birth': '1970-04-01'}
+        # zweimal nacheinander bezahlen: beide Male nur „bar erhalten?“, nie die Frage nach der Unterschrift
+        for runde in range(2):
+            pg = self.seite('/kasse/kassieren?neu=1')
+            for feld, wert in name.items():
+                pg.locator(feld).fill(wert)
+            zeile = pg.locator('.vertrag')
+            expect(zeile).to_contain_text(', gilt bis ')
+            expect(zeile).to_contain_text('15,00 € je Behandlung')
+            if runde:
+                expect(zeile).to_contain_text('zuletzt bezahlt am ' + time.strftime('%d.%m.%Y'))
+            pg.locator('.vertrag-wahl').click()
+            self.bild(pg, f'zeitraum-{runde}')
+            pg.locator('#pay-cash').click()
+            expect(pg.locator('.ks-frage')).to_contain_text('bar erhalten?')
+            pg.locator('.ks-frage').get_by_role('button', name='bar erhalten').click()
+            expect(pg.locator('#payment')).to_be_visible()
+        # Preis im Katalog inzwischen höher: fragt und sagt, warum
+        with contextlib.closing(self.db()) as db, db:
+            db.execute("UPDATE services SET price_cents=2000 WHERE label='Attest'")
+        try:
+            pg = self.seite('/kasse/kassieren?neu=1', 390)
+            for feld, wert in name.items():
+                pg.locator(feld).fill(wert)
+            pg.locator('.vertrag-wahl').click()
+            expect(pg.locator('.vertrag-achtung')).to_contain_text('Gewählt sind 20,00 €, im Vertrag stehen 15,00 € je Behandlung')
+            pg.locator('#pay-cash').click()
+            expect(pg.locator('.ks-frage')).to_contain_text('der Preis nicht passt: Gewählt sind 20,00 €, im Vertrag stehen 15,00 € je Behandlung')
+            self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth'), 390)
+            pg.locator('.vertrag').scroll_into_view_if_needed()
+            self.bild(pg, 'zeitraum-preis-390')
+            pg.locator('.ks-frage').get_by_role('button', name='Abbrechen').click()
+        finally:
+            with contextlib.closing(self.db()) as db, db:
+                db.execute("UPDATE services SET price_cents=1500 WHERE label='Attest'")
+        pg.locator('.vertrag').get_by_role('button', name='gilt nicht mehr').click()
+        pg.locator('.ks-frage').get_by_role('button', name='Ja, gilt nicht mehr').click()
+        expect(pg.locator('#vertraege')).to_be_hidden()
+        self.assertEqual(self.fehler, [])
+
     def test_vertrag_handy(self):
         self.vertrag('b' * 16, name='Otto Muster', betrag=1500)
         pg = self.seite('/kasse/kassieren?neu=1', 390)

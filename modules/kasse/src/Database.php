@@ -5,7 +5,7 @@ namespace PraxisherzKasse;
 /** SQLite-Datei der Kasse (payments.sqlite) mit Schema-Pflege, Transaktionen und Dateisperren. */
 final class Database {
     /** Aktueller Stand des Schemas (PRAGMA user_version). */
-    private const STAND = 38;
+    private const STAND = 39;
 
     private const TEXT = "TEXT NOT NULL DEFAULT ''";
     private const NULL_ZAHL = 'INTEGER NOT NULL DEFAULT 0';
@@ -70,6 +70,7 @@ final class Database {
                 'pdf' => 'BLOB', 'export_status' => $t, 'export_error' => $t, 'export_path' => $t,
             ],
             'patient_versand' => ['quelle' => $t],
+            'vertraege' => ['bis' => $t],   // seit Stand 39: Vertrag über alle Behandlungen eines Zeitraums ('' = eine Behandlung)
         ];
     }
 

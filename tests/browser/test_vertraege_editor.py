@@ -122,7 +122,48 @@ class VertraegeEditor(unittest.TestCase):
         expect(neu.locator('#ed-kl-hinweis')).to_be_hidden()
         expect(neu.locator('#ed-vorschau')).to_contain_text('Kosten: 30,50 €')
         expect(neu.locator('#ed-dokument')).to_contain_text('Kosten: 30,50 €')
+        # Zeitraum: 12 Monate vorgewählt; steht er nicht im Text, ergänzt ihn ein Klick
+        expect(neu.locator('#ed-gilt')).to_have_value('1')
+        expect(neu.locator('#ed-gilt-monate')).to_be_hidden()
+        neu.locator('#ed-gilt').select_option(label='alle Behandlungen innerhalb von')
+        expect(neu.locator('#ed-gilt-monate')).to_have_value('12')
+        expect(neu.locator('#ed-gilt-hinweis')).to_contain_text('Der Zeitraum steht noch nicht im Text')
+        self.bild(neu, 'signatur-zeitraum')
+        neu.locator('#ed-gilt-text').click()
+        expect(neu.locator('#ed-gilt-hinweis')).to_be_hidden()
+        ende = neu.evaluate("""m => { const h = new Date(), z = new Date(h.getFullYear(), h.getMonth() + m + 1, 0); z.setDate(Math.min(h.getDate(), z.getDate()));
+            return z.toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric'}); }""", 12)
+        expect(neu.locator('#ed-vorschau')).to_contain_text(f'gilt für alle Behandlungen bis {ende}')
+        neu.locator('#ed-gilt').select_option(label='eine Behandlung')
+        expect(neu.locator('#ed-gilt-hinweis')).to_contain_text('gewählt ist aber „eine Behandlung“')
+        expect(neu.locator('#ed-gilt-text')).to_be_hidden()
+        neu.locator('#ed-gilt').select_option(label='alle Behandlungen innerhalb von')
+        neu.locator('#ed-gilt-monate').select_option('6')
+        neu.locator('#ed-titel').fill('Akupunktur-Serie')
+        with neu.expect_navigation():
+            neu.locator('#ed-speichern').click()
+        self.assertEqual(self.db('signatur/signatur.db', "SELECT gilt, preis FROM vorlagen WHERE titel='Akupunktur-Serie'"), [(6, 3050)])
+        expect(neu.locator('#ed-gilt')).to_have_value('alle')
+        expect(neu.locator('#ed-gilt-monate')).to_have_value('6')
+        expect(neu.locator('#ed-gilt-hinweis')).to_be_hidden()
+        # ohne Zeitraum setzt der Server nichts ein, also zeigt auch die Vorschau keinen Tag
+        neu.locator('#ed-gilt').select_option(label='eine Behandlung')
+        expect(neu.locator('#ed-vorschau')).to_contain_text('gilt für alle Behandlungen bis ….')
+        neu.locator('#ed-gilt').select_option(label='alle Behandlungen innerhalb von')
+        serie = neu.url.split('vorlage=')[1]
+        neu.locator('#ed-dokument').get_by_text('Diese Vereinbarung gilt').click()
+        self.assertEqual(self.db('signatur/signatur.db', f'SELECT gilt FROM vorlagen WHERE id={igel}'), [(0,)])
+        # frei geschriebener Satz genügt auch, „eine Behandlung“ nicht
+        for satz, da in (('Gilt für alle Behandlungen innerhalb von 6 Monaten.', True), ('Gilt für alle Behandlungen, sechs Monate lang', True), ('Gilt für alle Behandlungen innerhalb von **6** Monaten', True), ('Gilt für eine Behandlung innerhalb von 6 Monaten', False),
+                         ('Waren Sie in den letzten 6 Monaten krank?', False), ('Gilt für alle Behandlungen, 16 Monate', False)):
+            neu.locator('#ed-eigenschaften textarea').first.fill(satz)
+            (expect(neu.locator('#ed-gilt-hinweis')).to_be_hidden if da else expect(neu.locator('#ed-gilt-hinweis')).to_be_visible)()
+        self.assertEqual(self.fehler, [])
         # am Handy, dann ohne Kasse
+        hd = self.seite(f'/signatur/editor?vorlage={serie}', 390)
+        self.assertLessEqual(hd.evaluate('document.documentElement.scrollWidth'), 390)
+        hd.locator('#ed-leistung').scroll_into_view_if_needed()
+        self.bild(hd, 'signatur-zeitraum-390')
         hd = self.seite(f'/signatur/editor?vorlage={igel}', 390)
         self.assertLessEqual(hd.evaluate('document.documentElement.scrollWidth'), 390)
         hd.locator('#ed-leistung').scroll_into_view_if_needed()
@@ -151,8 +192,23 @@ class VertraegeEditor(unittest.TestCase):
         pg.keyboard.press('Tab')
         expect(block.locator('[data-fb-betrag]')).to_have_value('45,00')
         expect(pg.frame_locator('.fb-ed iframe').locator('body')).to_contain_text('Leistung: Reiseimpfung (GOÄ 5855) – 45,00 €', timeout=10000)
+        # Zeitraum: erscheint gleich über dem Unterschriftenfeld und übersteht das Speichern
+        expect(block.locator('[data-fb-gilt-monate]')).to_be_hidden()
+        block.locator('[data-fb-gilt]').select_option(label='alle Behandlungen innerhalb von')
+        expect(block.locator('[data-fb-gilt-monate]')).to_have_value('12')
+        expect(block).to_contain_text('der Betrag gilt je Behandlung')
+        expect(pg.frame_locator('.fb-ed iframe').locator('body')).to_contain_text('gilt für alle Behandlungen bis 12 Monate nach der Unterschrift; der Betrag gilt je Behandlung', timeout=10000)
+        block.locator('[data-fb-gilt-monate]').select_option('24')
+        expect(pg.frame_locator('.fb-ed iframe').locator('body')).to_contain_text('bis 24 Monate nach der Unterschrift', timeout=10000)
         block.scroll_into_view_if_needed()
         self.bild(pg, 'fragebogen-1440')
+        pg.locator('[data-fb-uebernehmen]').click()
+        for _ in range(50):
+            unter = [b for b in json.loads(self.db('fragebogen/fragebogen.db', f'SELECT daten FROM boegen WHERE id={nr}')[0][0])['bausteine'] if b.get('leistungen')]
+            if unter:
+                break
+            pg.wait_for_timeout(100)
+        self.assertEqual([(b['betrag'], b['gilt']) for b in unter], [(4500, 24)])
         self.assertEqual(self.fehler, [])
         hd = self.seite(f'/fragebogen/vorlagen?id={nr}', 390)
         self.assertLessEqual(hd.evaluate('document.documentElement.scrollWidth'), 390)

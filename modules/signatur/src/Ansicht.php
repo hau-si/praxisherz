@@ -409,6 +409,8 @@ final class Ansicht {
         $daten['kasse'] = Vertrag::liste();
         $daten['vorlage']['kassenleistungen'] = $wahl ? (json_decode((string)$wahl['kassenleistungen'], true) ?: []) : [];
         $daten['vorlage']['preis'] = $wahl && (int)$wahl['preis'] > 0 ? number_format((int)$wahl['preis'] / 100, 2, ',', '') : '';
+        $daten['vorlage']['gilt'] = $wahl ? (int)$wahl['gilt'] : 0;
+        $daten['vorlage']['gilt_original'] = $wahl ? Vertrag::gilt($wahl) : 0;      // Vorschau einer Sprachfassung
         $daten['vorlage']['ablauf'] = $wahl ? (bool)(int)$wahl['ablauf'] : false;
         $daten['vorlage']['symbol'] = $wahl ? (string)($wahl['symbol'] ?? '') : '';
         $daten['vorlage']['farbe'] = $wahl ? (int)($wahl['farbe'] ?? 0) : 0;
@@ -463,7 +465,11 @@ final class Ansicht {
             . '<div class="ed-leistung" id="ed-leistung" hidden><span class="ed-leistung-titel">Für Leistung' . self::hilfe('Aus der Leistungsliste der Kasse. Nach der Unterschrift zeigt die Kasse beim Patienten „Vertrag unterschrieben am …“, und die Leistung ist dort mit einem Klick gewählt. Als Unterschrift für die Zahlung zählt der Vertrag nur, wenn der Betrag im Text steht. Kommt der Patient aus der Kasse, wird diese Vorlage von selbst gewählt.') . '</span>'
             . '<div class="us-chips" id="ed-kl-chips"></div><input id="ed-kl-suche" list="ed-kl-liste" maxlength="200" placeholder="Leistung suchen" aria-label="Leistung aus der Kasse suchen" autocomplete="off"><datalist id="ed-kl-liste"></datalist>'
             . '<label class="ed-preis">Betrag im Vertrag <input id="ed-preis" maxlength="10" inputmode="decimal" placeholder="0,00" autocomplete="off"> €</label>'
-            . '<p class="ed-leistung-hinweis klein-text" id="ed-kl-hinweis" role="status" hidden><span></span> <button type="button" class="secondary small" id="ed-kl-text">Betrag in den Text einfügen</button></p></div>'
+            . '<div class="ed-gilt"><label>Gilt für <select id="ed-gilt"><option value="1">eine Behandlung</option><option value="alle">alle Behandlungen innerhalb von</option></select></label>'
+            . '<select id="ed-gilt-monate" aria-label="Zeitraum ab der Unterschrift" hidden>' . implode('', array_map(static fn(int $m): string => '<option value="' . $m . '"' . ($m === 12 ? ' selected' : '') . '>' . ($m === 1 ? '1 Monat' : $m . ' Monaten') . '</option>', Vertrag::MONATE)) . '</select>'
+            . self::hilfe('Für Serien, die einzeln bezahlt werden (z. B. Akupunktur): Der Zeitraum beginnt mit der Unterschrift, der Betrag gilt je Behandlung. Bis zum letzten Tag fragt die Kasse nicht noch einmal nach der Unterschrift. Er zählt nur, wenn er im Text steht; der Platzhalter {{gilt_bis}} setzt den letzten Tag ein.') . '</div>'
+            . '<p class="ed-leistung-hinweis klein-text" id="ed-kl-hinweis" role="status" hidden><span></span> <button type="button" class="secondary small" id="ed-kl-text">Betrag in den Text einfügen</button></p>'
+            . '<p class="ed-leistung-hinweis klein-text" id="ed-gilt-hinweis" role="status" hidden><span></span> <button type="button" class="secondary small" id="ed-gilt-text">Zeitraum in den Text einfügen</button></p></div>'
             . '<details class="fold ed-mehr" id="ed-mehr"><summary><h3>Weitere Einstellungen</h3></summary><div class="ed-mehr-felder">'
             . '<label class="ed-label">Weitere Namen oder GOÄ-Ziffern von Leistungen (mit Komma getrennt)<input id="ed-leistungen" maxlength="2000" placeholder="z. B. 5855, Reiseimpfung"></label>'
             . '<p class="muted klein-text">Kommt eine dieser Leistungen aus der Kasse, wird diese Vorlage gewählt; sonst der Standard-IGeL-Vertrag' . ($fest > 0 ? ' („' . $h((string)(Seite::vorlage($fest)['titel'] ?? '')) . '“)' : '') . '.</p>'

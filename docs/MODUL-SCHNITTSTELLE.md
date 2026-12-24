@@ -884,7 +884,7 @@ der Liste so heißt oder diese Ziffer hat.
 
 ```json
 {"format": 1, "name": "Max Mustermann", "geburtsdatum": "1975-01-01", "nummer": "4711", "am": 1796554800, "titel": "IGeL-Vertrag",
- "betrag": 4500, "leistungen": [{"id": "0123456789abcdef0123456789abcdef", "name": "Reiseimpfung", "code": "5855"}]}
+ "betrag": 4500, "leistungen": [{"id": "0123456789abcdef0123456789abcdef", "name": "Reiseimpfung", "code": "5855"}], "monate": 12, "bis": "2027-12-06"}
 ```
 
 - Der Dateiname ist die feste Kennung des Vertrags: Dieselbe Kennung ersetzt die frühere Meldung, `{"format": 1, "weg": true}` nimmt sie zurück
@@ -892,12 +892,17 @@ der Liste so heißt oder diese Ziffer hat.
 - `nummer` darf leer sein, dann braucht es Name **und** Geburtsdatum. `am` = Zeitpunkt der Unterschrift (Unix-Zeit).
 - `betrag` in Cent nur, wenn er im unterschriebenen Dokument wirklich steht, sonst `null`. **Ohne Betrag zählt der Vertrag nicht als Unterschrift für die Zahlung**;
   die Kasse zeigt „Vertrag unterschrieben am … (ohne Betrag)“ und fragt weiter.
+- `monate` (freiwillig, nur 1, 3, 6, 12 oder 24): Der Vertrag gilt für **alle Behandlungen** innerhalb dieses Zeitraums ab der Unterschrift. Fehlt das Feld oder steht
+  etwas anderes darin, gilt er für eine Behandlung. Nur mitgeben, wenn der Zeitraum im unterschriebenen Dokument steht. `bis` (freiwillig, JJJJ-MM-TT) = der letzte Tag,
+  der im Dokument steht (Signatur, Platzhalter `{{gilt_bis}}`); die Kasse nimmt den früheren von `am` + `monate` und `bis`, ein unlesbares `bis` heißt „eine Behandlung“.
+  Der letzte Tag zählt noch mit (31.01. + 1 Monat = letzter Tag im Februar). Eine ältere Kasse kennt beide Felder nicht und lässt den Vertrag für eine Behandlung gelten.
 - Nie Antworten, Texte oder Kontaktdaten mitgeben. Nicht melden, wenn die Frage direkt vor der Unterschrift mit „Nein“ beantwortet ist, und im Fragebogen
   erst, wenn das Geburtsdatum stimmt oder die Praxis den Bogen freigegeben hat.
 
 Die Kasse speichert vom Patienten nur Prüfwerte (Patientennummer; Name mit Geburtsdatum). Ein Vertrag gilt nur für denselben Patienten (verschiedene
 Nummern: nie), nur für die genannten Leistungen, nur bis zur Höhe des Betrags und nur so lange wie unter Kasse → Einstellungen → „Zahlungsart und Ablauf“
-eingestellt (Vorgabe 90 Tage). **Eine Unterschrift zählt je Leistung für eine Zahlung**; ein Storno gibt sie wieder frei. Hat eine Kennung im Katalog inzwischen
+eingestellt (Vorgabe 90 Tage). **Eine Unterschrift zählt je Leistung für eine Zahlung**; ein Storno gibt sie wieder frei. **Mit Zeitraum** zählt sie bis zum letzten Tag für
+jede Zahlung, jede einzeln bis zur Höhe des Betrags; die 90 Tage gelten dafür nicht. Kostet die Leistung inzwischen mehr als im Vertrag, fragt die Kasse und nennt den Grund. Hat eine Kennung im Katalog inzwischen
 eine andere Leistung (weder Name noch Ziffer gleich), zählt sie nicht. „Vertrag gilt nicht mehr“ an der Kasse (z. B. widerrufen) bleibt auch, wenn dieselbe
 Unterschrift (gleiches `am`) noch einmal gemeldet wird. Abgeholt wird beim Öffnen des Patienten, vor dem Bezahlen und jede Minute im Hintergrund.
 

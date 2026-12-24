@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie die Module auf dem Server
 // Leistungen der Kasse in der Signatur (Vertrag.php): Auswahl an der Vorlage, Betrag im Vertrag, Meldung an die Kasse nach der Unterschrift. Nur erfundene Daten.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
@@ -109,6 +110,37 @@ $vorher = array_map('intval', array_column(Seite::vorlagen(), 'id'));
 Seite::vorlagenImport(str_replace($A, str_repeat('d', 32), Seite::vorlagenExport([$impf])));
 $neueste = array_values(array_filter(Seite::vorlagen(), static fn(array $x): bool => !in_array((int)$x['id'], $vorher, true)));
 check(count($neueste) === 1 && Vertrag::gewaehlt($neueste[0]) === [$liste[0]], 'Einfuhr: ' . json_encode($neueste));
+
+// Zeitraum: „alle Behandlungen innerhalb von 12 Monaten“ – nur gemeldet, wenn er im Text steht
+check((int)Seite::vorlage($impf)['gilt'] === 0 && !isset($lesen($v7)['monate']), 'Vorgabe: eine Behandlung');
+$satz = 'Diese Vereinbarung gilt für alle Behandlungen bis {{gilt_bis}}. Der Betrag gilt je Behandlung.';
+$aku = $neu(['titel' => 'Akupunktur', 'text' => "{{leistungen}}\n$satz", 'kassenleistungen' => [$liste[1]], 'preis' => '45', 'gilt' => 12]);
+$va = Seite::vorgang($vorgang($aku));
+$erst = new DateTimeImmutable(date('Y-m-01', (int)$va['erstellt'])); $ziel = $erst->modify('+12 months');
+$tag = str_pad((string)min((int)date('d', (int)$va['erstellt']), (int)$ziel->format('t')), 2, '0', STR_PAD_LEFT);
+check(str_contains((string)$va['text'], 'für alle Behandlungen bis ' . $tag . $ziel->format('.m.Y') . '. Der Betrag'), 'Ende im Text: ' . $va['text']);
+check(Vertrag::melden($va) && $lesen((int)$va['id'])['monate'] === 12 && $lesen((int)$va['id'])['bis'] === $ziel->format('Y-m-') . $tag && $lesen((int)$va['id'])['betrag'] === 4500, 'Meldung mit Zeitraum: ' . json_encode($lesen((int)$va['id'])));
+$meldung = static function (int $vorlage, array $mehr = []) use ($vorgang, $lesen): array { $v = $vorgang($vorlage, $mehr); Vertrag::melden(Seite::vorgang($v)); return array_intersect_key((array)$lesen($v), ['monate' => 1, 'bis' => 1]); };
+check($meldung($neu(['titel' => 'Ohne Satz', 'kassenleistungen' => [$liste[1]], 'preis' => '45', 'gilt' => 12])) === [], 'steht nicht im Text: eine Behandlung');
+check($meldung($neu(['titel' => 'Frei', 'text' => "{{leistungen}}\nGilt für alle Sitzungen innerhalb eines Jahres ab heute.", 'kassenleistungen' => [$liste[1]], 'preis' => '45', 'gilt' => 12])) === ['monate' => 12], 'frei geschrieben');
+check(array_keys($meldung($neu(['titel' => 'Accord', 'text' => 'Valid until {{gilt_bis}}', 'sprache' => 'en', 'original' => $aku]))) === ['monate', 'bis'], 'Sprachfassung wie das Original');
+check($meldung($aku, ['quelle' => 'kasse', 'quelle_ref' => 'visit_erfunden3', 'leistungen_json' => json_encode([['id' => $B, 'code' => '', 'label' => 'Akupunktur', 'cent' => 4500]])])['monate'] === 12, 'auch aus der Kasse');
+foreach ([['Gilt für alle Behandlungen der nächsten 12 Monate', 12, true], ['Gültig für jede Behandlung, sechs Monate lang', 6, true], ['gilt für alle Behandlungen zwei Jahre', 24, true], ['Gilt für alle Behandlungen, 3 Monate', 12, false], ['gilt für alle Behandlungen 112 Monate', 12, false],
+    ['Gilt für eine Behandlung innerhalb von 12 Monaten', 12, false], ['Waren Sie in den letzten 12 Monaten krank?', 12, false], ['Das gilt für alle. Unterlagen bleiben 12 Monate', 12, false], ['gilt für alle Behandlungen in keinem Jahr', 12, false], ['gilt für alle Behandlungen einen Monat', 1, true], ['gilt für alle Behandlungen 1 Monat', 0, false]] as [$t, $m, $soll])
+    check(Vertrag::zeitraumImText($t, $m, '') === $soll, "Zeitraum im Text: $t");
+check(Vertrag::bis((int)strtotime('2027-01-31 12:00'), 1) === '28.02.2027' && Vertrag::bis((int)strtotime('2027-12-24'), 3) === '24.03.2028' && Vertrag::bis(time(), 0) === '', 'letzter Tag');
+// Tag der Praxis, auch wenn PHP im Hintergrunddienst in UTC läuft: 00:30 Uhr in Berlin ist dort noch gestern (Winter- und Sommerzeit, Schaltjahr)
+date_default_timezone_set('UTC');
+check(Vertrag::bis((int)strtotime('2026-12-23 23:30 UTC'), 12) === '24.12.2027' && Vertrag::bis((int)strtotime('2027-06-30 22:15 UTC'), 1) === '01.08.2027' && Vertrag::bis((int)strtotime('2028-02-28 23:30 UTC'), 24) === '28.02.2030', 'letzter Tag in der Zeit der Praxis');
+date_default_timezone_set('Europe/Berlin');
+foreach ([7, -1, 'viel', '1.5', 1200] as $falsch) wirft(fn() => $neu(['gilt' => $falsch]), 'unerlaubter Zeitraum');
+Seite::vorlageSpeichern(['id' => $aku, 'art' => 'igel', 'titel' => 'Akupunktur', 'text' => $satz, 'aktiv' => '1']); check((int)Seite::vorlage($aku)['gilt'] === 12, 'bleibt beim Speichern ohne die Angabe');
+$export = Seite::vorlagenExport([$aku]); $max = max(array_map('intval', array_column(Seite::vorlagen(), 'id')));
+Seite::vorlagenImport($export); Seite::vorlagenImport(str_replace('"gilt": 12', '"gilt": 99', $export));
+check(array_map('intval', array_column(Speicher::pdo()->query("SELECT gilt FROM vorlagen WHERE id>$max ORDER BY id")->fetchAll(), 'gilt')) === [12, 0], 'Ausfuhr und Einfuhr');
+// Datenbank vom Stand davor: Vorlagen gelten für eine Behandlung
+Speicher::pdo()->exec('ALTER TABLE vorlagen DROP COLUMN gilt'); Speicher::pdo()->exec('PRAGMA user_version = 27'); Speicher::zuruecksetzen();
+check((int)Seite::vorlage($aku)['gilt'] === 0, 'Umstellung: eine Behandlung');
 
 // Kasse nicht da: nichts geht kaputt
 Ablage::$austausch = "$dir/gibt-es-nicht";

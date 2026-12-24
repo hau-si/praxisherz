@@ -10,7 +10,7 @@ final class Seite {
     public const ARTEN = ['igel' => 'IGeL-Vertrag', 'aufklaerung' => 'Patientenaufklärung', 'datenschutz' => 'Datenschutzerklärung', 'sonstige' => 'Sonstiges Dokument', 'team' => 'Team und Praktikum (Erklärung)'];
     public const STATI = ['wartet' => 'Wartet auf Unterschrift', 'am_pad' => 'Wird am Pad unterschrieben', 'unterschrieben' => 'Unterschrieben', 'uebertragen' => 'In T2med abgelegt', 'fehler' => 'Fehler', 'abgebrochen' => 'Abgebrochen', 'bestaetigt' => 'Bestätigt'];
     /** Platzhalter in Vertragstexten: {{name}} wird beim Anlegen des Vorgangs eingesetzt. */
-    public const PLATZHALTER = ['patient' => 'Name des Patienten', 'datum' => 'Heutiges Datum', 'praxis' => 'Name der Praxis', 'leistung' => 'Leistung oder Thema', 'vorname' => 'Vorname des Patienten', 'nachname' => 'Nachname des Patienten', 'anrede' => 'Anrede: Herr oder Frau (nur wenn T2med das Geschlecht kennt)', 'briefanrede' => 'Briefanrede, z. B. Sehr geehrter Herr Mustermann', 'geburtsdatum' => 'Geburtsdatum des Patienten', 'telefon' => 'Telefonnummer des Patienten', 'email' => 'E-Mail-Adresse des Patienten', 'adresse' => 'Anschrift des Patienten', 'leistungen' => 'Liste der Leistungen mit Preisen (aus der Kasse, sonst die Leistung)', 'betrag' => 'Betrag in Euro'];
+    public const PLATZHALTER = ['patient' => 'Name des Patienten', 'datum' => 'Heutiges Datum', 'praxis' => 'Name der Praxis', 'leistung' => 'Leistung oder Thema', 'vorname' => 'Vorname des Patienten', 'nachname' => 'Nachname des Patienten', 'anrede' => 'Anrede: Herr oder Frau (nur wenn T2med das Geschlecht kennt)', 'briefanrede' => 'Briefanrede, z. B. Sehr geehrter Herr Mustermann', 'geburtsdatum' => 'Geburtsdatum des Patienten', 'telefon' => 'Telefonnummer des Patienten', 'email' => 'E-Mail-Adresse des Patienten', 'adresse' => 'Anschrift des Patienten', 'leistungen' => 'Liste der Leistungen mit Preisen (aus der Kasse, sonst die Leistung)', 'betrag' => 'Betrag in Euro', 'gilt_bis' => 'Vertrag gilt für alle Behandlungen bis (letzter Tag, siehe „Gilt für“)'];
     public const MAX_LEISTUNGEN = 40;
     public const MAX_TEXT = 20000;
     /** Wie lange abgeschlossene Vorgänge (übertragen, abgebrochen) aufbewahrt werden, in Tagen. */
@@ -266,7 +266,7 @@ final class Seite {
             $bl = self::bloeckeVon($v);
             foreach ($bl as $b) if (($b['typ'] ?? '') === 'bild' && !empty($b['datei']) && ($pfad = Bausteine::bildPfad((string)$b['datei'])) !== null) $bilder[$b['datei']] = base64_encode((string)file_get_contents($pfad));
             $liste[] = ['titel' => (string)$v['titel'], 'art' => (string)$v['art'], 'gruppen' => (string)$v['gruppen'], 'kuerzel' => (string)$v['kuerzel'], 'aktiv' => (bool)(int)$v['aktiv'],
-                'leistungen' => (string)$v['leistungen'], 'kassenleistungen' => json_decode((string)$v['kassenleistungen'] ?: '[]', true), 'preis' => (int)$v['preis'], 'ablauf' => (bool)(int)$v['ablauf'], 'zweite' => (string)$v['zweite'], 'sprache' => (string)$v['sprache'], 'bloecke' => $bl];
+                'leistungen' => (string)$v['leistungen'], 'kassenleistungen' => json_decode((string)$v['kassenleistungen'] ?: '[]', true), 'preis' => (int)$v['preis'], 'gilt' => (int)$v['gilt'], 'ablauf' => (bool)(int)$v['ablauf'], 'zweite' => (string)$v['zweite'], 'sprache' => (string)$v['sprache'], 'bloecke' => $bl];
         }
         if (!$liste) throw new \InvalidArgumentException('Keine Vorlage zum Exportieren.');
         return json_encode(['format' => self::EXPORT_FORMAT, 'version' => 1, 'erstellt' => date('c'), 'vorlagen' => $liste, 'bilder' => (object)$bilder],
@@ -306,7 +306,7 @@ final class Seite {
                 $vorhanden[] = mb_strtolower($t);
                 self::vorlageSpeichern(['art' => (string)($v['art'] ?? ''), 'titel' => $t, 'aktiv' => !empty($v['aktiv']), 'kuerzel' => (string)($v['kuerzel'] ?? ''),
                     'gruppen' => (string)($v['gruppen'] ?? ''), 'bloecke' => json_encode($bl, JSON_UNESCAPED_UNICODE),
-                    'leistungen' => (string)($v['leistungen'] ?? ''), 'kassenleistungen' => Vertrag::ausExport($v['kassenleistungen'] ?? null), 'preis' => max(0, min(99999999, (int)($v['preis'] ?? 0))) / 100, 'ablauf' => !empty($v['ablauf']), 'zweite' => (string)($v['zweite'] ?? ''),
+                    'leistungen' => (string)($v['leistungen'] ?? ''), 'kassenleistungen' => Vertrag::ausExport($v['kassenleistungen'] ?? null), 'preis' => max(0, min(99999999, (int)($v['preis'] ?? 0))) / 100, 'gilt' => in_array($v['gilt'] ?? 0, Vertrag::MONATE, true) ? $v['gilt'] : 0, 'ablauf' => !empty($v['ablauf']), 'zweite' => (string)($v['zweite'] ?? ''),
                     'sprache' => isset(self::SPRACHEN[$v['sprache'] ?? '']) ? $v['sprache'] : 'de']);
                 $titel[] = $t;
             }
@@ -330,6 +330,7 @@ final class Seite {
         if (array_key_exists('leistungen', $in)) $extra['leistungen'] = self::leistungenListe($in['leistungen']);
         if (array_key_exists('kassenleistungen', $in)) $extra['kassenleistungen'] = Vertrag::pruefen($in['kassenleistungen']);
         if (array_key_exists('preis', $in)) $extra['preis'] = Vertrag::cent($in['preis']);
+        if (array_key_exists('gilt', $in)) $extra['gilt'] = Vertrag::monate($in['gilt']);
         if (array_key_exists('ablauf', $in)) $extra['ablauf'] = !empty($in['ablauf']) ? 1 : 0;
         if (array_key_exists('zweite', $in)) $extra['zweite'] = self::zeile($in['zweite'], 'Zweite Unterschrift', 60, false);
         if (array_key_exists('symbol', $in)) {
@@ -538,7 +539,7 @@ final class Seite {
         $werte = [
             'patient' => $patient, 'datum' => date('d.m.Y', $jetzt), 'praxis' => (string)($praxis['name'] ?? ''), 'leistung' => $leistung, 'leistungen' => $leistungenText, 'betrag' => $betrag,
             'geburtsdatum' => $geburtsdatum, 'telefon' => $telefon, 'email' => $email, 'adresse' => $adresse,
-            'vorname' => $vorname, 'nachname' => $nachname, 'anrede' => $anrede, 'briefanrede' => $briefanrede,
+            'vorname' => $vorname, 'nachname' => $nachname, 'anrede' => $anrede, 'briefanrede' => $briefanrede, 'gilt_bis' => $giltBis = Vertrag::bis($jetzt, Vertrag::gilt($vorlage)),
         ];
         // Bausteine mit eingesetzten Platzhaltern fest am Vorgang (der Patient unterschreibt genau diese Fassung).
         $bloecke = Bausteine::einsetzen(self::bloeckeVon($vorlage), $werte);
@@ -560,7 +561,7 @@ final class Seite {
                 $geburtsdatum, json_encode(array_map('strval', array_intersect_key($praxis, array_flip(['name', 'street', 'city', 'contact']))), JSON_UNESCAPED_UNICODE),
                 json_encode($bloecke, JSON_UNESCAPED_UNICODE), (int)($vorlage['version'] ?? 1), (string)($vorlage['kuerzel'] ?? ''),
                 (string)$vorlage['zweite'], (string)$vorlage['sprache'], (int)$vorlage['ablauf'], self::patientSchluessel($patientId, $patient, $geburtsdatum), $nummer, $vorname, $nachname, preg_match('/^[0-9a-f]{16}$/D', $pc) ? $pc : '',
-                $liste ? json_encode($deckt, JSON_UNESCAPED_UNICODE) : '', Vertrag::festhalten($vorlage, $liste, $deckt, $text)]);
+                $liste ? json_encode($deckt, JSON_UNESCAPED_UNICODE) : '', Vertrag::festhalten($vorlage, $liste, $deckt, $text, $giltBis)]);
         return (int)self::pdo()->lastInsertId();
     }
 

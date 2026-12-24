@@ -100,7 +100,7 @@ final class Boegen {
             if ($typ !== 'info' && $typ !== 'ergebnis') $n['pflicht'] = ($b['pflicht'] ?? false) === true || ($b['pflicht'] ?? '') === '1';
             // Datenschutz-Unterschrift nur, wenn jemand den Haken gesetzt oder entfernt hat; sonst entscheidet der Wortlaut (zaehltDatenschutz)
             if ($typ === 'unterschrift' && is_bool($b['datenschutz'] ?? null)) $n['datenschutz'] = $b['datenschutz'];
-            // Vertrag über Leistungen aus der Liste der Kasse, freiwillig mit Betrag (Vertrag.php)
+            // Vertrag über Leistungen aus der Liste der Kasse, freiwillig mit Betrag und Zeitraum (Vertrag.php)
             if ($typ === 'unterschrift') $n += Vertrag::pruefen($b, $nr);
             // Abrechnung über die Verrechnungsstelle an Ja/Nein-Fragen ebenso (Abrechnung::zaehlt); an Auswahlfragen siehe unten
             if ($typ === 'janein' && is_bool($b[Abrechnung::FELD] ?? null)) $n[Abrechnung::FELD] = $b[Abrechnung::FELD];
@@ -576,7 +576,7 @@ final class Boegen {
         foreach ($bogen['bausteine'] as $b) {
             if ($b['typ'] === 'ergebnis') continue;
             unset($b['kurz'], $b['akte'], $b['eintrag'], $b['nur'], $b['t2med'], $b['versand'], $b['dokversand'], $b['einwilligung'], $b['einwilligung_sms'], $b['einwilligung_erinnerung'], $b[Abrechnung::FELD], $b['quelle'], $b['ohne_stufe'],
-                $b['immer_privat'], $b['arzt'], $b['arzt_nein'], $b['versfrage'], $b['abschnitt'], $b['datenschutz'], $b['leistungen'], $b['betrag']);
+                $b['immer_privat'], $b['arzt'], $b['arzt_nein'], $b['versfrage'], $b['abschnitt'], $b['datenschutz'], $b['leistungen'], $b['betrag'], $b['gilt']);
             if (isset($b['optionen'])) $b['optionen'] = array_map(static fn($o) => ['text' => $o['text']], $b['optionen']);
             $aus[] = Fachbaustein::fuerBriefkasten($b);
         }

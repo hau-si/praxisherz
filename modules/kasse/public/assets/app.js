@@ -205,6 +205,7 @@
   }
   /**
    * Leistungen, für die ein Vertrag als Unterschrift reicht: Betrag im Vertrag, noch nicht damit kassiert, und das Gewählte daraus kostet nicht mehr.
+   * Bei einem Zeitraum (v.bis) bleibt alles offen, und der Betrag gilt je Zahlung.
    * Der Reihe nach, jede Leistung nur aus einem Vertrag (wie Vertraege::deckung).
    */
   function vertragDeckt(ids) {
@@ -215,7 +216,7 @@
     }
     return gedeckt;
   }
-  const vertragText = v => 'Vertrag unterschrieben am ' + v.am + (v.betrag === null ? ' (ohne Betrag)' : ' · ' + euro(v.betrag)) + (v.bezahlt ? ' · ' + v.bezahlt : '');
+  const vertragText = v => 'Vertrag unterschrieben am ' + v.am + (v.bis ? ', gilt bis ' + v.bis : '') + (v.betrag === null ? ' (ohne Betrag)' : ' · ' + euro(v.betrag) + (v.bis ? ' je Behandlung' : '')) + (v.bezahlt ? ' · ' + v.bezahlt : '');
   /** Über der Liste: je Vertrag eine Zeile, jede Leistung daraus mit einem Klick wählbar. */
   function vertraegeZeigen() {
     const kasten = feld('vertraege'), ids = gewaehlteIds();
@@ -257,7 +258,7 @@
       if (fertig.length) zeile.append(knoten('p', namen(fertig) + ' – damit schon abgerechnet, eine weitere Behandlung braucht eine neue Unterschrift.', 'muted small'));
       if (!v.ids.length) zeile.append(knoten('p', v.namen.join(', ') + ' – steht nicht (mehr) in der Leistungsliste.', 'muted small'));
       const {dabei, summe} = vertragGewaehlt(v, ids);
-      if (v.rest !== null && summe > v.rest && dabei.some(s => !gedeckt.has(s.id))) zeile.append(knoten('p', 'Gewählt sind ' + euro(summe) + ', im Vertrag stehen ' + euro(v.betrag)
+      if (v.rest !== null && summe > v.rest && dabei.some(s => !gedeckt.has(s.id))) zeile.append(knoten('p', 'Gewählt sind ' + euro(summe) + ', im Vertrag stehen ' + euro(v.betrag) + (v.bis ? ' je Behandlung' : '')
         + (v.rest < v.betrag ? ' (davon ' + euro(v.betrag - v.rest) + ' schon abgerechnet)' : '') + '. Der Vertrag zählt dafür nicht als Unterschrift.', 'small vertrag-achtung'));
       return zeile;
     }));
@@ -1494,12 +1495,14 @@
     if (fehlend.length) {
       const fertig = st.services.filter(s => ids.has(s.id) && s.signature && !fehlend.includes(s));
       const nichtGenug = Z.vertraege.filter(v => fehlend.some(s => v.ids.includes(s.id)));      // Vertrag da, reicht aber nicht als Unterschrift
-      const warumNicht = v => !fehlend.some(s => v.offen.includes(s.id)) ? 'er schon abgerechnet ist' : v.betrag === null ? 'kein Betrag darin steht' : 'der Preis nicht passt';
+      const warumNicht = v => !fehlend.some(s => v.offen.includes(s.id)) ? 'er schon abgerechnet ist' : v.betrag === null ? 'kein Betrag darin steht'
+        : 'der Preis nicht passt: Gewählt sind ' + euro(vertragGewaehlt(v, ids).summe) + ', im Vertrag stehen ' + euro(v.betrag) + (v.bis ? ' je Behandlung' : '')
+          + (v.rest < v.betrag ? ' (davon ' + euro(v.betrag - v.rest) + ' schon abgerechnet)' : '');
       const ja = await rueckfrage(knopf, {titel: 'Ohne Unterschrift kassieren?', rot: true, ja: 'Ja, ohne Unterschrift kassieren', zeilen: [
         ['Unterschrift fehlt für', namen(fehlend)], ...(fertig.length ? [['Schon unterschrieben', namen(fertig)]] : []),
         ...nichtGenug.map(v => ['Vertrag', vertragText(v).replace('Vertrag ', '') + ' – zählt nicht, weil ' + warumNicht(v) + '.']),
         ['Patient', patient], ['Betrag', feld('total').textContent],
-        ['Hinweis', (nichtGenug.length ? 'Als Unterschrift für die Zahlung gilt ein Vertrag nur, wenn der Betrag darin steht, und nur für eine Behandlung. ' : 'Dafür ist aus Signatur noch kein unterschriebenes Dokument eingegangen (nach dem Unterschreiben kann es einige Sekunden dauern). ')
+        ['Hinweis', (nichtGenug.length ? 'Als Unterschrift für die Zahlung gilt ein Vertrag nur, wenn der Betrag darin steht und reicht, und ohne Zeitraum nur für eine Behandlung. ' : 'Dafür ist aus Signatur noch kein unterschriebenes Dokument eingegangen (nach dem Unterschreiben kann es einige Sekunden dauern). ')
           + (feld('sign-send').hidden ? '' : 'Mit „Abbrechen“ und „Zur Unterschrift“ zuerst unterschreiben lassen.')],
       ]});
       if (!ja) return;

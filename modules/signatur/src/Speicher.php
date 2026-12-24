@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/signatur';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 27;
+    public const VERSION = 28;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/signatur.db';
@@ -288,6 +288,8 @@ final class Speicher {
             if (!in_array('preis', $da, true)) $pdo->exec('ALTER TABLE vorlagen ADD COLUMN preis INTEGER NOT NULL DEFAULT 0');
             if (!in_array('vertrag', array_column($pdo->query('PRAGMA table_info(vorgaenge)')->fetchAll(), 'name'), true)) $pdo->exec("ALTER TABLE vorgaenge ADD COLUMN vertrag TEXT NOT NULL DEFAULT ''");
         }
+        // Vertrag gilt für alle Behandlungen innerhalb von so vielen Monaten ab der Unterschrift (Vertrag::MONATE); 0 = eine Behandlung.
+        if ($v < 28 && !in_array('gilt', array_column($pdo->query('PRAGMA table_info(vorlagen)')->fetchAll(), 'name'), true)) $pdo->exec('ALTER TABLE vorlagen ADD COLUMN gilt INTEGER NOT NULL DEFAULT 0');
         $pdo->exec('PRAGMA user_version=' . self::VERSION);
         $pdo->commit();
     }

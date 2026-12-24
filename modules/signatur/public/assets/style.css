@@ -202,6 +202,9 @@ button.ed-mini.breit { padding: 0 9px; }
 .ed-leistung .ed-preis { display: flex; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; }
 .ed-leistung .ed-preis { margin: 0; }
 .ed-leistung .ed-preis #ed-preis { flex: 0 0 100px; width: 100px; min-width: 0; margin: 0; text-align: right; }
+.ed-leistung .ed-gilt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 100%; font-size: 14px; }
+.ed-leistung .ed-gilt label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 100%; margin: 0; }
+.ed-leistung .ed-gilt select { width: auto; max-width: 100%; margin: 0; font-size: 14px; font-weight: 400; }
 .ed-leistung-hinweis { flex: 1 0 100%; margin: 0; }
 .ed-mehr { margin: 0 0 12px; }
 .ed-mehr-felder { padding: 4px 0 8px; }
