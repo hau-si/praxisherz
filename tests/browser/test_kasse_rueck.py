@@ -146,6 +146,9 @@ class KasseRueckgaengig(unittest.TestCase):
 
     def oeffnen(self, pg, nr):
         """Rechnung aus der Liste (Position) in der Kassenansicht öffnen; liefert ihre Nummer."""
+        # Der Patientenkopf steht über der Liste: erst fertig zeichnen lassen; die Basis nimmt 0,4 s nach einem Sprung keinen Klick an (core.js, einfuegen).
+        expect(pg.locator('.patient-karte .pk-raster[aria-hidden]')).to_have_count(0)
+        pg.wait_for_timeout(450)
         zeile = pg.locator('#inbox .vg-zeile').nth(nr)
         nummer = zeile.locator('.vg-zeile-kopf small').inner_text().split(' ')[0]
         zeile.locator('.vg-zeile-kopf').click()
