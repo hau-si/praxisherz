@@ -1195,6 +1195,7 @@ final class Web {
         $seite->aushang = new Aushang($this->db, $z);
         $seite->stand = $this->schliessungsstand($z, (int)$this->session['user_id']);
         $seite->ebenen = Kalenderebenen::lesen();
+        if ($this->modules->webPath('kalender') !== null) $seite->terminzeiten = Terminzeiten::lesen();
         foreach ([...($seite->ebenen['team'] ?? []), ...($seite->ebenen['personen'] ?? []), ...($seite->ebenen['dienste'] ?? [])] as $e) {
             if ($e['login'] !== '' && !isset($seite->farben[$e['login']])) $seite->farben[$e['login']] = ($u = $this->users->byLogin($e['login'])) ? $this->users->farbe((int)$u['id']) : 0;
         }

@@ -1,0 +1,8 @@
+/* Kalender: einfache Grundseiten; die Gestaltung folgt. Farben und Schriftstufen wie in core.css. */
+main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
+.kal-liste { width: 100%; border-collapse: collapse; }
+.kal-liste th, .kal-liste td { padding: 8px 10px; text-align: left; border-bottom: 1px solid #dce5e2; vertical-align: top; }
+.kal-knoepfe form { display: inline-block; margin: 0 4px 4px 0; }
+.kal-gewaehlt { border-left: 4px solid #12695d; padding-left: 12px; }
+.kal-anlaesse form { display: inline-block; }
+@media (max-width: 900px) { main.modul { padding: 20px 16px 40px; } }

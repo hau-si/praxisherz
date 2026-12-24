@@ -55,7 +55,7 @@ if ($path === '/verwaltung/patienten' && ($_GET['ansicht'] ?? '') === 'uebersich
     spl_autoload_register(static function (string $c) use ($root): void { if (str_starts_with($c, 'Praxisherz\\Core\\') && is_file($f = $root . '/core/php/' . substr($c, 16) . '.php')) require $f; });
     $v = Praxisherz\Core\Verzeichnis::class; $v::$ordner = $daten . '/patienten';
     $seite = new Praxisherz\Core\PatientenSeite('x', true, true, true);
-    $namen = ['dokumente' => 'Dokumente', 'fragebogen' => 'Fragebogen', 'homepage' => 'Homepage', 'kasse' => 'Kasse', 'personal' => 'Personal', 'qm' => 'QM', 'signatur' => 'Signatur',
+    $namen = ['dokumente' => 'Dokumente', 'fragebogen' => 'Fragebogen', 'homepage' => 'Homepage', 'kalender' => 'Kalender', 'kasse' => 'Kasse', 'personal' => 'Personal', 'qm' => 'QM', 'signatur' => 'Signatur',
         'sono' => 'Sono', 'tasks' => 'Aufgaben', 'telefon' => 'Telefon', 'terminzettel' => 'Terminzettel'];
     $leiste = [[], []];
     foreach (getenv('VORSCHAU_BILDER') ? $namen : ['telefon' => 'Telefon', 'sono' => 'Sono'] as $id => $name) { $leiste[0]["/$id/"] = $name; $leiste[1]["/$id/"] = ['id' => $id]; }
@@ -105,13 +105,13 @@ if (str_starts_with($path, '/kasse') && (string)getenv('VORSCHAU_KASSE') !== '')
     putenv('PRAXISHERZ_PATIENTEN_MELDUNGEN=' . $daten . '/meldungen');
     return require $root . '/scripts/kasse-vorschau/router.php';
 }
-if (!preg_match('#^/(terminzettel|signatur|qm|tasks|telefon|homepage|fragebogen|personal|sono|dokumente)(/|$)#', $path, $m)) { http_response_code(404); echo 'nur /terminzettel, /signatur, /qm, /tasks, /telefon, /homepage, /fragebogen und /personal'; return true; }
+if (!preg_match('#^/(terminzettel|signatur|qm|tasks|telefon|homepage|fragebogen|personal|sono|dokumente|kalender)(/|$)#', $path, $m)) { http_response_code(404); echo 'nur /terminzettel, /signatur, /qm, /tasks, /telefon, /homepage, /fragebogen und /personal'; return true; }
 // Browsertests: ?als=… auch als Cookie, damit die Person über Weiterleitungen hinweg bleibt
 if (!isset($_GET['als']) && is_string($_COOKIE['vorschau_als'] ?? null)) $_GET['als'] = $_COOKIE['vorschau_als'];
 $modul = $m[1];
 $druckerliste = is_file($daten . '/drucker.json') ? $daten . '/drucker.json' : '/var/lib/praxisherz/drucker/status.json';   // init-bilder.php
-$menu = rawurlencode(json_encode(['apps' => ['/kasse/' => 'Kasse', '/terminzettel/' => 'Terminzettel', '/signatur/' => 'Signatur', '/qm/' => 'QM', '/tasks/' => 'Aufgaben', '/telefon/' => 'Telefon', '/homepage/' => 'Homepage', '/fragebogen/' => 'Fragebogen', '/personal/' => 'Personal', '/sono/' => 'Sono', '/dokumente/' => 'Dokumente'],
-    'ids' => ['/kasse/' => 'kasse', '/terminzettel/' => 'terminzettel', '/signatur/' => 'signatur', '/qm/' => 'qm', '/tasks/' => 'tasks', '/telefon/' => 'telefon', '/homepage/' => 'homepage', '/fragebogen/' => 'fragebogen', '/personal/' => 'personal', '/sono/' => 'sono', '/dokumente/' => 'dokumente'], 'admin' => true, 'login' => 'anna', 'farbe' => ($_GET['als'] ?? '') === 'carla' ? 4 : 3]));
+$menu = rawurlencode(json_encode(['apps' => ['/kalender/' => 'Kalender', '/kasse/' => 'Kasse', '/terminzettel/' => 'Terminzettel', '/signatur/' => 'Signatur', '/qm/' => 'QM', '/tasks/' => 'Aufgaben', '/telefon/' => 'Telefon', '/homepage/' => 'Homepage', '/fragebogen/' => 'Fragebogen', '/personal/' => 'Personal', '/sono/' => 'Sono', '/dokumente/' => 'Dokumente'],
+    'ids' => ['/kalender/' => 'kalender', '/kasse/' => 'kasse', '/terminzettel/' => 'terminzettel', '/signatur/' => 'signatur', '/qm/' => 'qm', '/tasks/' => 'tasks', '/telefon/' => 'telefon', '/homepage/' => 'homepage', '/fragebogen/' => 'fragebogen', '/personal/' => 'personal', '/sono/' => 'sono', '/dokumente/' => 'dokumente'], 'admin' => true, 'login' => 'anna', 'farbe' => ($_GET['als'] ?? '') === 'carla' ? 4 : 3]));
 // Erfundene Personen für „Vorlegen“ (QM); Anmeldung als „anna“ bzw. mit ?als=carla als MFA ohne Schreibrechte.
 $_SERVER['PRAXISHERZ_PERSONEN'] = rawurlencode(json_encode([['l' => 'anna', 'n' => 'Dr. med. Erika Beispiel', 'g' => ['Arzt'], 'a' => true, 'r' => [], 'f' => 3],
     ['l' => 'ben', 'n' => 'Ben Beispiel', 'g' => ['MFA'], 'a' => false, 'r' => ['lesen', 'schreiben'], 'f' => 2], ['l' => 'carla', 'n' => 'Carla Muster', 'g' => ['MFA'], 'a' => false, 'r' => ['lesen'], 'f' => 4],
@@ -131,6 +131,8 @@ if ($m[1] === 'dokumente') $_SERVER['PRAXISHERZ_PERSONEN'] = rawurlencode(json_e
 if ($m[1] === 'tasks' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'abhaken,geraete,vorrat'];
 // Personal: mit ?als=carla als MFA (nur der eigene Bereich), sonst als Praxisleitung.
 if ($m[1] === 'personal' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'eigenes'];
+// Kalender: mit ?als=carla als MFA (Termine, keine Einstellungen).
+if ($m[1] === 'kalender' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'kalender'];
 // Verbandbuch: Bereiche der Praxis als Orte zur Auswahl (sonst ohne, damit der Dienstplan der Vorschau seine eigenen Arbeitsplätze behält)
 if ($path === '/personal/verbandbuch') $_SERVER['PRAXISHERZ_ARBEITSPLATZ'] = rawurlencode(json_encode(['bereiche' => [['id' => 1, 'name' => 'Labor'], ['id' => 2, 'name' => 'Sprechzimmer 1'], ['id' => 3, 'name' => 'Anmeldung']]]));
 if ($m[1] === 'qm') date_default_timezone_set('Europe/Berlin');   // wie im Betrieb
@@ -192,6 +194,11 @@ if ($modul === 'homepage') {
     $austausch = $daten . '/austausch/homepage_personal';   // vor bootstrap.php merken: es belegt $daten neu
     require_once $root . '/modules/homepage/src/bootstrap.php';
     PraxisherzHomepage\Bewerbungen::$austausch = $austausch;
+}
+if ($modul === 'kalender') {
+    date_default_timezone_set('Europe/Berlin');
+    require_once $root . '/core/php/modul/Praxisherz.php';
+    $GLOBALS['kal_test_modul'] = new PraxisherzModul('kalender', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel', $druckerliste);
 }
 if ($modul === 'personal') {
     require_once $root . '/core/php/modul/Praxisherz.php';

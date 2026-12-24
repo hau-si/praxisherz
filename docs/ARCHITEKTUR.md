@@ -51,6 +51,7 @@ praxisherz/
     tasks/              Aufgabenlisten je Arbeitsplatz und Funktion, Team-Tafel, Gerätebuch, Bestellung, Vorrat
     personal/           Personalakte, Vertrag und Gehalt nach Tarif, Fortbildungen, Gespräche, Fristen, Zeiterfassung, Urlaub, Stundenkonto, Dienstplan, Verbandbuch
     homepage/           Mitteilungen auf die WordPress-Homepage (mit Plugin „Praxisherz-Hinweise“), Online-Anfrage
+    kalender/           Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, vergeben, verlegen, absagen, SMS
     beispiel/           Vorlage für neue Module
   briefkasten/          Briefkasten für Fragebögen (PHP, eigene Subdomain der Praxis, kein Teil des Praxisservers)
   lizenzserver/         Lizenzprüfung, Updates und Download-Seite (Webspace, lizenz.praxisherz.de)

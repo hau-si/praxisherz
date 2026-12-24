@@ -1,0 +1,73 @@
+<?php
+declare(strict_types=1);
+namespace PraxisherzKalender;
+
+/**
+ * Alle Knöpfe des Moduls (POST /kalender/aktion, Feld „aktion“) mit ihrem Recht. Jede Aktion meldet [Text, Ziel innerhalb des Moduls]; Fehler kommen als
+ * InvalidArgumentException oder Belegt mit einer Meldung für das Team.
+ */
+final class Aktionen {
+    /** Aktion → nötiges Recht */
+    public const RECHTE = ['vergeben' => 'kalender', 'verlegen' => 'kalender', 'absagen' => 'kalender', 'zurueckholen' => 'kalender', 'stand' => 'kalender', 'stand-zurueck' => 'kalender', 'angaben' => 'kalender', 'sms' => 'kalender', 'rueckgaengig' => 'kalender',
+        'alle-absagen' => 'absagen_alle', 'art-speichern' => 'einstellen', 'zeiten-speichern' => 'einstellen', 'anlass-speichern' => 'einstellen', 'anlass-loeschen' => 'einstellen', 'aufbewahrung' => 'einstellen', 't2med-erledigt' => 'einstellen'];
+
+    /** @param array<string,mixed> $in @return array{0:string, 1:string} */
+    public static function tun(\PraxisherzModul $k, array $in, string $login, string $wer): array {
+        $aktion = is_string($in['aktion'] ?? null) ? $in['aktion'] : '';
+        if (!isset(self::RECHTE[$aktion])) throw new \InvalidArgumentException('Unbekannte Aktion.');
+        if (!$k->recht(self::RECHTE[$aktion])) throw new \InvalidArgumentException('Dafür fehlt das Recht.');
+        $id = is_scalar($in['id'] ?? null) ? (int)$in['id'] : 0;
+        $text = static fn(string $f): string => is_string($in[$f] ?? null) ? $in[$f] : '';
+        $tag = static fn(int $t): string => '/?tag=' . (string)(Speicher::zeile('SELECT tag FROM termine WHERE id = ?', [$t])['tag'] ?? Zeit::heute()) . '&id=' . $t;
+        switch ($aktion) {
+            case 'vergeben':
+                $e = Termine::vergeben($k, $in, $wer);
+                if (!$e['neu']) return ['Dieser Termin steht schon in der Liste.', $tag($e['id'])];
+                [$n, $dazu] = self::sms($k, $in, $e['id'], 'neu', $wer);
+                Rueckgaengig::merken($login, 'vergeben', [$e['id']], $n);
+                return [implode(' ', array_filter(['Termin vergeben.', $dazu, ...$e['hinweise']])), $tag($e['id'])];
+            case 'verlegen':
+                $e = Termine::verlegen($k, $id, $in, $wer);
+                [$n, $dazu] = self::sms($k, $in, $e['id'], 'verlegt', $wer);
+                Rueckgaengig::merken($login, 'verlegen', [$e['id']], $n);
+                return [implode(' ', array_filter(['Termin verlegt.', $dazu, ...$e['hinweise']])), $tag($e['id'])];
+            case 'absagen':
+                Termine::absagen($k, $id, $wer, is_scalar($in['fassung'] ?? null) && $in['fassung'] !== '' ? (int)$in['fassung'] : null);
+                [$n, $dazu] = self::sms($k, $in, $id, 'absage', $wer);
+                Rueckgaengig::merken($login, 'absagen', [$id], $n);
+                return [trim('Termin abgesagt. ' . $dazu), $tag($id)];
+            case 'alle-absagen':
+                $am = Zeit::tag($in['tag'] ?? null) ?? throw new \InvalidArgumentException('Bitte den Tag angeben.');
+                $ids = Termine::allenAbsagen($k, $am, array_filter(is_array($in['ids'] ?? null) ? $in['ids'] : explode(',', $text('ids')), 'is_scalar'), $wer);
+                if (!$ids) throw new \InvalidArgumentException('Es gibt keinen offenen Termin mehr.');
+                $s = !empty($in['sms']) ? Nachricht::sendenAlle($k, $ids, $wer) : ['nachrichten' => [], 'ohne' => $ids];
+                Rueckgaengig::merken($login, 'alle', $ids, $s['nachrichten']);
+                return [count($ids) . ' abgesagt, ' . count($s['nachrichten']) . ' SMS.' . ($s['ohne'] ? ' Bitte noch anrufen: ' . count($s['ohne']) . '.' : '') . ' Neue Termine an diesem Tag verhindern Sie unter Praxis → Öffnungszeiten.', '/?tag=' . $am];
+            case 'zurueckholen': Termine::zurueckholen($k, $id, $wer, !empty($in['einschieben'])); return ['Termin zurückgeholt. Bitte den Patienten informieren.', $tag($id)];
+            case 'stand': Termine::stand($k, $id, $text('stand'), $wer); return ['', $tag($id)];
+            case 'stand-zurueck': Termine::standZurueck($k, $id, $wer); return ['', $tag($id)];
+            case 'angaben': Termine::angabenAendern($k, $id, $in, $wer); return ['Angaben gespeichert.', $tag($id)];
+            case 'sms':
+                $art = (Termine::eins($k, $id)['stand'] ?? '') === 'abgesagt' ? 'absage' : 'neu';
+                Nachricht::senden($k, $id, $art, $wer, $in['fremd'] ?? '', !empty($in['nochmal']));
+                return ['SMS wird verschickt.', $tag($id)];
+            case 'rueckgaengig': return [Rueckgaengig::ausfuehren($k, $id, $login, $wer), $text('zurueck') !== '' && Zeit::tag($text('zurueck')) ? '/?tag=' . $text('zurueck') : '/'];
+            case 'art-speichern': $a = Terminarten::speichern($k, $text('art'), array_diff_key($in, ['aktion' => 1, 'art' => 1])); return ['Terminart gespeichert. Vergebene Termine behalten Uhrzeit und Länge.', '/einstellungen?art=' . $a . '#zeiten'];
+            case 'zeiten-speichern':
+                $h = trim($text('hoechstens'));
+                Terminarten::zeitenSpeichern($k, $text('art'), is_array($in['zeit'] ?? null) ? $in['zeit'] : [], $h === '' ? null : (ctype_digit($h) ? (int)$h : 0));
+                return ['Zeiten gespeichert.' . (($n = count(Termine::klaeren($k))) ? ' Bitte klären: ' . $n . ' vergebene Termine passen nicht mehr dazu.' : ''), '/einstellungen?art=' . $text('art') . '#zeiten'];
+            case 'anlass-speichern': Terminarten::anliegenSpeichern($id, $in); return ['Anlass gespeichert.', '/einstellungen#anlaesse'];
+            case 'anlass-loeschen': return [Terminarten::anliegenLoeschen($id) ? 'Anlass gelöscht.' : 'Der Anlass steht noch an einem Termin und ist deshalb nur ausgeschaltet.', '/einstellungen#anlaesse'];
+            case 'aufbewahrung': Pflege::tageSpeichern($in['tage'] ?? null); return ['Löschfrist gespeichert.', '/einstellungen#aufbewahrung'];
+            default: Terminarten::t2medErledigt(); return ['Erledigt.', '/einstellungen#zeiten'];
+        }
+    }
+
+    /** SMS nach einem Schritt, der schon getan ist: Geht sie nicht, sagt das die Meldung. @return array{0:list<int>, 1:string} */
+    private static function sms(\PraxisherzModul $k, array $in, int $id, string $art, string $wer): array {
+        if (empty($in['sms'])) return [[], ''];
+        try { return [[Nachricht::senden($k, $id, $art, $wer, $in['fremd'] ?? '')], '']; }
+        catch (\InvalidArgumentException $e) { return [[], 'Keine SMS: ' . $e->getMessage()]; }
+    }
+}

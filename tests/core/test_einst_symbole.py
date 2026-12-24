@@ -13,6 +13,7 @@ BEREICHE = {
                   'fax', 'faxdrucker', 'antworten',
                   'patientenpost', 'aufbewahrung', 'auswertung'],
     'fragebogen': ['briefkasten', 'tablets', 'schutz', 'feste', 'eintraege', 'einwilligung', 'scores', 'aufbewahrung'],
+    'kalender': ['zeiten', 'anlaesse', 'aufbewahrung'],
     'homepage': ['verbindung', 'wordpress', 'anfrage', 'stellen', 'bewertung', 'google'],
     'personal': ['zeit', 'zeitmodelle', 'urlaub', 'dienstplan', 'tarif', 'rechner', 'arten', 'checklisten', 'erinnerungen', 'aufbewahrung', 'verbandbuch'],
     'signatur': ['pads', 'pad', 'einwilligungen', 'drucken', 'ohne-akte'],

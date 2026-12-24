@@ -279,7 +279,7 @@ async def main():
                 handy = {'is_mobile': True, 'has_touch': True, 'device_scale_factor': 2} if w < 760 else {}
                 pg = await b.new_page(viewport={'width': w, 'height': h}, locale='de-DE', timezone_id='Europe/Berlin', **handy)
                 if os.environ.get('BILDER_VERSATZ'): await pg.clock.install(time=datetime.datetime.fromtimestamp(JETZT, datetime.timezone.utc))
-                if url and url.startswith(L): await pg.route(re.compile(re.escape(L) + '/(kasse|terminzettel|signatur|qm|tasks|personal|fragebogen|telefon|dokumente|sono|homepage)/'), modul_antwort)
+                if url and url.startswith(L): await pg.route(re.compile(re.escape(L) + '/(kasse|terminzettel|signatur|qm|tasks|personal|fragebogen|telefon|dokumente|sono|homepage|kalender)/'), modul_antwort)
                 if name in VERSAND: await pg.route('**/api.php', lambda r: versand_an(r, 'post' if name == 'kasse-versand-post' else 'mail'))
                 if url and url.startswith(K): await pg.route('**/api.php', eingerichtet)
                 if name == 'homepage-anfrage':
