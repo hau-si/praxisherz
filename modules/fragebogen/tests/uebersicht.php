@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Modul Fragebogen: Teil an der Übersicht des Patienten (src/Uebersicht.php) – Stand, Rechte, nie raten, keine Antworten, schnell bei vielen Bögen. Nur erfundene Daten.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzFragebogen\{Daten, Karte, Speicher, Uebersicht};
+use PraxisherzFragebogen\{Daten, Geri, Karte, Mappe, Speicher, Uebersicht};
 
 date_default_timezone_set('Europe/Berlin');
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -36,6 +36,14 @@ check(array_column($d['verlauf'], 'stand') === ['nicht ausgefüllt', 'in der Akt
 check(!preg_match('/Geheim|(?<!\d)4711(?!\d)|Mustermann|(?<!\d)1970(?!\d)/', (string)json_encode($d)), 'keine Antworten, keine Patientendaten');
 check(Uebersicht::daten(['lesen' => false, 'einladen' => false], '/fragebogen', $p) === ['offen' => [], 'verlauf' => []], 'ohne Recht nichts');
 check(count(Karte::zeilen($recht, '/fragebogen', $p, '')) === 2, 'Patientenkarte unverändert');
+// Geri-Assessment: Datum, Stand und wer, nie Werte; nur mit dem Recht auf die Scores
+mkdir("$dir/schluessel"); file_put_contents("$dir/schluessel/fragebogen.key", bin2hex(random_bytes(32)));
+$k = new PraxisherzModul('fragebogen', ['PRAXISHERZ_BENUTZER' => 'erika'], "$dir/verbindungen", "$dir/schluessel");
+$gp = Mappe::patient(['name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'nummer' => '4711', 'quelle' => 'telefonbuch']);
+Geri::speichern($k, $gp, ['alltag' => array_fill_keys(array_keys(Geri::ALLTAG), 1), 'tug' => 33.3, 'stuerze' => 1, 'uhr' => 5], 'Carla Muster', 0, [], $tag(5));
+$g = Uebersicht::daten(['lesen' => false, 'einladen' => false, 'scores' => true], '/fragebogen', $p, $k);
+check($g['offen'] === [] && count($g['verlauf']) === 1 && $g['verlauf'][0]['titel'] === 'Geri-Assessment' && $g['verlauf'][0]['link'] === '/fragebogen/scores?geri=1' && $g['verlauf'][0]['stand'] === 'gespeichert' && !str_contains((string)json_encode($g), '33'), 'Geri-Assessment: ' . json_encode($g, JSON_UNESCAPED_UNICODE));
+check(count(Uebersicht::daten($recht, '/fragebogen', $p, $k)['verlauf']) === 3, 'ohne das Recht auf Scores kein Geri-Assessment');
 
 $db->beginTransaction();
 for ($i = 0; $i < 5000; $i++) $neu("V$i", ['name' => "Anna Beispiel$i", 'nummer' => (string)(10000 + $i), 'geburtsdatum' => date('Y-m-d', -1000000000 + $i * 86400), 'status' => $i % 25 ? 'abgelegt' : 'offen', 'erstellt' => time() - $i * 600]);

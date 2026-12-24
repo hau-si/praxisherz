@@ -865,4 +865,22 @@ check($gdtM(['email' => 'anders@example.org', 'handy' => '0171 5550999', 'telefo
 Verzeichnis::speichern((int)$ge['rid'], ['nummer' => '991001', 'vorname' => 'Greta', 'nachname' => 'Ergänzt', 'geburt' => '06.06.1966', 'email' => '', 'handy' => '0171 5550111', 'tel' => ['030 5550112']], 'patient', 'Test');
 check($gdtM(['email' => 'greta@example.org']) === 'gleich' && Verzeichnis::nachPatientennummer('991001')['email'] === '', 'von Hand geleert bleibt leer');
 check(Verzeichnis::melden(['format' => 1, 'patient' => ['vorname' => 'Neo', 'nachname' => 'Leer', 'geburtsdatum' => '1977-07-07'], 'anlegen' => true, 'nur_nummer' => true, 'nur_neu' => true], 'sono') === 'nummer', 'ohne Nummer nie');
+// ---- Knopf „Geri-Assessment“ in der Übersicht: nur mit Modul Fragebogen und dem Recht auf die Scores -----------------------------
+$env = new Env();
+$manifest = json_decode((string)shell_exec(escapeshellarg(dirname(__DIR__, 2) . '/core/bin/praxisherz-modul-pruefen') . ' --alle --json ' . escapeshellarg(dirname(__DIR__, 2) . '/modules')), true);
+$env->modules = Praxisherz\Core\Modules::fromArray(array_values(array_filter($manifest['modules'], static fn(array $m): bool => $m['module']['id'] === 'fragebogen')));
+$env->users = new Praxisherz\Core\Users($env->db, $env->secrets, $env->modules);
+$env->auth = new Praxisherz\Core\Auth($env->db, $env->users, $env->audit, '192.0.2.10');
+[$gid] = $env->user('gerda');
+$env->users->setRoles($gid, ['MFA']);
+Verzeichnis::$nurLesen = false;
+$otto = Verzeichnis::speichern(0, ['vorname' => 'Otto', 'nachname' => 'Beispiel', 'geburt' => '03.03.1938', 'nummer' => '6100'], 'patient', 'Test');
+$b = new Browser($env);
+$b->post('/anmelden', ['login' => 'gerda', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+$geri = static fn(): string => $b->get('/verwaltung/patienten?id=' . $otto . '&ansicht=uebersicht')->body;
+$ohne = $geri();
+check(str_contains($ohne, 'data-ph-uebersicht') && !str_contains($ohne, 'Geri-Assessment'), 'ohne Recht auf die Scores kein Knopf');
+$env->db->query("INSERT INTO user_overrides (user_id, perm, allow) VALUES (?, 'fragebogen:scores', 1)", [$gid]);
+check(str_contains($geri(), 'href="/fragebogen/scores?geri=1"') && str_contains($geri(), 'data-ph-oeffnet='), 'ein Klick ins Geri-Assessment, der Patient steht im Tab');
+
 echo "patienten ok\n";

@@ -18,7 +18,7 @@ final class PatientenSeite {
     /** Diesen Text muss ein Admin eintippen, bevor alle Patienten gelöscht werden. */
     public const LOESCHEN_TEXT = 'Alle Patienten löschen';
 
-    public function __construct(private string $csrf, private bool $admin, private bool $fragebogen = false) {}
+    public function __construct(private string $csrf, private bool $admin, private bool $fragebogen = false, private bool $geri = false) {}
 
     /** $ueber = überfällige Punkte der Listen „Für den nächsten Kontakt“; ohne solche fehlt der Reiter. */
     public static function werkzeuge(string $ansicht, string $art, int $ueber = 0): string {
@@ -124,7 +124,8 @@ final class PatientenSeite {
         $karte = Symbole::patientKarte(['vorname' => (string)$e['vorname'], 'nachname' => (string)$e['nachname'], 'nummer' => (string)$e['nummer'], 'geburtsdatum' => (string)$e['geburt'], 'modul' => 'core', 'csrf' => $marke,
             'quelle' => 'telefonbuch', 'sicher' => $sicher, 'ohne' => ['offen', 'notiz', 'uebersicht', 'liste'], 'id' => 'pu-karte',
             'info' => implode(' · ', array_filter([$e['geburt'] !== '' ? 'geb. ' . self::datum((string)$e['geburt']) : '', $e['nummer'] !== '' ? 'Nr. ' . $e['nummer'] : 'ohne Patientennummer']))],
-            '<a class="button secondary pk-knopf" href="' . self::PFAD . '?id=' . $rid . '">' . V::icon('bearbeiten') . 'Bearbeiten</a>'
+            ($this->geri && $sicher && (string)$e['geburt'] !== '' ? '<a class="button secondary pk-knopf" href="/fragebogen/scores?geri=1">' . V::icon('checkliste') . 'Geri-Assessment</a>' : '')
+            . '<a class="button secondary pk-knopf" href="' . self::PFAD . '?id=' . $rid . '">' . V::icon('bearbeiten') . 'Bearbeiten</a>'
             . '<button type="button" class="pk-knopf pk-weg pk-symbol" data-ph-weg="' . self::PFAD . '" title="Patient entfernen (der Eintrag im Verzeichnis bleibt)" aria-label="Patient entfernen">' . V::icon('loeschen') . '</button>');
         $leer = '<p class="pu-leer muted">' . ($sicher ? 'Wird geladen …' : 'Ohne Patientennummer und eindeutiges Geburtsdatum lässt sich nichts sicher zuordnen. Bitte unter „Bearbeiten“ ergänzen.') . '</p>';
         // Steht etwas auf der Liste, zuerst; sonst nur das Feld zum Eintragen unter dem Offenen

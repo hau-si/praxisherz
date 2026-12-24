@@ -47,6 +47,11 @@ final class Start {
     public const KONTEXT_DAUER = 4 * 3600;
     /** Zweiter Einstieg aus T2med (praxisherz://?aktion=fragebogen-scores): öffnet mit dem Patienten gleich die Score-Seite. */
     public const AKTION_SCORES = 'fragebogen-scores';
+    /** Dritter Einstieg (praxisherz://?aktion=fragebogen-geri): öffnet mit dem Patienten gleich das Geri-Assessment. */
+    public const AKTION_GERI = 'fragebogen-geri';
+
+    /** Wohin der Startcode führt: '' = Startseite, 'scores' oder 'geri' (fragebogen.js). */
+    private static function ziel(array $eingabe): string { return [self::AKTION_SCORES => 'scores', self::AKTION_GERI => 'geri'][(string)($eingabe['aktion'] ?? '')] ?? ''; }
 
     public static function anlegen(\PraxisherzModul $k, array $eingabe, Fhir $fhir, string $host, ?int $jetzt = null): array {
         $jetzt ??= time();
@@ -62,7 +67,7 @@ final class Start {
         $pdo = Speicher::pdo();
         $pdo->prepare('DELETE FROM starts WHERE bis < ?')->execute([$jetzt]);
         self::aufraeumen($pdo, $jetzt);
-        $pdo->prepare('INSERT INTO starts (hash, kontext, bis, ziel, laedt) VALUES (?, ?, ?, ?, 1)')->execute([$hash, $kontext, $jetzt + self::GUELTIG + self::LADEN_SEKUNDEN, ($eingabe['aktion'] ?? '') === self::AKTION_SCORES ? 'scores' : '']);
+        $pdo->prepare('INSERT INTO starts (hash, kontext, bis, ziel, laedt) VALUES (?, ?, ?, ?, 1)')->execute([$hash, $kontext, $jetzt + self::GUELTIG + self::LADEN_SEKUNDEN, self::ziel($eingabe)]);
         self::nachDerAntwort(static function () use ($k, $fhir, $kontext, $token, $hash, $jetzt): void {
             try {
                 $p = $fhir->patient($kontext, $token);
@@ -99,7 +104,7 @@ final class Start {
         $pdo->prepare('INSERT OR REPLACE INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')
             ->execute([$g['kontext'], (string)json_encode($patient, JSON_UNESCAPED_UNICODE), '', $jetzt + \PraxisherzGdt::GUELTIG]);
         $pdo->prepare('INSERT INTO starts (hash, kontext, bis, ziel, laedt) VALUES (?, ?, ?, ?, 0)')
-            ->execute([hash('sha256', $code), $g['kontext'], $jetzt + self::GUELTIG, ($eingabe['aktion'] ?? '') === self::AKTION_SCORES ? 'scores' : '']);
+            ->execute([hash('sha256', $code), $g['kontext'], $jetzt + self::GUELTIG, self::ziel($eingabe)]);
         return ['url' => 'https://' . $host . fb_basis() . '/#launch=' . $code . '&m=fragebogen'];
     }
 
@@ -117,7 +122,7 @@ final class Start {
         return self::patient($kontext, $jetzt) ?? throw new \RuntimeException('Kontext ließ sich nicht merken.');
     }
 
-    /** Startcode einmal einlösen: Patient mit Kontext und „ziel“ ('' oder 'scores'), oder null. */
+    /** Startcode einmal einlösen: Patient mit Kontext und „ziel“ ('', 'scores' oder 'geri'), oder null. */
     public static function einloesen(string $code, ?int $jetzt = null): ?array {
         if (!preg_match('/^[0-9a-f]{64}$/D', $code)) return null;
         $jetzt ??= time();

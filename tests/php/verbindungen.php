@@ -168,10 +168,12 @@ function test_zugang_je_modul(): void {
     // Sono-Befunde haben je Organ eine Zeile: mehr Befundzeilen als die Vorgabe
     $sono = \Praxisherz\Core\T2medZugang::geraetDatei(['aktion' => 'sono', 'modul' => 'sono', 'name' => 'Sono']);
     check(($sono['geraet']['konfiguration']['anzahlDerZeilen'] ?? 0) >= 50 && ($j['geraet']['konfiguration']['anzahlDerZeilen'] ?? 0) === 5, 'Gerätedatei: Befundzeilen Sono');
-    foreach (['fragebogen', 'fragebogen-scores'] as $akt) {
+    foreach (['fragebogen', 'fragebogen-scores', 'fragebogen-geri'] as $akt) {
         $fb = \Praxisherz\Core\T2medZugang::geraetDatei(['aktion' => $akt, 'modul' => 'fragebogen', 'name' => 'Fragebogen']);
         check(($fb['geraet']['konfiguration']['anzahlDerZeilen'] ?? 0) >= 50, 'Gerätedatei: Befundzeilen ' . $akt);
     }
+    $geri = \Praxisherz\Core\T2medZugang::kennungen('fragebogen-geri');
+    check($geri['auftrag'] === 'PHFGT2MD.gdt' && $geri['ergebnis'] === 'T2MDPHFG.gdt', 'Geri-Assessment: eigenes Gerät mit festem Kürzel');
     // Speichern: ohne Aufruf ohne Datum abgelehnt, mit Datum als Auftrag an den root-Dienst
     anfragen_v_leeren($env);
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'fhir_kasse' => '1', 'ohne_kasse' => '1', 'freigabe_kasse' => '']);

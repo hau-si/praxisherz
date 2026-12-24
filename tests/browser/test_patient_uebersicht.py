@@ -595,6 +595,22 @@ class PatientUebersicht(unittest.TestCase):
             pg.wait_for_url(f'**/verwaltung/patienten?id={self.rid}&ansicht=uebersicht')
             self.assertEqual(pg.locator('.pk-ueb, .pk-notiz').count(), 0, 'auf der Übersicht kein Knopf zu sich selbst')
 
+    def test_geri_assessment(self):
+        """Ein Klick in der Übersicht öffnet das Geri-Assessment mit genau diesem Patienten; wechselt er, ist es weg."""
+        for breite in (1440, 390):
+            pg = self.oeffnen(breite)
+            knopf = pg.get_by_role('link', name='Geri-Assessment')
+            self.assertLessEqual(knopf.bounding_box()['x'] + knopf.bounding_box()['width'], breite)
+            knopf.click()
+            pg.wait_for_url('**/fragebogen/scores?geri=1')
+            pg.locator('.ge-ziffer .ge-regeln').wait_for()
+            self.assertIn('Mustermann, Max', pg.locator('main').inner_text())
+            self.assertIn('nicht möglich', pg.locator('.ge-ziffer summary').inner_text())     # 56 Jahre
+            pg.locator('.pk-weg').first.click()
+            pg.locator('.ge-ziffer').wait_for(state='detached')
+            self.assertEqual(self.fehler, [])
+            pg.close()
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -54,7 +54,7 @@ if ($path === '/verwaltung/patienten' && ($_GET['ansicht'] ?? '') === 'uebersich
     date_default_timezone_set('Europe/Berlin');
     spl_autoload_register(static function (string $c) use ($root): void { if (str_starts_with($c, 'Praxisherz\\Core\\') && is_file($f = $root . '/core/php/' . substr($c, 16) . '.php')) require $f; });
     $v = Praxisherz\Core\Verzeichnis::class; $v::$ordner = $daten . '/patienten';
-    $seite = new Praxisherz\Core\PatientenSeite('x', true);
+    $seite = new Praxisherz\Core\PatientenSeite('x', true, true, true);
     $namen = ['dokumente' => 'Dokumente', 'fragebogen' => 'Fragebogen', 'homepage' => 'Homepage', 'kasse' => 'Kasse', 'personal' => 'Personal', 'qm' => 'QM', 'signatur' => 'Signatur',
         'sono' => 'Sono', 'tasks' => 'Aufgaben', 'telefon' => 'Telefon', 'terminzettel' => 'Terminzettel'];
     $leiste = [[], []];

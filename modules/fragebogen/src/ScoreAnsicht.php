@@ -37,28 +37,31 @@ final class ScoreAnsicht {
     /** Seite „Scores“: Mappe des Patienten. */
     public static function seite(\PraxisherzModul $k, string $meldung, array $q): string {
         $scores = Scores::alle(true);
-        $o = Ansicht::kopfzeile('/scores', 0, 'Scores') . $meldung;
-        if (!$scores) {
-            $knopf = Ansicht::$r['vorlagen'] ? '<a class="button primary mit-icon" href="' . fb_h(Ansicht::u('/vorlagen', ['art' => 'scores'])) . '">' . Ansicht::ico('plus') . 'Score anlegen oder importieren</a>' : '';
-            return $o . \PraxisherzModul::leer('statistik', 'Noch kein Score eingeschaltet. Die mitgelieferten Scores sind zunächst alle ausgeschaltet: Bitte prüfen und unter Vorlagen → Scores einschalten. Eigene legen Sie dort an oder übernehmen sie als Datei von Kolleginnen und Kollegen'
-                . (Ansicht::$r['vorlagen'] ? '.' : ' (Recht „Fragebögen und Scores anlegen“).'), $knopf);
-        }
+        $geri = ($q['geri'] ?? '') === '1';
+        $o = Ansicht::kopfzeile('/scores', 0, $geri ? Geri::TITEL : 'Scores') . $meldung;
+        // Das Geri-Assessment steht immer in der Liste; ist sonst kein Score eingeschaltet, sagt sie das.
+        $leer = $scores ? '' : 'Noch kein anderer Score eingeschaltet. Die mitgelieferten Scores sind zunächst alle ausgeschaltet: Bitte prüfen und unter Vorlagen → Scores einschalten. Eigene legen Sie dort an oder übernehmen sie als Datei von Kolleginnen und Kollegen'
+            . (Ansicht::$r['vorlagen'] ? '.' : ' (Recht „Fragebögen und Scores anlegen“).');
         $liste = [];
         foreach ($scores as $s) {
             $liste[] = ['id' => $s['id'], 'titel' => $s['titel'], 'kurz' => $s['kurz'], 'kategorien' => $s['daten']['kategorien'], 'hinweis' => $s['daten']['hinweis'], 'quelle' => $s['daten']['quelle'],
                 'verfasser' => $s['daten']['verfasser'], 'felder' => $s['daten']['felder'], 'braucht' => self::braucht($s['daten'])];
         }
         $e = Scores::einstellungen();
-        $daten = ['scores' => $liste, 'favoriten' => Scores::favoriten($k->benutzer()), 'angaben' => self::angabenListe(), 'tage' => $e['angaben_tage'], 'loeschen' => Ansicht::$r['loeschen'],
+        $daten = ['geri' => Geri::beschreibung(Geri::drucker($k) !== ''), 'geri_offen' => $geri, 'rueck' => $k->rueckSekunden(), 'scores' => $liste, 'favoriten' => Scores::favoriten($k->benutzer()), 'angaben' => self::angabenListe(), 'tage' => $e['angaben_tage'], 'loeschen' => Ansicht::$r['loeschen'],
             'offen' => (int)($q['id'] ?? 0), 'wer' => $k->name() !== '' ? $k->name() : $k->benutzer(), 'ohneAkte' => $ohne = $k->ohneAufrufBereit() || \PraxisherzGdt::an($k), 'nachlauf' => $ohne ? Start::NACHLAUF : 0];
         return $o . '<script type="application/json" id="sc-daten">' . self::json($daten) . '</script>'
             // Raster wie in allen Modulen mit Patient: links die Liste (Scores), rechts oben die Patientenkarte, darunter die Arbeitsfläche.
             // Listenspalte wie in allen Modulen (Bauteil vg-spalte): Kopf, Suche, Blasen, Liste.
-            . '<div class="sc-zw"><aside class="vg-spalte sc-spalte" id="sc-liste-karte"><div class="vg-kopf"><h2>Scores</h2></div>'
-            . '<input type="search" id="sc-suche" placeholder="Score suchen" title="Name, Stichwort oder Fachgebiet" aria-label="Score suchen" autocomplete="off">'
-            . '<div class="vg-chips" id="sc-chips" role="group" aria-label="Scores filtern"></div>'
-            . '<div class="vg-liste" id="sc-liste"></div><p class="vg-leer sc-gewaehr">' . fb_h(Scores::HINWEIS) . '</p></aside>'
+            . '<div class="sc-zw' . ($geri ? ' geri-auf' : '') . '"><aside class="vg-spalte sc-spalte" id="sc-liste-karte"><div class="vg-kopf"><h2>Scores</h2></div>'
+            . '<div class="vg-liste sc-fest" id="sc-geri-zeile"></div><div class="sc-fest" id="sc-liegen" hidden></div>'
+            . ($scores ? '<input type="search" id="sc-suche" placeholder="Score suchen" title="Name, Stichwort oder Fachgebiet" aria-label="Score suchen" autocomplete="off">'
+                . '<div class="vg-chips" id="sc-chips" role="group" aria-label="Scores filtern"></div>'
+                . '<div class="vg-liste" id="sc-liste"></div>' : '<div class="vg-leer" id="sc-leer"><p>' . fb_h($leer) . '</p>'
+                    . (Ansicht::$r['vorlagen'] ? '<a class="button secondary mit-icon" href="' . fb_h(Ansicht::u('/vorlagen', ['art' => 'scores'])) . '">' . Ansicht::ico('plus') . 'Score anlegen oder importieren</a>' : '') . '</div>')
+            . '<p class="vg-leer sc-gewaehr">' . fb_h(Scores::HINWEIS) . '</p></aside>'
             . '<div class="sc-rechts"><div class="sc-pk"><div id="sc-pkarte"></div><div class="sc-patient" id="sc-patient" aria-live="polite"></div></div>'
+            . '<div class="ge" id="sc-geri" hidden></div>'
             . '<section class="card sc-score" id="sc-score" hidden></section>'
             . '<section class="card" id="sc-angaben" hidden><h2>Angaben für alle Scores' . Ansicht::hilfe('Größe, Gewicht, Laborwerte und Vorerkrankungen geben Sie je Patient nur einmal ein; jeder Score, der sie braucht, ist damit vorbelegt. '
                 . 'T2med liefert über die Schnittstelle nur Alter und Geschlecht – Messwerte darf Praxisherz dort nicht lesen. Größe und Gewicht aus einem ausgefüllten Fragebogen des Patienten werden übernommen. '
@@ -147,7 +150,7 @@ final class ScoreAnsicht {
         return '<section class="card" id="scores" data-symbol="statistik">' . Ansicht::form('score-einstellungen') . '<h2>Scores' . Ansicht::hilfe('Gemerkte Angaben (Größe, Gewicht, Laborwerte) werden in neuen Scores nur vorbelegt, solange sie nicht zu alt sind.') . '</h2><div class="fb-raster">'
             . '<label>Gemerkte Angaben vorbelegen bis (Tage)<input type="number" name="angaben_tage" min="1" max="3650" required value="' . $e['angaben_tage'] . '"></label></div>'
             . '<p class="muted klein">Wie lange der Verlauf bleibt: Einstellungen → Aufbewahrung. Kürzel des Akteneintrags: Einstellungen → Kürzel in T2med.</p>'
-            . '<p class="muted klein">Knopf in T2med: Unter Einrichtung → T2med → Drittanbieter steht der Einstieg „Scores“ (<code>praxisherz://?aktion=' . Start::AKTION_SCORES . '&amp;…</code>); damit öffnet sich der Patient gleich auf der Score-Seite.</p>'
+            . '<p class="muted klein">Knopf in T2med: Unter Einrichtung → T2med → Drittanbieter stehen die Einstiege „Geri-Assessment“ (<code>praxisherz://?aktion=' . Start::AKTION_GERI . '&amp;…</code>) und „Scores“ (<code>praxisherz://?aktion=' . Start::AKTION_SCORES . '&amp;…</code>); damit öffnet sich der Patient gleich dort.</p>'
             . '<button class="primary">Speichern</button></form></section>';
     }
 }

@@ -263,6 +263,8 @@ So sieht der Patient den Fragebogen am Handy:
 
 ![Daten prüfen am Tablet](docs/screenshots/fragebogen-tablet.png)
 
+**Geri-Assessment:** Barthel-Index, Aufstehen und Gehen, Stürze und Uhrentest in einem. Mit einem Klick aus der Akte offen, vom letzten Mal vorbelegt, mit einem Klick bestätigt und als Eintrag in der Akte.
+
 **Scores:** Für die Sprechstunde – Score suchen, ausfüllen, das Ergebnis rechnet mit; Verlauf je Patient, Ablage als Akteneintrag in T2med. 51 Scores sind mitgeliefert, aber ausgeschaltet (ohne Gewähr; erst prüfen, dann einschalten); eigene legt die Praxis im Editor an oder übernimmt sie als Datei.
 
 ![Scores](docs/screenshots/fragebogen-scores.png)
