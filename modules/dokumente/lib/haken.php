@@ -28,6 +28,8 @@ try {
         Verarbeitung::vorschauAufraeumen();
         \PraxisherzDokumente\Textbausteine::aufraeumen();
         $weg = Dokumente::aufraeumen() + Faxen::aufraeumen() + Foto::aufraeumen();
+        $vergessen = Wissen::aufraeumen();
+        if ($vergessen) echo "Gelernte Absender: $vergessen gelöscht.\n";
         // Fax-Ausgang: Ordner „Fax-Ausgang“ übernehmen, Faxdrucker mit „sofort“ senden, Berichte der Telefonanlage abholen.
         $faxNeu = Faxen::ordnerHolen();
         $faxLos = Faxen::sofortSenden();

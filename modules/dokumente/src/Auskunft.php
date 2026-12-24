@@ -18,12 +18,14 @@ final class Auskunft {
         $aus = Speicher::wert('mail_sortieren', 'vorschlag') === 'aus';
         return (($t = Textbausteine::uebergabe()) !== null ? ['texte' => $t] : []) + ['fristen' => [
             ['was' => 'Erledigte Dokumente', 'nach' => $tage(Speicher::wert('aufbewahren')), 'link' => $hier . '#aufbewahrung'],
+            ['was' => 'Vorgemerkte Erinnerungen (Anlass und Termin; der Eintrag im Recall bleibt)', 'nach' => 'dem Löschen des Dokuments', 'link' => ''],
             ['was' => 'Papierkorb', 'nach' => $tage((string)Dokumente::PAPIERKORB_TAGE), 'link' => ''],
             ['was' => 'Gesendete und fehlgeschlagene Faxe', 'nach' => $tage(Speicher::wert('fax_tage')), 'link' => $hier . '#aufbewahrung'],
             ['was' => 'Nie gesendete Entwürfe im Ausgang', 'nach' => $tage((string)Faxen::ENTWURF_TAGE), 'link' => ''],
             ['was' => 'E-Mails: Werbung und Spam (dann Papierkorb)', 'nach' => $tage(Speicher::wert('mail_werbung_tage', '30')), 'link' => $hier . '#aufbewahrung'],
             ['was' => 'Anhänge von E-Mail-Anliegen, die niemand übernimmt', 'nach' => $tage((string)Anliegen::HALTEN_TAGE), 'link' => ''],
             ['was' => 'Merkmale für den Spamfilter (nur Prüfwerte)', 'nach' => $tage((string)Spamfilter::HALTEN_TAGE), 'link' => ''],
+            ['was' => 'Gelernte Absender (Fax, E-Mail, KIM, Scans; nie Patienten)', 'nach' => $tage((string)Wissen::WISSEN_TAGE) . ' ohne neues Dokument', 'link' => $hier . '#regeln'],
             ['was' => 'Übrige E-Mails im Archiv', 'nach' => '', 'link' => '']],
             'ki' => [['aufgabe' => 'Briefe und Befunde erkennen und zusammenfassen', 'link' => $hier . '#ki'] + $ki,
                 ['aufgabe' => 'E-Mails einsortieren', 'link' => $hier . '#emails'] + ($aus ? ['anbieter' => '', 'modell' => '', 'extern' => null, 'an' => false, 'grund' => ''] : $ki)],

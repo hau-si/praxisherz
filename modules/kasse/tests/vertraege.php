@@ -292,6 +292,25 @@ $ok = false; try { $zu->buchen(); } catch (Problem) { $ok = true; }
 pruefe(!$zu->buchenAn() && $ok, 'abschaltbar');
 pruefe(Settings::SCHEMA['fhir']['fields']['buchen_liste']['default'] === true, 'Vorgabe an');
 pruefe(array_column($app->hinweise('/kasse'), 'zahl') === [] || !str_contains((string)json_encode($app->hinweise('/kasse'), JSON_UNESCAPED_UNICODE), 'buchen'), 'keine neue Zahl am Menü');
+// Die Patientennummer gehört nach dem Einlesen aus T2med jemand anderem: Der Vertrag des Früheren gilt nicht für den Neuen, ein eigener schon
+PraxisherzPatienten::$ordner = "$ordner/verz"; mkdir("$ordner/verz"); PraxisherzPatienten::verzeichnis();
+$einlesen = static function (string $z) use ($ordner): void {
+    $v = Praxisherz\Core\Verzeichnis::class;
+    $v::$ordner = "$ordner/verz"; $v::$nurLesen = false; $v::zuruecksetzen();
+    $v::importAblegen("Patientennummer;Vorname;Nachname;Geburtsdatum;Telefon (Privat)\n$z\n"); $v::abgleich(true);
+    PraxisherzPatienten::verzeichnis();
+};
+$einlesen('8801;Pia;Vorher;01.02.1950;');
+$melden(['name' => 'Pia Vorher', 'geburtsdatum' => '1950-02-01', 'nummer' => '8801', 'leistungen' => [$S]]);
+$pia = $besuch(['patient_name' => 'Pia Vorher', 'patient_birthdate' => '1950-02-01', 'patient_nummer' => '8801']);
+pruefe(count($stand($pia)) === 1, 'Vertrag der ersten Person');
+$einlesen('8801;Pia;Neuname;01.02.1950;');
+pruefe(count($stand(['patient_name' => 'Pia Neuname'] + $pia)) === 1, 'nach der Heirat gilt er weiter');
+$einlesen('8801;Max;Nachfolger;09.09.1980;');
+$max = $besuch(['patient_name' => 'Max Nachfolger', 'patient_birthdate' => '1980-09-09', 'patient_nummer' => '8801']);
+pruefe($stand($max) === [], 'gilt nicht für die andere Person: ' . json_encode($stand($max)));
+$melden(['name' => 'Max Nachfolger', 'geburtsdatum' => '1980-09-09', 'nummer' => '8801', 'leistungen' => [$S]]);
+pruefe(count($stand($max)) === 1, 'der eigene Vertrag gilt');
 echo "Verträge aus Signatur und Fragebogen, Leistungsliste, „Noch in T2med buchen“: ok\n";
 // Zusammen mit Rechnungsnummer, Wechsel der Zahlungsart und Storno (eigener Datenordner)
 passthru(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/vertraege-zahlart.php'), $code);

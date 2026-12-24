@@ -1180,7 +1180,7 @@ class Ansicht {
         } elseif (count($regeln) < Wissen::REGELN_MAX) $o .= '<p><a class="button secondary mit-icon" href="' . dk_h(self::u('/einstellungen', ['regel' => 'neu'])) . '#regeln">' . self::ico('plus') . 'Regel hinzufügen</a></p>';
         $n = Wissen::gelerntZahl();
         return $o . '<h3>Absender lernen</h3><p>Korrigieren Sie bei einem Fax, einer E-Mail oder einer KIM-Nachricht Art, Absender oder Kurzname, merkt sich Praxisherz das für diese Nummer oder Adresse und setzt es beim nächsten Dokument von dort gleich richtig ein. '
-            . 'Bei einem Scan gibt es keine Nummer: Dort schlägt Praxisherz den Absender vor, wenn die KI ihn wieder genauso liest. Steht der Absender im Verzeichnis der Praxis, geht das Verzeichnis vor. Gemerkt wird nur die Zuordnung, nie etwas über Patienten.</p>'
+            . 'Bei einem Scan gibt es keine Nummer: Dort schlägt Praxisherz den Absender vor, wenn die KI ihn wieder genauso liest. Steht der Absender im Verzeichnis der Praxis, geht das Verzeichnis vor. Gemerkt wird nur die Zuordnung, nie etwas über Patienten. Kommt zwei Jahre nichts mehr von dort, wird sie gelöscht.</p>'
             . self::einstForm('lernen', self::haken('lernen', 'Aus Korrekturen lernen', Wissen::lernenAn()) . '<p class="dk-klein">Bisher gelernt: ' . $n . ($n === 1 ? ' Absender.' : ' Absender.') . '</p>'
                 . ($n > 0 ? self::haken('vergessen', 'Alles Gelernte vergessen', false) : '') . '<button class="button secondary">Speichern</button>') . '</div></details>';
     }

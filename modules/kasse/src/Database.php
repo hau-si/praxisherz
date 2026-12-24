@@ -24,7 +24,8 @@ final class Database {
             \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
         ]);
         foreach (['foreign_keys=ON', 'busy_timeout=5000', 'journal_mode=WAL', 'synchronous=FULL'] as $pragma) {
-            $this->pdo->exec('PRAGMA ' . $pragma);
+            // Nur bei einer neuen Datei wechselt das Journal; dabei wartet SQLite nicht auf andere, die sie im selben Augenblick anlegen.
+            for ($bis = microtime(true) + 10; ; ) try { $this->pdo->exec('PRAGMA ' . $pragma); break; } catch (\PDOException $e) { if (!in_array($e->errorInfo[1] ?? 0, [5, 6, 15], true) || microtime(true) > $bis) throw $e; usleep(20000); }
         }
     }
 
@@ -78,11 +79,15 @@ final class Database {
     }
 
     public function migrate(): void {
-        $stand = (int)$this->pdo->query('PRAGMA user_version')->fetchColumn();
+        $lesen = fn(): int => (int)$this->pdo->query('PRAGMA user_version')->fetchColumn();
+        $stand = $lesen();
         if ($stand === self::STAND) return;
         if ($stand > self::STAND) throw new \RuntimeException('Die Datenbank stammt von einer neueren Fassung der Kasse.');
         $grundschema = (string)file_get_contents(__DIR__ . '/schema.sql');
-        $this->transaction(function () use ($grundschema): void {
+        // Seiten und Dienste öffnen die Datei nach dem Update gleichzeitig: Umstellen darf nur einer, die anderen warten und finden sie fertig vor.
+        $this->pdo->exec('PRAGMA busy_timeout=30000');
+        $this->transaction(function () use ($grundschema, $lesen): void {
+            if ($lesen() >= self::STAND) return;
             $this->pdo->exec($grundschema);
             foreach (self::nachtraege() as $tabelle => $spalten) {
                 $vorhanden = [];
@@ -107,6 +112,7 @@ final class Database {
                 WHERE payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND storno_at IS NULL");
             $this->pdo->exec('PRAGMA user_version=' . self::STAND);
         });
+        $this->pdo->exec('PRAGMA busy_timeout=5000');
     }
 
     public function query(string $sql, array $params = []): \PDOStatement {

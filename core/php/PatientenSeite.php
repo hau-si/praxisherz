@@ -462,9 +462,15 @@ final class PatientenSeite {
         $o = '<section class="card"><h3>Liste aus T2med einlesen <span class="tag warn">Prüfen</span></h3><p class="muted">' . self::zahl($v['zeilen']) . ' Patienten in der Datei. Noch ist nichts geändert.</p>';
         $zeile = static fn(string $marke, int $n, string $text, string $rechts = '') => '<tr><td><span class="tag ' . $marke . '">' . self::zahl($n) . '</span></td><td>' . $text . '</td><td>' . $rechts . '</td></tr>';
         $t = '<table class="vz-tab"><tbody>' . $zeile('ok', $v['neu'], 'neue Patienten', 'werden ergänzt') . $zeile('', $v['gleich'], 'unverändert') . $zeile('opt', $v['geaendert'], 'in T2med geändert', 'werden übernommen');
+        // Nummer neu vergeben: Hier verschwinden Angaben, das soll vorher niemanden überraschen (eine Vorschau von vor dem Update kennt die Zahlen noch nicht)
+        [$andere, $davon] = [(int)($v['andere'] ?? 0), (int)($v['andere_eigen'] ?? 0)];
+        $weg = 'Alles zur früheren Person wird entfernt ' . V::hilfe('Kontaktdaten, Wünsche, Einwilligungen, Versicherung, Notizzettel, Auskunftspersonen, Heim und vorgemerkte Erinnerungen. So geht keine Post an die falsche Person. '
+            . 'Ein neuer Nachname (Heirat) oder ein berichtigtes Geburtsdatum allein löscht nichts.');
+        if ($andere > 0) $t .= $zeile('err', $andere, 'andere Person hinter derselben Patientennummer (Name und Geburtsdatum sind anders)', $weg);
         if ($v['abweichend'] > 0) $t .= $zeile('warn', $v['abweichend'], 'hier von Hand geändert und in T2med anders', '<span class="vz-wahl">'
             . $wahl('t2med', 'T2med übernehmen') . $wahl('hand', 'verwerfen (meine Fassung bleibt)')
             . $wahl('beide', 'zusammenführen ' . V::hilfe('Name und Geburtsdatum kommen aus T2med, die Telefonnummern beider Seiten bleiben.')) . '</span>');
+        if ($davon > 0) $t .= $zeile('err', $davon, 'davon andere Person hinter derselben Patientennummer (Name und Geburtsdatum sind anders)', $weg . '<br>Nur bei „verwerfen“ bleibt der Eintrag, wie er ist.');
         if ($v['fehlen'] > 0) $t .= $zeile('err', $v['fehlen'], 'stehen im Verzeichnis, fehlen in der Datei', V::checkbox('fehlende', '1', 'aus dem Verzeichnis entfernen', $regel['fehlende'] === 'entfernen'));
         // E-Mail: aus welcher Spalte, wie viele – fehlt die Spalte, sagt die Seite es (vorher kamen dann still keine Adressen an)
         $spalten = (array)($v['email_spalten'] ?? []);
@@ -483,11 +489,12 @@ final class PatientenSeite {
         if ($v['ohne_telefon'] > 0) $neben[] = self::zahl($v['ohne_telefon']) . ' Patienten haben keine Telefonnummer';
         if ($v['unklar'] > 0) $neben[] = 'Nummern ohne Vorwahl: ' . self::zahl($v['unklar']) . ' – sie lassen sich keinem Anrufer zuordnen (bitte eintragen: Praxis → Verzeichnis → Ortsvorwahl)';
         if ($neben) $t .= '<p class="muted">' . V::h(implode('. ', $neben)) . '.</p>';
-        if ($v['beispiele']) {
+        foreach (['andere_liste' => 'Andere Person hinter derselben Nummer ansehen', 'beispiele' => 'Abweichende Einträge ansehen'] as $art => $titel) {
+            if (empty($v[$art])) continue;
             $fassung = static fn(array $f) => V::h(trim($f['nachname'] . ', ' . $f['vorname'], ', ')) . ($f['geburt'] !== '' ? ' · * ' . self::datum((string)$f['geburt']) : '') . '<br><span class="muted">'
                 . V::h(implode(' · ', [...$f['telefone'], ...(($f['email'] ?? '') !== '' ? [$f['email']] : [])]) ?: 'keine Nummer') . '</span>';
-            $t .= '<details class="how"><summary>Abweichende Einträge ansehen</summary><table class="vz-tab"><thead><tr><th>Patient</th><th>Hier</th><th>In der Liste aus T2med</th></tr></thead><tbody>';
-            foreach ($v['beispiele'] as $x) $t .= '<tr><td>Nr. ' . V::h($x['nummer']) . '</td><td>' . $fassung($x['hier']) . '</td><td>' . $fassung($x['t2med']) . '</td></tr>';
+            $t .= '<details class="how"><summary>' . $titel . '</summary><table class="vz-tab"><thead><tr><th>Patient</th><th>Hier</th><th>In der Liste aus T2med</th></tr></thead><tbody>';
+            foreach ($v[$art] as $x) $t .= '<tr><td>Nr. ' . V::h($x['nummer']) . '</td><td>' . $fassung($x['hier']) . '</td><td>' . $fassung($x['t2med']) . '</td></tr>';
             $t .= '</tbody></table></details>';
         }
         return $o . '<form method="post" action="' . self::PFAD . '">' . V::csrf($this->csrf) . $t

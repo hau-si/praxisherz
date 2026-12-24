@@ -55,6 +55,15 @@ final class Wissen {
         return $k !== null && (bool)$k::suchen($n, 1, 'patient');
     }
 
+    /** Gehört die Faxnummer bzw. E-Mail-Adresse eines Schlüssels einem Patienten aus dem Verzeichnis (und keiner Einrichtung)? */
+    private static function adresseEinesPatienten(string $schluessel): bool {
+        [$quelle, $h] = explode(':', $schluessel, 2) + [1 => ''];
+        $k = in_array($quelle, ['fax', 'email', 'kim'], true) ? \PraxisherzPatienten::verzeichnis() : null;
+        if ($k === null) return false;
+        if ($quelle === 'fax') return Faxen::zurFaxnummer($h) === null && in_array('patient', array_column($k::alleNachNummer(Faxen::anzeige(Faxen::nummer($h))), 'art'), true);
+        return Faxen::zurAdresse($h) === null && (bool)$k::nachEmail(Faxen::adresse($h), 1);
+    }
+
     /** Schlüssel des Absenders: Faxnummer bzw. E-Mail-/KIM-Adresse; bei Scans, Hochgeladenem und Fotos der Absender, wie ihn die KI gelesen hat. */
     public static function schluessel(array $d): string {
         if (in_array($d['quelle'], self::OHNE_ADRESSE, true)) {
@@ -70,9 +79,12 @@ final class Wissen {
     public static function lernen(array $d, array $angaben): void {
         $s = self::schluessel($d);
         if ($s === '' || !self::lernenAn() || ($angaben['absender'] === '' && $angaben['kurz'] === '')) return;
-        // Scans haben den gelesenen Namen als Schlüssel: Schreibt der Patient selbst, wird nichts gemerkt (auch nicht, wenn das Verzeichnis gerade nicht lesbar ist)
+        // Schreibt der Patient selbst (Name oder Adresse eines Patienten), wird nichts gemerkt und Früheres vergessen; ebenso, wenn das Verzeichnis gerade nicht lesbar ist
         try {
-            if (str_starts_with($s, 'scan:') && (self::istPatient($d, (string)$d['abs_ki']) || self::istPatient($d, $angaben['absender']))) return;
+            if (self::istPatient($d, $angaben['absender']) || (str_starts_with($s, 'scan:') ? self::istPatient($d, (string)$d['abs_ki']) : self::adresseEinesPatienten($s))) {
+                Speicher::pdo()->prepare('DELETE FROM absender_wissen WHERE schluessel = ?')->execute([$s]);
+                return;
+            }
         } catch (\Throwable) {
             return;
         }
@@ -80,6 +92,32 @@ final class Wissen {
             ON CONFLICT (schluessel) DO UPDATE SET art = excluded.art, kurz = excluded.kurz, absender = excluded.absender, zeit = excluded.zeit')
             // Bei Scans ohne die Art: Dasselbe Krankenhaus schickt Briefe und Laborberichte
             ->execute([$s, str_starts_with($s, 'scan:') ? '' : $angaben['art'], $angaben['kurz'], $angaben['absender'], time()]);
+    }
+
+    /** So lange bleibt Gelerntes, ohne dass von dort etwas kommt. */
+    public const WISSEN_TAGE = 730;
+
+    /** Gelerntes aufräumen (Dienst): einmal am Tag weg, was zwei Jahre niemand brauchte oder was inzwischen zu einem Patienten gehört. Liefert die Anzahl. */
+    public static function aufraeumen(?int $jetzt = null): int {
+        $jetzt ??= time();
+        if (Speicher::wert('wissen_geprueft') === date('Y-m-d', $jetzt)) return 0;
+        $weg = Speicher::pdo()->prepare('DELETE FROM absender_wissen WHERE zeit < ?');
+        $weg->execute([$jetzt - self::WISSEN_TAGE * 86400]);
+        $n = $weg->rowCount();
+        $weg = Speicher::pdo()->prepare('DELETE FROM absender_wissen WHERE schluessel = ?');
+        try {
+            foreach (Speicher::pdo()->query('SELECT schluessel, absender FROM absender_wissen')->fetchAll() as $z) {
+                $s = (string)$z['schluessel'];
+                $niemand = ['p_nachname' => '', 'p_vorname' => ''];
+                if (!self::istPatient($niemand, (string)$z['absender']) && !(str_starts_with($s, 'scan:') ? self::istPatient($niemand, substr($s, 5)) : self::adresseEinesPatienten($s))) continue;
+                $weg->execute([$s]);
+                $n++;
+            }
+        } catch (\RuntimeException) {
+            return $n;                    // Verzeichnis gerade nicht lesbar: beim nächsten Lauf noch einmal
+        }
+        Speicher::setzen('wissen_geprueft', date('Y-m-d', $jetzt));
+        return $n;
     }
 
     public static function gelernt(array $d): ?array {
@@ -296,6 +334,8 @@ final class Wissen {
         if (!$d) return;
         $felder = [];
         $woher = [];
+        // Von hier kommt noch etwas: Gelerntes bleibt (aufraeumen); höchstens einmal im Monat vermerkt
+        Speicher::pdo()->prepare('UPDATE absender_wissen SET zeit = ? WHERE schluessel = ? AND zeit < ?')->execute([time(), self::schluessel($d), time() - 30 * 86400]);
         // Bei Scans sind Verzeichnis und Gelerntes nur ein Vorschlag am Dokument (vorschlag)
         $g = in_array($d['quelle'], self::OHNE_ADRESSE, true) ? null : self::gelernt($d);
         if ($g) {

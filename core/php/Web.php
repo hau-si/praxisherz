@@ -528,9 +528,9 @@ final class Web {
                         return Response::redirect($p . '?id=' . $rid);
                     case 'import-anwenden':
                         $regel = Verzeichnis::regeln()['abweichend'];
-                        $erg = Verzeichnis::abgleich(true, $r->field('wahl', 10) ?: ($regel !== 'fragen' ? $regel : 't2med'), $r->field('fehlende', 2) === '1');
+                        $erg = Verzeichnis::abgleich(true, $r->field('wahl', 10) ?: ($regel !== 'fragen' ? $regel : 't2med'), $r->field('fehlende', 2) === '1', $wer);
                         $this->audit->write((string)$this->session['login'], 'verzeichnis-eingelesen', (string)$erg['zeilen']);
-                        $this->flash('Eingelesen: ' . $erg['neu'] . ' neu, ' . $erg['geaendert'] . ' geändert.');
+                        $this->flash('Eingelesen: ' . $erg['neu'] . ' neu, ' . $erg['geaendert'] . ' geändert.' . ($erg['ersetzt'] > 0 ? ' Bei ' . $erg['ersetzt'] . ($erg['ersetzt'] === 1 ? ' Patientennummer' : ' Patientennummern') . ' steht jetzt eine andere Person, die früheren Angaben sind entfernt.' : ''));
                         return Response::redirect($p);
                     case 'versliste-anwenden':
                         $erg = Verzeichnis::versListe(true, $wer);

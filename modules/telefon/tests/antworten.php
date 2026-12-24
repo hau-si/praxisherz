@@ -254,6 +254,19 @@ check(str_contains($html, 'patient-karte mit-akte tf-pk') && str_contains($html,
     && str_contains($html, 'gewählt von Anna Muster') && str_contains($html, 'title="Wahl aufheben"') && !str_contains($html, 'passt: ') && !str_contains($html, 'tag t2med'), 'gewählter Patient am Anliegen: Karte „Telefonbuch“ mit Mülltonne');
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['akte' => ['patient' => $p], 'gewaehlt' => $gw] + $c, null, null);
 check(str_contains($html, 'anderer Patient') && str_contains($html, 'gewählt: Mustermann, Moritz, Nr. 815'), 'Akte des anderen Patienten: Warnung mit Wahl');
+// Die Nummer geht beim Einlesen aus T2med an jemand anderen: Die Wahl meinte den Früheren – kein Anruf, kein Akteneintrag und keine Handynummer zur neuen Person
+$andere = static fn(string $zeile) => zentral("$dir/patienten", static function ($z) use ($zeile) { $z::importAblegen("Patientennummer;Vorname;Nachname;Geburtsdatum;Telefon (Privat)\n$zeile\n"); return $z::abgleich(true); });
+$andere('816;Mia;Muster;06.05.1962;0170 7654322');
+Vorgaenge::patientWaehlen($k, $id, '816');
+$v2 = Vorgaenge::liste($k, 'offen')[0];
+$andere('816;Mia;Neuname;06.05.1962;0170 7654322');
+check((Vorgaenge::gewaehlt($k, $v2)['nachname'] ?? '') === 'Neuname', 'Namensänderung: Wahl bleibt');
+$jetzt = $v2['stand']['patient']['zeit'];
+while (time() <= $jetzt) usleep(50000);
+$andere('816;Udo;Nachfolger;17.11.1985;0170 8880001');
+check(Vorgaenge::gewaehlt($k, $v2) === null && Vorgaenge::gewaehlteNummer($k, $v2) === '', 'andere Person: Wahl gilt nicht mehr');
+Vorgaenge::patientWaehlen($k, $id, '816');
+check((Vorgaenge::gewaehlt($k, Vorgaenge::liste($k, 'offen')[0])['nachname'] ?? '') === 'Nachfolger', 'neu gewählt');
 check(Vorgaenge::patientWaehlen($k, $id, '') === '' && Vorgaenge::gewaehlt($k, Vorgaenge::liste($k, 'offen')[0]) === null, 'Wahl aufgehoben');
 $v = Vorgaenge::liste($k, 'offen')[0];
 // ---- SMS an Patienten: Aufruf „SMS an Patienten“ aus T2med, Nummern aus der Akte, Vorlagen, Versand, Akteneintrag ----

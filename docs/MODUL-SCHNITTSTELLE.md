@@ -366,7 +366,7 @@ Benutzers, also über dieselbe Anmelde-Prüfung wie jede Modulseite) und zeichne
 ```
 
 - `titel` (Pflicht, bis 80 Zeichen), `text` (bis 160), `marke` (kurzes Etikett rechts, bis 30), `stufe` = `ok`, `warn`, `err` oder leer,
-  `link` = Adresse **im eigenen Modul** (sonst führt die Zeile zur Startseite des Moduls). Höchstens 6 Zeilen je Modul.
+  `link` = Adresse **im eigenen Modul** (sonst führt die Zeile zur Startseite des Moduls). Höchstens 12 Zeilen je Modul, weitere entfallen.
 - `zahl` (ganze Zahl, ab Basis 0.22.0-beta.73): wie viele Dinge offen sind. Die Zahlen aller Hinweise mit `warn` oder `err` ergeben den Zähler neben dem
   Modul in der Seitenleiste (rot, sobald ein Hinweis `err` ist) und die Zahl im Titel des Browser-Tabs. Ohne `zahl` oder mit 0 erscheint der Hinweis
   nur auf der Startseite.
@@ -1078,6 +1078,10 @@ für E-Mail, SMS und Erinnerungen. Bis Telefon 0.1.0-beta.127 lag das Telefonbuc
   macht aus einer mündlichen dann eine schriftliche Zustimmung und hebt nie ein „nein“ oder „zurückgesetzt“ auf, auch wenn die Meldung später kommt. `rechnung` post|postdup|mail,
   `dokumente` nein|mail, `passwort` sms|geb, `einwilligung` geschickt|ja|nein. Den Patienten sucht die Basis wie `finden`; unbekannt
   bleibt die Meldung ohne Wirkung, außer `anlegen` ist `true` (dann mit Nachname und Geburtsdatum als Eintrag „Von Hand“).
+  Gehört die Patientennummer inzwischen jemand anderem (Name und Geburtsdatum passen beide nicht), bleibt sie ebenfalls ohne Wirkung. Steht beim Einlesen der Liste aus T2med eine andere Person
+  hinter einer Nummer, bekommt diese einen neuen Eintrag mit neuer Kennung (`rid`); der frühere verschwindet mit allem, was daran hängt – auch vorgemerkte Erinnerungen (Recall).
+  `finden` und `sicher` liefern für die Angaben des Früheren dann nichts. **Speichert ein Modul etwas allein unter der Patientennummer** (Unterschrift, Vertrag, Wahl), zählt es nur, wenn es ab
+  `\PraxisherzPatienten::nummerSeit($nummer)` entstand (Unix-Zeit, ab der die Nummer dieser Person gehört; 0 = nie neu vergeben) oder Name und Geburtsdatum passen. Vorher `method_exists` prüfen (ältere Basis).
   Mit `nur_nummer: true` zählt allein die Patientennummer (Aufruf aus T2med): Name und Geburtsdatum ordnen dann nie zu, und bei abweichendem Geburtsdatum oder doppelter Nummer ändert sich nichts.
   Mit `nur_neu: true` (nur zusammen mit `anlegen` und `nur_nummer`; `PraxisherzPatienten::neu($patient, $wer, $hand)`) legt die Meldung nur einen fehlenden Patienten an und ändert an einem
   vorhandenen nichts. Mit `ergaenzen: true` (GDT-Auftrag) kommen E-Mail, Handy und Telefon bei einem vorhandenen Patienten in leere Felder; von Hand Geleertes bleibt leer. Gibt es denselben Menschen (Name und Geburtsdatum) ohne Nummer, ergänzt `hand: true` die Nummer dort; ein GDT-Auftrag legt dann nichts an. Jeder GDT-Auftrag

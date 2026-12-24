@@ -116,6 +116,13 @@ check($zeilen() === $n1 && count(Dokumente::verlauf($u)) === $v1, 'nicht geschri
 $n0 = $zeilen(); Erinnern::$ordner = "$dir/fort"; mkdir("$dir/fort"); copy("$dir/recall/erinnerung-anlaesse.json", "$dir/fort/erinnerung-anlaesse.json"); $u = $neu();
 mkdir("$dir/fort2"); rename("$dir/fort", "$dir/weg"); wirft(fn() => $merken($u), 'Anlass'); check($zeilen() === $n0, 'Recall fehlt: nichts gemerkt'); Erinnern::$ordner = null;
 
+// Löschfrist: Die Erinnerung (Anlass, Termin, Prüfwert des Patienten) geht mit dem Dokument; so steht es auch in den Übersichten der Basis
+$u = $neu(); $merken($u); $da = $zeilen(); array_map('unlink', $dateien());
+Dokumente::setzen($u, ['status' => 'papierkorb']); Speicher::pdo()->exec('UPDATE dokumente SET geaendert = ' . (time() - (Dokumente::PAPIERKORB_TAGE + 1) * 86400) . " WHERE id = $u");
+Dokumente::aufraeumen();
+check(Dokumente::eins($u) === null && $zeilen() === $da - 1, 'mit dem Dokument gelöscht');
+check(str_contains((string)json_encode(PraxisherzDokumente\Auskunft::sammeln()['fristen'], JSON_UNESCAPED_UNICODE), '"was":"Vorgemerkte Erinnerungen (Anlass und Termin; der Eintrag im Recall bleibt)","nach":"dem Löschen des Dokuments"'), 'Übersichten nennen die Frist');
+
 // ---- NIE von selbst (Wunsch des Nutzers) ------------------------------------------------------------------------------------------------
 $ruhig = static function (string $was) use ($dateien, $zeilen, $n0): void { check($dateien() === [] && $zeilen() === $n0, "$was merkt nie etwas für den Recall vor"); };
 Ki::speichern($k, ['anbieter' => 'a1b2c3d4']);

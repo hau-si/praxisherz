@@ -771,7 +771,8 @@ $ada = ['nummer' => '8105', 'vorname' => 'Ada', 'nachname' => 'Anders', 'geburt'
 foreach ([["m", "t2med", "male", "15"], ["", "beide", "", "25"]] as [$g, $wahl, $soll, $tel]) {
     Verzeichnis::speichern($anders, $ada, 'patient', 'Test');
     $gl(["8105;;Bert;Fremd;06.06.1966;$g;030 12345$tel"]); Verzeichnis::abgleich(true, $wahl);
-    check($ges('8105') === $soll && Verzeichnis::nachPatientennummer('8105')['nachname'] === 'Fremd' && !isset(Verzeichnis::herkunft(Verzeichnis::eintrag($anders))['geschlecht']), "andere Person übernommen ($wahl): " . $ges('8105'));
+    check($ges('8105') === $soll && Verzeichnis::nachPatientennummer('8105')['nachname'] === 'Fremd' && !isset(Verzeichnis::herkunft(Verzeichnis::nachPatientennummer('8105'))['geschlecht']), "andere Person übernommen ($wahl): " . $ges('8105'));
+    $anders = (int)Verzeichnis::nachPatientennummer('8105')['rid'];
 }
 // Dieselbe Person mit hier berichtigtem Geburtsdatum: wird ergänzt; von Hand gewähltes bleibt auch, wenn T2med das Geburtsdatum ändert
 $gl(['8106;;Ina;Datum;02.02.1980;;030 1234506']); Verzeichnis::abgleich(true, 't2med');

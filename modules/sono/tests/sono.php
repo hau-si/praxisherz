@@ -789,4 +789,21 @@ check(\PraxisherzSono\Ansicht::namensteile(['name' => 'Max Mustermann']) === ['M
     && \PraxisherzSono\Ansicht::namensteile(['name' => 'Beispiel']) === ['Beispiel', '']
     && \PraxisherzSono\Ansicht::namensteile(['name' => 'Erika von der Beispiel']) === ['von der Beispiel', 'Erika']
     && \PraxisherzSono\Ansicht::namensteile(['name' => 'Max Peter Mustermann']) === ['Mustermann', 'Max Peter'], 'Nachname und Vorname für die Patientenkarte');
+// Patientennummer neu vergeben: Untersuchung, Vorbefund und Dauerdiagnose der früheren Person gehören nicht zur neuen; nach einer Heirat schon
+$frueher = ['pid' => '', 'nummer' => '8801', 'name' => 'Pia Vorher', 'vorname' => 'Pia', 'nachname' => 'Vorher', 'geburtsdatum' => '1950-02-01', 'geschlecht' => 'female'];
+$sf = Studien::anlegen($frueher, 'echo', 0, 'hand', 'anna');
+Speicher::pdo()->exec("UPDATE studien SET status = 'uebertragen', erstellt = erstellt - 100 WHERE id = $sf");
+Speicher::pdo()->prepare("INSERT INTO gesendet (studie, patient, art, schluessel, rel, zeit) VALUES (?, 'n:8801', 'dx', 'K76.0', 'dauerhaft', ?)")->execute([$sf, time() - 100]);
+$heirat = Studien::eins(Studien::anlegen(['nachname' => 'Neuname', 'name' => 'Pia Neuname'] + $frueher, 'echo', 0, 'hand', 'anna'));
+$neuer = Studien::eins(Studien::anlegen(['nummer' => '8801', 'name' => 'Max Nachfolger', 'vorname' => 'Max', 'nachname' => 'Nachfolger', 'geburtsdatum' => '1980-09-09', 'geschlecht' => 'male'] + $frueher, 'echo', 0, 'hand', 'anna'));
+check(array_column(Studien::vorher($heirat), 'id') === [$sf] && Studien::gleicherPatient($heirat, Studien::eins($sf)), 'Heirat: Voruntersuchung bleibt');
+check(Studien::vorher($neuer) === [] && !Studien::gleicherPatient($neuer, Studien::eins($sf)), 'andere Person: keine Voruntersuchung');
+check(Uebertragung::dauerSeit($heirat, 'K76.0') > 0, 'Dauerdiagnose schon geschickt');
+mkdir("$dir/verz2"); PraxisherzPatienten::$ordner = "$dir/verz2"; PraxisherzPatienten::verzeichnis();
+foreach (['8801;Pia;Vorher;01.02.1950;', '8801;Max;Nachfolger;09.09.1980;'] as $z) {
+    $V::$ordner = "$dir/verz2"; $V::$nurLesen = false; $V::zuruecksetzen();
+    $V::importAblegen("Patientennummer;Vorname;Nachname;Geburtsdatum;Telefon (Privat)\n$z\n"); $V::abgleich(true);
+}
+PraxisherzPatienten::verzeichnis();
+check(Uebertragung::dauerSeit($neuer, 'K76.0') === 0, 'andere Person: ihre Dauerdiagnose geht an T2med');
 echo "Sono: Fachlogik in Ordnung\n";

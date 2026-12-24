@@ -46,7 +46,10 @@ final class Karte {
         if ($patient['nur_nummer'] ?? false) $person = '';            // Namensvetter mit gleichem Geburtsdatum: nur die Nummer zählt
         if ($nr === '' && $person === '') return null;
         $teil = []; $werte = [];
-        if ($nr !== '') { $teil[] = 'e.nummer_hash = ?'; $werte[] = $nr; }
+        // Ging die Nummer inzwischen an jemand anderen, zählt nur, was er selbst unterschrieben hat (method_exists: ältere Basis)
+        $seit = $nr !== '' && method_exists('PraxisherzPatienten', 'nummerSeit') ? \PraxisherzPatienten::nummerSeit($patient['nummer']) : 0;
+        if ($seit > 0) { $teil[] = 'e.nummer_hash = ? AND (e.unterschrieben >= CAST(? AS INTEGER) OR e.person_hash = ?)'; array_push($werte, $nr, $seit, $person !== '' ? $person : '-'); }
+        elseif ($nr !== '') { $teil[] = 'e.nummer_hash = ?'; $werte[] = $nr; }
         if ($person !== '') { $teil[] = 'e.person_hash = ?' . ($nr !== '' ? " AND e.nummer_hash = ''" : ''); $werte[] = $person; }
         $alt = [];
         if ($person !== '') {

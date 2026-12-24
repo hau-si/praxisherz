@@ -127,8 +127,9 @@ final class Uebertragung {
 
     /** Wann ging diese Dauerdiagnose für den Patienten schon an T2med? 0 = noch nie. */
     public static function dauerSeit(array $s, string $icd): int {
-        $q = Speicher::pdo()->prepare("SELECT MIN(zeit) FROM gesendet WHERE patient = ? AND art = 'dx' AND schluessel = ? AND rel = 'dauerhaft'");
-        $q->execute([self::patientKennung($s), $icd]);
+        $q = Speicher::pdo()->prepare("SELECT MIN(zeit) FROM gesendet WHERE patient = ? AND art = 'dx' AND schluessel = ? AND rel = 'dauerhaft' AND zeit >= CAST(? AS INTEGER)");
+        // Davor gehörte die Patientennummer jemand anderem (method_exists: ältere Basis)
+        $q->execute([self::patientKennung($s), $icd, method_exists('PraxisherzPatienten', 'nummerSeit') ? \PraxisherzPatienten::nummerSeit((string)$s['nummer']) : 0]);
         return (int)$q->fetchColumn();
     }
 

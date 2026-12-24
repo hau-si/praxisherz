@@ -309,4 +309,21 @@ check(Patientenpost::abgleichen($k) === 0 && Faxen::eins($vor)['status'] === 'wa
 flock($sperre, LOCK_UN); fclose($sperre);
 check(Patientenpost::abgleichen($k) === 1 && Faxen::eins($vor)['status'] === 'fehler', 'danach läuft der Abgleich');
 
+// Entwurf wartet auf die Einwilligung, dann geht die Patientennummer beim Einlesen aus T2med an jemand anderen, und der willigt ein: nichts geht hinaus, schon gar nicht an ihn
+$v = \Praxisherz\Core\Verzeichnis::class;
+mkdir("$dir/buch"); PraxisherzPatienten::$ordner = "$dir/buch"; PraxisherzPatienten::$meldungen = "$dir/patienten-spool"; PraxisherzPatienten::verzeichnis();
+$schreiben = static function (callable $f) use ($v, $dir): void { $v::$ordner = "$dir/buch"; $v::$nurLesen = false; $v::zuruecksetzen(); $f(); PraxisherzPatienten::verzeichnis(); };
+$einlesen = static fn(string $zeile) => $schreiben(static function () use ($v, $zeile): void { $v::importAblegen("Patientennummer;Vorname;Nachname;Geburtsdatum;Telefon (Privat);E-Mail\n$zeile\n"); $v::abgleich(true); });
+$einlesen('4711;Pia;Vorher;01.02.1950;;vorher@example.org');
+$w = Faxen::druckAblegen(Patientenpost::DRUCKER, $brief, 'Befund Vorher');
+Patientenpost::patientSetzen($w, ['nachname' => 'Vorher', 'vorname' => 'Pia', 'geburtsdatum' => '01.02.1950', 'nummer' => '4711', 'quelle' => 'telefonbuch'], 'Anna Muster');
+Patientenpost::einwilligungAnfordern($w, ['email' => 'vorher@example.org', 'handy' => ''], $anna, 'Praxis Dr. Beispiel');
+$meldungen();
+$einlesen('4711;Max;Nachfolger;09.09.1980;;nachfolger@example.org');
+$schreiben(static fn() => $v::einwilligungSetzen((int)$v::nachPatientennummer('4711')['rid'], 'ja', 'fragebogen', 'Patient', time() + 5, 'email'));
+foreach (glob("$dir/nachrichten/*") ?: [] as $f) unlink($f);
+Patientenpost::abgleichen($k);
+check(Patientenpost::ohneRueckfrage(Patientenpost::zentral(['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Nachfolger', 'geburtsdatum' => '1980-09-09'])), 'der Neue hat eingewilligt');
+check(Faxen::eins($w)['status'] === 'entwurf' && !glob("$dir/nachrichten/*.json") && Patientenpost::zentral(Patientenpost::patient(Faxen::eins($w))) === null, 'nichts an die andere Person');
+
 echo "dokumente: E-Mail an Patienten ok\n";

@@ -30,15 +30,23 @@ final class Database {
             \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
             \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
         ]);
-        foreach (self::PRAGMAS as $name => $wert) $this->pdo->exec("PRAGMA $name=$wert");
+        foreach (self::PRAGMAS as $name => $wert) {
+            // Nur bei einer neuen Datei wechselt das Journal; dabei wartet SQLite nicht auf andere, die sie im selben Augenblick anlegen.
+            for ($bis = microtime(true) + 10; ; ) try { $this->pdo->exec("PRAGMA $name=$wert"); break; } catch (\PDOException $e) { if (!in_array($e->errorInfo[1] ?? 0, [5, 6, 15], true) || microtime(true) > $bis) throw $e; usleep(20000); }
+        }
     }
 
     /** Bringt die Datenbank auf VERSION. Eine neuere Datenbank (spätere Basis) wird nicht angefasst. */
     public function migrate(): void {
-        $stand = (int)$this->pdo->query('PRAGMA user_version')->fetchColumn();
+        $lesen = fn(): int => (int)$this->pdo->query('PRAGMA user_version')->fetchColumn();
+        $stand = $lesen();
         if ($stand === self::VERSION) return;
         if ($stand > self::VERSION) throw new \RuntimeException('Datenbank ist neuer als die Basis.');
-        $this->transaction(function () use ($stand): void {
+        // Seiten und Dienste öffnen die Datei nach dem Update gleichzeitig: Umstellen darf nur einer, die anderen warten und finden sie fertig vor.
+        $this->pdo->exec('PRAGMA busy_timeout=30000');
+        $this->transaction(function () use ($lesen): void {
+            $stand = $lesen();
+            if ($stand >= self::VERSION) return;
             $schema = file_get_contents(__DIR__ . '/schema.sql');
             $this->pdo->exec($schema === false ? '' : $schema);
             if ($stand > 0 && $stand < 3) $this->modulrechteUebernehmen();
@@ -47,6 +55,7 @@ final class Database {
             if ($stand > 0 && $stand < 10) $this->rueckVorgabeLoesen();
             $this->pdo->exec('PRAGMA user_version=' . self::VERSION);
         });
+        $this->pdo->exec('PRAGMA busy_timeout=' . self::PRAGMAS['busy_timeout']);
     }
 
     /** Bis Version 2 gab es nur kopierte Rechte je Modul (user_modules): sie gelten jetzt als Einzelrechte ohne Rolle, nichts ändert sich für die Benutzer. */

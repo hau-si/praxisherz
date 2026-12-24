@@ -140,7 +140,7 @@ final class Vertraege {
 
     /**
      * Gültige Verträge dieses Patienten, neueste zuerst, ganz kassierte am Ende. Gleicher Patient heißt: dieselbe Patientennummer; kennt eine Seite sie
-     * nicht, derselbe Name mit Geburtsdatum. Zwei verschiedene Nummern sind nie derselbe Patient.
+     * nicht, derselbe Name mit Geburtsdatum. Zwei verschiedene Nummern sind nie derselbe Patient, eine neu vergebene Nummer auch nicht.
      * ids = Leistungen im Katalog, offen = davon noch nicht mit diesem Vertrag kassiert, rest = Betrag abzüglich des schon Kassierten.
      * bis = letzter Tag eines Vertrags über alle Behandlungen eines Zeitraums ('' = eine Behandlung): Bis dahin bleibt alles offen und der Betrag gilt je Zahlung.
      * $besuch = laufender Besuch: Seine offene Überweisung verbraucht darin nichts, denn eine neue Zahlung tritt an ihre Stelle (App::numberIssued).
@@ -152,6 +152,9 @@ final class Vertraege {
         $zeilen = $this->db->query("SELECT * FROM vertraege WHERE weg=0 AND ((bis='' AND am > CAST(? AS INTEGER)) OR bis >= ?) AND ((nummer<>'' AND nummer=?) OR (person<>'' AND person=?)) ORDER BY am DESC, kennung",
             [time() - $this->tage() * 86400, $this->heute(), $n, $p])->fetchAll();
         $zeilen = array_values(array_filter($zeilen, static fn(array $z): bool => $n === '' || $z['nummer'] === '' || $z['nummer'] === $n));
+        // Ging die Patientennummer beim Einlesen aus T2med an jemand anderen, zählt nur, was er selbst unterschrieben hat (method_exists: ältere Basis)
+        $seit = $n !== '' && $zeilen && method_exists('PraxisherzPatienten', 'nummerSeit') ? \PraxisherzPatienten::nummerSeit($nummer) : 0;
+        if ($seit > 0) $zeilen = array_values(array_filter($zeilen, static fn(array $z): bool => $z['nummer'] === '' || (int)$z['am'] >= $seit || ($p !== '' && $z['person'] === $p)));
         if (!$zeilen) return [];
         $katalog = $this->db->query('SELECT id, label, goae_code FROM services WHERE active=1')->fetchAll();
         $aus = $fertig = [];

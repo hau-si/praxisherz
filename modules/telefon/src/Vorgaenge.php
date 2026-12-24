@@ -584,11 +584,13 @@ final class Vorgaenge {
         return $nummer !== '' ? Verzeichnis::nachPatientennummer($nummer) : null;
     }
 
-    /** Patientennummer der Wahl, auch wenn das Verzeichnis sie gerade nicht (mehr) kennt; '' = niemand gewählt. */
+    /** Patientennummer der Wahl, auch wenn das Verzeichnis sie gerade nicht (mehr) kennt; '' = niemand gewählt oder die Nummer gehört inzwischen jemand anderem. */
     public static function gewaehlteNummer(\PraxisherzModul $k, array $v): string {
         $n = $v['stand']['patient']['n'] ?? null;
         if (!is_string($n) || $n === '') return '';
-        try { return $k->entschluesseln($n, 'vorgaenge-patient'); } catch (\Throwable) { return ''; }
+        try { $n = $k->entschluesseln($n, 'vorgaenge-patient'); } catch (\Throwable) { return ''; }
+        // Seit der Wahl ging die Nummer beim Einlesen an jemand anderen: Gemeint war der Frühere (method_exists: ältere Basis)
+        return method_exists('PraxisherzPatienten', 'nummerSeit') && \PraxisherzPatienten::nummerSeit($n) > (int)($v['stand']['patient']['zeit'] ?? 0) ? '' : $n;
     }
 
     /**

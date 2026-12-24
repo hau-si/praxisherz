@@ -2512,6 +2512,15 @@ final class PraxisherzPatienten {
     }
 
     /**
+     * Seit wann gehört diese Patientennummer der Person im Verzeichnis (0 = schon immer oder nicht bekannt)? Was ein Modul nur unter der Nummer gemerkt hat, gilt
+     * erst ab dann: Davor gehörte sie jemand anderem.
+     */
+    public static function nummerSeit(string $nummer): int {
+        $k = $nummer !== '' ? self::verzeichnis() : null;
+        try { return $k ? $k::nummerSeit($nummer) : 0; } catch (\PDOException) { return 0; }
+    }
+
+    /**
      * Geschlecht laut Verzeichnis: male | female | other, '' = nicht bekannt, kein Zugang oder der Patient ist nicht sicher derselbe. Nur zum Füllen
      * leerer Felder; Angaben aus dem Aufruf von T2med gehen vor. Ältere Basis: ''.
      */

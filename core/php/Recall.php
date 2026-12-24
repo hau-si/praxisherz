@@ -835,8 +835,11 @@ final class Recall {
         $this->merken();
         $this->anlaesseMelden();
         [$o['gesendet'], $o['fehler']] = $this->ergebnisse($jetzt);
-        // Im Verzeichnis gelöschte Patienten: ihre Einträge gehen mit.
-        if ($this->verzeichnisDa()) $this->tun("DELETE FROM posten WHERE stand <> 'unterwegs' AND rid NOT IN (SELECT rid FROM v.patienten WHERE art = 'patient')");
+        // Im Verzeichnis gelöschte Patienten und solche, deren Nummer beim Einlesen an jemand anderen ging (der hat eine neue Kennung): ihre Einträge gehen mit.
+        if ($this->verzeichnisDa()) {
+            $this->tun("DELETE FROM posten WHERE stand <> 'unterwegs' AND rid NOT IN (SELECT rid FROM v.patienten WHERE art = 'patient')");
+            $this->tun("DELETE FROM abbestellt WHERE rid NOT IN (SELECT rid FROM v.patienten WHERE art = 'patient')");
+        }
         if ($this->wartend() === 0 || $this->hindernis($jetzt) !== '') return $o;
         $e = $this->einstellungen();
         $abstand = 3600 / $e['je_stunde'];

@@ -535,7 +535,12 @@ final class Dokumente {
         else return [];
         $s = Speicher::pdo()->prepare('SELECT ' . self::spalten() . " FROM dokumente WHERE $wo AND id != ? AND status NOT IN ('papierkorb','neu') ORDER BY (absender != '' AND absender = ?) DESC, eingang DESC LIMIT " . max(1, min(20, $max)));
         $s->execute([...$w, (int)$d['id'], (string)$d['absender']]);
-        return $s->fetchAll();
+        // Neu vergebene Patientennummer: Dokumente der früheren Person gehören nicht dazu (method_exists: ältere Basis)
+        $k = 'Praxisherz\\Core\\Verzeichnis';
+        if (class_exists('PraxisherzPatienten')) \PraxisherzPatienten::verzeichnis();      // lädt die Klasse der Basis
+        if ($d['p_pid'] !== '' || !method_exists($k, 'anderePerson')) return $s->fetchAll();
+        $p = static fn(array $x): array => ['vorname' => (string)$x['p_vorname'], 'nachname' => (string)$x['p_nachname'], 'geburt' => (string)$x['p_geb']];
+        return array_values(array_filter($s->fetchAll(), static fn(array $x): bool => !$k::anderePerson($p($d), $p($x))));
     }
 
     // ---- Erledigen, Papierkorb -----------------------------------------------------------------------------------

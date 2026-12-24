@@ -83,7 +83,10 @@ final class Datenschutz {
         [$nr, $person] = self::werte($patient);
         if ($patient['nur_nummer'] ?? false) $person = '';            // Namensvetter mit gleichem Geburtsdatum: nur die Nummer zählt
         $teil = $werte = [];
-        if ($nr !== '') { $teil[] = 'nummer_hash = ?'; $werte[] = $nr; }
+        // Ging die Nummer inzwischen an jemand anderen, zählt nur, was er selbst unterschrieben hat (method_exists: ältere Basis)
+        $seit = $nr !== '' && method_exists('PraxisherzPatienten', 'nummerSeit') ? \PraxisherzPatienten::nummerSeit((string)$patient['nummer']) : 0;
+        if ($seit > 0) { $teil[] = '(nummer_hash = ? AND (unterschrieben >= CAST(? AS INTEGER) OR person_hash = ?))'; array_push($werte, $nr, $seit, $person !== '' ? $person : '-'); }
+        elseif ($nr !== '') { $teil[] = 'nummer_hash = ?'; $werte[] = $nr; }
         if ($person !== '') { $teil[] = '(person_hash = ?' . ($nr !== '' ? " AND nummer_hash = ''" : '') . ')'; $werte[] = $person; }
         return $teil ? ['(' . implode(' OR ', $teil) . ')', $werte] : null;
     }

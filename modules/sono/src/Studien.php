@@ -679,14 +679,22 @@ final class Studien {
         }
         $q = $pdo->prepare('SELECT s.*, (SELECT COUNT(*) FROM bilder b WHERE b.studie = s.id) AS bilder FROM studien s WHERE (' . implode(' OR ', $wo) . ") AND s.id != ? AND s.erstellt <= CAST(? AS INTEGER) AND s.status NOT IN ('abgebrochen', 'warteliste') ORDER BY s.erstellt DESC LIMIT " . max(1, $grenze));
         $q->execute([...$werte, $s['id'], $s['erstellt']]);
-        return $q->fetchAll();
+        return array_values(array_filter($q->fetchAll(), static fn(array $x): bool => !self::anderePerson($s, $x)));
+    }
+
+    /** Gleiche Nummer, aber klar jemand anderes (Nummer neu vergeben, Verzeichnis der Basis)? method_exists: ältere Basis. */
+    private static function anderePerson(array $a, array $b): bool {
+        \PraxisherzPatienten::verzeichnis();
+        if (!method_exists('Praxisherz\\Core\\Verzeichnis', 'anderePerson')) return false;
+        $p = static fn(array $s): array => ['vorname' => (string)($s['vorname'] ?? ''), 'nachname' => (string)($s['nachname'] ?? '') !== '' ? (string)$s['nachname'] : (string)($s['name'] ?? ''), 'geburt' => (string)($s['geburtsdatum'] ?? '')];
+        return \Praxisherz\Core\Verzeichnis::anderePerson($p($a), $p($b));
     }
 
     /** Gehören zwei Untersuchungen zum selben Patienten? (Schutz für Vergleich und Übernahme; gleiche Regel wie `vorher`.) */
     public static function gleicherPatient(array $a, array $b): bool {
         $na = self::nummerGleich((string)$a['nummer']);
         $nb = self::nummerGleich((string)$b['nummer']);
-        if ($na !== '' && $nb !== '') return $na === $nb;
+        if ($na !== '' && $nb !== '') return $na === $nb && !self::anderePerson($a, $b);
         if ($a['geburtsdatum'] === '' || $a['geburtsdatum'] !== $b['geburtsdatum']) return false;
         if (trim((string)$a['name']) !== '' && mb_strtolower($a['name']) === mb_strtolower($b['name'])) return true;
         return ($a['nachname'] ?? '') !== '' && mb_strtolower((string)$a['nachname']) === mb_strtolower((string)($b['nachname'] ?? '')) && mb_strtolower((string)($a['vorname'] ?? '')) === mb_strtolower((string)($b['vorname'] ?? ''));

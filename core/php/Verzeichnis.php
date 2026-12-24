@@ -1342,6 +1342,11 @@ final class Verzeichnis {
     /** Namensvorsätze, die beim Vergleich fehlen dürfen („Jonas Muster“ = „Jonas von Muster“). */
     private const VORSATZ = ['von', 'van', 'de', 'der', 'den', 'zu', 'zur', 'vom', 'di', 'da', 'del', 'le', 'la', 'ten', 'ter'];
 
+    /** Buchstaben mit Akzent, die je nach Programm auch ohne ihn dastehen (nur für anderePerson; suchname() kennt die häufigsten). */
+    private const AKZENTE = ['â' => 'a', 'ã' => 'a', 'å' => 'a', 'ă' => 'a', 'ą' => 'a', 'ç' => 'c', 'ć' => 'c', 'č' => 'c', 'ď' => 'd', 'đ' => 'd', 'ê' => 'e', 'ë' => 'e', 'ę' => 'e', 'ě' => 'e', 'ğ' => 'g', 'í' => 'i', 'ì' => 'i',
+        'î' => 'i', 'ï' => 'i', 'ı' => 'i', 'ł' => 'l', 'ñ' => 'n', 'ń' => 'n', 'ň' => 'n', 'ó' => 'o', 'ò' => 'o', 'ô' => 'o', 'õ' => 'o', 'ő' => 'o', 'ø' => 'o', 'ř' => 'r', 'ś' => 's', 'š' => 's', 'ş' => 's', 'ș' => 's', 'ť' => 't',
+        'ţ' => 't', 'ț' => 't', 'ú' => 'u', 'ù' => 'u', 'û' => 'u', 'ů' => 'u', 'ű' => 'u', 'ý' => 'y', 'ź' => 'z', 'ż' => 'z', 'ž' => 'z'];
+
     /** Wörter eines Namensteils in ihrer Reihenfolge, ohne Titel (erster Vorname = [0]). */
     private static function woerter(string $s): array {
         return array_values(array_diff(array_filter(preg_split('/[^a-z0-9]+/', self::suchname('', $s)) ?: [], fn($t) => $t !== ''), self::TITEL));
@@ -1362,7 +1367,8 @@ final class Verzeichnis {
     public static function finden(string $nummer, string $vorname, string $nachname, string $geburt): ?array {
         $db = self::db();
         if (!$db) return null;
-        if ($nummer !== '' && ($e = self::nachPatientennummer($nummer))) return $e;
+        // Steht hinter der Nummer inzwischen jemand anderes (neu vergeben), ist der Gesuchte nicht dabei: Kontakt und Einwilligungen gehören einem Fremden.
+        if ($nummer !== '' && ($e = self::nachPatientennummer($nummer))) return self::anderePerson(['vorname' => $vorname, 'nachname' => $nachname, 'geburt' => $geburt], $e) ? null : $e;
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geburt) || trim($vorname . $nachname) === '') return null;
         $st = $db->prepare("SELECT rid, vorname, nachname FROM patienten WHERE art = 'patient' AND geburt = ? LIMIT 200");
         $st->execute([$geburt]);
@@ -1426,12 +1432,12 @@ final class Verzeichnis {
     }
 
     /**
-     * Dieselbe Person? Zwei Patientennummern entscheiden allein; fehlt eine, müssen alle Namensteile UND das Geburtsdatum gleich sein. Nie raten:
+     * Dieselbe Person? Zwei Patientennummern entscheiden allein (außer die Nummer gehört inzwischen klar jemand anderem, anderePerson); fehlt eine, müssen alle Namensteile UND das Geburtsdatum gleich sein. Nie raten:
      * nur Name, nur Geburtsdatum oder ein ähnlicher Name genügen nicht.
      */
     public static function dieselbePerson(array $a, array $b): bool {
         $a = self::angaben($a); $b = self::angaben($b);
-        if ($a['nummer'] !== '' && $b['nummer'] !== '') return $a['nummer'] === $b['nummer'];
+        if ($a['nummer'] !== '' && $b['nummer'] !== '') return $a['nummer'] === $b['nummer'] && !self::anderePerson($a, $b);
         if ($a['geburtsdatum'] === '' || $a['geburtsdatum'] !== $b['geburtsdatum']) return false;
         $t = self::namensTeile($a['vorname'], $a['nachname']);
         return count($t) > 1 && $t === self::namensTeile($b['vorname'], $b['nachname']);
@@ -1491,6 +1497,8 @@ final class Verzeichnis {
         $nurNummer = ($m['nur_nummer'] ?? false) === true;
         $e = $nurNummer ? self::nachPatientennummer($nr) : self::finden($nr, $vor, $nach, $geb);
         if ($nurNummer && ($nr === '' || ($e && $e['geburt'] !== '' && $geb !== $e['geburt']))) return 'nummer';
+        // Verspätete Meldung (z. B. eine Antwort auf einen Fragebogen) zu einer Nummer, die inzwischen jemand anderem gehört (finden)
+        if (!$e && $nr !== '' && self::nachPatientennummer($nr)) return 'nummer';
         $db = self::schreiben();
         $neu = false;
         // nur_neu (Eingabe von Hand mit Patientennummer oder GDT-Auftrag, Wunsch des Nutzers 23.12.2026): legt nur Fehlendes an, ändert sonst nichts
@@ -2367,14 +2375,17 @@ final class Verzeichnis {
      * geändert → aus T2med übernehmen; von Hand geändert und in T2med anders → „abweichend“, es gilt $wahl für alle:
      * t2med = übernehmen, hand = verwerfen (eigene Fassung bleibt), beide = zusammenführen (Name, Geburtsdatum und E-Mail aus T2med –
      * ohne Adresse dort bleibt die eigene –, Nummern beider Seiten). Patienten aus T2med, die in der Liste fehlen, bleiben, außer $fehlendeEntfernen. Feste Nummern werden nie berührt.
-     * Liefert Zahlen (neu, gleich, geaendert, abweichend, fehlen, verstorben, ohne_nummer, ohne_telefon, unklar) und Beispiele.
+     * Steht hinter der Nummer jemand anderes (anderePerson), wird nichts übernommen oder zusammengeführt: Der frühere Eintrag geht ganz, die neue Person
+     * bekommt einen eigenen (nur bei „hand“ bleibt ein von Hand geänderter, wie er ist).
+     * Liefert Zahlen (neu, gleich, geaendert, abweichend, andere = ohne Rückfrage, andere_eigen = davon in abweichend, ersetzt = beim Einlesen ersetzte, fehlen, verstorben, ohne_nummer,
+     * ohne_telefon, unklar) und Beispiele.
      */
-    public static function abgleich(bool $anwenden = false, string $wahl = 't2med', bool $fehlendeEntfernen = false): array {
+    public static function abgleich(bool $anwenden = false, string $wahl = 't2med', bool $fehlendeEntfernen = false, string $wer = ''): array {
         if (!self::importOffen() || self::importArt() !== 'alle') throw new \InvalidArgumentException('Es liegt keine Liste zum Einlesen bereit. Bitte die Datei noch einmal hochladen.');
         if (!in_array($wahl, ['t2med', 'hand', 'beide'], true)) throw new \InvalidArgumentException('Bitte wählen, was mit den abweichenden Einträgen geschehen soll.');
         $s = (array)self::importStand();
         if (!$anwenden && is_array($s['vorschau'] ?? null)) return $s['vorschau'];
-        $o = self::abgleichRechnen($s, $anwenden, $wahl, $fehlendeEntfernen);
+        $o = self::abgleichRechnen($s, $anwenden, $wahl, $fehlendeEntfernen, $wer);
         if ($anwenden) self::importAbbrechen();
         else self::importStandSchreiben(['vorschau' => $o] + $s);
         return $o;
@@ -2445,7 +2456,7 @@ final class Verzeichnis {
      * Der Vergleich selbst, speicherschonend für große Listen: Unveränderte (Prüfsumme der T2med-Fassung gleich) zählt die Datenbank;
      * nur neue und geänderte Patienten laufen stapelweise durch PHP.
      */
-    private static function abgleichRechnen(array $s, bool $anwenden, string $wahl, bool $fehlendeEntfernen): array {
+    private static function abgleichRechnen(array $s, bool $anwenden, string $wahl, bool $fehlendeEntfernen, string $wer = ''): array {
         $db = self::schreiben();
         $vorwahl = self::einstellungen()['ortsvorwahl'];
         $db->exec('CREATE INDEX IF NOT EXISTS patienten_nummer ON patienten(nummer)');
@@ -2453,7 +2464,7 @@ final class Verzeichnis {
         // Zu einer Patientennummer gilt der älteste Eintrag (falls es aus früheren Fassungen doppelte gibt).
         $zu = "p.rid = (SELECT MIN(x.rid) FROM patienten x WHERE x.art = 'patient' AND x.nummer = i.nummer)";
         $o = ['zeilen' => $zahl('SELECT COUNT(*) FROM imp'), 'neu' => 0, 'gleich' => $zahl("SELECT COUNT(*) FROM imp i JOIN patienten p ON $zu WHERE p.t2stand = i.stand"),
-            'geaendert' => 0, 'abweichend' => 0, 'fehlen' => 0, 'verstorben' => (int)$s['verstorben'], 'ohne_nummer' => (int)$s['ohne_nummer'], 'doppelt' => (int)$s['doppelt'],
+            'geaendert' => 0, 'abweichend' => 0, 'andere' => 0, 'andere_eigen' => 0, 'ersetzt' => 0, 'andere_liste' => [], 'fehlen' => 0, 'verstorben' => (int)$s['verstorben'], 'ohne_nummer' => (int)$s['ohne_nummer'], 'doppelt' => (int)$s['doppelt'],
             'ohne_telefon' => $zahl("SELECT COUNT(*) FROM imp WHERE nummern = '[]'"), 'unklar' => $zahl('SELECT IFNULL(SUM(unklar), 0) FROM imp'), 'beispiele' => [], 'fehlende' => [],
             'mit_email' => $zahl("SELECT COUNT(*) FROM imp WHERE email <> ''"), 'email_spalten' => self::emailSpalten((array)($s['kopf'] ?? [])), 'kontakt_bleibt' => 0,
             'mit_geschlecht' => $zahl("SELECT COUNT(*) FROM imp WHERE geschlecht <> ''"), 'geschlecht_spalte' => self::geschlechtSpalte((array)($s['kopf'] ?? [])) !== null];
@@ -2476,11 +2487,23 @@ final class Verzeichnis {
                 $db->exec("DELETE FROM patienten WHERE rid IN (SELECT p.rid $fehlt)");
             }
         }
-        $neuP = $db->prepare("INSERT INTO patienten (rid, id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, t2stand, email, geschlecht) VALUES (" . self::RID_NEU . ", ?, ?, ?, ?, ?, ?, 'patient', 't2med', 0, ?, ?, ?)");
+        $neuP = $db->prepare("INSERT INTO patienten (rid, id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, t2stand, email, geschlecht, herkunft) VALUES (" . self::RID_NEU . ", ?, ?, ?, ?, ?, ?, 'patient', 't2med', 0, ?, ?, ?, ?)");
         $aendern = $db->prepare("UPDATE patienten SET vorname = ?, nachname = ?, geburt = ?, suchname = ?, quelle = 't2med', hand = ?, t2stand = ?, email = ?, herkunft = ? WHERE rid = ?");
-        $ohneG = $db->prepare("UPDATE patienten SET geschlecht = '', anschrift = '', heim = 0, heim_bereich = 0, zimmer = '' WHERE rid = ?");      // hinter der Nummer steht jetzt jemand anderes
-        $ohneT = $db->prepare('DELETE FROM t2med_offen WHERE rid = ?');
-        $ohneA = $db->prepare('DELETE FROM auskunft WHERE rid = ?');
+        // $ersetzen: Hinter der Nummer steht jemand anderes – neuer Eintrag mit eigener Kennung statt des alten. So bleibt nichts zurück, auch was anderswo an der Kennung hängt (Recall, offene Seiten, Telefon).
+        $idFrei = $db->prepare("UPDATE patienten SET id = 'h:' || lower(hex(randomblob(8))) WHERE id = ?");      // trägt noch jemand, dessen Patientennummer von Hand geändert wurde
+        $anlegen = static function (string $nr, array $c, string $geschlecht, string $stand, array $herkunft = []) use ($db, $idFrei, $neuP, $vorwahl): int {
+            $idFrei->execute(['nr:' . $nr]);
+            $neuP->execute(['nr:' . $nr, $nr, $c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), $stand, $c['email'], $geschlecht, $herkunft ? (string)json_encode($herkunft) : '']);
+            $rid = (int)$db->lastInsertId();
+            self::nummernSchreiben($db, $rid, $c['nummern'], $vorwahl, true);
+            return $rid;
+        };
+        $wegT = $db->prepare('DELETE FROM telefone WHERE rid = ?');
+        $wegP = $db->prepare('DELETE FROM patienten WHERE rid = ?');      // Notizzettel, Verlauf, Auskunftspersonen und t2med_offen nehmen die Auslöser mit
+        $ersetzen = static function (int $rid, string $nr, array $c, string $geschlecht, string $stand) use ($db, $wegT, $wegP, $anlegen, $wer): void {
+            $wegT->execute([$rid]); $wegP->execute([$rid]);
+            self::vermerk($db, $anlegen($nr, $c, $geschlecht, $stand, ['nummer_seit' => ['t2med', time()]]), $wer !== '' ? $wer : 'Liste aus T2med', 'Andere Person hinter dieser Nummer, Angaben entfernt');
+        };
         $merken = $db->prepare("UPDATE patienten SET quelle = 't2med', hand = ?, t2stand = ? WHERE rid = ?");
         $telefone = $db->prepare('SELECT original, art FROM telefone WHERE rid = ? ORDER BY rowid');
         $stapel = $db->prepare("SELECT i.rowid AS zeile, i.nummer, i.vorname, i.nachname, i.geburt, i.nummern, i.stand, i.email, i.geschlecht, p.rid, p.vorname AS p_vorname, p.nachname AS p_nachname, p.geburt AS p_geburt, p.email AS p_email, p.herkunft AS p_herkunft, p.quelle, p.hand, p.t2stand
@@ -2496,16 +2519,24 @@ final class Verzeichnis {
                 $c = ['vorname' => $z['vorname'], 'nachname' => $z['nachname'], 'geburt' => $z['geburt'], 'email' => (string)$z['email'], 'nummern' => (array)json_decode((string)$z['nummern'], true)];
                 if ($z['rid'] === null) {
                     $o['neu']++;
-                    if ($anwenden) {
-                        $neuP->execute(['nr:' . $nr, $nr, $c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), $stand, $c['email'], (string)$z['geschlecht']]);
-                        self::nummernSchreiben($db, (int)$db->lastInsertId(), $c['nummern'], $vorwahl, true);
-                    }
+                    if ($anwenden) $anlegen($nr, $c, (string)$z['geschlecht'], $stand);
                     continue;
                 }
                 $rid = (int)$z['rid'];
                 $telefone->execute([$rid]);
                 $a = ['vorname' => $z['p_vorname'], 'nachname' => $z['p_nachname'], 'geburt' => $z['p_geburt'], 'email' => (string)$z['p_email'], 'nummern' => $telefone->fetchAll()];
                 $eigen = (int)$z['hand'] === 1 || $z['quelle'] === 'hand';
+                $beispiel = static fn(): array => ['rid' => $rid, 'nummer' => $nr, 'hier' => ['vorname' => $a['vorname'], 'nachname' => $a['nachname'], 'geburt' => $a['geburt'], 'email' => $a['email'], 'telefone' => array_column($a['nummern'], 'original')],
+                    't2med' => ['vorname' => $c['vorname'], 'nachname' => $c['nachname'], 'geburt' => $c['geburt'], 'email' => $c['email'], 'telefone' => array_column($c['nummern'], 'original')]];
+                if (self::anderePerson($a, $c)) {
+                    $o[$eigen ? 'abweichend' : 'andere']++;
+                    if ($eigen) $o['andere_eigen']++;
+                    if (count($o['andere_liste']) < 50) $o['andere_liste'][] = $beispiel();
+                    if (!$anwenden) continue;
+                    if ($eigen && $wahl === 'hand') $merken->execute([1, $stand, $rid]);
+                    else { $ersetzen($rid, $nr, $c, (string)$z['geschlecht'], $stand); $o['ersetzt']++; }
+                    continue;
+                }
                 $herkunft = self::herkunft(['herkunft' => $z['p_herkunft']]);
                 // Bleibt die eigene Adresse nach der Regel, zählt sie beim Vergleich nicht als Unterschied
                 [$mailRegel, , $bleibt] = $mailWahl($a['email'], $herkunft, $c['email']);
@@ -2520,15 +2551,13 @@ final class Verzeichnis {
                     $o['geaendert']++;
                     [$mail, $h] = $mailWahl($a['email'], $herkunft, $c['email']);
                     if ($anwenden) {
-                        if (self::anderePerson($a, $c)) { unset($h['geschlecht']); $ohneG->execute([$rid]); $ohneT->execute([$rid]); $ohneA->execute([$rid]); }
                         $aendern->execute([$c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), 0, $stand, $mail, (string)json_encode((object)$h), $rid]);
                         self::nummernSchreiben($db, $rid, $c['nummern'], $vorwahl);
                     }
                     continue;
                 }
                 $o['abweichend']++;
-                if (count($o['beispiele']) < 50) $o['beispiele'][] = ['rid' => $rid, 'nummer' => $nr, 'hier' => ['vorname' => $a['vorname'], 'nachname' => $a['nachname'], 'geburt' => $a['geburt'], 'email' => $a['email'], 'telefone' => array_column($a['nummern'], 'original')],
-                    't2med' => ['vorname' => $c['vorname'], 'nachname' => $c['nachname'], 'geburt' => $c['geburt'], 'email' => $c['email'], 'telefone' => array_column($c['nummern'], 'original')]];
+                if (count($o['beispiele']) < 50) $o['beispiele'][] = $beispiel();
                 if (!$anwenden) continue;
                 if ($wahl === 'hand') { $merken->execute([1, $stand, $rid]); continue; }
                 $nummern = $c['nummern'];
@@ -2540,7 +2569,6 @@ final class Verzeichnis {
                 // E-Mail nach der Regel; beim Zusammenführen bleibt die eigene auch ohne vermerkte Herkunft, wenn T2med keine hat
                 [$mail, $h] = $mailWahl($a['email'], $herkunft, $c['email']);
                 if ($wahl === 'beide' && $c['email'] === '' && $a['email'] !== '') $mail = $a['email'];
-                if (self::anderePerson($a, $c)) { unset($h['geschlecht']); $ohneG->execute([$rid]); $ohneT->execute([$rid]); $ohneA->execute([$rid]); }
                 $aendern->execute([$c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), $wahl === 'beide' && (count($nummern) > count($c['nummern']) || $mail !== $c['email']) ? 1 : 0, $stand, $mail, (string)json_encode((object)$h), $rid]);
                 self::nummernSchreiben($db, $rid, $nummern, $vorwahl);
             }
@@ -2565,11 +2593,54 @@ final class Verzeichnis {
             AND instr(p.herkunft, '\"geschlecht\":[\"hand\"') = 0 AND CASE WHEN p.geburt <> '' AND i.geburt <> '' THEN p.geburt = i.geburt OR (p.vorname = i.vorname AND p.nachname = i.nachname) ELSE p.nachname = i.nachname END");
     }
 
-    /** Steht in der Liste hinter der Patientennummer jemand anderes als im Verzeichnis? Dann gelten auch ein von Hand gewähltes Geschlecht, Heim, Anschrift und die Auskunftspersonen nicht weiter. */
-    private static function anderePerson(array $a, array $c): bool {
-        [$vor, $nach] = [$a['vorname'] !== $c['vorname'], $a['nachname'] !== $c['nachname']];
-        return $a['geburt'] !== '' && $c['geburt'] !== '' ? $a['geburt'] !== $c['geburt'] && ($vor || $nach) : $vor && $nach;
+    /**
+     * Seit wann gehört diese Patientennummer der Person im Verzeichnis (0 = schon immer)? Beim Einlesen gesetzt, wenn die Nummer an jemand anderen ging. Was
+     * Module unter der Nummer allein gemerkt haben (Unterschriften, gewählter Patient), gilt nur ab dann.
+     */
+    public static function nummerSeit(string $nummer): int {
+        $e = self::nachPatientennummer($nummer);
+        $s = $e ? self::herkunft($e)['nummer_seit'] ?? null : null;
+        return is_array($s) && is_int($s[1] ?? null) ? $s[1] : 0;
     }
+
+    /**
+     * Gehört dieselbe Patientennummer hier und dort klar zu zwei Menschen? Nur, wenn Name UND Geburtsdatum anders sind (fehlt ein Geburtsdatum: Vor- und Nachname).
+     * Im Zweifel dieselbe Person, denn danach werden ihre Angaben gelöscht. Nie anders sind: Heirat, Doppelname, zweiter oder nur noch einer von mehreren
+     * Vornamen, vertauschte Felder, Titel, Umlaute, ein Tippfehler – und ein berichtigtes Geburtsdatum (Tag, Monat oder Jahr anders, Tag und Monat vertauscht)
+     * auch nicht zusammen mit einem neuen Vor- oder Nachnamen. $a, $b: vorname, nachname (auch ganzer Name in einem Feld), geburt oder geburtsdatum.
+     */
+    public static function anderePerson(array $a, array $b): bool {
+        [$ga, $gb] = [(string)($a['geburt'] ?? $a['geburtsdatum'] ?? ''), (string)($b['geburt'] ?? $b['geburtsdatum'] ?? '')];
+        $datum = $ga !== '' && $gb !== '';
+        if ($datum && $ga === $gb) return false;
+        // Eigene Zerlegung statt woerter(): Die lässt fremde Buchstaben weg, zwei verschiedene Namen sähen dann gleich aus.
+        $teile = static function (string $s): array {
+            // Zusammengesetzte Zeichen (u + ¨) und Akzente ohne die Erweiterung intl: einmal steht „Şahin“, einmal „Sahin“ da
+            $s = strtr(mb_strtolower($s), self::AKZENTE + ["a\u{308}" => 'ä', "o\u{308}" => 'ö', "u\u{308}" => 'ü']);
+            $t = preg_split('/[^\p{L}\p{N}]+/u', self::suchname('', (string)preg_replace('/\p{M}+/u', '', $s)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            $t = array_diff($t, self::TITEL);
+            $t = array_diff($t, self::VORSATZ) ?: $t;
+            return array_values(array_map(static fn(string $x): string => strtr($x, ['ae' => 'a', 'oe' => 'o', 'ue' => 'u']), $t));       // „Müller“, „Mueller“ und „Muller“
+        };
+        $gleich = static fn(string $x, string $y): bool => $x === $y || (min(strlen($x), strlen($y)) >= 4 && levenshtein($x, $y) <= 1);
+        $passt = static function (array $x, array $y) use ($gleich): bool {
+            if (!$x || !$y || $gleich(implode('', $x), implode('', $y))) return true;       // „Anna-Lena“ und „Annalena“; fehlt eine Seite, spricht nichts dagegen
+            foreach ($x as $p) foreach ($y as $q) if (mb_strlen($p) > 1 && $gleich($p, $q)) return true;       // nicht am Anfangsbuchstaben eines zweiten Vornamens
+            return false;
+        };
+        [$va, $na, $vb, $nb] = array_map($teile, [(string)$a['vorname'], (string)$a['nachname'], (string)$b['vorname'], (string)$b['nachname']]);
+        if (!$datum && min(count($va) + count($na), count($vb) + count($nb)) < 2) return false;       // ein einzelnes Wort ohne Geburtsdatum beweist nichts
+        if (!$va || !$na || !$vb || !$nb) $vor = $nach = $passt([...$va, ...$na], [...$vb, ...$nb]);       // ganzer Name in einem Feld
+        else {
+            if ($passt($va, $nb) && $passt($na, $vb)) return false;                        // Vor- und Nachname vertauscht
+            [$vor, $nach] = [$passt($va, $vb), $passt($na, $nb)];
+        }
+        if (!$vor && !$nach) return true;
+        if (!$datum || ($vor && $nach)) return false;
+        [$x, $y] = [explode('-', $ga), explode('-', $gb)];
+        return count(array_diff_assoc($x, $y)) > 1 && !($x[0] === $y[0] && ($x[1] ?? '') === ($y[2] ?? '') && ($x[2] ?? '') === ($y[1] ?? ''));
+    }
+
 
     /** Namen der Spalten, aus denen die E-Mail-Adresse gelesen wird (für die Anzeige beim Prüfen). */
     public static function emailSpalten(array $kopf): array {

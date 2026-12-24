@@ -84,7 +84,8 @@ $liste('4711;Max;Mustermann-Neu;01.04.1940;030 1234568');
 check(Verzeichnis::eintrag($max)['nachname'] === 'Mustermann-Neu' && Verzeichnis::eintrag($max)['zimmer'] === '214' && Verzeichnis::eintrag($max)['anschrift'] === 'Altweg 3', 'Einlesen lässt Heim und Anschrift stehen');
 $carl = (int)Verzeichnis::nachPatientennummer('4802')['rid'];
 $liste('4802;Ganz;Anders;09.09.1999;030 1234569');
-check((int)Verzeichnis::eintrag($carl)['heim'] === 0 && Verzeichnis::eintrag($carl)['zimmer'] === '', 'andere Person hinter der Nummer: Heim gilt nicht weiter');
+$ganz = Verzeichnis::nachPatientennummer('4802');          // neuer Eintrag, der frühere ist weg (tests/php/andere_person.php)
+check(Verzeichnis::eintrag($carl) === null && $ganz['nachname'] === 'Anders' && (int)$ganz['heim'] === 0 && $ganz['zimmer'] === '', 'andere Person hinter der Nummer: Heim gilt nicht weiter');
 
 // ---- Löschen: nur der Verweis verschwindet ----
 $dora = (int)Verzeichnis::nachPatientennummer('4803')['rid'];

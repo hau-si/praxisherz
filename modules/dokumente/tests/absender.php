@@ -104,6 +104,29 @@ foreach ([['Otto Mustermann', ['p_nachname' => 'Mustermann', 'p_vorname' => 'Ott
     Dokumente::angabenSpeichern((int)$x['id'], ['art' => '', 'absender' => $gelesen, 'kurz' => 'privat', 'datum' => ''], 'Anna Muster');
 }
 check(Wissen::gelerntZahl() === $zahl, 'Name eines Patienten wird nie gemerkt');
+// … auch nicht seine E-Mail-Adresse oder Faxnummer; früher schon Gemerktes wird dabei vergessen
+$merken = static fn(string $s, string $absender, int $zeit) => Speicher::pdo()->prepare('INSERT OR REPLACE INTO absender_wissen (schluessel, art, kurz, absender, zeit) VALUES (?, ?, ?, ?, ?)')->execute([$s, '', '', $absender, $zeit]);
+$kennt = static fn(string $s): bool => (bool)Speicher::pdo()->query('SELECT COUNT(*) FROM absender_wissen WHERE schluessel = ' . Speicher::pdo()->quote($s))->fetchColumn();
+$merken('email:erna.mustermann@example.org', 'privat', time());
+foreach ([['email', 'Erna.Mustermann@example.org', 'Patientin'], ['fax', '+49308880001', 'Privat'], ['email', 'erna@andere.example.org', 'Erna Mustermann']] as [$quelle, $von, $absender]) {
+    $x = $neu($quelle, $von);
+    Dokumente::angabenSpeichern((int)$x['id'], ['art' => '', 'absender' => $absender, 'kurz' => '', 'datum' => ''], 'Anna Muster');
+}
+check(Wissen::gelerntZahl() === $zahl, 'Adresse und Faxnummer eines Patienten werden nie gemerkt');
+$x = $neu('fax', '+49307770996');
+Dokumente::angabenSpeichern((int)$x['id'], ['art' => '', 'absender' => 'Sanitätshaus Muster', 'kurz' => '', 'datum' => ''], 'Anna Muster');
+check($kennt('fax:+49307770996'), 'andere Absender lernt es weiter');
+// Aufräumen einmal am Tag: zwei Jahre ungenutzt oder inzwischen Patient
+$alt = time() - (Wissen::WISSEN_TAGE + 1) * 86400;
+$merken('fax:+49307770998', 'Lange her', $alt); $merken('fax:+49307770997', 'Kommt noch', $alt);
+$merken('email:erna.mustermann@example.org', 'privat', time()); $merken('scan:erna mustermann', 'privat', time());
+Wissen::anwenden((int)$neu('fax', '+49307770997')['id']);
+check(Wissen::aufraeumen() === 3 && !$kennt('fax:+49307770998') && !$kennt('email:erna.mustermann@example.org') && !$kennt('scan:erna mustermann'), 'Altes und Patienten gelöscht');
+check($kennt('fax:+49307770997') && $kennt('fax:+49307770996') && Wissen::gelerntZahl() === $zahl + 2, 'Gebrauchtes bleibt');
+$merken('fax:+49307770998', 'Lange her', $alt);
+check(Wissen::aufraeumen() === 0 && Wissen::aufraeumen(time() + 86400) === 1, 'einmal am Tag');
+$fristen = array_column(PraxisherzDokumente\Auskunft::sammeln()['fristen'], 'nach', 'was');
+check(($fristen['Gelernte Absender (Fax, E-Mail, KIM, Scans; nie Patienten)'] ?? '') === '730 Tagen ohne neues Dokument', 'Löschfrist in den Übersichten');
 Speicher::setzen('lernen', '0');
 check(Wissen::vorschlag($b) === null, 'Lernen aus');
 Speicher::setzen('lernen', '1');

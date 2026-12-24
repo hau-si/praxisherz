@@ -736,6 +736,11 @@ Dokumente::setzen($kb2, ['p_nachname' => 'mustermann', 'p_vorname' => 'Max', 'p_
 Dokumente::setzen($kb, ['p_pid' => '', 'p_nummer' => '']);
 $fr = array_column(Dokumente::fruehere(Dokumente::eins($kb)), 'id');
 check($fr[0] === $kb2 && !in_array($kb, $fr, true), 'früheres Dokument (gleicher Absender zuerst), nie das Dokument selbst: ' . json_encode($fr));
+Dokumente::setzen($kb, ['p_nummer' => '8801']); Dokumente::setzen($kb2, ['p_nummer' => '8801', 'p_nachname' => 'Neuname']);
+check(array_column(Dokumente::fruehere(Dokumente::eins($kb)), 'id') === [$kb2], 'gleiche Nummer, neuer Nachname: gehört dazu');
+Dokumente::setzen($kb2, ['p_nachname' => 'Nachfolger', 'p_vorname' => 'Pia', 'p_geb' => '1988-09-17']);
+check(Dokumente::fruehere(Dokumente::eins($kb)) === [], 'Patientennummer neu vergeben: Dokumente der anderen Person gehören nicht dazu');
+Dokumente::setzen($kb, ['p_nummer' => '']); Dokumente::setzen($kb2, ['p_nummer' => '', 'p_nachname' => 'mustermann', 'p_vorname' => 'Max', 'p_geb' => '1970-04-01']);
 check(Dokumente::fruehere(['p_pid' => '', 'p_nummer' => '', 'p_nachname' => '', 'p_geb' => '', 'id' => 1, 'absender' => '']) === [], 'ohne Patient keine früheren');
 
 // --- Vertretung beim Vidieren ---

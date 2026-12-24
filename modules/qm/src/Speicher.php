@@ -19,7 +19,8 @@ final class Speicher {
         self::ordner('');
         $pdo = new \PDO('sqlite:' . $datei, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
         @chmod($datei, 0600);
-        $pdo->exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA secure_delete=ON');   // Gelöschtes (Fehlerbuch) auch in der Datei überschreiben
+        // Nur bei einer neuen Datei wechselt das Journal; dabei wartet SQLite nicht auf andere, die sie im selben Augenblick anlegen.
+        for ($bis = microtime(true) + 10; ; ) try { $pdo->exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA secure_delete=ON'); break; } catch (\PDOException $e) { if (!in_array($e->errorInfo[1] ?? 0, [5, 6, 15], true) || microtime(true) > $bis) throw $e; usleep(20000); }      // Gelöschtes (Fehlerbuch) auch in der Datei überschreiben
         self::migrieren($pdo);
         self::$pdo = $pdo;
         self::$pfad = $datei;
@@ -37,9 +38,24 @@ final class Speicher {
     public static function zuruecksetzen(): void { self::$pdo = null; self::$pfad = ''; }
 
     private static function migrieren(\PDO $pdo): void {
-        $v = (int)$pdo->query('PRAGMA user_version')->fetchColumn();
-        if ($v >= self::VERSION) return;
-        $pdo->beginTransaction();
+        $fassung = static fn(): int => (int)$pdo->query('PRAGMA user_version')->fetchColumn();
+        if ($fassung() >= self::VERSION) return;
+        // Nach dem Update öffnen Seiten und Dienste die Datei gleichzeitig: Umstellen darf nur einer, die anderen warten und finden sie fertig vor.
+        // Deshalb zuerst die Schreibsperre, dann die Fassung noch einmal lesen (Test tests/php/gleichzeitig_oeffnen.php).
+        $pdo->exec('PRAGMA busy_timeout=30000');
+        $pdo->exec('BEGIN IMMEDIATE');
+        try {
+            if (($v = $fassung()) < self::VERSION) self::umstellen($pdo, $v);
+            $pdo->exec('COMMIT');
+        } catch (\Throwable $e) {
+            try { $pdo->exec('ROLLBACK'); } catch (\PDOException) { /* SQLite hat schon zurückgenommen */ }
+            throw $e;
+        }
+        $pdo->exec('PRAGMA busy_timeout=5000');
+    }
+
+    /** Von Fassung $v auf VERSION; läuft in der Transaktion von migrieren(). */
+    private static function umstellen(\PDO $pdo, int $v): void {
         if ($v < 1) {
             $pdo->exec('CREATE TABLE ordner (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -122,7 +138,6 @@ final class Speicher {
         if ($v < 3) self::kuehlschrank($pdo);
         if ($v < 4) self::fehlerbuch($pdo);
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
-        $pdo->commit();
     }
 
     /**
