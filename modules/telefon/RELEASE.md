@@ -1,5 +1,13 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.213
+
+- **Termin mit einem Klick am Anliegen:** Steht der Patient fest, zeigt der Kasten „Termin geben“ die nächsten drei freien Zeiten aus dem Kalender. Ein Klick vergibt den Termin, schickt die SMS und erledigt das Anliegen.
+  Der Text der SMS steht vorher da, „Rückgängig“ nimmt alles zusammen zurück. Von selbst wird nie ein Termin vergeben.
+- Geht keine SMS (Festnetz, andere Nummer hinterlegt, keine SMS gewünscht), bleibt das Anliegen offen: „Der Patient weiß es noch nicht“ mit „Weiß Bescheid – erledigt“.
+- „Andere Zeit“ öffnet den Kalender mit Patient, Nummer, Anlass und Wunsch nach Rezept oder AU. Verlegte und abgesagte Termine stehen danach auch am Anliegen.
+- Braucht das Modul Kalender ab 0.1.0-beta.2, eingetragene Terminzeiten und das Recht „Kalender“; sonst bleibt alles wie bisher. Nicht mit echter SMS oder auf der VM geprüft.
+
 ## 0.1.0-beta.212
 
 - **Handynummern aus einem Anliegen werden nie mehr von selbst eingetragen oder ersetzt.** Am Anliegen steht „Andere Nummer als hinterlegt“ mit dem Rat nachzufragen und dem Knopf „Ersetzen“.

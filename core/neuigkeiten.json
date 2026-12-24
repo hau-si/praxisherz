@@ -1,5 +1,28 @@
 [
   {
+    "version": "0.22.0-beta.487",
+    "punkte": [
+      {
+        "titel": "Termin mit einem Klick am Anliegen",
+        "text": "Am Anliegen stehen die nächsten drei freien Zeiten. Ein Klick vergibt den Termin, schickt die SMS und erledigt das Anliegen. „Rückgängig“ nimmt alles zusammen zurück.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "„In 6 Wochen, vormittags“",
+        "text": "Beim Vergeben die Wunschzeit antippen oder schreiben. Praxisherz zeigt die freien Zeiten um diesen Tag herum.",
+        "link": "/kalender/vergeben",
+        "modul": "kalender"
+      },
+      {
+        "titel": "Freie Zeiten groß zeigen",
+        "text": "Steht der Patient am Tresen, zeigt „Groß zeigen“ nur die freien Zeiten, ohne Namen. Mit Bondrucker gibt es auf Wunsch einen Terminzettel.",
+        "link": "/kalender/vergeben",
+        "modul": "kalender"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.486",
     "punkte": [
       {

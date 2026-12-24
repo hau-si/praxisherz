@@ -1,5 +1,13 @@
 # Kalender – Release-Notizen
 
+## 0.1.0-beta.2
+
+- **Wunschzeit beim Vergeben:** „in 6 Wochen“ antippen oder schreiben, dazu Vormittag oder Nachmittag, Wochentage oder ein Datum. Die nächstliegende freie Zeit ist gewählt; passt nichts, steht das klar da.
+- **„Groß zeigen“** zeigt nur die freien Zeiten, zum gemeinsamen Ansehen am Tresen. Ohne Angaben zu Patienten.
+- **Terminzettel** auf dem zugeordneten Bondrucker: Praxis, Tag, Uhrzeit und Telefonnummer, ohne Name, Terminart und Anlass. Noch ohne Logo und QR-Code.
+- Termine direkt aus dem Telefon-Anliegen; je Anliegen höchstens ein Termin, auch wenn zwei Personen gleichzeitig klicken. Datenbank Fassung 2.
+- Nicht mit echtem Bondrucker, echter SMS oder auf der VM geprüft.
+
 ## 0.1.0-beta.1
 
 Neues Modul: Termine der Praxis, zunächst nur für das Team.

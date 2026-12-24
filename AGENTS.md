@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.486 (Agent 2.29.0), Dokumente (`dokumente`) 0.1.0-beta.83, Sono (`sono`) 0.1.0-beta.59, Personal (`personal`) 0.1.0-beta.76, Fragebogen (`fragebogen`) 0.1.0-beta.111, Briefkasten 0.1.0-beta.30, Lizenzserver 0.1.0-beta.23, Kasse (`kasse`) 2.3.4-beta.164, Terminzettel 1.3.0-beta.55, Signatur 0.1.0-beta.115, Telefon 0.1.0-beta.212, QM (`qm`) 0.1.0-beta.35, Aufgaben (`tasks`) 0.1.0-beta.57, Homepage (`homepage`) 0.1.0-beta.58, Kalender (`kalender`) 0.1.0-beta.1, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.487 (Agent 2.29.0), Dokumente (`dokumente`) 0.1.0-beta.83, Sono (`sono`) 0.1.0-beta.59, Personal (`personal`) 0.1.0-beta.76, Fragebogen (`fragebogen`) 0.1.0-beta.111, Briefkasten 0.1.0-beta.30, Lizenzserver 0.1.0-beta.23, Kasse (`kasse`) 2.3.4-beta.164, Terminzettel 1.3.0-beta.55, Signatur 0.1.0-beta.115, Telefon 0.1.0-beta.213, QM (`qm`) 0.1.0-beta.35, Aufgaben (`tasks`) 0.1.0-beta.57, Homepage (`homepage`) 0.1.0-beta.58, Kalender (`kalender`) 0.1.0-beta.2, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -70,7 +70,8 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 - **Stufe 1 = nur Team.** Fachlogik `src/Termine.php|Frei.php|Terminarten.php|Zeit.php`, Oberfläche `TagAnsicht|WocheAnsicht|VergebenAnsicht|EinstAnsicht`, alle Knöpfe über `src/Aktionen.php`. „Akut“ steht nur in den Startdaten, nie im Programm. Zeiten sind anfangs leer; Zeiten echter Praxen nie ins Repository.
 - Doppelte Vergabe lehnt die Datenbank ab (Belegung je Zeitraster); neue Schreibwege nur über `Termine`. Urlaub und Feiertage kommen aus dem Paket `zeiten`, Terminzeiten gehören dem Kalender (die Basis zeigt sie nur an, `core/php/Terminzeiten.php`).
 - SMS neutral und nur nach den gemeinsamen Regeln (nächster Abschnitt); Anlass nie in SMS, Adresse, Protokoll oder Hinweisen. Bezeichnungen für Nutzer: AU höchstens 3 Tage rückwirkend, höchstens 14 Tage.
-- Nächste Stufen: Termin aus dem Anliegen, Homepage, Verschieben durch den Patienten, Telefonmenü. **Nach außen immer dieselbe Antwort, gleich ob der Patient bekannt ist.** Keine Videosprechstunde (in T2med).
+- **Stufe 2 = Termin am Anliegen (Telefon beta.213, Kalender beta.2, Basis beta.487):** Der Kalender vergibt, das Telefon zieht nach. Austauschordner `kalender_telefon` (Übergabe mit Code 120 s, Standdatei je Anliegen ohne Patientendaten; Format in `docs/MODUL-SCHNITTSTELLE.md` „Termin am Anliegen“). Telefon glaubt nur der Standdatei, nie dem Browser. `src/Anliegen.php`, `src/Wunsch.php`, `src/Bon.php`; je Anliegen höchstens ein lebender Termin (eindeutiger Index, Kalender-DB 2). Ein anderes Modul aus dem Browser aufrufen nur über `Praxisherz.modul` (`core.js`). SMS ist immer vorgewählt, nur den Zettel merkt sich der Browser.
+- Nächste Stufen: Homepage, Verschieben durch den Patienten, Telefonmenü. **Nach außen immer dieselbe Antwort, gleich ob der Patient bekannt ist.** Keine Videosprechstunde (in T2med).
 
 ### Was Nachrichten verraten dürfen (Basis beta.486, Telefon beta.212, Fragebogen beta.111, Briefkasten beta.30, Homepage beta.58 mit Plugin 0.15.0; vom Nutzer bestätigt 24.12.2026)
 
