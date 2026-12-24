@@ -20,7 +20,7 @@ final class T2medZugang {
     public const VORGABE = ['weg' => 'fhir', 'gdt' => false, 'aufruf' => true, 'ohne' => false, 'freigabe' => ''];
 
     /** Kürzel der GDT-Geräte je Aktion (zwei Zeichen; mit „PH“ davor = Kürzel für die Austauschdateien, vier Zeichen). */
-    public const KUERZEL = ['kasse' => 'KA', 'signatur' => 'SG', 'fragebogen' => 'FB', 'fragebogen-scores' => 'FS', 'sono' => 'SO', 'sono-archiv' => 'SA',
+    public const KUERZEL = ['kasse' => 'KA', 'signatur' => 'SG', 'fragebogen' => 'FB', 'fragebogen-scores' => 'FS', 'fragebogen-geri' => 'FG', 'sono' => 'SO', 'sono-archiv' => 'SA',
         'sono-schnell-1' => 'S1', 'sono-schnell-2' => 'S2', 'sono-schnell-3' => 'S3', 'telefon' => 'TF', 'telefon-sms' => 'TS', 'telefon-patient' => 'TP', 'dokumente' => 'DK'];
 
     /** Einstiege, die nur einen Patienten öffnen: nie Ersatzgerät für ein Ergebnis (Praxen haben dafür womöglich kein Gerät in T2med eingerichtet). */

@@ -213,11 +213,11 @@ check(count($v) === 2 && $v[0]['von'] === 'Carla' && $v[0]['wert'] === '5 Punkte
 check(Mappe::verlauf($k, 'h:anderer') === [] && Mappe::verlauf($k, '') === [], 'Verlauf nur des eigenen Patienten');
 $roh = Speicher::pdo()->query('SELECT daten FROM score_ergebnisse')->fetchColumn();
 check(!str_contains($roh, 'Punkte') && !str_contains($roh, 'Beispiel'), 'Verlauf verschlüsselt');
-check($wirft(static fn() => Mappe::loeschen($p['schluessel'], $z['id'], 'Carla', false, $jetzt), InvalidArgumentException::class, 'Recht'), 'fremden Eintrag löschen nur mit Recht');
-check($wirft(static fn() => Mappe::loeschen($p['schluessel'], $z['id'], 'Erika', false, $jetzt + 2 * 86400), InvalidArgumentException::class), 'eigenen Eintrag nur am selben Tag');
-Mappe::loeschen('h:anderer', $z['id'], 'Erika', true, $jetzt);
+check($wirft(static fn() => Mappe::loeschen($k, $p['schluessel'], $z['id'], 'Carla', false, $jetzt), InvalidArgumentException::class, 'Recht'), 'fremden Eintrag löschen nur mit Recht');
+check($wirft(static fn() => Mappe::loeschen($k, $p['schluessel'], $z['id'], 'Erika', false, $jetzt + 2 * 86400), InvalidArgumentException::class), 'eigenen Eintrag nur am selben Tag');
+Mappe::loeschen($k, 'h:anderer', $z['id'], 'Erika', true, $jetzt);
 check(count(Mappe::verlauf($k, $p['schluessel'])) === 2, 'Löschen nur in der eigenen Mappe');
-Mappe::loeschen($p['schluessel'], $v[0]['id'], 'Carla', false, $jetzt);
+Mappe::loeschen($k, $p['schluessel'], $v[0]['id'], 'Carla', false, $jetzt);
 check(count(Mappe::verlauf($k, $p['schluessel'])) === 1, 'eigener Eintrag von heute gelöscht');
 Scores::loeschen($id);
 check(count(Mappe::verlauf($k, $p['schluessel'])) === 1 && Mappe::verlauf($k, $p['schluessel'])[0]['titel'] === 'Beispiel-Score', 'Verlauf bleibt, wenn der Score gelöscht wird');
@@ -271,10 +271,11 @@ $z2 = Mappe::speichern($k, $pt, $score, ['sturz' => 'ja'] + $antworten, 'Erika',
 check($z1['wert'] === '5 Punkte', 'Mann, 71: ein Punkt weniger');
 check($wirft(static fn() => Mappe::ablegen($k, $fhir, $pt, [], $jetzt), InvalidArgumentException::class, 'nichts abzulegen'), 'nichts gewählt');
 $fhir->status = 500;
-check($wirft(static fn() => Mappe::ablegen($k, $fhir, $pt, [$z1['id'], $z2['id']], $jetzt), InvalidArgumentException::class, 'nicht abgelegt') && Mappe::verlauf($k, $pt['schluessel'])[0]['abgelegt'] === 0, 'Fehler von T2med: nichts als abgelegt vermerkt');
+check($wirft(static fn() => Mappe::ablegen($k, $fhir, $pt, [$z1['id'], $z2['id']], $jetzt), InvalidArgumentException::class, 'unklar') && Mappe::verlauf($k, $pt['schluessel'])[0]['abgelegt'] === 0, 'Fehler von T2med: nichts als abgelegt vermerkt');
 $fhir->status = 200;
+check($wirft(static fn() => Mappe::ablegen($k, $fhir, $pt, [$z1['id'], $z2['id']], $jetzt), InvalidArgumentException::class, 'zuerst in T2med nachsehen'), 'ungeklärter Ausgang: nie ohne Nachsehen noch einmal');
 $fhir->anfragen = [];
-check(Mappe::ablegen($k, $fhir, $pt, [$z1['id'], $z2['id'], 99999, $z['id']], $jetzt + 20) === 2, 'zwei Scores abgelegt (fremde Nummern zählen nicht)');
+check(Mappe::ablegen($k, $fhir, $pt, [$z1['id'], $z2['id'], 99999, $z['id']], $jetzt + 20, true) === 2, 'zwei Scores abgelegt (fremde Nummern zählen nicht)');
 $b = $fhir->anfragen[0]['body']['entry'][0]['resource'];
 check(count($fhir->anfragen) === 1 && $fhir->anfragen[0]['token'] === 'geheimes-token' && $b['resourceType'] === 'Observation' && $b['identifier'][0]['value'] === 'ctx-1'
     && $b['extension'][0]['valueString'] === 'RISIKO' && substr_count($b['valueString'], 'Beispiel-Score vom') === 2 && strpos($b['valueString'], '5 Punkte') < strpos($b['valueString'], '7 Punkte'),
@@ -286,7 +287,7 @@ check($wirft(static fn() => Mappe::patient(['kontext' => 'ctx-1'], $jetzt + Star
 // Patient aus dem Telefonbuch: Ablegen über den automatischen Abgleich (Patientennummer + Geburtsdatum), nur mit Zugang der Basis
 $pb = Mappe::patient(['name' => 'Max Mustermann', 'geburtsdatum' => '1955-06-15', 'nummer' => '004711', 'quelle' => 'telefonbuch', 'geschlecht' => 'm'], $jetzt);
 $ph = Mappe::patient(['name' => 'Max Mustermann', 'geburtsdatum' => '1955-06-15', 'nummer' => '4711', 'quelle' => 'hand'], $jetzt);
-check($pb['nummer'] === '4711' && $ph['nummer'] === '' && $pb['schluessel'] === $ph['schluessel'], 'Nummer nur aus dem Telefonbuch, gleicher Verlauf wie von Hand');
+check($pb['nummer'] === '4711' && $ph['nummer'] === '' && in_array($ph['schluessel'], $pb['auch'], true), 'Nummer nur aus dem Telefonbuch, von Hand Gespeichertes gehört dazu');
 $zb = Mappe::speichern($k, $pb, $score, $antworten, 'Erika', $jetzt + 40);
 check(!Mappe::ablegbar($pb) && $wirft(static fn() => Mappe::ablegen($k, $fhir, $pb, [$zb['id']], $jetzt + 41), InvalidArgumentException::class, 'in T2med öffnen'), 'ohne Zugang der Basis: nichts');
 mkdir("$dir/zugang");

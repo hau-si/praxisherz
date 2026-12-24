@@ -80,6 +80,23 @@ class Suche(unittest.TestCase):
         for q in woerter:
             self.assertIn('/qm/fehler', treffer[q][:3], f'„{q}“ findet das Fehlerbuch nicht vorn: {treffer[q]}')
 
+    def test_geri_assessment(self):
+        """Geri-Assessment unter den Wörtern der Praxis; ohne das Recht auf die Scores nicht."""
+        meta = '"apps" => ["/fragebogen/" => "Fragebogen"], "appmeta" => ["/fragebogen/" => ["id" => "fragebogen", "rechte" => ["scores"]]]'
+        php = PHP.replace('"apps" => [], "appmeta" => []', meta)
+        index = subprocess.run(['php', '-r', php], capture_output=True, text=True, check=True, cwd=WURZEL).stdout
+        js = (WURZEL / 'core/public/assets/core.js').read_text(encoding='utf-8')
+        start = js.index('  function norm(t) {')
+        woerter = ['Geri', 'geriatrisches Assessment', 'Barthel', 'Uhrentest', 'Timed Up', '03360']
+        node = js[start:js.index('  function zeile(titel, ort, href)', start)] + 'var index = ' + index + ';\nvar out = {};\n' + json.dumps(woerter) + \
+            '.forEach(function (q) { out[q] = treffer(index.einstellungen, norm(q).split(/\\s+/).filter(Boolean), 10)' \
+            '.map(function (e) { return e[1]; }); });\nconsole.log(JSON.stringify(out));'
+        treffer = json.loads(subprocess.run(['node', '-e', node], capture_output=True, text=True, check=True).stdout)
+        for q in woerter:
+            self.assertIn('/fragebogen/scores?geri=1', treffer[q][:3], f'„{q}“ findet das Geri-Assessment nicht vorn: {treffer[q]}')
+        ohne = subprocess.run(['php', '-r', php.replace('["scores"]', '["lesen"]')], capture_output=True, text=True, check=True, cwd=WURZEL).stdout
+        self.assertNotIn('geri=1', ohne)
+
     def test_ablaeufe_in_aufgaben(self):
         """Mitgelieferte Abläufe der Aufgaben unter den Wörtern der Anwender."""
         php = PHP.replace('"apps" => [], "appmeta" => []', '"apps" => ["/tasks/" => "Aufgaben"], "appmeta" => ["/tasks/" => ["id" => "tasks", "rechte" => ["abhaken"]]]')

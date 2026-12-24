@@ -32,6 +32,11 @@ Aus Sicht des Patienten, am Handy und „Stimmen Ihre Daten?“ am Tablet:
   Seite „Bewertung“ mit Durchschnitt, Verlauf, Verteilung je Frage und Anmerkungen; die Fragen sind frei änderbar. Mit dem Modul Homepage auch als Knopf
   auf der Internetseite; die Auswertung zählt Tablet, Aushang, Homepage und Link getrennt.
   Mit dem Modul QM erscheinen die Summen dort unter „Patientenbefragung“ (Quartale, Ziele, Maßnahmen, Nachweis).
+- **Geri-Assessment:** Barthel-Index, Aufstehen und Gehen (Timed Up & Go mit Stoppuhr), Stürze und Uhrentest in einem Test. Ein Klick in T2med (Knopf „Geri-Assessment“)
+  öffnet es mit dem Patienten der Akte, sonst ein Klick in der Übersicht des Patienten oder auf der Seite „Scores“. Alles vom letzten Mal ist vorbelegt, mit Datum;
+  „Heute geprüft, alles unverändert“ speichert und schreibt den Akteneintrag, zehn Sekunden lang mit „Rückgängig“. Wer etwas ändert, drückt an derselben Stelle
+  „Speichern und in die Akte“. Im Eintrag steht, was heute gemessen und was nur bestätigt ist. Kommt ein Eintrag nicht
+  in T2med an, steht der Patient unter „Noch nicht in der Akte“, dazu ein Hinweis am Menü. Die Karte „Ziffer“ sagt, ob 03360 möglich ist; abgerechnet wird nichts.
 - **Scores:** Seite für die Sprechstunde: Patient aus T2med (Knopf „Scores“) oder von Hand, Score suchen (Name, Stichwort, Fachgebiet, eigene Favoriten),
   ausfüllen – das Ergebnis rechnet mit. Größe, Gewicht und andere gemeinsame Angaben gibt man je Patient nur einmal ein. Verlauf je Patient, Ablage als ein
   Akteneintrag in T2med oder Text kopieren. **51 Scores sind mitgeliefert, aber alle ausgeschaltet** (ohne Gewähr): Unter Vorlagen → Scores prüft man Formeln,
@@ -89,7 +94,7 @@ Aus Sicht des Patienten, am Handy und „Stimmen Ihre Daten?“ am Tablet:
 2. Unter Einrichtung → Module „Fragebogen“ installieren.
 3. Fragebogen → Einstellungen: Adresse und Verbindungsschlüssel des Briefkastens eintragen, darunter unter „Datenschutz und Impressum“ die Adressen
    der Datenschutzerklärung und des Impressums der Praxis-Homepage (erscheinen unten auf jeder Seite des Briefkastens), unter „Schutz und Gültigkeit“ den zweiten Schutz wählen. Die Löschfristen stehen unter Einstellungen → Aufbewahrung.
-4. In T2med die Funktionsleiste um „Fragebogen“ (und für die Scores um „Scores“) ergänzen (Adresse unter Einrichtung → T2med → Drittanbieter, Knopf unter … → Funktionsleiste).
+4. In T2med die Funktionsleiste um „Fragebogen“ (und um „Geri-Assessment“ und „Scores“) ergänzen (Adresse unter Einrichtung → T2med → Drittanbieter, Knopf unter … → Funktionsleiste).
 5. Unter Vorlagen die Muster prüfen und anpassen (z. B. Name der Praxis in der Datenschutzerklärung). Der ausführliche Aufnahmebogen und der Aufnahmebogen für Privatpatienten sind ausgeschaltet dabei; im Privatbogen den Einwilligungstext durch den Ihrer Verrechnungsstelle ersetzen.
 6. Tablet (freiwillig): Einstellungen → Tablets → Tablet anlegen, den QR-Code mit der Kamera des Tablets scannen, die Seite über „Teilen → Zum Home-Bildschirm“
    ablegen und von dort öffnen. Am iPad unter Einstellungen → Bedienungshilfen → „Geführter Zugriff“ einschalten und in der Seite dreimal die Seitentaste drücken,

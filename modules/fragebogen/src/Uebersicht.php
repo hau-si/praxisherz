@@ -5,7 +5,7 @@ namespace PraxisherzFragebogen;
 
 /**
  * Teil des Moduls an der Übersicht des Patienten (Praxis → Verzeichnis, PraxisherzKarte „uebersicht“): verschickte, ausgefüllte und abgelegte Fragebögen mit
- * Titel, Datum, Stand und wer – nie Antworten oder Punkte. Gesucht wird über Patientennummer und Geburtsdatum, ob es passt, entscheidet PraxisherzKarte::passt.
+ * Titel, Datum, Stand und wer – nie Antworten oder Punkte. Dazu die Geri-Assessments (Recht „Scores ausfüllen“), ebenso ohne Werte. Gesucht wird über Patientennummer und Geburtsdatum, ob es passt, entscheidet PraxisherzKarte::passt.
  */
 final class Uebersicht {
     private const WEGE = ['sms' => 'per SMS', 'email' => 'per E-Mail', 'qr' => 'als QR-Code', 'pad' => 'am Pad', 'tablet' => 'am Tablet'];
@@ -24,10 +24,22 @@ final class Uebersicht {
         return array_values(array_filter($s->fetchAll(), static fn(array $e): bool => \PraxisherzKarte::passt($patient, ['nummer' => $e['nummer'], 'nachname' => $e['name'], 'geburtsdatum' => $e['geburtsdatum']])));
     }
 
-    public static function daten(array $r, string $base, array $patient): array {
-        $offen = $verlauf = [];
-        if (!$r['lesen'] && !$r['einladen']) return ['offen' => [], 'verlauf' => []];
-        foreach (self::einladungen($patient) as $e) {
+    /** Geri-Assessments des Patienten: Datum, Stand und wer, nie Werte; das nächste beginnt mit einem Klick. @return list<array> */
+    private static function geri(\PraxisherzModul $k, string $base, array $patient): array {
+        $p = Mappe::patient(['name' => trim(($patient['vorname'] ?? '') . ' ' . ($patient['nachname'] ?? '')), 'geburtsdatum' => $patient['geburtsdatum'] ?? '', 'nummer' => (string)($patient['nummer'] ?? ''), 'quelle' => 'telefonbuch']);
+        $o = [];
+        foreach ($p ? Mappe::verlauf($k, $p) : [] as $z) {
+            if ($z['score'] !== Geri::ID) continue;
+            $o[] = \PraxisherzKarte::eintrag($z['zeit'], Geri::TITEL, ['text' => $z['von'] !== '' ? 'geprüft von ' . $z['von'] : '', 'stand' => $z['abgelegt'] ? 'in der Akte' : 'gespeichert', 'stufe' => $z['abgelegt'] ? 'ok' : '',
+                'symbol' => 'checkliste', 'link' => $base . '/scores?geri=1', 'bereich' => 'Scores']);
+        }
+        return $o;
+    }
+
+    public static function daten(array $r, string $base, array $patient, ?\PraxisherzModul $k = null): array {
+        $offen = [];
+        $verlauf = $k && !empty($r['scores']) ? self::geri($k, $base, $patient) : [];
+        foreach ($r['lesen'] || $r['einladen'] ? self::einladungen($patient) : [] as $e) {
             $st = (string)$e['status'];
             $wege = implode(', ', array_filter(array_map(static fn(string $w): string => self::WEGE[explode(':', $w)[0]] ?? '', explode(',', (string)$e['wege']))));
             [$zeit, $stand, $stufe, $text] = match ($st) {

@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben. Ausnahme: POST /starter/fragebogen (Arbeitsplatz-Starter, von der Basis geprüft).
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzFragebogen\{Ansicht, Auswahl, Bewertung, BewertungAnsicht, Bon, Boegen, Daten, Einladungen, Entwurf, FesteLinks, Mappe, Pad, Pdf, Postfach, Pruefung, ScoreAnsicht, Scores, Speicher, Start, Tablets, Uebertragung, Wege, Zeichenbild};
+use PraxisherzFragebogen\{Ansicht, Auswahl, Bewertung, BewertungAnsicht, Bon, Boegen, Daten, Einladungen, Entwurf, FesteLinks, Geri, Mappe, Pad, Pdf, Postfach, Pruefung, ScoreAnsicht, Scores, Speicher, Start, Tablets, Uebertragung, Wege, Zeichenbild};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -120,7 +120,7 @@ try {
     if ($rel === '/hinweise') {
         // Für Seitenleiste und Morgenübersicht der Basis: nur Zahlen, keine Patientennamen.
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
-        $json(['hinweise' => $r['lesen'] ? Einladungen::hinweise($base) : []]);
+        $json(['hinweise' => array_merge($r['lesen'] ? Einladungen::hinweise($base) : [], $r['scores'] ? Geri::hinweise($k, $base) : [])]);
     }
     if ($rel === '/patient-uebergabe' || $rel === '/uebergabe-einloesen') {
         // Patient im selben Tab an ein anderes Modul geben bzw. von dort übernehmen (PraxisherzUebergabe der Basis, mit T2med-Zugang).
@@ -278,7 +278,7 @@ try {
     if ($rel === '/patient-karte') {
         // „Daten prüfen“ kennt erst die Basis mit PraxisherzDaten; Basis und Module werden getrennt aktualisiert, die Karte muss auch dazwischen antworten.
         $pruefen = $r['einladen'] && class_exists('PraxisherzDaten') ? ['aktionen' => Daten::aktionen($k, $wer, $praxis), 'pruefen' => static fn(array $p): ?array => Daten::stand($k, $p, $praxis)] : [];
-        if (defined('PraxisherzKarte::MAX_VERLAUF')) $pruefen['uebersicht'] = static fn(array $p): array => \PraxisherzFragebogen\Uebersicht::daten($r, $base, $p);      // Übersicht des Patienten
+        if (defined('PraxisherzKarte::MAX_VERLAUF')) $pruefen['uebersicht'] = static fn(array $p): array => \PraxisherzFragebogen\Uebersicht::daten($r, $base, $p, $k);      // Übersicht des Patienten
         if (defined('PraxisherzKarte::DATENSCHUTZ_MEHRERE')) {           // ältere Karten kennen nur die Signatur und zeigten sonst die falsche
             $pruefen['mehr'] = static fn(array $p): array => \PraxisherzFragebogen\Datenschutz::karte($r, $base, $p);
             $pruefen['aktionen'] = ($pruefen['aktionen'] ?? []) + ['widerrufen' => static fn(array $p): string => \PraxisherzFragebogen\Datenschutz::widerrufen($r['lesen'], $p)];
@@ -372,9 +372,10 @@ try {
             $jetzt = time();
             $tage = Scores::einstellungen()['angaben_tage'];
             $angaben = [];
-            foreach (Mappe::angaben($k, $p['schluessel']) as $n => $a) $angaben[$n] = $a + ['alt' => $a['z'] < $jetzt - $tage * 86400];
+            foreach (Mappe::angaben($k, $p) as $n => $a) $angaben[$n] = $a + ['alt' => $a['z'] < $jetzt - $tage * 86400];
+            $verlauf = Mappe::verlauf($k, $p);
             return ['patient' => ['name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum'], 'geschlecht' => $p['geschlecht'], 'alter' => $p['alter'], 't2med' => $p['kontext'] !== '', 'merkbar' => $p['schluessel'] !== '', 'ablegbar' => Mappe::ablegbar($p, $k) && $p['schluessel'] !== ''],
-                'angaben' => $angaben, 'verlauf' => Mappe::verlauf($k, $p['schluessel']), 'heute' => date('Y-m-d', $jetzt)];
+                'angaben' => $angaben, 'verlauf' => $verlauf, 'geri' => Geri::stand($p, $verlauf, $jetzt), 'liegen' => Geri::liegen($k, $jetzt), 'heute' => date('Y-m-d', $jetzt)];
         };
         try {
             $p = Mappe::patient($d['patient'] ?? []) ?? throw new InvalidArgumentException('Ungültige Anfrage.');
@@ -398,14 +399,29 @@ try {
                 case 'angabe':
                     if ($p['schluessel'] === '') throw new InvalidArgumentException('Zum Merken bitte Name und Geburtsdatum des Patienten angeben.');
                     $name = is_string($d['name'] ?? null) ? $d['name'] : '';
-                    Mappe::angabenSetzen($k, $p['schluessel'], [$name => Mappe::angabeWert($name, $d['wert'] ?? null)], 'eingabe');
+                    Mappe::angabenSetzen($k, $p, [$name => Mappe::angabeWert($name, $d['wert'] ?? null)], 'eingabe');
                     $json(['ok' => true] + $stand($p));
                 case 'loeschen':
-                    Mappe::loeschen($p['schluessel'], (int)($d['id'] ?? 0), $wer, $r['loeschen']);
+                    Mappe::loeschen($k, $p, (int)($d['id'] ?? 0), $wer, $r['loeschen']);
                     $json(['ok' => true] + $stand($p));
                 case 'ablegen':
-                    $n = Mappe::ablegen($k, fb_fhir(), $p, is_array($d['ids'] ?? null) ? $d['ids'] : []);
+                    $n = Mappe::ablegen($k, fb_fhir(), $p, is_array($d['ids'] ?? null) ? $d['ids'] : [], null, ($d['nachgesehen'] ?? false) === true);
                     $json(['ok' => true, 'abgelegt' => $n, 'weg' => Mappe::$weg] + $stand($p));
+                case 'geri-rechnen':
+                    $json(['ok' => true] + Geri::rechnen($p, Geri::pruefen($antworten), Mappe::verlauf($k, $p), time()));
+                case 'geri-speichern':
+                    // Nur speichern: In die Akte geht es danach mit geri-ablegen, sobald die Zeit für „Rückgängig“ vorbei ist (geri.js).
+                    $id = Geri::speichern($k, $p, $antworten, $wer, (int)($d['zuletzt'] ?? 0), is_array($d['fuer'] ?? null) ? $d['fuer'] : [], null, ($d['akte'] ?? false) === true);
+                    $json(['ok' => true, 'id' => $id] + $stand($p));
+                case 'geri-ohne-akte':
+                    Mappe::ohneAkte($k, (int)($d['id'] ?? 0));
+                    $json(['ok' => true] + $stand($p));
+                case 'geri-zurueck':
+                    Geri::zurueck($k, $p, (int)($d['id'] ?? 0), $wer);
+                    $json(['ok' => true] + $stand($p));
+                case 'geri-ablegen':
+                    $n = Geri::ablegen($k, fb_fhir(), $p, (int)($d['id'] ?? 0));
+                    $json(['ok' => true, 'abgelegt' => $n, 'weg' => $n ? Mappe::$weg : ''] + $stand($p));
                 case 'favorit':
                     Scores::favorit($k->benutzer(), (int)($d['score'] ?? 0), ($d['an'] ?? false) === true);
                     $json(['ok' => true, 'favoriten' => Scores::favoriten($k->benutzer())]);

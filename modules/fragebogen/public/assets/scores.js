@@ -39,6 +39,7 @@
   function api(aktion, daten) {
     var k = Object.assign({aktion: aktion}, daten || {});
     return fetch(basis + '/scores/api', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify(k)})
+      .catch(function () { throw new Error('Keine Verbindung zum Server.'); })
       .then(function (r) { return r.json().catch(function () { return {error: 'Der Server hat nicht geantwortet (HTTP ' + r.status + ').'}; }).then(function (j) { if (!r.ok || j.error) throw new Error(j.error || 'Fehler ' + r.status); return j; }); });
   }
   function meldung(text, ok, bei) {
@@ -180,6 +181,9 @@
     var ergebnis = null;
     var filter = {text: '', kat: favoriten.length ? '#fav' : ''};
     var lauf = 0, rechenLauf = 0;
+    var geriAn = D.geri_offen;        // Geri-Assessment offen (geri.js), fester Eintrag über der Liste
+    var geri = window.PraxisherzGeri(document.getElementById('sc-geri'), {D: D.geri, el: el, knopf: knopf, ib: ib, tag: tag, tagDe: tagDe, api: api, patientRef: patientRef, stand: function () { return stand; },
+      uebernehmen: uebernehmen, laden: laden, meldung: meldung, rueck: D.rueck, basis: basis, csrf: csrf, zu: function () { geriAn = false; geriZeichnen(); listeZeichnen(); }, auf: geriOeffnen});
 
     function t2med() {
       try { var p = JSON.parse(sessionStorage.getItem('fb-patient') || 'null'); return p && (p.bis + (D.nachlauf || 0)) * 1000 > Date.now() ? p : null; } catch (e) { return null; }
@@ -322,24 +326,29 @@
     function heuteZeichnen() {
       var karte = document.getElementById('sc-mappe');
       var liste = leeren(document.getElementById('sc-mappe-liste'));
-      var heute = stand.verlauf.filter(function (z) { return isoTag(z.zeit) === stand.heute; });
+      var heute = stand.verlauf.filter(function (z) { return isoTag(z.zeit) === stand.heute || (z.akte && !z.abgelegt); });       // Liegengebliebenes auch von früher
       karte.hidden = !heute.length;
       if (!heute.length) return;
       heute.slice().reverse().forEach(function (z) {
         var zeile = el('div', 'sc-heute');
-        zeile.appendChild(el('span', '', z.titel));
+        zeile.appendChild(el('span', '', z.titel + (isoTag(z.zeit) === stand.heute ? '' : ' vom ' + tagDe(z.zeit))));
         zeile.appendChild(tag(z.wert + (z.stufe ? ' · ' + z.stufe : ''), z.art));
         if (z.abgelegt) zeile.appendChild(tag('in T2med', 'ok'));
+        else if (z.id === geri.wartet()) zeile.appendChild(tag('kommt gleich in die Akte'));
+        else if (z.akte) zeile.appendChild(tag('noch nicht in der Akte', 'warn'));
         liste.appendChild(zeile);
       });
-      var neu = heute.filter(function (z) { return !z.abgelegt; });
+      var neu = heute.filter(function (z) { return !z.abgelegt && z.id !== geri.wartet(); });
       var text = heute.slice().reverse().map(function (z) { return z.text; }).join('\n');
       var leiste = el('div', 'fb-aktionen');
       if (stand.patient.ablegbar && neu.length) {
         var ab = knopf('In T2med ablegen (' + neu.length + ')', 'primary', 'hoch');
+        // Antwort von T2med beim letzten Mal ungeklärt: erst nachsehen, sonst steht es doppelt in der Akte
+        var unklar = neu.some(function (z) { return z.unklar; });
+        if (unklar) ab.setAttribute('data-frage', 'In T2med nachgesehen, steht nicht dort?');
         ab.addEventListener('click', function () {
           ab.disabled = true;
-          api('ablegen', {patient: patientRef(), ids: neu.map(function (z) { return z.id; })}).then(function (j) {
+          api('ablegen', {patient: patientRef(), ids: neu.map(function (z) { return z.id; }), nachgesehen: unklar}).then(function (j) {
             uebernehmen(j);
             meldung((j.abgelegt === 1 ? 'Als Akteneintrag in T2med abgelegt.' : j.abgelegt + ' Scores als ein Akteneintrag in T2med abgelegt.') + (j.weg ? ' ' + j.weg : ''), true, document.getElementById('sc-mappe'));
           }).catch(function (e) { ab.disabled = false; meldung(e.message, false, leiste); });
@@ -353,6 +362,51 @@
       if (!stand.patient.t2med && !stand.patient.ablegbar) liste.appendChild(el('p', 'muted klein', 'Zum Ablegen in T2med den Patienten dort mit „Scores“ oder „Fragebogen“ öffnen – oder den Text kopieren.'));
     }
 
+    // -- Noch nicht in der Akte: gespeichert, aber die Ablage kam nicht zustande (Browser geschlossen, T2med nicht erreichbar) – über alle Patienten
+    function liegenZeichnen() {
+      var ziel = leeren(document.getElementById('sc-liegen'));
+      ziel.hidden = !stand.liegen.length;
+      if (!stand.liegen.length) return;
+      ziel.appendChild(el('h3', '', 'Noch nicht in der Akte'));
+      var liste = el('div', 'vg-liste'); ziel.appendChild(liste);
+      stand.liegen.forEach(function (z) {
+        var zeile = el('div', 'vg-zeile gelb'), b = el('button', 'vg-zeile-kopf'), t = el('span');
+        b.type = 'button';
+        t.appendChild(el('strong', '', z.nachname + (z.vorname ? ', ' + z.vorname : '')));
+        t.appendChild(el('small', '', D.geri.titel + ' vom ' + tagDe(z.zeit) + (z.nummer ? '' : ' · bitte in T2med öffnen')));
+        b.appendChild(t); b.disabled = !z.nummer;
+        // Patient gilt ab jetzt im Tab (auch für die anderen Module); in seiner Mappe steht „In T2med ablegen“
+        b.addEventListener('click', function () {
+          window.Praxisherz.patient.oeffnen({quelle: 'telefonbuch', vorname: z.vorname, nachname: z.nachname, geburtsdatum: z.geburtsdatum, nummer: z.nummer});
+          history.replaceState(null, '', basis + '/scores');
+          location.reload();
+        });
+        zeile.appendChild(b);
+        var weg = ib('schliessen', 'Nicht in die Akte');
+        weg.setAttribute('data-frage', 'Nicht in die Akte?');
+        weg.addEventListener('click', function () { api('geri-ohne-akte', {patient: patientRef(), id: z.id}).then(uebernehmen).catch(function (e) { meldung(e.message, false, ziel); }); });
+        var akt = el('span', 'vg-aktionen'); akt.appendChild(weg); zeile.appendChild(akt);
+        liste.appendChild(zeile);
+      });
+    }
+
+    // -- Geri-Assessment
+    function geriOeffnen(eingaben) { schliessen(); geriAn = true; geriZeichnen(eingaben); listeZeichnen(); document.getElementById('sc-geri').scrollIntoView({block: 'nearest'}); }
+    function geriZeichnen(eingaben) {
+      var letzter = stand.verlauf.filter(function (z) { return z.score === 0; })[0];
+      var ziel = leeren(document.getElementById('sc-geri-zeile'));
+      var zeile = el('div', 'vg-zeile ' + (letzter ? 'blau' : 'grau') + (geriAn ? ' aktiv' : '')), b = el('button', 'vg-zeile-kopf'), t = el('span');
+      b.type = 'button';
+      if (geriAn) b.setAttribute('aria-current', 'true');
+      t.appendChild(el('strong', '', D.geri.titel));
+      t.appendChild(el('small', '', 'Alltag, Mobilität, Uhrentest in einem'));
+      if (letzter) { var m = el('span', 'vg-marken'); m.appendChild(tag('zuletzt ' + tagDe(letzter.zeit))); t.appendChild(m); }
+      b.appendChild(t); b.addEventListener('click', function () { geriOeffnen(); }); zeile.appendChild(b); ziel.appendChild(zeile);
+      document.querySelector('.sc-zw').classList.toggle('geri-auf', geriAn);
+      if (geriAn) { geri.zeigen(eingaben); history.replaceState(null, '', location.pathname + '?geri=1'); }
+      else { geri.schliessen(); if (/[?&]geri=1/.test(location.search)) history.replaceState(null, '', location.pathname); }
+    }
+
     // -- Suche, Kategorien, Liste
     function kategorien() {
       var o = [];
@@ -360,7 +414,8 @@
       return o.sort(function (a, b) { return a.localeCompare(b, 'de'); });
     }
     function chipsZeichnen() {
-      var ziel = document.getElementById('sc-chips'), oben = ziel.scrollTop;
+      var ziel = document.getElementById('sc-chips'), oben = ziel ? ziel.scrollTop : 0;
+      if (!ziel) return;              // kein Score eingeschaltet
       leeren(ziel);
       var chip = function (text, wert, sym) {
         var b = el('button', 'vg-chip' + (filter.kat === wert ? ' on' : '') + (sym ? ' sc-chip-sym' : ''));
@@ -382,7 +437,8 @@
     }
     var listeWie = '', listeOffen = 0;
     function listeZeichnen() {
-      var ziel = document.getElementById('sc-liste'), oben = ziel.scrollTop;
+      var ziel = document.getElementById('sc-liste'), oben = ziel ? ziel.scrollTop : 0;
+      if (!ziel) return;
       leeren(ziel);
       var treffer = D.scores.filter(passt);
       treffer.forEach(function (s) {
@@ -438,6 +494,7 @@
       var herkunft = {};
       if (!bleibt || !offen || offen.id !== s.id) { antworten = {}; kommentar = ''; }
       offen = s;
+      if (geriAn) { geriAn = false; geriZeichnen(); }
       s.felder.forEach(function (f) {
         var w = f.angabe && stand ? stand.angaben[f.angabe] : null;
         if (!w || w.alt) { if (w && w.alt) herkunft[f.id] = 'zuletzt ' + (f.typ === 'janein' ? (w.w ? 'ja' : 'nein') : zahlDe(w.w)) + ' am ' + tagDe(w.z) + ' – bitte neu eingeben'; return; }
@@ -595,11 +652,13 @@
       chipsZeichnen();
       listeZeichnen();
       verlaufZeichnen();
+      geriZeichnen();
+      liegenZeichnen();
     }
 
     var suche = document.getElementById('sc-suche');
-    suche.addEventListener('input', function () { filter.text = norm(suche.value); listeZeichnen(); });
-    suche.addEventListener('keydown', function (e) {
+    if (suche) suche.addEventListener('input', function () { filter.text = norm(suche.value); listeZeichnen(); });
+    if (suche) suche.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter') return;
       var treffer = D.scores.filter(passt);
       if (treffer.length === 1) scoreOeffnen(treffer[0]);

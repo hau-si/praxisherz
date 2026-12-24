@@ -2168,7 +2168,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       try {
         for (var i = sessionStorage.length - 1; i >= 0; i--) {
           var k = sessionStorage.key(i) || '';
-          if (/^(ph-patient|sg-patient|sg-zurueck|so-ph|fb-patient|sc-patient|tf-ph|ks-patient|ks-manual|praxisherz\.eingaben|ph-login)$|^ks-(auswahl|start)-/.test(k)) sessionStorage.removeItem(k);
+          if (/^(ph-patient|sg-patient|sg-zurueck|so-ph|fb-patient|sc-patient|sc-geri|tf-ph|ks-patient|ks-manual|praxisherz\.eingaben|ph-login)$|^ks-(auswahl|start)-/.test(k)) sessionStorage.removeItem(k);
         }
       } catch (e) { /* ohne sessionStorage */ }
     }

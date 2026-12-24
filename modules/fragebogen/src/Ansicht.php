@@ -54,6 +54,7 @@ final class Ansicht {
             . '<link rel="stylesheet" href="' . fb_h($base) . '/assets/scores.css' . $v('scores.css') . '">'
             . '<script src="' . fb_h($base) . '/assets/bausteine.js' . $v('bausteine.js') . '" defer></script>'
             . '<script src="' . fb_h($base) . '/assets/fragebogen.js' . $v('fragebogen.js') . '" defer></script>'
+            . '<script src="' . fb_h($base) . '/assets/geri.js' . $v('geri.js') . '" defer></script>'
             . '<script src="' . fb_h($base) . '/assets/scores.js' . $v('scores.js') . '" defer></script>';
     }
 

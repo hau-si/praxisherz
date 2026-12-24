@@ -68,6 +68,11 @@ label = "Fragebogen"
 aktion = "fragebogen-scores"
 label = "Scores"
 
+# Dritter Knopf in T2med: öffnet mit dem Patienten gleich das Geri-Assessment (alles vom letzten Mal vorbelegt, ein Klick bestätigt es).
+[[starters]]
+aktion = "fragebogen-geri"
+label = "Geri-Assessment"
+
 # QR-Code auf dem Unterschriftenpad des Moduls Signatur zeigen (pad-qr/<kennung>.json; Signatur meldet ihre Pads in pads.json).
 # Patient aus T2med im selben Tab an andere Module weitergeben (uebergabe-<ziel>/, verschlüsselt, höchstens 2 Minuten).
 [[exchange]]

@@ -129,3 +129,107 @@ input.sc-formel, textarea.sc-ausgabe-feld { font-family: ui-monospace, Menlo, Co
 .sc-patient label { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 600; }
 .sc-patient label select { width: auto; min-height: 0; height: 34px; padding: 2px 8px; margin: 0; font-size: 14px; }
 .sc-patient p { margin: 0; flex: 1 1 240px; }
+
+/* Geri-Assessment (Entwurf A am PC, Entwurf C bis 760 px); gezeichnet von geri.js */
+.sc-spalte > .sc-fest { flex: none; }
+#sc-liegen[hidden] { display: none; }
+#sc-liegen h3 { margin: 4px 0 6px; font-size: 14px; }
+.sc-spalte > .vg-leer { white-space: normal; }
+.sc-spalte > .vg-leer .button { margin-top: 8px; }
+.geri-auf #sc-angaben, .geri-auf #sc-mappe, .geri-auf #sc-verlauf, .geri-auf #sc-patient { display: none; }
+.ge[hidden], .ge [hidden] { display: none; }
+.ge-handy { display: none !important; }
+.ge-liegt { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; padding: 10px 14px; border: 1px solid #ecd28a; border-radius: 14px; background: #fff0ca; color: #6b4d00; font-weight: 600; }
+.ge-liegt button { flex: none; margin: 0; }
+.ge-titel { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.ge-titel > div { flex: 1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; }
+.sc-rechts .ge-titel h2 { font-size: 20px; margin: 0; }
+/* Der eine Knopf steht oben und bleibt beim Rollen im Blick */
+.ge-haupt { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 14px; margin-bottom: 14px; padding: 12px 14px; border: 1px solid #bfe0d2; border-radius: 14px; background: #f3faf7; }
+.ge-haupt button { flex: none; margin: 0; min-height: 48px; padding: 10px 18px; font-size: 16px; }
+.ge-haupt p { margin: 0; font-size: 14px; font-weight: 600; }
+.ge-haupt p:empty { display: none; }
+.ge-raster { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 14px; align-items: start; }
+.ge-links, .ge-rechts { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.ge .card { margin: 0; }
+.ge-kopf { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.sc-rechts .ge-kopf h2 { flex: 1; margin: 0; }
+.ge-kopf .button, .ge-kopf button { margin: 0; }
+.ge-hinweis, .ge-alt { color: #5c6e69; font-size: 13px; }
+.ge-alt { white-space: nowrap; }
+.ge-zeile { display: grid; grid-template-columns: 170px minmax(0, 1fr); align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid #dce5e2; }
+.ge-koerper > .ge-zeile:first-child { margin-top: 8px; }
+.ge-name { font-weight: 600; font-size: 14px; }
+.ge-wahl { display: flex; gap: 8px; }
+.ge-opt { flex: 1 1 0; min-width: 0; min-height: 38px; margin: 0; padding: 6px 8px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; color: #203c43; font-size: 14px; font-weight: 500; line-height: 1.2; cursor: pointer; }
+.ge-opt:hover { background: #f3faf7; }
+.ge-opt.gleich { background: #e5f3ed; font-weight: 600; }
+.ge-opt.gleich { border-color: #12695d; box-shadow: inset 0 0 0 1px #12695d; color: #16503f; }
+.ge-opt.war { border-style: dashed; color: #5c6e69; }
+.ge-opt.an { background: #12695d; border-color: #12695d; color: #ffffff; font-weight: 600; }
+.ge-messen { flex-wrap: wrap; align-items: center; }
+.ge-messen .ge-opt { flex: 0 1 96px; }
+.ge-sechs .ge-opt { flex-basis: 42px; }
+.ge-messen > button.mit-icon, .ge-nm { margin: 0; }
+.ge-stopp { min-width: 148px; justify-content: center; font-variant-numeric: tabular-nums; }
+button.ge-nm { margin-left: auto; font-size: 13px; padding: 6px 10px; min-height: 34px; }
+button.ge-nm.an { background: #fff0ca; border-color: #ecd28a; color: #6b4d00; }
+.ge .ge-sek { display: inline-flex; flex: none; align-items: center; gap: 6px; width: auto; margin: 0; font-size: 14px; }
+.ge .ge-sek input[type=text] { flex: none; width: 72px; margin: 0; text-align: right; font-weight: 600; }
+.ge-sek input.gleich { border-color: #12695d; background: #e5f3ed; color: #16503f; }
+.ge-messen > .ib { flex: none; }
+.ge-sek input.falsch { border-color: #c0392b; }
+.ge-grund { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 12px; align-items: center; padding: 0 0 8px; }
+.ge-grund .vg-chips { margin: 0; align-items: center; }
+.ge-grund input { width: 180px; margin: 0; }
+.ge-tabelle { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ge-tabelle th { text-align: left; color: #5c6e69; font-size: 13px; font-weight: 600; padding: 2px 4px; }
+.ge-tabelle td { border-top: 1px solid #dce5e2; padding: 7px 4px; vertical-align: top; }
+.ge-tabelle td:last-child { overflow-wrap: anywhere; }
+.ge-tabelle small { display: block; color: #5c6e69; font-size: 12px; line-height: 1.3; }
+.ge-ziffer-kopf { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 16px; }
+.ge-ziffer p { margin: 6px 0; font-size: 14px; }
+.ge-haken { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.ge-haken .fb-check { margin: 0; font-size: 14px; font-weight: 500; }
+.ge-ziffer .how ul, .ge-koerper .how ul { margin: 6px 0; padding-left: 18px; font-size: 13px; }
+.ge-speichern { display: flex; flex-direction: column; gap: 8px; }
+.ge-speichern button { width: 100%; margin: 0; min-height: 44px; }
+@media (max-width: 1640px) {
+  .ge-raster { grid-template-columns: minmax(0, 1fr); }
+  .ge-rechts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .ge-rechts > .ge-speichern, .ge-rechts > .how { grid-column: 1 / -1; }
+}
+@media (max-width: 1300px) {
+  .ge-haupt { flex-wrap: wrap; gap: 8px 14px; }
+  .ge-zeile, .ge-grund { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
+@media (max-width: 1080px) { .geri-auf .sc-spalte { display: none; } .sc-zw.geri-auf { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .ge:has(.ge-leiste) { padding-bottom: 76px; }
+  .ge-haupt { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 12px; }
+  .ge-haupt button { min-height: 52px; justify-content: center; }
+  .ge .ge-handy { display: block !important; }
+  .ge .ge-pc { display: none !important; }
+  .ge [hidden] { display: none !important; }
+  .ge span.ge-handy { display: inline !important; }
+  .ge .ge-knoepfe { display: flex !important; gap: 8px; }
+  .ge-knoepfe:not(:has(> button:not([hidden]))) { display: none !important; }
+  .ge-knoepfe button { flex: 1 1 0; margin: 0; min-height: 48px; justify-content: center; }
+  .ge-rechts { display: flex; align-items: stretch; }
+  .ge-ergebnis { display: none; }
+  .ge-kurz { margin: 2px 0 10px; color: #5c6e69; font-size: 14px; }
+  .ge-koerper { display: none; margin-top: 8px; }
+  .ge-block.auf .ge-koerper { display: block; }
+  .ge-zeile, .ge-grund { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 0; }
+  .ge-opt { min-height: 48px; padding: 6px 4px; }
+  .ge-messen .ge-opt { flex: 1 1 28%; }
+  .ge-sechs .ge-opt { flex-basis: 13%; }
+  .ge-messen > .ge-stopp { flex: 1 1 100%; min-height: 52px; font-size: 16px; }
+  .ge-alt { flex: 1 0 45%; }
+  .ge-messen > button.ge-nm { min-height: 44px; }
+  .ge-grund .vg-chip { min-height: 40px; }
+  .ge-grund input { width: 100%; }
+  .ge-haken .fb-check { min-height: 40px; }
+  .ge-leiste { position: fixed; left: 0; right: 0; bottom: calc(62px + env(safe-area-inset-bottom)); z-index: 3; padding: 10px 16px; background: #ffffff; border-top: 1px solid #dce5e2; }
+  .ge-leiste button { width: 100%; margin: 0; min-height: 50px; justify-content: center; font-size: 16px; }
+}

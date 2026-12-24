@@ -209,6 +209,7 @@ step 'Modul Fragebogen (modules/fragebogen/tests)'
 if command -v node >/dev/null; then php modules/fragebogen/tests/fragebogen.php; else echo 'node fehlt – Test mit Verschlüsselung im Browser übersprungen.'; fi
 php modules/fragebogen/tests/seiten.php
 php modules/fragebogen/tests/scores.php
+php modules/fragebogen/tests/geri.php
 php modules/fragebogen/tests/ki.php
 php modules/fragebogen/tests/uebersicht.php
 php modules/fragebogen/tests/datenschutz.php
@@ -350,6 +351,7 @@ step 'Browser: Fragebogen (Editor, Links, Wege), Sono, Befundseite, Daten prüfe
 python3 -B -m unittest tests/browser/test_fragebogen_editor.py
 python3 -B -m unittest tests/browser/test_fragebogen_links.py
 python3 -B -m unittest tests/browser/test_fragebogen_wege.py
+python3 -B -m unittest tests/browser/test_geri.py
 python3 -B -m unittest tests/browser/test_sono.py
 python3 -B -m unittest tests/browser/test_signatur_vorgaenge.py
 python3 -B -m unittest tests/browser/test_daten_pruefen.py
