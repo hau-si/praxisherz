@@ -492,169 +492,212 @@ main.modul { max-width: 1400px; }
 
 /* Patientenkarte für Module (Entwurf B3, Gestaltungsregel docs/MODUL-GESTALTUNG.md): Etikett links (Herz + „T2med“ bei Patienten aus
    T2med, sonst neutral), Name groß, Knöpfe rechts („Zum Patienten“, „Entfernen“). Markup siehe Gestaltungsregel. */
-.patient-karte { display: flex; align-items: stretch; background: var(--weiss); border: 1px solid var(--grau-5); border-radius: 16px; overflow: hidden; margin-bottom: 14px; }
-.pk-marke { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 84px; background: var(--rot-2); color: var(--rot-8); padding: 10px 16px; font-weight: 750; font-size: 13px; }
+/* Patientenkarte (docs/MODUL-GESTALTUNG.md): ganze Breite direkt unter dem Seitenkopf, in jedem Modul gleich. Oberste Zeile = Quelle | Name | Notizzettel | Knöpfe des
+   Moduls | Entfernen; darunter das Kachelraster, ein Aufklappfeld und die Zeile mit dem Offenen (core.js, data-pk-wer). Farbe nach Quelle: rot T2med, blau Verzeichnis,
+   grau von Hand. .schmal setzt core.js nach der Breite der Karte. */
+.pk-platz { grid-column: 1 / -1; min-width: 0; margin: 0 0 14px; }
+.pk-platz:empty { display: none; }
+.pk-platz > .patient-karte { margin: 0; }
+.patient-karte { display: flex; flex-wrap: wrap; align-items: stretch; min-height: 78px; margin-bottom: 14px; border: 1px solid var(--grau-5); border-radius: 16px; background: var(--weiss); overflow: hidden; }
+.patient-karte [hidden] { display: none !important; }
+.patient-karte[hidden] { display: none; }
+.pk-marke, button.pk-marke { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; flex: none; width: auto; min-width: 96px; min-height: 0; margin: 0; padding: 6px 10px; border: 0; border-radius: 0; background: var(--rot-2); color: var(--rot-8); font: inherit; font-size: 13px; font-weight: 750; line-height: 1.4; cursor: default; }
 .pk-marke span { color: var(--rot-10); }
 .pk-marke.neutral { background: var(--grau-3); color: var(--gruen-8); }
 .pk-marke.neutral span { color: var(--gruen-9); }
 .pk-marke .pk-herz, .pk-marke.neutral .pk-person { display: block; }
 .pk-marke .pk-person, .pk-marke.neutral .pk-herz { display: none; }
-/* Entwurf A (14.12.2026): Farbe nach Quelle – rot T2med, blau Telefonbuch, grau von Hand; „Akte öffnen“ klein unter dem Etikett */
 .pk-marke.buch { background: var(--blau-1); color: var(--blau-5); }
 .pk-marke.buch span { color: var(--blau-5); }
-.pk-marke small.pk-akte-text { font-size: 12px; font-weight: 600; margin-top: 1px; }
-.pk-text { display: flex; flex-direction: column; justify-content: center; padding: 10px 16px; flex: 1; min-width: 0; }
-.pk-text strong { font-size: 20px; letter-spacing: -.4px; color: var(--grau-11); line-height: 1.2; overflow-wrap: anywhere; }
-.pk-text span { font-size: 13px; color: var(--grau-9); }
-.pk-knoepfe { display: flex; align-items: center; gap: 8px; padding: 10px 14px; flex-wrap: wrap; justify-content: flex-end; }
-.pk-knopf, a.button.pk-knopf { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 8px 13px; border-radius: 10px; font-size: 14px; }
-.pk-weg, a.button.pk-weg { background: var(--weiss); border: 1px solid var(--rot-4); color: var(--rot-10); }   /* auch als Link (Sono): sonst gewinnt a.button */
-.patient-karte [hidden] { display: none !important; }
-.patient-karte[hidden] { display: none; }
-.pk-marke svg.ico { width: 28px; height: 28px; }
-button.pk-marke { border: 0; border-radius: 0; font: inherit; font-weight: 750; font-size: 13px; min-height: 0; cursor: default; }
-button.pk-name { display: block; width: auto; align-self: flex-start; border: 0; background: none; padding: 0; min-height: 0; text-align: left; font: inherit; color: inherit; cursor: default; max-width: 100%; }
+.pk-marke svg.ico { width: 26px; height: 26px; }
+.pk-marke small.pk-akte-text { font-size: 12px; font-weight: 600; }
+.pk-text { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 2px 14px; flex: 1 1 260px; min-width: 0; padding: 8px 18px; }
+.pk-text > * { max-width: 100%; min-width: 0; }
+.pk-text > :is(.pk-namezeile, .pk-name, strong) { flex: 1 0 100%; }
+.pk-text strong { font-size: 24px; letter-spacing: -.4px; color: var(--grau-11); line-height: 1.2; overflow-wrap: anywhere; }
+.pk-text span { font-size: 14px; color: var(--grau-9); }
+button.pk-name { display: block; width: auto; min-height: 0; margin: 0; border: 0; background: none; padding: 0; text-align: left; font: inherit; color: inherit; cursor: default; }
+.pk-namezeile { display: flex; align-items: center; gap: 10px; }
+.pk-namezeile > .pk-name, .pk-namezeile > strong { flex: 0 1 auto; min-width: 0; }
 .patient-karte.mit-akte .pk-akte { cursor: pointer; }
 .patient-karte.mit-akte button.pk-name:hover strong { text-decoration: underline; }
 .patient-karte.mit-akte button.pk-marke:hover { filter: brightness(.96); }
-.pk-symbol { padding: 8px 10px; }
-.pk-symbol svg.ico { color: var(--rot-10); }
-.pk-knoepfe form { margin: 0; display: inline-flex; }
-/* Leer, gefüllt und mit Akte gleich hoch: Die Arbeitsfläche darunter springt nicht, wenn ein Patient gewählt oder entfernt wird. */
-@media (min-width: 641px) { .patient-karte { min-height: 94px; } .ph-wahl .ph-wahl-hinweis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
-/* Schmale Arbeitsfläche: Knöpfe rutschen unter den Namen, statt ihn zu verdecken */
-@media (min-width: 641px) and (max-width: 1200px) { .patient-karte { flex-wrap: wrap; } .pk-text { flex: 1 1 190px; } }
-@media (max-width: 640px) { .patient-karte { flex-wrap: wrap; } .pk-knoepfe { width: 100%; justify-content: flex-start; } .pk-knoepfe:has(> .pk-weg:only-child) { width: auto; } .pk-text { padding: 10px 12px; } .pk-text strong { font-size: 18px; hyphens: auto; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; } .pk-text .pk-name { max-width: 100%; text-align: left; } }
-/* Neben der Liste ist die Karte am Tablet schmal: der Name bricht um und wird nie abgeschnitten */
-/* In jedem Modul gleich (core.js, data-pk-wer), bewusst flach: Anrufen und SMS rund neben dem Namen, Einwilligungen unter dem Geburtsdatum, darunter eine Zeile
-   „Offen für diesen Patienten“. .schmal setzt core.js nach der Breite der Karte: dann steht alles zusammen in der umbrechenden Zeile. */
-html.ohne-anker { overflow-anchor: none; }
-.patient-karte.mit-mehr { flex-wrap: wrap; min-height: 0; }
-.patient-karte.mit-mehr .pk-text { flex: 1 1 190px; padding-right: 4px; }
-.patient-karte.mit-mehr .pk-knoepfe { flex: 0 1 auto; }
-.patient-karte.schmal .pk-marke { min-width: 72px; padding: 8px 10px; }
-.patient-karte.schmal .pk-text { flex: 1 1 140px; padding: 8px 4px 8px 12px; }
-.patient-karte.schmal .pk-knoepfe { flex: none; width: auto; padding: 8px 10px; }
-.patient-karte > p[data-ph-meldung] { flex: 1 0 100%; order: 8; margin: 0; border-radius: 0; }
-.pk-mehr { flex: 1 0 100%; order: 9; min-width: 0; padding: 6px 12px; border-top: 1px solid var(--grau-4); }
-.pk-mehr .pk-reihe { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-height: 30px; }
-.schmal .pk-mehr .pk-reihe { min-height: 69px; align-content: flex-start; }
-.pk-offen { display: contents; list-style: none; margin: 0; padding: 0; }
-.pk-offen a, .pk-offen button { display: inline-flex; align-items: center; gap: 5px; width: auto; min-height: 30px; margin: 0; padding: 3px 8px; border: 1px solid var(--grau-5); border-radius: 10px; background: var(--weiss); color: var(--grau-12); font: inherit; font-size: 13px; font-weight: 600; line-height: 1.3; text-align: left; text-decoration: none; }
-.pk-offen a:hover, .pk-offen a:focus-visible, .pk-offen button:hover { border-color: var(--gruen-9); background: var(--gruen-1); }
-.pk-offen a.warn, .pk-offen button.warn { background: var(--gelb-2); border-color: var(--gelb-2); color: var(--gelb-5); }
-.pk-offen a.err, .pk-offen button.err { background: var(--rot-3); border-color: var(--rot-3); color: var(--rot-9); }
-.pk-offen svg.ico { width: 15px; height: 15px; flex: none; }
-.pk-offen :is(a, button):not(.warn, .err) svg.ico { color: var(--gruen-9); }
-/* Recall an der Karte: „Grippeimpfung fällig“ mit „Erledigt“ im selben Feld */
-.pk-recall { display: contents; list-style: none; margin: 0; padding: 0; }
-.pk-recall[hidden] { display: none; }
-.pk-recall li { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; margin: 0; padding: 0 3px 0 8px; border: 1px solid var(--grau-5); border-radius: 10px; background: var(--weiss); color: var(--grau-12); font-size: 13px; font-weight: 600; line-height: 1.3; }
-.pk-recall li.warn { background: var(--gelb-2); border-color: var(--gelb-2); color: var(--gelb-5); }
-.pk-recall li > svg.ico { width: 15px; height: 15px; flex: none; color: var(--gruen-9); }
-.pk-recall li.warn > svg.ico { color: var(--gelb-5); }
-.pk-recall button { display: inline-flex; align-items: center; gap: 4px; width: auto; min-height: 24px; margin: 0 0 0 3px; padding: 2px 8px; border: 1px solid var(--gruen-9); border-radius: 8px; background: var(--weiss); color: var(--gruen-9); font: inherit; font-size: 13px; font-weight: 650; }
-.pk-recall button:hover, .pk-recall button:focus-visible { background: var(--gruen-9); color: var(--weiss); }
-.pk-recall button svg.ico { width: 14px; height: 14px; }
-.pk-recall li > a { padding: 4px 8px 4px 0; color: var(--gruen-9); text-decoration: none; }
-.pk-nichts { font-size: 13px; color: var(--grau-9); }
-.patient-karte svg.ico.pk-winkel { width: 14px; height: 14px; flex: none; transform: rotate(90deg); }
-[aria-expanded="true"] > svg.ico.pk-winkel { transform: rotate(-90deg); }
-.pk-rufe { display: inline-flex; align-items: center; gap: 6px; flex: none; }
-.pk-rufe button.pk-andere { width: 22px; height: 34px; min-height: 0; margin: 0 0 0 -4px; padding: 0; border: 0; background: none; color: var(--gruen-9); display: inline-grid; place-items: center; }
-.schmal > .pk-rufe { padding: 0 8px 8px 0; }
-.schmal .pk-reihe .pk-rufe { order: -1; margin-right: 4px; }
-/* Einwilligungen als kleine Symbole mit Zeichen (✓ ja, ? offen, ✕ nein); ein Klick öffnet die Tafel (Wahl des Nutzers 23.12.2026: Entwurf C) */
-button.pk-einw { display: inline-flex; flex: none; align-items: center; gap: 10px; width: auto; min-height: 0; margin: 0; padding: 4px 8px 6px 4px; border: 0; border-radius: 10px; background: none; }
-button.pk-einw:hover { background: var(--grau-2); }
-.patient-karte.schmal button.pk-einw { gap: 7px; padding: 2px 5px 6px 0; }
-.pk-knoepfe > button.pk-einw:not(:last-child) { margin-right: 14px; position: relative; }
-.pk-knoepfe > button.pk-einw:not(:last-child)::after { content: ""; position: absolute; right: -11px; top: 4px; bottom: 4px; width: 1px; background: var(--grau-5); }
-.pk-ja { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: var(--grau-3); color: var(--grau-9); }
-.pk-ja svg.ico { width: 17px; height: 17px; }
-.pk-ja i { position: absolute; right: -5px; bottom: -5px; width: 16px; height: 16px; border: 2px solid var(--weiss); border-radius: 999px; font: 700 12px/12px sans-serif; text-align: center; background: var(--grau-9); color: var(--weiss); }
-.pk-ja.ok { background: var(--gruen-2); color: var(--gruen-10); } .pk-ja.ok i { background: var(--gruen-9); }
-.pk-ja.warn { background: var(--gelb-2); color: var(--gelb-5); } .pk-ja.warn i { background: var(--gelb-5); }
-.pk-ja.err { background: var(--rot-3); color: var(--rot-9); } .pk-ja.err i { background: var(--rot-9); }
-.pk-wort { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.pk-namezeile { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.pk-namezeile > .pk-name, .pk-namezeile > strong { min-width: 0; }
-.pk-vers, button.pk-vers { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 8px; font-family: inherit; font-size: 16px; font-weight: 700; line-height: 1; }
+.pk-vers, button.pk-vers { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 8px; font-family: inherit; font-size: 18px; font-weight: 700; line-height: 1; }
 .pk-vers.g { background: var(--gruen-7); color: var(--weiss); }
 .pk-vers.h { background: var(--orange-1); color: var(--weiss); }
 .pk-vers.p { background: var(--blau-4); color: var(--weiss); }
 .pk-vers.q { background: var(--gelb-2); color: var(--gelb-6); }
 button.pk-vers:hover { filter: brightness(.94); }
-.pk-versicherung { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
-.pk-versicherung button { width: auto; min-height: 0; margin: 0; padding: 7px 12px; font-size: 14px; }
+.pk-heim { font-size: 14px; color: var(--grau-9); text-decoration: none; overflow-wrap: anywhere; }
+.pk-heim:hover { text-decoration: underline; }
+.pk-ausk { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 4px; font-size: 14px; color: var(--grau-9); overflow-wrap: anywhere; }
+.pk-ausk .nein, .pk-ausklapp .nein span { color: var(--rot-9); }
+.pk-ausk button { display: inline-flex; align-items: center; gap: 2px; width: auto; min-width: 28px; min-height: 22px; margin: 0; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; font-size: 13px; font-weight: 650; color: var(--teal); }
+.pk-ausk button:hover { background: var(--gruen-1); }
+.pk-notiz { display: inline-flex; align-items: center; align-self: center; gap: 6px; flex: 0 1 auto; min-width: 0; max-width: 34%; min-height: 34px; margin: 6px 4px; padding: 6px 12px; border-radius: 10px; background: var(--gelb-1); color: var(--gelb-6); font-size: 13px; text-decoration: none; }
+.pk-notiz:hover { background: var(--gelb-2); }
+.pk-notiz span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-notiz small { flex: none; font-size: 12px; }
+.pk-notiz .ico { width: 16px; height: 16px; flex: none; }
+.pk-knoepfe { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; flex: 0 1 auto; padding: 6px 14px; }
+.pk-knoepfe form { margin: 0; display: inline-flex; }
+.pk-knopf, a.button.pk-knopf { display: inline-flex; align-items: center; gap: 6px; width: auto; min-height: 0; margin: 0; padding: 8px 13px; border-radius: 10px; font-size: 14px; }
+/* „Entfernen“ in jedem Modul gleich: Symbol, darunter das Wort (auch als Link, z. B. in Sono) */
+.pk-weg.pk-symbol, a.button.pk-weg.pk-symbol { display: inline-flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 76px; min-height: 52px; padding: 4px 6px; border: 0; border-radius: 10px; background: none; color: var(--rot-9); }
+.pk-weg.pk-symbol::after { content: "Entfernen"; font-size: 12px; font-weight: 600; line-height: 1.3; color: var(--grau-10); }
+.pk-weg.pk-symbol:hover, .pk-weg.pk-symbol:focus-visible { background: var(--rot-1); }
+.pk-weg.pk-symbol svg.ico { width: 24px; height: 24px; color: inherit; }
+.patient-karte > p[data-ph-meldung] { flex: 1 0 100%; order: 8; margin: 0; border-radius: 0; }
+html.ohne-anker { overflow-anchor: none; }
+.pk-mehr { flex: 1 0 100%; order: 9; min-width: 0; border-top: 1px solid var(--grau-4); }
+/* Kachelraster: gleich große Kacheln in fester Reihenfolge; --pk-je (Kacheln je Reihe) rechnet core.js aus der Breite der Karte */
+.pk-raster { display: grid; grid-template-columns: repeat(var(--pk-je, 5), minmax(0, 150px)); gap: 8px; padding: 9px 14px; }
+.pk-k, button.pk-k { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 100%; min-width: 0; height: 68px; min-height: 0; margin: 0; padding: 4px 2px; border: 1px solid var(--grau-5); border-radius: 12px; background: var(--weiss); color: var(--gruen-9); font: inherit; font-weight: 650; text-align: center; text-decoration: none; cursor: pointer; }
+.pk-k:hover, .pk-k:focus-visible { border-color: var(--gruen-9); }
+.pk-k:hover:not(.pk-abfrage) { background: var(--gruen-1); }
+.pk-k svg.ico { width: 24px; height: 24px; flex: none; }
+.pk-k-wort { display: block; max-width: 100%; font-size: 12px; line-height: 1.15; hyphens: manual; }
+.pk-k-bild { position: relative; display: block; flex: none; width: 24px; height: 24px; }
+.pk-k-bild > :is(i, b) { position: absolute; left: 13px; top: 11px; display: grid; place-items: center; min-width: 18px; height: 18px; border: 2px solid var(--weiss); border-radius: 999px; background: var(--gruen-8); color: var(--weiss); font: 700 12px/1 sans-serif; }
+.pk-k-bild > b { padding: 0 3px; }
+.pk-raster :is(.pk-k, .pk-pfeil):not(:disabled):hover { filter: none; }
+.pk-k.leer { border-color: var(--grau-4); background: var(--grau-1); cursor: default; }
+.pk-k.pk-fehlt { background: var(--grau-2); color: var(--grau-9); }
+.pk-k.laeuft, .pk-k:disabled { opacity: 1; background: var(--grau-3); color: var(--grau-9); cursor: default; }
+.pk-k.drauf, .pk-k.da { border-color: var(--gruen-5); background: var(--gruen-1); }
+.pk-k.ok { border-color: var(--gruen-2); background: var(--gruen-2); color: var(--gruen-10); }
+.pk-k.warn { border-color: var(--gelb-2); background: var(--gelb-2); color: var(--gelb-5); } .pk-k:is(.warn, .faellig) i, .pk-k-bild > b { background: var(--gelb-5); }
+.pk-k.err { border-color: var(--rot-3); background: var(--rot-3); color: var(--rot-9); } .pk-k.err i { background: var(--rot-9); }
+.pk-k[aria-expanded="true"], .patient-karte.schmal .pk-k[aria-expanded="true"], .pk-k-paar:has(> [aria-expanded="true"]) > .pk-k { border: 2px solid var(--gruen-8); padding: 3px 1px; }
+.pk-k.warn[aria-expanded="true"] { border-color: var(--gelb-5); } .pk-k.err[aria-expanded="true"] { border-color: var(--rot-9); }
+.pk-k-paar { position: relative; display: block; min-width: 0; }
+.pk-k-paar > button.pk-pfeil { position: absolute; right: 2px; top: 2px; display: grid; place-items: center; width: 26px; height: 26px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--gruen-9); }
+.pk-k-paar > button.pk-pfeil:hover { background: var(--gruen-3); }
+.patient-karte svg.ico.pk-winkel { width: 14px; height: 14px; flex: none; transform: rotate(90deg); }
+[aria-expanded="true"] > svg.ico.pk-winkel { transform: rotate(-90deg); }
+/* Aufklappfelder unter dem Raster: immer nur eines offen */
+.pk-feld { margin: 0; padding: 12px 16px; border-top: 1px solid var(--grau-4); background: var(--grau-1); }
+.pk-frage { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 16px; border-top-color: var(--gelb-3); background: var(--gelb-1); font-size: 14px; }
+.pk-frage-kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-width: 0; color: var(--gelb-6); }
+.pk-frage-kopf > svg.ico { width: 20px; height: 20px; flex: none; }
+.pk-frage-kopf strong { font-size: 16px; color: var(--grau-12); }
+.pk-wie { color: var(--grau-10); }
+.pk-frage .pk-wie .tag { margin: 0; }
+.pk-seit { color: var(--grau-9); font-size: 13px; }
+.pk-frage > .pk-stand, .pk-frage > .rueck { flex: 1 0 100%; margin: 0; }
+.pk-frage > .rueck > .pk-stand { flex: 0 1 auto; }
+.pk-schritte { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
+.pk-schritte :is(button, a.button), .pk-frage > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: 132px; min-height: 38px; margin: 0; padding: 6px 13px; border-radius: 10px; font-size: 14px; }
+.pk-schritte svg.ico, .pk-frage > button svg.ico { width: 16px; height: 16px; flex: none; }
+.pk-schritte button.nein { color: var(--rot-10); }
+.pk-frage > button.pk-allem { margin-left: auto; }
+.pk-schritte .loeschen-frage { min-height: 38px; }
+.pk-schritte .loeschen-frage button { min-width: 0; min-height: 0; padding: 0; border-radius: 999px; }
+.pk-frage-fuss { flex: 1 0 100%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 16px; font-size: 13px; color: var(--grau-9); }
+.pk-allem-satz { flex: 1 1 320px; }
+.pk-verz { font-size: 13px; }
+.pk-versicherung, .pk-nummern, .pk-geraete { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+:is(.pk-versicherung, .pk-nummern, .pk-geraete) button { width: auto; min-height: 38px; margin: 0; padding: 6px 13px; font-size: 14px; }
+:is(.pk-versicherung, .pk-nummern, .pk-geraete) .loeschen-frage button { min-height: 0; padding: 0; }
 .pk-versicherung button[aria-pressed="true"] { opacity: 1; background: var(--gruen-2); }
-.pk-allem { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-.pk-allem button { width: auto; min-height: 0; margin: 0; padding: 7px 12px; font-size: 14px; }
-.pk-geprueft { margin: 0; }
-.pk-feld { border-top: 1px solid var(--grau-4); padding: 10px 0 4px; margin: 8px 0 0; }
+.pk-geraete button .tag { margin: 0; }
+.pk-geraete button.nicht-bereit { color: var(--grau-9); }
+.pk-geraete .pk-stand { flex: 1 0 100%; }
 .pk-liste { list-style: none; display: grid; gap: 2px; }
 .pk-liste a { display: inline-block; padding: 5px 0; font-size: 14px; color: var(--gruen-9); }
 .pk-liste a.warn { color: var(--gelb-5); } .pk-liste a.err { color: var(--rot-9); }
-.pk-nummern { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.pk-nummern button { min-height: 0; padding: 7px 12px; font-size: 14px; margin: 0; }
-.pk-sms { display: flex; flex-direction: column; gap: 8px; max-width: 760px; }
+.pk-ausklapp li { display: flex; flex-wrap: wrap; gap: 0 8px; padding: 3px 0; font-size: 14px; }
+.pk-ausklapp .nein strong { font-weight: 400; text-decoration: line-through; }
+.pk-sms, .pk-merk { display: flex; flex-direction: column; gap: 8px; }
+:is(.pk-sms, .pk-merk) > * { width: 100%; max-width: 760px; }
 .pk-sms-kopf { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
-.pk-sms-kopf a, .pk-verz { font-size: 13px; }
-.pk-sms textarea { width: 100%; font-size: 16px; margin: 0; }
+.pk-sms-kopf a { font-size: 13px; }
+.pk-sms textarea { font-size: 16px; margin: 0; }
 .pk-sms-fuss { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pk-sms-fuss button { margin: 0; }
 .pk-sms-zahl.viel { font-weight: 700; }
-.pk-reihe > .pk-merkknopf { width: 30px; height: 30px; }
-.pk-merk { display: flex; flex-direction: column; gap: 8px; max-width: 760px; }
 .pk-merk input[type="search"] { margin: 0; }
 .pk-merkliste { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; }
 .pk-merkliste li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--grau-3); }
-.pk-merkliste li[hidden] { display: none; }
 .pk-merkliste li:first-child { border-top: 0; }
 .pk-merkliste button { min-height: 0; margin: 0; padding: 6px 10px; font-size: 14px; }
 .pk-merkname { flex: 1 1 200px; min-width: 0; font-size: 14px; font-weight: 600; color: var(--gruen-10); overflow-wrap: anywhere; }
 .pk-merkname svg { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; color: var(--gelb-4); }
-.schmal .pk-merkname { flex-basis: 100%; }
 .pk-merkohne { margin: 0; font-size: 13px; }
 .pk-stand { margin: 0; font-size: 14px; font-weight: 600; color: var(--grau-9); }
 .pk-stand:empty { display: none; }
-/* „Rückgängig“ gleich nach dem Verschicken (data-rueck, Praxisherz.rueckZeit): Satz und Knopf in einer Zeile */
-.rueck { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 10px; padding: 10px 14px; border: 1px solid var(--gruen-4); border-radius: 10px; background: var(--gruen-2); color: var(--gruen-10); font-weight: 600; }
 .pk-stand.gut { color: var(--gruen-10); }
 .pk-stand.schlecht { color: var(--rot-9); }
-.pk-tafel { display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
-.pk-tafel .pk-zeile { display: grid; grid-template-columns: minmax(130px, 170px) minmax(0, 1.3fr) minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; }
-.pk-tafel .pk-zeile strong { font-size: 14px; }
-.pk-seit { color: var(--grau-9); font-size: 13px; }
-.pk-schritte { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
-.pk-schritte button, .pk-schritte a.button { min-height: 0; padding: 7px 11px; font-size: 13px; margin: 0; }
-.pk-schritte .loeschen-frage button { padding: 0; }
-/* „Daten prüfen“ und Marken in der Patientenkarte: „Privat“ (Knopf mit Rückfrage; gesetzt nur Anzeige), „Daten geprüft …“, Vergleich „Bisher | Neu“ */
-.pk-pruef { display: inline-flex; align-items: center; gap: 1px; flex: none; }
-.pk-pruef button { width: auto; min-height: 34px; margin: 0; padding: 6px 12px; font-size: 14px; }
-.pk-reihe > .pk-pruef button { min-height: 30px; padding: 4px 10px; font-size: 13px; }
-.pk-pruef button.pk-pfeil { padding: 6px 8px; }
-.pk-pruef button:not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.pk-pruef button.pk-pfeil:not(:first-child) { border-top-left-radius: 0; border-bottom-left-radius: 0; }
-.pk-pruef.laeuft { gap: 8px; flex: 0 1 auto; font-size: 13px; color: var(--gelb-5); font-weight: 600; }
-.pk-geraete { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
-.pk-geraete button { width: auto; min-height: 0; margin: 0; padding: 7px 12px; font-size: 14px; }
-.pk-geraete button .tag { margin: 0; }
-.pk-geraete button.nicht-bereit { color: var(--grau-9); }
-.pk-geraete .pk-stand { flex: 1 0 100%; }
-.pk-vergleich { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 6px 0 4px; padding: 8px 12px; border: 1px solid var(--gelb-3); border-radius: 10px; background: var(--gelb-1); }
+.pk-mehr > .pk-stand { padding: 0 16px 8px; }
+/* „Rückgängig“ gleich nach dem Verschicken (data-rueck, Praxisherz.rueckZeit): Satz und Knopf in einer Zeile */
+.rueck { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 10px; padding: 10px 14px; border: 1px solid var(--gruen-4); border-radius: 10px; background: var(--gruen-2); color: var(--gruen-10); font-weight: 600; }
+/* Offenes, Recall und Hausbesuch: kleine Felder in einer Zeile */
+.pk-mehr > .pk-reihe { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 46px; margin: 0; padding: 6px 14px; border-top: 1px solid var(--grau-4); }
+.pk-mehr > .pk-reihe:first-child { border-top: 0; }
+.pk-offen, .pk-recall { display: contents; list-style: none; margin: 0; padding: 0; }
+.pk-recall[hidden], .pk-besuch[hidden] { display: none; }
+.pk-offen :is(a, button), .pk-recall li, .pk-besuch > :is(a, button) { display: inline-flex; align-items: center; gap: 6px; width: auto; min-height: 32px; margin: 0; padding: 4px 11px; border: 1px solid var(--grau-5); border-radius: 10px; background: var(--weiss); color: var(--grau-12); font: inherit; font-size: 13px; font-weight: 600; line-height: 1.3; text-align: left; text-decoration: none; }
+:is(.pk-offen, .pk-besuch) :is(a, button):is(:hover, :focus-visible) { border-color: var(--gruen-9); background: var(--gruen-1); }
+.pk-offen :is(a, button).warn, .pk-recall li.warn { background: var(--gelb-2); border-color: var(--gelb-2); color: var(--gelb-5); }
+.pk-offen :is(a, button).err { background: var(--rot-3); border-color: var(--rot-3); color: var(--rot-9); }
+:is(.pk-offen, .pk-recall, .pk-besuch) svg.ico { width: 16px; height: 16px; flex: none; color: var(--gruen-9); }
+:is(.pk-offen, .pk-recall) :is(.warn, .err) > svg.ico { color: inherit; }
+.pk-recall li { padding: 0 3px 0 11px; }
+.pk-recall button { display: inline-flex; align-items: center; gap: 4px; width: auto; min-height: 26px; margin: 0 0 0 3px; padding: 2px 9px; border: 1px solid var(--gruen-9); border-radius: 8px; background: var(--weiss); color: var(--gruen-9); font: inherit; font-size: 13px; font-weight: 650; }
+.pk-recall button:hover, .pk-recall button:focus-visible { background: var(--gruen-9); color: var(--weiss); }
+.pk-recall button:is(:hover, :focus-visible) svg.ico { color: inherit; }
+.pk-recall li > a { padding: 4px 8px 4px 0; color: var(--gruen-9); text-decoration: none; }
+.pk-besuch { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pk-nichts { font-size: 13px; color: var(--grau-9); }
+.pk-heimfrage, .pk-t2med { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; padding: 6px 16px; border-top: 1px solid var(--grau-4); font-size: 14px; }
+.pk-heimfrage button, .pk-t2med button { width: auto; min-height: 34px; margin: 0; padding: 5px 12px; font-size: 13px; }
+/* „Daten prüfen“ läuft gerade; Vergleich „Bisher | Neu“ */
+.pk-pruef.laeuft { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 16px; border-top: 1px solid var(--gelb-3); background: var(--gelb-1); font-size: 14px; font-weight: 600; color: var(--gelb-6); }
+.pk-pruef.laeuft button { width: auto; min-height: 36px; margin: 0; padding: 5px 13px; font-size: 14px; }
+.pk-vergleich { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 16px; border-top: 1px solid var(--gelb-3); background: var(--gelb-1); }
 .pk-vergleich table { flex: 1 1 260px; width: auto; min-width: 0; margin: 0; display: table; font-size: 14px; }
 .pk-vergleich caption { padding: 0 0 2px; text-align: left; font-size: 13px; font-weight: 600; color: var(--gelb-5); }
 .pk-vergleich :is(th, td) { padding: 3px 10px 3px 0; border: 0; background: none; text-align: left; white-space: normal; overflow-wrap: break-word; }
 .pk-vergleich thead th { font-size: 12px; color: var(--grau-9); font-weight: 600; }
 .pk-vergleich td.neu { font-weight: 700; color: var(--gruen-10); }
 .pk-vergleich .pk-stand { flex: 1 0 100%; }
-/* Schmale Karte: Bisher und Neu untereinander, sonst brechen Nummer und Adresse mitten im Wort um */
-.schmal .pk-vergleich table { flex: 1 1 100%; }
-.schmal .pk-vergleich :is(table, caption, tbody, tr, tbody th) { display: block; }
-.schmal .pk-vergleich thead { display: none; }
-.schmal .pk-vergleich td { display: flex; gap: 6px; padding: 1px 0; min-width: 0; overflow-wrap: anywhere; }
-.schmal .pk-vergleich td::before { content: attr(data-was); flex: 0 0 48px; font-size: 12px; font-weight: 600; line-height: 1.7; color: var(--grau-9); }
-@media (max-width: 640px) { .pk-recall button { min-height: 36px; } .pk-recall li { padding: 2px 3px 2px 8px; } .pk-pruef button, .pk-reihe > .pk-pruef button, .pk-geraete button { min-height: 38px; } .pk-pruef.laeuft { flex: 1 1 100%; justify-content: space-between; } }
+/* Bis 900 px (.eng) bekommt der Notizzettel seine eigene Zeile, sonst bricht der Name um */
+.patient-karte.eng > .pk-notiz { order: 1; flex: 1 0 calc(100% - 28px); max-width: none; margin: 8px 14px 10px; }
+/* Schmale Karte (Handy, Fenster „Anruf“): Name bricht um, fünf Kacheln je Reihe, Antworten zu zweit nebeneinander */
+.patient-karte.schmal .pk-marke { min-width: 84px; padding: 6px 4px; }
+.patient-karte.schmal .pk-text { flex: 1 1 150px; padding: 8px 4px 8px 12px; }
+.patient-karte.schmal .pk-text strong { font-size: 20px; hyphens: auto; hyphenate-limit-chars: 14 5 5; }
+.patient-karte.schmal .pk-knoepfe { flex: 0 1 auto; padding: 6px 4px; }
+.patient-karte.schmal .pk-weg.pk-symbol { min-width: 64px; }
+.patient-karte.schmal .pk-raster { gap: 5px; padding: 10px 8px; }
+.patient-karte.schmal .pk-k-wort { letter-spacing: -.1px; }
+.patient-karte.schmal .pk-k { height: 64px; padding: 4px 0; }
+.patient-karte.schmal .pk-pfeil { display: none; }
+.patient-karte.schmal .pk-feld { padding: 12px 14px; }
+.patient-karte.schmal .pk-schritte { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+.patient-karte.schmal .pk-schritte > * { min-width: 0; min-height: 44px; padding: 6px 8px; }
+.patient-karte.schmal .pk-schritte > .loeschen-frage { grid-column: 1 / -1; padding: 3px 4px 3px 12px; }
+.patient-karte.schmal .pk-frage > button.pk-allem { width: 100%; min-height: 44px; }
+.patient-karte.schmal .pk-frage-fuss { justify-content: flex-start; }
+.patient-karte.schmal .pk-allem-satz { flex-basis: 100%; }
+.patient-karte.schmal :is(.pk-versicherung, .pk-nummern, .pk-geraete, .pk-pruef, .pk-heimfrage, .pk-t2med) > button { min-height: 44px; }
+.patient-karte.schmal .pk-mehr > .pk-reihe { padding: 8px 10px; }
+.patient-karte.schmal :is(.pk-offen :is(a, button), .pk-recall li, .pk-besuch > :is(a, button)) { min-height: 40px; }
+.patient-karte.schmal .pk-recall button { min-height: 36px; }
+.patient-karte.schmal .pk-merkname { flex-basis: 100%; }
+/* Bisher und Neu untereinander, sonst brechen Nummer und Adresse mitten im Wort um */
+.patient-karte.schmal .pk-vergleich table { flex: 1 1 100%; }
+.patient-karte.schmal .pk-vergleich :is(table, caption, tbody, tr, tbody th) { display: block; }
+.patient-karte.schmal .pk-vergleich thead { display: none; }
+.patient-karte.schmal .pk-vergleich td { display: flex; gap: 6px; padding: 1px 0; min-width: 0; overflow-wrap: anywhere; }
+.patient-karte.schmal .pk-vergleich td::before { content: attr(data-was); flex: 0 0 48px; font-size: 12px; font-weight: 600; line-height: 1.7; color: var(--grau-9); }
+/* Knappe Form (Klasse „knapp“ an der Karte: Fenster „Anruf“, Vollbild, Lesemodus): kleinere Kacheln ohne Wort */
+.patient-karte.knapp { min-height: 0; }
+.patient-karte.knapp .pk-text strong { font-size: 18px; }
+.patient-karte.knapp .pk-raster { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 12px; }
+.patient-karte.knapp .pk-raster > * { flex: none; width: 44px; }
+.patient-karte.knapp .pk-k { width: 44px; height: 40px; }
+.patient-karte.knapp .pk-k-wort { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Praxis → Verzeichnis → Einstellungen: „erneut prüfen nach [Zahl] [Einheit]“ in einer Zeile */
 .vz-pruefung { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .vz-pruefung input[type="number"][name] { width: 84px; min-width: 0; margin: 0; }
@@ -718,15 +761,13 @@ button.pk-vers:hover { filter: brightness(.94); }
 @media (max-width: 760px) { .vz-apende, .vz-apende form { flex-wrap: wrap; justify-content: flex-start; } }
 @media (max-width: 760px) { .vz-einw { grid-template-columns: 1fr; } .vz-einw .vz-reihe { justify-content: flex-start; } .vz-einw .vz-reihe:empty { display: none; } }
 .vz-pruefung select { width: auto; margin: 0; }
-@media (max-width: 1000px) { .pk-tafel .pk-zeile { grid-template-columns: 1fr; padding-bottom: 8px; border-bottom: 1px solid var(--grau-3); } .pk-schritte { justify-content: flex-start; } }
-@media (max-width: 640px) {
-  .pk-schritte button, .pk-schritte a.button { min-height: 40px; }
-}
 /* Patientenwahl ohne T2med (Entwurf A, beta.261): leere Patientenkarte mit Suche im Telefonbuch und „Von Hand“ (Praxisherz.patientWahl in core.js) */
 .ph-wahl .ph-suche { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .ph-wahl .ph-suche > svg.ico { width: 22px; height: 22px; color: var(--grau-9); flex: none; }
 .ph-wahl .ph-suche input { flex: 1; min-width: 200px; font-size: 18px; }
-.ph-wahl .ph-wahl-hinweis { flex-basis: 100%; font-size: 13px; }
+.ph-wahl .ph-wahl-hinweis { flex: 1 0 100%; font-size: 13px; }
+.ph-wahl .ph-suche input { margin: 0; padding: 6px 12px; min-height: 40px; }
+@media (min-width: 641px) { .ph-wahl .ph-wahl-hinweis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
 .ph-treffer { list-style: none; margin: -4px 0 10px; padding: 6px; background: var(--weiss); border: 1px solid var(--grau-5); border-radius: 12px; box-shadow: 0 8px 22px #24463d18; max-width: 760px; }
 .ph-treffer[hidden], .ph-hand[hidden] { display: none; }
 .ph-treffer li { display: flex; gap: 14px; align-items: center; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
@@ -1900,7 +1941,7 @@ form.box.wide > h2 { margin: 28px 0 12px; }
 .form-zwei.drei { align-items: end; }
 
 /* Verzeichnis: rechte Karte beginnt mit der Liste; schmal zeigt die Seite entweder die Liste oder den gewählten Eintrag */
-.vz-zurueck, .vz-rechts > div:empty { display: none; }
+.vz-zurueck { display: none; }
 @media (max-width: 1000px) {
   .vz.vz-auf > .vz-liste, .vz-leer:not(:has(p + p)) { display: none; }
   .vz.vz-auf > .vz-rechts > .vz-zurueck { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; min-height: 40px; color: var(--teal); font-weight: 650; text-decoration: none; }
@@ -2023,28 +2064,6 @@ a.pu-z:hover, a.pu-z:focus-visible { background: var(--gruen-1); }
 .pu-n p { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
 .pu-n-fuss { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
 .pu-n-fuss small { font-size: 12px; color: var(--gelb-6); }
-.pu .pk-reihe { min-height: 0; } /* Offenes steht hier darunter: keine freigehaltene Zeile */
-.pu .pk-reihe:empty, .pu .pk-mehr:not(:has(> :not([hidden], .pk-reihe:empty))) { display: none; }
-/* Klein an der Patientenkarte der Module: neuester Notizzettel, Weg zur Übersicht */
-.pk-ueb { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 3px 6px; border-radius: 10px; font-size: 13px; font-weight: 650; color: var(--teal); text-decoration: none; }
-.pk-ueb:hover, .pk-ueb:focus-visible { background: var(--gruen-1); }
-.pk-ueb .ico { width: 15px; height: 15px; }
-.pk-fehlt { color: var(--grau-9); }   /* Nummer oder SMS-Verbindung fehlt: Link statt des Knopfs, auch schmal mit Wort */
-.schmal .pk-ueb { min-width: 34px; justify-content: center; border: 1px solid var(--grau-5); } .schmal .pk-ueb span { display: none; } .schmal .pk-ueb .ico { width: 18px; height: 18px; }
-.pk-heim { align-self: flex-start; max-width: 100%; font-size: 13px; color: var(--grau-9); text-decoration: none; overflow-wrap: anywhere; }
-.pk-heim:hover { text-decoration: underline; }
-.pk-heimfrage, .pk-t2med { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 4px 0; font-size: 14px; }
-.pk-heimfrage button, .pk-t2med button { width: auto; min-height: 34px; margin: 0; padding: 5px 12px; font-size: 13px; }
-.pk-ausk { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 4px; max-width: 100%; font-size: 13px; color: var(--grau-9); overflow-wrap: anywhere; }
-.pk-ausk .nein, .pk-ausklapp .nein span { color: var(--rot-9); }
-.pk-ausk button { display: inline-flex; align-items: center; gap: 2px; width: auto; min-width: 28px; min-height: 28px; margin: 0; padding: 2px 6px; border: 0; border-radius: 8px; background: transparent; font-size: 13px; font-weight: 650; color: var(--teal); }
-.pk-ausk button:hover { background: var(--gruen-1); }
-.pk-ausklapp li { display: flex; flex-wrap: wrap; gap: 0 8px; padding: 3px 0; font-size: 14px; }
-.pk-ausklapp .nein strong { font-weight: 400; text-decoration: line-through; }
-.pk-notiz { display: flex; align-items: center; gap: 6px; flex: 1 1 200px; order: 5; min-width: 0; padding: 2px 8px; border-radius: 8px; background: var(--gelb-1); color: var(--gelb-6); font-size: 13px; text-decoration: none; }
-.pk-notiz span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pk-notiz small { flex: none; font-size: 12px; }
-.pk-notiz .ico { width: 15px; height: 15px; flex: none; }
 @media (max-width: 1240px) {
   .pu-raster { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .pu-raster > .card { grid-row: auto; }
@@ -2127,12 +2146,9 @@ a.pu-z:hover, a.pu-z:focus-visible { background: var(--gruen-1); }
 .hb-danach small { display: block; color: var(--grau-9); } .hb-danach form, .hb-danach button { margin: 0; } .hb-danach li > span { min-width: 0; overflow-wrap: anywhere; }
 .hb-hinweis { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; padding: 10px 12px; border: 1px solid var(--grau-5); border-radius: 10px; background: var(--grau-1); font-size: 14px; } .hb-hinweis p { flex: 1 0 100%; margin: 0; } .hb-hinweis button { margin: 0; width: auto; }
 .hb-neu { max-width: 760px; } .hb-treffer { list-style: none; margin: 10px 0 0; padding: 0; } .hb-treffer li { padding: 7px 0; border-top: 1px solid var(--grau-4); }
-.pk-besuch { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; } .pk-besuch[hidden] { display: none; } .pk-besuch button { display: inline-flex; align-items: center; gap: 5px; width: auto; min-height: 30px; margin: 0; padding: 4px 10px; font-size: 13px; } .pk-besuch svg { width: 16px; height: 16px; }
-.schmal .pk-besuch .pk-ueb { padding: 3px 10px; } .schmal .pk-besuch .pk-ueb span { display: inline; } .schmal .pk-besuch :is(button, .pk-ueb) { min-height: 38px; }
-.pk-besuch button:not(.secondary) { border: 1px solid var(--grau-5); background: var(--weiss); color: var(--gruen-10); }
 @media (max-width: 1100px) and (min-width: 761px) { .hb-raster { grid-template-columns: 320px minmax(0, 1fr); } }
 @media (max-width: 760px) {
-  .hb-raster { grid-template-columns: minmax(0, 1fr); } .hb-raster.hb-auto > .hb-rechts, .hb-raster:not(.hb-auto) > .hb-spalte { display: none; }
+  .hb-raster { grid-template-columns: minmax(0, 1fr); } .hb-raster.hb-auto > .hb-rechts, .hb-auto-karte, .hb-raster:not(.hb-auto) > .hb-spalte { display: none; }
   .hb-raster:not(.hb-auto) > .hb-rechts { grid-row: 1; } .hb-zurueck { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 650; }
   a.ib.hb-plus-oben { display: none; } a.ib.hb-plus { display: inline-grid; width: 44px; height: 44px; } .hb-schieben { display: inline-flex; } .hb-ortkopf .zieh-griff { display: none; } .hb-ortkopf { flex-wrap: wrap; } .hb-ortknoepfe .ib { width: 44px; height: 44px; }
   .hb-schnell { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .hb-schnell > * { flex: 1 1 0; margin: 0; } .hb-schnell :is(button, .button) { width: 100%; min-height: 48px; margin: 0; padding: 8px; justify-content: center; white-space: nowrap; }
@@ -2158,13 +2174,6 @@ a.pu-z:hover, a.pu-z:focus-visible { background: var(--gruen-1); }
 .sms-test button { white-space: nowrap; }
 
 /* „Für den nächsten Kontakt“ (Kontaktliste): an der Patientenkarte ein Element mit der Zahl, darunter bzw. in Übersicht und Hausbesuch die Liste zum Abhaken */
-.pk-kl { display: inline-flex; align-items: center; gap: 5px; } .pk-kl[hidden], .pk-kl > [hidden] { display: none; }
-.pk-kl button { width: auto; margin: 0; } .pk-kl-auf { border: 0; background: none; cursor: pointer; } .pk-kl-auf[aria-expanded="true"] { background: var(--gruen-1); }
-.pk-kl-neu { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 4px 10px; font-size: 13px; } .pk-kl-neu svg { width: 16px; height: 16px; }
-.pk-kl-zahl { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--gelb-3); color: var(--gelb-6); font-size: 12px; line-height: 1; }
-/* Vorschlag und schon Offenes: ein Element mit zwei Hälften */
-.pk-kl.zwei { gap: 0; } .pk-kl.zwei .pk-kl-neu { border-radius: 10px 0 0 10px; } .pk-kl.zwei .pk-kl-auf { border: 1px solid var(--grau-5); border-left: 0; border-radius: 0 10px 10px 0; } .pk-kl.zwei .pk-kl-auf span { display: none; }
-.schmal .pk-kl button { min-height: 38px; } .schmal .pk-kl-auf.drauf { padding: 3px 10px; } .schmal .pk-kl-auf.drauf span { display: inline; }
 .kl-titel { display: block; margin: 0 0 6px; font-size: 14px; } .pk-kl-feld > div { max-width: 720px; }
 .kl-liste { list-style: none; margin: 0; padding: 0; } .kl-liste li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 8px; padding: 5px 0; } .kl-liste li + li { border-top: 1px solid var(--grau-4); } .kl-liste li.offen { display: block; padding: 8px 0; }
 .kl-haken { display: flex; align-items: flex-start; gap: 10px; width: 100%; min-height: 34px; margin: 0; padding: 5px 4px; border: 0; border-radius: 8px; background: none; color: inherit; font-size: 15px; font-weight: 600; line-height: 1.4; text-align: left; cursor: pointer; } .kl-haken:hover { background: var(--gruen-1); }
