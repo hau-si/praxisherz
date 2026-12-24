@@ -463,11 +463,11 @@ final class Ansicht {
         // Leistung: Kasse oder Privat, Ziffern vorbelegt und änderbar
         $l = ($befund['leistung'] ?? []) + ['art' => '', 'seite' => 're', 'text' => ''];
         $o .= '<div class="organ" id="so-leistung" data-kasse="' . sono_h($vorlage['leistung']['kasse']) . '" data-privat="' . sono_h($vorlage['leistung']['privat']) . '"><strong>Leistung '
-            . self::hilfe('Kasse oder Privat wählen: Die Ziffern dieser Untersuchung werden vorbelegt und lassen sich hier ändern. Beim Übertragen gehen sie als Zeile „Leistung“ an T2med. Ohne Auswahl wird keine Leistung übertragen. Die Vorbelegung je Untersuchung steht unter „Bausteine“.') . '</strong><div>' . (!empty($befund['leistung_vor']) ? '<p class="hinweis" id="so-leistung-vor"><span class="tag warn">Wie zuletzt</span> Vorbelegt wie bei der letzten Untersuchung (' . sono_h(Bausteine::LEISTUNG_ARTEN[$l['art']] ?? '') . '). Bitte prüfen.</p>' : '') . '<input type="hidden" name="leistung_alt" value="' . sono_h($l['art']) . '"><div class="chips">';
+            . self::hilfe('Kasse oder Privat wählen: Die Ziffern dieser Untersuchung werden vorbelegt und lassen sich hier ändern. Beim Übertragen gehen sie als Zeile „Leistung“ an T2med. Ohne Auswahl wird keine Leistung übertragen. Steht im Patientenverzeichnis, wie der Patient versichert ist, ist Kasse (auch HZV) oder Privat schon gewählt; ein Klick ändert es. Die Vorbelegung je Untersuchung steht unter „Bausteine“.') . '</strong><div>' . (!empty($befund['leistung_vor']) ? '<p class="hinweis" id="so-leistung-vor"><span class="tag warn">Wie zuletzt</span> Vorbelegt wie bei der letzten Untersuchung (' . sono_h(Bausteine::LEISTUNG_ARTEN[$l['art']] ?? '') . '). Bitte prüfen.</p>' : '') . self::leistungVerzeichnis((string)($befund['leistung_verz'] ?? ''), $l['art']) . '<input type="hidden" name="leistung_alt" value="' . sono_h($l['art']) . '"><div class="chips">';
         foreach (['' => 'keine'] + Bausteine::LEISTUNG_ARTEN as $wert => $name) $o .= '<label class="chip"><input type="radio" name="leistung_art" value="' . $wert . '"' . ($wert === $l['art'] ? ' checked' : '') . '>' . sono_h($name) . '</label>';
         $o .= '</div><div id="so-leistung-seite"' . ($l['art'] !== '' && str_contains((string)$vorlage['leistung'][$l['art']], '{seite}') ? '' : ' hidden') . '><div class="chips so-seite">';
         foreach (Bausteine::SEITEN as $wert => $name) $o .= '<label class="chip"><input type="radio" name="leistung_seite" value="' . $wert . '"' . ($wert === $l['seite'] ? ' checked' : '') . '>' . ($wert === 're' ? 'rechts' : 'links') . '</label>';
-        $o .= '</div></div><textarea name="leistung" id="so-leistung-text" rows="2" maxlength="' . Bausteine::LEISTUNG_MAX . '" placeholder="Leistungsziffern (erst Kasse oder Privat wählen)" aria-label="Leistungsziffern"' . ($l['art'] === '' ? ' hidden' : '') . '>' . sono_h($l['text']) . '</textarea></div></div>';
+        $o .= (!empty($befund['leistung_seite_pruefen']) ? '<span class="tag warn" data-seite-pruefen>Seite bitte prüfen</span>' : '') . '</div></div><textarea name="leistung" id="so-leistung-text" rows="2" maxlength="' . Bausteine::LEISTUNG_MAX . '" placeholder="Leistungsziffern (erst Kasse oder Privat wählen)" aria-label="Leistungsziffern"' . ($l['art'] === '' ? ' hidden' : '') . '>' . sono_h($l['text']) . '</textarea></div></div>';
         // Was in die Akte geht; Löschen bewusst hier unten, weit weg von den Knöpfen oben
         $o .= '<div class="so-abschluss" id="so-abschluss">';
         if ($hindernis === '') {
@@ -492,6 +492,14 @@ final class Ansicht {
         $o .= '<form method="post" action="' . sono_h(self::u('/')) . '" id="so-befund" data-id="' . (int)$s['id'] . '" data-ziel="' . sono_h(self::u('/befund')) . '" data-nicht-merken autocomplete="off">' . self::befundFelder($s, $vorlage, $befund, $vorwerte, $hindernis, $zuletzt, (string)($mehr['auf'] ?? '')) . '</form>' . self::untersuchungFormulare($s);
         if (isset($mehr['vorschau'])) $o .= '<details class="card so-vorschaukarte"><summary>Vorschau des PDF</summary><div id="so-vorschau">' . $mehr['vorschau'] . '</div></details>';
         return $o . '</div>';
+    }
+
+    /** Kasse oder Privat laut Verzeichnis: steht immer da, auch wenn anders gewählt ist (sono.js schaltet mit der Wahl um). */
+    private static function leistungVerzeichnis(string $vers, string $art): string {
+        if (!isset(Studien::VERSICHERUNG[$vers])) return '';
+        [$soll, $name] = Studien::VERSICHERUNG[$vers];
+        return '<p class="hinweis" id="so-leistung-verz" data-soll="' . $soll . '"><span class="tag ok" data-passt' . ($art === $soll ? '' : ' hidden') . '>laut Verzeichnis: ' . $name . '</span><span class="tag warn" data-anders' . ($art === $soll ? ' hidden' : '')
+            . '>Im Verzeichnis steht: ' . $name . '</span></p>';
     }
 
     /** Vereinbarte Kontrolle für den Recall der Basis; folgt dem Procedere (nach jedem Speichern neu vom Server). */

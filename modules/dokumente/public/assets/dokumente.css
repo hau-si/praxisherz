@@ -285,6 +285,31 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
 .dk-kern.zu_tun li > span { margin-right: 6px; }
 .dk-kern.zu_tun form { display: inline-block; vertical-align: middle; }
 .dk-kern.zu_tun .tag { font-weight: 400; }
+/* „Patient erinnern“: Aufklappfeld an „Zu tun“ und im Menü „Mehr“, vorgemerkte Kontrollen */
+.dk-kern.zu_tun .dk-erinnern { margin: 4px 0 6px; font-weight: 400; }
+.dk-erinnern > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 3px 10px; border-radius: 999px; background: #eef4f1; color: #315f53; font-size: 13px; font-weight: 600; cursor: pointer; list-style: none; }
+.dk-erinnern > summary::-webkit-details-marker { display: none; }
+.dk-erinnern > summary:hover, .dk-erinnern > summary:focus-visible { background: #dce5e2; }
+.dk-erinnern > summary .ico { width: 15px; height: 15px; }
+.dk-erinnern[open] > summary { background: #12695d; color: #ffffff; }
+.dk-erinnern > .dk-erform { margin: 8px 0 4px; padding: 12px; border: 1px solid #dce5e2; border-radius: 12px; background: #ffffff; }
+.dk-kern.zu_tun .dk-erform form { display: block; }
+.dk-erform form > * { margin: 0 0 10px; }
+.dk-erform form > :last-child { margin: 0; }
+.dk-erform .vg-chips { margin: 0 0 6px; }
+.dk-erform .vg-chip { padding: 6px 12px; font-size: 13px; }
+.dk-erform input[type="date"], .dk-erform select { width: 100%; margin: 0; }
+.dk-erform select { padding-left: 8px; padding-right: 2px; font-size: 14px; }
+.dk-ersatz small { display: block; color: #5c6e69; font-size: 13px; }
+.dk-ersatz q { display: block; padding: 4px 0 4px 10px; border-left: 3px solid #12695d; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.dk-erliste { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.dk-erliste li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border-radius: 10px; background: #eef4f1; font-size: 14px; }
+.dk-erliste li.err { background: #f9e4df; }
+.dk-erliste li > .ico { width: 18px; height: 18px; flex: none; color: #12695d; }
+.dk-erliste li > span { flex: 1 1 150px; min-width: 0; overflow-wrap: anywhere; }
+.dk-erliste small { display: block; font-size: 13px; color: #5c6e69; }
+.dk-erliste form.inline { margin: 0; }
+.dk-erliste button { min-height: 34px; margin: 0; padding: 5px 12px; font-size: 13px; }
 /* Dokument fotografieren */
 .dk-foto { max-width: 640px; }
 .dk-fotoseiten { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }

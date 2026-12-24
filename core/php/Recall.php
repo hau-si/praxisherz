@@ -16,10 +16,11 @@ namespace Praxisherz\Core;
  * Patienten steht nie darin, und der Betreff bleibt neutral.
  *
  * „faellig“ ist der Termin; fällig wird der Eintrag um den Vorlauf seines Anlasses (Wochen) früher. „zusatz“ = Untersuchungsart aus Sono, damit Bauch
- * und Schilddrüse nebeneinander stehen; „quelle“ = Kennung der Untersuchung, „stichtag“ = ihr Tag (sonoMeldungen).
+ * und Schilddrüse nebeneinander stehen; „quelle“ = Kennung der Untersuchung, „stichtag“ = ihr Tag (sonoMeldungen). Aus Dokumente kommen Kontrollen, die
+ * jemand an einem Arztbrief selbst vorgemerkt hat (briefMeldungen): quelle und zusatz „brief:<Kennung>“, jede steht für sich.
  */
 final class Recall {
-    private const FASSUNG = 2;
+    private const FASSUNG = 3;
     public const ARTEN = ['monat' => 'Jedes Jahr in einem Monat', 'abstand' => 'Wiederkehrend nach Monaten', 'einmalig' => 'Einmalig', 'eintrag' => 'Termin je Patient'];
     public const MONATE = [1 => 'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
     public const SYMBOLE = ['glocke', 'spritze', 'checkliste', 'sono-abdomen', 'sono-aorta', 'herz', 'lunge', 'tropfen', 'kalender', 'person'];
@@ -50,6 +51,10 @@ final class Recall {
     private const SONO_ANLASS = ['name' => 'Sono-Kontrolle', 'symbol' => 'sono-abdomen', 'art' => 'eintrag', 'vorlauf' => 4, 'text' => 'Ultraschallkontrolle'];
     public const SONO_WARTEN = 7 * 86400;   // so lange wartet eine Meldung aus Sono auf einen Patienten, den das Verzeichnis noch nicht kennt
     private const SONO_JE_LAUF = 2000;
+    /** Kontrollen aus Arztbriefen (Modul Dokumente): der Anlass, wenn die Person keinen anderen wählt; angelegt beim ersten Mal. */
+    public const BRIEF_ANLASS = ['name' => 'Kontrolltermin', 'symbol' => 'kalender', 'art' => 'eintrag', 'vorlauf' => 2, 'text' => 'Kontrolltermin'];
+    private const BRIEF_WER = 'Dokumente';
+    private const BRIEF_ZURUECK = 'Dokumente (zurückgenommen)';
     /** „wer“ an Einträgen, die eine spätere Untersuchung erledigt hat bzw. die Sono selbst zurückgezogen hat; nur solche kommen bei einer neuen Meldung wieder. */
     private const SONO_WER = 'Sono';
     private const SONO_ZURUECK = 'Sono (zurückgezogen)';
@@ -60,6 +65,7 @@ final class Recall {
     public static string $meldungen = '/var/spool/praxisherz/arbeitsplatz/fragebogen';
 
     public static string $sono = '/var/spool/praxisherz/arbeitsplatz/sono';
+    public static string $dokumente = '/var/spool/praxisherz/arbeitsplatz/dokumente';
 
     private \PDO $pdo;
 
@@ -119,6 +125,7 @@ final class Recall {
                 if (is_array($e)) foreach (self::ALTE_TEXTE as $k => $alt) if (($e[$k] ?? null) === $alt) $neu[$k] = self::VORGABE[$k];
                 if ($neu !== $e) $this->db->store('recall.einst', (string)json_encode($neu, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
             }
+            if ($v < 3) $this->pdo->exec("ALTER TABLE sono_offen ADD COLUMN woher TEXT NOT NULL DEFAULT 'sono'");          // sono | brief
             $this->pdo->exec('PRAGMA user_version = ' . self::FASSUNG);
             $this->pdo->exec('COMMIT');
         } catch (\Throwable $e) { $this->pdo->exec('ROLLBACK'); throw $e; }
@@ -256,7 +263,7 @@ final class Recall {
         if (!ctype_digit($vorlauf) || strlen($vorlauf) > 3 || (int)$vorlauf > self::VORLAUF_MAX) throw new \InvalidArgumentException('Vorlauf: bitte 0 bis ' . self::VORLAUF_MAX . ' Wochen.');
         $text = trim((string)preg_replace('/\s+/u', ' ', is_string($in['text'] ?? null) ? $in['text'] : (string)$alt['text']));
         if (mb_strlen($text) > self::TEXT_MAX || preg_match('/[\x00-\x1f\x7f<>{}]/u', $text)) throw new \InvalidArgumentException('So steht es in der Nachricht: höchstens ' . self::TEXT_MAX . ' Zeichen, ohne Klammern wie { oder <.');
-        return $this->sperre(function () use ($id, $name, $symbol, $art, $monat, $abstand, $vorlauf, $text): int {
+        $neu = $this->sperre(function () use ($id, $name, $symbol, $art, $monat, $abstand, $vorlauf, $text): int {
             if ($this->eins('SELECT 1 FROM anlaesse WHERE name = ? COLLATE NOCASE AND id <> CAST(? AS INTEGER)', [$name, $id])) throw new \InvalidArgumentException('Diesen Anlass gibt es schon.');
             if ($id > 0) {
                 if (!$this->eins('SELECT 1 FROM anlaesse WHERE id = CAST(? AS INTEGER)', [$id])) throw new \InvalidArgumentException('Diesen Anlass gibt es nicht mehr.');
@@ -267,6 +274,8 @@ final class Recall {
             $this->tun('INSERT INTO anlaesse (name, symbol, art, monat, abstand, vorlauf, text) VALUES (?, ?, ?, ?, ?, ?, ?)', [$name, $symbol, $art, $monat, $abstand, $vorlauf, $text]);
             return (int)$this->pdo->lastInsertId();
         });
+        $this->anlaesseMelden();
+        return $neu;
     }
 
     /** Anlass mit allen Einträgen löschen; was gerade verschickt wird, muss erst fertig sein. */
@@ -276,6 +285,7 @@ final class Recall {
             $this->tun('DELETE FROM posten WHERE anlass = CAST(? AS INTEGER)', [$id]);
             $this->tun('DELETE FROM anlaesse WHERE id = CAST(? AS INTEGER)', [$id]);
         });
+        $this->anlaesseMelden();
     }
 
     /** Vorschlag für „fällig ab“ beim Vormerken bzw. nach „erledigt“ ($nach = Tag der Erledigung); '' = kein nächster Termin. */
@@ -411,11 +421,11 @@ final class Recall {
     // ---- Kontrollen aus Sono -------------------------------------------------------------------------------------------------
 
     /** Warten Meldungen aus Sono? (Der Dienst legt recall.sqlite dafür auch an, wenn die Seite noch nie geöffnet wurde.) */
-    public static function sonoWartet(): bool { return self::sonoDateien('json') !== [] || self::sonoDateien('arbeit') !== []; }
+    public static function sonoWartet(): bool { return self::meldungsDateien(self::$sono, 'json') !== [] || self::meldungsDateien(self::$sono, 'arbeit') !== []; }
 
-    /** Meldungen im Ordner von Sono; der Ordner gehört dem Modul, deshalb nur gewöhnliche Dateien (und Verweise, die verworfen werden). */
-    private static function sonoDateien(string $endung): array {
-        return array_slice(array_values(array_filter(@glob(self::$sono . '/recall-*.' . $endung) ?: [], static fn($f) => is_link($f) || is_file($f))), 0, self::SONO_JE_LAUF);
+    /** Meldungen im Ordner eines Moduls; der Ordner gehört ihm, deshalb nur gewöhnliche Dateien (und Verweise, die verworfen werden). */
+    private static function meldungsDateien(string $ordner, string $endung): array {
+        return array_slice(array_values(array_filter(@glob($ordner . '/recall-*.' . $endung) ?: [], static fn($f) => is_link($f) || is_file($f))), 0, self::SONO_JE_LAUF);
     }
 
     /**
@@ -435,10 +445,10 @@ final class Recall {
         $n = 0;
         $offen = $alle = [];
         // Erst in Besitz nehmen, dann lesen: Was Sono inzwischen neu schreibt, liegt daneben und kommt beim nächsten Lauf dran.
-        foreach (self::sonoDateien('json') as $f) if (is_link($f)) { @unlink($f); $offen[] = self::sonoUngueltig($f); } else @rename($f, substr($f, 0, -4) . 'arbeit');
-        foreach (self::sonoDateien('arbeit') as $f) {
+        foreach (self::meldungsDateien(self::$sono, 'json') as $f) if (is_link($f)) { @unlink($f); $offen[] = self::meldungUngueltig($f); } else @rename($f, substr($f, 0, -4) . 'arbeit');
+        foreach (self::meldungsDateien(self::$sono, 'arbeit') as $f) {
             $m = self::sonoLesen($f, $jetzt);
-            if ($m === null) { @unlink($f); $offen[] = self::sonoUngueltig($f); } else $alle[] = ['datei' => $f] + $m;
+            if ($m === null) { @unlink($f); $offen[] = self::meldungUngueltig($f); } else $alle[] = ['datei' => $f] + $m;
         }
         // Zuerst alles zurückziehen, was für seine Untersuchung nicht mehr gilt (gelöscht, andere Art, anderer Termin); dann eintragen, älteste Untersuchung zuerst.
         $alle = array_values(array_filter($alle, function (array $m) use ($jetzt): bool {
@@ -462,34 +472,48 @@ final class Recall {
             if ($m['termin'] === '' || $verfallen) @unlink($m['datei']);
             if ($m['termin'] !== '') $offen[] = [$m['kennung'], $m['nummer'], $m['zusatz'], $m['termin'], (int)$verfallen];
         }
-        if ($offen || $alle || $this->eins('SELECT 1 FROM sono_offen WHERE verfallen = 0 LIMIT 1')) $this->sperre(function () use ($offen): void {
-            $this->tun('DELETE FROM sono_offen WHERE verfallen = 0');
-            foreach ($offen as $o) $this->tun('INSERT OR REPLACE INTO sono_offen (kennung, nummer, zusatz, termin, verfallen) VALUES (?, ?, ?, ?, ?)', $o);
-        });
+        $this->offenMerken('sono', $offen, (bool)$alle);
         return $n;
     }
 
+    /** Was eines Moduls gerade nicht zuzuordnen ist (für die Seite); $neu = es gab Meldungen. @param list<array{string,string,string,string,int}> $offen */
+    private function offenMerken(string $woher, array $offen, bool $neu): void {
+        if ($offen || $neu || $this->eins('SELECT 1 FROM sono_offen WHERE verfallen = 0 AND woher = ? LIMIT 1', [$woher])) $this->sperre(function () use ($woher, $offen): void {
+            $this->tun('DELETE FROM sono_offen WHERE verfallen = 0 AND woher = ?', [$woher]);
+            foreach ($offen as $o) $this->tun('INSERT OR REPLACE INTO sono_offen (kennung, nummer, zusatz, termin, verfallen, woher) VALUES (?, ?, ?, ?, ?, ?)', [...$o, $woher]);
+        });
+    }
+
     /** Zeile „nicht vorgemerkt“ für eine unbrauchbare Meldung; die Kennung hängt am Dateinamen, damit dieselbe Datei nie mehrfach zählt. */
-    private static function sonoUngueltig(string $f): array { return [substr(hash('sha256', pathinfo($f, PATHINFO_FILENAME)), 0, 16), '', '', '', 1]; }
+    private static function meldungUngueltig(string $f): array { return [substr(hash('sha256', pathinfo($f, PATHINFO_FILENAME)), 0, 16), '', '', '', 1]; }
 
     /** Kontrollen, die nicht vorgemerkt sind, weil der Patient nicht sicher im Verzeichnis steht (verfallen = 1: es wird nicht mehr gewartet). @return list<array> */
-    public function sonoOffen(): array { return $this->alle('SELECT * FROM sono_offen ORDER BY verfallen DESC, termin'); }
-    public function sonoGesehen(): void { $this->tun('DELETE FROM sono_offen WHERE verfallen = 1'); }
+    public function sonoOffen(string $woher = 'sono'): array { return $this->alle('SELECT * FROM sono_offen WHERE woher = ? ORDER BY verfallen DESC, termin', [$woher]); }
+    public function sonoGesehen(string $woher = 'sono'): void { $this->tun('DELETE FROM sono_offen WHERE verfallen = 1 AND woher = ?', [$woher]); }
 
-    /** Eine Meldung lesen und jeden Wert prüfen; null = ungültig. */
-    private static function sonoLesen(string $f, int $jetzt): ?array {
+    /** Eine Meldung öffnen: Kennung aus dem Dateinamen und Inhalt; null = keine gewöhnliche Datei, falsches Format oder andere Kennung. @return array{string, array}|null */
+    private static function meldungLesen(string $f): ?array {
         if (is_link($f) || !preg_match('/^recall-([0-9a-f]{16})\.(?:json|arbeit)$/D', basename($f), $k)) return null;
         $h = @fopen($f, 'rn');                        // n: eine untergeschobene Pipe hält den Dienst nicht an
         $d = $h && ((fstat($h)['mode'] ?? 0) & 0170000) === 0100000 ? json_decode((string)fread($h, 2048), true) : null;
         if ($h) fclose($h);
         if (!is_array($d) || ($d['format'] ?? 0) !== 1 || ($d['kennung'] ?? '') !== $k[1]) return null;
-        if (($d['geloescht'] ?? false) === true) return ['kennung' => $k[1], 'geloescht' => true];
-        $tag = static fn(mixed $t): bool => is_string($t) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $t, $m) === 1 && checkdate((int)$m[2], (int)$m[3], (int)$m[1]);
+        return [$k[1], $d];
+    }
+
+    private static function istTag(mixed $t): bool { return is_string($t) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $t, $m) === 1 && checkdate((int)$m[2], (int)$m[3], (int)$m[1]); }
+
+    /** Eine Meldung aus Sono: jeder Wert geprüft; null = ungültig. */
+    private static function sonoLesen(string $f, int $jetzt): ?array {
+        [$k, $d] = self::meldungLesen($f) ?? ['', []];
+        if ($k === '') return null;
+        if (($d['geloescht'] ?? false) === true) return ['kennung' => $k, 'geloescht' => true];
+        $tag = self::istTag(...);
         if (!is_string($d['nummer'] ?? null) || !preg_match('/^[0-9]{1,12}$/D', $d['nummer']) || !$tag($d['geburt'] ?? null) || !isset(self::SONO_ARTEN[is_string($d['art'] ?? null) ? $d['art'] : ''])) return null;
         if (!$tag($d['untersucht'] ?? null) || $d['untersucht'] > date('Y-m-d', $jetzt + 86400) || !is_string($d['termin'] ?? null) || !is_int($d['zeit'] ?? null)) return null;
         if ($d['termin'] !== '' && (!$tag($d['termin']) || $d['termin'] <= $d['untersucht'] || $d['termin'] > Zeiten::plus($d['untersucht'], 20 * 366))) return null;
         // Ein freier Befund kann jedes Organ sein: Er steht für sich, eine andere freie Untersuchung erledigt ihn nicht.
-        return ['kennung' => $k[1], 'geloescht' => false, 'nummer' => $d['nummer'], 'geburt' => $d['geburt'], 'zusatz' => $d['art'] === 'frei' ? 'frei:' . $k[1] : $d['art'], 'untersucht' => $d['untersucht'], 'termin' => $d['termin'], 'zeit' => min($d['zeit'], $jetzt)];
+        return ['kennung' => $k, 'geloescht' => false, 'nummer' => $d['nummer'], 'geburt' => $d['geburt'], 'zusatz' => $d['art'] === 'frei' ? 'frei:' . $k : $d['art'], 'untersucht' => $d['untersucht'], 'termin' => $d['termin'], 'zeit' => min($d['zeit'], $jetzt)];
     }
 
     /** 'vor' = vorgemerkt, 'ok' = nichts (mehr) vorzumerken, 'warten' = später noch einmal. */
@@ -518,15 +542,15 @@ final class Recall {
     }
 
     /**
-     * Einträge einer Untersuchung zurückziehen ($wo = welche davon, '' = alle). Ging dazu schon einmal eine Nachricht hinaus, bleiben sie als erledigt stehen:
+     * Einträge einer Untersuchung bzw. eines Briefs zurückziehen ($wo = welche davon, '' = alle). Ging dazu schon einmal eine Nachricht hinaus, bleiben sie als erledigt stehen:
      * Ihr Link zum Abbestellen muss weiter gelten. false = einer davon wird gerade verschickt, bitte später noch einmal.
      */
-    private function sonoZurueck(string $kennung, string $wo, array $werte, int $jetzt): bool {
+    private function sonoZurueck(string $kennung, string $wo, array $werte, int $jetzt, string $wer = self::SONO_ZURUECK): bool {
         $wo = 'quelle = ?' . ($wo !== '' ? " AND ($wo)" : '');
         $werte = [$kennung, ...$werte];
         if ($this->eins("SELECT 1 FROM posten WHERE $wo AND stand = 'unterwegs'", $werte)) return false;
         $this->tun("DELETE FROM posten WHERE $wo AND stand IN ('offen', 'warte') AND kennung = ''", $werte);
-        $this->tun("UPDATE posten SET stand = 'erledigt', erledigt = CAST(? AS INTEGER), fehler = '', wer = ? WHERE $wo AND stand IN ('offen', 'warte', 'gesendet')", [$jetzt, self::SONO_ZURUECK, ...$werte]);
+        $this->tun("UPDATE posten SET stand = 'erledigt', erledigt = CAST(? AS INTEGER), fehler = '', wer = ? WHERE $wo AND stand IN ('offen', 'warte', 'gesendet')", [$jetzt, $wer, ...$werte]);
         return true;
     }
 
@@ -543,6 +567,79 @@ final class Recall {
         return (int)$this->pdo->lastInsertId();
     }
 
+    // ---- Kontrollen aus Arztbriefen (Modul Dokumente) --------------------------------------------------------------------------
+
+    /**
+     * Kontrollen übernehmen, die jemand in Dokumente an einem Brief mit „Vormerken“ bestätigt hat (recall-<kennung>.json, docs/MODUL-SCHNITTSTELLE.md): Patientennummer,
+     * Geburtsdatum, Anlass und Termin, nie etwas aus dem Brief. Jede Kontrolle steht für sich; „geloescht“ nimmt genau diese zurück. Der Patient muss mit
+     * Nummer und Geburtsdatum im Verzeichnis stehen, sonst wartet die Meldung wie bei Sono. Von selbst schickt Dokumente nichts. Liefert die Zahl der neuen.
+     */
+    public function briefMeldungen(?int $jetzt = null): int {
+        $jetzt ??= time();
+        $sperre = @fopen($this->ordner . '/recall-brief.lock', 'c');
+        if (!$sperre || !flock($sperre, LOCK_EX | LOCK_NB)) return 0;
+        try {
+            $n = 0; $offen = []; $gab = false;
+            foreach (self::meldungsDateien(self::$dokumente, 'json') as $f) if (is_link($f)) { @unlink($f); $offen[] = self::meldungUngueltig($f); } else @rename($f, substr($f, 0, -4) . 'arbeit');
+            foreach (self::meldungsDateien(self::$dokumente, 'arbeit') as $f) {
+                $gab = true;
+                $m = self::briefLesen($f, $jetzt);
+                if ($m === null) { @unlink($f); $offen[] = self::meldungUngueltig($f); continue; }
+                if ($m['geloescht']) { if ($this->sperre(fn(): bool => $this->sonoZurueck('brief:' . $m['kennung'], '', [], $jetzt, self::BRIEF_ZURUECK))) @unlink($f); continue; }
+                $e = Verzeichnis::nachPatientennummer($m['nummer']);
+                if ($e && (string)$e['geburt'] === $m['geburt']) { $n += $this->briefEintragen((int)$e['rid'], $m, $jetzt); @unlink($f); continue; }
+                if ($verfallen = $m['zeit'] < $jetzt - self::SONO_WARTEN) @unlink($f);
+                $offen[] = [$m['kennung'], $m['nummer'], '', $m['termin'], (int)$verfallen];
+            }
+            $this->offenMerken('brief', $offen, $gab);
+            return $n;
+        } finally { fclose($sperre); }
+    }
+
+    private static function briefLesen(string $f, int $jetzt): ?array {
+        [$k, $d] = self::meldungLesen($f) ?? ['', []];
+        if ($k === '') return null;
+        if (($d['geloescht'] ?? false) === true) return ['kennung' => $k, 'geloescht' => true];
+        if (!is_string($d['nummer'] ?? null) || !preg_match('/^[0-9]{1,12}$/D', $d['nummer']) || !self::istTag($d['geburt'] ?? null) || !self::istTag($d['termin'] ?? null) || !is_int($d['zeit'] ?? null) || !is_int($d['anlass'] ?? null)) return null;
+        $zeit = min($d['zeit'], $jetzt);
+        if ($zeit < 1 || $d['termin'] < date('Y-m-d', $zeit - 86400) || $d['termin'] > Zeiten::plus(date('Y-m-d', $zeit), 20 * 366)) return null;
+        return ['kennung' => $k, 'geloescht' => false, 'nummer' => $d['nummer'], 'geburt' => $d['geburt'], 'anlass' => $d['anlass'], 'termin' => $d['termin'], 'zeit' => $zeit];
+    }
+
+    /** 1 = neu vorgemerkt, 0 = diese Kontrolle steht schon da (gleich in welchem Stand). Andere Einträge des Patienten bleiben unberührt. */
+    private function briefEintragen(int $rid, array $m, int $jetzt): int {
+        return $this->sperre(function () use ($rid, $m, $jetzt): int {
+            $q = 'brief:' . $m['kennung'];
+            if ($this->eins('SELECT 1 FROM posten WHERE quelle = ?', [$q])) return 0;
+            $anlass = $m['anlass'] > 0 ? (int)$this->eins('SELECT id FROM anlaesse WHERE id = CAST(? AS INTEGER)', [$m['anlass']]) : 0;
+            if ($anlass === 0) $anlass = $this->briefAnlass();                  // keiner gewählt oder inzwischen gelöscht: der neutrale „Kontrolltermin“
+            return $this->tun('INSERT INTO posten (rid, anlass, zusatz, quelle, faellig, wer, erstellt) VALUES (?, ?, ?, ?, ?, ?, ?)', [$rid, $anlass, $q, $q, $m['termin'], self::BRIEF_WER, $jetzt]);
+        });
+    }
+
+    private function briefAnlass(): int {
+        if ($id = (int)$this->eins("SELECT id FROM anlaesse WHERE quelle = 'brief' LIMIT 1")) return $id;
+        $a = self::BRIEF_ANLASS;
+        if ($id = (int)$this->eins('SELECT id FROM anlaesse WHERE name = ? COLLATE NOCASE', [$a['name']])) { $this->tun("UPDATE anlaesse SET quelle = 'brief' WHERE id = CAST(? AS INTEGER) AND quelle = ''", [$id]); return $id; }
+        $this->tun("INSERT INTO anlaesse (name, symbol, art, vorlauf, text, quelle) VALUES (?, ?, ?, ?, ?, 'brief')", array_values($a));
+        return (int)$this->pdo->lastInsertId();
+    }
+
+    /** Anlässe zur Auswahl für das Modul Dokumente (erinnerung-anlaesse.json: Kennung, Name, Vorlauf in Wochen, Rhythmus; keine Patienten). „Kontrolltermin“ steht vorn, 0 = wird beim ersten Mal angelegt. */
+    public function anlaesseMelden(): void {
+        $ordner = self::$dokumente;
+        if (!@is_dir($ordner) || is_link($ordner)) return;
+        $o = [];
+        foreach ($this->anlaesse() as $id => $a) { $z = ['id' => $id, 'name' => (string)$a['name'], 'vorlauf' => (int)$a['vorlauf'], 'wann' => $a['art'] === 'eintrag' ? 'einmal' : self::rhythmus($a)]; if ($a['quelle'] === 'brief') array_unshift($o, $z); else $o[] = $z; }
+        if (!in_array('brief', array_column($this->anlaesse(), 'quelle'), true)) array_unshift($o, ['id' => 0, 'name' => self::BRIEF_ANLASS['name'], 'vorlauf' => self::BRIEF_ANLASS['vorlauf'], 'wann' => 'einmal']);
+        $neu = (string)json_encode(['format' => 1, 'anlaesse' => $o], JSON_UNESCAPED_UNICODE);
+        $datei = $ordner . '/erinnerung-anlaesse.json';
+        if ((string)@file_get_contents($datei) === $neu) return;
+        if (@file_put_contents($datei . '.neu', $neu) === false) return;
+        @chmod($datei . '.neu', 0644);          // das Modul liest sie (Gruppe des Ordners ist ph-core); keine Patienten
+        @rename($datei . '.neu', $datei);
+    }
+
     // ---- Schritte an einem Eintrag -------------------------------------------------------------------------------------------
 
     /** erledigt | angerufen | spaeter ($datum) | entfernen | nochmal (nach Fehler) | zurueck (aus der Warteliste) | offen (Erledigt zurücknehmen). Liefert die Meldung. */
@@ -556,13 +653,22 @@ final class Recall {
             switch ($was) {
                 case 'erledigt':
                     if (!in_array($x['stand'], ['offen', 'gesendet', 'warte'], true)) throw new \InvalidArgumentException('Der Eintrag ist schon erledigt.');
-                    $setzen("stand = 'erledigt', erledigt = ?, fehler = ''", [time()]);
-                    $a = $this->anlaesse()[$x['anlass']] ?? null;
-                    // Den nächsten Termin einer Sono-Kontrolle bestimmt die nächste Untersuchung, nicht der Rhythmus des Anlasses.
-                    $naechster = $a && $x['quelle'] === '' ? self::termin($a, Zeiten::heute(), true) : '';
+                    $jetzt = time();
+                    $setzen("stand = 'erledigt', erledigt = CAST(? AS INTEGER)", [$jetzt]);          // „fehler“ bleibt: nach dem Zurücknehmen heißt es wieder „bitte anrufen“
+                    [$a, $naechster, $zusatz] = $this->folge($x, Zeiten::heute());
                     if ($naechster === '') return 'Erledigt.';
-                    $this->tun('INSERT OR IGNORE INTO posten (rid, anlass, zusatz, faellig, wer, erstellt) VALUES (?, ?, ?, ?, ?, ?)', [$x['rid'], $x['anlass'], $x['zusatz'], $naechster, $wer, time()]);
+                    $this->tun('INSERT OR IGNORE INTO posten (rid, anlass, zusatz, faellig, wer, erstellt) VALUES (?, ?, ?, ?, ?, ?)', [$x['rid'], $x['anlass'], $zusatz, $naechster, $wer, $jetzt]);
                     return 'Erledigt. Nächste Erinnerung ab ' . Zeiten::lang(self::ab($naechster, (int)$a['vorlauf'])) . '.';
+                case 'offen':          // Erledigt zurücknehmen: wieder wie vorher, der dabei angelegte nächste Termin fällt weg, solange ihn niemand geändert hat
+                    if ($x['stand'] !== 'erledigt') throw new \InvalidArgumentException('Der Eintrag ist nicht erledigt.');
+                    [, $naechster, $zusatz] = $this->folge($x, (new \DateTimeImmutable('@' . (int)$x['erledigt']))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('Y-m-d'));
+                    if ($naechster !== '') $this->tun("DELETE FROM posten WHERE rid = CAST(? AS INTEGER) AND anlass = CAST(? AS INTEGER) AND zusatz = ? AND quelle = '' AND faellig = ? AND erstellt = CAST(? AS INTEGER) AND stand = 'offen' AND kennung = '' AND id <> CAST(? AS INTEGER)",
+                        [$x['rid'], $x['anlass'], $zusatz, $naechster, $x['erledigt'], $id]);
+                    $neu = (int)$x['gesendet'] > 0 ? 'gesendet' : 'offen';
+                    if ($neu === 'offen' && $this->eins("SELECT 1 FROM posten WHERE rid = CAST(? AS INTEGER) AND anlass = CAST(? AS INTEGER) AND zusatz = ? AND stand IN ('offen', 'warte', 'unterwegs')", [$x['rid'], $x['anlass'], $x['zusatz']]))
+                        throw new \InvalidArgumentException('Für diesen Anlass ist schon wieder etwas vorgemerkt.');
+                    $setzen('stand = ?, erledigt = 0', [$neu]);
+                    return 'Zurückgenommen: nicht erledigt.';
                 case 'angerufen':
                     if (!$offen) throw new \InvalidArgumentException('Der Eintrag ist schon weiter.');
                     $setzen("stand = 'gesendet', weg = 'tel', gesendet = ?, fehler = ''", [time()]);
@@ -586,6 +692,55 @@ final class Recall {
                 default: throw new \InvalidArgumentException('Unbekannter Schritt.');
             }
         });
+    }
+
+    /** Nächster Termin, wenn der Eintrag am Tag $tag erledigt wurde: [Anlass, Termin ('' = keiner), zusatz]. */
+    private function folge(array $x, string $tag): array {
+        $a = $this->anlaesse()[$x['anlass']] ?? null;
+        $brief = str_starts_with((string)$x['quelle'], 'brief:');
+        // Den nächsten Termin einer Sono-Kontrolle bestimmt die nächste Untersuchung, nicht der Rhythmus des Anlasses.
+        return [$a, $a && ($x['quelle'] === '' || $brief) ? self::termin($a, $tag, true) : '', $brief ? '' : (string)$x['zusatz']];
+    }
+
+    // ---- Ein Patient (Patientenkarte und Übersicht; nur mit dem Recht auf den Recall, nie an Module) ------------------------------
+
+    /**
+     * Was für diesen Patienten im Recall steht, Dringendes zuerst: [{id, text, art: faellig|erinnert|warte|spaeter, erledigt: darf abgehakt werden}].
+     * „spaeter“ zeigt nur die Übersicht. Erinnertes bleibt stehen, bis es jemand abhakt, höchstens ein Jahr.
+     */
+    public function fuerPatient(int $rid, ?string $heute = null): array {
+        $heute ??= Zeiten::heute();
+        $o = [];
+        foreach ($this->alle('SELECT x.*, a.name AS anlassname, a.vorlauf, x.faellig <= ' . self::DRAN . " AS dran FROM posten x JOIN anlaesse a ON a.id = x.anlass WHERE x.rid = CAST(? AS INTEGER)
+            AND (x.stand IN ('offen', 'warte', 'unterwegs') OR (x.stand = 'gesendet' AND x.gesendet > CAST(? AS INTEGER))) ORDER BY x.faellig, x.id", [$heute, $rid, (int)strtotime($heute . ' 12:00:00') - 366 * 86400]) as $x) {
+            $z = self::zusatz((string)$x['zusatz']);
+            $name = $x['anlassname'] . ($z !== '' ? ' ' . $z : '');
+            $tag = static fn(int $t): string => date(date('Y', $t) === substr($heute, 0, 4) ? 'd.m.' : 'd.m.Y', $t);
+            [$art, $text] = match (true) {
+                $x['stand'] === 'gesendet' => ['erinnert', $name . ': ' . ($x['weg'] === 'tel' ? 'angerufen' : 'erinnert') . ' am ' . $tag((int)$x['gesendet'])],
+                $x['stand'] !== 'offen' => ['warte', $name . ': Erinnerung wird verschickt'],
+                (bool)$x['dran'] => ['faellig', $name . ' fällig' . ($x['faellig'] > $heute ? ' am ' . Zeiten::lang($x['faellig']) : '')],
+                default => ['spaeter', $name . ' ab ' . Zeiten::lang(self::ab((string)$x['faellig'], (int)$x['vorlauf']))],
+            };
+            $o[] = ['id' => (int)$x['id'], 'text' => $text, 'art' => $art, 'erledigt' => $x['stand'] !== 'unterwegs'];
+        }
+        $rang = ['faellig' => 0, 'erinnert' => 1, 'warte' => 2, 'spaeter' => 3];
+        usort($o, static fn($a, $b) => $rang[$a['art']] <=> $rang[$b['art']]);
+        return $o;
+    }
+
+    /**
+     * Schritt an der Patientenkarte: erledigt | offen (zurücknehmen). Der Eintrag muss zu diesem Patienten gehören. War er schon so (doppelter Klick, zweiter PC,
+     * Karte von vorhin), geschieht nichts, und es gibt nichts zurückzunehmen. @return array{string, bool} Meldung, hat dieser Klick etwas geändert?
+     */
+    public function schrittFuer(int $rid, int $id, string $was, string $wer): array {
+        $x = $this->alle('SELECT rid, stand FROM posten WHERE id = CAST(? AS INTEGER)', [$id])[0] ?? null;
+        if (!in_array($was, ['erledigt', 'offen'], true) || !$x || $rid < 1 || (int)$x['rid'] !== $rid) throw new \InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
+        if ($was === 'erledigt' && $x['stand'] === 'erledigt') return ['Das war schon erledigt.', false];
+        if ($was === 'offen' && $x['stand'] !== 'erledigt') return ['Das ist schon zurückgenommen.', false];
+        $o = $this->schritt($id, $was, $wer);
+        $this->merken();
+        return [$o, true];
     }
 
     // ---- Warteliste ----------------------------------------------------------------------------------------------------------
@@ -676,8 +831,9 @@ final class Recall {
     /** Ein Lauf des Dienstes (jede Minute). @return array<string,int> nur Zahlen, fürs Protokoll */
     public function lauf(?int $jetzt = null): array {
         $jetzt ??= time();
-        $o = ['abbestellt' => $this->abbestellungen($jetzt), 'aus Sono vorgemerkt' => $this->sonoMeldungen($jetzt), 'gesendet' => 0, 'fehler' => 0, 'uebergeben' => 0];
+        $o = ['abbestellt' => $this->abbestellungen($jetzt), 'aus Sono vorgemerkt' => $this->sonoMeldungen($jetzt), 'aus Dokumente vorgemerkt' => $this->briefMeldungen($jetzt), 'gesendet' => 0, 'fehler' => 0, 'uebergeben' => 0];
         $this->merken();
+        $this->anlaesseMelden();
         [$o['gesendet'], $o['fehler']] = $this->ergebnisse($jetzt);
         // Im Verzeichnis gelöschte Patienten: ihre Einträge gehen mit.
         if ($this->verzeichnisDa()) $this->tun("DELETE FROM posten WHERE stand <> 'unterwegs' AND rid NOT IN (SELECT rid FROM v.patienten WHERE art = 'patient')");

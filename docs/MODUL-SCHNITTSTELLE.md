@@ -534,6 +534,8 @@ PraxisherzKarte::eintrag($zeit, 'Sono Abdomen', ['text' => 'von Carla', 'stand' 
 - Es liefern: Telefon, Sono, Dokumente, Fragebogen, Signatur (je `src/Uebersicht.php`) und Kasse (`src/PatientUebersicht.php`). Module ohne diese Felder: Die Übersicht nimmt die Zeilen der Karte als „Noch offen“. Ein Modul übergibt `uebersicht` nur, wenn `defined('PraxisherzKarte::MAX_VERLAUF')` (ältere Basis).
 - Telefon zusätzlich: `aufgabe` {ziele [{id, name, art ich|platz|arzt|person}], tage [{tag, text}], ab, bis, max} für das Formular, Schritte `aufgabe` {text, fuer, wann, sendung} und `aufgabe-zurueck` {kennung};
   `anruf` ({text, wo} oder `null`), alle drei Sekunden einzeln mit `"nur": "anruf"` (Parameter `nur` von `beantworten`). Nach einem Schritt mit `umfang` kommen beide Listen frisch mit.
+- **Erinnerungen** gehören ebenfalls der Basis: `verzeichnis.erinnerungen` = [{id, text, art `faellig`|`erinnert`|`warte`|`spaeter`, erledigt}], nur mit dem Recht „Recall“, sonst leer.
+  `aktion` `recall-erledigt` {kennung} hakt ab (Wiederkehrendes bekommt den nächsten Termin), `recall-offen` {kennung} nimmt das zurück; war es schon so (zweiter PC), ändert sich nichts und `rueckgaengig` fehlt. Module bekommen davon nichts und zeichnen es nicht selbst.
 - **Notizzettel** gehören der Basis (Verzeichnis, Tabelle `notizen`): `POST /patienten/karte` mit `aktion` `notiz` {text, sendung} bzw. `notiz-weg` {kennung}. Die Antwort nennt im Feld `verzeichnis` `notizen` und
   `uebersicht` (Adresse); beides zeigt die Karte in jedem Modul, nur mit dem Recht auf das Verzeichnis.
 
@@ -1196,6 +1198,20 @@ Vor dem Lesen benennt sie jede Datei in `recall-<Kennung>.arbeit` um; was Sono i
 über die Kennung, auch wenn das Verzeichnis Nummer oder Geburtsdatum inzwischen anders führt; ist eine Nachricht dazu gerade unterwegs, wartet die Datei.
 Eine Untersuchung derselben Art mit späterem oder gleichem Tag erledigt den alten Eintrag; `frei` steht immer für sich. Steht der Patient nicht so im Verzeichnis, wartet
 die Datei 7 Tage und verfällt dann; die Recall-Seite zeigt beides mit Zahl und Patientennummer. Angelegt wird dabei nie ein Patient, verschickt wird nichts.
+
+## Kontrolle aus einem Brief für den Recall (Dokumente → Basis)
+
+„Patient erinnern“ in Dokumente. **Eine Meldung entsteht nur, wenn eine Person auf „Vormerken“ klickt**; KI, Regeln, Stapel, „Gesehen“ und Hintergrunddienste
+schreiben nie eine (Test `modules/dokumente/tests/erinnern.php`). Ordner der Verbindung `arbeitsplatz` von Dokumente:
+
+- `erinnerung-anlaesse.json` (Basis → Dokumente, 0644): `{"format": 1, "anlaesse": [{"id": 0, "name": "Kontrolltermin", "vorlauf": 2, "wann": "einmal"}, …]}` = Auswahl der
+  Anlässe, ohne Patienten; `vorlauf` in Wochen. `id` 0 = „Kontrolltermin“, solange die Basis ihn noch nicht angelegt hat. Fehlt die Datei (ältere Basis), zeigt Dokumente den Knopf nicht.
+- `recall-<Kennung>.json` (Dokumente → Basis, 0660, zuerst als Punktdatei, dann umbenannt, höchstens 2 KB):
+  `{"format": 1, "kennung": "<16 Hex>", "nummer": "4711", "geburt": "1970-04-01", "anlass": 0, "termin": "2027-06-01", "zeit": 1790000000}` bzw. zum Zurücknehmen
+  `{"format": 1, "kennung": "<16 Hex>", "geloescht": true}`. **Nie Name, Art des Dokuments, Diagnose oder Text aus dem Brief.**
+
+Die Basis (`Recall::briefMeldungen`) liest wie bei Sono: Patient nur über Nummer **und** Geburtsdatum, sonst wartet die Meldung 7 Tage und steht so lange auf der Recall-Seite.
+Jede Meldung ist ein eigener Eintrag. Verschickt wird dadurch nichts; dafür gelten Klick, Einstellung und Einwilligung im Recall.
 
 ## Vertretungsanfrage (Basis → Fragebogen → Basis, Basis ab 0.22.0-beta.377)
 

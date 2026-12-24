@@ -9,9 +9,9 @@ use Praxisherz\Core\{Groups, Recall, Verzeichnis, Zeiten};
 date_default_timezone_set('Europe/Berlin');
 $env = new Env();
 $dir = tmpdir();
-foreach (['patienten', 'aus', 'meld', 'sono', 'alt'] as $d) mkdir("$dir/$d");
+foreach (['patienten', 'aus', 'meld', 'sono', 'dok', 'alt'] as $d) mkdir("$dir/$d");
 Verzeichnis::$ordner = "$dir/patienten"; Verzeichnis::zuruecksetzen();
-Recall::$ausgang = "$dir/aus"; Recall::$meldungen = "$dir/meld"; Recall::$tagesstand = "$dir/tag.json"; Recall::$sono = "$dir/sono";
+Recall::$ausgang = "$dir/aus"; Recall::$meldungen = "$dir/meld"; Recall::$tagesstand = "$dir/tag.json"; Recall::$sono = "$dir/sono"; Recall::$dokumente = "$dir/dok";
 $wirft = static function (callable $f, string $text): void { try { $f(); } catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), $text), "Meldung „{$text}“: " . $e->getMessage()); return; } check(false, "ohne Fehler: $text"); };
 
 $pat = static fn(string $nr, string $vor, string $mail = '', string $tel = ''): int => Verzeichnis::speichern(0, ['nummer' => $nr, 'vorname' => $vor, 'nachname' => 'Beispiel', 'geburt' => '01.02.1970', 'email' => $mail, 'tel' => [$tel]], 'patient', 'Test');
@@ -327,6 +327,62 @@ $leer(); foreach (glob("$dir/aus/*") as $f) unlink($f); $vor = (string)$env->db-
 $r->vormerken($pia, 4, $heute, 'x'); $r->schicken(4, 'x'); $r->anhalten(false); $bk($t + 864000 * 7);
 check($r->lauf($t + 864000 * 7)['uebergeben'] === 0 && glob("$dir/aus/*") === [] && str_contains($r->angehalten(), 'Abbestellen') && $r->wartend() === 1, 'nie ohne Abmeldelink: ' . $r->hindernis($t + 864000 * 7));
 $r->anhalten(false); $env->db->store('recall.einst', $vor); $leer();
+
+// ---- Erledigt zurücknehmen -------------------------------------------------------------------------------------------------------
+$eins = static fn(string $sql): mixed => $pdo->query($sql)->fetchColumn();
+$leer(); $r->vormerken($pia, 2, $heute, 'Carla'); $eid = (int)$eins('SELECT id FROM posten');
+$r->schritt($eid, 'erledigt', 'Carla'); check((int)$eins('SELECT COUNT(*) FROM posten') === 2, 'nächster Termin angelegt');
+$r->schritt($eid, 'offen', 'Carla'); check($eins("SELECT group_concat(stand || erledigt) FROM posten") === 'offen0', 'zurückgenommen, nächster Termin weg');
+$wirft(fn() => $r->schritt($eid, 'offen', 'Carla'), 'nicht erledigt');
+$r->schritt($eid, 'erledigt', 'Carla'); $r->schritt((int)$eins("SELECT id FROM posten WHERE stand = 'offen'"), 'spaeter', 'Carla', Zeiten::lang($tag(400)));
+$wirft(fn() => $r->schritt($eid, 'offen', 'Carla'), 'schon wieder etwas vorgemerkt'); check((int)$eins('SELECT COUNT(*) FROM posten') === 2, 'von Hand verschobener Termin bleibt, nichts halb zurückgenommen');
+$leer(); $r->vormerken($pia, 4, $heute, 'Carla'); $eid = (int)$eins('SELECT id FROM posten'); $r->schritt($eid, 'angerufen', 'Carla'); $r->schritt($eid, 'erledigt', 'Carla'); $r->schritt($eid, 'offen', 'Carla');
+check($eins('SELECT stand FROM posten') === 'gesendet' && str_contains($r->fuerPatient($pia)[0]['text'], 'angerufen am '), 'nach einem Anruf wieder „geschickt“');
+$r->schritt($eid, 'erledigt', 'Carla'); check(str_contains($b->get('/verwaltung/recall?gruppe=erledigt')->body, 'Doch nicht erledigt') && $b->post('/verwaltung/recall', ['aktion' => 'schritt', 'id' => (string)$eid, 'was' => 'offen', 'gruppe' => 'erledigt'])->status === 303 && $eins('SELECT stand FROM posten') === 'gesendet', 'auch auf der Seite');
+
+$leer(); $r->vormerken($pia, 4, $heute, 'Carla'); $eid = (int)$eins('SELECT id FROM posten'); $pdo->exec("UPDATE posten SET fehler = 'Adresse gibt es nicht'"); $r->schritt($eid, 'erledigt', 'Carla'); $r->schritt($eid, 'offen', 'Carla');
+check($eins('SELECT stand || fehler FROM posten') === 'offenAdresse gibt es nicht', 'nicht zugestellt bleibt nach dem Zurücknehmen „bitte anrufen“');
+// Doppelter Klick oder zweiter PC an der Karte: nichts geschieht zweimal, kein zweiter nächster Termin
+$leer(); $r->vormerken($pia, 2, $heute, 'Carla'); $eid = (int)$eins('SELECT id FROM posten');
+check($r->schrittFuer($pia, $eid, 'erledigt', 'Carla')[1] && $r->schrittFuer($pia, $eid, 'erledigt', 'Anna') === ['Das war schon erledigt.', false] && (int)$eins('SELECT COUNT(*) FROM posten') === 2, 'zweimal erledigt');
+check($r->schrittFuer($pia, $eid, 'offen', 'Carla')[1] && !$r->schrittFuer($pia, $eid, 'offen', 'Anna')[1] && (int)$eins('SELECT COUNT(*) FROM posten') === 1, 'zweimal zurückgenommen');
+
+// ---- Kontrollen aus Arztbriefen (Dokumente) -------------------------------------------------------------------------------------
+$leer();
+$brief = static function (int $n, array $mehr = []) use ($dir, $k, $tag): void {
+    file_put_contents("$dir/dok/recall-{$k($n)}.json", json_encode($mehr + ['format' => 1, 'kennung' => $k($n), 'nummer' => '7001', 'geburt' => '1970-02-01', 'anlass' => 0, 'termin' => $tag(180), 'zeit' => time()]));
+};
+$dateien = static fn(): array => glob("$dir/dok/recall-*") ?: [];
+$liste = static fn(): array => json_decode((string)file_get_contents("$dir/dok/erinnerung-anlaesse.json"), true)['anlaesse'];
+$r->lauf(); check($liste()[0] === ['id' => 0, 'name' => 'Kontrolltermin', 'vorlauf' => 2, 'wann' => 'einmal'] && count($liste()) === count($r->anlaesse()) + 1 && (fileperms("$dir/dok/erinnerung-anlaesse.json") & 0777) === 0644, 'Anlässe für Dokumente, vorn der Kontrolltermin');
+check(!preg_match('/Pia|7001/', (string)file_get_contents("$dir/dok/erinnerung-anlaesse.json")), 'darin keine Patienten');
+$brief(1); check($r->lauf()['aus Dokumente vorgemerkt'] === 1 && $dateien() === [], 'übernommen');
+$x = $pdo->query('SELECT x.*, a.name, a.vorlauf FROM posten x JOIN anlaesse a ON a.id = x.anlass')->fetchAll(PDO::FETCH_ASSOC);
+check(count($x) === 1 && $x[0]['name'] === 'Kontrolltermin' && $x[0]['stand'] === 'offen' && $x[0]['faellig'] === $tag(180) && (int)$x[0]['rid'] === $pia && $x[0]['zusatz'] === 'brief:' . $k(1), 'vorgemerkt, nichts verschickt: ' . json_encode($x));
+$r->lauf(); check($liste()[0]['id'] === (int)$x[0]['anlass'], 'Kontrolltermin hat jetzt seine Kennung');
+$r->vormerken($pia, 2, $tag(30), 'Carla'); $brief(2, ['anlass' => 2, 'termin' => $tag(60)]); $brief(1); check($r->briefMeldungen() === 1 && (int)$eins('SELECT COUNT(*) FROM posten') === 3 && $eins("SELECT faellig FROM posten WHERE anlass = 2 AND zusatz = ''") === $tag(30), 'jede steht für sich: der Eintrag der Praxis bleibt, dieselbe Meldung zählt einmal');
+check((int)$eins("SELECT COUNT(*) FROM posten WHERE stand <> 'offen'") === 0 && $r->wartend() === 0, 'nie von selbst in die Warteliste');
+// Wiederkehrender Anlass: erledigt läuft im Rhythmus weiter
+$bid = (int)$eins("SELECT id FROM posten WHERE quelle = 'brief:{$k(2)}'"); $pdo->exec("DELETE FROM posten WHERE anlass = 2 AND zusatz = ''");
+check(str_contains($r->schritt($bid, 'erledigt', 'Carla'), 'Nächste Erinnerung') && $eins("SELECT zusatz || quelle || stand FROM posten WHERE anlass = 2 AND id <> $bid") === 'offen', 'nächster Termin ist ein gewöhnlicher Eintrag');
+$r->schritt($bid, 'offen', 'Carla'); check((int)$eins('SELECT COUNT(*) FROM posten WHERE anlass = 2') === 1, 'und wieder zurück');
+// Zurückgenommen in Dokumente: genau diese; unterwegs wartet es; schon geschickt bleibt als erledigt stehen (Link zum Abbestellen)
+$wegB = static fn(int $n) => file_put_contents("$dir/dok/recall-{$k($n)}.json", json_encode(['format' => 1, 'kennung' => $k($n), 'geloescht' => true]));
+$wegB(1); $r->briefMeldungen(); check($eins('SELECT group_concat(quelle) FROM posten') === 'brief:' . $k(2) && $dateien() === [], 'zurückgenommen');
+$pdo->exec("UPDATE posten SET stand = 'unterwegs', kennung = 'xyz'"); $wegB(2); $r->briefMeldungen(); check(count($dateien()) === 1, 'wartet, solange sie verschickt wird');
+$pdo->exec("UPDATE posten SET stand = 'gesendet', gesendet = 1"); $r->briefMeldungen(); check($eins('SELECT stand FROM posten') === 'erledigt' && $dateien() === [], 'geschickt: erledigt statt gelöscht');
+// Nur sicher zugeordnet; Ungültiges nie
+$leer(); $brief(5, ['geburt' => '1971-02-01']); $brief(6, ['nummer' => '7999']); $r->briefMeldungen();
+check((int)$eins('SELECT COUNT(*) FROM posten') === 0 && count($r->sonoOffen('brief')) === 2 && $r->sonoOffen() === [] && str_contains($b->get('/verwaltung/recall')->body, '2 Kontrollen aus Dokumente warten'), 'Patient nicht sicher: wartet und steht auf der Seite');
+$r->sonoMeldungen(); check(count($r->sonoOffen('brief')) === 2, 'Sono räumt die Zeilen aus Dokumente nicht weg');
+$r->briefMeldungen(time() + Recall::SONO_WARTEN + 60); check($dateien() === [] && array_unique(array_column($r->sonoOffen('brief'), 'verfallen')) === [1], 'wartet nicht ewig');
+$b->post('/verwaltung/recall', ['aktion' => 'sono-gesehen', 'woher' => 'brief']); check($r->sonoOffen('brief') === [], 'gesehen');
+foreach ([['format' => 2], ['kennung' => $k(99)], ['nummer' => "7001'"], ['geburt' => ''], ['termin' => $tag(-9)], ['termin' => ''], ['termin' => $tag(9000)], ['anlass' => '2'], ['zeit' => 'x']] as $i => $falsch) $brief(20 + $i, $falsch);
+symlink('/etc/passwd', "$dir/dok/recall-{$k(40)}.json"); $r->briefMeldungen(); check((int)$eins('SELECT COUNT(*) FROM posten') === 0 && $dateien() === [], 'Ungültiges verworfen'); $r->sonoGesehen('brief');
+$brief(7, ['anlass' => 987]); $r->briefMeldungen(); check($eins('SELECT a.name FROM posten x JOIN anlaesse a ON a.id = x.anlass') === 'Kontrolltermin', 'gelöschter Anlass: neutral');
+check(!str_contains((string)file_get_contents("$dir/patienten/patienten.sqlite"), 'Kontrolltermin'), 'nichts davon im Patientenverzeichnis');
+$nid = $r->anlassSpeichern(0, ['name' => 'Schilddrüse Labor', 'art' => 'abstand', 'abstand' => '6', 'symbol' => 'tropfen']); check(in_array('Schilddrüse Labor', array_column($liste(), 'name'), true), 'neuer Anlass gleich in der Auswahl');
+$r->anlassLoeschen($nid); check(!in_array('Schilddrüse Labor', array_column($liste(), 'name'), true), 'gelöschter gleich weg'); $leer();
 
 // ---- Umstellen einer Datei der ersten Fassung: Einträge bleiben, alte Vorgabetexte werden neu, geänderte bleiben ---------------
 $alt = new PDO("sqlite:$dir/alt/recall.sqlite", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);

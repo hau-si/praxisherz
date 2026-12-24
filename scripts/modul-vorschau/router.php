@@ -13,7 +13,16 @@ if ($path === '/patienten/karte') {
     spl_autoload_register(static function (string $c) use ($root): void { if (str_starts_with($c, 'Praxisherz\\Core\\') && is_file($f = $root . '/core/php/' . substr($c, 16) . '.php')) require $f; });
     Praxisherz\Core\Verzeichnis::$ordner = $daten . '/patienten';
     $ein = (array)json_decode((string)file_get_contents('php://input'), true);
-    $karte = new Praxisherz\Core\PatientenKarte(true, true);
+    // Recall nur, wenn init-recall.php ihn angelegt hat; Meldungen aus Dokumente holt die Vorschau gleich hier (sonst der Dienst praxisherz-recall)
+    $recall = !is_dir("$daten/recall") ? null : static function () use ($daten): Praxisherz\Core\Recall {
+        date_default_timezone_set('Europe/Berlin');
+        Praxisherz\Core\Recall::$dokumente = "$daten/dokumente-recall";
+        $db = new Praxisherz\Core\Database("$daten/recall");
+        $r = new Praxisherz\Core\Recall($db, new Praxisherz\Core\Zeiten($db), "$daten/recall");
+        $r->briefMeldungen();
+        return $r;
+    };
+    $karte = new Praxisherz\Core\PatientenKarte(true, true, $recall);
     header('Content-Type: application/json');
     $rid = ($ein['modul'] ?? '') === 'core' && is_int($ein['rid'] ?? null) ? $ein['rid'] : 0;
     try {

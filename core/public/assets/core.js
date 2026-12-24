@@ -4062,13 +4062,13 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     }
   }
   /** „Offen für diesen Patienten“: ein kleines Feld je Modul mit Link an die Stelle; hat ein Modul mehrere Vorgänge, klappt „3 Anliegen“ ihre Liste auf. */
-  function offenTeil(karte, stand, reihe, box) {
+  function offenTeil(karte, stand, reihe, box, dran) {
     var rang = { err: 0, warn: 1 }, felder = [];
     stand.module.forEach(function (x) {
       var zeilen = (x.j.zeilen || []).filter(function (z) { return z && z.text && typeof z.link === 'string' && z.link.indexOf(x.m.pfad + '/') === 0; });
       if (zeilen.length) felder.push({ m: x.m, zeilen: zeilen, anzahl: Math.max(zeilen.length, x.j.anzahl || 0), wort: x.j.mehrzahl || 'Vorgänge', rang: Math.min.apply(null, zeilen.map(function (z) { return z.stufe in rang ? rang[z.stufe] : 2; })) });
     });
-    if (!felder.length) { reihe.appendChild(el('span', 'pk-nichts', 'Nichts Weiteres offen')); return; }
+    if (!felder.length) { if (!dran) reihe.appendChild(el('span', 'pk-nichts', 'Nichts Weiteres offen')); return; }
     var liste = el('ul', 'pk-offen'); liste.setAttribute('aria-label', 'Offen für diesen Patienten');
     felder.sort(function (a, b) { return a.rang - b.rang; }).forEach(function (f) {
       var li = el('li'), z = f.zeilen[0], klasse = ['err', 'warn', ''][f.rang], c;
@@ -4092,6 +4092,42 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     var a = el('a', 'pk-notiz'); a.href = v.uebersicht; a.title = n.map(function (x) { return x.text + ' (' + x.wer + ', ' + x.wann + ')'; }).join('\n');
     a.appendChild(P.symbol('notiz')); a.appendChild(el('span', '', n[0].text)); if (n.length > 1) a.appendChild(el('small', '', '+ ' + (n.length - 1)));
     reihe.appendChild(a);
+  }
+  /** Recall-Einträge dieser Karte; Späteres nur in der Übersicht des Patienten. */
+  function erinnerungen(k, stand) { return ((stand.verzeichnis && stand.verzeichnis.erinnerungen) || []).filter(function (e) { return k.rid || e.art !== 'spaeter'; }); }
+  /**
+   * Was im Recall für diesen Patienten steht (nur mit dem Recht darauf; kommt von der Basis, nie von einem Modul): „Grippeimpfung fällig“, „erinnert am 12.12.“,
+   * daneben „Erledigt“ mit einem Klick und Rückgängig. Späteres zeigt nur die Übersicht des Patienten.
+   */
+  function recallTeil(karte, k, stand) {
+    var was = karte.phKarte, liste = erinnerungen(k, stand);
+    var MAX = k.rid ? 12 : 2, ul = el('ul', 'pk-recall'); ul.setAttribute('aria-label', 'Recall'); ul.hidden = !liste.length;
+    var los = function (aktion, id, b) {
+      if (b) b.disabled = true;
+      schicken('/patienten/karte', { modul: k.von, csrf: k.marke, rid: k.rid, patient: k.wer, aktion: aktion, kennung: id }, '', false).then(function (j) {
+        zeichnen(j);
+        P.rueckgaengig(j.meldung || 'Gespeichert.', j.rueckgaengig ? function () { los('recall-offen', id, null); } : null);
+      }, function (f) {
+        if (b) b.disabled = false;
+        P.meldung(f.message, false, karte);
+        // Den Eintrag gibt es vielleicht nicht mehr (anderer PC): den heutigen Stand zeigen
+        schicken('/patienten/karte', { modul: k.von, csrf: k.marke, rid: k.rid, patient: k.wer }, '', true).then(zeichnen, function () {});
+      });
+    };
+    // Inzwischen ein anderer Patient in dieser Karte: Der Stand ist gemerkt, gezeichnet wird nichts.
+    var zeichnen = function (j) {
+      if ('verzeichnis' in j) stand.verzeichnis = j.verzeichnis;
+      var alt = karte.isConnected && karte.phKarte === was ? karte.querySelector('.pk-recall') : null;
+      if (alt) alt.replaceWith(recallTeil(karte, k, stand));
+    };
+    liste.slice(0, MAX).forEach(function (e) {
+      var li = el('li', e.art === 'faellig' ? 'warn' : ''), b = knopf('', 'haken', 'Erledigt');
+      li.appendChild(P.symbol('glocke')); li.appendChild(el('span', '', e.text));
+      if (e.erledigt) { b.title = 'Erledigt: ' + e.text; b.setAttribute('aria-label', b.title); b.addEventListener('click', function () { los('recall-erledigt', e.id, b); }); li.appendChild(b); }
+      ul.appendChild(li);
+    });
+    if (liste.length > MAX) { var m = el('li'), a = el('a', '', '+ ' + (liste.length - MAX) + ' weitere'); a.href = stand.verzeichnis.uebersicht; m.appendChild(a); ul.appendChild(m); }
+    return ul;
   }
   /** Heimpatient: eine Zeile unter dem Geburtsdatum. Kommt der Vorgang aus einem Heim und ist hier noch keines eingetragen: ein Klick übernimmt es, nie von selbst. */
   function heimTeil(karte, k, stand, box) {
@@ -4171,7 +4207,8 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     if (!stand || (!stand.module.length && !stand.verzeichnis)) return;
     var hat = function (was) { return k.ohne.indexOf(was) < 0; }, box = el('div', 'pk-mehr'), reihe = el('div', 'pk-reihe'), rufe = el('span', 'pk-rufe');
     box.appendChild(reihe); karte.appendChild(box); karte.classList.add('mit-mehr');
-    if (hat('offen')) offenTeil(karte, stand, reihe, box);
+    if (hat('offen')) offenTeil(karte, stand, reihe, box, erinnerungen(k, stand).length > 0);
+    reihe.appendChild(recallTeil(karte, k, stand));
     if (hat('notiz')) notizTeil(stand, reihe);
     if (hat('uebersicht') && stand.verzeichnis && stand.verzeichnis.uebersicht) {
       var ueb = el('a', 'pk-ueb'); ueb.href = stand.verzeichnis.uebersicht; ueb.title = 'Übersicht des Patienten: Offenes, Zuletzt, Notizen'; ueb.setAttribute('aria-label', 'Übersicht des Patienten');

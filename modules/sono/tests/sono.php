@@ -281,6 +281,46 @@ check(preg_match('/class="so-organ auff" data-so-organwahl="' . $leber . '"/', $
     && !str_contains(Ansicht::befundKarte(['art' => 'echo'] + Studien::eins($neu), Bausteine::vorlage('echo'), Bausteine::normalbefund('echo') + $bn, [], ''), 'data-so-organwahl'), 'Organauswahl: Leber auffällig, Darm normal, ohne eigene Symbole keine Auswahl');
 check(($bn['leistung']['art'] ?? '') === 'privat' && $bn['leistung']['seite'] === 'li' && $bn['leistung']['text'] === Bausteine::leistungText(Bausteine::vorlage('abdomen'), 'privat', 'li') && !empty($bn['leistung_vor'])
     && str_contains(Ansicht::befundKarte(Studien::eins($neu), Bausteine::vorlage('abdomen'), $bn, [], ''), 'id="so-leistung-vor"'), 'Leistung wie zuletzt vorbelegt und markiert: ' . json_encode($bn['leistung'] ?? null));
+// Kasse oder Privat laut Verzeichnis der Basis: nur mit Patientennummer und passendem Geburtsdatum, eine gespeicherte Wahl bleibt
+check(Studien::versichert(Studien::eins($neu)) === '' && $bn['leistung_verz'] === '', 'ohne Verzeichnis wie bisher');
+PraxisherzPatienten::verzeichnis();                                  // Klasse der Basis laden (hier noch ohne Datei)
+mkdir("$dir/verz");
+$V = Praxisherz\Core\Verzeichnis::class;
+$V::$ordner = "$dir/verz"; $V::$nurLesen = false; $V::zuruecksetzen();
+$rid = $V::speichern(0, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'versicherung' => 'hzv'], 'patient', 'Test');
+$vers = static function (string $w) use ($V, $dir, $rid): void {
+    $V::$ordner = "$dir/verz"; $V::$nurLesen = false; $V::zuruecksetzen();
+    $V::speichern($rid, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'versicherung' => $w], 'patient', 'Test');
+};
+PraxisherzPatienten::$ordner = "$dir/verz";
+$karte = static fn(array $s, array $b): string => Ansicht::befundKarte($s, Bausteine::vorlage($s['art']), $b, [], '');
+$sn = Studien::eins($neu);
+check(Studien::versichert($sn) === 'hzv', 'Versicherung aus dem Verzeichnis: ' . json_encode([$sn['nummer'], $sn['geburtsdatum'], $V::eintrag($rid)['versicherung']]));
+$bv = Studien::befund($k, $sn); $kv = $karte($sn, $bv);
+check($bv['leistung']['art'] === 'kasse' && $bv['leistung']['text'] === Bausteine::leistungText(Bausteine::vorlage('abdomen'), 'kasse', 'li') && empty($bv['leistung_vor']), 'HZV: Kasse mit denselben Ziffern, obwohl zuletzt Privat');
+check(str_contains($kv, 'value="kasse" checked') && str_contains($kv, '<span class="tag ok" data-passt>laut Verzeichnis: Kasse (HZV)</span>') && !str_contains($kv, 'so-leistung-vor'), 'sichtbar „laut Verzeichnis“');
+$vers('privat');
+$bp = Studien::befund($k, $sn);
+check($bp['leistung']['art'] === 'privat' && str_contains($karte($sn, $bp), 'laut Verzeichnis: Privat'), 'Privat ⇒ Privat');
+$ven = Studien::eins(Studien::anlegen($pat, 'venen', $g1, 't2med', 'anna'));
+check(str_contains($karte($ven, Studien::befund($k, $ven)), 'Seite bitte prüfen') && !str_contains($karte($sn, $bp), 'Seite bitte prüfen'), 'Ziffern mit Seite: Hinweis, weil niemand geklickt hat');
+Studien::loeschen((int)$ven['id']);
+$vers('gesetzlich');
+check(Studien::befund($k, $sn)['leistung']['art'] === 'kasse', 'gesetzlich ⇒ Kasse');
+// Andere Wahl gespeichert: bleibt, das Verzeichnis steht daneben
+$gw = Studien::anlegen($pat, 'abdomen', $g1, 't2med', 'anna');
+Studien::befundSpeichern($k, $gw, ['leistung' => ['art' => 'privat', 'seite' => 're', 'text' => 'eigene Ziffern']] + Studien::befund($k, Studien::eins($gw)), 'anna');
+$bg = Studien::befund($k, Studien::eins($gw));
+check($bg['leistung'] === ['art' => 'privat', 'seite' => 're', 'text' => 'eigene Ziffern'] && str_contains($karte(Studien::eins($gw), $bg), '<span class="tag warn" data-anders>Im Verzeichnis steht: Kasse</span>'), 'gespeicherte Wahl bleibt: ' . json_encode($bg['leistung']));
+Studien::loeschen($gw);
+// Nicht sicher derselbe Patient, ohne Nummer oder ohne Angabe: nie eine Vorwahl aus dem Verzeichnis und nie die eines anderen Patienten
+check(Studien::versichert(['geburtsdatum' => '1971-04-01'] + $sn) === '' && Studien::versichert(['nummer' => ''] + $sn) === '' && Studien::versichert(['nummer' => '4712'] + $sn) === '' && Studien::versichert(['geburtsdatum' => ''] + $sn) === '', 'nur sicher zugeordnet');
+$fremd = Studien::eins(Studien::anlegen(['pid' => '', 'nummer' => '5522', 'name' => 'Erika Beispiel', 'vorname' => 'Erika', 'nachname' => 'Beispiel', 'geburtsdatum' => '1960-03-02', 'geschlecht' => 'female'], 'abdomen', $g1, 'hand', 'anna'));
+check(Studien::befund($k, $fremd)['leistung']['art'] === '' && !str_contains($karte($fremd, Studien::befund($k, $fremd)), 'so-leistung-verz'), 'anderer Patient ohne Angabe: keine Vorwahl');
+Studien::loeschen((int)$fremd['id']);
+$vers('');
+check(Studien::befund($k, $sn)['leistung']['art'] === 'privat' && !empty(Studien::befund($k, $sn)['leistung_vor']), 'unbekannt ⇒ wie bisher vom letzten Mal desselben Patienten');
+PraxisherzPatienten::$ordner = "$dir/keine";
 $sd = Studien::anlegen($pat, 'schilddruese', $g1, 't2med', 'anna');
 $bs = Studien::befund($k, Studien::eins($sd));
 check(!isset($bs['vor']) && $bs['beurteilung'] === 'Unauffälliger sonographischer Befund der Schilddrüse.' && in_array('kein Knoten', $bs['organe']['o1']['c'], true), 'Schilddrüse beginnt mit dem Normalbefund');

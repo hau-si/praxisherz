@@ -572,6 +572,8 @@ final class Web {
 
     private function darfRecall(): bool { return in_array('recall', $this->users->basisRechte((int)$this->session['user_id']), true); }
 
+    private function recallBuch(): Recall { return new Recall($this->db, new Zeiten($this->db), $this->config->dataDir, Recall::praxis($this->db, $this->config->practice)); }
+
     private function recall(Request $r, bool $get): Response {
         if (!$this->darfRecall()) throw new Problem('Für den Recall fehlt das Recht (Einrichtung → Benutzer und Gruppen).', 403);
         $p = RecallSeite::PFAD;
@@ -583,10 +585,10 @@ final class Web {
             }
         }
         if ($r->path !== $p) throw new Problem('Seite nicht gefunden.', 404);
-        $recall = new Recall($this->db, new Zeiten($this->db), $this->config->dataDir, Recall::praxis($this->db, $this->config->practice));
+        $recall = $this->recallBuch();
         $wer = (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
         $q = $get ? fn(string $k, int $max = 12): string => $r->get($k, $max) : fn(string $k, int $max = 12): string => $r->field($k, $max);
-        if ($get) $recall->sonoMeldungen();          // sonst jede Minute im Dienst praxisherz-recall
+        if ($get) { $recall->sonoMeldungen(); $recall->briefMeldungen(); $recall->anlaesseMelden(); }          // sonst jede Minute im Dienst praxisherz-recall
         $anlass = (int)$q('anlass');
         if ($anlass > 0 && !isset($recall->anlaesse()[$anlass])) $anlass = 0;
         $ansicht = $get ? $r->get('ansicht', 20) : '';
@@ -613,7 +615,7 @@ final class Web {
                         $this->flash($aktion === 'anhalten' ? 'Angehalten. Es geht nichts mehr hinaus, bis Sie weiter verschicken.' : 'Der Versand läuft wieder.');
                         return Response::redirect($p);
                     case 'sono-gesehen':
-                        $recall->sonoGesehen();
+                        $recall->sonoGesehen($r->field('woher', 5) === 'brief' ? 'brief' : 'sono');
                         return Response::redirect($p);
                     case 'zurueck-alle':
                         $this->flash($recall->allesZurueck() . ' zurückgenommen. Sie stehen wieder unter „fällig“.');
@@ -4986,7 +4988,7 @@ final class Web {
             || !hash_equals(self::moduleCsrf((string)$this->session['csrf'], $modul), is_string($json['csrf'] ?? null) ? $json['csrf'] : '')) {
             return Response::json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         }
-        $karte = new PatientenKarte($this->darfPatienten(), isset($this->patientenNutzer()['fragebogen']) && !$this->liz()->gesperrt('fragebogen'), $this->darfRecall(), $this->nurGdt(...));
+        $karte = new PatientenKarte($this->darfPatienten(), isset($this->patientenNutzer()['fragebogen']) && !$this->liz()->gesperrt('fragebogen'), $this->darfRecall() ? fn(): ?Recall => is_file($this->config->dataDir . '/recall.sqlite') ? $this->recallBuch() : null : null, $this->nurGdt(...));
         $wer = ($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
         // Nur die Übersicht der Basis nennt den Eintrag über seine Kennung (ihr Patient steht fest, auch ohne Nummer); Module immer über den Patienten
         $rid = $modul === 'core' && is_int($json['rid'] ?? null) ? $json['rid'] : 0;

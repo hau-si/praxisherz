@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Akte, Ansicht, Antwort, AufgabenModul, Dokumente, FaxAnsicht, Faxen, Foto, Ki, Kim, MailAnsicht, Mailarchiv, Patientenpost, Post, Speicher, Uebernahme, Verarbeitung, Vertretung, Wissen};
+use PraxisherzDokumente\{Akte, Ansicht, Antwort, AufgabenModul, Dokumente, Erinnern, FaxAnsicht, Faxen, Foto, Ki, Kim, MailAnsicht, Mailarchiv, Patientenpost, Post, Speicher, Uebernahme, Verarbeitung, Vertretung, Wissen};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -320,7 +320,7 @@ try {
             'vidieren' => 'vidieren',
             'aufgabe-erledigt', 'uebernehmen', 'uebernehmen-zurueck' => '',          // was übernommen werden darf, prüft Uebernahme je Person
             'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung', 'aufbewahrung', 'mail-einst', 'mail-rechnung', 'mail-regel', 'mail-regel-weg' => 'admin',
-            'antwort-akte', 'antwort-ohne', 'patient-stimmt' => $r['eingang'] ? 'eingang' : 'vidieren',
+            'antwort-akte', 'antwort-ohne', 'patient-stimmt', 'erinnern', 'erinnern-weg' => $r['eingang'] ? 'eingang' : 'vidieren',
             'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt-favorit', 'fax-frueher', 'kim-senden', 'kim-nochmal', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-senden-zurueck', 'pp-nochmal', 'pp-einwilligung', 'pp-einwilligung-zurueck' => 'fax',
             default => 'eingang',
         };
@@ -517,6 +517,12 @@ try {
                 case 'aufgabe':
                     $f = Dokumente::aufgabeNeu($id, $text('text'), $text('fuer'), $text('faellig'), $wer, $personen);
                     dk_weiter($zurueck, $f > date('Y-m-d') ? 'aufgabe-geplant' : 'aufgabe');
+                case 'erinnern':          // Klick auf „Vormerken“: die einzige Stelle, an der etwas für den Recall vorgemerkt wird (Erinnern.php)
+                    Erinnern::vormerken($k, $id, ctype_digit($text('anlass')) ? (int)$text('anlass') : -1, $text('termin'), $text('punkt'), $text('gesehen'), $wer['name']);
+                    dk_weiter($zurueck . (str_contains($zurueck, 'ansicht=uebersicht') ? '#ue-' . $id : ''), 'erinnert');          // in „Neu für Sie“ wieder bei diesem Dokument
+                case 'erinnern-weg':
+                    Erinnern::zuruecknehmen($k, $id, $text('kennung'), $wer['name']);
+                    dk_weiter($zurueck . (str_contains($zurueck, 'ansicht=uebersicht') ? '#ue-' . $id : ''), 'erinnert-weg');
                 case 'aufgabe-erledigt':
                     Dokumente::aufgabeErledigt((int)($_POST['aufgabe'] ?? 0), !empty($_POST['erledigt']), $wer['name']);
                     dk_weiter($zurueck, 'aufgabe-ok');

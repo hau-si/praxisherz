@@ -22,6 +22,7 @@ class Ansicht {
         'geteilt' => 'Geteilt. Die abgetrennten Seiten stehen als eigenes Dokument in der Liste und werden neu gelesen.', 'angehaengt' => 'Zusammengefügt. Das angehängte Dokument liegt noch 7 Tage im Papierkorb.',
         'stapel' => 'Die gewählten Dokumente sind bearbeitet.', 'regel-weg' => 'Regel gelöscht.', 'vidiert-abgelegt' => 'Vidiert und in die T2med-Akte gelegt.',
         'wiedervorlage' => 'Auf Wiedervorlage gelegt. Bis dahin steht das Dokument unter „Später“.', 'wiedervorlage-weg' => 'Die Wiedervorlage ist aufgehoben.',
+        'erinnert' => 'Im Recall vorgemerkt. Verschickt wird erst von dort (Praxis → Recall).', 'erinnert-weg' => 'Zurückgenommen: Es ist nichts mehr vorgemerkt.',
         'scan-weg' => 'Die Datei ist gelöscht.', 'scan-nochmal' => 'Die Datei liegt wieder im Scaneingang und wird in der nächsten Minute noch einmal eingelesen.'];
 
     public const ZEITRAEUME = [7 => 'Letzte 7 Tage', 30 => 'Letzte 30 Tage', 90 => 'Letzte 90 Tage', 365 => 'Letztes Jahr'];
@@ -633,7 +634,7 @@ class Ansicht {
      * was die KI geschrieben hatte, bleibt aufgehoben und kommt mit einem Klick zurück.
      */
     private static function zusammenfassung(array $d): string {
-        $kern = self::kernKarte($d);
+        $kern = self::kernKarte($d) . ErinnernAnsicht::liste($d);
         $text = (string)$d['zusammenfassung'];
         $aendern = self::$r['eingang'] && !in_array($d['status'], ['neu', 'papierkorb'], true);
         if ($text === '' && $kern === '' && !$aendern) return '';
@@ -677,18 +678,19 @@ class Ansicht {
         $antworten = AntwortAnsicht::knopf($d);
         $senden = AntwortAnsicht::senden($d);
         $technik = array_filter([$pdf, self::verlaufZeile($d)]);
-        if (!self::$r['eingang']) return $status === 'neu' ? '' : '<div class="dk-aktionen" data-dk-aktionen>' . $antworten . '<span class="dk-aktende">' . $senden . self::mehrMenue($technik) . '</span></div>';
+        // Im Menü „Mehr“: was Angaben braucht, klappt an Ort und Stelle auf
+        $unter = static fn(string $symbol, string $titel, string $innen): string => '<details class="dk-unter"><summary>' . self::ico($symbol) . $titel . '</summary><div>' . $innen . '</div></details>';
+        $merken = !$istMail && ErinnernAnsicht::an($d) ? [$unter('glocke', 'Patient erinnern', ErinnernAnsicht::menue($d))] : [];          // auch beim Arzt und nach „Erledigt“
+        if (!self::$r['eingang']) return $status === 'neu' ? '' : '<div class="dk-aktionen" data-dk-aktionen>' . $antworten . '<span class="dk-aktende">' . $senden . self::mehrMenue($merken, $technik) . '</span></div>';
         $aktiv = in_array($status, ['offen', 'vidiert'], true);
         $ohnePatient = $istMail && Dokumente::patientName($d) === '' && in_array(Mailarchiv::mail($d)['art'], MailAnsicht::OHNE_PATIENT, true);
         $auf = static fn(string $symbol, string $titel, string $innen, string $klasse = ''): string =>
             '<details class="dk-akt' . $klasse . '"><summary class="dk-aktknopf" title="' . $titel . '" aria-label="' . $titel . '">' . self::ico($symbol) . '<span class="dk-aktwort">' . $titel . '</span></summary><div class="dk-aktfeld">' . $innen . '</div></details>';
-        // Im Menü „Mehr“: was Angaben braucht, klappt an Ort und Stelle auf
-        $unter = static fn(string $symbol, string $titel, string $innen): string => '<details class="dk-unter"><summary>' . self::ico($symbol) . $titel . '</summary><div>' . $innen . '</div></details>';
         // Knopfzeile (Entscheidung des Nutzers 21.12.2026, Entwurf Dokumente A; ersetzt die runden Knöpfe vom 20.12.): links die drei täglichen Schritte,
         // rechts „Aufgabe“ und „Mehr“ mit allem Seltenen, jeweils mit Symbol und Wort.
         $o = $vorn . $antworten;                     // z. B. „Antworten“ an einer E-Mail
         $aufgabe = $grund = $leise = '';
-        $merken = $weiter = $rest = [];
+        $weiter = $rest = [];
         if ($aktiv) {
             if ((int)$d['abgelegt']) $o .= '<span class="tag ok" title="In der Akte seit ' . dk_h(self::zeit((int)$d['abgelegt'])) . '">In der Akte</span>';
             elseif ($ohnePatient) { /* Rechnung, Werbung …: gehört in keine Patientenakte */ }
@@ -847,6 +849,7 @@ class Ansicht {
                     if ($knopf) $o .= Dokumente::aufgabeGibtEs((int)$d['id'], $z) ? '<span class="tag ok" title="Dazu gibt es schon eine Aufgabe.">Aufgabe</span>'
                         : self::form('aufgabe', (int)$d['id'], '<input type="hidden" name="text" value="' . dk_h($z) . '"><input type="hidden" name="fuer" value=""><input type="hidden" name="faellig" value="">'
                             . '<button class="ib klein" title="Als Aufgabe anlegen (für alle)" aria-label="Als Aufgabe anlegen">' . self::ico('checkliste') . '</button>', 'inline');
+                    if ($f === 'zu_tun') $o .= ErinnernAnsicht::punkt($d, $z);          // Vorschlag für den Recall, vorgemerkt nur auf Klick
                     $o .= '</li>';
                 }
             }
@@ -898,12 +901,12 @@ class Ansicht {
             $name = Dokumente::patientName($d);
             $fremd = $d['status'] === 'arzt' && $d['arzt'] !== '' && $d['arzt'] !== self::$login;
             $vertritt = $fremd && Vertretung::sieht(self::$login, (string)$d['arzt']);
-            $o .= '<li class="dk-uezeile' . ($dringend ? ' rot' : '') . '"><div class="dk-uewer"><strong>' . dk_h($name !== '' ? $name : 'Ohne Patient') . '</strong>'
+            $o .= '<li id="ue-' . $id . '" class="dk-uezeile' . ($dringend ? ' rot' : '') . '"><div class="dk-uewer"><strong>' . dk_h($name !== '' ? $name : 'Ohne Patient') . '</strong>'
                 . ($d['p_geb'] !== '' ? '<small>geb. ' . dk_h(Dokumente::datumText((string)$d['p_geb'])) . '</small>' : '') . '<small>' . dk_h(Dokumente::titel($d)) . '</small><small>' . dk_h(Dokumente::QUELLEN[$d['quelle']] ?? '') . ', ' . dk_h(self::zeit((int)$d['eingang'])) . '</small>'
                 . ($dringend ? '<span class="tag err">' . dk_h('Dringend' . ($d['dringend_grund'] !== '' ? ': ' . $d['dringend_grund'] : '')) . '</span>' : '')
                 . ($vertritt ? '<span class="tag opt">in Vertretung für ' . dk_h((string)$d['arzt_name']) . '</span>' : ($fremd ? '<span class="tag opt">vorgelegt: ' . dk_h((string)$d['arzt_name']) . '</span>' : '')) . '</div>'
                 . '<div class="dk-uetext">' . ($d['arzt_frage'] !== '' ? '<p class="dk-hin dk-uefrage">' . dk_h($d['arzt_von']) . ': „' . dk_h($d['arzt_frage']) . '“</p>' : '')
-                . ($d['zusammenfassung'] !== '' ? '<p class="dk-zus">' . dk_h((string)$d['zusammenfassung']) . '</p>' : '<p class="muted">Keine Zusammenfassung.</p>') . self::kernKarte($d, false) . '</div>'
+                . ($d['zusammenfassung'] !== '' ? '<p class="dk-zus">' . dk_h((string)$d['zusammenfassung']) . '</p>' : '<p class="muted">Keine Zusammenfassung.</p>') . self::kernKarte($d, false) . ErinnernAnsicht::liste($d) . '</div>'
                 . '<div class="dk-ueknoepfe">' . self::form('vidieren', $id, '<input type="hidden" name="weiter" value="1"><label class="dk-feld"><span>Vermerk (freiwillig)</span><input name="notiz" maxlength="400" data-dk-notizfeld></label>' . self::vermerkChips() . self::aufgabenWahl($d)
                     . '<button class="button primary mit-icon">' . self::ico('haken') . 'Gesehen</button>')
                 . '<a class="button secondary mit-icon" href="' . dk_h(self::u('/vidieren', ['id' => $id])) . '">' . self::ico('oeffnen') . 'Dokument öffnen</a></div></li>';

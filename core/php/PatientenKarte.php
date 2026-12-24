@@ -9,8 +9,11 @@ namespace Praxisherz\Core;
  * hier noch einmal gesucht (nur sicher: Patientennummer oder Name und Geburtsdatum), eine Kennung aus dem Browser zählt nie.
  */
 final class PatientenKarte {
-    /** @param \Closure():bool|null $nurGdt Praxis ohne Aufruf aus T2med über FHIR: Neue Kontaktdaten trägt jemand in T2med von Hand ein (Hinweis statt Frage) */
-    public function __construct(private bool $darf, private bool $fragebogen, private bool $recall = false, private ?\Closure $nurGdt = null) {}
+    /**
+     * @param (\Closure(): ?Recall)|null $recall nur mit dem Recht auf den Recall; liefert ihn erst, wenn er gebraucht wird (null = noch nie benutzt)
+     * @param \Closure():bool|null $nurGdt Praxis ohne Aufruf aus T2med über FHIR: Neue Kontaktdaten trägt jemand in T2med von Hand ein (Hinweis statt Frage)
+     */
+    public function __construct(private bool $darf, private bool $fragebogen, private ?\Closure $recall = null, private ?\Closure $nurGdt = null) {}
 
     /** @return array<string,mixed>|null null = kein Recht oder kein sicherer Treffer */
     public function stand(array $patient): ?array {
@@ -45,7 +48,7 @@ final class PatientenKarte {
         }];
     }
 
-    /** Schritt an der Karte ausführen: notiz (text, sendung) | notiz-weg (kennung) | widerrufen | muendlich (je mit „fuer“ = email | sms | erinnerung) | papier | einw-zurueck | widerrufen (fuer = abrechnung) | versicherung (wert) | heim (heim, bereich) | alles-muendlich | anfordern | anfordern-zurueck | rechnung-post | rechnung-zurueck | t2med-nein, t2med-erledigt, t2med-offen (feld, kennung). Liefert Meldung und neuen Stand. */
+    /** Schritt an der Karte ausführen: notiz (text, sendung) | notiz-weg (kennung) | widerrufen | muendlich (je mit „fuer“ = email | sms | erinnerung) | papier | einw-zurueck | widerrufen (fuer = abrechnung) | versicherung (wert) | heim (heim, bereich) | alles-muendlich | anfordern | anfordern-zurueck | rechnung-post | rechnung-zurueck | t2med-nein, t2med-erledigt, t2med-offen (feld, kennung) | recall-erledigt | recall-offen (kennung = Eintrag im Recall). Liefert Meldung und neuen Stand. */
     public function aktion(array $in, string $wer, int $rid = 0): array {
         if (!$this->darf) throw new \InvalidArgumentException('Dafür fehlt das Recht auf das Verzeichnis (Einrichtung → Benutzer und Gruppen).');
         $patient = is_array($in['patient'] ?? null) ? $in['patient'] : [];
@@ -60,6 +63,12 @@ final class PatientenKarte {
                 $nid = Verzeichnis::notizSpeichern($rid, is_string($in['text'] ?? null) ? $in['text'] : '', $wer, is_string($in['sendung'] ?? null) ? $in['sendung'] : '');
                 $s = Verzeichnis::rueckSekunden();
                 return ['meldung' => 'Notiz gespeichert.', 'rueckgaengig' => $s > 0 ? ['aktion' => 'notiz-weg', 'kennung' => (string)$nid, 'sekunden' => $s] : null, 'verzeichnis' => $this->beschreiben($e)];
+            case 'recall-erledigt': case 'recall-offen':      // Erinnerung abhaken bzw. zurücknehmen; geht nie an ein Modul
+                $r = $this->recall ? ($this->recall)() : null;
+                if (!$r) throw new \InvalidArgumentException('Für den Recall fehlt das Recht (Einrichtung → Benutzer und Gruppen).');
+                $id = is_int($in['kennung'] ?? null) ? $in['kennung'] : 0;
+                [$text, $neu] = $r->schrittFuer($rid, $id, $in['aktion'] === 'recall-erledigt' ? 'erledigt' : 'offen', $wer);
+                return ['meldung' => $text, 'rueckgaengig' => $neu && $in['aktion'] === 'recall-erledigt' ? ['aktion' => 'recall-offen', 'kennung' => $id] : null, 'verzeichnis' => $this->beschreiben($e)];
             case 'notiz-weg':
                 $text = Verzeichnis::notizEntfernen($rid, is_scalar($in['kennung'] ?? null) ? (int)$in['kennung'] : 0, $wer) ? 'Notiz entfernt.' : 'Die Notiz war schon entfernt.';
                 break;
@@ -126,6 +135,11 @@ final class PatientenKarte {
         return ['meldung' => $text, 'verzeichnis' => $this->beschreiben(Verzeichnis::eintrag($rid) ?? $e)];
     }
 
+    /** Stand im Recall; ist seine Datei gerade nicht lesbar, fehlt nur diese Zeile, nicht die ganze Karte. */
+    private function erinnerungen(int $rid): array {
+        try { return $this->recall && ($r = ($this->recall)()) ? $r->fuerPatient($rid) : []; } catch (\PDOException) { return []; }
+    }
+
     private function beschreiben(array $e): array {
         $tag = static fn(int $z): string => $z > 0 ? date('d.m.Y', $z) : '';
         $schriftlich = Verzeichnis::ohneRueckfrage($e);
@@ -168,6 +182,7 @@ final class PatientenKarte {
             'abrechnung' => Verzeichnis::abrechnungGefragt($e) ? self::abrechnung($alle['abrechnung']) : null,
             'link' => PatientenSeite::PFAD . '?id=' . (int)$e['rid'], 'uebersicht' => PatientenSeite::uebersichtAdresse((int)$e['rid']),
             'recall' => $this->recall ? RecallSeite::PFAD . '?neu=1&rid=' . (int)$e['rid'] : '',
+            'erinnerungen' => $this->erinnerungen((int)$e['rid']),
             'notizen' => array_map(static fn(array $n): array => ['id' => (int)$n['nid'], 'text' => (string)$n['text'], 'wer' => (string)$n['wer'], 'wann' => date('d.m.Y', (int)$n['zeit'])], Verzeichnis::notizen((int)$e['rid'])),
             'mail' => ['marke' => $marke, 'kurz' => $schriftlich ? 'E-Mail' : $marke, 'stufe' => $stufe, 'text' => $text . ($grund !== '' ? ' – letzter Versuch: ' . $grund : ''),
                 'seit' => $schriftlich || $ein !== '' ? $tag((int)$e['einw_zeit']) : ($angefragt > 0 ? $tag($angefragt) : ''), 'quelle' => $ein !== '' && $ein !== 'geschickt' ? $quelle : '',

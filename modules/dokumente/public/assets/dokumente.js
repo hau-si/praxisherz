@@ -735,6 +735,24 @@
     if (gescheitert && document.querySelector('.dk-titelfeld, [data-dk-zusfeld]:not([hidden])')) { e.preventDefault(); e.returnValue = ''; }
   });
 
+  // „Patient erinnern“: Abstand antippen setzt den Tag; darunter steht, ab wann erinnert wird (Vorlauf des Anlasses). Vorgemerkt wird erst mit „Vormerken“.
+  function erinnernZeigen(form) {
+    var tag = form.elements.termin.value, wahl = form.elements.anlass, zeile = form.querySelector('[data-dk-erab]');
+    Array.prototype.forEach.call(form.querySelectorAll('[data-dk-abstand]'), function (c) { var an = c.getAttribute('data-dk-abstand') === tag; c.classList.toggle('on', an); c.setAttribute('aria-pressed', an ? 'true' : 'false'); });
+    var wochen = parseInt(wahl.options[wahl.selectedIndex].getAttribute('data-vorlauf'), 10) || 0, t = /^\d{4}-\d{2}-\d{2}$/.test(tag) ? new Date(tag + 'T12:00:00') : null;
+    zeile.hidden = !t || !wochen;
+    if (!t || !wochen) return;
+    t.setDate(t.getDate() - 7 * wochen);
+    zeile.textContent = 'Erinnert wird ' + (t <= new Date() ? 'schon jetzt' : 'ab ' + t.toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric'})) + ' (' + (wochen === 1 ? '1 Woche' : wochen + ' Wochen') + ' vorher).';
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('form[data-dk-erinnern]'), erinnernZeigen);
+  document.addEventListener('click', function (e) {
+    var c = e.target.closest && e.target.closest('[data-dk-abstand]');
+    if (!c) return;
+    c.form.elements.termin.value = c.getAttribute('data-dk-abstand'); erinnernZeigen(c.form);
+  });
+  document.addEventListener('change', function (e) { var f = e.target.form; if (f && f.hasAttribute('data-dk-erinnern')) erinnernZeigen(f); });
+
   // Geöffnetes Dokument eines sicher zugeordneten Patienten: dieser Patient gilt in diesem Tab auch für die anderen Module.
   var pk = document.querySelector('[data-dk-patient]'), P = window.Praxisherz && window.Praxisherz.patient;
   if (pk && P && P.waehlen) {
