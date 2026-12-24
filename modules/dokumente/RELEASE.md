@@ -1,5 +1,10 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.83
+
+- „Befund mitteilen“, Merkblätter und Antworten aus dem E-Mail-Archiv fragen nach, wenn die Nummer oder Adresse beim Patienten noch nicht hinterlegt oder bestätigt ist.
+- Beim Link zu einem Merkblatt steht, dass die Adresse in der SMS lesbar ist. Die SMS mit dem Passwort nennt weder Namen noch Anlass. Nicht mit echtem Versand geprüft.
+
 ## 0.1.0-beta.82
 
 - **„Auf die Liste“ für den nächsten Kontakt:** an der Patientenkarte des Dokuments und beim Vidieren. Der Text kommt aus „Zu tun“ der KI oder aus dem Betreff und lässt sich vorher ändern.

@@ -38,9 +38,24 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.483 (Agent 2.29.0), Dokumente (`dokumente`) 0.1.0-beta.82, Sono (`sono`) 0.1.0-beta.59, Personal (`personal`) 0.1.0-beta.75, Fragebogen (`fragebogen`) 0.1.0-beta.110, Briefkasten 0.1.0-beta.29, Lizenzserver 0.1.0-beta.23, Kasse (`kasse`) 2.3.4-beta.163, Terminzettel 1.3.0-beta.55, Signatur 0.1.0-beta.114, Telefon 0.1.0-beta.210, QM (`qm`) 0.1.0-beta.35, Aufgaben (`tasks`) 0.1.0-beta.57, Homepage (`homepage`) 0.1.0-beta.57, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.484 (Agent 2.29.0), Dokumente (`dokumente`) 0.1.0-beta.83, Sono (`sono`) 0.1.0-beta.59, Personal (`personal`) 0.1.0-beta.75, Fragebogen (`fragebogen`) 0.1.0-beta.111, Briefkasten 0.1.0-beta.30, Lizenzserver 0.1.0-beta.23, Kasse (`kasse`) 2.3.4-beta.164, Terminzettel 1.3.0-beta.55, Signatur 0.1.0-beta.115, Telefon 0.1.0-beta.211, QM (`qm`) 0.1.0-beta.35, Aufgaben (`tasks`) 0.1.0-beta.57, Homepage (`homepage`) 0.1.0-beta.58, Kalender (`kalender`) 0.1.0-beta.1, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Kalender (Modul `kalender`, Webpfad `/kalender`; Auftrag des Nutzers 24.12.2026: ein Kalender für alle Terminarten, Akuttermine zuerst; Plan `docs/PLAN-KALENDER.md`)
+
+- **Stufe 1 = nur Team.** Fachlogik `src/Termine.php|Frei.php|Terminarten.php|Zeit.php`, Oberfläche `TagAnsicht|WocheAnsicht|VergebenAnsicht|EinstAnsicht`, alle Knöpfe über `src/Aktionen.php`. „Akut“ steht nur in den Startdaten, nie im Programm. Zeiten sind anfangs leer; Zeiten echter Praxen nie ins Repository.
+- Doppelte Vergabe lehnt die Datenbank ab (Belegung je Zeitraster); neue Schreibwege nur über `Termine`. Urlaub und Feiertage kommen aus dem Paket `zeiten`, Terminzeiten gehören dem Kalender (die Basis zeigt sie nur an, `core/php/Terminzeiten.php`).
+- SMS neutral und nur nach den gemeinsamen Regeln (nächster Abschnitt); Anlass nie in SMS, Adresse, Protokoll oder Hinweisen. Bezeichnungen für Nutzer: AU höchstens 3 Tage rückwirkend, höchstens 14 Tage.
+- Nächste Stufen: Termin aus dem Anliegen, Homepage, Verschieben durch den Patienten, Telefonmenü. **Nach außen immer dieselbe Antwort, gleich ob der Patient bekannt ist.** Keine Videosprechstunde (in T2med).
+
+### Was Nachrichten verraten dürfen (Basis beta.484, Telefon beta.211, Fragebogen beta.111, Briefkasten beta.30, Homepage beta.58 mit Plugin 0.15.0; vom Nutzer bestätigt 24.12.2026)
+
+- **Einzige Regel „hinterlegt“:** `Verzeichnis::seineNummer|seineAdresse`, in Modulen `PraxisherzPatienten::seine` (aus T2med, von Hand oder vom Team bestätigt). An alle anderen nur `PraxisherzModul::neutralerText()`. Name, Terminart, Organ nur mit `darfNennen('name'|'termin'|'erinnerung')`. **Neue Nachricht an Patienten ⇒ beides prüfen, auf dem Server.**
+- **Handynummern nie von selbst übernehmen:** Meldungen an das Verzeichnis nur mit `kontakt_bestaetigt`, wenn jemand geklickt hat; sonst Ergebnis `ungeprueft`.
+- **Fragebögen auf dem Webspace nur verschlüsselt** (`modules/fragebogen/src/Umschlag.php`, `umschlagOeffnen` in `formular.js`): Schlüssel nur hinter „#“ im Link, dazu das Geburtsdatum. Titel, Fragen oder Namen nie im Klartext an den Briefkasten; neue Bogenart ⇒ in `docs/MODUL-SCHNITTSTELLE.md` nachsehen, ob die Sperre gilt.
+- **Kurzfragebögen (Wunsch des Nutzers):** beim Patienten warnen nur Brustschmerz und starke, plötzliche Luftnot; alles andere `praxis: true` (rot nur in der Praxis), `still` = nur Hinweis. Nicht ohne Auftrag erweitern.
+- Telefonmenü: `geburtsdatum_fragen` (80/20, je Nummer und Quartal fest). Plugin: jede Übertragung unterschrieben, Formulare ohne Skript gesperrt. Nichts davon auf VM, Webspace oder WordPress geprüft.
 
 ### Notfallruf an alle PCs, auch am Sichtschutz (Basis beta.483, Agent 2.29.0; Wahl des Nutzers 24.12.2026: Entwurf A, Raumauswahl aus B; Sichtschutz-Knöpfe gedeckt)
 

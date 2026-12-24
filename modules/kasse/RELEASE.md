@@ -1,5 +1,10 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.164
+
+- Freie Kartenzahlungen nennen SumUp nur noch eine Nummer statt der Leistung. Die Leistung steht in der Kasse unter „Vorgänge“.
+- Die SMS mit dem Passwort nennt weder Namen noch Anlass. Bei „Geburtsdatum als Passwort“ steht, dass es nicht vor Personen schützt, die es kennen. Nicht mit echtem Kartenterminal geprüft.
+
 ## 2.3.4-beta.163
 
 - **Heimadressen:** Steht beim Patienten die Nummer oder Adresse eines Pflegeheims oder einer Auskunftsperson, sagt Praxisherz das vorher und fragt beim Heim nach; von selbst geht dorthin nichts mehr.

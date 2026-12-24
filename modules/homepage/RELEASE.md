@@ -1,5 +1,12 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.58
+
+- **Plugin 0.15.0:** Online-Anfrage und Bewerbung lassen sich erst ausfüllen, wenn der Browser die Angaben verschlüsseln kann. Zwei Minuten nach dem Absenden sind die Felder leer.
+- Jede Übertragung an die Homepage ist unterschrieben. Steht auf der Homepage ein fremder Schlüssel, stellt Praxisherz den eigenen wieder her und meldet das rot.
+- Wird der Praxisserver neu aufgesetzt, in WordPress unter Einstellungen → Praxisherz-Hinweise einmal „Signaturschlüssel neu lernen“ wählen.
+- Das Plugin aktualisiert sich von selbst, wenn das in WordPress eingeschaltet ist. Nur mit nachgebautem WordPress geprüft.
+
 ## 0.1.0-beta.57
 
 - Nur Anleitung und Bilder erneuert, am Programm ist nichts geändert.

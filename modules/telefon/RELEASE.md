@@ -1,5 +1,14 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.211
+
+- **Handynummern aus einem Anliegen werden nie mehr von selbst eingetragen oder ersetzt.** Am Anliegen steht „Andere Nummer als hinterlegt“ mit dem Rat nachzufragen und dem Knopf „Ersetzen“.
+- **Neutrale Nachrichten:** An Nummern und Adressen, die nicht beim Patienten hinterlegt sind, geht als fertige Nachricht nur „Bitte rufen Sie uns an“. „Nummer stimmt – eintragen und senden“ macht beides mit einem Klick.
+  Eigene Texte bleiben möglich, mit Rückfrage.
+- Namen stehen in Nachrichten nur, wenn das unter Praxis → Texte und Signatur eingeschaltet ist.
+- Einfacher Telefonablauf: Ob nach dem Geburtsdatum gefragt wird, folgt meistens dem Verzeichnis und manchmal dem Zufall; je Nummer bleibt es ein Quartal lang gleich. Fehlt das Datum, trägt das Anliegen „Geburtsdatum fehlt“.
+- Nicht mit echtem Anruf, echter SMS oder auf der VM geprüft.
+
 ## 0.1.0-beta.210
 
 - **„Auf die Liste“ für den nächsten Kontakt:** Der Knopf neben „Erledigt“ legt ein Anliegen auf die Liste des Patienten. Es wartet unter „Später“ und ist erledigt, sobald der Punkt abgehakt ist.

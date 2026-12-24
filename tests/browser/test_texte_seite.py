@@ -72,7 +72,7 @@ class TexteSeite(unittest.TestCase):
         pg.locator('#text textarea').press_sequentially(' Danke.')
         pg.locator('#signatur textarea').fill('Ihr Team')
         pg.locator('#signatur button').click()
-        pg.get_by_text('gespeichert').wait_for()
+        pg.get_by_text('gespeichert').first.wait_for()
         self.assertEqual([g['aktion'] for g in self.gesendet], ['speichern', 'signatur'])
         self.assertTrue(' Danke.' in self.gesendet[0]['text'] and self.gesendet[1]['signatur'] == 'Ihr Team')
         self.assertEqual(self.fragen, [])
@@ -114,7 +114,8 @@ class TexteSeite(unittest.TestCase):
         """SMS-Feld am Anliegen (app.js des Telefons): Wer den Haken „Nummer stimmt“ herausnimmt, wird vor dem Senden gefragt."""
         pg = self.browser.new_page()
         self.addCleanup(pg.close)
-        pg.set_content('<section class="tf-sms"><form><input name="an" value="0170 1234567" data-sms-frei="Andere?"><input type="checkbox" name="stimmt" value="x" checked data-sms-stimmt="Trotzdem?">'
+        pg.set_content('<section class="tf-sms"><form><input name="an" value="0170 1234567" data-sms-frei="Andere?">'
+                       '<input type="checkbox" name="stimmt" value="x" checked data-sms-stimmt="Trotzdem?">'
                        '<button type="submit" data-handy="an">Senden</button></form></section>')
         pg.add_script_tag(path=ROOT / 'modules/telefon/public/assets/app.js')
         knopf, haken = pg.locator('button'), pg.locator('[name=stimmt]')

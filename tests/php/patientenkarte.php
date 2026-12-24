@@ -295,7 +295,7 @@ $ein->execute([str_repeat('V', 22), hash('sha256', 'nummer|4711'), time() - 3600
 check($ruf('fragebogen', [])[1]['datenschutz']['marke'] === 'Datenschutz widerrufen', 'Widerruf der Signatur geht vor');
 $ein->execute([str_repeat('W', 22), hash('sha256', 'nummer|4711'), time() + 5]);
 $d = $ruf('fragebogen', [])[1]['datenschutz'];
-check($d['stufe'] === 'ok' && $d['quelle'] === 'aus dem Fragebogen' && str_contains($d['text'], 'Gültig bis') && !preg_match('/4711|ustermann|1970/', json_encode($d)), 'neuere Unterschrift im Fragebogen: ' . json_encode($d, JSON_UNESCAPED_UNICODE));
+check($d['stufe'] === 'ok' && $d['quelle'] === 'aus dem Fragebogen' && str_contains($d['text'], 'Gültig bis') && !preg_match('/4711|ustermann|1970/', json_encode(array_diff_key($d, ['zeit' => 0, 'ende' => 0]))), 'neuere Unterschrift im Fragebogen: ' . json_encode($d, JSON_UNESCAPED_UNICODE));
 check(!isset($ruf('fragebogen', [], 'mitarbeiter', 'vorlagen')[1]['datenschutz']) && $ruf('fragebogen', ['aktion' => 'widerrufen'], 'mitarbeiter', 'einladen')[0] === 422, 'Rechte im Fragebogen');
 check($ruf('sono', ['aktion' => 'widerrufen'])[0] === 422, 'unbekannter Schritt');
 echo "Patientenkarte in Ordnung.\n";

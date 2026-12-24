@@ -6,11 +6,11 @@ Praxisserver sie abholt (jede Minute), danach werden sie gelöscht.
 
 ## So schützt der Briefkasten die Daten
 
-1. **Einladung:** Der Praxisserver legt für jede Einladung ab: eine zufällige Kennung, den Ablauf, den Aufbau des Fragebogens und einen
-   öffentlichen Schlüssel nur für diese Einladung (bei SMS-Schutz zusätzlich einen Prüfwert des Codes). Namen, Geburtsdatum oder Patientennummer
+1. **Einladung:** Der Praxisserver legt für jede Einladung ab: eine zufällige Kennung, den Ablauf und den Fragebogen als Geheimtext
+   mit einem öffentlichen Schlüssel nur für diese Einladung (bei SMS-Schutz zusätzlich einen Prüfwert des Codes). Namen, Geburtsdatum oder Patientennummer
    kommen nicht hierher. Der Praxisserver verbindet sich dafür selbst (ausgehend, HMAC-unterschrieben); er ist aus dem Internet nicht erreichbar.
-2. **Link:** Hinter dem „#“ im Link steht der Abdruck dieses Schlüssels. Dieser Teil des Links erreicht nie einen Server; passt der Schlüssel im
-   Briefkasten nicht dazu, zeigt der Browser nichts an.
+2. **Link:** Hinter dem „#“ im Link steht der Schlüssel, mit dem der Browser den Fragebogen öffnet. Dieser Teil des Links erreicht nie einen Server.
+   Kennt die Praxis das Geburtsdatum, braucht es zum Öffnen zusätzlich dieses Datum; vorher steht auf der Seite nur „Fragebogen Ihrer Praxis“.
 3. **Ausfüllen:** Der Browser des Patienten verschlüsselt die Antworten, bevor sie den Briefkasten erreichen (seit Briefkasten beta.11 hybrid und
    nachquantensicher: X25519 und ML-KEM-768 zugleich, je mit einem Schlüssel nur für diese Sendung, HKDF-SHA-256, AES-256-GCM; ältere Einladungen
    ECDH P-256). `pq.js` enthält dafür @noble/post-quantum und @noble/curves (MIT, `pq.LICENSE.txt`). Das eingetippte Geburtsdatum geht verschlüsselt mit und wird erst auf dem
