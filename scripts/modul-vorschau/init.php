@@ -111,6 +111,8 @@ if (!is_file("$ziel/austausch/fragebogen_qm/befragung.json")) {
 }
 // QM: Kühlschranktemperaturen
 require __DIR__ . '/init-kuehlschrank.php';
+// QM: Fehler und Beschwerden
+require __DIR__ . '/init-fehlerbuch.php';
 
 require __DIR__ . '/init-fax-telefon.php';
 echo "Daten in $ziel\n";

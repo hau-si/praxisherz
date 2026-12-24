@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzQm\{Ansicht, AufgabenModul, Befragung, BefragungAnsicht, Dokumente, Gerueste, Import, Konflikt, Kuehl, KuehlAnsicht, KuehlEingang, KuehlNachweis};
+use PraxisherzQm\{Ansicht, AufgabenModul, Befragung, BefragungAnsicht, Dokumente, Fehlerbuch, FehlerbuchAnsicht, Gerueste, Import, Konflikt, Kuehl, KuehlAnsicht, KuehlEingang, KuehlNachweis};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -50,8 +50,8 @@ try {
     // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
     if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
     $recht = static fn(string $r): bool => $k->recht($r);
-    $r = ['lesen' => true, 'schreiben' => $recht('schreiben'), 'vidieren' => $recht('vidieren'), 'vorlegen' => $recht('vorlegen'), 'befragung' => $recht('befragung'), 'kuehlschrank' => $recht('kuehlschrank'), 'admin' => $k->istAdmin()];
-    if (!$k->recht('lesen') && !$r['schreiben'] && !$r['vidieren'] && !$r['vorlegen'] && !$r['befragung'] && !$r['kuehlschrank']) $k->verweigern();
+    $r = ['lesen' => true, 'schreiben' => $recht('schreiben'), 'vidieren' => $recht('vidieren'), 'vorlegen' => $recht('vorlegen'), 'befragung' => $recht('befragung'), 'kuehlschrank' => $recht('kuehlschrank'), 'fehlerbuch' => $recht('fehlerbuch'), 'admin' => $k->istAdmin()];
+    if (!$k->recht('lesen') && !$r['schreiben'] && !$r['vidieren'] && !$r['vorlegen'] && !$r['befragung'] && !$r['kuehlschrank'] && !$r['fehlerbuch']) $k->verweigern();
     $wer = ['login' => $k->benutzer(), 'name' => $k->name() !== '' ? $k->name() : $k->benutzer()];
     try { AufgabenModul::melden(); } catch (Throwable) { /* nur Zahlen für „Mein Tag“ in Aufgaben; nie die Seite stören */ }
     if ($wer['login'] === '') $k->verweigern();
@@ -165,6 +165,7 @@ try {
         if ($methode !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
         $antwort = ['hinweise' => Dokumente::hinweise($wer['login'], $r, $base)];
         if ($r['befragung']) $antwort['hinweise'] = array_merge($antwort['hinweise'], Befragung::hinweise($base));
+        if ($r['fehlerbuch']) $antwort['hinweise'] = array_merge(Fehlerbuch::hinweise($base), $antwort['hinweise']);
         // Der Kühlschrank steht vorn: Eine offene Abweichung hat Vorrang (die Startseite zeigt höchstens sechs Zeilen je Modul).
         if ($r['kuehlschrank']) $antwort['hinweise'] = array_merge(Kuehl::hinweise($base), $antwort['hinweise']);
         // Karte „Team heute“ der Startseite: nur auf Nachfrage und nur mit dem Recht „vorlegen“ (sieht den Lesestand ohnehin).
@@ -187,7 +188,7 @@ try {
         readfile($p);
         exit;
     }
-    if (!in_array($seite, ['/', '/handbuch', '/neu', '/import', '/befragung', '/befragung/druck', '/kuehlschrank', '/kuehlschrank/einstellungen', '/kuehlschrank/datei', '/kuehlschrank/druck', '/kuehlschrank/nachweis.pdf', 'dokument', 'druck'], true)) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
+    if (!in_array($seite, ['/', '/handbuch', '/neu', '/import', '/befragung', '/befragung/druck', '/fehler', '/fehler/druck', '/fehler/team', '/kuehlschrank', '/kuehlschrank/einstellungen', '/kuehlschrank/datei', '/kuehlschrank/druck', '/kuehlschrank/nachweis.pdf', 'dokument', 'druck'], true)) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
     if (in_array($seite, ['/neu', '/import'], true) && !$r['schreiben']) $k->verweigern();
     if (in_array($seite, ['/befragung', '/befragung/druck'], true) && !$r['befragung']) $k->verweigern();
     if (in_array($seite, ['/kuehlschrank/einstellungen', '/kuehlschrank/datei'], true) && !$r['kuehlschrank']) $k->verweigern();
@@ -210,7 +211,8 @@ try {
                     $g = Gerueste::alle()[(string)($_POST['geruest'] ?? '')] ?? null;
                     $titel = trim((string)($_POST['titel'] ?? ''));
                     $id = Dokumente::anlegen(['titel' => $titel !== '' ? $titel : ($g['titel'] ?? ''), 'ordner' => $_POST['ordner'] ?? 0, 'tags' => (string)($_POST['tags'] ?? '') !== '' ? $_POST['tags'] : ($g['tags'] ?? ''),
-                        'pruef_monate' => $_POST['pruef_monate'] ?? 12, 'inhalt' => $g['inhalt'] ?? ''], $wer, $g ? 'geruest:' . $_POST['geruest'] : '');
+                        'pruef_monate' => $_POST['pruef_monate'] ?? 12,
+                        'inhalt' => ($_POST['geruest'] ?? '') === 'teambesprechung' && ($_POST['punkte'] ?? '') === '1' ? Fehlerbuch::insProtokoll($g['inhalt']) : ($g['inhalt'] ?? '')], $wer, $g ? 'geruest:' . $_POST['geruest'] : '');
                     qm_weiter($base . '/dokument/' . $id . '?bearbeiten=1', 'angelegt');
                 case 'speichern':
                     $darf($r['schreiben'] && $dok !== null);
@@ -292,6 +294,51 @@ try {
                     $darf($r['befragung']);
                     Befragung::massnahmeLoeschen((int)($_POST['id'] ?? 0));
                     qm_weiter($base . '/befragung' . $bfZeit . '#massnahmen', 'massnahme-weg');
+                // Fehler- und Beschwerdebuch: eintragen dürfen alle mit Zugang zum QM, eigenen Text ändern, solange er neu ist (prüft Fehlerbuch::aendern), der Rest mit „fehlerbuch“
+                case 'fehler-eintragen':
+                    Fehlerbuch::eintragen($_POST, $wer);
+                    // Mit und ohne Namen dieselbe Antwort und dieselbe Adresse: Auch der Verlauf des Browsers verrät nicht, wer was ohne Namen eingetragen hat.
+                    qm_weiter($base . '/fehler?stand=neu', 'fehler-neu');
+                case 'fehler-aendern':
+                    Fehlerbuch::aendern($fid = (int)($_POST['id'] ?? 0), $_POST, $wer['login'], $r['fehlerbuch']);
+                    qm_weiter($base . '/fehler?e=' . $fid, 'gespeichert');
+                case 'fehler-angabe':
+                    $darf($r['fehlerbuch']);
+                    Fehlerbuch::beschwerde($fid = (int)($_POST['id'] ?? 0), (string)($_POST['feld'] ?? ''), (string)($_POST['wert'] ?? ''));
+                    qm_weiter($base . '/fehler?e=' . $fid, 'gespeichert');
+                case 'fehler-massnahme':
+                    $darf($r['fehlerbuch']);
+                    Fehlerbuch::massnahme($fid = (int)($_POST['eintrag'] ?? 0), (int)($_POST['id'] ?? 0), $_POST, $wer);
+                    qm_weiter($base . '/fehler?e=' . $fid, 'fehler-massnahme');
+                case 'fehler-massnahme-status':
+                    $darf($r['fehlerbuch']);
+                    Fehlerbuch::massnahmeStatus($fid = (int)($_POST['eintrag'] ?? 0), (int)($_POST['id'] ?? 0), ($_POST['erledigt'] ?? '') === '1');
+                    qm_weiter($base . '/fehler?e=' . $fid, ($_POST['erledigt'] ?? '') === '1' ? 'massnahme-erledigt' : 'massnahme-offen');
+                case 'fehler-massnahme-loeschen':
+                    $darf($r['fehlerbuch']);
+                    Fehlerbuch::massnahmeLoeschen($fid = (int)($_POST['eintrag'] ?? 0), (int)($_POST['id'] ?? 0));
+                    qm_weiter($base . '/fehler?e=' . $fid, 'massnahme-weg');
+                case 'fehler-team':
+                    $darf($r['fehlerbuch']);
+                    Fehlerbuch::team($fid = (int)($_POST['id'] ?? 0), ($_POST['an'] ?? '') === '1');
+                    qm_weiter($base . '/fehler?e=' . $fid, ($_POST['an'] ?? '') === '1' ? 'fehler-team' : 'fehler-team-weg');
+                case 'fehler-besprochen':
+                    $darf($r['fehlerbuch']);
+                    Fehlerbuch::besprochen((int)($_POST['id'] ?? 0), ($_POST['ja'] ?? '') === '1');
+                    qm_weiter($base . '/fehler?ansicht=team', ($_POST['ja'] ?? '') === '1' ? 'fehler-besprochen' : 'fehler-team');
+                case 'fehler-erledigt':
+                    $darf($r['fehlerbuch']);
+                    Fehlerbuch::erledigen($fid = (int)($_POST['id'] ?? 0), $_POST['ergebnis'] ?? '');
+                    qm_weiter($base . '/fehler?e=' . $fid, 'fehler-erledigt');
+                case 'fehler-oeffnen':
+                    $darf($r['fehlerbuch']);
+                    Fehlerbuch::oeffnen($fid = (int)($_POST['id'] ?? 0));
+                    qm_weiter($base . '/fehler?e=' . $fid, 'fehler-offen');
+                case 'fehler-loeschen':
+                    $darf($r['fehlerbuch']);
+                    $alt = Fehlerbuch::eintrag((int)($_POST['id'] ?? 0));
+                    Fehlerbuch::loeschen((int)($_POST['id'] ?? 0));
+                    qm_weiter($base . '/fehler?stand=' . ($alt['stand'] ?? 'neu'), 'fehler-weg');
                 case 'kuehl-antwort':
                     $darf($r['kuehlschrank']);
                     $ids = array_map('intval', is_array($_POST['ereignis'] ?? null) ? $_POST['ereignis'] : []);
@@ -378,6 +425,12 @@ try {
         echo BefragungAnsicht::druck((string)($_GET['zeit'] ?? ''), $k->praxis());
         exit;
     }
+    if ($seite === '/fehler/druck' || $seite === '/fehler/team') {
+        header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+        header('Content-Type: text/html; charset=utf-8');
+        echo $seite === '/fehler/druck' ? FehlerbuchAnsicht::druck($_GET['zeit'] ?? '', $k->praxis()) : FehlerbuchAnsicht::druckTeam($k->praxis());
+        exit;
+    }
     if ($seite === 'druck') {
         $v = isset($_GET['v']) && ($r['schreiben'] || $r['vidieren'] || $r['vorlegen']) ? Dokumente::version((int)$_GET['v']) : null;
         if (!$v || (int)$v['dokument'] !== $dokId || !in_array($v['status'], ['freigegeben', 'ersetzt'], true)) $v = $dok['gueltig'] !== null ? Dokumente::version((int)$dok['gueltig']) : null;
@@ -407,9 +460,10 @@ try {
     $inhalt = match ($seite) {
         '/' => Ansicht::start($meldung),
         '/handbuch' => Ansicht::handbuch($_GET, $meldung, $r['vorlegen'] ? $k->personen() : []),
-        '/neu' => Ansicht::neu((int)($_GET['ordner'] ?? 0), $meldung),
+        '/neu' => Ansicht::neu((int)($_GET['ordner'] ?? 0), $meldung, is_string($_GET['geruest'] ?? null) ? $_GET['geruest'] : ''),
         '/import' => Ansicht::import($meldung, (int)($_GET['ordner'] ?? 0)),
         '/befragung' => BefragungAnsicht::seite($_GET, $meldung, $k->personen()),
+        '/fehler' => FehlerbuchAnsicht::seite($_GET, $meldung, $r['fehlerbuch'] ? $k->personen() : []),
         '/kuehlschrank' => KuehlAnsicht::seite($_GET, $meldung),
         '/kuehlschrank/einstellungen' => KuehlAnsicht::einstellungen($_GET, $meldung),
         '/kuehlschrank/datei' => KuehlAnsicht::datei($datei, $meldung),

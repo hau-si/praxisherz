@@ -2,12 +2,12 @@
 declare(strict_types=1);
 namespace PraxisherzQm;
 
-/** SQLite-Datenbank des Moduls (Ordner, Dokumente, Versionen, Lesebestätigungen, Verlauf, Kühlschränke); Schema über user_version. */
+/** SQLite-Datenbank des Moduls (Ordner, Dokumente, Versionen, Lesebestätigungen, Verlauf, Kühlschränke, Fehlerbuch); Schema über user_version. */
 final class Speicher {
     public static string $data = '/var/lib/praxisherz/qm';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 3;
+    public const VERSION = 4;
 
     /** Ordner beim ersten Start (eigene Gliederung, frei änderbar). */
     public const ORDNER = ['1 Praxisführung und Organisation', '2 Hygiene und Medizinprodukte', '3 Notfallmanagement', '4 Arbeitsschutz',
@@ -19,7 +19,7 @@ final class Speicher {
         self::ordner('');
         $pdo = new \PDO('sqlite:' . $datei, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
         @chmod($datei, 0600);
-        $pdo->exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000');
+        $pdo->exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA secure_delete=ON');   // Gelöschtes (Fehlerbuch) auch in der Datei überschreiben
         self::migrieren($pdo);
         self::$pdo = $pdo;
         self::$pfad = $datei;
@@ -120,8 +120,36 @@ final class Speicher {
             )');
         }
         if ($v < 3) self::kuehlschrank($pdo);
+        if ($v < 4) self::fehlerbuch($pdo);
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
+    }
+
+    /**
+     * Fehler- und Beschwerdebuch (Fehlerbuch.php). Bewusst nur Tage, nie Uhrzeiten, und eine zufällige Nummer statt einer laufenden: Bei Einträgen
+     * ohne Namen soll nichts auf die Person oder den Augenblick schließen lassen. login und name sind dann leer.
+     * Maßnahmen stehen in der Tabelle der Patientenbefragung; eintrag = 0 gehört zur Befragung.
+     */
+    private static function fehlerbuch(\PDO $pdo): void {
+        $pdo->exec('CREATE TABLE fehlerbuch (
+            id INTEGER PRIMARY KEY,
+            art TEXT NOT NULL,
+            bereich TEXT NOT NULL,
+            tag TEXT NOT NULL,
+            text TEXT NOT NULL,
+            login TEXT NOT NULL DEFAULT \'\',
+            name TEXT NOT NULL DEFAULT \'\',
+            stand TEXT NOT NULL DEFAULT \'neu\',
+            weg TEXT NOT NULL DEFAULT \'\',
+            antwort TEXT NOT NULL DEFAULT \'\',
+            team INTEGER NOT NULL DEFAULT 0,
+            besprochen TEXT NOT NULL DEFAULT \'\',
+            ergebnis TEXT NOT NULL DEFAULT \'\',
+            erledigt_am TEXT NOT NULL DEFAULT \'\'
+        )');
+        $pdo->exec('CREATE INDEX fehlerbuch_stand ON fehlerbuch (stand, tag)');
+        $pdo->exec('ALTER TABLE massnahmen ADD COLUMN eintrag INTEGER NOT NULL DEFAULT 0');
+        $pdo->exec('CREATE INDEX massnahmen_eintrag ON massnahmen (eintrag, status)');
     }
 
     /**

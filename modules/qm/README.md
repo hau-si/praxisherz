@@ -18,18 +18,22 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ![qm-kuehlschrank](../../docs/screenshots/qm-kuehlschrank.png)
 
+![qm-fehlerbuch](../../docs/screenshots/qm-fehlerbuch.png)
+
 ## Was es kann
 
 - **Meine Lesemappe:** was mir vorgelegt wurde (mit Frist), was ich vidieren soll, was fällig ist, meine Entwürfe. Die Zahl der Dokumente zum Lesen steht auch in „Mein Tag“ des Moduls Aufgaben.
 - **Handbuch:** ein Baum mit Ordnern und ihren Dokumenten, Tags, Sofortsuche nach Namensschnipseln und Volltextsuche, Vorschau rechts; Lesestand je Dokument. Dokumente und Ordner lassen sich in andere Ordner ziehen (oder über „Verschieben nach …“ wählen), mit „Rückgängig“. Das kleine „+“ an jedem Ordner legt dort ein Dokument oder einen Unterordner an oder importiert Dateien.
 - **Dokument:** gültige Fassung und Entwurf getrennt; Änderungen der neuen Fassung sind markiert; „gelesen und verstanden“ bestätigen; Druck.
 - **Editor:** Überschriften, Listen, Checklisten, Tabellen, Bilder; Gerüste für häufige Dokumente (Notfallplan, Hygiene, Datenschutz, Teambesprechung …).
-- **Import:** Word-Dateien (.docx) oder ein ZIP samt Ordnern als Entwürfe übernehmen, z. B. die QEP-Muster der KBV (nicht mitgeliefert), sowie einen ganzen Bereich aus Confluence (Atlassian, HTML-Export als ZIP bis 500 MB; Seiten werden Dokumente, Seiten mit Unterseiten Ordner).
+- **Import** (Knopf im Handbuch): Word-Dateien (.docx) oder ein ZIP samt Ordnern als Entwürfe übernehmen, z. B. die QEP-Muster der KBV (nicht mitgeliefert), sowie einen ganzen Bereich aus Confluence (Atlassian, HTML-Export als ZIP bis 500 MB; Seiten werden Dokumente, Seiten mit Unterseiten Ordner).
 - **Patientenbefragung:** Ergebnis der anonymen Praxisbewertung aus dem Modul Fragebogen nach Quartalen, Ziel und Ampel je Frage, beschlossene Maßnahmen mit Zuständigkeit und Prüftermin, Ausdruck als Nachweis. Das QM liest nur Summen; einzelne Bewertungen und Anmerkungen bleiben im Fragebogen.
 - **Kühlschranktemperaturen:** Das Messgerät schickt seine Werte als CSV-Datei, per E-Mail (von selbst) oder zum Hineinziehen. Je Kühlschrank zeigt eine Ampel, ob er richtig kühlt; der Kalender zeigt den niedrigsten und höchsten Wert je Tag. War es zu warm, zu kalt oder fehlen Werte, fragt Praxisherz „Was wurde unternommen?“ – ein Klick auf eine Antwort, Name und Zeit trägt es selbst ein. Am Monatsende der Nachweis zum Drucken oder als PDF, auch rückwirkend.
   **Kein Alarm:** Praxisherz sieht die Werte erst mit der Datei. Den Alarm gibt das Messgerät. Ob ein Impfstoff noch verwendet werden darf, bewertet Praxisherz nicht.
+- **Fehler und Beschwerden:** Beinahefehler, Fehler und Beschwerden eintragen – Art, Bereich, ein, zwei Sätze, fertig; auch am Handy. Alle mit Zugang zum QM sehen die Einträge und können daraus lernen. Auf Wunsch **ohne Namen**: Dann speichert Praxisherz weder Name noch Anmeldename noch Uhrzeit, nur den Tag; auch Sie selbst können den Eintrag danach nicht mehr als Ihren ändern. Wer zuständig ist, legt fest, was sich ändert, wer sich kümmert und bis wann (der Eintrag ist dann „In Arbeit“), setzt Punkte auf die Liste für die Teambesprechung und schließt mit einem Satz ab: „Was hat sich geändert?“ Das Gerüst „Teambesprechung“ übernimmt auf Wunsch die offenen Punkte. Dazu die Häufung nach Bereichen in zwölf Monaten und ein Nachweis zum Drucken ohne Namen des Teams.
+  **Bitte keine Patientennamen eintragen:** Alle mit Zugang zum QM lesen mit, und der Text steht im Nachweis.
 - **Wiedervorlage:** Prüffrist je Dokument; Fälliges erscheint in der Lesemappe.
-- **Hinweise:** Vorgelegtes, zu Vidierendes und Fälliges steht als Zähler in der Seitenleiste und auf der Startseite von Praxisherz; wer Dokumente vorlegt, sieht dort unter „Team heute“, wer noch nicht gelesen hat.
+- **Hinweise:** Vorgelegtes, zu Vidierendes und Fälliges steht als Zähler in der Seitenleiste und auf der Startseite von Praxisherz; wer Fehler und Beschwerden bearbeitet, sieht die Zahl neuer Einträge und überfälliger Maßnahmen (nie den Text); wer Dokumente vorlegt, sieht dort unter „Team heute“, wer noch nicht gelesen hat.
 
 ## Was man braucht
 
@@ -38,8 +42,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 ## Einrichten
 
 1. Unter Einrichtung → Module das Qualitätsmanagement installieren.
-2. Rechte unter Einrichtung → Benutzer und Gruppen vergeben (lesen, schreiben, vidieren, vorlegen, Patientenbefragung, Kühlschränke).
-3. Dokumente anlegen oder unter „Import“ übernehmen, vidieren und vorlegen.
+2. Rechte unter Einrichtung → Benutzer und Gruppen vergeben (lesen, schreiben, vidieren, vorlegen, Patientenbefragung, Kühlschränke, Fehler und Beschwerden).
+3. Dokumente anlegen oder im Handbuch über „Import“ übernehmen, vidieren und vorlegen.
 4. Kühlschrank: QM → Kühlschrank → „Kühlschrank anlegen“ (Name, Sollbereich, Absender der E-Mails). Die erste Datei einmal prüfen: Praxisherz schlägt vor, welche Spalte der Fühler im Kühlschrank ist, Sie bestätigen; danach liest es gleich aufgebaute Dateien von selbst. War es der falsche Kühlschrank: Einstellungen → Eingelesene Dateien → zurücknehmen (nur Admins), dann noch einmal hochladen. PDF-Berichte des Geräts werden nur als Beleg abgelegt.
 
 ## Rechte
@@ -52,6 +56,7 @@ Vergeben unter Einrichtung → Benutzer und Gruppen (je Gruppe, einzelne Benutze
 - **Dokumente zur Kenntnis vorlegen und den Lesestand sehen** (`vorlegen`)
 - **Patientenbefragung auswerten, Ziele und Maßnahmen pflegen** (`befragung`)
 - **Kühlschränke einrichten, Messdaten einlesen, Abweichungen beantworten** (`kuehlschrank`, für MFA vorgewählt); ansehen und Nachweise drucken dürfen alle mit Zugang zum QM, einen Kühlschrank löschen nur Admins
+- **Fehler und Beschwerden bearbeiten, Maßnahmen festlegen, erledigen, löschen** (`fehlerbuch`, nicht für MFA vorgewählt); eintragen und ansehen dürfen alle mit Zugang zum QM, den eigenen Text (mit Namen) ändern, solange der Eintrag neu ist
 
 ## Stand
 

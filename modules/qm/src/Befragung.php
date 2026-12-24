@@ -120,15 +120,17 @@ final class Befragung {
     }
 
     // ---- Maßnahmen ----------------------------------------------------------------------------------------------------------
+    // Eine Tabelle für zwei Seiten: $eintrag = 0 sind die Maßnahmen der Patientenbefragung, sonst die eines Eintrags im Fehlerbuch (Fehlerbuch.php).
+    // Jede Funktion bleibt auf ihrer Seite: Eine fremde Nummer gilt als „nicht gefunden“ (die Seiten haben eigene Rechte).
 
-    private static function zeile(mixed $s, int $max, string $was, bool $pflicht = false): string {
+    public static function zeile(mixed $s, int $max, string $was, bool $pflicht = false): string {
         $s = trim((string)preg_replace('/[\x00-\x1F\x7F]+/u', ' ', is_string($s) ? $s : ''));
         if ($pflicht && $s === '') throw new \InvalidArgumentException($was . ' fehlt.');
         if (mb_strlen($s) > $max) throw new \InvalidArgumentException($was . ': höchstens ' . $max . ' Zeichen.');
         return $s;
     }
 
-    private static function datum(mixed $s, string $was, bool $pflicht = false): string {
+    public static function datum(mixed $s, string $was, bool $pflicht = false): string {
         $s = is_string($s) ? trim($s) : '';
         if ($s === '' && !$pflicht) return '';
         $t = \DateTimeImmutable::createFromFormat('!Y-m-d', $s);
@@ -137,18 +139,20 @@ final class Befragung {
     }
 
     /** Offene zuerst (nach Prüfdatum), dann erledigte (Neueste zuerst). @return list<array> */
-    public static function massnahmen(): array {
-        return Speicher::pdo()->query("SELECT * FROM massnahmen ORDER BY status = 'erledigt', CASE WHEN status = 'erledigt' THEN '' ELSE pruefung = '' END, CASE WHEN status = 'erledigt' THEN '' ELSE pruefung END, beschlossen DESC, id DESC")->fetchAll();
+    public static function massnahmen(int $eintrag = 0): array {
+        $s = Speicher::pdo()->prepare("SELECT * FROM massnahmen WHERE eintrag = ? ORDER BY status = 'erledigt', CASE WHEN status = 'erledigt' THEN '' ELSE pruefung = '' END, CASE WHEN status = 'erledigt' THEN '' ELSE pruefung END, beschlossen DESC, id DESC");
+        $s->execute([$eintrag]);
+        return $s->fetchAll();
     }
 
-    public static function massnahme(int $id): ?array {
-        $s = Speicher::pdo()->prepare('SELECT * FROM massnahmen WHERE id = ?');
-        $s->execute([$id]);
+    public static function massnahme(int $id, int $eintrag = 0): ?array {
+        $s = Speicher::pdo()->prepare('SELECT * FROM massnahmen WHERE id = ? AND eintrag = ?');
+        $s->execute([$id, $eintrag]);
         return $s->fetch() ?: null;
     }
 
     /** Anlegen ($id = 0) oder ändern. @param array{login:string,name:string} $wer */
-    public static function massnahmeSpeichern(int $id, array $p, array $wer, ?string $heute = null): int {
+    public static function massnahmeSpeichern(int $id, array $p, array $wer, ?string $heute = null, int $eintrag = 0): int {
         $heute ??= date('Y-m-d');
         $titel = self::zeile($p['titel'] ?? '', 200, 'Maßnahme', true);
         $frage = is_string($p['frage'] ?? null) && preg_match('/^[a-z0-9]{2,12}$/D', $p['frage']) ? $p['frage'] : '';
@@ -160,26 +164,26 @@ final class Befragung {
         $status = ($p['status'] ?? '') === 'erledigt' ? 'erledigt' : 'offen';
         $pdo = Speicher::pdo();
         if ($id === 0) {
-            $pdo->prepare('INSERT INTO massnahmen (titel, frage, beschlossen, zustaendig, pruefung, status, ergebnis, erledigt_am, von, angelegt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-                ->execute([$titel, $frage, $beschlossen, $zust, $pruefung, $status, $ergebnis, $status === 'erledigt' ? $heute : '', $wer['name'], time()]);
+            $pdo->prepare('INSERT INTO massnahmen (titel, frage, beschlossen, zustaendig, pruefung, status, ergebnis, erledigt_am, von, angelegt, eintrag) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$titel, $frage, $beschlossen, $zust, $pruefung, $status, $ergebnis, $status === 'erledigt' ? $heute : '', $eintrag ? '' : $wer['name'], $eintrag ? (int)strtotime($beschlossen) : time(), $eintrag]);   // im Fehlerbuch nur der Tag, nie Person und Uhrzeit
             return (int)$pdo->lastInsertId();
         }
-        $alt = self::massnahme($id) ?? throw new \InvalidArgumentException('Maßnahme nicht gefunden.');
+        $alt = self::massnahme($id, $eintrag) ?? throw new \InvalidArgumentException('Maßnahme nicht gefunden.');
         $pdo->prepare('UPDATE massnahmen SET titel = ?, frage = ?, beschlossen = ?, zustaendig = ?, pruefung = ?, status = ?, ergebnis = ?, erledigt_am = ? WHERE id = ?')
             ->execute([$titel, $frage, $beschlossen, $zust, $pruefung, $status, $ergebnis, $status === 'erledigt' ? ($alt['erledigt_am'] !== '' ? $alt['erledigt_am'] : $heute) : '', $id]);
         return $id;
     }
 
-    public static function massnahmeStatus(int $id, bool $erledigt, ?string $heute = null): void {
-        if (!self::massnahme($id)) throw new \InvalidArgumentException('Maßnahme nicht gefunden.');
+    public static function massnahmeStatus(int $id, bool $erledigt, ?string $heute = null, int $eintrag = 0): void {
+        if (!self::massnahme($id, $eintrag)) throw new \InvalidArgumentException('Maßnahme nicht gefunden.');
         Speicher::pdo()->prepare('UPDATE massnahmen SET status = ?, erledigt_am = ? WHERE id = ?')->execute([$erledigt ? 'erledigt' : 'offen', $erledigt ? ($heute ?? date('Y-m-d')) : '', $id]);
     }
 
-    public static function massnahmeLoeschen(int $id): void { Speicher::pdo()->prepare('DELETE FROM massnahmen WHERE id = ?')->execute([$id]); }
+    public static function massnahmeLoeschen(int $id, int $eintrag = 0): void { Speicher::pdo()->prepare('DELETE FROM massnahmen WHERE id = ? AND eintrag = ?')->execute([$id, $eintrag]); }
 
-    /** Offene Maßnahmen, deren Prüfung heute oder früher ansteht. */
+    /** Offene Maßnahmen der Befragung, deren Prüfung heute oder früher ansteht. */
     public static function zuPruefen(?string $heute = null): int {
-        $s = Speicher::pdo()->prepare("SELECT COUNT(*) FROM massnahmen WHERE status = 'offen' AND pruefung <> '' AND pruefung <= ?");
+        $s = Speicher::pdo()->prepare("SELECT COUNT(*) FROM massnahmen WHERE eintrag = 0 AND status = 'offen' AND pruefung <> '' AND pruefung <= ?");
         $s->execute([$heute ?? date('Y-m-d')]);
         return (int)$s->fetchColumn();
     }

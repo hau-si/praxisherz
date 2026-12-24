@@ -120,26 +120,41 @@ final class BefragungAnsicht {
         $o .= '<ul class="qm-bf-massnahmen">';
         foreach ($liste as $m) {
             if ($bearbeiten && (int)$m['id'] === (int)$bearbeiten['id']) continue;
-            $erledigt = $m['status'] === 'erledigt';
-            $faellig = !$erledigt && $m['pruefung'] !== '' && $m['pruefung'] <= $heute;
-            $teile = ['beschlossen ' . Ansicht::d($m['beschlossen'])];
-            if ($m['zustaendig'] !== '') $teile[] = 'zuständig: ' . qm_h($m['zustaendig']);
-            if ($m['pruefung'] !== '') $teile[] = 'Prüfung am ' . Ansicht::d($m['pruefung']);
-            if ($erledigt && $m['erledigt_am'] !== '') $teile[] = 'erledigt am ' . Ansicht::d($m['erledigt_am']);
-            $knopf = static fn(string $aktion, array $felder, string $klasse, string $titel, string $sym, string $extra = ''): string => '<form method="post" class="inline" action="' . qm_h($hier) . '">' . Ansicht::csrfFeld()
-                . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="zeit" value="' . qm_h($zeit) . '"><input type="hidden" name="id" value="' . (int)$m['id'] . '">'
-                . implode('', array_map(static fn($k, $w) => '<input type="hidden" name="' . $k . '" value="' . $w . '">', array_keys($felder), $felder))
-                . '<button class="' . $klasse . '" title="' . $titel . '" aria-label="' . $titel . '"' . $extra . '>' . Ansicht::sym($sym) . '</button></form>';
-            $o .= '<li class="' . ($erledigt ? 'erledigt' : ($faellig ? 'faellig' : 'offen')) . '"><div class="qm-bf-m"><b>' . qm_h($m['titel']) . '</b> '
-                . ($erledigt ? Ansicht::tag('erledigt', 'ok') : ($faellig ? Ansicht::tag('Prüfung fällig', 'err') : Ansicht::tag('offen', 'warn')))
-                . '<br><span class="muted">' . implode(' · ', $teile) . '</span>'
-                . ($m['frage'] !== '' && isset($fragen[$m['frage']]) ? '<br><span class="muted">Zur Frage: ' . qm_h($fragen[$m['frage']]) . '</span>' : '')
-                . ($m['ergebnis'] !== '' ? '<br><span>Ergebnis: ' . qm_h($m['ergebnis']) . '</span>' : '') . '</div><div class="qm-bf-aktionen">'
-                . ($erledigt ? $knopf('massnahme-status', ['erledigt' => '0'], 'ib', 'Wieder öffnen', 'rueckgaengig') : $knopf('massnahme-status', ['erledigt' => '1'], 'ib', 'Als erledigt eintragen', 'haken'))
-                . '<a class="ib" title="Bearbeiten" aria-label="Bearbeiten" href="' . qm_h(Ansicht::u('/befragung', ['zeit' => $zeit, 'm' => (int)$m['id']])) . '#massnahmen">' . Ansicht::sym('bearbeiten') . '</a>'
-                . $knopf('massnahme-loeschen', [], 'ib rot', 'Löschen', 'loeschen', ' data-loeschen="Maßnahme löschen?"') . '</div></li>';
+            $o .= self::zeile($m, $hier, ['zeit' => $zeit], Ansicht::u('/befragung', ['zeit' => $zeit, 'm' => (int)$m['id']]) . '#massnahmen', $m['pruefung'] !== '' && $m['pruefung'] <= $heute, 'Prüfung fällig',
+                $m['frage'] !== '' && isset($fragen[$m['frage']]) ? 'Zur Frage: ' . $fragen[$m['frage']] : '');
         }
         return $o . '</ul></section>';
+    }
+
+    /** Einfacher Balken 0…1 (Häufung im Fehlerbuch). */
+    public static function anteil(float $a): string {
+        return '<svg class="qm-bf-balken" viewBox="0 0 300 12" preserveAspectRatio="none" aria-hidden="true"><rect class="hg" width="300" height="12" rx="6"/><rect class="wert fe-wert" width="' . max(12, (int)round($a * 300)) . '" height="12" rx="6"/></svg>';
+    }
+
+    /**
+     * Eine Maßnahme mit Zustand und Knöpfen, auch im Fehlerbuch (FehlerbuchAnsicht).
+     * @param string $ziel Adresse der Formulare @param array<string,int|string> $felder zusätzliche Felder @param string $bearbeiten '' = ohne Knöpfe (nur ansehen)
+     */
+    public static function zeile(array $m, string $ziel, array $felder, string $bearbeiten, bool $spaet, string $spaetText, string $zusatz = '', string $aktion = 'massnahme', string $bis = 'Prüfung am '): string {
+        $erledigt = $m['status'] === 'erledigt';
+        $faellig = !$erledigt && $spaet;
+        $teile = ['beschlossen ' . Ansicht::d($m['beschlossen'])];
+        if ($m['zustaendig'] !== '') $teile[] = 'zuständig: ' . qm_h($m['zustaendig']);
+        if ($m['pruefung'] !== '') $teile[] = $bis . Ansicht::d($m['pruefung']);
+        if ($erledigt && $m['erledigt_am'] !== '') $teile[] = 'erledigt am ' . Ansicht::d($m['erledigt_am']);
+        $knopf = static fn(string $was, array $mehr, string $klasse, string $titel, string $sym, string $extra = ''): string => '<form method="post" class="inline" action="' . qm_h($ziel) . '">' . Ansicht::csrfFeld()
+            . '<input type="hidden" name="aktion" value="' . $aktion . '-' . $was . '"><input type="hidden" name="id" value="' . (int)$m['id'] . '">'
+            . implode('', array_map(static fn($k, $w) => '<input type="hidden" name="' . $k . '" value="' . qm_h((string)$w) . '">', array_keys($felder + $mehr), $felder + $mehr))
+            . '<button class="' . $klasse . '" title="' . $titel . '" aria-label="' . $titel . '"' . $extra . '>' . Ansicht::sym($sym) . '</button></form>';
+        return '<li class="' . ($erledigt ? 'erledigt' : ($faellig ? 'faellig' : 'offen')) . '"><div class="qm-bf-m"><b>' . qm_h($m['titel']) . '</b> '
+            . ($erledigt ? Ansicht::tag('erledigt', 'ok') : ($faellig ? Ansicht::tag($spaetText, 'err') : Ansicht::tag('offen', 'warn')))
+            . '<br><span class="muted">' . implode(' · ', $teile) . '</span>'
+            . ($zusatz !== '' ? '<br><span class="muted">' . qm_h($zusatz) . '</span>' : '')
+            . ($m['ergebnis'] !== '' ? '<br><span>Ergebnis: ' . qm_h($m['ergebnis']) . '</span>' : '') . '</div>'
+            . ($bearbeiten === '' ? '' : '<div class="qm-bf-aktionen">'
+                . ($erledigt ? $knopf('status', ['erledigt' => '0'], 'ib', 'Wieder öffnen', 'rueckgaengig') : $knopf('status', ['erledigt' => '1'], 'ib', 'Als erledigt eintragen', 'haken'))
+                . '<a class="ib" title="Bearbeiten" aria-label="Bearbeiten" href="' . qm_h($bearbeiten) . '">' . Ansicht::sym('bearbeiten') . '</a>'
+                . $knopf('loeschen', [], 'ib rot', 'Löschen', 'loeschen', ' data-loeschen="Maßnahme löschen?"') . '</div>') . '</li>';
     }
 
     private static function formular(?array $m, string $zeit, array $fragen, array $personen): string {

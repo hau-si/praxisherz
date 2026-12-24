@@ -188,6 +188,8 @@ php modules/qm/tests/qm.php
 php modules/qm/tests/seiten.php
 php modules/qm/tests/kuehlschrank.php
 php modules/qm/tests/kuehlschrank_seiten.php
+php modules/qm/tests/fehlerbuch.php
+php modules/qm/tests/fehlerbuch_seiten.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/qm/module.toml | head -1)" modules/qm/VERSION || { echo 'modules/qm/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/qm/bin/*; do sh -n "$h"; done
 fi
@@ -336,6 +338,7 @@ python3 -B -m unittest tests/browser/test_sono.py
 python3 -B -m unittest tests/browser/test_signatur_vorgaenge.py
 python3 -B -m unittest tests/browser/test_daten_pruefen.py
 python3 -B -m unittest tests/browser/test_kuehlschrank.py
+python3 -B -m unittest tests/browser/test_fehlerbuch.py
 fi
 
 if gruppe browser2; then

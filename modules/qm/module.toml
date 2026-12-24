@@ -49,6 +49,11 @@ id = "kuehlschrank"
 label = "QM: Kühlschränke einrichten, Messdaten einlesen, Abweichungen beantworten"
 mfa = true
 
+# Eintragen und ansehen dürfen alle mit Zugang zum QM.
+[[rights]]
+id = "fehlerbuch"
+label = "QM: Fehler und Beschwerden bearbeiten, Maßnahmen festlegen und erledigen"
+
 # Zahlen der anonymen Praxisbewertung aus dem Modul Fragebogen (befragung.json; nur Summen, das QM liest nur).
 [[exchange]]
 module = "fragebogen"
