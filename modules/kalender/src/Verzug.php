@@ -11,6 +11,8 @@ final class Verzug {
     public const MINUTEN = [15, 30, 45, 60];
     /** Kurz nach „Aufgeholt“ neu eingetragen (verklickt) zählt als derselbe Verzug: Niemand bekommt dieselbe SMS zweimal. */
     private const DERSELBE = 1800;
+    /** So lange (Sekunden) darf eine SMS im Ausgang liegen, etwa weil schon 60 in dieser Stunde hinausgingen; spätestens bis zum Termin. Danach stimmt sie nicht mehr: bitte anrufen. */
+    private const FRIST = 900;
 
     // ---- Schalter und Stand -----------------------------------------------------------------------------------------
 
@@ -23,15 +25,17 @@ final class Verzug {
         return $z ? ['minuten' => (int)$z['verzug'], 'seit' => (int)$z['verzug_seit'], 'wer' => (string)$z['verzug_wer']] : null;
     }
 
-    /** Verzug eintragen oder ändern, 0 = aufgeholt. „seit“ bleibt beim Ändern stehen. */
-    public static function setzen(int $minuten, string $wer): void {
+    /** Verzug eintragen oder ändern, 0 = aufgeholt. „seit“ bleibt beim Ändern stehen. SMS mit der früheren Angabe, die noch im Ausgang warten, bleiben hier. @return int so viele */
+    public static function setzen(\PraxisherzModul $k, int $minuten, string $wer): int {
         if (!self::an()) throw new \InvalidArgumentException('„Wir liegen zurück“ ist ausgeschaltet.');
         if ($minuten !== 0 && !in_array($minuten, self::MINUTEN, true)) throw new \InvalidArgumentException('Bitte 15, 30, 45 oder 60 Minuten wählen.');
-        Speicher::schreiben(static function () use ($minuten, $wer): void {
+        $alt = Speicher::schreiben(static function () use ($minuten, $wer): int {
             $alt = self::heute();
             Speicher::tun('INSERT INTO tage(tag, verzug, verzug_seit, verzug_wer) VALUES(?, ?, ?, ?) ON CONFLICT(tag) DO UPDATE SET verzug = excluded.verzug, verzug_seit = excluded.verzug_seit, verzug_wer = excluded.verzug_wer',
                 [Zeit::heute(), $minuten, $minuten ? ($alt['seit'] ?? Zeit::jetzt()) : 0, $minuten ? mb_substr($wer, 0, 120) : '']);
+            return $alt['minuten'] ?? 0;
         });
+        return $alt === $minuten ? 0 : count(array_filter(Speicher::zeilen("SELECT id FROM nachrichten WHERE art = 'verzug' AND stand = 'wartet' AND job <> ''"), static fn(array $n): bool => Nachricht::zurueck($k, (int)$n['id'])));
     }
 
     /** Für den Prüfwert der Tagesliste: Ändert jemand den Verzug oder informiert die Patienten, laden die anderen PCs neu. */
@@ -75,7 +79,9 @@ final class Verzug {
     /** Warum dieser Termin keine SMS bekommt, '' = er bekommt eine: nur an die Nummer, an die schon die SMS zu diesem Termin ging. */
     private static function ohneSms(\PraxisherzModul $k, array $t): string {
         if ($t['handy'] === '') return 'keine Handynummer';
-        if ((Kontakt::eintrag($t['patient'])['einw_sms'] ?? '') === 'nein') return 'möchte keine SMS';
+        // Wie bei der Bestätigung (Nachricht::vormerken): Online eingetippt und nicht als seine Nummer bekannt – bliebe die SMS aus, wüsste ein Fremder, dass der Genannte hier Patient ist
+        $e = Kontakt::eintrag($t['patient']);
+        if (($e['einw_sms'] ?? '') === 'nein' && ($t['handy_von'] !== 'patient' || \PraxisherzPatienten::seine($e, $t['handy']))) return 'möchte keine SMS';
         $n = Speicher::zeile("SELECT id, stand, zeit, nummer FROM nachrichten WHERE termin = ? AND art IN ('neu', 'verlegt') AND stand <> 'zurueck' ORDER BY id DESC LIMIT 1", [$t['id']]);
         if (!$n) return 'hat keine SMS zum Termin bekommen';
         if ($n['stand'] !== 'gesendet') return $n['stand'] === 'fehler' ? 'die SMS zum Termin kam nicht an' : 'die SMS zum Termin ist noch unterwegs';
@@ -107,7 +113,10 @@ final class Verzug {
                 return $n;
             });
             if (!$n) continue;
-            if (Nachricht::ablegen($k, $n, $darf[$id]['handy'], Nachricht::verzugText($k, $minuten)) === '') { $o['termine'][] = $id; $o['nachrichten'][] = $n; } else $o['ohne']++;
+            if (Nachricht::ablegen($k, $n, $darf[$id]['handy'], Nachricht::verzugText($k, $minuten), max(1, min(self::FRIST, $darf[$id]['beginn'] - Zeit::jetzt()))) !== '') { $o['ohne']++; continue; }
+            // Sagte in genau diesem Augenblick jemand ab, verlegte oder änderte den Verzug, sah er sie noch nicht im Ausgang liegen
+            if (((self::heute()['minuten'] ?? 0) !== $minuten || !Speicher::zahl("SELECT COUNT(*) FROM termine WHERE id = ? AND stand IN ('gebucht', 'vorgemerkt')", [$id])) && Nachricht::zurueck($k, $n)) continue;
+            $o['termine'][] = $id; $o['nachrichten'][] = $n;
         }
         return $o;
     }

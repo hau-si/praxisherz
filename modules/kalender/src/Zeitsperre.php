@@ -72,6 +72,8 @@ final class Zeitsperre {
         $s = self::pruefen($in);
         return Speicher::schreiben(static function () use ($s, $wer): array {
             $w = [Zeit::wochentag($s['tag']), (int)$s['woche'], $s['tag'], $s['bis_tag'], $s['von'], $s['bis']];
+            // Sperrt an diesem Tag schon eine andere die ganze Zeit, brächte eine zweite nur, dass man später zwei freigeben muss
+            if (!$s['woche'] && ($da = array_values(array_filter(self::amTag($s['tag']), static fn(array $x): bool => $x['von'] <= $s['von'] && $x['bis'] >= $s['bis'])))) return ['id' => $da[0]['id'], 'neu' => false];
             if ($da = Speicher::zeile('SELECT id FROM zeitsperren s WHERE weg = 0 AND wochentag = ? AND woche = ? AND ab = ? AND bis_tag = ? AND von = ? AND bis = ? AND NOT EXISTS (SELECT 1 FROM zeitsperren_aus a WHERE a.sperre = s.id AND a.tag = s.ab)', $w)) return ['id' => (int)$da['id'], 'neu' => false];
             if (Speicher::zahl('SELECT COUNT(*) FROM zeitsperren WHERE weg = 0') >= self::HOECHSTENS) throw new \InvalidArgumentException('Es gibt schon sehr viele gesperrte Zeiten. Bitte zuerst alte freigeben (Einstellungen → Terminzeiten).');
             Speicher::tun('INSERT INTO zeitsperren(wochentag, woche, ab, bis_tag, von, bis, grund, wer, zeit) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)', [...$w, $s['grund'], mb_substr($wer, 0, 120), Zeit::jetzt()]);
@@ -96,6 +98,8 @@ final class Zeitsperre {
     /** „Rückgängig“: was derselbe Klick gerade getan hat. $gesperrt = true: Die Sperre war neu; sonst wurde sie an $tag ('' = ganz) freigegeben. */
     public static function zurueck(int $id, bool $gesperrt, string $tag): void {
         Speicher::schreiben(static function () use ($id, $gesperrt, $tag): void {
+            $z = $gesperrt || $tag !== '' ? null : Speicher::zeile('SELECT * FROM zeitsperren WHERE id = ?', [$id]);
+            if ($z && Speicher::zahl('SELECT COUNT(*) FROM zeitsperren WHERE weg = 0 AND wochentag = ? AND woche = ? AND ab = ? AND bis_tag = ? AND von = ? AND bis = ?', [$z['wochentag'], $z['woche'], $z['ab'], $z['bis_tag'], $z['von'], $z['bis']])) throw new \InvalidArgumentException('Das hat inzwischen schon jemand geändert.');
             $n = $gesperrt ? Speicher::tun('UPDATE zeitsperren SET weg = ? WHERE id = ? AND weg = 0', [Zeit::jetzt(), $id])
                 : ($tag !== '' ? Speicher::tun('DELETE FROM zeitsperren_aus WHERE sperre = ? AND tag = ?', [$id, $tag]) : Speicher::tun('UPDATE zeitsperren SET weg = 0 WHERE id = ? AND weg > 0', [$id]));
             if (!$n) throw new \InvalidArgumentException('Das hat inzwischen schon jemand geändert.');

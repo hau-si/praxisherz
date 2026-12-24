@@ -99,10 +99,10 @@ final class Nachricht {
         return $n;
     }
 
-    /** Die vermerkte SMS in den Ausgang legen; dort wartet sie, solange „Rückgängig“ dasteht. @return string warum das nicht ging, '' = liegt dort */
-    public static function ablegen(\PraxisherzModul $k, int $n, string $handy, string $text): string {
+    /** Die vermerkte SMS in den Ausgang legen; dort wartet sie, solange „Rückgängig“ dasteht. $frist = Sekunden, nach denen sie nicht mehr hinausgehen soll (0 = ohne). @return string warum das nicht ging, '' = liegt dort */
+    public static function ablegen(\PraxisherzModul $k, int $n, string $handy, string $text, int $frist = 0): string {
         try {
-            Speicher::tun('UPDATE nachrichten SET job = ? WHERE id = ?', [$k->smsSenden($handy, $text, $k->rueckWarten()), $n]);
+            Speicher::tun('UPDATE nachrichten SET job = ? WHERE id = ?', [$k->smsSenden($handy, $text, $k->rueckWarten(), $frist), $n]);
             return '';
         } catch (\Throwable $e) {
             $bekannt = $e instanceof \RuntimeException || $e instanceof \InvalidArgumentException;

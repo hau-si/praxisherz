@@ -98,8 +98,8 @@ final class Aktionen {
             case 'online-zuruecknehmen': return [Online::zuruecknehmen($k, $wer) . ' Zeiten zurückgenommen. Die Online-Buchung ist angehalten.', '/einstellungen#online'];
             case 'online-speichern': return [Online::speichern($k, $text('art'), $in, $wer), '/einstellungen#online'];
             case 'verzug':                                                                           // minuten = 0: aufgeholt
-                Verzug::setzen(ctype_digit($text('minuten')) ? (int)$text('minuten') : -1, $wer);
-                return ['', '/'];                                                                    // der Streifen sagt es selbst
+                $n = Verzug::setzen($k, ctype_digit($text('minuten')) ? (int)$text('minuten') : -1, $wer);
+                return [$n ? ($n === 1 ? 'Eine SMS wurde' : $n . ' SMS wurden') . ' noch angehalten.' : '', '/'];      // sonst sagt es der Streifen selbst
             case 'verzug-sms':
                 $e = Verzug::informieren($k, (int)$text('minuten'), array_filter(explode(',', $text('ids')), 'ctype_digit'), $wer);
                 if (!$e['nachrichten']) throw new \InvalidArgumentException($e['ohne'] ? 'Die SMS gingen nicht hinaus. Bitte anrufen.' : 'Diese Patienten sind schon informiert, da oder abgesagt. Es ging keine SMS hinaus.');

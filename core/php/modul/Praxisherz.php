@@ -527,11 +527,14 @@ final class PraxisherzModul {
         return $o . '<span role="status">' . $h($text) . '</span><button class="secondary mit-icon">' . self::symbol('zurueck') . 'Rückgängig</button></form>';
     }
 
-    /** $warten: erst nach so vielen Sekunden verschicken (0 = gleich); bis kurz davor nimmt nachrichtZurueck() die Nachricht zurück. */
-    public function smsSenden(string $an, string $text, int $warten = 0): string {
+    /**
+     * $warten: erst nach so vielen Sekunden verschicken (0 = gleich); bis kurz davor nimmt nachrichtZurueck() die Nachricht zurück.
+     * $frist: Ist die SMS nach so vielen Sekunden noch nicht hinaus (Höchstzahl erreicht, Versand gestört), geht sie nicht mehr hinaus und gilt als Fehler. 0 = ohne Frist
+     */
+    public function smsSenden(string $an, string $text, int $warten = 0, int $frist = 0): string {
         if (self::handy($an) !== $an) throw new InvalidArgumentException('Handynummer bitte im Format +491701234567.');
         if (trim($text) === '' || mb_strlen($text) > 320) throw new InvalidArgumentException('SMS-Text fehlt oder ist länger als 320 Zeichen.');
-        return $this->nachrichtAblegen(['art' => 'sms', 'an' => $an, 'text' => $text] + self::ab($warten));
+        return $this->nachrichtAblegen(['art' => 'sms', 'an' => $an, 'text' => $text] + self::ab($warten) + ($frist > 0 ? ['bis' => time() + $frist] : []));
     }
 
     /** Höchstgröße eines Anhangs (gleich MAX_ANHANG in core/lib/praxisherz/nachrichten.py). */

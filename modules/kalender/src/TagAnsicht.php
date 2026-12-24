@@ -252,7 +252,7 @@ final class TagAnsicht extends Ansicht {
 
     private static function smsZeile(array $t): string {
         if (!$t['sms'] || $t['sms']['stand'] === 'zurueck') return '';
-        return $t['sms']['stand'] === 'fehler' ? '<small class="kal-fehler">SMS nicht verschickt' . ($t['sms']['meldung'] !== '' ? ': ' . self::h((string)$t['sms']['meldung']) : '') . '</small>'
+        return $t['sms']['stand'] === 'fehler' ? '<small class="kal-fehler">SMS nicht verschickt' . ($t['sms']['meldung'] !== '' ? '<span data-kal-p>: ' . self::h((string)$t['sms']['meldung']) . '</span>' : '') . '</small>'
             : '<small class="muted">' . (Nachricht::ARTEN[$t['sms']['art']] ?? 'SMS') . ' per SMS ' . ($t['sms']['stand'] === 'gesendet' ? 'verschickt' : 'wird verschickt') . '</small>';
     }
 

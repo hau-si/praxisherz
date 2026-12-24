@@ -185,6 +185,7 @@ Geräts erreicht, wartet eine SMS bis zu vier Stunden (`wartet`).
 $bereit = $k->nachrichtenBereit();                     // ['sms' => bool, 'mail' => bool]
 $job = $k->smsSenden('+491701234567', 'Ihr Rezept liegt zur Abholung bereit.');      // höchstens 320 Zeichen
 $job = $k->smsSenden($nr, $text, $k->rueckWarten());   // Zeit für „Rückgängig“ (zentral eingestellt), bis kurz vor dem Versand: $k->nachrichtZurueck($job)
+$job = $k->smsSenden($nr, $text, $k->rueckWarten(), 900);   // nach 900 Sekunden nicht mehr verschicken (dann „fehler“): für alles, was später nicht mehr stimmt
 $job = $k->mailSenden(['empfang@example.org'], 'Neues Fax eingegangen', $text);       // 1–5 Adressen, nur Text
 $k->nachricht($job);                                    // ['stand' => 'wartet'|'gesendet'|'fehler'|'unbekannt', 'meldung' => …]
 // Ab core_api 10 (Basis 0.22.0-beta.355): eine Datei anhängen, PDF oder ZIP, höchstens PraxisherzModul::ANHANG_MAX (8 MB)

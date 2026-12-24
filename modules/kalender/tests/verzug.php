@@ -119,6 +119,22 @@ Zeit::$jetzt = $jetzt + 2700; $tun(['aktion' => 'verzug', 'minuten' => '30']);
 check(in_array($a, $bekommen(), true), 'ein neuer Verzug später am Tag');
 Zeit::$jetzt = $jetzt;
 
+// ---- Was noch im Ausgang wartet, geht mit einer überholten Angabe nicht mehr hinaus ----
+$tun(['aktion' => 'verzug', 'minuten' => '0']); $tun(['aktion' => 'verzug', 'minuten' => '30']);
+$tun(['aktion' => 'verzug-sms', 'minuten' => '30', 'ids' => "$b,$wechsel"]);
+check(count($sms()) === 2 && $sms()[0]['bis'] - time() <= 900 && $sms()[0]['bis'] - time() > 890, 'höchstens eine Viertelstunde im Ausgang');
+check($tun(['aktion' => 'verzug', 'minuten' => '30'])[0] === '' && count($sms()) === 2, 'dieselbe Zeit noch einmal gewählt: nichts ändert sich');
+check($tun(['aktion' => 'verzug', 'minuten' => '45'])[0] === '2 SMS wurden noch angehalten.' && $sms() === [] && !array_diff([$b, $wechsel], $bekommen()), 'aus 30 werden 45: nicht erst die eine, dann die andere SMS');
+$tun(['aktion' => 'verzug-sms', 'minuten' => '45', 'ids' => (string)$b]);
+check($tun(['aktion' => 'verzug', 'minuten' => '0'])[0] === 'Eine SMS wurde noch angehalten.' && $sms() === [], 'aufgeholt: keine SMS mehr');
+$tun(['aktion' => 'verzug', 'minuten' => '30']);
+check(in_array($b, $bekommen(), true), 'er weiß noch nichts');
+Zeit::$jetzt = uhr('2027-01-12', '10:01');
+$tun(['aktion' => 'verzug-sms', 'minuten' => '30', 'ids' => (string)$b]);
+check(count($sms()) === 1 && $sms()[0]['bis'] - time() <= 240, 'nie nach dem Beginn des Termins');
+$tun(['aktion' => 'verzug', 'minuten' => '0']);
+Zeit::$jetzt = $jetzt;
+
 // ---- Kommt die SMS nicht an, steht der Patient zum Anrufen da ----
 $tun(['aktion' => 'verzug', 'minuten' => '0']); $tun(['aktion' => 'verzug', 'minuten' => '30']);
 $tun(['aktion' => 'verzug-sms', 'minuten' => '30', 'ids' => (string)$b]); $fort(false);
@@ -151,7 +167,7 @@ Zeit::$jetzt = $jetzt;
 
 // ---- Zwei PCs klicken im selben Augenblick: je Termin eine SMS ----
 $ids = []; foreach (['10:00', '10:05', '10:10', '10:15', '10:20'] as $i => $u) $ids[] = $neu($u, "Muster$i", '0151 2345670' . $i);
-$fort(); Verzug::setzen(30, 'x');
+$fort(); Verzug::setzen($k, 30, 'x');
 $los = (string)(microtime(true) + 1.5); $kinder = [];
 for ($i = 0; $i < 4; $i++) $kinder[] = [proc_open([PHP_BINARY, '-d', 'display_errors=stderr', __FILE__, 'kind', $dir, (string)Zeit::$jetzt, $los, implode(',', $ids)], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r), $r];
 $summe = 0; foreach ($kinder as [$p, $r]) { $x = stream_get_contents($r[1]); $f = stream_get_contents($r[2]); check($f === '' && ctype_digit($x), "Kind: $x $f"); $summe += (int)$x; proc_close($p); }

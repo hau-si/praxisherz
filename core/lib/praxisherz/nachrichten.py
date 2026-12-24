@@ -76,6 +76,12 @@ def zu_frueh(job: dict, now: float) -> bool:
     return isinstance(ab, int) and not isinstance(ab, bool) and now < ab <= now + WARTEN_MAX
 
 
+def zu_spaet(job: dict, now: float) -> bool:
+    """Auftrag mit „bis“ (Unixzeit): danach nicht mehr verschicken, der Inhalt stimmte sonst nicht mehr („heute warten Sie …“)."""
+    bis = job.get('bis')
+    return isinstance(bis, int) and not isinstance(bis, bool) and 0 < bis <= now
+
+
 def pruefen(job: dict) -> dict:
     """Auftrag prüfen und vereinheitlichen; wirft Fehler mit Meldung für das Modul."""
     if not isinstance(job, dict):
@@ -287,6 +293,13 @@ def _ausgang(mid: str, ordner: Path, cfg: dict, now: float, send, grenze: dict, 
             p.unlink(missing_ok=True)
             out['fehler'] += 1
             log(f'{mid}: Auftrag abgelehnt.')
+            continue
+        # Was das eigene Gerät schon hat, lässt sich nicht mehr aufhalten: Dort zählt, was es meldet
+        if zu_spaet(roh, now) and not (job['art'] == 'sms' and cfg.get('zettel') and cfg['zettel'].uebergeben(f'{mid}/{name}')):
+            _ergebnis(ordner, name, 'fehler', 'Wäre zu spät gekommen; nicht verschickt.')
+            p.unlink(missing_ok=True)
+            out['fehler'] += 1
+            log(f'{mid}: {job["art"]} nicht verschickt (zu spät).')
             continue
         if job['art'] == 'mail' and not job.get('von'):
             job['von'] = verbindungen.mail_wahl_normal(cfg.get('mail_wahl'))['module'].get(str(mid), '')
