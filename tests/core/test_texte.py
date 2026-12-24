@@ -14,7 +14,7 @@ from praxisherz import manifest, ueberblick, verbindungen as v  # noqa: E402
 
 TEXT = {'id': 'm0000001', 'titel': 'E-Rezept', 'text': 'Guten Tag', 'art': 'rezept', 'wege': ['sms'], 'orte': ['telefon']}
 PAKET = {'format': 1, 'stand': 'ab' * 16, 'praxis': {'name': 'Praxis Beispiel', 'telefon': '030 000000'}, 'liste': [TEXT], 'signatur': 'Ihr Team',
-         'fest': {'rechnung_mail': {'betreff': 'Ihre Rechnung', 'text': 'Anbei'}}, 'rueck': 5, 'uebernommen': ['telefon']}
+         'fest': {'rechnung_mail': {'betreff': 'Ihre Rechnung', 'text': 'Anbei'}}, 'rueck': 5, 'nennen': ['name'], 'uebernommen': ['telefon']}
 
 
 class Texte(unittest.TestCase):
@@ -23,9 +23,14 @@ class Texte(unittest.TestCase):
         v.set_texte(c, dict(PAKET))
         self.assertEqual(c['texte']['liste'], [TEXT])
         for bad in ({**PAKET, 'format': 2}, {**PAKET, 'stand': 'x'}, {**PAKET, 'fremd': 1}, {**PAKET, 'liste': 'nein'}, {**PAKET, 'liste': [1]},
-                    {**PAKET, 'rueck': 31}, {**PAKET, 'rueck': '5'}, {**PAKET, 'rueck': True}, 'nein'):
+                    {**PAKET, 'rueck': 31}, {**PAKET, 'rueck': '5'}, {**PAKET, 'rueck': True}, {**PAKET, 'nennen': ['alles']}, {**PAKET, 'nennen': 'name'}, 'nein'):
             with self.assertRaises(v.Fehler):
                 v.set_texte({}, bad)
+
+    def test_auftrag_von_vor_dem_update(self):
+        c = {}
+        v.set_texte(c, {k: w for k, w in PAKET.items() if k != 'nennen'})
+        self.assertEqual(c['texte']['nennen'], [])
 
     def test_felder_wie_php(self):
         php = (ROOT / 'core' / 'php' / 'Texte.php').read_text(encoding='utf-8')
@@ -34,6 +39,8 @@ class Texte(unittest.TestCase):
         felder = {f for f in v.TEXTE_FELDER if f"'{f}'" in m.group(0)}
         self.assertEqual(felder, set(v.TEXTE_FELDER))
         self.assertEqual(set(PAKET), set(v.TEXTE_FELDER))
+        block = re.search(r"const NENNEN = \[\n(.*?)\n    \];", php, re.S)
+        self.assertEqual(set(re.findall(r"^        '([a-z]+)' => \[", block.group(1), re.M)), v.TEXTE_NENNEN)
 
     def test_verteilen(self):
         c = {'t2med': None, 'mail': None, 'ablage': []}

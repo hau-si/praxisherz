@@ -151,7 +151,10 @@ final class MailAnsicht extends Ansicht {
             $chips = '';
             foreach ($m['antworten'] as $t) $chips .= '<button type="button" class="vg-chip" data-dk-antwort="' . dk_h($t) . '" title="' . dk_h($t) . '">' . self::ico('ki') . ' ' . dk_h(mb_strlen($t) > 60 ? mb_substr($t, 0, 58) . '…' : $t) . '</button>';
             $vorlagen = '';
-            foreach (Textbausteine::liste('mail', ['vorname' => $d['p_vorname'], 'nachname' => $d['p_nachname'], 'geburtsdatum' => $d['p_geb'], 'nummer' => $d['p_nummer'],
+            // Anrede und Namen aus dem Verzeichnis nur an eine Adresse, die dort beim Patienten steht (die Regel der Basis); der angezeigte Absendername beweist nichts
+            $wer = ['vorname' => $d['p_vorname'], 'nachname' => $d['p_nachname'], 'geburtsdatum' => $d['p_geb'], 'nummer' => $d['p_nummer']];
+            $seine = !method_exists('PraxisherzPatienten', 'seine') || \PraxisherzPatienten::seine(Patientenpost::zentral($wer), (string)$m['von']);
+            foreach (Textbausteine::liste('mail', ($seine ? $wer : []) + [
                 'sicher' => in_array($d['p_stand'], ['telefonbuch', 'gefunden'], true), 'absender' => $m['name']]) as $t) $vorlagen .= '<button type="button" class="vg-chip" data-dk-antwort="' . dk_h($t['text']) . '" title="' . dk_h($t['text']) . '">' . dk_h($t['titel']) . '</button>';
             $o .= '<details class="dk-mantworten" id="dk-antwort"' . ($m['entwurf'] !== '' || ($m['antworten'] && !$m['verlauf']) ? ' open' : '') . '><summary>' . self::ico('mail') . 'Antwort schreiben</summary>'
                 . self::form('mail-antwort', $id, '<p class="dk-klein">an <strong>' . dk_h($m['von']) . '</strong></p>'

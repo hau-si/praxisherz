@@ -29,7 +29,7 @@ $m = json_decode($argv[2], true); $wer = ['nummer' => '4711', 'vorname' => 'Max'
 if (isset($m['leeren'])) {
     $db = new PDO("sqlite:$argv[1]/patienten.sqlite");
     $db->exec("UPDATE patienten SET email = '' WHERE nummer = '4711'"); $db->exec("DELETE FROM t2med_offen");
-} elseif ($v::melden($m + ['format' => 1, 'patient' => $wer, 'wer' => 'Test'], 'telefon') !== 'ok') exit(1);'''
+} elseif ($v::melden($m + ['format' => 1, 'patient' => $wer, 'wer' => 'Test', 'kontakt_bestaetigt' => true], 'telefon') !== 'ok') exit(1);'''
 
 # Alles auf einmal an einem Patienten: Heim, zwei Auskunftspersonen, Notizzettel (dazu Recall aus init-recall.php)
 VOLL = r'''[, $root, $dir] = $argv; require $root . '/core/php/bootstrap.php'; $v = Praxisherz\Core\Verzeichnis::class; $v::$ordner = $dir;

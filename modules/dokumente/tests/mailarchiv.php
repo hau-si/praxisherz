@@ -314,13 +314,17 @@ $kT = new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXIS
 $GLOBALS['dk_test_modul'] = $kT;
 mkdir("$dir/vz"); $z = 'Praxisherz\\Core\\Verzeichnis'; require_once dirname(__DIR__, 3) . '/core/php/Verzeichnis.php';
 $z::$ordner = "$dir/vz"; $z::$nurLesen = false; $z::zuruecksetzen();
-$z::speichern(0, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'nummer' => '4711', 'geschlecht' => 'male'], 'patient', 'Test');
+$maxRid = $z::speichern(0, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'nummer' => '4711', 'geschlecht' => 'male'], 'patient', 'Test');
 $z::zuruecksetzen(); PraxisherzPatienten::$ordner = "$dir/vz";
 $text = static function (array $f) use ($m7, $kT): string {
     Dokumente::setzen($m7, $f);
     return preg_match('/data-dk-antwort="([^"]*bitte rufen Sie an\.)"/', MailAnsicht::seite('', ['id' => (string)$m7], [], $kT), $x) ? $x[1] : '';
 };
 $pt = ['p_vorname' => 'Max', 'p_nachname' => 'Mustermann', 'p_geb' => '1970-04-01', 'p_nummer' => '4711', 'p_stand' => 'telefonbuch'];
+check($text($pt) === 'Guten Tag, bitte rufen Sie an.', 'Adresse nicht beim Patienten hinterlegt: ohne Anrede und Namen aus dem Verzeichnis');
+$z::$nurLesen = false; $z::zuruecksetzen();
+$z::speichern($maxRid, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'nummer' => '4711', 'geschlecht' => 'male', 'email' => 'max@example.org'], 'patient', 'Test');
+$z::zuruecksetzen();
 check($text($pt) === 'Guten Tag Herr Mustermann, bitte rufen Sie an.', 'zugeordneter Patient: ' . $text($pt));
 check($text(['p_stand' => 'ki'] + $pt) === 'Guten Tag Max Mustermann, bitte rufen Sie an.', 'nur von der KI erkannt: neutral');
 check($text(['p_vorname' => 'Lena', 'p_nummer' => ''] + $pt) === 'Guten Tag, bitte rufen Sie an.', 'ein Angehöriger schreibt: ohne Namen');

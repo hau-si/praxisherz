@@ -24,7 +24,7 @@ $basis = static function (callable $f): mixed {
 };
 $rid = $basis(static fn() => Verzeichnis::speichern(0, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'tel' => ['030 1234580']], 'patient', 'Test'));
 $offen = static fn(int $r = 0): array => $basis(static fn() => array_column(Verzeichnis::t2medOffen(Verzeichnis::eintrag($r ?: $rid)), 'wert', 'feld'));
-$melden = static fn(array $m): string => $basis(static fn() => Verzeichnis::melden($m + ['format' => 1, 'patient' => MAX, 'wer' => 'Test'], 'telefon'));
+$melden = static fn(array $m): string => $basis(static fn() => Verzeichnis::melden($m + ['format' => 1, 'patient' => MAX, 'wer' => 'Test', 'kontakt_bestaetigt' => true], 'telefon'));
 $post = static fn(): array => $basis(static fn() => Verzeichnis::meldungen(['telefon']));
 $verlauf = static fn(): string => $basis(static fn() => (string)json_encode(Verzeichnis::verlauf($rid), JSON_UNESCAPED_UNICODE));
 

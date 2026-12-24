@@ -361,9 +361,22 @@ final class PraxisherzModul {
     /** Hat die Basis die Texte dieses Moduls übernommen? Bis dahin gilt die alte Ablage des Moduls weiter (Schlüssel „texte“ der Auskunft). */
     public function texteUebernommen(): bool { return in_array($this->id, (array)($this->verbindung('texte')['uebernommen'] ?? []), true); }
 
-    /** Platzhalter einsetzen; Name und Telefon der Praxis und das Datum kommen dazu. Angaben zum Patienten gibt das Modul in $werte mit. */
-    public function textEinsetzen(string $text, array $werte = []): string {
+    /**
+     * Was Nachrichten an Patienten nennen dürfen (Praxis → Texte und Signatur, Vorgabe nichts): name | termin (Terminart oder Grund des Termins) | erinnerung (Organ).
+     * Gilt nur für hinterlegte Nummern und Adressen (PraxisherzPatienten::seine); an alle anderen geht neutralerText().
+     */
+    public function darfNennen(string $was): bool { return in_array($was, (array)($this->verbindung('texte')['nennen'] ?? []), true); }
+
+    /** Der eine Text für Nummern und Adressen, die nicht beim Patienten hinterlegt sind: gleich für alle, ohne Anrede, Namen und Anliegen. */
+    public function neutralerText(): string { self::texteLaden(); return $this->textEinsetzen(\Praxisherz\Core\Texte::NEUTRAL, $this->praxisKurz()[0] === '' ? ['praxis' => 'Praxis'] : []); }
+
+    /**
+     * Platzhalter einsetzen; Name und Telefon der Praxis und das Datum kommen dazu. Angaben zum Patienten gibt das Modul in $werte mit. $weg = sms|mail|fax:
+     * bei einer SMS bleiben Anrede und Namen neutral, solange die Praxis sie nicht erlaubt hat (Texte::werte).
+     */
+    public function textEinsetzen(string $text, array $werte = [], string $weg = ''): string {
         self::texteLaden();
+        $werte = \Praxisherz\Core\Texte::werte($weg, $werte, (array)($this->verbindung('texte')['nennen'] ?? []));
         [$name, $telefon] = $this->praxisKurz();
         return \Praxisherz\Core\Texte::einsetzen($text, $werte + ['praxis' => $name, 'praxis_telefon' => $telefon, 'praxis_telefon_satz' => $telefon !== '' ? ' (' . $telefon . ')' : '', 'datum' => date('d.m.Y')]);
     }
@@ -2531,6 +2544,26 @@ final class PraxisherzPatienten {
             if ($f) $o[] = $f + ['marke' => substr(hash('sha256', $f['satz'] . '|' . ($k::handy($kontakt) ?: mb_strtolower(trim($kontakt)))), 0, 16)];
         }
         return $o;
+    }
+
+    /**
+     * Ist das die hinterlegte Nummer oder E-Mail-Adresse dieses Patienten (Verzeichnis::seineNummer, seineAdresse – die eine Regel für alle Module)? Verglichen wird, wohin
+     * gesendet wird. false ⇒ nur PraxisherzModul::neutralerText(), ohne Anrede, Namen und Angebote, gleich ob der Patient bekannt ist. Eben bestätigt (Meldung mit
+     * kontakt_bestaetigt, die der Dienst noch nicht übernommen hat) zählt schon. $e = Eintrag im Verzeichnis, null = nicht dort.
+     */
+    public static function seine(?array $e, string $kontakt): bool {
+        $k = $e !== null && trim($kontakt) !== '' ? self::verzeichnis() : null;
+        if (!$k) return false;
+        $mail = str_contains($kontakt, '@');
+        try {
+            if ($mail ? $k::seineAdresse($e, $kontakt) : $k::seineNummer($e, $kontakt)) return true;
+            if (!array_filter($k::fremderKontakt($e, $kontakt) ?? [], static fn($w): bool => $w === true)) {
+                $wert = $mail ? $k::email($kontakt) : $k::handy($kontakt);
+                foreach ($wert !== '' && trim((string)($e['nummer'] ?? '')) !== '' ? self::wartend(['nummer' => (string)$e['nummer']]) : [] as $m)
+                    if (($m['kontakt_bestaetigt'] ?? false) === true && $wert === ($mail ? $k::email((string)($m['email'] ?? '')) : $k::handy((string)($m['handy'] ?? '')))) return true;
+            }
+        } catch (\PDOException) { return false; }
+        return false;
     }
 
     /** Rückfrage am Senden-Knopf (data-frage), wenn etwas an ein Heim oder an jemanden mit widerrufener Auskunft ginge; '' = keine. */

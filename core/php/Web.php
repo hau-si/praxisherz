@@ -394,12 +394,18 @@ final class Web {
                         $t->rueckSpeichern($r->field('rueck', 3));
                         Verzeichnis::rueckMerken($t->laden()['rueck']);          // Anforderungen der Einwilligung liegen dort (das Modul Fragebogen liest nur)
                         break;
+                    case 'nennen':          // was Nachrichten nennen dürfen: nur Admin, einschalten nur mit angekreuzter Bestätigung
+                        if ((int)$this->session['user_admin'] !== 1) throw new Problem('Das kann nur ein Admin ändern.', 403);
+                        $an = $r->field('an', 1) === '1';
+                        $t->nennenSetzen($r->field('was', 20), $an, $r->field('bestaetigt', 1) === '1', (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login']);
+                        $this->audit->write((string)$this->session['login'], 'nachrichten-nennen', $r->field('was', 20) . ' ' . ($an ? 'an' : 'aus'));
+                        break;
                     default: throw new Problem('Unbekannte Aktion.', 400);
                 }
                 $this->texteAbgleich(true);
                 if ($aktion === 'ordnen') return Response::json(['ok' => true]);
                 $this->flash(['loeschen' => 'Gelöscht.', 'fest-vorgabe' => 'Vorgabe wiederhergestellt.'][$aktion] ?? 'Gespeichert.');
-                return Response::redirect(TexteSeite::adresse($weg, $id) . (['signatur' => '#signatur', 'rueck' => '#rueckgaengig'][$aktion] ?? ''));
+                return Response::redirect(TexteSeite::adresse($weg, $id) . (['signatur' => '#signatur', 'rueck' => '#rueckgaengig', 'nennen' => '#nennen'][$aktion] ?? ''));
             } catch (Problem $e) {
                 if ($aktion === 'ordnen') return Response::json(['ok' => false, 'fehler' => $e->getMessage()], $e->http);
                 if (!in_array($e->http, [404, 422], true)) throw $e;
@@ -563,6 +569,14 @@ final class Web {
                         $this->audit->write((string)$this->session['login'], 'verzeichnis-eintrag-geloescht', '');
                         $this->flash('Gelöscht.');
                         return Response::redirect($ziel);
+                    case 'kontakt-stimmt':          // Nummer oder Adresse aus Anliegen oder Fragebogen: ab jetzt hinterlegt
+                        Verzeichnis::kontaktBestaetigen($rid, $r->field('feld', 10), $r->field('wert', Verzeichnis::EMAIL_MAX), $wer);
+                        $this->flash('Bestätigt.');
+                        return Response::redirect($p . '?id=' . $rid);
+                    case 'selbst-aus':
+                        $this->db->store('verzeichnis.selbst.aus.' . (int)$this->session['user_id'], '1');
+                        $this->flash('Ausgeblendet. Die Liste bleibt unter Einstellungen.');
+                        return Response::redirect($p);
                     case 'fremd-entfernen':
                         Verzeichnis::fremdenKontaktEntfernen($rid, $r->field('wert', Verzeichnis::EMAIL_MAX), $wer);
                         $this->flash('Entfernt. Der andere Eintrag bleibt unverändert.');
@@ -659,6 +673,7 @@ final class Web {
             try { $body = Verzeichnis::importArt() === 'recall' ? $seite->einlesen($st) : (isset(Verzeichnis::VERSLISTE[Verzeichnis::importArt()]) ? $seite->pruefenVers(Verzeichnis::versListe()) : $seite->pruefen(Verzeichnis::abgleich())); } catch (\InvalidArgumentException $e) { $fehler ??= $e->getMessage(); $body = $seite->einlesen($st); }
         } elseif ($ansicht === 'einlesen' || $ansicht === 'pruefen') $body = $seite->einlesen($st);
         elseif ($ansicht === 'einstellungen') $body = $seite->einstellungen($st, array_values($this->patientenNutzer()), Kontaktliste::einstellungen($this->db));
+        elseif ($ansicht === 'nummern') $body = $seite->nummern(Verzeichnis::vonSelbst());
         elseif ($ansicht === 'ueberfaellig') {
             $l = $this->listenBuch(false);
             $rueck = $l && $get && preg_match('/^(\d{1,12})\.(\d{1,9})$/D', $r->get('rueck', 24), $m) ? $l->rueckLeiste((int)$m[1], (int)$m[2]) : [];
@@ -678,6 +693,7 @@ final class Web {
                 'zahlen' => Verzeichnis::zahlen(), 'stand' => $st, 'eintrag' => $eintrag, 'neu' => $r->get('neu', 2) === '1', 'verlauf' => $eintrag ? Verzeichnis::verlauf($id) : [],
                 'pad' => $eintrag && $art === 'patient' && $this->auskunftPad(), 'auskunft' => $apOffen ?? (int)$r->get('a', 12), 'auskunft_eingabe' => $eingabe,
                 'bereich' => (int)$r->get('b', 12), 'bneu' => $r->get('bneu', 2) === '1', 'vor' => ['name' => $r->get('name', 80), 'fax' => $r->get('fax', 40), 'symbol' => $r->get('symbol', 20)]];
+            if ($art === 'patient' && !$eintrag && $d['q'] === '' && $this->db->setting('verzeichnis.selbst.aus.' . (int)$this->session['user_id']) !== '1') $d['selbst'] = count(Verzeichnis::vonSelbst());
             $d['liste'] = Verzeichnis::liste($art, $d['q'], $d['gruppe'], 200, $d['filter']);
             $body = $seite->liste($d);
         }

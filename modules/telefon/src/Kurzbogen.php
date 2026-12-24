@@ -51,7 +51,7 @@ final class Kurzbogen {
      */
     public static function angebot(\PraxisherzModul $k, array $v, ?array $patient, ?array $weg): array {
         $leer = ['boegen' => [], 'text' => ''];
-        if ($patient === null || $weg === null || $weg['weg'] !== 'sms' || ($v['ort'] ?? '') !== 'offen' || self::unterwegs($v['stand']) || trim(self::name($patient)) === '') return $leer;
+        if ($patient === null || $weg === null || $weg['weg'] !== 'sms' || (!($weg['hinterlegt'] ?? true) && ($weg['stimmt'] ?? '') === '') || ($v['ort'] ?? '') !== 'offen' || self::unterwegs($v['stand']) || trim(self::name($patient)) === '') return $leer;
         $boegen = self::liste((string)($patient['geburt'] ?? ''));
         return $boegen ? ['boegen' => $boegen, 'text' => self::smsText($k)] : $leer;
     }
@@ -94,16 +94,17 @@ final class Kurzbogen {
      * Kurzfragebogen schicken: Auftrag an das Modul Fragebogen. Das Anliegen liegt bis zur Antwort unter „Später“, spätestens am nächsten Praxistag ist es wieder
      * oben; Dringendes, Rückfragen beim Arzt und ein schon vereinbarter Zeitpunkt bleiben, wo sie sind. $kennung bekommt die Kennung für „Rückgängig“.
      */
-    public static function schicken(\PraxisherzModul $k, string $id, int $bogen, int $warten, int $sekunden, mixed $gezeigt = '', ?string &$kennung = null): string {
+    public static function schicken(\PraxisherzModul $k, string $id, int $bogen, int $warten, int $sekunden, mixed $gezeigt = '', ?string &$kennung = null, mixed $stimmt = ''): string {
         $kennung = '';
-        return Anlage::gesperrt('sofort', static function () use ($k, $id, $bogen, $warten, $sekunden, $gezeigt, &$kennung): string {
+        return Anlage::gesperrt('sofort', static function () use ($k, $id, $bogen, $warten, $sekunden, $gezeigt, $stimmt, &$kennung): string {
             $v = Sofort::offenes($k, $id);
             if (self::unterwegs($v['stand'])) throw new \InvalidArgumentException('Zu diesem Anliegen ist schon ein Kurzfragebogen unterwegs.');
             $p = Sofort::patient($k, $v);
             $weg = Sofort::weg($v, $p, Sofort::lage($k));
             $b = array_column(self::angebot($k, $v, $p, $weg)['boegen'], null, 'id')[$bogen] ?? null;
-            if ($b === null) throw new \InvalidArgumentException('Dieser Kurzfragebogen lässt sich hier nicht schicken. Nötig sind ein zugeordneter Patient mit Geburtsdatum und eine Handynummer.');
+            if ($b === null) throw new \InvalidArgumentException('Dieser Kurzfragebogen lässt sich hier nicht schicken. Nötig sind ein zugeordneter Patient mit Geburtsdatum und seine Handynummer.');
             Sofort::hinweisPruefen($k, $id, $weg['an'], $gezeigt);
+            Sofort::bestaetigen($k, $v, $p, $weg['an'], $stimmt);
             Vorgaenge::schluesselSicherstellen($k);
             if (!Vorgaenge::schluesselBereitstellen(self::$austausch)) throw new \InvalidArgumentException('Der Kurzfragebogen ließ sich nicht ablegen. Bitte noch einmal versuchen.');
             $auftrag = bin2hex(random_bytes(16));

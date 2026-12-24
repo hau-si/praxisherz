@@ -62,25 +62,86 @@ final class Sofort {
     }
 
     /**
+     * Steht die Nummer oder Adresse, an die gleich etwas geht, beim Patienten (Verzeichnis::seine) oder bei einer seiner Auskunftspersonen? hinterlegt = false: Fertige
+     * Antworten, Anrede und Namen gibt es dorthin nicht, nur den neutralen Text der Basis – gleich ob jemand gefunden wurde oder nicht. stimmt (Marke) = der Patient hat
+     * noch keine andere, ein Klick bestätigt sie und sendet; bisher = dort steht eine andere, erst nachfragen und ersetzen.
+     * @return array{hinterlegt:bool, stimmt:string, bisher:string}
+     */
+    public static function kontakt(array $v, ?array $patient, string $an): array {
+        $o = ['hinterlegt' => false, 'stimmt' => '', 'bisher' => ''];
+        if ($an === '' || $patient === null) return $o;
+        if (Verzeichnis::seine($patient, $an)) return ['hinterlegt' => true] + $o;
+        $mail = str_contains($an, '@');
+        $ausk = $mail ? null : self::fremd($v, $patient, $an);
+        if ($ausk !== null) return ['hinterlegt' => $ausk['gilt'] && Verzeichnis::festName($an) === ''] + $o;
+        if (($mail && ($v['daten']['echt'] ?? '') === 'nein') || (!$mail && self::smsNein($patient))) return $o;       // gefälschter Absender, keine SMS gewünscht: nichts zum Bestätigen
+        $bisher = Verzeichnis::bisher($patient, $an);
+        if ($bisher === null) return $o;
+        return $bisher !== '' ? ['bisher' => $bisher] + $o : ['stimmt' => substr(hash('sha256', 'stimmt|' . ltrim((string)$patient['nummer'], '0') . '|' . mb_strtolower($an)), 0, 16)] + $o;
+    }
+
+    private const NICHT_HINTERLEGT = 'Diese Nummer oder Adresse ist beim Patienten nicht hinterlegt. Es wurde nichts verschickt. Bitte prüfen und noch einmal senden.';
+
+    /** Unmittelbar vor einer fertigen Antwort: nur an Hinterlegtes; mit der Marke vom Knopf „Nummer stimmt – eintragen und senden“ kommt sie jetzt beim Patienten dazu. */
+    public static function bestaetigen(\PraxisherzModul $k, array $v, ?array $patient, string $an, mixed $stimmt): void {
+        $x = self::kontakt($v, $patient, $an);
+        if ($x['hinterlegt']) return;
+        if ($x['stimmt'] === '' || !is_string($stimmt) || !hash_equals($x['stimmt'], $stimmt)) throw new \InvalidArgumentException(self::NICHT_HINTERLEGT);
+        Verzeichnis::bestaetigen((array)$patient, $an, $k->name() ?: $k->benutzer());
+    }
+
+    /**
+     * Selbst geschriebener Text am Anliegen (SMS oder E-Mail): an Hinterlegtes und mit dem neutralen Text ohne Weiteres; sonst nur, wenn die Nummer eben bestätigt wurde
+     * (Feld stimmt) oder das Formular nachgefragt hat (Feld ungeprueft).
+     */
+    public static function freiPruefen(\PraxisherzModul $k, string $id, string $an, string $text, array $ein): void {
+        $v = Vorgaenge::eins($k, $id);
+        if ($v === null || isset($v['fehler']) || $an === '' || trim($text) === self::neutralerText($k)) return;
+        $p = self::patient($k, $v);
+        $x = self::kontakt($v, $p, $an);
+        if ($x['hinterlegt']) return;
+        $stimmt = is_string($ein['stimmt'] ?? null) ? $ein['stimmt'] : '';
+        // Bestätigt wird nur, was am Knopf stand; eine von Hand getippte andere Nummer gilt als ungeprüft
+        if ($stimmt !== '' && strcasecmp($an, self::eigene($v)) === 0) { self::bestaetigen($k, $v, $p, $an, $stimmt); return; }
+        if (($ein['ungeprueft'] ?? '') !== '1') throw new \InvalidArgumentException(self::NICHT_HINTERLEGT);
+    }
+
+    /** Nummer (SMS) bzw. Absenderadresse des Anliegens. */
+    private static function eigene(array $v): string {
+        $w = static fn(string $f): string => is_scalar($v['daten'][$f] ?? null) ? trim((string)$v['daten'][$f]) : '';
+        return ($v['daten']['quelle'] ?? '') === 'email' ? $w('email') : (Vorgaenge::handynummer($w('telefon')) ?: Vorgaenge::handynummer($w('id')));
+    }
+
+    /** „Bitte rufen Sie uns an“, für alle gleich (Basis: Texte::NEUTRAL). */
+    public static function neutralerText(\PraxisherzModul $k): string {
+        if (method_exists($k, 'neutralerText')) return $k->neutralerText();
+        $praxis = $k->praxis();
+        $tel = Antworttexte::praxisTelefon((string)($praxis['contact'] ?? ''));
+        return 'Guten Tag, bitte rufen Sie uns an' . ($tel !== '' ? ' (' . $tel . ')' : '') . '. Ihre ' . (trim((string)($praxis['name'] ?? '')) ?: 'Praxis');
+    }
+
+    /**
      * Auf welchem Weg eine fertige Antwort hinausgeht: E-Mail-Anliegen per E-Mail an den Absender, sonst SMS an die Handynummer des Anliegens; null = geht nicht.
      * Gehört die Nummer einer Auskunftsperson des Patienten, steht in „wem“, wer das ist (die Ansicht zeigt es neben der Nummer); an eine frühere geht nichts.
-     * $sms: bereit, mail_bereit. @return ?array{weg:string, an:string, wem:string}
+     * Ist die Nummer nicht hinterlegt (kontakt), bleibt der Weg offen, egal was beim Patienten steht: Sonst ließe sich daran ablesen, dass es ihn gibt.
+     * $sms: bereit, mail_bereit. @return ?array{weg:string, an:string, wem:string, hinterlegt:bool, stimmt:string, bisher:string}
      */
     public static function weg(array $v, ?array $patient, array $sms): ?array {
         if (isset($v['fehler']) || ($v['ort'] ?? 'offen') !== 'offen' || Vorgaenge::systemfehler($v)) return null;
         $w = static fn(string $f): string => is_scalar($v['daten'][$f] ?? null) ? trim((string)$v['daten'][$f]) : '';
         if (($v['daten']['quelle'] ?? '') === 'email') {
-            return ($sms['mail_bereit'] ?? false) && $w('email') !== '' && !Vorgaenge::istSpam((string)$v['id'], $v['stand']) ? ['weg' => 'mail', 'an' => $w('email'), 'wem' => ''] : null;
+            return ($sms['mail_bereit'] ?? false) && $w('email') !== '' && !Vorgaenge::istSpam((string)$v['id'], $v['stand']) ? ['weg' => 'mail', 'an' => $w('email'), 'wem' => ''] + self::kontakt($v, $patient, $w('email')) : null;
         }
-        $nr = Vorgaenge::handynummer($w('telefon')) ?: Vorgaenge::handynummer($w('id'));
-        if (!($sms['bereit'] ?? false) || $nr === '' || self::smsNein($patient)) return null;
-        $fremd = self::fremd($v, $patient, $nr);
-        return $fremd !== null && !$fremd['gilt'] ? null : ['weg' => 'sms', 'an' => $nr, 'wem' => $fremd['wer'] ?? ''];
+        $nr = self::eigene($v);
+        if (!($sms['bereit'] ?? false) || $nr === '') return null;
+        $kontakt = self::kontakt($v, $patient, $nr);
+        if ($kontakt['hinterlegt'] && self::smsNein($patient)) return null;
+        return ['weg' => 'sms', 'an' => $nr, 'wem' => self::fremd($v, $patient, $nr)['wer'] ?? ''] + $kontakt;
     }
 
     /** Fertiger Text nach Kennung mit eingesetzten Platzhaltern; '' = von der Praxis gelöscht oder für diesen Weg nicht vorgesehen. */
     public static function text(string $kennung, array $v, array $praxis, string $weg, ?array $patient, array $werte = []): string {
-        foreach (Antworttexte::alle($weg) as $t) if ($t['id'] === $kennung) return Antworttexte::einsetzen($t['text'], $v, $praxis, null, $patient, $weg === 'mail' ? Vorgaenge::MAIL_MAX : Antworttexte::MAX_TEXT, $werte);
+        foreach (Antworttexte::alle($weg) as $t) if ($t['id'] === $kennung) return Antworttexte::einsetzen($t['text'], $v, $praxis, null, $patient, $weg === 'mail' ? Vorgaenge::MAIL_MAX : Antworttexte::MAX_TEXT, $werte, $weg);
         return '';
     }
 
@@ -91,13 +152,13 @@ final class Sofort {
     public static function vorschlag(array $v, ?array $patient, array $sms, ?string $folge = null): ?array {
         $id = (string)($v['id'] ?? '');
         $weg = self::weg($v, $patient, $sms);
-        if ($weg === null || $weg['weg'] !== 'sms' || $weg['wem'] !== '' || $patient === null || ($v['stand']['status'] ?? '') === 'ruecksprache') return null;
+        if ($weg === null || $weg['weg'] !== 'sms' || $weg['wem'] !== '' || $patient === null || (!$weg['hinterlegt'] && $weg['stimmt'] === '') || ($v['stand']['status'] ?? '') === 'ruecksprache') return null;
         if ((Vorgaenge::smsListe()[$id] ?? []) !== []) return null;       // zu diesem Anliegen ist schon eine Nachricht hinausgegangen
         $folge ??= Rueckfragen::folge($v);
         $praxis = (array)($sms['praxis_daten'] ?? []);
         if ($folge === 'termin') {
             $text = self::text(self::ERST_TERMIN, $v, $praxis, 'sms', $patient);
-            return $text === '' ? null : self::fertig($v, $folge, 'SMS: Bitte Termin vereinbaren', $text, $weg['an'], $patient);
+            return $text === '' ? null : self::fertig($v, $folge, 'SMS: Bitte Termin vereinbaren', $text, $weg, $patient);
         }
         if (!in_array($folge, ['', 'ja'], true) || !empty($v['daten']['pruefen']) || Antworttexte::gemischt($v)) return null;
         $arten = Ansicht::erkannteArten($v);
@@ -105,28 +166,33 @@ final class Sofort {
         if ($art === '') return null;
         $t = Antworttexte::fuer($v, $praxis, 'sms', $patient)[0] ?? null;
         if ($t === null || $t['art'] !== $art || Antworttexte::laesstOffen($t['text']) || ($art === 'rezept' && Antworttexte::bittetUmKarte($t['titel'] . ' ' . $t['text']))) return null;
-        return self::fertig($v, $art, $art === 'rezept' ? 'SMS: Rezept ist fertig' : 'SMS: Überweisung ist fertig', $t['text'], $weg['an'], $patient);
+        return self::fertig($v, $art, $art === 'rezept' ? 'SMS: Rezept ist fertig' : 'SMS: Überweisung ist fertig', $t['text'], $weg, $patient);
     }
 
-    private static function fertig(array $v, string $art, string $titel, string $text, string $an, array $patient): array {
+    private static function fertig(array $v, string $art, string $titel, string $text, array $weg, array $patient): array {
         $zuletzt = 0;
+        $an = $weg['an'];
         $wem = self::hinweis($v, $patient, $an);
         foreach ((array)($v['kommentare'] ?? []) as $x) if (in_array($x['art'] ?? '', ['frage', 'antwort'], true)) $zuletzt = max($zuletzt, (int)($x['zeit'] ?? 0));
-        return ['art' => $art, 'titel' => $titel, 'text' => $text, 'an' => $an, 'satz' => $wem['satz'], 'marke' => substr(hash('sha256', json_encode([(string)$v['id'], $art, $text, $an, $zuletzt, $wem['fremd']], JSON_THROW_ON_ERROR)), 0, 32)];
+        return ['art' => $art, 'titel' => $titel, 'text' => $text, 'an' => $an, 'satz' => $wem['satz'], 'stimmt' => $weg['stimmt'], 'marke' => substr(hash('sha256', json_encode([(string)$v['id'], $art, $text, $an, $zuletzt, $wem['fremd'], $weg['stimmt']], JSON_THROW_ON_ERROR)), 0, 32)];
     }
 
     /** Was am Anliegen angeboten wird, fertig zum Anzeigen: sofort (Hauptknopf), weg und an, die Texte karte, termin, nicht ('' = gibt es hier nicht), kurz (Kurzfragebögen), folge, nein. */
     public static function angebote(\PraxisherzModul $k, array $v): array {
-        $leer = ['folge' => Rueckfragen::folge($v), 'sofort' => null, 'nein' => false, 'weg' => '', 'an' => '', 'wem' => '', 'karte' => '', 'termin' => '', 'nicht' => '', 'satz' => '', 'frage' => '', 'fremd' => '', 'kurz' => ['boegen' => [], 'text' => '']];
+        $leer = ['folge' => Rueckfragen::folge($v), 'sofort' => null, 'nein' => false, 'weg' => '', 'an' => '', 'wem' => '', 'karte' => '', 'termin' => '', 'nicht' => '', 'satz' => '', 'frage' => '', 'fremd' => '', 'kurz' => ['boegen' => [], 'text' => ''],
+            'hinterlegt' => false, 'stimmt' => '', 'bisher' => '', 'neutral' => ''];
         if (isset($v['fehler']) || ($v['ort'] ?? '') !== 'offen') return $leer;
         $p = self::patient($k, $v);
         $lage = self::lage($k);
         $weg = self::weg($v, $p, $lage);
         $leer['nein'] = self::smsNein($p);
         if ($weg === null) return $leer;
+        // Nicht hinterlegt: für alle dasselbe. Fertige Antworten gibt es erst, wenn das Team die Nummer mit dem Senden bestätigen kann
+        $dazu = $weg + self::hinweis($v, $p, $weg['an'], $weg['weg'] === 'mail') + ['neutral' => $weg['hinterlegt'] ? '' : self::neutralerText($k)];
+        if (!$weg['hinterlegt'] && $weg['stimmt'] === '') return $dazu + $leer;
         $text = static fn(string $kennung, array $werte = []): string => self::text($kennung, $v, $lage['praxis_daten'], $weg['weg'], $p, $werte);
         return ['sofort' => self::vorschlag($v, $p, $lage, $leer['folge']), 'karte' => ($v['typ'] ?? '') === 'aufgelegt' || (($v['stand']['wv']['grund'] ?? '') === 'karte' && Wiedervorlage::spaeter($v['stand'])) ? '' : $text(self::KARTE), 'termin' => $text(self::TERMIN, ['termin' => FertigAnsicht::TERMIN_OFFEN]),
-            'nicht' => $weg['weg'] === 'sms' ? $text(self::NICHT) : '', 'kurz' => Kurzbogen::angebot($k, $v, $p, $weg)] + $weg + self::hinweis($v, $p, $weg['an'], $weg['weg'] === 'mail') + $leer;
+            'nicht' => $weg['weg'] === 'sms' ? $text(self::NICHT) : '', 'kurz' => Kurzbogen::angebot($k, $v, $p, $weg)] + $dazu + $leer;
     }
 
     private const GEAENDERT = 'Am Anliegen hat sich gerade etwas geändert, es wurde nichts verschickt. Bitte den Text noch einmal ansehen.';
@@ -147,8 +213,10 @@ final class Sofort {
     public static function senden(\PraxisherzModul $k, string $id, string $marke, int $warten): array {
         return Anlage::gesperrt('sofort', static function () use ($k, $id, $marke, $warten): array {
             $v = self::offenes($k, $id);
-            $s = self::vorschlag($v, self::patient($k, $v), self::lage($k));
+            $p = self::patient($k, $v);
+            $s = self::vorschlag($v, $p, self::lage($k));
             if ($s === null || !hash_equals($s['marke'], $marke)) throw new \InvalidArgumentException(self::GEAENDERT);
+            self::bestaetigen($k, $v, $p, $s['an'], $s['stimmt']);       // die Marke gilt nur für genau diesen Stand, also auch für „Nummer stimmt“
             $job = Vorgaenge::smsSenden($k, $id, $s['an'], $s['text'], $warten);
             Vorgaenge::erledigen($k, $id, $job);
             return ['job' => $job] + $s;
@@ -156,7 +224,7 @@ final class Sofort {
     }
 
     /** Fertige Antwort nach Kennung verschicken (SMS, bei E-Mail-Anliegen E-Mail). @return array{job:string, weg:string, an:string, text:string} */
-    private static function schicken(\PraxisherzModul $k, string $id, string $kennung, int $warten, array $werte = [], bool $nurSms = false, mixed $gezeigt = ''): array {
+    private static function schicken(\PraxisherzModul $k, string $id, string $kennung, int $warten, array $werte = [], bool $nurSms = false, mixed $gezeigt = '', mixed $stimmt = ''): array {
         $v = self::offenes($k, $id);
         $p = self::patient($k, $v);
         $lage = self::lage($k);
@@ -165,8 +233,28 @@ final class Sofort {
         $text = self::text($kennung, $v, $lage['praxis_daten'], $weg['weg'], $p, $werte);
         if ($text === '') throw new \InvalidArgumentException('Diesen Text gibt es nicht mehr.');
         if ($weg['weg'] === 'sms') self::hinweisPruefen($k, $id, $weg['an'], $gezeigt);
+        self::bestaetigen($k, $v, $p, $weg['an'], $stimmt);
         $job = $weg['weg'] === 'mail' ? Vorgaenge::mailSenden($k, $id, $text, trim((string)($lage['praxis_daten']['name'] ?? '')), null, null, $warten) : Vorgaenge::smsSenden($k, $id, $weg['an'], $text, $warten);
         return ['job' => $job, 'text' => $text] + $weg;
+    }
+
+    /**
+     * Der eine Text für Nummern und Adressen, die nicht beim Patienten hinterlegt sind (neutralerText). Das Anliegen bleibt offen. @return array{job:string, weg:string, an:string, text:string}
+     */
+    public static function neutral(\PraxisherzModul $k, string $id, int $warten, mixed $gezeigt = ''): array {
+        return Anlage::gesperrt('sofort', static function () use ($k, $id, $warten, $gezeigt): array {
+            $v = self::offenes($k, $id);
+            $lage = self::lage($k);
+            $weg = self::weg($v, self::patient($k, $v), $lage) ?? throw new \InvalidArgumentException('Hier geht keine Nachricht: Es fehlt eine Handynummer oder E-Mail-Adresse.');
+            self::hinweisPruefen($k, $id, $weg['an'], $weg['weg'] === 'mail' ? implode(',', array_column(Verzeichnis::fremd(self::patient($k, $v), $weg['an']), 'marke')) : $gezeigt);
+            $text = self::neutralerText($k);
+            $sms = (Vorgaenge::smsListe()[$id] ?? []) ?: [[]];
+            $zuletzt = $weg['weg'] === 'sms' ? (int)(end($sms)['zeit'] ?? 0) : 0;
+            if ($weg['weg'] === 'mail') foreach ((array)($v['kommentare'] ?? []) as $x) if (($x['art'] ?? '') === 'mail' && str_contains((string)($x['text'] ?? ''), $text)) $zuletzt = max($zuletzt, (int)($x['zeit'] ?? 0));
+            if (time() - $zuletzt < self::NOCHMAL) throw new \InvalidArgumentException('Diese Nachricht ist schon hinausgegangen.');
+            $job = $weg['weg'] === 'mail' ? Vorgaenge::mailSenden($k, $id, $text, trim((string)($lage['praxis_daten']['name'] ?? '')), null, null, $warten) : Vorgaenge::smsSenden($k, $id, $weg['an'], $text, $warten);
+            return ['job' => $job, 'text' => $text] + $weg;
+        });
     }
 
     /** Doppelklick oder zweiter PC: dieselbe Bitte geht innerhalb dieser Zeit nicht noch einmal hinaus. */
@@ -181,12 +269,12 @@ final class Sofort {
     }
 
     /** „Karte fehlt“: Bitte schicken; das Anliegen wartet KARTE_TAGE unter „Später“ und kommt dann von selbst wieder nach oben. */
-    public static function karte(\PraxisherzModul $k, string $id, int $warten, mixed $gezeigt = ''): array {
-        return Anlage::gesperrt('sofort', static function () use ($k, $id, $warten, $gezeigt): array {
+    public static function karte(\PraxisherzModul $k, string $id, int $warten, mixed $gezeigt = '', mixed $stimmt = ''): array {
+        return Anlage::gesperrt('sofort', static function () use ($k, $id, $warten, $gezeigt, $stimmt): array {
             $st = self::offenes($k, $id)['stand'];
             // Wartet es schon auf die Karte, geht dieselbe Bitte nicht noch einmal hinaus (Doppelklick, zweiter PC, Seite neu geladen)
             if (($st['wv']['grund'] ?? '') === 'karte' && Wiedervorlage::spaeter($st)) throw new \InvalidArgumentException('Die Bitte um die Karte ist schon hinausgegangen.');
-            $r = self::schicken($k, $id, self::KARTE, $warten, gezeigt: $gezeigt);
+            $r = self::schicken($k, $id, self::KARTE, $warten, gezeigt: $gezeigt, stimmt: $stimmt);
             $wv = Vorgaenge::wvStand($k, Wiedervorlage::plus(Wiedervorlage::heute(), Wiedervorlage::KARTE_TAGE), '', 'karte');
             Vorgaenge::wiedervorlageSetzen($id, $wv);
             Vorgaenge::kommentieren($k, $id, 'Wiedervorlage ' . Wiedervorlage::wannText($wv) . ': wartet auf Karte.');
@@ -196,10 +284,10 @@ final class Sofort {
     }
 
     /** „SMS: Wir haben versucht, Sie zu erreichen“: Text schicken, Versuch zählen, am nächsten Praxistag wieder oben. */
-    public static function nichtErreicht(\PraxisherzModul $k, string $id, int $warten, mixed $gezeigt = ''): array {
-        return Anlage::gesperrt('sofort', static function () use ($k, $id, $warten, $gezeigt): array {
+    public static function nichtErreicht(\PraxisherzModul $k, string $id, int $warten, mixed $gezeigt = '', mixed $stimmt = ''): array {
+        return Anlage::gesperrt('sofort', static function () use ($k, $id, $warten, $gezeigt, $stimmt): array {
             if (self::eben($id, self::offenes($k, $id)['stand'], 'nicht')) throw new \InvalidArgumentException('Diese Nachricht ist schon hinausgegangen.');
-            $r = self::schicken($k, $id, self::NICHT, $warten, [], true, $gezeigt);
+            $r = self::schicken($k, $id, self::NICHT, $warten, [], true, $gezeigt, $stimmt);
             $meldung = Vorgaenge::nichtErreicht($k, $id, 'morgen', 0, $davor);
             Vorgaenge::rueckDazu($id, $r['job'], (array)$davor);
             return $r + ['meldung' => $meldung];
@@ -224,12 +312,12 @@ final class Sofort {
     }
 
     /** „Termin mitteilen“: Nachricht mit Tag und Uhrzeit (nie mit Grund), Anliegen erledigt. Ohne Sprechzeit nur mit $trotzdem. */
-    public static function termin(\PraxisherzModul $k, string $id, string $tag, string $uhr, bool $trotzdem, int $warten, mixed $gezeigt = ''): array {
+    public static function termin(\PraxisherzModul $k, string $id, string $tag, string $uhr, bool $trotzdem, int $warten, mixed $gezeigt = '', mixed $stimmt = ''): array {
         [$tag, $uhr] = self::terminLesen($tag, $uhr);
         $w = Wiedervorlage::keineSprechzeit($tag, $uhr, Wiedervorlage::paket($k));
         if ($w !== '' && !$trotzdem) throw new \InvalidArgumentException($w . ' Es wurde nichts verschickt. Stimmt der Termin, bitte „Trotzdem mitteilen“ anhaken.');
-        return Anlage::gesperrt('sofort', static function () use ($k, $id, $tag, $uhr, $warten, $gezeigt): array {
-            $r = self::schicken($k, $id, self::TERMIN, $warten, ['termin' => self::terminText($tag, $uhr)], gezeigt: $gezeigt);
+        return Anlage::gesperrt('sofort', static function () use ($k, $id, $tag, $uhr, $warten, $gezeigt, $stimmt): array {
+            $r = self::schicken($k, $id, self::TERMIN, $warten, ['termin' => self::terminText($tag, $uhr)], gezeigt: $gezeigt, stimmt: $stimmt);
             Vorgaenge::erledigen($k, $id, $r['job']);
             return $r;
         });

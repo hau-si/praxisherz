@@ -887,6 +887,12 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
 .vg-zeile.tf-frisch { background: #f3faf7; }
 .vg-liste.tf-alt::before { content: "Keine Verbindung – die Liste ist vielleicht nicht aktuell."; display: block; padding: 8px 12px; border-radius: 10px; background: #fff8e6; color: #6b4d00; font-size: 13px; }
 .tf-sms-nein { display: flex; align-items: center; gap: 6px; margin: 0; color: #b42318; font-weight: 600; }
+.tf-kontakt { display: flex; align-items: flex-start; gap: 6px; margin: 6px 0; color: #5c6e69; font-size: 14px; }
+.tf-kontakt svg { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+.tf-nr-anders { display: flex; gap: 10px; margin: 8px 2px 0; padding: 10px 12px; border-radius: 10px; background: #fff8e6; }
+.tf-nr-anders > svg { width: 18px; height: 18px; flex: none; margin-top: 2px; color: #886100; }
+.tf-nr-anders p { margin: 0; }
+.tf-nr-anders small { display: block; margin: 2px 0 8px; font-size: 13px; }
 .tf-sms-nein svg { width: 16px; height: 16px; flex: none; }
 .tf-rueckrufe { margin: 0 0 16px; }
 .tf-rueckrufe h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 18px; }

@@ -72,13 +72,14 @@ check(count($z) === 2 && $z[0]['name'] === 'Anna Beispiel oder Tom Muster' && $z
 Verzeichnis::auskunftLoeschen($eva, $zwei, 'Carla');
 check(Verzeichnis::auskunftNummer($max, '0170 1112223') && Verzeichnis::auskunftNummer($max, '030 5550001') && !Verzeichnis::auskunftNummer($max, '030 1234567'), 'auch frühere Personen zählen');
 $ich = ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1940-04-01'];
-check(Verzeichnis::melden(['format' => 1, 'patient' => $ich, 'handy' => '0170 1112223', 'telefon' => '030 7778889', 'wer' => 'Carla'], 'telefon') === 'gleich'
+check(Verzeichnis::melden(['format' => 1, 'patient' => $ich, 'handy' => '0170 1112223', 'telefon' => '030 7778889', 'wer' => 'Carla', 'kontakt_bestaetigt' => true], 'telefon') === 'gleich'
     && Verzeichnis::eintrag($max)['handy'] === '' && Verzeichnis::eintrag($max)['telefone'] === ['030 1234567'], 'Telefon trägt sie nie beim Patienten ein');
-check(Verzeichnis::melden(['format' => 1, 'patient' => $ich, 'handy' => '0170 9998887'], 'telefon') === 'ok', 'andere Nummern weiter');
+check(Verzeichnis::melden(['format' => 1, 'patient' => $ich, 'handy' => '0170 9998887'], 'telefon') === 'ungeprueft' && Verzeichnis::eintrag($max)['handy'] === '', 'neue Handynummer: nur mit Bestätigung');
+check(Verzeichnis::melden(['format' => 1, 'patient' => $ich, 'handy' => '0170 9998887', 'kontakt_bestaetigt' => true], 'telefon') === 'ok', 'andere Nummern weiter');
 // Das Stationshandy eines Heims und seine E-Mail-Adresse sind nie die des Patienten, auch wenn sie bei ihm eingetragen sind
 $heimE = Verzeichnis::speichern(0, ['name' => 'Seniorenheim Beispiel', 'kurz' => 'SH Beispiel', 'symbol' => 'pflegeheim', 'telefon' => '030 5550100', 'fax' => '', 'email_fest' => 'station@example.org', 'kim' => '', 'anschrift' => ''], 'fest', 'Anna');
 Verzeichnis::bereichSpeichern($heimE, 0, ['name' => 'Wohnbereich 1', 'kurz' => 'WB 1', 'telefon' => '0171 4445556', 'fax' => ''], 'Anna');
-check(Verzeichnis::melden(['format' => 1, 'patient' => $ich, 'handy' => '0171 4445556', 'telefon' => '0171 4445556', 'wer' => 'Carla'], 'telefon') === 'gleich', 'Anruf vom Stationshandy ändert nichts am Patienten');
+check(Verzeichnis::melden(['format' => 1, 'patient' => $ich, 'handy' => '0171 4445556', 'telefon' => '0171 4445556', 'wer' => 'Carla', 'kontakt_bestaetigt' => true], 'telefon') === 'gleich', 'Anruf vom Stationshandy ändert nichts am Patienten');
 $ichE = Verzeichnis::nachPatientennummer($ich['nummer']);
 $fk = Verzeichnis::fremderKontakt($ichE, '+491714445556');
 check($fk['fest'] && str_contains($fk['wem'], 'SH Beispiel') && Verzeichnis::fremderKontakt($ichE, 'Station@example.org')['fest'] && Verzeichnis::fremderKontakt($ichE, '0170 1112223') !== null && !Verzeichnis::fremderKontakt($ichE, '0170 1112223')['fest']

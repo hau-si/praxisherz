@@ -1931,7 +1931,11 @@ form.box.wide > h2 { margin: 28px 0 12px; }
 .tx-zurueck .ico { width: 18px; height: 18px; }
 .tx-wo { display: contents; }
 .tx-form > .tx-vorschau { padding: 8px 10px; border-radius: 8px; background: var(--grau-2); color: var(--grau-11); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.tx-form > .tx-vorschau[hidden] { display: none; }
+.tx-form > .tx-vorschau[hidden], .tx-form > [data-tx-ohne-name][hidden] { display: none; }
+.tx-nennen { list-style: none; margin: 0; padding: 0; }
+.tx-nennen > li { padding: 14px 0; border-top: 1px solid var(--grau-3); }
+.tx-nennen p { margin: 4px 0 8px; }
+.tx-nennen-kopf { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .tx-zeilen { list-style: none; margin: 12px 0 0; padding: 0; }
 .tx-zeile { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
 .tx-zeile.an { background: var(--gruen-1); }

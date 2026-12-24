@@ -124,6 +124,19 @@ final class Texte {
             'text' => '{{praxis}}: Informationen für Sie: {{link}}', 'platzhalter' => ['link' => 'Link des Merkblatts', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis'], 'pflicht' => ['link']],
     ];
 
+    /**
+     * „Was Nachrichten nennen dürfen“ (Vorgabe überall aus; einschalten nur ein Admin nach Bestätigung): Kennung => [Titel, was sich damit ändert, was andere dann mitlesen].
+     * Einzige Regel für alle Module: Sie geht mit dem Paket hinaus (nennen), gefragt wird PraxisherzModul::darfNennen(), Namen in SMS regelt werte().
+     * Sie gilt nur für hinterlegte Nummern und Adressen (Verzeichnis::seineNummer, seineAdresse); an alle anderen geht immer der neutrale Text.
+     */
+    public const NENNEN = [
+        'name' => ['Name des Patienten', 'SMS beginnen mit „Guten Tag Frau Mustermann“ statt „Guten Tag“. Auch Vorname und Nachname in Ihren eigenen SMS-Texten werden dann eingesetzt.', 'wie der Patient heißt und dass er bei Ihnen Patient ist'],
+        'termin' => ['Terminart oder Grund des Termins', 'Nachrichten zu einem Termin nennen, worum es geht. Gilt für den Kalender, sobald er da ist; bisher nennt keine Nachricht den Grund eines Termins.', 'wegen welcher Untersuchung oder Behandlung der Patient kommt'],
+        'erinnerung' => ['Grund der Erinnerung mit Organ', 'Der Recall schreibt „Ultraschallkontrolle Schilddrüse“ statt „Ultraschallkontrolle“.', 'welches Organ kontrolliert wird'],
+    ];
+    /** An Nummern und Adressen, die nicht beim Patienten hinterlegt sind: für bekannte und unbekannte Personen derselbe Text, nicht änderbar. */
+    public const NEUTRAL = 'Guten Tag, bitte rufen Sie uns an{{praxis_telefon_satz}}. Ihre {{praxis}}';
+
     private const SCHLUESSEL = 'praxis.texte';
     private const GESCHEITERT = 'praxis.texte.gescheitert';
     private const VERTEILT = 'praxis.texte.verteilt';
@@ -148,6 +161,11 @@ final class Texte {
         return $out;
     }
 
+    /** Werte für Platzhalter auf diesem Weg: In einer SMS steht der Name des Patienten nur mit der Einstellung (nennen), sonst „Guten Tag“ und keine Namen. @param list<string> $nennen */
+    public static function werte(string $weg, array $werte, array $nennen): array {
+        return $weg !== 'sms' || in_array('name', $nennen, true) ? $werte : ['anrede' => 'Guten Tag', 'patient' => '', 'vorname' => '', 'nachname' => ''] + $werte;
+    }
+
     /** Platzhalter einsetzen (ein Durchgang: eingesetzte Werte werden nicht noch einmal gelesen); leere Werte fallen samt überzähligen Leerzeichen weg. */
     public static function einsetzen(string $text, array $werte): string {
         $out = (string)preg_replace_callback('/\{\{\s*([a-z_]+)\s*\}\}/', static fn(array $m): string => (string)($werte[$m[1]] ?? ''), $text);
@@ -163,7 +181,7 @@ final class Texte {
 
     public function __construct(private Database $db) {}
 
-    /** @return array{liste:list<array>, fest:array<string,array{betreff:string,text:string}>, signatur:string, rueck:int, uebernommen:list<string>} */
+    /** @return array{liste:list<array>, fest:array<string,array{betreff:string,text:string}>, signatur:string, nennen:array<string,array{wer:string,zeit:int}>, rueck:int, uebernommen:list<string>} */
     public function laden(): array {
         $d = json_decode((string)$this->db->setting(self::SCHLUESSEL), true);
         $fest = [];
@@ -177,7 +195,9 @@ final class Texte {
             $da = array_column($liste, 'id');
             foreach (self::vorgabe() as $t) if (in_array($t['id'], self::NEU, true) && !in_array($t['id'], (array)($d['bekannt'] ?? []), true) && !in_array($t['id'], $da, true) && count($liste) < self::GRENZE) $liste[] = $t;
         }
-        return ['liste' => $liste ?? self::vorgabe(), 'bekannt' => self::NEU, 'wortlaut' => 1, 'fest' => $fest, 'signatur' => is_string($d['signatur'] ?? null) ? $d['signatur'] : '',
+        $nennen = [];
+        foreach (self::NENNEN as $k => $_) if (is_string($d['nennen'][$k]['wer'] ?? null) && is_int($d['nennen'][$k]['zeit'] ?? null)) $nennen[$k] = ['wer' => $d['nennen'][$k]['wer'], 'zeit' => $d['nennen'][$k]['zeit']];
+        return ['nennen' => $nennen, 'liste' => $liste ?? self::vorgabe(), 'bekannt' => self::NEU, 'wortlaut' => 1, 'fest' => $fest, 'signatur' => is_string($d['signatur'] ?? null) ? $d['signatur'] : '',
             'rueck' => is_int($d['rueck'] ?? null) && isset(self::RUECK[$d['rueck']]) ? $d['rueck'] : self::RUECK_VORGABE, 'uebernommen' => array_values(array_filter((array)($d['uebernommen'] ?? []), 'is_string'))];
     }
 
@@ -296,6 +316,19 @@ final class Texte {
         $this->aendern(function (array &$d) use ($sekunden): void { $d['rueck'] = (int)$sekunden; });
     }
 
+    /** Was Nachrichten nennen dürfen (Kennungen aus NENNEN). @return list<string> */
+    public function nennen(): array { return array_keys($this->laden()['nennen']); }
+
+    /** Einschalten nur mit ausdrücklicher Bestätigung: Wer und wann stehen danach auf der Seite. Wer das darf (Admin), prüft der Aufrufer. */
+    public function nennenSetzen(string $was, bool $an, bool $bestaetigt, string $wer): void {
+        if (!isset(self::NENNEN[$was])) throw new Problem('Diese Einstellung gibt es nicht.', 404);
+        if ($an && !$bestaetigt) throw new Problem('Zum Einschalten bitte „Ja, das ist so gewünscht“ ankreuzen.', 422);
+        $this->aendern(function (array &$d) use ($was, $an, $wer): void {
+            if (!$an) unset($d['nennen'][$was]);
+            else $d['nennen'][$was] ??= ['wer' => mb_substr($wer, 0, 80), 'zeit' => time()];
+        });
+    }
+
     // ---- Einmalige Übernahme aus den Modulen --------------------------------------------------------------------------
 
     /**
@@ -363,7 +396,7 @@ final class Texte {
     public function paket(string $praxis, string $kontakt = ''): array {
         $d = $this->laden();
         $p = ['format' => 1, 'liste' => $d['liste'], 'fest' => (object)$d['fest'], 'signatur' => $d['signatur'] !== '' ? $d['signatur'] : self::signaturVorgabe($praxis),
-            'praxis' => ['name' => $praxis, 'telefon' => self::telefonAus($kontakt)], 'rueck' => $d['rueck'], 'uebernommen' => $d['uebernommen']];
+            'praxis' => ['name' => $praxis, 'telefon' => self::telefonAus($kontakt)], 'rueck' => $d['rueck'], 'nennen' => array_keys($d['nennen']), 'uebernommen' => $d['uebernommen']];
         return $p + ['stand' => substr(hash('sha256', json_encode($p, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)), 0, 32)];
     }
 

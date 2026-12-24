@@ -3751,6 +3751,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     if (!feld) return;
     const zahl = form.querySelector('[data-tx-zahl]'), vorschau = form.querySelector('[data-tx-vorschau]');
     const beispiele = JSON.parse(feld.dataset.txBeispiele || '{}'), laengen = JSON.parse(feld.dataset.txLaengen || 'null');
+    const ohneName = JSON.parse(feld.dataset.txSms || 'null'), hinweis = form.querySelector('[data-tx-ohne-name]');
     const einsetzen = (text, mit) => text.trim().replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (ganz, name) => mit(name, ganz));
     const zaehlen = () => {
       const max = Number(feld.dataset.txGrenze) || Math.min(...[...form.querySelectorAll('[data-tx-max]:checked')].map((w) => Number(w.dataset.txMax)), 2000);
@@ -3758,7 +3759,10 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       zahl.textContent = n + ' von ' + max + ' Zeichen' + (laengen ? ' (mit Link und Name der Praxis)' : '');
       zahl.classList.toggle('zuviel', n > max);
       vorschau.hidden = !/\{\{/.test(feld.value);
-      vorschau.textContent = 'Vorschau: ' + einsetzen(feld.value, (name, ganz) => name in beispiele ? beispiele[name] : ganz);
+      // In SMS stehen Anrede und Namen nur, wenn die Praxis es eingeschaltet hat (Texte::werte): Vorschau und Hinweis zeigen, was hinausgeht
+      const sms = ohneName && form.querySelector('[data-tx-max][value="sms"]:checked') ? ohneName : {};
+      vorschau.textContent = (Object.keys(sms).length ? 'Vorschau der SMS: ' : 'Vorschau: ') + einsetzen(feld.value, (name, ganz) => name in sms ? sms[name] : name in beispiele ? beispiele[name] : ganz).replace(/[ \t]{2,}/g, ' ').replace(/ ([,.!?])/g, '$1');
+      if (hinweis) hinweis.hidden = !Object.keys(sms).some((name) => new RegExp('\\{\\{\\s*' + name + '\\s*\\}\\}').test(feld.value));
     };
     // Neuer Text: „Zeigen in“ folgt dem Weg (Fax gibt es nur in Dokumente), bis jemand selbst wählt.
     const orte = [...form.querySelectorAll('[name="orte[]"][type=checkbox]')];

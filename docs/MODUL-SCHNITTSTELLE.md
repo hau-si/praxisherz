@@ -214,6 +214,9 @@ Klasse `core/php/Texte.php`). Module lesen nur; eigene Textlisten, eigene Signat
 $k->texte('sms');                       // Texte zum Anklicken für diesen Weg (sms|mail|fax), die im eigenen Modul erscheinen sollen, in der Reihenfolge der Praxis
 $k->texte('sms', 'karte');              // … für die Patientenkarte
 $k->textEinsetzen($t['text'], ['anrede' => PraxisherzModul::anrede($patient)]);   // Platzhalter; praxis, praxis_telefon und datum setzt die Hilfe selbst ein
+$k->textEinsetzen($t['text'], $werte, 'sms');                             // … in einer SMS: Anrede und Namen nur, wenn die Praxis es erlaubt
+$k->darfNennen('termin');               // Was Nachrichten nennen dürfen: name | termin (Terminart, Grund des Termins) | erinnerung (Organ)
+$k->neutralerText();                    // der eine Text für nicht hinterlegte Nummern und Adressen („Bitte rufen Sie uns an“)
 $k->festerText('rechnung_mail', ['anhang' => '…', 'passwort' => '…']);     // fester Begleittext: ['betreff' => …, 'text' => …]
 $k->signatur();                         // unter jede E-Mail an Patienten, auch aus Hintergrunddiensten
 $k->darfTexte() ? PraxisherzModul::texteAdresse($t['id']) : '';            // Adresse zum Ändern (Text-ID, 'neu' mit Weg, 'signatur' oder Kennung eines festen Textes)
@@ -227,6 +230,12 @@ $k->darfTexte() ? PraxisherzModul::texteAdresse($t['id']) : '';            // Ad
 - **Anrede immer über `PraxisherzModul::anrede($patient, $sicher)`** (`vorname`, `nachname`, `geburtsdatum`, `geschlecht` = `male|female|other`, `nummer`): „Guten Tag Frau/Herr Nachname“, sonst neutral
   „Guten Tag Vorname Nachname“. Das Geschlecht kommt nur aus dem Aufruf von T2med oder dem sicher zugeordneten Eintrag im Verzeichnis, nie aus Vornamen; Minderjährige und Unsicheres (`$sicher = false`) bleiben
   neutral. Bei E-Mails prüft `PraxisherzModul::selbst($absender, $patient)`, ob der Patient selbst geschrieben hat. Feste Begleittexte (Link, Passwort) und Betreffzeilen nennen keinen Namen.
+- **Was Nachrichten nennen dürfen** (`Texte::NENNEN`, Vorgabe überall aus; einschalten kann nur ein Admin mit angekreuzter Bestätigung, gespeichert werden Name und Zeit): Das Paket enthält dafür
+  `nennen` = Liste der eingeschalteten Kennungen (`name`, `termin`, `erinnerung`). Fehlt das Feld (ältere Basis oder ein Auftrag von vor dem Update), gilt nichts davon; ältere Module übergehen es, bei ihnen
+  bleibt alles wie bisher. Die Regel für Namen steckt nur in `Texte::werte()`: **jede SMS mit eingesetzten Angaben ruft `textEinsetzen(…, 'sms')`**, dann wird `{{anrede}}` zu „Guten Tag“, und
+  `{{vorname}}`, `{{nachname}}` und `{{patient}}` fallen weg. `termin` fragt der Kalender mit `darfNennen('termin')`, bevor Terminart oder Grund in eine Nachricht oder auf die Seite hinter dem Link kommt.
+  `erinnerung` wertet der Recall der Basis aus. Rechnungen und Dokumente per E-Mail, Link- und Passwort-SMS und die Ansagen am Telefon nennen nie einen Namen, auch nicht mit dem Schalter.
+- **Alle Schalter gelten nur für hinterlegte Nummern und Adressen** (`PraxisherzPatienten::seine`, Abschnitt „Patientenverzeichnis“); an alle anderen geht `neutralerText()`, gleich ob der Patient bekannt ist.
 - Ohne Verbindung (noch nicht verteilt) gelten die mitgelieferten Texte, die Aufrufe funktionieren also immer.
 - Im Modul bleiben Texte, die fachlich dorthin gehören: Bewerbungen, Homepage, Kurzantworten der Ärzte, Einwilligung und Lehrpraxis im Fragebogen, Codes und Passwörter per SMS, KIM an Kolleginnen und Kollegen.
 - Texte enthalten nie Patientendaten; eingesetzt wird erst im Modul, und eingesetzte Werte werden nicht noch einmal als Platzhalter gelesen.
@@ -1127,6 +1136,13 @@ für E-Mail, SMS und Erinnerungen. Bis Telefon 0.1.0-beta.127 lag das Telefonbuc
   - Von Hand: `fremdHinweis($fremd, $eintrag, $k)` (Kasten `.ph-fremd` mit Feld `fremd` und Weg ins Verzeichnis) vor dem Knopf, `fremdFrage($fremd)` als `data-frage`; beim Senden `fremdPruefen($fremd, $_POST['fremd'] ?? '')` mit den **abgeschickten** Werten:
     '' = stand da, sonst nichts senden und die Meldung zeigen (danach muss der Hinweis zu genau diesen Werten auf der Seite stehen).
   - Von selbst: `Verzeichnis::eigenerKontakt($eintrag)` = `{email, handy}` ohne fremde ('' = keine; dann überspringen und sichtbar melden), oder nur weiter, wenn `fremdFrage` '' liefert.
+- **Hinterlegte Nummern und Adressen:** Wer Name und Geburtsdatum eines anderen kennt, darf mit seiner eigenen Nummer nichts über ihn erfahren. Deshalb fragt jeder Weg, der auf ein Anliegen, einen Anruf
+  oder einen Terminwunsch antwortet, zuerst `\PraxisherzPatienten::seine($eintrag, $nummerOderAdresse)` (dahinter `Verzeichnis::seineNummer` und `seineAdresse`; vorher `method_exists` prüfen).
+  - Verglichen wird, **wohin gesendet wird**, nie ein Merkmal der Zuordnung. Hinterlegt ist, was in T2med steht, von Hand eingetragen oder vom Team bestätigt wurde. Was nur aus Fragebogen, Telefon, Homepage
+    oder Kalender kam (`Verzeichnis::UNGEPRUEFT`), zählt erst nach der Bestätigung; Nummern eines Heims oder einer Person mit entzogener Auskunft nie.
+  - `false` (auch bei `$eintrag` null) ⇒ nur `$k->neutralerText()`: keine Anrede, keine Namen, keine fertigen Antworten, keine Links. Weg, Text und Fehlermeldung bleiben für bekannte und unbekannte Personen
+    gleich; einen Vermerk (keine SMS gewünscht, Heim, frühere Auskunftsperson, andere Nummer hinterlegt) sieht nur das Team. Nie still auf die hinterlegte Nummer umleiten.
+  - Bestätigt wird mit einer Meldung `kontakt_bestaetigt` (unten) nach einem Klick, der sagt, was er tut („Nummer stimmt – eintragen und senden“). `seine()` zählt sie sofort, auch bevor die Basis sie übernommen hat.
 - **Schreiben** nie in die Datei, nur als Meldung: `\PraxisherzPatienten::melden($m)` legt eine Datei `<JJJJMMTT-HHMMSS>-<12 Hex>.json`
   (0640) in `/var/spool/praxisherz/patienten` ab; die Basis übernimmt sie (`praxisherz-patienten.path`) und löscht sie. Das meldende
   Modul ergibt sich aus dem Besitzer der Datei (`ph-<modul>`), nie aus dem Inhalt. Aufbau (höchstens 16 KB):
@@ -1138,7 +1154,11 @@ für E-Mail, SMS und Erinnerungen. Bis Telefon 0.1.0-beta.127 lag das Telefonbuc
   ```
 
   `telefon` (Basis ab 0.22.0-beta.410, freiwillig): eine weitere Telefonnummer des Patienten, z. B. die Rückrufnummer aus einem Anliegen.
-  Sie kommt zu seinen Nummern dazu, ersetzt keine und wird nicht doppelt eingetragen.
+  Sie kommt zu seinen Nummern dazu, ersetzt keine und wird nicht doppelt eingetragen. Nur nach einem Klick des Teams oder aus einem Aufruf aus T2med melden: Eine Telefonnummer gilt danach als hinterlegt.
+
+  `kontakt_bestaetigt: true` (freiwillig): Jemand aus dem Team hat `handy` bzw. `email` dieser Meldung angesehen und bestätigt (`wer` nennen). Nur damit ersetzt eine Meldung aus Telefon, Homepage oder Kalender eine
+  vorhandene Handynummer oder trägt eine neue ein; ohne die Marke übernimmt die Basis sie nur, wenn dieselbe Nummer schon als Telefonnummer dieses Patienten dasteht, sonst bleibt sie ohne Wirkung.
+  Ältere Module, deren Knopf „beim Patienten speichern“ die Nummer als `telefon` und `handy` meldet, gehen weiter.
 
   Alles außer `format` und `patient` ist freiwillig; leere oder ungültige Werte ändern nichts. `anfordern: false` = gleich danach zurücknehmen. `anfordern: true` (jedes Modul, z. B. Dokumente
   mit einem Klick) fordert den Fragebogen „Versand und Einwilligung“ an; nur das Modul Fragebogen meldet dazu `anfrage: "erledigt"` bzw.

@@ -990,12 +990,18 @@ document.addEventListener('click', (e) => {
     if (an.tagName === 'SELECT') return an.selectedOptions[0];
     return form.querySelector('input[name="an"]:checked') || (an.type === 'text' && an.value === an.defaultValue ? an : null);
   };
+  // Von Hand getippte Nummer: Ob sie zum Patienten gehört, weiß hier niemand, deshalb fragt der Knopf nach (data-sms-frei)
+  const getippt = (form) => {
+    const frei = form.elements.an_frei, an = form.elements.an;
+    if (frei) return frei.value.trim() !== '' && frei.value !== frei.defaultValue ? frei.dataset.smsFrei || '' : '';
+    return an && an.type === 'text' && an.value !== an.defaultValue ? an.dataset.smsFrei || '' : '';
+  };
   const pruefen = (e) => {
     const form = e.target.closest && e.target.closest('.tf-sms-neu form, .tf-sms form, .tf-mail form');
-    const knopf = form && form.querySelector('[data-sms-frage]') && form.querySelector('button[data-handy], button[data-tf-senden]');
+    const knopf = form && form.querySelector('[data-sms-frage], [data-sms-frei]') && form.querySelector('button[data-handy], button[data-tf-senden]');
     if (!knopf) return;
-    const wahl = ziel(form);
-    if (wahl && wahl.dataset.smsFrage) knopf.setAttribute('data-frage', wahl.dataset.smsFrage); else knopf.removeAttribute('data-frage');
+    const wahl = ziel(form), frage = (wahl && wahl.dataset.smsFrage) || getippt(form);
+    if (frage) knopf.setAttribute('data-frage', frage); else knopf.removeAttribute('data-frage');
   };
   document.addEventListener('input', pruefen);
   document.addEventListener('change', pruefen);

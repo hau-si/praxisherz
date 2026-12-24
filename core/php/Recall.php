@@ -188,17 +188,25 @@ final class Recall {
         return Texte::einsetzen(implode("\n", $zeilen), $werte);
     }
 
+    /** Darf die Nachricht das Organ nennen (Praxis → Texte und Signatur, „Was Nachrichten nennen dürfen“)? Sonst steht dort nur „Ultraschallkontrolle“. */
+    private function organ(): bool { return in_array('erinnerung', (new Texte($this->db))->nennen(), true); }
+
+    /** Anlass für die Probe auf der Seite, so wie er gerade hinausginge. */
+    public function beispiel(): string { return 'Ultraschallkontrolle' . ($this->organ() ? ' Schilddrüse' : ''); }
+
     /** Länge der SMS mit Link und dem längsten Anlass, den es gerade gibt. */
     public function smsLaenge(array $e): int {
         $lang = 0;
-        foreach ($this->anlaesse() as $a) foreach ($a['quelle'] === 'sono' ? array_keys(self::SONO_ARTEN) : [''] as $z) $lang = max($lang, mb_strlen($this->text((string)$e['sms'], self::LINK_PROBE, $e, self::worum([['atext' => $a['text'], 'zusatz' => $z]]))));
+        $organ = $this->organ();
+        foreach ($this->anlaesse() as $a) foreach ($a['quelle'] === 'sono' ? array_keys(self::SONO_ARTEN) : [''] as $z) $lang = max($lang, mb_strlen($this->text((string)$e['sms'], self::LINK_PROBE, $e, self::worum([['atext' => $a['text'], 'zusatz' => $z]], $organ))));
         return $lang;
     }
 
     /** SMS mit dem Anlass; wird sie damit zu lang, fallen erst die letzten Anlässe weg („u. a.“), dann der Anlass ganz. @param list<array> $posten */
     public function sms(string $link, array $e, array $posten): string {
+        $organ = $this->organ();
         for ($n = count($posten); $n > 0; $n--) {
-            $a = self::worum(array_slice($posten, 0, $n));
+            $a = self::worum(array_slice($posten, 0, $n), $organ);
             if ($a === '') break;
             $t = $this->text($e['sms'], $link, $e, $a . ($n < count($posten) ? ' u. a.' : ''));
             if (mb_strlen($t) <= self::SMS_MAX) return $t;
@@ -209,13 +217,14 @@ final class Recall {
     /**
      * Worum es in der Nachricht geht, aus Einträgen mit atext (So steht es in der Nachricht) und zusatz: „Ultraschallkontrolle Schilddrüse“, bei mehreren
      * Untersuchungen „Ultraschallkontrolle (Bauch, Schilddrüse)“, weitere Anlässe mit Komma. Anlässe ohne Text kommen nicht vor; '' = keiner hat einen.
+     * $organ = false: ohne das Untersuchte („Ultraschallkontrolle“).
      */
-    public static function worum(array $posten): string {
+    public static function worum(array $posten, bool $organ = true): string {
         $je = [];
         foreach ($posten as $x) {
             if ((string)$x['atext'] === '') continue;
             $je[$x['atext']] ??= [];
-            if (($z = self::zusatz((string)$x['zusatz'])) !== '' && !in_array($z, $je[$x['atext']], true)) $je[$x['atext']][] = $z;
+            if ($organ && ($z = self::zusatz((string)$x['zusatz'])) !== '' && !in_array($z, $je[$x['atext']], true)) $je[$x['atext']][] = $z;
         }
         return implode(', ', array_map(static fn($t, $z) => $t . match (count($z)) { 0 => '', 1 => ' ' . $z[0], default => ' (' . implode(', ', $z) . ')' }, array_map('strval', array_keys($je)), $je));
     }
@@ -896,7 +905,9 @@ final class Recall {
             $kennung = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
             $link = $url . '/a/' . $kennung;
             $posten = $this->alle("SELECT x.zusatz, a.text AS atext FROM posten x JOIN anlaesse a ON a.id = x.anlass WHERE x.rid = CAST(? AS INTEGER) AND x.stand = 'warte' ORDER BY x.id", [$rid]);
-            $job = $weg === 'mail' ? ['art' => 'mail', 'an' => [$an], 'betreff' => $e['betreff'], 'text' => $this->text($e['mail'], $link, $e, self::worum($posten)), 'abbestellen' => $link]
+            // Kam die Nummer oder Adresse nur aus einem Anliegen oder Fragebogen und hat sie niemand bestätigt, bleibt offen, woran erinnert wird
+            if (!($weg === 'mail' ? Verzeichnis::seineAdresse($p, $an) : Verzeichnis::seineNummer($p, $an))) $posten = [];
+            $job = $weg === 'mail' ? ['art' => 'mail', 'an' => [$an], 'betreff' => $e['betreff'], 'text' => $this->text($e['mail'], $link, $e, self::worum($posten, $this->organ())), 'abbestellen' => $link]
                 : ['art' => 'sms', 'an' => $an, 'text' => $this->sms($link, $e, $posten)];
             if (!str_contains($job['text'], $link)) {            // ältere eigene Texte: nie ohne Abmeldelink, und schon gar nicht leer
                 $this->anhalten(true, 'Angehalten: Im Text der ' . ($weg === 'mail' ? 'E-Mail' : 'SMS') . ' fehlt der Link zum Abbestellen. Bitte unter Einstellungen {{abbestellen}} in eine eigene Zeile schreiben.');

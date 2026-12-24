@@ -454,7 +454,7 @@ final class Patientenpost {
                 }
                 try {
                     $pw = $k->entschluesseln((string)$f['geheim'], 'patientenpost');
-                    $sms = $k->smsSenden($d['handy'], ($d['praxis'] !== '' ? $d['praxis'] : self::praxis($k)) . ': Das Passwort für Ihr Dokument per E-Mail lautet ' . $pw);
+                    $sms = $k->smsSenden($d['handy'], ($d['praxis'] !== '' ? $d['praxis'] : self::praxis($k)) . ': Ihr Passwort lautet ' . $pw);
                 } catch (\Throwable $e) {
                     $fehler('E-Mail verschickt, aber die SMS mit dem Passwort nicht (' . mb_substr($e->getMessage(), 0, 160) . '). Bitte erneut senden; der Patient bekommt dann eine neue E-Mail mit neuem Passwort.', 'SMS');
                     $fertig++;
