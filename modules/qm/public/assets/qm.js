@@ -461,4 +461,248 @@
     lager('sessionStorage', 'ks-meldung', null);
     try { const [t, ok] = JSON.parse(ksMeldung); if (t && window.Praxisherz) window.Praxisherz.meldung(t, ok, document.querySelector('.ks-leiste') || undefined); } catch (_) { /* nichts zu zeigen */ }
   }
+
+  // ---- Teambesprechung ----
+  // „Rückgängig“ nach Abschluss, Absage und Erledigen (BesprechungAnsicht::rueck): einmal zeigen, beim Neuladen nicht noch einmal.
+  document.querySelectorAll('form[data-bs-rueck]').forEach((f) => {
+    window.Praxisherz.rueckgaengig(f.dataset.bsRueck, () => f.requestSubmit(), +f.dataset.sekunden);
+    const u = new URL(location.href);
+    u.searchParams.delete('r');
+    history.replaceState(null, '', u);
+  });
+  // „am letzten Mittwoch“: Der Wochentag folgt dem gewählten ersten Termin.
+  document.querySelectorAll('select[data-bs-wochentag]').forEach((nr) => {
+    const tag = nr.form.elements.tag;
+    tag.addEventListener('change', () => {
+      const d = tag.valueAsDate;
+      if (!d || d.getUTCFullYear() < 2020) return;
+      const name = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'][d.getUTCDay()], n = d.getUTCDate();
+      [...nr.options].forEach((o) => { o.textContent = o.textContent.replace(/\S+$/, name); });
+      nr.value = n > new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate() - 7 ? 'L' : String(Math.ceil(n / 7));
+    });
+  });
+
+  // Die offene Besprechung: Felder speichern sich beim Tippen, andere PCs sehen es wenige Sekunden später. Der Server führt gleichzeitige Eingaben zusammen
+  // (Besprechung::mischen); dafür merkt sich jedes Feld seine Basis = was zuletzt vom Server kam bzw. dorthin ging.
+  const live = document.getElementById('bs-live');
+  if (live) (() => {
+    const P = window.Praxisherz, b = +live.dataset.b, vor = live.dataset.vor;
+    const stand = new WeakMap(), quelle = new WeakMap(), laeuft = new Map(), uhren = new WeakMap(), unklar = new WeakMap();   // unklar: geschickt, aber ohne Antwort – vielleicht trotzdem gespeichert
+    let fehler = null, wartend = false, gespeichert = 0;   // gespeichert: zählt mit, damit ein vor dem Speichern gelesener Stand nichts zurückdreht
+    const felder = (w) => [...w.querySelectorAll('[data-bs-feld]')];
+    const offen = (f) => f.value !== stand.get(f);
+    const offene = () => felder(live).filter((f) => offen(f) || laeuft.has(f));
+    const ol = live.querySelector('.bs-themen');
+
+    const senden = async (koerper, still) => {
+      let r;
+      try {
+        r = await fetch(basis + '/besprechung/tun', { method: 'POST', credentials: 'same-origin', keepalive: !!still, headers: { 'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf }, body: JSON.stringify({ b, vor, ...koerper }) });
+      } catch (_) { throw Object.assign(new Error('Keine Verbindung. Der Text wird gleich noch einmal gespeichert.'), { spaeter: true }); }
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw Object.assign(new Error(d.error || 'Das konnte nicht gespeichert werden (HTTP ' + r.status + ').'), { spaeter: r.status >= 500 });
+      return d;
+    };
+    const melden = (e, bei) => { if (fehler && fehler.isConnected && fehler.textContent === e.message) return; fehler = P.meldung(e.message, false, bei); };
+
+    const hoch = (f) => { if (f.tagName === 'TEXTAREA' && !(window.CSS && CSS.supports('field-sizing', 'content'))) { f.style.height = 'auto'; f.style.height = f.scrollHeight + 2 + 'px'; } };
+    /** Neuen Wert einsetzen, ohne dass die Schreibmarke springt. */
+    const setzen = (f, wert) => {
+      if (f.value === wert) return;
+      const an = document.activeElement === f && f.selectionStart != null ? [f.selectionStart, f.selectionEnd, f.value] : null;
+      f.value = wert;
+      if (an) {
+        const platz = (n) => wert.startsWith(an[2].slice(0, n)) ? n : Math.max(0, wert.length - (an[2].length - n));
+        f.setSelectionRange(platz(an[0]), platz(an[1]));
+      }
+      hoch(f);
+    };
+
+    const speichern = (f) => {
+      clearTimeout(uhren.get(f));
+      if (laeuft.has(f)) return laeuft.get(f).lauf.then(() => speichern(f));
+      if (!offen(f)) return Promise.resolve(true);
+      const wert = f.value;
+      const lauf = senden({ art: f.dataset.bsFeld, id: +f.dataset.id, basis: stand.get(f), wert, unklar: unklar.get(f) }).then((d) => {
+        unklar.delete(f);
+        if (f.value === wert) { stand.set(f, d.wert); setzen(f, d.wert); } else stand.set(f, wert);   // inzwischen weitergetippt: beim nächsten Speichern zusammenführen
+        if (d.anders) P.meldung('Das hat gerade jemand anders gewählt. Bitte noch einmal ansehen.', false, f);
+        else if (fehler) { fehler.remove(); fehler = null; }
+        return true;
+      }, (e) => {
+        melden(e, f);
+        if (e.spaeter) { unklar.set(f, [...new Set([...(unklar.get(f) || []), wert])].slice(-5)); uhren.set(f, setTimeout(() => speichern(f), 5000)); }
+        return false;
+      }).finally(() => { laeuft.delete(f); gespeichert++; });
+      laeuft.set(f, { lauf, wert });
+      return lauf;
+    };
+    const alles = async () => (await Promise.all(offene().map(speichern))).every(Boolean);
+
+    live.addEventListener('input', (e) => {
+      const f = e.target;
+      if (!f.dataset || !f.dataset.bsFeld) return;
+      hoch(f);
+      clearTimeout(uhren.get(f));
+      if (f.dataset.bsFeld !== 'bis') uhren.set(f, setTimeout(() => speichern(f), f.tagName === 'SELECT' ? 0 : 800));
+    });
+    live.addEventListener('focusout', (e) => { if (e.target.dataset && e.target.dataset.bsFeld) speichern(e.target); });
+    live.addEventListener('change', (e) => { if (e.target.dataset.bsFeld === 'bis' && (e.target.value === '' || e.target.value >= '2020')) speichern(e.target); });
+    window.addEventListener('pagehide', () => offene().forEach((f) => {
+      if (offen(f)) senden({ art: f.dataset.bsFeld, id: +f.dataset.id, basis: stand.get(f), wert: f.value, unklar: [...(unklar.get(f) || []), ...(laeuft.has(f) ? [laeuft.get(f).wert] : [])].slice(-5) }, true).catch(() => { /* Seite ist schon weg */ });
+    }));
+    window.addEventListener('beforeunload', (e) => { if (fehler && fehler.isConnected && offene().length) e.preventDefault(); });
+    // Formulare der Seite (Abschließen, Thema vorschlagen): erst alles Getippte speichern
+    document.addEventListener('submit', (e) => {
+      if (!e.target.closest('.bs') || !offene().length || e.defaultPrevented) return;
+      e.preventDefault();
+      const f = e.target, k = e.submitter;
+      alles().then((ok) => { if (ok) f.requestSubmit(k || undefined); });
+    });
+
+    // Frischen Stand einsetzen: je Teil (data-bs-k) nur bei Änderung; wo gerade jemand schreibt, bleibt der Teil stehen und nur andere Felder ziehen nach.
+    const herrichten = (el) => {
+      felder(el).forEach((f) => { stand.set(f, f.value); hoch(f); });
+      (el.matches('.bs-thema') ? [el] : [...el.querySelectorAll('.bs-thema')]).forEach((z) => { if (!vor && z.querySelector('textarea[data-bs-feld]')) z.querySelector('.bs-nr').append(P.griff()); });
+    };
+    const belegt = (el) => (el.contains(document.activeElement) && !!document.activeElement.dataset.bsFeld) || felder(el).some((f) => offen(f) || laeuft.has(f)) || !!el.querySelector('.loeschen-frage');
+    const angleichen = (alt, neu) => {
+      let ganz = true;
+      const schluessel = (el) => el.dataset.bsK || 'themen';
+      const da = new Map([...alt.children].map((el) => [schluessel(el), el]));
+      const folge = [];
+      [...neu.children].forEach((n) => {
+        const a = da.get(schluessel(n));
+        da.delete(schluessel(n));
+        if (!a) { const text = n.outerHTML; folge.push(n); quelle.set(n, text); n.dataset.frisch = '1'; return; }
+        folge.push(a);
+        if (a.matches('.bs-themen')) { ganz = angleichen(a, n) && ganz; return; }
+        const text = n.outerHTML;
+        if (quelle.get(a) === text) return;
+        if (belegt(a)) {
+          ganz = false;
+          felder(n).forEach((x) => { const f = a.querySelector('[data-bs-feld="' + x.dataset.bsFeld + '"][data-id="' + x.dataset.id + '"]'); if (f && !offen(f) && !laeuft.has(f)) { stand.set(f, x.value); setzen(f, x.value); } });
+          return;
+        }
+        quelle.set(n, text);
+        a.replaceWith(n);
+        folge[folge.length - 1] = n;
+        n.dataset.frisch = '1';
+      });
+      da.forEach((el) => { if (belegt(el)) ganz = false; else el.remove(); });
+      folge.forEach((el, i) => { if (alt.children[i] !== el) alt.insertBefore(el, alt.children[i] || null); });
+      alt.querySelectorAll('[data-frisch]').forEach((el) => { delete el.dataset.frisch; herrichten(el); });
+      return ganz;
+    };
+    /** Tastatur: Nach dem Austauschen steht der Fokus wieder auf demselben Knopf oder Feld. */
+    const mitFokus = (tun) => {
+      const a = document.activeElement, d = live.contains(a) ? a.dataset : null;
+      const wahl = d && (d.bsTun ? '[data-bs-tun="' + d.bsTun + '"]' : d.bsFeld ? '[data-bs-feld="' + d.bsFeld + '"]' : '');
+      const mehr = wahl ? (d.id ? '[data-id="' + d.id + '"]' : '') + (d.login ? '[data-login="' + d.login + '"]' : '') : '';
+      const zeile = d && a.closest('.bs-thema') ? a.closest('.bs-thema').dataset.bsK : '';
+      const marke = a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null;
+      tun();
+      if (!wahl || live.contains(document.activeElement)) return;
+      const z = live.querySelector(wahl + mehr) || (zeile && live.querySelector('[data-bs-k="' + zeile + '"] :is(textarea, button)'));
+      if (z) { z.focus({ preventScroll: true }); if (marke && z === a) z.setSelectionRange(marke[0], marke[1]); }
+    };
+    const einsetzen = (d) => {
+      const t = document.createElement('template');
+      t.innerHTML = d.html;
+      mitFokus(() => { live.dataset.marke = angleichen(live, t.content) ? d.marke : ''; });
+      if (vor) zeigen();
+    };
+
+    const tun = async (koerper, bei) => {
+      if (!(await alles())) return null;
+      const vorher = gespeichert;
+      try { const d = await senden(koerper); if (vorher === gespeichert) einsetzen(d); else await holen(); return d; } catch (e) { P.meldung(e.message, false, bei && bei.isConnected ? bei : live); return null; }
+    };
+    const RUECK = { weg: ['wieder', 'Von der Liste genommen.'], vertagen: ['heute', 'Vertagt auf den nächsten Termin.'], erledigt: ['offen', 'Aufgabe erledigt.'] };
+    const mitRueck = async (art, id, bei) => {
+      const d = await tun({ art, id }, bei);
+      if (d && RUECK[art]) P.rueckgaengig(RUECK[art][1], () => tun({ art: RUECK[art][0], id }));
+      return d;
+    };
+    live.addEventListener('click', async (e) => {
+      const k = e.target.closest('[data-bs-tun]');
+      if (!k || k.disabled) return;
+      const art = k.dataset.bsTun;
+      if (art === 'da') { tun({ art, login: k.dataset.login, an: k.dataset.an }, k); return; }
+      if (art === 'aufgabe') {
+        k.blur();
+        const d = await tun({ art, id: +k.dataset.id }, k);
+        const f = d && live.querySelector('[data-aufgabe="' + d.neu + '"] input');
+        if (f) f.focus();
+        return;
+      }
+      mitRueck(art, +k.dataset.id, k);
+    });
+
+    live.querySelectorAll(':scope > *, .bs-themen > *').forEach((el) => quelle.set(el, el.outerHTML));
+    herrichten(live);
+    if (!vor && ol.querySelector('textarea[data-bs-feld]')) P.ziehen(ol, { zeile: '.bs-thema', griff: '.zieh-griff', nurGriff: true, name: (z) => z.querySelector('h3').textContent,
+      fertig: (e) => { mitFokus(() => ol.insertBefore(e.zeile, e.vor)); tun({ art: 'ordnen', id: +e.zeile.dataset.id, vor: e.vor ? +e.vor.dataset.id : 0 }); } });
+
+    async function holen() {
+      if (document.hidden || wartend || laeuft.size) return;
+      wartend = true;
+      const vorher = gespeichert;
+      try {
+        const r = await fetch(basis + '/besprechung/stand?' + new URLSearchParams({ b, vor, marke: live.dataset.marke }), { credentials: 'same-origin', headers: { 'X-Praxisherz-Hintergrund': '1' } });
+        if (r.status !== 200) return;
+        const d = await r.json();
+        if (d.html && !laeuft.size && vorher === gespeichert) einsetzen(d);
+        if (d.fertig && !offene().length) location.href = d.fertig;
+        else if (d.fertig) melden(new Error('Die Besprechung wurde gerade abgeschlossen. Ihr letzter Text steht noch nicht im Protokoll, bitte kopieren und als Nachtrag eintragen.'), live);
+      } catch (_) { /* nächster Versuch gleich */ } finally { wartend = false; }
+    }
+    setInterval(holen, 4000);
+
+    // Vorführen: ein Thema groß; Pfeiltasten und Bild auf/ab (Fernbedienung) blättern
+    let an = +(location.hash.match(/^#t([0-9]+)$/) || [])[1] || 0;
+    const themen = () => [...ol.children];
+    function zeigen() {
+      const alle = themen();
+      let i = alle.findIndex((z) => +z.dataset.id === an);
+      if (i < 0) i = 0;
+      alle.forEach((z, n) => z.classList.toggle('an', n === i));
+      if (!alle.length) return;
+      an = +alle[i].dataset.id;
+      const nr = live.querySelector('[data-bs-nr]'), uhr = live.querySelector('[data-bs-uhr]'), weiter = live.querySelector('[data-bs-weiter]'), spaeter = live.querySelector('[data-bs-vertagen]');
+      if (nr) nr.textContent = i + 1;
+      if (uhr) uhr.textContent = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr';
+      if (weiter) weiter.textContent = i < alle.length - 1 ? 'Nächstes Thema' : 'Zum Abschluss';
+      if (spaeter) spaeter.textContent = alle[i].classList.contains('vertagt') ? 'Doch heute' : 'Vertagen';
+      live.querySelectorAll('[data-bs-zu]').forEach((p) => { if (+p.dataset.bsZu === an) p.setAttribute('aria-current', 'true'); else p.removeAttribute('aria-current'); });
+      history.replaceState(null, '', '#t' + an);
+      felder(alle[i]).forEach(hoch);
+    }
+    const gehe = (n) => {
+      const alle = themen(), i = alle.findIndex((z) => +z.dataset.id === an) + n;
+      if (i < 0) return;
+      if (i < alle.length) { an = +alle[i].dataset.id; zeigen(); } else alles().then((ok) => { const w = live.querySelector('[data-bs-weiter]'); if (ok && w) location.href = w.dataset.ende; });
+    };
+    if (vor) {
+      live.classList.add('js');
+      zeigen();
+      setInterval(zeigen, 15000);
+      live.addEventListener('click', async (e) => {
+        if (e.target.closest('[data-bs-weiter]')) gehe(1);
+        else if (e.target.closest('[data-bs-zu]')) { an = +e.target.closest('[data-bs-zu]').dataset.bsZu; zeigen(); }
+        else if (e.target.closest('[data-bs-vertagen]')) {
+          const z = ol.querySelector('.an');
+          if (z.classList.contains('vertagt')) tun({ art: 'heute', id: +z.dataset.id });
+          else if (await mitRueck('vertagen', +z.dataset.id) && z.dataset.id !== themen()[themen().length - 1].dataset.id) gehe(1);
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+        const tippt = e.target.closest('input, textarea, select');
+        const n = { PageDown: 1, PageUp: -1, ArrowRight: tippt ? 0 : 1, ArrowLeft: tippt ? 0 : -1 }[e.key];
+        if (n) { e.preventDefault(); if (n > 0 && themen().findIndex((z) => +z.dataset.id === an) === ol.children.length - 1) return; if (tippt) tippt.blur(); gehe(n); }
+        else if (e.key === 'Escape') { if (tippt) tippt.blur(); else live.querySelector('.bs-vkopf a').click(); }
+      });
+    }
+  })();
 })();

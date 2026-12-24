@@ -30,6 +30,12 @@ class Dienstordner(unittest.TestCase):
         pfade = dict(strenge_dienste('dokumente'))[WURZEL / 'modules/dokumente/systemd/praxisherz-dokumente-post.service']
         self.assertIn('-/var/spool/praxisherz/austausch/dokumente_qm', pfade.split())
 
+    def test_personal_meldet_abwesende(self):
+        """Urlaub::abwesendMelden läuft auch im Erinnerungsdienst: Dokumente, Telefon und QM (Teambesprechung)."""
+        pfade = dict(strenge_dienste('personal'))[WURZEL / 'modules/personal/systemd/praxisherz-personal-erinnern.service'].split()
+        for o in ('dokumente_personal', 'personal_telefon', 'personal_qm'):
+            self.assertIn('-/var/spool/praxisherz/austausch/' + o, pfade)
+
     def test_fragebogen_abgleich_darf_nachrichten_schicken(self):
         pfade = dict(strenge_dienste('fragebogen'))[WURZEL / 'modules/fragebogen/systemd/praxisherz-fragebogen-abgleich.service']
         self.assertIn('-/var/spool/praxisherz/nachrichten/fragebogen', pfade.split())

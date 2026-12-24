@@ -27,4 +27,4 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/praxisherz/personal -/var/spool/praxisherz/arbeitsplatz/personal -/var/spool/praxisherz/nachrichten/personal -/var/spool/praxisherz/austausch/personal_tasks -/var/spool/praxisherz/austausch/dokumente_personal -/var/spool/praxisherz/austausch/personal_telefon -/var/spool/praxisherz/austausch/fragebogen_personal -/var/spool/praxisherz/austausch/personal_signatur -/var/spool/praxisherz/austausch/homepage_personal
+ReadWritePaths=/var/lib/praxisherz/personal -/var/spool/praxisherz/arbeitsplatz/personal -/var/spool/praxisherz/nachrichten/personal -/var/spool/praxisherz/austausch/personal_tasks -/var/spool/praxisherz/austausch/dokumente_personal -/var/spool/praxisherz/austausch/personal_telefon -/var/spool/praxisherz/austausch/personal_qm -/var/spool/praxisherz/austausch/fragebogen_personal -/var/spool/praxisherz/austausch/personal_signatur -/var/spool/praxisherz/austausch/homepage_personal

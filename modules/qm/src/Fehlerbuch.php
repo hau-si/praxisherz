@@ -224,15 +224,6 @@ final class Fehlerbuch {
         });
     }
 
-    // ---- Protokoll der Teambesprechung ----------------------------------------------------------------------------------------
-
-    /** Inhalt des Gerüsts „Teambesprechung“ mit den offenen Punkten unter „Rückmeldungen, Beschwerden und Fehler“ – ohne Namen. */
-    public static function insProtokoll(string $inhalt): string {
-        $punkte = '';
-        foreach (self::teamListe() as $e) $punkte .= '<li>' . qm_h(str_replace("\n", ' ', $e['text'])) . ' (' . self::ARTEN[$e['art']][0] . ', ' . self::BEREICHE[$e['bereich']][0] . ', ' . Ansicht::d($e['tag']) . ')</li>';
-        return $punkte === '' ? $inhalt : str_replace('<li>' . Gerueste::PUNKT_FEHLER . '</li>', '<li>' . Gerueste::PUNKT_FEHLER . '<ul>' . $punkte . '</ul></li>', $inhalt);
-    }
-
     // ---- Hinweise (Morgenübersicht) -----------------------------------------------------------------------------------------
 
     /** Zähler am Knopf: neue Einträge und überfällige Maßnahmen, gleich gezählt wie in der Seitenleiste (hinweise). */

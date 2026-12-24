@@ -146,6 +146,8 @@ putenv('PRAXISHERZ_DOKUMENTE_TELEFON=' . $daten . '/austausch/dokumente_telefon'
 // Dienstplan (Personal) und Arbeitsplätze (Aufgaben) teilen sich einen Austauschordner.
 putenv('PRAXISHERZ_AUSTAUSCH_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_qm');   // QM liest die Zahlen der Patientenbefragung
 putenv('PRAXISHERZ_AUSTAUSCH_DOKUMENTE=' . $daten . '/austausch/dokumente_qm');   // QM: Messdaten der Kühlschränke aus E-Mails
+putenv('PRAXISHERZ_QM_PERSONAL=' . $daten . '/austausch/personal_qm');   // QM: Abwesende in der Teambesprechung
+putenv('PRAXISHERZ_PERSONAL_AUSTAUSCH_QM=' . $daten . '/austausch/personal_qm');
 putenv('PRAXISHERZ_AUSTAUSCH_SIGNATUR=' . $daten . '/austausch/fragebogen_signatur');   // Datenschutz-Unterschrift in Fragebogen und Signatur
 putenv('PRAXISHERZ_SIGNATUR_AUSTAUSCH_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_signatur');
 putenv('PRAXISHERZ_PERSONAL_AUSTAUSCH=' . $daten . '/austausch/personal_tasks');
