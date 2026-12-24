@@ -1,5 +1,10 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.111
+
+- Nur die automatische Prüfung: Der Test sucht sich für die nachgestellte Übersetzung einen wirklich freien Netzwerk-Port und versucht es bei einem belegten erneut. Vorher konnte er zufällig scheitern
+  und eine Veröffentlichung aufhalten. Am Modul selbst ändert sich nichts.
+
 ## 0.1.0-beta.110
 
 - **Geri-Assessment auf einer Seite:** Barthel-Index in den Spalten „geht“, „mit Hilfe“ und „geht nicht“, Gehzeit mit Stoppuhr, Stürze und Uhrentest. Ein Klick in T2med öffnet es mit dem Patienten,
