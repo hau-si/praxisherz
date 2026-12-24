@@ -181,6 +181,22 @@ check(!str_contains($bert->get('/')->body, '/verwaltung/hausbesuche'), 'ohne Rec
 $log = (string)file_get_contents($env->audit->path());
 check(str_contains($log, 'hausbesuch-erledigt') && !preg_match('/Muster|Beispiel, |Sturz|Labor/u', $log), 'Protokoll ohne Patientendaten');
 
+// ---- Andere Person hinter derselben Patientennummer, einzelner Patient gelöscht: der Besuch geht sofort mit, nicht erst mit dem nächtlichen Aufräumen ----
+$pia = Verzeichnis::speichern(0, ['nummer' => '77', 'vorname' => 'Pia', 'nachname' => 'Vorher', 'geburt' => '01.02.1950', 'tel' => ['']], 'patient', 'Test');
+$ute = $pat('78', 'Ute', 'Probe');
+$vorAll = Hausbesuche::stand($env->db);
+$bp = $h->vormerken($pia, ['tag' => 'heute', 'grund' => 'Wunde ansehen', 'dringend' => true, 'danach' => 'Rezept'], 'Carla')['id'];
+$h->vormerken($ute, ['tag' => 'heute', 'grund' => 'Blutdruck'], 'Carla');
+check(Hausbesuche::stand($env->db)['heute'] === $vorAll['heute'] + 2, 'beide vorgemerkt');
+Verzeichnis::importAblegen("Patientennummer;Vorname;Nachname;Geburtsdatum;Telefon (Privat);E-Mail\n77;Max;Nachfolger;09.09.1980;;\n");
+$adm->post('/verwaltung/patienten', ['aktion' => 'import-anwenden', 'wahl' => 't2med']);
+$jetzt77 = Verzeichnis::nachPatientennummer('77');
+check($jetzt77['nachname'] === 'Nachfolger' && $h->offenFuer((int)$jetzt77['rid']) === null && $h->besuch($bp) === null, 'der neue Patient erbt keinen Besuch');
+check(Hausbesuche::stand($env->db)['heute'] === $vorAll['heute'] + 1 && Hausbesuche::stand($env->db)['dringend'] === $vorAll['dringend'], 'Startseite zählt ihn sofort nicht mehr: ' . json_encode(Hausbesuche::stand($env->db)));
+check((int)(new PDO("sqlite:$dir/hausbesuche.sqlite"))->query("SELECT COUNT(*) FROM besuche WHERE grund LIKE '%Wunde%'")->fetchColumn() === 0, 'auch der Grund ist weg');
+$adm->post('/verwaltung/patienten', ['aktion' => 'loeschen', 'rid' => (string)$ute]);
+check(Hausbesuche::stand($env->db)['heute'] === $vorAll['heute'], 'einzeln gelöscht: sofort weg');
+
 // ---- Alle Patienten gelöscht: kein Grund und keine Aufgabe bleibt zurück ----
 $adm->post('/verwaltung/patienten', ['aktion' => 'alle-loeschen', 'bestaetigung' => Praxisherz\Core\PatientenSeite::LOESCHEN_TEXT]);
 check($h->zahlen() === ['offen' => 0, 'erledigt' => 0] && Hausbesuche::stand($env->db) === ['heute' => 0, 'dringend' => 0, 'danach' => 0], 'mit den Patienten gehen ihre Besuche');

@@ -38,6 +38,9 @@ $v::auskunftSpeichern($max, 0, ['name' => 'Anna Beispiel', 'art' => 'ehe', 'art_
 $v::auskunftSpeichern($max, 0, ['name' => 'Tom Muster', 'art' => 'kind', 'telefon' => '030 7778889', 'umfang' => 'termine'], 'Test');
 $heim = $v::speichern(0, ['name' => 'Pflegeheim Beispielberg', 'kurz' => 'APH Beispielberg', 'gruppe' => 'Pflegeheim', 'telefon' => '030 5550000'], 'fest', 'Test');
 $v::heimSetzen($max, $heim, 0, '112', 'Test'); $v::notizSpeichern($max, 'hört schlecht', 'Test');'''
+MERKBLATT = r'''[, $root, $daten] = $argv; putenv("PRAXISHERZ_DATEN=$daten"); putenv("PRAXISHERZ_SUITE_HILFE=$root/core/php/modul/Praxisherz.php");
+require $root . '/modules/dokumente/src/bootstrap.php'; require $root . '/modules/dokumente/tests/hilfe.php'; PraxisherzDokumente\Speicher::$data = $daten;
+PraxisherzDokumente\Merkblatt::hochladen(dk_text_pdf([['Beispiel']]), 'Rückenübungen.pdf', 0, ['login' => 'anna', 'name' => 'Anna Beispiel']);'''
 
 
 @unittest.skipUnless(sync_playwright and shutil.which('php'), 'Playwright oder php fehlt')
@@ -149,21 +152,28 @@ class T2medKontakt(unittest.TestCase):
         self.assertEqual(self.mit(self.T2MED).locator('.pk-t2med', has_text='max2@example.org').count(), 1)
 
     def test_alles_zugleich(self):
-        """Heim, Auskunft, Recall, Notiz, T2med-Frage und „Daten prüfen“ an einer Karte: jedes einmal, Fragen unten, nichts zu breit."""
+        """Heim, Auskunft, Recall, Notiz, T2med-Frage, „Daten prüfen“, Hausbesuch und Merkblatt an einer Karte: jedes einmal, Fragen unten, nichts zu breit."""
         subprocess.run(['php', 'scripts/modul-vorschau/init-recall.php', f'{self.tmp}/module'], cwd=ROOT, check=True, capture_output=True, timeout=30)
         subprocess.run(['php', '-r', VOLL, '--', str(ROOT), f'{self.tmp}/module/patienten'], check=True, capture_output=True, timeout=30)
+        subprocess.run(['php', '-r', MERKBLATT, '--', str(ROOT), f'{self.tmp}/module/dokumente'], check=True, capture_output=True, timeout=30)
+        os.makedirs(f'{self.tmp}/module/hausbesuche', mode=0o700, exist_ok=True)
         self.stand(leeren=1)
         self.stand(handy='0170 5550001', email='max@example.org')
-        for breite in (1440, 390):
+        for breite in (1440, 1024, 390):
             with self.subTest(breite=breite):
                 pg = self.mit(self.T2MED, breite)
                 k = pg.locator('.patient-karte').first
                 k.locator('.pk-recall li').first.wait_for()
                 k.locator('.pk-pruef').first.wait_for()
-                self.assertEqual([k.locator(x).count() for x in ('.pk-heim', '.pk-ausk', '.pk-recall', '.pk-notiz', '.pk-pruef', '.pk-t2med')], [1, 1, 1, 1, 1, 2])
+                k.locator('.pk-besuch').first.wait_for()
+                self.assertEqual([k.locator(x).count() for x in ('.pk-heim', '.pk-ausk', '.pk-recall', '.pk-notiz', '.pk-pruef', '.pk-besuch', '.pk-merkknopf', '.pk-t2med')], [1, 1, 1, 1, 1, 1, 1, 2])
+                rand = k.bounding_box()
+                for x in k.locator('button:visible, a:visible').all():
+                    b = x.bounding_box()
+                    self.assertLessEqual(b['x'] + b['width'], rand['x'] + rand['width'] + 1, x.inner_text())
                 oben = [k.locator(x).first.bounding_box()['y'] for x in ('.pk-heim', '.pk-ausk', '.pk-recall li', '.pk-notiz', '.pk-t2med')]
                 self.assertEqual(oben, sorted(oben))
-                self.assertLess(k.bounding_box()['height'], 380 if breite > 390 else 760)
+                self.assertLess(k.bounding_box()['height'], 380 if breite > 1024 else 760)
                 self.fertig(pg)
 
     def test_nach_daten_pruefen(self):

@@ -56,6 +56,12 @@ final class Patientenpost {
         return $z === null ? null : self::handyAusTelefonen($z);
     }
 
+    /** Gehört Nummer oder Adresse nicht (nur) dem Patienten (Verzeichnis::fremderKontakt der Basis; ältere Basis: unbekannt)? */
+    public static function fremd(array $e, string $kontakt): ?array {
+        if ($kontakt === '') return null;
+        try { $v = \PraxisherzPatienten::verzeichnis(); return $v && method_exists($v, 'fremderKontakt') ? $v::fremderKontakt($e, $kontakt) : null; } catch (\PDOException) { return null; }
+    }
+
     /** Ohne eigenes Handyfeld im Verzeichnis: erste Handynummer unter den Telefonnummern (aus dem Telefonbuch eingelesen) nehmen. */
     public static function handyAusTelefonen(array $z): array {
         if (trim((string)($z['handy'] ?? '')) !== '') return $z;

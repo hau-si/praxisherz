@@ -33,7 +33,7 @@ final class Neuigkeiten {
 
     /**
      * Hinweise, die nach $gelesen dazukamen (ohne Angabe nur die der jüngsten Version mit passenden Hinweisen), höchstens $max. $module: Modul-IDs, auf die das Konto
-     * Zugriff hat; Punkte mit modul = „admin“ sieht nur die Verwaltung, Punkte ohne Modul alle.
+     * Zugriff hat; dazu seine Rechte der Basis als „core:<recht>“; Punkte mit modul = „admin“ sieht nur die Verwaltung, Punkte ohne Modul alle.
      * @param list<string> $module
      * @return list<array{titel:string,text:string,link:string,modul:string}>
      */

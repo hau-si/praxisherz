@@ -74,11 +74,12 @@ final class Karte {
         return $out;
     }
 
-    /** Gültige Handynummern des Eintrags, die eingetragene zuerst: Kennung → [Nummer, Anzeige]. */
+    /** Gültige Handynummern des Eintrags, die eingetragene zuerst: Kennung → [Nummer, Anzeige]. Nie die eines Heims, auch wenn sie beim Patienten steht. */
     private static function handys(array $e): array {
         $out = [];
         foreach ([(string)($e['handy'] ?? ''), ...array_map('strval', (array)($e['telefone'] ?? []))] as $roh) {
             $nr = Sms::handy($roh);
+            if (Verzeichnis::festName($nr) !== '') continue;
             if ($nr !== '' && (str_starts_with($nr, '+49') || $roh === ($e['handy'] ?? ''))) $out[substr(hash('sha256', $nr), 0, 12)] ??= [$nr, trim($roh)];
             // lesbar geschrieben wie in der Liste („0151 23456789“ statt „+4915…“)
             if ($nr !== '' && isset($out[$id = substr(hash('sha256', $nr), 0, 12)]) && !str_starts_with(trim($roh), '+')) $out[$id][1] = trim($roh);

@@ -531,6 +531,7 @@ final class Web {
                         return Response::redirect($this->modules->starterMap()['signatur'] . '/?auskunft=' . Auskunft::padAuftrag($rid, $aid, $wer));
                     case 'loeschen':
                         Verzeichnis::entfernen($rid, $wer);
+                        $this->besucheAufraeumen();
                         $this->audit->write((string)$this->session['login'], 'verzeichnis-eintrag-geloescht', '');
                         $this->flash('Gelöscht.');
                         return Response::redirect($ziel);
@@ -557,6 +558,7 @@ final class Web {
                     case 'import-anwenden':
                         $regel = Verzeichnis::regeln()['abweichend'];
                         $erg = Verzeichnis::abgleich(true, $r->field('wahl', 10) ?: ($regel !== 'fragen' ? $regel : 't2med'), $r->field('fehlende', 2) === '1', $wer);
+                        $this->besucheAufraeumen();
                         $this->audit->write((string)$this->session['login'], 'verzeichnis-eingelesen', (string)$erg['zeilen']);
                         $this->flash('Eingelesen: ' . $erg['neu'] . ' neu, ' . $erg['geaendert'] . ' geändert.' . ($erg['ersetzt'] > 0 ? ' Bei ' . $erg['ersetzt'] . ($erg['ersetzt'] === 1 ? ' Patientennummer' : ' Patientennummern') . ' steht jetzt eine andere Person, die früheren Angaben sind entfernt.' : ''));
                         return Response::redirect($p);
@@ -757,6 +759,9 @@ final class Web {
     // ---- Hausbesuche (Praxis → Hausbesuche; Recht „core:hausbesuche“, MFA vorgewählt) ----------------------------------
 
     private function darfHausbesuche(): bool { return in_array('hausbesuche', $this->users->basisRechte((int)$this->session['user_id']), true); }
+
+    /** Patienten gelöscht oder andere Person hinter der Nummer: ihre Besuche, Gründe und Aufgaben gehen gleich mit (der Dienst räumt nur einmal am Tag auf). */
+    private function besucheAufraeumen(): void { if (is_file($this->config->dataDir . '/hausbesuche.sqlite')) $this->hausbesuchBuch()->aufraeumen(); }
 
     private function hausbesuchBuch(): Hausbesuche { return new Hausbesuche($this->db, new Zeiten($this->db), $this->config->dataDir); }
 
@@ -2421,7 +2426,7 @@ final class Web {
         $uid = (int)$this->session['user_id'];
         $neu = new Neuigkeiten($this->config->root . '/neuigkeiten.json');
         if ($neu->stand() === '') return '';
-        $punkte = $neu->seit($this->db->setting('neu.gelesen.' . $uid), array_map('strval', array_keys($this->users->access($uid))), (int)$this->session['user_admin'] === 1);
+        $punkte = $neu->seit($this->db->setting('neu.gelesen.' . $uid), [...array_map('strval', array_keys($this->users->access($uid))), ...array_map(static fn(string $r): string => 'core:' . $r, $this->users->basisRechte($uid))], (int)$this->session['user_admin'] === 1);
         if (!$punkte) return '';
         $o = '<section class="card" id="was-neu"><div class="neu-kopf"><h2>Neu in Praxisherz</h2><form method="post" action="/neu/gelesen">' . V::csrf($this->session['csrf'])
             . '<button class="secondary small">Gelesen</button></form></div><ul class="neu-liste">';

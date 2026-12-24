@@ -351,6 +351,21 @@ $o = $neu(['art' => 'rezept', 'text' => 'x', 'name' => 'Unbekannt Verstanden', '
 check(str_contains(Sofort::angebote($anna, $eins($o))['wem'], 'Tanja Beispiel'), 'auch ohne zugeordneten Patienten');
 foreach ([$t, $w, $g, $o] as $id) Vorgaenge::verschieben($id, 'papierkorb');
 
+// ---- Stationshandy des Heims: wie bei der Auskunftsperson, und nie als Handynummer des Bewohners ----
+zentral("$dir/patienten", static function (string $v): void {
+    $heim = $v::speichern(0, ['name' => 'Seniorenheim Beispiel', 'kurz' => 'SH Beispiel', 'symbol' => 'pflegeheim', 'telefon' => '030 5550100', 'fax' => '', 'email_fest' => '', 'kim' => '', 'anschrift' => ''], 'fest', 'Test');
+    $wb = $v::bereichSpeichern($heim, 0, ['name' => 'Wohnbereich 1', 'kurz' => 'WB 1', 'telefon' => '0175 1112229', 'fax' => ''], 'Test');
+    $v::heimSetzen((int)$v::nachPatientennummer('4711')['rid'], $heim, $wb, '12', 'Test');
+});
+$s = $neu(['art' => 'rezept', 'text' => 'Ramipril 5 mg', 'telefon' => '0175 1112229']);
+Vorgaenge::patientWaehlen($anna, $s, '4711');
+$x = Sofort::angebote($anna, $eins($s));
+check($x['sofort'] === null && $x['karte'] !== '' && str_contains($x['wem'], 'SH Beispiel'), 'Heim ruft an: kein Versand mit einem Klick: ' . json_encode($x, JSON_UNESCAPED_UNICODE));
+check(!str_contains($h = $html($anna, $s), 'vorgang-sofort') && str_contains($h, 'Die Nummer gehört SH Beispiel'), 'am Feld steht, wem die Nummer gehört');
+$p = Sofort::patient($anna, $eins($s));
+check($p !== null && !PraxisherzTelefon\Verzeichnis::handyUebernehmen($eins($s), $p) && PraxisherzTelefon\Verzeichnis::nummerFehlt($eins($s), $p) === '', 'die Nummer der Station wird nie beim Bewohner eingetragen');
+Vorgaenge::verschieben($s, 'papierkorb');
+
 // Keine Namen und Nummern in Adressen der Seite und in den Hinweisen für die Startseite
 $o = $web('/telefon/?bereich=neu', 'anna', 'vorgaenge,waehlen')[2];
 check(preg_match('/(href|action)="[^"]*(Mustermann|Probe|0170|1234567)/', $o) === 0, 'keine Patientendaten in Adressen');

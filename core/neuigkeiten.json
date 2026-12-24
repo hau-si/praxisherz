@@ -6,7 +6,7 @@
         "titel": "Hausbesuche",
         "text": "Alle Besuche nach Heim und Ort, am Handy abhaken, anrufen und hinfinden. Vormerken mit einem Klick an der Patientenkarte.",
         "link": "/verwaltung/hausbesuche",
-        "modul": ""
+        "modul": "core:hausbesuche"
       },
       {
         "titel": "Befund mitteilen",

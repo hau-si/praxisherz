@@ -646,6 +646,20 @@ final class Verzeichnis {
         return null;
     }
 
+    /**
+     * Gehört diese Handynummer oder E-Mail-Adresse nicht (nur) dem Patienten? null = seine eigene oder unbekannt. fest = Heim, Pflegedienst …: dorthin geht nie eine
+     * Nachricht für ihn, auch wenn sie als seine eigene eingetragen ist; sonst eine Auskunftsperson (auch eine frühere) mit derselben Nummer: vorher fragen.
+     * @return ?array{wem:string, fest:bool}
+     */
+    public static function fremderKontakt(array $e, string $kontakt): ?array {
+        $mail = str_contains($kontakt, '@') ? self::email($kontakt) : '';
+        $w = $mail === '' ? self::festZurNummer($kontakt, 'telefon') : (array_values(array_filter(self::festWege(), static fn(array $w): bool => self::email((string)$w['email']) === $mail))[0] ?? null);
+        if ($w) return ['wem' => (string)$w['benennung'], 'fest' => true];
+        if ($mail !== '' || !self::auskunftNummer((int)($e['rid'] ?? 0), $kontakt)) return null;
+        foreach (self::auskunftZurNummer($kontakt, 50) as $a) if ($a['rid'] === (int)$e['rid']) return ['wem' => $a['name'], 'fest' => false];
+        return ['wem' => 'einer früheren Auskunftsperson', 'fest' => false];
+    }
+
     /** Gruppen der festen Nummern mit Anzahl (Apotheke => 2 …), nach Namen sortiert. */
     public static function gruppen(): array {
         $db = self::db();
@@ -1559,8 +1573,8 @@ final class Verzeichnis {
         $h = self::herkunft($e);
         $mail = self::email(self::text($m['email'] ?? '', self::EMAIL_MAX));
         if ($mail !== '' && $mail !== $e['email']) { $felder['email'] = $mail; $h['email'] = [$modul, $jetzt]; $was[] = 'E-Mail'; }
-        // Aus dem Telefon (Rückrufnummer eines Anliegens): Gehört die Nummer einer Auskunftsperson des Patienten, wird sie nie seine eigene.
-        $fremd = static fn(string $n): bool => $n !== '' && $modul === 'telefon' && self::auskunftNummer($rid, $n);
+        // Aus dem Telefon (Rückrufnummer eines Anliegens): Gehört die Nummer einer Auskunftsperson des Patienten oder einem Heim, wird sie nie seine eigene.
+        $fremd = static fn(string $n): bool => $n !== '' && $modul === 'telefon' && self::fremderKontakt(['rid' => $rid], $n) !== null;
         $handy = self::handy(self::text($m['handy'] ?? '', 40));
         if ($handy !== '' && !$fremd($handy) && $handy !== $e['handy']) { $felder['handy'] = $handy; $h['handy'] = [$modul, $jetzt]; $was[] = 'Handy'; }
         // weitere Telefonnummer des Patienten (z. B. die Rückrufnummer aus einem Anliegen): kommt nur dazu, ersetzt nie eine vorhandene
@@ -1668,8 +1682,8 @@ final class Verzeichnis {
 
     /**
      * Was für diesen Patienten in T2med noch fehlt, höchstens ein Wert je Feld: feld, wert, kennung, zeit. Nur mit Patientennummer und Geburtsdatum (ohne sie
-     * lässt sich in T2med nichts sicher zuordnen) und nur, was so auch im Verzeichnis gilt. Nie die Nummer einer Auskunftsperson, auch wenn sie als Handynummer des
-     * Patienten eingetragen ist. Schon gemeldet, aber noch nicht übernommen: zählt als erledigt.
+     * lässt sich in T2med nichts sicher zuordnen) und nur, was so auch im Verzeichnis gilt. Nie die Nummer einer Auskunftsperson oder eines Heims, auch wenn sie als
+     * Handynummer des Patienten eingetragen ist. Schon gemeldet, aber noch nicht übernommen: zählt als erledigt.
      * @return list<array{feld:string,wert:string,kennung:string,zeit:int}>
      */
     public static function t2medOffen(array $e): array {
@@ -1678,7 +1692,7 @@ final class Verzeichnis {
         $st = $db->prepare("SELECT feld, wert, zeit FROM t2med_offen WHERE rid = ? AND stand = '' ORDER BY feld DESC");
         $st->execute([(int)$e['rid']]);
         $o = array_values(array_filter($st->fetchAll(), static fn(array $z): bool => isset(self::T2MED_FELDER[$z['feld']]) && self::t2Gilt($e, (string)$z['feld']) === $z['wert']
-            && !($z['feld'] === 'handy' && self::auskunftNummer((int)$e['rid'], (string)$z['wert']))));          // die Nummer der Tochter ist nie die des Patienten
+            && self::fremderKontakt($e, (string)$z['wert']) === null));          // die Nummer der Tochter oder des Heims ist nie die des Patienten
         if (!$o) return [];
         $weg = [];
         foreach (array_slice(@glob(self::$meldungen . '/*.json') ?: [], 0, 200) as $datei) {

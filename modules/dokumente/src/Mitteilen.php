@@ -7,7 +7,7 @@ namespace PraxisherzDokumente;
  *
  * Es gibt nur die vier Texte aus Praxis → Texte und Signatur (Texte::FEST befund_…); sie kennen keinen Platzhalter für Name, Befund oder Werte, und am
  * Dokument lässt sich nichts dazuschreiben. SMS nur mit eingetragener Einwilligung in SMS, E-Mail nur mit der in E-Mails (Praxis → Verzeichnis); ist sie nur
- * mündlich vermerkt, fragt Praxisherz vor der E-Mail noch einmal – wie beim Versand von Dokumenten. Mitteilen darf die Anmeldung erst nach dem Vidieren,
+ * mündlich vermerkt, fragt Praxisherz vor der E-Mail noch einmal – wie beim Versand von Dokumenten. Nie an Nummer oder Adresse eines Heims. Mitteilen darf die Anmeldung erst nach dem Vidieren,
  * Ärztin oder Arzt jederzeit. Gemerkt wird je Nachricht nur: welcher Text, welcher Weg, wann, wer und ob sie hinausging.
  */
 final class Mitteilen {
@@ -58,16 +58,19 @@ final class Mitteilen {
         $bereit = $k->nachrichtenBereit();
         $handy = \PraxisherzModul::handy((string)($e['handy'] ?? ''));
         $email = filter_var(trim((string)($e['email'] ?? '')), FILTER_VALIDATE_EMAIL) ?: '';
+        [$fs, $fm] = [Patientenpost::fremd($e, $handy), Patientenpost::fremd($e, $email)];
         $sms = match (true) {
             !$bereit['sms'] => $zu('SMS ist nicht eingerichtet.'),
             $handy === '' => $zu('Keine Handynummer im Verzeichnis.'),
+            $fs['fest'] ?? false => $zu('Die Handynummer gehört ' . $fs['wem'] . '.'),
             ($e['einw_sms'] ?? '') === 'nein' => $zu('Der Patient möchte keine SMS.'),
             ($e['einw_sms'] ?? '') !== 'ja' => $zu('Einwilligung für SMS fehlt.'),
-            default => ['an' => $handy, 'grund' => '', 'frage' => ''],
+            default => ['an' => $handy, 'grund' => '', 'frage' => $fs ? 'Nummer gehört auch ' . $fs['wem'] . '. Senden?' : ''],
         };
         $mail = match (true) {
             !$bereit['mail'] => $zu('E-Mail ist nicht eingerichtet.'),
             $email === '' => $zu('Keine E-Mail-Adresse im Verzeichnis.'),
+            $fm['fest'] ?? false => $zu('Die E-Mail-Adresse gehört ' . $fm['wem'] . '.'),
             ($e['einw'] ?? '') === 'nein' => $zu('Der Patient möchte keine E-Mails.'),
             ($e['einw'] ?? '') !== 'ja' => $zu('Einwilligung für E-Mail fehlt.'),
             default => ['an' => $email, 'grund' => '', 'frage' => Patientenpost::ohneRueckfrage($e) ? '' : 'Nur mündlich zugestimmt. Senden?'],
@@ -75,7 +78,7 @@ final class Mitteilen {
         $telefon = '';
         foreach ([...(array)($e['telefone'] ?? []), (string)($e['handy'] ?? '')] as $t) if ($telefon === '' && preg_match('/^\+?[0-9]{5,20}$/D', $n = (string)preg_replace('/[^0-9+]/', '', is_array($t) ? (string)($t['nummer'] ?? '') : (string)$t))) $telefon = $n;
         return ['sicher' => true, 'weg' => $sms['an'] !== '' ? 'sms' : ($mail['an'] !== '' ? 'mail' : ''), 'sms' => $sms, 'mail' => $mail, 'telefon' => $telefon,
-            'bogen' => isset($k->menue()['apps']['/fragebogen/']) && ($handy !== '' || $email !== '') && ($e['einw_sms'] ?? '') !== 'nein' && ($e['einw'] ?? '') !== 'nein'];
+            'bogen' => isset($k->menue()['apps']['/fragebogen/']) && (($handy !== '' && !($fs['fest'] ?? false)) || ($email !== '' && !($fm['fest'] ?? false))) && ($e['einw_sms'] ?? '') !== 'nein' && ($e['einw'] ?? '') !== 'nein'];
     }
 
     /**
@@ -100,7 +103,7 @@ final class Mitteilen {
         $l = self::lage($k, $d);
         if (!$l['sicher']) throw new \InvalidArgumentException('Der Patient ist nicht sicher zugeordnet. Es wurde nichts verschickt.');
         if ($l[$weg]['an'] === '') throw new \InvalidArgumentException($l[$weg]['grund'] . ' Es wurde nichts verschickt.');
-        if ($l[$weg]['frage'] !== '' && !in_array('muendlich', $gezeigt, true)) throw new \InvalidArgumentException('Der Patient hat nur mündlich zugestimmt. Bitte die Rückfrage bestätigen.');
+        if ($l[$weg]['frage'] !== '' && !in_array('gefragt', $gezeigt, true)) throw new \InvalidArgumentException('Bitte erst die Rückfrage bestätigen: ' . $l[$weg]['frage']);
         if (self::heikel($d, $text) && !in_array('dringend', $gezeigt, true)) throw new \InvalidArgumentException('Das Dokument ist als dringend markiert. Bitte die Rückfrage bestätigen.');
         $satz = self::text($k, $text);
         $job = $weg === 'sms' ? $k->smsSenden($l['sms']['an'], $satz, $warten) : $k->mailSenden($l['mail']['an'], self::BETREFF, $satz . "\n\n" . $k->signatur(), null, '', [], $warten);
@@ -118,7 +121,7 @@ final class Mitteilen {
 
     /** Was die Seite zeigt und vor dem Senden fragt; das Formular schickt es mit. @return list<string> */
     public static function gezeigt(array $d, array $weg): array {
-        return ['n' . self::letzte((int)$d['id']), ...($weg['frage'] !== '' ? ['muendlich'] : []), ...((int)$d['dringend'] === 1 ? ['dringend'] : [])];
+        return ['n' . self::letzte((int)$d['id']), ...($weg['frage'] !== '' ? ['gefragt'] : []), ...((int)$d['dringend'] === 1 ? ['dringend'] : [])];
     }
 
     /** Hat dieser Patient diese Nachricht zu diesem Dokument schon bekommen (oder ist sie unterwegs)? */
@@ -165,6 +168,13 @@ final class Mitteilen {
         if ($text === '' || !self::passt($d) || self::heikel($d, $text)) return null;
         $l = self::lage($k, $d);
         return $l['weg'] !== '' && $l[$l['weg']]['frage'] === '' ? ['text' => $text, 'weg' => $l['weg']] : null;
+    }
+
+    /** Warum beim Vidieren keine Nachricht hinausgeht, sondern eine Aufgabe wird: ein kurzer Satz für den Knopf. */
+    public static function hindernis(\PraxisherzModul $k, array $d): string {
+        $l = self::lage($k, $d);
+        if (!$l['sicher']) return 'Patient ist nicht sicher zugeordnet.';
+        return $l['weg'] !== '' ? str_replace(' Senden?', '', $l[$l['weg']]['frage']) : $l['sms']['grund'];
     }
 
     /** Einwilligung fehlt: Das Modul Fragebogen schickt den Bogen „Versand und Einwilligung“ (die Basis verteilt den Auftrag). */

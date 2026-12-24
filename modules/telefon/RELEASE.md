@@ -3,6 +3,7 @@
 ## 0.1.0-beta.208
 
 - **Hausbesuch:** Knopf am Anliegen; Patient, Heim und Grund sind schon eingetragen.
+- **Fehler behoben:** Rief das Pflegeheim vom Stationshandy an, hätte eine Nachricht an den Bewohner dort landen können, und die Nummer wurde als seine eigene gespeichert. Beides passiert nicht mehr.
 - **Merkblatt geben:** an der Patientenkarte des Anliegens (Modul Dokumente).
 
 ## 0.1.0-beta.207

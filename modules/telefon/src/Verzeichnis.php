@@ -122,16 +122,24 @@ final class Verzeichnis {
         return array_map(static fn(array $a): array => $a + ['eigen' => in_array((int)$a['rid'], $eigene, true)], $l);
     }
 
-    /** Gehört die Nummer einer Auskunftsperson dieses Patienten (auch einer früheren)? Dann ist sie nicht seine eigene und wird nie bei ihm eingetragen. */
-    public static function auskunftNummer(array $p, string $nummer): bool {
+    /** Gehört die Nummer einem Heim oder einem anderen festen Eintrag (Praxis → Verzeichnis)? Name oder ''. */
+    public static function festName(string $nummer): string {
+        return $nummer === '' ? '' : (string)(self::lesen(fn($k) => method_exists($k, 'festZurNummer') ? $k::festZurNummer($nummer, 'telefon') : null, null)['benennung'] ?? '');
+    }
+
+    /** Gehört die Nummer einer Auskunftsperson dieses Patienten (auch einer früheren) oder einem Heim? Dann ist sie nicht seine eigene und wird nie bei ihm eingetragen. */
+    public static function nichtSeine(array $p, string $nummer): bool { return self::auskunftNummer($p, $nummer) || self::festName($nummer) !== ''; }
+
+    private static function auskunftNummer(array $p, string $nummer): bool {
         return $nummer !== '' && isset($p['rid']) && self::lesen(fn($k) => method_exists($k, 'auskunftNummer') && $k::auskunftNummer((int)$p['rid'], $nummer), false);
     }
 
     /**
-     * Ginge eine Nachricht an diese Nummer gar nicht an den Patienten, sondern an seine Auskunftsperson? {wer, gilt} oder null (eigene oder unbekannte Nummer).
+     * Ginge eine Nachricht an diese Nummer gar nicht an den Patienten, sondern an sein Heim oder seine Auskunftsperson? {wer, gilt} oder null (eigene oder unbekannte Nummer).
      * gilt = die Erlaubnis besteht heute; einer früheren Auskunftsperson schickt niemand mehr etwas mit einem Klick. Ohne Patient zählt, wem die Nummer allein gehört.
      */
     public static function fremdeNummer(?array $p, string $nummer): ?array {
+        if (($heim = self::festName($nummer)) !== '') return ['wer' => $heim, 'gilt' => true];
         if ($nummer === '' || ($p !== null && ($p['handy'] ?? '') === $nummer)) return null;
         if ($p === null) return ($l = self::auskunft($nummer, 50)) ? ['wer' => count(array_unique(array_map(self::auskunftPerson(...), $l))) === 1 ? self::auskunftPerson($l[0]) : (self::auskunftName($l) ?: 'einer Auskunftsperson'), 'gilt' => true] : null;
         foreach (self::auskunft($nummer, 50, true) as $a) if ((int)$a['rid'] === (int)($p['rid'] ?? 0)) return $a['eigen'] ? null : ['wer' => self::auskunftPerson($a), 'gilt' => true];
@@ -266,7 +274,7 @@ final class Verzeichnis {
         $d = (array)($v['daten'] ?? []);
         $w = static fn(string $f): string => is_scalar($d[$f] ?? null) ? trim((string)$d[$f]) : '';
         $handy = Vorgaenge::handynummer($w('telefon')) ?: Vorgaenge::handynummer($w('id'));
-        if ($nummer === '' || $handy === '' || self::auskunftNummer($p, $handy) || !preg_match('/^[A-Za-z0-9_-]{1,80}$/D', (string)($v['id'] ?? ''))) return false;
+        if ($nummer === '' || $handy === '' || self::nichtSeine($p, $handy) || !preg_match('/^[A-Za-z0-9_-]{1,80}$/D', (string)($v['id'] ?? ''))) return false;
         try { $z = \PraxisherzPatienten::finden($nummer); } catch (\Throwable) { return false; }
         if ($z === null || Vorgaenge::handynummer((string)($z['handy'] ?? '')) === $handy) return false;
         $datei = Anlage::$data . '/kontakt-gemeldet.json';
@@ -299,7 +307,7 @@ final class Verzeichnis {
             $w = is_scalar($d[$f] ?? null) ? trim((string)$d[$f]) : '';
             if (preg_match('/^\+?[0-9][0-9 \/()-]{4,30}$/D', $w) && self::schluessel($w, self::einstellungen()['ortsvorwahl']) !== null) { $roh = $w; break; }
         }
-        if ($roh === '' || self::auskunftNummer($p, $roh)) return '';
+        if ($roh === '' || self::nichtSeine($p, $roh)) return '';
         foreach (self::alleNachNummer($roh, 50) as $x) if (ltrim((string)($x['nummer'] ?? ''), '0') === $nummer) return '';
         try { $z = \PraxisherzPatienten::finden($nummer); } catch (\Throwable) { return ''; }
         $handy = Vorgaenge::handynummer($roh);

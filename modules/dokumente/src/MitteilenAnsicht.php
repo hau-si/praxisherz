@@ -74,7 +74,7 @@ final class MitteilenAnsicht {
         $m = Mitteilen::beimVidieren($k, $d, $b['art']);
         [$symbol, $wort, $klein, $tipp] = $m !== null
             ? [$m['weg'], $b['text'], Mitteilen::WEGE[$m['weg']] . ': „' . Mitteilen::text($k, $text) . '“', 'Gesehen, und diese Nachricht geht sofort an den Patienten']
-            : ['checkliste', 'Patient anrufen: ' . Mitteilen::TEXTE[$text], 'Als Aufgabe (keine Einwilligung oder Nummer)', 'Gesehen, als Aufgabe an die Anmeldung (keine Einwilligung oder keine Nummer im Verzeichnis)'];
+            : ['checkliste', 'Patient anrufen: ' . Mitteilen::TEXTE[$text], 'Als Aufgabe. ' . Mitteilen::hindernis($k, $d), 'Gesehen, als Aufgabe an die Anmeldung'];
         return '<button class="button secondary mit-icon dk-mtknopf" name="knopf" value="' . dk_h($b['id'] . '|' . ($m['weg'] ?? '') . '|' . Mitteilen::marke($d)) . '"' . $attr . ' title="' . dk_h($tipp) . '">' . Ansicht::ico($symbol) . '<span>' . dk_h($wort) . '<small>' . dk_h($klein) . '</small></span></button>';
     }
 }

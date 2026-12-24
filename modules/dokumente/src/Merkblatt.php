@@ -119,12 +119,13 @@ final class Merkblatt {
         $bereit = $k->nachrichtenBereit();
         $email = filter_var(trim((string)($e['email'] ?? '')), FILTER_VALIDATE_EMAIL) ?: '';
         $handy = \PraxisherzModul::handy((string)($e['handy'] ?? ''));
+        [$fs, $fm] = [Patientenpost::fremd($e, $handy), Patientenpost::fremd($e, $email)];
         return ['mail' => match (true) {
-            !$bereit['mail'] => $zu('E-Mail ist nicht eingerichtet.'), $email === '' => $zu('Keine E-Mail-Adresse im Verzeichnis.'), ($e['einw'] ?? '') === 'nein' => $zu('Patient möchte keine E-Mails.'),
+            !$bereit['mail'] => $zu('E-Mail ist nicht eingerichtet.'), $email === '' => $zu('Keine E-Mail-Adresse im Verzeichnis.'), $fm['fest'] ?? false => $zu('Die E-Mail-Adresse gehört ' . $fm['wem'] . '.'), ($e['einw'] ?? '') === 'nein' => $zu('Patient möchte keine E-Mails.'),
             default => ['an' => $email, 'frage' => ($e['einw'] ?? '') === 'ja' ? '' : 'Ist E-Mail für ihn in Ordnung?', 'grund' => ''] },
             'sms' => match (true) {
-                !$bereit['sms'] => $zu('SMS ist nicht eingerichtet.'), $handy === '' => $zu('Keine Handynummer im Verzeichnis.'), ($e['einw_sms'] ?? '') === 'nein' => $zu('Patient möchte keine SMS.'),
-                default => ['an' => $handy, 'frage' => ($e['einw_sms'] ?? '') === 'ja' ? '' : 'Ist SMS für ihn in Ordnung?', 'grund' => ''] }];
+                !$bereit['sms'] => $zu('SMS ist nicht eingerichtet.'), $handy === '' => $zu('Keine Handynummer im Verzeichnis.'), $fs['fest'] ?? false => $zu('Die Handynummer gehört ' . $fs['wem'] . '.'), ($e['einw_sms'] ?? '') === 'nein' => $zu('Patient möchte keine SMS.'),
+                default => ['an' => $handy, 'frage' => ($fs ? 'Nummer gehört auch ' . $fs['wem'] . '. ' : '') . (($e['einw_sms'] ?? '') !== 'ja' ? 'Ist SMS für ihn in Ordnung?' : ($fs ? 'Senden?' : '')), 'grund' => ''] }];
     }
 
     /** Feld „merkblaetter“ der Patientenkarte; leer = die Praxis hat keine. */
