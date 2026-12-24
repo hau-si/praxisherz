@@ -5,7 +5,7 @@ namespace PraxisherzKalender;
 /** Knöpfe für andere Zeiten, Pausen, unterbesetzt und „In T2med gesperrt“. Form und Regeln: Aktionen::EIGENE. */
 final class ZeitenAktionen {
     /** Aktion → nötiges Recht. Andere Zeiten an einem Tag trägt ein, wer auch Zeiten sperren darf; online gehen sie erst, wenn jemand mit „einstellen“ sie bestätigt. */
-    public const RECHTE = ['zeitplan-speichern' => 'einstellen', 'zeitplan-loeschen' => 'einstellen', 'art-puffer' => 'einstellen', 'art-knapp' => 'einstellen', 't2med-gesperrt' => 'einstellen',
+    public const RECHTE = ['zeitplan-speichern' => 'einstellen', 'zeitplan-loeschen' => 'einstellen', 'art-puffer' => 'einstellen', 'art-hoechstzahl' => 'einstellen', 'art-knapp' => 'einstellen', 't2med-gesperrt' => 'einstellen',
         'tag-zeiten' => 'kalender', 'tag-wie-immer' => 'kalender', 'tag-besetzung' => 'kalender'];
     /** Aktion → Text für „Rückgängig“ ohne Punkt, mit ihm beginnt die Meldung (Rueckgaengig::merkenEigen) */
     public const RUECK = [];
@@ -29,6 +29,9 @@ final class ZeitenAktionen {
             case 'art-knapp':
                 Besetzung::speichern($art, $in['knapp'] ?? null);
                 return ['Gespeichert.', Aktionen::artSeite($art, $in)];
+            case 'art-hoechstzahl':
+                Obergrenze::speichern($art, $in);
+                return ['Gespeichert. Vergebene Termine bleiben.', Aktionen::artSeite($art, $in)];
             case 't2med-gesperrt':
                 T2medSperre::bestaetigenPosten(array_values(array_filter(is_array($in['posten'] ?? null) ? $in['posten'] : [], 'is_string')), $wer, Oeffnung::paket($k));
                 return ['Gemerkt: in T2med gesperrt.', Zeit::tag($f('von_tag')) !== null ? '/?tag=' . $f('von_tag') : '/einstellungen#zeiten'];

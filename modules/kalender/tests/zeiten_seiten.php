@@ -35,7 +35,7 @@ check(str_contains($h, 'href="/kalender/einstellungen?art=akut&amp;zeile=' . $je
 check(str_contains($klar($h), 'Bitte in T2med sperren: Akuttermin, Mo Di Do Fr 10:00–11:00, Mi 08:00–09:00 In T2med gesperrt'), 'Hinweis T2med');
 // „Mehr“: feste Reihenfolge; reine Akutpraxis sieht nichts über Personen oder Abgeben
 preg_match_all('/<details class="kal-mehr" id="([a-z]+)"[^>]*><summary><strong>([^<]+)<\/strong><span class="muted">([^<]*)/', $h, $x);
-check(array_slice($x[2], 0, 3) === ['Name, Dauer und Hinweise', 'Pausen und Luft', 'Wenn wir unterbesetzt sind'] && array_slice($x[3], 0, 3) === ['5 Minuten', 'keine', 'alle Zeiten bleiben'] && !preg_match('/abgeben|Wer oder was|Personen und Geräte/', $klar($h)), 'Mehr: ' . json_encode([$x[2], $x[3]], JSON_UNESCAPED_UNICODE));
+check(array_slice($x[2], 0, 4) === ['Name, Dauer und Hinweise', 'Pausen und Luft', 'Höchstzahl', 'Wenn wir unterbesetzt sind'] && array_slice($x[3], 0, 4) === ['5 Minuten', 'keine', 'ohne Grenze', 'alle Zeiten bleiben'] && !preg_match('/abgeben|Wer oder was|Personen und Geräte/', $klar($h)), 'Mehr: ' . json_encode([$x[2], $x[3]], JSON_UNESCAPED_UNICODE));
 $h = $html('/einstellungen?art=akut&zeile=' . $jede);
 $f = $form($h, 'zeiten-speichern');
 check($f['knopf'] === ['Zeiten speichern'] && str_contains($f['html'], 'name="zeit[mo]" value="10:00–11:00"') && str_contains($klar($f['html']), 'Das sind 60 Termine in der Woche. Zeiten speichern Abbrechen') && !in_array('hoechstens', $f['felder'], true), 'Jede Woche ändern: ' . $klar($f['html']));

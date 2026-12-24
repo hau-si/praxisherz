@@ -160,6 +160,10 @@ final class ZeitenAnsicht extends Ansicht {
             catch (\InvalidArgumentException $e) { return ['texte' => ['puffer' => self::probeHtml(['fehler' => $e->getMessage()])]]; }
             return ['texte' => ['puffer' => self::pausenSatz($a)], 'luft' => (int)$a['luft'] ? self::luftSaetze($a) : []];
         }
+        if ($f('aktion') === 'art-hoechstzahl') {
+            $a = Terminarten::eine($f('art'));
+            try { return ['texte' => ['grenze' => $a ? self::grenzHtml(Obergrenze::lesen($in) + $a) : '']]; } catch (\InvalidArgumentException $e) { return ['texte' => ['grenze' => self::probeHtml(['fehler' => $e->getMessage()])]]; }
+        }
         $paket = Oeffnung::paket($k);
         $texte = [];
         foreach (is_array($in['zeiten'] ?? null) ? array_slice($in['zeiten'], 0, 50, true) : [$f('art') => $in['zeiten'] ?? ''] as $art => $zeiten)
@@ -181,6 +185,7 @@ final class ZeitenAnsicht extends Ansicht {
                 . '<label>Vergeben<select name="aktiv"><option value="1"' . ((int)$a['aktiv'] ? ' selected' : '') . '>ja, wird vergeben</option><option value=""' . ((int)$a['aktiv'] ? '' : ' selected') . '>nein, ausgeschaltet</option></select></label>')],
             ['id' => 'luft', 'name' => 'Pausen und Luft', 'wert' => implode(', ', array_filter([(int)$a['puffer_vor'] ? self::n((int)$a['puffer_vor'], 'Minute', 'Minuten') . ' davor' : '', (int)$a['puffer_nach'] ? self::n((int)$a['puffer_nach'], 'Minute', 'Minuten') . ' danach' : '', Terminarten::taktVonSelbst($a) ? '' : 'alle ' . (int)$a['takt'] . ' Minuten', $l ? 'Luft nach je ' . $l . ' Terminen' : ''])) ?: 'keine',
                 'inhalt' => self::form('art-puffer', ['art' => $art, 'mehr' => 'luft'], self::pausen($a) . self::luft($a) . '<button class="secondary">Speichern</button>', 'kal-einst kal-schmal', self::probeAttr())],
+            ['id' => 'hoechstzahl', 'name' => 'Höchstzahl', 'wert' => Obergrenze::wert($a), 'inhalt' => self::form('art-hoechstzahl', ['art' => $art, 'mehr' => 'hoechstzahl'], self::hoechstzahl($a) . '<button class="secondary">Speichern</button>', 'kal-einst kal-schmal', self::probeAttr())],
             ['id' => 'knapp', 'name' => 'Wenn wir unterbesetzt sind', 'wert' => Besetzung::wert($a) ? Besetzung::WAHL[Besetzung::wert($a)] : 'keine Zeit bleibt', 'inhalt' => self::form('art-knapp', ['art' => $art, 'mehr' => 'knapp'], self::knapp($a) . '<button class="secondary">Speichern</button>', 'kal-einst kal-schmal')],
             ['id' => 'absagen', 'name' => 'Online buchen und absagen', 'wert' => $aendern !== '' ? ErinnerungAnsicht::aendernWert($a) : '', 'inhalt' => $aendern],
         ];
@@ -227,6 +232,30 @@ final class ZeitenAnsicht extends Ansicht {
             $texte .= '<span data-kal-knapp-text="' . $w . '"' . ($w === $wert ? '' : ' hidden') . '>' . self::h($satz) . '</span>';
         }
         return '<p>Fehlt jemand im Team, bleiben:</p><div class="vg-chips" role="group" aria-label="Welche Zeiten bleiben">' . $chips . '</div><p class="kal-probe">' . $texte . '</p>' . self::erkannt();
+    }
+
+    /** Höchstzahl am Tag und in der Woche; darunter, was das heißt */
+    private static function hoechstzahl(array $a): string {
+        $zahl = static fn(string $feld, string $danach, string $sonst): string => '<label class="kal-luft-zahl"><span>Höchstens</span><input type="number" name="' . $feld . '" min="1" max="' . Obergrenze::MAX[$feld] . '" value="' . $a[$feld] . '" placeholder="ohne Grenze" aria-label="' . $sonst . '"> ' . $danach . '</label>';
+        return '<div class="kal-pausen kal-grenze">' . $zahl('max_tag', 'am Tag', 'Höchstens am Tag') . $zahl('max_woche', 'in der Woche', 'Höchstens in der Woche') . '</div>'
+            . '<div class="kal-probe" data-kal-probetext="grenze" aria-live="polite">' . self::grenzHtml($a) . '</div><p class="muted">Leer = ohne Grenze. Es zählen alle Termine dieser Art, auch eingeschobene.</p>';
+    }
+
+    private static function grenzHtml(array $a): string { return implode('', array_map(static fn(string $s): string => '<p>' . self::h($s) . '</p>', self::grenzSaetze($a))); }
+
+    /** Was heißt das für die gewöhnliche Woche? Je Grenze ein Satz. @return list<string> */
+    private static function grenzSaetze(array $a): array {
+        $voll = ['', 0]; $summe = 0;
+        foreach (Terminarten::zeiten((string)$a['kennung']) as $t => $zeiten) { $n = Zeitplan::zahl($a, [$zeiten]); $summe += $n; if ($n > $voll[1]) $voll = [Zeit::TAGE[$t], $n]; }
+        $o = [];
+        foreach (['max_tag' => [$voll[1], ' am ' . $voll[0], 'an einen Tag'], 'max_woche' => [$summe, ' in der Woche', 'in eine Woche']] as $feld => [$n, $wann, $passt]) {
+            if (($max = $a[$feld]) === null || !$n) continue;
+            if ((int)$max >= $n) { $o[] = 'Es passen nur ' . $n . ' ' . $passt . '. Die Grenze wirkt so nicht.'; continue; }
+            $online = (int)$a['online'] ? intdiv((int)$max * (int)$a['homepage_anteil'], 100) : -1;
+            $o[] = self::n($n, 'Zeit', 'Zeiten') . $wann . ', höchstens ' . $max . ((int)$max === 1 ? ' wird' : ' werden') . ' vergeben.' . match (true) { $online < 0 => '', $online === 0 => ' Davon geht keine online.', $online === 1 => ' Davon geht höchstens 1 online.', default => ' Davon gehen höchstens ' . $online . ' online.' };
+        }
+        if ($o && !(int)$a['online'] && !str_contains(end($o), 'wirkt so nicht')) $o[] = 'Mehr geht nur mit Rückfrage.';
+        return $o;
     }
 
     /** Woran der Kalender merkt, dass jemand fehlt: Modul Personal oder von Hand am Tag */

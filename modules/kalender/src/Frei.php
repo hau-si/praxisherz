@@ -4,7 +4,7 @@ namespace PraxisherzKalender;
 
 /**
  * Freie Zeiten berechnen – eine einzige Stelle für alle Wege. Reihenfolge: Terminzeiten dieses Tages (Zeitplan) → Schließung, Feiertag, geschlossene Stunden →
- * vergebene Kästchen samt Zeit davor und danach → Tag gesperrt (Tagessperre) → Zeit gesperrt (Zeitsperre) → online angeboten (Klasse Online) → unterbesetzt (Besetzung) → Höchstzahl je Zeitraum → Luft.
+ * vergebene Kästchen samt Zeit davor und danach → Tag gesperrt (Tagessperre) → Zeit gesperrt (Zeitsperre) → online angeboten (Klasse Online) → unterbesetzt (Besetzung) → Höchstzahl je Zeitraum, am Tag und in der Woche (Obergrenze) → Luft.
  * Jede Zeit nennt den Grund, wenn sie nicht frei ist; mehr = nur das Team vergibt sie, mit Rückfrage (unterbesetzt, Höchstzahl oder Luft). online = die Zeit steht gerade auf der Homepage: Das Team muss sie erst holen.
  * Hier wird nur gerechnet. Dass niemand doppelt bucht, entscheidet beim Vergeben der einmalige Schlüssel der Kästchen (Termine).
  */
@@ -22,7 +22,7 @@ final class Frei {
     /**
      * Alle Zeiten einer Terminart an einem Tag. $ohne = Termin, dessen Kästchen als frei gelten (beim Verlegen der eigene).
      * @param array<string,mixed> $paket Oeffnung::paket()
-     * @return array{art:string, tag:string, dauer:int, zu:string, plan:array{plan:int,regel:string,text:string}, bleibt:int, fenster:list<array{id:int,von:int,bis:int,hoechstens:int,rest:?int}>, plaetze:list<array{beginn:int,ende:int,uhr:string,frei:bool,grund:string,mehr:bool,online:bool,luft:bool,knapp:bool,sperre:int,fenster:int,ressourcen:list<array{0:int,1:int}>}>}
+     * @return array{art:string, tag:string, dauer:int, zu:string, plan:array{plan:int,regel:string,text:string}, bleibt:int, fenster:list<array{id:int,von:int,bis:int,hoechstens:int,rest:?int}>, plaetze:list<array{beginn:int,ende:int,uhr:string,frei:bool,grund:string,mehr:bool,online:bool,luft:bool,knapp:bool,sperre:int,voll:string,fenster:int,ressourcen:list<array{0:int,1:int}>}>}
      */
     public static function tag(string $kennung, string $tag, array $paket, int $ohne = 0): array {
         $art = Terminarten::eine($kennung);
@@ -41,6 +41,7 @@ final class Frei {
         $dauer = $o['dauer'];
         $sperre = Tagessperre::gilt($tag) ? Tagessperre::GRUND : '';
         $sperren = $sperre === '' ? Zeitsperre::amTag($tag) : [];
+        $grenze = Obergrenze::rest($kennung, $tag, $ohne)['text'];
         foreach ($fenster as $f) {
             $raum = [$tag, $kennung, (int)Zeit::punkt($tag, (int)$f['von']), (int)Zeit::punkt($tag, (int)$f['bis'])];
             // Gezählt werden die Nummern und die Termine selbst: Wer vor der Höchstzahl oder darüber hinaus vergeben wurde, hat keine Nummer
@@ -53,6 +54,7 @@ final class Frei {
             $voll = $f['hoechstens'] !== null && $da >= (int)$f['hoechstens'];
             // Im selben Zeitraum verlegen macht es nicht voller
             if ($voll && $ohne && Speicher::zahl('SELECT COUNT(*) FROM termine WHERE tag = ? AND terminart = ? AND beginn >= CAST(? AS INTEGER) AND beginn < CAST(? AS INTEGER) AND id = CAST(? AS INTEGER) AND eingeschoben = 0', [...$raum, $ohne])) $voll = false;
+            $volltext = $voll ? 'Die Höchstzahl für diesen Zeitraum ist erreicht.' : $grenze;
             for ($m = (int)$f['von']; $m + $dauer <= (int)$f['bis']; $m += max(5, (int)$art['takt'])) {
                 $spanne = self::spanne($tag, $m, $dauer);
                 if ($spanne === null) continue;                          // Zeitumstellung: diese Uhrzeit gibt es nicht oder zweimal
@@ -64,9 +66,9 @@ final class Frei {
                 $zeitsperre = Zeitsperre::trifft($sperren, $m, $m + $dauer);
                 $grund = Oeffnung::grund($lage, $m, $m + $dauer) ?: ($wo === null && !$online ? 'belegt' : ($ende <= $jetzt ? 'vorbei' : ($sperre ?: '')));
                 $gesperrt = $grund === '' && $zeitsperre ? $zeitsperre['id'] : 0;
-                $grund = $grund ?: ($gesperrt ? Zeitsperre::text($zeitsperre) : ($online ? self::ONLINE : ($knapp ? self::KNAPP : ($voll ? self::VOLL : ($luft ? self::LUFT : '')))));
+                $grund = $grund ?: ($gesperrt ? Zeitsperre::text($zeitsperre) : ($online ? self::ONLINE : ($knapp ? self::KNAPP : ($volltext !== '' ? self::VOLL : ($luft ? self::LUFT : '')))));
                 $o['plaetze'][] = ['beginn' => $beginn, 'ende' => $ende, 'uhr' => Zeit::uhr($m), 'frei' => $grund === '', 'grund' => $grund, 'mehr' => !$gesperrt && in_array($grund, [self::KNAPP, self::VOLL, self::LUFT], true), 'online' => !$gesperrt && $grund === self::ONLINE,
-                    'luft' => $luft, 'knapp' => $knapp, 'sperre' => $gesperrt, 'fenster' => (int)$f['id'], 'ressourcen' => $wo ?? []];
+                    'luft' => $luft, 'knapp' => $knapp, 'sperre' => $gesperrt, 'voll' => $grund === self::VOLL ? $volltext : '', 'fenster' => (int)$f['id'], 'ressourcen' => $wo ?? []];
             }
         }
         return $o;
@@ -98,7 +100,7 @@ final class Frei {
 
     /** Rückfrage, bevor das Team eine Zeit mit „mehr“ vergibt. */
     public static function mehrText(array $p): string {
-        return match ($p['grund']) { self::KNAPP => 'Wir sind an diesem Tag unterbesetzt. Diese Zeit bleibt sonst frei.', self::LUFT => 'Diese Zeit soll als Luft frei bleiben.', default => 'Die Höchstzahl für diesen Zeitraum ist erreicht.' };
+        return match ($p['grund']) { self::KNAPP => 'Wir sind an diesem Tag unterbesetzt. Diese Zeit bleibt sonst frei.', self::LUFT => 'Diese Zeit soll als Luft frei bleiben.', default => $p['voll'] };
     }
 
     /**

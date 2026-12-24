@@ -242,7 +242,7 @@ final class TagAnsicht extends Ansicht {
 
     private static function frei(array $z, string $tag): string {
         $ziel = '/vergeben?beginn=' . $z['beginn'] . (count(Terminarten::liste()) > 1 ? '&art=' . $z['arten'][0] : '');
-        if ($z['mehr'] && $z['knapp']) return TagZeiten::unterbesetzt($z, $ziel);
+        if ($z['mehr'] && !$z['luft'] && ($z['knapp'] || $z['voll'])) return TagZeiten::entfaellt($z, $ziel);
         return '<li class="kal-z frei"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer muted">' . ($z['mehr'] ? ($z['luft'] ? 'Luft <small>soll frei bleiben</small>' : Frei::VOLL) : 'frei') . self::warum(self::nichtOnline($z, $tag)) . '</div><div class="kal-knoepfe"><a class="button secondary small mit-icon" href="' . self::a($ziel) . '">' . ($z['mehr'] ? 'Trotzdem' : self::ico('plus') . 'Eintragen') . '</a>'
             . '<details class="plus-menue"><summary class="ib" title="Mehr" aria-label="Mehr zu ' . $z['uhr'] . '">' . self::ico('mehr') . '</summary><div class="plus-menue-liste"><a href="' . SperrAnsicht::adresse($tag, $z['uhr'] . '-' . Zeit::uhrVon($z['ende'])) . '">Zeit sperren</a></div></details></div></li>';
     }

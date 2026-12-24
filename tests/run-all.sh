@@ -269,6 +269,7 @@ php modules/kalender/tests/termine.php
 php modules/kalender/tests/zeitplan.php
 php modules/kalender/tests/zeitplan_online.php
 php modules/kalender/tests/besetzung.php
+php modules/kalender/tests/obergrenze.php
 php modules/kalender/tests/gleichzeitig.php
 php modules/kalender/tests/sms.php
 php modules/kalender/tests/seiten.php

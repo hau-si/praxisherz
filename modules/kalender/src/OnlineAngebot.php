@@ -106,9 +106,9 @@ final class OnlineAngebot {
 
     /**
      * Ein Tag aus Sicht der Homepage; ändert nichts. bleibt = angebotene Zeiten, die es bleiben (Nummer → buchbar bis), zurueck = Nummern, die heute zu viel sind und dem Team
-     * gehören, kandidaten = Zeiten, die hinausdürfen, platz = wie viele noch je Zeitraum, team = freie Zeiten des Teams, besetzt = Besetzung::bleibt(), bestaetigt = in T2med gesperrte Zeiten.
+     * gehören, kandidaten = Zeiten, die hinausdürfen, platz = wie viele noch je Zeitraum, gesamt = wie viele noch an diesem Tag, team = freie Zeiten des Teams, besetzt = Besetzung::bleibt(), bestaetigt = in T2med gesperrte Zeiten.
      */
-    private static function lage(array $a, string $tag, array $paket): array {
+    private static function lage(array $a, string $tag, array $paket, int $dazu = 0): array {
         $jetzt = Zeit::jetzt();
         $art = (string)$a['kennung'];
         $f = Frei::tag($art, $tag, $paket);
@@ -133,18 +133,22 @@ final class OnlineAngebot {
             - Speicher::zahl("SELECT COUNT(*) FROM online WHERE terminart = ? AND stand = 'gebucht' AND beginn >= CAST(? AS INTEGER) AND beginn < CAST(? AS INTEGER)", [$art, (int)Zeit::punkt($tag, $r['von']), (int)Zeit::punkt($tag, $r['bis'])])));
         foreach ($bleibt as $x => $liste) $platz[$x] -= count($bleibt[$x] = array_slice($liste, 0, $platz[$x], true));
         $bleibt = array_replace(...($bleibt ? array_values($bleibt) : [[]]));
+        // Dasselbe am Tag und in der Woche, über alle Zeiträume; die frühesten Zeiten bleiben
+        $grenze = Obergrenze::online($a, $tag, count($bleibt), $dazu);
+        if (count($bleibt) > $grenze['bleibt']) { $nach = array_flip(array_map('intval', array_column($da, 'nr'))); uksort($bleibt, static fn(int $x, int $y): int => $nach[$x] <=> $nach[$y]); $bleibt = array_slice($bleibt, 0, $grenze['bleibt'], true); }
+        $gesamt = max(0, $grenze['neu'] - count($bleibt));
         $heute = $tag === Zeit::heute();
         $kommt = $heute ? Speicher::zahl("SELECT COUNT(*) FROM online WHERE terminart = ? AND tag = ? AND stand = 'wird_geholt' AND bleibt = 1 AND ende > ?", [$art, $tag, $jetzt]) : 0;
         while ($heute && $bleibt && $team + $kommt < self::TEAM_MIN) { $zurueck[] = $nr = array_key_last($bleibt); unset($bleibt[$nr]); $kommt++; }
-        return compact('raeume', 'bleibt', 'zurueck', 'kandidaten', 'team', 'platz', 'heute', 'besetzt', 'bestaetigt');
+        return compact('raeume', 'bleibt', 'zurueck', 'kandidaten', 'team', 'platz', 'gesamt', 'heute', 'besetzt', 'bestaetigt');
     }
 
     /** Welche Kandidaten gehen hinaus? Heute behält das Team eine Mindestzahl. $zahl = schon angebotene; $tun bekommt die Zeit und sagt, ob es geklappt hat. */
     private static function waehlen(array $l, int &$zahl, callable $tun): void {
         foreach ($l['kandidaten'] as $p) {
-            if (($l['heute'] && $l['team'] - 1 < self::TEAM_MIN) || $zahl >= self::HOECHSTENS) return;
+            if (($l['heute'] && $l['team'] - 1 < self::TEAM_MIN) || $zahl >= self::HOECHSTENS || $l['gesamt'] < 1) return;
             if ($l['platz'][$p['fenster']] < 1 || !$tun($p)) continue;
-            $l['team']--; $zahl++; $l['platz'][$p['fenster']]--;
+            $l['team']--; $zahl++; $l['platz'][$p['fenster']]--; $l['gesamt']--;
         }
     }
 
@@ -164,11 +168,16 @@ final class OnlineAngebot {
         $zustand = Online::zustand($k);
         $zahl = Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand = 'angeboten'");
         $anteil = Online::ANTEILE[(int)$a['homepage_anteil']] ?? '';
-        $o = [];
-        foreach ($tage as $tag) {
-            $l = self::lage($a, $tag, $paket);
+        $o = $woche = [];
+        // Mit einer Höchstzahl in der Woche hängt ein Tag von den Tagen davor ab
+        $alle = $a['max_woche'] === null ? $tage : array_values(array_unique([...$tage, ...$buchbar]));
+        sort($alle);
+        foreach ($alle as $tag) {
+            $l = self::lage($a, $tag, $paket, $woche[Zeit::montag($tag)] ?? 0);
             $geht = [];
-            self::waehlen($l, $zahl, static function (array $p) use (&$geht): bool { $geht[$p['beginn']] = true; return true; });
+            if (in_array($tag, $buchbar, true) || $a['max_woche'] === null) self::waehlen($l, $zahl, static function (array $p) use (&$geht): bool { $geht[$p['beginn']] = true; return true; });
+            $woche[Zeit::montag($tag)] = ($woche[Zeit::montag($tag)] ?? 0) + count($geht);
+            if (!in_array($tag, $tage, true)) continue;
             $ab = self::freigabe($a, $tag);
             $abTag = Zeit::tagVon($ab); $abUhr = preg_replace('/^0|:00$/', '', Zeit::uhrVon($ab));
             foreach (Frei::tag($art, $tag, $paket)['plaetze'] as $p) {
@@ -176,14 +185,14 @@ final class OnlineAngebot {
                 $h = $p['grund'] === Frei::VOLL && !$p['luft'] ? 'voll' : self::hindernis($a, $tag, $p, $l);
                 if (in_array($h, ['', 'spaeter'], true)) $h = match (true) {
                     $zustand['art'] === 'halt' => 'halt', $zustand['art'] !== 'an' => 'kontakt', !in_array($tag, $buchbar, true) => 'tage', $h === 'spaeter' => 'spaeter',
-                    Speicher::zahl('SELECT online_aus FROM tage WHERE tag = ?', [$tag]) > 0 => 'aus', isset($geht[$p['beginn']]) => 'gleich', $l['heute'] && $l['platz'][$p['fenster']] > 0 => 'mindest', default => 'anteil' };
+                    Speicher::zahl('SELECT online_aus FROM tage WHERE tag = ?', [$tag]) > 0 => 'aus', isset($geht[$p['beginn']]) => 'gleich', $l['heute'] && $l['platz'][$p['fenster']] > 0 && $l['gesamt'] > count($geht) => 'mindest', default => 'anteil' };
                 [$wort, $kurz, $satz, $ziel] = match ($h) {
                     'knapp' => ['unterbesetzt', 'knapp', 'An diesem Tag sind wir unterbesetzt. Diese Zeit bleibt frei und geht nicht online.', '#zeiten'],
                     'luft' => ['Luft', 'Luft', 'Diese Zeit bleibt als Luft frei und geht nie online.', '#zeiten'],
-                    'voll' => ['Höchstzahl erreicht', 'voll', 'Die Höchstzahl für diesen Zeitraum ist erreicht. Mehr geht auch online nicht hinaus.', '#zeiten'],
+                    'voll' => ['Höchstzahl erreicht', 'voll', ($p['voll'] ?: 'Die Höchstzahl ist erreicht.') . ' Mehr geht auch online nicht hinaus.', '#zeiten'],
                     'team' => ['bleibt fürs Team', 'Team', 'Diese Zeit bleibt beim Team. Online geht nur ' . $anteil . '.', '#online'],
                     'mindest' => ['bleibt fürs Team', 'Team', 'Heute behält das Team mindestens ' . self::TEAM_MIN . ' freie Zeiten.', ''],
-                    'anteil' => ['bleibt fürs Team', 'Team', 'Von der Höchstzahl geht nur ein Teil online. Der ist für diesen Zeitraum schon draußen.', '#online'],
+                    'anteil' => ['bleibt fürs Team', 'Team', 'Von der Höchstzahl geht nur ein Teil online. Der ist ' . ($l['platz'][$p['fenster']] < 1 ? 'für diesen Zeitraum ' : '') . 'schon draußen.', '#online'],
                     'geholt' => ['bleibt fürs Team', 'Team', 'Das Team hat diese Zeit geholt. Sie geht an diesem Tag nicht mehr online.', ''],
                     'kurz' => ['zu kurz vorher', 'zu spät', 'Online buchbar ist eine Zeit nur bis ' . (int)$a['vorlauf_min'] . ' Minuten vorher.', '#online'],
                     'offen' => ['nicht bestätigt', 'prüfen', 'Es hat noch niemand bestätigt, dass diese Zeit in T2med gesperrt ist. Erst danach geht sie online.', '#online'],

@@ -72,10 +72,10 @@ final class TagZeiten extends Ansicht {
             . (Besetzung::wirkt() && Besetzung::knapp($tag)['quelle'] === '' ? self::form('tag-besetzung', ['tag' => $tag, 'von_tag' => $tag, 'wie' => 'knapp'], '<button class="secondary small mit-icon" title="Es fehlt jemand: weniger Zeiten anbieten, wie bei den Terminarten eingestellt. Vergebene Termine bleiben.">' . self::ico('team') . 'Unterbesetzt</button>', 'inline') : '');
     }
 
-    /** Graue Zeile für Zeiten, die wegen Unterbesetzung wegfallen. $z aus Tagesplan::gebuendelt(), $ziel = Seite zum Vergeben */
-    public static function unterbesetzt(array $z, string $ziel): string {
+    /** Graue Zeile für Zeiten, die wegen Unterbesetzung wegfallen oder über die Höchstzahl gehen. $z aus Tagesplan::gebuendelt(), $ziel = Seite zum Vergeben */
+    public static function entfaellt(array $z, string $ziel): string {
         $n = $z['zahl'] ?? 1;
-        return '<li class="kal-z frei"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer muted">' . ($n > 1 ? 'bis ' . Zeit::uhrVon($z['ende']) . ' ' : '') . 'unterbesetzt' . ($n > 1 ? ' <small>' . $n . ' Zeiten</small>' : '') . '</div><div class="kal-knoepfe"><a class="button secondary small" href="' . self::a($ziel) . '">Trotzdem eintragen</a></div></li>';
+        return '<li class="kal-z frei"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer muted">' . ($n > 1 ? 'bis ' . Zeit::uhrVon($z['ende']) . ' ' : '') . ($z['knapp'] ? 'unterbesetzt' : Frei::VOLL) . ($n > 1 ? ' <small>' . $n . ' Zeiten</small>' : '') . '</div><div class="kal-knoepfe"><a class="button secondary small" href="' . self::a($ziel) . '">Trotzdem eintragen</a></div></li>';
     }
 
     /** Ändert sich, wenn die Liste neu geladen werden soll (TagAnsicht::stand); '' = nichts */
