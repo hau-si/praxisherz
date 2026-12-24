@@ -466,9 +466,11 @@ Aufbau (core.js, überall gleich):
 2. **Kachelraster** (`.pk-raster`, `button|a.pk-k[data-pk-kachel]`): gleich große Kacheln, Symbol mit ein bis zwei Wörtern, feste Reihenfolge – erst Handlungen (weiß): Anrufen,
    SMS schreiben, Übersicht, Erinnern, Merkblatt, Auf die Liste, Hausbesuch, Daten prüfen; dann Abfragen (grün ✓, gelb ?, rot ✕, nie Farbe allein): E-Mail, SMS, Erinnerungen, PVS,
    Datenschutz, Rechnung. Fehlt Recht oder Modul, entfällt die Kachel; fehlt nur die Nummer, bleibt sie grau und führt zum Eintragen. Am PC eine Reihe (ist sie zu eng, zwei
-   gleich lange), auf einer schmalen Karte fünf je Reihe. Eine Nummer: ein Klick wählt; mehrere: die Auswahl klappt auf.
+   gleich lange), auf einer schmalen Karte fünf je Reihe. Eine Nummer: ein Klick wählt; mehrere: die Auswahl klappt auf. „Daten prüfen“ startet mit
+   einem Klick am Gerät dieses PCs; „Anderes Gerät“ ist der kleine Pfeil an der Kachel, auf einer schmalen Karte ein Feld in der Zeile darunter.
 3. **Ein Aufklappfeld** unter dem Raster (`.pk-feld`), immer nur eines offen; Esc oder ein zweiter Klick schließt. Eine Abfrage öffnet das **Frageband** (`.pk-frage`): kurze Frage, Stand
-   mit seit wann und woher, Antworten als gleich große Knöpfe, rechts „Allem zugestimmt“. Nach einer Antwort springt es zur nächsten offenen Abfrage.
+   mit seit wann und woher, Antworten als gleich große Knöpfe, rechts „Allem zugestimmt“. Nach einer Antwort springt es zur nächsten offenen Abfrage. Hat jemand
+   inzwischen etwas anderes geöffnet (z. B. eine SMS), bleibt es offen, der Cursor bleibt dort, und die Meldung mit „Rückgängig“ steht unten in der Leiste.
 4. **Offenes** (je Modul ein kurzes Feld), Recall und Hausbesuch als kleine Felder in einer Zeile.
 
 Mit einer Zeile Offenem ist der Kopf über die ganze Breite höchstens 215 px hoch. core.js setzt `.schmal` (unter 600 px) und `.eng` (unter 900 px) nach der Breite der Karte,

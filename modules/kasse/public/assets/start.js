@@ -69,10 +69,9 @@ function patientKarte() {
   $('pk-weg').hidden = !p || !ausT2med;
   $('pk-zum').hidden = !p || aktiv === 'patient';
   $('pk-zum').title = p ? 'Zurück zu ' + p.name : '';
-  // Anrufen, SMS, Einwilligungen und „Offen für diesen Patienten“ ergänzt die Basis (core.js). Die offene Rechnung nennt sie nicht noch einmal,
-  // den Rechnungsversand auch nicht, wenn er schon am Namen steht.
+  // Anrufen, SMS, Einwilligungen und „Offen für diesen Patienten“ ergänzt die Basis (core.js). Die offene Rechnung nennt sie nicht noch einmal.
   if (window.Praxisherz && window.Praxisherz.karteWer) window.Praxisherz.karteWer(karte, {nummer: d.nummer, nachname: d.name, geburtsdatum: d.geburt},
-    {von: 'kasse', marke: SUITE_CSRF, vorgang: a && a.versand && a.versand.rechnung || (/^[a-f0-9]{32}$/.test(String(aktiv)) ? aktiv : ''), ohne: v || (a && a.vorlaeufig) ? ['rechnung'] : []});
+    {von: 'kasse', marke: SUITE_CSRF, vorgang: a && a.versand && a.versand.rechnung || (/^[a-f0-9]{32}$/.test(String(aktiv)) ? aktiv : '')});
 }
 // Ohne Patienten aus T2med und ohne Rechnung rechts: Patient aus dem Telefonbuch oder von Hand wählen (Praxisherz.patientWahl, gleiche
 // Auswahl in allen Modulen). Die Wahl füllt Name und Geburtsdatum der freien Eingabe; in die Akte schreibt die freie Eingabe nie.
@@ -257,7 +256,7 @@ async function oeffnen(invoice, aktion) {
     const result = await api('inbox_visit', {invoice_id: invoice.id});
     handyAuf(); aktiv = invoice.id; $('detail').hidden = true; $('work').hidden = false;
     // Der Kopf nennt gleich den Patienten dieser Rechnung (nicht erst leer, dann neu): Die Liste darunter springt nicht. Die Kassenansicht ergänzt den Rest (ks-ansicht).
-    ansicht = {modus: 'eingang', visit: '', name: invoice.patient, geburt: invoice.birthdate || '', nummer: '', rechnungen: 1, tab: 'rechnung', versand: null, vorlaeufig: true};
+    ansicht = {modus: 'eingang', visit: '', name: invoice.patient, geburt: invoice.birthdate || '', nummer: '', rechnungen: 1, tab: 'rechnung', versand: null};
     const params = new URLSearchParams({rechnung: invoice.id}); if (aktion) params.set('aktion', aktion);
     $('work').src = BASE + 'kassieren?' + params.toString() + '#' + (result.url.split('#')[1] || '');
     anzeigen();

@@ -509,7 +509,7 @@ Das Modul gibt der Karte nur mit:
 |---|---|
 | `nummer`, `geburtsdatum` | Patientennummer bzw. Name **und** Geburtsdatum; ohne beides bleibt die Karte, wie sie ist |
 | `vorgang` | Kennung des gerade geöffneten Vorgangs; das eigene Modul nennt ihn nicht noch einmal |
-| `ohne` | Teile, die die Seite schon hat: `anrufen`, `sms`, `offen`, `einwilligung`, `rechnung`, `merkblatt` |
+| `ohne` | Teile, die die Seite schon hat: `anrufen`, `sms`, `offen`, `einwilligung`, `merkblatt` |
 | `sicher` = `false` | Patient nur vermutet (z. B. Vorschlag der KI): nichts ergänzen |
 | `wohnt` | Der Vorgang kommt aus einem Pflegeheim des Verzeichnisses: `{heim (rid), bereich (bid oder 0), text}`. Steht beim Patienten noch kein Heim, fragt die Karte „Wohnt in …?“ mit „Übernehmen“ (Schritt `heim` der Basis); nie von selbst, nie über ein eingetragenes Heim |
 

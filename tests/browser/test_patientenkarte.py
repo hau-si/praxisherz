@@ -378,6 +378,29 @@ class Patientenkarte(unittest.TestCase):
         self.assertIn('telefonat', next(k for a, k in self.gesendet if a == '/dokumente/aktion'))
         self.assertEqual(self.fehler, [])
 
+    def test_eine_nummer_ohne_gewaehltes_telefon(self):
+        """Eine Nummer, noch kein Telefon am Platz: Die Kachel klappt die Auswahl auf, Esc schließt sie, nach der Wahl ist die Kachel wieder zu und wählt direkt."""
+        pg = self.neu()
+        self.abfragen(pg)
+        pg.unroute('**/telefon/patient-karte')
+        pg.route('**/telefon/patient-karte', lambda r: r.fulfill(json={'ok': True} if 'aktion' in r.request.post_data else {
+            'zeilen': [], 'anzahl': 0, 'anrufen': [{'nummer': '0301234567', 'anzeige': '030 1234567'}], 'telefone': [{'nummer': '201', 'name': 'Anmeldung'}]}))
+        pg.route('**/telefon/anrufe/marke', self.antworten('{"csrf": "x", "telefon": "201"}'))
+        pg.route('**/telefon/anrufe/waehlen', self.antworten('{"ok": true, "meldung": "Ihr Telefon wählt."}'))
+        pg.goto(self.url + '/sono/?id=3', wait_until='networkidle')
+        karte = pg.locator('.patient-karte').first
+        kachel, wahl = karte.locator('[data-pk-kachel="anrufen"]'), karte.locator('.pk-nummern')
+        self.assertEqual(kachel.get_attribute('aria-expanded'), 'false')
+        kachel.click()
+        self.assertTrue(wahl.is_visible() and kachel.get_attribute('aria-expanded') == 'true')
+        kachel.press('Escape')
+        self.assertTrue(wahl.is_hidden() and kachel.get_attribute('aria-expanded') == 'false')
+        kachel.click()
+        wahl.get_by_role('button', name='Anmeldung').click()
+        pg.get_by_text('Ihr Telefon wählt.').first.wait_for()
+        self.assertEqual((wahl.count(), kachel.get_attribute('aria-expanded')), (0, 'false'))
+        self.fertig()
+
     def test_sms_und_einwilligung(self):
         pg = self.oeffnen('/sono/?id=3')
         karte = pg.locator('.patient-karte').first
@@ -495,9 +518,13 @@ class Patientenkarte(unittest.TestCase):
                 karte.locator('.pk-pfeil').click()
                 karte.screenshot(path=f"{os.environ['PH_BILD2']}-{breite}-a.png")
                 karte.locator('.pk-pfeil').click()
+            # Ein Klick auf die Kachel startet, am Handy wie am PC; „anderes Gerät“ ist dort ein eigenes Feld zum Tippen
+            pfeil = karte.get_by_role('button', name='Daten prüfen: anderes Gerät')
+            self.assertGreaterEqual(pfeil.bounding_box()['height'], 40 if breite == 390 else 24)
+            pfeil.click()
+            karte.locator('.pk-geraete').get_by_role('button', name='Unterschriftenpad Labor').wait_for()
+            pfeil.click()
             knopf.click()
-            if breite == 390:       # am Handy zeigt die Kachel die Geräte, der Pfeil an der Ecke wäre zu klein
-                karte.locator('.pk-geraete').get_by_role('button', name='iPad Anmeldung').click()
             karte.get_by_text('Wartet auf den Patienten: iPad Anmeldung').wait_for()
             self.assertTrue(karte.locator('[data-pk-kachel="pruefen"]').is_disabled())
             self.assertEqual([(e['aktion'], e['ziel']) for e in gesendet if e.get('aktion')], [('pruefen', 'tablet:a1')])
@@ -761,6 +788,176 @@ class Patientenkarte(unittest.TestCase):
             self.assertIn('E-Mail von Eva offen', self.marke(karte, 'email'))
             self.assertEqual(self.fehler, [])
             pg.close()
+
+    def abfragen(self, pg, **mehr):
+        """Basis nachstellen: Einwilligungen mit Gedächtnis, ohne die Daten der Vorschau zu ändern.
+        window.phWarten = Verzögerung der Schritte in Millisekunden."""
+        def art(marke, stufe='warn', **f):
+            return {'marke': marke, 'kurz': marke, 'stufe': stufe, 'text': '', 'seit': '', 'quelle': '', 'wer': '', 'widerrufen': True, 'muendlich': True, **f}
+        v = {'mail': art('E-Mail offen', anfragen=True, widerrufen=False), 'sms': art('SMS offen'), 'erinnerung': art('Erinnerungen offen'), 'offen': True, 'link': '/x',
+             'versicherung': 'gesetzlich', 'uebersicht': '/y',
+             'rechnung': {'marke': 'Rechnung per E-Mail', 'kurz': '', 'stand': 'Per E-Mail', 'stufe': 'ok', 'text': '', 'seit': '', 'quelle': '', 'post': True,
+                           'zurueck': ''}, **mehr}
+        schritte = []
+        pg.add_init_script("const f = window.fetch; window.fetch = (u, o) => (window.phWarten && String((o || {}).body).includes('aktion') "
+                           "? new Promise((r) => setTimeout(r, window.phWarten)) : Promise.resolve()).then(() => f(u, o))")
+
+        def basis(route):
+            ein = json.loads(route.request.post_data)
+            aktion, fuer = ein.get('aktion', ''), {'email': 'mail'}.get(ein.get('fuer'), ein.get('fuer'))
+            j = {'ok': True, 'verzeichnis': v}
+            if aktion:
+                schritte.append((aktion, ein.get('fuer', '')))
+                j['meldung'] = f'Vermerkt: {aktion} {fuer}'.strip()
+                if aktion in ('widerrufen', 'muendlich'):
+                    ja = aktion == 'muendlich'
+                    v[fuer] = art(f"{'Ja' if ja else 'Nein'} {fuer}", 'ok' if ja else 'err', widerrufen=ja, muendlich=not ja)
+                elif aktion == 'anfordern':
+                    j['rueckgaengig'] = {'aktion': 'anfordern-zurueck', 'sekunden': 9}
+                elif aktion == 'besuch':
+                    v['besuch'] = {'offen': True, 'heute': False, 'text': 'Hausbesuch morgen', 'link': '/z', 'quellen': []}
+                elif aktion == 'rechnung-post':
+                    v['rechnung'] = {**v['rechnung'], 'stand': 'Per Post', 'marke': 'Rechnung per Post', 'post': False, 'zurueck': 'Per E-Mail'}
+            else:
+                j['module'] = [{'id': 'telefon', 'name': 'Telefon', 'pfad': '/telefon', 'csrf': 't'}]
+            route.fulfill(json=j)
+        pg.route('**/patienten/karte', basis)
+        pg.route('**/telefon/patient-karte', lambda r: r.fulfill(json={'zeilen': [], 'anzahl': 0, 'sms': {'kennung': 'a', 'anzeige': '0170 1234567', 'max': 320, 'texte': []}}))
+        return schritte
+
+    def test_tastatur_und_doppelklick(self):
+        """Enter öffnet, Esc schließt auch auf der Kachel und in einer Rückfrage zuerst nur diese; ein Doppelklick beantwortet nur eine Abfrage."""
+        pg = self.neu()
+        schritte = self.abfragen(pg)
+        pg.goto(self.url + '/sono/?id=3', wait_until='networkidle')
+        karte = pg.locator('.patient-karte').first
+        kachel, band = karte.locator('[data-pk-kachel="frage-sms"]'), karte.locator('[data-pk-frage="sms"]')
+        aktiv = '(e) => e === document.activeElement'
+        kachel.focus()
+        pg.keyboard.press('Enter')
+        band.wait_for()
+        self.assertEqual((kachel.get_attribute('aria-expanded'), kachel.get_attribute('aria-controls')), ('true', band.get_attribute('id')))
+        self.assertEqual(band.get_attribute('aria-label'), 'Dürfen wir SMS schicken?')
+        pg.keyboard.press('Escape')
+        self.assertTrue(band.is_hidden() and kachel.evaluate(aktiv) and kachel.get_attribute('aria-expanded') == 'false')
+        pg.keyboard.press('Enter')
+        ja = band.get_by_role('button', name='Ja, mündlich')
+        ja.focus()
+        pg.keyboard.press('Enter')
+        band.get_by_text('Nur mündlich vermerken?').wait_for()
+        pg.keyboard.press('Escape')
+        self.assertTrue(band.is_visible() and ja.evaluate(aktiv), 'Esc schließt zuerst nur die Rückfrage')
+        self.assertEqual(schritte, [])
+        # Beide Abfragen haben „Nein“ an derselben Stelle: Der zweite Klick des Doppelklicks darf die nächste nicht mitbeantworten
+        band.get_by_role('button', name='Nein').dblclick(delay=20)
+        karte.locator('[data-pk-frage="erinnerung"]').wait_for()
+        pg.wait_for_timeout(300)
+        self.assertEqual(schritte, [('widerrufen', 'sms')])
+        # Letzte offene außer der E-Mail: weiter dorthin, danach ist nichts mehr offen
+        pg.wait_for_timeout(600)
+        karte.locator('[data-pk-frage="erinnerung"]').get_by_role('button', name='Nein').click()
+        mail = karte.locator('[data-pk-frage="email"]')
+        mail.wait_for()
+        self.assertTrue(mail.locator('.pk-schritte button').first.evaluate(aktiv), 'der Cursor geht mit zur nächsten Abfrage')
+        mail.get_by_role('button', name='Ja, mündlich').click()
+        mail.locator('.loeschen-frage button').first.click()
+        karte.get_by_text('Alles geklärt. Vermerkt: muendlich mail').wait_for()
+        self.assertTrue(karte.locator('[data-pk-kachel="frage-email"]').evaluate(aktiv))
+        self.fertig()
+
+    def test_weitergearbeitet_waehrend_der_antwort(self):
+        """Der Server antwortet langsam, und jemand schreibt schon eine SMS: Sie bleibt offen, der Cursor bleibt darin, „Rückgängig“ steht unten in der Leiste."""
+        pg = self.neu()
+        schritte = self.abfragen(pg)
+        pg.goto(self.url + '/sono/?id=3', wait_until='networkidle')
+        karte = pg.locator('.patient-karte').first
+        pg.evaluate('window.phWarten = 1200')
+        feld = karte.locator('.pk-sms textarea')
+        for was, knopf in (('sms', 'Nein'), ('email', 'Fragebogen schicken')):
+            self.frage(karte, was).get_by_role('button', name=knopf).click()
+            karte.get_by_role('button', name='SMS schreiben').click()
+            feld.press_sequentially('Hallo ')
+            pg.locator('.zieh-meldung:visible').wait_for()
+            self.assertTrue(feld.is_visible() and feld.evaluate('(e) => e === document.activeElement'))
+            self.assertEqual(karte.locator('.pk-feld:visible').count(), 1)
+        self.assertEqual(feld.input_value(), 'Hallo Hallo ')
+        self.assertIn('err', karte.locator('[data-pk-kachel="frage-sms"]').get_attribute('class'))
+        pg.evaluate('window.phWarten = 0')
+        pg.locator('.zieh-meldung').get_by_role('button', name='Rückgängig').click()
+        pg.locator('.zieh-meldung').get_by_text('Vermerkt: anfordern-zurueck').wait_for()
+        self.assertEqual(schritte, [('widerrufen', 'sms'), ('anfordern', ''), ('anfordern-zurueck', '')])
+        # Eine andere Abfrage ist schon offen: sie bleibt es, der Cursor in einem Feld der Seite bleibt dort
+        pg.evaluate('window.phWarten = 1200')
+        self.frage(karte, 'erinnerung').get_by_role('button', name='Nein').click()
+        self.frage(karte, 'rechnung')
+        seite = pg.locator('.so-gitter textarea:visible, .so-gitter input[type=text]:visible').first
+        seite.focus()
+        karte.locator('[data-pk-kachel="frage-erinnerung"].err').wait_for()
+        self.assertTrue(karte.locator('[data-pk-frage="rechnung"]').is_visible() and seite.evaluate('(e) => e === document.activeElement'))
+        self.fertig()
+
+    def test_hin_und_zurueck_waehrend_der_antwort(self):
+        """Max → Eva → Max, während „Privat“ für Max noch läuft: Alle Kacheln der neuen Karte bedienen weiter ihre eigenen Felder; ohne Nummer geht alles genauso."""
+        pg = self.neu()
+        schritte = self.abfragen(pg)
+        pg.goto(self.url + '/sono/?id=3', wait_until='networkidle')
+        karte = pg.locator('.patient-karte').first
+        setzen = "(k, l) => l.forEach((n, i) => setTimeout(() => { k.dataset.pkWer = JSON.stringify({vorname: n, nachname: 'Mustermann', geburtsdatum: '1970-04-01'}); }, i * 300))"
+        karte.evaluate(setzen, ['Max'])
+        pg.wait_for_timeout(600)
+        karte.locator('[data-pk-kachel="frage-sms"]').wait_for()
+        pg.evaluate('window.phWarten = 1500')
+        karte.locator('.pk-vers').click()
+        karte.locator('.pk-versicherung').get_by_role('button', name='Privat').click()
+        karte.locator('.loeschen-frage button').first.click()
+        karte.evaluate(setzen, ['Eva', 'Max'])
+        pg.wait_for_timeout(2300)
+        self.assertEqual([s[0] for s in schritte], ['versicherung'])
+        for was in ('email', 'sms', 'erinnerung', 'rechnung'):
+            self.frage(karte, was)
+            self.assertEqual(karte.locator('.pk-feld:visible').count(), 1)
+        self.assertEqual(karte.evaluate("(k) => [...k.querySelectorAll('[data-pk-klappe]')].filter((b) => !document.getElementById(b.dataset.pkKlappe)).length"), 0)
+        self.assertNotIn('Mustermann', pg.url)
+        self.fertig()
+
+    def test_rechnungsweg_in_der_kasse(self):
+        """Auch neben „Versand: …“ der Kasse steht die Kachel „Rechnung“ mit „Künftig per Post“ und „Rückgängig“, wie in jedem Modul."""
+        pg = self.neu()
+        schritte = self.abfragen(pg)
+        pg.goto(self.url + '/kasse/', wait_until='networkidle')
+        karte = pg.locator('.patient-karte').first
+        karte.locator('#pk-versand').wait_for()
+        pg.wait_for_timeout(500)
+        self.frage(karte, 'rechnung').get_by_role('button', name='Künftig per Post').click()
+        karte.locator('[data-pk-kachel="frage-rechnung"][aria-label*="per Post"]').wait_for()
+        self.frage(karte, 'rechnung').get_by_role('button', name='Rückgängig: Per E-Mail').wait_for()
+        self.assertEqual(schritte, [('rechnung-post', '')])
+        self.fertig()
+
+    def test_ohne_rechte_und_ausgefallen(self):
+        """Ohne Rechte bleibt nur die oberste Zeile und beim nächsten Laden kein Platz für Kacheln frei; antwortet ein Modul nicht, steht der Rest da."""
+        pg, leer = self.neu(), []
+        pg.route('**/patienten/karte', lambda r: r.fulfill(json={'ok': True, 'module': [], 'verzeichnis': None}))
+        pg.add_init_script("new MutationObserver(() => { if (document.querySelector('.pk-k.leer')) window.phLeer = 1; }).observe(document, {childList: true, subtree: true})")
+        for _ in range(2):
+            pg.goto(self.url + '/sono/?id=3', wait_until='networkidle')
+            pg.wait_for_timeout(500)
+            leer.append(pg.evaluate('window.phLeer || 0'))
+            self.assertEqual(pg.locator('.patient-karte').first.locator('.pk-mehr').count(), 0)
+        self.assertEqual(leer, [1, 0])
+        pg.unroute('**/patienten/karte')
+        self.abfragen(pg, besuch={'offen': False})
+        pg.route('**/telefon/patient-karte', lambda r: r.fulfill(status=500, body='kaputt'))
+        pg.reload(wait_until='networkidle')
+        karte = pg.locator('.patient-karte').first
+        karte.locator('[data-pk-kachel="frage-sms"]').wait_for()
+        self.assertEqual(karte.locator('[data-pk-kachel="sms"], [data-pk-kachel="anrufen"]').count(), 0)
+        # Ohne „Offenes“ ist die Zeile darunter leer und weg; mit dem Hausbesuch kommt sie wieder
+        karte.evaluate("(k) => { k.dataset.pkBesuch = '{}'; k.dataset.pkOhne = 'offen'; }")
+        karte.locator('.pk-reihe').wait_for(state='hidden')
+        karte.locator('[data-pk-kachel="hausbesuch"]').click()
+        karte.locator('.pk-besuch').get_by_role('button', name='Auf heute').wait_for()
+        self.fertig()
 
     def test_nichts_springt(self):
         """Vor der Antwort ist die Zeile schon frei; braucht die Karte mehr, bleibt das Feld, in das jemand schreibt, an seiner Stelle."""
