@@ -1,5 +1,28 @@
 [
   {
+    "version": "0.22.0-beta.482",
+    "punkte": [
+      {
+        "titel": "Abrechnung im Pflegeheim",
+        "text": "Drei neue Abläufe führen zu den richtigen Ziffern: Erstkontakt und Verlauf im Pflegeheim und Hausbesuche durch NäPa, VERAH oder MFA.",
+        "link": "/tasks/ablaeufe",
+        "modul": "tasks"
+      },
+      {
+        "titel": "Nummer eines Heims",
+        "text": "Steht beim Patienten die Nummer oder Adresse eines Heims, sagt Praxisherz das vor dem Senden. Von selbst geht dorthin nichts mehr.",
+        "link": "",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Akte probelesen",
+        "text": "Unter Einrichtung → T2med lesen Sie die Akte eines Testpatienten einmal und sehen, ob Medikationsplan und Impfungen vorkommen (ab T2med 26.11).",
+        "link": "/verwaltung/t2med#probelesen",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.481",
     "punkte": [
       {

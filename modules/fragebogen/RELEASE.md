@@ -1,5 +1,10 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.109
+
+- **Heimnummern:** Steht beim Patienten die Nummer oder Adresse eines Pflegeheims oder einer Auskunftsperson, sagt Praxisherz das vorher und fragt beim Heim nach; von selbst geht dorthin nichts mehr.
+- Einzahl richtig („1 Punkt“, „1 Tag“); Muster Kopfschmerz mit der Einheit „Tage“. Schon angelegte Kopfschmerz-Bögen behalten die alte Einheit, bitte im Editor ändern.
+
 ## 0.1.0-beta.108
 
 - **Warnzeichen:** Ein Bogen mit Warnzeichen steht ganz oben und auf der Startseite unter „Jetzt wichtig“, bis jemand mit dem neuen Recht „Warnzeichen“ „Gesehen“ tippt. Patienten sehen an diesen Fragen den Hinweis

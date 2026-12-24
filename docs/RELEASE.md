@@ -1,5 +1,15 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.482
+
+- **Akte probelesen (Testpatient):** neue Karte unter Einrichtung → T2med, nur für Admins, ab T2med 26.11. Praxisherz liest die Akte eines Testpatienten einmal über die Anmeldung der Praxis und zeigt, ob Medikationsplan und Impfungen vorkommen.
+  Das Ergebnis wird nur einmal gezeigt, spätestens nach 10 Minuten gelöscht und nirgends gespeichert. Module können die Akte nicht lesen. Für echte Patienten erst, wenn T2med das Lesen freigegeben hat (Anlage 2).
+- **Nummer oder Adresse eines Heims:** Erinnerungen, SMS und E-Mails gehen nie von selbst an ein Pflegeheim oder an jemanden, dem der Patient die Auskunft entzogen hat. Von Hand steht vorher da, wem die Nummer gehört.
+- Initialen ohne Titel, alle zwanzig Farben, deutsche Daten bei den Updates, Auswahlfelder bei Aushang und Karten ganz lesbar.
+- Alle Bilder der Anleitung sind neu.
+- **Nach dem Update einmal nötig:** `cd ~/praxisherz && git pull && sudo bash installer/install.sh` (neuer Dienst für „Akte probelesen“).
+- Dazu Dokumente 0.1.0-beta.81, Fragebogen 0.1.0-beta.109, Kasse 2.3.4-beta.163, Telefon 0.1.0-beta.209, Aufgaben 0.1.0-beta.56, Personal 0.1.0-beta.74, Signatur 0.1.0-beta.114, Sono 0.1.0-beta.59, QM 0.1.0-beta.34, Homepage 0.1.0-beta.57, Terminzettel 1.3.0-beta.55. Nicht mit echtem T2med und nicht auf der VM geprüft.
+
 ## 0.22.0-beta.481
 
 - **Hausbesuche:** neue Seite unter Praxis → Hausbesuche. Heute, diese Woche und später, zusammengefasst nach Heim und Ort, Dringendes zuerst. Ein Tipp auf „Erledigt“, Anrufen, Karte, Tag ändern;

@@ -1,5 +1,10 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.163
+
+- **Heimadressen:** Steht beim Patienten die Nummer oder Adresse eines Pflegeheims oder einer Auskunftsperson, sagt Praxisherz das vorher und fragt beim Heim nach; von selbst geht dorthin nichts mehr.
+- Feld „Feste Begründung“ im Stil der übrigen Felder, Marken in den Vorgängen ohne Umbruch, Hinweise nennen den richtigen Bereich „Einstellungen → Versand“, lange Auswahlen ganz lesbar.
+
 ## 2.3.4-beta.162
 
 - **Fehler behoben:** Unter „Vorgänge“ konnte die Rückfrage „Ja, versenden“ verschwinden, wenn sich die Liste im selben Moment neu lud.

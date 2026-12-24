@@ -1,5 +1,9 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.55
+
+- Die Beispiele in der Vorschau passen zusammen (Termine vor dem Urlaub, Vertretung mit eigenem Namen).
+
 ## 1.3.0-beta.54
 
 - Fehlende Einrichtung mit direktem Link.

@@ -1,5 +1,9 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.34
+
+- Knopfleiste bei schmaleren Bildschirmen (1280 Punkte) in einer Zeile.
+
 ## 0.1.0-beta.33
 
 - **Kühlschrank:** Ampel je Kühlschrank, Monatskalender mit niedrigstem und höchstem Wert, bei Abweichungen die Frage „Was wurde unternommen?“ zum Antippen, Monatsnachweis zum

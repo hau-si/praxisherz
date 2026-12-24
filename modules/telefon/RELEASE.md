@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.209
+
+- **Heimnummern:** Steht beim Patienten die Nummer oder Adresse eines Pflegeheims oder einer Auskunftsperson, sagt Praxisherz das vorher und fragt beim Heim nach; von selbst geht dorthin nichts mehr. Das gilt für SMS und E-Mail am Anliegen und für „Rezept ist fertig“.
+
 ## 0.1.0-beta.208
 
 - **Hausbesuch:** Knopf am Anliegen; Patient, Heim und Grund sind schon eingetragen.

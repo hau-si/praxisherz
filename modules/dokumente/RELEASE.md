@@ -1,5 +1,10 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.81
+
+- **Heimnummern:** Steht beim Patienten die Nummer oder Adresse eines Pflegeheims oder einer Auskunftsperson, sagt Praxisherz das vorher und fragt beim Heim nach; von selbst geht dorthin nichts mehr.
+- Im Ausgang ist der Rahmen am Feld „Empfänger“ nicht mehr abgeschnitten; „Weitere Empfänger“ und „Weitere Entwürfe anhängen“ stehen aufgeklappt wieder unter ihrer Überschrift.
+
 ## 0.1.0-beta.80
 
 - **Befund mitteilen:** SMS oder E-Mail an den Patienten mit einem Klick, z. B. „unauffällig“ oder „bitte Termin vereinbaren“, auch gleich beim Vidieren. Nie mit Name, Wert oder Art des Befunds und nur mit

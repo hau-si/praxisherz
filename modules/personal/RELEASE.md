@@ -1,5 +1,9 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.74
+
+- Initialen ohne Titel („Dr. med.“ zählt nicht mit); kein doppelter Punkt mehr in den Hinweisen zu Mindestbesetzung und Schließtagen.
+
 ## 0.1.0-beta.73
 
 - **Ausstempeln vergessen?** Beim nächsten Anmelden schlägt Praxisherz die Zeit aus dem Dienstplan vor: „16:00 stimmt“ oder „Andere Zeit“. Protokoll, Freigabe und Monatsabschluss gelten unverändert.

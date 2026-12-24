@@ -1,5 +1,9 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.114
+
+- Startseite bei 1280 Punkten Breite ohne Überlappung; die Dokumentart im Editor ist ganz lesbar.
+
 ## 0.1.0-beta.113
 
 - **Vertrag für eine Leistung der Kasse:** Im Editor wählen Sie Leistung, Betrag und Zeitraum („eine Behandlung“ oder z. B. 12 Monate). Fehlt etwas im Text, fügt ein Klick es ein.

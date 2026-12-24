@@ -1,5 +1,12 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.56
+
+- **Drei neue Abläufe zur Abrechnung** (Aufgaben → Abläufe): „Pflegeheim: Erstkontakt im Quartal“, „Pflegeheim: Verlauf im selben Quartal“ und „Hausbesuch durch NäPa, VERAH oder MFA“. Gestartet wird mit der Patientennummer, nie mit dem Namen.
+- Die Pflegeheim-Abläufe gelten für Kassenpatienten ohne HZV, der dritte auch für die HZV-Verträge in Bayern. Ziffern, Punkte und Ausschlüsse sind am EBM 1/2027 und an den Verträgen gelesen, keine Eurobeträge.
+- Nicht sicher Belegtes steht mit „Unklar“ dabei und ist mit der KV oder dem Hausärzteverband zu klären. Bei einem neuen EBM müssen die Angaben geprüft werden.
+- Abgeschlossene Durchgänge werden nach 30 Tagen gelöscht.
+
 ## 0.1.0-beta.55
 
 - „Meine Aufgaben“ zeigt, wie viele Aufgaben nach Hausbesuchen für die Anmeldung offen sind.

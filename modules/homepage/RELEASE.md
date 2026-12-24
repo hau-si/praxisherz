@@ -1,5 +1,9 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.57
+
+- Nur Anleitung und Bilder erneuert, am Programm ist nichts geändert.
+
 ## 0.1.0-beta.56
 
 - **Urlaub in der Online-Anfrage:** Vor und während einer Schließung stehen im Formular Zeitraum, Vertretung mit Telefon und der Tag, ab dem sich die Praxis meldet (Plugin 0.14.0, aktualisiert sich selbst).

@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.59
+
+- Lange Auswahlen in den Einstellungen ganz lesbar; Muster-Befund mit dem Geburtsdatum der übrigen Beispiele.
+
 ## 0.1.0-beta.58
 
 - „Kasse“ oder „Privat“ ist laut Verzeichnis vorgewählt (HZV wie Kasse), ein Klick ändert es.
