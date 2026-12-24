@@ -79,7 +79,9 @@ if (!is_file("$ziel/telefon/anlage.json")) {
         ['email', '', ['quelle' => 'email', 'email' => 'erika.musterfrau@example.org', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'betreff' => 'Befund vom Augenarzt und Frage zum Termin',
             'anliegen' => "Guten Tag,\n\nim Anhang schicke ich Ihnen den Befund vom Augenarzt. Können Sie mir bitte sagen, ob ich zum nächsten Termin nüchtern kommen muss?\n\nVielen Dank und freundliche Grüße\nErika Musterfrau",
             'anhaenge' => [['nr' => 1, 'name' => 'Befund-Augenarzt.pdf', 'groesse' => 184320, 'seiten' => 2]], 'gesperrt' => [], 'echt' => 'ja', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []],
-            'mail_kennung' => $heute . '_104000_mail-0a1b2c3d4e5f'], '104000', 'mail-0a1b2c3d4e5f']];
+            'mail_kennung' => $heute . '_104000_mail-0a1b2c3d4e5f'], '104000', 'mail-0a1b2c3d4e5f'],
+        // Terminwunsch: am Anliegen stehen die nächsten freien Zeiten aus dem Kalender (init-kalender.php)
+        ['termin', '01707654322', ['vorname' => 'Erik', 'nachname' => 'Musterfrau', 'geburtsdatum' => '30. September 1983', 'grund' => 'Mein Rücken tut seit zwei Tagen weh. Ich hätte gern einen Termin und brauche wohl eine Krankschreibung.'], '110000']];
     $py = 'import sys, json; from pathlib import Path; from zoneinfo import ZoneInfo; sys.path.insert(0, sys.argv[1]);'
         . ' from kienzlefon.crypto import TelepraxisEncryptor;'
         . ' e = TelepraxisEncryptor(Path(sys.argv[2]), Path(sys.argv[3]), ZoneInfo("Europe/Berlin"));'

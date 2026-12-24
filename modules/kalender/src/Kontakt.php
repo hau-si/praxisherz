@@ -67,8 +67,7 @@ final class Kontakt {
         $l = self::lage($e, $n);
         $grund = match (true) {
             $n === '' => 'Keine Handynummer eingetragen.',
-            $t['handy_von'] === 'team' => '',
-            $t['handy_von'] === 'verzeichnis' && $l['eigen'] => '',
+            $t['handy_von'] === 'team', $l['eigen'] => '',
             $t['handy_von'] === 'verzeichnis' => 'Die Nummer steht nicht mehr beim Patienten im Verzeichnis. Bitte prüfen und neu eintragen.',
             default => 'Die Nummer hat der Patient selbst eingetippt. Bitte erst prüfen und eintragen.',
         };

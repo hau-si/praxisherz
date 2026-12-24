@@ -92,7 +92,8 @@ final class FertigAnsicht extends Ansicht {
             $auf = $post === 'vorgang-termin' && !empty($c['misslungen']);
             $w = static fn(string $n): string => $auf && is_string($_POST[$n] ?? null) ? $_POST[$n] : '';
             $trotzdem = $auf && str_contains((string)$c['misslungen'], 'Trotzdem');
-            $dazu('tf-termin', 'kalender', 'Termin mitteilen', '<h3>Termin mitteilen</h3>' . $formular('vorgang-termin', '<div class="tf-termin-wann"><label>Tag<input type="date" name="tag" required min="' . Wiedervorlage::heute() . '" value="' . $h($w('tag')) . '"></label>'
+            $titel = ($c['kasten'] ?? null) !== null || Kalendertermin::gilt($v['stand']) !== null ? 'Anderen Termin mitteilen' : 'Termin mitteilen';      // neben „Termin geben“: Termine, die nicht im Kalender stehen
+            $dazu('tf-termin', 'kalender', $titel, '<h3>' . $titel . '</h3>' . $formular('vorgang-termin', '<div class="tf-termin-wann"><label>Tag<input type="date" name="tag" required min="' . Wiedervorlage::heute() . '" value="' . $h($w('tag')) . '"></label>'
                 . '<label>Uhrzeit<input type="time" name="uhr" required value="' . $h($w('uhr')) . '"></label></div>'
                 . $text($f['termin'], ' data-tf-termin-text')
                 . '<p class="error tf-termin-warnung" data-tf-termin-warnung role="status" hidden></p>'
@@ -111,6 +112,62 @@ final class FertigAnsicht extends Ansicht {
             . $formular('vorgang-neutral', '<button class="primary mit-icon" type="submit" data-wartet="Wird geschickt …"' . self::fremdFrage($f) . '>' . self::sym('senden') . $was . ' senden</button>', 'tf-inline', array_diff_key($wem, ['stimmt' => 1]))
             . '<small class="muted">Der Text ist für alle gleich und nennt weder Namen noch Anliegen. Das Anliegen bleibt offen.</small>', $post === 'vorgang-neutral' && !empty($c['misslungen']));
         return $knoepfe === '' ? '' : '<div class="tf-weitere" role="group" aria-label="Weitere Antworten">' . $knoepfe . '</div>' . $felder;
+    }
+
+    // ---- Termin aus dem Modul Kalender (Kalendertermin) ----------------------------------------------------------------------------------
+
+    /**
+     * Kasten „Termin geben“: Die freien Zeiten holt app.js aus dem Kalender, bis dahin ist er unsichtbar. Vor dem Klick steht da, was geschieht. $haupt = die nächste Zeit
+     * ist der Hauptknopf des Anliegens. $x = Kalendertermin::kasten.
+     */
+    public static function terminKasten(array $x, \Closure $formular, string $csrf, bool $haupt): string {
+        $h = 'tf_h';
+        $patient = $x['patient'];
+        if ($patient === null && !$haupt) return '';
+        $kopf = '<section class="tf-tg" data-tf-tg="' . ($patient === null ? 'ohne' : $x['weg']) . '" data-csrf="' . $h($csrf) . '" data-basis="' . $h(tf_basis()) . '"' . ($haupt ? ' data-haupt' : '') . ' aria-label="Termin geben" hidden';
+        if ($patient === null) return $kopf . '><h3>' . self::sym('kalender') . 'Termin geben</h3><p>Erst den Patienten wählen, dann stehen hier die nächsten freien Zeiten.</p></section>';
+        $an = $x['an'] !== '' ? self::nummerLesbar($x['an']) : '';
+        $danach = match ($x['weg']) {
+            'mail' => 'Danach teilen Sie den Termin per E-Mail mit; bis dahin bleibt das Anliegen offen.',
+            'keine' => $x['grund'] . ' Es geht keine SMS hinaus. Das Anliegen bleibt offen, bis der Patient Bescheid weiß.',
+            default => '',
+        };
+        return $kopf . ' data-patient="' . $h((string)json_encode($patient, JSON_UNESCAPED_UNICODE)) . '" data-marke="' . $x['marke'] . '"><h3>' . self::sym('kalender') . 'Termin geben</h3><p data-tg-termine hidden></p>'
+            . ($x['weg'] === 'stimmt' ? '<p class="tf-tg-stimmt" id="tf-tg-stimmt">Nummer stimmt – eintragen und vergeben:</p>' : '')
+            . '<div class="tf-tg-zeiten" data-tg-zeiten role="group" aria-label="Nächste freie Zeiten, ein Klick vergibt"></div>'
+            . (in_array($x['weg'], ['sms', 'stimmt'], true) ? '<p class="tf-sofort-text" data-tg-sms hidden><small>SMS an ' . $h($an) . ', danach erledigt:</small> <span></span></p>' : '')
+            . ($x['weg'] === 'stimmt' ? '<p class="tf-kontakt">' . self::sym('info') . '<span>Die Handynummer ' . $h($an) . ' ist beim Patienten noch nicht hinterlegt. Mit dem Klick auf eine Zeit bestätigen Sie, dass sie stimmt; sie wird dann eingetragen.</span></p>' : '')
+            . '<p class="muted" data-tg-danach' . ($danach === '' ? ' hidden' : '') . '>' . $h($danach) . '</p>'
+            . '<p class="tf-tg-lauf" data-tg-lauf role="status" hidden></p><p class="error" data-tg-fehler hidden></p>' . $formular('vorgang-termin-vergeben', '', 'tf-tg-form') . '</section>';
+    }
+
+    /** Der Termin am Anliegen: wann, ob der Patient es weiß, und der Weg in den Kalender. $pfad = Modul Kalender ('' = kein Zugang), $knoepfe = was noch zu tun ist. */
+    public static function terminZeile(array $v, string $pfad, ?array $patient, string $knoepfe = ''): string {
+        $t = $v['stand']['termin'] ?? null;
+        if ($t === null || $t['stand'] === 'zurueck') return '';
+        $h = 'tf_h';
+        $gilt = Kalendertermin::gilt($v['stand']) !== null;
+        $vorbei = $t['beginn'] <= time();
+        $offen = ($v['ort'] ?? '') === 'offen';
+        $text = !$gilt ? ' abgesagt' . ($t['wer'] !== '' ? ' von ' . $t['wer'] : '') . '.' : ($t['stand'] === 'verlegt' ? ' (verlegt)' : '') . match (true) {
+            $t['sms'] === 'wartet' => ' Die SMS wird gleich verschickt.', $t['sms'] === 'gesendet' => ' Der Patient hat eine SMS bekommen.', $vorbei => '',
+            $t['sms'] === 'fehler' => ' Die SMS kam nicht an den Versand. Bitte anrufen.', $offen => ' steht. Der Patient weiß es noch nicht.', default => '',
+        };
+        $wem = Kalendertermin::andere(tf_modul(), $t, $patient);
+        $schlecht = $gilt && !$vorbei && ($t['sms'] === 'fehler' || ($offen && $t['sms'] === 'keine'));
+        return '<div class="tf-anruf-zeile tf-tz' . ($schlecht ? '' : ' gut') . '" id="tf-kalendertermin">' . self::sym('kalender') . '<span><strong>Termin ' . $h(Kalendertermin::wann($t['beginn'])) . '</strong>' . $h($text)
+            . ($pfad !== '' ? ' <a href="' . $h(Kalendertermin::link($pfad, $t)) . '">Im Kalender öffnen</a>' : '')
+            . ($wem !== '' ? '<small>' . $h('Der Termin gehört zum früheren Patienten: ' . $wem . '. Bitte im Kalender prüfen.') . '</small>' : '') . $knoepfe . '</span></div>';
+    }
+
+    /** „Per E-Mail mitteilen und erledigt“: der Text von „Termin mitteilen“ mit der Zeit aus dem Kalender; '' = geht hier nicht ($f = Sofort::angebote). */
+    public static function terminMail(array $t, array $f, \Closure $formular): string {
+        if (($f['weg'] ?? '') !== 'mail' || ($f['termin'] ?? '') === '') return '';
+        $stimmt = ($f['stimmt'] ?? '') !== '';
+        $text = str_replace(self::TERMIN_OFFEN, Sofort::terminText(date('Y-m-d', $t['beginn']), date('H:i', $t['beginn'])), $f['termin']);
+        return '<blockquote class="tf-fertig-text">' . nl2br(tf_h($text)) . '</blockquote><small>Geht als E-Mail an ' . tf_h($f['an']) . '.</small>' . self::fremdText($f) . self::kontaktText($f)
+            . $formular('vorgang-termin', '<button class="primary mit-icon" type="submit" data-wartet="Wird geschickt …"' . self::fremdFrage($f) . '>' . self::sym('senden') . ($stimmt ? 'Adresse stimmt – per E-Mail mitteilen und erledigt' : 'Per E-Mail mitteilen und erledigt') . '</button>', 'tf-inline',
+                array_filter(['fassung' => (string)$t['fassung'], 'fremd' => (string)($f['fremd'] ?? ''), 'stimmt' => (string)($f['stimmt'] ?? '')], 'strlen'));
     }
 
     /** Warnzeichen aus den Kurzfragebögen (auch aus einem früheren): ganz oben am Anliegen, über den Knöpfen. */

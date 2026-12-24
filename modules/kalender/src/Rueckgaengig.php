@@ -30,6 +30,7 @@ final class Rueckgaengig {
         $termine = array_map('intval', (array)json_decode((string)$z['termine'], true));
         $sms = array_map('intval', (array)json_decode((string)$z['nachrichten'], true));
         $gut = $ohne = 0; $fehler = '';
+        $zettel = array_filter($termine, Bon::gedruckt(...)) ? ' Bitte den Zettel wegwerfen.' : '';
         foreach ($termine as $t) {
             // Je Termin Zeit und SMS zusammen: erst die Zeit prüfen, dann die SMS zurückholen; scheitert eines, bleibt beides
             try {
@@ -51,7 +52,7 @@ final class Rueckgaengig {
         }
         // Gilt wenigstens ein Termin wieder, ist der Tag auch wieder offen
         $offen = $gut && $z['gesperrt'] !== '' && Tagessperre::setzen((string)$z['gesperrt'], false, $wer) ? ' Der Tag ist wieder offen für neue Termine.' : '';
-        if ($gut === count($termine)) return ($gut === 1 ? 'Zurückgenommen.' : $gut . ' Termine wieder eingetragen.') . ($ohne ? ' Die SMS zum Termin ging noch nicht hinaus. Bitte neu schicken.' : '') . $offen;
+        if ($gut === count($termine)) return ($gut === 1 ? 'Zurückgenommen.' : $gut . ' Termine wieder eingetragen.') . ($ohne ? ' Die SMS zum Termin ging noch nicht hinaus. Bitte neu schicken.' : '') . $offen . $zettel;
         if ($gut === 0 && count($termine) === 1) throw new \InvalidArgumentException($fehler);
         return $gut . ' von ' . count($termine) . ' Terminen wieder eingetragen. ' . $fehler . $offen;
     }

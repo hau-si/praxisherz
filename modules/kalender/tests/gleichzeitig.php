@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // 20 echte Prozesse vergeben, verlegen und sagen im selben Augenblick ab: Nie liegen zwei Termine auf derselben Zeit, nie bleibt etwas Halbes. Nur erfundene Daten.
 require __DIR__ . '/hilfe.php';
-use PraxisherzKalender\{Belegt, Speicher, Terminarten, Termine, Zeit};
+use PraxisherzKalender\{Anliegen, Belegt, Speicher, Terminarten, Termine, Zeit};
 const PROZESSE = 20;
 
 if (($argv[1] ?? '') === 'lauf') {
@@ -17,6 +17,10 @@ if (($argv[1] ?? '') === 'lauf') {
     $wer = ['patient' => ['nachname' => "Beispiel$nr"]];
     if ($was === 'einer') {
         try { $gut[] = Termine::vergeben($k, $wer + ['terminart' => 'akut', 'tag' => '2027-01-12', 'uhr' => '10:20'], 'x')['id']; } catch (Belegt) { }
+    } elseif ($was === 'anliegen') {
+        // Zwei am Tresen klicken am selben Anliegen verschiedene Zeiten an
+        Anliegen::$austausch = "$dir/austausch";
+        try { $gut[] = Anliegen::vergeben($k, ['code' => json_decode((string)file_get_contents("$dir/codes.json"), true)[(int)$nr], 'art' => 'akut', 'beginn' => (int)Zeit::punkt('2027-01-26', 600 + 5 * (int)$nr)], 'carla', 'Carla Muster')['termin']; } catch (Belegt | InvalidArgumentException) { }
     } else for ($i = 0; $i < 15; $i++) try {
         // Bunt gemischt: zwei Terminarten (5 und 30 Minuten) im selben Zeitraum, dazu Verlegen, Absagen, Einschieben
         $m = mt_rand(0, 23) * 5; $a = mt_rand(0, 1) ? 'akut' : $art;
@@ -70,4 +74,17 @@ check((string)Speicher::pdo()->query('PRAGMA integrity_check')->fetchColumn() ==
 // Gegenprobe: Der Schlüssel der Kästchen selbst lehnt ab, auch wenn das Programm nicht mehr gefragt würde
 $z = Speicher::zeile("SELECT * FROM zellen WHERE termin IS NOT NULL LIMIT 1");
 scheitert(fn() => Speicher::tun('INSERT INTO zellen(ressource, spur, zelle, art, termin) VALUES(?, ?, ?, ?, ?)', array_values($z)), PDOException::class, 'einmaliger Schlüssel');
+// 3. Alle vergeben am selben Anliegen, jeder eine andere freie Zeit: ein Termin, eine Standdatei
+mkdir("$dir/austausch/uebergabe", 0700, true);
+$codes = [];
+for ($i = 0; $i < PROZESSE; $i++) {
+    $codes[] = $c = bin2hex(random_bytes(16));
+    $n = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+    $d = ['zeit' => time(), 'login' => 'carla', 'vorgang' => '20270126_085500_ab', 'kennung' => bin2hex(random_bytes(16)), 'fuer' => '', 'patient' => MAX, 'handy' => '', 'weg' => 'keine', 'stimmt' => false, 'anlass' => '', 'rezept' => false, 'au' => false];
+    file_put_contents("$dir/austausch/uebergabe/" . Anliegen::name($c) . '.json', json_encode(['v' => 1, 'daten' => base64_encode($n . sodium_crypto_secretbox(json_encode($d), $n, Anliegen::schluessel($c)))]));
+}
+file_put_contents("$dir/codes.json", json_encode($codes));
+$e = $alle('anliegen');
+$s = json_decode((string)file_get_contents("$dir/austausch/termine/20270126_085500_ab.json"), true);
+check(count(array_filter($e)) === 1 && Speicher::zahl("SELECT COUNT(*) FROM termine WHERE tag = '2027-01-26'") === 1 && $s['termin'] === array_merge(...$e)[0], 'ein Anliegen, ein Termin: ' . json_encode($e));
 echo 'Kalender: ' . PROZESSE . ' gleichzeitige Prozesse, ' . count($t) . " Termine ohne Überschneidung.\n";

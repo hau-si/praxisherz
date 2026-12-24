@@ -1001,6 +1001,37 @@ Anliegen „Kurzfragebogen schicken“ an, Fragebogen verschickt und meldet zur�
   `still: true` ist nur ein Hinweis (weder `warn` noch Meldung an den Patienten). Beides zugleich gilt als `praxis`. Ohne `stopp` am Baustein warnt die ganze Frage nur die Praxis, auch bei Ja/Nein.
   Die Stufen stehen in der Export-Datei des Bogens, der Briefkasten bekommt sie nie.
 
+## Termin am Anliegen (Telefon ↔ Kalender)
+
+Austauschordner `kalender_telefon` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen). Die Zeit gehört dem Kalender, nur er vergibt.
+Am Anliegen zeigt das Telefon freie Zeiten; vergeben wird nur nach einem Klick. **Angaben zum Patienten stehen im Ordner nie im Klartext**, und der Browser bekommt nur einen Code.
+
+**Browser:** `Praxisherz.modul(ziel, modul, marke)` (`core.js`) spricht ein anderes Modul mit dessen eigener CSRF-Marke an; `modul` und `marke` sind die eigenen. Antwort `null` = die Person darf es nicht
+öffnen, sonst `{pfad, schicken(weg, daten, {leise, frist})}`. Ein Fehler trägt `message`, `status`, `daten` und `unklar` (= der Schritt kann trotzdem geschehen sein; dann nachfragen, nie einfach wiederholen).
+
+1. **Freie Zeiten:** `POST /kalender/patient-karte` mit `nur: "angebot"` → `angebot` `{art, name, dauer, zeiten: [{beginn, uhr, nah, wann}], termine: [{wann, name, link}], sms, platz, seite}`. `sms` = Text, der hinausginge, mit `platz` an der
+   Stelle der Zeit. `null` = keine Terminzeiten.
+2. **Übergabe:** Das Telefon legt nach dem Klick (`POST /telefon/termin-uebergabe`) `uebergabe/<Name>.json` ab: `{"v": 1, "daten": "<Base64: Nonce + secretbox>"}`. Der Browser bekommt `code` (32 Hex) und `kennung`.
+   Name = `generichash('praxisherz-termin-v1|datei', code, 16)`, Schlüssel = `generichash('praxisherz-termin-v1|schluessel', code)`, `code` jeweils als Bytes. Inhalt: `{zeit, login, vorgang, kennung, fuer, patient
+   {nummer, vorname, nachname, geburtsdatum}, handy, weg: sms|mail|keine, stimmt, anlass, rezept, au}`. Gilt 120 Sekunden, einmal, nur für dieselbe Person. `fuer` ist vom Telefon verschlüsselt; der Kalender reicht es nur zurück.
+   Hat sich am Anliegen etwas geändert (Patient, Weg der SMS, erledigt, beim Arzt), lehnt das Telefon mit 409 ab.
+3. **Vergeben:** `POST /kalender/anliegen` (Recht `kalender`), JSON mit `aktion`:
+
+| `aktion` | dazu | Antwort |
+|---|---|---|
+| `vergeben` | `code`, `art`, `beginn`, `stimmt` (Klick bestätigt die Nummer), `zweiter` (Rückfrage „Zweiter Termin?“ beantwortet) | `{stand, termin, beginn, wann, sms, rueck, link, grund}` |
+| `stand` | `kennung` | dasselbe, `stand: "unbekannt"` = nichts vergeben. Für verlorene Antworten |
+| `zurueck` | `termin` | `{stand: "zurueck"}`; nimmt Termin und SMS zusammen zurück oder gar nichts |
+| `andere` | `code` | `{seite}` = „Termin vergeben“ mit übernommenen Angaben; in der Adresse steht nur eine Kennung |
+| `da` | | `{da}` = Terminzeiten eingetragen |
+
+   Fehler `{error, weg}`: 409 = Zeit nicht mehr frei, 422 mit `weg: true` = am Anliegen gibt es schon einen Termin.
+   Die Regeln für die SMS setzt der Kalender selbst durch (`PraxisherzPatienten::seine`, `darfNennen`); `weg` und `stimmt` können sie nur enger machen.
+4. **Stand:** Der Kalender schreibt je Anliegen `termine/<Kennung des Anliegens>.json`: `{"format": 1, "fassung", "vorgang", "termin", "beginn", "stand": "gebucht|verlegt|abgesagt|zurueck",
+   "sms": "wartet|gesendet|fehler|keine", "wer", "zeit", "fuer"}`, ohne Patient, Terminart und Anlass. Fehlt die Datei oder ist sie veraltet, holt es der nächste Aufruf oder der Pflege-Dienst nach.
+   Das Telefon liest sie bei jedem Blick auf die Liste und **glaubt nur ihr, nie dem Browser**. Es zählt nur eine höhere `fassung`. Weiß der Patient Bescheid (`sms` wartet oder gesendet), erledigt es das Anliegen,
+   aber nur einmal je Termin; `zurueck` öffnet es wieder, außer jemand hat es inzwischen bewegt. Das Telefon löscht die Dateien nicht; mit dem Termin löscht sie der Kalender.
+
 ## Zahlen der Praxisbewertung (Fragebogen → QM)
 
 Austauschordner `fragebogen_qm` (beide Module melden ihn mit `[[exchange]]` an). Fragebogen schreibt `befragung.json` bei jedem Abgleich, wenn sich etwas

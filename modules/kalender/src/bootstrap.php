@@ -20,6 +20,10 @@ spl_autoload_register(static function (string $class): void {
 $daten = (string)getenv('PRAXISHERZ_DATEN');
 if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $daten) && !str_contains($daten, '..')) PraxisherzKalender\Speicher::$data = $daten;
 
+// Nur Tests und Vorschau: gemeinsamer Ordner mit dem Modul Telefon
+$telefon = (string)getenv('PRAXISHERZ_KALENDER_TELEFON');
+if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $telefon) && !str_contains($telefon, '..')) PraxisherzKalender\Anliegen::$austausch = $telefon;
+
 /** Webpfad des Moduls (von der Basis in PRAXISHERZ_PFAD übergeben). */
 function kal_basis(): string {
     $p = (string)($_SERVER['PRAXISHERZ_PFAD'] ?? '');

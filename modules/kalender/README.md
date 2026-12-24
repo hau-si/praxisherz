@@ -8,6 +8,13 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
 - **Freie Zeiten** richten sich nach Urlaub, Feiertagen und Schließungen unter Praxis → Öffnungszeiten.
 - **Tag und Woche:** Tagesliste mit dem nächsten Termintag daneben, Wochenansicht, Druck der Tagesliste (ohne Handynummern).
 - **Schnell vergeben:** Name tippen, ein Klick auf den nächsten freien Termin. Mit „+“ auch andere Zeiten, Anlass, Rezept und AU.
+- **Wunschzeit** unter „Termin vergeben“: „in 6 Wochen“ antippen oder schreiben („in 3 Monaten“, „nach dem 15.03.“), dazu Vormittag oder Nachmittag, Wochentage oder ein Datum. Alle passenden freien
+  Zeiten stehen auf einen Blick da, die nächstliegende ist gewählt. Passt nichts, steht das dabei, und das Nächstliegende erscheint ohne Vorauswahl. „Groß zeigen“ zeigt nur die freien Zeiten,
+  zum gemeinsamen Ansehen am Tresen, ohne Angaben zu Patienten.
+- **Termin aus dem Telefon:** Am Anliegen stehen die nächsten freien Zeiten; ein Klick vergibt, schickt die SMS und erledigt das Anliegen (`modules/telefon/README.md`, „Termin geben“). „Andere Zeit“
+  öffnet „Termin vergeben“ mit Patient, Nummer, Anlass und Wunsch nach Rezept oder AU. Am Termin steht „Zurück zum Anliegen“.
+- **Zettel:** Ist ein Bondrucker zugeordnet, druckt der Haken „Zettel für den Patienten drucken“ beim Vergeben und Verlegen einen Terminzettel mit Praxis, Tag, Uhrzeit und Telefonnummer. Name, Terminart und Anlass
+  stehen nicht darauf. Ob Sie SMS und Zettel möchten, merkt sich der Browser für jede angemeldete Person.
 - **Termine** vergeben, verlegen, absagen, zurückholen, einschieben; „Ist da“, „Fertig“, „Nicht erschienen“ (nur vermerkt).
 - **Der nächste Anrufer:** Nach dem Vergeben ist die Schnellleiste leer, damit niemand den Termin des vorigen Patienten bekommt.
 - **Tag für neue Termine sperren**, zum Beispiel wenn der Arzt ausfällt: Vergebene Termine bleiben, bewusst einschieben geht weiter, ein Klick hebt die Sperre auf.
@@ -33,7 +40,8 @@ Noch nicht dabei: Buchen über Homepage und Telefon, Serien, Warteliste, Erinner
 
 ## Was man braucht
 
-Nichts außer der Basis. Für SMS eine SMS-Verbindung unter Einrichtung → Verbindungen.
+Nichts außer der Basis. Für SMS eine SMS-Verbindung unter Einrichtung → Verbindungen, für Zettel einen Bondrucker unter Einrichtung → Drucker → „Wofür welcher Drucker?“,
+für Termine am Anliegen das Modul Telefon.
 
 ## Einrichten
 
@@ -51,7 +59,7 @@ Nichts außer der Basis. Für SMS eine SMS-Verbindung unter Einrichtung → Verb
 ## Datenschutz
 
 Name, Geburtsdatum, Patientennummer, Handynummer, Anlass und AU liegen verschlüsselt in `kalender.db`; im Klartext stehen nur Zeit, Terminart, Stand und die
-angetippten Anlässe (als Nummer). Der Pflege-Dienst löscht Termine samt Verlauf nach der Frist (Vorgabe 14 Tage). Hinweise, Adressen und Protokolle nennen keinen Patienten.
+angetippten Anlässe (als Nummer) und die Kennung des Anliegens, aus dem ein Termin kam. Der Pflege-Dienst löscht Termine samt Verlauf nach der Frist (Vorgabe 14 Tage). Hinweise, Adressen und Protokolle nennen keinen Patienten.
 
 ## Für die Entwicklung
 
@@ -72,6 +80,9 @@ mit `CAST(? AS INTEGER)` binden (PDO bindet Text).
 | `Kontakt` | `vorschlag($patient)` Handynummer aus dem Verzeichnis · `lage($eintrag, $handy)` ist die Nummer hinterlegt (`eigen`), steht dort eine andere (`anders`, `marke`), lässt sie sich eintragen? · `bestaetigen($patient, $handy, $wer)` beim Patienten eintragen, ersetzt nie · `sms($termin)` darf und kann eine SMS gehen? mit `fremd` für `PraxisherzPatienten::fremdFrage` und `lage` · `vonSelbst($sms)` auch ohne Rückfrage? |
 | `Nachricht` | `text($k, $termin, neu\|verlegt\|absage, $eigen)` einzige Stelle für den Wortlaut, auch für die Vorschau · `senden` · `sendenAlle` · `zurueck` · `abgleichen` · `gescheitert` |
 | `Rueckgaengig` | `merken` (auch den dabei gesperrten Tag) · `offen($k, $login)` für `PraxisherzModul::rueckLeiste` · `ausfuehren` |
+| `Wunsch` | `lesen($text)` „in 6 Wochen“ verstehen · `suchen($art, $paket, $text, vm\|nm, $tage, $ohne)` freie Zeiten nach Tagen mit Hinweis |
+| `Anliegen` | Termin am Anliegen des Telefons: `da` · `angebot` · `vergeben` (mit dem Code der Übergabe) · `merken`/`gemerkt` („Andere Zeit“) · `stand` · `zurueck` · `abgleichen` schreibt die Standdateien. Ein zweiter Termin am selben Anliegen: `Schon` |
+| `Bon` | `drucker($k)` zugeordneter Bondrucker, leer = keiner · `gedruckt($id)` · `drucken($k, $id, $wer)` Terminzettel, wirft nie |
 | `Aktionen` | `tun($k, $_POST, $login, $wer)` alle Knöpfe mit Recht; Liste in `RECHTE` · `zurueck($in, $fehler)` Seite nach einem Fehler |
 | `Ansicht` | Rahmen, Kopf und gemeinsame Teile; davon erben `TagAnsicht`, `WocheAnsicht`, `VergebenAnsicht` (vergeben, verlegen, Angaben), `EinstAnsicht`. `Druck` ist eine eigene Seite ohne Rahmen. |
 
@@ -84,6 +95,6 @@ Felder für `vergeben`: `kennung` (32 Hex, je Formular neu – macht den zweiten
 Eine Zeit bleibt buchbar, bis sie zu Ende ist (10:00–10:05 also bis 10:05). Ändert sich die Dauer, behalten vergebene Termine Uhrzeit und Länge.
 
 Kleine Abfragen des Skripts (JSON): `POST /kalender/patient` (Handynummer, offene Termine, Lage der Nummer und Text der SMS zum gewählten Patienten), `GET /kalender/frei` (freie Zeiten eines Tages), `GET /kalender/stand`
-(Prüfwert; ändert er sich, lädt die Tagesliste neu). Kein Patient steht je in einer Adresse.
+(Prüfwert; ändert er sich, lädt die Tagesliste neu), `GET /kalender/wunsch` (freie Zeiten zur Wunschzeit), `POST /kalender/anliegen` (Schritte des Telefons, `docs/MODUL-SCHNITTSTELLE.md`, „Termin am Anliegen“). Kein Patient steht je in einer Adresse.
 
-Tests: `php modules/kalender/tests/termine.php`, `gleichzeitig.php` (20 Prozesse), `sms.php`, `seiten.php`, im Browser `tests/browser/test_kalender.py`. Vorschau: `scripts/modul-vorschau`, `/kalender/` (`PRAXISHERZ_KALENDER_JETZT` = fester Zeitpunkt).
+Tests: `php modules/kalender/tests/termine.php`, `gleichzeitig.php` (20 Prozesse), `sms.php`, `seiten.php`, `wunsch.php`, `anliegen.php`, im Browser `tests/browser/test_kalender.py` und mit dem Telefon zusammen `tests/browser/test_termin_anliegen.py`. Vorschau: `scripts/modul-vorschau`, `/kalender/` (`PRAXISHERZ_KALENDER_JETZT` = fester Zeitpunkt).

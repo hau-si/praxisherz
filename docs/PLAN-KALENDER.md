@@ -58,6 +58,16 @@ Vorbereitet wird nur, was unabhängig vom Umfang gilt:
   die Ansage freier Zeiten erst, wenn Buchen über die Schnittstelle erlaubt ist.
 - Patientendaten nur im Modul, nie in Protokollen; Zugang je Modul über FHIR oder GDT wie bei den anderen Modulen.
 
+## Modul Kalender (`modules/kalender`)
+
+Unabhängig von T2med führt Praxisherz eigene Termine; freie Zeiten richten sich nach den Öffnungszeiten der Basis.
+
+- **Baustufe 1 – gebaut:** Terminarten, Terminzeiten, Tag und Woche, Vergeben, Verlegen, Absagen, SMS, „Rückgängig“, Tagessperre.
+- **Baustufe 2 – gebaut:** „Termin geben“ am Anliegen im Telefon (ein Klick: Zeit, SMS, erledigt; `docs/MODUL-SCHNITTSTELLE.md`, „Termin am Anliegen“), Wunschzeit beim Vergeben mit großer Ansicht für den Tresen,
+  schlichter Terminzettel auf dem Bondrucker.
+- **Noch nicht:** Buchen und Verschieben durch Patienten (Homepage, Telefonmenü), Serien, Räume, Warteliste, Übergabe aus Recall und Sono, Erinnerungen, mehrere Termine auf einem Zettel.
+- **Offen:** Das Modul Terminzettel nimmt keine Aufträge anderer Module an. Zettel des Kalenders haben deshalb kein Logo, keinen QR-Code und keine eigene Gestaltung.
+
 ## Offen
 
 - Welche Angaben T2med zu Terminen freigibt (Typen, Behandler, Räume, Serien) – nach Veröffentlichung neu planen.

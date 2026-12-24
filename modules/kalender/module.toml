@@ -9,7 +9,7 @@ core_api = "19"
 description = "Termine der Praxis: Akuttermine und andere Terminarten vergeben, verlegen und absagen, mit Tagesliste, Bestätigung per SMS und Schutz vor doppelter Vergabe."
 
 [system]
-packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring"]
+packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring", "cups-client"]
 user = "ph-kalender"
 data = "/var/lib/praxisherz/kalender"
 
@@ -60,6 +60,11 @@ required = false
 id = "texte"
 purpose = "Was Nachrichten nennen dürfen und die Dauer von „Rückgängig“ (Praxis → Texte und Signatur)"
 required = false
+
+# Termin am Anliegen: Das Telefon gibt Patient, Anlass und Nummer verschlüsselt herüber, zurück geht nur der Stand (Uhrzeit, vergeben/verlegt/abgesagt, SMS).
+[[exchange]]
+module = "telefon"
+purpose = "Termin am Anliegen vergeben und seinen Stand dort zeigen"
 
 [backup]
 paths = ["/var/lib/praxisherz/kalender"]

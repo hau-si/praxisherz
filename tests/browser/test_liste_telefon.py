@@ -99,7 +99,7 @@ class ListeTelefon(unittest.TestCase):
         self.assertEqual({self.max: 'offen'}, self.stand())
         if not handy:
             expect(zeile).to_have_count(0)
-            self.reiter(pg, 'Neu', 4)
+            self.reiter(pg, 'Neu', 5)
             self.reiter(pg, 'Später', 1)
         self.breit(pg)
         self.bild(pg, 'auf-der-liste', breite)
@@ -114,7 +114,7 @@ class ListeTelefon(unittest.TestCase):
         expect(pg.locator('.zieh-meldung')).to_contain_text('Von der Liste genommen')
         if not handy:
             expect(zeile).to_have_count(1)
-            self.reiter(pg, 'Neu', 5)
+            self.reiter(pg, 'Neu', 6)
         self.assertEqual('offen', self.ort(self.max))
         self.assertTrue(pg.evaluate('window.nichtNeu'), 'Seite wurde neu geladen')
         # Abhaken an der Karte erledigt das Anliegen, Rückgängig holt es wieder

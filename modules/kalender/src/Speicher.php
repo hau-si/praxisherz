@@ -8,7 +8,7 @@ final class Speicher {
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
     private static int $tiefe = 0;
-    public const VERSION = 1;
+    public const VERSION = 2;
 
     /** Anlässe beim ersten Start (frei änderbar): Name, Symbol der Basis. */
     private const ANLAESSE = [['Erkältung oder Husten', 'virus'], ['Halsschmerzen', 'schmerz'], ['Fieber', 'thermometer'], ['Durchfall oder Erbrechen', 'magen'], ['Bauchschmerzen', 'schmerz'],
@@ -63,6 +63,9 @@ final class Speicher {
             $st = $pdo->prepare("INSERT INTO anliegen(name, symbol, terminart, pos) VALUES(?, ?, 'akut', ?)");
             foreach (self::ANLAESSE as $i => [$name, $symbol]) $st->execute([$name, $symbol, $i]);
         }
+        // Termin am Anliegen (Klasse Anliegen): Je Anliegen des Telefons höchstens ein Termin; fuer = Marke des Telefons, nur dort lesbar. uebergaben = Seite „Andere Zeit“
+        if ($v < 2) $pdo->exec("CREATE TABLE vorgaenge(vorgang TEXT PRIMARY KEY, termin INT NOT NULL UNIQUE REFERENCES termine(id), fuer TEXT NOT NULL DEFAULT '', fassung INT NOT NULL DEFAULT 0, gemeldet TEXT NOT NULL DEFAULT '') WITHOUT ROWID;
+            CREATE TABLE uebergaben(id TEXT PRIMARY KEY, login TEXT NOT NULL, daten TEXT NOT NULL, zeit INT NOT NULL) WITHOUT ROWID");
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }
 

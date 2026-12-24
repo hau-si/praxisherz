@@ -162,6 +162,7 @@ php modules/telefon/tests/wiedervorlage.php
 php modules/telefon/tests/kontaktliste.php
 php modules/telefon/tests/sofort.php
 php modules/telefon/tests/kurzbogen.php
+php modules/telefon/tests/kalendertermin.php
 php modules/telefon/tests/uebersicht.php
 php modules/telefon/tests/anliegen.php
 php modules/telefon/tests/anrufer.php
@@ -266,6 +267,8 @@ php modules/kalender/tests/termine.php
 php modules/kalender/tests/gleichzeitig.php
 php modules/kalender/tests/sms.php
 php modules/kalender/tests/seiten.php
+php modules/kalender/tests/wunsch.php
+php modules/kalender/tests/anliegen.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/kalender/module.toml | head -1)" modules/kalender/VERSION || { echo 'modules/kalender/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/kalender/bin/*; do sh -n "$h"; done
 fi
@@ -380,6 +383,7 @@ python3 -B -m unittest tests/browser/test_sono.py
 python3 -B -m unittest tests/browser/test_signatur_vorgaenge.py
 python3 -B -m unittest tests/browser/test_daten_pruefen.py
 python3 -B -m unittest tests/browser/test_kalender.py
+python3 -B -m unittest tests/browser/test_termin_anliegen.py
 python3 -B -m unittest tests/browser/test_kuehlschrank.py
 python3 -B -m unittest tests/browser/test_fehlerbuch.py
 python3 -B -m unittest tests/browser/test_besprechung.py

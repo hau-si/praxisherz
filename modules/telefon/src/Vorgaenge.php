@@ -166,6 +166,7 @@ final class Vorgaenge {
         $n += self::smsEingang();
         Kontaktliste::abgleichen();
         Kurzbogen::einsammeln();
+        Kalendertermin::einsammeln();
         if (@is_dir(self::$austauschDokumente) && !is_link(self::$austauschDokumente)) { self::zustellfehler(self::$austauschDokumente); self::zurueckgenommen(self::$austauschDokumente); }
         return $n;
     }
@@ -439,7 +440,7 @@ final class Vorgaenge {
     }
 
     private static function unberuehrt(string $id, string $ort, array $s): bool {
-        return $ort === 'offen' && $s['status'] === 'neu' && !$s['dringend'] && $s['wv'] === null && $s['liste'] === null && $s['patient'] === null && $s['hand'] === null && $s['akte'] === null && $s['antwort'] === null
+        return $ort === 'offen' && $s['status'] === 'neu' && !$s['dringend'] && $s['wv'] === null && $s['liste'] === null && $s['patient'] === null && $s['hand'] === null && $s['akte'] === null && $s['antwort'] === null && ($s['termin'] ?? null) === null
             && !($s['anrufe']['k'] ?? []) && !$s['anliegen'] && !is_file(self::pfad($id, $ort, '.kommentare')) && !isset(self::smsListe()[$id]);
     }
 
@@ -578,7 +579,9 @@ final class Vorgaenge {
                 'wvda' => is_string($d['liste']['wvda']['tag'] ?? null) ? $d['liste']['wvda'] : null] : null,
             // Kurzfragebogen an den Patienten (Kurzbogen): nur Kennung, Zeit und Stand; Titel und Antworten liegen verschlüsselt neben den Kommentaren
             'kurz' => is_string($d['kurz']['auftrag'] ?? null) && is_string($d['kurz']['stand'] ?? null) ? ['auftrag' => $d['kurz']['auftrag'], 'zeit' => (int)($d['kurz']['zeit'] ?? 0), 'stand' => $d['kurz']['stand'],
-                'warn' => ($d['kurz']['warn'] ?? false) === true, 'gesehen' => ($d['kurz']['gesehen'] ?? false) === true] : null];
+                'warn' => ($d['kurz']['warn'] ?? false) === true, 'gesehen' => ($d['kurz']['gesehen'] ?? false) === true] : null,
+            // Termin aus dem Modul Kalender (Kalendertermin): termin, fassung, beginn, stand, sms, wer, zeit, fuer (verschlüsselt), getan = damit erledigt und wie es davor war
+            'termin' => Kalendertermin::ausStand($d['termin'] ?? null)];
     }
 
     /** Reiter eines offenen Anliegens: der Bearbeitungsstand; eine liegen gebliebene Antwort des Arztes steht für alle unter „Neu“ (Rueckfragen). */
@@ -1028,6 +1031,65 @@ final class Vorgaenge {
             if ($aktuell) $stand();
             if ($warn && $ort !== 'offen') self::verschieben($id, 'offen');
             if ($auf && $s['wv'] !== null) Wiedervorlage::melden();
+            return true;
+        });
+    }
+
+    // ---- Termin aus dem Modul Kalender (Kalendertermin) ----------------------------------------------------------------------------------
+    /**
+     * Neuer Stand eines Termins ($x geprüft von Kalendertermin): am Anliegen und im Verlauf vermerken. Weiß der Patient davon (SMS), ist das Anliegen damit einmal erledigt;
+     * wird der Termin zurückgenommen, liegt es wieder, wo es war – außer jemand hat es inzwischen bewegt. Nur eine neuere Fassung zählt. false = nichts zu tun.
+     */
+    public static function terminAngekommen(\PraxisherzModul $k, array $x): bool {
+        return self::gesperrt(static function () use ($k, $x): bool {
+            $id = $x['vorgang'];
+            $ort = self::ort($id);
+            if ($ort === null) return false;
+            $s = self::stand($id, $ort);
+            // Inzwischen in ein anderes Anliegen gelegt (zusammenlegen): Der Termin ist mitgewandert
+            if (($s['selbst']['art'] ?? '') === 'zusammen' && $s['termin'] === null && is_string($s['selbst']['ziel'] ?? null) && $s['selbst']['ziel'] !== $id) {
+                if (($ort = self::ort($id = $s['selbst']['ziel'])) === null) return false;
+                $s = self::stand($id, $ort);
+            }
+            $alt = $s['termin'];
+            if ($alt !== null && $x['fassung'] <= $alt['fassung']) return false;
+            $galt = Kalendertermin::gilt($s);
+            $getan = $galt !== null || $x['stand'] === 'zurueck' ? $alt['getan'] ?? null : null;
+            $t = ['getan' => $getan] + array_diff_key($x, ['vorgang' => 1]);
+            $gilt = in_array($x['stand'], ['gebucht', 'verlegt'], true);
+            $wann = Kalendertermin::wann($x['beginn']);
+            $tat = match (true) {
+                $x['stand'] === 'zurueck' => ($alt['stand'] ?? '') === 'zurueck' ? '' : 'hat den Termin ' . $wann . ' zurückgenommen',
+                !$gilt => ($alt['stand'] ?? '') === 'abgesagt' ? '' : 'hat den Termin ' . $wann . ' abgesagt',
+                $galt !== null => $galt['beginn'] === $x['beginn'] ? '' : 'hat den Termin verlegt: ' . $wann . ' (vorher ' . Kalendertermin::wann($galt['beginn']) . ')',
+                $alt !== null && $alt['termin'] === $x['termin'] => 'hat den Termin ' . $wann . ' zurückgeholt',
+                default => 'hat den Termin ' . $wann . ' vergeben',
+            };
+            if ($tat !== '') {
+                $zeile = ['von' => '', 'name' => $x['wer'] !== '' ? $x['wer'] : 'Kalender', 'zeit' => $x['zeit'], 'text' => $tat, 'art' => 'tat'];
+                $verlauf = self::kommentare($k, $id, $ort);
+                // Brach es danach ab, steht die Zeile schon da
+                if (!array_filter($verlauf, static fn($y): bool => is_array($y) && ($y['text'] ?? '') === $tat && ($y['zeit'] ?? 0) === $x['zeit'])) self::kommentareSchreiben($k, $id, $ort, [...$verlauf, $zeile]);
+            }
+            $jetzt = time();
+            if (Kalendertermin::weiss($t) && $getan === null && $s['status'] !== 'ruecksprache' && ($ort === 'offen' || ($ort === 'erledigt' && $s['erledigt'] === null))) {
+                $t['getan'] = ['zeit' => $jetzt, 'vor' => ['wv' => $s['wv'], 'datei' => (int)@filemtime(self::pfad($id, $ort)), 'spam' => self::spamWertung($id)]];
+                self::verschieben($id, 'erledigt');
+                $ich = $k->benutzer() !== '' && $x['wer'] === ($k->name() ?: $k->benutzer()) ? $k->benutzer() : '';
+                self::standSchreiben($id, 'erledigt', ['termin' => $t, 'erledigt' => ['von' => $ich, 'name' => $x['wer'], 'zeit' => $jetzt], 'abschluss' => null, 'rueck' => null] + self::stand($id, 'erledigt'));
+                return true;
+            }
+            if ($x['stand'] === 'zurueck' && $getan !== null && $ort === 'erledigt' && (int)($s['erledigt']['zeit'] ?? 0) === (int)$getan['zeit']) {
+                $vor = (array)$getan['vor'];
+                self::verschieben($id, 'offen');
+                if ((int)($vor['datei'] ?? 0) > 0) @touch(self::pfad($id, 'offen'), (int)$vor['datei']);
+                self::standSchreiben($id, 'offen', ['termin' => ['getan' => null] + $t, 'erledigt' => null, 'wv' => $vor['wv'] ?? null] + self::stand($id, 'offen'));
+                if (($vor['wv'] ?? null) !== null) Wiedervorlage::melden();
+                if (self::herkunft($id) === 'email') { if (is_bool($vor['spam'] ?? null)) self::spamMelden($id, $vor['spam']); else @unlink(self::$austauschDokumente . '/spam-lernen/' . $id . '.json'); }
+                return true;
+            }
+            // Zuletzt, woran die Fassung zu erkennen ist: Bricht es davor ab, kommt derselbe Stand beim nächsten Blick noch einmal
+            self::standSchreiben($id, $ort, ['termin' => $t] + $s);
             return true;
         });
     }
@@ -1863,9 +1925,9 @@ final class Vorgaenge {
         return substr(hash('sha256', $t), 0, 16);
     }
 
-    /** Hängt an dem Anliegen noch etwas, das nicht von selbst verschwinden darf: Frage beim Arzt, ungelesene Antwort, Wiedervorlage, Kurzfragebogen oder ein Punkt auf der Liste für den nächsten Kontakt? */
+    /** Hängt an dem Anliegen noch etwas, das nicht von selbst verschwinden darf: Frage beim Arzt, ungelesene Antwort, Wiedervorlage, Kurzfragebogen, ein Termin, von dem der Patient nichts weiß, oder ein Punkt auf der Liste für den nächsten Kontakt? */
     public static function inHand(array $stand): bool {
-        return $stand['status'] === 'ruecksprache' || $stand['wv'] !== null || Kontaktliste::drauf($stand) || (is_array($stand['antwort']) && empty($stand['antwort']['gesehen'])) || Kurzbogen::unterwegs($stand) || Kurzbogen::neu($stand) !== '';
+        return $stand['status'] === 'ruecksprache' || $stand['wv'] !== null || Kontaktliste::drauf($stand) || (is_array($stand['antwort']) && empty($stand['antwort']['gesehen'])) || Kurzbogen::unterwegs($stand) || Kurzbogen::neu($stand) !== '' || Kalendertermin::unbekannt($stand);
     }
 
     public static function aufgelegtDa(): bool { return self::aufgelegtIds() !== []; }
@@ -1956,6 +2018,7 @@ final class Vorgaenge {
             if ($s['dringend']) $z['dringend'] = true;
             if ($z['wv'] === null) $z['wv'] = $s['wv'];
             if ($z['kurz'] === null) [$z['kurz'], $s['kurz']] = [$s['kurz'], null];      // Kurzfragebogen: Die Antwort findet das Ziel über „selbst“ (kurzAngekommen)
+            if ($z['termin'] === null) [$z['termin'], $s['termin']] = [$s['termin'], null];      // ebenso der Termin (terminAngekommen)
             // Wer daran arbeitet und eine offene Rückfrage gehen mit; eine laufende Bearbeitung des Ziels bleibt, außer die Frage liegt noch beim Arzt
             if ($s['status'] !== 'neu' && ($z['status'] === 'neu' || $s['status'] === 'ruecksprache')) foreach (['status', 'bearbeiter', 'name', 'seit', 'rs', 'antwort'] as $f) $z[$f] = $s[$f];
             elseif ($z['status'] === 'bearbeitung' && $z['antwort'] === null) $z['antwort'] = $s['antwort'];

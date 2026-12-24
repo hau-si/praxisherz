@@ -3,7 +3,7 @@
 require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__, 2) . '/modules/kalender/src/bootstrap.php';
 use PraxisherzKalender\{Frei, Oeffnung, Speicher as KalenderSpeicher, Terminarten, Termine, Zeit as KalenderZeit};
-foreach (['kalender', 'kalender-ausgang', 'kalender-platz', 'verbindungen'] as $o) if (!is_dir("$ziel/$o")) mkdir("$ziel/$o", 0755, true);
+foreach (['kalender', 'kalender-ausgang', 'kalender-platz', 'verbindungen', 'austausch/kalender_telefon'] as $o) if (!is_dir("$ziel/$o")) mkdir("$ziel/$o", 0755, true);
 if (!is_file("$ziel/schluessel/kalender.key")) file_put_contents("$ziel/schluessel/kalender.key", bin2hex(random_bytes(32)));
 $sprech = ['mo' => ['08:00-12:00', '15:00-18:00'], 'di' => ['08:00-12:00'], 'mi' => ['08:00-12:00'], 'do' => ['08:00-12:00', '15:00-18:00'], 'fr' => ['08:00-12:00'], 'sa' => [], 'so' => []];
 if (!is_file("$ziel/verbindungen/kalender.json")) file_put_contents("$ziel/verbindungen/kalender.json", json_encode(['zeiten' => ['format' => 1, 'woche' => ['sprech' => $sprech], 'ereignisse' => [], 'feiertage' => ['tage' => []]],

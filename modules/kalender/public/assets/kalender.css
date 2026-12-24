@@ -130,6 +130,20 @@ button.kal-los { width: 100%; justify-content: center; margin-top: 12px; }
 .kal-anlass { flex: 1; min-width: 0; } .kal-anlass > summary { padding: 5px 0; cursor: pointer; font-weight: 650; } .kal-anlass > form { max-width: 460px; padding: 4px 0 8px; }
 .kal-anlass-neu { max-width: 460px; } .kal-anlass select, .kal-anlass-neu select { margin-top: 10px; }
 .kal-los + p { margin: 12px 0 0; text-align: center; }
+/* Wunschzeit: Abstand, freie Eingabe, Tageszeit und Wochentage; darunter alle passenden freien Zeiten nach Tagen */
+.kal-wunsch { margin-bottom: 14px; } .kal-wunsch > .kal-schritt { margin-top: 0; } .kal-wunsch > .vg-chips { align-items: center; } .kal-wunsch .kal-schritt button { margin: 0; }
+.kal-wunsch-zeile { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 20px; margin-top: 12px; } .kal-wunsch-zeile label:not(.vg-chip) { margin: 0; } .kal-wunsch-zeile label:has([data-kal-wtext]) { flex: 1 1 240px; max-width: 360px; }
+.kal-verstanden { margin: 12px 0 0; font-weight: 650; color: #315f53; } .kal-verstanden.warn { padding: 9px 12px; border: 1px solid #ecd28a; border-radius: 10px; background: #fff8e6; color: #6b4d00; }
+.kal-wunsch-aus { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 10px; align-items: start; } .kal-wunsch-aus[hidden], .kal-zeiten[hidden], .kal-verstanden[hidden] { display: none; } .kal-wunsch-aus[aria-busy] { opacity: .6; }
+.kal-wtag { min-width: 0; padding: 10px 12px 12px; border: 1px solid #dce5e2; border-radius: 12px; background: #fbfcfb; } .kal-wtag h3 { margin: 0 0 8px; font-size: 16px; } .kal-wtag .kal-zeit strong { font-size: 18px; }
+.kal-gross-fuss { display: none; } .kal-au-bitte { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 9px 12px; border-radius: 10px; background: #fff0ca; color: #6b4d00; font-weight: 650; } .kal-au-bitte svg { width: 18px; height: 18px; flex: none; }
+.kal-zettel { margin: 10px 0 0; } .kal-anliegen { margin: 0 0 14px; }
+/* „Groß zeigen“: nur die freien Zeiten, ohne Leiste, Patient und Angaben – zum gemeinsamen Ansehen am Tresen */
+html.kal-gross body > :not(:has(.kal-wunsch)):not([class*="notruf"]), html.kal-gross :is(aside.side, nav.mnav, .kal-rechts), html.kal-gross main > :not(.kal-zwei), html.kal-gross .kal-formular > :not(.kal-wunsch):not(.kal-zeiten):not(.kal-wunsch-aus):not(.kal-gross-fuss), html.kal-gross [data-kal-gross] { display: none !important; }
+html.kal-gross main { max-width: none; } html.kal-gross .kal-zwei { display: block; } html.kal-gross .kal-formular { min-height: calc(100vh - 110px); box-sizing: border-box; }
+html.kal-gross .kal-zeiten:not(.klein) .kal-zeit { padding: 24px; } html.kal-gross .kal-zeit strong { font-size: 32px; } html.kal-gross .kal-zeit small { font-size: 20px; }
+html.kal-gross .kal-wunsch-aus { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; } html.kal-gross .kal-wtag h3 { font-size: 24px; } html.kal-gross .kal-wtag .kal-zeiten { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } html.kal-gross .kal-wtag .kal-zeit { padding: 12px 6px; } html.kal-gross .kal-wtag .kal-zeit strong { font-size: 24px; }
+html.kal-gross .kal-gross-fuss { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin: 20px 0 0; padding: 14px 0; background: #ffffff; font-size: 24px; } html.kal-gross .kal-gross-fuss button { margin: 0; min-height: 52px; font-size: 18px; padding: 10px 28px; }
 @media (max-width: 1300px) { .kal-wblock .raster { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1250px) { .kal-wann, .kal-schnell .kal-knoepfe { min-height: 0; } .kal-schnell:not(:has(> .kal-arten)) { padding-top: 14px; } .kal-schnell { grid-template-columns: auto minmax(0, 1fr); } .kal-suche { grid-column: 1 / -1; grid-row: 3; } .kal-schnell > .kal-wann { grid-row: 2; } .kal-schnell .kal-knoepfe { grid-row: 2; grid-column: 2; } }
 @media (max-width: 1100px) { .kal-tage, .kal-zwei { grid-template-columns: minmax(0, 1fr); } .kal-rechts { display: contents; } .kal-zwei [data-kal-patient], .kal-rechts > .patient-karte { order: -1; min-width: 0; } }
@@ -142,7 +156,7 @@ button.kal-los { width: 100%; justify-content: center; margin-top: 12px; }
 @media (max-width: 760px) {
   .kal-schnell { grid-template-columns: minmax(0, 1fr); } .kal-schnell > .kal-wann, .kal-schnell .kal-knoepfe, .kal-suche { grid-column: 1; grid-row: auto; } .kal-schnell .kal-knoepfe { justify-content: stretch; flex-wrap: wrap; } .kal-schnell .kal-knoepfe button { flex: 1; }
   .kal-tag .zeitkopf h2, .kal-woche .zeitkopf h2 { flex-basis: 100%; }
-  .kal-zeit { padding: 10px 8px; } .kal-zeit strong { font-size: 20px; }
+  .kal-zeit { padding: 10px 8px; } .kal-zeit strong { font-size: 20px; } .kal-wunsch-aus { grid-template-columns: minmax(0, 1fr); } html.kal-gross .kal-zeit strong { font-size: 24px; }
   .kal-wotage label { grid-template-columns: 112px minmax(0, 1fr); }
 }
 form.rueck button { margin: 0; }

@@ -3842,13 +3842,13 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     setzen('data-pk-wer', an ? JSON.stringify({ nummer: nr, vorname: String(wer.vorname || ''), nachname: String(wer.nachname || ''), geburtsdatum: String(wer.geburtsdatum || '') }) : '');
   };
 
-  function schicken(adresse, daten, marke, leise) {
-    var ab = window.AbortController ? new AbortController() : null, uhr = ab && leise ? setTimeout(function () { ab.abort(); }, FRIST) : 0;
+  function schicken(adresse, daten, marke, leise, frist) {
+    var ab = window.AbortController ? new AbortController() : null, uhr = ab && (leise || frist) ? setTimeout(function () { ab.abort(); }, frist || FRIST) : 0;
     var kopf = { 'Content-Type': 'application/json', Accept: 'application/json' };
     if (marke) kopf['X-Praxisherz-Csrf'] = marke;
     if (leise) kopf['X-Praxisherz-Hintergrund'] = '1';
     return fetch(adresse, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: kopf, body: JSON.stringify(daten), signal: ab ? ab.signal : undefined })
-      .then(function (r) { clearTimeout(uhr); return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || j.error) { var f = new Error(j.error || 'Nicht möglich (HTTP ' + r.status + ').'); f.unklar = r.status >= 500; throw f; } return j; }); },
+      .then(function (r) { clearTimeout(uhr); return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || j.error) { var f = new Error(j.error || 'Nicht möglich (HTTP ' + r.status + ').'); f.unklar = r.status >= 500; f.status = r.status; f.daten = j || {}; throw f; } return j; }); },
         function () { clearTimeout(uhr); var f = new Error('Keine Verbindung zum Server.'); f.unklar = true; throw f; });
   }
   /** Kennung im Verzeichnis: nur auf der Übersicht des Patienten (Seite der Basis); die Karten der Module nennen immer den Patienten. */
@@ -4688,6 +4688,17 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   P.liste = function (karte, aktion, daten) { var l = karte && karte.phListe; return l && l.k.vorgang ? l.los(Object.assign({}, daten, { aktion: aktion, vorgang: l.k.vorgang })) : Promise.resolve(false); };
   /** Für Module: abgeschlossenen Vorgang still von der Liste nehmen (keine Leiste, kein Patient nötig). marke = CSRF-Marke des Moduls. Promise: true = steht nicht mehr darauf. */
   P.listeWeg = function (modul, marke, vorgang) { return schicken('/patienten/karte', { modul: modul, csrf: marke, aktion: 'liste-weg', vorgang: vorgang }, '', true).then(function () { return true; }, function () { return false; }); };
+  /**
+   * Für Module: ein anderes Modul mit dessen eigener Marke ansprechen, z. B. das Telefon den Kalender (docs/MODUL-SCHNITTSTELLE.md, „Termin am Anliegen“). modul, marke = das
+   * eigene. Promise: null = diese Person darf es nicht öffnen (oder nicht installiert), sonst {pfad, schicken(weg, daten, {leise, frist})}. Fehler: message, unklar = der Schritt
+   * kann trotzdem geschehen sein, status und daten = Antwort des Moduls.
+   */
+  P.modul = function (ziel, modul, marke) {
+    return schicken('/patienten/karte', { modul: modul, csrf: marke, patient: {} }, '', true).then(function (basis) {
+      var m = (basis.module || []).filter(function (x) { return x.id === ziel; })[0];
+      return m ? { pfad: m.pfad, schicken: function (weg, daten, o) { return schicken(m.pfad + weg, daten, m.csrf, !!(o || {}).leise, (o || {}).frist); } } : null;
+    });
+  };
   // Dieselbe Liste auf den Seiten der Basis (Übersicht des Patienten, Hausbesuch); der Stand steht schon in der Seite
   document.querySelectorAll('[data-ph-liste]').forEach(function (d) {
     var lage = { liste: JSON.parse(d.querySelector('script').textContent) }, l = listeBauen(d, { von: 'core', marke: d.getAttribute('data-marke'), rid: parseInt(d.getAttribute('data-ph-liste'), 10), wer: {}, vorgang: '' }, lage,

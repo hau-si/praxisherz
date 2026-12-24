@@ -8,7 +8,7 @@ namespace PraxisherzKalender;
  */
 final class Aktionen {
     /** Aktion → nötiges Recht */
-    public const RECHTE = ['vergeben' => 'kalender', 'verlegen' => 'kalender', 'absagen' => 'kalender', 'zurueckholen' => 'kalender', 'stand' => 'kalender', 'stand-zurueck' => 'kalender', 'angaben' => 'kalender', 'sms' => 'kalender', 'rueckgaengig' => 'kalender', 'tag-sperren' => 'kalender', 'tag-freigeben' => 'kalender',
+    public const RECHTE = ['vergeben' => 'kalender', 'verlegen' => 'kalender', 'absagen' => 'kalender', 'zurueckholen' => 'kalender', 'stand' => 'kalender', 'stand-zurueck' => 'kalender', 'angaben' => 'kalender', 'sms' => 'kalender', 'zettel' => 'kalender', 'rueckgaengig' => 'kalender', 'tag-sperren' => 'kalender', 'tag-freigeben' => 'kalender',
         'alle-absagen' => 'absagen_alle', 'art-speichern' => 'einstellen', 'zeiten-speichern' => 'einstellen', 'anlass-speichern' => 'einstellen', 'anlass-loeschen' => 'einstellen', 'aufbewahrung' => 'einstellen', 't2med-erledigt' => 'einstellen'];
 
     /** @param array<string,mixed> $in @return array{0:string, 1:string} */
@@ -21,17 +21,18 @@ final class Aktionen {
         $tag = static fn(int $t): string => '/?tag=' . (string)(Speicher::zeile('SELECT tag FROM termine WHERE id = ?', [$t])['tag'] ?? Zeit::heute()) . '&id=' . $t;
         switch ($aktion) {
             case 'vergeben':
-                $e = Termine::vergeben($k, $in, $wer);
+                // Aus dem Telefon über „Andere Zeit“: Der Patient steht fest, der Termin gehört zum Anliegen
+                $e = $text('vorgang') !== '' ? Anliegen::ausFormular($k, $in, $login, $wer) : Termine::vergeben($k, $in, $wer);
                 if (!$e['neu']) return ['Dieser Termin steht schon in der Liste.', $tag($e['id'])];
                 $nummer = self::nummer($k, $in, $e['id'], $wer);                                      // zuerst: Danach gilt sie als hinterlegt, und die SMS darf den Hinweissatz nennen
                 [$n, $dazu] = self::sms($k, $in, $e['id'], 'neu', $wer);
                 Rueckgaengig::merken($login, 'vergeben', [$e['id']], $n);
-                return [implode(' ', array_filter(['Termin vergeben.', $nummer, $dazu, ...$e['hinweise']])), $tag($e['id'])];
+                return [implode(' ', array_filter(['Termin vergeben.', $nummer, $dazu, self::zettel($k, $in, $e['id'], $wer), ...$e['hinweise']])), $tag($e['id'])];
             case 'verlegen':
                 $e = Termine::verlegen($k, $id, $in, $wer);
                 [$n, $dazu] = self::sms($k, $in, $e['id'], 'verlegt', $wer);
                 Rueckgaengig::merken($login, 'verlegen', [$e['id']], $n);
-                return [implode(' ', array_filter(['Termin verlegt.', $dazu, ...$e['hinweise']])), $tag($e['id'])];
+                return [implode(' ', array_filter(['Termin verlegt.', $dazu, self::zettel($k, $in, $e['id'], $wer), ...$e['hinweise']])), $tag($e['id'])];
             case 'absagen':
                 Termine::absagen($k, $id, $wer, is_scalar($in['fassung'] ?? null) && $in['fassung'] !== '' ? (int)$in['fassung'] : null);
                 [$n, $dazu] = self::sms($k, $in, $id, 'absage', $wer);
@@ -64,6 +65,7 @@ final class Aktionen {
                 $art = (Termine::eins($k, $id)['stand'] ?? '') === 'abgesagt' ? 'absage' : 'neu';
                 Nachricht::senden($k, $id, $art, $wer, $in['fremd'] ?? '', !empty($in['nochmal']), false, $in['anders'] ?? '');
                 return ['SMS wird verschickt.', $tag($id)];
+            case 'zettel': return [Bon::drucken($k, $id, $wer), $tag($id)];
             case 'rueckgaengig': return [Rueckgaengig::ausfuehren($k, $id, $login, $wer), $text('zurueck') !== '' && Zeit::tag($text('zurueck')) ? '/?tag=' . $text('zurueck') : '/'];
             case 'art-speichern': $a = Terminarten::speichern($k, $text('art'), array_diff_key($in, ['aktion' => 1, 'art' => 1])); return ['Terminart gespeichert. Vergebene Termine behalten Uhrzeit und Länge.', '/einstellungen?art=' . $a . '#zeiten'];
             case 'zeiten-speichern':
@@ -90,7 +92,7 @@ final class Aktionen {
         if (!$beginn && ($tag = Zeit::tag($f('tag'))) !== null && preg_match('/^([01]?\d|2[0-3])[:.]([0-5]\d)$/D', trim($f('uhr')), $m)) $beginn = (int)Zeit::punkt($tag, (int)$m[1] * 60 + (int)$m[2]);
         $mehr = ($beginn ? '&beginn=' . $beginn : '') . ($belegt && ($belegt->mehr || $belegt->einschieben) ? '&trotz=' . ($belegt->mehr ? 'mehr' : 'einschieben') : '');
         return match ($f('von_seite')) {
-            'vergeben' => '/vergeben?art=' . rawurlencode(mb_substr($f('terminart'), 0, 30)) . $mehr,
+            'vergeben' => '/vergeben?art=' . rawurlencode(mb_substr($f('terminart'), 0, 30)) . $mehr . (preg_match('/^[0-9a-f]{32}$/D', $f('vorgang')) ? '&vorgang=' . $f('vorgang') : ''),
             'verlegen' => $id ? '/verlegen?id=' . $id . $mehr : '',
             'angaben' => $id ? '/angaben?id=' . $id : '',
             default => '',
@@ -103,6 +105,9 @@ final class Aktionen {
         $t = $n !== '' ? Termine::eins($k, $id) : null;
         return $t && $t['handy'] === $n ? Kontakt::bestaetigen($t['patient'], $n, $wer) : '';
     }
+
+    /** Haken „Zettel“: Druckt der Bondrucker nicht, steht der Termin trotzdem. */
+    private static function zettel(\PraxisherzModul $k, array $in, int $id, string $wer): string { return !empty($in['zettel']) ? Bon::drucken($k, $id, $wer) : ''; }
 
     /** SMS nach einem Schritt, der schon getan ist: Geht sie nicht, sagt das die Meldung. @return array{0:list<int>, 1:string} */
     private static function sms(\PraxisherzModul $k, array $in, int $id, string $art, string $wer): array {

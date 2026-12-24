@@ -411,6 +411,36 @@ class Kalender(unittest.TestCase):
         karte.wait_for()
         self.assertEqual(self.fehler, [])
 
+    def test_a_wunschzeit_und_grosse_ansicht(self):
+        s = self.seite()
+        s.goto(self.url + '/vergeben')
+        self.waehlen(s, '.kal-rechts', 'Probe', 'Probe, Pia')
+        # „in 6 Wochen“ getippt oder angetippt: dasselbe Ziel, die nächstliegende Zeit ist schon gewählt
+        s.locator('[data-kal-wtext]').fill('in 6 Wochen')
+        s.locator('.kal-fazit strong', has_text='Di 23.02., 10:00 Uhr').wait_for()
+        s.get_by_text('6 Monaten', exact=True).click()
+        s.locator('.kal-fazit strong', has_text='.07., ').wait_for()
+        self.assertEqual(s.locator('[data-kal-wtext]').input_value(), 'in 6 Monaten')
+        s.get_by_text('6 Wochen', exact=True).click()
+        s.locator('.kal-fazit strong', has_text='Di 23.02., ').wait_for()
+        # Nur mittwochs; nachmittags gibt es dort nichts: das Nächstliegende mit klarem Hinweis
+        s.get_by_text('Mi', exact=True).click()
+        s.locator('.kal-fazit strong', has_text='Mi 24.02., 08:00 Uhr').wait_for()
+        s.get_by_text('nachmittags', exact=True).click()
+        s.locator('.kal-wneben, .kal-hinweis, [data-kal-verstanden]', has_text='nichts frei').first.wait_for()
+        s.get_by_text('egal', exact=True).click()
+        s.locator('.kal-fazit strong', has_text='Mi 24.02., 08:00 Uhr').wait_for()
+        # Unverständliches ändert nichts und sagt es
+        s.locator('[data-kal-wtext]').fill('irgendwann mal')
+        s.locator('[data-kal-verstanden]', has_text='Bitte so sch').wait_for()
+        s.locator('[data-kal-wtext]').fill('in 6 Wochen')
+        s.locator('.kal-fazit strong', has_text='Mi 24.02., 08:00 Uhr').wait_for()
+        # Groß zum gemeinsamen Ansehen: keine Angaben zu Patienten, weder zu anderen noch zu diesem
+        s.get_by_role('button', name='Groß zeigen').click()
+        for wort in ('Probe', 'Mustermann', '0171', 'geb.'):
+            self.assertFalse(s.get_by_text(wort).first.is_visible() if s.get_by_text(wort).count() else False, wort)
+        self.assertEqual(self.fehler, [])
+
     def test_9_nach_einem_fehler_nichts_vom_vorigen_patienten(self):
         s, t = self.seite(), self.seite()
         s.goto(self.url + '/vergeben')
@@ -449,7 +479,11 @@ class Kalender(unittest.TestCase):
         leiste.wait_for()
         self.assertFalse(leiste.locator('input').is_checked())
         t.goto(self.url + '/')
-        leiste.locator('input:checked').wait_for()                            # nur nach dem Fehler, nicht für immer
+        leiste.wait_for()
+        self.assertFalse(leiste.locator('input').is_checked())                # der Browser merkt sich die Wahl dieser Person
+        leiste.locator('input').check()
+        t.goto(self.url + '/')
+        leiste.locator('input:checked').wait_for()
         t.locator('.kal-dazu .vg-chip', has_text='Fieber').click()
         t.set_viewport_size({'width': 390, 'height': 850})
         self.assertLess(leiste.bounding_box()['height'], 50)                  # ein Satz, nicht vier Spalten

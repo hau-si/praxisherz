@@ -10,6 +10,7 @@ final class Hinweise {
         $n = static fn(int $z): string => $z === 1 ? '1 Termin' : $z . ' Termine';
         if (!empty($r['kalender'])) {
             Nachricht::abgleichen($k);
+            Anliegen::abgleichen($k);
             if ($z = Termine::klaeren($k)) $o[] = ['titel' => 'Termine klären', 'text' => $n(count($z)) . ': ' . Zeit::kurz($z[0]['tag']) . ', ' . $z[0]['uhr'] . ' Uhr – ' . $z[0]['grund'], 'marke' => 'klären', 'stufe' => 'err', 'zahl' => count($z), 'link' => $base . '/?tag=' . $z[0]['tag']];
             if ($z = Nachricht::gescheitert()) $o[] = ['titel' => 'SMS nicht verschickt', 'text' => $n(count($z)) . ' ohne SMS. Bitte anrufen oder noch einmal senden.', 'marke' => 'SMS', 'stufe' => 'err', 'zahl' => count($z),
                 'link' => $base . '/?tag=' . Speicher::zeile('SELECT tag FROM termine WHERE id = ?', [$z[0]])['tag']];

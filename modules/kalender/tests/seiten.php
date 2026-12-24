@@ -31,7 +31,7 @@ function anfrage(string $pfad, ?array $post = null, string $rechte = 'kalender,a
     $a = ['server' => $server + ['REQUEST_METHOD' => $post === null ? 'GET' : 'POST', 'REQUEST_URI' => '/kalender' . $pfad, 'PRAXISHERZ_PFAD' => '/kalender', 'PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter',
         'PRAXISHERZ_RECHTE' => $rechte, 'PRAXISHERZ_CSRF' => CSRF, 'PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. Beispiel']))], 'get' => $get, 'post' => $post ?? []];
     $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'date.timezone=Europe/Berlin', '-d', "open_basedir=$dir:$wurzel", __FILE__, 'anfrage', $dir, base64_encode(json_encode($a))], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r, null,
-        ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => "$wurzel/core/php/modul/Praxisherz.php", 'PATH' => (string)getenv('PATH')]);
+        ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => "$wurzel/core/php/modul/Praxisherz.php", 'PRAXISHERZ_KALENDER_TELEFON' => "$dir/austausch", 'PATH' => (string)getenv('PATH')]);
     $aus = (string)stream_get_contents($r[1]); $fehler = (string)stream_get_contents($r[2]); proc_close($p);
     check($fehler === '', "$pfad: $fehler");
     [$html, $rest] = explode("\n@@", $aus . "\n@@{}");
@@ -115,6 +115,14 @@ check($j(anfrage('/patient', ['patient' => ['nachname' => 'Anders', 'vorname' =>
 check(anfrage('/patient', ['praxisherz-csrf' => 'x'] + $max)['code'] === 403 && anfrage('/patient')['code'] === 405 && anfrage('/patient', $max, 'einstellen')['code'] === 403 && anfrage('/patient', ['patient' => 'x'] + $max)['code'] === 422, 'Abfrage zum Patienten nur mit Sitzungsmarke und Recht');
 $a = $j(anfrage('/frei?art=akut&tag=2027-01-12&ohne=0'));
 check(count($a['zeiten']) === 11 && $a['zeiten'][0]['uhr'] === '10:00' && $j(anfrage('/frei?art=akut&tag=2027-01-16'))['text'] === 'An diesem Tag gibt es keine Terminzeiten.' && anfrage('/frei?art=akut&tag=quatsch')['code'] === 422, 'freie Zeiten eines Tages');
+// ---- Wunschzeit und Termin am Anliegen des Telefons: Rechte, Sitzungsmarke, nie Angaben zu anderen
+$a = anfrage('/wunsch?art=akut&text=' . rawurlencode('in 6 Wochen'));
+check(count($j($a)['tage']) > 1 && $j($a)['beste'] > 0 && !str_contains($a['html'], 'Mustermann') && $j(anfrage('/wunsch?art=akut&text=irgendwann'))['fehler'] !== '' && anfrage('/wunsch?art=akut&text=', null, 'einstellen')['code'] === 403, 'freie Zeiten zur Wunschzeit: ' . substr($a['html'], 0, 300));
+$kopf = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF];
+check(anfrage('/anliegen', [], 'einstellen', $kopf)['code'] === 403 && anfrage('/anliegen', [], 'kalender')['code'] === 403 && anfrage('/anliegen', null, 'kalender', $kopf)['code'] === 405 && anfrage('/anliegen', [], 'kalender', $kopf + ['HTTP_SEC_FETCH_SITE' => 'cross-site'])['code'] === 403, 'Termin am Anliegen nur mit Recht, Marke und von hier');
+check(anfrage('/anliegen', [], 'kalender', $kopf)['code'] === 422, 'ohne Schritt geschieht nichts');
+$h = $inhalt(anfrage('/vergeben?vorgang=' . str_repeat('a', 32))['html']);
+check(str_contains($h, 'Die Angaben aus dem Telefon sind nicht mehr da.') && !str_contains($h, 'name="vorgang"'), 'abgelaufen: sagt es und gehört zu keinem Anliegen');
 $vor = $j(anfrage('/stand'))['stand'];
 check($tun(['aktion' => 'stand', 'id' => $id, 'stand' => 'da'])['code'] === 303 && Termine::eins($k, $id)['stand'] === 'da', 'Ist da');
 check($j(anfrage('/stand'))['stand'] !== $vor && $j(anfrage('/stand'))['stand'] === $j(anfrage('/stand'))['stand'], 'Prüfwert ändert sich mit jeder Änderung');

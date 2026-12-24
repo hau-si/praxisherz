@@ -1051,6 +1051,7 @@ class Ansicht {
 
     /** Eben beantwortete Rückfrage: was an wen ging und gleich daneben „Rückgängig“; steht über Liste und Anliegen, also auch am Handy im Bild. */
     protected static function rueckgaengig(string $text, array $c): string {
+        if (is_array($c['termin_rueck'] ?? null)) return self::terminZurueck($text, $c['termin_rueck'], (string)$c['csrf']);
         if (is_array($c['abschluss'] ?? null)) return self::abschlussZurueck($text, $c['abschluss'], (string)$c['csrf']);
         if (is_array($c['senden'] ?? null)) return self::sendenZurueck($text, $c['senden'], (string)$c['csrf']);
         $id = (string)($c['rueckgaengig'] ?? '');
@@ -1073,6 +1074,13 @@ class Ansicht {
             $o .= '<input type="hidden" name="' . $f . '" value="' . tf_h((string)$w) . '">';
         }
         return $o . '<button class="small secondary mit-icon" type="submit" title="Nicht verschicken">' . self::symbol('zurueck') . 'Rückgängig</button></form></div>';
+    }
+
+    /** Eben am Anliegen vergebener Termin: „Rückgängig“ fragt zuerst den Kalender (app.js), dann öffnet dieses Formular das Anliegen wieder. $t: id, termin, rest. */
+    private static function terminZurueck(string $text, array $t, string $csrf): string {
+        return '<div class="notice tf-rueck" role="status"><span>' . tf_h($text) . '</span>' . ((int)$t['rest'] <= 0 ? '' : '<form method="post" action="' . tf_h(tf_basis() . '/?id=' . rawurlencode((string)$t['id'])) . '" data-nicht-merken data-rueck="' . (int)$t['rest'] . '" data-tf-termin-zurueck="' . (int)$t['termin'] . '">'
+            . '<input type="hidden" name="praxisherz-csrf" value="' . tf_h($csrf) . '"><input type="hidden" name="aktion" value="vorgang-termin-zurueck"><input type="hidden" name="id" value="' . tf_h((string)$t['id']) . '">'
+            . '<button class="small secondary mit-icon" type="submit">' . self::symbol('zurueck') . 'Rückgängig</button></form>') . '</div>';
     }
 
     /** Eben erledigt, in den Papierkorb gelegt oder „Nicht erreicht“: „Erledigt: Max Mustermann, Rezept“ mit „Rückgängig“. $a: id, kennung, rest. */
@@ -1202,6 +1210,24 @@ class Ansicht {
         $meinRueckruf = $beiMir && Vorgaenge::selbst($st) > 0 && ($st['rs']['an'] ?? '') === $ich;
         if ($meinRueckruf) $anrufKnopf = $erledigtKnopf = '';       // „Anrufen“ und „Erledigt“ stehen schon im Kasten „Sie rufen selbst an“
         if ($sofort !== null) [$schreibKnopf, $erledigtKnopf] = [FertigAnsicht::sofortKnoepfe($sofort, $formular, $akteGeht, $haupt === 'sofort', $feldAuf), ''];
+        // Termin aus dem Kalender: weiß der Patient noch nichts davon, ist das der nächste Schritt; sonst die nächsten freien Zeiten (Kalendertermin)
+        $termin = '';
+        $kasten = is_array($c['kasten'] ?? null) && $offen && !$nur && !$beiMir && !$fehlerfall ? $c['kasten'] : null;
+        if (!$nur && !isset($v['fehler'])) {
+            $weiter = '';
+            if ($offen && !$beiMir && Kalendertermin::unbekannt($st)) {
+                $weiter = FertigAnsicht::terminMail($st['termin'], $f, $formular);
+                $nr = $rueckruf ?? '';
+                $haupt = 'termin';
+                [$anrufKnopf, $erledigtKnopf, $schreibKnopf] = ['', '', $feld !== '' ? self::aufKnopf('tf-schreiben', self::sym($istMail ? 'mail' : 'sms'), $istMail ? 'Antworten' : 'SMS schreiben', false, $feldAuf) : ''];
+                $sofort = null;
+                $weiter .= '<div class="tf-tz-knoepfe">' . ($kannAnrufen ? $formular('anrufen', '<button class="' . ($weiter === '' ? 'primary' : 'secondary') . ' mit-icon" type="submit" title="' . $h($rueckruf . ' anrufen') . '">' . self::symbol('/anrufe') . 'Anrufen</button>', 'tf-inline', ['nummer' => $rueckruf]) : ($nr !== '' && $weiter === '' ? FertigAnsicht::nummerLink($nr) : ''))
+                    . $formular('vorgang-erledigt', '<button class="secondary mit-icon" type="submit">' . self::symbol('haken') . 'Weiß Bescheid – erledigt</button>' . ($akteGeht ? self::haken('akte', 'Auch in die Akte', true) : ''), 'tf-inline') . '</div>';
+            }
+            $termin = FertigAnsicht::terminZeile($v, (string)($c['kalender'] ?? ''), $zugeordnet, $weiter);
+            // Terminwunsch ⇒ die nächste freie Zeit ist der Hauptknopf (app.js nimmt dann das Grün vom bisherigen); bei Rezept, Überweisung und Warnzeichen bleibt es, wie es war
+            if ($kasten !== null) $termin .= FertigAnsicht::terminKasten($kasten, $formular, $csrf, !Kurzbogen::warnzeichen($v) && $folge !== 'rueckruf' && ($folge === 'termin' || $arten === ['termin']));
+        }
         $knoepfe = match ($haupt) {
             'anrufen' => $anrufKnopf . $schreibKnopf . $erledigtKnopf,
             'schreiben' => $schreibKnopf . $erledigtKnopf . $anrufKnopf,
@@ -1215,7 +1241,7 @@ class Ansicht {
         $ende = '';
         if ($offen && !$nur && $st['status'] !== 'ruecksprache' && !Vorgaenge::systemfehler($v)) $ende .= self::arztFragen((array)($c['aerzte'] ?? []), $formular, (array)($c['abwesend'] ?? []), (string)($c['zuletzt_arzt'] ?? ''));
         // Unter den Hauptknöpfen: der Text, der mit einem Klick hinausgeht, und ruhig die fertigen Antworten
-        $unten = ($sofort !== null ? FertigAnsicht::sofortText($sofort) : '') . ($offen && !$nur && (!$beiMir || $meinRueckruf) && !$fehlerfall && !Vorgaenge::istSpam($id, $st) ? FertigAnsicht::weitere($v, $f, $kannAnrufen, $formular, $c) : '');
+        $unten = ($sofort !== null ? FertigAnsicht::sofortText($sofort) : '') . $termin . ($offen && !$nur && (!$beiMir || $meinRueckruf) && !$fehlerfall && !Vorgaenge::istSpam($id, $st) ? FertigAnsicht::weitere($v, $f, $kannAnrufen, $formular, $c) : '');
         if (!$nur) $ende .= self::mehr($v, $c, $formular, $knopf, $offen, $istMail, $hinweis);
         $o = $karte . '<section class="card tf-vorgang' . ($st['dringend'] ? ' tf-dringend' : '') . '"><header>' . $kopf . '</header>'
             . (isset($v['fehler']) ? '' : FertigAnsicht::kurzWarnung($v)) . ($offen ? FertigAnsicht::gerade($c['gerade'][$id] ?? null) : '') . '<div data-meldung-hier>' . ($knoepfe !== '' || $ende !== '' ? '<div class="tf-aktionen">' . $knoepfe . '<span class="tf-akt-ende">' . $ende . '</span></div>' : '') . $unten

@@ -195,6 +195,11 @@ purpose = "Wiedervorlagen auch an einen Arbeitsplatz geben und in „Mein Tag“
 module = "personal"
 purpose = "Rückfragen an die Vertretung geben und Anliegen fehlender Personen übernehmen (nur Anmeldenamen je Tag, nie der Grund)"
 
+# Kalender: freie Zeit am Anliegen vergeben. Hin geht nach einem Klick eine verschlüsselte Übergabe, zurück nur Uhrzeit und Stand (nie Angaben zum Patienten).
+[[exchange]]
+module = "kalender"
+purpose = "Termin am Anliegen vergeben (Angaben zum Patienten verschlüsselt, 120 Sekunden) und seinen Stand anzeigen"
+
 [backup]
 # Seit beta.159 der ganze Datenordner (vorher nur die Einstellungen): Anliegen mit Schlüssel, Antworttexte, Ansagetexte, Wartemusik, Statistik.
 paths = ["/var/lib/praxisherz/telefon"]

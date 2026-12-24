@@ -44,7 +44,8 @@ if ($path === '/patienten/karte') {
     $rid = ($ein['modul'] ?? '') === 'core' && is_int($ein['rid'] ?? null) ? $ein['rid'] : 0;
     try {
         if (($ein['aktion'] ?? '') !== '') { echo json_encode(['ok' => true] + $karte->aktion($ein, 'Anna Beispiel', $rid), JSON_UNESCAPED_UNICODE); return true; }
-        $da = array_values(array_filter(['kasse', 'telefon', 'dokumente', 'fragebogen', 'signatur', 'sono'], static fn(string $m): bool => $m !== 'kasse' || (string)getenv('VORSCHAU_KASSE') !== ''));
+        $da = array_values(array_filter(['kasse', 'telefon', 'kalender', 'dokumente', 'fragebogen', 'signatur', 'sono'],
+            static fn(string $m): bool => ($m !== 'kasse' || (string)getenv('VORSCHAU_KASSE') !== '') && ($m !== 'kalender' || (in_array($ein['modul'] ?? '', ['telefon', 'kalender'], true) && ($_COOKIE['vorschau_ohne'] ?? '') !== 'kalender'))));
         echo json_encode(['module' => array_map(static fn(string $m): array => ['id' => $m, 'name' => ucfirst($m), 'pfad' => '/' . $m, 'csrf' => 'x'], $da), 'verzeichnis' => $rid ? $karte->standVon($rid, (array)($ein['patient'] ?? [])) : $karte->stand((array)($ein['patient'] ?? []))], JSON_UNESCAPED_UNICODE);
     } catch (InvalidArgumentException $e) { http_response_code(422); echo json_encode(['error' => $e->getMessage()], JSON_UNESCAPED_UNICODE); }
     return true;
@@ -158,6 +159,8 @@ putenv('PRAXISHERZ_AUSTAUSCH_SIGNATUR=' . $daten . '/austausch/fragebogen_signat
 putenv('PRAXISHERZ_SIGNATUR_AUSTAUSCH_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_signatur');
 putenv('PRAXISHERZ_TELEFON_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_telefon');   // Kurzfragebögen am Anliegen (tests/browser/test_kurzbogen.py legt den Ordner an)
 putenv('PRAXISHERZ_AUSTAUSCH_TELEFON=' . $daten . '/austausch/fragebogen_telefon');
+putenv('PRAXISHERZ_TELEFON_KALENDER=' . $daten . '/austausch/kalender_telefon');   // „Termin geben“ am Anliegen (Telefon und Kalender)
+putenv('PRAXISHERZ_KALENDER_TELEFON=' . $daten . '/austausch/kalender_telefon');
 putenv('PRAXISHERZ_PERSONAL_AUSTAUSCH=' . $daten . '/austausch/personal_tasks');
 putenv('PRAXISHERZ_TASKS_AUSTAUSCH=' . $daten . '/austausch/personal_tasks');
 putenv('PRAXISHERZ_PERSONAL_AUSTAUSCH_HOMEPAGE=' . $daten . '/austausch/homepage_personal');   // Stellen, Lehrplätze und Bewerbungen

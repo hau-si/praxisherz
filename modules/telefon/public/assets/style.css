@@ -913,3 +913,24 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
   .tf-rueckruf-knoepfe form { flex: 1; }
   .tf-rueckruf-knoepfe button { width: 100%; justify-content: center; }
 }
+/* „Termin geben“ am Anliegen: freie Zeiten aus dem Modul Kalender */
+.tf-tg { margin: 0 0 12px; padding: 12px; border: 1px solid #dce5e2; border-radius: 10px; background: #f3faf7; }
+.tf-tg[hidden] { display: none; }
+.tf-tg h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 15px; }
+.tf-tg h3 svg { width: 18px; height: 18px; }
+.tf-tg p { margin: 0 0 8px; font-size: 14px; }
+.tf-tg p:last-of-type { margin-bottom: 0; }
+.tf-tg .tf-tg-stimmt { font-weight: 600; }
+.tf-tg-zeiten { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
+.tf-tg-zeiten[hidden] { display: none; }
+.tf-tg-zeiten button { min-height: 44px; margin: 0; padding: 8px 14px; font-size: 15px; }
+.tf-tg-zeiten button.link { display: inline-flex; align-items: center; gap: 6px; padding: 8px 4px; border: 0; background: none; color: #12695d; font-weight: 600; cursor: pointer; }
+.tf-tg-zeiten button.link svg { width: 16px; height: 16px; }
+.tf-tg .tf-sofort-text { padding: 0 0 0 10px; border-radius: 0; background: none; }
+.tf-tz-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.tf-tz .tf-inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+.tf-tz blockquote { margin: 8px 0 4px; }
+.tf-tz button { min-height: 38px; }
+@media (max-width: 760px) {
+  .tf-tg-zeiten button:not(.link) { flex: 1 1 130px; justify-content: center; }
+}

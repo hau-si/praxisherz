@@ -28,6 +28,29 @@
   alle('[data-kal-art]').forEach(function (r) { r.addEventListener('change', artZeigen); });
   artZeigen();
 
+  // ---- „SMS“ und „Zettel“: Der Browser merkt sich die Wahl je Person (Anmeldename der Seitenleiste), nie etwas zum Patienten
+  function gemerkt(was, wert) {
+    var ich = eins('a.side-person[data-login]'), name = 'ph-kal-' + was + ':' + (ich ? ich.getAttribute('data-login') : '');
+    try { if (wert === undefined) return localStorage.getItem(name); localStorage.setItem(name, wert); } catch (e) { /* ohne localStorage */ }
+    return null;
+  }
+  alle('[data-kal-merken]').forEach(function (i) {
+    var was = i.getAttribute('data-kal-merken');
+    if (was === 'zettel') i.checked = gemerkt(was) === '1';
+    i.addEventListener('change', function () { gemerkt(was, i.checked ? '1' : '0'); });
+  });
+  function smsWill() { return gemerkt('sms') !== '0'; }
+
+  // ---- „Andere Zeit“ am Anliegen: Der Code steht nur hinter dem # und wird einmal gegen die Angaben eingelöst, die beim Kalender bleiben
+  var vomTelefon = /^#anliegen=([0-9a-f]{32})$/.exec(location.hash);
+  if (vomTelefon && eins('[data-kal-patient]')) (function () {
+    var platz = eins('[data-kal-patient]');
+    history.replaceState(null, '', location.pathname);
+    fetch(platz.getAttribute('data-ziel').replace(/patient$/, 'anliegen'), { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-Csrf': platz.getAttribute('data-csrf') }, body: JSON.stringify({ aktion: 'andere', code: vomTelefon[1] }) })
+      .then(function (r) { return r.json(); }).then(function (d) { if (d.seite) location.replace(d.seite); else if (PH.meldung) PH.meldung(d.error, false, platz); })
+      .catch(function () { if (PH.meldung) PH.meldung('Die Angaben aus dem Telefon ließen sich nicht laden. Bitte dort noch einmal auf „Andere Zeit“ klicken.', false, platz); });
+  })();
+
   // ---- Zeit wählen
   function wannZeigen() {
     var z = eins('[data-kal-zeit]:checked'), ein = z && z.hasAttribute('data-kal-ein'), text = z ? z.getAttribute('data-wann') : '';
@@ -39,10 +62,17 @@
     }
     alle('[data-kal-wann]').forEach(function (x) { x.textContent = text || (x.tagName === 'STRONG' ? 'Bitte eine Zeit wählen' : '…'); });
   }
+  function kachel(z, an) {
+    var l = neu('label', '', 'kal-zeit'), r = neu('input');
+    r.type = 'radio'; r.name = 'beginn'; r.value = z.beginn; r.checked = !!an; r.setAttribute('data-wann', z.wann); r.setAttribute('data-kal-zeit', '');
+    l.appendChild(r); l.appendChild(neu('strong', z.uhr));
+    return l;
+  }
+  var wunschDa = false;      // true = die Zeiten kommen aus der Wunschzeit, die drei nächsten sind ausgeblendet
   var zeitFormular = eins('.kal-formular');
   if (zeitFormular && eins('[data-kal-zeit]')) {
     zeitFormular.addEventListener('change', function (e) {
-      if (e.target.hasAttribute('data-kal-haelfte')) {
+      if (e.target.hasAttribute('data-kal-haelfte') && !wunschDa) {
         var h = e.target.value, aktiv = eins('[data-kal-zeit]:checked');
         alle('[data-kal-h]').forEach(function (g) { g.hidden = g.getAttribute('data-kal-h') !== h; });
         // Die Wahl folgt der Tageszeit, außer sie steht unter „Anderer Tag“
@@ -66,11 +96,7 @@
           if (nr !== folge) return;
           platz.replaceChildren();
           if (!d.zeiten || !d.zeiten.length) { platz.appendChild(neu('p', d.error || d.text, 'muted')); return; }
-          d.zeiten.forEach(function (z) {
-            var l = neu('label', '', 'kal-zeit'), r = neu('input');
-            r.type = 'radio'; r.name = 'beginn'; r.value = z.beginn; r.setAttribute('data-wann', z.wann); r.setAttribute('data-kal-zeit', '');
-            l.appendChild(r); l.appendChild(neu('strong', z.uhr)); platz.appendChild(l);
-          });
+          d.zeiten.forEach(function (z) { platz.appendChild(kachel(z)); });
         }).catch(function () { if (nr === folge) platz.replaceChildren(neu('p', 'Die freien Zeiten ließen sich nicht laden. Bitte noch einmal versuchen.', 'error')); });
     };
     andere.addEventListener('toggle', laden);
@@ -78,6 +104,69 @@
     laden();
     wannZeigen();
   }
+
+  // ---- Wunschzeit: Abstand, Tageszeit, Wochentage, Datum oder frei geschrieben. Nur freie Zeiten, nie etwas über andere Patienten.
+  var zeile = eins('[data-kal-wunschzeile]');
+  if (zeile) (function () {
+    var aus = eins('[data-kal-wunsch-aus]'), text = eins('[data-kal-wtext]'), datum = eins('[data-kal-wdatum]'), satz = eins('[data-kal-verstanden]'), folge = 0, uhr = 0;
+    function sagen(t, klasse) { satz.textContent = t; satz.className = 'kal-verstanden' + (klasse ? ' ' + klasse : ''); satz.hidden = !t; }
+    function chips() { alle('[data-kal-wunsch]').forEach(function (c) { c.checked = c.value === text.value.trim(); }); }
+    function bald() {
+      ++folge; wunschDa = false; aus.hidden = true; aus.replaceChildren(); sagen('');
+      var h = eins('[data-kal-haelfte]:checked').value;
+      alle('[data-kal-h]').forEach(function (g) { g.hidden = g.getAttribute('data-kal-h') !== h; });
+      if (!eins('[data-kal-zeit]:checked')) { var erste = eins('[data-kal-h="' + h + '"] [data-kal-zeit]'); if (erste) erste.checked = true; }
+      wannZeigen();
+    }
+    function suchen() {
+      var t = text.value.trim(), tage = alle('[data-kal-wtag]:checked').map(function (x) { return x.value; }).join(',');
+      clearTimeout(uhr);
+      if (!t && !tage) { bald(); return; }
+      var nr = ++folge;
+      aus.setAttribute('aria-busy', 'true');
+      fetch(zeile.getAttribute('data-ziel') + '?' + new URLSearchParams({ art: zeile.getAttribute('data-art'), ohne: zeile.getAttribute('data-ohne'), text: t, tage: tage, haelfte: eins('[data-kal-haelfte]:checked').value }), { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); }).then(function (d) {
+          if (nr !== folge) return;
+          aus.removeAttribute('aria-busy');
+          if (d.fehler || d.error) { sagen(d.fehler || d.error, 'error'); return; }      // nicht verstanden: Die bisherige Auswahl bleibt
+          var ein = eins('[data-kal-ein]');
+          wunschDa = true;
+          alle('[data-kal-h]').forEach(function (g) { g.hidden = true; });
+          if (!ein || !ein.checked) alle('[data-kal-zeit]:checked').forEach(function (r) { r.checked = false; });
+          aus.replaceChildren();
+          d.tage.forEach(function (x) {
+            var k = neu('div', '', 'kal-wtag'); k.appendChild(neu('h3', x.tag));
+            var z = neu('div', '', 'kal-zeiten klein');
+            x.zeiten.forEach(function (y) { z.appendChild(kachel(y, y.beginn === d.beste && !(ein && ein.checked))); });
+            k.appendChild(z); aus.appendChild(k);
+          });
+          aus.hidden = !d.tage.length;
+          sagen(d.beste || !d.hinweis ? d.verstanden.charAt(0).toUpperCase() + d.verstanden.slice(1) + (d.hinweis ? '. ' + d.hinweis : '') : d.hinweis, d.beste ? '' : 'warn');      // passt nichts, nennt der Hinweis den Wunsch schon
+          wannZeigen();
+        }).catch(function () { if (nr === folge) { aus.removeAttribute('aria-busy'); sagen('Die freien Zeiten ließen sich nicht laden. Bitte noch einmal versuchen.', 'error'); } });
+    }
+    zeile.addEventListener('change', function (e) {
+      if (e.target.hasAttribute('data-kal-wunsch')) { text.value = e.target.value; datum.value = ''; }
+      if (e.target === datum) { var d = datum.value.split('-'); text.value = d.length === 3 ? d[2] + '.' + d[1] + '.' + d[0] : ''; chips(); }
+      if (e.target === text) return;
+      suchen();
+    });
+    text.addEventListener('input', function () { datum.value = ''; chips(); clearTimeout(uhr); uhr = setTimeout(suchen, 450); });
+    text.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); suchen(); } });
+    // Groß zeigen: nur die freien Zeiten, zum gemeinsamen Ansehen am Tresen
+    function gross(an) { document.documentElement.classList.toggle('kal-gross', an); (an ? eins('[data-kal-klein]') : eins('[data-kal-gross]')).focus({ preventScroll: true }); if (an) window.scrollTo(0, 0); }
+    eins('[data-kal-gross]').addEventListener('click', function () { gross(true); });
+    eins('[data-kal-klein]').addEventListener('click', function () { gross(false); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.documentElement.classList.contains('kal-gross')) gross(false); });
+    // Ohne Zeit nicht absenden, sondern dorthin führen
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('button.kal-los') : null;
+      if (!b || !b.form || b.form.id !== 'kal-form' || eins('[data-kal-zeit]:checked')) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (PH.meldung) PH.meldung('Bitte zuerst eine Zeit wählen.', false, zeile);
+      zeile.scrollIntoView({ block: 'nearest' });
+    }, true);
+  })();
 
   // ---- Handynummer: Steht sie beim Patienten? Haken zum Eintragen, Warnung vor einer anderen, Wortlaut der SMS (alles aus der Antwort des Servers)
   var WANN = '{{Tag und Uhrzeit.}}';      // wie Nachricht::WANN
@@ -186,7 +275,7 @@
       var geht = !!(PH.handy ? PH.handy(felder.value) : felder.value);
       if (vorschlagen === 'neu') vorschlagen = s.disabled && !keine;
       s.disabled = !geht;
-      if (!geht) s.checked = false; else if (vorschlagen) s.checked = true;
+      if (!geht) s.checked = false; else if (vorschlagen) s.checked = smsWill();
       fragen();
     }
     function nachsehen(neuGewaehlt) {
@@ -207,7 +296,7 @@
         if (neuGewaehlt) {
           if (felder && !felder.value && d.handy) felder.value = d.handy;
           alle('input[type="hidden"][data-kal-handy]').forEach(function (x) { x.value = d.handy; });
-          alle('[data-kal-sms]').forEach(function (l) { var i = eins('input', l); l.hidden = !d.handy; i.disabled = !d.handy; i.checked = !!d.handy && !ohneSms && !d.keine && !d.fremd && !d.nummer.anders; eins('[data-kal-nr]', l).textContent = d.handy + (d.keine ? ' (möchte keine SMS)' : ''); });
+          alle('[data-kal-sms]').forEach(function (l) { var i = eins('input', l); l.hidden = !d.handy; i.disabled = !d.handy; i.checked = !!d.handy && !ohneSms && smsWill() && !d.keine && !d.fremd && !d.nummer.anders; eins('[data-kal-nr]', l).textContent = d.handy + (d.keine ? ' (möchte keine SMS)' : ''); });
           smsMoeglich(!ohneSms && !d.keine && !d.fremd && !(d.nummer && d.nummer.anders));
         }
         platz.forEach(function (x) {
@@ -246,10 +335,12 @@
     var versuch = merker() || '', fehler = /[?&]fehler=/.test(location.search);      // „…?“ = abgeschickt, „…-?“ = ohne SMS; erst wenn die nächste Seite keinen Fehler zeigt, ist er vergeben
     if (versuch.slice(-1) === '?') { ohneSms = fehler && versuch.slice(-2, -1) === '-'; merker(fehler ? '' : versuch.replace(/-?\?$/, '')); }
     function vergeben(p) { return !!p && String(p.zeit) === merker(); }
-    formulare.forEach(function (f) { f.addEventListener('submit', function () { var p = PH.patient.lesen(), s = f.elements.sms; if (p) merker(p.zeit + (s && !s.disabled && !s.checked ? '-?' : '?')); }); });
+    var fest = null; try { fest = JSON.parse(ziel.getAttribute('data-fest') || 'null'); } catch (e) { /* dann wählen */ }      // Patient aus dem Anliegen: steht fest und hat mit dem Patienten des Tabs nichts zu tun
+    formulare.forEach(function (f) { f.addEventListener('submit', function () { var p = fest ? null : PH.patient.lesen(), s = f.elements.sms; if (p) merker(p.zeit + (s && !s.disabled && !s.checked ? '-?' : '?')); }); });
     var p = PH.patient.lesen();
     if (vergeben(p)) p = null;
-    if (p && !p.quelle && (p.nachname || p.name)) {       // Patient aus T2med: dieselbe Karte, ohne Zugang zur Akte
+    if (fest) eintragen(fest);
+    else if (p && !p.quelle && (p.nachname || p.name)) {       // Patient aus T2med: dieselbe Karte, ohne Zugang zur Akte
       var weg = PH.patientWeg(), t = geteilt(p), g = /^(\d{4})-(\d{2})-(\d{2})$/.exec(p.geburtsdatum || '');
       weg.addEventListener('click', function () { PH.patient.vergessen(); eintragen(null); wahl(); });
       ziel.replaceChildren(PH.patientKarte({ nachname: t.nachname, vorname: t.vorname, geburtsdatum: g ? g[3] + '.' + g[2] + '.' + g[1] : '', nummer: p.nummer, t2med: true, modul: 'kalender', csrf: csrf, klasse: 'ph-wahl-karte',

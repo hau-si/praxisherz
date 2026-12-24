@@ -202,6 +202,115 @@
   form.tag.addEventListener('change', pruefen); form.uhr.addEventListener('change', pruefen);
   pruefen();
 })();
+// „Termin geben“ am Anliegen: Die freien Zeiten kommen aus dem Modul Kalender, er vergibt auch (docs/MODUL-SCHNITTSTELLE.md, „Termin am Anliegen“). Ein Klick: Angaben
+// verschlüsselt ablegen, im Kalender vergeben, dann das Formular dieses Moduls – was am Anliegen steht, liest der Server selbst beim Kalender ab. Fehlt der Kalender oder
+// das Recht dafür, bleibt der Kasten unsichtbar. Behauptet wird nie etwas, das der Kalender nicht bestätigt hat.
+(() => {
+  const P = window.Praxisherz; const kasten = document.querySelector('[data-tf-tg]');
+  if (!P || !P.modul || !kasten) return;
+  const teil = (n) => kasten.querySelector('[data-tg-' + n + ']');
+  const weg = kasten.dataset.tfTg; const csrf = kasten.dataset.csrf; const form = kasten.querySelector('form');
+  const patient = kasten.dataset.patient ? JSON.parse(kasten.dataset.patient) : null;
+  let kal = null; let lage = null; let laeuft = false;
+  const zeigen = (n, text) => { const e = teil(n); if (e) { e.textContent = text; e.hidden = !text; } };
+  const pause = (ms) => new Promise((ja) => { setTimeout(ja, ms); });
+  const zumKalender = () => { const a = document.createElement('a'); a.href = kal.pfad + '/'; a.textContent = 'Im Kalender nachsehen'; const f = teil('fehler'); f.appendChild(document.createTextNode(' ')); f.appendChild(a); };
+  const sperren = (an) => { laeuft = an; kasten.querySelectorAll('button').forEach((b) => { b.disabled = an; }); };
+  const gruen = () => {
+    // Nie zwei grüne Knöpfe: Die nächste Zeit übernimmt das Grün vom bisherigen Hauptknopf
+    document.querySelectorAll('.tf-aktionen button.primary').forEach((b) => { if (!b.closest('.tf-auf-pop') && !kasten.contains(b)) { b.classList.remove('primary'); b.classList.add('secondary'); } });
+  };
+  const smsText = (z) => {
+    const platz = teil('sms'); if (!platz || !lage.sms) return;
+    platz.lastElementChild.textContent = lage.sms.split(lage.platz).join(z.wann); platz.hidden = false;
+  };
+  const zeichnen = () => {
+    const reihe = teil('zeiten'); reihe.textContent = '';
+    const haben = teil('termine'); haben.textContent = ''; haben.hidden = !lage.termine.length;
+    lage.termine.forEach((t, i) => { if (!i) haben.append('Hat schon einen Termin: '); else haben.append(', '); const a = document.createElement('a'); a.href = t.link; a.textContent = t.wann + ' (' + t.name + ')'; haben.append(a); });
+    lage.zeiten.forEach((z, i) => {
+      const b = document.createElement('button'); const kurz = z.nah + (z.nah.endsWith('.') ? ', ' : ' ') + z.uhr;
+      b.type = 'button'; b.className = (i === 0 && 'haupt' in kasten.dataset ? 'primary' : 'secondary') + ' mit-icon'; b.dataset.tgZeit = z.beginn;
+      b.title = (weg === 'stimmt' ? 'Nummer stimmt – eintragen und vergeben: ' : 'Termin vergeben: ') + z.wann;
+      if (weg === 'stimmt') b.setAttribute('aria-describedby', 'tf-tg-stimmt');
+      b.append(P.symbol('kalender'), kurz);
+      if (lage.termine.length) b.dataset.frage = 'Zweiter Termin?';
+      b.addEventListener('click', () => vergeben(z));
+      b.addEventListener('focus', () => smsText(z)); b.addEventListener('mouseenter', () => smsText(z));
+      reihe.append(b);
+    });
+    if (!lage.zeiten.length) { const leer = document.createElement('span'); leer.className = 'muted'; leer.textContent = 'In den nächsten Wochen ist nichts frei.'; reihe.append(leer); }
+    const andere = document.createElement('button'); andere.type = 'button'; andere.className = 'link mit-icon'; andere.append(P.symbol('uhr'), 'Andere Zeit'); andere.addEventListener('click', andereZeit); reihe.append(andere);
+    const stimmt = kasten.querySelector('.tf-tg-stimmt'); if (stimmt) stimmt.hidden = !lage.zeiten.length;
+    if ((weg === 'sms' || weg === 'stimmt') && !lage.sms) zeigen('danach', 'SMS ist nicht eingerichtet. Das Anliegen bleibt offen, bis der Patient Bescheid weiß.');
+    if (lage.zeiten.length) smsText(lage.zeiten[0]); else if (teil('sms')) teil('sms').hidden = true;
+    if ('haupt' in kasten.dataset && lage.zeiten.length) gruen();
+  };
+  const laden = () => kal.schicken('/patient-karte', {patient: patient, nur: 'angebot'}, {leise: true}).then((d) => { lage = d.angebot || null; if (lage) { zeichnen(); kasten.hidden = false; } });
+  const uebergabe = () => fetch(kasten.dataset.basis + '/termin-uebergabe', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify({id: form.elements.id.value, marke: kasten.dataset.marke})})
+    .then((r) => r.json().then((j) => { if (!r.ok || j.error) throw new Error(j.error || 'Es wurde nichts vergeben. Bitte noch einmal klicken.'); return j; }), () => { throw new Error('Keine Verbindung zum Server. Es wurde nichts vergeben.'); });
+  const fehler = (text) => { zeigen('lauf', ''); zeigen('fehler', text); sperren(false); };
+  // Antwort verloren: mit derselben Kennung nachfragen. Steht der Termin, geht es weiter; vergeben wird dabei nie noch einmal
+  const nachfragen = async (kennung) => {
+    zeigen('lauf', 'Wird geprüft …');
+    let klar = false;
+    for (let i = 0; i < 4; i++) {
+      await pause(i ? 2000 : 800);
+      try { const d = await kal.schicken('/anliegen', {aktion: 'stand', kennung: kennung}, {frist: 8000}); if (d.stand !== 'unbekannt') return d; klar = true; } catch (e) { klar = false; }
+    }
+    throw Object.assign(new Error(klar ? 'Die Antwort des Kalenders kam nicht an. Es wurde nichts vergeben. Bitte noch einmal klicken.' : 'Nicht sicher, ob der Termin steht. Bitte im Kalender nachsehen.'), {link: !klar});
+  };
+  const vergeben = async (z) => {
+    if (laeuft) return;
+    sperren(true); zeigen('fehler', ''); zeigen('lauf', 'Wird vergeben …');
+    try {
+      const u = await uebergabe();
+      let d;
+      try { d = await kal.schicken('/anliegen', {aktion: 'vergeben', code: u.code, art: lage.art, beginn: z.beginn, stimmt: weg === 'stimmt', zweiter: lage.termine.length > 0}, {frist: 12000}); }
+      catch (e) { if (!e.unklar) throw e; d = await nachfragen(u.kennung); }
+      if (d.stand === 'zurueck' || d.stand === 'abgesagt') throw new Error('Der Termin wurde gerade wieder zurückgenommen.');
+      zeigen('lauf', 'Vergeben: ' + d.wann + '. Das Anliegen wird aktualisiert …');
+      form.requestSubmit();
+    } catch (e) {
+      const neu = e.daten && e.daten.weg;
+      if (neu && e.status === 409) { try { await laden(); } catch (x) { /* die alten Zeiten bleiben stehen, vergeben wird nur, was frei ist */ } }
+      fehler(e.message);
+      if (e.link || (neu && e.status !== 409)) zumKalender();
+    }
+  };
+  const andereZeit = async () => {
+    if (laeuft) return;
+    sperren(true); zeigen('fehler', '');
+    try { const u = await uebergabe(); location.href = lage.seite + '#anliegen=' + u.code; } catch (e) { fehler(e.message); }
+  };
+  window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });     // „Zurück“ im Browser: den Stand neu holen
+  P.modul('kalender', 'telefon', csrf).then((m) => {
+    if (!m) return null;
+    kal = m;
+    if (!patient) return m.schicken('/anliegen', {aktion: 'da'}, {leise: true}).then((d) => { kasten.hidden = !d.da; });
+    return laden();
+  }).catch((e) => {
+    if (!kal || !e.unklar || !patient) return;      // ohne Recht oder ohne Kalender: alles wie bisher
+    kasten.querySelectorAll('p, .tf-tg-zeiten').forEach((x) => { x.hidden = true; });
+    zeigen('lauf', 'Kalender gerade nicht erreichbar.'); kasten.hidden = false;
+  });
+})();
+// „Rückgängig“ nach „Termin geben“: zuerst der Kalender (Termin und SMS zusammen oder gar nichts), dann öffnet das Formular das Anliegen wieder
+document.querySelectorAll('form[data-tf-termin-zurueck]').forEach((form) => form.addEventListener('submit', (e) => {
+  if (form.dataset.fertig) return;
+  e.preventDefault();
+  const P = window.Praxisherz; const knopf = form.querySelector('button'); const satz = form.parentNode.querySelector('span'); knopf.disabled = true;
+  let kal = null;
+  const weiter = () => { form.dataset.fertig = '1'; form.submit(); };
+  P.modul('kalender', 'telefon', form.elements['praxisherz-csrf'].value)
+    .then((m) => { kal = m; if (!m) throw new Error('Der Kalender ist gerade nicht erreichbar. Der Termin steht noch.'); return m.schicken('/anliegen', {aktion: 'zurueck', termin: Number(form.dataset.tfTerminZurueck)}, {frist: 12000}); })
+    .then(weiter, (f) => {
+      if (kal && f.unklar) { weiter(); return; }       // Antwort verloren: Der Server liest nach, ob er zurückgenommen ist
+      satz.textContent = kal || !f.unklar ? f.message : 'Der Kalender ist gerade nicht erreichbar. Der Termin steht noch.'; form.closest('.notice').className = 'error tf-rueck';
+      if (kal) { const a = document.createElement('a'); a.href = kal.pfad + '/'; a.textContent = 'Kalender öffnen'; satz.append(' ', a); }
+      form.remove();
+    });
+}));
 // Anrufe: Live-Teil alle 3 Sekunden neu laden (nur wenn die Seite sichtbar ist).
 (() => {
   const live = document.getElementById('tf-anrufe-live');

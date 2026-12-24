@@ -33,6 +33,9 @@ if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $perso
 // Nur für Tests und die Vorschau: Austauschordner mit dem Modul Fragebogen (Kurzfragebögen) an anderer Stelle.
 $kurz = (string)getenv('PRAXISHERZ_TELEFON_FRAGEBOGEN');
 if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $kurz) && !str_contains($kurz, '..')) PraxisherzTelefon\Kurzbogen::$austausch = $kurz;
+// Nur für Tests und die Vorschau: Austauschordner mit dem Modul Kalender (Termin am Anliegen) an anderer Stelle.
+$termin = (string)getenv('PRAXISHERZ_TELEFON_KALENDER');
+if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $termin) && !str_contains($termin, '..')) PraxisherzTelefon\Kalendertermin::$austausch = $termin;
 
 /** Webpfad des Moduls (von der Basis in PRAXISHERZ_PFAD übergeben). */
 function tf_basis(): string {

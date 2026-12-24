@@ -48,6 +48,12 @@ class Ansicht {
         return $z ? \PraxisherzModul::rueckLeiste($z['rest'], self::u('/aktion'), ['aktion' => 'rueckgaengig', 'id' => (string)$z['id'], 'zurueck' => $tag, 'praxisherz-csrf' => self::$csrf], $z['text']) : '';
     }
 
+    /** Gehört der gewählte Termin zu einem Anliegen des Telefons, führt ein Klick dorthin zurück. */
+    public static function zumAnliegen(\PraxisherzModul $k, int $termin): string {
+        $ziel = $termin ? Anliegen::telefon($k, Anliegen::zumTermin($termin)) : '';
+        return $ziel === '' ? '' : '<p class="kal-anliegen"><a class="button secondary mit-icon" href="' . self::h($ziel) . '">' . self::ico('zurueck') . 'Zurück zum Anliegen</a></p>';
+    }
+
     /** Chip zum Antippen (Häkchen oder Auswahl); die Farbe folgt dem Feld ohne Skript. */
     protected static function chip(string $typ, string $name, string $wert, string $text, bool $an = false, string $attr = ''): string {
         return '<label class="vg-chip kal-chip"><input type="' . $typ . '" name="' . $name . '" value="' . self::h($wert) . '"' . ($an ? ' checked' : '') . $attr . '>' . $text . '</label>';

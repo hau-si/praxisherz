@@ -19,7 +19,7 @@ final class VergebenAnsicht extends Ansicht {
     }
     /** Häkchen „SMS“ der Schnellleiste; sichtbar, sobald eine Handynummer des Patienten bekannt ist. */
     public static function smsHaken(): string {
-        return '<label class="check" data-kal-sms hidden><input type="checkbox" name="sms" value="1" disabled><span>SMS mit <span data-kal-was></span> an <span data-kal-nr></span></span></label><input type="hidden" name="handy" data-kal-handy data-wechselt>';
+        return '<label class="check" data-kal-sms hidden><input type="checkbox" name="sms" value="1" data-kal-merken="sms" disabled><span>SMS mit <span data-kal-was></span> an <span data-kal-nr></span></span></label><input type="hidden" name="handy" data-kal-handy data-wechselt>';
     }
 
     /** Anlass, Wünsche und Notiz; $t = vorhandener Termin (Angaben ändern) */
@@ -61,10 +61,32 @@ final class VergebenAnsicht extends Ansicht {
             $gruppen .= $z ? '</div>' : '<p class="muted">In den nächsten 3 Monaten ist ' . ($h === '' ? '' : $name . ' ') . 'nichts frei.</p></div>';
         }
         $tag = $beginn ? Zeit::tagVon($beginn) : Zeit::heute();
-        return '<div class="kal-schritt"><h2>Freie Zeiten</h2><div class="vg-chips" role="group" aria-label="Tageszeit">' . $chips . '</div></div>' . $gruppen
+        return self::wunsch($art, $ohne, $chips) . $gruppen . '<div class="kal-wunsch-aus" data-kal-wunsch-aus aria-live="polite" hidden></div><p class="kal-gross-fuss"><strong data-kal-wann></strong><button type="button" class="primary" data-kal-klein>Fertig</button></p>'
             . ($wahl && $wahl['mehr'] ? '<label class="check kal-warn"><input type="checkbox" name="mehr" value="1"> Die Höchstzahl für diesen Zeitraum ist erreicht. Trotzdem um ' . $wahl['uhr'] . ' vergeben.</label>' : ($trotz === 'mehr' ? '<label class="check kal-warn"><input type="checkbox" name="mehr" value="1"> Höchstzahl überschreiten</label>' : ''))
             . '<details class="kal-andere" data-kal-andere data-frei="' . self::a('/frei') . '" data-art="' . $art . '" data-ohne="' . $ohne . '"' . ($trotz === 'einschieben' ? ' open' : '') . '><summary>' . self::ico('kalender') . 'Anderer Tag oder einschieben</summary><div class="kal-andere-innen"><label>Tag<input type="date" name="tag" value="' . $tag . '" min="' . Zeit::heute() . '" max="' . Zeit::plus(Zeit::heute(), 366) . '" data-kal-tag></label><div class="kal-zeiten klein" data-kal-tageszeiten aria-live="polite"></div>'
             . '<div class="kal-einschieben"><label class="check"><input type="radio" name="beginn" value=""' . ($trotz === 'einschieben' ? ' checked' : '') . ' data-kal-zeit data-kal-ein> Einschieben um</label><input name="uhr" inputmode="numeric" maxlength="5" placeholder="10:05" aria-label="Uhrzeit" value="' . ($beginn && !$wahl ? Zeit::uhrVon($beginn) : '') . '" data-kal-uhr> <small class="muted">auch außerhalb der Terminzeiten oder doppelt, in 5-Minuten-Schritten</small><input type="hidden" name="einschieben" value="1"' . ($trotz === 'einschieben' ? '' : ' disabled') . ' data-kal-einschieben data-wechselt></div></div></details>';
+    }
+
+    /** Wann soll der Termin sein? Ein Klick auf den Abstand oder selbst schreiben; Tageszeit, Wochentage und Datum grenzen ein. Die Zeiten holt kalender.js (GET /wunsch). */
+    private static function wunsch(string $art, int $ohne, string $haelften): string {
+        $w = self::chip('radio', 'wunsch', '', 'so bald wie möglich', true, ' data-kal-wunsch') . '<span class="muted">in</span>';
+        foreach (Wunsch::KNOEPFE as $text => $kurz) $w .= self::chip('radio', 'wunsch', $text, $kurz, false, ' data-kal-wunsch title="' . $text . '"');
+        $tage = '';
+        foreach (array_keys(array_filter(Terminarten::zeiten($art))) as $kurz) $tage .= self::chip('checkbox', 'wochentag', (string)(array_search($kurz, array_keys(Zeit::TAGE), true) + 1), ucfirst($kurz), false, ' data-kal-wtag aria-label="' . Zeit::TAGE[$kurz] . '"');
+        return '<div class="kal-wunsch" data-kal-wunschzeile data-ziel="' . self::a('/wunsch') . '" data-art="' . $art . '" data-ohne="' . $ohne . '"><div class="kal-schritt"><h2>Freie Zeiten</h2><button type="button" class="secondary small mit-icon" data-kal-gross title="Nur die freien Zeiten zeigen, ohne Angaben zum Patienten">' . self::ico('ansehen') . 'Groß zeigen</button></div>'
+            . '<div class="vg-chips" role="group" aria-label="Wann">' . $w . '</div>'
+            . '<div class="kal-wunsch-zeile"><label>Oder schreiben<input type="text" maxlength="60" autocomplete="off" placeholder="in 6 Wochen, nach dem 15.03." data-kal-wtext></label><label>Datum<input type="date" min="' . Zeit::heute() . '" max="' . Zeit::plus(Zeit::heute(), 380) . '" data-kal-wdatum></label></div>'
+            . '<div class="kal-wunsch-zeile"><div class="vg-chips" role="group" aria-label="Tageszeit">' . $haelften . '</div>' . ($tage !== '' ? '<div class="vg-chips" role="group" aria-label="Wochentage">' . $tage . '</div>' : '') . '</div><p class="kal-verstanden" data-kal-verstanden role="status" hidden></p></div>';
+    }
+
+    /** Zeiten zur Wunschzeit (GET, JSON); die Anfrage enthält nie etwas über den Patienten. */
+    public static function wunschZeiten(\PraxisherzModul $k, string $art, string $text, string $haelfte, string $tage, int $ohne): array {
+        return Wunsch::suchen($art, Oeffnung::paket($k), $text, $haelfte, array_values(array_intersect(range(1, 7), array_map('intval', array_filter(explode(',', $tage), 'ctype_digit')))), $ohne);
+    }
+
+    /** Haken „Zettel“, nur mit zugeordnetem Bondrucker. Die Wahl merkt sich der Browser je Person. */
+    private static function zettel(\PraxisherzModul $k): string {
+        return Bon::drucker($k) === '' ? '' : '<label class="check kal-zettel"><input type="checkbox" name="zettel" value="1" form="kal-form" data-kal-merken="zettel"> Zettel für den Patienten drucken</label>';
     }
 
     /** Wortlaut wie beim Senden, für Tag und Uhrzeit steht Nachricht::WANN. */
@@ -87,26 +109,34 @@ final class VergebenAnsicht extends Ansicht {
     // ---- Seiten -----------------------------------------------------------------------------------------------------
 
     /** @param string $trotz einschieben | mehr, wenn die gewünschte Zeit gerade vergeben wurde */
-    public static function vergeben(\PraxisherzModul $k, string $wahl, int $beginn, string $trotz): string {
+    public static function vergeben(\PraxisherzModul $k, string $wahl, int $beginn, string $trotz, string $vorgang = ''): string {
         $arten = Terminarten::liste();
         $art = null;
         foreach ($arten as $a) if ($a['kennung'] === $wahl) $art = $a;
         $art ??= array_values(array_filter($arten, static fn(array $a): bool => (bool)array_filter(Terminarten::zeiten((string)$a['kennung']))))[0] ?? null;
         if (!$art || (!self::mitZeiten() && $trotz === '')) return self::ohneZeiten();
         $kennung = (string)$art['kennung'];
-        $o = '';
+        // Aus dem Telefon („Andere Zeit“): Patient, Nummer, Anlass und Wünsche sind schon da
+        $v = $vorgang !== '' ? Anliegen::gemerkt($k, $vorgang, $k->benutzer()) : null;
+        $mit = $v ? '&vorgang=' . $vorgang : '';
+        $o = $vorgang !== '' && !$v ? '<p class="error">Die Angaben aus dem Telefon sind nicht mehr da. Bitte dort noch einmal auf „Andere Zeit“ klicken.</p>' : '';
         if (count($arten) > 1) {
             $o .= '<div class="kal-schritt"><h2>Terminart</h2></div><div class="vg-chips kal-arten">';
-            foreach ($arten as $a) $o .= '<a class="vg-chip' . ($a['kennung'] === $kennung ? ' on" aria-current="true' : '') . '" href="' . self::a('/vergeben?art=' . $a['kennung'] . ($beginn ? '&beginn=' . $beginn : '')) . '">' . self::ico((string)$a['symbol']) . self::h((string)$a['name']) . '</a>';
+            foreach ($arten as $a) $o .= '<a class="vg-chip' . ($a['kennung'] === $kennung ? ' on" aria-current="true' : '') . '" href="' . self::a('/vergeben?art=' . $a['kennung'] . ($beginn ? '&beginn=' . $beginn : '') . $mit) . '">' . self::ico((string)$a['symbol']) . self::h((string)$a['name']) . '</a>';
             $o .= '</div>';
         }
         $sms = $k->nachrichtenBereit()['sms'];
-        $o .= self::zeiten($kennung, Oeffnung::paket($k), $beginn, 0, $trotz) . '<div class="kal-schritt"><h2>Worum geht es?</h2></div>' . self::angaben($kennung);
-        $handy = '<label>Handynummer <small class="muted">freiwillig</small><input name="handy" type="tel" maxlength="30" autocomplete="off" form="kal-form" data-kal-handy></label><div data-kal-nummer></div>';
-        return '<div class="kal-zwei">' . self::form('vergeben', ['terminart' => $kennung, 'kennung' => bin2hex(random_bytes(16)), 'von_seite' => 'vergeben'], self::patientFelder() . $o, 'card kal-formular', ' id="kal-form" data-kal-form')
-            . '<div class="kal-rechts">' . self::patientPlatz() . '<section class="card"><h2>Termin</h2>' . self::wann($art) . $handy
-            . ($sms ? self::smsKasten(self::smsText($k, $art, [], 'neu', false), '', '<label class="check"><input type="checkbox" name="sms" value="1" form="kal-form" data-kal-smsan disabled> SMS schicken</label>') : '') . '<div data-kal-meldungen></div>'
+        $o .= self::zeiten($kennung, Oeffnung::paket($k), $beginn, 0, $trotz) . '<div class="kal-schritt"><h2>Worum geht es?</h2></div>' . ($v && $v['au'] ? '<p class="kal-au-bitte">' . self::ico('info') . 'AU gewünscht. Bitte erfragen, ab wann und wie viele Tage.</p>' : '') . self::angaben($kennung, $v ? ['anlass' => $v['anlass'], 'rezept' => $v['rezept']] : []);
+        $handy = '<label>Handynummer <small class="muted">freiwillig</small><input name="handy" type="tel" maxlength="30" autocomplete="off" form="kal-form" data-kal-handy' . ($v && $v['handy'] !== '' ? ' value="' . self::h(self::nr($v['handy'])) . '" data-wieder' : '') . '></label><div data-kal-nummer></div>';
+        return '<div class="kal-zwei">' . self::form('vergeben', ['terminart' => $kennung, 'kennung' => bin2hex(random_bytes(16)), 'von_seite' => 'vergeben'] + ($v ? ['vorgang' => $vorgang] : []), self::patientFelder() . $o, 'card kal-formular', ' id="kal-form" data-kal-form')
+            . '<div class="kal-rechts">' . ($v ? self::patientFest($v['patient']) : self::patientPlatz()) . '<section class="card"><h2>Termin</h2>' . self::wann($art) . $handy
+            . ($sms ? self::smsKasten(self::smsText($k, $art, [], 'neu', false), '', '<label class="check"><input type="checkbox" name="sms" value="1" form="kal-form" data-kal-smsan data-kal-merken="sms" disabled> SMS schicken</label>') : '') . '<div data-kal-meldungen></div>' . self::zettel($k)
             . '<button class="primary mit-icon kal-los" form="kal-form">' . self::ico('haken') . 'Termin vergeben</button></section></div></div>';
+    }
+
+    /** Patient aus dem Anliegen: steht fest. Wer jemand anderen braucht, wählt ihn im Telefon. */
+    private static function patientFest(array $p): string {
+        return '<div data-kal-patient data-csrf="' . self::h(self::$csrf) . '" data-ziel="' . self::a('/patient') . '" data-fest="' . self::h((string)json_encode($p, JSON_UNESCAPED_UNICODE)) . '">' . self::patient(['patient' => $p]) . '</div>';
     }
 
     private static function patient(array $t): string {
@@ -123,7 +153,7 @@ final class VergebenAnsicht extends Ansicht {
             . self::nummerHinweis($sms, ' form="kal-form"');
         elseif ($sms) $kasten = '<p class="muted">Keine SMS möglich: ' . self::h($sms['grund']) . ' <a href="' . self::a('/angaben?id=' . $t['id']) . '">Nummer eintragen</a></p>';
         return '<div class="kal-zwei">' . self::form('verlegen', ['id' => $t['id'], 'fassung' => $t['fassung'], 'von_seite' => 'verlegen'], '<p class="kal-bisher">Bisher <strong>' . Zeit::kurz($t['tag']) . ', ' . $t['uhr'] . ' Uhr</strong>. Der alte Termin wird erst frei, wenn der neue steht.</p>' . self::zeiten($t['terminart'], Oeffnung::paket($k), $beginn, $t['id'], $trotz), 'card kal-formular', ' id="kal-form" data-kal-form="ohne"')
-            . '<div class="kal-rechts">' . self::patient($t) . '<section class="card"><h2>Neue Zeit</h2>' . self::wann($art) . $kasten . '<button class="primary mit-icon kal-los" form="kal-form"' . ($sms && $sms['grund'] === '' && ($f = self::nummerFrage($sms)) !== '' ? ' data-kal-frage="' . self::h($f) . '"' : '') . '>' . self::ico('haken') . 'Termin verlegen</button><p><a href="' . self::a('/?tag=' . $t['tag'] . '&id=' . $t['id']) . '">Abbrechen</a></p></section></div></div>';
+            . '<div class="kal-rechts">' . self::patient($t) . '<section class="card"><h2>Neue Zeit</h2>' . self::wann($art) . $kasten . self::zettel($k) . '<button class="primary mit-icon kal-los" form="kal-form"' . ($sms && $sms['grund'] === '' && ($f = self::nummerFrage($sms)) !== '' ? ' data-kal-frage="' . self::h($f) . '"' : '') . '>' . self::ico('haken') . 'Termin verlegen</button><p><a href="' . self::a('/?tag=' . $t['tag'] . '&id=' . $t['id']) . '">Abbrechen</a></p></section></div></div>';
     }
 
     public static function aendern(array $t): string {

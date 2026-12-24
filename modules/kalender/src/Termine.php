@@ -22,7 +22,7 @@ final class Termine {
     /**
      * Termin vergeben. $in: terminart, beginn (Unix) oder tag + uhr („10:05“), patient {nummer, vorname, nachname, geburtsdatum}, handy, Angaben (siehe Angaben::pruefen),
      * einschieben (bewusst auch außerhalb der Terminzeiten oder doppelt), mehr (bewusst über die Höchstzahl), kennung (32 Hex aus dem Formular: derselbe Klick zweimal
-     * ergibt nur einen Termin), quelle (Vorgabe team),
+     * ergibt nur einen Termin), quelle (Vorgabe team), au_fragen (AU gewünscht, Tage nicht bekannt),
      * schon (die Seite hat seine anderen Termine gezeigt). Wirft Belegt oder InvalidArgumentException.
      * @return array{id:int, neu:bool, hinweise:list<string>}
      */
@@ -35,6 +35,7 @@ final class Termine {
         $quelle = in_array($in['quelle'] ?? '', ['homepage', 'telefon'], true) ? $in['quelle'] : 'team';
         $a = Angaben::pruefen($in, (string)$art['kennung'], $tag);
         $daten = $a['daten'] + Kontakt::angabe($patient, $in['handy'] ?? '', $quelle);
+        if (!empty($in['au_fragen']) && $daten['au'] === null) $daten['au_fragen'] = true;             // AU gewünscht, aber ohne Tage: nie erfinden, das Team fragt nach
         $paket = Oeffnung::paket($k);
         $hinweise = [];
         if (empty($in['schon']) && ($schon = self::fuerPatient($k, $patient, true))) $hinweise[] = 'Dieser Patient hat schon ' . (count($schon) === 1 ? 'einen Termin' : count($schon) . ' andere Termine') . ': ' . implode(', ', array_map(static fn(array $t): string => Zeit::kurz($t['tag']) . ', ' . $t['uhr'] . ' Uhr (' . $t['art_name'] . ')', $schon)) . '.';
@@ -176,6 +177,7 @@ final class Termine {
             Speicher::tun("UPDATE termine SET stand = 'verlegt' WHERE id = ?", [$id]);
             $anliegen = array_map('intval', array_column(Speicher::zeilen('SELECT anliegen FROM termin_anliegen WHERE termin = ?', [$id]), 'anliegen'));
             $neu = self::anlegen($k, bin2hex(random_bytes(16)), $art, $tag, $platz, (int)$t['person'], (string)$t['quelle'], $daten, $anliegen, $id, (int)$t['fassung'] + 1);
+            Speicher::tun('UPDATE vorgaenge SET termin = ? WHERE termin = ?', [$neu, $id]);          // das Anliegen im Telefon folgt dem Termin
             Speicher::verlauf($k, $neu, (int)$t['person'], 'verlegt', $wer, Zeit::kurz((string)$t['tag']) . ' ' . Zeit::uhrVon((int)$t['beginn']));
             if (Nachricht::anhalten($k, $id)) $hinweise[] = 'Die SMS mit der alten Zeit wurde noch angehalten.';
             return ['id' => $neu, 'hinweise' => $hinweise];
@@ -189,7 +191,7 @@ final class Termine {
             $alt = $t['ersetzt'] !== null ? Speicher::zeile("SELECT * FROM termine WHERE id = ? AND stand = 'verlegt'", [$t['ersetzt']]) : null;
             if (!$alt) throw new \InvalidArgumentException('Diese Verlegung lässt sich nicht mehr zurücknehmen.');
             self::freigeben($neu);
-            foreach (['UPDATE nachrichten SET termin = ? WHERE termin = ?', 'UPDATE verlauf SET termin = ? WHERE termin = ?'] as $sql) Speicher::tun($sql, [$alt['id'], $neu]);
+            foreach (['UPDATE nachrichten SET termin = ? WHERE termin = ?', 'UPDATE verlauf SET termin = ? WHERE termin = ?', 'UPDATE vorgaenge SET termin = ? WHERE termin = ?'] as $sql) Speicher::tun($sql, [$alt['id'], $neu]);
             Speicher::tun('DELETE FROM termin_anliegen WHERE termin = ?', [$neu]);
             Speicher::tun('DELETE FROM termine WHERE id = ?', [$neu]);
             self::wiederBelegen($alt);
