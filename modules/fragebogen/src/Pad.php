@@ -23,11 +23,11 @@ final class Pad {
     public static function bereit(): bool { return self::pads() !== []; }
 
     /** Auftrag ablegen; liefert die Kennung. */
-    public static function zeigen(array $e, string $praxis, ?int $jetzt = null): string {
+    public static function zeigen(\PraxisherzModul $k, array $e, string $praxis, ?int $jetzt = null): string {
         if (!self::bereit()) throw new \InvalidArgumentException('Kein Unterschriftenpad eingerichtet (Signatur → Einstellungen → Unterschriftenpads).');
         $ordner = self::$austausch . '/pad-qr';
         if (!is_dir($ordner) && !@mkdir($ordner, 0770) && !is_dir($ordner)) throw new \RuntimeException('Der Austauschordner mit der Signatur ist nicht beschreibbar.');
-        $link = Einladungen::link($e);
+        $link = Einladungen::link($k, $e);
         $matrix = array_map(static fn(array $z) => implode('', array_map(static fn($b) => $b ? '1' : '0', $z)), Qr::matrix($link));
         $kennung = bin2hex(random_bytes(8));
         $auftrag = ['format' => 'praxisherz-pad-qr', 'version' => 1, 'praxis' => mb_substr($praxis, 0, 80), 'titel' => mb_substr((string)$e['titel'], 0, 80),

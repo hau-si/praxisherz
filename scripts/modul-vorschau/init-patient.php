@@ -23,4 +23,4 @@ Einladungen::wegMerken($e['id'], 'email');
 Daten::starten($k, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-04-01'], 'tablet:' . $tablet, 'Anna Beispiel', 'Praxis Dr. Beispiel');
 $s = Einladungen::abgleichen($k, 'Praxis Dr. Beispiel');
 if (!$s['ok']) { fwrite(STDERR, $s['meldung'] . "\n"); exit(1); }
-echo json_encode(['bogen' => Einladungen::link((array)Einladungen::eins($e['id'])), 'tablet' => Tablets::koppelLink($k, (array)Tablets::eins($tablet))]);
+echo json_encode(['bogen' => Einladungen::link($k, (array)Einladungen::eins($e['id'])), 'tablet' => Tablets::koppelLink($k, (array)Tablets::eins($tablet))]);

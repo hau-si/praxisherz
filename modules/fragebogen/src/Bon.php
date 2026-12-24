@@ -11,10 +11,10 @@ final class Bon {
     /** Druckbreite in Punkten je Papierbreite (203 dpi). */
     private const PUNKTE = [58 => 384, 80 => 576];
 
-    public static function daten(array $e, string $praxis, int $papier): string {
+    public static function daten(\PraxisherzModul $k, array $e, string $praxis, int $papier): string {
         $breite = self::PUNKTE[$papier] ?? 384;
         $zeichen = $papier === 80 ? 48 : 32;
-        $link = Einladungen::link($e);
+        $link = Einladungen::link($k, $e);
         $o = "\x1b\x40" . "\x1b\x74\x13";                     // Initialisieren, Codepage 858
         $o .= "\x1b\x61\x01";                                  // zentriert
         $o .= "\x1b\x45\x01" . self::text($praxis !== '' ? $praxis : 'Ihre Praxis', $zeichen) . "\x1b\x45\x00\n";

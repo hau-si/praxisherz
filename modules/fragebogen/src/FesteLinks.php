@@ -318,6 +318,7 @@ final class FesteLinks {
         if (!is_array($f)) return $m;
         $ja = array_filter(array_keys(Boegen::EINW_FELDER), static fn($x) => ($m[$x] ?? '') === 'ja');
         if (($f['kontakt'] ?? '') === 'nein') {
+            if (($m[Abrechnung::FELD] ?? '') === 'ja') $ja[] = Abrechnung::FELD;
             foreach (['email', 'handy', 'passwort', 'geprueft', ...$ja] as $x) unset($m[$x]);
             foreach (['rechnung', 'dokumente'] as $x) if (($m[$x] ?? '') === 'mail') unset($m[$x]);
         } elseif ($ja && ($f['muendlich'] ?? false) === true) $m['einw_quelle'] = 'muendlich';
@@ -326,6 +327,43 @@ final class FesteLinks {
 
     /** Wurde ein abweichender Kontakt beim Zuordnen nicht übernommen? */
     public static function ohneKontakt(array $e): bool { return (json_decode((string)($e['fest'] ?? ''), true)['kontakt'] ?? '') === 'nein'; }
+
+    /** Hält filtern() aus diesem Bogen gerade etwas zurück? „Daten geprüft“ allein zählt nicht. */
+    public static function zurueckgehalten(array $e, array $inhalt): bool {
+        $alles = Zentral::wahl(['fest' => ''] + $e, $inhalt);
+        unset($alles['geprueft']);
+        return array_diff_key($alles, self::filtern($e, $alles)) !== [];
+    }
+
+    // Einladungen an eine Nummer oder Adresse, die nicht beim Patienten steht (Zentral::hinterlegt), laufen über denselben Vermerk „fest“ wie die festen Links:
+    // kontakt = nein bis zur Bestätigung durch das Team, ziel = daher kommt es; bekannt = der Bogen zeigt schon Gespeichertes und darf nur an Hinterlegtes gehen.
+    public const FREMDES_ZIEL = ['kontakt' => 'nein', 'muendlich' => true, 'ziel' => true];
+
+    public static function fremdesZiel(array $e): bool { return (json_decode((string)($e['fest'] ?? ''), true)['ziel'] ?? false) === true; }
+
+    /** Zeigt der Bogen dieser Einladung etwas, das nur der Patient selbst sehen soll (bekannter Stand, Versicherung aus dem Verzeichnis)? */
+    public static function zeigtBekanntes(array $e): bool {
+        return (json_decode((string)($e['fest'] ?? ''), true)['bekannt'] ?? false) === true || array_filter($e['bogen']['bausteine'] ?? [], static fn($b) => isset($b['bekannt'])) !== [];
+    }
+
+    /**
+     * Das Team hat Kontakt und Einwilligungen eines ausgefüllten Bogens mit dem Patienten geklärt: Jetzt gehen sie ans Verzeichnis. Eine Einwilligung gilt dort wie bei
+     * den festen Links als mündlich bestätigt, nicht als schriftlich.
+     */
+    public static function bestaetigen(\PraxisherzModul $k, string $id, string $wer): void {
+        $e = Einladungen::eins($id);
+        if (!$e || $e['vertretung'] !== '' || !in_array($e['status'], ['ausgefuellt', 'abgelegt'], true) || !self::ohneKontakt($e)) throw new \InvalidArgumentException('Hier ist nichts (mehr) zu bestätigen.');
+        if ((int)$e['geb_ok'] !== 1) throw new \InvalidArgumentException('Erst das Geburtsdatum prüfen und freigeben.');
+        $f = (array)json_decode((string)$e['fest'], true);
+        unset($f['kontakt']);
+        $f['muendlich'] = true;
+        $f['bestaetigt'] = mb_substr($wer, 0, 80);
+        $s = Speicher::pdo()->prepare('UPDATE einladungen SET fest = ?, geaendert = ? WHERE id = ? AND fest = ?');
+        $s->execute([(string)json_encode($f, JSON_UNESCAPED_UNICODE), time(), $id, $e['fest']]);
+        if ($s->rowCount() !== 1) throw new \InvalidArgumentException('Hier ist nichts (mehr) zu bestätigen.');
+        $e = Einladungen::eins($id);
+        Zentral::meldenMerken($e, Bekannt::auffrischen($k, $e, Einladungen::antworten($k, $e)));
+    }
 
     /** Wahl zum Rechnungsversand direkt an die Kasse? Dort gilt sie als schriftlich, deshalb nur mit belegtem Kontakt; sonst liest die Kasse das Verzeichnis. */
     public static function anKasse(array $e): bool {

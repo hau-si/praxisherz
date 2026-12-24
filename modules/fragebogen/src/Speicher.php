@@ -10,7 +10,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/fragebogen';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 21;
+    public const VERSION = 22;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/fragebogen.db';
@@ -268,6 +268,11 @@ final class Speicher {
                 if (!in_array($n, $spalten, true)) $pdo->exec("ALTER TABLE einladungen ADD COLUMN $n $art");
             $pdo->exec("UPDATE einladungen SET warn = -1 WHERE antworten <> '' AND (status = 'ausgefuellt' OR (status = 'abgelegt' AND abgelegt_von = 'automatisch' AND abgelegt > " . (time() - 14 * 86400) . '))');
             $pdo->exec('CREATE INDEX IF NOT EXISTS einladungen_warn ON einladungen (warn) WHERE warn <> 0');
+        }
+        if ($v < 22) {
+            // Zufallsschlüssel des verschlüsselten Bogens (Umschlag), selbst verschlüsselt; '' = Einladung alter Art, der Link trägt den Abdruck
+            $spalten = array_column($pdo->query('PRAGMA table_info(einladungen)')->fetchAll(), 'name');
+            if (!in_array('anhang', $spalten, true)) $pdo->exec("ALTER TABLE einladungen ADD COLUMN anhang TEXT NOT NULL DEFAULT ''");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }

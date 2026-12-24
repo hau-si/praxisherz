@@ -72,6 +72,7 @@ class WegeImBrowser(unittest.TestCase):
         pg.locator('[data-fb-feld=telefon]').blur()
         kasten.wait_for(state='detached')
         self.assertEqual(pg.locator('#fb-einladen button[name=weg][data-frage]').count(), 0)
+        self.assertIn('steht nicht beim Patienten', pg.locator('[data-fb-fremd]').inner_text())       # neue Nummer: Hinweis, keine Rückfrage
         self.assertEqual(self.fehler, [])
 
     def test_schicken(self):

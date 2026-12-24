@@ -29,7 +29,7 @@ if ($was === 'verbinden') {
 } elseif ($was === 'einladen') {
     $b = array_values(array_filter(Boegen::alle(), static fn($b) => $b['titel'] === 'Zeichenprobe'))[0];
     $e = Einladungen::anlegen($k, $b['id'], ['name' => $name, 'geburtsdatum' => '1970-04-01'], false, 'anna');
-    echo json_encode(Einladungen::abgleichen($k, 'Praxis Dr. Beispiel') + ['id' => $e['id'], 'link' => Einladungen::link(Einladungen::eins($e['id']))]);
+    echo json_encode(Einladungen::abgleichen($k, 'Praxis Dr. Beispiel') + ['id' => $e['id'], 'link' => Einladungen::link($k, Einladungen::eins($e['id']))]);
 } else {
     $s = Einladungen::abgleichen($k, 'Praxis Dr. Beispiel'); $e = Einladungen::eins($id); $i = Einladungen::antworten($k, $e);
     echo json_encode($s + ['status' => $e['status'], 'inhalt' => $i, 'akte' => Boegen::akteText($e['bogen'], $i, $e['titel']),

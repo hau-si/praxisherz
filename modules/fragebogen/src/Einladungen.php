@@ -4,9 +4,9 @@ namespace PraxisherzFragebogen;
 
 /**
  * Einladungen: je Einladung eine Zufallskennung und ein eigenes Schlüsselpaar (P-256). Der geheime Teil bleibt verschlüsselt hier;
- * in den Briefkasten gehen nur Kennung, Ablauf, öffentlicher Schlüssel, Aufbau des Fragebogens und ggf. der Prüfwert des SMS-Codes –
- * nie Name oder Geburtsdatum. Der Link trägt hinter „#“ den Abdruck des öffentlichen Schlüssels, damit ein veränderter Briefkasten
- * keinen anderen Schlüssel unterschieben kann.
+ * in den Briefkasten gehen nur Kennung, Ablauf, ggf. der Prüfwert des SMS-Codes und der Fragebogen als verschlüsseltes Paket (Umschlag) –
+ * nie Name oder Geburtsdatum. Der Link trägt hinter „#“ den Zufallsschlüssel dieses Pakets. Kann der Briefkasten das noch nicht, steht dort wie früher
+ * der Abdruck des öffentlichen Schlüssels, damit ein veränderter Briefkasten keinen anderen unterschieben kann; solche Links gelten bis zu ihrem Ablauf.
  */
 final class Einladungen {
     public const REITER = ['ausgefuellt' => 'Ausgefüllt', 'ohne' => 'Ohne Patient', 'verschickt' => 'Verschickt', 'abgelegt' => 'Abgelegt', 'abgelaufen' => 'Abgelaufen', 'archiv' => 'Archiv'];
@@ -73,7 +73,14 @@ final class Einladungen {
         } elseif (strlen($wert) > 254 || !filter_var($wert, FILTER_VALIDATE_EMAIL)) {
             throw new \InvalidArgumentException('Die E-Mail-Adresse ist ungültig.');
         }
-        Speicher::pdo()->prepare('UPDATE einladungen SET ' . ($weg === 'sms' ? 'telefon' : 'email') . " = ? WHERE id = ? AND status = 'offen'")->execute([$wert, $id]);
+        $e = self::eins($id);
+        if (!$e) return;
+        $fest = (array)json_decode((string)$e['fest'], true);
+        if ((string)$e['geburtsdatum'] !== '' && Zentral::hinterlegt((string)$e['nummer'], (string)$e['name'], (string)$e['geburtsdatum'], $weg === 'sms' ? $wert : '', $weg === 'sms' ? '' : $wert) === false) {
+            if (FesteLinks::zeigtBekanntes($e)) throw new \InvalidArgumentException('Das steht nicht beim Patienten, und dieser Fragebogen zeigt schon Gespeichertes. Bitte dafür einen neuen schicken.');
+            $fest = FesteLinks::FREMDES_ZIEL + $fest;
+        }
+        Speicher::pdo()->prepare('UPDATE einladungen SET ' . ($weg === 'sms' ? 'telefon' : 'email') . " = ?, fest = ? WHERE id = ? AND status = 'offen'")->execute([$wert, $fest ? (string)json_encode($fest) : '', $id]);
     }
 
     // ---- Hilfen -------------------------------------------------------------------------------------------------------------
@@ -82,7 +89,18 @@ final class Einladungen {
         return substr(rtrim(strtr(base64_encode(hash('sha256', (string)base64_decode($spkiB64, true), true)), '+/', '-_'), '='), 0, 22);
     }
 
-    public static function link(array $e): string { return Postfach::adresse() . '/f/' . $e['id'] . '#' . self::abdruck($e['schluessel']); }
+    /** Was im Link hinter „#“ steht: der Schlüssel zum verschlüsselten Bogen, bei Einladungen alter Art der Abdruck des öffentlichen Schlüssels. */
+    public static function anhang(\PraxisherzModul $k, array $e): string {
+        return (string)($e['anhang'] ?? '') !== '' ? $k->entschluesseln((string)$e['anhang'], 'einladung') : self::abdruck((string)$e['schluessel']);
+    }
+
+    public static function link(\PraxisherzModul $k, array $e): string { return Postfach::adresse() . '/f/' . $e['id'] . '#' . self::anhang($k, $e); }
+
+    /** Zufallsschlüssel für eine neue Einladung, verschlüsselt für die Datenbank; '' = Einladung alter Art (der Briefkasten kann es noch nicht). */
+    private static function neuerAnhang(\PraxisherzModul $k): string { return Umschlag::soll() ? $k->verschluesseln(Umschlag::neu(), 'einladung') : ''; }
+
+    /** Muss diese Einladung warten, bis der Briefkasten aktualisiert ist? Meldung oder ''. */
+    private static function zurueckhalten(array $e): string { return Umschlag::sperre($e) ?: Fachbaustein::sperre($e['bogen']); }
 
     /** Handynummer ins Format +49… bringen; '' wenn keine gültige Nummer. */
     public static function handy(string $nr): string {
@@ -99,7 +117,8 @@ final class Einladungen {
 
     /**
      * Einladung anlegen. $patient: pid (T2med, optional), name, geburtsdatum (JJJJ-MM-TT), telefon, email; wege = je Bogen (Kennung) Versicherung und
-     * Vertretung – fehlt die Versicherung, gilt die aus dem Verzeichnis, sonst fragt der Bogen den Patienten.
+     * Vertretung – fehlt die Versicherung, gilt die aus dem Verzeichnis, sonst fragt der Bogen den Patienten; selbst = von Hand gewählt. t2med = Kontakt aus dem
+     * Aufruf in T2med. Was die Praxis schon weiß, steht nur im Bogen, wenn jede angegebene Nummer und Adresse beim Patienten hinterlegt ist (Zentral::hinterlegt).
      * @return array{id:string, code:string} code = SMS-Code (nur zum Verschicken, wird nicht gespeichert) oder ''
      */
     public static function anlegen(\PraxisherzModul $k, int|array $boegen, array $patient, bool $sms, string $wer, ?int $jetzt = null): array {
@@ -152,18 +171,31 @@ final class Einladungen {
         $id = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
         // Fragen nur für bestimmte Patienten (Geschlecht, Alter) schon hier auswählen: der Briefkasten erfährt beides nie.
         $wege = is_array($patient['wege'] ?? null) ? $patient['wege'] : [];
+        // Nicht hinterlegt: derselbe Bogen wie für Unbekannte, und Neues daraus gilt erst nach Bestätigung durch das Team (FesteLinks::filtern)
+        $hinterlegt = $lehr ? null : Zentral::hinterlegt($nummer, $name, $geb, $tel, $mail, is_array($patient['t2med'] ?? null) ? $patient['t2med'] : []);
+        $fest = $hinterlegt === false ? FesteLinks::FREMDES_ZIEL : [];
         $bekannt = null;
         $teile = [];
         foreach ($liste as $x) {
             $roh = $wege[$x['id']] ?? [];
-            if (Wege::wahl($x['daten'])['versicherung'] && ($roh['versicherung'] ?? '') === '') $bekannt ??= Zentral::kontakt($nummer, $name, $geb)['versicherung'] ?: Wege::FRAGEN;
-            $weg = Wege::pruefen($x['daten'], $roh, $bekannt ?? Wege::FRAGEN);
+            if (!$lehr && Wege::wahl($x['daten'])['versicherung'] && empty($roh['selbst'])) {
+                // Aus dem Verzeichnis, auch wenn das Formular es schon vorbelegt hat: nur an einen hinterlegten Kontakt, sonst fragt der Bogen wie bei Unbekannten
+                $bekannt ??= Zentral::kontakt($nummer, $name, $geb)['versicherung'];
+                if ($bekannt !== '' && in_array($roh['versicherung'] ?? '', ['', $bekannt], true)) {
+                    $roh['versicherung'] = $hinterlegt === true ? $bekannt : '';
+                    if ($hinterlegt === true) $fest['bekannt'] = true;
+                }
+            }
+            $weg = Wege::pruefen($x['daten'], $roh, Wege::FRAGEN);
             if ($weg['versicherung'] !== '') $x['daten']['versicherung'] = $weg['versicherung'] === Wege::FRAGEN ? '' : $weg['versicherung'];      // geht mit dem ausgefüllten Bogen ins Verzeichnis
             $bogen = Lehranmeldung::einsetzen(Boegen::fuerPatient($x['daten'], $geschlecht, Boegen::alter($geb, $jetzt), $weg));
             if (!$bogen['bausteine']) throw new \InvalidArgumentException('Für diese Wahl hat „' . $x['titel'] . '“ keine Fragen.');
             $titelHier = (string)($bogen['titel'] ?? $x['titel']);
             unset($bogen['titel']);
-            if (!$lehr) $bogen = Bekannt::setzen($bogen, Zentral::patient(['name' => $name, 'geburtsdatum' => $geb, 'nummer' => $nummer]));      // schon Festgelegtes nur bestätigen lassen
+            if ($hinterlegt === true) {      // schon Festgelegtes nur bestätigen lassen
+                $bogen = Bekannt::setzen($bogen, Zentral::patient(['name' => $name, 'geburtsdatum' => $geb, 'nummer' => $nummer]));
+                if (array_filter($bogen['bausteine'], static fn($b) => isset($b['bekannt']))) $fest['bekannt'] = true;
+            }
             $teile[] = ['bogen_id' => $x['id'], 'titel' => $titelHier, 'bogen' => $bogen];
         }
         $titel = $teile[0]['titel'];
@@ -181,10 +213,10 @@ final class Einladungen {
         if (strlen($json) > self::SAMMEL_MAX) throw new \InvalidArgumentException('Zusammen sind die Fragebögen zu groß für einen Link. Bitte weniger auf einmal schicken.');
         // PC, an dem der Bogen verschickt wird: dorthin geht das Ergebnis im Hintergrund, falls es per GDT zurück muss.
         $pc = (string)($k->arbeitsplatz()['id'] ?? '');
-        Speicher::pdo()->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, ablauf, erstellt, erstellt_von, geaendert, geschlecht, teile, nummer, platz)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$id, $b['id'], $titel, $json,
+        Speicher::pdo()->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, ablauf, erstellt, erstellt_von, geaendert, geschlecht, teile, nummer, platz, anhang, fest)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$id, $b['id'], $titel, $json,
             $pid, $name, $geb, $tel, $mail, $schluessel, $k->verschluesseln($geheimText, 'einladung'), $code !== '' ? password_hash($code, PASSWORD_BCRYPT) : '', 'neu',
-            $jetzt + min(self::einstellungen()['link_tage'], ...array_map(static fn($x) => (int)($x['daten']['link_tage'] ?? 90), $liste)) * 86400, $jetzt, $wer, $jetzt, $geschlecht, $teileJson, $nummer, preg_match('/^[0-9a-f]{16}$/D', $pc) ? $pc : '']);
+            $jetzt + min(self::einstellungen()['link_tage'], ...array_map(static fn($x) => (int)($x['daten']['link_tage'] ?? 90), $liste)) * 86400, $jetzt, $wer, $jetzt, $geschlecht, $teileJson, $nummer, preg_match('/^[0-9a-f]{16}$/D', $pc) ? $pc : '', self::neuerAnhang($k), $fest ? (string)json_encode($fest) : '']);
         return ['id' => $id, 'code' => $code];
     }
 
@@ -199,9 +231,9 @@ final class Einladungen {
         $id = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
         $name = $a['praxis'] !== '' ? mb_substr($a['praxis'], 0, 80) : mb_substr($a['email'], 0, 80);
         $v = (string)json_encode(['kennung' => $a['kennung'], 'urlaube' => array_map(static fn($u) => ['id' => $u['id'], 'tage' => $u['tage']], $a['urlaube'])]);
-        Speicher::pdo()->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, ablauf, erstellt, erstellt_von, geaendert, geschlecht, teile, nummer, vertretung)
-            VALUES (?, 0, ?, ?, \'\', ?, \'\', \'\', ?, ?, ?, \'\', \'neu\', ?, ?, ?, ?, \'\', \'\', \'\', ?)')->execute([$id, 'Vertretungsanfrage', (string)json_encode($bogen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            $name, $a['email'], $schluessel, $k->verschluesseln($geheimText, 'einladung'), $jetzt + 30 * 86400, $jetzt, 'Vertretungsanfrage', $jetzt, $v]);
+        Speicher::pdo()->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, ablauf, erstellt, erstellt_von, geaendert, geschlecht, teile, nummer, vertretung, anhang)
+            VALUES (?, 0, ?, ?, \'\', ?, \'\', \'\', ?, ?, ?, \'\', \'neu\', ?, ?, ?, ?, \'\', \'\', \'\', ?, ?)')->execute([$id, 'Vertretungsanfrage', (string)json_encode($bogen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            $name, $a['email'], $schluessel, $k->verschluesseln($geheimText, 'einladung'), $jetzt + 30 * 86400, $jetzt, 'Vertretungsanfrage', $jetzt, $v, self::neuerAnhang($k)]);
         return self::eins($id) ?? throw new \RuntimeException('Einladung nicht angelegt.');
     }
 
@@ -212,7 +244,7 @@ final class Einladungen {
     public static function verschicken(\PraxisherzModul $k, array $e, array $wege, string $code, string $praxis, int $warten = 0, bool $neu = false): array {
         $praxis = $praxis !== '' ? $praxis : 'Ihre Praxis';
         $bis = date('d.m.Y', (int)$e['ablauf']);
-        $link = self::link($e);
+        $link = self::link($k, $e);
         $gesendet = [];
         $jobs = [];
         $rueck = $warten > 0 ? ['rueck' => $neu ? 'neu' : 'link', 'wege' => (string)$e['wege']] : [];     // „Rückgängig“: siehe zuruecknehmen()
@@ -386,7 +418,7 @@ final class Einladungen {
         $e = self::eins($id);
         if (!$e || !in_array($e['status'], ['neu', 'offen'], true)) throw new \InvalidArgumentException('Nur offene Einladungen lassen sich zurückziehen.');
         Tablets::wegnehmen($e);
-        Speicher::pdo()->prepare('UPDATE einladungen SET status = \'zurueckgezogen\', weg_offen = ?, geheim = \'\', sms_hash = \'\', geaendert = ? WHERE id = ?')
+        Speicher::pdo()->prepare('UPDATE einladungen SET status = \'zurueckgezogen\', weg_offen = ?, geheim = \'\', anhang = \'\', sms_hash = \'\', geaendert = ? WHERE id = ?')
             ->execute([$e['status'] === 'offen' ? 1 : 0, time(), $id]);
     }
 
@@ -540,6 +572,7 @@ final class Einladungen {
         $klar = openssl_decrypt(substr($ct, 0, -16), 'aes-256-gcm', $schluessel, OPENSSL_RAW_DATA, $iv, substr($ct, -16), $zusatz);
         $d = $klar === false ? null : json_decode($klar, true);
         if (!is_array($d)) throw new \InvalidArgumentException('Inhalt beschädigt oder verändert.');
+        unset($d['fuell']);      // nur Länge (formular.js, auffuellen)
         return $d;
     }
 
@@ -558,7 +591,7 @@ final class Einladungen {
         if ((string)($e['vertretung'] ?? '') !== '') {
             // Vertretungsanfrage der Basis: Antwort an die Basis melden; die Einladung ist damit erledigt (keine Ablage, nicht in den Listen).
             Vertretung::antwort($k, $e, $antworten);
-            Speicher::pdo()->prepare('UPDATE einladungen SET status = \'abgelegt\', ausgefuellt = ?, abgelegt = ?, geheim = \'\', geaendert = ? WHERE id = ?')->execute([$zeit, time(), time(), $e['id']]);
+            Speicher::pdo()->prepare('UPDATE einladungen SET status = \'abgelegt\', ausgefuellt = ?, abgelegt = ?, geheim = \'\', anhang = \'\', geaendert = ? WHERE id = ?')->execute([$zeit, time(), time(), $e['id']]);
             return;
         }
         if ($nur = Bekannt::ausPaket($e['bogen'], $antworten, $d['bestaetigt'] ?? null)) $inhalt = Bekannt::pruefen($e, $inhalt + ['bestaetigt' => $nur]);
@@ -567,7 +600,7 @@ final class Einladungen {
             self::aufteilen($k, $e, $teile, $inhalt, $gebOk, $zeit);
             return;
         }
-        Speicher::pdo()->prepare('UPDATE einladungen SET status = \'ausgefuellt\', ausgefuellt = ?, antworten = ?, geb_ok = ?, punkte = ?, geheim = \'\', sms_hash = \'\', tablet = \'\', geaendert = ?, warn = ? WHERE id = ?')
+        Speicher::pdo()->prepare('UPDATE einladungen SET status = \'ausgefuellt\', ausgefuellt = ?, antworten = ?, geb_ok = ?, punkte = ?, geheim = \'\', anhang = \'\', sms_hash = \'\', tablet = \'\', geaendert = ?, warn = ? WHERE id = ?')
             ->execute([$zeit, $k->verschluesseln((string)json_encode($inhalt, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten'), $gebOk, Boegen::punkte($e['bogen'], $antworten), time(), Warnzeichen::stand($e['bogen'], $inhalt), $e['id']]);
         $e['ausgefuellt'] = $zeit;
         if ($gebOk === 1) { Rechnungsversand::melden($e, $inhalt); Vertrag::melden(['geb_ok' => 1] + $e, $inhalt); Zentral::meldenMerken($e, $inhalt); }   // Versandwahl an Kasse und Verzeichnis; bei falschem Geburtsdatum erst nach der Freigabe
@@ -598,13 +631,13 @@ final class Einladungen {
                 if ($n === 0) {
                     $id = $e['id'];
                     $pdo->prepare('UPDATE einladungen SET bogen_id = ?, titel = ?, bogen = ?, teile = \'\', gruppe = ?, status = \'ausgefuellt\', ausgefuellt = ?, antworten = ?, geb_ok = ?, punkte = ?,
-                        geheim = \'\', sms_hash = \'\', tablet = \'\', geaendert = ?, warn = ? WHERE id = ?')->execute([$t['bogen_id'], $t['titel'], $json, $e['id'], $zeit, $antworten, $gebOk, $punkte, time(), $warn, $id]);
+                        geheim = \'\', anhang = \'\', sms_hash = \'\', tablet = \'\', geaendert = ?, warn = ? WHERE id = ?')->execute([$t['bogen_id'], $t['titel'], $json, $e['id'], $zeit, $antworten, $gebOk, $punkte, time(), $warn, $id]);
                 } else {
                     $id = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
                     $pdo->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, wege, ablauf, erstellt, erstellt_von,
-                        ausgefuellt, antworten, geb_ok, punkte, geaendert, geschlecht, gruppe, nummer, platz, warn) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'\', \'\', \'ausgefuellt\', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                        ausgefuellt, antworten, geb_ok, punkte, geaendert, geschlecht, gruppe, nummer, platz, warn, fest) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'\', \'\', \'ausgefuellt\', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
                         ->execute([$id, $t['bogen_id'], $t['titel'], $json, $e['pid'], $e['name'], $e['geburtsdatum'], $e['telefon'], $e['email'], $e['schluessel'], $e['wege'], $e['ablauf'],
-                            $e['erstellt'], $e['erstellt_von'], $zeit, $antworten, $gebOk, $punkte, time(), $e['geschlecht'], $e['id'], (string)($e['nummer'] ?? ''), (string)($e['platz'] ?? ''), $warn]);
+                            $e['erstellt'], $e['erstellt_von'], $zeit, $antworten, $gebOk, $punkte, time(), $e['geschlecht'], $e['id'], (string)($e['nummer'] ?? ''), (string)($e['platz'] ?? ''), $warn, (string)($e['fest'] ?? '')]);
                 }
                 $neu[] = [$id, $t['inhalt']];
             }
@@ -622,13 +655,15 @@ final class Einladungen {
         }
     }
 
-    /** Inhalt einer Einladung für den Briefkasten (ohne Patientendaten). $bewertung = Bewertung::marke; nur für Bögen an Patienten, nicht für Vertretungspraxen und Lehrpraxis. */
-    private static function fuerBriefkasten(array $e, string $praxis, string $bewertung = ''): array {
+    /** Inhalt einer Einladung für den Briefkasten (ohne Patientendaten; verschlüsselt, sobald er das kann). $bewertung = Bewertung::marke; nur für Bögen an Patienten, nicht für Vertretungspraxen und Lehrpraxis. */
+    private static function fuerBriefkasten(\PraxisherzModul $k, array $e, string $praxis, string $bewertung = ''): array {
         if (($e['vertretung'] ?? '') === Daten::MARKE) return ['id' => $e['id'], 'ablauf' => (int)$e['ablauf'], 'schluessel' => $e['schluessel'], 'sms' => '',
             'inhalt' => ['praxis' => $praxis, 'titel' => $e['titel'], 'bogen' => ['daten' => true]]];
         if (($e['vertretung'] ?? '') !== '' || Lehranmeldung::hat($e['bogen'])) $bewertung = '';
-        return ['id' => $e['id'], 'ablauf' => (int)$e['ablauf'], 'schluessel' => $e['schluessel'], 'sms' => $e['sms_hash'],
-            'inhalt' => ['praxis' => $praxis, 'titel' => $e['titel'], 'bogen' => Boegen::fuerBriefkasten($e['bogen']) + ((string)$e['geburtsdatum'] === '' ? ['ohne_geb' => true] : []) + ($bewertung !== '' ? ['bewertung' => $bewertung] : [])]];
+        $bogen = Boegen::fuerBriefkasten($e['bogen']) + ((string)$e['geburtsdatum'] === '' ? ['ohne_geb' => true] : []) + ($bewertung !== '' ? ['bewertung' => $bewertung] : []);
+        $o = ['id' => $e['id'], 'ablauf' => (int)$e['ablauf'], 'sms' => $e['sms_hash']];
+        if ((string)$e['anhang'] === '') return $o + ['schluessel' => $e['schluessel'], 'inhalt' => ['praxis' => $praxis, 'titel' => $e['titel'], 'bogen' => $bogen]];
+        return $o + ['inhalt' => ['praxis' => $praxis, 'paket' => Umschlag::schliessen(['titel' => $e['titel'], 'bogen' => $bogen, 'schluessel' => $e['schluessel']], self::anhang($k, $e), (string)$e['id'])]];
     }
 
     /**
@@ -647,7 +682,7 @@ final class Einladungen {
         $quittung = json_decode(Speicher::wert('quittung'), true);
         $quittung = is_array($quittung) ? array_values(array_filter($quittung, 'is_string')) : [];
         $neu = $verworfen = 0;
-        $gesperrt = [];
+        $gesperrt = $defekt = [];
         $festeQuittung = json_decode(Speicher::wert('feste_quittung'), true);
         $festeQuittung = is_array($festeQuittung) ? array_values(array_filter($festeQuittung, 'is_string')) : [];
         $bwQuittung = json_decode(Speicher::wert('bw_quittung'), true);
@@ -657,11 +692,13 @@ final class Einladungen {
         for ($runde = 0; $runde < 6; $runde++) {
             $hoch = [];
             $gross = 0;
+            $defekt = [];
             $gesperrt = [];        // Bausteine, die dieser Briefkasten (noch) nicht anzeigen kann: nie halb hinausgeben, warten bis er aktualisiert ist
             foreach ($pdo->query('SELECT * FROM einladungen WHERE status = \'neu\' LIMIT 100')->fetchAll() as $e) {
                 $e['bogen'] = (array)json_decode($e['bogen'], true);
-                if (($sperre = Fachbaustein::sperre($e['bogen'])) !== '') { $gesperrt[$e['id']] = $sperre; continue; }
-                $hoch[] = $einladung = self::fuerBriefkasten($e, $praxis, $marke);
+                if (($sperre = self::zurueckhalten($e)) !== '') { $gesperrt[$e['id']] = $sperre; continue; }
+                try { $hoch[] = $einladung = self::fuerBriefkasten($k, $e, $praxis, $marke); }
+                catch (\Throwable) { $defekt[$e['id']] = true; continue; }      // ihr Schlüssel ist nicht lesbar: die anderen gehen trotzdem hinaus
                 if (($gross += strlen((string)json_encode($einladung))) > self::ABGLEICH_MAX) break;      // Rest in der nächsten Runde (Bögen mit eigenen Bildern)
             }
             $weg = $pdo->query('SELECT id FROM einladungen WHERE weg_offen = 1 LIMIT 200')->fetchAll(\PDO::FETCH_COLUMN);
@@ -672,12 +709,14 @@ final class Einladungen {
                 'tablet_auftrag' => $post['auftrag'], 'tablet_weg' => $post['weg'], 'umfrage' => Bewertung::fuerBriefkasten($k, $praxis), 'bewertung_quittung' => $bwQuittung,
                 'rechtliches' => Postfach::rechtliches(), 'feste' => $feste, 'feste_quittung' => $festeQuittung, 'abbestellt_quittung' => $abQuittung]);
             if (!$ok) {
+                Umschlag::abgelehnt($hoch, $meldung);
                 Postfach::festhalten(false, $meldung, $neu);
                 return ['ok' => false, 'meldung' => $meldung, 'neu' => $neu, 'verworfen' => $verworfen];
             }
             $quittung = [];
             Speicher::setzen('quittung', '[]');
             $abQuittung = Recall::uebernehmen($k, $antwort);
+            Umschlag::merken($antwort['umschlag'] ?? null);
             if (Speicher::wert('bk_daten') !== (($antwort['daten'] ?? false) === true ? '1' : '')) Speicher::setzen('bk_daten', ($antwort['daten'] ?? false) === true ? '1' : '');
             if (Speicher::wert('bk_abrechnung') !== (($antwort['abrechnung'] ?? false) === true ? '1' : '')) Speicher::setzen('bk_abrechnung', ($antwort['abrechnung'] ?? false) === true ? '1' : '');
             if (Speicher::wert('bk_versicherung') !== (($antwort['versicherung'] ?? false) === true ? '1' : '')) Speicher::setzen('bk_versicherung', ($antwort['versicherung'] ?? false) === true ? '1' : '');
@@ -727,11 +766,12 @@ final class Einladungen {
             }
             $nochNeu = (int)$pdo->query('SELECT COUNT(*) FROM einladungen WHERE status = \'neu\' AND ablauf > ' . time())->fetchColumn();
             // Zurückgehaltene zählen nur, wenn die eben gemeldete Fassung sie jetzt doch anzeigen kann (gleich noch eine Runde).
-            foreach (array_keys($gesperrt) as $id) if (($x = self::eins($id)) !== null && ($sperre = Fachbaustein::sperre($x['bogen'])) !== '') { $gesperrt[$id] = $sperre; $nochNeu--; } else unset($gesperrt[$id]);
+            foreach (array_keys($gesperrt) as $id) if (($x = self::eins($id)) !== null && ($sperre = self::zurueckhalten($x)) !== '') { $gesperrt[$id] = $sperre; $nochNeu--; } else unset($gesperrt[$id]);
+            $nochNeu -= count($defekt);
             if (!($antwort['mehr'] ?? false) && !$quittung && $nochNeu === 0 && !$bwQuittung && !$festeOffen) break;
         }
-        if ($gesperrt) {
-            $sperre = (string)reset($gesperrt);
+        if ($gesperrt || $defekt) {
+            $sperre = $gesperrt ? (string)reset($gesperrt) : 'Eine Einladung lässt sich nicht verschlüsseln. Bitte die wartende Einladung zurückziehen und neu schicken.';
             Postfach::festhalten(false, $sperre, $neu);
             return ['ok' => false, 'meldung' => $sperre, 'neu' => $neu, 'verworfen' => $verworfen];
         }
@@ -746,7 +786,7 @@ final class Einladungen {
         $pdo = Speicher::pdo();
         // Der Schlüssel bleibt noch SPAET: Eine vor dem Ablauf gesendete Antwort kann so lange im Briefkasten liegen.
         $pdo->prepare('UPDATE einladungen SET status = \'abgelaufen\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE status IN (\'neu\', \'offen\') AND ablauf < ?')->execute([$jetzt, $jetzt - 600]);
-        $pdo->prepare('UPDATE einladungen SET geheim = \'\' WHERE status = \'abgelaufen\' AND geheim <> \'\' AND ablauf < ?')->execute([$jetzt - self::SPAET]);
+        $pdo->prepare('UPDATE einladungen SET geheim = \'\', anhang = \'\' WHERE status = \'abgelaufen\' AND geheim <> \'\' AND ablauf < ?')->execute([$jetzt - self::SPAET]);
         $pdo->prepare('DELETE FROM einladungen WHERE status = \'abgelegt\' AND daten = \'\' AND ' . Warnzeichen::loeschbar($jetzt) . ' AND abgelegt < ?')->execute([$jetzt - $e['behalten_tage'] * 86400]);
         $pdo->prepare('DELETE FROM einladungen WHERE status IN (\'abgelaufen\', \'zurueckgezogen\') AND weg_offen = 0 AND geaendert < ?')->execute([$jetzt - $e['abgelaufen_tage'] * 86400]);
         FesteLinks::aufraeumen($e['ohne_tage'], $jetzt);
@@ -773,6 +813,7 @@ final class Einladungen {
         $s = Postfach::stand();
         if (Postfach::eingerichtet() && $s && !$s['ok'] && time() - (int)$s['zeit'] < 3600) $o[] = ['titel' => 'Fragebogen: Briefkasten nicht erreichbar', 'text' => mb_substr((string)$s['meldung'], 0, 200),
             'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . '/einstellungen#briefkasten'];
+        if (Umschlag::zuAlt()) $o[] = ['titel' => 'Fragebogen: Briefkasten aktualisieren', 'text' => Umschlag::HINWEIS, 'marke' => 'aktualisieren', 'stufe' => 'warn', 'zahl' => 1, 'link' => $base . '/einstellungen#briefkasten-neu'];
         if (Pruefung::veraendert()) {
             $p = Pruefung::stand();
             $o[] = ['titel' => 'Fragebogen: Briefkasten verändert!', 'text' => 'Die Dateien auf dem Webspace stimmen nicht mit der Version überein (' . mb_substr(implode(', ', (array)$p['abweichend']), 0, 160) . '). Bitte den Webspace prüfen.',

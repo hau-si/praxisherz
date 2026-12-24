@@ -33,7 +33,7 @@ final class Postfach {
         $schluessel = strtolower(trim($schluessel));
         if ($schluessel !== '' && !preg_match('/^[0-9a-f]{64}$/D', $schluessel)) throw new \InvalidArgumentException('Der Verbindungsschlüssel hat nicht das richtige Format (64 Zeichen 0–9 und a–f).');
         if ($schluessel === '' && Speicher::wert('bk_schluessel') === '') throw new \InvalidArgumentException('Bitte den Verbindungsschlüssel aus der Einrichtung des Briefkastens eintragen.');
-        if ($url !== self::adresse()) Speicher::setzen('bk_version', '');      // anderer Briefkasten: Fassung kommt mit dem nächsten Abgleich
+        if ($url !== self::adresse()) foreach (['bk_version', 'bk_umschlag'] as $n) Speicher::setzen($n, '');      // anderer Briefkasten: was er kann, kommt mit dem nächsten Abgleich
         Speicher::setzen('bk_url', $url);
         if ($schluessel !== '') Speicher::setzen('bk_schluessel', $k->verschluesseln($schluessel, 'briefkasten'));
     }
@@ -90,6 +90,7 @@ final class Postfach {
         Speicher::setzen('bk_url', '');
         Speicher::setzen('bk_schluessel', '');
         Speicher::setzen('bk_version', '');
+        Speicher::setzen('bk_umschlag', '');
     }
 
     /**
@@ -156,7 +157,9 @@ final class Postfach {
         $ok = self::eingerichtet() && $s && $s['ok'];
         return [['title' => 'Briefkasten für Fragebögen verbunden', 'state' => $ok ? 'done' : (self::eingerichtet() ? 'error' : 'open'),
             'hint' => $ok ? 'Einladungen gehen an ' . self::adresse() . '.' : (self::eingerichtet() ? (string)($s['meldung'] ?? 'Noch kein Abgleich.') : 'Briefkasten auf einer Subdomain der Praxis einrichten und hier verbinden.'),
-            'link' => '/fragebogen/einstellungen#briefkasten']] + (self::eingerichtet() && ($p = Pruefung::stand()) && $p['stufe'] === 'abweichung'
-            ? [1 => ['title' => 'Briefkasten ist unverändert', 'state' => 'error', 'hint' => $p['meldung'], 'link' => '/fragebogen/einstellungen#briefkasten']] : []);
+            'link' => '/fragebogen/einstellungen#briefkasten'],
+            ...(Umschlag::zuAlt() ? [['title' => 'Briefkasten ist aktuell', 'state' => 'error', 'hint' => Fachbaustein::ZU_ALT . '. ' . Umschlag::HINWEIS, 'link' => '/fragebogen/einstellungen#briefkasten-neu']] : []),
+            ...(self::eingerichtet() && ($p = Pruefung::stand()) && $p['stufe'] === 'abweichung'
+            ? [['title' => 'Briefkasten ist unverändert', 'state' => 'error', 'hint' => $p['meldung'], 'link' => '/fragebogen/einstellungen#briefkasten']] : [])];
     }
 }

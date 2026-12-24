@@ -35,6 +35,16 @@ foreach ([base64_encode('PHQ1' . random_bytes(1215)), base64_encode('XXXX' . ran
 }
 [$code, $j] = $bk->oeffnen($a, '', $jetzt);
 check($code === 200 && $j['titel'] === 'Test' && $j['bits'] === Briefkasten::BITS && str_contains($j['ticket'], ".$a."), 'öffnen ohne Code');
+// Verschlüsselter Fragebogen: gespeichert und ausgeliefert wird nur das Paket, was sonst mitkäme, fällt weg
+$um = static fn(array $p = [], array $mehr = []) => ['id' => str_repeat('U', 22), 'ablauf' => $jetzt + 100, 'sms' => '', 'inhalt' => ['praxis' => 'Praxis Beispiel', 'paket' => $p + ['v' => 1, 'iv' => base64_encode(str_repeat('i', 12)), 'ct' => base64_encode(str_repeat('c', 40))]] + $mehr];
+foreach ([['v' => 2], ['iv' => base64_encode('kurz')], ['ct' => ''], ['ct' => '***'], ['ct' => base64_encode(random_bytes(700000))]] as $falsch) {
+    try { $bk->abgleich(['neu' => [$um($falsch)]], $jetzt); check(false, 'ungültiges Paket angenommen'); } catch (Fehler) {}
+}
+$r = $bk->abgleich(['neu' => [$um(['mehr' => 'x'], ['titel' => 'Geheimer Titel', 'bogen' => ['bausteine' => []]]) + ['schluessel' => $spki]]], $jetzt);
+check($r['umschlag'] === true && in_array(str_repeat('U', 22), $r['offen'], true), 'Briefkasten meldet, dass er verschlüsselte Fragebögen annimmt');
+[$code, $j] = $bk->oeffnen(str_repeat('U', 22), '', $jetzt);
+check($code === 200 && $j['praxis'] === 'Praxis Beispiel' && array_keys($j['paket']) === ['v', 'iv', 'ct'] && $j['bewertung'] === false && array_diff(array_keys($j), ['praxis', 'paket', 'bewertung', 'ablauf', 'ticket', 'bits']) === [], 'nur das Paket: ' . json_encode(array_keys($j)));
+$bk->abgleich(['weg' => [str_repeat('U', 22)]], $jetzt);
 [$code, $j] = $bk->oeffnen($b, '', $jetzt);
 check($code === 403 && $j['sms'] === true && !isset($j['bogen']), 'Code verlangt');
 for ($i = 0; $i < 4; $i++) $bk->oeffnen($b, '000000', $jetzt);

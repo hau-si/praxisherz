@@ -121,6 +121,11 @@
         kasten.appendChild(z);
         return f[n].marke;
       });
+      if (j && j.hinterlegt === false) {
+        var neu = el('p', 'fb-hinweis', 'Nummer oder Adresse steht nicht beim Patienten. Der Bogen zeigt dann nichts schon Gespeichertes, und neue Angaben daraus bestätigen Sie nach dem Ausfüllen.');
+        neu.setAttribute('role', 'note');
+        kasten.appendChild(neu);
+      }
       if (marken.length) { var i = el('input'); i.type = 'hidden'; i.name = 'fremd'; i.value = marken.join(','); i.setAttribute('form', 'fb-einladen'); kasten.appendChild(i); }
       var fragen = function () {
         form.querySelectorAll('button[name="weg"]').forEach(function (b) {
@@ -133,7 +138,7 @@
     };
     var fremdHolen = function () {
       var w = function (n) { var i = document.querySelector(n); return i ? i.value.trim() : ''; }, nr = ++fremdLauf;
-      var d = {nummer: w('[data-fb-nummer]'), name: w('[data-fb-feld="name"]'), geburtsdatum: w('[data-fb-feld="geburtsdatum"]'), telefon: w('[data-fb-feld="telefon"]'), email: w('[data-fb-feld="email"]')};
+      var d = {kontext: w('#fb-einladen [data-fb-kontext]'), nummer: w('[data-fb-nummer]'), name: w('[data-fb-feld="name"]'), geburtsdatum: w('[data-fb-feld="geburtsdatum"]'), telefon: w('[data-fb-feld="telefon"]'), email: w('[data-fb-feld="email"]')};
       if ((!d.telefon && !d.email) || !window.fetch) { fremdZeigen(null); return; }
       fetch(basis + '/kontakt', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf, 'X-Praxisherz-Hintergrund': '1'}, body: JSON.stringify(d)})
         .then(function (a) { return a.ok ? a.json() : null; }).then(function (j) { if (j && nr === fremdLauf) fremdZeigen(j); }).catch(function () { /* der Server prüft beim Schicken */ });

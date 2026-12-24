@@ -711,9 +711,13 @@ $o = $foListe();
 check(str_contains($o, 'name="vorschlag"') && !str_contains($o, 'weicht ab') && !str_contains($foListe($foId), 'name="kontakt"'), 'gleiche Adresse: weiter ein Klick');
 $foNeu('fremd@example.org');
 $foPost = static fn(array $m = []) => ort(aufruf($dir, '/fragebogen/', 'einladen,lesen', 'mitarbeiter', $post($m + ['aktion' => 'fest-zuordnen', 'id' => $foId, 'name' => 'Frieda Neuling', 'geburtsdatum' => '1990-05-04', 'nummer' => '99'])));
-check(str_contains($foPost(), 'ok=zugeordnet-ohne') && str_contains(aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $foId, 'einladen,lesen'), 'wurden nicht übernommen'), 'ohne Haken zugeordnet: Kontakt nicht übernommen, steht am Bogen');
+check(str_contains($foPost(), 'ok=zugeordnet-ohne') && str_contains(aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $foId, 'einladen,lesen'), 'noch nicht übernommen'), 'ohne Haken zugeordnet: Kontakt nicht übernommen, steht am Bogen');
+$foFest = static fn(): array => (array)json_decode((string)db($dir)->query("SELECT fest FROM einladungen WHERE id = '$foId'")->fetchColumn(), true);
+$foKlar = static fn(string $rechte) => urldecode(ort(aufruf($dir, '/fragebogen/', $rechte, 'mitarbeiter', $post(['aktion' => 'kontakt-bestaetigen', 'id' => $foId]))));
+check(str_contains(aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $foId, 'einladen,lesen'), 'value="kontakt-bestaetigen"') && str_contains($foKlar('einladen'), 'Recht') && ($foFest()['kontakt'] ?? '') === 'nein', 'Bestätigen nur mit „lesen“');
+check(str_contains($foKlar('einladen,lesen'), 'ok=kontakt-geklaert') && !isset($foFest()['kontakt']) && $foFest()['muendlich'] === true && !str_contains(aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $foId, 'einladen,lesen'), 'noch nicht übernommen'), 'vom Team geklärt');
 $foNeu('fremd@example.org');
-check(str_ends_with($foPost(['kontakt' => '1']), 'ok=zugeordnet') && !str_contains(aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $foId, 'einladen,lesen'), 'wurden nicht übernommen'), 'mit Haken');
+check(str_ends_with($foPost(['kontakt' => '1']), 'ok=zugeordnet') && !str_contains(aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $foId, 'einladen,lesen'), 'noch nicht übernommen'), 'mit Haken');
 db($dir)->exec("DELETE FROM einladungen WHERE id = '$foId'");
 
 // Handynummer und Adresse eines Heims: steht vor dem Schicken da; ohne diese Rückfrage geht nichts hinaus

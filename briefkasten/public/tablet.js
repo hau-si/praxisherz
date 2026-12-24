@@ -138,7 +138,6 @@
       var daten = a.art === 'daten';
       b.appendChild(el('p', 'tb-klein', daten ? 'Kurze Prüfung Ihrer Daten für' : 'Fragebogen für'));
       b.appendChild(el('p', 'tb-uhr', a.initialen || ''));
-      if (!daten) b.appendChild(el('p', 'tb-klein', a.titel || ''));
       b.appendChild(el('p', 'tb-frage', 'Bitte tippen Sie Ihr Geburtsdatum ein.'));
       var f = el('form', 'tb-datum');
       f.setAttribute('autocomplete', 'off');
