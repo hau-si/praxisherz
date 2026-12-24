@@ -154,7 +154,8 @@ class VertraegeEditor(unittest.TestCase):
         neu.locator('#ed-dokument').get_by_text('Diese Vereinbarung gilt').click()
         self.assertEqual(self.db('signatur/signatur.db', f'SELECT gilt FROM vorlagen WHERE id={igel}'), [(0,)])
         # frei geschriebener Satz genügt auch, „eine Behandlung“ nicht
-        for satz, da in (('Gilt für alle Behandlungen innerhalb von 6 Monaten.', True), ('Gilt für alle Behandlungen, sechs Monate lang', True), ('Gilt für alle Behandlungen innerhalb von **6** Monaten', True), ('Gilt für eine Behandlung innerhalb von 6 Monaten', False),
+        for satz, da in (('Gilt für alle Behandlungen innerhalb von 6 Monaten.', True), ('Gilt für alle Behandlungen, sechs Monate lang', True),
+                         ('Gilt für alle Behandlungen innerhalb von **6** Monaten', True), ('Gilt für eine Behandlung innerhalb von 6 Monaten', False),
                          ('Waren Sie in den letzten 6 Monaten krank?', False), ('Gilt für alle Behandlungen, 16 Monate', False)):
             neu.locator('#ed-eigenschaften textarea').first.fill(satz)
             (expect(neu.locator('#ed-gilt-hinweis')).to_be_hidden if da else expect(neu.locator('#ed-gilt-hinweis')).to_be_visible)()
@@ -197,7 +198,8 @@ class VertraegeEditor(unittest.TestCase):
         block.locator('[data-fb-gilt]').select_option(label='alle Behandlungen innerhalb von')
         expect(block.locator('[data-fb-gilt-monate]')).to_have_value('12')
         expect(block).to_contain_text('der Betrag gilt je Behandlung')
-        expect(pg.frame_locator('.fb-ed iframe').locator('body')).to_contain_text('gilt für alle Behandlungen bis 12 Monate nach der Unterschrift; der Betrag gilt je Behandlung', timeout=10000)
+        satz = 'gilt für alle Behandlungen bis 12 Monate nach der Unterschrift; der Betrag gilt je Behandlung'
+        expect(pg.frame_locator('.fb-ed iframe').locator('body')).to_contain_text(satz, timeout=10000)
         block.locator('[data-fb-gilt-monate]').select_option('24')
         expect(pg.frame_locator('.fb-ed iframe').locator('body')).to_contain_text('bis 24 Monate nach der Unterschrift', timeout=10000)
         block.scroll_into_view_if_needed()
