@@ -15,7 +15,7 @@ namespace PraxisherzDokumente;
  * Dateiname der E-Mail nennen weder Titel noch Inhalt des Dokuments (Dateinamen in ZIP-Dateien sind nicht verschlüsselt).
  */
 final class Patientenpost {
-    public const PASSWORT = ['sms' => 'Zufällig, per SMS', 'geb' => 'Geburtsdatum (TTMMJJJJ)'];
+    public const PASSWORT = ['sms' => 'Zufällig, per SMS', 'geb' => 'Geburtsdatum, TTMMJJJJ (schützt nicht vor Personen, die es kennen)'];
     public const FORM = ['zip' => 'ZIP-Datei mit Passwort', 'pdf' => 'Verschlüsseltes PDF'];
     public const ZEICHEN = 'abcdefghjkmnpqrstuvwxyz23456789';   // ohne leicht verwechselbare Zeichen (0/o, 1/l/i)
     public const LAENGE = 12;

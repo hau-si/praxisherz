@@ -223,7 +223,8 @@ $o = aufruf($dir, '/telefon/sprachmenue', 'sprachmenue');
 check(str_contains($o, '#CODE=200') && str_contains($o, 'class="tf-knoten blau an" href="/telefon/sprachmenue?b=e-menue#tf-bereich"') && str_contains($o, 'Taste 1: Rezept oder Überweisung')
     && str_contains($o, 'Taste 2: Terminwunsch') && str_contains($o, 'Taste 3: Mit der Praxis sprechen') && str_contains($o, 'Taste 9: Medizinisches Fachpersonal')
     && str_contains($o, 'name="taste[rezept]" value="1"') && str_contains($o, 'Ansagen fehlen noch'), 'Einfacher Ablauf: Kette und Tasten');
-check(str_contains(aufruf($dir, '/telefon/sprachmenue?b=e-person', 'sprachmenue'), 'name="text[geburtsdatum]"'), 'Baustein Name und Geburtsdatum');
+$o = aufruf($dir, '/telefon/sprachmenue?b=e-person', 'sprachmenue');
+check(str_contains($o, 'name="text[geburtsdatum]"') && str_contains($o, 'Name, je nach Nummer Geburtsdatum') && !str_contains($o, 'nur bei unbekannter Nummer'), 'Baustein Name und Geburtsdatum');
 $o = aufruf($dir, '/telefon/sprachmenue?b=e-fach', 'sprachmenue');
 check(str_contains($o, 'href="/telefon/sprachmenue?b=e-fach#tf-bereich" aria-current="true"') && preg_match('#name="text\[fach_hinweis\]"[^>]*>Diese Leitung ist nur für#', $o) === 1 && str_contains($o, 'Rotes Telefon klingelt'), 'Baustein Rotes Telefon mit gesprochenem Text');
 $zeitenRecht = ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['basis' => ['zeiten']]))];

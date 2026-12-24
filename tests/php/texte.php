@@ -38,6 +38,8 @@ $wirft(fn() => $t->festSpeichern('rechnung_mail', "Rechnung {{passwort}}", '{{pa
 $t->festSpeichern('rechnung_mail', "Rechnung\r\nBcc: x", 'Hallo, {{passwort}}');
 check($t->fest('rechnung_mail') === ['betreff' => 'Rechnung Bcc: x', 'text' => 'Hallo, {{passwort}}', 'eigen' => true], 'Betreff einzeilig');
 $t->festZuruecksetzen('rechnung_mail');
+foreach (['fragebogen_sms', 'fragebogen_mail'] as $f) check(!preg_match('/Termin|„/u', $t->fest($f)['text'] . $t->fest($f)['betreff']) && str_contains(Texte::FEST[$f]['hinweis'], 'Namen des Fragebogens'), "Einladung neutral: $f");
+check(Texte::BEISPIELE['fragebogen'][1] === 'den Fragebogen', 'Vorschau ohne Namen des Bogens');
 check(!$t->fest('rechnung_mail')['eigen'], 'Vorgabe wiederhergestellt');
 $wirft(fn() => $t->signaturSpeichern(str_repeat('x', 1001)), 'Signatur zu lang');
 

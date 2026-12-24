@@ -257,13 +257,9 @@ final class Einladungen {
         return $gesendet;
     }
 
-    /** „den Fragebogen „A““ bzw. „die Fragebögen „A“, „B“ und „C““ (E-Mail an den Patienten). */
+    /** „den Fragebogen“ bzw. „die Fragebögen“ für die E-Mail an den Patienten, nie der Titel: Er kann Beschwerde oder Behandlung nennen, und die E-Mail ist unverschlüsselt. */
     public static function welche(array $e): string {
-        if (Kurzbogen::ist((array)$e['bogen'])) return 'den Kurzfragebogen';      // der Titel nennt die Beschwerde
-        $t = array_map(static fn($x) => '„' . $x . '“', self::teileTitel($e));
-        if (count($t) < 2) return 'den Fragebogen „' . $e['titel'] . '“';
-        $letzter = array_pop($t);
-        return 'die Fragebögen ' . implode(', ', $t) . ' und ' . $letzter;
+        return Kurzbogen::ist((array)$e['bogen']) ? 'den Kurzfragebogen' : (count(self::teileTitel($e)) < 2 ? 'den Fragebogen' : 'die Fragebögen');
     }
 
     /** Titel der Teile einer noch nicht ausgefüllten Einladung mit mehreren Bögen (sonst nur der eigene). @return list<string> */

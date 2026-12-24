@@ -623,7 +623,7 @@ $neuGrund = array_search('grund', $teile[1]['ids'], true);
 check($neuGrund !== false && $neuGrund !== 'grund' && ($teile[0]['ids']['grund'] ?? '') === 'grund', 'doppelte Kennung im zweiten Teil umbenannt');
 $ids = array_column($e['bogen']['bausteine'], 'id');
 check(count($ids) === count(array_unique($ids)) && $e['bogen']['bausteine'][0]['typ'] === 'info' && $e['bogen']['bausteine'][0]['frage'] === 'Zweiter Testbogen', 'Kennungen eindeutig, vor jedem Teil sein Titel');
-check(str_contains(Einladungen::welche($e), '„Zweiter Testbogen“ und „Aufnahmebogen“'), 'E-Mail nennt beide Bögen');
+check(Einladungen::welche($e) === 'die Fragebögen' && Einladungen::welche(['teile' => ''] + $e) === 'den Fragebogen', 'E-Mail nennt keinen Titel');
 check(Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel')['ok'], 'Sammelbogen hochgeladen');
 [$code, $auf] = bk($url, '/f/' . $grp['id'] . '/oeffnen', ['code' => '']);
 check($code === 200 && $auf['titel'] === 'Zweiter Testbogen · Aufnahmebogen' && count($auf['bogen']['bausteine']) === count(Boegen::fuerBriefkasten($e['bogen'])['bausteine']), 'Briefkasten zeigt den Sammelbogen wie einen Bogen');
@@ -1012,6 +1012,8 @@ check(str_contains($pdf2, $win('Ausgefüllt auf Türkisch')) && str_contains($pd
 $m = Einladungen::anlegen($k, $aufnahme['id'], $patient, false, 'anna');
 Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
 Einladungen::verschicken($k, Einladungen::eins($m['id']), ['email'], '', 'Praxis');
+$mail = json_decode((string)file_get_contents("$dir/ausgang/" . json_decode(Einladungen::eins($m['id'])['nachrichten'], true)[0]['job'] . '.json'), true);
+check(str_contains($mail['text'], 'bitte füllen Sie den Fragebogen aus:') && !preg_match('/Aufnahme|Termin/iu', $mail['betreff'] . str_replace($k->signatur(), '', $mail['text'])), 'E-Mail nennt weder den Namen des Bogens noch einen Termin: ' . $mail['text']);
 $st = Einladungen::nachrichtenStand($k, Einladungen::eins($m['id']));
 check(count($st) === 1 && $st[0]['art'] === 'E-Mail' && $st[0]['stand'] === 'wartet', 'E-Mail wartet');
 $job = json_decode(Einladungen::eins($m['id'])['nachrichten'], true)[0]['job'];

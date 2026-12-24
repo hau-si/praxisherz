@@ -4,7 +4,7 @@ namespace PraxisherzTelefon;
 
 /**
  * Einfacher Telefonablauf (Wunsch des Nutzers 10.12.2026): 1 = Rezept oder Überweisung, 2 = Terminwunsch (beide auch bei geschlossener Praxis;
- * bekannte Nummer nur Name, sonst Name und Geburtsdatum, dann das Anliegen), 3 = Warteschlange, 9 = medizinisches Fachpersonal; geschlossen:
+ * Name, je nach Nummer das Geburtsdatum, dann das Anliegen), 3 = Warteschlange, 9 = medizinisches Fachpersonal; geschlossen:
  * Vertretung, Bereitschaftsdienst bzw. Wiederöffnung aus Praxis → Öffnungszeiten. Ablauf im Telefon: lib/kzf_einfach.py.
  * Tasten und Texte stehen in anlage.json unter kienzlefon.einfach; TEXTE und TASTEN müssen gleich lib/kzf_einfach.py bleiben (Test).
  */
@@ -19,7 +19,7 @@ final class Einfach {
         'fach_hinweis' => ['Ansage nach der Taste, bevor das rote Telefon klingelt', 'Diese Leitung ist nur für Arztpraxen, Kliniken, Apotheken, Pflege und Rettungsdienst. Missbräuchliche Nutzung wird nicht bearbeitet.'],
         'hinweis' => ['Hinweis auf die Aufnahme (vor den Fragen)', 'Ihre Angaben werden aufgezeichnet, sonst bitte auflegen. Sprechen Sie jeweils nach der Frage.'],
         'name' => ['Frage: Name', 'Ihr Vor- und Nachname?'],
-        'geburtsdatum' => ['Frage: Geburtsdatum (nur bei unbekannter Nummer)', 'Ihr Geburtsdatum?'],
+        'geburtsdatum' => ['Frage: Geburtsdatum (bei bekannter Nummer meistens nicht)', 'Ihr Geburtsdatum?'],
         'rueckrufnummer' => ['Frage: Rückrufnummer (nur ohne übertragene Nummer)', 'Bitte nennen Sie eine Rückrufnummer.'],
         'rezept_frage' => ['Frage: Rezept oder Überweisung', 'Welches Rezept oder welche Überweisung brauchen Sie?'],
         'termin_frage' => ['Frage: Terminwunsch', 'Worum geht es, und wann passt es Ihnen?'],

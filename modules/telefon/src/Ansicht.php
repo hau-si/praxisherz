@@ -1150,7 +1150,7 @@ class Ansicht {
         if ($istMail && self::wert($d['email'] ?? '') !== '') $zeile .= ' · von ' . $h(self::wert($d['email']));
         if ($offen && $st['status'] === 'bearbeitung') $zeile .= ' · in Arbeit bei <strong>' . $h($st['bearbeiter'] === $ich ? 'Ihnen' : $st['name']) . '</strong>' . (isset($c['abwesend'][$st['bearbeiter']]) ? ' (fehlt heute)' : '');
         $titel = preg_replace('/^Homepage · /u', '', Vorgaenge::typText($v));
-        $kopf = '<div class="tf-anl-kopf">' . self::artSymbol($v) . '<div><h2 class="tf-name">' . $h((string)$titel) . (($v['typ'] ?? '') === 'kienzlefon_error' || isset($v['fehler']) ? ' ' . self::tag('err', 'Fehler') : '') . '</h2>'
+        $kopf = '<div class="tf-anl-kopf">' . self::artSymbol($v) . '<div><h2 class="tf-name">' . $h((string)$titel) . (($v['typ'] ?? '') === 'kienzlefon_error' || isset($v['fehler']) ? ' ' . self::tag('err', 'Fehler') : '') . (!$fehlerfall && $zugeordnet === null && self::ohneGeburtsdatum($v) ? ' <span class="tag warn" title="Am Telefon nicht gefragt oder nicht genannt. Bitte beim Rückruf erfragen.">Geburtsdatum fehlt</span>' : '') . '</h2>'
             . '<div class="muted">' . ($hatKarte ? '' : '<strong class="tf-anrufer">' . $h($werRuft) . '</strong> · ') . $zeile . '</div></div></div>';
 
         // ---- Wege: schreiben (Feld erst auf Klick), anrufen, erledigen
@@ -1561,6 +1561,13 @@ class Ansicht {
         $opt = '';
         foreach ($konten as $c) $opt .= '<option value="' . tf_h((string)$c['id']) . '"' . ((string)$c['id'] === $gewaehlt ? ' selected' : '') . '>' . tf_h((string)$c['absender']) . '</option>';
         return '<label class="tf-mail-von">von<select name="von" aria-label="Absenderadresse">' . $opt . '</select></label>';
+    }
+
+    /** Vom Band ohne Geburtsdatum und ohne Aufnahme dazu: Das Sprachmenü fragt nicht jede Nummer (lib/kzf_einfach.py, geburtsdatum_fragen). */
+    private static function ohneGeburtsdatum(array $v): bool {
+        $d = (array)($v['daten'] ?? []);
+        return Vorgaenge::herkunft((string)$v['id']) === 'anruf' && in_array(self::wert($d['geburtsdatum'] ?? ''), ['', 'unbekannt', Vorgaenge::OHNE_TEXT], true)
+            && !in_array('geburtsdatum', array_column((array)($d['_kienzlefon']['audio'] ?? []), 'feld'), true);
     }
 
     /** Für inhaltB: das Geburtsdatum steht schon in der Patientenkarte über dem Anliegen. */

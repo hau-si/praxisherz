@@ -477,8 +477,8 @@ final class EinstAnsicht extends Ansicht {
             $wahl .= '<label class="tf-wahl"><input type="radio" name="ablauf" value="' . $w . '"' . (($w === 'einfach') === $e['an'] ? ' checked' : '') . '> ' . $h($l) . '</label>';
         }
         $out['e-ablauf'] = ['Art des Ablaufs', $e['an'] ? 'einfach' : 'ausführlich', self::karte('e-ablauf', 'Art des Ablaufs', self::tag('ok', $e['an'] ? 'einfach' : 'ausführlich'),
-            $hinweis . self::einfachForm($csrf, '<p class="muted">Der einfache Ablauf fragt nur das Nötigste ab. Bei bekannter Nummer aus dem Verzeichnis nur den Namen, sonst Name und Geburtsdatum, '
-                . 'dann das Anliegen als Aufnahme. Rezept und Termin gehen auch bei geschlossener Praxis.</p>' . $wahl))];
+            $hinweis . self::einfachForm($csrf, '<p class="muted">Der einfache Ablauf fragt nur das Nötigste ab: den Namen, das Geburtsdatum und das Anliegen als Aufnahme. Steht die Nummer im Verzeichnis, entfällt die Frage nach dem Geburtsdatum meistens; '
+                . 'manchmal kommt sie trotzdem, und bei fremden Nummern fehlt sie manchmal. So verrät das Telefon nicht sicher, wer Patient ist. Rezept und Termin gehen auch bei geschlossener Praxis.</p>' . $wahl))];
         if (!$e['an']) return $out;
         // Tasten
         $f = '<p class="muted">Leer = Funktion aus. Jede Ziffer nur einmal.</p><div class="tf-tasten"><fieldset><legend>Tasten</legend>';
@@ -492,12 +492,12 @@ final class EinstAnsicht extends Ansicht {
         $hilfe = [
             'e-rezept' => 'Nach Name (und Geburtsdatum) spricht der Anrufer sein Rezept oder seine Überweisung auf. Das Anliegen steht danach unter „Anliegen“ als „Rezept/Überweisung“ mit Aufnahme; Whisper schreibt den Text dazu.',
             'e-termin' => 'Wie Rezept: Name (und Geburtsdatum), dann der Terminwunsch als Aufnahme. Steht unter „Anliegen“ als „Termin“.',
-            'e-person' => 'Steht die Nummer des Anrufers im Verzeichnis, fragt das Telefon nur Vor- und Nachnamen; sonst zusätzlich das Geburtsdatum. Ohne übertragene Nummer fragt es nach einer Rückrufnummer.',
+            'e-person' => 'Das Telefon fragt nach dem Namen und je nach Nummer nach dem Geburtsdatum: Steht sie im Verzeichnis, meistens nicht, sonst meistens schon. Welche Nummern gefragt werden, wechselt jedes Quartal. Fehlt das Geburtsdatum, steht das am Anliegen, solange der Patient nicht feststeht. Ohne übertragene Nummer fragt es nach einer Rückrufnummer.',
             'e-praxis' => 'Zu Telefonzeiten geht der Anruf in die Warteschlange der Praxis. Außerhalb sagt das Telefon den Text unten und bietet die Tasten noch einmal an.',
             'e-fach' => 'Wer die Taste für Fachpersonal drückt, hört erst diese Ansage; danach klingelt das rote Telefon. Beim Warten kommt keine weitere Ansage, nur ' . ($musik ? 'die Wartemusik' : 'das Klingelzeichen') . '.',
             'e-zu' => 'Ist die Praxis geschlossen, sagt das Telefon nach der Begrüßung an, wer vertritt (Vertretungspraxis aus den Öffnungszeiten, sonst Bereitschaftsdienst) und wann die Praxis wieder öffnet. Danach gehen Rezept, Termin und Fachpersonal weiter.',
         ];
-        $knapp = ['e-rezept' => 'Aufnahme → „Anliegen“', 'e-termin' => 'Aufnahme → „Anliegen“', 'e-person' => 'bekannt: Name · unbekannt: Name und Geburtsdatum',
+        $knapp = ['e-rezept' => 'Aufnahme → „Anliegen“', 'e-termin' => 'Aufnahme → „Anliegen“', 'e-person' => 'Name, je nach Nummer Geburtsdatum',
             'e-praxis' => 'Warteschlange, nur zu Telefonzeiten', 'e-zu' => 'Vertretung bzw. Wiederöffnung',
             'e-fach' => '„' . mb_strimwidth(Einfach::text($e, 'fach_hinweis'), 0, 58, ' …') . '“'];
         foreach ($hilfe as $id => $text) {
@@ -539,7 +539,7 @@ final class EinstAnsicht extends Ansicht {
         $anliegen = static fn(string $farbe) => [
             $t['rezept'] !== '' ? $knoten('e-rezept', 'notiz', $taste('rezept', 'Rezept oder Überweisung'), '', $farbe) : '',
             $t['termin'] !== '' ? $knoten('e-termin', 'kalender', $taste('termin', 'Terminwunsch'), '', $farbe) : '',
-            $knoten('e-person', 'person', 'Name, bei unbekannter Nummer Geburtsdatum', ''),
+            $knoten('e-person', 'person', 'Name, je nach Nummer Geburtsdatum', ''),
             $knoten('', 'notiz', 'Anliegen aufnehmen', 'steht danach unter „Anliegen“ mit Aufnahme und Text', '', tf_basis() . '/'),
         ];
         $nummer = trim((string)(self::$cfg['telefon']['nummer_ein'] ?? ''));

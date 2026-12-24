@@ -202,7 +202,7 @@
         if (Array.isArray(b.versand)) {
           (b.optionen || []).forEach(function (o, n) {
             var s = el('select');
-            [['', '– keine Bedeutung –'], ['post', 'Brief'], ['postdup', 'Brief mit Duplikat'], ['emailsms', 'E-Mail, Passwort per SMS'], ['emailgeb', 'E-Mail, Passwort ist das Geburtsdatum'], ['email', 'E-Mail, Passwort wie in der Kasse eingestellt']].forEach(function (w) {
+            [['', '– keine Bedeutung –'], ['post', 'Brief'], ['postdup', 'Brief mit Duplikat'], ['emailsms', 'E-Mail, Passwort per SMS'], ['emailgeb', 'E-Mail, Passwort ist das Geburtsdatum (schützt nicht vor Personen, die es kennen)'], ['email', 'E-Mail, Passwort wie in der Kasse eingestellt']].forEach(function (w) {
               var x = el('option', '', w[1]); x.value = w[0]; x.selected = (b.versand[n] || '') === w[0]; s.appendChild(x);
             });
             s.addEventListener('change', function () { b.versand[n] = s.value; aendern(); });
