@@ -31,6 +31,15 @@ final class KiSeite {
         'openai/gpt-oss-20b' => 'gpt-oss 20B – sehr günstig, für einfache Aufgaben',
         'Qwen/Qwen3-VL-235B-A22B-Instruct-FP8' => 'Qwen3-VL 235B – am gründlichsten, teurer',
     ];
+    /**
+     * Eigener Server: welche Karte, welches Modell (Wunsch des Nutzers 24.12.2026; ausführlich in docs/KI-SERVER.md, im Programm /hilfe/ki-server – Test hält die Namen
+     * gleich). Getestet ist nur die Lösung des Nutzers; 16 und 24 GB sind gerechnet, nicht erprobt. Modellnamen wie bei Ollama.
+     */
+    public const KARTEN = [['NVIDIA RTX 3060', 'gemma4:12b-it-qat', true], ['NVIDIA mit 16 GB', 'gemma4:12b-it-qat', false], ['NVIDIA mit 24 GB', 'gemma4:26b-a4b-it-qat', false]];
+    public const LOKAL_TEXT = [
+        'gemma4:12b-it-qat' => 'Gemma 4 12B – mit RTX 3060 in der Praxis getestet; auch für 16 GB (nicht selbst getestet)',
+        'gemma4:26b-a4b-it-qat' => 'Gemma 4 26B – für 24 GB (nicht selbst getestet)',
+    ];
     /** Vorgaben je Art für leere Modellfelder: [Texte, Aufnahmen]. */
     public const VORGABEN = ['ionos' => ['mistralai/Mistral-Small-24B-Instruct', 'openai/whisper-large-v3'], 'stackit' => ['cortecs/Llama-3.3-70B-Instruct-FP8-Dynamic', '']];
 
@@ -88,7 +97,7 @@ final class KiSeite {
                 . '<button class="danger" data-loeschen="KI-Anbieter entfernen?">Entfernen</button></form></div></div></details>';
         }
         $o .= '<details class="fold"' . (!$anbieter ? ' open' : '') . '><summary><h3>' . V::icon('plus') . ' KI-Anbieter hinzufügen</h3></summary>' . self::formular([], $hidden, $anbieter) . '</details>'
-            . self::liste('ki-ionos-text', self::IONOS_TEXT) . self::liste('ki-ionos-ton', self::IONOS_TON) . self::liste('ki-stackit-text', self::STACKIT_TEXT);
+            . self::liste('ki-lokal-text', self::LOKAL_TEXT) . self::liste('ki-ionos-text', self::IONOS_TEXT) . self::liste('ki-ionos-ton', self::IONOS_TON) . self::liste('ki-stackit-text', self::STACKIT_TEXT);
         if (count($module) > 1) {
             $o .= '<details class="fold"><summary><h3>Reihenfolge</h3></summary><p class="muted">Wenn mehrere Module gleichzeitig etwas von der KI wollen, kommt zuerst das Modul, das weiter oben steht '
                 . '(wichtig, wenn ein Anbieter nur eine Anfrage auf einmal bekommt). Gespräche in Echtzeit, etwa am Telefon, kommen immer zuerst.</p><ol class="ki-folge">';
@@ -196,7 +205,7 @@ final class KiSeite {
             . $b('sudo install -d -m 700 -o ' . $nutzer . ' -g ' . $nutzer . ' /home/' . $nutzer . '/.ssh')
             . $b("echo 'command=\"sudo /usr/bin/systemctl poweroff\",restrict " . $schluessel . "' | sudo tee /home/" . $nutzer . '/.ssh/authorized_keys >/dev/null && sudo chown '
                 . $nutzer . ': /home/' . $nutzer . '/.ssh/authorized_keys')
-            . '<p class="muted">SSH muss auf dem KI-Rechner von Praxisherz aus erreichbar sein (Firewall: <code>sudo ufw allow OpenSSH</code>). '
+            . '<p class="muted">Die Firewall des KI-Rechners muss SSH nur vom Praxisherz-Server zulassen: <code>sudo ufw allow from ADRESSE-VON-PRAXISHERZ to any port 22 proto tcp</code> (schon erledigt, wenn Sie nach der Anleitung eingerichtet haben). '
             . 'Einen eigenen Zeitplan zum Herunterfahren auf dem Rechner (z. B. <code>/etc/cron.d/ki-aus</code>) danach entfernen.</p></details>';
     }
 
@@ -236,7 +245,7 @@ final class KiSeite {
             . '<p class="hint">Außerhalb dieser Zeit warten Anrufe und Dokumente, bis der Server wieder läuft; Gespräche mit der KI am Telefon gibt es dann nicht. '
             . 'Mit MAC-Adresse schaltet Praxisherz den Rechner zur eingestellten Zeit ein, und der Knopf „Einschalten“ der Rechner-Karte weckt ihn – auch bei „Immer“ '
             . '(im BIOS und in der Netzwerkkarte „Wake-on-LAN“ einschalten). '
-            . 'Ohne MAC-Adresse muss der Rechner bis dahin von selbst laufen. Ausschalten nach Praxisende macht der Rechner selbst.</p></fieldset>';
+            . 'Ohne MAC-Adresse muss der Rechner bis dahin von selbst laufen. Das Ausschalten nach Praxisende stellen Sie auf der Karte „KI-Rechner“ ein.</p></fieldset>';
     }
 
     /** „Ersatz bei Ausfall“ (Wunsch des Nutzers 22.12.2026): wer einspringt und nach welcher Zeit. */
@@ -259,10 +268,21 @@ final class KiSeite {
             . 'An einen externen Ersatz geht nur, was Sie im jeweiligen Modul (Telefon, Dokumente) dafür freigegeben haben. Der Ersatz des Ersatzes gilt nicht.') . '</p>';
     }
 
+    /** Nur bei eigenem Server (core.js blendet ihn mit der Art um): Karte → Modell und der Weg zur Anleitung. */
+    private static function kartenHinweis(bool $lokal, bool $offen): string {
+        $o = '';
+        foreach (self::KARTEN as [$karte, $modell, $getestet]) {
+            $o .= '<li>' . V::h($karte) . ': <code>' . V::h($modell) . '</code> ' . ($getestet ? '<span class="tag ok">in der Praxis getestet</span>' : '<span class="tag opt">nicht selbst getestet</span>') . '</li>';
+        }
+        return '<details class="how" data-ki-art="lokal"' . ($offen ? ' open' : '') . ($lokal ? '' : ' hidden') . '><summary>Eigener Server: welche Grafikkarte, welches Modell?</summary>'
+            . '<ul>' . $o . '</ul><p>Alle drei mit Ollama und ohne Denkmodus. Aufnahmen wandelt ein zweiter Eintrag mit Whisper um. '
+            . '<a href="/hilfe/ki-server">Anleitung: eigenen KI-Server Schritt für Schritt einrichten</a></p></details>';
+    }
+
     private static function formular(array $a, callable $hidden, array $anbieter): string {
         $neu = !$a;
         $art = (string)($a['art'] ?? 'lokal');
-        $liste = isset(self::VORGABEN[$art]) ? $art : 'ionos';
+        $liste = $art === 'lokal' || isset(self::VORGABEN[$art]) ? $art : 'ionos';
         $opt = '';
         foreach (self::ARTEN as $k => $t) $opt .= '<option value="' . $k . '"' . ($k === $art ? ' selected' : '') . '>' . V::h($t) . '</option>';
         $gesetzt = (bool)($a['schluessel_gesetzt'] ?? false);
@@ -274,7 +294,7 @@ final class KiSeite {
             . V::input('schluessel', 'API-Schlüssel', 'password', '', 'autocomplete="new-password" placeholder="' . ($gesetzt ? 'gespeichert – leer lassen für unverändert' : 'bei eigenem Server oft nicht nötig') . '"')
             . '<p class="muted small hilfe-zeile">Welcher Schlüssel?' . V::hilfe('Bei IONOS hier den Token-Wert (das lange Geheimnis) eintragen, nicht die Token-ID; bei STACKIT den Auth-Token von AI Model Serving aus dem STACKIT-Portal; bei noirdoc den Schlüssel, der mit „px-“ beginnt.') . '</p>'
             . '</div><div>'
-            . V::input('modell', 'Modell für Texte', 'text', (string)($a['modell'] ?? ''), 'maxlength="80" placeholder="z. B. llama3.1:8b oder gpt-4.1-mini" list="ki-' . $liste . '-text"'
+            . V::input('modell', 'Modell für Texte', 'text', (string)($a['modell'] ?? ''), 'maxlength="80" placeholder="z. B. gemma4:12b-it-qat oder gpt-4.1-mini" list="ki-' . $liste . '-text"'
                 . ' data-ki-vorgabe="' . V::h((string)json_encode(array_map(fn($v) => $v[0], self::VORGABEN))) . '"')
             . V::input('modell_ton', 'Modell für Aufnahmen (freiwillig; wandelt Sprache in Text um)', 'text', (string)($a['modell_ton'] ?? ''), 'maxlength="80" placeholder="z. B. whisper-1" list="ki-ionos-ton"'
                 . ' data-ki-vorgabe="' . V::h((string)json_encode(array_filter(array_map(fn($v) => $v[1], self::VORGABEN)))) . '"')
@@ -285,6 +305,7 @@ final class KiSeite {
             . 'die Verschwiegenheit nach § 203 StGB und einen Ort in der EU ausweist (gilt dort je Modell, nicht für alle).') . '</p>'
             . V::input('plaetze', 'Gleichzeitige Anfragen (1 bis 8)', 'number', (string)max(1, (int)($a['plaetze'] ?? 1)), 'min="1" max="8" required title="Ein eigener KI-Server schafft meist nur eine Anfrage auf einmal, mit genug Grafikspeicher auch zwei; externe Dienste mehrere. So viele Gespräche kann die KI am Telefon auch gleichzeitig führen."')
             . '</div></div>'
+            . self::kartenHinweis($art === 'lokal', $neu)
             . self::ersatzFelder($a, $anbieter)
             . self::zeitenFelder($a)
             . ($gesetzt ? '<label class="check"><input type="checkbox" name="schluessel_entfernen" value="1"> Gespeicherten Schlüssel entfernen</label>' : '')

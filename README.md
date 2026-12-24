@@ -383,6 +383,7 @@ So sieht der Patient den Fragebogen am Handy:
 
 - Architektur und Sicherheitskonzept: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md)
 - Installation: [docs/INSTALLATION.md](docs/INSTALLATION.md)
+- Eigener KI-Server mit Grafikkarte, Schritt für Schritt: [docs/KI-SERVER.md](docs/KI-SERVER.md) (auch im Programm: Einrichtung → Verbindungen → KI-Anbieter)
 - Briefkasten für Fragebögen (eigene Subdomain der Praxis): [briefkasten/README.md](briefkasten/README.md)
 - Umsetzungsplan Schritt 1: [docs/PLAN.md](docs/PLAN.md)
 - Schnittstelle für Module: [docs/MODUL-SCHNITTSTELLE.md](docs/MODUL-SCHNITTSTELLE.md), Format [docs/MODULE-TOML.md](docs/MODULE-TOML.md)
