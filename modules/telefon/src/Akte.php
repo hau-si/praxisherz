@@ -231,7 +231,7 @@ final class Akte {
     public static function text(array $v): string {
         $d = is_array($v['daten'] ?? null) ? $v['daten'] : [];
         $w = static fn(string $k): string => is_scalar($d[$k] ?? null) && !in_array(trim((string)$d[$k]), ['', 'unbekannt'], true) ? trim((string)$d[$k]) : '';
-        $quelle = ($d['quelle'] ?? '') === 'homepage' ? 'Online-Anfrage über die Homepage' : 'Anliegen am Telefon';
+        $quelle = match ($d['quelle'] ?? '') { 'homepage' => 'Online-Anfrage über die Homepage', 'sms' => 'Nachricht an die Praxis', default => 'Anliegen am Telefon' };
         $teile = self::teile($w);
         // Mehrere Anliegen (auch Online-Anfrage mit Rezept und Überweisungen): je Anliegen Art und Inhalt.
         foreach ((array)($d['anliegen_liste'] ?? []) as $i => $a) {
@@ -260,7 +260,7 @@ final class Akte {
         $d = is_array($v['daten'] ?? null) ? $v['daten'] : [];
         $zeit = '';
         try { $zeit = (new \DateTimeImmutable((string)($v['zeit'] ?? '')))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m.Y H:i'); } catch (\Exception) {}
-        $quelle = ($d['quelle'] ?? '') === 'homepage' ? 'Online-Anfrage' : (($d['quelle'] ?? '') === 'hand' ? 'Aufgeschrieben' : 'Telefon');
+        $quelle = match ($d['quelle'] ?? '') { 'homepage' => 'Online-Anfrage', 'hand' => 'Aufgeschrieben', 'sms' => 'Eingegangen', default => 'Telefon' };
         $out = ['kopf' => trim($quelle . ' ' . $zeit) . ' – ' . Vorgaenge::typText($v)];
         $ki = self::kiKommentar($v, 'ki');
         if ($ki !== null && trim((string)$ki['text']) !== '') $out['ki'] = 'Zusammenfassung: ' . preg_replace('/\s*\n\s*/', ' ', trim(Ki::ohneMarkdown((string)$ki['text'])));

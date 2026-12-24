@@ -14,7 +14,7 @@ Speicher::$data = "$dir/daten";
 $erika = ['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel'];
 Lehrpraxis::$heute = '2027-02-10';   // Mittwoch
 $pdo = Speicher::pdo();
-check((int)$pdo->query('PRAGMA user_version')->fetchColumn() === 25, 'Schema 25');
+check((int)$pdo->query('PRAGMA user_version')->fetchColumn() === 26, 'Schema 26');
 // Praxisurlaub KW 14 (29.03.–02.04.2027) und ein einzelner Schließtag
 foreach (['2027-03-29', '2027-03-30', '2027-03-31', '2027-04-01', '2027-04-02', '2027-05-14'] as $t) $pdo->prepare("INSERT INTO praxistage (datum, art, name) VALUES (?, 'zu', 'Praxisurlaub')")->execute([$t]);
 Urlaub::vergessen();
@@ -109,7 +109,14 @@ check(Lehrpraxis::sperren() === [], 'Sperre entfernt');
 // ---- Antwortschreiben bei Zusage ----
 Lehrpraxis::$heute = '2027-08-01';
 $z = Lehrpraxis::zusage(Lehrpraxis::person($mia), 'Praxis Dr. Beispiel');
-check($z['betreff'] === 'Zusage: Blockpraktikum in der Praxis Dr. Beispiel' && str_contains($z['text'], 'Guten Tag Mia Beispiel,') && str_contains($z['text'], "\n06.–10.09.2027\n") && !str_contains($z['text'], '01.–05.03.2027') && !str_contains($z['text'], '{'), 'Zusage ausgefüllt, nur kommende Zeiträume');
+// Die Mails duzen; ein früher unverändert gespeicherter Text mit „Sie“ weicht dem neuen, ein eigener bleibt (Datenbank 26).
+check(!preg_match('/\b(Sie|Ihnen|Ihre?n?)\b/u', Lehrpraxis::EINGANG_TEXT . Lehrpraxis::EINGANG_BETREFF . Lehrpraxis::ZUSAGE_TEXT), 'Mails duzen');
+Speicher::einstellen('lehr_eingang_text', Lehrpraxis::EINGANG_TEXT_SIE); Speicher::einstellen('lehr_zusage_text', 'Eigener Text für Sie');
+$pdo->exec('PRAGMA user_version = 25'); Speicher::zuruecksetzen(); $pdo = Speicher::pdo();
+check(Lehrpraxis::eingangVorlage()['text'] === Lehrpraxis::EINGANG_TEXT && Lehrpraxis::zusageVorlage()['text'] === 'Eigener Text für Sie', 'Umstellung auf Du nur bei unverändertem Text');
+$pdo->exec("DELETE FROM einstellungen WHERE name = 'lehr_zusage_text'"); Speicher::zuruecksetzen(); $pdo = Speicher::pdo();
+check(array_keys(\PraxisherzPersonal\Textvorlagen::mitgeliefert('mail:lehr_zusage')) === ['standard', 'sie'], 'Fassung mit Sie als zweite Vorlage');
+check($z['betreff'] === 'Zusage: Blockpraktikum in der Praxis Dr. Beispiel' && str_contains($z['text'], 'Hallo Mia,') && str_contains($z['text'], "\n06.–10.09.2027\n") && !str_contains($z['text'], '01.–05.03.2027') && !str_contains($z['text'], '{'), 'Zusage ausgefüllt, nur kommende Zeiträume');
 Lehrpraxis::zusageVorlageSpeichern('Ihr {art}', "Hallo {vorname},\nbis bald: {zeitraum}");
 check(Lehrpraxis::zusage(Lehrpraxis::person($mia), '')['text'] === "Hallo Mia,\nbis bald: 06.–10.09.2027" && fehler(fn() => Lehrpraxis::zusageVorlageSpeichern('', 'x'), 'Betreff') && fehler(fn() => Lehrpraxis::zusageVorlageSpeichern('x', str_repeat('a', 6001)), 'Text'), 'eigene Vorlage');
 Lehrpraxis::zusageGemerkt($mia, $erika);

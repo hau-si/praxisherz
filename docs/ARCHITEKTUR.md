@@ -328,6 +328,7 @@ Ohne eigene Einstellung der Praxis verlässt nichts mit Patientenbezug den Serve
 | WordPress der Praxis | Mitteilungen und Öffnungszeiten (HMAC-signiert); zurück nur Geheimtext der Online-Anfragen | Modul Homepage |
 | SumUp | Betrag, Rechnungsnummer bzw. Referenz | Kasse, Kartenzahlung |
 | E-Mail-Server, SMS-Anbieter | Belege, Rechnungen (verschlüsselt), Einladungen, SMS-Texte | wenn eingetragen |
+| Eigenes SMS-Gerät mit SIM-Karte (Handy im Praxisnetz über http, nur private Adressen, oder USB-Stick am Server; der Huawei-Stick nur über seine eigene Netzwerkkarte, ohne Route ins Internet) | SMS-Texte und Nummern; Antworten von Patienten nur auf Wunsch | wenn eingetragen; weiter über den Mobilfunkanbieter |
 | Letterxpress | Briefe | wenn eingetragen |
 | Lexware Office, DATEV-Datei | Buchungen; Patientennamen nur, wenn eingeschaltet | Kasse, wenn eingetragen |
 | DeepL | Texte der Vorlagen für Sprachfassungen | Fragebogen, Signatur, wenn eingetragen |

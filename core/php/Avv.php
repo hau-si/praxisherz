@@ -38,6 +38,7 @@ final class Avv {
                 : ['noetig' => false, 'grund' => 'Mailserver im eigenen Netz – kein AVV nötig', 'anbieter' => ''];
         }
         if (!empty($st['sms'])) $out['sms'] = ['noetig' => true, 'grund' => '', 'anbieter' => 'seven.io'];
+        elseif (!empty($st['sms_geraet'])) $out['sms'] = ['noetig' => false, 'grund' => 'Eigene SIM-Karte (Telekommunikationsdienst) – kein AVV nötig', 'anbieter' => ''];
         if (!empty($st['letterxpress'])) $out['letterxpress'] = ['noetig' => true, 'grund' => '', 'anbieter' => 'Letterxpress'];
         if (!empty($st['uebersetzung'])) $out['uebersetzung'] = ['noetig' => true, 'grund' => '', 'anbieter' => 'DeepL'];
         $ki = array_values(array_filter((array)($st['ki']['anbieter'] ?? []), 'is_array'));

@@ -28,8 +28,10 @@ final class Textvorlagen {
         $o = [];
         if ($gruppe === 'stelle') foreach (Bewerbungen::VORLAGEN as $k => $v) $o[$k] = ['name' => $v['titel'], 'daten' => $v + ['knopf' => Bewerbungen::KNOPF]];
         elseif ($gruppe === 'lehre') foreach (Lehrpraxis::PLATZ_TEXTE as $k => $t) $o[$k] = ['name' => Lehrpraxis::ARTEN[$k], 'daten' => ['text' => $t, 'knopf' => Bewerbungen::KNOPF]];
-        elseif ($gruppe === 'mail:lehr_eingang') $o['standard'] = ['name' => 'Mitgelieferter Text', 'daten' => ['betreff' => Lehrpraxis::EINGANG_BETREFF, 'text' => Lehrpraxis::EINGANG_TEXT]];
-        elseif ($gruppe === 'mail:lehr_zusage') $o['standard'] = ['name' => 'Mitgelieferter Text', 'daten' => ['betreff' => Lehrpraxis::ZUSAGE_BETREFF, 'text' => Lehrpraxis::ZUSAGE_TEXT]];
+        elseif ($gruppe === 'mail:lehr_eingang') $o = ['standard' => ['name' => 'Mitgelieferter Text (Du)', 'daten' => ['betreff' => Lehrpraxis::EINGANG_BETREFF, 'text' => Lehrpraxis::EINGANG_TEXT]],
+            'sie' => ['name' => 'Mitgelieferter Text (Sie)', 'daten' => ['betreff' => Lehrpraxis::EINGANG_BETREFF_SIE, 'text' => Lehrpraxis::EINGANG_TEXT_SIE]]];
+        elseif ($gruppe === 'mail:lehr_zusage') $o = ['standard' => ['name' => 'Mitgelieferter Text (Du)', 'daten' => ['betreff' => Lehrpraxis::ZUSAGE_BETREFF, 'text' => Lehrpraxis::ZUSAGE_TEXT]],
+            'sie' => ['name' => 'Mitgelieferter Text (Sie)', 'daten' => ['betreff' => Lehrpraxis::ZUSAGE_BETREFF, 'text' => Lehrpraxis::ZUSAGE_TEXT_SIE]]];
         elseif (self::recht($gruppe) !== '') $o['standard'] = ['name' => 'Mitgelieferter Text', 'daten' => array_combine(['betreff', 'text'], Bewerbungen::MAILS[substr($gruppe, 5)])];
         return $o;
     }

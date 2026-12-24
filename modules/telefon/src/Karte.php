@@ -24,9 +24,9 @@ final class Karte {
             $d = (array)($v['daten'] ?? []);
             $s = (array)$v['stand'];
             $zeit = strtotime((string)($v['zeit'] ?? '')) ?: (int)($v['geaendert'] ?? 0);
-            $kurz = match ((string)($v['typ'] ?? '')) { 'rezeptbestellung' => 'Rezept', 'ueb_req' => 'Überweisung', 'termin' => 'Termin', 'email' => 'E-Mail', 'rueckruf_details', 'rueckruf_tel_grund' => 'Rückruf',
+            $kurz = match ((string)($v['typ'] ?? '')) { 'rezeptbestellung' => 'Rezept', 'ueb_req' => 'Überweisung', 'termin' => 'Termin', 'email' => 'E-Mail', 'sms' => 'SMS', 'rueckruf_details', 'rueckruf_tel_grund' => 'Rückruf',
                 default => ($d['_kienzlefon']['ivr_kategorie'] ?? '') === 'rezept_ueberweisung' ? 'Rezept' : 'Anliegen' };
-            $was = match ((string)($v['typ'] ?? '')) { 'rezeptbestellung' => 'Rezept angefragt', 'ueb_req' => 'Überweisung angefragt', 'termin' => 'Termin angefragt', 'email' => 'E-Mail offen', 'rueckruf_details', 'rueckruf_tel_grund' => 'Rückruf gewünscht',
+            $was = match ((string)($v['typ'] ?? '')) { 'rezeptbestellung' => 'Rezept angefragt', 'ueb_req' => 'Überweisung angefragt', 'termin' => 'Termin angefragt', 'email' => 'E-Mail offen', 'sms' => 'SMS offen', 'rueckruf_details', 'rueckruf_tel_grund' => 'Rückruf gewünscht',
                 'mehrere_anliegen' => 'Mehrere Anliegen', default => ($d['_kienzlefon']['ivr_kategorie'] ?? '') === 'rezept_ueberweisung' ? 'Rezept oder Überweisung angefragt' : 'Anliegen offen' };
             $out[] = [(bool)($s['dringend'] ?? false), $zeit, \PraxisherzKarte::zeile($was . ', ' . \PraxisherzKarte::wann($zeit) . (($s['status'] ?? '') === 'ruecksprache' ? ' – beim Arzt' : ''),
                 tf_basis() . '/?id=' . rawurlencode((string)$v['id']), 'telefon', ($s['dringend'] ?? false) ? 'err' : (is_array($s['wv'] ?? null) && $s['wv']['tag'] <= date('Y-m-d') ? 'warn' : ''),

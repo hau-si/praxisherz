@@ -3,11 +3,13 @@
 Bewusst ohne weitere Teile von Praxisherz: Der volle Lauf lädt die ganze Verbindungsverwaltung. Im Zweifel (Ordner nicht lesbar,
 Zeitmarke fehlt) lautet die Antwort immer „ja“. Aufräumen und Monatswarnung laufen ohne Aufträge alle PAUSE Sekunden mit.
 """
+import json
 import os
 import time
 
 SPOOL = os.environ.get('PRAXISHERZ_NACHRICHTEN_SPOOL', '/var/spool/praxisherz/nachrichten')
 STATE = os.environ.get('PRAXISHERZ_NACHRICHTEN_STATE', '/var/lib/praxisherz/nachrichten')
+CONFIG = os.environ.get('PRAXISHERZ_NACHRICHTEN_KONFIG', '/etc/praxisherz/verbindungen/nachrichten.json')
 MARKE = 'voller-lauf'
 PAUSE = 600
 
@@ -26,6 +28,16 @@ def noetig(now=None):
         return False
     except OSError:
         return True
+
+
+def geraet():
+    """Eigenes SMS-Gerät (Handy oder Stick), wenn es sendet oder empfängt; sonst None. Es wird bei jedem Lauf nach neuen SMS gefragt."""
+    try:
+        with open(CONFIG, encoding='utf-8') as f:
+            g = json.load(f).get('sms_geraet')
+    except (OSError, ValueError, AttributeError):
+        return None
+    return g if isinstance(g, dict) and (g.get('an') or g.get('empfang') != 'aus') else None
 
 
 def gelaufen():

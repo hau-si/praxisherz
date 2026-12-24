@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 25;
+    public const VERSION = 26;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -494,6 +494,11 @@ final class Speicher {
             $pdo->exec('CREATE TABLE IF NOT EXISTS verbandbuch (id INTEGER PRIMARY KEY AUTOINCREMENT, marke TEXT NOT NULL UNIQUE, erstellt INTEGER NOT NULL, inhalt TEXT NOT NULL)');
             $pdo->exec('CREATE TABLE IF NOT EXISTS verbandbuch_zusatz (id INTEGER PRIMARY KEY AUTOINCREMENT, eintrag INTEGER NOT NULL, inhalt TEXT NOT NULL)');
             $pdo->exec('CREATE INDEX IF NOT EXISTS verbandbuch_zusatz_eintrag ON verbandbuch_zusatz (eintrag)');
+        }
+        if ($v < 26) {
+            // Die Mails der Lehrpraxis duzen jetzt: Wer den früheren mitgelieferten Text unverändert gespeichert hat, bekommt den neuen; Eigenes bleibt.
+            $weg = $pdo->prepare('DELETE FROM einstellungen WHERE name = ? AND wert = ?');
+            foreach (['lehr_eingang_betreff' => Lehrpraxis::EINGANG_BETREFF_SIE, 'lehr_eingang_text' => Lehrpraxis::EINGANG_TEXT_SIE, 'lehr_zusage_text' => Lehrpraxis::ZUSAGE_TEXT_SIE] as $n => $alt) $weg->execute([$n, $alt]);
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }

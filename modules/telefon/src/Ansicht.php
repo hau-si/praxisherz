@@ -915,7 +915,7 @@ class Ansicht {
 
     /** Symbol und Farbe je Art des Anliegens (Liste links und Kopf des Anliegens): Rezept, Überweisung, Termin, Rückruf, Sonstiges. */
     public const ART_SYMBOL = ['rezeptbestellung' => ['tablette', 'rz'], 'ueb_req' => ['arztpraxis', 'ue'], 'termin' => ['kalender', 'tm'], 'rueckruf_details' => ['anruf', 'rr'],
-        'rueckruf_tel_grund' => ['anruf', 'rr'], 'sonstiges' => ['notiz', 'an'], 'email' => ['mail', 'an'], 'mehrere_anliegen' => ['liste', 'an'], 'aufgelegt' => ['anruf', 'rr'], 'kienzlefon_error' => ['warnung', 'rr']];
+        'rueckruf_tel_grund' => ['anruf', 'rr'], 'sonstiges' => ['notiz', 'an'], 'email' => ['mail', 'an'], 'sms' => ['sms', 'an'], 'mehrere_anliegen' => ['liste', 'an'], 'aufgelegt' => ['anruf', 'rr'], 'kienzlefon_error' => ['warnung', 'rr']];
     protected static function artSymbol(array $v): string {
         $arten = self::erkannteArten($v);
         if (count($arten) > 1) {
@@ -1154,9 +1154,9 @@ class Ansicht {
         // ---- Kopf: Art und eine Zeile Herkunft, Zeit, Nummer
         $rueckNr = self::wert($d['telefon'] ?? '');
         $da = static fn(string $nr): bool => $nr !== '' && $nr !== 'unbekannt';
-        $zeile = $herkunft === 'anruf' && $fehlerfall ? 'Meldung' : ['anruf' => 'Anruf', 'homepage' => 'Homepage', 'email' => 'E-Mail', 'hand' => 'Aufgeschrieben', 'aufgelegt' => 'Anruf'][$herkunft];
+        $zeile = $herkunft === 'anruf' && $fehlerfall ? 'Meldung' : ['anruf' => 'Anruf', 'homepage' => 'Homepage', 'email' => 'E-Mail', 'sms' => 'SMS', 'hand' => 'Aufgeschrieben', 'aufgelegt' => 'Anruf'][$herkunft];
         $wann = self::kurzzeit((string)$v['zeit']);
-        $zeile = $h($istMail ? mb_strtoupper(mb_substr($wann, 0, 1)) . mb_substr($wann, 1) : $zeile . ' ' . $wann);   // „E-Mail“ steht schon in der Überschrift
+        $zeile = $h($istMail || $herkunft === 'sms' ? mb_strtoupper(mb_substr($wann, 0, 1)) . mb_substr($wann, 1) : $zeile . ' ' . $wann);   // „E-Mail“ bzw. „SMS“ steht schon in der Überschrift
         $werRuft = self::anzeigename($v, (string)($c['namen'][$id] ?? ''));   // „Hat aufgelegt“ ohne Namen: das ist die Nummer selbst, sie steht nur einmal da
         if ($da($anrufer)) $zeile .= ($hatKarte || $werRuft !== $anrufer ? ' · ' . $h($anrufer) : '') . ($da($rueckNr) && Anrufe::nummerNormal($rueckNr) !== Anrufe::nummerNormal($anrufer) ? ' · Rückruf an ' . $h($rueckNr) : '');
         elseif ($da($rueckNr) && ($hatKarte || $werRuft !== $rueckNr)) $zeile .= ' · ' . $h($rueckNr);
@@ -1665,6 +1665,9 @@ class Ansicht {
         $folgt = $gross . $klein !== '' && !$nur && $v['typ'] !== 'kienzlefon_error' && Akte::kiKommentar($v, 'kitext') === null ? self::kiFolgt($v, 'kitext', 'Text der Aufnahme') : '';
         if ($folgt === '' && $kitext === []) $folgt = self::umwandlungZeile($umwandlung, Vorgaenge::aufnahmen($v) !== [], (string)$v['id'], $fehlend['gross'] === 0 && $fehlend['klein'] > 0);
         if (!$nur && ($v['ort'] ?? 'offen') === 'offen' && Vorgaenge::herkunft((string)$v['id']) === 'anruf' && $v['typ'] !== 'kienzlefon_error') $folgt .= self::handTeil($v, $formular);
+        if (($d['quelle'] ?? '') === 'sms' && ($frueher = Vorgaenge::zumSmsAuftrag((string)($d['bezug'] ?? ''))) !== null && $frueher !== (string)$v['id']) {
+            $o .= '<p class="tf-mail-bezug">' . self::sym('sms') . ' Ihre letzte SMS an diese Nummer gehörte zu einem früheren Anliegen: <a href="' . $h(tf_basis()) . '/?id=' . $h($frueher) . '">früheres Anliegen öffnen</a></p>';
+        }
         $o .= $mail . $gross . $folgt . ($einzeln !== '' ? '<div class="tf-einzelne">' . $einzeln . '</div>' : '') . $angaben . ($klein !== '' ? '<div class="tf-kacheln">' . $klein . '</div>' : '') . ($felder !== '' ? '<dl class="tf-dl">' . $felder . '</dl>' : '');
         if ($mail . $gross . $einzeln . $angaben . $klein . $felder === '' && ($v['typ'] ?? '') !== 'aufgelegt') $o .= '<p class="muted leerstand">Nichts verstanden. Bitte zurückrufen.</p>';
         return $o . (Vorgaenge::aufnahmen($v) ? '<small class="muted">Aufnahmen werden 14 Tage nach dem Anruf gelöscht, aber nie, solange das Anliegen offen ist.</small>' : '');

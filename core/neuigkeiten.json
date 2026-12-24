@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.22.0-beta.484",
+    "version": "0.22.0-beta.486",
     "punkte": [
       {
         "titel": "Kalender für Akuttermine",
@@ -43,6 +43,34 @@
         "text": "Im Verzeichnis steht eine Liste der Handynummern, die früher von selbst eingetragen wurden. Bitte einmal durchsehen.",
         "link": "/verwaltung/patienten",
         "modul": "core:patienten"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.485",
+    "punkte": [
+      {
+        "titel": "SMS über den Huawei-Stick",
+        "text": "Für SMS mit eigener SIM-Karte geht jetzt auch der günstige USB-Stick Huawei E3372-325. Praxisherz erkennt ihn selbst.",
+        "link": "/verwaltung/verbindungen?v=sms",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.484",
+    "punkte": [
+      {
+        "titel": "SMS über ein eigenes Handy",
+        "text": "SMS können über ein altes Android-Handy oder einen USB-Stick mit eigener SIM-Karte hinausgehen. Antworten von Patienten kommen auf Wunsch als Anliegen ins Telefon.",
+        "link": "/verwaltung/verbindungen?v=sms",
+        "modul": "admin"
+      },
+      {
+        "titel": "Lehrpraxis duzt",
+        "text": "Eingangsbestätigung und Zusage an Studierende sind jetzt in Du-Form. Eigene Texte bleiben unverändert.",
+        "link": "",
+        "modul": "personal"
       }
     ]
   },

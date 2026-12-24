@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.484
+## 0.22.0-beta.486
 
 - **Neues Modul Kalender 0.1.0-beta.1:** Akuttermine und weitere Terminarten, zunächst nur für das Team. Installieren unter Einrichtung → Module. Die Terminzeiten stehen auch unter Praxis → Öffnungszeiten → Zeiten (nur ansehen).
   Praxisherz und T2med kennen die Termine des anderen nicht: Die Zeiten bitte in T2med sperren.
@@ -9,8 +9,27 @@
 - **Verzeichnis:** Neue Handynummern gelten erst, wenn das Team „Nummer stimmt“ geklickt hat. Eine Liste zeigt die früher von selbst übernommenen Nummern; bitte einmal durchsehen.
 - **Recall** nennt das Organ nur mit dem Schalter, sonst „Ultraschallkontrolle“.
 - **Briefkasten 0.1.0-beta.30** auf dem Webspace aktualisieren, sonst bleiben Fragebögen dort unverschlüsselt und ohne Sperre.
-- Dazu Fragebogen 0.1.0-beta.111, Telefon 0.1.0-beta.211, Homepage 0.1.0-beta.58, Dokumente 0.1.0-beta.83, Kasse 2.3.4-beta.164, Signatur 0.1.0-beta.115.
+- Dazu Fragebogen 0.1.0-beta.111, Telefon 0.1.0-beta.212, Homepage 0.1.0-beta.58, Dokumente 0.1.0-beta.83, Kasse 2.3.4-beta.164, Signatur 0.1.0-beta.115.
   Nicht mit echtem Versand, T2med, WordPress oder Webspace und nicht auf der VM geprüft. Nicht rechtlich geprüft.
+
+## 0.22.0-beta.485
+
+- **Zweiter USB-Stick für SMS:** Neben Sticks mit dem Modem Quectel EC25 geht jetzt der Huawei E3372-325 („Brovi E3372-325“), den es günstig bei vielen Händlern gibt.
+  Welcher steckt, erkennt Praxisherz selbst; auf der Seite Einrichtung → Verbindungen → SMS bleibt es bei „USB-Stick am Server“.
+- Der Server benutzt den Huawei-Stick nur für SMS: kein Internet über den Stick, und die mobile Datenverbindung wird am Stick ausgeschaltet.
+- Verlangt der Huawei-Stick sein Passwort, lässt es sich auf derselben Seite eintragen. Ein abgelehntes Passwort wird nicht wiederholt, damit der Stick sich nicht sperrt.
+- Höchstzahl, seven.io als Ersatz und Antworten als Anliegen gelten für beide Sticks gleich.
+- Nur mit nachgebautem Stick geprüft, nicht mit einem echten Huawei-Stick, einer SIM-Karte oder durchgereicht an eine virtuelle Maschine.
+
+## 0.22.0-beta.484
+
+- **SMS über ein eigenes Gerät mit SIM-Karte:** unter Einrichtung → Verbindungen → SMS. Zwei Geräte gehen: ein altes Android-Handy im WLAN der Praxis (App „SMS Gateway for Android“, kostenlos) oder ein USB-Stick mit dem Modem Quectel EC25 am Server.
+  seven.io kann als Ersatz einspringen, wenn das Gerät ausfällt. Die Anleitung steht auf der Seite.
+- **Höchstzahl je Stunde und Tag** (Vorgabe 20 und 100). Was darüber hinausgeht, wartet bis zu vier Stunden oder geht über seven.io; Anmeldecodes warten nie.
+- **Antworten von Patienten:** nicht abholen (Vorgabe), mit einem eigenen Text beantworten (höchstens einmal am Tag je Nummer, z. B. mit Verweis auf die Homepage) oder als Anliegen ins Telefon übernehmen.
+- Fällt das Gerät länger als zehn Minuten aus oder ist der Akku fast leer, steht das rot unter Verbindungen und auf der Startseite.
+- **Bitte den Tarif prüfen:** Viele SMS-Flats erlauben nur private, von Hand geschriebene SMS; der Anbieter kann die Karte sperren.
+- Dazu Telefon 0.1.0-beta.211 und Personal 0.1.0-beta.76. Nur mit nachgebautem Handy und Modem geprüft, nicht mit einem echten Gerät, einer SIM-Karte oder auf der VM.
 
 ## 0.22.0-beta.483
 

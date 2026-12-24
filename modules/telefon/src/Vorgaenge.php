@@ -13,7 +13,7 @@ namespace PraxisherzTelefon;
  */
 final class Vorgaenge {
     public const TYPEN = ['rezeptbestellung' => 'Rezept', 'ueb_req' => 'Überweisung', 'termin' => 'Termin', 'rueckruf_details' => 'Rückruf',
-        'rueckruf_tel_grund' => 'Rückruf', 'sonstiges' => 'Sonstiges', 'email' => 'E-Mail', 'mehrere_anliegen' => 'Mehrere Anliegen', 'aufgelegt' => 'Hat aufgelegt', 'kienzlefon_error' => 'Technischer Fehler'];
+        'rueckruf_tel_grund' => 'Rückruf', 'sonstiges' => 'Sonstiges', 'email' => 'E-Mail', 'sms' => 'SMS', 'mehrere_anliegen' => 'Mehrere Anliegen', 'aufgelegt' => 'Hat aufgelegt', 'kienzlefon_error' => 'Technischer Fehler'];
     public const FELDER = ['vorname' => 'Vorname', 'nachname' => 'Nachname', 'geburtsdatum' => 'Geburtsdatum', 'telefon' => 'Rückrufnummer',
         'medikamente' => 'Medikamente', 'fachrichtung' => 'Fachrichtung', 'grund' => 'Grund', 'anliegen' => 'Anliegen', 'abgabe' => 'Abgabe'];
     private const ID = '/^[A-Za-z0-9_-]{1,80}$/D';
@@ -27,10 +27,14 @@ final class Vorgaenge {
     public static string $austauschDokumente = '/var/spool/praxisherz/austausch/dokumente_telefon';
 
     /** Herkunft eines Anliegens aus seiner Kennung (ohne zu entschlüsseln): email | homepage | hand | aufgelegt | anruf. */
+    /** Antworten von Patienten per SMS (eigenes Gerät mit SIM-Karte, core/lib/praxisherz/sms_geraet.py der Basis). */
+    public static string $eingangSms = '/var/spool/praxisherz/nachrichten/telefon/eingang';
+
     public static function herkunft(string $id): string {
+        if (preg_match('/_sms-[0-9a-f]{12}$/D', $id)) return 'sms';
         return preg_match('/_mails?-[0-9a-f]{12}$/D', $id) ? 'email' : (preg_match('/_web-[0-9a-f]{6,}$/D', $id) ? 'homepage' : (preg_match('/_hand-[0-9a-f]{12}$/D', $id) ? 'hand' : (preg_match('/_auf-[0-9a-f]{12}$/D', $id) ? 'aufgelegt' : 'anruf')));
     }
-    public const HERKUNFT = ['anruf' => 'Anrufe', 'email' => 'E-Mails', 'homepage' => 'Online-Anfragen', 'hand' => 'Selbst aufgeschrieben', 'aufgelegt' => 'Hat aufgelegt'];
+    public const HERKUNFT = ['anruf' => 'Anrufe', 'email' => 'E-Mails', 'homepage' => 'Online-Anfragen', 'sms' => 'SMS', 'hand' => 'Selbst aufgeschrieben', 'aufgelegt' => 'Hat aufgelegt'];
 
     /**
      * Spam (nur E-Mails): Dokumente kennzeichnet Verdächtiges in der Kennung („_mails-“). Im Stand steht die Entscheidung der Praxis
@@ -159,26 +163,56 @@ final class Vorgaenge {
     public static function einsammeln(): int {
         $n = self::vomBand();
         foreach ([self::$austauschHomepage, self::$austauschDokumente] as $ax) $n += self::einsammelnAus($ax);
+        $n += self::smsEingang();
         Kontaktliste::abgleichen();
         Kurzbogen::einsammeln();
         if (@is_dir(self::$austauschDokumente) && !is_link(self::$austauschDokumente)) { self::zustellfehler(self::$austauschDokumente); self::zurueckgenommen(self::$austauschDokumente); }
         return $n;
     }
 
+    /**
+     * Von der Basis abgeholte SMS übernehmen (Format wie Online-Anfragen, Format 2). Der Ordner gehört diesem Modul: Hier entsteht er samt dem öffentlichen
+     * Schlüssel, sobald die Basis den Nachrichten-Ausgang eingerichtet hat; ohne ihn lässt die Basis empfangene SMS im Gerät.
+     */
+    private static function smsEingang(): int {
+        $o = self::$eingangSms;
+        if (!@is_dir(dirname($o)) || @is_link($o)) return 0;       // ohne die Verbindung „nachrichten“ steht der Ordner nicht in open_basedir
+        if (!is_dir($o)) {
+            if (!is_file(self::oeffentlich())) return 0;
+            // Die Gruppe des Ausgangs (ph-nachrichten, vom Ordner darüber geerbt) schreibt hinein. Nicht über chmod: Das nähme das geerbte setgid weg, weil der
+            // Benutzer dieses Moduls nicht in der Gruppe ist. Die Dienste laufen mit UMask 0077.
+            $u = umask(0007);
+            $da = @mkdir($o, 0770);
+            umask($u);
+            if (!$da) return 0;
+        }
+        foreach (@glob($o . '/.*_sms-*') ?: [] as $f) if (@filemtime($f) < time() - 3600) @unlink($f);      // abgebrochenes Ablegen
+        return self::einsammelnAus($o, '');
+    }
+
+    /** Anliegen zu einem SMS-Auftrag (letzte SMS der Praxis an diese Nummer), null = unbekannt oder inzwischen gelöscht. */
+    public static function zumSmsAuftrag(string $job): ?string {
+        if (!preg_match('/^[0-9A-Za-z_-]{8,80}$/D', $job)) return null;
+        foreach (self::smsListe() as $id => $liste) {
+            if (in_array($job, array_column(array_filter((array)$liste, 'is_array'), 'job'), true)) return self::ort((string)$id) !== null ? (string)$id : null;
+        }
+        return null;
+    }
+
     /** Öffentlichen Schlüssel der Anliegen für ein anderes Modul in den Austauschordner legen; false = geht nicht ($ohne: Antwort, solange es noch gar keinen gibt). */
-    public static function schluesselBereitstellen(string $ax, bool $ohne = false): bool {
+    public static function schluesselBereitstellen(string $ax, bool $ohne = false, int $modus = 0660): bool {
         $pub = @file_get_contents(self::oeffentlich());
         if (!is_string($pub) || !str_contains($pub, 'BEGIN PUBLIC KEY')) return $ohne;
         if (@file_get_contents($ax . '/telefon-schluessel.pem') === $pub) return true;
-        try { self::schreiben($ax . '/telefon-schluessel.pem', $pub, 0660); } catch (\Throwable) { return false; }
+        try { self::schreiben($ax . '/telefon-schluessel.pem', $pub, $modus); } catch (\Throwable) { return false; }
         return true;
     }
 
-    private static function einsammelnAus(string $ax): int {
+    private static function einsammelnAus(string $ax, string $unter = '/anfragen'): int {
         if (!@is_dir($ax) || is_link($ax)) return 0;   // ohne das andere Modul fehlt der Ordner (und steht dann nicht in open_basedir)
-        if (!self::schluesselBereitstellen($ax, true)) return 0;
+        if (!self::schluesselBereitstellen($ax, true, $unter === '' ? 0644 : 0660)) return 0;
         $n = 0;
-        foreach (@glob($ax . '/anfragen/*.json.enc') ?: [] as $f) {
+        foreach (@glob($ax . $unter . '/*.json.enc') ?: [] as $f) {
             $id = substr(basename($f), 0, -strlen('.json.enc'));
             if (!preg_match(self::ID, $id) || is_link($f) || filesize($f) > self::MAX_DATEI) { @unlink($f); continue; }
             if (self::ort($id) === null) {

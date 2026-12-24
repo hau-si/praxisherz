@@ -1,7 +1,8 @@
 #!/usr/bin/python3 -IB
 """Nachrichten-Ausgang Praxisherz (als ph-nachrichten, gestartet von systemd).
 
-  praxisherz-nachrichten abarbeiten    SMS und E-Mails der Module verschicken (praxisherz-nachrichten.timer, alle 20 Sekunden)
+  praxisherz-nachrichten abarbeiten    SMS und E-Mails der Module verschicken (praxisherz-nachrichten.timer, alle 20 Sekunden);
+                                       vorher empfangene SMS vom eigenen Gerät (Handy oder USB-Stick) abholen
 """
 import sys
 from pathlib import Path
@@ -11,6 +12,10 @@ from praxisherz import nachrichten_da  # noqa: E402
 
 if __name__ == '__main__':
     if sys.argv[1:] == ['abarbeiten']:
+        geraet = nachrichten_da.geraet()
+        if geraet:
+            from praxisherz import sms_geraet
+            sms_geraet.lauf(geraet)
         if nachrichten_da.noetig():        # ohne Auftrag endet der Lauf hier, ohne die Verbindungsverwaltung zu laden
             from praxisherz import nachrichten
             nachrichten.abarbeiten()

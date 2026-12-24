@@ -1,7 +1,7 @@
 """Nachrichten-Ausgang der Basis: SMS und E-Mail für Module, ohne dass ein Modul die Zugangsdaten kennt.
 
 Läuft als Dienstbenutzer ph-nachrichten (praxisherz-nachrichten.service, alle 20 Sekunden über praxisherz-nachrichten.timer).
-Die Zugänge (SMS über seven.io, E-Mail über SMTP oder Gmail) bekommt nur er: /etc/praxisherz/verbindungen/nachrichten.json
+Die Zugänge (SMS über seven.io oder ein eigenes Gerät – sms_geraet.py –, E-Mail über SMTP oder Gmail) bekommt nur er: /etc/praxisherz/verbindungen/nachrichten.json
 (root:ph-nachrichten, 0640), dazu die Liste der Module, die die Verbindung „nachrichten“ angemeldet haben.
 
 Ein Modul legt in seinen Ausgang /var/spool/praxisherz/nachrichten/<modul>/ (Besitzer ph-<modul>, Gruppe ph-nachrichten, 2770):
@@ -29,7 +29,7 @@ import re
 import time
 from pathlib import Path
 
-from . import dateien, grenzen
+from . import dateien, grenzen, sms_geraet
 from . import verbindungen
 
 E = os.environ.get
@@ -42,6 +42,8 @@ JOB = re.compile(r'^[A-Za-z0-9_-]{8,64}$')
 MID = re.compile(r'^[a-z][a-z0-9-]{1,30}$')
 GRENZE = {'sms': 60, 'mail': 120}       # je Modul und Stunde
 WIEDERHOLEN = 30 * 60                   # so lange werden Fehlschläge erneut versucht
+BREMSE_MAX = 4 * 3600                   # so lange wartet eine SMS auf die Bremse des eigenen Geräts, danach meldet sie sich als Fehler
+GERAET_ZEIT = 90                        # so viele Sekunden je Lauf für SMS über das eigene Gerät; die übrigen gehen im nächsten Lauf hinaus
 ERGEBNIS_TAGE = 7
 MAX_AUFTRAG = 64 * 1024
 MAX_ANHANG = 8 * 1024 * 1024            # Gmail nimmt über die Schnittstelle nicht beliebig große Nachrichten an
@@ -55,6 +57,10 @@ ADRESSE = re.compile(r'[^\s<>()"\']+@[^\s<>()"\']+|\+?\d[\d /-]{6,}\d')
 
 class Fehler(Exception):
     pass
+
+
+class Gebremst(Fehler):
+    """Höchstzahl des eigenen SMS-Geräts erreicht: wartet, ohne als Störung zu gelten."""
 
 
 WARTEN_MAX = 120         # Sekunden, die ein Auftrag mit „ab“ höchstens zurückgehalten wird
@@ -128,11 +134,13 @@ def pruefen(job: dict) -> dict:
 def senden(cfg: dict, job: dict) -> None:
     try:
         if job['art'] == 'sms':
-            verbindungen.send_sms(cfg.get('sms'), job['an'], job['text'])
+            job['weg'] = verbindungen.send_sms(cfg.get('sms'), job['an'], job['text'], kennung=job.get('kennung', ''), zettel=cfg.get('zettel'), alter=job.get('alter'))
         else:
             # Absender: vom Modul gewünscht (job.von), sonst die für das Modul eingestellte Adresse, sonst die erste Verbindung
             verbindungen.send_mail(verbindungen.mail_konto(cfg, str(job.get('von') or '')), job['an'], job['betreff'], job['text'], job.get('anhang'),
                                    {'antwort_auf': job.get('antwort_auf'), 'marke': job.get('marke'), 'abbestellen': job.get('abbestellen')})
+    except verbindungen.Gebremst as e:
+        raise Gebremst(str(e)) from None
     except verbindungen.Fehler as e:
         raise Fehler(str(e)) from None
 
@@ -304,8 +312,25 @@ def _ausgang(mid: str, ordner: Path, cfg: dict, now: float, send, grenze: dict, 
             else:
                 out['wartet'] += 1
             continue
+        geraet = job['art'] == 'sms' and isinstance(cfg['sms'], dict) and cfg['sms'].get('anbieter') == 'geraet'
+        if geraet:
+            if time.monotonic() > cfg['ende']:
+                out['wartet'] += 1
+                continue
+            job['kennung'], job['alter'] = f'{mid}/{name}', alter
         try:
             send(cfg, job)
+        except sms_geraet.Unterwegs:         # liegt beim Gerät: Der nächste Lauf fragt nach, doppelt geht sie nie hinaus
+            out['wartet'] += 1
+            continue
+        except Gebremst as e:
+            if alter > BREMSE_MAX:
+                _ergebnis(ordner, name, 'fehler', str(e))
+                p.unlink(missing_ok=True)
+                out['fehler'] += 1
+            else:
+                out['wartet'] += 1
+            continue
         except Fehler as e:
             stand_merken(job['art'], False, str(e), now)
             if alter > WIEDERHOLEN:
@@ -323,6 +348,8 @@ def _ausgang(mid: str, ordner: Path, cfg: dict, now: float, send, grenze: dict, 
         _schreiben(STATE / 'zaehler.json', zaehler, 0o600)
         if job['art'] == 'mail':
             tag_zaehlen(len(job['an']), now)
+        if geraet and job.get('weg') == 'geraet':
+            sms_geraet.gesendet_merken(cfg['zettel'], job['an'], mid, name, now)
         if job['art'] == 'sms':
             monat['sms'] = int(monat['sms']) + 1
             _schreiben(STATE / 'monat.json', monat, 0o644)
@@ -351,6 +378,8 @@ def abarbeiten(now: float | None = None, send=senden) -> dict:
     zaehler = _zaehler()
     monat = _monat(now)
     grenze = grenzen.normal(cfg.get('grenzen'))
+    if isinstance(cfg.get('sms'), dict) and cfg['sms'].get('anbieter') == 'geraet':
+        cfg['zettel'], cfg['ende'] = sms_geraet.Merkzettel(STATE), time.monotonic() + GERAET_ZEIT
     # Der Recall zuletzt: Rechnungen, Dokumente und Fragebögen gehen vor.
     for mid in sorted(cfg.get('module', []), key=lambda m: m == 'recall'):
         ordner = SPOOL / str(mid)

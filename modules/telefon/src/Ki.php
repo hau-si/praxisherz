@@ -454,7 +454,7 @@ final class Ki {
 
     /** Antwortvorschläge gibt es für Anliegen „Sonstiges“ (nicht Rezept/Überweisung des einfachen Ablaufs, nicht Fehlermeldungen der Anlage). */
     public static function fuerAntwort(array $v): bool {
-        return in_array($v['typ'] ?? '', ['sonstiges', 'email'], true) && Vorgaenge::herkunft((string)($v['id'] ?? '')) !== 'hand' && !isset($v['fehler']) && (($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') !== 'rezept_ueberweisung');
+        return in_array($v['typ'] ?? '', ['sonstiges', 'email', 'sms'], true) && Vorgaenge::herkunft((string)($v['id'] ?? '')) !== 'hand' && !isset($v['fehler']) && (($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') !== 'rezept_ueberweisung');
     }
 
     /** Antwort des Modells in höchstens drei einzeilige Texte wandeln (JSON {"antworten": […]}, notfalls Zeilen). */

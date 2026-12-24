@@ -105,7 +105,7 @@ final class StartSeite {
         } catch (\Throwable) { /* ohne Sicherung keine Zeile */ }
         try {
             foreach ($this->connections?->versandFehler() ?? [] as $art => $f) {
-                $out[] = ['titel' => ($art === 'mail' ? 'E-Mail-Versand' : 'SMS-Versand') . ' gestört', 'text' => $f['seit'] ? 'seit ' . View::date($f['seit']) : 'Verbindung prüfen', 'icon' => $art === 'mail' ? 'mail' : 'st:sms', 'link' => '/verwaltung/verbindungen?v=' . $art];
+                $out[] = ['titel' => ['mail' => 'E-Mail-Versand', 'sms' => 'SMS-Versand', 'geraet' => 'SMS-Gerät'][$art] . ' gestört', 'text' => $f['seit'] ? 'seit ' . View::date($f['seit']) : 'Verbindung prüfen', 'icon' => $art === 'mail' ? 'mail' : 'st:sms', 'link' => '/verwaltung/verbindungen?v=' . ($art === 'geraet' ? 'sms' : $art)];
             }
             foreach ($this->connections ? $this->connections->guthabenNiedrig($this->connections->status()) : [] as $art => $g) {
                 $out[] = ['titel' => 'Guthaben ' . ($art === 'sms' ? 'für SMS' : 'für Briefe') . ' fast leer', 'text' => 'unter ' . $g['schwelle'] . ' € – bitte aufladen', 'icon' => $art === 'sms' ? 'st:sms' : 'st:post', 'link' => '/verwaltung/verbindungen?v=' . $art];
