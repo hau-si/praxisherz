@@ -72,6 +72,11 @@ purpose = "Termin am Anliegen vergeben und seinen Stand dort zeigen"
 module = "homepage"
 purpose = "Freie Akuttermine auf der Homepage anbieten, Buchungen und Absagen von dort übernehmen"
 
+# Unterbesetzt? besetzung.json herein: Tage unter der Mindestbesetzung und wer wann fehlt (nur Anmeldename und Tag, nie der Grund). Der Kalender schreibt dort nichts.
+[[exchange]]
+module = "personal"
+purpose = "An Tagen, an denen das Team unterbesetzt ist, weniger Zeiten anbieten; bei Personen, die fehlen, keine"
+
 [backup]
 paths = ["/var/lib/praxisherz/kalender"]
 

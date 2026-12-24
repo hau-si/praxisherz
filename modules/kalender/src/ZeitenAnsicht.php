@@ -226,7 +226,16 @@ final class ZeitenAnsicht extends Ansicht {
             $satz = match ($w) { 100 => 'Es ändert sich nichts, auch wenn jemand fehlt.', 50 => 'Von ' . self::n($n, 'Zeit', 'Zeiten') . ' am ' . $tag . ' bleiben ' . $halb . '. Vergebene Termine bleiben.', default => 'An so einem Tag gibt es keine freien Zeiten. Vergebene Termine bleiben.' };
             $texte .= '<span data-kal-knapp-text="' . $w . '"' . ($w === $wert ? '' : ' hidden') . '>' . self::h($satz) . '</span>';
         }
-        return '<p>Fehlt jemand im Team, bleiben:</p><div class="vg-chips" role="group" aria-label="Welche Zeiten bleiben">' . $chips . '</div><p class="kal-probe">' . $texte . '</p><p class="muted">Sie stellen es am Tag selbst ein, mit „Unterbesetzt“ unter der Tagesliste.</p>';
+        return '<p>Fehlt jemand im Team, bleiben:</p><div class="vg-chips" role="group" aria-label="Welche Zeiten bleiben">' . $chips . '</div><p class="kal-probe">' . $texte . '</p>' . self::erkannt();
+    }
+
+    /** Woran der Kalender merkt, dass jemand fehlt: Modul Personal oder von Hand am Tag */
+    private static function erkannt(): string {
+        $satz = match (Besetzung::personal()) { 'an' => 'Praxisherz erkennt es an der Mindestbesetzung im Modul Personal. Am Tag lässt es sich umstellen.', 'ohne' => 'Im Modul Personal ist keine Mindestbesetzung eingetragen.', default => 'Sie stellen es am Tag selbst ein, mit „Unterbesetzt“ unter der Tagesliste.' };
+        $m = kal_modul()->menue();
+        $pfad = array_search('personal', $m['ids'], true);
+        $darf = is_string($pfad) && (!isset($m['rechte'][$pfad]) || in_array('urlaub', $m['rechte'][$pfad], true));      // die Mindestbesetzung ändert dort, wer Urlaub verwaltet; wer dort alles darf, hat keine Liste
+        return '<p class="muted">' . $satz . (Besetzung::personal() === 'ohne' && $darf ? ' <a href="' . self::h($pfad) . 'einstellungen#mindestbesetzung">Eintragen</a>' : '') . '</p>';
     }
 
     /** „Luft lassen“: Schalter mit Zahl, darunter gleich, welche Zeiten das wären. */
