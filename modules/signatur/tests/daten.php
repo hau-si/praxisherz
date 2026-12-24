@@ -33,7 +33,7 @@ $basis = static function (callable $f) use ($dir): mixed {
 /** Meldungen des Moduls lesen und – wie die Basis – ins Verzeichnis übernehmen. */
 $post = static function () use ($dir, $basis): array {
     $o = [];
-    foreach (glob("$dir/meldungen/*.json") ?: [] as $f) { $m = json_decode((string)file_get_contents($f), true); unlink($f); check($basis(static fn() => Verzeichnis::melden($m, 'signatur')) === 'ok', 'Meldung angenommen: ' . json_encode($m)); $o[] = $m; }
+    foreach (glob("$dir/meldungen/*.json") ?: [] as $f) { $m = json_decode((string)file_get_contents($f), true); unlink($f); $e = $basis(static fn() => Verzeichnis::melden($m, 'signatur')); check($e === 'ok' || ($e === 'gleich' && isset($m['t2med'])), "Meldung angenommen ($e): " . json_encode($m)); $o[] = $m; }
     return $o;
 };
 const EVA = ['nummer' => '77', 'vorname' => 'Eva', 'nachname' => 'Beispiel', 'geburtsdatum' => '1980-05-06'];
@@ -140,7 +140,8 @@ $kenn = $s['vergleich']['kennung'];
 wirft(static fn() => Daten::uebernehmen($k, true, MAX, $kenn, static fn() => $fhir), 'schon erledigt', 'fremder Patient übernimmt nichts');
 $t = Daten::uebernehmen($k, true, EVA, $kenn, static fn() => $fhir);
 $m = $post();
-check(str_contains($t, 'In T2med bitte selbst ändern') && $fhir->neu === [] && $m[0]['handy'] === '+491717654321' && $m[0]['wer'] === 'Carla' && Daten::stand($k, true, EVA)['vergleich'] === null, 'ohne offenen Weg nur Verzeichnis: ' . $t);
+$karte = static fn(string $nr): array => $basis(static fn() => array_map(static fn(array $z): array => [$z['feld'], $z['wert']], Verzeichnis::t2medOffen(Verzeichnis::nachPatientennummer($nr))));
+check(str_contains($t, 'steht an der Patientenkarte') && $karte('77') === [['handy', '+491717654321'], ['email', 'eva@example.org']] && $fhir->neu === [] && $m[0]['handy'] === '+491717654321' && $m[0]['wer'] === 'Carla' && Daten::stand($k, true, EVA)['vergleich'] === null, 'ohne offenen Weg nur Verzeichnis, danach fragt die Patientenkarte: ' . $t . json_encode([$m, $karte('77')]));
 wirft(static fn() => Daten::uebernehmen($k, true, EVA, $kenn, static fn() => $fhir), 'schon erledigt', 'nur einmal');
 check($zahl('vorgaenge') === 1, 'Nachweis bleibt auch nach dem Übernehmen');
 
@@ -153,10 +154,25 @@ $aendern = static function (string $handy, string $mail) use ($k, $ziel, $pad, $
     return $s['vergleich']['kennung'];
 };
 $t = Daten::uebernehmen($k, true, EVA, $aendern('0172 1112223', 'eva.neu@example.org'), static fn() => $fhir); $post();
-check($t === 'Übernommen, auch in T2med.' && $fhir->neu === [['p7', '0172 1112223', 'eva.neu@example.org', ['telefon']]], "T2med: $t " . json_encode($fhir->neu));
+check($t === 'Übernommen, auch in T2med.' && $fhir->neu === [['p7', '0172 1112223', 'eva.neu@example.org', []]] && $karte('77') === [], "T2med: $t " . json_encode($fhir->neu));
 $fhir->aus = true;
 $t = Daten::uebernehmen($k, true, EVA, $aendern('0172 1112224', 'eva.neu@example.org'), static fn() => $fhir); $m = $post();
-check(str_starts_with($t, 'Im Verzeichnis übernommen. In T2med bitte selbst ändern') && $m[0]['handy'] === '+491721112224' && Daten::stand($k, true, EVA)['vergleich'] === null, "T2med aus: $t");
+check(str_contains($t, 'antwortet nicht') && str_contains($t, 'steht an der Patientenkarte') && $karte('77') === [['handy', '+491721112224']] && $m[0]['handy'] === '+491721112224' && Daten::stand($k, true, EVA)['vergleich'] === null, "T2med aus: $t");
+// „Nein“ an der Patientenkarte: Ein Vorgang trägt genau diesen Wert nicht mehr von selbst ein; die andere Angabe und der Knopf gehen weiter
+$fhir->aus = false; $fhir->neu = [];
+$basis(static function (): void { $e = Verzeichnis::nachPatientennummer('77'); check(Verzeichnis::t2medSetzen((int)$e['rid'], 'handy', Verzeichnis::t2medOffen($e)[0]['kennung'], 'nein', 'Carla'), 'Nein'); });
+$offen = static function (array $neu) use ($pdo, $vid): void { $pdo->prepare("UPDATE vorgaenge SET patient_id = 'p7', status = 'uebertragen', kontakt_status = 'offen', kontakt_neu = ? WHERE id = ?")->execute([json_encode($neu), $vid]); };
+$offen(['telefon' => '0172-1112224', 'email' => '']);
+$t = Seite::kontaktUebernehmen($vid, $fhir, null, 'tok-7', true);
+check(str_contains($t, '„Nein“') && $fhir->neu === [] && Seite::vorgang($vid)['kontakt_status'] === 'fehler' && $post() === [], "von selbst nicht gegen das Nein: $t");
+$offen(['telefon' => '0172 1112224', 'email' => 'eva.neu@example.org']);
+$t = Seite::kontaktUebernehmen($vid, $fhir, null, 'tok-7', true); $post();
+check($t === 'E-Mail in T2med übernommen. Telefon nicht in T2med übernommen: an der Patientenkarte steht „Nein“.' && $fhir->neu === [['p7', '', 'eva.neu@example.org', []]], "nur die andere Angabe: $t");
+$offen(['telefon' => '0172 1112224', 'email' => '']); $fhir->neu = [];
+check(Seite::kontaktUebernehmen($vid, $fhir, null, 'tok-7') === 'Telefon in T2med übernommen.' && count($fhir->neu) === 1, 'der Knopf trägt es ein'); $post();
+$offen(['telefon' => '0172 1119999', 'email' => '']); $fhir->neu = [];
+check(Seite::kontaktUebernehmen($vid, $fhir, null, 'tok-7', true) === 'Telefon in T2med übernommen.', 'eine andere Nummer geht weiter von selbst'); $post();
+$pdo->exec("UPDATE vorgaenge SET kontakt_status = '', kontakt_neu = '' WHERE id = $vid"); $fhir->neu = [];
 $kenn = $aendern('0172 1112225', 'eva.neu@example.org');
 Daten::verwerfen($k, true, EVA, $kenn);
 check($post() === [] && $zahl('datenpruefung') === 0 && PraxisherzDaten::auftrag(EVA)['handy'] === '+491721112224', 'Verworfen: nichts gemeldet');

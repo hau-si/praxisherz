@@ -54,6 +54,19 @@ $j = json_decode($frage($a, ['aktion' => 'widerrufen'])->body, true);
 check($j['ok'] && $j['verzeichnis']['mail']['stufe'] === 'err' && $j['verzeichnis']['rechnung']['stufe'] === 'warn' && !Verzeichnis::ohneRueckfrage(Verzeichnis::eintrag($rid)), 'widerrufen: ' . json_encode($j));
 $j = json_decode($frage($a, ['aktion' => 'muendlich'])->body, true);
 check($j['verzeichnis']['mail']['stufe'] === 'warn' && !Verzeichnis::ohneRueckfrage(Verzeichnis::eintrag($rid)), 'mündlich bleibt gelb, Rückfrage vor jedem Versand');
+// „In T2med übernehmen?“: E-Mail und Handynummer wurden in Praxisherz eingetragen; Nein, Erledigt und Rückgängig an der Karte
+$t2 = static fn(Browser $b): array => json_decode($frage($b, [])->body, true)['verzeichnis']['t2med'] ?? [];
+$offen = $t2($a);
+check(array_column($offen, 'wert', 'was') === ['Handynummer' => '0151 23456789', 'E-Mail-Adresse' => 'max@example.org'] && json_decode($frage($a, [])->body, true)['verzeichnis']['t2med_hand'] === false, 'offen für T2med: ' . json_encode($offen));
+$mail = ['feld' => 'email', 'kennung' => $offen[1]['kennung']];
+check($frage($b, ['aktion' => 't2med-nein'] + $mail)->status === 422 && count($t2($a)) === 2, 'ohne Recht auf das Verzeichnis kein Schritt');
+check($frage($a, ['aktion' => 't2med-nein', 'kennung' => 'falsch'] + $mail)->status === 422 && $frage($a, ['aktion' => 't2med-nein', 'feld' => 'nummer'] + $mail)->status === 422, 'falsche Kennung oder fremdes Feld');
+$j = json_decode($frage($a, ['aktion' => 't2med-nein'] + $mail)->body, true);
+check(array_column($j['verzeichnis']['t2med'], 'feld') === ['handy'] && $j['rueckgaengig']['aktion'] === 't2med-offen' && $j['rueckgaengig']['kennung'] === $mail['kennung'] && $j['rueckgaengig']['sekunden'] > 0, 'Nein: ' . json_encode($j));
+$j = json_decode($frage($a, ['aktion' => 't2med-offen'] + $mail)->body, true);
+check(count($j['verzeichnis']['t2med']) === 2 && !isset($j['rueckgaengig']), 'Rückgängig: wieder da');
+foreach ($offen as $z) $j = json_decode($frage($a, ['aktion' => 't2med-erledigt', 'feld' => $z['feld'], 'kennung' => $z['kennung']])->body, true);
+check(!isset($j['verzeichnis']['t2med'], $j['verzeichnis']['t2med_hand']) && $t2($a) === [] && Verzeichnis::eintrag($rid)['email'] === 'max@example.org', 'Erledigt: nichts mehr offen, das Verzeichnis bleibt');
 // Rechnungsweg: „Künftig per Post“ mit Rückweg (samt Quelle), der Weg selbst statt „Ja“
 $vor = Verzeichnis::eintrag($rid);
 $j = json_decode($frage($a, ['aktion' => 'rechnung-post'])->body, true);
@@ -174,6 +187,14 @@ foreach ($module as $m => [$text, $recht]) {
         check(($ruf($m, ['patient' => $p])[1]['zeilen'] ?? []) === [], "$m: fremder Patient");
     check($ruf($m, ['patient' => ['nummer' => '', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '']])[0] === 422, "$m: nur der Name genügt nicht");
     check(($ruf($m, ['patient' => ['nummer' => '', 'nachname' => 'Mustermann, Max', 'geburtsdatum' => '1970-04-01']])[1]['zeilen'] ?? []) !== [], "$m: ganzer Name in einem Feld");
+}
+// „In T2med übernehmen“ können nur Module mit eigenem Aufruf aus T2med; ohne passenden Merker oder Zugang schreibt keines etwas
+foreach (array_keys($module) as $m) {
+    $kann = in_array($m, ['telefon', 'fragebogen', 'signatur'], true);
+    [, $j, $roh] = $ruf($m, []);
+    check(($j['t2med'] ?? false) === $kann, "$m: kann nach T2med schreiben: $roh");
+    [$c, $j, $roh] = $ruf($m, ['aktion' => 't2med-uebernehmen', 'feld' => 'email', 'kennung' => '0000000000000000', 'kontext' => 'ctx-fremd']);
+    check($c === 422 && str_contains((string)$j['error'], $kann ? 'schon erledigt' : 'Unbekannter Schritt'), "$m: Schritt ohne passenden Wert: $roh");
 }
 // Übersicht des Patienten: Offenes und Verlauf je Modul, nur mit Recht, Links nur ins eigene Modul, kein Inhalt und keine Angaben zum Patienten
 foreach (['kasse' => 'Rechnung 84,20 €', 'telefon' => 'Überweisung', 'dokumente' => 'Facharztbrief Kardiologie', 'fragebogen' => 'Aufnahmebogen', 'signatur' => 'Datenschutz', 'sono' => 'Sono Schilddrüse'] as $m => $titel) {

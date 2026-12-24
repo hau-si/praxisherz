@@ -413,7 +413,8 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
   - **Wer einen Patienten öffnet, wählt ihn** (Wunsch des Nutzers 21.12.2026): Zeigt eine Seite genau einen Patienten (Verzeichnis, Untersuchung in Sono,
     ausgefüllter Fragebogen), trägt ein Element `data-ph-oeffnet='{"vorname":…,"nachname":…,"geburtsdatum":"JJJJ-MM-TT","nummer":…,"quelle":"telefonbuch"}'`;
     core.js wählt ihn für den Tab (`Praxisherz.patient.oeffnen`). Ist es derselbe wie bisher, bleibt sein T2med-Zugang erhalten. Bewusst nicht so: eine
-    Rechnung im Eingang der Kasse. `data-ph-weg` an einem Knopf entfernt den Patienten des Tabs.
+    Rechnung im Eingang der Kasse. `data-ph-weg` an einem Knopf entfernt den Patienten des Tabs. Im Telefon gilt es nur für das **angeklickte** Anliegen mit
+    selbst gewähltem oder sicher zugeordnetem Patienten, nie für das beim Öffnen vorgewählte; `data-ph-klick` am selben Element heißt: nicht bei „Neu laden“ oder „Zurück“.
 - **Leere und gefüllte Karte sind gleich hoch** (94 px ab 641 px Breite, `core.css`) und stehen oben rechts über der Arbeitsfläche; die Mülltonne ist
   immer der letzte Knopf. Eigene Maße je Modul nicht einführen. Ausnahmen: Sono (linke Spalte 330 px), Kasse (Umschalter vor den Knöpfen),
   Fragebogen (Kontaktstreifen unter der Karte), SMS im Telefon (volle Breite).

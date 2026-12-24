@@ -235,7 +235,7 @@ final class App {
         $this->aufraeumen($jetzt);
         $anschrift = json_encode($patient['address'] ?? [], JSON_THROW_ON_ERROR);
         $nummer = (string)($patient['nummer'] ?? '');
-        $kontakt = $this->encrypt(json_encode(array_intersect_key($patient, array_flip(['id', 'given', 'family', 'gender', 'phone', 'email', 'address', 'birthdate'])), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        $kontakt = $this->encrypt(json_encode(array_intersect_key($patient, array_flip(['id', 'given', 'family', 'gender', 'phone', 'email', 'telefone', 'emails', 'address', 'birthdate'])), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
         $werte = [$this->encrypt($token), $bis, $patient['name'], $patient['birthdate'], $anschrift, $nummer, $kontakt, $jetzt];
         $offen = $this->db->one('SELECT id FROM visits WHERE context_id=? AND patient_id=? AND completed_at IS NULL ORDER BY created_at DESC LIMIT 1', [$kontext, $patient['id']]);
         if ($offen !== null) {
@@ -376,6 +376,7 @@ final class App {
             'completed' => $visit['completed_at'] !== null,
             'signiert' => $signiert,
             't2med' => !$manuell && $visit['patient_id'] !== 'inbox' && $visit['oauth_cipher'] !== '',
+            'gdt' => self::istGdt($visit),
             'services' => $leistungen,
             'hoechstwerte' => Hoechstwert::ZIFFERN,
             'tax' => $katalog['tax'],
@@ -559,7 +560,7 @@ final class App {
     }
     public function versandWahl(string $id): array { return $this->versand->wahlZurRechnung($id); }
     public function versandMerken(string $id, array $eingabe): array {
-        return !empty($eingabe['vergessen']) ? $this->versand->vergessen($id) : $this->versand->merken($id, ['wer' => self::wer()] + $eingabe);
+        return !empty($eingabe['vergessen']) ? $this->versand->vergessen($id) : $this->versand->merken($id, ['wer' => self::wer(), 't2mails' => []] + $eingabe);
     }
     /** Sammelversand markierter Rechnungen nach dem Versandweg je Patient bzw. der Regel der Einstellungen. */
     public function versandSenden(array $ids, bool $muendlich = false): array { $this->versand->uebernehmen(); return $this->versand->sammel($ids, $muendlich, self::wer()); }
@@ -573,7 +574,7 @@ final class App {
         // Ohne schriftliche Einwilligung (Fragebogen, Unterschrift am Pad) nur nach der Warnung an der Kasse; das gilt dann als mündliche Einwilligung.
         if (!$bisher['schriftlich'] && empty($input['muendlich'])) throw new Problem('Der Patient hat nicht schriftlich in den Versand per E-Mail eingewilligt. Bitte bestätigen, dass er mündlich zugestimmt hat.', 409);
         $wunsch = $bisher['weg'] === 'mail' ? $bisher['passwort'] : '';   // vom Patienten gewählter Weg des Passworts geht der Einstellung vor
-        if (!empty($input['merken'])) $this->versand->merken($rechnungId, ['weg' => 'mail', 'email' => $email, 'handy' => $handy, 'duplikat' => $bisher['duplikat'], 'wer' => self::wer()]);
+        if (!empty($input['merken'])) $this->versand->merken($rechnungId, ['weg' => 'mail', 'email' => $email, 'handy' => $handy, 'duplikat' => $bisher['duplikat'], 'wer' => self::wer(), 't2mails' => $this->t2medMails($visit)]);
         $ergebnis = $this->rechnungMail->send($rechnungId, $email, $handy, $wunsch, !empty($input['nochmal']));
         if (!$bisher['schriftlich'] && ($ergebnis['status'] ?? '') !== 'unknown') $this->versand->muendlich($this->db->one('SELECT * FROM invoice_inbox WHERE id=?', [$rechnungId]) ?? [], self::wer());
         return $ergebnis;
@@ -1905,11 +1906,39 @@ final class App {
         $ergebnis['geburtsdatum'] = (string)($daten['birthdate'] ?? $visit['patient_birthdate']);
         return $ergebnis;
     }
-    /** E-Mail-Adresse des Patienten aus T2med als Vorschlag für den Belegversand. */
+    /** Patient dieses Besuchs im Verzeichnis (Praxis → Verzeichnis), nur sicher: Patientennummer bzw. ganzer Name und Geburtsdatum. Mit $darf nur, wenn die Person es bearbeiten darf. */
+    private function verzeichnisEintrag(array $visit, bool $darf = false): ?array {
+        try {
+            if ($darf && !Suite::modul()->darfPatienten()) return null;
+            $v = \PraxisherzPatienten::verzeichnis();
+            $patient = ['nummer' => (string)($visit['patient_nummer'] ?? ''), 'nachname' => (string)$visit['patient_name'], 'geburtsdatum' => (string)$visit['patient_birthdate']];
+            $wartend = \PraxisherzPatienten::wartend($patient);
+            $e = $v ? $v::sicher($patient) : null;
+            // eben gespeichert, die Basis trägt es gerade ein
+            if ($e) foreach ($wartend as $m) if (is_string($m['email'] ?? null) && ($x = $v::email($m['email'])) !== '') $e['email'] = $x;
+            return $e;
+        } catch (\Throwable) { return null; }
+    }
+    /** E-Mail-Adressen, die für diesen Besuch schon aus T2med bekannt sind (ohne neue Anfrage dort): Was dort steht, fragt die Patientenkarte nicht zum Übernehmen ab. */
+    private function t2medMails(array $visit): array {
+        try {
+            if ((string)($visit['kontakt_cipher'] ?? '') === '') return [];
+            $d = json_decode($this->decrypt((string)$visit['kontakt_cipher']), true);
+            if (!is_array($d) || ($d['id'] ?? null) !== $visit['patient_id']) return [];
+            return array_values(array_unique(array_filter([$d['email'] ?? '', ...(array)($d['emails'] ?? [])], static fn($x): bool => is_string($x) && $x !== '')));
+        } catch (\Throwable) { return []; }
+    }
+    /**
+     * E-Mail-Adresse des Patienten als Vorschlag für den Belegversand: aus dem Verzeichnis, sonst aus T2med. merkbar = eine andere Adresse lässt sich mit einem
+     * Klick beim Patienten speichern (receiptEmailMerken), gespeichert = die Adresse, die dort jetzt steht.
+     */
     public function receiptRecipient(array $visit, string $id): array {
         $zeile = $this->payment($visit, $id);
         if ($zeile['payment_status'] !== 'successful') throw new Problem('E-Mail-Adresse erst nach erfolgreicher Zahlung verfügbar.', 409);
-        $antwort = ['email' => '', 'message' => ''];
+        $e = $this->verzeichnisEintrag($visit);
+        $gespeichert = (string)($e['email'] ?? '');
+        $antwort = ['email' => $gespeichert, 'message' => '', 'gespeichert' => $gespeichert, 'merkbar' => $e !== null && $this->verzeichnisEintrag($visit, true) !== null];
+        if ($gespeichert !== '') return $antwort;
         if ($visit['oauth_cipher'] === '') return $antwort;
         try {
             $daten = $this->patientAusAkte($visit);
@@ -1920,9 +1949,27 @@ final class App {
         if ($daten['id'] === $visit['patient_id']) {
             $antwort['email'] = $daten['email'] ?? '';
         } else {
-            $antwort['message'] = 'Die E-Mail-Adresse konnte nicht eindeutig dem Patienten zugeordnet werden. Bitte selbst eintragen.';
+            $antwort['message'] = $e !== null ? 'Beim Patienten ist noch keine E-Mail-Adresse gespeichert. Bitte selbst eintragen.' : 'Die E-Mail-Adresse konnte nicht eindeutig dem Patienten zugeordnet werden. Bitte selbst eintragen.';
         }
         return $antwort;
+    }
+    /**
+     * Adresse vom Beleg beim Patienten speichern (Verzeichnis), nur auf Klick. Steht dort schon eine andere, nur mit der Adresse, die die Person dabei gesehen und
+     * bestätigt hat (Feld bisher). Eine Einwilligung in den Versand per E-Mail entsteht daraus nie.
+     */
+    public function receiptEmailMerken(array $visit, array $input): array {
+        if ($this->payment($visit, self::string($input, 'payment_id', 32))['payment_status'] !== 'successful') throw new Problem('E-Mail-Adresse erst nach erfolgreicher Zahlung verfügbar.', 409);
+        $adresse = mb_strtolower(self::string($input, 'email', 254));
+        if (filter_var($adresse, FILTER_VALIDATE_EMAIL) === false) throw new Problem('Bitte eine gültige E-Mail-Adresse eingeben.');
+        $e = $this->verzeichnisEintrag($visit, true);
+        if ($e === null) throw new Problem('Der Patient steht nicht eindeutig im Verzeichnis, oder Ihnen fehlt das Recht dafür.', 409);
+        $da = (string)$e['email'];
+        if ($da === $adresse) return ['gespeichert' => $da, 'message' => 'Diese Adresse steht schon beim Patienten.'];
+        if ($da !== '' && $da !== mb_strtolower(trim((string)($input['bisher'] ?? '')))) throw new Problem('Beim Patienten steht inzwischen eine andere Adresse: ' . $da . '. Bitte erneut speichern.', 409);
+        $ok = \PraxisherzPatienten::melden(['patient' => ['nummer' => (string)$e['nummer'], 'vorname' => (string)$e['vorname'], 'nachname' => (string)$e['nachname'], 'geburtsdatum' => (string)$e['geburt']],
+            'email' => $adresse, 'wer' => self::wer()] + (($t2 = $this->t2medMails($visit)) ? ['t2med' => ['steht' => ['email' => $t2]]] : []));
+        if (!$ok) throw new Problem('Das Verzeichnis ist gerade nicht erreichbar. Bitte später noch einmal versuchen.', 503);
+        return ['gespeichert' => $adresse, 'message' => 'Adresse beim Patienten gespeichert.'];
     }
     /** Beleg als PDF per E-Mail; derselbe Versandschlüssel verschickt nie zweimal. */
     public function receiptEmail(array $visit, array $input): array {

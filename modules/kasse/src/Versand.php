@@ -201,7 +201,8 @@ final class Versand {
         $this->speichern((string)$row['patient_name'], (string)$row['patient_birthdate'], $weg, !empty($eingabe['duplikat']), $email, $handy, '', $wunsch);
         // Auch ins Verzeichnis der Basis (gilt dann für alle Module); ohne Weg nur der Kontakt.
         $this->melden($row, array_filter(['rechnung' => $weg === 'mail' ? 'mail' : ($weg === 'post' ? (!empty($eingabe['duplikat']) ? 'postdup' : 'post') : ''), 'email' => $email,
-            'handy' => $handy, 'passwort' => ['sms' => 'sms', 'birthdate' => 'geb'][$wunsch] ?? '', 'wer' => (string)($eingabe['wer'] ?? '')], 'strlen'));
+            'handy' => $handy, 'passwort' => ['sms' => 'sms', 'birthdate' => 'geb'][$wunsch] ?? '', 'wer' => (string)($eingabe['wer'] ?? '')], 'strlen')
+            + (!empty($eingabe['t2mails']) && is_array($eingabe['t2mails']) ? ['t2med' => ['steht' => ['email' => $eingabe['t2mails']]]] : []));      // steht in T2med schon: dort nicht mehr fragen
         return $this->wahl($row);
     }
 

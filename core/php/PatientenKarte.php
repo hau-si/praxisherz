@@ -9,7 +9,8 @@ namespace Praxisherz\Core;
  * hier noch einmal gesucht (nur sicher: Patientennummer oder Name und Geburtsdatum), eine Kennung aus dem Browser zählt nie.
  */
 final class PatientenKarte {
-    public function __construct(private bool $darf, private bool $fragebogen, private bool $recall = false) {}
+    /** @param \Closure():bool|null $nurGdt Praxis ohne Aufruf aus T2med über FHIR: Neue Kontaktdaten trägt jemand in T2med von Hand ein (Hinweis statt Frage) */
+    public function __construct(private bool $darf, private bool $fragebogen, private bool $recall = false, private ?\Closure $nurGdt = null) {}
 
     /** @return array<string,mixed>|null null = kein Recht oder kein sicherer Treffer */
     public function stand(array $patient): ?array {
@@ -44,7 +45,7 @@ final class PatientenKarte {
         }];
     }
 
-    /** Schritt an der Karte ausführen: notiz (text, sendung) | notiz-weg (kennung) | widerrufen | muendlich (je mit „fuer“ = email | sms | erinnerung) | papier | einw-zurueck | widerrufen (fuer = abrechnung) | versicherung (wert) | heim (heim, bereich) | alles-muendlich | anfordern | anfordern-zurueck | rechnung-post | rechnung-zurueck. Liefert Meldung und neuen Stand. */
+    /** Schritt an der Karte ausführen: notiz (text, sendung) | notiz-weg (kennung) | widerrufen | muendlich (je mit „fuer“ = email | sms | erinnerung) | papier | einw-zurueck | widerrufen (fuer = abrechnung) | versicherung (wert) | heim (heim, bereich) | alles-muendlich | anfordern | anfordern-zurueck | rechnung-post | rechnung-zurueck | t2med-nein, t2med-erledigt, t2med-offen (feld, kennung). Liefert Meldung und neuen Stand. */
     public function aktion(array $in, string $wer, int $rid = 0): array {
         if (!$this->darf) throw new \InvalidArgumentException('Dafür fehlt das Recht auf das Verzeichnis (Einrichtung → Benutzer und Gruppen).');
         $patient = is_array($in['patient'] ?? null) ? $in['patient'] : [];
@@ -111,6 +112,14 @@ final class PatientenKarte {
                 Verzeichnis::rechnungSetzen($rid, '', $wer, null, true);
                 $text = 'Zurückgenommen: Es gilt wieder der bisherige Weg.';
                 break;
+            case 't2med-nein':                  // „In T2med übernehmen?“: für diesen Wert nie wieder fragen | in T2med schon von Hand eingetragen | Rückgängig
+            case 't2med-erledigt':
+            case 't2med-offen':
+                [$feld, $kennung, $stand] = [is_string($in['feld'] ?? null) ? $in['feld'] : '', is_string($in['kennung'] ?? null) ? $in['kennung'] : '', ['t2med-nein' => 'nein', 't2med-erledigt' => 'erledigt', 't2med-offen' => ''][$in['aktion']]];
+                if (!Verzeichnis::t2medSetzen($rid, $feld, $kennung, $stand, $wer)) throw new \InvalidArgumentException('Diese Angabe wurde inzwischen geändert. Bitte die Seite neu laden.');
+                $s = $stand !== '' ? Verzeichnis::rueckSekunden() : 0;
+                return ['meldung' => ['nein' => 'Bleibt in T2med, wie es ist.', 'erledigt' => 'Erledigt.', '' => 'Zurückgenommen.'][$stand],
+                    'rueckgaengig' => $s > 0 ? ['aktion' => 't2med-offen', 'feld' => $feld, 'kennung' => $kennung, 'sekunden' => $s] : null, 'verzeichnis' => $this->beschreiben($e)];
             default:
                 throw new \InvalidArgumentException('Unbekannter Schritt.');
         }
@@ -150,7 +159,9 @@ final class PatientenKarte {
         };
         $alle = Verzeichnis::einwilligungen($e);
         $heim = Verzeichnis::heimVon($e);
-        return [
+        // Handynummer oder E-Mail, die in T2med noch fehlt: fragt core.js, wenn der Patient gerade aus T2med geöffnet ist; bei reinem GDT nur ein Hinweis
+        $t2 = array_map(static fn(array $z): array => ['feld' => $z['feld'], 'was' => Verzeichnis::T2MED_FELDER[$z['feld']], 'wert' => $z['feld'] === 'handy' ? (string)preg_replace('/^\+49(\d{3})/', '0$1 ', $z['wert']) : $z['wert'], 'kennung' => $z['kennung']], Verzeichnis::t2medOffen($e));
+        return ($t2 ? ['t2med' => $t2, 't2med_hand' => $this->nurGdt !== null && ($this->nurGdt)()] : []) + [
             'heim' => $heim ? ['text' => $heim['text'], 'link' => PatientenSeite::PFAD . '?art=fest&id=' . $heim['rid']] : null,
             'versicherung' => (string)$e['versicherung'], 'offen' => Verzeichnis::allesMuendlichFelder($e) !== [], 'geprueft' => self::geprueft($e),
             'sms' => self::kurz($alle['sms'], 'SMS'), 'erinnerung' => self::kurz($alle['erinnerung'], 'Erinnerungen'),

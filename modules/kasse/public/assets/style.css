@@ -129,7 +129,7 @@ svg.ico.gross { width: 30px; height: 30px; }
 .ks-frage dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 8px 0 10px; }
 .ks-frage dt { color: #5c6e69; } .ks-frage dd { margin: 0; font-weight: 600; }
 .ks-frage input { width: 100%; margin: 0 0 10px; }
-.ks-frage { font-size: 14px; } .ks-frage-knoepfe button { padding: 8px 12px; } .ks-frage-knoepfe .text-button { padding: 8px 4px; }
+.ks-frage { font-size: 14px; } .ks-frage-knoepfe button { padding: 8px 12px; } .ks-frage .ks-frage-knoepfe button { min-height: 42px; margin: 0; } .ks-frage-knoepfe .text-button { padding: 8px 4px; }
 .ks-frage .ks-frage-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
 .ks-frage button.danger { background: #c0392b; color: #ffffff; border-color: #c0392b; }
 /* „Rückgängig“ nach dem Verschicken (ksRueck in rueckfrage.js), wie .rueck der Basis */

@@ -16,7 +16,7 @@ namespace Praxisherz\Core;
  */
 final class Verzeichnis {
     public const MAX_PATIENTEN = 200000;
-    public const FASSUNG = 10;
+    public const FASSUNG = 11;
     /** Kennung eines neuen Eintrags: höher als jede, die es gibt oder gab (meta rid_max, Auslöser patient_rid). */
     private const RID_NEU = "(SELECT MAX(COALESCE((SELECT MAX(rid) FROM patienten), 0), COALESCE((SELECT CAST(v AS INTEGER) FROM meta WHERE k = 'rid_max'), 0)) + 1)";
     /** Wünsche des Patienten: Rechnungen, Dokumente, Passwort der verschlüsselten E-Mail. */
@@ -204,6 +204,7 @@ final class Verzeichnis {
      * über die Verrechnungsstelle (einw_abrechnung mit _quelle, _zeit, _wer).
      * Fassung 10 („Heim am Patienten“): anschrift (fester Eintrag und Patient, nur von Hand); am Patienten heim = rid des festen Eintrags, heim_bereich = bid
      * eines Bereichs dieses Heims (0 = nicht angegeben), zimmer. Nur Verweise: Namen, Nummern und Anschrift des Heims stehen allein an dessen Eintrag.
+     * Fassung 11: Tabelle t2med_offen = neue Handynummer oder E-Mail, die in T2med noch fehlt (t2medOffen; stand '' offen | nein | erledigt).
      */
     private static function schema(\PDO $pdo): void {
         $fertig = static fn(): bool => (int)$pdo->query('PRAGMA user_version')->fetchColumn() >= self::FASSUNG;
@@ -257,6 +258,9 @@ final class Verzeichnis {
         // Eine Kennung wird nie wieder vergeben (RID_NEU): Offene Seiten, Verlauf und Lesezeichen des Browsers zeigten sonst auf eine andere Person.
         $pdo->exec("CREATE TRIGGER IF NOT EXISTS patient_rid AFTER DELETE ON patienten WHEN OLD.rid > COALESCE((SELECT MAX(rid) FROM patienten), 0)
             BEGIN INSERT OR REPLACE INTO meta (k, v) VALUES ('rid_max', MAX(OLD.rid, COALESCE((SELECT CAST(v AS INTEGER) FROM meta WHERE k = 'rid_max'), 0))); END");
+        // Fassung 11: gemeinsamer Merker „in T2med übernehmen?“ für alle Module
+        $pdo->exec("CREATE TABLE IF NOT EXISTS t2med_offen (rid INTEGER NOT NULL, feld TEXT NOT NULL, wert TEXT NOT NULL, stand TEXT NOT NULL DEFAULT '', zeit INTEGER NOT NULL, wer TEXT NOT NULL DEFAULT '', PRIMARY KEY (rid, feld, wert))");
+        $pdo->exec('CREATE TRIGGER IF NOT EXISTS patient_t2med_weg AFTER DELETE ON patienten BEGIN DELETE FROM t2med_offen WHERE rid = OLD.rid; END');
         $pdo->exec('PRAGMA user_version = ' . self::FASSUNG);
     }
 
@@ -868,6 +872,8 @@ final class Verzeichnis {
         }
         $db->prepare('UPDATE patienten SET anschrift = ?, heim = ?, heim_bereich = ?, zimmer = ? WHERE rid = ?')->execute([$anschrift, ...$wohntNeu, $rid]);
         if ($wer !== '' && $was) self::vermerk($db, $rid, $wer, implode(', ', array_unique($was)) . ($alt ? ' geändert' : ''), $jetzt);
+        // Für T2med zählt die Handynummer, die gilt – auch eine unter „Telefon“ eingetragene
+        if ($art === 'patient') foreach (['email' => [$mail, (string)($alt['email'] ?? '')], 'handy' => [self::handyVon(['handy' => $handy, 'telefone' => array_column($nummern, 'original')]), $alt ? self::handyVon($alt) : '']] as $feld => [$wert, $davor]) if ($wert !== $davor) self::t2Merken($db, $rid, $feld, $wert, $wer, $jetzt, $alt);
         $db->commit();
         self::vorschauVerwerfen();
         return $rid;
@@ -1577,7 +1583,11 @@ final class Verzeichnis {
             $felder['anfrage_stand'] = $antwort === 'fehler' ? (string)$m['anfrage_grund'] : '';
             if ($antwort === 'fehler') $was[] = 'Fragebogen zur Einwilligung nicht geschickt: ' . self::ANFRAGE_GRUND[(string)$m['anfrage_grund']];
         }
+        // Neue Handynummer oder E-Mail: an der Patientenkarte „in T2med übernehmen?“ – außer die Angabe kommt gerade selbst aus T2med
+        $ausT2med = $nurNummer && !$hand;
+        $t2 = static function () use ($db, $rid, $e, $felder, $m, $modul, $jetzt, $ausT2med): void { self::t2Meldung($db, $rid, $e, $felder, $m, 'Modul ' . $modul, $jetzt, $ausT2med); };
         if (!$felder && $telSchluessel === '') {
+            $t2();
             if ($spaet) self::vermerk($db, $rid, 'Modul ' . $modul, implode(', ', $was), $jetzt);      // nur im Verlauf: warum das „Ja“ nicht gilt
             elseif ($neu && $was) self::vermerk($db, $rid, (self::text($m['wer'] ?? '', 80) !== '' ? self::text($m['wer'], 80) . ' (' . $modul . ')' : 'Modul ' . $modul), implode(', ', $was), $jetzt);
             return $neu ? 'neu' : 'gleich';
@@ -1588,8 +1598,115 @@ final class Verzeichnis {
         $db->prepare('UPDATE patienten SET ' . implode(', ', array_map(fn($f) => "$f = ?", array_keys($felder))) . ' WHERE rid = ?')->execute([...array_values($felder), $rid]);
         if ($telSchluessel !== '') $db->prepare("INSERT INTO telefone (rid, original, schluessel, art) VALUES (?, ?, ?, '')")->execute([$rid, $tel, $telSchluessel]);
         self::vermerk($db, $rid, self::text($m['wer'] ?? '', 80) !== '' ? self::text($m['wer'], 80) . ' (' . $modul . ')' : 'Modul ' . $modul, implode(', ', $was), $jetzt);
+        $t2();
         $db->commit();
         return $neu ? 'neu' : 'ok';
+    }
+
+    // ---- Handynummer und E-Mail, die in T2med noch fehlen (gemeinsamer Merker aller Module, Patientenkarte) ------------------------
+    /** Felder des Merkers und ihr Name in der Frage; Festnetznummern gehören bewusst nicht dazu. */
+    public const T2MED_FELDER = ['handy' => 'Handynummer', 'email' => 'E-Mail-Adresse'];
+
+    /** Kennung eines offenen Werts für die Schritte an der Karte: So zählt ein Klick nur für den Wert, den die Person gesehen hat. */
+    public static function t2Kennung(string $feld, string $wert): string { return substr(hash('sha256', $feld . '|' . $wert), 0, 16); }
+
+    /**
+     * Was für diesen Patienten in T2med noch fehlt, höchstens ein Wert je Feld: feld, wert, kennung, zeit. Nur mit Patientennummer und Geburtsdatum (ohne sie
+     * lässt sich in T2med nichts sicher zuordnen) und nur, was so auch im Verzeichnis gilt. Schon gemeldet, aber noch nicht übernommen: zählt als erledigt.
+     * @return list<array{feld:string,wert:string,kennung:string,zeit:int}>
+     */
+    public static function t2medOffen(array $e): array {
+        $db = self::db();
+        if (!$db || ($e['art'] ?? '') !== 'patient' || ltrim((string)$e['nummer'], '0') === '' || (string)$e['geburt'] === '') return [];
+        $st = $db->prepare("SELECT feld, wert, zeit FROM t2med_offen WHERE rid = ? AND stand = '' ORDER BY feld DESC");
+        $st->execute([(int)$e['rid']]);
+        $o = array_values(array_filter($st->fetchAll(), static fn(array $z): bool => isset(self::T2MED_FELDER[$z['feld']]) && self::t2Gilt($e, (string)$z['feld']) === $z['wert']));
+        if (!$o) return [];
+        $weg = [];
+        foreach (array_slice(@glob(self::$meldungen . '/*.json') ?: [], 0, 200) as $datei) {
+            $m = is_link($datei) ? null : json_decode((string)@file_get_contents($datei, false, null, 0, 16384), true);
+            if (!is_array($m['t2med'] ?? null) || !is_array($m['patient'] ?? null) || !self::dieselbePerson(self::angaben($m['patient']), self::alsAngaben($e))) continue;
+            foreach (self::T2MED_FELDER as $feld => $_) foreach (self::t2Werte($feld, [...(array)($m['t2med']['steht'][$feld] ?? []), $m['t2med']['nein'][$feld] ?? '']) as $w) $weg[$feld . '|' . $w] = true;
+        }
+        return array_values(array_map(static fn(array $z): array => ['feld' => $z['feld'], 'wert' => $z['wert'], 'kennung' => self::t2Kennung($z['feld'], $z['wert']), 'zeit' => (int)$z['zeit']],
+            array_filter($o, static fn(array $z): bool => !isset($weg[$z['feld'] . '|' . $z['wert']]))));
+    }
+
+    /** Hat jemand an der Karte entschieden, dass genau dieser Wert nicht in T2med kommt? (Auch, wenn die Meldung noch auf den Dienst wartet.) */
+    public static function t2medNein(array $e, string $feld, string $wert): bool {
+        $db = self::db();
+        $w = isset(self::T2MED_FELDER[$feld]) ? (self::t2Werte($feld, [$wert])[0] ?? '') : '';
+        if (!$db || $w === '') return false;
+        $st = $db->prepare("SELECT 1 FROM t2med_offen WHERE rid = ? AND feld = ? AND wert = ? AND stand = 'nein'");
+        $st->execute([(int)$e['rid'], $feld, $w]);
+        return (bool)$st->fetchColumn();
+    }
+
+    /** Schritt an der Karte: nein | erledigt | '' (Rückgängig). Liefert false, wenn es diesen Wert dort nicht (mehr) gibt. „Nein“ gilt für genau diesen Wert dauerhaft. */
+    public static function t2medSetzen(int $rid, string $feld, string $kennung, string $stand, string $wer): bool {
+        if (!isset(self::T2MED_FELDER[$feld]) || !in_array($stand, ['', 'nein', 'erledigt'], true)) throw new \InvalidArgumentException('Unbekannter Schritt.');
+        $db = self::schreiben();
+        $st = $db->prepare('SELECT wert, stand FROM t2med_offen WHERE rid = ? AND feld = ?');
+        $st->execute([$rid, $feld]);
+        foreach ($st->fetchAll() as $z) {
+            if (!hash_equals(self::t2Kennung($feld, (string)$z['wert']), $kennung)) continue;
+            if ($z['stand'] === $stand) return true;
+            $db->beginTransaction();
+            $db->prepare('UPDATE t2med_offen SET stand = ?, zeit = ?, wer = ? WHERE rid = ? AND feld = ? AND wert = ?')->execute([$stand, time(), mb_substr($wer, 0, 80), $rid, $feld, $z['wert']]);
+            self::vermerk($db, $rid, $wer, ['' => 'Zurückgenommen: ' . self::T2MED_FELDER[$feld] . ' für T2med wieder offen', 'nein' => self::T2MED_FELDER[$feld] . ' nicht in T2med übernehmen',
+                'erledigt' => self::T2MED_FELDER[$feld] . ' in T2med eingetragen'][$stand]);
+            $db->commit();
+            return true;
+        }
+        return false;
+    }
+
+    /** Der Wert, der für den Patienten gerade gilt (Handynummer notfalls aus seinen Telefonnummern). */
+    private static function t2Gilt(array $e, string $feld): string { return $feld === 'handy' ? self::handyVon($e) : (string)$e['email']; }
+
+    /** Werte eines Felds in der Schreibweise des Verzeichnisses, ohne Ungültiges. @return list<string> */
+    private static function t2Werte(string $feld, array $roh): array {
+        $o = [];
+        foreach (array_slice($roh, 0, 20) as $w) if (is_string($w) && ($x = $feld === 'handy' ? self::handy($w) : self::email($w)) !== '') $o[] = $x;
+        return $o;
+    }
+
+    /** Ein Feld hat jetzt diesen Wert ('' = geleert): Der frühere offene Wert ist hinfällig, der neue offen – außer jemand hat ihn schon mit „Nein“ oder „Erledigt“ beantwortet. */
+    private static function t2Merken(\PDO $db, int $rid, string $feld, string $wert, string $wer, int $jetzt, ?array $alt = null): void {
+        $db->prepare("DELETE FROM t2med_offen WHERE rid = ? AND feld = ? AND stand = '' AND wert <> ?")->execute([$rid, $feld, $wert]);
+        if ($wert === '') return;
+        // Unverändert aus der Liste von T2med, und dort steht die Nummer schon unter den Telefonnummern
+        if ($feld === 'handy' && $alt && $alt['quelle'] === 't2med' && (int)$alt['hand'] === 0 && in_array($wert, self::t2Werte('handy', (array)($alt['telefone'] ?? [])), true)) return;
+        $db->prepare("INSERT OR IGNORE INTO t2med_offen (rid, feld, wert, stand, zeit, wer) VALUES (?, ?, ?, '', ?, ?)")->execute([$rid, $feld, $wert, $jetzt, mb_substr($wer, 0, 80)]);
+    }
+
+    /**
+     * Angaben einer Meldung zu T2med: t2med.steht = {handy: [], email: []} steht dort schon (Frage verschwindet), t2med.offen = {handy, email} fehlt dort nachweislich
+     * (nur, wenn der Wert auch im Verzeichnis gilt), t2med.nein = {handy, email} für diesen Wert nie fragen. Ein geänderter Wert ist auch ohne Angabe offen.
+     */
+    private static function t2Meldung(\PDO $db, int $rid, array $alt, array $felder, array $m, string $wer, int $jetzt, bool $ausT2med): void {
+        $t = is_array($m['t2med'] ?? null) ? $m['t2med'] : [];
+        foreach (self::T2MED_FELDER as $feld => $_) {
+            if (isset($felder[$feld]) && !$ausT2med) self::t2Merken($db, $rid, $feld, $felder[$feld], $wer, $jetzt, $alt);
+            foreach (self::t2Werte($feld, [$t['offen'][$feld] ?? null]) as $w) if ($w === self::t2Gilt($felder + $alt, $feld)) self::t2Merken($db, $rid, $feld, $w, $wer, $jetzt, $alt);
+            foreach (self::t2Werte($feld, [$t['nein'][$feld] ?? null]) as $w)
+                $db->prepare("INSERT INTO t2med_offen (rid, feld, wert, stand, zeit, wer) VALUES (?, ?, ?, 'nein', ?, ?) ON CONFLICT(rid, feld, wert) DO UPDATE SET stand = 'nein', zeit = excluded.zeit, wer = excluded.wer WHERE stand = ''")->execute([$rid, $feld, $w, $jetzt, $wer]);
+            foreach (self::t2Werte($feld, is_array($t['steht'][$feld] ?? null) ? $t['steht'][$feld] : []) as $w) {
+                $weg = $db->prepare("DELETE FROM t2med_offen WHERE rid = ? AND feld = ? AND wert = ? AND stand = ''");
+                $weg->execute([$rid, $feld, $w]);
+                if ($weg->rowCount() > 0 && !isset($felder[$feld])) self::vermerk($db, $rid, $wer, self::T2MED_FELDER[$feld] . ' steht in T2med', $jetzt);
+            }
+        }
+    }
+
+    /** Nach dem Einlesen der Liste aus T2med: Was dort jetzt steht oder im Verzeichnis nicht mehr gilt, ist nicht mehr offen. */
+    private static function t2Abgleich(\PDO $db): void {
+        $weg = $db->prepare("DELETE FROM t2med_offen WHERE rid = ? AND feld = ? AND wert = ? AND stand = ''");
+        $zeilen = $db->query("SELECT o.rid, o.feld, o.wert, p.email AS p_email, i.email, i.nummern FROM t2med_offen o JOIN patienten p ON p.rid = o.rid LEFT JOIN imp i ON i.nummer = p.nummer AND i.nummer <> '' WHERE o.stand = ''")->fetchAll();
+        foreach ($zeilen as $z) {
+            $da = $z['feld'] === 'email' ? [(string)$z['email']] : array_column((array)json_decode((string)$z['nummern'], true), 'original');
+            if (in_array($z['wert'], self::t2Werte((string)$z['feld'], $da), true) || ($z['feld'] === 'email' && $z['wert'] !== $z['p_email'])) $weg->execute([$z['rid'], $z['feld'], $z['wert']]);
+        }
     }
 
     /**
@@ -2061,6 +2178,7 @@ final class Verzeichnis {
         $neuP = $db->prepare("INSERT INTO patienten (rid, id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, t2stand, email, geschlecht) VALUES (" . self::RID_NEU . ", ?, ?, ?, ?, ?, ?, 'patient', 't2med', 0, ?, ?, ?)");
         $aendern = $db->prepare("UPDATE patienten SET vorname = ?, nachname = ?, geburt = ?, suchname = ?, quelle = 't2med', hand = ?, t2stand = ?, email = ?, herkunft = ? WHERE rid = ?");
         $ohneG = $db->prepare("UPDATE patienten SET geschlecht = '', anschrift = '', heim = 0, heim_bereich = 0, zimmer = '' WHERE rid = ?");      // hinter der Nummer steht jetzt jemand anderes
+        $ohneT = $db->prepare('DELETE FROM t2med_offen WHERE rid = ?');
         $merken = $db->prepare("UPDATE patienten SET quelle = 't2med', hand = ?, t2stand = ? WHERE rid = ?");
         $telefone = $db->prepare('SELECT original, art FROM telefone WHERE rid = ? ORDER BY rowid');
         $stapel = $db->prepare("SELECT i.rowid AS zeile, i.nummer, i.vorname, i.nachname, i.geburt, i.nummern, i.stand, i.email, i.geschlecht, p.rid, p.vorname AS p_vorname, p.nachname AS p_nachname, p.geburt AS p_geburt, p.email AS p_email, p.herkunft AS p_herkunft, p.quelle, p.hand, p.t2stand
@@ -2100,7 +2218,7 @@ final class Verzeichnis {
                     $o['geaendert']++;
                     [$mail, $h] = $mailWahl($a['email'], $herkunft, $c['email']);
                     if ($anwenden) {
-                        if (self::anderePerson($a, $c)) { unset($h['geschlecht']); $ohneG->execute([$rid]); }
+                        if (self::anderePerson($a, $c)) { unset($h['geschlecht']); $ohneG->execute([$rid]); $ohneT->execute([$rid]); }
                         $aendern->execute([$c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), 0, $stand, $mail, (string)json_encode((object)$h), $rid]);
                         self::nummernSchreiben($db, $rid, $c['nummern'], $vorwahl);
                     }
@@ -2120,13 +2238,14 @@ final class Verzeichnis {
                 // E-Mail nach der Regel; beim Zusammenführen bleibt die eigene auch ohne vermerkte Herkunft, wenn T2med keine hat
                 [$mail, $h] = $mailWahl($a['email'], $herkunft, $c['email']);
                 if ($wahl === 'beide' && $c['email'] === '' && $a['email'] !== '') $mail = $a['email'];
-                if (self::anderePerson($a, $c)) { unset($h['geschlecht']); $ohneG->execute([$rid]); }
+                if (self::anderePerson($a, $c)) { unset($h['geschlecht']); $ohneG->execute([$rid]); $ohneT->execute([$rid]); }
                 $aendern->execute([$c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), $wahl === 'beide' && (count($nummern) > count($c['nummern']) || $mail !== $c['email']) ? 1 : 0, $stand, $mail, (string)json_encode((object)$h), $rid]);
                 self::nummernSchreiben($db, $rid, $nummern, $vorwahl);
             }
         }
         if ($anwenden) {
             self::geschlechtErgaenzen($db, $zu);
+            self::t2Abgleich($db);
             $db->prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)')->execute(['stand', (string)time()]);
             $db->commit();
         }

@@ -236,7 +236,7 @@ document.addEventListener('click', (e) => {
     // Anderswo entfernt oder neuer Patient aus T2med: der bisherige gilt an diesem Arbeitsplatz auch nicht mehr.
     if (schon && !PH.gilt(schon)) {
       tfPhSetzen(''); schon = '';
-      formPost('/patient-vergessen', {}).then((a) => { if (!a.ok) return; if (PH.lesen()) weiter(); else location.reload(); }).catch(() => {});
+      formPost('/patient-vergessen', {}).then((a) => { if (!a.ok) return; const p = PH.lesen(); if (p && !p.quelle) weiter(); else location.reload(); }).catch(() => {});
       return;
     }
     weiter();

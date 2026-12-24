@@ -55,6 +55,7 @@ if ($path === '/patient-oeffnen') { header('Location: /telefon/patient', true, 3
 if (str_starts_with($path, '/kasse') && (string)getenv('VORSCHAU_KASSE') !== '') {
     putenv('VORSCHAU_DATEN=' . getenv('VORSCHAU_KASSE'));
     putenv('PRAXISHERZ_PATIENTEN_ORDNER=' . $daten . '/patienten');
+    putenv('PRAXISHERZ_PATIENTEN_MELDUNGEN=' . $daten . '/meldungen');
     return require $root . '/scripts/kasse-vorschau/router.php';
 }
 if (!preg_match('#^/(terminzettel|signatur|qm|tasks|telefon|homepage|fragebogen|personal|sono|dokumente)(/|$)#', $path, $m)) { http_response_code(404); echo 'nur /terminzettel, /signatur, /qm, /tasks, /telefon, /homepage, /fragebogen und /personal'; return true; }

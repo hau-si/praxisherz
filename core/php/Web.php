@@ -4984,7 +4984,7 @@ final class Web {
             || !hash_equals(self::moduleCsrf((string)$this->session['csrf'], $modul), is_string($json['csrf'] ?? null) ? $json['csrf'] : '')) {
             return Response::json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         }
-        $karte = new PatientenKarte($this->darfPatienten(), isset($this->patientenNutzer()['fragebogen']) && !$this->liz()->gesperrt('fragebogen'), $this->darfRecall());
+        $karte = new PatientenKarte($this->darfPatienten(), isset($this->patientenNutzer()['fragebogen']) && !$this->liz()->gesperrt('fragebogen'), $this->darfRecall(), $this->nurGdt(...));
         $wer = ($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
         // Nur die Übersicht der Basis nennt den Eintrag über seine Kennung (ihr Patient steht fest, auch ohne Nummer); Module immer über den Patienten
         $rid = $modul === 'core' && is_int($json['rid'] ?? null) ? $json['rid'] : 0;
@@ -5002,6 +5002,19 @@ final class Web {
         } catch (\InvalidArgumentException $e) {
             return Response::json(['error' => $e->getMessage()], 422);
         }
+    }
+
+    /** Arbeitet die Praxis nur mit GDT (kein Modul bekommt Patienten per FHIR-Aufruf)? Dann kann kein Modul Kontaktdaten in T2med ändern. Ohne jede Anbindung: nein. */
+    private function nurGdt(): bool {
+        $st = $this->connections?->status() ?? [];
+        $mit = array_column($this->modules->starters(), 'modul');
+        $gdt = false;
+        foreach (array_keys(T2medZugang::module($this->modules)) as $mid) {
+            $z = T2medZugang::von($st['t2med_zugang'] ?? [], $mid);
+            if (!empty($st['t2med']) && $z['aufruf'] && in_array($mid, $mit, true)) return false;
+            $gdt = $gdt || $z['gdt'];
+        }
+        return $gdt;
     }
 
     private function akteStand(Request $r): Response {

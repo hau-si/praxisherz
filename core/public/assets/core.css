@@ -1939,8 +1939,8 @@ a.pu-z:hover, a.pu-z:focus-visible { background: var(--gruen-1); }
 .schmal .pk-ueb { min-width: 34px; justify-content: center; border: 1px solid var(--grau-5); } .schmal .pk-ueb span { display: none; } .schmal .pk-ueb .ico { width: 18px; height: 18px; }
 .pk-heim { align-self: flex-start; max-width: 100%; font-size: 13px; color: var(--grau-9); text-decoration: none; overflow-wrap: anywhere; }
 .pk-heim:hover { text-decoration: underline; }
-.pk-heimfrage { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 4px 0; font-size: 14px; }
-.pk-heimfrage button { width: auto; min-height: 34px; margin: 0; padding: 5px 12px; font-size: 13px; }
+.pk-heimfrage, .pk-t2med { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 4px 0; font-size: 14px; }
+.pk-heimfrage button, .pk-t2med button { width: auto; min-height: 34px; margin: 0; padding: 5px 12px; font-size: 13px; }
 .pk-notiz { display: flex; align-items: center; gap: 6px; flex: 1 1 200px; order: 5; min-width: 0; padding: 2px 8px; border-radius: 8px; background: var(--gelb-1); color: var(--gelb-6); font-size: 13px; text-decoration: none; }
 .pk-notiz span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pk-notiz small { flex: none; font-size: 12px; }

@@ -42,6 +42,12 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
+### Kontaktdaten nach T2med, Anliegen wählt den Patienten, Adresse aus E-Mail und Beleg (Basis, Telefon, Fragebogen, Signatur, Kasse; Integrationen 1, 2 und 5 vom 23.12.2026, keine Entwürfe gezeigt)
+
+- **Ein Merker für alle:** `Verzeichnis` Fassung 11, Tabelle `t2med_offen` (`t2medOffen|t2medSetzen`, Meldungsfeld `t2med`), Klasse `PraxisherzT2medKontakt` der Modulhilfe, Karte `t2medTeil` in `core.js` (`.pk-t2med`). Nur Handy und E-Mail, nie Festnetz. **Kein Modul fragt mehr selbst nach T2med; vor automatischem Eintragen `erledigt()` bzw. `nein()` fragen.** Module melden immer alle Nummern und Adressen aus T2med (`telefone`, `emails`), nicht nur die erste. „Übernehmen“ ersetzt eine einzige Angabe, bei mehreren kommt die neue dazu. Beschreibung in `docs/MODUL-SCHNITTSTELLE.md` „Kontaktdaten in T2med“. Schreiben können Telefon, Fragebogen, Signatur (`beantworten(…, t2med:)`); Sono, Kasse und Dokumente nur über die Übergabe an eines davon.
+- Telefon: nur das angeklickte Anliegen mit gewähltem oder sicherem Patienten setzt den Patienten des Tabs (`angeklickt`, `data-ph-klick`); Aktion `vorgang-email` (`Verzeichnis::mailFehlt|mailMelden`, nie bei Spam oder `echt = nein`). Kasse: `App::receiptEmailMerken` (Aktion `receipt_email_merken`). **Adresse nur nach Klick, vorhandene nur mit der gesehenen (`bisher`) ersetzen, nie eine Einwilligung daraus.**
+- Tests `tests/php/t2med_kontakt.php`, `modules/telefon/tests/patient_tab.php`, `tests/browser/test_t2med_kontakt.py`. Nicht mit echtem T2med oder GDT, nicht auf der VM.
+
 ### Heim am Patienten (Basis, Dokumente, Telefon; Wunsch des Nutzers 23.12.2026: „ein Klick Heimpatient, dann erweiterte Auswahl“, Fax ans Heim vorausgewählt; Grundlage für eine spätere Seite „Hausbesuche“)
 
 - `Verzeichnis` Fassung 10: `patienten.anschrift|heim (rid)|heim_bereich (bid)|zimmer`; nur Verweise, nie Kopien. **Bereiche behalten beim Speichern ihre `bid`** (vorher neu vergeben). `heime|heimVon|anschriftVon|bewohner|heimSetzen`; Löschen von Heim oder Bereich löst nur die Verweise (`bewohnerLoesen`, Vermerk ohne Inhalte); `speichern` ändert das Heim nur mit `heim_da=1`. Einlesen lässt alles stehen, außer hinter der Nummer steht jemand anderes. Anschrift nur von Hand, nicht aus der CSV.

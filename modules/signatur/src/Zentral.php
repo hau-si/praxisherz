@@ -54,6 +54,10 @@ final class Zentral {
         }
         if (!$m || $nach === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb)) return false;
         $patient = ['nummer' => (string)($v['nummer'] ?? ''), 'vorname' => $vor, 'nachname' => $nach, 'geburtsdatum' => $geb];
+        // Was T2med beim Aufruf schon so hatte, fragt die Patientenkarte nicht noch einmal
+        $alt = (string)($v['patient_id'] ?? '') !== '' ? (array)json_decode((string)($v['kontakt_alt'] ?? ''), true) : [];
+        $steht = array_filter(['handy' => array_filter([$alt['telefon'] ?? ''], 'is_string'), 'email' => array_filter([$alt['email'] ?? ''], 'is_string')], static fn(array $x): bool => array_filter($x) !== []);
+        if ($steht) $m['t2med'] = ['steht' => $steht];
         if ((int)($v['unterschrieben'] ?? 0) > 0) $m['zeit'] = (int)$v['unterschrieben'];     // ein späterer Widerruf geht vor, auch wenn die Meldung erst danach ankommt
         try { return \PraxisherzPatienten::melden(['patient' => $patient, 'anlegen' => true, 'wer' => 'Patient (Unterschrift am Pad)'] + $m); }
         catch (\Throwable) { return false; }
