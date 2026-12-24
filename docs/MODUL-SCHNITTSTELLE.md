@@ -1037,7 +1037,7 @@ Am Anliegen zeigt das Telefon freie Zeiten; vergeben wird nur nach einem Klick. 
 Patienten nehmen auf der Homepage selbst einen Akuttermin und sagen ihn ab. **Grundsatz: Wem die Zeit gehört, der vergibt sie.** Der Kalender sperrt eine Zeit bei sich,
 bevor er sie anbietet; danach entscheidet nur das Plugin „frei oder nicht“, mit einer Datenbank, die jede Zeit genau einmal hergibt. Will die Praxis die Zeit zurück, lässt
 sie sie im nächsten Angebot weg; steht sie danach nicht unter `buchungen`, gehört sie wieder der Praxis. Das Plugin kennt keine Angaben zur Person, nur Geheimtext.
-Gebaut ist der Teil im Plugin (Routen, Tabellen, Seiten); die Gegenseite in den Modulen Homepage und Kalender baut auf dieser Beschreibung auf.
+Plugin: Routen, Tabellen, Seiten. Modul Homepage (`src/Termine.php`): Bote. Modul Kalender (`src/Online.php`): Angebot, Übernahme, SMS.
 
 **Eine Zeit** heißt `platz` = `<Beginn in Sekunden>.<laufende Nummer>` (`^[0-9]{9,11}\.[0-9]{1,12}$`, höchstens 24 Zeichen, nie wiederverwendet) und belegt 1 bis 100
 **Kästchen** (`zellen`, je `^[A-Za-z0-9._:-]{1,32}$`, zum Beispiel `<Spalte>.<Zeit>`). Überlappende Zeiten teilen sich Kästchen; gebucht wird immer alles oder nichts.
@@ -1124,15 +1124,23 @@ erneut prüfen** und vergleicht beide mit den offenen Feldern; passen sie nicht,
   in Adressen oder Protokolle des Webservers. Die Seite nennt weder Tag noch Uhrzeit noch, ob es den Termin gibt.
 - Tests: `modules/homepage/tests/termin-plugin.php` (echte MariaDB über `mariadb.sh`), `termin.test.js`, `tests/browser/test_termin_homepage.py`.
 
-### Austauschordner `homepage_kalender` (vorgesehen, für die Module Homepage und Kalender)
+### Austauschordner `homepage_kalender` (Module Homepage und Kalender)
 
 Dateien 0660, erst mit Endung `.neu` schreiben, dann umbenennen.
 
-- `soll.json` (Kalender → Homepage), ohne Patientendaten: `{format, zeit, folge, buchen, angebot, texte, quittung, frei, dienst}`; `zeit` = Lebenszeichen mindestens jede Minute, `dienst` = öffentlicher
+- `soll.json` (Kalender → Homepage), ohne Patientendaten: `{format, zeit, folge, buchen, zeigen, angebot, texte, quittung, frei, dienst}`; `zeit` = Lebenszeichen mindestens jede Minute, `zeigen` = Kachel zeigen (auch angehalten), `dienst` = öffentlicher
   Schlüssel des Kalenders. Älter als 10 Minuten ⇒ die Homepage überträgt `buchen: false` und ein leeres Angebot.
-- `ist.json` (Homepage → Kalender): `{zeit, ok, meldung, folge, lauf, gilt_bis, buchungen, tabellen, signatur, plugin, zurueckgesetzt, adresse}`; `zeit` = letzter gelungener Lauf.
+- `ist.json` (Homepage → Kalender): `{zeit, ok, meldung, folge, lauf, gilt_bis, buchungen, tabellen, signatur, plugin, zurueckgesetzt, adresse, folge_dort}`; `zeit` = letzter gelungener Lauf, `folge` = bestätigte Fassung des Kalenders (nach einem Fehler,
+  einer verlorenen Antwort oder ohne Lebenszeichen des Kalenders unverändert), `folge_dort` = höchste Fassung, die das Plugin kennt; der Kalender zählt darüber weiter. `zurueckgesetzt` = Lauf, bei dem dort ein älterer Stand lag
+  als schon bestätigt: Der Kalender hält die Online-Buchung an, bis jemand geprüft hat.
 - `eingang/<buchung>.json` (Homepage → Kalender): `{format, buchung, platz, eingang, lesbar, daten}`; `daten` = Base64 von `sodium_crypto_box_seal(Klartext, dienst)`. Das Modul Homepage entschlüsselt nur im
   Arbeitsspeicher und protokolliert nichts davon; der Kalender löscht die Datei, wenn der Termin gespeichert ist.
+
+**Reihenfolge je Lauf:** Homepage legt erst die Eingänge ab, dann `ist.json`; der Kalender übernimmt den Eingang, wertet `ist.json` aus und quittiert erst danach. Bricht etwas an einer Stelle ab, kommt dasselbe noch einmal;
+die Kennung `buchung` macht es unschädlich. Kann das Modul Homepage ein Paket vorübergehend nicht öffnen, bleibt es auf dem Webspace; beschädigte gehen als `lesbar: false` weiter, die Zeit bleibt gesperrt.
+Dienste: `praxisherz-homepage-termine` (Marke `termine.an`, neue Fassung sofort, sonst alle 20 s) und `praxisherz-kalender-online` (Marke `online.an`). Die SMS gehen über den Nachrichten-Ausgang des Kalenders, alle im
+Zwei-Minuten-Takt mit 0 bis 60 Sekunden Zufall. Tests: `modules/homepage/tests/termin.php` (ganzer Weg, verlorene Antworten, zurückgesetzter Webspace, beide Dienste), `modules/kalender/tests/online.php`, `online_gleich.php`,
+`tests/browser/test_termin_ablauf.py`.
 
 ## Zahlen der Praxisbewertung (Fragebogen → QM)
 

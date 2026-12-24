@@ -46,6 +46,19 @@ class Dienstordner(unittest.TestCase):
             pfade = dict(strenge_dienste(mid))[WURZEL / 'modules' / mid / 'systemd' / dienst]
             self.assertIn('-/var/spool/praxisherz/austausch/fragebogen_telefon', pfade.split(), dienst)
 
+    def test_akuttermin_online(self):
+        """Homepage und Kalender tauschen Angebot und Buchungen in beiden Richtungen; der Kalender verschickt dabei auch SMS. Beide Dienste stehen im Manifest."""
+        for mid, dienst in (('homepage', 'praxisherz-homepage-termine'), ('homepage', 'praxisherz-homepage-anfragen'),
+                            ('kalender', 'praxisherz-kalender-online'), ('kalender', 'praxisherz-kalender-pflege')):
+            pfade = dict(strenge_dienste(mid))[WURZEL / 'modules' / mid / 'systemd' / f'{dienst}.service'].split()
+            self.assertIn('-/var/spool/praxisherz/austausch/homepage_kalender', pfade, dienst)
+            if mid == 'kalender':
+                self.assertIn('-/var/spool/praxisherz/nachrichten/kalender', pfade, dienst)
+        for mid in ('homepage', 'kalender'):
+            manifest = (WURZEL / 'modules' / mid / 'module.toml').read_text(encoding='utf-8')
+            for datei in (WURZEL / 'modules' / mid / 'systemd').iterdir():
+                self.assertIn(f'"{datei.name}"', manifest, 'Dienst wird sonst nie eingerichtet')
+
     def test_vorrang_bei_speicher_und_rechenzeit(self):
         """Telefon und Anmeldung gehen vor; was viel rechnet oder viel Speicher hält, weicht zuerst."""
         def wert(pfad, name):

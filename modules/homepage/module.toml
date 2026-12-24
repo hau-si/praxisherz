@@ -12,7 +12,7 @@ description = "WordPress-Homepage der Praxis: eigene Mitteilungen (Impfstoff, fr
 packages = ["php-fpm", "php-cli", "php-sqlite3", "php-curl", "php-zip", "php-mbstring", "python3", "python3-cryptography"]
 user = "ph-homepage"
 data = "/var/lib/praxisherz/homepage"
-services = ["praxisherz-homepage-zeiten.service", "praxisherz-homepage-zeiten.path", "praxisherz-homepage-anfragen.service", "praxisherz-homepage-anfragen.timer"]
+services = ["praxisherz-homepage-zeiten.service", "praxisherz-homepage-zeiten.path", "praxisherz-homepage-anfragen.service", "praxisherz-homepage-anfragen.timer", "praxisherz-homepage-termine.service", "praxisherz-homepage-termine.path"]
 
 [web]
 path = "/homepage"
@@ -51,6 +51,11 @@ purpose = "Online-Anfragen von der Homepage (Rezept, Überweisung, Sonstiges) ve
 [[exchange]]
 module = "personal"
 purpose = "Offene Stellen aus dem Modul Personal auf der Homepage zeigen; Bewerbungen mit Unterlagen an Personal geben"
+
+# Akuttermine online: freie Zeiten des Kalenders zum Plugin bringen, verschlüsselte Buchungen und Absagen von dort versiegelt an den Kalender geben.
+[[exchange]]
+module = "kalender"
+purpose = "Freie Akuttermine aus dem Modul Kalender auf der Homepage anbieten; Buchungen und Absagen an den Kalender geben"
 
 [[exchange]]
 module = "fragebogen"

@@ -1,0 +1,10 @@
+# Praxisherz, Modul homepage: Dienst starten, sobald Akuttermine online buchbar sind.
+[Unit]
+Description=Praxisherz Modul homepage (Akuttermine online: warten)
+
+[Path]
+PathExists=/var/lib/praxisherz/homepage/termine.an
+Unit=praxisherz-homepage-termine.service
+
+[Install]
+WantedBy=multi-user.target

@@ -8,7 +8,7 @@ final class Speicher {
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
     private static int $tiefe = 0;
-    public const VERSION = 2;
+    public const VERSION = 3;
 
     /** Anlässe beim ersten Start (frei änderbar): Name, Symbol der Basis. */
     private const ANLAESSE = [['Erkältung oder Husten', 'virus'], ['Halsschmerzen', 'schmerz'], ['Fieber', 'thermometer'], ['Durchfall oder Erbrechen', 'magen'], ['Bauchschmerzen', 'schmerz'],
@@ -66,6 +66,22 @@ final class Speicher {
         // Termin am Anliegen (Klasse Anliegen): Je Anliegen des Telefons höchstens ein Termin; fuer = Marke des Telefons, nur dort lesbar. uebergaben = Seite „Andere Zeit“
         if ($v < 2) $pdo->exec("CREATE TABLE vorgaenge(vorgang TEXT PRIMARY KEY, termin INT NOT NULL UNIQUE REFERENCES termine(id), fuer TEXT NOT NULL DEFAULT '', fassung INT NOT NULL DEFAULT 0, gemeldet TEXT NOT NULL DEFAULT '') WITHOUT ROWID;
             CREATE TABLE uebergaben(id TEXT PRIMARY KEY, login TEXT NOT NULL, daten TEXT NOT NULL, zeit INT NOT NULL) WITHOUT ROWID");
+        // Akuttermine online (Klassen Online, Klaeren): online = jede Zeit, die je auf der Homepage stand, mit ihren Kästchen; platz = <Beginn>.<nr> kommt nie wieder.
+        // bleibt = einmal vom Team geholt, geht an dem Tag nicht mehr hinaus. online_eingang = schon verarbeitete Buchungen und Absagen; frei = das Plugin darf die Zeit freigeben.
+        // nachrichten.ab = SMS im gemeinsamen Takt, frühestens dann. Der Akuttermin gilt online für heute und den nächsten Termintag (vorlauf_tage 0).
+        if ($v < 3) $pdo->exec("CREATE TABLE online(nr INTEGER PRIMARY KEY AUTOINCREMENT, platz TEXT NOT NULL UNIQUE, terminart TEXT NOT NULL, tag TEXT NOT NULL, beginn INT NOT NULL, ende INT NOT NULL, bis INT NOT NULL,
+                stand TEXT NOT NULL CHECK(stand IN ('angeboten','wird_geholt','geholt','gebucht','gesperrt')), folge INT NOT NULL DEFAULT 0, bleibt INT NOT NULL DEFAULT 0, zellen TEXT NOT NULL, fenster INT NOT NULL DEFAULT 0, kontingent INT NOT NULL DEFAULT 0, wer TEXT NOT NULL DEFAULT '', seit INT NOT NULL);
+            CREATE INDEX online_tag ON online(tag, stand);
+            CREATE TABLE online_eingang(buchung TEXT PRIMARY KEY, art TEXT NOT NULL, termin INT, platz TEXT NOT NULL DEFAULT '', ergebnis TEXT NOT NULL, frei INT NOT NULL DEFAULT 0, zeit INT NOT NULL) WITHOUT ROWID;
+            CREATE INDEX online_eingang_termin ON online_eingang(termin);
+            CREATE TABLE klaeren(id INTEGER PRIMARY KEY AUTOINCREMENT, termin INT, platz TEXT NOT NULL DEFAULT '', buchung TEXT NOT NULL DEFAULT '', grund TEXT NOT NULL, zeit INT NOT NULL, erledigt INT NOT NULL DEFAULT 0, wer TEXT NOT NULL DEFAULT '');
+            CREATE UNIQUE INDEX termine_link ON termine(link_hash) WHERE link_hash IS NOT NULL;
+            ALTER TABLE nachrichten ADD COLUMN ab INT NOT NULL DEFAULT 0;
+            UPDATE terminarten SET vorlauf_tage = 0 WHERE rowid = (SELECT MIN(rowid) FROM terminarten);
+            INSERT OR IGNORE INTO einstellungen(name, wert) SELECT 'online_art', kennung FROM terminarten ORDER BY rowid LIMIT 1");      // online geht vorerst nur die mitgelieferte Terminart
+        // Schlagwörter zu den mitgelieferten Anlässen, die noch so heißen
+        $st = $v < 3 ? $pdo->prepare('INSERT OR IGNORE INTO anliegen_woerter(anliegen, wort, norm) SELECT id, ?, ? FROM anliegen WHERE name = ?') : null;
+        foreach ($st ? Woerter::ANLAESSE : [] as $name => $woerter) foreach ($woerter as $w) $st->execute([$w, Woerter::norm($w), $name]);
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }
 
@@ -107,14 +123,17 @@ final class Speicher {
         self::tun('INSERT INTO verlauf(termin, person, zeit, wer, was, inhalt) VALUES(?, ?, ?, ?, ?, ?)', [$termin, $person, Zeit::jetzt(), mb_substr($wer, 0, 120), $was, $inhalt === '' ? '' : $k->verschluesseln($inhalt, 'termin')]);
     }
 
-    /** Prüfwert (HMAC) zum Wiederfinden ohne Klartext. Der Schlüssel entsteht einmal und liegt verschlüsselt in den Einstellungen. */
-    public static function pruefwert(\PraxisherzModul $k, string $klartext): string {
-        static $schluessel = [];
-        $roh = self::wert('pruefwert');
+    /** Geheimer Wert dieses Kalenders (Hex); entsteht einmal mit $neu und liegt verschlüsselt in den Einstellungen. */
+    public static function geheim(\PraxisherzModul $k, string $name, ?callable $neu = null): string {
+        static $klar = [];
+        $roh = self::wert($name);
         if ($roh === '') {
-            self::tun("INSERT OR IGNORE INTO einstellungen(name, wert) VALUES('pruefwert', ?)", [$k->verschluesseln(bin2hex(random_bytes(32)), 'pruefwert')]);
-            $roh = self::wert('pruefwert');      // ein anderer kann schneller gewesen sein
+            self::tun('INSERT OR IGNORE INTO einstellungen(name, wert) VALUES(?, ?)', [$name, $k->verschluesseln($neu ? $neu() : bin2hex(random_bytes(32)), $name)]);
+            $roh = self::wert($name);            // ein anderer kann schneller gewesen sein
         }
-        return hash_hmac('sha256', $klartext, $schluessel[$roh] ??= $k->entschluesseln($roh, 'pruefwert'));
+        return $klar[$roh] ??= $k->entschluesseln($roh, $name);
     }
+
+    /** Prüfwert (HMAC) zum Wiederfinden ohne Klartext. */
+    public static function pruefwert(\PraxisherzModul $k, string $klartext): string { return hash_hmac('sha256', $klartext, self::geheim($k, 'pruefwert')); }
 }

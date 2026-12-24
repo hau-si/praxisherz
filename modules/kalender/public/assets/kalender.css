@@ -93,6 +93,21 @@ main.modul [hidden] { display: none; }
 .kal-wblock .zeilen { display: grid; gap: 4px; padding: 6px; } .kal-wblock .zeilen > * { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 3px 8px; border-radius: 6px; font-size: 13px; text-decoration: none; overflow-wrap: anywhere; } .kal-wblock .zeilen svg { margin-left: auto; width: 15px; height: 15px; }
 .kal-wt { display: block; padding: 6px 10px; border: 1px solid #cad8d2; border-left: 4px solid var(--pf, #12695d); border-radius: 8px; background: #ffffff; color: #203c43; font-size: 13px; text-decoration: none; } .kal-wt small { display: block; font-size: 12px; color: #5c6e69; } .kal-wt:hover { background: #f1f5f4; }
 .kal-legende { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 16px 0 0; font-size: 13px; color: #5c6e69; } .kal-legende span { display: inline-flex; align-items: center; gap: 6px; } .kal-legende i { width: 20px; height: 14px; border-radius: 4px; } .kal-legende i.frei { border: 1px dashed #2e9a6b; } .kal-legende i.belegt { background: #dce5e2; border: 1px solid #b9c7c3; } .kal-legende i.zu { background: repeating-linear-gradient(135deg, #cad8d2 0 4px, #eef4f1 4px 8px); }
+.kal-wblock .online { color: #1f4f82; background: #e6eefb; }
+.kal-legende i.online { background: #e6eefb; border: 1px solid #2d6aa8; }
+/* Online gebucht: Notschalter, klären, holen */
+.kal-online { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 12px; padding: 8px 12px; border: 1px solid #dce5e2; border-radius: 10px; background: #f1f5f4; font-size: 14px; }
+.kal-online > svg { flex: none; width: 18px; height: 18px; color: #12695d; } .kal-online > span { flex: 1; min-width: 200px; } .kal-online form { margin: 0; } .kal-online button { margin: 0; }
+.kal-online:is(.halt, .gelb, .wartet) { border-color: #ecd28a; background: #fff8e6; } .kal-online:is(.halt, .gelb, .wartet) > svg { color: #886100; }
+.kal-online.rot { border-color: #f0b9a3; background: #fff3ed; } .kal-online.rot > svg { color: #b42318; }
+.kal-klaeren { margin: 0 0 14px; padding: 12px 16px; border: 1px solid #f0b9a3; border-radius: 12px; background: #fff3ed; }
+.kal-klaeren h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 18px; color: #b42318; } .kal-klaeren h2 svg { width: 20px; height: 20px; } .kal-klaeren > p { margin: 2px 0 8px; font-size: 14px; }
+.kal-klaeren ul { list-style: none; margin: 0; padding: 0; } .kal-klaeren li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 8px 0; border-top: 1px solid #f0b9a3; } .kal-klaeren li > div:first-child { flex: 1 1 320px; min-width: 0; overflow-wrap: anywhere; }
+.kal-klaeren .kal-knoepfe { flex-wrap: wrap; } .kal-klaeren button, .kal-klaeren .button { margin: 0; }
+.kal-z.online .kal-wer { color: #1f4f82; }
+.kal-frueher { grid-column: 1 / -1; margin: 0; font-size: 14px; } .kal-formular .kal-frueher { margin-top: 10px; } .kal-frueher button.link { margin: 0; }
+.kal-holt { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 6px 0; padding: 9px 12px; border: 1px solid #ecd28a; border-radius: 10px; background: #fff8e6; font-size: 14px; } .kal-holt button { margin: 0; }
+.kal-holt.err { border-color: #f0b9a3; background: #fff3ed; } .kal-holt.ok { border-color: #a3d0c2; background: #f3faf7; }
 /* Vergeben, verlegen, Angaben */
 .kal-zwei { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: 16px; align-items: start; } .kal-zwei .card { margin: 0; }
 .kal-rechts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; } .kal-rechts .patient-karte { margin: 0; }
@@ -160,3 +175,8 @@ html.kal-gross .kal-gross-fuss { position: sticky; bottom: 0; display: flex; fle
   .kal-wotage label { grid-template-columns: 112px minmax(0, 1fr); }
 }
 form.rueck button { margin: 0; }
+.kal-online-form label.check { align-items: flex-start; } .kal-online-form label.check small { display: block; } .kal-anteil { margin: 8px 0 0; }
+.kal-woerter h3 { margin: 0 0 10px; } .kal-woerter ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; } .kal-woerter li { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 12px; border: 1px solid #dce5e2; border-radius: 999px; background: #ffffff; font-size: 14px; }
+.kal-woerter li form { margin: 0; } .kal-woerter li form button.ib { width: 26px; min-width: 26px; min-height: 26px; padding: 0; height: 26px; margin: 0; border: 0; background: none; } .kal-woerter li button.ib svg { width: 14px; height: 14px; }
+.kal-wort-neu { display: flex; gap: 8px; margin: 0; } .kal-wort-neu input { flex: 1; min-width: 0; margin: 0; } .kal-wort-neu button { margin: 0; }
+.kal-schlagwoerter { grid-column: 1 / -1; flex-basis: 100%; }

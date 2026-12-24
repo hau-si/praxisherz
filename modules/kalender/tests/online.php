@@ -1,0 +1,249 @@
+<?php
+declare(strict_types=1);
+// Akuttermine online, Seite des Kalenders: Angebot, Holen, Buchungen und Absagen aus dem Austauschordner, SMS im gemeinsamen Takt, Anhalten, Umstellung der Datenbank,
+// Abbruch nach jedem Schritt und die Prüfregel „nach außen immer gleich“. Das Modul Homepage ist hier nachgestellt; den ganzen Weg prüft modules/homepage/tests/termin.php.
+// Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
+require __DIR__ . '/hilfe.php';
+require __DIR__ . '/bote.php';
+use PraxisherzKalender\{Belegt, Frei, Klaeren, Nachricht, Oeffnung, Online, Speicher, Tagessperre, Terminarten, Termine, Woerter, Zeit};
+
+$dir = einrichten();
+verbinden($dir);
+Speicher::$data = "$dir/daten";
+$k = modul($dir);
+Terminarten::zeitenSpeichern($k, 'akut', WOCHE);
+$paket = Oeffnung::paket($k);
+
+// ---- Kästchen ohne Termin (an die Homepage gegeben) gelten als belegt ----
+Speicher::tun("INSERT INTO zellen(ressource, spur, zelle, art) VALUES(1, 0, ?, 'homepage')", [intdiv(uhr('2027-01-12', '10:05'), 300)]);
+$p = array_column(Frei::tag('akut', '2027-01-12', $paket)['plaetze'], null, 'uhr');
+check(!$p['10:05']['frei'] && $p['10:00']['frei'] && $p['10:10']['frei'], 'online angebotene Zeit ist fürs Team nicht frei');
+scheitert(fn() => Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-12', '10:05'), 'patient' => MAX], 'x'), Belegt::class, 'nie doppelt vergeben');
+check(Speicher::zahl('SELECT COUNT(*) FROM termine') === 0, 'nichts vergeben');
+Speicher::tun('DELETE FROM zellen');
+
+// ---- Nachgestelltes Modul Homepage mit Plugin: nimmt soll.json an, meldet ist.json, legt versiegelte Eingänge ab ----
+mkdir("$dir/homepage", 0770);
+Online::$austausch = "$dir/homepage";
+$texte = static fn(array $mehr = []): array => ['texte' => ['rueck' => 10, 'praxis' => ['name' => 'Praxis Dr. Beispiel', 'telefon' => '030 23125100']] + $mehr];
+verbinden($dir, [], [], $texte());
+/** Freie Zeiten des Teams. */
+function team(string $tag = '2027-01-12', string $art = 'akut'): array { return array_values(array_map(static fn(array $p): string => $p['uhr'], array_filter(Frei::tag($art, $tag, Oeffnung::paket($GLOBALS['k']))['plaetze'], static fn(array $p): bool => $p['frei']))); }
+function ausgang(): array { return array_map(static fn(string $f): array => (array)json_decode((string)file_get_contents($f), true), glob($GLOBALS['dir'] . '/ausgang/*.json') ?: []); }
+function leeren(): void { array_map('unlink', glob($GLOBALS['dir'] . '/ausgang/*') ?: []); }
+function gruende(): array { $g = array_column(Klaeren::offen(), 'grund'); sort($g); return $g; }
+/** Nie zwei Termine und nie eine angebotene Zeit auf demselben Kästchen; jede angebotene Zeit hat genau ihre Kästchen. */
+function stimmig(string $wo): void {
+    foreach (Speicher::zeilen("SELECT * FROM online WHERE stand IN ('angeboten', 'wird_geholt')") as $z) foreach (json_decode($z['zellen'], true) as [$r, $s, $n]) {
+        $da = Speicher::zeile('SELECT art, termin FROM zellen WHERE ressource = ? AND spur = ? AND zelle = ?', [$r, $s, $n]);
+        check($da && $da['termin'] === null && $da['art'] === 'homepage', "$wo: angebotene Zeit hat ihr Kästchen");
+    }
+    foreach (soll()['angebot'] ?? [] as $a) check(Speicher::zahl("SELECT COUNT(*) FROM online WHERE platz = ? AND stand IN ('angeboten', 'wird_geholt', 'gebucht', 'gesperrt')", [$a['platz']]) === 1, "$wo: nichts steht draußen, was hier nicht belegt ist");
+    check(Speicher::zahl("SELECT COUNT(*) FROM termine WHERE eingeschoben = 0 AND stand IN ('gebucht', 'vorgemerkt') AND id NOT IN (SELECT termin FROM zellen WHERE termin IS NOT NULL)") === 0, "$wo: jeder Termin hat Kästchen");
+}
+$jetzt = Zeit::$jetzt;
+
+// ---- Einschalten: nur mit SMS, Zeiten und beiden Haken; Name und Zeit stehen dabei ----
+check(!is_file("$dir/homepage/soll.json") && Online::schritt($k) === 0 && !is_file(Online::marke()), 'Vorgabe aus: kein Angebot, kein Dienst');
+$ein = ['online' => '1', 'vorlauf_tage' => '0', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'gesperrt' => '1', 'woerter' => '1'];
+scheitert(fn() => Online::speichern($k, 'akut', ['gesperrt' => ''] + $ein, 'Dr. Beispiel'), InvalidArgumentException::class, 'ohne „in T2med gesperrt“');
+scheitert(fn() => Online::speichern($k, 'akut', ['woerter' => ''] + $ein, 'Dr. Beispiel'), InvalidArgumentException::class, 'ohne geprüfte Wörter');
+check(!Online::arten() && !Online::haken('akut') && !Online::woerterHaken(), 'nichts halb gespeichert');
+foreach ([['vorlauf_tage' => '15'], ['vorlauf_min' => '4'], ['homepage_anteil' => '40'], ['vorlauf_tage' => 'x']] as $falsch) scheitert(fn() => Online::speichern($k, 'akut', $falsch + $ein, 'x'), InvalidArgumentException::class, 'geprüft: ' . key($falsch));
+verbinden($dir, [], [], ['nachrichten' => ['sms' => false]] + $texte());
+check(str_contains(scheitert(fn() => Online::speichern(modul($dir), 'akut', $ein, 'x'), InvalidArgumentException::class, 'ohne SMS'), 'SMS'), 'Grund: SMS');
+verbinden($dir, [], [], $texte());
+check(str_contains(Online::speichern($k, 'akut', $ein, 'Dr. Beispiel'), 'eingeschaltet'), 'eingeschaltet');
+check(Online::haken('akut')['name'] === 'Dr. Beispiel' && Online::woerterHaken()['zeit'] === $jetzt && is_file(Online::marke()), 'Haken mit Name und Zeit, Dienst startet');
+// Erst Kontakt, dann Kästchen: Solange die Homepage nicht antwortet, bleibt alles beim Team
+check(soll()['angebot'] === [] && soll()['buchen'] === true && count(team()) === 12, 'ohne Kontakt keine Zeit vergeben');
+check(Online::zustand($k)['art'] === 'wartet', 'Zustand: wartet');
+bote(['plugin' => '0.15.0', 'ok' => false]);
+Online::schritt($k);
+check(soll()['angebot'] === [] && str_contains(Online::zustand($k)['text'], 'aktualisiert'), 'altes Plugin: noch nichts belegt');
+bote(['tabellen' => false]);
+Online::schritt($k);
+check(soll()['angebot'] === [] && Online::zustand($k)['art'] === 'rot', 'Webspace ohne Tabellen: kein Angebot');
+bote();
+Online::schritt($k);
+check(angebot() === ['10:05', '10:15', '10:25', '10:35', '10:45', '10:55'] && team() === ['10:00', '10:10', '10:20', '10:30', '10:40', '10:50'], 'jede zweite Zeit online, die erste beim Team: ' . implode(' ', angebot()));
+check(angebot('2027-01-13') === ['08:05', '08:15', '08:25', '08:35', '08:45', '08:55'] && angebot('2027-01-14') === [], 'heute und der nächste Termintag');
+$a = soll()['angebot'][0];
+check($a['ende'] - $a['beginn'] === 300 && $a['bis'] === $a['beginn'] - 900 && preg_match('/^[0-9]{10}\.[0-9]+$/D', $a['platz']) && count($a['zellen']) === 1, 'Aufbau einer Zeit');
+stimmig('Angebot');
+bote();
+check(Online::zustand($k) === ['art' => 'an', 'text' => 'Online buchbar. Letzter Kontakt zur Homepage 09:00.'], 'Zustand: ' . Online::zustand($k)['text']);
+$s = soll();
+check($s['texte']['telefon'] === '030 23125100' && in_array('atemnot', $s['texte']['notfall'], true) && $s['texte']['krise'] && $s['texte']['anlaesse'][0]['woerter'], 'Texte und Wörter');
+check(!str_contains(json_encode($s, JSON_UNESCAPED_UNICODE), 'Beispiel'), 'keine Namen im Angebot');
+// Folge steigt nur bei Änderungen, das Lebenszeichen auch sonst
+$folge = $s['folge'];
+Zeit::$jetzt += 25;
+Online::schritt($k);
+check(soll()['folge'] === $folge && soll()['zeit'] === Zeit::$jetzt, 'Lebenszeichen ohne neue Fassung');
+Zeit::$jetzt = $jetzt;
+
+// ---- Team vergibt daneben; online Angebotenes nie ohne Holen ----
+scheitert(fn() => Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-12', '10:05'), 'patient' => MAX], 'x'), Belegt::class, 'online angeboten: nicht vergeben');
+Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-12', '10:00'), 'patient' => ['nachname' => 'Musterfrau']], 'x');
+Online::schritt($k);
+check(soll()['folge'] === $folge, 'was das Team vergibt, ändert nichts auf der Homepage');
+
+// ---- Buchung → Termin, SMS im Takt mit Absagelink ----
+$b = bucht('10:25');
+check(Online::schritt($k) === 1 && !glob("$dir/homepage/eingang/*.json"), 'übernommen, Datei weg');
+$t = Termine::eins($k, (int)Speicher::zeile('SELECT termin FROM online_eingang WHERE buchung = ?', [$b])['termin']);
+check($t['uhr'] === '10:25' && $t['quelle'] === 'homepage' && $t['patient']['nachname'] === 'Mustermann' && $t['handy'] === '+491701234567' && $t['anlass'] === 'Husten seit gestern' && $t['au'] !== null && count($t['anliegen']) === 2 && !$t['eingeschoben'], 'Termin vollständig');
+check(!in_array('10:25', angebot(), true) && !in_array('10:25', team(), true) && in_array($b, soll()['quittung'], true) && soll()['frei'] === [], 'Zeit weg, quittiert');
+check(gruende() === [] && $t['handy_von'] === 'patient', 'ohne Verzeichnis keine Frage, Nummer gilt als getippt');
+stimmig('Buchung');
+check(ausgang() === [], 'SMS nicht sofort');
+$n = Speicher::zeile('SELECT * FROM nachrichten WHERE termin = ?', [$t['id']]);
+check((int)$n['ab'] >= $jetzt + 120 && (int)$n['ab'] <= $jetzt + 180, 'nächster Takt plus höchstens eine Minute');
+Zeit::$jetzt = (int)$n['ab'] - 1; Online::schritt($k);
+check(ausgang() === [], 'eine Sekunde vorher noch nicht');
+Zeit::$jetzt++; Online::schritt($k); Online::schritt($k);
+$sms = ausgang();
+check(count($sms) === 1 && preg_match('~^Praxis Dr\. Beispiel: Ihr Termin Di 12\.01\., 10:25 Uhr\. Absagen: https://www\.example\.org/\?pt#([A-Za-z0-9_-]{22})$~D', $sms[0]['text'], $m) === 1, 'SMS: ' . json_encode($sms, JSON_UNESCAPED_UNICODE));
+$code = $m[1];
+check(!str_contains((string)file_get_contents("$dir/daten/kalender.db"), $code), 'der Code steht nirgends');
+leeren();
+
+// Dieselbe Buchung noch einmal (Quittung verloren): nichts doppelt
+eingang($b, $t ? Speicher::zeile('SELECT platz FROM online_eingang WHERE buchung = ?', [$b])['platz'] : '', ['buchung' => $b] + PATIENT);
+Online::schritt($k);
+check(Speicher::zahl("SELECT COUNT(*) FROM termine WHERE quelle = 'homepage'") === 1 && Speicher::zahl('SELECT COUNT(*) FROM nachrichten') === 1, 'kein zweiter Termin, keine zweite SMS');
+
+// ---- Absage über den Link: genau einmal, falscher Code bewirkt nichts ----
+bote();
+sagtAb(str_repeat('A', 22)); sagtAb('../../x'); Online::schritt($k);
+check(Termine::eins($k, $t['id'])['stand'] === 'gebucht', 'falscher Code: nichts geschieht');
+sagtAb($code); Online::schritt($k);
+check(Termine::eins($k, $t['id'])['stand'] === 'abgesagt' && in_array($b, soll()['frei'], true) && in_array('10:25', team(), true), 'abgesagt, Zeit frei');
+sagtAb($code); Online::schritt($k);
+Zeit::$jetzt += 200; Online::schritt($k);
+check(count($sms = ausgang()) === 1 && $sms[0]['text'] === 'Praxis Dr. Beispiel: Ihr Termin Di 12.01., 10:25 Uhr ist abgesagt.', 'eine Bestätigung der Absage');
+leeren();
+bote();
+// Wieder online geht sie erst zur vollen zehnten Minute, gesammelt
+Online::schritt($k);
+check(!in_array('10:25', angebot(), true), 'nicht sofort wieder da');
+Zeit::$jetzt = uhr('2027-01-12', '09:10'); bote(); Online::schritt($k);
+check(in_array('10:25', angebot(), true) && !in_array('10:25', team(), true), 'zur zehnten Minute wieder angeboten');
+bote();
+
+// ---- Holen durch das Team ----
+$h = Online::holen($k, 'akut', uhr('2027-01-12', '10:35'), 'Carla Muster');
+check($h['stand'] === 'wartet' && !in_array('10:35', angebot(), true) && !in_array('10:35', team(), true), 'aus dem Angebot, aber noch nicht beim Team');
+Zeit::$jetzt += 7200 - 3600; Online::schritt($k);
+check(Online::stand($k, 'akut', uhr('2027-01-12', '10:35'))['stand'] === 'wartet', 'ohne Antwort nie von selbst zurück');
+Zeit::$jetzt -= 3600;
+bote();
+$h = Online::stand($k, 'akut', uhr('2027-01-12', '10:35'));
+check($h['stand'] === 'geholt' && in_array('10:35', team(), true), 'bestätigt: gehört dem Team');
+Zeit::$jetzt = uhr('2027-01-12', '09:20'); bote(); Online::schritt($k);
+check(!in_array('10:35', angebot(), true), 'einmal Geholtes bleibt beim Team');
+// Der Patient war schneller: gebucht, bevor das neue Angebot ankam
+$b2 = bucht('10:45', ['nachname' => 'Musterfrau', 'vorname' => 'Lena', 'geburtsdatum' => '1988-02-03']);
+rename("$dir/homepage/eingang/$b2.json", "$dir/$b2.json");       // Paket noch unterwegs
+check(Online::holen($k, 'akut', uhr('2027-01-12', '10:45'), 'x')['stand'] === 'wartet', 'Holen begonnen');
+bote();
+check(Online::stand($k, 'akut', uhr('2027-01-12', '10:45'))['stand'] === 'wartet' && !in_array('10:45', team(), true), 'gebucht gemeldet: nicht freigegeben, obwohl das Paket fehlt');
+rename("$dir/$b2.json", "$dir/homepage/eingang/$b2.json");
+$h = Online::stand($k, 'akut', uhr('2027-01-12', '10:45'));
+check($h['stand'] === 'gebucht' && $h['naechste']['uhr'] === '10:10', 'gerade online vergeben, nächste freie Zeit des Teams: ' . json_encode($h));
+stimmig('Holen');
+
+// ---- Anhalten und weiter ----
+bote();
+Online::anhalten($k, 'Carla Beispiel');
+check(soll()['buchen'] === false && soll()['zeigen'] === true && soll()['angebot'] === [] && Online::halt()['name'] === 'Carla Beispiel', 'angehalten: nichts mehr angeboten');
+check(str_contains(Online::zustand($k)['text'], 'angehalten seit 09:20 (Carla Beispiel)') && str_contains(Online::zustand($k)['text'], 'enden spätestens 09:35'), Online::zustand($k)['text']);
+check(!in_array('10:05', team(), true), 'Zeiten bleiben gesperrt, bis die Homepage bestätigt');
+bote(); Online::schritt($k);
+check(in_array('10:05', team(), true) && !str_contains(Online::zustand($k)['text'], 'spätestens'), 'bestätigt: alles beim Team');
+Online::weiter($k, false);
+check(in_array('10:05', angebot(), true) && !Online::halt(), 'wieder an: gleich wieder angeboten');
+bote();
+
+// ---- Webspace zurückgesetzt: anhalten, bis jemand geprüft hat ----
+bote(['zurueckgesetzt' => 1799740000123]);
+Online::schritt($k);
+check(Online::halt()['grund'] === 'zurueckgesetzt' && soll()['buchen'] === false, 'zurückgesetzt: angehalten');
+scheitert(fn() => Online::weiter($k, false), InvalidArgumentException::class, 'nicht ohne Prüfung');
+Online::weiter($k, true);
+bote(['zurueckgesetzt' => 1799740000123]);
+Online::schritt($k);
+check(!Online::halt(), 'derselbe Fall hält nicht noch einmal an');
+
+// ---- Unlesbar, fehlend, Zeit weg, zu spät ----
+bote();
+$b3 = bucht('10:05');
+eingang($b3, $wp['buchungen'][$b3], null);
+Online::schritt($k);
+check(gruende() === ['unlesbar'] && !in_array('10:05', team(), true) && !in_array('10:05', angebot(), true), 'unlesbar: Zeit gesperrt, zu klären');
+Klaeren::freigeben($k, Klaeren::offen()[0]['id'], 'Carla Muster');
+check(gruende() === [] && in_array('10:05', team(), true) && in_array($b3, soll()['frei'], true), '„Zeit freigeben“');
+bote(); Online::schritt($k);
+// Vertauschte Kennung: Was offen daneben steht, muss zum Inhalt passen
+$b4 = bucht('10:15');
+eingang($b4, $wp['buchungen'][$b4], ['buchung' => bin2hex(random_bytes(16)), 'platz' => $wp['buchungen'][$b4]] + PATIENT);
+Online::schritt($k);
+check(gruende() === ['unlesbar'], 'fremder Inhalt gilt als unlesbar');
+Klaeren::freigeben($k, Klaeren::offen()[0]['id'], 'x');
+bote(); Online::schritt($k);
+// Dritte unlesbare am selben Tag: anhalten
+$b5 = bucht('10:55');
+eingang($b5, $wp['buchungen'][$b5], null);
+Online::schritt($k);
+check(Online::halt()['grund'] === 'unlesbar', 'drei unlesbare: von selbst angehalten');
+Klaeren::freigeben($k, Klaeren::offen()[0]['id'], 'x');
+Online::weiter($k, true); bote(); Online::schritt($k); bote();
+// Buchung steht im Plugin, der Termin fehlt hier (Sicherung zurückgespielt): nach zwei Minuten sperren und melden
+$wp['buchungen'][$fremd = bin2hex(random_bytes(16))] = uhr('2027-01-12', '10:20') . '.9999';
+melden(); Online::schritt($k);
+check(gruende() === [], 'erst abwarten');
+Zeit::$jetzt += 130; bote(); Online::schritt($k);
+check(gruende() === ['fehlt'] && !in_array('10:20', team(), true) && !in_array($fremd, soll()['quittung'], true), 'fehlender Termin: gesperrt, nicht quittiert');
+eingang($fremd, $wp['buchungen'][$fremd], ['buchung' => $fremd, 'platz' => $wp['buchungen'][$fremd], 'nachname' => 'Muster', 'vorname' => 'Eva'] + PATIENT);
+Online::schritt($k);
+check(gruende() === [] && Speicher::zahl("SELECT COUNT(*) FROM termine WHERE beginn = ? AND stand = 'gebucht'", [uhr('2027-01-12', '10:20')]) === 1, 'kommt das Paket doch, wird es ein Termin');
+// Zeit gehört der Homepage nicht mehr („Zeiten zurücknehmen“), dann kommt doch noch eine Buchung: eingeschoben, zu klären
+$p = $wp['angebot'][array_key_last($wp['angebot'])];
+$vorher = soll()['angebot'];
+check(Online::zuruecknehmen($k, 'Dr. Beispiel') === count($vorher) && soll()['angebot'] === [], 'Zeiten zurückgenommen');
+$b6 = bucht(Zeit::uhrVon($p['beginn']), ['nachname' => 'Spät'], Zeit::tagVon($p['beginn']));
+Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => $p['beginn'], 'patient' => ['nachname' => 'Schneller']], 'x');
+Online::schritt($k);
+check(gruende() === ['platz'] && Speicher::zahl('SELECT eingeschoben FROM termine WHERE id = (SELECT termin FROM online_eingang WHERE buchung = ?)', [$b6]) === 1, 'eingeschoben und zu klären, nie still verloren');
+Klaeren::erledigt(Klaeren::offen()[0]['id'], 'Eva Muster');
+check(gruende() === [] && Speicher::zahl("SELECT COUNT(*) FROM klaeren WHERE wer = 'Eva Muster' AND erledigt > 0") === 1, 'erledigt mit Name und Zeit');
+Online::weiter($k, false); bote(); Online::schritt($k); bote();
+
+// ---- Tagessperre, Schließung, geänderte Zeiten, Höchstzahl, Anteile ----
+Tagessperre::setzen('2027-01-13', true, 'x');
+Online::schritt($k);
+check(angebot('2027-01-13') === [] , 'gesperrter Tag: nichts online');
+Tagessperre::setzen('2027-01-13', false, 'x');
+bote(); Online::schritt($k);
+Terminarten::zeitenSpeichern($k, 'akut', ['mi' => '8-9:30'] + WOCHE);
+Zeit::$jetzt = uhr('2027-01-12', '09:31'); bote(); Online::schritt($k);
+check(max(angebot('2027-01-13')) === '08:45' && Online::unbestaetigt('akut') === 'Mittwoch 08:00–09:30', 'neue Zeiten erst nach dem Haken: ' . Online::unbestaetigt('akut') . ' ' . implode(' ', angebot('2027-01-13')));
+Online::speichern($k, 'akut', $ein, 'Dr. Beispiel');
+check(max(angebot('2027-01-13')) === '09:25' && Online::unbestaetigt('akut') === '', 'bestätigt: gleich dabei');
+Terminarten::zeitenSpeichern($k, 'akut', WOCHE, 6);
+bote(); Online::schritt($k); bote(); Online::schritt($k); Online::weiter($k, false); bote(); Online::schritt($k);
+check(count(angebot('2027-01-13')) <= 3, 'höchstens der Anteil der Höchstzahl: ' . count(angebot('2027-01-13')));
+for ($i = 0; $i < 2; $i++) Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-13', "08:{$i}0"), 'patient' => ['nachname' => "Muster$i"]], 'x');
+scheitert(fn() => Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-13', '08:30'), 'patient' => ['nachname' => 'Zuviel']], 'x'), Belegt::class, 'online Angebotenes zählt zur Höchstzahl');
+Terminarten::zeitenSpeichern($k, 'akut', WOCHE);
+stimmig('Höchstzahl');
+foreach ([33 => 4, 50 => 6, 67 => 8] as $anteil => $zahl) check(Online::beispiel(['homepage_anteil' => $anteil] + Terminarten::eine('akut'), $paket)['online'][$anteil] === $zahl, "Anteil $anteil: $zahl von 12");
+
+// ---- Kontakt weg: gelb, rot; nichts Neues hinaus ----
+bote(); Online::schritt($k); bote();
+Zeit::$jetzt += 200; Online::schritt($k);
+check(Online::zustand($k)['art'] === 'gelb', 'gelb nach drei Minuten');
+Zeit::$jetzt += 800; Online::schritt($k);
+check(Online::zustand($k)['art'] === 'rot' && str_contains(Online::zustand($k)['text'], 'nichts mehr buchbar'), 'rot nach 15 Minuten');
+echo "Online: ok\n";

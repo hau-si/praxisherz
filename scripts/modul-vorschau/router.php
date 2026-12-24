@@ -161,6 +161,8 @@ putenv('PRAXISHERZ_TELEFON_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_telefo
 putenv('PRAXISHERZ_AUSTAUSCH_TELEFON=' . $daten . '/austausch/fragebogen_telefon');
 putenv('PRAXISHERZ_TELEFON_KALENDER=' . $daten . '/austausch/kalender_telefon');   // „Termin geben“ am Anliegen (Telefon und Kalender)
 putenv('PRAXISHERZ_KALENDER_TELEFON=' . $daten . '/austausch/kalender_telefon');
+putenv('PRAXISHERZ_KALENDER_HOMEPAGE=' . $daten . '/austausch/homepage_kalender');   // „Online buchen“ (nur mit VORSCHAU_KALENDER_ONLINE=1 beim Anlegen)
+putenv('PRAXISHERZ_HOMEPAGE_KALENDER=' . $daten . '/austausch/homepage_kalender');
 putenv('PRAXISHERZ_PERSONAL_AUSTAUSCH=' . $daten . '/austausch/personal_tasks');
 putenv('PRAXISHERZ_TASKS_AUSTAUSCH=' . $daten . '/austausch/personal_tasks');
 putenv('PRAXISHERZ_PERSONAL_AUSTAUSCH_HOMEPAGE=' . $daten . '/austausch/homepage_personal');   // Stellen, Lehrplätze und Bewerbungen
@@ -202,6 +204,14 @@ if ($modul === 'kalender') {
     date_default_timezone_set('Europe/Berlin');
     require_once $root . '/core/php/modul/Praxisherz.php';
     $GLOBALS['kal_test_modul'] = new PraxisherzModul('kalender', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel', $druckerliste);
+    // Statt der Dienste der Module Homepage und Kalender: bei jedem Aufruf einmal austauschen
+    if (is_dir($daten . '/austausch/homepage_kalender')) {
+        $vk = $GLOBALS['kal_test_modul'];
+        require_once $root . '/modules/kalender/src/bootstrap.php';
+        require_once __DIR__ . '/kalender-homepage.php';
+        kalender_homepage();
+        PraxisherzKalender\Online::schritt($vk);
+    }
 }
 if ($modul === 'personal') {
     require_once $root . '/core/php/modul/Praxisherz.php';

@@ -345,7 +345,7 @@ final class Ansicht {
         // Ein Bereich je Thema: Schalter und die Texte dazu
         $thema = static fn(string $id, string $titel, string $symbol, string $teile): string => '<section class="einst-thema" id="' . $id . '" data-titel="' . $titel . '" data-symbol="' . $symbol . '">' . $teile . '</section>';
         return $o . '<div data-einst>' . $thema('g-verbindung', 'Verbindung', 'link', $v . self::texteTeil('kasten'))
-            . $thema('g-anfrage', 'Online-Anfrage', 'eingang', self::anfrageKarte() . '<span id="texte"></span>' . self::texteTeil('anfrage'))
+            . $thema('g-anfrage', 'Online-Anfrage', 'eingang', self::anfrageKarte() . self::akutKarte() . '<span id="texte"></span>' . self::texteTeil('anfrage'))
             . $thema('g-bewertung', 'Praxis bewerten', 'stern', self::bewertungKarte() . self::texteTeil('bewertung'))
             . $thema('g-oeffnungszeiten', 'Öffnungszeiten', 'uhr', self::texteTeil('oeffnung') . self::texteTeil('urlaub'))
             . $thema('g-stellen', 'Stellen und Lehrpraxis', 'team', self::stellenKarte() . self::texteTeil('stellen'))
@@ -476,6 +476,15 @@ final class Ansicht {
         $s = Bewerbungen::stand();
         if ($s && $s['meldung'] !== 'aus') $o .= '<p class="' . ($s['ok'] ? 'muted' : 'error') . '">Zuletzt abgeholt: ' . self::h(date('d.m.Y, H:i', (int)$s['zeit'])) . ' Uhr' . ($s['ok'] ? '' : ' – ' . self::h((string)$s['meldung'])) . '</p>';
         return $o . '<p class="muted hp-klein">Bitte die Datenschutzerklärung der Homepage um das Bewerbungsformular ergänzen.</p></section>';
+    }
+
+    /** Akuttermin online: nur Anzeige, eingestellt wird im Modul Kalender. */
+    private static function akutKarte(): string {
+        $z = Termine::zustand();
+        return '<section class="card" id="akuttermin" data-symbol="kalender"><h2>Akuttermin online</h2><p>' . ($z['art'] === 'aus' ? '' : '<span class="tag ' . $z['art'] . '">' . ($z['art'] === 'ok' ? 'läuft' : 'prüfen') . '</span> ') . self::h($z['text']) . '</p>'
+            . (self::installiert('kalender') ? '<p>Zeiten, Anlässe und Notfallwörter stehen im <a href="/kalender/einstellungen#online">Kalender → Einstellungen → Online buchen</a>.</p>'
+                : '<p class="hp-voraus">Dafür braucht es das Modul Kalender. ' . hp_modul()->ziel('modul', 'kalender', 'Kalender installieren') . '</p>')
+            . '<p class="muted hp-klein">Die Kachel „Ich bin akut krank“ erscheint von selbst im Fenster der Online-Anfrage. Auf eine eigene Seite kommt sie mit dem Kurzcode <code>[praxisherz_termin]</code>.</p></section>';
     }
 
     /** Einrichtung der Online-Anfrage (Rezept, Überweisung, Sonstiges); die Anfragen erscheinen im Modul Telefon unter „Anliegen“. */

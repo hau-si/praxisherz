@@ -25,8 +25,8 @@ final class WocheAnsicht extends Ansicht {
             . ($mo !== Zeit::montag(Zeit::heute()) ? '<a class="button secondary small" href="' . self::a('/woche') . '">Diese Woche</a>' : '')
             . '<form method="get" action="' . self::a('/woche') . '" class="kal-datum"><input type="date" name="tag" value="' . $tag . '" aria-label="Woche wählen" title="Woche wählen" data-kal-datum></form></div>'
             . '<div class="kal-wo sp-' . count($spalten) . '">' . implode('', $spalten) . '</div>'
-            . '<p class="kal-legende"><span><i class="frei"></i>frei: anklicken und vergeben</span><span><i class="belegt"></i>vergeben: anklicken und ansehen</span><span><i class="zu"></i>geschlossen oder gesperrt</span></p></section>'
-            . '<p hidden data-kal-stand="' . self::a('/stand') . '" data-kal-jetzt="' . TagAnsicht::stand() . '"></p>';
+            . '<p class="kal-legende"><span><i class="frei"></i>frei: anklicken und vergeben</span><span><i class="belegt"></i>vergeben: anklicken und ansehen</span>' . (Online::arten() ? '<span><i class="online"></i>online angeboten</span>' : '') . '<span><i class="zu"></i>geschlossen oder gesperrt</span></p></section>'
+            . '<p hidden data-kal-stand="' . self::a('/stand') . '" data-kal-jetzt="' . TagAnsicht::stand($k) . '"></p>';
     }
 
     /** @return array{html:string, etwas:bool} */
@@ -72,6 +72,7 @@ final class WocheAnsicht extends Ansicht {
                 unset($termine[$t['id']]);
                 $o .= $kurz ? '<a class="belegt ' . $t['stand'] . '" href="' . self::ziel($t) . '" title="' . $t['uhr'] . ' ' . self::h($t['name']) . '" aria-label="' . $t['uhr'] . ' ' . self::h($t['name']) . '">' . $uhr . '</a>' : '<a class="belegt ' . $t['stand'] . '" href="' . self::ziel($t) . '"><b>' . $uhr . '</b> ' . self::h($t['name']) . '</a>';
             } elseif ($p['frei']) $o .= '<a class="frei" href="' . self::a('/vergeben?art=' . $a['kennung'] . '&beginn=' . $p['beginn']) . '" aria-label="' . $p['uhr'] . ' frei, eintragen">' . ($kurz ? $uhr : '<b>' . $uhr . '</b> frei' . self::ico('plus')) . '</a>';
+            elseif ($p['online']) $o .= '<span class="online" title="' . $p['uhr'] . ' online angeboten">' . ($kurz ? $uhr : '<b>' . $uhr . '</b> online angeboten') . '</span>';
             elseif ($kurz || $p['grund'] !== 'belegt') $o .= '<span class="nicht" title="' . $p['uhr'] . ' ' . self::h($p['grund']) . '">' . ($kurz ? $uhr : '<b>' . $uhr . '</b> ' . self::h($p['grund'])) . '</span>';
         }
         return '<div class="kal-wblock pf-' . (int)$a['farbe'] . '"><p>' . self::ico((string)$a['symbol']) . '<strong>' . self::h((string)$a['name']) . '</strong><span>' . Zeit::uhr($x['von']) . '–' . Zeit::uhr($x['bis']) . ($vorbei ? '' : ' · ' . ($frei ? $frei . ' frei' : 'nichts frei')) . '</span></p><div class="' . ($kurz ? 'raster' : 'zeilen') . '">' . $o . '</div></div>';

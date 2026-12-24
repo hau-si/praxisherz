@@ -30,4 +30,4 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/praxisherz/homepage -/var/spool/praxisherz/austausch/homepage_telefon -/var/spool/praxisherz/austausch/homepage_personal -/var/spool/praxisherz/google/homepage -/var/spool/praxisherz/arbeitsplatz/homepage
+ReadWritePaths=/var/lib/praxisherz/homepage -/var/spool/praxisherz/austausch/homepage_telefon -/var/spool/praxisherz/austausch/homepage_personal -/var/spool/praxisherz/austausch/homepage_kalender -/var/spool/praxisherz/google/homepage -/var/spool/praxisherz/arbeitsplatz/homepage

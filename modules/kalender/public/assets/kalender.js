@@ -370,6 +370,55 @@
     }, true);
   })();
 
+  // ---- Online angebotene Zeit holen: Die Homepage muss erst bestätigen, dass sie niemand gebucht hat (höchstens fünf Sekunden)
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('button[data-kal-holen]') : null;
+    if (!b) return;
+    e.preventDefault();
+    var uhr = b.getAttribute('data-uhr'), beginn = b.getAttribute('data-beginn'), ziel = b.getAttribute('data-ziel'), ende = Date.now() + 5000;
+    var ort = b.closest('li, p, .kal-knoepfe') || b, alt = ort.parentNode.querySelector('.kal-holt'), satz = neu(ort.tagName === 'LI' ? 'li' : 'div', '', 'kal-holt');
+    if (alt) alt.remove();
+    satz.setAttribute('role', 'status');
+    ort.after(satz);
+    function sagen(text, art, knopf) { satz.replaceChildren(neu('span', text)); satz.className = 'kal-holt ' + (art || ''); if (knopf) satz.appendChild(knopf); b.disabled = art === 'holt'; }
+    function fertig() { if (ort.tagName === 'P') ort.hidden = true; else b.remove(); setTimeout(function () { satz.remove(); }, 60000); }      // danach darf die Liste sich wieder selbst erneuern
+    function anfragen(was) {
+      return fetch(b.getAttribute('data-kal-holen') + was, { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ 'praxisherz-csrf': b.getAttribute('data-csrf'), art: b.getAttribute('data-art'), beginn: beginn }) }).then(function (r) { return r.json(); }).then(function (d) {
+        if (d.error) { sagen(d.error, 'err'); return; }
+        if (d.stand === 'geholt') { da(d); return; }
+        if (d.stand !== 'wartet') { sagen(uhr + ' wurde gerade online gebucht. Es wurde nichts vergeben.' + naechste(d, ' Nächste freie Zeit: '), 'err'); fertig(); return; }
+        if (Date.now() < ende) { setTimeout(function () { anfragen('stand').catch(weg); }, 500); return; }
+        var k = neu('button', 'Trotzdem um ' + uhr + ' einschieben', 'secondary small');
+        k.type = 'button'; k.setAttribute('data-frage', 'Vielleicht kommen zwei Patienten. Einschieben?');
+        k.addEventListener('click', einschieben);
+        sagen('Die Homepage antwortet gerade nicht.' + naechste(d, ' Sofort frei: '), 'err', k);
+      });
+    }
+    function naechste(d, vorn) { return d.naechste ? vorn + (d.naechste.nah === 'Heute' ? '' : d.naechste.nah + ', ') + d.naechste.uhr + '.' : ''; }
+    function weg() { sagen('Das ließ sich gerade nicht prüfen. Bitte noch einmal versuchen.', 'err'); }
+    /** Gehört jetzt dem Team: weiter zum Vergeben, oder hier als gewählte Zeit */
+    function da(d) {
+      if (ziel) { location.assign(ziel); return; }
+      var gruppe = eins('[data-kal-h=""]'), k = kachel({ beginn: beginn, wann: d.wann, uhr: uhr }, true), tag = neu('small', b.textContent.replace(/^.*?: |, .*$/g, ''));
+      k.insertBefore(tag, k.lastChild);
+      alle('[data-kal-h]').forEach(function (g) { g.hidden = g !== gruppe; });
+      alle('p', gruppe).forEach(function (p) { p.remove(); });
+      gruppe.insertBefore(k, gruppe.firstChild);
+      sagen(uhr + ' gehört jetzt Ihnen. Bitte noch vergeben.', 'ok'); fertig(); wannZeigen();
+    }
+    function einschieben() {
+      if (ziel) { location.assign(ziel + '&trotz=einschieben'); return; }
+      var ein = eins('[data-kal-ein]');
+      eins('[data-kal-andere]').open = true; eins('[data-kal-tag]').value = b.getAttribute('data-tag'); eins('[data-kal-uhr]').value = uhr; ein.checked = true;
+      wannZeigen(); satz.remove();
+    }
+    sagen(uhr + ' wird geholt …', 'holt');
+    anfragen('holen').catch(weg);
+  });
+
+  // ---- Online buchen: Beispiel zum gewählten Anteil
+  alle('[data-kal-anteil]').forEach(function (r) { r.addEventListener('change', function () { alle('[data-kal-anteil-text]').forEach(function (x) { x.hidden = x.getAttribute('data-kal-anteil-text') !== r.value; }); }); });
+
   // ---- Frisch vergebener oder gesuchter Termin im Bild
   var wahlZeile = eins('.kal-z.wahl');
   if (wahlZeile && /[?&]ok=/.test(location.search)) wahlZeile.scrollIntoView({ block: 'nearest' });
@@ -379,7 +428,7 @@
   if (stand) setInterval(function () {
     if (document.hidden) return;
     var a = document.activeElement;
-    if ((a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || eins('main details.plus-menue[open], main .kal-allen[open], .loeschen-frage, .kal-dazu input:checked, form.rueck, .ph-hand:not([hidden])')) return;
+    if ((a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || eins('.kal-holt, main details.plus-menue[open], main .kal-allen[open], .loeschen-frage, .kal-dazu input:checked, form.rueck, .ph-hand:not([hidden])')) return;
     fetch(stand.getAttribute('data-kal-stand'), { credentials: 'same-origin', headers: { 'X-Praxisherz-Hintergrund': '1' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d || !d.stand || d.stand === stand.getAttribute('data-kal-jetzt')) return;
       var u = new URL(location.href);

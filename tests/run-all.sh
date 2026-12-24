@@ -269,6 +269,8 @@ php modules/kalender/tests/sms.php
 php modules/kalender/tests/seiten.php
 php modules/kalender/tests/wunsch.php
 php modules/kalender/tests/anliegen.php
+php modules/kalender/tests/online.php
+php modules/kalender/tests/online_gleich.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/kalender/module.toml | head -1)" modules/kalender/VERSION || { echo 'modules/kalender/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/kalender/bin/*; do sh -n "$h"; done
 fi
@@ -283,6 +285,7 @@ if command -v node >/dev/null; then php modules/homepage/tests/anfrage.php; node
 php modules/homepage/tests/aktualisierung.php
 # Akuttermine: gleichzeitige Buchungen gegen eine echte MariaDB (eigener Ordner, nur Socket); ohne MariaDB überspringt sich dieser Teil selbst.
 php modules/homepage/tests/termin-plugin.php
+php modules/homepage/tests/termin.php
 sh -n modules/homepage/tests/mariadb.sh
 if command -v node >/dev/null; then node modules/homepage/tests/termin.test.js; fi
 if command -v node >/dev/null; then PRAXISHERZ_MLKEM_REIN=1 php modules/homepage/tests/anfrage.php; fi
@@ -373,6 +376,7 @@ python3 -B -m unittest tests/browser/test_aushang.py
 python3 -B -m unittest tests/browser/test_stellen_homepage.py
 python3 -B -m unittest tests/browser/test_homepage_urlaub.py
 python3 -B -m unittest tests/browser/test_termin_homepage.py
+python3 -B -m unittest tests/browser/test_termin_ablauf.py
 python3 -B -m unittest tests/browser/test_stellen_personal.py
 python3 -B -m unittest tests/browser/test_verbandbuch.py
 fi
@@ -388,6 +392,7 @@ python3 -B -m unittest tests/browser/test_sono.py
 python3 -B -m unittest tests/browser/test_signatur_vorgaenge.py
 python3 -B -m unittest tests/browser/test_daten_pruefen.py
 python3 -B -m unittest tests/browser/test_kalender.py
+python3 -B -m unittest tests/browser/test_kalender_online.py
 python3 -B -m unittest tests/browser/test_termin_anliegen.py
 python3 -B -m unittest tests/browser/test_kuehlschrank.py
 python3 -B -m unittest tests/browser/test_fehlerbuch.py

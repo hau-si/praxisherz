@@ -18,7 +18,7 @@ final class EinstAnsicht extends Ansicht {
         $o .= '<div class="vg-chips kal-arten">';
         foreach ($arten as $a) $o .= '<a class="vg-chip' . ($art && $a['kennung'] === $art['kennung'] ? ' on" aria-current="true' : '') . '" href="' . self::a('/einstellungen?art=' . $a['kennung']) . '#zeiten">' . self::ico((string)$a['symbol']) . self::h((string)$a['name']) . ((int)$a['aktiv'] ? '' : ' (aus)') . '</a>';
         $o .= '<a class="vg-chip' . ($art ? '' : ' on" aria-current="true') . '" href="' . self::a('/einstellungen?art=neu') . '#zeiten">' . self::ico('plus') . 'Neue Terminart</a></div>' . ($art ? self::art($k, $art) : self::neu()) . '</details>';
-        return $o . self::anlaesse($arten)
+        return $o . self::online($k) . self::anlaesse($arten) . self::woerter()
             . '<details class="fold" id="aufbewahrung" data-symbol="archiv"><summary><h2>Aufbewahrung</h2></summary><p>Vergangene Termine werden mit Patient, Anlass und Verlauf von selbst gelöscht. In der Akte in T2med steht davon nichts.</p>'
             . self::form('aufbewahrung', [], '<label>Löschen nach Tagen<input type="number" name="tage" min="1" max="' . Pflege::TAGE_MAX . '" value="' . Pflege::tage() . '"></label><button>Speichern</button>', 'kal-schmal') . '</details></div>';
     }
@@ -51,6 +51,55 @@ final class EinstAnsicht extends Ansicht {
         return self::form('art-speichern', ['art' => ''], '<h3>Neue Terminart</h3><p class="muted">Die Zeiten tragen Sie im nächsten Schritt ein.</p>' . self::felder(['name' => '', 'dauer' => 15, 'hinweis' => '', 'farbe' => 2, 'symbol' => 'kalender']) . '<button class="primary">Anlegen</button>', 'kal-schmal kal-einst');
     }
 
+    // ---- Online buchen ----------------------------------------------------------------------------------------------
+
+    private static function gesetzt(?array $h): string { return $h ? '<small class="muted">Bestätigt am ' . Zeit::datum(Zeit::tagVon($h['zeit'])) . substr(Zeit::tagVon($h['zeit']), 0, 4) . ', ' . Zeit::uhrVon($h['zeit']) . ' von ' . self::h($h['name']) . '</small>' : ''; }
+
+    private static function online(\PraxisherzModul $k): string {
+        $a = Terminarten::eine(Online::art());
+        if (!$a) return '';
+        $art = (string)$a['kennung']; $an = (int)$a['online'] === 1;
+        $o = '<details class="fold" id="online" data-symbol="bildschirm" open><summary><h2>Online buchen</h2></summary>' . TagAnsicht::online($k)
+            . '<p>Patienten buchen ' . self::h((string)$a['name']) . 'e selbst auf Ihrer Homepage. Bestätigt wird per SMS, mit Link zum Absagen. Andere Terminarten kommen später.</p>';
+        $h = Online::halt();
+        $weg = Speicher::zahl("SELECT COUNT(*) FROM online WHERE stand IN ('angeboten', 'wird_geholt') AND ende > ?", [Zeit::jetzt()]);
+        if ($weg && ($h || in_array(Online::zustand($k)['art'], ['gelb', 'rot'], true))) $o .= '<div class="kal-hinweis" role="note">' . self::ico('uhr') . '<div>' . self::n($weg, 'Zeit gehört', 'Zeiten gehören') . ' noch der Homepage. Sobald sie antwortet, kommen sie von selbst zurück. Antwortet sie lange nicht, können Sie sie zurücknehmen. Kommt danach doch noch eine Buchung an, steht sie unter „Bitte klären“.</div>'
+            . self::form('online-zuruecknehmen', [], '<button class="secondary small" data-frage="Zeiten zurücknehmen?">Zeiten zurücknehmen</button>', 'inline') . '</div>';
+        if (!$an && ($grund = Online::geht($k, $art)) !== '') return $o . '<div class="kal-hinweis" role="note">' . self::ico('info') . '<div>' . self::h($grund) . '</div></div></details>';
+        $tage = '<option value="0"' . ((int)$a['vorlauf_tage'] === 0 ? ' selected' : '') . '>heute und am nächsten Termintag</option>';
+        for ($i = 1; $i <= Online::TAGE_MAX; $i++) $tage .= '<option value="' . $i . '"' . ((int)$a['vorlauf_tage'] === $i ? ' selected' : '') . '>' . ($i === 1 ? 'heute und morgen' : 'heute und die nächsten ' . $i . ' Tage') . '</option>';
+        $b = Online::beispiel($a, Oeffnung::paket($k));
+        $chips = $satz = '';
+        foreach (Online::ANTEILE as $n => $text) {
+            $da = (int)$a['homepage_anteil'] === $n;
+            $chips .= self::chip('radio', 'homepage_anteil', (string)$n, $text, $da, ' data-kal-anteil');
+            if ($b) $satz .= '<span data-kal-anteil-text="' . $n . '"' . ($da ? '' : ' hidden') . '>' . Zeit::nah($b['tag']) . ' ' . $b['zahl'] . ' Zeiten: <strong>' . $b['online'][$n] . ' online, ' . ($b['zahl'] - $b['online'][$n]) . ' sofort für Sie.</strong></span>';
+        }
+        $neu = Online::unbestaetigt($art);
+        $haken = Online::haken($art);
+        $zeiten = implode(', ', array_filter(array_map(static fn(string $t, array $z): string => $z ? ucfirst($t) . ' ' . Zeit::zeitraeumeText($z) : '', array_keys(Terminarten::zeiten($art)), Terminarten::zeiten($art))));
+        $w = Online::woerterHaken();
+        return $o . self::form('online-speichern', ['art' => $art], '<div class="form-zwei"><label>Buchbar<select name="vorlauf_tage">' . $tage . '</select></label><label>Spätestens so viele Minuten vorher<input type="number" name="vorlauf_min" min="5" max="240" value="' . (int)$a['vorlauf_min'] . '" required></label></div>'
+            . '<h3>Wie viele Zeiten gehen online?</h3><div class="vg-chips" role="group" aria-label="Anteil">' . $chips . '</div>' . ($satz !== '' ? '<p class="kal-anteil">' . $satz . '</p>' : '')
+            . '<h3>Bitte bestätigen</h3><label class="check"><input type="checkbox" name="gesperrt" value="1"' . ($haken && $neu === '' ? ' checked' : '') . '><span>Diese Zeiten sind in T2med gesperrt: <strong>' . self::h($zeiten) . '</strong>. Sonst gibt es Termine doppelt.' . self::gesetzt($haken) . '</span></label>'
+            . ($an && $neu !== '' ? '<p class="error">Noch nicht online, bitte bestätigen: ' . self::h($neu) . '</p>' : '')
+            . '<label class="check"><input type="checkbox" name="woerter" value="1"' . ($w ? ' checked' : '') . '><span>Die <a href="#woerter">Notfall- und Krisenwörter</a> sind ärztlich geprüft.' . self::gesetzt($w) . '</span></label>'
+            . '<div class="row-buttons"><button class="primary" name="online" value="1">' . ($an ? 'Speichern' : 'Online-Buchung einschalten') . '</button>' . ($an ? '<button class="secondary" name="online" value="0">Ausschalten</button>' : '') . '</div>', 'kal-online-form') . '</details>';
+    }
+
+    /** Notfall- und Krisenwörter: ergänzen frei, entfernen mit Rückfrage. */
+    private static function woerter(): string {
+        $o = '<details class="fold" id="woerter" data-symbol="warnung"><summary><h2>Notfall- und Krisenwörter</h2></summary><p>Tippt ein Patient online eines dieser Wörter, steht sofort groß die 112 da, bei einer seelischen Krise auch die Telefonseelsorge. Bitte ärztlich prüfen.</p><div class="form-zwei">';
+        foreach (Woerter::LISTEN as $was => $name) {
+            $l = Woerter::liste($was);
+            $o .= '<div class="kal-woerter"><h3>' . $name . '</h3><ul>';
+            foreach ($l['woerter'] as $w) $o .= '<li>' . self::h((string)$w) . self::form('woerter-entfernen', ['liste' => $was, 'wort' => (string)$w], '<button class="ib rot" title="Entfernen" aria-label="' . self::h((string)$w) . ' entfernen" data-loeschen="Wirklich entfernen?">' . self::ico('schliessen') . '</button>', 'inline') . '</li>';
+            $o .= '</ul>' . self::form('woerter-ergaenzen', ['liste' => $was], '<input name="woerter" maxlength="400" required autocomplete="off" placeholder="Wort oder mehrere mit Komma" aria-label="Wörter ergänzen"><button class="secondary">Ergänzen</button>', 'kal-wort-neu')
+                . '<p class="muted">' . ($l['name'] !== '' ? 'Zuletzt geändert am ' . Zeit::datum(Zeit::tagVon((int)$l['zeit'])) . ', ' . Zeit::uhrVon((int)$l['zeit']) . ' von ' . self::h((string)$l['name']) : 'Wie mitgeliefert.') . '</p></div>';
+        }
+        return $o . '</div><p class="muted">Mehrere Wörter wie „schwanger und blutung“ zählen nur zusammen. Kleine Tippfehler erkennt die Seite von selbst.</p></details>';
+    }
+
     /** @param list<array<string,mixed>> $arten */
     private static function anlaesse(array $arten): string {
         $wahl = static function (?string $da) use ($arten): string {
@@ -64,12 +113,13 @@ final class EinstAnsicht extends Ansicht {
             foreach (array_unique([$da, ...self::ANLASS_SYMBOLE]) as $s) $o .= '<label title="' . self::h($s) . '"><input type="radio" name="symbol" value="' . self::h($s) . '"' . ($s === $da ? ' checked' : '') . ' aria-label="' . self::h($s) . '">' . self::ico($s) . '</label>';
             return $o . '</span>';
         };
-        $o = '<details class="fold" id="anlaesse" data-symbol="liste"><summary><h2>Anlässe</h2></summary><p>Gründe zum Antippen beim Vergeben. Sie stehen nur in der Praxis, nie in der SMS.</p><ul class="kal-anlaesse">';
+        $woerter = Woerter::anlaesse();
+        $o = '<details class="fold" id="anlaesse" data-symbol="liste"><summary><h2>Anlässe</h2></summary><p>Gründe zum Antippen beim Vergeben. Sie stehen nie in der SMS. Online sucht der Patient sie über den Namen oder die Schlagwörter.</p><ul class="kal-anlaesse">';
         foreach (Terminarten::anliegen('', false) as $a) {
             $id = (int)$a['id'];
             $werte = ['id' => $id, 'name' => (string)$a['name'], 'symbol' => (string)$a['symbol'], 'terminart' => (string)$a['terminart'], 'pos' => (int)$a['pos']];
             $o .= '<li>' . self::ico((string)$a['symbol']) . '<details class="kal-anlass"><summary>' . self::h((string)$a['name']) . '</summary>' . self::form('anlass-speichern', ['id' => $id, 'aktiv' => (int)$a['aktiv']], '<input name="name" value="' . self::h((string)$a['name']) . '" maxlength="60" required aria-label="Anlass">' . $wahl($a['terminart'] === null ? null : (string)$a['terminart'])
-                . '<label>Reihenfolge<input type="number" name="pos" min="0" max="999" value="' . (int)$a['pos'] . '"></label>' . $symbol((string)$a['symbol']) . '<button>Speichern</button>') . '</details>'
+                . '<label>Reihenfolge<input type="number" name="pos" min="0" max="999" value="' . (int)$a['pos'] . '"></label><label class="kal-schlagwoerter">Schlagwörter <small class="muted">wie Patienten es nennen, mit Komma</small><textarea name="woerter" rows="2" maxlength="2000">' . self::h(implode(', ', $woerter[$id] ?? [])) . '</textarea></label>' . $symbol((string)$a['symbol']) . '<button>Speichern</button>') . '</details>'
                 . self::form('anlass-speichern', $werte + ['aktiv' => (int)$a['aktiv'] ? 0 : 1], '<button class="schalter' . ((int)$a['aktiv'] ? ' an' : '') . '" title="' . ((int)$a['aktiv'] ? 'Ausschalten' : 'Einschalten') . '" aria-label="' . self::h((string)$a['name']) . ((int)$a['aktiv'] ? ' ausschalten' : ' einschalten') . '"></button>')
                 . self::form('anlass-loeschen', ['id' => $id], '<button class="ib rot" title="Anlass löschen" aria-label="Anlass löschen" data-loeschen="Anlass löschen?">' . self::ico('loeschen') . '</button>', 'inline') . '</li>';
         }

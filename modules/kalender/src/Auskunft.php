@@ -9,6 +9,7 @@ final class Auskunft {
         $t = Pflege::tage();
         return ['fristen' => [
             ['was' => 'Termine mit Patient, Anlass, AU und Handynummer', 'nach' => $t === 1 ? '1 Tag' : $t . ' Tagen', 'link' => '/kalender/einstellungen#aufbewahrung'],
+            ['was' => 'Kennungen der Online-Buchungen (ohne Patienten, gegen doppelte Übernahme)', 'nach' => '45 Tagen', 'link' => ''],
             ['was' => 'Terminarten, Zeiten und Anlässe (ohne Patienten)', 'nach' => '', 'link' => '']], 'ki' => [], 'mails' => []];
     }
 }

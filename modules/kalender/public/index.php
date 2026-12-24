@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzKalender\{Aktionen, Anliegen, Ansicht, Belegt, Druck, EinstAnsicht, Hinweise, Karte, TagAnsicht, Termine, VergebenAnsicht, WocheAnsicht, Zeit};
+use PraxisherzKalender\{Aktionen, Anliegen, Ansicht, Belegt, Druck, EinstAnsicht, Hinweise, Karte, Online, TagAnsicht, Termine, VergebenAnsicht, WocheAnsicht, Zeit};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -55,11 +55,21 @@ try {
         PraxisherzKarte::beantworten($k, static fn(array $p, string $v): array => Karte::zeilen($k, $base, $p, $v), mehrzahl: 'Termine', uebersicht: static fn(array $p): array => Karte::uebersicht($k, $base, $p),
             nur: ['angebot' => static fn(array $p): ?array => Anliegen::angebot($k, $base, $p)]);
     }
+    // Online angebotene Zeit für das Team holen; danach fragt die Seite jede halbe Sekunde nach. Ohne Angaben zum Patienten
+    if ($rel === '/online/holen' || $rel === '/online/stand') {
+        if (!$r['kalender'] || $fremd) $json(['error' => 'Nicht erlaubt.'], 403);
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $art = is_string($_POST['art'] ?? null) ? $_POST['art'] : '';
+        $beginn = is_string($_POST['beginn'] ?? null) && ctype_digit($_POST['beginn']) && strlen($_POST['beginn']) < 12 ? (int)$_POST['beginn'] : 0;
+        try { $json($rel === '/online/holen' ? Online::holen($k, $art, $beginn, $wer) : Online::stand($k, $art, $beginn)); }
+        catch (InvalidArgumentException $e) { $json(['error' => $e->getMessage()], 422); }
+    }
     // Kleine Abfragen des Skripts. Der Patient geht nur im Körper einer POST-Anfrage, nie in der Adresse.
     if (in_array($rel, ['/patient', '/frei', '/wunsch', '/stand'], true)) {
         if (!$r['kalender'] || $fremd) $json(['error' => 'Nicht erlaubt.'], 403);
         if ($methode !== ($rel === '/patient' ? 'POST' : 'GET')) $json(['error' => 'Falsche Anfrage.'], 405);
-        if ($rel === '/stand') $json(['stand' => TagAnsicht::stand()]);
+        if ($rel === '/stand') $json(['stand' => TagAnsicht::stand($k)]);
         $f = static fn(array $von, string $n): string => is_string($von[$n] ?? null) ? $von[$n] : '';
         if ($rel === '/frei') {
             if (($am = Zeit::tag($f($_GET, 'tag'))) === null) $json(['error' => 'Bitte einen Tag wählen.'], 422);
@@ -97,6 +107,7 @@ try {
         try { [$text, $ziel] = Aktionen::tun($k, $_POST, $k->benutzer(), $wer); }
         catch (InvalidArgumentException | Belegt $e) { $weiter(Aktionen::zurueck($_POST, $e) ?: $zurueck, '', $e->getMessage()); }
         Anliegen::abgleichen($k);
+        try { Online::schritt($k); } catch (Throwable $e) { error_log('kalender online: ' . get_class($e) . ' ' . basename($e->getFile()) . ':' . $e->getLine()); }      // der Dienst holt es nach
         $weiter($ziel, $text);
     }
     $seite = Ansicht::SEITEN[$rel] ?? Ansicht::WEITERE[$rel] ?? null;

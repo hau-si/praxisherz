@@ -19,6 +19,12 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
 - **Der nächste Anrufer:** Nach dem Vergeben ist die Schnellleiste leer, damit niemand den Termin des vorigen Patienten bekommt.
 - **Tag für neue Termine sperren**, zum Beispiel wenn der Arzt ausfällt: Vergebene Termine bleiben, bewusst einschieben geht weiter, ein Klick hebt die Sperre auf.
   „Allen absagen“ sperrt den Tag gleich mit (Haken vorgewählt), „Rückgängig“ nimmt beides zurück. Die Sperre gilt nur in diesem Kalender, nicht für die Öffnungszeiten.
+- **Online buchen:** Patienten nehmen auf der Homepage selbst einen Akuttermin und sagen ihn über den Link in der SMS ab. Vorgabe aus, zuerst nur Akuttermine. Ein Teil der freien Zeiten geht online
+  (jede dritte, jede zweite oder zwei von drei), der Rest bleibt sofort für das Team. Online Gebuchtes trägt in der Tagesliste die Marke „online“.
+  - **Holen und vergeben:** Braucht das Team eine online angebotene Zeit, holt ein Klick sie zurück; das dauert wenige Sekunden. War ein Patient schneller, steht sein Termin da. Antwortet die Homepage nicht,
+    nennt die Seite die nächste sofort freie Zeit; „Trotzdem einschieben“ geht auch. Doppelt vergeben wird nie.
+  - **Bitte klären:** Steht jemand nicht im Verzeichnis, hat schon einen Termin oder keine gültige Handynummer, zeigt die Tagesseite das mit einem Knopf „Erledigt“. Der Patient erfährt davon nichts.
+  - **Anhalten:** ein Klick auf der Tagesseite, für alle mit dem Recht `kalender`. Gebuchte Termine bleiben.
 - **SMS** mit Praxis, Tag und Uhrzeit. Der Anlass steht nie darin. Was sonst noch darin steht, hängt von der Nummer ab:
 
 | Nummer | Text der SMS |
@@ -27,6 +33,7 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
 | noch keine hinterlegt | nur Praxis, Tag und Uhrzeit. Mit dem Haken „Nummer stimmt, beim Patienten eintragen“ gilt sie sofort als hinterlegt |
 | beim Patienten steht eine andere | nur Praxis, Tag und Uhrzeit, erst nach Warnung und Rückfrage. Die hinterlegte Nummer wird nie ersetzt |
 | Person von Hand eingetragen | nur Praxis, Tag und Uhrzeit |
+| online gebucht | wie oben, je nachdem, ob die Nummer beim Patienten hinterlegt ist, dazu der Link zum Absagen. Geht immer an die eingetippte Nummer, wenige Minuten nach der Buchung |
 
 Unter „Termin vergeben“ und „Verlegen“ steht vorher genau der Text, der hinausgeht.
 
@@ -36,30 +43,35 @@ Unter „Termin vergeben“ und „Verlegen“ steht vorher genau der Text, der 
 
 ![kalender-woche](../../docs/screenshots/kalender-woche.png)
 
-Noch nicht dabei: Buchen über Homepage und Telefon, Serien, Warteliste, Erinnerungen, Zähler und Sperren (die Tabellen dafür gibt es schon).
+Noch nicht dabei: Verschieben durch Patienten, weitere Terminarten online, Buchen am Telefonmenü, Serien, Warteliste, Erinnerungen, Zähler und Sperren (die Tabellen dafür gibt es schon).
 
 ## Was man braucht
 
 Nichts außer der Basis. Für SMS eine SMS-Verbindung unter Einrichtung → Verbindungen, für Zettel einen Bondrucker unter Einrichtung → Drucker → „Wofür welcher Drucker?“,
-für Termine am Anliegen das Modul Telefon.
+für Termine am Anliegen das Modul Telefon, für „Online buchen“ das Modul Homepage mit Plugin ab 0.16.0 und eine SMS-Verbindung.
 
 ## Einrichten
 
 1. Kalender → Einstellungen → Terminzeiten: Zeiten je Wochentag eintragen, z. B. „10-11“.
 2. Dieselben Zeiten in T2med sperren und in den Einstellungen abhaken. Praxisherz und T2med wissen nichts voneinander.
+3. Freiwillig, Kalender → Einstellungen → Online buchen: Notfall- und Krisenwörter ärztlich prüfen, beide Haken setzen, „Online-Buchung einschalten“. Name und Zeit der Bestätigung stehen dabei. Neue
+   Terminzeiten gehen erst online, wenn auch sie bestätigt sind. Ob Buchungen ankommen, zeigen die Tagesseite und Homepage → Einstellungen → Online-Anfrage.
 
 ## Rechte
 
 | Recht | erlaubt |
 |---|---|
-| `kalender` (für MFA vorgeschlagen) | Termine sehen, vergeben, verlegen, absagen, abhaken, SMS, Tag sperren und wieder öffnen |
+| `kalender` (für MFA vorgeschlagen) | Termine sehen, vergeben, verlegen, absagen, abhaken, SMS, Tag sperren und wieder öffnen, Online-Zeiten holen, klären, Online-Buchung anhalten |
 | `absagen_alle` | Allen Patienten eines Tages absagen |
-| `einstellen` | Terminarten, Zeiten, Anlässe, Löschfrist |
+| `einstellen` | Terminarten, Zeiten, Anlässe, Online buchen, Notfallwörter, Löschfrist |
 
 ## Datenschutz
 
 Name, Geburtsdatum, Patientennummer, Handynummer, Anlass und AU liegen verschlüsselt in `kalender.db`; im Klartext stehen nur Zeit, Terminart, Stand und die
 angetippten Anlässe (als Nummer) und die Kennung des Anliegens, aus dem ein Termin kam. Der Pflege-Dienst löscht Termine samt Verlauf nach der Frist (Vorgabe 14 Tage). Hinweise, Adressen und Protokolle nennen keinen Patienten.
+
+**Online:** Nach außen ist immer alles gleich, ob jemand hier bekannt ist, schon einen Termin hat, ein falsches Geburtsdatum eintippt oder keine SMS möchte: Bildschirm, Länge der Antwort, Text und Zeitpunkt der SMS,
+Angebot danach. Name und Terminart stehen nur mit Ihrer Freigabe und nur an die hinterlegte Nummer in der SMS. Eine eingetippte Handynummer kommt nie von selbst ins Verzeichnis. Das Angebot auf der Homepage nennt nur Uhrzeiten.
 
 ## Für die Entwicklung
 
@@ -82,6 +94,9 @@ mit `CAST(? AS INTEGER)` binden (PDO bindet Text).
 | `Rueckgaengig` | `merken` (auch den dabei gesperrten Tag) · `offen($k, $login)` für `PraxisherzModul::rueckLeiste` · `ausfuehren` |
 | `Wunsch` | `lesen($text)` „in 6 Wochen“ verstehen · `suchen($art, $paket, $text, vm\|nm, $tage, $ohne)` freie Zeiten nach Tagen mit Hinweis |
 | `Anliegen` | Termin am Anliegen des Telefons: `da` · `angebot` · `vergeben` (mit dem Code der Übergabe) · `merken`/`gemerkt` („Andere Zeit“) · `stand` · `zurueck` · `abgleichen` schreibt die Standdateien. Ein zweiter Termin am selben Anliegen: `Schon` |
+| `Online` | Angebot für die Homepage: `schritt($k)` = Eingang übernehmen, Rückmeldung auswerten, Angebot rechnen, `soll.json` schreiben, fällige SMS ablegen (im Dienst und nach jedem Klick, nach einem Abbruch holt der nächste nach) · `speichern` · `anhalten`/`weiter` · `holen`/`stand` · `zuruecknehmen` · `zustand` aus\|halt\|wartet\|gelb\|rot\|an |
+| `Klaeren` | „Bitte klären“: `melden($grund, $termin)` · `offen` · `erledigt` · `freigeben` (unlesbare oder fehlende Buchung). Gründe in `GRUENDE` |
+| `Woerter` | Notfall- und Krisenwörter, Schlagwörter der Anlässe, `fuerHomepage` |
 | `Bon` | `drucker($k)` zugeordneter Bondrucker, leer = keiner · `gedruckt($id)` · `drucken($k, $id, $wer)` Terminzettel, wirft nie |
 | `Aktionen` | `tun($k, $_POST, $login, $wer)` alle Knöpfe mit Recht; Liste in `RECHTE` · `zurueck($in, $fehler)` Seite nach einem Fehler |
 | `Ansicht` | Rahmen, Kopf und gemeinsame Teile; davon erben `TagAnsicht`, `WocheAnsicht`, `VergebenAnsicht` (vergeben, verlegen, Angaben), `EinstAnsicht`. `Druck` ist eine eigene Seite ohne Rahmen. |
@@ -90,11 +105,17 @@ Felder für `vergeben`: `kennung` (32 Hex, je Formular neu – macht den zweiten
 `handy`, `anliegen[]`, `anlass`, `beratung`, `rezept`, `au` mit `au_ab` oder `au_vor` (0–3 Tage vor dem Termin) und `au_tage`, `notiz`, `einschieben`, `mehr`, dazu in der Aktion `sms`, `fremd`, `stimmt`
 (= die gezeigte Nummer: beim Patienten eintragen) und `anders` (= Marke aus `Kontakt::lage`: Abweichung wurde gezeigt; ohne sie geht nichts hinaus). `alle-absagen` nimmt `sperren`.
 
+**Online-Zeiten gehören bis zur Bestätigung der Homepage:** Jede angebotene Zeit belegt eigene Kästchen (Tabelle `online`, Stand angeboten → wird_geholt → geholt, oder gebucht). `Termine::vergeben` lehnt sie ab wie
+eine vergebene. Zurück kommt sie nur, wenn `ist.json` die Fassung ohne sie bestätigt, nie durch Zeitablauf; einzige Ausnahme ist „Zeiten zurücknehmen“ (Recht `einstellen`, mit Rückfrage). Neue Zeiten kommen gesammelt
+zur vollen zehnten Minute dazu, SMS gehen im gemeinsamen Takt von zwei Minuten: So verrät nichts, was in der Praxis gerade geschah. **Neue Unterschiede zwischen bekannt und unbekannt gehören unter „Bitte klären“, nie nach außen**
+(Test `online_gleich.php`). Dienst `praxisherz-kalender-online` (Marke `online.an`), Austausch mit dem Modul Homepage: `docs/MODUL-SCHNITTSTELLE.md`, „Akuttermin online“.
+
 **Hinterlegt oder nicht** entscheidet nur `PraxisherzPatienten::seine`, **Name und Terminart** nur `$k->darfNennen()`. Hier keine eigenen Regeln ergänzen.
 
 Eine Zeit bleibt buchbar, bis sie zu Ende ist (10:00–10:05 also bis 10:05). Ändert sich die Dauer, behalten vergebene Termine Uhrzeit und Länge.
 
 Kleine Abfragen des Skripts (JSON): `POST /kalender/patient` (Handynummer, offene Termine, Lage der Nummer und Text der SMS zum gewählten Patienten), `GET /kalender/frei` (freie Zeiten eines Tages), `GET /kalender/stand`
-(Prüfwert; ändert er sich, lädt die Tagesliste neu), `GET /kalender/wunsch` (freie Zeiten zur Wunschzeit), `POST /kalender/anliegen` (Schritte des Telefons, `docs/MODUL-SCHNITTSTELLE.md`, „Termin am Anliegen“). Kein Patient steht je in einer Adresse.
+(Prüfwert; ändert er sich, lädt die Tagesliste neu), `GET /kalender/wunsch` (freie Zeiten zur Wunschzeit), `POST /kalender/anliegen` (Schritte des Telefons, `docs/MODUL-SCHNITTSTELLE.md`, „Termin am Anliegen“),
+`POST /kalender/online/holen` und `/online/stand` (online angebotene Zeit zurückholen). Kein Patient steht je in einer Adresse.
 
-Tests: `php modules/kalender/tests/termine.php`, `gleichzeitig.php` (20 Prozesse), `sms.php`, `seiten.php`, `wunsch.php`, `anliegen.php`, im Browser `tests/browser/test_kalender.py` und mit dem Telefon zusammen `tests/browser/test_termin_anliegen.py`. Vorschau: `scripts/modul-vorschau`, `/kalender/` (`PRAXISHERZ_KALENDER_JETZT` = fester Zeitpunkt).
+Tests: `php modules/kalender/tests/termine.php`, `gleichzeitig.php` (20 Prozesse), `sms.php`, `seiten.php`, `wunsch.php`, `anliegen.php`, `online.php`, `online_gleich.php` (nach außen gleich, Abbrüche, Gleichzeitigkeit), im Browser `tests/browser/test_kalender.py`, `test_kalender_online.py` (Teamseiten), der ganze Weg mit Homepage in `modules/homepage/tests/termin.php` und `tests/browser/test_termin_ablauf.py`, und mit dem Telefon zusammen `tests/browser/test_termin_anliegen.py`. Vorschau: `scripts/modul-vorschau`, `/kalender/` (`PRAXISHERZ_KALENDER_JETZT` = fester Zeitpunkt, `VORSCHAU_KALENDER_ONLINE=1` = mit Online-Buchung und nachgestellter Homepage).

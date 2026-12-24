@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
-// Haken des Moduls (laufen als ph-homepage, nie als root): install, update, remove, busy, health; dazu „zeiten“ (Dienst praxisherz-homepage-zeiten)
-// und „anfragen“ (Dienst praxisherz-homepage-anfragen, jede Minute; legt dabei auch die Google-Beiträge ab).
+// Haken des Moduls (laufen als ph-homepage, nie als root): install, update, remove, busy, health; dazu „zeiten“ (Dienst praxisherz-homepage-zeiten),
+// „anfragen“ (Dienst praxisherz-homepage-anfragen, jede Minute; legt dabei auch die Google-Beiträge ab) und „termine“ (Dauerdienst, solange der Kalender Akuttermine online anbietet).
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzHomepage\{Anfragen, Bewerbungen, Google, Homepage, Speicher, Zeiten};
+use PraxisherzHomepage\{Anfragen, Bewerbungen, Google, Homepage, Speicher, Termine, Zeiten};
 
 $haken = (string)($argv[1] ?? '');
 try {
@@ -22,10 +22,16 @@ try {
         Zeiten::melden(hp_modul());
         exit(0);
     }
+    if ($haken === 'termine') {
+        Speicher::pdo();
+        Termine::dienst(hp_modul());
+        exit(0);
+    }
     if ($haken === 'anfragen') {
         // Dienst praxisherz-homepage-anfragen (jede Minute): Online-Anfragen bei WordPress abholen und an das Telefon geben. Nur Zahlen ins Protokoll.
         Speicher::pdo();
         Zeiten::melden(hp_modul());        // Stand der Schließungen für die Basis
+        Termine::marke();                  // bietet der Kalender Akuttermine an? Dann läuft der Dienst „termine“
         // Beiträge im Google-Profil: neue Liste ablegen, wenn sich etwas geändert hat (auch durch den Tageswechsel).
         $g = Google::abgleich(hp_modul());
         if (str_ends_with($g, 'abgelegt') || str_contains($g, 'gescheitert')) echo 'Google-Beiträge: ' . $g . "\n";

@@ -16,7 +16,8 @@ if (($argv[1] ?? '') === 'anfrage') {
     exit;
 }
 require __DIR__ . '/hilfe.php';
-use PraxisherzKalender\{Speicher, Terminarten, Termine};
+require __DIR__ . '/bote.php';
+use PraxisherzKalender\{Online, Speicher, Terminarten, Termine, Zeit};
 
 $dir = einrichten();
 verbinden($dir);
@@ -31,7 +32,7 @@ function anfrage(string $pfad, ?array $post = null, string $rechte = 'kalender,a
     $a = ['server' => $server + ['REQUEST_METHOD' => $post === null ? 'GET' : 'POST', 'REQUEST_URI' => '/kalender' . $pfad, 'PRAXISHERZ_PFAD' => '/kalender', 'PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter',
         'PRAXISHERZ_RECHTE' => $rechte, 'PRAXISHERZ_CSRF' => CSRF, 'PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. Beispiel']))], 'get' => $get, 'post' => $post ?? []];
     $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'date.timezone=Europe/Berlin', '-d', "open_basedir=$dir:$wurzel", __FILE__, 'anfrage', $dir, base64_encode(json_encode($a))], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r, null,
-        ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => "$wurzel/core/php/modul/Praxisherz.php", 'PRAXISHERZ_KALENDER_TELEFON' => "$dir/austausch", 'PATH' => (string)getenv('PATH')]);
+        ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => "$wurzel/core/php/modul/Praxisherz.php", 'PRAXISHERZ_KALENDER_TELEFON' => "$dir/austausch", 'PRAXISHERZ_KALENDER_HOMEPAGE' => "$dir/homepage", 'PATH' => (string)getenv('PATH')]);
     $aus = (string)stream_get_contents($r[1]); $fehler = (string)stream_get_contents($r[2]); proc_close($p);
     check($fehler === '', "$pfad: $fehler");
     [$html, $rest] = explode("\n@@", $aus . "\n@@{}");
@@ -52,8 +53,9 @@ check(str_contains($h, 'noch keine Terminzeiten eingetragen') && !str_contains($
 check(str_contains(anfrage('/')['html'], '/kalender/assets/kalender.css?v=') && str_contains(anfrage('/')['html'], '/kalender/assets/kalender.js?v='), 'Dateien des Moduls');
 $a = anfrage('/einstellungen');
 check($a['code'] === 200 && str_contains($a['html'], 'Akuttermin') && !str_contains($a['html'], '10:00') && str_contains($a['html'], 'data-loeschen="Anlass löschen?"') && substr_count($a['html'], 'name="zeit[') === 7, 'Einstellungen: keine Zeiten vorgegeben');
-// Stufe 1: nichts zeigen, was es noch nicht gibt
-check(!preg_match('/Warteliste|Serie|Erinner|online|Homepage|Quartal/i', strip_tags($inhalt($a['html']))), 'Einstellungen nennen nur, was schon geht');
+// Nichts zeigen, was es noch nicht gibt; ohne das Modul Homepage steht bei „Online buchen“ nur der Grund
+check(!str_contains($a['html'], 'homepage_anteil') && str_contains($a['html'], 'Dafür braucht es das Modul Homepage'), 'online geht erst mit dem Modul Homepage');
+check(!preg_match('/Warteliste|Serie|Erinner|Quartal/i', strip_tags($inhalt($a['html']))), 'Einstellungen nennen nur, was schon geht');
 
 // ---- Einstellen, vergeben, abhaken – nur über die Formulare
 $a = $tun(['aktion' => 'zeiten-speichern', 'art' => 'akut', 'zeit' => WOCHE, 'hoechstens' => '']);
@@ -237,6 +239,73 @@ Termine::absagen($k, $x, 'x');
 $a = $tun(['aktion' => 'vergeben', 'terminart' => 'akut', 'beginn' => (string)uhr('2027-01-14', '10:00'), 'patient' => $pia, 'handy' => '0151 23456789', 'stimmt' => '+4915123456789', 'sms' => '1']);
 check($text($a) === 'Termin vergeben. Handynummer beim Patienten eingetragen.' && !preg_match('/0151|4915|Pia|4713/', $a['ort']) && count(glob("$dir/meldungen/*.json")) === 1, 'eingetragen: ' . $a['ort']);
 verbinden($dir);
+// ---- Akuttermine online: einschalten, Tagesliste, holen, klären, anhalten
+Zeit::$jetzt = uhr('2027-01-12', '10:02');
+mkdir("$dir/homepage", 0770);
+Online::$austausch = "$dir/homepage";
+$h = $inhalt(anfrage('/einstellungen')['html']);
+check(str_contains($h, 'name="homepage_anteil"') && str_contains($h, 'Diese Zeiten sind in T2med gesperrt: <strong>Mo 10:00–11:00') && str_contains($h, 'Online-Buchung einschalten</button>') && substr_count($h, 'value="woerter-entfernen"') > 30, 'Einstellungen „Online buchen“ und Wörter');
+check(str_contains($h, 'Heute 12 Zeiten: <strong>6 online, 6 sofort für Sie.</strong>') || preg_match('/(Heute|Morgen) \d+ Zeiten: <strong>/', $h) === 1, 'Beispiel zum Anteil');
+$ein = ['aktion' => 'online-speichern', 'art' => 'akut', 'online' => '1', 'vorlauf_tage' => '0', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'woerter' => '1'];
+$a = $tun($ein);
+check(str_ends_with($a['ort'], '#online') && $text($a) === 'Zum Einschalten bitte beide Haken setzen.', 'ohne Haken: ' . $text($a));
+check($tun($ein, 'kalender')['code'] === 303 && !Online::arten() && $text($tun(['gesperrt' => '1'] + $ein, 'kalender')) !== '' && !Online::arten(), 'nur mit dem Recht „einstellen“');
+check(str_contains($text($tun(['gesperrt' => '1'] + $ein)), 'eingeschaltet') && soll()['buchen'] === true, 'eingeschaltet');
+$h = $inhalt(anfrage('/')['html']);
+check(str_contains($h, 'Noch kein Kontakt zur Homepage') && str_contains($h, '>Anhalten</button>'), 'Tagesseite: Zustand und Notschalter');
+Speicher::zuruecksetzen();
+bote(); Online::schritt($k); bote();
+$h = $inhalt(anfrage('/')['html']);
+$n = count(angebot());
+check($n > 0 && substr_count($h, 'class="kal-z frei online"') === $n + count(angebot('2027-01-13')) && substr_count($h, 'Holen und vergeben</button>') === $n && str_contains($h, 'Online buchbar. Letzter Kontakt zur Homepage 10:02.') && str_contains($h, $n . ' online angeboten'), 'Tagesliste zeigt online angebotene Zeiten: ' . $n);
+$erste = angebot()[0];
+$h = $inhalt(anfrage('/vergeben?art=akut&beginn=' . uhr('2027-01-12', '10:50'))['html']);
+check(str_contains($h, 'Früher: Heute, ' . $erste), 'Vergeben nennt die frühere online angebotene Zeit');
+check(substr_count($inhalt(anfrage('/woche')['html']), 'class="online" title=') === $n + count(angebot('2027-01-13')), 'Woche');
+// Holen: nur POST mit Sitzungsmarke und Recht
+$b = ['praxisherz-csrf' => CSRF, 'art' => 'akut', 'beginn' => (string)uhr('2027-01-12', $erste)];
+check(anfrage('/online/holen')['code'] === 405 && anfrage('/online/holen', ['praxisherz-csrf' => 'x'] + $b)['code'] === 403 && anfrage('/online/holen', $b, 'einstellen')['code'] === 403 && anfrage('/online/holen', ['art' => 'nichts'] + $b)['code'] === 422 && in_array($erste, angebot(), true), 'geschützt');
+check($j(anfrage('/online/holen', $b))['stand'] === 'wartet' && !in_array($erste, angebot(), true), 'wird geholt');
+bote();
+$a = $j(anfrage('/online/stand', $b));
+check($a['stand'] === 'geholt' && $a['wann'] === "Di 12.01., $erste Uhr", json_encode($a));
+check(str_contains($inhalt(anfrage('/vergeben?art=akut&beginn=' . $b['beginn'])['html']), 'value="' . $b['beginn'] . '" checked'), 'geholte Zeit steht zur Wahl');
+// Gebucht: Marken, Freitext in Anführungszeichen, zu klären; der Hinweis nennt nie den Patienten
+$zeit = angebot('2027-01-13')[1];
+$bu = bucht($zeit, ['fuer' => 'kind', 'text' => '<i>Husten</i>', 'nachname' => 'Neumann', 'vorname' => 'Mia', 'geburtsdatum' => '2019-05-06'], '2027-01-13');
+$h = $inhalt(anfrage('/?tag=2027-01-13')['html']);
+check(!str_contains($h, 'Neumann'), 'die Seite selbst holt nichts ab');
+Speicher::zuruecksetzen(); Online::schritt($k);
+$h = $inhalt(anfrage('/?tag=2027-01-13')['html']);
+check(str_contains($h, '<span class="tag blau">online</span>') && str_contains($h, 'für das Kind') && str_contains($h, '„&lt;i&gt;Husten&lt;/i&gt;“') && str_contains($h, 'Handynummer nicht hinterlegt') && !str_contains($h, '<i>Husten'), 'Zeile des Termins');
+check(str_contains($h, 'Bitte klären</h2>') && str_contains($h, 'Neumann, Mia steht so nicht im Verzeichnis') && str_contains($h, 'nie bestätigen'), 'zu klären');
+$a = anfrage('/hinweise');
+check(str_contains($a['html'], 'Online-Buchung klären') && !preg_match('/Neumann|Mia|Husten|2019/', $a['html']), 'Hinweis ohne Patient');
+$id2 = (int)Speicher::zeile('SELECT id FROM klaeren WHERE erledigt = 0')['id'];
+check($tun(['aktion' => 'klaeren-erledigt', 'id' => (string)$id2, 'von_tag' => '2027-01-13'], 'einstellen')['code'] === 303 && Speicher::zahl('SELECT COUNT(*) FROM klaeren WHERE erledigt = 0') === 1, 'nur mit dem Recht „kalender“');
+$a = $tun(['aktion' => 'klaeren-erledigt', 'id' => (string)$id2, 'von_tag' => '2027-01-13'], 'kalender');
+check($a['ort'] === '/kalender/?tag=2027-01-13' && Speicher::zeile('SELECT wer FROM klaeren WHERE id = ?', [$id2])['wer'] === 'Carla Muster' && !str_contains(anfrage('/')['html'], 'Bitte klären</h2>'), 'erledigt');
+$t3 = (int)Speicher::zeile('SELECT termin FROM online_eingang WHERE buchung = ?', [$bu])['termin'];
+check($text($tun(['aktion' => 'angaben', 'id' => (string)$t3, 'von_seite' => 'angaben', 'anlass' => 'Husten', 'handy' => '0170 1234567'])) === 'Angaben gespeichert.' && Termine::eins($k, $t3)['fuer'] === 'kind', 'Angaben ändern behält „für das Kind“');
+// Anhalten: ein Klick, jeder mit dem Recht „kalender“
+$a = $tun(['aktion' => 'online-anhalten', 'von_tag' => '2027-01-12'], 'kalender');
+$h = $inhalt(anfrage('/', null, 'kalender')['html']);
+check($a['code'] === 303 && soll()['buchen'] === false && str_contains($h, 'Online-Buchung angehalten seit 10:02 (Carla Muster)') && str_contains($h, 'Wieder einschalten</button>'), 'angehalten');
+check(str_contains(anfrage('/hinweise')['html'], 'Online-Buchung angehalten') && $text($tun(['aktion' => 'online-weiter', 'von_tag' => '2027-01-12'], 'kalender')) === 'Online-Buchung läuft wieder.' && soll()['buchen'] === true, 'und weiter');
+Speicher::zuruecksetzen();
+Speicher::setzen('online_halt', json_encode(['name' => '', 'zeit' => Zeit::$jetzt, 'grund' => 'zurueckgesetzt']));
+$h = $inhalt(anfrage('/', null, 'kalender')['html']);
+check(str_contains($h, 'älteren Stand') && !str_contains($h, 'Wieder einschalten') && !str_contains($h, 'Geprüft, weiter') && str_contains($text($tun(['aktion' => 'online-weiter', 'von_tag' => '2027-01-12'], 'kalender')), 'nur, wer'), 'zurückgesetzt: prüfen, wer einstellen darf');
+check(str_contains($inhalt(anfrage('/')['html']), 'Geprüft, weiter</button>') && $text($tun(['aktion' => 'online-geprueft', 'von_tag' => '2027-01-12'])) === 'Online-Buchung läuft wieder.', 'geprüft');
+// Wörter: ergänzen, entfernen, Schlagwörter am Anlass
+$a = $tun(['aktion' => 'woerter-ergaenzen', 'liste' => 'notfall', 'woerter' => 'Herzrasen, atemnot']);
+check(str_ends_with($a['ort'], '#woerter') && $text($a) === 'Ein Wort ergänzt.' && in_array('Herzrasen', soll()['texte']['notfall'], true), $text($a));
+check($text($tun(['aktion' => 'woerter-entfernen', 'liste' => 'notfall', 'wort' => 'Herzrasen'])) === 'Wort entfernt.' && !in_array('Herzrasen', soll()['texte']['notfall'], true) && str_contains($text($tun(['aktion' => 'woerter-ergaenzen', 'liste' => 'notfall', 'woerter' => 'ab'])), 'zu kurz'), 'entfernt');
+check(str_contains($inhalt(anfrage('/einstellungen')['html']), 'Zuletzt geändert am 12.01., 10:02 von Carla Muster'), 'Name und Zeit an der Liste');
+$tun(['aktion' => 'anlass-speichern', 'id' => '3', 'name' => 'Fieber', 'symbol' => 'thermometer', 'pos' => '2', 'aktiv' => '1', 'woerter' => 'Hitze, frösteln']);
+check(array_column(soll()['texte']['anlaesse'], 'woerter', 'id')[3] === ['frösteln', 'Hitze'], 'Schlagwörter: ' . json_encode(array_column(soll()['texte']['anlaesse'], 'woerter', 'id')[3] ?? null));
+$tun(['aktion' => 'anlass-speichern', 'id' => '3', 'name' => 'Fieber', 'symbol' => 'thermometer', 'pos' => '2', 'aktiv' => '1']);
+check(count(array_column(soll()['texte']['anlaesse'], 'woerter', 'id')[3]) === 2, 'Schalter lässt die Schlagwörter stehen');
 // ---- Keine Inline-Styles, kein Skript im Text (CSP)
 foreach (['/', '/woche', '/vergeben', "/angaben?id=$id", "/verlegen?id=$t2", '/?tag=2027-01-14', '/einstellungen', '/einstellungen?art=neu'] as $s) check(!preg_match('/<main[^>]*>.*(?: style="| on[a-z]+="|<script(?! src| type="application\/json))/s', anfrage($s)['html']), "CSP: $s");
 // ---- Haken und Einrichtungs-Überblick

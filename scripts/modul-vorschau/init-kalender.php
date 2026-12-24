@@ -2,7 +2,7 @@
 // Kalender: erfundene Terminzeiten und Termine für heute und die nächsten Tage. Eingebunden von init.php ($ziel).
 require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__, 2) . '/modules/kalender/src/bootstrap.php';
-use PraxisherzKalender\{Frei, Oeffnung, Speicher as KalenderSpeicher, Terminarten, Termine, Zeit as KalenderZeit};
+use PraxisherzKalender\{Frei, Oeffnung, Online, Speicher as KalenderSpeicher, Terminarten, Termine, Zeit as KalenderZeit};
 foreach (['kalender', 'kalender-ausgang', 'kalender-platz', 'verbindungen', 'austausch/kalender_telefon'] as $o) if (!is_dir("$ziel/$o")) mkdir("$ziel/$o", 0755, true);
 if (!is_file("$ziel/schluessel/kalender.key")) file_put_contents("$ziel/schluessel/kalender.key", bin2hex(random_bytes(32)));
 $sprech = ['mo' => ['08:00-12:00', '15:00-18:00'], 'di' => ['08:00-12:00'], 'mi' => ['08:00-12:00'], 'do' => ['08:00-12:00', '15:00-18:00'], 'fr' => ['08:00-12:00'], 'sa' => [], 'so' => []];
@@ -21,7 +21,7 @@ $wirklich = KalenderZeit::jetzt();
 $heute = KalenderZeit::heute();
 KalenderZeit::$jetzt = (int)KalenderZeit::punkt($heute, 0);
 $paket = Oeffnung::paket($kk);
-$plan = [0 => 0, 1 => 1, 3 => 2, 4 => 3, 5 => 4, 7 => 5, 9 => 6];
+$plan = getenv('VORSCHAU_KALENDER_ONLINE') === '1' ? [0 => 0, 1 => 2, 4 => 4] : [0 => 0, 1 => 1, 3 => 2, 4 => 3, 5 => 4, 7 => 5, 9 => 6];
 $tage = 0;
 for ($tag = $heute; $tage < 3; $tag = KalenderZeit::plus($tag, 1)) {
     $plaetze = Frei::tag('akut', $tag, $paket)['plaetze'];
@@ -36,6 +36,19 @@ for ($tag = $heute; $tage < 3; $tag = KalenderZeit::plus($tag, 1)) {
 foreach (Termine::amTag($kk, $heute) as $t) foreach ([['da', $t['beginn'] - 360], ['fertig', $t['beginn'] + 360]] as [$stand, $wann]) if ($wann < $wirklich && $t['beginn'] < $wirklich + 300) {
     KalenderZeit::$jetzt = $wann;
     Termine::stand($kk, $t['id'], $stand, 'Carla Muster');
+}
+// VORSCHAU_KALENDER_ONLINE=1: Online-Buchung eingeschaltet, zwei Buchungen von der Homepage (Patienten stehen nicht im Verzeichnis: zu klären)
+if (getenv('VORSCHAU_KALENDER_ONLINE') === '1') {
+    require_once __DIR__ . '/kalender-homepage.php';
+    if (!is_dir("$ziel/austausch/homepage_kalender")) mkdir("$ziel/austausch/homepage_kalender", 0755, true);
+    Online::$austausch = "$ziel/austausch/homepage_kalender";
+    KalenderZeit::$jetzt = (int)KalenderZeit::punkt($heute, 450);
+    Online::speichern($kk, 'akut', ['online' => '1', 'vorlauf_tage' => '1', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'gesperrt' => '1', 'woerter' => '1'], 'Dr. med. Erika Beispiel');
+    kalender_homepage(); Online::schritt($kk);
+    $tage = array_values(array_unique(array_map(static fn(array $a): string => KalenderZeit::tagVon($a['beginn']), json_decode((string)file_get_contents(Online::$austausch . '/soll.json'), true)['angebot'] ?? [])));
+    if ($tage) kalender_homepage([[$tage[0], 0, ['nachname' => 'Neumann', 'vorname' => 'Mia', 'geburtsdatum' => '2019-05-06', 'handy' => '+4915123456780', 'fuer' => 'kind', 'anlaesse' => [3], 'text' => 'Fieber seit gestern Abend', 'beratung' => true]],
+        [end($tage), 1, ['nachname' => 'Beispielfrau', 'vorname' => 'Ute', 'geburtsdatum' => '1966-09-12', 'handy' => '+4915123456781', 'anlaesse' => [1], 'text' => 'Husten']]]);
+    Online::schritt($kk); kalender_homepage(); Online::schritt($kk); kalender_homepage(); Online::schritt($kk);
 }
 KalenderZeit::$jetzt = null;
 unset($kk);

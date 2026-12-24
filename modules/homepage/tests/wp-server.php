@@ -37,6 +37,8 @@ if ($pfad !== '/' || !$def || $_SERVER['REQUEST_METHOD'] !== ($def['methods'] ??
 $kopf = [];
 foreach ($_SERVER as $k => $v) if (str_starts_with($k, 'HTTP_')) $kopf[substr($k, 5)] = $v;
 $antwort = ($def['callback'])(new WP_REST_Request((string)file_get_contents('php://input'), $kopf));
+// Verlorene Antwort: ausgeführt ist es, aber beim Praxisserver kommt nichts an (tests/termin.php)
+if (is_file($weg = (string)getenv('WP_ANTWORT_WEG'))) { unlink($weg); return true; }
 http_response_code($antwort->status);
 header('Content-Type: application/json');
 echo json_encode($antwort->data);

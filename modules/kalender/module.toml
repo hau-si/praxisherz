@@ -1,4 +1,4 @@
-# Kalender: Termine der Praxis je Terminart. Stufe 1: nur für das Team, mitgeliefert ist die Terminart „Akuttermin“ (ohne Zeiten).
+# Kalender: Termine der Praxis je Terminart. Das Team vergibt sie; Akuttermine lassen sich auch auf der Homepage buchen (Vorgabe aus). Mitgeliefert ist die Terminart „Akuttermin“ (ohne Zeiten).
 # Zeiten und Dauer führt allein dieses Modul; Praxis → Öffnungszeiten zeigt sie nur an (terminzeiten.json, Verbindung „arbeitsplatz“).
 
 [module]
@@ -12,6 +12,7 @@ description = "Termine der Praxis: Akuttermine und andere Terminarten vergeben, 
 packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring", "cups-client"]
 user = "ph-kalender"
 data = "/var/lib/praxisherz/kalender"
+services = ["praxisherz-kalender-pflege.service", "praxisherz-kalender-pflege.timer", "praxisherz-kalender-online.service", "praxisherz-kalender-online.path"]
 
 [web]
 path = "/kalender"
@@ -65,6 +66,11 @@ required = false
 [[exchange]]
 module = "telefon"
 purpose = "Termin am Anliegen vergeben und seinen Stand dort zeigen"
+
+# Akuttermine online: soll.json hinaus (freie Zeiten, ohne Patienten), ist.json und versiegelte Buchungen herein.
+[[exchange]]
+module = "homepage"
+purpose = "Freie Akuttermine auf der Homepage anbieten, Buchungen und Absagen von dort übernehmen"
 
 [backup]
 paths = ["/var/lib/praxisherz/kalender"]
