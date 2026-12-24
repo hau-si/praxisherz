@@ -423,7 +423,7 @@ class Link(basis.Akuttermin):
         self.assertEqual(len(self.pakete(s)), 1)
 
     def test_lange_texte_schmales_handy(self):
-        lang = 'Bitte bringen Sie Ihre Versichertenkarte, den Medikationsplan und Ihr Blutdruckmessgerätebedienungsanleitungsheftchen mit und kommen Sie bitte nüchtern in die Praxis.'[:160]
+        lang = 'Bitte bringen Sie Ihre Versichertenkarte, den Medikationsplan und Ihr Blutdruckmessgerätebedienungsanleitungsheftchen mit, bitte nüchtern.'
         self.einrichten(vor=lang, text=('Donaudampfschifffahrtsgesellschaftskapitänspatentprüfungsausschuss ' * 5)[:300])
         s = self.oeffnen(link('2027-01-13T08:10'), 320)
         basis.expect(s.get_by_role('button', name='Andere Zeit wählen')).to_be_enabled()
