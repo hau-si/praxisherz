@@ -1,9 +1,10 @@
-# Praxisherz, Modul telefon: einmal am Tag abgleichen (vergangene Schließungen entfernen, Sprachmenü später eingeschaltet).
+# Praxisherz, Modul telefon: stündlich abgleichen (kurz nach Mitternacht vergangene Schließungen entfernen). Ist nichts zu tun, endet der Lauf sofort;
+# nach einem Fehler oder einer erst später eingerichteten Stimme entsteht die Ansage so noch am selben Tag.
 [Unit]
-Description=Praxisherz Modul telefon (Öffnungszeiten täglich abgleichen)
+Description=Praxisherz Modul telefon (Öffnungszeiten stündlich abgleichen)
 
 [Timer]
-OnCalendar=*-*-* 00:07
+OnCalendar=*-*-* *:07
 OnBootSec=5min
 Persistent=true
 

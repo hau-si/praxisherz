@@ -42,6 +42,9 @@ try {
     if ($haken === 'anrufliste') {
         // Dienst praxisherz-telefon-anrufliste (jede Minute): Anrufe übernehmen, Rückrufliste führen, Abgelaufenes löschen – auch wenn niemand eine Seite öffnet.
         PraxisherzTelefon\Anrufer::lauf(tf_modul());
+        PraxisherzTelefon\Gerade::abgleichen();                 // beendete Rückrufe am Anliegen vermerken, auch wenn die Seite schon zu ist
+        PraxisherzTelefon\Ansagenstand::melden(PraxisherzTelefon\Wiedervorlage::paket(tf_modul()), PraxisherzTelefon\Anrufe::basisOrdner());     // Ansagen zu Urlaub und Schließungen: Stand für die Basis
+        PraxisherzTelefon\Stoerung::pruefen(Anlage::laden(), Anlage::status());     // Beginn einer Störung merken: gemeldet wird erst nach zwei Minuten
         PraxisherzTelefon\Antworttexte::aufraeumen();
         PraxisherzTelefon\Kurzverlauf::lauf(tf_modul());       // kurzer Verlauf je Patient: vor dem Löschen festhalten, Abgelaufenes entfernen
         exit(0);

@@ -24,6 +24,9 @@ final class StartSeite {
     public function __construct(private Database $db, private string $login, private bool $admin, private array $rollen = [],
         private ?Printers $printers = null, private ?Connections $connections = null, private ?Backup $backup = null, private ?SystemStatus $system = null) {}
 
+    /** Kommt der nächste Urlaub überall an? Nur für Personen, die die Öffnungszeiten pflegen; von Web gesetzt. */
+    public ?Schliessungsstand $schliessung = null;
+
     private static function zeit(): \DateTimeImmutable {
         $z = new \DateTimeZone('Europe/Berlin');
         if (self::$jetzt !== null) return new \DateTimeImmutable(self::$jetzt, $z);
@@ -82,6 +85,10 @@ final class StartSeite {
                     'icon' => '/verwaltung/drucker', 'link' => $this->admin ? '/verwaltung/drucker' : ''];
             }
         } catch (\Throwable) { /* ohne Druckerliste keine Zeile */ }
+        try {
+            // Urlaub oder Schließung kommt in höchstens zwei Praxistagen und Telefonansage, Homepage oder Google fehlt noch (nur mit Recht „Öffnungszeiten“)
+            foreach ($this->schliessung?->offen() ?? [] as $s) $out[] = ['titel' => $s['titel'], 'text' => $s['text'], 'icon' => 'st:kalender', 'link' => $s['link']];
+        } catch (\Throwable) { /* ohne Stand keine Zeile */ }
         if (!$this->admin) return $out;
         array_push($out, ...$this->serverStoerung());
         try {
@@ -202,7 +209,7 @@ final class StartSeite {
         if ($fehlt === [] ) $team .= '<li class="hz-leer">Heute fehlt niemand.</li>';
         // Ohne Modul Personal und ohne Meldung der Module bleibt die Spalte „Team“ weg (core.js zeigt sie, sobald ein Modul etwas dazu liefert).
         $spalte = static fn(string $id, string $titel, string $zeilen, bool $aus = false): string => '<section class="heute-sp" id="heute-' . $id . '"' . ($aus ? ' hidden' : '') . '><h2>' . $titel . '</h2><ul>' . $zeilen . '</ul></section>';
-        $o = '<div class="heute" id="heute" data-laeuft="' . View::h(implode('|', $this->laeuft())) . '"' . ($meldet ? ' aria-busy="true"' : '') . '>'
+        $o = '<div class="heute" id="heute" data-laeuft="' . View::h(implode('|', $this->laeuft())) . '"' . ($this->admin ? ' data-admin' : '') . ($meldet ? ' aria-busy="true"' : '') . '>'
             . $spalte('wichtig', 'Jetzt wichtig', $wichtig . '<li class="hz-leer"' . ($wichtig !== '' ? ' hidden' : '') . ' data-leer="wichtig">' . ($meldet ? 'Wird geladen …' : 'Nichts Dringendes.') . '</li>')
             . $spalte('team', 'Team', $team, $team === '')
             . $spalte('tun', 'Zu tun', '<li class="hz-leer" data-leer="tun">' . ($meldet ? 'Wird geladen …' : 'Alles erledigt.') . '</li>') . '</div>';

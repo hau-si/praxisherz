@@ -112,7 +112,7 @@ Rueckfragen::personen($mitPlan('drb'));
 check(Rueckfragen::vertretung('dra') === 'drb', 'Vertretung');
 $v = Vorgaenge::eins($drb, $a);
 $html = Ansicht::start([$v], 'ruecksprache', ['ruecksprache' => 1], $v, ['csrf' => 'tok', 'ich' => 'drb', 'nur_ruecksprache' => true, 'kurz' => Rueckfragen::kurz(), 'abwesend' => Rueckfragen::abwesend(), 'aerzte' => Vorgaenge::aerzte($personen)], null, null);
-check(str_contains($html, 'Fehlt heute – Sie vertreten.') && substr_count($html, 'name="kurz"') === 4 && !str_contains($html, 'Urlaub') && !str_contains($html, 'neu=1'), 'Vertretung sieht Frage und Kurzantworten, nie den Grund');
+check(str_contains($html, 'Fehlt heute – Sie vertreten.') && substr_count($html, 'name="kurz"') === 3 && str_contains($html, 'Ich rufe selbst an') && !str_contains($html, 'Urlaub') && !str_contains($html, 'neu=1'), 'Vertretung sieht Frage und Kurzantworten, nie den Grund');
 wirft(fn() => Vorgaenge::zurueckschicken($drb, $a, '  '), 'leere Antwort');
 $fehlt([]);
 Vorgaenge::zurueckschicken($dra, $a, 'Ja, bitte ausstellen');

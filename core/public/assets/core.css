@@ -770,6 +770,10 @@ ul.pk-zeilen a:hover span { text-decoration: underline; }
 .zt-stand { margin: 0 0 4px; color: var(--muted); text-align: left; } .zt-fehlt { color: var(--rot-10); }
 ul.zt-praxen { list-style: none; margin: 4px 0; padding: 0; font-size: 13px; }
 ul.zt-praxen li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; }
+ul.zt-ankunft { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--grau-4); }
+.zt-ankunft-stand { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 4px 10px; }
+.zt-hoeren { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; margin: 0; padding: 0; border: 0; background: none; color: var(--teal); font-size: 13px; font-weight: 600; cursor: pointer; }
+.zt-hoeren:hover { background: none; text-decoration: underline; } .zt-hoeren svg { width: 15px; height: 15px; }
 .zt-bereit { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: var(--gelb-1); color: var(--grau-11); }
 .zt-bereit ul { list-style: none; margin: 0; padding: 0; }
 form:has(select[name=wann]):not(:has(option[value=datum]:checked)) .zt-nur-datum { display: none; }

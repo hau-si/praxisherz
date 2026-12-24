@@ -393,6 +393,18 @@ final class Web {
 
     // ---- Öffnungszeiten (Praxis → Öffnungszeiten; Basis-Admins und Recht „core:zeiten“, z. B. MFA) ---------------------
 
+    /** Kommen Schließungen bei Telefon, Homepage und Google an? Mit den Wegen, die diese Person gehen darf. */
+    private function schliessungsstand(Zeiten $z, int $uid): Schliessungsstand {
+        $pfade = []; $verwaltet = (int)($this->session['user_admin'] ?? 0) === 1 ? ['basis'] : [];
+        foreach ($this->users->access($uid) as $id => $a) {
+            if (($p = $this->modules->webPath((string)$id)) !== null) $pfade[(string)$id] = $p;
+            if ($a['admin']) $verwaltet[] = (string)$id;
+        }
+        $st = $this->connections?->status();
+        return new Schliessungsstand($z, $this->config->practice, $this->zeitenNutzer(), is_array($st['google'] ?? null) ? $st['google'] : null,
+            $st !== null && !$st['pending'] && is_array($st['zeiten_fehler'] ?? null) ? $st['zeiten_fehler'] : null, $pfade, $verwaltet);
+    }
+
     /** Module, die die Öffnungszeiten bekommen ([[connections]] id = "zeiten"). @return array<string,string> */
     private function zeitenNutzer(): array {
         $out = [];
@@ -972,6 +984,7 @@ final class Web {
         $g = $this->connections ? $this->connections->status()['google'] : null;
         $seite = new ZeitenSeite($z, (string)$this->session['csrf'], $this->zeitenNutzer(), $verteilt, is_array($g) && ($g['ort'] ?? '') !== '', is_array($g['letzte'] ?? null) ? $g['letzte'] : null);
         $seite->aushang = new Aushang($this->db, $z);
+        $seite->stand = $this->schliessungsstand($z, (int)$this->session['user_id']);
         $seite->ebenen = Kalenderebenen::lesen();
         foreach ([...($seite->ebenen['team'] ?? []), ...($seite->ebenen['personen'] ?? []), ...($seite->ebenen['dienste'] ?? [])] as $e) {
             if ($e['login'] !== '' && !isset($seite->farben[$e['login']])) $seite->farben[$e['login']] = ($u = $this->users->byLogin($e['login'])) ? $this->users->farbe((int)$u['id']) : 0;
@@ -2208,6 +2221,7 @@ final class Web {
         $rollen = [];
         try { $rollen = array_filter($this->printerRoles()); } catch (\Throwable) { /* ohne Zuordnung */ }
         $seite = new StartSeite($this->db, (string)$this->session['login'], $admin, $rollen, $this->printers, $this->connections, $this->backup, $this->system);
+        if ($admin || in_array('zeiten', $this->users->basisRechte($uid), true)) $seite->schliessung = $this->schliessungsstand(new Zeiten($this->db), $uid);
         $body = $seite->html($meldet);
         if ($admin) try {
             $platte = ($this->system ?? new SystemStatus())->read()['disk'];
@@ -6400,7 +6414,7 @@ final class Web {
             ->with('Cross-Origin-Resource-Policy', 'same-origin')
             ->with('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), publickey-credentials-get=(self), publickey-credentials-create=(self)');
         if ($response->header('Content-Security-Policy') === null && $response->header('Content-Type') !== null && str_starts_with((string)$response->header('Content-Type'), 'text/html')) {
-            $response->with('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+            $response->with('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; media-src 'self'; frame-ancestors 'none'; base-uri 'none'");     // media-src: „Anhören“ der Telefonansage (Praxis → Öffnungszeiten)
         }
         return $response;
     }

@@ -288,14 +288,41 @@ class Ablaeufe(unittest.TestCase):
         vorher = neu()
         self.assertGreater(vorher, 1)
         name = pg.locator('.vg-zeile.aktiv').first.inner_text().splitlines()[0]
-        pg.locator('.tf-detail form:has(input[name=aktion][value=vorgang-erledigt]) button').click()
+        pg.locator('.tf-detail .tf-aktionen form:has(input[name=aktion][value=vorgang-erledigt]) button', has_text='Erledigt').first.click()
         pg.wait_for_load_state('networkidle')
-        self.assertIn('Als erledigt markiert', ' '.join(pg.locator('.notice').all_inner_texts()))
+        self.assertIn('Erledigt: ', ' '.join(pg.locator('.notice').all_inner_texts()))
         self.assertEqual(neu(), vorher - 1)
         self.assertNotIn(name, pg.locator('.vg-liste').inner_text().splitlines()[:1])
         pg.locator('.tf-ablage a', has_text='Erledigt').click()   # Erledigtes steht in der Ablage unter den Reitern
         pg.wait_for_load_state('networkidle')
         self.assertIn(name, pg.locator('.vg-liste').inner_text())
+        self.assertEqual(self.fehler, [])
+
+    def test_rezept_mit_einem_klick(self):
+        # Der Text steht vor dem Klick da; „Rückgängig“ nimmt SMS und Erledigung zusammen zurück. Ein zweiter PC sieht beides ohne Neuladen,
+        # ein angefangener Kommentar dort bleibt stehen.
+        anderer = self.seite('module', '/telefon/?bereich=neu')
+        feld = anderer.locator('.tf-detail [name=text]').last
+        feld.fill('angefangen')
+        def neu(pg):
+            return next(int(t.replace(' ', '')[3:] or 0) for t in self.reiter(pg) if t.startswith('Neu'))
+        vorher = neu(anderer)
+        pg = self.seite('module', '/telefon/?bereich=neu')
+        pg.locator('.vg-zeile', has_text='Homepage · Rezept').first.click()
+        pg.wait_for_load_state('networkidle')
+        self.assertIn('E-Rezept', pg.locator('.tf-sofort-text').first.inner_text())
+        pg.get_by_role('button', name='SMS: Rezept ist fertig').click()
+        pg.locator('.notice', has_text='erledigt: Erik Musterfrau').wait_for()
+        self.assertEqual(neu(pg), vorher - 1)
+        pg.get_by_role('button', name='Rückgängig').click()
+        pg.locator('.notice', has_text='Zurückgenommen').wait_for()
+        self.assertEqual(neu(pg), vorher)
+        pg.locator('.vg-zeile', has_text='Erika Musterfrau').filter(has_text='E-Mail').first.click()
+        pg.wait_for_load_state('networkidle')
+        pg.locator('.tf-aktionen button', has_text='Erledigt').first.click()
+        pg.locator('.notice', has_text='Erledigt: Erika Musterfrau, E-Mail').wait_for()
+        anderer.locator('.vg-reiter .n', has_text=str(vorher - 1)).first.wait_for(timeout=25000)
+        self.assertEqual(feld.input_value(), 'angefangen')
         self.assertEqual(self.fehler, [])
 
     def test_telefon_aufklappen(self):

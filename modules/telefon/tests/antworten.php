@@ -25,11 +25,11 @@ $praxis = ['name' => 'Praxis Dr. med. Erika Beispiel', 'contact' => 'Tel. 01234 
 
 // ---- Antworttexte ----
 $GLOBALS['tf_test_modul'] = $k;
-check(Antworttexte::kuerzel() === 'TEL' && count(Antworttexte::liste('sms')) === 7 && array_column(Antworttexte::liste('mail'), 'titel') === ['Bitte zurückrufen', 'Erledigt'], 'Texte der Basis je Weg: ' . json_encode(array_column(Antworttexte::liste('mail'), 'titel'), JSON_UNESCAPED_UNICODE));
+check(Antworttexte::kuerzel() === 'TEL' && count(Antworttexte::liste('sms')) === 10 && array_column(Antworttexte::liste('mail'), 'titel') === ['Bitte zurückrufen', 'Erledigt', 'Bitte Termin vereinbaren', 'Karte fehlt'], 'Texte der Basis je Weg: ' . json_encode(array_column(Antworttexte::liste('mail'), 'titel'), JSON_UNESCAPED_UNICODE));
 $rezept = ['id' => 'r1', 'typ' => 'rezeptbestellung', 'daten' => ['quelle' => 'homepage', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '01.02.1960',
     'telefon' => '0170 1234567', 'medikamente' => "Ramipril – 5 mg N3\nMetformin – 1000 mg", 'abgabe' => 'E-Rezept auf die Versichertenkarte'], 'stand' => Vorgaenge::stand('r1')];
 $fuer = Antworttexte::fuer($rezept, $praxis);
-check(array_column($fuer, 'titel') === ['E-Rezept auf der Karte', 'Rezept versandt', 'Rezept zum Abholen', 'Bitte zurückrufen', 'Erledigt'], 'Rezept: eigene Art zuerst, dann alle: ' . json_encode(array_column($fuer, 'titel')));
+check(array_column($fuer, 'titel') === ['E-Rezept auf der Karte', 'Rezept versandt', 'Rezept zum Abholen', 'Bitte zurückrufen', 'Erledigt', 'Bitte Termin vereinbaren'], 'Rezept: eigene Art zuerst, dann alle: ' . json_encode(array_column($fuer, 'titel')));
 check($fuer[0]['text'] === 'Guten Tag Max Mustermann, Ihr E-Rezept liegt auf Ihrer Versichertenkarte und kann in jeder Apotheke eingelöst werden. Ihre Praxis Dr. med. Erika Beispiel', 'eingesetzt: ' . $fuer[0]['text']);
 check($fuer[3]['text'] === 'Guten Tag Max Mustermann, bitte rufen Sie uns wegen Ihres Anliegens zurück (01234 56789). Ihre Praxis Dr. med. Erika Beispiel', 'Telefon der Praxis: ' . $fuer[3]['text']);
 check(Antworttexte::einsetzen('{{anrede}}: {{medikamente}} am {{datum}} {{fachrichtung}}.', $rezept, $praxis, strtotime('2026-11-30 10:00')) === 'Guten Tag Max Mustermann: Ramipril – 5 mg N3, Metformin – 1000 mg am 30.11.2026.', 'Platzhalter, leere fallen weg');
@@ -40,10 +40,10 @@ $nurMail = [['id' => 'a', 'titel' => 'Sonst', 'art' => 'sonstiges', 'text' => 'S
 check(array_column(Antworttexte::fuer(['typ' => 'email', 'daten' => []], ['name' => 'Praxis'], 'mail', null, $nurMail), 'titel') === ['Mail', 'Sonst', 'Rezept'], 'Antwort per E-Mail: Texte für E-Mail zuerst, dann Sonstiges');
 check(array_column(Antworttexte::fuer(['typ' => 'sonstiges', 'daten' => []], ['name' => 'Praxis'], 'sms', null, $nurMail), 'titel') === ['Sonst'], 'SMS an Sonstiges: nur passende');
 // Rezept/Überweisung (Taste 1 des Sprachmenüs, Typ „Sonstiges“ mit Kategorie) und „Mehrere Anliegen“: der passende Text ist vorgewählt, nie „Bitte zurückrufen“
-$taste1 = static fn(string $text = '', array $kommentare = []): array => ['typ' => 'sonstiges', 'kommentare' => $kommentare,
+$taste1 = static fn(string $text = '', array $kommentare = []): array => ['id' => '20261224_080000_pruef', 'typ' => 'sonstiges', 'kommentare' => $kommentare,
     'daten' => ['anliegen' => $text, '_kienzlefon' => ['ivr_kategorie' => 'rezept_ueberweisung']]];
 $erster = static fn(array $v): string => Antworttexte::fuer($v, ['name' => 'Praxis'])[0]['titel'];
-check(array_column(Antworttexte::fuer($taste1(), ['name' => 'Praxis']), 'titel') === ['E-Rezept auf der Karte', 'Rezept versandt', 'Rezept zum Abholen', 'Überweisung zum Abholen', 'Bitte zurückrufen', 'Erledigt'], 'Taste 1 ohne Text: Rezept, dann Überweisung, dann alle');
+check(array_column(Antworttexte::fuer($taste1(), ['name' => 'Praxis']), 'titel') === ['E-Rezept auf der Karte', 'Rezept versandt', 'Rezept zum Abholen', 'Überweisung zum Abholen', 'Bitte zurückrufen', 'Erledigt', 'Bitte Termin vereinbaren'], 'Taste 1 ohne Text: Rezept, dann Überweisung, dann alle');
 foreach (['Ich brauche Ramipril 5 mg, 100 Stück.' => 'E-Rezept auf der Karte', 'Ich hole mein Rezept morgen bei Ihnen ab.' => 'Rezept zum Abholen', 'Bitte das Rezept, ich komme es morgen abholen.' => 'Rezept zum Abholen',
     'Bitte Ramipril. Ich möchte es heute in der Apotheke abholen.' => 'E-Rezept auf der Karte', 'Eine Überweisung zum Kardiologen bitte.' => 'Überweisung zum Abholen',
     'Eine Überweisung zum Kardiologen und mein Rezept bitte.' => 'E-Rezept auf der Karte', Vorgaenge::OHNE_TEXT => 'E-Rezept auf der Karte'] as $text => $soll) check($erster($taste1($text)) === $soll, "Taste 1, „{$text}“: " . $erster($taste1($text)));
@@ -204,7 +204,7 @@ $v = Vorgaenge::liste($k, 'offen')[0];
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['patient' => $p], 'akte_neu' => true,
     'sms' => ['bereit' => true, 'praxis' => $praxis['name'], 'praxis_daten' => $praxis, 'stand' => []]], null, null);
 check(str_contains($html, 'In die Akte') && str_contains($html, 'tf-ae-ziel') && substr_count($html, 'patient-karte') <= 1 && str_contains($html, 'geschrieben') && str_contains($html, '<h2 class="tf-name">Rezept</h2>') && str_contains($html, 'Homepage 30.11.'), 'Akteneintrag am Anliegen');
-check(str_contains($html, 'data-sms-text="Guten Tag Max Mustermann, Ihr E-Rezept liegt auf Ihrer Versichertenkarte') && str_contains($html, 'Senden und erledigt') && str_contains($html, 'value="+491701234567"') && str_contains($html, '<section class="tf-weg tf-sms">') && str_contains($html, 'id="tf-schreiben" hidden') && str_contains($html, 'SMS: Rezept ist fertig'), 'SMS-Karte erst auf Klick, mit Handynummer: ' . substr($html, strpos($html, 'tf-sms'), 600));
+check(str_contains($html, 'data-sms-text="Guten Tag Max Mustermann, Ihr E-Rezept liegt auf Ihrer Versichertenkarte') && str_contains($html, 'Senden und erledigt') && str_contains($html, 'value="+491701234567"') && str_contains($html, '<section class="tf-weg tf-sms">') && str_contains($html, 'id="tf-schreiben" hidden') && str_contains($html, 'SMS schreiben') && !str_contains($html, 'value="vorgang-sofort"'), 'SMS-Karte erst auf Klick, mit Handynummer: ' . substr($html, strpos($html, 'tf-sms'), 600));
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => [], 'sms' => ['bereit' => false]], null, null);
 check(str_contains($html, 'SMS an Patienten') && str_contains($html, 'Zum Schreiben muss die Akte in T2med offen sein') && !str_contains($html, 'value="vorgang-akte"'), 'ohne Aufruf: Anleitung');
 check(!str_contains($html, 'name="akte"'), 'ohne Patient: kein Haken „Auch in die Akte“');
@@ -243,7 +243,7 @@ zentral("$dir/patienten", static fn($z) => $z::speichern(0, ['vorname' => 'Morit
 wirft(fn() => Vorgaenge::patientWaehlen($k, $id, '999'), 'unbekannte Nummer', 'nicht (eindeutig) im Verzeichnis');
 check(Vorgaenge::patientWaehlen($k, $id, '0815') === 'Mustermann, Moritz (Nr. 815)', 'gewählt');
 $roh = (string)file_get_contents(glob("$dir/daten/kienzlefon/vorgaenge/$id.stand.json") ? "$dir/daten/kienzlefon/vorgaenge/$id.stand.json" : (glob("$dir/daten/kienzlefon/vorgaenge/*/$id.stand.json")[0] ?? ''));
-check($roh !== '' && !str_contains($roh, '815') && !str_contains($roh, 'Moritz') && str_contains($roh, 'Anna Muster'), 'im Stand nur verschlüsselt: ' . $roh);
+check($roh !== '' && preg_match('/(?<![0-9A-Za-z+\/])815(?![0-9A-Za-z+\/])/', $roh) === 0 && !str_contains($roh, 'Moritz') && str_contains($roh, 'Anna Muster'), 'im Stand nur verschlüsselt: ' . $roh);
 $v = Vorgaenge::liste($k, 'offen')[0];
 $gw = Vorgaenge::gewaehlt($k, $v);
 check(($gw['nummer'] ?? '') === '815' && str_contains(json_encode(Vorgaenge::kommentare($k, $id), JSON_UNESCAPED_UNICODE), 'hat den Patienten gewählt: Mustermann, Moritz'), 'gewählter Patient lesbar, Kommentar');
@@ -476,7 +476,7 @@ $wege = static function (array $daten, bool $waehlen) use ($v, $praxis): array {
 $gemischt = ['medikamente' => 'Ramipril 5 mg', 'anliegen_liste' => [['typ' => 'rezeptbestellung'], ['typ' => 'termin']]];
 check($wege($gemischt, true) === ['*Zurückrufen', 'SMS schreiben', 'Erledigt'], 'Rezept und Termin: Zurückrufen kräftig und vorn: ' . json_encode($wege($gemischt, true), JSON_UNESCAPED_UNICODE));
 check($wege($gemischt, false) === ['*Erledigt', 'SMS schreiben'], 'ohne Recht zum Wählen: Erledigt kräftig: ' . json_encode($wege($gemischt, false), JSON_UNESCAPED_UNICODE));
-check($wege(['medikamente' => 'Ramipril 5 mg', 'anliegen_liste' => [['typ' => 'rezeptbestellung']]], true) === ['*Erledigt', 'SMS: Rezept ist fertig', 'Zurückrufen'], 'nur Rezept: Erledigt kräftig, SMS „Rezept ist fertig“, Zurückrufen direkt sichtbar');
+check($wege(['medikamente' => 'Ramipril 5 mg', 'anliegen_liste' => [['typ' => 'rezeptbestellung']]], true) === ['*Erledigt', 'SMS schreiben', 'Zurückrufen'], 'nur Rezept ohne sicheren Patienten: Erledigt kräftig, SMS nur als Feld, Zurückrufen direkt sichtbar');
 // SMS-Feld: Rezept vom Anrufbeantworter vorbelegt und mit „Senden und erledigt“; bei zwei Wünschen bleibt das Anliegen offen
 $smsFeld = static function (array $x) use ($v, $praxis): string {
     $x = $x + ['kommentare' => []] + $v;

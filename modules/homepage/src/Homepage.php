@@ -122,6 +122,7 @@ final class Homepage {
         }
         if ($code === 200 && is_array($j) && ($j['ok'] ?? false) === true) {
             Speicher::setzen('ausstehend', '0');
+            Zeiten::uebertragenMerken($k);
             Texte::kastenUebernehmen($j['kasten'] ?? null);   // bisher in WordPress eingestellter Platz des Kastens (einmalig)
             // Wurde das Plugin eben erneuert, gleich noch einmal übertragen: Die alte Fassung hat neue Einstellungen (z. B. den Link zur
             // Terminbuchung ab Plugin 0.8.0) beim Speichern verworfen, die neue übernimmt sie.
@@ -226,6 +227,7 @@ final class Homepage {
         $s = ['zeit' => time(), 'ok' => $ok, 'meldung' => $meldung, 'anzahl' => $anzahl];
         Speicher::setzen('stand', (string)json_encode($s, JSON_UNESCAPED_UNICODE));
         if (!$ok) error_log('homepage: Übertragung fehlgeschlagen');
+        Zeiten::melden(hp_modul());
         return $s;
     }
 

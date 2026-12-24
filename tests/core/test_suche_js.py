@@ -51,6 +51,21 @@ class Suche(unittest.TestCase):
             self.assertIn(ziel, treffer[q][:3], f'„{q}“ findet {ziel} nicht vorn: {treffer[q]}')
         self.assertEqual(treffer['Ton'][0], '/konto#hinweise', 'Treffer im Titel stehen vor Treffern in den Stichwörtern')
 
+    def test_anliegen_im_telefon(self):
+        """Wörter der Anwender für die Schritte am Anliegen und den Stand der Telefonansage."""
+        php = PHP.replace('"apps" => [], "appmeta" => []', '"apps" => ["/telefon/" => "Telefon"], "appmeta" => ["/telefon/" => ["id" => "telefon", "rechte" => ["vorgaenge"]]]')
+        index = subprocess.run(['php', '-r', php], capture_output=True, text=True, check=True, cwd=WURZEL).stdout
+        js = (WURZEL / 'core/public/assets/core.js').read_text(encoding='utf-8')
+        start = js.index('  function norm(t) {')
+        faelle = {'Karte fehlt': '/telefon/?bereich=neu', 'nicht erreicht': '/telefon/?bereich=neu', 'Termin mitteilen': '/telefon/?bereich=neu',
+                  'meine Rückrufe': '/telefon/?bereich=neu', 'häufige Fragen': '/telefon/rueckfragen', 'Telefonansage anhören': '/verwaltung/zeiten'}
+        node = js[start:js.index('  function zeile(titel, ort, href)', start)] + 'var index = ' + index + ';\nvar out = {};\n' + json.dumps(list(faelle)) + \
+            '.forEach(function (q) { out[q] = treffer(index.einstellungen, norm(q).split(/\\s+/).filter(Boolean), 10)' \
+            '.map(function (e) { return e[1]; }); });\nconsole.log(JSON.stringify(out));'
+        treffer = json.loads(subprocess.run(['node', '-e', node], capture_output=True, text=True, check=True).stdout)
+        for q, ziel in faelle.items():
+            self.assertIn(ziel, treffer[q][:3], f'„{q}“ findet {ziel} nicht vorn: {treffer[q]}')
+
     def test_fehlerbuch_im_qm(self):
         """Unterseiten der Module (SUCHE_MODULE): Wörter, unter denen Anwender „Fehler und Beschwerden“ suchen."""
         php = PHP.replace('"apps" => [], "appmeta" => []', '"apps" => ["/qm/" => "QM"], "appmeta" => ["/qm/" => ["id" => "qm", "rechte" => ["lesen"]]]')

@@ -303,7 +303,8 @@ class AnrufAmArbeitsplatz(unittest.TestCase):
         heute = time.strftime('%Y-%m-%d')
         for z in ((1, 'Anna Beispiel', '491701112223', 'alles', heute, '', ''), (3, 'Anna Beispiel', '491701112223', 'termine', '2020-01-01', heute, ''),
                   (1, 'Uwe Abgelaufen', '49305550001', 'alles', '2020-01-01', '2020-02-01', ''), (1, 'Wilma Widerrufen', '49305550002', 'alles', '2020-01-01', '', '2020-03-01'),
-                  (1, 'Karl Kuenftig', '49305550003', 'alles', '2099-01-01', '', ''), (1, 'Bea Beispiel', '49305550004', 'alles', heute, '', ''), (1, 'Uwe Beispiel', '49305550004', 'termine', heute, '', ''), (3, 'Max Mustermann', '491701234567', 'alles', heute, '', '')):
+                  (1, 'Karl Kuenftig', '49305550003', 'alles', '2099-01-01', '', ''), (1, 'Bea Beispiel', '49305550004', 'alles', heute, '', ''),
+                  (1, 'Uwe Beispiel', '49305550004', 'termine', heute, '', ''), (3, 'Max Mustermann', '491701234567', 'alles', heute, '', '')):
             con.execute('INSERT INTO auskunft (rid, name, schluessel, umfang, ab, bis, widerrufen) VALUES (?, ?, ?, ?, ?, ?, ?)', z)
         con.commit()
         con.close()
@@ -446,6 +447,53 @@ class AnrufAmArbeitsplatz(unittest.TestCase):
             self.assertEqual(ereignisse.anruf_ordner(), self.ordner)
         with mock.patch.dict('os.environ', {'PRAXISHERZ_ARBEITSPLATZ_ORDNER': str(self.t / 'fehlt')}):
             self.assertIsNone(ereignisse.anruf_ordner())
+
+
+class Rueckrufe(unittest.TestCase):
+    """Rückruf aus einem Anliegen: ChannelId „phruf-…“ des eigenen Telefons ist die LinkedID des ganzen Anrufs."""
+    RUF = 'a1b2c3d4e5f60718'
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.t = Path(tmp.name)
+        (self.t / 'anrufversuche').mkdir()
+        (self.t / 'anrufversuche' / f'{self.RUF}.json').write_text('{"id":"x"}')
+        p = mock.patch.object(ereignisse, 'DATA', self.t)
+        p.start()
+        self.addCleanup(p.stop)
+        self.r = ereignisse.Rueckrufe()
+
+    def stand(self):
+        return json.loads((self.t / 'anrufversuche' / f'{self.RUF}.stand.json').read_text())
+
+    def lauf(self, *schritte):
+        lid = f'phruf-{self.RUF}'
+        self.r.ereignis({'event': 'Newchannel', 'uniqueid': lid, 'linkedid': lid, 'channel': 'PJSIP/201-1'}, 1000)
+        self.assertEqual(self.stand(), {'stand': 'klingelt', 'zeit': 1000})
+        for art, zeit, mehr in schritte:
+            self.r.ereignis({'event': art, 'uniqueid': lid, 'linkedid': lid} | mehr, zeit)
+        return self.stand()['stand']
+
+    def test_ausgang(self):
+        waehlt = ('DialBegin', 1005, {'destchannel': 'PJSIP/kfx-leitung-ab-2', 'destuniqueid': 'x.2'})
+        nein = ('DialEnd', 1035, {'destuniqueid': 'x.2', 'dialstatus': 'NOANSWER'})
+        ja = ('DialEnd', 1010, {'destuniqueid': 'x.2', 'dialstatus': 'ANSWER'})
+        self.assertEqual(self.lauf(waehlt, nein, ('Hangup', 1036, {})), 'vergeblich')
+        self.assertEqual(self.r.laeuft, {})
+        self.assertEqual(self.lauf(waehlt, ja), 'spricht')
+        self.r.ereignis({'event': 'Hangup', 'uniqueid': 'x.2', 'linkedid': f'phruf-{self.RUF}'}, 1100)
+        self.assertEqual(self.stand()['stand'], 'spricht', 'nur das eigene Telefon beendet den Rückruf')
+        self.r = ereignisse.Rueckrufe()
+        self.assertEqual(self.stand()['stand'], 'nicht', 'Dienst neu gestartet: Ende unbekannt')
+        self.assertEqual(self.lauf(waehlt, ja, ('Hangup', 1100, {})), 'erreicht')
+        self.assertEqual(self.lauf(waehlt, ja, ('Hangup', 1015, {})), 'kurz')
+        self.assertEqual(self.lauf(('Hangup', 1030, {})), 'nicht', 'eigenes Telefon nicht abgehoben')
+
+    def test_fremde_kennung(self):
+        for lid in ('1700000000.1', 'phruf-xyz', 'phruf-' + 'b' * 16):
+            self.r.ereignis({'event': 'Newchannel', 'uniqueid': lid, 'linkedid': lid}, 1000)
+        self.assertEqual([f.name for f in (self.t / 'anrufversuche').iterdir()], [f'{self.RUF}.json'])
 
 
 class Tagesliste(unittest.TestCase):

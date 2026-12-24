@@ -145,4 +145,53 @@ final class Zeiten {
         if ($s && $s['ok']) Speicher::setzen('zeiten.stand', $stand);
         return $s && $s['ok'] ? 'übertragen' : 'Übertragung fehlgeschlagen';
     }
+
+    /** Prüfwert eines Eintrags (gleich Schliessungsstand::pruef der Basis, Test): Daran erkennt sie, welche Fassung auf der Homepage steht. */
+    public static function pruef(array $e): string {
+        $x = []; foreach (['id', 'von', 'bis', 'stunden', 'ansage', 'satz', 'hinweis', 'vertretung'] as $f) $x[] = $e[$f] ?? null;
+        return substr(hash('sha256', (string)json_encode($x, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)), 0, 16);
+    }
+
+    /** Nach einer gelungenen Übertragung: diese Fassungen der Schließungen kennt die Homepage jetzt. */
+    public static function uebertragenMerken(\PraxisherzModul $k): void {
+        $da = [];
+        foreach (array_slice((array)(self::paket($k)['ereignisse'] ?? []), 0, 150) as $e) if (is_array($e) && is_string($e['id'] ?? null)) $da[$e['id']] = self::pruef($e);
+        Speicher::setzen('zeiten.uebertragen', (string)json_encode((object)$da));
+    }
+
+    /** Nur für Tests: Ordner der Meldung statt der Verbindung „arbeitsplatz“. */
+    public static ?string $ordner = null;
+    /** Auch ohne Änderung so oft neu schreiben: Daran sieht die Basis, dass der Stand frisch ist. */
+    private const FRISCH = 900;
+
+    /**
+     * Für die Basis (Ordner der Verbindung „arbeitsplatz“, homepage.json; docs/MODUL-SCHNITTSTELLE.md, „Stand der Schließungen“): je Schließung, ob sie auf der
+     * Homepage steht. Nur Kennungen und Stand, keine Texte.
+     */
+    public static function melden(\PraxisherzModul $k): void {
+        try {
+            $o = self::$ordner ?? (string)($k->verbindung('arbeitsplatz')['ordner'] ?? '');
+            $p = self::paket($k);
+            if ($o === '' || !@is_dir($o) || is_link($o) || $p === null) return;
+            $s = Homepage::stand();
+            // Übertragen vor der ersten Fassung mit diesem Merker: Der jetzige Stand steht schon dort, eine neue Übertragung käme erst mit der nächsten Änderung
+            if (Speicher::wert('zeiten.uebertragen') === '' && $s && $s['ok'] && Homepage::eingerichtet() && Speicher::wert('zeiten.stand') === (string)($p['stand'] ?? '')) self::uebertragenMerken($k);
+            $da = json_decode(Speicher::wert('zeiten.uebertragen'), true);
+            $aktiv = self::einstellung()['aktiv']; $verbunden = Homepage::eingerichtet();
+            $liste = [];
+            foreach (array_slice($p['ereignisse'], 0, 150) as $e) {
+                if (!is_array($e) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/D', (string)($e['id'] ?? ''))) continue;
+                $w = self::pruef($e);
+                $stand = !$verbunden ? ['aus', 'verbindung'] : (!$aktiv || ($e['homepage'] ?? false) !== true ? ['aus', '']
+                    : (($da[$e['id']] ?? '') === $w ? ['fertig', ''] : ($s && !$s['ok'] ? ['fehlt', 'fehler'] : ['laeuft', ''])));
+                $liste[$e['id']] = ['pruef' => $w, 'stand' => $stand[0], 'grund' => $stand[1]];
+            }
+            $neu = (string)json_encode(['format' => 1, 'ereignisse' => (object)$liste], JSON_UNESCAPED_UNICODE);
+            $datei = $o . '/homepage.json';
+            if ((string)@file_get_contents($datei) === $neu) { if (time() - (int)@filemtime($datei) > self::FRISCH) @touch($datei); return; }
+            if (@file_put_contents($datei . '.neu', $neu) === false) return;
+            @chmod($datei . '.neu', 0640);
+            @rename($datei . '.neu', $datei);
+        } catch (\Throwable) { /* die Basis zeigt dann den letzten Stand */ }
+    }
 }

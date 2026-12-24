@@ -101,6 +101,21 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   außer er liegt beim Arzt, auf Wiedervorlage oder wartet mit einer ungelesenen Antwort. Wer nach
   wenigen Sekunden auflegt, hat sich meist verwählt und steht nur in der Tagesliste, bis er noch einmal anruft; außerhalb der Telefonzeiten ebenso. Ein- und
   ausschalten: Einstellungen → Rückrufe → Rückrufliste (nur Admin).
+- **Rezept fertig mit einem Klick:** Ist der Patient sicher und eine Handynummer da, schickt „SMS: Rezept ist fertig“ den Text, der darunter schon zu lesen ist,
+  erledigt das Anliegen und zeigt das nächste. Der Stift öffnet den Text zum Ändern, „Erledigt ohne SMS“ steht daneben. „Rückgängig“ nimmt SMS und Erledigung zusammen
+  zurück. Hat die Ärztin mit „Nein“ geantwortet oder hat sich etwas geändert, geht nichts hinaus.
+- **Erledigt und Papierkorb mit „Rückgängig“:** Die Meldung nennt das Anliegen („Erledigt: Max Mustermann, Rezept“). Was schon verschickt ist oder in T2med steht, bleibt; das steht dann dabei.
+- **Karte fehlt:** bittet per SMS oder E-Mail, mit der Versichertenkarte zu kommen; das Anliegen wartet 7 Tage unter „Später“ („wartet auf Karte“) und kommt dann von selbst wieder.
+- **Termin mitteilen:** Tag und Uhrzeit eintragen, senden, erledigt. Liegt der Termin außerhalb der Sprechzeiten, steht ein Hinweis da. Der Grund steht nie in der Nachricht; eingetragen wird der Termin weiter in T2med.
+- **Nicht erreicht:** „In 1 Stunde noch mal“, „Morgen“ oder eine SMS „Wir haben versucht, Sie zu erreichen“. Am Anliegen steht „2-mal versucht, zuletzt 10:12 Anna“. Nach einem Rückruf ohne Antwort fragt Praxisherz von selbst.
+  Alle drei Texte stehen unter Praxis → Texte und Signatur.
+- **Wer ist gerade dran:** Die Liste aktualisiert sich alle paar Sekunden selbst; „Anna ruft an“ und „Anna hat es offen“ stehen an der Zeile und im Anliegen. Was Sie gerade tippen, bleibt stehen.
+- **Rückfragen antippen:** „Arzt fragen“ bietet häufige Fragen zum Antippen. Die Antwort bestimmt den nächsten Schritt: „Ja, bitte ausstellen“ macht „SMS: Rezept ist fertig“ zum grünen Knopf,
+  „Nein, erst Termin“ einen Text mit der Bitte um einen Termin, „Bitte zurückrufen“ den Rückruf. Fragen und Kurzantworten ändern Sie unter Einstellungen → Anliegen → Rückfragen.
+- **Ich rufe selbst an:** Antwortet die Ärztin so, steht das Anliegen oben unter „Meine Rückrufe“ mit „Anrufen“ und „Erledigt“. Ist es am nächsten Praxistag noch offen, erinnert die Startseite.
+  Am Handy ruft ein Tipp auf die Nummer an. Fehlt die Ärztin, kann die Vertretung den Rückruf übernehmen.
+- **Telefon ausgefallen:** Läuft die Anlage oder die Leitung länger als etwa zwei Minuten nicht, steht das bei allen mit Zugang zum Telefon rot unter „Jetzt wichtig“ – beim Admin mit dem Weg zur richtigen Seite.
+- **Ansage bei Schließungen:** Unter Praxis → Öffnungszeiten steht an jeder Schließung, ob die Telefonansage fertig ist, mit „Anhören“; daneben Homepage und Google. Fehlt etwas, erinnert die Startseite zwei Praxistage vorher.
 - **Statistik:** Anrufe je Tag, Anliegen, angenommene Anrufe, Wartezeit, Zeiten mit den meisten Anrufen – ohne Nummern und Namen.
 - **T2med:** Patienten suchen und die Akte am Arbeitsplatz öffnen.
 - **Einstellungen:** links die Themen (Übersicht, Telefone, Warteschlange, Ansagen und Sprachmenü, Rückrufe, Anliegen, In die Akte, Leitungen) mit farbigem Punkt für den Zustand, rechts immer nur ein Teil; weitere Teile eines Themas stehen darüber als Reiter. „Übersicht“ zeigt, was noch fehlt, je mit einem Knopf zur richtigen Stelle. Der Sprachablauf zeigt den Weg eines Anrufs als Kette von Bausteinen. Admins können hängende Gespräche unter „Zustand der Anlage“ beenden.

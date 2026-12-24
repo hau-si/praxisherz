@@ -22,14 +22,19 @@
       .catch(() => { status.textContent = 'Keine Verbindung zum Server. Bitte noch einmal versuchen.'; los.disabled = false; });
   });
 })();
-// Vorgänge: alle 20 Sekunden nur die Anzahl abfragen; bei neuen Vorgängen Hinweis zeigen und kurz piepen (kein Neuladen, damit
-// angefangene Kommentare und SMS-Texte nicht verloren gehen). Läuft mit Absicht auch im Hintergrund-Tab weiter: Der Ton soll
-// neue Anliegen melden, während an einem anderen Fenster gearbeitet wird (Wunsch des Nutzers).
+// Anliegen ohne Neuladen aktuell halten (Wunsch des Nutzers 24.12.2026): Erledigtes verschwindet, Neues erscheint, „Anna ruft an“ und „Anna hat es offen“ stehen an
+// der Zeile. Ersetzt wird nur die Liste, nie das offene Anliegen – angefangene Texte und laufende Aufnahmen bleiben. Bei neuen Anliegen ein kurzer Ton, mit Absicht
+// auch im Hintergrund-Tab: Er soll neue Anliegen melden, während an einem anderen Fenster gearbeitet wird (Wunsch des Nutzers).
 (() => {
-  const seite = document.getElementById('tf-vorgaenge');
-  if (!seite || !window.fetch) return;
-  let neu = Number(seite.dataset.neu || 0);
-  const hinweis = seite.querySelector('.tf-neu-hinweis');
+  const liste = document.getElementById('tf-liste');
+  if (!liste || !liste.dataset.live || !window.fetch) return;
+  const seite = document.getElementById('tf-vorgaenge');     // fehlt bei Personen, die nur Rückfragen beantworten
+  let neu = Number(seite ? seite.dataset.neu || 0 : 0);
+  let marke = liste.dataset.marke;
+  let wartend = null;      // neue Zeilen, solange die Maus oder der Fokus in der Liste ist: nichts rutscht unter der Hand weg
+  let laeuft = false; let ausfaelle = 0;
+  const hinweis = seite && seite.querySelector('.tf-neu-hinweis');
+  const kopf = document.querySelector('.vg-spalte.tf-spalte');
   const piep = () => {
     try {
       const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -39,8 +44,8 @@
     } catch (e) { /* Ton ist nur eine Hilfe */ }
   };
   // Offenes Anliegen vom Band, dessen Text noch fehlt: mitfragen und am Ende nur anbieten, damit Eingaben bleiben.
-  const zeile = seite.querySelector('[data-umwandlung-id]');
-  let warten = zeile !== null;
+  const zeile = seite && seite.querySelector('[data-umwandlung-id]');
+  let warten = !!zeile;
   const text = (stand) => {
     if (!warten || !stand || stand === 'folgt') return;
     warten = false;
@@ -52,14 +57,101 @@
     a.textContent = 'Anzeigen';
     feld.appendChild(a);
   };
-  setInterval(() => {
-    fetch(seite.dataset.anzahl + (warten ? '?text=' + encodeURIComponent(zeile.dataset.umwandlungId) : ''), {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1'}}).then(r => r.ok ? r.json() : null).then(d => {
-      if (!d || typeof d.neu !== 'number') return;
+  // Ruht die Maus nur auf der Liste (nach dem Anklicken steht sie meist noch dort), darf sie sich trotzdem ändern
+  let bewegt = 0;
+  ['pointermove', 'pointerdown', 'wheel'].forEach((art) => liste.addEventListener(art, () => { bewegt = Date.now(); }, {passive: true}));
+  const einsetzen = () => {
+    if (wartend === null || (liste.matches(':hover') && Date.now() - bewegt < 5000) || liste.contains(document.activeElement)) return;
+    const vorher = new Set([...liste.querySelectorAll('.vg-zeile')].map((z) => z.getAttribute('href')));
+    const oben = liste.scrollTop;
+    liste.innerHTML = wartend;      // vom Server fertig maskiert (Ansicht::zeilen)
+    wartend = null;
+    liste.querySelectorAll('.vg-zeile').forEach((z) => { if (!vorher.has(z.getAttribute('href'))) z.classList.add('tf-frisch'); });
+    liste.scrollTop = oben;
+    document.dispatchEvent(new CustomEvent('tf-liste-neu'));
+  };
+  liste.addEventListener('mouseleave', einsetzen);
+  liste.addEventListener('focusout', () => setTimeout(einsetzen, 0));
+  // Zahlen an den Reitern und in der Ablage
+  const zahlen = (z) => {
+    if (!z || !kopf) return;
+    kopf.querySelectorAll('.vg-reiter a, .tf-ablage a').forEach((a) => {
+      const b = new URL(a.href, location.href).searchParams.get('bereich');
+      if (typeof z[b] !== 'number') return;
+      let n = a.querySelector('.n');
+      if (!n && z[b] > 0) { n = document.createElement('span'); n.className = 'n'; a.appendChild(n); }
+      if (n) { n.textContent = String(z[b]); n.hidden = z[b] === 0 && b !== 'neu' && a.classList.contains('vg-tab'); }
+    });
+  };
+  const gerade = document.querySelector('[data-tf-gerade]');
+  const sagen = (t) => { if (!gerade) return; const s = gerade.querySelector('span'); if (s.textContent !== t) s.textContent = t; gerade.hidden = t === ''; };
+  const anliegen = (a) => {
+    if (!a) return;
+    if (a.ort !== 'offen' && gerade) sagen(a.ort === 'erledigt' ? (a.wer ? a.wer + ' hat dieses Anliegen' : 'Dieses Anliegen wurde') + ' inzwischen erledigt.' : (a.ort === 'papierkorb' ? 'Dieses Anliegen liegt inzwischen im Papierkorb.' : 'Dieses Anliegen gibt es nicht mehr.'));
+    else sagen(a.gerade ? a.gerade + '.' : '');
+    // Der eigene Rückruf blieb ohne Antwort: gleich fragen, wie es weitergeht
+    const feld = document.getElementById('tf-nicht');
+    if (a.vergeblich && feld && feld.hidden && !feld.dataset.gezeigt) {
+      feld.dataset.gezeigt = '1'; feld.hidden = false;
+      feld.querySelector('h3').textContent = 'Nicht erreicht? Wie geht es weiter?';
+      const k = document.querySelector('[data-tf-auf="tf-nicht"]');
+      if (k) k.setAttribute('aria-expanded', 'true');
+      if (!document.activeElement || !document.activeElement.matches('textarea, input')) feld.scrollIntoView({block: 'nearest'});
+    }
+  };
+  const holen = () => {
+    if (laeuft) return;
+    laeuft = true;
+    const q = new URLSearchParams({bereich: liste.dataset.bereich, marke, id: liste.dataset.id});
+    if (!document.hidden) q.set('offen', liste.dataset.offen === '1' ? '1' : '0');      // „Anna hat es offen“ gilt nur, solange der Tab zu sehen ist
+    if (warten) q.set('text', zeile.dataset.umwandlungId);
+    fetch(liste.dataset.live + '?' + q, {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1'}}).then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP')))).then((d) => {
+      ausfaelle = 0;
+      liste.classList.remove('tf-alt');
+      if (typeof d.html === 'string') { wartend = d.html; marke = d.marke; }
+      einsetzen();
+      zahlen(d.zahlen);
+      const kn = document.querySelector('.start-tools a:has(.zaehler)') || document.querySelector('.start-tools a[aria-current="page"]');
+      if (kn && typeof d.knopf === 'number') {
+        let z = kn.querySelector('.zaehler');
+        if (!d.knopf) { if (z) z.remove(); }
+        else {
+          if (!z) { z = document.createElement('span'); z.className = 'zaehler'; z.title = 'neue Anliegen'; kn.appendChild(z); }
+          z.textContent = String(d.knopf);
+        }
+      }
+      anliegen(d.anliegen);
+      if (!seite || typeof d.neu !== 'number') return;
       text(d.text);
-      if (d.neu > neu && hinweis) { hinweis.hidden = false; piep(); document.title = '(' + d.neu + ') ' + document.title.replace(/^\(\d+\) /, ''); }
+      if (d.neu > neu) { if (hinweis && liste.dataset.bereich !== 'neu') hinweis.hidden = false; piep(); document.title = '(' + d.neu + ') ' + document.title.replace(/^\(\d+\) /, ''); }
       neu = d.neu;
+    }).catch(() => { if (++ausfaelle === 4) liste.classList.add('tf-alt'); }).then(() => { laeuft = false; });
+  };
+  let zuletzt = Date.now();
+  setInterval(() => { if (document.hidden && Date.now() - zuletzt < 20000) return; zuletzt = Date.now(); holen(); }, 7000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { zuletzt = Date.now(); holen(); } });
+})();
+// „Termin mitteilen“: Tag und Uhrzeit gleich im Text zeigen und warnen, wenn dann keine Sprechzeit ist
+(() => {
+  const form = document.querySelector('form.tf-termin');
+  if (!form) return;
+  const text = form.querySelector('[data-tf-termin-text]'); const warnung = form.querySelector('[data-tf-termin-warnung]'); const trotz = form.querySelector('[data-tf-termin-trotzdem]');
+  const muster = text.textContent; const basis = document.getElementById('tf-liste').dataset.live.replace(/live$/, 'sprechzeit');
+  let nr = 0;
+  const pruefen = () => {
+    const dies = ++nr;
+    if (!form.tag.value || !form.uhr.value) { text.textContent = muster; return; }
+    fetch(basis + '?' + new URLSearchParams({tag: form.tag.value, uhr: form.uhr.value.slice(0, 5)}), {credentials: 'same-origin', cache: 'no-store'}).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (!d || dies !== nr) return;
+      text.textContent = d.text ? muster.replace('[Tag und Uhrzeit]', () => d.text) : muster;
+      warnung.textContent = d.warnung; warnung.hidden = !d.warnung;
+      trotz.hidden = !d.warnung || !d.geht;
+      const haken = trotz.querySelector('input');
+      haken.checked = false; haken.required = !trotz.hidden;
     }).catch(() => {});
-  }, 20000);
+  };
+  form.tag.addEventListener('change', pruefen); form.uhr.addEventListener('change', pruefen);
+  pruefen();
 })();
 // Anrufe: Live-Teil alle 3 Sekunden neu laden (nur wenn die Seite sichtbar ist).
 (() => {
@@ -267,7 +359,6 @@ document.addEventListener('click', (e) => {
   const liste = document.getElementById('tf-liste');
   if (!liste) return;
   const feld = document.getElementById('tf-blasen');
-  const leer = document.getElementById('tf-blasen-leer');
   // Filterblasen (Rezepte, Überweisungen, Sonstiges, E-Mail): abgewählte Blasen blenden diese Anliegen aus; gemerkt im Browser.
   let aus = [];
   try { aus = JSON.parse(localStorage.getItem('tf-gruppen-aus') || '[]'); } catch (e) { aus = []; }
@@ -287,8 +378,12 @@ document.addEventListener('click', (e) => {
       z.hidden = !passt;
       if (passt) n++;
     });
+    const leer = document.getElementById('tf-blasen-leer');      // nach jeder Aktualisierung der Liste ein neues Element
     if (leer) leer.hidden = !alle || n > 0;
+    // Zahlen an den Blasen: was die Liste jetzt enthält
+    blasen.forEach((c) => { const z = c.querySelector('.n'); if (z) z.textContent = String([...liste.querySelectorAll('.vg-zeile')].filter((x) => (x.dataset.gruppe || '').split(' ').includes(c.dataset.gruppe)).length); });
   };
+  document.addEventListener('tf-liste-neu', () => filtern());
   if (feld) feld.addEventListener('input', filtern);
   blasen.forEach((c) => c.addEventListener('click', () => {
     const q = c.dataset.gruppe;
@@ -485,6 +580,13 @@ document.addEventListener('click', (e) => {
     feld.hidden = !feld.hidden;
     k.setAttribute('aria-expanded', feld.hidden ? 'false' : 'true');
     if (feld.hidden) return;
+    // höchstens eine fertige Antwort offen: immer nur ein kräftiger Knopf zum Abschicken
+    document.querySelectorAll('.tf-fertig:not([hidden])').forEach((x) => {
+      if (x === feld) return;
+      x.hidden = true;
+      const kn = document.querySelector('[data-tf-auf="' + x.id + '"]');
+      if (kn) kn.setAttribute('aria-expanded', 'false');
+    });
     feld.scrollIntoView({block: 'nearest'});
     const t = feld.querySelector('textarea, input[type="search"]');
     if (t && window.matchMedia('(hover: hover) and (min-width: 1001px)').matches) {

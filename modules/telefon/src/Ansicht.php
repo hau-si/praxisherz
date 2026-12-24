@@ -472,7 +472,7 @@ class Ansicht {
 
     /** Bittet der Text um einen Rückruf, bleibt das Anliegen offen: Marke für app.js (Haken „erledigt“ aus), sonst ''. */
     protected static function offenMarke(string $text): string {
-        return preg_match('/\b(rufen Sie|zurückrufen|zurückzurufen|Rückruf|melden Sie sich|anzurufen)\b/iu', $text) ? ' data-offen="1"' : '';
+        return Antworttexte::laesstOffen($text) ? ' data-offen="1"' : '';
     }
 
     /** SMS an den Anrufer (Nachrichten-Ausgang der Basis): Stand der letzten SMS und das Formular mit Textvorschlag. $kraeftig = Hauptweg (sonst ist es „Zurückrufen“, siehe anliegen()). */
@@ -494,15 +494,20 @@ class Ansicht {
         $b = $h(tf_basis());
         // Texte aus Praxis → Texte und Signatur: passende als Knöpfe, ein Klick setzt den Text ein (app.js, data-sms-text).
         $texte = Antworttexte::fuer($v, (array)($sms['praxis_daten'] ?? ['name' => (string)($sms['praxis'] ?? '')]), 'sms', $patient);
-        $erster = $texte[0]['text'] ?? Antworttexte::ersatz($v, (string)($sms['praxis'] ?? ''));
+        // Nach einer Rückfrage bestimmt die Antwort den Text: „erst Termin“ ⇒ dieser Text zuerst; selbst geschrieben, zurückrufen oder noch offen ⇒ leeres Feld,
+        // damit nie „Ihr Rezept ist fertig“ dasteht, wenn die Ärztin etwas anderes geantwortet hat
+        $folge = (string)($sms['folge'] ?? '');
+        if ($folge === 'termin') usort($texte, static fn($a, $b) => ($b['id'] === Sofort::ERST_TERMIN) <=> ($a['id'] === Sofort::ERST_TERMIN));
+        $ohneVorschlag = in_array($folge, ['frei', 'rueckruf'], true) || ($folge === 'termin' && ($texte[0]['id'] ?? '') !== Sofort::ERST_TERMIN);
+        $erster = $ohneVorschlag ? '' : ($texte[0]['text'] ?? Antworttexte::ersatz($v, (string)($sms['praxis'] ?? '')));
         $entwurf = self::entwurf($v, 'text');      // eben zurückgenommen: der eigene Text steht wieder da
         if ($entwurf !== '') { $erster = $entwurf; $nr = self::entwurf($v, 'an') ?: $nr; }
         // „bitte rufen Sie uns an“ oder nur einer von mehreren Wünschen (Rezept und Rückruf): das Anliegen ist damit nicht erledigt
         $teil = Antworttexte::gemischt($v);
-        $offenBleibt = static fn(array $t): string => $teil && $t['art'] !== 'alle' ? ' data-offen="1"' : self::offenMarke($t['text']);
-        $bitte = ($texte && $entwurf === '' ? $offenBleibt($texte[0]) : self::offenMarke($erster)) !== '';
+        $offenBleibt = static fn(array $t): string => $folge === 'termin' && $t['id'] === Sofort::ERST_TERMIN ? '' : ($teil && $t['art'] !== 'alle' ? ' data-offen="1"' : self::offenMarke($t['text']));
+        $bitte = ($texte && $entwurf === '' && !$ohneVorschlag ? $offenBleibt($texte[0]) : self::offenMarke($erster)) !== '';
         $chips = '';
-        foreach ($texte as $i => $t) $chips .= '<button type="button" class="vg-chip' . ($i === 0 && $entwurf === '' ? ' on' : '') . '" data-sms-text="' . $h($t['text']) . '"' . $offenBleibt($t) . ' title="' . $h($t['text']) . '">' . $h($t['titel']) . '</button>';
+        foreach ($texte as $i => $t) $chips .= '<button type="button" class="vg-chip' . ($i === 0 && $entwurf === '' && !$ohneVorschlag ? ' on' : '') . '" data-sms-text="' . $h($t['text']) . '"' . $offenBleibt($t) . ' title="' . $h($t['text']) . '">' . $h($t['titel']) . '</button>';
         // Bis zu drei von der KI vorbereitete Antworten (nur „Sonstiges“): antippen übernimmt den Text ins Feld – geprüft und geschickt wird von Hand.
         $kiChips = '';
         foreach (Ki::antworten($v) as $t) $kiChips .= '<button type="button" class="vg-chip tf-ki-chip" data-sms-text="' . $h($t) . '"' . self::offenMarke($t) . ' title="' . $h($t) . '">' . self::sym('ki') . ' ' . $h(mb_strlen($t) > 46 ? mb_substr($t, 0, 44) . '…' : $t) . '</button>';
@@ -513,11 +518,12 @@ class Ansicht {
         // aufgeklappt, sobald eine Handynummer bekannt ist (Text und „erledigt“ sind vorbelegt; gesendet wird erst per Knopf)
         return $o . '<section class="tf-weg tf-sms"><h3>' . self::sym('sms') . ' SMS an den Patienten</h3><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
             . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '">' . self::naechstesFeld() . '<input type="hidden" name="aktion" value="vorgang-sms"><input type="hidden" name="id" value="' . $h((string)$v['id']) . '">'
+            . (($sms['nein'] ?? false) ? '<p class="tf-sms-nein">' . self::sym('warnung') . ' Dieser Patient möchte keine SMS (Angabe im Patientenverzeichnis).</p>' : '')
             . ($chips !== '' ? '<div class="vg-chips tf-sms-texte" role="group" aria-label="Antworttexte">' . $chips . '</div>' : '')
             . ($kiChips !== '' ? '<p class="tf-ki-vor muted">Vorschläge der KI – bitte vor dem Senden prüfen:</p><div class="vg-chips tf-sms-texte tf-ki-chips" role="group" aria-label="Vorschläge der KI">' . $kiChips . '</div>' : '')
             . ($kiFolgt !== '' ? '<p class="tf-ki-vor muted">' . self::sym('uhr') . ' Vorschläge: ' . $h($kiFolgt) . '</p>' : '')
             . ($kiKnopf ? '<p class="tf-ki-vor"><button class="small secondary" type="submit" name="aktion" value="vorgang-ki-antwort" formnovalidate data-wartet="KI schlägt vor …">' . self::sym('ki') . ' Antworten vorschlagen (KI)</button></p>' : '')
-            . '<textarea name="text" rows="4" maxlength="' . Antworttexte::MAX_TEXT . '" required aria-label="Text der SMS">' . $h($erster) . '</textarea>'
+            . '<textarea name="text" rows="4" maxlength="' . Antworttexte::MAX_TEXT . '"' . ($ohneVorschlag && $erster === '' ? ' placeholder="Oben einen Text wählen oder selbst schreiben"' : '') . ' required aria-label="Text der SMS">' . $h($erster) . '</textarea>'
             . '<label class="tf-sms-an">an<input name="an" value="' . $h($nr) . '" inputmode="tel" maxlength="20" required aria-label="Handynummer"></label>'
             . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', !$bitte, '') : '')
             . ($offen && $akte ? self::haken('akte', 'Auch in die Akte (mit dem Text der SMS)', true, '', 'dokument') : '')
@@ -547,7 +553,9 @@ class Ansicht {
             $personen = (array)($daten['aerzte'] ?? []);
             $o .= '<section class="card"><h2>Rückfragen an Ärztinnen und Ärzte</h2>' . $kopf('rueckfragen-speichern')
                 . '<label>Kurzantworten, eine je Zeile<textarea name="kurz" rows="6">' . $h($fehler !== null ? (string)($_POST['kurz'] ?? '') : implode("\n", Rueckfragen::kurz())) . '</textarea></label><small class="muted">Stehen unter jeder Rückfrage als Knöpfe; ein Tipp sendet die Antwort ans Team, nie an Patienten. Höchstens '
-                . Rueckfragen::KURZ_MAX . '. Leer = Vorgabe.</small>';
+                . Rueckfragen::KURZ_MAX . '. Leer = Vorgabe. „Ich rufe selbst an“ steht immer dabei.</small>'
+                . '<label>Häufige Fragen, eine je Zeile<textarea name="fragen" rows="5">' . $h($fehler !== null ? (string)($_POST['fragen'] ?? '') : implode("\n", Rueckfragen::fragen())) . '</textarea></label><small class="muted">Stehen unter „Arzt fragen“ als Knöpfe; ein Tipp schickt die Frage. Höchstens ' . Rueckfragen::KURZ_MAX . '. Leer = Vorgabe.</small>'
+                . '<small class="muted">Nach einer angetippten Antwort passt sich am Anliegen der grüne Knopf an: mit „Ja“ am Anfang die SMS „… ist fertig“, mit „Termin“ die Bitte um einen Termin, mit „zurückrufen“ der Anruf. Nach selbst geschriebenen Antworten geht nichts mit einem Klick hinaus.</small>';
             $o .= '<button class="primary" type="submit">Speichern</button></form></section>';
             // Vertretung nur ansehen: eingetragen wird sie einmal für Briefe und Rückfragen in der Basis
             $namen = array_column($personen, 'name', 'login');
@@ -709,10 +717,11 @@ class Ansicht {
     protected static function zeilenArt(array $v, string $ich): array {
         $st = $v['stand'];
         if (($v['ort'] ?? 'offen') !== 'offen') return ['grau', '', ($v['ort'] ?? '') === 'papierkorb' ? 'gelöscht' : 'erledigt'];
-        if (Wiedervorlage::spaeter($st)) return ['grau', '', Wiedervorlage::tagText((string)$st['wv']['tag'])];
-        if (Wiedervorlage::faellig($st) && !$st['dringend']) return ['blau', 'warn', 'Wiedervorlage'];
+        if (Wiedervorlage::spaeter($st)) return ['grau', '', Wiedervorlage::markeText($st['wv'])];
+        if (Wiedervorlage::faellig($st) && !$st['dringend']) return ['blau', 'warn', ($st['wv']['grund'] ?? '') === 'nicht' && $st['versuch'] !== null ? Vorgaenge::versuchText((int)$st['versuch']['n']) : (Wiedervorlage::GRUND[$st['wv']['grund'] ?? ''] ?? 'Wiedervorlage')];
         $rand = $st['dringend'] ? 'rot' : 'blau';
         // Bei wem die Frage liegt, steht in der zweiten Zeile (wartetBei); die Marke bleibt kurz, damit der Patientenname Platz hat
+        if (Vorgaenge::selbst($st) > 0) return [$rand, $st['dringend'] ? 'err' : 'warn', $st['dringend'] ? 'dringend' : ($st['rs']['an'] === $ich ? 'Sie rufen an' : '')];
         if ($st['status'] === 'ruecksprache') return [$rand, $st['dringend'] ? 'err' : 'warn', $st['dringend'] ? 'dringend' : (Rueckfragen::sieht($ich, (string)($st['rs']['an'] ?? '')) ? 'für Sie' : '')];
         // Es geht weiter: Antwort und Zustellfehler stehen vor „dringend“ (der rote Rand bleibt)
         if (is_array($st['mail']['fehler'] ?? null) && empty($st['mail']['fehler']['gesehen'])) return ['rot', 'err', 'unzustellbar'];
@@ -731,7 +740,7 @@ class Ansicht {
     /** Zweite Zeile der Liste „Beim Arzt“: „bei Dr. Beispiel“ ('' = liegt bei mir selbst). */
     private static function wartetBei(array $st, string $ich): string {
         if ($st['status'] !== 'ruecksprache' || ($st['rs']['an'] ?? '') === $ich) return '';
-        return 'bei ' . self::kurzname((string)($st['rs']['an_name'] ?? 'Arzt'));
+        return Vorgaenge::selbst($st) > 0 ? self::kurzname((string)$st['rs']['an_name']) . ' ruft selbst an' : 'bei ' . self::kurzname((string)($st['rs']['an_name'] ?? 'Arzt'));
     }
 
     /**
@@ -750,7 +759,7 @@ class Ansicht {
         $fest = $ort !== '' ? $meldung : null;
         if ($ort !== '') $meldung = null;
         $o = '<div class="tf"' . ($nur ? '' : ' id="tf-vorgaenge"') . ' data-anzahl="' . $b . '/vorgaenge/anzahl" data-neu="' . (int)($anzahl['neu'] ?? 0) . '">' . self::kopfzeile('/') . self::meldungen($meldung, $fehler) . ($ort === 'oben' ? self::rueckgaengig((string)$fest, $c) : '') . self::bestaetigung((string)($c['hinweis_oben'] ?? ''))
-            . ($nur ? '' : '<p class="tf-neu-hinweis" hidden role="status"><strong>Neues Anliegen eingegangen.</strong> <a href="' . $b . '/?bereich=neu">Jetzt anzeigen</a></p>' . (($weg = Ki::ausfallText(tf_modul())) !== '' ? '<p class="tf-ki-vor muted" id="tf-ki-aus" role="status">' . self::sym('uhr') . ' ' . $h($weg) . (self::$admin ? ' ' . tf_modul()->ziel('ki', '', 'KI-Verbindung prüfen') : '') . '</p>' : '')) . self::liveLeiste($c) . '<div class="tf-arbeit tf-zwei' . ($gewollt && ($auswahl !== null || is_array($c['aufschreiben'] ?? null)) ? ' offen' : '') . '">';
+            . ($nur ? '' : '<p class="tf-neu-hinweis" hidden role="status"><strong>Neues Anliegen eingegangen.</strong> <a href="' . $b . '/?bereich=neu">Jetzt anzeigen</a></p>' . (($weg = Ki::ausfallText(tf_modul())) !== '' ? '<p class="tf-ki-vor muted" id="tf-ki-aus" role="status">' . self::sym('uhr') . ' ' . $h($weg) . (self::$admin ? ' ' . tf_modul()->ziel('ki', '', 'KI-Verbindung prüfen') : '') . '</p>' : '')) . self::liveLeiste($c) . FertigAnsicht::rueckrufe((array)($c['rueckrufe'] ?? []), (string)$c['csrf'], (bool)($c['waehlen'] ?? false)) . '<div class="tf-arbeit tf-zwei' . ($gewollt && ($auswahl !== null || is_array($c['aufschreiben'] ?? null)) ? ' offen' : '') . '">';
         // Linke Spalte
         $o .= '<aside class="vg-spalte tf-spalte"><div class="vg-kopf"><h2>Anliegen</h2><span class="vg-kopf-knoepfe">' . ($nur ? '' : '<a class="ib haupt" href="' . $b . '/?bereich=neu&amp;neu=1" title="Anliegen selbst aufschreiben" aria-label="Anliegen selbst aufschreiben" data-tasten-neu>' . self::sym('plus') . '</a>') . '<a class="ib" href="' . $b . '/?bereich=' . $h($bereich) . ($gewollt && $auswahl !== null ? '&amp;id=' . $h((string)$auswahl['id']) : '') . '" title="Liste aktualisieren" aria-label="Liste aktualisieren">'
             . self::symbol('dreh') . '</a></span></div><nav class="vg-reiter" aria-label="Bereiche">';
@@ -783,25 +792,8 @@ class Ansicht {
             $o .= '<form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '" class="tf-fehlt-heute" id="' . $h(Vorgaenge::anker((string)$login)) . '"><input type="hidden" name="praxisherz-csrf" value="' . $h((string)$c['csrf']) . '"><input type="hidden" name="aktion" value="vorgang-alle-uebernehmen">'
                 . '<input type="hidden" name="von" value="' . $h((string)$login) . '"><span><strong>' . $h((string)$w['name']) . '</strong> fehlt heute: ' . (int)$w['n'] . ' Anliegen</span><button class="small secondary" type="submit">Ich übernehme</button></form>';
         }
-        $o .= '<div class="vg-liste" id="tf-liste">';
-        if (!$liste) $o .= '<p class="vg-leer">' . (['neu' => 'Keine neuen Anliegen.', 'bearbeitung' => 'Niemand bearbeitet gerade ein Anliegen.', 'ruecksprache' => 'Kein Anliegen liegt beim Arzt.', 'spaeter' => 'Nichts auf Wiedervorlage.', 'spam' => 'Kein Spam.',
-            'erledigt' => 'Keine erledigten Anliegen.', 'papierkorb' => 'Der Papierkorb ist leer.'][$bereich] ?? 'Keine Anliegen.') . '</p>';
-        foreach ($liste as $v) {
-            [$farbe, $marke, $text] = self::zeilenArt($v, (string)($c['ich'] ?? ''));
-            if ($nur && $text === 'für Sie') $text = '';   // wer nur Rückfragen beantwortet, sieht ohnehin nur eigene
-            $typ = Vorgaenge::typText($v);
-            $name = self::anzeigename($v, (string)($c['namen'][(string)$v['id']] ?? ''));
-            $nummer = self::wert($v['daten']['telefon'] ?? '') ?: self::wert($v['daten']['id'] ?? '');
-            $suche = mb_strtolower($name . ' ' . $nummer . ' ' . preg_replace('/\D/', '', $nummer) . ' ' . $typ . ' ' . self::wert($v['daten']['email'] ?? '') . ' ' . self::wert($v['daten']['betreff'] ?? ''));
-            $aktiv = !is_array($c['aufschreiben'] ?? null) && $auswahl !== null && $auswahl['id'] === $v['id'];
-            // wer im Team schon etwas dazugeschrieben hat (höchstens zwei Namen)
-            $leute = array_values(array_unique(array_filter(array_map(fn($x) => in_array($x['art'] ?? '', ['tat', ...Vorgaenge::TECHNISCH], true) ? '' : trim((string)($x['name'] ?? '')), (array)($v['kommentare'] ?? [])))));
-            $wer = implode(', ', array_slice($leute, 0, 2)) . (count($leute) > 2 ? ' …' : '');
-            $o .= '<a class="vg-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" href="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" data-art="' . $h($typ) . '" data-quelle="' . Vorgaenge::herkunft((string)$v['id']) . '" data-gruppe="' . implode(' ', self::gruppen($v)) . '" data-suche="' . $h($suche) . '"'
-                . ($aktiv ? ' aria-current="true"' : '') . '><span class="vg-zeile-kopf"><span class="tf-zeile-text"><strong>' . $h($name) . '</strong><small>' . $h($typ . ' · ' . self::kurzzeit((string)$v['zeit']) . (($bei = self::wartetBei($v['stand'], (string)($c['ich'] ?? ''))) !== '' ? ' · ' . $bei : ''))
-                . ($wer !== '' ? ' · <span class="tf-zeile-wer" title="hat schon kommentiert">' . $h($wer) . '</span>' : '') . '</small></span>' . ($text !== '' ? '<span class="tag ' . $marke . '">' . $h($text) . '</span>' : '') . '</span></a>';
-        }
-        $o .= '<p class="leerstand" id="tf-blasen-leer" hidden>Nichts gefunden.</p></div>';
+        $o .= '<div class="vg-liste" id="tf-liste" data-live="' . $b . '/vorgaenge/live" data-bereich="' . $h($bereich) . '" data-marke="' . $h((string)($c['marke'] ?? '')) . '" data-id="' . ($gewollt && $auswahl !== null && !is_array($c['aufschreiben'] ?? null) ? $h((string)$auswahl['id']) : '') . '" data-offen="' . (($c['angeklickt'] ?? false) === true ? '1' : '') . '">'
+            . self::zeilen($liste, $bereich, is_array($c['aufschreiben'] ?? null) ? '' : (string)($auswahl['id'] ?? ''), $c) . '</div>';
         if ($bereich === 'erledigt') $o .= '<p class="vg-leer">Erledigte Anliegen werden 7 Tage nach dem Erledigen gelöscht.</p>';
         if ($bereich === 'papierkorb') $o .= '<p class="vg-leer">Gelöschte Anliegen bleiben hier 7 Tage und lassen sich wiederherstellen.</p>';
         $o .= '</aside><div class="tf-detail" id="tf-detail"><a class="tf-zurueck" href="' . $b . '/?bereich=' . $h($bereich) . '">' . self::sym('zurueck') . 'Zurück zur Liste</a>' . ($ort === 'danach' ? self::bestaetigung($fest) : '') . self::bestaetigung((string)($c['inzwischen'] ?? ''), ' tf-inzwischen');
@@ -813,6 +805,42 @@ class Ansicht {
         $o .= $auswahl !== null ? self::anliegen($auswahl, $bereich, $c) : '<section class="card"><p class="muted">' . ($liste ? 'Links ein Anliegen wählen.' : 'Hier erscheint das gewählte Anliegen.') . '</p></section>';
         return $o . '</div></div></div>';
     }
+
+    /** Zeilen der Liste links; auch allein für die Aktualisierung ohne Neuladen (/vorgaenge/live). $gewaehlt = offenes Anliegen; $c: ich, namen, gerade, nur_ruecksprache. */
+    public static function zeilen(array $liste, string $bereich, string $gewaehlt, array $c): string {
+        $h = 'tf_h';
+        $b = $h(tf_basis());
+        $o = '';
+        if (!$liste) $o .= '<p class="vg-leer">' . (['neu' => 'Keine neuen Anliegen.', 'bearbeitung' => 'Niemand bearbeitet gerade ein Anliegen.', 'ruecksprache' => 'Kein Anliegen liegt beim Arzt.', 'spaeter' => 'Nichts auf Wiedervorlage.', 'spam' => 'Kein Spam.',
+            'erledigt' => 'Keine erledigten Anliegen.', 'papierkorb' => 'Der Papierkorb ist leer.'][$bereich] ?? 'Keine Anliegen.') . '</p>';
+        foreach ($liste as $v) {
+            [$farbe, $marke, $text] = self::zeilenArt($v, (string)($c['ich'] ?? ''));
+            if (($c['nur_ruecksprache'] ?? false) && $text === 'für Sie') $text = '';   // wer nur Rückfragen beantwortet, sieht ohnehin nur eigene
+            $typ = Vorgaenge::typText($v);
+            $name = self::anzeigename($v, (string)($c['namen'][(string)$v['id']] ?? ''));
+            $nummer = self::wert($v['daten']['telefon'] ?? '') ?: self::wert($v['daten']['id'] ?? '');
+            $suche = mb_strtolower($name . ' ' . $nummer . ' ' . preg_replace('/\D/', '', $nummer) . ' ' . $typ . ' ' . self::wert($v['daten']['email'] ?? '') . ' ' . self::wert($v['daten']['betreff'] ?? ''));
+            $aktiv = $gewaehlt !== '' && $gewaehlt === $v['id'];
+            // wer im Team schon etwas dazugeschrieben hat (höchstens zwei Namen)
+            $leute = array_values(array_unique(array_filter(array_map(fn($x) => in_array($x['art'] ?? '', ['tat', ...Vorgaenge::TECHNISCH], true) ? '' : trim((string)($x['name'] ?? '')), (array)($v['kommentare'] ?? [])))));
+            $wer = implode(', ', array_slice($leute, 0, 2)) . (count($leute) > 2 ? ' …' : '');
+            // wer gerade dran ist, sonst der letzte Rückruf von hier aus („zuletzt 10:12 Anna“)
+            $g = $c['gerade'][(string)$v['id']] ?? null;
+            $dran = is_array($g) ? '<span class="tf-zeile-gerade' . ($g['ruft'] ? ' ruft' : '') . '">' . ($g['ruft'] ? self::sym('anruf') : '') . $h($g['text']) . '</span>' : (($v['stand']['rief'] ?? null) !== null && ($v['ort'] ?? 'offen') === 'offen' ? 'zuletzt ' . $h(self::wannKurz((int)$v['stand']['rief']['zeit']) . ' ' . Gerade::rufname((string)$v['stand']['rief']['name'])) : '');
+            $grund = Wiedervorlage::spaeter($v['stand']) && ($v['stand']['wv']['grund'] ?? '') !== '' ? Wiedervorlage::GRUND[$v['stand']['wv']['grund']] ?? '' : '';
+            // Dringendes behält seine rote Marke; wie oft es schon versucht wurde, steht dann in der zweiten Zeile
+            if ($v['stand']['dringend'] && ($v['stand']['wv']['grund'] ?? '') === 'nicht' && $v['stand']['versuch'] !== null && Wiedervorlage::faellig($v['stand'])) $grund = Vorgaenge::versuchText((int)$v['stand']['versuch']['n']);
+            $o .= '<a class="vg-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" href="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" data-art="' . $h($typ) . '" data-quelle="' . Vorgaenge::herkunft((string)$v['id']) . '" data-gruppe="' . implode(' ', self::gruppen($v)) . '" data-suche="' . $h($suche) . '"'
+                . ($aktiv ? ' aria-current="true"' : '') . '><span class="vg-zeile-kopf"><span class="tf-zeile-text"><strong>' . $h($name) . '</strong><small>' . $h($typ . ' · ' . self::kurzzeit((string)$v['zeit']) . (($bei = self::wartetBei($v['stand'], (string)($c['ich'] ?? ''))) !== '' ? ' · ' . $bei : '') . ($grund !== '' ? ' · ' . $grund : ''))
+                . ($dran !== '' ? ' · ' . $dran : '')
+                . ($wer !== '' ? ' · <span class="tf-zeile-wer" title="hat schon kommentiert">' . $h($wer) . '</span>' : '') . '</small></span>' . ($text !== '' ? '<span class="tag ' . $marke . '">' . $h($text) . '</span>' : '') . '</span></a>';
+        }
+        $o .= '<p class="leerstand" id="tf-blasen-leer" hidden>Nichts gefunden.</p>';
+        return $o;
+    }
+
+    /** Uhrzeit von heute allein („10:12“), sonst „gestern 10:12“. */
+    public static function wannKurz(int $zeit): string { return date('Y-m-d', $zeit) === date('Y-m-d') ? date('H:i', $zeit) : self::wann($zeit); }
 
     /**
      * Live-Leiste (Entwurf A „Telefon“, auf „Anliegen“ und „Anrufe“ gleich): Mein Telefon, „Ich nehme Anrufe an“ (Warteschlange an/ab), Wartende und
@@ -932,8 +960,9 @@ class Ansicht {
     protected static function wvHinweis(array $wv, ?\Closure $formular): string {
         $h = 'tf_h';
         $tag = (string)$wv['tag'];
-        $dran = $tag <= Wiedervorlage::heute();
-        $text = $dran ? 'Wiedervorlage ' . ($tag === Wiedervorlage::heute() ? 'heute' : 'seit ' . Wiedervorlage::tagText($tag)) : 'Wiedervorlage ' . Wiedervorlage::tagText($tag);
+        $dran = Wiedervorlage::faellig(['wv' => $wv]);
+        $text = $dran && $tag < Wiedervorlage::heute() ? 'Wiedervorlage seit ' . Wiedervorlage::tagText($tag) : 'Wiedervorlage ' . Wiedervorlage::wannText($wv);
+        if (($wv['grund'] ?? '') !== '') $text .= ' – ' . (Wiedervorlage::GRUND[$wv['grund']] ?? '');
         return '<div class="tf-wv-hinweis' . ($dran ? ' dran' : '') . '">' . self::sym('kalender') . '<span><strong>' . $h($text) . '</strong>'
             . ((string)($wv['fuer_name'] ?? '') !== '' ? ' · für ' . $h((string)$wv['fuer_name']) : ' · für alle') . ' <span class="muted">(von ' . $h((string)($wv['von_name'] ?? '')) . ')</span></span>'
             . ($formular ? $formular('vorgang-wv-weg', '<button class="small secondary" type="submit">' . ($dran ? 'Wiedervorlage beenden' : 'Aufheben') . '</button>', 'tf-inline') : '') . '</div>';
@@ -945,6 +974,7 @@ class Ansicht {
 
     /** Eben beantwortete Rückfrage: was an wen ging und gleich daneben „Rückgängig“; steht über Liste und Anliegen, also auch am Handy im Bild. */
     protected static function rueckgaengig(string $text, array $c): string {
+        if (is_array($c['abschluss'] ?? null)) return self::abschlussZurueck($text, $c['abschluss'], (string)$c['csrf']);
         if (is_array($c['senden'] ?? null)) return self::sendenZurueck($text, $c['senden'], (string)$c['csrf']);
         $id = (string)($c['rueckgaengig'] ?? '');
         return '<div class="notice tf-rueck" role="status"><span>' . tf_h($text) . '</span>' . ($id === '' ? '' : '<form method="post" action="' . tf_h(tf_basis()) . '/?bereich=ruecksprache&amp;id=' . tf_h($id) . '" data-tf-rueck="' . Rueckfragen::RUECK_FRIST . '"><input type="hidden" name="praxisherz-csrf" value="' . tf_h((string)$c['csrf']) . '">'
@@ -966,6 +996,13 @@ class Ansicht {
             $o .= '<input type="hidden" name="' . $f . '" value="' . tf_h((string)$w) . '">';
         }
         return $o . '<button class="small secondary mit-icon" type="submit" title="Nicht verschicken">' . self::symbol('zurueck') . 'Rückgängig</button></form></div>';
+    }
+
+    /** Eben erledigt, in den Papierkorb gelegt oder „Nicht erreicht“: „Erledigt: Max Mustermann, Rezept“ mit „Rückgängig“. $a: id, kennung, rest. */
+    protected static function abschlussZurueck(string $text, array $a, string $csrf): string {
+        return '<div class="notice tf-rueck" role="status"><span>' . tf_h($text) . '</span>' . ((int)$a['rest'] <= 0 ? '' : '<form method="post" action="' . tf_h(tf_basis() . '/?id=' . rawurlencode((string)$a['id'])) . '" data-nicht-merken data-rueck="' . (int)$a['rest'] . '">'
+            . '<input type="hidden" name="praxisherz-csrf" value="' . tf_h($csrf) . '"><input type="hidden" name="aktion" value="vorgang-abschluss-zurueck"><input type="hidden" name="id" value="' . tf_h((string)$a['id']) . '"><input type="hidden" name="kennung" value="' . tf_h((string)$a['kennung']) . '">'
+            . '<button class="small secondary mit-icon" type="submit">' . self::symbol('zurueck') . 'Rückgängig</button></form>') . '</div>';
     }
 
     /** Zurückgenommene SMS oder E-Mail: id des Anliegens, an, von, text – der Text steht wieder im Feld (nur für diese eine Seite). */
@@ -1057,6 +1094,10 @@ class Ansicht {
         $ak = is_array($c['akte'] ?? null) ? $c['akte'] : [];
         $akteGeht = !$nur && !$fehlerfall && (is_array($ak['ohne'] ?? null) || (is_array($ak['patient'] ?? null) && Akte::passtZu($v, $ak['patient'], $gewaehlt)));
         $arten = self::erkannteArten($v);
+        $f = is_array($c['fertig'] ?? null) ? $c['fertig'] : [];
+        $folge = (string)($f['folge'] ?? '');
+        $sofort = is_array($f['sofort'] ?? null) && !$nur ? $f['sofort'] : null;
+        $c['sms'] = ['folge' => $folge, 'nein' => ($f['nein'] ?? false) === true] + (array)($c['sms'] ?? []);
         $schreiben = $nur || $fehlerfall ? '' : ($istMail ? self::mailTeil($v, $bereich, $csrf, (array)($c['sms'] ?? []), $offen, $zugeordnet) : self::smsTeil($v, $bereich, $csrf, (array)($c['sms'] ?? []), $akteGeht, $zugeordnet));
         $feldAb = strpos($schreiben, '<section class="tf-weg tf-');
         $hinweis = $feldAb === false ? $schreiben : substr($schreiben, 0, $feldAb);    // SMS wartet oder ist gescheitert bzw. noch nicht eingerichtet
@@ -1068,17 +1109,21 @@ class Ansicht {
         // Aufgeschriebenes ⇒ erledigen. „Zurückrufen“ steht immer in der Zeile, sobald es eine Nummer gibt (feste Regel: Häufiges = ein Klick).
         $haupt = match (true) {
             !$offen || $nur || $beiMir => '',
-            $kannAnrufen && Vorgaenge::vergeblich($v) > 0 => 'anrufen',
+            $kannAnrufen && ($folge === 'rueckruf' || Vorgaenge::vergeblich($v) > 0) => 'anrufen',
+            $sofort !== null => 'sofort',                                             // schickt den gezeigten Text und erledigt
+            $folge === 'frei' && $feld !== '' && $st['status'] !== 'ruecksprache' => 'schreiben',   // selbst geschriebene Antwort: nur das Feld öffnen
             $istMail && $feld !== '' && !Vorgaenge::istSpam($id, $st) => 'schreiben',
             $kannAnrufen && !$istMail && (array_intersect($arten, ['rueckruf_details', 'termin']) !== [] || ($arten === [] && $herkunft === 'anruf') || $herkunft === 'aufgelegt') => 'anrufen',
             default => 'erledigt',
         };
         $feldAuf = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && in_array((string)($_POST['aktion'] ?? ''), ['vorgang-sms', 'vorgang-mail', 'vorgang-ki-antwort', 'vorgang-senden-zurueck'], true) && (string)($_POST['id'] ?? '') === $id;
-        $fertig = $arten === ['rezeptbestellung'] ? 'SMS: Rezept ist fertig' : ($arten === ['ueb_req'] ? 'SMS: Überweisung ist fertig' : 'SMS schreiben');
         $anrufKnopf = $kannAnrufen ? $formular('anrufen', '<button class="' . ($haupt === 'anrufen' ? 'primary' : 'secondary') . ' mit-icon" type="submit" title="' . $h($rueckruf . ' anrufen') . '">' . self::symbol('/anrufe') . 'Zurückrufen</button>', 'tf-weg-knopf', ['nummer' => $rueckruf]) : '';
-        $schreibKnopf = $feld !== '' ? self::aufKnopf('tf-schreiben', self::sym($istMail ? 'mail' : 'sms'), $istMail ? 'Antworten' : $fertig, $haupt === 'schreiben', $feldAuf) : '';
+        $schreibKnopf = $feld !== '' ? self::aufKnopf('tf-schreiben', self::sym($istMail ? 'mail' : 'sms'), $istMail ? 'Antworten' : 'SMS schreiben', $haupt === 'schreiben', $feldAuf) : '';
         $erledigtKnopf = $offen && !$nur ? $formular('vorgang-erledigt', '<button class="' . ($haupt === 'erledigt' ? 'primary' : 'secondary') . ' mit-icon" type="submit">' . self::symbol('haken') . 'Erledigt</button>'
             . ($akteGeht ? self::haken('akte', 'Auch in die Akte', true) : ''), 'tf-erledigt-akte') : '';
+        $meinRueckruf = $beiMir && Vorgaenge::selbst($st) > 0 && ($st['rs']['an'] ?? '') === $ich;
+        if ($meinRueckruf) $anrufKnopf = $erledigtKnopf = '';       // „Anrufen“ und „Erledigt“ stehen schon im Kasten „Sie rufen selbst an“
+        if ($sofort !== null) [$schreibKnopf, $erledigtKnopf] = [FertigAnsicht::sofortKnoepfe($sofort, $formular, $akteGeht, $haupt === 'sofort', $feldAuf), ''];
         $knoepfe = match ($haupt) {
             'anrufen' => $anrufKnopf . $schreibKnopf . $erledigtKnopf,
             'schreiben' => $schreibKnopf . $erledigtKnopf . $anrufKnopf,
@@ -1086,13 +1131,15 @@ class Ansicht {
         };
         if (!$offen && !$nur) $knoepfe = $knopf('vorgang-offen', self::symbol('oeffnen'), ($v['ort'] ?? '') === 'papierkorb' ? 'Wiederherstellen' : 'Wieder öffnen') . $schreibKnopf;
         $ende = '';
-        if ($offen && !$nur && $st['status'] !== 'ruecksprache' && !Vorgaenge::systemfehler($v)) $ende .= self::arztFragen((array)($c['aerzte'] ?? []), $formular, (array)($c['abwesend'] ?? []));
+        if ($offen && !$nur && $st['status'] !== 'ruecksprache' && !Vorgaenge::systemfehler($v)) $ende .= self::arztFragen((array)($c['aerzte'] ?? []), $formular, (array)($c['abwesend'] ?? []), (string)($c['zuletzt_arzt'] ?? ''));
+        // Unter den Hauptknöpfen: der Text, der mit einem Klick hinausgeht, und ruhig die fertigen Antworten
+        $unten = ($sofort !== null ? FertigAnsicht::sofortText($sofort) : '') . ($offen && !$nur && (!$beiMir || $meinRueckruf) && !$fehlerfall && !Vorgaenge::istSpam($id, $st) ? FertigAnsicht::weitere($v, $f, $kannAnrufen, $formular, $c) : '');
         if (!$nur) $ende .= self::mehr($v, $c, $formular, $knopf, $offen, $istMail, $hinweis);
         $o = $karte . '<section class="card tf-vorgang' . ($st['dringend'] ? ' tf-dringend' : '') . '"><header>' . $kopf . '</header>'
-            . '<div data-meldung-hier>' . ($knoepfe !== '' || $ende !== '' ? '<div class="tf-aktionen">' . $knoepfe . '<span class="tf-akt-ende">' . $ende . '</span></div>' : '')
+            . ($offen ? FertigAnsicht::gerade($c['gerade'][$id] ?? null) : '') . '<div data-meldung-hier>' . ($knoepfe !== '' || $ende !== '' ? '<div class="tf-aktionen">' . $knoepfe . '<span class="tf-akt-ende">' . $ende . '</span></div>' : '') . $unten
             . ($feld !== '' ? '<div class="tf-schreiben" id="tf-schreiben"' . ($feldAuf ? '' : ' hidden') . '>' . $feld . '</div>' : '') . '</div><div data-meldung-hier>';   // Meldungen gleich unter der Knopfzeile bzw. den kurzen Zeilen
 
-        // ---- kurze Zeilen: dringend, SMS gescheitert, Wiedervorlage, Rückfrage, Antwort
+        // ---- kurze Zeilen: wer gerade dran ist, dringend, SMS gescheitert, Versuche, Wiedervorlage, Rückfrage, Antwort
         if ($st['dringend']) {
             $grund = Akte::kiKommentar($v, 'kidring');
             $grund = $grund !== null && Ki::dringend((string)$grund['text']) ? trim((string)preg_replace('/^[^\p{L}]*dringend[\s:*.–-]*/iu', '', Ki::ohneMarkdown((string)$grund['text']))) : '';
@@ -1100,6 +1147,7 @@ class Ansicht {
         }
         $o .= self::anrufZeile($v, (array)($c['vielleicht'] ?? []), $nur, $formular);
         if (str_contains($hinweis, 'tf-sms-stand')) $o .= $hinweis;
+        if ($offen) $o .= FertigAnsicht::versuche($st);
         if ($offen && is_array($st['wv'] ?? null)) $o .= self::wvHinweis($st['wv'], $nur ? null : $formular);
         if ($offen && $st['status'] === 'bearbeitung' && $st['antwort'] !== null) $o .= self::antwortKasten($v, $c, $formular, $ich, $nur, $ziel);
         if ($offen && $st['status'] === 'ruecksprache') $o .= self::frageKasten($v, $c, $formular, $ich);
@@ -1185,7 +1233,7 @@ class Ansicht {
         }
         if (str_contains($hinweis, 'tf-fehlt')) $o .= $hinweis;
         $weg = ($v['ort'] ?? '') === 'papierkorb';
-        $o .= $formular('vorgang-loeschen', '<button class="danger mit-icon" type="submit" data-loeschen="' . ($weg ? 'Endgültig löschen?' : 'In den Papierkorb?') . '">' . self::sym('loeschen') . ($weg ? 'Endgültig löschen' : 'In den Papierkorb') . '</button>');
+        $o .= $formular('vorgang-loeschen', '<button class="danger mit-icon" type="submit" data-loeschen="' . ($weg ? 'Endgültig löschen?' : 'In den Papierkorb?') . '">' . self::sym('loeschen') . ($weg ? 'Endgültig löschen' : 'In den Papierkorb') . '</button>', '', $weg ? ['endgueltig' => '1'] : []);
         // Alle Schritte: Eingang, KI, Versand
         $schritte = ['Eingegangen ' . self::kurzzeit((string)$v['zeit'])];
         $namen = ['ki' => 'KI hat zusammengefasst', 'kitext' => 'KI hat die Aufnahme in Text umgewandelt', 'kisms' => 'KI hat Antworten vorgeschlagen', 'kidring' => 'KI hat auf Dringlichkeit geprüft', 'akteweg' => ''];
@@ -1220,7 +1268,8 @@ class Ansicht {
         $h = 'tf_h';
         $rs = (array)$v['stand']['rs'];
         $arzt = (string)($rs['an'] ?? '');
-        $o = '<div class="tf-rs-box">' . self::symbol('arzt') . '<div><span>Beim Arzt: <strong>' . $h((string)($rs['an_name'] ?? '')) . '</strong> · gefragt von ' . $h((string)($rs['von_name'] ?? '')) . ' <small>' . $h(self::wann((int)($rs['seit'] ?? 0))) . '</small></span>';
+        $selbst = Vorgaenge::selbst($v['stand']);
+        $o = '<div class="tf-rs-box">' . self::symbol('arzt') . '<div><span>' . ($selbst === 0 ? 'Beim Arzt: <strong>' . $h((string)($rs['an_name'] ?? '')) : '<strong>' . ($arzt === $ich ? 'Sie rufen selbst an' : $h(self::kurzname((string)($rs['an_name'] ?? ''))) . ' ruft selbst an')) . '</strong> · gefragt von ' . $h((string)($rs['von_name'] ?? '')) . ' <small>' . $h(self::wann((int)($rs['seit'] ?? 0))) . '</small></span>';
         if (isset($c['abwesend'][$arzt])) {
             $vt = Rueckfragen::vertretung($arzt);
             $name = array_column((array)($c['aerzte'] ?? []), 'name', 'login')[$vt] ?? '';
@@ -1229,10 +1278,24 @@ class Ansicht {
         $frage = '';
         foreach (array_reverse($v['kommentare'] ?? []) as $x) if (($x['art'] ?? '') === 'frage') { $frage = (string)$x['text']; break; }
         if ($frage !== '') $o .= '<blockquote>' . nl2br($h($frage)) . '</blockquote>';
+        if ($selbst > 0) {
+            if ($arzt !== $ich) return $o . (isset($c['abwesend'][$arzt]) && Rueckfragen::sieht($ich, $arzt) && ($c['ruecksprache'] ?? false)
+                ? $formular('vorgang-selbst', '<button class="primary mit-icon" type="submit" name="an" value="1">' . self::symbol('/anrufe') . 'Ich übernehme den Rückruf</button>', 'tf-inline tf-selbst-knopf') : '') . '</div></div>';
+            // Mein Rückruf: anrufen, erledigen, nicht erreicht – oder doch antworten. Mit den Rechten „Anliegen“ und „Wählen“ steht „Nicht erreicht“ schon unter den Hauptknöpfen
+            $nur = ($c['nur_ruecksprache'] ?? false) || !($c['waehlen'] ?? false);
+            $eben = FertigAnsicht::ebenVergeblich($v['stand']);
+            $nr = Anrufe::nummerNormal(self::wert($v['daten']['telefon'] ?? '')) ?? Anrufe::nummerNormal(self::wert($v['daten']['id'] ?? ''));
+            $o .= '<div class="tf-selbst">' . ($nr !== null && ($c['waehlen'] ?? false) ? $formular('anrufen', '<button class="primary mit-icon" type="submit">' . self::symbol('/anrufe') . 'Anrufen</button>', '', ['nummer' => $nr]) : ($nr !== null ? FertigAnsicht::nummerLink($nr) : ''))
+                . $formular('vorgang-erledigt', '<button class="secondary mit-icon" type="submit">' . self::symbol('haken') . 'Erledigt</button>')
+                . ($nur ? '<button class="secondary mit-icon" type="button" data-tf-auf="tf-nicht" aria-controls="tf-nicht" aria-expanded="' . ($eben ? 'true' : 'false') . '">' . self::sym('uhr') . 'Nicht erreicht</button>' : '')
+                . $formular('vorgang-selbst', '<button class="secondary" type="submit" name="an" value="0">Doch nicht selbst anrufen</button>') . '</div>';
+            return $o . ($nur ? '<section class="tf-fertig" id="tf-nicht"' . ($eben ? '' : ' hidden') . '>' . FertigAnsicht::nichtTeil($v, [], $formular, $eben) . '</section>' : '') . '</div></div>';
+        }
         if (Rueckfragen::sieht($ich, $arzt) || ($c['admin'] ?? false) || ($c['ruecksprache'] ?? false)) {
             $chips = '';
             foreach ((array)($c['kurz'] ?? []) as $t) $chips .= '<button type="submit" name="kurz" value="' . $h((string)$t) . '" class="vg-chip" formnovalidate>' . $h((string)$t) . '</button>';
-            $o .= $formular('vorgang-zurueck', ($chips !== '' ? '<div class="vg-chips tf-kurz" role="group" aria-label="Kurzantworten, ein Tipp sendet">' . $chips . '</div>' : '')
+            if (Rueckfragen::sieht($ich, $arzt) && ($c['ruecksprache'] ?? true)) $selbstKnopf = $formular('vorgang-selbst', '<button class="secondary mit-icon" type="submit" name="an" value="1">' . self::symbol('/anrufe') . 'Ich rufe selbst an</button>', 'tf-inline tf-selbst-knopf');
+            $o .= ($selbstKnopf ?? '') . $formular('vorgang-zurueck', ($chips !== '' ? '<div class="vg-chips tf-kurz" role="group" aria-label="Kurzantworten, ein Tipp sendet">' . $chips . '</div>' : '')
                 . '<label>Oder selbst schreiben<textarea name="antwort" rows="2" maxlength="2000" required placeholder="z. B. „Rezept ausstellen, Kontrolle in 4 Wochen“"></textarea></label>'
                 . '<button class="primary mit-icon" type="submit">' . self::sym('senden') . 'Antworten</button>', 'tf-form tf-breit');
         }
@@ -1288,15 +1351,16 @@ class Ansicht {
     }
 
     /** Knopf „Arzt fragen“ mit aufklappendem Feld (An, Frage); ohne Empfänger steht dort der Weg zum Recht. */
-    protected static function arztFragen(array $aerzte, \Closure $formular, array $abwesend = []): string {
+    protected static function arztFragen(array $aerzte, \Closure $formular, array $abwesend = [], string $zuletzt = ''): string {
         $h = 'tf_h';
         $o = '<details class="tf-auf tf-rs"><summary class="button secondary mit-icon">' . self::symbol('arzt') . 'Arzt fragen</summary><div class="tf-auf-pop">';
         if (!$aerzte) return $o . '<p>Noch darf niemand Rückfragen beantworten. ' . (self::$admin ? 'Bitte die Ärztinnen und Ärzte in die Gruppe „Arzt“ aufnehmen.</p><p>' . tf_modul()->ziel('benutzer', '', 'Benutzer öffnen')
             . '</p><p><small><a href="/verwaltung/gruppen?name=Arzt">Recht der Gruppe prüfen</a></small>' : 'Bitte den Admin fragen.') . '</p></div></details>';
         $opt = '<option value="">– bitte wählen –</option>';
-        foreach ($aerzte as $p) $opt .= '<option value="' . $h($p['login']) . '"' . (count($aerzte) === 1 ? ' selected' : '') . '>' . $h($p['name'] . (isset($abwesend[$p['login']]) ? ' – fehlt heute, ' . (($vt = array_column($aerzte, 'name', 'login')[Rueckfragen::vertretung($p['login'])] ?? '') !== '' ? 'Vertretung ' . $vt : 'alle sehen die Frage') : '')) . '</option>';
+        foreach ($aerzte as $p) $opt .= '<option value="' . $h($p['login']) . '"' . (count($aerzte) === 1 || $p['login'] === $zuletzt ? ' selected' : '') . '>' . $h($p['name'] . (isset($abwesend[$p['login']]) ? ' – fehlt heute, ' . (($vt = array_column($aerzte, 'name', 'login')[Rueckfragen::vertretung($p['login'])] ?? '') !== '' ? 'Vertretung ' . $vt : 'alle sehen die Frage') : '')) . '</option>';
         return $o . $formular('vorgang-ruecksprache', '<label>An<select name="an" required>' . $opt . '</select></label>'
-            . '<label>Frage<textarea name="frage" rows="3" maxlength="2000" required placeholder="z. B. „Darf das Rezept ohne Termin raus?“"></textarea></label>'
+            . (($fragen = implode('', array_map(static fn($t) => '<button type="submit" name="schnell" value="' . $h($t) . '" class="vg-chip">' . $h($t) . '</button>', Rueckfragen::fragen()))) !== '' ? '<div class="vg-chips tf-kurz" role="group" aria-label="Häufige Fragen, ein Tipp schickt sie">' . $fragen . '</div>' : '')
+            . '<label>Oder selbst schreiben<textarea name="frage" rows="3" maxlength="2000" placeholder="z. B. „Blutdruck zu Hause 160, Dosis erhöhen?“"></textarea></label>'
             . '<button class="primary mit-icon" type="submit">' . self::symbol('arzt') . 'Frage schicken</button>'
             . '<small class="muted">Das Anliegen steht danach unter „Beim Arzt“, bis es zurückkommt.</small>', 'tf-form tf-breit') . '</div></details>';
     }

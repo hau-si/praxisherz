@@ -14,7 +14,7 @@ $wirft = static function (callable $f, string $msg, string $text = ''): void { t
 
 // --- Vorgaben: Kennungen eindeutig, jeder Text hält die eigenen Regeln ein ---
 $v = Texte::vorgabe();
-check(count($v) === 13 && count(array_unique(array_column($v, 'id'))) === 13 && Texte::bereinigt($v) == $v, 'mitgelieferte Texte');
+check(count($v) === 17 && count(array_unique(array_column($v, 'id'))) === 17 && Texte::bereinigt($v) == $v, 'mitgelieferte Texte');
 check($t->laden()['liste'] == $v && $t->laden()['signatur'] === '', 'ohne Änderung gelten die Vorgaben');
 foreach ($v as $x) check($t->speichern($x['id'], $x) === $x['id'], 'Vorgabe speicherbar: ' . $x['titel']);
 foreach (Texte::FEST as $id => $f) { $t->festSpeichern($id, $f['betreff'], $f['text']); check(!$t->fest($id)['eigen'], "Vorgabe $id bleibt ungespeichert"); }
@@ -47,7 +47,7 @@ $t->ordnen([$ids[7], $ids[0], 'quatsch', $ids[0]]);
 $soll = $ids; $soll[0] = $ids[7]; $soll[7] = $ids[0];
 check(array_column($t->laden()['liste'], 'id') === $soll, 'nur die gezeigten getauscht');
 $t->loeschen($id);
-check($t->eins($id) === null && count($t->laden()['liste']) === 13, 'gelöscht');
+check($t->eins($id) === null && count($t->laden()['liste']) === 17, 'gelöscht');
 
 // --- Einmalige Übernahme ---
 $env2 = new Env(); $t2 = new Texte($env2->db);
@@ -58,12 +58,22 @@ check(!$t2->uebernehmen([$melden('telefon', null)]), 'ohne Meldung nichts');
 $eigen = $t2->speichern('', ['titel' => 'Schon hier', 'text' => 'x', 'art' => 'alle', 'wege' => ['sms'], 'orte' => ['telefon']]);
 check($t2->uebernehmen([$melden('telefon', ['liste' => $alt, 'signatur' => "Ihr Team\nTel. 030 000000"]), $melden('dokumente', ['liste' => null, 'signatur' => ''])]), 'übernommen');
 $l = $t2->laden();
-check(array_slice(array_column($l['liste'], 'titel'), 0, 3) === ['Abholen', 'Mail', 'Medikation wie bisher'] && end($l['liste'])['id'] === $eigen && count($l['liste']) === 9, 'eigene Texte an der Stelle der Vorgaben, Reihenfolge und Arten bleiben: ' . json_encode(array_column($l['liste'], 'titel'), JSON_UNESCAPED_UNICODE));
+check(array_slice(array_column($l['liste'], 'titel'), 0, 3) === ['Abholen', 'Mail', 'Bitte Termin vereinbaren'] && end($l['liste'])['id'] === $eigen && count($l['liste']) === 13, 'eigene Texte an der Stelle der Vorgaben, Reihenfolge und Arten bleiben: ' . json_encode(array_column($l['liste'], 'titel'), JSON_UNESCAPED_UNICODE));
 check($l['signatur'] === "Ihr Team\nTel. 030 000000" && $l['liste'][1]['art'] === 'email' && $t2->offen(['telefon', 'dokumente']) === [], 'Signatur');
 check(!$t2->uebernehmen([$melden('telefon', ['liste' => $alt, 'signatur' => 'anders'])]) && $t2->laden() === $l, 'nur einmal');
 $env3 = new Env(); $t3 = new Texte($env3->db);
 $t3->uebernehmen([$melden('telefon', ['liste' => [], 'signatur' => ''])]);
-check(count($t3->laden()['liste']) === 6, 'alles gelöscht bleibt gelöscht');
+check(count($t3->laden()['liste']) === 6 + count(Texte::NEU), 'alles gelöscht bleibt gelöscht; nur die später dazugekommenen Texte erscheinen einmal');
+// Später mitgelieferte Texte kommen in eine vorhandene Liste einmal dazu; gelöscht bleibt gelöscht
+$envN = new Env(); $tN = new Texte($envN->db);
+$envN->db->store('praxis.texte', (string)json_encode(['liste' => [Texte::VORGABEN['telefon'][0]], 'signatur' => ''], JSON_UNESCAPED_UNICODE));
+check(array_column($tN->laden()['liste'], 'id') === ['m0000001', 'm0000011', 'm0000008', 'm0000009', 'm0000010'], 'vorhandene Installation bekommt die neuen Texte: ' . json_encode(array_column($tN->laden()['liste'], 'id')));
+$tN->loeschen('m0000008');
+check(!in_array('m0000008', array_column($tN->laden()['liste'], 'id'), true) && count($tN->laden()['liste']) === 4, 'gelöschter neuer Text kommt nicht wieder');
+$termin = $tN->eins('m0000009');
+$wirft(fn() => $tN->speichern('m0000009', ['orte' => ['telefon', 'karte']] + $termin), '{{termin}} nur im Telefon');
+$tN->speichern('m0000009', ['text' => 'Ihr Termin: {{termin}}'] + $termin);
+check($tN->eins('m0000009')['text'] === 'Ihr Termin: {{termin}}', 'Text zum Termin änderbar');
 $env4 = new Env(); $t4 = new Texte($env4->db);
 $t4->speichern('m0000005', ['text' => 'Hier geändert'] + Texte::VORGABEN['telefon'][6]);
 $t4->signaturSpeichern('Neu');
@@ -75,7 +85,7 @@ check($l['signatur'] === 'Neu' && $t4->eins('m0000005')['text'] === 'Hier geänd
 $viele = static fn(string $vor, int $n): array => array_map(static fn(int $i): array => ['id' => '', 'titel' => "$vor $i", 'text' => "Text $i", 'art' => 'alle', 'wege' => [$vor === 'Fax' ? 'fax' : 'sms'], 'orte' => [$vor === 'Fax' ? 'dokumente' : 'telefon']], range(1, $n));
 $env5 = new Env(); $t5 = new Texte($env5->db);
 $t5->speichern('', ['titel' => 'Schon hier', 'text' => 'x', 'art' => 'alle', 'wege' => ['sms'], 'orte' => ['telefon']]);
-check($t5->uebernehmen([$melden('telefon', ['liste' => $viele('SMS', 40), 'signatur' => '']), $melden('dokumente', ['liste' => $viele('Fax', 20), 'signatur' => ''])]) && count($t5->laden()['liste']) === 61 && $t5->nichtUebernommen() === [], 'eigener Text und 40 + 20 aus den Modulen');
+check($t5->uebernehmen([$melden('telefon', ['liste' => $viele('SMS', 40), 'signatur' => '']), $melden('dokumente', ['liste' => $viele('Fax', 20), 'signatur' => ''])]) && count($t5->laden()['liste']) === 65 && $t5->nichtUebernommen() === [], 'eigener Text und 40 + 20 aus den Modulen');
 $env6 = new Env(); $t6 = new Texte($env6->db);
 $t6->uebernehmen([$melden('telefon', ['liste' => array_map(static fn($t) => ['text' => str_repeat('a', 1900), 'wege' => ['mail']] + $t, $viele('SMS', 199)), 'signatur' => '']), $melden('dokumente', ['liste' => $viele('Fax', 3), 'signatur' => ''])]);
 check($t6->nichtUebernommen() === ['telefon'] && $t6->offen(['telefon', 'dokumente']) === ['telefon'] && in_array('Fax 3', array_column($t6->laden()['liste'], 'titel'), true), 'zu viel: nichts halb übernommen, das andere Modul schon');
@@ -122,7 +132,7 @@ $paket = $a['daten'];
 // --- Modulhilfe ---
 mkdir($env->dir . '/modul');
 $modul = static function (array $server = []) use ($env): PraxisherzModul { return new PraxisherzModul('telefon', $server, $env->dir . '/modul'); };
-check(count($modul()->texte('sms')) === 7 && count($modul()->texte('fax', 'dokumente')) === 6 && $modul()->texte('fax') === [] && !$modul()->texteUebernommen(), 'ohne Verbindung die mitgelieferten');
+check(count($modul()->texte('sms')) === 11 && count($modul()->texte('fax', 'dokumente')) === 6 && $modul()->texte('fax') === [] && !$modul()->texteUebernommen(), 'ohne Verbindung die mitgelieferten');
 check($modul()->signatur() === "Mit freundlichen Grüßen\nIhr Praxisteam", 'Signatur ohne Praxis');
 file_put_contents($env->dir . '/modul/telefon.json', json_encode(['texte' => ['signatur' => 'Ihr Team', 'uebernommen' => ['telefon'], 'fest' => ['fragebogen_sms' => ['betreff' => '', 'text' => 'Los: {{link}} {{praxis}}']]] + $paket]));
 $m = $modul();

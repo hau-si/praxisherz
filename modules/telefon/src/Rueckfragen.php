@@ -13,7 +13,11 @@ namespace PraxisherzTelefon;
  */
 final class Rueckfragen {
     public static string $austausch = '/var/spool/praxisherz/austausch/personal_telefon';
-    public const KURZ = ['Ja, bitte ausstellen', 'Nein, erst Termin', 'Bitte zurückrufen', 'Ich kümmere mich'];
+    public const KURZ = ['Ja, bitte ausstellen', 'Nein, erst Termin', 'Bitte zurückrufen'];
+    /** Früher eine Kurzantwort; seit dem 24.12.2026 ein eigener Knopf „Ich rufe selbst an“ – in alten Listen fällt sie weg. */
+    private const FRUEHER = 'Ich kümmere mich';
+    /** Häufige Fragen: ein Tipp schickt sie an die gewählte Ärztin bzw. den Arzt (änderbar neben den Kurzantworten). */
+    public const FRAGEN = ['Rezept ohne Termin ausstellen?', 'Überweisung ohne Termin ausstellen?', 'Termin nötig oder reicht ein Anruf?', 'Möchten Sie selbst zurückrufen?'];
     public const KURZ_MAX = 8;
     public const KURZ_LANG = 60;
     /** So viele Minuten Sprechzeit darf eine Antwort ungesehen bleiben, bevor alle sie sehen. */
@@ -26,23 +30,74 @@ final class Rueckfragen {
     private static array $plan = [];
 
     /** @return list<string> */
-    public static function kurz(): array {
+    private static function texte(string $feld, array $vorgabe): array {
         $d = json_decode((string)@file_get_contents(self::kurzDatei()), true);
-        return is_array($d) && is_array($d['texte'] ?? null) ? array_slice(array_values(array_filter($d['texte'], fn($t) => is_string($t) && $t !== '')), 0, self::KURZ_MAX) : self::KURZ;
+        if (!is_array($d) || !is_array($d[$feld] ?? null)) return $vorgabe;
+        return array_slice(array_values(array_filter($d[$feld], fn($t) => is_string($t) && $t !== '' && $t !== self::FRUEHER)), 0, self::KURZ_MAX) ?: $vorgabe;
+    }
+    /** @return list<string> */
+    public static function kurz(): array { return self::texte('texte', self::KURZ); }
+    /** @return list<string> */
+    public static function fragen(): array { return self::texte('fragen', self::FRAGEN); }
+
+    /** Eine Kurzantwort bzw. häufige Frage je Zeile; leeres Feld = Vorgabe. $fragen null = unverändert. */
+    public static function kurzSpeichern(string $text, ?string $fragen = null): void {
+        $lesen = static function (string $text, string $was): array {
+            $zeilen = [];
+            foreach (preg_split('/\R/u', $text) ?: [] as $z) {
+                $z = trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $z));
+                if ($z === '' || in_array($z, $zeilen, true)) continue;
+                if (mb_strlen($z) > self::KURZ_LANG) throw new \InvalidArgumentException('Eine ' . $was . ' hat höchstens ' . self::KURZ_LANG . ' Zeichen.');
+                $zeilen[] = $z;
+            }
+            if (count($zeilen) > self::KURZ_MAX) throw new \InvalidArgumentException('Höchstens ' . self::KURZ_MAX . ($was === 'Kurzantwort' ? ' Kurzantworten.' : ' häufige Fragen.'));
+            return $zeilen;
+        };
+        $d = json_decode((string)@file_get_contents(self::kurzDatei()), true);
+        $neu = ['texte' => $lesen($text, 'Kurzantwort'), 'fragen' => $fragen !== null ? $lesen($fragen, 'häufige Frage') : (array)($d['fragen'] ?? [])];
+        $neu = array_filter($neu);
+        if (!$neu) { @unlink(self::kurzDatei()); return; }
+        Anlage::atomar(self::kurzDatei(), (string)json_encode($neu, JSON_UNESCAPED_UNICODE), 0600);
     }
 
-    /** Eine Kurzantwort je Zeile; leeres Feld = Vorgabe. */
-    public static function kurzSpeichern(string $text): void {
-        $zeilen = [];
-        foreach (preg_split('/\R/u', $text) ?: [] as $z) {
-            $z = trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $z));
-            if ($z === '' || in_array($z, $zeilen, true)) continue;
-            if (mb_strlen($z) > self::KURZ_LANG) throw new \InvalidArgumentException('Eine Kurzantwort hat höchstens ' . self::KURZ_LANG . ' Zeichen.');
-            $zeilen[] = $z;
-        }
-        if (count($zeilen) > self::KURZ_MAX) throw new \InvalidArgumentException('Höchstens ' . self::KURZ_MAX . ' Kurzantworten.');
-        if (!$zeilen) { @unlink(self::kurzDatei()); return; }
-        Anlage::atomar(self::kurzDatei(), (string)json_encode(['texte' => $zeilen], JSON_UNESCAPED_UNICODE), 0600);
+    // ---- Was folgt aus der Antwort? (Wunsch des Nutzers 24.12.2026: nie die falsche Nachricht) -----------------------------------------
+    /**
+     * Nächster Schritt nach der letzten Rückfrage eines Anliegens: ''  = nie gefragt; 'ja' | 'termin' | 'rueckruf' aus einer angetippten Kurzantwort; 'frei' = selbst
+     * geschrieben, unklar oder noch ohne Antwort – dann entscheidet ein Mensch, und nichts geht mit einem Klick hinaus. Gelesen aus dem Verlauf, nicht aus dem
+     * Stand: „Ich übernehme“ räumt die Antwort dort weg, sie gilt aber weiter.
+     */
+    public static function folge(array $v): string {
+        $letzte = null;
+        foreach ((array)($v['kommentare'] ?? []) as $x) if (in_array($x['art'] ?? '', ['frage', 'antwort'], true)) $letzte = $x;
+        if ($letzte === null) return ($v['stand']['status'] ?? '') === 'ruecksprache' ? 'frei' : '';
+        return $letzte['art'] === 'antwort' ? self::folgeAus((string)($letzte['text'] ?? '')) : 'frei';
+    }
+
+    public static function folgeAus(string $text): string {
+        $text = trim($text);
+        if (!in_array($text, [...self::kurz(), ...self::KURZ], true)) return 'frei';
+        $t = mb_strtolower($text);
+        if (preg_match('/zurückruf|zurückzuruf|anrufen|rückruf/u', $t)) return 'rueckruf';
+        if (preg_match('/\btermin|sprechstunde|vorbeikommen/u', $t)) return preg_match('/\b(ohne|kein|nicht)\b.*termin/u', $t) ? 'frei' : 'termin';
+        return preg_match('/^ja\b/u', $t) && !preg_match('/\b(aber|nur|erst|nicht|kein|außer|wenn|sobald)/u', $t) ? 'ja' : 'frei';
+    }
+
+    // ---- Zuletzt gefragt (je Person) ----------------------------------------------------------------------------------------------------
+    private static function zuletztDatei(): string { return Anlage::$data . '/rueckfrage-wahl.json'; }
+    public static function zuletzt(string $login): string {
+        $d = json_decode((string)@file_get_contents(self::zuletztDatei()), true);
+        return is_string($d[$login] ?? null) ? $d[$login] : '';
+    }
+    public static function zuletztMerken(string $login, string $arzt): void {
+        if ($login === '' || self::zuletzt($login) === $arzt) return;
+        try {
+            Anlage::gesperrt('rueckfrage', static function () use ($login, $arzt): void {
+                $d = json_decode((string)@file_get_contents(self::zuletztDatei()), true);
+                $d = is_array($d) ? array_slice($d, -200, null, true) : [];
+                $d[$login] = $arzt;
+                Anlage::atomar(self::zuletztDatei(), (string)json_encode($d, JSON_UNESCAPED_UNICODE), 0600);
+            });
+        } catch (\Throwable) { /* nur eine Vorwahl */ }
     }
 
     /** Heute Abwesende laut Modul Personal (ganze Tage). @return array<string,true> Anmeldename => true */
@@ -101,7 +156,7 @@ final class Rueckfragen {
     }
 
     /** Sprechzeiten eines Tages laut Paket „zeiten“ der Basis. */
-    private static function fenster(string $tag, ?array $p): array {
+    public static function fenster(string $tag, ?array $p): array {
         if (!Wiedervorlage::offen($tag, $p)) return [];
         if ($p === null) return ['08:00-18:00'];
         foreach ((array)($p['ereignisse'] ?? []) as $e) {
