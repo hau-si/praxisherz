@@ -36,6 +36,12 @@ class Ansicht {
         return $o . $inhalt . '</form>';
     }
 
+    /** Was von der Meldung bleibt, wenn „Termin vergeben.“ schon neben „Rückgängig“ steht: nur, was noch zu wissen ist. */
+    public static function rest(string $ok): string {
+        foreach (Rueckgaengig::TEXT as $t) if (str_starts_with($ok, $t . '.')) return trim(substr($ok, strlen($t) + 1));
+        return $ok;
+    }
+
     /** Knopf „Rückgängig“ der Basis, solange er etwas bewirkt. */
     public static function rueck(\PraxisherzModul $k, string $tag): string {
         $z = Rueckgaengig::offen($k, $k->benutzer());

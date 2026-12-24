@@ -42,12 +42,13 @@ final class Aktionen {
                 if (!$ids) throw new \InvalidArgumentException('Es gibt keinen offenen Termin mehr.');
                 $s = !empty($in['sms']) ? Nachricht::sendenAlle($k, $ids, $wer) : ['nachrichten' => [], 'ohne' => $ids];
                 Rueckgaengig::merken($login, 'alle', $ids, $s['nachrichten']);
-                return [count($ids) . ' abgesagt, ' . count($s['nachrichten']) . ' SMS.' . ($s['ohne'] ? ' Bitte noch anrufen: ' . count($s['ohne']) . '.' : '') . ' Neue Termine an diesem Tag verhindern Sie unter Praxis → Öffnungszeiten.', '/?tag=' . $am];
+                return [count($ids) . ' abgesagt, ' . count($s['nachrichten']) . ' SMS.' . ($s['ohne'] ? ' Bitte noch anrufen: ' . count($s['ohne']) . '.' : '') . (($n = count(Termine::offeneAm($am))) ? ' Achtung: ' . $n . ' weitere kamen gerade dazu und gelten noch.' : '') . ' Neue Termine an diesem Tag verhindern Sie unter Praxis → Öffnungszeiten.', '/?tag=' . $am];
             case 'zurueckholen': Termine::zurueckholen($k, $id, $wer, !empty($in['einschieben'])); return ['Termin zurückgeholt. Bitte den Patienten informieren.', $tag($id)];
             case 'stand': Termine::stand($k, $id, $text('stand'), $wer); return ['', $tag($id)];
             case 'stand-zurueck': Termine::standZurueck($k, $id, $wer); return ['', $tag($id)];
-            case 'angaben': Termine::angabenAendern($k, $id, $in, $wer); return ['Angaben gespeichert.', $tag($id)];
+            case 'angaben': return [implode(' ', ['Angaben gespeichert.', ...Termine::angabenAendern($k, $id, $in, $wer)]), $tag($id)];
             case 'sms':
+                Nachricht::abgleichen($k);                                                           // ist die vorige schon hinaus?
                 $art = (Termine::eins($k, $id)['stand'] ?? '') === 'abgesagt' ? 'absage' : 'neu';
                 Nachricht::senden($k, $id, $art, $wer, $in['fremd'] ?? '', !empty($in['nochmal']));
                 return ['SMS wird verschickt.', $tag($id)];

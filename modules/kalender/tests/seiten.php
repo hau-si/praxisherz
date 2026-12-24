@@ -86,10 +86,13 @@ $id = (int)Speicher::zeile('SELECT id FROM termine')['id'];
 $h = $inhalt(anfrage("/verlegen?id=$id")['html']);
 check(str_contains($h, 'Di 12.01., 10:05 Uhr') && !str_contains($h, 'value="' . $in['beginn'] . '"') && str_contains($h, 'name="fassung"') && str_contains($h, 'SMS an 0151 23456789') && str_contains($h, 'Ihr Termin ist jetzt <span'), 'Verlegen: andere Zeiten als die eigene');
 $a = $tun(['aktion' => 'verlegen', 'id' => (string)$id, 'fassung' => '1', 'von_seite' => 'verlegen', 'beginn' => (string)uhr('2027-01-13', '08:10')]);
-check($text($a) === 'Termin verlegt.' && str_contains($a['ort'], 'tag=2027-01-13'), json_encode($a));
+check($text($a) === 'Termin verlegt. Die SMS mit der alten Zeit wurde noch angehalten.' && str_contains($a['ort'], 'tag=2027-01-13'), json_encode($a));
 check(anfrage("/verlegen?id=$id")['code'] === 303 && str_contains(anfrage('/verlegen?id=999')['ort'], 'fehler='), 'Verlegen eines verlegten oder unbekannten Termins');
+// „Termin verlegt.“ steht schon neben „Rückgängig“: darunter nur, was noch zu wissen ist
+$oben = $inhalt(anfrage(substr($a['ort'], strlen('/kalender')))['html']);
+check(str_contains($oben, 'data-rueck=') && substr_count($oben, 'Termin verlegt') === 1 && str_contains($oben, '<p class="notice" role="status">Die SMS mit der alten Zeit'), 'Meldung nicht doppelt');
 $r = Speicher::zeile('SELECT id FROM rueck');
-check($text($tun(['aktion' => 'rueckgaengig', 'id' => (string)$r['id'], 'zurueck' => '2027-01-12'])) === 'Zurückgenommen.' && Termine::eins($k, $id)['uhr'] === '10:05', 'Rückgängig');
+check($text($tun(['aktion' => 'rueckgaengig', 'id' => (string)$r['id'], 'zurueck' => '2027-01-12'])) === 'Zurückgenommen. Die SMS zum Termin ging noch nicht hinaus. Bitte neu schicken.' && Termine::eins($k, $id)['uhr'] === '10:05', 'Rückgängig');
 $h = $inhalt(anfrage("/angaben?id=$id")['html']);
 check(preg_match('/name="anliegen\[\]" value="3" checked/', $h) === 1 && str_contains($h, 'value="0151 23456789"') && str_contains($h, '&quot;&gt;&lt;script&gt;'), 'Angaben vorbelegt');
 check($text($tun(['aktion' => 'angaben', 'id' => (string)$id, 'von_seite' => 'angaben', 'anliegen' => ['1'], 'au' => '1', 'au_vor' => '1', 'au_tage' => '3', 'handy' => '0151 23456789', 'notiz' => 'Kommt mit Rollstuhl'])) === 'Angaben gespeichert.' && Termine::eins($k, $id)['au'] === ['ab' => '2027-01-11', 'tage' => 3], 'AU „1 Tag vorher“');
@@ -122,7 +125,7 @@ check(!str_contains(anfrage('/?ok=Bitte+anrufen&s=0')['html'], 'Bitte anrufen'),
 $t2 = Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-13', '08:00'), 'patient' => MAX, 'handy' => '0151 23456789'], 'Carla')['id'];
 Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-13', '08:05'), 'patient' => ['nachname' => 'Ohnehandy']], 'Carla');
 $h = $inhalt(anfrage('/?tag=2027-01-13')['html']);
-check(str_contains($h, '2 offene Termine') && str_contains($h, '1 Patient bekommt eine SMS') && str_contains($h, '1 Patienten rufen Sie bitte selbst an') && str_contains($h, 'data-loeschen="2 Terminen absagen?"'), 'Allen absagen');
+check(str_contains($h, '2 offene Termine') && str_contains($h, '1 Patient bekommt eine SMS') && str_contains($h, 'anzurufen, einen rufen Sie bitte selbst an') && str_contains($h, 'data-loeschen="2 Terminen absagen?"'), 'Allen absagen');
 check(!str_contains(anfrage('/?tag=2027-01-13', null, 'kalender')['html'], 'Allen absagen'), 'Allen absagen nur mit Recht zu sehen');
 $a = $tun(['aktion' => 'alle-absagen', 'tag' => '2027-01-13', 'von_tag' => '2027-01-13', 'ids' => (string)$t2, 'sms' => '1']);
 check(str_starts_with($text($a), '1 abgesagt, 1 SMS.') && Termine::eins($k, $t2)['stand'] === 'abgesagt', 'nur die gezeigten: ' . $text($a));
@@ -147,6 +150,12 @@ verbinden($dir, [['id' => 'e1', 'art' => 'urlaub', 'titel' => 'Praxisurlaub', 'v
 $h = $inhalt(anfrage('/?tag=2027-01-13')['html']);
 check(str_contains($h, 'Geschlossen</span>') && !preg_match('/<h2>Morgen.*?class="kal-z frei".*?kal-naechster/s', $h) && str_contains($h, 'Termine klären.'), 'geschlossener Tag');
 check(str_contains($inhalt(anfrage('/woche')['html']), 'Geschlossen: '), 'Woche zeigt den geschlossenen Tag');
+// Paket „zeiten“ fehlt: Seiten gehen weiter, das Team wird gewarnt
+check(!str_contains($h, 'sind hier nicht bekannt'), 'mit Paket keine Warnung');
+file_put_contents("$dir/verb/kalender.json", '{}');
+check(str_contains($inhalt(anfrage('/')['html']), 'Urlaub, Feiertage und geschlossene Stunden sind hier nicht bekannt') && anfrage('/woche')['code'] === 200 && anfrage('/vergeben')['code'] === 200, 'ohne Paket: Warnung');
+unlink("$dir/verb/kalender.json");
+check(anfrage('/')['code'] === 200, 'ohne jede Verbindung');
 verbinden($dir);
 
 // ---- Rechte und Sitzungsschutz (Gegenproben)

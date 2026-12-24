@@ -83,7 +83,7 @@
   var ziel = eins('[data-kal-patient]');
   var formulare = alle('[data-kal-form]').filter(function (f) { return f.getAttribute('data-kal-form') !== 'ohne'; });
   if (ziel && PH.patientWahl && PH.patient) (function () {
-    var csrf = ziel.getAttribute('data-csrf'), jetzt = null, folge = 0;
+    var csrf = ziel.getAttribute('data-csrf'), jetzt = null, folge = 0, keine = false, selbst = false, bitte = null;      // selbst = Haken von Hand gesetzt oder entfernt
     var felder = eins('[data-kal-handy]:not([type="hidden"])');
     function geteilt(p) {      // aus T2med kennt der Tab manchmal nur den ganzen Namen: Nachname = letztes Wort
       if (p.nachname) return p;
@@ -91,7 +91,8 @@
       return { nachname: nach, vorname: w.join(' '), geburtsdatum: p.geburtsdatum, nummer: p.nummer };
     }
     function eintragen(p) {
-      jetzt = p;
+      jetzt = p; keine = selbst = false;
+      if (p && bitte) { bitte.remove(); bitte = null; }
       formulare.forEach(function (f) { alle('[data-kal-feld]', f).forEach(function (x) { x.value = p ? p[x.getAttribute('data-kal-feld')] || '' : ''; }); });
       alle('[data-kal-dazu]').forEach(function (x) { x.hidden = !p; });
       alle('[data-kal-meldungen]').forEach(function (x) { x.replaceChildren(); });
@@ -101,10 +102,12 @@
       smsMoeglich(false);
       if (p) nachsehen(true);
     }
+    /** vorschlagen: true = Haken setzen, 'neu' = nur, wenn die Nummer gerade erst gültig geworden ist */
     function smsMoeglich(vorschlagen) {
       var s = eins('[data-kal-smsan]');
       if (!s || !felder) return;
       var geht = !!(PH.handy ? PH.handy(felder.value) : felder.value);
+      if (vorschlagen === 'neu') vorschlagen = s.disabled && !keine;
       s.disabled = !geht;
       if (!geht) s.checked = false; else if (vorschlagen) s.checked = true;
     }
@@ -118,6 +121,8 @@
         platz.forEach(function (x) { x.replaceChildren(); });
         if (d.error) { platz.forEach(function (x) { x.appendChild(neu('p', d.error, 'error')); }); return; }
         var stark = !!(d.fremd && d.fremd.stark);
+        keine = !!d.keine;
+        if (!neuGewaehlt && d.fremd && !selbst && eins('[data-kal-smsan]')) eins('[data-kal-smsan]').checked = false;      // Nummer eines anderen: nur, wer es ausdrücklich will
         if (neuGewaehlt) {
           if (felder && !felder.value && d.handy) felder.value = d.handy;
           alle('input[type="hidden"][data-kal-handy]').forEach(function (x) { x.value = d.handy; });
@@ -130,7 +135,8 @@
             var p = neu('p', '', 'kal-schon');
             p.appendChild(neu('strong', 'Hat schon ' + (d.termine.length === 1 ? 'einen Termin' : d.termine.length + ' Termine') + ': '));
             d.termine.forEach(function (t, i) { if (i) p.append(', '); var a = neu('a', t.wann + ' (' + t.name + ')'); a.href = t.link; p.appendChild(a); });
-            x.appendChild(p);
+            var g = neu('input'); g.type = 'hidden'; g.name = 'schon'; g.value = '1'; if (!x.closest('form')) g.setAttribute('form', 'kal-form');      // steht hier schon: nach dem Vergeben nicht noch einmal melden
+            x.appendChild(p); x.appendChild(g);
             if (d.termine.some(function (t) { return t.art === art; })) alle('button', f).concat(alle('button[form="' + f.id + '"]')).forEach(function (b) { if (b.closest('.kal-los') || b.classList.contains('kal-los')) b.setAttribute('data-frage', 'Zweiter Termin?'); });
           }
           if (d.keine && !eins('[data-kal-sms]')) x.appendChild(neu('p', 'Der Patient möchte keine SMS.', 'muted'));
@@ -144,8 +150,10 @@
       }).catch(function () { /* ohne Auskunft lässt sich der Termin trotzdem vergeben */ });
     }
     if (felder) {
-      felder.addEventListener('input', function () { smsMoeglich(false); });
-      felder.addEventListener('change', function () { smsMoeglich(true); nachsehen(false); });
+      // Der Haken folgt schon dem Tippen, nie erst dem Verlassen des Felds: Sonst nähme der Klick auf den Haken ihn gleich wieder weg
+      felder.addEventListener('input', function () { selbst = false; smsMoeglich('neu'); });
+      felder.addEventListener('change', function () { nachsehen(false); });
+      if (eins('[data-kal-smsan]')) eins('[data-kal-smsan]').addEventListener('change', function () { selbst = true; });
     }
     function wahl() { PH.patientWahl(ziel, { modul: 'kalender', csrf: csrf, waehlen: function (p) { eintragen(geteilt(p)); }, entfernen: function () { eintragen(null); } }); }
     var p = PH.patient.lesen();
@@ -161,7 +169,7 @@
       var b = e.target.closest ? e.target.closest('.kal-los button, button.kal-los') : null, f = b && b.form;
       if (!f || formulare.indexOf(f) === -1 || jetzt) return;
       e.preventDefault(); e.stopImmediatePropagation();
-      if (PH.meldung) PH.meldung('Bitte zuerst den Patienten wählen.', false, ziel);
+      if (PH.meldung) bitte = PH.meldung('Bitte zuerst den Patienten wählen.', false, ziel) || bitte;
       var s = eins('input[type="search"]', ziel) || eins('button', ziel);
       if (s) s.focus();
     }, true);

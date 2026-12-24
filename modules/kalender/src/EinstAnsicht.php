@@ -30,7 +30,7 @@ final class EinstAnsicht extends Ansicht {
         $z .= '<label><span>Höchstens je Zeitraum</span><input name="hoechstens" inputmode="numeric" maxlength="3" value="' . Terminarten::hoechstens($art) . '" placeholder="so viele wie passen"></label></div><button class="primary">Zeiten speichern</button>';
         $aus = Terminarten::ausserhalb(Oeffnung::paket($k), $art);
         $n = 0;
-        foreach (Terminarten::zeiten($art) as $zeit) foreach ($zeit as [$von, $bis]) $n += intdiv($bis - $von - (int)$a['dauer'], max(5, (int)$a['takt'])) + 1;
+        foreach (Terminarten::zeiten($art) as $zeit) foreach ($zeit as [$von, $bis]) if ($bis - $von >= (int)$a['dauer']) $n += intdiv($bis - $von - (int)$a['dauer'], max(5, (int)$a['takt'])) + 1;
         return ($aus ? '<div class="kal-hinweis" role="note">' . self::ico('uhr') . '<div>Außerhalb der Sprechzeiten: ' . self::h(implode(', ', $aus)) . '. Das ist erlaubt, bitte nur prüfen.</div></div>' : '')
             . '<div class="form-zwei kal-einst">' . self::form('zeiten-speichern', ['art' => $art], $z, 'box') . self::form('art-speichern', ['art' => $art], '<h3>' . self::h((string)$a['name']) . '</h3><p class="muted">' . ($n ? 'Zurzeit ' . self::n($n, 'Termin', 'Termine') . ' in der Woche möglich.' : 'Noch keine Zeiten eingetragen.') . '</p>'
                 . self::felder($a) . '<label>Vergeben<select name="aktiv"><option value="1"' . ((int)$a['aktiv'] ? ' selected' : '') . '>ja, wird vergeben</option><option value=""' . ((int)$a['aktiv'] ? '' : ' selected') . '>nein, ausgeschaltet</option></select></label><button class="secondary">Speichern</button>', 'box') . '</div>'

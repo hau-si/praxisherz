@@ -125,7 +125,7 @@ final class VergebenAnsicht extends Ansicht {
 
     public static function aendern(array $t): string {
         $art = (array)Terminarten::eine($t['terminart']);
-        return '<div class="kal-zwei">' . self::form('angaben', ['id' => $t['id'], 'von_seite' => 'angaben'], '<div class="kal-schritt"><h2>Worum geht es?</h2></div>' . self::angaben($t['terminart'], $t), 'card kal-formular', ' id="kal-form"')
+        return '<div class="kal-zwei">' . self::form('angaben', ['id' => $t['id'], 'fassung' => $t['fassung'], 'von_seite' => 'angaben'], '<div class="kal-schritt"><h2>Worum geht es?</h2></div>' . self::angaben($t['terminart'], $t), 'card kal-formular', ' id="kal-form"')
             . '<div class="kal-rechts">' . self::patient($t) . '<section class="card"><h2>Termin</h2>' . str_replace(['data-kal-wann', 'Bitte eine Zeit wählen'], ['', Zeit::kurz($t['tag']) . ', ' . $t['uhr'] . ' Uhr'], self::wann($art))
             . '<label>Handynummer <small class="muted">freiwillig, für die SMS</small><input name="handy" type="tel" maxlength="30" autocomplete="off" form="kal-form" value="' . self::h(self::nr($t['handy'])) . '"></label><button class="primary mit-icon kal-los" form="kal-form">' . self::ico('haken') . 'Speichern</button><p><a href="' . self::a('/?tag=' . $t['tag'] . '&id=' . $t['id']) . '">Abbrechen</a></p></section></div></div>';
     }

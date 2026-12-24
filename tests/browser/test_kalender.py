@@ -62,6 +62,12 @@ class Kalender(unittest.TestCase):
         self.addCleanup(s.close)
         return s
 
+    def geordnet(self, s):
+        s.locator('.kal-suche .patient-karte').wait_for()
+        s.locator('.kal-suche .patient-karte').scroll_into_view_if_needed()
+        self.assertGreater(s.locator('.kal-suche .patient-karte').bounding_box()['width'], 300)
+        self.assertLess(s.locator('.kal-schnell').bounding_box()['height'], 620)
+
     def zeile(self, s, uhr):
         return s.locator('.kal-tag .kal-z', has=s.locator('.kal-uhr', has_text=re.compile(f'^{uhr}$')))
 
@@ -93,6 +99,9 @@ class Kalender(unittest.TestCase):
         z = self.zeile(s, '10:00')
         z.get_by_text('Mustermann, Max').wait_for()
         self.assertNotIn('Muster', s.url)
+        # Die Meldung zerdrückt die Schnellleiste nicht und steht nicht doppelt da
+        self.assertEqual(s.get_by_text('Termin vergeben').count(), 1)
+        self.geordnet(s)
         # Ist da, und wieder zurück
         z.get_by_role('button', name='Ist da').click()
         z.get_by_text('da 10:02').wait_for()
@@ -135,6 +144,21 @@ class Kalender(unittest.TestCase):
         z = self.zeile(s, '08:30')
         z.get_by_text('AU ab 12.01. für 3 Tage').wait_for()
         self.assertIn('Fieber', z.inner_text())
+        # Noch einer aus der Schnellleiste: Seine anderen Termine stehen schon gelb da, nach dem Vergeben keine zweite Meldung
+        s.goto(self.url + '/')
+        s.locator('.kal-schon').wait_for()
+        s.locator('.kal-schnell .kal-knoepfe button.primary').first.click()
+        s.locator('.loeschen-frage').get_by_role('button', name='Ja').click()
+        s.locator('form.rueck').wait_for()
+        self.assertEqual(s.locator('main p.notice').count(), 0)
+        # Eine Meldung (hier: die Seite wusste noch nichts von den Terminen) steht unter der Patientenkarte, nicht als Spalte daneben
+        s.goto(self.url + '/')
+        s.locator('.kal-schon').wait_for()
+        s.evaluate("document.querySelectorAll('[name=schon]').forEach(e => e.remove())")
+        s.locator('.kal-schnell .kal-knoepfe button.primary').first.click()
+        s.locator('.loeschen-frage').get_by_role('button', name='Ja').click()
+        s.locator('.kal-schnell p.notice', has_text='Dieser Patient hat schon 3 andere Termine:').wait_for()
+        self.geordnet(s)
         # Einschieben auf eine vergebene Uhrzeit: erst nur mit der ausdrücklichen Wahl
         s.goto(self.url + '/vergeben')
         s.locator('.kal-schon').wait_for()
@@ -172,6 +196,38 @@ class Kalender(unittest.TestCase):
             for u in ('/', '/woche', '/vergeben', '/einstellungen'):
                 s.goto(self.url + u)
                 self.assertLessEqual(s.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0, f'{u} bei {breite} px')
+        self.assertEqual(self.fehler, [])
+
+    def test_4_handynummer_und_sms(self):
+        s = self.seite()
+        s.goto(self.url + '/vergeben')
+        s.get_by_role('button', name='Termin vergeben').click()
+        meldung = s.get_by_text('Bitte zuerst den Patienten wählen.')
+        meldung.wait_for()
+        s.get_by_role('button', name='Von Hand').click()
+        for feld, wert in (('Nachname', 'Beispiel'), ('Vorname', 'Jonas'), ('Geburtsdatum', '02.03.1985')):
+            s.get_by_label(feld).first.fill(wert)
+        s.locator('.kal-rechts').get_by_role('button', name=re.compile('Übernehmen')).first.click()
+        s.locator('.kal-rechts .patient-karte strong', has_text='Beispiel, Jonas').wait_for()
+        self.assertEqual(meldung.count(), 0)                   # sie gilt nicht mehr
+        s.mouse.move(2, 2)
+        nummer, haken = s.locator('[data-kal-handy]:visible'), s.locator('[data-kal-smsan]')
+        self.assertTrue(haken.is_disabled())
+        nummer.press_sequentially('0151 23456789')
+        self.assertTrue(haken.is_checked())                    # vorgeschlagen, sobald die Nummer stimmt
+        haken.click()                                          # direkt aus dem Feld heraus: Der Klick zählt genau einmal
+        self.assertFalse(haken.is_checked())
+        haken.click()
+        self.assertTrue(haken.is_checked())
+        nummer.click()
+        s.keyboard.press('End')
+        s.keyboard.press('Backspace')
+        s.keyboard.type('0')
+        self.assertTrue(haken.is_checked())
+        s.get_by_role('button', name='Termin vergeben').click()
+        s.locator('form.rueck', has_text='Die SMS wird gleich verschickt.').wait_for()
+        s.locator('form.rueck button').click()
+        s.get_by_text('Zurückgenommen.').wait_for()
         self.assertEqual(self.fehler, [])
 
 

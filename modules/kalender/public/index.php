@@ -84,8 +84,12 @@ try {
     $g = static fn(string $n): string => is_string($_GET[$n] ?? null) ? $_GET[$n] : '';
     $zahl = static fn(string $n): int => ctype_digit($g($n)) && strlen($g($n)) < 12 ? (int)$g($n) : 0;
     $meldung = '';
-    foreach (['ok' => ['notice', 'status'], 'fehler' => ['error', 'alert']] as $f => [$klasse, $rolle]) if ($g($f) !== '' && hash_equals($zeichen($g($f)), $g('s'))) $meldung = '<p class="' . $klasse . '" role="' . $rolle . '">' . kal_h($g($f)) . '</p>';
     $tag = Zeit::tag($g('tag')) ?? Zeit::heute();
+    $rueck = $rel === '/' ? Ansicht::rueck($k, $tag) : '';
+    foreach (['ok' => ['notice', 'status'], 'fehler' => ['error', 'alert']] as $f => [$klasse, $rolle]) if ($g($f) !== '' && hash_equals($zeichen($g($f)), $g('s'))) {
+        $m = $f === 'ok' && $rueck !== '' ? Ansicht::rest($g($f)) : $g($f);
+        if ($m !== '') $meldung = '<p class="' . $klasse . '" role="' . $rolle . '">' . kal_h($m) . '</p>';
+    }
     $trotz = in_array($g('trotz'), ['einschieben', 'mehr'], true) ? $g('trotz') : '';
     if ($rel === '/druck') {
         header('Content-Type: text/html; charset=utf-8');
@@ -104,7 +108,7 @@ try {
         '/angaben' => VergebenAnsicht::aendern($t),
         default => EinstAnsicht::seite($k, $g('art')),
     };
-    $inhalt = ($rel === '/' ? Ansicht::rueck($k, $tag) : '') . $meldung . $inhalt;
+    $inhalt = $rueck . $meldung . $inhalt;
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     echo $k->rahmen('Kalender', Ansicht::kopfzeile($rel) . $inhalt, ['kopf' => Ansicht::kopf(), 'roh' => true]);

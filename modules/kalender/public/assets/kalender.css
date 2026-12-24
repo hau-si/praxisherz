@@ -15,6 +15,7 @@ main.modul [hidden] { display: none; }
 .kal-suche { grid-column: 2; min-width: 0; } .kal-suche .patient-karte { margin: 0; }
 .kal-schnell > form { display: contents; }
 .kal-schnell > form[hidden] { display: none; }
+.kal-schnell :is(p.notice.nahe, p.error.nahe) { grid-column: 1 / -1; margin: 0; }      /* die Basis rückt Meldungen an das Formular: nie als Spalte neben die Patientenkarte */
 .kal-knoepfe { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
 .kal-knoepfe form { margin: 0; } .kal-schnell .kal-knoepfe button { margin: 0; white-space: nowrap; }
 .kal-dazu { grid-column: 1 / -1; padding-top: 12px; border-top: 1px solid #dce5e2; }
@@ -139,3 +140,4 @@ button.kal-los { width: 100%; justify-content: center; margin-top: 12px; }
   .kal-zeit { padding: 10px 8px; } .kal-zeit strong { font-size: 20px; }
   .kal-wotage label { grid-template-columns: 112px minmax(0, 1fr); }
 }
+form.rueck button { margin: 0; }

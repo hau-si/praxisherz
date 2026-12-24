@@ -51,8 +51,33 @@ check($auftraege()[0]['text'] === 'Praxis Dr. Beispiel: Ihr Termin ist jetzt Do 
 $tun(['aktion' => 'rueckgaengig', 'id' => Rueckgaengig::offen($k, 'carla')['id']]);
 check($auftraege() === [] && Termine::eins($k, $id)['stand'] === 'gebucht' && Termine::eins($k, $id)['uhr'] === '10:10' && count(Termine::amTag($k, '2027-01-14')) === 0, 'Verlegung mit SMS zurückgenommen');
 
+// ---- Eine wartende SMS, die nicht mehr stimmt, geht nicht hinaus
+[, $ziel] = $tun(['uhr' => '10:25'] + $in); $id = (int)substr((string)strrchr($ziel, '='), 1);
+check(count($auftraege()) === 1, 'wartet');
+$tun(['aktion' => 'absagen', 'id' => $id]);                                                            // ohne „Absage per SMS“
+check($auftraege() === [], 'abgesagt, bevor die Bestätigung hinaus war');
+check($tun(['aktion' => 'rueckgaengig', 'id' => Rueckgaengig::offen($k, 'carla')['id']])[0] === 'Zurückgenommen. Die SMS zum Termin ging noch nicht hinaus. Bitte neu schicken.', 'Termin gilt wieder, SMS fehlt');
+$tun(['aktion' => 'sms', 'id' => $id]);
+scheitert(fn() => $tun(['aktion' => 'sms', 'id' => $id, 'nochmal' => 1]), InvalidArgumentException::class, 'Doppelklick auf „noch einmal“');
+check(count($auftraege()) === 1, 'eine SMS');
+[$m] = $tun(['aktion' => 'verlegen', 'id' => $id, 'tag' => $heute, 'uhr' => '10:30']);
+check(str_contains($m, 'noch angehalten') && $auftraege() === [], 'verlegt ohne SMS: Die alte Uhrzeit geht nicht hinaus');
+$id = Termine::amTag($k, $heute); $id = end($id)['id'];
+$tun(['aktion' => 'sms', 'id' => $id]);
+check(str_contains($tun(['aktion' => 'angaben', 'id' => $id, 'handy' => '0151 23456780'])[0], 'alte Nummer') && $auftraege() === [], 'falsche Nummer berichtigt');
+$tun(['aktion' => 'sms', 'id' => $id]);
+check($tun(['aktion' => 'angaben', 'id' => $id, 'handy' => '0151 23456780', 'notiz' => 'x'])[0] === 'Angaben gespeichert.' && count($auftraege()) === 1, 'gleiche Nummer: SMS bleibt');
+$job = Speicher::zeile('SELECT job FROM nachrichten ORDER BY id DESC')['job'];
+$leeren(); file_put_contents("$dir/ausgang/$job.ergebnis", json_encode(['stand' => 'gesendet']));
+check($tun(['aktion' => 'sms', 'id' => $id, 'nochmal' => 1])[0] === 'SMS wird verschickt.' && count($auftraege()) === 1, 'ist sie hinaus, geht „noch einmal“ sofort');
+$tun(['aktion' => 'absagen', 'id' => $id]);
+Speicher::tun('DELETE FROM rueck'); $leeren();
+
 // ---- Nur gültige Handynummern, nur vom Team eingetragen oder laut Verzeichnis
 check($tun(['uhr' => '10:15', 'handy' => ''] + $in)[0] === 'Termin vergeben. Keine SMS: Keine Handynummer eingetragen. Dieser Patient hat schon einen Termin: Di 12.01., 10:10 Uhr (Akuttermin).', 'ohne Nummer');
+[$m, $ziel] = $tun(['uhr' => '10:55', 'handy' => '', 'schon' => '1'] + $in);
+check($m === 'Termin vergeben. Keine SMS: Keine Handynummer eingetragen.', 'andere Termine standen schon da: ' . $m);
+Termine::absagen($k, (int)substr((string)strrchr($ziel, '='), 1), 'x');
 $online = Termine::vergeben($k, ['uhr' => '10:20', 'quelle' => 'homepage'] + $in, 'x')['id'];
 check(Termine::eins($k, $online)['handy_von'] === 'patient' && str_contains(Kontakt::sms(Termine::eins($k, $online))['grund'], 'selbst eingetippt'), 'getippte Nummer gilt nicht als bestätigt');
 check($auftraege() === [], 'nichts verschickt');
@@ -62,12 +87,18 @@ check(Kontakt::sms(Termine::eins($k, $online))['grund'] === '', 'vom Team einget
 PraxisherzPatienten::$ordner = "$dir/patienten";
 Verzeichnis::$ordner = "$dir/patienten"; Verzeichnis::$nurLesen = false; Verzeichnis::zuruecksetzen();
 $anlegen = static fn(array $e): int => Verzeichnis::speichern(0, $e, 'patient');
+Verzeichnis::speichern(0, ['name' => 'Haus Beispiel', 'telefon' => '0171 5556667'], 'fest');
 $rid = $anlegen(['nummer' => '4712', 'vorname' => 'Karin', 'nachname' => 'Musterfrau', 'geburt' => '1965-03-02', 'handy' => '0171 2345678']);
 Verzeichnis::zuruecksetzen();
 $karin = ['nummer' => '4712', 'vorname' => 'Karin', 'nachname' => 'Musterfrau', 'geburtsdatum' => '1965-03-02'];
 check(Kontakt::vorschlag($karin) === ['handy' => '+491712345678', 'keine' => false], 'Vorschlag: ' . json_encode(Kontakt::vorschlag($karin)));
 $kid = Termine::vergeben($k, ['terminart' => 'akut', 'tag' => '2027-01-15', 'uhr' => '10:00', 'patient' => $karin, 'handy' => '+49 171 2345678'], 'x')['id'];
 check(Termine::eins($k, $kid)['handy_von'] === 'verzeichnis' && Kontakt::sms(Termine::eins($k, $kid))['grund'] === '', 'Nummer laut Verzeichnis');
+
+// Die Meldung steht in der Adresse: nie, wem die Nummer gehört
+[$m, $ziel] = $tun(['uhr' => '10:50', 'patient' => $karin, 'handy' => '0171 5556667'] + $in);
+check(str_contains($m, 'gehört jemand anderem') && !str_contains($m, 'Haus Beispiel') && $auftraege() === [], $m);
+Termine::absagen($k, (int)substr((string)strrchr($ziel, '='), 1), 'x');
 
 // ---- Allen absagen: von selbst nur, wo es sicher geht
 $leeren();

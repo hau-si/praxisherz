@@ -9,6 +9,9 @@ Neues Modul: Termine der Praxis, zunächst nur für das Team.
 - Vergeben, verlegen, absagen, allen absagen, „Ist da“, „Fertig“, „Nicht erschienen“. Eine Zeit kann nie zweimal vergeben werden, auch nicht bei zwei Klicks im selben Augenblick. Eingeschobene Termine sind bewusst möglich.
 - AU: Beginn höchstens 3 Tage vor dem Termin, höchstens 14 Tage; wird beim Verlegen neu geprüft.
 - SMS mit Praxis, Tag und Uhrzeit, ohne Name und Anlass. Solange „Rückgängig“ dasteht, geht sie noch nicht hinaus.
+- Wird ein Termin abgesagt, verlegt oder die Handynummer berichtigt, bevor die SMS hinaus ist, hält der Kalender diese SMS an. „Noch einmal schicken“ geht erst, wenn die vorige hinaus ist.
+- Eine Höchstzahl je Zeitraum zählt alle Termine darin mit, auch vorher vergebene und bewusst zusätzliche.
+- Kommen keine Öffnungszeiten an, warnt die Seite: Urlaub und Feiertage sind dann nicht bekannt.
 - Angaben zum Patienten liegen verschlüsselt und werden 14 Tage nach dem Termin gelöscht (einstellbar).
 - Erinnerung, die Terminzeiten auch in T2med zu sperren.
 

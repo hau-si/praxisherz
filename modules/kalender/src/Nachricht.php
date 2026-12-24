@@ -36,10 +36,11 @@ final class Nachricht {
             if ($ziel['keine']) throw new \InvalidArgumentException('Der Patient möchte keine SMS.');
             $gezeigt = \PraxisherzPatienten::fremdVonSelbst($ziel['fremd']);
         }
-        if (($m = \PraxisherzPatienten::fremdPruefen($ziel['fremd'], $gezeigt)) !== '') throw new \InvalidArgumentException($m);
+        if (\PraxisherzPatienten::fremdPruefen($ziel['fremd'], $gezeigt) !== '') throw new \InvalidArgumentException('Die Handynummer gehört jemand anderem oder nicht nur dem Patienten. Es wurde nichts verschickt. Bitte prüfen und noch einmal senden.');      // ohne den Namen: Die Meldung steht in der Adresse
         // Erst eintragen, dann ablegen: Zwei Klicks im selben Augenblick ergeben eine SMS
         $n = Speicher::schreiben(static function () use ($t, $art, $wer, $nochmal): int {
-            if (!$nochmal && Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE termin = ? AND art = ? AND fassung = ? AND stand IN ('wartet', 'gesendet')", [$t['id'], $art, $t['fassung']])) throw new \InvalidArgumentException('Diese SMS ist schon unterwegs.');
+            // Auch „noch einmal“ geht erst, wenn die vorige hinaus ist: Ein Doppelklick ergäbe sonst zwei
+            if (Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE termin = ? AND art = ? AND (stand = 'wartet'" . ($nochmal ? '' : " OR (stand = 'gesendet' AND fassung = CAST(? AS INTEGER))") . ')', [$t['id'], $art, ...($nochmal ? [] : [$t['fassung']])])) throw new \InvalidArgumentException('Diese SMS ist schon unterwegs.');
             Speicher::tun("INSERT INTO nachrichten(termin, art, fassung, stand, zeit, wer) VALUES(?, ?, ?, 'wartet', ?, ?)", [$t['id'], $art, $t['fassung'], Zeit::jetzt(), mb_substr($wer, 0, 120)]);
             return (int)Speicher::pdo()->lastInsertId();
         });
@@ -69,6 +70,13 @@ final class Nachricht {
         if ($n['job'] === '' || !$k->nachrichtZurueck((string)$n['job'])) return false;
         Speicher::tun("UPDATE nachrichten SET stand = 'zurueck' WHERE id = ?", [$nachricht]);
         return true;
+    }
+
+    /** SMS eines Termins, die noch im Ausgang warten und nicht mehr stimmen (abgesagt, verlegt, andere Nummer). @return bool true = mindestens eine angehalten */
+    public static function anhalten(\PraxisherzModul $k, int $termin): bool {
+        $o = false;
+        foreach (Speicher::zeilen("SELECT id FROM nachrichten WHERE termin = ? AND stand = 'wartet' AND job <> ''", [$termin]) as $n) $o = self::zurueck($k, (int)$n['id']) || $o;
+        return $o;
     }
 
     /** Ergebnisse des Ausgangs übernehmen. */

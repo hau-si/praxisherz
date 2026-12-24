@@ -33,7 +33,13 @@ final class Frei {
         $dauer = $o['dauer'];
         foreach ($fenster as $f) {
             $o['fenster'][] = ['id' => (int)$f['id'], 'von' => (int)$f['von'], 'bis' => (int)$f['bis']];
-            $voll = $f['hoechstens'] !== null && Speicher::zahl('SELECT COUNT(*) FROM kontingent WHERE fenster = ? AND tag = ? AND terminart = ? AND COALESCE(termin, 0) <> CAST(? AS INTEGER)', [$f['id'], $tag, $kennung, $ohne]) >= (int)$f['hoechstens'];
+            $raum = [$tag, $kennung, (int)Zeit::punkt($tag, (int)$f['von']), (int)Zeit::punkt($tag, (int)$f['bis'])];
+            // Gezählt werden die Nummern und die Termine selbst: Wer vor der Höchstzahl oder darüber hinaus vergeben wurde, hat keine Nummer
+            $voll = $f['hoechstens'] !== null && max(Speicher::zahl('SELECT COUNT(*) FROM kontingent WHERE fenster = ? AND tag = ? AND terminart = ? AND COALESCE(termin, 0) <> CAST(? AS INTEGER)', [$f['id'], $tag, $kennung, $ohne]),
+                Speicher::zahl("SELECT COUNT(*) FROM termine WHERE tag = ? AND terminart = ? AND eingeschoben = 0 AND stand NOT IN ('abgesagt', 'verlegt') AND beginn >= CAST(? AS INTEGER) AND beginn < CAST(? AS INTEGER) AND id <> CAST(? AS INTEGER)",
+                    [...$raum, $ohne])) >= (int)$f['hoechstens'];
+            // Im selben Zeitraum verlegen macht es nicht voller
+            if ($voll && $ohne && Speicher::zahl('SELECT COUNT(*) FROM termine WHERE tag = ? AND terminart = ? AND beginn >= CAST(? AS INTEGER) AND beginn < CAST(? AS INTEGER) AND id = CAST(? AS INTEGER) AND eingeschoben = 0', [...$raum, $ohne])) $voll = false;
             for ($m = (int)$f['von']; $m + $dauer <= (int)$f['bis']; $m += max(5, (int)$art['takt'])) {
                 $spanne = self::spanne($tag, $m, $dauer);
                 if ($spanne === null) continue;                          // Zeitumstellung: diese Uhrzeit gibt es nicht oder zweimal

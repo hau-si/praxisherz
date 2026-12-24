@@ -38,6 +38,7 @@ final class TagAnsicht extends Ansicht {
             $z = array_map(static fn(int $i): array => (array)Speicher::zeile('SELECT id, tag, beginn FROM termine WHERE id = ?', [$i]), $ids);
             $o .= '<div class="kal-hinweis err" role="note">' . self::ico('sms') . '<div><strong>' . self::n(count($z), 'SMS', 'SMS') . ' nicht verschickt.</strong> Bitte anrufen oder noch einmal senden.<p class="kal-links">' . $liste($z, static fn(array $t): string => Zeit::kurz((string)$t['tag']) . ', ' . Zeit::uhrVon((int)$t['beginn'])) . '</p></div></div>';
         }
+        if (!Oeffnung::paket($k)) $o .= '<div class="kal-hinweis" role="note">' . self::ico('warnung') . '<div>Urlaub, Feiertage und geschlossene Stunden sind hier nicht bekannt. Bitte selbst darauf achten und unter Praxis → Öffnungszeiten einmal speichern.</div></div>';
         if (!empty(self::$r['einstellen']) && ($t = Terminarten::t2medHinweis()) !== '') $o .= self::t2med($t);
         return $o;
     }
@@ -131,7 +132,7 @@ final class TagAnsicht extends Ansicht {
             if ($s['grund'] === '' && !$s['keine'] && \PraxisherzPatienten::fremdFrage($s['fremd']) === '') $mit++;
         }
         $n = count($ids);
-        return '<details class="kal-allen"><summary>Allen absagen</summary><div><p>' . self::n($n, 'offener Termin', 'offene Termine') . ' am ' . Zeit::kurz($tag) . ' ' . (self::$sms ? self::n($mit, 'Patient bekommt', 'Patienten bekommen') . ' eine SMS mit der Bitte anzurufen' . ($n > $mit ? ', ' . self::n($n - $mit, 'Patienten rufen', 'rufen') . ' Sie bitte selbst an.' : '.') : 'SMS ist nicht eingerichtet: Bitte alle anrufen.') . '</p>'
+        return '<details class="kal-allen"><summary>Allen absagen</summary><div><p>' . self::n($n, 'offener Termin', 'offene Termine') . ' am ' . Zeit::kurz($tag) . ' ' . (self::$sms ? self::n($mit, 'Patient bekommt', 'Patienten bekommen') . ' eine SMS mit der Bitte anzurufen' . ($n > $mit ? ', ' . ($n - $mit === 1 ? 'einen' : $n - $mit) . ' rufen Sie bitte selbst an.' : '.') : 'SMS ist nicht eingerichtet: Bitte alle anrufen.') . '</p>'
             . self::form('alle-absagen', ['tag' => $tag, 'von_tag' => $tag, 'ids' => implode(',', $ids)], ($mit ? '<label class="check"><input type="checkbox" name="sms" value="1" checked> SMS an ' . $mit . ' schicken</label>' : '') . '<button class="danger" data-loeschen="' . self::n($n, 'Termin', 'Terminen') . ' absagen?">' . ($n === 1 ? 'Einen Termin absagen' : 'Alle ' . $n . ' absagen') . '</button>') . '</div></details>';
     }
 
@@ -182,10 +183,9 @@ final class TagAnsicht extends Ansicht {
         if ($t['stand'] === 'da') $o .= self::form('stand', ['id' => $t['id'], 'stand' => 'gebucht', 'von_tag' => $t['tag']], '<button class="kal-eintrag">Doch nicht da</button>');
         $o .= '<a href="' . self::a('/angaben?id=' . $t['id']) . '">Angaben ändern</a>';
         $sms = self::$sms && $aenderbar && $t['ende'] > Zeit::jetzt() ? Kontakt::sms($t) : null;
-        $hinweis = '';
-        if ($sms && $sms['grund'] === '') {
-            $da = $t['sms'] && in_array($t['sms']['stand'], ['wartet', 'gesendet'], true);
-            $hinweis = \PraxisherzPatienten::fremdHinweis($sms['fremd'], $sms['eintrag'], \kal_modul());
+        $hinweis = $sms && $sms['grund'] === '' ? \PraxisherzPatienten::fremdHinweis($sms['fremd'], $sms['eintrag'], \kal_modul()) : '';
+        if ($sms && $sms['grund'] === '' && ($t['sms']['stand'] ?? '') !== 'wartet') {
+            $da = ($t['sms']['stand'] ?? '') === 'gesendet';
             $frage = \PraxisherzPatienten::fremdFrage($sms['fremd']) ?: ($sms['keine'] ? 'Möchte keine SMS. Trotzdem?' : ($da ? 'Noch einmal schicken?' : ''));
             $o .= self::form('sms', ['id' => $t['id'], 'von_tag' => $t['tag']] + ($da ? ['nochmal' => 1] : []), $hinweis . '<button class="kal-eintrag"' . ($frage !== '' ? ' data-frage="' . self::h($frage) . '"' : '') . '>' . ($da ? 'SMS noch einmal schicken' : 'SMS schicken') . '<small>an ' . self::h(self::nr($sms['handy'])) . '</small></button>');
         }

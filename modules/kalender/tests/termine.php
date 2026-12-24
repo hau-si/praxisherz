@@ -164,7 +164,15 @@ check(Speicher::zahl('SELECT COUNT(*) FROM kontingent') === 2 && Speicher::zahl(
 $v = Termine::verlegen($k, $letzte, ['tag' => '2027-01-18', 'uhr' => '09:00'], 'x');
 check(Speicher::zahl('SELECT COUNT(*) FROM kontingent WHERE termin = ?', [$v['id']]) === 1, 'Verlegen im vollen Zeitraum: die eigene Nummer zählt nicht mit');
 Termine::absagen($k, $v['id'], 'x');
-check($neu('2027-01-18', '08:30', [], $gross) > 0, 'nach einer Absage wieder einer frei');
+scheitert(fn() => $neu('2027-01-18', '08:30', [], $gross), Belegt::class, 'es sind noch zwei da: der bewusst zusätzliche zählt mit');
+Termine::absagen($k, $mehr, 'x');
+$neu('2027-01-18', '08:30', [], $gross);
+// Höchstzahl erst danach eingetragen: Die schon vergebenen zählen mit
+$neu('2027-02-15', '08:00', ['mehr' => 1], $gross); $neu('2027-02-15', '08:30', ['mehr' => 1], $gross); $neu('2027-02-15', '09:00', ['mehr' => 1], $gross);
+Terminarten::zeitenSpeichern($k, $gross, ['mo' => '8-11'], null); Terminarten::zeitenSpeichern($k, $gross, ['mo' => '8-11'], 3);
+check($uhren($gross, '2027-02-15') === [], 'Höchstzahl 3 nachträglich, drei sind vergeben: ' . implode(' ', $uhren($gross, '2027-02-15')));
+Terminarten::zeitenSpeichern($k, $gross, ['mo' => '8-11'], 4);
+check(count($uhren($gross, '2027-02-15')) === 3, 'mit 4 ist wieder etwas frei');
 
 // ---- Gegenbeispiel 5: um 10 Minuten verschieben (überlappt sich selbst); scheitert es, bleibt der alte
 Terminarten::zeitenSpeichern($k, $gross, ['mo' => '8-11', 'di' => '10-12']);
@@ -235,4 +243,34 @@ check(Terminarten::anliegenSpeichern(0, ['name' => 'Ohrenschmerzen', 'terminart'
 
 // ---- Alle Kästchen gehören zu offenen Terminen
 check(Speicher::zahl("SELECT COUNT(*) FROM zellen z JOIN termine t ON t.id = z.termin WHERE t.stand IN ('abgesagt', 'verlegt')") === 0 && Speicher::zahl("SELECT COUNT(*) FROM kontingent z JOIN termine t ON t.id = z.termin WHERE t.stand IN ('abgesagt', 'verlegt')") === 0, 'keine verwaisten Kästchen');
+// ---- Dasselbe Formular noch einmal: nur derselbe Klick ist nichts Neues, sonst ginge still ein Termin verloren
+$formular = ['terminart' => 'akut', 'tag' => '2027-02-18', 'uhr' => '10:00', 'patient' => MAX, 'kennung' => str_repeat('ab', 16)];
+$eins = Termine::vergeben($k, $formular, 'x');
+check(Termine::vergeben($k, $formular, 'x')['id'] === $eins['id'], 'Doppelklick: ein Termin');
+$zwei = Termine::vergeben($k, ['uhr' => '10:20', 'patient' => ['nachname' => 'Beispiel', 'vorname' => 'Jonas']] + $formular, 'x');
+check($zwei['neu'] && count(Termine::amTag($k, '2027-02-18')) === 2 && Termine::eins($k, $zwei['id'])['name'] === 'Beispiel, Jonas', 'altes Formular für jemand anderen');
+scheitert(fn() => Termine::vergeben($k, ['patient' => ['nachname' => 'Beispiel', 'vorname' => 'Jonas']] + $formular, 'x'), Belegt::class, 'altes Formular, dieselbe Zeit, anderer Patient');
+Termine::absagen($k, $eins['id'], 'x');
+check(Termine::vergeben($k, $formular, 'x')['neu'] && count(Termine::amTag($k, '2027-02-18')) === 2, 'nach der Absage wieder vergeben');
+
+// ---- Patientennummer gehört inzwischen jemand anderem: Der frühere Termin behält seinen Namen
+$anna = Termine::vergeben($k, ['terminart' => 'akut', 'tag' => '2027-02-19', 'uhr' => '10:00', 'patient' => ['nummer' => '4800', 'nachname' => 'Muster', 'vorname' => 'Anna', 'geburtsdatum' => '1950-01-01']], 'x')['id'];
+$nora = Termine::vergeben($k, ['terminart' => 'akut', 'tag' => '2027-02-19', 'uhr' => '10:05', 'patient' => ['nummer' => '4800', 'nachname' => 'Beispiel', 'vorname' => 'Nora', 'geburtsdatum' => '1990-01-01']], 'x')['id'];
+check(Termine::eins($k, $anna)['name'] === 'Muster, Anna' && Termine::eins($k, $nora)['name'] === 'Beispiel, Nora', 'Nummer neu vergeben: ' . Termine::eins($k, $anna)['name']);
+Termine::vergeben($k, ['terminart' => 'akut', 'tag' => '2027-02-19', 'uhr' => '10:10', 'patient' => ['nummer' => '4800', 'nachname' => 'Beispiel-Neu', 'vorname' => 'Nora', 'geburtsdatum' => '1990-01-01']], 'x');
+check(Termine::eins($k, $nora)['name'] === 'Beispiel-Neu, Nora', 'gleicher Mensch, neuer Name: überall der neue');
+
+// ---- Nummern gelöschter Termine kommen nie wieder (alte Seite an einem anderen PC)
+$v = Termine::verlegen($k, $nora, ['tag' => '2027-02-19', 'uhr' => '10:30'], 'x')['id'];
+Termine::verlegenZurueck($k, $v, 'x');
+check($neu('2027-02-19', '10:40') > $v, 'Nummer eines zurückgenommenen Termins wieder benutzt');
+
+// ---- Zwei ändern gleichzeitig die Angaben: Der Zweite überschreibt nichts still
+$f = Termine::eins($k, $nora)['fassung'];
+Termine::angabenAendern($k, $nora, ['notiz' => 'Kommt mit Rollstuhl', 'fassung' => (string)$f], 'x');
+scheitert(fn() => Termine::angabenAendern($k, $nora, ['rezept' => 1, 'fassung' => (string)$f], 'y'), InvalidArgumentException::class, 'alte Anzeige');
+check(Termine::eins($k, $nora)['notiz'] === 'Kommt mit Rollstuhl', 'Notiz bleibt');
+
+// ---- Alle Kästchen gehören noch zu offenen Terminen
+check(Speicher::zahl("SELECT COUNT(*) FROM zellen z JOIN termine t ON t.id = z.termin WHERE t.stand IN ('abgesagt', 'verlegt')") === 0, 'keine verwaisten Kästchen am Ende');
 echo "Kalender: freie Zeiten, Vergeben, Verlegen, Absagen und Angaben in Ordnung.\n";
