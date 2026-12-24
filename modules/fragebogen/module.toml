@@ -52,7 +52,7 @@ label = "Fragebogen: Fragebögen und Scores anlegen, ändern, importieren und ex
 # Scores und Geri-Assessment füllt das Praxisteam aus (Entscheidung des Nutzers 24.12.2026: auch die MFA; vorher nur Ärztinnen und Ärzte).
 [[rights]]
 id = "scores"
-label = "Fragebogen: Scores und Geri-Assessment ausfüllen, Verlauf sehen und in T2med ablegen"
+label = "Fragebogen: Scores und Geri-Assessment ausfüllen und in T2med ablegen"
 mfa = true
 
 [[rights]]
