@@ -9,9 +9,9 @@ import unittest
 from pathlib import Path
 
 try:
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import expect, sync_playwright
 except ImportError:
-    sync_playwright = None
+    expect = sync_playwright = None
 sys.path.insert(0, str(Path(__file__).parent))
 import test_fragebogen_wege as wege  # noqa: E402
 
@@ -34,10 +34,15 @@ class Editor(unittest.TestCase):
         pg.set_default_timeout(8000)
         pg.on('pageerror', lambda e: self.fehler.append(str(e)))
         pg.goto(f'http://127.0.0.1:{self.ports["module"]}{pfad}', wait_until='networkidle')
+        self.stand = pg.locator('input[name=stand]').first.input_value() if pg.locator('input[name=stand]').count() else ''
         return pg
 
     def gespeichert(self, pg):
+        """Die letzte Änderung ist gespeichert: Der Stand ist weitergezählt (die Anzeige allein kann noch vom Speichern davor sein)."""
+        feld = pg.locator('input[name=stand]').first
+        expect(feld).not_to_have_value(self.stand)
         pg.locator('[data-fb-stand]', has_text='Entwurf gespeichert').wait_for()
+        self.stand = feld.input_value()
 
     def daten(self, pg):
         return json.loads(pg.locator('#fb-daten').text_content())['bausteine']

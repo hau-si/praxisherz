@@ -6,6 +6,7 @@
   „Vertrag unterschrieben am …“.
 - Neue Handynummer oder E-Mail: Gefragt wird nur noch einmal, an der Patientenkarte. Festnetznummern bleiben beim Eintragen in T2med stehen.
 - Unterschriften einer früheren Person hinter derselben Patientennummer gelten nicht für die neue.
+- Editor: Haben Sie einen Bogen selbst in einem anderen Fenster geändert, sagt die Meldung das jetzt so, statt Ihren eigenen Namen zu nennen.
 - Der Briefkasten braucht dafür keine neue Fassung.
 
 ## 0.1.0-beta.106

@@ -69,7 +69,7 @@ final class Entwurf {
         if ($id > 0) {
             $s = $pdo->prepare('UPDATE entwuerfe SET daten = ?, stand = stand + 1, geaendert = ?, geaendert_von = ? WHERE id = ? AND bogen_id = ? AND stand = ?');
             $s->execute([$json, time(), $wer, $id, $bogenId, $stand]);
-            if ($s->rowCount() !== 1) throw self::konflikt(self::eins($id));
+            if ($s->rowCount() !== 1) throw self::konflikt(self::eins($id), $wer);
             return ['id' => $id, 'stand' => $stand + 1, 'aktiv' => $inhalt['aktiv']];
         }
         if ($bogenId > 0) {
@@ -77,11 +77,11 @@ final class Entwurf {
             $s->execute([$bogenId]);
             $jetzt = $s->fetchColumn();
             if ($jetzt === false) throw new \InvalidArgumentException('Fragebogen nicht gefunden.');
-            if ((int)$jetzt !== $version) throw self::konflikt(null);
+            if ((int)$jetzt !== $version) throw self::konflikt(null, $wer);
         }
         $s = $pdo->prepare('INSERT OR IGNORE INTO entwuerfe (bogen_id, daten, geaendert, geaendert_von) VALUES (?, ?, ?, ?)');
         $s->execute([$bogenId, $json, time(), $wer]);
-        if ($s->rowCount() !== 1) throw self::konflikt(self::zumBogen($bogenId));
+        if ($s->rowCount() !== 1) throw self::konflikt(self::zumBogen($bogenId), $wer);
         return ['id' => (int)$pdo->lastInsertId(), 'stand' => 1, 'aktiv' => $inhalt['aktiv']];
     }
 
@@ -98,7 +98,9 @@ final class Entwurf {
         return $inhalt;
     }
 
-    private static function konflikt(?array $da): \RuntimeException {
+    private static function konflikt(?array $da, string $wer): \RuntimeException {
+        // Eigene Änderung: ein zweites Fenster, oder kurz vor dem Neuladen getippt und erst danach hier angekommen
+        if ($da && $da['von'] !== '' && $da['von'] === $wer) return new \RuntimeException('Es gibt schon eine neuere Fassung von Ihnen, z. B. aus einem anderen Fenster. Bitte die Seite neu laden.');
         return new \RuntimeException(($da && $da['von'] !== '' ? $da['von'] . ' hat' : 'Jemand hat') . ' diesen Fragebogen inzwischen geändert. Bitte die Seite neu laden.');
     }
 
@@ -106,7 +108,7 @@ final class Entwurf {
     public static function uebernehmen(int $id, int $bogenId, int $stand, array $inhalt, string $wer): int {
         $e = $id > 0 ? self::eins($id) : self::zumBogen($bogenId);
         // Ohne Angabe des Entwurfs (kein Skript, ältere Seite) gilt das Formular; ein Entwurf einer anderen Person geht dabei nie verloren.
-        if ($id > 0 ? !$e || $e['bogen'] !== $bogenId || $e['stand'] !== $stand : $e !== null) throw new \InvalidArgumentException(self::konflikt($e)->getMessage());
+        if ($id > 0 ? !$e || $e['bogen'] !== $bogenId || $e['stand'] !== $stand : $e !== null) throw new \InvalidArgumentException(self::konflikt($e, $wer)->getMessage());
         $inhalt = self::schalter($inhalt, $e, $bogenId);
         $sprachen = $bogenId > 0 ? (Boegen::eins($bogenId)['daten']['sprachen'] ?? []) : [];
         $neu = Boegen::speichern($bogenId, $inhalt['titel'], $inhalt['kurz'], $inhalt['aktiv'], $inhalt['daten'] + ['sprachen' => $sprachen], $wer);

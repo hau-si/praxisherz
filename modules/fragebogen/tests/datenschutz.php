@@ -190,6 +190,13 @@ $sid = (string)array_search('unterschrift', $s['teile'][0]['ids'], true);
 (new ReflectionMethod(Einladungen::class, 'uebernehmen'))->invoke(null, $k, Einladungen::eins($sammel['id']), ['id' => $sammel['id'], 'geburtsdatum' => '1980-08-08', 'antworten' => [$sid => $png]], time());
 check(($karte(PraxisherzKarte::patient(['nummer' => '79', 'vorname' => 'Ida', 'nachname' => 'Muster', 'geburtsdatum' => '1980-08-08']))['stufe'] ?? '') === 'ok', 'Sammelbogen von vor dem Update');
 $en = Entwurf::zumBogen($mid);
+// Veralteter Stand: Die eigene neuere Fassung heißt nicht „Anna hat … geändert“, eine fremde schon; überschrieben wird nie
+foreach (['anna' => 'neuere Fassung von Ihnen', 'ben' => 'anna hat diesen Fragebogen inzwischen geändert'] as $werE => $satzE) foreach (['speichern', 'uebernehmen'] as $wieE) {
+    $inE = ['titel' => 'Alter Stand', 'kurz' => '', 'aktiv' => true, 'daten' => $en['daten']];
+    try { $wieE === 'speichern' ? Entwurf::speichern($en['id'], $mid, $en['stand'] - 1, 0, $inE, $werE) : Entwurf::uebernehmen($en['id'], $mid, $en['stand'] - 1, $inE, $werE); $gE = 'überschrieben'; }
+    catch (InvalidArgumentException | RuntimeException $x) { $gE = $x->getMessage(); }
+    check(str_contains($gE, $satzE) && Entwurf::eins($en['id'])['titel'] === $en['titel'], "$wieE als $werE: $gE");
+}
 Entwurf::uebernehmen($en['id'], $mid, $en['stand'], ['titel' => $en['titel'], 'kurz' => '', 'aktiv' => true, 'daten' => $en['daten']], 'anna');
 check($zaehlt(Boegen::eins($mid)['daten']), 'auch nach dem Übernehmen des Entwurfs');
 // Alte Stände verschwinden ein Jahr nach dem Ablauf
