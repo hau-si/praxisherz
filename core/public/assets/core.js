@@ -1448,8 +1448,9 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
           var halt = vater.ownerDocument.createElement('span');
           vater.insertBefore(halt, t); halt.appendChild(t); vater = halt;
         }
-        var rest = t.splitText(f.pos), danach = rest.splitText(f.name.length), a = vater.ownerDocument.createElement('a');
-        a.href = adresse; a.className = 'ziel'; a.textContent = f.name;
+        var rest = t.splitText(f.pos), mehr = /^-[A-Za-zÄÖÜäöüß]+/.exec(rest.nodeValue.slice(f.name.length));      // „… → KI-Anbieter“: das ganze Wort
+        var danach = rest.splitText(f.name.length + (mehr ? mehr[0].length : 0)), a = vater.ownerDocument.createElement('a');
+        a.href = adresse; a.className = 'ziel'; a.textContent = rest.nodeValue;
         if (vater.ownerDocument !== document) a.target = '_top';
         rest.parentNode.replaceChild(a, rest);
         t = danach; ab = 0;
@@ -2776,10 +2777,13 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     wahl.addEventListener('change', function () {
       var text = form.querySelector('input[name="modell"]');
       if (text && document.getElementById('ki-' + wahl.value + '-text')) text.setAttribute('list', 'ki-' + wahl.value + '-text');
+      form.querySelectorAll('[data-ki-art]').forEach(function (h) { h.hidden = h.getAttribute('data-ki-art') !== wahl.value; });
       form.querySelectorAll('[data-ki-vorgabe]').forEach(function (feld) {
         var v = {};
         try { v = JSON.parse(feld.getAttribute('data-ki-vorgabe')) || {}; } catch (e) { v = {}; }
-        if (!feld.value.trim() && typeof v[wahl.value] === 'string') feld.value = v[wahl.value];
+        // Auch die Vorgabe der vorher gewählten Art ersetzen, sonst bliebe z. B. ein IONOS-Modell beim eigenen Server stehen. Selbst Eingetragenes bleibt.
+        var alt = feld.value.trim(), fremd = Object.keys(v).some(function (k) { return k !== wahl.value && v[k] !== '' && v[k] === alt; });
+        if (!alt || fremd) feld.value = typeof v[wahl.value] === 'string' ? v[wahl.value] : '';
       });
     });
   });

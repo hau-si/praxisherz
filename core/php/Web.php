@@ -280,6 +280,7 @@ final class Web {
         $routes = [
             'GET /' => fn() => $this->start(),
             'GET /konto' => fn() => $this->account(),
+            'GET /hilfe/ki-server' => fn() => Response::html(V::page(Hilfe::SEITEN['ki-server'][0], Hilfe::seite('ki-server'), $this->nav(), $this->config->practice, 'Anleitung')),
             'POST /neu/gelesen' => fn() => $this->neuGelesen(),
             'POST /konto/hinweise' => fn() => $this->saveTon($r),
             'POST /erste-schritte/ausblenden' => fn() => $this->ersteSchritteAus(),

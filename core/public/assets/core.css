@@ -2139,3 +2139,9 @@ a.pu-z:hover, a.pu-z:focus-visible { background: var(--gruen-1); }
 .ap-frage { padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; } .ap-frage p { margin: 0 0 6px; overflow-wrap: anywhere; } .ap-frage p:last-child { margin: 0; }
 .ap-gruppe .ap-titel { overflow-wrap: anywhere; } .ap-gruppe > summary .muted { font-weight: 400; } .ap-gruppe pre { margin: 0 0 8px; font-family: inherit; font-size: 14px; overflow-wrap: anywhere; }
 .ap-zeit { margin: 10px 0 4px; font-weight: 650; }
+
+/* Anleitungen im Programm (/hilfe/…, Hilfe.php): lesbare Breite, Befehle mit Knopf „Kopieren“ */
+.hilfe-text > :is(p, ul, ol, h3, .hilfe-befehl) { max-width: 820px; } .hilfe-text > h3 { margin-top: 26px; } .hilfe-text li { margin: 4px 0; }
+.hilfe-befehl { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; } .hilfe-befehl pre { flex: 1; min-width: 0; margin: 0; max-height: none; } .hilfe-befehl pre code { padding: 0; background: none; }
+.hilfe-befehl button { flex: none; margin: 0; } .hilfe-tab { overflow-x: auto; position: relative; margin: 10px 0; } .hilfe-tab :is(th, td) { vertical-align: top; } .hilfe-tab td:first-child code { white-space: nowrap; }
+@media (max-width: 760px) { .hilfe-befehl { flex-direction: column; } .hilfe-befehl pre { width: 100%; } .hilfe-tab table:has(th:nth-child(3)) { min-width: 560px; } }

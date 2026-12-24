@@ -44,6 +44,11 @@ Prüfliste für die Test-VM: `docs/VM-TEST.md`.
    richtet Zertifikat, Starter für T2med und die virtuellen Drucker der Module ein und hält sie aktuell. Für Mac, Linux
    oder wenn etwas schiefgeht, steht dort jeder Schritt zum Aufklappen (Zertifikat, auch für Handy und Tablet, und Drucker von Hand).
 
+## Eigener KI-Server (freiwillig)
+
+Praxisherz kann Texte zusammenfassen und Aufnahmen in Text umwandeln, ohne dass Inhalte die Praxis verlassen. Dafür braucht es einen zweiten Rechner mit Grafikkarte.
+Welche Karte zu welchem Modell passt und wie Sie ihn einrichten, steht in [KI-SERVER.md](KI-SERVER.md).
+
 ## Unbeaufsichtigt (autoinstall)
 
 `installer/autoinstall.yaml` ist eine Vorlage für die **Standard-ISO** von Ubuntu Server 26.04 (keine eigene ISO):

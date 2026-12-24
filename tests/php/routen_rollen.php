@@ -86,6 +86,7 @@ const ROUTEN = [
     // -- Tabelle $routes: jede angemeldete Person --
     'GET /' => [['GET', '/', K_ANGEMELDET]],
     'GET /konto' => [['GET', '/konto', K_ANGEMELDET]],
+    'GET /hilfe/ki-server' => [['GET', '/hilfe/ki-server', K_ANGEMELDET]],
     'POST /neu/gelesen' => [['POST', '/neu/gelesen', K_ANGEMELDET, ['ok' => [200, 303]]]],
     'POST /konto/hinweise' => [['POST', '/konto/hinweise', K_ANGEMELDET, ['ok' => [200, 303]]]],
     'POST /erste-schritte/ausblenden' => [['POST', '/erste-schritte/ausblenden', K_ANGEMELDET, ['ok' => [200, 303]]]],
