@@ -11,14 +11,14 @@ namespace Praxisherz\Core;
 final class Symbole {
     /** Gruppen nur für die Übersicht in der Doku; die Namen sind über alle Gruppen eindeutig. */
     public const GRUPPEN = [
-        'Allgemein' => ['start', 'liste', 'suche', 'einstellungen', 'mehr', 'hilfe', 'info', 'person', 'team', 'kalender', 'uhr', 'verlauf', 'statistik', 'flagge', 'arzt', 'ki'],
+        'Allgemein' => ['start', 'ort', 'liste', 'suche', 'einstellungen', 'mehr', 'hilfe', 'info', 'person', 'team', 'kalender', 'uhr', 'verlauf', 'statistik', 'flagge', 'arzt', 'ki'],
         'Aktionen' => ['plus', 'minus', 'bearbeiten', 'loeschen', 'haken', 'schliessen', 'ansehen', 'aktualisieren', 'zurueck', 'weiter', 'hoch', 'runter', 'herunter', 'oeffnen', 'kopieren', 'archiv', 'senden', 'drucken', 'export', 'import', 'rueckgaengig', 'sortieren', 'filter', 'griff'],
         'Zahlung' => ['karte', 'bar', 'ueberweisung', 'euro', 'rechnung', 'storno', 'beleg'],
         'Nachrichten' => ['telefon', 'anruf', 'sms', 'mail', 'brief', 'fax', 'eingang', 'adressbuch', 'notiz', 'glocke', 'sprache', 'ansage', 'musik', 'tasten', 'mikrofon', 'mikrofon-aus', 'headset', 'auflegen', 'weiterverbinden'],
         'Dokumente und Geräte' => ['dokument', 'pdf', 'kopfzeile', 'fusszeile', 'checkliste', 'bild', 'ordner', 'tabelle', 'link', 'qr', 'etikett', 'geraet', 'bildschirm', 'pad', 'unterschrift', 'warenkorb', 'vorrat', 'stern', 'stern-voll', 'herz', 'herz-voll', 'schloss', 'schluessel'],
         'Zustand' => ['ok', 'warnung', 'fehler', 'wartet', 'pause', 'abspielen', 'anhalten'],
         'Medizin' => ['lunge', 'magen', 'niere', 'gehirn', 'knochen', 'tropfen', 'spritze', 'tablette', 'waage', 'thermometer', 'kind', 'rauchen', 'glas', 'schlaf', 'bewegung', 'ernaehrung', 'reise', 'schutz', 'stimmung', 'schmerz', 'virus', 'puls'],
-        'Einrichtungen' => ['arztpraxis', 'krankenhaus', 'apotheke', 'pflegeheim', 'labor', 'pflegedienst', 'sanitaetshaus', 'physiotherapie'],
+        'Einrichtungen' => ['arztpraxis', 'krankenhaus', 'apotheke', 'pflegeheim', 'labor', 'pflegedienst', 'hausbesuch', 'sanitaetshaus', 'physiotherapie'],
         'Sonographie' => ['sono-abdomen', 'sono-urogenital', 'sono-carotis', 'sono-echo', 'sono-venen', 'sono-schilddruese', 'sono-thorax', 'sono-aorta', 'leber', 'gallenblase', 'gallenwege', 'pankreas', 'milz', 'darm', 'harnblase', 'prostata', 'uterus'],
     ];
 
@@ -26,6 +26,7 @@ final class Symbole {
         // Allgemein
         'tabelle' => '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/>',
         'link' => '<path d="M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1"/><path d="M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1"/>',
+        'ort' => '<path d="M12 21.5s7-6.2 7-11.7a7 7 0 10-14 0c0 5.5 7 11.7 7 11.7z"/><circle cx="12" cy="9.8" r="2.6"/>',
         'start' => '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
         'liste' => '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
         'suche' => '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
@@ -143,6 +144,7 @@ final class Symbole {
         'pflegeheim' => '<path d="M3 11l9-8 9 8"/><path d="M5 9.5V21h14V9.5"/><path d="M12 18.5l-3-2.8a1.8 1.8 0 012.6-2.5l.4.4.4-.4a1.8 1.8 0 012.6 2.5z"/>',
         'labor' => '<path d="M9 3h6M10 3v6.5L4.6 18.5A1.7 1.7 0 006 21h12a1.7 1.7 0 001.4-2.5L14 9.5V3"/><path d="M7 15h10"/>',
         // Pflegedienst = Auto mit Kreuz, Sanitätshaus = Gehstütze, Physiotherapie = Figur mit gestreckten Armen
+        'hausbesuch' => '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8.5 7V5a1.5 1.5 0 011.5-1.5h4A1.5 1.5 0 0115.5 5v2"/><path d="M12 10.5v6M9 13.5h6"/>',
         'pflegedienst' => '<path d="M3 16v-4l2.5-5h9L17 12h3a1 1 0 011 1v3h-2"/><path d="M9 16h6"/><circle cx="6.5" cy="16.5" r="2"/><circle cx="17" cy="16.5" r="2"/><path d="M10 8.5v3M8.5 10h3"/>',
         'sanitaetshaus' => '<path d="M9 3h6"/><path d="M12 3v9"/><path d="M8.5 9h7"/><path d="M12 12l-3 9M12 12l3 9"/><path d="M7.5 21h3M13.5 21h3"/>',
         'physiotherapie' => '<circle cx="12" cy="4.5" r="2"/><path d="M4 9l8 1.5L20 9"/><path d="M12 10.5V15"/><path d="M12 15l-4 6M12 15l4 6"/>',
@@ -217,6 +219,7 @@ final class Symbole {
      * einwilligung), vorgang = Kennung des gerade geöffneten Vorgangs (wird nicht noch einmal genannt), sicher = false: Zuordnung nur geraten, nichts ergänzen.
      * wohnt = [heim (rid), bereich (bid oder 0), text]: Der Vorgang kommt aus diesem Heim; wohnt der Patient laut Verzeichnis nirgends, bietet die Karte
      * „Wohnt in …?“ mit einem Klick an.
+     * besuch = [grund, dringend]: Die Karte bekommt den Knopf „Hausbesuch“ (Praxis → Hausbesuche); Grund und Vorgang gehen mit. Ohne diese Angabe nennt sie nur einen schon vorgemerkten.
      */
     public static function patientKarte(array $p, string $knoepfe = ''): string {
         $h = static fn($s): string => htmlspecialchars((string)$s, ENT_QUOTES);
@@ -254,6 +257,7 @@ final class Symbole {
         $h = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES);
         return ' data-pk-wer="' . $h((string)json_encode(['nummer' => $nr, 'vorname' => $vor, 'nachname' => $nach, 'geburtsdatum' => $geb], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '" data-pk-von="' . $h($modul) . '" data-pk-marke="' . $h($csrf) . '"'
             . (($p['ohne'] ?? []) ? ' data-pk-ohne="' . $h(implode(' ', (array)$p['ohne'])) . '"' : '') . ((string)($p['vorgang'] ?? '') !== '' ? ' data-pk-vorgang="' . $h((string)$p['vorgang']) . '"' : '')
+            . (is_array($p['besuch'] ?? null) ? ' data-pk-besuch="' . $h((string)json_encode(['grund' => mb_substr(trim((string)($p['besuch']['grund'] ?? '')), 0, 300), 'dringend' => ($p['besuch']['dringend'] ?? false) === true], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '"' : '')
             . (is_array($p['wohnt'] ?? null) ? ' data-pk-wohnt="' . $h((string)json_encode($p['wohnt'], JSON_UNESCAPED_UNICODE)) . '"' : '');
     }
 

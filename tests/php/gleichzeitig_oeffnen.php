@@ -16,6 +16,11 @@ function oeffnen(string $was, string $dir): void {
             $db = new Praxisherz\Core\Database("$dir/basis"); $db->migrate();
             (new Praxisherz\Core\Recall($db, new Praxisherz\Core\Zeiten($db), $dir))->anlaesse();
             break;
+        case 'hausbesuche':
+            Praxisherz\Core\Verzeichnis::$ordner = $dir;
+            $db = new Praxisherz\Core\Database("$dir/basis"); $db->migrate();
+            (new Praxisherz\Core\Hausbesuche($db, new Praxisherz\Core\Zeiten($db), $dir))->zahlen();
+            break;
         case 'kasse': (new PraxisherzKasse\Database($dir))->migrate(); break;
         case 'telefon':
             PraxisherzTelefon\Anlage::$data = $dir;
@@ -30,7 +35,7 @@ function oeffnen(string $was, string $dir): void {
 
 if (($argv[1] ?? '') === 'oeffnen') {
     [, , $was, $dir, $start] = $argv;
-    if (in_array($was, ['basis', 'verzeichnis', 'recall'], true)) require WURZEL . '/core/php/bootstrap.php';
+    if (in_array($was, ['basis', 'verzeichnis', 'recall', 'hausbesuche'], true)) require WURZEL . '/core/php/bootstrap.php';
     else { require WURZEL . '/core/php/modul/Praxisherz.php'; require WURZEL . "/modules/$was/src/bootstrap.php"; }
     foreach (['Speicher', 'Database', 'Kurzverlauf', 'Anlage', 'Seite'] as $k) class_exists('Praxisherz' . ucfirst($was) . '\\' . $k);      // vorher laden: dann zählt nur das Öffnen
     while (microtime(true) < (float)$start) usleep(200);
@@ -72,6 +77,7 @@ $arten = [
     'basis' => ['core.sqlite', 9, ''],
     'verzeichnis' => ['patienten.sqlite', 8, 'ALTER TABLE patienten DROP COLUMN geschlecht; DROP TABLE auskunft; DROP TABLE t2med_offen'],
     'recall' => ['recall.sqlite', 2, 'ALTER TABLE sono_offen DROP COLUMN woher'],
+    'hausbesuche' => ['hausbesuche.sqlite', 0, 'DROP TABLE besuche; DROP TABLE quellen; DROP TABLE reihenfolge'],
     'dokumente' => ['dokumente.db', 23, 'DROP TABLE rueck; ALTER TABLE aufgaben DROP COLUMN von_login; ALTER TABLE aufgaben DROP COLUMN bis; ALTER TABLE aufgaben DROP COLUMN weg'],
     'fragebogen' => ['fragebogen.db', 19, 'ALTER TABLE einladungen DROP COLUMN pvs_offen'],
     'homepage' => ['homepage.db', 4, ''],
@@ -121,7 +127,7 @@ foreach ($arten as $was => [$name, $davor, $rueckbau]) {
     $aus = alle($was, $neu, 1);
     check($ok($aus) && spalten($pdo("$neu/$name")) === $sollSpalten, "$was, neue Datei nach Abbruch: " . implode(' | ', $aus));
     // Beschädigte Datei: gleich ein Fehler, keine Seite wartet darauf
-    if (!in_array($was, ['verzeichnis', 'recall', 'telefon'], true)) {
+    if (!in_array($was, ['verzeichnis', 'recall', 'hausbesuche', 'telefon'], true)) {
         $kaputt = tmpdir();
         file_put_contents("$kaputt/$name", str_repeat('keine Datenbank ', 300));
         $t = microtime(true);

@@ -44,6 +44,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 - **Patient erinnern:** Steht unter „Zu tun“ eine Kontrolle („in 6 Monaten“, „jährlich“), ist daneben „Patient erinnern“ mit Anlass und Datum vorbelegt, dazu die Stelle
   wörtlich aus dem Brief. Vorgemerkt wird erst mit „Vormerken“, nie von selbst; „Rückgängig“ steht am Dokument. Auch ohne Vorschlag unter „Mehr“, ebenso beim Vidieren und in „Neu für Sie“. Braucht einen sicher
   zugeordneten Patienten; verschickt wird erst im Recall (Praxis → Recall) und nur mit Einwilligung.
+- **Hausbesuch mit einem Klick:** Der Knopf an der Patientenkarte des Dokuments (z. B. Fax aus dem Heim) merkt den Besuch für heute vor, mit dem Grund (Praxis → Hausbesuche).
 - **Kernaussagen und Markierungen:** Die KI nennt Diagnosen, geänderte Medikamente und „Zu tun“ als Listen; im Seitenbild sind Patient,
   Datum und die Textstellen zu Diagnose und Medikation farbig markiert, unsichere Angaben tragen „bitte prüfen“. Die Karte „Frühere
   Dokumente“ zeigt, was zu demselben Patienten schon da ist.

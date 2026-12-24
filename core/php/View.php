@@ -11,7 +11,7 @@ final class View {
      * „Praxis“ = was täglich gebraucht wird, „Einrichtung“ = selten Gebrauchtes mit Zwischenüberschriften. Nur Admins sehen beides ganz.
      */
     public const MENU = [
-        'Praxis' => ['' => ['/verwaltung/patienten' => 'Verzeichnis', '/verwaltung/recall' => 'Recall', '/verwaltung/zeiten' => 'Öffnungszeiten', '/verwaltung/texte' => 'Texte und Signatur']],
+        'Praxis' => ['' => ['/verwaltung/patienten' => 'Verzeichnis', '/verwaltung/recall' => 'Recall', '/verwaltung/hausbesuche' => 'Hausbesuche', '/verwaltung/zeiten' => 'Öffnungszeiten', '/verwaltung/texte' => 'Texte und Signatur']],
         'Einrichtung' => [
             'Praxis und Geräte' => ['/verwaltung/praxis' => 'Praxisdaten', '/verwaltung/benutzer' => 'Benutzer und Gruppen', '/hilfe/arbeitsplatz' => 'Arbeitsplätze', '/verwaltung/drucker' => 'Drucker', '/verwaltung/server' => 'Server'],
             'Anbindungen' => ['/verwaltung/t2med' => 'T2med', '/verwaltung/verbindungen' => 'Verbindungen', '/verwaltung/sso' => 'Dienste'],
@@ -24,7 +24,7 @@ final class View {
         ['Verzeichnis (Patienten und feste Nummern)', '/verwaltung/patienten', 'Praxis', 'patienten telefonbuch patientenverzeichnis adressbuch kontakte kontaktdaten t2med übernehmen handy e-mail versand einwilligung pvs verrechnungsstelle abrechnung privatpatient'],
         ['Übersicht eines Patienten: Offenes, Zuletzt, Notiz und Aufgabe', '/verwaltung/patienten', 'Praxis → Verzeichnis', 'patientenübersicht dashboard überblick notizzettel notiz aufgabe todo zettel verlauf historie letzte anliegen'],
         ['Feste Nummern (Einrichtungen mit Bereichen, Fax, E-Mail, KIM)', '/verwaltung/patienten?art=fest', 'Praxis → Verzeichnis', 'telefonbuch faxnummer fax kim email apotheke labor krankenhaus pflegeheim pflegedienst sanitaetshaus physiotherapie wohnbereich station stockwerk abteilung bereich kurzname kurzwahl'],
-        ['Heimpatienten (Heim, Wohnbereich, Zimmer)', '/verwaltung/patienten?filter=heim', 'Praxis → Verzeichnis', 'heimpatient heimpatienten pflegeheim seniorenheim altenheim bewohner wohnbereich zimmer zimmernummer station hausbesuch anschrift adresse'],
+        ['Heimpatienten (Heim, Wohnbereich, Zimmer)', '/verwaltung/patienten?filter=heim', 'Praxis → Verzeichnis', 'heimpatient heimpatienten pflegeheim seniorenheim altenheim bewohner wohnbereich zimmer zimmernummer station anschrift adresse'],
         ['Auskunftspersonen eines Patienten (Angehörige, Betreuer, Pflegedienst)', '/verwaltung/patienten', 'Praxis → Verzeichnis', 'auskunft auskunftsperson angehoerige ehepartner betreuer vollmacht bevollmaechtigter schweigepflichtentbindung entbindung'],
         ['Privat- und HZV-Patienten als Liste markieren', '/verwaltung/patienten?ansicht=einlesen#privat', 'Praxis → Verzeichnis', 'privat privatpatienten hzv hausarztvertrag hausarztzentrierte csv import liste versicherung marke pkv'],
         ['Patientenliste aus T2med einlesen', '/verwaltung/patienten?ansicht=einlesen', 'Praxis → Verzeichnis', 'csv import telefonbuch t2med patientensuche'],
@@ -41,6 +41,14 @@ final class View {
         ['Erinnerungen: wie viele E-Mails in der Stunde und am Tag', '/verwaltung/recall?ansicht=einstellungen#grenzen', 'Praxis → Recall', 'recall grenze anzahl e-mails pro stunde tag gmail gesperrt sperre langsam drosseln uhrzeit'],
         ['Text der Erinnerungen', '/verwaltung/recall?ansicht=einstellungen#texte', 'Praxis → Recall', 'recall text vorlage sms e-mail abbestellen terminbuchung link anlass worum es geht'],
         ['Anlässe der Erinnerungen (Rhythmus, Vorlauf, Text)', '/verwaltung/recall?ansicht=einstellungen#anlaesse', 'Praxis → Recall', 'recall anlass anlässe vorlauf wochen vorher rhythmus abstand monat so steht es in der nachricht'],
+    ];
+
+    /** Suchziele der Hausbesuche (für Admins in SUCHE_BASIS, sonst mit dem Recht „hausbesuche“). */
+    public const SUCHE_HAUSBESUCHE = [
+        ['Hausbesuche', '/verwaltung/hausbesuche', 'Praxis', 'hausbesuch hausbesuche visite heimbesuch heimvisite pflegeheim altenheim besuch besuchsliste tour fahrt route unterwegs routinebesuch karte'],
+        ['Hausbesuch vormerken', '/verwaltung/hausbesuche?neu=1', 'Praxis → Hausbesuche', 'hausbesuch vormerken eintragen neu patient besuch heim dringend'],
+        ['Besuchsliste drucken', '/verwaltung/hausbesuche/druck', 'Praxis → Hausbesuche', 'hausbesuch liste drucken ausdrucken tasche papier'],
+        ['Hausbesuche einstellen (Mitnehmen, Aufgaben danach, Löschfrist)', '/verwaltung/hausbesuche?ansicht=einstellungen', 'Praxis → Hausbesuche', 'hausbesuch mitnehmen tasche arzttasche aufgabe danach löschen frist tage aufbewahren'],
     ];
 
     /** Suchziele der Texte (für Admins in SUCHE_BASIS, sonst mit dem Recht „texte“). */
@@ -297,12 +305,13 @@ final class View {
         if (!empty($nav['admin'])) {
             foreach (self::MENU as $gruppe => $teile) foreach ($teile as $items) foreach ($items as $href => $label) $seiten[] = [$label, $href, $gruppe, ''];
             foreach (self::SUCHE_BASIS as $e) $einst[] = $e;
-            foreach ([...array_slice(self::SUCHE_PATIENTEN, 1), ...array_slice(self::SUCHE_RECALL, 1), ...self::SUCHE_TEXTE] as $e) $einst[] = $e;
+            foreach ([...array_slice(self::SUCHE_PATIENTEN, 1), ...array_slice(self::SUCHE_RECALL, 1), ...array_slice(self::SUCHE_HAUSBESUCHE, 1), ...self::SUCHE_TEXTE] as $e) $einst[] = $e;
         } elseif (isset($nav['basis'])) {
             $b = (array)$nav['basis'];
             $seiten[] = in_array('zeiten', $b, true) ? ['Öffnungszeiten', '/verwaltung/zeiten', 'Praxis', 'urlaub feiertage vertretung'] : ['Urlaube', '/verwaltung/zeiten?ansicht=urlaube', 'Praxis', 'urlaub schließung vertretung'];
             if (in_array('patienten', $b, true)) foreach (self::SUCHE_PATIENTEN as $e) $seiten[] = $e;
             if (in_array('recall', $b, true)) foreach (self::SUCHE_RECALL as $e) $seiten[] = $e;
+            if (in_array('hausbesuche', $b, true)) foreach (self::SUCHE_HAUSBESUCHE as $e) $seiten[] = $e;
             if (in_array('texte', $b, true)) foreach (self::SUCHE_TEXTE as $e) $seiten[] = $e;
         }
         // Patienten sucht core.js auf dem Server (POST /patienten/suche); hier steht nur, ob die Person das darf
@@ -318,7 +327,7 @@ final class View {
     /**
      * Frühere Namen der Basis → gemeinsame Symbole (core/php/Symbole.php). Neue Stellen nennen das Symbol direkt beim Namen, z. B. icon('loeschen').
      */
-    private const ALIAS = ['stift' => 'bearbeiten', '/' => 'start', '/konto' => 'person', 'settings' => 'einstellungen', 'st:zeit' => 'uhr', '/verwaltung/zeiten' => 'uhr', '/verwaltung/patienten' => 'adressbuch', '/verwaltung/recall' => 'glocke', '/verwaltung/texte' => 'bearbeiten', 'st:post' => 'senden', 'st:sms' => 'sms', 'st:aktualisieren' => 'aktualisieren', '/verwaltung/updates' => 'aktualisieren', 'st:oeffnen' => 'oeffnen', 'st:mehr' => 'mehr', 'st:papierkorb' => 'loeschen', 'st:schloss' => 'schloss', 'st:plus' => 'plus', 'st:euro' => 'euro', 'st:kalender' => 'kalender', 'st:stern' => 'stern', 'st:haken' => 'haken', 'st:zahnrad' => 'einstellungen', 'st:liste' => 'liste', 'st:hoch' => 'hoch', 'st:herunter' => 'herunter'];
+    private const ALIAS = ['stift' => 'bearbeiten', '/' => 'start', '/konto' => 'person', 'settings' => 'einstellungen', 'st:zeit' => 'uhr', '/verwaltung/zeiten' => 'uhr', '/verwaltung/patienten' => 'adressbuch', '/verwaltung/recall' => 'glocke', '/verwaltung/hausbesuche' => 'hausbesuch', '/verwaltung/texte' => 'bearbeiten', 'st:post' => 'senden', 'st:sms' => 'sms', 'st:aktualisieren' => 'aktualisieren', '/verwaltung/updates' => 'aktualisieren', 'st:oeffnen' => 'oeffnen', 'st:mehr' => 'mehr', 'st:papierkorb' => 'loeschen', 'st:schloss' => 'schloss', 'st:plus' => 'plus', 'st:euro' => 'euro', 'st:kalender' => 'kalender', 'st:stern' => 'stern', 'st:haken' => 'haken', 'st:zahnrad' => 'einstellungen', 'st:liste' => 'liste', 'st:hoch' => 'hoch', 'st:herunter' => 'herunter'];
 
     /** Symbole, die nur die Basis braucht (Menüpunkte, Module, Rollen, Serverwerte). Alles Allgemeine steht in Symbole::ALLE. */
     private const ICONS = [
@@ -479,6 +488,7 @@ final class View {
             . ($wer !== '' ? '<a class="side-person" href="/konto" data-login="' . self::h((string)($nav['login'] ?? '')) . '" title="Angemeldet als ' . self::h($wer) . ' – zu „Mein Konto“">' . self::avatar($wer, []) . '<span><strong>' . self::h($wer) . '</strong><small>' . self::h('Mein Konto' . ((string)($nav['login'] ?? '') !== '' && $nav['login'] !== $wer ? ' · ' . $nav['login'] : '')) . '</small></span></a>' : '') . '</div>';
         $path = (string)($nav['pfad'] ?? '');
         $badges = ['/verwaltung/einrichtung' => [(int)($nav['einrichtung'] ?? 0), 'Offene Punkte'], '/verwaltung/sicherung' => [(int)($nav['sicherung'] ?? 0), 'Hinweise zur Sicherung'], '/verwaltung/recall' => [(int)($nav['recall'] ?? 0), 'Heute fällige Erinnerungen'],
+            '/verwaltung/hausbesuche' => [(int)($nav['hausbesuche'] ?? 0), 'Hausbesuche heute'],
             '/verwaltung/updates' => [(int)($nav['updates'] ?? 0), 'Neue Version verfügbar'], '/verwaltung/module' => [(int)($nav['module'] ?? 0), 'Neue Modulversion verfügbar']];
         $link = function (string $href, string $label, ?string $icon = null, string $sub = '') use ($path, $badges, $nav): string {
             $current = $path === $href || ($href !== '/' && str_starts_with($path, $href . '/'));
@@ -536,6 +546,7 @@ final class View {
             $alltag .= '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>'
                 . (in_array('patienten', $b, true) ? $link('/verwaltung/patienten', 'Verzeichnis') : '')
                 . (in_array('recall', $b, true) ? $link('/verwaltung/recall', 'Recall') : '')
+                . (in_array('hausbesuche', $b, true) ? $link('/verwaltung/hausbesuche', 'Hausbesuche') : '')
                 . (in_array('zeiten', $b, true) ? $link('/verwaltung/zeiten', 'Öffnungszeiten') : $link('/verwaltung/zeiten?ansicht=urlaube', 'Urlaube'))
                 . (in_array('texte', $b, true) ? $link('/verwaltung/texte', 'Texte und Signatur') : '') . '</details>';
         }

@@ -76,6 +76,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Patient in T2med:** Zu jedem Anliegen sucht das Modul im Telefonverzeichnis passende Patienten über Rückruf- und Anrufernummer (gemeinsame
   Festnetznummern zeigen alle), Name und Geburtsdatum; „Akte öffnen“ öffnet die Akte am eigenen PC. Kommen mehrere in Frage, wählt man den
   richtigen mit „Diesen wählen“ oder sucht im Telefonbuch (dasselbe Suchfeld wie in Dokumente); der gewählte Patient gilt dann für den Akteneintrag.
+- **Hausbesuch mit einem Klick:** Der Knopf an der Patientenkarte des Anliegens merkt den Besuch für heute vor, mit dem Grund aus dem Anliegen (Praxis → Hausbesuche).
 - **Anrufen und SMS in jeder Patientenkarte:** In Kasse, Signatur, Sono, Fragebogen und Dokumente stehen „Anrufen“ und „SMS“ als runde Knöpfe
   neben dem Namen, sobald die Nummer im Verzeichnis steht (Rechte „Patienten suchen“ und „Wählen“ bzw. „Anliegen“). Ist am Platz noch kein Telefon gewählt, fragt die Karte einmal danach. Die Karte zeigt auch offene Anliegen des Patienten.
 - **SMS an Patienten:** eigene Seite „SMS“; mit dem Aufruf „SMS an Patienten“ aus T2med steht der Patient mit seinen Handynummern schon da; ohne Aufruf oben im Telefonbuch suchen oder von Hand eingeben (mit Patientennummer kommen die Handynummern aus dem Telefonbuch, ein Akteneintrag entsteht dann nicht). Unter dem Text stehen Zeichenzahl und Anzahl der SMS.

@@ -22,7 +22,7 @@ function aufruf(string $dir, string $uri, string $wer, string $rechte, string $r
     $code = '$_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; $_POST = ' . var_export($post ?? [], true) . ';'
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . "\n#ORT=" . ($GLOBALS["tk_ort"] ?? ""); });'
         . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $env = ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin', 'PRAXISHERZ_TASKS_WURZEL' => "$dir/austausch", 'PRAXISHERZ_TASKS_VERBINDUNGEN' => "$dir/verbindungen"];
+    $env = ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin', 'PRAXISHERZ_TASKS_WURZEL' => "$dir/austausch", 'PRAXISHERZ_TASKS_HAUSBESUCHE' => "$dir/austausch/hausbesuche.json", 'PRAXISHERZ_TASKS_VERBINDUNGEN' => "$dir/verbindungen"];
     $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
@@ -104,6 +104,11 @@ $andere = strip_tags(str_replace('</li>', "\n", $am[1] ?? ''));
 check(str_contains($andere, 'Aus anderen Modulen') && str_contains($andere, 'Telefon3 Wiedervorlagenfür Labor') && str_contains($andere, 'Dokumente1 Aufgabefür Sie')
     && str_contains($andere, 'Dokumente2 Aufgabenfür alle') && !str_contains($andere, '4') && !str_contains($andere, 'QM') && !str_contains($o, '<script>')
     && str_contains($am[1] ?? '', 'href="/telefon/"') && str_contains($am[1] ?? '', 'href="/dokumente/aufgaben"'), 'Aus anderen Modulen: ' . $andere);
+// Aufgaben nach Hausbesuchen: eine Zahl aus der Basis, nur mit dem Recht darauf
+file_put_contents("$dir/austausch/hausbesuche.json", json_encode(['format' => 1, 'danach' => 2]));
+$menue = static fn(array $basis): array => ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['basis' => $basis]))];
+check(preg_match('#href="/verwaltung/hausbesuche\#danach"><strong>Hausbesuche</strong><span>2 Aufgaben#', aufruf($dir, '/tasks/', 'anna', 'abhaken', kopf: $menue(['hausbesuche']))) === 1
+    && !str_contains(aufruf($dir, '/tasks/', 'anna', 'abhaken', kopf: $menue(['zeiten'])), 'hausbesuche#danach'), 'Aufgaben nach Hausbesuchen');
 $pl = json_decode((string)file_get_contents("$dir/austausch/telefon_tasks/plaetze.json"), true);
 check(($pl['format'] ?? 0) === 1 && in_array('Labor', array_column($pl['plaetze'], 'name'), true) && is_file("$dir/austausch/qm_tasks/plaetze.json"), 'Arbeitsplätze an die Module');
 check(str_contains(aufruf($dir, '/tasks/', 'ben', 'abhaken'), 'laut Wochenplan') && str_contains(aufruf($dir, '/tasks/', 'ben', 'abhaken'), 'Kasse zählen'), 'Arbeitsplatz aus dem Wochenplan');

@@ -5,12 +5,22 @@ declare(strict_types=1);
 // nächsten Nachrichten der Warteliste an den Nachrichten-Ausgang, höchstens so schnell wie eingestellt. Ins Protokoll nur Anzahlen, nie Inhalte.
 require dirname(__DIR__) . '/php/bootstrap.php';
 
-use Praxisherz\Core\{Config, Database, Recall, Texte, Zeiten};
+use Praxisherz\Core\{Config, Database, Hausbesuche, Recall, Texte, Zeiten};
 
 date_default_timezone_set('Europe/Berlin');
 $config = Config::load(getenv('PRAXISHERZ_CORE_CONFIG') ?: Config::FILE);
+$db = null;
+// Hausbesuche: Erledigtes nach der eingestellten Frist löschen, einmal am Tag
+if (is_file($config->dataDir . '/hausbesuche.sqlite')) try {
+    $db = new Database($config->dataDir);
+    if ($db->setting('hausbesuche.geputzt') !== Zeiten::heute()) {
+        $n = (new Hausbesuche($db, new Zeiten($db), $config->dataDir))->aufraeumen();
+        $db->store('hausbesuche.geputzt', Zeiten::heute());
+        if ($n > 0) echo "Hausbesuche: $n gelöscht\n";
+    }
+} catch (Throwable $e) { fwrite(STDERR, 'Hausbesuche: Aufräumen nicht möglich (' . $e::class . ")\n"); }
 // Die Seite wurde noch nie geöffnet, Sono hat nichts gemeldet, und es gibt kein Modul Dokumente, das die Liste der Anlässe braucht
 if (!is_file($config->dataDir . '/recall.sqlite') && !Recall::sonoWartet() && !is_dir(Recall::$dokumente)) exit(0);
-$db = new Database($config->dataDir);
+$db ??= new Database($config->dataDir);
 $erg = array_filter((new Recall($db, new Zeiten($db), $config->dataDir, Recall::praxis($db, $config->practice)))->lauf());
 if ($erg) echo 'Recall: ' . implode(', ', array_map(fn($k, $n) => "$n $k", array_keys($erg), $erg)) . "\n";

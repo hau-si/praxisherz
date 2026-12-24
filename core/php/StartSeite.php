@@ -27,6 +27,9 @@ final class StartSeite {
     /** Kommt der nächste Urlaub überall an? Nur für Personen, die die Öffnungszeiten pflegen; von Web gesetzt. */
     public ?Schliessungsstand $schliessung = null;
 
+    /** Zahlen der Hausbesuche (Hausbesuche::stand) oder null ohne das Recht; von Web gesetzt. */
+    public ?array $hausbesuche = null;
+
     private static function zeit(): \DateTimeImmutable {
         $z = new \DateTimeZone('Europe/Berlin');
         if (self::$jetzt !== null) return new \DateTimeImmutable(self::$jetzt, $z);
@@ -201,6 +204,14 @@ final class StartSeite {
         $stoer = $this->stoerungen();
         $wichtig = '';
         foreach ($stoer as $s) $wichtig .= self::zeile('err', $s['icon'], $s['titel'], $s['text'], $s['link'], ' data-basis="1"');
+        // Hausbesuche von heute in einer Zeile, nie mit Namen; mit Dringendem unter „Jetzt wichtig“. Aufgaben daraus für die Anmeldung stehen für sich.
+        $tun = '';
+        if (($n = (int)($this->hausbesuche['heute'] ?? 0)) > 0) {
+            $eilt = (int)$this->hausbesuche['dringend'];
+            $z = self::zeile($eilt > 0 ? 'err' : 'warn', 'hausbesuch', $n === 1 ? '1 Hausbesuch heute' : $n . ' Hausbesuche heute', $eilt > 0 ? ($eilt === $n ? 'dringend' : $eilt . ' dringend') : '', '/verwaltung/hausbesuche', ' data-basis="1"');
+            if ($eilt > 0) $wichtig .= $z; else $tun .= $z;
+        }
+        if (($n = (int)($this->hausbesuche['danach'] ?? 0)) > 0) $tun .= self::zeile('warn', 'hausbesuch', $n === 1 ? '1 Aufgabe nach dem Hausbesuch' : $n . ' Aufgaben nach dem Hausbesuch', 'für die Anmeldung', '/verwaltung/hausbesuche#danach', ' data-basis="1"');
         $fehlt = $this->fehlt();
         $platz = $this->arbeitsplatz();
         $team = '';
@@ -212,7 +223,7 @@ final class StartSeite {
         $o = '<div class="heute" id="heute" data-laeuft="' . View::h(implode('|', $this->laeuft())) . '"' . ($this->admin ? ' data-admin' : '') . ($meldet ? ' aria-busy="true"' : '') . '>'
             . $spalte('wichtig', 'Jetzt wichtig', $wichtig . '<li class="hz-leer"' . ($wichtig !== '' ? ' hidden' : '') . ' data-leer="wichtig">' . ($meldet ? 'Wird geladen …' : 'Nichts Dringendes.') . '</li>')
             . $spalte('team', 'Team', $team, $team === '')
-            . $spalte('tun', 'Zu tun', '<li class="hz-leer" data-leer="tun">' . ($meldet ? 'Wird geladen …' : 'Alles erledigt.') . '</li>') . '</div>';
+            . $spalte('tun', 'Zu tun', $tun . '<li class="hz-leer"' . ($tun !== '' ? ' hidden' : '') . ' data-leer="tun">' . ($meldet ? 'Wird geladen …' : 'Alles erledigt.') . '</li>') . '</div>';
         // Aufträge und Nachrichten im Team: Eingabe und „Von Ihnen“, gefüllt von core.js aus dem Feld „auftraege“ (Modul Aufgaben); ohne das Modul verborgen.
         if ($meldet) $o .= '<section class="auftrag-box" id="auftraege" aria-label="Aufträge und Nachrichten" hidden></section>';
         $l = $this->laeuft();

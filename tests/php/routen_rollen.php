@@ -148,6 +148,12 @@ const ROUTEN = [
     ],
     '/verwaltung/recall/einlesen' => [['POST', '/verwaltung/recall/einlesen?von=0&gesamt=10', K_ZEITEN, ['ok' => 422]]],
     '/verwaltung/recall/einlesen/lesen' => [['POST', '/verwaltung/recall/einlesen/lesen', K_ZEITEN, ['ok' => 422]]],
+    // -- Hausbesuche: Basis-Recht core:hausbesuche (Gruppe MFA hat es auch) --
+    '/verwaltung/hausbesuche*' => [
+        ['GET', '/verwaltung/hausbesuche', K_ZEITEN], ['GET', '/verwaltung/hausbesuche?neu=1', K_ZEITEN], ['GET', '/verwaltung/hausbesuche?ansicht=einstellungen', K_ZEITEN], ['GET', '/verwaltung/hausbesuche/druck', K_ZEITEN],
+        ['POST', '/verwaltung/hausbesuche', K_ZEITEN, ['post' => ['aktion' => 'erledigt', 'id' => '999999'], 'ok' => 422]],
+        ['GET', '/verwaltung/hausbesuche/gibt-es-nicht', K_ZEITEN, ['ok' => 404]],
+    ],
     '/patienten/wahl' => [['GET', '/patienten/wahl?q=muster', K_ZEITEN]],
     // -- Verwaltung: nur Basis-Admin (admin()) --
     '/verwaltung/*' => [['GET', '/verwaltung/gibt-es-nicht', K_ADMIN, ['ok' => 404]], ['POST', '/verwaltung/gibt-es-nicht', K_ADMIN, ['ausgelassen' => 'nur Ablehnung']]],
@@ -270,7 +276,7 @@ function rr_umgebung_bauen(): array {
     // Mitarbeiterin der Gruppe MFA: hat von Haus aus das Basis-Recht core:zeiten.
     [$zid] = $env->user('dora');
     $env->users->setRoles($zid, ['MFA']);
-    check($env->users->basisRechte($zid) === ['zeiten', 'patienten', 'recall', 'texte'], 'Gruppe MFA ohne Rechte core:zeiten, core:patienten, core:recall und core:texte');
+    check($env->users->basisRechte($zid) === ['zeiten', 'patienten', 'recall', 'hausbesuche', 'texte'], 'Gruppe MFA ohne Rechte core:zeiten, core:patienten, core:recall, core:hausbesuche und core:texte');
     $rollen = ['admin' => $admin];
     foreach (['mitarbeiterin' => 'carla', 'zeiten' => 'dora'] as $rolle => $login) {
         $b = new Browser($env); $web($b);

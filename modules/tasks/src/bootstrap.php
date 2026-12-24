@@ -13,6 +13,8 @@ $austausch = (string)getenv('PRAXISHERZ_TASKS_AUSTAUSCH');
 if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) PraxisherzTasks\Dienstplan::$austausch = $austausch;
 $wurzel = (string)getenv('PRAXISHERZ_TASKS_WURZEL');   // nur Tests und Vorschau: Ordner der Austauschordner mit Telefon, Dokumente und QM
 if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $wurzel) && !str_contains($wurzel, '..')) PraxisherzTasks\AndereModule::$wurzel = $wurzel;
+$besuche = (string)getenv('PRAXISHERZ_TASKS_HAUSBESUCHE');   // nur Tests und Vorschau: Zahl der Aufgaben nach Hausbesuchen aus der Basis
+if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $besuche) && !str_contains($besuche, '..')) PraxisherzTasks\AndereModule::$hausbesuche = $besuche;
 
 $daten = (string)getenv('PRAXISHERZ_DATEN');
 if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $daten) && !str_contains($daten, '..')) PraxisherzTasks\Speicher::$data = $daten;

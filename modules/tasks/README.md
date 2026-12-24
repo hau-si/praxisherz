@@ -25,7 +25,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   mit einem Klick ab (oder „Egal wer“: Die Erste erledigt ihn für alle). Bei einer Nachricht an alle sehen Sie, wer sie noch nicht gelesen hat. Fehlt die gemeinte Person heute, erscheint
   ihr Auftrag bei den anderen, sobald er drängt. Bitte keine Patientennamen: Die Startseite ist am Empfang einsehbar. Erledigtes wird nach 30 Tagen gelöscht.
 - **Meine Aufgaben:** was heute an meinem Arbeitsplatz und in meinen Funktionen ansteht; abhaken, auf Wunsch mit Messwert (z. B. Kühlschrank-Temperatur mit Sollbereich) und Notiz.
-- **Aus anderen Modulen:** In „Meine Aufgaben“ steht, wie viele Wiedervorlagen im Telefon, Aufgaben zu Dokumenten und Dokumente zum Lesen im QM heute für Sie, Ihren Arbeitsplatz oder alle anstehen – mit Link dorthin; erledigt wird dort (nichts doppelt).
+- **Aus anderen Modulen:** In „Meine Aufgaben“ steht, wie viele Wiedervorlagen im Telefon, Aufgaben zu Dokumenten und Dokumente zum Lesen im QM heute für Sie, Ihren Arbeitsplatz oder alle anstehen – mit Link dorthin; erledigt wird dort (nichts doppelt). Ebenso die Aufgaben für die Anmeldung nach Hausbesuchen (mit dem Recht „Hausbesuche“).
 - **Fälligkeit und Vorlauf je Aufgabe:** wöchentlich, monatlich, je Quartal, Halbjahr oder Jahr mit wählbarem Fälligkeitstag (z. B. 15. im 2. Monat des Quartals);
   „Anzeigen ab … Tagen vor der Fälligkeit“ lässt die Aufgabe erst kurz vorher erscheinen. Nicht Abgehaktes bleibt als überfällig stehen.
 - **Praxis zu, keine Aufgaben:** An Feiertagen, im Praxisurlaub und an Tagen ohne Sprechzeit (Praxis → Öffnungszeiten) gibt es keine Aufgaben, keine Hinweise und nichts
