@@ -503,6 +503,9 @@ main.modul { max-width: 1400px; }
 .pk-platz > .pk-anhang { margin: -1px 0 0; padding: 8px 16px; border: 1px solid var(--grau-5); border-top-color: var(--grau-4); border-radius: 0 0 16px 16px; background: var(--weiss); }
 .pk-platz > .pk-anhang[hidden] { display: none; }
 .pk-platz:has(> .pk-anhang:not([hidden])) .patient-karte { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+/* Steht etwas von patientWahl dazwischen (Treffer, „Von Hand“, Ablage-Zeile), ist der Streifen ein eigenes Feld */
+.pk-platz:has(> :not(.pk-anhang) :is(.ph-treffer, .ph-hand, .ph-ablage):not([hidden])) .patient-karte { border-radius: 16px; }
+.pk-platz:has(> :not(.pk-anhang) :is(.ph-treffer, .ph-hand, .ph-ablage):not([hidden])) > .pk-anhang { margin-top: 8px; border-top-color: var(--grau-5); border-radius: 16px; }
 .patient-karte { display: flex; flex-wrap: wrap; align-items: stretch; min-height: 78px; margin-bottom: 14px; border: 1px solid var(--grau-5); border-radius: 16px; background: var(--weiss); overflow: hidden; }
 .patient-karte [hidden] { display: none !important; }
 .patient-karte[hidden] { display: none; }
@@ -700,10 +703,18 @@ html.ohne-anker { overflow-anchor: none; }
 /* Knappe Form (Klasse „knapp“ an der Karte: Fenster „Anruf“, Vollbild, Lesemodus): kleinere Kacheln ohne Wort */
 .patient-karte.knapp { min-height: 0; }
 .patient-karte.knapp .pk-text strong { font-size: 18px; }
+.patient-karte.knapp .pk-marke { padding: 4px 10px; } .patient-karte.knapp .pk-marke svg.ico { width: 22px; height: 22px; }
+.patient-karte.knapp .pk-marke .pk-akte-text { display: none; }
+.patient-karte.knapp .pk-text { padding-top: 4px; padding-bottom: 4px; } .patient-karte.knapp .pk-knoepfe { padding-top: 2px; padding-bottom: 2px; }
+.patient-karte.knapp .pk-knoepfe .pk-weg.pk-symbol { min-height: 44px; padding: 2px 6px; }
 .patient-karte.knapp .pk-raster { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 12px; }
 .patient-karte.knapp .pk-raster > * { flex: none; width: 44px; }
 .patient-karte.knapp .pk-k { width: 44px; height: 40px; }
 .patient-karte.knapp .pk-k-wort { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.patient-karte.knapp:not(.eng) .pk-mehr { display: flex; flex-wrap: wrap; align-items: center; }        /* breit: Kacheln und Offenes nebeneinander */
+.patient-karte.knapp:not(.eng) .pk-mehr > * { flex: 1 0 100%; order: 2; min-width: 0; }
+.patient-karte.knapp:not(.eng) .pk-mehr > .pk-raster { flex: none; max-width: 100%; order: 0; }
+.patient-karte.knapp:not(.eng) .pk-mehr > .pk-reihe { flex: 1 1 300px; order: 1; border-top: 0; }
 /* Praxis → Verzeichnis → Einstellungen: „erneut prüfen nach [Zahl] [Einheit]“ in einer Zeile */
 .vz-pruefung { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .vz-pruefung input[type="number"][name] { width: 84px; min-width: 0; margin: 0; }

@@ -216,7 +216,12 @@
 
     // -- Patient
     // Ohne Patienten aus T2med: dieselbe Auswahl wie in allen Modulen (Basis: Telefonbuch oder von Hand, Patient gilt für den ganzen Tab).
-    var wahlBox = null;
+    var wahlBox = null, anhang = false;        // anhang: Zeile „Für Formeln rechnen als“ unten am Patientenkopf nötig
+    /** Im Vollbild des Geri-Assessments ist der Patientenkopf knapp (Klasse der Basis) und ohne Anhang. */
+    function kopfForm() {
+      document.querySelectorAll('#sc-pkarte .patient-karte').forEach(function (k) { k.classList.toggle('knapp', geriAn); });
+      document.getElementById('sc-patient').hidden = geriAn || !anhang;
+    }
     function wahlAnlegen(oben) {
       if (wahlBox) { if (wahlBox.parentNode !== oben) { leeren(oben); oben.appendChild(wahlBox); } return; }
       leeren(oben);
@@ -225,6 +230,7 @@
       if (!window.Praxisherz.patientWahl) return;
       window.Praxisherz.patientWahl(wahlBox, {modul: 'fragebogen', csrf: csrf, ablage: D.ohneAkte ? 'Scores werden mit Patientennummer und Geburtsdatum auch ohne Aufruf aus der Akte abgelegt.' : '',
         waehlen: function (w) {
+          kopfForm();
           var h = hand();
           var neu = {name: w.name || '', geburtsdatum: w.geburtsdatum || '', nummer: w.nummer || '', quelle: w.quelle || ''};
           var g = {male: 'm', female: 'w'}[w.geschlecht] || '';
@@ -246,7 +252,7 @@
       var karte = leeren(document.getElementById('sc-patient'));
       var oben = document.getElementById('sc-pkarte');
       var p = stand.patient, t = t2med();
-      karte.hidden = false;
+      anhang = true;
       if (t) {
         // Patient aus T2med: Patientenkarte der Basis oben über der ganzen Seite (rot mit Herz „T2med“)
         leeren(oben);
@@ -256,14 +262,15 @@
         oben.appendChild(window.Praxisherz.patientKarte({name: p.name, nachname: t.vorname ? t.nachname : '', vorname: t.nachname ? t.vorname : '', t2med: true, nummer: t.nummer || '', modul: 'fragebogen', csrf: csrf, geburtsdatum: p.geburtsdatum || '', knoepfe: [weg],
           info: [p.geburtsdatum ? 'geb. ' + datumDe(p.geburtsdatum) : '', p.alter !== null ? p.alter + ' Jahre' : 'Alter unbekannt', g || (t.geschlecht === 'd' ? 'divers' : 'Geschlecht unbekannt')].filter(Boolean).join(' · ')}));
         wahlBox = null;
-        if (g) { karte.hidden = true; return; }
-        karte.appendChild(geschlechtWahl('Für Formeln rechnen als'));
+        if (g) anhang = false; else karte.appendChild(geschlechtWahl('Für Formeln rechnen als'));
+        kopfForm();
         return;
       }
       wahlAnlegen(oben);
       karte.appendChild(geschlechtWahl('Für Formeln rechnen als'));
       karte.appendChild(el('p', 'muted klein', p.merkbar ? (p.alter !== null ? p.alter + ' Jahre. ' : '') + 'Angaben und Verlauf werden für diesen Patienten gemerkt.'
         : 'Ohne Patienten können Sie rechnen und den Text kopieren; gemerkt wird dann nichts.'));
+      kopfForm();
     }
     function geschlechtWahl(text) {
       var l = el('label', '', text);
@@ -406,6 +413,7 @@
       if (letzter) { var m = el('span', 'vg-marken'); m.appendChild(tag('zuletzt ' + tagDe(letzter.zeit))); t.appendChild(m); }
       b.appendChild(t); b.addEventListener('click', function () { geriOeffnen(); }); zeile.appendChild(b); ziel.appendChild(zeile);
       document.querySelector('.sc-zw').classList.toggle('geri-auf', geriAn);
+      kopfForm();
       if (kopfTitel) kopfTitel.textContent = geriAn ? D.geri.titel : 'Scores';
       if (geriAn) { geri.zeigen(eingaben); history.replaceState(null, '', location.pathname + '?geri=1'); }
       else { geri.schliessen(); if (/[?&]geri=1/.test(location.search)) history.replaceState(null, '', location.pathname); }

@@ -96,7 +96,9 @@ $e = db($dir)->query('SELECT name, wert FROM einstellungen')->fetchAll(PDO::FETC
 check($e['clips'] === 'beides' && $e['akte_kuerzel'] === 'US' && $e['akte_umfang'] === 'kurz' && $e['warteliste_stunden'] === '8', 'Einstellungen gespeichert');
 
 // Untersuchung von Hand: MFA darf anlegen, aber nicht befunden
+$platz = static fn(string $o): bool => preg_match('~</header>(?:<(?:p|div) class="(?:notice|error)"[^>]*>.*?</(?:p|div)>)?<div class="pk-platz">(.*?)</div><div[^>]* class="so-gitter~s', $o) === 1;      // Patientenkopf direkt unter dem Seitenkopf, vor Liste und Arbeitsfläche
 $o = aufruf($dir, '/sono/?neu=1', 'auftrag');
+check($platz($o) && $platz(aufruf($dir, '/sono/?liste=1', 'auftrag')) && !str_contains(aufruf($dir, '/sono/?liste=1', ''), 'pk-platz'), 'Patientenkopf ohne Patient über die ganze Breite');
 check(str_contains($o, 'name="geburtsdatum"') && str_contains($o, 'name="geraet" value="1"'), 'einziges Gerät vorgewählt');
 $o = aufruf($dir, '/sono/', 'auftrag', 'mitarbeiter', $post(['aktion' => 'anlegen', 'name' => 'Max Mustermann', 'geburtsdatum' => '01.04.1970', 'nummer' => '4711', 'art' => 'abdomen', 'geraet' => '1']));
 check(str_contains(ort($o), 'id=1'), 'angelegt: ' . ort($o));
@@ -109,6 +111,8 @@ check(str_contains($nach, '<div class="notice" role="status">Der Patient steht j
 $o = aufruf($dir, '/sono/', 'auftrag', 'mitarbeiter', $post(['aktion' => 'anlegen', 'name' => 'Max Mustermann', 'geburtsdatum' => 'unsinn', 'art' => 'abdomen']));
 check(str_contains(ort($o), 'fehler=') && str_contains(ort($o), 'neu=1'), 'falsches Datum zurück zum Formular');
 $o = aufruf($dir, '/sono/?id=1', 'auftrag');
+check($platz($o) && $platz($nach) && preg_match('~class="pk-info[^"]*"[^>]*>[^<]*Auftrag~', $o) === 0 && preg_match('~<p class="so-zurzeile">Abdomen[^<]* · Auftrag von [^<]+</p>~', $o) === 1
+    && strpos($o, 'so-zurzeile') > strpos($o, 'class="so-mitte"'), 'Patientenkopf über die ganze Breite, Angaben zur Untersuchung über der Arbeitsfläche');
 check(str_contains($o, 'Max Mustermann') && !str_contains($o, 'id="so-abschluss"'), 'MFA sieht die Untersuchung, schließt aber nicht ab');
 $o = aufruf($dir, '/sono/?id=1', ALLE);
 check(str_contains($o, 'id="so-befund"') && str_contains($o, 'id="so-abschluss"') && str_contains($o, 'Unauffälliger sonographischer Befund'), 'Befund mit Normalbefund');

@@ -15,8 +15,6 @@
 .sc-rechts { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .sc-rechts > .card { margin: 0; }
 .sc-rechts h2 { font-size: 18px; margin: 0 0 8px; }
-.sc-patient label { display: block; font-weight: 600; font-size: 13px; }
-.sc-patient p { margin: 4px 0 8px; }
 .sc-angabe { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #dce5e2; }
 .sc-angabe:first-child { border-top: 0; }
 .sc-angabe-name { flex: 1; min-width: 0; font-size: 14px; }
@@ -103,12 +101,11 @@ input.sc-formel, textarea.sc-ausgabe-feld { font-family: ui-monospace, Menlo, Co
   .sc-editor-zw { grid-template-columns: minmax(0, 1fr); }
   .sc-probe { position: static; max-height: none; }
 }
-/* Tablet hochkant: eine Spalte, der Patient steht über der Liste */
+/* Tablet hochkant: eine Spalte */
 @media (max-width: 900px) {
   .sc-zw { grid-template-columns: minmax(0, 1fr); }
   .sc-rechts { display: contents; }
   .sc-spalte { position: static; max-height: none; }
-  .sc-rechts > .sc-pk { order: -1; }
 }
 @media (max-width: 760px) {
   .sc-spalte .vg-kopf { min-height: 40px; }
@@ -121,10 +118,8 @@ input.sc-formel, textarea.sc-ausgabe-feld { font-family: ui-monospace, Menlo, Co
 
 .vg-chip.sc-chip-sym { display: inline-flex; align-items: center; gap: 5px; }
 .vg-chip.sc-chip-sym svg { width: 14px; height: 14px; }
-.sc-patient[hidden] { display: none; }
-/* Raster wie in den anderen Modulen: links die Scores, rechts oben die Patientenkarte (Wahl des Nutzers 19.12.2026) */
-.sc-pk { min-width: 0; }
-.sc-patient { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: -2px 0 0; padding: 0 4px; }
+/* „Für Formeln rechnen als“: Streifen unten am Patientenkopf (pk-anhang der Basis) */
+.sc-patient { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
 .sc-patient[hidden] { display: none; }
 .sc-patient label { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 600; }
 .sc-patient label select { width: auto; min-height: 0; height: 34px; padding: 2px 8px; margin: 0; font-size: 14px; }
@@ -137,11 +132,11 @@ input.sc-formel, textarea.sc-ausgabe-feld { font-family: ui-monospace, Menlo, Co
 #sc-liegen h3 { margin: 4px 0 6px; font-size: 14px; }
 .sc-spalte > .vg-leer { white-space: normal; }
 .sc-spalte > .vg-leer .button { margin-top: 8px; }
-.geri-auf #sc-angaben, .geri-auf #sc-mappe, .geri-auf #sc-verlauf, .geri-auf #sc-patient, .geri-auf .sc-spalte { display: none; }
+.geri-auf #sc-angaben, .geri-auf #sc-mappe, .geri-auf #sc-verlauf, .geri-auf .sc-spalte { display: none; }
 .sc-zw.geri-auf { grid-template-columns: minmax(0, 1fr); }
 .geri-auf .sc-rechts { gap: 8px; }
-.geri-auf .patient-karte .pk-mehr .pk-reihe { min-height: 0; }
-/* Schmaler Kopf: Titel und Rückweg in einer Zeile mit der Knopfleiste, Patientenkarte in einer Reihe – so passt alles ohne Rollen auf den Bildschirm */
+/* Schmaler Kopf: Titel und Rückweg in einer Zeile mit der Knopfleiste, Patientenkarte knapp – so passt alles ohne Rollen auf den Bildschirm */
+main:has(.geri-auf) .pk-platz { margin-bottom: 8px; }
 button.sc-alle { display: none; width: auto; margin: 0; font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 button.sc-alle:hover { text-decoration: underline; }
 main:has(.geri-auf) button.sc-alle { display: inline-block; }
@@ -151,14 +146,6 @@ main:has(.geri-auf) button.sc-alle { display: inline-block; }
   main:has(.geri-auf) .seitenkopf > div:first-child { display: flex; align-items: baseline; gap: 14px; }
   main:has(.geri-auf) .seitenkopf .eyebrow { display: none; }
   main:has(.geri-auf) .seitenkopf.seitenkopf h1 { margin: 0; font-size: 20px; letter-spacing: -.3px; }
-  .geri-auf .patient-karte { flex-wrap: nowrap; align-items: center; min-height: 0; margin: 0; }
-  .geri-auf .pk-marke { flex-direction: row; gap: 6px; align-self: stretch; min-width: 0; padding: 6px 12px; }
-  .geri-auf .pk-marke svg.ico, .geri-auf .pk-marke svg { width: 20px; height: 20px; }
-  .geri-auf .pk-marke small.pk-akte-text { display: none; }
-  .geri-auf .patient-karte.patient-karte .pk-text { flex: 1 1 auto; padding: 6px 12px; }
-  .geri-auf .pk-text strong { font-size: 16px; }
-  .geri-auf .patient-karte .pk-mehr { flex: 0 1 auto; order: 0; padding: 4px 8px; border-top: 0; }
-  .geri-auf .patient-karte .pk-knoepfe { flex: none; order: 1; flex-wrap: nowrap; width: auto; padding: 6px 12px; }
 }
 .ge[hidden], .ge [hidden] { display: none !important; }
 .ge-handy { display: none !important; }
@@ -279,20 +266,13 @@ button.ge-nur:disabled { opacity: 1; background: none; color: #5c6e69; text-deco
   .ge-h-alltag, .ge-h-tug, .ge-h-uhr { position: static; width: auto; max-width: none; max-height: none; margin: 6px 0; box-shadow: none; }
 }
 @media (min-width: 761px) and (max-width: 1000px) {
-  .ge-spalten, .ge-zeile { grid-template-columns: 106px minmax(0, 1fr) 44px; column-gap: 5px; } .ge-b-alltag .ge-wahl { grid-template-columns: minmax(0, 9fr) minmax(0, 11fr) minmax(0, 10fr); gap: 4px; }
-  .geri-auf .patient-karte { flex-wrap: wrap; } .geri-auf .patient-karte .pk-mehr { order: 9; flex: 1 0 100%; } }
+  .ge-spalten, .ge-zeile { grid-template-columns: 106px minmax(0, 1fr) 44px; column-gap: 5px; } .ge-b-alltag .ge-wahl { grid-template-columns: minmax(0, 9fr) minmax(0, 11fr) minmax(0, 10fr); gap: 4px; } }
 @media (max-width: 760px) {
   main:has(.geri-auf) .seitenkopf.seitenkopf { display: block; min-height: 0; margin-bottom: 8px; }
   main:has(.geri-auf) .seitenkopf > div { display: flex; align-items: center; justify-content: space-between; min-height: 40px; }
   main:has(.geri-auf) .seitenkopf .eyebrow, main:has(.geri-auf) .seitenkopf.seitenkopf > .start-tools { display: none !important; }
   main:has(.geri-auf) .seitenkopf h1 { margin: 0; font-size: 20px; }
   main:has(.geri-auf) button.sc-alle { min-height: 40px; }
-  .geri-auf .patient-karte { margin: 0; }
-  .geri-auf .patient-karte.patient-karte .pk-marke { min-width: 0; padding: 8px 12px; }
-  .geri-auf .pk-marke span, .geri-auf .pk-marke small.pk-akte-text { display: none; }
-  .geri-auf .patient-karte.patient-karte .pk-text { flex: 1 1 140px; padding: 8px 10px; }
-  .geri-auf .pk-text strong { font-size: 16px; } .geri-auf .pk-nichts { display: none; }
-  .geri-auf .patient-karte.patient-karte .pk-knoepfe { width: auto; padding: 6px 10px; }
   .ge { padding-bottom: 104px; }        /* Platz für den festen Knopf */
   .ge .ge-handy:not([hidden]) { display: inline !important; }
   .ge .ge-pc { display: none !important; }

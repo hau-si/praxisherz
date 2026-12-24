@@ -182,9 +182,6 @@ class Patientenkarte(unittest.TestCase):
         """In „pk-platz“ direkt unter dem Seitenkopf: am PC höchstens 215 px mit einer Zeile Offenem, dazu das Alter und „Entfernen“ mit Wort."""
         for breite in (1440, 1100, 820, 390):
             pg = self.oeffnen('/sono/?id=3', breite)
-            pg.evaluate("""() => { const k = document.querySelector('.patient-karte'), d = document.createElement('div'); if (k.closest('.pk-platz')) return;
-                d.className = 'pk-platz'; document.querySelector('.seitenkopf').after(d); d.append(k); }""")
-            pg.wait_for_timeout(300)
             karte = pg.locator('.pk-platz > .patient-karte')
             self.raster(karte, f'Kopf {breite}')
             if breite == 1440:
@@ -228,6 +225,40 @@ class Patientenkarte(unittest.TestCase):
                     lagen.add((round(k['x']), round(k['width'])) + ((round(k['y']),) if breite > 1400 else ()))
                     self.assertEqual(self.fehler, [], wo)
                     self.zu(pg)
+            self.assertEqual(len(lagen), 1, f'{breite}: {lagen}')
+
+    def test_lage_in_sono_und_fragebogen(self):
+        """Mit und ohne Patient an derselben Stelle, über Liste und Arbeitsfläche und gleich breit; nichts schiebt waagrecht, der Streifen des Moduls schließt an die Karte an."""
+        messen = """() => { const r = (e) => { const b = e.getBoundingClientRect(); return [b.x, b.y + scrollY, b.width, b.bottom + scrollY].map(Math.round); },
+            p = document.querySelector('.pk-platz'), a = p.querySelector(':scope > .pk-anhang:not([hidden])'), n = p.nextElementSibling;
+            return {platz: r(p), karte: r(p.querySelector('.patient-karte')), anhang: a && r(a), danach: r(n), raster: n.className,
+                zuviel: document.documentElement.scrollWidth - document.documentElement.clientWidth}; }"""
+        seiten = {'/sono/?liste=1': 'so-gitter', '/sono/?neu=1': 'so-gitter', '/sono/?id=3': 'so-gitter',
+                  '/fragebogen/': 'fb-zw', '/fragebogen/?reiter=ausgefuellt': 'fb-zw', '/fragebogen/scores': 'sc-zw'}
+        for breite in (1440, 1100, 820, 390):
+            lagen = set()
+            for patient in (False, True):
+                pg = self.neu(breite)
+                pg.goto(self.url + '/fragebogen/', wait_until='domcontentloaded')
+                if patient:
+                    pg.evaluate(f'Praxisherz.patient.waehlen({MAX})')
+                for pfad, raster in seiten.items():
+                    wo = f'{pfad} {breite} {"mit" if patient else "ohne"} Patient'
+                    if pfad == '/sono/?id=3' and not patient:       # eine Untersuchung hat immer einen Patienten
+                        continue
+                    pg.goto(self.url + pfad, wait_until='networkidle')
+                    pg.locator('.pk-platz .patient-karte').wait_for()
+                    m = pg.evaluate(messen)
+                    lagen.add(tuple(m['platz'][:3]))
+                    self.assertIn(raster, m['raster'], wo)
+                    self.assertEqual(m['platz'][:3], m['karte'][:3], wo)
+                    self.assertAlmostEqual(m['danach'][1] - m['platz'][3], 14, delta=1, msg=wo)
+                    self.assertAlmostEqual(m['platz'][2], m['danach'][2], delta=1, msg=wo)
+                    if m['anhang']:
+                        self.assertAlmostEqual(m['anhang'][1], m['karte'][3], delta=1, msg=wo)
+                    self.assertLessEqual(m['zuviel'], 0, wo)
+                self.assertEqual(self.fehler, [])
+                pg.close()
             self.assertEqual(len(lagen), 1, f'{breite}: {lagen}')
 
     def test_verzeichnis_bietet_den_patienten_an(self):

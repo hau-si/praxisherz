@@ -488,21 +488,17 @@ button.zieh-griff:hover, button.zieh-griff:focus-visible { background: #e5f3ed; 
   .fb-korb .fb-wege-sonst.viele > [value^="tablet:"] > svg { display: none; }
 }
 @media (max-width: 760px) { .fb-wege { bottom: calc(62px + env(safe-area-inset-bottom)) !important; } }
-/* Patient nur oben: Kontaktfelder hängen unten an der Patientenkarte (Wahl des Nutzers 19.12.2026) */
-.fb-pk { min-width: 0; }
-.fb-pk .patient-karte { margin-bottom: 0; }
-.fb-pk-kontakt { display: none; margin: -1px 0 0; padding: 4px 16px 2px 128px; min-width: 0; background: #ffffff; border: 1px solid #dce5e2; border-top: 1px solid #e3ebe8; border-radius: 0 0 14px 14px; }
-.fb-pk-kontakt.kurz, .fb-pk-kontakt.lehr { display: block; }
-.fb-pk:has(.fb-pk-kontakt.kurz) .patient-karte, .fb-pk:has(.fb-pk-kontakt.lehr) .patient-karte { border-radius: 14px 14px 0 0; margin-bottom: 0; }
+/* Kontaktfelder als Streifen unten am Patientenkopf (pk-anhang der Basis) */
+.fb-pk-kontakt { min-width: 0; }
+.pk-platz:has(> #fb-patient:empty:only-child) { display: none; }
 .fb-pk-kontakt .fb-raster { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: flex-end; }
-.fb-pk-kontakt .fb-raster label { display: flex; flex-direction: column; margin: 0; flex: 0 1 170px; min-width: 130px; }
+.fb-pk-kontakt .fb-raster label { display: flex; flex-direction: column; margin: 0; flex: 1 1 140px; max-width: 230px; min-width: 0; }
 .fb-pk-kontakt .fb-raster label { font-size: 13px; }
 .fb-pk-kontakt .fb-raster label input, .fb-pk-kontakt .fb-raster label select { margin: 2px 0 6px; padding: 4px 8px; height: 40px; min-height: 0 !important; font-size: 14px; box-sizing: border-box; }
 .fb-pk-kontakt.kurz-geb label:has([data-fb-feld="geburtsdatum"]), .fb-pk-kontakt.kurz-geschlecht label:has([data-fb-feld="geschlecht"]) { display: none; }
 .fb-pk-kontakt.lehr:not(.kurz) label:not(:has([data-fb-feld="email"])) { display: none; }
 .fb-pk-kontakt .ph-ablage { margin: 0 0 4px; }
 .fb-pk-kontakt .ph-ablage[hidden] { display: none; }
-@media (max-width: 1150px) { .fb-pk-kontakt { padding-left: 16px; } }
 
 .card p > .tag { white-space: nowrap; }
 .fb-gl > .fb-aktionen { flex-wrap: nowrap; } .fb-gl > .fb-aktionen select { flex: 1; min-width: 0; margin: 0; }

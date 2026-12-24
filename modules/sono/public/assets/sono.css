@@ -2,12 +2,9 @@
 .so-gitter { display: grid; grid-template-columns: var(--liste, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .so-mitte > * + *, .so-arbeit > * + * { margin-top: 14px; }
 .so-mitte .card, .so-mitte > .card { margin-bottom: 0; }
-/* Patientenkarte oben über der Arbeitsfläche: die Liste links reicht über beide Zeilen */
-.so-gitter.mit-oben { grid-template-rows: auto 1fr; }   /* sonst verteilt die lange Liste links ihre Höhe auch auf die Zeile der Karte */
-.so-gitter.mit-oben #so-spalte { grid-column: 1; grid-row: 1 / span 2; }
-.so-gitter.mit-oben .so-oben { grid-column: 2 / -1; grid-row: 1; }
-.so-gitter.mit-oben .so-oben .patient-karte { margin: 0; }
-.so-gitter.mit-oben .so-mitte { grid-column: 2; grid-row: 2; }
+/* Was zur Untersuchung gehört (Art, Zeit, Auftrag): eine Zeile über der Arbeitsfläche */
+.so-mitte > .so-zurzeile { margin: 0 4px 8px; font-size: 14px; color: #4f635e; overflow-wrap: anywhere; }
+.so-mitte > .so-zurzeile + *, .so-mitte > .so-zurueck + * { margin-top: 0; }
 .so-zurueck { display: none; margin: 0 0 10px; }
 .vg-liste a.vg-zeile { display: block; text-decoration: none; color: inherit; }
 .vg-liste a.vg-zeile[hidden] { display: none; }
@@ -145,12 +142,9 @@ details.how li { margin: 6px 0; }
 .so-haken label.check { margin: 3px 0; font-size: 14px; }
 #so-import progress { width: 100%; height: 14px; margin-top: 10px; accent-color: #12695d; }
 
-/* Tablet hochkant und Handy: eine Spalte, der Patient steht über der Liste */
+/* Tablet hochkant und Handy: eine Spalte */
 @media (max-width: 1150px) {
   .so-gitter { grid-template-columns: minmax(0, 1fr); }
-  .so-gitter.mit-oben { grid-template-rows: none; }
-  .so-gitter.mit-oben #so-spalte, .so-gitter.mit-oben .so-oben, .so-gitter.mit-oben .so-mitte { grid-column: 1; grid-row: auto; }
-  .so-gitter.mit-oben .so-oben { order: -1; }
   /* offene Untersuchung: erst die Arbeit, darunter die Liste (sonst läge der Befund eine ganze Seite tiefer) */
   .so-gitter.so-auf #so-spalte { order: 1; }
   .so-gitter.so-auf .so-zurueck { display: block; }

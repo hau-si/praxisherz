@@ -169,10 +169,10 @@ final class Ansicht {
     }
 
     // ---- Patientenkarte -------------------------------------------------------------------------------------------------------
-    public static function patientKarte(array $s, string $knoepfe = '', string $zusatz = ''): string {
+    public static function patientKarte(array $s, string $knoepfe = ''): string {
         [$nach, $vor] = self::namensteile($s);
         $t2 = ($s['quelle'] ?? '') === 't2med' || ($s['kontext'] ?? '') !== '';
-        $teile = array_filter([$s['geburtsdatum'] !== '' ? 'geb. ' . Studien::datumText($s['geburtsdatum']) : '', $s['nummer'] !== '' ? 'Nr. ' . $s['nummer'] : 'ohne Patientennummer', $zusatz]);
+        $teile = array_filter([$s['geburtsdatum'] !== '' ? 'geb. ' . Studien::datumText($s['geburtsdatum']) : '', $s['nummer'] !== '' ? 'Nr. ' . $s['nummer'] : 'ohne Patientennummer']);
         // Bauteil der Basis (core_api 5): rot mit großem Herz bei Patienten aus T2med, Klick auf Herz oder Name öffnet die Akte
         // Entwurf A (14.12.2026): Farbe nach Quelle; mit Patientennummer öffnet ein Klick die Akte auch ohne Aufruf aus T2med.
         $quelle = $t2 ? 't2med' : (($s['quelle'] ?? '') === 'telefonbuch' ? 'telefonbuch' : '');
@@ -198,11 +198,14 @@ final class Ansicht {
         return $alle ? self::u('/', ['id' => $alle[0]['id'], 'bereich' => 'alle', 'q' => $q]) : self::u('/', ['bereich' => 'alle', 'q' => $q, 'liste' => 1, 'leer' => 1]);
     }
 
+    /** Patientenkopf der Seite „Neue Untersuchung“ nach einem Aufruf aus T2med. */
+    public static function neuKarte(array $patient): string {
+        return self::patientKarte($patient + ['quelle' => 't2med'], '<a class="button pk-knopf pk-weg pk-symbol" href="' . sono_h(self::u('/', ['neu' => 1])) . '" title="Patient entfernen" aria-label="Patient entfernen">' . self::ico('loeschen') . '</a>');
+    }
+
     // ---- neue Untersuchung -------------------------------------------------------------------------------------------------------
     public static function neu(?array $patient, array $geraete, int $vorwahl, string $art = ''): string {
-        $o = '';
-        if ($patient) $o .= self::patientKarte($patient + ['quelle' => 't2med'], '<a class="button pk-knopf pk-weg pk-symbol" href="' . sono_h(self::u('/', ['neu' => 1])) . '" title="Patient entfernen" aria-label="Patient entfernen">' . self::ico('loeschen') . '</a>');
-        $o .= '<section class="card" id="so-neu"><div class="so-kartenkopf"><h2>Neue Untersuchung</h2>'
+        $o = '<section class="card" id="so-neu"><div class="so-kartenkopf"><h2>Neue Untersuchung</h2>'
             . ($patient ? '<a class="button secondary small mit-icon" id="so-archiv" href="' . sono_h(self::archivZiel($patient)) . '">' . self::ico('archiv') . 'Archiv des Patienten</a>' : '') . '</div><form method="post" action="' . sono_h(self::u('/')) . '" class="stack">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="anlegen">';
         if ($patient) $o .= '<input type="hidden" name="kontext" value="' . sono_h((string)$patient['kontext']) . '">';
         else {

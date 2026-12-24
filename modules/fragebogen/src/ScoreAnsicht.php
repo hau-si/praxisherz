@@ -51,8 +51,9 @@ final class ScoreAnsicht {
         $daten = ['geri' => Geri::beschreibung(Geri::drucker($k) !== ''), 'geri_offen' => $geri, 'rueck' => $k->rueckSekunden(), 'scores' => $liste, 'favoriten' => Scores::favoriten($k->benutzer()), 'angaben' => self::angabenListe(), 'tage' => $e['angaben_tage'], 'loeschen' => Ansicht::$r['loeschen'],
             'offen' => (int)($q['id'] ?? 0), 'wer' => $k->name() !== '' ? $k->name() : $k->benutzer(), 'ohneAkte' => $ohne = $k->ohneAufrufBereit() || \PraxisherzGdt::an($k), 'nachlauf' => $ohne ? Start::NACHLAUF : 0];
         return $o . '<script type="application/json" id="sc-daten">' . self::json($daten) . '</script>'
-            // Raster wie in allen Modulen mit Patient: links die Liste (Scores), rechts oben die Patientenkarte, darunter die Arbeitsfläche.
+            // Raster wie in allen Modulen mit Patient: oben der Patientenkopf über die ganze Breite, darunter links die Liste (Scores), rechts die Arbeitsfläche.
             // Listenspalte wie in allen Modulen (Bauteil vg-spalte): Kopf, Suche, Blasen, Liste.
+            . '<div class="pk-platz"><div id="sc-pkarte"></div><div class="sc-patient pk-anhang" id="sc-patient" aria-live="polite" hidden></div></div>'
             . '<div class="sc-zw' . ($geri ? ' geri-auf' : '') . '"><aside class="vg-spalte sc-spalte" id="sc-liste-karte"><div class="vg-kopf"><h2>Scores</h2></div>'
             . '<div class="vg-liste sc-fest" id="sc-geri-zeile"></div><div class="sc-fest" id="sc-liegen" hidden></div>'
             . ($scores ? '<input type="search" id="sc-suche" placeholder="Score suchen" title="Name, Stichwort oder Fachgebiet" aria-label="Score suchen" autocomplete="off">'
@@ -60,8 +61,7 @@ final class ScoreAnsicht {
                 . '<div class="vg-liste" id="sc-liste"></div>' : '<div class="vg-leer" id="sc-leer"><p>' . fb_h($leer) . '</p>'
                     . (Ansicht::$r['vorlagen'] ? '<a class="button secondary mit-icon" href="' . fb_h(Ansicht::u('/vorlagen', ['art' => 'scores'])) . '">' . Ansicht::ico('plus') . 'Score anlegen oder importieren</a>' : '') . '</div>')
             . '<p class="vg-leer sc-gewaehr">' . fb_h(Scores::HINWEIS) . '</p></aside>'
-            . '<div class="sc-rechts"><div class="sc-pk"><div id="sc-pkarte"></div><div class="sc-patient" id="sc-patient" aria-live="polite"></div></div>'
-            . '<div class="ge" id="sc-geri" hidden></div>'
+            . '<div class="sc-rechts"><div class="ge" id="sc-geri" hidden></div>'
             . '<section class="card sc-score" id="sc-score" hidden></section>'
             . '<section class="card" id="sc-angaben" hidden><h2>Angaben für alle Scores' . Ansicht::hilfe('Größe, Gewicht, Laborwerte und Vorerkrankungen geben Sie je Patient nur einmal ein; jeder Score, der sie braucht, ist damit vorbelegt. '
                 . 'T2med liefert über die Schnittstelle nur Alter und Geschlecht – Messwerte darf Praxisherz dort nicht lesen. Größe und Gewicht aus einem ausgefüllten Fragebogen des Patienten werden übernommen. '

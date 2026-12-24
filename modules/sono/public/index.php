@@ -545,8 +545,9 @@ try {
             $bilder = Studien::bilder((int)$s['id']);
             $g = (int)$s['geraet'] ? Geraete::eins((int)$s['geraet']) : null;
             $zusatz = (Bausteine::ARTEN[$s['art']] ?? 'Sono') . ' · ' . ($s['status'] === 'warteliste' ? 'auf der Warteliste' . ($g ? ' von „' . $g['name'] . '“' : ' aller Geräte') : Ansicht::zeit((int)($s['bilder_zeit'] ?: $s['erstellt']))) . ($s['erstellt_von'] !== '' ? ' · Auftrag von ' . $s['erstellt_von'] : '');
-            // Patientenkarte oben über Befund und Vorschau (Gestaltungsregel: der Patient steht oben über der ganzen Arbeitsfläche)
-            $oben = Ansicht::patientKarte($s, Ansicht::knoepfe($s, $geraete, $r['befund'], $bereich), $zusatz);
+            // Patientenkopf über die ganze Breite (Gestaltungsregel); was zur Untersuchung gehört, steht als Zeile über der Arbeitsfläche
+            $oben = Ansicht::patientKarte($s, Ansicht::knoepfe($s, $geraete, $r['befund'], $bereich));
+            $mitte = '<p class="so-zurzeile">' . sono_h($zusatz) . '</p>';
             $vorher = Studien::vorher($s);
             $vgl = isset($_GET['vgl']) ? Studien::eins((int)$_GET['vgl']) : null;
             if ($vgl && (!Studien::gleicherPatient($s, $vgl) || (int)$vgl['id'] === (int)$s['id'])) $vgl = null;
@@ -567,7 +568,7 @@ try {
         } elseif ($neu && $r['auftrag']) {
             $patient = is_string($_GET['kontext'] ?? null) ? Start::patient($_GET['kontext']) : null;
             $mitte = Ansicht::neu($patient, $geraete, Geraete::fuerPlatz($k->arbeitsplatz()), isset(Bausteine::ARTEN[(string)($_GET['art'] ?? '')]) ? (string)$_GET['art'] : '');
-            if (!$patient) $oben = Ansicht::patientWahl(true);
+            $oben = $patient ? Ansicht::neuKarte($patient) : Ansicht::patientWahl(true);
         } else {
             if ($r['auftrag']) $oben = Ansicht::patientWahl(false);
             $mitte = '<section class="card">' . PraxisherzModul::leer('bild', isset($_GET['leer']) ? 'Zu diesem Patienten gibt es in Sono noch keine Untersuchung.' : 'Links eine Untersuchung wählen – oder den Patienten in T2med öffnen und dort „Sono“ anklicken.') . '</section>';
@@ -576,9 +577,8 @@ try {
         // Ausdrücklich geöffnete Untersuchung: ihr Patient gilt ab jetzt im Tab (core.js, Praxisherz.patient.oeffnen); Nummern von Hand oder aus Ordnernamen zählen nicht als geprüft.
         $offen = $s && $s['nachname'] !== '' ? ' data-ph-oeffnet="' . sono_h((string)json_encode(['quelle' => in_array($s['quelle'], ['hand', 'geraet', 'import'], true) ? 'hand' : 'telefonbuch', 'vorname' => $s['vorname'], 'nachname' => $s['nachname'],
             'geburtsdatum' => $s['geburtsdatum'], 'nummer' => $s['nummer']], JSON_UNESCAPED_UNICODE)) . '"' : '';
-        $inhalt = Ansicht::kopfzeile('/', $zaehler['befunden']) . $meldung . '<div' . $offen . ' class="so-gitter' . ($s || $neu ? ' so-auf' : '') . ($oben !== '' ? ' mit-oben' : '') . '">' . Ansicht::spalte($bereich, $liste, (int)($s['id'] ?? 0), $zaehler, Geraete::dienst(), $geraete)
-            . ($oben !== '' ? '<div class="so-oben">' . $zurueck . $oben . '</div>' : '')
-            . '<div class="so-mitte">' . ($oben === '' ? $zurueck : '') . $mitte . '</div></div>' . Ansicht::dialog();
+        $inhalt = Ansicht::kopfzeile('/', $zaehler['befunden']) . $meldung . ($oben !== '' ? '<div class="pk-platz">' . $oben . '</div>' : '') . '<div' . $offen . ' class="so-gitter' . ($s || $neu ? ' so-auf' : '') . '">' . Ansicht::spalte($bereich, $liste, (int)($s['id'] ?? 0), $zaehler, Geraete::dienst(), $geraete)
+            . '<div class="so-mitte">' . $zurueck . $mitte . '</div></div>' . Ansicht::dialog();
     }
     echo $k->rahmen('Sono', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf())]);
 } catch (Throwable $e) {

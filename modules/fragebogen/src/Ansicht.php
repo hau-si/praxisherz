@@ -723,12 +723,12 @@ final class Ansicht {
     }
 
     /**
-     * Kontaktfelder des Patienten, hängen unten an der Patientenkarte (Wahl des Nutzers 19.12.2026: Patient nur noch oben).
+     * Kontaktfelder des Patienten, hängen als Streifen (pk-anhang) unten an der Patientenkarte; fragebogen.js zeigt sie mit dem Patienten.
      * Sie gehören zum Formular „Schicken“ (form="fb-einladen"); Name, Geburtsdatum und Nummer füllt fragebogen.js aus der Karte.
      */
     private static function kontaktFelder(string $ablage): string {
         $f = ' form="fb-einladen"';
-        return '<fieldset class="fb-patient-felder fb-pk-kontakt" data-fb-felder><legend class="sr-only">Angaben zum Patienten</legend>'
+        return '<fieldset class="fb-patient-felder fb-pk-kontakt pk-anhang" data-fb-felder hidden><legend class="sr-only">Angaben zum Patienten</legend>'
             . '<input type="hidden" name="name" value=""' . $f . ' data-fb-feld="name"><input type="hidden" name="nummer" value=""' . $f . ' data-fb-nummer><div class="fb-raster">'
             . '<label>Geburtsdatum<input type="date" name="geburtsdatum"' . $f . ' data-fb-feld="geburtsdatum"></label>'
             . '<label>Geschlecht<select name="geschlecht"' . $f . ' data-fb-feld="geschlecht"><option value="">unbekannt</option><option value="w">weiblich</option><option value="m">männlich</option><option value="d">divers</option></select></label>'
@@ -749,15 +749,15 @@ final class Ansicht {
         // Patientenkarte der Basis (rot mit Herz „T2med“); fragebogen.js zeichnet sie, sobald ein Patient aus T2med im Tab gespeichert ist.
         // Ohne Patienten aus T2med: Auswahl aus dem Telefonbuch oder von Hand (Praxisherz.patientWahl), nur mit Recht zum Einladen.
         $ablage = $k->ohneAufrufBereit() || \PraxisherzGdt::an($k) ? 'Ausgefüllte Bögen werden mit Patientennummer und Geburtsdatum auch ohne Aufruf aus der Akte abgelegt.' : '';
-        $rechts = '<div class="fb-pk"><div id="fb-patient"' . (self::$r['einladen'] ? ' data-wahl' : '') . '></div>' . (self::$r['einladen'] ? self::kontaktFelder($ablage) : '') . '</div>'
-            . (self::$r['lesen'] && $zaehler['ohne'] > 0 ? '<div id="fb-wartet" data-offen="' . fb_h($e['id'] ?? '') . '"></div>' : '');
+        $platz = '<div class="pk-platz"><div id="fb-patient"' . (self::$r['einladen'] ? ' data-wahl' : '') . '></div>' . (self::$r['einladen'] ? self::kontaktFelder($ablage) : '') . '</div>';
+        $rechts = (self::$r['lesen'] && $zaehler['ohne'] > 0 ? '<div id="fb-wartet" data-offen="' . fb_h($e['id'] ?? '') . '"></div>' : '');
         $eReiter = $e ? Einladungen::reiter($e['status'], (int)$e['archiviert'], (string)$e['vertretung']) : '';
         if ($e) $rechts .= self::detail($k, $e, $eReiter);
-        // Am Handy steht die Liste unter dem Formular: deshalb dort ein Verweis ganz oben
+        // Am Handy steht die Liste unter dem Formular: deshalb dort ein Verweis gleich unter dem Patientenkopf
         elseif (self::$r['lesen'] && ($n = Warnzeichen::anzahl()) > 0) $rechts = '<a class="fb-warnkurz" href="' . fb_h(self::u('/', ['warn' => '1'])) . '">' . self::ico('warnung') . '<span>' . $n . ($n === 1 ? ' Fragebogen' : ' Fragebögen') . ' mit Warnzeichen ansehen</span></a>' . $rechts;
         if (self::$r['einladen']) $rechts .= self::einladen($k);
         $offen = self::$r['lesen'] ? $zaehler['ausgefuellt'] + $zaehler['ohne'] + array_sum(array_diff_key(Warnzeichen::jeReiter(), ['ausgefuellt' => 1, 'ohne' => 1])) : 0;      // dazu Warnzeichen aus Akte und Archiv
-        return self::kopfzeile('/', $offen, 'Einladungen') . $meldung . '<div class="fb-zw">' . self::spalte($k, $e ? $eReiter : $reiter, $e ? $e['id'] : '', $zaehler) . '<div class="fb-rechts">' . $rechts . '</div></div>' . (Einladungen::verfahren()['hybrid'] ? '' : self::verschluesselung());
+        return self::kopfzeile('/', $offen, 'Einladungen') . $meldung . $platz . '<div class="fb-zw">' . self::spalte($k, $e ? $eReiter : $reiter, $e ? $e['id'] : '', $zaehler) . '<div class="fb-rechts">' . $rechts . '</div></div>' . (Einladungen::verfahren()['hybrid'] ? '' : self::verschluesselung());
     }
 
     /** Einstellungen → Briefkasten (auf der Startseite nur, wenn das Ersatzverfahren läuft): ob neue Einladungen mit dem hybriden (X25519 + ML-KEM-768) oder dem Ersatzverfahren (P-256) verschlüsselt werden. */

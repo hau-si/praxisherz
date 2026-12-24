@@ -100,6 +100,7 @@
       if (!felder || !n) return;
       var fest = n.value !== '';
       felder.classList.toggle('kurz', fest);
+      felder.hidden = !fest && !felder.classList.contains('lehr');
       felder.classList.toggle('kurz-geb', fest && !!g && g.value !== '' && g.readOnly);
       felder.classList.toggle('kurz-geschlecht', fest && !!s && s.value !== '' && !gHand);
       gebHinweis();
@@ -589,7 +590,7 @@
       var m = form.elements.email;
       if (m) m.required = lehr;
       var strich = document.querySelector('[data-fb-felder]');
-      if (strich) strich.classList.toggle('lehr', lehr);
+      if (strich) { strich.classList.toggle('lehr', lehr); strich.hidden = !lehr && !strich.classList.contains('kurz'); }
       form.setAttribute('data-fb-lehr-nur', lehr ? '1' : '');
       var hinweis = form.querySelector('[data-fb-lehr-info]');
       if (hinweis) hinweis.hidden = !lehr;
