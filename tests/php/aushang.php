@@ -5,7 +5,7 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 
-use Praxisherz\Core\{Aushang, Pdf, Zeiten};
+use Praxisherz\Core\{Aushang, Pdf, Printers, Zeiten};
 
 /** Text eines PDFs (pdftotext), Leerraum vereinfacht. */
 function pdf_text(string $pdf): string {
@@ -14,6 +14,15 @@ function pdf_text(string $pdf): string {
     $t = (string)shell_exec('pdftotext -layout ' . escapeshellarg($f) . ' - 2>/dev/null');
     unlink($f);
     return (string)preg_replace('/\s+/u', ' ', $t);
+}
+
+/** Ersatz für lp: legt je Aufruf Argumente (lp-args, eine Zeile) und Daten (gedruckt.pdf) ab; mit $env->dir/lp-kaputt schlägt er fehl. */
+function lp_ersatz(Env $env): string {
+    $lp = $env->dir . '/lp';
+    $d = escapeshellarg($env->dir);
+    file_put_contents($lp, "#!/bin/sh\nif [ -e $d/lp-kaputt ]; then cat > /dev/null; echo 'lp: Drucker antwortet nicht' >&2; exit 1; fi\necho \"\$@\" >> $d/lp-args\ncat > $d/gedruckt.pdf\n");
+    chmod($lp, 0755);
+    return $lp;
 }
 
 function test_pdf(): void {
@@ -91,7 +100,8 @@ function test_aushang(): void {
     $neujahr = $z->ereignisSpeichern(['art' => 'geschlossen', 'von' => '2027-01-07', 'bis' => '2027-01-07']);
     check($aus->drucktag($z->ereignis($neujahr), 2) === '2027-01-04' && $aus->drucktag($z->ereignis($neujahr), 3) === '2026-12-22', 'Feiertag (6.1.) und Urlaub zählen nicht: ' . $aus->drucktag($z->ereignis($neujahr), 2));
     check($aus->faellig('2026-12-17') === [] && array_column($aus->faellig('2026-12-18'), 'id') === [$id], 'fällig ab dem Drucktag');
-    $aus->vermerken($e);
+    Aushang::$lp = lp_ersatz($env);
+    check($aus->drucken($e, ['name' => 'Praxis Beispiel']) === 1, 'gedruckt');
     check($aus->faellig('2026-12-18') === [] && array_column($aus->faellig('2026-12-23'), 'id') === [$neujahr], 'nur einmal, nicht mehr ab Beginn (dann nur die nächste Schließung)');
     $z->ereignisSpeichern(['id' => $id, 'art' => 'urlaub', 'titel' => 'Weihnachtsurlaub', 'von' => '2026-12-22', 'bis' => '2027-01-03', 'v_praxis' => [$a]]);
     check(array_column($aus->faellig('2026-12-19'), 'id') === [$id], 'geänderter Zeitraum: erneut drucken');
@@ -118,17 +128,95 @@ function test_seite_und_dienst(): void {
     $seite = $b->get('/verwaltung/zeiten?e=' . $e['id'])->body;
     check(str_contains($seite, 'aushang.pdf?e=' . $e['id']) && str_contains($seite, 'name="stunden"') && str_contains($seite, 'Betriebsausflug'), 'Eintrag mit Aushang und Stunden');
     // Dienst praxisherz-aushang: druckt fällige Aushänge mit lp (hier ein Ersatz, der die Daten ablegt)
-    (new Aushang($env->db, $z))->speichern(['vorlage' => Aushang::VORGABE, 'tage' => '1', 'drucker' => 'Empfang'], ['Empfang']);
-    $lp = $env->dir . '/lp';
-    file_put_contents($lp, "#!/bin/sh\necho \"\$@\" > " . escapeshellarg($env->dir . '/lp-args') . "\ncat > " . escapeshellarg($env->dir . '/gedruckt.pdf') . "\n");
-    chmod($lp, 0755);
+    (new Aushang($env->db, $z))->speichern(['vorlage' => Aushang::VORGABE, 'tage' => '1', 'anzahl' => '4', 'drucker' => 'Empfang'], ['Empfang']);
+    $lp = lp_ersatz($env);
     file_put_contents($env->dir . '/core.json', json_encode(['hostnames' => ['praxisherz.example.org'], 'data_dir' => $env->dir, 'secret_key' => $env->dir . '/secret.key', 'modules' => $env->dir . '/modules.json', 'practice' => 'Praxis Beispiel']));
     $aufruf = 'PRAXISHERZ_CORE_CONFIG=' . escapeshellarg($env->dir . '/core.json') . ' PRAXISHERZ_LP=' . escapeshellarg($lp) . ' PRAXISHERZ_HEUTE=2026-12-03 php ' . escapeshellarg(dirname(__DIR__, 2) . '/core/bin/praxisherz-aushang') . ' 2>&1';
     $aus = (string)shell_exec($aufruf);
-    check(str_contains($aus, 'Aushang: 1 gedruckt auf Empfang.') && trim((string)file_get_contents($env->dir . '/lp-args')) === '-d Empfang -t Praxisaushang'
+    check(str_contains($aus, 'Aushang: 1 gedruckt auf Empfang, je 4 Stück.') && trim((string)file_get_contents($env->dir . '/lp-args')) === '-d Empfang -n 4 -t Praxisaushang'
         && str_contains(pdf_text((string)file_get_contents($env->dir . '/gedruckt.pdf')), 'Betriebsausflug'), 'Dienst druckt: ' . $aus);
     check(trim((string)shell_exec($aufruf)) === '', 'zweiter Lauf druckt nicht erneut');
     check(($b->get('/verwaltung/zeiten?ansicht=aushang')->body) !== '' && str_contains($b->get('/verwaltung/zeiten?ansicht=aushang')->body, 'Zuletzt automatisch'), 'Stand auf der Seite');
+    Zeiten::$heute = null;
+}
+
+/** Anzahl der Ausdrucke: einmal für die Praxis, gilt automatisch und von Hand; Knopf am Eintrag und auf der Seite „Aushang“, Rückfrage vor dem zweiten Druck. */
+function test_anzahl_und_von_hand(): void {
+    $env = new Env();
+    Zeiten::$heute = '2026-12-01';
+    Printers::$state = $env->dir . '/drucker';
+    mkdir(Printers::$state);
+    file_put_contents(Printers::$state . '/status.json', json_encode(['warteschlangen' => [['name' => 'Empfang', 'address' => 'ipp://192.0.2.40/ipp/print', 'state' => 'idle']]]));
+    Aushang::$lp = lp_ersatz($env);
+    $lp = static fn(): array => is_file($env->dir . '/lp-args') ? file($env->dir . '/lp-args', FILE_IGNORE_NEW_LINES) : [];
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(printers: new Printers($env->db));
+    $z = new Zeiten($env->db);
+    $z->wocheSpeichern(['mo' => '08:00-12:00', 'di' => '08:00-12:00', 'mi' => '08:00-12:00', 'do' => '08:00-12:00', 'fr' => '08:00-12:00'], []);
+    $aus = new Aushang($env->db, $z);
+    $p = $z->praxisSpeichern(['name' => 'Praxis Dr. med. Anna Muster']);
+    $felder = ['art' => 'urlaub', 'titel' => 'Winterurlaub', 'von' => '2026-12-23', 'bis' => '2027-01-03'];
+    $id = $z->ereignisSpeichern($felder);
+    $seite = '/verwaltung/zeiten?ansicht=aushang';
+    // Vorgabe 1, ein Feld, ohne Drucker kein Knopf (das PDF bleibt)
+    check($aus->einstellungen()['anzahl'] === 1, 'Vorgabe 1');
+    $h = $b->get($seite)->body;
+    check(preg_match_all('/name="anzahl"/', $h) === 1 && preg_match('/name="anzahl" value="1" min="1" max="20"/', $h) === 1 && !str_contains($h, 'id="aushang-druck"') && str_contains($h, 'aushang.pdf?e=' . $id), 'Feld auf der Seite, noch kein Druckknopf');
+    $h = $b->get('/verwaltung/zeiten?e=' . $id)->body;
+    check(!str_contains($h, 'id="aushang-druck"') && str_contains($h, 'Drucker für den Aushang wählen') && !str_contains($h, 'name="anzahl"'), 'Eintrag: Hinweis auf die Einstellung, kein zweites Zahlenfeld');
+    foreach (['0', '21', '-3', '2,5', '', 'viele'] as $falsch) {
+        $r = $b->post('/verwaltung/zeiten', ['aktion' => 'aushang', 'vorlage' => 'x', 'tage' => '0', 'anzahl' => $falsch, 'drucker' => 'Empfang']);
+        check($r->status === 422 && str_contains($r->body, 'Zahl von 1 bis 20') && $aus->einstellungen()['anzahl'] === 1, "„{$falsch}“ abgelehnt");
+    }
+    problem(fn() => $aus->speichern(['vorlage' => 'x', 'tage' => '0', 'drucker' => 'Fremd'], ['Empfang']), 422, 'fremder Drucker auch ohne Automatik abgelehnt');
+    // Speichern ohne Automatik behält den Drucker
+    check($b->post('/verwaltung/zeiten', ['aktion' => 'aushang', 'vorlage' => Aushang::VORGABE, 'tage' => '0', 'anzahl' => '3', 'drucker' => 'Empfang'])->status === 303, 'gespeichert');
+    check($aus->einstellungen()['anzahl'] === 3 && $aus->einstellungen()['drucker'] === 'Empfang' && $aus->einstellungen()['tage'] === 0, 'Anzahl und Drucker gemerkt');
+    // Von Hand: ein Klick, eingestellte Anzahl, Rückmeldung; auf beiden Seiten derselbe Knopf
+    $gesehen = static fn(string $h): string => preg_match('/name="gesehen" value="(\d*)"/', $h, $m) === 1 ? $m[1] : 'fehlt';
+    foreach ([$seite, '/verwaltung/zeiten?e=' . $id] as $s) {
+        $h = $b->get($s)->body;
+        check(str_contains($h, 'Drucken (3 Stück)') && substr_count($h, 'id="aushang-druck"') === 1 && $gesehen($h) === '' && !str_contains($h, 'Schon gedruckt'), "Knopf auf $s");
+    }
+    $druck = ['aktion' => 'aushang-drucken', 'id' => $id, 'zurueck' => 'eintrag', 'gesehen' => ''];
+    $r = $b->post('/verwaltung/zeiten', $druck);
+    check($r->status === 303 && $r->header('Location') === '/verwaltung/zeiten?e=' . $id && $lp() === ['-d Empfang -n 3 -t Praxisaushang'] && str_contains(pdf_text((string)file_get_contents($env->dir . '/gedruckt.pdf')), 'Winterurlaub'), 'gedruckt: ' . json_encode($lp()));
+    $h = $b->get('/verwaltung/zeiten?e=' . $id)->body;
+    check(str_contains($h, '3 Stück an den Drucker „Empfang“ geschickt.') && str_contains($h, 'data-frage="Schon gedruckt. Noch einmal?"') && preg_match('/Gedruckt am \d\d\.\d\d\.\d{4} \d\d:\d\d Uhr\./', $h) === 1, 'Rückmeldung, Stand und Rückfrage');
+    // Doppelklick, neu geladen, zweiter PC mit alter Seite: kein zweiter Stapel
+    $r = $b->post('/verwaltung/zeiten', $druck);
+    check($r->status === 422 && str_contains($r->body, 'inzwischen schon gedruckt') && count($lp()) === 1, 'gleiche Seite noch einmal: nur eine Meldung');
+    // Nach der Rückfrage (die Seite kennt den Druck): zweiter Stapel, aber auch der nur einmal
+    $zweit = ['gesehen' => $gesehen($h), 'zurueck' => 'aushang'] + $druck;
+    $r = $b->post('/verwaltung/zeiten', $zweit);
+    check($r->status === 303 && $r->header('Location') === $seite && count($lp()) === 2, 'zweiter Druck nach Rückfrage, zurück zur Seite „Aushang“');
+    check($b->post('/verwaltung/zeiten', $zweit)->status === 422 && count($lp()) === 2, 'auch der zweite Druck nur einmal');
+    // Von Hand gedruckt ⇒ automatisch nicht noch einmal; kommt danach eine Vertretung dazu, stimmt der Aushang nicht mehr ⇒ erneut
+    $aus->speichern(['vorlage' => Aushang::VORGABE, 'tage' => '1', 'drucker' => 'Empfang'], ['Empfang']);
+    check($aus->einstellungen()['anzahl'] === 3 && $aus->faellig('2026-12-22') === [], 'Anzahl bleibt, automatisch nicht noch einmal');
+    $z->ereignisSpeichern(['id' => $id, 'v_praxis' => [$p]] + $felder);
+    check(array_column($aus->faellig('2026-12-22'), 'id') === [$id] && str_contains($b->get('/verwaltung/zeiten?e=' . $id)->body, 'Seit dem letzten Druck geändert. Wird am 22.12.2026 automatisch gedruckt (3 Stück, Drucker „Empfang“).'), 'Vertretung nachgetragen: erneut drucken');
+    // Vor dem Update gedruckt (frühere Kennung): kommt nicht noch einmal
+    $e = $z->ereignis($id);
+    $d = json_decode((string)$env->db->setting('zeiten.aushang'), true);
+    $d['gedruckt'] = [$id => substr(hash('sha256', '2026-12-23|2027-01-03||'), 0, 16)];
+    unset($d['gedruckt_am']);
+    $env->db->store('zeiten.aushang', (string)json_encode($d));
+    check($aus->faellig('2026-12-22') === [] && $aus->stempel($e) === '0' && $aus->drucken($e, ['name' => 'P']) === 0 && count($lp()) === 2, 'früher Gedrucktes bleibt gedruckt');
+    // Seite zeigte den alten Druck, inzwischen ist der Eintrag geändert: der neue Stand ist noch nicht gedruckt ⇒ drucken
+    $z->ereignisSpeichern(['id' => $id, 'von' => '2026-12-21'] + $felder);
+    check($aus->drucken($z->ereignis($id), ['name' => 'P'], '0') === 3 && count($lp()) === 3, 'geänderter Eintrag');
+    // Drucker meldet einen Fehler: nichts vermerkt, Grund auf der Seite; Drucker entfernt: kein Knopf
+    $z->ereignisSpeichern(['id' => $id, 'von' => '2026-12-22'] + $felder);
+    touch($env->dir . '/lp-kaputt');
+    $r = $b->post('/verwaltung/zeiten', $druck);
+    check($r->status === 422 && str_contains($r->body, 'Drucker „Empfang“: lp: Drucker antwortet nicht') && $aus->stempel($z->ereignis($id)) === '' && str_contains($r->body, 'Drucken (3 Stück)'), 'Fehler gezeigt, noch einmal möglich');
+    unlink($env->dir . '/lp-kaputt');
+    file_put_contents(Printers::$state . '/status.json', json_encode(['warteschlangen' => []]));
+    check(!str_contains($b->get('/verwaltung/zeiten?e=' . $id)->body, 'id="aushang-druck"') && $b->post('/verwaltung/zeiten', $druck)->status === 422 && count($lp()) === 3, 'entfernter Drucker');
+    // Sonderöffnungen haben keinen Aushang
+    $sonder = $z->ereignisSpeichern(['art' => 'sonder', 'von' => '2026-12-05', 'zeiten' => '9-12']);
+    check(str_contains($b->post('/verwaltung/zeiten', ['id' => $sonder] + $druck)->body, 'Eintrag nicht gefunden') && count($lp()) === 3, 'Sonderöffnung');
     Zeiten::$heute = null;
 }
 

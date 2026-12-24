@@ -76,7 +76,7 @@ final class View {
         ['Praxiskalender: Woche (Sprechzeiten)', '/verwaltung/zeiten?zeit=woche', 'Öffnungszeiten', 'woche wochenansicht wochenraster sprechzeiten uhrzeit zeitraster termine'],
         ['Bereitschaftsdienst', '/verwaltung/zeiten?ansicht=dienst', 'Öffnungszeiten', 'notdienst bereitschaft kvb wochenende feiertag heiligabend silvester 24.12. 31.12. jedes jahr jährlich wiederholen'],
         ['Schließung eintragen (Urlaub, Fortbildung)', '/verwaltung/zeiten?neu=1', 'Öffnungszeiten', 'urlaub geschlossen sonderöffnung stundenweise'],
-        ['Praxisaushang', '/verwaltung/zeiten?ansicht=aushang', 'Öffnungszeiten', 'aushang pdf drucken urlaub schild'],
+        ['Praxisaushang', '/verwaltung/zeiten?ansicht=aushang', 'Öffnungszeiten', 'aushang pdf drucken urlaub schild anzahl ausdrucke stück exemplare kopien'],
         ['Benutzer anlegen', '/verwaltung/benutzer/neu', 'Benutzer und Gruppen', 'mitarbeiter konto neu'],
         ['Gruppe hinzufügen', '/verwaltung/gruppen?neu=1', 'Benutzer und Gruppen', 'rolle rechte mfa arzt'],
         ['Ärztliche Vertretung: Briefe und Rückfragen', '/verwaltung/vertretung', 'Benutzer und Gruppen', 'vertretung vertreten arzt ärztin abwesend urlaub krank vidieren rückfragen rücksprache briefe wer vertritt wen'],

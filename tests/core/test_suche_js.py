@@ -26,6 +26,7 @@ FAELLE = {
     'abmeldung': '/verwaltung/sicherheit?bereich=zugang',
     'lizenzschlüssel': '/verwaltung/lizenz',
     'passkeys': '/konto#k-passkeys',
+    'anzahl ausdrucke': '/verwaltung/zeiten?ansicht=aushang',
     'antworttexte': '/verwaltung/texte',
     'textbausteine': '/verwaltung/texte',
     'signatur e-mail': '/verwaltung/texte#signatur',

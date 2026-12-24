@@ -340,6 +340,7 @@ python3 -B -m unittest tests/browser/test_fragebogen_bekannt.py
 python3 -B -m unittest tests/browser/test_kontaktseite.py
 python3 -B -m unittest tests/browser/test_fragebogen_zeichnung.py
 python3 -B -m unittest tests/browser/test_texte_seite.py
+python3 -B -m unittest tests/browser/test_aushang.py
 python3 -B -m unittest tests/browser/test_stellen_homepage.py
 python3 -B -m unittest tests/browser/test_homepage_urlaub.py
 python3 -B -m unittest tests/browser/test_stellen_personal.py

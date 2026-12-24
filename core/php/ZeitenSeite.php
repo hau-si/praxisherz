@@ -542,7 +542,8 @@ final class ZeitenSeite {
                 . $wo
                 . '<h3>Urlaub der Mitarbeiter' . V::hilfe('Mit dem Haken trägt das Modul Personal diesen Zeitraum bei allen Mitarbeitern als genehmigten Urlaub ein und zieht die Tage vom Urlaubskonto ab. Gezählt werden nur die Arbeitstage laut Vertrag, bei Teilzeit also nur die Tage, an denen die Person arbeitet. Wer in dieser Zeit schon etwas eingetragen hat (zum Beispiel krank oder Fortbildung), behält das. Ändern oder löschen Sie den Eintrag, zieht Personal nach; vergangene Tage bleiben stehen. Für einzelne Personen streichen Sie den Urlaub unter Personal → Urlaub.') . '</h3>'
                 . V::checkbox('personal', '1', 'Bei allen Mitarbeitern in diesem Zeitraum Urlaub eintragen (nur Art „Urlaub“, ganztags; bei Teilzeit nur an den Arbeitstagen)' . (isset($this->nutzer['personal']) ? '' : ' – dafür braucht es das Modul Personal (Einrichtung → Module)'), (bool)($e['personal'] ?? false))
-                . $this->aushangFeld($e, $neu) . '<p><button>Speichern</button></p>');
+                . $this->aushangFeld($e, $neu) . '<p><button>Speichern</button></p>')
+            . ($neu ? '' : $this->druckFormular($e, 'eintrag'));
         // Vorschau: aktualisiert sich beim Tippen (core.js fragt mit aktion=vorschau, nichts wird gespeichert).
         $ve = $e + ['von' => '', 'bis' => ''];
         if ($ve['bis'] === '') $ve['bis'] = $ve['von'];
@@ -556,32 +557,57 @@ final class ZeitenSeite {
         return $o . '</section>';
     }
 
-    /** Am Eintrag: Knopf „Aushang (PDF)“, wann automatisch gedruckt wird, und der eigene Text für diesen Eintrag (leer = Vorlage). */
+    /** Lässt sich der Aushang dieses Eintrags am Server drucken (Drucker gewählt und noch eingerichtet, Eintrag nicht vorbei)? */
+    private function druckbar(array $e): bool {
+        return in_array($e['art'], Zeiten::SCHLIESSUNGEN, true) && $e['bis'] >= Zeiten::heute() && in_array($this->aushang?->einstellungen()['drucker'] ?? '', $this->drucker, true);
+    }
+
+    /**
+     * „Drucken (n Stück)“ und „Aushang (PDF)“ mit Stand. Der Druckknopf gehört zu druckFormular() (im Eintrag stünde er sonst als Formular im Formular).
+     * Schon gedruckt ⇒ Rückfrage.
+     */
+    private function druckKnoepfe(array $e): string {
+        $s = $this->aushang->einstellungen();
+        $da = $this->aushang->stempel($e);
+        $o = '<p class="zt-senden">';
+        if ($this->druckbar($e)) $o .= '<button form="aushang-druck" class="secondary mit-icon" data-druck-gespeichert' . ($da !== '' ? ' data-frage="Schon gedruckt. Noch einmal?"' : '') . ' title="' . V::h('Drucker „' . $s['drucker'] . '“') . '">'
+            . V::icon('/verwaltung/drucker') . 'Drucken (' . $s['anzahl'] . ' Stück)</button>';
+        $o .= '<a class="button secondary mit-icon" href="' . self::PFAD . '/aushang.pdf?e=' . rawurlencode($e['id']) . '" target="_blank" rel="noopener">' . V::icon('dokument') . 'Aushang (PDF)</a></p>';
+        $tag = $s['tage'] > 0 && $da === '' && $e['von'] > Zeiten::heute() ? $this->aushang->drucktag($e, $s['tage']) : null;
+        $stand = match (true) {
+            $da !== '' => 'Gedruckt' . ((int)$da > 0 ? ' am ' . V::date((int)$da) . ' Uhr' : '') . '.',
+            $tag !== null => 'Wird am ' . Zeiten::lang(max($tag, Zeiten::heute())) . ' automatisch gedruckt (' . $s['anzahl'] . ' Stück, Drucker „' . $s['drucker'] . '“).',
+            default => '' };
+        if ($da === '' && isset($s['gedruckt'][$e['id']])) $stand = trim('Seit dem letzten Druck geändert. ' . $stand);
+        return $o . ($stand !== '' ? '<p class="muted small">' . V::h($stand) . '</p>' : '');
+    }
+
+    private function druckFormular(array $e, string $zurueck): string {
+        if (!$this->druckbar($e)) return '';
+        return '<form method="post" action="' . self::PFAD . '" id="aushang-druck">' . V::csrf($this->csrf) . '<input type="hidden" name="aktion" value="aushang-drucken"><input type="hidden" name="id" value="' . V::h($e['id']) . '">'
+            . '<input type="hidden" name="zurueck" value="' . $zurueck . '"><input type="hidden" name="gesehen" value="' . V::h($this->aushang->stempel($e)) . '"></form>';
+    }
+
+    /** Am Eintrag: Knöpfe „Drucken“ und „Aushang (PDF)“, wann automatisch gedruckt wird, und der eigene Text für diesen Eintrag (leer = Vorlage). */
     private function aushangFeld(array $e, bool $neu): string {
         if ($this->aushang === null || $e['art'] === 'sonder') return '';
-        $s = $this->aushang->einstellungen();
         $o = '<h3>Aushang</h3>';
         if (!$neu) {
-            $o .= '<p><a class="button secondary mit-icon" href="' . self::PFAD . '/aushang.pdf?e=' . rawurlencode($e['id']) . '" target="_blank" rel="noopener">' . V::icon('/verwaltung/drucker') . 'Aushang (PDF)</a> ';
-            if ($s['tage'] > 0) {
-                $tag = $e['von'] > Zeiten::heute() ? $this->aushang->drucktag($e, $s['tage']) : null;
-                $gedruckt = isset($s['gedruckt'][$e['id']]);
-                $o .= '<span class="muted small">' . ($gedruckt ? 'Automatisch gedruckt.' : ($tag !== null ? 'Wird am ' . V::h(Zeiten::lang(max($tag, Zeiten::heute()))) . ' automatisch auf „' . V::h($s['drucker']) . '“ gedruckt.' : '')) . '</span>';
-            }
-            $o .= '</p>';
+            $o .= $this->druckKnoepfe($e);
+            if (!in_array($this->aushang->einstellungen()['drucker'], $this->drucker, true)) $o .= '<p class="muted small"><a href="' . self::PFAD . '?ansicht=aushang#drucken">Drucker für den Aushang wählen</a>, dann lässt er sich hier mit einem Klick drucken.</p>';
         }
         return $o . '<details class="how"' . (trim((string)($e['aushang'] ?? '')) !== '' ? ' open' : '') . '><summary>Eigener Text für diesen Aushang (leer = Vorlage unter „Aushang“)</summary>'
             . '<textarea name="aushang" rows="8" maxlength="3000" data-platzhalter-ziel>' . V::h((string)($e['aushang'] ?? '')) . '</textarea>'
             . '<p class="muted small">Platzhalter wie in der Vorlage, z. B. {{zeitraum}} oder {{vertretung}}.</p></details>';
     }
 
-    /** Reiter „Aushang“: Vorlage mit Platzhaltern, Schriftgröße, automatischer Druck, Vorschau. */
+    /** Reiter „Aushang“: Vorlage mit Platzhaltern, Schriftgröße, Anzahl, Drucker, automatischer Druck, Vorschau. */
     public function aushangSeite(?string $fehler, ?array $eingabe): string {
         if ($this->aushang === null) return '';
         $s = $eingabe ?? $this->aushang->einstellungen();
         $chips = '';
         foreach (Aushang::PLATZHALTER as $p => $was) $chips .= '<button type="button" class="vg-chip" data-einfuegen="{{' . $p . '}}" title="' . V::h($was) . '">{{' . $p . '}}</button>';
-        $tage = '<option value="0">aus</option>';
+        $tage = '<option value="0">nur von Hand</option>';
         for ($i = 1; $i <= Aushang::MAX_TAGE; $i++) $tage .= '<option value="' . $i . '"' . ((int)$s['tage'] === $i ? ' selected' : '') . '>' . $i . ' Praxisöffnungstag' . ($i > 1 ? 'e' : '') . ' vorher</option>';
         $dr = '<option value="">– Drucker wählen –</option>';
         foreach ($this->drucker as $d) $dr .= '<option value="' . V::h($d) . '"' . ($s['drucker'] === $d ? ' selected' : '') . '>' . V::h($d) . '</option>';
@@ -592,13 +618,15 @@ final class ZeitenSeite {
             . 'Zeilen, deren Platzhalter leer bleiben, fallen weg.') . '</h2>'
             . $this->form('aushang', '<div class="vg-chips">' . $chips . '</div><textarea name="vorlage" rows="14" maxlength="3000" data-platzhalter-ziel>' . V::h($s['vorlage']) . '</textarea>'
                 . V::checkbox('gross', '1', 'Große Schrift (gut lesbar aus der Ferne)', (bool)$s['gross'])
-                . '<h3>Automatisch drucken' . V::hilfe('Gezählt werden nur Tage mit Sprechzeiten (ohne Feiertage und Schließungen). Gedruckt wird morgens am Drucktag; ein später eingetragener Urlaub am nächsten Morgen. Ändern sich Zeitraum oder Text, wird erneut gedruckt.') . '</h3><div class="zt-reihe zt-weit"><label>Wann<select name="tage">' . $tage . '</select></label><label>Drucker<select name="drucker">' . $dr . '</select></label></div>'
+                . '<h3 id="drucken">Drucken' . V::hilfe('Anzahl und Drucker gelten für jeden Ausdruck des Aushangs, automatisch und von Hand. Automatisch: Gezählt werden nur Tage mit Sprechzeiten (ohne Feiertage und Schließungen). Gedruckt wird morgens am Drucktag; ein später eingetragener Urlaub am nächsten Morgen. Was Sie schon von Hand gedruckt haben, kommt nicht noch einmal; ändert sich danach etwas am Eintrag, wird erneut gedruckt.') . '</h3><div class="zt-reihe zt-weit">'
+                . V::input('anzahl', 'Anzahl der Ausdrucke', 'number', (string)$s['anzahl'], 'min="1" max="' . Aushang::MAX_ANZAHL . '" step="1" inputmode="numeric" required')
+                . '<label>Drucker<select name="drucker">' . $dr . '</select></label><label>Automatisch<select name="tage">' . $tage . '</select></label></div>'
                 . ($this->drucker ? '' : '<p class="muted small"><strong>Noch kein Drucker eingerichtet</strong> (Einrichtung → Drucker → Drucker hinzufügen).</p>')
                 . '<p><button>Speichern</button></p>')
             . (($l = $this->aushang->letzte()) ? '<p class="muted small">Zuletzt automatisch: ' . ($l['ok'] ? '<span class="tag ok">✓</span> ' : '<span class="tag err">Fehler</span> ') . V::h($l['meldung']) . ' (' . V::h(V::date($l['zeit'])) . ')</p>' : '')
             . '</section><section class="card"><h2>Vorschau</h2>'
             . ($naechste ? '<p>Mit dem nächsten Eintrag: <strong>' . V::h(Zeiten::titel($naechste)) . '</strong> (' . V::h(Zeiten::spanne($naechste['von'], $naechste['bis'])) . ')</p>'
-                . '<p><a class="button secondary mit-icon" href="' . self::PFAD . '/aushang.pdf?e=' . rawurlencode($naechste['id']) . '" target="_blank" rel="noopener">' . V::icon('/verwaltung/drucker') . 'Aushang (PDF)</a></p>'
+                . $this->druckKnoepfe($naechste) . $this->druckFormular($naechste, 'aushang')
                 : '<p class="muted leerstand">Noch kein Urlaub und keine Schließung eingetragen. Die Vorschau zeigt ein erfundenes Beispiel.</p>')
             . '<p><a class="button secondary" href="' . self::PFAD . '/aushang.pdf?e=beispiel" target="_blank" rel="noopener">Beispiel ansehen</a></p>'
             . '<p class="muted small">Gespeicherte Vorlage; vorher speichern, um Änderungen zu sehen.</p></section></div>';

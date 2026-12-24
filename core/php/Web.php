@@ -985,12 +985,23 @@ final class Web {
                         $ziel .= '?ansicht=aushang';
                         $text = 'Aushang gespeichert.';
                         break;
+                    case 'aushang-drucken':
+                        $e = $z->ereignis($r->field('id', 40));
+                        if (!$e || !in_array($e['art'], Zeiten::SCHLIESSUNGEN, true)) throw new Problem('Eintrag nicht gefunden.', 404);
+                        $a = new Aushang($this->db, $z);
+                        $drucker = $a->einstellungen()['drucker'];
+                        if ($drucker !== '' && !in_array($drucker, $this->aushangDrucker(), true)) throw new Problem('Den Drucker „' . $drucker . '“ gibt es nicht mehr. Bitte unter Einstellungen → Aushang einen anderen wählen.', 422);
+                        $n = $a->drucken($e, ['name' => $this->config->practice] + $this->address(), $r->field('gesehen', 20));
+                        $ziel .= $r->field('zurueck', 10) === 'aushang' ? '?ansicht=aushang' : '?e=' . $e['id'];
+                        $text = $n . ' Stück an den Drucker „' . $drucker . '“ geschickt.';
+                        break;
                     default:
                         throw new Problem('Unbekannte Aktion.', 400);
                 }
             } catch (Problem $e) {
                 if ($e->http >= 500 || $e->http === 400) throw $e;
-                $q = match ($aktion) { 'woche' => ['ansicht' => 'woche'], 'feiertage' => ['ansicht' => 'feiertage'], 'aushang' => ['ansicht' => 'aushang'], 'praxis', 'praxis-loeschen' => ['ansicht' => 'praxen', 'p' => $r->field('id', 40)],
+                $q = match ($aktion) { 'woche' => ['ansicht' => 'woche'], 'feiertage' => ['ansicht' => 'feiertage'], 'aushang' => ['ansicht' => 'aushang'], 'aushang-drucken' => $r->field('zurueck', 10) === 'aushang' ? ['ansicht' => 'aushang'] : ['e' => $r->field('id', 40)],
+                    'praxis', 'praxis-loeschen' => ['ansicht' => 'praxen', 'p' => $r->field('id', 40)],
                     'dienst', 'dienst-loeschen', 'notdienst' => ['ansicht' => 'dienst', 'd' => $r->field('id', 40)],
                     'schliessen', 'vertreten' => ['von' => $r->field('von', 20), 'bis' => $r->field('bis', 20)],
                     'vertreten-weg', 'vertreten-notiz' => [],
@@ -1005,7 +1016,7 @@ final class Web {
                     'ereignis' => ['id' => $r->field('id', 40), 'art' => $r->field('art', 20), 'titel' => $r->field('titel', 100), 'von' => $r->field('von', 20), 'bis' => $r->field('bis', 20),
                         'zeiten' => $r->field('zeiten', 80), 'stunden' => $r->field('stunden', 80), 'aushang' => (string)($r->post['aushang'] ?? ''), 'hinweis' => $r->field('hinweis', 220), 'homepage' => $r->field('homepage') === '1', 'telefon' => $r->field('telefon') === '1',
                         'google' => $r->field('google') === '1', 'vertretung' => []],
-                    'aushang' => ['vorlage' => (string)($r->post['vorlage'] ?? ''), 'gross' => $r->field('gross') === '1', 'tage' => (int)$r->field('tage', 3), 'drucker' => $r->field('drucker', 40)],
+                    'aushang' => ['vorlage' => (string)($r->post['vorlage'] ?? ''), 'gross' => $r->field('gross') === '1', 'tage' => (int)$r->field('tage', 3), 'anzahl' => $r->field('anzahl', 4), 'drucker' => $r->field('drucker', 40)],
                     default => null };
                 return $this->zeitenSeite($z, new Request('GET', $r->path, $q), $e->getMessage(), $ein);
             }
