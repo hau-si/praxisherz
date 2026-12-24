@@ -15,6 +15,10 @@ final class Besetzungsplan {
     public static string $ordner = '/var/spool/praxisherz/austausch/kalender_personal';
     /** Letzter gemeldeter Tag: heute + 92, so weit rechnet auch der Kalender voraus. */
     public const TAGE = 92;
+    /** Spätestens nach so vielen Sekunden rechnet eine geöffnete Seite nach, auch ohne Änderung (falls ein Melden abgebrochen ist). */
+    public const NACHRECHNEN = 600;
+    /** Fehlt der heutige Stand und scheitert das Schreiben (Datenträger voll, Rechte): so lange nicht bei jeder Seite neu versuchen. */
+    public const ERNEUT = 60;
 
     /** Gibt es den Kalender als Gegenüber? */
     public static function da(): bool { return @is_dir(self::$ordner); }
@@ -60,6 +64,8 @@ final class Besetzungsplan {
         try { return self::daten(); } finally { $p->rollBack(); }
     }
 
+    private static function sperrdatei(): string { return Speicher::$data . '/besetzung.lock'; }
+
     /** Datei schreiben, wenn sich etwas geändert hat. Ohne Kalender (kein Ordner) geschieht nichts. Wirft nie. */
     public static function melden(): void {
         // Mitten in einer gesperrten Änderung: erst nach dem Speichern, sonst stünde Ungültiges im Austausch
@@ -67,8 +73,9 @@ final class Besetzungsplan {
         $sperre = null;
         try {
             // Zwei Anfragen zugleich: der Reihe nach, damit die letzte auch den neuesten Stand schreibt
-            $sperre = @fopen(Speicher::$data . '/besetzung.lock', 'c');
+            $sperre = @fopen(self::sperrdatei(), 'c');
             if ($sperre) flock($sperre, LOCK_EX);
+            @touch(self::sperrdatei(), Zeiten::jetzt());   // zuletzt gerechnet, für nachziehen()
             $neu = json_encode(self::frisch(), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
             $datei = self::$ordner . '/besetzung.json';
             if ((string)@file_get_contents($datei) === $neu) return;
@@ -80,8 +87,17 @@ final class Besetzungsplan {
         } finally { if ($sperre) fclose($sperre); }
     }
 
-    /** Beim Öffnen einer Seite: melden, wenn für heute noch nichts gemeldet ist (Kalender gerade erst eingerichtet oder neuer Tag vor dem Nachtlauf). */
+    /**
+     * Beim Öffnen einer Seite: melden, wenn für heute noch nichts gemeldet ist (Kalender gerade erst eingerichtet oder neuer Tag vor dem Nachtlauf),
+     * und alle zehn Minuten nachrechnen. Bricht eine Anfrage zwischen Speichern und Melden ab, weiß der Kalender sonst bis zum nächsten Tag nicht, dass jemand fehlt.
+     */
     public static function nachziehen(): void {
-        if (self::da() && !str_contains((string)@file_get_contents(self::$ordner . '/besetzung.json', false, null, 0, 80), '"von":"' . Urlaub::heute() . '"')) self::melden();
+        if (!self::da()) return;
+        $heute = str_contains((string)@file_get_contents(self::$ordner . '/besetzung.json', false, null, 0, 80), '"von":"' . Urlaub::heute() . '"');
+        clearstatcache(true, self::sperrdatei());
+        if (abs(Zeiten::jetzt() - (int)@filemtime(self::sperrdatei())) >= ($heute ? self::NACHRECHNEN : self::ERNEUT)) self::melden();
     }
+
+    /** Das Modul wird entfernt: Der letzte Stand gälte sonst noch tagelang weiter. */
+    public static function entfernen(): void { @unlink(self::$ordner . '/besetzung.json'); }
 }

@@ -11,7 +11,8 @@ try {
         echo "Personal bereit.\n";
         exit(0);
     }
-    if ($haken === 'remove' || $haken === 'busy') exit(0); // Daten bleiben erhalten
+    if ($haken === 'remove') { \PraxisherzPersonal\Besetzungsplan::entfernen(); exit(0); } // Daten bleiben erhalten
+    if ($haken === 'busy') exit(0);
     if ($haken === 'health') {
         foreach (['pdo_sqlite', 'mbstring', 'sodium'] as $ext) {
             if (!extension_loaded($ext)) { echo "PHP-Erweiterung fehlt: $ext\n"; exit(1); }

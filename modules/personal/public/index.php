@@ -84,7 +84,7 @@ try {
     }
     // Feiertage und Schließtage aus Praxis → Öffnungszeiten merken (schreibt nur bei Änderung oder am neuen Tag).
     if (in_array($rel, ['/urlaub', '/dienstplan', '/hinweise', '/einstellungen', '/'], true) || $rel === '') Urlaub::abgleich($k->verbindung('zeiten'));
-    Besetzungsplan::nachziehen();   // Modul Kalender: am neuen Tag oder gleich nach seiner Einrichtung (sonst nichts)
+    Besetzungsplan::nachziehen();   // Modul Kalender: am neuen Tag oder gleich nach seiner Einrichtung, sonst alle zehn Minuten
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
     $gemerkt = static fn(): ?array => method_exists($k, 'nachrichtGemerkt') ? $k->nachrichtGemerkt(Speicher::$data . '/erinnerung-letzte.json') : null;

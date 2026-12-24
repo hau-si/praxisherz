@@ -146,6 +146,42 @@ check($lesen()['mindest'] === false && $lesen()['knapp'] === [], 'Mindestbesetzu
 $umgebung = [];
 check(!str_contains(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin'), 'unterbesetzt“'), 'ohne Kalender kein Wort davon');
 
+// ---- Abbruch zwischen Speichern und Melden, Schreiben scheitert, Modul entfernt --------------------------------------------------------
+$umgebung = ['PRAXISHERZ_PERSONAL_AUSTAUSCH_KALENDER' => $ordner];
+$start = $jetzt;
+Speicher::pdo()->prepare("INSERT INTO abwesenheiten (mitarbeiter, art, von, bis, halb, status, notiz, login, name, zeit) VALUES (?, 'krank', '2027-01-08', '2027-01-08', '', 'genehmigt', '', '', '', 0)")->execute([(int)$max['id']]);   // gespeichert, nie gemeldet
+$jetzt = $start + 540;
+aufruf($dir, '/personal/hinweise', 'erika', '', 'admin');
+check(!isset($lesen()['weg']['mustermann']['2027-01-08']), 'nicht bei jeder Seite neu gerechnet');
+$jetzt = $start + 600;
+aufruf($dir, '/personal/hinweise', 'erika', '', 'admin');
+check(($lesen()['weg']['mustermann']['2027-01-08'] ?? '') === 'ganz', 'nach einem Abbruch holt spätestens die nächste Abfrage nach zehn Minuten die Meldung nach');
+file_put_contents($datei, substr((string)file_get_contents($datei), 0, 90));
+$jetzt = $start + 1200;
+aufruf($dir, '/personal/hinweise', 'erika', '', 'admin');
+check(($lesen()['weg']['mustermann']['2027-01-08'] ?? '') === 'ganz', 'eine abgeschnittene Datei wird ersetzt');
+unlink($datei);
+mkdir($datei);   // Schreiben scheitert dauerhaft
+Zeiten::$jetzt = $start + 2000;
+Besetzungsplan::nachziehen();
+$sperre = Speicher::$data . '/besetzung.lock';
+clearstatcache();
+check(is_dir($datei) && filemtime($sperre) === $start + 2000, 'Schreiben scheitert: kein Fehler nach außen');
+Zeiten::$jetzt = $start + 2059;
+Besetzungsplan::nachziehen();
+clearstatcache();
+check(filemtime($sperre) === $start + 2000, 'dann nicht bei jeder Seite ein neuer Versuch');
+rmdir($datei);
+Zeiten::$jetzt = $start + 2060;
+Besetzungsplan::nachziehen();
+check(isset($lesen()['weg']['mustermann']['2027-01-08']), 'nach einer Minute wieder gemeldet');
+$entfernen = static fn(string $o): int => proc_close(proc_open([PHP_BINARY, dirname(__DIR__) . '/lib/haken.php', 'remove'], [], $r, null, ['PATH' => '/usr/bin:/bin', 'PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_PERSONAL_AUSTAUSCH_KALENDER' => $o]));
+check($entfernen($ordner) === 0 && !file_exists($datei) && is_file("$dir/daten/personal.db"), 'Modul entfernt: Der Kalender rechnet nicht mit altem Stand weiter, die eigenen Daten bleiben');
+check($entfernen("$dir/gibt-es-nicht") === 0, 'Entfernen ohne Kalender');
+Besetzungsplan::melden();
+$umgebung = [];
+$jetzt = $start;
+
 // ---- Gleichzeitig: Am Ende steht immer der neueste Stand -----------------------------------------------------------------------------
 $kinder = [];
 $code = 'require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . '; PraxisherzPersonal\Urlaub::beantragen(PraxisherzPersonal\Personal::mitarbeiter((int)$argv[1]), ["art" => "krank", "von" => $argv[2], "bis" => $argv[2]], ["login" => "erika", "name" => "x"], true);';
