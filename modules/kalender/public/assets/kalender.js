@@ -347,7 +347,9 @@
       if (eins('[data-kal-smsan]')) eins('[data-kal-smsan]').addEventListener('change', function () { selbst = true; fragen(); });
     }
     alle('[data-kal-sms] input').forEach(function (i) { i.addEventListener('change', fragen); });
-    function wahl() { PH.patientWahl(ziel, { modul: 'kalender', csrf: csrf, auslassen: vergeben, waehlen: function (p) { eintragen(geteilt(p)); }, entfernen: function () { eintragen(null); } }); }
+    /** Gerade gewählt: Die Tabulatortaste geht bei den freien Zeiten weiter, nicht erst durch alle Kacheln des Patientenkopfs. */
+    function weiter() { var f = eins('.kal-formular, .kal-schnell'); if (f) { f.tabIndex = -1; f.focus({ preventScroll: true }); } }
+    function wahl() { PH.patientWahl(ziel, { modul: 'kalender', csrf: csrf, auslassen: vergeben, waehlen: function (p, beimLaden) { eintragen(geteilt(p)); if (!beimLaden) weiter(); }, entfernen: function () { eintragen(null); } }); }
     // Nach dem Vergeben ist die Leiste leer, damit der nächste Anrufer nicht den vorigen Patienten bekommt. Gemerkt wird nur der Zeitpunkt der Wahl: Er bleibt
     // gleich, auch wenn der Zugang zu T2med abläuft; eine neue Wahl oder ein neuer Aufruf hat einen neuen. Nach einem Fehler steht der Patient noch da.
     var MERKER = 'kal-vergeben', merker = function (w) { try { if (w === undefined) return sessionStorage.getItem(MERKER); if (w) sessionStorage.setItem(MERKER, w); else sessionStorage.removeItem(MERKER); } catch (e) { /* ohne sessionStorage */ } return null; };

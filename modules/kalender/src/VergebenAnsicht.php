@@ -145,8 +145,8 @@ final class VergebenAnsicht extends Ansicht {
         $o .= self::zeiten($kennung, Oeffnung::paket($k), $beginn, 0, $trotz) . '<div class="kal-schritt"><h2>Worum geht es?</h2></div>' . ($v && $v['au'] ? '<p class="kal-au-bitte">' . self::ico('info') . 'AU gewünscht. Bitte erfragen, ab wann und wie viele Tage.</p>' : '') . self::angaben($kennung, $v ? ['anlass' => $v['anlass'], 'rezept' => $v['rezept']] : []);
         $handy = '<label>Handynummer <small class="muted">freiwillig</small><input name="handy" type="tel" maxlength="30" autocomplete="off" form="kal-form" data-kal-handy' . ($v && $v['handy'] !== '' ? ' value="' . self::h(self::nr($v['handy'])) . '" data-wieder' : '') . '></label><div data-kal-nummer></div>';
         return '<div class="pk-platz">' . ($v ? self::patientFest($v['patient']) : self::patientPlatz()) . '</div><div class="kal-zwei">' . self::form('vergeben', ['terminart' => $kennung, 'kennung' => bin2hex(random_bytes(16)), 'von_seite' => 'vergeben'] + ($v ? ['vorgang' => $vorgang] : []), self::patientFelder() . $o, 'card kal-formular', ' id="kal-form" data-kal-form')
-            . '<div class="kal-rechts"><section class="card"><h2>Termin</h2>' . self::wann($art) . $handy
-            . ($sms ? self::smsKasten(self::smsText($k, $art, [], 'neu', false), '', '<label class="check"><input type="checkbox" name="sms" value="1" form="kal-form" data-kal-smsan disabled> SMS schicken</label>') : '') . '<div data-kal-meldungen></div>' . self::zettel($k)
+            . '<div class="kal-rechts"><section class="card"><h2>Termin</h2>' . self::wann($art) . $handy . '<div data-kal-meldungen></div>'
+            . ($sms ? self::smsKasten(self::smsText($k, $art, [], 'neu', false), '', '<label class="check"><input type="checkbox" name="sms" value="1" form="kal-form" data-kal-smsan disabled> SMS schicken</label>') : '') . self::zettel($k)
             . '</section><div class="kal-fuss"><button class="primary mit-icon kal-los" form="kal-form">' . self::ico('haken') . '<span>Termin vergeben<small data-kal-wann></small></span></button></div></div></div>';
     }
 

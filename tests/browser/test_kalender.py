@@ -464,6 +464,8 @@ class Kalender(unittest.TestCase):
                 else:
                     s.locator('.pk-platz .pk-raster .pk-k:not(.leer)').first.wait_for()
                     s.locator('.kal-sms small', has_text='Der Anlass steht nie').wait_for()
+                    if breite > 1100:       # die Hinweise zum Patienten stehen über dem Knopf, mindestens ihre erste Zeile ist zu sehen
+                        self.assertLess(s.locator('.kal-rechts .kal-schon').bounding_box()['y'] + 30, s.locator('.kal-fuss').bounding_box()['y'], wo)
                 s.wait_for_timeout(300)
                 self.assertEqual(s.evaluate('scrollY'), 0, wo)
                 kopf, zeiten, knopf = (s.locator(x).bounding_box() for x in ('.pk-platz .patient-karte', '.kal-formular', 'button.kal-los'))
@@ -479,6 +481,48 @@ class Kalender(unittest.TestCase):
                 s.locator('button.kal-los').click()
                 frage = s.locator('.kal-fuss .loeschen-frage').bounding_box()
                 self.assertLessEqual(frage['y'] + frage['height'], unten, wo)
+        self.assertEqual(self.fehler, [])
+
+    def test_c_tastatur_und_spaete_antwort(self):
+        """Nach der Wahl geht es mit der Tabulatortaste bei den freien Zeiten weiter, nicht durch alle Kacheln des Kopfs. Kommt die Auskunft zum vorigen
+        Patienten erst nach dem Wechsel, bleibt sie ohne Wirkung. Eine angefangene SMS im Kopf hindert die Tagesseite am Neuladen."""
+        s = self.seite(1280, 800)
+        s.goto(self.url + '/vergeben')
+        s.keyboard.press('Control+f')
+        s.keyboard.type('Musterm')
+        s.locator('.ph-treffer li[data-i]').first.wait_for()
+        anzahl = [0]
+
+        def spaet(weg):
+            anzahl[0] += 1
+            s.wait_for_timeout(1200 if anzahl[0] == 1 else 50)
+            weg.continue_()
+        s.route('**/kalender/patient', spaet)
+        s.keyboard.press('Enter')
+        s.locator('.pk-platz .patient-karte strong', has_text='Mustermann, Max').wait_for()
+        s.keyboard.press('Tab')
+        self.assertTrue(s.evaluate("!!document.activeElement.closest('.kal-formular')"))
+        self.assertEqual(s.evaluate('scrollY'), 0)
+        s.locator('.pk-platz .pk-weg').click()
+        s.get_by_role('button', name='Von Hand').click()
+        for feld, wert in (('Nachname', 'Beispiel'), ('Vorname', 'Nora'), ('Geburtsdatum', '07.08.1991')):
+            s.get_by_label(feld).first.fill(wert)
+        s.keyboard.press('Enter')
+        s.locator('.pk-platz .patient-karte strong', has_text='Beispiel, Nora').wait_for()
+        s.wait_for_timeout(1800)
+        s.unroute_all(behavior='ignoreErrors')
+        self.assertEqual(anzahl[0], 2)
+        self.assertEqual((s.locator('[data-kal-handy]:visible').input_value(), s.locator('.kal-schon').count(), s.locator('[data-kal-smsan]').is_checked()), ('', 0, False))
+        self.assertEqual(s.locator('[data-kal-feld]').evaluate_all('f => f.map(x => x.value)'), ['Beispiel', 'Nora', '1991-08-07', ''])
+        # Schnellleiste: genauso
+        s.goto(self.url + '/')
+        s.locator('.pk-platz .pk-weg').click()
+        self.waehlen(s, '.pk-platz')
+        s.keyboard.press('Tab')
+        self.assertTrue(s.evaluate("!!document.activeElement.closest('.kal-schnell')"))
+        s.locator('.pk-platz [data-pk-kachel="sms"]').click()
+        s.locator('.pk-platz .pk-feld textarea').wait_for()
+        self.assertTrue(s.evaluate("!!document.querySelector('main .patient-karte .pk-feld:not([hidden])')"))     # daran erkennt es kalender.js
         self.assertEqual(self.fehler, [])
 
     def test_9_nach_einem_fehler_nichts_vom_vorigen_patienten(self):

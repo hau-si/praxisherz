@@ -1,7 +1,7 @@
 /* Kalender: Tagesliste, Woche, Vergeben, Einstellungen. Farben und Schriftstufen wie in core.css; --pf = Farbe der Terminart (Klassen pf-1 … pf-20 der Basis). */
 main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 main.modul [hidden] { display: none; }
-.seitenkopf .start-tools a.ib.haupt { width: 40px; height: 40px; }
+@media not all and (min-width: 761px) and (max-width: 1200px) { .seitenkopf .start-tools a.ib.haupt { width: 40px; height: 40px; } }      /* dazwischen so hoch wie die anderen Knöpfe, damit der Patientenkopf überall gleich hoch beginnt */
 .kal-leer { margin-bottom: 16px; } .kal-leer .leerstand { padding: 40px 24px; background: #ffffff; } .kal-leer p.leerstand .button svg { color: inherit; }
 .kal-hinweis { display: flex; gap: 12px; align-items: flex-start; margin: 0 0 14px; padding: 12px 16px; border: 1px solid #ecd28a; border-radius: 12px; background: #fff8e6; font-size: 14px; }
 .kal-hinweis > svg { flex: none; width: 20px; height: 20px; color: #886100; }
@@ -23,6 +23,7 @@ main.modul [hidden] { display: none; }
 .kal-schon { margin: 10px 0 0; padding: 9px 12px; border: 1px solid #ecd28a; border-radius: 10px; background: #fff8e6; font-size: 14px; }
 /* „Woche“ zeigt den Patientenkopf nur mit einem gewählten Patienten */
 .kal-nur-mit:not(:has(.ph-wahl-karte)) { display: none; }
+[data-kal-patient] ~ :is(p.error, p.notice) { margin: 10px 0 0; }      /* „Bitte zuerst den Patienten wählen“ */
 /* Chips mit Feld darin: antippen, die Farbe folgt dem Feld */
 .vg-chips .kal-chip, .kal-arten .vg-chip { display: inline-flex; align-items: center; gap: 6px; margin: 0; min-height: 30px; padding: 4px 12px; font-size: 13px; }
 .kal-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; padding: 0; min-height: 0; }
@@ -106,8 +107,10 @@ main.modul [hidden] { display: none; }
 /* Vergeben, verlegen, Angaben */
 .kal-zwei { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: 16px; align-items: start; } .kal-zwei .card { margin: 0; }
 /* Rechts der Termin; der Knopf bleibt unten im Bild stehen, auch wenn die Angaben länger sind als das Fenster */
-.kal-rechts { position: sticky; top: 12px; min-width: 0; } .kal-rechts > .card { display: flow-root; overflow: visible; padding-bottom: 0; border-bottom: 0; border-radius: 16px 16px 0 0; }
-.kal-fuss { position: sticky; bottom: 0; z-index: 4; padding: 12px 24px 16px; border: 1px solid #dce5e2; border-radius: 0 0 16px 16px; background: #ffffff; } .kal-fuss p { margin: 12px 0 0; text-align: center; } .kal-fuss button small { display: none; }
+.kal-rechts { position: sticky; top: 12px; min-width: 0; } .kal-rechts > .card { display: flow-root; overflow: visible; padding-bottom: 8px; border-bottom: 0; border-radius: 16px 16px 0 0; }
+.kal-fuss { position: sticky; bottom: 0; z-index: 4; padding: 12px 24px 16px; border: 1px solid #dce5e2; border-radius: 0 0 16px 16px; background: #ffffff; } .kal-fuss p { margin: 12px 0 0; text-align: center; } .kal-fuss button small { display: none; font-size: 13px; font-weight: 400; color: inherit; }
+:is(.kal-formular, .kal-schnell):focus { outline: none; }      /* Ziel nach der Wahl des Patienten, kein Bedienelement */
+@media (max-width: 1250px) { .kal-fuss button small:not(:empty) { display: block; } }      /* wenig Platz unter dem Kopf: Der Knopf nennt die gewählte Zeit */
 .kal-schritt { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin: 24px 0 12px; } .kal-schritt h2 { margin: 0; font-size: 18px; } .kal-formular > .kal-schritt:first-of-type { margin-top: 0; }
 .kal-zeiten { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; } .kal-zeiten > p { grid-column: 1 / -1; margin: 0; }
 .kal-zeit { position: relative; display: block; margin: 0; padding: 12px 16px; border: 1px solid #b9c7c3; border-radius: 12px; background: #ffffff; cursor: pointer; } .kal-zeit:hover { background: #f1f5f4; }
@@ -160,7 +163,7 @@ html.kal-gross .kal-gross-fuss { position: sticky; bottom: 0; display: flex; fle
 /* Einspaltig: Der Knopf schwebt unten im Bild und nennt die gewählte Zeit, bis er seinen Platz am Ende erreicht */
 @media (max-width: 1100px) {
   .kal-zwei { display: flex; flex-direction: column; align-items: stretch; } .kal-rechts { display: contents; } .kal-rechts > .card { padding-bottom: 24px; border-bottom: 1px solid #dce5e2; border-radius: 16px; }
-  .kal-fuss { bottom: 8px; display: flex; align-items: center; gap: 16px; padding: 8px 10px; border-radius: 16px; box-shadow: 0 4px 16px rgba(32, 60, 67, .18); } .kal-fuss p { order: -1; margin: 0; } .kal-fuss button.kal-los { flex: 1; width: auto; min-height: 48px; } .kal-fuss button small { display: block; font-size: 13px; font-weight: 400; color: inherit; } .kal-fuss button small:empty { display: none; }
+  .kal-fuss { bottom: 8px; display: flex; align-items: center; gap: 16px; padding: 8px 10px; border-radius: 16px; box-shadow: 0 4px 16px rgba(32, 60, 67, .18); } .kal-fuss p { order: -1; margin: 0; } .kal-fuss button.kal-los { flex: 1; width: auto; min-height: 48px; }
 }
 @media (max-width: 1000px) { .kal-schnell { grid-template-columns: minmax(0, 1fr); } .kal-schnell > .kal-wann, .kal-schnell .kal-knoepfe { grid-column: 1; } .kal-schnell .kal-knoepfe { justify-content: flex-start; flex-wrap: wrap; } }
 @media (max-width: 900px) {

@@ -131,9 +131,9 @@ class PatientenkopfLage(unittest.TestCase):
         self.assertEqual(m['voll'], [], f'{wo}: Wort läuft aus der Kachel')
 
     def test_gleiche_stelle_am_pc(self):
-        """1440 und 1280 Punkt: gleiches x und y, gleiche Breite; der Kopf ist so breit wie der Seitenkopf und steht 14 px darunter.
+        """1440, 1280 und 1024 Punkt: gleiches x und y, gleiche Breite; der Kopf ist so breit wie der Seitenkopf und steht 14 px darunter.
         In Dokumente zählen nur x und y (die Seiten dort dürfen breiter sein)."""
-        for breite in (1440, 1280):
+        for breite in (1440, 1280, 1024):
             lagen = {}
             for patient in (False, True):
                 for _, name, wo, m in self.messungen(breite, patient):
