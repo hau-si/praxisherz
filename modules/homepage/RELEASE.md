@@ -1,5 +1,10 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.62
+
+- **Plugin 0.17.0:** Der Absage-Link aus der SMS geht auch für Termine, die das Team vergibt, selbst wenn die Online-Buchung und die Online-Anfrage ausgeschaltet sind.
+- Nicht mit echtem WordPress geprüft.
+
 ## 0.1.0-beta.61
 
 - **Plugin 0.16.0: Akuttermin online buchen.** Im Fenster der Online-Anfrage steht „Ich bin akut krank“ mit der nächsten freien Zeit. Drei Schritte: worum es geht, Zeit, für wen. Bestätigt wird per SMS, mit Link zum Absagen.

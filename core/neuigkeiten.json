@@ -1,5 +1,46 @@
 [
   {
+    "version": "0.22.0-beta.490",
+    "punkte": [
+      {
+        "titel": "Neuer Patientenkopf",
+        "text": "In jedem Modul an derselben Stelle: Name und Notiz, darunter gleich große Kacheln mit Symbol. Offene Abfragen sind gelb; antippen, beantworten, fertig.",
+        "link": "",
+        "modul": ""
+      },
+      {
+        "titel": "Zeit sperren",
+        "text": "Teambesprechung oder Hausbesuch: einmal oder jede Woche sperren, dort vergibt niemand mehr einen Termin.",
+        "link": "/kalender/",
+        "modul": "kalender"
+      },
+      {
+        "titel": "Wir liegen zurück",
+        "text": "Verzug antippen und auf Wunsch alle, die heute noch kommen, per SMS informieren.",
+        "link": "/kalender/",
+        "modul": "kalender"
+      },
+      {
+        "titel": "Namen ausblenden",
+        "text": "Steht jemand am Tresen, macht das Auge in der Tagesliste alle Namen unsichtbar.",
+        "link": "/kalender/",
+        "modul": "kalender"
+      },
+      {
+        "titel": "Luft lassen",
+        "text": "Nach einigen Terminen bleibt eine Zeit frei, damit Sie Rückstand aufholen. Einschalten unter Terminzeiten.",
+        "link": "/kalender/einstellungen",
+        "modul": "kalender"
+      },
+      {
+        "titel": "Absage-Link in jeder Termin-SMS",
+        "text": "Auch bei Terminen, die Ihr Team vergibt, sagen Patienten per Link ab. Die Zeit wird sofort wieder frei.",
+        "link": "/kalender/einstellungen#online",
+        "modul": "kalender"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.489",
     "punkte": [
       {

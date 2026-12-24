@@ -1,5 +1,12 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.165
+
+- **Neuer Patientenkopf** (wie in allen Modulen): eine Zeile mit Name, Geburtsdatum und Notiz, darunter gleich große Kacheln mit Symbol. Weiß = etwas tun, Farbe = Stand einer Abfrage.
+  Eine offene Abfrage antippen öffnet ihre Frage in einem Band darunter; nach der Antwort kommt die nächste. Er steht überall an derselben Stelle, direkt unter dem Seitenkopf. Braucht die Basis ab 0.22.0-beta.490.
+- Behoben: Die Abfrage „Rechnung“ (künftig per Post) fehlte, sobald der Versandweg schon am Namen stand.
+- Beim Wechsel der Rechnung steht der Patient sofort im Kopf, die Liste darunter springt nicht mehr.
+
 ## 2.3.4-beta.164
 
 - Freie Kartenzahlungen nennen SumUp nur noch eine Nummer statt der Leistung. Die Leistung steht in der Kasse unter „Vorgänge“.

@@ -1,5 +1,17 @@
 # Kalender – Release-Notizen
 
+## 0.1.0-beta.5
+
+- **Patientenkopf wie in allen Modulen** bei „Termin vergeben“: ganze Breite direkt unter dem Seitenkopf, die freien Zeiten darunter.
+- **Zeit sperren**, einmal oder jede Woche, mit kurzem Grund. Vergebene Termine bleiben; online angebotene Zeiten werden zurückgeholt.
+- **Luft lassen:** nach je 3 bis 12 Terminen bleibt eine Zeit frei (Einstellungen → Terminzeiten, Vorgabe aus). Das Team kann sie mit einem Haken trotzdem vergeben.
+- **Namen ausblenden:** das Auge in Tag und Woche macht alle Namen und Angaben unsichtbar, bis man wieder klickt. Gilt nur für die Seiten des Kalenders.
+- **Wir liegen zurück:** Verzug für heute eintragen, auf Knopfdruck eine neutrale SMS an alle, die noch kommen; wer keine bekommt, steht unter „Bitte anrufen“. Ändert sich der Verzug, gehen alte SMS nicht mehr hinaus.
+- **Warum nicht online?** An jeder freien Zeit steht ein Wort, z. B. „bleibt fürs Team“; Antippen zeigt den Satz dazu. Nur fürs Team.
+- **Uhrzeit der Freigabe:** Zeiten für den nächsten Termintag gehen am Abend vorher ab 18 Uhr online, sofort oder erst am selben Tag. Eine schon eingeschaltete Online-Buchung bleibt bei „sofort“.
+- **Absage-Link auch in der SMS für Termine des Teams**, sobald auf der Homepage das Plugin ab 0.17.0 läuft (Schalter unter Einstellungen → Online buchen). Reicht der Platz nicht, entfällt der Hinweissatz.
+- Datenbank Fassung 5. Nicht mit echter SMS, echter Homepage oder auf der VM geprüft.
+
 ## 0.1.0-beta.4
 
 - **Akuttermine online buchen** (Einstellungen → Online buchen, Vorgabe aus): Patienten nehmen auf der Homepage selbst eine freie Akutzeit und sagen sie über den Link in der SMS ab.

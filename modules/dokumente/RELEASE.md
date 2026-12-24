@@ -1,5 +1,12 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.84
+
+- **Neuer Patientenkopf** (wie in allen Modulen): eine Zeile mit Name, Geburtsdatum und Notiz, darunter gleich große Kacheln mit Symbol. Weiß = etwas tun, Farbe = Stand einer Abfrage.
+  Eine offene Abfrage antippen öffnet ihre Frage in einem Band darunter; nach der Antwort kommt die nächste. Er steht überall an derselben Stelle, direkt unter dem Seitenkopf. Braucht die Basis ab 0.22.0-beta.490.
+- Ohne Patient steht an derselben Stelle die Suche im Verzeichnis, auch bei Werbung, E-Mails ohne Patient und im Fax-Entwurf.
+- Behoben: Am schmalen Tablet ließ sich die Seite seitlich schieben.
+
 ## 0.1.0-beta.83
 
 - „Befund mitteilen“, Merkblätter und Antworten aus dem E-Mail-Archiv fragen nach, wenn die Nummer oder Adresse beim Patienten noch nicht hinterlegt oder bestätigt ist.

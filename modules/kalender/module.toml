@@ -4,7 +4,7 @@
 [module]
 id = "kalender"
 name = "Kalender"
-version = "0.1.0-beta.4"
+version = "0.1.0-beta.5"
 core_api = "19"
 description = "Termine der Praxis: Akuttermine und andere Terminarten vergeben, verlegen und absagen, mit Tagesliste, Bestätigung per SMS und Schutz vor doppelter Vergabe."
 

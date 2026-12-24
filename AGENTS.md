@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.489 (Agent 2.29.0), Dokumente (`dokumente`) 0.1.0-beta.83, Sono (`sono`) 0.1.0-beta.59, Personal (`personal`) 0.1.0-beta.76, Fragebogen (`fragebogen`) 0.1.0-beta.112, Briefkasten 0.1.0-beta.30, Lizenzserver 0.1.0-beta.23, Kasse (`kasse`) 2.3.4-beta.164, Terminzettel 1.3.0-beta.55, Signatur 0.1.0-beta.115, Telefon 0.1.0-beta.214, QM (`qm`) 0.1.0-beta.35, Aufgaben (`tasks`) 0.1.0-beta.57, Homepage (`homepage`) 0.1.0-beta.61, Kalender (`kalender`) 0.1.0-beta.4, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.490 (Agent 2.29.0), Dokumente (`dokumente`) 0.1.0-beta.84, Sono (`sono`) 0.1.0-beta.60, Personal (`personal`) 0.1.0-beta.76, Fragebogen (`fragebogen`) 0.1.0-beta.113, Briefkasten 0.1.0-beta.30, Lizenzserver 0.1.0-beta.23, Kasse (`kasse`) 2.3.4-beta.165, Terminzettel 1.3.0-beta.55, Signatur 0.1.0-beta.116, Telefon 0.1.0-beta.215, QM (`qm`) 0.1.0-beta.35, Aufgaben (`tasks`) 0.1.0-beta.57, Homepage (`homepage`) 0.1.0-beta.62, Kalender (`kalender`) 0.1.0-beta.5, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -73,6 +73,8 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 - **Stufe 2 = Termin am Anliegen (Telefon beta.213, Kalender beta.2, Basis beta.487):** Der Kalender vergibt, das Telefon zieht nach. Austauschordner `kalender_telefon` (Übergabe mit Code 120 s, Standdatei je Anliegen ohne Patientendaten; Format in `docs/MODUL-SCHNITTSTELLE.md` „Termin am Anliegen“). Telefon glaubt nur der Standdatei, nie dem Browser. `src/Anliegen.php`, `src/Wunsch.php`, `src/Bon.php`; je Anliegen höchstens ein lebender Termin (eindeutiger Index, Kalender-DB 2). Ein anderes Modul aus dem Browser aufrufen nur über `Praxisherz.modul` (`core.js`). SMS ist immer vorgewählt, nur den Zettel merkt sich der Browser.
 - **Wortlaut der SMS (Kalender beta.3):** ganze Sätze, einzige Stelle `Nachricht::text`; Tag und Uhrzeit über `Zeit::satz` („Montag, 4. Januar um 11:00 Uhr“), im Browser `satzZeit` in `kalender.js` gleich halten. Nie abgekürzte Tage mit „.,“ in Nachrichten an Patienten (Wunsch des Nutzers).
 - **Stufe 3 = Akuttermin online (Kalender beta.4, Homepage beta.61 mit Plugin 0.16.0, Basis beta.489; Vorgabe aus):** Regel „Nach außen immer gleich“: Text, Dauer und SMS verraten nie, ob jemand Patient ist (Test `online_gleich.php`). Kalender `src/Online.php` (Angebot, jede angebotene Zeit gehört bis zur Bestätigung der Homepage), `src/Woerter.php`, Dienst `praxisherz-kalender-online`; Homepage reicht nur Verschlüsseltes durch. SMS `Nachricht::onlineText` (Länge mit längstem Tag gerechnet). Alle anderen Termine laufen über den Link der Einstellung „Terminbuchung“ (Wunsch des Nutzers). Direktlinks `?anfrage=akut|kontakt` nur im Browser ausgewertet. Links im Google-Profil kann die Schnittstelle laut Google-Hilfe nicht setzen.
+- **Kalender im Alltag (Kalender beta.5, Homepage beta.62 mit Plugin 0.17.0, Basis beta.490; „Ja mach weiter gute Ideen“):** `Zeitsperre` (einmal/jede Woche), Luft (fest je Tag und Zeitraum, nie Vorschlag, nie online), Verzug
+  (`Verzug`, SMS mit Frist über `smsSenden(…, $warten, $frist)`), Gründe an freien Zeiten (nur intern, nie in `soll.json`), Freigabe-Uhrzeit, `Absagelink`, Namen ausblenden (`public/assets/vorab.js` im Kopf). Bestände alter Fassungen: `modules/kalender/tests/bestand`.
 - Nächste Stufen: Verschieben durch den Patienten, Telefonmenü. **Nach außen immer dieselbe Antwort, gleich ob der Patient bekannt ist.** Keine Videosprechstunde (in T2med).
 
 ### Was Nachrichten verraten dürfen (Basis beta.486, Telefon beta.212, Fragebogen beta.111, Briefkasten beta.30, Homepage beta.58 mit Plugin 0.15.0; vom Nutzer bestätigt 24.12.2026)
@@ -868,6 +870,11 @@ Teile dieses Abschnitts ersetzen ältere Angaben. Nur Tests und Chromium, nicht 
 - Agent: `client.json`/Sollzustand `aktionen` statt `kontexte` (seit Agent 2.9.1 verbindet er sich auch mit einer `client.json` ohne Aktionen, sonst bekäme er den neuen Sollzustand nie); registriert nur noch `praxisherz` und entfernt unter Windows alte `praxisherz-*`-Schlüssel (`Plattform.Schemata`, einmal je Agentstart). Query-Namen ohne Rücksicht auf Groß-/Kleinschreibung.
 - Telefon: kein Laden des Telefonverzeichnisses aus T2med mehr (T2med bietet keine Abfrage geänderter Patienten; Wahl des Nutzers: nur CSV-Import).
 - Git-Historie am 15.12.2026 ohne Demo-Schlüssel neu geschrieben (Wunsch von T2med; alle Commit-IDs bis dahin geändert, nur noch Branches `main` und `beta`; alte Klone nicht mehr benutzen). Zahlungskennung der Kasse entfernt (Kasse beta.132, Wahl des Nutzers). Offen: Anlage 2 Fassung 0.2 (liegt nicht im Repository).
+
+### Patientenkopf Entwurf B, überall gleiche Lage (Basis beta.490 und alle Module mit Patient; Wahl des Nutzers 24.12.2026)
+
+- Karte über die ganze Breite direkt unter dem Seitenkopf: Behälter `pk-platz`, Streifen daran `pk-anhang`, Platz beim Laden `pk-gleich`, knappe Form `knapp`; ohne Patient die leere Karte mit Suche. Kacheln in fester Reihenfolge, genau ein Frageband offen.
+  Regeln in `docs/MODUL-GESTALTUNG.md`. **Neue Seite mit Patient ⇒ genauso und in `tests/browser/test_patientenkopf_lage.py` eintragen.** Ältere Angaben hier zur Lage „rechts oben“ sind überholt.
 
 ### Patientenkarte nach Quelle (Basis beta.315, Kasse beta.130, Signatur beta.89, Sono beta.35, Fragebogen beta.70, Telefon beta.112, Dokumente beta.19; Wahl des Nutzers 14.12.2026: Entwurf A, „alle Module anpassen“)
 
