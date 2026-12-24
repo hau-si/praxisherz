@@ -334,6 +334,7 @@ vorlagen=/opt/praxisherz/core/current/installer/vorlagen
 install -m 0644 "$vorlagen/tmpfiles-praxisherz.conf" /etc/tmpfiles.d/praxisherz.conf
 if [ -n "$nosystemd" ]; then
   install -d -m 0755 -o root -g root /run/praxisherz; install -d -m 0750 -o ph-core -g www-data /run/praxisherz/core
+  install -d -m 0700 -o ph-core -g ph-core /run/praxisherz/probelesen
 else
   systemd-tmpfiles --create /etc/tmpfiles.d/praxisherz.conf
 fi
@@ -347,6 +348,7 @@ install -m 0644 "$vorlagen/praxisherz-zertifikat.service" "$vorlagen/praxisherz-
   "$vorlagen/praxisherz-verbindungen.path" "$vorlagen/praxisherz-verbindungen-anwenden.service" "$vorlagen/praxisherz-ablage.service" "$vorlagen/praxisherz-ablage.timer" "$vorlagen/praxisherz-ablage-lauschen.service" "$vorlagen/praxisherz-ablage-lauschen.timer" \
   "$vorlagen/praxisherz-nachrichten.service" "$vorlagen/praxisherz-nachrichten.timer" "$vorlagen/praxisherz-ki.service" \
   "$vorlagen/praxisherz-t2med-geraet.service" "$vorlagen/praxisherz-t2med-geraet.timer" \
+  "$vorlagen/praxisherz-akte-probe.path" "$vorlagen/praxisherz-akte-probe.service" \
   "$vorlagen/praxisherz-google-beitraege.timer" "$vorlagen/praxisherz-google-beitraege.service" "$vorlagen/praxisherz-google-beitraege-auffrischen.service" "$vorlagen/praxisherz-google-beitraege-auffrischen.timer" \
   "$vorlagen/praxisherz-guthaben.service" "$vorlagen/praxisherz-guthaben.timer" \
   "$vorlagen/praxisherz-platz.service" "$vorlagen/praxisherz-platz.timer" \
@@ -381,7 +383,7 @@ if [ -z "$nosystemd" ]; then
   systemctl disable --now "php$phpv-fpm.service" >/dev/null 2>&1 || true
   systemctl enable --now praxisherz-core-php.service praxisherz-zertifikat.timer praxisherz-firewall.path
   systemctl enable praxisherz-firewall.service praxisherz-update-start.service
-  systemctl enable --now praxisherz-update.path praxisherz-update-pruefen.timer praxisherz-lizenz.path praxisherz-lizenz.timer praxisherz-verbindungen.path praxisherz-ablage.timer praxisherz-ablage-lauschen.timer praxisherz-nachrichten.timer praxisherz-ki.service praxisherz-sicherung.path praxisherz-sicherung.timer praxisherz-ueberblick.path praxisherz-ueberblick.timer praxisherz-drucker.path praxisherz-drucker.timer praxisherz-servername.path praxisherz-neustart.path praxisherz-module.path praxisherz-module-pruefen.timer praxisherz-t2med-geraet.timer praxisherz-module-auto.timer praxisherz-aushang.timer praxisherz-patienten.path praxisherz-recall.timer praxisherz-google-beitraege.timer praxisherz-google-beitraege-auffrischen.timer praxisherz-guthaben.timer praxisherz-platz.timer
+  systemctl enable --now praxisherz-update.path praxisherz-update-pruefen.timer praxisherz-lizenz.path praxisherz-lizenz.timer praxisherz-verbindungen.path praxisherz-ablage.timer praxisherz-ablage-lauschen.timer praxisherz-nachrichten.timer praxisherz-ki.service praxisherz-sicherung.path praxisherz-sicherung.timer praxisherz-ueberblick.path praxisherz-ueberblick.timer praxisherz-drucker.path praxisherz-drucker.timer praxisherz-servername.path praxisherz-neustart.path praxisherz-module.path praxisherz-module-pruefen.timer praxisherz-t2med-geraet.timer praxisherz-akte-probe.path praxisherz-module-auto.timer praxisherz-aushang.timer praxisherz-patienten.path praxisherz-recall.timer praxisherz-google-beitraege.timer praxisherz-google-beitraege-auffrischen.timer praxisherz-guthaben.timer praxisherz-platz.timer
   # Die frühere Pfad-Einheit der Google-Beiträge bemerkte Aufträge in den Unterordnern der Module nicht; jetzt sieht ein Zeitgeber jede Minute nach.
   systemctl disable --now praxisherz-google-beitraege.path >/dev/null 2>&1 || true
   rm -f /etc/systemd/system/praxisherz-google-beitraege.path

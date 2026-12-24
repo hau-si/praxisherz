@@ -2130,3 +2130,10 @@ a.pu-z:hover, a.pu-z:focus-visible { background: var(--gruen-1); }
   .hb-auto .vg-zeile.aktiv { background: var(--weiss); } .hb-auch button { min-height: 44px; }
   .hb-danach li { flex-wrap: wrap; } .hb-danach li form, .hb-danach li button { width: 100%; } .hb-danach li button { min-height: 44px; } .hb-hinweis button { min-height: 44px; flex: 1; }
 }
+
+/* Einrichtung → T2med → Akte probelesen */
+.ap-nur { padding: 10px 14px; border-radius: 10px; background: var(--gelb-2); color: var(--gelb-6); font-weight: 600; } .ap-form { max-width: 900px; } .ap-form > label.check { margin: 6px 0 16px; }
+.ap-fragen { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 12px 0; }
+.ap-frage { padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; } .ap-frage p { margin: 0 0 6px; overflow-wrap: anywhere; } .ap-frage p:last-child { margin: 0; }
+.ap-gruppe .ap-titel { overflow-wrap: anywhere; } .ap-gruppe > summary .muted { font-weight: 400; } .ap-gruppe pre { margin: 0 0 8px; font-family: inherit; font-size: 14px; overflow-wrap: anywhere; }
+.ap-zeit { margin: 10px 0 4px; font-weight: 650; }

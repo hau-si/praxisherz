@@ -36,6 +36,7 @@ from pathlib import Path
 
 from . import manifest
 from . import ablage
+from . import akte_probe
 from . import t2med_geraet
 from . import uebersetzung_lokal
 from . import virenschutz
@@ -1071,7 +1072,9 @@ def geraet_verteilen(config: dict, token: str | None = None) -> None:
 
 
 def geraet_lauf() -> None:
-    """Minütlicher Lauf (praxisherz-t2med-geraet.timer): laufende Anmeldung abfragen, Zugangstoken rechtzeitig erneuern."""
+    """Minütlicher Lauf (praxisherz-t2med-geraet.timer): laufende Anmeldung abfragen, Zugangstoken rechtzeitig erneuern.
+    Zuerst löscht er liegen gebliebene Ergebnisse von „Akte probelesen“ (akte_probe, spätestens nach 10 Minuten)."""
+    akte_probe.aufraeumen()
     with sperre():
         config = load()
         g, t2 = config.get('t2med_geraet'), config.get('t2med')
