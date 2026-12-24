@@ -30,6 +30,23 @@ final class Ablaeufe {
     public const LOESCH_MAX = 365;
     public const MAX_OFFEN = 200;
 
+    /** Schritte, die in beiden Pflegeheim-Abläufen gleich lauten. */
+    private const PFLEGEHEIM_SOFORT = ['titel' => 'Sofort zu Unzeiten oder aus der Sprechstunde? 01411 oder 01412', 'art' => 'haken', 'hinweis' => 'Dringend und sofort '
+        . 'nach Bestellung. 01411 (469 Punkte): Mo–Fr 19–22 Uhr; Sa, So, Feiertag, 24.12., 31.12. 7–19 Uhr. 01412 (626): 22–7 Uhr, an '
+        . 'diesen Tagen 19–7 Uhr, oder Sprechstunde unterbrochen. Im Heim bringt 01415 mehr als 01411. Unklar: 01412 statt 01415, das '
+        . 'sagt nur die KVB 2012.'];
+    private const PFLEGEHEIM_GESPRAECH = ['titel' => 'Gespräch 03230', 'art' => 'haken', 'hinweis' => '128 Punkte je volle 10 Minuten mit Patient oder Bezugsperson, bei '
+        . 'schwerer Krankheit. Neben anderen Leistungen am selben Termin mindestens 10 Minuten länger, Dauer notieren. Budget der '
+        . 'Praxis: 64 Punkte je Behandlungsfall. Nicht im Notfall oder Bereitschaftsdienst, nicht neben 03370, 03372, 03373.'];
+    private const PFLEGEHEIM_PALLIATIV = ['titel' => 'Palliativpatient: Ersterhebung 03370', 'art' => 'haken', 'hinweis' => '341 Punkte, einmal in vier Quartalen; schon '
+        . 'abgerechnet: abhaken. Nur bei unheilbarer, fortschreitender Krankheit mit einer Lebenserwartung von Tagen, Wochen oder '
+        . 'Monaten. Untersuchung, Wille des Patienten und Behandlungsplan dokumentieren. Nicht neben 03100, 03220, 03230, 03360, '
+        . '03362.'];
+    private const PFLEGEHEIM_PALLIATIV_BESUCH = ['titel' => 'Palliativpatient: Zuschlag 03372 oder 03373 zum Besuch', 'art' => 'haken', 'hinweis' => 'Zu 01410/01413: 03372 '
+        . '(124 Punkte je volle 15 Minuten, bis 620 am Tag). Zu 01411/01412/01415: 03373 (124 je Besuch). Nicht bei '
+        . 'SAPV-Vollversorgung, nicht neben 03100, 03220, 03230, 03360, 03362. Nur nach Anlage 30 stattdessen 37305/37306 '
+        . 'möglich, das sperrt im Quartal 37100–37120.'];
+
     /**
      * Mitgelieferte Abläufe (Wunsch des Nutzers 11.12.2026). Jeder wird einmal angelegt (Merkliste „ablauf_muster“, Gelöschte kommen nicht wieder)
      * und lässt sich unter „Abläufe“ neu hinzufügen. Quellen der Rechnung = Nummern der Schritte (ab 0).
@@ -66,6 +83,94 @@ final class Ablaeufe {
                 ['titel' => 'Patientenerklärung 1x kopieren', 'art' => 'haken', 'hinweis' => 'Erst nach Stempel und Unterschrift des Arztes.'],
                 ['titel' => 'Heute an die AOK Bayern senden', 'art' => 'haken', 'hinweis' => 'Original der Patientenerklärung und eine Kopie des Nachweises. Nicht bis zur Quartalsabrechnung warten.'],
                 ['titel' => 'Kopien ablegen', 'art' => 'haken', 'hinweis' => 'Kopie der Patientenerklärung und zweite Kopie des Nachweises, 2 Jahre aufbewahren.'],
+            ],
+        ],
+        // Wunsch des Nutzers 24.12.2026. Zwei Abläufe, weil der erste Kontakt nur einmal im Quartal vorkommt und jeder weitere Besuch wieder von vorn beginnt.
+        // Jede Ziffer am EBM 1/2027 der KBV gelesen (Abschnitte 1.4, 3.2.1, 3.2.2, 3.2.4, 3.2.5, 37.2, 37.3, 38), Zone, 99039 und 99600 an den Merkblättern der KVB (Juli und
+        // Oktober 2026). Nur Punkte, keine Eurobeträge. „Unklar:“ = nicht sicher belegt. Weitere Patienten im Heim: Vorgabe 01413, ein Stockwerk ist nie ein Grund für 01410.
+        // Neuer EBM => alle Zahlen in beiden Abläufen neu prüfen.
+        // Der Artikel aus „Der Hausarzt“ 18/2020, auf den sich der Auftrag bezieht, lag beim Schreiben nicht vor: Auswahl und Reihenfolge der Schritte sind damit nicht abgeglichen.
+        'pflegeheim-erstkontakt' => [
+            'titel' => 'Pflegeheim: Erstkontakt im Quartal',
+            'hinweis' => 'Beim ersten Arztkontakt im Quartal, je Patient einmal. Weitere Besuche: Ablauf „Verlauf im selben Quartal“. Nur Kassenpatienten ohne HZV. Stand EBM '
+                . '1/2027 und KVB 2026, Werte in Punkten. „Nicht neben“ steht im EBM ohne Zeitraum. Was nicht zutrifft, abhaken. „Unklar“ bitte mit der KV klären.',
+            'intervall' => 'bedarf', 'mit_nummer' => true,
+            'schritte' => [
+                ['titel' => 'Versicherung und Kooperationsvertrag klären', 'art' => 'haken', 'hinweis' => 'HZV oder privat: Durchgang verwerfen und nach HZV-Vertrag bzw. '
+                    . 'GOÄ abrechnen. Kooperationsvertrag nach § 119b SGB V mit diesem Heim, der KV nachgewiesen? Nur dann gelten 37100, 37102, 37105, 37113 und 37120.'],
+                ['titel' => 'Versichertenpauschale 03000', 'art' => 'haken', 'hinweis' => 'Einmal im Quartal bei persönlichem Arztkontakt. Alter 18–53: 114 Punkte, 54–74: '
+                    . '148, ab 75: 200. Die nächsten zwei Schritte sagen, wann stattdessen 03030 oder 03100 gilt; im selben Quartal nur eine davon. Hat Ihre Praxis im '
+                    . 'Vorquartal 03100 abgerechnet: weder 03000 noch 03030.'],
+                ['titel' => 'Einziger Kontakt ein ungeplanter Besuch? 03030 statt 03000', 'art' => 'haken', 'hinweis' => '77 Punkte, laut EBM höchstens zweimal im Quartal. '
+                    . 'Gilt, wenn der einzige Kontakt ein ungeplanter Besuch nach 01411, 01412 oder 01415 ist. Folgt ein geplanter Kontakt: 03000 statt 03030 (Folgerung '
+                    . 'aus dem EBM). Unklar: 03030 werktags tagsüber, die Überschrift im EBM nennt nur Unzeiten.'],
+                ['titel' => 'Versorgungspauschale 03100 statt 03000 prüfen', 'art' => 'haken', 'hinweis' => '356 Punkte, ab 54 Jahren 403. Pflicht, wenn alles zutrifft: '
+                    . 'Alter 18–74, nur eine chronische Krankheit (Schilddrüse, Blutfette, Hochdruck, Gicht; feste Codes), ein Medikament dafür, Kontakt in drei von vier '
+                    . 'Quartalen, zwei persönlich. Quartal danach: 88230, nur bei intensivem Bedarf 03110.'],
+                ['titel' => 'Besuchsziffer 01410 oder 01415', 'art' => 'haken', 'hinweis' => 'Wegen der Erkrankung, nicht dringend: 01410 (212 Punkte). Dringend und noch '
+                    . 'am Tag der Bestellung ausgeführt, Heim mit Pflegepersonal: 01415 (546 Punkte). Je Besuch nur eine Besuchsziffer; weitere Patienten derselben Runde: '
+                    . '01413, siehe unten. Im organisierten Bereitschaftsdienst gilt 01418.'],
+                self::PFLEGEHEIM_SOFORT,
+                ['titel' => 'Weiterer Patient im selben Heim? 01413, mit Vertrag dazu 37113', 'art' => 'haken', 'hinweis' => 'Direkt nach einem anderen Patienten besucht: '
+                    . '01413 (106 Punkte), auch auf anderem Stockwerk. Mit Vertrag jedes Mal dazu 37113 (106), nicht neben 03100. Unklar: je Station erneut 01410 (nur KVB '
+                    . '2012), Wohnbereich (nicht geregelt), mehrmals 01415 (KVB 2012 nein, 2026 erwähnt). Bis zur Klärung 01413.'],
+                ['titel' => 'KVB-Kennzeichen 99600 und Zone oder 99039', 'art' => 'haken', 'hinweis' => 'Nur Bayern. 99600: vollstationäres Pflegeheim, einmal im Quartal. '
+                    . 'Zone (Luftlinie ab Praxis): Z1 bis 2 km, Z2 bis 5, Z3 darüber. 19–7 Uhr Besuchsziffer mit N, z. B. 01410N. Je Heim und Rundgang nur eine Zone, '
+                    . 'weitere volle Besuche dort mit 99039. Bei 01413 weder Zone noch 99039.'],
+                ['titel' => 'Mit Kooperationsvertrag eine von drei: 37102, 37105 oder 37100', 'art' => 'haken', 'hinweis' => 'Ohne Vertrag entfällt der Schritt. Nur eine '
+                    . 'davon im Quartal: 37102 (125 Punkte) zu 01410 oder 01413; 37105 (275) nur für den koordinierenden Arzt, schriftlich vereinbart; sonst 37100 (125), '
+                    . 'z. B. bei 01415, höchstens zweimal in vier Quartalen. Nicht neben 03100; laut KVB im selben Quartal erlaubt.'],
+                ['titel' => 'Chronikerpauschale 03220', 'art' => 'haken', 'hinweis' => '130 Punkte, einmal im Quartal, nur zu 03000. Gesicherte, lebensverändernde '
+                    . 'chronische Krankheit, Kontakt in drei der letzten vier Quartale (mit diesem), davon zwei persönlich. Hausarzt gewechselt: Kontakte dort zählen, mit '
+                    . 'Zusatznummer. Nicht neben 03370–03373.'],
+                ['titel' => 'Geriatrisches Basisassessment 03360', 'art' => 'haken', 'hinweis' => '113 Punkte, einmal im Quartal, höchstens zweimal in vier Quartalen. Ab '
+                    . '70 mit geriatrischem Syndrom oder Pflegegrad, jünger nur bei F00–F02, G30, G20.1, G20.2. Tests zu Selbstversorgung und Sturzgefahr, ICD-Code '
+                    . 'angeben. Nicht neben 03100, 03370–03373.'],
+                self::PFLEGEHEIM_GESPRAECH,
+                self::PFLEGEHEIM_PALLIATIV,
+                self::PFLEGEHEIM_PALLIATIV_BESUCH,
+                ['titel' => 'Diagnosen und Dokumentation prüfen', 'art' => 'haken', 'hinweis' => 'Gesicherte Diagnosen mit ICD-Code für 03100, 03220 und 03360. Bei '
+                    . 'dringenden Besuchen: wann und von wem bestellt, Grund der Dringlichkeit, Uhrzeit des Besuchs, Befund und Behandlung. Kommt im Quartal ein weiterer '
+                    . 'Besuch, den Ablauf „Verlauf im selben Quartal“ starten.'],
+            ],
+        ],
+        'pflegeheim-verlauf' => [
+            'titel' => 'Pflegeheim: Verlauf im selben Quartal',
+            'hinweis' => 'Bei jedem weiteren Besuch im Quartal neu starten. Der erste Arztkontakt läuft über „Erstkontakt im Quartal“. Nur Kassenpatienten ohne HZV. Stand EBM '
+                . '1/2027 und KVB 2026, Werte in Punkten. „Nicht neben“ steht im EBM ohne Zeitraum. Was nicht zutrifft, abhaken. „Unklar“ bitte mit der KV klären.',
+            'intervall' => 'bedarf', 'mit_nummer' => true,
+            'schritte' => [
+                ['titel' => 'Besuch des Arztes eintragen: 01410, 01413 oder 01415', 'art' => 'haken', 'hinweis' => 'Nicht dringend: 01410 (212 Punkte). Dringend, noch am '
+                    . 'Tag der Bestellung: 01415 (546). Direkt nach einem anderen Patienten im Heim: 01413 (106), auch auf anderem Stockwerk. Je Besuch nur eine Ziffer, '
+                    . 'im Bereitschaftsdienst 01418. Unklar: Station, Wohnbereich, mehrmals 01415; bis zur Klärung 01413.'],
+                self::PFLEGEHEIM_SOFORT,
+                ['titel' => 'KVB-Kennzeichen Zone oder 99039', 'art' => 'haken', 'hinweis' => 'Nur Bayern. Zone (Luftlinie ab Praxis): Z1 bis 2 km, Z2 bis 5, Z3 darüber. '
+                    . '19–7 Uhr Besuchsziffer mit N, z. B. 01410N. Je Heim und Rundgang nur eine Zone, weitere volle Besuche dort mit 99039. Bei 01413 weder Zone noch '
+                    . '99039. 99600 steht seit dem Erstkontakt, nicht noch einmal eintragen.'],
+                ['titel' => 'Mit Kooperationsvertrag: 37113 zu 01413, 37102 nachtragen', 'art' => 'haken', 'hinweis' => 'Nur mit Kooperationsvertrag nach § 119b SGB V mit '
+                    . 'diesem Heim, der KV nachgewiesen. Zu jeder 01413 erneut 37113 (106 Punkte). 37102 (125) zu 01410 oder 01413 nachtragen, wenn 37100, 37102 und 37105 '
+                    . 'im Quartal noch fehlen. Nicht neben 03100; laut KVB im selben Quartal erlaubt.'],
+                ['titel' => 'Steht bisher 03030? Auf 03000 prüfen', 'art' => 'haken', 'hinweis' => 'Steht schon 03000 oder 03100: nicht noch einmal, abhaken. Bisher 03030 '
+                    . 'und dieser Kontakt geplant: 03000 statt 03030 (Folgerung aus dem EBM), dann auch 03220 prüfen. Unklar: wieder ein ungeplanter Besuch, dann erneut '
+                    . '03030 (77 Punkte, höchstens zweimal im Quartal) oder 03000.'],
+                ['titel' => 'Zuschlag 03221 zur Chronikerpauschale', 'art' => 'haken', 'hinweis' => '40 Punkte, einmal im Quartal; schon abgerechnet: abhaken. Nur zu '
+                    . '03220. Mindestens zwei persönliche Arztkontakte im Quartal (Besuche durch NäPa oder MFA zählen nicht), dabei die Behandlung der chronischen '
+                    . 'Krankheit überprüft, angepasst oder Maßnahmen eingeleitet.'],
+                ['titel' => 'Geriatrischer Betreuungskomplex 03362', 'art' => 'haken', 'hinweis' => '174 Punkte, einmal im Quartal; schon abgerechnet: abhaken. Patienten '
+                    . 'wie bei 03360, meist ab 70. Assessment 03360 oder 30984 höchstens vier Quartale alt, sonst erst 03360. Syndrom behandelt, alle Medikamente geprüft, '
+                    . 'Medikationsplan, zweiter persönlicher Arztkontakt. Nicht neben 03100, 03370–03373.'],
+                self::PFLEGEHEIM_GESPRAECH,
+                self::PFLEGEHEIM_PALLIATIV,
+                self::PFLEGEHEIM_PALLIATIV_BESUCH,
+                ['titel' => 'Fallkonferenz 37120 (nur mit Kooperationsvertrag)', 'art' => 'haken', 'hinweis' => '86 Punkte, höchstens dreimal in vier Quartalen. '
+                    . 'Besprechung zum Patienten mit Pflegekräften des Heims und den nötigen Fachärzten oder anderen Berufen, auch per Telefon oder Video. Nicht neben '
+                    . '03100.'],
+                ['titel' => 'Besuch durch NäPa oder MFA ohne Arzt', 'art' => 'haken', 'hinweis' => 'Einzeln vom Arzt angeordnet; keine 01410–01415, keine Zone. NäPa mit '
+                    . 'KV-Genehmigung: 03062 (166 Punkte), weitere im Heim 03063 (122); oder, nie am selben Tag, 38100 + 38200 (76 + 90), weitere 38105 + 38205 (39 + 83). '
+                    . 'MFA: nur 38100, weitere 38105. NäPa nur mit Pauschale in diesem oder im Vorquartal.'],
+                ['titel' => 'Diagnosen und Dokumentation prüfen', 'art' => 'haken', 'hinweis' => 'Gesicherte Diagnosen mit ICD-Code für 03220, 03360 und 03362. Bei '
+                    . 'dringenden Besuchen: wann und von wem bestellt, Grund der Dringlichkeit, Uhrzeit des Besuchs, Befund und Behandlung. Zweiter Besuch am selben Tag: '
+                    . 'Uhrzeit angeben. Beim nächsten Besuch diesen Ablauf neu starten.'],
             ],
         ],
     ];
