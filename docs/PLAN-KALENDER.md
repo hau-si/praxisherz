@@ -71,9 +71,10 @@ Unabhängig von T2med führt Praxisherz eigene Termine; freie Zeiten richten sic
   Alle anderen Termine laufen vorerst weiter über den bisherigen Link der Praxis (Kachel „Andere Termine“). Direktlinks fürs Google-Unternehmensprofil (`?anfrage=akut`, `?anfrage=kontakt`) stehen unter
   Homepage → Einstellungen → Online-Anfrage.
 - **Alltag am Empfang, erster Teil – gebaut:** einzelne Zeiten sperren (einmal oder jede Woche, mit Grund), Luft lassen (nach je n Terminen eine Zeit frei), feste Uhrzeit für die Freigabe der Online-Zeiten,
-  an jeder freien Zeit der Grund, warum sie nicht online steht. Datenbank Fassung 5; darin schon vorbereitet, aber noch ohne Funktion: Verzug je Tag samt Merkliste, wer informiert ist („Wir liegen zurück“).
+  an jeder freien Zeit der Grund, warum sie nicht online steht. Datenbank Fassung 5.
+- **„Wir liegen zurück“ – gebaut:** Verzug von heute eintragen, alle sehen ihn, eine neutrale SMS auf Knopfdruck an alle, die noch kommen; wer keine bekommt, steht zum Anrufen da.
 - **Absage-Link für Termine des Teams – gebaut:** gleiche Absage-Seite, gleiche Regeln, auch bei ausgeschalteter Online-Buchung (Plugin ab 0.17.0). Vorgabe an, sobald Homepage und SMS verbunden sind.
-- **Als Nächstes:** Namen ausblenden, „Wir liegen zurück“ mit SMS.
+- **Als Nächstes:** Namen ausblenden.
 - **Noch nicht:** Verschieben durch Patienten, weitere Terminarten online, Buchen am Telefonmenü, Serien, Räume, Warteliste, Übergabe aus Recall und Sono, Erinnerungen, mehrere Termine auf einem Zettel.
 - **Offen:** Das Modul Terminzettel nimmt keine Aufträge anderer Module an. Zettel des Kalenders haben deshalb kein Logo, keinen QR-Code und keine eigene Gestaltung.
 

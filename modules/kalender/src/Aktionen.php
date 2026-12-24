@@ -10,7 +10,7 @@ final class Aktionen {
     /** Aktion → nötiges Recht */
     public const RECHTE = ['vergeben' => 'kalender', 'verlegen' => 'kalender', 'absagen' => 'kalender', 'zurueckholen' => 'kalender', 'stand' => 'kalender', 'stand-zurueck' => 'kalender', 'angaben' => 'kalender', 'sms' => 'kalender', 'zettel' => 'kalender', 'rueckgaengig' => 'kalender', 'tag-sperren' => 'kalender', 'tag-freigeben' => 'kalender', 'zeit-sperren' => 'kalender', 'zeit-freigeben' => 'kalender',
         'alle-absagen' => 'absagen_alle', 'art-speichern' => 'einstellen', 'zeiten-speichern' => 'einstellen', 'anlass-speichern' => 'einstellen', 'anlass-loeschen' => 'einstellen', 'aufbewahrung' => 'einstellen', 't2med-erledigt' => 'einstellen',
-        'online-anhalten' => 'kalender', 'online-weiter' => 'kalender', 'klaeren-erledigt' => 'kalender', 'klaeren-frei' => 'kalender', 'online-speichern' => 'einstellen', 'online-geprueft' => 'einstellen', 'schalter' => 'einstellen', 'online-zuruecknehmen' => 'einstellen', 'woerter-ergaenzen' => 'einstellen', 'woerter-entfernen' => 'einstellen'];
+        'verzug' => 'kalender', 'verzug-sms' => 'kalender', 'online-anhalten' => 'kalender', 'online-weiter' => 'kalender', 'klaeren-erledigt' => 'kalender', 'klaeren-frei' => 'kalender', 'online-speichern' => 'einstellen', 'online-geprueft' => 'einstellen', 'schalter' => 'einstellen', 'online-zuruecknehmen' => 'einstellen', 'woerter-ergaenzen' => 'einstellen', 'woerter-entfernen' => 'einstellen'];
 
     /** @param array<string,mixed> $in @return array{0:string, 1:string} */
     public static function tun(\PraxisherzModul $k, array $in, string $login, string $wer): array {
@@ -97,9 +97,17 @@ final class Aktionen {
             case 'online-weiter': case 'online-geprueft': Online::weiter($k, $aktion === 'online-geprueft'); return ['Online-Buchung läuft wieder.', $heim];
             case 'online-zuruecknehmen': return [Online::zuruecknehmen($k, $wer) . ' Zeiten zurückgenommen. Die Online-Buchung ist angehalten.', '/einstellungen#online'];
             case 'online-speichern': return [Online::speichern($k, $text('art'), $in, $wer), '/einstellungen#online'];
+            case 'verzug':                                                                           // minuten = 0: aufgeholt
+                Verzug::setzen(ctype_digit($text('minuten')) ? (int)$text('minuten') : -1, $wer);
+                return ['', '/'];                                                                    // der Streifen sagt es selbst
+            case 'verzug-sms':
+                $e = Verzug::informieren($k, (int)$text('minuten'), array_filter(explode(',', $text('ids')), 'ctype_digit'), $wer);
+                if (!$e['nachrichten']) throw new \InvalidArgumentException($e['ohne'] ? 'Die SMS gingen nicht hinaus. Bitte anrufen.' : 'Diese Patienten sind schon informiert, da oder abgesagt. Es ging keine SMS hinaus.');
+                Rueckgaengig::merken($login, 'verzug-sms', $e['termine'], $e['nachrichten']);
+                return ['', '/'];
             case 'schalter':
                 $an = !empty($in['an']);
-                match ($text('was')) { 'absagelink' => Absagelink::setzen($an), default => throw new \InvalidArgumentException('Unbekannter Schalter.') };
+                match ($text('was')) { 'absagelink' => Absagelink::setzen($an), 'verzug' => Verzug::einschalten($an), default => throw new \InvalidArgumentException('Unbekannter Schalter.') };
                 return [$an ? 'Eingeschaltet.' : 'Ausgeschaltet.', '/einstellungen#' . $text('was')];
             case 'klaeren-erledigt': Klaeren::erledigt($id, $wer); return ['', $heim];
             case 'klaeren-frei': Klaeren::freigeben($k, $id, $wer); return ['Die Zeit ist wieder frei.', $heim];

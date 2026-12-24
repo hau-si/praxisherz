@@ -84,22 +84,44 @@ final class Nachricht {
         if ($ziel['anders'] !== '' && $anders !== $ziel['marke']) throw new \InvalidArgumentException('Beim Patienten steht eine andere Handynummer. Es wurde nichts verschickt. Bitte prüfen und noch einmal senden.');
         // Erst eintragen, dann ablegen: Zwei Klicks im selben Augenblick ergeben eine SMS
         $link = $art !== 'absage' && Absagelink::gilt($k);
-        $n = Speicher::schreiben(static function () use ($k, $t, $art, $wer, $nochmal, $link): int {
+        $nummer = self::nummer($k, $ziel['handy']);
+        $n = Speicher::schreiben(static function () use ($k, $t, $art, $wer, $nochmal, $link, $nummer): int {
             // Auch „noch einmal“ geht erst, wenn die vorige hinaus ist: Ein Doppelklick ergäbe sonst zwei
             if (Speicher::zahl("SELECT COUNT(*) FROM nachrichten WHERE termin = ? AND art = ? AND (stand = 'wartet'" . ($nochmal ? '' : " OR (stand = 'gesendet' AND fassung = CAST(? AS INTEGER))") . ')', [$t['id'], $art, ...($nochmal ? [] : [$t['fassung']])])) throw new \InvalidArgumentException('Diese SMS ist schon unterwegs.');
-            Speicher::tun("INSERT INTO nachrichten(termin, art, fassung, stand, zeit, wer) VALUES(?, ?, ?, 'wartet', ?, ?)", [$t['id'], $art, $t['fassung'], Zeit::jetzt(), mb_substr($wer, 0, 120)]);
+            Speicher::tun("INSERT INTO nachrichten(termin, art, fassung, stand, zeit, wer, nummer) VALUES(?, ?, ?, 'wartet', ?, ?, ?)", [$t['id'], $art, $t['fassung'], Zeit::jetzt(), mb_substr($wer, 0, 120), $nummer]);
             $n = (int)Speicher::pdo()->lastInsertId();
             if ($link) Termine::linkGeben($k, $t['id']);
             return $n;
         });
         $kennung = $link ? (string)(Termine::eins($k, $id)['link'] ?? '') : '';
-        try { $job = $k->smsSenden($ziel['handy'], self::text($k, $t, $art, $ziel['eigen'], '', $kennung !== '' ? Termine::absageCode($k, $kennung) : ''), $k->rueckWarten()); }
-        catch (\Throwable $e) {
-            Speicher::tun("UPDATE nachrichten SET stand = 'fehler', meldung = ? WHERE id = ?", [mb_substr($e instanceof \RuntimeException || $e instanceof \InvalidArgumentException ? $e->getMessage() : 'Nicht verschickt.', 0, 300), $n]);
-            throw new \InvalidArgumentException('SMS nicht verschickt: ' . ($e instanceof \RuntimeException || $e instanceof \InvalidArgumentException ? $e->getMessage() : 'Bitte später noch einmal.'));
-        }
-        Speicher::tun('UPDATE nachrichten SET job = ? WHERE id = ?', [$job, $n]);
+        $fehler = self::ablegen($k, $n, $ziel['handy'], self::text($k, $t, $art, $ziel['eigen'], '', $kennung !== '' ? Termine::absageCode($k, $kennung) : ''));
+        if ($fehler !== '') throw new \InvalidArgumentException('SMS nicht verschickt: ' . $fehler);
         return $n;
+    }
+
+    /** Die vermerkte SMS in den Ausgang legen; dort wartet sie, solange „Rückgängig“ dasteht. @return string warum das nicht ging, '' = liegt dort */
+    public static function ablegen(\PraxisherzModul $k, int $n, string $handy, string $text): string {
+        try {
+            Speicher::tun('UPDATE nachrichten SET job = ? WHERE id = ?', [$k->smsSenden($handy, $text, $k->rueckWarten()), $n]);
+            return '';
+        } catch (\Throwable $e) {
+            $bekannt = $e instanceof \RuntimeException || $e instanceof \InvalidArgumentException;
+            Speicher::tun("UPDATE nachrichten SET stand = 'fehler', meldung = ? WHERE id = ?", [$bekannt ? mb_substr($e->getMessage(), 0, 300) : 'Nicht verschickt.', $n]);
+            return $bekannt ? $e->getMessage() : 'Bitte später noch einmal.';
+        }
+    }
+
+    /** Prüfwert der Nummer, an die eine SMS ging: Die Nummer selbst steht nur verschlüsselt am Termin. */
+    public static function nummer(\PraxisherzModul $k, string $handy): string { return Speicher::pruefwert($k, 'sms|' . $handy); }
+
+    /** „Wir liegen zurück“: für alle gleich, ohne Name, Uhrzeit und Terminart, immer eine SMS. */
+    public static function verzugText(\PraxisherzModul $k, int $minuten): string {
+        $gruss = self::gruss($k);
+        foreach (['Guten Tag, heute warten Sie etwa ' . $minuten . ' Minuten länger. Bitte kommen Sie trotzdem pünktlich. ', 'Heute warten Sie etwa ' . $minuten . ' Minuten länger. Bitte kommen Sie trotzdem pünktlich. ', 'Heute etwa ' . $minuten . ' Minuten länger warten. Bitte trotzdem pünktlich kommen. '] as $satz) {
+            $text = strtr($satz . $gruss, self::SCHLICHT);
+            if (mb_strlen($text) <= self::EINE) return $text;
+        }
+        return rtrim(mb_substr($text, 0, self::EINE));                                                 // nur bei einem Praxisnamen über 80 Zeichen
     }
 
     /**
@@ -134,7 +156,7 @@ final class Nachricht {
             $t = Termine::eins($k, (int)$n['termin']);
             try {
                 if (!$t || $t['ende'] <= Zeit::jetzt()) throw new \RuntimeException('Der Termin war schon vorbei.');
-                Speicher::tun('UPDATE nachrichten SET job = ? WHERE id = ?', [$k->smsSenden($t['handy'], self::onlineText($k, $t, (string)$n['art'])), $n['id']]);
+                Speicher::tun('UPDATE nachrichten SET job = ?, nummer = ? WHERE id = ?', [$k->smsSenden($t['handy'], self::onlineText($k, $t, (string)$n['art'])), self::nummer($k, $t['handy']), $n['id']]);
             } catch (\Throwable $e) {
                 Speicher::tun("UPDATE nachrichten SET stand = 'fehler', meldung = ? WHERE id = ?", [mb_substr($e instanceof \RuntimeException || $e instanceof \InvalidArgumentException ? $e->getMessage() : 'Nicht verschickt.', 0, 300), $n['id']]);
             }
@@ -158,13 +180,14 @@ final class Nachricht {
         if ($n['job'] === '' && (int)$n['ab'] > 0) return Speicher::tun("UPDATE nachrichten SET stand = 'zurueck' WHERE id = ? AND job = '' AND stand = 'wartet'", [$nachricht]) > 0;      // noch nicht im Ausgang
         if ($n['job'] === '' || !$k->nachrichtZurueck((string)$n['job'])) return false;
         Speicher::tun("UPDATE nachrichten SET stand = 'zurueck' WHERE id = ?", [$nachricht]);
+        if ($n['art'] === 'verzug') Speicher::tun('DELETE FROM verzug_info WHERE nachricht = ?', [$nachricht]);
         return true;
     }
 
-    /** SMS eines Termins, die noch im Ausgang warten und nicht mehr stimmen (abgesagt, verlegt, andere Nummer). @return bool true = mindestens eine angehalten */
+    /** SMS eines Termins, die noch im Ausgang warten und nicht mehr stimmen (abgesagt, verlegt, andere Nummer). @return bool true = eine SMS zum Termin angehalten */
     public static function anhalten(\PraxisherzModul $k, int $termin): bool {
         $o = false;
-        foreach (Speicher::zeilen("SELECT id FROM nachrichten WHERE termin = ? AND stand = 'wartet' AND (job <> '' OR ab > 0)", [$termin]) as $n) $o = self::zurueck($k, (int)$n['id']) || $o;
+        foreach (Speicher::zeilen("SELECT id, art FROM nachrichten WHERE termin = ? AND stand = 'wartet' AND (job <> '' OR ab > 0)", [$termin]) as $n) $o = (self::zurueck($k, (int)$n['id']) && $n['art'] !== 'verzug') || $o;
         return $o;
     }
 
@@ -180,7 +203,7 @@ final class Nachricht {
 
     /** Offene Termine, deren letzte SMS nicht hinausging. @return list<int> */
     public static function gescheitert(): array {
-        return array_map('intval', array_column(Speicher::zeilen("SELECT t.id FROM termine t JOIN nachrichten n ON n.id = (SELECT MAX(id) FROM nachrichten WHERE termin = t.id)
+        return array_map('intval', array_column(Speicher::zeilen("SELECT t.id FROM termine t JOIN nachrichten n ON n.id = (SELECT MAX(id) FROM nachrichten WHERE termin = t.id AND art <> 'verzug')
             WHERE n.stand = 'fehler' AND t.stand IN ('vorgemerkt', 'gebucht', 'abgesagt') AND t.ende > ? ORDER BY t.beginn", [Zeit::jetzt()]), 'id'));
     }
 }

@@ -19,6 +19,8 @@ final class EinstAnsicht extends Ansicht {
         foreach ($arten as $a) $o .= '<a class="vg-chip' . ($art && $a['kennung'] === $art['kennung'] ? ' on" aria-current="true' : '') . '" href="' . self::a('/einstellungen?art=' . $a['kennung']) . '#zeiten">' . self::ico((string)$a['symbol']) . self::h((string)$a['name']) . ((int)$a['aktiv'] ? '' : ' (aus)') . '</a>';
         $o .= '<a class="vg-chip' . ($art ? '' : ' on" aria-current="true') . '" href="' . self::a('/einstellungen?art=neu') . '#zeiten">' . self::ico('plus') . 'Neue Terminart</a></div>' . ($art ? self::art($k, $art) : self::neu()) . SperrAnsicht::liste() . '</details>';
         return $o . self::online($k) . self::anlaesse($arten) . self::woerter()
+            . '<details class="fold" id="verzoegerung" data-symbol="uhr"><summary><h2>Wir liegen zurück</h2></summary>' . self::schalter('verzug', Verzug::an(), 'Knopf „Wir liegen zurück“', 'Steht an der Tagesliste von heute. Der Verzug ist für alle zu sehen. Wer noch kommt, bekommt auf Knopfdruck eine SMS, nie von selbst; wer keine bekommen kann, steht zum Anrufen da.',
+                self::wortlaut($text = Nachricht::verzugText($k, 30), mb_strlen($text))) . '</details>'
             . '<details class="fold" id="aufbewahrung" data-symbol="archiv"><summary><h2>Aufbewahrung</h2></summary><p>Vergangene Termine werden mit Patient, Anlass und Verlauf von selbst gelöscht. In der Akte in T2med steht davon nichts.</p>'
             . self::form('aufbewahrung', [], '<label>Löschen nach Tagen<input type="number" name="tage" min="1" max="' . Pflege::TAGE_MAX . '" value="' . Pflege::tage() . '"></label><button>Speichern</button>', 'kal-schmal') . '</details></div>';
     }

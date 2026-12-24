@@ -50,10 +50,13 @@ if (getenv('VORSCHAU_KALENDER_ONLINE') === '1') {
         [end($tage), 1, ['nachname' => 'Beispielfrau', 'vorname' => 'Ute', 'geburtsdatum' => '1966-09-12', 'handy' => '+4915123456781', 'anlaesse' => [1], 'text' => 'Husten']]]);
     Online::schritt($kk); kalender_homepage(); Online::schritt($kk); kalender_homepage(); Online::schritt($kk);
 }
-// VORSCHAU_KALENDER_ALLTAG=1: Luft, gesperrte Zeiten und die Freigabe am Abend vorher
+// VORSCHAU_KALENDER_ALLTAG=1: Luft, gesperrte Zeiten, die Freigabe am Abend vorher und Termine von heute, zu denen schon eine SMS ging (für „Wir liegen zurück“)
 if (getenv('VORSCHAU_KALENDER_ALLTAG') === '1') {
     KalenderZeit::$jetzt = (int)KalenderZeit::punkt($heute, 455);
     Terminarten::speichern($kk, 'akut', ['luft' => '5']);
+    foreach (Termine::amTag($kk, $heute) as $t) if ($t['handy'] !== '' && $t['quelle'] !== 'homepage') try { Nachricht::senden($kk, $t['id'], 'neu', 'Carla Muster'); } catch (InvalidArgumentException) { /* schon da oder vorbei */ }
+    foreach (glob("$ziel/kalender-ausgang/*.json") ?: [] as $f) { file_put_contents(substr($f, 0, -5) . '.ergebnis', json_encode(['stand' => 'gesendet'])); unlink($f); }
+    Nachricht::abgleichen($kk);
     if (getenv('VORSCHAU_KALENDER_ONLINE') === '1') Online::speichern($kk, 'akut', ['online' => '1', 'vorlauf_tage' => '1', 'vorlauf_min' => '15', 'homepage_anteil' => '50', 'gesperrt' => '1', 'woerter' => '1', 'freigabe' => 'abend', 'freigabe_abend' => '18:00'], 'Dr. med. Erika Beispiel');
     foreach ([[1, '08:30', '08:50', 'woche', 'Teambesprechung'], [2, '10:40', '11:00', 'einmal', 'Hausbesuch'], [8, '08:00', '08:20', 'einmal', 'Fortbildung']] as [$plus, $von, $bis, $wie, $grund])
         try { Zeitsperre::setzen(['tag' => KalenderZeit::plus($heute, $plus), 'von' => $von, 'bis' => $bis, 'wie' => $wie, 'grund' => $grund], 'Carla Muster'); } catch (InvalidArgumentException) { /* an diesem Tag gibt es keine Terminzeiten */ }

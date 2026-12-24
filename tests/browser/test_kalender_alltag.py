@@ -128,6 +128,50 @@ class KalenderAlltag(unittest.TestCase):
             s.close()
         self.assertEqual(self.fehler, [])
 
+    def test_wir_liegen_zurueck(self):
+        """Eintragen mit zwei Klicks, die SMS nur nach dem Lesen des Texts, Rückgängig, wer angerufen werden muss, aufgeholt."""
+        expect = online.expect
+
+        def sms():        # im Ausgang liegen aus der Vorschau auch Bestätigungen zu Terminen
+            return [x for f in (Path(self.tmp) / 'kalender-ausgang').glob('*.json') if 'länger' in (x := json.loads(f.read_text())['text'])]
+        for breite in (1440, 390):
+            s = self.seite(breite)
+            self.assertEqual(s.locator('.kal-verzug').count(), 0)
+            s.get_by_text('Wir liegen zurück').click()
+            self.bild(s, f'verzug-waehlen-{breite}', False)
+            s.locator('.kal-verzug-wahl button', has_text='30').click()
+            streifen = s.locator('.kal-verzug')
+            expect(streifen).to_contain_text('Etwa 30 Minuten Verzug seit 09:40 (Anna Beispiel)')
+            self.assertEqual(sms(), [], 'von selbst geht nichts hinaus')
+            streifen.locator('.kal-verzug-anruf summary').click()
+            expect(streifen.locator('.kal-verzug-anruf')).to_contain_text('keine Handynummer')
+            streifen.locator('.kal-verzug-sms summary').click()
+            text = 'Guten Tag, heute warten Sie etwa 30 Minuten länger. Bitte kommen Sie trotzdem pünktlich. Ihre Praxis Dr. Beispiel'
+            expect(streifen.locator('.kal-verzug-sms blockquote')).to_have_text(text)
+            zahl = int(re.search(r'\d+', streifen.locator('.kal-verzug-sms summary').inner_text())[0])
+            self.bild(s, f'verzug-sms-{breite}')
+            streifen.locator('.kal-verzug-sms button').click()
+            expect(s.locator('form.rueck')).to_contain_text('Patienten informiert.')
+            expect(s.locator('.kal-verzug')).to_contain_text(f'{zahl} informiert')
+            expect(s.locator('.kal-verzug-sms')).to_have_count(0)
+            self.assertEqual(sms(), [text] * zahl)
+            self.bild(s, f'verzug-informiert-{breite}')
+            s.click('form.rueck button')
+            expect(s.locator('.kal-verzug-sms')).to_have_count(1)
+            self.assertEqual(sms(), [])
+            s.locator('.kal-verzug summary', has_text='Ändern').click()
+            self.bild(s, f'verzug-aendern-{breite}', False)
+            s.locator('.kal-verzug .kal-verzug-wahl button', has_text='45').click()
+            expect(s.locator('.kal-verzug')).to_contain_text('Etwa 45 Minuten Verzug')
+            s.get_by_role('button', name='Aufgeholt').click()
+            expect(s.locator('.kal-verzug')).to_have_count(0)
+            s.goto(self.url + '/einstellungen#verzug')
+            kasten = s.locator('#verzug')
+            self.assertEqual(kasten.locator('button.schalter').bounding_box()['width'], 44)
+            self.bild(s, f'verzug-einstellungen-{breite}', False)
+            self.assertEqual(self.fehler, [])
+            s.close()
+
     def test_angebotene_zeit_sperren(self):
         """Solange die Homepage nicht bestätigt, steht an der Sperre, was noch gebucht werden kann."""
         expect = online.expect

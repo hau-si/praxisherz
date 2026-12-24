@@ -209,7 +209,7 @@ final class Anliegen {
         $letzter = static fn(string $feld): string => "(SELECT $feld FROM verlauf WHERE termin = t.id AND was IN " . self::SCHRITTE . ' ORDER BY id DESC LIMIT 1)';
         $o = [];
         foreach (Speicher::zeilen('SELECT v.vorgang, v.termin, v.fuer, v.fassung, v.gemeldet, t.beginn, t.stand, t.ersetzt, ' . $letzter('was') . ' AS was, ' . $letzter('wer') . ' AS wer, ' . $letzter('zeit') . ' AS zeit,
-            ' . "(SELECT CASE WHEN n.art = 'absage' AND t.stand <> 'abgesagt' THEN 'keine' ELSE n.stand END FROM nachrichten n WHERE n.termin = t.id AND n.stand <> 'zurueck' ORDER BY n.id DESC LIMIT 1) AS sms" . '
+            ' . "(SELECT CASE WHEN n.art = 'absage' AND t.stand <> 'abgesagt' THEN 'keine' ELSE n.stand END FROM nachrichten n WHERE n.termin = t.id AND n.art <> 'verzug' AND n.stand <> 'zurueck' ORDER BY n.id DESC LIMIT 1) AS sms" . '
             FROM vorgaenge v JOIN termine t ON t.id = v.termin ' . $wo, $w) as $z) {
             $stand = $z['stand'] === 'abgesagt' ? ($z['was'] === 'zurückgenommen' ? 'zurueck' : 'abgesagt') : ($z['ersetzt'] !== null ? 'verlegt' : 'gebucht');
             $o[] = ['vorgang' => (string)$z['vorgang'], 'termin' => (int)$z['termin'], 'beginn' => (int)$z['beginn'], 'stand' => $stand, 'sms' => in_array($z['sms'], ['wartet', 'gesendet', 'fehler'], true) ? $z['sms'] : 'keine',

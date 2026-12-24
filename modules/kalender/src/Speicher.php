@@ -97,7 +97,7 @@ final class Speicher {
             ALTER TABLE tage ADD COLUMN verzug_wer TEXT NOT NULL DEFAULT '';
             CREATE TABLE verzug_info(termin INT NOT NULL REFERENCES termine(id), minuten INT NOT NULL, zeit INT NOT NULL, nachricht INT NOT NULL DEFAULT 0, wer TEXT NOT NULL DEFAULT '', PRIMARY KEY(termin, minuten)) WITHOUT ROWID;
             CREATE TABLE nachrichten_neu(id INTEGER PRIMARY KEY, termin INT NOT NULL REFERENCES termine(id), art TEXT NOT NULL CHECK(art IN ('neu','verlegt','absage','verzug')), fassung INT NOT NULL, job TEXT NOT NULL DEFAULT '',
-                stand TEXT NOT NULL CHECK(stand IN ('wartet','gesendet','fehler','zurueck')), meldung TEXT NOT NULL DEFAULT '', zeit INT NOT NULL, wer TEXT NOT NULL DEFAULT '', ab INT NOT NULL DEFAULT 0);
+                stand TEXT NOT NULL CHECK(stand IN ('wartet','gesendet','fehler','zurueck')), meldung TEXT NOT NULL DEFAULT '', zeit INT NOT NULL, wer TEXT NOT NULL DEFAULT '', ab INT NOT NULL DEFAULT 0, nummer TEXT NOT NULL DEFAULT '');
             INSERT INTO nachrichten_neu(id, termin, art, fassung, job, stand, meldung, zeit, wer, ab) SELECT id, termin, art, fassung, job, stand, meldung, zeit, wer, ab FROM nachrichten;
             DROP TABLE nachrichten;
             ALTER TABLE nachrichten_neu RENAME TO nachrichten;

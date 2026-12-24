@@ -334,12 +334,14 @@ $kette = Speicher::zeilen('SELECT id, link_hash, link_kennung FROM termine ORDER
 check($kette && (int)end($kette)['id'] === $t && hash('sha256', Termine::absageCode($k, (string)end($kette)['link_kennung'])) === end($kette)['link_hash'], 'die Link-Kennung zieht beim Verlegen mit');
 check(!Speicher::zahl("SELECT COUNT(*) FROM termine WHERE (link_hash IS NULL) <> (link_kennung = '')"), 'Kennung und Prüfwert immer zusammen');
 $sms = Speicher::zeilen('SELECT * FROM nachrichten ORDER BY id');
+check(array_filter(array_column($sms, 'nummer')) !== [] && !preg_grep('/^(\+49.*|0\d+)$/', array_column($sms, 'nummer')), 'je SMS nur ein Prüfwert der Nummer');
+$sms = array_map(static fn(array $n): array => ['nummer' => ''] + $n, $sms);                          // die vorige Fassung kannte ihn noch nicht
 foreach ([1, 0] as $online) {
     Speicher::pdo()->exec("UPDATE terminarten SET online = $online; " . RUECKBAU5);
     Speicher::zuruecksetzen();
     $a = Terminarten::eine('akut');
     check(Speicher::zahl('PRAGMA user_version') === Speicher::VERSION && [$a['freigabe'], (int)$a['freigabe_uhr'], (int)$a['luft']] === [$online ? 'sofort' : 'abend', 1080, 0], 'wer schon online bucht, behält „sofort“, sonst am Abend vorher: ' . json_encode($a));
-    check(Speicher::zeilen('SELECT id, link_hash, link_kennung FROM termine ORDER BY id') === $kette && $sms && Speicher::zeilen('SELECT * FROM nachrichten ORDER BY id') === $sms && Speicher::zeilen('PRAGMA foreign_key_check') === [], 'Links und SMS wie vorher');
+    check(Speicher::zeilen('SELECT id, link_hash, link_kennung FROM termine ORDER BY id') === $kette && $sms && Speicher::zeilen('SELECT * FROM nachrichten ORDER BY id') == $sms && Speicher::zeilen('PRAGMA foreign_key_check') === [], 'Links und SMS wie vorher');
 }
 
 // ---- Datenbank der veröffentlichten Fassungen 1 bis 3 mit Terminen, wartender SMS, eigenem Hinweissatz und eigener Terminart ----

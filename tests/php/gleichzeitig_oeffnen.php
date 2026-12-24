@@ -86,7 +86,7 @@ $arten = [
     'kontaktliste' => ['kontaktliste.sqlite', 0, 'DROP TABLE punkte'],
     'dokumente' => ['dokumente.db', 24, 'DROP TABLE merkblatt_versand; DROP TABLE merkblatt_favoriten; DROP TABLE merkblaetter; DROP TABLE mitteilungen; '
         . 'ALTER TABLE dokumente DROP COLUMN frist; ALTER TABLE dokumente DROP COLUMN frist_ki; ALTER TABLE dokumente DROP COLUMN frist_von; ALTER TABLE dokumente DROP COLUMN beantwortet_von; ALTER TABLE dokumente DROP COLUMN frist_zeit; ALTER TABLE dokumente DROP COLUMN beantwortet'],
-    'kalender' => ['kalender.db', 4, 'DROP TABLE zeitsperren_aus; DROP TABLE zeitsperren; DROP TABLE verzug_info; ALTER TABLE rueck DROP COLUMN sperre; ALTER TABLE terminarten DROP COLUMN luft; ALTER TABLE terminarten DROP COLUMN freigabe; ALTER TABLE terminarten DROP COLUMN freigabe_uhr; ALTER TABLE tage DROP COLUMN verzug; ALTER TABLE tage DROP COLUMN verzug_seit; ALTER TABLE tage DROP COLUMN verzug_wer; ALTER TABLE termine DROP COLUMN link_kennung'],
+    'kalender' => ['kalender.db', 4, 'DROP TABLE zeitsperren_aus; DROP TABLE zeitsperren; DROP TABLE verzug_info; ALTER TABLE nachrichten DROP COLUMN nummer; ALTER TABLE rueck DROP COLUMN sperre; ALTER TABLE terminarten DROP COLUMN luft; ALTER TABLE terminarten DROP COLUMN freigabe; ALTER TABLE terminarten DROP COLUMN freigabe_uhr; ALTER TABLE tage DROP COLUMN verzug; ALTER TABLE tage DROP COLUMN verzug_seit; ALTER TABLE tage DROP COLUMN verzug_wer; ALTER TABLE termine DROP COLUMN link_kennung'],
     'fragebogen' => ['fragebogen.db', 19, 'ALTER TABLE einladungen DROP COLUMN pvs_offen'],
     'homepage' => ['homepage.db', 4, ''],
     'kasse' => ['payments.sqlite', 38, 'ALTER TABLE vertraege DROP COLUMN bis'],

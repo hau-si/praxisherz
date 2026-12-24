@@ -5,6 +5,8 @@ namespace PraxisherzKalender;
 /** Startseite: oben der nächste freie Termin mit Patientensuche, darunter die Tagesliste und der nächste Termintag. */
 final class TagAnsicht extends Ansicht {
     private static bool $sms = false;
+    /** @var array<int,true> Termine, deren Patient vom Verzug schon weiß */
+    private static array $informiert = [];
     /** Nur der erste Wartende bekommt den grünen Knopf. */
     private static bool $erster = true;
 
@@ -29,7 +31,7 @@ final class TagAnsicht extends Ansicht {
     /** Prüfwert über alle Termine, gesperrten Tage und Zeiten: Ändert ihn jemand an einem anderen PC, lädt die Liste neu. Ohne Angaben zum Patienten. */
     public static function stand(\PraxisherzModul $k): string {
         $z = Speicher::zeile('SELECT COUNT(*) AS n, COALESCE(MAX(id), 0) AS m, COALESCE(SUM(fassung), 0) AS f FROM termine');
-        return substr(hash('sha256', implode('.', array_map('strval', (array)$z)) . '|' . Zeit::heute() . '|' . Tagessperre::stand() . '|' . Zeitsperre::stand() . '|' . Online::pruefwert($k)), 0, 16);
+        return substr(hash('sha256', implode('.', array_map('strval', (array)$z)) . '|' . Zeit::heute() . '|' . Tagessperre::stand() . '|' . Zeitsperre::stand() . '|' . Online::pruefwert($k) . '|' . Verzug::pruefwert()), 0, 16);
     }
 
     // ---- Oben -------------------------------------------------------------------------------------------------------
@@ -138,6 +140,46 @@ final class TagAnsicht extends Ansicht {
             . self::form('tag-freigeben', ['tag' => $p['tag'], 'von_tag' => $p['tag']], '<button class="secondary small">Aufheben</button>', 'inline') . SperrAnsicht::draussen($p['haengt'], $p['haengt_bis']) . '</div>';
     }
 
+    /** Die vier Zeiten als Knöpfe; ein Klick trägt den Verzug ein. */
+    private static function verzugMinuten(int $jetzt = 0): string {
+        $o = '';
+        foreach (Verzug::MINUTEN as $m) $o .= $m === $jetzt ? '' : '<button class="vg-chip" name="minuten" value="' . $m . '">' . $m . '</button>';
+        return self::form('verzug', ['von_tag' => Zeit::heute()], '<div class="vg-chips" role="group" aria-label="Minuten">' . $o . '<span>Minuten</span></div>');
+    }
+
+    /** „Wir liegen zurück“, solange heute noch jemand kommt. */
+    private static function verzugKnopf(): string {
+        if (empty(self::$r['kalender']) || !Verzug::an() || Verzug::heute() || !Verzug::kommtNoch()) return '';
+        return '<details class="kal-verzug-wahl"><summary class="button secondary small mit-icon">' . self::ico('uhr') . 'Wir liegen zurück</summary><div><p>Um etwa wie viel? Es geht noch keine SMS hinaus.</p>' . self::verzugMinuten() . '</div></details>';
+    }
+
+    /** Gelber Streifen: wie viel, seit wann, wer; darin die SMS an alle, die noch kommen, und wer angerufen werden muss. */
+    private static function verzug(\PraxisherzModul $k): string {
+        if (!($v = Verzug::heute())) return '';
+        $darf = !empty(self::$r['kalender']);
+        $l = Verzug::lage($k);
+        self::$informiert = array_fill_keys($l['informiert'], true);
+        $o = '<div class="kal-sperre kal-verzug" id="verzug" role="status">' . self::ico('uhr') . '<span><strong>Etwa ' . $v['minuten'] . ' Minuten Verzug</strong> seit ' . Zeit::uhrVon($v['seit']) . ($v['wer'] !== '' ? ' <small>(' . self::h($v['wer']) . ')</small>' : '') . '</span>'
+            . ($darf ? '<div class="kal-knoepfe"><details class="kal-verzug-wahl"><summary class="button secondary small">Ändern</summary><div>' . self::verzugMinuten($v['minuten']) . '</div></details>' . self::form('verzug', ['minuten' => 0], '<button class="small">Aufgeholt</button>', 'inline') . '</div>' : '');
+        $n = count($l['sms']);
+        $schon = count($l['informiert']);
+        $teile = '';
+        if ($n && $darf) $teile .= '<details class="kal-verzug-sms"><summary>' . self::ico('sms') . self::n($n, $schon ? 'weiteren Patienten' : 'Patienten', $schon ? 'weitere Patienten' : 'Patienten') . ' per SMS informieren</summary><div><p>Alle bekommen denselben Text:</p><blockquote class="kal-wortlaut">' . self::h(Nachricht::verzugText($k, $v['minuten'])) . '</blockquote>'
+            . '<p class="muted">An ' . implode(', ', array_map(static fn(array $t): string => $t['uhr'] . ' ' . self::h($t['name']), $l['sms'])) . '</p>'
+            . self::form('verzug-sms', ['minuten' => $v['minuten'], 'ids' => implode(',', array_column($l['sms'], 'id'))], '<button class="primary mit-icon">' . self::ico('senden') . self::n($n, 'SMS', 'SMS') . ' schicken</button>') . '</div></details>';
+        if ($l['anrufen']) {
+            $teile .= '<details class="kal-verzug-anruf"><summary>' . self::ico('anruf') . 'Bitte anrufen: ' . count($l['anrufen']) . '</summary><ul>';
+            foreach ($l['anrufen'] as $z) {
+                $t = $z['termin'];
+                $nr = $t['handy'] !== '' ? $t['handy'] : (string)(((array)(Kontakt::eintrag($t['patient'])['telefone'] ?? []))[0] ?? '');
+                $teile .= '<li><strong>' . $t['uhr'] . '</strong> ' . self::h($t['name']) . ($nr !== '' ? ' <a class="kal-nr" href="tel:' . self::h((string)preg_replace('/[^0-9+]/', '', $nr)) . '">' . self::h(self::nr($nr)) . '</a>' : '') . ' <small>' . self::h($z['grund']) . '</small></li>';
+            }
+            $teile .= '</ul></details>';
+        }
+        if ($schon) $teile .= '<span class="kal-verzug-ok">' . self::ico('haken') . $schon . ' informiert</span>';
+        return $o . ($teile !== '' ? '<div class="kal-verzug-teile">' . $teile . '</div>' : '') . '</div>';
+    }
+
     private static function liste(\PraxisherzModul $k, array $p, int $wahl, int $trotz, string $sperren): string {
         $tag = $p['tag'];
         $heute = Zeit::heute();
@@ -147,7 +189,7 @@ final class TagAnsicht extends Ansicht {
             . ($tag !== $heute ? '<a class="button secondary small" href="' . self::a('/') . '">Heute</a>' : '')
             . '<form method="get" action="' . self::a('/') . '" class="kal-datum"><input type="date" name="tag" value="' . $tag . '" aria-label="Tag wählen" title="Tag wählen" data-kal-datum></form>'
             . '<a class="ib" href="' . self::a('/druck?tag=' . $tag) . '" target="_blank" rel="noopener" title="Tagesliste drucken" aria-label="Tagesliste drucken" data-tasten-druck>' . self::ico('drucken') . '</a></div>'
-            . (($z = self::zahlen($p)) !== '' ? '<p class="kal-zahlen">' . $z . '</p>' : '') . self::zu($p) . self::sperre($p) . ($tag >= $heute ? self::online($k, $tag) : '') . $sperren;
+            . '<div class="kal-zahlen-zeile">' . (($z = self::zahlen($p)) !== '' ? '<p class="kal-zahlen">' . $z . '</p>' : '') . ($tag === $heute ? self::verzugKnopf() : '') . '</div>' . ($tag === $heute ? self::verzug($k) : '') . self::zu($p) . self::sperre($p) . ($tag >= $heute ? self::online($k, $tag) : '') . $sperren;
         if (!$p['zeilen']) $o .= \PraxisherzModul::leer('kalender', $p['zu'] !== '' ? 'An diesem Tag gibt es keine Termine.' : ($p['zeiten'] ? ($p['sperre'] && $tag >= $heute ? 'An diesem Tag ist kein Termin vergeben.' : 'Alle Zeiten dieses Tages sind vorbei.') : 'An diesem Tag gibt es keine Terminzeiten.'));
         else {
             $o .= '<ul class="kal-liste">';
@@ -233,7 +275,7 @@ final class TagAnsicht extends Ansicht {
         $viele = count(Terminarten::liste()) > 1;
         return '<li class="kal-z ' . $t['stand'] . ($t['id'] === $wahl ? ' wahl' : '') . ' pf-' . $t['farbe'] . '" id="t' . $t['id'] . '"><span class="kal-uhr">' . $t['uhr'] . '</span><div class="kal-wer"><strong>' . self::h($t['name']) . '</strong>'
             . ($klein ? ' <span class="muted">' . self::h($anlass) . '</span>' : ' <span class="muted kal-geb">' . self::geb($t['patient']['geburtsdatum']) . '</span><div>' . ($viele ? '<span class="kal-artname">' . self::h($t['art_name']) . '</span> ' : '') . ($anlass !== '' ? self::h($anlass) : '<span class="muted">Kein Anlass angegeben</span>') . self::marken($t) . '</div>'
-                . ($t['notiz'] !== '' ? '<small class="kal-notiz">' . self::ico('notiz') . self::h($t['notiz']) . '</small>' : '') . ($t['trotz'] !== '' ? '<small class="muted">eingeschoben trotz: ' . self::h($t['trotz']) . '</small>' : '') . self::smsZeile($t)) . '</div><div class="kal-knoepfe">' . $k . '</div></li>';
+                . ($t['notiz'] !== '' ? '<small class="kal-notiz">' . self::ico('notiz') . self::h($t['notiz']) . '</small>' : '') . ($t['trotz'] !== '' ? '<small class="muted">eingeschoben trotz: ' . self::h($t['trotz']) . '</small>' : '') . self::smsZeile($t) . (isset(self::$informiert[$t['id']]) ? '<small class="muted">weiß vom Verzug</small>' : '')) . '</div><div class="kal-knoepfe">' . $k . '</div></li>';
     }
 
     /** „…“ am Termin: verlegen, Angaben, SMS, nicht erschienen, absagen. */

@@ -248,6 +248,7 @@ final class Termine {
             Speicher::tun('UPDATE vorgaenge SET termin = ? WHERE termin = ?', [$neu, $id]);          // das Anliegen im Telefon folgt dem Termin
             self::linkUmziehen($id, $neu);
             Klaeren::umziehen($id, $neu);
+            if ($tag === $t['tag']) Speicher::tun('UPDATE OR REPLACE verzug_info SET termin = ? WHERE termin = ?', [$neu, $id]);      // derselbe Tag: Der Patient weiß vom Verzug schon
             Speicher::verlauf($k, $neu, (int)$t['person'], 'verlegt', $wer, Zeit::kurz((string)$t['tag']) . ' ' . Zeit::uhrVon((int)$t['beginn']));
             if (Nachricht::anhalten($k, $id)) $hinweise[] = 'Die SMS mit der alten Zeit wurde noch angehalten.';
             return ['id' => $neu, 'hinweise' => $hinweise];
@@ -271,7 +272,7 @@ final class Termine {
             self::freigeben($neu);
             self::linkUmziehen($neu, (int)$alt['id']);
             Klaeren::umziehen($neu, (int)$alt['id']);
-            foreach (['UPDATE nachrichten SET termin = ? WHERE termin = ?', 'UPDATE verlauf SET termin = ? WHERE termin = ?', 'UPDATE vorgaenge SET termin = ? WHERE termin = ?'] as $sql) Speicher::tun($sql, [$alt['id'], $neu]);
+            foreach (['UPDATE nachrichten SET termin = ? WHERE termin = ?', 'UPDATE verlauf SET termin = ? WHERE termin = ?', 'UPDATE vorgaenge SET termin = ? WHERE termin = ?', 'UPDATE OR REPLACE verzug_info SET termin = ? WHERE termin = ?'] as $sql) Speicher::tun($sql, [$alt['id'], $neu]);
             Speicher::tun('DELETE FROM termin_anliegen WHERE termin = ?', [$neu]);
             Speicher::tun('DELETE FROM termine WHERE id = ?', [$neu]);
             self::wiederBelegen($alt);
@@ -411,7 +412,7 @@ final class Termine {
     private static function lesen(\PraxisherzModul $k, array $z): array {
         $d = self::auf($k, (string)$z['daten']);
         $p = self::auf($k, (string)$z['person_daten']) + ['nummer' => '', 'vorname' => '', 'nachname' => '(nicht lesbar)', 'geburtsdatum' => ''];
-        $sms = Speicher::zeile('SELECT id, art, stand, meldung, zeit, ab FROM nachrichten WHERE termin = ? ORDER BY id DESC LIMIT 1', [$z['id']]);
+        $sms = Speicher::zeile('SELECT id, art, stand, meldung, zeit, ab FROM nachrichten WHERE termin = ? AND art <> \'verzug\' ORDER BY id DESC LIMIT 1', [$z['id']]);
         return ['id' => (int)$z['id'], 'terminart' => (string)$z['terminart'], 'art_name' => (string)$z['art_name'], 'farbe' => (int)$z['farbe'], 'symbol' => (string)$z['symbol'], 'hinweis' => (string)$z['hinweis'],
             'tag' => (string)$z['tag'], 'beginn' => (int)$z['beginn'], 'ende' => (int)$z['ende'], 'uhr' => Zeit::uhrVon((int)$z['beginn']), 'dauer' => intdiv((int)$z['ende'] - (int)$z['beginn'], 60),
             'stand' => (string)$z['stand'], 'eingeschoben' => (int)$z['eingeschoben'] === 1, 'quelle' => (string)$z['quelle'], 'fassung' => (int)$z['fassung'], 'ersetzt' => $z['ersetzt'] !== null ? (int)$z['ersetzt'] : null,
