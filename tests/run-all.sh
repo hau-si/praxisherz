@@ -275,6 +275,7 @@ php modules/kalender/tests/online.php
 php modules/kalender/tests/online_gleich.php
 php modules/kalender/tests/alltag.php
 php modules/kalender/tests/absagelink.php
+php modules/kalender/tests/verschieben.php
 php modules/kalender/tests/verzug.php
 php modules/kalender/tests/umstellung.php
 php modules/kalender/tests/aufbau.php

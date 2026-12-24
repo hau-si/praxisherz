@@ -41,8 +41,8 @@ final class OnlineEingang {
             // Schon übernommen, nur die Quittung kam nicht an (oder der Webspace wurde zurückgespielt): wieder quittieren, sonst käme das Paket nach acht Tagen endlos
             if ($da && $da['ergebnis'] !== 'fehlt') { Speicher::tun('UPDATE online_eingang SET zeit = ? WHERE buchung = ?', [Zeit::jetzt(), $buchung]); return; }
             if ($da) { Speicher::tun('DELETE FROM online_eingang WHERE buchung = ?', [$buchung]); Speicher::tun('DELETE FROM klaeren WHERE buchung = ?', [$buchung]); }
-            $merken = static function (string $art, ?int $termin, string $ergebnis) use ($buchung, $platz): void {
-                Speicher::tun('INSERT INTO online_eingang(buchung, art, termin, platz, ergebnis, zeit) VALUES(?, ?, ?, ?, ?, ?)', [$buchung, $art, $termin, $platz, $ergebnis, Zeit::jetzt()]);
+            $merken = static function (string $art, ?int $termin, string $ergebnis, int $frei = 0) use ($buchung, $platz): void {
+                Speicher::tun('INSERT INTO online_eingang(buchung, art, termin, platz, ergebnis, frei, zeit) VALUES(?, ?, ?, ?, ?, ?, ?)', [$buchung, $art, $termin, $platz, $ergebnis, $frei, Zeit::jetzt()]);
             };
             if ($d === null) {
                 $merken($platz === '' ? 'absage' : 'buchung', null, 'unlesbar');
@@ -53,14 +53,14 @@ final class OnlineEingang {
                 return;
             }
             if ($d['art'] === 'absage') {
-                $t = Termine::absagenPerLink($k, is_string($d['code'] ?? null) ? $d['code'] : '');
+                $t = Termine::absagenPerLink($k, is_string($d['code'] ?? null) ? $d['code'] : '', $eingang);
                 $merken('absage', $t, $t ? 'ok' : 'nichts');
                 return;
             }
             $z = Speicher::zeile("SELECT * FROM online WHERE platz = ? AND stand IN ('angeboten', 'wird_geholt', 'gesperrt')", [$platz]);
             if ($d['art'] === 'verschieben') {
                 $e = Verschieben::annehmen($k, $d, $buchung, $z, (int)$platz, $eingang);
-                $merken('buchung', $e['termin'], $e['ergebnis']);
+                $merken('buchung', $e['termin'], $e['ergebnis'], $e['frei'] ?? 0);
                 return;
             }
             $id = Termine::online($k, $d, $buchung, $z, (int)$platz);

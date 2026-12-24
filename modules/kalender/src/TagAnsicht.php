@@ -233,10 +233,10 @@ final class TagAnsicht extends Ansicht {
 
     /** „Allen absagen“: sagt vorher, wer eine SMS bekommt und wen das Team anrufen muss. */
     private static function allen(\PraxisherzModul $k, string $tag, array $ids, bool $gesperrt): string {
-        $mit = 0;
-        foreach (self::$sms ? $ids : [] as $id) if (Kontakt::vonSelbst(Kontakt::sms((array)Termine::eins($k, $id)))) $mit++;
+        $mit = $neu = 0;                                                                              // $neu = davon mit Link zu einer neuen Zeit
+        foreach (self::$sms ? $ids : [] as $id) if (Kontakt::vonSelbst(Kontakt::sms($t = (array)Termine::eins($k, $id)))) { $mit++; $neu += (int)Absagelink::neueZeit($k, $t); }
         $n = count($ids);
-        return '<details class="kal-allen"><summary>Allen absagen</summary><div><p>' . self::n($n, 'offener Termin', 'offene Termine') . ' am ' . Zeit::kurz($tag) . ' ' . (self::$sms ? self::n($mit, 'Patient bekommt', 'Patienten bekommen') . ' eine SMS mit der Bitte anzurufen' . ($n > $mit ? ', ' . ($n - $mit === 1 ? 'einen' : $n - $mit) . ' rufen Sie bitte selbst an.' : '.') : 'SMS ist nicht eingerichtet: Bitte alle anrufen.') . '</p>'
+        return '<details class="kal-allen"><summary>Allen absagen</summary><div><p>' . self::n($n, 'offener Termin', 'offene Termine') . ' am ' . Zeit::kurz($tag) . ' ' . (self::$sms ? self::n($mit, 'Patient bekommt', 'Patienten bekommen') . ' eine SMS' . ($neu === $mit && $mit ? ' mit einem Link zu einer neuen Zeit' : ($neu ? '' : ' mit der Bitte anzurufen')) . ($n > $mit ? ', ' . ($n - $mit === 1 ? 'einen' : $n - $mit) . ' rufen Sie bitte selbst an.' : '.') : 'SMS ist nicht eingerichtet: Bitte alle anrufen.') . '</p>'
             . self::form('alle-absagen', ['tag' => $tag, 'von_tag' => $tag, 'ids' => implode(',', $ids)], ($mit ? '<label class="check"><input type="checkbox" name="sms" value="1" checked> SMS an ' . $mit . ' schicken</label>' : '') . ($gesperrt ? '' : '<label class="check"><input type="checkbox" name="sperren" value="1" checked> Tag für neue Termine sperren</label>') . '<button class="danger" data-loeschen="' . self::n($n, 'Termin', 'Terminen') . ' absagen?">' . ($n === 1 ? 'Einen Termin absagen' : 'Alle ' . $n . ' absagen') . '</button>') . '</div></details>';
     }
 
