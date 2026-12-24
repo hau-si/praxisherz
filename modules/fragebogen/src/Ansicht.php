@@ -771,6 +771,7 @@ final class Ansicht {
                 . '<small>' . fb_h(Auswahl::kategorie($b)) . ' · ' . fb_h($b['kurz']) . ' · ' . $fragen . ' Fragen' . (($b['daten']['wertung']['aktiv'] ?? false) ? ' · mit Punkten' : '')
                 . (($b['daten']['sprachen'] ?? []) ? ' · auch ' . fb_h(implode(', ', array_map(static fn($c) => Boegen::SPRACHEN_DE[$c] ?? strtoupper((string)$c), array_keys($b['daten']['sprachen'])))) : '') . ' · geändert ' . date('d.m.Y', $b['geaendert']) . '</small>'
                 . (($e = $offen[$b['id']] ?? null) ? '<small>' . self::tag('Entwurf', 'warn') . ' Änderungen noch nicht übernommen · ' . fb_h($e['von']) . ', ' . self::wann($e['geaendert']) . '</small>' : '')
+                . ($b['aktiv'] && Kurzbogen::ist($b['daten']) && Fachbaustein::sperre($b['daten']) !== '' ? '<small>' . self::tag('Briefkasten zu alt', 'err') . ' Lässt sich erst verschicken, wenn auf dem Webspace Fassung ' . Fachbaustein::AB_STOPP . ' läuft</small>' : '')
                 . (($fehlt = Wege::luecken(['versicherung' => Boegen::versicherung($b) ?? ''] + $b['daten'])) ? '<small>' . self::tag('Privat unvollständig', 'err') . ' Privatpatienten bekommen nicht immer: ' . fb_h(implode(', ', array_map(static fn($f) => mb_strimwidth($f, 0, 45, '…'), array_slice($fehlt, 0, 3))) . (count($fehlt) > 3 ? ' und ' . (count($fehlt) - 3) . ' weitere' : '')) . '</small>' : '') . '</div>'
                 . self::schalter('bogen-aktiv', (int)$b['id'], (bool)$b['aktiv'], $b['titel'])
                 . '<a class="ib" href="' . fb_h(self::u('/vorlagen/export', ['id' => $b['id']])) . '" title="Als Datei sichern" aria-label="' . fb_h($b['titel']) . ' als Datei sichern">' . self::ico('export') . '</a>'
@@ -808,7 +809,7 @@ final class Ansicht {
         $vers = $e ? (isset(Boegen::VERSICHERUNG[$d['versicherung'] ?? '-']) ? $d['versicherung'] : null) : ($b ? Boegen::versicherung($b) : '');
         $aussehen = $v ? Boegen::aussehen(['daten' => $d, 'muster' => $b['muster'] ?? '']) : ['symbol' => Boegen::SYMBOL_VORGABE, 'farbe' => 0];
         $js = ['bausteine' => $d['bausteine'], 'gliederung' => Gliederung::vorschlag($d['bausteine'], (string)($b['muster'] ?? '')), 'typen' => Boegen::TYPEN, 'geschlechter' => Boegen::GESCHLECHTER, 'rechnungen' => Boegen::RECHNUNGEN, 'eintraege' => Boegen::EINTRAGSARTEN,
-            'eintragstypen' => Boegen::EINTRAEGE, 'einwilligungen' => Muster::einwilligungen(), 'gruppen' => Muster::gruppen(), 'arzt' => Kurzfassung::ARTEN, 'arzttypen' => Kurzfassung::TYPEN,
+            'eintragstypen' => Boegen::EINTRAEGE, 'einwilligungen' => Muster::einwilligungen(), 'gruppen' => Muster::gruppen(), 'arzt' => Kurzfassung::ARTEN, 'stopp' => array_map('strval', Warnzeichen::STOPP), 'stopptypen' => Warnzeichen::STOPP_TYPEN, 'arzttypen' => Kurzfassung::TYPEN,
             'zeichnen' => ['namen' => Zeichenbild::BILDER_NAMEN, 'bilder' => Zeichenbild::fuerEditor(), 'farben' => Zeichenbild::FARBEN], 'praxis' => Speicher::wert('praxis'), 'kasse' => Vertrag::liste()];
         return '<section class="card fb-editor">' . self::form('bogen-speichern', ['id' => (int)($b['id'] ?? 0), 'entwurf' => (int)($e['id'] ?? 0), 'stand' => (int)($e['stand'] ?? 0), 'version' => (int)($b['version'] ?? 0)], 'fb-editor-form')
             . '<input type="hidden" name="daten" value="" data-fb-daten-feld>'
@@ -820,6 +821,7 @@ final class Ansicht {
             . '<button type="submit" form="fb-verwerfen" class="secondary" data-fb-verwerfen data-loeschen="Entwurf verwerfen?"' . ($e ? '' : ' hidden') . '>Verwerfen</button>'
             . '<button class="primary mit-icon" data-fb-uebernehmen title="Ab jetzt bekommen Patienten diese Fassung">' . self::ico('haken') . 'Übernehmen</button></span></div>'
             . ($e ? '<p class="fb-hinweis">Entwurf von ' . fb_h($e['von'] !== '' ? $e['von'] : 'jemandem aus dem Team') . ', ' . self::wann($e['geaendert']) . '. ' . ($b ? 'Patienten bekommen bis zum Übernehmen die bisherige Fassung.' : 'Der Bogen lässt sich erst nach dem Übernehmen verschicken.') . '</p>' : '')
+            . (Kurzbogen::ist($d) && !($v['aktiv'] ?? true) ? '<p class="fb-hinweis fb-freigabe">Einschalten heißt fachliche Freigabe: Bitte liest vorher eine Ärztin oder ein Arzt alle Fragen, Warnzeichen und Hinweise („112“, „heute anrufen“).</p>' : '')
             . '<div class="fb-hinweis" data-fb-fehlt role="status" hidden></div>'
             . '<div class="fb-raster fb-kopfraster">' . self::symbolWahl($aussehen)
             . '<label>Titel<input name="titel" maxlength="80" value="' . fb_h((string)($v['titel'] ?? '')) . '"></label>'
@@ -834,6 +836,9 @@ final class Ansicht {
             . (Lehranmeldung::hat($d) ? '<label class="fb-check"><input type="checkbox" name="anrede" value="du"' . (($d['anrede'] ?? '') === 'du' ? ' checked' : '') . '> Studierende duzen (E-Mail, SMS und feste Hinweise)</label>' : '')
             . '<label>Kürzel des Akteneintrags<input name="kuerzel" maxlength="10" value="' . fb_h((string)($d['kuerzel'] ?? 'FB')) . '"></label>'
             . '<label>Kurzbeschreibung<input name="kurz" maxlength="120" value="' . fb_h((string)($v['kurz'] ?? '')) . '"></label>'
+            // Kurzfragebogen: im Modul Telefon am Anliegen wählbar (Kurzbogen), mit eigenem SMS-Text und kurzer Gültigkeit
+            . '<label class="fb-check"><input type="checkbox" name="kurzbogen" value="1"' . (Kurzbogen::ist($d) ? ' checked' : '') . '> Kurzfragebogen: im Telefon am Anliegen wählbar</label>'
+            . '<label>Link gültig (Tage)<input type="number" name="link_tage" min="1" max="90" value="' . fb_h((string)($d['link_tage'] ?? '')) . '" placeholder="' . Einladungen::einstellungen()['link_tage'] . '"></label>'
             // Kategorie: ordnet die Kacheln beim Einladen (leer = Kategorie des Musters bzw. „Weitere“)
             . '<label>Kategorie<input name="kategorie" maxlength="' . Auswahl::KATEGORIE_MAX . '" list="fb-kategorien" value="' . fb_h(Auswahl::kategorieText($d['kategorie'] ?? '')) . '" placeholder="'
             . fb_h($b ? Auswahl::kategorie(['daten' => [], 'muster' => $b['muster'] ?? '']) : Auswahl::WEITERE) . '"></label><datalist id="fb-kategorien">'
@@ -1032,7 +1037,7 @@ final class Ansicht {
             . '<label>Link gültig (Tage)<input type="number" name="link_tage" min="1" max="90" required value="' . $e['link_tage'] . '"></label></div>'
             . '<label class="fb-check"><input type="checkbox" name="pruefung_sperre" value="1"' . ($e['pruefung_sperre'] ? ' checked' : '') . '> Neue Einladungen sperren, wenn der Briefkasten verändert wurde '
             . '<small class="muted">(sonst erscheint nur eine rote Warnung)</small></label>'
-            . ($k->darfTexte() ? '<p>Text der Einladung ändern: <a href="' . \PraxisherzModul::texteAdresse('fragebogen_sms') . '">SMS</a> · <a href="' . \PraxisherzModul::texteAdresse('fragebogen_mail') . '">E-Mail</a></p>' : '')
+            . ($k->darfTexte() ? '<p>Text der Einladung ändern: <a href="' . \PraxisherzModul::texteAdresse('fragebogen_sms') . '">SMS</a> · <a href="' . \PraxisherzModul::texteAdresse('kurzbogen_sms') . '">SMS mit Kurzfragebogen</a> · <a href="' . \PraxisherzModul::texteAdresse('fragebogen_mail') . '">E-Mail</a></p>' : '')
             . '<button class="primary">Speichern</button></form></section>';
         $fest = '<section class="card" id="feste" data-symbol="link"><h2>Feste Links' . self::hilfe('Feste Links schalten Sie am Fragebogen ein (Vorlagen → Stift → „Fester Link“).') . '</h2>';
         $feste = FesteLinks::liste();

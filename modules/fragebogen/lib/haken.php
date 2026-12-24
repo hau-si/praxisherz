@@ -27,6 +27,12 @@ try {
             $n = PraxisherzFragebogen\Zentral::auftraege(fb_modul(), Speicher::wert('praxis'));
             if ($n > 0) echo 'Einwilligung: ' . $n . " Fragebögen geschickt\n";
         } catch (Throwable $x) { echo 'Einwilligung: Fehler ' . get_class($x) . "\n"; }
+        // Kurzfragebögen, die das Modul Telefon am Anliegen angefordert hat: gehen mit demselben Abgleich in den Briefkasten.
+        try {
+            PraxisherzFragebogen\Kurzbogen::bereitstellen(fb_modul());
+            $n = PraxisherzFragebogen\Kurzbogen::auftraege(fb_modul(), Speicher::wert('praxis'));
+            if ($n > 0) echo 'Kurzfragebögen: ' . $n . " geschickt\n";
+        } catch (Throwable $x) { echo 'Kurzfragebögen: Fehler ' . get_class($x) . "\n"; }
         try {
             $s = Einladungen::abgleichen(fb_modul(), Speicher::wert('praxis'));
             // Liegengebliebene Meldungen an das Verzeichnis (Einwilligung, Versandwunsch) nachholen.
@@ -42,6 +48,7 @@ try {
             $abgleichFehler = $x;
             echo 'Abgleich: Fehler ' . get_class($x) . "\n";
         }
+        try { PraxisherzFragebogen\Kurzbogen::melden(fb_modul()); } catch (Throwable $x) { echo 'Kurzfragebögen: Fehler ' . get_class($x) . "\n"; }
         // Echtheitsprüfung des Briefkastens (zufällig alle 20–90 Minuten); Fehler dürfen den Abgleich nie stören.
         try { PraxisherzFragebogen\Pruefung::lauf(); } catch (Throwable) { echo "Briefkastenprüfung: Fehler\n"; }
         // Automatisch nach T2med (nur mit gültigem Zugang aus einem Start in T2med); nur Zahlen ins Protokoll.

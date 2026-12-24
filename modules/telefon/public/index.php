@@ -5,7 +5,7 @@ declare(strict_types=1);
  * (auth_request) und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzTelefon\{Ansagenstand, FertigAnsicht, Stoerung, Gerade, Kontaktliste, Sofort, AgentTelefon, Akte, Anlage, Anrufer, Patientenaufruf, Karte, Einfach, FensterAnsicht, PcTelefon, Tischtelefon, Ki, Live, Stimmprobe, Ansicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge, Wiedervorlage, Rueckfragen, Kurzverlauf, Uebersicht};
+use PraxisherzTelefon\{Kurzbogen, Ansagenstand, FertigAnsicht, Stoerung, Gerade, Kontaktliste, Sofort, AgentTelefon, Akte, Anlage, Anrufer, Patientenaufruf, Karte, Einfach, FensterAnsicht, PcTelefon, Tischtelefon, Ki, Live, Stimmprobe, Ansicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge, Wiedervorlage, Rueckfragen, Kurzverlauf, Uebersicht};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -686,7 +686,7 @@ try {
             $aktion = (string)($_POST['aktion'] ?? '');
             $vorgaengeAktionen = ['vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-angaben', 'vorgang-anliegen',
                 'vorgang-ruecksprache', 'vorgang-zurueck', 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-ki-antwort', 'vorgang-patient', 'vorgang-nummer', 'vorgang-email', 'vorgang-wv', 'vorgang-wv-weg', 'vorgang-mail', 'vorgang-anhaenge', 'vorgang-zustell-gesehen', 'vorgang-spam',
-                'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck', 'vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-selbst', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck', 'vorgang-liste-bleibt'];
+                'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck', 'vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-selbst', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck', 'vorgang-liste-bleibt', 'vorgang-kurz'];
             $vorgang = in_array($aktion, $vorgaengeAktionen, true);
             // Beim Erledigen (auch nach einer SMS) gleich in die Akte schreiben (Wunsch des Nutzers 19.12.2026): nur mit passendem Patienten aus T2med
             // oder eindeutigem Patienten ohne Aufruf aus der Akte; Text wie im Feld „In die Akte“ (Vorgabe), dazu die SMS. Liefert den Zusatz zur Meldung.
@@ -738,7 +738,7 @@ try {
                 'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'live-speichern', 'ws-abmelden', 'rueckrufliste', 'kurzverlauf', 'pc-favoriten', 'rufgruppe-schalten', 'rufgruppe-zulassen', 'rufgruppen-speichern', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'akte-einst', 'rueckfragen-speichern' => null,
                 'vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-angaben', 'vorgang-anliegen', 'vorgang-ruecksprache', 'vorgang-zurueck',
                 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-ki-antwort', 'vorgang-patient', 'vorgang-nummer', 'vorgang-email', 'vorgang-wv', 'vorgang-wv-weg', 'vorgang-mail', 'vorgang-anhaenge', 'vorgang-zustell-gesehen', 'vorgang-spam',
-                'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck', 'vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-selbst', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck', 'vorgang-liste-bleibt' => null,
+                'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck', 'vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-selbst', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck', 'vorgang-liste-bleibt', 'vorgang-kurz' => null,
                 'einfach-speichern' => Einfach::speichern($cfg, $_POST),
                 'whisper-einrichten' => Anlage::whisperWahl($cfg, $_POST),
                 'leitung-speichern' => Anlage::leitungSpeichern($cfg, $_POST, $k),
@@ -862,6 +862,11 @@ try {
                             return 'SMS' . $gleich . ' (' . $wer . '). ' . $r['meldung'];
                         }
                         return $wer . ': ' . Vorgaenge::nichtErreicht($k, $id, (string)($_POST['was'] ?? ''), $sekunden, kennung: $abKennung);
+                    })(),
+                    'vorgang-kurz' => (function () use ($k, $id, $warten, $sekunden, $werWas, &$abKennung) {
+                        $wer = $werWas($id);
+                        $m = Kurzbogen::schicken($k, $id, preg_match('/^\d{1,9}$/D', (string)($_POST['bogen'] ?? '')) ? (int)$_POST['bogen'] : 0, $warten, $sekunden, $_POST['fremd'] ?? '', $abKennung);
+                        return $m . ' (' . $wer . ')';
                     })(),
                     'vorgang-selbst' => (function () use ($k, $id) { $an = ($_POST['an'] ?? '') === '1'; Vorgaenge::selbstAnrufen($k, $id, $an); return $an ? 'Das Anliegen steht jetzt oben unter „Meine Rückrufe“. Das Team sieht, dass Sie selbst anrufen.' : 'Die Frage liegt wieder offen bei Ihnen.'; })(),
                     'vorgang-abschluss-zurueck' => (function () use ($k, $id, $akteBleibt) {
@@ -1160,7 +1165,7 @@ try {
         $bereich = isset(Vorgaenge::BEREICHE[(string)($_GET['bereich'] ?? '')]) ? (string)$_GET['bereich'] : ($nurRs ? 'ruecksprache' : 'neu');
         // Hat die Aktion das Anliegen abgeschlossen oder weitergegeben? Dann folgt das nächste der Liste.
         $getan = $fehler === null && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' ? (string)($_POST['aktion'] ?? '') : '';
-        $abgeschlossen = in_array($getan, ['vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-erledigt', 'vorgang-loeschen', 'vorgang-zurueck', 'vorgang-ruecksprache', 'vorgang-wv', 'vorgang-liste-bleibt', 'vorgang-spam', 'vorgang-offen'], true)
+        $abgeschlossen = in_array($getan, ['vorgang-sofort', 'vorgang-kurz', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-erledigt', 'vorgang-loeschen', 'vorgang-zurueck', 'vorgang-ruecksprache', 'vorgang-wv', 'vorgang-liste-bleibt', 'vorgang-spam', 'vorgang-offen'], true)
             || (in_array($getan, ['vorgang-sms', 'vorgang-mail', 'vorgang-akte'], true) && !empty($_POST['erledigt']));
         $gid = is_string($_GET['id'] ?? null) ? $_GET['id'] : '';
         $inzwischen = $hinweisOben = '';
@@ -1216,6 +1221,7 @@ try {
         if ($naechstes) foreach ($liste as $v) if ($v['id'] === (string)($_POST['naechstes'] ?? '')) $auswahl = $v;
         if (!$warLeer) $auswahl ??= $liste[0] ?? null;      // sonst stünde unbemerkt ein anderer Patient da
         if ($gewollt) Vorgaenge::antwortGesehen($k->benutzer(), (string)$auswahl['id']);
+        if ($gewollt && $darfVorgaenge) Vorgaenge::kurzGesehen((string)$auswahl['id']);
         $stand = [];
         foreach (Vorgaenge::smsListe() as $vid => $jobs) {
             $letzte = is_array($jobs) ? end($jobs) : null;

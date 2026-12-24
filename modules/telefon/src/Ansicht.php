@@ -742,6 +742,8 @@ class Ansicht {
     protected static function zeilenArt(array $v, string $ich): array {
         $st = $v['stand'];
         if (($v['ort'] ?? 'offen') !== 'offen') return ['grau', '', ($v['ort'] ?? '') === 'papierkorb' ? 'gelöscht' : 'erledigt'];
+        // Antwort auf einen Kurzfragebogen, die noch niemand angesehen hat: vor allem anderen
+        if (($kurz = Kurzbogen::neu($st)) !== '') return $kurz === 'warn' ? ['rot', 'err', 'Warnzeichen'] : [$st['dringend'] ? 'rot' : 'blau', 'warn', ['da' => 'Antworten da', 'pruefen' => 'Bogen prüfen', 'fehler' => 'Bogen kam nicht an'][$kurz]];
         if (Kontaktliste::wartet($st)) return ['grau', 'opt', 'Auf der Liste'];
         if (Wiedervorlage::spaeter($st)) return ['grau', '', Wiedervorlage::markeText($st['wv'])];
         if (Wiedervorlage::faellig($st) && !$st['dringend']) return ['blau', 'warn', ($st['wv']['grund'] ?? '') === 'nicht' && $st['versuch'] !== null ? Vorgaenge::versuchText((int)$st['versuch']['n']) : (Wiedervorlage::GRUND[$st['wv']['grund'] ?? ''] ?? 'Wiedervorlage')];
@@ -1171,6 +1173,7 @@ class Ansicht {
         // Aufgeschriebenes ⇒ erledigen. „Zurückrufen“ steht immer in der Zeile, sobald es eine Nummer gibt (feste Regel: Häufiges = ein Klick).
         $haupt = match (true) {
             !$offen || $nur || $beiMir => '',
+            Kurzbogen::warnzeichen($v) => $kannAnrufen ? 'anrufen' : '',        // Warnzeichen im Kurzfragebogen: nie „fertig“ als Hauptschritt
             $kannAnrufen && ($folge === 'rueckruf' || Vorgaenge::vergeblich($v) > 0) => 'anrufen',
             $sofort !== null => 'sofort',                                             // schickt den gezeigten Text und erledigt
             $folge === 'frei' && $feld !== '' && $st['status'] !== 'ruecksprache' => 'schreiben',   // selbst geschriebene Antwort: nur das Feld öffnen
@@ -1202,7 +1205,7 @@ class Ansicht {
         $unten = ($sofort !== null ? FertigAnsicht::sofortText($sofort) : '') . ($offen && !$nur && (!$beiMir || $meinRueckruf) && !$fehlerfall && !Vorgaenge::istSpam($id, $st) ? FertigAnsicht::weitere($v, $f, $kannAnrufen, $formular, $c) : '');
         if (!$nur) $ende .= self::mehr($v, $c, $formular, $knopf, $offen, $istMail, $hinweis);
         $o = $karte . '<section class="card tf-vorgang' . ($st['dringend'] ? ' tf-dringend' : '') . '"><header>' . $kopf . '</header>'
-            . ($offen ? FertigAnsicht::gerade($c['gerade'][$id] ?? null) : '') . '<div data-meldung-hier>' . ($knoepfe !== '' || $ende !== '' ? '<div class="tf-aktionen">' . $knoepfe . '<span class="tf-akt-ende">' . $ende . '</span></div>' : '') . $unten
+            . (isset($v['fehler']) ? '' : FertigAnsicht::kurzWarnung($v)) . ($offen ? FertigAnsicht::gerade($c['gerade'][$id] ?? null) : '') . '<div data-meldung-hier>' . ($knoepfe !== '' || $ende !== '' ? '<div class="tf-aktionen">' . $knoepfe . '<span class="tf-akt-ende">' . $ende . '</span></div>' : '') . $unten
             . ($offen && !$nur ? $formular('vorgang-offen', '<button class="secondary mit-icon" type="submit">' . self::symbol('oeffnen') . 'Wieder öffnen</button>', 'tf-wieder') : '')   // erst sichtbar, wenn es über die Liste erledigt wurde (.tf-zu)
             . ($feld !== '' ? '<div class="tf-schreiben" id="tf-schreiben"' . ($feldAuf ? '' : ' hidden') . '>' . $feld . '</div>' : '') . '</div><div data-meldung-hier>';   // Meldungen gleich unter der Knopfzeile bzw. den kurzen Zeilen
 
@@ -1224,7 +1227,7 @@ class Ansicht {
         // ---- Inhalt
         if (isset($v['fehler'])) return $o . '<p class="error">' . $h($v['fehler']) . '</p>' . self::bearbeitung($v, $nur, $formular) . '</section>';
         self::$ohneGeburt = $hatKarte;
-        $links = self::inhaltB($v, $nur, $formular);
+        $links = FertigAnsicht::kurzTeil($v, Kurzbogen::pfad(tf_modul())) . self::inhaltB($v, $nur, $formular);
         self::$ohneGeburt = false;
         $ki = self::kurzGesagt($v, $nur);
         $rechts = $ki . (($c['akte'] ?? null) !== null && !$nur && !$fehlerfall && !$fest ? self::akteTeil($v, (array)$c['akte'], $formular, (bool)($c['akte_neu'] ?? false), $offen, (string)($c['ich_name'] ?? ''), $gewaehlt, $zugeordnet) : '')

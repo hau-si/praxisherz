@@ -1,5 +1,11 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.29
+
+- Kurzfragebögen vor dem Rückruf: Tippt der Patient ein Warnzeichen an, steht sofort darunter, was zu tun ist, mit Anrufknopf 112 oder 116117, auch in der Übersicht und nach
+  dem Absenden. „Nichts davon“ wählt die anderen Antworten ab.
+- **Muss auf dem Webspace aktualisiert werden.** Mit einem älteren Briefkasten verschickt Praxisherz keine Kurzfragebögen. Nicht auf einem echten Webspace oder Handy geprüft.
+
 ## 0.1.0-beta.28
 
 - „Daten prüfen“ passt am quer gehaltenen Tablet wieder auf eine Seite.

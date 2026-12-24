@@ -150,6 +150,17 @@ $lehrSeite = static fn(): string => aufruf($dir, '/fragebogen/vorlagen?id=' . $l
 check(str_contains($lehrSeite(), 'name="anrede" value="du">') && !str_contains(aufruf($dir, '/fragebogen/vorlagen?id=' . $neu['id'], 'vorlagen', 'mitarbeiter'), 'name="anrede"'), 'Haken „Studierende duzen“ nur bei der Lehrpraxis');
 aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-speichern', 'id' => (string)$lehrB['id'], 'titel' => $lehrB['titel'], 'anrede' => 'du', 'akte' => '1', 'daten' => json_encode(['bausteine' => $lehrB['daten']['bausteine']], JSON_UNESCAPED_UNICODE)]));
 check(($lehrLesen()['daten']['anrede'] ?? '') === 'du' && str_contains($lehrSeite(), 'name="anrede" value="du" checked>'), 'Haken gespeichert');
+// Kurzfragebogen (src/Kurzbogen.php): Hinweis auf die Freigabe, solange er aus ist; Speichern im Editor behält Stopp-Hinweis, „Nichts davon“ und Gültigkeit
+$kurzB = static function () use ($dir): array { $b = db($dir)->query("SELECT * FROM boegen WHERE muster = 'kurzatem'")->fetch(); $b['daten'] = json_decode($b['daten'], true); return $b; };
+$kb = $kurzB();
+$o = aufruf($dir, '/fragebogen/vorlagen?id=' . $kb['id'], 'vorlagen');
+check(str_contains($o, 'fb-freigabe') && str_contains($o, 'fachliche Freigabe') && str_contains($o, 'name="kurzbogen" value="1" checked') && str_contains($o, 'name="link_tage" min="1" max="90" value="2"') && str_contains($o, '"stopp":{"112":'), 'Kurzfragebogen im Editor');
+check(preg_match('~<li class="fb-aus">(?:(?!</li>).)*Kurzfragebogen: Husten(?:(?!</li>).)*fachliche Freigabe~s', aufruf($dir, '/fragebogen/vorlagen', 'vorlagen')) === 1, 'in der Liste ausgeschaltet, mit Hinweis auf die Freigabe');
+aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-speichern', 'id' => (string)$kb['id'], 'version' => (string)$kb['version'], 'titel' => $kb['titel'], 'kurz' => $kb['kurz'], 'aktiv' => '1', 'akte' => '1', 'kurzbogen' => '1', 'link_tage' => '3',
+    'kuerzel' => $kb['daten']['kuerzel'], 'einleitung' => $kb['daten']['einleitung'], 'symbol' => $kb['daten']['symbol'], 'daten' => json_encode(['bausteine' => $kb['daten']['bausteine']], JSON_UNESCAPED_UNICODE)]));
+$n = $kurzB();
+check((int)$n['aktiv'] === 1 && $n['daten']['kurzbogen'] === true && $n['daten']['link_tage'] === 3 && $n['daten']['bausteine'] == $kb['daten']['bausteine'] && !str_contains(aufruf($dir, '/fragebogen/vorlagen?id=' . $kb['id'], 'vorlagen'), 'fb-freigabe'), 'gespeichert und eingeschaltet: ' . json_encode($n['daten']['link_tage'] ?? null));
+db($dir)->exec("UPDATE boegen SET aktiv = 0 WHERE muster = 'kurzatem'");
 aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-speichern', 'id' => '0', 'titel' => 'Unsinn', 'daten' => $daten, 'symbol' => '../x', 'farbe' => '99']));
 $du = json_decode(db($dir)->query("SELECT daten FROM boegen WHERE titel = 'Unsinn'")->fetchColumn(), true);
 check($du['symbol'] === 'dokument' && $du['farbe'] === 0, 'unbekanntes Symbol/Farbe → Vorgabe');
@@ -275,7 +286,7 @@ check(str_contains($o, 'value="Neden geldiniz?"') && str_contains($o, 'Weshalb k
 check(str_contains(aufruf($dir, '/fragebogen/vorlagen?id=' . $aufId . '&sprache=ar', 'vorlagen'), 'dir="rtl"'), 'Arabisch von rechts');
 $vorher = (int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn();
 aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'muster-neu']));
-check((int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn() === $vorher + 18 && (int)db($dir)->query("SELECT COUNT(*) FROM boegen WHERE titel LIKE '%(neues Muster)' AND aktiv = 0")->fetchColumn() === 18, 'Muster neu hinzugefügt');
+check((int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn() === $vorher + 24 && (int)db($dir)->query("SELECT COUNT(*) FROM boegen WHERE titel LIKE '%(neues Muster)' AND aktiv = 0")->fetchColumn() === 24, 'Muster neu hinzugefügt');
 $o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$aufId, 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'geschlecht' => 'm', 'weg' => 'qr']));
 $e2 = db($dir)->query("SELECT * FROM einladungen WHERE geschlecht = 'm'")->fetch();
 check($e2 && !in_array('schw', array_column(json_decode($e2['bogen'], true)['bausteine'], 'id'), true), 'Geschlecht beim Einladen: Frage für Frauen fehlt');

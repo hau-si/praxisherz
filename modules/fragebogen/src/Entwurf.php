@@ -27,7 +27,7 @@ final class Entwurf {
         foreach (array_keys(Wege::FAELLE) as $f) foreach (['titel', 'einleitung'] as $x) if (is_string($p['faelle'][$f][$x] ?? null)) $faelle[$f][$x] = mb_scrub($p['faelle'][$f][$x], 'UTF-8');
         return ['titel' => $t('titel'), 'kurz' => $t('kurz'), 'aktiv' => $t('aktiv') === '1', 'aktiv_vorher' => isset($p['aktiv_vorher']) ? $t('aktiv_vorher') === '1' : null, 'daten' => ['einleitung' => $t('einleitung'),
             'bausteine' => array_values(array_filter(is_array($d['bausteine'] ?? null) ? $d['bausteine'] : [], 'is_array')), 'wertung' => ['aktiv' => $t('wertung') === '1', 'stufen' => $stufen],
-            'kuerzel' => $t('kuerzel', 'FB'), 'akte' => $t('akte') === '1', 'kategorie' => $t('kategorie'), 'anrede' => $t('anrede'), 'versicherung' => is_string($p['versicherung'] ?? null) ? $p['versicherung'] : null,   // „-“ = noch nicht festgelegt
+            'kuerzel' => $t('kuerzel', 'FB'), 'akte' => $t('akte') === '1', 'kategorie' => $t('kategorie'), 'anrede' => $t('anrede'), 'kurzbogen' => $t('kurzbogen'), 'link_tage' => $t('link_tage'), 'versicherung' => is_string($p['versicherung'] ?? null) ? $p['versicherung'] : null,   // „-“ = noch nicht festgelegt
             'faelle' => $faelle, 'symbol' => $t('symbol'), 'farbe' => $t('farbe', '0')]];
     }
 

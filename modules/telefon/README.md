@@ -71,6 +71,9 @@ Fenster „Anruf“ am PC (Praxisherz-Agent, hier unter Linux):
   Zurückrufen, Erledigt, Übernehmen, Dringend, Kommentare, SMS an den Anrufer, Aufnahmen 14 Tage anhören (bei offenen Anliegen, bis sie erledigt sind). Oben eine Leiste mit dem Zustand der Anlage,
   Gesprächen, Warteschlange und „Nummer wählen“. Anliegen liegen verschlüsselt auf dem Server. Mit dem Modul Homepage kommen auch
   Online-Anfragen (Rezept, Überweisung, Sonstiges) von der Homepage hierher („Homepage · Rezept“).
+- **Kurzfragebogen schicken** (mit Modul Fragebogen): Am Anliegen den passenden Bogen antippen, der Patient bekommt eine SMS mit Link und beantwortet vor dem Rückruf wenige Fragen. Die Antworten
+  stehen danach oben am Anliegen, Warnzeichen in Rot über den Knöpfen; das Anliegen wird dann dringend, auch wenn es schon erledigt war. Bis dahin liegt es unter „Später“, höchstens bis zum
+  nächsten Praxistag. Zur Auswahl stehen nur Bögen, die die Praxis im Modul Fragebogen eingeschaltet hat, und nur bei sicher zugeordnetem Patienten mit Geburtsdatum und Handynummer.
 - **Wiedervorlage:** „Morgen wieder vorlegen“ legt ein Anliegen mit einem Klick auf den nächsten Praxistag (geschlossene Tage und Wochenenden ohne
   Sprechzeiten werden übersprungen); über den Pfeil Tag, Ziel (alle, Arbeitsplatz aus Aufgaben, Person) und Notiz. Bis dahin Reiter „Später“; im Modul
   Aufgaben erscheint unter „Mein Tag“ nur die Zahl mit Link hierher. Ruft der Patient vorher noch einmal vergeblich an, steht das Anliegen gleich wieder unter „Neu“.

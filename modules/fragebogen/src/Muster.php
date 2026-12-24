@@ -66,7 +66,8 @@ final class Muster {
         }
         return $aus;
     }
-    public const DATEIEN = ['aufnahmelang', 'privat', 'rgversand', 'reise', 'kopfschmerz', 'act', 'dmpasthma', 'dmpcopd', 'dmpkhk', 'dmpdm2', 'dmposteo', 'vertretung', 'lehrpraxis', 'einwilligung'];
+    public const DATEIEN = ['aufnahmelang', 'privat', 'rgversand', 'reise', 'kopfschmerz', 'act', 'dmpasthma', 'dmpcopd', 'dmpkhk', 'dmpdm2', 'dmposteo', 'vertretung', 'lehrpraxis', 'einwilligung',
+        'kurzatem', 'kurzharn', 'kurzruecken', 'kurzmagen', 'kurzdruck', 'kurzandere'];
 
     private static function eingebaut(): array {
         return [

@@ -161,6 +161,7 @@ php modules/telefon/tests/live.php
 php modules/telefon/tests/wiedervorlage.php
 php modules/telefon/tests/kontaktliste.php
 php modules/telefon/tests/sofort.php
+php modules/telefon/tests/kurzbogen.php
 php modules/telefon/tests/uebersicht.php
 php modules/telefon/tests/anliegen.php
 php modules/telefon/tests/anrufer.php
@@ -220,6 +221,7 @@ php modules/fragebogen/tests/andere_person.php
 php modules/fragebogen/tests/abrechnung.php
 php modules/fragebogen/tests/vertrag.php
 php modules/fragebogen/tests/warnzeichen.php
+if command -v node >/dev/null; then php modules/fragebogen/tests/kurzbogen.php; fi
 python3 -B -m unittest -q modules/fragebogen/tests/test_mlkem.py
 if command -v node >/dev/null; then PRAXISHERZ_MLKEM_REIN=1 php modules/fragebogen/tests/fragebogen.php; fi
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/fragebogen/module.toml | head -1)" modules/fragebogen/VERSION || { echo 'modules/fragebogen/VERSION passt nicht zu module.toml'; exit 1; }
@@ -363,6 +365,7 @@ python3 -B -m unittest tests/browser/test_fragebogen_editor.py
 python3 -B -m unittest tests/browser/test_fragebogen_links.py
 python3 -B -m unittest tests/browser/test_fragebogen_wege.py
 python3 -B -m unittest tests/browser/test_geri.py
+python3 -B -m unittest tests/browser/test_kurzbogen.py
 python3 -B -m unittest tests/browser/test_sono.py
 python3 -B -m unittest tests/browser/test_signatur_vorgaenge.py
 python3 -B -m unittest tests/browser/test_daten_pruefen.py

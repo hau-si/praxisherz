@@ -18,6 +18,9 @@ Praxisserver sie abholt (jede Minute), danach werden sie gelöscht.
 4. **Abholen:** Der Praxisserver fragt jede Minute nach, holt den Geheimtext ab, entschlüsselt ihn und quittiert. Danach löscht der Briefkasten
    die Antwort. Einladungen enden mit ihrem Ablauf, nicht abgeholte Antworten nach 30 Tagen. Protokolliert werden nur Fehler, ohne Inhalt.
 
+**Hinweis bei Warnzeichen:** Trägt eine Frage `stopp` (Modul Fragebogen, Editor), erscheint beim Antippen einer solchen Antwort sofort ein roter Kasten mit dem Rat, jetzt die 112 bzw. noch heute die
+Praxis (sonst 116117) anzurufen, am Handy mit Knopf zum Wählen, am Tablet der Praxis mit der Bitte, sich an der Anmeldung zu melden. Das rechnet nur der Browser; gemeldet wird dabei nichts.
+
 **Datenschutz und Impressum:** Unten auf jeder Seite stehen Links zur Datenschutzerklärung und zum Impressum der Praxis. Die Adressen trägt die Praxis
 im Modul Fragebogen ein (Einstellungen → Briefkasten → Datenschutz und Impressum), sie kommen mit dem Abgleich (`rechtliches`). Am Tablet der Praxis
 stehen dort keine Links, sondern „Hinweise zum Datenschutz erhalten Sie an der Anmeldung.“ Die Prüfung auf Veränderung lässt Links nur in genau

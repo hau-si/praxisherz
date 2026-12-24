@@ -13,6 +13,8 @@ final class Fachbaustein {
     public const AB = ['rauchen' => '0.1.0-beta.18', 'koerper' => '0.1.0-beta.18', 'zeichnung' => '0.1.0-beta.18'];
     /** Erste Fassung, die eine zweite Bedingung kennt (Wege: „Patient fragen“). */
     public const AB_UND = '0.1.0-beta.18';
+    /** Erste Fassung, die beim Antippen eines Warnzeichens sofort „112“ bzw. „heute anrufen“ zeigt (Warnzeichen::STOPP). Ohne diesen Hinweis geht ein solcher Bogen nicht hinaus. */
+    public const AB_STOPP = '0.1.0-beta.29';
     public const RAUCHEN = ['nie' => 'Nein, nie', 'frueher' => 'Früher', 'ja' => 'Ja'];
     /** Grenzen der Zahlen [kleinste, größte] – gleich wie in formular.js (Test). */
     public const GRENZEN = ['zig' => [0, 200], 'jahre' => [0, 100], 'seit' => [0, 100], 'groesse' => [50, 250], 'gewicht' => [2, 350]];
@@ -178,7 +180,7 @@ final class Fachbaustein {
         if (!Postfach::eingerichtet()) return '';
         $noetig = '';
         foreach ($bogen['bausteine'] ?? [] as $b) {
-            $ab = self::AB[$b['typ'] ?? ''] ?? (isset($b['und']) ? self::AB_UND : '');
+            $ab = self::AB[$b['typ'] ?? ''] ?? (isset($b['stopp']) ? self::AB_STOPP : (isset($b['und']) ? self::AB_UND : ''));
             if ($ab !== '' && ($noetig === '' || version_compare($ab, $noetig, '>'))) $noetig = $ab;
         }
         $da = Postfach::fassung();

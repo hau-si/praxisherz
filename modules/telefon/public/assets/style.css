@@ -849,6 +849,24 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
 .tf-fertig form { margin: 8px 0 0; max-width: none; }
 .tf-fertig button { margin: 0; }
 .tf-fertig-text { margin: 0; padding: 8px 12px; border-left: 3px solid #12695d; border-radius: 0 8px 8px 0; background: #ffffff; font-size: 14px; }
+.tf-kurz-wahl { display: flex; flex-wrap: wrap; gap: 8px; }
+.tf-kurz-wahl button { min-height: 40px; text-align: left; }
+.tf-kurz-form { margin-bottom: 12px !important; }
+.tf-kurz-warn { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 12px; padding: 12px 14px; border-radius: 10px; background: #b42318; color: #ffffff; }
+.tf-kurz-warn svg { width: 22px; height: 22px; flex: none; }
+.tf-kurz-warn ul { margin: 4px 0 0; padding-left: 18px; }
+.tf-kurz-warn p { margin: 4px 0 0; }
+.tf-kurz-antwort { margin: 0 0 14px; padding: 12px 14px; border: 1px solid #dce5e2; border-radius: 12px; background: #fbfcfb; }
+.tf-kurz-antwort h3 { margin: 0 0 8px; font-size: 14px; }
+.tf-kurz-antwort dl { margin: 0; }
+.tf-kurz-antwort dl > div { display: grid; grid-template-columns: minmax(110px, 38%) 1fr; gap: 2px 12px; padding: 6px 0; border-top: 1px solid #dce5e2; }
+.tf-kurz-antwort dl > div:first-child { border-top: 0; }
+.tf-kurz-antwort dt { color: #5c6e69; font-size: 13px; }
+.tf-kurz-antwort dd { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.tf-kurz-antwort .hinweis dd { font-weight: 600; color: #6b4d00; }
+.tf-kurz-fremd { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 10px !important; padding: 8px 12px; border-radius: 8px; background: #fbeeea; color: #7f1d1d; font-weight: 600; }
+.tf-kurz-fremd svg { width: 18px; height: 18px; flex: none; }
+.tf-kurz-antwort > p { margin: 8px 0 0; }
 .tf-termin-wann { display: flex; flex-wrap: wrap; gap: 8px 14px; }
 .tf-termin-wann label { margin: 0; }
 .tf-termin-wann input { width: auto; min-width: 140px; margin: 4px 0 0; }

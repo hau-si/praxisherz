@@ -40,6 +40,12 @@ class Dienstordner(unittest.TestCase):
         pfade = dict(strenge_dienste('fragebogen'))[WURZEL / 'modules/fragebogen/systemd/praxisherz-fragebogen-abgleich.service']
         self.assertIn('-/var/spool/praxisherz/nachrichten/fragebogen', pfade.split())
 
+    def test_kurzfrageboegen_in_beide_richtungen(self):
+        """Fragebogen verschickt und antwortet aus dem Abgleich, das Telefon holt Antworten auch aus der Anrufliste ab."""
+        for mid, dienst in (('fragebogen', 'praxisherz-fragebogen-abgleich.service'), ('telefon', 'praxisherz-telefon-anrufliste.service')):
+            pfade = dict(strenge_dienste(mid))[WURZEL / 'modules' / mid / 'systemd' / dienst]
+            self.assertIn('-/var/spool/praxisherz/austausch/fragebogen_telefon', pfade.split(), dienst)
+
     def test_vorrang_bei_speicher_und_rechenzeit(self):
         """Telefon und Anmeldung gehen vor; was viel rechnet oder viel Speicher hält, weicht zuerst."""
         def wert(pfad, name):

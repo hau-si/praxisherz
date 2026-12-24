@@ -78,7 +78,7 @@ label = "Geri-Assessment"
 # Patient aus T2med im selben Tab an andere Module weitergeben (uebergabe-<ziel>/, verschlüsselt, höchstens 2 Minuten).
 [[exchange]]
 module = "telefon"
-purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+purpose = "Patient aus T2med im selben Tab weitergeben, Kurzfragebögen am Anliegen (alles verschlüsselt)"
 
 [[exchange]]
 module = "sono"

@@ -1,0 +1,350 @@
+{
+ "format": "praxisherz-fragebogen",
+ "version": 1,
+ "titel": "Kurzfragebogen: Beschwerden beim Wasserlassen",
+ "kurz": "Vor Rückruf oder Termin, ab 18 Jahren. Einschalten = fachliche Freigabe durch die Praxis",
+ "daten": {
+  "einleitung": "Bitte beantworten Sie diese Fragen vor unserem Rückruf oder Ihrem Termin. Es dauert etwa eine Minute. Wir lesen Ihre Antworten während der Sprechzeiten, nicht sofort. Im Notfall rufen Sie 112 an, außerhalb der Sprechzeiten bei dringenden Beschwerden 116117.",
+  "bausteine": [
+   {
+    "id": "hajetzt",
+    "typ": "mehrfach",
+    "frage": "Haben Sie JETZT eines dieser Zeichen?",
+    "kurz": "Notfallzeichen",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "arzt": "warnzeichen",
+    "stopp": "112",
+    "optionen": [
+     {
+      "text": "Fieber oder Schüttelfrost und dabei verwirrt",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Sehr schnelle Atmung oder Atemnot",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Kalte, feuchte Haut und Herzrasen",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Ich fühle mich so krank wie noch nie",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Nichts davon",
+      "punkte": 0,
+      "allein": true
+     }
+    ]
+   },
+   {
+    "id": "haheute",
+    "typ": "mehrfach",
+    "frage": "Trifft etwas davon auf Sie zu?",
+    "kurz": "Heute abklären",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "hilfe": "Ab etwa 70 Jahren zählt schon eine Temperatur ab 37,4 °C.",
+    "arzt": "warnzeichen",
+    "stopp": "heute",
+    "optionen": [
+     {
+      "text": "Fieber ab 38 °C oder Schüttelfrost",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Schmerzen seitlich im Rücken (Nierengegend)",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Ich kann kein Wasser lassen",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Ich erbreche und behalte nichts bei mir",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Nichts davon",
+      "punkte": 0,
+      "allein": true
+     }
+    ]
+   },
+   {
+    "id": "habeschw",
+    "typ": "mehrfach",
+    "frage": "Was haben Sie?",
+    "kurz": "Beschwerden",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "arzt": "hinweis",
+    "optionen": [
+     {
+      "text": "Brennen beim Wasserlassen",
+      "punkte": 0
+     },
+     {
+      "text": "Ich muss sehr oft, es kommt wenig",
+      "punkte": 0
+     },
+     {
+      "text": "Plötzlicher starker Drang",
+      "punkte": 0
+     },
+     {
+      "text": "Schmerzen im Unterbauch",
+      "punkte": 0
+     },
+     {
+      "text": "Blut im Urin zu sehen",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Urin geht ungewollt ab",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "haseit",
+    "typ": "auswahl",
+    "frage": "Seit wann haben Sie die Beschwerden?",
+    "kurz": "Seit",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "optionen": [
+     {
+      "text": "Seit heute oder gestern",
+      "punkte": 0
+     },
+     {
+      "text": "2 bis 3 Tage",
+      "punkte": 0
+     },
+     {
+      "text": "4 bis 7 Tage",
+      "punkte": 0
+     },
+     {
+      "text": "Länger als eine Woche",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "hafrau",
+    "typ": "auswahl",
+    "frage": "Haben Sie neuen oder veränderten Ausfluss oder Juckreiz in der Scheide?",
+    "kurz": "Ausfluss oder Juckreiz",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18,
+     "geschlecht": [
+      "w"
+     ]
+    },
+    "arzt": "hinweis",
+    "optionen": [
+     {
+      "text": "Nein",
+      "punkte": 0
+     },
+     {
+      "text": "Ja",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Weiß ich nicht",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "hamann",
+    "typ": "mehrfach",
+    "frage": "Haben Sie eines dieser Zeichen?",
+    "kurz": "Zeichen beim Mann",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18,
+     "geschlecht": [
+      "m"
+     ]
+    },
+    "hilfe": "Bei plötzlichem, starkem Schmerz am Hoden rufen Sie bitte sofort 112.",
+    "arzt": "warnzeichen",
+    "stopp": "heute",
+    "optionen": [
+     {
+      "text": "Schmerz oder Schwellung am Hoden",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Ausfluss aus der Harnröhre",
+      "punkte": 0
+     },
+     {
+      "text": "Schmerzen zwischen Hoden und After",
+      "punkte": 0
+     },
+     {
+      "text": "Nichts davon",
+      "punkte": 0,
+      "allein": true
+     }
+    ]
+   },
+   {
+    "id": "haschw",
+    "typ": "auswahl",
+    "frage": "Sind Sie schwanger oder könnten Sie schwanger sein?",
+    "kurz": "Schwanger",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18,
+     "geschlecht": [
+      "w",
+      "d"
+     ],
+     "alter_max": 49
+    },
+    "arzt": "warnzeichen",
+    "stopp": "heute",
+    "optionen": [
+     {
+      "text": "Nein",
+      "punkte": 0
+     },
+     {
+      "text": "Ja",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Unsicher",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Trifft nicht zu",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "harisiko",
+    "typ": "mehrfach",
+    "frage": "Trifft etwas davon zu?",
+    "kurz": "Vorgeschichte",
+    "pflicht": false,
+    "nur": {
+     "alter_min": 18
+    },
+    "arzt": "hinweis",
+    "optionen": [
+     {
+      "text": "Blasenkatheter",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Nierensteine oder Nierenerkrankung",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Diabetes",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Geschwächte Abwehr",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Eingriff an Blase oder Harnwegen in den letzten Wochen",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Antibiotikum in den letzten 3 Monaten",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Schon öfter Blasenentzündungen in diesem Jahr",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Nichts davon",
+      "punkte": 0,
+      "allein": true
+     }
+    ]
+   },
+   {
+    "id": "hawunsch",
+    "typ": "mehrfach",
+    "frage": "Was wünschen Sie sich von uns?",
+    "kurz": "Wunsch",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "hilfe": "Wir melden uns und sagen Ihnen, was möglich ist.",
+    "optionen": [
+     {
+      "text": "Rückruf",
+      "punkte": 0
+     },
+     {
+      "text": "Termin in der Praxis",
+      "punkte": 0
+     },
+     {
+      "text": "Krankmeldung",
+      "punkte": 0
+     },
+     {
+      "text": "Ich bin unsicher",
+      "punkte": 0
+     }
+    ]
+   }
+  ],
+  "wertung": {
+   "aktiv": false,
+   "stufen": []
+  },
+  "kuerzel": "KFHARN",
+  "akte": true,
+  "symbol": "niere",
+  "versicherung": "",
+  "kurzbogen": true,
+  "link_tage": 2
+ }
+}
