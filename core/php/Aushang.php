@@ -6,7 +6,8 @@ namespace Praxisherz\Core;
  * Praxisaushang für Urlaub und Schließungen (Praxis → Öffnungszeiten → Aushang, Entwurf B): eine Vorlage mit Platzhaltern, die
  * sich je Eintrag füllt ({{zeitraum}}, {{vertretung}} …), als PDF (A4) mit Kopf der Praxis und Notfallkasten. Je Eintrag kann der Text
  * vor dem Druck angepasst werden. Wahlweise druckt der Dienst praxisherz-aushang den Aushang automatisch 1 bis 14 Praxisöffnungstage
- * (Tage mit Sprechzeiten) vor Beginn auf einem gewählten Drucker. Einstellungen in settings „zeiten.aushang“.
+ * (Tage mit Sprechzeiten) vor Beginn auf einem gewählten Drucker; von Hand geht es am Eintrag und im Reiter „Aushang“. Die „Anzahl der Ausdrucke“
+ * ist einmal für die Praxis festgelegt und gilt für beide Wege (drucken()). Einstellungen in settings „zeiten.aushang“.
  */
 final class Aushang {
     public const VORGABE = "# {{titel}}\nLiebe Patientinnen und Patienten,\n\nunsere Praxis ist {{zeitraum}} geschlossen. Ab {{wieder_da}} sind wir wieder für Sie da.\n\n"
@@ -15,6 +16,9 @@ final class Aushang {
         'von' => 'erster Tag', 'bis' => 'letzter Tag', 'wieder_da' => '„Montag, 04.01.2027, ab 08:00 Uhr“', 'grund' => 'Urlaub, Fortbildung …',
         'vertretung' => 'Vertretungspraxen je Zeitraum (eigene Zeile: als Kästen; der Bereitschaftsdienst an Wochenenden und Feiertagen folgt von selbst)', 'hinweis' => 'Hinweis des Eintrags', 'praxis' => 'Name der Praxis'];
     public const MAX_TAGE = 14;
+    public const MAX_ANZAHL = 20;
+    /** Druckprogramm (Tests setzen einen Ersatz). */
+    public static string $lp = '/usr/bin/lp';
     private const GRUEN = [0.071, 0.412, 0.365];
     private const DUNKEL = [0.11, 0.17, 0.18];
     private const GRAU = [0.37, 0.42, 0.40];
@@ -22,22 +26,22 @@ final class Aushang {
 
     public function __construct(private Database $db, private Zeiten $z) {}
 
-    /** @return array{vorlage:string, gross:bool, tage:int, drucker:string, gedruckt:array<string,string>} */
+    /** @return array{vorlage:string, gross:bool, tage:int, anzahl:int, drucker:string, gedruckt:array<string,string>, gedruckt_am:array<string,int>} */
     public function einstellungen(): array {
         $d = json_decode((string)$this->db->setting('zeiten.aushang'), true);
         $d = is_array($d) ? $d : [];
         return ['vorlage' => is_string($d['vorlage'] ?? null) && trim($d['vorlage']) !== '' ? $d['vorlage'] : self::VORGABE, 'gross' => ($d['gross'] ?? false) === true,
             'tage' => max(0, min(self::MAX_TAGE, (int)($d['tage'] ?? 0))), 'drucker' => is_string($d['drucker'] ?? null) ? $d['drucker'] : '',
-            'gedruckt' => is_array($d['gedruckt'] ?? null) ? array_filter($d['gedruckt'], 'is_string') : []];
+            'anzahl' => max(1, min(self::MAX_ANZAHL, (int)($d['anzahl'] ?? 1))), 'gedruckt' => is_array($d['gedruckt'] ?? null) ? array_filter($d['gedruckt'], 'is_string') : [],
+            'gedruckt_am' => is_array($d['gedruckt_am'] ?? null) ? array_filter($d['gedruckt_am'], 'is_int') : []];
     }
 
     private function schreiben(array $e): void {
         $this->db->store('zeiten.aushang', json_encode($e, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
     }
 
-    /** Vorlage, Schriftgröße und automatischen Druck speichern. $drucker = erlaubte Druckernamen (echte Drucker der Basis). */
+    /** Vorlage, Schriftgröße, Anzahl, Drucker und automatischen Druck speichern. $drucker = erlaubte Druckernamen (echte Drucker der Basis). */
     public function speichern(array $in, array $drucker): void {
-        $e = $this->einstellungen();
         $vorlage = Zeiten::mehrzeilig($in['vorlage'] ?? '', 'Vorlage', 3000);
         preg_match_all('/\{\{\s*([a-z_]+)\s*\}\}/', $vorlage, $m);
         foreach ($m[1] as $p) if (!isset(self::PLATZHALTER[$p])) throw new Problem('Vorlage: unbekannter Platzhalter {{' . $p . '}}.', 422);
@@ -45,8 +49,11 @@ final class Aushang {
         if ($tage < 0 || $tage > self::MAX_TAGE) throw new Problem('Automatischer Druck: 1 bis 14 Praxisöffnungstage vorher oder aus.', 422);
         $name = (string)($in['drucker'] ?? '');
         if ($tage > 0 && !in_array($name, $drucker, true)) throw new Problem('Automatischer Druck: bitte einen Drucker wählen; fehlt er, zuerst eintragen (Einrichtung → Drucker → Drucker hinzufügen).', 422);
-        $this->schreiben(['vorlage' => $vorlage === '' ? self::VORGABE : $vorlage, 'gross' => ($in['gross'] ?? '') === '1', 'tage' => $tage, 'drucker' => $tage > 0 ? $name : '',
-            'gedruckt' => $e['gedruckt']]);
+        if ($name !== '' && !in_array($name, $drucker, true)) throw new Problem('Diesen Drucker gibt es nicht mehr. Bitte einen anderen wählen (Einrichtung → Drucker).', 422);
+        $anzahl = trim((string)($in['anzahl'] ?? $this->einstellungen()['anzahl']));
+        if (!ctype_digit($anzahl) || (int)$anzahl < 1 || (int)$anzahl > self::MAX_ANZAHL) throw new Problem('Anzahl der Ausdrucke: bitte eine Zahl von 1 bis ' . self::MAX_ANZAHL . ' eingeben.', 422);
+        $neu = ['vorlage' => $vorlage === '' ? self::VORGABE : $vorlage, 'gross' => ($in['gross'] ?? '') === '1', 'tage' => $tage, 'anzahl' => (int)$anzahl, 'drucker' => $name];
+        $this->db->transaction(function () use ($neu): void { $this->schreiben($neu + $this->einstellungen()); });      // was gedruckt ist, bleibt gemerkt
     }
 
     /** Erfundenes Beispiel für die Vorschau: Urlaub in zwei Wochen, Vertretung durch die ersten eingetragenen Vertretungspraxen. */
@@ -197,10 +204,44 @@ final class Aushang {
         return $pdf;
     }
 
-    // ---- Automatischer Druck ----------------------------------------------------------------------------------------
+    // ---- Drucken ----------------------------------------------------------------------------------------------------
 
-    /** Kennung des Stands eines Eintrags (Zeitraum, Stunden, Text): geänderte Einträge werden erneut gedruckt. */
-    private static function stand(array $e): string { return substr(hash('sha256', $e['von'] . '|' . $e['bis'] . '|' . ($e['stunden'] ?? '') . '|' . ($e['aushang'] ?? '')), 0, 16); }
+    /** Kennung des Stands eines Eintrags (alles, was auf dem Aushang steht): geänderte Einträge werden erneut gedruckt, auch wenn erst nach dem Druck eine Vertretung dazukommt. */
+    private static function stand(array $e): string {
+        return substr(hash('sha256', (string)json_encode([$e['art'], $e['titel'] ?? '', $e['von'], $e['bis'], $e['stunden'] ?? '', $e['aushang'] ?? '', $e['hinweis'] ?? '', $e['vertretung'] ?? []])), 0, 16);
+    }
+
+    /** Frühere Kennung (nur Zeitraum, Stunden, Text): Was damit schon gedruckt ist, kommt nach dem Update nicht noch einmal aus dem Drucker. */
+    private static function standVorher(array $e): string { return substr(hash('sha256', $e['von'] . '|' . $e['bis'] . '|' . ($e['stunden'] ?? '') . '|' . ($e['aushang'] ?? '')), 0, 16); }
+
+    /** Zeitpunkt des letzten Drucks dieses Stands: '' = noch nicht gedruckt, '0' = gedruckt, Zeit unbekannt. Die Seite schickt ihn mit (drucken()). */
+    public function stempel(array $e): string {
+        $s = $this->einstellungen();
+        return in_array($s['gedruckt'][$e['id']] ?? '', [self::stand($e), self::standVorher($e)], true) ? (string)($s['gedruckt_am'][$e['id']] ?? 0) : '';
+    }
+
+    /**
+     * Aushang in der eingestellten Anzahl auf den eingestellten Drucker schicken und vermerken. $gesehen = Stempel, den die Seite gezeigt hat: Ist inzwischen
+     * gedruckt worden (Doppelklick, neu geladen, anderer PC, automatisch), kommt statt eines zweiten Stapels eine Meldung. null = automatisch, druckt nur Ungedrucktes.
+     * @return int Anzahl der Ausdrucke (0 = automatisch und schon gedruckt)
+     */
+    public function drucken(array $e, array $praxis, ?string $gesehen = null): int {
+        $sperre = fopen($this->db->directory . '/aushang.lock', 'c');
+        if (!$sperre || !flock($sperre, LOCK_EX)) throw new Problem('Der Druck ließ sich nicht starten. Bitte noch einmal versuchen.', 422);   // Seite und Dienst nie gleichzeitig
+        try {
+            $da = $this->stempel($e);
+            if ($gesehen === null && $da !== '') return 0;
+            if ($da !== '' && $gesehen !== null && $gesehen !== $da) throw new Problem('Dieser Aushang wurde inzwischen schon gedruckt' . ((int)$da > 0 ? ' (' . View::date((int)$da) . ')' : '') . '. Brauchen Sie ihn noch einmal, klicken Sie bitte erneut auf „Drucken“.', 409);
+            $s = $this->einstellungen();
+            if ($s['drucker'] === '') throw new Problem('Bitte zuerst einen Drucker wählen (Praxis → Öffnungszeiten → Einstellungen → Aushang).', 422);
+            // Der Name des Auftrags steht in der Druckerliste: nie mit Inhalt.
+            try { $r = Command::run([self::$lp, '-d', $s['drucker'], '-n', (string)$s['anzahl'], '-t', 'Praxisaushang'], $this->pdf($e, $praxis), 30); }
+            catch (Problem $f) { throw new Problem('Drucker „' . $s['drucker'] . '“: ' . $f->getMessage(), 422); }
+            if ($r['code'] !== 0) throw new Problem('Drucker „' . $s['drucker'] . '“: ' . (mb_substr(trim(mb_scrub($r['output'] . $r['stderr'])), 0, 200) ?: 'Fehler ' . $r['code']), 422);
+            $this->vermerken($e);
+            return $s['anzahl'];
+        } finally { fclose($sperre); }
+    }
 
     /** Drucktag: der n-te Praxisöffnungstag (Tag mit Sprechzeiten) vor Beginn; null, wenn keiner in 60 Tagen davor. */
     public function drucktag(array $e, int $n): ?string {
@@ -221,7 +262,7 @@ final class Aushang {
         foreach ($this->z->ereignisse() as $e) {
             if (!in_array($e['art'], Zeiten::SCHLIESSUNGEN, true) || $e['von'] <= $heute) continue;
             $tag = $this->drucktag($e, $s['tage']);
-            if ($tag !== null && $tag <= $heute && ($s['gedruckt'][$e['id']] ?? '') !== self::stand($e)) $out[] = $e;
+            if ($tag !== null && $tag <= $heute && $this->stempel($e) === '') $out[] = $e;
         }
         return $out;
     }
@@ -238,11 +279,14 @@ final class Aushang {
     }
 
     /** Als gedruckt vermerken (alte Einträge fallen weg). */
-    public function vermerken(array $e): void {
-        $s = $this->einstellungen();
-        $ids = array_flip(array_column($this->z->ereignisse(), 'id'));
-        $s['gedruckt'] = array_intersect_key($s['gedruckt'], $ids);
-        $s['gedruckt'][$e['id']] = self::stand($e);
-        $this->schreiben($s);
+    private function vermerken(array $e): void {
+        $this->db->transaction(function () use ($e): void {
+            $s = $this->einstellungen();
+            $ids = array_flip(array_column($this->z->ereignisse(), 'id'));
+            foreach (['gedruckt', 'gedruckt_am'] as $k) $s[$k] = array_intersect_key($s[$k], $ids);
+            $s['gedruckt'][$e['id']] = self::stand($e);
+            $s['gedruckt_am'][$e['id']] = max(time(), ($s['gedruckt_am'][$e['id']] ?? 0) + 1);      // jeder Druck ein eigener Stempel
+            $this->schreiben($s);
+        });
     }
 }

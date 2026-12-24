@@ -534,6 +534,21 @@ document.addEventListener('change', function (e) {
     frage.addEventListener('keydown', function (x) { if (x.key === 'Escape') { schliessen(frage); knopf.focus(); } });
   }, true);
 })();
+// Praxis → Öffnungszeiten, „Drucken“ am Aushang: Gedruckt wird der gespeicherte Stand, und die Seite lädt danach neu. Ist im Formular daneben schon
+// etwas geändert (Eintrag bzw. Vorlage), fragt der Knopf vorher nach, statt die Eingaben still zu verlieren.
+document.querySelectorAll('button[data-druck-gespeichert]').forEach(function (knopf) {
+  var form = knopf.closest('form') || document.querySelector('.zt-vorlage form:not(#aushang-druck)');
+  if (!form) return;
+  var werte = function () { return new URLSearchParams(new FormData(form)).toString(); };
+  var vorher = null, frage = knopf.getAttribute('data-frage');
+  window.addEventListener('click', function (e) {      // am window: vor der Rückfrage oben, die am document hängt
+    if (!knopf.contains(e.target)) return;
+    if (werte() !== vorher) knopf.setAttribute('data-frage', 'Ohne Ihre Änderungen drucken?');
+    else if (frage) knopf.setAttribute('data-frage', frage);
+    else knopf.removeAttribute('data-frage');
+  }, true);
+  setTimeout(function () { vorher = werte(); }, 0);      // erst nach den Skripten, die Felder beim Laden vorbelegen
+});
 // Praxis → Öffnungszeiten, Regelmäßige Zeiten: freie Eingabe („8-12, 13-16 uhr“) einheitlich umschreiben und Zeiten auf andere Tage kopieren.
 // Gleiche Regeln wie Zeiten::fenster (PHP); der Server prüft beim Speichern noch einmal.
 function zeitenNormal(text) {

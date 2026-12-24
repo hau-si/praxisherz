@@ -52,8 +52,8 @@ final class Texte {
         'telefon' => [
             ['id' => 'm0000001', 'titel' => 'E-Rezept auf der Karte', 'art' => 'rezept', 'text' => '{{anrede}}, Ihr E-Rezept liegt auf Ihrer Versichertenkarte und kann in jeder Apotheke eingelöst werden. Ihre {{praxis}}', 'wege' => ['sms'], 'orte' => ['telefon', 'karte']],
             ['id' => 'm0000007', 'titel' => 'Rezept versandt', 'art' => 'rezept', 'text' => '{{anrede}}, Ihr Rezept ist heute per Post an Sie abgeschickt worden. Ihre {{praxis}}', 'wege' => ['sms'], 'orte' => ['telefon', 'karte']],
-            ['id' => 'm0000002', 'titel' => 'Rezept zum Abholen', 'art' => 'rezept', 'text' => '{{anrede}}, Ihr Rezept liegt ab morgen am Empfang zur Abholung bereit. Ihre {{praxis}}', 'wege' => ['sms'], 'orte' => ['telefon', 'karte']],
-            ['id' => 'm0000003', 'titel' => 'Überweisung zum Abholen', 'art' => 'ueberweisung', 'text' => '{{anrede}}, Ihre Überweisung liegt ab morgen am Empfang zur Abholung bereit. Bitte bringen Sie Ihre Versichertenkarte mit. Ihre {{praxis}}', 'wege' => ['sms'], 'orte' => ['telefon', 'karte']],
+            ['id' => 'm0000002', 'titel' => 'Rezept zum Abholen', 'art' => 'rezept', 'text' => '{{anrede}}, Ihr Rezept liegt am Empfang zur Abholung bereit. Ihre {{praxis}}', 'wege' => ['sms'], 'orte' => ['telefon', 'karte']],
+            ['id' => 'm0000003', 'titel' => 'Überweisung zum Abholen', 'art' => 'ueberweisung', 'text' => '{{anrede}}, Ihre Überweisung liegt am Empfang zur Abholung bereit. Bitte bringen Sie Ihre Versichertenkarte mit. Ihre {{praxis}}', 'wege' => ['sms'], 'orte' => ['telefon', 'karte']],
             ['id' => 'm0000006', 'titel' => 'Termin: bitte zurückrufen', 'art' => 'termin', 'text' => '{{anrede}}, bitte rufen Sie uns wegen Ihres Terminwunsches zurück{{praxis_telefon_satz}}. Ihre {{praxis}}', 'wege' => ['sms'], 'orte' => ['telefon', 'karte']],
             ['id' => 'm0000004', 'titel' => 'Bitte zurückrufen', 'art' => 'alle', 'text' => '{{anrede}}, bitte rufen Sie uns wegen Ihres Anliegens zurück{{praxis_telefon_satz}}. Ihre {{praxis}}', 'wege' => ['sms', 'mail'], 'orte' => ['telefon', 'karte']],
             ['id' => 'm0000005', 'titel' => 'Erledigt', 'art' => 'alle', 'text' => '{{anrede}}, wir haben Ihr Anliegen erhalten und bearbeitet. Ihre {{praxis}}', 'wege' => ['sms', 'mail'], 'orte' => ['telefon', 'karte']],
@@ -77,6 +77,15 @@ final class Texte {
      * die Kennungen, damit ein gelöschter Text nicht wiederkommt. Das Telefon findet sie an der Kennung (Antworttexte::FERTIG) – nie ändern.
      */
     public const NEU = ['m0000008', 'm0000009', 'm0000010', 'm0000011'];
+
+    /**
+     * Früherer Wortlaut mitgelieferter Texte (Wunsch des Nutzers 24.12.2026: „ab morgen“ entfällt). Steht er noch unverändert in der Liste (Kennung, Titel und Text
+     * wie mitgeliefert), gilt einmal der neue; „wortlaut“ merkt sich das – wer ihn danach bewusst wieder so einträgt, behält ihn. Wege, Orte und Reihenfolge bleiben immer.
+     */
+    private const FRUEHER = [
+        'm0000002' => ['Rezept zum Abholen', '{{anrede}}, Ihr Rezept liegt ab morgen am Empfang zur Abholung bereit. Ihre {{praxis}}'],
+        'm0000003' => ['Überweisung zum Abholen', '{{anrede}}, Ihre Überweisung liegt ab morgen am Empfang zur Abholung bereit. Bitte bringen Sie Ihre Versichertenkarte mit. Ihre {{praxis}}'],
+    ];
 
     /** Gemeinsames der vier Nachrichten „Befund mitteilen“; dieselbe Nachricht geht als SMS oder als E-Mail hinaus, deshalb gilt die Grenze der SMS. */
     private const BEFUND = ['modul' => 'dokumente', 'ort' => 'Dokumente', 'weg' => 'sms', 'laengen' => ['praxis' => 60, 'praxis_telefon' => 25, 'praxis_telefon_satz' => 28], 'betreff' => '',
@@ -160,11 +169,19 @@ final class Texte {
         }
         $liste = is_array($d['liste'] ?? null) ? self::bereinigt($d['liste']) : null;
         if ($liste !== null) {
+            if (($d['wortlaut'] ?? null) !== 1) $liste = self::neuerWortlaut($liste);
             $da = array_column($liste, 'id');
             foreach (self::vorgabe() as $t) if (in_array($t['id'], self::NEU, true) && !in_array($t['id'], (array)($d['bekannt'] ?? []), true) && !in_array($t['id'], $da, true) && count($liste) < self::GRENZE) $liste[] = $t;
         }
-        return ['liste' => $liste ?? self::vorgabe(), 'bekannt' => self::NEU, 'fest' => $fest, 'signatur' => is_string($d['signatur'] ?? null) ? $d['signatur'] : '',
+        return ['liste' => $liste ?? self::vorgabe(), 'bekannt' => self::NEU, 'wortlaut' => 1, 'fest' => $fest, 'signatur' => is_string($d['signatur'] ?? null) ? $d['signatur'] : '',
             'rueck' => is_int($d['rueck'] ?? null) && isset(self::RUECK[$d['rueck']]) ? $d['rueck'] : self::RUECK_VORGABE, 'uebernommen' => array_values(array_filter((array)($d['uebernommen'] ?? []), 'is_string'))];
+    }
+
+    /** FRUEHER durch die heutige Vorgabe ersetzen. @param list<array> $liste @return list<array> */
+    private static function neuerWortlaut(array $liste): array {
+        $neu = array_column(self::vorgabe(), 'text', 'id');
+        foreach ($liste as $i => $t) if ((self::FRUEHER[$t['id']] ?? null) === [$t['titel'], $t['text']]) $liste[$i]['text'] = $neu[$t['id']];
+        return $liste;
     }
 
     private function ablegen(array $d): void {
@@ -323,7 +340,7 @@ final class Texte {
                 $rest = array_values($d['liste']);
                 $vor = $stelle === null ? $rest : array_values(array_filter($d['liste'], static fn($i) => $i < $stelle, ARRAY_FILTER_USE_KEY));
                 $neu = [];
-                foreach (self::bereinigt($alt['liste']) as $t) {
+                foreach (self::neuerWortlaut(self::bereinigt($alt['liste'])) as $t) {
                     foreach ([...$rest, ...$neu] as $x) if ($x['titel'] === $t['titel'] && $x['text'] === $t['text']) continue 2;
                     $belegt = array_column([...$rest, ...$neu], 'id');
                     while ($t['id'] === '' || in_array($t['id'], $belegt, true)) $t['id'] = bin2hex(random_bytes(4));

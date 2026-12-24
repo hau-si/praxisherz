@@ -2,11 +2,11 @@
 <?php
 declare(strict_types=1);
 // Praxisaushang automatisch drucken (Praxis → Öffnungszeiten → Aushang): jeden Morgen vom Dienst praxisherz-aushang als ph-core gestartet.
-// Druckt für jeden Urlaub bzw. jede Schließung, deren Drucktag (n Praxisöffnungstage vorher) erreicht ist, einmal den Aushang mit lp.
+// Druckt für jeden Urlaub bzw. jede Schließung, deren Drucktag (n Praxisöffnungstage vorher) erreicht ist, einmal den Aushang in der eingestellten Anzahl.
 // Ins Protokoll nur Anzahl und Drucker, keine Inhalte.
 require dirname(__DIR__) . '/php/bootstrap.php';
 
-use Praxisherz\Core\{Aushang, Config, Database, Zeiten};
+use Praxisherz\Core\{Aushang, Config, Database, Problem, Zeiten};
 
 // Nur für Tests: heutiges Datum vorgeben.
 if (preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)getenv('PRAXISHERZ_HEUTE'))) Zeiten::$heute = (string)getenv('PRAXISHERZ_HEUTE');
@@ -17,22 +17,17 @@ $a = new Aushang($db, $z);
 $anschrift = json_decode((string)$db->setting('praxis.anschrift'), true);
 $praxis = ['name' => $config->practice];
 foreach (['street', 'city', 'contact'] as $k) $praxis[$k] = is_array($anschrift) && is_string($anschrift[$k] ?? null) ? $anschrift[$k] : '';
-$lp = getenv('PRAXISHERZ_LP') ?: '/usr/bin/lp';
-$drucker = $a->einstellungen()['drucker'];
+Aushang::$lp = getenv('PRAXISHERZ_LP') ?: Aushang::$lp;
+['drucker' => $drucker, 'anzahl' => $anzahl] = $a->einstellungen();
 $n = 0;
 foreach ($a->faellig() as $e) {
-    $p = proc_open([$lp, '-d', $drucker, '-t', 'Praxisaushang'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $rohr);
-    if (!is_resource($p)) { $a->ergebnis(false, 'lp ließ sich nicht starten.'); exit(1); }
-    fwrite($rohr[0], $a->pdf($e, $praxis));
-    fclose($rohr[0]);
-    $aus = stream_get_contents($rohr[1]) . stream_get_contents($rohr[2]);
-    if (proc_close($p) !== 0) {
-        $a->ergebnis(false, 'Drucker „' . $drucker . '“: ' . mb_substr(trim((string)$aus), 0, 200));
+    try { if ($a->drucken($e, $praxis) === 0) continue; }        // gerade von Hand gedruckt
+    catch (Problem $f) {
+        $a->ergebnis(false, $f->getMessage());
         fwrite(STDERR, "Aushang: Druck auf $drucker fehlgeschlagen.\n");
         exit(1);
     }
-    $a->vermerken($e);
-    $a->ergebnis(true, 'Aushang „' . Zeiten::titel($e) . '“ gedruckt.');
+    $a->ergebnis(true, 'Aushang „' . Zeiten::titel($e) . '“ gedruckt (' . $anzahl . ' Stück).');
     $n++;
 }
-echo $n > 0 ? "Aushang: $n gedruckt auf $drucker.\n" : '';
+echo $n > 0 ? "Aushang: $n gedruckt auf $drucker, je $anzahl Stück.\n" : '';

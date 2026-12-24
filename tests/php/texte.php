@@ -70,6 +70,23 @@ $envN->db->store('praxis.texte', (string)json_encode(['liste' => [Texte::VORGABE
 check(array_column($tN->laden()['liste'], 'id') === ['m0000001', 'm0000011', 'm0000008', 'm0000009', 'm0000010'], 'vorhandene Installation bekommt die neuen Texte: ' . json_encode(array_column($tN->laden()['liste'], 'id')));
 $tN->loeschen('m0000008');
 check(!in_array('m0000008', array_column($tN->laden()['liste'], 'id'), true) && count($tN->laden()['liste']) === 4, 'gelöschter neuer Text kommt nicht wieder');
+// Neuer Wortlaut „liegt am Empfang“ ohne „ab morgen“: einmal in vorhandene, unveränderte Texte; Geändertes bleibt, Wege, Orte und Reihenfolge auch
+check(!str_contains((string)json_encode([Texte::vorgabe(), Texte::FEST]), 'ab morgen') && $t->eins('m0000002')['text'] === '{{anrede}}, Ihr Rezept liegt am Empfang zur Abholung bereit. Ihre {{praxis}}', 'mitgeliefert ohne „ab morgen“');
+$frueher = ['id' => 'm0000002', 'titel' => 'Rezept zum Abholen', 'text' => '{{anrede}}, Ihr Rezept liegt ab morgen am Empfang zur Abholung bereit. Ihre {{praxis}}', 'art' => 'rezept', 'wege' => ['sms', 'mail'], 'orte' => ['telefon']];
+$frueher3 = ['id' => 'm0000003', 'titel' => 'Überweisung zum Abholen', 'text' => '{{anrede}}, Ihre Überweisung liegt ab morgen am Empfang zur Abholung bereit. Bitte bringen Sie Ihre Versichertenkarte mit. Ihre {{praxis}}', 'art' => 'ueberweisung', 'wege' => ['sms'], 'orte' => ['telefon', 'karte']];
+$mitListe = static function (array $liste): array { $e = new Env(); $e->db->store('praxis.texte', (string)json_encode(['liste' => $liste, 'bekannt' => Texte::NEU, 'signatur' => ''], JSON_UNESCAPED_UNICODE)); return [$e, new Texte($e->db)]; };
+[, $tW] = $mitListe([$frueher3, $frueher]);
+check($tW->laden()['liste'] == [array_replace($frueher3, ['text' => str_replace(' ab morgen', '', $frueher3['text'])]), array_replace($frueher, ['text' => str_replace(' ab morgen', '', $frueher['text'])])], 'unveränderte Texte: neuer Wortlaut, sonst alles gleich: ' . json_encode($tW->laden()['liste'], JSON_UNESCAPED_UNICODE));
+check(!str_contains((string)json_encode($tW->paket('P')['liste']), 'ab morgen'), 'auch im Paket für die Module');
+$geaendert = [array_replace($frueher, ['text' => '{{anrede}}, Ihr Rezept liegt ab morgen am Empfang.']), array_replace($frueher3, ['titel' => 'Überweisung ab morgen']), array_replace($frueher, ['id' => 'abcd1234'])];
+[, $tG] = $mitListe($geaendert);
+check($tG->laden()['liste'] == $geaendert, 'von der Praxis geändert (Text, Titel) oder selbst angelegt: bleibt');
+$tW->signaturSpeichern('Ihr Team');
+$tW->speichern('m0000002', $frueher);
+check($tW->eins('m0000002')['text'] === $frueher['text'], 'nach der Umstellung bewusst wieder so eingetragen: bleibt');
+$envU = new Env(); $tU = new Texte($envU->db);
+$tU->uebernehmen([$melden('telefon', ['liste' => [$frueher], 'signatur' => ''])]);
+check($tU->eins('m0000002')['text'] === str_replace(' ab morgen', '', $frueher['text']), 'auch bei der Übernahme aus dem Telefon');
 $termin = $tN->eins('m0000009');
 $wirft(fn() => $tN->speichern('m0000009', ['orte' => ['telefon', 'karte']] + $termin), '{{termin}} nur im Telefon');
 $tN->speichern('m0000009', ['text' => 'Ihr Termin: {{termin}}'] + $termin);
