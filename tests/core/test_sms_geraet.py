@@ -148,7 +148,7 @@ class MitHandy(Grund):
         self.handy.stumm = False
         g.senden(c, NR, 'Zwei', 'telefon/a2', m=g.Merkzettel(g.STATE))
         self.assertEqual(self.handy.weg.count((NR, 'Zwei')), 1)
-        self.assertNotIn('170', (g.STATE / 'geraet-intern.json').read_text())
+        self.assertNotIn(NR[3:], (g.STATE / 'geraet-intern.json').read_text())     # die ganze Nummer: drei Ziffern kommen auch im zufälligen Salz vor
         self.assertEqual((g.STATE / 'geraet-intern.json').stat().st_mode & 0o777, 0o600)
 
     def test_unterwegs_und_fehlschlag(self):

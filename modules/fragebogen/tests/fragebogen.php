@@ -3,6 +3,27 @@ declare(strict_types=1);
 // Modul Fragebogen: Fragebögen, Einladungen und der ganze Weg über einen echten Briefkasten (php -S briefkasten/public/index.php) mit
 // Verschlüsselung im Browser (briefkasten/public/formular.js unter Node). Nur erfundene Daten.
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
+/**
+ * Startet den Webdienst von PHP auf einem freien Port. Er gilt erst als gestartet, wenn er das selbst in sein Protokoll schreibt:
+ * Eine Antwort am Port allein könnte von einem fremden Programm kommen. Ist der Port inzwischen belegt, folgt ein neuer Versuch.
+ * @return array{0: resource, 1: int} Prozess und Port
+ */
+function webdienst(string $skript, string $log, ?string $ordner = null, ?array $umgebung = null): array {
+    $port = 0;
+    for ($versuch = 0; $versuch < 10; $versuch++) {
+        $s = stream_socket_server('tcp://127.0.0.1:0');
+        $port = (int)substr(strrchr(stream_socket_get_name($s, false), ':'), 1);
+        fclose($s);
+        $p = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", $skript], [1 => ['file', '/dev/null', 'w'], 2 => ['file', $log, 'w']], $rohr, $ordner, $umgebung);
+        for ($i = 0; $i < 200 && proc_get_status($p)['running']; $i++) {
+            if (str_contains((string)file_get_contents($log), "127.0.0.1:$port) started")) return [$p, $port];
+            usleep(50000);
+        }
+        proc_terminate($p);
+        proc_close($p);
+    }
+    check(false, "Webdienst startet nicht (zuletzt Port $port): " . trim((string)file_get_contents($log)));
+}
 $repo = dirname(__DIR__, 3);
 require $repo . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
@@ -429,15 +450,7 @@ check(Einladungen::handy('0170 1234567') === '+491701234567' && Einladungen::han
 // ---- Briefkasten starten -------------------------------------------------------------------------------------------------
 $geheim = bin2hex(random_bytes(32));
 file_put_contents("$dir/bk/daten/config.php", '<?php return ' . var_export(['geheim' => $geheim, 'ticket' => bin2hex(random_bytes(32)), 'salz' => bin2hex(random_bytes(16))], true) . ';');
-$port = 0;
-for ($i = 0; $i < 20 && !$port; $i++) {
-    $p = random_int(20000, 45000);
-    $s = @stream_socket_server("tcp://127.0.0.1:$p");
-    if ($s) { fclose($s); $port = $p; }
-}
-$server = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", $repo . '/briefkasten/public/index.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', "$dir/bk-server.log", 'w']], $rohr, $repo . '/briefkasten/public',
-    ['BRIEFKASTEN_DATEN' => "$dir/bk/daten", 'BRIEFKASTEN_TEST' => '1', 'PATH' => '/usr/bin:/bin']);
-for ($i = 0; $i < 50; $i++) { if (@fsockopen('127.0.0.1', $port)) break; usleep(100000); }
+[$server, $port] = webdienst($repo . '/briefkasten/public/index.php', "$dir/bk-server.log", $repo . '/briefkasten/public', ['BRIEFKASTEN_DATEN' => "$dir/bk/daten", 'BRIEFKASTEN_TEST' => '1', 'PATH' => '/usr/bin:/bin']);
 $url = "http://127.0.0.1:$port";
 
 /** Anfrage an den Briefkasten wie der Browser; $zeit = vorgestellte Uhrzeit (nur im Testbetrieb). */
@@ -1104,11 +1117,9 @@ check(array_keys(Einladungen::freitexte($e, $inh)) === ['grund'], 'Freitexte');
 file_put_contents("$dir/lt.php", '<?php if (($_SERVER["HTTP_X_PRAXISHERZ_SCHLUESSEL"] ?? "") !== "lt-schluessel-123") { http_response_code(403); echo "{\"error\":\"Schluessel\"}"; return; }'
     . ' $d = json_decode(file_get_contents("php://input"), true); file_put_contents(' . var_export("$dir/lt-anfrage.json", true) . ', json_encode($d));'
     . ' header("Content-Type: application/json"); echo json_encode(["translatedText" => array_map(fn($t) => "DE(" . $d["source"] . "): " . $t, $d["q"])]);');
-$ltPort = $port + 1;
-$lt = proc_open([PHP_BINARY, '-S', "127.0.0.1:$ltPort", "$dir/lt.php"], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $r2);
+[$lt, $ltPort] = webdienst("$dir/lt.php", "$dir/lt-server.log");
 register_shutdown_function(static function () use (&$lt) { if (is_resource($lt)) { proc_terminate($lt); proc_close($lt); } });
-for ($i = 0; $i < 50; $i++) { if (@fsockopen('127.0.0.1', $ltPort)) break; usleep(100000); }
-try { Einladungen::uebersetzen($k, $e, new PraxisherzFragebogen\Lokal(['url' => "http://127.0.0.1:$ltPort", 'api_key' => 'falsch'])); check(false, 'falscher Schlüssel'); } catch (RuntimeException $x) { check(str_contains($x->getMessage(), 'HTTP 403'), 'Meldung 403'); }
+try { Einladungen::uebersetzen($k, $e, new PraxisherzFragebogen\Lokal(['url' => "http://127.0.0.1:$ltPort", 'api_key' => 'falsch'])); check(false, 'falscher Schlüssel'); } catch (RuntimeException $x) { check(str_contains($x->getMessage(), 'HTTP 403'), 'Meldung 403, erhalten: ' . $x->getMessage()); }
 check((new PraxisherzFragebogen\Lokal(['url' => 'http://192.0.2.1:5005']))->bereit() === false, 'nur 127.0.0.1');
 check(Einladungen::uebersetzen($k, $e, new PraxisherzFragebogen\Lokal(['url' => "http://127.0.0.1:$ltPort", 'api_key' => 'lt-schluessel-123', 'sprachen' => ['de', 'en', 'tr']])) === 1, 'übersetzt');
 $inh = Einladungen::antworten($k, Einladungen::eins($tr['id']));
@@ -2715,13 +2726,10 @@ if (trim((string)shell_exec('command -v node')) !== '') {
 }
 
 // ---- Noch nicht aktualisierter Briefkasten (kennt keine Umschläge): alles läuft weiter wie früher, und es steht deutlich da ----
-$altPort = 0;
-for ($i = 0; $i < 20 && !$altPort; $i++) { $p = random_int(20000, 45000); $s = @stream_socket_server("tcp://127.0.0.1:$p"); if ($s) { fclose($s); $altPort = $p; } }
 file_put_contents("$dir/alt.php", '<?php header("Content-Type: application/json"); $d = json_decode(file_get_contents("php://input"), true); $da = (array)json_decode((string)@file_get_contents("' . $dir . '/alt.json"), true);
 foreach ($d["neu"] ?? [] as $n) { if (!is_array($n["inhalt"]["bogen"] ?? null) || !is_string($n["schluessel"] ?? null)) { http_response_code(400); exit("{\"fehler\":\"Fragebogen fehlt.\"}"); } $da[$n["id"]] = $n; }
 file_put_contents("' . $dir . '/alt.json", json_encode($da)); echo json_encode(["ok" => true, "version" => "0.1.0-beta.29", "antworten" => [], "mehr" => false, "offen" => array_keys($da), "daten" => true, "feste" => []]);');
-$altServer = proc_open([PHP_BINARY, '-S', "127.0.0.1:$altPort", "$dir/alt.php"], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $rohr2, $dir, ['PATH' => '/usr/bin:/bin']);
-for ($i = 0; $i < 50; $i++) { if (@fsockopen('127.0.0.1', $altPort)) break; usleep(100000); }
+[$altServer, $altPort] = webdienst("$dir/alt.php", "$dir/alt-server.log", $dir, ['PATH' => '/usr/bin:/bin']);
 Speicher::pdo()->exec('DELETE FROM einladungen');
 $altDort = static fn(): array => (array)json_decode((string)@file_get_contents("$dir/alt.json"), true);
 Postfach::einrichten($k, "http://127.0.0.1:$altPort", $geheim);
