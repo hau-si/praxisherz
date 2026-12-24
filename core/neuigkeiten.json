@@ -1,5 +1,52 @@
 [
   {
+    "version": "0.22.0-beta.486",
+    "punkte": [
+      {
+        "titel": "Kalender für Akuttermine",
+        "text": "Name eintippen, ein Klick, der nächste freie Termin ist vergeben. Vorerst nur für das Team. Zuerst das Modul installieren und die Zeiten eintragen, dann dieselben Zeiten in T2med sperren.",
+        "link": "/verwaltung/module",
+        "modul": "admin"
+      },
+      {
+        "titel": "Neue Handynummer? Sie entscheiden",
+        "text": "Ruft jemand mit einer anderen Nummer an, trägt Praxisherz sie nicht mehr von selbst ein. Bitte unter der bisherigen Nummer nachfragen, dann „Ersetzen“.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "SMS ohne Namen",
+        "text": "Nachrichten beginnen jetzt mit „Guten Tag“. Name, Terminart und Grund der Erinnerung schaltet ein Admin einzeln ein, wenn die Praxis es wünscht.",
+        "link": "/verwaltung/texte",
+        "modul": "admin"
+      },
+      {
+        "titel": "Fragebogen öffnet sich erst mit dem Geburtsdatum",
+        "text": "Stimmt das Datum bei uns nicht, berichtigen Sie es an der Einladung mit „Geburtsdatum ändern und neu schicken“. Der Link bleibt derselbe.",
+        "link": "/fragebogen/",
+        "modul": "fragebogen"
+      },
+      {
+        "titel": "„Geklärt – übernehmen“",
+        "text": "Kommt ein Bogen von einer Nummer, die nicht beim Patienten steht, bestätigen Sie neue Kontaktdaten daraus erst nach kurzer Klärung.",
+        "link": "/fragebogen/",
+        "modul": "fragebogen"
+      },
+      {
+        "titel": "Kurzfragebögen: Warnung beim Patienten",
+        "text": "Der Patient wird nur noch bei Brustschmerz und starker, plötzlicher Luftnot sofort gewarnt. Alles andere erscheint bei Ihnen weiter rot.",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
+      },
+      {
+        "titel": "Früher übernommene Nummern ansehen",
+        "text": "Im Verzeichnis steht eine Liste der Handynummern, die früher von selbst eingetragen wurden. Bitte einmal durchsehen.",
+        "link": "/verwaltung/patienten",
+        "modul": "core:patienten"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.485",
     "punkte": [
       {

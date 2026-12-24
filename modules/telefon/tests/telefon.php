@@ -333,7 +333,8 @@ check(count($ls) === 1 && $ls[0]['daten']['anliegen'] === "Danke 😊\nBrauche i
 check(Vorgaenge::zumSmsAuftrag($sJob) === $rid && Vorgaenge::zumSmsAuftrag('20261220-080500-000000000000') === null && Vorgaenge::zumSmsAuftrag('../x') === null, 'Bezug zur letzten SMS der Praxis');
 $html = $alle($ls, 'neu', $ks->csrf());
 check(str_contains($html, '&lt;b&gt;die Karte') && str_contains($html, '/?id=' . $rid . '">früheres Anliegen öffnen') && str_contains($html, 'data-quelle="sms"'), 'SMS auf der Seite mit Verweis auf das frühere Anliegen');
-check(\PraxisherzTelefon\Sofort::weg($ls[0], null, ['bereit' => true]) === ['weg' => 'sms', 'an' => '+491701234567', 'wem' => ''] && \PraxisherzTelefon\Ki::fuerAntwort($ls[0]), 'Antwort geht als SMS an den Absender');
+$smsWeg = \PraxisherzTelefon\Sofort::weg($ls[0], null, ['bereit' => true]);
+check(array_slice((array)$smsWeg, 0, 3) === ['weg' => 'sms', 'an' => '+491701234567', 'wem' => ''] && $smsWeg['hinterlegt'] === false && \PraxisherzTelefon\Ki::fuerAntwort($ls[0]), 'Antwort geht als SMS an den Absender');
 check(str_starts_with(\PraxisherzTelefon\Akte::text($ls[0]), 'Nachricht an die Praxis – SMS: Anliegen: Danke') && \PraxisherzTelefon\Uebersicht::titel($ls[0]) === 'SMS', 'Text für die Akte');
 Vorgaenge::loeschen($ls[0]['id']); Vorgaenge::loeschen($ls[0]['id']);
 // E-Mail-Anliegen (Auftrag des Nutzers 19./20.12.2026): Dokumente legt E-Mails von Patienten verschlüsselt in dokumente_telefon/anfragen ab.
@@ -445,7 +446,7 @@ $ev = ['daten' => ['quelle' => 'email', 'email' => 'erika@example.org', 'an' => 
 check(Vorgaenge::mailEmpfaenger($ev, ['email' => 'e.beispiel@example.org']) === [['adresse' => 'erika@example.org', 'grund' => 'absender'], ['adresse' => 'e.beispiel@example.org', 'grund' => 'patient'],
     ['adresse' => 'erika.neu@example.org', 'grund' => 'text']] && Vorgaenge::mailEmpfaenger(['daten' => ['quelle' => 'telefon', 'email' => 'a@example.org']]) === [], 'mögliche Empfänger der Antwort');
 check(str_contains(Ansicht::start([$ev + $nach], 'neu', Vorgaenge::anzahl(), ['daten' => $ev['daten'] + $nach['daten']] + $nach, ['csrf' => $km->csrf(), 'sms' => ['bereit' => true, 'mail_bereit' => true], 'ich' => 'admin', 'waehlen' => false], null, null),
-    '<option value="erika@example.org" selected>erika@example.org (Absender)</option><option value="erika.neu@example.org">'), 'Auswahl des Empfängers, Absender vorgewählt');
+    '<option value="erika@example.org" selected data-sms-frage="Nicht hinterlegt – senden?">erika@example.org (Absender)</option><option value="erika.neu@example.org" data-sms-frage="Nicht hinterlegt – senden?">'), 'Auswahl des Empfängers, Absender vorgewählt; keine Adresse beim Patienten hinterlegt: der Knopf fragt nach');
 wirft(fn() => Vorgaenge::mailSenden($km, $mId, 'Text', '', null, 'fremd@example.org'), 'Antwort an eine fremde Adresse');
 $nach = Vorgaenge::eins($km, $mId);
 check(count((array)($nach['stand']['mail']['antworten'] ?? [])) === 1 && count(array_filter($nach['kommentare'], fn($x) => ($x['art'] ?? '') === 'mail' && str_contains((string)$x['text'], 'wir rufen Sie heute zurück'))) === 1, 'Antwort im Stand und im Verlauf');

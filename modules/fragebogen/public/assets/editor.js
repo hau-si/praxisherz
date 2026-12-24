@@ -745,28 +745,34 @@
         zeichnen();
       });
       kArzt.innen.appendChild(feld('Oben für den Arzt', az));
-      if (b.arzt && b.optionen) {
-        var ak = el('div', 'fb-felder breit');
-        ak.appendChild(el('span', 'fb-felder-titel', 'Bei diesen Antworten:'));
-        b.optionen.forEach(function (o) { ak.appendChild(haken(o.text, o.arzt, function (v) { if (v) o.arzt = true; else { delete o.arzt; delete o.still; } zeichnen(); })); });
-        kArzt.innen.appendChild(ak);
-        if (b.arzt === 'warnzeichen' && daten.stopptypen.indexOf(b.typ) >= 0) {
-          var as = el('div', 'fb-felder breit fb-still');
-          as.appendChild(el('span', 'fb-felder-titel', 'Davon nur als Hinweis, ohne Warnung beim Patienten:'));
-          b.optionen.forEach(function (o) { if (o.arzt) as.appendChild(haken(o.text, o.still, function (v) { if (v) o.still = true; else delete o.still; })); });
-          if (as.childNodes.length > 1) kArzt.innen.appendChild(as);
-        }
-      }
-      if (b.arzt === 'warnzeichen' && daten.stopptypen.indexOf(b.typ) >= 0) {
-        var st = el('select'), stNein = el('option', '', 'keiner'); stNein.value = ''; st.appendChild(stNein);
+      var warnt = b.arzt === 'warnzeichen' && daten.stopptypen.indexOf(b.typ) >= 0;
+      if (warnt) {
+        var st = el('select'), stNein = el('option', '', 'keiner, nur die Praxis wird gewarnt'); stNein.value = ''; st.appendChild(stNein);
         Object.keys(daten.stopp).forEach(function (a) { var o = el('option', '', daten.stopp[a]); o.value = a; o.selected = b.stopp === a; st.appendChild(o); });
-        st.addEventListener('change', function () { if (st.value) b.stopp = st.value; else delete b.stopp; });
-        kArzt.innen.appendChild(feld('Hinweis sofort beim Antippen', st));
+        st.addEventListener('change', function () { if (st.value) b.stopp = st.value; else delete b.stopp; zeichnen(); });
+        kArzt.innen.appendChild(feld('Hinweis beim Patienten, sofort beim Antippen', st));
+      }
+      if (b.arzt && b.optionen) {
+        var ak = el('div', 'fb-felder breit' + (warnt ? ' fb-stufen' : ''));
+        ak.appendChild(el('span', 'fb-felder-titel', 'Bei diesen Antworten:'));
+        b.optionen.forEach(function (o) {
+          var h = haken(o.text, o.arzt, function (v) { if (v) o.arzt = true; else { delete o.arzt; delete o.praxis; delete o.still; } zeichnen(); });
+          if (!warnt) { ak.appendChild(h); return; }
+          // Warnzeichen: je Antwort eine Stufe (Warnzeichen::stopp) – ohne Angabe Patient und Praxis, praxis = nur die Praxis, still = nur Hinweis
+          var z = el('div', 'fb-stufe'), stufe = function (name) { return function () { delete o.praxis; delete o.still; if (name) o[name] = true; }; };
+          z.appendChild(h);
+          if (o.arzt) z.appendChild(chipReihe('Wen warnen bei „' + o.text + '“?', (b.stopp ? [['Patient und Praxis warnen', !o.praxis && !o.still, stufe('')]] : []).concat(
+            [['nur Praxis warnen', !o.still && (o.praxis || !b.stopp), stufe('praxis')], ['nur Hinweis', o.still, stufe('still')]])));
+          ak.appendChild(z);
+        });
+        kArzt.innen.appendChild(ak);
+        if (warnt && !b.stopp) kArzt.innen.appendChild(el('p', 'muted klein breit', 'Soll eine Antwort auch den Patienten warnen, wählen Sie oben zuerst den Hinweis, der dann erscheint.'));
+        else if (warnt && !b.optionen.some(function (o) { return o.arzt && !o.praxis && !o.still; })) kArzt.innen.appendChild(el('p', 'fb-warnung breit', 'Der Patient sieht keinen Hinweis: Keine Antwort steht auf „Patient und Praxis warnen“.'));
       }
       if (b.typ === 'janein' && b.arzt && b.arzt !== 'zweifragen') kArzt.innen.appendChild(haken('bei „Nein“ statt bei „Ja“', b.arzt_nein, function (v) { if (v) b.arzt_nein = true; else delete b.arzt_nein; }));
       kArzt.innen.appendChild(el('p', 'muted klein breit', b.arzt === 'blutverduenner' ? 'Bekannte Namen (z. B. Marcumar, Eliquis, ASS) stehen als „Mögliche Blutverdünner“ oben. Schreibfehler werden nicht erkannt.'
         : (b.arzt === 'zweifragen' ? 'Bitte bei beiden Fragen des Tests einstellen.' : 'Steht ganz oben in Praxisherz, im PDF und im Akteneintrag. Die Antwort selbst bleibt darunter unverändert.'
-          + (b.arzt === 'warnzeichen' ? ' Der Fragebogen steht rot ganz oben und auf der Startseite, bis eine Ärztin oder ein Arzt „Gesehen“ tippt. Unter der Frage liest der Patient: „Im Notfall rufen Sie bitte 112. Ihre Antworten werden nicht sofort gelesen.“' : ''))));
+          + (b.arzt === 'warnzeichen' ? ' Ein Warnzeichen stellt den Fragebogen rot ganz nach oben und auf die Startseite, bis eine Ärztin oder ein Arzt „Gesehen“ tippt. „Nur Hinweis“ steht ohne Rot darunter. Unter der Frage liest der Patient: „Im Notfall rufen Sie bitte 112. Ihre Antworten werden nicht sofort gelesen.“' : ''))));
       }
       var kAkte = klapp(b, 'akte', 'Eintrag in T2med', akteStand(b), b.eintrag);
       var extraInnen = kAkte.innen;
@@ -821,7 +827,7 @@
       if (Array.isArray(b.versand)) {
         (b.optionen || []).forEach(function (o, n) {
           var s = el('select');
-          [['', '– keine Bedeutung –'], ['post', 'Brief'], ['postdup', 'Brief mit Duplikat'], ['emailsms', 'E-Mail, Passwort per SMS'], ['emailgeb', 'E-Mail, Passwort ist das Geburtsdatum'], ['email', 'E-Mail, Passwort wie in der Kasse eingestellt']].forEach(function (w) {
+          [['', '– keine Bedeutung –'], ['post', 'Brief'], ['postdup', 'Brief mit Duplikat'], ['emailsms', 'E-Mail, Passwort per SMS'], ['emailgeb', 'E-Mail, Passwort ist das Geburtsdatum (schützt nicht vor Personen, die es kennen)'], ['email', 'E-Mail, Passwort wie in der Kasse eingestellt']].forEach(function (w) {
             var x = el('option', '', w[1]); x.value = w[0]; x.selected = (b.versand[n] || '') === w[0]; s.appendChild(x);
           });
           s.addEventListener('change', function () { b.versand[n] = s.value; });

@@ -1,0 +1,41 @@
+<?php
+// Kalender: erfundene Terminzeiten und Termine für heute und die nächsten Tage. Eingebunden von init.php ($ziel).
+require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
+require_once dirname(__DIR__, 2) . '/modules/kalender/src/bootstrap.php';
+use PraxisherzKalender\{Frei, Oeffnung, Speicher as KalenderSpeicher, Terminarten, Termine, Zeit as KalenderZeit};
+foreach (['kalender', 'kalender-ausgang', 'kalender-platz', 'verbindungen'] as $o) if (!is_dir("$ziel/$o")) mkdir("$ziel/$o", 0755, true);
+if (!is_file("$ziel/schluessel/kalender.key")) file_put_contents("$ziel/schluessel/kalender.key", bin2hex(random_bytes(32)));
+$sprech = ['mo' => ['08:00-12:00', '15:00-18:00'], 'di' => ['08:00-12:00'], 'mi' => ['08:00-12:00'], 'do' => ['08:00-12:00', '15:00-18:00'], 'fr' => ['08:00-12:00'], 'sa' => [], 'so' => []];
+if (!is_file("$ziel/verbindungen/kalender.json")) file_put_contents("$ziel/verbindungen/kalender.json", json_encode(['zeiten' => ['format' => 1, 'woche' => ['sprech' => $sprech], 'ereignisse' => [], 'feiertage' => ['tage' => []]],
+    'nachrichten' => ['ausgang' => "$ziel/kalender-ausgang", 'sms' => true, 'mail' => false], 'arbeitsplatz' => ['ordner' => "$ziel/kalender-platz"], 'texte' => ['rueck' => 10]], JSON_UNESCAPED_UNICODE));
+KalenderSpeicher::$data = "$ziel/kalender";
+KalenderSpeicher::zuruecksetzen();
+if (is_file("$ziel/kalender/kalender.db")) return;
+$kk = new PraxisherzModul('kalender', ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster'], "$ziel/verbindungen", "$ziel/schluessel");
+Terminarten::zeitenSpeichern($kk, 'akut', ['mo' => '10-11', 'di' => '10-11', 'mi' => '8-9', 'do' => '10-11', 'fr' => '10-11']);
+Terminarten::t2medErledigt();
+$leute = [['Beispielmann', 'Udo', '1958-03-09', [6], []], ['Beispiel', 'Ina', '1988-11-30', [2], []], ['Musterfrau', 'Sabine', '1979-07-17', [4], ['rezept' => 1]], ['Beispielfrau', 'Gerda', '1948-02-09', [], ['anlass' => 'Schwindel seit gestern', 'beratung' => 1]],
+    ['Mustermann', 'Max', '1970-04-01', [1, 3], ['au' => 1, 'au_vor' => '0', 'au_tage' => '3', 'rezept' => 1]], ['Beispiel', 'Heinz', '1951-08-14', [], ['notiz' => 'Kommt mit Rollstuhl']], ['Muster', 'Lena', '2019-03-06', [5], ['beratung' => 1]]];
+// Heute und der nächste Termintag: morgens vergeben (auch Zeiten, die jetzt schon vorbei sind), danach „fertig“ und „ist da“ passend zur Uhrzeit. Dazwischen bleibt etwas frei.
+$wirklich = KalenderZeit::jetzt();
+$heute = KalenderZeit::heute();
+KalenderZeit::$jetzt = (int)KalenderZeit::punkt($heute, 0);
+$paket = Oeffnung::paket($kk);
+$plan = [0 => 0, 1 => 1, 3 => 2, 4 => 3, 5 => 4, 7 => 5, 9 => 6];
+$tage = 0;
+for ($tag = $heute; $tage < 3; $tag = KalenderZeit::plus($tag, 1)) {
+    $plaetze = Frei::tag('akut', $tag, $paket)['plaetze'];
+    if (!$plaetze) continue;
+    foreach ($plan as $platz => $wer) {
+        if ($tage && ($platz + $tage) % 3 === 0) continue;
+        [$nach, $vor, $geb, $anlass, $mehr] = $leute[($wer + 2 * $tage) % 7];
+        Termine::vergeben($kk, $mehr + ['terminart' => 'akut', 'beginn' => $plaetze[$platz]['beginn'], 'patient' => ['nachname' => $nach, 'vorname' => $vor, 'geburtsdatum' => $geb], 'anliegen' => $anlass, 'handy' => $platz % 2 ? '0151 2345678' . $platz : ''], 'Carla Muster');
+    }
+    $tage++;
+}
+foreach (Termine::amTag($kk, $heute) as $t) foreach ([['da', $t['beginn'] - 360], ['fertig', $t['beginn'] + 360]] as [$stand, $wann]) if ($wann < $wirklich && $t['beginn'] < $wirklich + 300) {
+    KalenderZeit::$jetzt = $wann;
+    Termine::stand($kk, $t['id'], $stand, 'Carla Muster');
+}
+KalenderZeit::$jetzt = null;
+unset($kk);

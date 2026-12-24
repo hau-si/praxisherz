@@ -237,7 +237,7 @@ check(str_starts_with($ruf('kasse', ['vorgang' => $id('kasse', '/rechnung=([a-f0
 check($j['zeilen'][0]['kurz'] === '2 Rechnungen' && $j['zeilen'][0]['stufe'] === '' && $j['anzahl'] === 1 && $ruf('telefon', [])[1]['mehrzahl'] === 'Anliegen', 'kurzer Wortlaut; normal Offenes ohne Farbe');
 // Telefon: Nummern und Texte nur mit Recht, SMS nur an die Nummer aus dem Verzeichnis
 [, $j] = $ruf('telefon', []);
-check(count($j['anrufen']) === 2 && $j['sms']['anzeige'] === '0151 23456789' && str_contains($j['sms']['texte'][0]['text'], 'Guten Tag Herr Mustermann') && !str_contains(json_encode($j['sms']['texte']), '{{'), 'Anrufen, SMS, Platzhalter gefüllt');
+check(count($j['anrufen']) === 2 && $j['sms']['anzeige'] === '0151 23456789' && str_starts_with($j['sms']['texte'][0]['text'], 'Guten Tag, ') && !str_contains(json_encode($j['sms']['texte']), 'Mustermann') && !str_contains(json_encode($j['sms']['texte']), '{{'), 'Anrufen, SMS, Platzhalter gefüllt');
 foreach (['waehlen', 'vorgaenge', 'patienten'] as $r) { $nur = $ruf('telefon', [], 'mitarbeiter', $r)[1]; check(!isset($nur['anrufen']) && !isset($nur['sms']) && !isset($nur['telefone']), "nur $r: keine Nummer aus dem Verzeichnis"); }
 $nur = $ruf('telefon', [], 'mitarbeiter', 'waehlen,patienten')[1];
 check(isset($nur['anrufen']) && !isset($nur['sms']), 'nur wählen');
@@ -295,7 +295,7 @@ $ein->execute([str_repeat('V', 22), hash('sha256', 'nummer|4711'), time() - 3600
 check($ruf('fragebogen', [])[1]['datenschutz']['marke'] === 'Datenschutz widerrufen', 'Widerruf der Signatur geht vor');
 $ein->execute([str_repeat('W', 22), hash('sha256', 'nummer|4711'), time() + 5]);
 $d = $ruf('fragebogen', [])[1]['datenschutz'];
-check($d['stufe'] === 'ok' && $d['quelle'] === 'aus dem Fragebogen' && str_contains($d['text'], 'Gültig bis') && !preg_match('/4711|ustermann|1970/', json_encode($d)), 'neuere Unterschrift im Fragebogen: ' . json_encode($d, JSON_UNESCAPED_UNICODE));
+check($d['stufe'] === 'ok' && $d['quelle'] === 'aus dem Fragebogen' && str_contains($d['text'], 'Gültig bis') && !preg_match('/4711|ustermann|1970/', json_encode(array_diff_key($d, ['zeit' => 0, 'ende' => 0]))), 'neuere Unterschrift im Fragebogen: ' . json_encode($d, JSON_UNESCAPED_UNICODE));
 check(!isset($ruf('fragebogen', [], 'mitarbeiter', 'vorlagen')[1]['datenschutz']) && $ruf('fragebogen', ['aktion' => 'widerrufen'], 'mitarbeiter', 'einladen')[0] === 422, 'Rechte im Fragebogen');
 check($ruf('sono', ['aktion' => 'widerrufen'])[0] === 422, 'unbekannter Schritt');
 echo "Patientenkarte in Ordnung.\n";

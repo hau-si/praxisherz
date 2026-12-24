@@ -2205,7 +2205,8 @@ final class Vorgaenge {
         // Ohne Namen des Absenders bleibt es bei „Guten Tag“ (vielleicht schreibt ein Angehöriger)
         $d = (array)($v['daten'] ?? []);
         $name = trim((string)($d['vorname'] ?? '') . ' ' . (string)($d['nachname'] ?? ''));
-        return Antworttexte::anrede($d, $name !== '' ? $patient : null) . ",\n\nvielen Dank für Ihre Nachricht. ";
+        // Namen nur, wenn die Praxis sie in Nachrichten erlaubt hat (Texte::werte der Basis)
+        return tf_modul()->textEinsetzen('{{anrede}}', ['anrede' => Antworttexte::anrede($d, $name !== '' ? $patient : null)], 'mail') . ",\n\nvielen Dank für Ihre Nachricht. ";
     }
 
     public const EMPFAENGER_MAX = 6;

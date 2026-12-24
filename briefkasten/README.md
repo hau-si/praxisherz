@@ -6,11 +6,11 @@ Praxisserver sie abholt (jede Minute), danach werden sie gelöscht.
 
 ## So schützt der Briefkasten die Daten
 
-1. **Einladung:** Der Praxisserver legt für jede Einladung ab: eine zufällige Kennung, den Ablauf, den Aufbau des Fragebogens und einen
-   öffentlichen Schlüssel nur für diese Einladung (bei SMS-Schutz zusätzlich einen Prüfwert des Codes). Namen, Geburtsdatum oder Patientennummer
+1. **Einladung:** Der Praxisserver legt für jede Einladung ab: eine zufällige Kennung, den Ablauf und den Fragebogen als Geheimtext
+   mit einem öffentlichen Schlüssel nur für diese Einladung (bei SMS-Schutz zusätzlich einen Prüfwert des Codes). Namen, Geburtsdatum oder Patientennummer
    kommen nicht hierher. Der Praxisserver verbindet sich dafür selbst (ausgehend, HMAC-unterschrieben); er ist aus dem Internet nicht erreichbar.
-2. **Link:** Hinter dem „#“ im Link steht der Abdruck dieses Schlüssels. Dieser Teil des Links erreicht nie einen Server; passt der Schlüssel im
-   Briefkasten nicht dazu, zeigt der Browser nichts an.
+2. **Link:** Hinter dem „#“ im Link steht der Schlüssel, mit dem der Browser den Fragebogen öffnet. Dieser Teil des Links erreicht nie einen Server.
+   Kennt die Praxis das Geburtsdatum, braucht es zum Öffnen zusätzlich dieses Datum; vorher steht auf der Seite nur „Fragebogen Ihrer Praxis“.
 3. **Ausfüllen:** Der Browser des Patienten verschlüsselt die Antworten, bevor sie den Briefkasten erreichen (seit Briefkasten beta.11 hybrid und
    nachquantensicher: X25519 und ML-KEM-768 zugleich, je mit einem Schlüssel nur für diese Sendung, HKDF-SHA-256, AES-256-GCM; ältere Einladungen
    ECDH P-256). `pq.js` enthält dafür @noble/post-quantum und @noble/curves (MIT, `pq.LICENSE.txt`). Das eingetippte Geburtsdatum geht verschlüsselt mit und wird erst auf dem
@@ -18,8 +18,9 @@ Praxisserver sie abholt (jede Minute), danach werden sie gelöscht.
 4. **Abholen:** Der Praxisserver fragt jede Minute nach, holt den Geheimtext ab, entschlüsselt ihn und quittiert. Danach löscht der Briefkasten
    die Antwort. Einladungen enden mit ihrem Ablauf, nicht abgeholte Antworten nach 30 Tagen. Protokolliert werden nur Fehler, ohne Inhalt.
 
-**Hinweis bei Warnzeichen:** Trägt eine Frage `stopp` (Modul Fragebogen, Editor), erscheint beim Antippen einer solchen Antwort sofort ein roter Kasten mit dem Rat, jetzt die 112 bzw. noch heute die
+**Hinweis bei Warnzeichen:** Trägt eine Frage `stopp` (Modul Fragebogen, Editor: Antworten mit „Patient und Praxis warnen“), erscheint beim Antippen einer solchen Antwort sofort ein roter Kasten mit dem Rat, jetzt die 112 bzw. noch heute die
 Praxis (sonst 116117) anzurufen, am Handy mit Knopf zum Wählen, am Tablet der Praxis mit der Bitte, sich an der Anmeldung zu melden. Das rechnet nur der Browser; gemeldet wird dabei nichts.
+Antworten, die nur die Praxis warnen sollen, erfährt der Briefkasten nicht.
 
 **Datenschutz und Impressum:** Unten auf jeder Seite stehen Links zur Datenschutzerklärung und zum Impressum der Praxis. Die Adressen trägt die Praxis
 im Modul Fragebogen ein (Einstellungen → Briefkasten → Datenschutz und Impressum), sie kommen mit dem Abgleich (`rechtliches`). Am Tablet der Praxis

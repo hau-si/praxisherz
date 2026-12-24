@@ -47,7 +47,7 @@ final class Textbausteine {
         $selbst = $von !== '' && $neu && \PraxisherzModul::selbst($von, $patient);
         $anrede = $von !== '' && $neu && !$selbst ? 'Guten Tag' : ($neu ? \PraxisherzModul::anrede($patient, $selbst && ($patient['sicher'] ?? false)) : trim('Guten Tag ' . trim(($patient['vorname'] ?? '') . ' ' . ($patient['nachname'] ?? ''))));
         $werte = ['vorname' => (string)($patient['vorname'] ?? ''), 'nachname' => (string)($patient['nachname'] ?? ''), 'anrede' => $anrede];
-        return array_map(static fn(array $t): array => ['id' => $t['id'], 'titel' => $t['titel'], 'text' => $k->textEinsetzen($t['text'], $weg === 'fax' ? [] : $werte)], ($weg === 'fax' ? self::alt() : null) ?? $k->texte($weg));
+        return array_map(static fn(array $t): array => ['id' => $t['id'], 'titel' => $t['titel'], 'text' => $k->textEinsetzen($t['text'], $weg === 'fax' ? [] : $werte, $weg)], ($weg === 'fax' ? self::alt() : null) ?? $k->texte($weg));
     }
 
     /** Link nach Praxis → Texte und Signatur; ohne das Recht dafür nichts. */

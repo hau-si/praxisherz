@@ -1,5 +1,13 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.30
+
+- **Fragebögen liegen nur noch verschlüsselt auf dem Webspace:** Titel und Fragen einer Einladung öffnet erst der Browser, mit dem Link. Kennt die Praxis das Geburtsdatum, fragt die
+  Seite zuerst danach und zeigt den Bogen erst, wenn es stimmt. Schon verschickte Einladungen gelten weiter.
+- Hat die Praxis das Geburtsdatum geändert, nachdem der Patient am Handy angefangen hat, sagt die Seite, warum er von vorn beginnt. Kann ein Browser den Bogen nicht öffnen, steht das
+  da, mit dem Rat, die Praxis anzurufen oder einen anderen Browser zu nehmen.
+- **Muss auf dem Webspace aktualisiert werden.** Nicht auf einem echten Webspace, Handy oder Tablet geprüft.
+
 ## 0.1.0-beta.29
 
 - Kurzfragebögen vor dem Rückruf: Tippt der Patient ein Warnzeichen an, steht sofort darunter, was zu tun ist, mit Anrufknopf 112 oder 116117, auch in der Übersicht und nach

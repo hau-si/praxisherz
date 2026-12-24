@@ -2356,6 +2356,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       var text = el('div', 'pk-text ph-suche'), feld = el('input'), hinweis = el('span', 'muted ph-wahl-hinweis');
       feld.type = 'search'; feld.autocomplete = 'off'; feld.setAttribute('aria-label', 'Patient im Verzeichnis suchen');
       feld.placeholder = 'Patient suchen: Name, Geburtsdatum oder Patientennummer';
+      if (o.platzhalter) { feld.title = feld.placeholder; feld.placeholder = o.platzhalter; }      // schmale Spalten: kurz, das Ausführliche beim Darüberfahren
       if (telPfad) { text.appendChild(sym('suche')); text.appendChild(feld); }
       hinweis.textContent = telPfad ? 'Oder in T2med beim Patienten aufrufen.' : 'Ohne Recht auf das Verzeichnis: Patient von Hand eingeben oder in T2med aufrufen.';
       text.appendChild(hinweis); karte.appendChild(text);
@@ -2387,14 +2388,15 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
         waehlen: function (t) { nehmen({ quelle: 'telefonbuch', vorname: t.vorname, nachname: t.nachname, geburtsdatum: t.geburt, nummer: t.nummer, geschlecht: t.geschlecht, geprueft: true }); } });
       if (suche) feld.addEventListener('input', function () { form.hidden = true; });
     }
-    function zeichnen() { var p = PH && PH.lesen(); if (p && p.quelle) gewaehlt(p); else leer(); return p && p.quelle ? p : null; }
+    // o.auslassen(p) = true: Diesen Patienten des Tabs nicht von selbst zeigen (Kalender: Sein Termin ist gerade vergeben). Für andere Module bleibt er gewählt.
+    function zeichnen() { var p = PH && PH.lesen(); if (p && (!p.quelle || (o.auslassen && o.auslassen(p)))) p = null; if (p) gewaehlt(p); else leer(); return p; }
     var start = zeichnen();
     if (start) melden(start, true);   // true = schon im Tab gewählt (nicht eben angeklickt)
     // Der Tab bekam gerade einen anderen Patienten (Zugang zu T2med abgelaufen, Eintrag geöffnet): Karte und Modul ziehen nach.
     // Zeichnet ein Modul seine Karte neu, gilt nur die jüngste Auswahl an diesem Platz.
     var ich = ziel.phWahl = {};
     document.addEventListener('ph-gewaehlt', function (e) {
-      if (ziel.phWahl !== ich || !ziel.isConnected || !e.detail || !e.detail.quelle) return;
+      if (ziel.phWahl !== ich || !ziel.isConnected || !e.detail || !e.detail.quelle || (o.auslassen && o.auslassen(e.detail))) return;
       gewaehlt(e.detail);
       melden(e.detail, true);
     });
@@ -2643,6 +2645,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     ['glocke', ['erinner', 'vormerk', 'benachrichtig', '^töne ']],
     ['reise', ['urlaub']],
     ['kalender', ['plan ', 'termin']],
+    ['liste', ['anlässe']],
     ['sono-schilddruese', ['tirads']],
     ['tabelle', ['buchhaltung', 'messwert', 'rechner']],
     ['team', ['benutzer', 'personen', 'funktionen', 'bewerbung', 'rufgruppen']],
@@ -3609,6 +3612,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     '/fragebogen': ['/fragebogen/einstellungen', {'Ausfüllen': 'g-ausfuellen', 'Briefkasten': 'briefkasten', 'Tablets': 'tablets', 'Schutz und Gültigkeit': 'schutz', 'Feste Links': 'feste', 'In die Akte': 'g-akte', 'Automatisch ablegen': 'ablage', 'Neue Kontaktdaten': 'kontaktdaten', 'Kürzel in T2med': 'eintraege', 'Einwilligung': 'einwilligung', 'Scores': 'scores', 'Aufbewahrung': 'aufbewahrung'}],
     '/signatur': ['/signatur/einstellungen', {'Unterschriftenpad': 'g-pad', 'Unterschriftenpads': 'pads', 'Pad-Software': 'pad', 'Einwilligungen': 'einwilligungen', 'Drucken': 'drucken', 'In die Akte': 'ohne-akte'}],
     '/sono': ['/sono/einstellungen', {'Sonogerät': 'g-geraet', 'Sonogeräte': 'geraete', 'Geräte': 'geraete', 'Zustand': 'zustand', 'Messwerte': 'messwerte', 'Bilder': 'g-bilder', 'Bilder und Netzwerkordner': 'bilder', 'Bilder übernehmen': 'uebernahme', 'Befund-PDF': 'pdf', 'TIRADS-Rechner': 'tirads', 'In die Akte': 'akte', 'Aufbewahrung': 'aufbewahrung', 'Kontrolle vormerken': 'recall'}],
+    '/kalender': ['/kalender/einstellungen', {'Terminzeiten': 'zeiten', 'Anlässe': 'anlaesse', 'Aufbewahrung': 'aufbewahrung'}],
     '/tasks': ['/tasks/listen', {'Aufgaben': 'aufgaben', 'Wer macht was': 'g-wer', 'Arbeitsplätze': 'arbeitsplaetze', 'Funktionen': 'funktionen', 'Wochenplan': 'wochenplan', 'Zeitfenster': 'zeitfenster', 'Benachrichtigung': 'benachrichtigung'}],
     '/dokumente': ['/dokumente/einstellungen', {'Eingänge': 'g-eingaenge', 'Scaneingang': 'eingaenge', 'Postfächer abrufen': 'post', 'Erkennen und benennen': 'g-erkennen', 'Aufbereitung': 'aufbereitung', 'KI': 'ki', 'Benennung': 'benennung', 'Sortieren und Regeln': 'g-regeln', 'E-Mail-Ordner': 'emails', 'Regeln für E-Mails': 'mail-regeln', 'Regeln für Dokumente': 'regeln', 'Rechnungen aus E-Mails': 'rechnungen', 'Arzt und Akte': 'g-arzt', 'Knöpfe beim Vidieren': 'vidierknoepfe', 'Vidieren und Dringendes': 'ablauf', 'Vertretung beim Vidieren': 'vertretung', 'Ablage in T2med': 't2med', 'Fax und Versand': 'g-versand', 'Fax': 'fax', 'Faxdrucker und Ordner': 'faxdrucker', 'Antworten auf Faxe': 'antworten', 'E-Mail an Patienten': 'patientenpost', 'Aufbewahrung': 'aufbewahrung', 'Auswertung': 'auswertung'}],
     '/homepage': ['/homepage/einrichtung', {'Verbindung': 'verbindung', 'WordPress einrichten': 'wordpress', 'Platz des Kastens': 'texte-kasten', 'Online-Anfrage': 'anfrage', 'Praxis bewerten': 'bewertung', 'Öffnungszeiten': 'g-oeffnungszeiten', 'Stellen und Lehrpraxis': 'stellen', 'Google-Beiträge': 'google'}],
@@ -3751,6 +3755,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     if (!feld) return;
     const zahl = form.querySelector('[data-tx-zahl]'), vorschau = form.querySelector('[data-tx-vorschau]');
     const beispiele = JSON.parse(feld.dataset.txBeispiele || '{}'), laengen = JSON.parse(feld.dataset.txLaengen || 'null');
+    const ohneName = JSON.parse(feld.dataset.txSms || 'null'), hinweis = form.querySelector('[data-tx-ohne-name]');
     const einsetzen = (text, mit) => text.trim().replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (ganz, name) => mit(name, ganz));
     const zaehlen = () => {
       const max = Number(feld.dataset.txGrenze) || Math.min(...[...form.querySelectorAll('[data-tx-max]:checked')].map((w) => Number(w.dataset.txMax)), 2000);
@@ -3758,7 +3763,10 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       zahl.textContent = n + ' von ' + max + ' Zeichen' + (laengen ? ' (mit Link und Name der Praxis)' : '');
       zahl.classList.toggle('zuviel', n > max);
       vorschau.hidden = !/\{\{/.test(feld.value);
-      vorschau.textContent = 'Vorschau: ' + einsetzen(feld.value, (name, ganz) => name in beispiele ? beispiele[name] : ganz);
+      // In SMS und E-Mails stehen Anrede und Namen nur, wenn die Praxis es eingeschaltet hat (Texte::werte): Vorschau und Hinweis zeigen, was hinausgeht
+      const ohne = ohneName && form.querySelector('[data-tx-max][value="sms"]:checked, [data-tx-max][value="mail"]:checked') ? ohneName : {};
+      vorschau.textContent = 'Vorschau: ' + einsetzen(feld.value, (name, ganz) => name in ohne ? ohne[name] : name in beispiele ? beispiele[name] : ganz).replace(/[ \t]{2,}/g, ' ').replace(/ ([,.!?])/g, '$1').replace(/,(?=[.!?](?:\s|$))/g, '');
+      if (hinweis) hinweis.hidden = !Object.keys(ohne).some((name) => new RegExp('\\{\\{\\s*' + name + '\\s*\\}\\}').test(feld.value));
     };
     // Neuer Text: „Zeigen in“ folgt dem Weg (Fax gibt es nur in Dokumente), bis jemand selbst wählt.
     const orte = [...form.querySelectorAll('[name="orte[]"][type=checkbox]')];

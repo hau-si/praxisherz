@@ -228,6 +228,10 @@ foreach (glob("$dir/aus/*") as $f) unlink($f);
 $pdo = new PDO("sqlite:$datei"); $pdo->exec("UPDATE posten SET stand = 'offen' WHERE stand IN ('warte', 'unterwegs')"); $pdo->exec('UPDATE posten SET uebergeben = 0');
 $ja($pia, ''); $r->anhalten(false); check($r->schicken(3, 'x') === 0, 'ohne Ja kommt auch die Sono-Kontrolle nicht in die Warteliste'); $ja($pia);
 check($r->schicken(3, 'Carla') === 2 && $r->wartend() === 1, 'zwei Kontrollen, eine Nachricht');
+// Das Organ steht nur in der Nachricht, wenn ein Admin es eingeschaltet hat (Praxis → Texte und Signatur, „Was Nachrichten nennen dürfen“)
+$probe = $r->sms('https://briefkasten.example.org/a/x', $r->einstellungen(), [['atext' => 'Ultraschallkontrolle', 'zusatz' => 'schilddruese'], ['atext' => 'Ultraschallkontrolle', 'zusatz' => 'abdomen']]);
+check(str_contains($probe, "Worum es geht: Ultraschallkontrolle\n") && !preg_match('/Schilddr|Bauch/', $probe), 'Vorgabe: ohne Organ: ' . $probe);
+(new \Praxisherz\Core\Texte($env->db))->nennenSetzen('erinnerung', true, true, 'Erika Admin');
 $t = $jetzt + 20 * 86400; $bk($t);          // Montag, 11.01.2027
 check($r->lauf($t)['uebergeben'] === 1, 'übergeben: ' . $r->hindernis($t));
 $j = json_decode((string)file_get_contents(glob("$dir/aus/*.json")[0]), true);

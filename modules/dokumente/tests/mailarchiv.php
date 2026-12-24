@@ -309,19 +309,30 @@ check(!preg_match('/style="|onclick=|<style/i', $s) && !str_contains($s, 'value=
 $m7 = $neu(['von' => 'max@example.org', 'name' => 'Max Mustermann', 'betreff' => 'Frage', 'text' => 'Eine Frage.', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt - 4);
 $telefonKey = (string)file_get_contents("$dir/ax/telefon-schluessel.pem"); unlink("$dir/ax/telefon-schluessel.pem");      // ohne Modul Telefon wird hier geantwortet
 $cfgVor = (string)file_get_contents("$dir/verbindungen/dokumente.json");
-file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['texte' => ['liste' => [['id' => 'abcd1234', 'titel' => 'Termin', 'text' => '{{anrede}}, bitte rufen Sie an.', 'art' => 'alle', 'wege' => ['mail'], 'orte' => ['dokumente']]]]] + json_decode($cfgVor, true)));
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode($mitText = ['texte' => ['nennen' => ['name'], 'liste' => [['id' => 'abcd1234', 'titel' => 'Termin', 'text' => '{{anrede}}, bitte rufen Sie an.', 'art' => 'alle', 'wege' => ['mail'], 'orte' => ['dokumente']]]]] + json_decode($cfgVor, true)));
 $kT = new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_ROLLE' => 'admin'], "$dir/verbindungen", "$dir/schluessel");
 $GLOBALS['dk_test_modul'] = $kT;
 mkdir("$dir/vz"); $z = 'Praxisherz\\Core\\Verzeichnis'; require_once dirname(__DIR__, 3) . '/core/php/Verzeichnis.php';
 $z::$ordner = "$dir/vz"; $z::$nurLesen = false; $z::zuruecksetzen();
-$z::speichern(0, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'nummer' => '4711', 'geschlecht' => 'male'], 'patient', 'Test');
+$maxRid = $z::speichern(0, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'nummer' => '4711', 'geschlecht' => 'male'], 'patient', 'Test');
 $z::zuruecksetzen(); PraxisherzPatienten::$ordner = "$dir/vz";
 $text = static function (array $f) use ($m7, $kT): string {
     Dokumente::setzen($m7, $f);
     return preg_match('/data-dk-antwort="([^"]*bitte rufen Sie an\.)"/', MailAnsicht::seite('', ['id' => (string)$m7], [], $kT), $x) ? $x[1] : '';
 };
 $pt = ['p_vorname' => 'Max', 'p_nachname' => 'Mustermann', 'p_geb' => '1970-04-01', 'p_nummer' => '4711', 'p_stand' => 'telefonbuch'];
+check($text($pt) === 'Guten Tag, bitte rufen Sie an.', 'Adresse nicht beim Patienten hinterlegt: ohne Anrede und Namen aus dem Verzeichnis');
+check(str_contains(MailAnsicht::seite('', ['id' => (string)$m7], [], $kT), 'data-frage="Adresse nicht hinterlegt – senden?"'), 'nicht hinterlegt: Senden fragt nach');
+$z::$nurLesen = false; $z::zuruecksetzen();
+$z::speichern($maxRid, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'nummer' => '4711', 'geschlecht' => 'male', 'email' => 'max@example.org'], 'patient', 'Test');
+$z::zuruecksetzen();
 check($text($pt) === 'Guten Tag Herr Mustermann, bitte rufen Sie an.', 'zugeordneter Patient: ' . $text($pt));
+check(!str_contains(MailAnsicht::seite('', ['id' => (string)$m7], [], $kT), 'Adresse nicht hinterlegt'), 'hinterlegt: Senden ohne Rückfrage');
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['texte' => ['nennen' => []] + $mitText['texte']] + $mitText));
+$kT = $GLOBALS['dk_test_modul'] = new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_ROLLE' => 'admin'], "$dir/verbindungen", "$dir/schluessel");
+check(preg_match('/data-dk-antwort="([^"]*bitte rufen Sie an\.)"/', MailAnsicht::seite('', ['id' => (string)$m7], [], $kT), $x) === 1 && $x[1] === 'Guten Tag, bitte rufen Sie an.', 'Vorgabe: auch hinterlegt ohne Namen');
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode($mitText));
+$kT = $GLOBALS['dk_test_modul'] = new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_ROLLE' => 'admin'], "$dir/verbindungen", "$dir/schluessel");
 check($text(['p_stand' => 'ki'] + $pt) === 'Guten Tag Max Mustermann, bitte rufen Sie an.', 'nur von der KI erkannt: neutral');
 check($text(['p_vorname' => 'Lena', 'p_nummer' => ''] + $pt) === 'Guten Tag, bitte rufen Sie an.', 'ein Angehöriger schreibt: ohne Namen');
 // Der Absender ist ein Heim: Über dem Antwortfeld steht, wem die Adresse gehört

@@ -188,6 +188,69 @@ class Telefonbuch(unittest.TestCase):
         self.assertFalse(ke.nummer_bekannt(t, '0307654321'))     # feste Nummer, kein Patient
         self.assertFalse(ke.nummer_bekannt(t, '0309999999'))
         self.assertFalse(ke.nummer_bekannt(t, None))
+        (t / 'patienten.sqlite').write_bytes(b'kaputt' * 200)
+        with self.assertRaises(sqlite3.Error):                   # nicht lesbar ist nicht dasselbe wie unbekannt
+            ke.nummer_bekannt(t, '0301234567')
+        (t / 'patienten.sqlite').unlink()
+        with self.assertRaises(OSError):
+            ke.nummer_bekannt(t, '0301234567')
+
+
+class Geburtsdatum(unittest.TestCase):
+    """Zufall je Nummer und Quartal: mehrfaches Anrufen klingt gleich, der Anteil stimmt."""
+    TAG = date(2026, 11, 3)
+
+    def setUp(self):
+        self.t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.t, True)
+        p = mock.patch.dict('os.environ', {'PRAXISHERZ_PATIENTEN_ORDNER': str(self.t)})
+        p.start()
+        self.addCleanup(p.stop)
+        (self.t / 'geburtsdatum-frage.key').write_bytes(bytes(range(32)))      # fester Schlüssel: der Test rechnet jedes Mal gleich
+
+    def frage(self, nummer, bekannt, tag=TAG):
+        return ke.geburtsdatum_fragen(self.t, nummer, bekannt, tag)
+
+    def test_gleich_im_quartal(self):
+        for bekannt in (True, False):
+            for n in range(20):
+                nr = f'03055{int(bekannt)}{n:04d}'
+                formen = [nr, '+49' + nr[1:], '0049 ' + nr[1:], '+49 (0) ' + nr[1:]]
+                self.assertEqual(len({self.frage(f, bekannt, tag) for f in formen for tag in (date(2026, 10, 1), self.TAG, date(2026, 12, 31))}), 1, nr)
+
+    def test_anteil(self):
+        for bekannt, soll in ((True, 0.2), (False, 0.8)):
+            n = 600
+            anteil = sum(self.frage(f'0305{int(bekannt)}{i:05d}', bekannt) for i in range(n)) / n
+            self.assertAlmostEqual(anteil, soll, delta=0.06)
+
+    def test_neuer_patient_wechselt_erst_im_naechsten_quartal(self):
+        nummern = [f'030660{i:04d}' for i in range(200)]
+        vorher = [self.frage(nr, False) for nr in nummern]
+        self.assertEqual([self.frage(nr, True) for nr in nummern], vorher)
+        self.assertNotEqual([self.frage(nr, True, date(2027, 1, 2)) for nr in nummern], vorher)
+        d = json.loads((self.t / 'geburtsdatum-frage.json').read_text())
+        self.assertEqual((d['quartal'], len(d['werte'])), ('2027-1', 200))     # das alte Quartal ist vergessen
+
+    def test_ohne_brauchbare_nummer_immer(self):
+        with mock.patch.object(ke, 'OHNE_FRAGE', {True: 100, False: 100}):
+            for nr in (None, '', 'anonymous', '201'):
+                self.assertTrue(self.frage(nr, False))
+            self.assertFalse(self.frage('0301234567', False))
+
+    def test_schluessel_und_dateien(self):
+        schluessel = self.t / 'geburtsdatum-frage.key'
+        self.frage('0301234567', True)
+        self.assertEqual(schluessel.read_bytes(), bytes(range(32)))
+        schluessel.unlink()
+        self.frage('0301234567', True)
+        neu = schluessel.read_bytes()
+        self.assertEqual(len(neu), 32)
+        self.frage('0301234568', True)
+        self.assertEqual(schluessel.read_bytes(), neu)
+        for name in ('geburtsdatum-frage.key', 'geburtsdatum-frage.json'):
+            self.assertEqual((self.t / name).stat().st_mode & 0o777, 0o600)
+        self.assertNotIn('1234567', (self.t / 'geburtsdatum-frage.json').read_text())
 
 
 def _config(t: Path):
@@ -257,12 +320,12 @@ class Ablauf(unittest.TestCase):
                 return True
         self.Klasse = Test
 
-    def anruf(self, nummer, tasten, *, offen: bool, telefon: bool, bekannt: bool = False):
+    def anruf(self, nummer, tasten, *, offen: bool, telefon: bool, bekannt: bool | Exception = False, ohne: dict | None = None):
         k = Kanal(nummer, tasten)
         cls = type(self.config)
         with mock.patch.object(cls, 'practice_is_open', return_value=offen), mock.patch.object(cls, 'phone_is_open', return_value=telefon), \
                 mock.patch.object(cls, 'specialist_is_available', return_value=False), mock.patch.object(cls, 'current_override', return_value=None), \
-                mock.patch.object(ke, 'nummer_bekannt', return_value=bekannt):
+                mock.patch.object(ke, 'OHNE_FRAGE', ohne or {True: 100, False: 0}), mock.patch.object(ke, 'nummer_bekannt', side_effect=[bekannt] * 2):
             self.Klasse(self.config, k, self.kzf).run()
         return k
 
@@ -276,6 +339,30 @@ class Ablauf(unittest.TestCase):
         v = self.vorgaenge()
         self.assertEqual(len(v), 1)
         self.assertEqual(v[0]['_kienzlefon']['ivr_kategorie'], 'rezept_ueberweisung')
+
+    def test_zufall_gilt_im_menue(self):
+        """Zehn Anrufe derselben Nummer klingen gleich, auch wenn sie dazwischen ins Verzeichnis kam; bekannt mit und unbekannt ohne Frage kommen vor."""
+        ohne = ke.OHNE_FRAGE
+        self.assertEqual(ohne, {True: 80, False: 20})
+        klang = {tuple(self.anruf('0301234567', {'greeting_open': '1'}, offen=True, telefon=True, bekannt=i >= 5, ohne=ohne).gespielt) for i in range(10)}
+        self.assertEqual(len(klang), 1)
+        for bekannt in (True, False):
+            arten = {'geburtsdatum' in self.anruf(f'03077{int(bekannt)}{i:04d}', {'greeting_open': '1'}, offen=True, telefon=True, bekannt=bekannt, ohne=ohne).gespielt
+                     for i in range(60)}
+            self.assertEqual(arten, {True, False}, f'bekannt={bekannt}')
+
+    def test_fehler_fragt_immer(self):
+        ohne = {True: 100, False: 100}
+        k = self.anruf('0301234567', {'greeting_open': '1'}, offen=True, telefon=True, bekannt=sqlite3.OperationalError('gesperrt'), ohne=ohne)
+        self.assertIn('geburtsdatum.wav', k.aufnahmen)
+        k = self.anruf('0301234567', {'greeting_open': '1'}, offen=True, telefon=True, ohne=ohne)
+        self.assertNotIn('geburtsdatum.wav', k.aufnahmen)
+        (self.kzf / 'geburtsdatum-frage.key').unlink()
+        (self.kzf / 'geburtsdatum-frage.key').mkdir()            # Schlüssel nicht lesbar
+        k = self.anruf('0301234567', {'greeting_open': '1'}, offen=True, telefon=True, ohne=ohne)
+        self.assertIn('geburtsdatum.wav', k.aufnahmen)
+        k = self.anruf('unknown', {'greeting_open': '1'}, offen=True, telefon=True, ohne=ohne)
+        self.assertIn('geburtsdatum.wav', k.aufnahmen)
 
     def test_unbekannte_nummer_mit_geburtsdatum_termin(self):
         k = self.anruf('0309999999', {'greeting_open': '2'}, offen=True, telefon=True)

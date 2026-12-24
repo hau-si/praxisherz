@@ -62,7 +62,7 @@ final class TexteSeite {
             foreach ($fest as $k => $f) $o .= $this->zeile($k, $f['titel'], [$f['weg']], $f['ort'], $festId === $k, $weg, $this->t->fest($k)['text']);
             $o .= '</ol>';
         }
-        $o .= '</section><div class="tx-rechts">' . '<a class="tx-zurueck" href="' . V::h(self::adresse($weg)) . '">' . V::icon('zurueck') . 'Zur Liste</a>' . ($festId !== '' ? $this->festKarte($festId, $weg, $eingabe) : ($neu || $wahl ? $this->karte($wahl, $weg, $eingabe) : '')) . $this->signatur($weg, $id, $eingabe) . $this->rueck($weg, $id) . '</div></div>';
+        $o .= '</section><div class="tx-rechts">' . '<a class="tx-zurueck" href="' . V::h(self::adresse($weg)) . '">' . V::icon('zurueck') . 'Zur Liste</a>' . ($festId !== '' ? $this->festKarte($festId, $weg, $eingabe) : ($neu || $wahl ? $this->karte($wahl, $weg, $eingabe) : '')) . $this->nennen($weg, $id, $eingabe) . $this->signatur($weg, $id, $eingabe) . $this->rueck($weg, $id) . '</div></div>';
         return $o;
     }
 
@@ -114,7 +114,26 @@ final class TexteSeite {
         $tel = $this->telefon !== '' ? $this->telefon : '030 123456';
         $werte = ['praxis' => $this->praxis !== '' ? $this->praxis : 'Praxis Dr. Beispiel', 'praxis_telefon' => $tel, 'praxis_telefon_satz' => ' (' . $tel . ')', 'datum' => date('d.m.Y'), 'gueltig_bis' => date('d.m.Y', time() + 14 * 86400)] + array_map(static fn(array $b): string => $b[1], Texte::BEISPIELE);
         return '<label>' . $label . '<textarea name="' . $name . '" rows="' . $zeilen . '" required data-tx-text' . ($max ? ' data-tx-grenze="' . $max . '"' : '') . ($laengen ? ' data-tx-laengen="' . V::h((string)json_encode($laengen)) . '"' : '')
-            . ' data-tx-beispiele="' . V::h((string)json_encode($werte, JSON_UNESCAPED_UNICODE)) . '">' . V::h($wert) . '</textarea></label><small class="muted tx-zahl" data-tx-zahl></small><p class="tx-vorschau" data-tx-vorschau hidden></p>';
+            . ($name === 'text' && !in_array('name', $this->t->nennen(), true) ? ' data-tx-sms="' . V::h((string)json_encode(Texte::werte('sms', [], []), JSON_UNESCAPED_UNICODE)) . '"' : '')
+            . ' data-tx-beispiele="' . V::h((string)json_encode($werte, JSON_UNESCAPED_UNICODE)) . '">' . V::h($wert) . '</textarea></label><small class="muted tx-zahl" data-tx-zahl></small><p class="tx-vorschau" data-tx-vorschau hidden></p>'
+            . '<p class="muted" data-tx-ohne-name hidden>Für die Anrede steht nur „Guten Tag“, Vor- und Nachname fallen weg: SMS und E-Mails können andere mitlesen. Das ist so eingestellt unter <a href="#nennen">Was Nachrichten nennen dürfen</a>.</p>';
+    }
+
+    /** „Was Nachrichten nennen dürfen“ (Wunsch des Nutzers 24.12.2026): Vorgabe aus, einschalten nur ein Admin nach Bestätigung, ausschalten ohne Rückfrage. */
+    private function nennen(string $weg, string $id, ?array $eingabe): string {
+        $an = $this->t->laden()['nennen'];
+        $o = '<section class="card" id="nennen"><h2>' . V::icon('schloss') . ' Was Nachrichten nennen dürfen</h2><p class="muted">Ausgeschaltet bleiben die Nachrichten neutral. Eingeschaltet gilt es nur für Nummern und E-Mail-Adressen, die beim Patienten hinterlegt sind; '
+            . 'an alle anderen geht nie mehr als „Bitte rufen Sie uns an“, aus dem Kalender nur Tag und Uhrzeit des Termins. Die Ansagen am Telefon nennen nie einen Namen, Rechnungen und Dokumente per E-Mail auch nicht.</p><ul class="tx-nennen">';
+        foreach (Texte::NENNEN as $k => [$titel, $was, $lesbar]) {
+            $x = $an[$k] ?? null;
+            $o .= '<li id="nennen-' . $k . '"><div class="tx-nennen-kopf"><strong>' . V::h($titel) . '</strong>' . ($x ? '<span class="tag ok">An</span>' : '<span class="tag">Aus</span>') . '</div><p>' . V::h($was) . '</p>';
+            if ($x) $o .= '<p class="muted">Eingeschaltet am ' . date('d.m.Y, H:i', $x['zeit']) . ' Uhr von ' . V::h($x['wer']) . '.</p>' . ($this->admin ? $this->form('nennen', $weg, $id, '<input type="hidden" name="was" value="' . $k . '"><input type="hidden" name="an" value="0"><button class="secondary">Ausschalten</button>') : '');
+            elseif ($this->admin) $o .= '<details class="how"' . (($eingabe['aktion'] ?? '') === 'nennen' && ($eingabe['was'] ?? '') === $k ? ' open' : '') . '><summary>Einschalten</summary>' . $this->form('nennen', $weg, $id, '<input type="hidden" name="was" value="' . $k . '"><input type="hidden" name="an" value="1">'
+                . '<p>Nachrichten sind auf dem Sperrbildschirm zu sehen, und Angehörige lesen oft mit. Sie erfahren dann, ' . V::h($lesbar) . '. Ihr Name und die Uhrzeit werden hier gespeichert.</p>'
+                . '<label class="check"><input type="checkbox" name="bestaetigt" value="1" required> Ja, das ist so gewünscht</label><button class="primary">Einschalten</button>', ' class="tx-form"') . '</details>';
+            $o .= '</li>';
+        }
+        return $o . '</ul>' . ($this->admin ? '' : '<p class="muted">Ändern kann das nur ein Admin.</p>') . '</section>';
     }
 
     /** Rechte Karte: fester Begleittext eines Moduls. */

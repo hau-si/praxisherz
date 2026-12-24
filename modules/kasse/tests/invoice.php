@@ -201,6 +201,23 @@ pruefe(str_starts_with(ReceiptPrinter::escpos($bild, true), "\x1b\x40"), 'Langer
 $bezahlt['status'] = 'pending';
 abgelehnt(fn() => InvoiceReceipt::source($rechnung, $bezahlt), 'Unbestätigte Zahlung als bezahlt dargestellt');
 
+// Freie Kartenzahlung ohne Patientenakte: Weder Leistung noch Betreff gehen an SumUp, in der Kasse stehen sie weiter.
+$ordnerFrei = testordner('frei');
+$netzFrei = new NetzNachbau();
+$frei = new App(new Config(testwerte($ordnerFrei, ['sumup' => sumupLive(), 'practice' => $praxis])), $netzFrei);
+$frei->db->migrate();
+$freiZahlung = static function (callable $start) use ($frei): array { $start(); return $frei->db->one('SELECT * FROM payments ORDER BY rowid DESC LIMIT 1'); };
+$betreff = $freiZahlung(static fn() => $frei->manualStart(['label' => 'Beratung Schwangerschaft', 'amount' => '20,00', 'request_id' => App::id()]));
+$frei->db->query("UPDATE payments SET payment_status='failed'");      // Terminal wieder frei
+$freiBesuch = $frei->db->one('SELECT * FROM visits ORDER BY rowid DESC LIMIT 1');
+$frei->saveService($freiBesuch, ['label' => 'HIV-Test', 'price' => '15,00']);
+$leistungFrei = $freiZahlung(static fn() => $frei->start($freiBesuch, ['services' => $frei->db->query('SELECT id FROM services')->fetchAll(PDO::FETCH_COLUMN), 'request_id' => App::id(), 'method' => 'card']));
+pruefe(count($netzFrei->kassen) === 2 && $betreff['id'] !== $leistungFrei['id'], 'Freie Kartenzahlungen nicht gestartet');
+foreach ([[$betreff, 'Schwangerschaft', 'cl-1'], [$leistungFrei, 'HIV', 'cl-2']] as [$zeile, $wort, $client]) {
+    $start = $netzFrei->kassen[$client]['start'];
+    pruefe($start['description'] === $zeile['reference'] && !str_contains(json_encode($netzFrei->aufrufe, JSON_UNESCAPED_UNICODE), $wort) && str_contains($zeile['services_json'], $wort), 'Freie Zahlung an SumUp nicht neutral: ' . $wort);
+}
+
 $beispiele = (string)getenv('KS_BELEG_BEISPIELE');
 if ($beispiele !== '' && is_dir($beispiele)) {
     $bezahlt['status'] = 'successful';

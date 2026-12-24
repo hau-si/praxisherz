@@ -195,10 +195,23 @@ class WP_REST_Response {
     public function __construct(public $data = null, public int $status = 200) {}
     public function header($k, $v) { $this->kopf[$k] = $v; }
 }
+/** Salz aus der wp-config.php (steht nicht in der Datenbank); Tests ändern es über $GLOBALS['wp_salz']. */
+function wp_salt($scheme = 'auth') { return ($GLOBALS['wp_salz'] ?? 'nur-fuer-tests') . '-' . $scheme; }
 /** Wie WP_REST_Request: Kopfzeilen klein und mit „_“ statt „-“. */
 class WP_REST_Request {
     private array $kopf = [];
     public function __construct(private string $koerper, array $kopf) { foreach ($kopf as $k => $v) $this->kopf[str_replace('-', '_', strtolower($k))] = $v; }
     public function get_body() { return $this->koerper; }
     public function get_header($k) { return $this->kopf[str_replace('-', '_', strtolower($k))] ?? null; }
+}
+
+/** Felder und Senden-Knöpfe, die ohne laufendes Skript bedienbar wären (weder selbst noch über ein fieldset gesperrt); dazu Formulare ohne method="post". */
+function formular_offen(string $html): array {
+    $d = new DOMDocument();
+    @$d->loadHTML('<?xml encoding="utf-8">' . $html);
+    $x = new DOMXPath($d);
+    $offen = [];
+    foreach ($x->query('//form[not(@method="post")]') as $f) $offen[] = 'form ohne post';
+    foreach ($x->query('//*[self::input or self::textarea or self::select or (self::button and @type="submit")][not(@disabled) and not(ancestor::fieldset[@disabled])]') as $f) $offen[] = $f->nodeName . ' ' . $f->getAttribute('name');
+    return $offen;
 }

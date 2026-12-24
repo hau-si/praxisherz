@@ -1,0 +1,89 @@
+# Kalender
+
+Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben am Empfang, Ankunft, Absage, SMS. Stand und Änderungen: `RELEASE.md`.
+
+## Was es kann
+
+- **Terminarten:** „Akuttermin“ ist dabei, weitere legen Sie selbst an. Zeiten je Wochentag und Dauer stehen in den Einstellungen und sind anfangs leer.
+- **Freie Zeiten** richten sich nach Urlaub, Feiertagen und Schließungen unter Praxis → Öffnungszeiten.
+- **Tag und Woche:** Tagesliste mit dem nächsten Termintag daneben, Wochenansicht, Druck der Tagesliste (ohne Handynummern).
+- **Schnell vergeben:** Name tippen, ein Klick auf den nächsten freien Termin. Mit „+“ auch andere Zeiten, Anlass, Rezept und AU.
+- **Termine** vergeben, verlegen, absagen, zurückholen, einschieben; „Ist da“, „Fertig“, „Nicht erschienen“ (nur vermerkt).
+- **Der nächste Anrufer:** Nach dem Vergeben ist die Schnellleiste leer, damit niemand den Termin des vorigen Patienten bekommt.
+- **Tag für neue Termine sperren**, zum Beispiel wenn der Arzt ausfällt: Vergebene Termine bleiben, bewusst einschieben geht weiter, ein Klick hebt die Sperre auf.
+  „Allen absagen“ sperrt den Tag gleich mit (Haken vorgewählt), „Rückgängig“ nimmt beides zurück. Die Sperre gilt nur in diesem Kalender, nicht für die Öffnungszeiten.
+- **SMS** mit Praxis, Tag und Uhrzeit. Der Anlass steht nie darin. Was sonst noch darin steht, hängt von der Nummer ab:
+
+| Nummer | Text der SMS |
+|---|---|
+| beim Patienten hinterlegt | dazu der Hinweissatz der Terminart; Name und Terminart nur, wenn die Praxis das unter Praxis → Texte und Signatur eingeschaltet hat |
+| noch keine hinterlegt | nur Praxis, Tag und Uhrzeit. Mit dem Haken „Nummer stimmt, beim Patienten eintragen“ gilt sie sofort als hinterlegt |
+| beim Patienten steht eine andere | nur Praxis, Tag und Uhrzeit, erst nach Warnung und Rückfrage. Die hinterlegte Nummer wird nie ersetzt |
+| Person von Hand eingetragen | nur Praxis, Tag und Uhrzeit |
+
+Unter „Termin vergeben“ und „Verlegen“ steht vorher genau der Text, der hinausgeht.
+
+![kalender-tag](../../docs/screenshots/kalender-tag.png)
+
+![kalender-vergeben](../../docs/screenshots/kalender-vergeben.png)
+
+![kalender-woche](../../docs/screenshots/kalender-woche.png)
+
+Noch nicht dabei: Buchen über Homepage und Telefon, Serien, Warteliste, Erinnerungen, Zähler und Sperren (die Tabellen dafür gibt es schon).
+
+## Was man braucht
+
+Nichts außer der Basis. Für SMS eine SMS-Verbindung unter Einrichtung → Verbindungen.
+
+## Einrichten
+
+1. Kalender → Einstellungen → Terminzeiten: Zeiten je Wochentag eintragen, z. B. „10-11“.
+2. Dieselben Zeiten in T2med sperren und in den Einstellungen abhaken. Praxisherz und T2med wissen nichts voneinander.
+
+## Rechte
+
+| Recht | erlaubt |
+|---|---|
+| `kalender` (für MFA vorgeschlagen) | Termine sehen, vergeben, verlegen, absagen, abhaken, SMS, Tag sperren und wieder öffnen |
+| `absagen_alle` | Allen Patienten eines Tages absagen |
+| `einstellen` | Terminarten, Zeiten, Anlässe, Löschfrist |
+
+## Datenschutz
+
+Name, Geburtsdatum, Patientennummer, Handynummer, Anlass und AU liegen verschlüsselt in `kalender.db`; im Klartext stehen nur Zeit, Terminart, Stand und die
+angetippten Anlässe (als Nummer). Der Pflege-Dienst löscht Termine samt Verlauf nach der Frist (Vorgabe 14 Tage). Hinweise, Adressen und Protokolle nennen keinen Patienten.
+
+## Für die Entwicklung
+
+`$k` ist immer das Modul (`kal_modul()`), `$wer` der Name der Person. Zeiten sind Unix-Sekunden, Tage `JJJJ-MM-TT`, Uhrzeiten `HH:MM`. Fehler mit Meldung für das Team:
+`InvalidArgumentException` (Eingabe) und `Belegt` (Zeit nicht zu haben; `->einschieben` und `->mehr` sagen, welche Rückfrage weiterhilft).
+
+**Warum nichts doppelt vergeben wird:** Jeder Termin belegt Kästchen von 5 Minuten in der Tabelle `zellen` mit dem Schlüssel Ressource + Spur + Kästchen. Zwei Termine
+auf demselben Kästchen lehnt die Datenbank ab. Alle Schreibwege gehen über `Termine`; nie direkt in `termine`, `zellen` oder `kontingent` schreiben. Zahlen in Ausdrücken
+mit `CAST(? AS INTEGER)` binden (PDO bindet Text).
+
+| Klasse | Methoden |
+|---|---|
+| `Tagesplan` | `tag($k, $tag)` Zeilen (Termine und freie Zeiten), Zahlen, Schließung · `naechsterTag($k, $nach)` · `woche($k, $tag)` sieben Tage ab Montag |
+| `Termine` | `vergeben($k, $in, $wer)` → id, neu, hinweise · `verlegen($k, $id, $in, $wer)` · `absagen` · `zurueckholen` · `allenAbsagen($k, $tag, $ids, $wer)` · `stand($k, $id, da\|fertig\|nicht_erschienen, $wer)` · `standZurueck` · `angabenAendern` · `eins($k, $id)` · `amTag($k, $tag, $auchWeg)` · `offeneAm($tag)` · `fuerPatient($k, $patient)` · `klaeren($k)` |
+| `Terminarten` | `liste` · `eine` · `speichern($k, $kennung, $in)` · `zeiten` · `zeitenSpeichern($k, $kennung, $texte, $hoechstens)` · `zeitenText` · `ausserhalb` (nicht in der Sprechzeit) · `t2medHinweis` · `t2medErledigt` · `anliegen…` |
+| `Frei` | `tag($kennung, $tag, $paket)` alle Plätze mit Grund, warum nicht frei (auch die Tagessperre) · `naechste($kennung, $paket, $anzahl, $ab, vm\|nm)` |
+| `Tagessperre` | `gilt($tag)` · `setzen($tag, $sperren, $wer)` · `stand()` gesperrte Tage ab heute (Spalte `tage.gesperrt`) |
+| `Kontakt` | `vorschlag($patient)` Handynummer aus dem Verzeichnis · `lage($eintrag, $handy)` ist die Nummer hinterlegt (`eigen`), steht dort eine andere (`anders`, `marke`), lässt sie sich eintragen? · `bestaetigen($patient, $handy, $wer)` beim Patienten eintragen, ersetzt nie · `sms($termin)` darf und kann eine SMS gehen? mit `fremd` für `PraxisherzPatienten::fremdFrage` und `lage` · `vonSelbst($sms)` auch ohne Rückfrage? |
+| `Nachricht` | `text($k, $termin, neu\|verlegt\|absage, $eigen)` einzige Stelle für den Wortlaut, auch für die Vorschau · `senden` · `sendenAlle` · `zurueck` · `abgleichen` · `gescheitert` |
+| `Rueckgaengig` | `merken` (auch den dabei gesperrten Tag) · `offen($k, $login)` für `PraxisherzModul::rueckLeiste` · `ausfuehren` |
+| `Aktionen` | `tun($k, $_POST, $login, $wer)` alle Knöpfe mit Recht; Liste in `RECHTE` · `zurueck($in, $fehler)` Seite nach einem Fehler |
+| `Ansicht` | Rahmen, Kopf und gemeinsame Teile; davon erben `TagAnsicht`, `WocheAnsicht`, `VergebenAnsicht` (vergeben, verlegen, Angaben), `EinstAnsicht`. `Druck` ist eine eigene Seite ohne Rahmen. |
+
+Felder für `vergeben`: `kennung` (32 Hex, je Formular neu – macht den zweiten Klick unschädlich), `terminart`, `beginn` oder `tag` + `uhr`, `patient[nummer|vorname|nachname|geburtsdatum]`,
+`handy`, `anliegen[]`, `anlass`, `beratung`, `rezept`, `au` mit `au_ab` oder `au_vor` (0–3 Tage vor dem Termin) und `au_tage`, `notiz`, `einschieben`, `mehr`, dazu in der Aktion `sms`, `fremd`, `stimmt`
+(= die gezeigte Nummer: beim Patienten eintragen) und `anders` (= Marke aus `Kontakt::lage`: Abweichung wurde gezeigt; ohne sie geht nichts hinaus). `alle-absagen` nimmt `sperren`.
+
+**Hinterlegt oder nicht** entscheidet nur `PraxisherzPatienten::seine`, **Name und Terminart** nur `$k->darfNennen()`. Hier keine eigenen Regeln ergänzen.
+
+Eine Zeit bleibt buchbar, bis sie zu Ende ist (10:00–10:05 also bis 10:05). Ändert sich die Dauer, behalten vergebene Termine Uhrzeit und Länge.
+
+Kleine Abfragen des Skripts (JSON): `POST /kalender/patient` (Handynummer, offene Termine, Lage der Nummer und Text der SMS zum gewählten Patienten), `GET /kalender/frei` (freie Zeiten eines Tages), `GET /kalender/stand`
+(Prüfwert; ändert er sich, lädt die Tagesliste neu). Kein Patient steht je in einer Adresse.
+
+Tests: `php modules/kalender/tests/termine.php`, `gleichzeitig.php` (20 Prozesse), `sms.php`, `seiten.php`, im Browser `tests/browser/test_kalender.py`. Vorschau: `scripts/modul-vorschau`, `/kalender/` (`PRAXISHERZ_KALENDER_JETZT` = fester Zeitpunkt).

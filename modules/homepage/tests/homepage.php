@@ -123,7 +123,33 @@ check(str_contains($t, 'um etwa 3 Stunden vor'), 'Uhr vor: ' . $t);
 check(str_contains(Homepage::uhrText(0, $jetzt), 'nicht zu lesen'), 'ohne Uhrzeit der Homepage');
 check(str_contains(Homepage::uhrText($jetzt - 30, $jetzt), 'erneut übertragen'), 'Uhren stimmen wieder');
 check(praxisherz_hinweise_pruefen($koerper, (string)$jetzt, $sig, $schluessel, $jetzt + 1, $jetzt) === 'veraltete Übertragung', 'Wiederholung älterer Übertragung');
+check(praxisherz_hinweise_pruefen($koerper, (string)$jetzt, $sig, $schluessel, $jetzt + 7200, $jetzt) === null, 'letzte Übertragung aus der Zukunft (Uhr ging damals vor) sperrt nichts');
 check(praxisherz_hinweise_pruefen($koerper, '', $sig, $schluessel, 0, $jetzt) !== null, 'ohne Zeit');
+// Unterschrift mit dem Signaturschlüssel: Sobald er gemerkt ist, genügt der Übertragungsschlüssel allein auf keiner Route mehr.
+[$sgeheim, $soeff] = Homepage::signaturPaar($k);
+$fremdpaar = sodium_crypto_sign_keypair();
+$anfragen = static function (string $route, ?string $mit, ?string $fuer = null, string $anhang = '') use ($schluessel, $jetzt, $soeff) {
+    $b = (string)json_encode(['format' => 1, 'zeit' => $jetzt, 'hinweise' => [], 'quittung' => [], 'version' => '0.0.1', 'signatur' => $soeff]);
+    $kopf = ['X-Praxisherz-Zeit' => (string)$jetzt];
+    if ($mit !== null) $kopf['X-Praxisherz-Unterschrift'] = bin2hex(sodium_crypto_sign_detached("praxisherz-uebertragung-v1\n" . ($fuer ?? $route) . "\n$jetzt\n$b", $mit));
+    $b .= $anhang;
+    $kopf['X-Praxisherz-Signatur'] = Homepage::signatur($schluessel, $jetzt, $b);
+    $f = ['hinweise' => 'praxisherz_hinweise_empfangen', 'anfragen' => 'praxisherz_anfragen_abgeben', 'bewerbungen' => 'praxisherz_bewerbungen_abgeben', 'plugin' => 'praxisherz_hinweise_plugin_route'][$route];
+    return $f(new WP_REST_Request($b, $kopf));
+};
+$optVorher = $GLOBALS['wp_optionen_speicher'];
+check($anfragen('hinweise', null)->data['signatur'] === 'fehlt' && praxisherz_hinweise_signaturschluessel() === '', 'ohne Unterschrift wird kein Signaturschlüssel gemerkt');
+check($anfragen('hinweise', sodium_crypto_sign_secretkey($fremdpaar))->data['signatur'] === 'fehlt' && $anfragen('anfragen', null)->data['signatur'] === 'fehlt', 'nur mit dem gemeldeten Schlüssel unterschrieben zählt');
+check($anfragen('hinweise', $sgeheim)->data['signatur'] === 'neu' && praxisherz_hinweise_signaturschluessel() === $soeff, 'gemerkt');
+foreach (['hinweise', 'anfragen', 'bewerbungen', 'plugin'] as $route) {
+    $r = $anfragen($route, $sgeheim);
+    check($r->status === 200 && $r->data['ok'] === true, "$route: unterschrieben angenommen: " . json_encode($r->data));
+    foreach (['nur HMAC' => [null], 'fremder Schlüssel' => [sodium_crypto_sign_secretkey($fremdpaar)], 'für eine andere Route' => [$sgeheim, $route === 'plugin' ? 'hinweise' : 'plugin'], 'Inhalt geändert' => [$sgeheim, null, ' ']] as $was => $a) {
+        $r = $anfragen($route, ...$a);
+        check($r->status === 403 && str_contains($r->data['message'], 'Signaturschlüssel neu lernen') && !str_contains($r->data['message'], 'Uhrzeit') && mb_strlen($r->data['message']) <= 160, "$route, $was: abgelehnt: " . json_encode($r->data));
+    }
+}
+$GLOBALS['wp_optionen_speicher'] = $optVorher;
 $roh = ['format' => 1, 'zeit' => $jetzt, 'hinweise' => [
     ['id' => 'm1', 'art' => 'frei', 'titel' => '<script>alert(1)</script>Titel', 'kurz' => 'Kurz <b>fett</b>', 'text' => "Zeile 1\nZeile 2", 'punkte' => ['<i>P</i>', ''], 'von' => '2026-12-01', 'bis' => 'morgen', 'orte' => ['kasten', 'leiste', 'boese']],
     ['id' => 'x"y', 'art' => 'frei', 'orte' => ['kasten']], ['id' => 'm2', 'art' => 'hack', 'orte' => ['kasten']], ['id' => 'm3', 'art' => 'frei', 'orte' => []],
@@ -163,6 +189,11 @@ Speicher::setzen('ausstehend', '0');
 Speicher::setzen('uhr_versatz', '3600');
 $st = Homepage::uebertragen($k);
 check($st['ok'] === true && Homepage::versatz() === 0, 'Uhr umgerechnet und erneut geschickt: ' . json_encode($st, JSON_UNESCAPED_UNICODE));
+// Die Homepage hatte früher eine weit vorgehende Uhr: Deren letzte Übertragung darf neue nicht sperren.
+$o = json_decode((string)file_get_contents($optionen), true);
+check(($o['praxisherz_hinweise_signaturschluessel'] ?? '') === $soeff, 'Signaturschlüssel in WordPress gemerkt, Uhr trotzdem umgerechnet');
+file_put_contents($optionen, json_encode(['praxisherz_hinweise_zuletzt' => time() + 86400 * 30] + $o));
+check(Homepage::uebertragen($k)['ok'] === true, 'Uhr der Homepage zurückgestellt: Übertragung geht weiter');
 check(Homepage::$homepageUhr > 0 && abs(Homepage::$homepageUhr - time()) < 10, 'Uhrzeit der Homepage aus der Antwort gelesen');
 Speicher::setzen('uhr_versatz', '-7200');
 check(count(Homepage::hinweise('/homepage')) === 1 && Homepage::hinweise('/homepage')[0]['titel'] === 'Uhr der Homepage weicht ab'

@@ -104,7 +104,7 @@ fi
 
 if gruppe module; then
 step 'PHP: Basis (tests/php)'
-for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/erste_einrichtung.php tests/php/firewall.php tests/php/updates.php tests/php/lizenz.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php tests/php/bereiche.php tests/php/zeiten.php tests/php/texte.php tests/php/aushang.php tests/php/karten.php tests/php/routen_rollen.php tests/php/fhir.php tests/php/uebergabe.php tests/php/modul_datei.php tests/php/gdt.php tests/php/rueckweg.php tests/php/patienten.php tests/php/andere_person.php tests/php/recall.php tests/php/hausbesuche.php tests/php/ziele.php tests/php/ki_schlange.php tests/php/uebersichten.php tests/php/patientenkarte.php tests/php/t2med_kontakt.php tests/php/heim.php tests/php/daten_pruefen.php tests/php/tempo.php tests/php/arztvertretung.php tests/php/auskunft.php tests/php/gleichzeitig_oeffnen.php tests/php/akte_probe.php tests/php/kontaktliste.php tests/php/gleichzeitig_oeffnen.php tests/php/hilfe.php tests/php/akte_probe.php; do echo "-- $t"; php "$t"; done
+for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/erste_einrichtung.php tests/php/firewall.php tests/php/updates.php tests/php/lizenz.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php tests/php/bereiche.php tests/php/zeiten.php tests/php/texte.php tests/php/aushang.php tests/php/karten.php tests/php/routen_rollen.php tests/php/fhir.php tests/php/uebergabe.php tests/php/modul_datei.php tests/php/gdt.php tests/php/rueckweg.php tests/php/patienten.php tests/php/kontakt.php tests/php/andere_person.php tests/php/recall.php tests/php/hausbesuche.php tests/php/ziele.php tests/php/ki_schlange.php tests/php/uebersichten.php tests/php/patientenkarte.php tests/php/t2med_kontakt.php tests/php/heim.php tests/php/daten_pruefen.php tests/php/tempo.php tests/php/arztvertretung.php tests/php/auskunft.php tests/php/gleichzeitig_oeffnen.php tests/php/akte_probe.php tests/php/kontaktliste.php tests/php/gleichzeitig_oeffnen.php tests/php/hilfe.php tests/php/akte_probe.php; do echo "-- $t"; php "$t"; done
 fi
 
 if gruppe kern; then
@@ -261,6 +261,16 @@ for h in modules/tasks/bin/*; do sh -n "$h"; done
 fi
 
 if gruppe module; then
+step 'Modul Kalender (modules/kalender/tests)'
+php modules/kalender/tests/termine.php
+php modules/kalender/tests/gleichzeitig.php
+php modules/kalender/tests/sms.php
+php modules/kalender/tests/seiten.php
+grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/kalender/module.toml | head -1)" modules/kalender/VERSION || { echo 'modules/kalender/VERSION passt nicht zu module.toml'; exit 1; }
+for h in modules/kalender/bin/*; do sh -n "$h"; done
+fi
+
+if gruppe module; then
 step 'Modul Homepage (modules/homepage/tests)'
 php modules/homepage/tests/homepage.php
 php modules/homepage/tests/seiten.php
@@ -369,6 +379,7 @@ python3 -B -m unittest tests/browser/test_kurzbogen.py
 python3 -B -m unittest tests/browser/test_sono.py
 python3 -B -m unittest tests/browser/test_signatur_vorgaenge.py
 python3 -B -m unittest tests/browser/test_daten_pruefen.py
+python3 -B -m unittest tests/browser/test_kalender.py
 python3 -B -m unittest tests/browser/test_kuehlschrank.py
 python3 -B -m unittest tests/browser/test_fehlerbuch.py
 python3 -B -m unittest tests/browser/test_besprechung.py

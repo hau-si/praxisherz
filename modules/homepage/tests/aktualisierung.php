@@ -33,6 +33,9 @@ $ordner = "$dir/plugin";
 mkdir($ordner);
 foreach (Homepage::PLUGIN_DATEIEN as $f) copy("$quelle/$f", "$ordner/$f");
 $alt = str_replace(["Version: $neu", "'PRAXISHERZ_HINWEISE_VERSION', '$neu'"], ['Version: 0.4.9', "'PRAXISHERZ_HINWEISE_VERSION', '0.4.9'"], (string)file_get_contents("$ordner/praxisherz-hinweise.php"));
+// Ältere Fassung: kennt die Unterschrift der Übertragungen noch nicht und genügt sich mit dem HMAC.
+check(substr_count($alt, '$gemerkt = praxisherz_hinweise_signaturschluessel();') === 1, 'Stelle für die ältere Fassung');
+$alt = str_replace('$gemerkt = praxisherz_hinweise_signaturschluessel();', "\$gemerkt = '';", $alt);
 file_put_contents("$ordner/praxisherz-hinweise.php", $alt);
 $paket = ['version' => $neu, 'dateien' => array_map(fn($f) => base64_encode((string)file_get_contents("$quelle/$f")), array_combine(Homepage::PLUGIN_DATEIEN, Homepage::PLUGIN_DATEIEN))];
 [$geheim, $oeffentlich] = Homepage::signaturPaar($k);
@@ -82,7 +85,7 @@ $o = json_decode((string)file_get_contents($optionen), true);
 $o['praxisherz_hinweise_signaturschluessel'] = bin2hex(sodium_crypto_sign_publickey($fremd));
 $o['praxisherz_hinweise_auto'] = '1';
 file_put_contents($optionen, json_encode($o));
-check(Homepage::uebertragen($k)['ok'], 'übertragen bei fremdem Signaturschlüssel');
+check(Homepage::uebertragen($k)['ok'], 'ältere Fassung: übertragen auch bei fremdem Signaturschlüssel');
 $p = Homepage::pluginStand();
 check(!$p['ok'] && str_contains($p['meldung'], 'Signaturschlüssel neu lernen') && (string)file_get_contents("$ordner/praxisherz-hinweise.php") === $alt, 'fremder Signaturschlüssel: nichts eingespielt, Hinweis: ' . json_encode($p));
 $o = json_decode((string)file_get_contents($optionen), true);
@@ -111,4 +114,17 @@ check(($wpOpt['praxisherz_hinweise_aktualisiert']['nach'] ?? '') === $neu && iss
 check(glob("$ordner/.*.neu") === [] && (json_decode((string)file_get_contents($optionen), true)['praxisherz_hinweise_aktualisiert']['nach'] ?? '') === $neu, 'aufgeräumt und vermerkt');
 check(Homepage::uebertragen($k)['ok'] && Homepage::pluginStand()['version'] === $neu && !isset(Homepage::pluginStand()['aktualisiert']), 'danach aktuell, nichts mehr zu tun');
 check(str_contains(Ansicht::einrichtung(''), 'Version ' . $neu . ' (aktuell)'), 'Anzeige: aktuell');
+// Die neue Fassung nimmt von einem Praxisserver mit anderem Signaturschlüssel nichts mehr an, sagt aber, wie es weitergeht; danach läuft alles wieder.
+$setzen = static function (?string $s) use ($optionen): void {
+    $o = json_decode((string)file_get_contents($optionen), true);
+    unset($o['praxisherz_hinweise_signaturschluessel']);
+    file_put_contents($optionen, json_encode($s === null ? $o : ['praxisherz_hinweise_signaturschluessel' => $s] + $o));
+};
+$setzen(bin2hex(sodium_crypto_sign_publickey($fremd)));
+$s = Homepage::uebertragen($k);
+check(!$s['ok'] && str_contains($s['meldung'], '„Signaturschlüssel neu lernen“') && (Homepage::hinweise('/homepage')[0]['stufe'] ?? '') === 'err', 'neue Fassung lehnt ab, rote Meldung mit dem Weg: ' . $s['meldung']);
+check(Homepage::rest($k, '/?rest_route=/praxisherz/v1/anfragen', ['quittung' => []])[0] === false, 'auch das Abholen');
+$setzen(null);
+check(Homepage::rest($k, '/?rest_route=/praxisherz/v1/anfragen', ['quittung' => []])[0] === true && Homepage::uebertragen($k)['ok']
+    && (json_decode((string)file_get_contents($optionen), true)['praxisherz_hinweise_signaturschluessel'] ?? '') === $oeffentlich, 'nach „neu lernen“ geht alles wieder');
 echo "Plugin-Aktualisierung: alle Tests bestanden.\n";

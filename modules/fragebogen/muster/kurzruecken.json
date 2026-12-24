@@ -16,32 +16,36 @@
      "alter_min": 18
     },
     "arzt": "warnzeichen",
-    "stopp": "112",
     "optionen": [
      {
       "text": "Taubes Gefühl am Gesäß, After oder im Genitalbereich",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Ich kann Urin oder Stuhl nicht mehr halten oder nicht mehr lassen",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Lähmung oder deutliche Schwäche in einem Bein",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Starke Schmerzen nach einem schweren Sturz oder Unfall",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Plötzlicher stärkster Schmerz mit Schwindel oder Kaltschweiß",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Nichts davon",
@@ -60,12 +64,12 @@
      "alter_min": 18
     },
     "arzt": "warnzeichen",
-    "stopp": "heute",
     "optionen": [
      {
       "text": "Fieber oder Schüttelfrost",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Krebserkrankung, jetzt oder früher",
@@ -76,27 +80,32 @@
      {
       "text": "Ungewollt Gewicht verloren",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Leichter Sturz bei Osteoporose oder langer Kortison-Einnahme",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Spritze oder Operation am Rücken in den letzten Wochen",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Geschwächte Abwehr",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Starke Schmerzen nachts, auch im Liegen",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Nichts davon",

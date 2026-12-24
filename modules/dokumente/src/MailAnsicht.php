@@ -151,7 +151,10 @@ final class MailAnsicht extends Ansicht {
             $chips = '';
             foreach ($m['antworten'] as $t) $chips .= '<button type="button" class="vg-chip" data-dk-antwort="' . dk_h($t) . '" title="' . dk_h($t) . '">' . self::ico('ki') . ' ' . dk_h(mb_strlen($t) > 60 ? mb_substr($t, 0, 58) . '…' : $t) . '</button>';
             $vorlagen = '';
-            foreach (Textbausteine::liste('mail', ['vorname' => $d['p_vorname'], 'nachname' => $d['p_nachname'], 'geburtsdatum' => $d['p_geb'], 'nummer' => $d['p_nummer'],
+            // Anrede und Namen aus dem Verzeichnis nur an eine Adresse, die dort beim Patienten steht (die Regel der Basis); der angezeigte Absendername beweist nichts
+            $wer = ['vorname' => $d['p_vorname'], 'nachname' => $d['p_nachname'], 'geburtsdatum' => $d['p_geb'], 'nummer' => $d['p_nummer']];
+            $seine = !method_exists('PraxisherzPatienten', 'seine') || \PraxisherzPatienten::seine(Patientenpost::zentral($wer), (string)$m['von']);
+            foreach (Textbausteine::liste('mail', ($seine ? $wer : []) + [
                 'sicher' => in_array($d['p_stand'], ['telefonbuch', 'gefunden'], true), 'absender' => $m['name']]) as $t) $vorlagen .= '<button type="button" class="vg-chip" data-dk-antwort="' . dk_h($t['text']) . '" title="' . dk_h($t['text']) . '">' . dk_h($t['titel']) . '</button>';
             $o .= '<details class="dk-mantworten" id="dk-antwort"' . ($m['entwurf'] !== '' || ($m['antworten'] && !$m['verlauf']) ? ' open' : '') . '><summary>' . self::ico('mail') . 'Antwort schreiben</summary>'
                 . self::form('mail-antwort', $id, '<p class="dk-klein">an <strong>' . dk_h($m['von']) . '</strong></p>'
@@ -161,7 +164,7 @@ final class MailAnsicht extends Ansicht {
                     . '<textarea name="text" rows="9" maxlength="' . Mailarchiv::ANTWORT_MAX . '" required aria-label="Text der Antwort" data-dk-antworttext>' . dk_h($m['entwurf'] !== '' ? $m['entwurf'] : "Guten Tag,\n\nvielen Dank für Ihre Nachricht. ") . '</textarea>'
                     . '<div class="dk-klein">' . nl2br(dk_h($k->signatur())) . '<br>' . Textbausteine::link('Signatur ändern', 'signatur') . ($k->darfTexte() ? ' · ' : '') . Textbausteine::link('Texte ändern', '', 'mail') . '</div>'
                     . '<label class="dk-haken"><input type="checkbox" name="erledigt" value="1" checked> Danach als erledigt ablegen</label>'
-                    . '<button class="button primary mit-icon">' . self::ico('senden') . 'Senden</button><small class="muted">Nicht verschlüsselt: keine Befunde oder Diagnosen.</small>', '', 'data-nicht-merken') . '</details>';
+                    . '<button class="button primary mit-icon"' . (!$seine && !$wem && ($d['p_nachname'] !== '' || $d['p_nummer'] !== '') ? ' data-frage="Adresse nicht hinterlegt – senden?"' : '') . '>' . self::ico('senden') . 'Senden</button><small class="muted">Nicht verschlüsselt: keine Befunde oder Diagnosen.</small>', '', 'data-nicht-merken') . '</details>';
         }
         if ($d['status'] !== 'neu') $o .= '<details class="dk-alspdf"><summary>' . self::ico('pdf') . 'So kommt die E-Mail als PDF in die Akte</summary>' . self::seiten($d) . '</details>';
         return $o . '</div>' . self::seitenleiste($d, $personen, $k, 'eingang') . '</div></section>';

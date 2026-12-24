@@ -66,6 +66,7 @@ class Karten(unittest.TestCase):
         pg.set_default_timeout(6000)
         pg.on('pageerror', lambda e: self.fehler.append(str(e)))
         pg.on('console', lambda m: self.fehler.append(m.text) if 'Content Security' in m.text else None)
+        self.einleitung = (bogen or BOGEN).get('einleitung', '').split('\n')[0]
         antwort = {'praxis': 'Praxis Dr. med. Erika Beispiel', 'bogen': bogen or BOGEN, 'schluessel': SCHLUESSEL, 'ticket': 'x', 'bits': 1, 'ablauf': 2000000000}
         pg.route('**/oeffnen', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(antwort)))
         if gross:
@@ -74,8 +75,15 @@ class Karten(unittest.TestCase):
         return pg
 
     def beginnen(self, pg):
+        # Vor dem Geburtsdatum weder Titel noch Einleitung noch Zahl der Fragen
+        vorher = pg.locator('body').inner_text() + pg.title()
+        einleitung = getattr(self, 'einleitung', BOGEN['einleitung'])
+        for t in filter(None, (einleitung, 'Beispielbogen', 'Aufnahmebogen', 'Fragen ·')):
+            self.assertNotIn(t, vorher)
         pg.locator('input[type=date]').fill('1970-04-01')
         pg.locator('button.haupt').click()
+        if einleitung and pg.get_by_text(einleitung).count():
+            pg.locator('button.haupt').click()
 
     def passt(self, pg):
         self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth'), pg.viewport_size['width'], 'Seite breiter als der Bildschirm')

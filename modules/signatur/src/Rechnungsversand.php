@@ -9,7 +9,7 @@ namespace PraxisherzSignatur;
  * Format: docs/MODUL-SCHNITTSTELLE.md.
  */
 final class Rechnungsversand {
-    public const VERSAND = ['post' => 'Brief', 'postdup' => 'Brief mit Duplikat', 'emailsms' => 'E-Mail, Passwort per SMS', 'emailgeb' => 'E-Mail, Passwort ist das Geburtsdatum',
+    public const VERSAND = ['post' => 'Brief', 'postdup' => 'Brief mit Duplikat', 'emailsms' => 'E-Mail, Passwort per SMS', 'emailgeb' => 'E-Mail, Passwort ist das Geburtsdatum (schützt nicht vor Personen, die es kennen)',
         'email' => 'E-Mail, Passwort wie in der Kasse eingestellt'];
 
     /** Deutsche Handynummer (für das Passwort per SMS)? */

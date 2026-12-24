@@ -325,8 +325,8 @@ final class Pdf {
         $p->text('Patient: ' . $e['name'] . ($e['geburtsdatum'] !== '' ? ', geb. ' . date('d.m.Y', (int)strtotime($e['geburtsdatum'])) : ''), 10.5, true);
         $p->text('Online ausgefüllt am ' . date('d.m.Y \u\m H:i', (int)$e['ausgefuellt']) . ' Uhr', 10);
         $geb = match ((int)$e['geb_ok']) {
-            1 => $e['freigegeben_von'] !== '' ? 'Geburtsdatum wich ab, von der Praxis geprüft und freigegeben (' . $e['freigegeben_von'] . ')' : 'Geburtsdatum vom Patienten richtig angegeben',
-            0 => 'Achtung: Das eingegebene Geburtsdatum passt nicht',
+            1 => $e['freigegeben_von'] !== '' ? (Einladungen::gebFehlte($e) ? 'Geburtsdatum nach Angabe des Patienten' : 'Geburtsdatum wich ab') . ', von der Praxis geprüft und freigegeben ('  . $e['freigegeben_von'] . ')' : 'Geburtsdatum vom Patienten richtig angegeben',
+            0 => Einladungen::gebFehlte($e) ? 'Achtung: Geburtsdatum vom Patienten angegeben, von der Praxis noch nicht geprüft' : 'Achtung: Das eingegebene Geburtsdatum passt nicht',
             default => 'Geburtsdatum nicht geprüft',
         };
         $p->text($geb, 10);

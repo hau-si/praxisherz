@@ -1,5 +1,9 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.115
+
+- Bei „Geburtsdatum als Passwort“ steht im Editor, dass es nicht vor Personen schützt, die es kennen.
+
 ## 0.1.0-beta.114
 
 - Startseite bei 1280 Punkten Breite ohne Überlappung; die Dokumentart im Editor ist ganz lesbar.

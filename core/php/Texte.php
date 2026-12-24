@@ -23,7 +23,7 @@ final class Texte {
     public const BEISPIELE = ['anrede' => ['Anrede', 'Guten Tag Herr Mustermann'], 'vorname' => ['Vorname', 'Max'], 'nachname' => ['Nachname', 'Mustermann'], 'medikamente' => ['Medikamente', 'Beispielmittel 5 mg'],
         'fachrichtung' => ['Fachrichtung', 'Augenheilkunde'], 'praxis' => ['Name der Praxis', ''], 'praxis_telefon' => ['Telefon der Praxis', ''], 'praxis_telefon_satz' => ['', ''], 'datum' => ['Datum', ''], 'termin' => ['Termin', 'Dienstag, 12. Januar 2027, 10:30 Uhr'],
         'anhang' => ['Hinweis zum Anhang', 'Die PDF-Datei ist mit einem Passwort geschützt.'], 'passwort' => ['Hinweis zum Passwort', 'Das Passwort bekommen Sie per SMS.'],
-        'link' => ['Link', 'https://fragebogen.example.org/f/…'], 'gueltig_bis' => ['Gültig bis', ''], 'fragebogen' => ['Name des Fragebogens', 'den Fragebogen „Aufnahme“']];
+        'link' => ['Link', 'https://fragebogen.example.org/f/…'], 'gueltig_bis' => ['Gültig bis', ''], 'fragebogen' => ['„den Fragebogen“ oder „die Fragebögen“', 'den Fragebogen']];
     public const PLATZHALTER = ['anrede' => '„Guten Tag Frau Nachname“ oder „Guten Tag Herr Nachname“; ist das Geschlecht nicht sicher bekannt oder der Patient minderjährig: „Guten Tag Vorname Nachname“', 'vorname' => 'Vorname', 'nachname' => 'Nachname', 'medikamente' => 'Medikamente aus dem Anliegen (in einer Zeile)',
         'fachrichtung' => 'Fachrichtung der Überweisung', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis', 'datum' => 'heutiges Datum',
         'termin' => 'Tag und Uhrzeit aus „Termin mitteilen“ am Anliegen'];
@@ -103,15 +103,17 @@ final class Texte {
             'text' => "Guten Tag,\n\nim Anhang finden Sie ein Dokument aus unserer Praxis. {{anhang}}\n\n{{passwort}}\n\nBitte antworten Sie nicht auf diese E-Mail mit Gesundheitsangaben; rufen Sie uns bei Fragen an.",
             'platzhalter' => ['anhang' => 'erklärt die geschützte PDF- oder ZIP-Datei', 'passwort' => 'sagt, woher das Passwort kommt (nie das Passwort selbst)', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis'], 'pflicht' => ['passwort']],
         'fragebogen_sms' => ['titel' => 'Einladung zum Fragebogen (SMS)', 'modul' => 'fragebogen', 'ort' => 'Fragebogen', 'weg' => 'sms', 'laengen' => ['praxis' => 60, 'praxis_telefon' => 25, 'gueltig_bis' => 10, 'link' => 120], 'einmal' => ['link'], 'betreff' => '',
-            'text' => '{{praxis}}: Bitte füllen Sie vor Ihrem Termin den Fragebogen aus (gültig bis {{gueltig_bis}}): {{link}}',
+            'hinweis' => 'Bitte weder den Namen des Fragebogens noch einen Termin nennen: SMS sind unverschlüsselt.',
+            'text' => '{{praxis}}: Bitte füllen Sie den Fragebogen aus (gültig bis {{gueltig_bis}}): {{link}}',
             'platzhalter' => ['link' => 'Link zum Fragebogen', 'gueltig_bis' => 'letzter Tag, an dem der Link gilt', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis'], 'pflicht' => ['link']],
         'kurzbogen_sms' => ['titel' => 'Kurzfragebogen vor dem Rückruf (SMS)', 'modul' => 'fragebogen', 'ort' => 'Fragebogen', 'weg' => 'sms', 'laengen' => ['praxis' => 60, 'praxis_telefon' => 25, 'gueltig_bis' => 10, 'link' => 120], 'einmal' => ['link'], 'betreff' => '',
             'hinweis' => 'Bitte nie die Beschwerde nennen: SMS sind unverschlüsselt.',
             'text' => '{{praxis}}: Bitte beantworten Sie vor unserem Rückruf kurz einige Fragen (1 Minute): {{link}} Im Notfall 112.',
             'platzhalter' => ['link' => 'Link zum Kurzfragebogen', 'gueltig_bis' => 'letzter Tag, an dem der Link gilt', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis'], 'pflicht' => ['link']],
         'fragebogen_mail' => ['titel' => 'Einladung zum Fragebogen (E-Mail)', 'modul' => 'fragebogen', 'ort' => 'Fragebogen', 'weg' => 'mail', 'betreff' => 'Fragebogen von {{praxis}}',
-            'text' => "Guten Tag,\n\nbitte füllen Sie vor Ihrem Termin {{fragebogen}} aus:\n\n{{link}}\n\nDer Link gilt bis zum {{gueltig_bis}} und nur einmal. Zur Sicherheit werden Sie nach Ihrem Geburtsdatum gefragt. Ihre Angaben werden auf Ihrem Gerät verschlüsselt; nur die Praxis kann sie lesen.",
-            'platzhalter' => ['link' => 'Link zum Fragebogen', 'fragebogen' => '„den Fragebogen …“ mit dem Namen des Bogens', 'gueltig_bis' => 'letzter Tag, an dem der Link gilt', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis'], 'pflicht' => ['link']],
+            'hinweis' => 'Bitte weder den Namen des Fragebogens noch einen Termin nennen: Die E-Mail ist unverschlüsselt.',
+            'text' => "Guten Tag,\n\nbitte füllen Sie {{fragebogen}} aus:\n\n{{link}}\n\nDer Link gilt bis zum {{gueltig_bis}} und nur einmal. Zur Sicherheit werden Sie nach Ihrem Geburtsdatum gefragt. Ihre Angaben werden auf Ihrem Gerät verschlüsselt; nur die Praxis kann sie lesen.",
+            'platzhalter' => ['link' => 'Link zum Fragebogen', 'fragebogen' => '„den Fragebogen“ oder „die Fragebögen“, immer ohne Namen', 'gueltig_bis' => 'letzter Tag, an dem der Link gilt', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis'], 'pflicht' => ['link']],
         // Befund mitteilen (Modul Dokumente): keine Platzhalter für Anrede, Name, Art oder Inhalt des Befunds; am Dokument lässt sich nichts dazuschreiben
         'befund_unauffaellig' => ['titel' => 'Befund: unauffällig', 'text' => 'Guten Tag, Ihr Befund liegt uns vor und ist unauffällig. Sie müssen nichts weiter tun. Ihre {{praxis}}'] + self::BEFUND,
         'befund_termin' => ['titel' => 'Befund: bitte Termin vereinbaren', 'text' => 'Guten Tag, Ihr Befund liegt uns vor. Bitte vereinbaren Sie einen Termin zur Besprechung{{praxis_telefon_satz}}. Ihre {{praxis}}'] + self::BEFUND,
@@ -123,6 +125,19 @@ final class Texte {
         'merkblatt_sms' => ['titel' => 'Link zum Merkblatt', 'modul' => 'dokumente', 'ort' => 'Dokumente', 'weg' => 'sms', 'laengen' => ['praxis' => 60, 'praxis_telefon' => 25, 'link' => 200], 'einmal' => ['link'], 'betreff' => '',
             'text' => '{{praxis}}: Informationen für Sie: {{link}}', 'platzhalter' => ['link' => 'Link des Merkblatts', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis'], 'pflicht' => ['link']],
     ];
+
+    /**
+     * „Was Nachrichten nennen dürfen“ (Vorgabe überall aus; einschalten nur ein Admin nach Bestätigung): Kennung => [Titel, was sich damit ändert, was andere dann mitlesen].
+     * Einzige Regel für alle Module: Sie geht mit dem Paket hinaus (nennen), gefragt wird PraxisherzModul::darfNennen(), Namen in SMS und E-Mail regelt werte().
+     * Sie gilt nur für hinterlegte Nummern und Adressen (Verzeichnis::seineNummer, seineAdresse); an alle anderen geht immer der neutrale Text, aus dem Kalender nur Praxis, Tag und Uhrzeit.
+     */
+    public const NENNEN = [
+        'name' => ['Name des Patienten', 'SMS und Antworten per E-Mail beginnen mit „Guten Tag Frau Mustermann“ statt „Guten Tag“. Auch Vorname und Nachname in Ihren eigenen Texten werden dann eingesetzt.', 'wie der Patient heißt und dass er bei Ihnen Patient ist'],
+        'termin' => ['Terminart oder Grund des Termins', 'Die Termin-SMS aus dem Kalender nennt die Terminart, zum Beispiel „Akuttermin“. Was im Kalender als Anlass steht, nennt keine Nachricht.', 'wegen welcher Untersuchung oder Behandlung der Patient kommt'],
+        'erinnerung' => ['Grund der Erinnerung mit Organ', 'Der Recall schreibt „Ultraschallkontrolle Schilddrüse“ statt „Ultraschallkontrolle“.', 'welches Organ kontrolliert wird'],
+    ];
+    /** An Nummern und Adressen, die nicht beim Patienten hinterlegt sind: für bekannte und unbekannte Personen derselbe Text, nicht änderbar. */
+    public const NEUTRAL = 'Guten Tag, bitte rufen Sie uns an{{praxis_telefon_satz}}. Ihre {{praxis}}';
 
     private const SCHLUESSEL = 'praxis.texte';
     private const GESCHEITERT = 'praxis.texte.gescheitert';
@@ -148,10 +163,15 @@ final class Texte {
         return $out;
     }
 
+    /** Werte für Platzhalter auf diesem Weg: In SMS und E-Mail steht der Name des Patienten nur mit der Einstellung (nennen), sonst „Guten Tag“ und keine Namen. @param list<string> $nennen */
+    public static function werte(string $weg, array $werte, array $nennen): array {
+        return !in_array($weg, ['sms', 'mail'], true) || in_array('name', $nennen, true) ? $werte : ['anrede' => 'Guten Tag', 'patient' => '', 'vorname' => '', 'nachname' => ''] + $werte;
+    }
+
     /** Platzhalter einsetzen (ein Durchgang: eingesetzte Werte werden nicht noch einmal gelesen); leere Werte fallen samt überzähligen Leerzeichen weg. */
     public static function einsetzen(string $text, array $werte): string {
         $out = (string)preg_replace_callback('/\{\{\s*([a-z_]+)\s*\}\}/', static fn(array $m): string => (string)($werte[$m[1]] ?? ''), $text);
-        return trim((string)preg_replace(['/[ \t]{2,}/', '/ ([,.!?])/', '/\n{3,}/'], [' ', '$1', "\n\n"], $out));
+        return trim((string)preg_replace(['/[ \t]{2,}/', '/ ([,.!?])/', '/,(?=[.!?](?:\s|$))/', '/\n{3,}/'], [' ', '$1', '', "\n\n"], $out));
     }
 
     /** Erste Telefonnummer aus „Kontakt“ der Praxisdaten (z. B. „Tel. 01234 56789 · info@…“). */
@@ -163,7 +183,7 @@ final class Texte {
 
     public function __construct(private Database $db) {}
 
-    /** @return array{liste:list<array>, fest:array<string,array{betreff:string,text:string}>, signatur:string, rueck:int, uebernommen:list<string>} */
+    /** @return array{liste:list<array>, fest:array<string,array{betreff:string,text:string}>, signatur:string, nennen:array<string,array{wer:string,zeit:int}>, rueck:int, uebernommen:list<string>} */
     public function laden(): array {
         $d = json_decode((string)$this->db->setting(self::SCHLUESSEL), true);
         $fest = [];
@@ -177,7 +197,9 @@ final class Texte {
             $da = array_column($liste, 'id');
             foreach (self::vorgabe() as $t) if (in_array($t['id'], self::NEU, true) && !in_array($t['id'], (array)($d['bekannt'] ?? []), true) && !in_array($t['id'], $da, true) && count($liste) < self::GRENZE) $liste[] = $t;
         }
-        return ['liste' => $liste ?? self::vorgabe(), 'bekannt' => self::NEU, 'wortlaut' => 1, 'fest' => $fest, 'signatur' => is_string($d['signatur'] ?? null) ? $d['signatur'] : '',
+        $nennen = [];
+        foreach (self::NENNEN as $k => $_) if (is_string($d['nennen'][$k]['wer'] ?? null) && is_int($d['nennen'][$k]['zeit'] ?? null)) $nennen[$k] = ['wer' => $d['nennen'][$k]['wer'], 'zeit' => $d['nennen'][$k]['zeit']];
+        return ['nennen' => $nennen, 'liste' => $liste ?? self::vorgabe(), 'bekannt' => self::NEU, 'wortlaut' => 1, 'fest' => $fest, 'signatur' => is_string($d['signatur'] ?? null) ? $d['signatur'] : '',
             'rueck' => is_int($d['rueck'] ?? null) && isset(self::RUECK[$d['rueck']]) ? $d['rueck'] : self::RUECK_VORGABE, 'uebernommen' => array_values(array_filter((array)($d['uebernommen'] ?? []), 'is_string'))];
     }
 
@@ -296,6 +318,19 @@ final class Texte {
         $this->aendern(function (array &$d) use ($sekunden): void { $d['rueck'] = (int)$sekunden; });
     }
 
+    /** Was Nachrichten nennen dürfen (Kennungen aus NENNEN). @return list<string> */
+    public function nennen(): array { return array_keys($this->laden()['nennen']); }
+
+    /** Einschalten nur mit ausdrücklicher Bestätigung: Wer und wann stehen danach auf der Seite. Wer das darf (Admin), prüft der Aufrufer. */
+    public function nennenSetzen(string $was, bool $an, bool $bestaetigt, string $wer): void {
+        if (!isset(self::NENNEN[$was])) throw new Problem('Diese Einstellung gibt es nicht.', 404);
+        if ($an && !$bestaetigt) throw new Problem('Zum Einschalten bitte „Ja, das ist so gewünscht“ ankreuzen.', 422);
+        $this->aendern(function (array &$d) use ($was, $an, $wer): void {
+            if (!$an) unset($d['nennen'][$was]);
+            else $d['nennen'][$was] ??= ['wer' => mb_substr($wer, 0, 80), 'zeit' => time()];
+        });
+    }
+
     // ---- Einmalige Übernahme aus den Modulen --------------------------------------------------------------------------
 
     /**
@@ -363,7 +398,7 @@ final class Texte {
     public function paket(string $praxis, string $kontakt = ''): array {
         $d = $this->laden();
         $p = ['format' => 1, 'liste' => $d['liste'], 'fest' => (object)$d['fest'], 'signatur' => $d['signatur'] !== '' ? $d['signatur'] : self::signaturVorgabe($praxis),
-            'praxis' => ['name' => $praxis, 'telefon' => self::telefonAus($kontakt)], 'rueck' => $d['rueck'], 'uebernommen' => $d['uebernommen']];
+            'praxis' => ['name' => $praxis, 'telefon' => self::telefonAus($kontakt)], 'rueck' => $d['rueck'], 'nennen' => array_keys($d['nennen']), 'uebernommen' => $d['uebernommen']];
         return $p + ['stand' => substr(hash('sha256', json_encode($p, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)), 0, 32)];
     }
 

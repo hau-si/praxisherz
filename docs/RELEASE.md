@@ -1,5 +1,17 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.486
+
+- **Neues Modul Kalender 0.1.0-beta.1:** Akuttermine und weitere Terminarten, zunächst nur für das Team. Installieren unter Einrichtung → Module. Die Terminzeiten stehen auch unter Praxis → Öffnungszeiten → Zeiten (nur ansehen).
+  Praxisherz und T2med kennen die Termine des anderen nicht: Die Zeiten bitte in T2med sperren.
+- **Was Nachrichten nennen dürfen** (Praxis → Texte und Signatur): Name, Terminart und Grund der Erinnerung sind einzeln einschaltbar, Vorgabe aus. Einschalten kann nur ein Admin mit Bestätigung; wer und wann steht dort.
+  Es gilt nur für Nummern und Adressen, die beim Patienten hinterlegt sind. Ohne Schalter beginnen SMS mit „Guten Tag“.
+- **Verzeichnis:** Neue Handynummern gelten erst, wenn das Team „Nummer stimmt“ geklickt hat. Eine Liste zeigt die früher von selbst übernommenen Nummern; bitte einmal durchsehen.
+- **Recall** nennt das Organ nur mit dem Schalter, sonst „Ultraschallkontrolle“.
+- **Briefkasten 0.1.0-beta.30** auf dem Webspace aktualisieren, sonst bleiben Fragebögen dort unverschlüsselt und ohne Sperre.
+- Dazu Fragebogen 0.1.0-beta.111, Telefon 0.1.0-beta.212, Homepage 0.1.0-beta.58, Dokumente 0.1.0-beta.83, Kasse 2.3.4-beta.164, Signatur 0.1.0-beta.115.
+  Nicht mit echtem Versand, T2med, WordPress oder Webspace und nicht auf der VM geprüft. Nicht rechtlich geprüft.
+
 ## 0.22.0-beta.485
 
 - **Zweiter USB-Stick für SMS:** Neben Sticks mit dem Modem Quectel EC25 geht jetzt der Huawei E3372-325 („Brovi E3372-325“), den es günstig bei vielen Händlern gibt.

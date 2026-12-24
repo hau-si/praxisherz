@@ -29,6 +29,7 @@ shots = [
   ('kasse-ablage', K+'/kasse/einstellungen#s-invoice_export', 1100, 900),
   ('kasse-versand-mail', K+'/kasse/', 1440, 900), ('kasse-versand-post', K+'/kasse/', 1440, 900), ('kasse-sammelversand', K+'/kasse/', 1440, 900),
   ('kasse-igel', K+'/kasse/', 1440, 900), ('kasse-goae', K+'/kasse/', 1440, 1000), ('weg-der-rechnung', None, 1400, 690), ('architektur', None, 1600, 900),
+  ('kalender-tag', M+'/kalender/', 1440, 1160), ('kalender-woche', M+'/kalender/woche', 1440, 900), ('kalender-vergeben', M+'/kalender/vergeben', 1440, 1100),
   ('terminzettel', M+'/terminzettel/', 1280, 1990),
   ('signatur-vorgaenge', M+'/signatur/', 1440, 1080), ('signatur-pads', M+'/signatur/einstellungen', 1440, 1000), ('signatur-software', M+'/signatur/einstellungen', 1440, 900),
   ('signatur-editor', M+'/signatur/editor', 1440, 1000),
@@ -235,9 +236,15 @@ async def vertrag_waehlen(pg):
     await pg.locator('#n-phwahl').get_by_text('Musterfrau, Erika').first.click(); await pg.wait_for_timeout(1200)
     await pg.locator('.us-korb select').first.select_option(index=1)
     await pg.mouse.move(2, 2); await pg.evaluate('scrollTo(0, 0)'); await pg.wait_for_timeout(1500)
+async def termin_waehlen(pg):
+    """Kalender: Patient aus dem Verzeichnis, Anlass und AU gewählt (vergeben wird nichts)."""
+    await pg.locator('.kal-rechts input[type=search]').fill('Mustermann'); await pg.locator('.ph-treffer li[data-i]').first.click(); await pg.wait_for_timeout(1200)
+    for t in ('Fieber', 'AU'): await pg.get_by_text(t, exact=True).first.click()
+    await pg.mouse.move(2, 2); await pg.evaluate('scrollTo(0, 0)'); await pg.wait_for_timeout(300)
 async def bogen_handy(pg):
     """Aufnahmebogen am Handy des Patienten: Geburtsdatum, dann bis zu den Erkrankungen, zwei angekreuzt (abgeschickt wird nichts)."""
     await pg.locator('input[type=date]').fill('1970-04-01'); await pg.get_by_role('button', name='Beginnen').click(); await pg.wait_for_timeout(600)
+    await pg.get_by_role('button', name='Weiter').click(); await pg.wait_for_timeout(600)      # Titel und Einleitung erst nach dem Geburtsdatum
     await pg.locator('main textarea').first.fill('Husten seit zwei Wochen'); await pg.get_by_role('button', name='Weiter').click(); await pg.wait_for_timeout(600)
     for t in ('Bluthochdruck', 'Asthma'): await pg.get_by_text(t).first.click()
     await pg.wait_for_timeout(400); await pg.evaluate('scrollTo(0, 0)')
@@ -259,7 +266,7 @@ async def bewerben(pg):
 AKTIONEN = {
   'fragebogen-handy': bogen_handy, 'fragebogen-tablet': daten_tablet, 'homepage-bewerbung': bewerben,
   'telefon-email': lambda pg: auf(pg, 'button:has-text("Antworten"), summary:has-text("Antworten"), a:has-text("Antworten")'),
-  'signatur-vorgaenge': vertrag_waehlen,
+  'signatur-vorgaenge': vertrag_waehlen, 'kalender-vergeben': termin_waehlen,
   'kasse-einstellungen': lambda pg: auf(pg, '.einst-nav >> text=Versand'),
   'fragebogen-start': bogen_waehlen,
   'dokumente-antwort': lambda pg: auf(pg, 'button:has-text("Medikation wie bisher")', 1500),
@@ -279,7 +286,7 @@ async def main():
                 handy = {'is_mobile': True, 'has_touch': True, 'device_scale_factor': 2} if w < 760 else {}
                 pg = await b.new_page(viewport={'width': w, 'height': h}, locale='de-DE', timezone_id='Europe/Berlin', **handy)
                 if os.environ.get('BILDER_VERSATZ'): await pg.clock.install(time=datetime.datetime.fromtimestamp(JETZT, datetime.timezone.utc))
-                if url and url.startswith(L): await pg.route(re.compile(re.escape(L) + '/(kasse|terminzettel|signatur|qm|tasks|personal|fragebogen|telefon|dokumente|sono|homepage)/'), modul_antwort)
+                if url and url.startswith(L): await pg.route(re.compile(re.escape(L) + '/(kasse|terminzettel|signatur|qm|tasks|personal|fragebogen|telefon|dokumente|sono|homepage|kalender)/'), modul_antwort)
                 if name in VERSAND: await pg.route('**/api.php', lambda r: versand_an(r, 'post' if name == 'kasse-versand-post' else 'mail'))
                 if url and url.startswith(K): await pg.route('**/api.php', eingerichtet)
                 if name == 'homepage-anfrage':

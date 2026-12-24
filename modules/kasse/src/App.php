@@ -1398,12 +1398,6 @@ final class App {
     }
     /** Schickt eine als „starting“ gespeicherte Kartenzahlung an das Terminal. Der Aufrufer hält die Terminalsperre. */
     private function begin(array $payment): array {
-        $besuch = $this->db->one('SELECT context_id FROM visits WHERE id=?', [$payment['visit_id']]);
-        if (str_starts_with((string)($besuch['context_id'] ?? ''), 'manual-')) {
-            // Freie Kartenzahlung: SumUp bekommt den Betreff statt der Referenz (enthält keine Patientendaten).
-            $posten = json_decode($payment['services_json'], true);
-            $payment['description'] = (string)($posten[0]['label'] ?? '');
-        }
         try {
             $antwort = $this->sumup->start($payment);
             // Ein anderes Fenster kann inzwischen schon ein Endergebnis gespeichert haben; das bleibt dann stehen.

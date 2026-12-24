@@ -104,7 +104,7 @@ if ($rahmen) { ?>
   <p>Bitte diese Seite aus der Patientenakte in T2med öffnen.</p>
   <form id="manual-form" class="manual-form" autocomplete="off">
     <h2>Manuelle Kartenzahlung</h2>
-    <p class="muted small">Ohne Patientenakte: Betreff und Betrag werden an SumUp übergeben und die Zahlung startet am Kartenterminal. Keine Patientendaten eintragen.</p>
+    <p class="muted small">Ohne Patientenakte: Die Zahlung startet sofort am Kartenterminal. An SumUp gehen nur der Betrag und eine neutrale Nummer; der Betreff steht nur in der Kasse.</p>
     <label for="manual-label">Betreff</label>
     <input id="manual-label" required maxlength="80" placeholder="z. B. Selbstzahler-Leistung">
     <label for="manual-amount">Betrag in Euro</label>

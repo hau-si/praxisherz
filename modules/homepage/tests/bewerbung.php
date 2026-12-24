@@ -131,7 +131,9 @@ check(praxisherz_stellen_bereinigen(['lehre' => ['plaetze' => []]] + $nurLehre) 
 update_option('praxisherz_stellen', praxisherz_stellen_bereinigen(['stellen' => [['id' => 6, 'art' => 'wba', 'titel' => 'Weiterbildung', 'knopf' => 'Melden Sie sich'] + $stelle, ['id' => 7, 'art' => 'arzt'] + $stelle, $stelle]] + $fh));
 $felder = static function (int $id) use ($kurz): array {
     $_GET['ph_stelle'] = (string)$id;
-    preg_match_all('/<(?:input|select|textarea)[^>]* name="([a-z]+)"/', $kurz([]), $m);
+    $h = $kurz([]);
+    check(formular_offen($h) === [] && str_contains($h, '<noscript>') && preg_match('/<form class="ph-bw" method="post" autocomplete="off"/', $h) === 1, 'ohne Skript gesperrt: ' . json_encode(formular_offen($h)));
+    preg_match_all('/<(?:input|select|textarea)[^>]* name="([a-z]+)"/', $h, $m);
     unset($_GET['ph_stelle']);
     return array_values(array_intersect(['fach', 'monate', 'ab', 'umfang', 'ziele', 'uni', 'nachricht'], $m[1]));
 };
@@ -202,6 +204,7 @@ $lebenslauf = "%PDF-1.4\n% Lebenslauf Lea Muster\n" . random_bytes(1500000);
 $zeugnis = "%PDF-1.7\n% Zeugnis\n";
 $angaben = ['stelle' => 4, 'vorname' => 'Lea', 'nachname' => 'Muster', 'email' => 'lea@example.org', 'telefon' => '0151 00000001', 'nachricht' => "Guten Tag,\nich bewerbe mich gern.", 'einwilligung' => true];
 $v = im_browser($angaben, [['Lebenslauf', $lebenslauf], ['Zeugnis', $zeugnis]], $pub);
+check(strlen((string)base64_decode($v['paket']['ct'])) === 8192 + 16, 'Angaben auf feste Länge gebracht');
 check(!str_contains(json_encode($v['paket']), 'Muster') && strlen($v['dateien'][0]) === strlen($lebenslauf) + 16 && !str_contains($v['dateien'][1], 'Zeugnis'), 'im Browser verschlüsselt');
 $teile = array_map(fn($d) => (int)ceil(strlen($d) / PRAXISHERZ_BEWERBUNG_TEIL), $v['dateien']);
 $t = $ticket();
@@ -224,6 +227,12 @@ foreach ($v['dateien'] as $i => $d) {
 // Vor „fertig“ holt der Praxisserver nichts
 $s = Bewerbungen::abholen($k);
 check($s['ok'] && $s['neu'] === 0 && glob("$dir/personal/bewerbung/*") === [], 'unfertige Bewerbung bleibt liegen');
+// Fremder Schlüssel im Bewerbungsformular: gemeldet und ersetzt (gleicher Vergleich wie bei der Online-Anfrage)
+$o = json_decode((string)file_get_contents($optionen), true);
+$o['praxisherz_stellen']['schluessel'] = base64_encode('PHQ1' . random_bytes(1216));
+file_put_contents($optionen, json_encode($o));
+check(Bewerbungen::abholen($k)['ok'] && (Homepage::schluesselFremd()['was'] ?? []) === ['bewerbung'] && json_decode((string)file_get_contents($optionen), true)['praxisherz_stellen']['schluessel'] === $pub, 'fremder Schlüssel für Bewerbungen');
+Homepage::schluesselGesehen();
 [$code, $a] = $http('POST', '/bewerbung/fertig', ['id' => $start['id'], 'token' => $start['token']]);
 check($code === 200 && $a['ok'], 'fertig');
 [$code, $a] = $http('POST', '/bewerbung/teil', ['id' => $start['id'], 'token' => $start['token'], 'datei' => 0, 'teil' => 0, 'daten' => base64_encode('x')]);

@@ -794,16 +794,22 @@ def set_zeiten(config: dict, d: dict) -> None:
 
 
 # Felder des Pakets aus Texte::paket (PHP) – gleich halten (Test test_texte.py).
-TEXTE_FELDER = {'format', 'stand', 'liste', 'fest', 'signatur', 'praxis', 'rueck', 'uebernommen'}
+TEXTE_FELDER = {'format', 'stand', 'liste', 'fest', 'signatur', 'praxis', 'rueck', 'nennen', 'uebernommen'}
+# Was Nachrichten nennen dürfen (Texte::NENNEN); ein Auftrag von vor dem Update kennt das Feld noch nicht = nichts.
+TEXTE_NENNEN = {'name', 'termin', 'erinnerung'}
 
 
 def set_texte(config: dict, d: dict) -> None:
     """Texte und Signatur aus Praxis → Texte und Signatur (nur Vorlagen mit Platzhaltern, keine Patientendaten): Aufbau und Größe prüfen, dann verteilen."""
+    if isinstance(d, dict):
+        d = {'nennen': [], **d}
     if not isinstance(d, dict) or set(d) != TEXTE_FELDER or d['format'] != 1 or not isinstance(d['liste'], list) or len(d['liste']) > 200:
         raise Fehler('Texte und Signatur: Aufbau ungültig.')
     if not isinstance(d['stand'], str) or not re.fullmatch(r'[0-9a-f]{32}', d['stand']) or not isinstance(d['signatur'], str) or not isinstance(d['praxis'], dict):
         raise Fehler('Texte und Signatur: Aufbau ungültig.')
     if any(not isinstance(t, dict) for t in d['liste']) or not isinstance(d['fest'], dict) or not isinstance(d['uebernommen'], list):
+        raise Fehler('Texte und Signatur: Aufbau ungültig.')
+    if not isinstance(d['nennen'], list) or any(not isinstance(n, str) or n not in TEXTE_NENNEN for n in d['nennen']):
         raise Fehler('Texte und Signatur: Aufbau ungültig.')
     if type(d['rueck']) is not int or not 0 <= d['rueck'] <= 30:      # Sekunden „Rückgängig“ nach dem Verschicken
         raise Fehler('Texte und Signatur: Aufbau ungültig.')

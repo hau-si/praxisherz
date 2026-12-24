@@ -230,6 +230,9 @@ Klasse `core/php/Texte.php`). Module lesen nur; eigene Textlisten, eigene Signat
 $k->texte('sms');                       // Texte zum Anklicken für diesen Weg (sms|mail|fax), die im eigenen Modul erscheinen sollen, in der Reihenfolge der Praxis
 $k->texte('sms', 'karte');              // … für die Patientenkarte
 $k->textEinsetzen($t['text'], ['anrede' => PraxisherzModul::anrede($patient)]);   // Platzhalter; praxis, praxis_telefon und datum setzt die Hilfe selbst ein
+$k->textEinsetzen($t['text'], $werte, 'sms');                             // … in SMS und E-Mail (sms|mail): Anrede und Namen nur, wenn die Praxis es erlaubt
+$k->darfNennen('termin');               // Was Nachrichten nennen dürfen: name | termin (Terminart, Grund des Termins) | erinnerung (Organ)
+$k->neutralerText();                    // der eine Text für nicht hinterlegte Nummern und Adressen („Bitte rufen Sie uns an“)
 $k->festerText('rechnung_mail', ['anhang' => '…', 'passwort' => '…']);     // fester Begleittext: ['betreff' => …, 'text' => …]
 $k->signatur();                         // unter jede E-Mail an Patienten, auch aus Hintergrunddiensten
 $k->darfTexte() ? PraxisherzModul::texteAdresse($t['id']) : '';            // Adresse zum Ändern (Text-ID, 'neu' mit Weg, 'signatur' oder Kennung eines festen Textes)
@@ -243,6 +246,13 @@ $k->darfTexte() ? PraxisherzModul::texteAdresse($t['id']) : '';            // Ad
 - **Anrede immer über `PraxisherzModul::anrede($patient, $sicher)`** (`vorname`, `nachname`, `geburtsdatum`, `geschlecht` = `male|female|other`, `nummer`): „Guten Tag Frau/Herr Nachname“, sonst neutral
   „Guten Tag Vorname Nachname“. Das Geschlecht kommt nur aus dem Aufruf von T2med oder dem sicher zugeordneten Eintrag im Verzeichnis, nie aus Vornamen; Minderjährige und Unsicheres (`$sicher = false`) bleiben
   neutral. Bei E-Mails prüft `PraxisherzModul::selbst($absender, $patient)`, ob der Patient selbst geschrieben hat. Feste Begleittexte (Link, Passwort) und Betreffzeilen nennen keinen Namen.
+- **Was Nachrichten nennen dürfen** (`Texte::NENNEN`, Vorgabe überall aus; einschalten kann nur ein Admin mit angekreuzter Bestätigung, gespeichert werden Name und Zeit): Das Paket enthält dafür
+  `nennen` = Liste der eingeschalteten Kennungen (`name`, `termin`, `erinnerung`). Fehlt das Feld (ältere Basis oder ein Auftrag von vor dem Update), gilt nichts davon; ältere Module übergehen es, bei ihnen
+  bleibt alles wie bisher. Die Regel für Namen steckt nur in `Texte::werte()`: **jede SMS oder E-Mail mit eingesetzten Angaben ruft `textEinsetzen(…, 'sms')` bzw. `'mail'`**, dann wird `{{anrede}}` zu „Guten Tag“, und
+  `{{vorname}}`, `{{nachname}}` und `{{patient}}` fallen weg. `termin` fragt der Kalender mit `darfNennen('termin')`, bevor die Terminart in eine SMS oder auf die Seite hinter dem Link kommt; den Anlass nennt er nie.
+  `erinnerung` wertet der Recall der Basis aus. Rechnungen und Dokumente per E-Mail, Link- und Passwort-SMS und die Ansagen am Telefon nennen nie einen Namen, auch nicht mit dem Schalter.
+- **Alle Schalter gelten nur für hinterlegte Nummern und Adressen** (`PraxisherzPatienten::seine`, Abschnitt „Patientenverzeichnis“); an alle anderen geht `neutralerText()`, gleich ob der Patient bekannt ist.
+  Einzige Ausnahme ist die SMS zu einem Termin, den das Team eben mit dieser Person vereinbart hat (Kalender): nur Praxis, Tag und Uhrzeit, ohne Name, Terminart und Hinweissatz.
 - Ohne Verbindung (noch nicht verteilt) gelten die mitgelieferten Texte, die Aufrufe funktionieren also immer.
 - Im Modul bleiben Texte, die fachlich dorthin gehören: Bewerbungen, Homepage, Kurzantworten der Ärzte, Einwilligung und Lehrpraxis im Fragebogen, Codes und Passwörter per SMS, KIM an Kolleginnen und Kollegen.
 - Texte enthalten nie Patientendaten; eingesetzt wird erst im Modul, und eingesetzte Werte werden nicht noch einmal als Platzhalter gelesen.
@@ -398,7 +408,7 @@ Benutzers, also über dieselbe Anmelde-Prüfung wie jede Modulseite) und zeichne
   Kein Ausfall ist fehlender Zugang: 403 bleibt still, bei abgelaufener Lizenz steht „… ist wegen der Lizenz gesperrt“, nach dem Ende der Sitzung „Sie sind abgemeldet“.
   „Alles erledigt“ steht erst da, wenn alle geantwortet haben. Texte werden nie als HTML eingesetzt.
 - `ton` (freiwillig, `true`, Basis ab 0.22.0-beta.78): Der Hinweis zählt etwas, das neu **ankommt** (neues Fax, neues Anliegen, neue Rechnung). Steigt `zahl` solcher Hinweise, spielt die Basis einen kurzen Ton – je Konto abschaltbar unter Mein Konto → Hinweise. Nicht für Fälligkeiten oder Störungen setzen.
-- Nur `GET`, ohne Nebenwirkungen, schnell (die Startseite wartet nicht darauf). Umgesetzt in allen elf Modulen außer Beispiel: QM (`Dokumente::hinweise`), Aufgaben (`Ansicht::hinweise`), Kasse (`App::hinweise`), Fax (`Fax::hinweise`), Telefon (`Vorgaenge::hinweise`), Signatur (`Seite::hinweise`), Fragebogen (`Einladungen::hinweise`), Homepage (`Homepage::hinweise`, `Anfragen::hinweise`), Personal (`Ansicht::hinweise`), Sono (`Studien::hinweise`) und Terminzettel (`Seite::hinweise`).
+- Nur `GET`, ohne Nebenwirkungen, schnell (die Startseite wartet nicht darauf). Umgesetzt in allen zwölf Modulen außer Beispiel: Kalender (`Hinweise::liste`), QM (`Dokumente::hinweise`), Aufgaben (`Ansicht::hinweise`), Kasse (`App::hinweise`), Fax (`Fax::hinweise`), Telefon (`Vorgaenge::hinweise`), Signatur (`Seite::hinweise`), Fragebogen (`Einladungen::hinweise`), Homepage (`Homepage::hinweise`, `Anfragen::hinweise`), Personal (`Ansicht::hinweise`), Sono (`Studien::hinweise`) und Terminzettel (`Seite::hinweise`).
 
 ### Morgenübersicht: Felder `uebernehmen`, `arbeitsplatz`, `laeuft`
 
@@ -662,16 +672,60 @@ nur mündlich Bestätigtes wird also noch einmal gefragt. Die Meldungen übernim
   (je 32 Byte) → HKDF-SHA-256 (Salz = epk ‖ kem, Info `praxisherz-fragebogen-v2`) → AES-256-GCM, Zusatzdaten `praxisherz-fragebogen-v2|<Kennung>`.
   Geheimer Teil im Modul: JSON `{x: X25519 (32), m: ML-KEM-Seed (64)}`, verschlüsselt mit Zweck `einladung`. ML-KEM rechnet `lib/mlkem.py`
   (python3-cryptography); ohne das legt das Modul Fassung 1 an.
-- Abdruck im Link = SHA-256 über die rohen Schlüsselbytes (beide Fassungen), Base64url, 22 Zeichen.
+- Abdruck im Link = SHA-256 über die rohen Schlüsselbytes (beide Fassungen), Base64url, 22 Zeichen; nur noch an festen Links, der Bewertung, „Stimmen Ihre Daten?“ und
+  Einladungen alter Art. Sonst steht hinter „#“ der Schlüssel des verschlüsselten Fragebogens (nächster Abschnitt).
+- **Feste Längen:** Der Klartext bekommt das Feld `fuell` (Nullen), bis sein JSON eine Stufe erreicht; der Praxisserver wirft es weg. Antworten 16 384 | 65 536 | 262 144 | 299 900 Byte,
+  Bewertung 4 096 | 14 000, Tablet-Aufträge 8 192 | 44 900. Größeres als die letzte Stufe bleibt, wie es ist.
 - **Bewertung** (Kennung `Bewertung::KENNUNG`) nutzt dieselben Fassungen (Fassung 2 ab Briefkasten beta.12). **Online-Anfrage der Homepage** ebenso, aber mit
   Info `praxisherz-anfrage-v1|v2` und Zusatzdaten = Info ohne Kennung; Fassung 2 ab Plugin 0.9.0. Nach einem Schlüsselwechsel werden noch liegende Pakete mit dem
   alten Schlüssel verworfen (kein alter geheimer Teil mehr, seit Fragebogen beta.65/Homepage beta.40). Die Online-Anfrage nimmt nur das Paket
   mit der Liste `anliegen` an (Plugin ab 0.8.0).
+- **Feste Längen (Plugin ab 0.15.0):** Online-Anfrage und Bewerbung füllen den Klartext mit dem Feld `fuell` (Leerzeichen) auf 8192, 16384 oder 19968 Byte auf;
+  `Anfragen::entschluesseln` entfernt es.
+- **Unterschrift jeder Übertragung an WordPress (Plugin ab 0.15.0):** zusätzlich zum HMAC (`X-Praxisherz-Signatur`) der Kopf `X-Praxisherz-Unterschrift` = Ed25519 (Hex) über
+  `praxisherz-uebertragung-v1\n<hinweise|anfragen|bewerbungen|plugin>\n<Zeit>\n<Körper>` mit dem Signaturschlüssel des Praxisservers. Das Plugin verlangt ihn, sobald es den Schlüssel
+  gemerkt hat (nur aus einer damit unterschriebenen Übertragung). Die Antworten auf `anfragen` und `bewerbungen` enthalten `schluessel` = SHA-256 (Hex) des dort gespeicherten öffentlichen
+  Schlüssels (Base64-Text; '' = keiner) und `signatur` = `bekannt|fehlt`; `Homepage::schluesselPruefen` vergleicht und überträgt bei Abweichung neu.
+
+### Verschlüsselter Fragebogen auf dem Webspace (Umschlag) und die Sperre mit dem Geburtsdatum
+
+Titel, Fragen und der öffentliche Schlüssel für die Antwort gehen nur als Paket in den Briefkasten (`src/Umschlag.php`; `umschlagKopf`, `gebSchluessel`, `umschlagOeffnen` in `formular.js`).
+Im Link steht hinter „#“ ein Schlüssel (`/f/<Kennung>#<22 Zeichen>` = 128 Bit Zufall, Base64url), der nie einen Server erreicht: Der Webspace kann den Bogen weder lesen noch austauschen.
+Kennt die Praxis das Geburtsdatum, öffnet sich der Bogen erst mit dem Link **und** dem Geburtsdatum (die Sperre).
+
+- **Paket** `{v:2, kopf:{iv (12), ct}, iv (12), ct}` in `inhalt` {praxis, paket}, beide Teile AES-256-GCM. Es sieht mit und ohne Sperre gleich aus.
+  - **Kopf:** Schlüssel = HKDF-SHA-256 (Schlüssel aus dem Link, Salz = Kennung, Info `praxisherz-fragebogen-umschlag-kopf-v2`), Zusatzdaten `<Info>|<Kennung>`. Inhalt `{sprachen: [Kürzel], telefon, runden, fuell}`,
+    aufgefüllt auf 512 | 2 048 Byte. `telefon` = Nummer der Praxis (aus „Kontakt“ in den Praxisdaten) für den Hinweis „Bitte rufen Sie an“, leer = keine. `runden` gibt es nur mit Sperre.
+  - **Bogen:** Info `praxisherz-fragebogen-umschlag-v2`, sonst gleich; Inhalt `{titel, bogen, schluessel, fuell}`, aufgefüllt auf 16 384 | 65 536 | 262 144 | 655 360 Byte. Schlüsselmaterial ohne Sperre =
+    Schlüssel aus dem Link (16 Byte), mit Sperre = dieser ‖ PBKDF2-SHA-256 (Geburtsdatum `JJJJ-MM-TT`, Salz = Schlüssel aus dem Link ‖ Kennung, `runden`, 32 Byte).
+  - `runden` = 300 000 (`Umschlag::RUNDEN`): gerechnet etwa eine Sekunde auf einem alten Handy, Bruchteile davon auf neuen. Der Browser nimmt 100 000 bis 1 000 000, der Wert darf also steigen.
+- **Wo die Sperre gilt:** für jede Einladung an einen Patienten mit bekanntem Geburtsdatum – SMS, E-Mail, QR-Code, Bon, Pad, Tablet, mehrere Bögen in einem Link, Kurzfragebogen vor dem Rückruf, „Versand und
+  Einwilligung“. Am Tablet der Praxis tippt der Patient sein Geburtsdatum wie bisher einmal ein, der Bogen geht damit von selbst auf.
+- **Wo nicht:** Anmeldung zur Lehrpraxis und Vertretungsanfragen (kein Geburtsdatum, Bogenfeld `ohne_geb: true`), feste Links (öffentlich), Bewertung, „Stimmen Ihre Daten?“ (eigenes Paket, siehe dort),
+  Abmeldung vom Recall, Vorschau im Editor, Einladungen alter Art – und Einladungen, bei denen das Geburtsdatum beim Schicken fehlte: Das Formular sagt es, der Bogen fragt trotzdem danach und zeigt nichts schon
+  Bekanntes (`fest`: `geb_fehlt` und `FesteLinks::FREMDES_ZIEL`), nach dem Ausfüllen prüft das Team das angegebene Datum und gibt frei (`geb_ok` 0, die Freigabe übernimmt es).
+- **Falsches Datum:** Die Seite sagt es und lässt weiter probieren; nach fünf Versuchen kommt „Bitte rufen Sie die Praxis an“ mit der Nummer dazu. Der Link bleibt gültig, gezählt wird nur auf der Seite.
+  Steht das Datum in der Praxis falsch, ändert es das Team an der Einladung („Geburtsdatum ändern und neu schicken“, `Einladungen::gebAendern`): gleicher Link, neues Paket; eine noch offene Seite holt es
+  beim nächsten Versuch von selbst.
+- **Wovor das schützt:** Wer nur den Link hat und mit dem Geburtsdatum nicht weiterweiß (weitergeleitete Nachricht, falsche Nummer, Blick auf das Handy oder den Zettel), sieht weder Titel noch Fragen noch
+  Vorgetragenes. Auf dem Webspace ist nicht zu erkennen, welches Datum richtig ist oder ob überhaupt eines nötig ist: Ohne den Schlüssel aus dem Link lässt sich dort kein Datum prüfen.
+- **Wovor nicht:** Ein Geburtsdatum ist kein Passwort. Wer den Link hat, kann das Paket laden und alle Daten durchprobieren (100 Jahre = rund 36 500): auf einem normalen Rechner Minuten bis etwa eine
+  Stunde, mit einer Grafikkarte Sekunden. Die fünf Versuche halten nur auf der Seite auf. Wer das Geburtsdatum kennt (Angehörige), kommt mit dem Link hinein. Und wer den Webspace übernimmt und die Seite
+  selbst verändert, kann beides beim Eintippen mitlesen – dagegen hilft nur die regelmäßige Prüfung der Seiten (`Pruefung`). Wer mehr braucht, schaltet zusätzlich den SMS-Code ein.
+- **Öffnen:** Der Briefkasten liefert `praxis`, `paket`, `bewertung` (ob sie gerade geöffnet ist), `ablauf`, `ticket`, `bits`. Passt der Schlüssel aus dem Link nicht, zeigt die Seite nichts vom Bogen und nennt den Link unvollständig.
+- **Älterer Briefkasten:** Beim Abgleich meldet er `umschlag: true`. Fehlt das, legt das Modul neue Einladungen wie früher an (Abdruck im Link, Fragen lesbar) und meldet „Bitte zuerst den Briefkasten
+  aktualisieren“. Konnte er es schon einmal, geht nichts mehr unverschlüsselt hinaus: Einladungen warten, bis er es wieder kann. Links alter Art gelten bis zu ihrem Ablauf.
+- Ausnahmen in der alten Form: feste Links (der Bogen ist öffentlich) und „Stimmen Ihre Daten?“ (dort steht nur die Art, die Angaben kommen verschlüsselt über das Tablet bzw. den Link).
+- **Vor dem Geburtsdatum** zeigen Handy und Tablet nur „Fragebogen Ihrer Praxis“ ohne Titel, Einleitung und Zahl der Fragen; der Tablet-Auftrag enthält den Titel nicht mehr, sein Feld `abdruck` ist das,
+  was im Link hinter „#“ steht.
 
 ### Schon Festgelegtes nur bestätigen (Bausteinfelder `bekannt` und `thema`)
 
 Steht beim Patienten im Verzeichnis schon „ja“ zu einer Einwilligung oder ein Rechnungsweg, fragt der Bogen nicht noch einmal, sondern zeigt den Stand mit „Ändern“; „Weiter“ bestätigt ihn
-(`src/Bekannt.php`, `formular.js`). Nur bei sicher erkanntem Patienten (`Verzeichnis::sicher`, ohne Patientennummer kein Namensvetter), nie an festen Links.
+(`src/Bekannt.php`, `formular.js`). Nur bei sicher erkanntem Patienten (`Verzeichnis::sicher`, ohne Patientennummer kein Namensvetter), nie an festen Links
+und nur, wenn jede angegebene Nummer und Adresse beim Patienten hinterlegt ist (`Zentral::hinterlegt`, Kontakt aus dem Aufruf in T2med zählt mit). Sonst bekommt er denselben Bogen wie jemand
+Unbekanntes – auch die Versicherung aus dem Verzeichnis bleibt weg –, und neue Kontaktdaten, Einwilligungen und der Wunsch „per E-Mail“ daraus gehen erst nach „Geklärt – übernehmen“ ans Verzeichnis
+(`FesteLinks::filtern|bestaetigen`, Einwilligung dann als mündlich).
 
 - **Am Baustein `auswahl` der Einladung**, gesetzt beim Anlegen, nie in Vorlagen, Export oder Import: `bekannt` = Nummer der Antwort, die schon gilt (0 = erste), `thema` = `email` | `sms` |
   `erinnerung` | `rechnung` für die übersetzte Beschriftung; hat eine Frage mehrere Bedeutungen, stehen sie mit Leerzeichen getrennt da (`email sms`), und statt der Beschriftung erscheint die Frage selbst. Nur diese beiden Felder gehen an den Briefkasten: nie Name,
@@ -932,7 +986,7 @@ Austauschordner `fragebogen_telefon` (beide Module melden ihn mit `[[exchange]]`
 Anliegen „Kurzfragebogen schicken“ an, Fragebogen verschickt und meldet zurück. **Angaben zum Patienten und Antworten stehen im Ordner nie im Klartext**, offen sind nur Kennungen und Zeiten.
 
 - Fragebogen schreibt `kurzboegen.json`: `{"format": 1, "boegen": [{"id": 12, "titel": "Rückenschmerzen", "symbol": "knochen", "ab": 18}], "schluessel": "<Base64, 32 Byte>", "zeit": …}` – nur
-  eingeschaltete Bögen mit `kurzbogen: true`, `ab` = Mindestalter, `schluessel` = öffentlicher Schlüssel (`sodium_crypto_box`). Leer ohne Briefkasten oder SMS; Bögen mit `stopp` fehlen, solange der Briefkasten zu alt ist (`Fachbaustein::AB_STOPP`). Alle zehn Minuten neu; das Telefon
+  eingeschaltete Bögen mit `kurzbogen: true`, `ab` = Mindestalter, `schluessel` = öffentlicher Schlüssel (`sodium_crypto_box`). Leer ohne Briefkasten oder SMS; Bögen, die auch den Patienten warnen, fehlen, solange der Briefkasten zu alt ist (`Fachbaustein::AB_STOPP`). Alle zehn Minuten neu; das Telefon
   nimmt die Liste höchstens eine Stunde alt.
 - Telefon legt `telefon-schluessel.pem` (öffentlicher Schlüssel der Anliegen) und je Auftrag `auftraege/<32 Hex>.json` ab: `{"format": 1, "anliegen": "<Kennung>", "ab": …, "box": "<Base64>"}`.
   `box` = `sodium_crypto_box_seal` über `{auftrag, anliegen, bogen, name, geburtsdatum (JJJJ-MM-TT), nummer, geschlecht, telefon (+49…), wer}`. Vor `ab` rührt Fragebogen die Datei nicht an
@@ -943,6 +997,9 @@ Anliegen „Kurzfragebogen schicken“ an, Fragebogen verschickt und meldet zur�
   zweimal ankommen. Das Telefon löscht die Datei nach der Übernahme; Titel und Antworten liegen dort verschlüsselt am Anliegen.
 - Felder am Bogen: `kurzbogen: true`, `link_tage` (1–90, gilt, wenn kürzer als die Einstellung). Am Baustein: `stopp` = `112` | `heute` (nur bei Warnzeichen; der Briefkasten bekommt
   `stopp: {"art": …, "bei": [Antworten]}` und zeigt den Hinweis sofort beim Antippen, ab Briefkasten 0.1.0-beta.29), an einer Antwort einer Mehrfachauswahl `allein: true` („Nichts davon“ wählt die anderen ab).
+- Stufe je hervorgehobener Antwort (`arzt: true`) eines Warnzeichens: ohne Angabe warnt sie Patient (mit `stopp`) und Praxis, `praxis: true` nur die Praxis (dort rot und dringend wie jedes Warnzeichen),
+  `still: true` ist nur ein Hinweis (weder `warn` noch Meldung an den Patienten). Beides zugleich gilt als `praxis`. Ohne `stopp` am Baustein warnt die ganze Frage nur die Praxis, auch bei Ja/Nein.
+  Die Stufen stehen in der Export-Datei des Bogens, der Briefkasten bekommt sie nie.
 
 ## Zahlen der Praxisbewertung (Fragebogen → QM)
 
@@ -1143,6 +1200,14 @@ für E-Mail, SMS und Erinnerungen. Bis Telefon 0.1.0-beta.127 lag das Telefonbuc
   - Von Hand: `fremdHinweis($fremd, $eintrag, $k)` (Kasten `.ph-fremd` mit Feld `fremd` und Weg ins Verzeichnis) vor dem Knopf, `fremdFrage($fremd)` als `data-frage`; beim Senden `fremdPruefen($fremd, $_POST['fremd'] ?? '')` mit den **abgeschickten** Werten:
     '' = stand da, sonst nichts senden und die Meldung zeigen (danach muss der Hinweis zu genau diesen Werten auf der Seite stehen).
   - Von selbst: `Verzeichnis::eigenerKontakt($eintrag)` = `{email, handy}` ohne fremde ('' = keine; dann überspringen und sichtbar melden), oder nur weiter, wenn `fremdFrage` '' liefert.
+- **Hinterlegte Nummern und Adressen:** Wer Name und Geburtsdatum eines anderen kennt, darf mit seiner eigenen Nummer nichts über ihn erfahren. Deshalb fragt jeder Weg, der auf ein Anliegen, einen Anruf
+  oder einen Terminwunsch antwortet, zuerst `\PraxisherzPatienten::seine($eintrag, $nummerOderAdresse)` (dahinter `Verzeichnis::seineNummer` und `seineAdresse`; vorher `method_exists` prüfen).
+  - Verglichen wird, **wohin gesendet wird**, nie ein Merkmal der Zuordnung. Hinterlegt ist, was in T2med steht, von Hand eingetragen oder vom Team bestätigt wurde. Was nur aus Fragebogen, Telefon, Homepage
+    oder Kalender kam (`Verzeichnis::UNGEPRUEFT`), zählt erst nach der Bestätigung; Nummern eines Heims oder einer Person mit entzogener Auskunft nie.
+  - `false` (auch bei `$eintrag` null) ⇒ nur `$k->neutralerText()`: keine Anrede, keine Namen, keine fertigen Antworten, keine Links. Weg, Text und Fehlermeldung bleiben für bekannte und unbekannte Personen
+    gleich; einen Vermerk (keine SMS gewünscht, Heim, frühere Auskunftsperson, andere Nummer hinterlegt) sieht nur das Team. Nie still auf die hinterlegte Nummer umleiten.
+    Nur die Termin-SMS des Kalenders nennt auch dann Tag und Uhrzeit, sonst nichts (Abschnitt „Texte und Signatur“). Hat der Patient eine andere Handynummer, fragt das Formular vor dem Senden nach.
+  - Bestätigt wird mit einer Meldung `kontakt_bestaetigt` (unten) nach einem Klick, der sagt, was er tut („Nummer stimmt – eintragen und senden“, im Kalender der Haken „Nummer stimmt, beim Patienten eintragen“). `seine()` zählt sie sofort, auch bevor die Basis sie übernommen hat.
 - **Schreiben** nie in die Datei, nur als Meldung: `\PraxisherzPatienten::melden($m)` legt eine Datei `<JJJJMMTT-HHMMSS>-<12 Hex>.json`
   (0640) in `/var/spool/praxisherz/patienten` ab; die Basis übernimmt sie (`praxisherz-patienten.path`) und löscht sie. Das meldende
   Modul ergibt sich aus dem Besitzer der Datei (`ph-<modul>`), nie aus dem Inhalt. Aufbau (höchstens 16 KB):
@@ -1154,7 +1219,11 @@ für E-Mail, SMS und Erinnerungen. Bis Telefon 0.1.0-beta.127 lag das Telefonbuc
   ```
 
   `telefon` (Basis ab 0.22.0-beta.410, freiwillig): eine weitere Telefonnummer des Patienten, z. B. die Rückrufnummer aus einem Anliegen.
-  Sie kommt zu seinen Nummern dazu, ersetzt keine und wird nicht doppelt eingetragen.
+  Sie kommt zu seinen Nummern dazu, ersetzt keine und wird nicht doppelt eingetragen. Nur nach einem Klick des Teams oder aus einem Aufruf aus T2med melden: Eine Telefonnummer gilt danach als hinterlegt.
+
+  `kontakt_bestaetigt: true` (freiwillig): Jemand aus dem Team hat `handy` bzw. `email` dieser Meldung angesehen und bestätigt (`wer` nennen). Nur damit ersetzt eine Meldung aus Telefon, Homepage oder Kalender eine
+  vorhandene Handynummer oder trägt eine neue ein; ohne die Marke übernimmt die Basis sie nur, wenn dieselbe Nummer schon als Telefonnummer dieses Patienten dasteht, sonst bleibt sie ohne Wirkung.
+  Ältere Module, deren Knopf „beim Patienten speichern“ die Nummer als `telefon` und `handy` meldet, gehen weiter.
 
   Alles außer `format` und `patient` ist freiwillig; leere oder ungültige Werte ändern nichts. `anfordern: false` = gleich danach zurücknehmen. `anfordern: true` (jedes Modul, z. B. Dokumente
   mit einem Klick) fordert den Fragebogen „Versand und Einwilligung“ an; nur das Modul Fragebogen meldet dazu `anfrage: "erledigt"` bzw.
@@ -1683,6 +1752,21 @@ prüft jede Angabe und speichert nichts.
   `{"name", "login", "art": "mfa", "tag": "2027-02-08", "von": 450, "bis": 780, "platz": "Empfang"}` (Minuten seit Mitternacht).
 - `mindest` (darf fehlen): Mindestbesetzung `[{"art": "mfa", "name": "MFA", "zahl": 2}]`, `art` leer = alle zusammen.
 - Höchstens 512 KB und 3000 Zeilen je Ebene; ungültige Zeilen fallen weg, ein anderes `format` wird nicht gelesen.
+
+## Terminzeiten (Kalender → Basis)
+
+Das Modul Kalender meldet seine Terminzeiten, damit Praxis → Öffnungszeiten → Zeiten sie neben den Sprechzeiten zeigt. Geändert werden sie nur im
+Kalender (`/kalender/einstellungen?art=<kennung>#zeiten`). Datei `terminzeiten.json` im Ordner der Verbindung `arbeitsplatz` (0660, nur bei Änderung,
+über eine Zwischendatei). Nie Termine, Patienten oder freie Plätze:
+
+```json
+{"format": 1, "arten": [{"kennung": "akut", "name": "Akuttermin", "dauer": 5, "symbol": "thermometer", "farbe": 7,
+  "tage": {"mo": ["10:00-11:00"], "mi": ["08:00-09:00"]}}]}
+```
+
+- Nur Terminarten, die gerade angeboten werden. `dauer` in Minuten, `farbe` 1–20 (Farben der Personen), `symbol` aus `Symbole::ALLE`.
+- `tage`: Schlüssel `mo` … `so`, je Tag bis sechs Zeiträume; ein Tag ohne Termine fehlt.
+- Die Basis prüft jede Angabe (`core/php/Terminzeiten.php`), Unbekanntes lässt sie weg. Ohne Datei fehlt die Karte.
 
 ## Stand der Schließungen (Telefon, Homepage → Basis)
 

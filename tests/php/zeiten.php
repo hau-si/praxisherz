@@ -5,7 +5,7 @@ require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 require __DIR__ . '/verbindungen_hilfe.php';
 
-use Praxisherz\Core\{Schliessungsstand, StartSeite, Bereiche, Connections, FesteEintraege, Verzeichnis, Feiertage, Groups, Problem, Zeiten, ZeitenSeite};
+use Praxisherz\Core\{Schliessungsstand, StartSeite, Bereiche, Connections, FesteEintraege, Verzeichnis, Feiertage, Groups, Problem, Terminzeiten, Zeiten, ZeitenSeite};
 
 function test_verzeichnis(): void {
     $env = new Env();
@@ -104,6 +104,36 @@ function test_schliessungsstand(): void {
     $h = $seite->kalenderSeite([], null, null);
     check(str_contains($h, 'data-hoeren="/telefon/ansage-schliessung/' . $id . '.wav"') && str_contains($h, '<span>Homepage</span>') && str_contains($h, 'übertragen</span>'), 'Karte zeigt Telefonansage, Homepage und Google');
     Bereiche::$wurzel = null; Zeiten::$heute = null;
+}
+
+/** Karte „Terminzeiten“ aus dem Modul Kalender: nur anzeigen, jede Angabe geprüft. */
+function test_terminzeiten(): void {
+    $env = new Env();
+    $z = new Zeiten($env->db);
+    $ordner = $env->dir . '/terminzeiten';
+    mkdir($ordner);
+    Terminzeiten::$ordner = $ordner;
+    $schreiben = static function (mixed $d) use ($ordner): void { file_put_contents("$ordner/terminzeiten.json", is_string($d) ? $d : json_encode($d)); };
+    $seite = static function () use ($z): string { $s = new ZeitenSeite($z, 'tok'); $s->terminzeiten = Terminzeiten::lesen(); return $s->wocheSeite(null, null); };
+    check(Terminzeiten::lesen() === null && !str_contains($seite(), 'id="terminzeiten"'), 'ohne Datei keine Karte');
+    $schreiben(['format' => 1, 'arten' => [['kennung' => 'akut', 'name' => 'Akuttermin', 'dauer' => 5, 'symbol' => 'thermometer', 'farbe' => 7, 'tage' => ['mo' => ['10:00-11:00'], 'di' => ['10:00-11:00'], 'mi' => ['08:00-09:00']]],
+        ['kennung' => 'vorsorge', 'name' => '<b>Vorsorge</b>', 'dauer' => 30, 'symbol' => 'gibtesnicht', 'farbe' => 99, 'tage' => ['mo' => ['11:00-10:00', 'morgens', 7], 'xx' => ['08:00-09:00']]],
+        ['kennung' => '../weg', 'name' => 'Böse', 'dauer' => 5], ['kennung' => 'x', 'name' => '', 'dauer' => 5], ['kennung' => 'y', 'name' => 'Ohne Dauer', 'dauer' => '5']]]);
+    $a = Terminzeiten::lesen();
+    check(array_column($a, 'kennung') === ['akut', 'vorsorge'] && $a[1]['tage'] === [] && $a[1]['farbe'] === 0 && $a[1]['symbol'] === 'kalender', 'geprüft: ' . json_encode($a));
+    check(Terminzeiten::text($a[0]['tage']) === 'Mo, Di 10:00–11:00 · Mi 08:00–09:00', Terminzeiten::text($a[0]['tage']));
+    $h = $seite();
+    check(str_contains($h, 'id="terminzeiten"') && str_contains($h, 'href="/kalender/einstellungen?art=akut#zeiten"') && str_contains($h, '5 Min.') && str_contains($h, '30 Min.') && str_contains($h, 'noch keine Zeiten') && str_contains($h, 'Gespeichert nur im Kalender.'), 'Karte');
+    check(!str_contains($h, '<b>Vorsorge') && !str_contains($h, 'Böse') && !str_contains(strstr($h, 'id="terminzeiten"'), '<input') && !str_contains(strstr($h, 'id="terminzeiten"'), '<form'), 'nur Anzeige, nichts Fremdes');
+    foreach (['kaputt', ['format' => 2, 'arten' => []], ['format' => 1], '{"format":1,"arten":[],"x":"' . str_repeat('x', 70000) . '"}'] as $d) { $schreiben($d); clearstatcache(); check(Terminzeiten::lesen() === null, 'unbrauchbare Datei'); }
+    // Auf der echten Seite nur, wenn das Modul installiert ist
+    $schreiben(['format' => 1, 'arten' => [['kennung' => 'akut', 'name' => 'Akuttermin', 'dauer' => 5, 'symbol' => 'thermometer', 'farbe' => 7, 'tage' => ['mo' => ['10:00-11:00']]]]]);
+    [$browser] = admin_browser($env, 'anna');
+    check(!str_contains($browser->get('/verwaltung/zeiten?ansicht=woche')->body, 'id="terminzeiten"'), 'ohne Modul Kalender keine Karte');
+    $alle = json_decode((string)shell_exec(escapeshellarg(dirname(__DIR__, 2) . '/core/bin/praxisherz-modul-pruefen') . ' --alle --json ' . escapeshellarg(dirname(__DIR__, 2) . '/modules')), true);
+    $env->modules = Praxisherz\Core\Modules::fromArray(array_values(array_filter($alle['modules'], static fn(array $m): bool => $m['module']['id'] === 'kalender')));
+    check(str_contains($browser->get('/verwaltung/zeiten?ansicht=woche')->body, 'Mo 10:00–11:00'), 'mit Modul Kalender');
+    Terminzeiten::$ordner = null;
 }
 
 function test_feiertage(): void {

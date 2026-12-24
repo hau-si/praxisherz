@@ -11,7 +11,7 @@ final class RechnungMail {
     /** Zeichen des SMS-Passworts: ohne leicht verwechselbare (0/o, 1/l/i). */
     public const ZEICHEN = 'abcdefghjkmnpqrstuvwxyz23456789';
     public const LAENGE = 12;
-    public const WEGE = ['sms' => 'Zufälliges Passwort per SMS (zweiter Weg, empfohlen)', 'birthdate' => 'Geburtsdatum des Patienten (TTMMJJJJ)'];
+    public const WEGE = ['sms' => 'Zufälliges Passwort per SMS (zweiter Weg, empfohlen)', 'birthdate' => 'Geburtsdatum des Patienten, TTMMJJJJ (schützt nicht vor Personen, die es kennen)'];
     public const FORMEN = ['pdf' => 'Verschlüsseltes PDF (Passwort bei jedem Öffnen)', 'zip' => 'Passwortgeschützte ZIP-Datei (das PDF darin ist frei und lässt sich weiterleiten)'];
     private const PAUSE = 60;
 
@@ -190,7 +190,7 @@ final class RechnungMail {
             $text = 'Rechnung ' . $nummer . ' wurde verschlüsselt per E-Mail verschickt.';
             if ($weg === 'birthdate') return ['status' => 'sent', 'weg' => $weg, 'message' => $text . ' Passwort: Geburtsdatum des Patienten (TTMMJJJJ).'];
             try {
-                ($this->sms)(self::handy($handy), $this->praxis() . ': Das Passwort für Ihre Rechnung per E-Mail lautet ' . $passwort);
+                ($this->sms)(self::handy($handy), $this->praxis() . ': Ihr Passwort lautet ' . $passwort);
             } catch (\Throwable $fehler) {
                 $this->db->query("UPDATE invoice_inbox SET mail_status='unknown' WHERE id=?", [$inboxId]);
                 $warum = $fehler instanceof Problem || $fehler instanceof \InvalidArgumentException || $fehler instanceof \RuntimeException ? ' (' . mb_substr($fehler->getMessage(), 0, 160) . ')' : '';

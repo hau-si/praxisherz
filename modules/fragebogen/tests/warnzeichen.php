@@ -142,6 +142,22 @@ check(Einladungen::eins($o['id']) !== null && str_contains($seite('/fragebogen/?
 $db->exec('UPDATE einladungen SET warn = 2, warn_von = \'x\', warn_zeit = 1 WHERE warn = 1');
 check(str_contains($seite('/fragebogen/?warn=1', 'lesen'), 'Zurzeit ist kein Warnzeichen offen.'), 'Link von der Startseite, jemand war schneller');
 
+// ---- Zeichen, die nur die Praxis warnen, zählen dort wie jedes andere: rot, „Jetzt wichtig“, nie gelöscht vor „Gesehen“ -------------------------------
+$kurz = Boegen::fuerPatient(array_column(Boegen::alle(), null, 'muster')['kurzandere']['daten'], 'm', 50);
+$nr = static fn(string $id, string $wort): int => (int)array_key_first(array_filter(array_column(array_column($kurz['bausteine'], null, 'id')[$id]['optionen'], 'text'), static fn($t) => str_contains($t, $wort)));
+$o = $da('Praxis', ['anjetzt' => [$nr('anjetzt', 'Andere Luftnot'), $nr('anjetzt', 'Lähmung')], 'anheute' => [$nr('anheute', 'kaum trinken')], 'anworum' => 0, 'anseit' => 0, 'anstark' => 0, 'anwunsch' => [0], 'anzeit' => [0]], '1970-04-01', [], $kurz);
+check((int)$o['warn'] === 1 && Warnzeichen::text($k, $o) === 'Andere Luftnot; Plötzliche Lähmung, Sprach- oder Sehstörung; Ich kann kaum trinken', 'nur Praxis: ' . Warnzeichen::text($k, $o));
+$h = Einladungen::hinweise('/fragebogen')[0];
+check($h['stufe'] === 'err' && ($h['vorrang'] ?? false) === true && $h['titel'] === 'Fragebogen: 1 mit Warnzeichen', 'Startseite „Jetzt wichtig“');
+check(str_starts_with(Boegen::akteText($kurz, Einladungen::antworten($k, $o), 'Kurzfragebogen'), 'WARNZEICHEN: ANDERE LUFTNOT; PLÖTZLICHE LÄHMUNG'), 'Kurzfassung in der Akte');
+Einladungen::abgelegt($o['id'], 'automatisch', '');
+$db->exec("UPDATE einladungen SET abgelegt = 1 WHERE id = '{$o['id']}'");
+Einladungen::aufraeumen(time() + 400 * 86400);
+check(Einladungen::eins($o['id']) !== null, 'auch nach allen Fristen noch da');
+Warnzeichen::gesehen($o['id'], 'Dr. Erika Beispiel');
+Einladungen::aufraeumen(time() + 86401);
+check(Einladungen::eins($o['id']) === null, 'erst nach „Gesehen“ gilt die Frist');
+
 // ---- Update von Fassung 20 ---------------------------------------------------------------------------------------------------------------
 $da('Alt', ['luft' => 'ja']); $da('Neben', ['luft' => 'nein']); $da('Selbst', ['luft' => 'ja']); $da('Team', ['luft' => 'ja']);
 $db->exec("UPDATE einladungen SET status = 'abgelegt', abgelegt = " . time() . ", abgelegt_von = 'automatisch' WHERE name = 'Max Selbst'");

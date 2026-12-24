@@ -1,9 +1,21 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
-## 0.1.0-beta.111
+## 0.1.0-beta.112
 
 - Nur die automatische Prüfung: Der Test sucht sich für die nachgestellte Übersetzung einen wirklich freien Netzwerk-Port und versucht es bei einem belegten erneut. Vorher konnte er zufällig scheitern
   und eine Veröffentlichung aufhalten. Am Modul selbst ändert sich nichts.
+
+## 0.1.0-beta.111
+
+- **Fragebögen liegen verschlüsselt auf dem Webspace und öffnen sich erst mit dem richtigen Geburtsdatum.** Vorher steht dort nur „Fragebogen Ihrer Praxis“. Nach fünf falschen Versuchen kommt der Rat, die Praxis anzurufen;
+  der Link bleibt gültig. Keine Sperre bei Lehrpraxis, Vertretungsanfragen, festen Links, Bewertung und „Stimmen Ihre Daten?“. Früher verschickte Links gelten weiter.
+- **„Geburtsdatum ändern und neu schicken“** an der offenen Einladung, mit demselben Link. Fehlt das Datum beim Schicken, steht ein Hinweis unter den Patientenfeldern.
+- **Kurzfragebögen:** Der Patient wird nur noch bei Schmerz oder Druck in der Brust und bei starker, plötzlicher Luftnot sofort gewarnt. Alle anderen Warnzeichen warnen nur die Praxis, dort weiter rot und dringend.
+  Neu ist die Antwort „Andere Luftnot“ (nur Praxis). Vorhandene Kurzfragebögen werden angepasst, selbst geänderte Antworten nicht. Im Editor gibt es je Antwort drei Stufen.
+- Geht ein Bogen an eine Nummer oder E-Mail-Adresse, die nicht beim Patienten steht, zeigt er nichts schon Gespeichertes. Neue Kontaktdaten und Einwilligungen daraus gelten erst nach „Geklärt – übernehmen“.
+- Einladungen nennen weder Titel noch Anlass des Bogens. Am festen Link sind angefangene Antworten nur noch einen Tag gemerkt.
+- Braucht den Briefkasten 0.1.0-beta.30; mit einem älteren gehen Einladungen wie bisher hinaus, mit Hinweis.
+- Ein Geburtsdatum ist kein Passwort; mehr Schutz gibt der SMS-Code. Übersetzungen nicht gegengelesen. Nicht auf einem echten Webspace, Handy oder Tablet geprüft.
 
 ## 0.1.0-beta.110
 

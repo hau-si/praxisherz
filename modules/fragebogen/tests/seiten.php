@@ -57,8 +57,14 @@ check(str_contains(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', ['akt
 check(str_contains(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$bogen]), ['HTTP_SEC_FETCH_SITE' => 'cross-site']), '#CODE=403'), 'POST von fremder Seite');
 $o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$bogen, 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01']));
 check(str_contains(ort($o), 'fehler=') && (int)db($dir)->query('SELECT COUNT(*) FROM einladungen')->fetchColumn() === 0, 'Einladen ohne Recht');
+$o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$bogen, 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-02-31', 'weg' => 'qr']));
+check(str_contains(urldecode(ort($o)), 'Geburtsdatum'), 'ungültiges Geburtsdatum');
 $o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$bogen, 'name' => 'Max Mustermann', 'geburtsdatum' => '', 'weg' => 'qr']));
-check(str_contains(urldecode(ort($o)), 'Geburtsdatum'), 'Geburtsdatum Pflicht');
+$e = db($dir)->query('SELECT * FROM einladungen')->fetch();
+check(str_contains(ort($o), 'ok=eingeladen') && $e['geburtsdatum'] === '' && json_decode($e['fest'], true)['geb_fehlt'] === true, 'ohne Geburtsdatum: geht hinaus, vermerkt');
+check(str_contains(aufruf($dir, '/fragebogen/', 'einladen'), 'data-fb-geb-fehlt hidden'), 'Hinweis unter den Feldern (fragebogen.js blendet ihn ein)');
+check(str_contains(aufruf($dir, '/fragebogen/?reiter=verschickt&id=' . $e['id'], 'einladen'), 'Ohne Geburtsdatum verschickt: Wer den Link hat, kann den Bogen öffnen'), 'Hinweis an der Einladung');
+db($dir)->exec('DELETE FROM einladungen');
 $o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$bogen, 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'weg' => 'sms']));
 check(str_contains(urldecode(ort($o)), 'Handynummer'), 'SMS ohne Nummer');
 $o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$bogen, 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'telefon' => '0170 1234567', 'weg' => 'qr']));
@@ -154,7 +160,7 @@ check(($lehrLesen()['daten']['anrede'] ?? '') === 'du' && str_contains($lehrSeit
 $kurzB = static function () use ($dir): array { $b = db($dir)->query("SELECT * FROM boegen WHERE muster = 'kurzatem'")->fetch(); $b['daten'] = json_decode($b['daten'], true); return $b; };
 $kb = $kurzB();
 $o = aufruf($dir, '/fragebogen/vorlagen?id=' . $kb['id'], 'vorlagen');
-check(str_contains($o, 'fb-freigabe') && str_contains($o, 'fachliche Freigabe') && str_contains($o, 'name="kurzbogen" value="1" checked') && str_contains($o, 'name="link_tage" min="1" max="90" value="2"') && str_contains($o, '"stopp":{"112":'), 'Kurzfragebogen im Editor');
+check(str_contains($o, 'fb-freigabe') && str_contains($o, 'fachliche Freigabe') && str_contains($o, 'wer gewarnt wird: Patient und Praxis oder nur die Praxis') && str_contains($o, 'name="kurzbogen" value="1" checked') && str_contains($o, 'name="link_tage" min="1" max="90" value="2"') && str_contains($o, '"stopp":{"112":'), 'Kurzfragebogen im Editor');
 check(preg_match('~<li class="fb-aus">(?:(?!</li>).)*Kurzfragebogen: Husten(?:(?!</li>).)*fachliche Freigabe~s', aufruf($dir, '/fragebogen/vorlagen', 'vorlagen')) === 1, 'in der Liste ausgeschaltet, mit Hinweis auf die Freigabe');
 aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-speichern', 'id' => (string)$kb['id'], 'version' => (string)$kb['version'], 'titel' => $kb['titel'], 'kurz' => $kb['kurz'], 'aktiv' => '1', 'akte' => '1', 'kurzbogen' => '1', 'link_tage' => '3',
     'kuerzel' => $kb['daten']['kuerzel'], 'einleitung' => $kb['daten']['einleitung'], 'symbol' => $kb['daten']['symbol'], 'daten' => json_encode(['bausteine' => $kb['daten']['bausteine']], JSON_UNESCAPED_UNICODE)]));
@@ -253,7 +259,7 @@ $h = json_decode(explode("\n#CODE", aufruf($dir, '/fragebogen/hinweise', 'lesen'
 check(count($h) === 1 && $h[0]['zahl'] === 1 && !str_contains(json_encode($h), 'Muster'), 'Hinweis ohne Namen');
 check(json_decode(explode("\n#CODE", aufruf($dir, '/fragebogen/hinweise', 'einladen'))[0], true)['hinweise'] === [], 'Hinweis nur mit „lesen“');
 $o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'ablegen', 'id' => $id, 'kontext' => 'ctx1']));
-check(str_contains(urldecode(ort($o)), 'Geburtsdatum passt nicht'), 'Ablegen gesperrt bei falschem Geburtsdatum');
+check(str_contains(urldecode(ort($o)), 'erst das Geburtsdatum prüfen'), 'Ablegen gesperrt bei falschem Geburtsdatum');
 $o = aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $id, 'lesen');
 check(str_contains($o, 'name="und" value="ablegen" hidden data-fb-frei-ablegen data-pid="p1"') && str_contains($o, 'Geprüft – freigeben und ablegen'), 'Freigeben und ablegen in einem Klick angeboten');
 // freigeben und ablegen: ohne gültigen Kontext freigegeben, aber nicht abgelegt (gleiche Prüfungen wie „In T2med ablegen“)
@@ -378,6 +384,18 @@ check(str_contains(ort(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $
     && db($dir)->query("SELECT telefon FROM einladungen WHERE id = '$nt'")->fetchColumn() === '0170 1234567' && count($nachricht()) === $vor + 1, 'Nummer gespeichert und SMS verschickt');
 $o = aufruf($dir, '/fragebogen/?reiter=verschickt&id=' . $nt, 'einladen');
 check(!str_contains($o, 'SMS: Handynummer eintragen') && str_contains($o, 'Per SMS</button>'), 'danach genügt ein Klick');
+// Patient meldet, sein Geburtsdatum werde nicht angenommen: ein Knopf an der Einladung; ohne Briefkasten geändert, aber noch nicht verschickt
+db($dir)->exec("UPDATE einladungen SET wege = 'qr,sms' WHERE id = '$nt'");
+$o = aufruf($dir, '/fragebogen/?reiter=verschickt&id=' . $nt, 'einladen');
+check(str_contains($o, 'Geburtsdatum ändern und neu schicken') && str_contains($o, 'Ändern und per SMS schicken') && str_contains($o, 'Nur ändern') && str_contains($o, 'auch in T2med und im Verzeichnis (Praxis → Patienten)'), 'Geburtsdatum ändern an der Einladung');
+$gd = (string)db($dir)->query("SELECT geburtsdatum FROM einladungen WHERE id = '$nt'")->fetchColumn();
+$aendern = static fn(string $g, string $recht = 'einladen'): string => urldecode(ort(aufruf($dir, '/fragebogen/', $recht, 'mitarbeiter', $post(['aktion' => 'geb-aendern', 'id' => $nt, 'geburtsdatum' => $g, 'weg' => 'sms']))));
+$vor = count($nachricht());
+check(str_contains($aendern($gd), 'steht schon an der Einladung') && str_contains($aendern(''), 'gültiges Geburtsdatum') && str_contains($aendern('1971-05-02', 'lesen'), 'fehler='), 'gleiches, leeres Datum und ohne Recht: abgelehnt');
+check(str_contains($x = $aendern('1971-05-02'), 'noch nicht im Briefkasten') && !str_contains($x, '1971') && count($nachricht()) === $vor, 'Briefkasten nicht erreichbar: gemerkt, aber nicht verschickt: ' . $x);
+check(db($dir)->query("SELECT geburtsdatum || status FROM einladungen WHERE id = '$nt'")->fetchColumn() === '1971-05-02neu' && str_contains($o = aufruf($dir, '/fragebogen/?reiter=verschickt&id=' . $nt, 'einladen'), 'Geburtsdatum geändert heute')
+    && str_contains($o, 'berichtigen, sonst lässt sich der Bogen'), 'geändert; Hinweis auf T2med und Verzeichnis bleibt stehen');
+db($dir)->exec("UPDATE einladungen SET geburtsdatum = '$gd', status = 'offen', fest = '' WHERE id = '$nt'");
 // SMS und E-Mail nicht eingerichtet: überall derselbe Grund mit vollem Weg, für andere „Bitte den Admin fragen“
 $verb = (string)file_get_contents("$dir/verbindungen/fragebogen.json");
 file_put_contents("$dir/verbindungen/fragebogen.json", json_encode(['nachrichten' => ['ausgang' => "$dir/ausgang", 'sms' => false, 'mail' => false]] + json_decode($verb, true)));
@@ -711,9 +729,13 @@ $o = $foListe();
 check(str_contains($o, 'name="vorschlag"') && !str_contains($o, 'weicht ab') && !str_contains($foListe($foId), 'name="kontakt"'), 'gleiche Adresse: weiter ein Klick');
 $foNeu('fremd@example.org');
 $foPost = static fn(array $m = []) => ort(aufruf($dir, '/fragebogen/', 'einladen,lesen', 'mitarbeiter', $post($m + ['aktion' => 'fest-zuordnen', 'id' => $foId, 'name' => 'Frieda Neuling', 'geburtsdatum' => '1990-05-04', 'nummer' => '99'])));
-check(str_contains($foPost(), 'ok=zugeordnet-ohne') && str_contains(aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $foId, 'einladen,lesen'), 'wurden nicht übernommen'), 'ohne Haken zugeordnet: Kontakt nicht übernommen, steht am Bogen');
+check(str_contains($foPost(), 'ok=zugeordnet-ohne') && str_contains(aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $foId, 'einladen,lesen'), 'noch nicht übernommen'), 'ohne Haken zugeordnet: Kontakt nicht übernommen, steht am Bogen');
+$foFest = static fn(): array => (array)json_decode((string)db($dir)->query("SELECT fest FROM einladungen WHERE id = '$foId'")->fetchColumn(), true);
+$foKlar = static fn(string $rechte) => urldecode(ort(aufruf($dir, '/fragebogen/', $rechte, 'mitarbeiter', $post(['aktion' => 'kontakt-bestaetigen', 'id' => $foId]))));
+check(str_contains(aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $foId, 'einladen,lesen'), 'value="kontakt-bestaetigen"') && str_contains($foKlar('einladen'), 'Recht') && ($foFest()['kontakt'] ?? '') === 'nein', 'Bestätigen nur mit „lesen“');
+check(str_contains($foKlar('einladen,lesen'), 'ok=kontakt-geklaert') && !isset($foFest()['kontakt']) && $foFest()['muendlich'] === true && !str_contains(aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $foId, 'einladen,lesen'), 'noch nicht übernommen'), 'vom Team geklärt');
 $foNeu('fremd@example.org');
-check(str_ends_with($foPost(['kontakt' => '1']), 'ok=zugeordnet') && !str_contains(aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $foId, 'einladen,lesen'), 'wurden nicht übernommen'), 'mit Haken');
+check(str_ends_with($foPost(['kontakt' => '1']), 'ok=zugeordnet') && !str_contains(aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $foId, 'einladen,lesen'), 'noch nicht übernommen'), 'mit Haken');
 db($dir)->exec("DELETE FROM einladungen WHERE id = '$foId'");
 
 // Handynummer und Adresse eines Heims: steht vor dem Schicken da; ohne diese Rückfrage geht nichts hinaus

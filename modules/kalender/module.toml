@@ -1,0 +1,75 @@
+# Kalender: Termine der Praxis je Terminart. Stufe 1: nur für das Team, mitgeliefert ist die Terminart „Akuttermin“ (ohne Zeiten).
+# Zeiten und Dauer führt allein dieses Modul; Praxis → Öffnungszeiten zeigt sie nur an (terminzeiten.json, Verbindung „arbeitsplatz“).
+
+[module]
+id = "kalender"
+name = "Kalender"
+version = "0.1.0-beta.1"
+core_api = "19"
+description = "Termine der Praxis: Akuttermine und andere Terminarten vergeben, verlegen und absagen, mit Tagesliste, Bestätigung per SMS und Schutz vor doppelter Vergabe."
+
+[system]
+packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring"]
+user = "ph-kalender"
+data = "/var/lib/praxisherz/kalender"
+
+[web]
+path = "/kalender"
+upstream = "unix:/run/praxisherz/kalender/web.sock"
+protocol = "fastcgi"
+entry = "public/index.php"
+einstellungen = "/einstellungen"
+hinweise = true
+# Antwortet der Patientenkarte (POST <pfad>/patient-karte): kommende Termine des Patienten.
+patient = true
+
+[[rights]]
+id = "kalender"
+label = "Kalender: Termine sehen, vergeben, verlegen und absagen"
+mfa = true
+
+[[rights]]
+id = "absagen_alle"
+label = "Kalender: allen Patienten eines Tages absagen"
+
+[[rights]]
+id = "einstellen"
+label = "Kalender: Terminarten, Zeiten, Dauer und Anlässe ändern"
+
+[[connections]]
+id = "zeiten"
+purpose = "Schließungen, Feiertage und Sprechzeiten aus Praxis → Öffnungszeiten: Dann gibt es keine Termine"
+required = false
+
+[[connections]]
+id = "arbeitsplatz"
+purpose = "Terminzeiten je Terminart an die Basis geben (Anzeige unter Praxis → Öffnungszeiten, ohne Patienten)"
+required = false
+
+[[connections]]
+id = "nachrichten"
+purpose = "SMS mit Tag und Uhrzeit des Termins an Patienten, nie mit dem Anlass"
+required = false
+
+[[connections]]
+id = "patienten"
+purpose = "Patient und Handynummer aus dem Verzeichnis der Basis lesen; vom Team bestätigte Handynummern dorthin melden"
+required = false
+
+[[connections]]
+id = "texte"
+purpose = "Was Nachrichten nennen dürfen und die Dauer von „Rückgängig“ (Praxis → Texte und Signatur)"
+required = false
+
+[backup]
+paths = ["/var/lib/praxisherz/kalender"]
+
+[setup]
+overview = "bin/setup-overview"
+
+[hooks]
+install = "bin/install"
+update = "bin/update"
+remove = "bin/remove"
+busy = "bin/busy"
+health = "bin/health"

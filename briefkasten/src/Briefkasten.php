@@ -7,8 +7,8 @@ final class Fehler extends \RuntimeException {}
 /**
  * Briefkasten für Fragebögen (Modul „Fragebogen“ von Praxisherz). Liegt auf einer eigenen Subdomain der Praxis und kennt keine
  * Patientendaten im Klartext:
- *  - Der Praxisserver legt Einladungen ab (Kennung, Ablauf, öffentlicher Schlüssel nur für diese Einladung, Aufbau des Fragebogens,
- *    ggf. Prüfwert des SMS-Codes) und holt die Antworten ab (POST /v1/abgleich, HMAC-unterschrieben, ausgehend vom Praxisserver).
+ *  - Der Praxisserver legt Einladungen ab (Kennung, Ablauf, ggf. Prüfwert des SMS-Codes und den Fragebogen als verschlüsseltes Paket mit dem
+ *    öffentlichen Schlüssel für die Antwort; der Schlüssel dazu steht nur im Link hinter „#“ und kommt nie hierher) und holt die Antworten ab (POST /v1/abgleich, HMAC-unterschrieben, ausgehend vom Praxisserver).
  *  - Der Browser des Patienten verschlüsselt seine Antworten (ECDH P-256, HKDF-SHA-256, AES-256-GCM). Hier liegt nur Geheimtext.
  *  - Nach der Quittung des Praxisservers wird alles gelöscht; Einladungen enden mit ihrem Ablauf, nicht abgeholte Antworten nach 30 Tagen.
  *  - Tablet in der Praxis (/t/<id>): Der Praxisserver legt für ein gekoppeltes Tablet einen Auftrag ab („diesen Fragebogen zeigen“).
@@ -28,6 +28,7 @@ final class Briefkasten {
     public const SMS_VERSUCHE = 5;
     public const ANTWORT_MAX = 400000;      // Zeichen des Geheimtexts (Unterschriften als Bild)
     public const BOGEN_MAX = 600000;      // mit Sprachfassungen
+    public const UMSCHLAG_MAX = 900000;     // Zeichen des Geheimtexts eines verschlüsselten Fragebogens (auf feste Stufen aufgefüllt)
     public const AUFBEWAHREN = 30 * 86400;  // nicht abgeholte Antworten
     public const EINLADUNGEN_MAX = 5000;
     public const TABLETS_MAX = 20;
@@ -132,6 +133,22 @@ final class Briefkasten {
         return base64_encode($der);
     }
 
+    /**
+     * Verschlüsselter Fragebogen {v: 2, kopf: {iv, ct}, iv, ct}: nur die Form prüfen, lesen kann ihn erst der Browser mit dem Schlüssel aus dem Link. Ob dazu auch das
+     * Geburtsdatum nötig ist, steht verschlüsselt im Kopf – hier sieht jedes Paket gleich aus.
+     */
+    private static function umschlagPruefen(mixed $p): array {
+        if (!is_array($p) || ($p['v'] ?? null) !== 2) throw new Fehler('Fragebogen ungültig oder zu groß.');
+        return ['v' => 2, 'kopf' => self::teilPruefen($p['kopf'] ?? null, 4000)] + self::teilPruefen($p, self::UMSCHLAG_MAX);
+    }
+    /** @return array{iv:string, ct:string} */
+    private static function teilPruefen(mixed $p, int $max): array {
+        $iv = is_array($p) && is_string($p['iv'] ?? null) ? base64_decode($p['iv'], true) : false;
+        $ct = is_array($p) && is_string($p['ct'] ?? null) && strlen($p['ct']) <= $max ? base64_decode($p['ct'], true) : false;
+        if ($iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17) throw new Fehler('Fragebogen ungültig oder zu groß.');
+        return ['iv' => base64_encode($iv), 'ct' => base64_encode($ct)];
+    }
+
     /** Verschlüsseltes Paket prüfen und in Normalform bringen (Fassung 1: P-256; Fassung 2: X25519 + ML-KEM-768); null = unvollständig. */
     private function paketPruefen(mixed $p, int $max): ?array {
         if (!is_array($p)) return null;
@@ -173,10 +190,19 @@ final class Briefkasten {
                 $ablauf = (int)($e['ablauf'] ?? 0);
                 if ($ablauf <= $jetzt || $ablauf > $jetzt + 120 * 86400) throw new Fehler('Ablauf der Einladung ungültig.');
                 $inhalt = $e['inhalt'] ?? null;
-                if (!is_array($inhalt) || !is_array($inhalt['bogen'] ?? null)) throw new Fehler('Fragebogen fehlt.');
-                $json = (string)json_encode(['praxis' => mb_substr((string)($inhalt['praxis'] ?? ''), 0, 120), 'titel' => mb_substr((string)($inhalt['titel'] ?? ''), 0, 120), 'bogen' => $inhalt['bogen']],
-                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-                if (strlen($json) > self::BOGEN_MAX) throw new Fehler('Fragebogen zu groß.');
+                if (!is_array($inhalt)) throw new Fehler('Fragebogen fehlt.');
+                $praxis = mb_substr((string)($inhalt['praxis'] ?? ''), 0, 120);
+                if (isset($inhalt['paket'])) {
+                    // Verschlüsselt: Titel, Fragen und Schlüssel für die Antwort stehen nur im Paket. Was sonst mitkäme, wird nicht gespeichert.
+                    $json = (string)json_encode(['praxis' => $praxis, 'paket' => self::umschlagPruefen($inhalt['paket'])], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                    $schluessel = '';
+                } else {
+                    // „Stimmen Ihre Daten?“ (sagt nur die Art) und Einladungen aus der Zeit, als dieser Briefkasten noch keine Umschläge kannte
+                    if (!is_array($inhalt['bogen'] ?? null)) throw new Fehler('Fragebogen fehlt.');
+                    $json = (string)json_encode(['praxis' => $praxis, 'titel' => mb_substr((string)($inhalt['titel'] ?? ''), 0, 120), 'bogen' => $inhalt['bogen']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                    if (strlen($json) > self::BOGEN_MAX) throw new Fehler('Fragebogen zu groß.');
+                    $schluessel = self::schluesselPruefen($e['schluessel'] ?? null);
+                }
                 $sms = (string)($e['sms'] ?? '');
                 if ($sms !== '' && (!str_starts_with($sms, '$2y$') && !str_starts_with($sms, '$argon2') || strlen($sms) > 200)) throw new Fehler('Prüfwert des SMS-Codes ungültig.');
                 $alt = $this->pdo->prepare('SELECT eingegangen FROM einladungen WHERE id = ?');
@@ -185,7 +211,7 @@ final class Briefkasten {
                 if ($war !== false && (int)$war > 0) continue;                        // schon beantwortet: nicht überschreiben
                 if ($war === false && ++$anzahl > self::EINLADUNGEN_MAX) throw new Fehler('Zu viele offene Einladungen im Briefkasten.');
                 $this->pdo->prepare('INSERT OR REPLACE INTO einladungen (id, inhalt, schluessel, ablauf, sms, versuche, eingegangen, erstellt) VALUES (?, ?, ?, ?, ?, 0, 0, ?)')
-                    ->execute([$e['id'], $json, self::schluesselPruefen($e['schluessel'] ?? null), $ablauf, $sms, $jetzt]);
+                    ->execute([$e['id'], $json, $schluessel, $ablauf, $sms, $jetzt]);
             }
             $this->tabletsAbgleichen($d, $jetzt);
             $this->umfrageAbgleichen($d);
@@ -225,6 +251,7 @@ final class Briefkasten {
             'feste' => (object)array_column($this->pdo->query('SELECT id, stand FROM feste')->fetchAll(), 'stand', 'id'), 'feste_antworten' => $feste, 'feste_mehr' => $festeMehr,
             // Erinnerungen mit einem Klick abbestellen (/a/<Kennung>); fehlt das Feld, verschickt der Praxisserver keine
             'abbestellt' => array_map(static fn(array $a): array => ['id' => $a['id'], 'stand' => $a['stand'], 'zeit' => (int)$a['zeit']], $this->pdo->query('SELECT id, stand, zeit FROM abbestellt ORDER BY zeit LIMIT 500')->fetchAll()),
+            'umschlag' => true,     // nimmt Fragebögen verschlüsselt an; fehlt das Feld, hält der Praxisserver verschlüsselte Einladungen zurück
             'abrechnung' => true,   // dort auch mit dem Einwilligungstext der Verrechnungsstelle (größerer Auftrag)
             'versicherung' => true, // fragt dort nach der Versicherung, danach nur bei „Privat“ nach Rechnungsweg und Verrechnungsstelle
             'daten' => true];       // kann die Seite „Stimmen Ihre Daten?“ (/d/<id>); fehlt das Feld, bietet der Praxisserver sie nicht an
@@ -588,9 +615,11 @@ final class Briefkasten {
                     'fehler' => $rest > 0 ? 'Der Code stimmt nicht. Noch ' . $rest . ($rest === 1 ? ' Versuch.' : ' Versuche.') : 'Der Code wurde zu oft falsch eingegeben. Bitte wenden Sie sich an Ihre Praxis.']];
             }
         }
+        $rest = ['ablauf' => (int)$e['ablauf'], 'ticket' => $this->ticket($id, $jetzt), 'bits' => self::BITS];
+        // Verschlüsselt: ob die Bewertung geöffnet ist, sagt „bewertung“; der Browser bietet sie danach an
+        if (isset($inhalt['paket'])) return [200, ['praxis' => (string)($inhalt['praxis'] ?? ''), 'paket' => $inhalt['paket'], 'bewertung' => $this->umfrage() !== null] + $rest];
         $inhalt = $this->bewertungAnbieten($inhalt);
-        return [200, ['praxis' => (string)($inhalt['praxis'] ?? ''), 'titel' => (string)($inhalt['titel'] ?? ''), 'bogen' => $inhalt['bogen'] ?? [], 'schluessel' => $e['schluessel'],
-            'ablauf' => (int)$e['ablauf'], 'ticket' => $this->ticket($id, $jetzt), 'bits' => self::BITS]];
+        return [200, ['praxis' => (string)($inhalt['praxis'] ?? ''), 'titel' => (string)($inhalt['titel'] ?? ''), 'bogen' => $inhalt['bogen'] ?? [], 'schluessel' => $e['schluessel']] + $rest];
     }
 
     /** Verschlüsselte Antwort annehmen (einmal je Einladung). @return array{0:int, 1:array} */

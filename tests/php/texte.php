@@ -38,6 +38,8 @@ $wirft(fn() => $t->festSpeichern('rechnung_mail', "Rechnung {{passwort}}", '{{pa
 $t->festSpeichern('rechnung_mail', "Rechnung\r\nBcc: x", 'Hallo, {{passwort}}');
 check($t->fest('rechnung_mail') === ['betreff' => 'Rechnung Bcc: x', 'text' => 'Hallo, {{passwort}}', 'eigen' => true], 'Betreff einzeilig');
 $t->festZuruecksetzen('rechnung_mail');
+foreach (['fragebogen_sms', 'fragebogen_mail'] as $f) check(!preg_match('/Termin|„/u', $t->fest($f)['text'] . $t->fest($f)['betreff']) && str_contains(Texte::FEST[$f]['hinweis'], 'Namen des Fragebogens'), "Einladung neutral: $f");
+check(Texte::BEISPIELE['fragebogen'][1] === 'den Fragebogen', 'Vorschau ohne Namen des Bogens');
 check(!$t->fest('rechnung_mail')['eigen'], 'Vorgabe wiederhergestellt');
 $wirft(fn() => $t->signaturSpeichern(str_repeat('x', 1001)), 'Signatur zu lang');
 
@@ -154,7 +156,7 @@ check($modul()->signatur() === "Mit freundlichen Grüßen\nIhr Praxisteam", 'Sig
 file_put_contents($env->dir . '/modul/telefon.json', json_encode(['texte' => ['signatur' => 'Ihr Team', 'uebernommen' => ['telefon'], 'fest' => ['fragebogen_sms' => ['betreff' => '', 'text' => 'Los: {{link}} {{praxis}}']]] + $paket]));
 $m = $modul();
 check($m->texteUebernommen() && $m->signatur() === 'Ihr Team' && $m->festerText('fragebogen_sms', ['link' => 'https://example.org/f/1'])['text'] === 'Los: https://example.org/f/1 Praxis Beispiel', 'aus der Verbindung, Praxisname auch im Hintergrund');
-check($m->textEinsetzen('{{anrede}}, am {{datum}}{{praxis_telefon_satz}} , {{medikamente}}.', ['anrede' => 'Guten Tag {{praxis}}']) === 'Guten Tag {{praxis}}, am ' . date('d.m.Y') . ' (030 000000),.', 'ein Durchgang, leere fallen weg: ' . $m->textEinsetzen('{{anrede}}, am {{datum}}{{praxis_telefon_satz}} , {{medikamente}}.', ['anrede' => 'Guten Tag {{praxis}}']));
+check($m->textEinsetzen('{{anrede}}, am {{datum}}{{praxis_telefon_satz}} , {{medikamente}}.', ['anrede' => 'Guten Tag {{praxis}}']) === 'Guten Tag {{praxis}}, am ' . date('d.m.Y') . ' (030 000000).', 'ein Durchgang, leere fallen weg: ' . $m->textEinsetzen('{{anrede}}, am {{datum}}{{praxis_telefon_satz}} , {{medikamente}}.', ['anrede' => 'Guten Tag {{praxis}}']));
 check(str_contains($m->festerText('dokument_mail', ['anhang' => 'A', 'passwort' => 'P'])['text'], "unserer Praxis. A\n\nP\n\nBitte"), 'fester Text ohne eigenen: Vorgabe');
 check(!str_contains($m->festerText('fragebogen_sms', ['link' => 'https://example.org/f/' . str_repeat('x', 280)])['text'], 'Los:'), 'eigener Text würde zu lang: Vorgabe statt abgeschnittenem Link');
 check(!$m->darfTexte() && $modul(['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['apps' => [], 'basis' => ['texte']]))])->darfTexte(), 'Recht zum Ändern');

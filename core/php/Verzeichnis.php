@@ -827,7 +827,80 @@ final class Verzeichnis {
         return '';
     }
 
-    /** Herkunft je Feld (email, handy, wunsch, einw): [Quelle, Zeit]. */
+    /** Von hier kommen Angaben, die niemand in der Praxis angesehen hat: Wer Name und Geburtsdatum kennt, kann dort jede Nummer eintragen. */
+    public const UNGEPRUEFT = ['telefon', 'fragebogen', 'homepage', 'kalender'];
+
+    /**
+     * Ist das seine hinterlegte Nummer? Einzige Regel für alles, was an eine Nummer geht: verglichen wird die Nummer, an die gesendet wird, mit Handy und Telefonnummern des
+     * Patienten – aus T2med, von Hand oder vom Team bestätigt. Nur aus einem Anliegen oder Fragebogen genügt nicht, die Nummer eines Heims oder einer Person, der er die
+     * Auskunft entzogen hat, auch nicht. false ⇒ nur der neutrale Text (Texte::NEUTRAL), ohne Anrede und Namen.
+     */
+    public static function seineNummer(?array $e, string $nummer): bool {
+        $vw = self::einstellungen()['ortsvorwahl'];
+        $k = (string)self::schluessel($nummer, $vw);
+        if ($k === '' || !($e = self::fuerKontakt($e))) return false;
+        $gleich = static fn(mixed $n): bool => is_string($n) && $n !== '' && self::schluessel($n, $vw) === $k;
+        // Unter „Telefon“ trägt nur jemand vom Team oder die Liste aus T2med ein
+        $da = ($gleich($e['handy']) && self::kontaktGeprueft($e, 'handy')) || array_filter((array)($e['telefone'] ?? []), $gleich) !== [];
+        return $da && (($f = self::fremderKontakt($e, $nummer)) === null || (!$f['fest'] && !$f['widerrufen']));
+    }
+
+    /** Dasselbe für die E-Mail-Adresse. */
+    public static function seineAdresse(?array $e, string $adresse): bool {
+        $a = self::email($adresse);
+        return $a !== '' && ($e = self::fuerKontakt($e)) !== null && self::email((string)$e['email']) === $a && self::kontaktGeprueft($e, 'email') && self::fremderKontakt($e, $a) === null;
+    }
+
+    /** Vollständiger Eintrag des Patienten (Treffer aus einer Suche haben nicht alle Felder), null = keiner. */
+    private static function fuerKontakt(?array $e): ?array {
+        if ($e !== null && !isset($e['herkunft'], $e['handy'], $e['email'], $e['telefone'], $e['art'])) $e = (int)($e['rid'] ?? 0) > 0 ? self::eintrag((int)$e['rid']) : null;
+        return $e !== null && $e['art'] === 'patient' ? $e : null;
+    }
+
+    /** Hat Handynummer oder E-Mail-Adresse jemand vom Team eingetragen oder bestätigt, oder steht sie so in T2med? */
+    public static function kontaktGeprueft(array $e, string $feld): bool {
+        $h = self::herkunft($e)[$feld] ?? null;
+        if (!is_array($h) || !in_array($h[0] ?? '', self::UNGEPRUEFT, true) || in_array($h[2] ?? '', ['bestaetigt', 't2med'], true)) return true;
+        $db = self::db();
+        if (!$db || (int)($e['rid'] ?? 0) < 1) return false;
+        $st = $db->prepare("SELECT 1 FROM t2med_offen WHERE rid = ? AND feld = ? AND wert = ? AND stand = 'erledigt'");      // „in T2med eingetragen“ angeklickt
+        $st->execute([(int)$e['rid'], $feld, (string)$e[$feld]]);
+        return $st->fetchColumn() !== false;
+    }
+
+    /** „Stimmt“ am Eintrag: Handynummer oder E-Mail-Adresse, die nur aus einem Anliegen oder Fragebogen kam, gilt ab jetzt als hinterlegt. */
+    public static function kontaktBestaetigen(int $rid, string $feld, string $wert, string $wer): void {
+        $e = self::eintrag($rid);
+        if (!$e || $e['art'] !== 'patient' || !in_array($feld, ['handy', 'email'], true)) throw new \InvalidArgumentException('Diesen Patienten gibt es nicht mehr.');
+        if ($wert === '' || (string)$e[$feld] !== $wert) throw new \InvalidArgumentException('Beim Patienten steht inzwischen etwas anderes. Bitte noch einmal ansehen.');
+        if (self::kontaktGeprueft($e, $feld)) return;
+        $h = self::herkunft($e);
+        $h[$feld] = [$h[$feld][0], $h[$feld][1] ?? 0, 'bestaetigt'];
+        $db = self::schreiben();
+        $db->beginTransaction();
+        $db->prepare('UPDATE patienten SET herkunft = ?, geaendert = ? WHERE rid = ?')->execute([(string)json_encode($h), time(), $rid]);
+        self::vermerk($db, $rid, $wer, ($feld === 'handy' ? 'Handynummer' : 'E-Mail-Adresse') . ' bestätigt');
+        $db->commit();
+    }
+
+    /**
+     * Handynummern, die früher von selbst aus einem Anliegen kamen und die seither niemand bestätigt hat (nur zum Nachsehen). Bis Dezember 2026 trug das Telefon sie
+     * ohne Rückfrage ein; eine frühere Nummer an derselben Stelle ist nicht mehr bekannt. @return list<array{rid:int, name:string, geburt:string, handy:string, zeit:int}>
+     */
+    public static function vonSelbst(int $max = 300): array {
+        $db = self::db();
+        if (!$db) return [];
+        $o = [];
+        foreach ($db->query("SELECT rid FROM patienten WHERE art = 'patient' AND handy <> '' AND instr(herkunft, '\"handy\":[\"telefon\"') > 0 ORDER BY nachname COLLATE NOCASE, vorname COLLATE NOCASE")->fetchAll(\PDO::FETCH_COLUMN) as $rid) {
+            $e = self::eintrag((int)$rid);
+            if (!$e || self::kontaktGeprueft($e, 'handy') || self::seineNummer($e, (string)$e['handy'])) continue;
+            $o[] = ['rid' => (int)$rid, 'name' => self::name($e), 'geburt' => (string)$e['geburt'], 'handy' => (string)$e['handy'], 'zeit' => (int)(self::herkunft($e)['handy'][1] ?? 0)];
+            if (count($o) >= $max) break;
+        }
+        return $o;
+    }
+
+    /** Herkunft je Feld (email, handy, wunsch, einw): [Quelle, Zeit], bei Kontakten aus Anliegen und Fragebogen dazu 'bestaetigt' (vom Team) oder 't2med' (steht so in T2med). */
     public static function herkunft(array $e): array {
         $h = json_decode((string)($e['herkunft'] ?? ''), true);
         return is_array($h) ? $h : [];
@@ -1634,14 +1707,27 @@ final class Verzeichnis {
         $rid = (int)$e['rid'];
         $felder = []; $was = $neu && $nurNummer ? [$hand ? 'Von Hand angelegt' : 'Angelegt mit den Angaben aus T2med'] : [];
         $h = self::herkunft($e);
+        // Hat jemand vom Team Nummer oder Adresse angesehen und bestätigt (Klick am Anliegen), oder kommen die Angaben aus T2med?
+        $marke = ($m['kontakt_bestaetigt'] ?? false) === true ? ['bestaetigt'] : ($nurNummer && !$hand ? ['t2med'] : []);
+        $gesehen = false;
         $mail = self::email(self::text($m['email'] ?? '', self::EMAIL_MAX));
         // Was in Kasse oder Dokumente von Hand als Ziel eingetippt wurde und einem Heim gehört, wird nie die Angabe des Patienten.
         $heim = static fn(string $n): bool => $n !== '' && in_array($modul, ['telefon', 'kasse', 'dokumente'], true) && (self::fremderKontakt(['rid' => 0], $n)['fest'] ?? false);
-        if ($mail !== '' && !$heim($mail) && $mail !== $e['email']) { $felder['email'] = $mail; $h['email'] = [$modul, $jetzt]; $was[] = 'E-Mail'; }
+        if ($mail !== '' && !$heim($mail) && $mail !== $e['email']) { $felder['email'] = $mail; $h['email'] = [$modul, $jetzt, ...$marke]; $was[] = 'E-Mail'; }
+        elseif ($mail !== '' && $mail === $e['email'] && $marke && !self::kontaktGeprueft($e, 'email')) { $h['email'] = [$h['email'][0], $h['email'][1] ?? $jetzt, ...$marke]; $was[] = 'E-Mail-Adresse bestätigt'; $gesehen = true; }
         // Aus dem Telefon (Rückrufnummer eines Anliegens): Gehört die Nummer einer Auskunftsperson des Patienten oder einem Heim, wird sie nie seine eigene.
         $fremd = static fn(string $n): bool => $n !== '' && $modul === 'telefon' && self::fremderKontakt(['rid' => $rid], $n) !== null;
         $handy = self::handy(self::text($m['handy'] ?? '', 40));
-        if ($handy !== '' && !$fremd($handy) && !$heim($handy) && $handy !== $e['handy']) { $felder['handy'] = $handy; $h['handy'] = [$modul, $jetzt]; $was[] = 'Handy'; }
+        // Sperre: Eine Handynummer aus einem Anliegen ersetzt nie von selbst eine andere und kommt nur dazu, wenn dieselbe Nummer schon seine Telefonnummer ist (oder eben von
+        // Hand als solche gemeldet wird). Sonst trüge jeder, der Name und Geburtsdatum kennt, seine eigene Nummer hier ein.
+        $gesperrt = false;
+        if (!$marke && $handy !== '' && $handy !== $e['handy'] && in_array($modul, ['telefon', 'homepage', 'kalender'], true)) {
+            $vw = self::einstellungen()['ortsvorwahl'];
+            $seine = array_map(static fn($n): string => (string)self::schluessel((string)$n, $vw), [...(array)($e['telefone'] ?? []), ...(is_string($m['telefon'] ?? null) ? [$m['telefon']] : [])]);
+            $gesperrt = (string)$e['handy'] !== '' || !in_array((string)self::schluessel($handy, $vw), $seine, true);
+        }
+        if ($handy !== '' && !$gesperrt && !$fremd($handy) && !$heim($handy) && $handy !== $e['handy']) { $felder['handy'] = $handy; $h['handy'] = [$modul, $jetzt, ...$marke]; $was[] = 'Handy'; }
+        elseif ($handy !== '' && $handy === $e['handy'] && $marke && !self::kontaktGeprueft($e, 'handy')) { $h['handy'] = [$h['handy'][0], $h['handy'][1] ?? $jetzt, ...$marke]; $was[] = 'Handynummer bestätigt'; $gesehen = true; }
         // weitere Telefonnummer des Patienten (z. B. die Rückrufnummer aus einem Anliegen): kommt nur dazu, ersetzt nie eine vorhandene
         $tel = self::text($m['telefon'] ?? '', 40);
         $telSchluessel = preg_match('/^\+?[0-9][0-9 \/()-]{4,30}$/D', $tel) ? (string)(self::schluessel($tel, self::einstellungen()['ortsvorwahl']) ?? '') : '';
@@ -1721,11 +1807,11 @@ final class Verzeichnis {
         // Neue Handynummer oder E-Mail: an der Patientenkarte „in T2med übernehmen?“ – außer die Angabe kommt gerade selbst aus T2med
         $ausT2med = $nurNummer && !$hand;
         $t2 = static function () use ($db, $rid, $e, $felder, $m, $modul, $jetzt, $ausT2med): void { self::t2Meldung($db, $rid, $e, $felder, $m, 'Modul ' . $modul, $jetzt, $ausT2med); };
-        if (!$felder && $telSchluessel === '') {
+        if (!$felder && $telSchluessel === '' && !$gesehen) {
             $t2();
             if ($spaet) self::vermerk($db, $rid, 'Modul ' . $modul, implode(', ', $was), $jetzt);      // nur im Verlauf: warum das „Ja“ nicht gilt
             elseif ($neu && $was) self::vermerk($db, $rid, (self::text($m['wer'] ?? '', 80) !== '' ? self::text($m['wer'], 80) . ' (' . $modul . ')' : 'Modul ' . $modul), implode(', ', $was), $jetzt);
-            return $neu ? 'neu' : 'gleich';
+            return $neu ? 'neu' : ($gesperrt ? 'ungeprueft' : 'gleich');
         }
         $felder['herkunft'] = (string)json_encode($h);
         $felder['geaendert'] = $jetzt;
@@ -1832,8 +1918,19 @@ final class Verzeichnis {
                 $weg = $db->prepare("DELETE FROM t2med_offen WHERE rid = ? AND feld = ? AND wert = ? AND stand = ''");
                 $weg->execute([$rid, $feld, $w]);
                 if ($weg->rowCount() > 0 && !isset($felder[$feld])) self::vermerk($db, $rid, $wer, self::T2MED_FELDER[$feld] . ' steht in T2med', $jetzt);
+                self::t2Steht($db, $rid, $feld, $w);
             }
         }
+    }
+
+    /** Dieser Wert steht nachweislich in T2med: Kam er hier nur aus einem Anliegen oder Fragebogen, gilt er damit als hinterlegt (seineNummer). */
+    private static function t2Steht(\PDO $db, int $rid, string $feld, string $wert): void {
+        $st = $db->prepare('SELECT herkunft FROM patienten WHERE rid = ? AND ' . ($feld === 'handy' ? 'handy' : 'email') . ' = ?');
+        $st->execute([$rid, $wert]);
+        $h = self::herkunft(['herkunft' => (string)$st->fetchColumn()]);
+        if (!in_array($h[$feld][0] ?? '', self::UNGEPRUEFT, true) || isset($h[$feld][2])) return;
+        $h[$feld][2] = 't2med';
+        $db->prepare('UPDATE patienten SET herkunft = ? WHERE rid = ?')->execute([(string)json_encode($h), $rid]);
     }
 
     /** Nach dem Einlesen der Liste aus T2med: Was dort jetzt steht oder im Verzeichnis nicht mehr gilt, ist nicht mehr offen. */
@@ -1843,6 +1940,7 @@ final class Verzeichnis {
         foreach ($zeilen as $z) {
             $da = $z['feld'] === 'email' ? [(string)$z['email']] : array_column((array)json_decode((string)$z['nummern'], true), 'original');
             if (in_array($z['wert'], self::t2Werte((string)$z['feld'], $da), true) || ($z['feld'] === 'email' && $z['wert'] !== $z['p_email'])) $weg->execute([$z['rid'], $z['feld'], $z['wert']]);
+            if (in_array($z['wert'], self::t2Werte((string)$z['feld'], $da), true)) self::t2Steht($db, (int)$z['rid'], (string)$z['feld'], (string)$z['wert']);
         }
     }
 

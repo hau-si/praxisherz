@@ -34,7 +34,7 @@ final class Boegen {
     public const EINTRAG = '/^[A-Za-z0-9ÄÖÜäöü]{1,10}$/uD';
     /** Steht vor jeder Antwort, die als eigener Eintragstyp in die Akte geht: Angabe des Patienten, nicht der Praxis. */
     public const VON_PATIENT = 'Pat: ';
-    public const VERSAND = ['post' => 'Brief', 'postdup' => 'Brief mit Duplikat', 'emailsms' => 'E-Mail, Passwort per SMS', 'emailgeb' => 'E-Mail, Passwort ist das Geburtsdatum',
+    public const VERSAND = ['post' => 'Brief', 'postdup' => 'Brief mit Duplikat', 'emailsms' => 'E-Mail, Passwort per SMS', 'emailgeb' => 'E-Mail, Passwort ist das Geburtsdatum (schützt nicht vor Personen, die es kennen)',
         'email' => 'E-Mail, Passwort wie in der Kasse eingestellt'];
     /** Bedeutung einer Antwort für den Versand von Dokumenten (Befunde, Atteste; Feld dokversand = Liste je Antwort), geht ins Verzeichnis. */
     public const DOKVERSAND = ['mail' => 'Dokumente per E-Mail', 'nein' => 'Dokumente nur in der Praxis'];
@@ -168,7 +168,7 @@ final class Boegen {
                 if ($typ === 'auswahl' && is_numeric($b['vorwahl'] ?? null) && (int)$b['vorwahl'] >= 0 && (int)$b['vorwahl'] < count($opt)) $n['vorwahl'] = (int)$b['vorwahl'];
             }
             $n = Kurzfassung::felder($b, $n);      // für den Arzt hervorheben
-            // Sofortiger Stopp-Hinweis beim Patienten, sobald er ein Warnzeichen antippt (Warnzeichen::STOPP)
+            // Sofortiger Stopp-Hinweis beim Patienten, sobald er ein Warnzeichen der Stufe „Patient und Praxis“ antippt (Warnzeichen::stopp)
             if (($n['arzt'] ?? '') === 'warnzeichen' && in_array($typ, Warnzeichen::STOPP_TYPEN, true) && isset(Warnzeichen::STOPP[(string)($b['stopp'] ?? '')])) $n['stopp'] = (string)$b['stopp'];
             if ($typ === 'skala') {
                 $min = is_numeric($b['min'] ?? null) ? (int)$b['min'] : 0;

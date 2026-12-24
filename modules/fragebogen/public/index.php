@@ -78,6 +78,8 @@ try {
     Ansicht::$tablets = Postfach::eingerichtet() ? Tablets::liste() : [];
     $praxis = (string)($k->praxis()['name'] ?? '');
     if ($praxis !== '' && Speicher::wert('praxis') !== $praxis) Speicher::setzen('praxis', $praxis);   // für den Abgleich im Hintergrund
+    $telefon = method_exists($k, 'textEinsetzen') ? $k->textEinsetzen('{{praxis_telefon}}') : '';      // steht verschlüsselt im Umschlag: „Bitte rufen Sie die Praxis an“
+    if ($telefon !== '' && Speicher::wert('praxis_telefon') !== $telefon) Speicher::setzen('praxis_telefon', $telefon);
     if (method_exists($k, 'internet')) Postfach::praxisMerken($k->internet());
     /** Weg aus dem Formular: druck, pad, sms, email, qr oder „tablet:<Kennung>“. @return array{0:string,1:string} Weg und Tablet */
     $wegLesen = static function (array $erlaubt, string $vorgabe): array {
@@ -101,13 +103,13 @@ try {
             $queue = $k->druckerRollen()['bon'];
             if ($queue === '') throw new InvalidArgumentException('Kein Bondrucker zugeordnet: Einrichtung → Drucker → „Wofür welcher Drucker?“.');
             try {
-                $k->drucken($queue, Bon::daten($e, $praxis, $k->bonBreite()), 'Fragebogen QR', ['raw']);
+                $k->drucken($queue, Bon::daten($k, $e, $praxis, $k->bonBreite()), 'Fragebogen QR', ['raw']);
             } catch (RuntimeException $x) {
                 throw new InvalidArgumentException('Drucken nicht möglich: ' . $x->getMessage());
             }
         } else {
             try {
-                Pad::zeigen($e, $praxis);
+                Pad::zeigen($k, $e, $praxis);
             } catch (RuntimeException $x) {
                 throw new InvalidArgumentException($x->getMessage());
             }
@@ -159,7 +161,7 @@ try {
         Einladungen::wegMerken($e['id'], 'qr');
         header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
         header('Content-Type: text/html; charset=utf-8');
-        echo Ansicht::druck($e, $praxis, $base);
+        echo Ansicht::druck($k, $e, $praxis, $base);
         exit;
     }
     if (preg_match('#^/fester-link/(\d{1,9})\.pdf$#D', $rel, $m)) {
@@ -301,6 +303,9 @@ try {
         $kontakt = \PraxisherzFragebogen\Zentral::kontakt($text('nummer'), $text('name'), $text('geburtsdatum'));
         $wem = \PraxisherzFragebogen\Zentral::fremde($d, mb_substr($text('telefon'), 0, 40) ?: $kontakt['telefon'], mb_substr($text('email'), 0, 254) ?: $kontakt['email']);
         $kontakt['fremd'] = array_map(static fn(array $f): array => ['satz' => $f['satz'], 'marke' => $f['marke'], 'frage' => \PraxisherzPatienten::fremdFrage([$f])], $wem['fremd']);
+        $t2 = Start::patient($text('kontext'));
+        $kontakt['hinterlegt'] = \PraxisherzFragebogen\Zentral::hinterlegt($text('nummer'), $text('name'), $text('geburtsdatum'), mb_substr($text('telefon'), 0, 40), mb_substr($text('email'), 0, 254),
+            $t2 ? ['telefon' => (string)($t2['telefon'] ?? ''), 'email' => (string)($t2['email'] ?? '')] : []) !== false;
         $kontakt['aendern'] = $wem['fremd'] && $wem['eintrag'] && $k->darfPatienten() ? '/verwaltung/patienten?id=' . (int)$wem['eintrag']['rid'] . '#fremd' : '';
         $json(['ok' => true] + $kontakt);
     }
@@ -517,8 +522,12 @@ try {
                     $patient = $t2 ? ['pid' => $t2['pid'], 'name' => $t2['name'], 'geburtsdatum' => $t2['geburtsdatum'], 'nummer' => (string)($t2['nummer'] ?? ''),
                             'geschlecht' => (string)($t2['geschlecht'] ?? '') !== '' ? (string)$t2['geschlecht'] : (string)($_POST['geschlecht'] ?? '')]        // T2med kennt es nicht: Verzeichnis oder Wahl
                         : ['pid' => '', 'name' => (string)($_POST['name'] ?? ''), 'geburtsdatum' => (string)($_POST['geburtsdatum'] ?? ''), 'geschlecht' => (string)($_POST['geschlecht'] ?? ''), 'nummer' => (string)($_POST['nummer'] ?? '')];
+                    if ($t2) $patient['t2med'] = ['telefon' => (string)($t2['telefon'] ?? ''), 'email' => (string)($t2['email'] ?? '')];       // dort hinterlegt (Zentral::hinterlegt)
                     $patient['telefon'] = trim((string)($_POST['telefon'] ?? '')) !== '' ? (string)$_POST['telefon'] : (string)($t2['telefon'] ?? '');
                     $patient['email'] = trim((string)($_POST['email'] ?? '')) !== '' ? (string)$_POST['email'] : (string)($t2['email'] ?? '');
+                    // Fehlt das Geburtsdatum (das Formular sagt es), geht der Bogen ohne die Sperre hinaus; am Tablet braucht der Patient es zum Anmelden.
+                    $patient['ohne_geb'] = trim((string)$patient['geburtsdatum']) === '';
+                    if ($weg === 'tablet' && $patient['ohne_geb']) throw new InvalidArgumentException('Am Tablet tippt der Patient sein Geburtsdatum ein. Bitte oben eintragen.');
                     if ($weg === 'sms' && Einladungen::handy((string)$patient['telefon']) === '') throw new InvalidArgumentException('Für den Versand per SMS fehlt eine gültige Handynummer.');
                     if ($weg === 'email' && trim((string)$patient['email']) === '') throw new InvalidArgumentException('Für den Versand per E-Mail fehlt die E-Mail-Adresse.');
                     \PraxisherzFragebogen\Zentral::fremdPruefen($patient, [$weg, ($_POST['sms_code'] ?? '') === '1' ? 'sms' : ''], (string)$patient['telefon'], (string)$patient['email'], $_POST['fremd'] ?? '');
@@ -531,7 +540,7 @@ try {
                         if (!($wb = Boegen::eins((int)$bid)) || !array_filter($ww = Wege::wahl(['versicherung' => Boegen::versicherung($wb) ?? ''] + $wb['daten']))) continue;
                         $v = is_string($_POST['vers'][$bid] ?? null) ? $_POST['vers'][$bid] : '';
                         if ($v === Wege::FRAGEN && ($_POST['vers_selbst'] ?? '') !== '1') $v = '';      // nur die Vorgabe, nicht bewusst gewählt: erst im Verzeichnis nachsehen
-                        $patient['wege'][(int)$bid] = ['versicherung' => $v, 'vertretung' => ($_POST['vertr'][$bid] ?? '') === '1'];
+                        $patient['wege'][(int)$bid] = ['versicherung' => $v, 'vertretung' => ($_POST['vertr'][$bid] ?? '') === '1', 'selbst' => ($_POST['vers_selbst'] ?? '') === '1'];
                     }
                     $neu = Einladungen::anlegen($k, $wahl, $patient, ($_POST['sms_code'] ?? '') === '1', $wer);
                     if (Postfach::eingerichtet()) Einladungen::abgleichen($k, $praxis);       // gleich in den Briefkasten, damit der Link sofort gilt
@@ -568,6 +577,28 @@ try {
                         Einladungen::verschicken($k, $e, [$weg], '', $praxis, $warten);
                     }
                     fb_weiter($base . '/?reiter=verschickt&id=' . $id, $gut);
+                case 'geb-aendern':
+                    // Der Patient sagt, sein Geburtsdatum werde nicht angenommen: am selben Link ändern und auf Wunsch gleich noch einmal schicken
+                    $darf($r['einladen']);
+                    $zurueck = $base . '/?reiter=verschickt&id=' . $id;
+                    try { Einladungen::gebAendern($id, (string)($_POST['geburtsdatum'] ?? ''), $wer); }
+                    catch (InvalidArgumentException $x) { fb_weiter($zurueck, '', $x->getMessage()); }
+                    $e = Einladungen::eins($id);
+                    $amTablet = '';
+                    if ($e && (string)$e['tablet'] !== '') {       // der Auftrag am Tablet prüft noch das alte Datum
+                        try { Tablets::schicken($k, (string)$e['tablet'], $e); }
+                        catch (InvalidArgumentException | RuntimeException $x) { $amTablet = 'Geburtsdatum geändert, aber nicht am Tablet: ' . $x->getMessage(); }
+                    }
+                    $s = Einladungen::abgleichen($k, $praxis);
+                    $e = Einladungen::eins($id);
+                    if (!$s['ok'] || !$e || $e['status'] !== 'offen') fb_weiter($zurueck, '', 'Geburtsdatum geändert, aber noch nicht im Briefkasten; bis dahin gilt dort das alte. Bitte erst danach schicken. ' . $s['meldung']);
+                    [$weg] = $wegLesen(['sms', 'email'], '');
+                    if ($weg === '') fb_weiter($zurueck, $amTablet === '' ? ((string)$e['anhang'] !== '' ? 'geb-neu' : 'geb-neu-alt') : '', $amTablet);
+                    try {
+                        \PraxisherzFragebogen\Zentral::fremdPruefen($e, [$weg], (string)$e['telefon'], (string)$e['email'], $_POST['fremd'] ?? '');
+                        Einladungen::verschicken($k, $e, [$weg], '', $praxis, $warten);
+                    } catch (InvalidArgumentException | RuntimeException $x) { fb_weiter($zurueck, '', 'Geburtsdatum geändert, aber nicht noch einmal verschickt: ' . $x->getMessage()); }
+                    fb_weiter($zurueck, $amTablet === '' ? 'gesendet' : '', $amTablet);
                 case 'senden-zurueck':
                     $darf($r['einladen']);
                     $art = Einladungen::zuruecknehmen($k, $id);
@@ -637,6 +668,11 @@ try {
                     $e = Einladungen::eins($id);
                     Einladungen::archivieren($id, $aktion === 'archivieren');
                     fb_weiter($base . '/?reiter=' . ($aktion === 'archivieren' ? 'archiv' : Einladungen::reiter((string)($e['status'] ?? ''))), $aktion === 'archivieren' ? 'archiviert' : 'zurueckgeholt');
+                case 'kontakt-bestaetigen':
+                    $darf($r['lesen']);
+                    FesteLinks::bestaetigen($k, $id, $wer);
+                    $e = Einladungen::eins($id);
+                    fb_weiter($base . '/?reiter=' . ((int)($e['archiviert'] ?? 0) === 1 ? 'archiv' : Einladungen::reiter((string)($e['status'] ?? ''))) . '&id=' . $id, 'kontakt-geklaert');
                 case 'versand-melden':
                     $darf($r['lesen']);
                     $e = Einladungen::eins($id);
@@ -651,7 +687,8 @@ try {
                     fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'versand-gemeldet');
                 case 'freigeben':
                     $darf($r['lesen']);
-                    Einladungen::freigeben($id, $wer);
+                    $e = Einladungen::eins($id);
+                    Einladungen::freigeben($id, $wer, $e && Einladungen::gebFehlte($e) ? (string)(Einladungen::antworten($k, $e)['geburtsdatum'] ?? '') : '');
                     if (($e = Einladungen::eins($id)) && (int)$e['geb_ok'] === 1) { \PraxisherzFragebogen\Bekannt::auffrischen($k, $e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Vertrag::melden($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Zentral::meldenMerken($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Lehranmeldung::melden($e, Einladungen::antworten($k, $e)); }
                     // „Geprüft – freigeben und ablegen“: weiter wie „In T2med ablegen“ (gleiche Prüfungen), sonst zurück zum Bogen
                     if (($_POST['und'] ?? '') !== 'ablegen') fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'frei');
@@ -660,7 +697,7 @@ try {
                     $darf($r['lesen']);
                     $e = Einladungen::eins($id);
                     if (!$e || $e['status'] !== 'ausgefuellt') throw new InvalidArgumentException('Dieser Fragebogen ist nicht (mehr) zum Ablegen bereit.');
-                    if ((int)$e['geb_ok'] === 0) throw new InvalidArgumentException('Das Geburtsdatum passt nicht. Bitte erst prüfen und freigeben.');
+                    if ((int)$e['geb_ok'] === 0) throw new InvalidArgumentException('Bitte erst das Geburtsdatum prüfen und freigeben.');
                     $kontext = (string)($_POST['kontext'] ?? '');
                     $p = Start::patient($kontext);
                     if ($p !== null && !Start::passt($e, $p)) throw new InvalidArgumentException('Der in T2med geöffnete Patient (' . $p['name'] . ') passt nicht zu diesem Fragebogen.');

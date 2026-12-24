@@ -266,7 +266,7 @@ class Patientenkarte(unittest.TestCase):
         feld.press_sequentially('Bitte heute noch.')
         feld.press('Home')
         karte.get_by_text('Rezept versandt').click()
-        self.assertTrue(feld.input_value().startswith('Guten Tag Herr Mustermann') and feld.input_value().endswith('Bitte heute noch.'), feld.input_value())
+        self.assertTrue(feld.input_value().startswith('Guten Tag, Ihr Rezept') and feld.input_value().endswith('Bitte heute noch.'), feld.input_value())
         # Esc schließt nur das Feld; der Entwurf übersteht auch einen Schritt an den Einwilligungen
         entwurf = feld.input_value()
         feld.press('Escape')

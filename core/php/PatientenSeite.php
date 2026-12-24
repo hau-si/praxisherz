@@ -48,15 +48,43 @@ final class PatientenSeite {
     /** Herkunft eines Felds als kleiner Text („aus Fragebogen, 12.12.2026“). */
     private static function her(array $e, string $feld): string {
         $h = Verzeichnis::herkunft($e)[$feld] ?? null;
-        if (!is_array($h) || count($h) !== 2) return $feld === 'email' && ($e['email'] ?? '') !== '' && $e['quelle'] === 't2med' ? '<small class="vz-her">aus der T2med-Liste</small>' : '';
+        if (!is_array($h) || count($h) < 2) return $feld === 'email' && ($e['email'] ?? '') !== '' && $e['quelle'] === 't2med' ? '<small class="vz-her">aus der T2med-Liste</small>' : '';
         $wer = match ((string)$h[0]) { 'hand' => 'von Hand', 'muendlich' => 'mündlich', 't2med' => 'aus der T2med-Liste', default => 'aus ' . ucfirst((string)$h[0]) };
-        return '<small class="vz-her">' . V::h($wer . ', ' . date('d.m.Y', (int)$h[1])) . '</small>';
+        if (($h[2] ?? '') === 'bestaetigt') $wer .= ', vom Team bestätigt';
+        $o = '<small class="vz-her">' . V::h($wer . ', ' . date('d.m.Y', (int)$h[1])) . '</small>';
+        // Kam nur aus einem Anliegen oder Fragebogen: Bis es jemand bestätigt, gehen dorthin nur neutrale Nachrichten (Verzeichnis::seineNummer, seineAdresse)
+        if (in_array($feld, ['handy', 'email'], true) && (string)$e[$feld] !== '' && !Verzeichnis::kontaktGeprueft($e, $feld))
+            $o .= '<div class="vz-reihe"><span class="tag warn">Noch nicht bestätigt</span><button type="submit" class="secondary" form="vz-stimmt-' . $feld . '" title="Bitte vorher beim Patienten nachfragen, am besten in der Praxis oder unter einer bekannten Nummer">' . ($feld === 'handy' ? 'Nummer stimmt' : 'Adresse stimmt') . '</button></div>';
+        return $o;
+    }
+
+    /** Formulare zu „Nummer stimmt“ und „Adresse stimmt“ (die Knöpfe stehen im Formular des Patienten). */
+    private function stimmt(array $e): string {
+        $o = '';
+        foreach (['handy', 'email'] as $f) if ((string)$e[$f] !== '' && !Verzeichnis::kontaktGeprueft($e, $f)) $o .= $this->form('kontakt-stimmt', '<input type="hidden" name="rid" value="' . (int)$e['rid'] . '"><input type="hidden" name="feld" value="' . $f . '"><input type="hidden" name="wert" value="' . V::h((string)$e[$f]) . '">', ' id="vz-stimmt-' . $f . '" hidden');
+        return $o;
+    }
+
+    /** Zahl der früher von selbst übernommenen Nummern über der Liste; ausblenden kann es jede Person für sich, die Liste bleibt unter Einstellungen erreichbar. */
+    private function selbstHinweis(int $n): string {
+        return $n < 1 ? '' : '<section class="card vz-selbst" id="von-selbst"><p><strong>' . self::zahl($n) . ($n === 1 ? ' Handynummer kam' : ' Handynummern kamen') . ' früher von selbst aus Anliegen.</strong> Bitte einmal nachsehen, ob sie wirklich den Patienten gehören.</p><div class="vz-reihe"><a class="button secondary" href="' . self::PFAD . '?ansicht=nummern">Ansehen</a>'
+            . $this->form('selbst-aus', '<button class="secondary">Ausblenden</button>', '', 'inline') . '</div></section>';
+    }
+
+    /** Liste dieser Nummern (nur zum Nachsehen; bestätigen oder ändern lässt sich jede beim Patienten). */
+    public function nummern(array $liste): string {
+        $o = '<section class="card"><h2>' . V::icon('sms') . ' Handynummern aus Anliegen</h2><p>Bis Dezember 2026 hat das Telefon die Handynummer aus einem Anliegen von selbst beim Patienten eingetragen, auch anstelle einer früheren. Wer Name und Geburtsdatum kennt, konnte so seine eigene Nummer eintragen lassen. '
+            . 'Welche Nummer vorher dort stand, ist nicht mehr bekannt; sie steht meist noch in T2med. Bis jemand eine Nummer beim Patienten bestätigt, geht dorthin nur „Bitte rufen Sie uns an“.</p>';
+        if (!$liste) return $o . '<p class="leerstand">Alle Nummern sind bestätigt.</p></section>';
+        $o .= '<div class="tabelle-scroll"><table class="vz-tab"><thead><tr><th>Patient</th><th>Handynummer</th><th>Eingetragen</th></tr></thead><tbody>';
+        foreach ($liste as $x) $o .= '<tr><td><a href="' . self::PFAD . '?id=' . $x['rid'] . '">' . V::h($x['name']) . '</a>' . ($x['geburt'] !== '' ? ' <small class="muted">geb. ' . self::datum($x['geburt']) . '</small>' : '') . '</td><td>' . V::h($x['handy']) . '</td><td>' . ($x['zeit'] > 0 ? date('d.m.Y', $x['zeit']) : '') . '</td></tr>';
+        return $o . '</tbody></table></div></section>';
     }
 
     /** @param array $d art, q, filter, gruppe, liste, gruppen, zahlen, stand, eintrag, neu, verlauf */
     public function liste(array $d): string {
         $art = $d['art'] === 'fest' ? 'fest' : 'patient';
-        $o = '<div class="vz' . ($d['eintrag'] !== null || $d['neu'] ? ' vz-auf' : '') . '">';
+        $o = ($d['eintrag'] === null && !$d['neu'] ? $this->selbstHinweis((int)($d['selbst'] ?? 0)) : '') . '<div class="vz' . ($d['eintrag'] !== null || $d['neu'] ? ' vz-auf' : '') . '">';
         $o .= '<section class="card vz-liste"><form method="get" action="' . self::PFAD . '" class="vz-suche">' . ($art === 'fest' ? '<input type="hidden" name="art" value="fest">' : '')
             . ($d['filter'] !== '' ? '<input type="hidden" name="filter" value="' . V::h($d['filter']) . '">' : '')
             . '<input type="search" name="q" maxlength="100" value="' . V::h($d['q']) . '" placeholder="' . ($art === 'fest' ? 'Nummer suchen' : 'Patient suchen') . '" title="' . ($art === 'fest' ? 'Name, Bereich oder Nummer' : 'Name, Geburtsdatum, Patientennummer oder Telefonnummer') . '" aria-label="' . ($art === 'fest' ? 'Feste Nummer suchen' : 'Patient suchen') . '"></form>';
@@ -350,7 +378,7 @@ final class PatientenSeite {
                     (int)$e['hand'] === 1 ? 'hier geändert' : '']))) . '</span></div>'
                 . '<div class="pk-knoepfe"><a class="button secondary pk-knopf" href="' . V::h(self::uebersichtAdresse((int)$e['rid'])) . '">' . V::icon('person') . 'Übersicht</a><button type="button" class="pk-knopf pk-weg pk-symbol" data-ph-weg="' . self::adresse($d) . '" title="Patient entfernen (der Eintrag im Verzeichnis bleibt)" aria-label="Patient entfernen">' . V::icon('loeschen') . '</button></div></div>';
         }
-        if ($e) $o .= $this->fremdes($e);
+        if ($e) $o .= $this->fremdes($e) . $this->stimmt($e);
         $t2 = $e && $e['quelle'] === 't2med';
         $nr = (string)($e['nummer'] ?? '');
         $nrFeld = '<label>Patientennummer (T2med)<input type="text" name="nummer" maxlength="12" inputmode="numeric" value="' . V::h($nr) . '"' . ($t2 ? ' readonly data-vz-nr' : '') . '></label>';
@@ -584,6 +612,7 @@ final class PatientenSeite {
         if ($liste !== null) $o .= $this->listeEinstellung($liste);
         $o .= '<section class="card"><h2>' . V::icon('team') . ' Wer das Verzeichnis nutzt</h2><p>' . ($nutzer ? 'Lesen dürfen die Module: ' . V::h(implode(', ', $nutzer)) . '. Sie ändern nur Kontaktdaten, Wünsche und Einwilligungen und vermerken das im Verlauf.'
             : 'Noch kein Modul nutzt das Verzeichnis.') . '</p><p class="muted">' . self::zahl($st['patienten']) . ' Patienten, ' . self::zahl($st['fest']) . ' feste Nummern.</p></section>';
+        if (($n = count(Verzeichnis::vonSelbst())) > 0) $o .= '<section class="card"><h2>' . V::icon('sms') . ' Handynummern aus Anliegen</h2><p>' . self::zahl($n) . ($n === 1 ? ' Nummer kam' : ' Nummern kamen') . ' früher von selbst ins Verzeichnis. <a href="' . self::PFAD . '?ansicht=nummern">Ansehen</a></p></section>';
         $o .= $this->regelnKarte();
         if ($this->admin && $st['patienten'] > 0) $o .= '<section class="card" id="alle-loeschen"><h2>' . V::icon('loeschen') . ' Alle Patienten löschen</h2><p>Entfernt alle ' . self::zahl($st['patienten'])
             . ' Patienten mit Kontaktdaten, Wünschen und Einwilligungen; feste Nummern bleiben. Das lässt sich nicht rückgängig machen (nur über die Sicherung).</p>'

@@ -173,6 +173,7 @@ final class Anfragen {
         $klar = openssl_decrypt(substr($ct, 0, -16), 'aes-256-gcm', $schluessel, OPENSSL_RAW_DATA, $iv, substr($ct, -16), $zusatz);
         $d = $klar === false ? null : json_decode($klar, true);
         if (!is_array($d)) throw new \InvalidArgumentException('Inhalt beschädigt oder verändert.');
+        unset($d['fuell']);      // Füllzeichen: Der Browser bringt jedes Paket auf eine feste Länge (ab Plugin 0.15.0)
         return $d;
     }
 
@@ -359,6 +360,7 @@ final class Anfragen {
                 Speicher::setzen('anfrage_quittung', (string)json_encode($quittung));
             }
         }
+        Homepage::schluesselPruefen($k, 'anfrage', $antwort);
         return self::festhalten(true, '', $neu, $verworfen);
     }
 

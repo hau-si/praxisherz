@@ -180,7 +180,7 @@ final class Fachbaustein {
         if (!Postfach::eingerichtet()) return '';
         $noetig = '';
         foreach ($bogen['bausteine'] ?? [] as $b) {
-            $ab = self::AB[$b['typ'] ?? ''] ?? (isset($b['stopp']) ? self::AB_STOPP : (isset($b['und']) ? self::AB_UND : ''));
+            $ab = self::AB[$b['typ'] ?? ''] ?? (Warnzeichen::stopp($b) !== null ? self::AB_STOPP : (isset($b['und']) ? self::AB_UND : ''));
             if ($ab !== '' && ($noetig === '' || version_compare($ab, $noetig, '>'))) $noetig = $ab;
         }
         $da = Postfach::fassung();

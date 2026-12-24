@@ -7,6 +7,8 @@
 (function () {
   'use strict';
   var KENNUNG = 'bewertung-------------';
+  /** Feste Längen des Geheimtexts (Bytes; der Briefkasten nimmt hier höchstens 20 000 Zeichen): Ob jemand eine Anmerkung geschrieben hat, soll die Größe nicht sagen. */
+  var STUFEN = [4096, 14000];
   var GESICHTER = [[4, '😀', 'Sehr zufrieden'], [3, '🙂', 'Zufrieden'], [2, '😐', 'Weniger zufrieden'], [1, '🙁', 'Unzufrieden']];
 
   /** Nur Antworten auf gestellte Fragen: Gesichter 1–4, Text höchstens 1000 Zeichen. */
@@ -137,7 +139,7 @@
         var zahl = await z.aufgabe;
         var warten = 3500 - (Date.now() - z.beginn);
         if (warten > 0) await new Promise(function (r) { setTimeout(r, warten); });
-        var paket = await F.verschluesseln({v: 1, id: KENNUNG, antworten: a, quelle: tablet ? 'tablet' : herkunft}, z.daten.schluessel, KENNUNG);
+        var paket = await F.verschluesseln({v: 1, id: KENNUNG, antworten: a, quelle: tablet ? 'tablet' : herkunft}, z.daten.schluessel, KENNUNG, STUFEN);
         var koerper = {ticket: z.daten.ticket, zahl: zahl, webseite: '', paket: paket};
         if (tablet && tablet.tablet) koerper.tablet = tablet.tablet;
         var r = await fetch(basis + '/b/senden', {method: 'POST', credentials: 'omit', cache: 'no-store', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(koerper)});
@@ -174,7 +176,7 @@
     laden().catch(function () { fehler('Die Bewertung ist gerade nicht erreichbar. Bitte später erneut versuchen.'); });
   }
 
-  if (typeof module === 'object' && module.exports) module.exports = {auswahl: auswahl, KENNUNG: KENNUNG};
+  if (typeof module === 'object' && module.exports) module.exports = {auswahl: auswahl, KENNUNG: KENNUNG, STUFEN: STUFEN};
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   }

@@ -54,6 +54,14 @@
   function geschlechtErgaenzen(g) { var i = gFeld(); if (i && !i.value && !gHand && g) i.value = {male: 'm', female: 'w', other: 'd'}[g] || g; }
   document.addEventListener('change', function (e) { if (e.target && e.target === gFeld()) gHand = true; });
 
+  /** Patient gewählt, aber kein Geburtsdatum: sagen, dass der Bogen dann ohne die Sperre hinausgeht (kein Verbot). */
+  function gebHinweis() {
+    var h = document.querySelector('[data-fb-geb-fehlt]'), n = document.querySelector('[data-fb-feld="name"]'), g = document.querySelector('[data-fb-feld="geburtsdatum"]'), f = document.getElementById('fb-einladen');
+    if (h) h.hidden = !(n && n.value !== '' && g && g.value === '' && !(f && f.getAttribute('data-fb-lehr-nur') === '1'));
+  }
+  document.addEventListener('input', function (e) { if (e.target && e.target.matches && e.target.matches('[data-fb-feld="geburtsdatum"]')) gebHinweis(); });
+  document.addEventListener('fb-geb', gebHinweis);
+
   function zeigen() {
     var p = patient();
     if (p) geschlechtSetzen(p, !gezeigt);
@@ -94,6 +102,7 @@
       felder.classList.toggle('kurz', fest);
       felder.classList.toggle('kurz-geb', fest && !!g && g.value !== '' && g.readOnly);
       felder.classList.toggle('kurz-geschlecht', fest && !!s && s.value !== '' && !gHand);
+      gebHinweis();
       if (satz) satz.hidden = !(fest && !p && nr && nr.value !== '' && g && g.value !== '');
     };
     kurz();
@@ -121,6 +130,11 @@
         kasten.appendChild(z);
         return f[n].marke;
       });
+      if (j && j.hinterlegt === false) {
+        var neu = el('p', 'fb-hinweis', 'Nummer oder Adresse steht nicht beim Patienten. Der Bogen zeigt dann nichts schon Gespeichertes, und neue Angaben daraus bestätigen Sie nach dem Ausfüllen.');
+        neu.setAttribute('role', 'note');
+        kasten.appendChild(neu);
+      }
       if (marken.length) { var i = el('input'); i.type = 'hidden'; i.name = 'fremd'; i.value = marken.join(','); i.setAttribute('form', 'fb-einladen'); kasten.appendChild(i); }
       var fragen = function () {
         form.querySelectorAll('button[name="weg"]').forEach(function (b) {
@@ -133,7 +147,7 @@
     };
     var fremdHolen = function () {
       var w = function (n) { var i = document.querySelector(n); return i ? i.value.trim() : ''; }, nr = ++fremdLauf;
-      var d = {nummer: w('[data-fb-nummer]'), name: w('[data-fb-feld="name"]'), geburtsdatum: w('[data-fb-feld="geburtsdatum"]'), telefon: w('[data-fb-feld="telefon"]'), email: w('[data-fb-feld="email"]')};
+      var d = {kontext: w('#fb-einladen [data-fb-kontext]'), nummer: w('[data-fb-nummer]'), name: w('[data-fb-feld="name"]'), geburtsdatum: w('[data-fb-feld="geburtsdatum"]'), telefon: w('[data-fb-feld="telefon"]'), email: w('[data-fb-feld="email"]')};
       if ((!d.telefon && !d.email) || !window.fetch) { fremdZeigen(null); return; }
       fetch(basis + '/kontakt', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf, 'X-Praxisherz-Hintergrund': '1'}, body: JSON.stringify(d)})
         .then(function (a) { return a.ok ? a.json() : null; }).then(function (j) { if (j && nr === fremdLauf) fremdZeigen(j); }).catch(function () { /* der Server prüft beim Schicken */ });
@@ -579,6 +593,7 @@
       form.setAttribute('data-fb-lehr-nur', lehr ? '1' : '');
       var hinweis = form.querySelector('[data-fb-lehr-info]');
       if (hinweis) hinweis.hidden = !lehr;
+      document.dispatchEvent(new CustomEvent('fb-geb'));      // Hinweis „ohne Geburtsdatum“ (gebHinweis)
     }
     function dazu(id, bei) {
       id = String(id);
@@ -637,7 +652,10 @@
         if (!el.name || el.name.value === '') {
           e.preventDefault(); fehler('Bitte oben einen Patienten wählen.', pk || teil);
           var sf = pk && pk.querySelector('input[type="search"]'); if (sf) sf.focus();
-        } else if (el.geburtsdatum && el.geburtsdatum.value === '') { e.preventDefault(); fehler('Bitte das Geburtsdatum eintragen.', pk || teil); el.geburtsdatum.focus(); }
+        } else if (el.geburtsdatum && el.geburtsdatum.value === '' && (knopf.value.indexOf('tablet:') === 0 || (el.geburtsdatum.validity && el.geburtsdatum.validity.badInput))) {
+          // Ohne Geburtsdatum geht der Bogen ohne die Sperre hinaus (Hinweis unter den Feldern); nur am Tablet meldet sich der Patient damit an.
+          e.preventDefault(); fehler(knopf.value.indexOf('tablet:') === 0 ? 'Am Tablet tippt der Patient sein Geburtsdatum ein. Bitte oben eintragen.' : 'Bitte das Geburtsdatum vollständig eintragen.', pk || teil); el.geburtsdatum.focus();
+        }
       }
       if (!e.defaultPrevented && knopf && knopf.name === 'weg' && knopf.value === 'email' && el.email && el.email.value.trim() === '') {
         e.preventDefault(); fehler('Bitte die E-Mail-Adresse eintragen.', pk || teil); el.email.focus();

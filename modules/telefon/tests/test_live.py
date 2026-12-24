@@ -223,7 +223,7 @@ class Gespraech(unittest.TestCase):
         cls = type(self.config)
         with mock.patch.object(cls, 'practice_is_open', return_value=telefon), mock.patch.object(cls, 'phone_is_open', return_value=telefon), \
                 mock.patch.object(cls, 'specialist_is_available', return_value=False), mock.patch.object(cls, 'current_override', return_value=None), \
-                mock.patch.object(ke, 'nummer_bekannt', return_value=bekannt):
+                mock.patch.object(ke, 'OHNE_FRAGE', {True: 100, False: 0}), mock.patch.object(ke, 'nummer_bekannt', return_value=bekannt):
             self.Klasse(self.config, kanal, self.kzf).run()
         return kanal
 

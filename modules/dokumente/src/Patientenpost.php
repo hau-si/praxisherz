@@ -15,7 +15,7 @@ namespace PraxisherzDokumente;
  * Dateiname der E-Mail nennen weder Titel noch Inhalt des Dokuments (Dateinamen in ZIP-Dateien sind nicht verschlüsselt).
  */
 final class Patientenpost {
-    public const PASSWORT = ['sms' => 'Zufällig, per SMS', 'geb' => 'Geburtsdatum (TTMMJJJJ)'];
+    public const PASSWORT = ['sms' => 'Zufällig, per SMS', 'geb' => 'Geburtsdatum, TTMMJJJJ (schützt nicht vor Personen, die es kennen)'];
     public const FORM = ['zip' => 'ZIP-Datei mit Passwort', 'pdf' => 'Verschlüsseltes PDF'];
     public const ZEICHEN = 'abcdefghjkmnpqrstuvwxyz23456789';   // ohne leicht verwechselbare Zeichen (0/o, 1/l/i)
     public const LAENGE = 12;
@@ -60,6 +60,11 @@ final class Patientenpost {
     public static function fremd(array $e, string $kontakt): ?array {
         if ($kontakt === '') return null;
         try { $v = \PraxisherzPatienten::verzeichnis(); return $v && method_exists($v, 'fremderKontakt') ? $v::fremderKontakt($e, $kontakt) : null; } catch (\PDOException) { return null; }
+    }
+
+    /** Kam Nummer oder Adresse nur aus einem Fragebogen oder Anliegen, und hat sie im Team noch niemand bestätigt (Regel der Basis, PraxisherzPatienten::seine)? */
+    public static function ungeprueft(array $e, string $kontakt): bool {
+        return $kontakt !== '' && self::$verzeichnis === null && method_exists('PraxisherzPatienten', 'seine') && !\PraxisherzPatienten::seine($e, $kontakt);
     }
 
     /** Ziele dieser Sendung, die nicht (nur) dem Patienten gehören: Adresse und, wenn das Passwort per SMS geht, die Handynummer (PraxisherzPatienten::fremd der Basis). */
@@ -454,7 +459,7 @@ final class Patientenpost {
                 }
                 try {
                     $pw = $k->entschluesseln((string)$f['geheim'], 'patientenpost');
-                    $sms = $k->smsSenden($d['handy'], ($d['praxis'] !== '' ? $d['praxis'] : self::praxis($k)) . ': Das Passwort für Ihr Dokument per E-Mail lautet ' . $pw);
+                    $sms = $k->smsSenden($d['handy'], ($d['praxis'] !== '' ? $d['praxis'] : self::praxis($k)) . ': Ihr Passwort lautet ' . $pw);
                 } catch (\Throwable $e) {
                     $fehler('E-Mail verschickt, aber die SMS mit dem Passwort nicht (' . mb_substr($e->getMessage(), 0, 160) . '). Bitte erneut senden; der Patient bekommt dann eine neue E-Mail mit neuem Passwort.', 'SMS');
                     $fertig++;
