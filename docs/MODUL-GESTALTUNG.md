@@ -184,7 +184,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | TIRADS-Rechner | `sono-schilddruese` | `tirads` |
 | Buchhaltung, Messwerte, Rechner | `tabelle` | `buchhaltung`, `messwert`, `rechner` |
 | Benutzer, Funktionen, Bewerbungen | `team` | `benutzer`, `personen`, `funktionen`, `bewerbung`, `rufgruppen` |
-| Protokoll und Zustand | `verlauf` | `protokoll`, `zustand` |
+| Protokoll, Zustand, eingelesene Dateien | `verlauf` | `protokoll`, `zustand`, `eingelesene` |
 | Auswertung und Scores | `statistik` | `auswertung`, `scores`, `statistik` |
 | Bewertung | `stern` | `bewert` |
 | Benennung | `etikett` | `benennung` |
@@ -194,6 +194,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Bilder | `bild` | `bilder` |
 | Unterschriftenpads und Tablets | `pad` | `^pad `, `pads`, `tablet` |
 | Arbeitsplätze | `bildschirm` | `arbeitspl` |
+| Kühlschränke | `thermometer` | `kühlschr` |
 | Geräte | `geraet` | `gerät` |
 | Google-Unternehmensprofil | `arztpraxis` | `google`, `praxis und` |
 | Versand | `senden` | `versand` |

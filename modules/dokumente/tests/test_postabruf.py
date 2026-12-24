@@ -359,6 +359,53 @@ class Abruf(unittest.TestCase):
         b = self.rufen(self.auftrag(port))
         self.assertNotIn('brief', b['nachrichten'][0])
 
+    def test_messdaten_nur_genannter_absender(self) -> None:
+        """CSV wird nur für die vom Modul QM genannten Adressen geöffnet; für alle anderen bleibt jede Nachricht genau wie bisher."""
+        quelle = SKRIPT.read_text(encoding='utf-8')
+        grenze = int(re.search(r'^MESSDATEN_MAX = (\d+)', quelle, re.M).group(1))
+        php = (SKRIPT.parents[1] / 'src/Messdaten.php').read_text(encoding='utf-8')
+        self.assertEqual(int(re.search(r'MAX = ([\d_]+);', php).group(1).replace('_', '')), grenze)
+        csv = 'Datum;Fühler °C\r\n11.12.2026 10:00;5,1\r\n'.encode('cp1252')
+        geraet = 'bericht@example.org'
+        echt = {'Authentication-Results': 'mx.example.org; spf=pass; dkim=pass'}
+
+        def von(roh: bytes) -> bytes:
+            return roh.replace(b'Dr. Erika Beispiel <erika.beispiel@example.org>', b'Messportal <Bericht@Example.org>')
+        box = Postfach({
+            'm1': von(nachricht('Export', [('werte.csv', csv, 'text/csv'), ('bericht.pdf', PDF, 'application/pdf'), ('logo.jpg', JPEG, 'image/jpeg')], echt)),
+            'm2': von(nachricht('Export', [('Werte.CSV', csv, 'application/octet-stream')])),
+            'm3': von(nachricht('Warnung', [])),
+            'm4': von(nachricht('Export', [('gross.csv', b'1;2\r\n' * (grenze // 5 + 10), 'text/csv')])),
+            'm5': von(nachricht('Export', [('werte.xlsx', b'PK\x03\x04' + b'x' * 100, 'application/octet-stream')])),
+            'f1': nachricht('Fremde Werte', [('werte.csv', csv, 'text/csv'), ('brief.pdf', PDF + b'%f1', 'application/pdf')]),
+            'f2': nachricht('Fremde Werte', [('werte.csv', csv, 'text/csv')]),
+        })
+        port = self.starten(Pop3, box)
+        n = {x['kennung']: x for x in self.rufen(self.auftrag(port, messdaten=[geraet]))['nachrichten']}
+        w = n['m1']['messdaten']
+        self.assertEqual((n['m1']['stand'], n['m1']['dateien'], [d['name'] for d in w['dateien']], w['echt']), ('ok', [], ['werte.csv', 'bericht.pdf'], 'ja'))
+        self.assertEqual([d['datei'][-4:] for d in w['dateien']], ['.csv', '.pdf'])
+        self.assertEqual((Path(self.ordner) / w['dateien'][0]['datei']).read_bytes(), csv)
+        self.assertEqual(os.stat(Path(self.ordner) / w['dateien'][0]['datei']).st_mode & 0o777, 0o600)
+        self.assertEqual([d['name'] for d in n['m2']['messdaten']['dateien']], ['Werte.CSV'])
+        self.assertEqual(n['m2']['messdaten']['echt'], '')
+        self.assertNotIn('messdaten', n['m3'])   # nur Text: wie jede andere Nachricht
+        self.assertEqual((n['m4']['messdaten']['dateien'], n['m4']['messdaten']['zu_gross']), ([], ['gross.csv']))
+        self.assertEqual((n['m5']['messdaten']['dateien'], n['m5']['messdaten']['andere']), ([], ['werte.xlsx']))
+        self.assertEqual((n['f1']['stand'], [d['name'] for d in n['f1']['dateien']], 'messdaten' in n['f1']), ('ok', ['brief.pdf'], False))
+        self.assertEqual((n['f2']['stand'], n['f2']['dateien'], 'messdaten' in n['f2']), ('leer', [], False))
+        # Ohne genannte Absender kommt genau dasselbe heraus wie bisher (mit und ohne Text für Anliegen)
+        for mit_text in (False, True):
+            a = {x['kennung']: x for x in self.rufen(self.auftrag(port, mit_text=mit_text))['nachrichten']}
+            self.assertFalse(any('messdaten' in x for x in a.values()))
+            self.assertEqual([d['name'] for d in a['m1']['dateien']], ['bericht.pdf', 'logo.jpg'])
+        # Mit Anliegen im Telefon gehen die Dateien des Geräts trotzdem an QM, seine reine Textnachricht wird ein Anliegen
+        a = {x['kennung']: x for x in self.rufen(self.auftrag(port, mit_text=True, messdaten=[geraet]))['nachrichten']}
+        self.assertTrue('messdaten' in a['m1'] and 'text' not in a['m1'] and 'anbei der Bericht' in a['m3']['text'])
+        # Ein nicht bestätigter Absender ist gekennzeichnet (QM fragt dann nach)
+        box.nachrichten = {'x1': von(nachricht('Export', [('werte.csv', csv, 'text/csv')], {'Authentication-Results': 'mx.example.org; spf=fail'}))}
+        self.assertEqual(self.rufen(self.auftrag(port, messdaten=[geraet]))['nachrichten'][0]['messdaten']['echt'], 'nein')
+
     def test_zu_viele_anhaenge(self) -> None:
         # Mehr Anhänge als MAX_DATEIEN: die ersten werden übernommen, die Nachricht gilt als „teil“ (nie löschen, Hinweis an die Praxis).
         quelle = SKRIPT.read_text(encoding='utf-8')

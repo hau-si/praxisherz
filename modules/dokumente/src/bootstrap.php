@@ -16,6 +16,7 @@ if ($pfad('PRAXISHERZ_DATEN') !== '') PraxisherzDokumente\Speicher::$data = $pfa
 if (PHP_SAPI !== 'fpm-fcgi' && $pfad('PRAXISHERZ_DOKUMENTE_TELEFON') !== '') PraxisherzDokumente\Faxen::$austausch = $pfad('PRAXISHERZ_DOKUMENTE_TELEFON');
 if (PHP_SAPI !== 'fpm-fcgi' && $pfad('PRAXISHERZ_DOKUMENTE_PERSONAL') !== '') PraxisherzDokumente\Vertretung::$austausch = $pfad('PRAXISHERZ_DOKUMENTE_PERSONAL');
 if (PHP_SAPI !== 'fpm-fcgi' && $pfad('PRAXISHERZ_DOKUMENTE_TASKS') !== '') PraxisherzDokumente\AufgabenModul::$austausch = $pfad('PRAXISHERZ_DOKUMENTE_TASKS');
+if (PHP_SAPI !== 'fpm-fcgi' && $pfad('PRAXISHERZ_DOKUMENTE_QM') !== '') PraxisherzDokumente\Messdaten::$austausch = $pfad('PRAXISHERZ_DOKUMENTE_QM');
 
 /** Webpfad des Moduls (von der Basis in PRAXISHERZ_PFAD übergeben). */
 function dk_basis(): string {

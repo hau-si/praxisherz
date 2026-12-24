@@ -44,6 +44,11 @@ label = "QM: Dokumente zur Kenntnis vorlegen und den Lesestand sehen"
 id = "befragung"
 label = "QM: Patientenbefragung auswerten, Ziele und Maßnahmen pflegen"
 
+[[rights]]
+id = "kuehlschrank"
+label = "QM: Kühlschränke einrichten, Messdaten einlesen, Abweichungen beantworten"
+mfa = true
+
 # Zahlen der anonymen Praxisbewertung aus dem Modul Fragebogen (befragung.json; nur Summen, das QM liest nur).
 [[exchange]]
 module = "fragebogen"
@@ -53,6 +58,17 @@ purpose = "Zahlen der anonymen Praxisbewertung für die Patientenbefragung im QM
 [[exchange]]
 module = "tasks"
 purpose = "Offene Lesepflichten in „Mein Tag“ des Moduls Aufgaben zählen"
+
+# Dokumente: Anhänge (CSV, PDF) der E-Mails, deren Absender bei einem Kühlschrank eingetragen ist (absender.json, mail-*.json).
+[[exchange]]
+module = "dokumente"
+purpose = "Messdaten der Kühlschränke aus E-Mails übernehmen"
+
+# Praxistage: An geschlossenen Tagen gibt es keinen Hinweis auf fehlende Messdaten.
+[[connections]]
+id = "zeiten"
+purpose = "Hinweise auf fehlende Kühlschrankwerte nur an Praxistagen"
+required = false
 
 [backup]
 paths = ["/var/lib/praxisherz/qm"]

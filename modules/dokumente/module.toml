@@ -140,6 +140,11 @@ purpose = "Vorgelegte Dokumente abwesender Ärztinnen und Ärzte der Vertretung 
 module = "tasks"
 purpose = "Aufgaben zum Dokument auch an einen Arbeitsplatz geben und in „Mein Tag“ des Moduls Aufgaben zählen"
 
+# QM: CSV- und PDF-Anhänge der Messgeräte der Kühlschränke (nur von dort eingetragenen Absendern) aus dem Postabruf weitergeben.
+[[exchange]]
+module = "qm"
+purpose = "Messdaten der Kühlschränke aus E-Mails an das Modul QM geben (nur eingetragene Absender)"
+
 [backup]
 paths = ["/var/lib/praxisherz/dokumente"]
 # Seitenbilder und Zwischendateien entstehen von selbst neu.

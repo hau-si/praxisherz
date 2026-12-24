@@ -93,6 +93,7 @@ final class PostAnsicht {
             . ($liste !== '' ? '<ul class="dk-post-liste">' . $liste . '</ul>' : '<p class="leerstand">Noch kein Postfach eingerichtet.</p>')
             . $form . '<p class="dk-zeile"><a class="button secondary mit-icon" href="' . dk_h(Post::basisLink()) . '">' . Ansicht::ico('plus') . 'E-Mail-Adresse hinzufügen</a> '
                 . '<a class="button secondary mit-icon" href="' . dk_h(Post::basisLink('kim')) . '">' . Ansicht::ico('plus') . 'KIM hinzufügen</a></p>'
+            . (($mess = Messdaten::absender()) ? '<p id="post-messgeraete"><strong>Kühlschränke:</strong> CSV und PDF von ' . dk_h(implode(', ', $mess)) . ' gehen an QM statt in den Posteingang. <a href="/qm/kuehlschrank/einstellungen">Absender ändern</a></p>' : '')
             . self::schutz()
             . '<details class="dk-auf"><summary>Was Sie dafür brauchen</summary><div class="dk-post-hilfe">'
             . '<h4>E-Mail und eFax</h4><p>Am besten ein Postfach nur für diesen Zweck (z. B. eingang@…). Server, Port und Zugangsdaten nennt Ihr E-Mail-Anbieter. '

@@ -97,7 +97,7 @@ final class Post {
         if ($basis === null || is_file(self::uebergabe())) return;
         $alle = self::alle();
         $da = array_column($alle, 'id');
-        foreach (array_keys(self::eigene()) as $id) if (!in_array($id, $da, true)) self::vergessen((string)$id);
+        foreach (array_keys(self::eigene()) as $id) if (!in_array((string)$id, $da, true)) self::vergessen((string)$id);   // Kennungen nur aus Ziffern macht PHP als Schlüssel zu Zahlen
         foreach ($alle as &$p) {
             $wert = self::zugangswert($p);
             if ($p['zugang'] === $wert) continue;
@@ -106,6 +106,7 @@ final class Post {
         }
         unset($p);
         self::schreiben($alle);
+        Messdaten::stand();
     }
 
     private static function uebergabe(): string { return Speicher::$data . '/post-uebergabe.json'; }
@@ -300,12 +301,19 @@ final class Post {
             }
             // Postfach für Anliegen: mit Text und Bewertung abrufen und an das Telefon geben (nur, solange das Telefon seinen Schlüssel bereitstellt)
             $anliegen = $p['art'] === 'email' && !empty($p['anliegen']) && Anliegen::moeglich();
-            $a = self::rufen(self::auftrag($p, 'abruf') + ['kennt' => $kennt, 'weg' => $weg, 'ziel' => $ziel, 'max' => self::JE_LAUF, 'mit_text' => $anliegen], self::ZEIT);
+            // Messgeräte der Kühlschränke (nur E-Mail, nur vom Modul QM genannte Absender): CSV und PDF gehen dorthin
+            $messdaten = $p['art'] === 'email' ? Messdaten::absender() : [];
+            $a = self::rufen(self::auftrag($p, 'abruf') + ['kennt' => $kennt, 'weg' => $weg, 'ziel' => $ziel, 'max' => self::JE_LAUF, 'mit_text' => $anliegen, 'messdaten' => $messdaten], self::ZEIT);
             if (empty($a['ok'])) { self::stand($p['id'], false, self::zeile($a['fehler'] ?? 'Fehler', 200)); return 0; }
             $neu = 0;
             foreach ((array)($a['nachrichten'] ?? []) as $n) {
                 if (!is_array($n) || !is_string($n['kennung'] ?? null) || $n['kennung'] === '') continue;
                 $stand = in_array($n['stand'] ?? '', ['ok', 'teil', 'leer', 'gross', 'warten', 'dienst'], true) ? $n['stand'] : 'leer';
+                if ($messdaten && is_array($n['messdaten'] ?? null)) {
+                    $stand = Messdaten::uebergeben($n, $ziel);   // null: QM nimmt gerade nichts an, die Nachricht kommt wieder
+                    if ($stand !== null) self::merken($p['id'], $n['kennung'], $stand);
+                    continue;
+                }
                 // Unzustellbar-Meldung zu einer Antwort aus dem Telefon: dem Anliegen melden statt ein neues anzulegen
                 if ($anliegen && is_array($n['fehler'] ?? null)) {
                     if (!Anliegen::zustellfehler($n['fehler'], (int)($n['zeit'] ?? 0))) continue;
@@ -378,6 +386,7 @@ final class Post {
                 $pdo->commit();
             }
             self::stand($p['id'], true, '', $neu, count($alle));
+            if ($p['art'] === 'email') Messdaten::stand(time());
             if ($anliegen && $p['protokoll'] === 'imap' && $p['spam_abruf']) $neu += self::spamAbruf($p, $k, $ziel);
             return $neu;
         } finally {

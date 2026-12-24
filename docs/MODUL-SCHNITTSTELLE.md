@@ -841,6 +841,28 @@ geändert hat (erst unter anderem Namen, dann umbenennen, 0660); das QM liest nu
 gleich langen Zeitraums davor; `texte` = nur die Anzahl der Anmerkungen; höchstens die letzten 8 Quartale. **Nur Summen:** keine einzelnen Bewertungen,
 keine Anmerkungen, keine Schlüssel in diesem Ordner. Ziele und Maßnahmen liegen nur im QM.
 
+## Messdaten der Kühlschränke (Dokumente ↔ QM)
+
+Austauschordner `dokumente_qm` (beide Module melden ihn mit `[[exchange]]` an). Dateien 0660, erst unter anderem Namen schreiben, dann umbenennen. Keine
+Patientendaten. Fehlt eines der Module oder ist es älter, bleibt der Postabruf, wie er ist.
+
+- **QM → Dokumente** `absender.json`: `{"format": 1, "zeit": 1798000000, "absender": ["bericht@example.org"]}` – Adressen, von denen die Messgeräte
+  schicken (am Kühlschrank eingetragen). QM schreibt sie bei Änderungen und frischt `zeit` auf; älter als 60 Tage gilt sie nicht mehr.
+- **Dokumente → QM** je E-Mail dieser Absender mit CSV- oder PDF-Anhang `mail-<JJJJMMTT_HHMMSS>-<12 hex>.json` (zuletzt geschrieben) und die Anhänge
+  `mail-…-<nr>.csv|pdf` (je höchstens 7 MB):
+
+```json
+{"format": 1, "von": "bericht@example.org", "betreff": "Tagesbericht", "zeit": 1798000000, "bestaetigt": "ja",
+ "dateien": [{"datei": "mail-20261223_070500-0a1b2c3d4e5f-0.csv", "name": "werte.csv", "art": "csv"}], "zu_gross": [], "andere": []}
+```
+
+  `bestaetigt` = Urteil des eigenen Mailservers über den Absender (`ja`, `nein`, leer = keine Angabe); bei `nein` fragt QM nach, statt einzulesen.
+  `zu_gross` und `andere` (Format, das QM nicht liest) nennen nur die Namen der Anhänge. Aus so einer Nachricht entsteht weder ein Dokument noch ein
+  Anliegen; Nachrichten desselben Absenders ohne Anhang und alle anderen Absender laufen wie immer. Nimmt QM nichts an, bleibt die Nachricht im Postfach
+  und kommt beim nächsten Abruf wieder. QM liest beim Öffnen der Seite und bei jeder Abfrage der Hinweise ein und löscht die Dateien danach.
+- **Dokumente → QM** `stand.json`: `{"format": 1, "postfach": true, "zeit": 1798000000}` – ob ein E-Mail-Postfach eingeschaltet ist und wann es zuletzt
+  gelungen abgerufen wurde (nur für die Anzeige „E-Mail-Empfang“).
+
 ## Rechnungsversand laut Patient (Fragebogen → Kasse, Signatur → Kasse)
 
 Seit Basis 0.22.0-beta.359 geht derselbe Wunsch zusätzlich ins Patientenverzeichnis der Basis (Abschnitt „Patientenverzeichnis“); die Kasse
