@@ -505,6 +505,7 @@ main.modul { max-width: 1400px; }
   html:not(.ph-da) .pk-platz:has(> .patient-karte[data-pk-wer]) { padding-bottom: 132px; }
   html:not(.ph-da) .pk-platz:has(> .patient-karte[data-pk-ohne~="offen"]) { padding-bottom: 86px; }
 }
+@media (max-width: 760px) { .pk-gleich:empty, .pk-platz.pk-gleich:empty { display: block; min-height: 147px; } }
 @media (min-width: 761px) and (max-width: 1200px) { html:not(.ph-da) .pk-platz:has(> .patient-karte[data-pk-wer]:not([data-pk-ohne~="offen"])) { padding-bottom: 250px; } }
 .pk-platz .patient-karte { margin: 0; }
 .pk-platz :is(.ph-treffer, .ph-hand, .ph-ablage) { margin: 8px 0 0; }
@@ -801,6 +802,7 @@ html.ohne-anker { overflow-anchor: none; }
 .ph-wahl .ph-suche input { margin: 0; padding: 6px 12px; min-height: 40px; }
 @media (max-width: 640px) { .ph-wahl .pk-knoepfe { order: 1; width: auto; margin-left: auto; padding: 6px 14px; } .ph-wahl .pk-knopf { min-height: 40px; } .patient-karte.ph-wahl .pk-text { order: 2; flex: 1 0 100%; padding: 8px 14px 10px; } }      /* leere Karte am Handy: „Von Hand“ oben rechts, das Suchfeld darunter */
 @media (min-width: 641px) { .ph-wahl .ph-wahl-hinweis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
+@media (min-width: 641px) and (max-width: 900px) { .ph-wahl .ph-wahl-hinweis { font-size: 12px; } }
 .ph-treffer { list-style: none; margin: -4px 0 10px; padding: 6px; background: var(--weiss); border: 1px solid var(--grau-5); border-radius: 12px; box-shadow: 0 8px 22px #24463d18; max-width: 760px; }
 .ph-treffer[hidden], .ph-hand[hidden] { display: none; }
 .ph-treffer li { display: flex; gap: 14px; align-items: center; padding: 8px 10px; border-radius: 8px; cursor: pointer; }

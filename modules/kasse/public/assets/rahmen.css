@@ -96,6 +96,7 @@ button.pk-marke:disabled, button.pk-name:disabled { opacity: 1; }
 /* Handy (Entwurf A): erst die Liste, die Kassenansicht als ganze Seite mit „Rechnungen“ zurück (start.js setzt body.ks-auf). */
 .ks-zurueck { display: none; }
 @media (max-width: 760px) {
+  .seitenkopf .start-tools a.button { min-height: 42px; padding-top: 9px; padding-bottom: 9px; }        /* wie in den anderen Modulen: Der Patientenkopf steht überall gleich hoch */
   .start-grid { display: block; }
   .start-left { max-height: none !important; height: auto !important; }
   .start-right, #pk-platz { display: none; }

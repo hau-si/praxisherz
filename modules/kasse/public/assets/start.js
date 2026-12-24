@@ -523,8 +523,9 @@ window.addEventListener('message', event => {
 // Liste und Kassenansicht enden am Bildrand: Der Patientenkopf darüber ist je nach Patient verschieden hoch.
 // Beim Laden so viel Platz freihalten wie zuletzt (nur eine Zahl): Der Patient steht erst mit der Rechnungsliste fest, Liste und Kassenansicht sollen dabei nicht rutschen.
 (() => {
-  const platz = $('pk-platz'), schluessel = 'ks-kopf-hoehe', breit = platz.clientWidth > 900;
-  let hoch = breit ? 209 : 375;
+  const platz = $('pk-platz'), schluessel = 'ks-kopf-hoehe';
+  if (platz.clientWidth < 600) return;       // am Handy steht zuerst nur die Liste da
+  let hoch = platz.clientWidth > 900 ? 209 : 375;
   try { hoch = parseInt(sessionStorage.getItem(schluessel) || String(hoch), 10); } catch { /* ohne sessionStorage */ }
   if (hoch >= 78 && hoch <= 500) { platz.style.minHeight = hoch + 'px'; setTimeout(() => { platz.style.minHeight = ''; }, 2000); }
   addEventListener('pagehide', () => { try { if (!platz.style.minHeight && platz.offsetHeight && !platz.querySelector('.pk-feld:not([hidden])')) sessionStorage.setItem(schluessel, platz.offsetHeight); } catch { /* ohne sessionStorage */ } });

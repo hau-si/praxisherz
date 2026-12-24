@@ -33,7 +33,8 @@ MESSEN = """() => { const r = (e) => { const b = e.getBoundingClientRect(); retu
         if (b.width > 1 && (b.right > innen.right + 1 || b.left < innen.left - 1)) raus.push((e.title || e.textContent).trim());
     }
     const kacheln = [...k[0].querySelectorAll('.pk-raster .pk-k')].filter((e) => e.offsetWidth);
-    return {karten: 1, karte: r(k[0]), kopf: r(kopf), raus, kacheln: kacheln.map((e) => r(e).slice(2)), voll: kacheln.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent),
+    return {karten: 1, karte: r(k[0]), kopf: r(kopf), raus, kacheln: kacheln.map((e) => r(e).slice(2)),
+        voll: kacheln.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent),
         zuviel: document.documentElement.scrollWidth - document.documentElement.clientWidth}; }"""
 
 
@@ -86,11 +87,11 @@ class PatientenkopfLage(unittest.TestCase):
         heute = datetime.date.today().strftime('%Y%m%d')
         s = {'Kasse': '/kasse/', 'SMS': '/telefon/sms', 'Signatur': '/signatur/', 'Fragebogen': '/fragebogen/', 'Scores': '/fragebogen/scores'}
         if patient:
-            s |= {'Anliegen': f'/telefon/?id={heute}_081200_000001', 'Posteingang': '/dokumente/?id=1', 'Ausgang': '/dokumente/ausgang', 'Zu vidieren': '/dokumente/vidieren', 'Sono': '/sono/?id=3',
-                  'Verzeichnis': f'/verwaltung/patienten?art=patient&id={self.rid}', 'Übersicht': f'/verwaltung/patienten?id={self.rid}&ansicht=uebersicht'}
+            s |= {'Anliegen': f'/telefon/?id={heute}_081200_000001', 'Posteingang': '/dokumente/?id=1', 'Ausgang': '/dokumente/ausgang', 'Zu vidieren': '/dokumente/vidieren',
+                  'Sono': '/sono/?id=3', 'Verzeichnis': f'/verwaltung/patienten?art=patient&id={self.rid}', 'Übersicht': f'/verwaltung/patienten?id={self.rid}&ansicht=uebersicht'}
         else:
-            s |= {'Anliegen': '/telefon/?bereich=papierkorb', 'Posteingang': '/dokumente/?q=gibtesnicht', 'Ausgang': '/dokumente/ausgang?bereich=gesendet&q=gibtesnicht', 'Sono': '/sono/?neu=1',
-                  'Verzeichnis': '/verwaltung/patienten?art=patient'}
+            s |= {'Anliegen': '/telefon/?bereich=papierkorb', 'Posteingang': '/dokumente/?q=gibtesnicht', 'Ausgang': '/dokumente/ausgang?bereich=gesendet&q=gibtesnicht',
+                  'Sono': '/sono/?neu=1', 'Verzeichnis': '/verwaltung/patienten?art=patient'}
         if KALENDER:
             s['Kalender'] = '/kalender/neu'
         return s
@@ -129,7 +130,8 @@ class PatientenkopfLage(unittest.TestCase):
         self.assertEqual(m['voll'], [], f'{wo}: Wort läuft aus der Kachel')
 
     def test_gleiche_stelle_am_pc(self):
-        """1440 und 1280 Punkt: gleiches x und y, gleiche Breite; der Kopf ist so breit wie der Seitenkopf und steht 14 px darunter. In Dokumente zählen nur x und y (die Seiten dort dürfen breiter sein)."""
+        """1440 und 1280 Punkt: gleiches x und y, gleiche Breite; der Kopf ist so breit wie der Seitenkopf und steht 14 px darunter.
+        In Dokumente zählen nur x und y (die Seiten dort dürfen breiter sein)."""
         for breite in (1440, 1280):
             lagen = {}
             for patient in (False, True):
@@ -149,7 +151,7 @@ class PatientenkopfLage(unittest.TestCase):
         x = set()
         for pg, name, wo, m in self.messungen(390, True):
             self.assertEqual(m['karten'], 1, wo)
-            x.add((m['karte'][0], m['karte'][2]))
+            x.add(tuple(m['karte'][:3]))
             if name != 'Ausgang':
                 self.kacheln(m, wo)
             frage = pg.locator('.pk-platz .patient-karte:visible [data-pk-kachel="frage-sms"]')

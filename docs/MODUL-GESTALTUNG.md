@@ -362,6 +362,8 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
   unter dem Seitenkopf, **vor** Liste und Arbeitsfläche, in jedem Modul an derselben Stelle und gleich breit. Ohne Patienten steht dort die leere Karte (Patientenwahl).
   Dafür gibt es genau eine Regel der Basis: `<div class="pk-platz">…Karte…</div>` gleich hinter `.seitenkopf` (Meldungen der Seite dürfen dazwischen stehen). Module geben der Karte
   weder Breite noch Abstand noch einen Platz in ihrem Raster. Knapp bleibt sie nur im Fenster „Anruf“, im Vollbild des Geri-Assessments und im Lesemodus (Klasse `knapp`).
+  Baut erst das Skript die Karte in ein leeres Element, bekommt dieses die Klasse `pk-gleich`: Dann ist ihr Platz beim Laden schon frei, und die Seite rutscht nicht.
+  Die Lage in allen Modulen prüft `tests/browser/test_patientenkopf_lage.py`; **eine neue Seite mit Patient dort eintragen.**
 - **Patientenkarte** (Bauteil der Basis, Klassen in `core.css`):
   - **Links das Feld der Quelle** (Entwurf A, Wahl des Nutzers 14.12.2026; Basis ab 0.22.0-beta.315), in allen Modulen gleich:
     - **T2med** (per FHIR aus der Akte aufgerufen): rot mit Herz und „T2med“ (`'t2med' => true`).
