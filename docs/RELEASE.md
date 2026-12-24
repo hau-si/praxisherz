@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.485
+
+- **Zweiter USB-Stick für SMS:** Neben Sticks mit dem Modem Quectel EC25 geht jetzt der Huawei E3372-325 („Brovi E3372-325“), den es günstig bei vielen Händlern gibt.
+  Welcher steckt, erkennt Praxisherz selbst; auf der Seite Einrichtung → Verbindungen → SMS bleibt es bei „USB-Stick am Server“.
+- Der Server benutzt den Huawei-Stick nur für SMS: kein Internet über den Stick, und die mobile Datenverbindung wird am Stick ausgeschaltet.
+- Verlangt der Huawei-Stick sein Passwort, lässt es sich auf derselben Seite eintragen. Ein abgelehntes Passwort wird nicht wiederholt, damit der Stick sich nicht sperrt.
+- Höchstzahl, seven.io als Ersatz und Antworten als Anliegen gelten für beide Sticks gleich.
+- Nur mit nachgebautem Stick geprüft, nicht mit einem echten Huawei-Stick, einer SIM-Karte oder durchgereicht an eine virtuelle Maschine.
+
 ## 0.22.0-beta.484
 
 - **SMS über ein eigenes Gerät mit SIM-Karte:** unter Einrichtung → Verbindungen → SMS. Zwei Geräte gehen: ein altes Android-Handy im WLAN der Praxis (App „SMS Gateway for Android“, kostenlos) oder ein USB-Stick mit dem Modem Quectel EC25 am Server.

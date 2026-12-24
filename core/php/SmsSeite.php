@@ -53,12 +53,13 @@ final class SmsSeite {
             . '<p class="muted">Bitte vorher den Tarif prüfen: Viele SMS-Flats erlauben nur von Hand geschriebene, private SMS. Der Anbieter kann die Karte sonst sperren oder kündigen.</p>'
             . ($lage ? '<p>' . $h(implode(' · ', $lage)) . '</p>' : '') . ($g ? $testLine($st['tests'], 'sms-geraet') : '');
         $o .= '<div class="verb-block"><form method="post" action="/verwaltung/verbindungen" class="box wide sms-geraet">' . $hidden('sms-geraet')
-            . '<fieldset><legend>Gerät</legend>' . self::radio('art', 'handy', 'Android-Handy im WLAN der Praxis', !$stick) . self::radio('art', 'stick', 'USB-Stick am Server (Modem Quectel EC25)', $stick) . '</fieldset>'
+            . '<fieldset><legend>Gerät</legend>' . self::radio('art', 'handy', 'Android-Handy im WLAN der Praxis', !$stick) . self::radio('art', 'stick', 'USB-Stick am Server (Huawei E3372-325 oder Quectel EC25)', $stick) . '</fieldset>'
             . '<div class="sms-nur-handy">'
             . '<label>Adresse aus der App<input type="text" name="adresse" maxlength="100" placeholder="192.0.2.20:8080" autocomplete="off" value="' . $h(isset($g['adresse']) ? $g['adresse'] . ':' . $g['port'] : '') . '"></label>'
             . '<label>Benutzername aus der App<input type="text" name="nutzer" maxlength="100" autocomplete="off" value="' . $h((string)($g['nutzer'] ?? '')) . '"></label>'
-            . '<label>Passwort aus der App<input type="password" name="passwort" maxlength="200" autocomplete="new-password" placeholder="' . (!empty($g['passwort_gesetzt']) ? 'gespeichert – leer lassen für unverändert' : '') . '"></label>'
+            . '<label>Passwort aus der App<input type="password" name="passwort" maxlength="200" autocomplete="new-password" placeholder="' . (!$stick && !empty($g['passwort_gesetzt']) ? 'gespeichert – leer lassen für unverändert' : '') . '"></label>'
             . '<label>SIM-Karte<select name="sim">' . implode('', array_map(fn($n, $t) => '<option value="' . $n . '"' . ((int)($g['sim'] ?? 0) === $n ? ' selected' : '') . '>' . $t . '</option>', [0, 1, 2], ['wie am Handy eingestellt', 'SIM 1', 'SIM 2'])) . '</select></label></div>'
+            . '<div class="sms-nur-stick"><label>Passwort des Sticks (nur, wenn er eines verlangt)<input type="password" name="stick_passwort" maxlength="200" autocomplete="new-password" placeholder="' . ($stick && !empty($g['passwort_gesetzt']) ? 'gespeichert – leer lassen für unverändert' : 'meist leer') . '"></label></div>'
             . '<label class="check"><input type="checkbox" name="an" value="1"' . (!$g || $g['an'] ? ' checked' : '') . '> SMS über dieses Gerät verschicken</label>'
             . '<label class="check"><input type="checkbox" name="ersatz" value="1"' . (!empty($g['ersatz']) ? ' checked' : '') . '> Fällt es aus oder ist die Höchstzahl erreicht: über seven.io verschicken'
             . (empty($st['sms']) ? ' <span class="muted">(seven.io ist noch nicht eingerichtet)</span>' : '') . '</label>'
@@ -101,10 +102,11 @@ final class SmsSeite {
             . '<li>In der App „Messages“ von Google die Chatfunktionen (RCS) ausschalten, sonst kommen Antworten nicht als SMS an.</li></ol>'
             . '<p class="muted">Die SMS bleiben auch auf dem Handy lesbar: Bitte mit einer Bildschirmsperre schützen und dort aufstellen, wo nur die Praxis hinkommt. Zwischen Server und Handy gehen sie unverschlüsselt durch das WLAN, deshalb nie das Gäste-WLAN benutzen.</p></details>'
             . '<details class="how"><summary>So richten Sie den USB-Stick ein</summary><ol>'
-            . '<li>Vorgesehen ist ein Stick mit dem Modem <strong>Quectel EC25</strong> (Ausführung für Europa: EC25-EU oder EC25-EUX) und SIM-Schacht.</li>'
+            . '<li>Zwei Sticks sind vorgesehen: der <strong>Huawei E3372-325</strong> (auch „Brovi E3372-325“, günstig und überall zu kaufen) oder ein Stick mit dem Modem <strong>Quectel EC25</strong> (Ausführung für Europa: EC25-EU oder EC25-EUX). Welcher steckt, erkennt Praxisherz selbst; bitte nur einen einstecken.</li>'
             . '<li>Die SIM-Karte zuerst in ein Handy stecken und dort die PIN-Abfrage ausschalten. Danach kommt sie in den Stick.</li>'
-            . '<li>Den Stick am Server einstecken. Läuft Praxisherz in einer virtuellen Maschine, den Stick dort durchreichen, z. B. bei Proxmox: Maschine → Hardware → Hinzufügen → USB-Gerät → „USB-Hersteller-/Geräte-ID verwenden“ (2c7c:0125). '
+            . '<li>Den Stick am Server einstecken. Läuft Praxisherz in einer virtuellen Maschine, den Stick dort durchreichen, z. B. bei Proxmox: Maschine → Hardware → Hinzufügen → USB-Gerät → „USB-Hersteller-/Geräte-ID verwenden“ (Huawei 3566:2001, Quectel 2c7c:0125). '
             . 'Bei VMware und VirtualBox geht es in den Einstellungen der Maschine unter USB. Hyper-V kann keine USB-Geräte durchreichen, dort bitte das Handy nehmen.</li>'
-            . '<li>Oben „USB-Stick am Server“ wählen und speichern. Praxisherz lädt die nötigen Programme selbst. Danach auf <strong>Verbindung prüfen</strong>.</li></ol></details>';
+            . '<li>Oben „USB-Stick am Server“ wählen und speichern. Praxisherz lädt die nötigen Programme selbst (ein bis drei Minuten). Danach auf <strong>Verbindung prüfen</strong>.</li></ol>'
+            . '<p class="muted">Den Huawei-Stick benutzt der Server nur für SMS: nie als Internetzugang, und die mobile Datenverbindung schaltet Praxisherz am Stick aus.</p></details>';
     }
 }

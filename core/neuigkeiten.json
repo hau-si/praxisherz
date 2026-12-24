@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.485",
+    "punkte": [
+      {
+        "titel": "SMS über den Huawei-Stick",
+        "text": "Für SMS mit eigener SIM-Karte geht jetzt auch der günstige USB-Stick Huawei E3372-325. Praxisherz erkennt ihn selbst.",
+        "link": "/verwaltung/verbindungen?v=sms",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.484",
     "punkte": [
       {

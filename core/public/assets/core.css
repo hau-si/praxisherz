@@ -2141,7 +2141,7 @@ a.pu-z:hover, a.pu-z:focus-visible { background: var(--gruen-1); }
 .ap-zeit { margin: 10px 0 4px; font-weight: 650; }
 
 /* Verbindungen → SMS: Felder nur für das gewählte Gerät bzw. nur mit Standardantwort */
-.sms-geraet:not(:has([name="art"][value="handy"]:checked)) .sms-nur-handy, .sms-geraet:not(:has([name="empfang"][value="antwort"]:checked)) .sms-nur-antwort { display: none; }
+.sms-geraet:not(:has([name="art"][value="handy"]:checked)) .sms-nur-handy, .sms-geraet:not(:has([name="art"][value="stick"]:checked)) .sms-nur-stick, .sms-geraet:not(:has([name="empfang"][value="antwort"]:checked)) .sms-nur-antwort { display: none; }
 .sms-geraet fieldset { border: 0; margin: 0 0 12px; padding: 0; }
 .sms-geraet legend { font-weight: 600; margin-bottom: 4px; padding: 0; }
 .sms-test { margin: 0 0 16px; }

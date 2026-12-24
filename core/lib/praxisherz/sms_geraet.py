@@ -1,11 +1,12 @@
 """SMS über ein eigenes Gerät mit SIM-Karte (Wunsch des Nutzers 24.12.2026: SMS-Flat statt Preis je SMS).
 
-Zwei Geräte, eines davon ist eingestellt: sms_handy.py (Android-Handy im WLAN mit einer App) und sms_stick.py (USB-Stick am Server über ModemManager).
-Dieser Teil ist für beide gleich: Einstellungen, Bremse, „nie doppelt“, Empfang, Stand für die Oberfläche.
+Zwei Arten, eine davon ist eingestellt: sms_handy.py (Android-Handy im WLAN mit einer App) oder ein USB-Stick am Server. Welcher Stick steckt, erkennt
+Praxisherz selbst: sms_hilink.py (Huawei/Brovi E3372-325) oder sms_stick.py (Quectel EC25 über ModemManager).
+Dieser Teil ist für alle gleich: Einstellungen, Bremse, „nie doppelt“, Empfang, Stand für die Oberfläche.
 
 Einstellungen (verbindungen.py, config['sms_geraet']): {art handy|stick, an, ersatz, empfang aus|antwort|anliegen, antwort, seit, je_stunde, je_tag}
-und beim Handy {adresse, port, nutzer, passwort, sim}. Verschickt wird aus dem Nachrichten-Dienst (ph-nachrichten) und für Anmeldecodes aus dem
-root-Dienst.
+beim Handy {adresse, port, nutzer, passwort, sim}, beim Stick freiwillig {passwort, passwort_zeit}. Verschickt wird aus dem Nachrichten-Dienst
+(ph-nachrichten) und für Anmeldecodes aus dem root-Dienst.
 
 Nie doppelt: Jede SMS hat eine feste Kennung. Ob sie schon beim Gerät liegt, steht in STATE/geraet-intern.json (0600, ohne Nummern und Texte).
 Nur wenn sie dort sicher nicht hinausging (Fehler.sicher), darf der Ersatz (seven.io) sie verschicken.
@@ -78,8 +79,10 @@ def zahl(wert: object, name: str, von: int, bis: int, vorgabe: int) -> int:
 
 def treiber(c: dict):
     """Der Teil für das eingestellte Gerät (erst bei Bedarf geladen)."""
-    from . import sms_handy, sms_stick
-    return sms_stick if c.get('art') == 'stick' else sms_handy
+    from . import sms_handy, sms_hilink, sms_stick
+    if c.get('art') != 'stick':
+        return sms_handy
+    return sms_hilink if sms_hilink.schnittstelle() or sms_hilink.steckt() else sms_stick
 
 
 def einstellen(alt: dict | None, d: dict, jetzt: int | None = None) -> dict:
@@ -89,7 +92,8 @@ def einstellen(alt: dict | None, d: dict, jetzt: int | None = None) -> dict:
     if art not in ARTEN:
         raise Fehler('Bitte auswählen, ob ein Handy oder ein USB-Stick benutzt wird.')
     gleich = alt.get('art') == art
-    eigen = treiber({'art': art}).einstellen(alt if gleich else {}, d)
+    from . import sms_handy, sms_hilink
+    eigen = (sms_hilink if art == 'stick' else sms_handy).einstellen(alt if gleich else {}, d)
     empfang = str(d.get('empfang') or 'aus')
     if empfang not in EMPFANG:
         raise Fehler('Bitte auswählen, was mit Antworten geschieht.')

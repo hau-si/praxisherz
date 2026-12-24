@@ -4,7 +4,7 @@ Praxis-Appliance für Arztpraxen aller Fachrichtungen, die mit T2med arbeiten: *
 einzeln dazukommen. Verwaltung komplett im Webinterface; Anmeldung, Benutzer und Rechte, Firewall, Admin-Zugang mit OTP,
 Updates, verschlüsselte Sicherung und die Verbindungen zu T2med, E-Mail, SMS und Netzwerkspeicher gibt es nur einmal, in der Basis.
 
-Stand (24.12.2026, Zweig `beta`): **Basis 0.22.0-beta.484** mit den Modulen (jedes Modul hat ein eigenes README mit Bildern, Voraussetzungen und Rechten)
+Stand (24.12.2026, Zweig `beta`): **Basis 0.22.0-beta.485** mit den Modulen (jedes Modul hat ein eigenes README mit Bildern, Voraussetzungen und Rechten)
 
 | Modul | Version | Was es kann |
 |---|---|---|
@@ -123,7 +123,7 @@ Dieselbe Liste unterwegs am Handy:
 
 ![Mitarbeiterkarte](docs/screenshots/karten.png)
 
-**Verbindungen:** Zugänge, die mehrere Module brauchen (E-Mail, KIM, SMS, Letterxpress, Übersetzung, KI-Anbieter, Ablage per SFTP oder SMB; T2med hat eine eigene Seite), werden einmal eingetragen; ein Modul bekommt nur die, die es anmeldet. SMS gehen über seven.io oder über ein eigenes Gerät mit SIM-Karte (altes Android-Handy oder USB-Stick); dann können Patienten auch antworten.
+**Verbindungen:** Zugänge, die mehrere Module brauchen (E-Mail, KIM, SMS, Letterxpress, Übersetzung, KI-Anbieter, Ablage per SFTP oder SMB; T2med hat eine eigene Seite), werden einmal eingetragen; ein Modul bekommt nur die, die es anmeldet. SMS gehen über seven.io oder über ein eigenes Gerät mit SIM-Karte (altes Android-Handy oder USB-Stick: Huawei E3372-325 oder Quectel EC25); dann können Patienten auch antworten.
 
 ![Verbindungen](docs/screenshots/verbindungen.png)
 

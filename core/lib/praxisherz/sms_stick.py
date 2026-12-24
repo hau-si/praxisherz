@@ -1,11 +1,14 @@
-"""SMS über einen USB-Stick mit SIM-Karte am Server (Wunsch des Nutzers 24.12.2026: genau ein Stick, gut eingebunden).
+"""SMS über einen USB-Stick mit SIM-Karte am Server. Vorgesehen sind zwei (Wunsch des Nutzers 24.12.2026: „beide zulassen“): Sticks mit dem Modem
+Quectel EC25 (dieser Teil) und der Huawei/Brovi E3372-325 (sms_hilink.py). Das Einrichten hier unten gilt für beide.
 
-Vorgesehen ist ein Stick mit dem Modem Quectel EC25 (USB-Kennung 2c7c:0125). Angesprochen wird er über den ModemManager von Ubuntu (D-Bus,
+Quectel EC25 (USB-Kennung 2c7c:0125; das EG25-G meldet sich genauso): Angesprochen wird er über den ModemManager von Ubuntu (D-Bus,
 org.freedesktop.ModemManager1): Der kümmert sich um Treiber, Zeichensatz und lange SMS. Andere Sticks, die ModemManager mit SMS kennt, gehen
 ebenso, sind aber nicht vorgesehen. Gemeinsames steht in sms_geraet.py.
 
-Einrichten (root, `praxisherz-verbindungen sms-stick`, eigene Einheit über systemd-run wie beim Virenschutz): Pakete modemmanager und python3-dbus,
-fehlende USB-Treiber des Kernels, eine Freigabe (polkit) nur für den Dienst ph-nachrichten. Stand: STATE/sms-stick.json der Verbindungen.
+Einrichten (root, `praxisherz-verbindungen sms-stick`, eigene Einheit über systemd-run wie beim Virenschutz): Pakete modemmanager, python3-dbus
+und usb-modeswitch, fehlende USB-Treiber des Kernels, eine Freigabe (polkit) nur für den Dienst ph-nachrichten. Für den E3372-325: eine Regel, die ihn
+nach dem Einstecken zur Netzwerkkarte umschaltet (`umschalten`), und eine Netzwerkeinstellung nur mit Adresse, ohne Route und Namensserver.
+Stand: STATE/sms-stick.json der Verbindungen.
 Die SIM-Karte darf keine PIN verlangen: Eine falsche PIN würde die Karte nach drei Versuchen sperren, deshalb gibt Praxisherz nie eine ein.
 """
 from __future__ import annotations
@@ -17,6 +20,7 @@ import subprocess
 import time
 from pathlib import Path
 
+from . import sms_hilink
 from .sms_geraet import Fehler, Unterwegs, als_zeit
 
 E = os.environ.get
@@ -29,13 +33,59 @@ AUFTRAG = Path(E('PRAXISHERZ_STICK_AUFTRAG', '/var/lib/praxisherz/verbindungen/s
 REGEL = Path(E('PRAXISHERZ_STICK_REGEL', '/etc/polkit-1/rules.d/50-praxisherz-sms.rules'))
 PROGRAMM = E('PRAXISHERZ_STICK_PROGRAMM', '/opt/praxisherz/core/current/bin/praxisherz-verbindungen')
 TROCKEN = E('PRAXISHERZ_STICK_TROCKEN', '') == '1'      # Tests: keine Systembefehle
-PAKETE = ['modemmanager', 'python3-dbus']
+PAKETE = ['modemmanager', 'python3-dbus', 'usb-modeswitch']
+TREIBER = ('option', 'qmi_wwan', 'cdc_ether', 'rndis_host')
+WURZEL_ETC = Path(E('PRAXISHERZ_STICK_ETC', '/etc'))
 EINHEIT = 'praxisherz-sms-stick'
 REGEL_TEXT = f"""// Praxisherz: Nur der Nachrichten-Dienst darf über den USB-Stick SMS senden und lesen.
 polkit.addRule(function(action, subject) {{
     if (subject.user === 'ph-nachrichten' && (action.id === '{MM}.Messaging' || action.id === '{MM}.Device.Control')) return polkit.Result.YES;
 }});
 """
+
+UMSCHALTER = 'praxisherz-sms-stick-umschalten.service'
+
+
+def _dateien() -> dict[str, str]:
+    """Für den E3372-325 (Kennung 3566) und, was die Netzwerkkarte betrifft, ältere Huawei-Sticks (12d1)."""
+    netz = {f'systemd/network/05-praxisherz-sms-stick-{k}.network': f"""# Praxisherz: USB-Stick für SMS. Nur eine Adresse, kein Weg ins Internet über den Stick.
+[Match]
+Property=ID_VENDOR_ID={k}
+
+[Link]
+RequiredForOnline=no
+
+[Network]
+DHCP=ipv4
+LinkLocalAddressing=no
+IPv6AcceptRA=no
+
+[DHCPv4]
+UseRoutes=no
+UseGateway=no
+UseDNS=no
+UseNTP=no
+UseDomains=no
+UseHostname=no
+SendHostname=no
+RouteMetric=4000
+""" for k in ('3566', '12d1')}
+    return netz | {
+        'udev/rules.d/40-praxisherz-sms-stick.rules': f"""# Praxisherz: Huawei/Brovi E3372-325 nach dem Einstecken zur Netzwerkkarte umschalten; der ModemManager lässt ihn in Ruhe.
+ATTRS{{idVendor}}=="3566", ENV{{ID_MM_DEVICE_IGNORE}}="1"
+ACTION=="add", SUBSYSTEM=="usb", ENV{{DEVTYPE}}=="usb_device", ATTR{{idVendor}}=="3566", TAG+="systemd", ENV{{SYSTEMD_WANTS}}+="{UMSCHALTER}"
+""",
+        f'systemd/system/{UMSCHALTER}': f"""# Praxisherz: USB-Stick für SMS zur Netzwerkkarte umschalten (sms_stick.py)
+[Unit]
+Description=Praxisherz SMS-Stick umschalten
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+ExecStart={PROGRAMM} sms-stick-umschalten
+TimeoutStartSec=180
+"""}
 
 
 class Dbus(Exception):
@@ -68,10 +118,6 @@ class Bus:
 
     def text(self, werte: dict):
         return self.dbus.Dictionary({k: self.dbus.String(v) for k, v in werte.items()}, signature='sv')
-
-
-def einstellen(alt: dict, d: dict) -> dict:
-    return {}
 
 
 def _modem(bus: Bus) -> tuple[str, dict]:
@@ -248,19 +294,54 @@ def einrichten() -> None:
     _system(['apt-get', 'update', '-q'], pflicht=False)
     _system(['apt-get', 'install', '-y', '-q', '--no-install-recommends', *PAKETE])
     # Schlanke Kernel virtueller Maschinen bringen die Treiber für Mobilfunk-Sticks nicht mit
-    if TROCKEN or not (_system(['modinfo', 'option'], pflicht=False) and _system(['modinfo', 'qmi_wwan'], pflicht=False)):
+    if TROCKEN or not all(_system(['modinfo', x], pflicht=False) for x in TREIBER):
         if not _system(['apt-get', 'install', '-y', '-q', f'linux-modules-extra-{os.uname().release}'], pflicht=False):
             raise Fehler('Die Treiber für Mobilfunk-Sticks fehlen in diesem Kernel und ließen sich nicht nachladen.')
         _system(['apt-get', 'install', '-y', '-q', 'linux-image-extra-virtual'], pflicht=False)      # damit sie nach einem Kernel-Update wieder da sind
-    for treiber in ('option', 'qmi_wwan'):
+    for treiber in TREIBER:
         _system(['modprobe', treiber], zeit=60, pflicht=False)
     _schreiben(REGEL, REGEL_TEXT, 0o644)
+    for name, inhalt in _dateien().items():
+        _schreiben(WURZEL_ETC / name, inhalt, 0o644)
+    _neu_laden()
     _system(['systemctl', 'enable', 'ModemManager.service'], zeit=60)
     _system(['systemctl', 'restart', 'ModemManager.service'], zeit=60)
+    if sms_hilink.steckt():             # steckt schon: jetzt umschalten, sonst erst beim nächsten Einstecken
+        umschalten()
+
+
+def _neu_laden() -> None:
+    _system(['systemctl', 'daemon-reload'], zeit=60)
+    _system(['udevadm', 'control', '--reload'], zeit=60, pflicht=False)
+    _system(['networkctl', 'reload'], zeit=60, pflicht=False)
+
+
+def umschalten(pause: float = 1.0) -> bool:
+    """Der E3372-325 meldet sich nach dem Einstecken zuerst als Laufwerk. Erst der Umschaltbefehl, dann ein Neustart des Anschlusses; nach zwei
+    Runden ist Schluss. Meldet er sich danach neu, stößt udev denselben Dienst an: Ist die Netzwerkkarte da, endet er sofort."""
+    befehle = (None, '-J', '-R', '-J', '-R')
+    for b in befehle:
+        if b:
+            _system(['usb_modeswitch', '-v', '3566', '-p', '2001', b], zeit=60, pflicht=False)
+        for _ in range(8 if b is None else 15):
+            name = sms_hilink.schnittstelle()
+            if name:
+                _system(['networkctl', 'reconfigure', name], zeit=60, pflicht=False)
+                return True
+            if TROCKEN:
+                break
+            time.sleep(pause)
+        if not sms_hilink.steckt():
+            return False
+    print('sms-stick: Der Huawei-Stick meldet sich nicht als Netzwerkkarte.', flush=True)
+    return False
 
 
 def entfernen() -> None:
     REGEL.unlink(missing_ok=True)
+    for name in _dateien():
+        (WURZEL_ETC / name).unlink(missing_ok=True)
+    _neu_laden()
     _system(['systemctl', 'disable', '--now', 'ModemManager.service'], zeit=60, pflicht=False)
 
 

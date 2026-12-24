@@ -423,9 +423,9 @@ function test_sms_geraet(): void {
     $p = $b->get('/verwaltung/verbindungen?v=sms')->body;
     check(str_contains($p, 'id="sms-seven" open') && str_contains($p, 'name="aktion" value="sms-geraet"') && str_contains($p, 'nutzen Sie unsere Homepage https://praxis.example.org'), 'Formular mit Vorschlag für die Antwort');
     check(str_contains($p, 'value="anliegen" disabled') && !str_contains($p, 'value="testsms"') && !$c->status()['sms_bereit'], 'ohne Modul Telefon kein Anliegen, ohne Weg keine Test-SMS');
-    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'sms-geraet', 'art' => 'handy', 'adresse' => '192.0.2.20:8080', 'nutzer' => 'sms', 'passwort' => 'geheim', 'sim' => '1', 'an' => '1', 'je_stunde' => '20', 'je_tag' => '100', 'empfang' => 'antwort', 'antwort' => "Nicht\ngelesen"]);
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'sms-geraet', 'art' => 'handy', 'adresse' => '192.0.2.20:8080', 'nutzer' => 'sms', 'passwort' => 'geheim', 'sim' => '1', 'stick_passwort' => 'stickgeheim', 'an' => '1', 'je_stunde' => '20', 'je_tag' => '100', 'empfang' => 'antwort', 'antwort' => "Nicht\ngelesen"]);
     check($r->status === 303 && str_contains((string)$r->header('Location'), 'v=sms'), 'zurück zu SMS');
-    check(req_v($env) === ['action' => 'sms-geraet', 'daten' => ['art' => 'handy', 'adresse' => '192.0.2.20:8080', 'nutzer' => 'sms', 'passwort' => 'geheim', 'sim' => '1', 'je_stunde' => '20', 'je_tag' => '100', 'empfang' => 'antwort',
+    check(req_v($env) === ['action' => 'sms-geraet', 'daten' => ['art' => 'handy', 'adresse' => '192.0.2.20:8080', 'nutzer' => 'sms', 'passwort' => 'geheim', 'sim' => '1', 'stick_passwort' => 'stickgeheim', 'je_stunde' => '20', 'je_tag' => '100', 'empfang' => 'antwort',
         'antwort' => "Nicht\ngelesen", 'an' => true, 'ersatz' => false]], 'Auftrag des Geräts');
 
     $g = ['art' => 'handy', 'adresse' => '192.0.2.20', 'port' => 8080, 'nutzer' => 'sms', 'passwort_gesetzt' => true, 'sim' => 0, 'an' => true, 'ersatz' => true, 'empfang' => 'aus', 'antwort' => '', 'je_stunde' => 20, 'je_tag' => 100];
@@ -446,13 +446,14 @@ function test_sms_geraet(): void {
     $stand(['akku' => 9, 'laedt' => false]);
     check(str_contains($c->versandFehler()['geraet']['meldung'], '9 %'), 'Akku fast leer');
     check(\Praxisherz\Core\Avv::bedarf(['sms_geraet' => $g])['sms']['noetig'] === false && \Praxisherz\Core\Avv::bedarf(['sms_geraet' => $g, 'sms' => ['x' => 1]])['sms']['noetig'], 'AVV nur für seven.io');
-    [$env, $c] = con_env(['sms_geraet' => ['art' => 'stick', 'an' => true, 'ersatz' => false, 'empfang' => 'anliegen'], 'sms_bereit' => true, 'sms_stick' => ['zustand' => 'laeuft']]);
+    [$env, $c] = con_env(['sms_geraet' => ['art' => 'stick', 'an' => true, 'ersatz' => false, 'empfang' => 'anliegen', 'passwort_gesetzt' => true], 'sms_bereit' => true, 'sms_stick' => ['zustand' => 'laeuft']]);
     file_put_contents($env->dir . '/geraet.json', json_encode(['ok' => true, 'netz' => 'Netz<b>', 'signal' => 60]));
     file_put_contents($env->dir . '/sms-dienst.json', json_encode(['liste' => [['von' => 'Anbieter', 'text' => 'Tarif <script>', 'zeit' => time()]]]));
     [$b] = admin_browser($env);
     $b->web = fn() => $b->defaultWeb(null, null, $c);
     $r = $b->get('/verwaltung/verbindungen?v=sms');
     check($r->header('Refresh') === '5' && str_contains($r->body, 'Tarif &lt;script&gt;') && str_contains($r->body, 'Netz&lt;b&gt;') && str_contains($r->body, 'name="aktion" value="sms-stick"'), 'Stick: Einrichten, Netz, SMS des Anbieters');
+    check(str_contains($r->body, 'Huawei E3372-325 oder Quectel EC25') && preg_match('/name="stick_passwort"[^>]*placeholder="gespeichert/', $r->body) === 1 && !preg_match('/name="passwort"[^>]*placeholder="gespeichert/', $r->body), 'Stick: beide Sticks, Passwort nur beim Stick');
     $b->post('/verwaltung/verbindungen', ['aktion' => 'entfernen', 'was' => 'sms-geraet']);
     check(req_v($env) === ['action' => 'sms-geraet', 'loeschen' => true], 'Entfernen');
 }

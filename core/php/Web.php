@@ -4635,7 +4635,7 @@ final class Web {
                     $what = 'mail-wahl'; break;
                 case 'sms': $c->saveSms(['api_key' => $f('api_key'), 'absender' => $f('absender', 20)]); $what = 'sms'; break;
                 case 'sms-geraet':
-                    $c->saveSmsGeraet(array_combine($n = ['art', 'adresse', 'nutzer', 'passwort', 'sim', 'je_stunde', 'je_tag', 'empfang'], array_map(fn($x) => $f($x, 200), $n))
+                    $c->saveSmsGeraet(array_combine($n = ['art', 'adresse', 'nutzer', 'passwort', 'sim', 'stick_passwort', 'je_stunde', 'je_tag', 'empfang'], array_map(fn($x) => $f($x, 200), $n))
                         + ['antwort' => $f('antwort', 400), 'an' => $f('an') === '1', 'ersatz' => $f('ersatz') === '1']);
                     $what = 'sms-geraet'; break;
                 case 'sms-stick': $c->smsStick(); $what = 'sms-stick'; break;

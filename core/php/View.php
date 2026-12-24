@@ -112,7 +112,7 @@ final class View {
         ['E-Mail-Adressen: senden und empfangen', '/verwaltung/verbindungen?v=mail', 'Verbindungen', 'mail email e-mail smtp imap pop3 gmail absender postfach versand empfang abrufen efax app-passwort'],
         ['KIM-Adresse: empfangen und senden', '/verwaltung/verbindungen?v=kim', 'Verbindungen', 'kim clientmodul kv.dox konnektor arztbrief earztbrief mandant arbeitsplatz pop3 smtp zertifikat'],
         ['Welche E-Mail-Adresse verschickt was', '/verwaltung/verbindungen?v=mail#mail-wahl', 'Verbindungen', 'absender absenderadresse mehrere emailadressen zweite adresse systemmails standard fragebogen von welcher adresse'],
-        ['SMS (seven.io, eigenes Handy oder USB-Stick)', '/verwaltung/verbindungen?v=sms', 'Verbindungen', 'sms guthaben flat flatrate simkarte sim karte handy android stick surfstick modem empfangen antworten kurznachricht'],
+        ['SMS (seven.io, eigenes Handy oder USB-Stick)', '/verwaltung/verbindungen?v=sms', 'Verbindungen', 'sms guthaben flat flatrate simkarte sim karte handy android stick surfstick huawei brovi quectel modem empfangen antworten kurznachricht'],
         ['Guthaben-Warnung (seven.io, Letterxpress)', '/verwaltung/verbindungen?v=grenzen#guthaben', 'Verbindungen', 'guthaben schwelle aufladen warnung limit letterxpress seven sms briefe'],
         ['Letterxpress (Briefversand)', '/verwaltung/verbindungen?v=letterxpress', 'Verbindungen', 'post brief'],
         ['Übersetzung (DeepL)', '/verwaltung/verbindungen?v=uebersetzung', 'Verbindungen', 'deepl sprache'],

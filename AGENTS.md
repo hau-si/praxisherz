@@ -38,14 +38,25 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.484 (Agent 2.29.0), Dokumente (`dokumente`) 0.1.0-beta.82, Sono (`sono`) 0.1.0-beta.59, Personal (`personal`) 0.1.0-beta.76, Fragebogen (`fragebogen`) 0.1.0-beta.110, Briefkasten 0.1.0-beta.29, Lizenzserver 0.1.0-beta.23, Kasse (`kasse`) 2.3.4-beta.163, Terminzettel 1.3.0-beta.55, Signatur 0.1.0-beta.114, Telefon 0.1.0-beta.211, QM (`qm`) 0.1.0-beta.35, Aufgaben (`tasks`) 0.1.0-beta.57, Homepage (`homepage`) 0.1.0-beta.57, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.485 (Agent 2.29.0), Dokumente (`dokumente`) 0.1.0-beta.82, Sono (`sono`) 0.1.0-beta.59, Personal (`personal`) 0.1.0-beta.76, Fragebogen (`fragebogen`) 0.1.0-beta.110, Briefkasten 0.1.0-beta.29, Lizenzserver 0.1.0-beta.23, Kasse (`kasse`) 2.3.4-beta.163, Terminzettel 1.3.0-beta.55, Signatur 0.1.0-beta.114, Telefon 0.1.0-beta.211, QM (`qm`) 0.1.0-beta.35, Aufgaben (`tasks`) 0.1.0-beta.57, Homepage (`homepage`) 0.1.0-beta.57, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Zweiter SMS-Stick: Huawei/Brovi E3372-325 (Basis beta.485; Wunsch des Nutzers 24.12.2026: günstig, in Deutschland weit verbreitet, „Beide zulassen“)
+
+- `core/lib/praxisherz/sms_hilink.py` = Schnittstelle „HiLink“ (http + XML unter 192.168.8.1). Die Art bleibt `stick`; **welcher Treiber gilt, entscheidet `sms_geraet.treiber` nach dem, was steckt** (`sms_hilink.schnittstelle|steckt`, sonst ModemManager).
+  Keine dritte Auswahl in der Oberfläche. Genau diese beiden Sticks sind vorgesehen; ältere Huawei (12d1) gehen als Netzwerkkarte mit, ohne Zusage.
+- **Jede Verbindung ist mit `SO_BINDTODEVICE` an die Netzwerkkarte des Sticks gebunden** (sonst könnte ein anderes Gerät im Praxisnetz unter derselben Adresse antworten). Netzwerkdatei `05-praxisherz-sms-stick-*.network` nur mit Adresse:
+  keine Route, kein Namensserver. Mobile Daten schaltet `zustand` am Stick aus (Kosten).
+- `sms_stick.einrichten` gilt für beide: usb-modeswitch, udev-Regel → `praxisherz-sms-stick-umschalten.service` → `umschalten` (`-J`, dann `-R`, höchstens zwei Runden). Kennung 3566:2001 bleibt beim Umschalten gleich, das Durchreichen an eine VM also gültig.
+- **Nie doppelt:** „hinausgegangen“ sagen der Sendestand und die Ordner „Gesendet“/„Entwürfe“ des Sticks; vor dem Senden wird eine frühere gleiche SMS dort gelöscht. Passwort (`stick_passwort`) nur, wenn der Stick es verlangt; ein abgelehntes nie wiederholen
+  (`stick-abgelehnt.json` merkt nur `passwort_zeit`).
+- Schnittstelle aus Beschreibungen Dritter, Anmeldung und Versand gegen eine unabhängige Bibliothek geprüft (kein Code übernommen). **Nie mit echtem Stick:** Umschalten unter Ubuntu 26.04, Verhalten von `send-status`, Durchreichen an die VM.
 
 ### SMS über eigenes Gerät mit SIM-Karte, Antworten als Anliegen, Mails der Lehrpraxis duzen (Basis beta.484, Telefon beta.211, Personal beta.76; Wünsche des Nutzers 24.12.2026, keine Entwürfe gezeigt)
 
 - **Basis:** `core/lib/praxisherz/sms_geraet.py` (Grenzen, `Merkzettel` STATE/geraet-intern.json, Empfang, Stand `geraet.json`), Treiber `sms_handy.py` (App „SMS Gateway for Android“, Local Server, http nur zu privaten Adressen) und `sms_stick.py`
-  (ModemManager über D-Bus; **nur ein Modell vorgesehen, Quectel EC25** – Wunsch des Nutzers „nur einen“; `einrichten` lädt modemmanager, Treiber, polkit-Regel nur für ph-nachrichten). `verbindungen.sms_zugang|send_sms` = einziger Weg für SMS (Gerät, sonst seven.io);
+  (ModemManager über D-Bus, Quectel EC25; `einrichten` lädt modemmanager, Treiber, polkit-Regel nur für ph-nachrichten; seit beta.485 zusätzlich der Huawei-Stick, siehe unten). `verbindungen.sms_zugang|send_sms` = einziger Weg für SMS (Gerät, sonst seven.io);
   `status()['sms']` ist weiter nur seven.io, ob überhaupt SMS gehen, sagt **`sms_bereit`**. Seite `core/php/SmsSeite.php`, Störung = `versandFehler()['geraet']` erst nach 10 min.
 - **Höchstzahl** `je_stunde|je_tag` (20|100): darüber wartet der Auftrag (`Gebremst`, bis 4 h) oder geht über seven.io; Anmeldecodes nie. Eine SMS, bei der unklar ist, ob das Gerät sie schon hat, geht nie zusätzlich über seven.io.
 - **Empfang** aus | antwort (je Nummer einmal am Tag, nur an deutsche Handynummern) | anliegen → verschlüsselt nach `nachrichten/telefon/eingang` (Format in `docs/MODUL-SCHNITTSTELLE.md`) → `Vorgaenge::smsEingang`, Kennung `_sms-`, Typ und Quelle `sms`, `zumSmsAuftrag` = früheres Anliegen.
