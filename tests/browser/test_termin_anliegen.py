@@ -300,7 +300,8 @@ class TerminAmAnliegen(unittest.TestCase):
         self.oeffnen(s, a)
         self.zeiten(s)
         s.get_by_role('button', name='Andere Zeit').click()
-        s.locator('.pk-platz .patient-karte strong', has_text='Mustermann, Max').wait_for()
+        # Davor zeigt der Kalender kurz die Seite ohne das Anliegen, dort steht schon der Patient des Tabs: erst die Karte mit feststehendem Patienten zählt
+        s.locator('.pk-platz [data-fest] .patient-karte strong', has_text='Mustermann, Max').wait_for()
         self.assertNotIn('anliegen=', s.url)
         self.assertEqual(s.locator('[data-kal-handy]').input_value(), '0151 23456789')
         self.assertIn('Rückenschmerzen', s.get_by_label('Anlass in Worten').input_value())
