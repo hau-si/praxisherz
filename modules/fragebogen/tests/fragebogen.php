@@ -448,9 +448,9 @@ function bk(string $url, string $pfad, ?array $daten = null, ?int $zeit = null, 
     $roh = (string)curl_exec($c);
     $code = (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE);
     $j = json_decode($roh, true) ?? $roh;
-    // Verschlüsselter Bogen: mit dem Schlüssel aus dem Link öffnen wie formular.js
+    // Verschlüsselter Bogen: mit dem Schlüssel aus dem Link und dem Geburtsdatum öffnen wie formular.js
     if (is_array($j) && isset($j['paket']) && preg_match('#^/f/([A-Za-z0-9_-]{22})/oeffnen$#D', $pfad, $m)) {
-        $offen = Umschlag::oeffnen($j['paket'], explode('#', Einladungen::link($GLOBALS['k'], Einladungen::eins($m[1])))[1], $m[1]);
+        $offen = Umschlag::oeffnen($j['paket'], explode('#', Einladungen::link($GLOBALS['k'], Einladungen::eins($m[1])))[1], $m[1], Einladungen::eins($m[1])['geburtsdatum']);
         if ($j['bewertung'] !== true) unset($offen['bogen']['bewertung']);
         $j += $offen;
     }
@@ -592,16 +592,26 @@ $umAnhang = explode('#', $link)[1];
 check(array_keys($umInhalt) === ['praxis', 'paket'] && $umZeile['schluessel'] === '' && !preg_match('/Aufnahmebogen|Medikament|bausteine|frage/', $umZeile['inhalt']), 'Webspace: nur Praxisname und Geheimtext');
 check(in_array(strlen((string)base64_decode($umInhalt['paket']['ct'], true)) - 16, Umschlag::STUFEN, true), 'Länge des Pakets ist eine feste Stufe');
 check(preg_match('/^[A-Za-z0-9_-]{22}$/D', $umAnhang) === 1 && $umAnhang !== Einladungen::abdruck($e['schluessel']) && !str_contains((string)file_get_contents("$dir/bk/daten/briefkasten.sqlite"), $umAnhang) && !str_contains($e['anhang'], $umAnhang), 'Schlüssel nur im Link');
-$umJs = static function (array $paket, string $anhang, string $id) use ($repo): ?array {
-    $js = 'require(process.argv[1]).umschlagOeffnen(JSON.parse(process.argv[2]), process.argv[3], process.argv[4]).then(d => process.stdout.write(JSON.stringify(d)), () => process.stdout.write("null"));';
-    return json_decode((string)shell_exec('node -e ' . implode(' ', array_map('escapeshellarg', [$js, $repo . '/briefkasten/public/formular.js', (string)json_encode($paket), $anhang, $id]))), true);
+$umJs = static function (array $paket, string $anhang, string $id, string $geb = '1970-04-01') use ($repo): ?array {
+    $js = 'const f = require(process.argv[1]), p = JSON.parse(process.argv[2]), a = process.argv[3], id = process.argv[4], geb = process.argv[5]; (async () => { const k = await f.umschlagKopf(p, a, id);'
+        . ' return {kopf: k, ...await f.umschlagOeffnen(p, a, id, geb ? await f.gebSchluessel(a, id, geb, k.runden) : null)}; })().then(d => process.stdout.write(JSON.stringify(d)), () => process.stdout.write("null"));';
+    return json_decode((string)shell_exec('node -e ' . implode(' ', array_map('escapeshellarg', [$js, $repo . '/briefkasten/public/formular.js', (string)json_encode($paket), $anhang, $id, $geb]))), true);
 };
 $umD = $umJs($umInhalt['paket'], $umAnhang, $neu['id']);
-check($umD['titel'] === 'Aufnahmebogen' && $umD['schluessel'] === $e['schluessel'] && count($umD['bogen']['bausteine']) > 5 && !isset($umD['fuell']), 'Browser öffnet das Paket mit dem Schlüssel aus dem Link');
+check($umD['titel'] === 'Aufnahmebogen' && $umD['schluessel'] === $e['schluessel'] && count($umD['bogen']['bausteine']) > 5 && !isset($umD['fuell']), 'Browser öffnet das Paket mit dem Schlüssel aus dem Link und dem Geburtsdatum');
 $umKaputt = base64_decode($umInhalt['paket']['ct']);
 $umKaputt[40] = chr(ord($umKaputt[40]) ^ 1);
 check($umJs($umInhalt['paket'], Umschlag::neu(), $neu['id']) === null && $umJs($umInhalt['paket'], $umAnhang, str_repeat('Z', 22)) === null && $umJs(['ct' => base64_encode($umKaputt)] + $umInhalt['paket'], $umAnhang, $neu['id']) === null
-    && $umJs(['v' => 2] + $umInhalt['paket'], $umAnhang, $neu['id']) === null, 'falscher Schlüssel, fremde Kennung, verändertes Paket: nichts wird angezeigt');
+    && $umJs(['v' => 1] + $umInhalt['paket'], $umAnhang, $neu['id']) === null, 'falscher Schlüssel, fremde Kennung, verändertes Paket: nichts wird angezeigt');
+// Sperre mit dem Geburtsdatum: ohne oder mit falschem Datum geht nichts auf; am Webspace ist nicht zu sehen, ob und welches Datum nötig ist
+check($umD['kopf'] === ['sprachen' => array_keys((array)($umD['bogen']['sprachen'] ?? [])), 'telefon' => '', 'runden' => Umschlag::RUNDEN], 'Kopf: Sprachen, Telefon, Runden');
+check($umJs($umInhalt['paket'], $umAnhang, $neu['id'], '1970-01-04') === null && $umJs($umInhalt['paket'], $umAnhang, $neu['id'], '') === null, 'falsches oder fehlendes Geburtsdatum: der Bogen bleibt zu');
+$umOhne = Umschlag::schliessen(['titel' => 'A', 'bogen' => [], 'schluessel' => 'x'], $umAnhang, $neu['id']);
+$umMit = Umschlag::schliessen(['titel' => 'A', 'bogen' => ['sprachen' => ['en' => [], 'tr' => []]], 'schluessel' => 'x'], $umAnhang, $neu['id'], '1970-04-01', '01234 56789');
+$umForm = static fn(array $p): array => [array_keys($p), $p['v'], array_keys($p['kopf']), strlen($p['kopf']['ct']), strlen($p['ct'])];
+check($umForm($umOhne) === $umForm($umMit) && $umJs($umOhne, $umAnhang, $neu['id'], '')['titel'] === 'A' && $umJs($umOhne, $umAnhang, $neu['id'], '')['kopf']['runden'] === 0
+    && Umschlag::kopf($umMit, $umAnhang, $neu['id'])['telefon'] === '01234 56789', 'mit und ohne Sperre sehen die Pakete gleich aus');
+check((function () use ($umMit, $umAnhang, $neu): bool { try { Umschlag::oeffnen($umMit, $umAnhang, $neu['id'], '1970-04-02'); return false; } catch (InvalidArgumentException) { return Umschlag::oeffnen($umMit, $umAnhang, $neu['id'], '1970-04-01')['titel'] === 'A'; } })(), 'Server rechnet gleich');
 check(strlen(Umschlag::schliessen(['titel' => 'A'], $umAnhang, $neu['id'])['ct']) === strlen(Umschlag::schliessen(['titel' => str_repeat('Ä', 4000)], $umAnhang, $neu['id'])['ct']), 'kurzer und langer Bogen gleich groß');
 
 [$code, $seite] = bk($url, '/f/' . $neu['id']);
@@ -638,6 +648,64 @@ $e = Einladungen::eins($neu['id']);
 $inhalt = Einladungen::antworten($k, $e);
 check($e['status'] === 'ausgefuellt' && (int)$e['geb_ok'] === 1 && $e['geheim'] === '' && $inhalt['antworten']['medw'] === 'Ramipril 5 mg' && !isset($inhalt['antworten']['allw']), 'entschlüsselt und geprüft');
 check(!str_contains($e['antworten'], 'Ramipril'), 'Antworten verschlüsselt gespeichert');
+
+// ---- Geburtsdatum fehlt oder stimmt in der Praxis nicht --------------------------------------------------------------------------
+$gbPraxis = 'Praxis Dr. med. Erika Beispiel';
+$gbHolen = static function (string $id) use ($url, $k): array {      // Kopf und ob sich der Bogen mit einem Datum öffnet
+    $p = json_decode((string)file_get_contents($url . '/f/' . $id . '/oeffnen', false, stream_context_create(['http' => ['method' => 'POST', 'header' => 'Content-Type: application/json', 'content' => '{}']])), true)['paket'];
+    $a = Einladungen::anhang($k, Einladungen::eins($id));
+    return [Umschlag::kopf($p, $a, $id), static function (string $geb) use ($p, $a, $id): ?array { try { return Umschlag::oeffnen($p, $a, $id, $geb); } catch (InvalidArgumentException) { return null; } }];
+};
+$gbSenden = static function (string $id, string $geb) use ($url, $repo, $antworten): bool {
+    $o = bk($url, '/f/' . $id . '/oeffnen', ['code' => ''])[1];
+    $b = browser($repo, $o['ticket'], $o['bits'], ['v' => 1, 'id' => $id, 'geburtsdatum' => $geb, 'antworten' => $antworten], $o['schluessel'], $id);
+    return bk($url, '/f/' . $id . '/senden', ['ticket' => $o['ticket'], 'zahl' => $b['zahl'], 'webseite' => '', 'paket' => $b['paket']], time() + 20)[0] === 200;
+};
+$gbNein = static function (callable $f, string $was, string $text = ''): void { try { $f(); check(false, $was); } catch (InvalidArgumentException $x) { check($text === '' || str_contains($x->getMessage(), $text), $was . ': ' . $x->getMessage()); } };
+Speicher::setzen('praxis_telefon', '01234 56789');
+$gbNeu = Einladungen::anlegen($k, $aufnahme['id'], ['geburtsdatum' => '1970-04-10'] + $patient, false, 'anna')['id'];
+Einladungen::abgleichen($k, $gbPraxis);
+$gbLink = Einladungen::link($k, Einladungen::eins($gbNeu));
+[$gbKopf, $gbAuf] = $gbHolen($gbNeu);
+check($gbKopf['telefon'] === '01234 56789' && ($gbKopf['runden'] ?? 0) === Umschlag::RUNDEN && $gbAuf('1970-04-01') === null && $gbAuf('1970-04-10') !== null, 'falsches Datum in der Praxis: das richtige öffnet nicht');
+foreach (['', '1970-02-31', date('Y-m-d', time() + 5 * 86400), '1970-04-10', '01.04.1970'] as $falsch) $gbNein(static fn() => Einladungen::gebAendern($gbNeu, $falsch, 'anna'), 'nicht angenommen „' . $falsch . '“');
+Einladungen::gebAendern($gbNeu, '1970-04-01', 'anna');
+$gbE = Einladungen::eins($gbNeu);
+check($gbE['status'] === 'neu' && $gbE['geburtsdatum'] === '1970-04-01' && Einladungen::gebGeaendert($gbE)['von'] === 'anna' && Einladungen::link($k, $gbE) === $gbLink, 'geändert: derselbe Link, wer und wann ist vermerkt');
+check(Einladungen::abgleichen($k, $gbPraxis)['ok'] && Einladungen::eins($gbNeu)['status'] === 'offen', 'neu hochgeladen');
+[, $gbAuf] = $gbHolen($gbNeu);
+check($gbAuf('1970-04-10') === null && $gbAuf('1970-04-01') !== null, 'danach öffnet nur noch das neue Datum');
+check($gbSenden($gbNeu, '1970-04-01'), 'abgeschickt');
+// Die Antwort liegt schon dort, während hier noch einmal geändert wird: Sie darf nicht verloren gehen, das Team prüft dann das Datum
+Einladungen::gebAendern($gbNeu, '1970-04-02', 'anna');
+Einladungen::abgleichen($k, $gbPraxis);
+$gbE = Einladungen::eins($gbNeu);
+check($gbE['status'] === 'ausgefuellt' && (int)$gbE['geb_ok'] === 0 && !Einladungen::gebAenderbar($gbE), 'Antwort übernommen, Geburtsdatum prüfen');
+$gbNein(static fn() => Einladungen::gebAendern($gbNeu, '1970-04-03', 'anna'), 'nach dem Ausfüllen nicht mehr', 'noch nicht ausgefüllt');
+Einladungen::freigeben($gbNeu, 'anna', '1970-04-01');
+check(Einladungen::eins($gbNeu)['geburtsdatum'] === '1970-04-02' && (int)Einladungen::eins($gbNeu)['geb_ok'] === 1, 'Freigabe: das Datum der Praxis bleibt, wenn sie eines hat');
+// Ohne Geburtsdatum: nur auf ausdrücklichen Wunsch, ohne Sperre, und nie mit schon Bekanntem
+$gbNein(static fn() => Einladungen::anlegen($k, $aufnahme['id'], ['geburtsdatum' => '1970-13-01', 'ohne_geb' => true] + $patient, false, 'anna'), 'ungültiges Datum bleibt ungültig');
+$gbOhne = Einladungen::anlegen($k, $aufnahme['id'], ['geburtsdatum' => '', 'ohne_geb' => true] + $patient, false, 'anna')['id'];
+Einladungen::abgleichen($k, $gbPraxis);
+$gbE = Einladungen::eins($gbOhne);
+[$gbKopf, $gbAuf] = $gbHolen($gbOhne);
+check(!isset($gbKopf['runden']) && $gbAuf('') !== null && !isset($gbAuf('')['bogen']['ohne_geb']) && Einladungen::gebFehlte($gbE) && \PraxisherzFragebogen\FesteLinks::fremdesZiel($gbE), 'ohne Geburtsdatum: offen mit dem Link, gefragt wird es trotzdem');
+check($gbSenden($gbOhne, '1970-04-01'), 'ohne Sperre abgeschickt');
+Einladungen::abgleichen($k, $gbPraxis);
+$gbE = Einladungen::eins($gbOhne);
+check($gbE['status'] === 'ausgefuellt' && (int)$gbE['geb_ok'] === 0 && $gbE['geburtsdatum'] === '', 'ohne Geburtsdatum ausgefüllt: das Team prüft');
+Einladungen::freigeben($gbOhne, 'anna', '1970-04-01');
+check(Einladungen::eins($gbOhne)['geburtsdatum'] === '1970-04-01' && (int)Einladungen::eins($gbOhne)['geb_ok'] === 1, 'Freigabe übernimmt das angegebene Datum');
+$gbOhne2 = Einladungen::anlegen($k, $aufnahme['id'], ['geburtsdatum' => '', 'ohne_geb' => true] + $patient, false, 'anna')['id'];
+$gbNein(static fn() => \PraxisherzFragebogen\Tablets::schicken($k, str_repeat('t', 22), Einladungen::eins($gbOhne2)), 'ohne Geburtsdatum nicht ans Tablet', 'nachtragen');
+Einladungen::gebAendern($gbOhne2, '1970-04-01', 'anna');
+check(!Einladungen::gebFehlte(Einladungen::eins($gbOhne2)) && \PraxisherzFragebogen\FesteLinks::fremdesZiel(Einladungen::eins($gbOhne2)), 'nachgetragen: ab jetzt mit Sperre');
+Einladungen::zurueckziehen($gbOhne2);
+Einladungen::abgleichen($k, $gbPraxis);
+foreach ([$gbNeu, $gbOhne, $gbOhne2] as $x) Einladungen::loeschen($x);
+Einladungen::abgleichen($k, $gbPraxis);
+Speicher::setzen('praxis_telefon', '');
 check((int)$db->query('SELECT COUNT(*) FROM antworten')->fetchColumn() === 0 && (int)$db->query('SELECT COUNT(*) FROM einladungen')->fetchColumn() === 0, 'nach der Quittung im Briefkasten gelöscht');
 
 // ---- Mehrere Fragebögen in einer Einladung (Sammelbogen): ein Link, nach dem Eingang je Bogen aufgeteilt -------------------------
@@ -1700,7 +1768,7 @@ check($wirft(fn() => Einladungen::anlegen($k, $lpId, ['name' => '', 'geburtsdatu
 $lpNeu = Einladungen::anlegen($k, $lpId, ['pid' => 'p-1', 'name' => '', 'geburtsdatum' => '1990-01-01', 'email' => 'lea@example.org'], true, 'anna');
 $lpEin = Einladungen::eins($lpNeu['id']);
 check($lpNeu['code'] === '' && $lpEin['geburtsdatum'] === '' && $lpEin['pid'] === '' && $lpEin['name'] === 'lea@example.org' && $lpEin['email'] === 'lea@example.org', 'Lehrpraxis: nur die E-Mail-Adresse gespeichert');
-$fbOffen = static fn(array $e): array => Umschlag::oeffnen((new ReflectionMethod(Einladungen::class, 'fuerBriefkasten'))->invoke(null, $k, $e, 'Praxis')['inhalt']['paket'], Einladungen::anhang($k, $e), $e['id'])['bogen'];
+$fbOffen = static fn(array $e): array => Umschlag::oeffnen((new ReflectionMethod(Einladungen::class, 'fuerBriefkasten'))->invoke(null, $k, $e, 'Praxis')['inhalt']['paket'], Einladungen::anhang($k, $e), $e['id'], $e['geburtsdatum'])['bogen'];
 $lpFb = $fbOffen($lpEin);
 check(($lpFb['ohne_geb'] ?? null) === true, 'Briefkasten bekommt „ohne Geburtsdatum“');
 check(!isset($lpFb['anrede']) && !isset($lpEin['bogen']['anrede']), 'Lehrpraxis siezt ohne die Einstellung weiter');

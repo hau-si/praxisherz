@@ -453,6 +453,7 @@ button.zieh-griff:hover, button.zieh-griff:focus-visible { background: #e5f3ed; 
 .fb-nachtrag > form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 8px; }
 .fb-nachtrag > form label { flex: 1 1 200px; margin: 0; }
 .fb-nachtrag > form input { margin-bottom: 0; }
+.fb-nachtrag > p { margin: 8px 0 0; }
 .fb-gruppe-merken { margin: 6px 0 0; }
 .fb-gruppe-merken > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: #12695d; font-weight: 600; font-size: 14px; }
 .fb-gruppe-merken > summary .ico { width: 16px; height: 16px; }
