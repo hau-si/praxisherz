@@ -163,6 +163,7 @@ php modules/telefon/tests/kontaktliste.php
 php modules/telefon/tests/sofort.php
 php modules/telefon/tests/kurzbogen.php
 php modules/telefon/tests/kalendertermin.php
+php modules/telefon/tests/kalenderlink.php
 php modules/telefon/tests/uebersicht.php
 php modules/telefon/tests/anliegen.php
 php modules/telefon/tests/anrufer.php
@@ -401,6 +402,7 @@ python3 -B -m unittest tests/browser/test_kalender.py
 python3 -B -m unittest tests/browser/test_kalender_online.py
 python3 -B -m unittest tests/browser/test_kalender_alltag.py
 python3 -B -m unittest tests/browser/test_termin_anliegen.py
+python3 -B -m unittest tests/browser/test_terminlink_anliegen.py
 python3 -B -m unittest tests/browser/test_kuehlschrank.py
 python3 -B -m unittest tests/browser/test_fehlerbuch.py
 python3 -B -m unittest tests/browser/test_besprechung.py

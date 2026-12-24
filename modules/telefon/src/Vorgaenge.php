@@ -166,6 +166,7 @@ final class Vorgaenge {
         $n += self::smsEingang();
         Kontaktliste::abgleichen();
         Kurzbogen::einsammeln();
+        Kalenderlink::einsammeln();
         Kalendertermin::einsammeln();
         if (@is_dir(self::$austauschDokumente) && !is_link(self::$austauschDokumente)) { self::zustellfehler(self::$austauschDokumente); self::zurueckgenommen(self::$austauschDokumente); }
         return $n;
@@ -581,7 +582,9 @@ final class Vorgaenge {
             'kurz' => is_string($d['kurz']['auftrag'] ?? null) && is_string($d['kurz']['stand'] ?? null) ? ['auftrag' => $d['kurz']['auftrag'], 'zeit' => (int)($d['kurz']['zeit'] ?? 0), 'stand' => $d['kurz']['stand'],
                 'warn' => ($d['kurz']['warn'] ?? false) === true, 'gesehen' => ($d['kurz']['gesehen'] ?? false) === true] : null,
             // Termin aus dem Modul Kalender (Kalendertermin): termin, fassung, beginn, stand, sms, wer, zeit, fuer (verschlüsselt), getan = damit erledigt und wie es davor war
-            'termin' => Kalendertermin::ausStand($d['termin'] ?? null)];
+            'termin' => Kalendertermin::ausStand($d['termin'] ?? null),
+            // Terminlink „Patient wählt selbst“ (Kalenderlink): vorgang, fassung, stand, bis, sms, wer, zeit, fuer (verschlüsselt), vorher = Wiedervorlage davor
+            'link' => Kalenderlink::ausStand($d['link'] ?? null)];
     }
 
     /** Reiter eines offenen Anliegens: der Bearbeitungsstand; eine liegen gebliebene Antwort des Arztes steht für alle unter „Neu“ (Rueckfragen). */
@@ -1038,58 +1041,108 @@ final class Vorgaenge {
     // ---- Termin aus dem Modul Kalender (Kalendertermin) ----------------------------------------------------------------------------------
     /**
      * Neuer Stand eines Termins ($x geprüft von Kalendertermin): am Anliegen und im Verlauf vermerken. Weiß der Patient davon (SMS), ist das Anliegen damit einmal erledigt;
-     * wird der Termin zurückgenommen, liegt es wieder, wo es war – außer jemand hat es inzwischen bewegt. Nur eine neuere Fassung zählt. false = nichts zu tun.
+     * wird der Termin zurückgenommen, liegt es wieder, wo es war – außer jemand hat es inzwischen bewegt. „still“ (der Arzt fällt aus): Der Kalender führt seine eigene
+     * Liste, hier steht es nur im Verlauf. Nur eine neuere Fassung zählt. false = nichts zu tun.
      */
     public static function terminAngekommen(\PraxisherzModul $k, array $x): bool {
         return self::gesperrt(static function () use ($k, $x): bool {
-            $id = $x['vorgang'];
-            $ort = self::ort($id);
-            if ($ort === null) return false;
-            $s = self::stand($id, $ort);
-            // Inzwischen in ein anderes Anliegen gelegt (zusammenlegen): Der Termin ist mitgewandert
-            if (($s['selbst']['art'] ?? '') === 'zusammen' && $s['termin'] === null && is_string($s['selbst']['ziel'] ?? null) && $s['selbst']['ziel'] !== $id) {
-                if (($ort = self::ort($id = $s['selbst']['ziel'])) === null) return false;
-                $s = self::stand($id, $ort);
-            }
+            if (($wo = self::wohin($x['vorgang'], 'termin')) === null) return false;
+            [$id, $ort, $s] = $wo;
             $alt = $s['termin'];
             if ($alt !== null && $x['fassung'] <= $alt['fassung']) return false;
             $galt = Kalendertermin::gilt($s);
             $getan = $galt !== null || $x['stand'] === 'zurueck' ? $alt['getan'] ?? null : null;
             $t = ['getan' => $getan] + array_diff_key($x, ['vorgang' => 1]);
             $gilt = in_array($x['stand'], ['gebucht', 'verlegt'], true);
+            // Selbst gewählt: Damit ist der Link verbraucht, auch wenn dessen Standdatei noch fehlt
+            $link = $gilt && $galt === null && $x['wer'] === Kalendertermin::PATIENT && Kalenderlink::lebt($s['link']) ? ['link' => ['stand' => 'gebucht'] + $s['link']] : [];
             $wann = Kalendertermin::wann($x['beginn']);
             $tat = match (true) {
+                $x['still'] => ($alt['still'] ?? false) ? '' : 'hat eingetragen: Termin ' . $wann . ' entfällt, wird im Kalender geklärt',
                 $x['stand'] === 'zurueck' => ($alt['stand'] ?? '') === 'zurueck' ? '' : 'hat den Termin ' . $wann . ' zurückgenommen',
                 !$gilt => ($alt['stand'] ?? '') === 'abgesagt' ? '' : 'hat den Termin ' . $wann . ' abgesagt',
                 $galt !== null => $galt['beginn'] === $x['beginn'] ? '' : 'hat den Termin verlegt: ' . $wann . ' (vorher ' . Kalendertermin::wann($galt['beginn']) . ')',
                 $alt !== null && $alt['termin'] === $x['termin'] => 'hat den Termin ' . $wann . ' zurückgeholt',
+                $x['wer'] === Kalendertermin::PATIENT => 'hat den Termin ' . $wann . ' selbst gewählt',
                 default => 'hat den Termin ' . $wann . ' vergeben',
             };
-            if ($tat !== '') {
-                $zeile = ['von' => '', 'name' => $x['wer'] !== '' ? $x['wer'] : 'Kalender', 'zeit' => $x['zeit'], 'text' => $tat, 'art' => 'tat'];
-                $verlauf = self::kommentare($k, $id, $ort);
-                // Brach es danach ab, steht die Zeile schon da
-                if (!array_filter($verlauf, static fn($y): bool => is_array($y) && ($y['text'] ?? '') === $tat && ($y['zeit'] ?? 0) === $x['zeit'])) self::kommentareSchreiben($k, $id, $ort, [...$verlauf, $zeile]);
-            }
+            self::kalenderTat($k, $id, $ort, $x, $tat);
             $jetzt = time();
             if (Kalendertermin::weiss($t) && $getan === null && $s['status'] !== 'ruecksprache' && ($ort === 'offen' || ($ort === 'erledigt' && $s['erledigt'] === null))) {
                 $t['getan'] = ['zeit' => $jetzt, 'vor' => ['wv' => $s['wv'], 'datei' => (int)@filemtime(self::pfad($id, $ort)), 'spam' => self::spamWertung($id)]];
                 self::verschieben($id, 'erledigt');
                 $ich = $k->benutzer() !== '' && $x['wer'] === ($k->name() ?: $k->benutzer()) ? $k->benutzer() : '';
-                self::standSchreiben($id, 'erledigt', ['termin' => $t, 'erledigt' => ['von' => $ich, 'name' => $x['wer'], 'zeit' => $jetzt], 'abschluss' => null, 'rueck' => null] + self::stand($id, 'erledigt'));
+                self::standSchreiben($id, 'erledigt', ['termin' => $t, 'erledigt' => ['von' => $ich, 'name' => $x['wer'], 'zeit' => $jetzt], 'abschluss' => null, 'rueck' => null] + $link + self::stand($id, 'erledigt'));
                 return true;
             }
-            if ($x['stand'] === 'zurueck' && $getan !== null && $ort === 'erledigt' && (int)($s['erledigt']['zeit'] ?? 0) === (int)$getan['zeit']) {
+            if ($x['stand'] === 'zurueck' && !$x['still'] && $getan !== null && $ort === 'erledigt' && (int)($s['erledigt']['zeit'] ?? 0) === (int)$getan['zeit']) {
                 $vor = (array)$getan['vor'];
                 self::verschieben($id, 'offen');
                 if ((int)($vor['datei'] ?? 0) > 0) @touch(self::pfad($id, 'offen'), (int)$vor['datei']);
-                self::standSchreiben($id, 'offen', ['termin' => ['getan' => null] + $t, 'erledigt' => null, 'wv' => $vor['wv'] ?? null] + self::stand($id, 'offen'));
-                if (($vor['wv'] ?? null) !== null) Wiedervorlage::melden();
+                self::standSchreiben($id, 'offen', ['termin' => ['getan' => null] + $t, 'erledigt' => null, 'wv' => $wv = Kalenderlink::wvPruefen($vor['wv'] ?? null, $s)] + self::stand($id, 'offen'));
+                if ($wv !== null) Wiedervorlage::melden();
                 if (self::herkunft($id) === 'email') { if (is_bool($vor['spam'] ?? null)) self::spamMelden($id, $vor['spam']); else @unlink(self::$austauschDokumente . '/spam-lernen/' . $id . '.json'); }
                 return true;
             }
             // Zuletzt, woran die Fassung zu erkennen ist: Bricht es davor ab, kommt derselbe Stand beim nächsten Blick noch einmal
-            self::standSchreiben($id, $ort, ['termin' => $t] + $s);
+            self::standSchreiben($id, $ort, ['termin' => $t] + $link + $s);
+            return true;
+        });
+    }
+
+    /** Wo eine Meldung des Kalenders hingehört; wurde das Anliegen inzwischen in ein anderes gelegt (zusammenlegen), ist $feld mitgewandert. @return ?array{0:string, 1:string, 2:array} Kennung, Ort, Stand */
+    private static function wohin(string $id, string $feld): ?array {
+        if (($ort = self::ort($id)) === null) return null;
+        $s = self::stand($id, $ort);
+        if (($s['selbst']['art'] ?? '') === 'zusammen' && $s[$feld] === null && is_string($s['selbst']['ziel'] ?? null) && $s['selbst']['ziel'] !== $id) {
+            if (($ort = self::ort($id = $s['selbst']['ziel'])) === null) return null;
+            $s = self::stand($id, $ort);
+        }
+        return [$id, $ort, $s];
+    }
+
+    /** Was im Kalender geschah ($x: wer, zeit), unter „Bearbeitung“ vermerken. Brach es danach ab, steht die Zeile schon da und kommt nicht noch einmal. */
+    private static function kalenderTat(\PraxisherzModul $k, string $id, string $ort, array $x, string $tat): void {
+        if ($tat === '') return;
+        $verlauf = self::kommentare($k, $id, $ort);
+        if (array_filter($verlauf, static fn($y): bool => is_array($y) && ($y['text'] ?? '') === $tat && ($y['zeit'] ?? 0) === $x['zeit'])) return;
+        self::kommentareSchreiben($k, $id, $ort, [...$verlauf, ['von' => '', 'name' => $x['wer'] !== '' ? $x['wer'] : 'Kalender', 'zeit' => $x['zeit'], 'text' => $tat, 'art' => 'tat']]);
+    }
+
+    /**
+     * Neuer Stand eines Terminlinks ($x geprüft von Kalenderlink). Solange er gilt, wartet das Anliegen unter „Später“ (Dringendes, Fragen beim Arzt und ein eigener
+     * Zeitpunkt bleiben, wo sie sind). Hat niemand gewählt, steht es wieder unter „Neu“; kam die SMS nicht an, auch trotz eines eigenen Zeitpunkts. Ein gewählter Termin kommt über terminAngekommen.
+     * Bewegt wird nur ein offenes Anliegen: Wer es von Hand erledigt hat, hat das letzte Wort. false = nichts zu tun.
+     */
+    public static function linkAngekommen(\PraxisherzModul $k, array $x): bool {
+        return self::gesperrt(static function () use ($k, $x): bool {
+            if (($wo = self::wohin($x['vorgang'], 'link')) === null) return false;
+            [$id, $ort, $s] = $wo;
+            $alt = $s['link'];
+            $lebt = Kalenderlink::lebt($x);
+            // Nach dem Zusammenlegen kann hier der Link eines anderen Anliegens stehen: Er weicht nur einem neuen
+            if ($alt !== null && ($alt['vorgang'] === $x['vorgang'] ? $x['fassung'] <= $alt['fassung'] : !$lebt || Kalenderlink::unterwegs($s) || $x['zeit'] < $alt['zeit'])) return false;
+            $war = Kalenderlink::lebt($alt);
+            self::kalenderTat($k, $id, $ort, $x, match (true) {
+                $lebt && (!$war || $alt['bis'] !== $x['bis']) => 'hat den Terminlink geschickt, er gilt bis ' . Wiedervorlage::datumKurz($x['bis']),
+                $x['stand'] === 'zurueck' && ($alt['stand'] ?? '') !== 'zurueck' => 'hat den Terminlink zurückgezogen',
+                default => '',
+            });
+            $l = ['vorher' => $war || !$lebt ? $alt['vorher'] ?? null : null] + $x;
+            $neu = [];
+            $anders = ($alt['stand'] ?? '') !== $x['stand'];       // dieselbe Nachricht noch einmal nimmt niemandem die Arbeit aus der Hand
+            if ($ort === 'offen') {
+                $eigene = Wiedervorlage::spaeter($s) && !Kalenderlink::vomLink($s['wv']);
+                if ($lebt && $x['bis'] >= Wiedervorlage::heute() && !$s['dringend'] && $s['status'] !== 'ruecksprache' && !$eigene && (!$war || $alt['bis'] !== $x['bis'])) {
+                    if (!Kalenderlink::vomLink($s['wv'])) $l['vorher'] = $s['wv'];
+                    $neu['wv'] = Kalenderlink::wiedervorlage($k, $x);
+                } elseif (!$lebt && Kalenderlink::vomLink($s['wv'])) $neu['wv'] = in_array($x['stand'], ['zurueck', 'erledigt'], true) ? $l['vorher'] : null;
+                // Kam die SMS nicht an, muss gleich jemand anrufen: Das wartet auch nicht auf einen eigenen Tag
+                elseif ($x['stand'] === 'fehler' && $anders && $eigene && $s['status'] !== 'ruecksprache') $neu['wv'] = null;
+                if ($anders && in_array($x['stand'], ['abgelaufen', 'fehler'], true) && $s['status'] === 'bearbeitung') $neu += ['status' => 'neu', 'bearbeiter' => '', 'name' => '', 'seit' => 0];
+            }
+            self::standSchreiben($id, $ort, ['link' => $l] + $neu + $s);
+            if (array_key_exists('wv', $neu)) Wiedervorlage::melden();
             return true;
         });
     }
@@ -1925,9 +1978,9 @@ final class Vorgaenge {
         return substr(hash('sha256', $t), 0, 16);
     }
 
-    /** Hängt an dem Anliegen noch etwas, das nicht von selbst verschwinden darf: Frage beim Arzt, ungelesene Antwort, Wiedervorlage, Kurzfragebogen, ein Termin, von dem der Patient nichts weiß, oder ein Punkt auf der Liste für den nächsten Kontakt? */
+    /** Hängt an dem Anliegen noch etwas, das nicht von selbst verschwinden darf: Frage beim Arzt, ungelesene Antwort, Wiedervorlage, Kurzfragebogen, ein Termin, von dem der Patient nichts weiß, ein Terminlink oder ein Punkt auf der Liste für den nächsten Kontakt? */
     public static function inHand(array $stand): bool {
-        return $stand['status'] === 'ruecksprache' || $stand['wv'] !== null || Kontaktliste::drauf($stand) || (is_array($stand['antwort']) && empty($stand['antwort']['gesehen'])) || Kurzbogen::unterwegs($stand) || Kurzbogen::neu($stand) !== '' || Kalendertermin::unbekannt($stand);
+        return $stand['status'] === 'ruecksprache' || $stand['wv'] !== null || Kontaktliste::drauf($stand) || (is_array($stand['antwort']) && empty($stand['antwort']['gesehen'])) || Kurzbogen::unterwegs($stand) || Kurzbogen::neu($stand) !== '' || Kalendertermin::unbekannt($stand) || Kalenderlink::unterwegs($stand);
     }
 
     public static function aufgelegtDa(): bool { return self::aufgelegtIds() !== []; }
@@ -2019,6 +2072,7 @@ final class Vorgaenge {
             if ($z['wv'] === null) $z['wv'] = $s['wv'];
             if ($z['kurz'] === null) [$z['kurz'], $s['kurz']] = [$s['kurz'], null];      // Kurzfragebogen: Die Antwort findet das Ziel über „selbst“ (kurzAngekommen)
             if ($s['termin'] !== null && Kalendertermin::gilt($z) === null) [$z['termin'], $s['termin']] = [$s['termin'], null];      // ebenso der Termin (terminAngekommen); ein abgesagter am Ziel verdeckt keinen, der gilt
+            if ($s['link'] !== null && !Kalenderlink::unterwegs($z)) [$z['link'], $s['link']] = [$s['link'], null];      // und der Terminlink (linkAngekommen)
             // Wer daran arbeitet und eine offene Rückfrage gehen mit; eine laufende Bearbeitung des Ziels bleibt, außer die Frage liegt noch beim Arzt
             if ($s['status'] !== 'neu' && ($z['status'] === 'neu' || $s['status'] === 'ruecksprache')) foreach (['status', 'bearbeiter', 'name', 'seit', 'rs', 'antwort'] as $f) $z[$f] = $s[$f];
             elseif ($z['status'] === 'bearbeitung' && $z['antwort'] === null) $z['antwort'] = $s['antwort'];
