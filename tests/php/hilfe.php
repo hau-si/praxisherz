@@ -1,0 +1,126 @@
+<?php
+declare(strict_types=1);
+// Hilfe (/hilfe, /hilfe/<name>): Dateien core/hilfe/*.md, Ausgabe ohne HTML aus der Datei, Rechte an Links, Suche.
+require __DIR__ . '/lib.php';
+require __DIR__ . '/browser.php';
+
+use Praxisherz\Core\{Hilfe, HilfeSeite, View, Ziele};
+
+/** Eigener Ordner mit einer Hilfeseite. */
+function hilfe_datei(string $text): void {
+    Hilfe::$ordner = sys_get_temp_dir() . '/ph-hilfe-' . bin2hex(random_bytes(6));
+    mkdir(Hilfe::$ordner);
+    file_put_contents(Hilfe::$ordner . '/probe.md', $text);
+}
+
+/** Alle Blöcke einer Seite, auch die inneren. */
+function hilfe_bloecke(array $bloecke): array {
+    $o = [];
+    foreach ($bloecke as $b) $o = [...$o, $b, ...hilfe_bloecke($b['bloecke'] ?? [])];
+    return $o;
+}
+
+function test_seiten_sind_vollstaendig(): void {
+    Hilfe::$ordner = '';
+    $dateien = array_map(fn($f) => basename($f, '.md'), glob(dirname(__DIR__, 2) . '/core/hilfe/*.md'));
+    check(array_diff($dateien, array_keys(Hilfe::liste())) === [], 'Datei ohne gültigen Kopf oder Namen');
+    $wege = array_map(fn($z) => $z[0], Ziele::ALLE);
+    foreach (Hilfe::liste() as $name => $k) {
+        foreach (['titel', 'kurz', 'suche', 'stand', 'programm'] as $feld) check($k[$feld] !== '', "$name: „{$feld}“ fehlt");
+        $s = Hilfe::seite($name);
+        $html = (new HilfeSeite(true))->anleitung($s);
+        preg_match_all('/ id="([^"]+)"/', $html, $ids);
+        check(count($ids[1]) === count(array_unique($ids[1])), "$name: Kennung doppelt");
+        preg_match_all('/href="#([^"]+)"/', $html, $sprung);
+        check(array_diff($sprung[1], $ids[1]) === [], "$name: Sprungziel fehlt: " . implode(', ', array_diff($sprung[1], $ids[1])));
+        foreach (hilfe_bloecke(array_merge(...array_column($s['abschnitte'], 'bloecke'))) as $b) {
+            if ($b['art'] === 'bild') {
+                $datei = dirname(__DIR__, 2) . '/core/public/assets/hilfe/' . $b['datei'];
+                check(is_file($datei) && filesize($datei) < 120000, "$name: Bild {$b['datei']} fehlt oder ist zu groß");
+                check($b['alt'] !== '', "$name: Bild {$b['datei']} ohne Beschreibung");
+                check(preg_match('#/hilfe/' . preg_quote($b['datei'], '#') . '[^>]*" alt="[^"]*" width="\d+" height="\d+"#', $html) === 1, "$name: Bild {$b['datei']} ohne Maße (Sprünge landen daneben)");
+            }
+            if ($b['art'] === 'schritt') check($b['bloecke'] !== [], "$name: Schritt „{$b['titel']}“ ist leer");
+        }
+        // Menüwege im Text müssen genau so in der Seitenleiste stehen (core.js macht Links daraus).
+        preg_match_all('/\*\*((?:Startseite|Einrichtung|Praxis|Mein Konto) → [^*]+)\*\*/u', (string)file_get_contents(dirname(__DIR__, 2) . "/core/hilfe/$name.md"), $m);
+        foreach ($m[1] as $w) check(in_array($w, $wege, true), "$name: Menüweg „{$w}“ gibt es nicht (Ziele::ALLE)");
+        foreach (['[[', '**', ':::', '](', '{#'] as $rest) check(!str_contains(strip_tags($html), $rest), "$name: Auszeichnung „{$rest}“ nicht erkannt");
+        check(!preg_match('/\b(?!192\.0\.2\.)\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/', strip_tags($html)), "$name: nur Beispieladressen 192.0.2.x");
+    }
+}
+
+function test_installation_hat_alle_teile(): void {
+    Hilfe::$ordner = '';
+    $s = Hilfe::seite('installation');
+    check(array_slice(array_column($s['abschnitte'], 'id'), 1) === ['vorher', 'weg', 'teil-1', 'teil-2', 'teil-3', 'teil-4', 'teil-5', 'teil-6', 'fertig', 'probleme', 'stand'], 'Teile der Anleitung');
+    $wege = array_filter(hilfe_bloecke($s['abschnitte'][3]['bloecke']), fn($b) => $b['art'] === 'weg');
+    check(array_column($wege, 'id') === ['weg-a', 'weg-b', 'weg-c', 'weg-d'], 'Wege');
+    check(array_values($wege)[0]['bloecke'][2]['nr'] === 'A1', 'Schritte im Weg A heißen A1, A2 …: ' . json_encode(array_values($wege)[0]['bloecke'][2]['nr'] ?? null));
+}
+
+function test_kein_html_und_keine_fremden_ziele(): void {
+    hilfe_datei("---\ntitel: Probe <b>x</b>\nkurz: <script>1</script>\nprogramm: https://boese.example.org\n---\n## Teil <img src=x>\nText <script>alert(1)</script> und **fett <i>**, [Klick](javascript:alert(1)), [Weg](//boese.example.org), [Hoch](/../etc), [Gut](/konto).\n![\"><script>](bild.png \"<b>u</b>\")\n| a | <u>b</u> |\n");
+    $s = Hilfe::seite('probe');
+    check($s['programm'] === '', 'fremde Seite im Kopf');
+    $html = (new HilfeSeite(true))->anleitung($s) . (new HilfeSeite(true))->uebersicht('');
+    foreach (['<script', '<i>', '<img src=x', '<u>', '<b>', 'href="javascript', 'boese.example.org', '/../'] as $x) check(!str_contains($html, $x), "ausgegeben: $x");
+    check(str_contains($html, '&lt;script&gt;alert(1)') && str_contains($html, '<a href="/konto">Gut</a>'), 'Text oder erlaubter Link fehlt');
+    foreach (['../probe', 'probe.md', 'Probe', 'arbeitsplatz', ''] as $n) check(Hilfe::seite($n) === null, "Name „{$n}“ angenommen");
+    Hilfe::$ordner = '';
+}
+
+function test_kaesten_und_listen(): void {
+    hilfe_datei("---\ntitel: Probe\n---\n#### Eins\nText\nweiter\n> Danach: a\n> noch a\n> Klappt nicht: b\n- [ ] eins\n- [ ] zwei\n\n1. x\n2. y\n#### Zwei\n| A | B |\n|---|---|\n| 1 | |\n");
+    $b = Hilfe::seite('probe')['abschnitte'][0]['bloecke'];
+    check(array_column($b, 'nr') === ['1', '2'], 'Nummern der Schritte');
+    check(array_column($b[0]['bloecke'], 'art') === ['absatz', 'kasten', 'kasten', 'haken', 'nummern'], 'Blöcke: ' . json_encode(array_column($b[0]['bloecke'], 'art')));
+    check(Hilfe::text($b[0]['bloecke'][0]['text']) === 'Text weiter' && Hilfe::text($b[0]['bloecke'][1]['text']) === 'a noch a' && $b[0]['bloecke'][2]['kasten'] === 'fehler', 'Text der Kästen');
+    check(count($b[1]['bloecke'][0]['zeilen'][0]) === 2 && Hilfe::text($b[1]['bloecke'][0]['kopf'][1]) === 'B', 'Tabelle mit leerem Feld');
+    Hilfe::$ordner = '';
+}
+
+function test_seite_fuer_alle_angemeldeten(): void {
+    Hilfe::$ordner = '';
+    $env = new Env();
+    $anonym = (new Browser($env))->get('/hilfe/installation');
+    check($anonym->status === 303 && str_starts_with((string)$anonym->header('Location'), '/anmelden'), 'ohne Anmeldung offen');
+    [$b] = admin_browser($env);
+    $r = $b->get('/hilfe');
+    check($r->status === 200 && str_contains($r->body, 'href="/hilfe/installation"') && str_contains($r->body, 'class="hilfe-link" href="/hilfe" aria-current="page"'), 'Übersicht');
+    $r = $b->get('/hilfe/installation');
+    check($r->status === 200 && str_contains($r->body, 'data-print') && str_contains($r->body, 'href="/verwaltung/assistent">') && str_contains($r->body, 'Stand: '), 'Anleitung für Admins');
+    check($b->get('/hilfe/gibt-es-nicht')->status === 404, 'unbekannte Seite');
+    check(str_contains($b->get('/verwaltung/assistent')->body, '/hilfe/installation#assistent') && str_contains($b->get('/')->body, 'href="/hilfe/installation"'), 'Verweise aus Assistent und Startseite');
+    check(str_contains($b->get('/hilfe/arbeitsplatz')->body, 'Arbeitsplätze'), '/hilfe/arbeitsplatz bleibt');
+    $env->user('carla');
+    $c = new Browser($env);
+    $c->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $r = $c->get('/hilfe/installation');
+    check($r->status === 200 && str_contains($r->body, 'href="/hilfe"') && !str_contains($r->body, 'href="/verwaltung/assistent"'), 'Anleitung ohne Admin-Recht: ' . $r->status);
+    check(preg_match('#id="menu-suchindex">[^<]*hilfe..?installation#', $r->body) === 1, 'Hilfe fehlt in der Suche der Seitenleiste');
+}
+
+function test_ohne_recht_keine_links_in_die_einrichtung(): void {
+    Hilfe::$ordner = '';
+    $s = Hilfe::seite('installation');
+    $ohne = new HilfeSeite(false);
+    check(!str_contains($ohne->werkzeuge($s) . $ohne->anleitung($s), 'href="/verwaltung/'), 'Link ohne Recht');
+    hilfe_datei("---\ntitel: Probe\nprogramm: /verwaltung/zeiten\n---\n[Zeiten](/verwaltung/zeiten) [Server](/verwaltung/server)\n");
+    $s = Hilfe::seite('probe');
+    $mfa = new HilfeSeite(false, ['zeiten']);
+    check(str_contains($mfa->werkzeuge($s), 'href="/verwaltung/zeiten"') && str_contains($mfa->anleitung($s), '<strong>Server</strong>'), 'Recht der Basis nicht beachtet');
+    Hilfe::$ordner = '';
+}
+
+function test_suche(): void {
+    Hilfe::$ordner = '';
+    foreach (['Synology', 'usb stick', 'lizenzschluessel', 'LIZENZSCHLÜSSEL'] as $q) check((Hilfe::suchen($q)[0]['name'] ?? '') === 'installation', "„{$q}“ nicht gefunden");
+    $t = Hilfe::suchen('Schlüsselblatt')[0]['stellen'] ?? [];
+    check(in_array('schluesselblatt-drucken', array_column($t, 'id'), true), 'Treffer führt nicht zum Schritt');
+    check(Hilfe::suchen('gibtesnirgends') === [] && Hilfe::suchen(' <> ') === [], 'Treffer ohne Grund');
+    $o = (new HilfeSeite(true))->uebersicht('<script>x');
+    check(!str_contains($o, '<script>') && str_contains($o, 'leerstand'), 'Suchwort ungeprüft ausgegeben');
+}
+
+run_tests();

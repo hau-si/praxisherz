@@ -382,7 +382,8 @@ So sieht der Patient den Fragebogen am Handy:
 ![Updates](docs/screenshots/updates.png)
 
 - Architektur und Sicherheitskonzept: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md)
-- Installation: [docs/INSTALLATION.md](docs/INSTALLATION.md)
+- Installation Schritt für Schritt, ohne Fachsprache: im Programm unter „Hilfe“, Quelle [core/hilfe/installation.md](core/hilfe/installation.md)
+- Installation für die IT: [docs/INSTALLATION.md](docs/INSTALLATION.md)
 - Briefkasten für Fragebögen (eigene Subdomain der Praxis): [briefkasten/README.md](briefkasten/README.md)
 - Umsetzungsplan Schritt 1: [docs/PLAN.md](docs/PLAN.md)
 - Schnittstelle für Module: [docs/MODUL-SCHNITTSTELLE.md](docs/MODUL-SCHNITTSTELLE.md), Format [docs/MODULE-TOML.md](docs/MODULE-TOML.md)

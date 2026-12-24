@@ -91,6 +91,8 @@ const ROUTEN = [
     'POST /erste-schritte/ausblenden' => [['POST', '/erste-schritte/ausblenden', K_ANGEMELDET, ['ok' => [200, 303]]]],
     'POST /tour/gesehen' => [['POST', '/tour/gesehen', K_ANGEMELDET, ['ok' => [204]]]],
     'GET /gesperrt' => [['GET', '/gesperrt', K_ANGEMELDET, ['ok' => 303]]],
+    'GET /hilfe' => [['GET', '/hilfe', K_ANGEMELDET], ['GET', '/hilfe?suche=lizenz', K_ANGEMELDET]],
+    '#^/hilfe/([a-z][a-z0-9-]{1,39})$#D' => [['GET', '/hilfe/installation', K_ANGEMELDET], ['GET', '/hilfe/gibt-es-nicht', K_ANGEMELDET, ['ok' => 404]]],
     'GET /patient-oeffnen' => [['GET', '/patient-oeffnen', K_ANGEMELDET]],
     'POST /konto/passwort' => [['POST', '/konto/passwort', K_ANGEMELDET, ['ok' => [303, 403, 422]]]],
     'GET /konto/otp' => [['GET', '/konto/otp', K_ANGEMELDET]],

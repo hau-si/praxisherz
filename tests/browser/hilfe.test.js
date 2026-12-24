@@ -37,6 +37,17 @@ const seite = (skript, stil) => `<!doctype html><html lang="de"><head><meta char
         await page.close();
       }
     }
+    // Hilfeseiten: Ein Link auf einen Weg klappt ihn auf; gedruckt wird der offene Weg, ohne Wahl alle.
+    const page = await browser.newPage();
+    await page.setContent(`<!doctype html><html lang="de"><body><main><a id="l" href="#weg-b">Weg B</a><details class="hilfe-weg" id="weg-a"><summary>A</summary>a</details><details class="hilfe-weg" id="weg-b"><summary>B</summary>b</details></main><script>${lies('core/public/assets/core.js').replace(/<\/script/g, '<\\/script')}</script></body></html>`);
+    const offen = () => page.evaluate(() => Array.from(document.querySelectorAll('.hilfe-weg[open]')).map((d) => d.id).join());
+    const melde = (art) => page.evaluate((a) => { window.dispatchEvent(new Event(a)); }, art);
+    await melde('beforeprint'); assert.strictEqual(await offen(), 'weg-a,weg-b', 'ohne Wahl werden alle Wege gedruckt');
+    await melde('afterprint'); assert.strictEqual(await offen(), '', 'nach dem Drucken wieder zu');
+    await page.locator('#l').click(); await page.locator('#weg-b[open]').waitFor();
+    await melde('beforeprint'); assert.strictEqual(await offen(), 'weg-b', 'nur der gewählte Weg wird gedruckt');
+    await melde('afterprint'); assert.strictEqual(await offen(), 'weg-b', 'der gewählte Weg bleibt offen');
+    await page.close();
     console.log('Hilfetexte: alles in Ordnung');
   } finally { await browser.close(); }
 })().catch((e) => { console.error(e); process.exit(1); });
