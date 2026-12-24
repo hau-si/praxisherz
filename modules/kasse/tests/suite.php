@@ -165,7 +165,7 @@ try {
     [$code, $out] = $vg(['kassieren'], ['action' => 'vorgaenge', 'art' => 'tag', 'date' => date('Y-m-d')]);
     check($code === 200 && (json_decode($out, true)['rights']['periods'] ?? null) === false, 'Tagesansicht ohne Zusatzrecht: ' . $out);
     check((json_decode($out, true)['rights']['storno'] ?? null) === false, 'Storno-Recht ohne Recht angezeigt: ' . $out);
-    // Stornieren aus der Vorgänge-Liste: nur mit dem Recht „storno“ (ohne „kassieren“ erlaubt, mit ungültiger Zahlung 422), sonst 403.
+    // Stornieren aus der Vorgänge-Liste: mit „storno“ (auch ohne „kassieren“, mit ungültiger Zahlung 422) oder „kassieren“ (dann nur offene Überweisungen), sonst 403.
     [$code, $out] = $vg(['storno'], ['action' => 'vorgaenge', 'art' => 'tag', 'date' => date('Y-m-d')]);
     check($code === 200 && (json_decode($out, true)['rights']['storno'] ?? null) === true, 'Vorgänge mit Recht „storno“: ' . $code);
     [$code] = $vg(['storno'], ['action' => 'storno', 'payment_id' => 'x', 'note' => '']);
@@ -203,7 +203,7 @@ try {
     [$code] = $vg(['periods'], ['action' => 'vorgaenge', 'art' => 'monat', 'date' => date('Y-m-d')]);
     check($code === 200, 'Monatsansicht mit Recht „periods“');
     [$code] = $vg(['kassieren'], ['action' => 'storno', 'payment_id' => str_repeat('0', 32)]);
-    check($code === 403, 'Storno ohne Recht „storno“');
+    check($code === 409 || $code === 404, 'Storno ohne Recht „storno“: Den Zustand prüft App::storno (offene Überweisung ja, bezahlte Rechnung nein): ' . $code);
     [$code] = $vg(['kassieren', 'storno'], ['action' => 'storno', 'payment_id' => str_repeat('0', 32)]);
     check($code !== 403, 'Storno mit Recht „storno“ abgelehnt');
     [$code] = $vg(['kassieren'], ['action' => 'vorgaenge_post', 'invoice_id' => str_repeat('0', 32)]);

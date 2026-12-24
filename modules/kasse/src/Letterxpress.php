@@ -112,13 +112,13 @@ final class Letterxpress {
      * Testbriefe sperren nicht.
      * Bei unklarem Ausgang (Zeitüberschreitung) wird nichts wiederholt; der Postausgang bei Letterxpress zeigt den Stand.
      */
-    public function send(string $inboxId, bool $duplikat = false, bool $nochmal = false): array {
+    public function send(string $inboxId, bool $duplikat = false, bool $nochmal = false, int $seit = 0): array {
         if (!$this->enabled()) throw new Problem('Der Versand per Post ist nicht eingeschaltet (Einstellungen → Letterxpress).', 409);
         if (!preg_match('/^[a-f0-9]{32}$/D', $inboxId)) throw new Problem('Ungültige Rechnung.', 422);
-        return $this->db->locked('letterxpress-' . $inboxId, function () use ($inboxId, $duplikat, $nochmal): array {
+        return $this->db->locked('letterxpress-' . $inboxId, function () use ($inboxId, $duplikat, $nochmal, $seit): array {
             $row = $this->db->one('SELECT * FROM invoice_inbox WHERE id=?', [$inboxId]);
             if (!$row) throw new Problem('Diese Rechnung gibt es nicht (mehr).', 404);
-            if ($this->db->one("SELECT 1 AS x FROM payments WHERE (inbox_id=? OR t2med_invoice=?) AND payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND storno_at IS NULL LIMIT 1", [$inboxId, $row['invoice_number']]))
+            if ($this->db->one("SELECT 1 AS x FROM payments WHERE (inbox_id=? OR t2med_invoice=?) AND payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND storno_at IS NULL AND created_at < CAST(? AS INTEGER) LIMIT 1", [$inboxId, $row['invoice_number'], Versand::zahlungVor($seit)]))
                 throw new Problem('Diese Rechnung ist bezahlt oder wird gerade kassiert und wird nicht mehr per Post verschickt.', 409);
             if (self::locked($row) && !$nochmal) throw new Problem($row['lxp_status'] === 'unknown'
                 ? 'Der Versand dieser Rechnung ist unklar. Bitte zuerst den Postausgang bei Letterxpress prüfen.' : 'Diese Rechnung wurde bereits per Post gesendet.', 409);
@@ -140,7 +140,7 @@ final class Letterxpress {
                 $response = $this->request('POST', '/printjobs', ['letter' => $letter]);
             } catch (TransportError $e) {
                 if (!$e->ambiguous) throw new Problem($e->getMessage(), 502);
-                $this->db->query("UPDATE invoice_inbox SET lxp_status='unknown',lxp_mode=?,lxp_error=? WHERE id=?", [$this->mode(), 'Antwort blieb aus', $inboxId]);
+                $this->db->query("UPDATE invoice_inbox SET lxp_status='unknown',lxp_sent_at=?,lxp_mode=?,lxp_error=? WHERE id=?", [time(), $this->mode(), 'Antwort blieb aus', $inboxId]);
                 throw new Problem('Letterxpress hat nicht rechtzeitig geantwortet. Ob der Brief angenommen wurde, ist unklar: bitte den Postausgang bei Letterxpress prüfen und nicht erneut senden.', 502);
             }
             if ($response['status'] !== 200) throw new Problem($this->reason($response), 502);

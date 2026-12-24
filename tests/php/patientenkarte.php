@@ -94,7 +94,7 @@ check($sicher('', 'Eva', 'Muster', '1960-03-03') === null && $sicher('21', 'Eva'
     && Verzeichnis::mehrdeutig(['nummer' => '', 'vorname' => 'Eva', 'nachname' => 'Muster', 'geburtsdatum' => '1960-03-03']) && Verzeichnis::mehrdeutig(['nummer' => '20', 'vorname' => 'Eva', 'nachname' => 'Muster', 'geburtsdatum' => '1960-03-03'])
     && !Verzeichnis::mehrdeutig(MAX), 'Namensvetter: nur die Nummer zählt');
 $an = json_decode($frage($a, ['aktion' => 'anfordern'])->body, true);
-check(($an['rueckgaengig'] ?? null) === ['aktion' => 'anfordern-zurueck', 'sekunden' => 5] && $frage($a, ['aktion' => 'loeschen'])->status === 422, 'anfordern mit Rückgängig; unbekannter Schritt');
+check(($an['rueckgaengig'] ?? null) === ['aktion' => 'anfordern-zurueck', 'sekunden' => 10] && $frage($a, ['aktion' => 'loeschen'])->status === 422, 'anfordern mit Rückgängig; unbekannter Schritt');
 $zur = json_decode($frage($a, ['aktion' => 'anfordern-zurueck'])->body, true);
 check(str_contains($zur['meldung'] ?? '', 'nichts verschickt') && ($zur['verzeichnis']['mail']['anfragen'] ?? false) === true && (int)Verzeichnis::eintrag($rid)['anfrage'] === 0, 'zurückgenommen, wieder anfragbar');
 check($frage($a, ['aktion' => 'anfordern-zurueck'])->status === 422, 'zweites Mal: zu spät');

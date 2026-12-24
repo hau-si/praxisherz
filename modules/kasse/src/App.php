@@ -564,10 +564,19 @@ final class App {
         return !empty($eingabe['vergessen']) ? $this->versand->vergessen($id) : $this->versand->merken($id, ['wer' => self::wer()] + $eingabe);
     }
     /** Sammelversand markierter Rechnungen nach dem Versandweg je Patient bzw. der Regel der Einstellungen. */
-    public function versandSenden(array $ids, bool $muendlich = false): array { $this->versand->uebernehmen(); return $this->versand->sammel($ids, $muendlich, self::wer()); }
+    public function versandSenden(array $ids, bool $muendlich = false, int $wartete = 0): array { $this->versand->uebernehmen(); return $this->versand->sammel($ids, $muendlich, self::wer(), self::seit($wartete)); }
+    /**
+     * Zeitpunkt des Klicks bei einem Versand, der erst nach „Rückgängig“ hinausgeht (rueckfrage.js schickt mit, wie lange er wartete; 0 = sofort).
+     * In dieser Zeit wurde weitergearbeitet: Was erst danach geschah, zählt, als käme es nach dem Versand – außer einem Storno (Versand::geschuetzt).
+     */
+    private static function seit(mixed $wartete): int { return is_int($wartete) && $wartete > 0 ? time() - min(120, $wartete) : 0; }
     /** Offene T2med-Rechnung des Patienten an der Kasse verschlüsselt per E-Mail schicken; auf Wunsch den Weg für den Patienten merken. */
     public function invoiceEmail(array $visit, array $input): array {
-        $rechnungId = $this->rechnungFuerBesuch($visit, $input);
+        $seit = self::seit($input['wartete'] ?? 0);
+        return $this->versand->geschuetzt(self::rechnungsKennung($input), $seit, fn(): array => $this->rechnungMailen($visit, $input, $seit));
+    }
+    private function rechnungMailen(array $visit, array $input, int $seit): array {
+        $rechnungId = $this->rechnungFuerBesuch($visit, $input, $seit);
         $email = self::string($input, 'email', 254);
         $handy = trim((string)($input['handy'] ?? ''));
         if (strlen($handy) > 40) throw new Problem('Ungültige Handynummer.', 422);
@@ -576,7 +585,7 @@ final class App {
         if (!$bisher['schriftlich'] && empty($input['muendlich'])) throw new Problem('Der Patient hat nicht schriftlich in den Versand per E-Mail eingewilligt. Bitte bestätigen, dass er mündlich zugestimmt hat.', 409);
         $wunsch = $bisher['weg'] === 'mail' ? $bisher['passwort'] : '';   // vom Patienten gewählter Weg des Passworts geht der Einstellung vor
         if (!empty($input['merken'])) $this->versand->merken($rechnungId, ['weg' => 'mail', 'email' => $email, 'handy' => $handy, 'duplikat' => $bisher['duplikat'], 'wer' => self::wer()]);
-        $ergebnis = $this->rechnungMail->send($rechnungId, $email, $handy, $wunsch, !empty($input['nochmal']));
+        $ergebnis = $this->rechnungMail->send($rechnungId, $email, $handy, $wunsch, !empty($input['nochmal']), $seit);
         if (!$bisher['schriftlich'] && ($ergebnis['status'] ?? '') !== 'unknown') $this->versand->muendlich($this->db->one('SELECT * FROM invoice_inbox WHERE id=?', [$rechnungId]) ?? [], self::wer());
         return $ergebnis;
     }
@@ -757,22 +766,32 @@ final class App {
      * Zahlung stornieren (Karte, Bar, Überweisung; IGeL und T2med-Rechnungen): Es entsteht ein eigener Stornobeleg mit neuer Nummer.
      * Die ursprüngliche Zahlung bleibt für die Buchhaltung unverändert erhalten, zählt aber nicht mehr in Tageswerten und Steuerliste;
      * eine T2med-Rechnung wird wieder offen. Eine Rückzahlung an den Patienten (Karte: Terminal/SumUp) erfolgt nicht automatisch.
+     * $auchBezahlte = Recht „Rechnungen stornieren“; ohne es geht nur eine noch offene, unbezahlte Überweisung. Ob sie das ist, zählt erst hier
+     * in der Transaktion: Ging das Geld gerade ein, wird nichts storniert. $alsOffen = Die Rückfrage nannte sie noch offen („bezahlt ist noch nichts“):
+     * Dann gilt das auch mit dem Recht, damit niemand Geld zurückzuzahlen hat, ohne es zu wissen.
      */
-    public function storno(string $paymentId, string $note, string $wer = ''): array {
+    public function storno(string $paymentId, string $note, string $wer = '', bool $auchBezahlte = true, bool $alsOffen = false): array {
         if (!preg_match('/^[a-f0-9]{32}$/D', $paymentId)) throw new Problem('Ungültige Zahlung.', 422);
         $note = self::stornoGrund($note);
         // Dieselbe Sperre wie Geldeingang, Akteneintrag und Zahlartwechsel: Nichts davon läuft gleichzeitig mit dem Storno.
-        return $this->db->locked('payment-' . $paymentId, function () use ($paymentId, $note, $wer): array {
-            [$p, $s] = $this->db->transaction(function () use ($paymentId, $note): array {
+        return $this->db->locked('payment-' . $paymentId, function () use ($paymentId, $note, $wer, $auchBezahlte, $alsOffen): array {
+            [$p, $s] = $this->db->transaction(function () use ($paymentId, $note, $auchBezahlte, $alsOffen): array {
                 $this->numberIssued($paymentId, true);   // offene Überweisung aus früheren Ständen: bekommt für das Storno erst jetzt ihre Nummer
                 $p = $this->db->one('SELECT * FROM payments WHERE id=?', [$paymentId]);
                 if (!$p || ($p['storno_at'] === null && !in_array($p['payment_status'], ['successful', 'transfer_open'], true))) throw new Problem('Nur bezahlte oder offene Rechnungen lassen sich stornieren.', 409);
+                if ((!$auchBezahlte || $alsOffen) && $p['storno_at'] === null && $p['payment_status'] !== 'transfer_open') throw self::istBezahlt($p, $auchBezahlte);
                 return [$p, $this->stornoBuchen($p, $note)];
             });
             if ($wer !== '') (new AuditLog((string)$this->config->get('app', 'state_dir')))->write('storno', $wer . ' ' . $paymentId);
             [$akte, $text] = $this->stornoInDieAkte($p, $s);
             return $s + ['akte' => $akte, 'message' => trim('Rechnung ' . $s['original_number'] . ' storniert, Stornorechnung ' . $s['number'] . '. ' . $text), 'hinweis' => $akte === 'hand'];
         });
+    }
+    /** Ablehnung, wenn die Rechnung (inzwischen) bezahlt ist: ohne das Recht „Rechnungen stornieren“ (403) oder obwohl die Rückfrage sie offen nannte (409). */
+    private static function istBezahlt(array $p, bool $mitRecht): Problem {
+        $text = ($p['payment_method'] === 'transfer' ? 'Zur Rechnung ' . self::displayNumber($p) . ' ist das Geld eingegangen, sie ist jetzt bezahlt.' : 'Die Rechnung ' . self::displayNumber($p) . ' ist bezahlt.') . ' Es wurde nichts storniert. ';
+        return $mitRecht ? new Problem($text . 'Soll sie trotzdem storniert werden, bitte noch einmal stornieren und das Geld zurückzahlen.', 409)
+            : new Problem($text . 'Bezahlte Rechnungen storniert nur, wer das Recht „Rechnungen stornieren“ hat. Bitte den Admin fragen (Einrichtung → Benutzer und Gruppen).', 403);
     }
     private static function stornoGrund(string $note): string {
         $note = trim((string)preg_replace('/\s+/u', ' ', $note));
@@ -1592,14 +1611,14 @@ final class App {
             if (!$buch->pdfGebraucht($r['id'], time())) $this->db->query('UPDATE invoice_inbox SET pdf=NULL WHERE id=?', [$r['id']]);
         }
     }
-    /** Offene Rechnungen genau dieses Patienten (Name und Geburtsdatum aus dem T2med-Kontext). */
-    private function openInvoices(array $visit): array {
+    /** Offene Rechnungen genau dieses Patienten (Name und Geburtsdatum aus dem T2med-Kontext); $seit > 0: Eine Zahlung, die erst danach begann, zählt noch nicht. */
+    private function openInvoices(array $visit, int $seit = 0): array {
         if (!$this->config->get('invoice_inbox', 'enabled', false) || $visit['patient_birthdate'] === '') return [];
         $this->versand->uebernehmen();   // Versandwahl aus Fragebogen/Signatur, auch wenn der Rechnungseingang nicht geöffnet wurde
         $limit = time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400;
         $rows = $this->db->query("SELECT i.id,i.invoice_number,i.invoice_date,i.amount_cents,i.patient_name,i.patient_birthdate,i.lxp_status,i.lxp_sent_at,i.lxp_mode,i.lxp_job_id,i.lxp_error,i.lxp_duplikat,i.mail_status,i.mail_sent_at,i.mail_weg,i.printed_at,(i.pdf IS NOT NULL) AS has_pdf FROM invoice_inbox i WHERE i.superseded_at IS NULL AND i.received_at >= ? AND i.patient_birthdate=?
-            AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.t2med_invoice=i.invoice_number AND p.payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND p.storno_at IS NULL)
-            ORDER BY i.received_at DESC", [$limit, $visit['patient_birthdate']])->fetchAll();
+            AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.t2med_invoice=i.invoice_number AND p.payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND p.storno_at IS NULL AND p.created_at < CAST(? AS INTEGER))
+            ORDER BY i.received_at DESC", [$limit, $visit['patient_birthdate'], Versand::zahlungVor($seit)])->fetchAll();
         $result = [];
         foreach ($rows as $row) {
             if (!T2medInvoice::matches($row, $visit['patient_name'], $visit['patient_birthdate'])) continue;
@@ -1690,33 +1709,39 @@ final class App {
     }
 
     /** Wirft 409, wenn die Rechnung nicht (mehr) offen ist oder nicht zu diesem Patienten gehört. */
-    private function rechnungOffenPruefen(array $besuch, string $rechnungId): void {
-        foreach ($this->openInvoices($besuch) as $offen) {
+    private function rechnungOffenPruefen(array $besuch, string $rechnungId, int $seit = 0): void {
+        foreach ($this->openInvoices($besuch, $seit) as $offen) {
             if ($offen['id'] === $rechnungId) return;
         }
         throw new Problem('Diese Rechnung ist nicht mehr offen oder gehört nicht zu diesem Patienten. Bitte Seite neu laden.', 409);
     }
 
-    /** Aktueller, noch offener Besuch und geprüfte Rechnung für Aktionen an einer T2med-Rechnung. */
-    private function rechnungFuerBesuch(array $visit, array $input): string {
+    /** Aktueller, noch offener Besuch und geprüfte Rechnung für Aktionen an einer T2med-Rechnung ($seit = Klick eines Versands, siehe seit()). */
+    private function rechnungFuerBesuch(array $visit, array $input, int $seit = 0): string {
         $rechnungId = self::rechnungsKennung($input);
         $aktuell = $this->db->one('SELECT * FROM visits WHERE id=?', [$visit['id']]);
-        $this->editable($aktuell);
-        $this->rechnungOffenPruefen($aktuell, $rechnungId);
+        if ($seit === 0 || (int)($aktuell['completed_at'] ?? 0) < $seit - Versand::SPIELRAUM) $this->editable($aktuell);
+        $this->rechnungOffenPruefen($aktuell, $rechnungId, $seit);
         return $rechnungId;
     }
     /** Aus der Vorgänge-Liste: eine Rechnung des Rechnungseingangs einmalig per Post senden. */
-    public function vorgangPost(string $inboxId): array {
-        return (new Vorgaenge($this->db, $this->config))->post($inboxId, $this->letter, $this->export, fn(string $id): array => $this->exportRow($id, 'Post'));
+    public function vorgangPost(string $inboxId, int $wartete = 0): array {
+        if (!preg_match('/^[a-f0-9]{32}$/D', $inboxId)) throw new Problem('Ungültige Rechnung.', 422);
+        $seit = self::seit($wartete);
+        return $this->versand->geschuetzt($inboxId, $seit, fn(): array => (new Vorgaenge($this->db, $this->config))->post($inboxId, $this->letter, $this->export, fn(string $id): array => $this->exportRow($id, 'Post'), $seit));
     }
     /** Offene T2med-Rechnung des Patienten nach Bestätigung an der Kasse per Post (Letterxpress) schicken. */
     public function invoiceLetter(array $visit, array $input): array {
         if (!$this->letter->enabled()) throw new Problem('Der Versand per Post ist nicht eingeschaltet (Einstellungen → Letterxpress).', 409);
-        $rechnungId = $this->rechnungFuerBesuch($visit, $input);
+        $seit = self::seit($input['wartete'] ?? 0);
+        return $this->versand->geschuetzt(self::rechnungsKennung($input), $seit, fn(): array => $this->rechnungPosten($visit, $input, $seit));
+    }
+    private function rechnungPosten(array $visit, array $input, int $seit): array {
+        $rechnungId = $this->rechnungFuerBesuch($visit, $input, $seit);
         $wahl = $this->versand->wahlZurRechnung($rechnungId);
         $duplikat = array_key_exists('duplikat', $input) ? !empty($input['duplikat']) : $wahl['duplikat'];
         if (!empty($input['merken'])) $this->versand->merken($rechnungId, ['weg' => 'post', 'duplikat' => $duplikat, 'email' => $wahl['email'], 'handy' => $wahl['handy']]);
-        $ergebnis = $this->letter->send($rechnungId, $duplikat, !empty($input['nochmal']));
+        $ergebnis = $this->letter->send($rechnungId, $duplikat, !empty($input['nochmal']), $seit);
         if (!$this->export->letterInvoices()) return $ergebnis;
         $ablage = $this->exportRow($rechnungId, 'Post');
         $ergebnis['message'] .= $ablage['status'] === 'done' ? ' PDF in der Ablage gespeichert.' : ' PDF NICHT in der Ablage gespeichert: ' . $ablage['error'];
@@ -2158,10 +2183,14 @@ final class App {
         $adresse = self::string($input, 'email', 254);
         if (filter_var($adresse, FILTER_VALIDATE_EMAIL) === false) throw new Problem('Bitte eine gültige E-Mail-Adresse eingeben.');
         $versandId = self::anfrageSchluessel($input, 'Ungültiger Versandschlüssel.');
-        return $this->db->locked('receipt-email-' . $id, function () use ($visit, $id, $adresse, $versandId): array {
+        $seit = self::seit($input['wartete'] ?? 0);
+        return $this->db->locked('receipt-email-' . $id, function () use ($visit, $id, $adresse, $versandId, $seit): array {
             $zeile = $this->payment($visit, $id);
             if ($zeile['payment_status'] !== 'successful') throw new Problem('E-Mail erst nach erfolgreicher Zahlung möglich.', 409);
+            if ($zeile['storno_at'] !== null) throw new Problem('Rechnung ' . self::displayNumber($zeile) . ' ist storniert. Der Zahlungsbeleg wurde nicht verschickt.', 409);
             $bisher = $this->db->one('SELECT payment_id, recipient, status FROM receipt_emails WHERE request_id = ?', [$versandId]);
+            if ($bisher === null && $seit > 0 && $this->db->one('SELECT 1 AS x FROM receipt_emails WHERE payment_id = ? AND created_at >= CAST(? AS INTEGER) LIMIT 1', [$id, $seit]))
+                throw new Problem('Der Zahlungsbeleg zu Rechnung ' . self::displayNumber($zeile) . ' wurde inzwischen schon per E-Mail verschickt und geht deshalb nicht noch einmal hinaus.', 409);
             if ($bisher !== null) {
                 $gleich = $bisher['payment_id'] === $id && $bisher['recipient'] === $adresse;
                 if (!$gleich) throw new Problem('Versandschlüssel gehört zu einer anderen Nachricht.', 409);
@@ -2359,9 +2388,14 @@ final class App {
         $kennung = $payment['id'];
         if ($payment['payment_status'] === 'transfer_open') {
             // Am Terminal gibt es nichts abzubrechen. Eine ausgestellte Rechnung verschwindet nie still: Sie bekommt einen Storno mit eigener Nummer.
-            if ($payment['doc_number'] !== '') $this->db->transaction(fn() => $this->stornoBuchen($payment, $grund !== '' ? $grund : 'Überweisung abgebrochen'));
-            $this->db->query("UPDATE payments SET payment_status = 'cancelled', error_message = '' WHERE payment_status = 'transfer_open' AND id = ?", [$kennung]);
-            return $this->db->one('SELECT * FROM payments WHERE id=?', [$kennung]);
+            // Der Stand zählt erst in der Transaktion (Geld gerade eingegangen ⇒ bezahlt ⇒ hier nichts mehr zu stornieren).
+            return $this->db->transaction(function () use ($kennung, $grund): array {
+                $p = $this->db->one('SELECT * FROM payments WHERE id=?', [$kennung]);
+                if ($p['payment_status'] !== 'transfer_open') return $p;
+                if ($p['doc_number'] !== '') $this->stornoBuchen($p, $grund !== '' ? $grund : 'Überweisung abgebrochen');
+                $this->db->query("UPDATE payments SET payment_status = 'cancelled', error_message = '' WHERE payment_status = 'transfer_open' AND id = ?", [$kennung]);
+                return $this->db->one('SELECT * FROM payments WHERE id=?', [$kennung]);
+            });
         }
         try {
             $frisch = $this->refreshPayment($payment, true);
@@ -2398,11 +2432,13 @@ final class App {
             return ['discarded' => true];
         });
     }
-    public function cancel(array $visit, string $id, string $grund = '', string $wer = ''): array {
+    public function cancel(array $visit, string $id, string $grund = '', string $wer = '', bool $mitRecht = false): array {
         $grund = self::stornoGrund($grund);
-        $abbrechen = function () use ($visit, $id, $grund, $wer): array {
+        $abbrechen = function () use ($visit, $id, $grund, $wer, $mitRecht): array {
             $vorher = $this->payment($visit, $id);
             $zeile = $this->cancelPayment($vorher, $grund);
+            // Überweisung, deren Geld inzwischen da ist: deutlich ablehnen statt still „bezahlt“ zu zeigen (Karte: Der Stand am Terminal entscheidet, wie bisher).
+            if ($zeile['payment_method'] === 'transfer' && $zeile['payment_status'] === 'successful' && $zeile['storno_at'] === null) throw self::istBezahlt($zeile, $mitRecht);
             if ($wer !== '' && $vorher['storno_at'] === null && $zeile['storno_at'] !== null) (new AuditLog((string)$this->config->get('app', 'state_dir')))->write('storno', $wer . ' ' . $id);
             return $this->publicPayment($zeile);
         };

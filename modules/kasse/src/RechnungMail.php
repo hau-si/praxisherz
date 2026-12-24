@@ -156,13 +156,13 @@ final class RechnungMail {
      * Rechnung verschlüsselt mailen. Reihenfolge: verschlüsseln, E-Mail übergeben, dann das Passwort per SMS.
      * Im Testmodus der Kasse wird verschlüsselt, aber nichts verschickt.
      */
-    public function send(string $inboxId, string $email, string $handy = '', string $wunsch = '', bool $nochmal = false): array {
+    public function send(string $inboxId, string $email, string $handy = '', string $wunsch = '', bool $nochmal = false, int $seit = 0): array {
         if (!preg_match('/^[a-f0-9]{32}$/D', $inboxId)) throw new Problem('Ungültige Rechnung.', 422);
         $email = trim($email);
-        return $this->db->locked('rechnung-mail-' . $inboxId, function () use ($inboxId, $email, $handy, $wunsch, $nochmal): array {
+        return $this->db->locked('rechnung-mail-' . $inboxId, function () use ($inboxId, $email, $handy, $wunsch, $nochmal, $seit): array {
             $row = $this->db->one('SELECT * FROM invoice_inbox WHERE id=?', [$inboxId]);
             if (!$row) throw new Problem('Diese Rechnung gibt es nicht (mehr).', 404);
-            if ($this->db->one("SELECT 1 AS x FROM payments WHERE (inbox_id=? OR t2med_invoice=?) AND payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND storno_at IS NULL LIMIT 1", [$inboxId, $row['invoice_number']]))
+            if ($this->db->one("SELECT 1 AS x FROM payments WHERE (inbox_id=? OR t2med_invoice=?) AND payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND storno_at IS NULL AND created_at < CAST(? AS INTEGER) LIMIT 1", [$inboxId, $row['invoice_number'], Versand::zahlungVor($seit)]))
                 throw new Problem('Diese Rechnung ist bezahlt oder wird gerade kassiert und wird nicht mehr verschickt.', 409);
             if (($row['mail_status'] ?? '') === 'sent' && !$nochmal) throw new Problem('Diese Rechnung wurde bereits per E-Mail gesendet. Ein zweiter Versand geht nur nach Rückfrage.', 409);
             $grund = $this->hindernis($row, $email, $handy, $wunsch);

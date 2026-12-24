@@ -483,8 +483,8 @@ final class PraxisherzModul {
 
     /** Sekunden, die „Rückgängig“ nach dem Verschicken an Patienten dasteht (Praxis → Texte und Signatur, 0 = aus). Automatische Nachrichten warten nie. */
     public function rueckSekunden(): int {
-        $s = $this->verbindung('texte')['rueck'] ?? 5;
-        return is_int($s) ? max(0, min(30, $s)) : 5;
+        $s = $this->verbindung('texte')['rueck'] ?? 10;
+        return is_int($s) ? max(0, min(30, $s)) : 10;
     }
 
     /** $warten für smsSenden()/mailSenden(): länger, als der Knopf dasteht, damit ein Klick im letzten Augenblick sicher ankommt. */
@@ -496,7 +496,7 @@ final class PraxisherzModul {
         return $s > 0 && $zeit > 0 ? max(0, min($s, $zeit + $s + 1 - ($jetzt ?? time()))) : 0;
     }
 
-    /** Leiste „wird gleich verschickt [Rückgängig (5)]“ oben auf der nächsten Seite; $felder enthält Aktion und CSRF-Marke des Moduls. '' bei $rest = 0. */
+    /** Leiste „wird gleich verschickt [Rückgängig (10)]“ oben auf der nächsten Seite; $felder enthält Aktion und CSRF-Marke des Moduls. '' bei $rest = 0. */
     public static function rueckLeiste(int $rest, string $ziel, array $felder, string $text = 'Wird gleich verschickt.'): string {
         if ($rest <= 0) return '';
         $h = static fn(mixed $s): string => htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');

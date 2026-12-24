@@ -80,9 +80,24 @@ $env6 = new Env(); $t6 = new Texte($env6->db);
 $t6->uebernehmen([$melden('telefon', ['liste' => array_map(static fn($t) => ['text' => str_repeat('a', 1900), 'wege' => ['mail']] + $t, $viele('SMS', 199)), 'signatur' => '']), $melden('dokumente', ['liste' => $viele('Fax', 3), 'signatur' => ''])]);
 check($t6->nichtUebernommen() === ['telefon'] && $t6->offen(['telefon', 'dokumente']) === ['telefon'] && in_array('Fax 3', array_column($t6->laden()['liste'], 'titel'), true), 'zu viel: nichts halb übernommen, das andere Modul schon');
 check(str_contains((new Praxisherz\Core\TexteSeite($t6, 'x', 'Praxis', ['telefon', 'dokumente']))->seite('', '', false, null), 'ließen sich nicht übernehmen'), 'Hinweis auf der Seite');
-// „Rückgängig“ nach dem Verschicken: Vorgabe 5 Sekunden, nur angebotene Zeiten, geht mit an die Module
+// „Rückgängig“ nach dem Verschicken: Vorgabe 10 Sekunden, nur angebotene Zeiten, geht mit an die Module
 $envR = new Env(); $tR = new Texte($envR->db);
-check($tR->laden()['rueck'] === 5 && $tR->paket('P')['rueck'] === 5, 'Vorgabe');
+check($tR->laden()['rueck'] === 10 && $tR->paket('P')['rueck'] === 10, 'Vorgabe');
+$ohneV = new PraxisherzModul('kasse', [], $envR->dir . '/keine');
+check($ohneV->rueckSekunden() === 10 && $ohneV->rueckWarten() === 17 && Praxisherz\Core\Verzeichnis::rueckSekunden() === 10, 'Modulhilfe und Verzeichnis: dieselbe Vorgabe');
+// Andere Texte ändern speichert die Vorgabe nicht mit (sonst bliebe sie bei jeder späteren Änderung stehen); eine Wahl bleibt
+$tR->signaturSpeichern('Ihre Praxis'); $roh = static fn(): array => json_decode((string)$envR->db->setting('praxis.texte'), true);
+check(!array_key_exists('rueck', $roh()), 'Vorgabe nicht mitgespeichert');
+$tR->rueckSpeichern('5'); $tR->signaturSpeichern('Ihr Team');
+check($roh()['rueck'] === 5 && $tR->laden()['rueck'] === 5, 'Wahl von 5 Sekunden bleibt');
+// Datenbank Version 10: die früher mitgespeicherte Vorgabe 5 fällt weg, ausdrücklich gewählt (steht auch im Verzeichnis) bleibt sie
+Praxisherz\Core\Verzeichnis::$ordner = $envR->dir . '/patienten'; Praxisherz\Core\Verzeichnis::zuruecksetzen();
+$alt = static function () use ($envR): void { $envR->db->query('PRAGMA user_version=9'); $envR->db->migrate(); };
+$alt(); check($tR->laden()['rueck'] === 10 && $tR->laden()['signatur'] === 'Ihr Team', 'nie gewählt: neue Vorgabe');
+$tR->rueckSpeichern('5'); Praxisherz\Core\Verzeichnis::rueckMerken(5); $alt(); check($tR->laden()['rueck'] === 5, 'gewählt: bleibt');
+$gut = Praxisherz\Core\Verzeichnis::$ordner; Praxisherz\Core\Verzeichnis::$ordner = $envR->dir . '/kaputt'; mkdir($envR->dir . '/kaputt'); file_put_contents($envR->dir . '/kaputt/patienten.sqlite', str_repeat('keine Datenbank ', 99)); Praxisherz\Core\Verzeichnis::zuruecksetzen();
+$alt(); check($tR->laden()['rueck'] === 5, 'Verzeichnis nicht lesbar: Basis startet trotzdem, Zeit bleibt'); Praxisherz\Core\Verzeichnis::$ordner = $gut; Praxisherz\Core\Verzeichnis::zuruecksetzen();
+$tR->rueckSpeichern('20'); $alt(); check($tR->laden()['rueck'] === 20, 'andere Wahl bleibt');
 $tR->rueckSpeichern('0');
 check($tR->paket('P')['rueck'] === 0 && str_contains((new Praxisherz\Core\TexteSeite($tR, 'x', 'Praxis', []))->seite('', '', false, null), '<option value="0" selected>Aus'), 'ausgeschaltet');
 foreach (['7', '-3', 'x', '99'] as $falsch) { try { $tR->rueckSpeichern($falsch); check(false, "angenommen: $falsch"); } catch (Praxisherz\Core\Problem) {} }

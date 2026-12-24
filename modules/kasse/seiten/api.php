@@ -18,11 +18,13 @@ ks_json_antworten(static function (): array {
     $herkunft = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
     if ($herkunft !== '' && $herkunft !== rtrim((string)$app->config->get('app', 'base_url'), '/')) throw new Problem('Unzulässiger Ursprung.', 403);
 
-    // Rechte: „kassieren“ reicht immer; die Vorgänge-Liste geht auch mit einem ihrer Zusatzrechte, Storno mit „storno“.
+    // Rechte: „kassieren“ reicht immer; die Vorgänge-Liste geht auch mit einem ihrer Zusatzrechte, Storno mit „storno“
+    // (ohne „storno“ nur noch offene Überweisungen, das prüft App::storno in der Transaktion).
     $einesVon = static fn(array $rechte): bool => (bool)array_filter($rechte, static fn(string $r): bool => Suite::can($r));
     $erlaubt = Suite::can('kassieren')
         || (in_array($aktion, ['vorgaenge', 'vorgaenge_done', 'vorgaenge_post'], true) && $einesVon(['export', 'paid', 'periods', 'storno']))
         || (in_array($aktion, ['storno', 'storno_print'], true) && Suite::can('storno'));
+    if (!$erlaubt && $aktion === 'storno') throw new Problem('Zum Stornieren fehlt das Recht: Offene Überweisungen storniert, wer kassieren darf, bezahlte Rechnungen nur, wer das Recht „Rechnungen stornieren“ hat. Bitte den Admin fragen (Einrichtung → Benutzer und Gruppen).', 403);
     if (!$erlaubt) throw new Problem('Für die Kasse fehlt das Recht „Kartenzahlung und Barzahlung aus T2med“. Bitte den Admin fragen (Einrichtung → Benutzer und Gruppen).', 403);
     // Bis auf das reine Abfragen des Zustands braucht jede Aktion die Marke von Praxisherz (meta praxisherz-csrf der Seite).
     if ($aktion !== 'state' && !Suite::modul()->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) throw new Problem('Sitzung abgelaufen. Bitte Seite neu laden.', 403);
@@ -84,7 +86,7 @@ ks_json_antworten(static function (): array {
         'geldeingang' => static fn(): array => $app->geldeingang($text('payment_id'), App::string($eingabe, 'datum', 10, false), Suite::modul()->benutzer()),
         'vorgaenge_post' => static function () use ($app, $text, $recht): array {
             $recht('letter', 'Zum Versand per Post fehlt das Recht „Rechnungen per Post (Letterxpress) senden“. Bitte den Admin fragen.');
-            return $app->vorgangPost($text('invoice_id'));
+            return $app->vorgangPost($text('invoice_id'), (int)($eingabe['wartete'] ?? 0));
         },
         'vorgaenge_done' => static function () use ($eingabe, $vorgaenge, $recht): array {
             $recht('paid', 'Zum Abhaken fehlt das Recht „T2med-Rechnungen in den Vorgängen abhaken“.');
@@ -102,15 +104,14 @@ ks_json_antworten(static function (): array {
         'versand_senden' => static function () use ($app, $eingabe, $recht): array {
             $recht('letter', 'Zum Sammelversand fehlt das Recht „Rechnungen per Post oder E-Mail versenden“. Bitte den Admin fragen.');
             if (!is_array($eingabe['ids'] ?? null)) throw new Problem('Ungültige Auswahl.', 422);
-            return $app->versandSenden($eingabe['ids'], ($eingabe['muendlich'] ?? false) === true);
+            return $app->versandSenden($eingabe['ids'], ($eingabe['muendlich'] ?? false) === true, (int)($eingabe['wartete'] ?? 0));
         },
         'processed' => static fn(): array => ['items' => $app->processed(7), 'now' => time(), 'heute' => (new DateTimeImmutable('now', new DateTimeZone($app->config->get('app', 'timezone'))))->format('Y-m-d'), 'rights' => ['storno' => Suite::can('storno')],
             'bondrucker' => (bool)$app->config->get('printing', 'enabled', false)],
-        'storno' => static function () use ($app, $eingabe, $text, $recht): array {
-            $recht('storno', 'Zum Stornieren fehlt das Recht „Rechnungen stornieren“. Bitte den Admin fragen.');
-            return $app->storno($text('payment_id'), App::string($eingabe, 'note', 400, false), Suite::modul()->benutzer());
-        },
-        // Stornorechnung auf dem Bondrucker (als PDF: beleg.php?s=…)
+        // Bezahlte Rechnungen nur mit dem Recht „storno“; eine noch offene Überweisung auch, wer kassieren darf (Startseite, Vorgänge und Kassenansicht gleich).
+        // „offen“ = die Rückfrage nannte sie unbezahlt; entscheidend ist der Stand auf dem Server.
+        'storno' => static fn(): array => $app->storno($text('payment_id'), App::string($eingabe, 'note', 400, false), Suite::modul()->benutzer(), Suite::can('storno'), ($eingabe['offen'] ?? false) === true),
+        // Stornorechnung auf dem Bondrucker (als PDF: beleg.php?s=…): wer kassieren oder stornieren darf, wie das PDF
         'storno_print' => static fn(): array => $app->stornoPrint($text('storno_id'), $eingabe),
         'open_inbox' => static fn(): array => ['items' => $app->openInbox(), 'now' => time(),
             'letter' => ['enabled' => $app->letterEnabled()], 'versand' => $app->versandStand(), 'rights' => ['inbox' => Suite::can('inbox'), 'letter' => Suite::can('letter')]],
@@ -158,7 +159,7 @@ ks_json_antworten(static function (): array {
     return match ($aktion) {
         'state' => $app->state($besuch, $browser) + ['katalog' => Suite::can('catalog'), 'nicht_bezahlt' => Suite::can('storno'), 'storno' => Suite::can('storno')],
         // Laufende Kartenzahlung abbrechen oder offene Überweisung beenden; eine ausgestellte Rechnung bekommt dabei ihren Storno (Grund freiwillig).
-        'cancel' => $app->cancel($besuch, $text('payment_id'), App::string($eingabe, 'note', 400, false), Suite::modul()->benutzer()),
+        'cancel' => $app->cancel($besuch, $text('payment_id'), App::string($eingabe, 'note', 400, false), Suite::modul()->benutzer(), Suite::can('storno')),
         'reader_cancel' => $app->readerAction($besuch, $text('payment_id'), true),
         // Ungeklärte Kartenzahlung von Hand beenden („Am Terminal geprüft: nicht bezahlt“): nur mit dem Recht zum Stornieren, mit Protokoll.
         'karte_nicht_bezahlt' => (static function () use ($app, $besuch, $text, $recht): array {

@@ -377,7 +377,7 @@ class PatientUebersicht(unittest.TestCase):
                 knopf.click()
                 zeile.wait_for(state='detached')
             else:
-                pg.get_by_text('Rückgängig hat nicht geklappt. Die Aufgabe steht unter „Noch offen“').wait_for(timeout=9000)
+                pg.get_by_text('Rückgängig hat nicht geklappt. Die Aufgabe steht unter „Noch offen“').wait_for(timeout=15000)   # Zeit für „Rückgängig“: 10 s
                 self.assertEqual((knopf.count(), zeile.count()), (0, 1))
 
     def test_viele_offen(self):

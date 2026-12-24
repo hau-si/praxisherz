@@ -283,12 +283,12 @@ class Patientenkarte(unittest.TestCase):
         karte.get_by_text('Widerruf vermerkt').wait_for()
         self.assertIn('Nein', karte.locator('.pk-zeile').first.inner_text())
         self.assertIn('E-Mail abgelehnt', karte.locator('.pk-einw').inner_text())
-        # Anfragen: „Rückgängig“ zählt herunter, nimmt zurück; ohne Klick verschwindet es nach fünf Sekunden
+        # Anfragen: „Rückgängig“ zählt herunter, nimmt zurück; ohne Klick verschwindet es nach zehn Sekunden
         anfragen = karte.locator('.pk-zeile').first.get_by_role('button', name='Anfragen')
         rueck = karte.locator('.rueck button')
         anfragen.click()
         karte.get_by_text('Der Fragebogen wird gleich verschickt').wait_for()
-        self.assertRegex(rueck.inner_text(), r'Rückgängig\s*\([45]\)')
+        self.assertRegex(rueck.inner_text(), r'Rückgängig\s*\((9|10)\)')
         if os.environ.get('PH_BILD'):
             pg.screenshot(path=os.environ['PH_BILD'])
         rueck.click()
@@ -296,7 +296,7 @@ class Patientenkarte(unittest.TestCase):
         self.assertEqual(rueck.count(), 0)
         anfragen.click()
         rueck.wait_for()
-        rueck.wait_for(state='detached', timeout=8000)
+        rueck.wait_for(state='detached', timeout=14000)
         knopf.click()
         self.assertEqual(feld.input_value(), entwurf)
         # Antwort geht verloren: „unklar“, derselbe Klick noch einmal schickt dieselbe Kennung
