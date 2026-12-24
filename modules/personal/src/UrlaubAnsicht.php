@@ -679,7 +679,8 @@ final class UrlaubAnsicht {
 
     /** Einstellungen → Dienstplan: Mindestbesetzung (gilt auch für den Urlaubsplan). */
     public static function mindestbesetzung(): string {
-        return '<details class="fold" id="mindestbesetzung"><summary><strong>Mindestbesetzung</strong></summary><p class="muted">Gewarnt wird im Urlaubsplan, am Urlaubsantrag und als Lücke im Dienstplan.</p>'
+        return '<details class="fold" id="mindestbesetzung"><summary><strong>Mindestbesetzung</strong></summary><p class="muted">Gewarnt wird im Urlaubsplan, am Urlaubsantrag und als Lücke im Dienstplan.'
+            . (Besetzungsplan::da() ? ' Im Kalender gelten Tage mit weniger Personen als „unterbesetzt“; dort stellen Sie je Terminart ein, wie viele Zeiten dann bleiben. Offene Anträge zählen dafür noch nicht.' : '') . '</p>'
             . Ansicht::form('urlaub-mindest', [], 'pe-form', Ansicht::u('/einstellungen') . '#mindestbesetzung') . '<div class="pe-felder">'
             . Ansicht::feld('Mindestbesetzung insgesamt (Personen, 0 = nicht prüfen) ' . Ansicht::hilfe('Sind an einem Tag weniger Personen anwesend, steht die Zahl im Urlaubsplan rot. Am Antrag stehen die betroffenen Tage, und Genehmigen fragt nach; es bleibt möglich. Offene Anträge anderer zählen dabei schon als abwesend. Zusätzlich können Sie darunter je Berufsgruppe eine eigene Zahl verlangen, zum Beispiel mindestens 2 MFA; geprüft wird jede Zahl über 0.'), 'urlaub_mindest', Urlaub::einstellung('urlaub_mindest'), 'number', ' min="0" max="200" required')
             . implode('', array_map(static fn(string $art, string $name): string => Ansicht::feld('Mindestbesetzung ' . self::h($name) . ' (0 = nicht prüfen)', 'urlaub_mindest_' . $art, Urlaub::einstellung('urlaub_mindest_' . $art), 'number', ' min="0" max="200" required'), array_keys(Personal::ARTEN), Personal::ARTEN)) . '</div>'

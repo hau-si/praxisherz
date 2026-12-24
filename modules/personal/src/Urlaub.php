@@ -87,6 +87,7 @@ final class Urlaub {
         }
         if (isset($d['urlaub_alter'])) Speicher::einstellen('urlaub_alter', (string)(int)Personal::zahl($d['urlaub_alter'], 'Alter für den Zusatzurlaub', 18, 70));
         if (isset($d['urlaub_alter_tage'])) Speicher::einstellen('urlaub_alter_tage', (string)(int)Personal::zahl($d['urlaub_alter_tage'], 'Zusatztage ab diesem Alter', 0, 10));
+        Besetzungsplan::melden();   // Heiligabend und Silvester: Arbeitstag oder frei
     }
 
     /** Mindestbesetzung insgesamt und je Berufsgruppe: eigenes Formular unter Einstellungen → Dienstplan; ändert nur mitgeschickte Zahlen. */
@@ -97,6 +98,7 @@ final class Urlaub {
             if (isset($d[$feld])) $neu[$feld] = (int)Personal::zahl($d[$feld], 'Mindestbesetzung ' . $name, 0, 200);
         }
         foreach ($neu as $feld => $n) Speicher::einstellen($feld, (string)$n);
+        Besetzungsplan::melden();
     }
 
     // ---- Feiertage und Schließtage der Praxis ---------------------------------------------------------------------------------
@@ -140,6 +142,7 @@ final class Urlaub {
         $p->commit();
         Speicher::einstellen('praxistage_stand', $stand);
         self::$praxistage = null;
+        Besetzungsplan::melden();   // an Schließtagen ist niemand „unterbesetzt“
     }
 
     /** „9–12, 15–17:30“ aus der Liste der Basis ["09:00-12:00", "15:00-17:30"]; '' = nichts Lesbares. */
@@ -277,6 +280,7 @@ final class Urlaub {
         Speicher::einstellen('feiertage_zeitraum', $f['von'] . '|' . $f['bis']);
         self::$praxistage = null;
         self::$staende = [];
+        Besetzungsplan::melden();
     }
 
     /** @return array{feiertag:array<string,string>, zu:array<string,string>, vertreten:array<string,string>, sonder:array<string,string>, teil:array<string,string>} */
@@ -460,10 +464,10 @@ final class Urlaub {
         return $st->fetch() ?: null;
     }
 
-    /** @return array<int,array<string,array>> Person → Tag → Abwesenheit (beantragt oder genehmigt) */
-    public static function belegung(string $von, string $bis): array {
+    /** @param list<string> $status @return array<int,array<string,array>> Person → Tag → Abwesenheit (beantragt oder genehmigt) */
+    public static function belegung(string $von, string $bis, array $status = ['beantragt', 'genehmigt']): array {
         $out = [];
-        foreach (self::liste(null, $von, $bis) as $a) {
+        foreach (self::liste(null, $von, $bis, $status) as $a) {
             for ($d = max($a['von'], $von), $i = 0; $d <= min($a['bis'], $bis) && $i < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $i++) {
                 // Krank im Urlaub: An dem Tag gilt „krank“; der Urlaub darunter steht in „unter“ (wer „krank“ nicht sehen darf, sieht weiter den Urlaub).
                 $da = $out[(int)$a['mitarbeiter']][$d] ?? null;
@@ -490,6 +494,7 @@ final class Urlaub {
      */
     public static function abwesendMelden(): void {
         Kalender::melden();   // Ebene „Team“ im Praxiskalender der Basis
+        Besetzungsplan::melden();   // Modul Kalender: unterbesetzte Tage und wer fehlt
         try {
             $ziele = array_filter([self::$austauschDokumente, self::$austauschTelefon, self::$austauschQm], static fn(string $o): bool => @is_dir($o));
             if (!$ziele) return;

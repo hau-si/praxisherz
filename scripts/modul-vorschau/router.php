@@ -155,6 +155,7 @@ putenv('PRAXISHERZ_AUSTAUSCH_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_qm')
 putenv('PRAXISHERZ_AUSTAUSCH_DOKUMENTE=' . $daten . '/austausch/dokumente_qm');   // QM: Messdaten der Kühlschränke aus E-Mails
 putenv('PRAXISHERZ_QM_PERSONAL=' . $daten . '/austausch/personal_qm');   // QM: Abwesende in der Teambesprechung
 putenv('PRAXISHERZ_PERSONAL_AUSTAUSCH_QM=' . $daten . '/austausch/personal_qm');
+putenv('PRAXISHERZ_PERSONAL_AUSTAUSCH_KALENDER=' . $daten . '/austausch/kalender_personal');   // unterbesetzte Tage und wer fehlt (nur, wenn es den Ordner gibt)
 putenv('PRAXISHERZ_AUSTAUSCH_SIGNATUR=' . $daten . '/austausch/fragebogen_signatur');   // Datenschutz-Unterschrift in Fragebogen und Signatur
 putenv('PRAXISHERZ_SIGNATUR_AUSTAUSCH_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_signatur');
 putenv('PRAXISHERZ_TELEFON_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_telefon');   // Kurzfragebögen am Anliegen (tests/browser/test_kurzbogen.py legt den Ordner an)

@@ -87,6 +87,11 @@ purpose = "Rückfragen und liegen gebliebene Anliegen: wer an welchem Tag abwese
 module = "qm"
 purpose = "Teambesprechung: wer an welchem Tag abwesend ist (nur Anmeldenamen, nie der Grund)"
 
+# Der Ordner entsteht erst, wenn auch der Kalender ihn anmeldet; bis dahin schreibt Personal nichts (besetzung.json).
+[[exchange]]
+module = "kalender"
+purpose = "Terminzeiten: unterbesetzte Tage und wer an welchem Tag fehlt (nur Anmeldenamen, nie der Grund)"
+
 # Anmeldung zur Lehrpraxis über einen Fragebogen: freie Wochen hin (freie-wochen.json, nur Montage), ausgefüllte Anmeldung zurück (anmeldung/<kennung>.json).
 [[exchange]]
 module = "signatur"
