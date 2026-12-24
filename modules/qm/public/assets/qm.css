@@ -269,10 +269,10 @@ svg.ks-tagk { display: block; width: 100%; max-width: 520px; height: auto; }
 .ks-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: 0 0 18px; }
 .ks-dat { display: flex; align-items: center; gap: 10px; flex: 1 1 340px; margin: 0; font-size: 14px; } .ks-dat > svg { width: 20px; height: 20px; flex: none; color: #315f53; } .ks-dat small { display: block; font-size: 13px; }
 .ks-rechts { display: flex; align-items: center; gap: 8px; } .ks-rechts .button { margin: 0; }
-label.ks-ablage { position: relative; display: flex; align-items: center; gap: 12px; margin: 0; padding: 9px 14px; border: 2px dashed #cad8d2; border-radius: 12px; background: #fbfcfb; font-size: 14px; font-weight: 400; cursor: pointer; }
-label.ks-ablage:hover, label.ks-ablage:focus-within { border-color: #12695d; } label.ks-ablage.laeuft { opacity: .7; cursor: progress; }
-.ks-ablage > svg { width: 20px; height: 20px; flex: none; color: #315f53; } .ks-ablage u { color: #12695d; } .ks-ablage small { display: block; font-size: 13px; }
-label.ks-ablage input[type="file"] { position: absolute; width: 1px !important; height: 1px !important; min-height: 0 !important; margin: 0; padding: 0; opacity: 0; overflow: hidden; }
+label.ks-hinein { position: relative; display: flex; align-items: center; gap: 12px; margin: 0; padding: 9px 14px; border: 2px dashed #cad8d2; border-radius: 12px; background: #fbfcfb; font-size: 14px; font-weight: 400; cursor: pointer; }
+label.ks-hinein:hover, label.ks-hinein:focus-within { border-color: #12695d; } label.ks-hinein.laeuft { opacity: .7; cursor: progress; }
+.ks-hinein > svg { width: 20px; height: 20px; flex: none; color: #315f53; } .ks-hinein u { color: #12695d; } .ks-hinein small { display: block; font-size: 13px; }
+label.ks-hinein input[type="file"] { position: absolute; width: 1px !important; height: 1px !important; min-height: 0 !important; margin: 0; padding: 0; opacity: 0; overflow: hidden; }
 .ks-hz { display: none; }
 /* Fünf Knöpfe im Kopf: Auf schmalen Bildschirmen (Tablet) in zwei Zeilen statt über den Rand */
 @media (min-width: 761px) and (max-width: 1100px) { main .seitenkopf.seitenkopf > .start-tools.start-tools { flex-wrap: wrap; } }
@@ -342,7 +342,7 @@ ol.ks-schritte { list-style: none; margin: 0 0 12px; padding: 0; } ol.ks-schritt
   .ks-ampeln { margin-bottom: 12px; } .ks .card.ks-ampel { grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; padding-top: 20px; } .ks-ampel .ks-spk { display: none; }
   .ks-licht { width: 48px; height: 48px; } .ks-licht svg { width: 24px; height: 24px; } .ks-gross { font-size: 18px; }
   .ks-aw { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 10px; text-align: left; } .ks-aw .ks-wert { font-size: 28px; }
-  .ks-hz { display: block; } .ks-pcz { display: none; } label.ks-ablage { flex: 1 1 100%; } .ks-rechts { flex: 1 1 100%; } .ks-rechts .button { flex: 1 1 auto; justify-content: center; }
+  .ks-hz { display: block; } .ks-pcz { display: none; } label.ks-hinein { flex: 1 1 100%; } .ks-rechts { flex: 1 1 100%; } .ks-rechts .button { flex: 1 1 auto; justify-content: center; }
   .ks-zwei { gap: 12px; } .ks-monat { flex-wrap: nowrap; } .zeitkopf.ks-monat h2 { flex: 1 1 auto; }
   .ks-pc { display: none; } ul.ks-mk { grid-template-columns: minmax(0, 1fr); } .ks label.ks-r { flex-wrap: wrap; } .ks-r > span:not(.tag) { flex: 1 1 calc(100% - 40px); }
 }

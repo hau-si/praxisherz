@@ -178,7 +178,7 @@ final class KuehlAnsicht {
 
     private static function ablage(array $k, string $monat, string $klein): string {
         $empfang = $k['absender'] !== '' && KuehlEingang::postabruf() !== null;
-        return '<label class="ks-ablage" data-ablage data-ks-hoch data-k="' . $k['id'] . '" data-monat="' . qm_h($monat) . '">' . self::sym('import') . '<span><span class="ks-pcz"><b>CSV-Datei hierher ziehen</b> oder <u>auswählen</u></span><b class="ks-hz">CSV-Datei auswählen</b>'
+        return '<label class="ks-hinein" data-ablage data-ks-hoch data-k="' . $k['id'] . '" data-monat="' . qm_h($monat) . '">' . self::sym('import') . '<span><span class="ks-pcz"><b>CSV-Datei hierher ziehen</b> oder <u>auswählen</u></span><b class="ks-hz">CSV-Datei auswählen</b>'
             . '<small data-ks-stand>' . qm_h($empfang ? $klein : 'Ein PDF des Messgeräts geht als Beleg.') . '</small></span><input type="file" multiple accept=".csv,.txt,.tsv,.pdf,text/csv,application/pdf"></label>';
     }
 
