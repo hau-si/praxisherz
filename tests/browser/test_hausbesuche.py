@@ -156,13 +156,15 @@ class Hausbesuche(unittest.TestCase):
         for breite in (390, 1440):
             pg = self.seite('/dokumente/?id=1', breite)                          # Max Mustermann
             teil = pg.locator('.pk-besuch').first
-            teil.get_by_role('button', name='Hausbesuch').click()
+            kachel = pg.locator('[data-pk-kachel="hausbesuch"]')
+            kachel.click()
             teil.get_by_role('link', name='Hausbesuch heute vorgemerkt').wait_for()
             self.assertEqual(self.wert('SELECT modul, kennung FROM quellen'), ('dokumente', '1'))
             self.assertTrue(self.wert('SELECT grund FROM besuche')[0])
+            self.assertEqual(kachel.get_attribute('title'), 'Hausbesuch heute vorgemerkt')          # bleibt an ihrer Stelle und führt jetzt dorthin
             if breite == 390:
                 pg.get_by_role('button', name='Rückgängig').first.click()
-                teil.get_by_role('button', name='Hausbesuch').wait_for()
+                pg.locator('button[data-pk-kachel="hausbesuch"]').wait_for()
                 self.assertEqual(self.wert('SELECT COUNT(*) FROM besuche')[0], 0)
         pg = self.seite(f'/verwaltung/patienten?id={rid}&ansicht=uebersicht', 390)
         pg.locator('.pk-besuch').get_by_role('link', name='Hausbesuch heute vorgemerkt').wait_for()
@@ -174,7 +176,7 @@ class Hausbesuche(unittest.TestCase):
             if karte.count():
                 break
         self.assertTrue(json.loads(karte.first.get_attribute('data-pk-besuch'))['grund'])
-        pg.locator('.pk-besuch').first.locator('a, button').first.wait_for()
+        pg.locator('[data-pk-kachel="hausbesuch"]').first.wait_for()
 
 
 if __name__ == '__main__':

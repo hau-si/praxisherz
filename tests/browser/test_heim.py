@@ -142,7 +142,7 @@ class Heim(unittest.TestCase):
                 zeile = pg.locator('.patient-karte .pk-heim')
                 zeile.wait_for()
                 self.assertEqual(zeile.inner_text().replace('\xa0', ' '), 'Seniorenheim Beispiel · Wohnbereich Zwiesel · Zi. 214')
-                pg.locator('.patient-karte .pk-andere').click()
+                pg.locator('.patient-karte [data-pk-kachel="anrufen"]').click()
                 rufe = pg.locator('.pk-nummern button').all_inner_texts()
                 self.assertEqual([r for r in rufe if 'anrufen' in r], ['Wohnbereich anrufen · 030 5550120', 'Heim anrufen · 030 5550100'])
                 self.fertig(pg, f'karte-{breite}')

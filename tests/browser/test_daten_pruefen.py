@@ -105,7 +105,7 @@ class DatenPruefen(unittest.TestCase):
 
     def schicken(self, pc):
         karte = pc.locator('.patient-karte').first
-        karte.get_by_role('button', name='Daten prüfen', exact=True).click()
+        karte.locator('[data-pk-kachel="pruefen"]').click()
         if karte.locator('.pk-geraete').is_visible():
             karte.locator('.pk-geraete').get_by_role('button', name='iPad Anmeldung').click()
         karte.get_by_text('Wartet auf den Patienten: iPad Anmeldung').wait_for()

@@ -88,7 +88,7 @@ class ListeTelefon(unittest.TestCase):
         expect(hinweis).to_be_hidden()
         auf = pg.locator('.tf-aktionen [data-tf-auf-liste]')
         expect(auf).to_be_visible()                                            # neben „Erledigt“; an der Karte nur „Liste“, nicht noch einmal dasselbe
-        expect(pg.locator('.pk-kl button:visible')).to_have_attribute('aria-label', 'Etwas für den nächsten Kontakt aufschreiben')
+        expect(pg.locator('.pk-raster :is(.pk-kl-neu, .pk-kl-auf):visible')).to_have_attribute('aria-label', 'Liste. Etwas für den nächsten Kontakt aufschreiben')
         self.assertEqual(1, pg.get_by_role('button', name='Auf die Liste', exact=True).count())
         auf.click()
         expect(hinweis).to_be_visible()
@@ -214,7 +214,7 @@ class ListeTelefon(unittest.TestCase):
         with sqlite3.connect(f'{self.tmp}/patienten/patienten.sqlite') as d:
             d.execute("DELETE FROM patienten WHERE nachname = 'Mustermann'")
         pg.goto(f'{self.url}/telefon/?id={self.max}', wait_until='networkidle')
-        expect(pg.locator('.pk-kl')).to_have_count(0)
+        expect(pg.locator('.pk-kl-neu, .pk-kl-auf')).to_have_count(0)
         expect(hinweis).to_contain_text('Steht auf der Liste des früher zugeordneten Patienten')
         hinweis.get_by_role('button', name='Zurückholen').click()
         expect(pg.locator('.notice', has_text='Zurückgeholt.')).to_be_visible()

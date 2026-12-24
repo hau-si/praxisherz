@@ -156,7 +156,8 @@ class T2medKontakt(unittest.TestCase):
         subprocess.run(['php', 'scripts/modul-vorschau/init-recall.php', f'{self.tmp}/module'], cwd=ROOT, check=True, capture_output=True, timeout=30)
         subprocess.run(['php', '-r', VOLL, '--', str(ROOT), f'{self.tmp}/module/patienten'], check=True, capture_output=True, timeout=30)
         subprocess.run(['php', '-r', MERKBLATT, '--', str(ROOT), f'{self.tmp}/module/dokumente'], check=True, capture_output=True, timeout=30)
-        os.makedirs(f'{self.tmp}/module/hausbesuche', mode=0o700, exist_ok=True)
+        for ordner in ('hausbesuche', 'kontaktliste'):
+            os.makedirs(f'{self.tmp}/module/{ordner}', mode=0o700, exist_ok=True)
         self.stand(leeren=1)
         self.stand(handy='0170 5550001', email='max@example.org')
         for breite in (1440, 1024, 390):
@@ -164,17 +165,20 @@ class T2medKontakt(unittest.TestCase):
                 pg = self.mit(self.T2MED, breite)
                 k = pg.locator('.patient-karte').first
                 k.locator('.pk-recall li').first.wait_for()
-                k.locator('.pk-pruef').first.wait_for()
-                k.locator('.pk-besuch').first.wait_for()
-                teile = {'.pk-heim': 1, '.pk-ausk': 1, '.pk-recall': 1, '.pk-notiz': 1, '.pk-pruef': 1, '.pk-besuch': 1, '.pk-merkknopf': 1, '.pk-t2med': 2}
+                k.locator('[data-pk-kachel="pruefen"]').wait_for()
+                k.locator('[data-pk-kachel="hausbesuch"]').wait_for()
+                teile = {'.pk-heim': 1, '.pk-ausk': 1, '.pk-recall': 1, '.pk-notiz': 1, '.pk-t2med': 2,
+                         **{f'[data-pk-kachel="{n}"]': 1 for n in ('uebersicht', 'erinnern', 'merkblatt', 'liste', 'hausbesuch', 'pruefen', 'frage-email', 'frage-sms', 'frage-erinnerung')}}
                 self.assertEqual({x: k.locator(x).count() for x in teile}, teile)
                 rand = k.bounding_box()
                 for x in k.locator('button:visible, a:visible').all():
                     b = x.bounding_box()
                     self.assertLessEqual(b['x'] + b['width'], rand['x'] + rand['width'] + 1, x.inner_text())
-                oben = [k.locator(x).first.bounding_box()['y'] for x in ('.pk-heim', '.pk-ausk', '.pk-recall li', '.pk-notiz', '.pk-t2med')]
+                oben = [k.locator(x).first.bounding_box()['y'] for x in ('.pk-heim', '.pk-raster', '.pk-recall li', '.pk-t2med')]
                 self.assertEqual(oben, sorted(oben))
-                self.assertLess(k.bounding_box()['height'], 380 if breite > 1024 else 760)
+                self.assertLess(k.locator('.pk-notiz').bounding_box()['y'], oben[1])        # Notizzettel und Auskunft oben beim Namen
+                self.assertLess(k.locator('.pk-ausk').bounding_box()['y'], oben[1])
+                self.assertLess(k.bounding_box()['height'], 440 if breite > 1024 else 860)
                 self.fertig(pg)
 
     def test_nach_daten_pruefen(self):

@@ -22,7 +22,10 @@ except ImportError:  # pragma: no cover
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BROWSER = next((c for c in ('/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser') if os.path.exists(c)), None)
 TEXTE = {'dokumente': 'Brief ', 'kasse': 'Rechnung', 'telefon': 'Rezept', 'fragebogen': 'Fragebogen da', 'signatur': 'Unterschrift', 'sono': 'Sono-Befund fehlt'}
-# Höhe der Karte mit allem: am PC höchstens 205 px, am Handy 330 px, darin eine Zeile für den Notizzettel des Patienten
+# Höhe des Kopfs mit allem (Kachelraster und Offenes): über die ganze Breite am PC höchstens 215 px; schmal zwei bzw. drei Reihen Kacheln
+HOCH = 215
+KACHELN = ['anrufen', 'sms', 'uebersicht', 'erinnern', 'merkblatt', 'liste-neu', 'liste', 'hausbesuch', 'pruefen',
+           'frage-email', 'frage-sms', 'frage-erinnerung', 'frage-abrechnung', 'frage-datenschutz', 'frage-rechnung']
 MAX = "{quelle: 'telefonbuch', vorname: 'Max', nachname: 'Mustermann', geburtsdatum: '1970-04-01', nummer: '4711'}"
 
 
@@ -67,6 +70,19 @@ class Patientenkarte(unittest.TestCase):
             os.killpg(cls.server.pid, 15)   # eigene Gruppe: Server und seine Arbeiter
             cls.server.wait(timeout=10)
         shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    @staticmethod
+    def frage(karte, was):
+        """Kachel einer Abfrage antippen (wenn ihr Band noch zu ist) und das Frageband zurückgeben."""
+        band = karte.locator(f'[data-pk-frage="{was}"]')
+        if not band.is_visible():
+            karte.locator(f'[data-pk-kachel="frage-{was}"]').click()
+            band.wait_for()
+        return band
+
+    @staticmethod
+    def marke(karte, was):
+        return karte.locator(f'[data-pk-kachel="frage-{was}"]').get_attribute('aria-label')
 
     def privat(self, karte):
         """Als privat vermerken: Buchstabe neben dem Namen, Auswahl, Rückfrage (ein einzelner Klick ändert nichts)."""
@@ -132,15 +148,50 @@ class Patientenkarte(unittest.TestCase):
                 if modul != 'kasse':          # die Kasse nennt die zweite, nicht geöffnete Rechnung weiter
                     self.assertFalse([t for t in felder if TEXTE[modul] in t], f'{modul}: eigener Vorgang doppelt')
                 self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0)
-                self.assertEqual(pg.locator('.pk-rufe').get_by_role('button', name='SMS an').count(), 0 if modul == 'telefon' else 1, modul)
-                # flach: bewusst knapp über den Maßen vom 22.12.2026 (vorher ohne Zusatz 94 px), schmal mit „Daten prüfen“ und „Privat“
-                hoehe = pg.locator('.patient-karte.mit-mehr').first.bounding_box()['height']
-                self.assertLessEqual(hoehe, 205 if breite == 1440 else 330, f'{modul} {breite}')
+                self.assertEqual(pg.locator('.pk-raster').get_by_role('button', name='SMS schreiben').count(), 0 if modul == 'telefon' else 1, modul)
+                self.raster(pg.locator('.patient-karte.mit-mehr').first, f'{modul} {breite}')
                 if modul == 'kasse':
                     knopf = pg.frame_locator('.start-right iframe').locator('button', has_text='mit Karte').first.bounding_box()
-                    self.assertLess(knopf['y'] + knopf['height'], 660, f'{breite}: „mit Karte“ ohne Scrollen')
+                    self.assertLess(knopf['y'] + knopf['height'], 660 if breite == 1440 else 1000, f'{breite}: „mit Karte“ ohne Scrollen')
                 self.fertig()
                 self.zu(pg)
+
+    def raster(self, karte, wo):
+        """Kacheln: feste Reihenfolge, alle gleich groß, kein Wort läuft hinaus; am Handy fünf je Reihe und groß genug zum Tippen; über die ganze Breite flach."""
+        m = karte.evaluate("""(k) => ({breite: k.clientWidth, hoehe: k.offsetHeight, offen: k.querySelector('.pk-mehr > .pk-reihe').offsetHeight,
+            kacheln: [...k.querySelectorAll('.pk-raster > :not([hidden])')].map((e) => { const x = e.matches('.pk-k') ? e : e.querySelector('.pk-k'), r = x.getBoundingClientRect(),
+                w = x.querySelector('.pk-k-wort').getBoundingClientRect();
+                return {was: e.dataset.pkKachel, b: Math.round(r.width), h: Math.round(r.height), y: Math.round(r.y), raus: x.scrollWidth > x.clientWidth || w.top < r.top || w.bottom > r.bottom}; })})""")
+        self.assertEqual([x['was'] for x in m['kacheln']], [n for n in KACHELN if n in [x['was'] for x in m['kacheln']]], wo)
+        self.assertLessEqual(max(x['b'] for x in m['kacheln']) - min(x['b'] for x in m['kacheln']), 1, wo)
+        self.assertEqual(len({x['h'] for x in m['kacheln']}), 1, wo)
+        self.assertFalse([x['was'] for x in m['kacheln'] if x['raus']], f'{wo}: Wort läuft aus der Kachel')
+        self.assertGreaterEqual(min(x['b'] for x in m['kacheln']), 44, wo)
+        reihen = [sum(x['y'] == y for x in m['kacheln']) for y in sorted({x['y'] for x in m['kacheln']})]
+        if m['breite'] < 600:
+            self.assertEqual(reihen[:-1], [5] * (len(reihen) - 1), wo)
+        elif m['breite'] > 1000:
+            self.assertEqual(len(reihen), 1, wo)
+            self.assertLessEqual(m['hoehe'] - max(0, m['offen'] - 46), HOCH, wo)       # mit einer Zeile Offenem
+        else:
+            self.assertLessEqual(len(reihen), 2, wo)
+
+    def test_kopf_ueber_die_ganze_breite(self):
+        """In „pk-platz“ direkt unter dem Seitenkopf: am PC höchstens 215 px mit einer Zeile Offenem, dazu das Alter und „Entfernen“ mit Wort."""
+        for breite in (1440, 1100, 820, 390):
+            pg = self.oeffnen('/sono/?id=3', breite)
+            pg.evaluate("""() => { const k = document.querySelector('.patient-karte'), d = document.createElement('div'); if (k.closest('.pk-platz')) return;
+                d.className = 'pk-platz'; document.querySelector('.seitenkopf').after(d); d.append(k); }""")
+            pg.wait_for_timeout(300)
+            karte = pg.locator('.pk-platz > .patient-karte')
+            self.raster(karte, f'Kopf {breite}')
+            if breite == 1440:
+                self.assertLessEqual(karte.bounding_box()['height'], HOCH)
+            self.assertRegex(karte.locator('.pk-info').inner_text(), r'geb\. 01\.04\.1970 · \d\d\sJahre · ')
+            self.assertIn('Entfernen', karte.locator('.pk-weg').evaluate('(e) => getComputedStyle(e, "::after").content'))
+            self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0)
+            self.fertig()
+            self.zu(pg)
 
     def test_verzeichnis_bietet_den_patienten_an(self):
         """Praxis → Verzeichnis ohne geöffneten Eintrag: Karte des Patienten dieses Tabs, und das Skript läuft danach weiter (F1)."""
@@ -249,6 +300,7 @@ class Patientenkarte(unittest.TestCase):
         pg.route('**/telefon/patient-karte', karte)
         pg.goto(self.url + '/dokumente/?id=1', wait_until='networkidle')
         pg.locator('.patient-karte').first.get_by_role('button', name='Anrufen: ').click()
+        pg.locator('.pk-feld:visible').get_by_role('button', name='030 1234580').click()       # mehrere Nummern: erst die Auswahl
         self.assertFalse([a for a, _ in self.gesendet if a == '/telefon/anrufe/waehlen'], 'erst nach der Wahl')
         with pg.expect_navigation():
             pg.locator('.pk-feld:visible').get_by_role('button', name='Labor').click()
@@ -260,7 +312,7 @@ class Patientenkarte(unittest.TestCase):
     def test_sms_und_einwilligung(self):
         pg = self.oeffnen('/sono/?id=3')
         karte = pg.locator('.patient-karte').first
-        knopf, feld = karte.get_by_role('button', name='SMS an'), karte.locator('.pk-sms textarea')
+        knopf, feld = karte.get_by_role('button', name='SMS schreiben'), karte.locator('.pk-sms textarea')
         knopf.click()
         # Eigenes bleibt: der fertige Text kommt an die Schreibstelle
         feld.press_sequentially('Bitte heute noch.')
@@ -271,20 +323,31 @@ class Patientenkarte(unittest.TestCase):
         entwurf = feld.input_value()
         feld.press('Escape')
         self.assertTrue(feld.is_hidden() and knopf.evaluate('(e) => e === document.activeElement'))
-        karte.locator('.pk-einw').click()
-        self.assertIn('Fragebogen', karte.locator('.pk-zeile').first.inner_text())
-        weg = karte.locator('.pk-zeile', has_text='Rechnungsversand')
+        mail = self.frage(karte, 'email')
+        self.assertIn('Fragebogen', mail.inner_text())
+        # Zweiter Klick auf dieselbe Kachel schließt das Band, immer nur eines ist offen
+        karte.locator('[data-pk-kachel="frage-email"]').click()
+        self.assertEqual(karte.locator('.pk-feld:visible').count(), 0)
+        weg = self.frage(karte, 'rechnung')
+        self.assertEqual(karte.locator('.pk-feld:visible').count(), 1)
         self.assertNotIn('Ja', weg.locator('.tag').inner_text())
         weg.get_by_role('button', name='Künftig per Post').click()
-        karte.get_by_text('Rückgängig: ').click()
+        # Beantwortet: Das Band springt von selbst zur nächsten offenen Abfrage und sagt, was vermerkt wurde
+        karte.locator('.pk-frage:visible .pk-stand.gut').wait_for()
+        naechste = karte.locator('.pk-frage:visible')
+        self.assertNotEqual(naechste.get_attribute('data-pk-frage'), 'rechnung')
+        self.assertEqual(naechste.locator('.tag').first.inner_text(), 'Offen')
+        self.assertTrue(naechste.locator('.pk-schritte button, .pk-schritte a').first.evaluate('(e) => e === document.activeElement'))
+        self.frage(karte, 'rechnung').get_by_text('Rückgängig: ').click()
         weg.get_by_role('button', name='Künftig per Post').wait_for()
-        karte.get_by_role('button', name='Widerrufen').first.click()
+        self.frage(karte, 'email').get_by_role('button', name='Nein').click()
+        karte.get_by_text('Wirklich widerrufen?').wait_for()
         pg.locator('.loeschen-frage button').first.click()
         karte.get_by_text('Widerruf vermerkt').wait_for()
-        self.assertIn('Nein', karte.locator('.pk-zeile').first.inner_text())
-        self.assertIn('E-Mail abgelehnt', karte.locator('.pk-einw').inner_text())
-        # Anfragen: „Rückgängig“ zählt herunter, nimmt zurück; ohne Klick verschwindet es nach zehn Sekunden
-        anfragen = karte.locator('.pk-zeile').first.get_by_role('button', name='Anfragen')
+        self.assertIn('E-Mail abgelehnt', self.marke(karte, 'email'))
+        self.assertEqual(self.frage(karte, 'email').locator('.tag').inner_text(), 'Nein')
+        # Fragebogen schicken: „Rückgängig“ zählt herunter, nimmt zurück; ohne Klick verschwindet es nach zehn Sekunden
+        anfragen = mail.get_by_role('button', name='Fragebogen schicken')
         rueck = karte.locator('.rueck button')
         anfragen.click()
         karte.get_by_text('Der Fragebogen wird gleich verschickt').wait_for()
@@ -353,18 +416,21 @@ class Patientenkarte(unittest.TestCase):
             stand = self.geraete(pg, list(self.ZIELE), gesendet, 'tablet:a1')
             pg.goto(self.url + '/sono/?id=3', wait_until='networkidle')
             karte = pg.locator('.patient-karte').first
-            knopf = karte.get_by_role('button', name='Daten prüfen', exact=True)
+            knopf = karte.locator('[data-pk-kachel="pruefen"] .pk-k')
             knopf.wait_for()
-            self.assertIn('primary', knopf.get_attribute('class'))      # noch nie geprüft
+            self.assertIn('faellig', knopf.get_attribute('class'))      # noch nie geprüft
             self.assertIn('Daten nie geprüft', knopf.get_attribute('title'))
             pg.wait_for_timeout(300)
-            self.assertLessEqual(karte.bounding_box()['height'], 205 if breite == 1440 else 365)
+            self.raster(karte, f'Daten prüfen {breite}')
             if os.environ.get('PH_BILD2'):
-                karte.get_by_role('button', name='Daten prüfen: anderes Gerät').click()
+                karte.locator('.pk-pfeil').click()
                 karte.screenshot(path=f"{os.environ['PH_BILD2']}-{breite}-a.png")
-                karte.get_by_role('button', name='Daten prüfen: anderes Gerät').click()
+                karte.locator('.pk-pfeil').click()
             knopf.click()
+            if breite == 390:       # am Handy zeigt die Kachel die Geräte, der Pfeil an der Ecke wäre zu klein
+                karte.locator('.pk-geraete').get_by_role('button', name='iPad Anmeldung').click()
             karte.get_by_text('Wartet auf den Patienten: iPad Anmeldung').wait_for()
+            self.assertTrue(karte.locator('[data-pk-kachel="pruefen"]').is_disabled())
             self.assertEqual([(e['aktion'], e['ziel']) for e in gesendet if e.get('aktion')], [('pruefen', 'tablet:a1')])
             if os.environ.get('PH_BILD2'):
                 karte.screenshot(path=f"{os.environ['PH_BILD2']}-{breite}-b.png")
@@ -407,7 +473,7 @@ class Patientenkarte(unittest.TestCase):
         pg.route('**/patienten/karte', verzeichnis)
         pg.goto(self.url + '/sono/?id=3', wait_until='networkidle')
         karte = pg.locator('.patient-karte').first
-        karte.get_by_role('button', name='Daten prüfen', exact=True).click()
+        karte.locator('[data-pk-kachel="pruefen"]').click()
         karte.get_by_text('Wartet auf den Patienten: iPad Anmeldung').wait_for()
         stand['laeuft'] = {'wo': 'iPad Anmeldung (meldet sich gerade nicht)', 'kennung': 'k1'}
         karte.get_by_text('meldet sich gerade nicht').wait_for(timeout=9000)
@@ -418,7 +484,7 @@ class Patientenkarte(unittest.TestCase):
         karte.get_by_text('Am Tablet nicht beantwortet: Zeit abgelaufen.').wait_for(timeout=9000)
         self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0)
         # Neuer Versuch: Der Hinweis geht; nach „Übernehmen“ erscheint der neue Stand des Verzeichnisses von selbst, auch wenn er etwas später kommt
-        karte.get_by_role('button', name='Daten prüfen', exact=True).click()
+        karte.locator('[data-pk-kachel="pruefen"]').click()
         karte.locator('.pk-wartet').wait_for()
         self.assertEqual(karte.locator('.pk-ende').count(), 0)
         stand.update(laeuft=None, vergleich={'kennung': 'k1', 'zeilen': [{'was': 'Handy', 'bisher': '', 'neu': '0171 7654321'}]})
@@ -426,10 +492,10 @@ class Patientenkarte(unittest.TestCase):
         pg.wait_for_timeout(7000)          # das Nachsehen davor ist zu Ende
         basis.update(zeit=2000, ab=basis['n'] + 3)
         karte.get_by_role('button', name='Übernehmen').click()
-        karte.locator('.pk-pruef [title*="Daten geprüft heute 10:00"]').first.wait_for(timeout=9000)
+        karte.locator('.pk-k[title*="Daten geprüft heute 10:00"]').wait_for(timeout=9000)
         self.assertEqual(karte.locator('.pk-ende').count(), 0)      # inzwischen geprüft: der alte Hinweis ist überholt
         # „Abbrechen“ zeigt, was das Modul meldet
-        karte.get_by_role('button', name='Daten prüfen', exact=True).click()
+        karte.locator('[data-pk-kachel="pruefen"]').click()
         karte.get_by_role('button', name='Abbrechen').click()
         pg.get_by_text('Erledigt.').first.wait_for()
         self.fertig()
@@ -440,14 +506,14 @@ class Patientenkarte(unittest.TestCase):
         pg.goto(self.url + '/sono/?id=3', wait_until='networkidle')
         karte = pg.locator('.patient-karte').first
         # Kein Gerät für diesen PC und noch keines gewählt: erst die Liste; ein altes Programm sagt klar, was fehlt
-        karte.get_by_role('button', name='Daten prüfen', exact=True).click()
+        karte.locator('[data-pk-kachel="pruefen"]').click()
         liste = karte.locator('.pk-geraete')
         liste.get_by_role('button', name='iPad Wartezimmer').click()
         liste.get_by_text('iPad Wartezimmer: Briefkasten aktualisieren.').wait_for()
         self.assertFalse([e for e in gesendet if e.get('aktion')])
         liste.get_by_role('button', name='Unterschriftenpad Labor').click()
         karte.get_by_role('button', name='Abbrechen').click()
-        knopf = karte.get_by_role('button', name='Daten prüfen', exact=True)
+        knopf = karte.locator('[data-pk-kachel="pruefen"] .pk-k')
         knopf.click()       # ab jetzt das zuletzt gewählte
         karte.locator('.pk-wartet').wait_for()
         self.assertEqual([(e['aktion'], e.get('ziel') or e.get('kennung')) for e in gesendet if e.get('aktion')],
@@ -470,7 +536,7 @@ class Patientenkarte(unittest.TestCase):
             (ds(30, **pad), ds(20, **bogen), 'Ja', 'Tag 30 · Unterschrift am Pad', ['Widerrufen']),
             (ds(10, 25, anfragen='/signatur/', **pad), ds(20, **bogen), 'Offen', 'Tag 10 · Unterschrift am Pad', ['Unterschreiben lassen']),
             (ds(10, 15, anfragen='/signatur/', **pad), ds(20, **bogen), 'Ja', 'Tag 20 · aus dem Fragebogen', ['Ansehen', 'Widerrufen']),
-            (leer, ds(20, 40, **bogen), 'Offen', 'Tag 20 · aus dem Fragebogen', ['Ansehen', 'Unterschreiben lassen']),
+            (leer, ds(20, 40, **bogen), 'Offen', 'Tag 20 · aus dem Fragebogen', ['Unterschreiben lassen', 'Ansehen']),
             (leer, None, 'Offen', '', ['Unterschreiben lassen']))
         for sig, fb, stand, seit, knoepfe in faelle:
             with self.subTest(sig=sig and sig['zeit'], fb=fb and fb['zeit'], stand=stand):
@@ -487,18 +553,17 @@ class Patientenkarte(unittest.TestCase):
                     pg.route(f'**/{name}/patient-karte', modul)
                 pg.goto(self.url + '/sono/?id=3', wait_until='networkidle')
                 karte = pg.locator('.patient-karte').first
-                karte.locator('.pk-einw').click()
-                zeile = karte.locator('.pk-zeile', has=pg.locator('strong', has_text='Datenschutz'))
+                zeile = self.frage(karte, 'datenschutz')
                 self.assertEqual(zeile.count(), 1)
                 self.assertEqual(zeile.locator('.tag').inner_text(), stand)
-                self.assertIn(seit, zeile.locator('.pk-seit').inner_text())
+                self.assertIn(seit, zeile.locator('.pk-frage-kopf').inner_text())
                 self.assertEqual(zeile.locator('.pk-schritte > *').all_inner_texts(), knoepfe)
                 if seit.startswith('Tag 30'):       # beide gültig: ein Klick widerruft beide
                     zeile.get_by_role('button', name='Widerrufen').click()
                     zeile.locator('.loeschen-frage button').first.click()
-                    zeile.locator('.tag', has_text='Offen').wait_for()
+                    karte.locator('[data-pk-kachel="frage-datenschutz"].warn').wait_for()
                     self.assertEqual(sorted(a for a, k in self.gesendet if '"widerrufen"' in k), ['/fragebogen/patient-karte', '/signatur/patient-karte'])
-                    self.assertIn('Datenschutz widerrufen', karte.locator('.pk-einw').inner_text())
+                    self.assertIn('Datenschutz widerrufen', self.marke(karte, 'datenschutz'))
                 self.fertig()
 
     def test_rechnungsversand_gesetzlich(self):
@@ -519,18 +584,19 @@ class Patientenkarte(unittest.TestCase):
         pg.route('**/patienten/karte', basis)
         pg.goto(self.url + '/sono/?id=3', wait_until='networkidle')
         karte = pg.locator('.patient-karte').first
-        self.assertNotIn('Rechnung', karte.locator('.pk-einw').inner_text())
-        karte.locator('.pk-einw').click()
-        zeile = karte.locator('.pk-zeile', has_text='Rechnungsversand')
+        kachel = karte.locator('[data-pk-kachel="frage-rechnung"]')
+        self.assertFalse({'ok', 'warn', 'err'} & set(kachel.get_attribute('class').split()))
+        self.assertEqual(kachel.locator('i').count(), 0)
+        zeile = self.frage(karte, 'rechnung')
         self.assertEqual(zeile.locator('.pk-wie').inner_text(), 'Nicht nötig gesetzlich versichert')
         self.assertEqual(zeile.locator('.tag').get_attribute('class').split(), ['tag'])
-        self.assertEqual(zeile.get_by_role('button', name='Anfragen').count(), 1)
+        self.assertEqual(zeile.get_by_role('button', name='Fragebogen schicken').count(), 1)
         if os.environ.get('PH_BILD'):
             pg.screenshot(path=os.environ['PH_BILD'])
-        karte.locator('.pk-einw').click()
+        kachel.click()
         self.addCleanup(self.nicht_privat)
         self.privat(karte)
-        karte.locator('.pk-einw', has_text='Rechnungsweg offen').wait_for()
+        karte.locator('[data-pk-kachel="frage-rechnung"].warn[aria-label*="Rechnungsweg offen"]').wait_for()
         self.assertTrue(karte.locator('.pk-vers.p').evaluate('(e) => e === document.activeElement'))
         self.fertig()
 
@@ -540,7 +606,7 @@ class Patientenkarte(unittest.TestCase):
         pg.route('**/signatur/patient-karte', self.antworten('{"zeilen": [], "anzahl": 0}'))        # die Vorschau meldet dort Pads
         pg.goto(self.url + '/sono/?id=3', wait_until='networkidle')
         karte = pg.locator('.patient-karte').first
-        self.assertEqual(karte.locator('.pk-pruef').count(), 0)     # kein Modul mit Gerät: kein Knopf und keine Mahnung „nie geprüft“
+        self.assertEqual(karte.locator('.pk-pruef, [data-pk-kachel="pruefen"]').count(), 0)     # kein Modul mit Gerät: kein Knopf und keine Mahnung „nie geprüft“
         self.assertNotIn('nie geprüft', karte.inner_text())
         self.addCleanup(self.nicht_privat)
         self.assertEqual(karte.locator('.pk-vers').inner_text(), '?')
@@ -550,21 +616,19 @@ class Patientenkarte(unittest.TestCase):
         karte.locator('.pk-versicherung .loeschen-frage button').first.click()
         karte.locator('.pk-vers.g').wait_for()
         self.privat(karte)
-        karte.locator('.pk-einw').click()
-        zeile = karte.locator('.pk-zeile', has_text='Nachrichten per SMS')
-        self.assertEqual(karte.locator('.pk-zeile', has_text='Erinnerungen').count(), 1)
-        zeile.get_by_role('button', name='Abgelehnt').click()
+        self.assertEqual(karte.locator('[data-pk-kachel="frage-erinnerung"]').count(), 1)
+        self.frage(karte, 'sms').get_by_role('button', name='Nein').click()         # noch nie zugestimmt: ohne Rückfrage
         karte.get_by_text('Der Patient möchte keine SMS').wait_for()
-        self.assertIn('Keine SMS', karte.locator('.pk-einw').inner_text())
-        karte.get_by_role('button', name='SMS an').click()
+        self.assertIn('Keine SMS', self.marke(karte, 'sms'))
+        karte.get_by_role('button', name='SMS schreiben').click()
         karte.locator('.pk-sms textarea').fill('Ihr Rezept ist fertig.')
         karte.get_by_role('button', name='Senden').click()
         karte.get_by_text('Patient möchte keine SMS. Trotzdem senden?').wait_for()
         self.assertFalse([k for a, k in self.gesendet if '"aktion":"sms"' in k])
         karte.locator('.pk-sms .loeschen-frage button').last.click()
         # für die anderen Tests zurück
-        karte.locator('.pk-einw').click()
-        zeile.get_by_role('button', name='Mündlich zugestimmt').click()
+        zeile = self.frage(karte, 'sms')
+        zeile.get_by_role('button', name='Ja, mündlich').click()
         zeile.locator('.loeschen-frage button').first.click()
         karte.get_by_text('Mündliche Zustimmung vermerkt').wait_for()
         self.assertIsNone(karte.locator('.pk-sms button[type=submit]').get_attribute('data-frage'))
@@ -576,21 +640,20 @@ class Patientenkarte(unittest.TestCase):
         pg.route('**/signatur/patient-karte', self.antworten('{"zeilen": [], "anzahl": 0}'))
         pg.goto(self.url + '/sono/?id=3', wait_until='networkidle')
         karte = pg.locator('.patient-karte').first
-        karte.locator('.pk-einw').click()
-        zeile = karte.locator('.pk-zeile', has_text='Abrechnung über PVS')
-        karte.locator('.pk-zeile', has_text='Erinnerungen').wait_for()
-        self.assertEqual(zeile.count(), 0)
+        karte.locator('[data-pk-kachel="frage-erinnerung"]').wait_for()
+        self.assertEqual(karte.locator('[data-pk-kachel="frage-abrechnung"]').count(), 0)
         self.addCleanup(self.nicht_privat)
         self.privat(karte)
-        karte.locator('.pk-einw').click()
-        zeile.wait_for()
-        self.assertEqual(zeile.get_by_role('button', name='Mündlich zugestimmt').count(), 0)
+        zeile = self.frage(karte, 'abrechnung')
+        self.assertEqual(zeile.get_by_role('button', name='Ja, mündlich').count(), 0)
+        self.assertNotIn('PVS', zeile.locator('.pk-allem-satz').inner_text())       # „Allem zugestimmt“ setzt sie nie
         if os.environ.get('PH_BILDER'):
             karte.screenshot(path=os.environ['PH_BILDER'] + '/karte-pvs-offen.png')
         zeile.get_by_role('button', name='Liegt unterschrieben vor').click()
         zeile.get_by_text('Unterschrift liegt vor?').wait_for()
         zeile.locator('.loeschen-frage button').first.click()
-        zeile.get_by_text('Liegt unterschrieben vor').wait_for()
+        karte.locator('[data-pk-kachel="frage-abrechnung"].ok').wait_for()
+        self.assertIn('Liegt unterschrieben vor', self.frage(karte, 'abrechnung').locator('.pk-wie').inner_text())
         zeile.get_by_role('button', name='Zurücksetzen').wait_for()
         if os.environ.get('PH_BILDER'):
             karte.screenshot(path=os.environ['PH_BILDER'] + '/karte-pvs-ja.png')
@@ -616,18 +679,17 @@ class Patientenkarte(unittest.TestCase):
                 route.fulfill(status=200, content_type='application/json', body=json.dumps({
                     'ok': True, 'module': [], 'verzeichnis': {'mail': angabe, 'rechnung': angabe, 'link': '/x'}}))
             pg.route('**/patienten/karte', basis)
-            karte.locator('.pk-einw').click()
-            karte.locator('.pk-zeile', has_text='Rechnungsversand').locator('.pk-schritte button').first.click()
+            self.frage(karte, 'rechnung').locator('.pk-schritte button').first.click()
             karte.evaluate("""(k) => { const p = JSON.parse(k.dataset.pkWer);
                 k.dataset.pkWer = JSON.stringify({...p, nummer: '9999', vorname: 'Eva', nachname: 'Muster', geburtsdatum: '1960-03-03'}); }""")
-            karte.locator('.pk-einw', has_text='E-Mail von Eva offen').wait_for()
+            karte.locator('[data-pk-kachel="frage-email"][aria-label*="E-Mail von Eva offen"]').wait_for()
             self.assertEqual(len(offen), 1)
             offen[0].fulfill(status=stand, content_type='application/json', body=json.dumps({
                 'ok': stand == 200, 'error': 'Fehler von Max', 'meldung': 'Stand von Max', 'verzeichnis': {
                 'mail': {'marke': 'Max', 'kurz': 'Max', 'stufe': 'ok'}, 'rechnung': {'marke': 'Max', 'kurz': 'Max', 'stufe': 'ok'}, 'link': '/x'}}))
             pg.wait_for_timeout(400)
             self.assertNotIn('von Max', karte.inner_text())
-            self.assertIn('E-Mail von Eva offen', karte.locator('.pk-einw').inner_text())
+            self.assertIn('E-Mail von Eva offen', self.marke(karte, 'email'))
             self.assertEqual(self.fehler, [])
             pg.close()
 

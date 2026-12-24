@@ -94,9 +94,10 @@ class Kontaktliste(unittest.TestCase):
                 if os.path.exists(self.db):
                     os.unlink(self.db)
                 pg = self.seite('/dokumente/?id=1', breite)
-                teil, neu, auf = pg.locator('.pk-kl'), pg.locator('.pk-kl-neu'), pg.locator('.pk-kl-auf')
-                teil.wait_for()
-                self.assertEqual(pg.locator('.pk-kl > :visible').count(), 1)       # an der Karte höchstens ein Element
+                teil, neu, auf = pg.locator('.pk-kl-neu, .pk-kl-auf').first, pg.locator('.pk-kl-neu'), pg.locator('.pk-kl-auf')
+                teil.wait_for(state='attached')
+                auf.wait_for()
+                self.assertEqual(pg.locator('.pk-raster :is(.pk-kl-neu, .pk-kl-auf):visible').count(), 1)       # eine Kachel; zwei nur mit Vorschlag und schon Offenem
                 pg.evaluate("window.phListen = []; document.addEventListener('ph-liste', e => window.phListen.push(e.detail))")
                 # Dringend: erst nach der Rückfrage
                 self.vorschlag(pg, text='Blutbild kontrollieren', woher='Brief der Kardiologie', dringend=True)
@@ -112,7 +113,7 @@ class Kontaktliste(unittest.TestCase):
                 auf.get_by_text('Auf der Liste').wait_for()
                 self.assertEqual(self.wert("SELECT text, modul, kennung, woher FROM punkte WHERE stand = 'offen'"),
                                  ('Blutbild kontrollieren', 'dokumente', '1', 'Brief der Kardiologie'))
-                self.assertEqual(pg.locator('.pk-kl > :visible').count(), 1)
+                self.assertEqual(pg.locator('.pk-raster :is(.pk-kl-neu, .pk-kl-auf):visible').count(), 1)
                 self.assertEqual(pg.locator('.pk-kl-zahl').inner_text(), '1')
                 self.assertEqual(pg.evaluate('window.phListen.at(-1)'), {'vorgang': '1', 'offen': 1, 'stand': 'offen'})
                 self.assertEqual(self.stand()['1']['stand'], 'offen')
@@ -267,7 +268,7 @@ class Kontaktliste(unittest.TestCase):
         for breite in (1400, 390):
             with self.subTest(breite=breite):
                 pg = self.seite(UEBERSICHT + str(self.rid['erika']), breite)
-                self.assertEqual(pg.locator('.pk-kl:visible').count(), 0)              # hier steht die Liste selbst, nicht noch einmal an der Karte
+                self.assertEqual(pg.locator('.pk-kl-neu, .pk-kl-auf').count(), 0)              # hier steht die Liste selbst, nicht noch einmal an der Karte
                 liste = pg.locator('[data-ph-liste]')
                 self.assertEqual(liste.get_by_role('checkbox').count(), 4 if breite == 1400 else 5)
                 self.assertGreaterEqual(liste.get_by_role('checkbox').first.bounding_box()['height'], 40 if breite == 390 else 24)

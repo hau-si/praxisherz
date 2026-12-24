@@ -53,7 +53,7 @@ class ListeDokumente(test_kontaktliste.Kontaktliste):
                 oben.wait_for()
                 unten.wait_for()
                 self.assertFalse(any(m.is_visible() for m in marken.all()))
-                self.assertEqual((pg.locator('.pk-kl button:visible').count(), pg.locator('.pk-kl-neu:visible').count()), (1, 0))    # nur „Liste“
+                self.assertEqual((pg.locator('.pk-raster :is(.pk-kl-neu, .pk-kl-auf):visible').count(), pg.locator('.pk-kl-neu:visible').count()), (1, 0))    # nur „Liste“
                 # Oben: einer abgewählt, der andere geändert; Enter im Feld heißt „Auf die Liste“, nicht „Gesehen“
                 oben.locator('[data-dk-nkauf]').click()
                 self.breit(pg)

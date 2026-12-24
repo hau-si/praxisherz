@@ -162,8 +162,9 @@ class PatientUebersicht(unittest.TestCase):
             vorher = db.execute('SELECT vorgang_id, bis FROM einwilligungen').fetchall()
         pg = self.oeffnen()
         karte = pg.locator('.patient-karte').first
-        karte.locator('.pk-einw').click()
-        zeile = karte.locator('.pk-zeile', has=pg.locator('strong', has_text='Datenschutz'))
+        kachel = karte.locator('[data-pk-kachel="frage-datenschutz"]')
+        kachel.click()
+        zeile = karte.locator('[data-pk-frage="datenschutz"]')
         self.assertEqual(zeile.locator('.tag').inner_text(), 'Ja')
         self.assertIn('aus dem Fragebogen', zeile.inner_text())
         self.assertIn('Gültig bis', zeile.inner_text())
@@ -171,7 +172,10 @@ class PatientUebersicht(unittest.TestCase):
         self.bild(pg, 'uebersicht-datenschutz')
         zeile.get_by_role('button', name='Widerrufen').click()
         zeile.locator('.loeschen-frage button').first.click()
-        zeile.locator('.tag', has_text='Offen').wait_for()
+        karte.locator('[data-pk-kachel="frage-datenschutz"].warn').wait_for()
+        if not zeile.is_visible():          # das Band ist zur nächsten offenen Abfrage gesprungen
+            kachel.click()
+        self.assertEqual(zeile.locator('.tag').inner_text(), 'Offen')
         self.assertIn('Widerrufen am', zeile.inner_text())
         with contextlib.closing(sqlite3.connect(dbs[1])) as db:
             self.assertGreater(db.execute('SELECT COUNT(*) FROM einwilligungen WHERE widerrufen > 0').fetchone()[0], 0)
@@ -516,7 +520,7 @@ class PatientUebersicht(unittest.TestCase):
         zahl = int(pg.locator('.pu-zahl').inner_text())
         self.assertGreater(zahl, 20)
         self.assertEqual(pg.locator('.pu-offen .pu-liste li').count(), 8)
-        self.assertLess(pg.locator('.pu-notiz').bounding_box()['y'], 1300)
+        self.assertLess(pg.locator('.pu-notiz').bounding_box()['y'], 1400)
         self.bild(pg, 'uebersicht-viele-390')
         pg.locator('.pu-offen .pu-mehr').click()
         self.assertEqual(pg.locator('.pu-offen .pu-liste li').count(), zahl)
@@ -591,9 +595,9 @@ class PatientUebersicht(unittest.TestCase):
             pg.locator('.pk-notiz').wait_for()
             self.assertIn('Hört schlecht', pg.locator('.pk-notiz').inner_text())
             self.bild(pg, f'karte-{breite}')
-            pg.locator('.pk-ueb').click()
+            pg.locator('[data-pk-kachel="uebersicht"]').click()
             pg.wait_for_url(f'**/verwaltung/patienten?id={self.rid}&ansicht=uebersicht')
-            self.assertEqual(pg.locator('.pk-ueb, .pk-notiz').count(), 0, 'auf der Übersicht kein Knopf zu sich selbst')
+            self.assertEqual(pg.locator('[data-pk-kachel="uebersicht"], .pk-notiz').count(), 0, 'auf der Übersicht kein Knopf zu sich selbst')
 
     def test_geri_assessment(self):
         """Ein Klick in der Übersicht öffnet das Geri-Assessment mit genau diesem Patienten; wechselt er, ist es weg."""

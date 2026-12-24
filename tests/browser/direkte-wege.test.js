@@ -54,29 +54,31 @@ const kopf = (inhalt, wege, extra) => `<!doctype html><html lang="de"><head><met
     // Karte: Nummer und SMS fehlen
     const stand = (telefon, verz) => ({ '/patienten/karte': { ok: true, module: [{ id: 'telefon', name: 'Telefon', pfad: '/telefon', csrf: 't' }], verzeichnis: verz }, '/telefon/patient-karte': telefon });
     const v = {"versicherung": "", "offen": false, "geprueft": {"stufe": "warn", "marke": "Daten nie geprüft", "zeit": 0, "nie": true}, "sms": {"marke": "SMS offen", "kurz": "SMS offen", "stufe": "warn", "text": "Noch nicht gefragt", "seit": "", "quelle": "", "wer": "", "widerrufen": true, "muendlich": true}, "erinnerung": {"marke": "Erinnerungen offen", "kurz": "Erinnerungen offen", "stufe": "warn", "text": "Noch nicht gefragt", "seit": "", "quelle": "", "wer": "", "widerrufen": true, "muendlich": true}, "abrechnung": null, "link": "/verwaltung/patienten?id=5", "uebersicht": "/verwaltung/patienten?id=5&ansicht=uebersicht", "recall": "", "notizen": [], "mail": {"marke": "E-Mail offen", "kurz": "E-Mail offen", "stufe": "warn", "text": "Keine Einwilligung", "seit": "", "quelle": "", "wer": "", "widerrufen": false, "muendlich": true, "anfragen": false, "ohne_kontakt": "/verwaltung/patienten?id=5#vz-handy", "ja": false}, "rechnung": {"marke": "Rechnungsweg offen", "kurz": "Rechnungsweg offen", "stand": "", "zurueck": "", "stufe": "warn", "text": "Nicht festgelegt", "seit": "", "quelle": "", "post": false, "anfragen": false}};
-    for (const [ohne, soll, ziel, verz, wege] of [[{ anrufen: 'nummer', sms: 'handy' }, 'Nummer eintragen', '/verwaltung/patienten?id=5#vz-handy', v], [{ sms: 'handy' }, 'Handynummer eintragen', '/verwaltung/patienten?id=5#vz-handy', v],
+    for (const [ohne, soll, ziel, verz, wege] of [[{ anrufen: 'nummer', sms: 'handy' }, 'Anrufen: Nummer eintragen', '/verwaltung/patienten?id=5#vz-handy', v], [{ sms: 'handy' }, 'SMS schreiben: Handynummer eintragen', '/verwaltung/patienten?id=5#vz-handy', v],
       [{ sms: 'handy', wem: 'SH Beispiel' }, 'Keine SMS: Handynummer gehört SH Beispiel', '/verwaltung/patienten?id=5#fremd', v],
-      [{ sms: 'verbindung' }, 'SMS einrichten', '/verwaltung/verbindungen?v=sms', v], [{ sms: 'verbindung' }, '', '', v, { 'Einrichtung → Verbindungen → SMS': '' }], [{ sms: 'handy' }, '', '', null], [undefined, '', '', v]]) {
+      [{ sms: 'verbindung' }, 'SMS schreiben: SMS einrichten', '/verwaltung/verbindungen?v=sms', v], [{ sms: 'verbindung' }, '', '', v, { 'Einrichtung → Verbindungen → SMS': '' }], [{ sms: 'handy' }, '', '', null], [undefined, '', '', v]]) {
       const t = { zeilen: [], ohne };
       const a = stand(t, verz); a['/telefon/patient-karte'] = t;
       await auf(karte(), '/sono/', { antwort: a, wege }); await page.waitForTimeout(500);
       const l = page.locator('.pk-fehlt');
       if (!soll) { assert.strictEqual(await l.count(), 0, JSON.stringify(ohne)); continue; }
-      assert.strictEqual(await l.innerText(), soll); assert.strictEqual(await l.getAttribute('href'), ziel); await bild('karte-' + soll.split(' ')[0]);
+      // Die Kachel bleibt grau an ihrer Stelle und führt dorthin, wo es einzutragen ist; fehlt beides, sind es zwei
+      assert.strictEqual(await l.count(), ohne.anrufen ? 2 : 1); assert.strictEqual(await l.first().getAttribute('aria-label'), soll); assert.strictEqual(await l.last().innerText(), 'SMS schreiben');
+      assert.strictEqual(await l.first().getAttribute('href'), ziel); await bild('karte-' + soll.split(' ')[0]);
     }
 
     // Dieselbe Nummer hat jemand anderes: steht vor dem Senden da; nach einem Widerruf fragt der Knopf nach, die Marke geht mit
     for (const frage of ['', 'Trotzdem dorthin senden?']) {
       await auf(karte(), '/sono/', { antwort: stand({ zeilen: [], sms: { kennung: 'a', anzeige: '0170 7654321', max: 320, texte: [], hinweis: 'Die Handynummer gehört auch Anna Beispiel.', frage, fremd: 'abc' } }, v) }); await page.waitForTimeout(500);
-      await page.getByRole('button', { name: /^SMS an/ }).click();
+      await page.getByRole('button', { name: /^SMS schreiben an/ }).click();
       assert.strictEqual(await page.locator('.pk-sms .ph-fremd').innerText(), 'Die Handynummer gehört auch Anna Beispiel.');
       assert.strictEqual(await page.locator('.pk-sms button[type="submit"]').getAttribute('data-frage'), frage || null); await bild('sms-fremd' + (frage ? '-frage' : ''));
     }
 
-    // Einwilligungen: ohne E-Mail und Handy statt „Anfragen“ der Weg zum Eintragen; kein Telefon eingerichtet
+    // Einwilligungen: ohne E-Mail und Handy statt „Fragebogen schicken“ der Weg zum Eintragen; kein Telefon eingerichtet
     for (const [link, soll] of [['/telefon/einstellungen?b=telefone', 'Telefon einrichten'], [undefined, 'Bitte den Admin fragen.']]) {
       await auf(karte(), '/sono/', { antwort: stand({ zeilen: [], anrufen: [{ nummer: '0301234567', anzeige: '030 1234567' }], telefone: [], telefone_link: link }, v) }); await page.waitForTimeout(500);
-      await page.locator('.pk-einw').click(); const ek = page.getByRole('link', { name: 'Zum Anfragen Kontakt eintragen' });
+      await page.locator('[data-pk-kachel="frage-email"]').click(); const ek = page.getByRole('link', { name: 'Zum Anfragen Kontakt eintragen' });
       assert.strictEqual(await ek.count(), 1); assert.strictEqual(await ek.getAttribute('href'), '/verwaltung/patienten?id=5#vz-handy'); await bild('einwilligung');
       await page.getByRole('button', { name: /^Anrufen/ }).click(); assert.ok((await page.locator('.pk-nummern:visible').innerText()).endsWith(soll), await page.locator('.pk-nummern:visible').innerText());
     }
