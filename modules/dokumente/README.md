@@ -2,6 +2,24 @@
 
 Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – und der Ort, an dem die Praxis Faxe sendet. Versionen und Änderungen: [RELEASE.md](RELEASE.md).
 
+![dokumente-start](../../docs/screenshots/dokumente-start.png)
+
+![dokumente-lesen](../../docs/screenshots/dokumente-lesen.png)
+
+![dokumente-antwort](../../docs/screenshots/dokumente-antwort.png)
+
+![dokumente-mitteilen](../../docs/screenshots/dokumente-mitteilen.png)
+
+![dokumente-fristen](../../docs/screenshots/dokumente-fristen.png)
+
+![dokumente-emails](../../docs/screenshots/dokumente-emails.png)
+
+![dokumente-ausgang](../../docs/screenshots/dokumente-ausgang.png)
+
+![dokumente-merkblaetter](../../docs/screenshots/dokumente-merkblaetter.png)
+
+![dokumente-einstellungen](../../docs/screenshots/dokumente-einstellungen.png)
+
 ## Was es kann
 
 - **Groß lesen mit Zusammenfassung:** Das Dokument nutzt den ganzen Bildschirm aus, die Zusammenfassung steht rechts oben immer im Blick.

@@ -13,8 +13,10 @@ if (!is_dir(Faxen::$austausch)) mkdir(Faxen::$austausch, 0770, true);
 if (is_file("$ziel/dokumente/dokumente.db") || !is_executable('/usr/bin/gs') || !is_executable('/usr/bin/qpdf')) return;
 $anna = ['login' => 'anna', 'name' => 'Anna Beispiel'];
 $personen = [['login' => 'anna', 'name' => 'Dr. med. Erika Beispiel', 'gruppen' => [], 'admin' => true, 'rechte' => [], 'farbe' => 3], ['login' => 'ben', 'name' => 'Ben Beispiel', 'gruppen' => [], 'admin' => false, 'rechte' => [], 'farbe' => 2]];
-$neu = static function (string $quelle, array $seiten, string $herkunft, int $vor, array $angaben, array $patient = []) use ($anna): int {
-    $id = Dokumente::anlegen($quelle, dk_text_pdf($seiten), $herkunft, time() - $vor);
+// Die Musterbriefe der Tests stehen ohne Umlaute; in der Vorschau sollen sie wie echte Briefe aussehen
+$umlaute = static fn(array $seite): array => str_replace(['fuer ', 'ueber ', 'stationaeren', 'Gruessen', 'Rueckruf', 'strasse', ' - '], ['für ', 'über ', 'stationären', 'Grüßen', 'Rückruf', 'straße', ' – '], $seite);
+$neu = static function (string $quelle, array $seiten, string $herkunft, int $vor, array $angaben, array $patient = []) use ($anna, $umlaute): int {
+    $id = Dokumente::anlegen($quelle, dk_text_pdf(array_map($umlaute, $seiten)), $herkunft, time() - $vor);
     Verarbeitung::aufbereiten($id);
     Dokumente::setzen($id, Dokumente::angaben($angaben) + ['ki_stand' => 'ok']);
     if ($patient) Dokumente::setzen($id, ['p_nachname' => $patient[0], 'p_vorname' => $patient[1], 'p_geb' => $patient[2], 'p_nummer' => $patient[3] ?? '', 'p_stand' => ($patient[3] ?? '') !== '' ? 'gefunden' : 'ki', 'p_pid' => ($patient[3] ?? '') !== '' ? 'p-' . $patient[3] : '']);
@@ -80,11 +82,11 @@ $fx = static function (string $titel, array $zeilen, string $quelle, array $feld
 };
 $t = time();
 $versuch = fn(int $nr, int $vor, string $grund, int $rate = 9600, string $ecm = 'yes', string $fehler = '') => ['nr' => $nr, 'zeit' => date('c', $t - $vor), 'grund' => $grund, 'ecm' => $ecm, 'rate' => $rate, 'faxerror' => $fehler, 'dialstatus' => '', 'seiten' => 0];
-$fx('Überweisung Kardiologie', ['Ueberweisung', 'Patient: Max Mustermann, geb. 01.04.1970', 'An: Kardiologie', 'Fragestellung: Belastungs-EKG', '', 'Dr. med. Erika Beispiel'], 'drucker', ['erstellt' => $t - 300]);
+$fx('Überweisung Kardiologie', ['Überweisung', 'Patient: Max Mustermann, geb. 01.04.1970', 'An: Kardiologie', 'Fragestellung: Belastungs-EKG', '', 'Dr. med. Erika Beispiel'], 'drucker', ['erstellt' => $t - 300]);
 $fx('Medikationsplan', ['Medikationsplan', 'Patientin: Erika Musterfrau', 'Ibuprofen 400 mg  1-0-1', 'Pantoprazol 20 mg  1-0-0'], 'upload', ['erstellt' => $t - 1800]);
 $fx('Laborauftrag', ['Laborauftrag', 'Patient: Max Mustermann', 'Kleines Blutbild, CRP', 'Abholung bis 16 Uhr'], 'drucker', ['status' => 'wartet', 'name' => 'Labor Beispiel', 'nummer' => '49301234570', 'job' => 'JOB-20261212-101500-abc001',
     'auftrag_zeit' => $t - 400, 'stand' => 'retry', 'naechster' => $t + 120, 'versuche' => json_encode([$versuch(1, 380, 'BUSY')])]);
-$fx('Rückfrage zur Verordnung', ['Rueckfrage zur Verordnung', 'Bitte Dosierung bestaetigen', 'Praxis Dr. med. Erika Beispiel'], 'dokument', ['status' => 'fehler', 'name' => 'Apotheke am Markt', 'nummer' => '49301234572', 'auftrag_zeit' => $t - 5400,
+$fx('Rückfrage zur Verordnung', ['Rückfrage zur Verordnung', 'Bitte Dosierung bestätigen', 'Praxis Dr. med. Erika Beispiel'], 'dokument', ['status' => 'fehler', 'name' => 'Apotheke am Markt', 'nummer' => '49301234572', 'auftrag_zeit' => $t - 5400,
     'fertig' => $t - 4200, 'grund' => 'FAX', 'fehlertext' => 'T30_ERR_PHASEB', 'versuche' => json_encode([$versuch(1, 5300, 'FAX', 9600, 'yes', 'T30_ERR_PHASEB'), $versuch(2, 5000, 'FAX', 7200, 'yes', 'T30_ERR_PHASEB'), $versuch(3, 4700, 'FAX', 7200, 'no', 'T30_ERR_PHASEB'), $versuch(4, 4300, 'FAX', 4800, 'no', 'T30_ERR_PHASEB')])]);
 $fx('Einweisung', ['Einweisung', 'Patientin: Berta Beispiel, geb. 03.03.1938', 'Klinik Musterstadt, Aufnahme'], 'drucker', ['status' => 'gesendet', 'name' => 'Klinik Musterstadt, Aufnahme', 'nummer' => '49301234571', 'auftrag_zeit' => $t - 9000,
     'fertig' => $t - 8800, 'grund' => 'OK', 'gesendet_seiten' => 1, 'versuche' => json_encode([$versuch(1, 8900, 'OK', 14400)])]);
@@ -115,7 +117,7 @@ if (!Dokumente::kern(Dokumente::eins(1) ?? [])['diagnosen']) {
     $alt = $neu('kim', [['Klinikum Beispielstadt - Notaufnahme', 'Beispielstadt, 20.11.2026', 'Kurzbrief', 'Patient: Mustermann, Max, geb. 01.04.1970', 'Vorstellung wegen Bauchschmerzen, Koloskopie empfohlen.']], 'notaufnahme@example.org', 20 * 86400,
         ['art' => 'krankenhaus', 'absender' => 'Klinikum Beispielstadt, Innere Medizin', 'kurz' => 'Beispielstadt', 'datum' => '2026-11-20', 'betreff' => 'Bauchschmerzen - Koloskopie empfohlen', 'zusammenfassung' => 'Vorstellung wegen Bauchschmerzen. Koloskopie empfohlen.'], ['Mustermann', 'Max', '1970-04-01', '4711']);
     Dokumente::erledigen($alt, 'Anna Beispiel');
-    $spaeter = $neu('scan', [['Labor Beispielstadt', 'Beispielstadt, 09.12.2026', 'Laborbericht', 'Patientin: Musterfrau, Erika, geb. 12.08.1955', 'TSH 5,8 mU/l (erhoeht), Kontrolle in vier Wochen empfohlen.']], 'scan-0014.pdf', 30000,
+    $spaeter = $neu('scan', [['Labor Beispielstadt', 'Beispielstadt, 09.12.2026', 'Laborbericht', 'Patientin: Musterfrau, Erika, geb. 12.08.1955', 'TSH 5,8 mU/l (erhöht), Kontrolle in vier Wochen empfohlen.']], 'scan-0014.pdf', 30000,
         ['art' => 'labor', 'absender' => 'Labor Beispielstadt', 'kurz' => 'Beispielstadt', 'datum' => '2026-12-09', 'betreff' => 'TSH erhöht - Kontrolle in 4 Wochen', 'zusammenfassung' => 'TSH leicht erhöht. Kontrolle in vier Wochen.'], ['Musterfrau', 'Erika', '1955-08-12', '815']);
     Dokumente::wiedervorlage($spaeter, date('Y-m-d', time() + 28 * 86400), 'TSH-Kontrolle da?', 'Anna Beispiel');
 }

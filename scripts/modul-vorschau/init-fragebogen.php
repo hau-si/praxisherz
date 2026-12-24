@@ -46,7 +46,7 @@ foreach ([[26, 'abgelegt', [$bogenstrich(1, 250, 190, 60, 20, 3.4, 6.0)]], [12, 
     $neu('kopfschmerz', 'Nina Beispiel', '1988-06-17', $stand, (int)($tage * 86400) + 7000, ['seit' => 2, 'tage' => 9, 'staerke' => 6, 'warn' => [], 'zeichnen' => ['striche' => $striche]]);
 }
 // Warnzeichen, die noch niemand gesehen hat: ein wartender Bogen und einer, der schon in der Akte liegt
-$neu('kopfschmerz', 'Tom Beispiel', '1979-02-11', 'ausgefuellt', 3400, ['seit' => 1, 'tage' => 3, 'staerke' => 9, 'warn' => [0]]);
+$neu('kopfschmerz', 'Tom Beispiel', '1979-02-11', 'ausgefuellt', 3400, ['seit' => 0, 'tage' => 2, 'dauer' => 4, 'ort' => [4, 5], 'charakter' => [2], 'staerke' => 9, 'begleit' => [0, 1], 'bewegung' => 0, 'mittel' => 2, 'mittelw' => 'Ibuprofen 400 mg, hilft kaum', 'vorbeug' => 'nein', 'warn' => [0]]);
 $neu('kopfschmerz', 'Greta Probe', '1944-10-08', 'abgelegt', 50000, ['seit' => 2, 'tage' => 5, 'staerke' => 7, 'warn' => [1, 2]]);
 $pdo->exec("UPDATE einladungen SET warn = 1 WHERE name IN ('Tom Beispiel', 'Greta Probe')");
 Boegen::einschalten($boegen['kopfschmerz']['id'], false, 'anna');
@@ -85,7 +85,7 @@ $sc[] = Scores::speichern(0, 'Beispiel-Score Herz', 'importiert, noch nicht gepr
     'felder' => [['id' => 'hochdruck', 'typ' => 'janein', 'frage' => 'Bluthochdruck', 'angabe' => 'hypertonie'], ['id' => 'zucker', 'typ' => 'janein', 'frage' => 'Diabetes', 'angabe' => 'diabetes']],
     'ergebnisse' => [['id' => 'punkte', 'titel' => 'Punkte', 'formel' => 'summe + weiblich', 'stufen' => []]], 'ausgabe' => '']), 'anna');
 Scores::favorit('anna', $sc[0], true);
-$sp = Mappe::patient(['name' => 'Max Mustermann', 'geburtsdatum' => '1950-04-01', 'geschlecht' => 'm']);
+$sp = Mappe::patient(['name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'geschlecht' => 'm']);
 foreach ([[200, ['sturz' => 'nein', 'gehen' => 0, 'mittel' => [], 'hochdruck' => 'ja']], [90, ['sturz' => 'nein', 'gehen' => 1, 'mittel' => [0], 'hochdruck' => 'ja']],
     [2, ['sturz' => 'ja', 'gehen' => 1, 'mittel' => [0, 1], 'hochdruck' => 'ja']]] as [$tage, $a]) Mappe::speichern($fk, $sp, Scores::eins($sc[0]), $a, 'anna', time() - $tage * 86400);
 Mappe::speichern($fk, $sp, Scores::eins($sc[1]), ['groesse' => 178, 'gewicht' => 86], 'anna', time() - 90 * 86400);

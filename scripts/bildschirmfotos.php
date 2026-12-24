@@ -31,16 +31,37 @@ foreach (array_keys($env->modules->all()) as $id) $env->users->setAccess($annaId
 foreach (['kasse', 'signatur', 'qm', 'tasks', 'personal', 'fragebogen', 'telefon', 'dokumente', 'sono', 'terminzettel', 'homepage'] as $id) if ($env->modules->has($id)) $env->users->setAccess($bert, $id, false, $env->modules->rightIds($id));
 foreach (['kasse', 'signatur', 'tasks', 'fragebogen', 'telefon', 'dokumente'] as $id) if ($env->modules->has($id)) $env->users->setAccess($clara, $id, false, $env->modules->rightIds($id));
 $env->user('dora');
+// Erfundene Anzeigenamen (die Testumgebung nimmt sonst den Anmeldenamen)
+$namen = ['anna' => 'Anna Beispiel', 'bert' => 'Dr. med. Bert Beispiel', 'clara' => 'Clara Muster', 'dora' => 'Dora Beispiel'];
+foreach ($namen as $login => $name) $env->db->query('UPDATE users SET display=? WHERE login=?', [$name, $login]);
+// Erfundene PCs mit Praxisherz-Agent, Drucker und Mitarbeiterkarten
+$pcs = new Praxisherz\Core\Arbeitsplaetze($env->db);
+foreach ([['EMPFANG-1', 'windows', '192.0.2.21'], ['EMPFANG-2', 'windows', '192.0.2.22'], ['LABOR', 'windows', '192.0.2.23'], ['SPRECHZIMMER-1', 'macos', '192.0.2.31'], ['SPRECHZIMMER-2', 'linux', '192.0.2.32']] as [$pc, $system, $ip]) $pcs->anmelden($pc, $system, $ip);
+$agent = trim((string)@file_get_contents(dirname(__DIR__) . '/core/client/starter/VERSION')) ?: '2.19.0';
+foreach (['EMPFANG-1' => 'Empfang links', 'EMPFANG-2' => 'Empfang rechts', 'LABOR' => 'Labor', 'SPRECHZIMMER-1' => 'Sprechzimmer 1', 'SPRECHZIMMER-2' => 'Sprechzimmer 2'] as $rechner => $name) {
+    $env->db->query('UPDATE arbeitsplaetze SET name=?, version=?, zuletzt=? WHERE rechner=?', [$name, $agent, time() - 1, $rechner]);
+}
+$env->db->store('karte.an', '1');
+foreach ([[$bert, 'Karte Dr. Beispiel', 'Sprechzimmer 1', 1500], [$clara, 'Karte Clara', 'Empfang links', 300]] as [$uid, $karte, $platz, $vor]) {
+    $env->db->query('INSERT INTO karten(id,user_id,uid_hash,name,erstellt,zuletzt,zuletzt_platz) VALUES(?,?,?,?,?,?,?)', [bin2hex(random_bytes(8)), $uid, hash('sha256', $karte), $karte, time() - 30 * 86400, time() - $vor, $platz]);
+}
+Praxisherz\Core\Printers::$state = $env->dir . '/drucker'; mkdir(Praxisherz\Core\Printers::$state);
+file_put_contents(Praxisherz\Core\Printers::$state . '/status.json', json_encode(['warteschlangen' => [['name' => 'Praxisdrucker', 'address' => 'ipp://192.0.2.40/ipp/print', 'state' => 'idle', 'kind' => 'office'],
+    ['name' => 'Bondrucker', 'address' => 'socket://192.0.2.41:9100', 'state' => 'idle', 'kind' => 'tm-m30iii']]]));
 
 function seite(string $name, string $html, string $out, string $css): void {
     $html = preg_replace('#<link rel="stylesheet" href="/assets/core.css[^"]*">#', '<style>' . $css . '</style>', $html);
     $html = preg_replace('#<script[^>]*></script>#', '', (string)$html);
-    // Die Testumgebung heißt intern praxisherz.example.org; auf den Bildern steht der Servername von Praxisherz.
-    $html = str_replace('praxisherz.example.org', 'praxisherz.example.org', (string)$html);
-    file_put_contents($out . '/' . $name . '.html', $html);
+    file_put_contents($out . '/' . $name . '.html', (string)$html);
 }
-$cases = ['start' => '/', 'benutzer' => '/verwaltung/benutzer', 'gruppen' => '/verwaltung/gruppen', 'konto' => '/konto', 'einrichtung' => '/verwaltung/einrichtung',
-    ];
+// Zuerst die Einrichtung mit offenen Punkten, danach gelten alle als erledigt (keine Zahlen in der Seitenleiste der übrigen Bilder)
+seite('einrichtung', $admin->get('/verwaltung/einrichtung')->body, $out, $css);
+$fertig = static function (Env $env): void {
+    $ov = new Praxisherz\Core\Overview($env->db, $env->users, $env->modules, null, null, null, null, $env->config);
+    for ($i = 0; $i < 3; $i++) foreach ($ov->core() as $p) if ($p['state'] !== 'done') { if ($p['manuell'] ?? null) $ov->confirm($p['manuell'], true); else $ov->ignore(Praxisherz\Core\Overview::key($p['title']), true); }
+};
+$fertig($env);
+$cases = ['benutzer' => '/verwaltung/benutzer', 'gruppen' => '/verwaltung/gruppen?name=MFA', 'konto' => '/konto'];
 foreach ($cases as $name => $url) {
     $r = $admin->get($url);
     echo str_pad($name, 14) . $r->status . "\n";
@@ -48,16 +69,22 @@ foreach ($cases as $name => $url) {
 }
 // Verbindungen und Updates brauchen eigene Dienste (hier mit erfundenem Status statt der root-Dienste).
 [$cenv, $con] = con_env(['mail' => ['art' => 'smtp', 'absender' => 'suite@example.org', 'host' => 'smtp.example.org', 'port' => 587, 'benutzer' => 'suite@example.org', 'passwort_gesetzt' => true],
-    'ablage' => [['id' => 'steuerbuero', 'name' => 'Steuerbüro', 'art' => 'sftp', 'host' => 'nas.example.org', 'freigabe' => '', 'ordner' => 'praxisherz', 'passwort_gesetzt' => false]], 'letzte' => null,
+    'ablage' => [['id' => 'steuerbuero', 'name' => 'Steuerbüro', 'art' => 'sftp', 'host' => 'nas.praxis.internal', 'freigabe' => '', 'ordner' => 'praxisherz', 'passwort_gesetzt' => false]], 'letzte' => null,
+    'sms' => ['absender' => 'Praxis', 'schluessel_gesetzt' => true], 'letterxpress' => ['benutzer' => 'praxis@example.org', 'modus' => 'live', 'schluessel_gesetzt' => true],
+    'tests' => array_fill_keys(['t2med', 'mail', 'sms', 'letterxpress'], ['ok' => true, 'meldung' => 'Verbindung steht', 'zeit' => time() - 3600]),
     'uebersetzung_lokal' => ['zustand' => 'aus', 'meldung' => '', 'sprachen' => [], 'sprachen_neu' => [], 'auswahl' => ['en' => 'Englisch', 'uk' => 'Ukrainisch', 'tr' => 'Türkisch']]]);
 if (count($echte) === count($reihe)) { $cenv->modules = Modules::fromArray($echte); $cenv->users = new Praxisherz\Core\Users($cenv->db, $cenv->secrets, $cenv->modules); $cenv->auth = new Praxisherz\Core\Auth($cenv->db, $cenv->users, $cenv->audit, '192.0.2.10'); }
 [$cb, $cbId] = admin_browser($cenv, 'anna');
 foreach (array_keys($cenv->modules->all()) as $id) $cenv->users->setAccess($cbId, $id, true, []);
+$avv = new Praxisherz\Core\Avv($cenv->db, $cenv->config->dataDir . '/avv');
+foreach (['mail', 'sms', 'letterxpress'] as $v) $avv->setzen($v, 'erledigt', 'Anna Beispiel');
+$cenv->db->query("UPDATE users SET display='Anna Beispiel' WHERE login='anna'");
+$fertig($cenv);
 $cb->web = fn() => $cb->defaultWeb(null, null, $con);
 $r = $cb->get('/verwaltung/verbindungen'); echo str_pad('verbindungen', 14) . $r->status . "\n"; if ($r->status === 200) seite('verbindungen', $r->body, $out, $css);
 Updates::$state = $env->dir . '/update'; mkdir(Updates::$state); Updates::$unit = $env->dir . '/praxisherz-update.path'; touch(Updates::$unit);
-file_put_contents(Updates::$state . '/status.json', json_encode(['state' => 'done', 'channel' => 'beta', 'checked_at' => time(), 'local' => ['0.21.4-beta.1', $env->config->version()],
-    'available' => ['core' => [['version' => '99.0.0-beta.1', 'prerelease' => true, 'notes' => "Beispiel für eine Versionsmitteilung (erfundene Daten).", 'published' => '2026-11-24', 'signed' => true]]]]));
+file_put_contents(Updates::$state . '/status.json', json_encode(['state' => 'done', 'channel' => 'stable', 'checked_at' => time(), 'local' => [$env->config->version()],
+    'available' => ['core' => [['version' => '0.22.0', 'prerelease' => false, 'notes' => "Beispiel für eine Versionsmitteilung (erfunden).", 'published' => '2026-12-14', 'signed' => true]]]]));
 $up = new Updates($env->db, $env->config); $admin->web = fn() => $admin->defaultWeb(null, $up);
 $r = $admin->get('/verwaltung/updates'); echo str_pad('updates', 14) . $r->status . "\n"; if ($r->status === 200) seite('updates', $r->body, $out, $css);
 // Arbeitsplatz-Starter: Startkontexte kommen aus den echten Modulen (Kasse, Signatur, Telefon); ein Zertifikat der erfundenen Suite.
@@ -68,7 +95,7 @@ $admin->web = fn() => new Web($env->config, $env->db, $env->users, new Praxisher
     static fn(string $uri) => '<svg/>', null, null, null, null, null, null, null, null, null, $st);
 $r = $admin->get('/hilfe/arbeitsplatz'); echo str_pad('starter', 14) . $r->status . "\n"; if ($r->status === 200) seite('starter', $r->body, $out, $css);
 // Öffnungszeiten: erfundene Vertretungspraxen, Weihnachtsurlaub mit zwei Vertretungen, Feiertage Baden-Württemberg
-Praxisherz\Core\Zeiten::$heute = '2026-12-01';
+Praxisherz\Core\Zeiten::$heute = '2026-12-15';
 $zt = new Praxisherz\Core\Zeiten($env->db);
 $zt->wocheSpeichern(['mo' => '08:00-12:00, 14:00-18:00', 'di' => '08:00-12:00, 14:00-18:00', 'mi' => '08:00-12:00', 'do' => '08:00-12:00, 14:00-19:00', 'fr' => '08:00-13:00'],
     ['mo' => '08:00-11:30, 14:00-17:00', 'di' => '08:00-11:30, 14:00-17:00', 'mi' => '08:00-11:30', 'do' => '08:00-11:30, 14:00-18:00', 'fr' => '08:00-12:00']);
@@ -76,7 +103,7 @@ $pa = $zt->praxisSpeichern(['name' => 'Praxis Dr. med. Erika Beispiel', 'strasse
 $pb = $zt->praxisSpeichern(['name' => 'Hausarztpraxis Max Mustermann', 'strasse' => 'Beispielweg 7', 'ort' => '12345 Musterstadt', 'telefon' => '01234 98765']);
 $zid = $zt->ereignisSpeichern(['art' => 'urlaub', 'titel' => 'Weihnachtsurlaub', 'von' => '2026-12-23', 'bis' => '2027-01-03', 'homepage' => '1', 'telefon' => '1',
     'v_von' => ['2026-12-23', '2027-01-02'], 'v_bis' => ['2026-12-31', '2027-01-03'], 'v_praxis' => [$pa, $pb]]);
-$zt->ereignisSpeichern(['art' => 'fortbildung', 'titel' => 'Fortbildung Dr. Beispiel', 'von' => '2026-12-11', 'homepage' => '1', 'telefon' => '1', 'v_praxis' => [$pb]]);
+$zt->ereignisSpeichern(['art' => 'fortbildung', 'titel' => 'Fortbildung Dr. Beispiel', 'von' => '2026-12-18', 'homepage' => '1', 'telefon' => '1', 'v_praxis' => [$pb]]);
 $zt->feiertageSpeichern('BW', [], [], true, true);
 $pc = $zt->praxisSpeichern(['name' => 'Bereitschaftspraxis am Klinikum', 'ort' => '12345 Musterstadt', 'telefon' => '116117']);
 $zt->dienstSpeichern(['wann' => 'mi', 'von' => '13:00', 'bis' => '19:00', 'praxis' => $pc]);
@@ -119,23 +146,15 @@ $r = $admin->get('/verwaltung/zeiten?ab=2026-12&von=2027-02-08&bis=2027-02-12');
 $r = $admin->get('/verwaltung/zeiten?zeit=monat&ab=2027-02'); echo str_pad('kal-monat', 14) . $r->status . "\n"; if ($r->status === 200) seite('zeiten-monat', $r->body, $out, $css);
 $r = $admin->get('/verwaltung/zeiten?zeit=woche&woche=2027-02-08'); echo str_pad('kal-woche', 14) . $r->status . "\n"; if ($r->status === 200) seite('zeiten-woche', $r->body, $out, $css);
 $r = $admin->get('/verwaltung/zeiten?e=' . $zid); echo str_pad('zeiten', 14) . $r->status . "\n"; if ($r->status === 200) seite('zeiten', $r->body, $out, $css);
+// Praxisdrucker für den Aushang, der automatische Druck ist an
+(new Praxisherz\Core\Aushang($env->db, $zt))->speichern(['tage' => '3', 'drucker' => 'Praxisdrucker', 'gross' => '1'], ['Praxisdrucker']);
+$drucker = new Praxisherz\Core\Printers($env->db);
+$admin->web = fn() => $admin->defaultWeb(null, null, null, null, $drucker);
 $r = $admin->get('/verwaltung/zeiten?ansicht=dienst'); echo str_pad('bereitschaft', 14) . $r->status . "\n"; if ($r->status === 200) seite('bereitschaftsdienst', $r->body, $out, $css);
 $r = $admin->get('/verwaltung/zeiten?ansicht=feiertage&jahr=2027'); echo str_pad('feiertage', 14) . $r->status . "\n"; if ($r->status === 200) seite('feiertage', $r->body, $out, $css);
 foreach (['aushang' => '/verwaltung/zeiten?ansicht=aushang', 'karten' => '/verwaltung/sicherheit?bereich=karte'] as $name => $url) {
     $r = $admin->get($url); echo str_pad($name, 14) . $r->status . "\n"; if ($r->status === 200) seite($name, $r->body, $out, $css);
 }
-// Praxis → Patienten: erfundenes Verzeichnis (Telefonbuch, Kontakte, Versandwünsche)
-Praxisherz\Core\Verzeichnis::einstellungenSpeichern(['ortsvorwahl' => '030']);
-$pid = Praxisherz\Core\Verzeichnis::speichern(0, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'geschlecht' => 'male', 'tel' => ['030 1234580', '0170 1234567'],
-    'tel_art' => ['', 'Mobil'], 'email' => 'max.mustermann@example.org', 'rechnung' => 'mail', 'dokumente' => 'mail', 'passwort' => 'sms'], 'patient', 'Clara Beispiel');
-Praxisherz\Core\Verzeichnis::einwilligungSetzen($pid, 'ja', 'muendlich', 'Clara Beispiel');
-Praxisherz\Core\Verzeichnis::versicherungSetzen($pid, 'privat', 'Clara Beispiel');       // zeigt auch „Abrechnung über PVS“
-Praxisherz\Core\Verzeichnis::einwilligungSetzen($pid, 'ja', 'hand', 'Clara Beispiel', null, 'abrechnung');
-foreach ([['4712', 'Erika', 'Musterfrau', '12.05.1985', '030 1234590'], ['4713', 'Erik', 'Musterfrau', '30.09.1983', '030 1234590'], ['4714', 'Jonas', 'Beispiel', '03.02.1992', '0171 7654321']] as [$nr, $v, $n, $g, $t]) {
-    Praxisherz\Core\Verzeichnis::speichern(0, ['nummer' => $nr, 'vorname' => $v, 'nachname' => $n, 'geburt' => $g, 'tel' => [$t]], 'patient', 'Clara Beispiel');
-}
-Praxisherz\Core\Verzeichnis::speichern(0, ['name' => 'Apotheke am Markt', 'gruppe' => 'Apotheke', 'tel' => ['030 1234591']], 'fest', 'Clara Beispiel');
-$r = $admin->get('/verwaltung/patienten?art=patient&id=' . $pid); echo str_pad('patienten', 14) . $r->status . "\n"; if ($r->status === 200) seite('patienten', $r->body, $out, $css);
 $anon = new Browser($env);
 seite('anmelden', $anon->get('/anmelden')->body, $out, $css);
 echo "Seiten in $out\n";

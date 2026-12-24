@@ -7,6 +7,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ![telefon-vorgaenge](../../docs/screenshots/telefon-vorgaenge.png)
 
+![telefon-rezept](../../docs/screenshots/telefon-rezept.png)
+
 ![telefon-anfrage](../../docs/screenshots/telefon-anfrage.png)
 
 ![telefon-email](../../docs/screenshots/telefon-email.png)
@@ -20,6 +22,10 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 ![telefon-sprachablauf](../../docs/screenshots/telefon-sprachablauf.png)
 
 ![telefon-anrufe](../../docs/screenshots/telefon-anrufe.png)
+
+Fenster „Anruf“ am PC (Praxisherz-Agent, hier unter Linux):
+
+<img src="../../docs/screenshots/telefon-anruf.png" alt="telefon-anruf" width="480">
 
 ![telefon-rufgruppen](../../docs/screenshots/telefon-rufgruppen.png)
 

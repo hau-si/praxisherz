@@ -18,7 +18,7 @@ require $root . '/modules/kasse/src/bootstrap.php';
 \PraxisherzKasse\Suite::$helper = $root . '/core/php/modul/Praxisherz.php';
 \PraxisherzKasse\Suite::$data = $daten;
 if (is_file("$daten/verbindungen/kasse.json")) {   // VORSCHAU_VERSAND (init.php): erfundene Verbindungen und Praxisdrucker
-    $_SERVER['PRAXISHERZ_DRUCKER'] = rawurlencode(json_encode(['buero' => 'Buero']));
+    $_SERVER['PRAXISHERZ_DRUCKER'] = rawurlencode(json_encode((string)getenv('VORSCHAU_BILDER') !== '' ? ['buero' => 'Praxisdrucker', 'bon' => 'Bondrucker'] : ['buero' => 'Buero']));
     require_once \PraxisherzKasse\Suite::$helper;
     \PraxisherzKasse\Suite::use(new PraxisherzModul('kasse', $_SERVER, "$daten/verbindungen"), $daten);
 }

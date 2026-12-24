@@ -1,35 +1,61 @@
-import asyncio, pathlib, sys
+import asyncio, pathlib, re, sys, urllib.parse
 from playwright.async_api import async_playwright
-# Bildschirmfotos aller Seiten mit erfundenen Daten (Aufruf durch scripts/bildschirmfotos.sh): python3 scripts/bildschirmfotos-seiten.py <Zielordner> <Ordner der Basis-Seiten> [Name …]
-# Benötigt Playwright für Python und Chrome/Chromium. Kasse läuft auf Port 8099, Terminzettel, Signatur, QM, Tasks, Dokumente, Telefon und Homepage auf 8098 (Vorschau-Server des Skripts).
-import os, time
+# Bildschirmfotos aller Seiten mit erfundenen Daten (Aufruf durch scripts/bildschirmfotos.sh): python3 scripts/bildschirmfotos-seiten.py <Zielordner> <Datenordner> [Name …]
+# Benötigt Playwright für Python und Chrome/Chromium. Die Vorschau-Server startet bildschirmfotos.sh.
+import datetime, json, os, time
 OUT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'docs/screenshots')
-B = 'file://' + (sys.argv[2] if len(sys.argv) > 2 else '/tmp/basis').rstrip('/') + '/'
-K = 'http://127.0.0.1:8099'
-M = 'http://127.0.0.1:8098'
+D = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else '/tmp/bilder-daten')   # Datenordner aus scripts/bildschirmfotos.sh
+B = 'file://' + str((D / 'seiten').resolve()) + '/'
+L = 'http://127.0.0.1:' + os.environ.get('BASIS_PORT', '8097')
+K = 'http://127.0.0.1:' + os.environ.get('KASSE_PORT', '8099')
+M = 'http://127.0.0.1:' + os.environ.get('MODUL_PORT', '8098')
+H = 'http://127.0.0.1:' + os.environ.get('HOMEPAGE_PORT', '8096')
+P = json.loads((D / 'patient.json').read_text()) if (D / 'patient.json').exists() else {}   # Links des Patienten (init-patient.php)
+F = 'http://127.0.0.1:' + os.environ.get('BRIEFKASTEN_PORT', '8095')
+# Augenblick der Vorschau (libfaketime in bildschirmfotos.sh): Der Browser bekommt dieselbe Uhrzeit wie die Server
+JETZT = time.time() + int(os.environ.get('BILDER_VERSATZ') or 0)
+TAG = time.strftime('%Y%m%d', time.localtime(JETZT))
 shots = [
-  ('anmelden', B+'anmelden.html', 1200, 640), ('start', B+'start.html', 1200, 760), ('einrichtung', B+'einrichtung.html', 1200, 1150),
-  ('starter', B+'starter.html', 1200, 1000), ('verbindungen', B+'verbindungen.html', 1200, 1250), ('updates', B+'updates.html', 1200, 700),
-  ('benutzer', B+'benutzer.html', 1200, 760), ('gruppen', B+'gruppen.html', 1200, 1250), ('konto', B+'konto.html', 1200, 1200),
-  ('zeiten', B+'zeiten.html', 1280, 1250), ('feiertage', B+'feiertage.html', 1280, 900), ('bereitschaftsdienst', B+'bereitschaftsdienst.html', 1280, 900),
-  ('aushang', B+'aushang.html', 1280, 1100), ('karten', B+'karten.html', 1280, 1100), ('patienten', B+'patienten.html', 1400, 1000),
-  ('kasse-start', K+'/kasse/', 1280, 860), ('kasse-vorgaenge', K+'/kasse/vorgaenge', 1280, 760), ('kasse-einstellungen', K+'/kasse/einstellungen', 1280, 1100),
+  # Basis: eigenständige Seiten aus bildschirmfotos.php (B), lebendige Seiten mit Skript (L)
+  ('anmelden', B+'anmelden.html', 1000, 760), ('start', L+'/', 1440, 920), ('einrichtung', B+'einrichtung.html', 1200, 1150),
+  ('starter', B+'starter.html', 1200, 820), ('verbindungen', B+'verbindungen.html', 1200, 1130), ('updates', B+'updates.html', 1200, 820),
+  ('benutzer', B+'benutzer.html', 1200, 820), ('gruppen', B+'gruppen.html', 1200, 1000), ('konto', B+'konto.html', 1200, 960),
+  ('zeiten', B+'zeiten-planer.html', 1440, 1250), ('feiertage', B+'feiertage.html', 1280, 900), ('bereitschaftsdienst', B+'bereitschaftsdienst.html', 1280, 900),
+  ('aushang', B+'aushang.html', 1280, 1000), ('karten', B+'karten.html', 1280, 900),
+  ('patienten', L+'/verwaltung/patienten?art=patient&id=5', 1440, 1000), ('patientenuebersicht', M+'/verwaltung/patienten?ansicht=uebersicht&id=1', 1440, 1040),
+  ('hausbesuche', L+'/verwaltung/hausbesuche', 1440, 1040), ('hausbesuche-handy', L+'/verwaltung/hausbesuche', 430, 932), ('recall', L+'/verwaltung/recall', 1440, 800),
+  # Kasse
+  ('kasse-start', K+'/kasse/', 1440, 900), ('kasse-vorgaenge', K+'/kasse/vorgaenge', 1440, 900), ('kasse-einstellungen', K+'/kasse/einstellungen', 1440, 1000),
   ('kasse-ablage', K+'/kasse/einstellungen#s-invoice_export', 1100, 900),
-  ('kasse-versand-mail', K+'/kasse/', 1280, 940), ('kasse-versand-post', K+'/kasse/', 1280, 940), ('kasse-sammelversand', K+'/kasse/', 1280, 940),
-  ('kasse-igel', K+'/kasse/', 1280, 1000), ('kasse-goae', K+'/kasse/', 1280, 1000), ('weg-der-rechnung', None, 1400, 690), ('architektur', None, 1600, 900),
-  ('terminzettel', M+'/terminzettel/', 1280, 1720), ('signatur-vorgaenge', M+'/signatur/', 1280, 900), ('signatur-pads', M+'/signatur/einstellungen', 1280, 1250), ('signatur-software', M+'/signatur/einstellungen', 1280, 1150),
+  ('kasse-versand-mail', K+'/kasse/', 1440, 900), ('kasse-versand-post', K+'/kasse/', 1440, 900), ('kasse-sammelversand', K+'/kasse/', 1440, 900),
+  ('kasse-igel', K+'/kasse/', 1440, 900), ('kasse-goae', K+'/kasse/', 1440, 1000), ('weg-der-rechnung', None, 1400, 690), ('architektur', None, 1600, 900),
+  ('terminzettel', M+'/terminzettel/', 1280, 1990),
+  ('signatur-vorgaenge', M+'/signatur/', 1440, 1080), ('signatur-pads', M+'/signatur/einstellungen', 1440, 1000), ('signatur-software', M+'/signatur/einstellungen', 1440, 900),
   ('signatur-editor', M+'/signatur/editor', 1440, 1000),
-  ('qm-lesemappe', M+'/qm/?als=carla', 1280, 820), ('qm-handbuch', M+'/qm/handbuch?d=2', 1440, 1000), ('qm-dokument', M+'/qm/dokument/2?als=carla', 1280, 900),
-  ('qm-editor', M+'/qm/dokument/2?bearbeiten=1', 1280, 1100), ('qm-import', M+'/qm/import', 1280, 860), ('qm-befragung', M+'/qm/befragung', 1280, 1500), ('qm-kuehlschrank', M+'/qm/kuehlschrank', 1440, 1500), ('qm-fehlerbuch', M+'/qm/fehler?e=700002', 1440, 1080),
-  ('tasks-start', M+'/tasks/?als=carla', 1280, 900), ('tasks-team', M+'/tasks/team', 1440, 900), ('tasks-geraete', M+'/tasks/geraete', 1280, 700), ('tasks-bestellung', M+'/tasks/bestellung?als=carla', 1280, 900), ('tasks-vorrat', M+'/tasks/vorrat?als=carla', 1280, 800), ('tasks-ablaeufe', M+'/tasks/ablaeufe?ablauf=1&als=carla', 1280, 900), ('tasks-raster', M+'/tasks/raster', 1440, 900),
-  ('personal-team', M+'/personal/team?id=1&reiter=vertrag', 1440, 1000), ('personal-fristen', M+'/personal/team?ansicht=fristen', 1280, 900), ('personal-urlaub', M+'/personal/urlaub', 1440, 1000), ('personal-dienstplan', M+'/personal/dienstplan', 1440, 1000), ('personal-start', M+'/personal/?als=carla', 1280, 900), ('personal-zeiten', M+'/personal/team?ansicht=zeiten', 1280, 800),
-  ('telefon-vorgaenge', M+'/telefon/', 1720, 1000), ('telefon-anfrage', M+'/telefon/?id=' + time.strftime('%Y%m%d') + '_101500_web-0a1b2c3d', 1720, 1000), ('telefon-email', M+'/telefon/?id=' + time.strftime('%Y%m%d') + '_104000_mail-0a1b2c3d4e5f', 1720, 1150), ('telefon-statistik', M+'/telefon/statistik', 1280, 1130),
-  ('telefon-anlage', M+'/telefon/anlage', 1280, 860), ('telefon-einstellungen', M+'/telefon/einstellungen?b=rufnummern', 1280, 900),
-  ('telefon-sprachablauf', M+'/telefon/sprachmenue', 1280, 1300), ('telefon-anrufe', M+'/telefon/anrufe', 1280, 800), ('telefon-rufgruppen', M+'/telefon/rufgruppen', 1280, 1000), ('telefon-tasten', M+'/telefon/einstellungen?b=tasten', 1440, 1000),
-  ('dokumente-start', M+'/dokumente/?id=1', 1720, 1100), ('dokumente-lesen', M+'/dokumente/?id=1', 1720, 1000), ('dokumente-ausgang', M+'/dokumente/ausgang?id=1', 1720, 1000), ('dokumente-einstellungen', M+'/dokumente/einstellungen', 1280, 900),
-  ('sono-start', M+'/sono/?id=3', 1440, 1000), ('sono-vergleich', M+'/sono/?id=3&vgl=2', 1440, 1000), ('sono-geraete', M+'/sono/einstellungen?g=1', 1280, 1250), ('sono-bausteine', M+'/sono/bausteine?art=abdomen', 1440, 1000),
-  ('fragebogen-start', M+'/fragebogen/', 1440, 1000), ('fragebogen-editor', M+'/fragebogen/vorlagen?id=1', 1440, 1000),
+  ('qm-lesemappe', M+'/qm/?als=carla', 1440, 820), ('qm-handbuch', M+'/qm/handbuch?d=2', 1440, 1000), ('qm-dokument', M+'/qm/dokument/2?als=carla', 1440, 1000),
+  ('qm-editor', M+'/qm/dokument/2?bearbeiten=1', 1440, 1100), ('qm-import', M+'/qm/import', 1440, 900), ('qm-befragung', M+'/qm/befragung', 1440, 1400),
+  ('qm-kuehlschrank', M+'/qm/kuehlschrank', 1440, 1500), ('qm-fehlerbuch', M+'/qm/fehler?e=700002', 1440, 1080),
+  ('tasks-start', M+'/tasks/?als=carla', 1440, 1040), ('tasks-team', M+'/tasks/team', 1440, 900), ('tasks-geraete', M+'/tasks/geraete', 1440, 760),
+  ('tasks-bestellung', M+'/tasks/bestellung?als=carla', 1280, 900), ('tasks-vorrat', M+'/tasks/vorrat?als=carla', 1440, 860),
+  ('tasks-ablaeufe', M+'/tasks/ablaeufe?ablauf=1&als=carla', 1280, 900), ('tasks-raster', M+'/tasks/raster', 1440, 900),
+  ('personal-team', M+'/personal/team?id=1&reiter=vertrag', 1440, 1000), ('personal-fristen', M+'/personal/team?ansicht=fristen', 1280, 900),
+  ('personal-urlaub', M+'/personal/urlaub', 1440, 1100), ('personal-dienstplan', M+'/personal/dienstplan', 1440, 1000), ('personal-start', M+'/personal/?als=carla', 1280, 900),
+  ('personal-zeiten', M+'/personal/team?ansicht=zeiten', 1280, 800), ('personal-bewerbungen', M+'/personal/team?ansicht=bewerbungen&b=1', 1440, 1000),
+  ('personal-lehrpraxis', M+'/personal/team?ansicht=lehrpraxis', 1440, 1000),
+  ('telefon-vorgaenge', M+'/telefon/', 1720, 1000), ('telefon-rezept', M+'/telefon/?id=' + TAG + '_103000_web-0a1b2c3e', 1720, 900),
+  ('telefon-anfrage', M+'/telefon/?id=' + TAG + '_101500_web-0a1b2c3d', 1720, 1000), ('telefon-email', M+'/telefon/?id=' + TAG + '_104000_mail-0a1b2c3d4e5f', 1720, 1480),
+  ('telefon-statistik', M+'/telefon/statistik', 1280, 1130), ('telefon-anlage', M+'/telefon/anlage', 1440, 900), ('telefon-einstellungen', M+'/telefon/einstellungen?b=rufnummern', 1440, 1000),
+  ('telefon-sprachablauf', M+'/telefon/sprachmenue', 1280, 1300), ('telefon-anrufe', M+'/telefon/anrufe', 1440, 830), ('telefon-rufgruppen', M+'/telefon/rufgruppen', 1280, 860),
+  ('telefon-tasten', M+'/telefon/einstellungen?b=tasten', 1440, 1000),
+  ('dokumente-start', M+'/dokumente/?id=1', 1720, 1150), ('dokumente-lesen', M+'/dokumente/?id=1', 1720, 1000), ('dokumente-antwort', M+'/dokumente/?id=9&antwort=1', 1720, 1100),
+  ('dokumente-mitteilen', M+'/dokumente/vidieren?id=4', 1720, 1180), ('dokumente-fristen', M+'/dokumente/?bereich=frist&id=17', 1720, 1000), ('dokumente-emails', M+'/dokumente/emails?als=carla', 1720, 950),
+  ('dokumente-ausgang', M+'/dokumente/ausgang?id=1', 1720, 1000), ('dokumente-merkblaetter', M+'/dokumente/merkblaetter', 1440, 900), ('dokumente-einstellungen', M+'/dokumente/einstellungen', 1280, 900),
+  ('sono-start', M+'/sono/?id=3', 1440, 1100), ('sono-vergleich', M+'/sono/?id=3&vgl=2', 1440, 1000), ('sono-geraete', M+'/sono/einstellungen?g=1', 1280, 1250),
+  ('sono-bausteine', M+'/sono/bausteine?art=abdomen', 1440, 1000),
+  ('fragebogen-start', M+'/fragebogen/', 1440, 1000), ('fragebogen-warnzeichen', M+'/fragebogen/?warn=1', 1440, 1000), ('fragebogen-editor', M+'/fragebogen/vorlagen?id=1', 1440, 1200),
   ('fragebogen-scores', M+'/fragebogen/scores', 1440, 1000), ('fragebogen-score-editor', M+'/fragebogen/vorlagen?art=scores&score=1', 1440, 1000),
+  ('fragebogen-handy', P.get('bogen'), 390, 844), ('fragebogen-tablet', P.get('tablet'), 1024, 768),
+  ('homepage-stellen', H+'/stellen/', 1000, 850), ('homepage-bewerbung', H+'/stellen/', 1000, 1400),
   ('homepage-mitteilungen', M+'/homepage/', 1440, 900), ('homepage-anfrage', None, 1440, 1100), ('homepage-oeffnungszeiten', M+'/homepage/oeffnungszeiten', 1440, 1100),
 ]
 
@@ -110,12 +136,14 @@ MODULE = [('Kasse', 'Karte, bar, Überweisung, Rechnungen aus T2med, IGeL/GOÄ')
           ('Signatur', 'Unterschriften am Pad, PDF in die Akte'), ('Sono', 'Ultraschall: Warteliste, Bilder, Befund aus Bausteinen'),
           ('Qualitätsmanagement', 'QM-Handbuch, vidieren, Lesebestätigung'),
           ('Aufgaben', 'Abhaklisten, Team-Tafel, Gerätebuch, Bestellung, Vorrat'), ('Personal', 'Akte, Gehalt, Zeiterfassung, Urlaub, Dienstplan'),
-          ('Fragebogen', 'Fragebögen aufs Handy der Patienten, Antworten in die Akte'), ('Telefon', 'Telefonanlage, Sprachmenü, Anliegen als Text'),
-          ('Dokumente', 'Posteingang für Fax und Scans, Fax senden'), ('Homepage', 'Mitteilungen und Öffnungszeiten auf die Homepage')]
-BASIS = ['Eine Anmeldung, Passkeys, OTP für Admins', 'Benutzer, Gruppen, Rechte je Modul', 'Firewall und Netzwerk', 'Verbindungen: T2med, E-Mail, SMS, NAS',
-         'Öffnungszeiten, Feiertage, Bereitschaftsdienst', 'Drucker und virtuelle Drucker', 'Verschlüsselte Sicherung auf dem NAS', 'Updates je Teil, stabil oder beta']
+          ('Fragebogen', 'Fragebögen aufs Handy der Patienten, Antworten in die Akte'), ('Telefon', 'Telefonanlage, Sprachmenü, Anliegen als Text, Fenster „Anruf“'),
+          ('Dokumente', 'Posteingang für Fax, Scan, E-Mail und KIM, Antwort auf dem Fax'), ('Homepage', 'Mitteilungen, Öffnungszeiten, Online-Anfragen und Stellen')]
+BASIS = ['Verzeichnis: Patienten, Wünsche und Einwilligungen', 'Patientenübersicht: alles Offene auf einer Seite', 'Recall: an Vorsorge und Impfung erinnern', 'Hausbesuche am PC und am Handy',
+         'Öffnungszeiten, Urlaub, Vertretung, Feiertage', 'Eine Anmeldung, Passkeys, Mitarbeiterkarte', 'Benutzer, Gruppen, Rechte je Modul', 'Verbindungen: T2med, E-Mail, KIM, SMS, NAS',
+         'Drucker und virtuelle Drucker', 'Firewall und Netzwerk', 'Verschlüsselte Sicherung auf dem NAS', 'Updates je Teil, stabil oder beta']
 def architektur_html():
-    kachel = lambda t, z, k: f'<div class="k {k}"><b>{t}</b><span>{z}</span></div>' if z else f'<div class="k {k}"><span>{t}</span></div>'
+    fest = lambda s: s.replace('E-Mail', '<span style="white-space:nowrap">E-Mail</span>')   # nie am Bindestrich umbrechen
+    kachel = lambda t, z, k: f'<div class="k {k}"><b>{t}</b><span>{fest(z)}</span></div>' if z else f'<div class="k {k}"><span>{fest(t)}</span></div>'
     mod = ''.join(kachel(t, z, 'm') for t, z in MODULE)
     bas = ''.join(kachel(t, '', 'b') for t in BASIS)
     return ('<html><head><meta charset="utf-8"><style>body{margin:0;background:#f4f7f6;font-family:Inter,"DejaVu Sans",sans-serif;color:#1f2d2a}'
@@ -132,32 +160,24 @@ def architektur_html():
             f'<div class="box"><h2>Basis (einmal für alle Module)</h2><div class="ks">{bas}</div></div>'
             '<div class="vm">Praxisserver: virtuelle Maschine mit Ubuntu Server 26.04 LTS – mindestens 2 Kerne, 4 GB, 50 GB; empfohlen 4 Kerne, 8 GB, 200 GB</div></div>'
             '<div class="stack"><div class="box"><h2>Arbeitsplätze</h2><div class="stack">'
-            + kachel('Praxisherz-Agent', 'ein Programm je PC: Starter für T2med, Zertifikat, virtuelle Drucker, „Akte öffnen“', 'p')
+            + kachel('Praxisherz-Agent', 'ein Programm je PC: Aufruf aus T2med, virtuelle Drucker, „Akte öffnen“, Fenster „Anruf“', 'p')
             + kachel('T2med', 'startet Kasse, Signatur, Sono, Fragebogen und Telefon mit dem aktuellen Patienten', 'p')
             + '</div></div><div class="box"><h2>Updates und Lizenz</h2><div class="stack">'
-            + kachel('Signierte Releases', 'Sicherung vor jedem Update, Rücksprung bei Fehlern', 'b')
+            + kachel('Geprüfte Updates', 'mit Sicherung vorher, bei einem Fehler zurück auf den alten Stand', 'b')
             + kachel('Lizenzserver', 'Lizenzschlüssel, monatliche Prüfung, Updates nur mit gültigem Schlüssel', 'b')
             + '</div></div></div></div></div></body></html>')
 JS = {
-  'dokumente-lesen': "document.querySelector('.dk-dokkopf [data-dk-lesen]')?.click()",
+  'dokumente-lesen': "document.querySelector('.dk-dokkopf [data-dk-lesen]')?.click();scrollTo(0,0)",
   # Scores: erfundenen Patienten von Hand wählen (liegt im sessionStorage des Tabs), damit Angaben und Verlauf zu sehen sind
-  'fragebogen-scores': "if(!(Praxisherz.patient.lesen()||{}).quelle){const p={vorname:'Max',nachname:'Mustermann',name:'Max Mustermann',geburtsdatum:'1950-04-01',quelle:'hand'};sessionStorage.setItem('sc-patient',JSON.stringify({...p,geschlecht:'m'}));Praxisherz.patient.waehlen(p);location.reload()}",
-  # Startseite: das Bild entsteht ohne laufende Module; erfundene Meldungen in derselben Form wie core.js (heuteZeile)
-  'start': """(()=>{const z=(ziel,klasse,modul,titel,text)=>{const li=document.createElement('li');li.className='hz '+klasse;const a=document.createElement('a');a.href='#';
-    const i=document.createElement('span');i.className='u-ico';const s=document.querySelector('.menu-app[data-hinweise="/'+modul+'"] svg.ico');if(s)i.appendChild(s.cloneNode(true));
-    const m=document.createElement('span');m.className='u-text';const t=document.createElement('strong');t.textContent=titel;const k=document.createElement('small');k.textContent=text;m.append(t,k);a.append(i,m);li.append(a);
-    document.querySelector('#heute-'+ziel+' ul').prepend(li)};
-    document.querySelectorAll('#heute .hz-leer').forEach(e=>{if(/geladen/.test(e.textContent))e.hidden=true});
-    z('wichtig','err','telefon','1 dringendes Anliegen','Rückruf gewünscht');z('tun','','kasse','2 offene Rechnungen','zusammen 118,86 €');z('tun','','dokumente','3 Dokumente im Posteingang','1 Fax, 2 Scans')})()""",
-  'terminzettel': "document.querySelectorAll('main p.fehler').forEach(e=>{if(/Bondrucker/.test(e.textContent))e.remove()});document.querySelectorAll('details.fold').forEach((d,i)=>{if(i<2)d.open=true})",
+  'fragebogen-scores': "if(!(Praxisherz.patient.lesen()||{}).quelle){const p={vorname:'Max',nachname:'Mustermann',name:'Max Mustermann',geburtsdatum:'1970-04-01',quelle:'hand'};sessionStorage.setItem('sc-patient',JSON.stringify({...p,geschlecht:'m'}));Praxisherz.patient.waehlen(p);location.reload()}",
+  'terminzettel': "document.querySelectorAll('main details.fold').forEach(d=>{d.open=/Kalender-QR|Absage|Urlaube/.test(d.querySelector('summary').textContent)})",
   'signatur-pads': "document.querySelectorAll('main details').forEach(d=>{d.open=/Unterschriftenpads/.test(d.querySelector('summary').textContent)})",
   # Die Einstellungen zeigen immer einen Bereich: links den gewünschten wählen
-  'signatur-software': "[...document.querySelectorAll('.einst-nav button, .einst-nav a')].find(b=>/Pad-Software/.test(b.textContent))?.click();document.querySelectorAll('main details').forEach(d=>{d.open=/Pad-Software/.test(d.querySelector('summary').textContent)})",
+  'signatur-software': "[...document.querySelectorAll('.einst-nav button, .einst-nav a')].find(b=>/Pad-Software/.test(b.textContent))?.click();document.querySelectorAll('main details').forEach(d=>{d.open=/Pad-Software/.test(d.querySelector('summary').textContent);if(/Unterschriftenpads/.test(d.querySelector('summary').textContent))d.hidden=true})",
 }
 VERSAND = {'kasse-versand-mail', 'kasse-versand-post', 'kasse-sammelversand'}
-async def versand_an(route):
+async def versand_an(route, zuerst='mail'):
     # Vorschau ohne Letterxpress und E-Mail-Verbindung: Antworten der API so ändern, als wären beide eingerichtet (Testmodus).
-    import json
     try: aktion = json.loads(route.request.post_data or '{}').get('action')
     except ValueError: aktion = None
     antwort = await route.fetch()
@@ -168,9 +188,12 @@ async def versand_an(route):
         d['letter'] = {**(d.get('letter') or {}), 'enabled': True, 'mode': 'test'}; d['versand'] = stand
         for r in d.get('invoices') or []:
             r['postable'] = True; r.setdefault('letter', {}).update(postable=True, locked=False)
+            r['versand'] = {'gespeichert': True, 'weg': zuerst, 'duplikat': zuerst == 'post', 'passwort': 'sms' if zuerst == 'mail' else '',
+                            'email': 'max.mustermann@example.org', 'handy': '0170 1234567'}   # Karte oben und Liste links nennen denselben Weg
     if aktion == 'open_inbox':
         d['letter'] = {'enabled': True, 'mode': 'test'}; d['versand'] = stand; d.setdefault('rights', {})['letter'] = True
         wege = [{'weg': 'mail', 'duplikat': False}, {'weg': 'post', 'duplikat': True}]
+        if zuerst == 'post': wege.reverse()
         for i, r in enumerate(d.get('items') or []): r['versand'] = wege[i % 2]
     if aktion == 'processed': d.setdefault('rights', {})['letter'] = True
     await route.fulfill(response=antwort, json=d)
@@ -186,6 +209,62 @@ async def versand_bild(pg, name):
             await f.evaluate("(()=>{const fs=[...document.querySelectorAll('.invoice-line input')].filter(i=>i.offsetParent&&/email|tel|text/.test(i.type));"
                              "const set=(i,v)=>{i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}))};if(fs[0])set(fs[0],'max.mustermann@example.org');if(fs[1])set(fs[1],'0170 1234567')})()")
     await pg.wait_for_timeout(1000)
+async def modul_antwort(route):
+    """Startseite der Basis: Hinweise und Aufträge der Module aus der Modul-Vorschau, angemeldet ist Carla (MFA)."""
+    u = urllib.parse.urlsplit(route.request.url)
+    if u.path.split('/')[1] in ('qm', 'personal'): return await route.fulfill(json={'hinweise': []})   # sonst wird das Bild zu lang
+    ziel = (K if u.path.startswith('/kasse/') else M) + u.path + '?' + (u.query + '&' if u.query else '') + 'als=carla'
+    await route.fulfill(response=await route.fetch(url=ziel))
+async def eingerichtet(route):
+    """Kasse wie nach abgeschlossener Einrichtung: keine rote Zahl an „Einstellungen“ (SumUp und T2med laufen in der Vorschau nur im Testmodus)."""
+    if 'setup_count' not in (route.request.post_data or ''): return await route.fallback()
+    antwort = await route.fetch(); d = await antwort.json()
+    await route.fulfill(response=antwort, json={**d, 'count': 0})
+async def auf(pg, auswahl, warten=600):
+    await pg.locator(auswahl).first.click(); await pg.mouse.move(2, 2)
+    await pg.evaluate('scrollTo(0, 0)'); await pg.wait_for_timeout(warten)
+async def bogen_waehlen(pg):
+    """Fragebogen: Patient aus dem Verzeichnis und zwei Bögen gewählt."""
+    await pg.locator('#fb-patient input[type=search], #fb-patient input').first.fill('Mustermann'); await pg.wait_for_timeout(1200)
+    await pg.locator('#fb-patient').get_by_text('Mustermann, Max').first.click(); await pg.wait_for_timeout(1200)
+    for i in (0, 1): await pg.locator('.fb-kachel input[type=checkbox]:visible').nth(i).check()
+    await pg.mouse.move(2, 2); await pg.evaluate('scrollTo(0, 0)'); await pg.wait_for_timeout(500)
+async def vertrag_waehlen(pg):
+    """Signatur: Patientin aus dem Verzeichnis, Vorlage und Pad gewählt."""
+    await pg.locator('#n-phwahl input').first.fill('Musterfrau'); await pg.wait_for_timeout(1200)
+    await pg.locator('#n-phwahl').get_by_text('Musterfrau, Erika').first.click(); await pg.wait_for_timeout(1200)
+    await pg.locator('.us-korb select').first.select_option(index=1)
+    await pg.mouse.move(2, 2); await pg.evaluate('scrollTo(0, 0)'); await pg.wait_for_timeout(1500)
+async def bogen_handy(pg):
+    """Aufnahmebogen am Handy des Patienten: Geburtsdatum, dann bis zu den Erkrankungen, zwei angekreuzt (abgeschickt wird nichts)."""
+    await pg.locator('input[type=date]').fill('1970-04-01'); await pg.get_by_role('button', name='Beginnen').click(); await pg.wait_for_timeout(600)
+    await pg.locator('main textarea').first.fill('Husten seit zwei Wochen'); await pg.get_by_role('button', name='Weiter').click(); await pg.wait_for_timeout(600)
+    for t in ('Bluthochdruck', 'Asthma'): await pg.get_by_text(t).first.click()
+    await pg.wait_for_timeout(400); await pg.evaluate('scrollTo(0, 0)')
+async def daten_tablet(pg):
+    """„Daten prüfen“ am Tablet der Anmeldung: Geburtsdatum eingeben, dann die Seite „Stimmen Ihre Daten?“."""
+    await pg.get_by_text('Kurze Prüfung Ihrer Daten für').wait_for(timeout=20000)
+    for name, wert in (('Tag', '01'), ('Monat', '04'), ('Jahr', '1970')): await pg.get_by_label(name).fill(wert)
+    await pg.get_by_role('button', name='Das bin ich').click()
+    await pg.get_by_role('heading', name='Stimmen Ihre Daten?').wait_for(); await pg.wait_for_timeout(500)
+async def bewerben(pg):
+    """Formular der Stellenliste auf der erfundenen Homepage ausfüllen (abgeschickt wird nichts)."""
+    await pg.get_by_label('Bewerbung schicken: Famulatur').click(); await pg.wait_for_timeout(800)
+    for feld, wert in (('vorname', 'Lena'), ('nachname', 'Beispiel'), ('email', 'lena@example.org'), ('telefon', '0170 0000000'), ('uni', 'Universität Musterstadt'), ('semester', '7'),
+                       ('adresse', 'Beispielweg 1, 12345 Musterstadt'), ('ziele', 'Sicherer im Ultraschall werden')): await pg.fill(f'[name={feld}]', wert)
+    await pg.locator('[name=famulatur]').select_option(index=1)
+    for i in (2, 3): await pg.locator('.ph-bw-woche').nth(i).click()
+    await pg.wait_for_timeout(400)
+# Klicks und Eingaben vor der Aufnahme (Name → Schritte)
+AKTIONEN = {
+  'fragebogen-handy': bogen_handy, 'fragebogen-tablet': daten_tablet, 'homepage-bewerbung': bewerben,
+  'telefon-email': lambda pg: auf(pg, 'button:has-text("Antworten"), summary:has-text("Antworten"), a:has-text("Antworten")'),
+  'signatur-vorgaenge': vertrag_waehlen,
+  'kasse-einstellungen': lambda pg: auf(pg, '.einst-nav >> text=Versand'),
+  'fragebogen-start': bogen_waehlen,
+  'dokumente-antwort': lambda pg: auf(pg, 'button:has-text("Medikation wie bisher")', 1500),
+  'dokumente-mitteilen': lambda pg: auf(pg, 'summary:has-text("Mitteilen")'),
+}
 async def main():
     only = sys.argv[3:]
     OUT.mkdir(parents=True, exist_ok=True)
@@ -193,39 +272,47 @@ async def main():
         chrome = next(c for c in ('/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser') if os.path.exists(c))
         # Deutsche Oberfläche des Browsers: Datumsfelder TT.MM.JJJJ, „Datei auswählen“
         b = await p.chromium.launch(executable_path=chrome, args=['--no-proxy-server', '--no-sandbox', '--lang=de-DE'], env={**os.environ, 'LANG': 'de_DE.UTF-8', 'LANGUAGE': 'de', 'LC_ALL': 'de_DE.UTF-8'})
-        for name, url, w, h in shots:
-            if only and name not in only: continue
-            pg = await b.new_page(viewport={'width': w, 'height': h}, locale='de-DE')
-            if name in VERSAND: await pg.route('**/api.php', versand_an)
-            if name == 'homepage-anfrage':
-                await pg.goto(anfrage_seite()); await pg.wait_for_timeout(500); await anfrage_ausfuellen(pg)
-                await pg.screenshot(path=str(OUT / (name + '.png'))); await pg.close(); print(name); continue
-            if name in ('weg-der-rechnung', 'architektur'):
-                await pg.set_content(wege_html() if name == 'weg-der-rechnung' else architektur_html()); await pg.wait_for_timeout(500)
-                await pg.screenshot(path=str(OUT / (name + '.png')), full_page=True); await pg.close(); print(name); continue
-            await pg.goto(url, wait_until='networkidle'); await pg.wait_for_timeout(1500)
-            if name in ('kasse-igel', 'kasse-goae'):
-                await pg.click('#free-entry'); await pg.wait_for_timeout(1500)
-                f = next(x for x in pg.frames if 'kassieren' in x.url)
-                if name == 'kasse-igel':
-                    boxen = pg.frame_locator('iframe').locator('#services input[type=checkbox]'); await boxen.nth(1).check(); await boxen.nth(2).check()
+        platz = asyncio.Semaphore(4)   # vier Seiten gleichzeitig
+
+        async def bild(name, url, w, h):
+            async with platz:
+                handy = {'is_mobile': True, 'has_touch': True, 'device_scale_factor': 2} if w < 760 else {}
+                pg = await b.new_page(viewport={'width': w, 'height': h}, locale='de-DE', timezone_id='Europe/Berlin', **handy)
+                if os.environ.get('BILDER_VERSATZ'): await pg.clock.install(time=datetime.datetime.fromtimestamp(JETZT, datetime.timezone.utc))
+                if url and url.startswith(L): await pg.route(re.compile(re.escape(L) + '/(kasse|terminzettel|signatur|qm|tasks|personal|fragebogen|telefon|dokumente|sono|homepage)/'), modul_antwort)
+                if name in VERSAND: await pg.route('**/api.php', lambda r: versand_an(r, 'post' if name == 'kasse-versand-post' else 'mail'))
+                if url and url.startswith(K): await pg.route('**/api.php', eingerichtet)
+                if name == 'homepage-anfrage':
+                    await pg.goto(anfrage_seite()); await pg.wait_for_timeout(500); await anfrage_ausfuellen(pg)
+                    await pg.screenshot(path=str(OUT / (name + '.png'))); await pg.close(); print(name); return
+                if name in ('weg-der-rechnung', 'architektur'):
+                    await pg.set_content(wege_html() if name == 'weg-der-rechnung' else architektur_html()); await pg.wait_for_timeout(500)
+                    await pg.screenshot(path=str(OUT / (name + '.png')), full_page=True); await pg.close(); print(name); return
+                await pg.goto(url, wait_until='networkidle'); await pg.wait_for_timeout(1500)
+                if name in ('kasse-igel', 'kasse-goae'):
+                    await pg.click('#free-entry'); await pg.wait_for_timeout(1500)
+                    f = next(x for x in pg.frames if 'kassieren' in x.url)
+                    if name == 'kasse-igel':
+                        boxen = pg.frame_locator('iframe').locator('#services input[type=checkbox]'); await boxen.nth(1).check(); await boxen.nth(2).check()
+                    else:
+                        await f.evaluate("document.getElementById('manage-toggle').click()"); await pg.wait_for_timeout(1500)
+                        await f.fill('#service-label', 'Ultraschall Schilddrüse'); await f.evaluate("document.getElementById('goae-fields').open=true")
+                        await f.fill('#service-goae', '410'); await pg.wait_for_timeout(1200)
+                        await f.get_by_text('Einfachsatz und Rahmen übernehmen').click(); await pg.wait_for_timeout(600)
+                        await f.fill('#service-target', '30,00'); await f.dispatch_event('#service-target', 'input'); await pg.wait_for_timeout(900)
+                        await f.evaluate("document.querySelector('label[for=service-base]').scrollIntoView({block:'start'});document.getElementById('service-target').blur()")
+                    await pg.wait_for_timeout(700)
+                if name in JS: await pg.evaluate(JS[name]); await pg.wait_for_timeout(1200)
+                if name in VERSAND: await versand_bild(pg, name)
+                if name in AKTIONEN: await AKTIONEN[name](pg)
+                if name == 'kasse-ablage':
+                    await pg.evaluate("document.querySelectorAll('details').forEach(d=>{if(d.querySelector('#s-invoice_export')||d.id==='s-invoice_export')d.open=true})")
+                    await pg.evaluate("(()=>{const c=document.querySelector('#s-invoice_export input[type=checkbox]'); if(c&&!c.checked){c.click();}})()"); await pg.evaluate("(()=>{const s=document.querySelector('#s-invoice_export select[name=when]'); if(s){s.value='received'; s.dispatchEvent(new Event('change',{bubbles:true}));}})()"); await pg.wait_for_timeout(600)
+                    await pg.evaluate("location.hash = 's-invoice_export'"); await pg.wait_for_timeout(300)
+                    loc = pg.locator('#s-invoice_export'); await loc.scroll_into_view_if_needed(); await loc.screenshot(path=str(OUT / (name + '.png')))
                 else:
-                    await f.evaluate("document.getElementById('manage-toggle').click()"); await pg.wait_for_timeout(1500)
-                    await f.fill('#service-label', 'Ultraschall Schilddrüse'); await f.evaluate("document.getElementById('goae-fields').open=true")
-                    await f.fill('#service-goae', '410'); await pg.wait_for_timeout(1200)
-                    await f.get_by_text('Einfachsatz und Rahmen übernehmen').click(); await pg.wait_for_timeout(600)
-                    await f.fill('#service-target', '30,00'); await f.dispatch_event('#service-target', 'input'); await pg.wait_for_timeout(900)
-                    await f.evaluate("document.getElementById('service-base').scrollIntoView({block:'start'})")
-                await pg.wait_for_timeout(700)
-            if name in JS: await pg.evaluate(JS[name]); await pg.wait_for_timeout(1200)
-            if name in VERSAND: await versand_bild(pg, name)
-            if name == 'kasse-ablage':
-                await pg.evaluate("document.querySelectorAll('details').forEach(d=>{if(d.querySelector('#s-invoice_export')||d.id==='s-invoice_export')d.open=true})")
-                await pg.evaluate("(()=>{const c=document.querySelector('#s-invoice_export input[type=checkbox]'); if(c&&!c.checked){c.click();}})()"); await pg.evaluate("(()=>{const s=document.querySelector('#s-invoice_export select[name=when]'); if(s){s.value='received'; s.dispatchEvent(new Event('change',{bubbles:true}));}})()"); await pg.wait_for_timeout(600)
-                await pg.evaluate("location.hash = 's-invoice_export'"); await pg.wait_for_timeout(300)
-                loc = pg.locator('#s-invoice_export'); await loc.scroll_into_view_if_needed(); await loc.screenshot(path=str(OUT / (name + '.png')))
-            else:
-                await pg.screenshot(path=str(OUT / (name + '.png')), full_page=False)
-            await pg.close(); print(name)
+                    await pg.screenshot(path=str(OUT / (name + '.png')), full_page=False)
+                await pg.close(); print(name)
+        await asyncio.gather(*(bild(*s) for s in shots if not only or s[0] in only))
         await b.close()
 asyncio.run(main())

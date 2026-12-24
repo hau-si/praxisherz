@@ -57,6 +57,8 @@ Alle Bilder zeigen erfundene Beispieldaten (Praxis Beispiel, example.org); neu e
 
 ![Anmeldung](docs/screenshots/anmelden.png)
 
+**Startseite:** „Jetzt wichtig“, wer fehlt und wer wo arbeitet, und was zu tun ist – Aufträge und Nachrichten aus dem Team lassen sich gleich dort abhaken.
+
 **Übersicht und Menü:** Die Seitenleiste von Praxisherz führt zu den Anwendungen und (für Admins) zu Praxis und Einrichtung; oben steht „Mein Konto“ mit dem Anmeldenamen. Die Suche darüber (Strg + K) findet Seiten und einzelne Einstellungen auch mit eigenen Worten, z. B. „Sichtschutz“ oder „Töne“; mit dem Recht auf das Verzeichnis auch Patienten (ab drei Buchstaben, mit Geburtsdatum) – Enter öffnet die Übersicht des Patienten. Die Anwendungen lassen sich per Ziehen sortieren, die Gruppen einklappen (gemerkt im Browser). Auch die Seiten der Module erscheinen im selben Rahmen.
 
 ![Start](docs/screenshots/start.png)
@@ -91,11 +93,23 @@ Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder ei
 
 **Recall (Praxis → Recall):** Patienten an Impfung, Vorsorge oder Kontrolle erinnern – vorgemerkt über eine Liste aus T2med oder einzeln, verschickt erst nach Klick, nur mit Einwilligung und langsam über eine Warteliste mit einstellbarer Grenze. Jede Nachricht lässt sich mit einem Klick abbestellen.
 
+![Recall](docs/screenshots/recall.png)
+
 **Hausbesuche (Praxis → Hausbesuche):** Alle Besuche in einer Liste – heute, diese Woche, noch ohne Tag, Routine –, zusammengefasst nach Heim und Ort und in der Reihenfolge der Fahrt. Vorgemerkt mit einem Klick am Anliegen im Telefon, am Dokument oder in der Patientenübersicht. Unterwegs am Handy abhaken, anrufen, die Karte öffnen (nur mit der Adresse, nie mit dem Namen) und der Anmeldung eine Aufgabe hinterlassen. Regelmäßige Besuche kommen von selbst wieder.
+
+![Hausbesuche](docs/screenshots/hausbesuche.png)
+
+Dieselbe Liste unterwegs am Handy:
+
+<img src="docs/screenshots/hausbesuche-handy.png" alt="Hausbesuche am Handy" width="300">
 
 **Patienten (Praxis → Verzeichnis):** Ein Verzeichnis für alle Module – Telefonbuch mit festen Nummern wie Apotheken und Labor, die Patienten aus einer Liste von T2med, Handy und E-Mail, dazu die Wünsche des Patienten für Rechnungen und Dokumente und die Einwilligung in den Versand per E-Mail. Ruft eine bekannte Nummer an, steht der Name am Telefon. „Wer darf Auskunft bekommen?“: Angehörige, Betreuer oder Pflegedienst mit Umfang und Gültigkeit eintragen, am Pad unterschreiben lassen oder das unterschriebene PDF hochladen; die Patientenkarte zeigt sie, und ruft eine dieser Personen an, steht am Telefon, für wen.
 
 ![Patienten](docs/screenshots/patienten.png)
+
+**Patientenübersicht:** Ein Klick auf „Übersicht“ an der Patientenkarte zeigt alles, was in den Modulen zu diesem Patienten offen ist, was zuletzt war und die Notizen des Teams. Während eines Anrufs steht oben, dass er gerade am Telefon ist.
+
+![Patientenübersicht](docs/screenshots/patientenuebersicht.png)
 
 **Praxisaushang:** Zu Urlaub, Fortbildung und Schließungen entsteht aus einer Vorlage mit Platzhaltern ein Aushang als PDF, mit Vertretungspraxen und Notfallnummern; auf Wunsch druckt Praxisherz ihn einige Öffnungstage vorher von selbst.
 
@@ -179,6 +193,10 @@ Patientenbefragung im QM: Ergebnis nach Quartalen, Ziele mit Ampel, Maßnahmen:
 
 ![QM-Patientenbefragung](docs/screenshots/qm-befragung.png)
 
+Kühlschrank im QM: Temperaturen kommen vom Messgerät per E-Mail oder als Datei, Abweichungen werden beantwortet, der Monatsnachweis entsteht von selbst:
+
+![QM-Kühlschrank](docs/screenshots/qm-kuehlschrank.png)
+
 Fehler, Beinahefehler und Beschwerden im QM: eintragen, besprechen, etwas ändern:
 
 ![QM-Fehler und Beschwerden](docs/screenshots/qm-fehlerbuch.png)
@@ -217,11 +235,29 @@ Fehler, Beinahefehler und Beschwerden im QM: eintragen, besprechen, etwas änder
 
 ![Personal-Dienstplan](docs/screenshots/personal-dienstplan.png)
 
+**Personal – Bewerbungen und Lehrpraxis:** Bewerbungen von der Homepage oder von Hand, mit Vorlagen für jeden Schritt von der Eingangsbestätigung bis zur Zusage. Die Lehrpraxis zeigt Blockpraktikum, Famulatur und PJ als Jahreskalender mit freien Wochen und Anfragen.
+
+![Personal-Bewerbungen](docs/screenshots/personal-bewerbungen.png)
+
+![Personal-Lehrpraxis](docs/screenshots/personal-lehrpraxis.png)
+
 **Fragebogen:** Patienten füllen Fragebögen am eigenen Handy aus – ein Abschnitt je Seite, Unterschrift mit dem Finger. Die Praxis gibt den QR-Code mit einem Klick aus (Bondrucker, Unterschriftenpad, SMS oder E-Mail); die Antworten sind auf dem Handy verschlüsselt und kommen als PDF mit Akteneintrag in T2med. Eigene Fragebögen entstehen aus Bausteinen, mit Folgefragen, Punktwerten und Sprachfassungen.
 
 ![Fragebogen](docs/screenshots/fragebogen-start.png)
 
 ![Fragebogen-Editor](docs/screenshots/fragebogen-editor.png)
+
+So sieht der Patient den Fragebogen am Handy:
+
+<img src="docs/screenshots/fragebogen-handy.png" alt="Fragebogen am Handy" width="300">
+
+**Warnzeichen:** Kreuzt ein Patient etwas an, das nicht warten kann, steht der Fragebogen rot ganz oben, bis ihn jemand gesehen hat.
+
+![Fragebogen-Warnzeichen](docs/screenshots/fragebogen-warnzeichen.png)
+
+**„Stimmen Ihre Daten?“ am Tablet:** Handynummer und E-Mail prüfen lassen, Einwilligung in Nachrichten gleich unterschreiben.
+
+![Daten prüfen am Tablet](docs/screenshots/fragebogen-tablet.png)
 
 **Scores:** Für die Sprechstunde – Score suchen, ausfüllen, das Ergebnis rechnet mit; Verlauf je Patient, Ablage als Akteneintrag in T2med. 51 Scores sind mitgeliefert, aber ausgeschaltet (ohne Gewähr; erst prüfen, dann einschalten); eigene legt die Praxis im Editor an oder übernimmt sie als Datei.
 
@@ -251,6 +287,10 @@ Fehler, Beinahefehler und Beschwerden im QM: eintragen, besprechen, etwas änder
 
 ![Telefon-Vorgänge](docs/screenshots/telefon-vorgaenge.png)
 
+**Telefon – „SMS: Rezept ist fertig“:** Bei einem Rezeptwunsch schickt ein Klick die fertige Nachricht und erledigt das Anliegen; der Text steht vorher darunter.
+
+![SMS: Rezept ist fertig](docs/screenshots/telefon-rezept.png)
+
 **Telefon – Statistik:** Anrufe je Tag, gewählte Anliegen, angenommene Anrufe und Wartezeit, dazu die Zeiten, in denen am meisten angerufen wird. Gespeichert werden nur Zeitpunkte und Anliegen, keine Nummern oder Namen.
 
 ![Telefon-Statistik](docs/screenshots/telefon-statistik.png)
@@ -268,6 +308,10 @@ Fehler, Beinahefehler und Beschwerden im QM: eintragen, besprechen, etwas änder
 **Telefon – Anrufe:** Wer wartet, wer telefoniert, welches Telefon klingelt – mit Namen aus dem Verzeichnis und „Akte“, darunter die letzten Anrufer; eine Nummer wählt man per Klick über das eigene Telefon.
 
 ![Telefon-Anrufe](docs/screenshots/telefon-anrufe.png)
+
+**Fenster „Anruf“ am PC:** Der Praxisherz-Agent zeigt, wer gerade anruft und wer zuletzt angerufen hat; Annehmen, Auflegen, Akte und Übersicht mit einem Klick (Bild: Fenster unter Linux).
+
+<img src="docs/screenshots/telefon-anruf.png" alt="Fenster Anruf am PC" width="480">
 
 **Telefon – Rufgruppen:** Welche Telefone bei Taste 1 (Normal) und Taste 9 (ROT: Krankenhäuser, Rettungsdienst, Kollegen) klingeln; ein Klick meldet ein Telefon an oder ab.
 
@@ -289,6 +333,26 @@ Fehler, Beinahefehler und Beschwerden im QM: eintragen, besprechen, etwas änder
 
 ![Dokumente im Lesemodus](docs/screenshots/dokumente-lesen.png)
 
+**Dokumente – auf dem Fax antworten:** Die Antwort steht direkt auf dem Fax und geht mit einem Klick zurück.
+
+![Antwort auf dem Fax](docs/screenshots/dokumente-antwort.png)
+
+**Dokumente – Befund mitteilen:** Dem Patienten Bescheid geben, per SMS oder E-Mail mit festen Texten ohne Befund.
+
+![Befund mitteilen](docs/screenshots/dokumente-mitteilen.png)
+
+**Dokumente – Anfragen mit Frist:** Anfragen von Kasse, Versicherung oder Amt mit dem Tag, bis zu dem sie beantwortet sein müssen.
+
+![Anfragen mit Frist](docs/screenshots/dokumente-fristen.png)
+
+**Dokumente – E-Mails:** Alle E-Mails der Praxis in Ordnern, mit Vorschlag der KI zum Einsortieren.
+
+![E-Mails mit Ordnern](docs/screenshots/dokumente-emails.png)
+
+**Dokumente – Merkblätter:** Eigene Merkblätter drucken oder dem Patienten per E-Mail oder SMS schicken.
+
+![Merkblätter](docs/screenshots/dokumente-merkblaetter.png)
+
 **Homepage:** Mitteilungen auf die WordPress-Homepage der Praxis schicken: Impfstoff lieferbar oder freier Text. Urlaub mit Vertretung, Feiertage und Sonderöffnungen kommen von selbst aus Praxis → Öffnungszeiten (die Vertretungspraxen stehen nur dort). Jede Mitteilung lässt sich ein- und ausschalten, hat einen Zeitraum und erscheint wahlweise als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle eines Kurzcodes. Vorschau beim Tippen; in WordPress zeigt das mitgelieferte Plugin „Praxisherz-Hinweise“ die Mitteilungen an.
 
 ![Homepage-Mitteilungen](docs/screenshots/homepage-mitteilungen.png)
@@ -302,6 +366,12 @@ Fehler, Beinahefehler und Beschwerden im QM: eintragen, besprechen, etwas änder
 ![Homepage-Online-Anfrage](docs/screenshots/homepage-anfrage.png)
 
 ![Telefon-Online-Anfrage](docs/screenshots/telefon-anfrage.png)
+
+**Homepage – Stellen und Bewerbungen:** Offene Stellen und Plätze für Studierende aus dem Modul Personal erscheinen als Liste auf der Homepage, mit Formular für die Bewerbung; verschlüsselt wie die Online-Anfrage.
+
+![Stellenliste auf der Homepage](docs/screenshots/homepage-stellen.png)
+
+![Bewerbungsformular auf der Homepage](docs/screenshots/homepage-bewerbung.png)
 
 **E-Mails von Patienten als Anliegen:** Ein E-Mail-Postfach der Praxis (Zugang unter Einrichtung → Verbindungen → E-Mail, in Dokumente der Haken „als Anliegen“) erscheint im Telefon neben Anrufen und Online-Anfragen: Text ohne anklickbare Verweise, Spam im eigenen Reiter, Patient über die E-Mail-Adresse vorgeschlagen, Antwort per E-Mail mit der Signatur der Praxis, Anhänge mit einem Klick in den Posteingang von Dokumente.
 
