@@ -142,7 +142,7 @@ update_option('praxisherz_anfrage', ['schluessel' => $oeffentlich, 'arten' => ['
 $beides = praxisherz_anfrage_knopf();
 check(str_contains($beides, '<span>Akuttermin · Rezept · Anfrage</span>') && strpos($beides, 'ph-t-kachel') < strpos($beides, 'ph-af-termin') && str_contains($beides, 'href="https://termine.example.org/"'), 'Kachel „Ich bin akut krank“ zuerst, der Link zur Terminbuchung bleibt');
 // Alle anderen Termine: dieselbe Kachel mit dem Link der Praxis, neben dem Akuttermin mit eigener Vorgabe; eigene Texte gelten unverändert
-check(str_contains($beides, '<b>Andere Termine ') && str_contains($beides, '<small>z. B. Vorsorge oder Impfung, öffnet neue Seite</small>') && !str_contains($beides, 'Termin buchen <svg') && !str_contains($beides, 'öffnet die Terminbuchung'), 'neben dem Akuttermin heißt sie „Andere Termine“');
+check(str_contains($beides, '<b>' . PraxisherzHomepage\Texte::NEBEN_AKUT['af_termin'] . ' ') && str_contains($beides, '<small>' . PraxisherzHomepage\Texte::NEBEN_AKUT['af_termin_klein'] . '</small>') && !str_contains($beides, 'Termin buchen <svg') && !str_contains($beides, 'öffnet die Terminbuchung'), 'neben dem Akuttermin heißt sie „Andere Termine“');
 foreach ([[['af_termin' => 'Vorsorge buchen'], '<b>Vorsorge buchen ', '<small>z. B. Vorsorge oder'], [['af_termin_klein' => 'nicht bei Beschwerden'], '<b>Andere Termine ', '<small>nicht bei Beschwerden</small>'], [['af_termin_klein' => ''], '<b>Andere Termine ', '</b></span></a>']] as [$t, $titel, $klein]) {
     update_option('praxisherz_texte', $t);
     preg_match('~<a class="ph-af-kachel ph-af-termin".*?</a>~s', praxisherz_anfrage_knopf(), $m);

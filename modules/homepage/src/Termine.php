@@ -142,6 +142,12 @@ final class Termine {
 
     // ---- Anzeige ----------------------------------------------------------------------------------------------------
 
+    /** Ab dieser Fassung kennt das Plugin den Akuttermin und die Direktlinks. */
+    public const PLUGIN_AB = '0.16.0';
+
+    /** Kachel „Ich bin akut krank“ auf der Homepage? Auch angehalten; der erste Lauf muss angekommen sein. */
+    public static function sichtbar(): bool { return (self::soll()['zeigen'] ?? null) === true && (int)(self::ist()['zeit'] ?? 0) > 0; }
+
     /** Zeile unter Einstellungen → Online-Anfrage. @return array{art:string, text:string} art = aus | ok | warn */
     public static function zustand(): array {
         $s = self::soll();

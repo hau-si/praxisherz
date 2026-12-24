@@ -132,13 +132,13 @@ check(Online::schritt($k) === 1 && ($t = $termin($b))['patient']['nachname'] ===
 $lauf('Quittung');
 check((int)$wpdb->get_var("SELECT COUNT(*) FROM wp_praxisherz_termin WHERE buchung <> '" . str_repeat('0', 32) . "' AND paket IS NOT NULL") === 0, 'Geheimtext auf dem Webspace gelöscht');
 $s = $sms();
-check(count($s) === 1 && $s[0]['an'] === '+491701234567' && preg_match('~^Praxis Dr\. Beispiel: Ihr Termin \w\w \d\d\.\d\d\., \d\d:\d\d Uhr\. Absagen: ' . preg_quote($url, '~') . '/\?pt#([A-Za-z0-9_-]{22})$~D', $s[0]['text'], $m) === 1, 'SMS: ' . json_encode($s));
+check(count($s) === 1 && $s[0]['an'] === '+491701234567' && preg_match('~^Guten Tag, Ihr Termin ist am \w+, \d+\. \w+ um \d\d:\d\d Uhr\. Absagen: ' . preg_quote($url, '~') . '/\?pt#([A-Za-z0-9_-]{22}) Ihre Praxis Dr\. Beispiel$~Du', $s[0]['text'], $m) === 1, 'SMS: ' . json_encode($s));
 foreach ([str_repeat('A', 22), $m[1]] as $i => $code) {
     check(($e = $browser(['art' => 'absage', 'buchung' => $kennung(), 'code' => $code])) === 'ok', "Absage: $e");
     $lauf('Absage abholen'); Online::schritt($k);
     check($termin($b)['stand'] === ['gebucht', 'abgesagt'][$i], $i ? 'mit dem Code aus der SMS abgesagt' : 'falscher Code: dieselbe Antwort, nichts geschieht');
 }
-check(count($s = $sms()) === 1 && str_ends_with($s[0]['text'], 'Uhr ist abgesagt.'), 'Bestätigung der Absage');
+check(count($s = $sms()) === 1 && str_ends_with($s[0]['text'], 'Uhr ist abgesagt. Ihre Praxis Dr. Beispiel'), 'Bestätigung der Absage');
 $lauf('Freigabe');
 check($ist()['buchungen'] === [], 'Zeit auf der Homepage freigegeben');
 Speicher::setzen('online_sammel', '0'); Online::schritt($k); $lauf('wieder anbieten');

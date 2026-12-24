@@ -198,7 +198,7 @@ $dom = new DOMDocument();
 $xp = new DOMXPath($dom);
 $aufbau = [];
 foreach ($xp->query('//div[@data-einst]/section') as $s) $aufbau[$s->getAttribute('id')] = array_map(static fn($n) => $n->getAttribute('id'), iterator_to_array($xp->query('./section[@id] | ./details[contains(@class, "fold")]', $s), false));
-check($aufbau === ['g-verbindung' => ['verbindung', 'wordpress', 'texte-kasten'], 'g-anfrage' => ['anfrage', 'akuttermin', 'texte-anfrage'], 'g-bewertung' => ['bewertung', 'texte-bewertung'], 'g-oeffnungszeiten' => ['texte-oeffnung', 'texte-urlaub'],
+check($aufbau === ['g-verbindung' => ['verbindung', 'wordpress', 'texte-kasten'], 'g-anfrage' => ['anfrage', 'akuttermin', 'direktlinks', 'texte-anfrage'], 'g-bewertung' => ['bewertung', 'texte-bewertung'], 'g-oeffnungszeiten' => ['texte-oeffnung', 'texte-urlaub'],
     'g-stellen' => ['stellen', 'texte-stellen'], 'google' => []], 'Themen: ' . json_encode($aufbau));
 $ids2 = array_map(static fn($n) => $n->nodeValue, iterator_to_array($xp->query('//@id'), false));
 check(count($ids2) === count(array_unique($ids2)), 'keine Kennung doppelt');
@@ -259,4 +259,28 @@ $ist = ['ok' => true, 'zeit' => time(), 'meldung' => ''];
 check(str_contains($akut($soll, null), 'Wird eingerichtet.') && str_contains($o = $akut($soll, $ist), '2 Zeiten angeboten. Letzter Kontakt ') && str_contains($o, '<span class="tag ok">läuft</span>'), 'Akuttermin läuft: ' . $o);
 check(str_contains($akut(['buchen' => false] + $soll, $ist), 'Im Kalender angehalten.') && str_contains($akut(['zeit' => time() - 700] + $soll, $ist), 'Der Kalender meldet sich nicht')
     && str_contains($o = $akut($soll, ['ok' => false, 'meldung' => '<b>Störung</b>'] + $ist), '&lt;b&gt;Störung') && str_contains($o, 'tag warn'), 'Akuttermin: angehalten, still, Störung');
+
+// Direktlinks fürs Google-Unternehmensprofil: nur Adressen, die gerade etwas öffnen, sonst was fehlt
+$direkt = static function (?array $soll, array $anfrage, ?string $plugin = '0.16.0') use ($dir, $akut, $ist): array {
+    $akut($soll, $soll ? $ist : null);
+    $db = db($dir);
+    $db->prepare("INSERT OR REPLACE INTO einstellungen (name, wert) VALUES ('anfrage', ?)")->execute([json_encode($anfrage + ['aktiv' => true, 'knopf' => true, 'arten' => ['rezept', 'sonstiges'], 'termin' => 'https://termine.example.org/x', 'kachel' => true])]);
+    $db->prepare("INSERT OR REPLACE INTO einstellungen (name, wert) VALUES ('plugin_wp', ?)")->execute([json_encode(['zeit' => time(), 'version' => $plugin, 'ok' => true])]);
+    $seite = aufruf($dir, '/homepage/einrichtung', '', 'admin');
+    preg_match('~<section class="card" id="direktlinks".*?</section>~s', $seite, $m);
+    preg_match_all('~data-copy="([^"]+)"~', $m[0], $l);
+    foreach ($l[1] as $a) check(substr_count($m[0], $a) === 3 && str_contains($m[0], 'href="' . $a . '" target="_blank" rel="noopener">Ansehen'), 'Adresse, Kopieren, Ansehen: ' . $a);
+    return [array_map(static fn(string $a): string => (string)strstr($a, '/?'), $l[1]), $m[0], $seite];
+};
+check(($d = $direkt($soll, []))[0] === [] && str_contains($d[1], 'zuerst die <a href="#verbindung">'), 'ohne Verbindung keine Adresse');
+db($dir)->exec("INSERT OR REPLACE INTO einstellungen (name, wert) VALUES ('url', 'https://www.example.org'), ('schluessel', 'x')");
+[$l, $o, $seite] = $direkt($soll, []);
+check($l === ['/?anfrage=akut', '/?anfrage=kontakt'] && str_contains($o, 'auf „Buchung“ → „Link hinzufügen“ und die Adresse einfügen.') && str_contains($o, 'Google erlaubt nicht, dass Praxisherz den Link setzt'), 'beide Links: ' . $o);
+check(str_contains($seite, 'Kachel „Andere Termine“ zeigen') && str_contains($seite, 'Neben dem Akuttermin steht dort „Andere Termine“') && !str_contains($o, 'hp-voraus'), 'Kachel für alle anderen Termine heißt neben dem Akuttermin anders');
+[$l, $o, $seite] = $direkt(['zeigen' => false] + $soll, []);
+check($l === ['/?anfrage=kontakt'] && str_contains($o, 'Der Akuttermin ist nicht eingeschaltet') && str_contains($seite, 'Kachel „Termin buchen“ zeigen') && !str_contains($seite, 'Neben dem Akuttermin steht dort'), 'ohne Akuttermin nur Kontakt');
+check(($d = $direkt(['buchen' => false] + $soll, ['aktiv' => false]))[0] === ['/?anfrage=akut'] && str_contains($d[1], 'Online-Anfrage</a> ist nicht eingeschaltet'), 'angehalten: Der Link öffnet „Bitte rufen Sie uns an“');
+check(($d = $direkt($soll, ['arten' => ['rezept'], 'knopf' => false]))[0] === ['/?anfrage=akut', '/?anfrage=kontakt'] && str_contains($d[1], 'öffnet die Auswahl') && str_contains($d[1], 'Der schwebende Knopf ist ausgeschaltet.'), 'ohne „Sonstiges“, ohne Knopf');
+check(($d = $direkt(null, ['aktiv' => false]))[0] === [] && !str_contains($d[1], 'Google-Unternehmensprofil auf'), 'beides aus: keine Adresse');
+foreach (['0.15.0', '', null] as $alt) check(($d = $direkt($soll, [], $alt))[0] === [] && str_contains($d[1], 'Plugin ab Version 0.16.0'), 'Plugin zu alt');
 echo "Homepage-Seiten: alle Tests bestanden.\n";

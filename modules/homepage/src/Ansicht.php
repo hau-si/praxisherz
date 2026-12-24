@@ -345,7 +345,7 @@ final class Ansicht {
         // Ein Bereich je Thema: Schalter und die Texte dazu
         $thema = static fn(string $id, string $titel, string $symbol, string $teile): string => '<section class="einst-thema" id="' . $id . '" data-titel="' . $titel . '" data-symbol="' . $symbol . '">' . $teile . '</section>';
         return $o . '<div data-einst>' . $thema('g-verbindung', 'Verbindung', 'link', $v . self::texteTeil('kasten'))
-            . $thema('g-anfrage', 'Online-Anfrage', 'eingang', self::anfrageKarte() . self::akutKarte() . '<span id="texte"></span>' . self::texteTeil('anfrage'))
+            . $thema('g-anfrage', 'Online-Anfrage', 'eingang', self::anfrageKarte() . self::akutKarte() . self::direktKarte() . '<span id="texte"></span>' . self::texteTeil('anfrage'))
             . $thema('g-bewertung', 'Praxis bewerten', 'stern', self::bewertungKarte() . self::texteTeil('bewertung'))
             . $thema('g-oeffnungszeiten', 'Öffnungszeiten', 'uhr', self::texteTeil('oeffnung') . self::texteTeil('urlaub'))
             . $thema('g-stellen', 'Stellen und Lehrpraxis', 'team', self::stellenKarte() . self::texteTeil('stellen'))
@@ -383,6 +383,7 @@ final class Ansicht {
                     . ($lang ? '<textarea' . $attr . ' rows="' . ($max > 300 ? 3 : 2) . '">' . self::h(Texte::text($k)) . '</textarea>'
                         : '<input' . $attr . ' value="' . self::h(Texte::text($k)) . '" placeholder="' . self::h($k === 'af_knopf' ? 'von selbst: Termin · Rezept …' : ($art === 1 ? 'leer = ohne' : $standard)) . '">')
                     . '<button type="button" class="secondary hp-standard" hidden data-hp-standard="' . $id . '">' . self::symbol('rueckgaengig') . 'Auf Standard zurücksetzen</button>'
+                    . (isset(Texte::NEBEN_AKUT[$k]) && Termine::sichtbar() ? '<p class="muted hp-klein">Neben dem Akuttermin steht dort „' . self::h(Texte::NEBEN_AKUT[$k]) . '“, solange Sie hier nichts ändern.</p>' : '')
                     . ($art === 2 ? '<p class="hp-achtung" hidden data-hp-recht="' . $id . '">Bitte den geänderten Text rechtlich prüfen lassen. Der Haken bleibt Pflicht.</p>' : '') . '</div>';
             }
             $o .= '</div></fieldset>';
@@ -484,7 +485,33 @@ final class Ansicht {
         return '<section class="card" id="akuttermin" data-symbol="kalender"><h2>Akuttermin online</h2><p>' . ($z['art'] === 'aus' ? '' : '<span class="tag ' . $z['art'] . '">' . ($z['art'] === 'ok' ? 'läuft' : 'prüfen') . '</span> ') . self::h($z['text']) . '</p>'
             . (self::installiert('kalender') ? '<p>Zeiten, Anlässe und Notfallwörter stehen im <a href="/kalender/einstellungen#online">Kalender → Einstellungen → Online buchen</a>.</p>'
                 : '<p class="hp-voraus">Dafür braucht es das Modul Kalender. ' . hp_modul()->ziel('modul', 'kalender', 'Kalender installieren') . '</p>')
-            . '<p class="muted hp-klein">Die Kachel „Ich bin akut krank“ erscheint von selbst im Fenster der Online-Anfrage. Auf eine eigene Seite kommt sie mit dem Kurzcode <code>[praxisherz_termin]</code>.</p></section>';
+            . '<p class="muted hp-klein">Die Kachel „Ich bin akut krank“ erscheint von selbst im Fenster der Online-Anfrage. Der Link zur Terminbuchung bleibt daneben stehen und heißt dann von selbst „Andere Termine“ '
+            . '(anderer Wortlaut: <a href="#texte-anfrage">Texte der Online-Anfrage</a>). Auf eine eigene Seite kommt der Akuttermin mit dem Kurzcode <code>[praxisherz_termin]</code>.</p></section>';
+    }
+
+    /** Adressen, die auf der Homepage gleich das richtige Fenster öffnen (anfrage.js, direktlink). Nur, was dort gerade etwas öffnet; sonst steht da, was fehlt. */
+    private static function direktKarte(): string {
+        $e = Anfragen::einstellungen();
+        $url = Homepage::adresse();
+        $alt = version_compare((string)(Homepage::pluginStand()['version'] ?? '0'), Termine::PLUGIN_AB, '<');
+        $akut = Termine::sichtbar();
+        $auswahl = $e['aktiv'] && ($e['arten'] || $e['termin'] !== '');
+        $zeile = static function (string $titel, string $ziel, string $fehlt, string $dazu = '') use ($url): string {
+            $a = self::h($url . '/?anfrage=' . $ziel);
+            return '<div class="hp-direkt"><h3>' . $titel . '</h3>' . ($fehlt !== '' ? '<p class="muted">' . $fehlt . '</p>'
+                : '<div class="hp-code"><code>' . $a . '</code><span class="hp-code-knoepfe"><button type="button" class="secondary" data-copy="' . $a . '">Kopieren</button> <a class="button secondary" href="' . $a . '" target="_blank" rel="noopener">Ansehen</a></span></div>'
+                    . ($dazu !== '' ? '<p class="muted hp-klein">' . $dazu . '</p>' : '')) . '</div>';
+        };
+        $o = '<section class="card" id="direktlinks" data-symbol="link"><h2>Direktlinks, z. B. fürs Google-Unternehmensprofil</h2>';
+        if (!Homepage::eingerichtet()) return $o . '<p class="muted">Dafür zuerst die <a href="#verbindung">Verbindung zur Homepage</a> einrichten.</p></section>';
+        if ($alt) return $o . '<p class="muted">Dafür braucht es das Plugin ab Version ' . Termine::PLUGIN_AB . '. <a href="#wordpress">Zum Plugin</a></p></section>';
+        $o .= '<p>Wer eine dieser Adressen antippt, landet auf der Homepage gleich an der richtigen Stelle.</p>'
+            . $zeile('Akuttermin', 'akut', $akut ? '' : 'Der Akuttermin ist nicht eingeschaltet (Kalender → Einstellungen → Online buchen).')
+            . $zeile('Kontakt', 'kontakt', $auswahl ? '' : 'Die <a href="#anfrage">Online-Anfrage</a> ist nicht eingeschaltet.',
+                in_array('sonstiges', $e['arten'], true) ? '' : '„Sonstiges Anliegen“ ist oben nicht angehakt: Der Link öffnet die Auswahl.');
+        if (!$akut && !$auswahl) return $o . '</section>';
+        return $o . ($auswahl && !$e['knopf'] ? '<p class="hp-voraus">Der schwebende Knopf ist ausgeschaltet. Die Adressen öffnen dann nur etwas, wenn auf der Startseite der Homepage <code>[praxisherz_anfrage]</code> oder <code>[praxisherz_termin]</code> steht. Bitte mit „Ansehen“ prüfen.</p>' : '')
+            . '<p>Im Google-Unternehmensprofil auf „Buchung“ → „Link hinzufügen“ und die Adresse einfügen. Das geht nur dort von Hand: Google erlaubt nicht, dass Praxisherz den Link setzt.</p></section>';
     }
 
     /** Einrichtung der Online-Anfrage (Rezept, Überweisung, Sonstiges); die Anfragen erscheinen im Modul Telefon unter „Anliegen“. */
@@ -492,11 +519,12 @@ final class Ansicht {
         $e = Anfragen::einstellungen();
         $s = Anfragen::stand();
         $telefon = Anfragen::telefonSchluessel() !== null;
+        $kachel = Texte::terminKachel();
         $o = '<section class="card" id="anfrage" data-symbol="eingang"><h2>Online-Anfrage: Termin, Rezept, Überweisung, Sonstiges</h2>'
             . '<p>Patientinnen und Patienten wählen auf der Homepage, was sie brauchen – auch mehreres auf einmal (Rezept, eine oder mehrere Überweisungen, sonstiges Anliegen). '
             . 'Name, Geburtsdatum und Telefon tragen sie nur einmal ein. Die Anfrage erscheint im Modul <b>Telefon</b> unter <b>Anliegen</b> als <b>eine</b> Karte '
             . '(„Homepage · Rezept“ bzw. „Homepage · Mehrere Anliegen“ mit Haken je Anliegen) und wird dort wie ein Anruf bearbeitet. '
-            . '„Termin buchen“ öffnet Ihre Online-Terminbuchung in einer neuen Seite.</p>'
+            . '„' . self::h($kachel) . '“ öffnet Ihre Online-Terminbuchung in einer neuen Seite.</p>'
             . '<ul class="hp-orte"><li><b>Verschlüsselt im Browser</b> (hybrid X25519 + ML-KEM-768 bzw. ECDH P-256, AES-256-GCM): WordPress und der Hoster sehen nur Geheimtext.</li>'
             . '<li><b>Kein offener Zugang zum Praxisserver:</b> er holt die Anfragen jede Minute selbst ab; danach löscht WordPress sie. Nicht abgeholte löscht WordPress nach 7 Tagen.</li>'
             . '<li><b>Spamschutz ohne Fremddienst:</b> verstecktes Fangfeld, Mindestzeit, Rechenaufgabe im Browser, Grenzen je Anschluss und Tag, Prüfung der Angaben.</li></ul>';
@@ -516,9 +544,9 @@ final class Ansicht {
             . '<fieldset class="hp-arten"><legend>Angebotene Arten</legend>';
         foreach (Anfragen::ARTEN as $k => $t) $o .= '<label class="check"><input type="checkbox" name="arten[]" value="' . $k . '"' . (in_array($k, $e['arten'], true) ? ' checked' : '') . '> ' . self::h($t) . '</label>';
         $basis = (string)(self::$internet['termin'] ?? '');
-        $o .= '</fieldset><label class="check"><input type="checkbox" name="kachel" value="1"' . ($e['kachel'] ? ' checked' : '') . '> Kachel „Termin buchen“ zeigen</label>'
+        $o .= '</fieldset><label class="check"><input type="checkbox" name="kachel" value="1"' . ($e['kachel'] ? ' checked' : '') . '> Kachel „' . self::h($kachel) . '“ zeigen</label>'
             . ($basis !== '' ? '<p class="hp-klein">Adresse aus den <a href="/verwaltung/praxis?bereich=internet">Praxisdaten</a>: ' . self::h($basis) . '</p>' : '')
-            . '<label for="hp-termin">' . ($basis !== '' ? 'Abweichende Adresse zur Terminbuchung' : 'Link zur Terminbuchung (T2med)') . ' ' . \PraxisherzModul::hilfe('Die Adresse Ihrer Online-Terminbuchung, z. B. aus T2med. Dann erscheint auf der Homepage die Kachel „Termin buchen“; sie öffnet die Buchung groß in einer neuen Seite.') . '</label>'
+            . '<label for="hp-termin">' . ($basis !== '' ? 'Abweichende Adresse zur Terminbuchung' : 'Link zur Terminbuchung (T2med)') . ' ' . \PraxisherzModul::hilfe('Die Adresse Ihrer Online-Terminbuchung, z. B. aus T2med. Dann erscheint auf der Homepage die Kachel „' . $kachel . '“; sie öffnet die Buchung groß in einer neuen Seite.') . '</label>'
             . '<input id="hp-termin" name="termin" type="url" maxlength="' . Anfragen::TERMIN_MAX . '" placeholder="' . self::h($basis !== '' ? $basis : 'https://…') . '" value="' . self::h($e['eigen']) . '">'
             . '' . ($e['eigen'] !== '' && $basis !== '' ? '<p class="hp-klein"><span class="tag warn">abweichend</span> Es gilt diese Adresse, nicht die aus den Praxisdaten. Leeren = wieder wie Praxisdaten.</p>'
                 : '<p class="muted hp-klein">Leer = ' . ($basis !== '' ? 'Adresse aus den Praxisdaten.' : 'keine Terminbuchung. Am besten einmal unter Einrichtung → Praxisdaten → Internet eintragen.') . ' Nur https-Adressen.</p>')
