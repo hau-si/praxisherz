@@ -93,7 +93,7 @@ class Ablage {
         // scheitert es, bleibt der Knopf in der Vorgangsliste mit der Meldung.
         if (($v['kontakt_status'] ?? '') === 'offen') $teile[] = ['name' => 'Telefon und E-Mail', 'gdt' => null, 'zusatz' => true,
             'fhir' => static function (Fhir $f, string $x, string $t) use ($vid, $jetzt): void {
-                try { Seite::kontaktUebernehmen($vid, $f, $jetzt, $t); } catch (\InvalidArgumentException) { /* Grund steht in kontakt_meldung */ }
+                try { Seite::kontaktUebernehmen($vid, $f, $jetzt, $t, true); } catch (\InvalidArgumentException) { /* Grund steht in kontakt_meldung */ }
             }];
         $a = ['kontext' => $kontext, 'token' => (string)$token, 'bis' => $token !== null ? Speicher::tokenBis($kontext) : null, 'daten' => Speicher::$data,
             'patient' => self::patientFuerT2med($v), 'aktion' => 'signatur', 'titel' => $titel, 'platz' => static fn(): string => (string)($v['platz'] ?? '') ?: throw new \RuntimeException('Per GDT geht es nicht: Der PC dieses Vorgangs ist nicht bekannt. Bitte an dem PC, an dem Sie arbeiten, in der Signatur erneut ablegen.'), 'fhir' => \Closure::fromCallable($fhir),
@@ -109,7 +109,7 @@ class Ablage {
         }
         if ($r['weg'] === 'geraet') Speicher::pdo()->prepare('UPDATE vorgaenge SET kontext = ? WHERE id = ?')->execute([$r['kontext'], $vid]);
         if (in_array('Telefon und E-Mail', $r['nicht'], true))
-            Speicher::pdo()->prepare("UPDATE vorgaenge SET kontakt_status = 'fehler', kontakt_meldung = 'per GDT nicht möglich, bitte in T2med von Hand ändern.' WHERE id = ?")->execute([$vid]);
+            Seite::kontaktOffen($vid, 'per GDT nicht möglich, bitte in T2med von Hand ändern.');
         self::setzen($vid, 'uebertragen', 'erledigt', $r['text']);
         return 'in T2med abgelegt (' . $r['satz'] . ')';
     }

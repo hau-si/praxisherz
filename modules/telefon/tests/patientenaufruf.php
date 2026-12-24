@@ -33,6 +33,10 @@ final class AufrufT2med extends T2med {
             'name' => [['use' => 'official', 'family' => $nach, 'given' => [$vor]]], 'birthDate' => $geb, 'telecom' => array_map(fn($t) => ['system' => 'phone', 'value' => $t], $this->tel)])]]]];
     }
 }
+// Alle Telefonnummern und Adressen: Die Patientenkarte fragt nicht nach etwas, das in T2med schon steht
+$alle = T2med::patienten(['entry' => [['resource' => ['resourceType' => 'Patient', 'id' => 'p1', 'telecom' => [['system' => 'phone', 'value' => '030 5550100'], ['system' => 'email', 'value' => 'a@example.org'], ['system' => 'email', 'value' => 'alt@example.org', 'use' => 'old'],
+    ['system' => 'email', 'value' => 'keine'], ['system' => 'email', 'value' => ' b@example.org '], ['system' => 'phone', 'value' => '0171 5550101']]]]]])[0];
+check($alle['telefone'] === ['030 5550100', '0171 5550101'] && $alle['email'] === 'a@example.org' && $alle['emails'] === ['a@example.org', 'b@example.org'], 'Kontaktdaten aus T2med: ' . json_encode($alle));
 $mitG = static fn(?string $g): string => T2med::patienten(['entry' => [['resource' => ['resourceType' => 'Patient', 'id' => 'p1', 'gender' => $g]]]])[0]['geschlecht'];
 check([$mitG('female'), $mitG('other'), $mitG('unknown'), $mitG(null)] === ['female', 'other', '', ''], 'Geschlecht aus T2med');
 $basis = 'https://t2med.example.org/aps/fhir/api/r4';

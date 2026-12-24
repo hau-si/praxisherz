@@ -1838,6 +1838,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       var p = { id: id, zeit: Date.now(), modul: String(d.modul), pfad: String(d.pfad).replace(/\/$/, ''), ref: String(d.ref), csrf: String(d.csrf || ''),
         name: String(d.name || '').slice(0, 120), vorname: String(d.vorname || '').slice(0, 80), nachname: String(d.nachname || '').slice(0, 80),
         geburtsdatum: iso(d.geburtsdatum).slice(0, 10), nummer: String(d.nummer || '').slice(0, 12), geschlecht: geschlecht(d.geschlecht) };
+      if (d.gdt) p.gdt = true;      // Aufruf per GDT: ohne Zugang zu T2med (Kontaktdaten lassen sich dort nicht ändern)
       try { sessionStorage.setItem(KEY, JSON.stringify(p)); } catch (e) { /* ohne sessionStorage */ }
       return id;
     }
@@ -1903,6 +1904,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
      * Ein Eintrag oder Dokument dieses Patienten wurde ausdrücklich geöffnet (Verzeichnis, Untersuchung, Fragebogen …): Er gilt ab jetzt im Tab.
      * Ist es derselbe wie bisher (Patientennummer, sonst Name und Geburtsdatum), ändert sich nichts – ein Zugang zu T2med bleibt erhalten.
      * Seiten nennen ihn im Attribut data-ph-oeffnet = JSON {quelle, vorname, nachname, geburtsdatum JJJJ-MM-TT, nummer}. Nur Einträge mit Geburtsdatum.
+     * Mit data-ph-klick am selben Element zählt nur der Klick, nicht „Neu laden“ oder „Zurück“.
      * geschlecht nennt nur das Verzeichnis selbst; es wird auch beim schon gewählten Patienten nachgetragen (was T2med geschickt hat, geht vor).
      */
     function oeffnen(d) {
@@ -1943,7 +1945,9 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       sessionStorage.setItem('ph-login', login);
     } catch (e) { /* ohne sessionStorage */ }
     var offen = document.querySelector('[data-ph-oeffnet]');
-    if (offen) { try { P.oeffnen(JSON.parse(offen.getAttribute('data-ph-oeffnet') || 'null')); } catch (e) { /* unlesbar */ } }
+    // data-ph-klick: gilt nur für den Klick selbst – „Neu laden“ und „Zurück“ verdrängen keinen inzwischen gewählten Patienten (Anliegen im Telefon)
+    var weg = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0] || {}).type;
+    if (offen && !(offen.hasAttribute('data-ph-klick') && (weg === 'reload' || weg === 'back_forward'))) { try { P.oeffnen(JSON.parse(offen.getAttribute('data-ph-oeffnet') || 'null')); } catch (e) { /* unlesbar */ } }
   })();
   // „Patient entfernen“ auf Seiten, die ihre Karte selbst zeichnen (Verzeichnis): data-ph-weg = Adresse danach.
   document.addEventListener('click', function (e) {
@@ -4108,6 +4112,60 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     });
     box.appendChild(z);
   }
+  /**
+   * Handynummer oder E-Mail, die in T2med noch fehlt (ein Merker für alle Module, stand.verzeichnis.t2med): Ist dieser Patient gerade aus T2med geöffnet
+   * (gleiche Nummer, gleiches Geburtsdatum), fragt die Karte „in T2med übernehmen?“; geschrieben wird erst nach dem Klick. Kam er per GDT oder arbeitet die
+   * Praxis nur mit GDT, erinnert sie nur. „Nein“ gilt für diesen Wert für immer, kurz mit „Rückgängig“.
+   */
+  function t2medTeil(karte, k, stand, box, rueck) {
+    var v = stand.verzeichnis, was = karte.phKarte, p = P.patient.lesen(), koennen = stand.module.filter(function (x) { return x.j.t2med === true; });
+    Array.prototype.forEach.call(karte.querySelectorAll('.pk-t2med'), function (e) { e.remove(); });
+    if (!v) return;
+    var nr = function (n) { return String(n || '').replace(/^0+/, ''); };
+    var hier = !!p && !p.quelle && !!nr(k.wer.nummer) && nr(p.nummer) === nr(k.wer.nummer) && !!p.geburtsdatum && p.geburtsdatum === k.wer.geburtsdatum;
+    var gdt = hier && (p.gdt === true || /^gdt-/.test(p.ref)), fragen = hier && !gdt && koennen.length > 0;
+    var weiter = function (j) {
+      if ('verzeichnis' in j) stand.verzeichnis = j.verzeichnis;
+      if (karte.isConnected && karte.phKarte === was && box.isConnected) t2medTeil(karte, k, stand, box, j.rueckgaengig && j.rueckgaengig.aktion ? { meldung: j.meldung, r: j.rueckgaengig } : null);
+      if (j.meldung && !(j.rueckgaengig && j.rueckgaengig.aktion)) P.meldung(j.meldung, true);
+    };
+    var basis = function (aktion, z) { return function () { return schicken('/patienten/karte', { modul: k.von, csrf: k.marke, rid: k.rid, patient: k.wer, aktion: aktion, feld: z.feld, kennung: z.kennung }, '', false); }; };
+    var schreiben = function (z) { return function () {
+      var eigen = koennen.filter(function (x) { return x.m.id === p.modul; })[0], x = eigen || koennen[0];
+      var zugang = eigen ? Promise.resolve({ kontext: p.ref }) : P.patient.holen(x.m.id).then(function (u) {
+        if (!u || !u.code) throw new Error((u && u.fehler) || 'Der Zugang zu T2med ist abgelaufen. Bitte den Patienten erneut aus T2med öffnen.');
+        return { uebergabe: u.code, von: u.von };
+      });
+      return zugang.then(function (d) { d.patient = k.wer; d.aktion = 't2med-uebernehmen'; d.feld = z.feld; d.kennung = z.kennung; return schicken(x.m.pfad + '/patient-karte', d, x.m.csrf, false); }).then(function (j) {
+        v.t2med = v.t2med.filter(function (y) { return y !== z; });
+        return { meldung: j.meldung || 'In T2med eingetragen.' };
+      });
+    }; };
+    var zeile = function (text) { var z = el('div', 'pk-t2med'); z.setAttribute('role', 'group'); z.appendChild(el('span', '', text)); box.appendChild(z); return z; };
+    var schritt = function (z, text, klasse, los) {
+      var b = el('button', klasse, text), melden = z.querySelector('.pk-stand'); b.type = 'button';
+      if (!melden) { melden = el('span', 'pk-stand schlecht'); melden.setAttribute('role', 'status'); z.appendChild(melden); }
+      z.insertBefore(b, melden);
+      b.addEventListener('click', function () {
+        var alle = z.querySelectorAll('button'), an = function (ja) { Array.prototype.forEach.call(alle, function (x) { x.disabled = !ja; }); };
+        an(false); melden.textContent = '';
+        los().then(weiter, function (f) { an(true); melden.textContent = f.message; });
+      });
+      return b;
+    };
+    if (fragen || gdt || v.t2med_hand || (hier && !koennen.length)) (v.t2med || []).forEach(function (z) {
+      if (fragen) {
+        var f = zeile((z.feld === 'handy' ? 'Neue Handynummer ' : 'Neue E-Mail-Adresse ') + z.wert + ' in T2med übernehmen?');
+        schritt(f, 'Übernehmen', '', schreiben(z)); schritt(f, 'Nein', 'secondary', basis('t2med-nein', z)).title = 'Für diesen Wert nicht mehr fragen';
+      } else schritt(zeile('In T2med noch eintragen: ' + z.was + ' ' + z.wert), 'Erledigt', 'secondary', basis('t2med-erledigt', z));
+    });
+    if (rueck) {
+      var r = zeile(rueck.meldung), b = schritt(r, 'Rückgängig', 'secondary mit-icon', basis(rueck.r.aktion, rueck.r));
+      r.classList.add('rueck'); b.insertBefore(P.symbol('zurueck'), b.firstChild);
+      P.rueckZeit(b, rueck.r.sekunden, function () { r.remove(); });
+      b.focus({ preventScroll: true });
+    }
+  }
   function zeichnen(karte, k, stand) {
     leeren(karte);
     if (!stand || (!stand.module.length && !stand.verzeichnis)) return;
@@ -4132,7 +4190,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     if (rufe.children.length) reihe.appendChild(rufe);
     platzieren(karte);
     if (hat('einwilligung')) einwilligungTeil(karte, k, stand, box);
-    smsFrage(karte, stand); versicherungTeil(karte, k, stand, box); heimTeil(karte, k, stand, box); pruefTeil(karte, k, stand, box);
+    smsFrage(karte, stand); versicherungTeil(karte, k, stand, box); heimTeil(karte, k, stand, box); t2medTeil(karte, k, stand, box); pruefTeil(karte, k, stand, box);
     if (breite) breite.observe(karte);
   }
   function karteLaden(karte) {

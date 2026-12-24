@@ -1296,7 +1296,8 @@ class PraxisherzFhir {
 
     /**
      * Patient zum Kontext lesen (GET /Patient?identifier=<kontext>).
-     * @return array{id:string,nummer:string,name:string,vorname:string,nachname:string,geschlecht:string,geburtsdatum:string,telefon:string,email:string,adresse:string}
+     * telefon und email = die ersten, telefone und emails = alle, die in T2med stehen.
+     * @return array{id:string,nummer:string,name:string,vorname:string,nachname:string,geschlecht:string,geburtsdatum:string,telefon:string,email:string,adresse:string,telefone:list<string>,emails:list<string>}
      */
     public function patient(string $kontext, string $token): array {
         $antwort = $this->anfrage($this->basisUrl() . '/Patient?' . http_build_query(['identifier' => self::KONTEXT . '|' . $kontext]), $token);
@@ -1320,14 +1321,16 @@ class PraxisherzFhir {
         $name = trim(implode(' ', array_filter((array)($n['given'] ?? []), 'is_string')) . ' ' . (is_string($n['family'] ?? null) ? $n['family'] : ''));
         $name = trim(preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $name) ?? '');
         $geb = is_string($p['birthDate'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $p['birthDate']) ? $p['birthDate'] : '';
-        $tel = ''; $mail = '';
+        $alle = ['telefone' => [], 'emails' => []];
         $kontakte = array_filter(is_array($p['telecom'] ?? null) ? $p['telecom'] : [], static fn($c) => is_array($c) && ($c['use'] ?? '') !== 'old' && is_string($c['value'] ?? null));
         usort($kontakte, static fn($a, $b) => ($a['rank'] ?? PHP_INT_MAX) <=> ($b['rank'] ?? PHP_INT_MAX));
         foreach ($kontakte as $c) {
             $w = trim($c['value']);
-            if ($mail === '' && ($c['system'] ?? '') === 'email' && strlen($w) <= 254 && filter_var($w, FILTER_VALIDATE_EMAIL)) $mail = $w;
-            if ($tel === '' && in_array($c['system'] ?? '', ['phone', 'sms'], true) && preg_match('/^[0-9 +()\/.-]{3,40}$/D', $w)) $tel = $w;
+            if (($c['system'] ?? '') === 'email' && strlen($w) <= 254 && filter_var($w, FILTER_VALIDATE_EMAIL)) $alle['emails'][] = $w;
+            if (in_array($c['system'] ?? '', ['phone', 'sms'], true) && preg_match('/^[0-9 +()\/.-]{3,40}$/D', $w)) $alle['telefone'][] = $w;
         }
+        $alle = array_map(static fn(array $l): array => array_slice(array_values(array_unique($l)), 0, 10), $alle);
+        [$tel, $mail] = [$alle['telefone'][0] ?? '', $alle['emails'][0] ?? ''];
         $adresse = '';
         foreach (is_array($p['address'] ?? null) ? $p['address'] : [] as $a) {
             if (!is_array($a) || ($a['use'] ?? '') === 'old') continue;
@@ -1346,12 +1349,14 @@ class PraxisherzFhir {
         $id = (string)($p['id'] ?? '');
         return ['id' => $id, 'nummer' => count($nummern) === 1 ? (string)array_key_first($nummern) : '', 'name' => mb_substr($name !== '' ? $name : 'Patient ' . $id, 0, 80),
             'vorname' => mb_substr($vorname, 0, 80), 'nachname' => mb_substr($nachname, 0, 80), 'geschlecht' => $geschlecht,
-            'geburtsdatum' => $geb, 'telefon' => $tel, 'email' => $mail, 'adresse' => $adresse];
+            'geburtsdatum' => $geb, 'telefon' => $tel, 'email' => $mail, 'adresse' => $adresse] + $alle;
     }
 
     /**
      * Telefon und/oder E-Mail eines Patienten in T2med ändern. Der Patient wird frisch gelesen, nur diese beiden Angaben werden
      * ersetzt (leer = unverändert lassen, nie löschen), alles andere geht unverändert zurück; PUT mit If-Match auf die gelesene Version.
+     * Eine Handynummer ersetzt nur eine Handynummer, nie das Festnetz (und umgekehrt); steht nur die andere Art da, kommt sie dazu. Steht die Nummer
+     * schon irgendwo dort, auch anders geschrieben, bleibt alles, wie es ist.
      * $zusatz: Angaben ('telefon', 'email'), die zusätzlich eingetragen werden – die vorhandene bleibt stehen (nichts doppelt).
      * @return array{telefon:bool,email:bool} was tatsächlich geändert wurde
      */
@@ -1370,16 +1375,18 @@ class PraxisherzFhir {
         $geaendert = ['telefon' => false, 'email' => false];
         foreach (['telefon' => ['phone', $telefon], 'email' => ['email', $email]] as $art => [$system, $wert]) {
             if ($wert === '') continue;
-            $stelle = null;
-            foreach ($telecom as $i => $c) if (is_array($c) && ($c['system'] ?? '') === $system && ($c['use'] ?? '') !== 'old') { $stelle = $i; break; }
-            if ($stelle !== null && in_array($art, $zusatz, true)) {   // zusätzlich: anhängen, wenn es die Angabe noch nicht gibt
-                $da = false;
-                foreach ($telecom as $c) if (is_array($c) && ($c['system'] ?? '') === $system && ($c['use'] ?? '') !== 'old' && trim((string)($c['value'] ?? '')) === $wert) $da = true;
-                if (!$da) { $telecom[] = ['system' => $system, 'value' => $wert, 'use' => 'home']; $geaendert[$art] = true; }
-                continue;
+            $stelle = null; $da = false;
+            $gleich = self::kontaktForm($art, $wert);
+            foreach ($telecom as $i => $c) {
+                if (!is_array($c) || ($c['use'] ?? '') === 'old' || !in_array($c['system'] ?? '', $art === 'telefon' ? ['phone', 'sms'] : [$system], true)) continue;
+                $w = trim((string)($c['value'] ?? ''));
+                if (self::kontaktForm($art, $w) === $gleich) $da = true;
+                elseif ($stelle === null && ($art === 'email' || (PraxisherzModul::handy($w) !== '') === (PraxisherzModul::handy($wert) !== ''))) $stelle = $i;
             }
-            if ($stelle === null) { $telecom[] = ['system' => $system, 'value' => $wert, 'use' => 'home']; $geaendert[$art] = true; }
-            elseif (($telecom[$stelle]['value'] ?? '') !== $wert) { $telecom[$stelle]['value'] = $wert; $geaendert[$art] = true; }
+            if ($da) continue;
+            if ($stelle === null || in_array($art, $zusatz, true)) $telecom[] = ['system' => $system, 'value' => $wert, 'use' => 'home'];
+            else $telecom[$stelle]['value'] = $wert;
+            $geaendert[$art] = true;
         }
         if (!$geaendert['telefon'] && !$geaendert['email']) return $geaendert;
         $p['telecom'] = $telecom;
@@ -1387,9 +1394,16 @@ class PraxisherzFhir {
         $kopf = ['Content-Type: application/fhir+json'];
         if ($teil !== '' && preg_match('/^\d{1,12}$/D', $teil)) $kopf[] = 'If-Match: W/"' . $teil . '"';
         $neu = $this->anfrage($url, $token, 'PUT', $p, $kopf);
-        if ($neu['status'] === 409) throw new RuntimeException('Der Patient wurde in T2med inzwischen geändert. Bitte frisch aus der Patientenakte öffnen und erneut übernehmen.');
+        if (in_array($neu['status'], [409, 412], true)) throw new RuntimeException('Der Patient wurde in T2med inzwischen geändert. Bitte frisch aus der Patientenakte öffnen und erneut übernehmen.');
         if ($neu['status'] < 200 || $neu['status'] > 299) throw new RuntimeException('T2med hat die Änderung abgelehnt (HTTP ' . $neu['status'] . ').', (int)$neu['status']);
         return $geaendert;
+    }
+
+    /** Telefonnummer bzw. E-Mail-Adresse in vergleichbarer Form (0170 1234567 = +49 170 1234567, Groß- und Kleinschreibung egal). */
+    public static function kontaktForm(string $art, string $wert): string {
+        if ($art === 'email') return mb_strtolower(trim($wert));
+        $n = (string)preg_replace('/(?!^\+)\D/', '', (string)preg_replace('/\(0\)/', '', trim($wert)));
+        return (string)preg_replace(['/^00/', '/^0/'], ['+', '+49'], $n);
     }
 
     /** DocumentReference (Profil „Anhang“, Integrationsleitfaden 1.10) mit beliebigem Inhalt; Module setzen nur Beschreibung und Dateinamen. */
@@ -2484,6 +2498,7 @@ final class PraxisherzPatienten {
         $k = 'Praxisherz\\Core\\Verzeichnis';
         $ordner = self::$ordner ?? (getenv('PRAXISHERZ_PATIENTEN_ORDNER') ?: '/var/lib/praxisherz/patienten');
         if ($k::$ordner !== $ordner || !$k::$nurLesen) { $k::$ordner = $ordner; $k::$nurLesen = true; $k::zuruecksetzen(); }
+        if (($meldungen = self::$meldungen ?? getenv('PRAXISHERZ_PATIENTEN_MELDUNGEN')) !== false) $k::$meldungen = $meldungen;
         return @is_file($ordner . '/patienten.sqlite') ? $k : null;
     }
 
@@ -2510,7 +2525,7 @@ final class PraxisherzPatienten {
      * 'rechnung' (post|postdup|mail), 'dokumente' (nein|mail), 'passwort' (sms|geb), 'einwilligung' (geschickt|ja|nein), 'einw_quelle'
      * ('muendlich' bei mündlicher Zustimmung), 'einwilligung_sms' und 'einwilligung_erinnerung' (ja|nein, gleiche Regeln), 'einwilligung_abrechnung'
      * (ja|nein, Abrechnung über die PVS: „ja“ nur aus Fragebogen und Signatur und nur, wenn dafür unterschrieben wurde; mit 'zeit' nie über einen neueren Stand), 'geprueft' (true, nur Fragebogen
-     * und Signatur: der Patient hat seine Daten bestätigt), 'bestaetigt' (Liste der Einwilligungsfelder, die der Patient nur bestätigt hat: gelten nur, solange dort noch „ja“ steht), 'versicherung' (privat|gesetzlich), 'wer' (Name der Person), 'anlegen' (true = unbekannten Patienten anlegen)]. Schriftliche
+     * und Signatur: der Patient hat seine Daten bestätigt), 't2med' (Handynummer und E-Mail in T2med: steht | offen | nein, siehe PraxisherzT2medKontakt), 'bestaetigt' (Liste der Einwilligungsfelder, die der Patient nur bestätigt hat: gelten nur, solange dort noch „ja“ steht), 'versicherung' (privat|gesetzlich), 'wer' (Name der Person), 'anlegen' (true = unbekannten Patienten anlegen)]. Schriftliche
      * Einwilligungen nimmt die Basis nur von Fragebogen und Signatur an. false = Ordner fehlt (Verbindung nicht angemeldet).
      */
     public static function melden(array $m): bool {
@@ -2518,7 +2533,9 @@ final class PraxisherzPatienten {
         if (!@is_dir($dir)) return false;
         $json = (string)json_encode(['format' => 1] + $m, JSON_UNESCAPED_UNICODE);
         if (strlen($json) > 16000) throw new RuntimeException('Meldung an das Verzeichnis zu groß.');
-        $name = date('Ymd-His') . '-' . bin2hex(random_bytes(6));
+        // Mikrosekunden im Namen: Die Basis liest der Reihe nach, zwei Meldungen eines Augenblicks bleiben in ihrer Reihenfolge
+        [$u, $sek] = explode(' ', microtime());
+        $name = date('Ymd-His', (int)$sek) . '-' . substr($u, 2, 6) . bin2hex(random_bytes(6));
         if (@file_put_contents("$dir/.$name.neu", $json) !== strlen($json)) { @unlink("$dir/.$name.neu"); return false; }
         @chmod("$dir/.$name.neu", 0640);                  // Gruppe ph-patienten: die Basis (ph-core) liest sie
         return @rename("$dir/.$name.neu", "$dir/$name.json");
@@ -2537,6 +2554,7 @@ final class PraxisherzPatienten {
             $a = $k::angaben($p);
             if ($a['nummer'] === '' || $a['nachname'] === '' || $a['geburtsdatum'] === '' ) return false;
             $da = $k::nachPatientennummer($a['nummer']);
+            if ($da && !$hand) self::t2medSteht($k, $da, $a, $p, $wer);
             if ($da && (!$ergaenzen || $hand || ($da['email'] !== '' && $da['handy'] !== '' && $da['telefone']))) return false;
             $m = ['patient' => $a, 'anlegen' => true, 'nur_nummer' => true, 'nur_neu' => true, 'hand' => $hand, 'wer' => $wer];
             if (!$hand) {
@@ -2550,6 +2568,15 @@ final class PraxisherzPatienten {
             }
             return self::melden($m);
         } catch (Throwable) { return false; }
+    }
+
+    /** Fragt die Patientenkarte gerade „in T2med übernehmen?“, und T2med nennt beim Aufruf genau diesen Wert: melden, damit die Frage verschwindet. */
+    private static function t2medSteht(string $k, array $e, array $a, array $p, string $wer): void {
+        if (!method_exists($k, 't2medOffen') || (string)$e['geburt'] !== $a['geburtsdatum'] || !($offen = $k::t2medOffen($e))) return;
+        $steht = ['handy' => array_values(array_filter([...(is_array($p['telefone'] ?? null) ? $p['telefone'] : []), $p['telefon'] ?? $p['phone'] ?? ''], 'is_string')),
+            'email' => array_values(array_filter([...(is_array($p['emails'] ?? null) ? $p['emails'] : []), $p['email'] ?? ''], 'is_string'))];
+        $steht = ['handy' => array_values(array_filter(array_map([$k, 'handy'], $steht['handy']), 'strlen')), 'email' => array_values(array_filter(array_map([$k, 'email'], $steht['email']), 'strlen'))];
+        foreach ($offen as $z) if (in_array($z['wert'], $steht[$z['feld']], true)) { self::melden(['patient' => $a, 'nur_nummer' => true, 't2med' => ['steht' => $steht], 'wer' => $wer]); return; }
     }
 
     /**
@@ -2572,6 +2599,111 @@ final class PraxisherzPatienten {
 
 
 /**
+ * Neue Handynummer oder E-Mail-Adresse eines Patienten nach T2med (docs/MODUL-SCHNITTSTELLE.md „Kontaktdaten in T2med“): EIN Merker im Verzeichnis für alle
+ * Module. Die Patientenkarte fragt „in T2med übernehmen?“, geschrieben wird nur nach dem Klick, nur mit gültigem Aufruf aus T2med und nur, wenn T2med
+ * denselben Patienten nennt (Patientennummer und Geburtsdatum). Festnetznummern bleiben immer unberührt.
+ */
+final class PraxisherzT2medKontakt {
+    /** Kennt die Basis den gemeinsamen Merker? Basis und Module werden getrennt aktualisiert. */
+    public static function bereit(): bool { $k = PraxisherzPatienten::verzeichnis(); return $k !== null && method_exists($k, 't2medOffen'); }
+
+    /**
+     * Welche dieser Angaben fragt die Patientenkarte selbst? Nur bei sicher gefundenem Patienten mit Nummer und Geburtsdatum und nur, was im Verzeichnis gilt oder schon
+     * dorthin gemeldet ist – diese meldet die Methode als „fehlt in T2med“. Der Rest bleibt Sache des Moduls.
+     * $melden = false: T2med wurde nicht gefragt (Ablage per GDT) – dann zählt nur, dass ein geänderter Wert dort ohnehin schon als offen vermerkt ist.
+     * @param array{handy?:string,email?:string} $werte
+     * @return list<string> übernommene Felder (handy, email)
+     */
+    public static function anKarte(array $patient, array $werte, string $wer, bool $melden = true): array {
+        if (!self::bereit()) return [];
+        $k = PraxisherzPatienten::verzeichnis();
+        try {
+            $wartend = PraxisherzPatienten::wartend($patient);
+            $e = $k::sicher($patient);
+            if (!$e || ltrim((string)$e['nummer'], '0') === '' || (string)$e['geburt'] === '') return [];
+            $gilt = ['handy' => $k::handyVon($e), 'email' => (string)$e['email']];
+            foreach ($wartend as $m) foreach ($gilt as $feld => $_) if (is_string($m[$feld] ?? null) && $m[$feld] !== '') $gilt[$feld] = (string)$k::$feld($m[$feld]);
+            $offen = [];
+            foreach ($gilt as $feld => $g) if (is_string($werte[$feld] ?? null) && ($w = (string)$k::$feld($werte[$feld])) !== '' && $w === $g) $offen[$feld] = $w;
+            return $offen && (!$melden || self::melden($patient, ['offen' => $offen], $wer)) ? array_keys($offen) : [];
+        } catch (Throwable) { return []; }
+    }
+
+    /** Steht an der Karte für genau diesen Wert „Nein“? Ein Modul trägt ihn dann nicht von selbst in T2med ein. */
+    public static function nein(array $patient, string $feld, string $wert): bool {
+        if (!self::bereit()) return false;
+        $k = PraxisherzPatienten::verzeichnis();
+        try {
+            $e = $k::sicher($patient);
+            return $e && $k::t2medNein($e, $feld, $wert);
+        } catch (Throwable) { return false; }
+    }
+
+    /** Hat jemand diesen Wert an der Karte schon beantwortet (oder gilt er nicht mehr)? Für Module, die ihn später von selbst eintragen wollten. */
+    public static function erledigt(array $patient, string $feld, string $wert): bool {
+        if (!self::bereit()) return false;
+        $k = PraxisherzPatienten::verzeichnis();
+        try {
+            foreach (PraxisherzPatienten::wartend($patient) as $m) if (isset($m[$feld])) return false;      // Änderung ist noch gar nicht eingetragen
+            $e = $k::sicher($patient);
+            if (!$e || (string)$e['geburt'] === '' || ltrim((string)$e['nummer'], '0') === '') return false;
+            foreach ($k::t2medOffen($e) as $z) if ($z['feld'] === $feld && $z['wert'] === (string)$k::$feld($wert)) return false;
+            return true;
+        } catch (Throwable) { return false; }
+    }
+
+    /**
+     * T2med und die Entscheidung der Praxis melden: ['steht' => ['handy' => [], 'email' => []]] = steht dort, ['nein' => ['handy' => '', 'email' => '']] = für diesen Wert nie
+     * fragen, ['offen' => [...]] = fehlt dort. Ändert keine Angabe im Verzeichnis. Wirft nie.
+     */
+    public static function melden(array $patient, array $t2med, string $wer): bool {
+        $t2med = array_filter(array_map(static fn($x) => is_array($x) ? array_filter($x) : [], $t2med));
+        if (!$t2med || !self::bereit()) return false;
+        try { return PraxisherzPatienten::melden(['patient' => $patient, 't2med' => $t2med, 'wer' => $wer]); } catch (Throwable) { return false; }
+    }
+
+    /**
+     * Schritt „t2med-uebernehmen“ der Patientenkarte. $in: feld, kennung (aus der Karte, der Wert selbst kommt immer aus dem Verzeichnis) und entweder kontext
+     * (Aufruf aus T2med in diesem Modul) oder uebergabe + von (Aufruf in einem anderen Modul). $wege: fhir = fn(): PraxisherzFhir,
+     * zugang = fn(string $kontext): ?string – Zugriffstoken eines gültigen Aufrufs dieses Moduls, den diese Person hier geöffnet hat.
+     */
+    public static function uebernehmen(PraxisherzModul $k, array $wege, array $patient, array $in): string {
+        if (!$k->darfPatienten()) throw new InvalidArgumentException('Dafür fehlt das Recht auf das Verzeichnis (Einrichtung → Benutzer und Gruppen).');
+        $v = self::bereit() ? PraxisherzPatienten::verzeichnis() : null;
+        $e = $v ? $v::sicher($patient) : null;
+        $z = null;
+        if ($e) foreach ($v::t2medOffen($e) as $x) if ($x['feld'] === ($in['feld'] ?? '') && is_string($in['kennung'] ?? null) && hash_equals($x['kennung'], $in['kennung'])) $z = $x;
+        if ($z === null) throw new InvalidArgumentException('Diese Angabe ist schon erledigt oder wurde geändert. Bitte die Seite neu laden.');
+        $frisch = 'Der Zugang zu T2med ist abgelaufen. Bitte den Patienten erneut aus T2med öffnen.';
+        if (is_string($in['uebergabe'] ?? null) && is_string($in['von'] ?? null)) {
+            $d = PraxisherzUebergabe::lesen($in['von'], $k->id, $in['uebergabe']);
+            if (($d['art'] ?? '') === 'gdt') throw new InvalidArgumentException('Der Patient kam per GDT aus T2med: Bitte dort von Hand eintragen.');
+            [$kontext, $token] = [$d['kontext'], $d['token']];
+        } else {
+            $kontext = is_string($in['kontext'] ?? null) ? $in['kontext'] : '';
+            PraxisherzFhir::kontextPruefen($kontext);
+            if (PraxisherzGdt::istKontext($kontext)) throw new InvalidArgumentException('Der Patient kam per GDT aus T2med: Bitte dort von Hand eintragen.');
+            $token = (string)(($wege['zugang'])($kontext) ?? '');
+        }
+        if ($token === '') throw new InvalidArgumentException($frisch);
+        $fhir = ($wege['fhir'])();
+        $p = $fhir->patient($kontext, $token);
+        if ($p['nummer'] === '' || $p['nummer'] !== ltrim((string)$e['nummer'], '0') || $p['geburtsdatum'] === '' || $p['geburtsdatum'] !== (string)$e['geburt']) {
+            throw new InvalidArgumentException('In T2med ist ein anderer Patient geöffnet. Bitte diesen Patienten in T2med öffnen; es wurde nichts geändert.');
+        }
+        $handy = $z['feld'] === 'handy';
+        // Bisherige Angaben derselben Art in T2med: Eine einzige wird ersetzt, bei mehreren (z. B. Angehörige) ist unklar, welche – dann kommt die neue dazu
+        $bisher = $handy ? array_values(array_filter($p['telefone'], static fn(string $t): bool => PraxisherzModul::handy($t) !== '')) : $p['emails'];
+        $dazu = count($bisher) > 1;
+        $r = $fhir->kontaktSchreiben($p['id'], $token, $handy ? PraxisherzDaten::handyAnzeige($z['wert']) : '', $handy ? '' : $z['wert'], $dazu ? [$handy ? 'telefon' : 'email'] : []);
+        self::melden(['nummer' => (string)$e['nummer'], 'vorname' => (string)$e['vorname'], 'nachname' => (string)$e['nachname'], 'geburtsdatum' => (string)$e['geburt']], ['steht' => [$z['feld'] => [$z['wert']]]], $k->name());
+        $was = $handy ? 'Handynummer' : 'E-Mail-Adresse';
+        if (!$r[$handy ? 'telefon' : 'email']) return $was . ' stand in T2med schon so.';
+        return $was . ' in T2med eingetragen' . ($dazu ? '. Die bisherigen stehen dort weiter.' : ($bisher ? ', bisher ' . $bisher[0] . '.' : '.'));
+    }
+}
+
+/**
  * Patientenkarte in jedem Modul gleich (core_api 18, docs/MODUL-SCHNITTSTELLE.md „Patientenkarte“): Mit `[web] patient = true` fragt die Karte im
  * Browser jedes Modul per POST <pfad>/patient-karte, was für diesen Patienten offen ist. Der Patient steht nur im Körper der Anfrage. Jedes Modul
  * prüft selbst die Rechte der Person und nennt nur, was sie dort ohnehin sehen darf.
@@ -2582,6 +2714,8 @@ final class PraxisherzKarte {
     /** Übersicht des Patienten: höchstens so viele offene Vorgänge und Zeilen „Zuletzt“ je Modul. */
     public const MAX_OFFEN = 20;
     public const MAX_VERLAUF = 60;
+    /** beantworten() kennt $t2med (neue Handynummer oder E-Mail an T2med übernehmen). */
+    public const T2MED = true;
     /** Die Karte nimmt „datenschutz“ von mehreren Modulen und zeigt die neuere gültige Unterschrift. */
     public const DATENSCHUTZ_MEHRERE = true;
 
@@ -2594,8 +2728,15 @@ final class PraxisherzKarte {
      * $uebersicht: fn(array $patient): array{offen: list, verlauf: list} – je Zeile aus eintrag(), nur für die Übersicht des Patienten (Anfrage mit
      * umfang = „uebersicht“); weitere Felder gehen unverändert mit. $nur: Name → fn(array $patient): mixed – ein einzelnes Feld, das die Übersicht
      * öfter nachfragt (Telefon: anruf). Beides ist freiwillig; ohne nennt die Übersicht die Zeilen der Karte.
+     * $t2med = ['fhir' => fn(): PraxisherzFhir, 'zugang' => fn(string $kontext): ?string]: Das Modul trägt neue Kontaktdaten auf Klick in T2med ein
+     * (Schritt „t2med-uebernehmen“, PraxisherzT2medKontakt); die Karte erfährt es am Feld „t2med“.
      */
-    public static function beantworten(PraxisherzModul $k, callable $zeilen, ?callable $mehr = null, array $aktionen = [], string $mehrzahl = 'Vorgänge', ?callable $pruefen = null, ?callable $uebersicht = null, array $nur = []): never {
+    public static function beantworten(PraxisherzModul $k, callable $zeilen, ?callable $mehr = null, array $aktionen = [], string $mehrzahl = 'Vorgänge', ?callable $pruefen = null, ?callable $uebersicht = null, array $nur = [], ?array $t2med = null): never {
+        if ($t2med !== null && $k->darfPatienten()) {
+            $ohne = $mehr;
+            $mehr = static fn(array $patient): array => ($ohne ? $ohne($patient) : []) + ['t2med' => true];
+            $aktionen['t2med-uebernehmen'] = static fn(array $patient, array $in): string => PraxisherzT2medKontakt::uebernehmen($k, $t2med, $patient, $in);
+        }
         if ($pruefen !== null) {
             $darf = $k->darfPatienten(); $alt = $mehr;
             $stand = static function (array $patient) use ($pruefen, $darf): array { $d = $darf ? $pruefen($patient) : null; return is_array($d) ? ['pruefen' => $d + ['ziele' => [], 'laeuft' => null, 'vergleich' => null]] : []; };

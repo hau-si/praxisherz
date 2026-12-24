@@ -323,6 +323,7 @@ echo '  ', implode('', array_map(static fn(array $k): string => $knopf(...$k), [
         <input id="receipt-email" type="email" required maxlength="254" autocomplete="off" placeholder="name@beispiel.de">
         <p class="muted">Adresse prüfen. Der Zahlungsbeleg wird als PDF-Anhang direkt an diese Adresse gesendet.</p>
         <button id="receipt-email-send" type="submit" class="secondary">PDF per E-Mail senden</button>
+        <button id="receipt-email-merken" type="button" class="text-button" hidden>Adresse beim Patienten speichern</button>
       </form>
       <p id="receipt-mail-unconfigured" class="muted" hidden>E-Mail-Versand ist nicht eingeschaltet (Einstellungen → E-Mail-Versand).</p>
     </div>

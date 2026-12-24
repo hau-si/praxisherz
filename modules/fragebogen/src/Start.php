@@ -67,7 +67,7 @@ final class Start {
             try {
                 $p = $fhir->patient($kontext, $token);
                 \PraxisherzPatienten::neu($p, 'Aufruf aus T2med');      // neue Patientennummer: gleich ins Verzeichnis (Wunsch des Nutzers 23.12.2026)
-                $patient = ['pid' => $p['id'], 'nummer' => (string)($p['nummer'] ?? ''), 'name' => $p['name'], 'nachname' => (string)($p['nachname'] ?? ''), 'vorname' => (string)($p['vorname'] ?? ''), 'geburtsdatum' => $p['geburtsdatum'], 'telefon' => $p['telefon'], 'email' => $p['email'],
+                $patient = ['pid' => $p['id'], 'nummer' => (string)($p['nummer'] ?? ''), 'name' => $p['name'], 'nachname' => (string)($p['nachname'] ?? ''), 'vorname' => (string)($p['vorname'] ?? ''), 'geburtsdatum' => $p['geburtsdatum'], 'telefon' => $p['telefon'], 'email' => $p['email'], 'telefone' => $p['telefone'] ?? [], 'emails' => $p['emails'] ?? [],
                     'geschlecht' => Boegen::geschlecht((string)($p['geschlecht'] ?? ''))];
                 $pdo = Speicher::pdo();
                 $pdo->prepare('INSERT OR REPLACE INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')
@@ -90,7 +90,7 @@ final class Start {
         if (!preg_match('/^[A-Za-z0-9.-]{1,100}(:\d{1,5})?$/D', $host)) throw new \InvalidArgumentException('Ungültiger Servername.');
         $g ??= \PraxisherzGdt::anlegen($k, Speicher::$data, $eingabe, $jetzt);
         $p = $g['patient'];
-        $patient = ['pid' => '', 'nummer' => $p['nummer'], 'name' => $p['name'], 'nachname' => (string)($p['nachname'] ?? ''), 'vorname' => (string)($p['vorname'] ?? ''), 'geburtsdatum' => $p['geburtsdatum'], 'telefon' => $p['telefon'], 'email' => $p['email'],
+        $patient = ['pid' => '', 'nummer' => $p['nummer'], 'name' => $p['name'], 'nachname' => (string)($p['nachname'] ?? ''), 'vorname' => (string)($p['vorname'] ?? ''), 'geburtsdatum' => $p['geburtsdatum'], 'telefon' => $p['telefon'], 'email' => $p['email'], 'telefone' => $p['telefone'] ?? [], 'emails' => $p['emails'] ?? [],
             'geschlecht' => Boegen::geschlecht((string)$p['geschlecht']), 'gdt' => true];
         $code = bin2hex(random_bytes(32));
         $pdo = Speicher::pdo();
@@ -110,7 +110,7 @@ final class Start {
     public static function ohneAkte(string $kontext, array $p, ?int $jetzt = null): array {
         \PraxisherzFhir::kontextPruefen($kontext);
         $jetzt ??= time();
-        $patient = ['pid' => $p['id'], 'nummer' => (string)($p['nummer'] ?? ''), 'name' => $p['name'], 'nachname' => (string)($p['nachname'] ?? ''), 'vorname' => (string)($p['vorname'] ?? ''), 'geburtsdatum' => $p['geburtsdatum'], 'telefon' => $p['telefon'], 'email' => $p['email'],
+        $patient = ['pid' => $p['id'], 'nummer' => (string)($p['nummer'] ?? ''), 'name' => $p['name'], 'nachname' => (string)($p['nachname'] ?? ''), 'vorname' => (string)($p['vorname'] ?? ''), 'geburtsdatum' => $p['geburtsdatum'], 'telefon' => $p['telefon'], 'email' => $p['email'], 'telefone' => $p['telefone'] ?? [], 'emails' => $p['emails'] ?? [],
             'geschlecht' => Boegen::geschlecht((string)($p['geschlecht'] ?? '')), 'ohne_akte' => true];
         Speicher::pdo()->prepare('INSERT OR REPLACE INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')
             ->execute([$kontext, (string)json_encode($patient, JSON_UNESCAPED_UNICODE), '', $jetzt + self::KONTEXT_DAUER]);

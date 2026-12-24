@@ -12,6 +12,8 @@ namespace PraxisherzFragebogen;
 final class Uebertragung {
     /** Nach einem Fehlschlag frühestens nach so vielen Sekunden erneut versuchen (automatisch). */
     public const PAUSE = 600;
+    /** Neue Kontaktdaten fragt die Patientenkarte der Basis ab (in jedem Modul gleich). */
+    public const KARTE = 'Was von Handynummer und E-Mail in T2med noch fehlt, steht an der Patientenkarte.';
     /** Vermerk, solange ein Versuch läuft; bleibt nur stehen, wenn der Lauf an diesem Bogen abgebrochen ist. */
     public const UNTERBROCHEN = 'Die automatische Ablage wurde bei diesem Bogen unterbrochen. Sie wird später erneut versucht; sonst bitte von Hand ablegen.';
 
@@ -53,10 +55,40 @@ final class Uebertragung {
         $neu = Einladungen::kontakt($e, $inhalt);
         $ziffern = static fn(string $t): string => substr((string)preg_replace('/\D/', '', (string)preg_replace('/^(\+|00)49/', '0', trim($t))), -9);
         $o = [];
-        if ($neu['telefon'] !== '' && $ziffern($neu['telefon']) !== $ziffern((string)($patient['telefon'] ?? ''))) $o['telefon'] = $neu['telefon'];
-        if ($neu['email'] !== '' && mb_strtolower(trim($neu['email'])) !== mb_strtolower(trim((string)($patient['email'] ?? '')))) $o['email'] = $neu['email'];
+        // In T2med können mehrere Nummern und Adressen stehen: Eine davon genügt.
+        $da = static fn(string $eine, string $alle): array => [(string)($patient[$eine] ?? ''), ...array_filter((array)($patient[$alle] ?? []), 'is_string')];
+        if ($neu['telefon'] !== '' && !in_array($ziffern($neu['telefon']), array_map($ziffern, $da('telefon', 'telefone')), true)) $o['telefon'] = $neu['telefon'];
+        if ($neu['email'] !== '' && !in_array(mb_strtolower(trim($neu['email'])), array_map(static fn(string $x): string => mb_strtolower(trim($x)), $da('email', 'emails')), true)) $o['email'] = $neu['email'];
         if ($o) $o += ['t2_telefon' => (string)($patient['telefon'] ?? ''), 't2_email' => (string)($patient['email'] ?? ''), 'wahl' => ''] + ($patient === null ? ['unbekannt' => true] : []);
         return $o;
+    }
+
+    /**
+     * Gemeinsamer Merker der Basis (\PraxisherzT2medKontakt): was in T2med steht ($art = steht) oder dort nicht hin soll (nein), damit die Patientenkarte nicht
+     * noch einmal danach fragt. $werte: telefon, email.
+     */
+    private static function merker(array $e, array $inhalt, string $art, array $werte): void {
+        if (!class_exists('PraxisherzT2medKontakt') || !($p = Zentral::patient($e, $inhalt))) return;
+        $o = [];
+        foreach (['telefon' => 'handy', 'email' => 'email'] as $von => $feld) if (($werte[$von] ?? '') !== '') $o[$feld] = $art === 'steht' ? [(string)$werte[$von]] : (string)$werte[$von];
+        if ($o) \PraxisherzT2medKontakt::melden($p, [$art => $o], 'Modul Fragebogen');
+    }
+
+    /** Angaben, nach denen die Patientenkarte in jedem Modul fragt, brauchen keine eigene Rückfrage am Bogen. Festnetznummern und nicht eindeutige Patienten bleiben hier. */
+    private static function anKarte(array $e, array $inhalt, array $abw, array &$extra): array {
+        if (!class_exists('PraxisherzT2medKontakt') || !empty($abw['unklar']) || !($p = Zentral::patient($e, $inhalt))) return $abw;
+        $dort = \PraxisherzT2medKontakt::anKarte($p, ['handy' => (string)($abw['telefon'] ?? ''), 'email' => (string)($abw['email'] ?? '')], 'Modul Fragebogen', empty($abw['unbekannt']));
+        foreach (['handy' => 'telefon', 'email' => 'email'] as $feld => $art) if (in_array($feld, $dort, true)) unset($abw[$art]);
+        if ($dort) $extra[] = self::KARTE;
+        return ($abw['telefon'] ?? '') === '' && ($abw['email'] ?? '') === '' ? [] : $abw;
+    }
+
+    /** Steht in T2med schon etwas derselben Art (Handy, Festnetz, E-Mail), das ein neuer Wert ersetzt? */
+    private static function ersetzt(string $art, string $wert, array $patient): bool {
+        if ($art === 'email') return (string)($patient['email'] ?? '') !== '';
+        $handy = \PraxisherzModul::handy($wert) !== '';
+        foreach ([(string)($patient['telefon'] ?? ''), ...array_filter((array)($patient['telefone'] ?? []), 'is_string')] as $t) if ($t !== '' && (\PraxisherzModul::handy($t) !== '') === $handy) return true;
+        return false;
     }
 
     /** Offene Kontakt-Entscheidung (entschlüsselt) oder null. */
@@ -167,10 +199,22 @@ final class Uebertragung {
         if ($benutzt[0] !== '') {
             $t2 = $p !== null && $benutzt[0] === (string)$p['kontext'] ? $p : ($anders ? Start::ohneAkte($benutzt[0], $anders, $jetzt) : null);
             $abw = $t2 !== null ? self::abweichend($e, $inhalt, $t2) : [];
-            if ($abw) $abw = self::kontaktRegeln($fhir, $e, $t2, $benutzt[1], $abw, $extra, $nicht);
+            if ($t2 !== null) self::merker($e, $inhalt, 'steht', array_diff_key(Einladungen::kontakt($e, $inhalt), $abw));
+            if ($abw) $abw = self::kontaktRegeln($fhir, $e, $inhalt, $t2, $benutzt[1], $abw, $extra, $nicht);
         } elseif ($abw = self::abweichend($e, $inhalt, $p !== null && !\PraxisherzGdt::istKontext((string)$p['kontext']) ? $p : null)) {
-            // Nur GDT: Telefonnummer und E-Mail-Adresse kann GDT nicht ändern. Mit FHIR-Zugang zur Entscheidung merken (nächster Aufruf), sonst sagen.
-            if (!(\PraxisherzGdt::haken($k)['fhir'] || $k->ohneAufruf())) {
+            // Nur GDT: Telefonnummer und E-Mail-Adresse kann GDT nicht ändern. Fragen soll die Patientenkarte; den Rest mit FHIR-Zugang zur Entscheidung merken
+            // (nächster Aufruf), sonst sagen. Was die Einstellung von selbst erledigt, wartet nur auf den Zugang; mit „nie“ fragt auch die Karte nicht.
+            $fhirDa = \PraxisherzGdt::haken($k)['fhir'] || $k->ohneAufruf();
+            $regeln = Einladungen::einstellungen();
+            $rest = array_diff_key($abw, ['telefon' => 1, 'email' => 1]);
+            $werte = array_diff_key($abw, $rest);
+            $nach = static fn(array $regel): array => array_filter($werte, static fn(string $art): bool => in_array($regeln['kontakt_' . $art], $regel, true), ARRAY_FILTER_USE_KEY);
+            self::merker($e, $inhalt, 'nein', $nach(['nie']));
+            $selbst = $fhirDa ? $nach(['ersetzen', 'zusatz', 'nie']) : [];
+            $frage = array_diff_key($werte, $selbst, $nach(['nie']));      // „nie“ ohne Zugang: steht im PDF, mehr ist nicht zu tun
+            if ($frage) $selbst += array_intersect_key(self::anKarte($e, $inhalt, $frage + $rest, $extra), $werte);
+            $abw = $selbst ? $selbst + $rest : [];
+            if ($abw && !$fhirDa) {
                 $satz .= ' Kontaktdaten aus dem Bogen (stehen im PDF) ändert GDT nicht: bitte in T2med vergleichen und von Hand eintragen.';
                 $abw = [];
                 $lesen = true;
@@ -184,9 +228,9 @@ final class Uebertragung {
 
     /**
      * Einstellung „Neue Kontaktdaten“ anwenden (je Telefonnummer und E-Mail-Adresse): automatisch ersetzen, zusätzlich eintragen, nur als
-     * Akteneintrag – oder Rückfrage. Liefert, was für die Rückfrage übrig bleibt (leer = nichts). Scheitert T2med, bleibt die Angabe zur Rückfrage.
+     * Akteneintrag – oder Rückfrage: Die stellt die gemeinsame Patientenkarte; liefert, was dafür nicht geht und am Bogen gefragt wird (leer = nichts).
      */
-    private static function kontaktRegeln(Fhir $fhir, array $e, array $patient, string $token, array $abw, array &$extra, array &$nicht): array {
+    private static function kontaktRegeln(Fhir $fhir, array $e, array $inhalt, array $patient, string $token, array $abw, array &$extra, array &$nicht): array {
         $regeln = Einladungen::einstellungen();
         $namen = ['telefon' => 'Telefonnummer', 'email' => 'E-Mail-Adresse'];
         $schreiben = $zusatz = $nur = [];
@@ -201,11 +245,16 @@ final class Uebertragung {
         try {
             if ($schreiben) {
                 $fhir->kontaktSchreiben((string)$patient['pid'], $token, $schreiben['telefon'] ?? '', $schreiben['email'] ?? '', $zusatz);
-                foreach ($schreiben as $art => $_) { $extra[] = $namen[$art] . ' in T2med ' . (in_array($art, $zusatz, true) && ($abw['t2_' . $art] ?? '') !== '' ? 'zusätzlich eingetragen.' : (($abw['t2_' . $art] ?? '') === '' ? 'eingetragen.' : 'ersetzt.')); unset($abw[$art]); }
+                self::merker($e, $inhalt, 'steht', $schreiben);
+                foreach ($schreiben as $art => $wert) {
+                    $extra[] = $namen[$art] . ' in T2med ' . (($abw['t2_' . $art] ?? '') === '' ? 'eingetragen.' : (in_array($art, $zusatz, true) || !self::ersetzt($art, $wert, $patient) ? 'zusätzlich eingetragen.' : 'ersetzt.'));
+                    unset($abw[$art]);
+                }
             }
             if ($nur) {
                 $eintrag = true;
                 $fhir->eintragAblegen((string)$patient['kontext'], $token, (string)($e['bogen']['kuerzel'] ?? 'FB'), self::kontaktText($e, $nur['telefon'] ?? '', $nur['email'] ?? ''), time());
+                self::merker($e, $inhalt, 'nein', $nur);
                 foreach ($nur as $art => $_) unset($abw[$art]);
                 $extra[] = 'Neue Kontaktdaten als Akteneintrag geschrieben.';
             }
@@ -213,7 +262,8 @@ final class Uebertragung {
             $nicht[] = 'Kontaktdaten: ' . $x->getMessage();
             if ($eintrag && $x instanceof \PraxisherzUnklar) $abw['unklar'] = true;
         }
-        return ($abw['telefon'] ?? '') === '' && ($abw['email'] ?? '') === '' ? [] : $abw;
+        if ($nur && (($abw['telefon'] ?? '') !== '' && isset($nur['telefon']) || ($abw['email'] ?? '') !== '' && isset($nur['email']))) return $abw;      // Akteneintrag gescheitert: Die Frage dazu bleibt hier
+        return ($abw['telefon'] ?? '') === '' && ($abw['email'] ?? '') === '' ? [] : self::anKarte($e, $inhalt, $abw, $extra);
     }
 
     /** Akteneintrag mit Kontaktdaten; $e = Einladung oder die fertige erste Zeile (Daten prüfen). */
@@ -246,9 +296,13 @@ final class Uebertragung {
     private static function vergleichen(\PraxisherzModul $k, Fhir $fhir, array $e, array $patient, string $token, array &$nicht = []): bool {
         $d = self::kontaktOffen($k, $e);
         if (empty($d['unbekannt'])) return $d === null;
-        $neu = self::abweichend($e, Einladungen::antworten($k, $e), $patient);
+        $inhalt = Einladungen::antworten($k, $e);
+        $neu = self::abweichend($e, $inhalt, $patient);
+        self::merker($e, $inhalt, 'steht', array_diff_key(Einladungen::kontakt($e, $inhalt), $neu));
+        $neu = array_diff_key($neu, array_diff_key(['telefon' => 1, 'email' => 1], $d));      // was schon an der Patientenkarte steht, nicht noch einmal
+        if (($neu['telefon'] ?? '') === '' && ($neu['email'] ?? '') === '') $neu = [];
         $extra = [];
-        if ($neu && ($d['wahl'] ?? '') === '') $neu = self::kontaktRegeln($fhir, $e, $patient, $token, $neu, $extra, $nicht);
+        if ($neu && ($d['wahl'] ?? '') === '') $neu = self::kontaktRegeln($fhir, $e, $inhalt, $patient, $token, $neu, $extra, $nicht);
         elseif ($neu) $neu['wahl'] = $d['wahl'];
         self::kontaktSetzen($k, (string)$e['id'], $neu ?: null);
         return !$neu;
@@ -273,6 +327,7 @@ final class Uebertragung {
                 throw $x;
             }
         }
+        self::merker($e, Einladungen::antworten($k, $e), $d['wahl'] === 'nein' ? 'nein' : 'steht', ['telefon' => $tel, 'email' => $mail]);
         self::kontaktSetzen($k, (string)$e['id'], null);
         return true;
     }

@@ -104,7 +104,7 @@ fi
 
 if gruppe module; then
 step 'PHP: Basis (tests/php)'
-for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/erste_einrichtung.php tests/php/firewall.php tests/php/updates.php tests/php/lizenz.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php tests/php/bereiche.php tests/php/zeiten.php tests/php/texte.php tests/php/aushang.php tests/php/karten.php tests/php/routen_rollen.php tests/php/fhir.php tests/php/uebergabe.php tests/php/modul_datei.php tests/php/gdt.php tests/php/rueckweg.php tests/php/patienten.php tests/php/recall.php tests/php/ziele.php tests/php/ki_schlange.php tests/php/uebersichten.php tests/php/patientenkarte.php tests/php/heim.php tests/php/daten_pruefen.php tests/php/tempo.php; do echo "-- $t"; php "$t"; done
+for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/erste_einrichtung.php tests/php/firewall.php tests/php/updates.php tests/php/lizenz.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php tests/php/bereiche.php tests/php/zeiten.php tests/php/texte.php tests/php/aushang.php tests/php/karten.php tests/php/routen_rollen.php tests/php/fhir.php tests/php/uebergabe.php tests/php/modul_datei.php tests/php/gdt.php tests/php/rueckweg.php tests/php/patienten.php tests/php/recall.php tests/php/ziele.php tests/php/ki_schlange.php tests/php/uebersichten.php tests/php/patientenkarte.php tests/php/t2med_kontakt.php tests/php/heim.php tests/php/daten_pruefen.php tests/php/tempo.php; do echo "-- $t"; php "$t"; done
 fi
 
 if gruppe kern; then
@@ -150,6 +150,7 @@ if command -v ruff >/dev/null; then ruff check --no-cache --select E,F,W,B --lin
 php modules/telefon/tests/telefon.php
 php modules/telefon/tests/agent-telefon.php
 php modules/telefon/tests/seiten.php
+php modules/telefon/tests/patient_tab.php
 php modules/telefon/tests/t2med.php
 php modules/telefon/tests/telefonbuch.php
 php modules/telefon/tests/antworten.php
@@ -299,6 +300,7 @@ step 'Browser: Kassieren, Anliegen erledigen, Fragebogen schicken'
 # Echter Browser (Chromium über Playwright für Python) gegen die Vorschau mit erfundenen Daten; ohne Playwright oder Browser übersprungen.
 if python3 -c 'import playwright' 2>/dev/null; then python3 -B -m unittest tests/browser/test_ablaeufe.py tests/browser/test_ziehen.py tests/browser/test_dienstplan.py; else echo 'Playwright nicht installiert – Browser-Tests übersprungen.'; fi
 python3 -B -m unittest tests/browser/test_patientenkarte.py
+python3 -B -m unittest tests/browser/test_t2med_kontakt.py
 python3 -B -m unittest tests/browser/test_geschlecht.py
 fi
 

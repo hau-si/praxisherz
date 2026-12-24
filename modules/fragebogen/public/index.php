@@ -283,6 +283,9 @@ try {
             $pruefen['mehr'] = static fn(array $p): array => \PraxisherzFragebogen\Datenschutz::karte($r, $base, $p);
             $pruefen['aktionen'] = ($pruefen['aktionen'] ?? []) + ['widerrufen' => static fn(array $p): string => \PraxisherzFragebogen\Datenschutz::widerrufen($r['lesen'], $p)];
         }
+        if (defined('PraxisherzKarte::T2MED')) {      // Kontaktdaten auf Klick nach T2med, mit dem Aufruf, den dieses Modul gerade hat
+            $pruefen['t2med'] = ['fhir' => static fn(): Fhir => fb_fhir(), 'zugang' => static fn(string $kontext): ?string => $r['lesen'] ? Start::token($k, $kontext) : null];
+        }
         PraxisherzKarte::beantworten(...[$k, static fn(array $p, string $vorgang): array => \PraxisherzFragebogen\Karte::zeilen($r, $base, $p, $vorgang), 'mehrzahl' => 'Fragebögen'] + $pruefen);
     }
     if ($rel === '/kontakt') {

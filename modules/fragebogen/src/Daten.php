@@ -363,22 +363,36 @@ final class Daten {
 
     /**
      * Übernommene Handynummer und E-Mail nach T2med, wenn dort etwas anderes steht. Es gilt „Neue Kontaktdaten“ der Einstellungen (zusätzlich, nie …);
-     * eine Rückfrage gibt es nicht noch einmal – „Übernehmen“ war die Antwort. Ohne Zugang wartet die Änderung T2_TAGE auf den nächsten. @return string Satz für die Meldung
+     * eine Rückfrage gibt es dann nicht noch einmal – „Übernehmen“ war die Antwort. Ohne Zugang fragt die Patientenkarte beim nächsten Aufruf aus T2med; nur was
+     * die Einstellung von selbst erledigt, wartet T2_TAGE auf den nächsten Zugang ($spaeter = aus dem Dienst). @return string Satz für die Meldung
      */
-    private static function nachT2med(\PraxisherzModul $k, Fhir $fhir, string $id, ?int $jetzt = null): string {
+    private static function nachT2med(\PraxisherzModul $k, Fhir $fhir, string $id, ?int $jetzt = null, bool $spaeter = false): string {
         $e = Einladungen::eins($id);
         $z = $e ? self::lesen($k, $e) : [];
         if (!isset($z['t2'])) return '';
+        $wer = $z['auftrag']['patient'] ?? Zentral::patient($e);
+        $merker = class_exists('PraxisherzT2medKontakt') && $wer;
+        $regeln = Einladungen::einstellungen();
         $fertig = static function (string $satz) use ($k, $id, $z): string { unset($z['t2']); self::merken($k, $id, $z); return $satz; };
+        if ($spaeter && $merker) {
+            // Inzwischen an der Patientenkarte beantwortet („Nein“ oder „Übernehmen“): nicht noch einmal
+            foreach (['telefon' => 'handy', 'email' => 'email'] as $art => $feld) if (isset($z['t2'][$art]) && \PraxisherzT2medKontakt::erledigt($wer, $feld, (string)$z['t2'][$art])) unset($z['t2'][$art]);
+            if (!isset($z['t2']['telefon']) && !isset($z['t2']['email'])) return $fertig('');
+        }
         try {
             [$p, $token] = Uebertragung::zugang($k, $fhir, $e, Uebertragung::kontextFuer($e, $jetzt), $jetzt);
             if ($p === null) {
+                $frage = array_filter(['telefon', 'email'], static fn(string $art): bool => isset($z['t2'][$art]) && in_array($regeln['kontakt_' . $art], ['frage', 'leer'], true));
+                $dort = $merker && $frage ? \PraxisherzT2medKontakt::anKarte($wer, ['handy' => in_array('telefon', $frage, true) ? (string)$z['t2']['telefon'] : '', 'email' => in_array('email', $frage, true) ? (string)$z['t2']['email'] : ''], 'Modul Fragebogen', false) : [];
+                foreach (['handy' => 'telefon', 'email' => 'email'] as $feld => $art) if (in_array($feld, $dort, true)) unset($z['t2'][$art]);
+                if (!isset($z['t2']['telefon']) && !isset($z['t2']['email'])) return $fertig(Uebertragung::KARTE);
+                if ($dort) self::merken($k, $id, $z);
                 if ($k->ohneAufruf() || \PraxisherzGdt::haken($k)['fhir']) return 'In T2med wird es eingetragen, sobald der Patient dort mit „Fragebogen“ geöffnet wird.';
                 return $fertig('In T2med bitte von Hand eintragen.');
             }
             $b = [['id' => 'telefon', 'typ' => 'telefon'], ['id' => 'email', 'typ' => 'email']];
             $neu = Uebertragung::abweichend(['bogen' => ['bausteine' => $b]], ['antworten' => $z['t2']], $p);
-            $regeln = Einladungen::einstellungen();
+            if ($merker) \PraxisherzT2medKontakt::melden($wer, ['steht' => array_map(static fn(string $x): array => [$x], array_filter(['handy' => isset($neu['telefon']) ? '' : (string)($z['t2']['telefon'] ?? ''), 'email' => isset($neu['email']) ? '' : (string)($z['t2']['email'] ?? '')]))], 'Modul Fragebogen');
             $schreiben = $nur = $zusatz = [];
             foreach (['telefon', 'email'] as $art) {
                 if (($neu[$art] ?? '') === '') continue;
@@ -387,7 +401,9 @@ final class Daten {
                 if ($regeln['kontakt_' . $art] === 'zusatz') $zusatz[] = $art;
             }
             if ($schreiben) $fhir->kontaktSchreiben((string)$p['pid'], $token, $schreiben['telefon'] ?? '', $schreiben['email'] ?? '', $zusatz);
+            if ($schreiben && $merker) \PraxisherzT2medKontakt::melden($wer, ['steht' => array_filter(['handy' => array_filter([$schreiben['telefon'] ?? '']), 'email' => array_filter([$schreiben['email'] ?? ''])])], 'Modul Fragebogen');
             if ($nur) {
+                if ($merker) \PraxisherzT2medKontakt::melden($wer, ['nein' => array_filter(['handy' => $nur['telefon'] ?? '', 'email' => $nur['email'] ?? ''])], 'Modul Fragebogen');
                 $fertig('');           // Der Akteneintrag geht nie ein zweites Mal hinaus, auch wenn unklar bleibt, ob er ankam
                 $fhir->eintragAblegen((string)$p['kontext'], $token, 'FB', Uebertragung::kontaktText('Kontaktdaten vom Patienten am ' . date('d.m.Y', (int)$e['ausgefuellt']) . ' geprüft (nicht in die Patientendaten übernommen):', $nur['telefon'] ?? '', $nur['email'] ?? ''), $jetzt ?? time());
             }
@@ -412,7 +428,7 @@ final class Daten {
             if (Uebertragung::kontextFuer($e, $jetzt) === null && $jetzt - (int)($z['t2']['versuch'] ?? 0) < 1800) continue;
             $z['t2']['versuch'] = $jetzt;
             self::merken($k, (string)$e['id'], $z);
-            self::nachT2med($k, $fhir, (string)$e['id'], $jetzt);
+            self::nachT2med($k, $fhir, (string)$e['id'], $jetzt, true);
             $da = Einladungen::eins((string)$e['id']);
             if (!$da || !isset(self::lesen($k, $da)['t2'])) $n++;
         }

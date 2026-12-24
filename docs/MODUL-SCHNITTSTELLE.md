@@ -499,6 +499,25 @@ mit `rueckgaengig` {aktion, kennung, sekunden} zurückgeben; die Karte zeigt dan
 
 Die Angaben aus dem Verzeichnis (Einwilligungen für E-Mail, SMS und Erinnerungen, Versicherung G/P/?, „Daten geprüft …“) und die Zeile mit Heim, Wohnbereich und Zimmer zeichnet die Karte selbst; hat der Patient SMS abgelehnt, fragt sie vor dem Senden nach.
 
+### Kontaktdaten in T2med
+
+Ändert sich im Verzeichnis eine Handynummer oder E-Mail-Adresse, steht sie in T2med oft noch nicht. Dafür gibt es **einen** Merker für alle Module im Verzeichnis (Tabelle `t2med_offen`, Fassung 11: je
+Patient und Feld der offene Wert und ob jemand „Nein“ oder „Erledigt“ gewählt hat). Nur `handy` und `email`; eine Festnetznummer ist nie dabei. **Module fragen nicht selbst, ob T2med geändert werden soll.**
+
+- **Gemerkt** wird von selbst, was von Hand oder durch ein Modul geändert wird (nur Patienten mit Patientennummer und Geburtsdatum), nie, was aus T2med kommt. Entfernt wird der Merker, sobald der Wert in
+  T2med steht: beim Einlesen der Liste, bei jedem Aufruf aus T2med (Meldung mit `t2med.steht`) oder nach „Übernehmen“. Ein „Nein“ gilt für genau diesen Wert.
+- **Karte:** `POST /patienten/karte` liefert `verzeichnis.t2med` = Liste {feld, was, wert, kennung} und `verzeichnis.t2med_hand` (die Praxis arbeitet nur mit GDT). Die Frage „In T2med übernehmen?“ erscheint
+  nur, wenn der Patient des Tabs derselbe ist (Nummer und Geburtsdatum), über FHIR aus T2med kam und ein Modul auf der Seite schreiben kann (Antwort auf `/patient-karte` mit `t2med: true`). Bei GDT
+  steht dort nur „In T2med noch eintragen“ mit „Erledigt“ (`Praxisherz.patient.merken({…, gdt: true})`). Schritte der Basis: `t2med-nein`, `t2med-erledigt`, zurück mit `t2med-offen`.
+- **Modul mit FHIR-Aufruf** (Telefon, Fragebogen, Signatur): `PraxisherzKarte::beantworten(…, t2med: ['fhir' => fn(): PraxisherzFhir, 'zugang' => fn(string $kontext): ?string])`, nur wenn
+  `defined('PraxisherzKarte::T2MED')`. `zugang` gibt das Token nur für einen gültigen Aufruf zurück, den diese Person hier geöffnet hat. Der Schritt `t2med-uebernehmen` {feld, kennung, kontext} oder
+  {feld, kennung, uebergabe, von} (Zugang aus einem anderen Modul) liest den Patienten in T2med und schreibt nur, wenn Nummer und Geburtsdatum gleich sind; der Wert kommt immer aus dem Verzeichnis, nie aus dem Browser.
+  Hat T2med genau eine Handynummer (oder E-Mail-Adresse), wird sie ersetzt und in der Meldung genannt; bei mehreren kommt die neue dazu, damit keine fremde verloren geht.
+- **Alle Angaben mitgeben:** `PraxisherzPatienten::neu($patient, …)` und jede Meldung mit `t2med.steht` nennen **alle** Handynummern und Adressen aus T2med (`telefone`, `emails` aus `PraxisherzFhir::patientLesen`),
+  nicht nur die erste. Sonst fragt die Karte nach etwas, das dort schon steht. Meldet ein Modul eine Adresse, die es aus T2med vorgeschlagen hat, gehört `t2med.steht` in dieselbe Meldung.
+- **Klasse `PraxisherzT2medKontakt`:** `bereit()`; `anKarte($patient, $werte, $wer)` → Felder, die die Karte fragt (den Rest behandelt das Modul wie bisher); `erledigt($patient, $feld, $wert)` = schon beantwortet
+  (vor jedem automatischen Eintragen fragen); `nein($patient, $feld, $wert)` = nur ein ausdrückliches „Nein“ (Signatur: der Haken am Vorgang gilt sonst weiter); `melden($patient, ['steht' => ['handy' => […], 'email' => […]], 'offen' => […], 'nein' => […]], $wer)`. Nicht mit echtem T2med geprüft.
+
 ### Übersicht des Patienten (Praxis → Verzeichnis)
 
 `/verwaltung/patienten?id=<Kennung>&ansicht=uebersicht` zeigt die Patientenkarte, „Noch offen“, „Zuletzt“ und „Notiz oder Aufgabe“. Sie fragt dieselbe Route wie die Karte, je Modul einmal, mit
@@ -979,6 +998,8 @@ für E-Mail, SMS und Erinnerungen. Bis Telefon 0.1.0-beta.127 lag das Telefonbuc
   Mit `nur_neu: true` (nur zusammen mit `anlegen` und `nur_nummer`; `PraxisherzPatienten::neu($patient, $wer, $hand)`) legt die Meldung nur einen fehlenden Patienten an und ändert an einem
   vorhandenen nichts. Mit `ergaenzen: true` (GDT-Auftrag) kommen E-Mail, Handy und Telefon bei einem vorhandenen Patienten in leere Felder; von Hand Geleertes bleibt leer. Gibt es denselben Menschen (Name und Geburtsdatum) ohne Nummer, ergänzt `hand: true` die Nummer dort; ein GDT-Auftrag legt dann nichts an. Jeder GDT-Auftrag
   meldet so von selbst (`PraxisherzGdt::anlegen`), jedes Modul nach dem FHIR-Aufruf mit dem gelesenen Patienten, ebenso die Eingabe von Hand mit Patientennummer in `Praxisherz.patientWahl`, Dokumente und Sono.
+  Seit Fassung 11 `t2med` {steht: {handy: […], email: […]}, offen: {handy, email}, nein: {handy, email}} = was in T2med steht, dort fehlt oder nie wieder gefragt werden soll; ändert keine Angabe des
+  Patienten (siehe „Kontaktdaten in T2med“, über `PraxisherzT2medKontakt::melden`).
   Nur beim Anlegen mit `nur_nummer` zählt auch `patient.geschlecht` (male|female|other); an einem vorhandenen Eintrag ändert keine Meldung das Geschlecht.
 - **Einwilligung:** Als schriftlich gilt sie nur aus den Modulen `fragebogen` und `signatur` (der Patient hat dort selbst gewählt und
   unterschrieben); nur dann ist `ohneRueckfrage()` wahr. Schickt eines der beiden trotzdem `einw_quelle = muendlich` (Fragebogen: fester Link, dessen Kontakt das
@@ -1297,7 +1318,8 @@ dann an einer Stelle. Erzeugt wird sie mit der Verbindung „t2med“ der Basis 
 
 - `erlaubt($url)` – Adresse aus dem Aufruf von T2med nur, wenn sie in der Basis hinterlegt ist (nur https); `basisUrl()`, `ohneSchluessel()`, `kontextPruefen($kontext)`.
 - `patient($kontext, $token)` – Patient zum Kontext (id, nummer, name, vorname, nachname, geschlecht, geburtsdatum, telefon, email, adresse); `patientLesen($ressource)` für eine schon geladene Ressource.
-- `kontaktSchreiben($id, $token, $telefon, $email, $zusatz = [])` – nur Telefon/E-Mail ersetzen bzw. mit `$zusatz` ergänzen, PUT mit If-Match.
+- `kontaktSchreiben($id, $token, $telefon, $email, $zusatz = [])` – nur Telefon/E-Mail ersetzen bzw. mit `$zusatz` ergänzen, PUT mit If-Match. Ersetzt wird nur Gleiches: eine Handynummer nie anstelle einer Festnetznummer
+  (dann kommt sie dazu) und umgekehrt. `patient()` und `patientLesen()` liefern zusätzlich `telefone` und `emails` (alle Einträge).
 - `dokumentAblegen($kontext, $token, $pdf, $titel, $zeit)` – DocumentReference „Anhang“; die Beschreibung setzt das Modul, indem es `dokumentRessource` überschreibt (Hilfen `anhangRessource`, `titel`, `dateiname`).
 - `transaktionSenden($token, $bundle)` – Transaktion an die FHIR-Adresse; jeder Teil muss angenommen sein.
 - `antwortPruefen($status, $body)`, `fehlerText($body)` – Fehler mit verständlicher Meldung, höchstens 160 Zeichen von T2med, nie Zugangsdaten.

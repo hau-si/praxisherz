@@ -154,7 +154,7 @@ final class FhirClient {
             'gender' => in_array($geschlecht, ['male', 'female', 'other', 'unknown'], true) ? $geschlecht : 'unknown',
             'phone' => $telefon !== null ? trim($telefon) : '',
             'address' => self::anschrift($p['address'] ?? null),
-        ];
+        ] + \array_intersect_key(\PraxisherzFhir::patientLesen($p), ['telefone' => 1, 'emails' => 1]);      // alle, für den Abgleich mit dem Verzeichnis
     }
 
     /** Wert des aktuellen Kontakts mit kleinstem Rang (ohne Rang zuletzt, sonst in Reihenfolge). */

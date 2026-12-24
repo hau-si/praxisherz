@@ -286,6 +286,42 @@ final class Verzeichnis {
         });
     }
 
+    /**
+     * Absenderadresse eines E-Mail-Anliegens, die beim Patienten noch nicht steht: [neu, bisher] oder null = nichts anzubieten. Absender lassen sich fälschen und
+     * Angehörige schreiben mit, deshalb nur bei selbst gewähltem oder sicher zugeordnetem Patienten (zwei Merkmale) mit Nummer und nicht, wenn der
+     * Mailserver den Absender nicht bestätigt hat. Gespeichert wird erst nach dem Klick (mailMelden).
+     */
+    public static function mailFehlt(array $v, ?array $p, bool $gewaehlt): ?array {
+        $d = (array)($v['daten'] ?? []);
+        $nummer = ltrim((string)($p['nummer'] ?? ''), '0');
+        $k = class_exists('PraxisherzPatienten') ? \PraxisherzPatienten::verzeichnis() : null;
+        if ($p === null || $k === null || $nummer === '' || (!$gewaehlt && ($p['sicher'] ?? false) !== true) || ($d['quelle'] ?? '') !== 'email' || ($d['echt'] ?? '') === 'nein'
+            || Vorgaenge::istSpam((string)($v['id'] ?? ''), (array)($v['stand'] ?? []))) return null;
+        $neu = $k::email(is_scalar($d['email'] ?? null) ? (string)$d['email'] : '');
+        if ($neu === '') return null;
+        try {
+            $wartend = \PraxisherzPatienten::wartend(['nummer' => $nummer]);
+            $z = \PraxisherzPatienten::finden($nummer);
+        } catch (\Throwable) { return null; }
+        if ($z === null) return null;
+        $bisher = (string)$z['email'];
+        foreach ($wartend as $m) if (is_string($m['email'] ?? null) && ($x = $k::email($m['email'])) !== '') $bisher = $x;      // eben gespeichert, die Basis trägt es gerade ein
+        return $bisher === $neu ? null : [$neu, $bisher];
+    }
+
+    /**
+     * Absenderadresse beim Patienten speichern (nur auf Klick). Eine vorhandene Adresse ersetzt sie nur, wenn die Person genau diese gesehen und das Ersetzen bestätigt
+     * hat ($bisher). Eine Einwilligung in den Versand per E-Mail entsteht daraus nie.
+     */
+    public static function mailMelden(array $v, ?array $p, bool $gewaehlt, string $bisher, string $wer): void {
+        $m = self::mailFehlt($v, $p, $gewaehlt) ?? throw new \InvalidArgumentException('Die Adresse steht schon beim Patienten, oder der Patient ist nicht sicher zugeordnet.');
+        if ($m[1] !== '' && $m[1] !== $bisher) throw new \InvalidArgumentException('Beim Patienten steht inzwischen eine andere Adresse: ' . $m[1] . '. Bitte noch einmal auf „speichern“ klicken.');
+        $z = \PraxisherzPatienten::finden(ltrim((string)$p['nummer'], '0'));
+        $ok = $z !== null && \PraxisherzPatienten::melden(['patient' => ['nummer' => (string)$z['nummer'], 'vorname' => (string)$z['vorname'], 'nachname' => (string)$z['nachname'], 'geburtsdatum' => (string)$z['geburt']],
+            'email' => $m[0], 'wer' => mb_substr($wer, 0, 80)]);
+        if (!$ok) throw new \InvalidArgumentException('Das Verzeichnis ist gerade nicht erreichbar. Bitte später noch einmal versuchen.');
+    }
+
     public static function name(array $p): string {
         return trim($p['nachname'] . ($p['vorname'] !== '' ? ', ' . $p['vorname'] : ''), ', ') ?: 'Patient';
     }

@@ -22,6 +22,7 @@ final class Daten {
     /** Der Patient ist fertig; ein solcher Vorgang darf erst weg, wenn seine Antwort gemeldet ist. */
     private const BEANTWORTET = ['bestaetigt', 'unterschrieben', 'uebertragen'];
     private const WER = 'Patient (Unterschriftenpad)';
+    public const KARTE = 'Was von Handynummer und E-Mail in T2med noch fehlt, steht an der Patientenkarte.';
 
     /**
      * Einwilligungstext der Verrechnungsstelle aus dem Fragebogen der Praxis (Austauschordner fragebogen_signatur, abrechnung-fragebogen.json): titel, text, frage;
@@ -155,6 +156,9 @@ final class Daten {
 
     private static function nachT2med(\PraxisherzModul $k, array $patient, array $wer, string $handy, string $email, callable $fhir, ?callable $zugang): string {
         $hand = 'Im Verzeichnis übernommen. In T2med bitte selbst ändern';
+        // Ohne Zugang fragt die Patientenkarte beim nächsten Aufruf aus T2med (gemeinsamer Merker der Basis)
+        $karte = static fn(string $grund): ?string => class_exists('PraxisherzT2medKontakt') && count(\PraxisherzT2medKontakt::anKarte($wer, ['handy' => $handy, 'email' => $email], $k->name())) === count(array_filter([$handy, $email]))
+            ? 'Im Verzeichnis übernommen' . ($grund !== '' ? ' (T2med: ' . rtrim($grund, '.') . ')' : '') . '. ' . self::KARTE : null;
         try {
             $jetzt = time();
             $t = self::zugang($patient, $jetzt);
@@ -163,15 +167,14 @@ final class Daten {
                 'teile' => [['name' => 'Handynummer und E-Mail', 'gdt' => null, 'fhir' => static function (Fhir $f, string $kontext, string $token) use ($wer, $handy, $email): void {
                     $p = $f->patient($kontext, $token);
                     if (!\PraxisherzKarte::passt($wer, $p)) throw new \PraxisherzPatientUnpassend('T2med nennt einen anderen Patienten.');
-                    // Steht in T2med zuerst eine Festnetznummer, kommt die Handynummer dazu; sie ersetzt nur eine andere Handynummer.
-                    $fest = $p['telefon'] !== '' && \PraxisherzModul::handy($p['telefon']) === '';
-                    $f->kontaktSchreiben($p['id'], $token, $handy, $email, $handy !== '' && $fest ? ['telefon'] : []);
+                    $f->kontaktSchreiben($p['id'], $token, $handy, $email);      // eine Handynummer ersetzt nie eine Festnetznummer
                 }]]];
             if ($zugang !== null) $a['zugang'] = \Closure::fromCallable($zugang);
-            if (!array_intersect(\PraxisherzRueckweg::moeglich($k, $a), ['fhir', 'geraet'])) return $hand . '.';
+            if (!array_intersect(\PraxisherzRueckweg::moeglich($k, $a), ['fhir', 'geraet'])) return $karte('') ?? $hand . '.';
             \PraxisherzRueckweg::ablegen($k, $a);
+            if (class_exists('PraxisherzT2medKontakt')) \PraxisherzT2medKontakt::melden($wer, ['steht' => ['handy' => array_filter([$handy]), 'email' => array_filter([$email])]], $k->name());
             return 'Übernommen, auch in T2med.';
-        } catch (\RuntimeException | \InvalidArgumentException $e) { return $hand . ': ' . $e->getMessage(); }
+        } catch (\RuntimeException | \InvalidArgumentException $e) { return $karte($e->getMessage()) ?? $hand . ': ' . $e->getMessage(); }
     }
 
     /** Gültiger Aufruf dieses Patienten aus T2med: Kontext, Zugang und Ablauf; [] = keiner. */

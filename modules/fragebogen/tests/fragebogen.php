@@ -1158,6 +1158,23 @@ $gKontext('ctx-950b', 'p-950', '0171 1');
 Uebertragung::automatisch($k, $t2, 'Praxis');
 $go = Uebertragung::kontaktOffen($k, Einladungen::eins($gb));
 check($go['t2_telefon'] === '0171 1' && !isset($go['unbekannt']) && $go['wahl'] === '', 'verglichen: abweichend, Rückfrage mit dem Stand aus T2med');
+// Steht der Patient sicher im Verzeichnis, fragt auch nach der Ablage per GDT nur die Patientenkarte
+$vz = \Praxisherz\Core\Verzeichnis::class; class_exists('PraxisherzPatienten') && class_exists($vz) || require_once $repo . '/core/php/Verzeichnis.php';
+$patAlt = [\PraxisherzPatienten::$ordner, \PraxisherzPatienten::$meldungen]; mkdir("$dir/gvz/spool", 0770, true);
+$gvz = static function (callable $f) use ($vz, $dir): mixed {
+    $vz::$ordner = "$dir/gvz"; $vz::$meldungen = "$dir/gvz/spool"; $vz::$nurLesen = false; $vz::$besitzerVon = static fn() => 'fragebogen'; $vz::zuruecksetzen();
+    try { return $f(); } finally { $vz::$nurLesen = true; $vz::$besitzerVon = null; $vz::zuruecksetzen(); \PraxisherzPatienten::$ordner = "$dir/gvz"; \PraxisherzPatienten::$meldungen = "$dir/gvz/spool"; }
+};
+$gRid = $gvz(static fn() => $vz::speichern(0, ['nummer' => '952', 'vorname' => 'Gerda', 'nachname' => 'Datei', 'geburt' => '03.02.1980', 'tel' => ['0171 5550001']], 'patient', 'Test'));
+$gz = $gBogen('p-952', '952'); $pc($gz); $gAlt = glob("$dir/gdt-erg/gdt-*.json");
+\PraxisherzFragebogen\Zentral::melden(Einladungen::eins($gz), Einladungen::antworten($k, Einladungen::eins($gz)));
+$r = Uebertragung::ablegen($k, $t2, Einladungen::eins($gz), null, 'Praxis', 'anna', true, null, str_repeat('ab', 8));
+$gvz(static fn() => $vz::meldungen(['fragebogen']));
+$gOffen = $gvz(static fn() => array_column($vz::t2medOffen($vz::eintrag($gRid)), 'wert'));
+check($r['weg'] === 'gdt' && Einladungen::eins($gz)['kontakt_offen'] === '' && $r['kontakt'] === false && in_array(Uebertragung::KARTE, $r['extra'], true) && $gOffen === ['+491715550000'], 'per GDT: Frage an der Patientenkarte: ' . json_encode([$r, $gOffen], JSON_UNESCAPED_UNICODE));
+[\PraxisherzPatienten::$ordner, \PraxisherzPatienten::$meldungen] = $patAlt; $vz::zuruecksetzen();
+array_map('unlink', array_diff(glob("$dir/gdt-erg/gdt-*.json"), $gAlt));
+Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$gz]);
 // Ausgang ungeklärt: kein anderer Weg und keine Wiederholung von selbst
 $gu = $gBogen('p-951', '951');
 Speicher::pdo()->prepare('INSERT INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')->execute(['ctx-951', json_encode(['pid' => 'p-951', 'nummer' => '951', 'name' => 'Gerda Datei', 'geburtsdatum' => '1980-02-03', 'telefon' => '', 'email' => '', 'geschlecht' => '']), $k->verschluesseln('tok-951', 't2med'), time() + 3600]);
@@ -2095,6 +2112,7 @@ check($ev['email']['schriftlich'] && $ev['sms']['stand'] === 'nein' && $ev['erin
 $nw = array_values(array_filter(Einladungen::liste('ausgefuellt'), fn($e) => $e['titel'] === 'Einwilligungen'))[0] ?? null;
 check($nw !== null && str_contains(Boegen::akteText(Einladungen::eins($nw['id'])['bogen'], Einladungen::antworten($k, Einladungen::eins($nw['id'])), 'Einwilligungen'), 'Einwilligung E-Mail: Ja') && str_starts_with(Pdf::fragebogen(Einladungen::eins($nw['id']), Einladungen::antworten($k, Einladungen::eins($nw['id'])), $praxisName), '%PDF'), 'unterschriebener Nachweis für die Akte');
 check($wirft(fn() => $D::uebernehmen($k, $t2, ['nummer' => '99', 'nachname' => 'Probe'] + $eva, $did, 'anna'), 'nichts mehr'), 'fremder Patient kann nichts übernehmen');
+$einst($basisE + ['kontakt_telefon' => 'ersetzen']);      // von selbst eintragen: wartet auf den nächsten Zugang
 check(str_contains($D::uebernehmen($k, $t2, $eva, $did, 'Anna Muster'), 'Übernommen.') && $D::stand($k, $eva, $praxisName)['vergleich'] === null, 'übernommen, Vergleich ist weg');
 $alsBasis(fn() => $V::meldungen(['fragebogen']));
 $ev = $alsBasis(fn() => $V::eintrag($rid));
@@ -2106,6 +2124,10 @@ $t2->aufrufe = [];
 check($D::nachholen($k, $t2) === 1 && $t2->aufrufe === [['kontakt', 'p-77', '0171 7654321', '']], 'nach dem Aufruf aus T2med nur die Nummer eingetragen: ' . json_encode($t2->aufrufe));
 Speicher::pdo()->exec("DELETE FROM kontexte WHERE kontext = 'kdp'");
 check(Einladungen::eins($did) === null, 'nichts mehr gespeichert');
+$alsBasis(fn() => $V::meldungen(['fragebogen']));
+$karte = static fn(): array => $alsBasis(static fn() => array_map(static fn(array $z): array => [$z['feld'], $z['wert']], $V::t2medOffen($V::eintrag($rid))));
+check($karte() === [['email', 'eva@example.org']], 'eingetragen: die Patientenkarte fragt nicht mehr nach der Nummer: ' . json_encode($karte()));
+$einst($basisE);
 // Zweiter Lauf: nur noch die offene Frage, verwerfen; dann „Alles stimmt“
 $D::starten($k, $eva, "tablet:$tid", 'anna', $praxisName);
 $did = $D::stand($k, $eva, $praxisName)['laeuft']['kennung'];
@@ -2122,6 +2144,52 @@ $vorher = count(Einladungen::liste('ausgefuellt'));
 $antwortSenden($did, ['handy' => '', 'email' => '', 'fragen' => [], 'rechnung' => 'mail']);
 Einladungen::abgleichen($k, $praxisName);
 check(Einladungen::eins($did) === null && $D::stand($k, $eva, $praxisName)['vergleich'] === null && count(Einladungen::liste('ausgefuellt')) === $vorher && count(glob("$dp/spool/*.json")) === 1, '„Alles stimmt“: nur „geprüft“ gemeldet');
+// Neue Kontaktdaten: gefragt wird an der gemeinsamen Patientenkarte (Merker der Basis), nicht noch einmal am Bogen
+array_map('unlink', glob("$dp/spool/*.json"));
+$neueNummer = static function (string $handy) use ($D, $k, $eva, $tid, $praxisName, $antwortSenden, $t2, $alsBasis, $V): array {
+    $D::starten($k, $eva, "tablet:$tid", 'anna', $praxisName);
+    $id = $D::stand($k, $eva, $praxisName)['laeuft']['kennung'];
+    $antwortSenden($id, ['handy' => $handy, 'email' => '', 'fragen' => [], 'rechnung' => 'mail']);
+    Einladungen::abgleichen($k, $praxisName);
+    $t = $D::uebernehmen($k, $t2, $eva, $id, 'Anna Muster');
+    $alsBasis(fn() => $V::meldungen(['fragebogen']));
+    return [$id, $t];
+};
+[$did, $t] = $neueNummer('0171 1112223');
+check(str_contains($t, 'steht an der Patientenkarte') && Einladungen::eins($did) === null && $karte() === [['handy', '+491711112223'], ['email', 'eva@example.org']], 'ohne Zugang fragt die Karte: ' . $t . json_encode($karte()));
+$einst($basisE + ['kontakt_telefon' => 'ersetzen']);
+[$did, $t] = $neueNummer('0171 1112224');
+check(Einladungen::eins($did)['daten'] !== '', 'von selbst: wartet auf den Zugang');
+$alsBasis(fn() => $V::t2medSetzen($rid, 'handy', $V::t2Kennung('handy', '+491711112224'), 'nein', 'Test'));
+$t2->aufrufe = [];
+check($D::nachholen($k, $t2) === 1 && $t2->aufrufe === [] && Einladungen::eins($did) === null, 'an der Karte „Nein“ gesagt: wird auch später nicht eingetragen');
+$einst($basisE);
+// Ausgefüllter Bogen eines Patienten, den das Verzeichnis sicher kennt
+$ridO = $alsBasis(static fn() => $V::speichern(0, ['nummer' => '920', 'vorname' => 'Olga', 'nachname' => 'Muster', 'geburt' => '03.02.1980', 'tel' => ['0174 9200001']], 'patient', 'Test'));
+$karteO = static fn(): array => $alsBasis(static fn() => array_map(static fn(array $z): array => [$z['feld'], $z['wert']], $V::t2medOffen($V::eintrag($ridO))));
+$bogenO = static function (string $kontext, string $handy, array $t2med) use ($k, $auto, $t2, $alsBasis, $V): string {
+    $id = $auto('p-920', 'Olga Muster', $handy);
+    Zentral::melden(Einladungen::eins($id), Einladungen::antworten($k, Einladungen::eins($id)));
+    Speicher::pdo()->prepare('INSERT OR REPLACE INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')->execute([$kontext, json_encode($t2med + ['pid' => 'p-920', 'nummer' => '920', 'name' => 'Olga Muster', 'geburtsdatum' => '1980-02-03',
+        'telefon' => '', 'email' => '']), $k->verschluesseln('tok', 't2med'), time() + 3600]);
+    $t2->aufrufe = [];
+    Uebertragung::automatisch($k, $t2, 'Praxis');
+    Speicher::pdo()->prepare('DELETE FROM kontexte WHERE kontext = ?')->execute([$kontext]);
+    $alsBasis(fn() => $V::meldungen(['fragebogen']));
+    return $id;
+};
+$geschrieben = static fn(): bool => in_array('kontakt', array_column($t2->aufrufe, 0), true);
+$o1 = $bogenO('k920', '0174 9200002', ['telefon' => '030 123456', 'telefone' => ['030 123456', '0174 9200001']]);
+check(Einladungen::eins($o1)['status'] === 'abgelegt' && !$geschrieben() && Einladungen::eins($o1)['kontakt_offen'] === '' && $karteO() === [['handy', '+491749200002']], 'neue Nummer: nur die Karte fragt: ' . json_encode($karteO()));
+$o2 = $bogenO('k921', '0174 9200002', ['telefon' => '030 123456', 'telefone' => ['030 123456', '+49 174 9200002']]);
+check(!$geschrieben() && Einladungen::eins($o2)['kontakt_offen'] === '' && $karteO() === [], 'steht in T2med an zweiter Stelle: Frage verschwindet von selbst: ' . json_encode($karteO()));
+$einst($basisE + ['kontakt_telefon' => 'nie']);
+$o3 = $bogenO('k922', '0174 9200003', ['telefon' => '030 123456']);
+check(end($t2->aufrufe)[0] === 'eintrag' && $karteO() === [], '„nie“: nur Akteneintrag, auch die Karte fragt nicht: ' . json_encode($karteO()));
+$einst($basisE);
+$o4 = $bogenO('k923', '030 9876543', ['telefon' => '0174 9200003']);
+check(!$geschrieben() && (Uebertragung::kontaktOffen($k, Einladungen::eins($o4))['telefon'] ?? '') === '030 9876543' && $karteO() === [], 'Festnetznummer: weiter Rückfrage am Bogen, nie an der Karte');
+Speicher::pdo()->prepare("UPDATE einladungen SET kontakt_offen = '' WHERE id = ?")->execute([$o4]);
 // Falsches Geburtsdatum in der Antwort, vom Tablet nehmen, belegtes Tablet, nicht erreichbarer Meldeordner
 array_map('unlink', glob("$dp/spool/*.json"));
 $D::starten($k, $eva, "tablet:$tid", 'anna', $praxisName);

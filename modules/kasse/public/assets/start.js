@@ -501,14 +501,14 @@ window.addEventListener('message', event => {
     return;
   }
   const sauber = x => ({visit: String(x.visit || ''), name: String(x.name || '').slice(0, 80), geburt: String(x.geburt || '').slice(0, 10), nummer: /^[1-9][0-9]{0,11}$/.test(String(x.nummer || '')) ? String(x.nummer) : '',
-    rechnungen: Math.max(0, Number(x.rechnungen) || 0), tab: x.tab === 'igel' ? 'igel' : 'rechnung',
+    gdt: x.gdt === true, rechnungen: Math.max(0, Number(x.rechnungen) || 0), tab: x.tab === 'igel' ? 'igel' : 'rechnung',
     versand: x.versand && typeof x.versand === 'object' ? {rechnung: /^[a-f0-9]{32}$/.test(String(x.versand.rechnung || '')) ? x.versand.rechnung : '', email: String(x.versand.email || '').slice(0, 254), handy: String(x.versand.handy || '').slice(0, 30), t2email: String(x.versand.t2email || '').slice(0, 254), t2handy: String(x.versand.t2handy || '').slice(0, 30), weg: ['post', 'mail'].includes(x.versand.weg) ? x.versand.weg : '', duplikat: !!x.versand.duplikat, passwort: ['sms', 'birthdate'].includes(x.versand.passwort) ? x.versand.passwort : '', wunsch: ['sms', 'birthdate'].includes(x.versand.wunsch) ? x.versand.wunsch : ''} : null});
   if (d && d.typ === 'ks-patient' && typeof d.visit === 'string') {
     const x = sauber(d);
     // Kennung für die anderen Module: übernommen = die des Tabs, sonst (Aufruf aus T2med) neu merken; gleicher Besuch = gleiche Kennung.
     const alt = patient();
     let ph = alt && alt.visit === x.visit && alt.ph ? alt.ph : uebernahmeId;
-    if (!ph && PH) ph = PH.merken({modul: 'kasse', pfad: BASE, ref: x.visit, csrf: SUITE_CSRF, name: x.name, geburtsdatum: x.geburt, nummer: x.nummer});
+    if (!ph && PH) ph = PH.merken({modul: 'kasse', pfad: BASE, ref: x.visit, csrf: SUITE_CSRF, name: x.name, geburtsdatum: x.geburt, nummer: x.nummer, gdt: x.gdt});
     try { sessionStorage.setItem(PK, JSON.stringify({visit: x.visit, name: x.name, geburt: x.geburt, nummer: x.nummer, ph})); } catch { /* ohne sessionStorage */ }
     if ($('detail').hidden) { ansicht = {modus: 'patient', ...x}; aktiv = 'patient'; }   // sonst ist inzwischen eine Einzelansicht offen
     anzeigen();

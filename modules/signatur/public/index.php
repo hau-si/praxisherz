@@ -196,6 +196,8 @@ try {
             'pruefen-uebernehmen' => static fn(array $p, array $in): string => Daten::uebernehmen($k, $darfVorgang, $p, is_string($in['kennung'] ?? null) ? $in['kennung'] : '', static fn() => sg_fhir()),
             'pruefen-verwerfen' => static fn(array $p, array $in): string => Daten::verwerfen($k, $darfVorgang, $p, is_string($in['kennung'] ?? null) ? $in['kennung'] : ''),
         ], 'Unterschriften', static fn(array $p): ?array => Daten::stand($k, $darfVorgang, $p)]
+        // Kontaktdaten auf Klick nach T2med, mit dem Aufruf, den dieses Modul gerade hat
+        + (defined('PraxisherzKarte::T2MED') ? ['t2med' => ['fhir' => static fn() => sg_fhir(), 'zugang' => static fn(string $kontext): ?string => $darfVorgang ? \PraxisherzSignatur\Speicher::tokenHolen($kontext) : null]] : [])
         // Übersicht des Patienten: kennt erst die neuere Basis; Basis und Module werden getrennt aktualisiert
         + (defined('PraxisherzKarte::MAX_VERLAUF') ? ['uebersicht' => static fn(array $p): array => \PraxisherzSignatur\Uebersicht::daten($darfVorgang, sg_basis(), $p)] : []));
     if ($rel === '/einwilligungen') {

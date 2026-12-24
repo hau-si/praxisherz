@@ -1033,7 +1033,7 @@ class Ansicht {
         $istMail = !isset($v['fehler']) && ($d['quelle'] ?? '') === 'email';
         // Patient oben über dem Anliegen (Patientenkarte der Basis, wie in den anderen Modulen) – der Name steht dann nur dort.
         $karte = array_key_exists('patienten', $c) && $c['patienten'] !== null && !Vorgaenge::systemfehler($v) ? self::patientKasten($v, (array)$c['patienten'], (bool)($c['verzeichnis'] ?? false), is_array($c['gewaehlt'] ?? null) ? $c['gewaehlt'] : null,
-            (bool)($c['darf_waehlen_patient'] ?? false), $formular) : '';
+            (bool)($c['darf_waehlen_patient'] ?? false), $formular, ($c['angeklickt'] ?? false) === true) : '';
         // „Hat aufgelegt“ von einem festen Eintrag (Pflegeheim, Klinik): kein Patient zu suchen
         $fest = ($v['typ'] ?? '') === 'aufgelegt' && !($c['patienten'] ?? []) && !is_array($c['gewaehlt'] ?? null) && ($c['namen'][$id] ?? '') !== '';
         if ($fest) $karte = '';
@@ -1640,8 +1640,9 @@ class Ansicht {
      * (gemeinsame Nummern: alle) und über Name/Geburtsdatum; „Akte“ öffnet über den Praxisherz-Agent die Akte in T2med.
      * Auswahl nach den gemeinsamen Regeln (docs/MODUL-GESTALTUNG.md „Patient wählen“): ist nichts eindeutig, wählt man einen Treffer oder sucht
      * im Telefonbuch (Praxisherz.telefonbuchSuche der Basis); die Wahl steht am Anliegen (Vorgaenge::patientWaehlen) und gilt vor den Treffern.
+     * $oeffnet: Die Person hat dieses Anliegen angeklickt – der gewählte oder sicher zugeordnete Patient gilt dann für den ganzen Tab (data-ph-oeffnet, data-ph-klick).
      */
-    protected static function patientKasten(array $v, array $treffer, bool $verzeichnis, ?array $gewaehlt = null, bool $darf = false, ?\Closure $formular = null): string {
+    protected static function patientKasten(array $v, array $treffer, bool $verzeichnis, ?array $gewaehlt = null, bool $darf = false, ?\Closure $formular = null, bool $oeffnet = false): string {
         $h = 'tf_h';
         tf_modul();
         $o = '<section class="tf-patient" data-meldung-hier><h3>' . self::sym('adressbuch') . ' Patient</h3>';
@@ -1661,6 +1662,17 @@ class Ansicht {
             return $nr === '' ? '' : $formular('vorgang-nummer', '<button type="submit" class="small secondary mit-icon" title="Trägt die Nummer aus diesem Anliegen im Verzeichnis bei diesem Patienten ein.">'
                 . self::sym('plus') . ' ' . $h($nr) . ' beim Patienten speichern</button>', 'tf-inline tf-nr-merken');
         };
+        // E-Mail-Anliegen: Absenderadresse, die beim Patienten noch fehlt; eine vorhandene ersetzt sie nur nach Rückfrage
+        $merkenMail = static function (array $p, bool $selbst) use ($v, $darf, $formular, $h): string {
+            $m = $darf ? Verzeichnis::mailFehlt($v, $p, $selbst) : null;
+            if ($m === null) return '';
+            return $formular('vorgang-email', '<button type="submit" class="small secondary mit-icon"' . ($m[1] !== '' ? ' data-frage="Bisherige Adresse ersetzen?"' : '')
+                . ' title="Trägt die Absenderadresse im Verzeichnis bei diesem Patienten ein. Eine Einwilligung in den Versand per E-Mail ist das nicht.">' . self::sym('plus') . ' ' . $h($m[0]) . ' beim Patienten speichern</button>'
+                . ($m[1] !== '' ? ' <small class="muted">bisher ' . $h($m[1]) . '</small>' : ''), 'tf-inline tf-nr-merken', ['bisher' => $m[1]]);
+        };
+        // Nur mit Geburtsdatum (core.js prüft es noch einmal); ein Patient aus T2med bleibt gewählt, wenn es derselbe ist
+        $tab = static fn(array $p, bool $gilt): string => !$oeffnet || !$gilt || (string)$p['geburt'] === '' ? '' : ' data-ph-klick data-ph-oeffnet="' . $h((string)json_encode(['quelle' => ltrim((string)$p['nummer'], '0') !== '' ? 'telefonbuch' : 'hand',
+            'vorname' => (string)$p['vorname'], 'nachname' => (string)$p['nachname'], 'geburtsdatum' => (string)$p['geburt'], 'nummer' => ltrim((string)$p['nummer'], '0')], JSON_UNESCAPED_UNICODE)) . '"';
         $waehlenKnopf = static fn(string $nummer): string => $darf ? $formular('vorgang-patient', '<button type="submit" class="small secondary">Diesen wählen</button>', 'tf-inline', ['nummer' => ltrim($nummer, '0')]) : '';
         $suche = '';
         if ($darf) {
@@ -1683,15 +1695,15 @@ class Ansicht {
         if ($gewaehlt !== null) {
             $st = (array)($v['stand']['patient'] ?? []);
             $info = 'gewählt von ' . (string)($st['name'] ?? '') . (isset($st['zeit']) ? ', ' . self::uhr((int)$st['zeit']) : '');
-            $o = '<section class="tf-patient mit-karte" data-meldung-hier>' . $karte($gewaehlt, $info, $aendern() . ($darf ? $formular('vorgang-patient', \PraxisherzModul::patientWeg('Wahl aufheben', '', 'submit'), 'tf-inline', ['nummer' => '']) : ''));
-            return $o . $merken($gewaehlt) . $aendernFeld . '</section>';
+            $o = '<section class="tf-patient mit-karte" data-meldung-hier' . $tab($gewaehlt, true) . '>' . $karte($gewaehlt, $info, $aendern() . ($darf ? $formular('vorgang-patient', \PraxisherzModul::patientWeg('Wahl aufheben', '', 'submit'), 'tf-inline', ['nummer' => '']) : ''));
+            return $o . $merken($gewaehlt) . $merkenMail($gewaehlt, true) . $aendernFeld . '</section>';
         }
         $z = Verzeichnis::zuordnen($treffer);
         if ($z['p'] !== null) {
             // eindeutig (ein sicherer Treffer oder überhaupt nur einer über Nummer oder Name): gilt von selbst (Wunsch des Nutzers 16.12.2026)
             // zwei Merkmale passen: kein Zusatz in der Karte; passt nur eines, steht es dort. Der Grund steht immer am Knopf „Patient ändern“
             $passt = 'passt: ' . self::gruende($z['p']['gruende']);
-            $o = '<section class="tf-patient mit-karte" data-meldung-hier>' . $karte($z['p'], ($z['p']['sicher'] ?? false) ? '' : $passt, $aendern($passt), ($z['p']['sicher'] ?? false) === true) . $merken($z['p']);
+            $o = '<section class="tf-patient mit-karte" data-meldung-hier' . $tab($z['p'], ($z['p']['sicher'] ?? false) === true) . '>' . $karte($z['p'], ($z['p']['sicher'] ?? false) ? '' : $passt, $aendern($passt), ($z['p']['sicher'] ?? false) === true) . $merken($z['p']) . $merkenMail($z['p'], false);
             return $o . $aendernFeld . '</section>';
         }
         if (!$treffer) {

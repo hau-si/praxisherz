@@ -561,7 +561,7 @@ final class Seite {
      * $token = Zugang der laufenden Ablage (Aufruf aus T2med oder Device Flow); ohne Angabe der des Aufrufs.
      * @return string Meldung für die Anzeige
      */
-    public static function kontaktUebernehmen(int $id, Fhir $fhir, ?int $jetzt = null, ?string $token = null): string {
+    public static function kontaktUebernehmen(int $id, Fhir $fhir, ?int $jetzt = null, ?string $token = null, bool $vonSelbst = false): string {
         $jetzt ??= time();
         $v = self::vorgang($id);
         if (!$v || !in_array($v['kontakt_status'], ['offen', 'fehler'], true)) throw new \InvalidArgumentException('Zu diesem Vorgang ist keine Übernahme in T2med vorgesehen.');
@@ -569,16 +569,38 @@ final class Seite {
         if ($token === null && self::kontextGueltig($v, $jetzt)) $token = Speicher::tokenHolen((string)$v['kontext'], $jetzt);
         if ($token === null) throw new \InvalidArgumentException('Die T2med-Verbindung ist abgelaufen. Bitte den Patienten neu aus T2med aufrufen und einen neuen Vorgang anlegen.');
         $neu = json_decode((string)$v['kontakt_neu'], true) ?: [];
+        // Von selbst (mit der Ablage) nie gegen ein „Nein“ an der Patientenkarte; der Knopf in der Vorgangsliste trägt weiter alles ein.
+        $nein = [];
+        if ($vonSelbst && class_exists('PraxisherzT2medKontakt')) foreach (['telefon' => 'handy', 'email' => 'email'] as $art => $feld)
+            if (\PraxisherzT2medKontakt::nein(Ablage::patientFuerT2med($v), $feld, (string)($neu[$art] ?? ''))) { $nein[] = $art === 'telefon' ? 'Telefon' : 'E-Mail'; unset($neu[$art]); }
+        $nicht = $nein ? implode(' und ', $nein) . ' nicht in T2med übernommen: an der Patientenkarte steht „Nein“.' : '';
+        if ($nein && !array_filter($neu)) {
+            self::pdo()->prepare("UPDATE vorgaenge SET kontakt_status='fehler', kontakt_meldung=? WHERE id=?")->execute([$nicht, $id]);
+            return $nicht;
+        }
         try {
             $r = $fhir->kontaktSchreiben((string)$v['patient_id'], $token, (string)($neu['telefon'] ?? ''), (string)($neu['email'] ?? ''));
             $teile = array_filter([$r['telefon'] ? 'Telefon' : '', $r['email'] ? 'E-Mail' : '']);
             $meldung = $teile ? implode(' und ', $teile) . ' in T2med übernommen.' : 'T2med hatte die Angaben schon.';
+            if ($nicht !== '') $meldung .= ' ' . $nicht;
             self::pdo()->prepare("UPDATE vorgaenge SET kontakt_status='geschrieben', kontakt_meldung=? WHERE id=?")->execute([$meldung, $id]);
+            if (class_exists('PraxisherzT2medKontakt')) \PraxisherzT2medKontakt::melden(Ablage::patientFuerT2med($v), ['steht' => ['handy' => array_filter([(string)($neu['telefon'] ?? '')]), 'email' => array_filter([(string)($neu['email'] ?? '')])]], 'Modul Signatur');
             return $meldung;
         } catch (\RuntimeException $e) {
-            self::pdo()->prepare("UPDATE vorgaenge SET kontakt_status='fehler', kontakt_meldung=? WHERE id=?")->execute([mb_substr($e->getMessage(), 0, 300), $id]);
+            self::kontaktOffen($id, $e->getMessage());
             throw new \InvalidArgumentException($e->getMessage());
         }
+    }
+
+    /**
+     * Die Übernahme nach T2med ging nicht: Handynummer und E-Mail-Adresse, die so auch im Verzeichnis stehen, fragt die Patientenkarte der Basis ab (Stand „karte“);
+     * der Rest (Festnetz, nicht eindeutiger Patient) bleibt mit dem Grund am Vorgang.
+     */
+    public static function kontaktOffen(int $id, string $grund): void {
+        $v = self::vorgang($id);
+        $neu = $v ? array_filter(array_intersect_key(json_decode((string)$v['kontakt_neu'], true) ?: [], ['telefon' => 1, 'email' => 1])) : [];
+        $dort = $neu && class_exists('PraxisherzT2medKontakt') ? \PraxisherzT2medKontakt::anKarte(Ablage::patientFuerT2med($v), ['handy' => (string)($neu['telefon'] ?? ''), 'email' => (string)($neu['email'] ?? '')], 'Modul Signatur') : [];
+        self::pdo()->prepare('UPDATE vorgaenge SET kontakt_status = ?, kontakt_meldung = ? WHERE id = ?')->execute([$neu && count($dort) === count($neu) ? 'karte' : 'fehler', mb_substr($grund, 0, 300), $id]);
     }
 
     /** Alle Pads, nach Name sortiert; $nurAktive: nur die, die für neue Vorgänge wählbar sind. */

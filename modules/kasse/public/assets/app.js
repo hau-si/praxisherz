@@ -626,7 +626,7 @@
     }
     const typ = ausT2med ? 'ks-patient' : AUS_EINGANG ? 'ks-ansicht' : 'ks-patient-aus';
     parent.postMessage({
-      typ, visit: Z.besuch, name: st.patient.name, geburt: st.patient.birthdate || '', nummer: ausT2med ? (st.patient.nummer || '') : '',
+      typ, visit: Z.besuch, name: st.patient.name, geburt: st.patient.birthdate || '', nummer: ausT2med ? (st.patient.nummer || '') : '', gdt: !!st.gdt,
       rechnungen: (AUS_EINGANG || ausT2med) ? offen : 0, tab: document.body.dataset.tab || 'rechnung', versand: versandMarke(st),
     }, location.origin);
   }
@@ -1583,6 +1583,7 @@
         if (Z.empfaenger !== e) return;
         e.loading = false;
         if (!e.edited) { e.email = antwort.email; feld('receipt-email').value = antwort.email; }
+        Object.assign(e, {merkbar: antwort.merkbar === true, gespeichert: antwort.gespeichert || ''});
         if (antwort.message) mailStand(antwort.message);
         mailKnopfZeigen();
       }, () => {
@@ -1597,6 +1598,8 @@
     if (e.loading) knopf.textContent = 'E-Mail-Adresse wird geladen …';
     else if (!e.email) knopf.textContent = 'Beleg mailen – E-Mail-Adresse eingeben';
     else knopf.textContent = (e.sent ? 'Beleg erneut mailen an „' : 'Beleg mailen an „') + e.email + '“';
+    // Andere Adresse als beim Patienten: ein Klick speichert sie dort (Verzeichnis). Nur wenn der Patient sicher feststeht.
+    feld('receipt-email-merken').hidden = !e.merkbar || !e.email || e.email.toLowerCase() === e.gespeichert || !feld('receipt-email').checkValidity();
   }
   function belegDetails() {
     Z.teilen ??= {paymentId: Z.stand.payment.id, url: ''};
@@ -1642,7 +1645,19 @@
     const e = Z.empfaenger;
     if (!e) return;
     Object.assign(e, {email: feld('receipt-email').value.trim(), edited: true, sent: false});
+    mailStand('');        // Meldung zur vorigen Adresse gilt nicht mehr
     mailKnopfZeigen();
+  };
+  feld('receipt-email-merken').onclick = async () => {
+    const e = Z.empfaenger, adresse = e?.email || '';
+    if (Z.beschaeftigt || !e || !adresse) return;
+    if (e.gespeichert && !await rueckfrage(feld('receipt-email-merken'), {titel: 'Bisherige Adresse ersetzen?', zeilen: [['Bisher', e.gespeichert], ['Neu', adresse]], ja: 'Ersetzen'})) return;
+    sperrend(async () => {
+      const antwort = await api('receipt_email_merken', {payment_id: e.paymentId, email: adresse, bisher: e.gespeichert});
+      e.gespeichert = antwort.gespeichert;
+      mailStand(antwort.message);
+      mailKnopfZeigen();
+    });
   };
   function belegMailen() {
     if (Z.beschaeftigt || !Z.stand.mail_enabled || Z.empfaenger?.paymentId !== Z.stand.payment.id) return;
