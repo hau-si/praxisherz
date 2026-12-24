@@ -88,7 +88,8 @@ class PatientenkopfLage(unittest.TestCase):
         s = {'Kasse': '/kasse/', 'SMS': '/telefon/sms', 'Signatur': '/signatur/', 'Fragebogen': '/fragebogen/', 'Scores': '/fragebogen/scores'}
         if patient:
             s |= {'Anliegen': f'/telefon/?id={heute}_081200_000001', 'Posteingang': '/dokumente/?id=1', 'Ausgang': '/dokumente/ausgang?bereich=gesendet&id=6',
-                  'Zu vidieren': '/dokumente/vidieren', 'Sono': '/sono/?id=3', 'Verzeichnis': f'/verwaltung/patienten?art=patient&id={self.rid}', 'Übersicht': f'/verwaltung/patienten?id={self.rid}&ansicht=uebersicht'}
+                  'Zu vidieren': '/dokumente/vidieren', 'Sono': '/sono/?id=3', 'Verzeichnis': f'/verwaltung/patienten?art=patient&id={self.rid}',
+                  'Übersicht': f'/verwaltung/patienten?id={self.rid}&ansicht=uebersicht'}
         else:
             s |= {'Anliegen': '/telefon/?bereich=papierkorb', 'Posteingang': '/dokumente/?q=gibtesnicht', 'Ausgang': '/dokumente/ausgang?bereich=gesendet&q=gibtesnicht',
                   'Sono': '/sono/?neu=1', 'Verzeichnis': '/verwaltung/patienten?art=patient'}
