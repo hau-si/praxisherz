@@ -15,7 +15,9 @@ Speicher::$data = "$dir/neu";
 $soll = $spalten(Speicher::pdo());
 check(count($soll) === count(array_unique($soll)) && !array_diff(['akte_unklar', 'zus_ki', 'zus_von', 'p_bestaetigt', 'abs_ki'], $soll) && Speicher::VERSION >= 22, 'neue Datenbank mit allen Spalten');
 // Was Fassung 24 dazubrachte: „Rückgängig“, Auftraggeber, Frist und Löschmarke an der Aufgabe
-$nach23 = 'DROP TABLE rueck; ALTER TABLE aufgaben DROP COLUMN von_login; ALTER TABLE aufgaben DROP COLUMN bis; ALTER TABLE aufgaben DROP COLUMN weg;';
+// Was Fassung 25 dazubrachte: Frist einer Anfrage, mitgeteilte Befunde, Merkblätter
+$nach24 = implode(' ', array_map(static fn(string $s): string => "ALTER TABLE dokumente DROP COLUMN $s;", ['frist', 'frist_ki', 'frist_von', 'frist_zeit', 'beantwortet', 'beantwortet_von'])) . ' DROP TABLE mitteilungen; DROP TABLE merkblatt_favoriten; DROP TABLE merkblatt_versand; DROP TABLE merkblaetter;';
+$nach23 = $nach24 . ' DROP TABLE rueck; ALTER TABLE aufgaben DROP COLUMN von_login; ALTER TABLE aufgaben DROP COLUMN bis; ALTER TABLE aufgaben DROP COLUMN weg;';
 foreach ([16 => ['zus_ki', 'zus_von', 'akte_unklar', 'p_bestaetigt', 'abs_ki'], 17 => ['zus_ki', 'zus_von', 'p_bestaetigt', 'abs_ki'], 18 => ['p_bestaetigt', 'abs_ki']] as $alt => $fehlen) {
     mkdir("$dir/v$alt", 0700);
     Speicher::pdo()->exec('VACUUM INTO ' . Speicher::pdo()->quote("$dir/v$alt/dokumente.db"));

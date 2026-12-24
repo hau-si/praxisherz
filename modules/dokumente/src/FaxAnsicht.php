@@ -42,7 +42,7 @@ final class FaxAnsicht {
         $z = Faxen::zahlen();
         $kopf = Dokumente::zahlen(Ansicht::$login) + ['aufgaben' => count(Dokumente::aufgabenOffen(Ansicht::$login)), 'fax_fehler' => $z['fehler']];
         $param = fn(array $mehr) => array_filter(['bereich' => $bereich !== 'offen' ? $bereich : '', 'q' => $suche] + $mehr, fn($x) => $x !== '' && $x !== 0);
-        $o = '<main class="modul dk">' . Ansicht::kopfzeile('/ausgang', $kopf) . $meldung;
+        $o = '<main class="modul dk">' . Ansicht::kopfzeile('/ausgang', $kopf) . Ansicht::ausgangReiter(false) . $meldung;
         if (!Faxen::bereit()) $o .= '<p class="error">Zum Faxen fehlt das Modul Telefon. Entwürfe können Sie schon vorbereiten. ' . $k->ziel('modul', 'telefon', 'Telefon installieren') . '</p>';
         $o .= '<div class="dk-raster dk-nur" data-dk-stand="' . dk_h(Faxen::stand()) . '" data-dk-standurl="' . dk_h(Ansicht::u('/ausgang/stand')) . '">';
         $o .= '<aside class="vg-spalte"><div class="vg-kopf"><h2>Ausgang</h2><span class="vg-kopf-knoepfe">';

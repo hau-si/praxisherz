@@ -57,7 +57,7 @@ final class Patientenpost {
     }
 
     /** Ohne eigenes Handyfeld im Verzeichnis: erste Handynummer unter den Telefonnummern (aus dem Telefonbuch eingelesen) nehmen. */
-    private static function handyAusTelefonen(array $z): array {
+    public static function handyAusTelefonen(array $z): array {
         if (trim((string)($z['handy'] ?? '')) !== '') return $z;
         foreach ((array)($z['telefone'] ?? []) as $t) {
             if (($h = \PraxisherzModul::handy((string)$t)) !== '') { $z['handy'] = $h; break; }

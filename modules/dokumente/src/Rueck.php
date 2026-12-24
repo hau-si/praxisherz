@@ -9,9 +9,9 @@ namespace PraxisherzDokumente;
  * weiter bearbeitet hat; was in der T2med-Akte steht oder verschickt ist, bleibt.
  */
 final class Rueck {
-    public const SPALTEN = ['status', 'vor_papierkorb', 'vidiert_von', 'vidiert_name', 'vidiert_zeit', 'vidiert_notiz', 'erledigt', 'erledigt_von', 'wieder', 'wieder_notiz', 'arzt', 'arzt_zeit'];
+    public const SPALTEN = ['status', 'vor_papierkorb', 'vidiert_von', 'vidiert_name', 'vidiert_zeit', 'vidiert_notiz', 'erledigt', 'erledigt_von', 'wieder', 'wieder_notiz', 'arzt', 'arzt_zeit', 'beantwortet', 'beantwortet_von'];
     /** Arten: Anfang des Satzes, Eintrag im Verlauf. */
-    private const ARTEN = ['gesehen' => ['Gesehen', '„Gesehen“ zurückgenommen'], 'erledigt' => ['Erledigt', '„Erledigt“ zurückgenommen'], 'papierkorb' => ['In den Papierkorb gelegt', 'Aus dem Papierkorb zurückgeholt']];
+    private const ARTEN = ['beantwortet' => ['Beantwortet', '„Beantwortet“ zurückgenommen'], 'gesehen' => ['Gesehen', '„Gesehen“ zurückgenommen'], 'erledigt' => ['Erledigt', '„Erledigt“ zurückgenommen'], 'papierkorb' => ['In den Papierkorb gelegt', 'Aus dem Papierkorb zurückgeholt']];
     /** So lange (Sekunden) steht der Satz ohne Knopf noch da, wenn die Seite neu lädt, und so lange nimmt der Server den Klick an. */
     private const SATZ = 60;
     private const GILT = 900;
@@ -34,14 +34,14 @@ final class Rueck {
      * Nach der Aktion merken: Dokumente aus $vorher, die sich geändert haben, und die dabei angelegten Aufgaben. $ziel = Seite, auf der es wieder zu sehen
      * ist. Liefert die Nummer für die Adresse (0 = nichts geändert).
      */
-    public static function merken(string $art, array $vorher, array $wer, string $ziel, array $aufgaben = [], string $zusatz = ''): int {
+    public static function merken(string $art, array $vorher, array $wer, string $ziel, array $aufgaben = [], string $zusatz = '', int $mitteilung = 0): int {
         $dok = [];
         foreach (self::stand(array_keys($vorher)) as $id => $nach) if ($nach !== $vorher[$id]) $dok[$id] = ['v' => $vorher[$id], 'n' => $nach];
         if (!$dok || !isset(self::ARTEN[$art])) return 0;
         $pdo = Speicher::pdo();
         $pdo->prepare('DELETE FROM rueck WHERE zeit < ?')->execute([time() - 86400]);
         $pdo->prepare('INSERT INTO rueck (wer, zeit, art, posten) VALUES (?, ?, ?, ?)')->execute([$wer['login'], time(), $art,
-            (string)json_encode(['dok' => $dok, 'aufgaben' => array_values(array_map('intval', $aufgaben)), 'ziel' => $ziel, 'zusatz' => $zusatz], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)]);
+            (string)json_encode(['dok' => $dok, 'aufgaben' => array_values(array_map('intval', $aufgaben)), 'ziel' => $ziel, 'zusatz' => $zusatz] + ($mitteilung > 0 ? ['mitteilung' => $mitteilung] : []), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)]);
         return (int)$pdo->lastInsertId();
     }
 
@@ -133,6 +133,8 @@ final class Rueck {
                 $n++;
             }
             if ($n === 0) throw new \InvalidArgumentException(count($r['p']['dok']) === 1 ? 'Das Dokument ist inzwischen weiter bearbeitet. Es bleibt, wie es ist.' : 'Die Dokumente sind inzwischen weiter bearbeitet. Es bleibt, wie es ist.');
+            // Beim Vidieren ging eine Nachricht an den Patienten: erst sie zurückholen; ist sie schon unterwegs, bleibt alles, wie es ist
+            if ((int)($r['p']['mitteilung'] ?? 0) > 0) Mitteilen::zurueckInSperre(dk_modul(), (int)$r['p']['mitteilung'], $wer);
             foreach ($aufgaben as $a) $pdo->prepare('DELETE FROM aufgaben WHERE id = ?')->execute([(int)$a]);
             $pdo->prepare('UPDATE rueck SET weg = ? WHERE id = ?')->execute([time(), $id]);
             return ['ziel' => (string)$r['p']['ziel'], 'n' => $n, 'rest' => count($r['p']['dok']) - $n];

@@ -9,12 +9,12 @@ namespace PraxisherzDokumente;
  * was er selbst vidiert hat.
  */
 final class Uebersicht {
-    private const ARTEN = ['facharzt' => 'Facharztbrief', 'krankenhaus' => 'Krankenhausbrief', 'pflegeheim' => 'Anfrage vom Pflegeheim', 'pflegedienst' => 'Schreiben vom Pflegedienst', 'labor' => 'Laborbericht'];
+    private const ARTEN = ['facharzt' => 'Facharztbrief', 'krankenhaus' => 'Krankenhausbrief', 'pflegeheim' => 'Anfrage vom Pflegeheim', 'pflegedienst' => 'Schreiben vom Pflegedienst', 'labor' => 'Laborbericht', 'anfrage' => 'Anfrage von Kasse oder Amt'];
 
     /** Dokumente genau dieses Patienten (Nummer → Zeile), Dringendes und Neues zuerst; ist die KI beim Patienten nicht sicher, zählt es nicht. @return array<int, array> */
     public static function dokumente(array $patient): array {
         $s = Speicher::pdo()->prepare("SELECT id, quelle, art, kurz, status, arzt, arzt_name, dringend, wieder, eingang, vidiert_von, vidiert_name, vidiert_zeit, abgelegt, erledigt, erledigt_von,
-            p_nummer, p_vorname, p_nachname, p_geb, p_stand, kern, mail_ordner FROM dokumente WHERE status != 'papierkorb' AND (ltrim(p_nummer, '0') = ? OR p_geb = ?) ORDER BY dringend DESC, eingang DESC LIMIT 500");
+            p_nummer, p_vorname, p_nachname, p_geb, p_stand, kern, mail_ordner, frist, frist_ki, beantwortet FROM dokumente WHERE status != 'papierkorb' AND (ltrim(p_nummer, '0') = ? OR p_geb = ?) ORDER BY dringend DESC, eingang DESC LIMIT 500");
         $s->execute([$patient['nummer'] ?: '-', $patient['geburtsdatum'] ?: '-']);
         $o = [];
         foreach ($s->fetchAll() as $d) {
@@ -54,6 +54,7 @@ final class Uebersicht {
                 (string)$d['wieder'] !== '' => ['fällig', 'warn'],
                 default => ['noch offen', ''],
             };
+            if (Frist::laeuft($d)) { $stand = 'Frist ' . Frist::kurz((string)$d['frist']); $stufe = Frist::stufe((string)$d['frist']); }
             if ((int)$d['dringend'] && !(int)$d['vidiert_zeit']) { $stufe = 'err'; if ($stand === 'noch offen') $stand = 'dringend'; }
             $offen[] = \PraxisherzKarte::eintrag((int)$d['eingang'], $titel, ['text' => implode(' · ', array_filter([(Dokumente::QUELLEN[$d['quelle']] ?? 'Dokument') . ', ' . $wann((int)$d['eingang']), $st === 'arzt' ? ((string)$d['arzt_name'] !== '' ? 'bei ' . $d['arzt_name'] : '') : $gesehen])),
                 'stand' => $stand, 'stufe' => $stufe, 'symbol' => 'dokument', 'link' => $link, 'bereich' => 'Dokumente']);

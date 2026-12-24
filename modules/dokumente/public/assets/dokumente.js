@@ -818,6 +818,20 @@
     if (p && p.nummer && (!da || String(da.nummer || '') !== p.nummer)) P.waehlen({quelle: 'telefonbuch', vorname: p.vorname, nachname: p.nachname, geburtsdatum: p.geburtsdatum, nummer: p.nummer});
   }
 
+  // Eben mitgeteilt: „Rückgängig“ steht oben, das Feld bleibt zu (die Basis klappt nach einer Aktion sonst wieder auf, was offen war)
+  if (/[?&]mt=\d/.test(location.search)) window.addEventListener('load', function () { Array.prototype.forEach.call(document.querySelectorAll('.dk-mtfeld[open]'), function (d) { d.open = false; }); });
+
+  // Merkblätter: Patient des Tabs oben; ist einer gewählt, klappt „Merkblatt geben“ in seiner Karte gleich auf (dasselbe Bauteil wie in jeder Patientenkarte).
+  var mbp = document.querySelector('[data-dk-mbpatient]');
+  if (mbp && window.Praxisherz && window.Praxisherz.patientWahl) {
+    var mbhin = document.querySelector('[data-dk-mbhinweis]'), mbauf = false;
+    window.Praxisherz.patientWahl(mbp, {modul: 'dokumente', csrf: csrf, waehlen: function () { mbauf = false; if (mbhin) mbhin.hidden = true; }, entfernen: function () { if (mbhin) mbhin.hidden = false; }});
+    new MutationObserver(function () {
+      var f = mbp.querySelector('.pk-merk'), b = f && f.id ? mbp.querySelector('[data-pk-klappe="' + f.id + '"]') : null;
+      if (b && f.hidden && !mbauf) { mbauf = true; b.click(); if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); }
+    }).observe(mbp, {childList: true, subtree: true});
+  }
+
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('[data-dk-antworten]');
     if (!a) return;

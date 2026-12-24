@@ -138,7 +138,7 @@ check(str_contains($s, 'data-dk-lesekopf') && str_contains($s, 'data-dk-gesehen'
 check(str_contains($s, 'class="dk-gesehen"') && str_contains($s, 'name="knopf" value="termin" title="Gesehen, als Aufgabe an die Anmeldung"') && str_contains($s, 'Als PDF herunterladen') && !str_contains($s, 'value="aufgabe"') && !str_contains($s, 'data-dk-titel=') && !str_contains($s, 'data-dk-pkauf') && str_contains($s, 'class="dk-pk"><section class="patient-karte'), 'Ärztin: Patient oben, Zeile „Gesehen“ mit Vermerken, keine Aktionen der Anmeldung');
 $sa = aufruf($dir, '/dokumente/?id=1', 'anna');
 check(str_contains($sa, 'class="dk-pk"><section class="patient-karte') && str_contains($sa, 'data-dk-pkauf') && str_contains($sa, 'data-dk-pkform') && strpos($sa, 'data-dk-aktionen') < strpos($sa, 'class="dk-seiten') && strpos($sa, 'data-dk-aktionen') > strpos($sa, 'dk-dokkopf')
-    && substr_count($sa, '<details class="dk-akt') === 4 && str_contains($sa, 'data-dk-sendefeld') && preg_match('#dk-akt rechts"><summary class="dk-aktknopf" title="Aufgabe" aria-label="Aufgabe">.*?Aufgabe</span></summary>.*?dk-mehr"><summary class="dk-aktknopf">.*?Mehr</summary>.*Später wieder zeigen.*An den Patienten schicken.*Als PDF herunterladen.*In den Papierkorb#s', $sa) === 1 && !str_contains($sa, '<h3>Weiter</h3>') && !str_contains($sa, '<h3>Patient <span') && str_contains($sa, 'dk-unter dk-verlauf') && str_contains($sa, 'class="dk-foldinfo"'), 'Anmeldung: Patient oben, Aktionen über dem Seitenbild, rechts Ausklappzeilen');
+    && substr_count($sa, '<details class="dk-akt') === 5 && str_contains($sa, 'Mitteilen geht, sobald') && str_contains($sa, 'data-dk-sendefeld') && preg_match('#dk-akt rechts"><summary class="dk-aktknopf" title="Aufgabe" aria-label="Aufgabe">.*?Aufgabe</span></summary>.*?dk-mehr"><summary class="dk-aktknopf">.*?Mehr</summary>.*Später wieder zeigen.*An den Patienten schicken.*Als PDF herunterladen.*In den Papierkorb#s', $sa) === 1 && !str_contains($sa, '<h3>Weiter</h3>') && !str_contains($sa, '<h3>Patient <span') && str_contains($sa, 'dk-unter dk-verlauf') && str_contains($sa, 'class="dk-foldinfo"'), 'Anmeldung: Patient oben, Aktionen über dem Seitenbild, rechts Ausklappzeilen');
 // Zusammenfassung direkt am Dokument ändern, Text der KI wiederherstellen; „Bearbeitung“ zeigt nur Menschen, das Neueste zuerst.
 $zus = static fn(string $wer, array $j, string $marke = CSRF): string => aufruf($dir, '/dokumente/zusammenfassung', $wer, null, ['HTTP_X_PRAXISHERZ_CSRF' => $marke], (string)json_encode($j));
 $antw = static fn(string $s): array => (array)json_decode(explode("\n#CODE", $s)[0], true);
@@ -887,8 +887,8 @@ $rg = static fn(string $ort): string => preg_match('/[?&]rg=(\d+)/', $ort, $m) ?
 foreach ([$r1, $r2] as $x) aktion($dir, 'anna', ['aktion' => 'an-arzt', 'id' => (string)$x, 'arzt' => 'erika', 'frage' => '']);
 $s = aufruf($dir, "/dokumente/vidieren?id=$r1", 'erika');
 preg_match('/<form[^>]*id="dk-gesehen">.*?<\/form>/s', $s, $mf);
-check(preg_match_all('/<button(?! type="button")/', $mf[0]) === 5 && strpos($mf[0], 'Gesehen</button>') < strpos($mf[0], 'name="knopf"') && preg_match_all('/name="knopf" value="(\w+)" form="dk-gesehen"/', $s, $mk) === 4 && $mk[1] === ['termin', 'anrufen', 'plan', 'ablegen']
-    && substr_count($s, 'form="dk-gesehen-lesen"') === 4 && strpos($s, 'class="dk-gesehen unten"') > strpos($s, 'class="dk-seite"'), 'vier Knöpfe: im Formular hinter „Gesehen“ (Enter), unter dem Brief und im Lesemodus');
+check(preg_match_all('/<button(?! type="button")/', $mf[0]) === 7 && strpos($mf[0], 'Gesehen</button>') < strpos($mf[0], 'name="knopf"') && preg_match_all('/name="knopf" value="(\w+)" form="dk-gesehen"/', $s, $mk) === 4 && $mk[1] === ['termin', 'anrufen', 'plan', 'ablegen']
+    && substr_count($s, 'form="dk-gesehen-lesen"') === 8 && strpos($s, 'class="dk-gesehen unten"') > strpos($s, 'class="dk-seite"'), 'vier Knöpfe und zwei Nachrichten: im Formular hinter „Gesehen“ (Enter), unter dem Brief und im Lesemodus (dort die Nachrichten auch nach der letzten Seite, fürs Handy)');
 $o = ort(aktion($dir, 'erika', ['aktion' => 'vidieren', 'id' => (string)$r1, 'knopf' => 'anrufen', 'notiz' => 'bitte heute', 'weiter' => '1', 'zurueck' => "/dokumente/vidieren?id=$r2"]));
 check(str_starts_with($o, "/dokumente/vidieren?id=$r2&rg=") && !preg_match('/R%C3%BCckweg|anrufen|Rita/', $o), 'ein Tipp: nächster Brief, in der Adresse nur Nummern: ' . $o);
 $auf = $db->query("SELECT text, fuer, von_login FROM aufgaben WHERE dokument = $r1")->fetchAll(PDO::FETCH_NUM);
@@ -962,4 +962,35 @@ check(str_contains($s, 'value="Rezept erstellen"') && str_contains($s, 'name="fr
 aktion($dir, 'anna', ['aktion' => 'an-arzt', 'id' => (string)$r4, 'arzt' => 'erika', 'frage' => '']);
 check(preg_match('/title="Gesehen, als Aufgabe an die Anmeldung, Frist 2 Wochen">.*?Termin vereinbaren <small>2 Wochen<\/small>/s', aufruf($dir, "/dokumente/vidieren?id=$r4", 'erika')) === 1, 'Frist steht am Knopf');
 check(str_contains(urldecode(ort(aktion($dir, 'admin', ['text' => ['A', 'a', '']] + $kn))), 'steht zweimal da'), 'doppelter Text wird abgelehnt');
+// --- Anfrage mit Frist, Befund mitteilen, Merkblätter: Rechte, CSRF und Wege ---
+$fz = static fn(string $spalte, int $id): mixed => $db->query("SELECT $spalte FROM dokumente WHERE id = $id")->fetchColumn();
+$morgen = date('Y-m-d', time() + 86400);
+$db->exec("INSERT INTO dokumente (quelle, datei, eingang, status, seiten, art, absender, p_vorname, p_nachname, p_geb, p_nummer, p_stand) SELECT 'fax', datei, " . time() . ", 'offen', 1, 'sonstiges', 'Beispielkasse', 'Max', 'Mustermann', '1970-04-01', '4711', 'gefunden' FROM dokumente WHERE id = $r4");
+$fr = (int)$db->lastInsertId();
+check(str_contains(ort(aktion($dir, 'fred', ['aktion' => 'frist', 'id' => (string)$fr, 'tag' => $morgen, 'wochen' => ''])), 'fehler=') && $fz('frist', $fr) === '', 'nur Fax: keine Frist eintragen');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'frist', 'id' => (string)$fr, 'tag' => $morgen, 'wochen' => '', 'csrf' => 'falsch'])), 'fehler=') && $fz('frist', $fr) === '', 'ohne CSRF-Marke nichts');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'frist', 'id' => (string)$fr, 'tag' => $morgen, 'wochen' => ''])), 'ok=frist') && $fz('frist', $fr) === $morgen && $fz('art', $fr) === 'anfrage', 'Frist eintragen');
+$s = aufruf($dir, '/dokumente/?bereich=frist', 'anna');
+check(str_contains($s, '>Fristen') && str_contains($s, 'dk-frist') && str_contains($s, 'Frist ' . date('d.m.', time() + 86400)), 'Reiter „Fristen“ mit Marke');
+check(str_contains(aufruf($dir, "/dokumente/?id=$fr", 'anna'), 'Anfrage beantwortet?'), '„Erledigt“ fragt bei laufender Frist nach');
+$o = ort(aktion($dir, 'anna', ['aktion' => 'frist-beantwortet', 'id' => (string)$fr, 'erledigen' => '1']));
+check(preg_match('/rg=\d+/', $o) === 1 && $fz('status', $fr) === 'erledigt' && (int)$fz('beantwortet', $fr) > 0, 'beantwortet und erledigt in einem Klick');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'mitteilen', 'id' => (string)$r4, 'text' => 'termin', 'art' => 'sms', 'gesehen' => 'x'])), 'fehler=') && (int)$db->query('SELECT COUNT(*) FROM mitteilungen')->fetchColumn() === 0, 'Anmeldung: nicht, solange der Brief beim Arzt liegt');
+check(str_contains(ort(aktion($dir, 'fred', ['aktion' => 'mitteilen', 'id' => (string)$r4, 'text' => 'termin', 'art' => 'sms'])), 'fehler='), 'nur Fax: nicht mitteilen');
+$pdf = dk_text_pdf([['Uebungen fuer den Ruecken']]);
+$lade = static fn(string $wer, string $roh, string $csrf = CSRF, string $wo = ''): string => aufruf($dir, '/dokumente/merkblaetter/hochladen' . $wo, $wer, null, ['HTTP_X_PRAXISHERZ_CSRF' => $csrf, 'HTTP_X_DOKUMENTE_DATEI' => rawurlencode('Rückenübungen.pdf')], $roh);
+check(code($lade('erika', $pdf)) === 403 && code($lade('anna', $pdf, 'falsch')) === 403 && code($lade('anna', 'kein PDF')) === 422, 'Merkblatt hochladen: nur wer pflegt, mit CSRF, nur PDF');
+check(code($lade('anna', $pdf)) === 200 && ($mb = (int)$db->query('SELECT id FROM merkblaetter')->fetchColumn()) > 0, 'Merkblatt hochgeladen');
+check(str_contains(aufruf($dir, "/dokumente/merkblaetter/datei/$mb", 'fred'), '%PDF-') && code(aufruf($dir, "/dokumente/merkblaetter/datei/$mb", 'gast')) === 403 && code(aufruf($dir, '/dokumente/merkblaetter/datei/999', 'anna')) === 404, 'ansehen mit einem Recht in Dokumente');
+$s = aufruf($dir, "/dokumente/merkblaetter?m=$mb", 'anna');
+check(str_contains($s, 'Rückenübungen') && str_contains($s, 'data-loeschen="Merkblatt löschen?"') && str_contains($s, 'name="stichwoerter"') && str_contains($s, 'aria-label="Ausgang"'), 'Seite Merkblätter unter „Ausgang“');
+$s = aufruf($dir, '/dokumente/merkblaetter', 'erika');
+check(str_contains($s, 'Rückenübungen') && !str_contains($s, 'merkblatt-loeschen') && str_contains($s, 'Zu meinen Favoriten') && preg_match('#class="button primary mit-icon" href="/dokumente/merkblaetter"#', $s) === 1, 'Ärztin ohne Faxrecht: eigener Knopf im Kopf, nur ausgeben');
+aktion($dir, 'erika', ['aktion' => 'merkblatt-loeschen', 'id' => (string)$mb]);
+aktion($dir, 'erika', ['aktion' => 'merkblatt-speichern', 'id' => (string)$mb, 'name' => 'fremd']);
+aktion($dir, 'erika', ['aktion' => 'merkblatt-stern', 'id' => (string)$mb, 'art' => '1']);
+check($db->query('SELECT name FROM merkblaetter')->fetchColumn() === 'Rückenübungen' && $db->query('SELECT login FROM merkblatt_favoriten')->fetchColumn() === 'erika', 'ändern und löschen nur mit Recht, Favorit für alle');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'merkblatt-speichern', 'id' => (string)$mb, 'name' => 'Rücken', 'stichwoerter' => 'Kreuz', 'link' => 'http://example.org'])), 'fehler='), 'Link nur mit https');
+aktion($dir, 'anna', ['aktion' => 'merkblatt-loeschen', 'id' => (string)$mb]);
+check((int)$db->query('SELECT COUNT(*) FROM merkblaetter')->fetchColumn() === 0 && glob("$dir/daten/merkblaetter/*") === [], 'gelöscht samt Datei');
 echo "dokumente: Seiten ok\n";

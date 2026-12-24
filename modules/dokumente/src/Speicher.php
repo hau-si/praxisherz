@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 24;
+    public const VERSION = 25;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
     public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 'eintrag' => '1', 'kuerzel' => 'n',
@@ -284,6 +284,20 @@ final class Speicher {
             $pdo->exec('ALTER TABLE aufgaben ADD COLUMN weg INTEGER NOT NULL DEFAULT 0');
             // „Rückgängig“ (Rueck.php): je Klick, was vorher und nachher in den Spalten der Dokumente stand; nach einem Tag gelöscht
             $pdo->exec("CREATE TABLE rueck (id INTEGER PRIMARY KEY AUTOINCREMENT, wer TEXT NOT NULL, zeit INTEGER NOT NULL, art TEXT NOT NULL, posten TEXT NOT NULL, weg INTEGER NOT NULL DEFAULT 0)");
+        }
+        if ($v < 25) {
+            // Anfragen mit Frist (Frist.php): frist = bestätigter Tag, frist_ki = Vorschlag „Tag|Stelle im Brief“ („?|“ = Anfrage ohne gefundene Frist, „-“ = keine)
+            foreach (['frist', 'frist_ki', 'frist_von', 'beantwortet_von'] as $s) $pdo->exec("ALTER TABLE dokumente ADD COLUMN $s TEXT NOT NULL DEFAULT ''");
+            foreach (['frist_zeit', 'beantwortet'] as $s) $pdo->exec("ALTER TABLE dokumente ADD COLUMN $s INTEGER NOT NULL DEFAULT 0");
+            // Befund mitgeteilt (Mitteilen.php): nur welcher feste Text, welcher Weg, wann und wer – nie Nummer, Adresse oder Wortlaut; patient = Prüfwert
+            $pdo->exec("CREATE TABLE mitteilungen (id INTEGER PRIMARY KEY AUTOINCREMENT, dokument INTEGER NOT NULL REFERENCES dokumente(id) ON DELETE CASCADE, weg TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', job TEXT NOT NULL DEFAULT '',
+                patient TEXT NOT NULL DEFAULT '', wer TEXT NOT NULL, wer_name TEXT NOT NULL DEFAULT '', zeit INTEGER NOT NULL, stand TEXT NOT NULL DEFAULT 'wartet', meldung TEXT NOT NULL DEFAULT '')");
+            $pdo->exec('CREATE INDEX mitteilungen_dokument ON mitteilungen (dokument)');
+            // Merkblätter der Praxis (Merkblatt.php), Favoriten je Person, eben Verschicktes (nur für „Rückgängig“ und gegen doppelte Klicks; nach sieben Tagen gelöscht)
+            $pdo->exec("CREATE TABLE merkblaetter (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, stichwoerter TEXT NOT NULL DEFAULT '', link TEXT NOT NULL DEFAULT '', datei TEXT NOT NULL, seiten INTEGER NOT NULL DEFAULT 0, groesse INTEGER NOT NULL DEFAULT 0,
+                geaendert INTEGER NOT NULL, wer TEXT NOT NULL DEFAULT '')");
+            $pdo->exec('CREATE TABLE merkblatt_favoriten (login TEXT NOT NULL, merkblatt INTEGER NOT NULL REFERENCES merkblaetter(id) ON DELETE CASCADE, PRIMARY KEY (login, merkblatt))');
+            $pdo->exec("CREATE TABLE merkblatt_versand (id INTEGER PRIMARY KEY AUTOINCREMENT, merkblatt INTEGER NOT NULL, name TEXT NOT NULL, weg TEXT NOT NULL, job TEXT NOT NULL, patient TEXT NOT NULL, wer TEXT NOT NULL, wer_name TEXT NOT NULL, zeit INTEGER NOT NULL, stand TEXT NOT NULL DEFAULT 'wartet', meldung TEXT NOT NULL DEFAULT '')");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }

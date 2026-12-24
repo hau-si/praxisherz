@@ -18,7 +18,7 @@ final class Ki {
     public const PROMPT = "Sie lesen eingegangene Post einer Arztpraxis (Fax, gescannter Brief). Der Text stammt aus einer Texterkennung und kann Fehler enthalten.\n"
         . "Antworten Sie mit einem JSON-Objekt mit genau diesen Feldern:\n"
         . "\"art\": \"facharzt\" (Brief einer Facharztpraxis), \"krankenhaus\" (Brief oder Entlassbericht einer Klinik), \"pflegeheim\" (Anfrage oder Mitteilung eines Alten- oder Pflegeheims), "
-        . "\"pflegedienst\" (Anfrage oder Mitteilung eines ambulanten Pflegedienstes), \"labor\" (Laborbericht, Laborwerte), \"werbung\" oder \"sonstiges\"\n"
+        . "\"pflegedienst\" (Anfrage oder Mitteilung eines ambulanten Pflegedienstes), \"labor\" (Laborbericht, Laborwerte), \"anfrage\" (Krankenkasse, Medizinischer Dienst, Rentenversicherung, Versorgungsamt, Gericht oder Versicherung bittet die Praxis um Auskunft, Bericht oder Unterlagen), \"werbung\" oder \"sonstiges\"\n"
         . "\"absender\": Einrichtung oder Person, die das Schreiben geschickt hat (höchstens 80 Zeichen)\n"
         . "\"kurz\": Kurzname des Absenders in ein bis drei Wörtern: bei einer Facharztpraxis die Fachrichtung (z. B. \"Neurologie\", \"Kardiologie\"), bei einer Klinik der Ort, "
         . "bei Pflegeheim und Pflegedienst der Name ohne \"Seniorenheim\", \"Pflegedienst\" und Ähnliches (z. B. \"Kirchberg\")\n"
@@ -37,6 +37,8 @@ final class Ki {
         . "\"medikation\": Liste der Änderungen an Medikamenten, höchstens sechs, je als Objekt {\"art\": \"neu\", \"abgesetzt\" oder \"geaendert\", \"text\": Medikament mit Dosis; "
         . "bei \"geaendert\" die Dosis vorher und jetzt, z. B. \"Ramipril 2,5 mg → 5 mg 1-0-0\"}\n"
         . "\"zu_tun\": Liste dessen, was die Praxis tun soll (Kontrolle, Termin, Rezept, Rückruf, Überweisung), höchstens vier\n"
+        . "\"frist\": bittet das Schreiben um Auskunft, Bericht oder Unterlagen: der letzte Tag für die Antwort als JJJJ-MM-TT, wenn er im Text steht oder sich aus 'innerhalb von …' und dem Datum des Schreibens ergibt, sonst \"\". "
+        . "Kommt eine solche Bitte von Krankenkasse, Medizinischem Dienst, Rentenversicherung, Versorgungsamt, Gericht oder Versicherung, ist \"art\" immer \"anfrage\"\n"
         . "\"sicher\": {\"patient\": …, \"datum\": …, \"absender\": …} – je \"hoch\", \"mittel\" oder \"niedrig\": wie sicher die Angabe ist. \"niedrig\", wenn der Text an der Stelle schlecht lesbar ist "
         . "oder mehrere Personen bzw. mehrere Daten in Frage kommen\n"
         . "\"stellen\": {\"diagnose\": …, \"medikation\": …} – je die wörtliche Textstelle der Hauptdiagnose bzw. der wichtigsten Medikamentenänderung, höchstens acht Wörter, Zeichen für Zeichen wie im Text";
@@ -311,6 +313,7 @@ final class Ki {
         // Was die Praxis schon besser weiß (eArztbrief, Regel, bekannter Absender), geht vor.
         Wissen::anwenden($id, true);
         if ($hand) Dokumente::setzen($id, $hand);          // nur, was jemand inzwischen selbst eingetragen hat, geht auch davor
+        Frist::vorschlagen($id, $a['frist']);
         self::vorherWeg($id);
         $k->kiSchlangeWeg(self::BEREICH, (string)$id);
         if ((Dokumente::eins($id)['p_stand'] ?? '') === 'ki') {
@@ -502,7 +505,7 @@ final class Ki {
         if (!is_array($j)) throw new \RuntimeException('Die Antwort der KI war nicht lesbar.');
         $p = is_array($j['patient'] ?? null) ? $j['patient'] : [];
         $teil = static fn(mixed $v): string => mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', is_string($v) ? $v : '')), 0, 80);
-        return ['angaben' => Dokumente::angaben($j), 'kern' => Dokumente::kernPruefen($j), 'patient' => ['vorname' => $teil($p['vorname'] ?? ''), 'nachname' => $teil($p['nachname'] ?? ''),
+        return ['angaben' => Dokumente::angaben($j), 'frist' => is_string($j['frist'] ?? null) ? Frist::tag($j['frist']) : '', 'kern' => Dokumente::kernPruefen($j), 'patient' => ['vorname' => $teil($p['vorname'] ?? ''), 'nachname' => $teil($p['nachname'] ?? ''),
             'geburtsdatum' => Dokumente::datum(is_string($p['geburtsdatum'] ?? null) ? $p['geburtsdatum'] : '')]];
     }
 

@@ -248,7 +248,7 @@ class Patientenkarte(unittest.TestCase):
             route.fulfill(response=j, json={**j.json(), 'telefone': [{'nummer': '201', 'name': 'Anmeldung'}, {'nummer': '202', 'name': 'Labor'}]})
         pg.route('**/telefon/patient-karte', karte)
         pg.goto(self.url + '/dokumente/?id=1', wait_until='networkidle')
-        pg.get_by_role('button', name='Anrufen: ').click()
+        pg.locator('.patient-karte').first.get_by_role('button', name='Anrufen: ').click()
         self.assertFalse([a for a, _ in self.gesendet if a == '/telefon/anrufe/waehlen'], 'erst nach der Wahl')
         with pg.expect_navigation():
             pg.locator('.pk-feld:visible').get_by_role('button', name='Labor').click()

@@ -192,6 +192,7 @@ final class Akte {
         }
         if ($d['vidiert_zeit']) $z[] = 'Vidiert: ' . $d['vidiert_name'] . ' am ' . date('d.m.Y', (int)$d['vidiert_zeit']) . (!in_array($d['vidiert_notiz'], ['', Vidierknoepfe::NUR_ABLEGEN], true) ? ' – ' . $d['vidiert_notiz'] : '');
         foreach (Dokumente::telefonate($d) as $t) $z[] = Dokumente::telefonatZeile($t);
+        array_push($z, ...Mitteilen::akteZeilen($d));
         // Angekommene Antwort, die noch nicht selbst in der Akte steht – nie, wenn für sie „Nichts“ gewählt wurde
         foreach (Faxen::zumDokument((int)$d['id']) as $f) if ($f['antwort'] !== '' && $f['akte'] !== '' && $f['status'] === 'gesendet' && !(int)$f['akte_ein'] && !in_array($f['akte_stand'], ['offen', 'laeuft', 'hand', 'ohne'], true)) { $z[] = self::antwortText($f); break; }
         return implode("\n", $z);

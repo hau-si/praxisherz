@@ -50,7 +50,7 @@ $immer = ['format' => 1, 'zu' => ['von' => $tag(-100), 'bis' => $tag(100), 'tage
 Praxistage::$paket = $immer;
 
 // --- Knöpfe der Praxis ---
-check(array_column(Vidierknoepfe::alle(), 'text') === ['Termin vereinbaren', 'Patient anrufen', 'Medikamentenplan anpassen', 'Nur ablegen'] && Vidierknoepfe::eins('ablegen')['art'] === 'vermerk', 'mitgelieferte Knöpfe');
+check(array_column(Vidierknoepfe::alle(), 'text') === ['Termin vereinbaren', 'Patient anrufen', 'Medikamentenplan anpassen', 'Nur ablegen', 'Patient informieren: unauffällig', 'Patient informieren: Termin'] && Vidierknoepfe::eins('ablegen')['art'] === 'vermerk', 'mitgelieferte Knöpfe');
 Vidierknoepfe::speichern(['kennung' => ['anrufen', 'x!', ''], 'text' => ['Patient anrufen', ' Rezept   erstellen ', ''], 'art' => ['aufgabe', 'aufgabe', ''], 'frist' => ['', '1', ''], 'einheit' => ['tage', 'wochen', '']]);
 [$b1, $b2] = Vidierknoepfe::alle();
 check(count(Vidierknoepfe::alle()) === 2 && $b1['id'] === 'anrufen' && preg_match('/^[0-9a-f]{8}$/D', $b2['id']) === 1 && $b2['text'] === 'Rezept erstellen' && Vidierknoepfe::fristText($b2) === '1 Woche' && Vidierknoepfe::bis($b1) === '', 'gespeichert: Kennung bleibt, neue Zeile bekommt eine');

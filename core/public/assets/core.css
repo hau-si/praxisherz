@@ -603,6 +603,18 @@ button.pk-vers:hover { filter: brightness(.94); }
 .pk-sms textarea { width: 100%; font-size: 16px; margin: 0; }
 .pk-sms-fuss { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .pk-sms-zahl.viel { font-weight: 700; }
+.pk-reihe > .pk-merkknopf { width: 30px; height: 30px; }
+.pk-merk { display: flex; flex-direction: column; gap: 8px; max-width: 760px; }
+.pk-merk input[type="search"] { margin: 0; }
+.pk-merkliste { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; }
+.pk-merkliste li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--grau-3); }
+.pk-merkliste li[hidden] { display: none; }
+.pk-merkliste li:first-child { border-top: 0; }
+.pk-merkliste button { min-height: 0; margin: 0; padding: 6px 10px; font-size: 14px; }
+.pk-merkname { flex: 1 1 200px; min-width: 0; font-size: 14px; font-weight: 600; color: var(--gruen-10); overflow-wrap: anywhere; }
+.pk-merkname svg { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; color: var(--gelb-4); }
+.schmal .pk-merkname { flex-basis: 100%; }
+.pk-merkohne { margin: 0; font-size: 13px; }
 .pk-stand { margin: 0; font-size: 14px; font-weight: 600; color: var(--grau-9); }
 .pk-stand:empty { display: none; }
 /* „Rückgängig“ gleich nach dem Verschicken (data-rueck, Praxisherz.rueckZeit): Satz und Knopf in einer Zeile */

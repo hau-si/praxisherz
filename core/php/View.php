@@ -50,7 +50,7 @@ final class View {
         ['E-Mail-Signatur', '/verwaltung/texte#signatur', 'Praxis → Texte und Signatur', 'signatur email e-mail gruß unterschrift absender antwort mail grußformel'],
         ['SMS-Texte (Antworttexte)', '/verwaltung/texte?weg=sms', 'Praxis → Texte und Signatur', 'sms antwort vorlage kurznachricht rezept überweisung zurückrufen'],
         ['Textbausteine für Faxantworten', '/verwaltung/texte?weg=fax', 'Praxis → Texte und Signatur', 'fax antwort zurückfaxen baustein textbausteine medikation'],
-        ['Begleittext der Rechnung und des Fragebogens', '/verwaltung/texte?weg=mail', 'Praxis → Texte und Signatur', 'rechnung per e-mail text einladung fragebogen begleittext anhang passwort betreff'],
+        ['Begleittext der Rechnung und des Fragebogens', '/verwaltung/texte?weg=mail', 'Praxis → Texte und Signatur', 'rechnung per e-mail text einladung fragebogen begleittext befund mitteilen unauffällig merkblatt anhang passwort betreff'],
     ];
 
     /** Suche der Seitenleiste: weitere Ziele der Basis (Reiter, Einstellungen) als [Titel, Pfad, Ort, Suchwörter]; nur für Basis-Admins. */
@@ -194,6 +194,8 @@ final class View {
             ['Einstellungen: Aufbewahrung', 'einstellungen#aufbewahrung', 'löschen löschfrist tage verlauf scores feste links aufbewahren']]],
         'dokumente' => ['seiten' => [['E-Mails (Ordner und Archiv)', 'emails', 'email e-mail mail mails archiv ordner einsortieren rechnungen werbung dringend suchen postfach'], ['E-Mails: Sortieren durch die KI', 'einstellungen#emails', 'email e-mail ordner ki sortieren vorschlag'], ['Rechnungen aus E-Mails (Rechnungsausgang)', 'einstellungen#rechnungen', 'rechnungsausgang rechnung export netzwerkordner netzwerkspeicher buchhaltung'], ['Regeln für E-Mails', 'einstellungen#mail-regeln', 'email e-mail regel regeln absender ordner automatisch'], ['E-Mails als Anliegen ins Telefon', 'einstellungen#post', 'email e-mail mail postfach patienten anliegen spam abrufen imap pop3'], ['Zu vidieren', 'vidieren', 'dokumente posteingang arzt ärztin ansehen vorgelegt dringend vidieren'], ['Patient erinnern (Kontrolle aus einem Brief)', '?bereich=offen', 'recall erinnern erinnerung kontrolle kontrolltermin vormerken arztbrief zu tun wiedervorstellung in 6 monaten'], ['Aufgaben zu Dokumenten', 'aufgaben', 'dokumente posteingang aufgabe erledigen fällig'],
             ['Fax senden (Ausgang)', 'ausgang', 'fax faxen senden ausgang entwurf sendebericht sendeprotokoll fehlerbericht gesendet erneut'], ['Fax: Empfänger und Favoriten', 'ausgang?bereich=buch', 'fax telefonbuch kontakt faxnummer favorit empfänger'],
+            ['Merkblätter', 'merkblaetter', 'merkblatt merkblätter flyer patienteninformation übungen anleitung infoblatt drucken mitgeben pdf hochladen'],
+            ['Anfragen mit Frist', '?bereich=frist', 'frist fristen anfrage krankenkasse kasse medizinischer dienst md rentenversicherung versorgungsamt gericht versicherung amt bericht beantworten'],
             ['Wiedervorlage (Später)', '?bereich=spaeter', 'dokumente wiedervorlage später zurücklegen erinnern nachfragen termin'],
             ['Dokument fotografieren', 'foto', 'dokumente foto fotografieren handy kamera bild aufnehmen papier scannen abfotografieren'],
             ['Übersicht „Neu für Sie“', 'vidieren?ansicht=uebersicht', 'dokumente übersicht tagesübersicht neu zusammenfassung vidieren morgens alle'],

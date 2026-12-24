@@ -142,3 +142,18 @@ if (count(\PraxisherzDokumente\Mailarchiv::ordner()) === 4) {
     $k = $mail('kollege@example.org', 'Dr. Erika Beispiel', 'Rückfrage zu Überweisung', 'Können Sie mir den letzten Befund schicken?', 100000, ['art' => 'kollegen', 'telefon' => 'zurueck'], ['zusammenfassung' => 'Kollegin bittet um den letzten Befund.']);
     $m::verschieben($k, (string)$kollegen, 'Anna Beispiel');
 }
+// Anfrage einer Kasse mit Frist (bestätigt und als Vorschlag) und eigene Merkblätter der Praxis (erfunden).
+if (PraxisherzDokumente\Merkblatt::alle('anna') === []) {
+    $bis = date('d.m.Y', strtotime('+1 day'));
+    $kasse = $neu('fax', [['Beispielkasse, Fallmanagement', 'Beispielstadt, ' . date('d.m.Y', strtotime('-9 days')), 'Anfrage zur Versicherten Berta Beispiel, geb. 03.03.1938', '', 'Sehr geehrte Damen und Herren,',
+        'wir bitten um einen kurzen Bericht zum Verlauf.', 'Bitte antworten Sie bis zum ' . $bis . '.', '', 'Mit freundlichen Grüßen', 'Beispielkasse']], '0305550188', 2400,
+        ['art' => 'anfrage', 'absender' => 'Beispielkasse, Fallmanagement', 'kurz' => 'Beispielkasse', 'datum' => date('Y-m-d', strtotime('-9 days')), 'betreff' => 'Bericht zum Verlauf', 'zusammenfassung' => 'Die Kasse bittet um einen kurzen Bericht zum Verlauf.'], ['Beispiel', 'Berta', '1938-03-03', '812']);
+    PraxisherzDokumente\Frist::setzen($kasse, date('Y-m-d', strtotime('+1 day')), 0, $anna);
+    $neu('scan', [['Versorgungsamt Beispielland', 'Beispielstadt, ' . date('d.m.Y', strtotime('-2 days')), 'Befundbericht zu Erika Musterfrau, geb. 12.08.1955', '', 'Bitte senden Sie uns den Befundbericht innerhalb von 4 Wochen zu.', '', 'Versorgungsamt Beispielland']], 'scan-0016.pdf', 2700,
+        ['art' => 'sonstiges', 'absender' => 'Versorgungsamt Beispielland', 'kurz' => 'Versorgungsamt', 'datum' => date('Y-m-d', strtotime('-2 days')), 'betreff' => 'Befundbericht', 'zusammenfassung' => 'Das Amt bittet um einen Befundbericht.'], ['Musterfrau', 'Erika', '1955-08-12', '815']);
+    foreach ([['Rückenübungen für zu Hause', 'Rücken, Kreuz, Übungen, Bewegung', 'https://www.example.org/ruecken'], ['Vor der Blutabnahme', 'nüchtern, Labor', ''], ['Blutdruck selbst messen', 'Blutdruck, Protokoll', 'https://www.example.org/blutdruck']] as $i => [$n, $w, $l]) {
+        $id = PraxisherzDokumente\Merkblatt::hochladen(dk_text_pdf([[$n, '', 'Merkblatt der Praxis Dr. Beispiel (erfunden)']]), $n . '.pdf', 0, $anna);
+        PraxisherzDokumente\Merkblatt::speichern($id, $n, $w, $l, $anna);
+        if ($i === 0) PraxisherzDokumente\Merkblatt::favorit($id, 'anna', true);
+    }
+}
