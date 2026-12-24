@@ -113,6 +113,8 @@ if (!is_file("$ziel/austausch/fragebogen_qm/befragung.json")) {
 require __DIR__ . '/init-kuehlschrank.php';
 // QM: Fehler und Beschwerden
 require __DIR__ . '/init-fehlerbuch.php';
+// QM: Teambesprechung (nimmt Punkte aus Fehlerbuch und Befragung)
+require __DIR__ . '/init-besprechung.php';
 
 require __DIR__ . '/init-fax-telefon.php';
 echo "Daten in $ziel\n";

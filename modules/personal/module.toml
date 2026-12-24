@@ -79,6 +79,10 @@ purpose = "Vertretung beim Vidieren: wer an welchem Tag abwesend ist (nur Anmeld
 module = "telefon"
 purpose = "Rückfragen und liegen gebliebene Anliegen: wer an welchem Tag abwesend ist (nur Anmeldenamen, nie der Grund)"
 
+[[exchange]]
+module = "qm"
+purpose = "Teambesprechung: wer an welchem Tag abwesend ist (nur Anmeldenamen, nie der Grund)"
+
 # Anmeldung zur Lehrpraxis über einen Fragebogen: freie Wochen hin (freie-wochen.json, nur Montage), ausgefüllte Anmeldung zurück (anmeldung/<kennung>.json).
 [[exchange]]
 module = "signatur"

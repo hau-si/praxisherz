@@ -12,6 +12,7 @@ final class Auskunft {
         return ['fristen' => [['was' => 'QM-Dokumente mit allen Fassungen und Lesebestätigungen', 'nach' => '', 'link' => ''],
             ['was' => 'Kühlschrank: einzelne Messwerte und Berichte des Messgeräts', 'nach' => Kuehl::jahre() . (Kuehl::jahre() === 1 ? ' Jahr' : ' Jahren'), 'link' => '/qm/kuehlschrank/einstellungen#aufbewahrung'],
             ['was' => 'Kühlschrank: Tageswerte, Abweichungen und Antworten (Monatsnachweis)', 'nach' => '', 'link' => ''],
+            ['was' => 'Protokolle der Teambesprechung mit Nachträgen, Aufgaben und Lesebestätigungen', 'nach' => '', 'link' => ''],
             ['was' => 'Fehler und Beschwerden mit Maßnahmen (löschen mit dem Recht dafür)', 'nach' => '', 'link' => '']], 'ki' => [], 'mails' => []];
     }
 }

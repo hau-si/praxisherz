@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 // Modul qm: Fehler- und Beschwerdebuch – Migration, Eintragen mit und ohne Namen, eigene Einträge, Maßnahmen getrennt von der Patientenbefragung,
-// Teambesprechung mit Protokoll, Erledigen, Häufung, Nachweis, Hinweise. Alle Daten erfunden.
+// Punkte für die Teambesprechung, Erledigen, Häufung, Nachweis, Hinweise. Alle Daten erfunden.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzQm\{Befragung, Fehlerbuch, Gerueste, Html, Kuehl, Speicher};
+use PraxisherzQm\{Befragung, Fehlerbuch, Kuehl, Speicher};
 date_default_timezone_set('Europe/Berlin');
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -24,7 +24,8 @@ $pdo = Speicher::pdo();
 check((int)$pdo->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION, 'neue Datenbank hat die aktuelle Fassung');
 $schema = static fn(PDO $p): array => $p->query("SELECT type, name, tbl_name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name")->fetchAll(PDO::FETCH_NUM);
 $sollSchema = $schema($pdo);
-$pdo->exec('DROP TABLE fehlerbuch; DROP INDEX massnahmen_eintrag; ALTER TABLE massnahmen DROP COLUMN eintrag;
+$pdo->exec('DROP TABLE besprechungen; DROP TABLE besprechung_serien; DROP TABLE besprechung_themen; DROP TABLE besprechung_aufgaben; DROP TABLE besprechung_anwesend; DROP TABLE besprechung_lesen; DROP TABLE besprechung_nachtrag;
+    DROP TABLE fehlerbuch; DROP INDEX massnahmen_eintrag; ALTER TABLE massnahmen DROP COLUMN eintrag;
     DROP TABLE kuehl_aufbau; DROP TABLE kuehl_dateien; DROP TABLE kuehl_antworten; DROP TABLE kuehl_ereignisse; DROP TABLE kuehl_tage; DROP TABLE kuehl_werte; DROP TABLE kuehl_bereiche; DROP TABLE kuehlschraenke; DROP TABLE einstellungen; PRAGMA user_version = 2');
 $pdo->exec("INSERT INTO massnahmen (titel, frage, beschlossen, zustaendig, pruefung, status, ergebnis, erledigt_am, von, angelegt) VALUES ('Alte Maßnahme', 'warten', '2026-10-01', 'Ben Beispiel', '2026-12-01', 'offen', '', '', 'Anna Muster', 1760000000)");
 unset($pdo);
@@ -113,14 +114,9 @@ check(array_column($h, 'titel') === ['1 Maßnahme überfällig', '1 neuer Eintra
 $t = json_encode($h, JSON_UNESCAPED_UNICODE);
 foreach (['Etikett', 'Zuständigen', 'Anna', 'Labor', 'Proben', (string)$id, (string)$ohne] as $w) check(!str_contains($t, $w), "Hinweise ohne „{$w}“");
 
-// ---- Teambesprechung und Protokoll ------------------------------------------------------------------------------------------
+// ---- Punkte für die Teambesprechung ------------------------------------------------------------------------------------------
 $boese = Fehlerbuch::eintragen($ein(['text' => "Zettel <script>x</script>\nzweite Zeile", 'art' => 'beschwerde', 'bereich' => 'telefon', 'weg' => 'internet']), $anna, $heute);
-$geruest = Gerueste::alle()['teambesprechung']['inhalt'];
-check(str_contains($geruest, '<li>' . Gerueste::PUNKT_FEHLER . '</li>') && Fehlerbuch::insProtokoll($geruest) === $geruest, 'ohne Punkte bleibt das Gerüst, wie es ist');
 Fehlerbuch::team($boese, true); Fehlerbuch::team($ohne, true);
-$p = Html::reinigen(Fehlerbuch::insProtokoll($geruest));
-check(str_contains($p, 'Etikett fehlte (Beinahefehler, Labor, 23.12.2026)') && str_contains($p, 'Zettel &lt;script&gt;x&lt;/script&gt; zweite Zeile (Beschwerde, Telefon') && !str_contains($p, 'Anna'), 'Punkte im Protokoll, maskiert, ohne Namen');
-check(str_contains($p, Gerueste::PUNKT_FEHLER . '<ul><li>'), 'eingerückt unter dem Tagesordnungspunkt');
 Fehlerbuch::besprochen($ohne, true, $heute);
 check(count(Fehlerbuch::teamListe()) === 1 && array_column(Fehlerbuch::heuteBesprochen($heute), 'id') === [$ohne] && Fehlerbuch::heuteBesprochen('2026-12-24') === [], 'abgehakt = besprochen');
 Fehlerbuch::besprochen($ohne, false, $heute);

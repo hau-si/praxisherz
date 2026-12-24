@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // Modul qm, Fehler- und Beschwerdebuch: Einstieg public/index.php je Route in einem eigenen PHP-Prozess mit open_basedir (Rechte, CSRF, ohne Namen,
-// Maßnahmen, Teambesprechung, Nachweis, Hinweise, Knopfleiste). Nur erfundene Daten.
+// Maßnahmen, Punkte der Teambesprechung, Nachweis, Hinweise, Knopfleiste). Nur erfundene Daten.
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 $dir = sys_get_temp_dir() . '/qm-fehler-seiten-' . bin2hex(random_bytes(4));
 mkdir("$dir/daten", 0700, true);
@@ -104,15 +104,8 @@ aufruf($dir, '/qm/befragung', 'erika', 'lesen,befragung', 'mitarbeiter', ['aktio
 check(db($dir)->query("SELECT status FROM massnahmen WHERE id = $mid")->fetchColumn() === 'offen', 'Recht „befragung“ kommt nicht an die Maßnahmen des Fehlerbuchs');
 $tut('fehler-team', ['id' => $a, 'an' => '1']); $tut('fehler-team', ['id' => $b, 'an' => '1']);
 $o = $seite('/qm/fehler?ansicht=team', 'erika', 'lesen,fehlerbuch,schreiben');
-check(substr_count($o, 'data-fe-sofort') === 2 && str_contains($o, 'geruest=teambesprechung') && str_contains($o, '/qm/fehler/team'), 'Punkte der Teambesprechung');
+check(substr_count($o, 'data-fe-sofort') === 2 && str_contains($o, 'href="/qm/besprechung"') && !str_contains($o, 'geruest=') && str_contains($o, '/qm/fehler/team'), 'Punkte der Teambesprechung');
 check(!str_contains($seite('/qm/fehler?ansicht=team', 'ben', 'lesen'), 'data-fe-sofort'), 'abhaken nur mit Recht');
-$o = $seite('/qm/neu?geruest=teambesprechung', 'erika', 'lesen,schreiben');
-check(preg_match('/value="teambesprechung"[^>]* checked/', $o) && preg_match('/name="punkte" value="1" checked/', $o) && str_contains($o, 'die 2 offenen Punkte'), 'Gerüst und Punkte vorgewählt');
-check(preg_match('/name="punkte" value="1">/', $seite('/qm/neu', 'erika', 'lesen,schreiben')) === 1, 'sonst nur auf Wunsch');
-$neu = static fn(array $mehr): string => aufruf($dir, '/qm/neu', 'erika', 'lesen,schreiben', 'mitarbeiter', ['aktion' => 'anlegen', 'praxisherz-csrf' => $csrf, 'titel' => 'Teambesprechung', 'ordner' => '0', 'tags' => '', 'geruest' => 'teambesprechung'] + $mehr);
-$inhalt = static fn(): string => (string)db($dir)->query('SELECT inhalt FROM versionen ORDER BY id DESC LIMIT 1')->fetchColumn();
-$neu([]); check(!str_contains($inhalt(), 'Etikett'), 'ohne Haken bleibt das Protokoll leer');
-$neu(['punkte' => '1']); check(str_contains($inhalt(), 'Etikett fehlte (Fehler, Labor') && str_contains($inhalt(), 'Probe zu spät') && !str_contains($inhalt(), 'Ben'), 'Protokoll mit Punkten, ohne Namen');
 $tut('fehler-besprochen', ['id' => $b, 'ja' => '1']);
 check($zeile($b)['besprochen'] === $heute && str_contains($seite('/qm/fehler?ansicht=team'), 'Heute besprochen'), 'abgehakt');
 check(str_contains(ort($tut('fehler-erledigt', ['id' => $a, 'ergebnis' => ''])), 'fehler=Bitte'), 'erledigt nur mit Satz');
@@ -132,14 +125,14 @@ $h = static fn(string $rechte): array => (array)json_decode(explode("\n#CODE", $
 $fe = static fn(array $h): array => array_values(array_filter($h['hinweise'] ?? [], static fn(array $x): bool => str_contains($x['link'], '/fehler')));
 check(count($fe($h('lesen,fehlerbuch'))) === 1 && $fe($h('fehlerbuch'))[0]['titel'] === '1 neuer Eintrag' && !str_contains(json_encode($h('lesen,fehlerbuch')), 'Etikett'), 'Hinweis nur mit der Zahl');
 check($fe($h('lesen,kuehlschrank,befragung,vorlegen,schreiben,vidieren')) === [], 'Hinweise nur für Zuständige');
-foreach (['/qm/', '/qm/handbuch', '/qm/fehler', '/qm/import', '/qm/kuehlschrank'] as $u) {
+foreach (['/qm/', '/qm/handbuch', '/qm/besprechung', '/qm/fehler', '/qm/befragung', '/qm/import', '/qm/kuehlschrank'] as $u) {
     $o = $seite($u, 'erika', '', 'admin');
     preg_match('/<nav class="start-tools[^>]*>(.*?)<\/nav>/s', $o, $n);
     check(substr_count($n[1] ?? '', '<a ') === 5 && substr_count($n[1], 'aria-current') === 1, "$u: fünf Knöpfe, einer aktiv");
 }
 foreach ([-2, -1] as $tage) db($dir)->exec("INSERT INTO massnahmen (titel, frage, beschlossen, zustaendig, pruefung, status, ergebnis, erledigt_am, von, angelegt, eintrag) VALUES ('Spät', '', '2026-01-02', '', '" . date('Y-m-d', time() + 86400 * $tage) . "', 'offen', '', '', '', 0, $b)");
 $z = array_sum(array_column($fe($h('lesen,fehlerbuch')), 'zahl'));
-check($z === 3 && preg_match('/Fehler und Beschwerden<span class="zaehler[^>]*>' . $z . '</', $seite('/qm/fehler')) === 1, 'Zähler am Knopf und in der Seitenleiste gleich');
+check($z === 3 && preg_match('/Rückmeldungen<span class="zaehler[^>]*>' . $z . '</', $seite('/qm/fehler')) === 1, 'Zähler am Knopf und in der Seitenleiste gleich');
 db($dir)->exec("DELETE FROM massnahmen WHERE eintrag = $b");
 check(str_contains($seite('/qm/handbuch', 'erika', 'lesen,schreiben'), 'href="/qm/import"') && !str_contains($seite('/qm/handbuch', 'ben', 'lesen'), 'href="/qm/import"'), 'Import steht im Handbuch, nur mit Recht');
 foreach (["?e=$a", '?e=abc', '?e[]=1', '?e=999', '?stand=erledigt&alle=1', '?stand[]=x', "?e=$a&m[]=1", '?ansicht[]=team'] as $u) check(str_contains($seite('/qm/fehler' . $u), '#CODE=200'), "Seite hält stand: $u");

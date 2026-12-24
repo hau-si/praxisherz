@@ -16,6 +16,7 @@ final class Ansicht {
         'ziele' => 'Ziele gespeichert.', 'massnahme' => 'Maßnahme gespeichert.', 'massnahme-erledigt' => 'Als erledigt eingetragen.', 'massnahme-offen' => 'Wieder offen.', 'massnahme-weg' => 'Maßnahme gelöscht.',
         'fehler-neu' => 'Eingetragen. Danke.', 'fehler-massnahme' => 'Maßnahme gespeichert. Der Eintrag ist in Arbeit.', 'fehler-team' => 'Steht auf der Liste für die Teambesprechung.', 'fehler-team-weg' => 'Von der Liste genommen.',
         'fehler-besprochen' => 'Als besprochen abgehakt.', 'fehler-erledigt' => 'Erledigt.', 'fehler-offen' => 'Wieder offen.', 'fehler-weg' => 'Eintrag gelöscht.',
+        'bs-thema' => 'Steht auf der Liste. Danke.', 'bs-termin' => 'Termin angelegt.', 'bs-termin-zu' => 'Termin angelegt. An dem Tag ist die Praxis geschlossen, deshalb gilt der nächste Praxistag.', 'bs-serie-weg' => 'Es kommen keine weiteren Termine.', 'bs-offen' => 'Wieder offen.',
         'kuehl-antwort' => 'Eingetragen.', 'kuehl-weiter' => 'Eingetragen. Hier ist die nächste offene Frage.', 'kuehl-neu' => 'Kühlschrank angelegt.', 'kuehl-gespeichert' => 'Kühlschrank gespeichert.',
         'kuehl-aus' => 'Wird nicht mehr benutzt. Die Nachweise bleiben.', 'kuehl-an' => 'Wird wieder benutzt.', 'kuehl-weg' => 'Kühlschrank mit allen Werten und Nachweisen gelöscht.',
         'kuehl-eingelesen' => 'Eingelesen. Gleich aufgebaute Dateien gehen ab jetzt von selbst.', 'kuehl-datei-weiter' => 'Erledigt. Hier ist die nächste Datei.', 'kuehl-beleg' => 'Als Beleg abgelegt.', 'kuehl-verworfen' => 'Datei verworfen.',
@@ -88,11 +89,16 @@ final class Ansicht {
             . ($route === $r ? ' aria-current="page"' : '') . '>' . self::sym($sym) . qm_h($text) . ($zahl > 0 ? '<span class="zaehler">' . $zahl . '</span>' : '') . '</a>';
         $o = '<header class="seitenkopf qm-kopf"><div><p class="eyebrow">' . $eyebrow . '</p><h1>' . qm_h($titel) . '</h1></div><nav class="start-tools qm-werkzeuge" aria-label="Qualitätsmanagement">'
             . $link('/', 'Meine Lesemappe', 'start', 'start') . $link('/handbuch', 'Handbuch', 'handbuch', 'ordner');
-        if (!empty(self::$r['befragung'])) $o .= $link('/befragung', 'Patientenbefragung', 'befragung', 'statistik');
+        $o .= $link('/besprechung', 'Teambesprechung', 'besprechung', 'team', count(Besprechung::meineAufgaben(self::$login)));
+        // „Rückmeldungen“ = Patientenbefragung und Fehlerbuch als zwei Reiter; der Knopf führt dorthin, wo etwas offen ist. Wer nur eines darf, sieht nur das.
+        $bf = !empty(self::$r['befragung']); $bfZahl = $bf ? array_sum(array_column(Befragung::hinweise(''), 'zahl')) : 0; $feZahl = !empty(self::$r['fehlerbuch']) ? Fehlerbuch::zahl() : 0;
+        $rueck = $route === 'befragung' || $route === 'fehler';
+        $o .= $link($bf && ($bfZahl > 0 || $feZahl === 0) ? '/befragung' : '/fehler', 'Rückmeldungen', $rueck ? $route : 'rueckmeldungen', 'flagge', $bfZahl + $feZahl);
         $o .= $link('/kuehlschrank', 'Kühlschrank', 'kuehlschrank', 'thermometer', !empty(self::$r['kuehlschrank']) ? Kuehl::zahl() : 0);
         // Höchstens fünf Knöpfe: Der Import gehört zum Handbuch und steht dort über dem Baum.
-        $o .= $link('/fehler', 'Fehler und Beschwerden', 'fehler', 'flagge', !empty(self::$r['fehlerbuch']) ? Fehlerbuch::zahl() : 0);
-        return $o . '</nav></header>' . $extra;   // unter dem Kopf: Titel und Knopfleiste stehen auf jeder Seite an derselben Stelle
+        $reiter = '';
+        if ($rueck && $bf) foreach (['befragung' => ['Patientenbefragung', $bfZahl], 'fehler' => ['Fehler und Beschwerden', $feZahl]] as $z => [$t, $n]) $reiter .= '<a href="' . qm_h(self::u('/' . $z)) . '"' . ($route === $z ? ' aria-current="page"' : '') . '>' . $t . ($n > 0 ? '<span class="n">' . $n . '</span>' : '') . '</a>';
+        return $o . '</nav></header>' . ($reiter !== '' ? '<nav class="unter-reiter" aria-label="Rückmeldungen">' . $reiter . '</nav>' : '') . $extra;   // unter dem Kopf: Titel und Knopfleiste stehen auf jeder Seite an derselben Stelle
     }
 
     public static function meldung(?string $ok, ?string $fehler): string {
@@ -117,12 +123,13 @@ final class Ansicht {
 
     public static function start(string $meldung): string {
         $mappe = Dokumente::lesemappe(self::$login);
+        $protokolle = Besprechung::zuLesen(self::$login);
         $vid = self::$r['vidieren'] ? Dokumente::zuVidieren() : [];
         $faellig = (self::$r['vidieren'] || self::$r['schreiben']) ? Dokumente::faellig() : [];
         $entw = self::$r['schreiben'] ? Dokumente::entwuerfe() : [];
         $heute = date('Y-m-d');
         $o = '<div class="qm">' . self::seitenkopf('start', 'QM', 'Meine Lesemappe') . $meldung;
-        $o .= '<div class="qm-zahlen"><a class="card qm-zahl" href="#mappe"><span class="muted">Für mich zu lesen</span><strong>' . count($mappe) . '</strong></a>';
+        $o .= '<div class="qm-zahlen"><a class="card qm-zahl" href="#mappe"><span class="muted">Für mich zu lesen</span><strong>' . (count($mappe) + count($protokolle)) . '</strong></a>';
         if (self::$r['vidieren']) $o .= '<a class="card qm-zahl" href="#vidieren"><span class="muted">Von mir zu vidieren</span><strong>' . count($vid) . '</strong></a>';
         if ($faellig || self::$r['vidieren']) $o .= '<a class="card qm-zahl" href="' . qm_h(self::u('/handbuch', ['zustand' => 'faellig'])) . '"><span class="muted">Prüfung fällig</span><strong' . ($faellig ? ' class="qm-rot"' : '') . '>' . count($faellig) . '</strong></a>';
         $o .= '<form class="card qm-suche" method="get" action="' . qm_h(self::u('/handbuch')) . '" role="search"><label class="qm-unsichtbar" for="qm-q">Dokument suchen</label>'
@@ -131,7 +138,8 @@ final class Ansicht {
         $o .= '</div></form></div>';
 
         $o .= '<div class="qm-zwei"><section class="card"><h2 id="mappe">Zur Kenntnisnahme vorgelegt</h2>';
-        if (!$mappe) $o .= '<p class="muted leerstand">Nichts zu lesen.</p>';
+        if (!$mappe && !$protokolle) $o .= '<p class="muted leerstand">Nichts zu lesen.</p>';
+        $o .= BesprechungAnsicht::mappe($protokolle);
         foreach ($mappe as $m) {
             $spaet = $m['frist'] !== '' && $m['frist'] < $heute;
             $o .= '<div class="qm-eintrag"><div><a href="' . qm_h(self::u('/dokument/' . $m['id'])) . '"><strong>' . qm_h($m['titel']) . '</strong></a><br><span class="muted">Version ' . (int)$m['nummer']
@@ -574,15 +582,13 @@ final class Ansicht {
     public static function neu(int $ordner, string $meldung, string $geruest = ''): string {
         $baum = Dokumente::ordnerBaum();
         $namen = array_column($baum, 'id', 'name');
-        $wahl = Gerueste::alle()[$geruest] ?? null;   // vorgewählt, z. B. von den Punkten der Teambesprechung aus
-        $punkte = count(Fehlerbuch::teamListe());
+        $wahl = Gerueste::alle()[$geruest] ?? null;   // vorgewählt
         if ($wahl && $ordner === 0) $ordner = (int)($namen[$wahl['ordner']] ?? 0);
         $o = '<div class="qm">' . self::seitenkopf('handbuch', 'QM', 'Neues Dokument') . $meldung . '<form method="post" class="card qm-neu">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="anlegen">'
             . '<div class="qm-felder"><label>Titel<input name="titel" maxlength="150" placeholder="z. B. Blutentnahme und Probenversand" data-geruest-titel' . ($wahl ? ' value="' . qm_h($wahl['titel']) . '"' : '') . '></label><label>Ordner' . self::ordnerWahl($baum, 'ordner', $ordner ?: null, 'ohne Ordner') . '</label>'
             . '<label>Tags <small>mit Komma getrennt</small><input name="tags" maxlength="400" placeholder="z. B. Labor, Einarbeitung"' . ($wahl ? ' value="' . qm_h($wahl['tags']) . '"' : '') . '></label><label>Prüfen alle<select name="pruef_monate"><option value="12">12 Monate</option><option value="24">24 Monate</option><option value="36">36 Monate</option><option value="6">6 Monate</option><option value="0">keine Wiedervorlage</option></select></label></div>'
             . '<fieldset><legend>Beginnen mit</legend><label class="check"><input type="radio" name="geruest" value=""' . ($wahl ? '' : ' checked') . '> Leeres Dokument</label>';
-        foreach (Gerueste::alle() as $k => $g) $o .= '<label class="check"><input type="radio" name="geruest" value="' . qm_h($k) . '" data-titel="' . qm_h($g['titel']) . '" data-ordner="' . (int)($namen[$g['ordner']] ?? 0) . '" data-tags="' . qm_h($g['tags']) . '"' . ($k === $geruest ? ' checked' : '') . '> Gerüst: ' . qm_h($g['titel']) . '</label>'
-            . ($k === 'teambesprechung' && $punkte > 0 ? '<label class="check qm-punkte"><input type="checkbox" name="punkte" value="1"' . ($wahl ? ' checked' : '') . '> ' . ($punkte === 1 ? 'den offenen Punkt' : 'die ' . $punkte . ' offenen Punkte') . ' aus „Fehler und Beschwerden“ übernehmen</label>' : '');
+        foreach (Gerueste::alle() as $k => $g) $o .= '<label class="check"><input type="radio" name="geruest" value="' . qm_h($k) . '" data-titel="' . qm_h($g['titel']) . '" data-ordner="' . (int)($namen[$g['ordner']] ?? 0) . '" data-tags="' . qm_h($g['tags']) . '"' . ($k === $geruest ? ' checked' : '') . '> Gerüst: ' . qm_h($g['titel']) . '</label>';
         return $o . '</fieldset><p class="muted">Die Gerüste sind eigene, frei verwendbare Gliederungen mit Lücken in [eckigen Klammern]. Inhalte legt die Praxis fest; gültig wird ein Dokument erst durch das Vidieren.</p><button>Anlegen und bearbeiten</button></form></div>';
     }
 

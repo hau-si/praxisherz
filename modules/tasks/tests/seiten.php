@@ -104,6 +104,10 @@ $andere = strip_tags(str_replace('</li>', "\n", $am[1] ?? ''));
 check(str_contains($andere, 'Aus anderen Modulen') && str_contains($andere, 'Telefon3 Wiedervorlagenfür Labor') && str_contains($andere, 'Dokumente1 Aufgabefür Sie')
     && str_contains($andere, 'Dokumente2 Aufgabenfür alle') && !str_contains($andere, '4') && !str_contains($andere, 'QM') && !str_contains($o, '<script>')
     && str_contains($am[1] ?? '', 'href="/telefon/"') && str_contains($am[1] ?? '', 'href="/dokumente/aufgaben"'), 'Aus anderen Modulen: ' . $andere);
+file_put_contents("$dir/austausch/qm_tasks/fuer-aufgaben.json", json_encode(['format' => 1, 'eintraege' => [['ab' => $heute, 'fuer' => 'u:anna', 'art' => 'aufgabe', 'n' => 2], ['ab' => $heute, 'fuer' => 'u:anna', 'art' => 'lesen', 'n' => 1]]]));
+$o = aufruf($dir, '/tasks/', 'anna', 'abhaken');
+check(preg_match('#href="/qm/besprechung\#aufgaben"><strong>QM</strong><span>2 Aufgaben#', $o) === 1 && preg_match('#href="/qm/"><strong>QM</strong><span>1 Dokument zu lesen#', $o) === 1, 'Aufgaben aus der Teambesprechung führen dorthin');
+file_put_contents("$dir/austausch/qm_tasks/fuer-aufgaben.json", '{kaputt');
 // Aufgaben nach Hausbesuchen: eine Zahl aus der Basis, nur mit dem Recht darauf
 file_put_contents("$dir/austausch/hausbesuche.json", json_encode(['format' => 1, 'danach' => 2]));
 $menue = static fn(array $basis): array => ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['basis' => $basis]))];

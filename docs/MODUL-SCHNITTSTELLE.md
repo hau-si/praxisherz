@@ -1275,10 +1275,16 @@ heute bis 21 Tage voraus, nur Dienste mit Arbeitsplatz und verknüpftem Konto. W
 steht je Block eine Zeile (Blöcke ohne Arbeitsplatz fehlen); sonst eine Zeile für den ganzen Dienst. Aufgaben nimmt den Platz des laufenden, sonst des ersten Dienstes des Tages; „selbst gewählt“ geht vor.
 Keine Gehalts-, Urlaubs- oder Krankheitsangaben im Ordner.
 
+## Abwesende in der Teambesprechung (Personal → QM)
+
+Austauschordner `personal_qm` (beide Module melden ihn mit `[[exchange]]` an): Personal schreibt dieselbe Datei `abwesend.json` auch dorthin, hier zusätzlich
+für die 14 Tage davor (`von`), weil ein Protokoll oft erst später fertig wird. **Nur Anmeldenamen je Tag, nie Art oder Grund der Abwesenheit.** Das QM wählt
+diese Personen in der Teambesprechung nicht als anwesend vor und zeigt „abwesend“. Ohne das Modul Personal sind alle vorgewählt.
+
 ## Aus anderen Modulen in „Mein Tag“ (Telefon, Dokumente, QM → Aufgaben)
 
 Seit Basis 0.22.0-beta.373 (Wunsch des Nutzers 17.12.2026: Aufgaben nicht doppelt führen). Wiedervorlagen im Telefon, Aufgaben zu Dokumenten und
-Lesepflichten im QM bleiben in ihrem Modul und werden dort erledigt; Aufgaben zeigt in „Mein Tag“ nur Zahlen mit Link dorthin.
+Lesepflichten und Aufgaben aus der Teambesprechung im QM bleiben in ihrem Modul und werden dort erledigt; Aufgaben zeigt in „Mein Tag“ nur Zahlen mit Link dorthin.
 
 Austauschordner `telefon_tasks`, `dokumente_tasks`, `qm_tasks` (beide Module melden ihn mit `[[exchange]]` an). Dateien 0660, erst unter `<name>.neu`
 schreiben, dann umbenennen. Aufgaben schreibt in jeden vorhandenen Ordner `plaetze.json` (`{"format": 1, "plaetze": [{"id", "name"}]}`) – Telefon und
@@ -1288,10 +1294,10 @@ Dokumente bieten die Arbeitsplätze als Ziel an. Das Modul schreibt `fuer-aufgab
 {"format": 1, "eintraege": [{"ab": "JJJJ-MM-TT", "fuer": "", "art": "wiedervorlage", "n": 2}]}
 ```
 
-- `ab`: ab diesem Tag zählt der Eintrag (Wiedervorlage: Tag der Wiedervorlage; Aufgabe: Fälligkeit, sonst Tag des Anlegens; Lesepflicht: Tag der Vorlage).
+- `ab`: ab diesem Tag zählt der Eintrag (Wiedervorlage: Tag der Wiedervorlage; Aufgabe: Fälligkeit, sonst Tag des Anlegens, bei der Teambesprechung der Tag der Besprechung; Lesepflicht: Tag der Vorlage).
 - `fuer`: `""` = alle, `p:<id>` = Arbeitsplatz aus `plaetze.json`, `u:<anmeldename>` = eine Person.
 - `art`: `wiedervorlage` | `aufgabe` | `lesen`; `n`: Zahl (1–99999).
-- **Nie Inhalte:** kein Text, kein Titel, kein Patient, kein Absender. Titel, Wortlaut und Links stehen fest im Modul Aufgaben (`AndereModule::MODULE|ARTEN`).
+- **Nie Inhalte:** kein Text, kein Titel, kein Patient, kein Absender. Titel, Wortlaut und Links stehen fest im Modul Aufgaben (`AndereModule::MODULE|ARTEN|LINKS`).
 
 Aufgaben zählt je Modul, Art und Ziel, was heute fällig ist und die Person selbst, einen ihrer heutigen Arbeitsplätze oder alle betrifft.
 Fehlt ein Modul, fehlt sein Ordner; dann geschieht auf beiden Seiten nichts.

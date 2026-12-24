@@ -1,5 +1,5 @@
 """QM, Fehler und Beschwerden im echten Browser (Chromium über Playwright) gegen die Vorschau mit erfundenen Daten: am Handy ohne Namen eintragen,
-der Haken übersteht eine Fehlermeldung, Maßnahme, Teambesprechung mit Protokoll, Erledigen, Löschen mit Rückfrage, Breite. Ohne Playwright übersprungen.
+der Haken übersteht eine Fehlermeldung, Maßnahme, Punkte für die Teambesprechung, Erledigen, Löschen mit Rückfrage, Breite. Ohne Playwright übersprungen.
 Aufruf: python3 -B -m unittest -v tests/browser/test_fehlerbuch.py"""
 import os
 import pathlib
@@ -141,13 +141,8 @@ class Fehlerbuch(unittest.TestCase):
         self.assertEqual(s.locator('ul.fe-punkte:not(.fertig) li').count(), n - 1)
         s.locator('ul.fe-punkte.fertig input[type=checkbox]').first.click()
         s.locator('ul.fe-punkte:not(.fertig) li', has_text='Laborröhrchen').wait_for()
-        s.get_by_role('link', name='Protokoll mit diesen Punkten anlegen').click()
-        self.assertTrue(s.locator('input[name=punkte]').is_checked())
-        s.locator('input[name=geruest][value=""]').check()
-        self.assertFalse(s.locator('input[name=punkte]').is_visible(), 'Punkte nur beim Gerüst Teambesprechung')
-        s.locator('input[name=geruest][value=teambesprechung]').check()
-        s.get_by_role('button', name='Anlegen und bearbeiten').click()
-        s.locator('.qm-editor li li', has_text='Laborröhrchen ohne Etikett').wait_for()
+        s.get_by_role('link', name='Zur Teambesprechung').click()
+        s.locator('li.bs-thema h3', has_text='Laborröhrchen ohne Etikett').wait_for()
         s.close()
 
     def test_loeschen_mit_rueckfrage(self):

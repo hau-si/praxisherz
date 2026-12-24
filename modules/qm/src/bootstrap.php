@@ -16,6 +16,8 @@ $austausch = (string)getenv('PRAXISHERZ_QM_TASKS');
 if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) PraxisherzQm\AufgabenModul::$austausch = $austausch;
 $austausch = (string)getenv('PRAXISHERZ_AUSTAUSCH_DOKUMENTE');
 if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) PraxisherzQm\KuehlEingang::$austausch = $austausch;
+$austausch = (string)getenv('PRAXISHERZ_QM_PERSONAL');
+if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) PraxisherzQm\Besprechung::$austausch = $austausch;
 
 /** Webpfad des Moduls (von der Basis in PRAXISHERZ_PFAD übergeben). */
 function qm_basis(): string {

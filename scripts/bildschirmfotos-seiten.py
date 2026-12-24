@@ -34,7 +34,7 @@ shots = [
   ('signatur-editor', M+'/signatur/editor', 1440, 1000),
   ('qm-lesemappe', M+'/qm/?als=carla', 1440, 820), ('qm-handbuch', M+'/qm/handbuch?d=2', 1440, 1000), ('qm-dokument', M+'/qm/dokument/2?als=carla', 1440, 1000),
   ('qm-editor', M+'/qm/dokument/2?bearbeiten=1', 1440, 1100), ('qm-import', M+'/qm/import', 1440, 900), ('qm-befragung', M+'/qm/befragung', 1440, 1400),
-  ('qm-kuehlschrank', M+'/qm/kuehlschrank', 1440, 1500), ('qm-fehlerbuch', M+'/qm/fehler?e=700002', 1440, 1080),
+  ('qm-kuehlschrank', M+'/qm/kuehlschrank', 1440, 1500), ('qm-fehlerbuch', M+'/qm/fehler?e=700002', 1440, 1080), ('qm-besprechung', M+'/qm/besprechung', 1440, 1400),
   ('tasks-start', M+'/tasks/?als=carla', 1440, 1040), ('tasks-team', M+'/tasks/team', 1440, 900), ('tasks-geraete', M+'/tasks/geraete', 1440, 760),
   ('tasks-bestellung', M+'/tasks/bestellung?als=carla', 1280, 900), ('tasks-vorrat', M+'/tasks/vorrat?als=carla', 1440, 860),
   ('tasks-ablaeufe', M+'/tasks/ablaeufe?ablauf=1&als=carla', 1280, 900), ('tasks-raster', M+'/tasks/raster', 1440, 900),

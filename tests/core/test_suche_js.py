@@ -67,18 +67,21 @@ class Suche(unittest.TestCase):
             self.assertIn(ziel, treffer[q][:3], f'„{q}“ findet {ziel} nicht vorn: {treffer[q]}')
 
     def test_fehlerbuch_im_qm(self):
-        """Unterseiten der Module (SUCHE_MODULE): Wörter, unter denen Anwender „Fehler und Beschwerden“ suchen."""
+        """Unterseiten der Module (SUCHE_MODULE): Wörter, unter denen Anwender „Fehler und Beschwerden“ und die Teambesprechung suchen."""
         php = PHP.replace('"apps" => [], "appmeta" => []', '"apps" => ["/qm/" => "QM"], "appmeta" => ["/qm/" => ["id" => "qm", "rechte" => ["lesen"]]]')
         index = subprocess.run(['php', '-r', php], capture_output=True, text=True, check=True, cwd=WURZEL).stdout
         js = (WURZEL / 'core/public/assets/core.js').read_text(encoding='utf-8')
         start = js.index('  function norm(t) {')
-        woerter = ['Beschwerde', 'beschwerden', 'Fehler', 'CIRS', 'Beinahefehler']
+        ziele = dict.fromkeys(['Beschwerde', 'beschwerden', 'Fehler', 'CIRS', 'Beinahefehler'], '/qm/fehler') | \
+            dict.fromkeys(['Teambesprechung', 'Besprechung', 'Teamsitzung', 'Tagesordnung'], '/qm/besprechung') | {
+            'Thema vorschlagen': '/qm/besprechung#vorschlagen', 'Protokoll': '/qm/besprechung?protokolle=1', 'Protokolle': '/qm/besprechung?protokolle=1'}
+        woerter = list(ziele)
         node = js[start:js.index('  function zeile(titel, ort, href)', start)] + 'var index = ' + index + ';\nvar out = {};\n' + json.dumps(woerter) + \
             '.forEach(function (q) { out[q] = treffer(index.einstellungen, norm(q).split(/\\s+/).filter(Boolean), 10)' \
             '.map(function (e) { return e[1]; }); });\nconsole.log(JSON.stringify(out));'
         treffer = json.loads(subprocess.run(['node', '-e', node], capture_output=True, text=True, check=True).stdout)
         for q in woerter:
-            self.assertIn('/qm/fehler', treffer[q][:3], f'„{q}“ findet das Fehlerbuch nicht vorn: {treffer[q]}')
+            self.assertIn(ziele[q], treffer[q][:3], f'„{q}“ findet {ziele[q]} nicht vorn: {treffer[q]}')
 
     def test_ablaeufe_in_aufgaben(self):
         """Mitgelieferte Abläufe der Aufgaben unter den Wörtern der Anwender."""

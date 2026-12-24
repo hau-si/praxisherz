@@ -212,7 +212,7 @@ final class FehlerbuchAnsicht {
             . '<a class="ib" href="' . qm_h(Ansicht::u('/fehler', ['e' => $e['id']])) . '" title="Eintrag ansehen" aria-label="Eintrag ansehen">' . self::sym('ansehen') . '</a></li>';
         if ($punkte) $o .= '<ul class="fe-punkte">' . implode('', array_map(static fn(array $e): string => $zeile($e, false), $punkte)) . '</ul>';
         if ($punkte && $darf) $o .= '<p class="muted fe-klein">Haken setzen, wenn der Punkt besprochen ist.</p>';
-        if ($punkte && !empty(Ansicht::$r['schreiben'])) $o .= '<p class="actions"><a class="button secondary mit-icon" href="' . qm_h(Ansicht::u('/neu', ['geruest' => 'teambesprechung'])) . '">' . self::sym('dokument') . 'Protokoll mit diesen Punkten anlegen</a></p>';
+        if ($punkte) $o .= '<p class="actions"><a class="button secondary mit-icon" href="' . qm_h(Ansicht::u('/besprechung')) . '">' . self::sym('team') . 'Zur Teambesprechung</a></p>';
         if ($fertig) $o .= '<h3 class="qm-abstand">Heute besprochen</h3><ul class="fe-punkte fertig">' . implode('', array_map(static fn(array $e): string => $zeile($e, true), $fertig)) . '</ul>';
         return $o . '</section>';
     }

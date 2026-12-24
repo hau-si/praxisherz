@@ -694,11 +694,14 @@ final class Dokumente {
         $offen = self::alle('SELECT d.id, d.titel, v.nummer, l.name, l.frist, (SELECT COUNT(*) FROM lesepflicht x WHERE x.version = l.version) AS alle
             FROM lesepflicht l JOIN dokumente d ON d.gueltig = l.version JOIN versionen v ON v.id = l.version WHERE l.gelesen = 0 AND d.archiviert = 0 ORDER BY l.frist = \'\', l.frist, d.titel, l.name');
         $vorgelegt = (int)self::pdo()->query('SELECT COUNT(*) FROM lesepflicht l JOIN dokumente d ON d.gueltig = l.version WHERE d.archiviert = 0')->fetchColumn();
-        if ($vorgelegt === 0) return [];
+        // Protokolle der Teambesprechung zählen mit
+        $protokolle = Besprechung::ungelesen();
+        if ($vorgelegt === 0 && !$protokolle) return [];
+        $offen = array_merge($offen, array_map(static fn(array $p): array => ['id' => 'b' . $p['besprechung'], 'titel' => 'Protokoll der Teambesprechung ' . date('d.m.', (int)strtotime($p['tag'])), 'nummer' => 0, 'name' => $p['name'], 'frist' => '', 'alle' => $p['alle']], $protokolle));
         $dok = [];
         $jePerson = [];
         foreach ($offen as $z) {
-            $dok[$z['id']] ??= ['titel' => $z['titel'] . ', Version ' . (int)$z['nummer'], 'frist' => (string)$z['frist'], 'alle' => (int)$z['alle'], 'personen' => [], 'id' => (int)$z['id']];
+            $dok[$z['id']] ??= ['titel' => $z['titel'] . ((int)$z['nummer'] > 0 ? ', Version ' . (int)$z['nummer'] : ''), 'frist' => (string)$z['frist'], 'alle' => (int)$z['alle'], 'personen' => [], 'link' => is_string($z['id']) && $z['id'][0] === 'b' ? '/besprechung?b=' . substr($z['id'], 1) : '/dokument/' . (int)$z['id']];
             $dok[$z['id']]['personen'][] = (string)$z['name'];
             $jePerson[(string)$z['name']] = ($jePerson[(string)$z['name']] ?? 0) + 1;
         }
@@ -708,7 +711,7 @@ final class Dokumente {
         foreach (array_slice($dok, 0, 12) as $d) {
             $ueber = $d['frist'] !== '' && $d['frist'] < $heute;
             $zeilen[] = ['titel' => $d['titel'], 'text' => $d['frist'] !== '' ? 'Frist ' . date('d.m.', (int)strtotime($d['frist'])) : 'ohne Frist', 'personen' => array_slice($d['personen'], 0, 12),
-                'marke' => $ueber ? 'überfällig' : count($d['personen']) . ' von ' . $d['alle'] . ' offen', 'stufe' => $ueber ? 'err' : 'warn', 'link' => $base . '/dokument/' . $d['id']];
+                'marke' => $ueber ? 'überfällig' : count($d['personen']) . ' von ' . $d['alle'] . ' offen', 'stufe' => $ueber ? 'err' : 'warn', 'link' => $base . $d['link']];
         }
         $namen = [];
         foreach (array_slice($jePerson, 0, 3, true) as $n => $k) $namen[] = $n . ': ' . $k;

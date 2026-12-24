@@ -478,31 +478,38 @@ final class Urlaub {
     public static string $austauschDokumente = '/var/spool/praxisherz/austausch/dokumente_personal';
     /** Austauschordner mit dem Modul Telefon: dieselbe Datei für Rückfragen an Ärzte und Anliegen fehlender Personen. */
     public static string $austauschTelefon = '/var/spool/praxisherz/austausch/personal_telefon';
+    /** Austauschordner mit dem Modul QM: für die Teambesprechung zusätzlich die letzten Tage, weil ein Protokoll oft erst später fertig wird. */
+    public static string $austauschQm = '/var/spool/praxisherz/austausch/personal_qm';
     public const ABWESEND_TAGE = 21;
+    public const ABWESEND_ZURUECK = 14;
 
     /**
-     * Für die Vertretung beim Vidieren im Modul Dokumente und bei Rückfragen im Modul Telefon: wer an welchem Tag ganztägig genehmigt abwesend ist (heute bis in drei Wochen).
+     * Für die Vertretung beim Vidieren im Modul Dokumente, bei Rückfragen im Modul Telefon und für die Teambesprechung im QM: wer an welchem Tag ganztägig genehmigt abwesend ist
+     * (heute bis in drei Wochen; im QM auch die zwei Wochen davor).
      * In die Datei kommen nur Anmeldenamen je Tag – nie die Art der Abwesenheit (Urlaub, krank …) und nie ein Grund. Wirft nie.
      */
     public static function abwesendMelden(): void {
         Kalender::melden();   // Ebene „Team“ im Praxiskalender der Basis
         try {
-            $ziele = array_filter([self::$austauschDokumente, self::$austauschTelefon], static fn(string $o): bool => @is_dir($o));
+            $ziele = array_filter([self::$austauschDokumente, self::$austauschTelefon, self::$austauschQm], static fn(string $o): bool => @is_dir($o));
             if (!$ziele) return;
             $heute = self::heute();
+            $ab = in_array(self::$austauschQm, $ziele, true) ? Zeiten::plus($heute, -self::ABWESEND_ZURUECK) : $heute;
             $bis = Zeiten::plus($heute, self::ABWESEND_TAGE);
             $st = self::pdo()->prepare('SELECT a.von, a.bis, m.login FROM abwesenheiten a JOIN mitarbeiter m ON m.id = a.mitarbeiter
                 WHERE a.status = \'genehmigt\' AND a.halb = \'\' AND a.von <= ? AND a.bis >= ? AND m.login <> \'\' ORDER BY m.login');
-            $st->execute([$bis, $heute]);
+            $st->execute([$bis, $ab]);
             $tage = [];
             foreach ($st->fetchAll() as $a) {
-                for ($d = max((string)$a['von'], $heute), $i = 0; $d <= min((string)$a['bis'], $bis) && $i <= self::ABWESEND_TAGE; $d = Zeiten::plus($d, 1), $i++) {
+                for ($d = max((string)$a['von'], $ab), $i = 0; $d <= min((string)$a['bis'], $bis) && $i <= self::ABWESEND_TAGE + self::ABWESEND_ZURUECK; $d = Zeiten::plus($d, 1), $i++) {
                     if (!in_array($a['login'], $tage[$d] ?? [], true)) $tage[$d][] = (string)$a['login'];
                 }
             }
             ksort($tage);
-            $neu = json_encode(['format' => 1, 'von' => $heute, 'bis' => $bis, 'tage' => $tage ?: new \stdClass()], JSON_UNESCAPED_UNICODE);
             foreach ($ziele as $ordner) {
+                $von = $ordner === self::$austauschQm ? $ab : $heute;
+                $je = array_filter($tage, static fn(string $d): bool => $d >= $von, ARRAY_FILTER_USE_KEY);
+                $neu = json_encode(['format' => 1, 'von' => $von, 'bis' => $bis, 'tage' => $je ?: new \stdClass()], JSON_UNESCAPED_UNICODE);
                 $datei = $ordner . '/abwesend.json';
                 if ((string)@file_get_contents($datei) === $neu) continue;
                 $tmp = $datei . '.neu';
@@ -510,7 +517,7 @@ final class Urlaub {
                 @chmod($tmp, 0660);
                 @rename($tmp, $datei);
             }
-        } catch (\Throwable) { /* die Vertretung in Dokumente und Telefon gilt dann nach dem letzten Stand */ }
+        } catch (\Throwable) { /* Dokumente, Telefon und QM rechnen dann mit dem letzten Stand */ }
     }
 
     /**
