@@ -62,3 +62,15 @@ Quelle: fhir.t2med.de, Funktionsumfang vom 28.10.2026 und Leitfaden 1.2 vom 29.1
 2. Probe am iPhone: Zertifikat, Symbol, Öffnen im Flugmodus.
 3. Offline-Ansicht mit Liste, Dokumentation, Rezepten, Ziffern und Abgleich.
 4. Medikationsplan und Impfungen nach dem Ergebnis von 1.
+## 5. Ziffervorschläge beim Hausbesuch (Wünsche des Nutzers vom 24.12.2026)
+
+Regeln mit Prüffällen: `ebm-genau.json`, `hzv-genau.json`, GOÄ und Wege aus den Ausarbeitungen; als Datei mit „gültig ab“ ins Programm, änderbar.
+
+- **Am Patienten:** Wohnform (eigene Wohnung | gemeinsamer Haushalt | betreutes Wohnen | Pflegeheim | Wohngruppe), Stockwerk/Tür, HZV-Vertrag (AOK, BKK, EK, TK, BAHN-BKK, Bosch BKK, IKK classic, SVLFG), „Betreuarzt sind wir“, palliativ (seit wann; SAPV ja/nein; Bedingungen nach § 2 Anlage 30 ja/nein), koordinierende Praxis im Heim.
+  Palliativ ist eine Gesundheitsangabe: nur in der Datei der Basis, nicht in `patienten.sqlite` (lesen alle Module), nie in Nachrichten, Austauschdateien oder Startseite.
+- **Am Heim:** Kooperationsvertrag § 119b mit gültig ab/bis und Datum der Berechtigung der KVB; Pflegepersonal ja/nein; „Wohnbereiche sind eigene Stationen“ (HZV).
+- **Am Arzt (Benutzer):** Zusatzbezeichnung Palliativmedizin; Genehmigung der KVB nach Anlage 30 BMV-Ä mit Datum; 40-Stunden-Kurs (HZV 3730). Nur Genehmigung öffnet 37300, 37302, 37317, 37318; nur Zusatzbezeichnung öffnet 37314 (Konsil).
+- **Am Besuch:** dringend, bestellt wann/von wem/Grund, besucht um, Sprechstunde unterbrochen, Dauer, derselbe Weg, Arzt oder VERAH/MFA.
+- **Entfernung:** Luftlinie über Online-Dienst (nur Anschrift), Kilometer gespeichert, Zone je Kostenträger: KVB 2/5, GOÄ 2/5/10/25, HZV 5/10/15.
+- **Vorschlag:** mit Grund, abwählbar, Strittiges gekennzeichnet und nie vorgewählt. Schalter „01410 je Station“ nur mit Datum der KVB-Auskunft. HZV: nie 01415 über die KVB.
+- **Sperren im Quartal beachten:** 37305/37306/37302 sperren 37.2 (37100, 37102, 37105, 37113 …) im Behandlungsfall und umgekehrt – beide Wege mit Punktsumme zeigen, Arzt wählt.
