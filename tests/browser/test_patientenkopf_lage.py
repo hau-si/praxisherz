@@ -87,8 +87,8 @@ class PatientenkopfLage(unittest.TestCase):
         heute = datetime.date.today().strftime('%Y%m%d')
         s = {'Kasse': '/kasse/', 'SMS': '/telefon/sms', 'Signatur': '/signatur/', 'Fragebogen': '/fragebogen/', 'Scores': '/fragebogen/scores'}
         if patient:
-            s |= {'Anliegen': f'/telefon/?id={heute}_081200_000001', 'Posteingang': '/dokumente/?id=1', 'Ausgang': '/dokumente/ausgang', 'Zu vidieren': '/dokumente/vidieren',
-                  'Sono': '/sono/?id=3', 'Verzeichnis': f'/verwaltung/patienten?art=patient&id={self.rid}', 'Übersicht': f'/verwaltung/patienten?id={self.rid}&ansicht=uebersicht'}
+            s |= {'Anliegen': f'/telefon/?id={heute}_081200_000001', 'Posteingang': '/dokumente/?id=1', 'Ausgang': '/dokumente/ausgang?bereich=gesendet&id=6',
+                  'Zu vidieren': '/dokumente/vidieren', 'Sono': '/sono/?id=3', 'Verzeichnis': f'/verwaltung/patienten?art=patient&id={self.rid}', 'Übersicht': f'/verwaltung/patienten?id={self.rid}&ansicht=uebersicht'}
         else:
             s |= {'Anliegen': '/telefon/?bereich=papierkorb', 'Posteingang': '/dokumente/?q=gibtesnicht', 'Ausgang': '/dokumente/ausgang?bereich=gesendet&q=gibtesnicht',
                   'Sono': '/sono/?neu=1', 'Verzeichnis': '/verwaltung/patienten?art=patient'}
@@ -106,7 +106,7 @@ class PatientenkopfLage(unittest.TestCase):
         elif breite < 700 and not pg.locator('.pk-platz .patient-karte:visible').count() and pg.locator('a.vg-zeile:visible, .vg-zeile a:visible').count():
             pg.locator('a.vg-zeile:visible, .vg-zeile a:visible').first.click()
             pg.wait_for_load_state('networkidle')
-        if patient and name != 'Ausgang':
+        if patient:
             pg.locator('.pk-platz .pk-raster .pk-k:not(.leer)').first.wait_for()
         pg.wait_for_timeout(400)
 
@@ -141,7 +141,7 @@ class PatientenkopfLage(unittest.TestCase):
                     self.assertAlmostEqual(m['karte'][2], m['kopf'][2], delta=1, msg=wo)
                     self.assertAlmostEqual(m['karte'][1] - m['kopf'][1] - m['kopf'][3], 14, delta=1, msg=wo)
                     self.assertEqual((m['raus'], m['zuviel'] > 0), ([], False), wo)
-                    if patient and name != 'Ausgang':
+                    if patient:
                         self.kacheln(m, wo)
             self.assertEqual(len({x[:2] for x in lagen}), 1, lagen)
             self.assertEqual(len({x[2] for x in lagen if len(x) > 2}), 1, lagen)
@@ -149,11 +149,10 @@ class PatientenkopfLage(unittest.TestCase):
     def test_handy_ohne_schieben(self):
         """390 Punkt: nichts lässt sich waagrecht schieben, auch nicht mit offenem Frageband und sehr langem Namen; je Reihe fünf gleich große Kacheln."""
         x = set()
-        for pg, name, wo, m in self.messungen(390, True):
+        for pg, _, wo, m in self.messungen(390, True):
             self.assertEqual(m['karten'], 1, wo)
             x.add(tuple(m['karte'][:3]))
-            if name != 'Ausgang':
-                self.kacheln(m, wo)
+            self.kacheln(m, wo)
             frage = pg.locator('.pk-platz .patient-karte:visible [data-pk-kachel="frage-sms"]')
             if frage.count():
                 frage.click()
