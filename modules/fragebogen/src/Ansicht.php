@@ -6,7 +6,7 @@ namespace PraxisherzFragebogen;
 final class Ansicht {
     public const MELDUNGEN = [
         'kontakt-geklaert' => 'Übernommen. Kontakt und Einwilligungen gehen ins Verzeichnis.', 'fest-an' => 'Fester Link eingeschaltet.', 'fest-aus' => 'Fester Link ausgeschaltet. Mit derselben Adresse lässt er sich wieder einschalten.', 'zugeordnet' => 'Zugeordnet. Der Fragebogen steht jetzt unter „Ausgefüllt“.', 'zugeordnet-ohne' => 'Zugeordnet. E-Mail, Handynummer und Einwilligungen wurden nicht übernommen, weil sie nicht mit dem Verzeichnis übereinstimmen.', 'fest-nein' => 'Dieser Patient wird dafür nicht mehr vorgeschlagen.',
-        'eingeladen' => 'Einladung angelegt.', 'zurueckgenommen' => 'Zurückgenommen: Es wurde nichts verschickt.', 'gesendet' => 'Link verschickt.', 'zurueck' => 'Einladung zurückgezogen; der Link gilt nicht mehr.', 'weg' => 'Fragebogen gelöscht.',
+        'eingeladen' => 'Einladung angelegt.', 'zurueckgenommen' => 'Zurückgenommen: Es wurde nichts verschickt.', 'gesendet' => 'Link verschickt.', 'geb-neu' => 'Geburtsdatum geändert. Der Link ist derselbe und öffnet sich ab jetzt mit dem neuen Datum.', 'geb-neu-alt' => 'Geburtsdatum geändert. Der Link ist derselbe; mit dem neuen Datum wird nach dem Ausfüllen verglichen.', 'zurueck' => 'Einladung zurückgezogen; der Link gilt nicht mehr.', 'weg' => 'Fragebogen gelöscht.',
         'versand-gemeldet' => 'Dem Rechnungsversand der Kasse erneut gemeldet.', 'frei' => 'Freigegeben. Der Fragebogen kann jetzt abgelegt werden.', 'abgelegt' => 'Als PDF in der T2med-Akte abgelegt.', 'abgelegt-weg' => 'An T2med übergeben. Auf welchem Weg, steht am abgelegten Bogen.', 'abgleich' => 'Mit dem Briefkasten abgeglichen.',
         'bogen' => 'Übernommen. Neue Einladungen verwenden ab jetzt diese Fassung.', 'entwurf-weg' => 'Entwurf verworfen.', 'bogen-kopie' => 'Kopie angelegt (noch ausgeschaltet).', 'bogen-weg' => 'Fragebogen gelöscht.', 'einst' => 'Einstellungen gespeichert.', 'bk' => 'Briefkasten verbunden.', 'bk-weg' => 'Verbindung zum Briefkasten getrennt.', 'bk-echt' => 'Der Briefkasten stimmt mit der erwarteten Version überein.',
         'import' => 'Fragebogen übernommen.', 'ki' => 'Entwurf der KI gespeichert – noch ausgeschaltet. Bitte prüfen und dann einschalten.', 'abgelegt-mehr' => 'Als PDF in der T2med-Akte abgelegt; Akteneintrag bzw. Kontaktdaten übernommen.',
@@ -161,7 +161,7 @@ final class Ansicht {
         $wege = implode(', ', array_map(static fn($w) => ['qr' => 'QR-Code', 'pad' => 'Pad', 'sms' => 'SMS', 'email' => 'E-Mail', 'tablet' => 'Tablet'][$w] ?? $w, array_filter(explode(',', (string)$e['wege']))));
         $klaeren = !empty($e['klaeren']) ? self::tag('Kontakt prüfen', 'warn') : '';
         $marken = match ($e['status']) {
-            'ausgefuellt' => ((int)$e['geb_ok'] === 0 ? self::tag('Geb.-Datum falsch', 'err') : '') . (($e['auto_fehler'] ?? '') !== '' ? self::tag('T2med-Fehler', 'err') : '') . $klaeren,
+            'ausgefuellt' => ((int)$e['geb_ok'] === 0 ? (Einladungen::gebFehlte($e) ? self::tag('Geb.-Datum prüfen', 'warn') : self::tag('Geb.-Datum falsch', 'err')) : '') . (($e['auto_fehler'] ?? '') !== '' ? self::tag('T2med-Fehler', 'err') : '') . $klaeren,
             'neu' => self::tag('wird übertragen', 'warn'),
             'abgelegt' => $klaeren === '' && ($e['kontakt_offen'] ?? '') !== '' ? self::tag('Kontakt prüfen', 'warn') : $klaeren,
             default => '',
@@ -391,7 +391,7 @@ final class Ansicht {
             $inhalt = Einladungen::antworten($k, $e);
             $stand = $e['status'] === 'abgelegt' ? 'abgelegt ' . self::wann((int)$e['abgelegt']) . ($e['abgelegt_von'] !== '' ? ' von ' . $e['abgelegt_von'] : '') : 'ausgefüllt ' . self::wann((int)$e['ausgefuellt']);
             if ((int)$e['geb_ok'] === 1) $stand .= $e['freigegeben_von'] !== '' ? ' · Geburtsdatum geprüft' : ' · Geburtsdatum stimmt';
-            $o .= '<div class="fb-detail-kopf"><div><h2>' . fb_h($e['titel']) . '</h2>' . ((int)$e['geb_ok'] === 0 ? '<div class="fb-tags">' . self::tag('Geburtsdatum passt nicht', 'err') . '</div>' : '') . '<p class="muted">' . fb_h($e['name']) . ($e['geburtsdatum'] !== '' ? ' · geb. ' . self::datum($e['geburtsdatum']) : '') . '<br>' . fb_h($stand . (($wt = Wege::text($e['bogen']['weg'] ?? [])) !== '' ? ' · ' . $wt : '')) . '</p></div>';
+            $o .= '<div class="fb-detail-kopf"><div><h2>' . fb_h($e['titel']) . '</h2>' . ((int)$e['geb_ok'] === 0 ? '<div class="fb-tags">' . (Einladungen::gebFehlte($e) ? self::tag('Geburtsdatum prüfen', 'warn') : self::tag('Geburtsdatum passt nicht', 'err')) . '</div>' : '') . '<p class="muted">' . fb_h($e['name']) . ($e['geburtsdatum'] !== '' ? ' · geb. ' . self::datum($e['geburtsdatum']) : '') . '<br>' . fb_h($stand . (($wt = Wege::text($e['bogen']['weg'] ?? [])) !== '' ? ' · ' . $wt : '')) . '</p></div>';
             if ($e['punkte'] !== null) {
                 $stufe = Boegen::stufe($e['bogen'], (int)$e['punkte']);
                 $o .= '<div class="fb-wert"><b>' . (int)$e['punkte'] . '</b><small>von ' . Boegen::hoechstens($e['bogen']) . ($stufe !== '' ? ' · ' . fb_h($stufe) : '') . '</small></div>';
@@ -415,11 +415,15 @@ final class Ansicht {
                     . (!is_dir(Rechnungsversand::$austausch) ? '' : ((int)$e['geb_ok'] === 1 ? ' – die Kasse zeigt ihn beim Patienten.' : ' – geht nach der Freigabe an die Kasse.')) . '</p>';
             }
             if ((int)$e['geb_ok'] === 0) {
-                $o .= '<div class="fb-warnung"><p><b>Das eingegebene Geburtsdatum (' . fb_h(self::datum((string)($inhalt['geburtsdatum'] ?? ''))) . ') passt nicht zum Patienten.</b> Vielleicht hat jemand anderes den Link benutzt. '
-                    . 'Bitte mit dem Patienten klären, bevor der Bogen in die Akte kommt.</p>' . self::form('freigeben', ['id' => $e['id']]) . '<input type="hidden" name="kontext" value="" data-fb-kontext>'
+                $angabe = (string)($inhalt['geburtsdatum'] ?? '');
+                $fehlte = Einladungen::gebFehlte($e);
+                $o .= '<div class="fb-warnung"><p>' . ($fehlte ? '<b>Beim Schicken fehlte das Geburtsdatum, angegeben wurde: ' . fb_h(self::datum($angabe)) . '.</b> Der Bogen war deshalb ohne Geburtsdatum zu öffnen. '
+                    . 'Bitte prüfen, ob es das des Patienten ist, bevor der Bogen in die Akte kommt. Mit der Freigabe gilt es für diesen Bogen.</p>'
+                    : '<b>Das eingegebene Geburtsdatum (' . fb_h(self::datum($angabe)) . ') passt nicht zum Patienten.</b> Vielleicht hat jemand anderes den Link benutzt. '
+                    . 'Bitte mit dem Patienten klären, bevor der Bogen in die Akte kommt.</p>') . self::form('freigeben', ['id' => $e['id']]) . '<input type="hidden" name="kontext" value="" data-fb-kontext>'
                     . (($e['bogen']['akte'] ?? true) ? '<input type="hidden" name="akte" value="1">' : '')
                     // Ist der passende Patient aus T2med geöffnet, freigeben und gleich ablegen (ein Klick statt zwei; fragebogen.js blendet ein)
-                    . ($e['status'] === 'ausgefuellt' ? '<button class="primary mit-icon" name="und" value="ablegen" hidden data-fb-frei-ablegen data-pid="' . fb_h($e['pid']) . '" data-geb="' . fb_h($e['geburtsdatum']) . '" data-name="' . fb_h($e['name']) . '">'
+                    . ($e['status'] === 'ausgefuellt' ? '<button class="primary mit-icon" name="und" value="ablegen" hidden data-fb-frei-ablegen data-pid="' . fb_h($e['pid']) . '" data-geb="' . fb_h($fehlte ? $angabe : $e['geburtsdatum']) . '" data-name="' . fb_h($e['name']) . '">'
                         . self::ico('hoch') . 'Geprüft – freigeben und ablegen</button> ' : '')
                     . '<button class="secondary mit-icon">' . self::ico('haken') . 'Geprüft – freigeben</button></form></div>';
             }
@@ -469,7 +473,10 @@ final class Ansicht {
             $link = Postfach::eingerichtet() ? Einladungen::link($k, $e) : '';
             $o .= '<div class="fb-detail-kopf"><div><h2>' . fb_h($e['titel']) . '</h2>'
                 . '<p class="muted">' . fb_h($e['name']) . ($e['geburtsdatum'] !== '' ? ' · geb. ' . self::datum($e['geburtsdatum']) : '') . ($e['sms_hash'] !== '' ? ' · mit SMS-Code' : '') . '<br>' . ($e['status'] === 'neu' ? 'wird übertragen' : 'verschickt ' . self::wann((int)$e['erstellt'])) . ' · gilt bis ' . date('d.m.Y', (int)$e['ablauf']) . '</p></div></div>';
-            if (FesteLinks::fremdesZiel($e)) $o .= '<p class="fb-hinweis">Nummer oder Adresse steht nicht beim Patienten: Der Bogen zeigt nichts schon Gespeichertes, und neue Kontaktdaten und Einwilligungen daraus bestätigen Sie nach dem Ausfüllen.</p>';
+            $ohneDatum = Einladungen::gebFehlte($e);
+            if (FesteLinks::fremdesZiel($e) && !$ohneDatum && Einladungen::gebGeaendert($e) === null) $o .= '<p class="fb-hinweis">Nummer oder Adresse steht nicht beim Patienten: Der Bogen zeigt nichts schon Gespeichertes, und neue Kontaktdaten und Einwilligungen daraus bestätigen Sie nach dem Ausfüllen.</p>';
+            if ($ohneDatum) $o .= '<p class="fb-hinweis">Ohne Geburtsdatum verschickt: Wer den Link hat, kann den Bogen öffnen. Er zeigt deshalb nichts schon Gespeichertes; Geburtsdatum, neue Kontaktdaten und Einwilligungen prüfen Sie nach dem Ausfüllen.</p>';
+            if (($gn = Einladungen::gebGeaendert($e)) !== null) $o .= '<p class="fb-hinweis">Geburtsdatum geändert ' . fb_h(self::wann($gn['zeit']) . ($gn['von'] !== '' ? ' von ' . $gn['von'] : '')) . '. Bitte auch in T2med und im Verzeichnis (Praxis → Patienten) berichtigen, sonst lässt sich der Bogen später nicht zuordnen.' . (FesteLinks::fremdesZiel($e) ? ' Neue Kontaktdaten und Einwilligungen aus dem Bogen bestätigen Sie nach dem Ausfüllen.' : '') . '</p>';
             if ($e['status'] === 'neu') $o .= '<p class="fb-warnung">Die Einladung ist noch nicht im Briefkasten (wird jede Minute erneut versucht). Der Link funktioniert erst danach.</p>';
             $nachrichten = Einladungen::nachrichtenStand($k, $e);
             if ($nachrichten) {
@@ -504,7 +511,7 @@ final class Ansicht {
                 }
                 $o .= '</div></div>';
             }
-            if (self::$r['einladen']) $o .= '<div class="fb-aktionen">' . self::form('zurueckziehen', ['id' => $e['id']], 'rechts') . '<button class="secondary mit-icon" data-frage="Einladung zurückziehen? Der Link gilt dann nicht mehr.">'
+            if (self::$r['einladen']) $o .= '<div class="fb-aktionen">' . ($link !== '' && Einladungen::gebAenderbar($e) ? self::gebAendern($k, $e, $hier) : '') . self::form('zurueckziehen', ['id' => $e['id']], 'rechts') . '<button class="secondary mit-icon" data-frage="Einladung zurückziehen? Der Link gilt dann nicht mehr.">'
                 . self::ico('zurueck') . 'Zurückziehen</button></form></div>';
             return $o . '</section>';
         }
@@ -677,6 +684,27 @@ final class Ansicht {
         return $fehlt ? '<ul class="fb-fehlt muted klein"><li>' . implode('</li><li>', $fehlt) . '</li></ul>' : '';
     }
 
+    /** Patient meldet, sein Geburtsdatum werde nicht angenommen: ändern und mit einem Klick auf demselben Weg noch einmal schicken. */
+    private static function gebAendern(\PraxisherzModul $k, array $e, array $hier): string {
+        $n = $k->nachrichtenBereit();
+        $geht = array_filter(['sms' => $n['sms'] && Einladungen::handy((string)$e['telefon']) !== '', 'email' => $n['mail'] && $e['email'] !== '']);
+        $zuletzt = array_values(array_intersect(array_reverse(explode(',', (string)$e['wege'])), array_keys($geht)));
+        $weg = $zuletzt[0] ?? (string)(array_key_first($geht) ?? '');
+        $fehlt = (string)$e['geburtsdatum'] === '';
+        $was = $fehlt ? 'nachtragen' : 'ändern';
+        $hinweis = $frage = '';
+        if ($weg !== '') {
+            ['eintrag' => $z, 'fremd' => $f] = Zentral::fremde($e, $weg === 'sms' ? (string)$e['telefon'] : '', $weg === 'sms' ? '' : (string)$e['email']);
+            if ($f) [$hinweis, $frage] = [\PraxisherzPatienten::fremdHinweis(array_values($f), $z, fb_modul()), \PraxisherzPatienten::fremdFrage(array_values($f))];
+        }
+        return '<details class="fb-nachtrag"><summary class="button secondary mit-icon">' . self::ico('stift') . 'Geburtsdatum ' . $was . ($weg !== '' ? ' und neu schicken' : '') . '</summary>'
+            . '<p class="muted klein">' . ($fehlt ? ((string)$e['anhang'] !== '' ? 'Danach öffnet sich der Bogen nur noch mit diesem Datum. ' : '') : 'Für den Fall, dass der Patient anruft, weil sein Geburtsdatum nicht angenommen wird. Bitte nur ändern, wenn Sie sicher mit dem Patienten sprechen; nennen Sie ihm nicht das gespeicherte Datum. ')
+            . 'Der Link bleibt gleich. Berichtigen Sie das Datum bitte auch in T2med und im Verzeichnis (Praxis → Patienten).</p>'
+            . self::form('geb-aendern', $hier) . $hinweis . '<label>Geburtsdatum<input type="date" name="geburtsdatum" required min="1900-01-01" max="' . date('Y-m-d') . '" value="' . fb_h((string)$e['geburtsdatum']) . '"></label>'
+            . ($weg !== '' ? '<button class="primary mit-icon" name="weg" value="' . $weg . '"' . ($frage !== '' ? ' data-frage="' . fb_h($frage) . '"' : '') . '>' . self::ico($weg === 'sms' ? 'sms' : 'mail') . ($fehlt ? 'Nachtragen' : 'Ändern') . ' und per ' . ($weg === 'sms' ? 'SMS' : 'E-Mail') . ' schicken</button>' : '')
+            . '<button class="' . ($weg !== '' ? 'secondary' : 'primary') . ' mit-icon" name="weg" value="">' . self::ico('haken') . ($weg !== '' ? 'Nur ' . $was : ($fehlt ? 'Nachtragen' : 'Ändern')) . '</button></form></details>';
+    }
+
     /** SMS bzw. E-Mail aus einer offenen Einladung: mit Nummer oder Adresse ein Klick, sonst ein Feld zum Nachtragen. */
     private static function nachschicken(array $e, array $hier, string $weg, bool $geht): string {
         $sms = $weg === 'sms';
@@ -706,6 +734,7 @@ final class Ansicht {
             . '<label>Geschlecht<select name="geschlecht"' . $f . ' data-fb-feld="geschlecht"><option value="">unbekannt</option><option value="w">weiblich</option><option value="m">männlich</option><option value="d">divers</option></select></label>'
             . '<label>Handynummer<input name="telefon" maxlength="40" inputmode="tel" autocomplete="off"' . $f . ' data-fb-feld="telefon"></label>'
             . '<label>E-Mail<input type="email" name="email" maxlength="254" autocomplete="off"' . $f . ' data-fb-feld="email"></label></div><div data-fb-fremd aria-live="polite"></div>'
+            . '<p class="muted klein" data-fb-geb-fehlt hidden>Ohne Geburtsdatum geht der Fragebogen ohne die Sperre hinaus: Wer den Link hat, kann ihn öffnen. Der Patient gibt sein Geburtsdatum an, Sie prüfen es danach.</p>'
             . ($ablage !== '' ? '<p class="ph-ablage" data-fb-ablage-satz hidden>' . self::ico('haken') . ' ' . fb_h($ablage) . '</p>' : '') . '</fieldset>';
     }
 
@@ -842,7 +871,7 @@ final class Ansicht {
             . '<button type="submit" form="fb-verwerfen" class="secondary" data-fb-verwerfen data-loeschen="Entwurf verwerfen?"' . ($e ? '' : ' hidden') . '>Verwerfen</button>'
             . '<button class="primary mit-icon" data-fb-uebernehmen title="Ab jetzt bekommen Patienten diese Fassung">' . self::ico('haken') . 'Übernehmen</button></span></div>'
             . ($e ? '<p class="fb-hinweis">Entwurf von ' . fb_h($e['von'] !== '' ? $e['von'] : 'jemandem aus dem Team') . ', ' . self::wann($e['geaendert']) . '. ' . ($b ? 'Patienten bekommen bis zum Übernehmen die bisherige Fassung.' : 'Der Bogen lässt sich erst nach dem Übernehmen verschicken.') . '</p>' : '')
-            . (Kurzbogen::ist($d) && !($v['aktiv'] ?? true) ? '<p class="fb-hinweis fb-freigabe">Einschalten heißt fachliche Freigabe: Bitte liest vorher eine Ärztin oder ein Arzt alle Fragen, Warnzeichen und Hinweise („112“, „heute anrufen“).</p>' : '')
+            . (Kurzbogen::ist($d) && !($v['aktiv'] ?? true) ? '<p class="fb-hinweis fb-freigabe">Einschalten heißt fachliche Freigabe: Bitte liest vorher eine Ärztin oder ein Arzt alle Fragen und Warnzeichen, auch wer gewarnt wird: Patient und Praxis oder nur die Praxis.</p>' : '')
             . '<div class="fb-hinweis" data-fb-fehlt role="status" hidden></div>'
             . '<div class="fb-raster fb-kopfraster">' . self::symbolWahl($aussehen)
             . '<label>Titel<input name="titel" maxlength="80" value="' . fb_h((string)($v['titel'] ?? '')) . '"></label>'
@@ -1055,7 +1084,7 @@ final class Ansicht {
             . '<div class="fb-los"><button class="primary">Speichern</button></div></form></details>' . self::verschluesselung() . '</section>';
         $schutz = '<section class="card" id="schutz" data-symbol="schloss">' . self::form('schutz') . '<h2>Schutz und Gültigkeit</h2><fieldset><legend>Zweiter Schutz neben dem Link</legend>';
         foreach (Einladungen::FAKTOREN as $f => $t) $schutz .= '<label class="fb-check"><input type="radio" name="faktor" value="' . $f . '"' . ($e['faktor'] === $f ? ' checked' : '') . '> ' . fb_h($t) . '</label>';
-        $schutz .= '<p class="muted klein">Das Geburtsdatum fragt der Fragebogen immer ab; geprüft wird es hier auf dem Server. Der SMS-Code braucht eine Handynummer und eine SMS-Verbindung (Einrichtung → Verbindungen → SMS).</p></fieldset><div class="fb-raster">'
+        $schutz .= '<p class="muted klein">Ein Fragebogen öffnet sich erst mit dem Geburtsdatum des Patienten. Nur wenn es beim Schicken fehlt, geht er ohne diese Sperre hinaus.' . (Umschlag::zuAlt() ? ' <b>Das gilt erst, wenn der Briefkasten auf dem Webspace aktualisiert ist;</b> bis dahin wird das Datum nur nach dem Ausfüllen verglichen.' : '') . ' Der SMS-Code braucht eine Handynummer und eine SMS-Verbindung (Einrichtung → Verbindungen → SMS).</p></fieldset><div class="fb-raster">'
             . '<label>Link gültig (Tage)<input type="number" name="link_tage" min="1" max="90" required value="' . $e['link_tage'] . '"></label></div>'
             . '<label class="fb-check"><input type="checkbox" name="pruefung_sperre" value="1"' . ($e['pruefung_sperre'] ? ' checked' : '') . '> Neue Einladungen sperren, wenn der Briefkasten verändert wurde '
             . '<small class="muted">(sonst erscheint nur eine rote Warnung)</small></label>'

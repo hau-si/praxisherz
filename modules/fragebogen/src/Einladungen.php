@@ -83,6 +83,42 @@ final class Einladungen {
         Speicher::pdo()->prepare('UPDATE einladungen SET ' . ($weg === 'sms' ? 'telefon' : 'email') . " = ?, fest = ? WHERE id = ? AND status = 'offen'")->execute([$wert, $fest ? (string)json_encode($fest) : '', $id]);
     }
 
+    /** War beim Schicken kein Geburtsdatum bekannt? Dann ging der Bogen ohne die Sperre hinaus, und das Team prüft nach dem Ausfüllen das angegebene. */
+    public static function gebFehlte(array $e): bool { return (json_decode((string)($e['fest'] ?? ''), true)['geb_fehlt'] ?? false) === true; }
+
+    /** Zuletzt geändertes Geburtsdatum einer verschickten Einladung (Hinweis, es auch in T2med und im Verzeichnis zu berichtigen). @return array{von:string,zeit:int}|null */
+    public static function gebGeaendert(array $e): ?array {
+        $g = json_decode((string)($e['fest'] ?? ''), true)['geb_neu'] ?? null;
+        return is_array($g) ? ['von' => (string)($g['von'] ?? ''), 'zeit' => (int)($g['zeit'] ?? 0)] : null;
+    }
+
+    /** Auch Jahre vor 1900 ablehnen: Ein zweistellig getipptes Jahr macht das Datumsfeld zu 0070, und mit der Sperre käme der Patient dann nicht in den Bogen. */
+    private static function gebGueltig(string $geb, int $jetzt): bool {
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) && $geb >= '1900' && checkdate((int)substr($geb, 5, 2), (int)substr($geb, 8, 2), (int)substr($geb, 0, 4)) && $geb <= date('Y-m-d', $jetzt);
+    }
+
+    /** Lässt sich an dieser Einladung das Geburtsdatum ändern oder nachtragen? Nur an Patienten geschickte, noch nicht ausgefüllte. */
+    public static function gebAenderbar(array $e): bool {
+        return in_array($e['status'], ['neu', 'offen'], true) && (int)$e['ablauf'] > time() + 60 && (string)($e['vertretung'] ?? '') === '' && ((string)$e['geburtsdatum'] !== '' || self::gebFehlte($e));
+    }
+
+    /**
+     * Der Patient meldet, dass sein Geburtsdatum nicht angenommen wird: anderes Datum an derselben Einladung. Der Link bleibt gleich; der Bogen geht mit dem nächsten
+     * Abgleich neu verschlüsselt in den Briefkasten und öffnet sich danach nur noch mit dem neuen Datum.
+     */
+    public static function gebAendern(string $id, string $geb, string $wer, ?int $jetzt = null): void {
+        $jetzt ??= time();
+        $e = self::eins($id);
+        if (!$e || !self::gebAenderbar($e)) throw new \InvalidArgumentException('Das Geburtsdatum lässt sich nur ändern, solange der Fragebogen noch nicht ausgefüllt ist und der Link gilt.');
+        if (!self::gebGueltig($geb, $jetzt)) throw new \InvalidArgumentException('Bitte ein gültiges Geburtsdatum eintragen.');
+        if ($geb === (string)$e['geburtsdatum']) throw new \InvalidArgumentException('Dieses Geburtsdatum steht schon an der Einladung. Bitte das eintragen, das der Patient nennt.');
+        $fest = (array)json_decode((string)$e['fest'], true);
+        unset($fest['geb_fehlt']);
+        $fest['geb_neu'] = ['von' => $wer, 'zeit' => $jetzt];
+        Speicher::pdo()->prepare("UPDATE einladungen SET geburtsdatum = ?, fest = ?, status = 'neu', geaendert = ? WHERE id = ? AND status IN ('neu', 'offen')")
+            ->execute([$geb, (string)json_encode($fest, JSON_UNESCAPED_UNICODE), $jetzt, $id]);
+    }
+
     // ---- Hilfen -------------------------------------------------------------------------------------------------------------
 
     public static function abdruck(string $spkiB64): string {
@@ -118,7 +154,7 @@ final class Einladungen {
     /**
      * Einladung anlegen. $patient: pid (T2med, optional), name, geburtsdatum (JJJJ-MM-TT), telefon, email; wege = je Bogen (Kennung) Versicherung und
      * Vertretung – fehlt die Versicherung, gilt die aus dem Verzeichnis, sonst fragt der Bogen den Patienten; selbst = von Hand gewählt. t2med = Kontakt aus dem
-     * Aufruf in T2med. Was die Praxis schon weiß, steht nur im Bogen, wenn jede angegebene Nummer und Adresse beim Patienten hinterlegt ist (Zentral::hinterlegt).
+     * Aufruf in T2med; ohne_geb = das Geburtsdatum darf fehlen (der Bogen geht dann ohne die Sperre hinaus). Was die Praxis schon weiß, steht nur im Bogen, wenn jede angegebene Nummer und Adresse beim Patienten hinterlegt ist (Zentral::hinterlegt).
      * @return array{id:string, code:string} code = SMS-Code (nur zum Verschicken, wird nicht gespeichert) oder ''
      */
     public static function anlegen(\PraxisherzModul $k, int|array $boegen, array $patient, bool $sms, string $wer, ?int $jetzt = null): array {
@@ -146,7 +182,8 @@ final class Einladungen {
         }
         if ($name === '' || mb_strlen($name) > 80) throw new \InvalidArgumentException('Bitte den Namen des Patienten angeben.');
         $geb = $lehr ? '' : (string)($patient['geburtsdatum'] ?? '');
-        if (!$lehr && (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) || !checkdate((int)substr($geb, 5, 2), (int)substr($geb, 8, 2), (int)substr($geb, 0, 4)) || $geb > date('Y-m-d', $jetzt))) {
+        $gebFehlt = !$lehr && $geb === '' && ($patient['ohne_geb'] ?? false) === true;
+        if (!$lehr && !$gebFehlt && !self::gebGueltig($geb, $jetzt)) {
             throw new \InvalidArgumentException('Bitte das Geburtsdatum angeben – der Patient muss es zur Sicherheit eingeben.');
         }
         $tel = trim((string)($patient['telefon'] ?? ''));
@@ -172,8 +209,8 @@ final class Einladungen {
         // Fragen nur für bestimmte Patienten (Geschlecht, Alter) schon hier auswählen: der Briefkasten erfährt beides nie.
         $wege = is_array($patient['wege'] ?? null) ? $patient['wege'] : [];
         // Nicht hinterlegt: derselbe Bogen wie für Unbekannte, und Neues daraus gilt erst nach Bestätigung durch das Team (FesteLinks::filtern)
-        $hinterlegt = $lehr ? null : Zentral::hinterlegt($nummer, $name, $geb, $tel, $mail, is_array($patient['t2med'] ?? null) ? $patient['t2med'] : []);
-        $fest = $hinterlegt === false ? FesteLinks::FREMDES_ZIEL : [];
+        $hinterlegt = $lehr ? null : ($gebFehlt ? false : Zentral::hinterlegt($nummer, $name, $geb, $tel, $mail, is_array($patient['t2med'] ?? null) ? $patient['t2med'] : []));
+        $fest = ($hinterlegt === false ? FesteLinks::FREMDES_ZIEL : []) + ($gebFehlt ? ['geb_fehlt' => true] : []);
         $bekannt = null;
         $teile = [];
         foreach ($liste as $x) {
@@ -248,7 +285,7 @@ final class Einladungen {
         $gesendet = [];
         $jobs = [];
         $rueck = $warten > 0 ? ['rueck' => $neu ? 'neu' : 'link', 'wege' => (string)$e['wege']] : [];     // „Rückgängig“: siehe zuruecknehmen()
-        $ohneGeb = (string)$e['geburtsdatum'] === '';     // Anmeldung zur Lehrpraxis: kein Termin, kein Geburtsdatum
+        $ohneGeb = (string)$e['geburtsdatum'] === '' && !self::gebFehlte($e);     // Anmeldung zur Lehrpraxis: kein Termin, kein Geburtsdatum
         // Fragebogen „Versand und Einwilligung“: kein Termin; der Text sagt, warum er kommt (Wunsch des Nutzers 17.12.2026).
         $du = $ohneGeb && ($e['bogen']['anrede'] ?? '') === 'du';
         $einw = (string)($e['erstellt_von'] ?? '') === 'Verzeichnis' || Zentral::istEinwilligung((array)$e['bogen']);
@@ -489,8 +526,9 @@ final class Einladungen {
         return count($texte);
     }
 
-    /** Geburtsdatum stimmte nicht: nach Prüfung durch die Praxis trotzdem freigeben. */
-    public static function freigeben(string $id, string $wer): void {
+    /** Geburtsdatum stimmte nicht oder fehlte beim Schicken: nach Prüfung durch die Praxis trotzdem freigeben. $geb = Angabe des Patienten, gilt nur, wenn die Praxis keines hatte. */
+    public static function freigeben(string $id, string $wer, string $geb = ''): void {
+        if (self::gebGueltig($geb, time())) Speicher::pdo()->prepare("UPDATE einladungen SET geburtsdatum = ? WHERE id = ? AND status = 'ausgefuellt' AND geb_ok = 0 AND geburtsdatum = ''")->execute([$geb, $id]);
         Speicher::pdo()->prepare('UPDATE einladungen SET geb_ok = 1, freigegeben_von = ?, geaendert = ? WHERE id = ? AND status = \'ausgefuellt\' AND geb_ok = 0')->execute([$wer, time(), $id]);
     }
 
@@ -579,7 +617,7 @@ final class Einladungen {
         $unklar = [];
         $antworten = Boegen::antwortenPruefen(Bekannt::ohneEntfallenes($e['bogen'], $d), $d['antworten'] ?? null, $unklar);
         $geb = (string)($d['geburtsdatum'] ?? '');
-        $gebOk = $e['geburtsdatum'] === '' ? -1 : ($geb === $e['geburtsdatum'] ? 1 : 0);
+        $gebOk = $e['geburtsdatum'] === '' ? (self::gebFehlte($e) ? 0 : -1) : ($geb === $e['geburtsdatum'] ? 1 : 0);
         $sprache = (string)($d['sprache'] ?? 'de');
         $inhalt = ['antworten' => $antworten, 'geburtsdatum' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) ? $geb : '',
             'sprache' => isset($e['bogen']['sprachen'][$sprache]) ? $sprache : 'de'];
@@ -651,15 +689,17 @@ final class Einladungen {
         }
     }
 
-    /** Inhalt einer Einladung für den Briefkasten (ohne Patientendaten; verschlüsselt, sobald er das kann). $bewertung = Bewertung::marke; nur für Bögen an Patienten, nicht für Vertretungspraxen und Lehrpraxis. */
+    /** Inhalt einer Einladung für den Briefkasten (ohne Patientendaten; verschlüsselt, sobald er das kann, und nur mit dem Geburtsdatum zu öffnen, wenn die Praxis es kennt). $bewertung = Bewertung::marke; nur für Bögen an Patienten, nicht für Vertretungspraxen und Lehrpraxis. */
     private static function fuerBriefkasten(\PraxisherzModul $k, array $e, string $praxis, string $bewertung = ''): array {
         if (($e['vertretung'] ?? '') === Daten::MARKE) return ['id' => $e['id'], 'ablauf' => (int)$e['ablauf'], 'schluessel' => $e['schluessel'], 'sms' => '',
             'inhalt' => ['praxis' => $praxis, 'titel' => $e['titel'], 'bogen' => ['daten' => true]]];
         if (($e['vertretung'] ?? '') !== '' || Lehranmeldung::hat($e['bogen'])) $bewertung = '';
-        $bogen = Boegen::fuerBriefkasten($e['bogen']) + ((string)$e['geburtsdatum'] === '' ? ['ohne_geb' => true] : []) + ($bewertung !== '' ? ['bewertung' => $bewertung] : []);
+        $geb = (string)$e['geburtsdatum'];
+        $bogen = Boegen::fuerBriefkasten($e['bogen']) + ($geb === '' && !self::gebFehlte($e) ? ['ohne_geb' => true] : []) + ($bewertung !== '' ? ['bewertung' => $bewertung] : []);
         $o = ['id' => $e['id'], 'ablauf' => (int)$e['ablauf'], 'sms' => $e['sms_hash']];
         if ((string)$e['anhang'] === '') return $o + ['schluessel' => $e['schluessel'], 'inhalt' => ['praxis' => $praxis, 'titel' => $e['titel'], 'bogen' => $bogen]];
-        return $o + ['inhalt' => ['praxis' => $praxis, 'paket' => Umschlag::schliessen(['titel' => $e['titel'], 'bogen' => $bogen, 'schluessel' => $e['schluessel']], self::anhang($k, $e), (string)$e['id'])]];
+        return $o + ['inhalt' => ['praxis' => $praxis, 'paket' => Umschlag::schliessen(['titel' => $e['titel'], 'bogen' => $bogen, 'schluessel' => $e['schluessel']],
+            self::anhang($k, $e), (string)$e['id'], $geb, Speicher::wert('praxis_telefon'))]];
     }
 
     /**
@@ -686,7 +726,7 @@ final class Einladungen {
         $marke = Bewertung::marke($k);
         $abQuittung = Recall::quittung();
         for ($runde = 0; $runde < 6; $runde++) {
-            $hoch = [];
+            $hoch = $gebHoch = [];
             $gross = 0;
             $defekt = [];
             $gesperrt = [];        // Bausteine, die dieser Briefkasten (noch) nicht anzeigen kann: nie halb hinausgeben, warten bis er aktualisiert ist
@@ -695,6 +735,7 @@ final class Einladungen {
                 if (($sperre = self::zurueckhalten($e)) !== '') { $gesperrt[$e['id']] = $sperre; continue; }
                 try { $hoch[] = $einladung = self::fuerBriefkasten($k, $e, $praxis, $marke); }
                 catch (\Throwable) { $defekt[$e['id']] = true; continue; }      // ihr Schlüssel ist nicht lesbar: die anderen gehen trotzdem hinaus
+                $gebHoch[$e['id']] = (string)$e['geburtsdatum'];
                 if (($gross += strlen((string)json_encode($einladung))) > self::ABGLEICH_MAX) break;      // Rest in der nächsten Runde (Bögen mit eigenen Bildern)
             }
             $weg = $pdo->query('SELECT id FROM einladungen WHERE weg_offen = 1 LIMIT 200')->fetchAll(\PDO::FETCH_COLUMN);
@@ -731,7 +772,8 @@ final class Einladungen {
             $bwQuittung = $bw['quittung'];
             Speicher::setzen('bw_quittung', (string)json_encode($bwQuittung));
             Bewertung::meldenQm();
-            foreach ($hoch as $h) $pdo->prepare('UPDATE einladungen SET status = \'offen\', geaendert = ? WHERE id = ? AND status = \'neu\'')->execute([time(), $h['id']]);
+            // Wurde das Geburtsdatum während der Übertragung geändert, bleibt sie „neu“: Dort liegt noch das Paket mit dem alten Datum.
+            foreach ($gebHoch as $id => $geb) $pdo->prepare('UPDATE einladungen SET status = \'offen\', geaendert = ? WHERE id = ? AND status = \'neu\' AND geburtsdatum = ?')->execute([time(), $id, $geb]);
             foreach ($weg as $w) $pdo->prepare('UPDATE einladungen SET weg_offen = 0 WHERE id = ?')->execute([$w]);
             foreach (is_array($antwort['antworten'] ?? null) ? $antwort['antworten'] : [] as $a) {
                 $id = is_array($a) && is_string($a['id'] ?? null) && preg_match('/^[A-Za-z0-9_-]{22}$/D', $a['id']) ? $a['id'] : null;
@@ -739,8 +781,8 @@ final class Einladungen {
                 $e = self::eins($id);
                 try {
                     // Auch abgelaufene Einladungen: Der Briefkasten nimmt nur bis zum Ablauf an; war der Praxisserver danach eine
-                    // Weile nicht erreichbar, liegt die rechtzeitig gesendete Antwort dort noch und darf nicht verloren gehen.
-                    if (!$e || !in_array($e['status'], ['offen', 'abgelaufen'], true) || $e['geheim'] === '') throw new \InvalidArgumentException('unbekannt');
+                    // Weile nicht erreichbar, liegt die rechtzeitig gesendete Antwort dort noch und darf nicht verloren gehen. „neu“: liegt schon dort und wartet auf ihre Änderung.
+                    if (!$e || !in_array($e['status'], ['neu', 'offen', 'abgelaufen'], true) || $e['geheim'] === '') throw new \InvalidArgumentException('unbekannt');
                     $geheim = $k->entschluesseln($e['geheim'], 'einladung');
                     self::uebernehmen($k, $e, self::entschluesseln(is_array($a['paket'] ?? null) ? $a['paket'] : [], $geheim, $id), max(0, min(time(), (int)($a['zeit'] ?? time()))));
                     $neu++;

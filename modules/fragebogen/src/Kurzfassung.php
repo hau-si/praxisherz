@@ -8,6 +8,7 @@ namespace PraxisherzFragebogen;
  * selbst bleiben darunter im Wortlaut. Ist nichts angegeben, steht hier nichts: Das ist kein Befund und wird nie als solcher formuliert.
  *
  * Felder: am Baustein arzt = Schlüssel aus ARTEN, bei Auswahl und Mehrfachauswahl je Antwort arzt = true, bei Ja/Nein arzt_nein = true, wenn „Nein“ auffällt.
+ * Bei Warnzeichen je Antwort dazu höchstens eines: praxis = true (nur die Praxis warnen) oder still = true (nur Hinweis).
  */
 final class Kurzfassung {
     public const ARTEN = ['allergie' => 'Allergie (oben, in Großschrift)', 'warnzeichen' => 'Warnzeichen (oben, in Großschrift)', 'hinweis' => 'Hinweis (darunter, normale Schrift)',
@@ -46,8 +47,8 @@ final class Kurzfassung {
             $roh = array_values(array_filter(is_array($b['optionen'] ?? null) ? $b['optionen'] : [], static fn($o) => is_array($o) && trim((string)($o['text'] ?? '')) !== ''));
             foreach ($n['optionen'] as $i => $o) if (($roh[$i]['arzt'] ?? false) === true) {
                 $n['optionen'][$i]['arzt'] = true; $an++;
-                // „still“: diese Antwort nur als Hinweis hervorheben, kein Warnzeichen und kein Stopp-Hinweis beim Patienten
-                if ($art === 'warnzeichen' && ($roh[$i]['still'] ?? false) === true) $n['optionen'][$i]['still'] = true;
+                // Stufen eines Warnzeichens (Warnzeichen::stopp): ohne Angabe Patient und Praxis, „praxis“ nur die Praxis, „still“ nur als Hinweis. Beides zugleich: die Praxis wird gewarnt
+                if ($art === 'warnzeichen') foreach (['praxis', 'still'] as $stufe) if (($roh[$i][$stufe] ?? false) === true) { $n['optionen'][$i][$stufe] = true; break; }
             }
             if (!$an && empty($n['sonstiges'])) return $n;       // keine Antwort gewählt: nichts hervorzuheben
         }

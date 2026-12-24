@@ -324,7 +324,7 @@ Ohne eigene Einstellung der Praxis verlässt nichts mit Patientenbezug den Serve
 |---|---|---|
 | T2med-Server der Praxis (Praxisnetz) | Patient lesen, Dokumente und Einträge in die Akte | Module mit T2med-Anbindung, mit dem in T2med geöffneten Patienten (Aufruf aus T2med) |
 | T2med-Server der Praxis (Praxisnetz) | Akte probelesen: Suche und Akte eines Testpatienten, nur lesend | Basis (root-Dienst), nur auf Knopfdruck eines Admins |
-| Briefkasten (Subdomain der Praxis) | Fragebogen verschlüsselt (Schlüssel nur im Link hinter „#“), feste Links lesbar; zurück nur Geheimtext | Modul Fragebogen; der Server holt selbst ab |
+| Briefkasten (Subdomain der Praxis) | Fragebogen verschlüsselt (Schlüssel nur im Link hinter „#“, dazu das Geburtsdatum, wenn die Praxis es kennt), feste Links lesbar; zurück nur Geheimtext | Modul Fragebogen; der Server holt selbst ab |
 | WordPress der Praxis | Mitteilungen und Öffnungszeiten (HMAC-signiert); zurück nur Geheimtext der Online-Anfragen | Modul Homepage |
 | SumUp | Betrag, Rechnungsnummer bzw. Referenz | Kasse, Kartenzahlung |
 | E-Mail-Server, SMS-Anbieter | Belege, Rechnungen (verschlüsselt), Einladungen, SMS-Texte | wenn eingetragen |

@@ -19,9 +19,15 @@
     "stopp": "112",
     "optionen": [
      {
-      "text": "Atemnot in Ruhe oder beim Sprechen",
+      "text": "Starke, plötzliche Luftnot",
       "punkte": 0,
       "arzt": true
+     },
+     {
+      "text": "Andere Luftnot in Ruhe oder beim Sprechen",
+      "punkte": 0,
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Starker Druck oder Schmerz in der Brust",
@@ -31,22 +37,26 @@
      {
       "text": "Bläuliche Lippen",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Ziehendes, pfeifendes Geräusch beim Einatmen",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Ich huste viel Blut",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Verwirrt, sehr schläfrig oder kaum weckbar",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Nichts davon",
@@ -65,37 +75,42 @@
      "alter_min": 18
     },
     "arzt": "warnzeichen",
-    "stopp": "heute",
     "optionen": [
      {
       "text": "Etwas Blut im Auswurf",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Neue Atemnot schon bei leichter Anstrengung",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Ich kann kaum schlucken oder den Mund kaum öffnen",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Rauch oder Gas eingeatmet",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Schlag oder Sturz auf den Brustkorb in den letzten Tagen",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Stark geschwächte Abwehr (z. B. Chemotherapie, Kortison-Tabletten, Transplantation)",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Nichts davon",

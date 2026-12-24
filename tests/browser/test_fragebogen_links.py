@@ -131,7 +131,7 @@ class Links(unittest.TestCase):
         self.passt(pg)
         pg.locator('input[type=date]').fill(FALSCH)
         self.weiter(pg)
-        pg.get_by_text('Das Geburtsdatum passt nicht').wait_for()
+        pg.get_by_text('Dieses Geburtsdatum passt nicht').wait_for()
         pg.locator('input[type=date]').fill(RICHTIG)
         self.weiter(pg)
         pg.get_by_text('Bitte unterschreiben Sie.').first.wait_for()          # Unterschrift nie gemerkt: dort geht es weiter
@@ -158,6 +158,7 @@ class Links(unittest.TestCase):
     def beginnen(self, pg):
         pg.locator('input[type=date]').fill(RICHTIG)
         self.weiter(pg)
+        pg.get_by_text('vor der Beratung').first.wait_for()                    # erst mit dem Geburtsdatum geht der Bogen auf (kurze Prüfung)
         text = pg.locator('main').inner_text()                                 # danach Titel, Einleitung der Praxis und Zahl der Fragen
         self.assertIn('Bitte beantworten Sie vor der Beratung einige Fragen.', text)
         self.assertIn('Fragen', text)
@@ -183,7 +184,7 @@ class Links(unittest.TestCase):
                 pg.wait_for_timeout(50)
             else:
                 self.fail(f'Versuch {i + 1} nicht gezählt')
-            self.assertIn('Das Geburtsdatum passt nicht', pg.locator('main').inner_text())
+            self.assertIn('Dieses Geburtsdatum passt nicht', pg.locator('main').inner_text())
         pg.locator('input[type=date]').fill(FALSCH)
         self.weiter(pg)
         pg.get_by_text('Bitte beginnen Sie neu.').wait_for()

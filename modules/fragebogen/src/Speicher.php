@@ -273,6 +273,8 @@ final class Speicher {
             // Zufallsschlüssel des verschlüsselten Bogens (Umschlag), selbst verschlüsselt; '' = Einladung alter Art, der Link trägt den Abdruck
             $spalten = array_column($pdo->query('PRAGMA table_info(einladungen)')->fetchAll(), 'name');
             if (!in_array('anhang', $spalten, true)) $pdo->exec("ALTER TABLE einladungen ADD COLUMN anhang TEXT NOT NULL DEFAULT ''");
+            // Kurzfragebögen: Beim Patienten warnen nur noch Brustschmerz und starke, plötzliche Luftnot, alles andere nur in der Praxis
+            Warnzeichen::stufenNachtragen($pdo);
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }

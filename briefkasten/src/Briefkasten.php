@@ -133,12 +133,20 @@ final class Briefkasten {
         return base64_encode($der);
     }
 
-    /** Verschlüsselter Fragebogen {v, iv, ct}: nur die Form prüfen, lesen kann ihn erst der Browser mit dem Schlüssel aus dem Link. */
+    /**
+     * Verschlüsselter Fragebogen {v: 2, kopf: {iv, ct}, iv, ct}: nur die Form prüfen, lesen kann ihn erst der Browser mit dem Schlüssel aus dem Link. Ob dazu auch das
+     * Geburtsdatum nötig ist, steht verschlüsselt im Kopf – hier sieht jedes Paket gleich aus.
+     */
     private static function umschlagPruefen(mixed $p): array {
+        if (!is_array($p) || ($p['v'] ?? null) !== 2) throw new Fehler('Fragebogen ungültig oder zu groß.');
+        return ['v' => 2, 'kopf' => self::teilPruefen($p['kopf'] ?? null, 4000)] + self::teilPruefen($p, self::UMSCHLAG_MAX);
+    }
+    /** @return array{iv:string, ct:string} */
+    private static function teilPruefen(mixed $p, int $max): array {
         $iv = is_array($p) && is_string($p['iv'] ?? null) ? base64_decode($p['iv'], true) : false;
-        $ct = is_array($p) && is_string($p['ct'] ?? null) && strlen($p['ct']) <= self::UMSCHLAG_MAX ? base64_decode($p['ct'], true) : false;
-        if (($p['v'] ?? null) !== 1 || $iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17) throw new Fehler('Fragebogen ungültig oder zu groß.');
-        return ['v' => 1, 'iv' => base64_encode($iv), 'ct' => base64_encode($ct)];
+        $ct = is_array($p) && is_string($p['ct'] ?? null) && strlen($p['ct']) <= $max ? base64_decode($p['ct'], true) : false;
+        if ($iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17) throw new Fehler('Fragebogen ungültig oder zu groß.');
+        return ['iv' => base64_encode($iv), 'ct' => base64_encode($ct)];
     }
 
     /** Verschlüsseltes Paket prüfen und in Normalform bringen (Fassung 1: P-256; Fassung 2: X25519 + ML-KEM-768); null = unvollständig. */

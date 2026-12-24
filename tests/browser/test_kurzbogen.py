@@ -1,5 +1,6 @@
-"""Kurzfragebögen vor Rückruf oder Termin im echten Browser: Beim Patienten steht der Hinweis (112 bzw. noch heute anrufen) sofort beim Antippen eines Warnzeichens da,
-„Nichts davon“ wählt die anderen ab. In der Praxis: am Anliegen schicken, „Rückgängig“, danach die Antworten mit den Warnzeichen oben in Rot – am PC und am Handy (390 px).
+"""Kurzfragebögen vor Rückruf oder Termin im echten Browser: Beim Patienten steht der Hinweis (112 bzw. noch heute anrufen) sofort beim Antippen von Brustschmerz oder
+starker, plötzlicher Luftnot da, bei den anderen Zeichen nicht; „Nichts davon“ wählt die anderen ab. In der Praxis: am Anliegen schicken, „Rückgängig“, danach die
+Antworten mit den Warnzeichen oben in Rot – am PC und am Handy (390 px).
 Nur erfundene Daten. Ohne Playwright übersprungen. Aufruf: python3 -B -m unittest -v tests/browser/test_kurzbogen.py"""
 import base64
 import hashlib
@@ -69,15 +70,24 @@ class Kurzbogen(karten.unittest.TestCase):
         return pg
 
     def test_hinweis_beim_patienten(self):
-        bogen = json.loads(subprocess.run(['php', '-r', BOGEN], cwd=ROOT, check=True, capture_output=True, text=True).stdout)
+        bogen = json.loads(subprocess.run(['php', '-r', BOGEN, '--', 'kurzandere'], cwd=ROOT, check=True, capture_output=True, text=True).stdout)
+        self.assertNotIn('stopp', bogen['bausteine'][1])
+        bogen['bausteine'][1]['stopp'] = {'art': 'heute', 'bei': [1]}                    # die Muster nutzen „heute anrufen“ nicht mehr, eigene Bögen schon
         for name, breite, hoehe, gross in (('handy', 390, 844, False), ('handy-klein-gross', 320, 568, True), ('hoch', 820, 1180, False)):
             with self.subTest(name):
                 pg = karten.Karten.bogen(self, breite, hoehe, gross, bogen=bogen)
                 self.beginnen(pg)
                 pg.locator('.option').first.wait_for()
                 self.assertEqual(pg.locator('.stopp').count(), 0)
-                pg.locator('.option').first.click()                                     # Warnzeichen: gleich, ohne „Weiter“
                 kasten = pg.locator('.stopp[role=alert]')
+                laehmung, brust = pg.locator('.option', has_text='Plötzliche Lähmung'), pg.locator('.option', has_text='Schmerz in der Brust')
+                laehmung.click()                                                        # warnt nur die Praxis
+                self.assertEqual(laehmung.get_attribute('aria-pressed'), 'true')
+                self.assertEqual(kasten.count(), 0)
+                self.assertIn('Im Notfall rufen Sie bitte 112. Ihre Antworten werden nicht sofort gelesen.', pg.locator('main').inner_text())
+                self.bild(pg, f'patient-laehmung-{name}')
+                laehmung.click()
+                brust.click()                                                           # Brustschmerz: gleich, ohne „Weiter“
                 kasten.wait_for()
                 self.assertIn('112', kasten.inner_text())
                 self.assertEqual(kasten.locator('a').get_attribute('href'), 'tel:112')
@@ -99,6 +109,7 @@ class Kurzbogen(karten.unittest.TestCase):
     def test_bis_zum_schluss(self):
         """Einzelauswahl springt bei einem Warnzeichen nicht weiter; der Hinweis steht auch in der Übersicht und nach dem Absenden da. Hinaus geht nur Verschlüsseltes."""
         bogen = json.loads(subprocess.run(['php', '-r', BOGEN, '--', 'kurzdruck'], cwd=ROOT, check=True, capture_output=True, text=True).stdout)
+        next(b for b in bogen['bausteine'] if b['id'] == 'drwert')['stopp'] = {'art': 'heute', 'bei': [4]}      # im Muster warnt der Blutdruck nur die Praxis
         # echter öffentlicher Schlüssel, damit der Browser wirklich verschlüsselt
         spki = subprocess.run(['php', '-r', PAAR], check=True, capture_output=True, text=True).stdout
         abdruck = base64.urlsafe_b64encode(hashlib.sha256(base64.b64decode(spki)).digest()).decode()[:22]

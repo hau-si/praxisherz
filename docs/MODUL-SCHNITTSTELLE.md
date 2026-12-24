@@ -670,15 +670,32 @@ nur mündlich Bestätigtes wird also noch einmal gefragt. Die Meldungen übernim
   gemerkt hat (nur aus einer damit unterschriebenen Übertragung). Die Antworten auf `anfragen` und `bewerbungen` enthalten `schluessel` = SHA-256 (Hex) des dort gespeicherten öffentlichen
   Schlüssels (Base64-Text; '' = keiner) und `signatur` = `bekannt|fehlt`; `Homepage::schluesselPruefen` vergleicht und überträgt bei Abweichung neu.
 
-### Verschlüsselter Fragebogen auf dem Webspace (Umschlag)
+### Verschlüsselter Fragebogen auf dem Webspace (Umschlag) und die Sperre mit dem Geburtsdatum
 
-Titel, Fragen und der öffentliche Schlüssel für die Antwort gehen nur als Paket in den Briefkasten (`src/Umschlag.php`, `umschlagOeffnen` in `formular.js`). Der Schlüssel dazu steht im Link
-hinter „#“ (`/f/<Kennung>#<22 Zeichen>` = 128 Bit Zufall, Base64url) und erreicht nie einen Server: Der Webspace kann den Bogen weder lesen noch austauschen.
+Titel, Fragen und der öffentliche Schlüssel für die Antwort gehen nur als Paket in den Briefkasten (`src/Umschlag.php`; `umschlagKopf`, `gebSchluessel`, `umschlagOeffnen` in `formular.js`).
+Im Link steht hinter „#“ ein Schlüssel (`/f/<Kennung>#<22 Zeichen>` = 128 Bit Zufall, Base64url), der nie einen Server erreicht: Der Webspace kann den Bogen weder lesen noch austauschen.
+Kennt die Praxis das Geburtsdatum, öffnet sich der Bogen erst mit dem Link **und** dem Geburtsdatum (die Sperre).
 
-- **Paket** `{v:1, iv (12), ct}` in `inhalt` {praxis, paket}: AES-256-GCM, Schlüssel = HKDF-SHA-256 (Schlüssel aus dem Link, Salz = Kennung, Info `praxisherz-fragebogen-umschlag-v1`),
-  Zusatzdaten `praxisherz-fragebogen-umschlag-v1|<Kennung>`. Inhalt `{titel, bogen, schluessel, fuell}`, aufgefüllt auf 16 384 | 65 536 | 262 144 | 655 360 Byte. Die Ableitung steht je Seite an genau
-  einer Stelle; kommt etwas dazu (z. B. das Geburtsdatum), dann mit einer neuen Fassung `v`.
-- **Öffnen:** Der Briefkasten liefert `praxis`, `paket`, `bewertung` (ob sie gerade geöffnet ist), `ablauf`, `ticket`, `bits`. Passt der Schlüssel nicht, zeigt die Seite nichts vom Bogen.
+- **Paket** `{v:2, kopf:{iv (12), ct}, iv (12), ct}` in `inhalt` {praxis, paket}, beide Teile AES-256-GCM. Es sieht mit und ohne Sperre gleich aus.
+  - **Kopf:** Schlüssel = HKDF-SHA-256 (Schlüssel aus dem Link, Salz = Kennung, Info `praxisherz-fragebogen-umschlag-kopf-v2`), Zusatzdaten `<Info>|<Kennung>`. Inhalt `{sprachen: [Kürzel], telefon, runden, fuell}`,
+    aufgefüllt auf 512 | 2 048 Byte. `telefon` = Nummer der Praxis (aus „Kontakt“ in den Praxisdaten) für den Hinweis „Bitte rufen Sie an“, leer = keine. `runden` gibt es nur mit Sperre.
+  - **Bogen:** Info `praxisherz-fragebogen-umschlag-v2`, sonst gleich; Inhalt `{titel, bogen, schluessel, fuell}`, aufgefüllt auf 16 384 | 65 536 | 262 144 | 655 360 Byte. Schlüsselmaterial ohne Sperre =
+    Schlüssel aus dem Link (16 Byte), mit Sperre = dieser ‖ PBKDF2-SHA-256 (Geburtsdatum `JJJJ-MM-TT`, Salz = Schlüssel aus dem Link ‖ Kennung, `runden`, 32 Byte).
+  - `runden` = 300 000 (`Umschlag::RUNDEN`): gerechnet etwa eine Sekunde auf einem alten Handy, Bruchteile davon auf neuen. Der Browser nimmt 100 000 bis 1 000 000, der Wert darf also steigen.
+- **Wo die Sperre gilt:** für jede Einladung an einen Patienten mit bekanntem Geburtsdatum – SMS, E-Mail, QR-Code, Bon, Pad, Tablet, mehrere Bögen in einem Link, Kurzfragebogen vor dem Rückruf, „Versand und
+  Einwilligung“. Am Tablet der Praxis tippt der Patient sein Geburtsdatum wie bisher einmal ein, der Bogen geht damit von selbst auf.
+- **Wo nicht:** Anmeldung zur Lehrpraxis und Vertretungsanfragen (kein Geburtsdatum, Bogenfeld `ohne_geb: true`), feste Links (öffentlich), Bewertung, „Stimmen Ihre Daten?“ (eigenes Paket, siehe dort),
+  Abmeldung vom Recall, Vorschau im Editor, Einladungen alter Art – und Einladungen, bei denen das Geburtsdatum beim Schicken fehlte: Das Formular sagt es, der Bogen fragt trotzdem danach und zeigt nichts schon
+  Bekanntes (`fest`: `geb_fehlt` und `FesteLinks::FREMDES_ZIEL`), nach dem Ausfüllen prüft das Team das angegebene Datum und gibt frei (`geb_ok` 0, die Freigabe übernimmt es).
+- **Falsches Datum:** Die Seite sagt es und lässt weiter probieren; nach fünf Versuchen kommt „Bitte rufen Sie die Praxis an“ mit der Nummer dazu. Der Link bleibt gültig, gezählt wird nur auf der Seite.
+  Steht das Datum in der Praxis falsch, ändert es das Team an der Einladung („Geburtsdatum ändern und neu schicken“, `Einladungen::gebAendern`): gleicher Link, neues Paket; eine noch offene Seite holt es
+  beim nächsten Versuch von selbst.
+- **Wovor das schützt:** Wer nur den Link hat und mit dem Geburtsdatum nicht weiterweiß (weitergeleitete Nachricht, falsche Nummer, Blick auf das Handy oder den Zettel), sieht weder Titel noch Fragen noch
+  Vorgetragenes. Auf dem Webspace ist nicht zu erkennen, welches Datum richtig ist oder ob überhaupt eines nötig ist: Ohne den Schlüssel aus dem Link lässt sich dort kein Datum prüfen.
+- **Wovor nicht:** Ein Geburtsdatum ist kein Passwort. Wer den Link hat, kann das Paket laden und alle Daten durchprobieren (100 Jahre = rund 36 500): auf einem normalen Rechner Minuten bis etwa eine
+  Stunde, mit einer Grafikkarte Sekunden. Die fünf Versuche halten nur auf der Seite auf. Wer das Geburtsdatum kennt (Angehörige), kommt mit dem Link hinein. Und wer den Webspace übernimmt und die Seite
+  selbst verändert, kann beides beim Eintippen mitlesen – dagegen hilft nur die regelmäßige Prüfung der Seiten (`Pruefung`). Wer mehr braucht, schaltet zusätzlich den SMS-Code ein.
+- **Öffnen:** Der Briefkasten liefert `praxis`, `paket`, `bewertung` (ob sie gerade geöffnet ist), `ablauf`, `ticket`, `bits`. Passt der Schlüssel aus dem Link nicht, zeigt die Seite nichts vom Bogen und nennt den Link unvollständig.
 - **Älterer Briefkasten:** Beim Abgleich meldet er `umschlag: true`. Fehlt das, legt das Modul neue Einladungen wie früher an (Abdruck im Link, Fragen lesbar) und meldet „Bitte zuerst den Briefkasten
   aktualisieren“. Konnte er es schon einmal, geht nichts mehr unverschlüsselt hinaus: Einladungen warten, bis er es wieder kann. Links alter Art gelten bis zu ihrem Ablauf.
 - Ausnahmen in der alten Form: feste Links (der Bogen ist öffentlich) und „Stimmen Ihre Daten?“ (dort steht nur die Art, die Angaben kommen verschlüsselt über das Tablet bzw. den Link).
@@ -952,7 +969,7 @@ Austauschordner `fragebogen_telefon` (beide Module melden ihn mit `[[exchange]]`
 Anliegen „Kurzfragebogen schicken“ an, Fragebogen verschickt und meldet zurück. **Angaben zum Patienten und Antworten stehen im Ordner nie im Klartext**, offen sind nur Kennungen und Zeiten.
 
 - Fragebogen schreibt `kurzboegen.json`: `{"format": 1, "boegen": [{"id": 12, "titel": "Rückenschmerzen", "symbol": "knochen", "ab": 18}], "schluessel": "<Base64, 32 Byte>", "zeit": …}` – nur
-  eingeschaltete Bögen mit `kurzbogen: true`, `ab` = Mindestalter, `schluessel` = öffentlicher Schlüssel (`sodium_crypto_box`). Leer ohne Briefkasten oder SMS; Bögen mit `stopp` fehlen, solange der Briefkasten zu alt ist (`Fachbaustein::AB_STOPP`). Alle zehn Minuten neu; das Telefon
+  eingeschaltete Bögen mit `kurzbogen: true`, `ab` = Mindestalter, `schluessel` = öffentlicher Schlüssel (`sodium_crypto_box`). Leer ohne Briefkasten oder SMS; Bögen, die auch den Patienten warnen, fehlen, solange der Briefkasten zu alt ist (`Fachbaustein::AB_STOPP`). Alle zehn Minuten neu; das Telefon
   nimmt die Liste höchstens eine Stunde alt.
 - Telefon legt `telefon-schluessel.pem` (öffentlicher Schlüssel der Anliegen) und je Auftrag `auftraege/<32 Hex>.json` ab: `{"format": 1, "anliegen": "<Kennung>", "ab": …, "box": "<Base64>"}`.
   `box` = `sodium_crypto_box_seal` über `{auftrag, anliegen, bogen, name, geburtsdatum (JJJJ-MM-TT), nummer, geschlecht, telefon (+49…), wer}`. Vor `ab` rührt Fragebogen die Datei nicht an
@@ -963,6 +980,9 @@ Anliegen „Kurzfragebogen schicken“ an, Fragebogen verschickt und meldet zur�
   zweimal ankommen. Das Telefon löscht die Datei nach der Übernahme; Titel und Antworten liegen dort verschlüsselt am Anliegen.
 - Felder am Bogen: `kurzbogen: true`, `link_tage` (1–90, gilt, wenn kürzer als die Einstellung). Am Baustein: `stopp` = `112` | `heute` (nur bei Warnzeichen; der Briefkasten bekommt
   `stopp: {"art": …, "bei": [Antworten]}` und zeigt den Hinweis sofort beim Antippen, ab Briefkasten 0.1.0-beta.29), an einer Antwort einer Mehrfachauswahl `allein: true` („Nichts davon“ wählt die anderen ab).
+- Stufe je hervorgehobener Antwort (`arzt: true`) eines Warnzeichens: ohne Angabe warnt sie Patient (mit `stopp`) und Praxis, `praxis: true` nur die Praxis (dort rot und dringend wie jedes Warnzeichen),
+  `still: true` ist nur ein Hinweis (weder `warn` noch Meldung an den Patienten). Beides zugleich gilt als `praxis`. Ohne `stopp` am Baustein warnt die ganze Frage nur die Praxis, auch bei Ja/Nein.
+  Die Stufen stehen in der Export-Datei des Bogens, der Briefkasten bekommt sie nie.
 
 ## Zahlen der Praxisbewertung (Fragebogen → QM)
 
