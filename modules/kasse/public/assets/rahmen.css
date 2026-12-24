@@ -10,9 +10,9 @@ main.modul { max-width: 1400px; }
 .start-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .button.mit-icon { display: inline-flex; align-items: center; gap: 8px; }
 .start-grid { display: grid; grid-template-columns: var(--liste, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
-.start-left { height: calc(100vh - 190px); min-height: 520px; display: flex; flex-direction: column; box-sizing: border-box; }
+.start-left { height: calc(100vh - 190px - var(--ks-rueck, 0px)); min-height: 520px; display: flex; flex-direction: column; box-sizing: border-box; }
 .start-right { min-width: 0; }
-.work-frame { width: 100%; height: calc(100vh - 190px); min-height: 520px; border: 0; background: transparent; display: block; }
+.work-frame { width: 100%; height: calc(100vh - 190px - var(--ks-rueck, 0px)); min-height: 520px; border: 0; background: transparent; display: block; }
 .inbox-list { overflow-y: auto; flex: 1; min-height: 0; scrollbar-width: thin; }
 .inbox-list:empty { display: none; }
 .tag.info { background: #e6eefb; color: #1f4f82; }
@@ -75,7 +75,7 @@ main.modul #welcome { max-width: 780px; }
 /* Alle Seiten der Kasse gleich breit wie die Startseite (IGeL, Einstellungen, Vorgänge; Wunsch der Praxis). */
 .layout > main, main.modul { max-width: 1400px; }
 /* Patientenkarte (Entwurf B3): Bauteil der Basis (core.css, docs/MODUL-GESTALTUNG.md); hier nur die Höhe der Kassenansicht darunter. */
-.start-right.mit-patient .work-frame { height: calc(100vh - 280px); }
+.start-right.mit-patient .work-frame { height: calc(100vh - 280px - var(--ks-rueck, 0px)); }
 @media (max-width: 900px) { .start-right.mit-patient .work-frame { height: 85vh; } }
 /* Tablet, eine Spalte: der Patient steht über der Liste */
 @media (min-width: 761px) and (max-width: 900px) { .start-right { display: contents; } .start-right > .patient-karte, .start-right > #pk-wahl { order: -1; } }
@@ -109,7 +109,7 @@ button.pk-marke:disabled, button.pk-name:disabled { opacity: 1; }
   body.ks-auf .start-left { display: none; }
   body.ks-auf .start-right { display: block; }
   body.ks-auf .ks-zurueck { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 8px; padding: 8px 12px; border: 0; border-radius: 10px; background: var(--soft, #eef4f1); color: #16503f; font-weight: 700; }
-  body.ks-auf .work-frame { height: calc(100vh - 190px) !important; min-height: 420px; }
+  body.ks-auf .work-frame { height: calc(100vh - 190px - var(--ks-rueck, 0px)) !important; min-height: 420px; }
 }
 /* Sammelversand: Leiste über der Rechnungsliste und Kästchen je Rechnung */
 .versand-leiste { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 2px 0; }
@@ -165,3 +165,8 @@ main .seitenkopf .start-tools a.button[data-nur-symbol]:has(#setup-count:not([hi
   .leistungen td.leer { display: none; }
   .leistungen tr::after { content: ""; order: 3; flex-basis: 100%; }
 }
+
+/* Zeilen „geht gleich hinaus [Rückgängig]“ unten am Bildrand: rueckfrage.js setzt --ks-rueck auf ihre Höhe. Liste und Kassenansicht werden so viel
+   kürzer (oben), die Seite lässt sich so viel weiter schieben: Kein Knopf bleibt darunter verdeckt. */
+body main.modul { padding-bottom: calc(48px + var(--ks-rueck, 0px)); }
+@media (max-width: 760px) { body main.modul { padding-bottom: calc(84px + env(safe-area-inset-bottom) + var(--ks-rueck, 0px)) !important; } }   /* core.css setzt den Abstand am Handy ebenfalls mit !important */

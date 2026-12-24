@@ -254,14 +254,14 @@ final class Versand {
      * Eine Rechnung nach Plan versenden. Per E-Mail ohne schriftliche Einwilligung nur mit $muendlich (die Person am Bildschirm hat die Warnung
      * bestätigt); das wird mit ihrem Namen als mündliche Einwilligung ins Verzeichnis gemeldet.
      */
-    public function senden(string $id, bool $muendlich = false, string $wer = ''): array {
+    public function senden(string $id, bool $muendlich = false, string $wer = '', int $seit = 0): array {
         $row = $this->rechnung($id);
         $plan = $this->plan($row);
         if ($plan['weg'] === '') throw new Problem('Rechnung ' . $row['invoice_number'] . ': ' . $plan['grund'], 409);
-        if ($plan['weg'] === 'post') return ['weg' => 'post'] + $this->post->send($id, $plan['duplikat']);
+        if ($plan['weg'] === 'post') return ['weg' => 'post'] + $this->post->send($id, $plan['duplikat'], false, $seit);
         if ($plan['ohne_einwilligung'] && !$muendlich) throw new Problem('Rechnung ' . $row['invoice_number'] . ': ' . self::OHNE_EINWILLIGUNG, 409);
         $w = $this->wahl($row);
-        $e = ['weg' => 'mail'] + $this->mail->send($id, $w['email'], $w['handy'], $w['passwort']);
+        $e = ['weg' => 'mail'] + $this->mail->send($id, $w['email'], $w['handy'], $w['passwort'], false, $seit);
         if ($plan['ohne_einwilligung']) $this->muendlich($row, $wer);
         return $e;
     }
@@ -271,8 +271,32 @@ final class Versand {
         $this->melden($row, ['einwilligung' => 'ja', 'einw_quelle' => 'muendlich', 'wer' => $wer !== '' ? $wer : 'Kasse']);
     }
 
+    /** Sekunden zwischen Klick und Anfrage, um die Browser und Server auseinanderliegen dürfen (Wartezeit abgerundet, Weg durchs Netz). */
+    public const SPIELRAUM = 3;
+
+    /** Nur Zahlungen, die vor diesem Zeitpunkt begannen, stehen einem Versand im Weg ($seit = Klick bei „Rückgängig“, 0 = jetzt: alle). */
+    public static function zahlungVor(int $seit): int { return $seit > 0 ? $seit - self::SPIELRAUM : PHP_INT_MAX; }
+
+    /**
+     * Jede Rechnung geht je Klick höchstens einmal hinaus, gleich auf welchem Weg (Rechnungskarte, Sammelversand, Vorgänge; auch von zwei PCs): eine Sperre für
+     * alle Wege, und nach dem Warten auf „Rückgängig“ ($seit) wird abgelehnt, was inzwischen schon hinausging oder storniert wurde.
+     */
+    public function geschuetzt(string $id, int $seit, callable $tun): array {
+        return $this->db->locked('versand-' . $id, function () use ($id, $seit, $tun): array {
+            $r = $seit > 0 ? $this->db->one('SELECT invoice_number, lxp_sent_at, mail_sent_at FROM invoice_inbox WHERE id=?', [$id]) : null;
+            if ($r !== null) {
+                $nummer = 'Rechnung ' . $r['invoice_number'] . ' wurde inzwischen ';
+                if ($this->db->one('SELECT 1 AS x FROM stornos s JOIN payments p ON p.id=s.payment_id WHERE (p.inbox_id=? OR p.t2med_invoice=?) AND s.created_at >= CAST(? AS INTEGER) LIMIT 1', [$id, $r['invoice_number'], $seit]))
+                    throw new Problem($nummer . 'storniert und deshalb nicht verschickt.', 409);
+                foreach (['lxp_sent_at' => 'per Post', 'mail_sent_at' => 'per E-Mail'] as $feld => $weg)
+                    if ((int)($r[$feld] ?? 0) >= $seit) throw new Problem($nummer . 'schon ' . $weg . ' verschickt und geht deshalb nicht noch einmal hinaus.', 409);
+            }
+            return $tun();
+        });
+    }
+
     /** Sammelversand: jede Rechnung einzeln, Fehler werden gesammelt statt abzubrechen. */
-    public function sammel(array $ids, bool $muendlich = false, string $wer = ''): array {
+    public function sammel(array $ids, bool $muendlich = false, string $wer = '', int $seit = 0): array {
         $ids = array_values(array_unique(array_filter($ids, 'is_string')));
         if (!$ids) throw new Problem('Keine Rechnung ausgewählt.', 422);
         if (count($ids) > self::MAX) throw new Problem('Bitte höchstens ' . self::MAX . ' Rechnungen auf einmal auswählen.', 422);
@@ -280,12 +304,13 @@ final class Versand {
         $fehler = [];
         foreach ($ids as $id) {
             try {
-                $e = $this->senden($id, $muendlich, $wer);
+                $e = $this->geschuetzt($id, $seit, fn(): array => $this->senden($id, $muendlich, $wer, $seit));
                 if (($e['status'] ?? '') === 'unknown') $fehler[] = (string)$e['message'];
                 elseif ($e['weg'] === 'post') $post++;
                 else $mail++;
             } catch (Problem $p) {
-                $fehler[] = $p->getMessage();
+                $nummer = (string)($this->db->one('SELECT invoice_number FROM invoice_inbox WHERE id=?', [$id])['invoice_number'] ?? '');
+                $fehler[] = ($nummer !== '' && !str_contains($p->getMessage(), $nummer) ? 'Rechnung ' . $nummer . ': ' : '') . $p->getMessage();
             }
         }
         $teile = [];

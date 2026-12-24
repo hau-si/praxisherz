@@ -1,5 +1,10 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.54
+
+- Einstellungen nach Thema geordnet: Verbindung, Online-Anfrage, Bewertung, Öffnungszeiten, Google, Stellen und Lehrpraxis, jeweils mit den Texten dazu.
+  Fehlende Einrichtung mit direktem Link. Das Plugin für WordPress ist unverändert.
+
 ## 0.1.0-beta.53
 
 - Anleitung nennen den neuen Menüweg: Drucker sowie Benutzer und Gruppen stehen jetzt unter „Einrichtung“ (Basis 0.22.0-beta.475).

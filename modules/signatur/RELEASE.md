@@ -1,5 +1,14 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.112
+
+- **Nicht in der Akte:** Kommt ein unterschriebenes Dokument nicht in T2med an, steht das rot auf der Startseite. Ein Klick zeigt den Grund und „Erneut ablegen“; selbst abgelegte
+  PDFs vermerken Sie mit dem Haken. Nach dem Update kann hier gleich eine Zahl stehen: Das sind ältere Dokumente, die nie angekommen sind.
+- Meldet der Kasse, für welche Leistung unterschrieben wurde.
+- Neue Seite „Vorgänge“ mit Tag, Woche, Monat, Jahr und Filtern wie in der Kasse.
+- Einstellungen nach Thema geordnet, fehlende Einrichtung mit direktem Link.
+- Datenbankfassung 26. Bitte zusammen mit Kasse 2.3.4-beta.159 installieren. Nicht am Pad geprüft.
+
 ## 0.1.0-beta.111
 
 - Hinweise und Anleitung nennen den neuen Menüweg: Drucker sowie Benutzer und Gruppen stehen jetzt unter „Einrichtung“ (Basis 0.22.0-beta.475).

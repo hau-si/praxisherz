@@ -59,14 +59,15 @@ window.ksStornoFrage = (anker, {nummer, patient, betrag, art, offen, t2med}) => 
     + (t2med ? ' Die T2med-Rechnung wird wieder offen.' : '')]]});
 window.ksRueckzahlung = art => ({card: 'Die Kartenzahlung wird nicht von selbst erstattet (Rückzahlung am Terminal oder im SumUp-Konto).', cash: 'Bitte dem Patienten das Bargeld zurückgeben.'}[art] || 'Eine Rückzahlung bitte selbst überweisen.');
 
-// „Rückgängig“ nach dem Verschicken (Wunsch des Nutzers 22.12.2026): Die Kasse schickt E-Mail und Brief ohne Ausgang direkt hinaus, deshalb wartet
-// der Auftrag hier im Browser. Unter dem Anker (ohne Anker unten am Bildrand) steht n Sekunden „… [Rückgängig (n)]“, erst dann läuft senden(false).
-// ksRueck(anker, {text, senden}) → Promise mit dem Ergebnis von senden() oder null, wenn zurückgenommen wurde. n = body[data-rueck], 0 = sofort.
-// Verlässt jemand vorher die Ansicht, geht der Auftrag gleich hinaus: senden(true) muss dann ohne Umweg ksRueckHolen() aufrufen. Er läuft immer genau einmal.
-// opt.was („Rechnung 12 per Post“, ohne Patientennamen) nennt den Auftrag, falls ihn niemand mehr bestätigt sieht (ksRueckPruefen), opt.frist die Sekunden bis dahin.
+// Verschicken mit „Rückgängig“ (Wunsch des Nutzers 22. und 23.12.2026: ein Klick, zehn Sekunden zurücknehmbar, dabei weiterarbeiten). Die Kasse schickt
+// E-Mail und Brief ohne Ausgang direkt hinaus, deshalb warten die Aufträge im Browser – in der Startseite, wenn die Kassenansicht darin eingebettet ist
+// (sie darf derweil eine andere Rechnung zeigen), sonst in der Seite selbst. Unten steht je Auftrag eine Zeile „… geht gleich per Post hinaus [Rückgängig (n)]“;
+// n = body[data-rueck], 0 = sofort. Erst wenn die ganze Seite verlassen wird, gehen wartende Aufträge gleich hinaus. Jeder läuft genau einmal.
+//   ksVerschicken({aktion, daten, posten: [{id, nummer}], was, kopf}) → false, wenn eine der Rechnungen schon wartet. „was“ z. B. „per Post“; kopf = Kopfzeilen der Anfrage.
+//   ksVersandStand(id) → '' | 'wartet' | 'laeuft'       ksVersandOhne(id oder Nummer, warum) nimmt eine Rechnung heraus (Storno, Löschen)
+//   ksVersandHoeren(fn) → fn({stand: wartet | laeuft | zurueck | ok | fehler, aktion, ids, antwort, text}) in dieser Seite und in der eingebetteten Ansicht
+// Bezeichnet werden Aufträge nur mit Rechnungsnummern, nie mit Patientennamen (Zeile, sessionStorage und Cookie).
 (() => {
-  let wartend = null;   // sendet den gerade wartenden Auftrag sofort
-  let kennung = '';     // nur während senden() aufgerufen wird
   // Aufträge, deren Ergebnis noch niemand gesehen hat: Endet die Sitzung (Karte abgenommen), lehnt der Server ab, wenn die Seite schon weg ist.
   // Der Vermerk liegt im Tab (sessionStorage), die Antwort des Servers im Cookie ks_rueck_<Kennung> (json-rahmen.php): „ok“ oder „nein“.
   const OFFEN = 'ks-rueck-offen';
@@ -74,22 +75,10 @@ window.ksRueckzahlung = art => ({card: 'Die Kartenzahlung wird nicht von selbst 
   const schreiben = l => { try { if (l.length) sessionStorage.setItem(OFFEN, JSON.stringify(l)); else sessionStorage.removeItem(OFFEN); } catch { /* ohne sessionStorage */ } };
   const stand = id => (document.cookie.split('; ').find(c => c.startsWith('ks_rueck_' + id + '=')) || '').split('=')[1] || '';
   /** Ergebnis gesehen. Nach einem Fehler erst kurz später: Endet die Sitzung, springt die Seite gleich zur Anmeldung und niemand hat ihn gelesen. */
-  window.ksRueckGesehen = (id, ok = true) => {
-    if (!id) return;
-    if (!ok) { setTimeout(() => window.ksRueckGesehen(id), 5000); return; }
+  const gesehen = (id, ok = true) => {
+    if (!ok) { setTimeout(() => gesehen(id), 5000); return; }
     schreiben(lesen().filter(o => o.id !== id));
     document.cookie = 'ks_rueck_' + id + '=; path=' + (document.body.dataset.base || '/') + '; max-age=0; samesite=strict';
-  };
-  /** Kopfzeile für die Anfrage, die senden() stellt. */
-  window.ksRueckKopf = () => (kennung ? {'X-Praxisherz-Rueck': kennung} : {});
-  const abschicken = (opt, verlassen) => {
-    const id = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
-    schreiben([...lesen(), {id, was: opt.was || 'Versand an Patienten', zeit: Date.now(), frist: opt.frist || 30}]);
-    kennung = id;
-    let lauf;
-    try { lauf = Promise.resolve(opt.senden(verlassen)); } finally { kennung = ''; }
-    lauf.then(() => window.ksRueckGesehen(id), () => window.ksRueckGesehen(id, false));
-    return lauf;
   };
   /** Beim Laden einer Seite: meldet Aufträge der vorigen Seite, die der Server abgelehnt oder nach der Frist nicht bestätigt hat. */
   window.ksRueckPruefen = melden => {
@@ -101,7 +90,7 @@ window.ksRueckzahlung = art => ({card: 'Die Kartenzahlung wird nicht von selbst 
         const s = stand(o.id);
         if (s !== 'ok' && s !== 'nein' && Date.now() - o.zeit < o.frist * 1000) { nochmal = true; continue; }
         if (s !== 'ok') fehlt.push(o);
-        window.ksRueckGesehen(o.id);
+        gesehen(o.id);
       }
       if (fehlt.length) {
         const uhr = o => new Date(o.zeit).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'});
@@ -111,51 +100,138 @@ window.ksRueckzahlung = art => ({card: 'Die Kartenzahlung wird nicht von selbst 
     };
     runde();
   };
-  window.ksRueck = (anker, opt) => new Promise((fertig, fehler) => {
-    if (wartend) wartend(false);   // höchstens eine Leiste: Ein neuer Auftrag schickt den vorigen los
-    let rest = Math.max(0, Math.min(30, parseInt(document.body.dataset.rueck, 10) || 0));
-    if (rest === 0) { Promise.resolve(opt.senden(false)).then(fertig, fehler); return; }
-    const leiste = document.createElement('div'), satz = document.createElement('span'), knopf = document.createElement('button'), zahl = document.createElement('span');
-    leiste.className = 'ks-rueck' + (anker ? '' : ' unten'); leiste.setAttribute('role', 'status');
-    satz.textContent = opt.text || 'Wird gleich verschickt.';
-    knopf.type = 'button'; knopf.className = 'secondary'; zahl.setAttribute('aria-hidden', 'true');
-    knopf.append('Rückgängig', zahl); leiste.append(satz, knopf);
-    const beginn = Date.now(), ende = beginn + rest * 1000;
-    const zeigen = () => { zahl.textContent = ' (' + rest + ')'; };
-    let offen = true;
-    const zu = () => {
-      if (!offen) return false;
-      offen = false; wartend = null;
-      clearInterval(uhr); leiste.remove();
-      window.removeEventListener('beforeunload', weg); window.removeEventListener('pagehide', weg);
-      return true;
-    };
-    const los = verlassen => { if (zu()) abschicken(opt, verlassen).then(fertig, fehler); };
-    const weg = () => los(true);
-    const uhr = setInterval(() => {
-      rest = Math.ceil((ende - Date.now()) / 1000);
-      if (rest <= 0) { los(false); return; }
-      zeigen();
-      // Stelle ausgeblendet oder neu gezeichnet (Reiter „IGeL“, Liste am Handy): „Rückgängig“ bleibt unten am Bildrand erreichbar.
-      if (leiste.getClientRects().length === 0 && !leiste.classList.contains('unten')) { leiste.classList.add('unten'); document.body.append(leiste); }
-    }, 250);
-    // Der zweite Klick eines Doppelklicks auf „Ja“ trifft sonst schon diesen Knopf.
-    knopf.onclick = () => { if (Date.now() - beginn > 400 && zu()) fertig(null); };
-    // beforeunload kommt noch vor der nächsten Seite (und vor dem Abmelden), pagehide auch dann, wenn der Browser das erste auslässt.
-    window.addEventListener('beforeunload', weg); window.addEventListener('pagehide', weg);
-    wartend = los;
-    zeigen();
-    if (anker && anker.parentNode) anker.insertAdjacentElement('afterend', leiste); else document.body.append(leiste);
-    if (anker && leiste.scrollIntoView) leiste.scrollIntoView({block: 'nearest'});
-    knopf.focus({preventScroll: true});
-  });
-  /** Ansicht wird nur ausgeblendet (Startseite): wie Verlassen, damit das Ergebnis dort steht. */
-  window.ksRueckLos = () => { if (wartend) wartend(true); };
-  // Beim Verlassen: Die Startseite (window.ksHolen) übernimmt den Auftrag der eingebetteten Ansicht und zeigt das Ergebnis; geht auch sie zu, bringt keepalive ihn hinaus.
-  window.ksRueckHolen = (adresse, angaben) => {
-    const mit = {...angaben, keepalive: true};
-    let oben = null;
-    try { if (window.parent !== window && window.parent.ksHolen && !window.parent.ksGehtZu) oben = window.parent.ksHolen; } catch { /* fremder Rahmen */ }
-    return oben ? oben(adresse, mit) : fetch(adresse, mit);
+
+  // Eingebettete Kassenansicht: Die Aufträge gehören der Startseite. Hinüber geht nur eine Kopie der Angaben, damit nichts an dieser Ansicht hängt.
+  let oben = null;
+  try { if (window.parent !== window && window.parent.ksVerschicken) oben = window.parent; } catch { /* fremder Rahmen */ }
+  if (oben) {
+    window.ksVerschicken = auftrag => oben.ksVerschicken(JSON.stringify(auftrag));
+    window.ksVersandStand = id => oben.ksVersandStand(id);
+    window.ksVersandOhne = (wen, warum) => oben.ksVersandOhne(wen, warum);
+    window.ksVersandHoeren = fn => window.addEventListener('message', e => { if (e.source === oben && e.origin === location.origin && e.data?.typ === 'ks-versand') fn(e.data); });
+    return;
+  }
+
+  const auftraege = [];   // {aktion, daten, posten, was, kopf, stand, beginn, ende, zeile, satz, knopf, zahl}
+  const hoerer = [];
+  window.ksVersandHoeren = fn => { hoerer.push(fn); };
+  const melden = (a, zustand, mehr = {}) => {
+    const d = {typ: 'ks-versand', stand: zustand, aktion: a.aktion, ids: a.posten.map(p => p.id), ...mehr};
+    hoerer.forEach(fn => fn(d));
+    document.querySelectorAll('iframe').forEach(f => { try { f.contentWindow.postMessage(d, location.origin); } catch { /* Ansicht lädt noch */ } });
   };
+  window.ksVersandStand = id => auftraege.find(a => a.posten.some(p => p.id === id))?.stand || '';
+
+  let liste = null, uhr = null;
+  /** Die Zeilen bekommen unten eigenen Platz (rahmen.css, --ks-rueck): Sie verdecken keine Knöpfe. */
+  const platz = () => {
+    if (liste && !liste.children.length) { liste.remove(); liste = null; }
+    document.documentElement.style.setProperty('--ks-rueck', liste ? Math.ceil(liste.getBoundingClientRect().height) + 12 + 'px' : '0px');
+  };
+  window.addEventListener('resize', platz);
+  const zeile = (text, klasse = '') => {
+    if (!liste) {
+      liste = document.createElement('div'); liste.className = 'ks-rueck-liste'; liste.setAttribute('role', 'region'); liste.setAttribute('aria-label', 'Versand');
+      document.body.append(liste);
+    }
+    const z = document.createElement('div'), satz = document.createElement('span');
+    z.className = 'ks-rueck' + klasse; z.setAttribute('role', klasse === ' fehler' ? 'alert' : 'status'); satz.textContent = text; z.append(satz);
+    liste.append(z);
+    return [z, satz];
+  };
+  const ergebnisse = [];   // Zeilen mit einem Ergebnis: {ids, weg}
+  /** Ergebnis als eigene Zeile: Ein Fehler bleibt stehen, bis ihn jemand schließt; sonst verschwindet sie von selbst. */
+  const ergebnis = (ids, text, fehler, dauer = 8000) => {
+    const [z] = zeile(text.replace(/\s*\(HTTP \d{3}\)/g, ''), fehler ? ' fehler' : ' fertig');
+    const zu = document.createElement('button'), weg = () => { z.remove(); platz(); };
+    zu.type = 'button'; zu.className = 'ks-m-zu'; zu.setAttribute('aria-label', 'Meldung schließen'); zu.textContent = '×'; zu.onclick = weg; z.append(zu);
+    if (!fehler) setTimeout(weg, dauer);
+    ergebnisse.push({ids, weg});
+    platz();
+  };
+  const beleg = a => a.aktion === 'receipt_email';
+  /** „Rechnung 12“, „Zahlungsbeleg zu Rechnung 12“ oder „3 Rechnungen“. */
+  const name = a => (a.posten.length > 1 ? a.posten.length + ' Rechnungen' : (beleg(a) ? 'Zahlungsbeleg zu ' : '') + 'Rechnung ' + a.posten[0].nummer);
+  const beschriften = a => {
+    a.satz.textContent = a.stand === 'laeuft' ? name(a) + (a.posten.length > 1 ? ' werden verschickt …' : ' wird verschickt …')
+      : name(a) + (a.posten.length > 1 ? ' gehen gleich hinaus' : ' geht gleich ' + (a.was ? a.was + ' ' : '') + 'hinaus');
+  };
+  const ticken = () => {
+    for (const a of auftraege.filter(x => x.stand === 'wartet')) {
+      const rest = Math.ceil((a.ende - Date.now()) / 1000);
+      if (rest <= 0) los(a); else a.zahl.textContent = '\u00a0(' + rest + ')';
+    }
+    if (!auftraege.some(a => a.stand === 'wartet')) { clearInterval(uhr); uhr = null; }
+  };
+  const heraus = a => { const i = auftraege.indexOf(a); if (i >= 0) auftraege.splice(i, 1); a.zeile.remove(); };
+  /** Jetzt verschicken (Zeit abgelaufen oder die Seite geht zu). keepalive bringt die Anfrage auch dann noch hinaus. */
+  async function los(a) {
+    if (a.stand !== 'wartet') return;
+    if (Date.now() > a.ende + 90000) {   // Ruhezustand des PCs: Was inzwischen geschah, weiß hier niemand – der Server rechnet höchstens zwei Minuten zurück (App::seit)
+      heraus(a); ergebnis(a.posten.map(p => p.id), 'Problem beim Verschicken, ' + name(a) + ': Der PC war zwischendurch im Ruhezustand. Es wurde nichts verschickt. Bitte prüfen und noch einmal verschicken.', true);
+      melden(a, 'zurueck');
+      return;
+    }
+    a.stand = 'laeuft'; a.knopf.remove(); beschriften(a); platz();
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
+    const frist = 30 + 5 * a.posten.length, daten = {...a.daten, wartete: Math.max(0, Math.floor((Date.now() - a.beginn) / 1000))};
+    if (a.aktion === 'versand_senden') daten.ids = a.posten.map(p => p.id);
+    schreiben([...lesen(), {id, was: a.posten.length > 1 ? 'Sammelversand mit ' + name(a) : name(a) + (a.was ? ' ' + a.was : ''), zeit: Date.now(), frist}]);
+    const abbruch = new AbortController(), ende = setTimeout(() => abbruch.abort(), (frist + 45) * 1000);
+    let antwort = null, geantwortet = false, fehler = '';
+    const anfrage = fetch((document.body.dataset.base || '/') + 'api.php', {method: 'POST', credentials: 'same-origin', cache: 'no-store', keepalive: true, signal: abbruch.signal,
+      headers: {...a.kopf, 'Content-Type': 'application/json', 'X-Praxisherz-Rueck': id}, body: JSON.stringify({...daten, action: a.aktion})});
+    melden(a, 'laeuft');
+    try {
+      const r = await anfrage;
+      antwort = await r.json(); geantwortet = true;
+      if (!r.ok || antwort.error) fehler = antwort.error || 'Der Server hat den Versand abgelehnt.';
+      else if (antwort.status === 'unknown' || antwort.fehler > 0) fehler = antwort.message || 'Der Versand ist nicht bestätigt.';
+    } catch {   // keine Verbindung oder Anmeldeseite statt Antwort: nie als „verschickt“ zählen
+      fehler = 'Nicht bestätigt, ob verschickt wurde. Vielleicht sind Sie nicht mehr angemeldet – bitte die Seite neu laden und nachsehen.';
+    } finally { clearTimeout(ende); }
+    heraus(a);
+    const text = fehler || antwort.message || 'Verschickt.', nennt = a.posten.length > 1 || text.includes(a.posten[0].nummer);
+    const ids = a.posten.map(p => p.id);
+    if (fehler) ergebnis(ids, 'Problem beim Verschicken, ' + name(a) + (a.was ? ' ' + a.was : '') + ': ' + fehler, true);
+    else ergebnis(ids, nennt ? text : name(a) + ': ' + text, false);
+    gesehen(id, geantwortet && !fehler);
+    melden(a, fehler ? 'fehler' : 'ok', {antwort, text});
+  }
+  window.ksVerschicken = auftrag => {
+    const a = typeof auftrag === 'string' ? JSON.parse(auftrag) : auftrag;
+    if (!a.posten.length || a.posten.some(p => window.ksVersandStand(p.id))) return false;   // dieselbe Rechnung nie zweimal, gleich auf welchem Weg
+    const sekunden = Math.max(0, Math.min(30, parseInt(document.body.dataset.rueck, 10) || 0));
+    for (const e of ergebnisse.splice(0)) if (e.ids.some(id => a.posten.some(p => p.id === id))) e.weg(); else ergebnisse.push(e);   // „Zurückgenommen“ oder ein Fehler zu dieser Rechnung ist überholt
+    Object.assign(a, {stand: 'wartet', beginn: Date.now(), ende: Date.now() + sekunden * 1000, knopf: document.createElement('button'), zahl: document.createElement('span')});
+    [a.zeile, a.satz] = zeile('');
+    a.knopf.type = 'button'; a.knopf.className = 'secondary'; a.zahl.setAttribute('aria-hidden', 'true'); a.zahl.textContent = '\u00a0(' + sekunden + ')';
+    a.knopf.append('Rückgängig', a.zahl); a.zeile.append(a.knopf);
+    // Der zweite Klick eines Doppelklicks trifft sonst vielleicht schon diesen Knopf.
+    a.knopf.onclick = () => { if (Date.now() - a.beginn > 400) zurueck(a, 'Zurückgenommen: ' + name(a) + (a.posten.length > 1 ? ' wurden' : ' wurde') + ' nicht verschickt.'); };
+    auftraege.push(a);
+    beschriften(a); platz();
+    melden(a, 'wartet');
+    if (sekunden === 0) los(a); else uhr ??= setInterval(ticken, 250);
+    return true;
+  };
+  const zurueck = (a, text) => {
+    if (a.stand !== 'wartet') return;
+    heraus(a); ergebnis(a.posten.map(p => p.id), text, false, 5000);
+    melden(a, 'zurueck');
+  };
+  /** Rechnung storniert oder gelöscht, während ihr Versand wartet: Sie geht nicht mehr hinaus. $wen = Kennung oder Rechnungsnummer. */
+  window.ksVersandOhne = (wen, warum) => {
+    for (const a of auftraege.filter(x => x.stand === 'wartet')) {
+      const weg = a.posten.filter(p => p.id === wen || p.nummer === wen);
+      if (!weg.length) continue;
+      if (weg.length === a.posten.length) { zurueck(a, name(a) + ' ' + warum + ' und wird nicht verschickt.'); continue; }
+      a.posten = a.posten.filter(p => !weg.includes(p));
+      ergebnis(weg.map(p => p.id), 'Rechnung ' + weg[0].nummer + ' ' + warum + ' und wird nicht verschickt.', false);
+      melden({...a, posten: weg}, 'zurueck');
+      beschriften(a); platz();
+    }
+  };
+  // beforeunload kommt noch vor der nächsten Seite (und vor dem Abmelden), pagehide auch dann, wenn der Browser das erste auslässt.
+  for (const e of ['beforeunload', 'pagehide']) window.addEventListener(e, () => auftraege.filter(a => a.stand === 'wartet').forEach(los));
 })();

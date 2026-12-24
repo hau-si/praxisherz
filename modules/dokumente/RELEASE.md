@@ -1,5 +1,13 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.77
+
+- **Fax ans Pflegeheim:** Wohnt der Patient des Dokuments laut Verzeichnis in einem Heim, ist dessen Faxnummer als Empfänger vorgewählt (Wohnbereich vor
+  Heim). Gesendet wird nie von selbst. Hat sich Patient, Heim oder Nummer inzwischen geändert, lehnt Praxisherz das Senden ab und bittet um Neuladen.
+- Einstellungen nach Thema geordnet, alle Löschfristen unter „Aufbewahrung“; fehlende Einrichtung mit direktem Link.
+- Kopf der Liste wie in den anderen Modulen: Aktualisieren und Ablage oben.
+- Braucht Basis 0.22.0-beta.478. Nicht mit echter Faxleitung geprüft.
+
 ## 0.1.0-beta.76
 
 - Hinweise und Anleitung nennen den neuen Menüweg: Drucker sowie Benutzer und Gruppen stehen jetzt unter „Einrichtung“ (Basis 0.22.0-beta.475).

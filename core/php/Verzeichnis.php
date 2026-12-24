@@ -1290,8 +1290,11 @@ final class Verzeichnis {
     /** Sekunden, die „Rückgängig“ nach einer Anforderung dasteht (Praxis → Texte und Signatur; 0 = aus). */
     public static function rueckSekunden(): int {
         $w = ($db = self::db()) ? $db->query("SELECT v FROM meta WHERE k = 'rueck'")->fetchColumn() : false;
-        return is_string($w) && ctype_digit($w) ? min(30, (int)$w) : 5;
+        return is_string($w) && ctype_digit($w) ? min(30, (int)$w) : 10;   // = Texte::RUECK_VORGABE (die Klasse fehlt, wenn ein Modul das Verzeichnis liest)
     }
+
+    /** Hat jemand die Zeit ausdrücklich gewählt? (Speichern der Einstellung merkt sie hier, siehe rueckMerken.) */
+    public static function rueckGewaehlt(): bool { return ($db = self::db()) !== null && $db->query("SELECT 1 FROM meta WHERE k = 'rueck'")->fetchColumn() !== false; }
 
     public static function rueckMerken(int $sekunden): void {
         self::schreiben()->prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)')->execute(['rueck', (string)$sekunden]);

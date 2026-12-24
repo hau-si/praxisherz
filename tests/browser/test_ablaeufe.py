@@ -145,12 +145,18 @@ class Ablaeufe(unittest.TestCase):
         self.assertEqual(zahl('invoice_letter') + zahl('invoice_email'), 0)
         f.locator('.invoice-send').click()
         f.get_by_role('button', name='Per Post').click()
-        f.get_by_text('Testbrief übergeben.').first.wait_for()
+        fertig = pg.locator('.ks-rueck.fertig', has_text='Testbrief übergeben.')   # Ergebnis steht in der Startseite, dort wartet der Auftrag
+        fertig.wait_for()
         self.assertEqual(zahl('invoice_letter'), 1)
         self.assertTrue(next(d for a, d in gesendet if a == 'invoice_letter')['merken'])
         # Weg bekannt: ein Klick genügt, auch ein Doppelklick schickt nur einmal
         f.locator('.invoice-send', has_text='Verschicken (Post)').dblclick()
-        pg.wait_for_timeout(7000)   # wartet erst die Zeit für „Rückgängig“ (Vorgabe 5 s)
+        pg.get_by_role('button', name='Rückgängig').wait_for()
+        pg.wait_for_timeout(6000)
+        self.assertEqual(zahl('invoice_letter'), 1)   # wartet die Zeit für „Rückgängig“ (Vorgabe 10 s), nichts sonst ist gesperrt
+        self.assertTrue(f.locator('.invoice-pay').is_enabled())
+        fertig.wait_for()
+        pg.wait_for_timeout(1000)
         self.assertEqual(zahl('invoice_letter'), 2)
         self.assertEqual(f.locator('.ks-frage').count(), 0)
 

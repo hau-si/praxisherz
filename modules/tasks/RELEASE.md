@@ -1,5 +1,9 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.52
+
+- Einstellungen nach Thema geordnet, fehlende Einrichtung mit direktem Link; Bedienung an die anderen Module angeglichen.
+
 ## 0.1.0-beta.51
 
 - Hinweise und Anleitung nennen den neuen Menüweg: Drucker sowie Benutzer und Gruppen stehen jetzt unter „Einrichtung“ (Basis 0.22.0-beta.475).

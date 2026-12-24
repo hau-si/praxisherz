@@ -304,8 +304,8 @@ check(Sms::zuruecknehmen($k, $job, null, $schon) === false && $schon === true &&
 wirft(fn() => Sms::zuruecknehmen($k2, $job), 'fremde, schon zurückgenommene SMS', 'Zu spät');
 check(!str_contains((string)file_get_contents("$dir/daten/senden-zurueck.json"), 'mfa') && (fileperms("$dir/daten/senden-zurueck.json") & 0777) === 0600, 'Merkliste ohne Namen');
 // Der Akteneintrag folgt erst nach dem Ablegen der SMS und darf dauern: Die SMS bleibt länger liegen, der Knopf zählt ab der fertigen Seite
-check(Sms::haltezeit(0, true) === 0 && Sms::haltezeit(12, false) === 12 && Sms::haltezeit(12, true) === 42 && Sms::haltezeit(37, true) === 60, 'Wartezeit mit Akteneintrag');
-check(Sms::knopfRest($k, ['zeit' => 1000, 'ab' => 1012], 1000) === 5 && Sms::knopfRest($k, ['zeit' => 1000, 'ab' => 1012], 1003) === 3 && Sms::knopfRest($k, ['zeit' => 1025, 'ab' => 1042], 1025) === 5
+check(Sms::haltezeit(0, true) === 0 && Sms::haltezeit(17, false) === 17 && Sms::haltezeit(17, true) === 47 && Sms::haltezeit(37, true) === 60, 'Wartezeit mit Akteneintrag');
+check(Sms::knopfRest($k, ['zeit' => 1000, 'ab' => 1017], 1000) === 10 && Sms::knopfRest($k, ['zeit' => 1000, 'ab' => 1017], 1003) === 8 && Sms::knopfRest($k, ['zeit' => 1025, 'ab' => 1042], 1025) === 10
     && Sms::knopfRest($k, ['zeit' => 1034, 'ab' => 1042], 1034) === 2 && Sms::knopfRest($k, ['zeit' => 1040, 'ab' => 1042], 1040) === 0, 'Rest am Knopf nach langsamem T2med');
 wirft(fn() => Sms::zuruecknehmen($k, ''), 'ohne Kennung', 'Zu spät');
 // Patientenkarte: „Rückgängig“ mit der Kennung des Auftrags; danach geht dieselbe Sendung wieder hinaus
@@ -315,7 +315,7 @@ $moritz = ['nummer' => '815', 'vorname' => 'Moritz', 'nachname' => 'Mustermann',
 $eKarte = ['an' => substr(hash('sha256', '+491707654321'), 0, 12), 'text' => 'Aus der Karte', 'sendung' => str_repeat('ab', 16)];
 $vorher = count(glob("$dir/nachrichten/*.json") ?: []);
 $a1 = Karte::sms($kk, $t, $moritz, $eKarte);
-check(is_array($a1) && $a1['rueckgaengig']['aktion'] === 'sms-zurueck' && in_array($a1['rueckgaengig']['sekunden'], [4, 5], true) && Karte::sms($kk, $t, $moritz, $eKarte)['rueckgaengig']['kennung'] === $a1['rueckgaengig']['kennung']
+check(is_array($a1) && $a1['rueckgaengig']['aktion'] === 'sms-zurueck' && in_array($a1['rueckgaengig']['sekunden'], [9, 10], true) && Karte::sms($kk, $t, $moritz, $eKarte)['rueckgaengig']['kennung'] === $a1['rueckgaengig']['kennung']
     && count(glob("$dir/nachrichten/*.json") ?: []) === $vorher + 1, 'Karte: SMS wartet, geht nur einmal hinaus: ' . json_encode($a1));
 wirft(fn() => Karte::smsZurueck($kFremd, ['kennung' => $a1['rueckgaengig']['kennung']]), 'Karte: fremde SMS', 'Zu spät');
 wirft(fn() => Karte::smsZurueck($k, ['kennung' => $a1['rueckgaengig']['kennung']]), 'Karte: ohne Recht', 'Recht');

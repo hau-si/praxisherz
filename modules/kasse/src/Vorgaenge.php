@@ -144,12 +144,12 @@ final class Vorgaenge {
     }
 
     /** Offene T2med-Rechnung aus der Vorgänge-Liste einmalig per Post (Letterxpress) versenden; schon versandte (auch im Test) und bezahlte werden abgelehnt. */
-    public function post(string $inboxId, Letterxpress $letter, InvoiceExport $export, callable $file): array {
+    public function post(string $inboxId, Letterxpress $letter, InvoiceExport $export, callable $file, int $seit = 0): array {
         if (!preg_match('/^[a-f0-9]{32}$/D', $inboxId)) throw new Problem('Ungültige Rechnung.', 422);
         $row = $this->db->one('SELECT lxp_status FROM invoice_inbox WHERE id=? AND superseded_at IS NULL', [$inboxId]);
         if (!$row) throw new Problem('Diese Rechnung gibt es nicht (mehr). Bitte die Liste neu laden.', 404);
         if ($row['lxp_status'] !== '') throw new Problem('Diese Rechnung wurde schon an Letterxpress übergeben und wird nicht noch einmal verschickt.', 409);
-        $sent = $letter->send($inboxId);
+        $sent = $letter->send($inboxId, false, false, $seit);
         if ($export->letterInvoices()) {
             $status = $file($inboxId);
             $sent['message'] .= $status['status'] === 'done' ? ' PDF in der Ablage gespeichert.' : ' PDF NICHT in der Ablage gespeichert: ' . $status['error'];

@@ -1,5 +1,9 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.32
+
+- Fehlende Einrichtung mit direktem Link; Bedienung an die anderen Module angeglichen.
+
 ## 0.1.0-beta.31
 
 - Anleitung nennen den neuen Menüweg: Drucker sowie Benutzer und Gruppen stehen jetzt unter „Einrichtung“ (Basis 0.22.0-beta.475).

@@ -262,6 +262,7 @@ pruefe($bank(str_repeat('Lang ', 26) . '{nummer}')->purpose('IGEL-2026-0001', 10
 $datei = static fn(string $n): string => (string)file_get_contents(dirname(__DIR__) . '/' . $n);
 foreach (['app', 'start', 'vorgaenge'] as $js) pruefe(str_contains($datei("public/assets/$js.js"), 'ksStornoFrage(') && str_contains($datei("public/assets/$js.js"), "api('storno'"), "$js.js: Storno mit Rückfrage");
 foreach (['stornieren', 'storno-pdf', 'storno-druck', 'switch-card'] as $id) pruefe(str_contains($datei('seiten/index.php'), "['$id',") && str_contains($datei('public/assets/app.js'), "'$id'"), "Knopf $id");
+foreach (['start', 'vorgaenge'] as $js) pruefe(preg_match("/api\\('storno', \\{.*offen: /", $datei("public/assets/$js.js")) === 1, "$js.js: sagt dem Server, was die Rückfrage nannte");
 $api = $datei('seiten/api.php');
-pruefe(str_contains($api, "\$recht('storno', 'Zum Stornieren fehlt") && strpos($api, 'csrfGueltig(') < strpos($api, '$app->storno('), 'Recht und CSRF');
+pruefe(preg_match("/\\\$app->storno\\(.+, Suite::can\\('storno'\\), .+=== true\\)/", $api) === 1 && str_contains($api, 'Zum Stornieren fehlt das Recht') && strpos($api, 'csrfGueltig(') < strpos($api, '$app->storno('), 'Recht (prüft App::storno in der Transaktion, siehe versand-warten.php) und CSRF');
 echo "Kasse, Rechnungsnummer beim Ausstellen und Storno eigener Rechnungen: in Ordnung\n";

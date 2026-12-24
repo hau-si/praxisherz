@@ -4,7 +4,7 @@ namespace Praxisherz\Core;
 
 /** SQLite-Datenbank der Basis (Datei core.sqlite im Datenordner, Schema in schema.sql, Stand in PRAGMA user_version). */
 final class Database {
-    public const VERSION = 9;
+    public const VERSION = 10;
     private const DATEI = 'core.sqlite';
     /** Einstellungen je Verbindung: Fremdschlüssel prüfen, bei Sperren warten, WAL, sicheres Schreiben. */
     private const PRAGMAS = ['foreign_keys' => 'ON', 'busy_timeout' => '5000', 'journal_mode' => 'WAL', 'synchronous' => 'FULL'];
@@ -44,6 +44,7 @@ final class Database {
             if ($stand > 0 && $stand < 3) $this->modulrechteUebernehmen();
             if ($stand > 0 && $stand < 8) $this->patientenRechtGeben();
             if ($stand > 0 && $stand < 9) $this->texteRechtGeben();
+            if ($stand > 0 && $stand < 10) $this->rueckVorgabeLoesen();
             $this->pdo->exec('PRAGMA user_version=' . self::VERSION);
         });
     }
@@ -97,6 +98,18 @@ final class Database {
         $this->pdo->exec("INSERT OR IGNORE INTO user_overrides(user_id,perm,allow) SELECT DISTINCT user_id,'core:texte',1 FROM user_overrides
             WHERE perm IN ('telefon:vorgaenge','telefon:@admin','dokumente:@admin') AND allow=1");
         $this->pdo->exec("INSERT OR IGNORE INTO user_overrides(user_id,perm,allow) SELECT DISTINCT user_id,'core:texte',0 FROM user_overrides WHERE perm='telefon:vorgaenge' AND allow=0");
+    }
+
+    /**
+     * Version 10: „Rückgängig nach dem Verschicken“ ist mit 10 statt 5 Sekunden vorgegeben. Bis dahin stand die frühere Vorgabe 5 schon dann in den
+     * Texten, wenn jemand irgendeinen Text geändert hatte. Gewählt ist sie nur, wenn auch das Verzeichnis sie kennt (Web::texte, Aktion „rueck“).
+     */
+    private function rueckVorgabeLoesen(): void {
+        $texte = json_decode((string)$this->setting('praxis.texte'), true);
+        if (!is_array($texte) || ($texte['rueck'] ?? null) !== 5) return;
+        try { if (Verzeichnis::rueckGewaehlt()) return; } catch (\Throwable) { return; }   // Verzeichnis gerade nicht lesbar: Zeit lassen, wie sie ist – nie die Umstellung der Basis aufhalten
+        unset($texte['rueck']);
+        $this->store('praxis.texte', (string)json_encode($texte, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
     }
 
     /** Vorbereitete Anweisung mit Parametern, bereits ausgeführt. */

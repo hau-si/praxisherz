@@ -428,7 +428,7 @@ check(!str_contains($o, 'SMS an den Patienten') && !str_contains($o, 'vorgang-sm
 $o = aufruf($dir, '/telefon/vorgaenge', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-sms', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001', 'an' => '0170 1234567', 'text' => 'Bitte rufen Sie uns zurück.', 'erledigt' => '1']);
 check(str_contains($o, 'SMS wird gleich verschickt.') && str_contains($o, 'als erledigt markiert') && count(glob("$dir/nachrichten/*.json") ?: []) === 1, 'SMS beauftragt und erledigt');
 // „Rückgängig“ oben auf der nächsten Seite; danach ist das Anliegen wieder offen, der Text steht im Feld, nichts geht hinaus
-$rk = static function (string $o): array { preg_match('/<form [^>]*data-rueck="[45]">(.*?)<\/form>/s', $o, $f); preg_match_all('/name="([a-z_-]+)" value="([^"]*)"/', $f[1] ?? '', $x); return array_map('html_entity_decode', array_combine($x[1], $x[2])); };
+$rk = static function (string $o): array { preg_match('/<form [^>]*data-rueck="(?:9|10)">(.*?)<\/form>/s', $o, $f); preg_match_all('/name="([a-z_-]+)" value="([^"]*)"/', $f[1] ?? '', $x); return array_map('html_entity_decode', array_combine($x[1], $x[2])); };
 $felder = $rk($o);
 check(($felder['aktion'] ?? '') === 'vorgang-senden-zurueck' && $felder['id'] === '20261126_091400_000001' && $felder['text'] === 'Bitte rufen Sie uns zurück.' && substr_count($o, 'als erledigt markiert') === 1, 'Knopf Rückgängig: ' . json_encode($felder));
 check(!str_contains(aufruf($dir, '/telefon/vorgaenge', 'vorgaenge'), 'data-rueck'), 'nur gleich nach dem Senden');

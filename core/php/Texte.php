@@ -35,9 +35,9 @@ final class Texte {
     public const TITEL_MAX = 60;
     public const SIGNATUR_MAX = 1000;
     /** So viele Texte lassen sich anlegen. Die Übernahme aus den Modulen darf darüber liegen (GRENZE, gleich in ueberblick.py und verbindungen.py): nichts fällt still weg. */
-    /** „Rückgängig“ nach dem Verschicken an Patienten: Sekunden => Wortlaut (0 = aus) und die Vorgabe. */
+    /** „Rückgängig“ nach dem Verschicken an Patienten: Sekunden => Wortlaut (0 = aus) und die Vorgabe (auch in Verzeichnis und PraxisherzModul). */
     public const RUECK = [0 => 'Aus (sofort verschicken)', 3 => '3 Sekunden', 5 => '5 Sekunden', 10 => '10 Sekunden', 15 => '15 Sekunden', 20 => '20 Sekunden', 30 => '30 Sekunden'];
-    public const RUECK_VORGABE = 5;
+    public const RUECK_VORGABE = 10;
 
     public const MAX = 100;
     public const GRENZE = 200;
@@ -136,6 +136,7 @@ final class Texte {
     }
 
     private function ablegen(array $d): void {
+        if ($d['rueck'] === self::RUECK_VORGABE) unset($d['rueck']);      // nur eine Wahl speichern: Sonst bliebe die Vorgabe von heute stehen, sobald jemand irgendeinen Text ändert
         $json = (string)json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         if (strlen($json) > self::PAKET_MAX) throw new Problem('Zusammen sind die Texte zu lang. Bitte einige kürzen oder löschen.', 422);
         $this->db->store(self::SCHLUESSEL, $json);

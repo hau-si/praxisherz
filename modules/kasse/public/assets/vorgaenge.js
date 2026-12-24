@@ -50,8 +50,8 @@ function meldung(text, ok = false) {
   if (ok) meldung.uhr = setTimeout(() => { kasten.remove(); }, 8000);
 }
 
-async function api(action, body = {}, verlassen = false) {
-  const r = await (verlassen ? window.ksRueckHolen : fetch)(BASE + 'api.php', {method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': SUITE_CSRF, ...window.ksRueckKopf()}, body: JSON.stringify({action, ...body})});
+async function api(action, body = {}) {
+  const r = await fetch(BASE + 'api.php', {method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': SUITE_CSRF}, body: JSON.stringify({action, ...body})});
   const j = await r.json().catch(() => null);
   if (!j) throw new Error('Nicht bestätigt. Vielleicht sind Sie nicht mehr angemeldet – bitte die Seite neu laden.');   // z. B. Anmeldeseite statt Antwort: nie als „Gesendet“ zählen
   if (!r.ok || j.error) throw new Error(j.error || 'Anfrage fehlgeschlagen.');
@@ -89,7 +89,7 @@ function kopfZeile() {
 async function stornieren(r, zeile) {
   const antwort = await window.ksStornoFrage(zeile, {nummer: r.number, patient: r.patient || '', betrag: euro(r.invoice_cents), art: r.method, offen: r.status === 'Überweisung offen', t2med: r.art === 'T2med'});
   if (!antwort) return;
-  try { const j = await api('storno', {payment_id: r.id, note: antwort.grund}); meldung(j.message, !j.hinweis); } catch (e) { meldung(e.message); }
+  try { const j = await api('storno', {payment_id: r.id, note: antwort.grund, offen: r.status === 'Überweisung offen'}); for (const wen of ['z:' + r.id, r.number]) window.ksVersandOhne(wen, 'ist storniert'); meldung(j.message, !j.hinweis); } catch (e) { meldung(e.message); }
   await laden();   // auch nach einem Fehler: Vielleicht hat ein anderer PC sie schon storniert
 }
 /** Überweisung ist eingegangen, auch Tage später: bezahlt am gewählten Tag (die Rechnung steht danach unter diesem Tag). */
@@ -100,21 +100,16 @@ async function geldIstDa(r, zeile, knopf) {
   try { const j = await api('geldeingang', {payment_id: r.id, datum}); meldung(j.message + (j.datum === r.date ? '' : ' Der Vorgang steht jetzt unter dem ' + j.datum.split('-').reverse().join('.') + '.'), !j.hinweis); } catch (e) { meldung(e.message); }
   await laden();   // auch nach einem Fehler: Vielleicht hat ein anderer PC sie schon bestätigt
 }
-const unterwegs = new Set();   // Rechnungen, deren Postversand wartet („Rückgängig“) oder läuft
 async function perPost(r, knopf) {
-  if (unterwegs.has(r.id)) return;
   const antwort = await window.ksRueckfrage(knopf.closest('tr') || knopf, {titel: 'Rechnung ' + r.number + ' per Post versenden?', ja: 'Ja, versenden',
     zeilen: [['Patient', r.patient || ''], ['Betrag', euro(r.invoice_cents)], ['Folge', 'Die Rechnung geht über Letterxpress in die Post. Das geht nur einmal.']]});
-  if (!antwort || unterwegs.has(r.id)) return;
-  knopf.disabled = true; unterwegs.add(r.id);
-  // Leiste unten am Bildrand: Die Tabelle wird beim Suchen und Filtern neu gezeichnet.
-  try {
-    const j = await window.ksRueck(null, {text: 'Rechnung ' + r.number + ' wird gleich per Post verschickt.', was: 'Rechnung ' + r.number + ' per Post', senden: verlassen => api('vorgaenge_post', {invoice_id: r.id}, verlassen)});
-    if (!j) { knopf.disabled = false; meldung('Zurückgenommen: Es wurde nichts verschickt.', true); return; }
-    meldung(j.message || 'Gesendet.', true);
-  } catch (e) { meldung(e.message); } finally { unterwegs.delete(r.id); }
-  await laden();
+  if (antwort) window.ksVerschicken({aktion: 'vorgaenge_post', daten: {invoice_id: r.id}, was: 'per Post', posten: [{id: r.id, nummer: r.number}], kopf: {'X-Praxisherz-Csrf': SUITE_CSRF}});
 }
+// Wartende Aufträge („Rückgängig“, rueckfrage.js): Die Zeile zeigt „wird gleich verschickt“; nach dem Ergebnis (steht unten) die Liste neu.
+window.ksVersandHoeren(d => {
+  const neu = () => { if (document.querySelector('.ks-frage')) setTimeout(neu, 500); else if (d.stand === 'ok' || d.stand === 'fehler') laden(true); else zeigen(); };   // nie eine offene Rückfrage wegzeichnen
+  neu();
+});
 function sichtbar() {
   const q = $('vg-search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return sortieren(data.items).filter(r => (kind === 'alle' || (kind === 't2med') === (r.art === 'T2med')) && (pay === 'alle' || r.method === pay) && (status === 'alle' || gruppeStatus(r.status) === status)
@@ -225,8 +220,11 @@ function zeigen() {
     const tun = knoepfe(r), rund = (zeichen, titel, klasse, fn) => { const k = el('button', '', 'ib' + klasse); k.type = 'button'; k.title = titel; k.setAttribute('aria-label', titel); k.append(sym(zeichen)); k.onclick = () => fn(k); tun.append(k); };
     if (data.rights.paid && r.can_done && !r.done_date) rund('haken', 'Rechnung ' + r.number + ' ist in T2med gebucht: abhaken', BUCHEN ? ' haupt' : '', () => buchen([r], 'Rechnung ' + r.number + ' abgehakt.', tr.sectionRowIndex));
     if (data.rights.kassieren && r.can_geld) rund('euro', 'Geld ist da: Überweisung zu Rechnung ' + r.number + ' ist eingegangen', ' haupt', k => geldIstDa(r, tr, k));
-    if (data.rights.letter && r.can_post) rund('brief', 'Rechnung ' + r.number + ' per Post senden', '', k => perPost(r, k));
-    if (data.rights.storno && r.can_storno && !BUCHEN) rund('storno', 'Rechnung ' + r.number + ' stornieren', ' rot', () => stornieren(r, tr));
+    const wartet = window.ksVersandStand(r.id) !== '';
+    if (wartet) status_td.append(' ', el('span', 'wird gleich verschickt', 'tag warn'));
+    if (data.rights.letter && r.can_post && !wartet) rund('brief', 'Rechnung ' + r.number + ' per Post senden', '', k => perPost(r, k));
+    // Bezahlte Rechnungen nur mit dem Recht dazu; eine noch offene Überweisung storniert auch, wer kassieren darf (der Server prüft den Stand).
+    if (!BUCHEN && r.can_storno && (data.rights.storno || (data.rights.kassieren && r.can_geld))) rund('storno', 'Rechnung ' + r.number + ' stornieren', ' rot', () => stornieren(r, tr));
     tr.append(tun);
     body.append(tr);
   }
@@ -238,10 +236,10 @@ function zeigen() {
   $('vg-all').hidden = !data.rights.paid;
   if (BUCHEN) buchenAnsicht(rows);
 }
-async function laden() {
+async function laden(weiter = false) {   // weiter: nebenbei neu geladen, die Auswahl bleibt
   try {
     data = BUCHEN ? await api('vorgaenge_buchen') : await api('vorgaenge', {art, date: $('vg-date').value || heute()});
-    auswahl = new Set(); zeigen();
+    auswahl = new Set(weiter ? data.items.filter(r => r.can_done && auswahl.has(r.id)).map(r => r.id) : []); zeigen();
     if ($('vg-buchen-zahl') && data.zahl !== undefined) $('vg-buchen-zahl').textContent = data.zahl;
   }
   catch (e) { $('vg-sum').textContent = e.message; }
@@ -253,7 +251,7 @@ function schieben(n) {
 }
 $('vg-prev').onclick = () => schieben(-1); $('vg-next').onclick = () => schieben(1);
 $('vg-today').onclick = () => { $('vg-date').value = heute(); laden(); };
-$('vg-date').onchange = laden; $('vg-search').addEventListener('input', zeigen);
+$('vg-date').onchange = () => laden(); $('vg-search').addEventListener('input', zeigen);
 $('vg-all').onchange = () => { auswahl = new Set(); if ($('vg-all').checked) for (const r of sichtbar()) if (r.can_done) auswahl.add(r.id); zeigen(); };
 async function abhaken(flag) {
   if (!auswahl.size) { meldung('Bitte zuerst T2med-Rechnungen auswählen.'); return; }

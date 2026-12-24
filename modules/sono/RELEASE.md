@@ -1,5 +1,13 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.57
+
+- **Kontrolle mit einem Klick:** Unter dem Procedere stehen „6 Wochen“ bis „2 Jahre“. Ein Klick trägt die Kontrolle ein oder tauscht den Abstand.
+- **Kontrolle kommt auf die Recall-Liste:** Beim Abschluss wird sie von selbst vorgemerkt, erinnert wird vier Wochen vorher. Je Untersuchung und in den Einstellungen abschaltbar.
+  Verschickt wird erst nach einem Klick im Recall und nur mit Einwilligung.
+- Vorgänge mit Tag, Woche, Monat, Jahr wie in der Kasse; Einstellungen nach Thema geordnet.
+- Datenbankfassung 11. Nach dem Update einmal den Installer laufen lassen (siehe Basis 0.22.0-beta.478).
+
 ## 0.1.0-beta.56
 
 - Anleitung nennen den neuen Menüweg: Drucker sowie Benutzer und Gruppen stehen jetzt unter „Einrichtung“ (Basis 0.22.0-beta.475).
