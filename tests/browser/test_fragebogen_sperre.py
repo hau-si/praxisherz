@@ -13,7 +13,8 @@ import test_fragebogen_karten as karten  # noqa: E402
 ID, ANHANG, GEB = 'A' * 22, 'BBBBBBBBBBBBBBBBBBBBBA', '1970-04-01'
 BOGEN = {'einleitung': 'Guten Tag, bitte beantworten Sie einige Fragen.', 'bausteine': [
     {'id': 'a', 'typ': 'text', 'frage': 'Haben Sie Allergien?'}, {'id': 'b', 'typ': 'text', 'frage': 'Möchten Sie uns noch etwas sagen?'}],
-    'sprachen': {'en': {'titel': 'New patient form', 'einleitung': 'Please answer a few questions.', 'bausteine': {'a': {'frage': 'Do you have allergies?'}}}}}
+    'sprachen': {'en': {'titel': 'New patient form', 'einleitung': 'Please answer a few questions.', 'bausteine': {'a': {'frage': 'Do you have allergies?'}}},
+                  'ar': {'titel': 'نموذج', 'einleitung': '', 'bausteine': {}}}}
 BAUEN = ('namespace PraxisherzFragebogen; require $argv[1] . "/modules/fragebogen/src/Umschlag.php"; echo json_encode(Umschlag::schliessen('
          '["titel" => "Aufnahmebogen", "bogen" => json_decode($argv[2], true), "schluessel" => "AAAA"], $argv[3], $argv[4], $argv[5], $argv[6]));')
 
@@ -64,7 +65,7 @@ class Sperre(karten.unittest.TestCase):
     def test_falsch_fuenfmal_dann_richtig(self):
         pg = self.seite(umschlag(GEB))
         self.assertNotIn('Aufnahmebogen', pg.locator('body').inner_text())
-        self.assertEqual([k.inner_text() for k in pg.locator('.sprache').all()], ['Deutsch', 'English'])     # Sprachwahl geht schon vor dem Öffnen
+        self.assertEqual([k.inner_text() for k in pg.locator('.sprache').all()], ['Deutsch', 'English', 'العربية'])     # Sprachwahl geht schon vor dem Öffnen
         for n in range(1, 6):
             self.datum(pg, f'1970-05-0{n}')
             pg.locator('.fehler', has_text='passt nicht').wait_for()
@@ -94,6 +95,49 @@ class Sperre(karten.unittest.TestCase):
         self.antwort['paket'] = umschlag(GEB, '')            # die Praxis berichtigt das Datum am Telefon: derselbe Link, dieselbe offene Seite
         self.datum(pg, GEB)
         pg.locator('h2', has_text='Aufnahmebogen').wait_for()
+        self.assertEqual(self.fehler, [])
+
+    def test_schreibweise_und_nummer(self):
+        pg = self.seite(umschlag(GEB))
+        feld = pg.locator('input[type=date]')
+        for _ in range(6):                                   # zweistellig getipptes Jahr (Datumsfeld: 0070): unvollständig, kein falsches Datum
+            self.datum(pg, '0070-04-01')
+            pg.locator('.fehler', has_text='eingeben').wait_for()
+        self.assertEqual(pg.locator('.anrufen').count(), 0)
+        self.assertEqual(pg.locator('#' + feld.get_attribute('aria-describedby')).inner_text(), 'Bitte Ihr Geburtsdatum eingeben.')
+        for _ in range(5):
+            self.datum(pg, '1970-05-01')
+            pg.locator('.fehler', has_text='passt nicht').wait_for()
+            pg.locator('.unten .haupt:enabled').wait_for()
+        pg.locator('.sprache', has_text='العربية').click()   # Zifferngruppen der Nummer bleiben auch von rechts nach links in ihrer Reihenfolge
+        x = pg.evaluate("""() => { const n = document.querySelector('.anrufen a').firstChild, links = s => { const r = document.createRange(), i = n.data.indexOf(s);
+            r.setStart(n, i); r.setEnd(n, i + s.length); return r.getBoundingClientRect().left; }; return [links('01234'), links('56789')]; }""")
+        self.assertLess(x[0], x[1])
+        self.bild(pg, 'arabisch')
+        pg.locator('.sprache', has_text='Deutsch').click()
+        pg.evaluate("() => { document.querySelector('input[type=date]').type = 'text'; }")      # Browser ohne Datumsfeld
+        pg.locator('.feld input').fill('1.4.1970')
+        pg.locator('.unten .haupt').click()
+        pg.locator('h2', has_text='Aufnahmebogen').wait_for()
+        self.assertEqual(self.fehler, [])
+
+    def test_nachgetragen(self):
+        # Ohne Geburtsdatum geschickt und angefangen; dann trägt die Praxis es nach: Die Antworten auf dem Handy bleiben
+        pg = self.seite(umschlag(''))
+        self.datum(pg, GEB)
+        pg.locator('.unten .haupt').click()
+        pg.locator('.inhalt input, .inhalt textarea').first.fill('Pollen')
+        pg.locator('.unten .haupt').click()
+        pg.locator('h2', has_text='noch etwas sagen').wait_for()
+        pg.locator('.merken:visible').wait_for()
+        for _ in range(2):
+            self.seite(umschlag(GEB), pg)
+            self.datum(pg, GEB)
+            pg.locator('h2', has_text='noch etwas sagen').wait_for()
+            pg.locator('.unten .zweit').click()
+            self.assertEqual(pg.locator('.inhalt input, .inhalt textarea').first.input_value(), 'Pollen')
+            pg.locator('.unten .haupt').click()
+            pg.locator('h2', has_text='noch etwas sagen').wait_for()
         self.assertEqual(self.fehler, [])
 
     def test_weitermachen(self):

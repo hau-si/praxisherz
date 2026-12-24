@@ -92,13 +92,14 @@ final class Einladungen {
         return is_array($g) ? ['von' => (string)($g['von'] ?? ''), 'zeit' => (int)($g['zeit'] ?? 0)] : null;
     }
 
+    /** Auch Jahre vor 1900 ablehnen: Ein zweistellig getipptes Jahr macht das Datumsfeld zu 0070, und mit der Sperre käme der Patient dann nicht in den Bogen. */
     private static function gebGueltig(string $geb, int $jetzt): bool {
-        return preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) && checkdate((int)substr($geb, 5, 2), (int)substr($geb, 8, 2), (int)substr($geb, 0, 4)) && $geb <= date('Y-m-d', $jetzt);
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) && $geb >= '1900' && checkdate((int)substr($geb, 5, 2), (int)substr($geb, 8, 2), (int)substr($geb, 0, 4)) && $geb <= date('Y-m-d', $jetzt);
     }
 
     /** Lässt sich an dieser Einladung das Geburtsdatum ändern oder nachtragen? Nur an Patienten geschickte, noch nicht ausgefüllte. */
     public static function gebAenderbar(array $e): bool {
-        return in_array($e['status'], ['neu', 'offen'], true) && (string)($e['vertretung'] ?? '') === '' && ((string)$e['geburtsdatum'] !== '' || self::gebFehlte($e));
+        return in_array($e['status'], ['neu', 'offen'], true) && (int)$e['ablauf'] > time() + 60 && (string)($e['vertretung'] ?? '') === '' && ((string)$e['geburtsdatum'] !== '' || self::gebFehlte($e));
     }
 
     /**
@@ -108,7 +109,7 @@ final class Einladungen {
     public static function gebAendern(string $id, string $geb, string $wer, ?int $jetzt = null): void {
         $jetzt ??= time();
         $e = self::eins($id);
-        if (!$e || !self::gebAenderbar($e)) throw new \InvalidArgumentException('Das Geburtsdatum lässt sich nur ändern, solange der Fragebogen noch nicht ausgefüllt ist.');
+        if (!$e || !self::gebAenderbar($e)) throw new \InvalidArgumentException('Das Geburtsdatum lässt sich nur ändern, solange der Fragebogen noch nicht ausgefüllt ist und der Link gilt.');
         if (!self::gebGueltig($geb, $jetzt)) throw new \InvalidArgumentException('Bitte ein gültiges Geburtsdatum eintragen.');
         if ($geb === (string)$e['geburtsdatum']) throw new \InvalidArgumentException('Dieses Geburtsdatum steht schon an der Einladung. Bitte das eintragen, das der Patient nennt.');
         $fest = (array)json_decode((string)$e['fest'], true);
@@ -729,7 +730,7 @@ final class Einladungen {
         $marke = Bewertung::marke($k);
         $abQuittung = Recall::quittung();
         for ($runde = 0; $runde < 6; $runde++) {
-            $hoch = [];
+            $hoch = $gebHoch = [];
             $gross = 0;
             $defekt = [];
             $gesperrt = [];        // Bausteine, die dieser Briefkasten (noch) nicht anzeigen kann: nie halb hinausgeben, warten bis er aktualisiert ist
@@ -738,6 +739,7 @@ final class Einladungen {
                 if (($sperre = self::zurueckhalten($e)) !== '') { $gesperrt[$e['id']] = $sperre; continue; }
                 try { $hoch[] = $einladung = self::fuerBriefkasten($k, $e, $praxis, $marke); }
                 catch (\Throwable) { $defekt[$e['id']] = true; continue; }      // ihr Schlüssel ist nicht lesbar: die anderen gehen trotzdem hinaus
+                $gebHoch[$e['id']] = (string)$e['geburtsdatum'];
                 if (($gross += strlen((string)json_encode($einladung))) > self::ABGLEICH_MAX) break;      // Rest in der nächsten Runde (Bögen mit eigenen Bildern)
             }
             $weg = $pdo->query('SELECT id FROM einladungen WHERE weg_offen = 1 LIMIT 200')->fetchAll(\PDO::FETCH_COLUMN);
@@ -774,7 +776,8 @@ final class Einladungen {
             $bwQuittung = $bw['quittung'];
             Speicher::setzen('bw_quittung', (string)json_encode($bwQuittung));
             Bewertung::meldenQm();
-            foreach ($hoch as $h) $pdo->prepare('UPDATE einladungen SET status = \'offen\', geaendert = ? WHERE id = ? AND status = \'neu\'')->execute([time(), $h['id']]);
+            // Wurde das Geburtsdatum während der Übertragung geändert, bleibt sie „neu“: Dort liegt noch das Paket mit dem alten Datum.
+            foreach ($gebHoch as $id => $geb) $pdo->prepare('UPDATE einladungen SET status = \'offen\', geaendert = ? WHERE id = ? AND status = \'neu\' AND geburtsdatum = ?')->execute([time(), $id, $geb]);
             foreach ($weg as $w) $pdo->prepare('UPDATE einladungen SET weg_offen = 0 WHERE id = ?')->execute([$w]);
             foreach (is_array($antwort['antworten'] ?? null) ? $antwort['antworten'] : [] as $a) {
                 $id = is_array($a) && is_string($a['id'] ?? null) && preg_match('/^[A-Za-z0-9_-]{22}$/D', $a['id']) ? $a['id'] : null;

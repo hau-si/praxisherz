@@ -668,14 +668,23 @@ Einladungen::abgleichen($k, $gbPraxis);
 $gbLink = Einladungen::link($k, Einladungen::eins($gbNeu));
 [$gbKopf, $gbAuf] = $gbHolen($gbNeu);
 check($gbKopf['telefon'] === '01234 56789' && ($gbKopf['runden'] ?? 0) === Umschlag::RUNDEN && $gbAuf('1970-04-01') === null && $gbAuf('1970-04-10') !== null, 'falsches Datum in der Praxis: das richtige öffnet nicht');
-foreach (['', '1970-02-31', date('Y-m-d', time() + 5 * 86400), '1970-04-10', '01.04.1970'] as $falsch) $gbNein(static fn() => Einladungen::gebAendern($gbNeu, $falsch, 'anna'), 'nicht angenommen „' . $falsch . '“');
+foreach (['', '1970-02-31', '0070-04-01', date('Y-m-d', time() + 5 * 86400), '1970-04-10', '01.04.1970'] as $falsch) $gbNein(static fn() => Einladungen::gebAendern($gbNeu, $falsch, 'anna'), 'nicht angenommen „' . $falsch . '“');
 Einladungen::gebAendern($gbNeu, '1970-04-01', 'anna');
 $gbE = Einladungen::eins($gbNeu);
 check($gbE['status'] === 'neu' && $gbE['geburtsdatum'] === '1970-04-01' && Einladungen::gebGeaendert($gbE)['von'] === 'anna' && Einladungen::link($k, $gbE) === $gbLink, 'geändert: derselbe Link, wer und wann ist vermerkt');
 check(Einladungen::abgleichen($k, $gbPraxis)['ok'] && Einladungen::eins($gbNeu)['status'] === 'offen', 'neu hochgeladen');
 [, $gbAuf] = $gbHolen($gbNeu);
 check($gbAuf('1970-04-10') === null && $gbAuf('1970-04-01') !== null, 'danach öffnet nur noch das neue Datum');
+// Datum geändert, während ein Abgleich (Dienst jede Minute) gerade die vorige Fassung überträgt: Das neue muss trotzdem noch hinaus
+Einladungen::gebAendern($gbNeu, '1970-04-05', 'anna');
+Speicher::pdo()->exec("CREATE TEMP TRIGGER gb AFTER UPDATE ON einstellungen WHEN NEW.name = 'quittung' BEGIN UPDATE einladungen SET geburtsdatum = '1970-04-01' WHERE id = '$gbNeu'; END");
+Speicher::pdo()->exec("CREATE TEMP TRIGGER gb2 AFTER INSERT ON einstellungen WHEN NEW.name = 'quittung' BEGIN UPDATE einladungen SET geburtsdatum = '1970-04-01' WHERE id = '$gbNeu'; END");
+Einladungen::abgleichen($k, $gbPraxis);
+Speicher::pdo()->exec('DROP TRIGGER gb; DROP TRIGGER gb2');
+[, $gbAuf] = $gbHolen($gbNeu);
+check(Einladungen::eins($gbNeu)['status'] === 'offen' && $gbAuf('1970-04-05') === null && $gbAuf('1970-04-01') !== null, 'Änderung während der Übertragung geht nicht verloren');
 check($gbSenden($gbNeu, '1970-04-01'), 'abgeschickt');
+check(!Einladungen::gebAenderbar(['ablauf' => time() - 5] + $gbE), 'abgelaufen: nicht mehr ändern');
 // Die Antwort liegt schon dort, während hier noch einmal geändert wird: Sie darf nicht verloren gehen, das Team prüft dann das Datum
 Einladungen::gebAendern($gbNeu, '1970-04-02', 'anna');
 Einladungen::abgleichen($k, $gbPraxis);

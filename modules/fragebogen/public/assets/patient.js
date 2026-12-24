@@ -998,6 +998,17 @@
     for (var i = 0; i < n; i++) if (f[i].typ === 'unterschrift' && leer(f[i], antworten[f[i].id])) return i;
     return n;
   }
+  /**
+   * Geburtsdatum aus dem Feld als JJJJ-MM-TT, sonst ''. Browser ohne Datumsfeld zeigen ein Textfeld: dort Tag, Monat, Jahr (1.4.1970). Ein zweistellig getipptes Jahr
+   * (das Datumsfeld macht daraus 0070) gilt als unvollständig, nicht als falsches Datum.
+   */
+  function gebLesen(wert) {
+    var w = String(wert || '').trim(), x = w.match(/^(\d{1,2})\s*[.\/ -]\s*(\d{1,2})\s*[.\/ -]\s*(\d{4})$/);
+    if (x) w = x[3] + '-' + ('0' + x[2]).slice(-2) + '-' + ('0' + x[1]).slice(-2);
+    if (!/^(19|20)\d{2}-\d{2}-\d{2}$/.test(w)) return '';
+    var d = new Date(w + 'T00:00:00Z');
+    return !isNaN(d) && d.toISOString().slice(0, 10) === w ? w : '';
+  }
   /** Eigenes Handy? Nur dort wird gemerkt – nie am Tablet der Praxis und nicht an größeren Geräten, die sich mehrere Leute teilen können. */
   function eigenesHandy() {
     try { return window.matchMedia('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) < 600; } catch (e) { return false; }
@@ -1238,7 +1249,7 @@
       var k = leiste.lastChild, text = k.textContent;
       if (k.disabled) return null;
       if (!z.sperre) return true;
-      k.disabled = true; k.textContent = t('g_moment'); meld.hidden = true;
+      k.disabled = true; k.textContent = t('g_moment'); meld.hidden = true; meld.textContent = '';
       var passt = await aufschliessen(geb) || (await neuGeholt() && await aufschliessen(geb));
       k.disabled = false; k.textContent = text;
       if (!passt) { z.falsch++; meld.textContent = t('g_falsch'); meld.hidden = false; anrufen(meld); }
@@ -1246,8 +1257,9 @@
     }
     /** Hat die Praxis das Geburtsdatum inzwischen berichtigt, liegt ein neues Paket bereit: holen, damit niemand den Link neu öffnen muss. true = es ist ein anderes. */
     async function neuGeholt() {
+      var stopp = typeof AbortController === 'function' ? new AbortController() : null, uhr = setTimeout(function () { if (stopp) stopp.abort(); }, 6000);      // schlechtes Netz: nicht ewig „Einen Moment …“
       try {
-        var r = await fetch(adresse + '/oeffnen', {method: 'POST', credentials: 'omit', cache: 'no-store', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({code: z.code})});
+        var r = await fetch(adresse + '/oeffnen', {method: 'POST', credentials: 'omit', cache: 'no-store', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({code: z.code}), signal: stopp ? stopp.signal : undefined});
         var j = r.ok ? await r.json() : {};
         if (!j.paket || j.paket.ct === z.sperre.paket.ct) return false;
         var k = await umschlagKopf(j.paket, abdruckSoll, id);
@@ -1255,15 +1267,16 @@
         z.sperre = {paket: j.paket, kopf: k, bewertung: j.bewertung === true, geb: null, schluessel: null};
         z.daten.ablauf = j.ablauf;
         return true;
-      } catch (e) { return false; }
+      } catch (e) { return false; } finally { clearTimeout(uhr); }
     }
     /** Nach fünf Versuchen: „Bitte rufen Sie die Praxis an“; eingeben lässt sich trotzdem weiter. */
     function anrufen(hinter) {
-      if (!z.sperre || z.falsch < GEB_VERSUCHE || main.querySelector('.anrufen')) return;
+      if (!z.sperre || tablet || z.falsch < GEB_VERSUCHE || main.querySelector('.anrufen')) return;
       var k = el('div', 'anrufen'), nr = z.sperre.kopf.telefon;
       k.setAttribute('role', 'alert');
       k.appendChild(el('p', '', t('g_anrufen')));
-      if (nr && !tablet) { var a = el('a', '', t('g_nummer', {nr: nr})); a.href = 'tel:' + nr.replace(/\(0\)/, '').replace(/[^\d+]/g, ''); k.appendChild(a); }
+      if (nr) { var a = el('a', '', t('g_nummer', {nr: '\u200e' + nr + '\u200e'}));      // Marke „links nach rechts“: sonst dreht der arabische Text die Zifferngruppen um
+        a.href = 'tel:' + nr.replace(/\(0\)/, '').replace(/[^\d+]/g, ''); k.appendChild(a); }
       hinter.parentNode.insertBefore(k, hinter.nextSibling);
     }
 
@@ -1280,18 +1293,26 @@
       if (!ohneGeb) b.appendChild(gebFeld(g, t('s_geb')));
       var meld = el('p', 'fehler');
       meld.hidden = true;
+      meld.id = 'geb-meldung';      // beschreibt das Feld (gebFeld)
       meld.setAttribute('role', 'alert');
       b.appendChild(meld);
       b.appendChild(merkKnopf());
       main.appendChild(b);
       schloss();
       var los = async function () {
-        if (!ohneGeb && !/^\d{4}-\d{2}-\d{2}$/.test(g.value)) { meld.textContent = t('geb_fehlt'); meld.hidden = false; g.focus(); return; }
-        var geb = ohneGeb ? '' : g.value, salz = vonB64(d.salz), inhalt;
+        var geb = ohneGeb ? '' : gebLesen(g.value), salz = vonB64(d.salz), inhalt;
+        if (!ohneGeb && !geb) { meld.textContent = t('geb_fehlt'); meld.hidden = false; g.focus(); return; }
         var passt = await gebPruefen(geb, leiste, meld);
         if (passt === null) return;
         var schluessel = passt ? merkSchluesselHier(geb, salz) : null;
-        try { if (!passt) throw new Error(); inhalt = await merkOeffnen(d, await schluessel); } catch (e) {
+        try {
+          if (!passt) throw new Error();
+          try { inhalt = await merkOeffnen(d, await schluessel); } catch (e) {
+            if (!z.sperre) throw e;
+            schluessel = merkSchluessel(abdruckSoll, id, geb, salz);      // angefangen, bevor die Praxis das Geburtsdatum nachgetragen hat: noch ohne Sperre gemerkt
+            inhalt = await merkOeffnen(d, await schluessel);
+          }
+        } catch (e) {
           if (passt && z.sperre) { merkVergessen(); m.seit = 0; z.geb = geb; losgehen(); return; }      // richtiges Datum, aber der gemerkte Stand gehört nicht dazu: von vorn
           if (merkFalsch(d)) { merkVergessen(); m.seit = 0; z.falsch = Math.max(z.falsch, GEB_VERSUCHE); startSeite(t('g_zu_oft')); return; }
           try { window.localStorage.setItem(MERK + id, JSON.stringify(d)); } catch (x) { /* gesperrt */ }
@@ -1320,7 +1341,9 @@
       var l = el('label', 'feld');
       l.appendChild(el('span', '', text));
       eingabe.type = 'date';
+      if (eingabe.type !== 'date') eingabe.placeholder = '31.12.1970';      // Browser ohne Datumsfeld
       eingabe.max = new Date().toISOString().slice(0, 10);
+      eingabe.setAttribute('aria-describedby', 'geb-meldung');
       l.appendChild(eingabe);
       return l;
     }
@@ -1448,14 +1471,16 @@
       }
       var meld = el('p', 'fehler');
       meld.hidden = true;
+      meld.id = 'geb-meldung';      // beschreibt das Feld (gebFeld)
       meld.setAttribute('role', 'alert');
       b.appendChild(meld);
       anrufen(meld);
       main.appendChild(b);
       schloss();
       var leiste = unten(null, async function () {
-        if (!ohneGeb && !/^\d{4}-\d{2}-\d{2}$/.test(g.value)) { meld.textContent = t('geb_fehlt'); meld.hidden = false; g.focus(); return; }
-        var geb = ohneGeb ? '' : g.value, passt = await gebPruefen(geb, leiste, meld);
+        var geb = ohneGeb ? '' : gebLesen(g.value);
+        if (!ohneGeb && !geb) { meld.textContent = t('geb_fehlt'); meld.hidden = false; g.focus(); return; }
+        var passt = await gebPruefen(geb, leiste, meld);
         if (!passt) { if (passt === false) g.focus(); return; }
         z.geb = geb;
         losgehen();
@@ -1542,6 +1567,7 @@
       }
       var meld = el('p', 'fehler');
       meld.hidden = true;
+      meld.id = 'geb-meldung';      // beschreibt das Feld (gebFeld)
       meld.setAttribute('role', 'alert');
       b.appendChild(meld);
       main.appendChild(b);
@@ -2425,7 +2451,7 @@
 
   if (typeof window !== 'undefined') window.PraxisherzFormular = {verschluesseln: verschluesseln, umschlagKopf: umschlagKopf, gebSchluessel: gebSchluessel, umschlagOeffnen: umschlagOeffnen, abdruck: abdruck, rechnen: rechnen, b64: b64, vonB64: vonB64, tabletLesen: tabletLesen, tabletZurueck: tabletZurueck, schriftLesen: schriftLesen, schriftSetzen: schriftSetzen, schriftWahl: schriftWahl};
   if (typeof module === 'object' && module.exports) {
-    module.exports = {auffuellen: auffuellen, STUFEN: STUFEN, umschlagKopf: umschlagKopf, gebSchluessel: gebSchluessel, umschlagOeffnen: umschlagOeffnen, merkFalsch: merkFalsch, t: t, stoppArt: stoppArt, stoppGesamt: stoppGesamt, mehrfachTipp: mehrfachTipp, anredeSetzen: anredeSetzen, WOERTER: WOERTER, DUWOERTER: DUWOERTER, abschnittTeil: abschnittTeil, gruppieren: gruppieren, schritte: schritte, fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, istBekannt: istBekannt, alsZeile: alsZeile, kontaktTeil: kontaktTeil, einverstanden: einverstanden, kontaktFehler: kontaktFehler, bestaetigte: bestaetigte, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen};
+    module.exports = {gebLesen: gebLesen, auffuellen: auffuellen, STUFEN: STUFEN, umschlagKopf: umschlagKopf, gebSchluessel: gebSchluessel, umschlagOeffnen: umschlagOeffnen, merkFalsch: merkFalsch, t: t, stoppArt: stoppArt, stoppGesamt: stoppGesamt, mehrfachTipp: mehrfachTipp, anredeSetzen: anredeSetzen, WOERTER: WOERTER, DUWOERTER: DUWOERTER, abschnittTeil: abschnittTeil, gruppieren: gruppieren, schritte: schritte, fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, istBekannt: istBekannt, alsZeile: alsZeile, kontaktTeil: kontaktTeil, einverstanden: einverstanden, kontaktFehler: kontaktFehler, bestaetigte: bestaetigte, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen};
   }
   /** Am Tablet der Praxis keine Links aus der Seite heraus: Fußzeile zeigt nur den Hinweis auf die Anmeldung. */
   function fussTablet() {

@@ -581,21 +581,24 @@ try {
                     // Der Patient sagt, sein Geburtsdatum werde nicht angenommen: am selben Link ändern und auf Wunsch gleich noch einmal schicken
                     $darf($r['einladen']);
                     $zurueck = $base . '/?reiter=verschickt&id=' . $id;
-                    try {
-                        Einladungen::gebAendern($id, (string)($_POST['geburtsdatum'] ?? ''), $wer);
-                        $e = Einladungen::eins($id);
-                        if ($e && (string)$e['tablet'] !== '') Tablets::schicken($k, (string)$e['tablet'], $e);       // der Auftrag am Tablet prüft noch das alte Datum
-                    } catch (InvalidArgumentException | RuntimeException $x) { fb_weiter($zurueck, '', $x->getMessage()); }
+                    try { Einladungen::gebAendern($id, (string)($_POST['geburtsdatum'] ?? ''), $wer); }
+                    catch (InvalidArgumentException $x) { fb_weiter($zurueck, '', $x->getMessage()); }
+                    $e = Einladungen::eins($id);
+                    $amTablet = '';
+                    if ($e && (string)$e['tablet'] !== '') {       // der Auftrag am Tablet prüft noch das alte Datum
+                        try { Tablets::schicken($k, (string)$e['tablet'], $e); }
+                        catch (InvalidArgumentException | RuntimeException $x) { $amTablet = 'Geburtsdatum geändert, aber nicht am Tablet: ' . $x->getMessage(); }
+                    }
                     $s = Einladungen::abgleichen($k, $praxis);
                     $e = Einladungen::eins($id);
                     if (!$s['ok'] || !$e || $e['status'] !== 'offen') fb_weiter($zurueck, '', 'Geburtsdatum geändert, aber noch nicht im Briefkasten; bis dahin gilt dort das alte. Bitte erst danach schicken. ' . $s['meldung']);
                     [$weg] = $wegLesen(['sms', 'email'], '');
-                    if ($weg === '') fb_weiter($zurueck, 'geb-neu');
+                    if ($weg === '') fb_weiter($zurueck, $amTablet === '' ? ((string)$e['anhang'] !== '' ? 'geb-neu' : 'geb-neu-alt') : '', $amTablet);
                     try {
                         \PraxisherzFragebogen\Zentral::fremdPruefen($e, [$weg], (string)$e['telefon'], (string)$e['email'], $_POST['fremd'] ?? '');
                         Einladungen::verschicken($k, $e, [$weg], '', $praxis, $warten);
                     } catch (InvalidArgumentException | RuntimeException $x) { fb_weiter($zurueck, '', 'Geburtsdatum geändert, aber nicht noch einmal verschickt: ' . $x->getMessage()); }
-                    fb_weiter($zurueck, 'gesendet');
+                    fb_weiter($zurueck, $amTablet === '' ? 'gesendet' : '', $amTablet);
                 case 'senden-zurueck':
                     $darf($r['einladen']);
                     $art = Einladungen::zuruecknehmen($k, $id);
