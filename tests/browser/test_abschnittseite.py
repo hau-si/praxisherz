@@ -32,6 +32,8 @@ class Abschnittseite(karten.unittest.TestCase):
         if sprache:
             pg.locator('.sprachen button', has_text=sprache).click()
         self.beginnen(pg)
+        if sprache:                                                # beginnen() kennt nur die deutsche Einleitung
+            pg.locator('button.haupt').click()
         pg.locator('.seite').wait_for()
         return pg
 

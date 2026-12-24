@@ -409,7 +409,7 @@ final class Ansicht {
         $s = Homepage::schluesselFremd();
         if (!$s) return '';
         $zeit = static fn(int $t): string => date('d.m.Y, H:i', $t) . ' Uhr';
-        return '<section class="card" id="schluessel-fremd" data-symbol="warnung"><h2>Fremder Schlüssel auf der Homepage</h2>'
+        return '<section class="card" id="schluessel-fremd" data-symbol="schloss"><h2>Sicherheit: fremder Schlüssel auf der Homepage</h2>'
             . '<p class="error">Auf der Homepage stand ' . self::h($s['seit'] === $s['zeit'] ? 'am ' . $zeit((int)$s['zeit']) : 'zwischen ' . $zeit((int)$s['seit']) . ' und ' . $zeit((int)$s['zeit']))
             . ' ein Schlüssel für ' . self::h(implode(' und ', array_intersect_key(Homepage::SCHLUESSEL, array_flip($s['was'])))) . ', der nicht von diesem Praxisserver ist. Praxisherz überträgt den eigenen sofort wieder.</p>'
             . '<p>Was in dieser Zeit abgeschickt wurde, kann die Praxis nicht lesen; möglicherweise konnte es jemand anderes. Harmlos ist die Meldung, wenn eine Sicherung zurückgespielt oder der Praxisserver neu aufgesetzt wurde. '

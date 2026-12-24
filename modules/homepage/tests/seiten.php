@@ -106,7 +106,7 @@ check(str_contains(aufruf($dir, '/homepage/', 'mitteilungen'), 'Erneut übertrag
 check(!str_contains(aufruf($dir, '/homepage/einrichtung', '', 'admin'), 'Fremder Schlüssel'), 'ohne Befund keine Karte');
 db($dir)->prepare("INSERT INTO einstellungen (name, wert) VALUES ('schluessel_fremd', ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert")->execute([json_encode(['zeit' => time(), 'seit' => time() - 600, 'was' => ['anfrage', 'bewerbung']])]);
 $o = aufruf($dir, '/homepage/einrichtung', '', 'admin');
-check(str_contains($o, 'Fremder Schlüssel auf der Homepage') && str_contains($o, 'für die Online-Anfrage und Bewerbungen, der nicht') && str_contains($o, 'value="schluessel-gesehen"'), 'Karte mit Knopf');
+check(str_contains($o, 'Sicherheit: fremder Schlüssel auf der Homepage') && str_contains($o, 'für die Online-Anfrage und Bewerbungen, der nicht') && str_contains($o, 'value="schluessel-gesehen"'), 'Karte mit Knopf');
 check(str_contains(aufruf($dir, '/homepage/hinweise', '', 'admin'), 'fremder Schlüssel') && !str_contains(aufruf($dir, '/homepage/hinweise', 'mitteilungen'), 'fremder Schlüssel'), 'Hinweis nur für Admins');
 check(str_contains(aufruf($dir, '/homepage/', 'mitteilungen', 'mitarbeiter', ['aktion' => 'schluessel-gesehen', 'praxisherz-csrf' => $csrf]) . '', 'fehler='), 'schließen nur als Admin');
 check(str_contains(ort(aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'schluessel-gesehen', 'praxisherz-csrf' => $csrf])), 'ok=schluessel')

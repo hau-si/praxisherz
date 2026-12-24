@@ -27,4 +27,4 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/praxisherz/kalender -/var/spool/praxisherz/arbeitsplatz/kalender -/var/spool/praxisherz/nachrichten/kalender
+ReadWritePaths=/var/lib/praxisherz/kalender -/var/spool/praxisherz/arbeitsplatz/kalender -/var/spool/praxisherz/nachrichten/kalender -/var/spool/praxisherz/patienten
