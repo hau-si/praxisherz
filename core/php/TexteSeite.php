@@ -125,7 +125,7 @@ final class TexteSeite {
         $ph = '';
         foreach ($f['platzhalter'] as $k => $was) $ph .= $this->platzhalter($k, $was);
         $pflicht = implode(', ', array_map(static fn($p) => '„' . Texte::BEISPIELE[$p][0] . '“', $f['pflicht']));
-        return '<section class="card" id="text"><h2>' . V::h($f['titel']) . '</h2><p class="muted">' . V::h($f['ort']) . ' schickt diesen Text als ' . Texte::WEGE[$f['weg']] . ' mit. ' . V::h($pflicht) . ' muss darin stehen.</p>'
+        return '<section class="card" id="text"><h2>' . V::h($f['titel']) . '</h2><p class="muted">' . V::h($f['ort']) . ' schickt diesen Text als ' . Texte::WEGE[$f['weg']] . ($f['pflicht'] ? ' mit. ' . V::h($pflicht) . ' muss darin stehen.' : '.') . (isset($f['hinweis']) ? ' ' . V::h($f['hinweis']) : '') . '</p>'
             . $this->form('fest', $weg, $id, ($f['weg'] === 'mail' ? '<label>Betreff<input name="betreff" maxlength="150" required value="' . V::h($t['betreff']) . '"></label>' : '')
                 . $this->textfeld('text', 'Text', $t['text'], $f['weg'] === 'sms' ? 5 : 11, Texte::ZEICHEN[$f['weg']], $f['laengen'] ?? []) . '<div class="vg-chips" role="group" aria-label="Platzhalter einfügen">' . $ph . '</div><div class="tx-leiste"><button class="primary tx-speichern">Speichern</button></div>', ' class="tx-form"', ($eingabe['aktion'] ?? '') === 'fest')
             . ($t['eigen'] ? $this->form('fest-vorgabe', $weg, $id, '<button class="secondary" data-frage="Vorgabe wiederherstellen?">Vorgabe wiederherstellen</button>') : '') . '</section>';

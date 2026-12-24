@@ -275,6 +275,8 @@ php modules/dokumente/tests/seiten.php
 php modules/dokumente/tests/rueck.php
 php modules/dokumente/tests/migration.php
 php modules/dokumente/tests/erinnern.php
+php modules/dokumente/tests/frist.php
+php modules/dokumente/tests/mitteilen.php
 php modules/dokumente/tests/fax.php
 php modules/dokumente/tests/antwort.php
 php modules/dokumente/tests/mailarchiv.php

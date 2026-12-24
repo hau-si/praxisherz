@@ -41,6 +41,16 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   Dringendes bleibt ganz oben.
 - **Von mir vergeben** (unter „Aufgaben“): alles, was Sie angeordnet haben, auch an die Anmeldung und als Vermerk: offen mit „seit …“, darunter das Erledigte der letzten sieben
   Tage mit Name und Uhrzeit. Ist etwas nach drei Praxistagen noch offen (dringende Briefe: nach einem), steht es auf Ihrer Startseite.
+- **Befund mitteilen:** „Mitteilen“ am Dokument schickt dem Patienten mit einem Klick eine von vier festen Nachrichten: unauffällig, bitte Termin vereinbaren, bitte anrufen,
+  Rezept oder Änderung liegt bereit. Der Text steht vorher da und nennt nie Werte, Diagnosen, Art des Befunds oder den Namen (ändern: Praxis → Texte und Signatur). Per SMS
+  oder E-Mail nur mit eingetragener Einwilligung; fehlt sie, gibt es „Patient anrufen“ und „Fragebogen zur Einwilligung schicken“. Die Anmeldung kann das erst, wenn der Befund
+  vidiert ist; beim Vidieren gibt es dafür „Patient informieren: unauffällig“ und „… Termin“. „Rückgängig“ wie überall, danach steht am Dokument „Mitgeteilt … per SMS“.
+  Ging die Nachricht nicht hinaus, ist das Dokument wieder offen und die Startseite sagt es.
+- **Anfragen mit Frist:** Schreibt eine Kasse, der Medizinische Dienst, die Rentenversicherung, ein Amt, Gericht oder eine Versicherung, schlägt Praxisherz die Frist aus dem Brief
+  vor („bis zum …“, „innerhalb von 14 Tagen“). Ein Klick bestätigt sie; ohne Fund 1, 2 oder 4 Wochen antippen. „Frist 12.01.“ steht in der Liste (Reiter „Fristen“) und beim Arzt,
+  gelb ab drei Praxistagen vorher, rot am Tag. Ist das Antwortfax angekommen, fragt Praxisherz, ob die Anfrage damit beantwortet ist.
+- **Merkblätter:** Eigene PDF-Dateien der Praxis (Ausgang → Merkblätter) mit Stichwörtern und Stern je Person. In jeder Patientenkarte – auch in der Übersicht des Patienten und am
+  Anliegen im Telefon – gibt „Merkblatt geben“ sie mit einem Klick aus: drucken, per E-Mail, mit eingetragenem Link auch per SMS. Mitgeliefert wird keines.
 - **Patient erinnern:** Steht unter „Zu tun“ eine Kontrolle („in 6 Monaten“, „jährlich“), ist daneben „Patient erinnern“ mit Anlass und Datum vorbelegt, dazu die Stelle
   wörtlich aus dem Brief. Vorgemerkt wird erst mit „Vormerken“, nie von selbst; „Rückgängig“ steht am Dokument. Auch ohne Vorschlag unter „Mehr“, ebenso beim Vidieren und in „Neu für Sie“. Braucht einen sicher
   zugeordneten Patienten; verschickt wird erst im Recall (Praxis → Recall) und nur mit Einwilligung.

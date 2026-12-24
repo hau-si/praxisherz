@@ -20,10 +20,10 @@ final class Karte {
             $darf = $r['eingang'] || ($d['status'] === 'arzt' && Vertretung::sieht($login, (string)$d['arzt']));
             // E-Mails im Eingang stehen schon als Anliegen im Telefon
             if (!$darf || ((int)$d['mail_ordner'] > 0 && $d['status'] !== 'arzt')) continue;
-            $was = ['facharzt' => 'Facharztbrief', 'krankenhaus' => 'Krankenhausbrief', 'pflegeheim' => 'Anfrage vom Pflegeheim', 'pflegedienst' => 'Schreiben vom Pflegedienst', 'labor' => 'Laborbericht'][$d['art']] ?? 'Dokument';
+            $was = ['facharzt' => 'Facharztbrief', 'krankenhaus' => 'Krankenhausbrief', 'pflegeheim' => 'Anfrage vom Pflegeheim', 'pflegedienst' => 'Schreiben vom Pflegedienst', 'labor' => 'Laborbericht', 'anfrage' => 'Anfrage von Kasse oder Amt'][$d['art']] ?? 'Dokument';
             $out[] = \PraxisherzKarte::zeile($was . ($d['status'] === 'arzt' ? ' beim Arzt' : ' im Posteingang') . ', ' . \PraxisherzKarte::wann((int)$d['eingang']),
-                dk_basis() . ($r['eingang'] ? '/?id=' : '/vidieren?id=') . $id, 'dokument', (int)$d['dringend'] ? 'err' : ($d['wieder'] === $heute ? 'warn' : ''),
-                (['facharzt' => 'Brief', 'krankenhaus' => 'Brief', 'pflegeheim' => 'Pflegeheim', 'pflegedienst' => 'Pflegedienst', 'labor' => 'Labor'][$d['art']] ?? 'Dokument') . ($d['status'] === 'arzt' ? ' beim Arzt' : ' ' . \PraxisherzKarte::wannKurz((int)$d['eingang'])));
+                dk_basis() . ($r['eingang'] ? '/?id=' : '/vidieren?id=') . $id, 'dokument', (int)$d['dringend'] ? 'err' : ((Frist::laeuft($d) ? Frist::stufe((string)$d['frist']) : '') ?: ($d['wieder'] === $heute ? 'warn' : '')),
+                (['facharzt' => 'Brief', 'krankenhaus' => 'Brief', 'pflegeheim' => 'Pflegeheim', 'pflegedienst' => 'Pflegedienst', 'labor' => 'Labor', 'anfrage' => 'Anfrage'][$d['art']] ?? 'Dokument') . ($d['status'] === 'arzt' ? ' beim Arzt' : ' ' . \PraxisherzKarte::wannKurz((int)$d['eingang'])));
         }
         $auf = array_values(array_filter(Dokumente::aufgabenOffen($login), static fn(array $a): bool => isset($meine[(int)$a['dokument']]) && (string)$a['dokument'] !== $vorgang));
         foreach ($auf as $a) $out[] = \PraxisherzKarte::zeile('Aufgabe: ' . mb_strimwidth((string)$a['text'], 0, 60, '…'), dk_basis() . ($r['eingang'] ? '/?id=' : '/vidieren?id=') . (int)$a['dokument'],

@@ -9,7 +9,7 @@ namespace PraxisherzDokumente;
 final class Dokumente {
     public const QUELLEN = ['fax' => 'Fax', 'scan' => 'Scan', 'upload' => 'Hochgeladen', 'foto' => 'Foto', 'email' => 'E-Mail', 'kim' => 'KIM', 'mail' => 'E-Mail-Nachricht'];
     /** Arten, die die KI unterscheidet (Wunsch des Nutzers: Facharztbrief, Krankenhausbrief, Anfrage vom Pflegeheim, Pflegedienst, Laborbericht, Werbung); alles andere „Sonstiges“. */
-    public const ARTEN = ['facharzt' => 'Facharztbrief', 'krankenhaus' => 'Krankenhausbrief', 'pflegeheim' => 'Anfrage Pflegeheim', 'pflegedienst' => 'Pflegedienst', 'labor' => 'Laborbericht', 'werbung' => 'Werbung', 'sonstiges' => 'Sonstiges'];
+    public const ARTEN = ['facharzt' => 'Facharztbrief', 'krankenhaus' => 'Krankenhausbrief', 'pflegeheim' => 'Anfrage Pflegeheim', 'pflegedienst' => 'Pflegedienst', 'labor' => 'Laborbericht', 'anfrage' => 'Anfrage Kasse oder Amt', 'werbung' => 'Werbung', 'sonstiges' => 'Sonstiges'];
     public const OFFEN = ['neu', 'lesen', 'offen', 'vidiert'];
     public const MAX_PDF = 30 * 1024 * 1024;
     public const PAPIERKORB_TAGE = 7;
@@ -139,7 +139,7 @@ final class Dokumente {
      */
     public static function liste(string $bereich, string $suche = '', string $login = '', int $max = 300, array $filter = [], bool $alt = false): array {
         // Eine Suche oder ein Filter gilt für alle Bereiche außer dem Papierkorb (dort nur, wenn man im Papierkorb sucht).
-        if (($suche !== '' || $filter) && in_array($bereich, ['offen', 'spaeter', 'arzt', 'erledigt'], true)) $bereich = 'alle';
+        if (($suche !== '' || $filter) && in_array($bereich, ['offen', 'spaeter', 'arzt', 'frist', 'erledigt'], true)) $bereich = 'alle';
         [$wo, $werte] = self::bedingung($bereich, $login);
         foreach (array_slice(preg_split('/\s+/u', trim($suche), -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 6) as $wort) {
             $wo .= " AND (p_nachname || ' ' || p_vorname || ' ' || absender || ' ' || betreff || ' ' || titel_hand || ' ' || zusammenfassung || ' ' || p_nummer || ' ' || text) LIKE ? ESCAPE '\\'";
@@ -150,10 +150,10 @@ final class Dokumente {
         if ((int)($filter['tage'] ?? 0) > 0) { $wo .= ' AND eingang > ?'; $werte[] = time() - (int)$filter['tage'] * 86400; }
         $oben = $bereich === 'vidieren' ? 'dringend = 1' : "dringend = 1 AND status != 'erledigt'";
         // Unter „Offen“ danach, was mit einem Auftrag von der Ärztin, dem Arzt zurück ist
-        $ordnung = in_array($bereich, ['erledigt', 'papierkorb'], true) ? 'geaendert DESC' : ($bereich === 'spaeter' ? 'wieder, eingang DESC' : null) ?? "CASE WHEN ($oben) OR (wieder != '' AND wieder <= '" . date('Y-m-d') . "' AND status IN ('offen','vidiert')) THEN 0"
+        $ordnung = in_array($bereich, ['erledigt', 'papierkorb'], true) ? 'geaendert DESC' : (['spaeter' => 'wieder, eingang DESC', 'frist' => Frist::ORDNUNG][$bereich] ?? null) ?? "CASE WHEN ($oben) OR (wieder != '' AND wieder <= '" . date('Y-m-d') . "' AND status IN ('offen','vidiert')) OR " . Frist::nahSql() . ' THEN 0'
             . ($bereich === 'offen' ? ' WHEN ' . self::vomArztSql() . ' THEN 1' : '') . ' ELSE 2 END, eingang DESC';
         // „Älteste zuerst“ (Wunsch des Nutzers 21.12.2026): Dringendes und fällige Wiedervorlagen bleiben oben, sonst umgekehrte Zeit
-        if ($alt) $ordnung = str_replace(['eingang DESC', 'geaendert DESC'], ['eingang ASC', 'geaendert ASC'], $ordnung);
+        if ($alt && $bereich !== 'frist') $ordnung = str_replace(['eingang DESC', 'geaendert DESC'], ['eingang ASC', 'geaendert ASC'], $ordnung);
         $s = Speicher::pdo()->prepare('SELECT ' . self::spalten() . ', ' . self::vomArztSql() . " AS vom_arzt FROM dokumente WHERE $wo ORDER BY $ordnung, id " . ($alt ? 'ASC' : 'DESC') . " LIMIT " . max(1, min(1000, $max)));
         $s->execute($werte);
         return $s->fetchAll();
@@ -193,6 +193,7 @@ final class Dokumente {
             'offen' => ["mail_ordner = 0 AND status IN ('neu','lesen','offen','vidiert') AND (wieder = '' OR wieder <= ?)", [date('Y-m-d')]],
             'spaeter' => ["mail_ordner = 0 AND status IN ('offen','vidiert') AND wieder > ?", [date('Y-m-d')]],
             'arzt' => ["status = 'arzt'", []],
+            'frist' => [Frist::sql(), []],
             'erledigt' => ["mail_ordner = 0 AND status = 'erledigt'", []],
             'papierkorb' => ["mail_ordner = 0 AND status = 'papierkorb'", []],
             'vidieren' => ["((status = 'arzt' AND (arzt = ? OR arzt = ''" . self::vertretene($login) . ")) OR (" . self::dringendSql() . " AND ? = '1'))", [$login, Speicher::wert('dringend_arzt')]],
@@ -222,6 +223,7 @@ final class Dokumente {
         $s = $pdo->prepare("SELECT COUNT(*) FROM dokumente WHERE $wo");
         $s->execute($werte);
         $z['vidieren'] = (int)$s->fetchColumn();
+        $z['frist'] = (int)$pdo->query('SELECT COUNT(*) FROM dokumente WHERE ' . Frist::sql())->fetchColumn();
         return $z;
     }
 
@@ -267,6 +269,7 @@ final class Dokumente {
         Ki::vorHand($d);
         self::setzen($id, $a);
         Wissen::lernen($d, $a);
+        Frist::nachArt($id);
         if ((int)$d['dringend'] !== $a['dringend']) self::vermerken($id, $wer, $a['dringend'] ? 'Als dringend markiert' : 'Nicht mehr dringend');
         else self::vermerken($id, $wer, 'Angaben geändert');
     }
@@ -433,17 +436,19 @@ final class Dokumente {
     /**
      * „Gesehen“ und dabei gleich Aufgaben geben (Entscheidung des Nutzers 21.12.2026): angetippte Punkte aus „Zu tun“ ($punkte = ihre Nummern), auf
      * Wunsch der eigene Vermerk und ein Knopf der Praxis (Vidierknoepfe, $knopf = Kennung; der getippte Vermerk hängt daran). Was es als Aufgabe schon
-     * gibt, kommt nicht doppelt. Liefert die Nummern der neuen Aufgaben.
+     * gibt, kommt nicht doppelt. $nachricht: Der Knopf schickt dem Patienten gleich eine Nachricht (Mitteilen::beimVidieren); darf sie nicht hinausgehen, wird
+     * daraus die Aufgabe „Patient anrufen“. Liefert die Nummern der neuen Aufgaben.
      * @return list<int>
      */
-    public static function vidierenMitAufgaben(int $id, string $notiz, array $punkte, bool $vermerkAlsAufgabe, array $wer, array $personen, string $knopf = ''): array {
+    public static function vidierenMitAufgaben(int $id, string $notiz, array $punkte, bool $vermerkAlsAufgabe, array $wer, array $personen, string $knopf = '', bool $nachricht = false): array {
         $d = self::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
         $notiz = self::zeile($notiz, 400);
         $bis = '';
         if ($knopf !== '') {
             $b = Vidierknoepfe::eins($knopf) ?? throw new \InvalidArgumentException('Diesen Knopf gibt es nicht mehr. Bitte noch einmal wählen.');
-            $notiz = $b['text'] . ($notiz !== '' ? ' – ' . $notiz : '');
-            $vermerkAlsAufgabe = $vermerkAlsAufgabe || $b['art'] === 'aufgabe';
+            $text = Vidierknoepfe::nachricht($b['art']);
+            if ($text === '' || !$nachricht) $notiz = ($text !== '' ? 'Patient anrufen: ' . Mitteilen::TEXTE[$text] : $b['text']) . ($notiz !== '' ? ' – ' . $notiz : '');
+            $vermerkAlsAufgabe = $vermerkAlsAufgabe || $b['art'] === 'aufgabe' || ($text !== '' && !$nachricht);
             $bis = Vidierknoepfe::bis($b);
         }
         $texte = [];
@@ -583,8 +588,10 @@ final class Dokumente {
     public static function erledigen(int $id, string $wer): void {
         $d = self::eins($id);
         if (!$d || !in_array($d['status'], ['offen', 'vidiert'], true)) throw new \InvalidArgumentException('Dieses Dokument lässt sich gerade nicht erledigen.');
-        self::setzen($id, ['status' => 'erledigt', 'erledigt' => time(), 'erledigt_von' => mb_substr($wer, 0, 80), 'wieder' => '', 'wieder_notiz' => '']);
-        self::vermerken($id, $wer, 'Erledigt');
+        // „Erledigt“ beendet auch die Frist einer Anfrage (der Knopf fragt vorher nach)
+        $frist = Frist::laeuft($d);
+        self::setzen($id, ['status' => 'erledigt', 'erledigt' => time(), 'erledigt_von' => mb_substr($wer, 0, 80), 'wieder' => '', 'wieder_notiz' => ''] + ($frist ? ['beantwortet' => time(), 'beantwortet_von' => mb_substr($wer, 0, 80)] : []));
+        self::vermerken($id, $wer, $frist ? 'Beantwortet und erledigt (Frist ' . self::datumText((string)$d['frist']) . ')' : 'Erledigt');
     }
 
     public static function oeffnen(int $id, string $wer): void {
@@ -638,22 +645,25 @@ final class Dokumente {
         foreach ($s->fetchAll() as $d) { self::entfernen($d); $n++; }
         $tage = (int)Speicher::wert('aufbewahren');
         if ($tage > 0) {
-            $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE mail_ordner = 0 AND status = 'erledigt' AND erledigt > 0 AND erledigt < ? AND NOT (? = '1' AND " . self::dringendSql() . ") AND NOT EXISTS (SELECT 1 FROM aufgaben a WHERE a.dokument = dokumente.id AND a.erledigt = 0)");
+            $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE mail_ordner = 0 AND status = 'erledigt' AND erledigt > 0 AND erledigt < ? AND NOT (? = '1' AND " . self::dringendSql() . ") AND NOT (frist != '' AND beantwortet = 0) AND NOT EXISTS (SELECT 1 FROM aufgaben a WHERE a.dokument = dokumente.id AND a.erledigt = 0)");
             $s->execute([$jetzt - $tage * 86400, Speicher::wert('dringend_arzt')]);
             foreach ($s->fetchAll() as $d) { self::entfernen($d); $n++; }
         }
         return $n;
     }
 
+    /** Offene Aufgabe oder laufende Frist: „Mehrere erledigen“ lässt es liegen. */
+    public static function haelt(int $id): bool { return self::aufgabeOffen($id) || (($d = self::eins($id)) !== null && Frist::laeuft($d)); }
+
     /**
      * Mehrere Dokumente auf einmal erledigen oder in den Papierkorb legen (höchstens 100). Was gerade nicht geht, bleibt. Liefert die Anzahl; $offen nennt
-     * die Dokumente, die wegen einer offenen Aufgabe nicht erledigt wurden.
+     * die Dokumente, die wegen einer offenen Aufgabe oder einer laufenden Frist nicht erledigt wurden.
      */
     public static function stapel(array $ids, string $was, string $wer, array &$offen = []): int {
         if (!in_array($was, ['erledigen', 'papierkorb'], true)) throw new \InvalidArgumentException('Unbekannte Aktion.');
         $n = 0;
         foreach (array_slice(array_unique(array_map('intval', $ids)), 0, 100) as $id) {
-            if ($was === 'erledigen' && self::aufgabeOffen($id)) { $offen[] = $id; continue; }
+            if ($was === 'erledigen' && self::haelt($id)) { $offen[] = $id; continue; }
             try { $was === 'erledigen' ? self::erledigen($id, $wer) : self::inPapierkorb($id, $wer); $n++; } catch (\InvalidArgumentException) { /* liegt z. B. beim Arzt */ }
         }
         if ($n === 0 && !$offen) throw new \InvalidArgumentException('Keines der gewählten Dokumente ließ sich ' . ($was === 'erledigen' ? 'erledigen' : 'in den Papierkorb legen') . '.');
@@ -852,6 +862,14 @@ final class Dokumente {
                 'marke' => '', 'stufe' => 'warn', 'zahl' => 0, 'link' => $base . '/aufgaben#vergeben'];
         }
         if ($r['eingang'] || $r['vidieren']) {
+            // Fristen von Anfragen: ab drei Praxistagen vorher; wer nur vidiert, sieht die, die bei ihm liegen
+            $f = Frist::zahlen($r['eingang'] ? null : array_map(static fn(array $x): int => (int)$x['id'], self::liste('vidieren', '', $login)));
+            if (($n = $f['warn'] + $f['err']) > 0) $h[] = ['titel' => $n === 1 ? '1 Anfrage mit Frist' : $n . ' Anfragen mit Frist', 'text' => 'Kasse, Amt oder Versicherung wartet auf eine Antwort',
+                'marke' => $f['err'] > 0 ? $f['err'] . ' heute oder vorbei' : '', 'stufe' => $f['err'] > 0 ? 'err' : 'warn', 'zahl' => 0, 'link' => $base . ($r['eingang'] ? '/?bereich=frist' : '/vidieren')];
+            if ($r['eingang'] && ($m = Mitteilen::gescheitert())) $h[] = ['titel' => count($m) === 1 ? '1 Nachricht an einen Patienten nicht verschickt' : count($m) . ' Nachrichten an Patienten nicht verschickt', 'text' => 'Befund mitteilen: bitte anrufen oder noch einmal senden',
+                'marke' => '', 'stufe' => 'err', 'zahl' => 0, 'link' => $base . '/?id=' . $m[0]];
+            $mb = Merkblatt::gescheitert();
+            if ($mb) $h[] = ['titel' => count($mb) === 1 ? '1 Merkblatt nicht verschickt' : count($mb) . ' Merkblätter nicht verschickt', 'text' => 'Bitte noch einmal geben', 'marke' => '', 'stufe' => 'err', 'zahl' => 0, 'link' => $base . '/merkblaetter'];
             $spaet = Wissen::dringendUeberfaellig();
             if ($spaet > 0) $h[] = ['titel' => $spaet === 1 ? '1 dringendes Dokument wartet zu lange' : $spaet . ' dringende Dokumente warten zu lange', 'text' => 'Seit mehr als ' . Wissen::dringendStunden() . ' Stunden von keiner Ärztin und keinem Arzt gesehen',
                 'marke' => '', 'stufe' => 'err', 'zahl' => 0, 'link' => $base . ($r['vidieren'] ? '/vidieren' : '/')];

@@ -395,7 +395,7 @@ final class PraxisherzModul {
     }
 
     /**
-     * Fester Begleittext (Texte::FEST: rechnung_mail, dokument_mail, fragebogen_sms, fragebogen_mail) mit eingesetzten Werten. Wird er dabei länger, als der Weg
+     * Fester Begleittext (Texte::FEST: rechnung_mail, dokument_mail, fragebogen_sms, befund_termin …) mit eingesetzten Werten. Wird er dabei länger, als der Weg
      * erlaubt (SMS 320 Zeichen), gilt die mitgelieferte Fassung – verschicken geht vor. @return array{betreff:string,text:string}
      */
     public function festerText(string $id, array $werte = []): array {

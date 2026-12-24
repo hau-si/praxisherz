@@ -631,6 +631,7 @@ final class Faxen {
     /** Warum bliebe ein Dokument nach dem Faxen trotz „danach erledigt“ offen? '' = es würde erledigt. */
     public static function bleibtOffen(array $d): string {
         if (Dokumente::dringendOffen($d)) return 'es ist dringend und noch nicht ärztlich gesehen';
+        if (Frist::laeuft($d)) return 'es hat eine Frist und ist noch nicht als beantwortet vermerkt';
         return Dokumente::aufgabeOffen((int)$d['id']) ? 'eine Aufgabe ist noch offen' : '';
     }
 

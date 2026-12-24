@@ -797,3 +797,64 @@ html.dk-lesen .dk-lesekopf p.error { position: fixed; left: 16px; right: 16px; b
 .dk-kzeile:has(option[value=vermerk]:checked) .dk-kfrist { visibility: hidden; }
 .dk .dk-kfrist input { width: 64px !important; margin: 0; }
 @media (max-width: 760px) { .dk-kzeile { flex-wrap: wrap; padding: 8px 0; border-top: 1px solid #e3ebe8; } .dk .dk-kzeile > input[name="text[]"] { flex-basis: calc(100% - 48px); } }
+
+/* Anfragen mit Frist, Befund mitteilen, Merkblätter (24.12.2026) */
+.dk-hin.dk-frist { background: #f1f5f4; flex-wrap: wrap; }
+.dk-hin.dk-frist.warn, .dk-hin.dk-frist.frage { background: #fff8e6; }
+.dk-hin.dk-frist.err { background: #fbeeea; color: #7f1d1d; }
+.dk-hin.dk-frist.fertig, .dk-hin.dk-mitgeteilt { background: #e5f3ed; }
+.dk .dk-hin.dk-frist > span { flex: 1 1 220px; }
+.dk .dk-hin.dk-frist .button { margin: 0; }
+.dk-frist q { display: block; margin-top: 2px; font-size: 13px; }
+.dk .dk-frist .dk-fristpruef { display: block; margin-left: 0; }
+.dk .dk-hin form.dk-fristwahl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 0 1 auto; }
+.dk-fristwahl .vg-chips { margin: 0; }
+.dk-fristtag { display: inline-flex; align-items: center; gap: 6px; }
+.dk .dk-fristtag input { width: 150px; margin: 0; }
+.dk-fristmehr > summary { cursor: pointer; font-size: 14px; color: #315f53; }
+.dk-fristmehr[open] { flex-basis: 100%; }
+.dk-fristmehr > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0 2px; }
+.dk-aktfeld h3 { margin: 0 0 8px; font-size: 16px; }
+.dk-mtfeld > .dk-aktfeld { width: min(520px, 100%); box-sizing: border-box; }
+.dk-mtkopf { margin: 0 0 8px; font-size: 14px; overflow-wrap: anywhere; }
+.dk .dk-aktfeld form.dk-mtform { align-items: stretch; margin: 0 0 8px; }
+.dk .dk-mtform button.dk-mt { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin: 0; padding: 8px 12px; text-align: left; white-space: normal; background: #ffffff; color: #203c43; border: 1px solid #dce5e2; border-radius: 10px; }
+.dk .dk-mtform button.dk-mt:hover { background: #eef4f1; }
+.dk-mt > span { flex: 1; min-width: 0; }
+.dk-mt strong, .dk-mt small { display: block; }
+.dk-mt strong { font-size: 14px; font-weight: 600; }
+.dk-mt small { font-size: 13px; font-weight: 400; color: #5c6e69; }
+.dk-mt svg { width: 18px; height: 18px; flex: none; }
+.dk-mtfeld .dk-unter > div { padding-left: 10px; }
+.dk-mtreihe { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; flex-basis: 100%; grid-column: 1 / -1; }
+.dk .dk-schnell .dk-mtknopf { width: 100%; padding: 8px 12px; text-align: left; white-space: normal; justify-content: flex-start; }
+.dk-mtknopf > span { min-width: 0; }
+.dk-schnell .dk-mtknopf small { display: block; }
+.dk-lesekopf > .dk-schnell > .dk-mtreihe { flex-basis: auto; }
+.dk-mbpatient { margin: 0 0 16px; }
+.dk-mbpatient .dk-klein svg { width: 16px; height: 16px; vertical-align: -3px; }
+.dk-mbfehler { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.dk-mbfehler > span { flex: 1 1 260px; }
+.dk-mbliste { position: relative; }
+.dk-mbliste > .dk-klein { margin: 0 0 12px; }
+.dk-mbsuche { width: 100%; max-width: 420px; }
+.dk-mbs { list-style: none; margin: 0; padding: 0; }
+.dk-mb { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 0; border-top: 1px solid #dce5e2; }
+.dk-mb[hidden] { display: none; }
+.dk-mb form.inline { margin: 0; }
+.dk-mbname { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.dk-mbname a { font-weight: 600; }
+.dk-mbname small { display: block; font-size: 13px; color: #5c6e69; }
+.dk-mbknoepfe { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+.dk .dk-mbknoepfe .button { margin: 0; }
+.dk .dk-mbstern.an svg { color: #d99a00; }
+.dk-mbform { flex-basis: 100%; padding: 4px 0 8px; }
+.dk-mbform form { display: grid; gap: 10px; max-width: 560px; margin: 0 0 12px; }
+.dk-mbform form .button { justify-self: start; }
+@media (max-width: 760px) { .dk-mbknoepfe { flex-basis: 100%; justify-content: flex-end; } }
+/* Lesemodus auf Handy und Tablet: „Patient informieren …“ mit dem ganzen Text steht nach der letzten Seite (mitteilenLesen), nicht in der schmalen Leiste */
+.dk .dk-mtlesen { display: none; }
+@media (max-width: 1100px) { html.dk-lesen .dk-lesekopf > .dk-schnell > .dk-mtreihe { display: none; } html.dk-lesen .dk .dk-mtlesen { display: block; padding: 14px 0 0; } }
+.dk label.dk-mbneu { display: inline-flex; align-items: center; gap: 8px; width: auto; padding: 8px 13px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; color: #16503f; font-size: 14px; font-weight: 600; cursor: pointer; }
+.dk label.dk-mbneu:hover { background: #eef4f1; }
+.dk-mbneu svg { width: 18px; height: 18px; }

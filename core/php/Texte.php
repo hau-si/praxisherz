@@ -78,9 +78,13 @@ final class Texte {
      */
     public const NEU = ['m0000008', 'm0000009', 'm0000010', 'm0000011'];
 
+    /** Gemeinsames der vier Nachrichten „Befund mitteilen“; dieselbe Nachricht geht als SMS oder als E-Mail hinaus, deshalb gilt die Grenze der SMS. */
+    private const BEFUND = ['modul' => 'dokumente', 'ort' => 'Dokumente', 'weg' => 'sms', 'laengen' => ['praxis' => 60, 'praxis_telefon' => 25, 'praxis_telefon_satz' => 28], 'betreff' => '',
+        'platzhalter' => ['praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis'], 'pflicht' => [], 'hinweis' => 'Bitte keine Werte, Diagnosen oder Namen hineinschreiben: Die Nachricht ist unverschlüsselt, und jeder am Handy kann sie lesen.'];
+
     /**
      * Feste Begleittexte beim Versand aus einem Modul: nicht löschbar, Weg und Ort stehen fest. „pflicht“ = Platzhalter, ohne die die Nachricht
-     * unbrauchbar wäre, „laengen“ = Höchstlänge eingesetzter Werte (die Grenze gilt für den fertigen Text), „einmal“ = höchstens einmal erlaubt. Absichtlich gibt es keinen Platzhalter für Anrede und Name des Patienten und für Titel oder Inhalt eines Dokuments (E-Mail und SMS sind unverschlüsselt).
+     * unbrauchbar wäre, „laengen“ = Höchstlänge eingesetzter Werte (die Grenze gilt für den fertigen Text), „einmal“ = höchstens einmal erlaubt, „hinweis“ = Satz über dem Textfeld. Absichtlich gibt es keinen Platzhalter für Anrede und Name des Patienten und für Titel oder Inhalt eines Dokuments (E-Mail und SMS sind unverschlüsselt).
      */
     public const FEST = [
         'rechnung_mail' => ['titel' => 'Rechnung im Anhang', 'modul' => 'kasse', 'ort' => 'Kasse', 'weg' => 'mail', 'betreff' => 'Ihre Rechnung',
@@ -95,6 +99,16 @@ final class Texte {
         'fragebogen_mail' => ['titel' => 'Einladung zum Fragebogen (E-Mail)', 'modul' => 'fragebogen', 'ort' => 'Fragebogen', 'weg' => 'mail', 'betreff' => 'Fragebogen von {{praxis}}',
             'text' => "Guten Tag,\n\nbitte füllen Sie vor Ihrem Termin {{fragebogen}} aus:\n\n{{link}}\n\nDer Link gilt bis zum {{gueltig_bis}} und nur einmal. Zur Sicherheit werden Sie nach Ihrem Geburtsdatum gefragt. Ihre Angaben werden auf Ihrem Gerät verschlüsselt; nur die Praxis kann sie lesen.",
             'platzhalter' => ['link' => 'Link zum Fragebogen', 'fragebogen' => '„den Fragebogen …“ mit dem Namen des Bogens', 'gueltig_bis' => 'letzter Tag, an dem der Link gilt', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis'], 'pflicht' => ['link']],
+        // Befund mitteilen (Modul Dokumente): keine Platzhalter für Anrede, Name, Art oder Inhalt des Befunds; am Dokument lässt sich nichts dazuschreiben
+        'befund_unauffaellig' => ['titel' => 'Befund: unauffällig', 'text' => 'Guten Tag, Ihr Befund liegt uns vor und ist unauffällig. Sie müssen nichts weiter tun. Ihre {{praxis}}'] + self::BEFUND,
+        'befund_termin' => ['titel' => 'Befund: bitte Termin vereinbaren', 'text' => 'Guten Tag, Ihr Befund liegt uns vor. Bitte vereinbaren Sie einen Termin zur Besprechung{{praxis_telefon_satz}}. Ihre {{praxis}}'] + self::BEFUND,
+        'befund_anrufen' => ['titel' => 'Befund: bitte anrufen', 'text' => 'Guten Tag, bitte rufen Sie uns in der Praxis an{{praxis_telefon_satz}}. Ihre {{praxis}}'] + self::BEFUND,
+        'befund_bereit' => ['titel' => 'Befund: Rezept oder Änderung liegt bereit', 'text' => 'Guten Tag, Ihr Rezept oder Ihre Änderung liegt in der Praxis für Sie bereit. Ihre {{praxis}}'] + self::BEFUND,
+        'merkblatt_mail' => ['titel' => 'Merkblatt im Anhang', 'modul' => 'dokumente', 'ort' => 'Dokumente', 'weg' => 'mail', 'betreff' => 'Informationen Ihrer Praxis',
+            'text' => "Guten Tag,\n\nim Anhang finden Sie Informationen aus unserer Praxis.\n\nBitte antworten Sie nicht auf diese E-Mail mit Gesundheitsangaben; rufen Sie uns bei Fragen an.",
+            'platzhalter' => ['praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis'], 'pflicht' => [], 'hinweis' => 'Bitte nicht nennen, um welches Merkblatt es geht.'],
+        'merkblatt_sms' => ['titel' => 'Link zum Merkblatt', 'modul' => 'dokumente', 'ort' => 'Dokumente', 'weg' => 'sms', 'laengen' => ['praxis' => 60, 'praxis_telefon' => 25, 'link' => 200], 'einmal' => ['link'], 'betreff' => '',
+            'text' => '{{praxis}}: Informationen für Sie: {{link}}', 'platzhalter' => ['link' => 'Link des Merkblatts', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis'], 'pflicht' => ['link']],
     ];
 
     private const SCHLUESSEL = 'praxis.texte';
@@ -234,7 +248,7 @@ final class Texte {
         $f = self::FEST[$id] ?? throw new Problem('Diesen Text gibt es nicht.', 404);
         $betreff = trim((string)preg_replace('/\s+/u', ' ', $betreff));
         $text = self::text($text);
-        $erlaubt = array_keys($f['platzhalter']);
+        $erlaubt = [...array_keys($f['platzhalter']), ...self::VERSTECKT];
         self::pruefen($f['titel'], $text, self::ZEICHEN[$f['weg']], $erlaubt, 'gibt es hier nicht (diese Nachricht nennt aus Datenschutz weder Namen noch Anliegen).');
         foreach ($f['einmal'] ?? [] as $p) if (preg_match_all('/\{\{\s*' . $p . '\s*\}\}/', $text) > 1) throw new Problem('„' . $f['titel'] . '“: {{' . $p . '}} darf nur einmal vorkommen.', 422);
         if (isset($f['laengen']) && ($n = mb_strlen(self::einsetzen($text, array_map(static fn(int $l): string => str_repeat('x', $l), $f['laengen'])))) > self::ZEICHEN[$f['weg']])

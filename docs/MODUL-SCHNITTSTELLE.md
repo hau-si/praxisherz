@@ -220,7 +220,7 @@ $k->darfTexte() ? PraxisherzModul::texteAdresse($t['id']) : '';            // Ad
 ```
 
 - Ein Text: `id`, `titel`, `text`, `art` (`alle|rezept|ueberweisung|termin|rueckruf|sonstiges|email`), `wege` (Liste aus `sms|mail|fax`), `orte` (Liste aus `telefon|dokumente|karte`).
-- Feste Begleittexte (`Texte::FEST`): `rechnung_mail` (Kasse), `dokument_mail` (Dokumente), `fragebogen_sms`, `fragebogen_mail` (Fragebogen). Pflicht-Platzhalter wie `{{link}}`
+- Feste Begleittexte (`Texte::FEST`): `rechnung_mail` (Kasse), `dokument_mail` (Dokumente), `fragebogen_sms`, `fragebogen_mail` (Fragebogen), `befund_unauffaellig|termin|anrufen|bereit` und `merkblatt_mail|merkblatt_sms` (Dokumente; `pflicht` darf leer sein, `hinweis` = Satz über dem Textfeld). Pflicht-Platzhalter wie `{{link}}`
   oder `{{passwort}}` lassen sich nicht wegspeichern.
   Bei SMS prüft das Speichern die Länge mit den längsten eingesetzten Werten (`laengen`), `einmal` erlaubt einen Platzhalter nur einmal; passt der fertige Text trotzdem nicht, nimmt `festerText()` die Vorgabe,
   nie einen abgeschnittenen Link. Jeder Platzhalter braucht Beschriftung und Beispiel in `Texte::BEISPIELE` (Knopf und Vorschau). **Neuer Begleittext an Patienten ⇒ dort eintragen**; neuer Ort zum Anklicken ⇒ `Texte::ORTE`.
@@ -483,7 +483,7 @@ Das Modul gibt der Karte nur mit:
 |---|---|
 | `nummer`, `geburtsdatum` | Patientennummer bzw. Name **und** Geburtsdatum; ohne beides bleibt die Karte, wie sie ist |
 | `vorgang` | Kennung des gerade geöffneten Vorgangs; das eigene Modul nennt ihn nicht noch einmal |
-| `ohne` | Teile, die die Seite schon hat: `anrufen`, `sms`, `offen`, `einwilligung`, `rechnung` |
+| `ohne` | Teile, die die Seite schon hat: `anrufen`, `sms`, `offen`, `einwilligung`, `rechnung`, `merkblatt` |
 | `sicher` = `false` | Patient nur vermutet (z. B. Vorschlag der KI): nichts ergänzen |
 | `wohnt` | Der Vorgang kommt aus einem Pflegeheim des Verzeichnisses: `{heim (rid), bereich (bid oder 0), text}`. Steht beim Patienten noch kein Heim, fragt die Karte „Wohnt in …?“ mit „Übernehmen“ (Schritt `heim` der Basis); nie von selbst, nie über ein eingetragenes Heim |
 
@@ -514,6 +514,8 @@ Schritt `telefon` merkt die Wahl; `telefone_link` = Adresse der Einstellung im e
 Nummer, Texte mit gefüllten Platzhaltern) und `ohne` (warum ein Knopf fehlt: {anrufen: `nummer`, sms: `handy`|`verbindung`}; die Karte zeigt dann den direkten Weg dorthin),
 Signatur und Fragebogen `datenschutz` ({stufe, marke, kurz, text, seit, quelle, ansehen, anfragen, widerrufen, zeit, ende}; `zeit` = Unterschrift, `ende` = letzter Widerruf, Unix-Zeit, 0 = keiner). Die Karte
 zeigt die neuere gültige Unterschrift; ein Widerruf gilt für alle davor, auch die des anderen Moduls (Austausch unten). Ein Modul liefert das Feld nur, wenn `PraxisherzKarte::DATENSCHUTZ_MEHRERE` da ist
+`merkblaetter` (nur Dokumente, „Merkblatt geben“: `druck` ja/nein, `mail` und `sms` je `{an, frage, grund}` – ohne `an` gibt es den Weg nicht, `frage` = Rückfrage davor –, `alle` = Seite im Modul,
+`liste` = `[{id, name, suche, stern, link, pdf}]`; Schritte `merkblatt` {merkblatt, weg druck/mail/sms, gefragt} und `merkblatt-zurueck` {kennung}).
 (ältere Karten kennen nur eine Quelle). Schritte (Telefon `sms`, Signatur und Fragebogen `widerrufen`) über den vierten Parameter; sie kommen mit `aktion` an dieselbe Route.
 Die Handynummer schickt der Browser nie, nur die Kennung; gesendet wird an die Nummer im Verzeichnis. Nummern gibt es nur mit den Rechten `patienten` **und** `waehlen` bzw. `vorgaenge`.
 Jede SMS trägt `sendung` (32 Hex-Zeichen): Kommt dieselbe Sendung noch einmal, weil die Antwort verloren ging, meldet das Modul Erfolg und verschickt nichts. Scheitern die weiteren Felder nach

@@ -146,14 +146,14 @@ final class Erinnern {
     }
 
     /** Sätze des Briefs; Zeilenumbrüche und Trennungen aus der Texterkennung sind weg, Abkürzungen („Mo.“, „ca.“) trennen nicht. @return list<string> */
-    private static function saetze(string $text): array {
+    public static function saetze(string $text): array {
         $text = (string)preg_replace('/(\p{Ll})-\s*\n\s*(\p{Ll})/u', '$1$2', mb_substr($text, 0, 60000));
         $text = trim((string)preg_replace(['/\n\s*\n/', '/[ \t]*\n[ \t]*/', '/[ \t]+/'], ["\x01", ' ', ' '], str_replace("\r", '', $text)));
         return array_values(array_filter(array_map('trim', preg_split('/\x01|(?<=[.!?])(?<!\bca\.|\bMo\.|\bMon\.|\bWo\.|\bDr\.|\bz\.|\bB\.|\bNr\.|\d\.)\s+(?=[\p{Lu}\d„•-])|\s+(?=[•▪])/u', $text) ?: []), static fn($s) => $s !== ''));
     }
 
     /** Höchstens rund 220 Zeichen um die Zeitangabe herum. */
-    private static function kuerzen(string $s, array $f): string {
+    public static function kuerzen(string $s, array $f): string {
         if (mb_strlen($s) <= 220) return $s;
         $davor = mb_substr(substr($s, 0, $f['wo']), -130); $danach = mb_substr(substr($s, $f['wo'] + $f['lang']), 0, 70);
         return (strlen($davor) < $f['wo'] ? '… ' : '') . trim($davor . substr($s, $f['wo'], $f['lang']) . $danach) . (strlen($s) > $f['wo'] + $f['lang'] + strlen($danach) ? ' …' : '');

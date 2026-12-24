@@ -3903,6 +3903,9 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     // Bis 900 px (Arbeitsfläche neben der Liste) wäre es neben dem Namen zu voll: Symbole in die Zeile mit dem Offenen
     var platz = karte.clientWidth < 900 && reihe ? reihe : ort;
     if (einw && (einw.parentNode !== platz || platz === kn && kn.firstChild !== einw)) platz.insertBefore(einw, platz === reihe ? (pruef && pruef.parentNode === reihe ? pruef : null) : kn.firstChild);
+    // „Merkblatt geben“ steht bei den runden Knöpfen; neben den Umschaltern der Kasse wäre dort einer zu viel
+    var merk = karte.querySelector('.pk-merkknopf'), eng = tabs && karte.clientWidth < 900 && reihe ? reihe : rufe;
+    if (merk && eng && merk.parentNode !== eng) eng.appendChild(merk);
     if (schmal && kn && kn.classList.contains('pk-zusatz') && !kn.children.length) kn.remove();
   }
   var breite = window.ResizeObserver ? new ResizeObserver(function (alle) { alle.forEach(function (e) { if (e.target.phKarte && e.target.classList.contains('schmal') !== (e.target.clientWidth < 600)) platzieren(e.target); }); }) : null;
@@ -4041,6 +4044,70 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     });
     klappen(karte, oeffnen, form, box, feld);
     rufe.appendChild(oeffnen); box.appendChild(form);
+  }
+  /**
+   * „Merkblatt geben“ (Modul Dokumente, Feld merkblaetter): eigene Merkblätter der Praxis, die Favoriten der Person zuerst; je Blatt ein Klick für Drucken,
+   * E-Mail oder SMS (nur mit öffentlichem Link). Fehlt ein Weg, sagt eine Zeile, warum.
+   */
+  function merkblattTeil(karte, k, modul, mb, rufe, box) {
+    var b = rund('dokument', 'Merkblatt geben'), feld = el('div', 'pk-feld pk-merk'); feld.hidden = true;
+    var kopf = el('div', 'pk-sms-kopf'); kopf.appendChild(el('strong', '', 'Merkblatt geben'));
+    if (String(mb.alle || '').indexOf(modul.pfad + '/') === 0) { var a = el('a', '', 'Alle Merkblätter'); a.href = mb.alle; kopf.appendChild(a); }
+    feld.appendChild(kopf);
+    var liste = el('ul', 'pk-merkliste'), stand = el('p', 'pk-stand'), suche = null; stand.setAttribute('role', 'status');
+    if (mb.liste.length > 5) {
+      suche = el('input'); suche.type = 'search'; suche.placeholder = 'Merkblatt suchen'; suche.setAttribute('aria-label', 'Merkblatt suchen');
+      suche.addEventListener('input', function () {
+        var w = suche.value.toLowerCase().split(/\s+/).filter(Boolean);
+        Array.prototype.forEach.call(liste.children, function (li) { li.hidden = !w.every(function (x) { return li.getAttribute('data-suche').indexOf(x) >= 0; }); });
+      });
+      feld.appendChild(suche);
+    }
+    var geben = function (m, weg, knopf0, gefragt) {
+      if (knopf0.disabled) return;
+      knopf0.disabled = true; stand.className = 'pk-stand'; stand.textContent = weg === 'druck' ? 'Wird gedruckt …' : 'Wird verschickt …';
+      var alt = feld.querySelector('.rueck'); if (alt) alt.remove();
+      schicken(modul.pfad + '/patient-karte', { aktion: 'merkblatt', patient: k.wer, merkblatt: m.id, weg: weg, gefragt: gefragt }, modul.csrf, false).then(function (j) {
+        knopf0.disabled = false; stand.className = 'pk-stand gut'; stand.textContent = j.meldung || 'Erledigt.';
+        var r = j.rueckgaengig;
+        if (!r || !r.aktion) return;
+        var zeile = el('div', 'rueck'), zurueck = knopf('secondary mit-icon', 'zurueck', 'Rückgängig'), text = stand.textContent;
+        zeile.appendChild(el('span', '', text)); zeile.appendChild(zurueck); feld.appendChild(zeile); stand.textContent = '';
+        P.rueckZeit(zurueck, r.sekunden, function () { zeile.remove(); stand.textContent = text; });
+        zurueck.addEventListener('click', function () {
+          zurueck.disabled = true;
+          schicken(modul.pfad + '/patient-karte', { aktion: r.aktion, patient: k.wer, kennung: r.kennung }, modul.csrf, false).then(function (z) {
+            zeile.remove(); stand.className = 'pk-stand gut'; stand.textContent = z.meldung || 'Zurückgenommen: Es wurde nichts verschickt.';
+          }, function (f) { zeile.remove(); stand.className = 'pk-stand schlecht'; stand.textContent = f.message; });
+        });
+        zurueck.focus({ preventScroll: true });
+      }, function (f) {
+        var t = f.unklar && weg !== 'druck' ? 'Unklar, ob es verschickt wurde. Bitte gleich noch einmal drücken – es geht nur einmal hinaus.' : f.message;
+        knopf0.disabled = false; stand.className = 'pk-stand schlecht'; stand.textContent = t;
+        if (!feld.isConnected) P.meldung('Merkblatt: ' + t, false);
+      });
+    };
+    mb.liste.forEach(function (m) {
+      var li = el('li'), name = el('a', 'pk-merkname', m.name); li.setAttribute('data-suche', (m.name + ' ' + m.suche).toLowerCase());
+      if (String(m.pdf || '').indexOf(modul.pfad + '/') === 0) { name.href = m.pdf; name.target = '_blank'; name.rel = 'noopener'; name.title = 'Ansehen'; }
+      if (m.stern) name.insertBefore(P.symbol('stern-voll'), name.firstChild);
+      li.appendChild(name);
+      var weg = function (art, symbol, wort, w) {
+        var x = knopf('secondary small mit-icon', symbol, wort); x.title = w && w.an ? wort + ' an ' + w.an : wort; x.setAttribute('aria-label', x.title + ': ' + m.name);
+        if (w && w.frage) x.setAttribute('data-frage', w.frage);
+        x.addEventListener('click', function () { geben(m, art, x, !!(w && w.frage)); });
+        li.appendChild(x);
+      };
+      if (mb.druck) weg('druck', 'drucken', 'Drucken');
+      if (mb.mail && mb.mail.an) weg('mail', 'mail', 'E-Mail', mb.mail);
+      if (m.link && mb.sms && mb.sms.an) weg('sms', 'sms', 'SMS', mb.sms);
+      liste.appendChild(li);
+    });
+    feld.appendChild(liste);
+    var ohne = [mb.druck ? '' : 'Drucken: Es ist kein Bürodrucker zugeordnet.', mb.mail && mb.mail.grund ? 'E-Mail: ' + mb.mail.grund : '', mb.sms && mb.sms.grund && mb.liste.some(function (m) { return m.link; }) ? 'SMS: ' + mb.sms.grund : ''].filter(Boolean).join(' ');
+    if (ohne) feld.appendChild(el('p', 'muted pk-merkohne', ohne));
+    feld.appendChild(stand);
+    b.classList.add('pk-merkknopf'); klappen(karte, b, feld, box, suche); rufe.appendChild(b); box.appendChild(feld);
   }
   /** Kleines Symbol einer Einwilligung: Farbe und Zeichen (✓ ja, ? offen, ✕ nein); das Wort dazu steht im Hinweis und für Vorleseprogramme. */
   function zeichen(a) {
@@ -4522,6 +4589,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       if (hat('sms') && x.j.sms) smsTeil(karte, k, x.m, x.j.sms, rufe, box);
       fehltTeil(k, stand, x.j.ohne, rufe);
     });
+    stand.module.forEach(function (x) { if (hat('merkblatt') && x.j.merkblaetter && (x.j.merkblaetter.liste || []).length) merkblattTeil(karte, k, x.m, x.j.merkblaetter, rufe, box); });
     if (rufe.children.length) reihe.appendChild(rufe);
     platzieren(karte);
     if (hat('einwilligung')) einwilligungTeil(karte, k, stand, box);
