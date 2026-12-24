@@ -78,7 +78,8 @@ $arten = [
     'verzeichnis' => ['patienten.sqlite', 8, 'ALTER TABLE patienten DROP COLUMN geschlecht; DROP TABLE auskunft; DROP TABLE t2med_offen'],
     'recall' => ['recall.sqlite', 2, 'ALTER TABLE sono_offen DROP COLUMN woher'],
     'hausbesuche' => ['hausbesuche.sqlite', 0, 'DROP TABLE besuche; DROP TABLE quellen; DROP TABLE reihenfolge'],
-    'dokumente' => ['dokumente.db', 23, 'DROP TABLE rueck; ALTER TABLE aufgaben DROP COLUMN von_login; ALTER TABLE aufgaben DROP COLUMN bis; ALTER TABLE aufgaben DROP COLUMN weg'],
+    'dokumente' => ['dokumente.db', 24, 'DROP TABLE merkblatt_versand; DROP TABLE merkblatt_favoriten; DROP TABLE merkblaetter; DROP TABLE mitteilungen; '
+        . 'ALTER TABLE dokumente DROP COLUMN frist; ALTER TABLE dokumente DROP COLUMN frist_ki; ALTER TABLE dokumente DROP COLUMN frist_von; ALTER TABLE dokumente DROP COLUMN beantwortet_von; ALTER TABLE dokumente DROP COLUMN frist_zeit; ALTER TABLE dokumente DROP COLUMN beantwortet'],
     'fragebogen' => ['fragebogen.db', 19, 'ALTER TABLE einladungen DROP COLUMN pvs_offen'],
     'homepage' => ['homepage.db', 4, ''],
     'kasse' => ['payments.sqlite', 38, 'ALTER TABLE vertraege DROP COLUMN bis'],

@@ -9,7 +9,7 @@
 - Neues Recht „Hausbesuche“ (Ärzte und MFA von Haus aus). **Haben Sie die Rechte Ihrer Gruppen selbst angepasst, vergeben Sie es bitte von Hand.** Erledigte Besuche werden nach 90 Tagen gelöscht, einstellbar.
 - Ein Eintrag in die T2med-Akte entsteht beim Hausbesuch noch nicht.
 - **Nach dem Update einmal nötig:** `cd ~/praxisherz && git pull && sudo bash installer/install.sh` (geänderter Dienst für Recall und Hausbesuche).
-- Dazu Dokumente 0.1.0-beta.80, Aufgaben 0.1.0-beta.55, Telefon 0.1.0-beta.208. Nichts davon auf der VM geprüft.
+- Dazu Dokumente 0.1.0-beta.80, Aufgaben 0.1.0-beta.55, Kasse 2.3.4-beta.162, Telefon 0.1.0-beta.208. Nichts davon auf der VM geprüft.
 
 ## 0.22.0-beta.480
 

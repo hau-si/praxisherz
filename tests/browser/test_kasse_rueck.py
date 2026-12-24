@@ -395,6 +395,14 @@ class KasseRueckgaengig(unittest.TestCase):
         knoepfe.first.click()   # offene Rückfrage der nächsten Zeile bleibt stehen, wenn die Liste neu geladen wird
         pg.locator('.ks-rueck.fertig', has_text='Testversand übergeben.').wait_for()
         expect(pg.get_by_text('Ja, versenden')).to_be_visible()
+        # Die Liste lädt danach neu. Wer währenddessen die nächste Rückfrage öffnet, behält sie, auch wenn die Antwort erst dann kommt.
+        pg.evaluate("() => { const f = window.fetch; window.fetch = (...a) => f(...a).then(r => new Promise(z => setTimeout(() => z(r), window.phLangsam || 0))); window.phLangsam = 1500; }")
+        with pg.expect_request(lambda r: '"vorgaenge"' in (r.post_data or '')):
+            pg.locator('.ks-frage').get_by_text('Abbrechen').click()
+        knoepfe.first.click()
+        pg.wait_for_timeout(2500)
+        expect(pg.get_by_text('Ja, versenden')).to_be_visible()
+        pg.evaluate('() => { window.phLangsam = 0; }')
         pg.locator('.ks-frage').get_by_text('Abbrechen').click()
         self.assertEqual(self.aktionen(), ['vorgaenge_post'])
         # Anmeldeseite statt Antwort: nicht als „Gesendet“ melden

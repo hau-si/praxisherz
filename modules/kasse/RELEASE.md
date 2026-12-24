@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.162
+
+- **Fehler behoben:** Unter „Vorgänge“ konnte die Rückfrage „Ja, versenden“ verschwinden, wenn sich die Liste im selben Moment neu lud.
+
 ## 2.3.4-beta.161
 
 - **Fehler behoben:** Wer kurz nach dem Öffnen einer Rechnung „Per E-Mail“ wählte und die Adresse tippte, verlor beides, wenn die Karte sich neu aufbaute.

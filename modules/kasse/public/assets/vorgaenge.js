@@ -236,9 +236,14 @@ function zeigen() {
   $('vg-all').hidden = !data.rights.paid;
   if (BUCHEN) buchenAnsicht(rows);
 }
+let geladen = 0;
 async function laden(weiter = false) {   // weiter: nebenbei neu geladen, die Auswahl bleibt
   try {
-    data = BUCHEN ? await api('vorgaenge_buchen') : await api('vorgaenge', {art, date: $('vg-date').value || heute()});
+    const nr = ++geladen, d = BUCHEN ? await api('vorgaenge_buchen') : await api('vorgaenge', {art, date: $('vg-date').value || heute()});
+    // Während des Ladens eine Rückfrage geöffnet: nicht wegzeichnen, danach frisch laden. Inzwischen anders geladen: Das hier ist überholt.
+    while (weiter && nr === geladen && document.querySelector('.ks-frage')) { await new Promise(r => setTimeout(r, 500)); if (nr === geladen && !document.querySelector('.ks-frage')) return laden(true); }
+    if (nr !== geladen) return;
+    data = d;
     auswahl = new Set(weiter ? data.items.filter(r => r.can_done && auswahl.has(r.id)).map(r => r.id) : []); zeigen();
     if ($('vg-buchen-zahl') && data.zahl !== undefined) $('vg-buchen-zahl').textContent = data.zahl;
   }
