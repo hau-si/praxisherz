@@ -5,6 +5,7 @@
 - **Termin direkt am Telefon-Anliegen** (Telefon 0.1.0-beta.213, Kalender 0.1.0-beta.2): ein Klick auf eine der nächsten freien Zeiten vergibt, schickt die SMS und erledigt das Anliegen. Basis, Telefon und Kalender bitte zusammen aktualisieren.
 - Kalender mit Wunschzeit („in 6 Wochen“), großer Ansicht für den Tresen und Terminzettel vom Bondrucker.
 - Für Module: `Praxisherz.modul` nennt Pfad und CSRF-Marke eines anderen Moduls, wenn die angemeldete Person es öffnen darf (`docs/MODUL-SCHNITTSTELLE.md`).
+- Behoben: Schloss sich die Datenbank der Basis im selben Augenblick, konnte eine Seite sehr selten mit „Die Datenbankdatei … ist für den Dienst nicht beschreibbar“ abbrechen.
 - Nicht mit echtem Versand, Bondrucker, T2med und nicht auf der VM geprüft.
 
 ## 0.22.0-beta.486

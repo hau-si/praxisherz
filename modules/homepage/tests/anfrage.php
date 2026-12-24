@@ -458,6 +458,8 @@ $geheimWp = json_decode((string)file_get_contents($optionen), true)['praxisherz_
 $ticketFuer = function () use ($geheimWp): string { $t = (time() - 20) . '.' . bin2hex(random_bytes(8)); return $t . '.' . hash_hmac('sha256', $t, $geheimWp); };
 $sendung = function (string $tk) use ($rezept, $k): array { return ['ticket' => $tk, 'zahl' => rechnen($tk, PRAXISHERZ_ANFRAGE_BITS), 'webseite' => '', 'paket' => im_browser($rezept, Anfragen::schluessel($k)['oeffentlich'])]; };
 // Die Grenze je Anschluss zählt ab hier neu (bisher eine Anfrage von 127.0.0.1 in dieser Stunde): Zeilen der Plätze entfernen.
+// Die Plätze gelten je volle Stunde: Kurz vor dem Wechsel erst die neue abwarten, sonst zählt die Grenze mittendrin von vorn.
+if (3600 - time() % 3600 < 30) sleep(3601 - time() % 3600);
 $o = json_decode((string)file_get_contents($optionen), true);
 foreach (array_keys($o) as $name) if (str_starts_with((string)$name, 'praxisherz_afz_')) unset($o[$name]);
 file_put_contents($optionen, json_encode($o));

@@ -101,6 +101,17 @@ $arten = [
 $speicher = array_map(static fn(string $f): string => basename(dirname($f, 2)), glob(WURZEL . '/modules/*/src/{Speicher,Database}.php', GLOB_BRACE) ?: []);
 check(array_diff($speicher, array_keys($arten)) === [], 'Module ohne diesen Test: ' . implode(', ', array_diff($speicher, array_keys($arten))));
 
+// Schließt gerade ein anderer, verschwinden -wal und -shm zwischen zwei Blicken: Das ist kein Rechtefehler. Eine wirklich gesperrte Datei wird weiter gemeldet.
+require_once WURZEL . '/core/php/bootstrap.php';
+$pruefen = new ReflectionMethod(Praxisherz\Core\Database::class, 'beschreibbar');
+$fluechtig = tmpdir() . '/core.sqlite-wal';
+$p = proc_open([PHP_BINARY, '-r', '$b = microtime(true) + 1.5; while (microtime(true) < $b) { file_put_contents($argv[1], "x"); unlink($argv[1]); }', $fluechtig], [], $r);
+for ($bis = microtime(true) + 1.2, $n = $falsch = 0; microtime(true) < $bis; $n++) if (!$pruefen->invoke(null, $fluechtig)) $falsch++;
+proc_close($p);
+check($n > 100 && $falsch === 0, "Datei verschwindet gerade: $falsch von $n falsch als gesperrt gemeldet");
+touch($fluechtig); chmod($fluechtig, 0400);
+check($pruefen->invoke(null, $fluechtig) === (posix_getuid() === 0), 'wirklich gesperrte Datei wird gemeldet');      // root darf immer
+
 foreach ($arten as $was => [$name, $davor, $rueckbau]) {
     $dir = tmpdir();
     $ok = static fn(array $aus): bool => array_filter($aus, static fn(string $a): bool => !str_starts_with($a, 'ok ')) === [];
