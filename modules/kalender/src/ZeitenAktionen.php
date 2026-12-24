@@ -2,10 +2,11 @@
 declare(strict_types=1);
 namespace PraxisherzKalender;
 
-/** Knöpfe für andere Zeiten, Pausen, unterbesetzt und „In T2med gesperrt“. Form und Regeln: Aktionen::EIGENE. */
+/** Knöpfe für andere Zeiten, Pausen, Höchstzahl, Abgeben, Personen und Geräte, unterbesetzt und „In T2med gesperrt“. Form und Regeln: Aktionen::EIGENE. */
 final class ZeitenAktionen {
     /** Aktion → nötiges Recht. Andere Zeiten an einem Tag trägt ein, wer auch Zeiten sperren darf; online gehen sie erst, wenn jemand mit „einstellen“ sie bestätigt. */
-    public const RECHTE = ['zeitplan-speichern' => 'einstellen', 'zeitplan-loeschen' => 'einstellen', 'art-puffer' => 'einstellen', 'art-hoechstzahl' => 'einstellen', 'art-knapp' => 'einstellen', 't2med-gesperrt' => 'einstellen',
+    public const RECHTE = ['zeitplan-speichern' => 'einstellen', 'zeitplan-loeschen' => 'einstellen', 'art-puffer' => 'einstellen', 'art-hoechstzahl' => 'einstellen', 'art-knapp' => 'einstellen', 'art-abgeben' => 'einstellen', 'art-bedarf' => 'einstellen',
+        'person-speichern' => 'einstellen', 'person-schalten' => 'einstellen', 'person-loeschen' => 'einstellen', 't2med-gesperrt' => 'einstellen',
         'tag-zeiten' => 'kalender', 'tag-wie-immer' => 'kalender', 'tag-besetzung' => 'kalender'];
     /** Aktion → Text für „Rückgängig“ ohne Punkt, mit ihm beginnt die Meldung (Rueckgaengig::merkenEigen) */
     public const RUECK = [];
@@ -32,6 +33,22 @@ final class ZeitenAktionen {
             case 'art-hoechstzahl':
                 Obergrenze::speichern($art, $in);
                 return ['Gespeichert. Vergebene Termine bleiben.', Aktionen::artSeite($art, $in)];
+            case 'art-abgeben':
+                Abgeben::speichern($art, $in);
+                return ['Gespeichert. Vergebene Termine bleiben.', Aktionen::artSeite($art, $in)];
+            case 'art-bedarf':
+                Ressourcen::bedarfSpeichern($k, $art, ...[...self::bedarf($in), !empty($in['je_person'])]);
+                return ['Gespeichert. Vergebene Termine bleiben.' . self::klaeren($k, $vorher), Aktionen::artSeite($art, $in)];
+            case 'person-speichern':
+                $neu = !ctype_digit($f('person'));
+                Ressourcen::speichern($neu ? 0 : (int)$f('person'), $in, array_column($k->personen(), 'login'));
+                return [($neu ? 'Hinzugefügt. Welche Terminart das braucht, wählen Sie dort unter „Wer oder was gebraucht wird“.' : 'Gespeichert.') . self::klaeren($k, $vorher), '/einstellungen#personen'];
+            case 'person-schalten':
+                $n = Ressourcen::schalten((int)$f('person'), $f('an') === '1');
+                return [$f('an') === '1' ? 'Eingeschaltet.' : 'Ausgeschaltet.' . ($n ? ($n === 1 ? ' Ein vergebener Termin dort bleibt.' : ' ' . $n . ' vergebene Termine dort bleiben.') : ''), '/einstellungen#personen'];
+            case 'person-loeschen':
+                Ressourcen::loeschen((int)$f('person'));
+                return ['Eintrag gelöscht.', '/einstellungen#personen'];
             case 't2med-gesperrt':
                 T2medSperre::bestaetigenPosten(array_values(array_filter(is_array($in['posten'] ?? null) ? $in['posten'] : [], 'is_string')), $wer, Oeffnung::paket($k));
                 return ['Gemerkt: in T2med gesperrt.', Zeit::tag($f('von_tag')) !== null ? '/?tag=' . $f('von_tag') : '/einstellungen#zeiten'];
@@ -46,6 +63,12 @@ final class ZeitenAktionen {
                 return ['', '/?tag=' . $am];                                                       // der Streifen sagt es selbst
         }
         throw new \InvalidArgumentException('Unbekannte Aktion.');
+    }
+
+    /** Auswahl unter „Wer oder was gebraucht wird“. @return array{0:list<int>, 1:list<int>} Personen, Räume und Geräte */
+    public static function bedarf(array $in): array {
+        $ids = static fn(string $f): array => array_values(array_map('intval', array_filter(is_array($in[$f] ?? null) ? $in[$f] : [], static fn(mixed $x): bool => is_string($x) && ctype_digit($x) && strlen($x) < 9)));
+        return [$ids('personen'), $ids('dazu')];
     }
 
     /** Angaben aus „Pausen und Luft“; auch für die Vorschau. @return array<string,mixed> */
@@ -64,6 +87,7 @@ final class ZeitenAktionen {
     public static function zurueck(array $in, \Throwable $e): string {
         $f = static fn(string $n): string => is_string($in[$n] ?? null) ? $in[$n] : '';
         if ($f('aktion') === 'tag-zeiten' && Zeit::tag($f('tag')) !== null) return '/?tag=' . $f('tag') . '&andere=1#andere';
+        if (str_starts_with($f('aktion'), 'person-')) return '/einstellungen' . ($f('aktion') === 'person-speichern' ? '?person=' . (ctype_digit($f('person')) ? $f('person') : 'neu') . '#person' : '#personen');
         if (Zeit::tag($f('von_tag')) !== null || !preg_match('/^[a-z0-9]{1,30}$/D', $f('art'))) return '';
         if ($f('aktion') !== 'zeitplan-speichern') return Aktionen::artSeite($f('art'), $in);
         $neu = $f('regel') === 'normal' ? 'ab' : $f('regel');

@@ -90,12 +90,12 @@ final class Wunsch {
     }
 
     /** Freie Zeiten je Tag, erste Tage ab $von in Schrittrichtung. @param list<int> $tage Wochentage, [] = alle @return array<string, list<array<string,mixed>>> */
-    private static function frei(string $art, array $paket, string $von, string $bis, string $haelfte, array $tage, int $ohne, int $hoechstens, int $schritt = 1): array {
+    private static function frei(string $art, array $paket, string $von, string $bis, string $haelfte, array $tage, int $ohne, int $hoechstens, int $schritt = 1, int $person = 0): array {
         $o = [];
         $heute = Zeit::heute();
         for ($t = $von; $schritt > 0 ? $t <= $bis : $t >= $bis; $t = Zeit::plus($t, $schritt)) {
             if ($t < $heute || ($tage && !in_array(Zeit::wochentag($t), $tage, true))) continue;
-            $z = array_values(array_filter(Frei::tag($art, $t, $paket, $ohne)['plaetze'], static fn(array $p): bool => $p['frei'] && ($haelfte === '' || ($haelfte === 'vm') === ($p['uhr'] < '12:00'))));
+            $z = array_values(array_filter(Frei::tag($art, $t, $paket, $ohne, $person)['plaetze'], static fn(array $p): bool => $p['frei'] && ($haelfte === '' || ($haelfte === 'vm') === ($p['uhr'] < '12:00'))));
             if (!$z) continue;
             $o[$t] = $z;
             if (count($o) >= $hoechstens) break;
@@ -107,7 +107,7 @@ final class Wunsch {
      * Alle passenden freien Zeiten. $haelfte und $tage aus den Knöpfen; was im Text steht, geht vor. $ohne = Termin, der verlegt wird (seine eigene Zeit fehlt).
      * @param list<int> $tage @return array{verstanden:string, hinweis:string, fehler:string, beste:int, tage:list<array{tag:string, zeiten:list<array{beginn:int, uhr:string, wann:string}>}>}
      */
-    public static function suchen(string $art, array $paket, string $text, string $haelfte = '', array $tage = [], int $ohne = 0): array {
+    public static function suchen(string $art, array $paket, string $text, string $haelfte = '', array $tage = [], int $ohne = 0, int $person = 0): array {
         $leer = ['verstanden' => '', 'hinweis' => '', 'fehler' => '', 'beste' => 0, 'tage' => []];
         $w = self::lesen($text);
         if ($w === null) return ['fehler' => self::NICHT] + $leer;
@@ -115,7 +115,7 @@ final class Wunsch {
         $tage = $w['tage'] ?: $tage;
         $bald = $w['ziel'] === '';
         $eigen = $ohne ? (int)(Speicher::zeile('SELECT beginn FROM termine WHERE id = ?', [$ohne])['beginn'] ?? 0) : 0;
-        $gut = $bald ? self::frei($art, $paket, $w['von'], Zeit::plus($w['von'], Frei::VORAUS), $haelfte, $tage, $ohne, 5) : self::frei($art, $paket, $w['von'], $w['bis'], $haelfte, $tage, $ohne, 99);
+        $gut = $bald ? self::frei($art, $paket, $w['von'], Zeit::plus($w['von'], Frei::VORAUS), $haelfte, $tage, $ohne, 5, 1, $person) : self::frei($art, $paket, $w['von'], $w['bis'], $haelfte, $tage, $ohne, 99, 1, $person);
         $gut = self::ohneEigene($gut, $eigen);
         $ziel = $bald ? $w['von'] : $w['ziel'];
         $naechste = static function (array $z, int $n) use ($ziel): array {
@@ -132,7 +132,7 @@ final class Wunsch {
         } else {
             // Das Nächstliegende: dieselben Wünsche etwas früher und später, und ohne Wochentag und Tageszeit im gewünschten Zeitraum
             $hinweis = self::nichts($w, $haelfte, $tage);
-            $such = static fn(string $von, string $bis, string $h, array $t, int $n, int $schritt = 1): array => self::ohneEigene(self::frei($art, $paket, $von, $bis, $h, $t, $ohne, $n, $schritt), $eigen);
+            $such = static fn(string $von, string $bis, string $h, array $t, int $n, int $schritt = 1): array => self::ohneEigene(self::frei($art, $paket, $von, $bis, $h, $t, $ohne, $n, $schritt, $person), $eigen);
             $vorher = $bald ? [] : $such(Zeit::plus($w['von'], -1), Zeit::plus($w['von'], -self::UMKREIS), $haelfte, $tage, 2, -1);
             $nachher = $bald ? [] : $such(Zeit::plus($w['bis'], 1), Zeit::plus($w['bis'], self::UMKREIS), $haelfte, $tage, 2);
             $gut = $naechste($vorher + $nachher, 3) + ($haelfte !== '' || $tage ? $naechste($such($w['von'], $bald ? Zeit::plus($w['von'], Frei::VORAUS) : $w['bis'], '', [], $bald ? 3 : 99), 3) : []);

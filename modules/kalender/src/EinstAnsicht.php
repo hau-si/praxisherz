@@ -18,7 +18,7 @@ final class EinstAnsicht extends Ansicht {
             . self::bereich('<details class="fold" id="anlaesse" data-symbol="liste"><summary><h2>Anlässe</h2>', EinstWoerter::anlaesse($arten))
             . self::bereich('<details class="fold" id="woerter" data-symbol="warnung"><summary><h2>Notfall- und Krisenwörter</h2>', EinstWoerter::woerter())
             . self::bereich('<details class="fold" id="gesperrt" data-symbol="schloss"><summary><h2>Gesperrte Zeiten</h2>', SperrAnsicht::bereich())
-            . self::bereich('<details class="fold" id="personen" data-symbol="team"><summary><h2>Personen und Geräte</h2>', ZeitenAnsicht::personen($k))
+            . self::bereich('<details class="fold" id="personen" data-symbol="team"' . (PersonenAnsicht::$offen === '' ? '' : ' open') . '><summary><h2>Personen und Geräte</h2>', PersonenAnsicht::bereich($k))
             . self::bereich('<details class="fold" id="zaehler" data-symbol="flagge"><summary><h2>Verpasste Termine</h2>', ErinnerungAnsicht::verpasst($k))
             . self::bereich('<details class="fold" id="aufbewahrung" data-symbol="archiv"><summary><h2>Aufbewahrung</h2>', self::aufbewahrung()) . '</div>';
     }

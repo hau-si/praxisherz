@@ -325,7 +325,7 @@ $a = $tun(['aktion' => 'art-speichern', 'art' => 'akut', 'mehr' => 'name', 'name
 check(str_ends_with($a['ort'], '#name') && (int)Terminarten::eine('akut')['dauer'] === 5 && (int)Terminarten::eine('akut')['luft'] === 4, 'auch nach einem Fehler');
 $tun($art);
 preg_match_all('/<details class="fold" id="([a-z]+)"[^>]*><summary><h2>([^<]+)<\/h2><span class="muted">([^<]*)</', $e, $m);
-check($m[1] === ['zeiten', 'online', 'erinnerung', 'anlaesse', 'woerter', 'gesperrt', 'aufbewahrung'] && !in_array('', $m[3], true) && end($m[3]) === Pflege::tage() . ' Tage', json_encode([$m[1], $m[3]], JSON_UNESCAPED_UNICODE));
+check($m[1] === ['zeiten', 'online', 'erinnerung', 'anlaesse', 'woerter', 'gesperrt', 'personen', 'aufbewahrung'] && !in_array('', $m[3], true) && end($m[3]) === Pflege::tage() . ' Tage', json_encode([$m[1], $m[3]], JSON_UNESCAPED_UNICODE));
 check(preg_match('/id="erinnerung".*id="absagelink".*id="verzug".*id="anlaesse"/s', $e) === 1 && substr_count($e, 'id="absagelink"') === 1, 'Link zum Absagen und „Wir liegen zurück“ stehen bei den SMS');
 // Freigabe
 $e = $inhalt(anfrage('/einstellungen')['html']);

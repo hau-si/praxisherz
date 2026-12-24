@@ -63,10 +63,46 @@ final class Zeitplan {
     /** Nummer der Zeile „Jede Woche“, die an diesem Tag gälte; 0 = keine */
     public static function normal(string $art, string $tag): int { return (int)(Speicher::zeile("SELECT id FROM zeitplaene WHERE terminart = ? AND regel = 'normal' AND ab <= ? ORDER BY ab DESC LIMIT 1", [$art, $tag])['id'] ?? 0); }
 
-    /** Zeiten einer Zeile je Wochentag. @return array<string, list<array{0:int,1:int}>> Schlüssel mo … so */
-    public static function zeiten(int $plan): array {
+    /** Zeiten einer Zeile je Wochentag; haben Personen eigene, alle zusammen. @return array<string, list<array{0:int,1:int}>> Schlüssel mo … so */
+    public static function zeiten(int $plan): array { return self::vereint(self::je($plan)); }
+
+    /** Zeiten einer Zeile je Person (Nummer 0 = für alle dieselben) und Wochentag; Zeiten von Personen, die nicht mehr eingeteilt sind, zählen nicht. @return array<int, array<string, list<array{0:int,1:int}>>> */
+    public static function je(int $plan): array {
+        $leer = array_fill_keys(array_keys(Zeit::TAGE), []);
+        $p = Speicher::zeile('SELECT terminart, je_person FROM zeitplaene WHERE id = ?', [$plan]);
+        $o = $p && (int)$p['je_person'] ? array_fill_keys(Ressourcen::bedarf((string)$p['terminart'])['personen'], $leer) : [0 => $leer];
+        foreach (Speicher::zeilen('SELECT ressource, wochentag, von, bis FROM fenster WHERE plan = ? ORDER BY wochentag, von', [$plan]) as $z) if (isset($o[(int)$z['ressource']])) $o[(int)$z['ressource']][array_keys(Zeit::TAGE)[(int)$z['wochentag'] - 1]][] = [(int)$z['von'], (int)$z['bis']];
+        return $o;
+    }
+
+    /** Haben die Personen dieser Terminart eigene Zeiten? */
+    public static function jePerson(string $art): bool { return Speicher::zahl('SELECT COUNT(*) FROM zeitplaene WHERE terminart = ? AND je_person = 1', [$art]) > 0; }
+
+    /** @param array<int, array<string, list<array{0:int,1:int}>>> $je @return array<string, list<array{0:int,1:int}>> */
+    public static function vereint(array $je): array {
+        if (count($je) === 1) return reset($je);
         $o = array_fill_keys(array_keys(Zeit::TAGE), []);
-        foreach (Speicher::zeilen('SELECT wochentag, von, bis FROM fenster WHERE plan = ? ORDER BY wochentag, von', [$plan]) as $z) $o[array_keys(Zeit::TAGE)[(int)$z['wochentag'] - 1]][] = [(int)$z['von'], (int)$z['bis']];
+        foreach ($o as $t => $leer) $o[$t] = self::verschmolzen(array_merge(...array_values(array_map(static fn(array $w): array => $w[$t] ?? [], $je))));
+        return $o;
+    }
+
+    /** Zeiträume der Reihe nach; was sich überschneidet oder aneinanderstößt, wird einer. @param list<array{0:int,1:int}> $z @return list<array{0:int,1:int}> */
+    public static function verschmolzen(array $z): array {
+        sort($z);
+        $o = [];
+        foreach ($z as [$von, $bis]) { $n = count($o) - 1; if ($n >= 0 && $von <= $o[$n][1]) $o[$n][1] = max($o[$n][1], $bis); else $o[] = [$von, $bis]; }
+        return $o;
+    }
+
+    /** So viele Termine sind je Wochentag möglich, wenn alle da sind: mehrere Personen oder Plätze zählen mit. $je = je() @return array<string, int> */
+    public static function moeglich(array $art, array $je): array {
+        $o = array_fill_keys(array_keys(Zeit::TAGE), 0);
+        $alle = Ressourcen::gleichzeitig((string)$art['kennung']);
+        foreach ($o as $t => $n) {
+            $beginne = [];
+            foreach ($je as $person => $woche) { $je1 = $person ? Ressourcen::gleichzeitig((string)$art['kennung'], [$person]) : $alle; foreach (self::beginne($art, $woche[$t] ?? []) as $m) $beginne[$m] = min($alle, ($beginne[$m] ?? 0) + $je1); }
+            $o[$t] = array_sum($beginne);
+        }
         return $o;
     }
 
@@ -76,28 +112,35 @@ final class Zeitplan {
     /** Kommt eine Zeile noch einmal dran? Vergangene Tage und abgelöste Stände nicht. */
     private const NOCH = "p.terminart = ? AND (p.regel <> 'tag' OR p.ab >= ?) AND NOT (p.regel = 'normal' AND EXISTS (SELECT 1 FROM zeitplaene q WHERE q.terminart = p.terminart AND q.regel = 'normal' AND q.ab > p.ab AND q.ab <= ?))";
 
-    /** Gibt es ab heute irgendwann Zeiten für diese Terminart? */
+    /** Gibt es ab heute irgendwann Zeiten für diese Terminart, eigene oder von einer anderen abgegebene? */
     public static function hatZeiten(string $art): bool { return self::wochentage($art) !== []; }
+    public static function hatEigene(string $art): bool { return self::tageMitZeiten([$art]) !== []; }
 
     /** Wochentage, an denen es ab heute überhaupt Zeiten gibt. @return list<string> Schlüssel mo … so */
-    public static function wochentage(string $art): array {
-        return array_map(static fn(array $z): string => array_keys(Zeit::TAGE)[(int)$z['wochentag'] - 1], Speicher::zeilen('SELECT DISTINCT f.wochentag FROM fenster f JOIN zeitplaene p ON p.id = f.plan WHERE ' . self::NOCH . ' ORDER BY f.wochentag', [$art, Zeit::heute(), Zeit::heute()]));
+    public static function wochentage(string $art): array { return array_map(static fn(int $t): string => array_keys(Zeit::TAGE)[$t - 1], self::tageMitZeiten([$art, ...array_column(Abgeben::geber($art), 'kennung')])); }
+
+    /** @param list<string> $arten @return list<int> 1 = Montag */
+    private static function tageMitZeiten(array $arten): array {
+        $o = [];
+        foreach ($arten as $art) $o = [...$o, ...array_map('intval', array_column(Speicher::zeilen('SELECT DISTINCT f.wochentag FROM fenster f JOIN zeitplaene p ON p.id = f.plan WHERE ' . self::NOCH, [$art, Zeit::heute(), Zeit::heute()]), 'wochentag'))];
+        $o = array_values(array_unique($o)); sort($o);
+        return $o;
     }
 
     /**
      * Passt ein vergebener Termin noch? An einem Tag mit eigenen Zeiten muss er darin liegen (der Arzt kommt später), sonst genügt die geltende Zeile oder die gewöhnliche Woche:
-     * Ein spät eingetragener Urlaub soll nicht lauter Termine melden, die ruhig stattfinden können. @param array{terminart:string, tag:string, beginn:int} $termin
+     * Ein spät eingetragener Urlaub soll nicht lauter Termine melden, die ruhig stattfinden können. $person = bei wem er ist (0 = unbekannt). @param array{terminart:string, tag:string, beginn:int} $termin
      */
-    public static function erlaubt(array $termin, array $paket): bool {
+    public static function erlaubt(array $termin, array $paket, int $person = 0): bool {
         [$art, $tag, $m] = [(string)$termin['terminart'], (string)$termin['tag'], Zeit::minuteVon((int)$termin['beginn'])];
         $f = self::fuer($art, $tag, $paket);
-        $darin = static fn(int $plan): bool => (bool)array_filter(self::vonPlan($plan, $art, Zeit::wochentag($tag)), static fn(array $x): bool => $m >= $x['von'] && $m < $x['bis']);
+        $darin = static fn(int $plan): bool => (bool)array_filter(self::vonPlan($plan, $art, Zeit::wochentag($tag)), static fn(array $x): bool => $m >= $x['von'] && $m < $x['bis'] && (!$x['ressource'] || !$person || $x['ressource'] === $person));
         return $darin($f['plan']) || ($f['regel'] !== 'tag' && $f['regel'] !== 'normal' && $darin(self::normal($art, $tag)));
     }
 
     /**
      * Zeilen für die Liste „Wann?“, oberste zuerst: kommende Tage, wiederkehrende Ausnahmen, kommende Stände, zuletzt „Jede Woche“. gilt = gilt heute (genau eine), naechstes = laufendes oder nächstes Eintreten.
-     * @return list<array{id:int, regel:string, ab:string, wochen:int, name:string, gilt:bool, zeiten:array<string,list<array{0:int,1:int}>>, naechstes:?array{von:string,bis:string}}>
+     * @return list<array{id:int, regel:string, ab:string, wochen:int, name:string, gilt:bool, je:array<int,array<string,list<array{0:int,1:int}>>>, zeiten:array<string,list<array{0:int,1:int}>>, naechstes:?array{von:string,bis:string}}>
      */
     public static function zeilen(string $art, array $paket): array {
         $heute = Zeit::heute();
@@ -108,7 +151,7 @@ final class Zeitplan {
         foreach ($plaene as $p) {
             $regel = (string)$p['regel']; $ab = (string)$p['ab']; $x = (int)$p['wochen'];
             if ($regel === 'tag' ? $ab < $heute : ($regel === 'normal' && $ab <= $heute && (int)$p['id'] !== $jetzt)) continue;
-            $o[] = ['id' => (int)$p['id'], 'regel' => $regel, 'ab' => $ab, 'wochen' => $x, 'name' => self::name($regel, $ab), 'gilt' => (int)$p['id'] === $gilt, 'zeiten' => self::zeiten((int)$p['id']), 'naechstes' => $x ? Kalendertage::naechstes($regel, $x, $paket) : null];
+            $o[] = ['id' => (int)$p['id'], 'regel' => $regel, 'ab' => $ab, 'wochen' => $x, 'name' => self::name($regel, $ab), 'gilt' => (int)$p['id'] === $gilt, 'je' => $je = self::je((int)$p['id']), 'zeiten' => self::vereint($je), 'naechstes' => $x ? Kalendertage::naechstes($regel, $x, $paket) : null];
         }
         $rang = array_flip(self::RANG);
         usort($o, static fn(array $a, array $b): int => $rang[$a['regel']] <=> $rang[$b['regel']] ?: ($a['regel'] === 'tag' ? $a['ab'] <=> $b['ab'] : $b['ab'] <=> $a['ab']));

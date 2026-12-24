@@ -136,7 +136,7 @@
     var laden = function () {
       if (!andere.open || !tagFeld.value) return;
       var nr = ++folge;
-      fetch(andere.getAttribute('data-frei') + '?art=' + encodeURIComponent(andere.getAttribute('data-art')) + '&tag=' + encodeURIComponent(tagFeld.value) + '&ohne=' + encodeURIComponent(andere.getAttribute('data-ohne')), { credentials: 'same-origin' })
+      fetch(andere.getAttribute('data-frei') + '?art=' + encodeURIComponent(andere.getAttribute('data-art')) + '&tag=' + encodeURIComponent(tagFeld.value) + '&ohne=' + encodeURIComponent(andere.getAttribute('data-ohne')) + '&bei=' + encodeURIComponent(andere.getAttribute('data-bei') || ''), { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
         .then(function (d) {
           if (nr !== folge) return;
@@ -171,7 +171,7 @@
       var nr = ++folge;
       sucht = true;
       aus.setAttribute('aria-busy', 'true');
-      fetch(zeile.getAttribute('data-ziel') + '?' + new URLSearchParams({ art: zeile.getAttribute('data-art'), ohne: zeile.getAttribute('data-ohne'), text: t, tage: tage, haelfte: eins('[data-kal-haelfte]:checked').value }), { credentials: 'same-origin' })
+      fetch(zeile.getAttribute('data-ziel') + '?' + new URLSearchParams({ art: zeile.getAttribute('data-art'), ohne: zeile.getAttribute('data-ohne'), bei: zeile.getAttribute('data-bei') || '', text: t, tage: tage, haelfte: eins('[data-kal-haelfte]:checked').value }), { credentials: 'same-origin' })
         .then(function (r) { return r.json(); }).then(function (d) {
           if (nr !== folge) return;
           sucht = false;
@@ -494,7 +494,7 @@
     function nachsehen() {
       var n = ++folge;
       if (!felder.von.value || !felder.bis.value) { lage.hidden = true; return; }
-      fetch(form.getAttribute('data-kal-zsperre') + '?' + new URLSearchParams({ tag: felder.tag.value, von: felder.von.value, bis: felder.bis.value, wie: felder.wie.value, bis_tag: felder.bis_tag.value }), { credentials: 'same-origin' })
+      fetch(form.getAttribute('data-kal-zsperre') + '?' + new URLSearchParams({ tag: felder.tag.value, von: felder.von.value, bis: felder.bis.value, wie: felder.wie.value, bis_tag: felder.bis_tag.value, fuer: felder.fuer ? felder.fuer.value : '' }), { credentials: 'same-origin' })
         .then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
           if (n !== folge || !d) return;
           lage.textContent = d.text; lage.hidden = !d.text; lage.classList.toggle('fehler', !!d.fehler);

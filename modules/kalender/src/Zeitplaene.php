@@ -14,8 +14,8 @@ final class Zeitplaene {
     public const WOCHEN_MAX = 4;
 
     /**
-     * Angaben eines Formulars prüfen. $in: zeit[mo … so] (beim Tag ein Feld zeiten), wochen, ab. $zeile = vorhandene Zeile, 0 = neue (oder „Jede Woche“, wenn ab fehlt).
-     * @return array{art:array<string,mixed>, id:int, regel:string, ab:string, wochen:int, zeiten:array<string, list<array{0:int,1:int}>>}
+     * Angaben eines Formulars prüfen. $in: zeit[mo … so] (beim Tag ein Feld zeiten), wochen, ab; haben die Personen eigene Zeiten, zeit[<Nummer>][mo … so] und zeiten[<Nummer>]. $zeile = vorhandene Zeile, 0 = neue (oder „Jede Woche“, wenn ab fehlt).
+     * @return array{art:array<string,mixed>, id:int, regel:string, ab:string, wochen:int, je:array<int, array<string, list<array{0:int,1:int}>>>, zeiten:array<string, list<array{0:int,1:int}>>}
      */
     private static function pruefen(string $kennung, string $regel, array $in, int $zeile, array $paket): array {
         $art = Terminarten::eine($kennung) ?? throw new \InvalidArgumentException('Diese Terminart gibt es nicht mehr.');
@@ -33,18 +33,25 @@ final class Zeitplaene {
             $wochen = is_scalar($w) && ctype_digit((string)$w) ? (int)$w : 0;
             if ($wochen < 1 || $wochen > self::WOCHEN_MAX) throw new \InvalidArgumentException('Bitte 1 bis ' . self::WOCHEN_MAX . ' Wochen wählen.');
         }
-        $zeiten = array_fill_keys(array_keys(Zeit::TAGE), []);
-        if ($regel === 'tag') {
-            $lage = Oeffnung::tag($paket, $ab);
-            if ($lage['zu'] !== '') throw new \InvalidArgumentException('An diesem Tag ist die Praxis geschlossen (' . $lage['zu'] . '). ' . (Oeffnung::feiertag($paket, $ab) !== null ? 'Am Feiertag geht nur Einschieben.' : 'Bitte zuerst unter Praxis → Öffnungszeiten öffnen.'));
-            $zeiten[array_keys(Zeit::TAGE)[Zeit::wochentag($ab) - 1]] = Zeit::zeitraeume(is_string($in['zeiten'] ?? null) ? $in['zeiten'] : '');
-        } else foreach (Zeit::TAGE as $t => $name) {
-            try { $zeiten[$t] = Zeit::zeitraeume(is_string($in['zeit'][$t] ?? null) ? $in['zeit'][$t] : ''); }
-            catch (\InvalidArgumentException $e) { throw new \InvalidArgumentException($name . ': ' . $e->getMessage()); }
+        $leute = Zeitplan::jePerson($kennung) ? array_intersect_key(Ressourcen::personen(), array_flip(Ressourcen::bedarf($kennung)['personen'])) : [0 => ''];
+        if ($regel === 'tag' && ($lage = Oeffnung::tag($paket, $ab))['zu'] !== '') throw new \InvalidArgumentException('An diesem Tag ist die Praxis geschlossen (' . $lage['zu'] . '). ' . (Oeffnung::feiertag($paket, $ab) !== null ? 'Am Feiertag geht nur Einschieben.' : 'Bitte zuerst unter Praxis → Öffnungszeiten öffnen.'));
+        $feld = static fn(string $f, int $person): mixed => $person ? (is_array($in[$f] ?? null) ? $in[$f][$person] ?? null : null) : $in[$f] ?? null;
+        $je = [];
+        foreach ($leute as $person => $wer) {
+            $zeiten = array_fill_keys(array_keys(Zeit::TAGE), []);
+            $davor = $wer === '' ? '' : $wer . ', ';
+            if ($regel === 'tag') {
+                $text = $feld('zeiten', $person);
+                try { $zeiten[array_keys(Zeit::TAGE)[Zeit::wochentag($ab) - 1]] = Zeit::zeitraeume(is_string($text) ? $text : ''); } catch (\InvalidArgumentException $e) { throw new \InvalidArgumentException(($wer === '' ? '' : $wer . ': ') . $e->getMessage()); }
+            } else foreach (Zeit::TAGE as $t => $name) {
+                $text = $feld('zeit', $person)[$t] ?? null;
+                try { $zeiten[$t] = Zeit::zeitraeume(is_string($text) ? $text : ''); } catch (\InvalidArgumentException $e) { throw new \InvalidArgumentException($davor . $name . ': ' . $e->getMessage()); }
+            }
+            foreach ($zeiten as $t => $z) foreach ($z as [$von, $bis]) if ($bis - $von < (int)$art['dauer']) throw new \InvalidArgumentException(($regel === 'tag' ? ($wer === '' ? '' : $wer . ': ') : $davor . Zeit::TAGE[$t] . ': ') . 'Der Zeitraum ist kürzer als ein Termin (' . $art['dauer'] . ' Minuten).');
+            $je[$person] = $zeiten;
         }
-        foreach ($zeiten as $t => $z) foreach ($z as [$von, $bis]) if ($bis - $von < (int)$art['dauer']) throw new \InvalidArgumentException(($regel === 'tag' ? '' : Zeit::TAGE[$t] . ': ') . 'Der Zeitraum ist kürzer als ein Termin (' . $art['dauer'] . ' Minuten).');
         $id = $zeile ?: ($regel === 'normal' && $ab === '' ? Zeitplan::normal($kennung, $heute) : (int)(Speicher::zeile('SELECT id FROM zeitplaene WHERE terminart = ? AND regel = ? AND ab = ?', [$kennung, $regel, $ab])['id'] ?? 0));
-        return ['art' => $art, 'id' => $id, 'regel' => $regel, 'ab' => $ab, 'wochen' => $wochen, 'zeiten' => $zeiten];
+        return ['art' => $art, 'id' => $id, 'regel' => $regel, 'ab' => $ab, 'wochen' => $wochen, 'je' => $je, 'zeiten' => Zeitplan::vereint($je)];
     }
 
     /**
@@ -63,11 +70,11 @@ final class Zeitplaene {
             if ($da) Speicher::tun('UPDATE zeitplaene SET ab = ?, wochen = ?, wer = ?, zeit = ? WHERE id = ?', [$stand ? $da['ab'] : $p['ab'], $p['wochen'], mb_substr($wer, 0, 120), Zeit::jetzt(), $id = (int)$da['id']]);
             else {
                 $vorher = Zeitplan::normal($art, $p['ab'] !== '' ? $p['ab'] : Zeit::heute());
-                Speicher::tun('INSERT INTO zeitplaene(terminart, regel, ab, wochen, wer, zeit) VALUES(?, ?, ?, ?, ?, ?)', [$art, $regel, $p['ab'], $p['wochen'], mb_substr($wer, 0, 120), Zeit::jetzt()]);
+                Speicher::tun('INSERT INTO zeitplaene(terminart, regel, ab, wochen, wer, zeit, je_person) VALUES(?, ?, ?, ?, ?, ?, CAST(? AS INTEGER))', [$art, $regel, $p['ab'], $p['wochen'], mb_substr($wer, 0, 120), Zeit::jetzt(), (int)!isset($p['je'][0])]);
                 $id = (int)Speicher::pdo()->lastInsertId();
                 if ($regel === 'normal') T2medSperre::uebernehmen($vorher, $id);
             }
-            self::zeitraeume($id, $art, $p['zeiten']);
+            foreach ($p['je'] as $person => $zeiten) self::zeitraeume($id, $art, $zeiten, $person);
             Speicher::tun('UPDATE fenster_arten SET hoechstens = ? WHERE terminart = ?', [$grenze, $art]);
             return $id;
         });
@@ -76,16 +83,40 @@ final class Zeitplaene {
     }
 
     /** Zeiträume einer Zeile setzen: Vorhandene behalten der Reihe nach ihre Nummer, damit die gezählten Termine („höchstens“) dazu passen. */
-    private static function zeitraeume(int $plan, string $art, array $zeiten): void {
+    private static function zeitraeume(int $plan, string $art, array $zeiten, int $person = 0): void {
         foreach (array_keys(Zeit::TAGE) as $i => $t) {
-            $da = array_column(Zeitplan::vonPlan($plan, $art, $i + 1), 'id');
+            $da = array_column(array_filter(Zeitplan::vonPlan($plan, $art, $i + 1), static fn(array $f): bool => $f['ressource'] === $person), 'id');
             foreach ($zeiten[$t] as $n => [$von, $bis]) {
                 if (isset($da[$n])) { Speicher::tun('UPDATE fenster SET von = ?, bis = ? WHERE id = ?', [$von, $bis, $da[$n]]); continue; }
-                Speicher::tun("INSERT INTO fenster(muster, ressource, wochentag, von, bis, plan) VALUES('normal', 0, ?, ?, ?, ?)", [$i + 1, $von, $bis, $plan]);
+                Speicher::tun("INSERT INTO fenster(muster, ressource, wochentag, von, bis, plan) VALUES('normal', CAST(? AS INTEGER), ?, ?, ?, ?)", [$person, $i + 1, $von, $bis, $plan]);
                 Speicher::tun('INSERT INTO fenster_arten(fenster, terminart) VALUES(?, ?)', [(int)Speicher::pdo()->lastInsertId(), $art]);
             }
             self::fensterWeg(array_slice($da, count($zeiten[$t])));
         }
+    }
+
+    /**
+     * „Jede Person hat eigene Zeiten“ für alle Zeilen einer Terminart ein- oder ausschalten (in der Schreibsperre, nachdem sich ihre Personen geändert haben). Beim Einschalten bekommt jede
+     * die bisherigen, beim Ausschalten gelten alle zusammen für jede. Mit nur einer Person gibt es das nicht.
+     */
+    public static function jePerson(string $art, bool $an): void {
+        $leute = Ressourcen::bedarf($art, true)['personen'];
+        $an = $an && count($leute) > 1;
+        $grenze = Terminarten::hoechstens($art);
+        foreach (Speicher::zeilen('SELECT id, je_person FROM zeitplaene WHERE terminart = ?', [$art]) as $p) {
+            $id = (int)$p['id']; $war = (int)$p['je_person'] === 1;
+            // Zeiten von Personen, die nicht mehr eingeteilt sind, fallen weg
+            if ($war) self::fensterWeg(array_map('intval', array_column(array_filter(Speicher::zeilen('SELECT id, ressource FROM fenster WHERE plan = ?', [$id]), static fn(array $f): bool => !in_array((int)$f['ressource'], $leute, true)), 'id')));
+            if ($war === $an) continue;
+            $je = [];
+            foreach (Speicher::zeilen('SELECT wochentag, von, bis FROM fenster WHERE plan = ? ORDER BY wochentag, von', [$id]) as $f) $je[array_keys(Zeit::TAGE)[(int)$f['wochentag'] - 1]][] = [(int)$f['von'], (int)$f['bis']];
+            $zeiten = array_map(Zeitplan::verschmolzen(...), $je) + array_fill_keys(array_keys(Zeit::TAGE), []);
+            Speicher::tun('UPDATE zeitplaene SET je_person = CAST(? AS INTEGER), zeit = ? WHERE id = ?', [(int)$an, Zeit::jetzt(), $id]);
+            if ($an) Speicher::tun('UPDATE fenster SET ressource = CAST(? AS INTEGER) WHERE plan = ?', [$leute[0], $id]);
+            else self::fensterWeg(array_map('intval', array_column(Speicher::zeilen('SELECT id FROM fenster WHERE plan = ?', [$id]), 'id')));
+            foreach ($an ? $leute : [0] as $person) self::zeitraeume($id, $art, $zeiten, $person);
+        }
+        Speicher::tun('UPDATE fenster_arten SET hoechstens = ? WHERE terminart = ?', [$grenze, $art]);
     }
 
     /** @param list<int> $ids */
@@ -113,19 +144,20 @@ final class Zeitplaene {
 
     // ---- An einem Tag -------------------------------------------------------------------------------------------------
 
-    /** „Andere Zeiten an diesem Tag“: je Terminart ein Text; steht dort, was ohnehin gälte, entsteht keine Ausnahme. @param array<string, mixed> $texte Kennung → Zeiten @return int geänderte Terminarten */
+    /** „Andere Zeiten an diesem Tag“: je Terminart ein Text (oder Person → Text); steht dort, was ohnehin gälte, entsteht keine Ausnahme. @param array<string, mixed> $texte Kennung → Zeiten @return int geänderte Terminarten */
     public static function tagSetzen(\PraxisherzModul $k, string $tag, array $texte, string $wer): int {
         $paket = Oeffnung::paket($k);
         return Speicher::schreiben(static function () use ($k, $tag, $texte, $wer, $paket): int {
             $n = 0;
             foreach (Terminarten::liste() as $a) {
                 $art = (string)$a['kennung'];
-                if (!is_string($texte[$art] ?? null)) continue;
+                if (!isset($texte[$art]) || is_array($texte[$art]) !== Zeitplan::jePerson($art)) continue;
                 try {
-                    $neu = Zeit::zeitraeume($texte[$art]);
-                    if ($neu === array_map(static fn(array $f): array => [$f['von'], $f['bis']], Zeitplan::fenster($art, $tag, $paket))) continue;
+                    $neu = array_map(static fn(mixed $x): array => Zeit::zeitraeume(is_string($x) ? $x : ''), (array)$texte[$art]);
+                    ksort($neu);
+                    if ($neu == self::amTag($art, $tag, $paket)) continue;
                     $da = Speicher::zahl("SELECT id FROM zeitplaene WHERE terminart = ? AND regel = 'tag' AND ab = ?", [$art, $tag]);
-                    if ($da && $neu === self::sonst($art, $tag, $paket)) self::weg($da); else self::speichern($k, $art, 'tag', ['ab' => $tag, 'zeiten' => $texte[$art]], $wer);
+                    if ($da && $neu == self::amTag($art, $tag, $paket, true)) self::weg($da); else self::speichern($k, $art, 'tag', ['ab' => $tag, 'zeiten' => $texte[$art]], $wer);
                 } catch (\InvalidArgumentException $e) { throw new \InvalidArgumentException((count(Terminarten::liste()) > 1 ? $a['name'] . ': ' : '') . $e->getMessage()); }
                 $n++;
             }
@@ -133,11 +165,16 @@ final class Zeitplaene {
         });
     }
 
-    /** Was gälte an diesem Tag ohne eigene Tageszeiten? @return list<array{0:int,1:int}> */
-    public static function sonst(string $art, string $tag, array $paket): array {
-        $p = Zeitplan::waehlen(array_values(array_filter(Zeitplan::plaene($art), static fn(array $x): bool => $x['regel'] !== 'tag')), $tag, $paket);
-        return array_map(static fn(array $f): array => [$f['von'], $f['bis']], Zeitplan::vonPlan($p['plan'], $art, Zeit::wochentag($tag)));
+    /** Zeiten an diesem Tag je Person (0 = alle dieselben); $sonst = ohne eigene Tageszeiten. @return array<int, list<array{0:int,1:int}>> */
+    public static function amTag(string $art, string $tag, array $paket, bool $sonst = false): array {
+        $p = $sonst ? Zeitplan::waehlen(array_values(array_filter(Zeitplan::plaene($art), static fn(array $x): bool => $x['regel'] !== 'tag')), $tag, $paket) : Zeitplan::fuer($art, $tag, $paket);
+        $o = array_map(static fn(array $w): array => $w[array_keys(Zeit::TAGE)[Zeit::wochentag($tag) - 1]], Zeitplan::je($p['plan']));
+        ksort($o);
+        return $o;
     }
+
+    /** Was gälte an diesem Tag ohne eigene Tageszeiten? @return list<array{0:int,1:int}> */
+    public static function sonst(string $art, string $tag, array $paket): array { return Zeitplan::verschmolzen(array_merge(...array_values(self::amTag($art, $tag, $paket, true)))); }
 
     /** „Wieder wie immer“: alle eigenen Zeiten dieses Tages löschen. @return int Zahl der Terminarten */
     public static function tagWieImmer(\PraxisherzModul $k, string $tag): int {
@@ -161,16 +198,18 @@ final class Zeitplaene {
         $o['naechstes'] = self::naechstes($regel, $p['wochen'], $paket);
         $art = $p['art'];
         $keine = 'keine ' . Terminarten::mehrzahl((string)$art['name']);
-        $n = Zeitplan::zahl($art, $p['zeiten']);
+        $n = array_sum(Zeitplan::moeglich($art, $p['je']));
         if ($regel === 'tag') {
-            $sonst = Zeitplan::zahl($art, [self::sonst($kennung, $p['ab'], $paket)]);
+            $t = array_keys(Zeit::TAGE)[Zeit::wochentag($p['ab']) - 1];
+            $sonst = array_sum(Zeitplan::moeglich($art, array_map(static fn(array $z): array => [$t => $z], self::amTag($kennung, $p['ab'], $paket, true))));
             $o['satz'] = !$n && !$sonst ? ['', '', ''] : ($n === 0 ? ['Leer: An diesem Tag gibt es ', $keine, '.'] : [$n === 1 ? 'Das ist ' : 'Das sind ', ($n === 1 ? '1 Termin' : $n . ' Termine') . ' an diesem Tag' . ($n === $sonst ? '' : ' statt ' . ($sonst ?: 'keinem')), $n === $sonst ? ', so viele wie sonst.' : '.']);
         } else {
-            $sonst = Zeitplan::zahl($art, Zeitplan::woche($kennung, $p['ab'] !== '' ? Zeit::plus($p['ab'], -1) : Zeit::heute()));
+            $sonst = array_sum(Zeitplan::moeglich($art, Zeitplan::je(Zeitplan::normal($kennung, $p['ab'] !== '' ? Zeit::plus($p['ab'], -1) : Zeit::heute()))));
             $wann = $regel === 'normal' ? ($p['ab'] === '' ? 'Es' : 'Ab ' . Zeit::tagMonat($p['ab'])) : Zeitplan::WIEDER[$regel];
             $o['satz'] = $n === 0 ? ['Alle Tage leer: ' . $wann . ' gibt es ', $keine, '.'] : [$n === 1 ? 'Das ist ' : 'Das sind ', ($n === 1 ? '1 Termin' : $n . ' Termine') . ' in der Woche' . ($n === $sonst || !$sonst ? '' : ' statt ' . $sonst), '.'];
             if ($n === 0 && $wann === 'Es') $o['satz'] = ['Alle Tage leer: Es gibt ', $keine, '.'];
         }
+        if ($n && isset($p['je'][0]) && ($zugleich = Ressourcen::gleichzeitig($kennung)) > 1) $o['zeilen'][] = 'Je Uhrzeit sind ' . $zugleich . ' Patienten möglich.';
         if ($weg = self::ausserhalb($p, $paket)) $o['zeilen'][] = $weg;
         $sprech = Terminarten::ausserSprechzeit($paket, $p['zeiten'], $regel === 'tag' ? $p['ab'] : '');
         if ($sprech) $o['zeilen'][] = implode(' und ', array_filter([implode(', ', array_slice($sprech, 0, -1)), end($sprech)])) . (count($sprech) === 1 ? ' liegt' : ' liegen') . ' außerhalb der Sprechzeiten. Das ist erlaubt.';
@@ -194,7 +233,7 @@ final class Zeitplaene {
         $plaene = [$neu, ...array_filter(Zeitplan::plaene((string)$p['art']['kennung']), static fn(array $x): bool => (int)$x['id'] !== $neu['id'])];
         usort($plaene, static fn(array $a, array $b): int => $b['ab'] <=> $a['ab']);
         $je = []; $gilt = []; $n = 0;
-        foreach (Speicher::zeilen("SELECT tag, beginn FROM termine WHERE terminart = ? AND eingeschoben = 0 AND stand IN ('vorgemerkt', 'gebucht') AND ende > CAST(? AS INTEGER) ORDER BY beginn, id", [$p['art']['kennung'], Zeit::jetzt()]) as $t) {
+        foreach (Speicher::zeilen("SELECT tag, beginn FROM termine WHERE terminart = ? AND eingeschoben = 0 AND reserve = 0 AND stand IN ('vorgemerkt', 'gebucht') AND ende > CAST(? AS INTEGER) ORDER BY beginn, id", [$p['art']['kennung'], Zeit::jetzt()]) as $t) {
             $tag = (string)$t['tag']; $m = Zeit::minuteVon((int)$t['beginn']);
             if (($gilt[$tag] ??= Zeitplan::waehlen($plaene, $tag, $paket)['plan']) !== $neu['id']) continue;
             if (array_filter($p['zeiten'][array_keys(Zeit::TAGE)[Zeit::wochentag($tag) - 1]], static fn(array $z): bool => $m >= $z[0] && $m < $z[1])) continue;

@@ -23,6 +23,8 @@ einstellungen = "/einstellungen"
 hinweise = true
 # Antwortet der Patientenkarte (POST <pfad>/patient-karte): kommende Termine des Patienten.
 patient = true
+# Konten auch ohne Recht im Kalender: Unter „Personen und Geräte“ lässt sich ein Arzt mit seinem Konto verknüpfen, damit sein Urlaub (Modul Personal) auch hier gilt.
+personen = "alle"
 
 [[rights]]
 id = "kalender"

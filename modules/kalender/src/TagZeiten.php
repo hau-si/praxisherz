@@ -62,9 +62,12 @@ final class TagZeiten extends Ansicht {
         if (empty(self::$r['kalender']) || $tag < Zeit::heute() || $tag > Zeit::plus(Zeit::heute(), Zeitplaene::VORAUS) || $p['zu'] !== '') return '';
         $paket = Oeffnung::paket($k);
         $felder = '';
-        foreach (Terminarten::liste() as $a) if (Zeitplan::hatZeiten($art = (string)$a['kennung'])) {
-            $text = Zeit::zeitraeumeText(array_map(static fn(array $f): array => [$f['von'], $f['bis']], Zeitplan::fenster($art, $tag, $paket)));
-            $felder .= '<label><span>' . self::h((string)$a['name']) . '</span><input name="zeiten[' . $art . ']" value="' . self::h($text) . '" placeholder="keine Termine" autocomplete="off"></label>' . ZeitenAnsicht::probeText($art, Zeitplaene::probe($art, 'tag', ['ab' => $tag, 'zeiten' => $text], $paket));
+        foreach (Terminarten::liste() as $a) if (Zeitplan::hatEigene($art = (string)$a['kennung'])) {
+            $texte = array_map(Zeit::zeitraeumeText(...), Zeitplaene::amTag($art, $tag, $paket));
+            $text = $texte[0] ?? $texte;
+            foreach (array_intersect_key([0 => ''] + Ressourcen::personen(), $texte) as $person => $wer)
+                $felder .= '<label><span>' . self::h($a['name'] . ($wer === '' ? '' : ', ' . $wer)) . '</span><input name="zeiten[' . $art . ']' . ($person ? '[' . $person . ']' : '') . '" value="' . self::h($texte[$person]) . '" placeholder="keine Termine" autocomplete="off"></label>';
+            $felder .= ZeitenAnsicht::probeText($art, Zeitplaene::probe($art, 'tag', ['ab' => $tag, 'zeiten' => $text], $paket));
         }
         if ($felder === '') return '';
         return '<details class="kal-andere" id="andere"' . (self::$offen ? ' open' : '') . '><summary class="button secondary small mit-icon">' . self::ico('uhr') . 'Andere Zeiten an diesem Tag</summary><div>'
@@ -81,6 +84,8 @@ final class TagZeiten extends Ansicht {
     /** Ändert sich, wenn die Liste neu geladen werden soll (TagAnsicht::stand); '' = nichts */
     public static function pruefwert(): string {
         $z = Speicher::zeile('SELECT COUNT(*) AS n, MAX(id) AS id, MAX(zeit) AS zeit FROM zeitplaene') ?? [];
-        return implode('.', [$z['n'] ?? 0, $z['id'] ?? 0, $z['zeit'] ?? 0]) . '|' . Besetzung::stand();
+        // Auch wer gebraucht wird und was abgegeben wird, ändert die freien Zeiten
+        $wer = array_map(static fn(string $sql): array => Speicher::zeilen($sql), ['SELECT * FROM ressourcen ORDER BY id', 'SELECT * FROM bedarf ORDER BY 1, 2, 3', 'SELECT terminart, an FROM reserve_fuer ORDER BY 1, 2', 'SELECT kennung, reserve_tage FROM terminarten ORDER BY kennung']);
+        return implode('.', [$z['n'] ?? 0, $z['id'] ?? 0, $z['zeit'] ?? 0]) . '|' . Besetzung::stand() . '|' . hash('sha256', (string)json_encode($wer));
     }
 }

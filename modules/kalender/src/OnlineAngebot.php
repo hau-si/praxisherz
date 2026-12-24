@@ -44,7 +44,7 @@ final class OnlineAngebot {
             $p['luft'] => 'luft',
             !self::verteilt($a, $l['raeume'][$p['fenster']], $m, $l['besetzt']) => 'team',
             $p['beginn'] - (int)$a['vorlauf_min'] * 60 <= Zeit::jetzt() => 'kurz',
-            !array_filter($l['bestaetigt'], static fn(array $f): bool => $m >= $f[0] && $m + (int)$a['dauer'] <= $f[1]) => 'offen',
+            !array_filter($l['bestaetigt'][$p['quelle']], static fn(array $f): bool => $m >= $f[0] && $m + (int)$a['dauer'] <= $f[1]) => 'offen',
             Speicher::zahl('SELECT COUNT(*) FROM online WHERE terminart = ? AND beginn = ? AND bleibt = 1', [$a['kennung'], $p['beginn']]) > 0 => 'geholt',
             self::freigabe($a, $tag) > Zeit::jetzt() => 'spaeter',
             default => '',
@@ -106,7 +106,7 @@ final class OnlineAngebot {
 
     /**
      * Ein Tag aus Sicht der Homepage; ändert nichts. bleibt = angebotene Zeiten, die es bleiben (Nummer → buchbar bis), zurueck = Nummern, die heute zu viel sind und dem Team
-     * gehören, kandidaten = Zeiten, die hinausdürfen, platz = wie viele noch je Zeitraum, gesamt = wie viele noch an diesem Tag, team = freie Zeiten des Teams, besetzt = Besetzung::bleibt(), bestaetigt = in T2med gesperrte Zeiten.
+     * gehören, steht = Beginne, die schon angeboten sind (nie zweimal dieselbe Uhrzeit, auch wenn zwei Personen frei sind), kandidaten = Zeiten, die hinausdürfen, platz = wie viele noch je Zeitraum, gesamt = wie viele noch an diesem Tag, team = freie Zeiten des Teams, besetzt = Besetzung::bleibt(), bestaetigt = in T2med gesperrte Zeiten, je Terminart, die Zeiten abgibt ('' = die eigenen).
      */
     private static function lage(array $a, string $tag, array $paket, int $dazu = 0): array {
         $jetzt = Zeit::jetzt();
@@ -115,16 +115,20 @@ final class OnlineAngebot {
         $raeume = array_column($f['fenster'], null, 'id');
         // Was gerade geholt wird, aber noch nicht zurück ist, darf wieder hinaus (kurz angehalten und weiter); was das Team geholt hat, nicht
         $da = array_column(Speicher::zeilen("SELECT * FROM online WHERE terminart = ? AND tag = ? AND stand IN ('angeboten', 'wird_geholt') AND bleibt = 0 ORDER BY beginn", [$art, $tag]), null, 'beginn');
-        $team = 0; $bleibt = $kandidaten = $zurueck = [];
-        $besetzt = $f['bleibt']; $bestaetigt = T2medSperre::amTag($art, $tag, $paket);
+        $team = 0; $bleibt = $kandidaten = $zurueck = $steht = [];
+        $besetzt = $f['bleibt']; $bestaetigt = ['' => T2medSperre::amTag($art, $tag, $paket)];
         foreach ($f['plaetze'] as $p) {
             if ($p['frei'] && $p['ende'] > $jetzt) $team++;
             $z = $da[$p['beginn']] ?? null;
-            if (!$p['frei'] && !($z && $p['online'])) continue;
+            // Bleibt das Angebot, solange die Person dahinter da ist; ob daneben noch jemand frei ist, spielt keine Rolle
+            $dort = $z && $p['offen'] && ($p['online'] || (count($p['da']) && array_intersect($p['da'], array_column((array)json_decode((string)$z['zellen'], true), 0))));
+            if (!$p['frei'] && !$dort) continue;
+            if ($p['quelle'] !== '') $bestaetigt[$p['quelle']] ??= T2medSperre::amTag($p['quelle'], $tag, $paket);
+            if ($dort && isset($raeume[(int)$z['fenster']])) $p['fenster'] = (int)$z['fenster'];
             $h = self::hindernis($a, $tag, $p, compact('raeume', 'besetzt', 'bestaetigt'));
             $bis = $p['beginn'] - (int)$a['vorlauf_min'] * 60;
-            if ($z && $p['online'] && in_array($h, ['', 'offen'], true) && (int)$z['ende'] === $p['ende']) $bleibt[$p['fenster']][(int)$z['nr']] = $bis;
-            elseif ($p['frei'] && $h === '') $kandidaten[] = $p + ['bis' => $bis];
+            if ($dort && in_array($h, ['', 'offen'], true) && (int)$z['ende'] === $p['ende']) { $bleibt[$p['fenster']][(int)$z['nr']] = $bis; $steht[$p['beginn']] = true; }
+            elseif (!$z && $p['frei'] && $h === '') $kandidaten[] = $p + ['bis' => $bis];
         }
         // Mehr vergeben als erlaubt (bewusst über die Höchstzahl)? Dann gehen die spätesten Zeiten zurück
         // Auch von der Höchstzahl geht nur der eingestellte Anteil hinaus
@@ -140,7 +144,7 @@ final class OnlineAngebot {
         $heute = $tag === Zeit::heute();
         $kommt = $heute ? Speicher::zahl("SELECT COUNT(*) FROM online WHERE terminart = ? AND tag = ? AND stand = 'wird_geholt' AND bleibt = 1 AND ende > ?", [$art, $tag, $jetzt]) : 0;
         while ($heute && $bleibt && $team + $kommt < self::TEAM_MIN) { $zurueck[] = $nr = array_key_last($bleibt); unset($bleibt[$nr]); $kommt++; }
-        return compact('raeume', 'bleibt', 'zurueck', 'kandidaten', 'team', 'platz', 'gesamt', 'heute', 'besetzt', 'bestaetigt');
+        return compact('raeume', 'bleibt', 'zurueck', 'steht', 'kandidaten', 'team', 'platz', 'gesamt', 'heute', 'besetzt', 'bestaetigt');
     }
 
     /** Welche Kandidaten gehen hinaus? Heute behält das Team eine Mindestzahl. $zahl = schon angebotene; $tun bekommt die Zeit und sagt, ob es geklappt hat. */
@@ -181,7 +185,8 @@ final class OnlineAngebot {
             $ab = self::freigabe($a, $tag);
             $abTag = Zeit::tagVon($ab); $abUhr = preg_replace('/^0|:00$/', '', Zeit::uhrVon($ab));
             foreach (Frei::tag($art, $tag, $paket)['plaetze'] as $p) {
-                if (!($p['frei'] || $p['mehr']) || $p['ende'] <= $jetzt) continue;
+                if (!($p['frei'] || $p['mehr']) || $p['ende'] <= $jetzt || isset($l['steht'][$p['beginn']])) continue;
+                if ($p['quelle'] !== '') $l['bestaetigt'][$p['quelle']] ??= T2medSperre::amTag($p['quelle'], $tag, $paket);
                 $h = $p['grund'] === Frei::VOLL && !$p['luft'] ? 'voll' : self::hindernis($a, $tag, $p, $l);
                 if (in_array($h, ['', 'spaeter'], true)) $h = match (true) {
                     $zustand['art'] === 'halt' => 'halt', $zustand['art'] !== 'an' => 'kontakt', !in_array($tag, $buchbar, true) => 'tage', $h === 'spaeter' => 'spaeter',

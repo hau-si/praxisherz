@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzKalender\{Aktionen, Anliegen, Ansicht, Belegt, Druck, EinstAnsicht, Hinweise, Karte, Oeffnung, Online, TagAnsicht, TagZeiten, Termine, VergebenAnsicht, WocheAnsicht, Zeit, ZeitenAnsicht, Zeitsperre};
+use PraxisherzKalender\{Aktionen, Anliegen, Ansicht, Belegt, Druck, EinstAnsicht, Hinweise, Karte, Oeffnung, Online, PersonenAnsicht, TagAnsicht, TagZeiten, Termine, VergebenAnsicht, WocheAnsicht, Zeit, ZeitenAnsicht, Zeitsperre};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -75,9 +75,9 @@ try {
         if ($rel === '/zeit-lage') try { $json(['text' => Zeitsperre::vorschau($_GET, Oeffnung::paket($k))]); } catch (InvalidArgumentException $e) { $json(['text' => $e->getMessage(), 'fehler' => true]); }
         if ($rel === '/frei') {
             if (($am = Zeit::tag($f($_GET, 'tag'))) === null) $json(['error' => 'Bitte einen Tag wählen.'], 422);
-            $json(VergebenAnsicht::freieZeiten($k, $f($_GET, 'art'), $am, ctype_digit($f($_GET, 'ohne')) ? (int)$f($_GET, 'ohne') : 0));
+            $json(VergebenAnsicht::freieZeiten($k, $f($_GET, 'art'), $am, ctype_digit($f($_GET, 'ohne')) ? (int)$f($_GET, 'ohne') : 0, (int)$f($_GET, 'bei')));
         }
-        if ($rel === '/wunsch') $json(VergebenAnsicht::wunschZeiten($k, $f($_GET, 'art'), $f($_GET, 'text'), $f($_GET, 'haelfte'), $f($_GET, 'tage'), ctype_digit($f($_GET, 'ohne')) ? (int)$f($_GET, 'ohne') : 0));
+        if ($rel === '/wunsch') $json(VergebenAnsicht::wunschZeiten($k, $f($_GET, 'art'), $f($_GET, 'text'), $f($_GET, 'haelfte'), $f($_GET, 'tage'), ctype_digit($f($_GET, 'ohne')) ? (int)$f($_GET, 'ohne') : 0, (int)$f($_GET, 'bei')));
         if (!$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         try { $json(VergebenAnsicht::auskunft($k, is_array($_POST['patient'] ?? null) ? $_POST['patient'] : [], $f($_POST, 'handy'), $f($_POST, 'art'), ctype_digit($f($_POST, 'termin')) ? (int)$f($_POST, 'termin') : 0)); }
         catch (InvalidArgumentException $e) { $json(['error' => $e->getMessage()], 422); }
@@ -144,11 +144,12 @@ try {
         if (!$t || !in_array($t['stand'], $rel === '/verlegen' ? ['gebucht', 'vorgemerkt'] : Termine::OFFEN, true)) $weiter($t ? '/?tag=' . $t['tag'] . '&id=' . $t['id'] : '/', '', $t ? 'Das geht nicht mehr: Der Termin ist ' . Termine::STAENDE[$t['stand']] . '.' : 'Diesen Termin gibt es nicht mehr.');
     }
     TagZeiten::$offen = $g('andere') !== '';
+    PersonenAnsicht::$offen = $g('person');
     $inhalt = match ($rel) {
         '/' => TagAnsicht::seite($k, $tag, $zahl('id'), $zahl('nochmal'), $g('sperren'), $g('seite')),
         '/woche' => WocheAnsicht::seite($k, $tag),
-        '/vergeben' => VergebenAnsicht::vergeben($k, $g('art'), $zahl('beginn'), $trotz, $g('vorgang')),
-        '/verlegen' => VergebenAnsicht::verlegen($k, $t, $trotz, $zahl('beginn')),
+        '/vergeben' => VergebenAnsicht::vergeben($k, $g('art'), $zahl('beginn'), $trotz, $g('vorgang'), $zahl('bei')),
+        '/verlegen' => VergebenAnsicht::verlegen($k, $t, $trotz, $zahl('beginn'), $g('bei')),
         '/angaben' => VergebenAnsicht::aendern($t),
         default => EinstAnsicht::seite($k, $g('art'), $g('mehr'), $zahl('zeile'), $g('neu')),
     };

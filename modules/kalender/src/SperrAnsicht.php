@@ -25,10 +25,13 @@ final class SperrAnsicht extends Ansicht {
             '<div class="kal-zs-zeile"><label>Von<input type="time" name="von" step="300" required value="' . $von . '"></label><label>Bis<input type="time" name="bis" step="300" required value="' . $bis . '"></label>'
             . '<div class="vg-chips" role="group" aria-label="Wie oft?">' . self::chip('radio', 'wie', 'einmal', 'nur am ' . Zeit::kurz($tag), true) . self::chip('radio', 'wie', 'woche', 'jeden ' . array_values(Zeit::TAGE)[Zeit::wochentag($tag) - 1]) . '</div>'
             . '<label class="kal-zs-bis">Letztes Mal am <small class="muted">freiwillig</small><input type="date" name="bis_tag" min="' . $tag . '"></label></div>'
-            . '<label>Grund <small class="muted">freiwillig, ohne Patientennamen</small><input name="grund" maxlength="' . Zeitsperre::GRUND_MAX . '" autocomplete="off"></label><div class="vg-chips" role="group" aria-label="Vorschläge für den Grund">' . $chips . '</div>'
+            . self::wahl() . '<label>Grund <small class="muted">freiwillig, ohne Patientennamen</small><input name="grund" maxlength="' . Zeitsperre::GRUND_MAX . '" autocomplete="off"></label><div class="vg-chips" role="group" aria-label="Vorschläge für den Grund">' . $chips . '</div>'
             . '<p class="kal-lage" role="status" data-kal-lage' . ($lage === '' ? ' hidden' : '') . '>' . self::h($lage) . '</p>'
             . '<div class="row-buttons"><button class="primary">Sperren</button><a href="' . self::a($seite === 'woche' ? '/woche?tag=' . $tag : '/?tag=' . $tag) . '">Abbrechen</a></div>', '', ' data-kal-zsperre="' . self::a('/zeit-lage') . '"') . '</section>';
     }
+
+    /** „, nur Dr. Muster“ */
+    private static function fuer(string $name): string { return $name === '' ? '' : ', nur ' . self::h($name); }
 
     /** Freigeben mit einem Klick; bei „jede Woche“ die Wahl zwischen diesem Tag und ganz. $tag '' = Einstellungen (nur ganz) */
     private static function freigeben(int $id, bool $woche, string $tag, string $seite = ''): string {
@@ -36,6 +39,14 @@ final class SperrAnsicht extends Ansicht {
         if (!$woche || $tag === '') return self::form('zeit-freigeben', $f, '<button class="secondary small">Freigeben</button>', 'inline');
         return '<details class="plus-menue"><summary class="button secondary small">Freigeben</summary><div class="plus-menue-liste">' . self::form('zeit-freigeben', $f + ['tag' => $tag, 'wie' => 'einmal'], '<button class="kal-eintrag">Nur am ' . Zeit::kurz($tag) . '</button>')
             . self::form('zeit-freigeben', $f, '<button class="kal-eintrag">Ganz, jede Woche</button>') . '</div></details>';
+    }
+
+    /** „Für: alle · Dr. Beispiel · Dr. Muster“, erst mit mehreren Personen */
+    private static function wahl(): string {
+        if (!Ressourcen::mehrere()) return '';
+        $o = self::chip('radio', 'fuer', '0', 'alle', true);
+        foreach (Ressourcen::personen() as $id => $name) $o .= self::chip('radio', 'fuer', (string)$id, self::h($name));
+        return '<div class="vg-chips" role="group" aria-label="Für wen?"><span class="muted">Für:</span>' . $o . '</div>';
     }
 
     /** „10:15, 10:25 können noch online gebucht werden, längstens bis 08:15.“ (bis die Homepage bestätigt) @param list<string> $uhren */
@@ -46,11 +57,11 @@ final class SperrAnsicht extends Ansicht {
     /** Zeile der Tagesliste. $kurz = schmale Karte des nächsten Tages */
     public static function zeile(array $z, string $tag, bool $kurz = false, array $paket = []): string {
         $bis = substr($z['spanne'], -5);
-        if ($kurz) return '<li class="kal-z gesperrt"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer muted">gesperrt bis ' . $bis . ($z['grund'] !== '' ? '<small>' . self::h($z['grund']) . '</small>' : '') . '</div></li>';
+        if ($kurz) return '<li class="kal-z gesperrt"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer muted">gesperrt bis ' . $bis . self::fuer($z['fuer']) . ($z['grund'] !== '' ? '<small>' . self::h($z['grund']) . '</small>' : '') . '</div></li>';
         $art = '';
         foreach (Terminarten::liste() as $a) if ($art === '' && array_filter(Frei::tag((string)$a['kennung'], $tag, $paket)['plaetze'], static fn(array $p): bool => $p['sperre'] === $z['sperre'])) $art = (string)$a['kennung'];
         $platz = $art === '' ? null : array_values(array_filter(Frei::tag($art, $tag, $paket)['plaetze'], static fn(array $p): bool => $p['sperre'] === $z['sperre'] && $p['ressourcen']))[0] ?? null;
-        return '<li class="kal-z gesperrt" id="s' . $z['sperre'] . '"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer"><strong>' . self::ico('schloss') . 'Gesperrt bis ' . $bis . '</strong>' . ($z['grund'] !== '' ? ' ' . self::h($z['grund']) : '')
+        return '<li class="kal-z gesperrt" id="s' . $z['sperre'] . '"><span class="kal-uhr">' . $z['uhr'] . '</span><div class="kal-wer"><strong>' . self::ico('schloss') . 'Gesperrt bis ' . $bis . self::fuer($z['fuer']) . '</strong>' . ($z['grund'] !== '' ? ' ' . self::h($z['grund']) : '')
             . '<small class="muted">' . self::h(implode(' · ', array_filter([$z['woche'] ? $z['wann'] : '', $z['wer']]))) . ($platz ? ' · <a href="' . self::a('/vergeben?art=' . $art . '&beginn=' . $platz['beginn'] . '&trotz=einschieben') . '">Trotzdem einschieben</a>' : '') . '</small>' . self::draussen($z['draussen'], $z['draussen_bis']) . '</div>'
             . '<div class="kal-knoepfe">' . self::freigeben($z['sperre'], $z['woche'], $tag) . '</div></li>';
     }
@@ -63,7 +74,7 @@ final class SperrAnsicht extends Ansicht {
         if (!$l) $o .= '<p class="muted">Zurzeit ist keine einzelne Zeit gesperrt.</p>';
         else {
             $o .= '<ul class="kal-sperrliste">';
-            foreach ($l as $s) $o .= '<li><div><strong>' . self::h(ucfirst(Zeitsperre::wann($s))) . ', ' . Zeitsperre::spanne($s) . '</strong>' . ($s['grund'] !== '' ? ' ' . self::h($s['grund']) : '') . '<small class="muted">' . self::h($s['wer']) . ($s['aus'] ? ($s['wer'] !== '' ? ' · ' : '') . 'nicht am ' . implode(', ', array_map(Zeit::kurz(...), $s['aus'])) : '') . '</small></div>'
+            foreach ($l as $s) $o .= '<li><div><strong>' . self::h(ucfirst(Zeitsperre::wann($s))) . ', ' . Zeitsperre::spanne($s) . self::fuer($s['person'] ? Ressourcen::namen([$s['person']])[0] ?? '' : '') . '</strong>' . ($s['grund'] !== '' ? ' ' . self::h($s['grund']) : '') . '<small class="muted">' . self::h($s['wer']) . ($s['aus'] ? ($s['wer'] !== '' ? ' · ' : '') . 'nicht am ' . implode(', ', array_map(Zeit::kurz(...), $s['aus'])) : '') . '</small></div>'
                 . ($darf ? self::freigeben($s['id'], $s['woche'], '', 'einstellungen') : '') . '</li>';
             $o .= '</ul>';
         }
