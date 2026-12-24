@@ -88,7 +88,7 @@ final class Ablaeufe {
         // Wunsch des Nutzers 24.12.2026. Zwei Abläufe, weil der erste Kontakt nur einmal im Quartal vorkommt und jeder weitere Besuch wieder von vorn beginnt.
         // Jede Ziffer am EBM 1/2027 der KBV gelesen (Abschnitte 1.4, 3.2.1, 3.2.2, 3.2.4, 3.2.5, 37.2, 37.3, 38), Zone, 99039 und 99600 an den Merkblättern der KVB (Juli und
         // Oktober 2026). Nur Punkte, keine Eurobeträge. „Unklar:“ = nicht sicher belegt. Weitere Patienten im Heim: Vorgabe 01413, ein Stockwerk ist nie ein Grund für 01410.
-        // Neuer EBM => alle Zahlen in beiden Abläufen neu prüfen.
+        // Besuche ohne Arzt stehen nur im Ablauf „hausbesuch-team“. Neuer EBM => alle Zahlen in allen drei Abläufen neu prüfen.
         // Der Artikel aus „Der Hausarzt“ 18/2020, auf den sich der Auftrag bezieht, lag beim Schreiben nicht vor: Auswahl und Reihenfolge der Schritte sind damit nicht abgeglichen.
         'pflegeheim-erstkontakt' => [
             'titel' => 'Pflegeheim: Erstkontakt im Quartal',
@@ -123,9 +123,9 @@ final class Ablaeufe {
                 ['titel' => 'Chronikerpauschale 03220', 'art' => 'haken', 'hinweis' => '130 Punkte, einmal im Quartal, nur zu 03000. Gesicherte, lebensverändernde '
                     . 'chronische Krankheit, Kontakt in drei der letzten vier Quartale (mit diesem), davon zwei persönlich. Hausarzt gewechselt: Kontakte dort zählen, mit '
                     . 'Zusatznummer. Nicht neben 03370–03373.'],
-                ['titel' => 'Geriatrisches Basisassessment 03360', 'art' => 'haken', 'hinweis' => '113 Punkte, einmal im Quartal, höchstens zweimal in vier Quartalen. Ab '
-                    . '70 mit geriatrischem Syndrom oder Pflegegrad, jünger nur bei F00–F02, G30, G20.1, G20.2. Tests zu Selbstversorgung und Sturzgefahr, ICD-Code '
-                    . 'angeben. Nicht neben 03100, 03370–03373.'],
+                ['titel' => 'Geriatrisches Basisassessment 03360 (Tests zu Selbstversorgung und Sturzgefahr)', 'art' => 'haken', 'hinweis' => '113 Punkte, einmal im '
+                    . 'Quartal, höchstens zweimal in vier Quartalen. Ab 70 mit geriatrischem Syndrom oder Pflegegrad, jünger nur bei F00–F02, G30, G20.1, G20.2; ICD-Code '
+                    . 'angeben. Nicht neben 03100, 03370–03373, 30984, 37300, 37302, 37305, 37306, 37711, 37800, im Quartal nicht 01613, 03242.'],
                 self::PFLEGEHEIM_GESPRAECH,
                 self::PFLEGEHEIM_PALLIATIV,
                 self::PFLEGEHEIM_PALLIATIV_BESUCH,
@@ -156,21 +156,70 @@ final class Ablaeufe {
                 ['titel' => 'Zuschlag 03221 zur Chronikerpauschale', 'art' => 'haken', 'hinweis' => '40 Punkte, einmal im Quartal; schon abgerechnet: abhaken. Nur zu '
                     . '03220. Mindestens zwei persönliche Arztkontakte im Quartal (Besuche durch NäPa oder MFA zählen nicht), dabei die Behandlung der chronischen '
                     . 'Krankheit überprüft, angepasst oder Maßnahmen eingeleitet.'],
-                ['titel' => 'Geriatrischer Betreuungskomplex 03362', 'art' => 'haken', 'hinweis' => '174 Punkte, einmal im Quartal; schon abgerechnet: abhaken. Patienten '
-                    . 'wie bei 03360, meist ab 70. Assessment 03360 oder 30984 höchstens vier Quartale alt, sonst erst 03360. Syndrom behandelt, alle Medikamente geprüft, '
-                    . 'Medikationsplan, zweiter persönlicher Arztkontakt. Nicht neben 03100, 03370–03373.'],
+                ['titel' => 'Geriatrischer Betreuungskomplex 03362 (Syndrom behandeln, alle Medikamente prüfen, Medikationsplan)', 'art' => 'haken', 'hinweis' => '174 '
+                    . 'Punkte, einmal im Quartal; schon abgerechnet: abhaken. Assessment 03360 oder 30984 höchstens vier Quartale alt, sonst erst 03360. Zweiter '
+                    . 'persönlicher Arztkontakt nötig. Nicht neben 03100, 03370–03373, 30984, 37300, 37302, 37305, 37306, 37711, im Quartal nicht 01630, 03222, 37802.'],
                 self::PFLEGEHEIM_GESPRAECH,
                 self::PFLEGEHEIM_PALLIATIV,
                 self::PFLEGEHEIM_PALLIATIV_BESUCH,
                 ['titel' => 'Fallkonferenz 37120 (nur mit Kooperationsvertrag)', 'art' => 'haken', 'hinweis' => '86 Punkte, höchstens dreimal in vier Quartalen. '
                     . 'Besprechung zum Patienten mit Pflegekräften des Heims und den nötigen Fachärzten oder anderen Berufen, auch per Telefon oder Video. Nicht neben '
                     . '03100.'],
-                ['titel' => 'Besuch durch NäPa oder MFA ohne Arzt', 'art' => 'haken', 'hinweis' => 'Einzeln vom Arzt angeordnet; keine 01410–01415, keine Zone. NäPa mit '
-                    . 'KV-Genehmigung: 03062 (166 Punkte), weitere im Heim 03063 (122); oder, nie am selben Tag, 38100 + 38200 (76 + 90), weitere 38105 + 38205 (39 + 83). '
-                    . 'MFA: nur 38100, weitere 38105. NäPa nur mit Pauschale in diesem oder im Vorquartal.'],
+                ['titel' => 'Besuch durch NäPa, VERAH oder MFA ohne Arzt?', 'art' => 'haken', 'hinweis' => 'Dafür den Ablauf „Hausbesuch durch NäPa, VERAH oder MFA“ '
+                    . 'starten, bei jedem Besuch neu. Hier nur abhaken.'],
                 ['titel' => 'Diagnosen und Dokumentation prüfen', 'art' => 'haken', 'hinweis' => 'Gesicherte Diagnosen mit ICD-Code für 03220, 03360 und 03362. Bei '
                     . 'dringenden Besuchen: wann und von wem bestellt, Grund der Dringlichkeit, Uhrzeit des Besuchs, Befund und Behandlung. Zweiter Besuch am selben Tag: '
                     . 'Uhrzeit angeben. Beim nächsten Besuch diesen Ablauf neu starten.'],
+            ],
+        ],
+        // Wunsch des Nutzers 24.12.2026 („Auch NäPa und VERAH Hausbesuch“). EBM: Präambel 3.2.1.2, 03062–03065 und Kapitel 38 (1/2027), Anlage 8 BMV-Ä; 38202/38207 dürfen Hausärzte
+        // laut Präambel 38.1 Nr. 2 nicht abrechnen. HZV: Anlage 3 und Ziffernkranz je Vertrag (Bayern), Übersicht des Hausärzteverbands. Ziffer, Grenze und Stand, keine Eurobeträge.
+        // Neuer EBM oder neue Honoraranlage => hier prüfen.
+        'hausbesuch-team' => [
+            'titel' => 'Hausbesuch durch NäPa, VERAH oder MFA',
+            'hinweis' => 'Bei jedem Besuch ohne Arzt neu starten, zu Hause und im Heim. Für Kassenpatienten ohne HZV (Schritte „EBM“) und mit HZV (Schritte „HZV“). Stand EBM 1/2027, Werte in Punkten; '
+                . 'HZV-Verträge Bayern, geprüft 12/2026. Was nicht zutrifft, abhaken. „Unklar“ bitte mit KV oder Hausärzteverband klären.',
+            'intervall' => 'bedarf', 'mit_nummer' => true,
+            'schritte' => [
+                ['titel' => 'Anordnung des Arztes prüfen', 'art' => 'haken', 'hinweis' => 'Der Arzt ordnet jeden Besuch im Einzelfall an: wer, was, wann. Nur Angeordnetes '
+                    . 'ausführen; der Arzt muss jederzeit erreichbar sein. NäPa: Der Arzt hat den Patienten wegen derselben Krankheit vorher selbst untersucht. Nichts '
+                    . 'anordnen, was das Heim selbst leisten muss.'],
+                ['titel' => 'Kann der Patient nicht in die Praxis kommen?', 'art' => 'haken', 'hinweis' => 'MFA (38100) und VERAH bei TK, BAHN-BKK: aus medizinischen '
+                    . 'Gründen nicht möglich. NäPa: nicht oder nur erschwert, dazu in der Regel ab 65 und schwer chronisch krank oder dauerhaft intensiv betreut; akut '
+                    . 'schwer krank: Grund notieren. Sonst Termin in der Praxis.'],
+                ['titel' => 'Ohne HZV oder HZV? Wer fährt?', 'art' => 'haken', 'hinweis' => 'Ohne HZV gelten die Schritte „EBM“, mit HZV die Schritte „HZV“, nie beide. HZV '
+                    . 'bei anderer Praxis: Arzt fragen. Privat: Durchgang verwerfen, GOÄ 52. NäPa heißt: mit Genehmigung der KVB, ohne sie zählt auch eine VERAH im EBM als '
+                    . 'MFA. In der HZV zählt die VERAH ab dem Quartal nach ihrer Meldung.'],
+                ['titel' => 'EBM, NäPa: 03062, weiterer Patient 03063', 'art' => 'haken', 'hinweis' => '03062: 166 Punkte. Weiterer Patient derselben Gemeinschaft '
+                    . '(Familie, Heim) 03063: 122. Versichertenpauschale in diesem oder im Vorquartal nötig. Daneben nur Labor nach 32.2, 03322 und 31600. Nicht am selben '
+                    . 'Tag wie 38100 oder 38105. Den Zuschlag 03064 oder 03065 setzt die KVB zu.'],
+                ['titel' => 'EBM, MFA: 38100, weiterer Patient 38105', 'art' => 'haken', 'hinweis' => '38100: 76 Punkte. Weiterer Patient derselben Gemeinschaft (auch '
+                    . 'Heim) direkt danach 38105: 39. Nur angestellt und mit abgeschlossener Ausbildung, keine Auszubildenden; keine Genehmigung nötig. Die angeordneten '
+                    . 'Leistungen sind zusätzlich abrechenbar. Nicht am selben Tag wie 03062 oder 03063.'],
+                ['titel' => 'EBM, NäPa im Heim: auch 38100 mit Zuschlag 38200', 'art' => 'haken', 'hinweis' => 'Statt 03062: 38100 + 38200 (76 + 90 = 166 Punkte), statt '
+                    . '03063: 38105 + 38205 (39 + 83 = 122). Nur sinnvoll, wenn weitere Leistungen abrechenbar sind. Genehmigung nach 38.3, Versichertenpauschale wie bei '
+                    . '03062, nicht neben 03100. Zu Hause nur 03062: 38202 und 38207 gelten nicht für Hausärzte.'],
+                ['titel' => 'HZV AOK, Ersatzkassen, IKK classic: 1417', 'art' => 'haken', 'hinweis' => 'Nur Betreuarzt und gemeldete VERAH (AOK auch PCM, PA), 1x am Tag; '
+                    . 'AOK höchstens 3x im Quartal, sonst keine Grenze genannt. Chronisch krank (P3), palliativ, geriatrisch (IKK: mit 3250), onkologisch (nicht IKK). '
+                    . 'Stand 1/2026, IKK 7/2025. Unklar: IKK, Anlage 3 nennt 1417, der Ziffernkranz „Pauschale“.'],
+                ['titel' => 'HZV TK und BAHN-BKK: 1417 oder 1416', 'art' => 'haken', 'hinweis' => '1417; mit gemeldeter Telemedizin und Datenübertragung an den Arzt 1416 '
+                    . 'statt 1417. Zusammen höchstens 10x im Quartal, nie beide am selben Tag. Nur Betreuarzt und gemeldete VERAH, ein Arztkontakt im Quartal nötig. '
+                    . 'Chronisch krank (P3) oder palliativ, bei der TK auch geriatrisch (3250). Stand 7/2026.'],
+                ['titel' => 'HZV BKK: 1400; Bosch BKK und SVLFG: in der Pauschale', 'art' => 'haken', 'hinweis' => 'BKK: 1400, 1x am Tag, ohne Quartalsgrenze; ein '
+                    . 'Arztkontakt im Quartal nötig (Stand 10/2026). Bosch BKK (1/2027), SVLFG (10/2026): keine Ziffer. Nur mit Teilnahme am Telemedizin-Modul und '
+                    . 'geschulter VERAH bei Bosch und bestimmten BKKs: 0060, 1x im Quartal, nur Betreuarzt. Unklar: 0060 neben 1400.'],
+                ['titel' => 'HZV: NäPa oder MFA ohne VERAH; nichts über die KVB', 'art' => 'haken', 'hinweis' => 'Ohne gemeldete VERAH keine 1417, 1416 oder 0060: Der '
+                    . 'Besuch ist mit der Pauschale bezahlt. Unklar: BKK 1400 durch MFA (Anlage 3 und Ziffernkranz ja, Anhang nennt nur VERAH). 03062–03065, 38100, 38105, '
+                    . '38200 und 38205 nie über die KVB. Mit NäPa-Genehmigung: HZV-Fälle mit 88194 an die KVB melden.'],
+                ['titel' => 'Nicht eintragen: Besuchsziffern des Arztes und Wege', 'art' => 'haken', 'hinweis' => 'Keine 01410–01415, 01418 (HZV 1410, 1413, 1418, 1419), '
+                    . 'keine Zone Z1–Z3, kein 99039, kein Wegegeld (HZV 4401–4404); die Wege sind enthalten. War am selben Tag auch der Arzt dort: 03062, 03063, 38100 oder '
+                    . '38105 nur im begründeten Einzelfall, Grund notieren; BKK 1400 nur einmal.'],
+                ['titel' => 'Geriatrisches Assessment oder Palliativ? Dem Arzt melden', 'art' => 'haken', 'hinweis' => '03360, 03362 und 03370–03373 rechnet nur der Arzt '
+                    . 'ab, der selbst beim Patienten war; hier nicht eintragen. Angeordnete Tests (z. B. Barthel, Timed up and go) und Medikamentenliste vorbereiten, '
+                    . 'Verdacht dem Arzt melden. HZV AOK: Zwei 1417 ersetzen einen der zwei Arztkontakte für 0001 und 0003.'],
+                ['titel' => 'Dokumentieren und dem Arzt berichten', 'art' => 'haken', 'hinweis' => 'Befunde, Maßnahmen und Anweisungen eintragen. Der Arzt erfährt sie '
+                    . 'spätestens am nächsten Werktag (Samstag zählt nicht), Auffälliges sofort. Im EBM kein persönlicher Arztkontakt, allein keine 03000. Pflegeheim ohne '
+                    . 'HZV: 99600 einmal im Quartal. Beim nächsten Besuch diesen Ablauf neu starten.'],
             ],
         ],
     ];

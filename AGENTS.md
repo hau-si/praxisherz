@@ -169,7 +169,10 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
   gleiche Regeln: `bedarf`, `mit_nummer`, für alle, nur Haken; Titel ohne Vorsilbe). Ziffern, Punkte und Ausschlüsse am EBM 1/2027 der KBV gelesen, 99600/99039/Zone an Dokumenten der KVB;
   **nur Punkte, nie Eurobeträge; nicht sicher Belegtes mit „Unklar:“** (01410 je Station oder Wohnbereich, mehrmals 01415 je Heim, 01412 statt 01415, 03030 werktags tagsüber und beim zweiten ungeplanten Besuch).
   **Weitere Patienten im Heim: Vorgabe 01413, ein Stockwerk ist nie ein Grund für 01410.** Gleichlautende Schritte beider Abläufe stehen einmal als Konstante (`PFLEGEHEIM_SOFORT|_GESPRAECH|_PALLIATIV|_PALLIATIV_BESUCH`).
-  Der Artikel aus „Der Hausarzt“ 18/2020 lag nicht vor, Abgleich offen. **Neuer EBM ⇒ Zahlen in beiden prüfen; geänderte Muster kommen nicht von selbst in vorhandene Installationen** (nur über „Mitgelieferte Abläufe“).
+- Muster `hausbesuch-team` „Hausbesuch durch NäPa, VERAH oder MFA“ (13 Schritte, zu Hause und im Heim, je Besuch ohne Arzt neu; Auftrag des Nutzers 24.12.2026; gleiche Regeln): Schritte „EBM“ (ohne HZV) und „HZV“ (je Vertrag in Bayern:
+  AOK/Ersatzkassen/IKK 1417, TK/BAHN-BKK 1417 oder 1416, BKK 1400, Bosch/SVLFG Pauschale; Ziffer, Grenze, Stand). **Ziffern der NäPa/MFA nur hier**, der Verlauf verweist darauf. **38202/38207 dürfen Hausärzte nicht abrechnen** (EBM Präambel 38.1 Nr. 2) –
+  zu Hause mit NäPa nur 03062/03063. „Unklar:“ IKK 1417 (Ziffernkranz nennt Pauschale), 0060 neben 1400, BKK 1400 durch MFA ohne VERAH. HZV-Ziffern nur mit gemeldeter VERAH, ab dem Quartal nach der Meldung. Geriatrie/Palliativ dort nur vorbereiten (Arztkontakt nötig). Nicht auf der VM.
+- Der Artikel aus „Der Hausarzt“ 18/2020 lag nicht vor, Abgleich offen. **Neuer EBM oder neue Honoraranlage der HZV ⇒ Zahlen in allen drei prüfen; geänderte Muster kommen nicht von selbst in vorhandene Installationen** (nur über „Mitgelieferte Abläufe“).
 
 ### Snom: Name beim Rauswählen, Telefonbuch vom Server, Farbschema, Privat-Kennzeichen (Telefon beta.203, Basis beta.471; Wünsche des Nutzers 23.12.2026, keine Entwürfe gezeigt)
 

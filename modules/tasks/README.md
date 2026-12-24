@@ -44,7 +44,9 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   Krankenversicherung (EHIC, GHIC, Ersatzbescheinigung PEB) – neun Schritte vom Nachweis bis zur Post an die Kasse, vorbelegt mit der AOK Bayern; andere Praxen ändern das unter „Bearbeiten“.
   Ebenfalls dabei sind zwei Abläufe zur Abrechnung im Pflegeheim für Kassenpatienten ohne HZV: „Pflegeheim: Erstkontakt im Quartal“ (15 Schritte, je Patient und Quartal einmal) und
   „Pflegeheim: Verlauf im selben Quartal“ (13 Schritte, bei jedem weiteren Besuch neu starten). Sie nennen Ziffern, Punkte und Ausschlüsse nach dem EBM 1/2027 der KBV und die Kennzeichen
-  der KVB (nur Bayern), keine Eurobeträge. Was nicht sicher belegt ist, steht mit „Unklar“ dabei und ist mit der KV zu klären; bei einem neuen EBM müssen die Angaben geprüft werden.
+  der KVB (nur Bayern), keine Eurobeträge. Für Besuche ohne Arzt gibt es „Hausbesuch durch NäPa, VERAH oder MFA“ (13 Schritte, zu Hause und im Heim, bei jedem Besuch neu starten): ohne HZV
+  nach dem EBM, mit HZV je Vertrag in Bayern (AOK, Ersatzkassen, IKK classic, TK, BAHN-BKK, BKK, Bosch BKK, SVLFG) mit Ziffer, Grenze und Stand. Was nicht sicher belegt ist, steht mit „Unklar“ dabei und ist mit der KV zu klären; bei einem neuen EBM oder einer neuen HZV-Vergütung
+  müssen die Angaben geprüft werden.
 - **Team-Tafel:** alle Arbeitsplätze auf einen Blick, Verlauf der erledigten Aufgaben.
 - **Gerätebuch:** Geräte mit Wartungsintervallen, Fälligkeiten und Ansprechpartnern; Wartungen eintragen.
 - **Bestellung:** Alle melden per Kachel oder QR-Etikett (Handy), was leer wird – mit Standardmenge und Schutz gegen Doppelbestellung; Suche nach Namensteilen. Daraus entsteht je Lieferant eine Bestellliste zum Drucken, Kopieren oder Mailen. QR-Etiketten druckt Praxisherz direkt auf dem Etikettendrucker (Einrichtung → Drucker, Größe dort einstellbar, z. B. 50 × 25 mm für den Zebra ZD411) – beim Anlegen eines Artikels auf Wunsch gleich mit („Anlegen und Etikett drucken“, wahlweise 2×) – oder im Browser – als A4-Bogen zum Ausschneiden oder mit großem Artikelnamen für Etikettenbögen A4 mit 12 Etiketten zu 105 × 48 mm (z. B. Avery Zweckform 3424).
