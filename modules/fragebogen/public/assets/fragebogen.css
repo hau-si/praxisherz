@@ -94,6 +94,11 @@ button.mit-icon .ico { width: 18px; height: 18px; flex: none; }
 .fb-felder, .fb-nur { display: flex; flex-wrap: wrap; gap: 0 14px; align-items: center; border-top: 1px solid var(--line); padding-top: 6px; margin-top: 4px; }
 .fb-felder-titel { width: 100%; font-size: 13px; font-weight: 650; color: #4f635e; }
 .fb-nur .fb-felder-titel { width: auto; }
+/* Warnzeichen: je Antwort eine Zeile mit den drei Stufen */
+.fb-stufe { width: 100%; padding: 4px 0; border-top: 1px solid #eef4f1; }
+.fb-felder-titel + .fb-stufe { border-top: 0; }
+.fb-stufe > .fb-check { margin: 0; }
+.fb-stufe > .vg-chips { margin: 0 0 4px 26px; }
 input.fb-alter { width: 70px; margin: 0 0 0 6px; padding: 4px 6px; }
 small.fb-uebers { display: block; margin-top: 4px; font-weight: 500; color: #2d6aa8; }
 tr.fb-ergebnis td { background: #fff8e6; font-weight: 700; }

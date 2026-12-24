@@ -871,7 +871,7 @@ final class Ansicht {
             . '<button type="submit" form="fb-verwerfen" class="secondary" data-fb-verwerfen data-loeschen="Entwurf verwerfen?"' . ($e ? '' : ' hidden') . '>Verwerfen</button>'
             . '<button class="primary mit-icon" data-fb-uebernehmen title="Ab jetzt bekommen Patienten diese Fassung">' . self::ico('haken') . 'Übernehmen</button></span></div>'
             . ($e ? '<p class="fb-hinweis">Entwurf von ' . fb_h($e['von'] !== '' ? $e['von'] : 'jemandem aus dem Team') . ', ' . self::wann($e['geaendert']) . '. ' . ($b ? 'Patienten bekommen bis zum Übernehmen die bisherige Fassung.' : 'Der Bogen lässt sich erst nach dem Übernehmen verschicken.') . '</p>' : '')
-            . (Kurzbogen::ist($d) && !($v['aktiv'] ?? true) ? '<p class="fb-hinweis fb-freigabe">Einschalten heißt fachliche Freigabe: Bitte liest vorher eine Ärztin oder ein Arzt alle Fragen, Warnzeichen und Hinweise („112“, „heute anrufen“).</p>' : '')
+            . (Kurzbogen::ist($d) && !($v['aktiv'] ?? true) ? '<p class="fb-hinweis fb-freigabe">Einschalten heißt fachliche Freigabe: Bitte liest vorher eine Ärztin oder ein Arzt alle Fragen und Warnzeichen, auch wer gewarnt wird: Patient und Praxis oder nur die Praxis.</p>' : '')
             . '<div class="fb-hinweis" data-fb-fehlt role="status" hidden></div>'
             . '<div class="fb-raster fb-kopfraster">' . self::symbolWahl($aussehen)
             . '<label>Titel<input name="titel" maxlength="80" value="' . fb_h((string)($v['titel'] ?? '')) . '"></label>'

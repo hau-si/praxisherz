@@ -954,7 +954,7 @@ Austauschordner `fragebogen_telefon` (beide Module melden ihn mit `[[exchange]]`
 Anliegen „Kurzfragebogen schicken“ an, Fragebogen verschickt und meldet zurück. **Angaben zum Patienten und Antworten stehen im Ordner nie im Klartext**, offen sind nur Kennungen und Zeiten.
 
 - Fragebogen schreibt `kurzboegen.json`: `{"format": 1, "boegen": [{"id": 12, "titel": "Rückenschmerzen", "symbol": "knochen", "ab": 18}], "schluessel": "<Base64, 32 Byte>", "zeit": …}` – nur
-  eingeschaltete Bögen mit `kurzbogen: true`, `ab` = Mindestalter, `schluessel` = öffentlicher Schlüssel (`sodium_crypto_box`). Leer ohne Briefkasten oder SMS; Bögen mit `stopp` fehlen, solange der Briefkasten zu alt ist (`Fachbaustein::AB_STOPP`). Alle zehn Minuten neu; das Telefon
+  eingeschaltete Bögen mit `kurzbogen: true`, `ab` = Mindestalter, `schluessel` = öffentlicher Schlüssel (`sodium_crypto_box`). Leer ohne Briefkasten oder SMS; Bögen, die auch den Patienten warnen, fehlen, solange der Briefkasten zu alt ist (`Fachbaustein::AB_STOPP`). Alle zehn Minuten neu; das Telefon
   nimmt die Liste höchstens eine Stunde alt.
 - Telefon legt `telefon-schluessel.pem` (öffentlicher Schlüssel der Anliegen) und je Auftrag `auftraege/<32 Hex>.json` ab: `{"format": 1, "anliegen": "<Kennung>", "ab": …, "box": "<Base64>"}`.
   `box` = `sodium_crypto_box_seal` über `{auftrag, anliegen, bogen, name, geburtsdatum (JJJJ-MM-TT), nummer, geschlecht, telefon (+49…), wer}`. Vor `ab` rührt Fragebogen die Datei nicht an
@@ -965,6 +965,9 @@ Anliegen „Kurzfragebogen schicken“ an, Fragebogen verschickt und meldet zur�
   zweimal ankommen. Das Telefon löscht die Datei nach der Übernahme; Titel und Antworten liegen dort verschlüsselt am Anliegen.
 - Felder am Bogen: `kurzbogen: true`, `link_tage` (1–90, gilt, wenn kürzer als die Einstellung). Am Baustein: `stopp` = `112` | `heute` (nur bei Warnzeichen; der Briefkasten bekommt
   `stopp: {"art": …, "bei": [Antworten]}` und zeigt den Hinweis sofort beim Antippen, ab Briefkasten 0.1.0-beta.29), an einer Antwort einer Mehrfachauswahl `allein: true` („Nichts davon“ wählt die anderen ab).
+- Stufe je hervorgehobener Antwort (`arzt: true`) eines Warnzeichens: ohne Angabe warnt sie Patient (mit `stopp`) und Praxis, `praxis: true` nur die Praxis (dort rot und dringend wie jedes Warnzeichen),
+  `still: true` ist nur ein Hinweis (weder `warn` noch Meldung an den Patienten). Beides zugleich gilt als `praxis`. Ohne `stopp` am Baustein warnt die ganze Frage nur die Praxis, auch bei Ja/Nein.
+  Die Stufen stehen in der Export-Datei des Bogens, der Briefkasten bekommt sie nie.
 
 ## Zahlen der Praxisbewertung (Fragebogen → QM)
 

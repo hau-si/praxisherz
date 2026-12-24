@@ -160,7 +160,7 @@ check(($lehrLesen()['daten']['anrede'] ?? '') === 'du' && str_contains($lehrSeit
 $kurzB = static function () use ($dir): array { $b = db($dir)->query("SELECT * FROM boegen WHERE muster = 'kurzatem'")->fetch(); $b['daten'] = json_decode($b['daten'], true); return $b; };
 $kb = $kurzB();
 $o = aufruf($dir, '/fragebogen/vorlagen?id=' . $kb['id'], 'vorlagen');
-check(str_contains($o, 'fb-freigabe') && str_contains($o, 'fachliche Freigabe') && str_contains($o, 'name="kurzbogen" value="1" checked') && str_contains($o, 'name="link_tage" min="1" max="90" value="2"') && str_contains($o, '"stopp":{"112":'), 'Kurzfragebogen im Editor');
+check(str_contains($o, 'fb-freigabe') && str_contains($o, 'fachliche Freigabe') && str_contains($o, 'wer gewarnt wird: Patient und Praxis oder nur die Praxis') && str_contains($o, 'name="kurzbogen" value="1" checked') && str_contains($o, 'name="link_tage" min="1" max="90" value="2"') && str_contains($o, '"stopp":{"112":'), 'Kurzfragebogen im Editor');
 check(preg_match('~<li class="fb-aus">(?:(?!</li>).)*Kurzfragebogen: Husten(?:(?!</li>).)*fachliche Freigabe~s', aufruf($dir, '/fragebogen/vorlagen', 'vorlagen')) === 1, 'in der Liste ausgeschaltet, mit Hinweis auf die Freigabe');
 aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'bogen-speichern', 'id' => (string)$kb['id'], 'version' => (string)$kb['version'], 'titel' => $kb['titel'], 'kurz' => $kb['kurz'], 'aktiv' => '1', 'akte' => '1', 'kurzbogen' => '1', 'link_tage' => '3',
     'kuerzel' => $kb['daten']['kuerzel'], 'einleitung' => $kb['daten']['einleitung'], 'symbol' => $kb['daten']['symbol'], 'daten' => json_encode(['bausteine' => $kb['daten']['bausteine']], JSON_UNESCAPED_UNICODE)]));

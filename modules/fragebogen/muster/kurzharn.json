@@ -21,22 +21,25 @@
      {
       "text": "Fieber oder Schüttelfrost und dabei verwirrt",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
-      "text": "Sehr schnelle Atmung oder Atemnot",
+      "text": "Starke, plötzliche Luftnot",
       "punkte": 0,
       "arzt": true
      },
      {
       "text": "Kalte, feuchte Haut und Herzrasen",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Ich fühle mich so krank wie noch nie",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Nichts davon",
@@ -56,27 +59,30 @@
     },
     "hilfe": "Ab etwa 70 Jahren zählt schon eine Temperatur ab 37,4 °C.",
     "arzt": "warnzeichen",
-    "stopp": "heute",
     "optionen": [
      {
       "text": "Fieber ab 38 °C oder Schüttelfrost",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Schmerzen seitlich im Rücken (Nierengegend)",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Ich kann kein Wasser lassen",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Ich erbreche und behalte nichts bei mir",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Nichts davon",
@@ -194,12 +200,12 @@
     },
     "hilfe": "Bei plötzlichem, starkem Schmerz am Hoden rufen Sie bitte sofort 112.",
     "arzt": "warnzeichen",
-    "stopp": "heute",
     "optionen": [
      {
       "text": "Schmerz oder Schwellung am Hoden",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Ausfluss aus der Harnröhre",
@@ -231,7 +237,6 @@
      "alter_max": 49
     },
     "arzt": "warnzeichen",
-    "stopp": "heute",
     "optionen": [
      {
       "text": "Nein",
@@ -240,12 +245,14 @@
      {
       "text": "Ja",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Unsicher",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Trifft nicht zu",

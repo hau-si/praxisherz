@@ -168,7 +168,7 @@ final class Boegen {
                 if ($typ === 'auswahl' && is_numeric($b['vorwahl'] ?? null) && (int)$b['vorwahl'] >= 0 && (int)$b['vorwahl'] < count($opt)) $n['vorwahl'] = (int)$b['vorwahl'];
             }
             $n = Kurzfassung::felder($b, $n);      // für den Arzt hervorheben
-            // Sofortiger Stopp-Hinweis beim Patienten, sobald er ein Warnzeichen antippt (Warnzeichen::STOPP)
+            // Sofortiger Stopp-Hinweis beim Patienten, sobald er ein Warnzeichen der Stufe „Patient und Praxis“ antippt (Warnzeichen::stopp)
             if (($n['arzt'] ?? '') === 'warnzeichen' && in_array($typ, Warnzeichen::STOPP_TYPEN, true) && isset(Warnzeichen::STOPP[(string)($b['stopp'] ?? '')])) $n['stopp'] = (string)$b['stopp'];
             if ($typ === 'skala') {
                 $min = is_numeric($b['min'] ?? null) ? (int)$b['min'] : 0;

@@ -16,11 +16,52 @@ final class Warnzeichen {
     public const STOPP = ['112' => 'Sofort 112 anrufen', 'heute' => 'Heute in der Praxis anrufen, sonst 116117'];
     public const STOPP_TYPEN = ['janein', 'auswahl', 'mehrfach'];
 
-    /** Was der Briefkasten für den Stopp-Hinweis braucht: Art und auslösende Antworten – nicht, was die Praxis sonst hervorhebt. @return array{art:string, bei:list<int|string>}|null */
+    /**
+     * Was der Briefkasten für den Stopp-Hinweis braucht: Art und auslösende Antworten – nicht, was die Praxis sonst hervorhebt. Antworten mit praxis = true warnen nur
+     * die Praxis (dort rot wie jedes Warnzeichen), mit still = true sind sie nur ein Hinweis; ohne stopp am Baustein warnt die ganze Frage nur die Praxis. @return array{art:string, bei:list<int|string>}|null
+     */
     public static function stopp(array $b): ?array {
         if (!isset($b['stopp']) || ($b['arzt'] ?? '') !== 'warnzeichen') return null;
-        $bei = ($b['typ'] ?? '') === 'janein' ? [($b['arzt_nein'] ?? false) === true ? 'nein' : 'ja'] : array_keys(array_filter($b['optionen'] ?? [], static fn($o) => ($o['arzt'] ?? false) === true && ($o['still'] ?? false) !== true));
+        $bei = ($b['typ'] ?? '') === 'janein' ? [($b['arzt_nein'] ?? false) === true ? 'nein' : 'ja'] : array_keys(array_filter($b['optionen'] ?? [], static fn($o) => ($o['arzt'] ?? false) === true && !isset($o['praxis']) && !isset($o['still'])));
         return $bei ? ['art' => (string)$b['stopp'], 'bei' => $bei] : null;
+    }
+
+    /** Frühere Texte der mitgelieferten Kurzfragebögen → heutige: Beim Patienten warnt nur starke, plötzliche Luftnot (Entscheidung des Nutzers 24.12.2026). */
+    private const LUFTNOT = ['anjetzt' => ['Atemnot' => 'Starke, plötzliche Luftnot'], 'atjetzt' => ['Atemnot in Ruhe oder beim Sprechen' => 'Starke, plötzliche Luftnot'], 'drjetzt' => ['Atemnot' => 'Starke, plötzliche Luftnot'],
+        'hajetzt' => ['Sehr schnelle Atmung oder Atemnot' => 'Starke, plötzliche Luftnot'], 'majetzt' => ['Schmerzen in der Brust oder Atemnot' => 'Schmerzen in der Brust oder starke, plötzliche Luftnot']];
+
+    /**
+     * Vorhandene Kurzfragebögen und ihre Entwürfe auf die Stufen der mitgelieferten Muster bringen (Speicher, Fassung 22). Erkannt an der Kennung der Frage und am
+     * unveränderten Text der Antwort; was die Praxis selbst geschrieben oder anders eingestellt hat, bleibt. Einladungen behalten ihren Bogen.
+     */
+    public static function stufenNachtragen(\PDO $pdo): void {
+        $soll = [];
+        foreach (Muster::dateien() as $m) if (Kurzbogen::ist($m)) foreach ($m['bausteine'] as $b) if (($b['arzt'] ?? '') === 'warnzeichen') $soll[$b['id']] = array_column($b['optionen'] ?? [], null, 'text');
+        foreach (['boegen' => 'version', 'entwuerfe' => 'stand'] as $tab => $zaehler) foreach ($pdo->query("SELECT id, daten FROM $tab")->fetchAll() as $z) {
+            $d = json_decode((string)$z['daten'], true);
+            $bogen = is_array($d) ? ($tab === 'boegen' ? $d : ($d['daten'] ?? null)) : null;
+            if (!is_array($bogen) || empty($bogen['kurzbogen']) || !is_array($bogen['bausteine'] ?? null)) continue;
+            $vorher = $bogen['bausteine'];
+            foreach ($bogen['bausteine'] as $i => $b) if (is_array($b) && isset($soll[$b['id'] ?? ''])) $bogen['bausteine'][$i] = self::stufenSetzen($b, $soll[$b['id']]);
+            if ($bogen['bausteine'] === $vorher) continue;
+            if ($tab === 'boegen') $d = $bogen; else $d['daten'] = $bogen;
+            $neu = (string)json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            // Zähler erhöhen: Ein Editor, der noch die alte Fassung zeigt, überschreibt nichts
+            if ($neu !== '') $pdo->prepare("UPDATE $tab SET daten = ?, $zaehler = $zaehler + 1 WHERE id = ?")->execute([$neu, $z['id']]);
+        }
+    }
+
+    /** @param array<string,array> $soll Antworten des Musters nach ihrem Text */
+    private static function stufenSetzen(array $b, array $soll): array {
+        if (($b['arzt'] ?? '') !== 'warnzeichen' || !is_array($b['optionen'] ?? null)) return $b;
+        foreach ($b['optionen'] as &$o) {
+            if (!is_array($o) || ($o['arzt'] ?? false) !== true) continue;
+            $o['text'] = self::LUFTNOT[$b['id']][$o['text'] ?? ''] ?? $o['text'] ?? '';
+            foreach (['praxis', 'still'] as $stufe) if (isset($soll[$o['text']][$stufe]) && !isset($o['praxis']) && !isset($o['still'])) $o[$stufe] = true;
+        }
+        unset($o);
+        if (self::stopp($b) === null) unset($b['stopp']);      // keine Antwort warnt mehr den Patienten
+        return $b;
     }
 
     /** Notruf und „wird nicht sofort gelesen“ in allen Sprachen des Briefkastens. */

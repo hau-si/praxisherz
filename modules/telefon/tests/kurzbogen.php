@@ -302,4 +302,19 @@ check(str_contains($o, 'tf-kurz-antwort') && Kurzbogen::neu($eins($c)['stand']) 
 Kurzbogen::schicken($anna, $g, $ruecken, 0, 0); Bogen::auftraege($fb, 'Praxis Beispiel');
 $fuelle($offene(), $ganz); Bogen::melden($fb);
 check(str_contains($web('/telefon/?bereich=neu'), '<span class="tag err">Warnzeichen</span>') && !glob("$dir/austausch/antworten/*"), 'steht beim nächsten Blick auf die Liste da');
+
+// ---- 7. Wen warnt es? Lähmung nur die Praxis, Brustschmerz auch den Patienten --------------------------------------------------------------------
+Boegen::einschalten((int)$boegen['kurzandere']['id'], true, 'erika'); Bogen::bereitstellen($fb);
+array_map('unlink', $auftraege());
+foreach (['Lähmung' => [2, false], 'Schmerz in der Brust' => [1, true]] as $wort => [$nr, $patient]) {
+    $x = $neu();
+    Kurzbogen::schicken($anna, $x, (int)$boegen['kurzandere']['id'], 0, 0); Bogen::auftraege($fb, 'Praxis Beispiel');
+    $id = $offene();
+    $stopp = Boegen::fuerBriefkasten(Einladungen::eins($id)['bogen'])['bausteine'][0]['stopp'];
+    check(in_array($nr, $stopp['bei'], true) === $patient && $stopp['art'] === '112', "$wort: Hinweis beim Patienten " . ($patient ? 'ja' : 'nein'));
+    $fuelle($id, ['anjetzt' => [$nr], 'anheute' => [4], 'anworum' => 0, 'anseit' => 0, 'anstark' => 0, 'anwunsch' => [0], 'anzeit' => [0]]);
+    Bogen::melden($fb); Kurzbogen::einsammeln($anna);
+    $v = $eins($x);
+    check($v['stand']['dringend'] && $v['stand']['kurz']['warn'] && Kurzbogen::neu($v['stand']) === 'warn' && preg_match('/class="tf-kurz-warn" role="alert".*?<li>[^<]*' . $wort . '/s', $html($anna, $x)) === 1, "$wort: am Anliegen rot und dringend: " . $js($v['stand']['kurz']));
+}
 echo "Kurzfragebögen am Anliegen ok\n";

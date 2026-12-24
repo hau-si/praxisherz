@@ -21,25 +21,29 @@
      {
       "text": "Blut erbrochen oder Erbrochenes wie Kaffeesatz",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Schwarzer, glänzender Stuhl oder viel Blut im Stuhl",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Plötzliche, sehr starke Bauchschmerzen",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Ohnmacht, verwirrt oder kaum ansprechbar",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
-      "text": "Schmerzen in der Brust oder Atemnot",
+      "text": "Schmerzen in der Brust oder starke, plötzliche Luftnot",
       "punkte": 0,
       "arzt": true
      },
@@ -60,32 +64,36 @@
      "alter_min": 18
     },
     "arzt": "warnzeichen",
-    "stopp": "heute",
     "optionen": [
      {
       "text": "Etwas Blut oder Schleim im Stuhl",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Hohes Fieber (39 °C oder mehr)",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Ich behalte keine Flüssigkeit bei mir",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Schwindel beim Aufstehen",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Kaum oder sehr dunkler Urin",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Seit mehr als 2 Tagen keine Besserung",

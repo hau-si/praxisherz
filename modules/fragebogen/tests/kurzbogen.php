@@ -20,6 +20,10 @@ $wirft = static function (callable $x): string { try { $x(); } catch (InvalidArg
 
 // ---- Muster ------------------------------------------------------------------------------------------------------------------------
 const KURZ = ['kurzatem', 'kurzharn', 'kurzruecken', 'kurzmagen', 'kurzdruck', 'kurzandere'];
+// Beim Patienten warnen nur diese Antworten, alle anderen Zeichen nur in der Praxis (Entscheidung des Arztes 24.12.2026)
+const PATIENT = ['kurzatem' => ['Starke, plötzliche Luftnot', 'Starker Druck oder Schmerz in der Brust'], 'kurzharn' => ['Starke, plötzliche Luftnot'], 'kurzruecken' => [], 'kurzmagen' => ['Schmerzen in der Brust oder starke, plötzliche Luftnot'],
+    'kurzdruck' => ['Starke Enge oder Schmerz in der Brust', 'Starke, plötzliche Luftnot'], 'kurzandere' => ['Starke, plötzliche Luftnot', 'Druck oder Schmerz in der Brust']];
+const NUR_HINWEIS = ['Krebserkrankung, jetzt oder früher', 'Seit mehr als 2 Tagen keine Besserung'];
 Boegen::musterAnlegen();
 $da = array_column(Boegen::alle(), null, 'muster');
 $alt = array_diff_key(Muster::alle(), array_flip(KURZ));
@@ -28,14 +32,26 @@ foreach (KURZ as $m) {
     check($b !== null && !$b['aktiv'] && Kurzbogen::ist($b['daten']) && $b['daten']['link_tage'] === 2 && Auswahl::kategorie($b) === 'Beschwerden' && Boegen::aussehen($b)['symbol'] !== Boegen::SYMBOL_VORGABE, "$m: ausgeschaltet, zwei Tage gültig, Kategorie und Symbol");
     check(str_contains($b['kurz'], 'fachliche Freigabe') && str_contains($b['daten']['einleitung'], '112') && str_contains($b['daten']['einleitung'], 'nicht sofort'), "$m: Freigabe und Notruf");
     $q = $b['daten']['bausteine'];
-    check(count($q) >= 8 && count($q) <= 9 && $q[0]['stopp'] === '112' && $q[1]['stopp'] === 'heute' && $q[0]['pflicht'] && $q[1]['pflicht'], "$m: zuerst 112, dann heute");
+    check(count($q) >= 8 && count($q) <= 9 && array_column(array_slice($q, 0, 2), 'arzt') === ['warnzeichen', 'warnzeichen'] && $q[0]['pflicht'] && $q[1]['pflicht'], "$m: zuerst die Zeichen von jetzt, dann von heute");
+    $bk = array_column(Boegen::fuerBriefkasten($b['daten'])['bausteine'], null, 'id');
+    $beim = [];
+    foreach ($q as $x) foreach ($x['optionen'] ?? [] as $i => $o) {
+        if (in_array($i, $bk[$x['id']]['stopp']['bei'] ?? [], true)) { $beim[] = $o['text']; check($bk[$x['id']]['stopp']['art'] === '112', "$m: „{$o['text']}“ rät zu 112"); }
+        if (($x['arzt'] ?? '') !== 'warnzeichen' || !isset($o['arzt'])) continue;
+        // Jedes Zeichen steht in der Praxis unverändert als Warnzeichen da, rot und dringend – nur zwei sind bloß ein Hinweis
+        $still = in_array($o['text'], NUR_HINWEIS, true);
+        $inhalt = ['antworten' => [$x['id'] => $x['typ'] === 'mehrfach' ? [$i] : $i]];
+        check((Kurzbogen::inhalt($b['daten'], $inhalt)['warn'] !== []) === !$still && Warnzeichen::stand($b['daten'], $inhalt) === ($still ? 0 : Warnzeichen::OFFEN), "$m: „{$o['text']}“ in der Praxis");
+        check((($o['praxis'] ?? false) === true) === (!$still && !in_array($o['text'], PATIENT[$m], true)) && isset($o['still']) === $still, "$m: Stufe von „{$o['text']}“");
+    }
+    check($beim === PATIENT[$m] && !preg_match('/"(praxis|still|arzt)"/', (string)json_encode($bk)), "$m: beim Patienten warnt nur " . json_encode($beim, JSON_UNESCAPED_UNICODE));
     foreach ($q as $x) {
         check(($x['nur']['alter_min'] ?? 0) === 18, "$m/{$x['id']}: ab 18");
         foreach ($x['optionen'] ?? [] as $o) {
             check($o['text'] !== 'Nichts davon' || (($o['allein'] ?? false) && !isset($o['arzt'])), "$m/{$x['id']}: „Nichts davon“ steht allein und ist nie ein Zeichen");
             check(!preg_match('/Leben zu nehmen|Selbstt|Suizid/i', $x['frage'] . $o['text']), "$m: keine Frage nach Selbsttötungsgedanken");
         }
-        if (isset($x['stopp']) && in_array($x['id'], [$q[0]['id'], $q[1]['id']], true)) check(count(array_filter($x['optionen'], static fn($o) => $o['arzt'] ?? false)) === count($x['optionen']) - 1, "$m/{$x['id']}: jede Antwort außer der letzten");
+        if (in_array($x['id'], [$q[0]['id'], $q[1]['id']], true)) check(count(array_filter($x['optionen'], static fn($o) => $o['arzt'] ?? false)) === count($x['optionen']) - 1, "$m/{$x['id']}: jede Antwort außer der letzten");
     }
     foreach ([['w', 30], ['m', 30], ['w', 60]] as [$g, $a]) check(count(Boegen::fuerPatient($b['daten'], $g, $a)['bausteine']) <= 8, "$m: höchstens acht Fragen ($g, $a)");
     check(Boegen::fuerPatient($b['daten'], 'w', 12)['bausteine'] === [], "$m: nicht für Kinder");
@@ -53,11 +69,11 @@ $fragen = ['kurzatem' => ['Haben Sie JETZT eines dieser Zeichen?', 'Trifft etwas
     'kurzmagen' => ['Haben Sie JETZT eines dieser Zeichen?', 'Trifft etwas davon auf Sie zu?', 'Was haben Sie?', 'Seit wann haben Sie die Beschwerden?', 'Trifft etwas davon zu?', 'Haben Sie eine dieser Erkrankungen oder nehmen Sie solche Mittel?', 'Sind Sie schwanger oder könnten Sie schwanger sein?', 'Was wünschen Sie sich von uns?'],
     'kurzdruck' => ['Haben Sie JETZT oder hatten Sie heute eines dieser Zeichen?', 'Trifft etwas davon auf Sie zu?', 'Worum geht es?', 'Wie hoch war der obere Blutdruckwert zuletzt?', 'Wann kommt der Schwindel?', 'Was gilt bei Ihren Medikamenten?', 'Sind Sie schwanger oder könnten Sie schwanger sein?', 'Was wünschen Sie sich von uns?'],
     'kurzandere' => ['Haben Sie JETZT eines dieser Zeichen?', 'Trifft etwas davon auf Sie zu?', 'Worum geht es?', 'Beschreiben Sie es kurz, ein Satz genügt.', 'Seit wann besteht es?', 'Wie sehr schränkt es Sie ein?', 'Was wünschen Sie sich von uns?', 'Wann erreichen wir Sie am besten?']];
-$werte = ['kurzatem' => '19e5267f983e59bf', 'kurzharn' => '7029c1b63616724b', 'kurzruecken' => 'd06cfcad2bb70ace', 'kurzmagen' => '0aa669a3b9d579e0', 'kurzdruck' => '5c6c4442bef605f9', 'kurzandere' => 'cff93db05b81ed4d'];
+$werte = ['kurzatem' => 'afc77372cf8efd2a', 'kurzharn' => 'fb8b791805b83098', 'kurzruecken' => '2e9eada05b81f4c7', 'kurzmagen' => '307d59b060f87c4f', 'kurzdruck' => 'a9e5cec01284367c', 'kurzandere' => '0b5c5b93c9eb3461'];
 foreach (KURZ as $m) {
     $q = json_decode((string)file_get_contents("$repo/modules/fragebogen/muster/$m.json"), true)['daten']['bausteine'];
     check(array_column($q, 'frage') === $fragen[$m], "$m: Fragen im Wortlaut des Entwurfs");
-    $t = array_map(static fn($x) => [$x['typ'], $x['frage'], $x['hilfe'] ?? '', $x['pflicht'] ?? false, $x['nur'], $x['arzt'] ?? '', $x['stopp'] ?? '', array_map(static fn($o) => [$o['text'], $o['arzt'] ?? false, $o['allein'] ?? false], $x['optionen'] ?? [])], $q);
+    $t = array_map(static fn($x) => [$x['typ'], $x['frage'], $x['hilfe'] ?? '', $x['pflicht'] ?? false, $x['nur'], $x['arzt'] ?? '', $x['stopp'] ?? '', array_map(static fn($o) => [$o['text'], $o['arzt'] ?? false, $o['praxis'] ?? false, $o['still'] ?? false, $o['allein'] ?? false], $x['optionen'] ?? [])], $q);
     check(substr(hash('sha256', (string)json_encode($t, JSON_UNESCAPED_UNICODE)), 0, 16) === $werte[$m], "$m: Antworten, Pflicht und Zeichen wie im Entwurf");
 }
 check(in_array('Wann erreichen wir Sie am besten?', $and, true) && !in_array('Wie entwickelt es sich?', $and, true), 'Erreichbarkeit statt Verlauf');
@@ -77,19 +93,74 @@ check(!str_contains((string)json_encode($bk), 'warnzeichen') && !isset($bk['kurz
 // „Nichts davon“ neben einem Warnzeichen (älterer Briefkasten): Das Warnzeichen gilt
 check(Boegen::antwortenPruefen($b, ['a' => [0, 2], 'b' => 'ja'])['a'] === [0] && Boegen::antwortenPruefen($b, ['a' => [2]])['a'] === [2], '„Nichts davon“ verdrängt nie ein Warnzeichen');
 check(Kurzfassung::warnzeichen($b, ['antworten' => ['a' => [0], 'b' => 'nein']]) !== [], 'Warnzeichen');
-// „still“: Die Praxis sieht die Antwort als Hinweis, der Patient bekommt keine Warnung (Entscheidung des Nutzers 24.12.2026)
+// Stufen je Antwort: ohne Angabe Patient und Praxis, „praxis“ nur die Praxis (rot, dringend), „still“ nur ein Hinweis
 foreach (['kurzruecken' => 'Krebserkrankung, jetzt oder früher', 'kurzmagen' => 'Seit mehr als 2 Tagen keine Besserung'] as $m => $text) {
     $s = $da[$m]['daten']['bausteine'][1];
     $i = array_search($text, array_column($s['optionen'], 'text'), true);
     $inhalt = ['antworten' => [$s['id'] => [$i]]];
-    $sg = Boegen::fuerBriefkasten($da[$m]['daten'])['bausteine'][1]['stopp']['bei'];
-    check(($s['optionen'][$i]['still'] ?? false) && !in_array($i, $sg, true) && count($sg) === count($s['optionen']) - 2, "$m: ohne Warnung beim Patienten, alle anderen Zeichen mit");
     check(Kurzfassung::warnzeichen($da[$m]['daten'], $inhalt) === [] && str_contains(implode('', Kurzfassung::zeilen($da[$m]['daten'], $inhalt)['normal']), $text), "$m: in der Praxis ein Hinweis, kein Warnzeichen");
     check((Kurzbogen::inhalt($da[$m]['daten'], $inhalt)['zeilen'][0]['hinweis'] ?? false) === true, "$m: am Anliegen im Telefon farbig");
-    check(!str_contains((string)json_encode(Boegen::fuerBriefkasten($da[$m]['daten'])), 'still'), "$m: der Briefkasten erfährt es nicht");
 }
-$dr = $da['kurzdruck']['daten']['bausteine'][3];
-check(Warnzeichen::stopp($dr) === ['art' => 'heute', 'bei' => [1, 4]], 'Blutdruck über 180 warnt weiter');
+$an = $da['kurzandere']['daten'];
+check(Kurzfassung::zeilen($an, ['antworten' => ['anjetzt' => [2]]])['gross'] === ['WARNZEICHEN: PLÖTZLICHE LÄHMUNG, SPRACH- ODER SEHSTÖRUNG'], 'Lähmung: in der Praxis oben in Großschrift');
+check(Warnzeichen::stopp($an['bausteine'][0]) === ['art' => '112', 'bei' => [0, 1]] && Warnzeichen::stopp($an['bausteine'][1]) === null, 'beim Patienten nur Luftnot und Brustschmerz');
+$st = static fn(array $o, string $arzt = 'warnzeichen'): array => Boegen::pruefen(['bausteine' => [['id' => 'a', 'typ' => 'mehrfach', 'frage' => 'Zeichen?', 'arzt' => $arzt, 'stopp' => '112', 'optionen' => [['text' => 'A', 'arzt' => true], ['text' => 'B'] + $o]]]])['bausteine'][0]['optionen'][1];
+check($st(['arzt' => true, 'praxis' => true]) == ['text' => 'B', 'punkte' => 0, 'arzt' => true, 'praxis' => true] && $st(['arzt' => true, 'praxis' => true, 'still' => true]) == ['text' => 'B', 'punkte' => 0, 'arzt' => true, 'praxis' => true]
+    && $st(['arzt' => true, 'still' => true]) == ['text' => 'B', 'punkte' => 0, 'arzt' => true, 'still' => true], 'höchstens eine Stufe, im Zweifel wird die Praxis gewarnt');
+check(!isset($st(['praxis' => true])['praxis']) && !isset($st(['arzt' => true, 'praxis' => true], 'hinweis')['praxis']) && !isset($st(['arzt' => true, 'praxis' => 'ja'])['praxis']), 'nur an hervorgehobenen Antworten eines Warnzeichens');
+$jn = ['bausteine' => [['id' => 'b', 'typ' => 'janein', 'frage' => 'Können Sie trinken?', 'arzt' => 'warnzeichen', 'arzt_nein' => true]]];
+check(!isset(Boegen::fuerBriefkasten(Boegen::pruefen($jn))['bausteine'][0]['stopp']) && Kurzfassung::warnzeichen(Boegen::pruefen($jn), ['antworten' => ['b' => 'nein']]) !== [], 'Ja/Nein ohne Stopp-Hinweis warnt nur die Praxis');
+// „Muster neu hinzufügen“ und die Datei (Export, Import) behalten die Stufen
+Boegen::musterHinzufuegen('erika');
+$kopie = array_values(array_filter(Boegen::alle(), static fn($x) => $x['titel'] === 'Kurzfragebogen: Anderes Anliegen (neues Muster)'))[0];
+check($kopie['daten'] == $an && !$kopie['aktiv'], 'neues Muster mit denselben Stufen');
+foreach (Boegen::alle() as $x) if (str_ends_with($x['titel'], ' (neues Muster)')) Boegen::loeschen($x['id']);
+
+// ---- Vorhandene Installation: Fassung 21 auf 22 ------------------------------------------------------------------------------------
+/** Muster, wie es zuerst ausgeliefert war: frühere Texte zur Luftnot, Stopp-Hinweis bei jedem Zeichen. */
+$frueher = static function (array $d): array {
+    $heute = ['anheute', 'atheute', 'drheute', 'drwert', 'drschw', 'haheute', 'hamann', 'haschw', 'maheute', 'ruheute'];
+    $alt = ['anjetzt' => 'Atemnot', 'atjetzt' => 'Atemnot in Ruhe oder beim Sprechen', 'drjetzt' => 'Atemnot', 'hajetzt' => 'Sehr schnelle Atmung oder Atemnot', 'majetzt' => 'Schmerzen in der Brust oder Atemnot'];
+    foreach ($d['bausteine'] as &$b) {
+        if (($b['arzt'] ?? '') !== 'warnzeichen') continue;
+        $b['stopp'] = in_array($b['id'], $heute, true) ? 'heute' : '112';
+        foreach ($b['optionen'] as &$o) { unset($o['praxis']); if (str_contains($o['text'], 'plötzliche Luftnot')) $o['text'] = $alt[$b['id']]; }
+        unset($o);
+    }
+    return $d;
+};
+$pdo = Speicher::pdo();
+$setzen = $pdo->prepare('UPDATE boegen SET daten = ?, version = 1 WHERE id = ?');
+$js = static fn(array $d): string => (string)json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+foreach (KURZ as $m) { check($frueher($da[$m]['daten']) != $da[$m]['daten'], "$m: war einmal anders"); $setzen->execute([$js($frueher($da[$m]['daten'])), $da[$m]['id']]); }
+// Von der Praxis geändert: eine Antwort umformuliert, eine eigene dazu, eine nicht mehr hervorgehoben, eine nur noch Hinweis; dazu ein Entwurf und ein eigener Bogen mit gleicher Kennung
+$eigen = $frueher($an);
+$eigen['bausteine'][0]['optionen'][0]['text'] = 'Atemnot, die neu ist';
+$eigen['bausteine'][0]['optionen'][3] = ['text' => 'Bewusstlos gewesen oder verwirrt', 'punkte' => 0];
+$eigen['bausteine'][0]['optionen'][4]['still'] = true;
+array_unshift($eigen['bausteine'][0]['optionen'], ['text' => 'Eigenes Zeichen', 'punkte' => 0, 'arzt' => true]);
+$e1 = Boegen::speichern(0, 'Eigener Kurzbogen', '', true, $eigen, 'erika');
+$e2 = Boegen::speichern(0, 'Kein Kurzbogen', '', true, ['kurzbogen' => ''] + $frueher($an), 'erika');
+$pdo->prepare('INSERT INTO entwuerfe (bogen_id, stand, daten, geaendert) VALUES (?, 3, ?, 0)')->execute([$da['kurzdruck']['id'], $js(['titel' => 'Entwurf', 'kurz' => '', 'aktiv' => false, 'daten' => ['kurzbogen' => '1'] + $frueher($da['kurzdruck']['daten'])])]);
+$pdo->exec("INSERT INTO einladungen (id, bogen_id, titel, bogen, name, geburtsdatum, schluessel, geheim, ablauf, erstellt, geaendert) VALUES ('altebogeneinladung0001', 1, 'x', '" . str_replace("'", "''", $js($frueher($an))) . "', 'Max Mustermann', '1970-04-01', 'x', 'x', 0, 0, 0)");
+$vorher = $pdo->query("SELECT bogen FROM einladungen")->fetchColumn();
+$andere = $pdo->query("SELECT daten FROM boegen WHERE muster NOT LIKE 'kurz%' AND id NOT IN ($e1) ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
+$umstellen = static function (): PDO { Speicher::pdo()->exec('PRAGMA user_version = 21'); Speicher::zuruecksetzen(); return Speicher::pdo(); };
+$pdo = $umstellen();
+foreach (KURZ as $m) { $x = Boegen::eins($da[$m]['id']); check($x['daten'] == $da[$m]['daten'] && $x['version'] === 2 && !$x['aktiv'], "$m: nach dem Update wie das neue Muster"); }
+$x = Boegen::eins($e1)['daten']['bausteine'];
+check(array_map(static fn($o) => [$o['text'], $o['arzt'] ?? false, $o['praxis'] ?? false, $o['still'] ?? false], array_slice($x[0]['optionen'], 0, 6)) === [['Eigenes Zeichen', true, false, false], ['Atemnot, die neu ist', true, false, false], ['Druck oder Schmerz in der Brust', true, false, false],
+    ['Plötzliche Lähmung, Sprach- oder Sehstörung', true, true, false], ['Bewusstlos gewesen oder verwirrt', false, false, false], ['Starke Blutung', true, false, true]] && $x[0]['stopp'] === '112' && !isset($x[1]['stopp']), 'Eigenes bleibt: ' . $js($x[0]['optionen']));
+check($pdo->query("SELECT daten FROM boegen WHERE muster NOT LIKE 'kurz%' AND id NOT IN ($e1) ORDER BY id")->fetchAll(PDO::FETCH_COLUMN) === $andere, 'andere Bögen unverändert');
+$x = $pdo->query('SELECT stand, daten FROM entwuerfe')->fetch();
+check((int)$x['stand'] === 4 && ($d = json_decode($x['daten'], true)['daten'])['bausteine'] == $da['kurzdruck']['daten']['bausteine'] && $d['kurzbogen'] === '1', 'auch der Entwurf, sonst käme beim Übernehmen das Alte zurück');
+check($pdo->query('SELECT bogen FROM einladungen')->fetchColumn() === $vorher, 'laufende Einladungen bleiben, wie sie sind');
+$v = $pdo->query('SELECT SUM(version) FROM boegen')->fetchColumn();
+$pdo = $umstellen();
+check($pdo->query('SELECT SUM(version) FROM boegen')->fetchColumn() === $v, 'ein zweites Mal ändert nichts');
+$pdo->exec('DELETE FROM entwuerfe'); $pdo->exec('DELETE FROM einladungen');
+Boegen::loeschen($e1); Boegen::loeschen($e2);
+unset($pdo, $setzen);
 
 // ---- Gleiche Regeln in formular.js -------------------------------------------------------------------------------------------------
 $js = 'const f = require(process.argv[1]), b = JSON.parse(process.argv[2]), [a, j, c] = b.bausteine; const o = {'
@@ -111,17 +182,20 @@ check($liste()['boegen'] === [], 'ohne Briefkasten kein Angebot');
 Postfach::einrichten($k, 'https://fragebogen.example.org', str_repeat('ab', 32));
 Kurzbogen::bereitstellen($k);
 check($liste()['boegen'] === [], 'ausgeschaltete Muster werden nie angeboten');
-Boegen::einschalten($da['kurzruecken']['id'], true, 'erika');
+Boegen::einschalten($da['kurzatem']['id'], true, 'erika');
 // Älterer Briefkasten: Er kennt den sofortigen Hinweis nicht – dann wird nichts angeboten, und auch von Hand geht nichts hinaus
-$zeile = static function () use ($da): string { $h = (new ReflectionMethod(Ansicht::class, 'vorlagen'))->invoke(null, '', []); return (string)strstr((string)strstr($h, 'Kurzfragebogen: Rückenschmerzen'), '</li>', true); };
+$zeile = static function () use ($da): string { $h = (new ReflectionMethod(Ansicht::class, 'vorlagen'))->invoke(null, '', []); return (string)strstr((string)strstr($h, '<b>' . $da['kurzatem']['titel']), '</li>', true); };
 foreach (['', '0.1.0-beta.9', '0.1.0-beta.28'] as $f) {
     Speicher::setzen('bk_version', $f);
     Kurzbogen::bereitstellen($k);
-    check($liste()['boegen'] === [] && str_contains($wirft(fn() => Einladungen::anlegen($k, $da['kurzruecken']['id'], ['name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'telefon' => '+4915100000001'], false, 'erika')), 'Bitte zuerst den Briefkasten aktualisieren'), "Briefkasten „{$f}“ ist zu alt");
+    check($liste()['boegen'] === [] && str_contains($wirft(fn() => Einladungen::anlegen($k, $da['kurzatem']['id'], ['name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'telefon' => '+4915100000001'], false, 'erika')), 'Bitte zuerst den Briefkasten aktualisieren'), "Briefkasten „{$f}“ ist zu alt");
     check(str_contains($zeile(), 'Briefkasten zu alt'), 'steht am eingeschalteten Bogen');
 }
+check(Fachbaustein::sperre($da['kurzruecken']['daten']) === '', 'ohne Hinweis beim Patienten genügt auch ein älterer');
 Speicher::setzen('bk_version', Fachbaustein::AB_STOPP);
 check(!str_contains($zeile(), 'Briefkasten zu alt'), 'danach nicht mehr');
+Boegen::einschalten($da['kurzatem']['id'], false, 'erika');
+Boegen::einschalten($da['kurzruecken']['id'], true, 'erika');
 Boegen::einschalten($da['checkup']['id'], true, 'erika');
 Kurzbogen::bereitstellen($k);
 $l = $liste();

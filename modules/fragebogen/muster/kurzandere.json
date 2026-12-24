@@ -19,7 +19,7 @@
     "stopp": "112",
     "optionen": [
      {
-      "text": "Atemnot",
+      "text": "Starke, plötzliche Luftnot",
       "punkte": 0,
       "arzt": true
      },
@@ -31,22 +31,26 @@
      {
       "text": "Plötzliche Lähmung, Sprach- oder Sehstörung",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Bewusstlos gewesen oder verwirrt",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Starke Blutung",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Schwellung von Gesicht oder Zunge",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Nichts davon",
@@ -65,27 +69,30 @@
      "alter_min": 18
     },
     "arzt": "warnzeichen",
-    "stopp": "heute",
     "optionen": [
      {
       "text": "Sehr starke Schmerzen",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Hohes Fieber (39 °C oder mehr)",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Es wird schnell schlimmer",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Ich kann kaum trinken",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Nichts davon",

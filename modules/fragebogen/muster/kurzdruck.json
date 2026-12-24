@@ -25,34 +25,39 @@
       "arzt": true
      },
      {
-      "text": "Atemnot",
+      "text": "Starke, plötzliche Luftnot",
       "punkte": 0,
       "arzt": true
      },
      {
       "text": "Lähmung, Schwäche oder Taubheit an Gesicht, Arm oder Bein",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Probleme beim Sprechen, Schlucken oder Sehen (auch Doppelbilder)",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Ich kann nicht mehr sicher stehen oder gehen",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Verwirrt, bewusstlos oder Krampfanfall",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Plötzlicher, sehr starker Kopfschmerz",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Nichts davon",
@@ -72,37 +77,42 @@
     },
     "hilfe": "Wird es schlimmer, rufen Sie bitte 112.",
     "arzt": "warnzeichen",
-    "stopp": "heute",
     "optionen": [
      {
       "text": "Oberer Wert über 180 oder unterer über 110, auch nach einer halben Stunde Ruhe",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Ohnmacht oder fast ohnmächtig",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Herzrasen oder unregelmäßiger Herzschlag",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Schwindel nach Sturz oder Schlag auf den Kopf",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Schwindel mit Kopf- oder Nackenschmerzen",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Schwindel und plötzlich schlechteres Hören",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Nichts davon",
@@ -157,7 +167,6 @@
      "alter_min": 18
     },
     "arzt": "warnzeichen",
-    "stopp": "heute",
     "optionen": [
      {
       "text": "Nicht gemessen",
@@ -166,7 +175,8 @@
      {
       "text": "Unter 90",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "90 bis 139",
@@ -179,7 +189,8 @@
      {
       "text": "Über 180",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      }
     ]
    },
@@ -280,7 +291,6 @@
      "alter_max": 49
     },
     "arzt": "warnzeichen",
-    "stopp": "heute",
     "optionen": [
      {
       "text": "Nein",
@@ -289,12 +299,14 @@
      {
       "text": "Ja",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Unsicher",
       "punkte": 0,
-      "arzt": true
+      "arzt": true,
+      "praxis": true
      },
      {
       "text": "Trifft nicht zu",

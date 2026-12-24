@@ -26,6 +26,9 @@ Speicher::$data = $argv[1]; $id = Boegen::speichern(0, "Bogen für alle Fälle",
 Speicher::pdo()->prepare("INSERT INTO bogen_wahl (benutzer, bogen_id, favorit, pos) VALUES ('anna', ?, 1, 0)")->execute([$id]);
 $d = Boegen::eins($id)["daten"]; echo json_encode([$id, Boegen::fuerBriefkasten(Boegen::fuerPatient($d, "", 40, Wege::pruefen($d, ["versicherung" => "fragen"])))]);'''
 
+KURZ = r'''require "core/php/modul/Praxisherz.php"; require "modules/fragebogen/src/bootstrap.php"; use PraxisherzFragebogen\{Boegen, Speicher};
+Speicher::$data = $argv[1]; echo array_column(Boegen::alle(), "id", "muster")["kurzandere"];'''
+
 
 @unittest.skipUnless(sync_playwright and shutil.which('php'), 'Playwright oder php fehlt')
 class WegeImBrowser(unittest.TestCase):
@@ -162,15 +165,24 @@ class WegeImBrowser(unittest.TestCase):
         arzt = pg.locator('details.fb-extra').filter(has_text='Für den Arzt hervorheben')
         arzt.locator('summary').click()
         arzt.locator('select').first.select_option('warnzeichen')
-        haken = arzt.locator('.fb-felder:not(.fb-still) input[type=checkbox]')
-        still = arzt.locator('.fb-still label')
+        haken = arzt.locator('.fb-stufe input[type=checkbox]')
+        stufen = arzt.locator('.fb-stufe [role=group]')
         self.assertEqual([x.is_checked() for x in haken.all()], [True, False], '„Nichts davon“ nie vorgewählt')
-        self.assertEqual(still.count(), 1, 'nur hervorgehobene Antworten können ohne Warnung bleiben')
+        self.assertEqual(stufen.locator('button').all_inner_texts(), ['nur Praxis warnen', 'nur Hinweis'], 'nur hervorgehobene Antworten; ohne Hinweis beim Patienten zwei Stufen')
+        self.assertIn('wählen Sie oben zuerst den Hinweis', arzt.inner_text())
+        arzt.locator('select').nth(1).select_option('112')
+        an = arzt.locator('.fb-stufe button[aria-pressed=true]')
+        self.assertEqual(stufen.locator('button').all_inner_texts(), ['Patient und Praxis warnen', 'nur Praxis warnen', 'nur Hinweis'])
+        self.assertEqual(an.all_inner_texts(), ['Patient und Praxis warnen'])
         haken.nth(1).check()
-        self.assertEqual(still.count(), 2)
+        self.assertEqual(stufen.count(), 2)
+        self.assertEqual(stufen.nth(1).get_attribute('aria-label'), 'Wen warnen bei „Nichts davon“?')
         haken.nth(1).uncheck()
-        self.assertEqual(still.count(), 1)
-        still.locator('input').check()
+        self.assertEqual(stufen.count(), 1)
+        for stufe in ('nur Hinweis', 'Patient und Praxis warnen', 'nur Praxis warnen'):
+            stufen.get_by_role('button', name=stufe).click()
+            self.assertEqual(an.all_inner_texts(), [stufe], 'immer genau eine Stufe')
+            self.assertEqual(arzt.locator('.fb-warnung').count(), int(stufe != 'Patient und Praxis warnen'), 'sagt es, wenn der Patient keinen Hinweis sieht')
         # Antworten ändern: das Hervorheben bleibt an der Antwort
         pg.locator('.fb-antworten-ed > button', has_text='+ Antwort').click()
         pg.locator('.fb-antwort-text').nth(2).fill('Luftnot')
@@ -182,9 +194,32 @@ class WegeImBrowser(unittest.TestCase):
         pg.goto(f'http://127.0.0.1:{self.ports["module"]}/fragebogen/vorlagen?id={self.id}', wait_until='networkidle')
         da = json.loads(pg.locator('#fb-daten').text_content())['bausteine']
         self.assertEqual([o.get('arzt', False) for o in da[1]['optionen']], [False, True, False])
-        self.assertEqual([o.get('still', False) for o in da[1]['optionen']], [False, True, False])
+        self.assertEqual([(o.get('praxis', False), o.get('still', False)) for o in da[1]['optionen']], [(False, False), (True, False), (False, False)])
+        self.assertEqual(da[1]['stopp'], '112')
         self.assertEqual((da[1]['arzt'], da[3]['nur'], da[3]['immer_privat']), ('warnzeichen', {'versicherung': ['privat']}, True))
         self.assertEqual(self.fehler, [])
+
+    def test_stufen_am_handy(self):
+        """Die drei Stufen passen auf 390 px, sind groß genug zum Tippen, und ein Tipp genügt."""
+        nr = subprocess.run(['php', '-r', KURZ, '--', f'{self.tmp}/module/fragebogen'], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+        for breite in (390, 1440):
+            with self.subTest(breite=breite):
+                pg = self.seite(f'/fragebogen/vorlagen?id={nr}', breite)
+                pg.locator('.fb-gl-knopf').filter(has_text='JETZT').click()
+                arzt = pg.locator('details.fb-extra').filter(has_text='Für den Arzt hervorheben')
+                self.assertEqual(arzt.locator('.fb-stufe button[aria-pressed=true]').all_inner_texts(), ['Patient und Praxis warnen'] * 2 + ['nur Praxis warnen'] * 4)
+                self.assertLessEqual(pg.evaluate('() => document.documentElement.scrollWidth - innerWidth'), 0, 'nichts ragt hinaus')
+                if breite == 390:
+                    self.assertGreaterEqual(min(k.bounding_box()['height'] for k in arzt.locator('.fb-stufe button').all()), 36)
+                if os.environ.get('PH_BILDER'):
+                    arzt.evaluate('e => scrollBy(0, e.getBoundingClientRect().top - 110)')
+                    pg.wait_for_timeout(600)
+                    pg.screenshot(path=f"{os.environ['PH_BILDER']}/editor-stufen-{breite}.png")
+                zeile = arzt.locator('.fb-stufe').filter(has_text='Lähmung')
+                zeile.get_by_role('button', name='nur Hinweis').click()
+                self.assertEqual(zeile.locator('button[aria-pressed=true]').inner_text(), 'nur Hinweis')
+                zeile.get_by_role('button', name='nur Praxis warnen').click()
+                self.assertEqual(self.fehler, [])
 
     def test_patient_fragen(self):
         pg = self.bogen(390, 844, bogen=dict(self.fragen, titel='Bogen'))
