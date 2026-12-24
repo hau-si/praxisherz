@@ -195,7 +195,7 @@ Fehler, Beinahefehler und Beschwerden im QM: eintragen, besprechen, etwas änder
 
 ![Aufgaben-Vorrat](docs/screenshots/tasks-vorrat.png)
 
-**Aufgaben – Abläufe:** Mehrschrittige Abläufe, die jedes Jahr oder Quartal wiederkommen (z. B. Grippeimpfstoff bestellen): Schritt für Schritt mit Zahlen, Rechnung und Fälligkeit. Andere starten Sie bei Bedarf je Patient, etwa „EU-Abkommen (EHIC)“ für Patienten mit europäischer Krankenversicherung.
+**Aufgaben – Abläufe:** Mehrschrittige Abläufe, die jedes Jahr oder Quartal wiederkommen (z. B. Grippeimpfstoff bestellen): Schritt für Schritt mit Zahlen, Rechnung und Fälligkeit. Andere starten Sie bei Bedarf je Patient, etwa „EU-Abkommen (EHIC)“ für Patienten mit europäischer Krankenversicherung oder „Abrechnung Pflegeheimpatienten“.
 
 ![Aufgaben-Abläufe](docs/screenshots/tasks-ablaeufe.png)
 
