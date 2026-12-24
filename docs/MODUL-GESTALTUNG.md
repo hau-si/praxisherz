@@ -197,12 +197,13 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Übernahme alter Daten, Software einspielen | `import` | `übernehmen`, `import`, `wordpress`, `pad software` |
 | Bilder | `bild` | `bilder` |
 | Unterschriftenpads und Tablets | `pad` | `^pad `, `pads`, `tablet` |
-| Arbeitsplätze | `bildschirm` | `arbeitspl` |
+| Arbeitsplätze, Online buchen | `bildschirm` | `arbeitspl`, `online buchen` |
+| Notfallwörter | `warnung` | `notfall` |
 | Kühlschränke | `thermometer` | `kühlschr` |
 | Geräte | `geraet` | `gerät` |
 | Google-Unternehmensprofil | `arztpraxis` | `google`, `praxis und` |
 | Versand | `senden` | `versand` |
-| Verbindung ins Internet, Homepage | `link` | `feste links`, `verbindung`, `briefkasten` |
+| Verbindung ins Internet, Homepage | `link` | `feste links`, `direktlinks`, `verbindung`, `briefkasten` |
 | Fortbildungen | `dokument` | `fortbildung`, `nachweis` |
 | Telefon | `telefon` | `^telefon` |
 | Verbandbuch | `pflaster` | `verbandbuch`, `unfall` |

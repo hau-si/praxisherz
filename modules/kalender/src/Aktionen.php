@@ -9,7 +9,8 @@ namespace PraxisherzKalender;
 final class Aktionen {
     /** Aktion → nötiges Recht */
     public const RECHTE = ['vergeben' => 'kalender', 'verlegen' => 'kalender', 'absagen' => 'kalender', 'zurueckholen' => 'kalender', 'stand' => 'kalender', 'stand-zurueck' => 'kalender', 'angaben' => 'kalender', 'sms' => 'kalender', 'zettel' => 'kalender', 'rueckgaengig' => 'kalender', 'tag-sperren' => 'kalender', 'tag-freigeben' => 'kalender',
-        'alle-absagen' => 'absagen_alle', 'art-speichern' => 'einstellen', 'zeiten-speichern' => 'einstellen', 'anlass-speichern' => 'einstellen', 'anlass-loeschen' => 'einstellen', 'aufbewahrung' => 'einstellen', 't2med-erledigt' => 'einstellen'];
+        'alle-absagen' => 'absagen_alle', 'art-speichern' => 'einstellen', 'zeiten-speichern' => 'einstellen', 'anlass-speichern' => 'einstellen', 'anlass-loeschen' => 'einstellen', 'aufbewahrung' => 'einstellen', 't2med-erledigt' => 'einstellen',
+        'online-anhalten' => 'kalender', 'online-weiter' => 'kalender', 'klaeren-erledigt' => 'kalender', 'klaeren-frei' => 'kalender', 'online-speichern' => 'einstellen', 'online-geprueft' => 'einstellen', 'online-zuruecknehmen' => 'einstellen', 'woerter-ergaenzen' => 'einstellen', 'woerter-entfernen' => 'einstellen'];
 
     /** @param array<string,mixed> $in @return array{0:string, 1:string} */
     public static function tun(\PraxisherzModul $k, array $in, string $login, string $wer): array {
@@ -19,6 +20,7 @@ final class Aktionen {
         $id = is_scalar($in['id'] ?? null) ? (int)$in['id'] : 0;
         $text = static fn(string $f): string => is_string($in[$f] ?? null) ? $in[$f] : '';
         $tag = static fn(int $t): string => '/?tag=' . (string)(Speicher::zeile('SELECT tag FROM termine WHERE id = ?', [$t])['tag'] ?? Zeit::heute()) . '&id=' . $t;
+        $heim = $text('zurueck') === 'einstellungen' ? '/einstellungen#online' : '/?tag=' . (Zeit::tag($in['von_tag'] ?? null) ?? Zeit::heute());
         switch ($aktion) {
             case 'vergeben':
                 // Aus dem Telefon über „Andere Zeit“: Der Patient steht fest, der Termin gehört zum Anliegen
@@ -72,9 +74,23 @@ final class Aktionen {
                 $h = trim($text('hoechstens'));
                 Terminarten::zeitenSpeichern($k, $text('art'), is_array($in['zeit'] ?? null) ? $in['zeit'] : [], $h === '' ? null : (ctype_digit($h) ? (int)$h : 0));
                 return ['Zeiten gespeichert.' . (($n = count(Termine::klaeren($k))) ? ' Bitte klären: ' . $n . ' vergebene Termine passen nicht mehr dazu.' : ''), '/einstellungen?art=' . $text('art') . '#zeiten'];
-            case 'anlass-speichern': Terminarten::anliegenSpeichern($id, $in); return ['Anlass gespeichert.', '/einstellungen#anlaesse'];
+            case 'anlass-speichern':
+                $a = Terminarten::anliegenSpeichern($id, $in);
+                if (is_string($in['woerter'] ?? null)) Woerter::anlassSpeichern($a, $in['woerter']);
+                Online::schritt($k);
+                return ['Anlass gespeichert.', '/einstellungen#anlaesse'];
             case 'anlass-loeschen': return [Terminarten::anliegenLoeschen($id) ? 'Anlass gelöscht.' : 'Der Anlass steht noch an einem Termin und ist deshalb nur ausgeschaltet.', '/einstellungen#anlaesse'];
             case 'aufbewahrung': Pflege::tageSpeichern($in['tage'] ?? null); return ['Löschfrist gespeichert.', '/einstellungen#aufbewahrung'];
+            case 'online-anhalten': Online::anhalten($k, $wer); return ['Online-Buchung angehalten.', $heim];
+            case 'online-weiter': case 'online-geprueft': Online::weiter($k, $aktion === 'online-geprueft'); return ['Online-Buchung läuft wieder.', $heim];
+            case 'online-zuruecknehmen': return [Online::zuruecknehmen($k, $wer) . ' Zeiten zurückgenommen. Die Online-Buchung ist angehalten.', '/einstellungen#online'];
+            case 'online-speichern': return [Online::speichern($k, $text('art'), $in, $wer), '/einstellungen#online'];
+            case 'klaeren-erledigt': Klaeren::erledigt($id, $wer); return ['', $heim];
+            case 'klaeren-frei': Klaeren::freigeben($k, $id, $wer); return ['Die Zeit ist wieder frei.', $heim];
+            case 'woerter-ergaenzen': case 'woerter-entfernen':
+                $n = $aktion === 'woerter-ergaenzen' ? Woerter::ergaenzen($text('liste'), $text('woerter'), $wer) : Woerter::entfernen($text('liste'), $text('wort'), $wer);
+                Online::schritt($k);
+                return [$n > 0 ? ($n === 1 ? 'Ein Wort ergänzt.' : $n . ' Wörter ergänzt.') : ($n < 0 ? 'Wort entfernt.' : 'Das steht schon in der Liste.'), '/einstellungen#woerter'];
             default: Terminarten::t2medErledigt(); return ['Erledigt.', '/einstellungen#zeiten'];
         }
     }
@@ -87,6 +103,8 @@ final class Aktionen {
         if ($f('aktion') === 'zurueckholen' && $belegt && $id) return '/?tag=' . (Zeit::tag($f('von_tag')) ?? Zeit::heute()) . '&nochmal=' . $id;
         if (in_array($f('aktion'), ['art-speichern', 'zeiten-speichern'], true) && preg_match('/^[a-z0-9]{1,30}$/D', $f('art'))) return '/einstellungen?art=' . $f('art') . '#zeiten';
         if ($f('aktion') === 'art-speichern') return '/einstellungen?art=neu#zeiten';
+        if (str_starts_with($f('aktion'), 'online-') && $f('von_tag') === '') return '/einstellungen#online';
+        if (str_starts_with($f('aktion'), 'woerter-')) return '/einstellungen#woerter';
         if (str_starts_with($f('aktion'), 'anlass-')) return '/einstellungen#anlaesse';
         $beginn = ctype_digit($f('beginn')) && strlen($f('beginn')) < 12 ? (int)$f('beginn') : 0;
         if (!$beginn && ($tag = Zeit::tag($f('tag'))) !== null && preg_match('/^([01]?\d|2[0-3])[:.]([0-5]\d)$/D', trim($f('uhr')), $m)) $beginn = (int)Zeit::punkt($tag, (int)$m[1] * 60 + (int)$m[2]);

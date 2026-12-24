@@ -65,7 +65,12 @@ Unabhängig von T2med führt Praxisherz eigene Termine; freie Zeiten richten sic
 - **Baustufe 1 – gebaut:** Terminarten, Terminzeiten, Tag und Woche, Vergeben, Verlegen, Absagen, SMS, „Rückgängig“, Tagessperre.
 - **Baustufe 2 – gebaut:** „Termin geben“ am Anliegen im Telefon (ein Klick: Zeit, SMS, erledigt; `docs/MODUL-SCHNITTSTELLE.md`, „Termin am Anliegen“), Wunschzeit beim Vergeben mit großer Ansicht für den Tresen,
   schlichter Terminzettel auf dem Bondrucker.
-- **Noch nicht:** Buchen und Verschieben durch Patienten (Homepage, Telefonmenü), Serien, Räume, Warteliste, Übergabe aus Recall und Sono, Erinnerungen, mehrere Termine auf einem Zettel.
+- **Baustufe 3 – gebaut:** Akuttermin auf der Homepage buchen und absagen (Plugin ab 0.16.0, `docs/MODUL-SCHNITTSTELLE.md`, „Akuttermin online“). Vorgabe aus. Ein Teil der Zeiten geht online, der Rest bleibt
+  sofort fürs Team; „Holen und vergeben“, „Bitte klären“, Anhalten mit einem Klick, Notfall- und Krisenwörter. Vor dem Einschalten bestätigt jemand mit Namen, dass die Zeiten in T2med gesperrt und die Wörter ärztlich
+  geprüft sind. Bisher nur mit Tests geprüft (eigene MariaDB, nachgebautes WordPress), nicht auf einem echten Webspace und nicht mit echter SMS.
+  Alle anderen Termine laufen vorerst weiter über den bisherigen Link der Praxis (Kachel „Andere Termine“). Direktlinks fürs Google-Unternehmensprofil (`?anfrage=akut`, `?anfrage=kontakt`) stehen unter
+  Homepage → Einstellungen → Online-Anfrage.
+- **Noch nicht:** Verschieben durch Patienten, weitere Terminarten online, Buchen am Telefonmenü, Serien, Räume, Warteliste, Übergabe aus Recall und Sono, Erinnerungen, mehrere Termine auf einem Zettel.
 - **Offen:** Das Modul Terminzettel nimmt keine Aufträge anderer Module an. Zettel des Kalenders haben deshalb kein Logo, keinen QR-Code und keine eigene Gestaltung.
 
 ## Offen

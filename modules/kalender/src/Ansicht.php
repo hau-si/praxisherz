@@ -73,8 +73,8 @@ class Ansicht {
     /** Rückfrage am Senden-Knopf, '' = keine */
     protected static function nummerFrage(array $sms): string { return \PraxisherzPatienten::fremdFrage($sms['fremd']) ?: ($sms['anders'] !== '' ? 'An die andere Nummer senden?' : ''); }
 
-    /** Anlass in einer Zeile (Liste und Text), '' = nicht angegeben */
-    protected static function anlass(array $t): string { return implode(', ', array_filter([...array_column($t['anliegen'], 'name'), $t['anlass']], static fn(string $x): bool => $x !== '')); }
+    /** Anlass in einer Zeile (Liste und Text), '' = nicht angegeben; online Getipptes steht in Anführungszeichen */
+    protected static function anlass(array $t): string { return implode(', ', array_filter([...array_column($t['anliegen'], 'name'), $t['quelle'] === 'homepage' && $t['anlass'] !== '' ? '„' . $t['anlass'] . '“' : $t['anlass']], static fn(string $x): bool => $x !== '')); }
 
     /** Gibt es irgendeine Terminart mit Zeiten? */
     protected static function mitZeiten(): bool {

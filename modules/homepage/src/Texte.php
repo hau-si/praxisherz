@@ -53,6 +53,7 @@ final class Texte {
                 'af_ueberweisung_hinweis' => ['Hinweis zur Überweisung', 'Die Überweisung liegt dann zur Abholung in der Praxis bereit.', 200, 1],
                 'af_hinweis' => ['Hinweis für Notfälle und Antwortzeit', 'Kein Notfallkontakt: Im Notfall 112, außerhalb der Sprechzeiten 116 117. Wir melden uns in der Regel am nächsten Werktag.', 400, 0],
                 'af_einwilligung' => ['Einwilligung (am Pflichthaken)', 'Ich bin Patientin oder Patient der Praxis und willige ein, dass meine Angaben verschlüsselt an die Praxis übertragen und dort bearbeitet werden.', 800, 2],
+                'af_einwilligung_termin' => ['Einwilligung beim Akuttermin (am Pflichthaken)', 'Ich willige ein, dass diese Angaben verschlüsselt an die Praxis übertragen und dort bearbeitet werden.', 800, 2],
                 'af_senden' => ['Knopf zum Absenden', 'Anfrage senden', 40, 0],
                 'af_senden_mehrere' => ['Knopf bei mehreren Anliegen ({n} = Anzahl)', '{n} Anliegen senden', 40, 0],
                 'af_schloss' => ['Neben dem Knopf', 'verschlüsselt übertragen', 60, 1],
@@ -187,6 +188,15 @@ final class Texte {
 
     public static function text(string $k): string {
         return $k === 'be_knopf' ? Bewertung::einstellungen()['text'] : (self::eigene()[$k] ?? self::felder()[$k][1]);
+    }
+
+    /** Neben dem Akuttermin steht statt des Standardtexts dies (gleich praxisherz_anfrage_termin_link im Plugin, Test). */
+    public const NEBEN_AKUT = ['af_termin' => 'Andere Termine', 'af_termin_klein' => 'z. B. Vorsorge oder Impfung, öffnet neue Seite'];
+
+    /** Text der Kachel zur Terminbuchung, wie er gerade auf der Homepage steht. */
+    public static function terminKachel(): string {
+        $t = self::text('af_termin');
+        return Termine::sichtbar() && $t === self::felder()['af_termin'][1] ? self::NEBEN_AKUT['af_termin'] : $t;
     }
 
     /** Zahl der Abweichungen vom Standard in einem Teil. */

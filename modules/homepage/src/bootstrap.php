@@ -11,6 +11,10 @@ spl_autoload_register(static function (string $class): void {
 $daten = (string)getenv('PRAXISHERZ_DATEN');
 if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $daten) && !str_contains($daten, '..')) PraxisherzHomepage\Speicher::$data = $daten;
 
+// Nur Tests und Vorschau: gemeinsamer Ordner mit dem Modul Kalender (im Betrieb legt die Basis ihn an, [[exchange]] in module.toml).
+$kalender = (string)getenv('PRAXISHERZ_HOMEPAGE_KALENDER');
+if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $kalender) && !str_contains($kalender, '..')) PraxisherzHomepage\Termine::$austausch = $kalender;
+
 /** Webpfad des Moduls (von der Basis in PRAXISHERZ_PFAD übergeben). */
 function hp_basis(): string {
     $p = (string)($_SERVER['PRAXISHERZ_PFAD'] ?? '');

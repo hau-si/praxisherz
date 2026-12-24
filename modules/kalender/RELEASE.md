@@ -1,5 +1,14 @@
 # Kalender – Release-Notizen
 
+## 0.1.0-beta.4
+
+- **Akuttermine online buchen** (Einstellungen → Online buchen, Vorgabe aus): Patienten nehmen auf der Homepage selbst eine freie Akutzeit und sagen sie über den Link in der SMS ab.
+  Nur ein Teil der Zeiten geht online, Vorgabe jede zweite, für heute und den nächsten Termintag. Zwei Bestätigungen vorher: Zeiten in T2med gesperrt, Notfall- und Krisenwörter ärztlich geprüft.
+- Braucht das Team eine online angebotene Zeit, holt „Holen und vergeben“ sie zurück; war ein Patient schneller, steht sein Termin da. „Anhalten“ stoppt die Online-Buchung mit einem Klick.
+- **Bitte klären:** Wer nicht im Verzeichnis steht oder auffällig oft bucht, steht dort. Die Homepage sagt davon nichts, auch nicht dem Patienten.
+- Einstellungen → Notfall- und Krisenwörter: Tippt ein Patient eines ein, zeigt die Homepage 112 bzw. Telefonseelsorge. Die Liste vor dem Einschalten bitte ärztlich prüfen.
+- Datenbank Fassung 4. Braucht das Modul Homepage ab 0.1.0-beta.61 und eine SMS-Verbindung. Nicht mit echter Homepage, echter SMS, T2med oder auf der VM geprüft.
+
 ## 0.1.0-beta.3
 
 - **SMS in ganzen Sätzen:** „Guten Tag, Ihr Termin ist am Montag, 4. Januar um 11:00 Uhr. Nur für akute Beschwerden, keine anderen Anliegen. Ihre Praxis Dr. Beispiel“. Genauso beim Verlegen und Absagen.

@@ -1,0 +1,39 @@
+# Praxisherz, Modul kalender: Akuttermine auf der Homepage. Buchungen und Absagen aus dem Austauschordner übernehmen, Angebot rechnen, Bestätigungen per SMS ablegen.
+# Läuft nur, solange Termine online buchbar sind (Marke online.an); endet nach einer Stunde und startet neu, damit nach einem Update die neue Fassung läuft.
+[Unit]
+Description=Praxisherz Modul kalender (Akuttermine online)
+ConditionPathExists=/var/lib/praxisherz/kalender/online.an
+
+[Service]
+Type=simple
+# Startet jede Stunde neu: Start- und Endzeilen von systemd nicht ins Protokoll, eigene Ausgaben und Fehler schon.
+LogLevelMax=notice
+SyslogLevel=notice
+User=ph-kalender
+Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/kalender
+ExecStart=/usr/bin/php /opt/praxisherz/kalender/current/lib/haken.php online
+Restart=always
+RestartSec=5
+UMask=0077
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/kalender -/var/spool/praxisherz/austausch/homepage_kalender -/var/spool/praxisherz/austausch/kalender_telefon -/var/spool/praxisherz/arbeitsplatz/kalender -/var/spool/praxisherz/nachrichten/kalender -/var/spool/praxisherz/patienten
+
+[Install]
+WantedBy=multi-user.target

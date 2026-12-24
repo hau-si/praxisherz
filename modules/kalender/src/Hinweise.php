@@ -12,6 +12,8 @@ final class Hinweise {
             Nachricht::abgleichen($k);
             Anliegen::abgleichen($k);
             if ($z = Termine::klaeren($k)) $o[] = ['titel' => 'Termine klären', 'text' => $n(count($z)) . ': ' . Zeit::kurz($z[0]['tag']) . ', ' . $z[0]['uhr'] . ' Uhr – ' . $z[0]['grund'], 'marke' => 'klären', 'stufe' => 'err', 'zahl' => count($z), 'link' => $base . '/?tag=' . $z[0]['tag']];
+            if ($z = Klaeren::offen()) $o[] = ['titel' => 'Online-Buchung klären', 'text' => $n(count($z)) . ', zuerst ' . Zeit::kurz($z[0]['tag']) . ', ' . $z[0]['uhr'] . ' Uhr', 'marke' => 'klären', 'stufe' => 'err', 'zahl' => count($z), 'link' => $base . '/'];
+            if (in_array(($z = Online::zustand($k))['art'], ['halt', 'gelb', 'rot'], true)) $o[] = ['titel' => $z['art'] === 'halt' ? 'Online-Buchung angehalten' : 'Homepage antwortet nicht', 'text' => mb_substr($z['text'], 0, 200), 'marke' => 'online', 'stufe' => $z['art'] === 'rot' ? 'err' : 'warn', 'zahl' => $z['art'] === 'rot' ? 1 : 0, 'link' => $base . '/'];
             if ($z = Nachricht::gescheitert()) $o[] = ['titel' => 'SMS nicht verschickt', 'text' => $n(count($z)) . ' ohne SMS. Bitte anrufen oder noch einmal senden.', 'marke' => 'SMS', 'stufe' => 'err', 'zahl' => count($z),
                 'link' => $base . '/?tag=' . Speicher::zeile('SELECT tag FROM termine WHERE id = ?', [$z[0]])['tag']];
             $heute = Speicher::zahl("SELECT COUNT(*) FROM termine WHERE tag = ? AND stand IN ('vorgemerkt', 'gebucht', 'da')", [Zeit::heute()]);

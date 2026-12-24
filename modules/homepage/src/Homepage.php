@@ -141,22 +141,30 @@ final class Homepage {
      * @return array{0:bool,1:array,2:string} Erfolg, Antwort, Meldung bei Fehler
      */
     public static function rest(\PraxisherzModul $k, string $route, array $daten): array {
-        if (!self::eingerichtet()) return [false, [], 'Die Homepage ist noch nicht verbunden (Einstellungen → Verbindung).'];
+        [$code, $j, $meldung] = self::roh($k, $route, $daten);
+        return $code === 200 && ($j['ok'] ?? false) === true ? [true, $j, ''] : [false, [], $meldung];
+    }
+
+    /**
+     * Wie rest(), aber mit der Antwort des Plugins auch bei „ok: false“ (Feld „grund“) und eigenen Zeitgrenzen. @return array{0:int,1:array,2:string} HTTP-Code (0 = keine
+     * Verbindung), Antwort, Meldung für Menschen
+     */
+    public static function roh(\PraxisherzModul $k, string $route, array $daten, int $verbinden = 5, int $gesamt = 40): array {
+        if (!self::eingerichtet()) return [0, [], 'Die Homepage ist noch nicht verbunden (Einstellungen → Verbindung).'];
         try {
             $geheim = $k->entschluesseln(Speicher::wert('schluessel'), 'wordpress');
         } catch (\Throwable) {
-            return [false, [], 'Der gespeicherte Schlüssel ist nicht lesbar. Bitte neu eintragen (Einstellungen → Verbindung).'];
+            return [0, [], 'Der gespeicherte Schlüssel ist nicht lesbar. Bitte neu eintragen (Einstellungen → Verbindung).'];
         }
         for ($versuch = 0; ; $versuch++) {
             $zeit = self::zeit();
             $koerper = (string)json_encode(['zeit' => $zeit] + $daten, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-            [$code, $antwort, $fehler, $weiter] = self::senden(self::adresse() . $route, $koerper, self::kopf($k, $geheim, $route, $zeit, $koerper), 4 * 1024 * 1024);
+            [$code, $antwort, $fehler, $weiter] = self::senden(self::adresse() . $route, $koerper, self::kopf($k, $geheim, $route, $zeit, $koerper), 4 * 1024 * 1024, $verbinden, $gesamt);
             $j = json_decode($antwort, true);
             if (self::versatzLernen() && $versuch === 0 && self::uhrAbgelehnt($code, $j)) continue;
             break;
         }
-        if ($code === 200 && is_array($j) && ($j['ok'] ?? false) === true) return [true, $j, ''];
-        return [false, [], $code === 404 ? 'Auf der Homepage fehlt das Plugin „Praxisherz-Hinweise“ ab Version 0.4.0 (bitte ersetzen).' : self::fehlerText($code, $j, $fehler, $weiter)];
+        return [$code, is_array($j) ? $j : [], $code === 404 ? 'Auf der Homepage fehlt das Plugin „Praxisherz-Hinweise“ ab Version 0.4.0 (bitte ersetzen).' : self::fehlerText($code, $j, $fehler, $weiter)];
     }
 
     private static function fehlerText(int $code, mixed $j, string $fehler, string $weiter): string {
@@ -180,7 +188,7 @@ final class Homepage {
     public static function versatz(): int { return (int)Speicher::wert('uhr_versatz', '0'); }
 
     /** Zeit für die Unterschrift: die Uhr des Praxisservers, umgerechnet auf die Uhr der Homepage (Wunsch des Nutzers 19.12.2026). */
-    private static function zeit(): int { return time() + self::versatz(); }
+    public static function zeit(): int { return time() + self::versatz(); }
 
     /** Versatz aus der letzten Antwort übernehmen; true, wenn er sich geändert hat. */
     public static function versatzLernen(): bool {
@@ -296,7 +304,7 @@ final class Homepage {
     private static ?\CurlHandle $griff = null;
 
     /** @return array{0:int,1:string,2:string,3:string} HTTP-Code (0 = keine Verbindung), Antwort (höchstens 64 KB), Fehlertext, Weiterleitungsziel */
-    private static function senden(string $url, string $koerper, array $kopf, int $max = 65536): array {
+    private static function senden(string $url, string $koerper, array $kopf, int $max = 65536, int $verbinden = 5, int $gesamt = 15): array {
         $c = self::$griff ??= curl_init();
         curl_reset($c);                      // Rückruffunktionen und Grenzen sind je Aufruf verschieden
         $antwort = '';
@@ -308,7 +316,7 @@ final class Homepage {
                 return strlen($zeile);
             },
             CURLOPT_POST => true, CURLOPT_POSTFIELDS => $koerper, CURLOPT_HTTPHEADER => $kopf,
-            CURLOPT_FOLLOWLOCATION => false, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => $max > 65536 ? 40 : 15,
+            CURLOPT_FOLLOWLOCATION => false, CURLOPT_CONNECTTIMEOUT => $verbinden, CURLOPT_TIMEOUT => $gesamt,
             CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | CURLPROTO_HTTP, CURLOPT_USERAGENT => 'Praxisherz-Homepage/1',
             CURLOPT_WRITEFUNCTION => static function ($c, string $teil) use (&$antwort, $max): int {
                 if (strlen($antwort) + strlen($teil) > $max) return 0;

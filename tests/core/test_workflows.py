@@ -52,6 +52,15 @@ class Workflows(unittest.TestCase):
         self.assertRegex(text, r'integration/pakete\.sh [^\n]*shellcheck')
         self.assertIn('ruff', text)
         self.assertIn('bash tests/run-all.sh "$GRUPPE"', text)
+        # Ohne MariaDB überspringen sich die Tests der Akuttermine still
+        db = [s for s in tests['steps'] if 'mariadb-server-core' in s.get('run', '')]
+        self.assertEqual(len(db), 1)
+        self.assertIn('php-mysql', db[0]['run'])
+        lauf = (ROOT / 'tests' / 'run-all.sh').read_text(encoding='utf-8')
+        for datei in ('modules/homepage/tests/termin-plugin.php', 'modules/homepage/tests/termin.php',
+                      'tests/browser/test_termin_homepage.py', 'tests/browser/test_termin_ablauf.py'):
+            gruppe = re.findall(r'^if gruppe (\w+); then$', lauf[:lauf.index(datei)], re.M)[-1]
+            self.assertIn(f"matrix.gruppe == '{gruppe}'", db[0]['if'], datei)
 
     def test_jede_gruppe_laeuft(self):
         """Die Gruppen aus tests/run-all.sh laufen auf GitHub alle, auf beiden Systemen und je genau einmal."""

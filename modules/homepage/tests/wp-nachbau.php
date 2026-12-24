@@ -3,6 +3,7 @@ declare(strict_types=1);
 /**
  * Kleinster Nachbau der WordPress-Funktionen, die das Plugin „Praxisherz-Hinweise“ benutzt (nur für Tests).
  * Optionen liegen in der JSON-Datei aus WP_OPTIONEN (oder im Speicher). Kein echtes WordPress.
+ * Mit WP_DB_SOCKET, WP_DB_NAME (und WP_DB_BENUTZER) liegt alles in einer echten MariaDB: $wpdb wie in WordPress über mysqli (Tests der Akuttermine).
  */
 define('ABSPATH', __DIR__ . '/');
 // Teile der Bewerbungen sind bis 1,4 MB lang: die Anweisungen werden mit regulären Ausdrücken zerlegt, dafür die Grenzen anheben.
@@ -47,9 +48,22 @@ function wp_optionen_aendern(callable $f) {
         if ($h) { flock($h, LOCK_UN); fclose($h); }
     }
 }
-function get_option($n, $v = false) { $o = wp_optionen(); return array_key_exists($n, $o) ? $o[$n] : $v; }
-function update_option($n, $w, $autoload = null) { return wp_optionen_aendern(function (array &$o) use ($n, $w) { $o[$n] = $w; return true; }); }
-function delete_option($n) { return wp_optionen_aendern(function (array &$o) use ($n) { unset($o[$n]); return true; }); }
+function get_option($n, $v = false) {
+    if ($GLOBALS['wpdb'] instanceof Wpdb_Echt) {
+        $w = $GLOBALS['wpdb']->get_var($GLOBALS['wpdb']->prepare('SELECT option_value FROM wp_options WHERE option_name = %s', $n));
+        if ($w === null) return $v;
+        $d = @unserialize($w);
+        return $d !== false || $w === 'b:0;' ? $d : $w;
+    }
+    $o = wp_optionen(); return array_key_exists($n, $o) ? $o[$n] : $v; }
+function update_option($n, $w, $autoload = null) {
+    if ($GLOBALS['wpdb'] instanceof Wpdb_Echt) {
+        return $GLOBALS['wpdb']->query($GLOBALS['wpdb']->prepare("INSERT INTO wp_options (option_name, option_value, autoload) VALUES (%s, %s, 'no') ON DUPLICATE KEY UPDATE option_value = VALUES(option_value)", $n, is_string($w) ? $w : serialize($w))) !== false;
+    }
+    return wp_optionen_aendern(function (array &$o) use ($n, $w) { $o[$n] = $w; return true; }); }
+function delete_option($n) {
+    if ($GLOBALS['wpdb'] instanceof Wpdb_Echt) return $GLOBALS['wpdb']->query($GLOBALS['wpdb']->prepare('DELETE FROM wp_options WHERE option_name = %s', $n)) !== false;
+    return wp_optionen_aendern(function (array &$o) use ($n) { unset($o[$n]); return true; }); }
 function wp_json_encode($w, $flags = 0, $tiefe = 512) { return json_encode($w, $flags, $tiefe); }
 const ARRAY_A = 'ARRAY_A';
 
@@ -60,6 +74,9 @@ const ARRAY_A = 'ARRAY_A';
  */
 class Wpdb_Nachbau {
     public string $options = 'wp_options';
+    public string $prefix = 'wp_';
+    public string $last_error = '';
+    public function suppress_errors($an = true) { return false; }
     /** Mitschrift der Anweisungen (für Tests). */
     public array $anweisungen = [];
     public function esc_like($s) { return addcslashes((string)$s, '_%\\'); }
@@ -122,7 +139,13 @@ class Wpdb_Nachbau {
                 return $n;
             });
         }
+        // Tabellen der Akuttermine gibt es hier nicht (wie ein Webspace, auf dem sie sich nicht anlegen lassen); echte Datenbank: Wpdb_Echt.
+        if (preg_match('/^(CREATE TABLE IF NOT EXISTS|DROP TABLE IF EXISTS|DELETE FROM) wp_praxisherz_termin/', $kern)) { $this->last_error = 'keine Tabelle'; return false; }
         throw new RuntimeException('Nachbau kennt diese Anweisung nicht: ' . $kern);
+    }
+    public function get_row($sql, $art = null) {
+        if (strpos((string)$sql, 'SHOW TABLE STATUS LIKE ') === 0 || strpos((string)$sql, ' FROM wp_praxisherz_termin ') !== false) return null;
+        throw new RuntimeException('Nachbau kennt diese Anweisung nicht: ' . $sql);
     }
     public function get_results($sql, $art = null) {
         $sql = (string)$sql;
@@ -141,12 +164,53 @@ class Wpdb_Nachbau {
         $sql = (string)$sql;
         $t = $this->teile($sql);
         $kern = $this->zerlegen($sql)[0];
+        if (strpos($kern, ' FROM wp_praxisherz_termin') !== false) return null;   // Tabelle gibt es nicht
         if ($kern !== 'SELECT COUNT(*) FROM wp_options WHERE option_name LIKE ?') throw new RuntimeException('Nachbau kennt diese Anweisung nicht: ' . $kern);
         $re = $this->muster($t[0]);
         return (string)count(array_filter(array_keys(wp_optionen()), function ($name) use ($re) { return preg_match($re, (string)$name) === 1; }));
     }
 }
-$GLOBALS['wpdb'] = new Wpdb_Nachbau();
+
+/**
+ * $wpdb über mysqli gegen eine echte Datenbank, so weit das Plugin es benutzt: Fehler liefern false und stehen in last_error (nichts wird geworfen),
+ * reißt die Verbindung ab, verbindet es sich wie WordPress still neu und wiederholt die Anweisung. sql_mode leer wie bei WordPress (nichts Strenges).
+ */
+class Wpdb_Echt {
+    public string $options = 'wp_options';
+    public string $prefix = 'wp_';
+    public string $last_error = '';
+    /** Tests: wird vor jeder Anweisung gerufen (Verbindung trennen, Prozess beenden, mitschreiben). */
+    public $vorher = null;
+    private mysqli $db;
+    public function __construct() { mysqli_report(MYSQLI_REPORT_OFF); $this->verbinden(); }
+    private function verbinden(): void {
+        $this->db = mysqli_init();
+        if (!@$this->db->real_connect('localhost', getenv('WP_DB_BENUTZER') ?: 'root', '', getenv('WP_DB_NAME'), 0, getenv('WP_DB_SOCKET'))) throw new RuntimeException('Test-Datenbank: ' . $this->db->connect_error);
+        $this->db->set_charset('utf8mb4');
+        $this->db->query("SET SESSION sql_mode = ''");
+    }
+    public function suppress_errors($an = true) { return false; }
+    public function esc_like($s) { return addcslashes((string)$s, '_%\\'); }
+    public function prepare($sql, ...$werte) {
+        if (count($werte) === 1 && is_array($werte[0])) $werte = $werte[0];
+        $i = 0;
+        return preg_replace_callback('/%[sd]/', function ($m) use (&$i, $werte) { $w = $werte[$i++]; return $m[0] === '%d' ? (string)(int)$w : "'" . $this->db->real_escape_string((string)$w) . "'"; }, (string)$sql);
+    }
+    private function tun(string $sql) {
+        if ($this->vorher) ($this->vorher)($sql, $this);
+        $this->last_error = '';
+        $r = @$this->db->query($sql);
+        if ($r === false && in_array($this->db->errno, [2006, 2013], true)) { $this->verbinden(); $r = $this->db->query($sql); }
+        if ($r === false) $this->last_error = $this->db->error;
+        return $r;
+    }
+    public function query($sql) { $r = $this->tun((string)$sql); return $r === false ? false : ($r === true ? $this->db->affected_rows : $r->num_rows); }
+    public function get_results($sql, $art = null) { $r = $this->tun((string)$sql); return $r instanceof mysqli_result ? $r->fetch_all(MYSQLI_ASSOC) : []; }
+    public function get_row($sql, $art = null) { return $this->get_results($sql)[0] ?? null; }
+    public function get_col($sql) { return array_map(static fn($z) => reset($z), $this->get_results($sql)); }
+    public function get_var($sql, $x = 0) { $z = $this->get_row($sql); return $z === null ? null : (array_values($z)[$x] ?? null); }
+}
+$GLOBALS['wpdb'] = getenv('WP_DB_SOCKET') ? new Wpdb_Echt() : new Wpdb_Nachbau();
 function add_action($haken, $f, $prio = 10, $n = 1) { $GLOBALS['wp_haken'][$haken][] = $f; return true; }
 function add_filter($haken, $f, $prio = 10, $n = 1) { $GLOBALS['wp_haken'][$haken][] = $f; return true; }
 function do_action($haken, ...$a) { foreach ($GLOBALS['wp_haken'][$haken] ?? [] as $f) $f(...$a); }
@@ -175,6 +239,7 @@ function wp_enqueue_script(...$a) {}
 const HOUR_IN_SECONDS = 3600;
 const DAY_IN_SECONDS = 86400;
 function home_url($pfad = '') { return (getenv('WP_HOME') ?: 'https://www.example.org') . $pfad; }   // WP_HOME: Adresse des Testservers (Browser-Test)
+function status_header($code) { http_response_code($code); }
 function get_bloginfo($was = '') { return 'Praxis Beispiel'; }
 /** Adresse der aktuellen Seite mit bzw. ohne einen Abfrageteil (Name, Wert und wahlweise die Adresse). */
 function add_query_arg($n, $w, $u = null) { $u = remove_query_arg($n, $u); return $u . (strpos($u, '?') === false ? '?' : '&') . rawurlencode((string)$n) . '=' . rawurlencode((string)$w); }

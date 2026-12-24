@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.489",
+    "punkte": [
+      {
+        "titel": "Akuttermine auf der Homepage",
+        "text": "Patienten buchen freie Akutzeiten selbst und sagen per Link in der SMS ab. Ausgeschaltet, bis Sie es einschalten: Kalender → Einstellungen → Online buchen.",
+        "link": "/kalender/einstellungen#online",
+        "modul": "kalender"
+      },
+      {
+        "titel": "Direktlinks für Google",
+        "text": "Zwei Adressen öffnen auf Ihrer Homepage gleich den Akuttermin oder die Nachricht an die Praxis. Zum Kopieren ins Google-Unternehmensprofil.",
+        "link": "/homepage/einrichtung",
+        "modul": "homepage"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.488",
     "punkte": [
       {

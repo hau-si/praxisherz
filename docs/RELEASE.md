@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.489
+
+- **Akuttermine auf der Homepage buchen** (Kalender 0.1.0-beta.4, Homepage 0.1.0-beta.61 mit Plugin 0.16.0): Vorgabe aus, eingeschaltet unter Kalender → Einstellungen → Online buchen. Basis, Kalender und Homepage bitte zusammen aktualisieren.
+- Die Suche der Seitenleiste findet die neuen Einstellungen, auch unter „Google“ und „Terminbuchung“.
+- Neuer Austausch zwischen Kalender und Homepage (`docs/MODUL-SCHNITTSTELLE.md`, „Akuttermin online“).
+- Nicht mit echter Homepage, echtem Versand, T2med und nicht auf der VM geprüft.
+
 ## 0.22.0-beta.488
 
 - **Termin-SMS in ganzen Sätzen** (Kalender 0.1.0-beta.3, Telefon 0.1.0-beta.214): Wochentag und Monat ausgeschrieben, die Praxis steht am Ende.

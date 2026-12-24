@@ -1,0 +1,10 @@
+# Praxisherz, Modul kalender: Dienst starten, sobald Akuttermine online buchbar sind.
+[Unit]
+Description=Praxisherz Modul kalender (Akuttermine online: warten)
+
+[Path]
+PathExists=/var/lib/praxisherz/kalender/online.an
+Unit=praxisherz-kalender-online.service
+
+[Install]
+WantedBy=multi-user.target

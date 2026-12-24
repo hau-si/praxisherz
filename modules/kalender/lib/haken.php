@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
-// Haken des Moduls (laufen als ph-kalender, nie als root): install, update, remove, busy, health; pflege = stündlicher Dienst.
+// Haken des Moduls (laufen als ph-kalender, nie als root): install, update, remove, busy, health; pflege = stündlicher Dienst, online = Dauerdienst, solange Termine online buchbar sind.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzKalender\{Pflege, Speicher, Terminzeiten};
+use PraxisherzKalender\{Online, Pflege, Speicher, Terminzeiten};
 
 $haken = (string)($argv[1] ?? '');
 try {
@@ -10,6 +10,10 @@ try {
         Speicher::pdo();
         Terminzeiten::schreiben(kal_modul());
         echo "Kalender bereit.\n";
+        exit(0);
+    }
+    if ($haken === 'online') {
+        Online::dienst(kal_modul());
         exit(0);
     }
     if ($haken === 'pflege') {

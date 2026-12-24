@@ -144,7 +144,7 @@ class RecallKarte(unittest.TestCase):
         liste = pg.locator('.dk-erliste')
         liste.get_by_text('Kontrolltermin am 05.12.2027').wait_for()
         for teil in ('usterfrau', '815', '1955'):
-            self.assertNotIn(teil, pg.url)
+            self.assertNotIn(teil, pg.url.split('/', 3)[3])        # ohne Rechner und Port, der kann zufällig passen
         self.passt(pg)
         liste.get_by_role('button', name='Rückgängig').click()
         pg.locator('.dk-erliste').wait_for(state='detached')

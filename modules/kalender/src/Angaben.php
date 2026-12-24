@@ -11,6 +11,8 @@ final class Angaben {
     public const AU_TAGE = 14;
     public const TEXT_MAX = 200;
     public const NOTIZ_MAX = 500;
+    /** Online gebucht, aber ohne lesbaren Namen. */
+    public const OHNE_NAMEN = 'ohne Namen';
 
     private static function text(mixed $t, int $max): string { return is_string($t) ? mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $t)), 0, $max) : ''; }
 
@@ -26,6 +28,21 @@ final class Angaben {
             $o['geburtsdatum'] = $geb;
         }
         return $o;
+    }
+
+    /**
+     * Angaben einer Online-Buchung. Das Formular prüft sie schon; hier kann trotzdem alles stehen. Was nicht stimmt, fällt weg und steht als „bitte erfragen“ am Termin.
+     * @return array{0:array<string,string>, 1:array<string,mixed>, 2:list<int>} Patient, Angaben des Termins, Anlässe
+     */
+    public static function online(array $d, string $terminart, string $tag): array {
+        $p = ['nummer' => '', 'vorname' => self::text($d['vorname'] ?? null, 80), 'nachname' => self::text($d['nachname'] ?? null, 80), 'geburtsdatum' => ''];
+        if ($p['nachname'] === '') { $p['nachname'] = $p['vorname'] ?: self::OHNE_NAMEN; $p['vorname'] = ''; }
+        try { $p['geburtsdatum'] = self::patient(['nachname' => 'x', 'geburtsdatum' => $d['geburtsdatum'] ?? null])['geburtsdatum']; } catch (\InvalidArgumentException) { /* fehlt dann */ }
+        $anliegen = array_values(array_intersect(array_map('intval', array_column(Terminarten::anliegen($terminart), 'id')), array_filter(is_array($d['anlaesse'] ?? null) ? $d['anlaesse'] : [], 'is_int')));
+        $daten = ['anlass' => self::text($d['text'] ?? null, self::TEXT_MAX), 'beratung' => ($d['beratung'] ?? null) === true, 'rezept' => ($d['rezept'] ?? null) === true, 'au' => null, 'notiz' => '', 'handy' => \PraxisherzModul::handy(self::text($d['handy'] ?? null, 30))];
+        if (in_array($d['fuer'] ?? null, ['kind', 'andere'], true)) $daten['fuer'] = $d['fuer'];
+        if (($d['au'] ?? null) !== null) try { $daten['au'] = self::au($d['au']['ab'] ?? null, $d['au']['tage'] ?? null, $tag); } catch (\Throwable) { $daten['au_fragen'] = true; }
+        return [$p, $daten, array_slice($anliegen, 0, 8)];
     }
 
     /**

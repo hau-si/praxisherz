@@ -15,7 +15,7 @@ final class Druck extends Ansicht {
         if (!$p['zeilen']) return $kopf . '<p>An diesem Tag stehen keine Termine.</p></body></html>';
         $o = '<table><thead><tr><th>Uhr</th><th>Patient</th><th>Anlass und Wünsche</th><th class="h">da</th><th class="h">fertig</th></tr></thead><tbody>';
         foreach ($p['zeilen'] as $z) {
-            if ($z['typ'] === 'frei') { $o .= '<tr class="frei"><td>' . $z['uhr'] . '</td><td></td><td></td><td></td><td></td></tr>'; continue; }
+            if ($z['typ'] !== 'termin') { $o .= '<tr class="frei"><td>' . $z['uhr'] . '</td><td></td><td></td><td></td><td></td></tr>'; continue; }
             $was = array_filter([$viele ? $z['art_name'] : '', self::anlass($z), $z['beratung'] ? 'Beratung' : '', $z['rezept'] ? 'Rezept' : '', $z['au'] ? Angaben::auText($z['au']) : '', $z['au_fragen'] ? 'AU-Wunsch erfragen' : '', $z['stand'] === 'nicht_erschienen' ? 'nicht erschienen' : '']);
             $o .= '<tr><td><strong>' . $z['uhr'] . '</strong></td><td><strong>' . self::h($z['name']) . '</strong><br>' . self::geb($z['patient']['geburtsdatum']) . '</td><td>' . self::h(implode(' · ', $was)) . ($z['notiz'] !== '' ? ($was ? '<br>' : '') . '<em>' . self::h($z['notiz']) . '</em>' : '')
                 . '</td><td>' . ($z['da'] ? Zeit::uhrVon($z['da']) : '') . '</td><td>' . ($z['fertig'] ? Zeit::uhrVon($z['fertig']) : '') . '</td></tr>';

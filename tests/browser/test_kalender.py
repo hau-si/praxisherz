@@ -183,7 +183,7 @@ class Kalender(unittest.TestCase):
         s.get_by_label('Tag', exact=True).fill('2027-01-13')
         s.locator('[data-kal-tageszeiten] .kal-zeit', has_text='08:30').click()
         self.assertEqual(s.locator('.kal-fazit strong').inner_text(), 'Mi 13.01., 08:30 Uhr')
-        self.assertIn('Mi 13.01., 08:30 Uhr', s.locator('.kal-sms').inner_text())
+        self.assertIn('am Mittwoch, 13. Januar um 08:30 Uhr', s.locator('.kal-sms').inner_text())
         s.get_by_role('button', name='Termin vergeben').click()
         s.locator('.loeschen-frage', has_text='Zweiter Termin?').get_by_role('button', name='Ja').click()
         z = self.zeile(s, '08:30')
