@@ -1,5 +1,12 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.60
+
+- **Behoben: Bewerbungen von der Homepage kamen nicht im Modul Personal an.** In den Einstellungen stand „Das Modul Personal fehlt“, obwohl es installiert ist: Der Ordner für die Übergabe wurde nie angelegt.
+  Jetzt legt ihn das Modul beim ersten Abholen selbst an. Liegende Bewerbungen kommen danach innerhalb einer Minute. WordPress hebt sie höchstens 14 Tage auf; ältere sind dort schon gelöscht.
+- Lässt sich der Ordner nicht anlegen, steht jetzt der wahre Grund da.
+- Mit den Ordnerrechten der Basis nachgestellt, nicht mit echtem WordPress oder auf der VM geprüft.
+
 ## 0.1.0-beta.59
 
 - Nur die automatische Prüfung: Der Test zur Grenze je Anschluss läuft nicht mehr über den Stundenwechsel, an dem die Zählung zu Recht neu beginnt. Am Modul und am Plugin ändert sich nichts.
