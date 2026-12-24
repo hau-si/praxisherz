@@ -26,8 +26,8 @@ final class Kontakt {
         if ($o['eigen'] || $handy === '' || !$e) return $o;
         $nummer = ltrim((string)($e['nummer'] ?? ''), '0');
         $da = \PraxisherzModul::handy((string)($e['handy'] ?? ''));
-        // Eben gemeldet, die Basis trägt es gerade ein
-        foreach ($nummer !== '' ? \PraxisherzPatienten::wartend(['nummer' => (string)$e['nummer']]) : [] as $m) if (is_string($m['handy'] ?? null) && ($x = \PraxisherzModul::handy($m['handy'])) !== '') $da = $x;
+        // Eben gemeldet, die Basis trägt es gerade ein. Dieselbe Nummer unbestätigt (z. B. aus einem Anliegen) verdeckt nie die andere, die schon dort steht.
+        foreach ($nummer !== '' ? \PraxisherzPatienten::wartend(['nummer' => (string)$e['nummer']]) : [] as $m) if (is_string($m['handy'] ?? null) && ($x = \PraxisherzModul::handy($m['handy'])) !== '' && ($x !== $handy || $da === '')) $da = $x;
         foreach ($da === '' ? (array)($e['telefone'] ?? []) : [] as $t) if (($da = \PraxisherzModul::handy((string)$t)) !== '') break;
         if ($da !== '' && $da !== $handy) return ['anders' => $da, 'marke' => substr(hash('sha256', $da . '|' . $handy), 0, 16)] + $o;
         return ['eintragen' => $nummer !== '' && !\PraxisherzPatienten::fremd($e, $handy)] + $o;

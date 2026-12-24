@@ -14,7 +14,7 @@ final class Nachricht {
     public const WANN = '{{Tag und Uhrzeit.}}';
 
     /**
-     * Wortlaut (höchstens 320 Zeichen, auch mit langem Praxisnamen; zuerst fällt der Name des Patienten weg). Einzige Stelle, auch für jede Vorschau.
+     * Wortlaut (höchstens 320 Zeichen, auch mit langem Praxisnamen; zuerst fällt die Terminart weg, dann der Name). Einzige Stelle, auch für jede Vorschau.
      * $eigen = Nummer beim Patienten hinterlegt (Kontakt::lage); sonst nie Name, Terminart oder Hinweissatz.
      * @param array<string,mixed> $t Termine::eins() oder tag, uhr, hinweis, art_name, patient
      */

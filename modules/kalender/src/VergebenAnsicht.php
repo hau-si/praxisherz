@@ -19,7 +19,7 @@ final class VergebenAnsicht extends Ansicht {
     }
     /** Häkchen „SMS“ der Schnellleiste; sichtbar, sobald eine Handynummer des Patienten bekannt ist. */
     public static function smsHaken(): string {
-        return '<label class="check" data-kal-sms hidden><input type="checkbox" name="sms" value="1" disabled> SMS mit <span data-kal-was></span> an <span data-kal-nr></span></label><input type="hidden" name="handy" data-kal-handy data-wechselt>';
+        return '<label class="check" data-kal-sms hidden><input type="checkbox" name="sms" value="1" disabled><span>SMS mit <span data-kal-was></span> an <span data-kal-nr></span></span></label><input type="hidden" name="handy" data-kal-handy data-wechselt>';
     }
 
     /** Anlass, Wünsche und Notiz; $t = vorhandener Termin (Angaben ändern) */

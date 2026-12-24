@@ -411,6 +411,53 @@ class Kalender(unittest.TestCase):
         karte.wait_for()
         self.assertEqual(self.fehler, [])
 
+    def test_9_nach_einem_fehler_nichts_vom_vorigen_patienten(self):
+        s, t = self.seite(), self.seite()
+        s.goto(self.url + '/vergeben')
+        self.waehlen(s, '.kal-rechts')
+        s.locator('.kal-sms small', has_text='Der Anlass steht nie').wait_for()
+        nummer = s.locator('[data-kal-handy]:visible')
+        nummer.fill('0151 99999999')
+        s.locator('.kal-anders').wait_for()
+        s.locator('[data-kal-smsan]').uncheck()
+        # In der Schnellleiste: Anlass angetippt, SMS abgewählt
+        t.goto(self.url + '/')
+        self.waehlen(t, '.kal-suche')
+        leiste = t.locator('.kal-dazu label:visible', has_text='SMS mit')
+        leiste.locator('input').uncheck()
+        # Sperrt jemand alle Tage, scheitern beide
+        subprocess.run(['php', '-r', '$d = new PDO("sqlite:" . $argv[1]); for ($i = 0; $i < 95; $i++) '
+                        '$d->exec("INSERT INTO tage(tag, gesperrt) VALUES(date(\'2027-01-12\', \'+$i days\'), 1) '
+                        'ON CONFLICT(tag) DO UPDATE SET gesperrt = 1");', self.tmp + '/kalender/kalender.db'], check=True)
+        t.locator('.kal-schnell .kal-knoepfe button.primary').first.click()
+        t.locator('.loeschen-frage').get_by_role('button', name='Ja').click()
+        t.locator('p.error', has_text='gesperrt').wait_for()
+        s.locator('button.kal-los').click()
+        s.locator('.loeschen-frage').get_by_role('button', name='Ja').click()
+        s.locator('p.error', has_text='gesperrt').wait_for()
+        subprocess.run(['php', '-r', '(new PDO("sqlite:" . $argv[1]))->exec("DELETE FROM tage");', self.tmp + '/kalender/kalender.db'], check=True)
+        # Derselbe Patient: seine Nummer steht noch da, die abgewählte SMS bleibt abgewählt
+        s.locator('.kal-anders').wait_for()
+        self.assertEqual(nummer.input_value(), '0151 99999999')
+        self.assertFalse(s.locator('[data-kal-smsan]').is_checked())
+        # Jemand anderes: Die Nummer des vorigen Patienten ist weg, nichts ist vorgewählt
+        s.locator('.kal-rechts .pk-weg').click()
+        self.waehlen(s, '.kal-rechts', 'Probe', 'Probe, Pia')
+        s.wait_for_timeout(500)
+        self.assertEqual((nummer.input_value(), s.locator('.kal-stimmt').count(), s.locator('[data-kal-smsan]').is_checked()), ('', 0, False))
+        # Schnellleiste: SMS bleibt abgewählt, der Anlass geht nicht auf den Nächsten über
+        leiste.wait_for()
+        self.assertFalse(leiste.locator('input').is_checked())
+        t.goto(self.url + '/')
+        leiste.locator('input:checked').wait_for()                            # nur nach dem Fehler, nicht für immer
+        t.locator('.kal-dazu .vg-chip', has_text='Fieber').click()
+        t.set_viewport_size({'width': 390, 'height': 850})
+        self.assertLess(leiste.bounding_box()['height'], 50)                  # ein Satz, nicht vier Spalten
+        t.locator('.kal-suche .pk-weg').click()
+        self.waehlen(t, '.kal-suche', 'Probe', 'Probe, Pia')
+        self.assertEqual(t.locator('.kal-dazu [name="anliegen[]"]:checked').count(), 0)
+        self.assertEqual(self.fehler, [])
+
 
 if __name__ == '__main__':
     unittest.main()

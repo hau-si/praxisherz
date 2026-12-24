@@ -167,6 +167,11 @@ $leeren();
 $m = $fuer($pia, '0151 23456780', [], ['stimmt' => '+4915123456780']);
 check(str_contains($m, 'inzwischen eine andere Handynummer. Sie wurde nicht geändert.') && str_contains($m, 'Keine SMS: Beim Patienten steht eine andere') && !preg_match('/\d{5}|Beispiel/', $m) && $gemeldet() === [] && $auftraege() === [], "nie von selbst ersetzen: $m");
 check(str_contains($fuer($pia, '0151 23456780', [], ['anders' => str_repeat('0', 16)]), 'Keine SMS') && $auftraege() === [], 'falsche Marke');
+// Dieselbe Nummer liegt unbestätigt zum Eintragen bereit (aus einem Anliegen): Die andere, die beim Patienten steht, bleibt trotzdem sichtbar und wird nicht ersetzt
+file_put_contents("$dir/meldungen/x.json", json_encode(['format' => 1, 'patient' => $pia, 'handy' => '+4915123456780']));
+check($lage($pia, '+4915123456780')['anders'] === '+4915123456789' && !$lage($pia, '+4915123456780')['eintragen'], 'wartende Meldung verdeckt die hinterlegte nicht: ' . json_encode($lage($pia, '+4915123456780')));
+check(str_contains($fuer($pia, '0151 23456780', [], ['stimmt' => '+4915123456780']), 'Sie wurde nicht geändert') && count($gemeldet()) === 1, 'und nichts Neues wird gemeldet');
+$leeren();
 // Verzeichnis nicht erreichbar: Termin und neutrale SMS gibt es trotzdem
 $anlegen(['nummer' => '4714', 'vorname' => 'Tom', 'nachname' => 'Muster', 'geburt' => '1960-06-03']);
 $tom = ['nummer' => '4714', 'vorname' => 'Tom', 'nachname' => 'Muster', 'geburtsdatum' => '1960-06-03'];
@@ -196,7 +201,10 @@ check($tun(['aktion' => 'rueckgaengig', 'id' => Rueckgaengig::offen($k, 'carla')
 check(!str_contains($m, 'gesperrt') && !Tagessperre::gilt('2027-01-15'), 'ohne den Haken bleibt der Tag offen');
 // Mit „Tag für neue Termine sperren“: in einem Schritt, und „Rückgängig“ hebt beides auf
 $alle = ['aktion' => 'alle-absagen', 'tag' => '2027-01-15', 'ids' => [$kid, $ohne], 'sms' => 1, 'sperren' => 1];
-$m = $tun($alle)[0];
+[$m, $ziel] = $tun($alle);
+check($ziel === '/?tag=2027-01-15&id=' . $ohne && str_contains(Rueckgaengig::offen($k, 'carla')['text'], 'Die SMS wird'), 'führt zu denen, die man anrufen muss: ' . $ziel);
+Speicher::tun("INSERT INTO rueck(login, aktion, termine, nachrichten, zeit, gesperrt) SELECT 'mehrzahl', aktion, termine, '[1,2]', zeit, '' FROM rueck ORDER BY id DESC LIMIT 1");
+check(str_contains(Rueckgaengig::offen($k, 'mehrzahl')['text'], 'Die SMS werden gleich'), 'mehrere SMS: Mehrzahl');
 check(str_ends_with($m, ' Der Tag ist für neue Termine gesperrt.') && Tagessperre::gilt('2027-01-15') && !str_contains($m, 'Öffnungszeiten'), $m);
 $m = $tun(['aktion' => 'rueckgaengig', 'id' => Rueckgaengig::offen($k, 'carla')['id']])[0];
 check($m === '2 Termine wieder eingetragen. Der Tag ist wieder offen für neue Termine.' && !Tagessperre::gilt('2027-01-15'), 'Sperre mit zurückgenommen: ' . $m);

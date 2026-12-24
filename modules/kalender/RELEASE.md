@@ -12,6 +12,8 @@ Neues Modul: Termine der Praxis, zunächst nur für das Team.
   wenn die Praxis das unter Praxis → Texte und Signatur eingeschaltet hat. Das Formular zeigt vorher genau den Text der SMS.
 - Hat der Patient noch keine Handynummer, trägt der Haken „Nummer stimmt, beim Patienten eintragen“ sie im Verzeichnis ein. Steht dort eine andere, warnt der Kalender und fragt vor dem Senden nach; ersetzt wird nichts.
   „Allen absagen“ schickt an eine andere Nummer keine SMS, sondern zählt den Patienten unter „Bitte noch anrufen“.
+  Danach klappt die Liste der Abgesagten auf; „Absage ohne SMS“ zeigt, wen Sie anrufen.
+- Wird ein Termin abgelehnt, weil die Zeit inzwischen vergeben ist, bleiben die Eingaben für diesen Patienten stehen, auch eine abgewählte SMS. Wählen Sie danach jemand anderen, sind Nummer und Haken leer.
 - Solange „Rückgängig“ dasteht, geht sie noch nicht hinaus.
 - Wird ein Termin abgesagt, verlegt oder die Handynummer berichtigt, bevor die SMS hinaus ist, hält der Kalender diese SMS an. „Noch einmal schicken“ geht erst, wenn die vorige hinaus ist.
 - Tag für neue Termine sperren, auf der Tagesseite unten rechts oder gleich mit „Allen absagen“. Der Tag zeigt es deutlich, ein Klick hebt es auf. „Rückgängig“ nach „Allen absagen“ öffnet auch den Tag wieder.

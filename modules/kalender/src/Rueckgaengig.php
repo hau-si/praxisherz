@@ -19,7 +19,8 @@ final class Rueckgaengig {
     public static function offen(\PraxisherzModul $k, string $login): ?array {
         $z = Speicher::zeile('SELECT * FROM rueck WHERE login = ? ORDER BY id DESC LIMIT 1', [$login]);
         $rest = $z ? $k->rueckRest((int)$z['zeit'], Zeit::jetzt()) : 0;
-        return $rest > 0 ? ['id' => (int)$z['id'], 'rest' => $rest, 'text' => self::TEXT[$z['aktion']] . (json_decode((string)$z['nachrichten'], true) ? '. Die SMS wird gleich verschickt.' : '.')] : null;
+        $sms = $z ? count((array)json_decode((string)$z['nachrichten'], true)) : 0;
+        return $rest > 0 ? ['id' => (int)$z['id'], 'rest' => $rest, 'text' => self::TEXT[$z['aktion']] . ['.', '. Die SMS wird gleich verschickt.', '. Die SMS werden gleich verschickt.'][min(2, $sms)]] : null;
     }
 
     /** @return string Meldung */

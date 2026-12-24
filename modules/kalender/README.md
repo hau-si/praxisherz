@@ -21,7 +21,7 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
 | beim Patienten steht eine andere | nur Praxis, Tag und Uhrzeit, erst nach Warnung und Rückfrage. Die hinterlegte Nummer wird nie ersetzt |
 | Person von Hand eingetragen | nur Praxis, Tag und Uhrzeit |
 
-Im Formular steht vorher immer genau der Text, der hinausgeht.
+Unter „Termin vergeben“ und „Verlegen“ steht vorher genau der Text, der hinausgeht.
 
 ![kalender-tag](../../docs/screenshots/kalender-tag.png)
 

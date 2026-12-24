@@ -131,6 +131,10 @@ check(!str_contains(anfrage('/?tag=2027-01-13', null, 'kalender')['html'], 'Alle
 $a = $tun(['aktion' => 'alle-absagen', 'tag' => '2027-01-13', 'von_tag' => '2027-01-13', 'ids' => (string)$t2, 'sms' => '1']);
 check(str_starts_with($text($a), '1 abgesagt, 1 SMS.') && Termine::eins($k, $t2)['stand'] === 'abgesagt', 'nur die gezeigten: ' . $text($a));
 check(str_contains($inhalt(anfrage('/?tag=2027-01-13')['html']), '1 abgesagt</summary>'), 'Abgesagte bleiben sichtbar');
+$ohneSms = $inhalt(anfrage('/?tag=2027-01-13&id=' . $t2)['html']);
+check(str_contains($ohneSms, '<details class="kal-weg" open>') && !str_contains($ohneSms, 'Absage ohne SMS'), 'Liste aufgeklappt, SMS ist unterwegs');
+Speicher::tun('UPDATE nachrichten SET stand = \'zurueck\' WHERE termin = ?', [$t2]);
+check(str_contains($inhalt(anfrage('/?tag=2027-01-13')['html']), 'Absage ohne SMS'), 'wen man noch anrufen muss, steht dabei');
 Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-13', '08:00'), 'patient' => ['nachname' => 'Schneller']], 'Carla');
 $a = $tun(['aktion' => 'zurueckholen', 'id' => (string)$t2, 'von_tag' => '2027-01-13']);
 $h = $inhalt(anfrage(substr($a['ort'], strlen('/kalender')))['html']);

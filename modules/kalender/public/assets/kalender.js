@@ -137,7 +137,7 @@
   var ziel = eins('[data-kal-patient]');
   var formulare = alle('[data-kal-form]').filter(function (f) { return f.getAttribute('data-kal-form') !== 'ohne'; });
   if (ziel && PH.patientWahl && PH.patient) (function () {
-    var csrf = ziel.getAttribute('data-csrf'), jetzt = null, folge = 0, keine = false, selbst = false, bitte = null, uhr = 0, antwort = null, gefragt = null;      // selbst = Haken von Hand gesetzt oder entfernt, antwort = zuletzt vom Server zu dieser Nummer
+    var csrf = ziel.getAttribute('data-csrf'), jetzt = null, folge = 0, keine = false, selbst = false, bitte = null, uhr = 0, antwort = null, gefragt = null, laden = true, wieder = false, ohneSms = false;      // selbst = Haken von Hand gesetzt oder entfernt, antwort = zuletzt vom Server zu dieser Nummer, laden = Seite wird gerade aufgebaut, wieder = Nummer nach einer Fehlermeldung wieder eingetragen, ohneSms = der Haken „SMS“ war dabei aus und bleibt es
     var felder = eins('[data-kal-handy]:not([type="hidden"])');
     function geteilt(p) {      // aus T2med kennt der Tab manchmal nur den ganzen Namen: Nachname = letztes Wort
       if (p.nachname) return p;
@@ -145,7 +145,7 @@
       return { nachname: nach, vorname: w.join(' '), geburtsdatum: p.geburtsdatum, nummer: p.nummer };
     }
     function eintragen(p) {
-      jetzt = p; keine = selbst = false;
+      jetzt = p; keine = selbst = wieder = false; if (!laden) ohneSms = false;
       if (p && bitte) { bitte.remove(); bitte = null; }
       nummerWeg();
       formulare.forEach(function (f) { alle('[data-kal-feld]', f).forEach(function (x) { x.value = p ? p[x.getAttribute('data-kal-feld')] || '' : ''; }); });
@@ -154,7 +154,9 @@
       formulare.forEach(function (f) { f.removeAttribute('data-kal-zwei'); });
       fragen();
       alle('[data-kal-sms]').forEach(function (l) { l.hidden = true; var i = eins('input', l); i.checked = false; i.disabled = true; });
-      alle('[data-kal-handy]').forEach(function (x) { if (!x.hasAttribute('data-wieder')) x.value = ''; });
+      // Nach einer Fehlermeldung bleiben Nummer und Anlass stehen, aber nur beim Aufbau der Seite: Wer danach jemand anderen wählt, bekommt nie die des vorigen Patienten
+      alle('[data-kal-handy]').forEach(function (x) { if (laden && x.hasAttribute('data-wieder')) wieder = true; else x.value = ''; });
+      if (!laden) alle('.kal-dazu [name="anliegen[]"]').forEach(function (x) { x.checked = false; });
       smsMoeglich(false);
       if (p) nachsehen(true);
     }
@@ -200,13 +202,13 @@
         var stark = !!(d.fremd && d.fremd.stark);
         keine = !!d.keine;
         antwort = d;
-        alle('[data-kal-nummer]').forEach(function (x) { nummerZeigen(x, d, !!felder && felder.value !== '' && felder.value !== d.handy, function () { wortlaut(); }); });
+        alle('[data-kal-nummer]').forEach(function (x) { nummerZeigen(x, d, !!felder && !wieder && felder.value !== '' && felder.value !== d.handy, function () { wortlaut(); }); });
         if (!neuGewaehlt && d.fremd && !selbst && eins('[data-kal-smsan]')) eins('[data-kal-smsan]').checked = false;      // Nummer eines anderen: nur, wer es ausdrücklich will
         if (neuGewaehlt) {
           if (felder && !felder.value && d.handy) felder.value = d.handy;
           alle('input[type="hidden"][data-kal-handy]').forEach(function (x) { x.value = d.handy; });
-          alle('[data-kal-sms]').forEach(function (l) { var i = eins('input', l); l.hidden = !d.handy; i.disabled = !d.handy; i.checked = !!d.handy && !d.keine && !d.fremd && !d.nummer.anders; eins('[data-kal-nr]', l).textContent = d.handy + (d.keine ? ' (möchte keine SMS)' : ''); });
-          smsMoeglich(!d.keine && !d.fremd && !(d.nummer && d.nummer.anders));
+          alle('[data-kal-sms]').forEach(function (l) { var i = eins('input', l); l.hidden = !d.handy; i.disabled = !d.handy; i.checked = !!d.handy && !ohneSms && !d.keine && !d.fremd && !d.nummer.anders; eins('[data-kal-nr]', l).textContent = d.handy + (d.keine ? ' (möchte keine SMS)' : ''); });
+          smsMoeglich(!ohneSms && !d.keine && !d.fremd && !(d.nummer && d.nummer.anders));
         }
         platz.forEach(function (x) {
           var f = x.closest('form') || eins('#kal-form'), art = f ? (eins('[name="terminart"]', f) || {}).value : '';
@@ -232,7 +234,7 @@
     }
     if (felder) {
       // Der Haken folgt schon dem Tippen, nie erst dem Verlassen des Felds: Sonst nähme der Klick auf den Haken ihn gleich wieder weg
-      felder.addEventListener('input', function () { selbst = false; nummerWeg(); smsMoeglich('neu'); if (jetzt) uhr = setTimeout(function () { nachsehen(false); }, 300); });
+      felder.addEventListener('input', function () { selbst = wieder = false; nummerWeg(); smsMoeglich('neu'); if (jetzt) uhr = setTimeout(function () { nachsehen(false); }, 300); });
       felder.addEventListener('change', function () { if (gefragt === felder.value) return; clearTimeout(uhr); nachsehen(false); });      // schon gefragt: den Haken darunter nicht neu zeichnen, während jemand darauf klickt
       if (eins('[data-kal-smsan]')) eins('[data-kal-smsan]').addEventListener('change', function () { selbst = true; fragen(); });
     }
@@ -241,10 +243,10 @@
     // Nach dem Vergeben ist die Leiste leer, damit der nächste Anrufer nicht den vorigen Patienten bekommt. Gemerkt wird nur der Zeitpunkt der Wahl: Er bleibt
     // gleich, auch wenn der Zugang zu T2med abläuft; eine neue Wahl oder ein neuer Aufruf hat einen neuen. Nach einem Fehler steht der Patient noch da.
     var MERKER = 'kal-vergeben', merker = function (w) { try { if (w === undefined) return sessionStorage.getItem(MERKER); if (w) sessionStorage.setItem(MERKER, w); else sessionStorage.removeItem(MERKER); } catch (e) { /* ohne sessionStorage */ } return null; };
-    var versuch = merker() || '';      // „…?“ = abgeschickt; erst wenn die nächste Seite keinen Fehler zeigt, ist er vergeben
-    if (versuch.slice(-1) === '?') merker(/[?&]fehler=/.test(location.search) ? '' : versuch.slice(0, -1));
+    var versuch = merker() || '', fehler = /[?&]fehler=/.test(location.search);      // „…?“ = abgeschickt, „…-?“ = ohne SMS; erst wenn die nächste Seite keinen Fehler zeigt, ist er vergeben
+    if (versuch.slice(-1) === '?') { ohneSms = fehler && versuch.slice(-2, -1) === '-'; merker(fehler ? '' : versuch.replace(/-?\?$/, '')); }
     function vergeben(p) { return !!p && String(p.zeit) === merker(); }
-    formulare.forEach(function (f) { f.addEventListener('submit', function () { var p = PH.patient.lesen(); if (p) merker(p.zeit + '?'); }); });
+    formulare.forEach(function (f) { f.addEventListener('submit', function () { var p = PH.patient.lesen(), s = f.elements.sms; if (p) merker(p.zeit + (s && !s.disabled && !s.checked ? '-?' : '?')); }); });
     var p = PH.patient.lesen();
     if (vergeben(p)) p = null;
     if (p && !p.quelle && (p.nachname || p.name)) {       // Patient aus T2med: dieselbe Karte, ohne Zugang zur Akte
@@ -254,6 +256,7 @@
         info: [g ? 'geb. ' + g[3] + '.' + g[2] + '.' + g[1] : '', p.nummer ? 'Nr. ' + p.nummer : ''].filter(Boolean).join(' · '), knoepfe: [weg] }));
       eintragen(t);
     } else wahl();
+    laden = false;
     // Ohne Patient nicht absenden, sondern dorthin führen
     document.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('.kal-los button, button.kal-los') : null, f = b && b.form;

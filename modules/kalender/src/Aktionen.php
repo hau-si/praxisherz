@@ -48,7 +48,7 @@ final class Aktionen {
                 });
                 $s = !empty($in['sms']) ? Nachricht::sendenAlle($k, $ids, $wer) : ['nachrichten' => [], 'ohne' => $ids];
                 Rueckgaengig::merken($login, 'alle', $ids, $s['nachrichten'], $gesperrt ? $am : '');
-                return [count($ids) . ' abgesagt, ' . count($s['nachrichten']) . ' SMS.' . ($s['ohne'] ? ' Bitte noch anrufen: ' . count($s['ohne']) . '.' : '') . (($n = count(Termine::offeneAm($am))) ? ' Achtung: ' . $n . ' weitere kamen gerade dazu und gelten noch.' : '') . (Tagessperre::gilt($am) ? ' Der Tag ist für neue Termine gesperrt.' : ''), '/?tag=' . $am];
+                return [count($ids) . ' abgesagt, ' . count($s['nachrichten']) . ' SMS.' . ($s['ohne'] ? ' Bitte noch anrufen: ' . count($s['ohne']) . '.' : '') . (($n = count(Termine::offeneAm($am))) ? ' Achtung: ' . $n . ' weitere kamen gerade dazu und gelten noch.' : '') . (Tagessperre::gilt($am) ? ' Der Tag ist für neue Termine gesperrt.' : ''), '/?tag=' . $am . ($s['ohne'] ? '&id=' . $s['ohne'][0] : '')];      // id: klappt die Liste der Abgesagten auf, dort steht, wen man anruft
             case 'tag-sperren': case 'tag-freigeben':
                 $am = Zeit::tag($in['tag'] ?? null) ?? throw new \InvalidArgumentException('Bitte den Tag angeben.');
                 Tagessperre::setzen($am, $aktion === 'tag-sperren', $wer);
