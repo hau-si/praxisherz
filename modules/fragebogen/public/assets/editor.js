@@ -448,7 +448,7 @@
           if (o.text.trim()) neueAntwort(n + 1, zeilen); else { o.text = zeilen[0].split('|')[0].trim().slice(0, 120); neueAntwort(n + 1, zeilen.slice(1)); }
         });
         oben.appendChild(t);
-        var s = b.id + ':antwort' + n, auf = offen[s] === undefined ? !!(o.punkte || o.kurz) : offen[s];
+        var s = b.id + ':antwort' + n, auf = offen[s] === undefined ? !!(o.punkte || o.kurz || o.allein) : offen[s];
         var m = ib('mehr', 'Punkte und Kurztext für die Akte');
         m.setAttribute('aria-expanded', String(auf));
         m.addEventListener('click', function () { offen[s] = !auf; zeichnen(); });
@@ -467,6 +467,7 @@
           ku.addEventListener('input', function () { if (ku.value.trim()) o.kurz = ku.value; else delete o.kurz; });
           zusatz.appendChild(feld('Punkte', p));
           zusatz.appendChild(feld('Kurztext für die Akte', ku));
+          if (b.typ === 'mehrfach') zusatz.appendChild(haken('Wählt die anderen Antworten ab (z. B. „Nichts davon“)', o.allein, function (v) { if (v) o.allein = true; else delete o.allein; }));
           z.appendChild(zusatz);
         }
         z.appendChild(folgenZeile(b, n));
@@ -738,7 +739,7 @@
       arztArten.forEach(function (a) { var o = el('option', '', daten.arzt[a]); o.value = a; o.selected = b.arzt === a; az.appendChild(o); });
       az.addEventListener('change', function () {
         var vorher = b.arzt;
-        if (az.value) b.arzt = az.value; else { delete b.arzt; delete b.arzt_nein; }
+        if (az.value) b.arzt = az.value; else { delete b.arzt; delete b.arzt_nein; delete b.stopp; }
         // Beim Einschalten alle Antworten außer „Nein“, „Nichts davon“ … vorwählen
         if (az.value && !vorher && b.optionen && !b.optionen.some(function (o) { return o.arzt; })) b.optionen.forEach(function (o) { if (!/^(nein|nichts|kein|trifft nicht|weiß)/i.test(o.text)) o.arzt = true; });
         zeichnen();
@@ -749,6 +750,12 @@
         ak.appendChild(el('span', 'fb-felder-titel', 'Bei diesen Antworten:'));
         b.optionen.forEach(function (o) { ak.appendChild(haken(o.text, o.arzt, function (v) { if (v) o.arzt = true; else delete o.arzt; })); });
         kArzt.innen.appendChild(ak);
+      }
+      if (b.arzt === 'warnzeichen' && daten.stopptypen.indexOf(b.typ) >= 0) {
+        var st = el('select'), stNein = el('option', '', 'keiner'); stNein.value = ''; st.appendChild(stNein);
+        Object.keys(daten.stopp).forEach(function (a) { var o = el('option', '', daten.stopp[a]); o.value = a; o.selected = b.stopp === a; st.appendChild(o); });
+        st.addEventListener('change', function () { if (st.value) b.stopp = st.value; else delete b.stopp; });
+        kArzt.innen.appendChild(feld('Hinweis sofort beim Antippen', st));
       }
       if (b.typ === 'janein' && b.arzt && b.arzt !== 'zweifragen') kArzt.innen.appendChild(haken('bei „Nein“ statt bei „Ja“', b.arzt_nein, function (v) { if (v) b.arzt_nein = true; else delete b.arzt_nein; }));
       kArzt.innen.appendChild(el('p', 'muted klein breit', b.arzt === 'blutverduenner' ? 'Bekannte Namen (z. B. Marcumar, Eliquis, ASS) stehen als „Mögliche Blutverdünner“ oben. Schreibfehler werden nicht erkannt.'

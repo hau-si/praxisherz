@@ -62,6 +62,10 @@ button.klein{margin-top:.6rem;font:inherit;font-size:.95rem;font-weight:650;back
 .unten .haupt{background:var(--gruen);color:#fff}.unten .zweit{background:#edf2f0;color:var(--dunkel)}
 .unten button:disabled{opacity:.6}
 .fehler{background:#fbe9e7;color:#a12a1c;padding:.7rem .9rem;border-radius:10px;font-weight:600}
+.stopp{display:flex;flex-direction:column;gap:.7rem;margin:.9rem 0;padding:.9rem 1rem;border:2px solid #a12a1c;border-radius:14px;background:#fbe9e7;color:#a12a1c}
+.stopp p{margin:0;font-size:1.15rem;font-weight:750}
+.stopp a{display:flex;align-items:center;justify-content:center;min-height:3.3rem;padding:.5rem .8rem;border-radius:12px;background:#a12a1c;color:#fff;font-size:1.15rem;font-weight:750;text-decoration:none}
+.stopp a:focus-visible{outline:3px solid #a12a1c55;outline-offset:2px}.stopp-platz:empty{display:none}
 .ok{background:#e3f5e8;color:#1d6b37;padding:.7rem .9rem;border-radius:10px;font-weight:600}
 .status{font-weight:600;color:var(--gruen)}
 .pruef{list-style:none;margin:0;padding:0}.pruef li{border-top:1px solid #e2eae7}

@@ -273,6 +273,7 @@ details.fb-gruppen > div small { display: block; color: #5c6e69; }
 .fb-antwort.fest > b { min-width: 60px; font-weight: 600; }
 .fb-antwort-kopf { display: flex; align-items: center; gap: 6px; }
 .fb-antwort-kopf > input.fb-antwort-text { flex: 1; min-width: 0; margin: 0; }
+.fb-antwort-mehr > .fb-check { grid-column: 1 / -1; }
 .fb-antwort-mehr { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 0 12px; padding: 4px 0 0 30px; }
 .fb-folgen { display: flex; flex-wrap: wrap; gap: 2px 8px; }
 .fb-antwort:not(.fest) > .fb-folgen { padding-left: 30px; }

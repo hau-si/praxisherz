@@ -184,7 +184,7 @@ final class Einladungen {
         Speicher::pdo()->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, ablauf, erstellt, erstellt_von, geaendert, geschlecht, teile, nummer, platz)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$id, $b['id'], $titel, $json,
             $pid, $name, $geb, $tel, $mail, $schluessel, $k->verschluesseln($geheimText, 'einladung'), $code !== '' ? password_hash($code, PASSWORD_BCRYPT) : '', 'neu',
-            $jetzt + self::einstellungen()['link_tage'] * 86400, $jetzt, $wer, $jetzt, $geschlecht, $teileJson, $nummer, preg_match('/^[0-9a-f]{16}$/D', $pc) ? $pc : '']);
+            $jetzt + min(self::einstellungen()['link_tage'], ...array_map(static fn($x) => (int)($x['daten']['link_tage'] ?? 90), $liste)) * 86400, $jetzt, $wer, $jetzt, $geschlecht, $teileJson, $nummer, preg_match('/^[0-9a-f]{16}$/D', $pc) ? $pc : '']);
         return ['id' => $id, 'code' => $code];
     }
 
@@ -225,7 +225,7 @@ final class Einladungen {
             if ($nr === '') throw new \InvalidArgumentException('Für die SMS fehlt eine gültige Handynummer.');
             $text = $einw || $ohneGeb ? mb_substr($praxis, 0, 60) . ($einw ? ': Dokumente können wir Ihnen nur mit Ihrer Einwilligung elektronisch schicken. Bitte wählen Sie hier, wie Sie Rechnungen und Dokumente bekommen möchten (gültig bis '
                 : ($du ? ': Bitte fülle den Fragebogen aus (gültig bis ' : ': Bitte füllen Sie den Fragebogen aus (gültig bis ')) . $bis . '): ' . $link
-                : $k->festerText('fragebogen_sms', ['praxis' => mb_substr($praxis, 0, 60), 'gueltig_bis' => $bis, 'link' => $link])['text'];
+                : $k->festerText(Kurzbogen::ist((array)$e['bogen']) ? 'kurzbogen_sms' : 'fragebogen_sms', ['praxis' => mb_substr($praxis, 0, 60), 'gueltig_bis' => $bis, 'link' => $link])['text'];
             $jobs[] = ['art' => 'SMS', 'job' => $k->smsSenden($nr, $text, $warten), 'zeit' => time()] + $rueck;
             $gesendet[] = 'SMS';
         }
@@ -259,6 +259,7 @@ final class Einladungen {
 
     /** „den Fragebogen „A““ bzw. „die Fragebögen „A“, „B“ und „C““ (E-Mail an den Patienten). */
     public static function welche(array $e): string {
+        if (Kurzbogen::ist((array)$e['bogen'])) return 'den Kurzfragebogen';      // der Titel nennt die Beschwerde
         $t = array_map(static fn($x) => '„' . $x . '“', self::teileTitel($e));
         if (count($t) < 2) return 'den Fragebogen „' . $e['titel'] . '“';
         $letzter = array_pop($t);

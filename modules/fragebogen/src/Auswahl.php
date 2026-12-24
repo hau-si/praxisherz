@@ -19,7 +19,8 @@ final class Auswahl {
     public const MUSTER_KATEGORIE = ['aufnahme' => 'Aufnahme und Verwaltung', 'aufnahmelang' => 'Aufnahme und Verwaltung', 'vertretung' => 'Aufnahme und Verwaltung', 'lehrpraxis' => 'Aufnahme und Verwaltung',
         'datenschutz' => 'Aufnahme und Verwaltung', 'privat' => 'Aufnahme und Verwaltung', 'rgversand' => 'Aufnahme und Verwaltung', 'einwilligung' => 'Aufnahme und Verwaltung', 'checkup' => 'Vorsorge',
         'cat' => 'Chronische Erkrankungen', 'act' => 'Chronische Erkrankungen', 'dmpasthma' => 'Chronische Erkrankungen', 'dmpcopd' => 'Chronische Erkrankungen',
-        'dmpkhk' => 'Chronische Erkrankungen', 'dmpdm2' => 'Chronische Erkrankungen', 'dmposteo' => 'Chronische Erkrankungen', 'kopfschmerz' => 'Beschwerden', 'reise' => 'Reise'];
+        'dmpkhk' => 'Chronische Erkrankungen', 'dmpdm2' => 'Chronische Erkrankungen', 'dmposteo' => 'Chronische Erkrankungen', 'kopfschmerz' => 'Beschwerden', 'reise' => 'Reise',
+        'kurzatem' => 'Beschwerden', 'kurzharn' => 'Beschwerden', 'kurzruecken' => 'Beschwerden', 'kurzmagen' => 'Beschwerden', 'kurzdruck' => 'Beschwerden', 'kurzandere' => 'Beschwerden'];
 
     /** Eingetragene Kategorie bereinigen (leer = keine). */
     public static function kategorieText(mixed $w): string {

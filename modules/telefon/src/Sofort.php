@@ -115,9 +115,9 @@ final class Sofort {
         return ['art' => $art, 'titel' => $titel, 'text' => $text, 'an' => $an, 'satz' => $wem['satz'], 'marke' => substr(hash('sha256', json_encode([(string)$v['id'], $art, $text, $an, $zuletzt, $wem['fremd']], JSON_THROW_ON_ERROR)), 0, 32)];
     }
 
-    /** Was am Anliegen angeboten wird, fertig zum Anzeigen: sofort (Hauptknopf), weg und an, die Texte karte, termin, nicht ('' = gibt es hier nicht), folge, nein. */
+    /** Was am Anliegen angeboten wird, fertig zum Anzeigen: sofort (Hauptknopf), weg und an, die Texte karte, termin, nicht ('' = gibt es hier nicht), kurz (Kurzfragebögen), folge, nein. */
     public static function angebote(\PraxisherzModul $k, array $v): array {
-        $leer = ['folge' => Rueckfragen::folge($v), 'sofort' => null, 'nein' => false, 'weg' => '', 'an' => '', 'wem' => '', 'karte' => '', 'termin' => '', 'nicht' => '', 'satz' => '', 'frage' => '', 'fremd' => ''];
+        $leer = ['folge' => Rueckfragen::folge($v), 'sofort' => null, 'nein' => false, 'weg' => '', 'an' => '', 'wem' => '', 'karte' => '', 'termin' => '', 'nicht' => '', 'satz' => '', 'frage' => '', 'fremd' => '', 'kurz' => ['boegen' => [], 'text' => '']];
         if (isset($v['fehler']) || ($v['ort'] ?? '') !== 'offen') return $leer;
         $p = self::patient($k, $v);
         $lage = self::lage($k);
@@ -126,17 +126,17 @@ final class Sofort {
         if ($weg === null) return $leer;
         $text = static fn(string $kennung, array $werte = []): string => self::text($kennung, $v, $lage['praxis_daten'], $weg['weg'], $p, $werte);
         return ['sofort' => self::vorschlag($v, $p, $lage, $leer['folge']), 'karte' => ($v['typ'] ?? '') === 'aufgelegt' || (($v['stand']['wv']['grund'] ?? '') === 'karte' && Wiedervorlage::spaeter($v['stand'])) ? '' : $text(self::KARTE), 'termin' => $text(self::TERMIN, ['termin' => FertigAnsicht::TERMIN_OFFEN]),
-            'nicht' => $weg['weg'] === 'sms' ? $text(self::NICHT) : ''] + $weg + self::hinweis($v, $p, $weg['an'], $weg['weg'] === 'mail') + $leer;
+            'nicht' => $weg['weg'] === 'sms' ? $text(self::NICHT) : '', 'kurz' => Kurzbogen::angebot($k, $v, $p, $weg)] + $weg + self::hinweis($v, $p, $weg['an'], $weg['weg'] === 'mail') + $leer;
     }
 
     private const GEAENDERT = 'Am Anliegen hat sich gerade etwas geändert, es wurde nichts verschickt. Bitte den Text noch einmal ansehen.';
 
-    private static function lage(\PraxisherzModul $k): array {
+    public static function lage(\PraxisherzModul $k): array {
         $b = $k->nachrichtenBereit();
         return ['bereit' => $b['sms'], 'mail_bereit' => $b['mail'], 'praxis_daten' => $k->praxis()];
     }
 
-    private static function offenes(\PraxisherzModul $k, string $id): array {
+    public static function offenes(\PraxisherzModul $k, string $id): array {
         $v = Vorgaenge::eins($k, $id);
         if ($v === null || isset($v['fehler'])) throw new \InvalidArgumentException('Das Anliegen gibt es nicht mehr.');
         if (($v['ort'] ?? '') !== 'offen') throw new \InvalidArgumentException('Dieses Anliegen ist schon erledigt. Es ging keine weitere Nachricht hinaus.');

@@ -142,7 +142,8 @@ final class Boegen {
                     if ($t === '') continue;
                     $p = is_array($o) && is_numeric($o['punkte'] ?? null) ? max(-99, min(99, (int)$o['punkte'])) : 0;
                     $kurzOpt = is_array($o) ? self::text($o['kurz'] ?? '', 40) : '';
-                    $opt[] = ['text' => $t, 'punkte' => $p] + ($kurzOpt !== '' ? ['kurz' => $kurzOpt] : []);
+                    // „allein“ (z. B. „Nichts davon“): wählt bei Mehrfachauswahl die anderen Antworten ab und umgekehrt
+                    $opt[] = ['text' => $t, 'punkte' => $p] + ($kurzOpt !== '' ? ['kurz' => $kurzOpt] : []) + ($typ === 'mehrfach' && is_array($o) && ($o['allein'] ?? false) === true ? ['allein' => true] : []);
                 }
                 if (count($opt) < ($typ === 'mehrfach' ? 1 : 2) || count($opt) > 30) throw new \InvalidArgumentException($nr . ': ' . ($typ === 'mehrfach' ? '1' : '2') . ' bis 30 Antwortmöglichkeiten nötig.');
                 $n['optionen'] = $opt;
@@ -167,6 +168,8 @@ final class Boegen {
                 if ($typ === 'auswahl' && is_numeric($b['vorwahl'] ?? null) && (int)$b['vorwahl'] >= 0 && (int)$b['vorwahl'] < count($opt)) $n['vorwahl'] = (int)$b['vorwahl'];
             }
             $n = Kurzfassung::felder($b, $n);      // für den Arzt hervorheben
+            // Sofortiger Stopp-Hinweis beim Patienten, sobald er ein Warnzeichen antippt (Warnzeichen::STOPP)
+            if (($n['arzt'] ?? '') === 'warnzeichen' && in_array($typ, Warnzeichen::STOPP_TYPEN, true) && isset(Warnzeichen::STOPP[(string)($b['stopp'] ?? '')])) $n['stopp'] = (string)$b['stopp'];
             if ($typ === 'skala') {
                 $min = is_numeric($b['min'] ?? null) ? (int)$b['min'] : 0;
                 $max = is_numeric($b['max'] ?? null) ? (int)$b['max'] : 5;
@@ -262,6 +265,9 @@ final class Boegen {
         if ($kategorie !== '') $bogen['kategorie'] = $kategorie;      // Ordnung der Kacheln beim Einladen; leer = Kategorie des Musters bzw. „Weitere“
         if (is_string($d['versicherung'] ?? null) && isset(self::VERSICHERUNG[$d['versicherung']])) $bogen['versicherung'] = $d['versicherung'];   // fehlt = noch nicht festgelegt
         if (($d['anrede'] ?? '') === 'du') $bogen['anrede'] = 'du';      // E-Mail, SMS und feste Hinweise in Du-Form (Lehrpraxis); fehlt = Sie
+        // Kurzfragebogen vor Rückruf oder Termin: am Anliegen im Telefon wählbar, mit eigenem SMS-Text; link_tage = so lange gilt der Link (fehlt = Einstellung)
+        if (in_array($d['kurzbogen'] ?? false, [true, '1'], true)) $bogen['kurzbogen'] = true;
+        if (is_numeric($d['link_tage'] ?? null) && (int)$d['link_tage'] >= 1 && (int)$d['link_tage'] <= 90) $bogen['link_tage'] = (int)$d['link_tage'];
         if ($faelle = Wege::faelle($d['faelle'] ?? null)) $bogen['faelle'] = $faelle;      // Titel und Einleitung je Fall
         $bogen['sprachen'] = self::sprachenPruefen(is_array($d['sprachen'] ?? null) ? $d['sprachen'] : [], $bogen);
         return $bogen;
@@ -281,7 +287,8 @@ final class Boegen {
     /** Symbol der mitgelieferten Muster, solange im Bogen keines gewählt ist (auch für vorhandene Installationen). */
     public const MUSTER_SYMBOL = ['aufnahme' => 'checkliste', 'aufnahmelang' => 'checkliste', 'datenschutz' => 'schutz', 'checkup' => 'puls', 'cat' => 'lunge',
         'privat' => 'euro', 'rgversand' => 'euro', 'lehrpraxis' => 'kalender', 'reise' => 'reise', 'kopfschmerz' => 'schmerz', 'act' => 'lunge', 'dmpasthma' => 'lunge', 'dmpcopd' => 'lunge',
-        'dmpkhk' => 'herz', 'dmpdm2' => 'tropfen', 'dmposteo' => 'knochen', 'vertretung' => 'checkliste', 'einwilligung' => 'unterschrift'];
+        'dmpkhk' => 'herz', 'dmpdm2' => 'tropfen', 'dmposteo' => 'knochen', 'vertretung' => 'checkliste', 'einwilligung' => 'unterschrift',
+        'kurzatem' => 'thermometer', 'kurzharn' => 'niere', 'kurzruecken' => 'knochen', 'kurzmagen' => 'magen', 'kurzdruck' => 'puls', 'kurzandere' => 'arzt'];
 
     /** Gewähltes Symbol und Farbe eines Bogens (Zeile aus alle()/eins()). */
     public static function aussehen(array $b): array {
@@ -402,6 +409,10 @@ final class Boegen {
                 $text = array_values(array_filter($w, 'is_string'));
                 $w = array_values(array_filter($w, 'is_int'));
                 sort($w);
+                // „Nichts davon“ neben anderen Antworten (älterer Briefkasten): Die anderen gelten, ein Warnzeichen geht nie verloren
+                $andere = array_values(array_filter($w, static fn($x) => !isset($b['optionen'][$x]['allein'])));
+                if ($andere || $text) $w = $andere;
+                elseif (count($w) > 1) $w = [$w[0]];
                 if ($text) $w[] = self::sonstigesSauber($text[0]);
             }
             $aus[$b['id']] = $w;
@@ -586,9 +597,11 @@ final class Boegen {
         $aus = [];
         foreach ($bogen['bausteine'] as $b) {
             if ($b['typ'] === 'ergebnis') continue;
-            unset($b['kurz'], $b['akte'], $b['eintrag'], $b['nur'], $b['t2med'], $b['versand'], $b['dokversand'], $b['einwilligung'], $b['einwilligung_sms'], $b['einwilligung_erinnerung'], $b[Abrechnung::FELD], $b['quelle'], $b['ohne_stufe'],
+            $stopp = Warnzeichen::stopp($b);
+            unset($b['stopp'], $b['kurz'], $b['akte'], $b['eintrag'], $b['nur'], $b['t2med'], $b['versand'], $b['dokversand'], $b['einwilligung'], $b['einwilligung_sms'], $b['einwilligung_erinnerung'], $b[Abrechnung::FELD], $b['quelle'], $b['ohne_stufe'],
                 $b['immer_privat'], $b['arzt'], $b['arzt_nein'], $b['versfrage'], $b['abschnitt'], $b['datenschutz'], $b['leistungen'], $b['betrag'], $b['gilt']);
-            if (isset($b['optionen'])) $b['optionen'] = array_map(static fn($o) => ['text' => $o['text']], $b['optionen']);
+            if (isset($b['optionen'])) $b['optionen'] = array_map(static fn($o) => ['text' => $o['text']] + (isset($o['allein']) ? ['allein' => true] : []), $b['optionen']);
+            if ($stopp) $b['stopp'] = $stopp;
             $aus[] = Fachbaustein::fuerBriefkasten($b);
         }
         return ['einleitung' => $bogen['einleitung'] ?? '', 'bausteine' => $aus, 'sprachen' => $bogen['sprachen'] ?? []] + (($bogen['anrede'] ?? '') === 'du' ? ['anrede' => 'du'] : []);

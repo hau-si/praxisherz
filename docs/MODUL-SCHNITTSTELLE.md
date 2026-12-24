@@ -220,7 +220,7 @@ $k->darfTexte() ? PraxisherzModul::texteAdresse($t['id']) : '';            // Ad
 ```
 
 - Ein Text: `id`, `titel`, `text`, `art` (`alle|rezept|ueberweisung|termin|rueckruf|sonstiges|email`), `wege` (Liste aus `sms|mail|fax`), `orte` (Liste aus `telefon|dokumente|karte`).
-- Feste Begleittexte (`Texte::FEST`): `rechnung_mail` (Kasse), `dokument_mail` (Dokumente), `fragebogen_sms`, `fragebogen_mail` (Fragebogen), `befund_unauffaellig|termin|anrufen|bereit` und `merkblatt_mail|merkblatt_sms` (Dokumente; `pflicht` darf leer sein, `hinweis` = Satz über dem Textfeld). Pflicht-Platzhalter wie `{{link}}`
+- Feste Begleittexte (`Texte::FEST`): `rechnung_mail` (Kasse), `dokument_mail` (Dokumente), `fragebogen_sms`, `fragebogen_mail`, `kurzbogen_sms` (Fragebogen), `befund_unauffaellig|termin|anrufen|bereit` und `merkblatt_mail|merkblatt_sms` (Dokumente; `pflicht` darf leer sein, `hinweis` = Satz über dem Textfeld). Pflicht-Platzhalter wie `{{link}}`
   oder `{{passwort}}` lassen sich nicht wegspeichern.
   Bei SMS prüft das Speichern die Länge mit den längsten eingesetzten Werten (`laengen`), `einmal` erlaubt einen Platzhalter nur einmal; passt der fertige Text trotzdem nicht, nimmt `festerText()` die Vorgabe,
   nie einen abgeschnittenen Link. Jeder Platzhalter braucht Beschriftung und Beispiel in `Texte::BEISPIELE` (Knopf und Vorschau). **Neuer Begleittext an Patienten ⇒ dort eintragen**; neuer Ort zum Anklicken ⇒ `Texte::ORTE`.
@@ -892,6 +892,24 @@ Austauschordner `fragebogen_personal` (beide Module melden ihn mit `[[exchange]]
   Fragebogen beta.69, bis 200 Zeichen, Zeilen mit `\n`). Name und Anschrift kommen aus dem Bogen (`lpname`, `lpadr`); die Praxis gibt beim Schicken
   nur die E-Mail-Adresse an, ein Geburtsdatum gibt es nicht (der Briefkasten bekommt im Bogen `ohne_geb: true` und fragt nicht danach).
   Fragebogen meldet gleich nach dem Eingang. Personal prüft jeden Wert, legt Person und Zeiträume im Stand „Anfrage“ an und löscht die Datei.
+
+## Kurzfragebögen vor Rückruf oder Termin (Telefon ↔ Fragebogen)
+
+Austauschordner `fragebogen_telefon` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen). Das Telefon bietet am
+Anliegen „Kurzfragebogen schicken“ an, Fragebogen verschickt und meldet zurück. **Angaben zum Patienten und Antworten stehen im Ordner nie im Klartext**, offen sind nur Kennungen und Zeiten.
+
+- Fragebogen schreibt `kurzboegen.json`: `{"format": 1, "boegen": [{"id": 12, "titel": "Rückenschmerzen", "symbol": "knochen", "ab": 18}], "schluessel": "<Base64, 32 Byte>", "zeit": …}` – nur
+  eingeschaltete Bögen mit `kurzbogen: true`, `ab` = Mindestalter, `schluessel` = öffentlicher Schlüssel (`sodium_crypto_box`). Leer ohne Briefkasten oder SMS; Bögen mit `stopp` fehlen, solange der Briefkasten zu alt ist (`Fachbaustein::AB_STOPP`). Alle zehn Minuten neu; das Telefon
+  nimmt die Liste höchstens eine Stunde alt.
+- Telefon legt `telefon-schluessel.pem` (öffentlicher Schlüssel der Anliegen) und je Auftrag `auftraege/<32 Hex>.json` ab: `{"format": 1, "anliegen": "<Kennung>", "ab": …, "box": "<Base64>"}`.
+  `box` = `sodium_crypto_box_seal` über `{auftrag, anliegen, bogen, name, geburtsdatum (JJJJ-MM-TT), nummer, geschlecht, telefon (+49…), wer}`. Vor `ab` rührt Fragebogen die Datei nicht an
+  („Rückgängig“ = löschen), danach beansprucht es sie durch Umbenennen in `.nehme`: Ein Auftrag geht höchstens einmal hinaus, nach zwei Stunden gar nicht mehr.
+- Fragebogen schreibt `antworten/<32 Hex Auftrag>-<6 Hex>.json.enc` (Format 2 wie die Anliegen der Homepage, AAD `praxisherz-vorgang-v2`):
+  `{"format": 1, "auftrag", "anliegen", "stand": "da|pruefen|fehler|abgelaufen|zurueck", "zeit", "titel", "einladung", "warn": ["…"], "zeilen": [{"frage", "text", "hinweis": true}], "achtung": true, "grund": "…"}`.
+  `pruefen` = Geburtsdatum passt nicht (ohne Antworten; `achtung` = es sind Warnzeichen darin), danach folgt nach der Freigabe `da`; auch nach `abgelaufen` kann `da` noch kommen. Dasselbe darf
+  zweimal ankommen. Das Telefon löscht die Datei nach der Übernahme; Titel und Antworten liegen dort verschlüsselt am Anliegen.
+- Felder am Bogen: `kurzbogen: true`, `link_tage` (1–90, gilt, wenn kürzer als die Einstellung). Am Baustein: `stopp` = `112` | `heute` (nur bei Warnzeichen; der Briefkasten bekommt
+  `stopp: {"art": …, "bei": [Antworten]}` und zeigt den Hinweis sofort beim Antippen, ab Briefkasten 0.1.0-beta.29), an einer Antwort einer Mehrfachauswahl `allein: true` („Nichts davon“ wählt die anderen ab).
 
 ## Zahlen der Praxisbewertung (Fragebogen → QM)
 

@@ -28,7 +28,7 @@ final class Wiedervorlage {
     public static function uhrJetzt(): string { return self::$uhr ?? date('H:i'); }
 
     /** Warum das Anliegen später wiederkommt: die Marke in der Liste. '' = von Hand gewählt. */
-    public const GRUND = ['' => 'Wiedervorlage', 'karte' => 'wartet auf Karte', 'nicht' => 'nicht erreicht'];
+    public const GRUND = ['' => 'Wiedervorlage', 'karte' => 'wartet auf Karte', 'nicht' => 'nicht erreicht', 'kurz' => 'wartet auf Fragebogen'];
     /** So viele Tage wartet ein Anliegen auf die Versichertenkarte. */
     public const KARTE_TAGE = 7;
 

@@ -1,0 +1,345 @@
+{
+ "format": "praxisherz-fragebogen",
+ "version": 1,
+ "titel": "Kurzfragebogen: Husten, Erkältung oder Halsschmerzen",
+ "kurz": "Vor Rückruf oder Termin, ab 18 Jahren. Einschalten = fachliche Freigabe durch die Praxis",
+ "daten": {
+  "einleitung": "Bitte beantworten Sie diese Fragen vor unserem Rückruf oder Ihrem Termin. Es dauert etwa eine Minute. Wir lesen Ihre Antworten während der Sprechzeiten, nicht sofort. Im Notfall rufen Sie 112 an, außerhalb der Sprechzeiten bei dringenden Beschwerden 116117.",
+  "bausteine": [
+   {
+    "id": "atjetzt",
+    "typ": "mehrfach",
+    "frage": "Haben Sie JETZT eines dieser Zeichen?",
+    "kurz": "Notfallzeichen",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "arzt": "warnzeichen",
+    "stopp": "112",
+    "optionen": [
+     {
+      "text": "Atemnot in Ruhe oder beim Sprechen",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Starker Druck oder Schmerz in der Brust",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Bläuliche Lippen",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Ziehendes, pfeifendes Geräusch beim Einatmen",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Ich huste viel Blut",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Verwirrt, sehr schläfrig oder kaum weckbar",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Nichts davon",
+      "punkte": 0,
+      "allein": true
+     }
+    ]
+   },
+   {
+    "id": "atheute",
+    "typ": "mehrfach",
+    "frage": "Trifft etwas davon auf Sie zu?",
+    "kurz": "Heute abklären",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "arzt": "warnzeichen",
+    "stopp": "heute",
+    "optionen": [
+     {
+      "text": "Etwas Blut im Auswurf",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Neue Atemnot schon bei leichter Anstrengung",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Ich kann kaum schlucken oder den Mund kaum öffnen",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Rauch oder Gas eingeatmet",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Schlag oder Sturz auf den Brustkorb in den letzten Tagen",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Stark geschwächte Abwehr (z. B. Chemotherapie, Kortison-Tabletten, Transplantation)",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Nichts davon",
+      "punkte": 0,
+      "allein": true
+     }
+    ]
+   },
+   {
+    "id": "atseit",
+    "typ": "auswahl",
+    "frage": "Seit wann haben Sie die Beschwerden?",
+    "kurz": "Seit",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "optionen": [
+     {
+      "text": "Seit heute oder gestern",
+      "punkte": 0
+     },
+     {
+      "text": "2 bis 3 Tage",
+      "punkte": 0
+     },
+     {
+      "text": "4 bis 7 Tage",
+      "punkte": 0
+     },
+     {
+      "text": "1 bis 3 Wochen",
+      "punkte": 0
+     },
+     {
+      "text": "3 bis 8 Wochen",
+      "punkte": 0
+     },
+     {
+      "text": "Länger als 8 Wochen",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "atbeschw",
+    "typ": "mehrfach",
+    "frage": "Welche Beschwerden haben Sie?",
+    "kurz": "Beschwerden",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "optionen": [
+     {
+      "text": "Trockener Husten",
+      "punkte": 0
+     },
+     {
+      "text": "Husten mit Auswurf",
+      "punkte": 0
+     },
+     {
+      "text": "Schnupfen",
+      "punkte": 0
+     },
+     {
+      "text": "Halsschmerzen",
+      "punkte": 0
+     },
+     {
+      "text": "Ohrenschmerzen",
+      "punkte": 0
+     },
+     {
+      "text": "Schmerzen an Stirn oder Wangen",
+      "punkte": 0
+     },
+     {
+      "text": "Kopf- und Gliederschmerzen",
+      "punkte": 0
+     },
+     {
+      "text": "Heiserkeit",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "atfieber",
+    "typ": "auswahl",
+    "frage": "Haben Sie Fieber?",
+    "kurz": "Fieber",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "arzt": "hinweis",
+    "optionen": [
+     {
+      "text": "Nein",
+      "punkte": 0
+     },
+     {
+      "text": "Nicht gemessen, fühle mich aber fiebrig",
+      "punkte": 0
+     },
+     {
+      "text": "Unter 38 °C",
+      "punkte": 0
+     },
+     {
+      "text": "38 bis 38,9 °C",
+      "punkte": 0
+     },
+     {
+      "text": "39 °C oder mehr",
+      "punkte": 0,
+      "arzt": true
+     }
+    ]
+   },
+   {
+    "id": "aterkr",
+    "typ": "mehrfach",
+    "frage": "Haben Sie eine dieser Erkrankungen oder rauchen Sie?",
+    "kurz": "Erkrankungen",
+    "pflicht": false,
+    "nur": {
+     "alter_min": 18
+    },
+    "arzt": "hinweis",
+    "optionen": [
+     {
+      "text": "Asthma oder COPD",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Herzerkrankung",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Diabetes",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Nierenerkrankung",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Ich rauche",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Nichts davon",
+      "punkte": 0,
+      "allein": true
+     }
+    ]
+   },
+   {
+    "id": "atschw",
+    "typ": "auswahl",
+    "frage": "Sind Sie schwanger oder könnten Sie schwanger sein?",
+    "kurz": "Schwanger",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18,
+     "geschlecht": [
+      "w",
+      "d"
+     ],
+     "alter_max": 49
+    },
+    "arzt": "hinweis",
+    "optionen": [
+     {
+      "text": "Nein",
+      "punkte": 0
+     },
+     {
+      "text": "Ja",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Unsicher",
+      "punkte": 0,
+      "arzt": true
+     },
+     {
+      "text": "Trifft nicht zu",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "atwunsch",
+    "typ": "mehrfach",
+    "frage": "Was wünschen Sie sich von uns?",
+    "kurz": "Wunsch",
+    "pflicht": true,
+    "nur": {
+     "alter_min": 18
+    },
+    "hilfe": "Wir melden uns und sagen Ihnen, was möglich ist.",
+    "optionen": [
+     {
+      "text": "Rückruf",
+      "punkte": 0
+     },
+     {
+      "text": "Termin in der Praxis",
+      "punkte": 0
+     },
+     {
+      "text": "Krankmeldung",
+      "punkte": 0
+     },
+     {
+      "text": "Rezept",
+      "punkte": 0
+     },
+     {
+      "text": "Ich bin unsicher",
+      "punkte": 0
+     }
+    ]
+   }
+  ],
+  "wertung": {
+   "aktiv": false,
+   "stufen": []
+  },
+  "kuerzel": "KFATEM",
+  "akte": true,
+  "symbol": "thermometer",
+  "versicherung": "",
+  "kurzbogen": true,
+  "link_tage": 2
+ }
+}
