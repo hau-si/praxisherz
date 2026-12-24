@@ -3,6 +3,7 @@ import importlib.util
 import json
 from datetime import date, timedelta
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -71,6 +72,24 @@ class Urlaub(unittest.TestCase):
         self.assertEqual(bon.kodiert("21.12. \u2013 02.01.2027"), b"21.12. - 02.01.2027")
         self.assertEqual(bon.kodiert("\u201eHallo\u201c \u2026"), b'"Hallo" ...')
         self.assertEqual(bon.kodiert("Grüße"), "Grüße".encode("cp858"))
+
+
+class Vorschau(unittest.TestCase):
+    def test_beispiele_passen_zusammen(self):
+        import preview
+        heute = date.today()
+        cfg_v = preview.build_config({"urlaub": {"enabled": True, "days": 30}})
+        urlaub = cfg_v["urlaub"]["paket"][0]
+        von, bis = date.fromisoformat(urlaub["von"]), date.fromisoformat(urlaub["bis"])
+        tage = [date(int(j), int(m), int(t)) for t, m, j in re.findall(r"(\d\d)\.(\d\d)\.(\d{4}),", preview.sample_text(heute))]
+        self.assertEqual(len(tage), 3)
+        for tag in tage:
+            self.assertFalse(von <= tag <= bis, "Beispieltermin im Beispielurlaub")
+        self.assertLessEqual((von - heute).days, 30)   # auch beim kürzesten Zeitraum sichtbar
+        vorlage = (ROOT / "lib" / "config.toml").read_text(encoding="utf-8")
+        for praxis in urlaub["vertretung"][0]["praxen"]:
+            self.assertNotEqual(praxis["name"], "Praxis Dr. Beispiel", "Vertretung heißt wie die eigene Praxis")
+            self.assertNotIn(praxis["name"], vorlage)
 
 
 if __name__ == "__main__":

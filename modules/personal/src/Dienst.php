@@ -921,7 +921,7 @@ final class Dienst {
         $zu = array_keys(self::$zuTage);
         self::$zuTage = [];
         sort($zu);
-        $frei = $zu ? ' Ausgelassen, weil die Praxis geschlossen ist: ' . Urlaub::tageKurz($zu) . '.' : '';
+        $frei = $zu ? ' Ausgelassen, weil die Praxis geschlossen ist: ' . rtrim(Urlaub::tageKurz($zu), '.') . '.' : '';
         if ($n === 0) return $zu ? 'Nichts übernommen.' . $frei : 'Nichts übernommen: Es gibt keine passenden Dienste, oder die Tage sind schon belegt, vergangen oder mit Abwesenheit.';
         return ($n === 1 ? '1 Dienst übernommen.' : $n . ' Dienste übernommen.') . $frei;
     }

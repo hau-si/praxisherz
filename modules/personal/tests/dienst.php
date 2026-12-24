@@ -350,7 +350,7 @@ $ein->execute([Zeiten::plus($heuteMo, 9), 'feiertag', 'Testfeiertag']);
 Urlaub::vergessen();
 $n = Dienst::vorwocheKopieren(Zeiten::plus($heuteMo, 7));
 $t = Dienst::uebernommenText($n);
-check($n === 1 && str_starts_with($t, '1 Dienst übernommen. Ausgelassen, weil die Praxis geschlossen ist: ') && substr_count($t, '.') >= 5 && Dienst::geschlossen(Zeiten::plus($heuteMo, 8)) === 'Praxis geschlossen' && Dienst::geschlossen(Zeiten::plus($heuteMo, 9)) === 'Testfeiertag', 'Schließtag und Feiertag bleiben frei: ' . $t);
+check($n === 1 && str_starts_with($t, '1 Dienst übernommen. Ausgelassen, weil die Praxis geschlossen ist: ') && !str_contains($t, '..') && str_ends_with($t, '.') && substr_count($t, '.') >= 4 && Dienst::geschlossen(Zeiten::plus($heuteMo, 8)) === 'Praxis geschlossen' && Dienst::geschlossen(Zeiten::plus($heuteMo, 9)) === 'Testfeiertag', 'Schließtag und Feiertag bleiben frei: ' . $t);
 check(Dienst::uebernommenText(0) === 'Nichts übernommen: Es gibt keine passenden Dienste, oder die Tage sind schon belegt, vergangen oder mit Abwesenheit.', 'Meldung ohne Schließtage');
 
 // Abwesenheit: weggefallene Dienste stehen in der Meldung und kommen beim Zurücknehmen wieder

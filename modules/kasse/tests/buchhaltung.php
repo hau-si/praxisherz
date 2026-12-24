@@ -275,7 +275,7 @@ try {
     $eff = Settings::effective($base);
     check($eff->get('buchhaltung', 'datev') === true && $eff->get('buchhaltung', 'namen') === false && $eff->get('buchhaltung', 'datev_ziel') === '', 'Buchhaltung nicht gespeichert');
     $view = array_column(array_column(Settings::view($eff), null, 'id')['buchhaltung']['fields'], null, 'key');
-    check(($view['datev_ziel']['choices'][''] ?? '') === 'Keine Ablage (nur herunterladen)' && $view['lexware_key']['value'] === ['set' => false], 'Ansicht der Buchhaltung falsch');
+    check(($view['datev_ziel']['choices'][''] ?? '') === 'Keine (nur herunterladen)' && $view['lexware_key']['value'] === ['set' => false], 'Ansicht der Buchhaltung falsch');
     $stand = $page->handle('buchhaltung', ['jahr' => 2026], TEST_CSRF);
     check($stand['jahr'] === 2026 && count($stand['monate']) === 12 && $stand['datev'] === true && $stand['konten']['karte'] === '1360', 'Kacheln der Einstellungsseite falsch');
     $erz = $page->handle('buchhaltung_erzeugen', ['monat' => '2026-11'], TEST_CSRF);

@@ -326,7 +326,7 @@ echo '  ', implode('', array_map(static fn(array $k): string => $knopf(...$k), [
         <button id="receipt-email-send" type="submit" class="secondary">PDF per E-Mail senden</button>
         <button id="receipt-email-merken" type="button" class="text-button" hidden>Adresse beim Patienten speichern</button>
       </form>
-      <p id="receipt-mail-unconfigured" class="muted" hidden>E-Mail-Versand ist nicht eingeschaltet (Einstellungen → E-Mail-Versand).</p>
+      <p id="receipt-mail-unconfigured" class="muted" hidden>E-Mail-Versand ist nicht eingeschaltet (Einstellungen → Versand).</p>
     </div>
   </div>
   <div id="mock-controls" class="mock-controls" hidden>

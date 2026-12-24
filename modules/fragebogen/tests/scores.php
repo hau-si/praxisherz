@@ -110,6 +110,9 @@ $r = Scores::rechnen('Beispiel-Score', $d, $antworten, $frau, $jetzt);
 check($r['fertig'] && $r['offen'] === [] && $r['fehlt'] === [], 'vollständig');
 // 1 (Hochdruck) + 0 + 1 (unsicher) + 2 (beide Medikamente) + 1 (Alter 65–74) + 1 (weiblich) = 6
 check($r['ergebnisse'][0]['wert'] === 6.0 && $r['ergebnisse'][0]['text'] === '6 Punkte' && $r['ergebnisse'][0]['stufe'] === 'hoch' && $r['ergebnisse'][0]['art'] === 'err', 'Punkte mit Stufe');
+// Einzahl: „1 Punkt“, nicht „1 Punkte“
+$eins = Scores::rechnen('Beispiel-Score', $d, ['hochdruck' => 'nein', 'sturz' => 'nein', 'gehen' => 0, 'mittel' => [], 'gewicht' => '84', 'groesse' => 172], ['alter' => 50, 'geschlecht' => 'w', 'name' => 'Erika Musterfrau'], $jetzt);
+check($eins['ergebnisse'][0]['wert'] === 1.0 && $eins['ergebnisse'][0]['text'] === '1 Punkt' && str_contains($eins['ausgabe'], '1 Punkt (') && !str_contains($eins['ausgabe'], '1 Punkte'), 'ein Punkt in der Einzahl: ' . $eins['ausgabe']);
 check($r['ergebnisse'][1]['text'] === '28,4 kg/m²' && $r['ergebnisse'][2]['wert'] === 12.0, 'BMI gerundet, Ergebnis aus früherem Ergebnis');
 check($r['antworten']['mittel'] === [0, 1] && $r['antworten']['gewicht'] === 84.0, 'Antworten bereinigt');
 check($r['ausgabe'] === "Beispiel-Score vom 03.12.2026: 6 Punkte (hoch), BMI 28,4 kg/m²\nGehen: unsicher; Medikamente: Schlafmittel, Blutdrucksenker; Alter 71, weiblich", 'Ausgabetext (leere Klammer fällt weg): ' . $r['ausgabe']);

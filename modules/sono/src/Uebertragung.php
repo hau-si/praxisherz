@@ -67,7 +67,7 @@ final class Uebertragung {
             }
             if (is_file($pfad)) $bilder[] = ['pfad' => $pfad, 'titel' => 'Bild ' . $n];
         }
-        $s = ['name' => 'Max Mustermann', 'geburtsdatum' => '1961-04-12', 'nummer' => '12345', 'nr' => 'S-BEISPIEL', 'bilder_zeit' => 0, 'erstellt' => time()];
+        $s = ['name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'nummer' => '12345', 'nr' => 'S-BEISPIEL', 'bilder_zeit' => 0, 'erstellt' => time()];
         $text = ['titel' => Bausteine::vorlage('abdomen')['titel'], 'werte' => [['Leber (MCL)', '13,5 cm'], ['Milz Länge', '10,2 cm'], ['Niere rechts Länge', '10,8 cm'], ['Niere links Länge', '11,1 cm'], ['Aorta Durchmesser', '1,8 cm']],
             'zeilen' => [['Leber', 'Normal groß, glatt begrenzt, Echomuster homogen verdichtet.'], ['Gallenblase', 'Zartwandig, steinfrei.'], ['Pankreas', 'Soweit einsehbar unauffällig.'],
                 ['Milz', 'Normal groß, homogen.'], ['Nieren', 'Beidseits normal groß, kein Harnstau, keine Konkremente.'], ['Aorta', 'Normal weit.']],

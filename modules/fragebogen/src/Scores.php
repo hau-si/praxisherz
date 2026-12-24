@@ -192,7 +192,7 @@ final class Scores {
     public static function antwortText(array $f, mixed $w): string {
         if ($w === null) return '–';
         return match ($f['typ']) {
-            'zahl' => self::kurz((float)$w) . ($f['einheit'] !== '' ? ' ' . $f['einheit'] : ''),
+            'zahl' => Boegen::mitEinheit(self::kurz((float)$w), $f['einheit']),
             'janein' => $w === 'ja' ? 'ja' : 'nein',
             'auswahl' => (string)($f['optionen'][$w]['text'] ?? '–'),
             default => $w ? implode(', ', array_map(static fn($i) => (string)$f['optionen'][$i]['text'], $w)) : 'nichts davon',
@@ -235,7 +235,7 @@ final class Scores {
             try {
                 $w = Formel::runden(Formel::rechnen(Formel::lesen($e['formel']), $werte), $e['stellen']);
                 $zeile['wert'] = $w;
-                $zeile['text'] = self::zahlText($w, $e['stellen']) . ($e['einheit'] !== '' ? ' ' . $e['einheit'] : '');
+                $zeile['text'] = Boegen::mitEinheit(self::zahlText($w, $e['stellen']), $e['einheit']);
                 foreach ($e['stufen'] as $s) if ($w >= $s['ab'] - 1e-9) { $zeile['stufe'] = $s['text']; $zeile['art'] = $s['art']; }
             } catch (FormelFehlt $x) {
                 $fertig = false;

@@ -352,6 +352,11 @@ foreach ($zAlle as $x) Einladungen::loeschen($x);
 Boegen::loeschen($zId);
 $km = array_column(Boegen::pruefen(Muster::dateien()['kopfschmerz'])['bausteine'], null, 'id');
 check($km['zeichnen']['typ'] === 'zeichnung' && $km['zeichnen']['bild'] === 'kopf' && !$km['zeichnen']['pflicht'], 'Muster Kopfschmerz mit Schmerzbild');
+// Einheiten: Einzahl bei 1, die Mehrzahl bleibt wie eingetragen („Raucher seit: 15 Jahren“)
+foreach ([['1', 'Tage', '1 Tag'], ['2', 'Tage', '2 Tage'], ['1', 'Tagen', '1 Tag'], ['15', 'Jahren', '15 Jahren'], ['1', 'Stunden/Woche', '1 Stunde/Woche'], ['1', 'Punkte', '1 Punkt'], ['0', 'Punkte', '0 Punkte'], ['1,5', 'Punkte', '1,5 Punkte'], ['1', 'cm', '1 cm'], ['3', '', '3']] as [$z, $e, $soll]) {
+    check(Boegen::mitEinheit($z, $e) === $soll, "$z $e: " . Boegen::mitEinheit($z, $e));
+}
+check(array_values(array_unique(array_filter(array_column($km, 'einheit'), static fn($e): bool => str_starts_with((string)$e, 'Tag')))) === ['Tage'], 'Muster Kopfschmerz: Einheit „Tage“');
 Speicher::setzen('bk_version', '');
 // Editor: frühere Gruppen erkennen und zusammenfassen
 $alt = Boegen::pruefen(Muster::dateien()['kopfschmerz'] ?? []);

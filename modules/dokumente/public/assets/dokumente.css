@@ -152,7 +152,7 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
 .dk-wahl { display: flex; flex-direction: column; gap: 2px; }
 /* Ausgang: rechts eine Karte mit Abschnitten statt vieler Kästen */
 .dk-ausgang > .dk-rechts { background: #ffffff; border: 1px solid #dce5e2; border-radius: 16px; padding: 20px; box-sizing: border-box; gap: 16px; }
-.dk-ausgang > .dk-rechts > .card { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.dk-ausgang > .dk-rechts > .card { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }   /* ohne Innenabstand schnitte die Karte sonst den Fokusrahmen der Felder ab */
 .dk-ausgang > .dk-rechts > .dk-fold { border-top: 1px solid #dce5e2; padding-top: 12px; }
 .dk-ausgang > .dk-rechts > .dk-fold > summary h3 { font-size: 15px; display: flex; align-items: center; gap: 6px; }
 .dk-ausgang > .dk-rechts > :is(.dk-dringend, .dk-vorlage, .dk-vidiert) { border: 0; border-radius: 10px; }
@@ -779,8 +779,8 @@ html.dk-lesen .dk-lesekopf p.error { position: fixed; left: 16px; right: 16px; b
 .dk-zweispaltig > * { min-width: 0; }
 @media (max-width: 1000px) { .dk-zweispaltig { grid-template-columns: minmax(0, 1fr); gap: 0; } }
 .dk-vergeben .dk-gruppe { margin: 16px 0 8px; }
-.dk-auf { display: flex; align-items: flex-start; gap: 10px; }
-.dk-auf > .tag { flex: none; }
+li.dk-auf { display: flex; align-items: flex-start; gap: 10px; }
+li.dk-auf > .tag { flex: none; }
 .dk-aufzeichen { flex: none; display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; color: #5c6e69; }
 .dk-aufzeichen.ok { color: #12695d; }
 .dk-aufzeichen svg { width: 18px; height: 18px; }

@@ -123,14 +123,11 @@ button.ed-baustein:hover { border-color: var(--teal); filter: none; }
 .ed-kopf { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
 .ed-kopf .ed-aktionen { order: -1; } #ed-fassung { margin-right: auto; }
 .ed-dok { display: contents; }
-.ed-felder { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .7fr) minmax(0, 1.4fr) auto; gap: 8px; align-items: center; }
+/* Dokumentart über die Breite, damit der Name ganz lesbar ist; darunter Kürzel und Gruppen */
+.ed-felder { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 8px; align-items: center; } .ed-felder #ed-art { grid-column: 1 / 3; } .ed-felder #ed-gruppen { grid-column: 2 / -1; }
 .ed-felder > * { margin: 0; min-width: 0; width: 100%; } .ed-felder label.check { display: flex; gap: 6px; align-items: center; width: auto; white-space: nowrap; }
 .ed-dok input#ed-titel { margin: 0; width: 100%; font-size: 18px; font-weight: 650; }
 .ed-aktionen { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
-@media (max-width: 760px) {
-  .ed-felder { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .ed-felder #ed-gruppen { grid-column: 1 / -1; }
-}
 #ed-speichern.ed-ungespeichert::after { content: " •"; }
 .ed-zeile { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'griff typ knoepfe' 'griff inhalt inhalt'; gap: 4px 10px; align-items: start; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 12px; background: #fbfcfb; cursor: pointer; }
 .ed-zeile.an { border-color: var(--teal); box-shadow: 0 0 0 2px #a3d0c2; background: #ffffff; }
@@ -261,6 +258,11 @@ select.us-sprache { width: auto; min-height: 34px; padding: 2px 6px; font-size: 
 .us-korb-wahl.leer { color: #5c6e69; font-size: 14px; }
 .us-korb .us-korb-los { width: 100%; justify-content: center; margin-top: 8px; min-height: 48px; font-size: 16px; }
 .us-korb .us-kontakt { margin-top: 12px; }
+/* Kleiner Bildschirm (1280 px): beide Spalten bleiben, aber enger – sonst ragte die Dokumentliste in die rechte Spalte */
+@media (min-width: 1251px) and (max-width: 1400px) {
+  .us-ws { grid-template-columns: minmax(0, 1fr) 262px; gap: 16px; } .us-korb { padding-left: 12px; }
+  .us-form .us-ws label.us-dok { gap: 8px; } .us-ws .us-dok span { overflow-wrap: anywhere; hyphens: auto; }
+}
 /* Schmal (Tablet) und Handy: Dokumente und Knöpfe untereinander, „Ans Pad schicken“ haftet unten und ist ohne Rollen erreichbar */
 @media (max-width: 1250px) {
   #n-form { display: block; } .card:has(> #n-form) { overflow: visible; }   /* sonst hielte die Karte den haftenden Knopf fest */

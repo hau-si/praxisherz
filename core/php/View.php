@@ -665,17 +665,25 @@ final class View {
         return '<span class="rolle" title="' . self::h($name) . '">' . self::icon($key) . '</span>';
     }
 
+    /** Akademische Titel vor dem Namen („Dr. med.“, „Prof.“, „Dipl.-Med.“): zählen nicht zu den Initialen. Gleich wie Personal::TITEL (Test). */
+    public const TITEL = '/^(?:(?:dr|prof|priv|doz|pd|dipl|univ|habil|med|dent|vet|rer|nat|phil|psych|mag|medic|physiol|biol|hum|oec|ing|h\.\s?c)[.\-]+)+(?:med|psych|dent)?$|^(?:dr|prof|pd|med)$|^(?-i:[hc])\.$/iu';
+
+    /** Initialen einer Person: die Anfangsbuchstaben der ersten zwei Wörter des Namens, ohne Titel („Dr. med. Erika Beispiel“ → „EB“). */
+    public static function initialen(string $name): string {
+        $worte = array_values(array_filter(preg_split('/\s+/u', trim($name)) ?: [], static fn(string $w): bool => $w !== ''));
+        $ohne = array_values(array_filter($worte, static fn(string $w): bool => preg_match(self::TITEL, $w) !== 1));
+        return implode('', array_map(static fn(string $w): string => mb_strtoupper(mb_substr($w, 0, 1)), array_slice($ohne ?: $worte, 0, 2)));
+    }
+
     /** Avatar: Initialen im Kreis, unten rechts das Symbol der wichtigsten Rolle (Admin vor Arzt vor MFA vor sonstigen). $small für Listen. */
     public static function avatar(string $name, array $roles, bool $admin = false, bool $small = false, int $farbe = 0): string {
-        $words = preg_split('/\s+/u', trim($name)) ?: [];
-        $ini = '';
-        foreach (array_slice(array_filter($words), 0, 2) as $w) $ini .= mb_strtoupper(mb_substr($w, 0, 1));
+        $ini = self::initialen($name);
         $badge = '';
         $pick = $admin ? 'Admin' : null;
         foreach (['Admin', 'Arzt', 'MFA'] as $k) if ($pick === null && in_array($k, $roles, true)) $pick = $k;
         $pick ??= $roles[0] ?? null;
         if ($pick !== null) $badge = '<span class="rb">' . self::role($pick) . '</span>';
-        return '<span class="avatar' . ($small ? ' klein' : '') . ($farbe >= 1 && $farbe <= 10 ? ' pf-' . $farbe : '') . '" aria-hidden="true">' . self::h($ini !== '' ? $ini : '?') . $badge . '</span>';
+        return '<span class="avatar' . ($small ? ' klein' : '') . ($farbe >= 1 && $farbe <= 20 ? ' pf-' . $farbe : '') . '" aria-hidden="true">' . self::h($ini !== '' ? $ini : '?') . $badge . '</span>';
     }
 
     public static function checkbox(string $name, string $value, string $label, bool $checked, bool $disabled = false): string {

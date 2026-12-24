@@ -92,7 +92,7 @@ final class Settings {
         ]],
         'versand' => ['label' => 'Rechnungsversand', 'satz' => 'Rechnungen verschlüsselt per E-Mail und Regeln für den Sammelversand.', 'fields' => [
             'email' => ['type' => 'bool', 'label' => 'Rechnungen als verschlüsseltes PDF per E-Mail senden', 'default' => false,
-                'help' => 'Braucht den eingeschalteten E-Mail-Versand (Einstellungen → E-Mail-Versand). Die Rechnung geht als PDF mit Passwort an den Patienten; ohne Passwort lässt sie sich nicht öffnen.'],
+                'help' => 'Braucht den eingeschalteten E-Mail-Versand (Einstellungen → Versand). Die Rechnung geht als PDF mit Passwort an den Patienten; ohne Passwort lässt sie sich nicht öffnen.'],
             'form' => ['type' => 'choice', 'label' => 'Form der Rechnung in der E-Mail', 'default' => 'pdf', 'choices' => RechnungMail::FORMEN],
             'passwort' => ['type' => 'choice', 'label' => 'Passwort', 'default' => 'sms', 'choices' => RechnungMail::WEGE],
             'standard' => ['type' => 'choice', 'label' => 'Sammelversand: Patienten ohne gespeicherten Versandweg', 'default' => 'none', 'choices' => Versand::STANDARD],
@@ -189,7 +189,7 @@ final class Settings {
         if ($field['type'] === 'queue' || $field['type'] === 'target') {
             $field['choices'] = $field['type'] === 'queue' ? self::queues() : Suite::targets();
             if (is_string($value) && $value !== '' && !isset($field['choices'][$value])) $field['choices'][$value] = $value . ' (nicht eingerichtet)';
-            if ($field['type'] === 'target' && !empty($field['optional'])) $field['choices'] = ['' => 'Keine Ablage (nur herunterladen)'] + $field['choices'];
+            if ($field['type'] === 'target' && !empty($field['optional'])) $field['choices'] = ['' => 'Keine (nur herunterladen)'] + $field['choices'];
             if (!$field['choices']) $field['choices'] = ['' => $field['type'] === 'queue' ? 'Noch kein Drucker in Praxisherz eingerichtet' : 'Noch kein Netzwerkspeicher eingerichtet'];
             $field['type'] = 'choice';
         }
@@ -256,7 +256,7 @@ final class Settings {
             throw new Problem('Für den E-Mail-Versand zuerst unter Einrichtung → Verbindungen → E-Mail den E-Mail-Versand einrichten.', 422);
         }
         if ($section === 'versand' && ($values['email'] ?? false) && !$current->get('mail', 'enabled', false)) {
-            throw new Problem('Für Rechnungen per E-Mail zuerst den E-Mail-Versand einschalten (Einstellungen → E-Mail-Versand).', 422);
+            throw new Problem('Für Rechnungen per E-Mail zuerst den E-Mail-Versand einschalten (Einstellungen → Versand).', 422);
         }
         if ($section === 'buchhaltung') Buchhaltung::pruefen($values);
         return $values;

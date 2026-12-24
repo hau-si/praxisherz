@@ -689,6 +689,10 @@ check(str_contains(aufruf($dir, '/personal/urlaub?ansicht=antraege', 'anna', 'ei
 $o = aufruf($dir, '/personal/urlaub', 'erika', '', 'admin');
 check(str_contains($o, 'Urlaub<span class="zaehler">1</span>') && str_contains($o, 'Offene Anträge') && str_contains($o, 'pe-antrag') && str_contains($o, 'sonst niemand weg') && str_contains($o, 'value="urlaub-entscheiden"') && !str_contains($o, 'Winterurlaub&'), 'Praxisleitung sieht den Antrag');
 check(str_contains($o, '„Winterurlaub“'), 'Notiz am Antrag');
+db($dir)->exec("INSERT OR REPLACE INTO einstellungen(name, wert) VALUES('urlaub_mindest', '50')");
+$o2 = aufruf($dir, '/personal/urlaub?ansicht=antraege', 'erika', '', 'admin');
+check(preg_match('~Mindestbesetzung unterschritten</strong>[^<]*\d\d\.\d\d\. Genehmigen bleibt möglich\.~u', $o2) === 1 && !str_contains($o2, '.. Genehmigen'), 'Mindestbesetzung: ein Punkt nach dem letzten Tag');
+db($dir)->exec("DELETE FROM einstellungen WHERE name = 'urlaub_mindest'");
 // Anträge: der Antrag steht darunter im Monatsplan des Teams (sein Monat, seine Tage hervorgehoben) oder im Jahr der Person
 $o = aufruf($dir, '/personal/urlaub?ansicht=antraege', 'erika', '', 'admin');
 $von = (string)db($dir)->query('SELECT von FROM abwesenheiten WHERE id = 1')->fetchColumn();
