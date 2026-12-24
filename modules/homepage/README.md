@@ -15,6 +15,12 @@ So kommt die Online-Anfrage oben im Modul Telefon an (eine Karte, die Anliegen e
 
 ![telefon-anfrage](../../docs/screenshots/telefon-anfrage.png)
 
+Stellenliste und Bewerbungsformular (`[praxisherz_stellen]`):
+
+![homepage-stellen](../../docs/screenshots/homepage-stellen.png)
+
+![homepage-bewerbung](../../docs/screenshots/homepage-bewerbung.png)
+
 ## Was es kann
 
 - **Mitteilungen:** Impfstoff lieferbar oder freier Text; je Mitteilung ein- und ausschaltbar, mit Zeitraum und Ort (Leiste oben, Kasten auf der Startseite,

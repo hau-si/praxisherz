@@ -7,11 +7,19 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ![fragebogen-start](../../docs/screenshots/fragebogen-start.png)
 
+![fragebogen-warnzeichen](../../docs/screenshots/fragebogen-warnzeichen.png)
+
 ![fragebogen-editor](../../docs/screenshots/fragebogen-editor.png)
 
 ![fragebogen-scores](../../docs/screenshots/fragebogen-scores.png)
 
 ![fragebogen-score-editor](../../docs/screenshots/fragebogen-score-editor.png)
+
+Aus Sicht des Patienten, am Handy und „Stimmen Ihre Daten?“ am Tablet:
+
+<img src="../../docs/screenshots/fragebogen-handy.png" alt="fragebogen-handy" width="300">
+
+![fragebogen-tablet](../../docs/screenshots/fragebogen-tablet.png)
 
 ## Was es kann
 

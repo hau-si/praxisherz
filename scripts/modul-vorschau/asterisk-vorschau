@@ -17,9 +17,11 @@ elif befehl == 'pjsip show registrations':
     for leitung in cfg.get('leitungen', []):
         print(f"kfx-leitung-{leitung['id']}-registration/sip:sip.example.invalid  kfx-leitung-{leitung['id']}-auth  Registered")
 elif befehl == 'pjsip show contacts':
-    for i, n in enumerate(cfg.get('nebenstellen', [])[:3]):
+    for i, n in enumerate(cfg.get('nebenstellen', [])):
         print(f"  Contact:  {n['nummer']}/sip:{n['nummer']}@192.0.2.{21 + i}:5060  a1b2c3  Avail  12.0")
 elif befehl == 'core show channels count':
     print('1 active call')
+elif befehl == 'core show channels concise':
+    print('PJSIP/201-00000001!kfx-phone-local!s!1!Up!Dial!!!!!3!192!!1')   # das Gespräch aus router.php (Seite „Anrufe“)
 elif befehl == 'queue show praxis':
     print('praxis has 2 calls (max unlimited)')   # wie die zwei Wartenden in router.php (Seite „Anrufe“)

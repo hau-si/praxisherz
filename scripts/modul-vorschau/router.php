@@ -46,8 +46,12 @@ if ($path === '/verwaltung/patienten' && ($_GET['ansicht'] ?? '') === 'uebersich
     spl_autoload_register(static function (string $c) use ($root): void { if (str_starts_with($c, 'Praxisherz\\Core\\') && is_file($f = $root . '/core/php/' . substr($c, 16) . '.php')) require $f; });
     $v = Praxisherz\Core\Verzeichnis::class; $v::$ordner = $daten . '/patienten';
     $seite = new Praxisherz\Core\PatientenSeite('x', true);
+    $namen = ['dokumente' => 'Dokumente', 'fragebogen' => 'Fragebogen', 'homepage' => 'Homepage', 'kasse' => 'Kasse', 'personal' => 'Personal', 'qm' => 'QM', 'signatur' => 'Signatur',
+        'sono' => 'Sono', 'tasks' => 'Aufgaben', 'telefon' => 'Telefon', 'terminzettel' => 'Terminzettel'];
+    $leiste = [[], []];
+    foreach (getenv('VORSCHAU_BILDER') ? $namen : ['telefon' => 'Telefon', 'sono' => 'Sono'] as $id => $name) { $leiste[0]["/$id/"] = $name; $leiste[1]["/$id/"] = ['id' => $id]; }
     echo Praxisherz\Core\View::page('Patient', $seite->uebersicht((array)$v::eintrag((int)($_GET['id'] ?? 0))),
-        ['admin' => true, 'apps' => ['/telefon/' => 'Telefon', '/sono/' => 'Sono'], 'appmeta' => ['/telefon/' => ['id' => 'telefon'], '/sono/' => ['id' => 'sono']], 'name' => 'Anna Beispiel', 'login' => 'anna', 'farbe' => 3, 'csrf' => 'x', 'pfad' => $path], 'Praxis Dr. Beispiel', null,
+        ['admin' => true, 'apps' => $leiste[0], 'appmeta' => $leiste[1], 'name' => 'Anna Beispiel', 'login' => 'anna', 'farbe' => 3, 'csrf' => 'x', 'pfad' => $path], 'Praxis Dr. Beispiel', null,
         ['werkzeuge' => Praxisherz\Core\PatientenSeite::werkzeuge('', 'patient'), 'breit' => true]);
     return true;
 }
@@ -94,6 +98,7 @@ if (str_starts_with($path, '/kasse') && (string)getenv('VORSCHAU_KASSE') !== '')
 }
 if (!preg_match('#^/(terminzettel|signatur|qm|tasks|telefon|homepage|fragebogen|personal|sono|dokumente)(/|$)#', $path, $m)) { http_response_code(404); echo 'nur /terminzettel, /signatur, /qm, /tasks, /telefon, /homepage, /fragebogen und /personal'; return true; }
 $modul = $m[1];
+$druckerliste = is_file($daten . '/drucker.json') ? $daten . '/drucker.json' : '/var/lib/praxisherz/drucker/status.json';   // init-bilder.php
 $menu = rawurlencode(json_encode(['apps' => ['/kasse/' => 'Kasse', '/terminzettel/' => 'Terminzettel', '/signatur/' => 'Signatur', '/qm/' => 'QM', '/tasks/' => 'Aufgaben', '/telefon/' => 'Telefon', '/homepage/' => 'Homepage', '/fragebogen/' => 'Fragebogen', '/personal/' => 'Personal', '/sono/' => 'Sono', '/dokumente/' => 'Dokumente'],
     'ids' => ['/kasse/' => 'kasse', '/terminzettel/' => 'terminzettel', '/signatur/' => 'signatur', '/qm/' => 'qm', '/tasks/' => 'tasks', '/telefon/' => 'telefon', '/homepage/' => 'homepage', '/fragebogen/' => 'fragebogen', '/personal/' => 'personal', '/sono/' => 'sono', '/dokumente/' => 'dokumente'], 'admin' => true, 'login' => 'anna', 'farbe' => ($_GET['als'] ?? '') === 'carla' ? 4 : 3]));
 // Erfundene Personen für „Vorlegen“ (QM); Anmeldung als „anna“ bzw. mit ?als=carla als MFA ohne Schreibrechte.
@@ -117,6 +122,11 @@ if ($m[1] === 'tasks' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAXISH
 if ($m[1] === 'personal' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'eigenes'];
 if ($m[1] === 'qm') date_default_timezone_set('Europe/Berlin');   // wie im Betrieb
 if ($m[1] === 'qm' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'lesen,kuehlschrank'];
+// Bildschirmfotos (init-bilder.php): Drucker der Praxis zugeordnet, bei ?als=carla auch das Menü von Carla
+if ((string)getenv('VORSCHAU_BILDER') !== '') {
+    $_SERVER['PRAXISHERZ_DRUCKER'] = rawurlencode(json_encode(['buero' => 'Praxisdrucker', 'bon' => 'Bondrucker', 'etikett' => 'Etiketten']));
+    if (($_GET['als'] ?? '') === 'carla') $menu = rawurlencode(json_encode(['login' => 'carla', 'admin' => false] + json_decode(rawurldecode($menu), true)));
+}
 $_SERVER += ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_NAME' => $modul === 'qm' ? 'Dr.%20med.%20Erika%20Beispiel' : 'Anna Beispiel', 'PRAXISHERZ_ROLLE' => 'admin', 'PRAXISHERZ_RECHTE' => '', 'PRAXISHERZ_CSRF' => 'x', 'PRAXISHERZ_PFAD' => '/' . $modul,
     'PRAXISHERZ_MENUE' => $menu, 'PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. Beispiel', 'street' => 'Musterweg 1', 'city' => '12345 Musterstadt']))];
 putenv('PRAXISHERZ_DATEN=' . $daten . '/' . $modul);
@@ -142,7 +152,7 @@ putenv('PRAXISHERZ_PATIENTEN_MELDUNGEN=' . $daten . '/meldungen');
 if ($path === '/telefon/patient' && (int)($_GET['w'] ?? 0) > 1) exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/t2med-aufruf.php') . ' ' . escapeshellarg($daten) . ' uebernehmen');
 if ($modul === 'telefon') {
     require_once $root . '/core/php/modul/Praxisherz.php';
-    $GLOBALS['tf_test_modul'] = new PraxisherzModul('telefon', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel');
+    $GLOBALS['tf_test_modul'] = new PraxisherzModul('telefon', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel', $druckerliste);
     // Seite „Anrufe“: erfundener Stand statt der Verbindung zur Anlage (ein Gespräch, ein Telefon klingelt, zwei Wartende).
     require_once $root . '/modules/telefon/src/bootstrap.php';
     PraxisherzTelefon\Anrufe::$ami = static fn(string $name, array $felder): array => match ($name) {
@@ -158,18 +168,18 @@ if ($modul === 'telefon') {
 if ($modul === 'homepage') {
     // Öffnungszeiten der Basis aus $daten/verbindungen/homepage.json (von init.php erfunden)
     require_once $root . '/core/php/modul/Praxisherz.php';
-    $GLOBALS['hp_test_modul'] = new PraxisherzModul('homepage', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel');
+    $GLOBALS['hp_test_modul'] = new PraxisherzModul('homepage', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel', $druckerliste);
     $austausch = $daten . '/austausch/homepage_personal';   // vor bootstrap.php merken: es belegt $daten neu
     require_once $root . '/modules/homepage/src/bootstrap.php';
     PraxisherzHomepage\Bewerbungen::$austausch = $austausch;
 }
 if ($modul === 'personal') {
     require_once $root . '/core/php/modul/Praxisherz.php';
-    $GLOBALS['pe_test_modul'] = new PraxisherzModul('personal', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel');
+    $GLOBALS['pe_test_modul'] = new PraxisherzModul('personal', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel', $druckerliste);
 }
 if ($modul === 'fragebogen') {
     require_once $root . '/core/php/modul/Praxisherz.php';
-    $GLOBALS['fb_test_modul'] = new PraxisherzModul('fragebogen', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel');
+    $GLOBALS['fb_test_modul'] = new PraxisherzModul('fragebogen', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel', $druckerliste);
 }
 if (in_array($modul, ['signatur', 'fragebogen'], true) && is_dir($daten . ($modul === 'signatur' ? '/austausch/kasse_signatur' : '/austausch/fragebogen_kasse'))) {
     // Austausch mit der Kasse (Leistungsliste, Verträge); vor bootstrap.php merken: es belegt $daten womöglich neu
@@ -182,7 +192,7 @@ if ($modul === 'dokumente') {
     require_once $root . '/core/php/modul/Praxisherz.php';
     if (($_GET['als'] ?? '') === 'carla') $_SERVER = ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'eingang'] + $_SERVER;
     else $_SERVER['PRAXISHERZ_NAME'] = 'Dr.%20med.%20Erika%20Beispiel';
-    $GLOBALS['dk_test_modul'] = new PraxisherzModul('dokumente', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel');
+    $GLOBALS['dk_test_modul'] = new PraxisherzModul('dokumente', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel', $druckerliste);
 }
 if ($modul === 'sono') {
     // ?als=carla = MFA (nur Aufträge anlegen und Bilder ansehen), sonst Ärztin mit allen Rechten; Arbeitsplatz „Sono-Zimmer“ (erfunden)
@@ -191,7 +201,7 @@ if ($modul === 'sono') {
     $_SERVER['SERVER_ADDR'] = '192.0.2.10';
     if (($_GET['als'] ?? '') === 'carla') $_SERVER = ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'auftrag'] + $_SERVER;
     else $_SERVER['PRAXISHERZ_NAME'] = 'Dr.%20med.%20Erika%20Beispiel';
-    $GLOBALS['sono_test_modul'] = new PraxisherzModul('sono', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel');
+    $GLOBALS['sono_test_modul'] = new PraxisherzModul('sono', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel', $druckerliste);
 }
 // Die Terminzettel-Hilfe nimmt den Pfad von Praxisherz-Hilfe nur in der CLI aus der Umgebung: hier (php -S) von Hand setzen.
 require_once $root . '/modules/' . $modul . '/src/bootstrap.php';

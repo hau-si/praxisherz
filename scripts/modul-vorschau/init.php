@@ -27,7 +27,7 @@ if (!is_file("$ziel/signatur/vorschau/1.png") && function_exists('imagecreatetru
     if (!is_dir("$ziel/signatur/vorschau")) mkdir("$ziel/signatur/vorschau", 0700, true);
     $im = imagecreatetruecolor(640, 400); $weiss = imagecolorallocate($im, 255, 255, 255); $grau = imagecolorallocate($im, 90, 90, 90); $blau = imagecolorallocate($im, 20, 50, 140);
     imagefill($im, 0, 0, $weiss);
-    foreach (['Patientenaufklaerung (Muster)', '', 'Patient: Max Mustermann', 'Ich habe die Aufklaerung gelesen und verstanden.', 'Datum: ' . date('d.m.Y')] as $i => $z) imagestring($im, $i ? 4 : 5, 30, 30 + $i * 28, $z, $grau);
+    foreach (['Patientenaufklärung (Muster)', '', 'Patient: Max Mustermann', 'Ich habe die Aufklärung gelesen und verstanden.', 'Datum: ' . date('d.m.Y')] as $i => $z) imagestring($im, $i ? 4 : 5, 30, 30 + $i * 28, (string)mb_convert_encoding($z, 'ISO-8859-2', 'UTF-8'), $grau);
     imageline($im, 30, 330, 610, 330, $grau); imagestring($im, 3, 30, 340, 'Unterschrift', $grau);
     $x0 = 60; $y0 = 300;
     for ($x = 0; $x < 260; $x += 2) { $y = (int)($y0 - 18 * sin($x / 14) - ($x % 60 < 30 ? $x % 30 : 30 - $x % 30) * 0.6); imagefilledellipse($im, $x0 + $x, $y, 4, 4, $blau); }

@@ -16,6 +16,10 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ![personal-dienstplan](../../docs/screenshots/personal-dienstplan.png)
 
+![personal-bewerbungen](../../docs/screenshots/personal-bewerbungen.png)
+
+![personal-lehrpraxis](../../docs/screenshots/personal-lehrpraxis.png)
+
 ## Was es kann
 
 - **Team:** je Person eine Akte mit Stammdaten, Notfallkontakt, Eintritt, Probezeit, Befristung und Austritt.

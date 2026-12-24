@@ -28,7 +28,7 @@ if (!$app->db->one('SELECT 1 AS x FROM services LIMIT 1')) {
 if (!$app->db->one('SELECT 1 AS x FROM invoice_inbox LIMIT 1')) {
     \PraxisherzKasse\Settings::save($app->db, ks_base_config(), 'invoice_inbox', ['enabled' => true, 'max_age_days' => 14]);
     $now = time();
-    foreach ([['IG2026-0003', 'Mustermann, Max', '1990-01-01', 7588, $now - 180, null, null], ['IG2026-0002', 'Musterfrau, Erika', '1975-06-12', 4250, $now - 7200, null, null],
+    foreach ([['IG2026-0003', 'Mustermann, Max', '1970-04-01', 7588, $now - 180, null, null], ['IG2026-0002', 'Musterfrau, Erika', '1975-06-12', 4250, $now - 7200, null, null],
               ['IG2026-0001', 'Beispiel, Hans', '1962-03-30', 3120, $now - 86400, $now - 80000, null], ['IG2025-0099', 'Probe, Lisa', '2001-11-05', 1863, $now - 172800, null, $now - 170000]] as [$n, $name, $birth, $cents, $at, $parked, $transfer]) {
         $app->db->query('INSERT INTO invoice_inbox (id, invoice_number, invoice_date, amount_cents, patient_name, patient_birthdate, received_at, parked_at, transfer_at) VALUES (?,?,?,?,?,?,?,?,?)', [bin2hex(random_bytes(16)), $n, date('Y-m-d', $at), $cents, $name, $birth, $at, $parked, $transfer]);
     }
@@ -37,7 +37,7 @@ if (!$app->db->one('SELECT 1 AS x FROM invoice_inbox LIMIT 1')) {
 if (!$app->db->one("SELECT 1 AS x FROM payments LIMIT 1")) {
     $now = time();
     foreach ([['Probe, Klaus', '1985-02-14', 8400, 'successful', 'card', 'RE2026-0104', $now - 900], ['Test, Anja', '1979-09-03', 4250, 'successful', 'cash', 'RE2026-0103', $now - 5400],
-              ['Versuch, Tom', '1968-12-20', 3120, 'transfer_open', 'transfer', 'RE2026-0102', $now - 20000], ['Probe, Lisa', '2001-11-05', 1500, 'successful', 'card', null, $now - 30000]] as $i => [$name, $birth, $cents, $st, $method, $nr, $at]) {
+              ['Versuch, Tom', '1968-12-20', 3120, 'transfer_open', 'transfer', 'RE2026-0102', $now - 7800], ['Probe, Lisa', '2001-11-05', 1500, 'successful', 'card', null, $now - 9000]] as $i => [$name, $birth, $cents, $st, $method, $nr, $at]) {
         $v = bin2hex(random_bytes(16));
         $app->db->query('INSERT INTO visits(id,context_id,patient_id,patient_name,patient_birthdate,oauth_cipher,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?)', [$v, 'vorschau-' . $i, 'p' . $i, $name, $birth, 'x', $at, $at + 3600]);
         $app->db->query('INSERT INTO payments(id,visit_id,request_id,request_hash,reference,reader_id,amount_cents,services_json,payment_status,created_at,paid_at,transaction_id,t2med_invoice,payment_method,t2med_done_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
@@ -46,7 +46,7 @@ if (!$app->db->one("SELECT 1 AS x FROM payments LIMIT 1")) {
 }
 if ($versand) {
     $app->db->query('UPDATE invoice_inbox SET pdf=?', [(string)file_get_contents(dirname(__DIR__, 2) . '/modules/kasse/tests/fixtures/t2med-beispielrechnung.pdf')]);
-    foreach (['office_printing' => ['enabled' => true], 'letterxpress' => ['enabled' => true], 'mail' => ['enabled' => true], 'versand' => ['email' => true, 'passwort' => 'birthdate']] as $bereich => $werte)
+    foreach (['office_printing' => ['enabled' => true], 'letterxpress' => ['enabled' => true], 'mail' => ['enabled' => true, 'from_name' => 'Praxis Dr. Beispiel'], 'versand' => ['email' => true, 'passwort' => 'birthdate']] as $bereich => $werte)
         \PraxisherzKasse\Settings::save($app->db, ks_base_config(), $bereich, $werte);
 }
 echo "Daten in $daten\n";

@@ -144,8 +144,8 @@ if (!is_file("$ziel/telefon/anlage.json")) {
         if (!is_dir("$ziel/telefon/anrufliste")) mkdir("$ziel/telefon/anrufliste", 0700, true);
         $zoneVorher = date_default_timezone_get();
         date_default_timezone_set('Europe/Berlin');
-        $tag = date('Y-m-d', date('G') >= 11 ? time() : time() - 86400);
-        foreach ([['angenommen', '0170 1234567', '10:41', 95, '201'], ['aufgelegt', '030 1234580', '10:32', 40, ''], ['angenommen', '030 1234594', '10:26', 60, '202'], ['aufgelegt', '030 5557788', '10:20', 35, ''],
+        $tag = date('Y-m-d', date('Hi') >= '1042' ? time() : time() - 86400);
+        foreach ([['angenommen', '0170 1234567', '10:36', 95, '201'], ['aufgelegt', '030 1234580', '10:32', 40, ''], ['angenommen', '030 1234594', '10:26', 60, '202'], ['aufgelegt', '030 5557788', '10:20', 35, ''],
             ['aufgelegt', '030 1234580', '10:05', 52, ''], ['aufgelegt', '030 1234590', '09:58', 48, ''], ['besetzt', '030 1234595', '09:50', 1, ''], ['aufgelegt', '', '09:44', 20, ''],
             ['aufgelegt', '030 1234580', '09:31', 31, ''], ['aufgelegt', '030 9990011', '09:12', 3, ''], ['angenommen', '0170 7654322', '08:55', 120, '201']] as [$art, $nr, $uhr, $dauer, $telefon]) {
             $id = bin2hex(random_bytes(8));
