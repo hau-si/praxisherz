@@ -30,10 +30,14 @@ final class Nachricht {
         } . $hinweis);
     }
 
+    /** Zeichen, die es in einer SMS nur mit 70 statt 160 Zeichen gäbe; sie kommen über Praxisname, Hinweissatz oder Terminart hinein. */
+    private const SCHLICHT = ['–' => '-', '—' => '-', '‐' => '-', '‑' => '-', '„' => '"', '“' => '"', '”' => '"', '»' => '"', '«' => '"', '‚' => "'", '‘' => "'", '’' => "'", '…' => '...', '•' => '-', '·' => '-',
+        "\u{a0}" => ' ', "\u{202f}" => ' ', "\u{2009}" => ' ', "\u{ad}" => '', "\u{200b}" => ''];
+
     /** Anrede, „Ihr Termin“, $satz(Terminart) und Unterschrift. */
     private static function fassen(\PraxisherzModul $k, string $anrede, string $was, string $wann, \Closure $satz): string {
         foreach ([$anrede, ''] as $a) foreach ([$was, ''] as $w) {
-            $text = ($a !== '' ? $a : 'Guten Tag') . ', Ihr Termin' . $satz($w) . ' ' . self::gruss($k);
+            $text = strtr(($a !== '' ? $a : 'Guten Tag') . ', Ihr Termin' . $satz($w) . ' ' . self::gruss($k), self::SCHLICHT);
             if (mb_strlen($text) <= 320) break 2;
         }
         // Neutral soll sie in eine SMS passen, auch am längsten Tag („Donnerstag, 24. September um 10:00 Uhr“ hat 38 Zeichen; so ändert sich der Wortlaut nicht je nach Datum): Bei langem Praxisnamen entfällt der Gruß.

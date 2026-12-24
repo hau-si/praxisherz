@@ -5,7 +5,7 @@ declare(strict_types=1);
 // Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
 require __DIR__ . '/hilfe.php';
 require __DIR__ . '/bote.php';
-use PraxisherzKalender\{Belegt, Frei, Klaeren, Nachricht, Oeffnung, Online, Speicher, Tagessperre, Terminarten, Termine, Woerter, Zeit};
+use PraxisherzKalender\{Belegt, Frei, Klaeren, Kontakt, Nachricht, Oeffnung, Online, Speicher, Tagessperre, Terminarten, Termine, Woerter, Zeit};
 
 $dir = einrichten();
 verbinden($dir);
@@ -54,6 +54,10 @@ verbinden($dir, [], [], ['nachrichten' => ['sms' => false]] + $texte());
 check(str_contains(scheitert(fn() => Online::speichern(modul($dir), 'akut', $ein, 'x'), InvalidArgumentException::class, 'ohne SMS'), 'SMS'), 'Grund: SMS');
 verbinden($dir, [], [], $texte());
 check(str_contains(Online::speichern($k, 'akut', $ein, 'Dr. Beispiel'), 'eingeschaltet'), 'eingeschaltet');
+Terminarten::speichern($k, 'akut', ['aktiv' => 0]);
+check(str_contains(Online::geht($k, 'akut'), 'ausgeschaltet') && str_contains(scheitert(fn() => Online::speichern($k, 'akut', $ein, 'x'), InvalidArgumentException::class, 'Terminart aus'), 'ausgeschaltet'), 'ausgeschaltete Terminart: nicht so tun, als stünden gleich Zeiten auf der Homepage');
+Terminarten::speichern($k, 'akut', ['aktiv' => 1]);
+Online::speichern($k, 'akut', $ein, 'Dr. Beispiel');
 check(Online::haken('akut')['name'] === 'Dr. Beispiel' && Online::woerterHaken()['zeit'] === $jetzt && is_file(Online::marke()), 'Haken mit Name und Zeit, Dienst startet');
 // Erst Kontakt, dann Kästchen: Solange die Homepage nicht antwortet, bleibt alles beim Team
 check(soll()['angebot'] === [] && soll()['buchen'] === true && count(team()) === 12, 'ohne Kontakt keine Zeit vergeben');
@@ -127,6 +131,18 @@ check(mb_strlen('Praxis Dr. med. B. Beispiel') === 27 && strlen('https://www.pra
 Speicher::setzen('online_adresse', 'https://www.example.org/' . str_repeat('a', 170));
 check(Nachricht::onlineText(modul($dir), Termine::eins($k, $t['id']), 'neu') === 'Guten Tag, Ihr Termin ist am Dienstag, 12. Januar um 10:25 Uhr. Ihre Praxis Dr. Beispiel', 'überlange Adresse: lieber ohne Link als gar nicht');
 Speicher::setzen('online_adresse', $adresse);
+// Nur Zeichen des SMS-Alphabets: Schon ein langer Strich im Praxisnamen machte daraus drei SMS zu je 67 Zeichen
+$gsm = static fn(string $t): bool => preg_match('/^[\nA-Za-z0-9ÄÖÜäöüßàèéìòùåÅæÆøØñÑÇ§¡¿£$¥@Δ_ΦΓΛΩΠΨΣΘΞ !"#¤%&\'()*+,\-.\/:;<=>?]*$/u', $t) === 1;
+$eins = Termine::eins($k, $t['id']);
+foreach (['Praxis Dr. Beispiel', "Hausärzte\u{a0}„Am Markt“ – Dr. O’Beispiel"] as $name) {
+    verbinden($dir, [], [], ['texte' => ['praxis' => ['name' => $name, 'telefon' => ''], 'nennen' => ['name', 'termin']]]);
+    $m = modul($dir);
+    $alle = [];
+    for ($monat = 1; $monat <= 12; $monat++) foreach (['neu', 'absage'] as $art) $alle[] = Nachricht::onlineText($m, ['tag' => sprintf('2027-%02d-%02d', $monat, 10 + $monat)] + $eins, $art);
+    foreach (['neu', 'verlegt', 'absage'] as $art) foreach ([true, false] as $eigen) $alle[] = Nachricht::text($m, ['art_name' => 'Akut – sofort', 'hinweis' => 'Bitte „nüchtern“ … ja'] + $eins, $art, $eigen);
+    foreach ($alle as $x) check($gsm($x) && str_contains($x, $name === 'Praxis Dr. Beispiel' ? 'Ihre Praxis Dr. Beispiel' : 'Hausärzte "Am Markt" - Dr. O\'Beispiel'), 'Zeichen einer SMS: ' . $x);
+}
+check($gsm(Nachricht::text(modul($dir), ['patient' => ['geschlecht' => 'm']] + $eins, 'neu', true)), 'mit Name');
 verbinden($dir, [], [], $texte());
 
 // Dieselbe Buchung noch einmal (Quittung verloren): nichts doppelt
@@ -306,4 +322,32 @@ foreach (array_slice(angebot('2027-01-13'), 0, 3) as $i => $uhr) {
     $bild[] = gruende();
 }
 check($bild === [[], [], ['viele']], 'der dritte Name mit derselben Nummer steht unter „Bitte klären“: ' . json_encode($bild));
+
+// ---- Datenbank der veröffentlichten Fassungen 1 bis 3 mit Terminen, wartender SMS, eigenem Hinweissatz und eigener Terminart ----
+foreach ([[1, 'Nur Akutabklärung, keine anderen Anliegen.', 'Nur für akute Beschwerden, keine anderen Anliegen.'], [2, 'Nur Akutabklärung, keine anderen Anliegen.', 'Nur für akute Beschwerden, keine anderen Anliegen.'],
+    [2, 'Bitte mit Maske.', 'Bitte mit Maske.'], [2, '', ''], [3, 'Nur Akutabklärung, keine anderen Anliegen.', 'Nur Akutabklärung, keine anderen Anliegen.'], [3, 'Bitte mit Maske.', 'Bitte mit Maske.']] as [$von, $satz, $soll]) {
+    $dir = einrichten(); verbinden($dir); Speicher::$data = "$dir/daten"; Speicher::zuruecksetzen(); $k = modul($dir); Zeit::$jetzt = $jetzt;
+    Terminarten::zeitenSpeichern($k, 'akut', WOCHE);
+    $u = Terminarten::speichern($k, '', ['name' => 'Ultraschall', 'dauer' => 20, 'hinweis' => 'Bitte pünktlich.', 'pos' => 0]);
+    Terminarten::zeitenSpeichern($k, $u, ['di' => '8-9']);
+    Terminarten::speichern($k, 'akut', ['name' => 'Sofort', 'pos' => 5, 'hinweis' => $satz]);
+    $a = Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-14', '10:00'), 'patient' => MAX, 'handy' => '0170 1234567'], 'x')['id'];
+    $b = Termine::vergeben($k, ['terminart' => 'akut', 'beginn' => uhr('2027-01-14', '10:10'), 'patient' => ['nachname' => 'Beispiel'], 'handy' => '0170 1234568'], 'x')['id'];
+    Termine::absagen($k, $b, 'x');
+    Termine::vergeben($k, ['terminart' => $u, 'beginn' => uhr('2027-01-19', '08:20'), 'patient' => MAX], 'x');
+    Nachricht::senden($k, $a, 'neu', 'x', '', false, false, Kontakt::sms(Termine::eins($k, $a))['marke'] ?? '');
+    $bild = static fn(): array => [Speicher::zeilen('SELECT id, terminart, tag, beginn, ende, stand, person, daten FROM termine ORDER BY id'), Speicher::zeilen('SELECT * FROM zellen'), Speicher::zeilen('SELECT id, termin, art, fassung, job, stand FROM nachrichten'), Speicher::zeilen('SELECT kennung, name, dauer, pos, aktiv FROM terminarten ORDER BY kennung')];
+    $vorher = $bild();
+    $db = Speicher::pdo();
+    $db->exec('DELETE FROM anliegen_woerter; DROP TABLE online; DROP TABLE online_eingang; DROP TABLE klaeren; DROP INDEX termine_link; ALTER TABLE nachrichten DROP COLUMN ab; UPDATE terminarten SET vorlauf_tage = 14; DELETE FROM einstellungen WHERE name = \'online_art\'');
+    if ($von < 2) $db->exec('DROP TABLE vorgaenge; DROP TABLE uebergaben');
+    $db->exec("PRAGMA user_version = $von");
+    $db = null; Speicher::zuruecksetzen();
+    check($bild() === $vorher && Speicher::zahl('PRAGMA user_version') === Speicher::VERSION && Speicher::zeilen('PRAGMA foreign_key_check') === [], "Fassung $von: Termine, Kästchen und SMS unverändert");
+    $z = array_column(Speicher::zeilen('SELECT kennung, hinweis, vorlauf_tage, online FROM terminarten'), null, 'kennung');
+    check($z['akut']['hinweis'] === $soll && (int)$z['akut']['vorlauf_tage'] === 0 && $z[$u]['hinweis'] === 'Bitte pünktlich.' && (int)$z[$u]['vorlauf_tage'] === 14 && Online::art() === 'akut' && !Online::arten(), "Fassung $von: Hinweissatz „{$satz}“, online weiter aus");
+    Online::schritt($k); Nachricht::online($k); Nachricht::abgleichen($k);
+    check(count(glob("$dir/ausgang/*.json")) === 1 && Speicher::zeile('SELECT stand, ab FROM nachrichten') === ['stand' => 'wartet', 'ab' => 0], "Fassung $von: wartende SMS geht genau einmal hinaus");
+    check(Speicher::zahl('SELECT COUNT(*) FROM anliegen_woerter') > 40, "Fassung $von: Schlagwörter ergänzt");
+}
 echo "Online: ok\n";

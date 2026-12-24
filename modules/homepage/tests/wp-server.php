@@ -6,7 +6,7 @@ require __DIR__ . '/wp-nachbau.php';
 require (getenv('WP_PLUGIN_DIR') ?: dirname(__DIR__) . '/wordpress/praxisherz-hinweise') . '/praxisherz-hinweise.php';
 do_action('rest_api_init');
 do_action('template_redirect');   // Seite zum Absagen (/?pt)
-$pfad = (string)parse_url((string)$_SERVER['REQUEST_URI'], PHP_URL_PATH);
+$pfad = '/' . ltrim((string)strtok((string)$_SERVER['REQUEST_URI'], '?'), '/');   // nicht parse_url: „//praxis/“ gälte als Rechnername
 $route = (string)($_GET['rest_route'] ?? '');
 // Seiten mit den Kurzcodes für den Browser-Test (tests/browser/test_stellen_homepage.py)
 if ($pfad === '/stellen/' || $pfad === '/studium/') {

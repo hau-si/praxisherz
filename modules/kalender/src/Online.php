@@ -40,6 +40,7 @@ final class Online {
         return match (true) {
             !self::ordnerDa() => 'Dafür braucht es das Modul Homepage (Einrichtung → Module).',
             !$k->nachrichtenBereit()['sms'] => 'Dafür braucht es SMS (Einrichtung → Verbindungen): Die Bestätigung geht nur an die Handynummer.',
+            !(int)(Terminarten::eine($art)['aktiv'] ?? 0) => 'Diese Terminart ist ausgeschaltet. Bitte zuerst bei „Vergeben“ auf „ja“ stellen.',
             !array_filter(Terminarten::zeiten($art)) => 'Bitte zuerst Terminzeiten eintragen.',
             default => '',
         };

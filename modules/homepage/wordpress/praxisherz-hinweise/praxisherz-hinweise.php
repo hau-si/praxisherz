@@ -1156,7 +1156,7 @@ function praxisherz_anfrage_formular(string $p, bool $zuerst = false): string {
     if (!$a) return praxisherz_termin_formular($p, []);
     $verborgen = static function (string $html): string { return '<div hidden>' . $html . '</div>'; };
     $kacheln = praxisherz_anfrage_kacheln($p);
-    $termin = praxisherz_termin_formular($p, $a['arten']);
+    $termin = praxisherz_termin_formular($p, $a['arten'], $zuerst ? (string)($a['termin'] ?? '') : '');
     return '<div class="ph-af-huelle' . ($zuerst ? ' ph-t-zuerst' : '') . '">' . ($zuerst ? $verborgen($kacheln) : '<div>' . $kacheln . '</div>') . ($zuerst ? '<div>' . $termin . '</div>' : $verborgen($termin)) . '</div>';
 }
 
@@ -1610,9 +1610,10 @@ function praxisherz_termin_notfall(): string {
 
 /**
  * Akuttermin buchen in drei Schritten. Ohne Skript (oder mit einem alten Skript aus dem Zwischenspeicher) steht nur da, wie man anruft; alles andere schaltet
- * anfrage.js frei. $wege: Arten der Online-Anfrage, zu denen es von hier aus weitergeht.
+ * anfrage.js frei. $wege: Arten der Online-Anfrage, zu denen es von hier aus weitergeht. $termin: Adresse für alle anderen Termine (nur beim Kurzcode: Dort
+ * sieht man die Kacheln nicht, und der schwebende Knopf ist auf dieser Seite weg).
  */
-function praxisherz_termin_formular(string $p, array $wege): string {
+function praxisherz_termin_formular(string $p, array $wege, string $termin = ''): string {
     $e = praxisherz_termin_einstellungen();
     if (!$e) return '';
     $datenschutz = function_exists('get_privacy_policy_url') ? (string)get_privacy_policy_url() : '';
@@ -1626,6 +1627,7 @@ function praxisherz_termin_formular(string $p, array $wege): string {
     $ohne = implode(' ', array_intersect(['rezept', 'ueberweisung'], $wege));
     $namen = ['rezept' => 'Nur ein Rezept?', 'ueberweisung' => 'Nur eine Überweisung?', 'rezept ueberweisung' => 'Nur Rezept oder Überweisung?'];
     $rezept = $ohne !== '' ? $weg($ohne, $namen[$ohne], 'Dafür brauchen Sie keinen Termin.') : '';
+    $andere = $termin !== '' ? praxisherz_anfrage_termin_link($termin, 'ph-t-weg ph-t-andere') : '';
     $bedarf = '';
     foreach ([['beratung', 'sonstiges', 'Beratung', 'mit Untersuchung'], ['rezept', 'tablette', 'Rezept', 'nur für die akuten Beschwerden'], ['au', 'au', 'Krankschreibung', 'AU für die Arbeit']] as [$wert, $symbol, $titel, $klein]) {
         $bedarf .= '<label class="ph-t-wahl ph-t-breit"><input type="checkbox" name="bedarf" value="' . $wert . '">' . praxisherz_anfrage_symbol($symbol) . '<span><b>' . $titel . '</b><small>' . $klein . '</small></span><i aria-hidden="true"></i></label>';
@@ -1643,7 +1645,7 @@ function praxisherz_termin_formular(string $p, array $wege): string {
         . praxisherz_termin_notfall() . praxisherz_anfrage_urlaub()
         // Bitte anrufen: steht ohne Skript da und wenn gerade nichts buchbar ist. Immer derselbe Satz, gleich aus welchem Grund.
         . '<div class="ph-t-seite" data-seite="anruf"><p class="ph-t-gross">Bitte rufen Sie uns an</p><p class="ph-t-satz">Online gerade nicht möglich, bitte rufen Sie uns an.</p>'
-        . praxisherz_termin_anruf($e['telefon'], 'ph-t-haupt') . '<p class="ph-t-klein">Praxis geschlossen? Ärztlicher Bereitschaftsdienst: <a href="tel:116117">116&nbsp;117</a></p><button type="button" class="ph-t-zweit ph-t-nochmal" hidden>Noch einmal versuchen</button>' . $melden . '</div>'
+        . praxisherz_termin_anruf($e['telefon'], 'ph-t-haupt') . '<p class="ph-t-klein">Praxis geschlossen? Ärztlicher Bereitschaftsdienst: <a href="tel:116117">116&nbsp;117</a></p><button type="button" class="ph-t-zweit ph-t-nochmal" hidden>Noch einmal versuchen</button>' . $melden . $andere . '</div>'
         . '<div class="ph-t-seite ph-t-laden" data-seite="laden" role="status" hidden>Freie Zeiten werden geladen …</div>'
         . '<form class="ph-t-form" method="post" autocomplete="off" novalidate hidden><fieldset class="ph-af-sperre" disabled><p class="ph-t-nur">Nur für akute Beschwerden, keine anderen Anliegen.</p>'
         // Schritt 1: Worum geht es?
@@ -1652,7 +1654,7 @@ function praxisherz_termin_formular(string $p, array $wege): string {
         . '<div class="ph-t-vorschlag" aria-live="polite"></div>'
         . '<p class="ph-t-frage">Was brauchen Sie? <small>Mehreres möglich</small></p><div class="ph-t-bedarf" role="group" aria-label="Was brauchen Sie?">' . $bedarf . '</div><div class="ph-t-au" hidden></div>'
         . '<div class="ph-t-fuss"><p class="ph-t-fehlt" role="status"></p><button type="button" class="ph-t-haupt ph-t-weiter"><span>Weiter</span>' . praxisherz_anfrage_symbol('weiter') . '</button></div>'
-        . '<div class="ph-t-wege">' . $rezept . $melden . '</div></div>'
+        . '<div class="ph-t-wege">' . $rezept . $melden . $andere . '</div></div>'
         // Schritt 2: Zeit wählen
         . '<div class="ph-t-seite" data-seite="2" hidden><p class="ph-t-meldung" role="status"></p><div class="ph-t-naechster"></div><div class="ph-t-zeiten"></div></div>'
         // Krankschreibung noch einmal fragen, wenn der gewählte Termin an einem anderen Tag liegt

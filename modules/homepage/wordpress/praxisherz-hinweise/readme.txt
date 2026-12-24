@@ -42,7 +42,8 @@ Eingeschaltet wird er in Praxisherz. Angeboten werden nur Zeiten, die Praxisherz
 Praxisserver nicht erreichbar, steht dort „Bitte rufen Sie uns an“. Absagen geht über den Link in der SMS (www.example.org/?pt#…).
 Voraussetzungen: PHP mit sodium und eine Datenbank mit InnoDB (bei WordPress üblich). Das Plugin legt dafür zwei eigene Tabellen an und löscht sie beim
 Löschen des Plugins. Fehlt etwas davon, gibt es kein Angebot; alles andere läuft weiter. Name, Handynummer und Grund verschlüsselt der Browser; auf der
-Homepage liegt nur Geheimtext, längstens bis sieben Tage nach dem Termin. Die Kachel mit dem Link zur Terminbuchung heißt daneben „Andere Termine“.
+Homepage liegt nur Geheimtext, längstens bis sieben Tage nach dem Termin. Die Kachel mit dem Link zur Terminbuchung heißt daneben „Andere Termine“;
+beim Kurzcode [praxisherz_termin] steht derselbe Link unter „Weiter“.
 
 == Direktlinks ==
 

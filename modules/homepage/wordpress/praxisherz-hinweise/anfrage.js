@@ -1168,7 +1168,7 @@
     var sichtbar = function () { return box.getClientRects().length > 0; };
 
     form.querySelector('.ph-af-sperre').disabled = false;
-    alle('.ph-t-weg').forEach(function (b) { b.hidden = !andere; b.addEventListener('click', function () { zurAnfrage(b.getAttribute('data-weg')); }); });
+    alle('.ph-t-weg[data-weg]').forEach(function (b) { b.hidden = !andere; b.addEventListener('click', function () { zurAnfrage(b.getAttribute('data-weg')); }); });
     eins('.ph-t-weiter').addEventListener('click', schritt1);
     eins('.ph-t-auweiter').addEventListener('click', function () { if (!auWerte().tage) fehlt('au', 'Bitte wählen Sie, wie viele Tage.'); else weiterNachZeit(); });
     eins('.ph-t-aendern').addEventListener('click', function () { platz = null; zeitenZeichnen(); zeigen(2); });
@@ -1262,8 +1262,8 @@
     }
     var eins = function (s) { return !wo ? null : wo.matches(s) ? wo : wo.querySelector(s); };
     if (!wo || (ziel === 'kontakt' && !eins(kacheln))) return;   // nur der Akuttermin: Wer Kontakt sucht, bleibt auf der Seite
-    // Aus der Adresse nehmen: „Zurück“, Neuladen und Lesezeichen führen auf die normale Seite
-    if (window.history && history.replaceState) history.replaceState(history.state, '', location.pathname + location.search.replace(/([?&])anfrage=[^&]*(&|$)/, function (x, vor, nach) { return nach ? vor : ''; }) + location.hash);
+    // Aus der Adresse nehmen: „Zurück“, Neuladen und Lesezeichen führen auf die normale Seite. Mit origin, weil „//praxis/“ allein als fremder Rechner gälte
+    if (window.history && history.replaceState) history.replaceState(history.state, '', location.origin + location.pathname + location.search.replace(/([?&])anfrage=[^&]*(&|$)/, function (x, vor, nach) { return nach ? vor : ''; }) + location.hash);
     if (oeffnen) oeffnen(); else wo.scrollIntoView();
     var t = eins('.ph-termin');
     if (ziel === 'akut') { if (t && t.phAkut) t.phAkut(); return; }

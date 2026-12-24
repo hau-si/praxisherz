@@ -1123,7 +1123,7 @@ erneut prüfen** und vergleicht beide mit den offenen Feldern; passen sie nicht,
 - Oberfläche: Kachel „Ich bin akut krank“ im Fenster der Online-Anfrage, Kurzcode `[praxisherz_termin]`, Absage-Seite `https://www.example.org/?pt#<Code>`. Der Code steht hinter `#` und kommt so nie
   in Adressen oder Protokolle des Webservers. Die Seite nennt weder Tag noch Uhrzeit noch, ob es den Termin gibt.
 - Kachel mit dem Link zur Terminbuchung (`termin` der Online-Anfrage): bleibt neben dem Akuttermin stehen und heißt dort „Andere Termine“, solange `af_termin` bzw. `af_termin_klein` dem Standardtext entsprechen
-  (`Texte::NEBEN_AKUT`, gleich im Plugin). Sie hängt nicht am Angebot.
+  (`Texte::NEBEN_AKUT`, gleich im Plugin). Sie hängt nicht am Angebot. Beim Kurzcode `[praxisherz_termin]` steht derselbe Link bei Schritt 1 und bei „Bitte rufen Sie uns an“.
 - Direktlinks `https://www.example.org/?anfrage=akut` und `?anfrage=kontakt` (`direktlink()` in `anfrage.js`): öffnen das Fenster beim Akuttermin wie ein Tippen auf die Kachel bzw. beim Anliegen „Sonstiges“, ohne
   Fenster geht es zum Kurzcode auf der Seite. Gibt es das Ziel nicht, erscheint die Auswahl; ohne Online-Anfrage bleibt `kontakt` auf der normalen Seite. Danach nimmt das Skript den Parameter aus der Adresse.
   Der Server wertet ihn nie aus (Seiten-Zwischenspeicher). Praxisherz zeigt die Adressen nur, wenn sie etwas öffnen (`Ansicht::direktKarte`); nie weitere Angaben in diese Adresse aufnehmen.

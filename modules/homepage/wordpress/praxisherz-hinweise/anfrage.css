@@ -199,6 +199,7 @@ button.ph-af-kachel.ph-t-kachel { grid-column: 1 / -1; width: 100%; text-align: 
 .ph-t-wege { margin-top: 8px; }
 .ph-termin .ph-t-weg { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 60px; padding: 8px 4px; border: 0; border-top: 1px solid #dfe7e4; border-radius: 0; background: none; color: var(--ph-af-farbe); text-align: left; }
 .ph-t-weg span { flex: 1; } .ph-t-weg b, .ph-t-weg small { display: block; } .ph-t-weg small { font-size: 15px; color: #1d3540; }
+.ph-termin a.ph-t-weg { text-decoration: none; } .ph-t-andere > .ph-af-sym { display: none; } .ph-t-weg .ph-af-neuseite { width: 15px; height: 15px; }
 .ph-termin .ph-t-vor { display: block; width: 100%; min-height: 48px; margin-top: 6px; padding: 8px 14px; border: 1.5px solid var(--ph-af-farbe); border-radius: 12px; background: var(--ph-t-hell); color: #17473c; text-align: left; } .ph-t-vor small { display: block; }
 .ph-t-kasten { margin-top: 12px; padding: 14px; border: 2px solid #b3261e; border-radius: 12px; background: #fcebe8; } .ph-t-kasten > b { font-size: 19px; } .ph-t-kasten.ph-t-ruhig { border-color: var(--ph-af-farbe); background: #f3f9f7; }
 .ph-t-tasten { display: grid; gap: 8px; margin-top: 12px; }

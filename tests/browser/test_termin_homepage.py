@@ -523,6 +523,88 @@ class Akuttermin(unittest.TestCase):
         s = neu('/anfrage/')
         self.assertEqual(s.evaluate('scrollY'), 0)
 
+    def test_direktlinks_sonderfaelle(self):
+        """Zusätze von Google, Zurück-Taste, noch einmal antippen, alte Browser, verdrehte Adressen."""
+        def neu(pfad, vorher='', **mehr):
+            if self.kontext:
+                self.kontext.pages[0].unroute_all(behavior='ignoreErrors')
+                self.kontext.close()
+            self.kontext = None
+            s = self.seite('/anfrage/' if vorher else pfad, **mehr)
+            s.wait_for_load_state('networkidle')
+            if vorher:
+                s.add_init_script(vorher)
+                s.goto(self.url + pfad)
+            return s
+        titel = '.ph-t-titel'
+        self.angebot(termin='https://termine.example.org/praxis')
+        for pfad, danach in (('/praxis/?anfrage=akut&utm_source=google&gclid=Ab_1-2', '/praxis/?utm_source=google&gclid=Ab_1-2'), ('/praxis/?utm_source=google&anfrage=akut', '/praxis/?utm_source=google'),
+                             ('/praxis/?anfrage=akut&x=%22%3E%3Cscript%3Ealert(1)%3C/script%3E#"><img src=x onerror=alert(1)>', None)):
+            s = neu(pfad)
+            expect(s.locator(titel)).to_be_focused()
+            self.assertEqual(s.locator('script').count(), 1)
+            self.assertEqual(s.locator('img').count(), 0)
+            if danach:
+                self.assertEqual(s.url, self.url + danach)
+        # Noch einmal antippen öffnet wieder; Zurück führt dorthin, wo man herkam
+        s = neu('/anfrage/')
+        for _ in range(2):
+            s.goto(self.url + '/praxis/?anfrage=akut')
+            expect(s.locator(titel)).to_be_focused()
+            s.wait_for_load_state('networkidle')
+        self.assertEqual(s.evaluate('history.length'), 4, 'leere Seite, diese und zweimal der Link: kein zusätzlicher Eintrag im Verlauf')
+        s.go_back(wait_until='networkidle')
+        s.go_back(wait_until='networkidle')
+        self.assertEqual(s.url, self.url + '/anfrage/')
+        # Ab Schritt 2 geht die Zurück-Taste nur einen Schritt zurück, die Eingaben bleiben
+        s = neu('/praxis/?anfrage=akut')
+        s.locator('.ph-t-anlaesse label', has_text='Halsschmerzen').click()
+        s.locator('.ph-t-bedarf label', has_text='Beratung').click()
+        s.locator('.ph-t-weiter').click()
+        expect(s.locator('.ph-t-schritt')).to_contain_text('Schritt 2 von 3')
+        s.evaluate('history.back()')
+        expect(s.locator('.ph-t-schritt')).to_contain_text('Schritt 1 von 3')
+        self.assertTrue(s.locator('dialog').evaluate('d => d.open'))
+        self.assertTrue(s.locator('.ph-t-anlaesse label', has_text='Halsschmerzen').locator('input').is_checked())
+        self.assertEqual(s.url, self.url + '/praxis/')
+        # Fremde Werte tun nichts
+        for wert in ('<script>alert(1)</script>', 'akut"onload="alert(1)', 'AKUT', 'akut#', '%61kut', '__proto__', 'akut,kontakt'):
+            s = neu('/praxis/?anfrage=' + wert)
+            self.assertEqual(s.locator('dialog').evaluate('d => d.open'), wert == 'akut#', wert)
+            self.assertEqual(s.locator('script').count(), 1)
+        # Alte Browser ohne Fenster: normale Seite; mit dem Kurzcode geht es trotzdem
+        ohne = 'delete HTMLDialogElement.prototype.showModal;'
+        for ziel in ('akut', 'kontakt'):
+            s = neu(f'/praxis/?anfrage={ziel}', ohne)
+            self.assertTrue(s.locator('h2', has_text='Willkommen').is_visible())
+            self.assertEqual(s.locator('.ph-af-knopf:visible, dialog:visible').count(), 0)
+        s = neu('/anfrage/?anfrage=akut', ohne)
+        expect(s.locator(titel)).to_be_focused()
+        # „//praxis/“ hielte der Browser für einen fremden Rechner
+        s = neu('//praxis/?anfrage=akut')
+        expect(s.locator(titel)).to_be_focused()
+        self.assertEqual(s.url, self.url + '//praxis/')
+
+    def test_andere_termine_beim_kurzcode(self):
+        """Die Seite mit [praxisherz_termin] hat keinen schwebenden Knopf: Alle anderen Termine bleiben trotzdem erreichbar."""
+        self.angebot(termin='https://termine.example.org/praxis')
+        s = self.seite('/termin/')
+        a = s.locator('.ph-t-andere:visible')
+        expect(a).to_have_count(1)
+        expect(a).to_contain_text('Andere Termine')
+        self.assertEqual([a.get_attribute('href'), a.get_attribute('target')], ['https://termine.example.org/praxis', '_blank'])
+        self.handlich(s)
+        a.scroll_into_view_if_needed()
+        self.bild(s, '14-kurzcode-andere-390')
+        self.angebot([], termin='https://termine.example.org/praxis')
+        s.reload()
+        expect(s.locator('.ph-t-satz')).to_be_visible()
+        expect(a).to_have_count(1)
+        self.bild(s, '15-kurzcode-anrufen-390')
+        self.kontext.close()
+        s = self.seite('/termin/', java_script_enabled=False)
+        expect(s.locator('.ph-t-andere:visible')).to_have_count(1)
+
     def test_ohne_javascript(self):
         s = self.seite('/termin/', java_script_enabled=False)
         self.assertEqual(s.locator('input:visible, button:visible').count(), 0)

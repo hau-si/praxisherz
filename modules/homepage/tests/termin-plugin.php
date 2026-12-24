@@ -156,6 +156,11 @@ check(str_contains($beides, 'Brustschmerz oder plötzliche starke Atemnot') && !
 $kurz = $wp_kurzcodes['praxisherz_termin']([]);
 check(strpos($kurz, 'ph-termin"') > strpos($kurz, 'ph-t-zuerst') && str_contains($kurz, '<div hidden><div class="ph-anfrage" data-route'), 'Kurzcode beginnt mit dem Akuttermin, die Anfrage wartet dahinter');
 check(str_contains($beides, '<div hidden><div class="ph-anfrage ph-termin"'), 'im Fenster zuerst die Kacheln');
+// Auf der Seite mit [praxisherz_termin] sieht man die Kacheln nicht, und der schwebende Knopf ist weg: Der Weg zu allen anderen Terminen steht dann im Akuttermin
+$andere = '<a class="ph-t-weg ph-t-andere" href="https://termine.example.org/" target="_blank" rel="noopener">';
+check(substr_count($kurz, $andere) === 2 && str_contains($kurz, '<b>Andere Termine ') && !str_contains($beides, 'ph-t-andere') && !str_contains($nur, 'ph-t-andere'), 'Kurzcode: „Andere Termine“ bei Schritt 1 und bei „Bitte rufen Sie uns an“');
+update_option('praxisherz_anfrage', ['schluessel' => $oeffentlich, 'arten' => ['rezept'], 'knopf' => true, 'termin' => '']);
+check(!str_contains($wp_kurzcodes['praxisherz_termin']([]), 'ph-t-andere') && !str_contains(praxisherz_anfrage_knopf(), 'ph-af-termin'), 'ohne Link nichts');
 foreach ([$nur, $beides, $kurz] as $html) check(formular_offen($html) === [], 'ohne Skript ist nichts bedienbar: ' . json_encode(formular_offen($html)));
 check(str_contains($kurz, 'Online gerade nicht möglich, bitte rufen Sie uns an.') && str_contains($kurz, 'href="tel:03023125100"') && str_contains($kurz, 'href="tel:112"') && str_contains($kurz, 'href="tel:116117"'), 'ohne Skript stehen die Telefonnummern da');
 check(!preg_match('/kein Notfall\b/i', $kurz), 'die Seite behauptet nie „kein Notfall“');
