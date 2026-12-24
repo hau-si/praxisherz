@@ -238,7 +238,7 @@ async def vertrag_waehlen(pg):
     await pg.mouse.move(2, 2); await pg.evaluate('scrollTo(0, 0)'); await pg.wait_for_timeout(1500)
 async def termin_waehlen(pg):
     """Kalender: Patient aus dem Verzeichnis, Anlass und AU gewählt (vergeben wird nichts)."""
-    await pg.locator('.kal-rechts input[type=search]').fill('Mustermann'); await pg.locator('.ph-treffer li[data-i]').first.click(); await pg.wait_for_timeout(1200)
+    await pg.locator('.pk-platz input[type=search]').fill('Mustermann'); await pg.locator('.ph-treffer li[data-i]').first.click(); await pg.wait_for_timeout(1200)
     for t in ('Fieber', 'AU'): await pg.get_by_text(t, exact=True).first.click()
     await pg.mouse.move(2, 2); await pg.evaluate('scrollTo(0, 0)'); await pg.wait_for_timeout(300)
 async def bogen_handy(pg):

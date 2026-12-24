@@ -300,7 +300,7 @@ class TerminAmAnliegen(unittest.TestCase):
         self.oeffnen(s, a)
         self.zeiten(s)
         s.get_by_role('button', name='Andere Zeit').click()
-        s.locator('.kal-rechts .patient-karte strong', has_text='Mustermann, Max').wait_for()
+        s.locator('.pk-platz .patient-karte strong', has_text='Mustermann, Max').wait_for()
         self.assertNotIn('anliegen=', s.url)
         self.assertEqual(s.locator('[data-kal-handy]').input_value(), '0151 23456789')
         self.assertIn('Rückenschmerzen', s.get_by_label('Anlass in Worten').input_value())

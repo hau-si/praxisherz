@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace PraxisherzKalender;
 
-/** Startseite: oben der nächste freie Termin mit Patientensuche, darunter die Tagesliste und der nächste Termintag. */
+/** Startseite: oben der nächste freie Termin (für den Patienten im Kopf der Seite), darunter die Tagesliste und der nächste Termintag. */
 final class TagAnsicht extends Ansicht {
     private static bool $sms = false;
     /** Nur der erste Wartende bekommt den grünen Knopf. */
@@ -83,7 +83,7 @@ final class TagAnsicht extends Ansicht {
         return '<div class="kal-hinweis" role="note">' . self::ico('schloss') . '<div>' . self::h($text) . '</div>' . self::form('t2med-erledigt', [], '<button class="secondary small">Erledigt</button>', 'inline') . '</div>';
     }
 
-    /** „Nächster freier …“: Patient suchen, ein Klick. Je Terminart ein Formular. */
+    /** „Nächster freier …“: ein Klick für den Patienten im Kopf. Je Terminart ein Formular. */
     private static function schnell(\PraxisherzModul $k, array $paket): string {
         $arten = array_values(array_filter(Terminarten::liste(), static fn(array $a): bool => (bool)array_filter(Terminarten::zeiten((string)$a['kennung']))));
         $o = '<section class="card kal-schnell" data-kal-schnell>';
@@ -108,7 +108,7 @@ final class TagAnsicht extends Ansicht {
                 . '<div class="kal-dazu" data-kal-dazu hidden>' . ($chips !== '' ? '<div class="vg-chips" role="group" aria-label="Anlass (freiwillig)"><span class="muted">Anlass, freiwillig:</span>' . $chips . '</div>' : '')
                 . '<div class="kal-dazu-zeile">' . (self::$sms ? VergebenAnsicht::smsHaken() : '') . '<a href="' . self::a('/vergeben?art=' . $art) . '">Mehr angeben (AU, Rezept, andere Zeit)</a></div>' . (self::$sms ? '<div data-kal-nummer></div>' : '') . '<div data-kal-meldungen></div></div>', 'kal-los', ' data-kal-fuer="' . $art . '" data-kal-form' . $zu);
         }
-        return $o . '<div class="kal-suche">' . VergebenAnsicht::patientPlatz() . '</div>' . $formulare . '</section>';
+        return $o . $formulare . '</section>';
     }
 
     // ---- Tagesliste -------------------------------------------------------------------------------------------------

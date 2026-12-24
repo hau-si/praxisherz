@@ -21,8 +21,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 BROWSER = next((c for c in ('/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser') if os.path.exists(c)), None)
 MAX = "{quelle: 'telefonbuch', vorname: 'Max', nachname: 'Mustermann', geburtsdatum: '1970-04-01', nummer: '4711'}"
 LANG = 'Mustermann-Beispielhausen, Maximilian Alexander'
-# Der Kalender steht bereit, sobald er den Kopf in „pk-platz“ zeigt (Seite „Termin vergeben“): dann auf True
-KALENDER = False
+# Kalender: „Termin vergeben“ und die Tagesseite
+KALENDER = True
 
 MESSEN = """() => { const r = (e) => { const b = e.getBoundingClientRect(); return [b.x, b.y + scrollY, b.width, b.height].map(Math.round); },
     k = [...document.querySelectorAll('.pk-platz .patient-karte')].filter((e) => e.offsetWidth), kopf = document.querySelector('.seitenkopf');
@@ -94,7 +94,7 @@ class PatientenkopfLage(unittest.TestCase):
             s |= {'Anliegen': '/telefon/?bereich=papierkorb', 'Posteingang': '/dokumente/?q=gibtesnicht', 'Ausgang': '/dokumente/ausgang?bereich=gesendet&q=gibtesnicht',
                   'Sono': '/sono/?neu=1', 'Verzeichnis': '/verwaltung/patienten?art=patient'}
         if KALENDER:
-            s['Kalender'] = '/kalender/neu'
+            s |= {'Kalender': '/kalender/vergeben', 'Tag': '/kalender/'}
         return s
 
     def gehen(self, pg, name, pfad, patient, breite):

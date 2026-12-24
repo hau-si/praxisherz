@@ -66,6 +66,10 @@ check(substr_count($h, 'class="kal-z frei"') === 24 && str_contains($h, '/kalend
 check(str_contains($h, 'Nächster freier Termin: Akuttermin') && str_contains($h, 'Heute, 10:00') && str_contains($h, '10:00 eintragen</button>') && str_contains($h, 'Lieber Mi 08:00</button>') && str_contains($h, 'Heute, Dienstag 12. Januar') && str_contains($h, 'Morgen, Mittwoch 13. Januar'), 'Schnellleiste und Überschriften');
 check(substr_count($h, 'kal-jetzt"><span>10:02') === 1 && !str_contains(anfrage('/?tag=2027-01-13')['html'], 'kal-jetzt"><span>'), 'Linie „jetzt“ nur heute');
 check(!str_contains($h, 'Allen absagen') && !preg_match('/Warteliste|Serie|Erinner|Online|Homepage/', strip_tags($h)), 'ohne Termine nichts abzusagen; nur, was schon geht');
+// Patientenkopf: überall gleich hinter dem Seitenkopf, vor allem anderen; ohne Zeiten und in den Einstellungen keiner
+$kopf = '~</header><div class="pk-platz%s"><div data-kal-patient class="pk-gleich"[^>]*></div><noscript>.*?</noscript></div>%s~s';
+check(preg_match(sprintf($kopf, '', '(?:<div class="kal-hinweis.*)?<section class="card kal-schnell"'), $h) === 1 && preg_match(sprintf($kopf, ' kal-nur-mit', '<section class="card kal-woche"'), anfrage('/woche')['html']) === 1
+    && preg_match(sprintf($kopf, '', '<div class="kal-zwei">'), anfrage('/vergeben')['html']) === 1 && !str_contains(anfrage('/einstellungen')['html'], 'pk-platz'), 'Patientenkopf über die ganze Breite');
 $formular = $inhalt(anfrage('/vergeben?beginn=' . uhr('2027-01-12', '10:05'))['html']);
 check(preg_match('/name="kennung" value="([0-9a-f]{32})"/', $formular, $m) === 1 && preg_match('/value="' . uhr('2027-01-12', '10:05') . '" checked data-wann="Di 12.01., 10:05 Uhr"/', $formular) === 1, 'Formular mit der gewählten Zeit');
 check(substr_count($formular, 'data-kal-h="nm" hidden><p') === 1 && str_contains($formular, 'nachmittags nichts frei') && str_contains($formular, '<p data-kal-text="Guten Tag, Ihr Termin ist am {{Wochentag, Datum und Zeit.}}. Ihre Praxis Dr. Beispiel">Guten Tag, Ihr Termin ist am <span data-kal-satzzeit>…</span>. Ihre Praxis Dr. Beispiel</p>'), 'Tageszeiten und Wortlaut der SMS');
@@ -88,6 +92,7 @@ $id = (int)Speicher::zeile('SELECT id FROM termine')['id'];
 // ---- Verlegen, Angaben, Woche, Druck
 $h = $inhalt(anfrage("/verlegen?id=$id")['html']);
 check(str_contains($h, 'Di 12.01., 10:05 Uhr') && !str_contains($h, 'value="' . $in['beginn'] . '"') && str_contains($h, 'name="fassung"') && str_contains($h, 'SMS an 0151 23456789') && str_contains($h, 'Ihr Termin ist jetzt am <span data-kal-satzzeit>…</span>. Der bisherige Termin entfällt. Ihre Praxis Dr. Beispiel</p>') && str_contains($h, 'nicht beim Patienten hinterlegt'), 'Verlegen: andere Zeiten als die eigene');
+check(preg_match('~</header><div class="pk-platz"><section class="patient-karte.*?</section></div><div class="kal-zwei">~s', $h) === 1 && substr_count($h, 'pk-platz') === 1, 'Verlegen: Patient im Kopf');
 $a = $tun(['aktion' => 'verlegen', 'id' => (string)$id, 'fassung' => '1', 'von_seite' => 'verlegen', 'beginn' => (string)uhr('2027-01-13', '08:10')]);
 check($text($a) === 'Termin verlegt. Die SMS mit der alten Zeit wurde noch angehalten.' && str_contains($a['ort'], 'tag=2027-01-13'), json_encode($a));
 check(anfrage("/verlegen?id=$id")['code'] === 303 && str_contains(anfrage('/verlegen?id=999')['ort'], 'fehler='), 'Verlegen eines verlegten oder unbekannten Termins');

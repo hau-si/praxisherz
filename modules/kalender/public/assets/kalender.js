@@ -266,7 +266,7 @@
       alle('[data-kal-handy]').forEach(function (x) { if (laden && x.hasAttribute('data-wieder')) wieder = true; else x.value = ''; });
       if (!laden) alle('.kal-dazu [name="anliegen[]"]').forEach(function (x) { x.checked = false; });
       smsMoeglich(false);
-      if (p) nachsehen(true);
+      if (p && formulare.length) nachsehen(true);      // „Woche“ zeigt nur, wer gewählt ist
     }
     /** Zu einer Nummer, die gerade getippt wird, ist noch nichts bekannt: Vorschau ohne Hinweissatz, wie sie dann auch hinausginge. */
     function nummerWeg() { antwort = gefragt = null; ++folge; clearTimeout(uhr); alle('[data-kal-nummer]').forEach(function (x) { x.replaceChildren(); }); wortlaut(); }
@@ -347,7 +347,7 @@
       if (eins('[data-kal-smsan]')) eins('[data-kal-smsan]').addEventListener('change', function () { selbst = true; fragen(); });
     }
     alle('[data-kal-sms] input').forEach(function (i) { i.addEventListener('change', fragen); });
-    function wahl() { PH.patientWahl(ziel, { modul: 'kalender', csrf: csrf, platzhalter: 'Patient suchen', auslassen: vergeben, waehlen: function (p) { eintragen(geteilt(p)); }, entfernen: function () { eintragen(null); } }); }
+    function wahl() { PH.patientWahl(ziel, { modul: 'kalender', csrf: csrf, auslassen: vergeben, waehlen: function (p) { eintragen(geteilt(p)); }, entfernen: function () { eintragen(null); } }); }
     // Nach dem Vergeben ist die Leiste leer, damit der nächste Anrufer nicht den vorigen Patienten bekommt. Gemerkt wird nur der Zeitpunkt der Wahl: Er bleibt
     // gleich, auch wenn der Zugang zu T2med abläuft; eine neue Wahl oder ein neuer Aufruf hat einen neuen. Nach einem Fehler steht der Patient noch da.
     var MERKER = 'kal-vergeben', merker = function (w) { try { if (w === undefined) return sessionStorage.getItem(MERKER); if (w) sessionStorage.setItem(MERKER, w); else sessionStorage.removeItem(MERKER); } catch (e) { /* ohne sessionStorage */ } return null; };
@@ -435,6 +435,7 @@
   var stand = eins('[data-kal-stand]');
   if (stand) setInterval(function () {
     if (document.hidden) return;
+    if (eins('main .patient-karte .pk-feld:not([hidden])')) return;      // im Patientenkopf ist etwas offen, z. B. eine SMS
     var a = document.activeElement;
     if ((a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || eins('.kal-holt, main details.plus-menue[open], main .kal-allen[open], .loeschen-frage, .kal-dazu input:checked, form.rueck, .ph-hand:not([hidden])')) return;
     fetch(stand.getAttribute('data-kal-stand'), { credentials: 'same-origin', headers: { 'X-Praxisherz-Hintergrund': '1' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {

@@ -72,9 +72,9 @@ class Kalender(unittest.TestCase):
         return s
 
     def geordnet(self, s):
-        s.locator('.kal-suche .patient-karte').wait_for()
-        s.locator('.kal-suche .patient-karte').scroll_into_view_if_needed()
-        self.assertGreater(s.locator('.kal-suche .patient-karte').bounding_box()['width'], 300)
+        s.locator('.pk-platz .patient-karte').wait_for()
+        s.locator('.pk-platz .patient-karte').scroll_into_view_if_needed()
+        self.assertAlmostEqual(s.locator('.pk-platz .patient-karte').bounding_box()['width'], s.locator('.seitenkopf').bounding_box()['width'], delta=1)
         self.assertLess(s.locator('.kal-schnell').bounding_box()['height'], 620)
 
     def zeile(self, s, uhr):
@@ -108,13 +108,13 @@ class Kalender(unittest.TestCase):
         knopf = s.get_by_role('button', name='10:00 eintragen')
         knopf.click()
         s.get_by_text('Bitte zuerst den Patienten wählen.').wait_for()   # ohne Patient geschieht nichts
-        feld = s.locator('.kal-suche input[type=search]')
+        feld = s.locator('.pk-platz input[type=search]')
         self.assertTrue(feld.evaluate('e => e === document.activeElement'))
         # Das Suchfeld ist nicht abgeschnitten
-        self.assertEqual(feld.get_attribute('placeholder'), 'Patient suchen')
+        self.assertEqual(feld.get_attribute('placeholder'), 'Patient suchen: Name, Geburtsdatum oder Patientennummer')
         self.assertLessEqual(feld.evaluate('e => { const c = document.createElement("canvas").getContext("2d"); c.font = getComputedStyle(e).font; '
                                            'return c.measureText(e.placeholder).width - e.clientWidth }'), 0)
-        self.waehlen(s, '.kal-suche')
+        self.waehlen(s, '.pk-platz')
         s.locator('.kal-dazu label', has_text='SMS mit Tag und Uhrzeit an 0151 23456789').wait_for()
         self.assertEqual(s.locator('.kal-stimmt, .kal-anders').count(), 0)       # beim Patienten hinterlegt: nichts zu fragen
         knopf.click()
@@ -137,14 +137,14 @@ class Kalender(unittest.TestCase):
         # Läuft der Zugang zu T2med ab, bekommt derselbe Patient eine neue Kennung: Vergeben bleibt vergeben
         s.evaluate("() => { const p = JSON.parse(sessionStorage.getItem('ph-patient')); p.id = '0123456789abcdef'; sessionStorage.setItem('ph-patient', JSON.stringify(p)) }")
         s.goto(self.url + '/')
-        s.locator('.kal-suche input[type=search]').wait_for()
+        s.locator('.pk-platz input[type=search]').wait_for()
         # Neue Wahl desselben Patienten gilt wieder, auch auf der nächsten Seite
-        self.waehlen(s, '.kal-suche')
+        self.waehlen(s, '.pk-platz')
         s.goto(self.url + '/vergeben')
-        s.locator('.kal-rechts .patient-karte strong', has_text='Mustermann, Max').wait_for()
-        s.locator('.kal-rechts .pk-weg').click()
+        s.locator('.pk-platz .patient-karte strong', has_text='Mustermann, Max').wait_for()
+        s.locator('.pk-platz .pk-weg').click()
         s.goto(self.url + '/')
-        s.locator('.kal-suche input[type=search]').wait_for()
+        s.locator('.pk-platz input[type=search]').wait_for()
         # Die Meldung zerdrückt die Schnellleiste nicht und steht nicht doppelt da
         self.geordnet(s)
         # Ist da, und wieder zurück
@@ -173,7 +173,7 @@ class Kalender(unittest.TestCase):
     def test_2_zweiter_termin_belegt_und_einschieben(self):
         s = self.seite()
         s.goto(self.url + '/vergeben')
-        self.waehlen(s, '.kal-rechts')
+        self.waehlen(s, '.pk-platz')
         s.locator('.kal-schon', has_text='Hat schon einen Termin: Di 12.01., 10:00 Uhr').wait_for()
         s.get_by_text('Fieber', exact=True).click()
         s.get_by_text('AU', exact=True).click()
@@ -191,7 +191,7 @@ class Kalender(unittest.TestCase):
         self.assertIn('Fieber', z.inner_text())
         # Noch einer aus der Schnellleiste: Seine anderen Termine stehen schon gelb da, nach dem Vergeben keine zweite Meldung
         s.goto(self.url + '/')
-        self.waehlen(s, '.kal-suche')
+        self.waehlen(s, '.pk-platz')
         s.locator('.kal-schon').wait_for()
         s.locator('.kal-schnell .kal-knoepfe button.primary').first.click()
         s.locator('.loeschen-frage').get_by_role('button', name='Ja').click()
@@ -200,7 +200,7 @@ class Kalender(unittest.TestCase):
         self.assertEqual(s.get_by_text('Termin vergeben').count(), 1)
         # Eine Meldung (hier: die Seite wusste noch nichts von den Terminen) steht unter der Patientenkarte, nicht als Spalte daneben
         s.goto(self.url + '/')
-        self.waehlen(s, '.kal-suche')
+        self.waehlen(s, '.pk-platz')
         s.locator('.kal-schon').wait_for()
         s.evaluate("document.querySelectorAll('[name=schon]').forEach(e => e.remove())")
         s.locator('.kal-schnell .kal-knoepfe button.primary').first.click()
@@ -209,7 +209,7 @@ class Kalender(unittest.TestCase):
         self.geordnet(s)
         # Einschieben auf eine vergebene Uhrzeit: erst nur mit der ausdrücklichen Wahl
         s.goto(self.url + '/vergeben')
-        self.waehlen(s, '.kal-rechts')
+        self.waehlen(s, '.pk-platz')
         s.locator('.kal-schon').wait_for()
         s.locator('[data-kal-andere] > summary').click()
         s.get_by_label('Tag', exact=True).fill('2027-01-13')
@@ -256,8 +256,8 @@ class Kalender(unittest.TestCase):
         s.get_by_role('button', name='Von Hand').click()
         for feld, wert in (('Nachname', 'Beispiel'), ('Vorname', 'Jonas'), ('Geburtsdatum', '02.03.1985')):
             s.get_by_label(feld).first.fill(wert)
-        s.locator('.kal-rechts').get_by_role('button', name=re.compile('Übernehmen')).first.click()
-        s.locator('.kal-rechts .patient-karte strong', has_text='Beispiel, Jonas').wait_for()
+        s.locator('.pk-platz').get_by_role('button', name=re.compile('Übernehmen')).first.click()
+        s.locator('.pk-platz .patient-karte strong', has_text='Beispiel, Jonas').wait_for()
         self.assertEqual(meldung.count(), 0)                   # sie gilt nicht mehr
         s.mouse.move(2, 2)
         nummer, haken = s.locator('[data-kal-handy]:visible'), s.locator('[data-kal-smsan]')
@@ -291,7 +291,7 @@ class Kalender(unittest.TestCase):
         for o in ('kalender-ausgang', 'meldungen'):
             self.leeren(o)
         s.goto(self.url + '/vergeben')
-        self.waehlen(s, '.kal-rechts', 'Probe', 'Probe, Pia')
+        self.waehlen(s, '.pk-platz', 'Probe', 'Probe, Pia')
         nummer, text = s.locator('[data-kal-handy]:visible'), s.locator('.kal-sms p')
         neutral = text.inner_text()
         nummer.press_sequentially('0160 1234567')
@@ -314,7 +314,7 @@ class Kalender(unittest.TestCase):
         # Eine andere als die hinterlegte: Warnung, Rückfrage, nichts wird ersetzt
         self.leeren('kalender-ausgang')
         s.goto(self.url + '/vergeben')
-        self.waehlen(s, '.kal-rechts')
+        self.waehlen(s, '.pk-platz')
         s.locator('.kal-sms small', has_text='Der Anlass steht nie').wait_for()
         nummer.fill('0151 99999999')
         s.locator('.kal-anders', has_text='Andere Nummer als hinterlegt: 0151 99999999 statt 0151 23456789').wait_for()
@@ -348,7 +348,7 @@ class Kalender(unittest.TestCase):
         self.assertEqual(s.locator('.kal-tag .kal-z.frei').count(), 0)
         # Bewusst einschieben: Tag und Uhrzeit stehen schon da
         s.get_by_role('link', name='Trotzdem einschieben').click()
-        self.waehlen(s, '.kal-rechts')
+        self.waehlen(s, '.pk-platz')
         self.assertEqual(s.locator('.kal-fazit strong').inner_text(), 'Di 19.01., 10:00 Uhr')
         s.locator('[data-kal-tageszeiten]', has_text='Für neue Termine gesperrt').wait_for()
         s.locator('button.kal-los').click()
@@ -374,7 +374,7 @@ class Kalender(unittest.TestCase):
     def test_7_nach_einem_fehler_bleibt_der_patient(self):
         s = self.seite()
         s.goto(self.url + '/')
-        self.waehlen(s, '.kal-suche')
+        self.waehlen(s, '.pk-platz')
         # Inzwischen sperrt jemand anderes den Tag
         t = self.browser.new_page(locale='de-DE')
         self.addCleanup(t.close)
@@ -385,7 +385,7 @@ class Kalender(unittest.TestCase):
         if s.locator('.loeschen-frage').count():
             s.locator('.loeschen-frage').get_by_role('button', name='Ja').click()
         s.locator('p.error', has_text='Für neue Termine gesperrt').wait_for()
-        s.locator('.kal-suche .patient-karte strong', has_text='Mustermann, Max').wait_for()
+        s.locator('.pk-platz .patient-karte strong', has_text='Mustermann, Max').wait_for()
         self.assertIn('Morgen', s.locator('.kal-wann strong').first.inner_text())
         t.set_viewport_size({'width': 390, 'height': 850})                      # am Handy mit langem Knopf „Mi 13.01. 08:00 eintragen“
         self.assertLessEqual(t.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0)
@@ -399,13 +399,13 @@ class Kalender(unittest.TestCase):
         s.goto(self.url + '/')
         s.evaluate(aufruf, 'a')
         s.goto(self.url + '/')
-        karte = s.locator('.kal-suche .patient-karte', has_text='Muster')
+        karte = s.locator('.pk-platz .patient-karte', has_text='Muster')
         karte.wait_for()
         s.locator('.kal-schnell .kal-knoepfe button.primary').first.click()
         s.locator('form.rueck').wait_for()
         # Vergeben: Leiste leer. Ein neuer Aufruf desselben Patienten gilt wieder
         s.goto(self.url + '/')
-        s.locator('.kal-suche input[type=search]').wait_for()
+        s.locator('.pk-platz input[type=search]').wait_for()
         self.assertEqual(karte.count(), 0)
         s.wait_for_timeout(5)
         s.evaluate(aufruf, 'b')
@@ -416,7 +416,7 @@ class Kalender(unittest.TestCase):
     def test_a_wunschzeit_und_grosse_ansicht(self):
         s = self.seite()
         s.goto(self.url + '/vergeben')
-        self.waehlen(s, '.kal-rechts', 'Probe', 'Probe, Pia')
+        self.waehlen(s, '.pk-platz', 'Probe', 'Probe, Pia')
         # „in 6 Wochen“ getippt oder angetippt: dasselbe Ziel, die nächstliegende Zeit ist schon gewählt
         s.locator('[data-kal-wtext]').fill('in 6 Wochen')
         s.locator('.kal-fazit strong', has_text='Di 23.02., 10:00 Uhr').wait_for()
@@ -446,10 +446,45 @@ class Kalender(unittest.TestCase):
             self.assertFalse(s.get_by_text(wort).first.is_visible() if s.get_by_text(wort).count() else False, wort)
         self.assertEqual(self.fehler, [])
 
+    def test_b_patientenkopf_und_knopf(self):
+        """Der Knopf zum Vergeben ist ohne Rollen zu sehen, mit und ohne Patient; die Woche zeigt den Kopf nur, wenn jemand gewählt ist."""
+        s = self.seite()
+        for breite, hoehe in ((1440, 900), (1280, 800), (1024, 768), (768, 1024), (390, 844)):
+            s.set_viewport_size({'width': breite, 'height': hoehe})
+            s.goto(self.url + '/')
+            s.evaluate('sessionStorage.clear()')
+            unten = hoehe - (s.locator('nav.mnav').bounding_box()['height'] if breite < 761 else 0)
+            for gewaehlt in (False, True):
+                wo = f'{breite} × {hoehe} {"mit" if gewaehlt else "ohne"} Patient'
+                s.goto(self.url + '/woche')
+                self.assertEqual(s.locator('.pk-platz .patient-karte:visible').count(), int(gewaehlt), wo)
+                s.goto(self.url + '/vergeben')
+                if not gewaehlt:
+                    s.locator('.pk-platz input[type=search]').wait_for()
+                else:
+                    s.locator('.pk-platz .pk-raster .pk-k:not(.leer)').first.wait_for()
+                    s.locator('.kal-sms small', has_text='Der Anlass steht nie').wait_for()
+                s.wait_for_timeout(300)
+                self.assertEqual(s.evaluate('scrollY'), 0, wo)
+                kopf, zeiten, knopf = (s.locator(x).bounding_box() for x in ('.pk-platz .patient-karte', '.kal-formular', 'button.kal-los'))
+                self.assertLess(kopf['y'] + kopf['height'], zeiten['y'], wo)
+                self.assertLessEqual(knopf['y'] + knopf['height'], unten, wo)
+                self.assertTrue(s.evaluate('''([x, y]) => !!document.elementFromPoint(x, y).closest("button.kal-los")''',
+                                           [knopf['x'] + knopf['width'] / 2, knopf['y'] + knopf['height'] / 2]), f'{wo}: Knopf verdeckt')
+                self.assertEqual(s.locator('button.kal-los small').is_visible(), breite < 1101, wo)      # schwebt er, nennt er die Zeit
+                if not gewaehlt:
+                    self.waehlen(s, '.pk-platz')
+            # Die Rückfrage steht dort, wo der Knopf war
+            if s.locator('button.kal-los[data-frage]').count():
+                s.locator('button.kal-los').click()
+                frage = s.locator('.kal-fuss .loeschen-frage').bounding_box()
+                self.assertLessEqual(frage['y'] + frage['height'], unten, wo)
+        self.assertEqual(self.fehler, [])
+
     def test_9_nach_einem_fehler_nichts_vom_vorigen_patienten(self):
         s, t = self.seite(), self.seite()
         s.goto(self.url + '/vergeben')
-        self.waehlen(s, '.kal-rechts')
+        self.waehlen(s, '.pk-platz')
         s.locator('.kal-sms small', has_text='Der Anlass steht nie').wait_for()
         nummer = s.locator('[data-kal-handy]:visible')
         nummer.fill('0151 99999999')
@@ -457,7 +492,7 @@ class Kalender(unittest.TestCase):
         s.locator('[data-kal-smsan]').uncheck()
         # In der Schnellleiste: Anlass angetippt, SMS abgewählt
         t.goto(self.url + '/')
-        self.waehlen(t, '.kal-suche')
+        self.waehlen(t, '.pk-platz')
         leiste = t.locator('.kal-dazu label:visible', has_text='SMS mit')
         leiste.locator('input').uncheck()
         # Sperrt jemand alle Tage, scheitern beide
@@ -476,8 +511,8 @@ class Kalender(unittest.TestCase):
         self.assertEqual(nummer.input_value(), '0151 99999999')
         self.assertFalse(s.locator('[data-kal-smsan]').is_checked())
         # Jemand anderes: Die Nummer des vorigen Patienten ist weg, nichts ist vorgewählt
-        s.locator('.kal-rechts .pk-weg').click()
-        self.waehlen(s, '.kal-rechts', 'Probe', 'Probe, Pia')
+        s.locator('.pk-platz .pk-weg').click()
+        self.waehlen(s, '.pk-platz', 'Probe', 'Probe, Pia')
         s.wait_for_timeout(500)
         self.assertEqual((nummer.input_value(), s.locator('.kal-stimmt').count(), s.locator('[data-kal-smsan]').is_checked()), ('', 0, False))
         # Schnellleiste: SMS bleibt abgewählt, der Anlass geht nicht auf den Nächsten über
@@ -488,8 +523,8 @@ class Kalender(unittest.TestCase):
         t.locator('.kal-dazu .vg-chip', has_text='Fieber').click()
         t.set_viewport_size({'width': 390, 'height': 850})
         self.assertLess(leiste.bounding_box()['height'], 50)                  # ein Satz, nicht vier Spalten
-        t.locator('.kal-suche .pk-weg').click()
-        self.waehlen(t, '.kal-suche', 'Probe', 'Probe, Pia')
+        t.locator('.pk-platz .pk-weg').click()
+        self.waehlen(t, '.pk-platz', 'Probe', 'Probe, Pia')
         self.assertEqual(t.locator('.kal-dazu [name="anliegen[]"]:checked').count(), 0)
         self.assertEqual(self.fehler, [])
 

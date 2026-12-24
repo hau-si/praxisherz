@@ -7,6 +7,7 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
 - **Terminarten:** „Akuttermin“ ist dabei, weitere legen Sie selbst an. Zeiten je Wochentag und Dauer stehen in den Einstellungen und sind anfangs leer.
 - **Freie Zeiten** richten sich nach Urlaub, Feiertagen und Schließungen unter Praxis → Öffnungszeiten.
 - **Tag und Woche:** Tagesliste mit dem nächsten Termintag daneben, Wochenansicht, Druck der Tagesliste (ohne Handynummern).
+- **Patient oben:** Der Patientenkopf steht wie in allen Modulen über die ganze Breite unter dem Seitenkopf; ohne Patienten ist er das Suchfeld. In der Woche erscheint er nur, wenn schon jemand gewählt ist.
 - **Schnell vergeben:** Name tippen, ein Klick auf den nächsten freien Termin. Mit „+“ auch andere Zeiten, Anlass, Rezept und AU.
 - **Wunschzeit** unter „Termin vergeben“: „in 6 Wochen“ antippen oder schreiben („in 3 Monaten“, „nach dem 15.03.“), dazu Vormittag oder Nachmittag, Wochentage oder ein Datum. Alle passenden freien
   Zeiten stehen auf einen Blick da, die nächstliegende ist gewählt. Passt nichts, steht das dabei, und das Nächstliegende erscheint ohne Vorauswahl. „Groß zeigen“ zeigt nur die freien Zeiten,
@@ -16,7 +17,7 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
 - **Zettel:** Ist ein Bondrucker zugeordnet, druckt der Haken „Zettel für den Patienten drucken“ beim Vergeben und Verlegen einen Terminzettel mit Praxis, Tag, Uhrzeit und Telefonnummer. Name, Terminart und Anlass
   stehen nicht darauf. Ob Sie Zettel möchten, merkt sich der Browser für jede angemeldete Person; die SMS ist immer vorgewählt.
 - **Termine** vergeben, verlegen, absagen, zurückholen, einschieben; „Ist da“, „Fertig“, „Nicht erschienen“ (nur vermerkt).
-- **Der nächste Anrufer:** Nach dem Vergeben ist die Schnellleiste leer, damit niemand den Termin des vorigen Patienten bekommt.
+- **Der nächste Anrufer:** Nach dem Vergeben ist oben niemand mehr gewählt, damit niemand den Termin des vorigen Patienten bekommt.
 - **Tag für neue Termine sperren**, zum Beispiel wenn der Arzt ausfällt: Vergebene Termine bleiben, bewusst einschieben geht weiter, ein Klick hebt die Sperre auf.
   „Allen absagen“ sperrt den Tag gleich mit (Haken vorgewählt), „Rückgängig“ nimmt beides zurück. Die Sperre gilt nur in diesem Kalender, nicht für die Öffnungszeiten.
 - **Online buchen:** Patienten nehmen auf der Homepage selbst einen Akuttermin und sagen ihn über den Link in der SMS ab. Vorgabe aus, zuerst nur Akuttermine. Alle anderen Termine laufen dort weiter über den Link der Praxis (Kachel „Andere Termine“). Ein Teil der freien Zeiten geht online

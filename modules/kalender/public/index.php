@@ -142,7 +142,7 @@ try {
         '/angaben' => VergebenAnsicht::aendern($t),
         default => EinstAnsicht::seite($k, $g('art')),
     };
-    $inhalt = $rueck . $meldung . ($rel === '/' ? Ansicht::zumAnliegen($k, $zahl('id')) : '') . $inhalt;
+    $inhalt = $rueck . $meldung . VergebenAnsicht::patientKopf($rel, $t ?? []) . ($rel === '/' ? Ansicht::zumAnliegen($k, $zahl('id')) : '') . $inhalt;
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     echo $k->rahmen('Kalender', Ansicht::kopfzeile($rel) . $inhalt, ['kopf' => Ansicht::kopf(), 'roh' => true]);

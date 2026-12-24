@@ -2,15 +2,24 @@
 declare(strict_types=1);
 namespace PraxisherzKalender;
 
-/** Termin vergeben, verlegen und die Angaben dazu ändern. Der Patient kommt aus der Karte rechts (Praxisherz.patientWahl) und gilt im Tab. */
+/** Termin vergeben, verlegen und die Angaben dazu ändern. Der Patient steht im Kopf der Seite (pk-platz, Praxisherz.patientWahl) und gilt im Tab. */
 final class VergebenAnsicht extends Ansicht {
     private const HAELFTEN = ['' => 'egal', 'vm' => 'vormittags', 'nm' => 'nachmittags'];
 
     // ---- Bausteine --------------------------------------------------------------------------------------------------
 
+    /**
+     * Patientenkopf der Seite: überall gleich breit direkt unter dem Seitenkopf. „Tag“ und „Termin vergeben“ zeigen ohne Patienten die leere Karte zum Suchen,
+     * „Woche“ nur einen schon gewählten (dort sucht niemand). $t = Termin, wenn der Patient feststeht (verlegen, Angaben ändern).
+     */
+    public static function patientKopf(string $route, array $t = []): string {
+        if ($t) return '<div class="pk-platz">' . self::patient($t) . '</div>';
+        return in_array($route, ['/', '/woche'], true) && self::mitZeiten() ? '<div class="pk-platz' . ($route === '/woche' ? ' kal-nur-mit' : '') . '">' . self::patientPlatz() . '</div>' : '';
+    }
+
     /** Platz für die Patientenkarte; außerhalb des Formulars, weil die Eingabe von Hand selbst eines ist. */
     public static function patientPlatz(): string {
-        return '<div data-kal-patient data-csrf="' . self::h(self::$csrf) . '" data-ziel="' . self::a('/patient') . '"><noscript><p class="error">Zum Wählen des Patienten bitte JavaScript einschalten.</p></noscript></div>';
+        return '<div data-kal-patient class="pk-gleich" data-csrf="' . self::h(self::$csrf) . '" data-ziel="' . self::a('/patient') . '"></div><noscript><p class="error">Zum Wählen des Patienten bitte JavaScript einschalten.</p></noscript>';
     }
     public static function patientFelder(): string {
         $o = '';
@@ -135,10 +144,10 @@ final class VergebenAnsicht extends Ansicht {
         $sms = $k->nachrichtenBereit()['sms'];
         $o .= self::zeiten($kennung, Oeffnung::paket($k), $beginn, 0, $trotz) . '<div class="kal-schritt"><h2>Worum geht es?</h2></div>' . ($v && $v['au'] ? '<p class="kal-au-bitte">' . self::ico('info') . 'AU gewünscht. Bitte erfragen, ab wann und wie viele Tage.</p>' : '') . self::angaben($kennung, $v ? ['anlass' => $v['anlass'], 'rezept' => $v['rezept']] : []);
         $handy = '<label>Handynummer <small class="muted">freiwillig</small><input name="handy" type="tel" maxlength="30" autocomplete="off" form="kal-form" data-kal-handy' . ($v && $v['handy'] !== '' ? ' value="' . self::h(self::nr($v['handy'])) . '" data-wieder' : '') . '></label><div data-kal-nummer></div>';
-        return '<div class="kal-zwei">' . self::form('vergeben', ['terminart' => $kennung, 'kennung' => bin2hex(random_bytes(16)), 'von_seite' => 'vergeben'] + ($v ? ['vorgang' => $vorgang] : []), self::patientFelder() . $o, 'card kal-formular', ' id="kal-form" data-kal-form')
-            . '<div class="kal-rechts">' . ($v ? self::patientFest($v['patient']) : self::patientPlatz()) . '<section class="card"><h2>Termin</h2>' . self::wann($art) . $handy
+        return '<div class="pk-platz">' . ($v ? self::patientFest($v['patient']) : self::patientPlatz()) . '</div><div class="kal-zwei">' . self::form('vergeben', ['terminart' => $kennung, 'kennung' => bin2hex(random_bytes(16)), 'von_seite' => 'vergeben'] + ($v ? ['vorgang' => $vorgang] : []), self::patientFelder() . $o, 'card kal-formular', ' id="kal-form" data-kal-form')
+            . '<div class="kal-rechts"><section class="card"><h2>Termin</h2>' . self::wann($art) . $handy
             . ($sms ? self::smsKasten(self::smsText($k, $art, [], 'neu', false), '', '<label class="check"><input type="checkbox" name="sms" value="1" form="kal-form" data-kal-smsan disabled> SMS schicken</label>') : '') . '<div data-kal-meldungen></div>' . self::zettel($k)
-            . '<button class="primary mit-icon kal-los" form="kal-form">' . self::ico('haken') . 'Termin vergeben</button></section></div></div>';
+            . '</section><div class="kal-fuss"><button class="primary mit-icon kal-los" form="kal-form">' . self::ico('haken') . '<span>Termin vergeben<small data-kal-wann></small></span></button></div></div></div>';
     }
 
     /** Patient aus dem Anliegen: steht fest. Wer jemand anderen braucht, wählt ihn im Telefon. */
@@ -160,14 +169,14 @@ final class VergebenAnsicht extends Ansicht {
             . self::nummerHinweis($sms, ' form="kal-form"');
         elseif ($sms) $kasten = '<p class="muted">Keine SMS möglich: ' . self::h($sms['grund']) . ' <a href="' . self::a('/angaben?id=' . $t['id']) . '">Nummer eintragen</a></p>';
         return '<div class="kal-zwei">' . self::form('verlegen', ['id' => $t['id'], 'fassung' => $t['fassung'], 'von_seite' => 'verlegen'], '<p class="kal-bisher">Bisher <strong>' . Zeit::kurz($t['tag']) . ', ' . $t['uhr'] . ' Uhr</strong>. Der alte Termin wird erst frei, wenn der neue steht.</p>' . self::zeiten($t['terminart'], Oeffnung::paket($k), $beginn, $t['id'], $trotz), 'card kal-formular', ' id="kal-form" data-kal-form="ohne"')
-            . '<div class="kal-rechts">' . self::patient($t) . '<section class="card"><h2>Neue Zeit</h2>' . self::wann($art) . $kasten . self::zettel($k) . '<button class="primary mit-icon kal-los" form="kal-form"' . ($sms && $sms['grund'] === '' && ($f = self::nummerFrage($sms)) !== '' ? ' data-kal-frage="' . self::h($f) . '"' : '') . '>' . self::ico('haken') . 'Termin verlegen</button><p><a href="' . self::a('/?tag=' . $t['tag'] . '&id=' . $t['id']) . '">Abbrechen</a></p></section></div></div>';
+            . '<div class="kal-rechts"><section class="card"><h2>Neue Zeit</h2>' . self::wann($art) . $kasten . self::zettel($k) . '</section><div class="kal-fuss"><button class="primary mit-icon kal-los" form="kal-form"' . ($sms && $sms['grund'] === '' && ($f = self::nummerFrage($sms)) !== '' ? ' data-kal-frage="' . self::h($f) . '"' : '') . '>' . self::ico('haken') . '<span>Termin verlegen<small data-kal-wann></small></span></button><p><a href="' . self::a('/?tag=' . $t['tag'] . '&id=' . $t['id']) . '">Abbrechen</a></p></div></div></div>';
     }
 
     public static function aendern(array $t): string {
         $art = (array)Terminarten::eine($t['terminart']);
         return '<div class="kal-zwei">' . self::form('angaben', ['id' => $t['id'], 'fassung' => $t['fassung'], 'von_seite' => 'angaben'], '<div class="kal-schritt"><h2>Worum geht es?</h2></div>' . self::angaben($t['terminart'], $t), 'card kal-formular', ' id="kal-form"')
-            . '<div class="kal-rechts">' . self::patient($t) . '<section class="card"><h2>Termin</h2>' . str_replace(['data-kal-wann', 'Bitte eine Zeit wählen'], ['', Zeit::kurz($t['tag']) . ', ' . $t['uhr'] . ' Uhr'], self::wann($art))
-            . '<label>Handynummer <small class="muted">freiwillig, für die SMS</small><input name="handy" type="tel" maxlength="30" autocomplete="off" form="kal-form" value="' . self::h(self::nr($t['handy'])) . '" data-kal-handy></label><div data-kal-nummer data-termin="' . $t['id'] . '" data-csrf="' . self::h(self::$csrf) . '" data-ziel="' . self::a('/patient') . '"></div><button class="primary mit-icon kal-los" form="kal-form">' . self::ico('haken') . 'Speichern</button><p><a href="' . self::a('/?tag=' . $t['tag'] . '&id=' . $t['id']) . '">Abbrechen</a></p></section></div></div>';
+            . '<div class="kal-rechts"><section class="card"><h2>Termin</h2>' . str_replace(['data-kal-wann', 'Bitte eine Zeit wählen'], ['', Zeit::kurz($t['tag']) . ', ' . $t['uhr'] . ' Uhr'], self::wann($art))
+            . '<label>Handynummer <small class="muted">freiwillig, für die SMS</small><input name="handy" type="tel" maxlength="30" autocomplete="off" form="kal-form" value="' . self::h(self::nr($t['handy'])) . '" data-kal-handy></label><div data-kal-nummer data-termin="' . $t['id'] . '" data-csrf="' . self::h(self::$csrf) . '" data-ziel="' . self::a('/patient') . '"></div></section><div class="kal-fuss"><button class="primary mit-icon kal-los" form="kal-form">' . self::ico('haken') . 'Speichern</button><p><a href="' . self::a('/?tag=' . $t['tag'] . '&id=' . $t['id']) . '">Abbrechen</a></p></div></div></div>';
     }
 
     /**
