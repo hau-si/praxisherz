@@ -334,6 +334,7 @@ vorlagen=/opt/praxisherz/core/current/installer/vorlagen
 install -m 0644 "$vorlagen/tmpfiles-praxisherz.conf" /etc/tmpfiles.d/praxisherz.conf
 if [ -n "$nosystemd" ]; then
   install -d -m 0755 -o root -g root /run/praxisherz; install -d -m 0750 -o ph-core -g www-data /run/praxisherz/core
+  install -d -m 0755 -o ph-core -g www-data /run/praxisherz/core/notruf
   install -d -m 0700 -o ph-core -g ph-core /run/praxisherz/probelesen
 else
   systemd-tmpfiles --create /etc/tmpfiles.d/praxisherz.conf

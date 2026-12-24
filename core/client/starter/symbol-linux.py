@@ -8,6 +8,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -62,6 +63,7 @@ class Symbol:
         self.fenster = None    # Fenster „Praxisherz“ (Klasse Telefon)
         self.neustart = False
         self.ton = None        # Telefon im Agent (Klasse Ton)
+        self.notruf = None     # Notfallruf (Klasse Notruf)
         self.ordner = tempfile.mkdtemp(prefix='praxisherz-symbol-')
         self.bilder = []
         for i, farbe in enumerate(FARBEN):
@@ -138,6 +140,11 @@ class Symbol:
             f = z.get('Farbe') or 0
             self.eintrag('%s %s: %s' % (PUNKT[f if 0 <= f < len(PUNKT) else 3], z.get('Titel', ''), z.get('Wert', '')), menue=menue)
         kurz = a.get('Kurz') or {'Text': a.get('Kopf') or '', 'Zeilen': []}
+        n = self.notruf.v if self.notruf else {}
+        if n.get('An'):     # ganz oben: wer Hilfe braucht, sucht nicht
+            self.eintrag('Notfall: ' + (n.get('Raum') or 'Hilfe rufen'), lambda: self.notruf.tun('laut'))
+            self.eintrag('Leise Hilfe rufen', lambda: self.notruf.tun('leise'))
+            self.menue.append(Gtk.SeparatorMenuItem())
         self.eintrag('Praxisherz – ' + (kurz.get('Text') or ''))
         for z in kurz.get('Zeilen') or []:
             zeile(z)
@@ -1587,6 +1594,206 @@ class Anruf:
                 self.praxisherz(self.wahl)
 
 
+# ---- Notfallruf (notruf.go) ----------------------------------------------------------------------------------------------------------
+class Notruf:
+    """Läuft ein Ruf, steht er in notruf.json (vom Agent, alle 2 Sekunden). Was zu sehen ist, sagt „--notruf“ als fertige Teile mit Lage und
+    Farbe: großes Fenster mit Ton (Notfall), kleines rechts unten (leise, Probealarm, eigener Ruf), grüner Punkt (eigener leiser Ruf). Die
+    Fenster nehmen der laufenden Arbeit nicht die Tastatur und liegen auch über dem Sichtschutz."""
+
+    SPIELER = ('pw-play', 'paplay', 'aplay')
+
+    def __init__(self, schutz, anruf=None):
+        self.schutz, self.anruf = schutz, anruf
+        self.v = {}
+        self.roh, self.runde, self.nach = None, 0, 0.0
+        self.fenster, self.bild = {}, {}     # gross | klein | punkt
+        self.gemeldet = set()                # diese Rufe weiß der Server schon als gezeigt
+        self.war_gesperrt = False
+        self.laeuft = False
+        self.klang, self.spieler = None, None
+        self.stile = {}
+
+    def tick(self):
+        try:
+            with open(os.path.join(DATEN, 'notruf.json'), 'rb') as f:
+                roh = f.read(262144)
+        except OSError:
+            roh = b''
+        self.runde += 1
+        laufend = b'"id"' in roh or time.monotonic() < self.nach
+        if roh != self.roh or (laufend and self.runde % 2 == 0):     # Uhr und Ende des Rufs: jede Sekunde nachsehen
+            self.roh = roh
+            _, text = lauf(['--notruf'], frist=10)
+            self.zeigen(self.lesen(text))
+        self.spielen()
+        return True
+
+    @staticmethod
+    def lesen(text):
+        try:
+            v = json.loads(text or '{}')
+        except ValueError:
+            v = {}
+        return v if isinstance(v, dict) else {}
+
+    def tun(self, aktion):
+        """Klick: Der Ruf selbst wartet nie auf einen anderen Auftrag."""
+        if self.laeuft and aktion not in ('laut', 'leise'):
+            return
+        self.laeuft = True
+
+        def fertig(_code, text):
+            self.laeuft = False
+            self.nach = time.monotonic() + 62     # Antwort, Fehler und „Rückgängig“ laufen ab
+            v = self.lesen(text)
+            if v:
+                self.zeigen(v)
+            else:
+                hinweis('Notfallruf', 'Der Auftrag ging nicht hinaus. Bitte laut rufen, im Notfall 112 wählen.')
+            return False
+        im_hintergrund(['--notruf', 'tun', aktion], fertig)
+
+    def zeigen(self, v):
+        self.v = v
+        self.flaeche('gross', v.get('Gross'))
+        self.flaeche('klein', v.get('Klein'))
+        self.flaeche('punkt', {'B': 16, 'H': 16, 'Teile': [
+            {'Art': 'punkt', 'X': 1, 'Y': 1, 'W': 14, 'H': 14, 'Farbe': 0x2e9a6b},
+            {'Art': 'text', 'X': 0, 'Y': 0, 'W': 16, 'H': 16, 'Aktion': v['Punkt']}]} if v.get('Punkt') else None)
+        zeigt = v.get('Zeigt') or []
+        if zeigt and self.war_gesperrt and not self.gesperrt():     # jetzt ist der Ruf auch zu sehen
+            self.war_gesperrt, self.gemeldet = False, set()
+        neu = [i for i in zeigt if i not in self.gemeldet]
+        self.gemeldet &= set(zeigt)
+        if neu:
+            self.gemeldet |= set(neu)
+            self.war_gesperrt = self.gesperrt()
+            im_hintergrund(['--notruf', 'gezeigt', '1' if self.war_gesperrt else '0', *neu], lambda code, _t: self.gemeldet.difference_update(neu if code else ()) and False)
+            if v.get('Probe') and not v.get('Ton'):
+                self.abspielen('kurz')
+        self.spielen()
+
+    @staticmethod
+    def gesperrt():
+        """Bildschirm gesperrt: Der Ruf ist nur zu hören."""
+        try:
+            r = subprocess.run(['loginctl', 'show-session', os.environ.get('XDG_SESSION_ID', 'self'), '-p', 'LockedHint', '--value'], capture_output=True, text=True, timeout=3)
+            return r.stdout.strip() == 'yes'
+        except (OSError, subprocess.SubprocessError):
+            return False
+
+    # ---- Ton ----
+    def spielen(self):
+        if self.v.get('Ton'):
+            if self.spieler is None or self.spieler.poll() is not None:
+                self.abspielen('lang')
+        elif self.spieler is not None and self.spieler.args[-1].endswith('lang.wav'):
+            if self.spieler.poll() is None:
+                self.spieler.terminate()
+                self.spieler.wait()
+            self.spieler = None
+
+    def abspielen(self, was):
+        if self.klang is None:
+            self.klang = self.lesen(lauf(['--notruf', 'klang'], frist=10)[1])
+        programm = next((p for p in map(shutil.which, self.SPIELER) if p), None)
+        try:
+            self.spieler = subprocess.Popen([programm, self.klang[was]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except (OSError, KeyError, TypeError):
+            Gdk.beep()
+
+    # ---- Fenster ----
+    def flaeche(self, wo, inhalt):
+        eltern = self.schutz.fenster[0] if self.schutz.fenster else None     # über dem Sichtschutz, auch wenn er später kommt
+        bild = json.dumps([inhalt, id(eltern)])
+        f = self.fenster.get(wo)
+        if bild == self.bild.get(wo):
+            if f is not None and f.get_window():
+                f.get_window().raise_()
+            return
+        self.bild[wo] = bild
+        if f is not None and (inhalt is None or f.eltern is not eltern):
+            f.destroy()
+            f = self.fenster[wo] = None
+        if inhalt is None:
+            return
+        if f is None:
+            f = self.fenster[wo] = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+            f.eltern = eltern
+            f.set_title('Notfallruf – Praxisherz')
+            f.set_decorated(False)
+            f.set_keep_above(True)
+            f.set_accept_focus(False)
+            f.set_focus_on_map(False)
+            f.set_skip_taskbar_hint(True)
+            f.set_resizable(False)
+            f.stick()
+            if eltern is not None:
+                f.set_transient_for(eltern)
+            f.connect('delete-event', lambda *_: True)
+        for kind in f.get_children():
+            f.remove(kind)
+        f.get_style_context().add_class('ph-n-' + wo)
+        f.add(self.malen(wo, inhalt['Teile']))
+        b, h = math.ceil(inhalt['B']), math.ceil(inhalt['H'])
+        f.set_size_request(b, h)
+        f.resize(b, h)
+        anzeige = Gdk.Display.get_default()
+        monitor = anzeige.get_primary_monitor() or anzeige.get_monitor(0)
+        if monitor:
+            a, g = monitor.get_workarea(), monitor.get_geometry()
+            if wo == 'gross':
+                f.move(g.x + (g.width - b) // 2, g.y + max(0, (g.height - h) // 2))
+            else:
+                rand, unten = (4 if wo == 'punkt' else 12), a.y + a.height
+                if wo == 'klein' and self.anruf and self.anruf.fenster:     # das Fenster „Anruf“ bleibt sichtbar
+                    unten -= self.anruf.fenster.get_size()[1] + 12
+                f.move(a.x + a.width - b - rand, max(a.y, unten - h - rand))
+        f.show_all()
+        if f.get_window():
+            f.get_window().raise_()
+
+    def malen(self, wo, teile):
+        stil, flaeche = ['.ph-n-%s { background-color: #ffffff; }' % wo], Gtk.Layout()     # Layout: feste Größe, auch wenn ein Text länger ist
+        flaeche.get_style_context().add_class('ph-n-' + wo)
+        for i, t in enumerate(teile):
+            klasse, farbe = 'ph-n-%s-%d' % (wo, i), '#%06x' % (t.get('Farbe') or 0)
+            b, h, art = max(1, round(t['W'])), max(1, round(t['H'])), t['Art']
+            if art == 'text':
+                m = Gtk.Label()
+                m.set_text(t.get('Text') or '')
+                m.set_xalign({'mitte': .5, 'rechts': 1}.get(t.get('Lage'), 0))
+                m.set_max_width_chars(1)
+                if t.get('Umbruch'):
+                    m.set_line_wrap(True)
+                else:
+                    m.set_ellipsize(3)
+                stil.append('.%s { color: %s; font-size: %dpx; font-weight: %d; }' % (klasse, farbe, round(t.get('Gr') or 12), 700 if t.get('Fett') else 400))
+                m.get_style_context().add_class(klasse)
+                if t.get('Aktion'):
+                    k = Gtk.Button()
+                    k.add(m)
+                    k.connect('clicked', lambda _k, a=t['Aktion']: self.tun(a))
+                    k.get_style_context().add_class('ph-n-knopf')
+                    m = k
+            else:
+                m = Gtk.EventBox()
+                rund = t['W'] / 2 if art == 'punkt' else t.get('Rund') or 0
+                stil.append('.%s { background-color: %s; border-radius: %dpx; %s}' % (
+                    klasse, '#ffffff' if art == 'rahmen' else farbe, round(rund), 'border: 1px solid %s; ' % farbe if art == 'rahmen' else ''))
+                m.get_style_context().add_class(klasse)
+            m.set_size_request(b, h)
+            flaeche.put(m, round(t['X']), round(t['Y']))
+        stil.append('.ph-n-knopf { background: none; border: none; box-shadow: none; padding: 0; min-width: 0; min-height: 0; border-radius: 10px; }'
+                    ' .ph-n-knopf:hover { background-color: rgba(29, 59, 54, 0.14); }')
+        alt, self.stile[wo] = self.stile.get(wo), Gtk.CssProvider()
+        self.stile[wo].load_from_data(''.join(stil).encode())
+        if alt is not None:
+            Gtk.StyleContext.remove_provider_for_screen(Gdk.Screen.get_default(), alt)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.stile[wo], Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        return flaeche
+
+
 def main():
     if not PROG:
         sys.exit('Aufruf nur über „praxisherz-starter --tray“.')
@@ -1596,11 +1803,14 @@ def main():
     schutz.beim_oeffnen = symbol.fenster.schliessen
     ton = symbol.ton = Ton(lambda: (anruf.tick(), symbol.fenster.fenster is not None and symbol.fenster.fusszeile()))
     anruf = Anruf(ton)
+    notruf = symbol.notruf = Notruf(schutz, anruf)
+    notruf.tick()
     symbol.aktualisieren()
     if not symbol.neustart:
         schutz.tick()
         GLib.timeout_add_seconds(5, symbol.aktualisieren)
         GLib.timeout_add(500, schutz.tick)
+        GLib.timeout_add(500, notruf.tick)
         GLib.timeout_add(500, ton.tick)
         GLib.timeout_add(1000, anruf.tick)
         Gtk.main()

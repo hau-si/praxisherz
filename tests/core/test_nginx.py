@@ -37,6 +37,46 @@ def block(conf: str, start: str) -> str:
     return conf[i:conf.index('\n    }', i)]
 
 
+def fcgi(tmp, antwort):
+    """Kleiner FastCGI-Ersatz für Basis und Modul am Socket <tmp>/f.sock: antwort(params) liefert Kopf und Inhalt."""
+    class Fcgi(socketserver.StreamRequestHandler):
+        def handle(self):
+            param, ende = b'', False
+            while not ende:
+                k = self.rfile.read(8)
+                if len(k) < 8:
+                    return
+                art, laenge, rest = k[1], int.from_bytes(k[4:6], 'big'), k[6]
+                inhalt = self.rfile.read(laenge)
+                self.rfile.read(rest)
+                if art == 4:
+                    param += inhalt
+                ende = art == 5 and laenge == 0
+            p, i = {}, 0
+            while i < len(param):
+                teile = []
+                for _ in range(2):
+                    n = param[i]
+                    if n & 128:
+                        n = int.from_bytes(param[i:i + 4], 'big') & 0x7fffffff
+                        i += 3
+                    i += 1
+                    teile.append(n)
+                name = param[i:i + teile[0]].decode()
+                p[name] = param[i + teile[0]:i + sum(teile)].decode()
+                i += sum(teile)
+            out = antwort(p)
+            self.wfile.write(b'\x01\x06\x00\x01' + len(out).to_bytes(2, 'big') + b'\0\0' + out + b'\x01\x03\x00\x01\x00\x08\0\0' + bytes(8))
+
+    class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+        daemon_threads = True
+    f = Server(f'{tmp}/f.sock', Fcgi)
+    os.chmod(tmp, 0o755)
+    os.chmod(f'{tmp}/f.sock', 0o777)
+    threading.Thread(target=f.serve_forever, daemon=True).start()
+    return f
+
+
 class Vorlage(unittest.TestCase):
     def setUp(self):
         self.conf = nginx.render(HOSTS, registry())
@@ -318,52 +358,19 @@ class AgentTelefonEcht(unittest.TestCase):
                 port = s.getsockname()[1]
             gesehen = []
 
-            class Fcgi(socketserver.StreamRequestHandler):
-                def handle(self):
-                    param, ende = b'', False
-                    while not ende:
-                        k = self.rfile.read(8)
-                        if len(k) < 8:
-                            return
-                        art, laenge, rest = k[1], int.from_bytes(k[4:6], 'big'), k[6]
-                        inhalt = self.rfile.read(laenge)
-                        self.rfile.read(rest)
-                        if art == 4:
-                            param += inhalt
-                        ende = art == 5 and laenge == 0
-                    p, i = {}, 0
-                    while i < len(param):
-                        teile = []
-                        for _ in range(2):
-                            n = param[i]
-                            if n & 128:
-                                n = int.from_bytes(param[i:i + 4], 'big') & 0x7fffffff
-                                i += 3
-                            i += 1
-                            teile.append(n)
-                        name = param[i:i + teile[0]].decode()
-                        p[name] = param[i + teile[0]:i + sum(teile)].decode()
-                        i += sum(teile)
-                    gesehen.append(p)
-                    if p['REQUEST_URI'].startswith('/_agent-pruefen/'):
-                        gut = p.get('PRAXISHERZ_AGENT_ZERT', '') and p.get('HTTP_AUTHORIZATION') == 'Bearer gut'
-                        out = b'Status: 204\r\nX-Praxisherz-Arbeitsplatz: PLATZ\r\n\r\n' if gut else b'Status: 403\r\n\r\n'
-                    else:
-                        out = b'Status: 200\r\nContent-Type: application/json\r\n\r\n{"ok":true}'
-                    self.wfile.write(b'\x01\x06\x00\x01' + len(out).to_bytes(2, 'big') + b'\0\0' + out + b'\x01\x03\x00\x01\x00\x08\0\0' + bytes(8))
-
-            class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
-                daemon_threads = True
+            def antwort(p):
+                gesehen.append(p)
+                if not p['REQUEST_URI'].startswith('/_agent-pruefen/'):
+                    return b'Status: 200\r\nContent-Type: application/json\r\n\r\n{"ok":true}'
+                gut = p.get('PRAXISHERZ_AGENT_ZERT', '') and p.get('HTTP_AUTHORIZATION') == 'Bearer gut'
+                return b'Status: 204\r\nX-Praxisherz-Arbeitsplatz: PLATZ\r\n\r\n' if gut else b'Status: 403\r\n\r\n'
             conf = nginx.render(HOSTS, manifest.check_all(ROOT / 'modules'), pq=False).replace(nginx.CA_DIR + '/', tmp + '/')
             conf = re.sub(r'unix:/run/[a-z/-]+\.sock', f'unix:{tmp}/f.sock', re.sub(r'\n\s*listen \[::\]:[^\n]*', '', conf))
             conf = 'server {' + conf.split('# Agents mit eigenem Zertifikat', 1)[1].split('server {', 1)[1].replace('listen 8444', f'listen 127.0.0.1:{port}')
             (t / 'site.conf').write_text(conf.replace('include fastcgi_params;', 'include /etc/nginx/fastcgi_params;'))
             (t / 'nginx.conf').write_text(f'daemon off; pid {tmp}/nginx.pid; error_log stderr; events {{}} http {{ access_log off; client_body_temp_path {tmp}; '
                                           f'fastcgi_temp_path {tmp}; proxy_temp_path {tmp}; include {tmp}/site.conf; }}\n')
-            f = Server(f'{tmp}/f.sock', Fcgi)
-            os.chmod(tmp, 0o755)
-            os.chmod(f'{tmp}/f.sock', 0o777)
-            threading.Thread(target=f.serve_forever, daemon=True).start()
+            f = fcgi(tmp, antwort)
             n = subprocess.Popen(['/usr/sbin/nginx', '-p', tmp, '-c', f'{tmp}/nginx.conf'], stderr=subprocess.PIPE, text=True)
             try:
                 for _ in range(50):
@@ -390,6 +397,60 @@ class AgentTelefonEcht(unittest.TestCase):
                 self.assertEqual(ruf('/agent/telefon/ws', zert=False), '403')
                 self.assertEqual(ruf('/agent/telefon/ws'), '502')                   # erlaubt; die Anlage läuft hier nicht
                 self.assertEqual(gesehen[-1]['REQUEST_URI'], '/_agent-pruefen/telefon-ws')
+            finally:
+                n.terminate()
+                n.communicate()
+                f.shutdown()
+                f.server_close()
+
+
+@unittest.skipUnless(Path('/usr/sbin/nginx').exists() and Path('/etc/nginx/fastcgi_params').exists(), 'nginx nicht installiert')
+class NotrufStandEcht(unittest.TestCase):
+    """Stand des Notfallrufs mit echtem nginx: kommt aus der Datei, ohne die Basis; nur ohne Datei antwortet sie (und legt sie im Betrieb neu an)."""
+
+    def test_datei_ohne_php(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            subprocess.run(['openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes', '-keyout', f'{tmp}/server.key',
+                            '-out', f'{tmp}/server.crt', '-days', '1', '-subj', '/CN=praxisherz.example.org'], check=True, capture_output=True)
+            with socket.socket() as s:
+                s.bind(('127.0.0.1', 0))
+                port = s.getsockname()[1]
+            gesehen = []
+
+            def antwort(p):
+                gesehen.append(p['REQUEST_URI'])
+                return b'Status: 200\r\nContent-Type: text/plain\r\n\r\nPHP'
+            conf = nginx.render(HOSTS, {'modules': []}, pq=False).replace(nginx.CA_DIR + '/', tmp + '/').replace(nginx.NOTRUF_ORDNER, tmp + '/notruf')
+            conf = re.sub(r'unix:/run/[a-z/-]+\.sock', f'unix:{tmp}/f.sock', re.sub(r'\n\s*listen \[::\]:[^\n]*', '', conf)).replace('    http2 on;\n', '')
+            conf = conf.split('# Agents mit eigenem Zertifikat', 1)[0]
+            conf = conf[:conf.index('# Port 80:')] + '\nserver {\n    listen ' + f'127.0.0.1:{port} ssl;' + conf.split('    listen 443 ssl;', 1)[1]
+            (t / 'site.conf').write_text(conf.replace('include fastcgi_params;', 'include /etc/nginx/fastcgi_params;'))
+            (t / 'nginx.conf').write_text(f'daemon off; pid {tmp}/nginx.pid; error_log stderr; events {{}} http {{ access_log off; client_body_temp_path {tmp}; '
+                                          f'fastcgi_temp_path {tmp}; proxy_temp_path {tmp}; include {tmp}/site.conf; }}\n')
+            schluessel = '0123456789abcdef' * 2
+            (t / 'notruf').mkdir(mode=0o755)
+            (t / 'notruf' / schluessel).write_text('a1b2c3')
+            f = fcgi(tmp, antwort)
+            n = subprocess.Popen(['/usr/sbin/nginx', '-p', tmp, '-c', f'{tmp}/nginx.conf'], stderr=subprocess.PIPE, text=True)
+            try:
+                for _ in range(50):
+                    with socket.socket() as s:
+                        if s.connect_ex(('127.0.0.1', port)) == 0:
+                            break
+                    time.sleep(0.1)
+
+                def ruf(pfad, *mehr):
+                    return subprocess.run(['curl', '-sk', '--noproxy', '*', '--max-time', '5', '--resolve', f'praxisherz.example.org:{port}:127.0.0.1', '-i', *mehr,
+                                           f'https://praxisherz.example.org:{port}{pfad}'], capture_output=True, text=True).stdout
+                a = ruf('/notruf-stand/' + schluessel)
+                self.assertTrue(a.startswith('HTTP/1.1 200') and a.endswith('a1b2c3'), a)
+                self.assertIn('Cache-Control: no-store', a)
+                self.assertEqual(gesehen, [], 'die Basis wird nicht gefragt')
+                self.assertTrue(ruf('/notruf-stand/' + 'f' * 32).endswith('PHP'))
+                self.assertEqual(gesehen, ['/notruf-stand/' + 'f' * 32])
+                self.assertNotIn('a1b2c3', ruf('/notruf-stand/' + schluessel, '-X', 'POST'))
+                self.assertNotIn('a1b2c3', ruf('/notruf-stand/'))
             finally:
                 n.terminate()
                 n.communicate()

@@ -112,7 +112,11 @@ func schutzTakt() {
 	}
 	f.eingabe.Ablauf(time.Now())
 	f.aktion.Ablauf(time.Now())
-	pSetWindowPos.Call(f.hwnd, ^uintptr(0), uintptr(f.x), uintptr(f.y), uintptr(f.w), uintptr(f.h), 0x0010) // HWND_TOPMOST, SWP_NOACTIVATE
+	oben := ^uintptr(0) // HWND_TOPMOST
+	if n := notrufUnterstes(); n != 0 {
+		oben = n // ein Notfallruf liegt über dem Sichtschutz
+	}
+	pSetWindowPos.Call(f.hwnd, oben, uintptr(f.x), uintptr(f.y), uintptr(f.w), uintptr(f.h), 0x0010) // SWP_NOACTIVATE
 	f.vordergrund()
 	f.neuZeichnen()
 }

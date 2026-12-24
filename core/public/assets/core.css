@@ -2139,3 +2139,73 @@ a.pu-z:hover, a.pu-z:focus-visible { background: var(--gruen-1); }
 .ap-frage { padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; } .ap-frage p { margin: 0 0 6px; overflow-wrap: anywhere; } .ap-frage p:last-child { margin: 0; }
 .ap-gruppe .ap-titel { overflow-wrap: anywhere; } .ap-gruppe > summary .muted { font-weight: 400; } .ap-gruppe pre { margin: 0 0 8px; font-family: inherit; font-size: 14px; overflow-wrap: anywhere; }
 .ap-zeit { margin: 10px 0 4px; font-weight: 650; }
+
+/* ---- Notfallruf (Notruf.php, letzter Block in core.js) ---- */
+.nf-knoepfe { display: flex; gap: 8px; flex: none; } .nf-knoepfe.ruft { display: none; } aside.side:has(> .nf-knoepfe) { gap: 10px; }
+@media (min-width: 761px) { aside.side:has(> .nf-knoepfe) .side-kopf { gap: 10px; } }
+@media (pointer: fine) { aside.side:has(> .nf-knoepfe) [data-menu-ansicht=einrichtung] a:not(.menu-zurueck) { padding-top: 2px; padding-bottom: 2px; } }
+.nf-knoepfe button { position: relative; overflow: hidden; margin: 0; min-height: 48px; border-radius: 12px; display: flex; align-items: center; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.nf-knoepfe button > * { position: relative; pointer-events: none; } .nf-knoepfe .ico { width: 24px; height: 24px; flex: none; }
+.nf-rot { flex: 1; min-width: 0; gap: 9px; padding: 0 11px; border: 0; background: var(--rot-8); color: var(--weiss); text-align: left; } .nf-rot:hover, .nf-rot:focus-visible { background: var(--rot-9); }
+.nf-rot strong { display: block; font-size: 16px; line-height: 1.25; } .nf-rot small { display: block; font-size: 12px; font-weight: 500; color: inherit; white-space: nowrap; }
+.nf-knoepfe .nf-leise { flex: none; width: 58px; padding: 0; flex-direction: column; justify-content: center; gap: 2px; border: 1px solid var(--grau-6); background: var(--weiss); color: var(--grau-10); } .nf-leise small { font-size: 12px; font-weight: 700; line-height: 1.2; color: inherit; }
+.nf-knoepfe button::before { content: ""; position: absolute; inset: 0; transform: scaleX(0); transform-origin: left; background: var(--rot-11); } .nf-knoepfe .nf-leise::before { background: var(--grau-6); }
+.nf-knoepfe button.haelt::before { transform: scaleX(1); transition: transform 1s linear; }
+.nf-knoepfe button:focus-visible { outline: 3px solid var(--blau-3); outline-offset: 2px; }
+.nf-rot.kurz small { text-decoration: underline; } .nf-leise.kurz small { font-size: 0; } .nf-leise.kurz small::after { content: "1 s halten"; font-size: 12px; }
+.brand .mark { position: relative; } .nf-punkt { position: absolute; left: -4px; bottom: -4px; width: 13px; height: 13px; border-radius: 50%; background: var(--gruen-6); border: 2px solid var(--weiss); box-sizing: border-box; } .nf-punkt.offen { background: var(--gelb-4); }
+.nf-lauf { flex: none; border: 2px solid var(--rot-8); border-radius: 12px; background: var(--weiss); overflow: hidden; } .nf-lauf p { margin: 0; }
+.nf-lauf .nf-kopf { background: var(--rot-8); color: var(--weiss); padding: 9px 12px; display: flex; gap: 10px; align-items: center; } .nf-lauf .nf-kopf strong { display: block; font-size: 15px; } .nf-lauf .nf-kopf small { color: inherit; }
+.nf-lauf.leise { border: 1px solid var(--grau-6); }
+.nf-in { padding: 10px 12px 12px; display: grid; gap: 8px; font-size: 14px; } .nf-klein { font-size: 13px; color: var(--grau-9); overflow-wrap: anywhere; } .nf-stark { font-weight: 650; color: var(--grau-12); }
+.nf-reihe { display: flex; gap: 8px; } .nf-reihe button { flex: 1; margin: 0; min-height: 40px; padding: 6px 10px; justify-content: center; } .nf-lauf .link { justify-self: start; margin: 0; padding: 4px 0; }
+.nf-lauf.schwebt { position: fixed; z-index: 95; left: 80px; bottom: 16px; width: 280px; box-shadow: 0 14px 40px rgba(29,43,39,.35); }
+.nf-kommt p { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 650; } .nf-kommt .ico { width: 18px; height: 18px; flex: none; color: var(--gruen-7); } .nf-kommt { display: grid; gap: 6px; }
+.nf-zeit { font-variant-numeric: tabular-nums; }
+dialog.nf-decke { position: fixed; inset: 0; width: 100vw; max-width: none; height: 100%; max-height: none; margin: 0; border: 0; padding: 24px; box-sizing: border-box; background: rgba(29,43,39,.72); overflow: auto; outline: none; } dialog.nf-decke[open] { display: flex; flex-direction: column; align-items: center; gap: 20px; } dialog.nf-decke::backdrop { background: transparent; }
+.nf-fen { width: 760px; max-width: 100%; flex: none; background: var(--weiss); border-radius: 16px; overflow: hidden; box-shadow: 0 30px 80px rgba(29,43,39,.5); color: var(--grau-12); } .nf-fen:first-child { margin-top: auto; } .nf-fen:last-child { margin-bottom: auto; } .nf-fen p { margin: 0; }
+.nf-oben { background: var(--rot-8); color: var(--weiss); padding: 26px 34px 28px; display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 24px; align-items: center; }
+.nf-rund { width: 84px; height: 84px; border-radius: 50%; background: var(--weiss); color: var(--rot-8); display: grid; place-items: center; box-shadow: 0 0 0 9px rgba(255,255,255,.25); } .nf-rund .ico { width: 44px; height: 44px; }
+.nf-art { font-size: 24px; font-weight: 700; line-height: 1.2; } .nf-wer { font-size: 18px; } .nf-fen .nf-wer { margin-top: 6px; }
+.nf-ort { font-size: 52px; font-weight: 800; line-height: 1.12; letter-spacing: -1px; overflow-wrap: anywhere; }
+.nf-kommt.gross { padding: 22px 34px 0; } .nf-kommt.gross p { font-size: 18px; } .nf-kommt.gross .ico { width: 24px; height: 24px; }
+.nf-tun { padding: 22px 34px; display: flex; gap: 12px; align-items: stretch; } .nf-tun button { margin: 0; min-height: 60px; font-size: 16px; padding: 0 20px; justify-content: center; } .nf-tun .nf-komme { flex: 1; font-size: 20px; } .nf-tun .nf-komme .ico { width: 24px; height: 24px; }
+.nf-fuss { border-top: 1px solid var(--grau-5); background: var(--grau-1); padding: 13px 34px; font-size: 15px; color: var(--grau-10); }
+.nf-stapel { position: fixed; right: 18px; bottom: 18px; z-index: 96; width: 380px; max-width: calc(100vw - 24px); display: grid; gap: 12px; } .nf-stapel:empty { display: none; }
+.nf-karte { background: var(--weiss); border: 1px solid var(--grau-5); border-radius: 14px; overflow: hidden; box-shadow: 0 14px 40px rgba(29,43,39,.35); color: var(--grau-12); } .nf-karte p { margin: 0; }
+.nf-karte .nf-kopf { display: flex; gap: 14px; align-items: center; padding: 14px 18px; background: var(--grau-11); color: var(--weiss); } .nf-karte .nf-kopf > .ico { width: 28px; height: 28px; flex: none; } .nf-karte .nf-kopf > div { min-width: 0; flex: 1; } .nf-karte .nf-kopf .nf-zeit { align-self: flex-start; font-weight: 700; }
+.nf-karte.laut .nf-kopf { background: var(--rot-8); } .nf-karte.probe .nf-kopf { background: var(--gelb-2); color: var(--gelb-6); } .nf-karte strong { font-size: 16px; } .nf-raumname { font-size: 24px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; } .nf-karte.probe .nf-raumname { font-size: 18px; }
+.nf-karte .nf-in { padding: 14px 18px 16px; font-size: 15px; gap: 12px; } .nf-karte .nf-reihe button { min-height: 46px; }
+.nf-hinweis-kurz { margin: 0; padding: 12px 16px; border-radius: 12px; background: var(--rot-9); color: var(--weiss); font-weight: 650; box-shadow: 0 10px 30px rgba(29,43,39,.3); } .nf-hinweis-kurz.gut { background: var(--grau-11); }
+dialog.nf-tafel { width: 600px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); box-sizing: border-box; border: 0; border-radius: 16px; padding: 20px 22px 18px; color: var(--grau-12); box-shadow: 0 24px 60px rgba(29,43,39,.45); overflow: auto; } dialog.nf-tafel::backdrop { background: rgba(29,43,39,.55); }
+.nf-tafel-kopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; } .nf-tafel-kopf h2 { font-size: 20px; margin: 0; }
+.nf-raeume { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.nf-raum { margin: 0; min-height: 70px; border-radius: 12px; border: 1px solid var(--grau-6); background: var(--weiss); color: var(--grau-12); display: flex; align-items: center; gap: 14px; padding: 8px 14px; text-align: left; justify-content: flex-start; } .nf-raum strong { font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; } .nf-raum:hover, .nf-raum:focus-visible { background: var(--grau-3); border-color: var(--rot-8); }
+.nf-raum small { display: block; color: inherit; } .nf-raum.ohne { color: var(--grau-9); border-style: dashed; } .nf-raum.hier { grid-column: 1 / -1; min-height: 84px; background: var(--rot-8); border-color: var(--rot-8); color: var(--weiss); } .nf-raum.hier strong { font-size: 24px; } .nf-raum.hier .ico { width: 32px; height: 32px; } .nf-tafel.leise .nf-raum.hier { background: var(--grau-11); border-color: var(--grau-11); }
+button.nf-ja { background: var(--rot-8); color: var(--weiss); border-color: var(--rot-8); }
+.nf-112 { display: flex; gap: 9px; align-items: flex-start; font-size: 14px; color: var(--grau-10); } .nf-112 .ico { width: 18px; height: 18px; flex: none; margin-top: 2px; }
+/* Einrichtung → Arbeitsplätze → Notfallruf, Hinweis auf der Startseite */
+.nf-seite { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; margin-bottom: 18px; } .nf-seite > .card { margin: 0; } .nf-seite .pc-tabelle input { width: 100%; }
+.nf-probe { border: 1px solid var(--gelb-3); border-radius: 12px; overflow: hidden; margin: 12px 0; } .nf-probe-kopf { display: flex; gap: 12px; align-items: center; margin: 0; padding: 12px 16px; background: var(--gelb-2); color: var(--gelb-6); } .nf-probe-kopf strong { display: block; } .nf-probe-kopf small { color: inherit; }
+.nf-probe ul { list-style: none; margin: 0; padding: 0; } .nf-probe li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 9px 16px; border-top: 1px solid var(--line); } .nf-probe li strong { overflow-wrap: anywhere; } .nf-probe li span { display: inline-flex; align-items: center; gap: 6px; } .nf-probe li .ico { width: 16px; height: 16px; }
+.nf-probe li small { grid-column: 1 / -1; color: var(--muted); } .nf-probe li.ok span { color: var(--gruen-7); } .nf-probe li.fehlt span { color: var(--rot-9); font-weight: 650; } .nf-tun.row-buttons { padding: 0; flex-wrap: wrap; } .nf-tun.row-buttons button { min-height: 44px; font-size: 15px; }
+.nf-hinweis { display: flex; align-items: center; gap: 14px; } .nf-hinweis > .ico { width: 28px; height: 28px; flex: none; color: var(--rot-8); } .nf-hinweis > div { flex: 1; } .nf-hinweis h2, .nf-hinweis p { margin: 0; } .nf-hinweis button, .nf-hinweis .button { margin: 0; white-space: nowrap; }
+@media (min-width: 761px) { .schmal .nf-knoepfe { flex-direction: column; } .schmal .nf-rot { flex: none; justify-content: center; padding: 0; } .schmal .nf-rot > span, .schmal .nf-leise small { display: none; } .schmal .nf-knoepfe { gap: 6px; } .schmal .nf-knoepfe button { width: 100%; min-height: 38px; } }
+@media (min-width: 761px) and (pointer: fine) { aside.side.schmal:has(> .nf-knoepfe) .menu-ansicht a { padding-top: 4px; padding-bottom: 4px; } }
+@media (max-width: 900px) { .nf-seite { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  /* Die Leiste ist am Handy zu; die beiden Knöpfe schweben über der unteren Leiste (core.js hängt sie an die Seite). */
+  body > .nf-knoepfe { position: fixed; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 70; flex-direction: column-reverse; align-items: center; gap: 10px; }
+  body > .nf-knoepfe button { flex: none; justify-content: center; flex-direction: column; gap: 1px; padding: 0; border-radius: 50%; box-shadow: 0 8px 24px rgba(29,43,39,.35); } body > .nf-knoepfe .nf-rot { width: 72px; height: 72px; text-align: center; } body > .nf-knoepfe .nf-rot strong { font-size: 13px; } body > .nf-knoepfe .nf-rot small { display: none; } body > .nf-knoepfe .nf-leise { width: 56px; height: 56px; }
+  body > .nf-knoepfe .haelt { transform: scale(1.15); } body > .nf-knoepfe .nf-rot.haelt strong { display: none; } body > .nf-knoepfe .nf-rot.haelt small { display: block; white-space: normal; } .nf-leise.kurz small::after { content: "halten"; }
+  body.menu-auf > .nf-knoepfe { display: none; }
+  /* Nichts liegt je über den beiden Knöpfen: „Rückgängig“ endet davor, Karten stehen oben, das Seitenende lässt sich an ihnen vorbeirollen. */
+  body:has(> .nf-knoepfe:not(.ruft)) .zieh-meldung { left: 12px; right: 96px; width: auto; transform: none; } body:has(> .nf-knoepfe) :is(main, main.breit, main.modul) { padding-bottom: calc(232px + env(safe-area-inset-bottom)); }
+  .nf-lauf.schwebt { left: 12px; right: 12px; width: auto; bottom: calc(76px + env(safe-area-inset-bottom)); } .nf-lauf.leise.schwebt { right: 96px; }
+  .nf-stapel { right: 12px; left: 12px; width: auto; max-width: none; top: 12px; bottom: auto; }
+  dialog.nf-decke { padding: 12px; } .nf-oben { grid-template-columns: 52px minmax(0, 1fr); gap: 14px; padding: 18px 16px; } .nf-rund { width: 52px; height: 52px; box-shadow: 0 0 0 5px rgba(255,255,255,.25); } .nf-rund .ico { width: 28px; height: 28px; }
+  .nf-fen .nf-ort { font-size: 32px; letter-spacing: -.5px; } .nf-art { font-size: 20px; } .nf-wer { font-size: 15px; } .nf-kommt.gross { padding: 16px 16px 0; } .nf-tun { flex-wrap: wrap; padding: 16px; } .nf-tun button { flex: 1 1 40%; min-height: 52px; } .nf-tun .nf-komme { flex: 1 1 100%; min-height: 64px; } .nf-fuss { padding: 12px 16px; font-size: 13px; }
+  .nf-raeume { grid-template-columns: repeat(2, minmax(0, 1fr)); } .nf-hinweis { flex-wrap: wrap; } .nf-hinweis > div { flex: 1 1 70%; }
+}
+@media print { .nf-knoepfe, .nf-lauf, .nf-stapel, dialog.nf-decke { display: none !important; } }
+@media (prefers-reduced-motion: reduce) { body > .nf-knoepfe .haelt { transform: none; } }

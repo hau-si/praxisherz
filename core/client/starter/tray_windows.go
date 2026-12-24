@@ -242,6 +242,7 @@ func tray(ordner string) error {
 	schutzStarten(ordner, inst)
 	t2medOrdner = ordner
 	anrufStarten(ordner, inst)
+	notrufStarten(ordner, inst)
 	pSetTimer.Call(tz.hwnd, 2, 500, 0) // Sichtschutz: zweimal je Sekunde nachsehen
 	var m2 msg
 	for {
@@ -348,7 +349,7 @@ func trayProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 		pShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&t.nid)))
 		return 0
 	}
-	if telNachricht(t, nachricht, wparam) {
+	if telNachricht(t, nachricht, wparam) || notrufNachricht(t, nachricht, wparam) {
 		return 0
 	}
 	switch nachricht {
@@ -381,6 +382,7 @@ func trayProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 			}
 			t2medTakt()
 			anrufTakt()
+			notrufTakt()
 			if t.sichtbar() && t.tonHolen() {
 				t.neu()
 			}
@@ -529,13 +531,19 @@ func (t *trayZustand) text(dc uintptr, s string, r rect, farbe uintptr, flags ui
 // farbeRGB: 0xRRGGBB → Farbwert von GDI.
 func farbeRGB(f uint32) uintptr { return rgb(f>>16&0xFF, f>>8&0xFF, f&0xFF) }
 
-// zeichnen: die Teile aus fenster.go, zuerst in ein Bild im Speicher (kein Flackern beim Nachladen).
+// zeichnen: die Teile aus fenster.go, der Knopf unter der Maus hervorgehoben.
 func (t *trayZustand) zeichnen() {
+	teile, _ := Schwebt(t.teile, t.mausX, t.mausY)
+	t.malen(t.hwnd, teile)
+}
+
+// malen: Teile in ein Fenster zeichnen, zuerst in ein Bild im Speicher (kein Flackern beim Nachladen); auch für den Notfallruf.
+func (t *trayZustand) malen(hwnd uintptr, teile []Teil) {
 	var ps paintStruct
-	ziel, _, _ := pBeginPaint.Call(t.hwnd, uintptr(unsafe.Pointer(&ps)))
-	defer pEndPaint.Call(t.hwnd, uintptr(unsafe.Pointer(&ps)))
+	ziel, _, _ := pBeginPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
+	defer pEndPaint.Call(hwnd, uintptr(unsafe.Pointer(&ps)))
 	var r0 rect
-	pGetClientRect.Call(t.hwnd, uintptr(unsafe.Pointer(&r0)))
+	pGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&r0)))
 	dc, _, _ := pCreateCompatibleDC.Call(ziel)
 	bild, _, _ := pCreateCompatibleBitmap.Call(ziel, uintptr(r0.R), uintptr(r0.B))
 	altBild, _, _ := pSelectObject.Call(dc, bild)
@@ -575,7 +583,6 @@ func (t *trayZustand) zeichnen() {
 		pDeleteObject.Call(pinsel)
 		pDeleteObject.Call(stift)
 	}
-	teile, _ := Schwebt(t.teile, t.mausX, t.mausY)
 	for _, k := range teile {
 		r := rect{t.px(k.X), t.px(k.Y), t.px(k.X + k.W), t.px(k.Y + k.H)}
 		switch k.Art {

@@ -204,3 +204,37 @@ CREATE TABLE IF NOT EXISTS karten_sitzungen (
     platz TEXT NOT NULL,
     karte TEXT NOT NULL
 );
+-- Notfallruf an alle PCs (Notruf.php). Zeiten in Millisekunden; ohne Patientendaten, nach 30 Tagen gelöscht.
+CREATE TABLE IF NOT EXISTS notrufe (
+    id TEXT PRIMARY KEY,
+    art TEXT NOT NULL,                             -- laut | leise | probe
+    raum TEXT NOT NULL,
+    geraet TEXT NOT NULL,                          -- p:<Arbeitsplatz> oder b:<Prüfwert der Sitzung>
+    platz TEXT NOT NULL DEFAULT '',
+    login TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL DEFAULT '',
+    beginn INTEGER NOT NULL,
+    ende INTEGER NOT NULL DEFAULT 0,
+    ausgang TEXT NOT NULL DEFAULT '',              -- beendet | fehlalarm | zeit | laut (aus leise wurde ein Notfall) | aus
+    ende_name TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS notrufe_ende ON notrufe(ende);
+CREATE TABLE IF NOT EXISTS notruf_geraete (
+    ruf TEXT NOT NULL REFERENCES notrufe(id) ON DELETE CASCADE,
+    geraet TEXT NOT NULL,
+    name TEXT NOT NULL,
+    zeit INTEGER NOT NULL,
+    ms INTEGER NOT NULL DEFAULT -1,                -- Zeit bis zur Anzeige; -1 = noch nicht angezeigt
+    agent INTEGER NOT NULL DEFAULT 0,
+    gesperrt INTEGER NOT NULL DEFAULT 0,
+    still INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (ruf, geraet)
+);
+CREATE TABLE IF NOT EXISTS notruf_kommt (
+    ruf TEXT NOT NULL REFERENCES notrufe(id) ON DELETE CASCADE,
+    geraet TEXT NOT NULL,
+    login TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL,
+    zeit INTEGER NOT NULL,
+    PRIMARY KEY (ruf, geraet)
+);

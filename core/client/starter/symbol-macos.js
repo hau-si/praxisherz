@@ -683,6 +683,149 @@ function anrufTick() {
 // Daten holt das Starterprogramm („--telefon …“, Antwort als JSON) erst beim Öffnen und danach alle 15 Sekunden, solange das Fenster
 // offen ist. Die Aufrufe laufen nebenher (telTick sieht nach, ob einer fertig ist), damit das Symbol nie auf das Netz wartet. Beim
 // Schließen (Klick daneben, Esc, Bildschirmsperre, Sichtschutz) wird alles verworfen; Suchtexte gehen nur über die Standardeingabe.
+// ---- Notfallruf (notruf.go) ----
+// Läuft ein Ruf, steht er in notruf.json (vom Agent, alle 2 Sekunden); was zu sehen ist, liefert „--notruf“ als fertige Teile mit Lage und
+// Farbe: groß in der Mitte mit Ton, klein rechts unten, grüner Punkt (eigener leiser Ruf). Die Fenster nehmen der laufenden Arbeit die
+// Tastatur nicht und liegen über dem Sichtschutz.
+var NOTRUF_DATEI = '/Library/Application Support/Praxisherz/notruf.json';
+var notruf = { v: {}, roh: '', runde: 0, nach: 0, fenster: {}, bild: {}, aktionen: [], gemeldet: [], gesperrt: false, laeuft: false, klang: null, lang: null, kurz: null };
+
+function notrufLesen(text) { try { var v = JSON.parse(text || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } }
+
+function notrufTick() {
+  try {
+    var data = $.NSData.dataWithContentsOfFile($(NOTRUF_DATEI));
+    var roh = !data || data.isNil() ? '' : ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding)) || '';
+    notruf.runde++;
+    if (roh === notruf.roh && !((roh.indexOf('"id"') >= 0 || Date.now() < notruf.nach) && notruf.runde % 2 === 0)) return;
+    notruf.roh = roh;
+    notrufZeigen(notrufLesen(lauf(['--notruf'])));
+  } catch (e) { /* das Fenster darf das Symbol nicht beenden */ }
+}
+
+function notrufTun(aktion) {
+  if (notruf.laeuft && aktion !== 'laut' && aktion !== 'leise') return;   // ein Ruf wartet nie auf einen anderen Auftrag
+  notruf.laeuft = true;
+  notrufFragen(['--notruf', 'tun', aktion], function (text) {
+    notruf.laeuft = false;
+    notruf.nach = Date.now() + 62000;   // Antwort, Fehler und „Rückgängig“ laufen ab
+    var v = notrufLesen(text);
+    if (v.Zeigt) notrufZeigen(v); else hinweis('Notfallruf', 'Der Auftrag ging nicht hinaus. Bitte laut rufen, im Notfall 112 wählen.');
+  });
+}
+
+function notrufZeigen(v) {
+  notruf.v = v; notruf.aktionen = [];
+  notrufFlaeche('gross', v.Gross);
+  notrufFlaeche('klein', v.Klein);
+  notrufFlaeche('punkt', v.Punkt ? { B: 16, H: 16, Teile: [{ Art: 'punkt', X: 1, Y: 1, W: 14, H: 14, Farbe: 0x2e9a6b }, { Art: 'text', X: 0, Y: 0, W: 16, H: 16, Text: '', Aktion: v.Punkt }] } : null);
+  var zeigt = v.Zeigt || [], neu = zeigt.filter(function (i) { return notruf.gemeldet.indexOf(i) < 0; });
+  notruf.gemeldet = zeigt.slice();
+  if (neu.length) notrufFragen(['--notruf', 'gezeigt', notruf.gesperrt ? '1' : '0'].concat(neu), function (_t, ende) {
+    if (ende) notruf.gemeldet = notruf.gemeldet.filter(function (i) { return neu.indexOf(i) < 0; });
+  });
+  notrufTon(!!v.Ton, neu.length > 0 && !!v.Probe && !v.Ton);
+}
+
+function notrufTon(an, kurz) {
+  try {
+    if ((an || kurz) && !notruf.klang) {
+      notruf.klang = notrufLesen(lauf(['--notruf', 'klang']));
+      notruf.lang = $.NSSound.alloc.initWithContentsOfFileByReference($(notruf.klang.lang || ''), true);
+      notruf.kurz = $.NSSound.alloc.initWithContentsOfFileByReference($(notruf.klang.kurz || ''), true);
+      notruf.lang.loops = true;
+    }
+    if (an && !notruf.lang.isPlaying) notruf.lang.play;
+    if (!an && notruf.lang && notruf.lang.isPlaying) notruf.lang.stop;
+    if (kurz) notruf.kurz.play;
+  } catch (e) { if (an || kurz) $.NSBeep(); }
+}
+
+function notrufFlaeche(wo, inhalt) {
+  var f = notruf.fenster[wo];
+  if (!inhalt) {
+    if (f) { try { f.orderOut(null); f.close; } catch (e) {} }
+    notruf.fenster[wo] = null;
+    return;
+  }
+  var b = Math.ceil(inhalt.B), h = Math.ceil(inhalt.H);
+  if (!f) {
+    f = $.NSPanel.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(0, 0, b, h), 128, 2, false);   // ohne Titelzeile, nimmt den Fokus nicht
+    f.releasedWhenClosed = false;
+    f.level = 1001;              // über dem Sichtschutz (1000)
+    f.collectionBehavior = 1 | 16;
+    f.hidesOnDeactivate = false;
+    f.contentView = $.PraxisherzFlaeche.alloc.initWithFrame($.NSMakeRect(0, 0, b, h));
+    if (wo === 'punkt') { f.opaque = false; f.backgroundColor = $.NSColor.clearColor; } else f.backgroundColor = telFarbe(0xffffff);
+    notruf.fenster[wo] = f;
+  }
+  var flaeche = f.contentView;
+  (ObjC.unwrap(flaeche.subviews) || []).forEach(function (v) { v.removeFromSuperview; });
+  inhalt.Teile.forEach(function (t) { notrufTeil(flaeche, t); });
+  var frei = $.NSScreen.mainScreen.visibleFrame, ganz = $.NSScreen.mainScreen.frame, x, y;
+  if (wo === 'gross') { x = ganz.origin.x + (ganz.size.width - b) / 2; y = ganz.origin.y + Math.max(0, (ganz.size.height - h) / 2); }
+  else {
+    var rand = wo === 'punkt' ? 4 : 16;
+    x = frei.origin.x + frei.size.width - b - rand;
+    y = frei.origin.y + rand + (wo === 'klein' && anruf.fenster ? anruf.fenster.frame.size.height + 12 : 0);   // das Fenster „Anruf“ bleibt sichtbar
+  }
+  f.setFrameDisplay($.NSMakeRect(Math.round(x), Math.round(y), b, h), true);
+  f.orderFrontRegardless;
+}
+
+function notrufTeil(flaeche, t) {
+  if (t.Art !== 'text') {
+    var k = $.NSBox.alloc.initWithFrame($.NSMakeRect(t.X, t.Y, t.W, Math.max(1, t.H)));
+    k.boxType = 4; k.titlePosition = 0;
+    k.cornerRadius = t.Art === 'punkt' ? t.W / 2 : t.Rund || 0;
+    k.borderWidth = t.Art === 'rahmen' ? 1 : 0;
+    k.fillColor = telFarbe(t.Art === 'rahmen' ? 0xffffff : t.Farbe);
+    if (t.Art === 'rahmen') { try { k.borderColor = telFarbe(t.Farbe); } catch (e) {} }
+    flaeche.addSubview(k);
+    return;
+  }
+  if (t.Text) {
+    var m = t.Umbruch ? $.NSTextField.wrappingLabelWithString($(t.Text)) : $.NSTextField.labelWithString($(t.Text));
+    m.font = t.Fett ? $.NSFont.boldSystemFontOfSize(t.Gr) : $.NSFont.systemFontOfSize(t.Gr);
+    m.textColor = telFarbe(t.Farbe);
+    try { m.alignment = { mitte: $.NSTextAlignmentCenter, rechts: $.NSTextAlignmentRight }[t.Lage] || 0; } catch (e) {}
+    if (!t.Umbruch) m.lineBreakMode = 4;   // hinten kürzen
+    var zeile = t.Umbruch ? t.H : Math.min(t.H, Math.ceil(t.Gr * 1.35));   // einzeilig: senkrecht mittig
+    m.setFrame($.NSMakeRect(t.X, t.Y + (t.H - zeile) / 2, t.W, zeile));
+    flaeche.addSubview(m);
+  }
+  if (t.Aktion) {
+    var b = $.NSButton.buttonWithTitleTargetAction($(''), ziel, 'notrufKlick:');
+    b.bordered = false;
+    b.tag = notruf.aktionen.length;
+    notruf.aktionen.push(t.Aktion);
+    try { b.setAccessibilityLabel($(t.Text || 'Leiser Ruf läuft')); } catch (e) {}
+    b.setFrame($.NSMakeRect(t.X, t.Y, t.W, t.H));
+    flaeche.addSubview(b);
+  }
+}
+
+// Programm im Hintergrund aufrufen: fertig(Ausgabe, Ende). Abgeholt vom Zeitgeber wie bei telFragen, damit das Symbol nicht stehen bleibt.
+var notrufOffen = [];
+function notrufFragen(args, fertig) {
+  var task = $.NSTask.alloc.init, pipe = $.NSPipe.pipe;
+  task.launchPath = $(PROG);
+  task.arguments = $(args);
+  task.standardOutput = pipe;
+  task.standardError = $.NSFileHandle.fileHandleWithNullDevice;
+  try { task.launch; } catch (e) { fertig('', 1); return; }
+  notrufOffen.push({ task: task, pipe: pipe, fertig: fertig });
+}
+function notrufAbholen() {
+  var fertig = notrufOffen.filter(function (o) { return !o.task.isRunning; });
+  if (!fertig.length) return;
+  notrufOffen = notrufOffen.filter(function (o) { return fertig.indexOf(o) < 0; });
+  fertig.forEach(function (o) {
+    var data = o.pipe.fileHandleForReading.readDataToEndOfFile;
+    o.fertig(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding)) || '', Number(o.task.terminationStatus));
+  });
+}
+
 var tel = { fenster: null, runde: 0, stand: null, treffer: [], antwort: null, text: '', gesucht: '', ruhig: 0, namen: '', schaltet: false, frage: 0, details: false, alle: false, ab: 0, platz: 0, laeuft: [], aktionen: [], takt: 0, meldung: '', meldungBis: 0 };
 
 ObjC.registerSubclass({
@@ -1079,9 +1222,17 @@ function protokollOeffnen() {
 ObjC.registerSubclass({
   name: 'PraxisherzSymbol',
   methods: {
-    'telTick:': { types: ['void', ['id']], implementation: function () { telTick(); try { anrufTippen(); } catch (e) {} } },
+    'telTick:': { types: ['void', ['id']], implementation: function () { telTick(); try { anrufTippen(); } catch (e) {} try { notrufAbholen(); } catch (e) {} } },
+    'notrufTick:': { types: ['void', ['id']], implementation: function () { notrufTick(); } },
+    'notrufLaut:': { types: ['void', ['id']], implementation: function () { try { notrufTun('laut'); } catch (e) {} } },
+    'notrufLeise:': { types: ['void', ['id']], implementation: function () { try { notrufTun('leise'); } catch (e) {} } },
+    'notrufKlick:': {
+      types: ['void', ['id']],
+      implementation: function (sender) { try { var a = notruf.aktionen[parseInt(sender.tag, 10) || 0]; if (a) notrufTun(a); } catch (e) {} }
+    },
+    'entsperrt:': { types: ['void', ['id']], implementation: function () { notruf.gesperrt = false; notruf.gemeldet = []; } },   // jetzt ist der Ruf auch zu sehen
     'telOeffnen:': { types: ['void', ['id']], implementation: function () { try { telOeffnen(); } catch (e) {} } },
-    'telGesperrt:': { types: ['void', ['id']], implementation: function () { try { telSchliessen(); } catch (e) {} } },
+    'telGesperrt:': { types: ['void', ['id']], implementation: function () { notruf.gesperrt = true; try { telSchliessen(); } catch (e) {} } },
     'telEnter:': { types: ['void', ['id']], implementation: function () { try { telEnter(); } catch (e) {} } },
     'mouseEntered:': { types: ['void', ['id']], implementation: function (e) { schwebeMelden(e, true); } },
     'mouseExited:': { types: ['void', ['id']], implementation: function (e) { schwebeMelden(e, false); } },
@@ -1205,6 +1356,11 @@ function aktualisieren() {
   menu.removeAllItems;
   // Nur, was nicht stimmt, steht einzeln da; alles andere unter „Details“ (Entwurf A)
   var kurz = ansicht.Kurz || { Text: ansicht.Kopf || '', Zeilen: [] };
+  if (notruf.v.An) {   // ganz oben: wer Hilfe braucht, sucht nicht
+    eintrag('Notfall: ' + (notruf.v.Raum || 'Hilfe rufen'), 'notrufLaut:');
+    eintrag('Leise Hilfe rufen', 'notrufLeise:');
+    menu.addItem($.NSMenuItem.separatorItem);
+  }
   eintrag('Praxisherz – ' + (kurz.Text || ''));
   (kurz.Zeilen || []).forEach(function (z) { eintrag(PUNKT[z.Farbe] + ' ' + z.Titel + ': ' + z.Wert); });
   menu.addItem($.NSMenuItem.separatorItem);
@@ -1226,6 +1382,8 @@ function aktualisieren() {
 
 aktualisieren();
 schutzTick();
+notrufTick();
+$.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(0.5, ziel, 'notrufTick:', null, true);
 $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(5, ziel, 'tick:', null, true);
 $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(0.5, ziel, 'schutzTick:', null, true);
 $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(0.5, ziel, 'tonTick:', null, true);
@@ -1233,5 +1391,6 @@ $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(1, ziel, '
 $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(0.2, ziel, 'telTick:', null, true);
 try {   // Bildschirm gesperrt: Fenster schließen
   $.NSDistributedNotificationCenter.defaultCenter.addObserverSelectorNameObject(ziel, 'telGesperrt:', $('com.apple.screenIsLocked'), null);
+  $.NSDistributedNotificationCenter.defaultCenter.addObserverSelectorNameObject(ziel, 'entsperrt:', $('com.apple.screenIsUnlocked'), null);
 } catch (e) { /* dann schließt es, sobald es nicht mehr vorn ist */ }
 app.run;

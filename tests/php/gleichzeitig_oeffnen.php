@@ -74,7 +74,7 @@ $fassung = static fn(PDO $db): int => (int)$db->query('PRAGMA user_version')->fe
 
 // Datei je Datenbank und wie aus der heutigen eine der vorigen Fassung wird: [Datei, Fassung davor, Rückbau]; null = es gibt nur eine Fassung
 $arten = [
-    'basis' => ['core.sqlite', 9, ''],
+    'basis' => ['core.sqlite', 10, 'DROP TABLE notruf_kommt; DROP TABLE notruf_geraete; DROP TABLE notrufe'],
     'verzeichnis' => ['patienten.sqlite', 8, 'ALTER TABLE patienten DROP COLUMN geschlecht; DROP TABLE auskunft; DROP TABLE t2med_offen'],
     'recall' => ['recall.sqlite', 2, 'ALTER TABLE sono_offen DROP COLUMN woher'],
     'hausbesuche' => ['hausbesuche.sqlite', 0, 'DROP TABLE besuche; DROP TABLE quellen; DROP TABLE reihenfolge'],

@@ -31,6 +31,7 @@ const lies = (n) => fs.readFileSync(path.join(ordner, n + '.html'), 'utf8');
     const eintrag = (name) => page.locator('nav.menu').getByRole('link', { name: name, exact: true });
 
     await page.goto(adresse);
+    assert.strictEqual(await page.locator('.nf-knoepfe button').count(), 2, 'Notfallknöpfe in der Leiste');
     await passt('Alltag'); await bild('leiste-alltag');
     assert(await eintrag('Telefon').isVisible() && await eintrag('Verzeichnis').isVisible() && !(await eintrag('Drucker').isVisible()));
     // Umschalten ohne Neuladen: Eingetipptes auf der Seite bliebe stehen

@@ -5096,3 +5096,377 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     ton.play().catch(function () { if (ton === dieser) ende('Nicht abspielbar'); });
   });
 })();
+
+/*
+ * Notfallruf an alle PCs (Notruf.php; Entwurf A, Raumauswahl aus Entwurf B). Nur mit body[data-notruf-stand] (Einrichtung → Arbeitsplätze → Notfallruf).
+ * „Notfall“ und „Leise“ ([data-notruf]) lösen nach einer Sekunde Halten aus (Maus, Finger, Leertaste oder Enter). Ob etwas los ist, sagt ein winziger
+ * Datei-Stand (notruf-takt.js, alle 1,5 Sekunden, ohne PHP); erst wenn er sich ändert, holt die Seite die Lage (GET /notruf).
+ * Alles hängt am Gerät: Dieselbe Lage zeigt der Praxisherz-Agent dieses PCs; zeigt er den Ruf schon, bleibt der Browser stumm.
+ */
+(function () {
+  'use strict';
+  var b = document.body, datei = b && b.getAttribute('data-notruf-stand');
+  if (!datei || !window.fetch) return;
+  var marke = b.getAttribute('data-notruf-marke'), raumHier = b.getAttribute('data-notruf-raum') || '', HALTEN = 1000;
+  var P = window.Praxisherz, sym = P.symbol, leiste = document.querySelector('aside.side');
+  var rufe = [], raeume = null, gemeldet = {}, gesehen = {}, selbst = {}, vorbeiGezeigt = {}, senden = null, unten = null, fenster = null, lauf = null, tafel = null, punkt = null, bild = '', hakt = false;
+  var klein = window.matchMedia('(max-width: 760px)');
+  function el(t, k, text) { var x = document.createElement(t); if (k) x.className = k; if (text !== undefined) x.textContent = text; return x; }
+  function mit(x) { for (var i = 1; i < arguments.length; i++) if (arguments[i]) x.appendChild(arguments[i]); return x; }
+  function knopf(text, klasse, fn, symbol) {
+    var k = el('button', klasse + (symbol ? ' mit-icon' : '')); k.type = 'button';
+    if (symbol) k.appendChild(sym(symbol));
+    k.appendChild(document.createTextNode(text)); k.addEventListener('click', function () { fn(k); });
+    return k;
+  }
+  function uhr(ms) { var s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
+  function wo(r) { return r.raum; }
+
+  // ---- Server ----
+  var folge = 0, angewandt = 0, holt = false, wieder = false;
+  function bitte(koerper) {
+    var nr = ++folge, ab = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (ab) ab.abort(); }, 4000);
+    var o = { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal: ab ? ab.signal : undefined };
+    if (koerper) { o.method = 'POST'; o.headers['Content-Type'] = 'application/json'; o.headers['X-Praxisherz-Csrf'] = marke; o.body = JSON.stringify(koerper); }
+    if (!koerper || koerper.aktion === 'gezeigt') o.headers['X-Praxisherz-Hintergrund'] = '1';
+    return fetch('/notruf', o).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); })
+      .then(function (a) {
+        clearTimeout(t);
+        if (a.j && a.j.marke) marke = a.j.marke;
+        // Eine Antwort, die von einer jüngeren überholt wurde, zeigt einen alten Stand: Ein beendeter Notfall käme sonst wieder.
+        if (a.j && a.j.rufe) { if (nr > angewandt) { angewandt = nr; anwenden(a.j); } else if (koerper && koerper.aktion !== 'gezeigt') holen(); }
+        return a;
+      }, function (e) { clearTimeout(t); throw e; });
+  }
+  function holen() {
+    if (holt) { wieder = true; return; }
+    holt = true; wieder = false;
+    function nochmal() { holt = false; setTimeout(holen, 2000); }
+    bitte(null).then(function (a) { if (a.status >= 500 || a.status === 429) { nochmal(); return; } holt = false; if (wieder) holen(); }, nochmal);
+  }
+  function tun(aktion, r, mehr) {
+    var k = { aktion: aktion, id: r.id };
+    if (mehr) Object.keys(mehr).forEach(function (n) { k[n] = mehr[n]; });
+    return bitte(k).then(function (a) { if (!a.ok) hinweis((a.j && a.j.error) || 'Das hat nicht geklappt.'); return a; }, function () { hinweis('Keine Verbindung zum Server.'); });
+  }
+  function beenden(r, aktion) {
+    selbst[r.id] = true;
+    tun(aktion, r).then(function (a) {
+      if (a && a.ok) P.rueckgaengig((aktion === 'fehlalarm' ? 'Fehlalarm' : 'Beendet') + ': ' + wo(r) + '.', function () { tun('weiter', r); }, 20);
+    });
+  }
+
+  // ---- Auslösen ----
+  function ausloesen(art, raum, bestaetigt) {
+    var versuch = 0;
+    senden = art; hakt = false; zeichnen();
+    setTimeout(function () { if (senden) { hakt = true; zeichnen(); } }, 2500);   // hängt die Leitung, steht der Rat früh da
+    (function los() {
+      var k = { aktion: 'ausloesen', art: art, raum: raum || '' };
+      if (bestaetigt) k.bestaetigt = true;
+      bitte(k).then(function (a) {
+        // Marke der Seite veraltet (in einem anderen Tab neu angemeldet): neue holen und gleich noch einmal, statt „bitte neu laden“ im Notfall
+        if (a.status === 403 && versuch === 0) { versuch++; return bitte(null).then(los); }
+        senden = null;
+        if (a.ok && a.j.nachfrage) { zeichnen(); nachfrage(art, raum); return; }
+        if (!a.ok) throw new Error((a.j && a.j.error) || '');
+        if (raum) try { localStorage.setItem('ph-notruf-raum', raum); } catch (e) { /* ohne Speicher */ }
+        zeichnen();
+      }).catch(function (e) {
+        if (senden !== null && ++versuch < 3) { hakt = true; zeichnen(); setTimeout(los, 700); return; }
+        senden = null; zeichnen(); gescheitert(art, e && e.message);
+      });
+    })();
+  }
+  function start(art) { if (raumHier) ausloesen(art, ''); else raumWahl(art, function (raum) { ausloesen(art, raum); }); }
+  function gescheitert(art, grund) {
+    var t = tafelAuf(art === 'laut' ? 'Der Ruf ging nicht hinaus' : 'Nicht gesendet');
+    t.appendChild(el('p', '', (grund && !/JSON|fetch|abort/i.test(grund) ? grund + ' ' : '') + (art === 'laut' ? 'Bitte laut rufen oder 112 wählen.' : 'Bei Gefahr 110 wählen.')));
+    t.appendChild(mit(el('p', 'nf-reihe'), knopf('Noch einmal', 'primary', function () { tafelZu(); start(art); }), knopf('Schließen', 'secondary', tafelZu)));
+  }
+  function nachfrage(art, raum) {
+    var t = tafelAuf('Noch einmal rufen?');
+    t.appendChild(el('p', '', 'In den letzten 10 Minuten wurde hier schon mehrmals gerufen.'));
+    t.appendChild(mit(el('p', 'nf-reihe'), knopf(art === 'laut' ? 'Ja, Notfall' : 'Ja, leise rufen', 'nf-ja', function () { tafelZu(); ausloesen(art, raum, true); }), knopf('Abbrechen', 'secondary', tafelZu)));
+  }
+
+  // Eine Sekunde halten. Loslassen, Wegziehen oder Verlassen bricht ab; der Knopf sagt dann, wie es geht.
+  function halten(k) {
+    var art = k.getAttribute('data-notruf'), t = 0, von = null, text = k.querySelector('[data-notruf-text]'), vorher = text && text.textContent, zurueck = 0;
+    function an(e) {
+      if (t || senden) return;
+      if (e && e.pointerId !== undefined && k.setPointerCapture) try { k.setPointerCapture(e.pointerId); } catch (x) { /* ohne */ }
+      von = e && e.pointerType === 'touch' ? [e.clientX, e.clientY] : null;   // ein Finger, der rollt, hält nicht
+      clearTimeout(zurueck); k.classList.add('haelt'); if (text) text.textContent = 'weiter halten …';
+      t = setTimeout(function () { t = 0; k.classList.remove('haelt'); if (text) text.textContent = vorher; if (art === 'laut' && navigator.vibrate) try { navigator.vibrate(80); } catch (x) { /* ohne */ } start(art); }, HALTEN);
+    }
+    function aus() {
+      if (!t) return;
+      clearTimeout(t); t = 0; k.classList.remove('haelt');
+      if (art === 'leise' && eigen('leise')) { if (text) text.textContent = vorher; leiseKarte(); return; }
+      if (text) { text.textContent = '1 Sekunde halten'; }
+      k.classList.add('kurz'); zurueck = setTimeout(function () { k.classList.remove('kurz'); }, 1800);
+    }
+    k.addEventListener('pointerdown', function (e) { if (e.button === 0) an(e); });
+    k.addEventListener('pointermove', function (e) { if (!t) return; var r = k.getBoundingClientRect(); if (von && Math.abs(e.clientX - von[0]) + Math.abs(e.clientY - von[1]) > 25) aus(); else if (e.clientX < r.left - 20 || e.clientX > r.right + 20 || e.clientY < r.top - 20 || e.clientY > r.bottom + 20) aus(); });
+    ['pointerup', 'pointercancel', 'blur'].forEach(function (n) { k.addEventListener(n, aus); });
+    k.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    k.addEventListener('keydown', function (e) { if (e.key !== ' ' && e.key !== 'Enter') return; e.preventDefault(); if (!e.repeat) an(null); });
+    k.addEventListener('keyup', function (e) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); aus(); } });
+  }
+  function eigen(art) { return rufe.filter(function (r) { return r.eigen && (!art || r.art === art); })[0] || null; }
+
+  // ---- Raumauswahl ----
+  function tafelAuf(titel) {
+    tafelZu();
+    tafel = el('dialog', 'nf-tafel'); tafel.setAttribute('aria-label', titel);
+    var zu = knopf('', 'ib', tafelZu); zu.appendChild(sym('schliessen')); zu.title = 'Schließen'; zu.setAttribute('aria-label', 'Schließen');
+    tafel.appendChild(mit(el('div', 'nf-tafel-kopf'), el('h2', '', titel), zu));
+    tafel.addEventListener('close', function () { var d = tafel; if (d) { tafel = null; d.remove(); zeichnen(); } });
+    document.body.appendChild(tafel);
+    if (tafel.showModal) tafel.showModal(); else tafel.setAttribute('open', '');
+    zeichnen();
+    return tafel;
+  }
+  function tafelZu() { if (!tafel) return; var d = tafel; tafel = null; if (d.close) try { d.close(); } catch (e) { /* schon zu */ } if (unten && unten.parentNode === d) document.body.appendChild(unten); d.remove(); zeichnen(); }
+  function raumWahl(art, fn, jetziger) {
+    var t = tafelAuf('Wo wird Hilfe gebraucht?'), gitter = el('div', 'nf-raeume'), zuletzt = '';
+    if (!jetziger) try { zuletzt = localStorage.getItem('ph-notruf-raum') || ''; } catch (e) { /* ohne */ }
+    t.classList.add(art);
+    function fuellen() {
+      while (gitter.firstChild) gitter.removeChild(gitter.firstChild);
+      var liste = (raeume || []).slice();
+      if (zuletzt && liste.indexOf(zuletzt) >= 0) liste.splice(liste.indexOf(zuletzt), 1); else zuletzt = '';
+      function kachel(raum, k, klein2) {
+        var x = el('button', 'nf-raum' + (k ? ' ' + k : '')); x.type = 'button'; if (k === 'hier') x.appendChild(sym(art === 'laut' ? 'warnung' : 'glocke'));
+        x.appendChild(mit(el('span'), el('strong', '', raum), klein2 ? el('small', '', klein2) : null));
+        x.addEventListener('click', function () { tafelZu(); fn(raum); }); gitter.appendChild(x);
+      }
+      if (zuletzt) kachel(zuletzt, 'hier', 'zuletzt gewählt');
+      liste.forEach(function (r) { if (r !== jetziger) kachel(r); });
+      if (!jetziger) kachel('Raum unbekannt', 'ohne', art === 'leise' ? 'erscheint dann an allen PCs' : '');
+    }
+    t.appendChild(gitter);
+    t.appendChild(mit(el('p', 'nf-112'), sym('info'), el('span', '', art === 'laut' ? 'Ersetzt nicht den Notruf 112.' : 'Bei Gefahr 110 wählen.')));
+    fuellen();
+    fetch('/notruf?raeume=1', { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Praxisherz-Hintergrund': '1' } }).then(function (r) { return r.json(); })
+      .then(function (j) { if (j.raeume) { raeume = j.raeume; try { zuletzt = jetziger ? '' : localStorage.getItem('ph-notruf-raum') || ''; } catch (e) { /* ohne */ } if (tafel === t) fuellen(); } }).catch(function () { /* „Raum unbekannt“ bleibt */ });
+  }
+
+  // ---- Lage anzeigen ----
+  function anwenden(l) {
+    var jetzt = Date.now();
+    rufe = l.rufe.map(function (r) { r.seitMs = jetzt - r.seit * 1000; r.bisMs = jetzt + r.rest * 1000; return r; });
+    if (l.raum !== undefined && l.raum !== raumHier) raumHier = l.raum;
+    if (l.aus && knoepfe) { knoepfe.remove(); knoepfe = null; }   // eben ausgeschaltet: kein Knopf, der nichts mehr bewirkt
+    (l.vorbei || []).forEach(function (v) {
+      if (vorbeiGezeigt[v.id]) return;
+      vorbeiGezeigt[v.id] = true;
+      if (selbst[v.id] || !gesehen[v.id] || (v.eigen && v.art === 'leise')) return;   // am leise rufenden PC verschwindet nur der grüne Punkt
+      hinweis((v.ausgang === 'fehlalarm' ? 'Fehlalarm' : 'Beendet') + ': ' + v.raum + (v.name ? ' (' + v.name + ')' : ''), true);
+    });
+    rufe.forEach(function (r) { gesehen[r.id] = true; delete vorbeiGezeigt[r.id]; });
+    zeichnen();
+    melden();
+  }
+  /** „Erreicht“ heißt: zu sehen oder zu hören. Ein verborgener Tab (hinter einem anderen Programm) zählt nur, wenn sein Ton wirklich läuft, beim leisen Ruf nie. */
+  function melden() {
+    var sichtbar = document.visibilityState !== 'hidden', hoerbar = !!tk && tk.state === 'running';
+    var neu = rufe.filter(function (r) { return !r.eigen && !gemeldet[r.id] && (sichtbar || (hoerbar && r.art !== 'leise')); }).map(function (r) { gemeldet[r.id] = true; return r.id; });
+    if (neu.length) bitte({ aktion: 'gezeigt', ids: neu }).catch(function () { neu.forEach(function (id) { delete gemeldet[id]; }); });
+  }
+  function kommen(r, klasse) {
+    if (!r.kommt.length) return null;
+    var d = el('div', klasse || 'nf-kommt');
+    r.kommt.forEach(function (n) { d.appendChild(mit(el('p'), sym('haken'), el('span', '', n + ' kommt'))); });
+    return d;
+  }
+  function zeit(r, vor, nach) { var s = el('span', 'nf-zeit', (vor || '') + uhr(Date.now() - r.seitMs) + (nach || '')); s.setAttribute('data-seit', r.seitMs); s.setAttribute('data-vor', vor || ''); s.setAttribute('data-nach', nach || ''); return s; }
+  function kommeKnopf(r, klasse) { return r.ich ? knopf('Doch nicht', 'secondary', function () { tun('doch-nicht', r); }) : knopf('Ich komme', klasse, function (k) { k.disabled = true; tun('komme', r); }, 'haken'); }
+
+  /** Am rufenden Gerät: Kasten in der Leiste statt der Knöpfe (am Handy und in der schmalen Leiste schwebend). */
+  function eigenerKasten(r) {
+    var x = el('section', 'nf-lauf'); x.setAttribute('aria-label', 'Ihr Notfallruf');
+    if (!r) { x.appendChild(mit(el('div', 'nf-kopf'), sym('warnung'), mit(el('div'), el('strong', '', 'Ruf wird gesendet …'), hakt ? el('small', '', 'Keine Antwort. Bitte laut rufen oder 112 wählen.') : null))); return x; }
+    x.appendChild(mit(el('div', 'nf-kopf'), sym('warnung'), mit(el('div'), el('strong', '', 'Notfall läuft'), mit(el('small'), document.createTextNode(wo(r) + ' · '), zeit(r)))));
+    var i = el('div', 'nf-in');
+    mit(i, kommen(r));
+    var e = r.gesamt ? r.erreicht + ' von ' + r.gesamt + ' anderen PCs erreicht' : (r.weitere ? '' : 'Kein anderer PC mit Praxisherz-Agent');
+    if (r.weitere) e += (e ? ', dazu ' : '') + r.weitere + (r.weitere === 1 ? ' offene Seite' : ' offene Seiten');
+    i.appendChild(el('p', 'nf-klein', (r.fertig || r.erreicht === r.gesamt ? e : 'Wird zugestellt … ' + e) + '.' + (r.fehlt.length ? ' Nicht erreicht: ' + r.fehlt.join(', ') + '.' : '')));
+    i.appendChild(el('p', 'nf-klein nf-stark', 'Ersetzt nicht den Notruf 112.'));
+    i.appendChild(mit(el('p', 'nf-reihe'), knopf('Beendet', 'secondary', function () { beenden(r, 'beendet'); }), knopf('Fehlalarm', 'secondary', function () { beenden(r, 'fehlalarm'); })));
+    i.appendChild(knopf('Anderer Raum', 'link', function () { raumWahl('laut', function (raum) { tun('raum', r, { raum: raum }); }, r.raum); }));
+    x.appendChild(i);
+    return x;
+  }
+  /** Leiser Ruf am rufenden Gerät: erst nach einem kurzen Klick auf „Leise“, sonst nur der grüne Punkt. */
+  var leiseOffen = false;
+  function leiseKarte() { leiseOffen = !leiseOffen; bild = ''; zeichnen(); }
+  function eigenLeise(r) {
+    var x = el('section', 'nf-lauf leise'), i = el('div', 'nf-in');
+    i.appendChild(kommen(r) || el('p', 'nf-klein', r.erreicht + ' von ' + r.gesamt + ' PCs erreicht.'));
+    i.appendChild(mit(el('p', 'nf-reihe'), knopf('Beendet', 'secondary', function () { leiseOffen = false; beenden(r, 'beendet'); }), knopf('Raum', 'secondary', function () { raumWahl('leise', function (raum) { tun('raum', r, { raum: raum }); }, r.raum); })));
+    x.appendChild(i);
+    return x;
+  }
+  /** Großes Fenster (Notfall) an den anderen Geräten. */
+  function gross(r) {
+    var x = el('section', 'nf-fen');
+    x.appendChild(mit(el('div', 'nf-oben'), mit(el('span', 'nf-rund'), sym('warnung')), mit(el('div'), el('p', 'nf-art', 'Notfall'), el('p', 'nf-ort', wo(r)),
+      mit(el('p', 'nf-wer'), document.createTextNode((r.name ? r.name + ' ruft' : 'Am PC ausgelöst') + ' · seit '), zeit(r, '', ' Minuten')))));
+    mit(x, kommen(r, 'nf-kommt gross'));
+    x.appendChild(mit(el('div', 'nf-tun'), kommeKnopf(r, 'primary nf-komme'), knopf('Ton aus', 'secondary', function () { tun('ton-aus', r); }, 'ton-aus'), knopf('Beendet', 'secondary', function () { beenden(r, 'beendet'); })));
+    x.appendChild(el('p', 'nf-fuss', 'Ersetzt nicht den Notruf 112. Erreicht nur PCs, an denen Praxisherz läuft.'));
+    return x;
+  }
+  /** Kleine Karte rechts unten: leiser Ruf, Notfall nach „Ton aus“ oder „Ich komme“, Probealarm. */
+  function karte(r) {
+    var probe = r.art === 'probe', leise = r.art === 'leise', x = el('section', 'nf-karte ' + r.art);
+    x.appendChild(mit(el('div', 'nf-kopf'), sym(leise ? 'glocke' : 'warnung'), mit(el('div'), el('strong', '', probe ? 'Probealarm' : (leise ? 'Bitte leise kommen' : 'Notfall')), el('p', 'nf-raumname', probe ? 'Es ist nichts passiert' : wo(r))), probe ? null : zeit(r)));
+    var i = el('div', 'nf-in');
+    if (!probe) i.appendChild(el('p', '', (r.name ? r.name + ' ruft.' : 'Am PC ausgelöst.') + (leise ? ' Bei Gefahr 110 wählen.' : '')));
+    mit(i, kommen(r));
+    i.appendChild(probe ? mit(el('p', 'nf-reihe'), knopf('Gesehen', 'secondary', function () { tun('ton-aus', r); }))
+      : mit(el('p', 'nf-reihe'), kommeKnopf(r, 'primary'), knopf('Beendet', 'secondary', function () { beenden(r, 'beendet'); })));
+    x.appendChild(i);
+    return x;
+  }
+  function hinweis(text, gut) {
+    stapel();
+    var h = mit(el('p', 'nf-hinweis-kurz' + (gut ? ' gut' : '')), el('span', '', text)); h.setAttribute('role', gut ? 'status' : 'alert');
+    unten.appendChild(h); setTimeout(function () { h.remove(); }, gut ? 6000 : 9000);
+  }
+  /** Behälter rechts unten; steht ein anderes Fenster der Seite offen, gehört er hinein – sonst ließe er sich nicht anklicken. */
+  function stapel() {
+    if (!unten) { unten = el('div', 'nf-stapel'); unten.setAttribute('aria-live', 'assertive'); }
+    var offen = null;
+    try { offen = [].filter.call(document.querySelectorAll('dialog[open]'), function (d) { return d !== fenster && d.matches(':modal'); }).pop() || null; } catch (e) { /* ältere Browser */ }
+    var ziel = offen || document.body;
+    if (unten.parentNode !== ziel) ziel.appendChild(unten);
+  }
+  function zeichnen() {
+    var jetzt = Date.now();
+    var alle = rufe.length;
+    rufe = rufe.filter(function (r) { return r.bisMs > jetzt; });
+    if (rufe.length < alle) holen();   // Zeit um – oder nur die Uhr dieses PCs gestellt: Der Server entscheidet
+    var laute = rufe.filter(function (r) { return !r.eigen && r.art === 'laut' && !r.still; }), meinLaut = eigen('laut'), meinLeise = eigen('leise');
+    var toent = laute;
+    if (tafel) laute = [];   // wer hier gerade selbst ruft (Raumauswahl, „ging nicht hinaus“), wird nicht verdeckt: solange nur die Karte, der Ton läuft
+    var kleine = rufe.filter(function (r) { return !r.eigen && laute.indexOf(r) < 0 && !(r.art === 'probe' && r.still); });
+    if (!meinLeise) leiseOffen = false;
+    ton(toent, kleine);
+    if (kleine.length) stapel();
+    var neu = JSON.stringify([rufe.map(function (r) { return [r.id, r.art, r.raum, r.kommt, r.ich, r.still, r.erreicht, r.gesamt, r.weitere, r.fehlt, r.fertig]; }), senden, hakt, leiseOffen, !!tafel, klein.matches]);
+    if (neu === bild) return;
+    bild = neu;
+    // Punkt am Logo (am Handy am Knopf „Leise“): der leise Ruf ist unterwegs
+    if (punkt) { punkt.remove(); punkt = null; }
+    if (meinLeise || senden === 'leise') {
+      punkt = el('span', 'nf-punkt' + (senden === 'leise' ? ' offen' : '')); punkt.title = 'gesendet';
+      var amKnopf = document.querySelector('.nf-leise'), logo = leiste && leiste.querySelector('.brand .mark'); (klein.matches || !logo ? amKnopf || document.body : logo).appendChild(punkt);
+    }
+    // Kasten am rufenden Gerät
+    if (lauf) { lauf.remove(); lauf = null; }
+    var kn = document.querySelector('.nf-knoepfe'), schwebt = klein.matches || !leiste || leiste.classList.contains('schmal');
+    if (meinLaut || senden === 'laut') lauf = eigenerKasten(meinLaut); else if (meinLeise && leiseOffen) lauf = eigenLeise(meinLeise);
+    if (lauf) { lauf.classList.toggle('schwebt', schwebt); if (schwebt || !kn) document.body.appendChild(lauf); else kn.insertAdjacentElement('afterend', lauf); }
+    if (kn) kn.classList.toggle('ruft', !!(meinLaut || senden === 'laut'));
+    // Karten rechts unten
+    if (unten) [].slice.call(unten.querySelectorAll('.nf-karte')).forEach(function (k) { k.remove(); });
+    kleine.forEach(function (r) { unten.insertBefore(karte(r), unten.firstChild); });
+    // Großes Fenster
+    if (!laute.length) { if (fenster) { var f = fenster; fenster = null; if (f.close) try { f.close(); } catch (e) { /* schon zu */ } f.remove(); } return; }
+    if (!fenster) {
+      fenster = el('dialog', 'nf-decke'); fenster.setAttribute('role', 'alertdialog'); fenster.setAttribute('aria-label', 'Notfall'); fenster.tabIndex = -1;
+      fenster.addEventListener('cancel', function (e) { e.preventDefault(); rufe.forEach(function (r) { if (!r.eigen && r.art === 'laut' && !r.still) tun('ton-aus', r); }); });
+      document.body.appendChild(fenster);
+      if (fenster.showModal) fenster.showModal(); else fenster.setAttribute('open', '');
+    }
+    while (fenster.firstChild) fenster.removeChild(fenster.firstChild);
+    laute.forEach(function (r) { fenster.appendChild(gross(r)); });
+    fenster.focus();   // kein Knopf bekommt den Fokus: Wer gerade tippt, darf nicht aus Versehen „Ich komme“ melden
+  }
+
+  // ---- Ton: je Browser nur ein Tab; schweigt, sobald der Agent dieses PCs den Ruf zeigt ----
+  var tk = null, tonUhr = 0, ich = String(Math.random()).slice(2), geprobt = {};
+  /** fn, sobald der Browser Ton erlaubt (sonst erst nach dem nächsten Klick auf der Seite); bis dahin nimmt dieser Tab keinem anderen den Ton weg. */
+  function mitTon(fn) {
+    try {
+      var K = window.AudioContext || window.webkitAudioContext;
+      if (!tk && K) tk = new K();
+      if (!tk) return;
+      if (tk.state === 'running') fn(); else tk.resume().then(function () { fn(); melden(); }, function () { /* ohne Ton */ });
+    } catch (e) { /* ohne Ton */ }
+  }
+  function klang(folge, laut) {
+    var k = tk;
+    folge.forEach(function (t) {
+      var o = k.createOscillator(), g = k.createGain(), ab = k.currentTime + t[1];
+      o.type = 'square'; o.frequency.value = t[0];
+      g.gain.setValueAtTime(0.0001, ab); g.gain.exponentialRampToValueAtTime(laut, ab + 0.02); g.gain.setValueAtTime(laut, ab + t[2] - 0.04); g.gain.exponentialRampToValueAtTime(0.0001, ab + t[2]);
+      o.connect(g); g.connect(k.destination); o.start(ab); o.stop(ab + t[2] + 0.02);
+    });
+  }
+  function meinTab() {
+    try {
+      var x = (localStorage.getItem('ph-notruf-ton') || '').split('|');
+      if (x[0] !== ich && Date.now() - (parseInt(x[1], 10) || 0) < 3000 && document.visibilityState !== 'visible') return false;
+      if (x[0] !== ich && Date.now() - (parseInt(x[1], 10) || 0) < 1300) return false;
+      localStorage.setItem('ph-notruf-ton', ich + '|' + Date.now());
+    } catch (e) { /* ohne Speicher spielt jeder Tab */ }
+    return true;
+  }
+  var zuletztTon = 0;
+  function alarm() { mitTon(function () { if (tonUhr && Date.now() - zuletztTon > 800 && meinTab()) { zuletztTon = Date.now(); klang([[880, 0, 0.32], [660, 0.36, 0.32]], 0.35); b.setAttribute('data-notruf-ton', String((parseInt(b.getAttribute('data-notruf-ton'), 10) || 0) + 1)); } }); }
+  function ton(laute, kleine) {
+    var an = laute.some(function (r) { return !r.agent; });
+    if (an && !tonUhr) { tonUhr = setInterval(alarm, 1000); alarm(); } else if (!an && tonUhr) { clearInterval(tonUhr); tonUhr = 0; }
+    kleine.forEach(function (r) { if (r.art === 'probe' && !geprobt[r.id]) { geprobt[r.id] = true; if (!r.agent) mitTon(function () { if (meinTab()) klang([[660, 0, 0.25]], 0.2); }); } });
+  }
+
+  // ---- Takt ----
+  function stand(s) { if (s !== '-' || rufe.length) holen(); }
+  var takt = 1500, arbeiter = null;
+  function ohneArbeiter() {
+    var letzter = null, i = setInterval(f, takt);
+    function f() { fetch('/notruf-stand/' + datei, { cache: 'no-store', credentials: 'omit' }).then(function (r) { if (r.status === 404) clearInterval(i); return r.ok ? r.text() : (r.status === 404 ? 'aus' : null); }).then(function (t) { if (t !== null && t !== letzter) { letzter = t; stand(t); } }).catch(function () { /* nächstes Mal */ }); }
+    f(); document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') f(); });
+  }
+  try {
+    arbeiter = new Worker(b.getAttribute('data-notruf-takt'));
+    arbeiter.onmessage = function (e) { stand(String(e.data)); };
+    arbeiter.onerror = function () { arbeiter.terminate(); ohneArbeiter(); };
+    arbeiter.postMessage({ datei: datei, takt: takt });
+  } catch (e) { ohneArbeiter(); }
+  // Uhrzeiten laufen lassen; am rufenden Gerät nachsehen, wer erreicht ist (nach zehn Sekunden seltener)
+  var n = 0;
+  setInterval(function () {
+    if (!rufe.length) return;
+    n++;
+    [].forEach.call(document.querySelectorAll('.nf-zeit[data-seit]'), function (z) { z.textContent = z.getAttribute('data-vor') + uhr(Date.now() - Number(z.getAttribute('data-seit'))) + z.getAttribute('data-nach'); });
+    var m = eigen();
+    if (m && n % (Date.now() - m.seitMs < 12000 ? 2 : 10) === 0) holen(); else zeichnen();
+    melden();
+  }, 1000);
+  // Am Handy ist die Seitenleiste zu: Die Knöpfe schweben dann über der unteren Leiste.
+  var knoepfe = document.querySelector('.nf-knoepfe'), merker = document.createComment('');
+  if (knoepfe) knoepfe.parentNode.insertBefore(merker, knoepfe);
+  function platz() { if (knoepfe) { if (klein.matches) document.body.appendChild(knoepfe); else merker.parentNode.insertBefore(knoepfe, merker.nextSibling); } }
+  platz();
+  [].forEach.call(document.querySelectorAll('[data-notruf]'), halten);
+  klein.addEventListener && klein.addEventListener('change', function () { platz(); bild = ''; zeichnen(); });
+
+  // Ergebnis des Probealarms auf der Einstellungsseite: nachladen, bis es feststeht
+  (function probe() {
+    var s = document.querySelector('[data-notruf-probe]');
+    if (!s) return;
+    setTimeout(function () {
+      fetch(location.pathname + location.search, { credentials: 'same-origin', headers: { 'X-Praxisherz-Hintergrund': '1' } }).then(function (r) { return r.text(); }).then(function (t) {
+        var neu = new DOMParser().parseFromString(t, 'text/html').getElementById('probe');
+        if (neu) s.replaceWith(neu);
+        probe();
+      }).catch(probe);
+    }, 1500);
+  })();
+})();

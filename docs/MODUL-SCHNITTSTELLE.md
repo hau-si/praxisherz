@@ -26,7 +26,7 @@ und für dieses Modul Admin ist oder mindestens ein Recht hat. Ein Basis-Admin h
 | `X-Praxisherz-Rechte` | `PRAXISHERZ_RECHTE` | Rechte aus `[[rights]]`, mit Komma getrennt; leer möglich |
 | `X-Praxisherz-Csrf` | `PRAXISHERZ_CSRF` | CSRF-Marke dieser Sitzung für dieses Modul (64 Hexzeichen) |
 | `X-Praxisherz-Bestaetigt` | `PRAXISHERZ_BESTAETIGT` | Unix-Zeit der letzten Bestätigung mit Passwort+OTP oder Passkey |
-| `X-Praxisherz-Menue` | `PRAXISHERZ_MENUE` | Menü der Seitenleiste (URL-kodiertes JSON: apps, ids, rechte je Anwendung – fehlt bei Admins des Moduls; für die Suche –, admin, login, name, farbe = Farbe der Person 1–20 für den Kopf der Seitenleiste), nur Anwendungen mit Zugang, ohne Zähler und ohne Sitzungs-Marke; im PHP-Helfer `menue()` bzw. `rahmen()` |
+| `X-Praxisherz-Menue` | `PRAXISHERZ_MENUE` | Menü der Seitenleiste (URL-kodiertes JSON: apps, ids, rechte je Anwendung – fehlt bei Admins des Moduls; für die Suche –, admin, login, name, farbe = Farbe der Person 1–20 für den Kopf der Seitenleiste, notruf = Knöpfe des Notfallrufs, setzt nur der Rahmen der Basis ein), nur Anwendungen mit Zugang, ohne Zähler und ohne Sitzungs-Marke; im PHP-Helfer `menue()` bzw. `rahmen()` |
 | `X-Praxisherz-Drucker` | `PRAXISHERZ_DRUCKER` | Zuordnung der Drucker aus Einrichtung → Drucker (URL-kodiertes JSON: buero, bon, etikett, bonbreite, etikettformat); im PHP-Helfer `druckerRollen()`, `bonBreite()`, `etikett()` |
 | `X-Praxisherz-Praxis` | `PRAXISHERZ_PRAXIS` | Praxisname und Anschrift (URL-kodiertes JSON: name, street, city, contact); im PHP-Helfer `praxis()` |
 | `X-Praxisherz-Pfad` | `PRAXISHERZ_PFAD` | Webpfad des Moduls, z. B. `/kasse` |
