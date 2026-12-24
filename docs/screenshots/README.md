@@ -7,6 +7,7 @@ Alle Bilder zeigen erfundene Daten (Praxis Beispiel, example.org, 192.0.2.0/24).
 - **Neues Bild:** in der Liste `shots` von `scripts/bildschirmfotos-seiten.py` eintragen, nötige Klicks in `AKTIONEN`, fehlende Beispieldaten in `scripts/modul-vorschau/init-bilder.php`. Danach das Bild ansehen und in README und Modul-README aufnehmen.
 - Basis-Seiten mit Skript (Startseite, Verzeichnis, Recall, Hausbesuche am PC und am Handy) kommen aus `scripts/basis-vorschau/router.php`, die Seiten für Patienten (Fragebogen am Handy, „Stimmen Ihre Daten?“ am Tablet) aus dem echten Briefkasten; ihre Links legt `scripts/modul-vorschau/init-patient.php` an. Stellenliste und Bewerbungsformular zeigt das echte Plugin an einem nachgebauten WordPress.
 - `telefon-anruf.png` nimmt `scripts/bildschirmfoto-anruf.py` auf: das echte Fenster des Agents unter Linux (`symbol-linux.py`) mit erfundenen Anrufen, keine Nachzeichnung.
+- `notfallruf.png` und `fragebogen-geri.png` stammen aus den Vorschauen der Browsertests (`tests/browser/notruf-vorschau.php`, `tests/browser/test_geri.py`), nicht aus `scripts/bildschirmfotos.sh`.
 - `sono-befund.png` ist die erste Seite des Muster-Befunds aus dem Modul Sono; das Skript legt dabei auch `docs/beispiele/sono-befund-abdomen.pdf` neu an.
 
 - Seiten der Basis: `scripts/bildschirmfotos.php` baut sie aus der Testumgebung (`tests/php/lib.php`, `tests/php/browser.php`) mit den echten Modul-Manifesten aus `modules/` (ohne Beispielmodul) (inkl. Starter-Seite und erfundenen Update-Daten) und speichert sie als HTML mit eingebettetem `core.css`.

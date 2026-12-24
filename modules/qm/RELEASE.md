@@ -1,5 +1,13 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.35
+
+- **Teambesprechung:** Termine einzeln oder wiederkehrend, bei geschlossener Praxis am nächsten Praxistag. Alle mit Zugang schlagen Themen vor. Punkte aus dem Fehlerbuch (ohne Namen), Fragen der Patientenbefragung unter dem Ziel
+  und neu gültige Dokumente kommen von selbst dazu. Mehrere schreiben gleichzeitig, „Vorführen“ zeigt ein Thema groß.
+- „Abschließen“ erzeugt ein festes Protokoll, legt es allen zum Lesen vor und gibt offene Themen an den nächsten Termin. Zehn Minuten lang lässt es sich wieder öffnen.
+- Patientenbefragung sowie Fehler und Beschwerden stehen zusammen unter „Rückmeldungen“. Das Dokumentgerüst „Teambesprechung“ entfällt, vorhandene Dokumente bleiben.
+- Das Recht „Dokumente zur Kenntnis vorlegen“ umfasst jetzt auch das Leiten der Teambesprechung. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.34
 
 - Knopfleiste bei schmaleren Bildschirmen (1280 Punkte) in einer Zeile.

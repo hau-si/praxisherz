@@ -1,5 +1,20 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.110
+
+- **Geri-Assessment auf einer Seite:** Barthel-Index in den Spalten „geht“, „mit Hilfe“ und „geht nicht“, Gehzeit mit Stoppuhr, Stürze und Uhrentest. Ein Klick in T2med öffnet es mit dem Patienten,
+  alles vom letzten Mal ist mit Datum vorbelegt. „Heute geprüft, alles unverändert“ speichert und schreibt nach der Zeit für „Rückgängig“ den Akteneintrag. Darin steht, was heute gemessen und was nur bestätigt ist.
+- Das „?“ zeigt die Anleitung zu Alltag, Gehzeit und Uhrentest, „Vorlage drucken“ druckt das Blatt für den Uhrentest. Die Zeile „03360“ ist nur ein Hinweis, abgerechnet wird nichts.
+- Kommt ein Eintrag nicht in T2med an, steht der Patient unter „Noch nicht in der Akte“.
+- **Sechs Kurzfragebögen vor dem Rückruf** (Husten und Atemwege, Wasserlassen, Rückenschmerzen, Magen-Darm, Blutdruck oder Schwindel, anderes Anliegen), höchstens acht Fragen, nur für Erwachsene.
+  Alle ausgeschaltet: Einschalten ist die fachliche Freigabe durch die Praxis. Bei Warnzeichen steht beim Patienten sofort, dass er 112 oder die Praxis anrufen soll.
+  Braucht den Briefkasten 0.1.0-beta.29; mit einem älteren gehen sie nicht hinaus.
+- Das Recht für Scores und Geri-Assessment ist für die MFA vorgewählt.
+- **Behoben:** Bei Aufrufen per GDT teilten sich alle Patienten einen Verlauf und die gemeinsamen Angaben der Scores. Jetzt hat jeder Patient seine eigene Mappe. Die alten gemeinsamen Einträge werden nicht mehr gezeigt,
+  weil sie keinem Patienten sicher zuzuordnen sind. Bitte Akteneinträge aus dieser Zeit ansehen. Aufrufe per FHIR waren nicht betroffen.
+- Im Editor lässt sich je Antwort wählen: „nur als Hinweis, ohne Warnung beim Patienten“.
+- Fragen, Grenzwerte und Ziffernregeln sind nicht fachlich geprüft. Nicht mit echtem T2med, echter SMS, echtem Handy oder auf der VM geprüft.
+
 ## 0.1.0-beta.109
 
 - **Heimnummern:** Steht beim Patienten die Nummer oder Adresse eines Pflegeheims oder einer Auskunftsperson, sagt Praxisherz das vorher und fragt beim Heim nach; von selbst geht dorthin nichts mehr.

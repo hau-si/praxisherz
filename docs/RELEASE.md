@@ -1,5 +1,24 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.483
+
+- **Notfallruf an alle PCs (Agent 2.29.0):** „Notfall“ und „Leise“ stehen in der Seitenleiste und lösen nach 1 Sekunde Halten aus. An den anderen PCs erscheint ein großes Fenster mit Ton und Raum, bei „Leise“ ein kleines ohne Ton.
+  Am rufenden PC steht, wer kommt und welche PCs nicht erreicht wurden. Einrichten unter Einrichtung → Arbeitsplätze → Notfallruf, Vorgabe aus. Ersetzt nicht den Notruf 112.
+- **Notfallruf am Sichtschutz:** „Notfall“ und „Leise“ oben rechts, 1 Sekunde halten, ohne Karte und ohne Anmeldung. Wer kommt, „Fehlalarm“ und Rufe von anderen PCs erscheinen über dem Sichtschutz, ein leiser Ruf zeigt nur einen grünen Punkt.
+  Der Sichtschutz bleibt dabei zu. Ist Windows selbst gesperrt (Win+L), ist nur der Ton zu hören, und von diesem PC lässt sich nicht rufen. Unter Windows wirken auch Strg+Alt+N (Notfall) und Strg+Alt+L (leise).
+- Behoben: Unter Linux ließ sich der Sichtschutz über „Verkleinern“ an der Rückfrage „Herunterfahren“ wegklicken.
+- **Liste „Für den nächsten Kontakt“:** An jeder Patientenkarte setzt „Auf die Liste“ einen Punkt, ein Klick öffnet die Liste. Sie steht auch in der Patientenübersicht und am Hausbesuch. Was zu lange wartet, meldet die Startseite nur als Zahl.
+- **Geri-Assessment aus T2med:** neuer Aufruf `praxisherz://?aktion=fragebogen-geri&…` mit eigenem GDT-Gerät (PHFG), Knopf in der Übersicht des Patienten.
+- **Praxisaushang:** „Anzahl der Ausdrucke“ einmal festlegen (Praxis → Öffnungszeiten → Einstellungen → Aushang), neuer Knopf „Drucken (n Stück)“ mit Rückfrage vor dem zweiten Druck.
+- Die Texte „Rezept zum Abholen“ und „Überweisung zum Abholen“ sagen nicht mehr „ab morgen“; selbst geänderte Texte bleiben.
+- **Hilfe:** Installationsanleitung Schritt für Schritt (`/hilfe/installation`) und Anleitung für den eigenen KI-Server (`/hilfe/ki-server`).
+- **KI:** Die Kachel wird nach einer gelungenen Prüfung oder dem nächsten gelungenen Auftrag wieder grün. „Verbindung prüfen“ erkennt Server, die nur Aufnahmen umwandeln.
+- Behoben: „Diesen PC erkennen“ erreichte den Server ohne Angaben.
+- **Nach dem Update einmal nötig:** `cd ~/praxisherz && git pull && sudo bash installer/install.sh` (Dienst Recall, Ordner und nginx für den Notfallruf, Austausch zwischen Personal und QM).
+- **Briefkasten 0.1.0-beta.29** auf dem Webspace aktualisieren (für die Kurzfragebögen).
+- Dazu Fragebogen 0.1.0-beta.110, Telefon 0.1.0-beta.210, Dokumente 0.1.0-beta.82, Personal 0.1.0-beta.75, QM 0.1.0-beta.35, Aufgaben 0.1.0-beta.57.
+  Nicht mit echtem T2med und nicht auf der VM geprüft; der Agent unter Linux und mit Wine, nicht auf echtem Windows oder Mac.
+
 ## 0.22.0-beta.482
 
 - **Akte probelesen (Testpatient):** neue Karte unter Einrichtung → T2med, nur für Admins, ab T2med 26.11. Praxisherz liest die Akte eines Testpatienten einmal über die Anmeldung der Praxis und zeigt, ob Medikationsplan und Impfungen vorkommen.

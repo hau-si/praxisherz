@@ -1,5 +1,12 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.210
+
+- **„Auf die Liste“ für den nächsten Kontakt:** Der Knopf neben „Erledigt“ legt ein Anliegen auf die Liste des Patienten. Es wartet unter „Später“ und ist erledigt, sobald der Punkt abgehakt ist.
+  Offene Fragen beim Arzt, ungelesene Antworten, Dringendes und Unzustellbares holen es vorher nach vorn.
+- **Kurzfragebogen schicken:** Am Anliegen geht einer der eingeschalteten Kurzfragebögen per SMS hinaus, mit „Rückgängig“. Die Antworten stehen verschlüsselt gespeichert am Anliegen, Warnzeichen oben in Rot.
+- „Patient stimmt“ bestätigt einen vermuteten Patienten mit einem Klick. Nicht mit echter SMS und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.209
 
 - **Heimnummern:** Steht beim Patienten die Nummer oder Adresse eines Pflegeheims oder einer Auskunftsperson, sagt Praxisherz das vorher und fragt beim Heim nach; von selbst geht dorthin nichts mehr. Das gilt für SMS und E-Mail am Anliegen und für „Rezept ist fertig“.

@@ -1,5 +1,9 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.57
+
+- „Aus anderen Modulen“ zeigt Aufgaben aus der Teambesprechung und führt direkt dorthin.
+
 ## 0.1.0-beta.56
 
 - **Drei neue Abläufe zur Abrechnung** (Aufgaben → Abläufe): „Pflegeheim: Erstkontakt im Quartal“, „Pflegeheim: Verlauf im selben Quartal“ und „Hausbesuch durch NäPa, VERAH oder MFA“. Gestartet wird mit der Patientennummer, nie mit dem Namen.

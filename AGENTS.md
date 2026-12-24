@@ -38,9 +38,17 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.482 (Agent 2.28.0), Dokumente (`dokumente`) 0.1.0-beta.81, Sono (`sono`) 0.1.0-beta.59, Personal (`personal`) 0.1.0-beta.74, Fragebogen (`fragebogen`) 0.1.0-beta.109, Briefkasten 0.1.0-beta.28, Lizenzserver 0.1.0-beta.23, Kasse (`kasse`) 2.3.4-beta.163, Terminzettel 1.3.0-beta.55, Signatur 0.1.0-beta.114, Telefon 0.1.0-beta.209, QM (`qm`) 0.1.0-beta.34, Aufgaben (`tasks`) 0.1.0-beta.56, Homepage (`homepage`) 0.1.0-beta.57, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.483 (Agent 2.29.0), Dokumente (`dokumente`) 0.1.0-beta.82, Sono (`sono`) 0.1.0-beta.59, Personal (`personal`) 0.1.0-beta.75, Fragebogen (`fragebogen`) 0.1.0-beta.110, Briefkasten 0.1.0-beta.29, Lizenzserver 0.1.0-beta.23, Kasse (`kasse`) 2.3.4-beta.163, Terminzettel 1.3.0-beta.55, Signatur 0.1.0-beta.114, Telefon 0.1.0-beta.210, QM (`qm`) 0.1.0-beta.35, Aufgaben (`tasks`) 0.1.0-beta.57, Homepage (`homepage`) 0.1.0-beta.57, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Notfallruf an alle PCs, auch am Sichtschutz (Basis beta.483, Agent 2.29.0; Wahl des Nutzers 24.12.2026: Entwurf A, Raumauswahl aus B; Sichtschutz-Knöpfe gedeckt)
+
+- Fachlogik `core/php/Notruf.php` (`DAUER` 900 s, `TAGE` 30, `BREMSE` 3 je 600 s = Nachfrage, nie Sperre und **nie bei „Leise“**; `AGENT_AB`), Seite `NotrufSeite.php` (Einrichtung → Arbeitsplätze → Notfallruf), Browser letzter Teil in `core.js` und
+  `notruf-takt.js`, Datei-Stand `/run/praxisherz/core/notruf/<32 Hex>` über nginx (`NOTRUF_ORDNER` in `nginx.py`; gleich halten mit `Notruf::$ordner`, tmpfiles, `install.sh`, `open_basedir`). „Ersetzt nicht den Notruf 112“ überall stehen lassen, Protokoll nie mit Angaben zu Patienten.
+- **„Erreicht“ heißt gesehen oder gehört** (`melden` in `core.js`, `gesperrt` in `notruf_geraete`). `notrufWache` in `notruf.go` fragt selbst, wenn der Dienst 5 s keine Antwort hatte. **Am leise rufenden PC nie ein Text, nur der grüne Punkt.**
+- Aufbau und Texte der Agent-Fenster nur in `notruf.go`, Knöpfe am Sichtschutz in `schutz_ruf.go` (1 Sekunde halten, ohne Karte); Windows, `symbol-linux.py` und `symbol-macos.js` zeichnen nur. Der Sichtschutz bleibt zu, Ruf-Fenster liegen darüber. Bei Win+L nur Ton.
+- **Neuer Weg der Basis mit JSON-Körper ⇒ in `Request::fromGlobals` eintragen, sonst kommt er im Betrieb leer an** (Test `test_json_pfade`). Nicht auf echtem Windows oder Mac, nicht mit Touch, nicht auf der VM.
 
 ### Geri-Assessment auf einer Seite (Fragebogen, Basis; Wunsch des Nutzers 24.12.2026: ein Klick aus der Akte, ein Klick zum Bestätigen, vorbelegt vom letzten Mal)
 
@@ -59,6 +67,7 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 - **Muster** `kurzatem|kurzharn|kurzruecken|kurzmagen|kurzdruck|kurzandere` (Kategorie „Beschwerden“), **immer ausgeschaltet ausliefern: Einschalten = fachliche Freigabe der Praxis**. Keine Frage nach Selbsttötungsgedanken, statt des Verlaufs „Wann erreichen wir Sie am besten?“. Alle Fragen ab 18, höchstens acht. **Wortlaut, Reihenfolge und Zeichen sind im Test festgehalten (`$fragen`, Prüfwerte): ändern nur mit neuer ärztlicher Durchsicht.**
 - **Bogen** `kurzbogen: true`, `link_tage`; Baustein `stopp` ('112'|'heute', nur bei Warnzeichen; `Warnzeichen::stopp` und `stoppArt` in `formular.js` rechnen gleich), Antwort `allein` („Nichts davon“ verdrängt auf dem Server nie ein Warnzeichen). Der Hinweis kommt sofort beim Patienten, unabhängig von der Praxis.
   Ein Bogen mit `stopp` braucht den Briefkasten ab `Fachbaustein::AB_STOPP`: vorher wird er am Anliegen nicht angeboten und nicht verschickt, am Bogen steht „Briefkasten zu alt“.
+- Antwort `still` (neben `arzt` bei Warnzeichen) = nur Hinweis in der Praxis, keine Warnung beim Patienten (Entscheidung des Nutzers 24.12.2026 für „Krebs früher“ bei Rücken und „> 2 Tage“ bei Magen-Darm; Blutdruck über 180 warnt weiter).
 - **Weg:** `Kurzbogen.php` in beiden Modulen, Ordner `fragebogen_telefon`, Format in `docs/MODUL-SCHNITTSTELLE.md`. **Im Austausch und im Stand des Anliegens (`kurz`) nie Titel, Antworten oder Patient im Klartext**; am Anliegen verschlüsselt als Kommentar der Art `kurz`. Ein Auftrag geht höchstens einmal hinaus; „Rückgängig“ (`abschluss.auftrag`) gelingt nur, wenn sich die Auftragsdatei noch löschen lässt.
 - **Telefon:** Knopf in `FertigAnsicht::weitere`, `Vorgaenge::kurzBeginnen|kurzAngekommen|kurzGesehen`, Wiedervorlage mit Grund `kurz`. Warnzeichen ⇒ dringend und wieder offen (auch Erledigtes und Papierkorb), roter Kasten über den Knöpfen. „Gesehen“ durch die Ärztin bleibt zusätzlich im Modul Fragebogen; in die Akte schreibt nur der Fragebogen.
   Warnzeichen aller Bögen eines Anliegens bleiben oben stehen (`Kurzbogen::warnzeichen`), auch wenn ein weiterer hinausging; eine späte Antwort auf einen früheren Bogen zählt noch, beim Zusammenlegen wandert der Bogen mit.

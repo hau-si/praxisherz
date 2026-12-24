@@ -1,5 +1,12 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.75
+
+- **Verbandbuch:** Jede Person mit Zugang trägt einen Unfall im Team ein, für sich oder andere, auch am Handy. Daneben stehen die nächsten Schritte, die Ihre Praxis je Unfallart festlegt (Einstellungen → Verbandbuch).
+  Jede Person sieht nur ihre eigenen Einträge, alle nur mit dem neuen Recht „Verbandbuch“ (nicht vorgewählt). Nach dem Speichern sind nur Nachträge möglich. Druck je Eintrag, nach fünf vollen Jahren löscht Praxisherz von selbst.
+- Meldet dem QM für die Teambesprechung, wer an welchem Tag abwesend ist (nur Anmeldenamen, nie der Grund).
+- Nicht rechtlich geprüft; die mitgelieferten Schritte bitte mit Betriebsarzt oder Berufsgenossenschaft abstimmen. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.74
 
 - Initialen ohne Titel („Dr. med.“ zählt nicht mit); kein doppelter Punkt mehr in den Hinweisen zu Mindestbesetzung und Schließtagen.
