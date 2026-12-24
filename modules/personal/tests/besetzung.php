@@ -95,15 +95,21 @@ Urlaub::abgleich(['format' => 1, 'feiertage' => ['von' => '2027-01-01', 'bis' =>
     ['id' => 'z2', 'art' => 'fortbildung', 'titel' => 'Nachmittag zu', 'von' => '2027-01-25', 'bis' => '2027-01-25', 'stunden' => ['14:00-17:30']]]]);
 check($lesen()['knapp'] === ['2027-01-25', '2027-01-27'], 'Feiertag und ganztägig geschlossen fallen heraus, stundenweise geschlossen nicht: ' . json_encode($lesen()['knapp']));
 check((int)Speicher::pdo()->query("SELECT COUNT(*) FROM abwesenheiten WHERE praxis <> ''")->fetchColumn() > 0 && array_keys($lesen()['weg']) === ['anna'] && !isset($lesen()['weg']['anna']['2027-02-01']), 'Praxisurlaub steht nicht in „weg“');
+$arztweg = [$frei($max, 'krank', '2027-01-11'), $frei($max, 'krank', '2027-01-15')];
+check($lesen()['knapp'] === ['2027-01-25', '2027-01-27'], 'der Arzt fehlt, genug MFA da: nicht unterbesetzt');
 Personal::vertragSpeichern((int)$ohne['id'], 0, ['ab' => '2027-01-01', 'stunden' => '8', 'tage' => '1', 'wt' => ['5'], 'urlaub' => '30', 'modus' => 'frei', 'gehalt' => '900', 'sonder' => 'keine'], $leitung);
 check(in_array('2027-01-11', $lesen()['knapp'], true) && !in_array('2027-01-15', $lesen()['knapp'], true), 'geänderte Arbeitstage gelten sofort');
 Personal::vertragLoeschen((int)Personal::vertrag((int)$ohne['id'], '2027-01-04')['id'], $leitung);
 check($lesen()['knapp'] === ['2027-01-25', '2027-01-27'], 'Vertragsstand gelöscht: wie vorher');
+foreach ($arztweg as $x) Urlaub::loeschen($x, $leitung);
 $d = ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => '123', 'eintritt' => '2020-01-01'];
 Personal::speichern((int)$anna['id'], $d, $logins, $leitung);
 check(array_keys($lesen()['weg']) === [123] && str_contains((string)file_get_contents($datei), '"weg":{"123":{'), 'anderes Konto: neuer Anmeldename, auch aus Ziffern als Objekt');
 Personal::speichern((int)$anna['id'], ['login' => 'anna', 'austritt' => '2027-01-03'] + $d, $logins, $leitung);
-check($lesen()['weg'] === [] && count($lesen()['knapp']) > 40, 'ausgetreten: fehlt nicht mehr, zählt nicht mehr');
+check($lesen()['weg'] === [] && $lesen()['knapp'] === [], 'ausgetreten: fehlt nicht mehr; zu wenige auf Dauer sind kein Ausfall');
+$x = $frei($max, 'krank', '2027-01-12');
+check($lesen()['knapp'] === ['2027-01-12'], 'ausgetreten: zählt nicht mehr als anwesend, sobald jemand fehlt');
+Urlaub::loeschen($x, $leitung);
 Personal::speichern((int)$anna['id'], ['login' => 'anna'] + $d, $logins, $leitung);
 
 // ---- Dienstplan, Sperre, Rückgängig ----------------------------------------------------------------------------------------------
