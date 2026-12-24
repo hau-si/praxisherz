@@ -64,6 +64,10 @@ id = "bewerbungen"
 label = "Personal: Stellen ausschreiben und Bewerbungen bearbeiten"
 
 [[rights]]
+id = "verbandbuch"
+label = "Personal: Verbandbuch – alle Einträge sehen und nächste Schritte festlegen"
+
+[[rights]]
 id = "terminal"
 label = "Personal: Stempel-Terminal bedienen (Rechner mit Chip-Leser)"
 

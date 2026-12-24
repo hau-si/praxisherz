@@ -16,6 +16,7 @@ final class Auskunft {
         return ['fristen' => [
             ['was' => 'Zeiterfassung (Arbeitszeiten, Protokoll)', 'nach' => $jahre >= Zeiten::AUFBEWAHREN_MIN ? $jahre . ' vollen Jahren' : '', 'link' => $hier . '#aufbewahrung'],
             ['was' => 'Abgesagte Bewerbungen mit Unterlagen', 'nach' => intdiv(Bewerbungen::LOESCHEN_TAGE, 30) . ' Monaten', 'link' => ''],
+            ['was' => 'Verbandbuch', 'nach' => Verbandbuch::JAHRE . ' Jahren', 'link' => ''],
             ['was' => 'Meldung an Telefon und Dokumente, wer fehlt (nur Anmeldename)', 'nach' => 'dem jeweiligen Tag', 'link' => ''],
             ['was' => 'Personalakten, Verträge, Dokumente', 'nach' => '', 'link' => '']], 'ki' => [],
             'mails' => [['was' => 'Fristen (Nachweise, Verträge, Gespräche)', 'an' => $an, 'noetig' => true, 'link' => $hier . '#erinnerungen'],

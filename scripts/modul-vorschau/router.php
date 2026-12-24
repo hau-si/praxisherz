@@ -106,6 +106,8 @@ if (str_starts_with($path, '/kasse') && (string)getenv('VORSCHAU_KASSE') !== '')
     return require $root . '/scripts/kasse-vorschau/router.php';
 }
 if (!preg_match('#^/(terminzettel|signatur|qm|tasks|telefon|homepage|fragebogen|personal|sono|dokumente)(/|$)#', $path, $m)) { http_response_code(404); echo 'nur /terminzettel, /signatur, /qm, /tasks, /telefon, /homepage, /fragebogen und /personal'; return true; }
+// Browsertests: ?als=… auch als Cookie, damit die Person über Weiterleitungen hinweg bleibt
+if (!isset($_GET['als']) && is_string($_COOKIE['vorschau_als'] ?? null)) $_GET['als'] = $_COOKIE['vorschau_als'];
 $modul = $m[1];
 $druckerliste = is_file($daten . '/drucker.json') ? $daten . '/drucker.json' : '/var/lib/praxisherz/drucker/status.json';   // init-bilder.php
 $menu = rawurlencode(json_encode(['apps' => ['/kasse/' => 'Kasse', '/terminzettel/' => 'Terminzettel', '/signatur/' => 'Signatur', '/qm/' => 'QM', '/tasks/' => 'Aufgaben', '/telefon/' => 'Telefon', '/homepage/' => 'Homepage', '/fragebogen/' => 'Fragebogen', '/personal/' => 'Personal', '/sono/' => 'Sono', '/dokumente/' => 'Dokumente'],
@@ -129,6 +131,8 @@ if ($m[1] === 'dokumente') $_SERVER['PRAXISHERZ_PERSONEN'] = rawurlencode(json_e
 if ($m[1] === 'tasks' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'abhaken,geraete,vorrat'];
 // Personal: mit ?als=carla als MFA (nur der eigene Bereich), sonst als Praxisleitung.
 if ($m[1] === 'personal' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'eigenes'];
+// Verbandbuch: Bereiche der Praxis als Orte zur Auswahl (sonst ohne, damit der Dienstplan der Vorschau seine eigenen Arbeitsplätze behält)
+if ($path === '/personal/verbandbuch') $_SERVER['PRAXISHERZ_ARBEITSPLATZ'] = rawurlencode(json_encode(['bereiche' => [['id' => 1, 'name' => 'Labor'], ['id' => 2, 'name' => 'Sprechzimmer 1'], ['id' => 3, 'name' => 'Anmeldung']]]));
 if ($m[1] === 'qm') date_default_timezone_set('Europe/Berlin');   // wie im Betrieb
 if ($m[1] === 'qm' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'lesen,kuehlschrank'];
 // Bildschirmfotos (init-bilder.php): Drucker der Praxis zugeordnet, bei ?als=carla auch das Menü von Carla

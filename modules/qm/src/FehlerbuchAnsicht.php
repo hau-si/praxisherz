@@ -47,7 +47,7 @@ final class FehlerbuchAnsicht {
         if (!$e && !$neu && !$team && !$fehlt) $e = $liste[0] ?? null;
         $o = '<div class="qm fe">' . Ansicht::seitenkopf('fehler', 'QM', 'Fehler und Beschwerden') . $meldung
             . '<div class="qm-bf-leiste"><span class="muted">Wir wollen daraus lernen. Es geht nie darum, wer schuld ist.</span>'
-            . (array_sum($zahlen) > 0 ? '<span class="qm-bf-rechts"><a class="button secondary mit-icon" target="_blank" rel="noopener" href="' . qm_h(Ansicht::u('/fehler/druck')) . '">' . self::sym('drucken') . 'Als Nachweis drucken</a></span>' : '') . '</div>';
+            . (array_sum($zahlen) > 0 ? '<span class="qm-bf-rechts"><a class="button secondary mit-icon" target="_blank" rel="noopener" href="' . qm_h(Ansicht::u('/fehler/druck')) . '">' . self::sym('drucken') . 'Als Nachweis drucken</a></span>' : '') . '</div>' . self::verbandbuch();
         // Auf dem Handy steht das Formular zuerst; ein angeklickter Eintrag rückt dort von selbst ins Bild (qm.js).
         $o .= '<div class="fe-raster' . ($neu || $team ? ' zuerst' : '') . '"><div class="fe-links">' . self::spalte($liste, $zahlen, $stand, $e, $team, ($q['alle'] ?? '') === '1') . self::haeufung() . '</div><div class="fe-rechts" id="eintrag"' . (isset($q['e']) && !isset($q['ok']) && !isset($q['fehler']) ? ' data-fe-zeigen' : '') . '>';
         if ($neu) $o .= self::formular(null);
@@ -59,6 +59,12 @@ final class FehlerbuchAnsicht {
             '<a class="button primary mit-icon" href="' . qm_h(Ansicht::u('/fehler', ['neu' => '1'])) . '">' . self::sym('plus') . 'Eintragen</a>') . '</section>';
         else $o .= '<section class="card">' . \PraxisherzModul::leer('flagge', 'Hier ist nichts offen.') . '</section>';
         return $o . '</div></div></div>';
+    }
+
+    /** Arbeitsunfälle gehören nicht hierher, sondern vertraulich ins Verbandbuch; der Verweis steht nur, wenn die Person das Modul Personal öffnen darf. */
+    private static function verbandbuch(): string {
+        $pfad = array_search('personal', qm_modul()->menue()['ids'], true);
+        return is_string($pfad) ? '<p class="fe-unfall">Jemand aus dem Team hat sich verletzt? <a href="' . qm_h(rtrim($pfad, '/') . '/verbandbuch') . '">Verbandbuch im Modul Personal</a></p>' : '';
     }
 
     // ---- Linke Spalte -------------------------------------------------------------------------------------------------------

@@ -138,4 +138,9 @@ check(str_contains($seite('/qm/handbuch', 'erika', 'lesen,schreiben'), 'href="/q
 foreach (["?e=$a", '?e=abc', '?e[]=1', '?e=999', '?stand=erledigt&alle=1', '?stand[]=x', "?e=$a&m[]=1", '?ansicht[]=team'] as $u) check(str_contains($seite('/qm/fehler' . $u), '#CODE=200'), "Seite hält stand: $u");
 $tut('fehler-loeschen', ['id' => $a]);
 check($zeile($a) === [] && (int)db($dir)->query('SELECT COUNT(*) FROM massnahmen')->fetchColumn() === 0, 'gelöscht samt Maßnahme');
+// Unfälle im Team: Verweis ins Verbandbuch, nur für Personen mit Zugang zum Modul Personal
+$mitMenue = static fn(array $ids): string => aufruf($dir, '/qm/fehler', 'ben', 'lesen', 'mitarbeiter', null, null, ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['apps' => array_fill_keys(array_keys($ids), 'x'), 'ids' => $ids]))]);
+check(str_contains($mitMenue(['/qm/' => 'qm', '/personal/' => 'personal']), '<a href="/personal/verbandbuch">Verbandbuch im Modul Personal</a>'), 'Verweis auf das Verbandbuch');
+check(!str_contains($mitMenue(['/qm/' => 'qm']), 'verbandbuch') && !str_contains($seite('/qm/fehler', 'ben', 'lesen'), 'verbandbuch'), 'ohne das Modul Personal kein Verweis');
+
 echo "qm fehlerbuch seiten: alle Tests grün\n";

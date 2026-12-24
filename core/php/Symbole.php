@@ -17,7 +17,7 @@ final class Symbole {
         'Nachrichten' => ['telefon', 'anruf', 'sms', 'mail', 'brief', 'fax', 'eingang', 'adressbuch', 'notiz', 'glocke', 'sprache', 'ansage', 'musik', 'tasten', 'mikrofon', 'mikrofon-aus', 'headset', 'auflegen', 'weiterverbinden'],
         'Dokumente und Geräte' => ['dokument', 'pdf', 'kopfzeile', 'fusszeile', 'checkliste', 'bild', 'ordner', 'tabelle', 'link', 'qr', 'etikett', 'geraet', 'bildschirm', 'pad', 'unterschrift', 'warenkorb', 'vorrat', 'stern', 'stern-voll', 'herz', 'herz-voll', 'schloss', 'schluessel'],
         'Zustand' => ['ok', 'warnung', 'fehler', 'wartet', 'pause', 'abspielen', 'anhalten'],
-        'Medizin' => ['lunge', 'magen', 'niere', 'gehirn', 'knochen', 'tropfen', 'spritze', 'tablette', 'waage', 'thermometer', 'kind', 'rauchen', 'glas', 'schlaf', 'bewegung', 'ernaehrung', 'reise', 'schutz', 'stimmung', 'schmerz', 'virus', 'puls'],
+        'Medizin' => ['lunge', 'magen', 'niere', 'gehirn', 'knochen', 'tropfen', 'spritze', 'tablette', 'waage', 'thermometer', 'kind', 'rauchen', 'glas', 'schlaf', 'bewegung', 'ernaehrung', 'reise', 'schutz', 'stimmung', 'schmerz', 'virus', 'puls', 'pflaster', 'schere', 'sturz'],
         'Einrichtungen' => ['arztpraxis', 'krankenhaus', 'apotheke', 'pflegeheim', 'labor', 'pflegedienst', 'hausbesuch', 'sanitaetshaus', 'physiotherapie'],
         'Sonographie' => ['sono-abdomen', 'sono-urogenital', 'sono-carotis', 'sono-echo', 'sono-venen', 'sono-schilddruese', 'sono-thorax', 'sono-aorta', 'leber', 'gallenblase', 'gallenwege', 'pankreas', 'milz', 'darm', 'harnblase', 'prostata', 'uterus'],
     ];
@@ -166,6 +166,9 @@ final class Symbole {
         'bewegung' => '<circle cx="14" cy="4" r="2"/><path d="M10 21l2-6 3 3v4M7 11l3-4h4l2 4 3 1M12 15l-1-6"/>',
         'ernaehrung' => '<path d="M12 7c-2-2-7-1-7 5 0 5 3 9 5 9 1 0 1.5-.5 2-.5s1 .5 2 .5c2 0 5-4 5-9 0-6-5-7-7-5z"/><path d="M12 7c0-2 1-3 3-4"/>',
         'reise' => '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3M3 13h18"/>',
+        'pflaster' => '<rect x="2" y="7.5" width="20" height="9" rx="4.5" transform="rotate(-45 12 12)"/><path d="M12 10h.01M14 12h.01M10 12h.01M12 14h.01"/>',
+        'schere' => '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.2 8.2L20 20M20 4L8.2 15.8"/>',
+        'sturz' => '<circle cx="6" cy="6" r="2.3"/><path d="M9 9.5l5 4h6.5M11.5 11.5L9 16M14 13.5l2.5 3.5M3 21h18"/>',
         'schutz' => '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
         'stimmung' => '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.3 2 2 3.5 2s2.5-.7 3.5-2M9 9.5h.01M15 9.5h.01"/>',
         'schmerz' => '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',

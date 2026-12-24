@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 24;
+    public const VERSION = 25;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -488,6 +488,12 @@ final class Speicher {
                 gruende TEXT NOT NULL, pruef TEXT NOT NULL DEFAULT '', zeit INTEGER NOT NULL)");
             // gruppe: stelle | lehre | mail:<Art der E-Mail>
             $pdo->exec('CREATE TABLE IF NOT EXISTS textvorlagen (id INTEGER PRIMARY KEY AUTOINCREMENT, gruppe TEXT NOT NULL, name TEXT NOT NULL, daten TEXT NOT NULL, zeit INTEGER NOT NULL, UNIQUE (gruppe, name))');
+        }
+        if ($v < 25) {
+            // Verbandbuch (Verbandbuch.php). inhalt = verschlüsselt, auch wen es betrifft und welche Unfallart; marke = Zufall gegen doppeltes Absenden.
+            $pdo->exec('CREATE TABLE IF NOT EXISTS verbandbuch (id INTEGER PRIMARY KEY AUTOINCREMENT, marke TEXT NOT NULL UNIQUE, erstellt INTEGER NOT NULL, inhalt TEXT NOT NULL)');
+            $pdo->exec('CREATE TABLE IF NOT EXISTS verbandbuch_zusatz (id INTEGER PRIMARY KEY AUTOINCREMENT, eintrag INTEGER NOT NULL, inhalt TEXT NOT NULL)');
+            $pdo->exec('CREATE INDEX IF NOT EXISTS verbandbuch_zusatz_eintrag ON verbandbuch_zusatz (eintrag)');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }

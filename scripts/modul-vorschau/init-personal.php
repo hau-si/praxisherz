@@ -235,3 +235,26 @@ foreach ([['a1a1a1a1a1a1a1a1', ['platz' => 'famulatur', 'vorname' => 'Lena', 'na
     file_put_contents($bw::$austausch . "/bewerbung/$kennung.json", json_encode(['format' => 1, 'kennung' => $kennung] + $d));
 }
 $bw::einsammeln();
+
+// Verbandbuch: drei erfundene Einträge für Carla (einer von heute mit offenen Schritten), einer für Ben; Schritte beim Nadelstich wie eine Praxis sie festlegen könnte
+$vb = PraxisherzPersonal\Verbandbuch::class;
+$vb::$zu = static fn(string $t): string => $k->verschluesseln($t, 'verbandbuch');
+$vb::$auf = static fn(string $t): string => $k->entschluesseln($t, 'verbandbuch');
+$vb::schritteSpeichern('nadel', ['text' => ['Praxisleitung informiert', 'Durchgangsarzt oder Betriebsarzt angerufen', 'Blut abgenommen', 'Der Berufsgenossenschaft gemeldet', '1. Nachkontrolle', '2. Nachkontrolle'],
+    'nummer' => ['', '01234 000020'], 'tag' => ['', '', '', '', '1', '1']]);
+$carlaW = ['login' => 'carla', 'name' => 'Carla Muster'];
+$vbNeu = static function (string $wann, string $art, int $wem, string $ort, string $hergang, string $verletzung, string $hilfe, array $schritte) use ($vb, $carlaW, $dana): int {
+    $z = strtotime($wann);
+    PraxisherzPersonal\Zeiten::$jetzt = $z + 480;
+    return $vb::eintragen(['art' => $art, 'marke' => bin2hex(random_bytes(16)), 'wem' => "ma:$wem", 'tag' => date('Y-m-d', $z), 'um' => date('H:i', $z), 'hilfe_um' => date('H:i', $z + 300), 'ort' => $ort, 'hergang' => $hergang, 'verletzung' => $verletzung, 'hilfe' => $hilfe,
+        'helfer' => "ma:$dana", 'zeugen' => 'Dr. med. Erika Beispiel', 'liste' => [$art => $vb::listenMarke($art)], 's' => [$art => array_fill_keys($schritte, '1')]], $vb::personen([]), $carlaW);
+};
+$vbNeu('-33 months 14:20', 'sturz', $carla, 'Kellertreppe', 'Auf der nassen Stufe ausgerutscht.', 'Prellung am rechten Knie', 'Gekühlt', [0, 1, 2, 3]);
+$vbNeu('-3 months 12:05', 'schnitt', $carla, 'Küche', 'Beim Aufschneiden eines Kuchens abgerutscht.', 'Schnitt am linken Daumen', 'Pflaster', [0, 1, 2, 3]);
+$vbNeu('-5 weeks 09:10', 'anderes', $ben, 'Anmeldung', 'Finger in der Schublade eingeklemmt.', 'Quetschung am Ringfinger', 'Gekühlt', [0, 1, 2]);
+$nadel = $vbNeu('today 10:50', 'nadel', $carla, 'Labor', 'Beim Entsorgen einer gebrauchten Kanüle in den Finger gestochen. Der Abwurfbehälter war voll.', 'Stich in den linken Zeigefinger', 'Wunde versorgt, Pflaster', [0]);
+PraxisherzPersonal\Zeiten::$jetzt = strtotime('today 11:10');
+$vb::abhaken($nadel, 1, true, $carlaW, false);
+$vb::tagSetzen($nadel, 4, date('Y-m-d', strtotime('+20 days')), $carlaW, false);
+$vb::nachtrag($nadel, 'Der volle Abwurfbehälter ist ausgetauscht.', ['login' => 'dana', 'name' => 'Dana Beispiel'], true);
+PraxisherzPersonal\Zeiten::$jetzt = null;

@@ -14,7 +14,7 @@ Speicher::$data = "$dir/daten";
 $erika = ['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel'];
 Lehrpraxis::$heute = '2027-02-10';   // Mittwoch
 $pdo = Speicher::pdo();
-check((int)$pdo->query('PRAGMA user_version')->fetchColumn() === 24, 'Schema 24');
+check((int)$pdo->query('PRAGMA user_version')->fetchColumn() === 25, 'Schema 25');
 // Praxisurlaub KW 14 (29.03.–02.04.2027) und ein einzelner Schließtag
 foreach (['2027-03-29', '2027-03-30', '2027-03-31', '2027-04-01', '2027-04-02', '2027-05-14'] as $t) $pdo->prepare("INSERT INTO praxistage (datum, art, name) VALUES (?, 'zu', 'Praxisurlaub')")->execute([$t]);
 Urlaub::vergessen();

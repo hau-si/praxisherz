@@ -14,7 +14,7 @@ BEREICHE = {
                   'patientenpost', 'aufbewahrung', 'auswertung'],
     'fragebogen': ['briefkasten', 'tablets', 'schutz', 'feste', 'eintraege', 'einwilligung', 'scores', 'aufbewahrung'],
     'homepage': ['verbindung', 'wordpress', 'anfrage', 'stellen', 'bewertung', 'google'],
-    'personal': ['zeit', 'zeitmodelle', 'urlaub', 'dienstplan', 'tarif', 'rechner', 'arten', 'checklisten', 'erinnerungen', 'aufbewahrung'],
+    'personal': ['zeit', 'zeitmodelle', 'urlaub', 'dienstplan', 'tarif', 'rechner', 'arten', 'checklisten', 'erinnerungen', 'aufbewahrung', 'verbandbuch'],
     'signatur': ['pads', 'pad', 'einwilligungen', 'drucken', 'ohne-akte'],
     'sono': ['geraete', 'messwerte', 'bilder', 'pdf', 'tirads', 'recall', 'akte', 'uebernahme', 'zustand', 'aufbewahrung'],
     'qm': ['kuehlschraenke', 'empfang', 'messgeraet', 'dateien', 'aufbewahrung'],

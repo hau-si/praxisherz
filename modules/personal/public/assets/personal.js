@@ -434,3 +434,33 @@
   art.addEventListener('change', zeigen);
   zeigen();
 })();
+
+// Verbandbuch: anrufen, suchen, Schritte ordnen, am Handy den angetippten Eintrag ins Bild holen
+(function () {
+  const P = window.Praxisherz;
+  // Mit dem Modul Telefon wählt das eigene Telefon; am Handy und ohne Telefon öffnet der Link das Telefon des Geräts
+  document.querySelectorAll('[data-vb-anrufen]').forEach((a) => a.addEventListener('click', (e) => {
+    if (!P || !P.anrufen || !document.querySelector('.menu-app[data-modul="telefon"]') || window.matchMedia('(max-width: 760px)').matches) return;
+    e.preventDefault();
+    P.anrufen(a.dataset.vbAnrufen, a, true);
+  }));
+  const suche = document.querySelector('[data-vb-suche]');
+  if (suche) suche.addEventListener('input', () => {
+    const worte = suche.value.toLowerCase().split(/\s+/);
+    document.querySelectorAll('.vb-spalte .vg-zeile').forEach((z) => { z.hidden = !worte.every((w) => z.textContent.toLowerCase().includes(w)); });
+  });
+  document.querySelectorAll('[data-vb-reihe]').forEach((liste) => {
+    if (!P || !P.ziehen || !P.griff) return;
+    Array.from(liste.children).forEach((z) => z.prepend(P.griff()));
+    P.ziehen(liste, { zeile: '.vb-ezeile', griff: '.zieh-griff', name: (z) => z.querySelector('input[name="text[]"]').value || 'leere Zeile', fertig: (e) => liste.insertBefore(e.zeile, e.vor) });
+  });
+  // „Ergänzen“: gleich im Textfeld weiterschreiben
+  const nachtrag = document.querySelector('.vb-ergaenzen textarea');
+  if (nachtrag) document.querySelector('a[href="#nachtrag"]').addEventListener('click', () => setTimeout(() => nachtrag.focus(), 0));
+  // Abgeschickt und mit „Zurück“ wieder da: leeren, damit am gemeinsamen PC niemand fremde Angaben sieht
+  document.querySelectorAll('form[data-vb-neu]').forEach((f) => {
+    let weg = false;
+    f.addEventListener('submit', () => { weg = true; });
+    window.addEventListener('pageshow', (e) => { if (e.persisted && weg) { f.reset(); weg = false; } });
+  });
+})();

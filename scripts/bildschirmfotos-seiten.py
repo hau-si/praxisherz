@@ -41,7 +41,7 @@ shots = [
   ('personal-team', M+'/personal/team?id=1&reiter=vertrag', 1440, 1000), ('personal-fristen', M+'/personal/team?ansicht=fristen', 1280, 900),
   ('personal-urlaub', M+'/personal/urlaub', 1440, 1100), ('personal-dienstplan', M+'/personal/dienstplan', 1440, 1000), ('personal-start', M+'/personal/?als=carla', 1280, 900),
   ('personal-zeiten', M+'/personal/team?ansicht=zeiten', 1280, 800), ('personal-bewerbungen', M+'/personal/team?ansicht=bewerbungen&b=1', 1440, 1000),
-  ('personal-lehrpraxis', M+'/personal/team?ansicht=lehrpraxis', 1440, 1000),
+  ('personal-lehrpraxis', M+'/personal/team?ansicht=lehrpraxis', 1440, 1000), ('personal-verbandbuch', M+'/personal/verbandbuch?e=4&als=carla', 1440, 1000),
   ('telefon-vorgaenge', M+'/telefon/', 1720, 1000), ('telefon-rezept', M+'/telefon/?id=' + TAG + '_103000_web-0a1b2c3e', 1720, 900),
   ('telefon-anfrage', M+'/telefon/?id=' + TAG + '_101500_web-0a1b2c3d', 1720, 1000), ('telefon-email', M+'/telefon/?id=' + TAG + '_104000_mail-0a1b2c3d4e5f', 1720, 1480),
   ('telefon-statistik', M+'/telefon/statistik', 1280, 1130), ('telefon-anlage', M+'/telefon/anlage', 1440, 900), ('telefon-einstellungen', M+'/telefon/einstellungen?b=rufnummern', 1440, 1000),

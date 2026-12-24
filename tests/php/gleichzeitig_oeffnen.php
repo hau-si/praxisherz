@@ -89,7 +89,7 @@ $arten = [
     'fragebogen' => ['fragebogen.db', 19, 'ALTER TABLE einladungen DROP COLUMN pvs_offen'],
     'homepage' => ['homepage.db', 4, ''],
     'kasse' => ['payments.sqlite', 38, 'ALTER TABLE vertraege DROP COLUMN bis'],
-    'personal' => ['personal.db', 22, 'ALTER TABLE lehr_personen DROP COLUMN adresse; DROP TABLE verdacht; DROP TABLE textvorlagen'],
+    'personal' => ['personal.db', 22, 'ALTER TABLE lehr_personen DROP COLUMN adresse; DROP TABLE verdacht; DROP TABLE textvorlagen; DROP TABLE verbandbuch; DROP TABLE verbandbuch_zusatz'],
     'qm' => ['qm.db', 4, 'DROP TABLE besprechungen; DROP TABLE besprechung_serien; DROP TABLE besprechung_themen; DROP TABLE besprechung_aufgaben; DROP TABLE besprechung_anwesend; DROP TABLE besprechung_lesen; DROP TABLE besprechung_nachtrag'],
     'signatur' => ['signatur.db', 28, "DELETE FROM vorlagen WHERE art = 'auskunft'"],
     'sono' => ['sono.db', 10, 'DROP INDEX studien_recall; DROP TABLE recall_weg; ALTER TABLE studien DROP COLUMN recall_offen; ALTER TABLE studien DROP COLUMN recall'],
