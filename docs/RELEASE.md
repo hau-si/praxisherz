@@ -4,6 +4,7 @@
 
 - **Neuer Patientenkopf in allen Modulen** (Entwurf B, Wahl des Nutzers): Zeile mit Name und Notiz, darunter gleich große Kacheln mit Symbol, Fragen in einem Band darunter. Überall dieselbe Stelle und Breite, ohne Patient steht
   dort die Suche. Zusammen mit den Modulen aktualisieren: Kasse 2.3.4-beta.165, Signatur 0.1.0-beta.116, Sono 0.1.0-beta.60, Fragebogen 0.1.0-beta.113, Dokumente 0.1.0-beta.84, Telefon 0.1.0-beta.215, Kalender 0.1.0-beta.5.
+- Am Handy ist der Kopf fast halb so hoch wie zuerst geplant: Offenes steht in einer wischbaren Zeile, das Dringendste zuerst; beim Laden rutscht nichts mehr nach.
 - Behoben: Ein Doppelklick auf eine Antwort beantwortet nicht mehr die nächste Abfrage mit; bei schnellem Wechsel des Patienten erscheint nichts mehr auf der falschen Karte.
 - Kalender: Zeit sperren, Luft lassen, Namen ausblenden, „Wir liegen zurück“, „Warum nicht online?“, Uhrzeit der Freigabe, Absage-Link für Termine des Teams (siehe `modules/kalender/RELEASE.md`).
 - Nachrichten-Ausgang: SMS können eine Frist haben und gehen danach nicht mehr hinaus (`docs/MODUL-SCHNITTSTELLE.md`).

@@ -371,7 +371,9 @@ class PatientUebersicht(unittest.TestCase):
     def aufgabe(self, pg, text, tag='heute'):
         form = pg.locator('.pu-form')
         form.locator('textarea').fill(text)
-        form.locator('.vg-chip', has_text=re.compile(rf'^\s*{tag}\s*$')).click()      # „morgen“ nicht auch in „übermorgen“
+        # „morgen“ = nächster Praxistag; vor Wochenende und Feiertag steht dort „Mo, 28.12.“ (nicht auch „übermorgen“)
+        muster = r'morgen|(Mo|Di|Mi|Do|Fr|Sa|So), \d\d\.\d\d\.' if tag == 'morgen' else tag
+        form.locator('.vg-chip', has_text=re.compile(rf'^\s*({muster})\s*$')).first.click()
         form.get_by_role('button', name='Speichern').click()
 
     def zurueck(self, pg):
