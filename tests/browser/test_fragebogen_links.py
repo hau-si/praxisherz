@@ -28,7 +28,7 @@ $id = Boegen::speichern(0, "Reiseberatung kurz", "", true,
 Postfach::einrichten($k, $argv[2], $argv[3]); $a = Einladungen::abgleichen($k, "Praxis Dr. Beispiel"); FesteLinks::schalten($k, $id, true);
 $e = Einladungen::anlegen($k, $id, ["name" => "Paul Platzhalter", "geburtsdatum" => "1961-07-12"], false, "anna"); $b = Einladungen::abgleichen($k, "Praxis Dr. Beispiel");
 if (!$a["ok"] || !$b["ok"]) { fwrite(STDERR, $a["meldung"] . $b["meldung"]); exit(1); }
-echo json_encode([$id, FesteLinks::url(FesteLinks::zumBogen($id)), Einladungen::link(Einladungen::eins($e["id"]))]);'''
+echo json_encode([$id, FesteLinks::url(FesteLinks::zumBogen($id)), Einladungen::link($k, Einladungen::eins($e["id"]))]);'''
 ABWEICHEND = r'''require "core/php/modul/Praxisherz.php"; require "core/php/Verzeichnis.php"; require "modules/fragebogen/src/bootstrap.php";
 use PraxisherzFragebogen\Speicher; $d = $argv[1];
 $v = "Praxisherz\\Core\\Verzeichnis"; $v::$ordner = "$d/patienten"; $v::$nurLesen = false; $v::zuruecksetzen();
@@ -104,8 +104,10 @@ class Links(unittest.TestCase):
     def test_zwischenspeichern(self):
         pg = self.seite(self.einladung)
         self.assertIn('Sie können später weitermachen.', pg.locator('main').inner_text())
-        pg.locator('input[type=date]').fill(RICHTIG)
-        self.weiter(pg)
+        # Vor dem Geburtsdatum steht nirgends, worum es geht
+        self.neutral(pg)
+        self.bild(pg, 'neutral-390')
+        self.beginnen(pg)
         self.bild(pg, 'merken-frage-390')
         self.assertEqual(self.gemerkt(pg), [], 'ohne Antwort nichts merken')
         pg.locator('main input').first.fill('Lissabon Geheimwort')
@@ -124,6 +126,7 @@ class Links(unittest.TestCase):
         pg.reload(wait_until='networkidle')
         self.assertIn('Sie haben schon angefangen', pg.locator('main').inner_text())
         self.assertNotIn('Geheimwort', pg.content())
+        self.neutral(pg)
         self.bild(pg, 'merken-weiter-390')
         self.passt(pg)
         pg.locator('input[type=date]').fill(FALSCH)
@@ -146,11 +149,62 @@ class Links(unittest.TestCase):
         self.assertEqual(pg.locator('input[type=date]').input_value(), '')
         self.assertEqual(self.fehler, [])
 
+    def neutral(self, pg):
+        alles = pg.locator('body').inner_text() + pg.title()
+        self.assertIn('Fragebogen Ihrer Praxis', alles)
+        for t in ('Reiseberatung', 'vor der Beratung', 'Fragen ·', 'Wohin reisen'):
+            self.assertNotIn(t, alles)
+
+    def beginnen(self, pg):
+        pg.locator('input[type=date]').fill(RICHTIG)
+        self.weiter(pg)
+        text = pg.locator('main').inner_text()                                 # danach Titel, Einleitung der Praxis und Zahl der Fragen
+        self.assertIn('Bitte beantworten Sie vor der Beratung einige Fragen.', text)
+        self.assertIn('Fragen', text)
+        self.assertIn('Reiseberatung kurz', pg.locator('body').inner_text())
+        self.weiter(pg)
+
+    def test_fuenf_falsche_geburtsdaten(self):
+        """Das Gemerkte ist nach dem fünften falschen Geburtsdatum weg, auch über das Schließen der Seite hinweg gezählt."""
+        pg = self.seite(self.einladung)
+        self.beginnen(pg)
+        pg.locator('main input').first.fill('Lissabon')
+        self.weiter(pg)
+        self.warten_gemerkt(pg)
+        pg.wait_for_timeout(600)
+        for i in range(4):
+            if i in (0, 2):
+                pg.reload(wait_until='networkidle')
+            pg.locator('input[type=date]').fill(FALSCH)
+            self.weiter(pg)
+            for _ in range(60):
+                if json.loads(self.gemerkt(pg)[0]).get('falsch') == i + 1:
+                    break
+                pg.wait_for_timeout(50)
+            else:
+                self.fail(f'Versuch {i + 1} nicht gezählt')
+            self.assertIn('Das Geburtsdatum passt nicht', pg.locator('main').inner_text())
+        pg.locator('input[type=date]').fill(FALSCH)
+        self.weiter(pg)
+        pg.get_by_text('Bitte beginnen Sie neu.').wait_for()
+        self.assertEqual(self.gemerkt(pg), [])
+        self.neutral(pg)
+        self.bild(pg, 'merken-geloescht-390')
+        self.beginnen(pg)
+        self.assertEqual(pg.locator('main input').first.input_value(), '')
+        self.assertEqual(self.fehler, [])
+
+    def test_veraenderter_link(self):
+        """Falscher Schlüssel im Link: nichts vom Bogen, nur der Hinweis."""
+        ort, _, anhang = self.einladung.partition('#')
+        pg = self.seite(f'{ort}#{anhang[::-1]}')
+        self.assertIn('unvollständig oder verändert', pg.locator('body').inner_text())
+        self.assertNotIn('Reiseberatung', pg.content())
+
     def test_nicht_merken_am_pc_und_privat(self):
         pg = self.seite(self.einladung, 1440, 900, False)
         self.assertNotIn('später weitermachen', pg.locator('main').inner_text())
-        pg.locator('input[type=date]').fill(RICHTIG)
-        self.weiter(pg)
+        self.beginnen(pg)
         pg.locator('main input').first.fill('Rom')
         self.weiter(pg)
         pg.wait_for_timeout(500)
@@ -163,8 +217,7 @@ class Links(unittest.TestCase):
         pg.on('pageerror', lambda e: self.fehler.append(str(e)))
         pg.add_init_script("Storage.prototype.setItem = function () { throw new Error('voll'); };")
         pg.goto(self.einladung, wait_until='networkidle')
-        pg.locator('input[type=date]').fill(RICHTIG)
-        self.weiter(pg)
+        self.beginnen(pg)
         pg.locator('main input').first.fill('Rom')
         self.weiter(pg)
         pg.wait_for_timeout(500)
@@ -371,7 +424,7 @@ class Links(unittest.TestCase):
             self.assertEqual(self.fehler, [])
         pg.get_by_role('button', name='Ja, gehört zu').click()
         pg.wait_for_load_state('networkidle')
-        self.assertIn('wurden nicht übernommen', pg.locator('.fb-detail').inner_text())
+        self.assertIn('noch nicht übernommen', pg.locator('.fb-detail').inner_text())
 
     def php_weg(self):
         weg = 'Speicher::$data = $argv[1]; Speicher::pdo()->exec("DELETE FROM einladungen WHERE id = \'" . str_repeat("Q", 22) . "\'");'

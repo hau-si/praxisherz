@@ -15,6 +15,8 @@ final class Tablets {
     public const MAX = 10;
     public const AUFTRAG_MINUTEN = 60;
     public const RUNDEN = 60000;
+    /** Feste Längen (Bytes) eines Auftrags: ein Fragebogen immer die erste, „Daten prüfen“ je nach Text. */
+    private const STUFEN = [8192, 44900];
     private const ID = '/^[A-Za-z0-9_-]{22}$/D';
 
     private static function b64url(string $roh): string { return rtrim(strtr(base64_encode($roh), '+/', '-_'), '='); }
@@ -116,12 +118,15 @@ final class Tablets {
     }
 
     /** Auftrag für ein Tablet verschlüsseln. @return array{iv:string, ct:string} */
-    public static function auftrag(string $geheim, string $tabletId, array $e): array {
+    public static function auftrag(string $geheim, string $tabletId, array $e, string $anhang): array {
         $salz = random_bytes(16);
         // „Daten prüfen“: Die Angaben stehen noch einmal mit einem Schlüssel aus dem Geburtsdatum verschlüsselt darin (Daten::paket).
         $daten = isset($e['daten_tablet']) ? ['art' => 'daten', 'daten' => Daten::paket($e['daten_tablet'], $tabletId, (string)$e['id'], (string)$e['geburtsdatum'])] : [];
-        $klar = (string)json_encode(['v' => 1, 'abdruck' => Einladungen::abdruck((string)$e['schluessel']), 'initialen' => self::initialen((string)$e['name']), 'titel' => (string)$e['titel'],
-            'salz' => base64_encode($salz), 'runden' => self::RUNDEN, 'pruef' => base64_encode(hash_pbkdf2('sha256', (string)$e['geburtsdatum'], $salz, self::RUNDEN, 32, true))] + $daten, JSON_UNESCAPED_UNICODE);
+        // Ohne Titel: Vor dem Geburtsdatum steht am Tablet nicht, worum es geht. „abdruck“ = was im Link hinter „#“ steht (Einladungen::anhang).
+        $klar = ['v' => 1, 'abdruck' => $anhang, 'initialen' => self::initialen((string)$e['name']),
+            'salz' => base64_encode($salz), 'runden' => self::RUNDEN, 'pruef' => base64_encode(hash_pbkdf2('sha256', (string)$e['geburtsdatum'], $salz, self::RUNDEN, 32, true))] + $daten;
+        // Auf eine feste Länge, sobald der Briefkasten so große Aufträge nimmt (dort höchstens 60 000 Zeichen Geheimtext)
+        $klar = Umschlag::auffuellen($klar, Umschlag::kann() ? self::STUFEN : []);
         $iv = random_bytes(12);
         $ct = openssl_encrypt($klar, 'aes-256-gcm', hash_hkdf('sha256', $geheim, 32, 'praxisherz-tablet-auftrag'), OPENSSL_RAW_DATA, $iv, $marke, 'praxisherz-tablet-v1|' . $tabletId . '|' . $e['id']);
         if ($ct === false) throw new \RuntimeException('Der Auftrag ließ sich nicht verschlüsseln.');
@@ -139,7 +144,7 @@ final class Tablets {
         // Je Tablet nur ein Auftrag: ein früherer Fragebogen auf diesem Tablet gilt als weggenommen.
         $pdo->prepare('UPDATE einladungen SET tablet = \'\' WHERE tablet = ?')->execute([$tabletId]);
         if ((string)$e['tablet'] !== '' && $e['tablet'] !== $tabletId) self::post('weg', ['tablet' => $e['tablet'], 'einladung' => $e['id']]);
-        self::post('auftrag', ['tablet' => $tabletId, 'einladung' => $e['id'], 'paket' => self::auftrag(self::geheim($k, $t), $tabletId, $e),
+        self::post('auftrag', ['tablet' => $tabletId, 'einladung' => $e['id'], 'paket' => self::auftrag(self::geheim($k, $t), $tabletId, $e, Einladungen::anhang($k, $e)),
             'bis' => min((int)$e['ablauf'], $jetzt + self::AUFTRAG_MINUTEN * 60)]);
         $pdo->prepare('UPDATE einladungen SET tablet = ?, geaendert = ? WHERE id = ?')->execute([$tabletId, $jetzt, $e['id']]);
         Einladungen::wegMerken((string)$e['id'], 'tablet');

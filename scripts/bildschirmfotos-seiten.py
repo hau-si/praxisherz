@@ -238,6 +238,7 @@ async def vertrag_waehlen(pg):
 async def bogen_handy(pg):
     """Aufnahmebogen am Handy des Patienten: Geburtsdatum, dann bis zu den Erkrankungen, zwei angekreuzt (abgeschickt wird nichts)."""
     await pg.locator('input[type=date]').fill('1970-04-01'); await pg.get_by_role('button', name='Beginnen').click(); await pg.wait_for_timeout(600)
+    await pg.get_by_role('button', name='Weiter').click(); await pg.wait_for_timeout(600)      # Titel und Einleitung erst nach dem Geburtsdatum
     await pg.locator('main textarea').first.fill('Husten seit zwei Wochen'); await pg.get_by_role('button', name='Weiter').click(); await pg.wait_for_timeout(600)
     for t in ('Bluthochdruck', 'Asthma'): await pg.get_by_text(t).first.click()
     await pg.wait_for_timeout(400); await pg.evaluate('scrollTo(0, 0)')

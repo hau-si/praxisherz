@@ -1,13 +1,15 @@
 /*
  * Praxisherz-Briefkasten: Fragebogen für Patienten, eine Frage je Bildschirm.
- * Sicherheit: Der Schlüsselabdruck steht im Link hinter „#“ (erreicht nie einen Server). Der öffentliche Schlüssel der Einladung muss
- * dazu passen, sonst wird nichts angezeigt. Die Antworten werden hier im Browser verschlüsselt (Web Crypto: ECDH P-256 mit einem
+ * Sicherheit: Hinter „#“ (erreicht nie einen Server) steht im Link ein Zufallsschlüssel. Damit öffnet diese Seite den verschlüsselten Fragebogen
+ * samt dem öffentlichen Schlüssel für die Antwort (umschlagOeffnen); der Webspace kann beides weder lesen noch austauschen. An festen Links und bei
+ * früher verschickten Einladungen steht dort der Abdruck des öffentlichen Schlüssels, der dazu passen muss. Die Antworten werden hier im Browser verschlüsselt (Web Crypto: ECDH P-256 mit einem
  * Schlüssel nur für diese Sendung, HKDF-SHA-256, AES-256-GCM, Zusatzdaten = Kennung der Einladung; neue Einladungen hybrid mit
  * X25519 + ML-KEM-768, siehe verschluesseln2). Der Briefkasten sieht nur Geheimtext.
  * Alle Texte werden als Text eingefügt (nie als HTML). Kein Cookie, keine fremden Dienste.
  * Zwischenspeichern: Nur auf dem Handy des Patienten merkt der Browser die bisherigen Antworten (localStorage „ph-fb-…“), verschlüsselt mit einem
  * Schlüssel aus dem Link-Anhang und dem Geburtsdatum (merkSchluessel). Unterschriften nie; gelöscht beim Absenden, mit dem Ablauf der Einladung und
- * spätestens nach 14 Tagen. Beim Weitermachen zeigt die Seite erst nach dem richtigen Geburtsdatum etwas an.
+ * spätestens nach 14 Tagen, am festen Link (Anhang für alle gleich) nach einem Tag; nach fünf falschen Geburtsdaten ist das Gemerkte weg.
+ * Vor dem Geburtsdatum steht überall nur „Fragebogen Ihrer Praxis“: Titel, Einleitung und Zahl der Fragen sagen, worum es geht.
  * Fester Link der Praxis (/n/<name>, ohne Einladung): zuerst „Waren Sie schon einmal bei uns?“ und die Angaben zur Person; alles geht zusammen
  * verschlüsselt an die Praxis. Ob jemand dort bekannt ist, erfährt weder diese Seite noch der Briefkasten.
  * Ausnahme Tablet der Praxis (tablet.js): Es hinterlegt für diesen Tab (sessionStorage „ph-tablet“) die Rückkehradresse und das schon
@@ -39,6 +41,36 @@
     return b64(h).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '').slice(0, 22);
   }
 
+  /**
+   * Text auf eine feste Länge bringen, damit die Größe des Geheimtexts nichts über den Inhalt sagt: Feld „fuell“ bis zur nächsten Stufe (Bytes); der
+   * Praxisserver wirft es weg. Größeres als die letzte Stufe bleibt, wie es ist.
+   */
+  var STUFEN = [16384, 65536, 262144, 299900];
+  function auffuellen(daten, stufen) {
+    var o = {}, laenge, ziel;
+    Object.keys(daten).forEach(function (k) { if (k !== 'fuell') o[k] = daten[k]; });
+    o.fuell = '';
+    laenge = kodierer.encode(JSON.stringify(o)).length;
+    ziel = (stufen || STUFEN).filter(function (n) { return n >= laenge; })[0];
+    if (ziel) o.fuell = new Array(ziel - laenge + 1).join('0');
+    return kodierer.encode(JSON.stringify(o));
+  }
+
+  // ---- Verschlüsselter Fragebogen (Gegenstück: Umschlag.php im Modul) ---------------------------------------------------------
+  var UMSCHLAG = 'praxisherz-fragebogen-umschlag-v1';
+  /** Schlüssel des Umschlags aus dem Zufallsschlüssel hinter „#“. Einzige Stelle der Ableitung: Kommt später das Geburtsdatum dazu, dann hier (und im Modul) mit einer neuen Fassung „v“. */
+  async function umschlagSchluessel(anhang, id) {
+    var roh = await krypto.subtle.importKey('raw', vonB64(anhang.replace(/-/g, '+').replace(/_/g, '/') + '=='), 'HKDF', false, ['deriveKey']);
+    return krypto.subtle.deriveKey({name: 'HKDF', hash: 'SHA-256', salt: kodierer.encode(id), info: kodierer.encode(UMSCHLAG)}, roh, {name: 'AES-GCM', length: 256}, false, ['decrypt']);
+  }
+  /** {v, iv, ct} → {titel, bogen, schluessel}; wirft bei falschem Schlüssel, fremder Kennung oder verändertem Paket. */
+  async function umschlagOeffnen(paket, anhang, id) {
+    if (!paket || paket.v !== 1) throw new Error('Unbekanntes Format.');
+    var klar = await krypto.subtle.decrypt({name: 'AES-GCM', iv: vonB64(paket.iv), additionalData: kodierer.encode(UMSCHLAG + '|' + id)}, await umschlagSchluessel(anhang, id), vonB64(paket.ct));
+    var d = JSON.parse(new TextDecoder().decode(klar));
+    return {titel: d.titel, bogen: d.bogen, schluessel: d.schluessel};
+  }
+
   function pq() {
     var p = (typeof globalThis !== 'undefined' && globalThis.PraxisherzPQ) || null;
     if (!p) throw new Error('Das Sicherheitsmodul (pq.js) wurde nicht geladen.');
@@ -50,7 +82,7 @@
    * Beide Geheimnisse (ML-KEM zuerst, dann X25519) gehen zusammen in HKDF-SHA-256 (Salz = epk + kem, Info = INFO2); wer eines der beiden
    * Verfahren knackt, kommt trotzdem nicht an den Schlüssel. Liefert {v:2, epk (32), kem (1088), iv, ct}.
    */
-  async function verschluesseln2(daten, schluessel, id) {
+  async function verschluesseln2(daten, schluessel, id, stufen) {
     var s = krypto.subtle;
     var P = pq();
     var xPraxis = schluessel.slice(4, 36);
@@ -67,15 +99,15 @@
     var hk = await s.importKey('raw', ikm, 'HKDF', false, ['deriveKey']);
     var aes = await s.deriveKey({name: 'HKDF', hash: 'SHA-256', salt: salz, info: kodierer.encode(INFO2)}, hk, {name: 'AES-GCM', length: 256}, false, ['encrypt']);
     var iv = krypto.getRandomValues(new Uint8Array(12));
-    var ct = await s.encrypt({name: 'AES-GCM', iv: iv, additionalData: kodierer.encode(INFO2 + '|' + id)}, aes, kodierer.encode(JSON.stringify(daten)));
+    var ct = await s.encrypt({name: 'AES-GCM', iv: iv, additionalData: kodierer.encode(INFO2 + '|' + id)}, aes, auffuellen(daten, stufen));
     ikm.fill(0); xGeheim.fill(0); paar.sk.fill(0);
     return {v: 2, epk: b64(paar.pk), kem: b64(k.cipherText), iv: b64(iv), ct: b64(ct)};
   }
 
-  /** Antworten verschlüsseln: Fassung 2 bei einem Schlüssel „PHQ1…“, sonst Fassung 1 {v:1, epk, iv, ct} (ct mit 16 Byte GCM-Etikett am Ende). */
-  async function verschluesseln(daten, spkiB64, id) {
+  /** Antworten verschlüsseln (auf feste Länge aufgefüllt, stufen wie bei auffuellen): Fassung 2 bei einem Schlüssel „PHQ1…“, sonst Fassung 1 {v:1, epk, iv, ct} (ct mit 16 Byte GCM-Etikett am Ende). */
+  async function verschluesseln(daten, spkiB64, id, stufen) {
     var roh = vonB64(spkiB64);
-    if (roh.length === 1220 && roh[0] === 0x50 && roh[1] === 0x48 && roh[2] === 0x51 && roh[3] === 0x31) return verschluesseln2(daten, roh, id);
+    if (roh.length === 1220 && roh[0] === 0x50 && roh[1] === 0x48 && roh[2] === 0x51 && roh[3] === 0x31) return verschluesseln2(daten, roh, id, stufen);
     var s = krypto.subtle;
     var praxis = await s.importKey('spki', vonB64(spkiB64), {name: 'ECDH', namedCurve: 'P-256'}, false, []);
     var eigen = await s.generateKey({name: 'ECDH', namedCurve: 'P-256'}, true, ['deriveBits']);
@@ -84,7 +116,7 @@
     var hk = await s.importKey('raw', bits, 'HKDF', false, ['deriveKey']);
     var aes = await s.deriveKey({name: 'HKDF', hash: 'SHA-256', salt: epk, info: kodierer.encode(INFO)}, hk, {name: 'AES-GCM', length: 256}, false, ['encrypt']);
     var iv = krypto.getRandomValues(new Uint8Array(12));
-    var ct = await s.encrypt({name: 'AES-GCM', iv: iv, additionalData: kodierer.encode(INFO + '|' + id)}, aes, kodierer.encode(JSON.stringify(daten)));
+    var ct = await s.encrypt({name: 'AES-GCM', iv: iv, additionalData: kodierer.encode(INFO + '|' + id)}, aes, auffuellen(daten, stufen));
     return {v: 1, epk: b64(epk), iv: b64(iv), ct: b64(ct)};
   }
 
@@ -292,6 +324,21 @@
     es: ['No siga rellenando. Llame ahora al 112.', 'Llamar al 112', 'Llame hoy mismo a la consulta. Fuera del horario de atención: 116117.', 'Llamar al 116117', 'Avise de inmediato al equipo de la consulta.']
   };
   Object.keys(STOPPWOERTER).forEach(function (c) { STOPPFOLGE.forEach(function (k, i) { WOERTER[c][k] = STOPPWOERTER[c][i]; }); });
+  /** Vor dem Geburtsdatum (g_…): neutral, ohne jeden Hinweis auf den Inhalt. */
+  var NEUTRAL = {
+    de: ['Fragebogen Ihrer Praxis', 'Das Geburtsdatum hat fünfmal nicht gepasst. Die gespeicherten Angaben auf diesem Handy sind gelöscht. Bitte beginnen Sie neu.'],
+    en: ['Questionnaire from your practice', 'The date of birth did not match five times. The answers saved on this phone have been deleted. Please start again.'],
+    tr: ['Muayenehanenizin anketi', 'Doğum tarihi beş kez eşleşmedi. Bu telefonda kayıtlı bilgiler silindi. Lütfen baştan başlayın.'],
+    ar: ['استبيان من عيادتك', 'لم يتطابق تاريخ الميلاد خمس مرات. تم حذف البيانات المحفوظة على هذا الهاتف. يرجى البدء من جديد.'],
+    ru: ['Анкета вашей практики', 'Дата рождения не совпала пять раз. Данные, сохранённые на этом телефоне, удалены. Пожалуйста, начните заново.'],
+    uk: ['Анкета вашої практики', 'Дата народження не збіглася п’ять разів. Дані, збережені на цьому телефоні, видалено. Будь ласка, почніть знову.'],
+    pl: ['Ankieta z Państwa przychodni', 'Data urodzenia nie zgadzała się pięć razy. Dane zapisane na tym telefonie zostały usunięte. Proszę zacząć od nowa.'],
+    ro: ['Chestionar de la cabinetul dvs.', 'Data nașterii nu a corespuns de cinci ori. Datele salvate pe acest telefon au fost șterse. Vă rugăm să începeți din nou.'],
+    fr: ['Questionnaire de votre cabinet', 'La date de naissance ne correspondait pas, cinq fois de suite. Les réponses enregistrées sur ce téléphone ont été effacées. Veuillez recommencer.'],
+    it: ['Questionario del suo studio medico', 'La data di nascita non corrispondeva per cinque volte. I dati salvati su questo telefono sono stati cancellati. Inizi di nuovo.'],
+    es: ['Cuestionario de su consulta', 'La fecha de nacimiento no coincidió cinco veces. Los datos guardados en este teléfono se han borrado. Empiece de nuevo.']
+  };
+  Object.keys(NEUTRAL).forEach(function (c) { WOERTER[c].g_titel = NEUTRAL[c][0]; WOERTER[c].g_zu_oft = NEUTRAL[c][1]; });
   /** Bogen mit anrede = 'du' (Anmeldung zur Lehrpraxis): deutsche Bedienwörter in Du-Form; was hier fehlt, enthält keine Anrede. */
   var DUWOERTER = {
     geb: 'Zur Sicherheit: dein Geburtsdatum', geb_fehlt: 'Bitte dein Geburtsdatum eingeben.', schloss: 'Deine Angaben werden auf diesem Gerät verschlüsselt. Nur die Praxis kann sie lesen.',
@@ -303,7 +350,8 @@
     s_hinweis: 'Füllst du den Bogen für jemand anderen aus, zum Beispiel für dein Kind? Dann bitte dessen Angaben.', s_vers: 'Wie bist du versichert?',
     b_hinweis: 'Stimmt das noch? Dann tippe einfach auf „{w}“.', k_mail: 'Dafür brauchen wir deine E-Mail-Adresse. Bitte oben eintragen oder unten anders wählen.',
     k_tel: 'Dafür brauchen wir deine Handynummer. Bitte oben eintragen oder unten anders wählen.',
-    st_112: 'Bitte nicht weiter ausfüllen. Ruf jetzt 112 an.', st_heute: 'Bitte ruf noch heute in der Praxis an. Außerhalb der Sprechzeit: 116117.', st_tablet: 'Bitte sag sofort dem Praxisteam Bescheid.'
+    st_112: 'Bitte nicht weiter ausfüllen. Ruf jetzt 112 an.', st_heute: 'Bitte ruf noch heute in der Praxis an. Außerhalb der Sprechzeit: 116117.', st_tablet: 'Bitte sag sofort dem Praxisteam Bescheid.',
+    g_titel: 'Fragebogen deiner Praxis', g_zu_oft: 'Das Geburtsdatum hat fünfmal nicht gepasst. Die gespeicherten Angaben auf diesem Handy sind gelöscht. Bitte beginne neu.'
   };
   var DU = false;
   function anredeSetzen(bogen) { DU = !!bogen && bogen.anrede === 'du'; }
@@ -878,6 +926,10 @@
 
   var MERK = 'ph-fb-';
   var MERK_TAGE = 14;
+  /** Fester Link: Sein Anhang ist für alle gleich, das Gemerkte schützt dort nur das Geburtsdatum – deshalb höchstens einen Tag. */
+  var MERK_TAGE_FEST = 1;
+  /** So viele falsche Geburtsdaten beim Weitermachen, dann ist das Gemerkte gelöscht. */
+  var MERK_VERSUCHE = 5;
   var MERK_RUNDEN = 200000;
   /** Schlüssel zum Merken: aus dem Link-Anhang (Abdruck) und dem Geburtsdatum. Am festen Link ist der Anhang öffentlich – erst das Geburtsdatum schützt dort. */
   async function merkSchluessel(anhang, id, geb, salz) {
@@ -892,8 +944,10 @@
   async function merkOeffnen(paket, schluessel) {
     return JSON.parse(new TextDecoder().decode(await krypto.subtle.decrypt({name: 'AES-GCM', iv: vonB64(paket.iv)}, schluessel, vonB64(paket.ct))));
   }
-  /** Bis wann gemerkt wird (Sekunden): 14 Tage ab dem Beginn, nie länger als die Einladung gilt. */
-  function merkBis(seit, ablauf) { return Math.min(seit + MERK_TAGE * 86400, ablauf || Infinity); }
+  /** Bis wann gemerkt wird (Sekunden): 14 Tage ab dem Beginn (fester Link: ein Tag), nie länger als die Einladung gilt. */
+  function merkBis(seit, ablauf, fest) { return Math.min(seit + (fest ? MERK_TAGE_FEST : MERK_TAGE) * 86400, ablauf || Infinity); }
+  /** Noch ein falsches Geburtsdatum: Zahl am gemerkten Stand (bleibt auch nach dem Schließen der Seite); true = jetzt löschen. */
+  function merkFalsch(d) { d.falsch = (d.falsch > 0 ? d.falsch : 0) + 1; return d.falsch >= MERK_VERSUCHE; }
   /** Antworten zum Merken: ohne Unterschriften. */
   function merkAntworten(bogen, antworten) {
     var o = {};
@@ -954,8 +1008,8 @@
     var fest = main.getAttribute('data-name') || '';      // fester Link der Praxis ohne Einladung; die Kennung kommt mit dem Bogen
     var adresse = basis + (fest ? '/n/' + fest : '/f/' + id);
     var abdruckSoll = (location.hash || '').replace(/^#/, '');
-    var z = {daten: null, antworten: {}, geb: '', pos: -1, fertig: false, aufgabe: null, zahl: null, stamm: {}, roh: {}, vorbelegt: {}, getippt: false, alle: null, offen: {}, jetzt: ''};
-    // offen = selbst beantwortete Fragen mit schon bekanntem Stand, jetzt = gerade mit „Ändern“ geöffnete Frage
+    var z = {daten: null, antworten: {}, geb: '', pos: -1, fertig: false, aufgabe: null, zahl: null, stamm: {}, roh: {}, vorbelegt: {}, getippt: false, alle: null, offen: {}, jetzt: '', frei: false};
+    // offen = selbst beantwortete Fragen mit schon bekanntem Stand, jetzt = gerade mit „Ändern“ geöffnete Frage, frei = Geburtsdatum eingegeben: erst dann stehen Titel und Einleitung da
     var tablet = VORSCHAU ? null : tabletLesen();
     if (!VORSCHAU) merkAufraeumen();
     // roh = Eingaben auf „Ihre Angaben“ (auch halbfertig), vorbelegt = was davon in Antworten vorgetragen wurde; m.offen = seit dem letzten Merken getippt
@@ -966,7 +1020,7 @@
         var d = JSON.parse(window.localStorage.getItem(MERK + id) || 'null');
         if (!d) return null;
         // Der Bogen hat sich seitdem geändert: Nummern von Antworten könnten jetzt etwas anderes bedeuten – lieber neu beginnen.
-        if (d.stand !== (z.daten.stand || '') || !d.salz || !d.ct || !(merkBis(d.seit, z.daten.ablauf) * 1000 > Date.now())) { window.localStorage.removeItem(MERK + id); return null; }
+        if (d.stand !== (z.daten.stand || '') || !d.salz || !d.ct || !(merkBis(d.seit, z.daten.ablauf, fest) * 1000 > Date.now()) || d.falsch >= MERK_VERSUCHE) { window.localStorage.removeItem(MERK + id); return null; }
         return d;
       } catch (e) { return null; }
     }
@@ -992,7 +1046,7 @@
       m.kette = m.kette.then(async function () {
         var paket = await merkPacken(inhalt, await schluessel);
         if (lauf !== m.lauf) return;
-        window.localStorage.setItem(MERK + id, JSON.stringify({seit: m.seit, bis: merkBis(m.seit, z.daten.ablauf), stand: z.daten.stand || '', salz: salz, iv: paket.iv, ct: paket.ct}));
+        window.localStorage.setItem(MERK + id, JSON.stringify({seit: m.seit, bis: merkBis(m.seit, z.daten.ablauf, fest), stand: z.daten.stand || '', salz: salz, iv: paket.iv, ct: paket.ct}));
         m.da = true;
         var zeile = main.querySelector('.merken');
         if (zeile) zeile.hidden = false;
@@ -1097,8 +1151,16 @@
       if (r.status === 403 && j.sms) { z.daten = {praxis: j.praxis || ''}; return codeSeite(j.fehler || ''); }
       if ((r.status === 404 || r.status === 410) && !fest) merkVergessen();
       if (!r.ok) return fehler(j.fehler || 'Der Fragebogen ist gerade nicht erreichbar. Bitte später erneut versuchen.');
-      var soll = await abdruck(j.schluessel);
-      if (!abdruckSoll || soll !== abdruckSoll) return fehler('Dieser Link ist unvollständig oder verändert. Bitte öffnen Sie ihn genau so, wie Sie ihn von der Praxis bekommen haben (z. B. den QR-Code erneut scannen).');
+      var passt = false;
+      if (j.paket && !fest) {
+        try {
+          var u = await umschlagOeffnen(j.paket, abdruckSoll, id);
+          if (u.bogen && j.bewertung !== true) delete u.bogen.bewertung;      // die Bewertung ist gerade nicht geöffnet
+          j = {praxis: j.praxis, titel: u.titel, bogen: u.bogen, schluessel: u.schluessel, ablauf: j.ablauf, ticket: j.ticket, bits: j.bits};
+          passt = true;
+        } catch (e) { /* falscher Schlüssel oder verändert */ }
+      } else passt = !!abdruckSoll && await abdruck(j.schluessel) === abdruckSoll;
+      if (!passt) return fehler('Dieser Link ist unvollständig oder verändert. Bitte öffnen Sie ihn genau so, wie Sie ihn von der Praxis bekommen haben (z. B. den QR-Code erneut scannen).');
       z.daten = j;
       anredeSetzen(j.bogen);
       z.zahl = null;
@@ -1131,7 +1193,13 @@
         if (!ohneGeb && !/^\d{4}-\d{2}-\d{2}$/.test(g.value)) { meld.textContent = t('geb_fehlt'); meld.hidden = false; g.focus(); return; }
         var geb = ohneGeb ? '' : g.value, salz = vonB64(d.salz), inhalt;
         var schluessel = merkSchluessel(abdruckSoll, id, geb, salz);
-        try { inhalt = await merkOeffnen(d, await schluessel); } catch (e) { meld.textContent = t('m_falsch'); meld.hidden = false; g.focus(); return; }
+        try { inhalt = await merkOeffnen(d, await schluessel); } catch (e) {
+          if (merkFalsch(d)) { merkVergessen(); m.seit = 0; startSeite(t('g_zu_oft')); return; }
+          try { window.localStorage.setItem(MERK + id, JSON.stringify(d)); } catch (x) { /* gesperrt */ }
+          meld.textContent = t('m_falsch'); meld.hidden = false; g.focus(); return;
+        }
+        if (d.falsch) { delete d.falsch; try { window.localStorage.setItem(MERK + id, JSON.stringify(d)); } catch (x) { /* gesperrt */ } }
+        z.frei = true;
         m.geb = z.geb = geb; m.salz = salz; m.seit = d.seit; m.schluessel = schluessel; m.da = true;
         sprachSetzen(inhalt.sprache);
         sprachAnzeigen();
@@ -1179,7 +1247,10 @@
       i.focus();
     }
 
+    /** Muss auf dieser Seite noch das Geburtsdatum her, bevor etwas über den Bogen dasteht? Am festen Link nicht (den kennt jeder), am Tablet der Praxis und ohne Geburtsdatum ist es schon geklärt. */
+    function verdeckt() { return !z.frei && !fest && !tablet && !VORSCHAU && (z.daten.bogen || {}).ohne_geb !== true; }
     function titel() {
+      if (verdeckt()) return t('g_titel');
       var sp = SP !== 'de' && z.daten.bogen && z.daten.bogen.sprachen && z.daten.bogen.sprachen[SP];
       return (sp && sp.titel) || z.daten.titel || 'Fragebogen';
     }
@@ -1188,7 +1259,32 @@
       main.setAttribute('dir', SP === 'ar' ? 'rtl' : 'ltr');
     }
 
-    function startSeite() {
+    /** Eigene Einleitung der Praxis in der gewählten Sprache, '' = keine. */
+    function einleitung() {
+      var bogen = z.daten.bogen || {}, sp = SP !== 'de' && bogen.sprachen && bogen.sprachen[SP];
+      return (sp && sp.einleitung) || bogen.einleitung || '';
+    }
+    function fragenZahl() {
+      var bogen = z.daten.bogen || {}, n = (bogen.bausteine || []).filter(function (x) { return x.typ !== 'info'; }).length;
+      return n ? t(fest || (bogen.bausteine || []).some(function (x) { return x.wenn; }) ? 'bis_zu' : 'fragen', {n: n}) : '';
+    }
+    /** Nach dem Geburtsdatum: Titel, Einleitung der Praxis und Zahl der Fragen (nur mit eigener Einleitung, sonst gleich die erste Frage). */
+    function einleitungSeite() {
+      leeren();
+      sprachAnzeigen();
+      z.pos = -1;
+      kopf(titel());
+      var b = el('section', 'inhalt'), zahl = fragenZahl();
+      b.appendChild(el('h2', '', titel()));
+      b.appendChild(absaetze(einleitung()));
+      if (zahl) b.appendChild(el('p', 'hinweis', zahl));
+      main.appendChild(b);
+      schloss();
+      unten(function () { startSeite(); }, function () { z.pos = 0; frage(); }, t('weiter'));
+    }
+
+    function startSeite(meldung) {
+      z.frei = false;
       leeren();
       m.angaben = false; m.jetzt = null;
       sprachAnzeigen();
@@ -1212,13 +1308,12 @@
         });
         b.appendChild(wahl);
       }
-      var sp = SP !== 'de' && bogen.sprachen && bogen.sprachen[SP];
+      var zu = verdeckt();
       b.appendChild(el('h2', '', titel()));
-      b.appendChild(absaetze((sp && sp.einleitung) || bogen.einleitung || t('einleitung')));
-      var anzahl = (bogen.bausteine || []).filter(function (x) { return x.typ !== 'info'; }).length;
-      var bisZu = (bogen.bausteine || []).some(function (x) { return x.wenn; });
+      if (!zu) b.appendChild(absaetze(einleitung() || t('einleitung')));
       var datum = new Date(z.daten.ablauf * 1000).toLocaleDateString(SP === 'de' ? 'de-DE' : SP);
-      if (anzahl) b.appendChild(el('p', 'hinweis', t(bisZu || fest ? 'bis_zu' : 'fragen', {n: anzahl}) + (fest ? '' : ' · ' + t('gueltig', {d: datum})) + (m.geht ? ' · ' + t('merken') : '')));
+      b.appendChild(el('p', 'hinweis', [zu ? '' : fragenZahl(), fest ? '' : t('gueltig', {d: datum}), m.geht ? t('merken') : ''].filter(Boolean).join(' · ')));
+      if (meldung) { var gesagt = el('p', 'fehler', meldung); gesagt.setAttribute('role', 'alert'); b.appendChild(gesagt); }
       if (fest) {
         // Fester Link: Mit dieser Antwort geht es gleich weiter; eine Rückmeldung, ob die Praxis die Person kennt, gibt es nie.
         b.appendChild(el('h3', 'schon', t('s_schon')));
@@ -1244,12 +1339,15 @@
       }
       var meld = el('p', 'fehler');
       meld.hidden = true;
+      meld.setAttribute('role', 'alert');
       b.appendChild(meld);
       main.appendChild(b);
       schloss();
       unten(null, function () {
         if (!ohneGeb && !/^\d{4}-\d{2}-\d{2}$/.test(g.value)) { meld.textContent = t('geb_fehlt'); meld.hidden = false; g.focus(); return; }
         z.geb = ohneGeb ? '' : g.value;
+        z.frei = true;
+        if (zu && einleitung()) { einleitungSeite(); return; }
         z.pos = 0;
         frage();
       }, t('beginnen'));
@@ -1414,7 +1512,7 @@
       if (dochNicht()) { frage(); return; }
       var davor = folge(z.daten.bogen, z.antworten, z.offen);
       do z.pos--; while (ueberspringen(davor[z.pos]));
-      if (z.pos < 0) { z.pos = -1; if (fest) stammSeite(); else startSeite(); } else frage();
+      if (z.pos < 0) { z.pos = -1; if (fest) stammSeite(); else if (z.frei && einleitung() && !tablet && !VORSCHAU && z.daten.bogen.ohne_geb !== true) einleitungSeite(); else startSeite(); } else frage();
     }
 
     /** Nur Vorschau: dem Editor sagen, welche Frage gerade zu sehen ist. */
@@ -2216,9 +2314,9 @@
     location.replace(d.zurueck);
   }
 
-  if (typeof window !== 'undefined') window.PraxisherzFormular = {verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, b64: b64, vonB64: vonB64, tabletLesen: tabletLesen, tabletZurueck: tabletZurueck, schriftLesen: schriftLesen, schriftSetzen: schriftSetzen, schriftWahl: schriftWahl};
+  if (typeof window !== 'undefined') window.PraxisherzFormular = {verschluesseln: verschluesseln, umschlagOeffnen: umschlagOeffnen, abdruck: abdruck, rechnen: rechnen, b64: b64, vonB64: vonB64, tabletLesen: tabletLesen, tabletZurueck: tabletZurueck, schriftLesen: schriftLesen, schriftSetzen: schriftSetzen, schriftWahl: schriftWahl};
   if (typeof module === 'object' && module.exports) {
-    module.exports = {t: t, stoppArt: stoppArt, stoppGesamt: stoppGesamt, mehrfachTipp: mehrfachTipp, anredeSetzen: anredeSetzen, WOERTER: WOERTER, DUWOERTER: DUWOERTER, abschnittTeil: abschnittTeil, gruppieren: gruppieren, schritte: schritte, fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, istBekannt: istBekannt, alsZeile: alsZeile, kontaktTeil: kontaktTeil, einverstanden: einverstanden, kontaktFehler: kontaktFehler, bestaetigte: bestaetigte, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen};
+    module.exports = {auffuellen: auffuellen, STUFEN: STUFEN, umschlagOeffnen: umschlagOeffnen, merkFalsch: merkFalsch, t: t, stoppArt: stoppArt, stoppGesamt: stoppGesamt, mehrfachTipp: mehrfachTipp, anredeSetzen: anredeSetzen, WOERTER: WOERTER, DUWOERTER: DUWOERTER, abschnittTeil: abschnittTeil, gruppieren: gruppieren, schritte: schritte, fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, istBekannt: istBekannt, alsZeile: alsZeile, kontaktTeil: kontaktTeil, einverstanden: einverstanden, kontaktFehler: kontaktFehler, bestaetigte: bestaetigte, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen};
   }
   /** Am Tablet der Praxis keine Links aus der Seite heraus: Fußzeile zeigt nur den Hinweis auf die Anmeldung. */
   function fussTablet() {

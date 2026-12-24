@@ -5,7 +5,7 @@ namespace PraxisherzFragebogen;
 /** Seiten des Moduls (Entwurf A vom 01.12.2026: Liste links, Antworten und „Neuen Fragebogen schicken“ rechts). Alle Texte maskiert. */
 final class Ansicht {
     public const MELDUNGEN = [
-        'fest-an' => 'Fester Link eingeschaltet.', 'fest-aus' => 'Fester Link ausgeschaltet. Mit derselben Adresse lässt er sich wieder einschalten.', 'zugeordnet' => 'Zugeordnet. Der Fragebogen steht jetzt unter „Ausgefüllt“.', 'zugeordnet-ohne' => 'Zugeordnet. E-Mail, Handynummer und Einwilligungen wurden nicht übernommen, weil sie nicht mit dem Verzeichnis übereinstimmen.', 'fest-nein' => 'Dieser Patient wird dafür nicht mehr vorgeschlagen.',
+        'kontakt-geklaert' => 'Übernommen. Kontakt und Einwilligungen gehen ins Verzeichnis.', 'fest-an' => 'Fester Link eingeschaltet.', 'fest-aus' => 'Fester Link ausgeschaltet. Mit derselben Adresse lässt er sich wieder einschalten.', 'zugeordnet' => 'Zugeordnet. Der Fragebogen steht jetzt unter „Ausgefüllt“.', 'zugeordnet-ohne' => 'Zugeordnet. E-Mail, Handynummer und Einwilligungen wurden nicht übernommen, weil sie nicht mit dem Verzeichnis übereinstimmen.', 'fest-nein' => 'Dieser Patient wird dafür nicht mehr vorgeschlagen.',
         'eingeladen' => 'Einladung angelegt.', 'zurueckgenommen' => 'Zurückgenommen: Es wurde nichts verschickt.', 'gesendet' => 'Link verschickt.', 'zurueck' => 'Einladung zurückgezogen; der Link gilt nicht mehr.', 'weg' => 'Fragebogen gelöscht.',
         'versand-gemeldet' => 'Dem Rechnungsversand der Kasse erneut gemeldet.', 'frei' => 'Freigegeben. Der Fragebogen kann jetzt abgelegt werden.', 'abgelegt' => 'Als PDF in der T2med-Akte abgelegt.', 'abgelegt-weg' => 'An T2med übergeben. Auf welchem Weg, steht am abgelegten Bogen.', 'abgleich' => 'Mit dem Briefkasten abgeglichen.',
         'bogen' => 'Übernommen. Neue Einladungen verwenden ab jetzt diese Fassung.', 'entwurf-weg' => 'Entwurf verworfen.', 'bogen-kopie' => 'Kopie angelegt (noch ausgeschaltet).', 'bogen-weg' => 'Fragebogen gelöscht.', 'einst' => 'Einstellungen gespeichert.', 'bk' => 'Briefkasten verbunden.', 'bk-weg' => 'Verbindung zum Briefkasten getrennt.', 'bk-echt' => 'Der Briefkasten stimmt mit der erwarteten Version überein.',
@@ -159,10 +159,11 @@ final class Ansicht {
         $farbe = match ($e['status']) { 'ausgefuellt' => (int)$e['geb_ok'] === 0 ? 'rot' : 'blau', 'neu', 'offen' => 'gelb', 'abgelegt' => 'gruen', default => 'grau' };
         // Marken nur, wo etwas zu tun ist; den normalen Stand sagen schon Reiter und Zeitangabe.
         $wege = implode(', ', array_map(static fn($w) => ['qr' => 'QR-Code', 'pad' => 'Pad', 'sms' => 'SMS', 'email' => 'E-Mail', 'tablet' => 'Tablet'][$w] ?? $w, array_filter(explode(',', (string)$e['wege']))));
+        $klaeren = !empty($e['klaeren']) ? self::tag('Kontakt prüfen', 'warn') : '';
         $marken = match ($e['status']) {
-            'ausgefuellt' => ((int)$e['geb_ok'] === 0 ? self::tag('Geb.-Datum falsch', 'err') : '') . (($e['auto_fehler'] ?? '') !== '' ? self::tag('T2med-Fehler', 'err') : ''),
+            'ausgefuellt' => ((int)$e['geb_ok'] === 0 ? self::tag('Geb.-Datum falsch', 'err') : '') . (($e['auto_fehler'] ?? '') !== '' ? self::tag('T2med-Fehler', 'err') : '') . $klaeren,
             'neu' => self::tag('wird übertragen', 'warn'),
-            'abgelegt' => ($e['kontakt_offen'] ?? '') !== '' ? self::tag('Kontakt prüfen', 'warn') : '',
+            'abgelegt' => $klaeren === '' && ($e['kontakt_offen'] ?? '') !== '' ? self::tag('Kontakt prüfen', 'warn') : $klaeren,
             default => '',
         };
         $zeit = match ($e['status']) {
@@ -241,6 +242,12 @@ final class Ansicht {
         return $rest > 0 ? $k->rueckLeiste($rest, self::u('/'), ['praxisherz-csrf' => self::$csrf, 'aktion' => 'warn-zurueck', 'id' => $id], 'Warnzeichen als gesehen vermerkt.') : '';
     }
 
+    /** Wartet Kontakt oder Einwilligung aus diesem Bogen noch auf die Bestätigung (ging an eine Nummer, die nicht beim Patienten steht)? Auch nach dem Ablegen sichtbar. */
+    private static function zuKlaeren(\PraxisherzModul $k, array $e): bool {
+        if (!self::$r['lesen'] || !in_array($e['status'], ['ausgefuellt', 'abgelegt'], true) || !FesteLinks::fremdesZiel($e) || !FesteLinks::ohneKontakt($e)) return false;
+        try { return ($e = Einladungen::eins((string)$e['id'])) !== null && FesteLinks::zurueckgehalten($e, Einladungen::antworten($k, $e)); } catch (\Throwable) { return false; }
+    }
+
     private static function spalte(\PraxisherzModul $k, string $reiter, string $aktiv, array $zaehler): string {
         $liste = Einladungen::liste($reiter);
         $oben = 0;
@@ -275,7 +282,7 @@ final class Ansicht {
         }
         $o .= '<div class="vg-liste">';
         // Vorschläge nur für die neuesten Zeilen nachschlagen (große Verzeichnisse); ältere zeigen ihn beim Öffnen
-        foreach ($liste as $i => $e) $o .= self::zeile($e, $e['id'] === $aktiv, $reiter, $reiter === 'ohne' && $i < 40 ? FesteLinks::vorschlag($e) : null);
+        foreach ($liste as $i => $e) $o .= self::zeile($e + ['klaeren' => $reiter !== 'ohne' && self::zuKlaeren($k, $e)], $e['id'] === $aktiv, $reiter, $reiter === 'ohne' && $i < 40 ? FesteLinks::vorschlag($e) : null);
         if (!$liste) $o .= '<p class="vg-leer">' . fb_h($oben > 0 ? 'Sonst nichts. Die Warnzeichen stehen oben.' : match ($reiter) { 'ausgefuellt' => 'Keine ausgefüllten Fragebögen.', 'ohne' => 'Alles zugeordnet.', 'verschickt' => 'Keine offenen Einladungen.', 'abgelegt' => 'Noch nichts abgelegt.', 'archiv' => 'Das Archiv ist leer.', default => 'Nichts abgelaufen.' }) . '</p>';
         return $o . '</div></aside>';
     }
@@ -318,14 +325,27 @@ final class Ansicht {
         return $o . '</table>';
     }
 
-    /** Kontakt des Bogens neben dem Verzeichnis; bei Abweichung ein Haken, ohne den nichts davon übernommen wird (gleich in fragebogen.js, kontaktZeilen). */
-    private static function kontaktZeilen(array $v): string {
+    /** Kontakt des Bogens neben dem Verzeichnis; bei Abweichung ein Haken, ohne den nichts davon übernommen wird (gleich in fragebogen.js, kontaktZeilen). $haken = false: nur der Vergleich. */
+    private static function kontaktZeilen(array $v, bool $haken = true): string {
         $o = '';
         foreach ($v as $x) {
             $o .= '<p>' . fb_h($x['feld'] . ' im Bogen: ' . $x['wert']) . ' ' . match ($x['stand']) { 'gleich' => self::tag('gleich wie im Verzeichnis', 'ok'), 'anders' => self::tag('im Verzeichnis: ' . $x['da'], 'warn'), 'neu' => self::tag('noch nicht im Verzeichnis'), default => '' } . '</p>';
         }
-        if (FesteLinks::weichtAb($v)) $o .= '<label class="fb-check"><input type="checkbox" name="kontakt" value="1"> Mit dem Patienten geklärt: neue Angaben übernehmen</label>';
+        if ($haken && FesteLinks::weichtAb($v)) $o .= '<label class="fb-check"><input type="checkbox" name="kontakt" value="1"> Mit dem Patienten geklärt: neue Angaben übernehmen</label>';
         return $o !== '' ? '<div class="fb-kontakt-vgl">' . $o . '</div>' : '';
+    }
+
+    /**
+     * Ausgefüllter Bogen, dessen Kontaktdaten und Einwilligungen noch nicht gelten: über den festen Link mit abweichendem Kontakt, oder die Einladung ging an eine
+     * Nummer bzw. Adresse, die nicht beim Patienten steht. Der Knopf übernimmt sie, nachdem das Team es geklärt hat (FesteLinks::bestaetigen).
+     */
+    private static function ohneKontakt(\PraxisherzModul $k, array $e, array $inhalt): string {
+        if (!FesteLinks::ohneKontakt($e) || !FesteLinks::zurueckgehalten($e, $inhalt)) return '';
+        $ziel = implode(' und ', array_filter([(string)$e['telefon'], (string)$e['email']]));
+        try { $v = self::kontaktZeilen(FesteLinks::kontaktVergleich($k, $e, ['nummer' => $e['nummer'], 'name' => $e['name'], 'geburtsdatum' => $e['geburtsdatum']]), false); } catch (\Throwable) { $v = ''; }
+        return '<div class="fb-warnung"><p><b>' . fb_h(FesteLinks::fremdesZiel($e) ? 'Ging an ' . ($ziel !== '' ? $ziel : 'einen Kontakt') . ' – das steht nicht beim Patienten.' : 'Über den festen Link ausgefüllt, der Kontakt weicht vom Verzeichnis ab.')
+            . '</b> Neue Kontaktdaten, Einwilligungen und der Wunsch „per E-Mail“ aus diesem Bogen sind noch nicht übernommen. Bitte zuerst unter der bisherigen Nummer oder in der Praxis nachfragen.</p>' . $v
+            . self::form('kontakt-bestaetigen', ['id' => $e['id']]) . '<button class="secondary mit-icon" data-frage="Mit dem Patienten geklärt?">' . self::ico('haken') . 'Geklärt – übernehmen</button></form></div>';
     }
 
     /**
@@ -381,7 +401,7 @@ final class Ansicht {
                 }
             }
             $o .= '</div>' . Kurzfassung::html($e['bogen'], $inhalt) . self::warnLeiste($e);
-            if (FesteLinks::ohneKontakt($e)) $o .= '<p class="fb-warnung">Über den festen Link ausgefüllt. E-Mail, Handynummer und Einwilligungen daraus stimmen nicht mit dem Verzeichnis überein und wurden nicht übernommen.</p>';
+            $o .= self::ohneKontakt($k, $e, $inhalt);
             if (($bh = Bekannt::hinweis($e, $inhalt)) !== '') $o .= '<p class="fb-warnung">' . fb_h($bh) . '</p>';
             if (($rv = Rechnungsversand::text($e, $inhalt)) !== '') {
                 $o .= '<p class="muted klein">Rechnungsversand laut Patient: <strong>' . fb_h($rv) . '</strong>'
@@ -446,9 +466,10 @@ final class Ansicht {
             return $o . '</section>';
         }
         if (in_array($e['status'], ['neu', 'offen'], true)) {
-            $link = Postfach::eingerichtet() ? Einladungen::link($e) : '';
+            $link = Postfach::eingerichtet() ? Einladungen::link($k, $e) : '';
             $o .= '<div class="fb-detail-kopf"><div><h2>' . fb_h($e['titel']) . '</h2>'
                 . '<p class="muted">' . fb_h($e['name']) . ($e['geburtsdatum'] !== '' ? ' · geb. ' . self::datum($e['geburtsdatum']) : '') . ($e['sms_hash'] !== '' ? ' · mit SMS-Code' : '') . '<br>' . ($e['status'] === 'neu' ? 'wird übertragen' : 'verschickt ' . self::wann((int)$e['erstellt'])) . ' · gilt bis ' . date('d.m.Y', (int)$e['ablauf']) . '</p></div></div>';
+            if (FesteLinks::fremdesZiel($e)) $o .= '<p class="fb-hinweis">Nummer oder Adresse steht nicht beim Patienten: Der Bogen zeigt nichts schon Gespeichertes, und neue Kontaktdaten und Einwilligungen daraus bestätigen Sie nach dem Ausfüllen.</p>';
             if ($e['status'] === 'neu') $o .= '<p class="fb-warnung">Die Einladung ist noch nicht im Briefkasten (wird jede Minute erneut versucht). Der Link funktioniert erst danach.</p>';
             $nachrichten = Einladungen::nachrichtenStand($k, $e);
             if ($nachrichten) {
@@ -499,13 +520,13 @@ final class Ansicht {
     private static function kontaktFrage(\PraxisherzModul $k, array $e): string {
         $d = Uebertragung::kontaktOffen($k, $e);
         if (!$d) return '';
-        $unbekannt = !empty($d['unbekannt']);      // Ablage per GDT: T2med wurde nicht gefragt
+        $unbekannt = !empty($d['unbekannt']);      // Ablage per GDT oder erst danach bestätigt: T2med wurde nicht gefragt
         $keine = $unbekannt ? 'nicht bekannt' : 'keine';
         $zeilen = '';
         if (($d['telefon'] ?? '') !== '') $zeilen .= '<li>Telefonnummer: <b>' . fb_h((string)$d['telefon']) . '</b> <small class="muted">(in T2med: ' . fb_h($d['t2_telefon'] !== '' ? (string)$d['t2_telefon'] : $keine) . ')</small></li>';
         if (($d['email'] ?? '') !== '') $zeilen .= '<li>E-Mail-Adresse: <b>' . fb_h((string)$d['email']) . '</b> <small class="muted">(in T2med: ' . fb_h($d['t2_email'] !== '' ? (string)$d['t2_email'] : $keine) . ')</small></li>';
         $o = '<div class="fb-kontaktfrage"><p><b>' . ($unbekannt ? 'Kontaktdaten aus dem Bogen, noch nicht mit T2med verglichen.' : 'Der Patient hat andere Kontaktdaten angegeben.') . '</b></p><ul>' . $zeilen . '</ul>'
-            . ($unbekannt ? '<p class="muted klein">Der Bogen ging per GDT in die Akte; dabei sagt T2med nicht, was dort steht. Beim nächsten Öffnen mit „Fragebogen“ aus T2med vergleicht Praxisherz von selbst; stimmt alles, verschwindet diese Frage.</p>' : '')
+            . ($unbekannt ? '<p class="muted klein">Beim Ablegen hat Praxisherz diese Angaben nicht mit T2med verglichen. Beim nächsten Öffnen mit „Fragebogen“ aus T2med vergleicht Praxisherz von selbst; stimmt alles, verschwindet diese Frage.</p>' : '')
             . (!empty($d['unklar']) ? '<p class="error">Ob der Akteneintrag mit den Kontaktdaten gespeichert ist, ist unklar. Bitte in der Akte nachsehen und nur wenn er fehlt noch einmal wählen.</p>' : '');
         if (($d['wahl'] ?? '') !== '') {
             return $o . '<p class="muted klein">Gewählt: ' . (['ja' => 'in T2med ersetzen', 'zusatz' => 'in T2med zusätzlich eintragen'][$d['wahl']] ?? 'nur als Akteneintrag')
@@ -723,8 +744,8 @@ final class Ansicht {
 
     // ---- Bon zum Ausdrucken ------------------------------------------------------------------------------------------------
 
-    public static function druck(array $e, string $praxis, string $base): string {
-        $link = Einladungen::link($e);
+    public static function druck(\PraxisherzModul $k, array $e, string $praxis, string $base): string {
+        $link = Einladungen::link($k, $e);
         $host = (string)parse_url($link, PHP_URL_HOST);
         return '<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Fragebogen – QR-Code</title><link rel="stylesheet" href="' . fb_h($base) . '/assets/druck.css">'
             . '<script src="' . fb_h($base) . '/assets/fragebogen.js" defer></script></head><body class="fb-bon"><main>'
@@ -999,6 +1020,7 @@ final class Ansicht {
                 . ($s && !$s['ok'] ? '<p class="error">Abgleich fehlgeschlagen ' . fb_h(self::wann((int)$s['zeit'])) . ': ' . fb_h($s['meldung']) . '</p>' : '')
                 . self::echtheit()
                 . '<p>Fassung auf dem Webspace: ' . ($fassung !== '' ? '<b>' . fb_h($fassung) . '</b>' : self::tag('noch nicht bekannt', 'warn')) . '</p>'
+                . (Umschlag::zuAlt() ? '<p class="fb-warnung">' . fb_h(Fachbaustein::ZU_ALT . '. ' . Umschlag::HINWEIS) . ' <a href="#briefkasten-neu">So geht es</a></p>' : '')
                 . '<div class="fb-aktionen">' . self::form('abgleich', ['zurueck' => 'einstellungen'], 'inline') . '<button class="secondary mit-icon">' . self::ico('dreh') . 'Verbindung prüfen</button></form>'
                 . self::form('briefkasten-pruefen', [], 'inline') . '<button class="secondary mit-icon">' . self::ico('haken') . 'Auf Veränderung prüfen</button></form>'
                 . self::form('briefkasten-trennen', [], 'inline') . '<button class="secondary" data-loeschen="Verbindung zum Briefkasten trennen?" title="Offene Einladungen bleiben im Briefkasten, werden aber nicht mehr abgeholt.">Verbindung trennen</button></form></div>';

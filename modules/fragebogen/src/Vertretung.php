@@ -83,7 +83,7 @@ final class Vertretung {
                 $text = $a['text'];
                 if ($online) {
                     $e = Einladungen::anlegenVertretung($k, $a);
-                    $text = str_replace('{{link}}', Einladungen::link($e), $a['text_online']);
+                    $text = str_replace('{{link}}', Einladungen::link($k, $e), $a['text_online']);
                 }
                 $k->mailSenden($a['email'], $a['betreff'], $text);
                 self::melden($ordner, $a['kennung'] . '.stand', ['format' => 1, 'kennung' => $a['kennung'], 'ok' => true, 'online' => $online, 'zeit' => time()]);

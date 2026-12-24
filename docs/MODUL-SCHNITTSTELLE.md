@@ -646,7 +646,10 @@ nur mündlich Bestätigtes wird also noch einmal gefragt. Die Meldungen übernim
   (je 32 Byte) → HKDF-SHA-256 (Salz = epk ‖ kem, Info `praxisherz-fragebogen-v2`) → AES-256-GCM, Zusatzdaten `praxisherz-fragebogen-v2|<Kennung>`.
   Geheimer Teil im Modul: JSON `{x: X25519 (32), m: ML-KEM-Seed (64)}`, verschlüsselt mit Zweck `einladung`. ML-KEM rechnet `lib/mlkem.py`
   (python3-cryptography); ohne das legt das Modul Fassung 1 an.
-- Abdruck im Link = SHA-256 über die rohen Schlüsselbytes (beide Fassungen), Base64url, 22 Zeichen.
+- Abdruck im Link = SHA-256 über die rohen Schlüsselbytes (beide Fassungen), Base64url, 22 Zeichen; nur noch an festen Links, der Bewertung, „Stimmen Ihre Daten?“ und
+  Einladungen alter Art. Sonst steht hinter „#“ der Schlüssel des verschlüsselten Fragebogens (nächster Abschnitt).
+- **Feste Längen:** Der Klartext bekommt das Feld `fuell` (Nullen), bis sein JSON eine Stufe erreicht; der Praxisserver wirft es weg. Antworten 16 384 | 65 536 | 262 144 | 299 900 Byte,
+  Bewertung 4 096 | 14 000, Tablet-Aufträge 8 192 | 44 900. Größeres als die letzte Stufe bleibt, wie es ist.
 - **Bewertung** (Kennung `Bewertung::KENNUNG`) nutzt dieselben Fassungen (Fassung 2 ab Briefkasten beta.12). **Online-Anfrage der Homepage** ebenso, aber mit
   Info `praxisherz-anfrage-v1|v2` und Zusatzdaten = Info ohne Kennung; Fassung 2 ab Plugin 0.9.0. Nach einem Schlüsselwechsel werden noch liegende Pakete mit dem
   alten Schlüssel verworfen (kein alter geheimer Teil mehr, seit Fragebogen beta.65/Homepage beta.40). Die Online-Anfrage nimmt nur das Paket
@@ -658,10 +661,28 @@ nur mündlich Bestätigtes wird also noch einmal gefragt. Die Meldungen übernim
   gemerkt hat (nur aus einer damit unterschriebenen Übertragung). Die Antworten auf `anfragen` und `bewerbungen` enthalten `schluessel` = SHA-256 (Hex) des dort gespeicherten öffentlichen
   Schlüssels (Base64-Text; '' = keiner) und `signatur` = `bekannt|fehlt`; `Homepage::schluesselPruefen` vergleicht und überträgt bei Abweichung neu.
 
+### Verschlüsselter Fragebogen auf dem Webspace (Umschlag)
+
+Titel, Fragen und der öffentliche Schlüssel für die Antwort gehen nur als Paket in den Briefkasten (`src/Umschlag.php`, `umschlagOeffnen` in `formular.js`). Der Schlüssel dazu steht im Link
+hinter „#“ (`/f/<Kennung>#<22 Zeichen>` = 128 Bit Zufall, Base64url) und erreicht nie einen Server: Der Webspace kann den Bogen weder lesen noch austauschen.
+
+- **Paket** `{v:1, iv (12), ct}` in `inhalt` {praxis, paket}: AES-256-GCM, Schlüssel = HKDF-SHA-256 (Schlüssel aus dem Link, Salz = Kennung, Info `praxisherz-fragebogen-umschlag-v1`),
+  Zusatzdaten `praxisherz-fragebogen-umschlag-v1|<Kennung>`. Inhalt `{titel, bogen, schluessel, fuell}`, aufgefüllt auf 16 384 | 65 536 | 262 144 | 655 360 Byte. Die Ableitung steht je Seite an genau
+  einer Stelle; kommt etwas dazu (z. B. das Geburtsdatum), dann mit einer neuen Fassung `v`.
+- **Öffnen:** Der Briefkasten liefert `praxis`, `paket`, `bewertung` (ob sie gerade geöffnet ist), `ablauf`, `ticket`, `bits`. Passt der Schlüssel nicht, zeigt die Seite nichts vom Bogen.
+- **Älterer Briefkasten:** Beim Abgleich meldet er `umschlag: true`. Fehlt das, legt das Modul neue Einladungen wie früher an (Abdruck im Link, Fragen lesbar) und meldet „Bitte zuerst den Briefkasten
+  aktualisieren“. Konnte er es schon einmal, geht nichts mehr unverschlüsselt hinaus: Einladungen warten, bis er es wieder kann. Links alter Art gelten bis zu ihrem Ablauf.
+- Ausnahmen in der alten Form: feste Links (der Bogen ist öffentlich) und „Stimmen Ihre Daten?“ (dort steht nur die Art, die Angaben kommen verschlüsselt über das Tablet bzw. den Link).
+- **Vor dem Geburtsdatum** zeigen Handy und Tablet nur „Fragebogen Ihrer Praxis“ ohne Titel, Einleitung und Zahl der Fragen; der Tablet-Auftrag enthält den Titel nicht mehr, sein Feld `abdruck` ist das,
+  was im Link hinter „#“ steht.
+
 ### Schon Festgelegtes nur bestätigen (Bausteinfelder `bekannt` und `thema`)
 
 Steht beim Patienten im Verzeichnis schon „ja“ zu einer Einwilligung oder ein Rechnungsweg, fragt der Bogen nicht noch einmal, sondern zeigt den Stand mit „Ändern“; „Weiter“ bestätigt ihn
-(`src/Bekannt.php`, `formular.js`). Nur bei sicher erkanntem Patienten (`Verzeichnis::sicher`, ohne Patientennummer kein Namensvetter), nie an festen Links.
+(`src/Bekannt.php`, `formular.js`). Nur bei sicher erkanntem Patienten (`Verzeichnis::sicher`, ohne Patientennummer kein Namensvetter), nie an festen Links
+und nur, wenn jede angegebene Nummer und Adresse beim Patienten hinterlegt ist (`Zentral::hinterlegt`, Kontakt aus dem Aufruf in T2med zählt mit). Sonst bekommt er denselben Bogen wie jemand
+Unbekanntes – auch die Versicherung aus dem Verzeichnis bleibt weg –, und neue Kontaktdaten, Einwilligungen und der Wunsch „per E-Mail“ daraus gehen erst nach „Geklärt – übernehmen“ ans Verzeichnis
+(`FesteLinks::filtern|bestaetigen`, Einwilligung dann als mündlich).
 
 - **Am Baustein `auswahl` der Einladung**, gesetzt beim Anlegen, nie in Vorlagen, Export oder Import: `bekannt` = Nummer der Antwort, die schon gilt (0 = erste), `thema` = `email` | `sms` |
   `erinnerung` | `rechnung` für die übersetzte Beschriftung; hat eine Frage mehrere Bedeutungen, stehen sie mit Leerzeichen getrennt da (`email sms`), und statt der Beschriftung erscheint die Frage selbst. Nur diese beiden Felder gehen an den Briefkasten: nie Name,

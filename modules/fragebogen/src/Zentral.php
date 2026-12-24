@@ -137,6 +137,33 @@ final class Zentral {
         return ['eintrag' => $z] + $leer;
     }
 
+    /**
+     * Steht jede angegebene Nummer und Adresse beim Patienten? Nur dann darf ein Bogen zeigen, was die Praxis schon weiß. Ohne Angabe gilt er als persönlich übergeben.
+     * $eigene = Kontakt aus dem Aufruf in T2med (dort hinterlegt). Eine Nummer eines Heims oder von jemandem mit widerrufener Auskunft zählt nie als die des Patienten.
+     * true = ja, false = nein oder das Verzeichnis ist gerade nicht lesbar, null = der Patient steht nicht im Verzeichnis (nichts zu verraten und nichts zu vergleichen).
+     */
+    public static function hinterlegt(string $nummer, string $name, string $geburtsdatum, string $telefon, string $email, array $eigene = []): ?bool {
+        [$telefon, $email] = [trim($telefon), trim($email)];
+        if ($telefon === '' && $email === '') return true;
+        $p = self::patient(['name' => $name, 'geburtsdatum' => $geburtsdatum, 'nummer' => ltrim(trim($nummer), '0')]);
+        $v = $p !== null && class_exists('PraxisherzPatienten') ? \PraxisherzPatienten::verzeichnis() : null;
+        if (!$v) return null;
+        try {
+            if (method_exists($v, 'bereit') && !$v::bereit()) return false;
+            $e = $v::finden($p['nummer'], $p['vorname'], $p['nachname'], $p['geburtsdatum']);
+            if (!$e) return null;
+            $vw = (string)($v::einstellungen()['ortsvorwahl'] ?? '');
+            foreach ([[$telefon, [$e['handy'] ?? '', ...array_values((array)($e['telefone'] ?? [])), $eigene['telefon'] ?? ''], static fn(string $n): string => (string)$v::schluessel($n, $vw)],
+                [$email, [$e['email'] ?? '', $eigene['email'] ?? ''], static fn(string $n): string => mb_strtolower(trim($n))]] as [$wert, $da, $form]) {
+                if ($wert === '') continue;
+                $soll = $form($wert);
+                if ($soll === '' || !in_array($soll, array_map(static fn($n): string => $form((string)$n), $da), true)) return false;
+                foreach (\PraxisherzPatienten::fremd($e, $wert) as $f) if ($f['fest'] || $f['widerrufen']) return false;
+            }
+        } catch (\Throwable) { return false; }
+        return true;
+    }
+
     /** Vor dem Schicken: Steht vor dem Klick da, wem Nummer und Adresse gehören ($gezeigt = Feld „fremd“)? Sonst eine Ausnahme, es geht nichts hinaus. $wege: sms | email. */
     public static function fremdPruefen(array $p, array $wege, string $telefon, string $email, mixed $gezeigt): void {
         $f = self::fremde($p, in_array('sms', $wege, true) ? $telefon : '', in_array('email', $wege, true) ? $email : '')['fremd'];
