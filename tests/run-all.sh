@@ -377,6 +377,7 @@ python3 -B -m unittest tests/browser/test_aushang.py
 python3 -B -m unittest tests/browser/test_stellen_homepage.py
 python3 -B -m unittest tests/browser/test_homepage_urlaub.py
 python3 -B -m unittest tests/browser/test_termin_homepage.py
+python3 -B -m unittest tests/browser/test_termin_link.py
 python3 -B -m unittest tests/browser/test_termin_ablauf.py
 python3 -B -m unittest tests/browser/test_stellen_personal.py
 python3 -B -m unittest tests/browser/test_verbandbuch.py

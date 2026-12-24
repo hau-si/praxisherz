@@ -1,0 +1,75 @@
+{
+ "hinweis": "Festes Format zwischen Kalender, Plugin und Browser (Plugin ab 0.18.0). Beide Seiten prüfen gegen diese Datei; nur erfundene Angaben.",
+ "links": [
+  {
+   "ortszeit": "2027-01-04T11:00:00+01:00",
+   "beginn": 1799056800,
+   "nr": 3,
+   "neu": false,
+   "jetzt": 1798876800,
+   "link": "/?pt#AbCdEfGhIjKlMnOpQrSt-_zkYD"
+  },
+  {
+   "ortszeit": "2027-01-04T11:00:00+01:00",
+   "beginn": 1799056800,
+   "nr": 3,
+   "neu": true,
+   "jetzt": 1799136000,
+   "link": "/?pt#AbCdEfGhIjKlMnOpQrSt-_zkYDn"
+  },
+  {
+   "ortszeit": "2027-06-30T23:55:00+02:00",
+   "beginn": 1814392500,
+   "nr": 63,
+   "neu": false,
+   "jetzt": 1801468800,
+   "link": "/?pt#AbCdEfGhIjKlMnOpQrSt-_ADH_"
+  },
+  {
+   "ortszeit": "2027-06-30T16:00:00+02:00",
+   "beginn": 1814364000,
+   "nr": 1,
+   "neu": false,
+   "jetzt": 1801468800,
+   "link": "/?pt#AbCdEfGhIjKlMnOpQrSt-_ABoB"
+  },
+  {
+   "ortszeit": "2029-12-24T08:05:00+01:00",
+   "beginn": 1892790300,
+   "nr": 62,
+   "neu": true,
+   "jetzt": 1892448000,
+   "link": "/?pt#AbCdEfGhIjKlMnOpQrSt-__2V-n"
+  }
+ ],
+ "texte": {
+  "nr": 3,
+  "neu": 7,
+  "vermerk": false,
+  "regeln": {
+   "3": {
+    "v": true,
+    "bis": 60,
+    "warn": 1440,
+    "text": "",
+    "vor": "Bitte nüchtern kommen.",
+    "a": false
+   },
+   "5": {
+    "v": false,
+    "bis": 0,
+    "warn": 0,
+    "text": "",
+    "vor": "",
+    "a": true
+   }
+  }
+ },
+ "verschieben": {
+  "art": "verschieben",
+  "buchung": "00112233445566778899aabbccddeeff",
+  "platz": "1799138400.17",
+  "code": "AbCdEfGhIjKlMnOpQrSt-_",
+  "von": 1799056800
+ }
+}

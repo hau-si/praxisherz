@@ -50,14 +50,44 @@ assert.strictEqual(a.wannText(zeit('2027-01-12T10:25:00+01:00'), '2027-01-12'), 
 assert.strictEqual(a.wannText(zeit('2027-01-13T08:10:00+01:00'), '2027-01-12'), 'morgen, 08:10\u00a0Uhr');
 assert.strictEqual(a.wannText(zeit('2027-07-15T10:05:00+02:00'), '2027-07-13'), 'Donnerstag, 15.07., 10:05\u00a0Uhr', 'Sommerzeit, unabhängig von der Zeitzone des Geräts');
 
+// ---- Seite hinter dem Link (ab 0.18.0): feste Beispiele, gegen dieselbe Datei prüft der Kalender ----
+const B = JSON.parse(require('fs').readFileSync(__dirname + '/termin-link-beispiel.json', 'utf8'));
+for (const l of B.links) {
+  assert.strictEqual(l.beginn, zeit(l.ortszeit));
+  assert.deepStrictEqual(a.linkLesen(l.link.slice(l.link.indexOf('#')), l.jetzt), {code: 'AbCdEfGhIjKlMnOpQrSt-_', beginn: l.beginn, nr: l.nr, neu: l.neu}, l.link);
+}
+// so bildet der Kalender den Zusatz; hin und zurück an 1, 400 und 900 Tagen nach dem Anfang der Zählung, vorher und nachher gelesen, auch über das Ende der Runde
+const Z = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', CODE = 'Q'.repeat(22);
+const zusatz = (b, nr) => { const w = ((b - 1735689600) / 300) % 262144; return Z[Math.floor(w / 4096)] + Z[Math.floor(w / 64) % 64] + Z[w % 64] + Z[nr]; };
+for (const tage of [0, 1, 400, 900, 911, 2000]) for (const weg of [-400, -1, 0, 1, 400]) {
+  const b = 1735689600 + tage * 86400 + 39300;
+  assert.strictEqual(a.linkLesen('#' + CODE + zusatz(b, 7), b - weg * 86400).beginn, b, tage + ' Tage, gelesen ' + weg + ' Tage vorher');
+}
+assert.deepStrictEqual(a.linkLesen('#' + CODE, 1.8e9), {code: CODE, beginn: 0, nr: 0, neu: false}, 'frühere SMS: nur der Code');
+for (const h of ['', '#', '#quatsch', '#' + CODE + 'A', '#' + CODE + 'AAA', '#' + CODE + 'AAAAA', '#' + CODE + 'AAAAnn', '#' + CODE + 'AA%A', '#' + CODE + 'AAAA\n', CODE + 'AAAA', undefined]) assert.deepStrictEqual(a.linkLesen(h, 1.8e9), {code: '', beginn: 0, nr: 0, neu: false}, 'kein Link: ' + h);
+// Fristen
+const f = {...B.texte, zeiten: [{platz: '1.1', beginn: 1, ende: 2}]}, t0 = B.links[0].beginn;
+assert(a.darfVerschieben(f, 3, t0, t0 - 3600) && !a.darfVerschieben(f, 3, t0, t0 - 3599), 'bis eine Stunde vorher');
+assert(!a.darfVerschieben(f, 5, t0, t0 - 99999) && !a.darfVerschieben({...f, nr: 5}, 3, t0, t0 - 99999) && !a.darfVerschieben({zeiten: []}, 3, t0, 0) && !a.darfVerschieben(null, 3, t0, 0) && !a.darfVerschieben(f, 0, t0, 0), 'nicht erlaubt, andere Terminart, älterer Praxisserver, keine Antwort');
+assert(a.mussWarnen(f, 3, t0, t0 - 86399) && !a.mussWarnen(f, 3, t0, t0 - 86400) && !a.mussWarnen(f, 5, t0, t0 - 60) && !a.mussWarnen(null, 3, t0, t0), 'Warnung ab 24 Stunden vorher; 0 = nie');
+assert(a.darfNeuWaehlen(f, t0, t0 + 7 * 86400) && !a.darfNeuWaehlen(f, t0, t0 + 7 * 86400 + 1) && a.darfNeuWaehlen({}, t0, t0) && !a.darfNeuWaehlen({}, t0, t0 + 1) && !a.darfNeuWaehlen(null, t0, 0), 'neue Zeit bis sieben Tage danach');
+assert.deepStrictEqual([a.zeitenZu(f, 3).length, a.zeitenZu(f, 5), a.zeitenZu({zeiten: []}, 0)], [1, null, null]);
+assert.deepStrictEqual([a.regelZu(f, 3).vor, a.regelZu(f, 9), a.regelZu({}, 3), a.regelZu({regeln: {3: 'x'}}, 3)], ['Bitte nüchtern kommen.', {}, {}, {}]);
+assert.strictEqual(a.satzZeit(t0, false), 'Montag, 4. Januar um 11:00\u00a0Uhr');
+assert.strictEqual(a.satzZeit(t0, true), 'Montag, 4. Januar ab 11:00\u00a0Uhr');
+// Handykalender: genau diese Zeilen, Weltzeit, nur „Termin“
+assert.strictEqual(a.kalenderDatei(t0, 'abc', zeit('2027-01-02T09:00:00+01:00') + .7), ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Praxis//Termin//DE', 'BEGIN:VEVENT', 'UID:abc', 'DTSTAMP:20270102T080000Z',
+  'DTSTART:20270104T100000Z', 'DURATION:PT30M', 'SUMMARY:Termin', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n'));
+assert(a.kalenderDatei(zeit('2027-07-15T10:05:00+02:00'), 'x', 0).includes('DTSTART:20270715T080500Z\r\n'), 'Sommerzeit');
+
 (async () => {
   // ---- gleiche Länge, gleich was drinsteht ----
   const lang = {art: 'buchung', vorname: 'Ä'.repeat(60), nachname: 'ß'.repeat(60), text: 'ü'.repeat(120), anlaesse: Array.from({length: 40}, (_, i) => 100000 + i), au: {ab: '2027-01-12', tage: 14}};
   const paar = await crypto.subtle.generateKey({name: 'ECDH', namedCurve: 'P-256'}, true, ['deriveBits']);
   const p256 = Buffer.from(await crypto.subtle.exportKey('spki', paar.publicKey)).toString('base64');
-  for (const d of [lang, {...lang, au: null}, {art: 'absage', buchung: 'a', code: 'b'}]) {
+  for (const d of [lang, {...lang, au: null}, {art: 'absage', buchung: 'a', code: 'b'}, B.verschieben]) {
     const p = await a.verschluesseln(d, p256, a.TERMIN_INFO, a.TERMIN_INFO2, a.TERMIN_STUFE);
-    assert.strictEqual(Buffer.from(p.ct, 'base64').length, 8208, 'Buchung mit und ohne Krankschreibung und Absage gleich lang');
+    assert.strictEqual(Buffer.from(p.ct, 'base64').length, 8208, 'Buchung mit und ohne Krankschreibung, Absage und Verschieben gleich lang');
   }
 
   // ---- Senden: verlorene Antwort, vergebene Zeit, abgelehntes Ticket ----

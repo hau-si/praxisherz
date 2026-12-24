@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Praxisherz-Hinweise
  * Description: Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage an: als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle des Kurzcodes [praxisherz_hinweise].
- * Version: 0.16.0
+ * Version: 0.18.0
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Praxisherz
@@ -40,6 +40,8 @@
  * Akuttermin (ab 0.16.0, Kachel im Fenster und Kurzcode [praxisherz_termin], Absage-Seite /?pt): Patienten nehmen eine Zeit, die der Praxisserver vorher bei sich
  * gesperrt hat (POST /?rest_route=/praxisherz/v1/termine). Zwei eigene Tabellen (InnoDB) stellen sicher, dass jede Zeit genau einmal vergeben wird; Angaben zur
  * Person sind auch hier nur Geheimtext. Näheres im Abschnitt „Akuttermin online“ unten.
+ * Ab 0.18.0 zeigt die Seite /?pt Tag und Uhrzeit aus dem Link; Patienten können dort auch verschieben (wenn die Praxis es erlaubt), nach einer Absage der Praxis
+ * eine neue Zeit wählen und den Termin in den Handykalender übernehmen. Für dieses Plugin ist beides eine gewöhnliche Buchung.
  *
  * Unterschrift jeder Übertragung (ab 0.15.0): Sobald der Signaturschlüssel gemerkt ist, muss jede Anfrage des Praxisservers zusätzlich damit
  * unterschrieben sein (Kopfzeile X-Praxisherz-Unterschrift, Ed25519 über „praxisherz-uebertragung-v1\nRoute\nZeit\nKörper“). Beim Abholen steht in
@@ -48,7 +50,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('PRAXISHERZ_HINWEISE_VERSION', '0.16.0');
+define('PRAXISHERZ_HINWEISE_VERSION', '0.18.0');
 /** Dateien des Plugins: nur diese ersetzt die automatische Aktualisierung (ab 0.5.0). */
 define('PRAXISHERZ_HINWEISE_DATEIEN', ['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt']);
 define('PRAXISHERZ_HINWEISE_ARTEN', ['vertretung', 'impfstoff', 'oeffnungszeiten', 'frei']);
@@ -1356,6 +1358,7 @@ function praxisherz_termin_frei_route($anfrage) {
     $o = ['ok' => true, 'buchen' => (bool)$zeiten, 'zeiten' => $zeiten, 'schluessel' => (string)($s['schluessel'] ?? '')];
     foreach (['anlaesse', 'notfall', 'krise', 'rezept', 'ueberweisung'] as $k) $o[$k] = $t[$k] ?? [];
     foreach (['hinweis', 'telefon'] as $k) $o[$k] = $t[$k] ?? '';
+    $o += ['regeln' => (object)($t['regeln'] ?? []), 'nr' => $t['nr'] ?? 0, 'neu' => $t['neu'] ?? 0, 'vermerk' => $t['vermerk'] ?? false];   // ab 0.18.0, auch angehalten: Absagen geht immer
     return praxisherz_anfrage_antwort($o + ['jetzt' => $jetzt]);
 }
 
@@ -1501,6 +1504,30 @@ function praxisherz_termin_texte($d): array {
     foreach (['notfall', 'krise', 'rezept', 'ueberweisung'] as $k) $o[$k] = $worte($d[$k] ?? null, 200);
     $o['hinweis'] = (string)praxisherz_text_pruefen($d['hinweis'] ?? null, 160, 1);
     $o['telefon'] = is_string($d['telefon'] ?? null) && preg_match('~^[0-9+][0-9 ()/-]{2,29}$~D', $d['telefon']) ? $d['telefon'] : '';
+    return $o + praxisherz_termin_regeln($d);
+}
+
+/**
+ * Regeln je Terminart für die Seite hinter dem Link (ab 0.18.0). Schlüssel ist die öffentliche Nummer der Terminart, der Name steht nie dabei:
+ * v = Patienten dürfen verschieben, bis = so viele Minuten vorher, warn = darunter erst nachfragen (0 = nie), text = eigener Text dazu, vor = Vorbereitung,
+ * a = die Praxis ruft an. nr = Nummer des Akuttermins (nur zu ihm gehören die Zeiten im Angebot), neu = so viele Tage nach einem Termin, den die Praxis abgesagt hat,
+ * darf eine neue Zeit gewählt werden, vermerk = die Praxis vermerkt kurzfristige Änderungen. Was fehlt, bleibt weg (älterer Praxisserver).
+ */
+function praxisherz_termin_regeln(array $d): array {
+    $zahl = static function ($w, int $max): int { return is_int($w) ? max(0, min($max, $w)) : 0; };
+    $o = [];
+    if (is_array($d['regeln'] ?? null)) {
+        $o['regeln'] = [];
+        foreach ($d['regeln'] as $nr => $r) {
+            if (!is_int($nr) || $nr < 1 || $nr > 63 || !is_array($r)) continue;
+            // Ohne gültige Frist kein Verschieben: Sonst ginge es bis zur letzten Minute
+            $o['regeln'][$nr] = ['v' => ($r['v'] ?? null) === true && is_int($r['bis'] ?? null), 'bis' => $zahl($r['bis'] ?? null, 10080), 'warn' => $zahl($r['warn'] ?? null, 20160),
+                'text' => (string)praxisherz_text_pruefen($r['text'] ?? null, 300, 1), 'vor' => (string)praxisherz_text_pruefen($r['vor'] ?? null, 160, 1), 'a' => ($r['a'] ?? null) === true];
+        }
+    }
+    if (is_int($d['nr'] ?? null)) $o['nr'] = $d['nr'] >= 1 && $d['nr'] <= 63 ? $d['nr'] : 0;
+    if (is_int($d['neu'] ?? null)) $o['neu'] = $zahl($d['neu'], 14);
+    if (is_bool($d['vermerk'] ?? null)) $o['vermerk'] = $d['vermerk'];
     return $o;
 }
 
@@ -1679,22 +1706,33 @@ add_shortcode('praxisherz_termin', function () {
 });
 
 /**
- * Seite zum Absagen: www.example.org/?pt#<Code>. Der Code steht hinter „#“ und kommt so nie zum Webserver. Bewusst eine nackte Seite ohne Theme: kein Zählen,
- * keine fremden Dienste, kein Zwischenspeicher. Sie sagt nie, ob es den Termin gibt.
+ * Seite hinter dem Link aus der SMS: www.example.org/?pt#<Code>, ab 0.18.0 mit Zeit und Nummer der Terminart dahinter. Alles hinter „#“ bleibt im Browser. Tag,
+ * Uhrzeit und Knöpfe setzt anfrage.js ein; hier steht für jeden Link dasselbe. Ohne Skript bleibt die Telefonnummer.
  */
 function praxisherz_termin_absageseite(): string {
-    $e = praxisherz_termin_einstellungen();
-    $telefon = $e ? $e['telefon'] : '';
-    return '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer"><title>Termin absagen</title>'
-        . '<link rel="stylesheet" href="' . esc_url(plugins_url('anfrage.css', __FILE__) . '?ver=' . PRAXISHERZ_HINWEISE_VERSION) . '"></head><body class="ph-t-allein"><main class="ph-anfrage ph-absage" data-route="' . esc_attr(home_url('/?rest_route=/praxisherz/v1')) . '">'
+    $o = get_option('praxisherz_termin', null);      // auch bei ausgeschaltetem Akuttermin: Der Link steht in jeder SMS zu einem Termin
+    $telefon = is_array($o) ? (string)($o['telefon'] ?? '') : '';
+    $a = praxisherz_anfrage_einstellungen();
+    $kontakt = $a && !empty($a['knopf']) && in_array('sonstiges', $a['arten'], true) ? home_url('/?anfrage=kontakt') : '';     // Direktlink; braucht den schwebenden Knopf
+    return '<main class="ph-anfrage ph-absage" data-route="' . esc_attr(home_url('/?rest_route=/praxisherz/v1')) . '" data-telefon="' . esc_attr($telefon) . '" data-kontakt="' . esc_attr($kontakt) . '">'
         . '<p class="ph-t-praxis">' . esc_html(get_bloginfo('name')) . '</p><div class="ph-ab-frage"><h1>Möchten Sie den Termin aus unserer SMS absagen?</h1>'
         . '<noscript><p>Bitte JavaScript einschalten oder rufen Sie uns an.</p></noscript><button type="button" class="ph-t-haupt ph-ab-ja" disabled>Ja, absagen</button></div>'
-        . '<p class="ph-ab-status" role="status" tabindex="-1"></p>' . ($telefon !== '' ? '<p class="ph-t-klein">Fragen? Rufen Sie uns an:</p>' . praxisherz_termin_anruf($telefon, 'ph-t-zweit') : '') . '</main>'
+        . '<div class="ph-l-ansicht" hidden></div>'
+        . '<p class="ph-ab-status" role="status" tabindex="-1"></p><div class="ph-l-fuss">' . ($telefon !== '' ? '<p class="ph-t-klein">Fragen? Rufen Sie uns an:</p>' . praxisherz_termin_anruf($telefon, 'ph-t-zweit') : '') . '</div></main>';
+}
+
+/** Ganze HTML-Seite um $inhalt, ohne Theme: nur eigenes CSS und Skript, nichts von fremden Servern. */
+function praxisherz_termin_huelle(string $inhalt, string $titel = 'Ihr Termin'): string {
+    return '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer"><title>' . esc_html($titel) . '</title>'
+        . '<link rel="stylesheet" href="' . esc_url(plugins_url('anfrage.css', __FILE__) . '?ver=' . PRAXISHERZ_HINWEISE_VERSION) . '"></head><body class="ph-t-allein">' . $inhalt
         . '<script src="' . esc_url(plugins_url('anfrage.js', __FILE__) . '?ver=' . PRAXISHERZ_HINWEISE_VERSION) . '"></script></body></html>';
 }
 
-add_action('template_redirect', function () {
-    if (($_GET['pt'] ?? null) !== '' || get_option('praxisherz_termin', null) === null) return;   // auch bei ausgeschaltetem Akuttermin: Frühere SMS gelten weiter
+/**
+ * Nackte Seite ausgeben und enden (ab 0.18.0 für jede Seite, die man nur über einen Link aus einer SMS erreicht): kein Theme, kein Zählen, keine fremden Dienste,
+ * kein Zwischenspeicher, nur eigene Dateien. $inhalt muss schon maskiert sein.
+ */
+function praxisherz_termin_nackt(string $inhalt): void {
     if (!defined('DONOTCACHEPAGE')) define('DONOTCACHEPAGE', true);
     status_header(200);
     foreach (['Content-Type: text/html; charset=utf-8', 'Cache-Control: no-store, private', 'Referrer-Policy: no-referrer', 'X-Robots-Tag: noindex, nofollow', 'X-Frame-Options: DENY', 'X-Content-Type-Options: nosniff'] as $zeile) header($zeile);
@@ -1705,8 +1743,13 @@ add_action('template_redirect', function () {
     }
     $eigen = implode(' ', array_unique($eigen));
     header("Content-Security-Policy: default-src 'none'; script-src {$eigen}; style-src {$eigen}; connect-src {$eigen}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
-    echo praxisherz_termin_absageseite(); // phpcs:ignore WordPress.Security.EscapeOutput -- oben maskiert
+    echo praxisherz_termin_huelle($inhalt); // phpcs:ignore WordPress.Security.EscapeOutput -- oben maskiert
     exit;
+}
+
+add_action('template_redirect', function () {
+    if (($_GET['pt'] ?? null) !== '' || get_option('praxisherz_termin', null) === null) return;   // auch bei ausgeschaltetem Akuttermin: Frühere SMS gelten weiter
+    praxisherz_termin_nackt(praxisherz_termin_absageseite());
 }, 0);
 
 // ---- Stellen und Bewerbungen (ab 0.11.0) ----------------------------------------------------------------------------------

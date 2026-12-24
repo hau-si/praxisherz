@@ -1,7 +1,7 @@
 === Praxisherz-Hinweise ===
 Requires at least: 5.3
 Requires PHP: 7.4
-Stable tag: 0.16.0
+Stable tag: 0.18.0
 License: MIT
 
 Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage der Praxis an.
@@ -44,6 +44,14 @@ Voraussetzungen: PHP mit sodium und eine Datenbank mit InnoDB (bei WordPress üb
 Löschen des Plugins. Fehlt etwas davon, gibt es kein Angebot; alles andere läuft weiter. Name, Handynummer und Grund verschlüsselt der Browser; auf der
 Homepage liegt nur Geheimtext, längstens bis sieben Tage nach dem Termin. Die Kachel mit dem Link zur Terminbuchung heißt daneben „Andere Termine“;
 beim Kurzcode [praxisherz_termin] steht derselbe Link unter „Weiter“.
+
+== Seite hinter dem Link aus der SMS ==
+
+Seit 0.18.0 zeigt www.example.org/?pt#… Tag und Uhrzeit des Termins. Dort können Patienten absagen, den Termin in den Handykalender übernehmen und, wenn die
+Praxis es in Praxisherz erlaubt, eine andere Zeit wählen. Kurz vor dem Termin fragt die Seite auf Wunsch erst nach. Hat die Praxis den Termin abgesagt,
+führt der Link gleich zu den freien Zeiten. Tag und Uhrzeit stehen im Link hinter „#“; der Browser schickt sie nie an den Webserver. Die Seite verrät nicht,
+ob es einen Termin gibt: Sie sieht für jeden Link gleich aus, geprüft wird erst in der Praxis. Gültig wird eine neue Zeit mit der SMS der Praxis.
+Links aus früheren SMS (ohne Tag und Uhrzeit) gelten weiter, damit lässt sich absagen.
 
 == Direktlinks ==
 
