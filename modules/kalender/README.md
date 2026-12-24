@@ -107,7 +107,8 @@ mit `CAST(? AS INTEGER)` binden (PDO bindet Text).
 |---|---|
 | `Tagesplan` | `tag($k, $tag)` Zeilen (Termine und freie Zeiten), Zahlen, Schließung · `naechsterTag($k, $nach)` · `woche($k, $tag)` sieben Tage ab Montag |
 | `Termine` | `vergeben($k, $in, $wer)` → id, neu, hinweise · `verlegen($k, $id, $in, $wer)` · `absagen` · `zurueckholen` · `allenAbsagen($k, $tag, $ids, $wer)` · `stand($k, $id, da\|fertig\|nicht_erschienen, $wer)` · `standZurueck` · `angabenAendern` · `eins($k, $id)` · `amTag($k, $tag, $auchWeg)` · `offeneAm($tag)` · `fuerPatient($k, $patient)` · `klaeren($k)` |
-| `Terminarten` | `liste` · `eine` · `speichern($k, $kennung, $in)` · `zeiten` · `zeitenSpeichern($k, $kennung, $texte, $hoechstens)` · `zeitenText` · `ausserhalb` (nicht in der Sprechzeit) · `t2medHinweis` · `t2medErledigt` · `anliegen…` |
+| `Terminarten` | `liste` · `eine` · `speichern($k, $kennung, $in)` · `zeiten` · `zeitenSpeichern($k, $kennung, $texte, $hoechstens)` · `zeitenText` · `ausserhalb` (nicht in der Sprechzeit) · `anliegen…`. Spalte `nr` = einzige Nummer nach außen (Link in der SMS, Homepage): fest, nie ein zweites Mal vergeben |
+| `T2medSperre` | „In T2med gesperrt“ je Terminart: `bestaetigt` · `gilt` · `unbestaetigt` · `bestaetigen` · `offen` · `hinweis`; niemand liest die Bestätigungen sonst |
 | `Frei` | `tag($kennung, $tag, $paket)` alle Plätze mit Grund, warum nicht frei (auch Tagessperre, Zeitsperre, Höchstzahl, Luft; **die einzige Stelle, die sagt, was frei ist**). Je Platz `luft` = liegt auf einer Luft, `sperre` = Id der Zeitsperre, `mehr` = nur nach Rückfrage · `luftZeiten($art, $von, $bis)` Luft eines Zeitraums, fest und unabhängig von Vergebenem · `mehrText` · `naechste($kennung, $paket, $anzahl, $ab, vm\|nm)` |
 | `Tagessperre` | `gilt($tag)` · `setzen($tag, $sperren, $wer)` · `stand()` gesperrte Tage ab heute (Spalte `tage.gesperrt`) |
 | `Zeitsperre` | gesperrte Zeiten (`zeitsperren`, Ausnahmen einzelner Tage in `zeitsperren_aus`): `setzen($in, $wer)` → id, neu (zweimal dasselbe oder ein Teil davon = eine Sperre) · `freigeben($id, $tag)` ohne Tag ganz · `zurueck` · `amTag` · `kommende` · `vorschau($in)` Termine und Online-Zeiten darin |
@@ -140,6 +141,9 @@ mit `CAST(? AS INTEGER)` binden (PDO bindet Text).
 Felder für `vergeben`: `kennung` (32 Hex, je Formular neu – macht den zweiten Klick unschädlich), `terminart`, `beginn` oder `tag` + `uhr`, `patient[nummer|vorname|nachname|geburtsdatum]`,
 `handy`, `anliegen[]`, `anlass`, `beratung`, `rezept`, `au` mit `au_ab` oder `au_vor` (0–3 Tage vor dem Termin) und `au_tage`, `notiz`, `einschieben`, `mehr`, dazu in der Aktion `sms`, `fremd`, `stimmt`
 (= die gezeigte Nummer: beim Patienten eintragen) und `anders` (= Marke aus `Kontakt::lage`: Abweichung wurde gezeigt; ohne sie geht nichts hinaus). `alle-absagen` nimmt `sperren`.
+
+**Neue Datenbank-Fassung:** eigene Klasse `Umstellung…::tun(\PDO $pdo)`, eine Zeile in `Speicher::umstellen`, `VERSION` + 1, Rückbau in `tests/php/gleichzeitig_oeffnen.php`, Bestand der bisherigen in `tests/bestand`. Eine veröffentlichte Umstellung wird nie mehr geändert.
+`termine.vereinbart` = wann der Termin vergeben, verlegt oder zurückgeholt wurde („Rückgängig“ ändert das nicht).
 
 **Online-Zeiten gehören bis zur Bestätigung der Homepage:** Jede angebotene Zeit belegt eigene Kästchen (Tabelle `online`, Stand angeboten → wird_geholt → geholt, oder gebucht). `Termine::vergeben` lehnt sie ab wie
 eine vergebene. Zurück kommt sie nur, wenn `ist.json` die Fassung ohne sie bestätigt, nie durch Zeitablauf; einzige Ausnahme ist „Zeiten zurücknehmen“ (Recht `einstellen`, mit Rückfrage). Neue Zeiten kommen gesammelt

@@ -326,7 +326,8 @@ foreach (array_slice(angebot('2027-01-13'), 0, 3) as $i => $uhr) {
 check($bild === [[], [], ['viele']], 'der dritte Name mit derselben Nummer steht unter „Bitte klären“: ' . json_encode($bild));
 
 // ---- Datenbank der veröffentlichten Fassung 4: online eingeschaltet, eine Buchung verlegt und wieder verlegt, eine SMS wartet
-const RUECKBAU5 = 'DROP TABLE zeitsperren_aus; DROP TABLE zeitsperren; DROP TABLE verzug_info; ALTER TABLE rueck DROP COLUMN sperre; ALTER TABLE terminarten DROP COLUMN luft; ALTER TABLE terminarten DROP COLUMN freigabe; ALTER TABLE terminarten DROP COLUMN freigabe_uhr;
+const RUECKBAU = 'DROP TABLE erinnerungen; DROP INDEX terminarten_nr; ALTER TABLE termine DROP COLUMN vereinbart; ALTER TABLE terminarten DROP COLUMN nr; ALTER TABLE terminarten DROP COLUMN verschieben; ALTER TABLE terminarten DROP COLUMN vorbereitung_link;
+    DROP TABLE zeitsperren_aus; DROP TABLE zeitsperren; DROP TABLE verzug_info; ALTER TABLE rueck DROP COLUMN sperre; ALTER TABLE terminarten DROP COLUMN luft; ALTER TABLE terminarten DROP COLUMN freigabe; ALTER TABLE terminarten DROP COLUMN freigabe_uhr;
     ALTER TABLE tage DROP COLUMN verzug; ALTER TABLE tage DROP COLUMN verzug_seit; ALTER TABLE tage DROP COLUMN verzug_wer; ALTER TABLE termine DROP COLUMN link_kennung; PRAGMA user_version = 4';
 $t = Speicher::zeile("SELECT id FROM termine WHERE link_hash IS NOT NULL AND stand = 'gebucht' ORDER BY id DESC LIMIT 1")['id'];
 foreach (['10:00', '10:10'] as $uhr) $t = Termine::verlegen($k, (int)$t, ['tag' => '2027-01-21', 'uhr' => $uhr], 'x')['id'];
@@ -337,7 +338,7 @@ $sms = Speicher::zeilen('SELECT * FROM nachrichten ORDER BY id');
 check(array_filter(array_column($sms, 'nummer')) !== [] && !preg_grep('/^(\+49.*|0\d+)$/', array_column($sms, 'nummer')), 'je SMS nur ein Prüfwert der Nummer');
 $sms = array_map(static fn(array $n): array => ['nummer' => ''] + $n, $sms);                          // die vorige Fassung kannte ihn noch nicht
 foreach ([1, 0] as $online) {
-    Speicher::pdo()->exec("UPDATE terminarten SET online = $online; " . RUECKBAU5);
+    Speicher::pdo()->exec("UPDATE terminarten SET online = $online; " . RUECKBAU);
     Speicher::zuruecksetzen();
     $a = Terminarten::eine('akut');
     check(Speicher::zahl('PRAGMA user_version') === Speicher::VERSION && [$a['freigabe'], (int)$a['freigabe_uhr'], (int)$a['luft']] === [$online ? 'sofort' : 'abend', 1080, 0], 'wer schon online bucht, behält „sofort“, sonst am Abend vorher: ' . json_encode($a));
@@ -360,7 +361,7 @@ foreach ([[1, 'Nur Akutabklärung, keine anderen Anliegen.', 'Nur für akute Bes
     $bild = static fn(): array => [Speicher::zeilen('SELECT id, terminart, tag, beginn, ende, stand, person, daten FROM termine ORDER BY id'), Speicher::zeilen('SELECT * FROM zellen'), Speicher::zeilen('SELECT id, termin, art, fassung, job, stand FROM nachrichten'), Speicher::zeilen('SELECT kennung, name, dauer, pos, aktiv FROM terminarten ORDER BY kennung')];
     $vorher = $bild();
     $db = Speicher::pdo();
-    $db->exec(RUECKBAU5);
+    $db->exec(RUECKBAU);
     $db->exec('DELETE FROM anliegen_woerter; DROP TABLE online; DROP TABLE online_eingang; DROP TABLE klaeren; DROP INDEX termine_link; ALTER TABLE nachrichten DROP COLUMN ab; UPDATE terminarten SET vorlauf_tage = 14; DELETE FROM einstellungen WHERE name = \'online_art\'');
     if ($von < 2) $db->exec('DROP TABLE vorgaenge; DROP TABLE uebergaben');
     $db->exec("PRAGMA user_version = $von");

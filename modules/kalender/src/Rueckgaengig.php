@@ -65,7 +65,7 @@ final class Rueckgaengig {
                     $gilt = match ($z['aktion']) {
                         'vergeben' => Termine::absagen($k, $t, $wer, null, 'zurückgenommen'),
                         'verlegen' => Termine::verlegenZurueck($k, $t, $wer),
-                        default => Termine::zurueckholen($k, $t, $wer),
+                        default => Termine::zurueckholen($k, $t, $wer, false, false),
                     };
                     foreach (array_intersect($sms, $weg) as $n) if (!Nachricht::zurueck($k, $n)) throw new \InvalidArgumentException('Die SMS ist schon verschickt. Der Termin bleibt deshalb unverändert.');
                     return (int)($gilt ?? $t);

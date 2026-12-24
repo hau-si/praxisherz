@@ -92,8 +92,8 @@ final class Termine {
     /** Termin und Kästchen anlegen (in der Schreibsperre). @param list<int> $anliegen */
     private static function anlegen(\PraxisherzModul $k, string $kennung, array $art, string $tag, array $platz, int $person, string $quelle, array $daten, array $anliegen, ?int $ersetzt = null, int $fassung = 1): int {
         try {
-            Speicher::tun("INSERT INTO termine(kennung, terminart, tag, beginn, ende, stand, eingeschoben, quelle, person, daten, ersetzt, fassung, fuehrt) VALUES(?, ?, ?, ?, ?, 'gebucht', ?, ?, ?, ?, ?, ?, 'praxisherz')",
-                [$kennung, $art['kennung'], $tag, $platz['beginn'], $platz['ende'], (int)$platz['eingeschoben'], $quelle, $person, self::zu($k, $daten), $ersetzt, $fassung]);
+            Speicher::tun("INSERT INTO termine(kennung, terminart, tag, beginn, ende, stand, eingeschoben, quelle, person, daten, ersetzt, fassung, vereinbart, fuehrt) VALUES(?, ?, ?, ?, ?, 'gebucht', ?, ?, ?, ?, ?, ?, ?, 'praxisherz')",
+                [$kennung, $art['kennung'], $tag, $platz['beginn'], $platz['ende'], (int)$platz['eingeschoben'], $quelle, $person, self::zu($k, $daten), $ersetzt, $fassung, Zeit::jetzt()]);
         } catch (\PDOException $e) {
             if (self::doppelt($e)) throw new Belegt('Dieser Termin wurde gerade schon verlegt. Bitte die Liste neu laden.', false);
             throw $e;
@@ -273,7 +273,7 @@ final class Termine {
             self::linkUmziehen($neu, (int)$alt['id']);
             Klaeren::umziehen($neu, (int)$alt['id']);
             foreach (['UPDATE nachrichten SET termin = ? WHERE termin = ?', 'UPDATE verlauf SET termin = ? WHERE termin = ?', 'UPDATE vorgaenge SET termin = ? WHERE termin = ?', 'UPDATE OR REPLACE verzug_info SET termin = ? WHERE termin = ?'] as $sql) Speicher::tun($sql, [$alt['id'], $neu]);
-            Speicher::tun('DELETE FROM termin_anliegen WHERE termin = ?', [$neu]);
+            foreach (['termin_anliegen', 'erinnerungen'] as $tabelle) Speicher::tun("DELETE FROM $tabelle WHERE termin = ?", [$neu]);
             Speicher::tun('DELETE FROM termine WHERE id = ?', [$neu]);
             self::wiederBelegen($alt);
             Speicher::tun("UPDATE termine SET stand = 'gebucht', fassung = ? WHERE id = ?", [(int)$t['fassung'] + 1, $alt['id']]);
@@ -293,14 +293,14 @@ final class Termine {
         });
     }
 
-    /** Abgesagten Termin zurückholen, wenn seine Zeit noch frei ist (sonst Belegt; $einschieben = trotzdem). */
-    public static function zurueckholen(\PraxisherzModul $k, int $id, string $wer, bool $einschieben = false): void {
-        Speicher::schreiben(static function () use ($k, $id, $wer, $einschieben): void {
+    /** Abgesagten Termin zurückholen, wenn seine Zeit noch frei ist (sonst Belegt; $einschieben = trotzdem). $neu = gilt als gerade neu vereinbart; nach „Rückgängig“ war er nie abgesagt. */
+    public static function zurueckholen(\PraxisherzModul $k, int $id, string $wer, bool $einschieben = false, bool $neu = true): void {
+        Speicher::schreiben(static function () use ($k, $id, $wer, $einschieben, $neu): void {
             $t = Speicher::zeile('SELECT * FROM termine WHERE id = ?', [$id]);
             if (!$t || $t['stand'] !== 'abgesagt') throw new \InvalidArgumentException('Dieser Termin ist nicht abgesagt.');
             if ((int)$t['ende'] <= Zeit::jetzt() && $t['tag'] < Zeit::heute()) throw new \InvalidArgumentException('Dieser Termin ist schon vorbei.');
             self::wiederBelegen($t, $einschieben);
-            Speicher::tun("UPDATE termine SET stand = 'gebucht', eingeschoben = MAX(eingeschoben, CAST(? AS INTEGER)), fassung = fassung + 1 WHERE id = ?", [(int)$einschieben, $id]);
+            Speicher::tun("UPDATE termine SET stand = 'gebucht', eingeschoben = MAX(eingeschoben, CAST(? AS INTEGER)), fassung = fassung + 1, vereinbart = CASE WHEN CAST(? AS INTEGER) THEN CAST(? AS INTEGER) ELSE vereinbart END WHERE id = ?", [(int)$einschieben, (int)$neu, Zeit::jetzt(), $id]);
             Speicher::verlauf($k, $id, (int)$t['person'], 'zurückgeholt', $wer);
         });
     }

@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 // Aufbau des Moduls: gemeinsame Stellen, an denen mehrere Teile hängen. Bestätigung „In T2med gesperrt“ (T2medSperre), Aktionen und Rechte, Textlänge, Adresse des Links,
-// E-Mail-Adresse des Patienten. Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
+// E-Mail-Adresse des Patienten, feste Nummer je Terminart, wann ein Termin vereinbart wurde. Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
 require __DIR__ . '/hilfe.php';
 use Praxisherz\Core\Verzeichnis;
-use PraxisherzKalender\{Aenderlink, Aktionen, Ansicht, Kontakt, Nachricht, Rueckgaengig, Speicher, T2medSperre, Terminarten, Zeit};
+use PraxisherzKalender\{Aenderlink, Aktionen, Ansicht, Kontakt, Nachricht, Pflege, Rueckgaengig, Speicher, T2medSperre, Terminarten, Termine, Zeit};
 
 $dir = einrichten(); verbinden($dir); Speicher::$data = "$dir/daten"; $k = modul($dir);
 $quellen = [];
@@ -75,5 +75,36 @@ $schreiben('einwilligungSetzen', $rid, 'nein', 'hand', 'x', null, 'email'); chec
 $schreiben('einwilligungSetzen', $rid, 'ja', 'hand', 'x', null, 'email');
 $schreiben('speichern', 0, ['name' => 'Heim Beispiel', 'email_fest' => 'max@example.org', 'telefon' => '030 23125100'], 'fest', 'x');
 check($mail()['mail'] === '' && $mail()['grund'] === 'Die E-Mail-Adresse gehört nicht nur dem Patienten.', 'Adresse eines Heims: nie, ' . json_encode($mail(), JSON_UNESCAPED_UNICODE));
+
+// ---- Feste Nummer je Terminart: nie zweimal, 62 und 63 ausgelassen („-“ und „_“ am Ende des Links) ----
+$nr = static fn(string $kennung): int => (int)Terminarten::eine($kennung)['nr'];
+check($nr('akut') === 1 && $nr($b) === 2, 'der Reihe nach');
+$c = Terminarten::speichern($k, '', ['name' => 'Impfung', 'dauer' => '5']); Terminarten::speichern($k, $c, ['name' => 'Impfungen']);
+check($nr($c) === 3, 'Ändern behält die Nummer');
+Speicher::tun('DELETE FROM bedarf WHERE terminart = ?', [$c]); Speicher::tun('DELETE FROM terminarten WHERE kennung = ?', [$c]);
+check($nr(Terminarten::speichern($k, '', ['name' => 'Impfung', 'dauer' => '5'])) === 4, 'die Nummer einer gelöschten Terminart kommt nicht wieder');
+Speicher::setzen('terminart_nr', '60');
+check([$nr(Terminarten::speichern($k, '', ['name' => 'A', 'dauer' => '5'])), $nr(Terminarten::speichern($k, '', ['name' => 'B', 'dauer' => '5'])), $nr(Terminarten::speichern($k, '', ['name' => 'C', 'dauer' => '5']))] === [61, 64, 65], '62 und 63 ausgelassen, danach geht es weiter');
+
+// ---- vereinbart: beim Vergeben, Verlegen und Zurückholen neu; „Rückgängig“ stellt den alten Zeitpunkt wieder her ----
+Terminarten::zeitenSpeichern($k, 'akut', WOCHE);
+$jetzt = Zeit::jetzt();
+$tun = static fn(array $in): array => Aktionen::tun($k, $in, 'carla', 'Carla');
+$wann = static fn(int $id): int => Speicher::zahl('SELECT vereinbart FROM termine WHERE id = ?', [$id]) - $jetzt;
+$letzter = static fn(): int => Speicher::zahl('SELECT MAX(id) FROM termine');
+$rueck = static function () use ($k, $tun): void { $tun(['aktion' => 'rueckgaengig', 'id' => (string)Rueckgaengig::offen($k, 'carla')['id']]); };
+$merken = static fn(int $id): int => Speicher::tun("INSERT INTO erinnerungen(termin, stufe, weg, stand, zeit) VALUES(?, 1, 'sms', 'gesendet', ?)", [$id, Zeit::jetzt()]);
+$tun(['aktion' => 'vergeben', 'terminart' => 'akut', 'tag' => '2027-01-14', 'uhr' => '10:00', 'patient' => MAX]); $eins = $letzter();
+check($wann($eins) === 0, 'vergeben'); $merken($eins);
+Zeit::$jetzt = $jetzt + 100; $tun(['aktion' => 'verlegen', 'id' => (string)$eins, 'tag' => '2027-01-14', 'uhr' => '10:10']); $zwei = $letzter();
+check($zwei !== $eins && $wann($zwei) === 100, 'verlegt'); $merken($zwei);
+$rueck();
+check(Termine::eins($k, $eins)['stand'] === 'gebucht' && $wann($eins) === 0 && Speicher::zeilen('SELECT termin FROM erinnerungen') === [['termin' => $eins]] && Speicher::zeilen('PRAGMA foreign_key_check') === [], 'Verlegen zurückgenommen, auch mit verschickter Erinnerung');
+$tun(['aktion' => 'absagen', 'id' => (string)$eins]); $rueck();
+check(Termine::eins($k, $eins)['stand'] === 'gebucht' && $wann($eins) === 0, 'Absage zurückgenommen: Er war nie abgesagt');
+$tun(['aktion' => 'absagen', 'id' => (string)$eins]); Zeit::$jetzt = $jetzt + 300; $tun(['aktion' => 'zurueckholen', 'id' => (string)$eins]);
+check(Termine::eins($k, $eins)['stand'] === 'gebucht' && $wann($eins) === 300, 'zurückgeholt: neu vereinbart');
+Zeit::$jetzt = uhr('2027-02-20', '09:00'); Pflege::lauf($k);
+check(Speicher::zahl('SELECT COUNT(*) FROM termine') === 0 && Speicher::zahl('SELECT COUNT(*) FROM erinnerungen') === 0, 'nach der Löschfrist sind auch die Erinnerungen weg');
 
 echo "Kalender: Aufbau und gemeinsame Stellen in Ordnung.\n";

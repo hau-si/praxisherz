@@ -28,7 +28,7 @@ final class Pflege {
             $alt = 'SELECT id FROM termine WHERE tag < ?';
             $grenze = [Zeit::plus(Zeit::heute(), -self::tage())];
             Anliegen::loeschen($alt, $grenze);
-            foreach (['termin_anliegen' => 'termin', 'zellen' => 'termin', 'kontingent' => 'termin', 'nachrichten' => 'termin', 'verlauf' => 'termin', 'verzug_info' => 'termin', 'warteliste' => 'angebot'] as $tabelle => $feld) Speicher::tun("DELETE FROM $tabelle WHERE $feld IN ($alt)", $grenze);
+            foreach (['termin_anliegen' => 'termin', 'zellen' => 'termin', 'kontingent' => 'termin', 'nachrichten' => 'termin', 'verlauf' => 'termin', 'verzug_info' => 'termin', 'erinnerungen' => 'termin', 'warteliste' => 'angebot'] as $tabelle => $feld) Speicher::tun("DELETE FROM $tabelle WHERE $feld IN ($alt)", $grenze);
             $n = Speicher::tun('DELETE FROM termine WHERE tag < ?', $grenze);
             Online::loeschen();
             // Personen ohne einen einzigen Termin; wer später in Zähler, Warteliste oder Sperren steht, bleibt

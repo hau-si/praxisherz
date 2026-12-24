@@ -65,13 +65,22 @@ final class Terminarten {
                 return $kennung;
             }
             $neu = 't' . bin2hex(random_bytes(5));
-            Speicher::tun('INSERT INTO terminarten(name, dauer, puffer_vor, puffer_nach, takt, farbe, symbol, hinweis, luft, pos, aktiv, kennung) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', [...$werte, $neu]);
+            Speicher::tun('INSERT INTO terminarten(name, dauer, puffer_vor, puffer_nach, takt, farbe, symbol, hinweis, luft, pos, aktiv, kennung, nr) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', [...$werte, $neu, self::nummer()]);
             Speicher::tun('INSERT INTO bedarf(terminart, gruppe, ressource) VALUES(?, 1, ?)', [$neu, self::PRAXIS]);
             Verschieben::speichern($neu, $in);
             return $neu;
         });
         Terminzeiten::schreiben($k);
         return $kennung;
+    }
+
+    /** Nächste feste Nummer einer Terminart (Spalte nr, einzige Nummer nach außen): nie zweimal, auch nicht nach dem Löschen. Im Link der SMS stünden 62 und 63 als „-“ und „_“ am Ende und
+     *  gehörten für manches Handy nicht mehr zur Adresse; ab 64 passt sie nicht mehr hinein. */
+    private static function nummer(): int {
+        $nr = max((int)Speicher::wert('terminart_nr'), Speicher::zahl('SELECT COALESCE(MAX(nr), 0) FROM terminarten')) + 1;
+        if ($nr === 62 || $nr === 63) $nr = 64;
+        Speicher::setzen('terminart_nr', (string)$nr);
+        return $nr;
     }
 
     /** Zeiten je Wochentag. @return array<string, list<array{0:int,1:int}>> Schlüssel mo … so */
