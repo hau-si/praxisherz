@@ -28,33 +28,16 @@ function hinweis(titel, text) {
   a.messageText = $(titel);
   a.informativeText = $(text);
   a.addButtonWithTitle($('OK'));
+  if (schutz.fenster.length) a.window.level = 1001;   // über dem Sichtschutz
   $.NSApplication.sharedApplication.activateIgnoringOtherApps(true);
   a.runModal;
-}
-
-// Wie lauf(), aber mit Eingabe (Anmeldename und Passwort gehen so an das Starterprogramm, nie in eine Datei) und mit dem Ende.
-function laufMit(args, eingabe) {
-  var task = $.NSTask.alloc.init;
-  task.launchPath = $(PROG);
-  task.arguments = $(args);
-  var aus = $.NSPipe.pipe;
-  var ein = $.NSPipe.pipe;
-  task.standardOutput = aus;
-  task.standardInput = ein;
-  task.standardError = $.NSFileHandle.fileHandleWithNullDevice;
-  try { task.launch; } catch (e) { return { ende: 1, text: '' }; }
-  if (eingabe) ein.fileHandleForWriting.writeData($(eingabe).dataUsingEncoding($.NSUTF8StringEncoding));
-  ein.fileHandleForWriting.closeFile;
-  var data = aus.fileHandleForReading.readDataToEndOfFile;
-  task.waitUntilExit;
-  return { ende: task.terminationStatus, text: (ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding)) || '').trim() };
 }
 
 // ---- Sichtschutz (Wunsch des Nutzers 19.12.2026): ruhige Seite über allen Bildschirmen, solange sichtschutz.json „an“ sagt ----
 // Texte und alles, was den Server braucht, kommen vom Starterprogramm (--schutz, --schutz-anmelden, --schutz-stempel,
 // --schutz-knopf; schutz_skript.go). Jeder Schritt ist abgefangen: Ein Fehler hier darf das Symbol in der Menüleiste nicht beenden.
 var SCHUTZ_DATEI = '/Library/Application Support/Praxisherz/sichtschutz.json';
-var schutz = { fenster: [], seit: 0, weg: 0, runde: 0, teile: {}, knoepfe: {}, kacheln: [], f: 1 };
+var schutz = { fenster: [], seit: 0, weg: 0, runde: 0, teile: {}, knoepfe: {}, kacheln: [], rufe: [], wartet: false, f: 1 };
 
 ObjC.registerSubclass({
   name: 'PraxisherzSchutzFenster',
@@ -80,7 +63,8 @@ function schutzAnsicht() {
 
 function schutzSchliessen() {
   schutz.fenster.forEach(function (f) { try { f.orderOut(null); f.close; } catch (e) {} });
-  schutz.fenster = []; schutz.seit = 0; schutz.teile = {}; schutz.knoepfe = {}; schutz.kacheln = [];
+  rufSchliessen();
+  schutz.fenster = []; schutz.seit = 0; schutz.wartet = false; schutz.teile = {}; schutz.knoepfe = {}; schutz.kacheln = [];
   schwebt.schutz = [];
 }
 
@@ -121,6 +105,8 @@ function schutzOeffnen(seit) {
   }
   app.activateIgnoringOtherApps(true);
   if (schutz.fenster.length) schutz.fenster[0].makeKeyAndOrderFront(null);
+  schutz.rufe = a.Ruf || [];
+  rufStand(notruf.v);
 }
 
 function schutzGrund(a) { return a.Aussehen === 'c' ? 0x12695d : 0; }
@@ -241,12 +227,25 @@ function schutzMeldung(text) {
   schutzMitte(t.meldung, t.breite, t.meldungY);
 }
 
+// Auftrag im Hintergrund: Währenddessen lässt sich rufen. Die Antwort zählt nur für denselben Sichtschutz.
+function schutzFragen(args, eingabe, fertig) {
+  if (schutz.wartet) return;
+  var seit = schutz.seit;
+  schutz.wartet = true;
+  notrufFragen(args, function (text, ende) {
+    if (seit !== schutz.seit) return;
+    schutz.wartet = false;
+    fertig(text.trim(), ende);
+  }, eingabe);
+}
+
 function schutzStempeln(art) {
-  var r = laufMit(['--schutz-stempel', art], '');
-  schutzMeldung(r.text);
-  if (r.ende !== 0) return;
-  (art === 'geht' ? ['pause', 'geht'] : ['pause']).forEach(function (k) { if (schutz.knoepfe[k]) schutz.knoepfe[k].weg = true; });
-  schutzReihe();
+  schutzFragen(['--schutz-stempel', art], '', function (text, ende) {
+    schutzMeldung(text);
+    if (ende !== 0) return;
+    (art === 'geht' ? ['pause', 'geht'] : ['pause']).forEach(function (k) { if (schutz.knoepfe[k]) schutz.knoepfe[k].weg = true; });
+    schutzReihe();
+  });
 }
 
 function schutzSitzung(was, frage) {
@@ -257,8 +256,7 @@ function schutzSitzung(was, frage) {
   a.addButtonWithTitle($('Abbrechen'));
   a.window.level = 1001;   // über dem Sichtschutz
   if (a.runModal == 1000) {
-    var r = laufMit(['--schutz-knopf', was], '');
-    if (r.ende !== 0) schutzMeldung(r.text || 'Nicht möglich.');
+    schutzFragen(['--schutz-knopf', was], '', function (text, ende) { if (ende !== 0) schutzMeldung(text || 'Nicht möglich.'); });
   }
 }
 
@@ -697,7 +695,7 @@ function notrufTick() {
     var data = $.NSData.dataWithContentsOfFile($(NOTRUF_DATEI));
     var roh = !data || data.isNil() ? '' : ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding)) || '';
     notruf.runde++;
-    if (roh === notruf.roh && !((roh.indexOf('"id"') >= 0 || Date.now() < notruf.nach) && notruf.runde % 2 === 0)) return;
+    if (roh === notruf.roh && !((roh.indexOf('"id"') >= 0 || Date.now() < notruf.nach || notruf.v.Gross || notruf.v.Klein) && notruf.runde % 2 === 0)) return;
     notruf.roh = roh;
     notrufZeigen(notrufLesen(lauf(['--notruf'])));
   } catch (e) { /* das Fenster darf das Symbol nicht beenden */ }
@@ -710,12 +708,14 @@ function notrufTun(aktion) {
     notruf.laeuft = false;
     notruf.nach = Date.now() + 62000;   // Antwort, Fehler und „Rückgängig“ laufen ab
     var v = notrufLesen(text);
+    rufStand(v.Zeigt ? v : notruf.v, true);
     if (v.Zeigt) notrufZeigen(v); else hinweis('Notfallruf', 'Der Auftrag ging nicht hinaus. Bitte laut rufen, im Notfall 112 wählen.');
   });
 }
 
 function notrufZeigen(v) {
   notruf.v = v; notruf.aktionen = [];
+  rufStand(v);
   notrufFlaeche('gross', v.Gross);
   notrufFlaeche('klein', v.Klein);
   notrufFlaeche('punkt', v.Punkt ? { B: 16, H: 16, Teile: [{ Art: 'punkt', X: 1, Y: 1, W: 14, H: 14, Farbe: 0x2e9a6b }, { Art: 'text', X: 0, Y: 0, W: 16, H: 16, Text: '', Aktion: v.Punkt }] } : null);
@@ -755,6 +755,7 @@ function notrufFlaeche(wo, inhalt) {
     f.level = 1001;              // über dem Sichtschutz (1000)
     f.collectionBehavior = 1 | 16;
     f.hidesOnDeactivate = false;
+    f.worksWhenModal = true;     // auch während einer Rückfrage („Diesen Mac herunterfahren?“)
     f.contentView = $.PraxisherzFlaeche.alloc.initWithFrame($.NSMakeRect(0, 0, b, h));
     if (wo === 'punkt') { f.opaque = false; f.backgroundColor = $.NSColor.clearColor; } else f.backgroundColor = telFarbe(0xffffff);
     notruf.fenster[wo] = f;
@@ -805,15 +806,21 @@ function notrufTeil(flaeche, t) {
   }
 }
 
-// Programm im Hintergrund aufrufen: fertig(Ausgabe, Ende). Abgeholt vom Zeitgeber wie bei telFragen, damit das Symbol nicht stehen bleibt.
+// Programm im Hintergrund aufrufen: fertig(Ausgabe, Ende); eingabe geht über die Standardeingabe, nie in eine Datei (Passwort).
+// Abgeholt vom Zeitgeber wie bei telFragen, damit das Symbol nicht stehen bleibt.
 var notrufOffen = [];
-function notrufFragen(args, fertig) {
-  var task = $.NSTask.alloc.init, pipe = $.NSPipe.pipe;
+function notrufFragen(args, fertig, eingabe) {
+  var task = $.NSTask.alloc.init, pipe = $.NSPipe.pipe, ein = eingabe ? $.NSPipe.pipe : null;
   task.launchPath = $(PROG);
   task.arguments = $(args);
   task.standardOutput = pipe;
   task.standardError = $.NSFileHandle.fileHandleWithNullDevice;
+  if (ein) task.standardInput = ein;
   try { task.launch; } catch (e) { fertig('', 1); return; }
+  if (ein) {
+    ein.fileHandleForWriting.writeData($(eingabe).dataUsingEncoding($.NSUTF8StringEncoding));
+    ein.fileHandleForWriting.closeFile;
+  }
   notrufOffen.push({ task: task, pipe: pipe, fertig: fertig });
 }
 function notrufAbholen() {
@@ -825,6 +832,147 @@ function notrufAbholen() {
     o.fertig(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding)) || '', Number(o.task.terminationStatus));
   });
 }
+
+// ---- „Notfall“ und „Leise“ am Sichtschutz (schutz_ruf.go) ----
+// Nur, wenn der Notfallruf eingeschaltet und der Raum bekannt ist. Eine Sekunde halten; Loslassen oder Verlassen bricht ab. Eigenes kleines
+// Fenster oben rechts auf der Seite, damit es auch neben einer Rückfrage und dem Anmeldefeld geht. Gerufen wird mit notrufTun wie im Menü.
+var RUF_HALTEN = '1 Sekunde halten', RUF_DAUER = 1000, RUF_SCHUB = 100;   // SCHUB: Stockt das Programm, zählt die verlorene Zeit nicht als Halten
+var ruf = { fenster: null, knoepfe: [], zeile: null, raum: '', haelt: '', stand: 0, zuletzt: 0, uhr: null, text: '', bis: 0 };
+
+function rufStand(v, antwort) {
+  if (antwort && ruf.text !== RUF_HALTEN) ruf.text = '';   // das Fenster des Notfallrufs zeigt die Antwort
+  ruf.raum = v.An && schutz.fenster.length && schutz.rufe.length ? String(v.Raum || '') : '';
+  try {
+    if (!ruf.raum) rufSchliessen(); else if (!ruf.fenster) rufOeffnen();
+    rufText();
+  } catch (e) { /* der Sichtschutz bleibt, gerufen wird sonst über das Symbol */ }
+}
+
+// Der Zeiger drückt auf den Knopf id, wandert auf id oder lässt los ('' = keiner).
+function rufDruck(id) {
+  if (!id || ruf.haelt) return;
+  ruf.haelt = id; ruf.stand = 0; ruf.zuletzt = Date.now();
+  ruf.uhr = $.NSTimer.timerWithTimeIntervalTargetSelectorUserInfoRepeats(0.04, ziel, 'rufTakt:', null, true);
+  $.NSRunLoop.currentRunLoop.addTimerForMode(ruf.uhr, $.NSRunLoopCommonModes);   // auch während einer Rückfrage
+}
+function rufUeber(id) {
+  if (!ruf.haelt || id === ruf.haelt) return;
+  rufEnde();
+  ruf.text = RUF_HALTEN; ruf.bis = Date.now() + 3000;
+  rufText();
+}
+function rufTakt() {
+  if (!ruf.haelt) return;
+  var jetzt = Date.now(), id = ruf.haelt;
+  ruf.stand += Math.max(0, Math.min(jetzt - ruf.zuletzt, RUF_SCHUB)); ruf.zuletzt = jetzt;
+  if (ruf.stand < RUF_DAUER) { rufFuellen(ruf.stand / RUF_DAUER); return; }
+  rufEnde();
+  ruf.text = '';
+  if (id === 'laut') { ruf.text = 'Ruf geht hinaus …'; ruf.bis = jetzt + 8000; }   // der leise Ruf zeigt hier nichts, nur den grünen Punkt
+  rufText();
+  notrufTun(id);
+}
+function rufEnde() {
+  rufFuellen(0);
+  ruf.haelt = '';
+  if (ruf.uhr) { try { ruf.uhr.invalidate; } catch (e) {} }
+  ruf.uhr = null;
+}
+
+function rufZeile() { return ruf.text && ruf.text !== RUF_HALTEN && Date.now() < ruf.bis ? ruf.text : RUF_HALTEN + ' · ' + ruf.raum; }
+function rufText() {
+  if (!ruf.zeile) return;
+  var hell = !!ruf.text && Date.now() < ruf.bis;
+  ruf.zeile.stringValue = $(rufZeile());
+  ruf.zeile.textColor = telFarbe(hell ? 0xffffff : schutz.teile.grund ? 0xc9e2dc : 0x9fb0ab);
+}
+function rufFuellen(anteil) {
+  ruf.knoepfe.forEach(function (k) {
+    if (k.id !== ruf.haelt) return;
+    k.voll.hidden = !anteil;
+    k.voll.setFrame($.NSMakeRect(k.x + 2, k.y + 2, Math.max(k.rund * 2, (k.w - 4) * anteil), k.h - 4));
+  });
+}
+
+function rufSchliessen() {
+  if (ruf.haelt) rufEnde();
+  if (ruf.fenster) { try { ruf.fenster.orderOut(null); ruf.fenster.close; } catch (e) {} }
+  ruf.fenster = null; ruf.knoepfe = []; ruf.zeile = null;
+}
+
+function rufOeffnen() {
+  var ganz = $.NSScreen.screens.objectAtIndex(0).frame, m = schutz.f;   // derselbe Bildschirm und dasselbe Maß wie die übrigen Knöpfe
+  function s(v) { return Math.round(v * m); }
+  var b = Math.min(s(400), ganz.size.width - 2 * s(28)), h = s(60) + s(6) + s(20), x = b;
+  var f = $.NSPanel.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(0, 0, b, h), 128, 2, false);   // ohne Titelzeile, nimmt den Fokus nicht
+  f.releasedWhenClosed = false;
+  f.level = 1001;
+  f.collectionBehavior = 1 | 16;
+  f.hidesOnDeactivate = false;
+  f.worksWhenModal = true;
+  f.backgroundColor = telFarbe(schutz.teile.grund);
+  var flaeche = f.contentView = $.PraxisherzFlaeche.alloc.initWithFrame($.NSMakeRect(0, 0, b, h));
+  var zeiger = $.PraxisherzRuf.alloc.initWithFrame($.NSMakeRect(0, 0, b, h));
+  ruf.fenster = f; ruf.knoepfe = [];
+  function kasten(kx, ky, kw, kh, rund, farbe) {
+    var k = $.NSBox.alloc.initWithFrame($.NSMakeRect(kx, ky, kw, kh));
+    k.boxType = 4; k.titlePosition = 0; k.cornerRadius = rund; k.borderWidth = 0; k.fillColor = telFarbe(farbe);
+    flaeche.addSubview(k);
+    return k;
+  }
+  schutz.rufe.forEach(function (art) {   // „Notfall“ ganz rechts, „Leise“ daneben
+    var kw = s(art.W), kh = s(art.H), gr = s(23), symbol = (art.Striche || []).length > 0;
+    x -= kw;
+    var rahmen = kasten(x, 0, kw, kh, 14 * m, art.Grund);
+    rahmen.borderWidth = 2;
+    try { rahmen.borderColor = telFarbe(art.Rand); rahmen.setAccessibilityLabel($(art.Text + ', ' + RUF_HALTEN)); } catch (e) {}
+    var voll = kasten(x + 2, 2, 28 * m, kh - 4, 12 * m, art.Voll);
+    voll.hidden = true;
+    ruf.knoepfe.push({ id: art.ID, x: x, y: 0, w: kw, h: kh, rund: 12 * m, voll: voll });
+    var text = schutzText(flaeche, art.Text, Math.max(12, s(art.Gr)), true);
+    text.textColor = telFarbe(art.Schrift);
+    text.sizeToFit;
+    var g = text.frame.size, breit = g.width + (symbol ? gr + s(8) : 0), links = x + Math.round((kw - breit) / 2);
+    if (symbol) {
+      try {
+        var sicht = $.NSImageView.alloc.initWithFrame($.NSMakeRect(links, Math.round((kh - gr) / 2), gr, gr));
+        sicht.image = schutzBild(art.Striche, art.Schrift, gr);
+        flaeche.addSubview(sicht);
+      } catch (e) {}   // ohne Glocke bleiben Farbe und Text
+      links += gr + s(8);
+    }
+    text.setFrameOrigin($.NSMakePoint(links, Math.round((kh - g.height) / 2)));
+    x -= s(12);
+  });
+  ruf.zeile = schutzText(flaeche, '', Math.max(12, s(14)), false);
+  ruf.zeile.lineBreakMode = 4;   // langer Raumname: hinten kürzen
+  try { ruf.zeile.alignment = $.NSTextAlignmentRight; } catch (e) {}
+  ruf.zeile.setFrame($.NSMakeRect(0, s(60) + s(6), b, s(20)));
+  flaeche.addSubview(zeiger);   // zuoberst
+  f.setFrameDisplay($.NSMakeRect(ganz.origin.x + ganz.size.width - s(28) - b, ganz.origin.y + ganz.size.height - s(28) - h, b, h), true);
+  f.orderFrontRegardless;
+}
+
+// Rufknopf unter dem Zeiger dieses Ereignisses, '' = keiner.
+function rufUnter(ereignis) {
+  var p = ruf.fenster.contentView.convertPointFromView(ereignis.locationInWindow, $());
+  var k = ruf.knoepfe.filter(function (q) { return p.x >= q.x && p.x < q.x + q.w && p.y >= q.y && p.y < q.y + q.h; })[0];
+  return k ? k.id : '';
+}
+
+try {
+  ObjC.registerSubclass({
+    name: 'PraxisherzRuf',      // liegt unsichtbar über den Knöpfen; nimmt den Druck selbst entgegen, auch wenn ein anderes Fenster vorn ist
+    superclass: 'NSView',
+    methods: {
+      'isFlipped': { types: ['bool', []], implementation: function () { return true; } },
+      'acceptsFirstMouse:': { types: ['bool', ['id']], implementation: function () { return true; } },
+      'mouseDown:': { types: ['void', ['id']], implementation: function (e) { try { rufDruck(rufUnter(e)); } catch (x) {} } },
+      'mouseDragged:': { types: ['void', ['id']], implementation: function (e) { try { rufUeber(rufUnter(e)); } catch (x) { rufUeber(''); } } },
+      'mouseUp:': { types: ['void', ['id']], implementation: function () { rufUeber(''); } }
+    }
+  });
+} catch (e) { /* ohne die Knöpfe bleiben Menü und Sichtschutz */ }
 
 var tel = { fenster: null, runde: 0, stand: null, treffer: [], antwort: null, text: '', gesucht: '', ruhig: 0, namen: '', schaltet: false, frage: 0, details: false, alle: false, ab: 0, platz: 0, laeuft: [], aktionen: [], takt: 0, meldung: '', meldungBis: 0 };
 
@@ -1223,7 +1371,8 @@ ObjC.registerSubclass({
   name: 'PraxisherzSymbol',
   methods: {
     'telTick:': { types: ['void', ['id']], implementation: function () { telTick(); try { anrufTippen(); } catch (e) {} try { notrufAbholen(); } catch (e) {} } },
-    'notrufTick:': { types: ['void', ['id']], implementation: function () { notrufTick(); } },
+    'notrufTick:': { types: ['void', ['id']], implementation: function () { notrufTick(); try { rufText(); notrufAbholen(); } catch (e) {} } },
+    'rufTakt:': { types: ['void', ['id']], implementation: function () { try { rufTakt(); } catch (e) { rufEnde(); } } },
     'notrufLaut:': { types: ['void', ['id']], implementation: function () { try { notrufTun('laut'); } catch (e) {} } },
     'notrufLeise:': { types: ['void', ['id']], implementation: function () { try { notrufTun('leise'); } catch (e) {} } },
     'notrufKlick:': {
@@ -1267,14 +1416,15 @@ ObjC.registerSubclass({
       implementation: function () {
         try {
           var t = schutz.teile;
-          var seit = schutz.seit;
+          if (schutz.wartet) return;
           var name = (ObjC.unwrap(t.name.stringValue) || '').replace(/[\r\n]/g, ' ');
           var passwort = (ObjC.unwrap(t.passwort.stringValue) || '').replace(/[\r\n]/g, ' ');
           t.passwort.stringValue = $('');
           schutzMeldung('Wird geprüft …');
-          var r = laufMit(['--schutz-anmelden'], name + '\n' + passwort + '\n');
-          if (r.ende === 0) { schutz.weg = seit; schutzSchliessen(); }   // der Agent nimmt den Sichtschutz gleich weg
-          else { schutzMeldung(r.text || 'Anmeldung nicht möglich.'); schutz.fenster[0].makeFirstResponder(t.passwort); }
+          schutzFragen(['--schutz-anmelden'], name + '\n' + passwort + '\n', function (text, ende) {
+            if (ende === 0) { schutz.weg = schutz.seit; schutzSchliessen(); }   // der Agent nimmt den Sichtschutz gleich weg
+            else { schutzMeldung(text || 'Anmeldung nicht möglich.'); schutz.fenster[0].makeFirstResponder(t.passwort); }
+          });
         } catch (e) {}
       }
     },
@@ -1384,6 +1534,9 @@ aktualisieren();
 schutzTick();
 notrufTick();
 $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(0.5, ziel, 'notrufTick:', null, true);
+try {   // auch während einer Rückfrage am Sichtschutz: Rufe zeigen, Antworten abholen
+  $.NSRunLoop.currentRunLoop.addTimerForMode($.NSTimer.timerWithTimeIntervalTargetSelectorUserInfoRepeats(0.5, ziel, 'notrufTick:', null, true), $.NSModalPanelRunLoopMode);
+} catch (e) { /* dann nach der Rückfrage */ }
 $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(5, ziel, 'tick:', null, true);
 $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(0.5, ziel, 'schutzTick:', null, true);
 $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(0.5, ziel, 'tonTick:', null, true);

@@ -8,10 +8,11 @@ package main
 //
 // Solange das Fenster sichtbar ist, schluckt ein Tastatur-Haken die Windows-Tasten, Alt+Tab, Alt+Esc, Alt+F4, Alt+Leertaste und
 // Strg+Esc, und jede Taste, solange das Fenster nicht im Vordergrund ist (damit nichts in ein verdecktes Programm getippt wird).
-// Strg+Alt+Entf lässt Windows nicht abfangen. Nicht unter Windows geprüft.
+// Strg+Alt+Entf lässt Windows nicht abfangen. „Notfall“ und „Leise“ oben rechts: schutz_ruf_windows.go. Nicht unter Windows geprüft.
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"os"
 	"os/exec"
@@ -59,13 +60,17 @@ type schutzFenster struct {
 	s             Sichtschutz
 	eingabe       SchutzEingabe
 	aktion        SchutzAktion // Schaltflächen: Pause, Ausstempeln, Abmelden, Herunterfahren
+	zuoberst      bool         // eben aufgegangen: einmal ganz nach oben, danach nur bis unter einen Notfallruf
 	uebersprungen int64        // „seit“ des Sichtschutzes, der hier mit Passwort aufgehoben wurde (bis der Agent die Datei ändert)
 	gezeichnet    string
 	x, y, w, h    int32  // Lage über alle Bildschirme
 	mausX, mausY  int32  // Mauszeiger im Fenster
 	schwebt       string // Schaltfläche unter der Maus (heller, Handzeiger)
 	versuch       time.Time
-	vorher        uintptr // Fenster, das vor dem Sichtschutz vorn war (danach wieder nach vorn, z. B. T2med)
+	ruf           SchutzHalten // „Notfall“ oder „Leise“ wird gehalten
+	finger        int          // von diesem Finger, schutzMausFinger = Maus
+	fingerHier    map[int]bool // Finger, die auf einem Rufknopf liegen: Windows macht daraus keine Maus, auch nicht nach dem Ruf
+	vorher        uintptr      // Fenster, das vor dem Sichtschutz vorn war (danach wieder nach vorn, z. B. T2med)
 
 	mu       sync.Mutex
 	antwort  error
@@ -84,7 +89,7 @@ func schutzStarten(ordner string, inst uintptr) {
 	wc := wndClassEx{WndProc: syscall.NewCallback(schutzProc), Instance: inst, Cursor: cursor, ClassName: w16("PraxisherzSichtschutz")}
 	wc.Size = uint32(unsafe.Sizeof(wc))
 	pRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
-	sf = &schutzFenster{ordner: ordner}
+	sf = &schutzFenster{ordner: ordner, fingerHier: map[int]bool{}}
 	sf.hwnd, _, _ = pCreateWindowExW.Call(wsExToolwin|wsExTopmost, uintptr(unsafe.Pointer(wc.ClassName)), uintptr(unsafe.Pointer(w16("Praxisherz"))),
 		wsPopup, 0, 0, 100, 100, 0, 0, inst, 0)
 }
@@ -137,14 +142,17 @@ func (f *schutzFenster) zeigen() {
 		f.x, f.y, f.w, f.h = 0, 0, int32(bw), int32(bh)
 	}
 	f.eingabe.Schliessen()
-	f.aktion = SchutzAktion{}
+	f.aktion, f.ruf = SchutzAktion{}, SchutzHalten{}
 	f.gezeichnet = ""
 	f.mausX, f.mausY, f.schwebt = -1<<30, -1<<30, "" // erst nach der ersten Bewegung hervorheben
 	f.sichtbar = true
 	if tz != nil {
 		pShowWindow.Call(tz.hwnd, swHide)
 	}
+	f.zuoberst = true
 	pSetWindowPos.Call(f.hwnd, ^uintptr(0), uintptr(f.x), uintptr(f.y), uintptr(f.w), uintptr(f.h), 0x0040) // SWP_SHOWWINDOW
+	f.zuoberst = false
+	notrufNachVorn() // läuft schon ein Ruf, gleich wieder darüber
 	if f.haken == 0 {
 		inst, _, _ := pGetModuleHandleW.Call(0)
 		f.haken, _, _ = pSetWindowsHookExW.Call(13, syscall.NewCallback(schutzHaken), inst, 0) // WH_KEYBOARD_LL
@@ -155,6 +163,10 @@ func (f *schutzFenster) zeigen() {
 
 func (f *schutzFenster) verstecken() {
 	f.sichtbar = false
+	if f.ruf.ID != "" {
+		f.ruf = SchutzHalten{}
+		f.rufEnde()
+	}
 	if f.haken != 0 {
 		pUnhookWindowsHookEx.Call(f.haken)
 		f.haken = 0
@@ -180,7 +192,8 @@ func (f *schutzFenster) vordergrund() {
 	if vorn == f.hwnd {
 		return
 	}
-	if time.Since(f.versuch) >= 2*time.Second {
+	strg, _, _ := pGetAsyncKeyState.Call(0x11) // nicht, solange jemand Strg+Alt+N hält: Der Druck ließe Alt los
+	if time.Since(f.versuch) >= 2*time.Second && strg&0x8000 == 0 {
 		f.versuch = time.Now()
 		altTippen()
 	}
@@ -193,6 +206,10 @@ func (f *schutzFenster) neuZeichnen() {
 	t := schutzTexte(f.s, time.Now())
 	e := &f.eingabe
 	bild := t.Uhr + "|" + t.Kopf + "|" + f.s.Aussehen
+	if raum := rufRaum(); raum != "" {
+		z, hell := f.ruf.Zeile(raum, time.Now())
+		bild += fmt.Sprint("|", z, hell)
+	}
 	if e.Offen {
 		bild += "|" + string(e.Name) + "|" + e.Punkte() + "|" + e.Meldung + "|" + string(rune('0'+e.Feld))
 	} else {
@@ -210,6 +227,9 @@ func (f *schutzFenster) neuZeichnen() {
 
 // unterMaus: Schaltfläche unter dem Mauszeiger, "" = keine.
 func (f *schutzFenster) unterMaus() string {
+	if id := f.rufUnter(f.mausX, f.mausY); id != "" {
+		return id
+	}
 	if !f.sichtbar || f.eingabe.Offen {
 		return ""
 	}
@@ -225,7 +245,8 @@ func (f *schutzFenster) maus(x, y int32) {
 	}
 	f.schwebt = neu
 	f.zeiger()
-	for _, k := range f.flaechen() {
+	rufe, _ := f.rufFlaechen()
+	for _, k := range append(f.flaechen(), rufe...) {
 		if k.ID == neu || k.ID == alt {
 			r := rect{k.X, k.Y, k.X + k.W, k.Y + k.H}
 			pInvalidateRect.Call(f.hwnd, uintptr(unsafe.Pointer(&r)), 0)
@@ -249,19 +270,13 @@ func schutzHaken(code uintptr, wparam uintptr, k *kbdllHookStruct) uintptr {
 		alt := k.Flags&0x20 != 0        // LLKHF_ALTDOWN
 		kuenstlich := k.Flags&0x10 != 0 // LLKHF_INJECTED (der eigene kurze Druck auf Alt)
 		strg, _, _ := pGetAsyncKeyState.Call(0x11)
-		vk := k.VkCode
-		switch {
-		case vk == 0x5B || vk == 0x5C || vk == 0x5D: // Windows-Tasten, Menütaste
-			return 1
-		case alt && (vk == 0x09 || vk == 0x1B || vk == 0x73 || vk == 0x20): // Alt+Tab, Alt+Esc, Alt+F4, Alt+Leertaste
-			return 1
-		case strg&0x8000 != 0 && vk == 0x1B: // Strg+Esc
-			return 1
+		vorn, _, _ := pGetForegroundWindow.Call()
+		kuerzel := [2]bool{}
+		if nfs != nil {
+			kuerzel = nfs.tasten
 		}
-		if !kuenstlich {
-			if vorn, _, _ := pGetForegroundWindow.Call(); vorn != f.hwnd {
-				return 1 // nichts in ein verdecktes Programm tippen
-			}
+		if schutzTasteWeg(k.VkCode, strg&0x8000 != 0, alt, k.Flags&0x80 != 0, kuenstlich, vorn == f.hwnd, kuerzel) { // LLKHF_UP
+			return 1
 		}
 	}
 	r, _, _ := pCallNextHookEx.Call(0, code, wparam, uintptr(unsafe.Pointer(k)))
@@ -273,6 +288,9 @@ func schutzProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 	if f == nil {
 		r, _, _ := pDefWindowProcW.Call(hwnd, nachricht, wparam, lparam)
 		return r
+	}
+	if f.rufNachricht(nachricht, wparam, lparam) {
+		return 0
 	}
 	switch nachricht {
 	case wmPaint:
@@ -444,6 +462,9 @@ func (f *schutzFenster) zeichnen() {
 	mass := t.skala
 	if !f.eingabe.Offen {
 		mass = f.mass()
+	} else if fl, z := f.rufFlaechen(); len(fl) > 0 {
+		_, oy, _, h := f.hauptbildschirm()
+		mass = schutzAnmeldeMass(h, z.Y+z.H-oy, mass)
 	}
 	px := func(v float64) int32 { return int32(math.Round(v * mass)) }
 	gruen := f.s.Aussehen == "c"
@@ -461,6 +482,11 @@ func (f *schutzFenster) zeichnen() {
 	// Inhalt auf dem Hauptbildschirm (liegt im Fenster bei -x, -y)
 	ox, oy, w, h := f.hauptbildschirm()
 	mitte := oy + h/2
+	g := uint32(0) // Grund der Seite
+	if gruen {
+		g = 0x0B453D
+	}
+	defer f.rufZeichnen(t, dc, ps.Rc, g) // zuletzt, auch neben dem Anmeldefeld
 	schrift := func(groesse float64, gewicht uintptr, name string) uintptr {
 		s, _, _ := pCreateFontW.Call(uintptr(-max(px(groesse), 12)), 0, 0, 0, gewicht, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(w16(name))))
 		return s
@@ -486,7 +512,11 @@ func (f *schutzFenster) zeichnen() {
 		} else {
 			s := schrift(15, 400, "Segoe UI")
 			alt, _, _ := pSelectObject.Call(dc, s)
-			t.text(dc, tx.Kopf, rect{ox + px(28), oy + px(20), ox + w - px(28), oy + px(48)}, leise, dtLeft|dtVCenter|dtSingleLine|dtEndEllipsis)
+			rechts := ox + w
+			if fl, _ := f.rufFlaechen(); len(fl) > 0 {
+				rechts = fl[len(fl)-1].X
+			}
+			t.text(dc, tx.Kopf, rect{ox + px(28), oy + px(20), rechts - px(28), oy + px(48)}, leise, dtLeft|dtVCenter|dtSingleLine|dtEndEllipsis)
 			pSelectObject.Call(dc, alt)
 			pDeleteObject.Call(s)
 			zeile(tx.Uhr, -190, 150, 118, 300, "Segoe UI Light", hell)
@@ -509,20 +539,12 @@ func (f *schutzFenster) zeichnen() {
 			t.text(dc, z, rect{ox + px(20), unten - px(34), ox + w - px(20), unten}, farbe, dtCenter|dtVCenter|dtSingleLine|dtEndEllipsis)
 		}
 		// Schaltflächen (Pause, Ausstempeln, Abmelden, Herunterfahren): Kachel mit Symbol selbst gerechnet, Text von Windows
-		g := uint32(0)
-		if gruen {
-			g = 0x0B453D
-		}
 		for _, k := range fl {
 			if k.X >= ps.Rc.R || k.X+k.W <= ps.Rc.L || k.Y >= ps.Rc.B || k.Y+k.H <= ps.Rc.T {
 				continue // unverändert
 			}
 			rand, flaeche := schutzKnopfFarben(k.ID, f.aktion.Frage, g, k.ID == f.schwebt)
-			bild := schutzKachelBild(k, g, rand, flaeche)
-			bi := bitmapInfoHeader{Width: k.W, Height: -k.H, Planes: 1, BitCount: 32}
-			bi.Size = uint32(unsafe.Sizeof(bi))
-			pSetDIBitsToDevice.Call(dc, uintptr(k.X), uintptr(k.Y), uintptr(k.W), uintptr(k.H), 0, 0, 0, uintptr(k.H),
-				uintptr(unsafe.Pointer(&bild[0])), uintptr(unsafe.Pointer(&bi)), 0)
+			schutzBildSetzen(dc, k, schutzKachelBild(k, g, rand, flaeche))
 			oben, hoch, groesse := k.Y, k.H, 16.0
 			if schutzKachelArt[k.ID].Gruppe > 0 {
 				oben, hoch, groesse = k.Y+int32(70*k.Einheit), int32(34*k.Einheit), kachelSchrift

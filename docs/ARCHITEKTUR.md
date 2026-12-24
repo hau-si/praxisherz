@@ -212,6 +212,9 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
     Bekommt der Dienst länger als 5 Sekunden keine Antwort (Pause nach einem Ausfall, neues Programm, Drucker), fragt eine eigene Wache die Lage direkt ab.
   - **„Erreicht“** heißt gesehen oder gehört: Ein verborgener Tab zählt nur mit laufendem Ton, ein leiser Ruf nie an einem gesperrten Bildschirm. Es gilt immer
     die jüngste Antwort und die Zeit des Servers. Endet ein leiser Ruf, erscheint am rufenden PC kein Satz.
+  - **Sichtschutz:** Oben rechts stehen „Notfall“ und „Leise“ (`schutz_ruf.go`), sobald der Notfallruf eingeschaltet und der Raum bekannt ist. Sie brauchen weder
+    Karte noch Anmeldung, lösen erst nach einer Sekunde Halten aus und nehmen denselben Weg wie das Menü am Symbol. Der Sichtschutz bleibt dabei zu; die
+    Fenster eines Rufs liegen darüber. Ist Windows selbst gesperrt (Win+L), kommt nur der Ton an, und von diesem PC lässt sich nicht rufen.
   - **Grenzen:** Rufen darf jede angemeldete Person (eigene Marke gegen CSRF). Ab dem vierten Ruf in zehn Minuten fragt Praxisherz einmal nach (nie bei „Leise“), gesperrt wird
     nie. Ein Ruf endet nach 15 Minuten von selbst. PCs, an denen niemand angemeldet ist, erreicht er nicht; bei gesperrtem Bildschirm kommt nur der Ton an;
     Handys nur, solange die Seite offen und angemeldet und der Bildschirm an ist. „Leise“ zeigt an PCs im selben Raum nichts; Handys und PCs ohne Agent kennen

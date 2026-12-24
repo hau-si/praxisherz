@@ -51,7 +51,8 @@ final class NotrufSeite {
         $o .= '<p class="row-buttons nf-tun">' . $this->knopf('notruf-probe', $e ? 'Probealarm wiederholen' : 'Probealarm starten', $e ? 'secondary' : 'primary')
             . ($fertig ? $this->knopf('notruf-an', 'Notfallruf einschalten', 'primary') : '')
             . ($an ? $this->knopf('notruf-aus', 'Ausschalten', 'secondary', ' data-frage="Notfallruf ausschalten?"') : '') . '</p>';
-        if ($an) $o .= '<p>Rufen ohne offene Seite: Rechtsklick auf das Praxisherz-Symbol am PC, unter Windows auch <kbd>Strg</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd> (Notfall) oder <kbd>Strg</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd> (leise), 1 Sekunde halten.</p>';
+        if ($an) $o .= '<p>Rufen ohne offene Seite: Rechtsklick auf das Praxisherz-Symbol am PC, unter Windows auch <kbd>Strg</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd> (Notfall) oder <kbd>Strg</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd> (leise), 1 Sekunde halten.</p>'
+            . '<p>Liegt der Sichtschutz von Praxisherz auf dem Bildschirm, stehen „Notfall“ und „Leise“ oben rechts: 1 Sekunde halten, ohne Karte und ohne Anmeldung. Rufe erscheinen auch dort. Ist Windows selbst gesperrt (<kbd>Win</kbd>+<kbd>L</kbd>), kommt nur der Ton an, und Sie können von diesem PC nicht rufen.</p>';
         return $o . $this->grenzen() . '</section>';
     }
 

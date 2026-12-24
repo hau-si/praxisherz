@@ -55,7 +55,10 @@ type notrufSymbol struct {
 	tasten   [2]bool // Kürzel angemeldet: Notfall, leise
 }
 
-var nfs *notrufSymbol
+var (
+	nfs      *notrufSymbol
+	nfHalten [2]TasteHalten // Notfall, leise
+)
 
 // notrufStarten: Fensterklasse und die (unsichtbaren) Fenster anlegen; aus tray().
 func notrufStarten(ordner string, inst uintptr) {
@@ -84,7 +87,7 @@ func notrufTakt() {
 	data, _ := os.ReadFile(notrufPfad(n.ordner))
 	roh := string(data)
 	n.runde++
-	if roh != n.roh || len(n.v.Zeigt) > 0 || n.v.Klein != nil || n.v.Punkt != "" || time.Now().UnixMilli() < n.nach.Load() {
+	if roh != n.roh || n.v.Steht() || time.Now().UnixMilli() < n.nach.Load() {
 		n.roh = roh
 		n.zeigen()
 	}
@@ -112,6 +115,17 @@ func notrufUnterstes() uintptr {
 		}
 	}
 	return 0
+}
+
+// notrufNachVorn holt die sichtbaren Fenster in ihrer Reihenfolge ganz nach oben (der Sichtschutz ist eben aufgegangen).
+func notrufNachVorn() {
+	if nfs != nil {
+		for _, f := range []*nfFenster{&nfs.punkt, &nfs.klein, &nfs.gross} {
+			if f.an {
+				pSetWindowPos.Call(f.hwnd, ^uintptr(0), 0, 0, 0, 0, 0x0013) // HWND_TOPMOST; SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE
+			}
+		}
+	}
 }
 
 func (n *notrufSymbol) zeigen() {
@@ -159,6 +173,10 @@ func (n *notrufSymbol) setzen(f *nfFenster, inhalt *NotrufFlaeche, wo func(b, h 
 	f.teile = inhalt.Teile
 	pSetWindowPos.Call(f.hwnd, ^uintptr(0), uintptr(x), uintptr(y), uintptr(b), uintptr(h), 0x0010) // HWND_TOPMOST, SWP_NOACTIVATE
 	if !f.an {
+		if f == &n.punkt { // nur der Punkt, ohne weiße Ecken (auf dem Sichtschutz fiele das Kästchen auf); die Form gehört danach Windows
+			form, _, _ := pCreateEllipticRgn.Call(uintptr(tz.px(1)), uintptr(tz.px(1)), uintptr(tz.px(15)+1), uintptr(tz.px(15)+1))
+			pSetWindowRgn.Call(f.hwnd, form, 1)
+		}
 		pShowWindow.Call(f.hwnd, swShowNoActivate)
 		f.an = true
 	}
@@ -247,25 +265,26 @@ func notrufMenue() []string {
 func notrufNachricht(_ *trayZustand, nachricht, wparam uintptr) bool {
 	switch {
 	case nachricht == wmHotkey && (wparam == nfHotLaut || wparam == nfHotLeise):
-		aktion, taste := "laut", uintptr(0x4E)
+		aktion, taste, halten := "laut", uintptr(0x4E), &nfHalten[0]
 		if wparam == nfHotLeise {
-			aktion, taste = "leise", 0x4C
+			aktion, taste, halten = "leise", 0x4C, &nfHalten[1]
 		}
-		go func() { // eine Sekunde halten, wie der Knopf auf der Seite
-			for i := 0; i < 50; i++ {
-				for _, vk := range []uintptr{0x11, 0x12, taste} { // Strg, Alt
-					if r, _, _ := pGetAsyncKeyTel.Call(vk); r&0x8000 == 0 {
-						return
-					}
+		go halten.Lauf(func() bool { // eine Sekunde halten, wie der Knopf auf der Seite
+			for _, vk := range []uintptr{0x11, 0x12, taste} { // Strg, Alt
+				if r, _, _ := pGetAsyncKeyTel.Call(vk); r&0x8000 == 0 {
+					return false
 				}
-				time.Sleep(20 * time.Millisecond)
 			}
-			notrufTun(aktion)
-		}()
+			return true
+		}, 20*time.Millisecond, func() { notrufTun(aktion) })
 		return true
 	case nachricht == wmNotrufNeu:
 		if nfs != nil {
 			nfs.zeigen()
+		}
+		if sf != nil {
+			sf.ruf.Fertig()
+			sf.rufNeu()
 		}
 		return true
 	}

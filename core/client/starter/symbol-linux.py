@@ -793,6 +793,9 @@ STIL = """
 .ph-schutz .ph-kopf { font-size: 28px; font-weight: 600; margin-top: 28px; }
 .ph-zeile { font-size: 20px; }
 .ph-meldung { font-size: 16px; color: #fff0ca; }
+.ph-schutz .ph-ruf-zeile { font-size: 14px; color: #9fb0ab; }
+.ph-schutz.ph-c .ph-ruf-zeile { color: #c9e2dc; }
+.ph-schutz .ph-ruf-zeile.ph-ruf-hell { color: #ffffff; font-weight: 600; }
 .ph-schutz button { font-size: 16px; padding: 8px 18px; background-image: none; background-color: rgba(255, 255, 255, 0.14);
   border: 1px solid rgba(255, 255, 255, 0.55); border-radius: 10px; box-shadow: none; text-shadow: none; }
 .ph-schutz button:hover, .ph-schutz button:focus { background-color: rgba(255, 255, 255, 0.28); }
@@ -806,9 +809,15 @@ STIL = """
 SYMBOL, LUECKE, GRUPPE = 46, 14, 50
 
 
-def schutz_stil(f, kacheln):
-    """Stil der ruhigen Seite; f < 1 = kleiner Bildschirm (Schrift und Maße unter 12 Punkten bleiben)."""
+def schutz_stil(f, kacheln, rufe=()):
+    """Stil der ruhigen Seite; f < 1 = kleiner Bildschirm (Schrift und Maße unter 12 Punkten bleiben). rufe = „Notfall“ und „Leise“ (schutz_ruf.go)."""
     farben = ''.join('.ph-schutz button.ph-k-%s { border-color: #%06x; }\n' % (k['ID'], k['Farbe']) for k in kacheln)
+    for k in rufe:
+        art = '.ph-schutz button.ph-ruf-' + k['ID']
+        farben += (art + ' { padding: 0; border: 2px solid #%06x; border-radius: 14px; background-color: #%06x;'
+                   ' -gtk-icon-shadow: none; transition: none; }\n' % (k['Rand'], k['Grund'])
+                   + art + ':hover { background-color: mix(#%06x, #ffffff, 0.08); }\n' % k['Grund'] + art + ':focus { border-color: #ffffff; }\n'
+                   + art + ' label { color: #%06x; font-size: %dpx; font-weight: 600; }\n' % (k['Schrift'], max(12, round(k['Gr'] * f))))
     return (re.sub(r'(\d+)px', lambda m: '%dpx' % max(min(int(m[1]), 12), round(int(m[1]) * f)), STIL) + farben).encode()
 
 
@@ -837,6 +846,10 @@ def strich_bild(striche, farbe, n):
 class Schutz:
     def __init__(self):
         self.fenster = []
+        self.haupt = None      # das Fenster mit dem Inhalt
+        self.frage = None      # Rückfrage „Abmelden“ oder „Herunterfahren“
+        self.notruf = None     # Notfallruf (Klasse Notruf): „Notfall“ und „Leise“ oben rechts, seine Fenster darüber
+        self.ruf_leer()
         self.seit = 0          # Sichtschutz, der gerade gezeigt wird
         self.weg = 0           # nach der Anmeldung mit Passwort: nicht wieder zeigen, bis der Agent ihn wegnimmt
         self.erledigt = set()  # pause, geht: schon gemerkt
@@ -880,9 +893,12 @@ class Schutz:
         return a if isinstance(a, dict) else {}
 
     def schliessen(self):
+        self.ruf_leer()
+        if self.frage:
+            self.frage.destroy()
         for f in self.fenster:
             f.destroy()
-        self.fenster, self.seit, self.wartet = [], 0, False
+        self.fenster, self.haupt, self.frage, self.seit, self.wartet = [], None, None, 0, False
         self.erledigt = set()
 
     def oeffnen(self, seit):
@@ -899,8 +915,10 @@ class Schutz:
         for i in range(zahl):
             if anzeige.get_monitor(i) and anzeige.get_monitor(i).is_primary():
                 haupt = i
+        gruppe = Gtk.WindowGroup()   # ein offener Hinweis des Symbols darf diese Seite nicht sperren
         for i in range(zahl):
             f = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+            gruppe.add_window(f)
             f.set_title('Praxisherz')
             f.set_decorated(False)
             f.set_skip_taskbar_hint(True)
@@ -911,6 +929,7 @@ class Schutz:
             if a.get('Aussehen') == 'c':
                 f.get_style_context().add_class('ph-c')
             f.connect('delete-event', lambda *_: True)   # Schließen (Alt + F4) nimmt den Sichtschutz nicht weg
+            f.connect('window-state-event', self.nicht_verkleinern)
             monitor = anzeige.get_monitor(i)
             if monitor:
                 g = monitor.get_geometry()
@@ -920,15 +939,31 @@ class Schutz:
                 if monitor:
                     self.f = min(1, g.height / 768, g.width / 742)
                 self.fein = monitor.get_scale_factor() if monitor else 1
-                self.stil.load_from_data(schutz_stil(self.f, a.get('Kacheln') or []))
-                f.add(self.inhalt(a))
+                self.stil.load_from_data(schutz_stil(self.f, a.get('Kacheln') or [], a.get('Ruf') or []))
+                decke = Gtk.Overlay()
+                decke.add(self.inhalt(a))
+                decke.add_overlay(self.ruf_inhalt(a.get('Ruf') or []))
+                f.add(decke)
             f.show_all()
             f.fullscreen_on_monitor(Gdk.Screen.get_default(), i)
             self.fenster.append(f)
         self.anmeldefeld.hide()
         if 'anmelden' in self.knopfliste:   # nie eine Kachel vorwählen: eine Taste soll nichts stempeln
             self.knopfliste['anmelden'].grab_focus()
-        self.fenster[haupt].present()
+        else:
+            self.fenster[haupt].set_focus(None)
+        self.haupt, self.grund = self.fenster[haupt], '#12695d' if a.get('Aussehen') == 'c' else '#000000'
+        self.haupt.present()
+        if self.notruf:   # läuft schon ein Ruf, gleich wieder darüber
+            self.notruf.zeigen(self.notruf.v)
+
+    @staticmethod
+    def nicht_verkleinern(f, e):
+        """Verkleinert (Taste der Fensterverwaltung oder über ein Hinweisfenster), läge der Schreibtisch offen: gleich zurückholen."""
+        if e.new_window_state & Gdk.WindowState.ICONIFIED:
+            f.deiconify()
+            f.present()
+        return False
 
     def marke(self, text, klasse):
         m = Gtk.Label(label=text)
@@ -1057,11 +1092,167 @@ class Schutz:
         im_hintergrund(['--schutz-stempel', art], fertig)
 
     def sitzung(self, was, frage):
-        eltern = self.fenster[0] if self.fenster else None
-        if hinweis(frage, 'Nicht gespeicherte Arbeit kann verloren gehen.', eltern, frage=True):
-            code, text = lauf(['--schutz-knopf', was])
+        """Rückfrage in einem eigenen Fenster, das die Seite nicht sperrt: Rufen geht auch jetzt."""
+        if self.frage:
+            self.frage.present()
+            return
+        d = self.frage = Gtk.MessageDialog(transient_for=self.haupt, message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.OK_CANCEL, text=frage)
+        d.format_secondary_text('Nicht gespeicherte Arbeit kann verloren gehen.')
+        d.set_keep_above(True)
+        d.set_decorated(False)   # ohne „Verkleinern“: Das nähme die Seite dahinter mit
+
+        def fertig(code, text):
             if code != 0 and self.fenster:
                 self.meldung.set_text(text or 'Nicht möglich.')
+            return False
+
+        def antwort(_d, wahl):
+            self.frage = None
+            d.destroy()
+            if wahl == Gtk.ResponseType.OK:
+                im_hintergrund(['--schutz-knopf', was], fertig)
+        d.connect('response', antwort)
+        d.show_all()
+
+    # ---- „Notfall“ und „Leise“ (schutz_ruf.go): eine Sekunde halten, mit Maus, Finger oder Leertaste/Eingabe auf dem gewählten Knopf ----
+    HALTEN, DAUER, SCHUB = '1 Sekunde halten', 1.0, 0.1     # SCHUB: Stockt das Programm, zählt die verlorene Zeit nicht als Halten
+
+    def ruf_leer(self):
+        self.rufe, self.ruf_kasten, self.ruf_zeile = {}, None, None
+        self.ruf_raum, self.ruf_text, self.ruf_bis = '', '', 0.0
+        self.haelt, self.stand, self.zuletzt, self.taste = '', 0.0, 0.0, False
+
+    def ruf_inhalt(self, arten):
+        k = self.ruf_kasten = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=round(6 * self.f))
+        k.set_halign(Gtk.Align.END)
+        k.set_valign(Gtk.Align.START)
+        k.set_margin_top(round(28 * self.f))
+        k.set_margin_end(round(28 * self.f))
+        reihe = Gtk.Box(spacing=round(12 * self.f))
+        reihe.set_halign(Gtk.Align.END)
+        for art in reversed(arten):     # „Notfall“ steht ganz rechts
+            reihe.pack_start(self.ruf_knopf(art), False, False, 0)
+        self.ruf_zeile = Gtk.Label()
+        self.ruf_zeile.set_xalign(1)
+        self.ruf_zeile.set_halign(Gtk.Align.END)
+        self.ruf_zeile.set_max_width_chars(55)
+        self.ruf_zeile.set_ellipsize(3)
+        self.ruf_zeile.get_style_context().add_class('ph-ruf-zeile')
+        k.pack_start(reihe, False, False, 0)
+        k.pack_start(self.ruf_zeile, False, False, 0)
+        k.show_all()
+        k.set_no_show_all(True)
+        k.hide()     # bis der Notfallruf sagt, dass hier gerufen werden kann
+        return k
+
+    def ruf_knopf(self, art):
+        innen = Gtk.Box(spacing=round(8 * self.f))
+        innen.set_halign(Gtk.Align.CENTER)
+        if art.get('Striche'):
+            n = round(23 * self.f)
+            bild = Gtk.Image.new_from_gicon(strich_bild(art['Striche'], art['Schrift'], n * self.fein), Gtk.IconSize.DIALOG)
+            bild.set_pixel_size(n)
+            innen.pack_start(bild, False, False, 0)
+        innen.pack_start(Gtk.Label(label=art['Text']), False, False, 0)
+        k = Gtk.Button()
+        k.add(innen)
+        k.set_size_request(round(art['W'] * self.f), round(art['H'] * self.f))
+        k.get_accessible().set_name(art['Text'] + ', ' + self.HALTEN)
+        k.get_style_context().add_class('ph-ruf-' + art['ID'])
+        k.voll, k.fuellung = art['Voll'], Gtk.CssProvider()
+        k.get_style_context().add_provider(k.fuellung, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+        k.add_events(Gdk.EventMask.TOUCH_MASK)
+        k.connect('event', self.ruf_ereignis, art['ID'])
+        k.connect('clicked', lambda _k: self.ruf_hinweis())     # Klick ohne Halten (Vorlesehilfe)
+        k.connect('realize', lambda b: b.get_event_window().set_cursor(Gdk.Cursor.new_from_name(b.get_display(), 'pointer')))
+        self.rufe[art['ID']] = k
+        return k
+
+    def ruf_ereignis(self, knopf, e, wer):
+        art, t = e.type, Gdk.EventType
+        if art in (t.KEY_PRESS, t.KEY_RELEASE):
+            if e.key.keyval not in (Gdk.KEY_space, Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+                return False
+            if art == t.KEY_RELEASE:
+                self.taste = False
+                self.ruf_los()
+            elif not self.taste:     # eine gehaltene Taste meldet sich immer wieder
+                self.taste = True
+                self.ruf_druck(wer)
+            return True
+        if art == t.TOUCH_BEGIN or (art == t.BUTTON_PRESS and e.button.button == 1):
+            self.ruf_druck(wer)
+        elif art in (t.BUTTON_RELEASE, t.TOUCH_END, t.TOUCH_CANCEL, t.GRAB_BROKEN):
+            self.ruf_los()
+        elif art == t.TOUCH_UPDATE:
+            if not (0 <= e.touch.x < knopf.get_allocated_width() and 0 <= e.touch.y < knopf.get_allocated_height()):
+                self.ruf_los()
+        elif art in (t.LEAVE_NOTIFY, t.UNMAP) or (art == t.FOCUS_CHANGE and not e.focus_change.in_ and self.taste):
+            self.taste = False
+            self.ruf_los()
+            return False
+        return art in (t.BUTTON_PRESS, t._2BUTTON_PRESS, t._3BUTTON_PRESS, t.BUTTON_RELEASE, t.TOUCH_BEGIN, t.TOUCH_UPDATE, t.TOUCH_END, t.TOUCH_CANCEL)
+
+    def ruf_druck(self, wer):
+        if self.haelt:     # ein zweiter Finger beginnt nicht von vorn
+            return
+        self.haelt, self.stand, self.zuletzt = wer, 0.0, time.monotonic()
+        GLib.timeout_add(40, self.ruf_takt, wer)
+
+    def ruf_los(self):
+        """Losgelassen, verlassen oder verloren: Es wird nicht gerufen."""
+        if self.haelt:
+            self.ruf_fuellen(0)
+            self.haelt = ''
+            self.ruf_hinweis()
+
+    def ruf_hinweis(self):
+        self.ruf_text, self.ruf_bis = self.HALTEN, time.monotonic() + 3
+        self.ruf_schreiben()
+        GLib.timeout_add(3100, self.ruf_schreiben)
+
+    def ruf_takt(self, wer):
+        if self.haelt != wer:
+            return False
+        jetzt = time.monotonic()
+        self.stand += max(0, min(jetzt - self.zuletzt, self.SCHUB))
+        self.zuletzt = jetzt
+        if self.stand < self.DAUER:
+            self.ruf_fuellen(self.stand / self.DAUER)
+            return True
+        self.ruf_fuellen(0)
+        self.haelt, self.ruf_text = '', ''
+        if wer == 'laut':     # der leise Ruf zeigt hier nichts, nur den grünen Punkt
+            self.ruf_text, self.ruf_bis = 'Ruf geht hinaus …', jetzt + 8
+        self.ruf_schreiben()
+        self.notruf.tun(wer)
+        return False
+
+    def ruf_fuellen(self, anteil):
+        k = self.rufe.get(self.haelt)
+        if k:
+            k.fuellung.load_from_data(('* { background-image: linear-gradient(to right, #%06x %.1f%%, rgba(0, 0, 0, 0) %.1f%%); }' % (k.voll, 100 * anteil, 100 * anteil)
+                                       if anteil else '').encode())
+
+    def ruf_schreiben(self):
+        if self.ruf_zeile is not None:
+            hell = bool(self.ruf_text) and time.monotonic() < self.ruf_bis
+            stil = self.ruf_zeile.get_style_context()
+            (stil.add_class if hell else stil.remove_class)('ph-ruf-hell')
+            self.ruf_zeile.set_text(self.ruf_text if hell and self.ruf_text != self.HALTEN else self.HALTEN + ' · ' + self.ruf_raum)
+        return False
+
+    def ruf_zeigen(self, v, antwort=False):
+        """Stand des Notfallrufs: Die Knöpfe gibt es nur, wenn er eingeschaltet und der Raum bekannt ist."""
+        if antwort and self.ruf_text != self.HALTEN:     # das Fenster des Notfallrufs zeigt die Antwort
+            self.ruf_text = ''
+        if self.ruf_kasten is None:
+            return
+        self.ruf_raum = str(v.get('Raum') or '') if v.get('An') and self.rufe else ''
+        if not self.ruf_raum:
+            self.ruf_los()
+        self.ruf_kasten.set_visible(bool(self.ruf_raum))
+        self.ruf_schreiben()
 
 
 # ---- Fenster „Anruf“: Akte des Anrufers öffnen ------------------------------------------------------------------------------------
@@ -1620,7 +1811,7 @@ class Notruf:
         except OSError:
             roh = b''
         self.runde += 1
-        laufend = b'"id"' in roh or time.monotonic() < self.nach
+        laufend = b'"id"' in roh or time.monotonic() < self.nach or self.v.get('Gross') or self.v.get('Klein')     # auch ein Fehler von vor dem Neustart läuft ab
         if roh != self.roh or (laufend and self.runde % 2 == 0):     # Uhr und Ende des Rufs: jede Sekunde nachsehen
             self.roh = roh
             _, text = lauf(['--notruf'], frist=10)
@@ -1646,15 +1837,17 @@ class Notruf:
             self.laeuft = False
             self.nach = time.monotonic() + 62     # Antwort, Fehler und „Rückgängig“ laufen ab
             v = self.lesen(text)
+            self.schutz.ruf_zeigen(v or self.v, True)
             if v:
                 self.zeigen(v)
             else:
-                hinweis('Notfallruf', 'Der Auftrag ging nicht hinaus. Bitte laut rufen, im Notfall 112 wählen.')
+                hinweis('Notfallruf', 'Der Auftrag ging nicht hinaus. Bitte laut rufen, im Notfall 112 wählen.', self.schutz.haupt)
             return False
         im_hintergrund(['--notruf', 'tun', aktion], fertig)
 
     def zeigen(self, v):
         self.v = v
+        self.schutz.ruf_zeigen(v)
         self.flaeche('gross', v.get('Gross'))
         self.flaeche('klein', v.get('Klein'))
         self.flaeche('punkt', {'B': 16, 'H': 16, 'Teile': [
@@ -1704,7 +1897,7 @@ class Notruf:
 
     # ---- Fenster ----
     def flaeche(self, wo, inhalt):
-        eltern = self.schutz.fenster[0] if self.schutz.fenster else None     # über dem Sichtschutz, auch wenn er später kommt
+        eltern = self.schutz.haupt     # über dem Sichtschutz, auch wenn er später kommt
         bild = json.dumps([inhalt, id(eltern)])
         f = self.fenster.get(wo)
         if bild == self.bild.get(wo):
@@ -1754,7 +1947,8 @@ class Notruf:
             f.get_window().raise_()
 
     def malen(self, wo, teile):
-        stil, flaeche = ['.ph-n-%s { background-color: #ffffff; }' % wo], Gtk.Layout()     # Layout: feste Größe, auch wenn ein Text länger ist
+        grund = self.schutz.grund if wo == 'punkt' and self.schutz.haupt else '#ffffff'     # der Punkt am Sichtschutz ohne weißen Kasten
+        stil, flaeche = ['.ph-n-%s { background-color: %s; }' % (wo, grund)], Gtk.Layout()     # Layout: feste Größe, auch wenn ein Text länger ist
         flaeche.get_style_context().add_class('ph-n-' + wo)
         for i, t in enumerate(teile):
             klasse, farbe = 'ph-n-%s-%d' % (wo, i), '#%06x' % (t.get('Farbe') or 0)
@@ -1803,7 +1997,7 @@ def main():
     schutz.beim_oeffnen = symbol.fenster.schliessen
     ton = symbol.ton = Ton(lambda: (anruf.tick(), symbol.fenster.fenster is not None and symbol.fenster.fusszeile()))
     anruf = Anruf(ton)
-    notruf = symbol.notruf = Notruf(schutz, anruf)
+    notruf = symbol.notruf = schutz.notruf = Notruf(schutz, anruf)
     notruf.tick()
     symbol.aktualisieren()
     if not symbol.neustart:

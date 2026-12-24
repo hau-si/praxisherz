@@ -243,8 +243,8 @@ func TestNotrufTun(t *testing.T) {
 	}
 	// beendet: kurz „Rückgängig“
 	*antwort = `{"notruf":{"an":true,"raum":"Labor","rufe":[]}}`
-	time.Sleep(5 * time.Millisecond)
-	dienst(eigen, 0)
+	time.Sleep(20 * time.Millisecond)
+	dienst(eigen, 10*time.Millisecond) // älter als die Antwort, jünger als die davor
 	if err := NotrufTun(ordner, "beendet:"+nfA, srv.Client(), time.Now()); err != nil {
 		t.Fatal(err)
 	}

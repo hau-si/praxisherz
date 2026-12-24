@@ -418,6 +418,12 @@ type NotrufAnsicht struct {
 	Zeigt []string       // diese Rufe sind zu sehen (NotrufGezeigt)
 }
 
+// Steht: Etwas ist zu sehen – immer wieder nachsehen, auch nach einem Neustart des Symbols: Ein Fehler läuft ab, und die Fenster müssen über dem
+// Sichtschutz bleiben.
+func (v NotrufAnsicht) Steht() bool {
+	return len(v.Zeigt) > 0 || v.Gross != nil || v.Klein != nil || v.Punkt != ""
+}
+
 // NotrufAnsichtBauen: Fenster aus Stand und Merkzettel.
 func NotrufAnsichtBauen(ordner string, jetzt time.Time) NotrufAnsicht {
 	e := notrufEigenLesen()
