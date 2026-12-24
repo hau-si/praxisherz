@@ -5341,6 +5341,8 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     if (an) links.forEach(function (l) { if (l === an) l.setAttribute('aria-current', 'true'); else l.removeAttribute('aria-current'); });
   }, { rootMargin: '0px 0px -60% 0px' });
   links.forEach(function (l) { var z = document.getElementById(l.getAttribute('href').slice(1)); if (z) seher.observe(z); });
+})();
+
 /*
  * Notfallruf an alle PCs (Notruf.php; Entwurf A, Raumauswahl aus Entwurf B). Nur mit body[data-notruf-stand] (Einrichtung → Arbeitsplätze → Notfallruf).
  * „Notfall“ und „Leise“ ([data-notruf]) lösen nach einer Sekunde Halten aus (Maus, Finger, Leertaste oder Enter). Ob etwas los ist, sagt ein winziger
