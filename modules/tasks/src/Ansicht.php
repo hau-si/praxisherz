@@ -202,6 +202,7 @@ final class Ansicht {
 
     /** Zähler der Knopfleiste: offene eigene Aufgaben und überfällige Geräte. @param list<string> $gruppen */
     public static function zaehler(array $gruppen): array {
+        if (Praxistage::zu()) return ['/' => 0, '/ablaeufe' => 0, '/geraete' => 0, '/bestellung' => 0, '/vorrat' => 0];
         $mein = Aufgaben::anstehend(Aufgaben::filterFuer(self::$login, $gruppen));
         $ab = count(array_filter(Ablaeufe::meine(Aufgaben::platzVon(self::$login)['platz'], Aufgaben::funktionenVon(self::$login, $gruppen)), fn($x) => $x['stand']['bereit']));
         return ['/' => Aufgaben::stand($mein)['offen'], '/ablaeufe' => $ab, '/geraete' => Geraete::zaehlung()['ueberfaellig'], '/bestellung' => Bestellung::anzahlOffen(), '/vorrat' => Vorrat::zaehlung()['offen']];
@@ -209,8 +210,25 @@ final class Ansicht {
 
     // ---- Start: Meine Aufgaben --------------------------------------------------------------------------------------
 
+    /** Heute ist die Praxis zu: statt der Aufgaben ein kurzer Satz. */
+    private static function zuKarte(): string {
+        $wieder = Praxistage::wieder();
+        return '<section class="card tk-zu"><h2>Heute ist die Praxis zu</h2><p>Es gibt keine Aufgaben.' . ($wieder !== '' ? ' Weiter geht es ' . tk_h($wieder) . '; was bis dahin fällig wäre, steht dann hier.' : '')
+            . '</p><p class="muted tk-klein">Ist heute doch offen? ' . tk_modul()->ziel('zeiten') . '</p></section>';
+    }
+
+    /** Offene Notizen an den Arbeitsplätzen der Person. */
+    private static function meinePins(int $platz, string $hier): string {
+        $pins = $platz > 0 ? (Notizen::offen()[$platz] ?? []) : [];
+        if (!$pins) return '';
+        $o = '<section class="card tk-meinepins"><h2>Notizen an meinem Arbeitsplatz ' . self::tag((string)count($pins), 'warn') . ' <a class="tk-klein" href="' . tk_h(self::u('/team')) . '#pinnwand">zur Pinnwand</a></h2>';
+        foreach ($pins as $x) $o .= self::pin($x, $hier);
+        return $o . '</section>';
+    }
+
     /** @param list<string> $gruppen Gruppen der angemeldeten Person in der Basis */
     public static function start(string $meldung, array $gruppen): string {
+        if (Praxistage::zu()) return '<div class="tk">' . self::kopfzeile('/', self::zaehler($gruppen)) . $meldung . self::zuKarte() . self::meinePins(Aufgaben::platzVon(self::$login)['platz'], self::u('/')) . '</div>';
         $plaetze = array_column(Aufgaben::plaetze(), 'name', 'id');
         $funktionen = array_column(Aufgaben::funktionen(), 'name', 'id');
         $pv = Aufgaben::platzVon(self::$login);
@@ -278,12 +296,7 @@ final class Ansicht {
             $o .= '</ul></section>';
         }
 
-        $pins = $pv['platz'] > 0 ? (Notizen::offen()[$pv['platz']] ?? []) : [];
-        if ($pins) {
-            $o .= '<section class="card tk-meinepins"><h2>Notizen an meinem Arbeitsplatz ' . self::tag((string)count($pins), 'warn') . ' <a class="tk-klein" href="' . tk_h(self::u('/team')) . '#pinnwand">zur Pinnwand</a></h2>';
-            foreach ($pins as $x) $o .= self::pin($x, $hier);
-            $o .= '</section>';
-        }
+        $o .= self::meinePins((int)$pv['platz'], $hier);
         $kein = !array_filter($filter['plaetze']);
         if (!$mein) {
             $o .= '<section class="card"><h2>Heute</h2><p class="muted">' . ($kein && $plaetze ? 'Bitte oben den Arbeitsplatz für heute wählen, dann erscheinen hier die Aufgaben.' : 'Für heute steht nichts an. ✓') . '</p></section>';
@@ -368,6 +381,7 @@ final class Ansicht {
             return $s . '</ul></section>';
         };
         $plaetze = Aufgaben::plaetze();
+        if (Praxistage::zu()) return $o . self::zuKarte() . self::pinnwand($plaetze, Notizen::offen(), $hier) . '</div>';
         $o .= self::pinnwand($plaetze, Notizen::offen(), $hier);
         $o .= '<h2 class="tk-abschnitt">Arbeitsplätze heute</h2><div class="tk-tafel">';
         foreach ($plaetze as $p) {
@@ -1317,6 +1331,9 @@ final class Ansicht {
         $wt = (string)($a['wochentage'] ?? ($a0['wochentage'] ?? '12345'));
         foreach (Aufgaben::TAGE as $t => $n) $o .= '<label class="check"><input type="checkbox" name="wochentage[]" value="' . $t . '"' . (str_contains($wt, (string)$t) ? ' checked' : '') . '> ' . $n . '</label>';
         $pf = (int)($a['pflicht'] ?? 1);
+        // Wochentage ohne Sprechzeit gleich hier sagen, sonst wundert man sich, warum die Aufgabe dort nie erscheint
+        $zu = array_map(static fn(int $t): string => Aufgaben::TAGE[$t], Praxistage::sonstZu());
+        if ($zu) $o .= '<small class="muted">' . tk_h(implode(', ', $zu)) . ': Praxis zu, dort erscheint die Aufgabe nur bei einer Sonderöffnung.</small>';
         $o .= '</fieldset><fieldset class="tk-tage"><legend>Verbindlich</legend><label class="check"><input type="radio" name="pflicht" value="1"' . ($pf === 1 ? ' checked' : '') . '> Pflicht</label>'
             . '<label class="check"><input type="radio" name="pflicht" value="0"' . ($pf === 0 ? ' checked' : '') . '> Optional <small class="muted">(zählt nicht zu den offenen Aufgaben und gilt nie als versäumt)</small></label></fieldset>';
         $zurueck = ($vor['zurueck'] ?? '') !== '' ? (string)$vor['zurueck'] : self::u('/listen');
@@ -1605,6 +1622,7 @@ final class Ansicht {
             foreach ($aufgaben as $a) if (isset($zeilen[(int)$a['id']][$t]) || ($a['intervall'] === 'tag' && !isset($zeilen[(int)$a['id']]) && str_contains((string)$a['wochentage'], (string)$t))) $da = true;
             if ($da) $tage[] = $t;
         }
+        $sonstZu = Praxistage::sonstZu();
         $namen = [1 => 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
         $o .= '<section class="card tk-raster" data-raster="' . tk_h(self::u('/raster/speichern')) . '" data-platz="' . $pid . '"><nav class="vg-reiter tk-platzreiter" aria-label="Arbeitsplatz">';
         foreach ($plaetze as $p) $o .= '<a class="vg-tab" href="' . tk_h(self::u('/raster', ['platz' => (int)$p['id']])) . '"' . ((int)$p['id'] === $pid ? ' aria-current="page"' : '') . '>' . tk_h((string)$p['name']) . '</a>';
@@ -1626,7 +1644,7 @@ final class Ansicht {
         $o .= '</ul></div>';
         $o .= '<div class="tk-breit"><div class="tk-rgitter tk-rg' . count($tage) . '"><div></div>';
         foreach ($tage as $t) {
-            $o .= '<div class="tk-rtag"><strong>' . $namen[$t] . '</strong><details class="tk-kopie"><summary title="Einteilung dieses Tages auf andere Tage übernehmen">' . self::ico('kopieren') . '<span class="tk-unsichtbar">' . $namen[$t] . ' auf andere Tage übernehmen</span></summary>'
+            $o .= '<div class="tk-rtag"><strong>' . $namen[$t] . (in_array($t, $sonstZu, true) ? '<small class="tk-eigen tk-rzu" title="Laut Praxis → Öffnungszeiten ohne Sprechzeit: An diesem Tag erscheinen nur bei einer Sonderöffnung Aufgaben.">Praxis zu</small>' : '') . '</strong>' . '<details class="tk-kopie"><summary title="Einteilung dieses Tages auf andere Tage übernehmen">' . self::ico('kopieren') . '<span class="tk-unsichtbar">' . $namen[$t] . ' auf andere Tage übernehmen</span></summary>'
                 . self::form('raster-kopieren', ['platz' => $pid, 'von' => $t], 'tk-kopieform', $hier) . '<label>Was<select name="fenster"><option value="-1">ganzer Tag</option><option value="0">nur Ganztags</option>';
             foreach ($fl as $f) if (str_contains($f['tage'], (string)$t)) $o .= '<option value="' . $f['id'] . '">nur ' . tk_h($f['name']) . '</option>';
             $o .= '</select></label><fieldset class="tk-tage"><legend>Übernehmen für</legend>';
@@ -1671,6 +1689,7 @@ final class Ansicht {
      * @param list<array{login:string,name:string,gruppen:list<string>}> $personen @return list<array>
      */
     public static function teamKacheln(array $personen): array {
+        if (Praxistage::zu()) return [];
         $alle = array_values(array_filter(Aufgaben::anstehend(), fn($a) => $a['pflicht'] === 1 && ($a['gruppe'] !== 'spaeter' || $a['rest'] <= 7)));
         $besetzung = Aufgaben::besetzung($personen);
         $plaetze = Aufgaben::plaetze();
@@ -1739,6 +1758,7 @@ final class Ansicht {
 
     /** Was für die angemeldete Person ansteht (GET /tasks/hinweise). Keine Patientendaten. @param list<string> $gruppen @return list<array> */
     public static function hinweise(array $gruppen): array {
+        if (Praxistage::zu()) return [];                  // Praxis zu: kein Hinweis, keine Zahl am Menü
         $pv = Aufgaben::platzVon(self::$login);
         $plaetze = array_column(Aufgaben::plaetze(), 'name', 'id');
         $filter = Aufgaben::filterFuer(self::$login, $gruppen);
@@ -1769,8 +1789,11 @@ final class Ansicht {
                     'link' => self::u('/listen') . '#benachrichtigung'];
             }
             // Praxisleitung: Was blieb gestern liegen? (Zahl 0: steht im Überblick, zählt aber nicht in der Seitenleiste mit.)
-            $n = count(Aufgaben::versaeumt(1)['liste']);
-            if ($n > 0) $out[] = ['titel' => $n === 1 ? 'Gestern blieb 1 Aufgabe offen' : 'Gestern blieben ' . $n . ' Aufgaben offen', 'text' => 'Im Verlauf steht, welche', 'marke' => 'nicht erledigt', 'stufe' => 'warn', 'zahl' => 0,
+            // Nach Schließtagen zählt der letzte Praxistag.
+            $vor = count(Praxistage::davor(date('Y-m-d')));
+            $n = count(Aufgaben::versaeumt($vor + 1)['liste']);
+            $wann = $vor > 0 ? 'Am letzten Praxistag' : 'Gestern';
+            if ($n > 0) $out[] = ['titel' => $wann . ($n === 1 ? ' blieb 1 Aufgabe offen' : ' blieben ' . $n . ' Aufgaben offen'), 'text' => 'Im Verlauf steht, welche', 'marke' => 'nicht erledigt', 'stufe' => 'warn', 'zahl' => 0,
                 'link' => self::u('/verlauf', ['tage' => 7]) . '#versaeumt'];
         }
         if (self::$r['bestellen'] && ($n = Bestellung::anzahlOffen()) > 0) {

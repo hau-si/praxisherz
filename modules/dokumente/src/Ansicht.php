@@ -13,7 +13,7 @@ class Ansicht {
     public static string $csrf = '';
     public static string $login = '';
 
-    public const MELDUNGEN = ['gespeichert' => 'Gespeichert.', 'vorgelegt' => 'Vorgelegt.', 'vorgelegt-ablage' => 'Vorgelegt und in die T2med-Akte gelegt.', 'vorgelegt-patient' => 'Vorgelegt, aber noch nicht in der Akte: Der Patient fehlt oder ist nicht bestätigt.',
+    public const MELDUNGEN = ['gespeichert' => 'Gespeichert.', 'absender' => 'Absender übernommen.', 'absender-neu' => 'Der Absender kommt ins Verzeichnis. Beim nächsten Mal erkennt Praxisherz ihn.', 'vorgelegt' => 'Vorgelegt.', 'vorgelegt-ablage' => 'Vorgelegt und in die T2med-Akte gelegt.', 'vorgelegt-patient' => 'Vorgelegt, aber noch nicht in der Akte: Der Patient fehlt oder ist nicht bestätigt.',
         'vorgelegt-fehler' => 'Vorgelegt, aber die Ablage in T2med hat nicht geklappt. Der Grund steht am Dokument.', 'vidiert' => 'Vidiert.', 'vidiert-aufgabe' => 'Vidiert, die Aufgabe steht an der Anmeldung.', 'vidiert-abgelegt-aufgabe' => 'Vidiert und in die T2med-Akte gelegt. Die Aufgabe steht an der Anmeldung.', 'zurueck' => 'Die Vorlage ist zurückgeholt.', 'uebernahme-zurueck' => 'Rückgängig gemacht.', 'erledigt' => 'Erledigt.',
         'geoeffnet' => 'Das Dokument ist wieder offen.', 'papierkorb' => 'In den Papierkorb gelegt. Dort bleibt es 7 Tage.', 'wieder' => 'Wiederhergestellt.', 'geloescht' => 'Endgültig gelöscht.',
         'aufgabe' => 'Aufgabe angelegt.', 'akte-nochmal' => 'Erneut an T2med geschickt. Bitte dort nachsehen.', 'aufgabe-geplant' => 'Aufgabe angelegt – sie erscheint erst am Tag der Fälligkeit unter „Aufgaben“.', 'foto' => 'Das Foto liegt im Posteingang und wird jetzt aufbereitet.', 'aufgabe-ok' => 'Aufgabe geändert.', 'gedreht' => 'Seite gedreht.', 'seite-weg' => 'Seite entfernt.', 'abgelegt' => 'Das Dokument liegt in der T2med-Akte.', 'akte-teil' => 'Vermerkt. Der Rest fehlt noch in der Akte: bitte den Knopf oben drücken.', 'akte-text' => 'Text für die Akte gespeichert.', 'telefonat' => 'Telefonat vermerkt. Notiz bitte rechts eintragen.', 'telefonat-notiz' => 'Notiz zum Telefonat gespeichert.',
@@ -590,12 +590,34 @@ class Ansicht {
         return $o === '' ? '' : '<div class="dk-hinweise">' . $o . '</div>';
     }
 
+    /**
+     * Absender und Verzeichnis der Praxis, ein Klick: Vorschlag bei Scans (nur bei genau einem Treffer) oder einen unbekannten Absender eintragen. Offen zu sehen nur,
+     * wo etwas zu tun ist – bei Briefen von Einrichtungen; sonst steht der Weg unter „Angaben“.
+     */
+    private static function absenderZeile(array $d): string {
+        $id = (int)$d['id'];
+        if ($d['status'] === 'erledigt') return '';
+        if ($v = Wissen::vorschlag($d)) {
+            return '<div class="dk-absender">' . self::ico('adressbuch') . '<span>' . ($v['woher'] === 'verzeichnis' ? 'Absender laut Verzeichnis: ' : 'Absender wie beim letzten Mal: ') . '<strong>' . dk_h($v['absender']) . '</strong></span>'
+                . self::form('absender-nehmen', $id, '<input type="hidden" name="absender" value="' . dk_h($v['absender']) . '"><button class="small secondary">Übernehmen</button>', 'inline') . '</div>';
+        }
+        $stand = isset(Wissen::SYMBOL[$d['art']]) ? Wissen::neuerAbsender($d) : 'nein';
+        if ($stand === 'gemeldet') return '<div class="dk-absender">' . self::ico('haken') . '<span><strong>' . dk_h((string)$d['absender']) . '</strong> wird ins Verzeichnis eingetragen.</span></div>';
+        if ($stand !== '') return '';
+        return '<div class="dk-absender">' . self::ico('adressbuch') . '<span><strong>' . dk_h((string)$d['absender']) . '</strong> steht noch nicht im Verzeichnis.<small>' . dk_h(self::absenderAdresse($d)) . '</small></span>'
+            . self::form('absender-verzeichnis', $id, '<button class="small secondary" title="Legt die Einrichtung mit dieser Nummer oder Adresse an. Beim nächsten Mal erkennt Praxisherz sie daran.">Ins Verzeichnis</button>', 'inline') . '</div>';
+    }
+
+    /** Faxnummer oder Adresse, mit der ein neuer Absender ins Verzeichnis kommt: sichtbar, damit niemand einen Faxdienst als Klinik einträgt. */
+    private static function absenderAdresse(array $d): string { return $d['quelle'] === 'fax' ? 'Fax ' . Faxen::anzeige(Faxen::nummer((string)$d['herkunft'])) : Faxen::adresse((string)$d['herkunft']); }
+
     /** Rechts: Zusammenfassung (direkt änderbar), Angaben, Bearbeitung (offen), Aufgaben, Text für die Akte, frühere Dokumente. Leeres entfällt. */
     protected static function seitenleiste(array $d, array $personen, \PraxisherzModul $k, string $modus): string {
         $id = (int)$d['id'];
         $mfa = self::$r['eingang'];
         $status = (string)$d['status'];
         $o = '<aside class="dk-rechts">' . self::zusammenfassung($d) . self::telefonatKarte($d);
+        $o .= $absender = $mfa && !in_array($status, ['neu', 'lesen', 'papierkorb'], true) ? self::absenderZeile($d) : '';
 
         // Angaben: zugeklappt mit Kurzinfo (offen, solange noch nichts erfasst ist)
         $unsicher = $status !== 'papierkorb' ? Dokumente::unsicher($d) : [];
@@ -603,11 +625,12 @@ class Ansicht {
         $leer = $d['art'] === '' && $d['absender'] === '' && $d['zusammenfassung'] === '' && $status !== 'lesen';
         $o .= '<details class="dk-fold" data-dk-angaben' . ($leer && $mfa && $status !== 'papierkorb' ? ' open' : '') . '><summary><h3>Angaben' . (array_intersect(['absender', 'datum'], $unsicher) ? ' <span class="tag warn">bitte prüfen</span>' : '') . '</h3><span class="dk-foldinfo">' . dk_h(implode(' · ', array_filter([Dokumente::ARTEN[$d['art']] ?? '', Dokumente::datumText((string)$d['datum'])]))) . '</span></summary>';
         $o .= '<dl class="dk-dl"><dt>Art</dt><dd>' . dk_h(Dokumente::ARTEN[$d['art']] ?? '–') . '</dd><dt>Absender</dt><dd>' . dk_h($d['absender'] !== '' ? $d['absender'] : '–') . $frag('absender') . '</dd><dt>Datum</dt><dd>' . dk_h(Dokumente::datumText((string)$d['datum']) ?: '–') . $frag('datum') . '</dd></dl>';
-        if ($d['herkunft'] !== '') $o .= '<p class="dk-klein">Eingegangen von ' . dk_h((string)$d['herkunft']) . '</p>';
+        if ($d['herkunft'] !== '') $o .= '<p class="dk-klein">Eingegangen von ' . dk_h((string)$d['herkunft']) . '</p>'
+            . ($mfa && $absender === '' && $status !== 'papierkorb' && Wissen::neuerAbsender($d) === '' ? self::form('absender-verzeichnis', $id, '<button class="dk-link" title="Legt „' . dk_h((string)$d['absender']) . '“ mit dieser Adresse als feste Einrichtung im Verzeichnis der Praxis an. Nur für Einrichtungen, nicht für Patienten.">Als Einrichtung ins Verzeichnis</button>', 'inline') : '');
         if ($mfa && $status !== 'papierkorb') {
             $arten = '';
             foreach (Dokumente::ARTEN as $a => $text) $arten .= '<option value="' . $a . '"' . ($d['art'] === $a || ($d['art'] === '' && $a === 'sonstiges') ? ' selected' : '') . '>' . dk_h($text) . '</option>';
-            $o .= self::form('angaben', $id, '<label class="dk-feld"><span>Art</span><select name="art">' . $arten . '</select></label>' . self::feld('Absender', 'absender', (string)$d['absender'], 'maxlength="120"')
+            $o .= self::form('angaben', $id, '<label class="dk-feld"><span>Art</span><select name="art">' . $arten . '</select></label>' . self::feld('Absender', 'absender', (string)$d['absender'], 'maxlength="120" list="dk-absender" autocomplete="off" data-dk-absender="' . dk_h(self::u('/absender')) . '"') . '<datalist id="dk-absender"></datalist>'
                 . self::feld('Kurzname für die Benennung (Fachrichtung, Ort oder Name)', 'kurz', (string)$d['kurz'], 'maxlength="40" placeholder="z. B. Neurologie"')
                 . '<div class="dk-zwei">' . self::feld('Datum des Dokuments', 'datum', (string)$d['datum'] !== '' ? (string)$d['datum'] : date('Y-m-d'), 'type="date" min="1900-01-01" max="' . date('Y-m-d', time() + 86400) . '" title="h = heute, g = gestern, m = morgen, + und − = einen Tag weiter bzw. zurück"') . self::feld('Betreff', 'betreff', (string)$d['betreff'], 'maxlength="' . Dokumente::BETREFF_MAX . '"') . '</div>'
                 . '<label class="dk-haken"><input type="checkbox" name="dringend" value="1"' . ((int)$d['dringend'] ? ' checked' : '') . '> Dringend</label>'
@@ -705,7 +728,7 @@ class Ansicht {
             } elseif (($fehlt = Akte::hinweis($k)) !== null) { $grund = self::fehlt($fehlt['text'], $fehlt['link'], $fehlt['knopf']); $leise = ' leise'; }       // in Praxen ohne Freischaltung an jedem Dokument
             $aerzte = '<option value="">Alle Ärztinnen und Ärzte</option>';
             $liste = Dokumente::aerzte($personen);
-            foreach ($liste as $p) $aerzte .= '<option value="' . dk_h($p['login']) . '">' . dk_h($p['name']) . '</option>';
+            foreach ($liste as $p) $aerzte .= '<option value="' . dk_h($p['login']) . '">' . dk_h($p['name'] . Vertretung::zusatz((string)$p['login'], $liste)) . '</option>';
             $o .= $auf('arzt', 'An Arzt', ($liste ? '' : '<p class="dk-klein">' . self::fehlt('Noch darf niemand Dokumente vidieren.', '/verwaltung/gruppen', 'Recht vergeben') . '</p>') . self::form('an-arzt', $id, '<label class="dk-feld"><span>An</span><select name="arzt">' . $aerzte . '</select></label>'
                 . '<label class="dk-feld"><span>Frage oder Hinweis (freiwillig)</span><input name="frage" maxlength="300" placeholder="z. B. Termin vorziehen?"></label><button class="button primary">Vorlegen</button>'));
             $erledigtFrage = Dokumente::dringendOffen($d) ? 'Noch nicht ärztlich gesehen. Trotzdem?' : (Dokumente::aufgabeOffen($id) ? 'Aufgabe noch offen. Trotzdem?' : '');
@@ -742,8 +765,8 @@ class Ansicht {
         // fehlt sie, führt der Knopf zum Eintrag (oder zu einem neuen, mit Name und Faxnummer vorbelegt).
         $telefon = isset($k->menue()['apps']['/telefon/']) && $status !== 'papierkorb';
         $faxnr = $d['quelle'] === 'fax' && preg_match('/^\+?[0-9]{5,20}$/D', (string)$d['herkunft']) ? (string)$d['herkunft'] : '';
-        if ($faxnr !== '' && $status !== 'papierkorb') {
-            $kontakt = Faxen::zurFaxnummer($faxnr);
+        $kontakt = $status !== 'papierkorb' ? Wissen::einrichtung($d) : null;
+        if (($faxnr !== '' || $kontakt) && $status !== 'papierkorb') {
             $tel = (string)($kontakt['telefon'] ?? '');
             if ($tel !== '' && $telefon) {
                 $weiter[] = self::anrufKnopf(Faxen::anzeige($tel), (string)$kontakt['name'], 'Absender anrufen', $id);
@@ -751,7 +774,7 @@ class Ansicht {
                 // Die Telefonnummer steht im Verzeichnis der Praxis: beim Eintrag bzw. Bereich, sonst ein neuer Eintrag mit Name und Faxnummer
                 $adresse = FaxAnsicht::ZENTRAL . '?' . http_build_query($kontakt ? ['art' => 'fest', 'id' => $kontakt['rid']] + ($kontakt['pos'] > 0 ? ['b' => $kontakt['bid']] : [])
                     : ['art' => 'fest', 'neu' => 1, 'name' => mb_substr(trim((string)($d['absender'] ?? '')), 0, 80), 'fax' => Faxen::anzeige(Faxen::nummer($faxnr))]);
-                $weiter[] = '<a href="' . dk_h($adresse) . '" title="Zum Anrufen fehlt eine Telefonnummer: Die Faxnummer des Absenders (' . dk_h($faxnr) . ') wird nicht gewählt. Hier im Verzeichnis eine Telefonnummer eintragen.">'
+                $weiter[] = '<a href="' . dk_h($adresse) . '" title="Zum Anrufen fehlt eine Telefonnummer' . ($faxnr !== '' ? ': Die Faxnummer des Absenders (' . dk_h($faxnr) . ') wird nicht gewählt' : '') . '. Hier im Verzeichnis eine Telefonnummer eintragen.">'
                     . self::ico('anruf') . 'Telefonnummer des Absenders hinterlegen</a>';
             }
         }
@@ -1154,26 +1177,20 @@ class Ansicht {
         } elseif (count($regeln) < Wissen::REGELN_MAX) $o .= '<p><a class="button secondary mit-icon" href="' . dk_h(self::u('/einstellungen', ['regel' => 'neu'])) . '#regeln">' . self::ico('plus') . 'Regel hinzufügen</a></p>';
         $n = Wissen::gelerntZahl();
         return $o . '<h3>Absender lernen</h3><p>Korrigieren Sie bei einem Fax, einer E-Mail oder einer KIM-Nachricht Art, Absender oder Kurzname, merkt sich Praxisherz das für diese Nummer oder Adresse und setzt es beim nächsten Dokument von dort gleich richtig ein. '
-            . 'Gemerkt wird nur die Zuordnung, nie etwas über Patienten.</p>'
+            . 'Bei einem Scan gibt es keine Nummer: Dort schlägt Praxisherz den Absender vor, wenn die KI ihn wieder genauso liest. Steht der Absender im Verzeichnis der Praxis, geht das Verzeichnis vor. Gemerkt wird nur die Zuordnung, nie etwas über Patienten.</p>'
             . self::einstForm('lernen', self::haken('lernen', 'Aus Korrekturen lernen', Wissen::lernenAn()) . '<p class="dk-klein">Bisher gelernt: ' . $n . ($n === 1 ? ' Absender.' : ' Absender.') . '</p>'
                 . ($n > 0 ? self::haken('vergessen', 'Alles Gelernte vergessen', false) : '') . '<button class="button secondary">Speichern</button>') . '</div></details>';
     }
 
-    /** Einstellungen → Vertretung: wer wen vertritt, wenn das Modul Personal jemanden als abwesend meldet. */
+    /** Einstellungen → Vertretung: nur ansehen; eingetragen wird sie einmal für Briefe und Rückfragen in der Basis. */
     private static function vertretung(array $personen, \PraxisherzModul $k): string {
-        $aerzte = Dokumente::aerzte($personen);
-        $o = '<details class="fold" id="vertretung" data-symbol="arzt"><summary><h2>Vertretung beim Vidieren</h2></summary><div class="fold-body"><p>Ist die Ärztin oder der Arzt abwesend, dem ein Dokument vorgelegt wurde, sieht es die Vertretung unter „Zu vidieren“. Ohne Eintrag sehen es alle mit dem Recht „vidieren“. '
-            . 'Wer abwesend ist, kommt aus dem Urlaubsplan des Moduls Personal (genehmigte ganze Tage; übermittelt wird nur, wer fehlt, nie der Grund).</p>'
-            . '<p class="dk-klein">' . (Vertretung::bereit() ? 'Das Modul Personal meldet die Abwesenheiten.' . (Vertretung::abwesend() ? ' Heute abwesend: ' . count(Vertretung::abwesend()) . '.' : '') : 'Das Modul Personal meldet noch keine Abwesenheiten (nicht installiert oder noch nicht aktualisiert). Bis dahin wirkt die Vertretung nicht.' . (in_array('personal', array_values($k->menue()['ids'] ?? []), true) ? '' : ' ' . $k->ziel('modul', 'personal', 'Personal installieren'))) . '</p>';
-        if (count($aerzte) < 2) return $o . '<p class="dk-klein">Dafür braucht es mindestens zwei Personen mit dem Recht „vidieren“. ' . $k->ziel('benutzer') . '</p></div></details>';
-        $plan = Vertretung::plan();
-        $felder = '';
-        foreach ($aerzte as $a) {
-            $wahl = '<option value="">Alle Ärztinnen und Ärzte</option>';
-            foreach ($aerzte as $b) if ($b['login'] !== $a['login']) $wahl .= '<option value="' . dk_h($b['login']) . '"' . (($plan[$a['login']] ?? '') === $b['login'] ? ' selected' : '') . '>' . dk_h($b['name']) . '</option>';
-            $felder .= '<label class="dk-feld"><span>' . dk_h($a['name']) . ' wird vertreten von</span><select name="v[' . dk_h($a['login']) . ']">' . $wahl . '</select></label>';
-        }
-        return $o . self::einstForm('vertretung', '<div class="dk-drei">' . $felder . '</div><button class="button secondary">Speichern</button>') . '</div></details>';
+        $namen = array_column($personen, 'name', 'login');
+        $zeilen = '';
+        foreach (Vertretung::plan() as $wer => $v) if (isset($namen[$wer], $namen[$v])) $zeilen .= '<li>' . dk_h($namen[$wer] . ' wird vertreten von ' . $namen[$v]) . '</li>';
+        return '<details class="fold" id="vertretung" data-symbol="arzt"><summary><h2>Vertretung beim Vidieren</h2></summary><div class="fold-body"><p>Fehlt die Ärztin oder der Arzt, dem ein Dokument vorgelegt wurde, sieht es die Vertretung unter „Zu vidieren“, ohne Eintrag alle.</p>'
+            . ($zeilen !== '' ? '<ul>' . $zeilen . '</ul>' : '<p class="muted leerstand">Noch keine Vertretung eingetragen.</p>') . '<p>Eingetragen wird sie einmal für Briefe und Rückfragen: ' . $k->ziel('vertretung') . '</p>'
+            . '<p class="dk-klein">' . (Vertretung::bereit() ? 'Das Modul Personal meldet, wer fehlt.' . (Vertretung::abwesend() ? ' Heute abwesend: ' . count(Vertretung::abwesend()) . '.' : '')
+                : 'Wer fehlt, meldet das Modul Personal. Es hat noch nichts gemeldet; bis dahin wirkt die Vertretung nicht.' . (in_array('personal', array_values($k->menue()['ids'] ?? []), true) ? '' : ' ' . $k->ziel('modul', 'personal'))) . '</p></div></details>';
     }
 
     /** Einstellungen → Auswertung: Zahlen der letzten 30 Tage, nie Namen oder Inhalte. */

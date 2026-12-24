@@ -138,6 +138,37 @@ final class Faxen {
         return null;
     }
 
+    /** Weg aus dem Verzeichnis als Absender: rid, bid, name (wie in kontakte()), benennung, telefon. */
+    public static function alsAbsender(array $z): array {
+        return ['rid' => (int)$z['rid'], 'bid' => (int)$z['bid'], 'pos' => (int)($z['pos'] ?? 0), 'name' => trim((string)$z['name'] . ((string)($z['bereich'] ?? '') !== '' ? ' · ' . $z['bereich'] : '')),
+            'benennung' => (string)($z['benennung'] ?? ''), 'telefon' => self::nummer((string)($z['telefon'] ?? '')), 'einrichtung' => (string)$z['name']];
+    }
+
+    /**
+     * Die eine Einrichtung zu gefundenen Wegen: genau ein Weg = dieser Bereich, mehrere Wege derselben Einrichtung = die Einrichtung selbst, verschiedene
+     * Einrichtungen = null (nie raten). @param list<array> $wege
+     */
+    public static function eindeutig(array $wege): ?array {
+        $wege = array_values(array_column($wege, null, 'bid'));
+        if (!$wege || count(array_unique(array_column($wege, 'rid'))) > 1) return null;
+        if (count($wege) === 1) return self::alsAbsender($wege[0]);
+        foreach ($wege as $w) if ((int)($w['pos'] ?? 0) === 0) return self::alsAbsender($w);
+        return ['bereich' => '', 'benennung' => (string)($wege[0]['kurz'] ?? '')] + self::alsAbsender(['bereich' => ''] + $wege[0]);
+    }
+
+    /** E-Mail-Adresse aus „Name <adresse>“ oder der bloßen Adresse, klein; '' = keine. */
+    public static function adresse(string $roh): string {
+        $a = mb_strtolower(trim(preg_match('/<([^<>]+)>/', $roh, $m) ? $m[1] : $roh));
+        return filter_var($a, FILTER_VALIDATE_EMAIL) !== false ? $a : '';
+    }
+
+    /** Einrichtung des Verzeichnisses zu einer E-Mail- oder KIM-Adresse; null = unbekannt oder nicht eindeutig. Patienten kommen hier nie vor (nur feste Einträge). */
+    public static function zurAdresse(string $roh): ?array {
+        $a = self::adresse($roh);
+        if ($a === '') return null;
+        return self::eindeutig(array_filter(self::zentralWege() ?? [], static fn(array $z): bool => mb_strtolower((string)($z['email'] ?? '')) === $a || mb_strtolower((string)($z['kim'] ?? '')) === $a));
+    }
+
     // ---- Heim des Patienten: Faxempfänger vorwählen (nie von selbst senden) -------------------------------------------
     /** Tests: Ersatz für das Verzeichnis (Patient → Verzeichnis::heimVon oder null). */
     public static ?\Closure $heim = null;

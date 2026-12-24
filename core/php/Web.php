@@ -1483,6 +1483,7 @@ final class Web {
         $alle = $this->modules->wantsAllPersons($module);
         $fehlt = StartSeite::ganztagsWeg();   // nur, dass jemand heute fehlt – nie warum
         $kontakt = $this->modules->wantsContacts($module);   // nur dann E-Mail und Handynummer
+        $vertreten = isset(ArztVertretung::BEREICHE[$module]) ? (new ArztVertretung($this->db, $this->users, $this->modules))->logins() : [];   // nur Dokumente und Telefon
         foreach ($this->db->query('SELECT id,login,display FROM users WHERE active=1 ORDER BY login')->fetchAll() as $u) {
             $a = $this->users->access((int)$u['id'])[$module] ?? null;
             if (!$a && $alle) $a = ['admin' => false, 'rights' => []];
@@ -1491,6 +1492,7 @@ final class Web {
                 'a' => $a['admin'], 'r' => $a['rights']];
             $p['f'] = $this->users->farbe((int)$u['id']);
             if (in_array($u['login'], $fehlt, true)) $p['x'] = true;
+            if (isset($vertreten[$u['login']])) $p['v'] = $vertreten[$u['login']];
             if ($kontakt) $p += ['e' => $this->users->email((int)$u['id']), 'm' => $this->users->handy((int)$u['id'])];
             $out[] = $p;
             if (count($out) >= 200) break;
@@ -2850,6 +2852,7 @@ final class Web {
         if ($r->path === '/verwaltung/benutzer') return $get ? $this->userList() : $this->userCreate($r, $admin);
         if ($r->path === '/verwaltung/benutzer/neu' && $get) return $this->userNew();
         if ($r->path === '/verwaltung/gruppen') return $get ? $this->groupsPage() : $this->groupsAction($r, $admin);
+        if ($r->path === '/verwaltung/vertretung') return $this->vertretungPage($r, $get, $admin);
         if (preg_match('#^/verwaltung/benutzer/(\d{1,9})(/link|/loeschen)?$#D', $r->path, $m)) {
             $id = (int)$m[1];
             $action = $m[2] ?? '';
@@ -2908,8 +2911,30 @@ final class Web {
     }
 
     /** Knöpfe oben rechts auf „Benutzer und Gruppen“ und den Gruppenseiten. */
-    private static function benutzerWerkzeuge(bool $gruppen = false): string {
-        return V::reiter('/verwaltung/benutzer', 'Benutzer', 'person', !$gruppen) . V::reiter('/verwaltung/gruppen', 'Gruppen', 'team', $gruppen);
+    private static function benutzerWerkzeuge(string $an = ''): string {
+        return V::reiter('/verwaltung/benutzer', 'Benutzer', 'person', $an === '') . V::reiter('/verwaltung/gruppen', 'Gruppen', 'team', $an === 'gruppen')
+            . V::reiter('/verwaltung/vertretung', 'Vertretung', 'arzt', $an === 'vertretung');
+    }
+
+    /** Ärztliche Vertretung für Briefe (Dokumente) und Rückfragen (Telefon) an einer Stelle. */
+    private function vertretungPage(Request $r, bool $get, string $admin): Response {
+        $v = new ArztVertretung($this->db, $this->users, $this->modules);
+        $fehler = null;
+        $eingabe = null;
+        if (!$get) {
+            $eingabe = is_array($r->post['v'] ?? null) ? array_slice($r->post['v'], 0, 200, true) : [];
+            try {
+                $v->speichern($eingabe);
+                $this->audit->write($admin, 'vertretung-geaendert');
+                $this->personenNeu();
+                $this->flash('Vertretung gespeichert.');
+                return Response::redirect('/verwaltung/vertretung');
+            } catch (Problem $e) {
+                $fehler = $e->getMessage();
+            }
+        }
+        return Response::html(V::page('Ärztliche Vertretung', $v->seite((string)$this->session['csrf'], isset($this->modules->all()['personal']), $fehler, $eingabe), $this->nav(), $this->config->practice, 'Benutzer und Gruppen',
+            ['werkzeuge' => self::benutzerWerkzeuge('vertretung')]), $fehler ? 422 : 200);
     }
 
     /** Rundes grünes „+“ im Kopf einer Karte oder Liste (docs/MODUL-GESTALTUNG.md: „Neu“). */
@@ -3097,7 +3122,7 @@ final class Web {
                 . V::input('name', 'Name der Gruppe', 'text', '', 'maxlength="30" required') . $this->groupBoxes('', ['admin' => [], 'rechte' => []]) . '<button>Anlegen</button></form></section>';
         }
         $titel = $neu ? 'Neue Gruppe' : ($nur !== null ? 'Gruppe ' . $nur : 'Gruppen');
-        return Response::html(V::page($titel, $body, $this->nav(), $this->config->practice, 'Benutzer und Gruppen', ['werkzeuge' => self::benutzerWerkzeuge(true) . ($neu ? '' : self::plus('/verwaltung/gruppen?neu=1', 'Gruppe hinzufügen'))]), $error ? 422 : 200);
+        return Response::html(V::page($titel, $body, $this->nav(), $this->config->practice, 'Benutzer und Gruppen', ['werkzeuge' => self::benutzerWerkzeuge('gruppen') . ($neu ? '' : self::plus('/verwaltung/gruppen?neu=1', 'Gruppe hinzufügen'))]), $error ? 422 : 200);
     }
 
     private function groupsAction(Request $r, string $admin): Response {

@@ -830,6 +830,16 @@ check(str_contains($o, '<span class="pe-dienst pe-d f1" title="7:30–13:00 · P
 check(count(array_filter(hinweise(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes')), fn($x) => $x['titel'] === 'Neuer Dienstplan')) === 0, 'angesehen: Hinweis weg');
 // Tausch: Anna bietet an, Ben übernimmt, die Praxisleitung bestätigt
 check(ort(aufruf($dir, $dp, 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'tausch-anbieten', 'dienst' => '1', 'notiz' => 'Termin <b>']))) === $dp . '&ok=tausch-an', 'zum Tausch angeboten');
+// ---- Sonderöffnung und stundenweise Schließung im Dienstplan ----
+$verbVor = (string)file_get_contents("$dir/verbindungen/personal.json");
+file_put_contents("$dir/verbindungen/personal.json", json_encode(['zeiten' => ['format' => 1, 'ereignisse' => [
+    ['id' => 's1', 'art' => 'sonder', 'titel' => 'Impfsamstag', 'von' => '2026-12-12', 'bis' => '2026-12-12', 'zeiten' => ['09:00-12:00'], 'stunden' => []],
+    ['id' => 'z2', 'art' => 'fortbildung', 'titel' => 'Teamfortbildung', 'von' => '2026-12-09', 'bis' => '2026-12-09', 'stunden' => ['14:00-18:00']]]]]));
+$vor = (int)db($dir)->query('SELECT COUNT(*) FROM dienste')->fetchColumn();
+$o = aufruf($dir, '/personal/dienstplan?woche=2026-12-07&zeit=2026-12-09', 'erika', '', 'admin');
+check(str_contains($o, '<span class="pe-dp-zu sonder">Sonderöffnung 9–12 Uhr</span>') && substr_count($o, '<span class="pe-dp-zu teil">Praxis zu 14–18 Uhr</span>') === 2 && str_contains($o, '12.12.'), 'Dienstplan zeigt Sonderöffnung (auch am Samstag) und geschlossene Stunden');
+check((int)db($dir)->query('SELECT COUNT(*) FROM dienste')->fetchColumn() === $vor && !str_contains($o, 'Teamfortbildung'), 'Dienste bleiben, wie sie sind');
+file_put_contents("$dir/verbindungen/personal.json", $verbVor);
 $tt = '/personal/dienstplan?ansicht=tausch';
 $o = aufruf($dir, $tt, 'ben', 'eigenes');
 check(str_contains($o, 'Dienst von Anna Muster') && str_contains($o, '„Termin &lt;b&gt;“') && str_contains($o, 'value="tausch-uebernehmen"') && str_contains($o, 'Tausch <span class="zaehler leise" title="angeboten">1</span>') && str_contains($o, 'wartet, bis jemand übernimmt'), 'Angebot für Kollegen');

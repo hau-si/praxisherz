@@ -364,6 +364,7 @@ table.tk-plan select.tk-planfenster { display: block; margin-top: 4px; font-size
 .tk-rg5 { grid-template-columns: 130px repeat(5, minmax(150px, 1fr)); }
 .tk-rg6 { grid-template-columns: 116px repeat(6, minmax(130px, 1fr)); }
 .tk-rg7 { grid-template-columns: 104px repeat(7, minmax(118px, 1fr)); gap: 6px; }
+.tk-rzu { display: block; }
 .tk-rtag { display: flex; justify-content: space-between; align-items: center; gap: 6px; position: relative; }
 .tk-rfenster { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; font-size: 14px; }
 .tk-rfenster .tag { align-self: flex-start; }

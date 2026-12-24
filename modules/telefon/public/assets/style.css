@@ -749,7 +749,6 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
 .tf-hand-gewaehlt { color: #315f53; }
 .tf-hand-knoepfe { display: flex; gap: 8px; margin-top: 6px; }
 .tf-hand-knoepfe > * { margin: 0; }
-.tf-vertretung { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
 @container (max-width: 520px) {
   .tf-aktionen .tf-akt-ende { margin-left: 0; display: contents; }
   .tf-hand .tf-reihe { grid-template-columns: minmax(0, 1fr); }

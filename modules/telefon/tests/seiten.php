@@ -698,7 +698,7 @@ check(str_contains($o, 'Kommentar gespeichert. Dieses') && preg_match('#Dieses A
     && str_contains($m[0], 'Wieder öffnen') && str_contains($o, '?bereich=erledigt" aria-current="page"'), 'von einer Kollegin erledigt: das eigene Anliegen bleibt stehen');
 check(str_contains(aufruf($dir, '/telefon/?bereich=neu&id=20200101_000000_000000', 'vorgaenge', 'benutzer', [], 0, $personen), 'Dieses Anliegen gibt es nicht mehr.'), 'gelöschtes Anliegen');
 $o = aufruf($dir, '/telefon/rueckfragen', 'vorgaenge', 'benutzer', ['aktion' => 'rueckfragen-speichern', 'praxisherz-csrf' => $csrf, 'kurz' => "Ja\nNein", 'v' => ['drbeispiel' => 'admin']], 0, $personen);
-check(str_contains($o, "Ja\nNein</textarea>") && !str_contains($o, 'name="v[') && !is_file("$dir/daten/vertretung.json"), 'Kurzantworten mit Recht „vorgaenge“, Vertretung nur Admins');
+check(str_contains($o, "Ja\nNein</textarea>") && !str_contains($o, 'name="v[') && str_contains($o, 'id="vertretung"'), 'Kurzantworten mit Recht „vorgaenge“, Vertretung nur zum Ansehen');
 aufruf($dir, '/telefon/rueckfragen', 'vorgaenge', 'benutzer', ['aktion' => 'rueckfragen-speichern', 'praxisherz-csrf' => $csrf, 'kurz' => ''], 0, $personen);
 // Einstellungen am Handy: ohne Admin bleibt die Leiste (nur erlaubte Punkte), kein Verweis auf eine gesperrte Übersicht
 $o = aufruf($dir, '/telefon/rueckfragen', 'vorgaenge,sprachmenue,rufgruppen');

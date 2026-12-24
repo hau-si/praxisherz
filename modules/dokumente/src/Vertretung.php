@@ -5,8 +5,8 @@ namespace PraxisherzDokumente;
 /**
  * Vertretung beim Vidieren: Ist die Ärztin oder der Arzt, dem ein Dokument vorgelegt wurde, heute abwesend, sieht es die Vertretung
  * unter „Zu vidieren“ und darf es vidieren. Wer abwesend ist, meldet das Modul Personal (Austauschordner dokumente_personal,
- * abwesend.json: je Tag nur Anmeldenamen, nie der Grund). Wer wen vertritt, steht unter Einstellungen → Vertretung beim Vidieren; ohne Eintrag
- * sehen es alle mit dem Recht „vidieren“.
+ * abwesend.json: je Tag nur Anmeldenamen, nie der Grund). Wer wen vertritt, steht an einer Stelle in der Basis (Einrichtung → Benutzer und Gruppen →
+ * Vertretung, auch für die Rückfragen im Telefon) und kommt mit der Personenliste; ohne Eintrag sehen es alle mit dem Recht „vidieren“.
  */
 final class Vertretung {
     public static string $austausch = '/var/spool/praxisherz/austausch/dokumente_personal';
@@ -14,6 +14,8 @@ final class Vertretung {
     public static ?string $heute = null;
     /** Anmeldenamen aller, die vidieren dürfen (setzt index.php); null = nicht geprüft. Eine Vertretung ohne Konto oder Recht zählt nicht – sonst sähe niemand die Vorlagen. @var list<string>|null */
     public static ?array $aerzte = null;
+    /** @var array<string,string> Anmeldename → Anmeldename der Vertretung (aus der Personenliste der Basis) */
+    private static array $plan = [];
     /** @var array<string,string>|null */
     private static ?array $weg = null;
 
@@ -46,23 +48,24 @@ final class Vertretung {
         return self::$weg;
     }
 
-    /** Wer vertritt wen: Anmeldename → Anmeldename der Vertretung. @return array<string,string> */
-    public static function plan(): array {
-        $p = json_decode(Speicher::wert('vertretung', '{}'), true);
-        return array_filter(is_array($p) ? $p : [], fn($v, $k) => is_string($k) && is_string($v) && $v !== '' && $v !== $k && (self::$aerzte === null || in_array($v, self::$aerzte, true)), ARRAY_FILTER_USE_BOTH);
+    /** Personenliste der Basis übernehmen (index.php): wer vidieren darf und wer wen vertritt. @param list<array> $personen */
+    public static function personen(array $personen): void {
+        self::$aerzte = array_map('strval', array_column(Dokumente::aerzte($personen), 'login'));
+        self::$plan = array_filter(array_column($personen, 'vertretung', 'login'), static fn($v): bool => is_string($v) && $v !== '');
     }
 
-    /** Formular der Einstellungen: v[<login>] = <login der Vertretung> oder leer. Beide müssen vidieren dürfen. */
-    public static function speichern(array $f, array $personen): void {
-        $aerzte = array_column(Dokumente::aerzte($personen), 'name', 'login');
-        $plan = [];
-        foreach ((array)($f['v'] ?? []) as $wer => $vertritt) {
-            if (!is_string($vertritt) || $vertritt === '') continue;
-            if (!isset($aerzte[(string)$wer]) || !isset($aerzte[$vertritt])) throw new \InvalidArgumentException('Vertreten können sich nur Personen mit dem Recht „vidieren“.');
-            if ((string)$wer === $vertritt) throw new \InvalidArgumentException('Niemand vertritt sich selbst.');
-            $plan[(string)$wer] = $vertritt;
-        }
-        Speicher::setzen('vertretung', (string)json_encode($plan ?: new \stdClass(), JSON_UNESCAPED_UNICODE));
+    /** Wer vertritt wen: Anmeldename → Anmeldename der Vertretung, nur wenn sie vidieren darf. @return array<string,string> */
+    public static function plan(): array {
+        return array_filter(self::$plan, static fn(string $v, string|int $k): bool => $v !== (string)$k && (self::$aerzte === null || in_array($v, self::$aerzte, true)), ARRAY_FILTER_USE_BOTH);
+    }
+
+    /** Zusatz hinter dem Namen in der Auswahl „An Arzt“: „ – fehlt heute, Vertretung Dr. …“; '' = da. Nie der Grund. @param list<array> $aerzte */
+    public static function zusatz(string $login, array $aerzte): string {
+        $weg = self::abwesend();
+        if (!isset($weg[$login])) return '';
+        $v = self::plan()[$login] ?? '';
+        $name = $v !== '' && !isset($weg[$v]) ? (string)(array_column($aerzte, 'name', 'login')[$v] ?? '') : '';
+        return ' – fehlt heute, ' . ($name !== '' ? 'Vertretung ' . $name : 'alle sehen das Dokument');
     }
 
     /** Abwesende, deren vorgelegte Dokumente $login heute sieht (eingetragene Vertretung; ohne Eintrag alle). @return list<string> */

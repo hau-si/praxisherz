@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 21;
+    public const VERSION = 22;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
     public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 'eintrag' => '1', 'kuerzel' => 'n',
@@ -252,6 +252,8 @@ final class Speicher {
             $pdo->exec('CREATE INDEX IF NOT EXISTS dokumente_geb ON dokumente (p_geb)');
             $pdo->exec("CREATE INDEX IF NOT EXISTS faxe_patient ON faxe (patient) WHERE patient != ''");
         }
+        // Absender, wie ihn die KI auf einem Scan gelesen hat: Schlüssel, unter dem sich Praxisherz eine Korrektur merkt (Wissen::lernen)
+        if ($v < 22) $pdo->exec("ALTER TABLE dokumente ADD COLUMN abs_ki TEXT NOT NULL DEFAULT ''");
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
     }

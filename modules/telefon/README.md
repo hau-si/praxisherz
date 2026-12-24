@@ -66,7 +66,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   Aufgaben erscheint unter „Mein Tag“ nur die Zahl mit Link hierher. Ruft der Patient vorher noch einmal vergeblich an, steht das Anliegen gleich wieder unter „Neu“.
 - **Rücksprache mit dem Arzt:** Ein Anliegen geht mit einer Frage an eine Ärztin oder einen Arzt (Knopf „Arzt fragen“, Reiter „Beim Arzt“, Hinweis in der Seitenleiste);
   die Antwort schickt es zurück zur Bearbeitung an die Person, die gefragt hat. Kurzantworten senden mit einem Tipp und lassen sich kurz zurücknehmen; die Texte stehen unter
-  Einstellungen → Anliegen → Rückfragen. Fehlt die gefragte Person heute (Modul Personal), sieht die dort eingetragene Vertretung die Frage, ohne Eintrag alle Ärztinnen und Ärzte.
+  Einstellungen → Anliegen → Rückfragen. Fehlt die gefragte Person heute (Modul Personal), sieht die Vertretung die Frage, ohne Eintrag alle Ärztinnen und Ärzte. Wer wen vertritt, steht einmal für Rückfragen und Briefe unter Einrichtung → Benutzer und Gruppen → Vertretung.
   Fehlt die Person, die gefragt hat, oder öffnet sie die Antwort zwei Stunden Sprechzeit lang nicht, steht die Antwort für alle unter „Neu“.
 - **Jemand fehlt:** „Carla fehlt heute: 2 Anliegen“ über der Liste übernimmt angefangene Anliegen mit einem Klick (braucht das Modul Personal mit Urlaub; ein Grund steht nie dabei).
 - **Patient in T2med:** Zu jedem Anliegen sucht das Modul im Telefonverzeichnis passende Patienten über Rückruf- und Anrufernummer (gemeinsame

@@ -34,6 +34,7 @@ final class Ziele {
         'signatur-mail' => ['Praxis → Texte und Signatur → E-Mail-Signatur', '/verwaltung/texte#signatur', 'texte', 'Signatur ändern'],
         'ortsvorwahl' => ['Praxis → Verzeichnis → Ortsvorwahl', '/verwaltung/patienten?ansicht=einstellungen#ortsvorwahl', 'patienten', 'Ortsvorwahl eintragen'],
         'benutzer' => ['Einrichtung → Benutzer und Gruppen', '/verwaltung/benutzer', 'admin', 'Rechte vergeben'],
+        'vertretung' => ['Einrichtung → Benutzer und Gruppen → Vertretung', '/verwaltung/vertretung', 'admin', 'Vertretung eintragen'],
         'drucker' => ['Einrichtung → Drucker', '/verwaltung/drucker', 'admin', 'Drucker öffnen'],
         'drucker-neu' => ['Einrichtung → Drucker → Drucker hinzufügen', '/verwaltung/drucker?neu=1#neu', 'admin', 'Drucker hinzufügen'],
         'drucker-wahl' => ['Einrichtung → Drucker → „Wofür welcher Drucker?“', '/verwaltung/drucker?bereich=zuordnung', 'admin', 'Drucker auswählen'],

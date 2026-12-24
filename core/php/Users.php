@@ -72,6 +72,7 @@ final class Users {
         if ((int)$user['admin'] === 1 && (int)$user['active'] === 1 && $this->activeAdmins() <= 1) throw new Problem('Der letzte Basis-Admin kann nicht gelöscht werden.', 409);
         $this->db->query('DELETE FROM users WHERE id=?', [$id]);
         $this->db->query('DELETE FROM settings WHERE key IN (?,?,?,?)', ['mail.adresse.' . $id, 'mail.offen.' . $id, 'handy.' . $id, 'farbe.' . $id]);
+        ArztVertretung::kontoWeg($this->db, $id);
     }
 
     // ---- E-Mail-Adresse (für den Link „Passwort vergessen“) -------------------------------------------------------

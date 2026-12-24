@@ -808,4 +808,32 @@ function test_bereitschaft_seiten(): void {
     Zeiten::$heute = null;
 }
 
+/** Paketfeld `zu`: Tage ohne Sprechzeit für Aufgaben (keine Aufgaben, wenn die Praxis zu ist). */
+function test_tage_ohne_sprechzeit(): void {
+    $env = new Env();
+    Zeiten::$heute = '2026-12-01';
+    $z = new Zeiten($env->db);
+    check(array_key_exists('zu', $z->paket()) && $z->paket()['zu'] === null, 'ohne Sprechzeiten: unbekannt, nicht „immer zu“');
+    $z->wocheSpeichern(array_fill_keys(['mo', 'di', 'do', 'fr'], '8-12'), []);
+    $z->feiertageSpeichern('BY', [], [], true, true);
+    $z->ereignisSpeichern(['art' => 'urlaub', 'titel' => 'Praxisurlaub', 'von' => '2026-12-28', 'bis' => '2026-12-30']);
+    $z->ereignisSpeichern(['art' => 'fortbildung', 'titel' => 'Fortbildung', 'von' => '2026-12-10', 'bis' => '2026-12-10', 'stunden' => '10-12']);
+    $z->ereignisSpeichern(['art' => 'sonder', 'titel' => 'Impfsamstag', 'von' => '2026-12-12', 'bis' => '2026-12-12', 'zeiten' => '9-12']);
+    $z->ereignisSpeichern(['art' => 'sonder', 'titel' => 'Dreikönig offen', 'von' => '2027-01-06', 'bis' => '2027-01-06', 'zeiten' => '9-12']);
+    $t = microtime(true);
+    $zu = $z->paket()['zu'];
+    $ms = (microtime(true) - $t) * 1000;
+    $tage = array_flip($zu['tage']);
+    check($zu['von'] === '2025-11-26' && $zu['bis'] === '2028-01-05', 'Zeitraum: ' . $zu['von'] . ' bis ' . $zu['bis']);
+    check(isset($tage['2026-12-02'], $tage['2026-12-05'], $tage['2026-12-06']), 'Mittwoch ohne Sprechzeit und Wochenende');
+    check(isset($tage['2026-12-25'], $tage['2026-12-28'], $tage['2026-12-29'], $tage['2027-01-01']), 'Feiertag und Praxisurlaub');
+    check(!isset($tage['2026-12-10']) && !isset($tage['2026-12-01']), 'stundenweise geschlossen und gewöhnlicher Tag: offen');
+    check(!isset($tage['2026-12-12']) && !isset($tage['2027-01-06']), 'Sonderöffnung am Samstag und am Feiertag: offen');
+    $stand = $z->paket()['stand'];
+    Zeiten::$heute = '2026-12-02';
+    check((new Zeiten($env->db))->paket()['stand'] === $stand, 'am nächsten Tag derselbe Stand: sonst übertrügen Homepage und Telefon jeden Tag');
+    check($ms < 400, 'Paket schnell genug: ' . round($ms) . ' ms');
+    Zeiten::$heute = null;
+}
+
 run_tests();

@@ -652,6 +652,18 @@ final class Zeiten {
         return self::abziehen($f, $zu);
     }
 
+    /** Den ganzen Tag keine Sprechzeit? Eine Sonderöffnung an einem Feiertag heißt: offen. */
+    private function zuAm(string $d): bool {
+        if ($this->offenAm($d)) return false;
+        $sonder = false;
+        foreach ($this->ereignisse() as $e) {
+            if ($d < $e['von'] || $d > $e['bis']) continue;
+            if ($e['art'] === 'sonder') $sonder = true;
+            elseif ($e['stunden'] === '') return true;
+        }
+        return !$sonder;
+    }
+
     /** „Montag, 04.01.2027“ bzw. bei stundenweiser Schließung „Freitag, 05.12.2026, ab 18:00 Uhr“: wann die Praxis danach wieder geöffnet hat. */
     public function wiederDa(array $e): string { return $this->amStueck(fn(): string => $this->wiederDaRechnen($e)); }
 
@@ -831,8 +843,16 @@ final class Zeiten {
             if ($z['bis'] >= $heute && isset($praxen[$v['praxis']])) $vertreten[] = ['von' => $z['von'], 'bis' => $z['bis'], 'praxis' => $praxen[$v['praxis']]['name']];
         }
         usort($vertreten, fn($a, $b) => [$a['von'], $a['praxis']] <=> [$b['von'], $b['praxis']]);
-        $d = ['format' => 1, 'praxis' => $praxisName, 'woche' => $woche, 'ereignisse' => $out, 'praxen' => $liste, 'dienste' => $dienste, 'notdienst' => $this->notdienst(), 'feiertage' => $feiertage, 'vertreten' => $vertreten, 'anfragen' => (new Vertretungsanfrage($this, $this->db))->fuerPaket()];
-        $d['stand'] = substr(hash('sha256', json_encode($d, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)), 0, 32);
+        // Tage ganz ohne Sprechzeit (Feiertag, ganztägige Schließung, freier Wochentag; Sonderöffnung = offen), auch vergangene: Aufgaben fallen dann aus.
+        // Ohne eingetragene Sprechzeiten null, sonst gälte jeder Tag als geschlossen.
+        $zu = null;
+        if (array_filter($woche['sprech'])) {
+            $zu = ['von' => self::plus($heute, -self::ZU_ZURUECK), 'bis' => self::plus($heute, self::ZU_VORAUS), 'tage' => []];
+            for ($t = $zu['von']; $t <= $zu['bis']; $t = self::plus($t, 1)) if ($this->zuAm($t)) $zu['tage'][] = $t;
+        }
+        $d = ['format' => 1, 'praxis' => $praxisName, 'woche' => $woche, 'ereignisse' => $out, 'praxen' => $liste, 'dienste' => $dienste, 'notdienst' => $this->notdienst(), 'feiertage' => $feiertage, 'vertreten' => $vertreten, 'zu' => $zu, 'anfragen' => (new Vertretungsanfrage($this, $this->db))->fuerPaket()];
+        // „zu“ wandert jeden Tag weiter: nicht in die Prüfsumme, sonst übertrügen Homepage und Telefon täglich ohne Änderung (Zeiten und Einträge stehen ja mit drin)
+        $d['stand'] = substr(hash('sha256', json_encode(['zu' => $zu !== null] + $d, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)), 0, 32);
         return $d;
     }
 
@@ -872,7 +892,10 @@ final class Zeiten {
     }
 
     /** Aufbau des Pakets: bei neuen Feldern oder Texten erhöhen, dann wird es nach dem Update beim ersten Aufruf von selbst neu verteilt. */
-    private const FASSUNG = '2';
+    private const FASSUNG = '3';
+    /** Feld „zu“ im Paket: so viele Tage zurück und voraus. */
+    private const ZU_ZURUECK = 370;
+    private const ZU_VORAUS = 400;
 
     /** Muss neu verteilt werden? (Änderung wartet, neue Fassung des Pakets nach einem Update oder seit dem letzten Verteilen ist ein Tag vergangen – vergangene Einträge fallen heraus.) */
     public function ausstehend(): bool {

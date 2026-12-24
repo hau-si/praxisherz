@@ -897,10 +897,23 @@ final class Dienst {
     /** @var array<string,true> beim letzten Übernehmen ausgelassene Tage, weil die Praxis geschlossen ist */
     private static array $zuTage = [];
 
-    /** Praxis an diesem Tag ganz geschlossen? '' = nein, sonst der Name des Feiertags bzw. „Praxis geschlossen“. */
+    /** Praxis an diesem Tag ganz geschlossen? '' = nein (auch bei einer Sonderöffnung am Feiertag), sonst der Name des Feiertags bzw. „Praxis geschlossen“. */
     public static function geschlossen(string $tag): string {
         $pt = Urlaub::praxistage();
-        return isset($pt['feiertag'][$tag]) ? ($pt['feiertag'][$tag] !== '' ? $pt['feiertag'][$tag] : 'Feiertag') : (isset($pt['zu'][$tag]) ? 'Praxis geschlossen' : '');
+        if (isset($pt['zu'][$tag])) return isset($pt['feiertag'][$tag]) && $pt['feiertag'][$tag] !== '' ? $pt['feiertag'][$tag] : 'Praxis geschlossen';
+        return isset($pt['feiertag'][$tag]) && !isset($pt['sonder'][$tag]) ? ($pt['feiertag'][$tag] !== '' ? $pt['feiertag'][$tag] : 'Feiertag') : '';
+    }
+
+    /**
+     * Was an diesem Tag anders ist als sonst: Schließung, Sonderöffnung oder geschlossene Stunden. Nur Anzeige – Dienste ändert Praxisherz deshalb nie.
+     * @return array{0:string,1:string} Art (zu | sonder | teil | '') und Text
+     */
+    public static function besonders(string $tag): array {
+        if (($zu = self::geschlossen($tag)) !== '') return ['zu', $zu];
+        $pt = Urlaub::praxistage();
+        $uhr = static fn(string $t): string => $t === '' ? '' : ' ' . $t . ' Uhr';
+        if (isset($pt['sonder'][$tag])) return ['sonder', 'Sonderöffnung' . $uhr($pt['sonder'][$tag]) . (isset($pt['teil'][$tag]) ? ', zu' . $uhr($pt['teil'][$tag]) : '')];
+        return isset($pt['teil'][$tag]) ? ['teil', 'Praxis zu' . $uhr($pt['teil'][$tag])] : ['', ''];
     }
 
     /** Meldung nach „Vorwoche kopieren“ bzw. „Musterwoche anwenden“: wie viele Dienste und welche Tage wegen Schließung frei blieben. */

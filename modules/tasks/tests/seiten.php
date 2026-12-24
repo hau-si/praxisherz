@@ -22,7 +22,7 @@ function aufruf(string $dir, string $uri, string $wer, string $rechte, string $r
     $code = '$_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; $_POST = ' . var_export($post ?? [], true) . ';'
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . "\n#ORT=" . ($GLOBALS["tk_ort"] ?? ""); });'
         . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $env = ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin', 'PRAXISHERZ_TASKS_WURZEL' => "$dir/austausch"];
+    $env = ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin', 'PRAXISHERZ_TASKS_WURZEL' => "$dir/austausch", 'PRAXISHERZ_TASKS_VERBINDUNGEN' => "$dir/verbindungen"];
     $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
@@ -779,4 +779,39 @@ $pdo->prepare("INSERT INTO erledigt (aufgabe, periode, login, name, kuerzel, zei
 $pdo->prepare('INSERT INTO wahl (login, datum, platz) VALUES (?, ?, 1), (?, ?, 1)')->execute(['ben', date('Y-m-d', time() - 402 * 86400), 'ben', date('Y-m-d', time() - 398 * 86400)]);
 check(str_contains($php('haken.php', 'update'), 'bereit'), 'Haken update');
 check($pdo->query("SELECT periode FROM erledigt WHERE periode IN ('alt', 'neu')")->fetchAll(PDO::FETCH_COLUMN) === ['neu'] && (int)$pdo->query("SELECT COUNT(*) FROM wahl WHERE datum < '" . date('Y-m-d', time() - 300 * 86400) . "'")->fetchColumn() === 1, 'Haken löscht nach genau diesen Fristen');
+
+// ---- Praxis zu: keine Aufgaben, kein Hinweis, keine Zahl (Wunsch des Nutzers 23.12.2026) ----
+$zahl = fn(string $o): int => array_sum(array_column(hinweise($o), 'zahl'));
+$vorher = $zahl(aufruf($dir, '/tasks/hinweise', 'erika', '', 'admin'));
+check($vorher > 0, 'an einem Praxistag gibt es Hinweise');
+$heute = date('Y-m-d');
+$wann = fn(int $n): string => date('Y-m-d', (int)strtotime("$heute 12:00 $n days"));
+$zu = function (?array $tage) use ($dir, $wann): void {
+    if (!is_dir("$dir/verbindungen")) mkdir("$dir/verbindungen");
+    file_put_contents("$dir/verbindungen/tasks.json", json_encode(['zeiten' => ['format' => 1, 'zu' => $tage === null ? null : ['von' => $wann(-370), 'bis' => $wann(400), 'tage' => $tage]]]));
+};
+db($dir)->prepare("INSERT INTO ablaeufe (titel, art, intervall, start, erstellt) VALUES ('Jahresputz', 'alle', 'jahr', ?, 0)")->execute([$heute]);
+db($dir)->exec("INSERT INTO ablauf_schritte (ablauf, titel, art) SELECT MAX(id), 'Termin festlegen', 'haken' FROM ablaeufe");
+$zeile = fn(): string => explode('</li>', explode('Jahresputz', explode('Meine Abläufe', aufruf($dir, '/tasks/ablaeufe', 'erika', '', 'admin'))[1] ?? '')[1] ?? '')[0];
+check(str_contains($zeile(), '>fällig<'), 'an einem Praxistag ist der Ablauf fällig: ' . $zeile());
+$zu([$heute, $wann(1)]);
+$o = aufruf($dir, '/tasks/', 'erika', '', 'admin');
+check(str_contains($o, '<h2>Heute ist die Praxis zu</h2>') && str_contains($o, 'Weiter geht es am ') && str_contains($o, date('d.m.', (int)strtotime($wann(2)))) && !str_contains($o, 'value="abhaken"') && !str_contains($o, 'Heute bin ich'), 'Mein Tag: kurzer Satz statt Aufgaben');
+check(!str_contains(explode('</header>', $o)[0], 'class="zaehler"'), 'keine Zahl in der Knopfleiste');
+check(hinweise(aufruf($dir, '/tasks/hinweise', 'erika', '', 'admin')) === [], 'kein Hinweis, keine Zahl am Menü');
+$t = json_decode(trim(explode("\n#CODE", aufruf($dir, '/tasks/hinweise?team=1', 'erika', '', 'admin'))[0]), true);
+check(($t['team'] ?? null) === [] && !isset($t['uebernehmen']), '„Team heute“ ohne Aufgaben');
+$o = aufruf($dir, '/tasks/team', 'erika', '', 'admin');
+check(str_contains($o, 'Heute ist die Praxis zu') && str_contains($o, 'id="pinnwand"') && !str_contains($o, 'value="abhaken"'), 'Team-Tafel: nur die Pinnwand');
+check(str_contains($zeile(), '>Praxis zu<') && !str_contains($zeile(), 'fällig'), 'Abläufe: an einem Schließtag nichts fällig: ' . $zeile());
+$zu(array_map(fn(int $w): string => $wann(7 * $w + 1), range(0, 9)));
+$o = aufruf($dir, '/tasks/raster?platz=1', 'erika', '', 'admin');
+check(substr_count($o, '>Praxis zu</small>') === 1, 'Wochenraster: Wochentag ohne Sprechzeit steht im Kopf');
+check(str_contains(aufruf($dir, '/tasks/aufgabe', 'erika', '', 'admin'), 'nur bei einer Sonderöffnung.</small>'), 'ebenso im Formular der Aufgabe');
+db($dir)->exec("DELETE FROM ablauf_schritte WHERE titel = 'Termin festlegen'");
+db($dir)->exec("DELETE FROM ablaeufe WHERE titel = 'Jahresputz'");
+$zu(null);
+check($zahl(aufruf($dir, '/tasks/hinweise', 'erika', '', 'admin')) === $vorher && !str_contains(aufruf($dir, '/tasks/', 'erika', '', 'admin'), 'Praxis zu'), 'ohne eingetragene Sprechzeiten wie bisher');
+unlink("$dir/verbindungen/tasks.json");
+check($zahl(aufruf($dir, '/tasks/hinweise', 'erika', '', 'admin')) === $vorher, 'ohne Paket der Basis wie bisher');
 echo "tasks seiten: in Ordnung\n";

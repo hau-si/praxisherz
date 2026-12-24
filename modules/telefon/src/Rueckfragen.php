@@ -7,7 +7,8 @@ namespace PraxisherzTelefon;
  * Antworten, die liegen bleiben.
  *  - Kurzantworten gelten für alle und stehen in <daten>/kurzantworten.json (nur die Vorlagen, keine Patientendaten).
  *  - Wer heute abwesend ist, meldet das Modul Personal (Austauschordner personal_telefon, abwesend.json: je Tag nur Anmeldenamen, nie der
- *    Grund). Fragen an Abwesende sieht die eingetragene Vertretung (<daten>/vertretung.json), ohne Eintrag alle mit dem Recht „ruecksprache“.
+ *    Grund). Fragen an Abwesende sieht die Vertretung, ohne Eintrag alle mit dem Recht „ruecksprache“. Wer wen vertritt, steht an einer Stelle in
+ *    der Basis (Einrichtung → Benutzer und Gruppen → Vertretung, auch für die Briefe in Dokumente) und kommt mit der Personenliste.
  *  - Fehlt die Person, die gefragt hat, oder öffnet sie die Antwort zwei Sprechstunden lang nicht, steht das Anliegen für alle unter „Neu“.
  */
 final class Rueckfragen {
@@ -21,7 +22,8 @@ final class Rueckfragen {
     public const RUECK_FRIST = 120;
 
     private static function kurzDatei(): string { return Anlage::$data . '/kurzantworten.json'; }
-    private static function planDatei(): string { return Anlage::$data . '/vertretung.json'; }
+    /** @var array<string,string> Anmeldename → Anmeldename der Vertretung (aus der Personenliste der Basis) */
+    private static array $plan = [];
 
     /** @return list<string> */
     public static function kurz(): array {
@@ -55,24 +57,15 @@ final class Rueckfragen {
         return $out;
     }
 
-    /** Wer vertritt wen: Anmeldename → Anmeldename der Vertretung. @return array<string,string> */
-    public static function plan(): array {
-        $p = json_decode((string)@file_get_contents(self::planDatei()), true);
-        return array_filter(is_array($p) ? $p : [], fn($v, $k) => is_string($k) && is_string($v) && $v !== '' && $v !== $k, ARRAY_FILTER_USE_BOTH);
+    /** Personenliste der Basis übernehmen (index.php). Eine Vertretung, die keine Rückfragen beantworten darf, zählt nicht – sonst sähe niemand die Frage. @param list<array> $personen */
+    public static function personen(array $personen): void {
+        $darf = array_column(Vorgaenge::aerzte($personen), 'login');
+        self::$plan = [];
+        foreach ($personen as $p) if (($v = (string)($p['vertretung'] ?? '')) !== '' && $v !== $p['login'] && in_array($v, $darf, true)) self::$plan[(string)$p['login']] = $v;
     }
 
-    /** Formular: v[<login>] = <login der Vertretung> oder leer; beide müssen Rückfragen beantworten dürfen. */
-    public static function planSpeichern(array $v, array $personen): void {
-        $aerzte = array_column(Vorgaenge::aerzte($personen), 'name', 'login');
-        $plan = [];
-        foreach ($v as $wer => $vertritt) {
-            if (!is_string($vertritt) || $vertritt === '') continue;
-            if (!isset($aerzte[(string)$wer]) || !isset($aerzte[$vertritt])) throw new \InvalidArgumentException('Vertreten können sich nur Personen, die Rückfragen beantworten dürfen.');
-            if ((string)$wer === $vertritt) throw new \InvalidArgumentException('Niemand vertritt sich selbst.');
-            $plan[(string)$wer] = $vertritt;
-        }
-        Anlage::atomar(self::planDatei(), (string)json_encode($plan ?: new \stdClass(), JSON_UNESCAPED_UNICODE), 0600);
-    }
+    /** Wer vertritt wen: Anmeldename → Anmeldename der Vertretung. @return array<string,string> */
+    public static function plan(): array { return self::$plan; }
 
     /** Anwesende Vertretung einer heute abwesenden Person ('' = anwesend, keine eingetragen oder die Vertretung fehlt selbst). */
     public static function vertretung(string $arzt): string {

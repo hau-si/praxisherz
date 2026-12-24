@@ -6,11 +6,12 @@ namespace PraxisherzDokumente;
  * Was der Posteingang ohne KI weiß und prüft:
  *  - Angaben aus einem eArztbrief (KIM), die das Dokument schon mitbringt (Spalte „vorgabe“),
  *  - Regeln der Praxis (Einstellungen → Regeln für Dokumente): „Fax von dieser Nummer ist immer …“,
- *  - gelernte Absender: Was die Anmeldung an einem Dokument korrigiert, gilt beim nächsten Dokument desselben Absenders,
+ *  - Absender aus dem Verzeichnis der Praxis: an Faxnummer, E-Mail- oder KIM-Adresse erkannt; bei Scans nur als Vorschlag und nur bei genau einem Treffer,
+ *  - gelernte Absender: Was die Anmeldung an einem Dokument korrigiert, gilt beim nächsten Dokument desselben Absenders (bei Scans als Vorschlag),
  *  - vermutlich doppelte Dokumente (gleicher Text auf anderem Weg),
  *  - passt der gewählte Patient zum Text?
  *  - Auswertung (Eingänge, Liegezeiten).
- * Rang beim Anwenden: eArztbrief vor Regel vor Gelerntem vor KI. Nichts davon geht an einen KI-Dienst.
+ * Rang beim Anwenden: eArztbrief vor Regel vor Verzeichnis vor Gelerntem vor KI. Nichts davon geht an einen KI-Dienst.
  */
 final class Wissen {
     public const REGELN_MAX = 30;
@@ -26,8 +27,40 @@ final class Wissen {
     // ---- Gelernte Absender -----------------------------------------------------------------------------------------
     public static function lernenAn(): bool { return Speicher::wert('lernen', '1') === '1'; }
 
-    /** Schlüssel des Absenders: Faxnummer bzw. E-Mail-/KIM-Adresse. Scans und Hochgeladenes haben keinen. */
+    /** Ohne Absenderangabe des Geräts: nur der Inhalt sagt, von wem das Dokument kommt. */
+    public const OHNE_ADRESSE = ['scan', 'upload', 'foto'];
+
+    /** Text für den Namensvergleich: klein, nur Buchstaben und Ziffern, einzelne Leerzeichen. */
+    private static function name(string $v): string { return trim((string)preg_replace('/[^\p{L}\p{N}]+/u', ' ', mb_strtolower($v))); }
+
+    /** Wörter, die in vielen Einrichtungen vorkommen und nichts unterscheiden. */
+    private const ALLGEMEIN = ['praxis', 'praxen', 'gemeinschaftspraxis', 'hausarztpraxis', 'facharztpraxis', 'arztpraxis', 'facharzt', 'fachärzte', 'klinik', 'kliniken', 'klinikum', 'krankenhaus', 'zentrum', 'medizinisches',
+        'versorgungszentrum', 'medizin', 'innere', 'abteilung', 'station', 'institut', 'labor', 'pflegeheim', 'seniorenheim', 'altenheim', 'pflegedienst', 'ambulanter', 'gmbh', 'ggmbh', 'dres', 'prof'];
+
+    /** Haben zwei Namen ein unterscheidendes Wort gemeinsam („Klinikum Musterort, Chirurgie“ und „Klinikum Musterort Innere“)? */
+    private static function verwandt(string $a, string $b): bool {
+        $w = static fn(string $x): array => array_filter(explode(' ', self::name($x)), static fn(string $y): bool => mb_strlen($y) >= 4 && !in_array($y, self::ALLGEMEIN, true));
+        return (bool)array_intersect($w($a), $w($b));
+    }
+
+    /** Ist $name der Patient des Dokuments oder ein Patient aus dem Verzeichnis? Dann nie als Absender merken und nie als Einrichtung anbieten. */
+    private static function istPatient(array $d, string $name): bool {
+        $n = ' ' . self::name($name) . ' ';
+        $nach = self::name((string)$d['p_nachname']);
+        $vor = self::name((string)$d['p_vorname']);
+        if ($nach !== '' && $vor !== '' && str_contains($n, " $nach ") && str_contains($n, " $vor ")) return true;
+        $n = trim((string)preg_replace('/ (?:herr|herrn|frau) /u', ' ', $n));
+        if (Faxen::$wege || !in_array(substr_count($n, ' '), [1, 2, 3], true)) return false;
+        $k = \PraxisherzPatienten::verzeichnis();
+        return $k !== null && (bool)$k::suchen($n, 1, 'patient');
+    }
+
+    /** Schlüssel des Absenders: Faxnummer bzw. E-Mail-/KIM-Adresse; bei Scans, Hochgeladenem und Fotos der Absender, wie ihn die KI gelesen hat. */
     public static function schluessel(array $d): string {
+        if (in_array($d['quelle'], self::OHNE_ADRESSE, true)) {
+            $n = self::name((string)($d['abs_ki'] ?? ''));
+            return mb_strlen($n) >= 5 ? 'scan:' . mb_substr($n, 0, 120) : '';
+        }
         $h = mb_strtolower(trim((string)$d['herkunft']));
         if (!in_array($d['quelle'], ['fax', 'email', 'kim'], true) || $h === '' || str_starts_with($h, 'unbekannt')) return '';
         return $d['quelle'] . ':' . mb_substr($h, 0, 120);
@@ -37,9 +70,16 @@ final class Wissen {
     public static function lernen(array $d, array $angaben): void {
         $s = self::schluessel($d);
         if ($s === '' || !self::lernenAn() || ($angaben['absender'] === '' && $angaben['kurz'] === '')) return;
+        // Scans haben den gelesenen Namen als Schlüssel: Schreibt der Patient selbst, wird nichts gemerkt (auch nicht, wenn das Verzeichnis gerade nicht lesbar ist)
+        try {
+            if (str_starts_with($s, 'scan:') && (self::istPatient($d, (string)$d['abs_ki']) || self::istPatient($d, $angaben['absender']))) return;
+        } catch (\Throwable) {
+            return;
+        }
         Speicher::pdo()->prepare('INSERT INTO absender_wissen (schluessel, art, kurz, absender, zeit) VALUES (?, ?, ?, ?, ?)
             ON CONFLICT (schluessel) DO UPDATE SET art = excluded.art, kurz = excluded.kurz, absender = excluded.absender, zeit = excluded.zeit')
-            ->execute([$s, $angaben['art'], $angaben['kurz'], $angaben['absender'], time()]);
+            // Bei Scans ohne die Art: Dasselbe Krankenhaus schickt Briefe und Laborberichte
+            ->execute([$s, str_starts_with($s, 'scan:') ? '' : $angaben['art'], $angaben['kurz'], $angaben['absender'], time()]);
     }
 
     public static function gelernt(array $d): ?array {
@@ -48,6 +88,141 @@ final class Wissen {
         $q = Speicher::pdo()->prepare('SELECT art, kurz, absender FROM absender_wissen WHERE schluessel = ?');
         $q->execute([$s]);
         return $q->fetch() ?: null;
+    }
+
+    // ---- Absender im Verzeichnis der Praxis ------------------------------------------------------------------------
+    /** Einrichtung, von der das Dokument sicher kommt (Faxnummer, KIM- oder E-Mail-Adresse des Absenders steht im Verzeichnis); null = unbekannt oder ohne Adresse. */
+    public static function einrichtung(array $d): ?array {
+        $h = (string)$d['herkunft'];
+        return match ((string)$d['quelle']) {
+            'fax' => Faxen::zurFaxnummer($h),
+            'email', 'kim', 'mail' => Faxen::zurAdresse($h),
+            default => null,
+        };
+    }
+
+    /**
+     * Vorschlag für den Absender eines Scans (nie von selbst übernommen): genau eine Einrichtung des Verzeichnisses, deren Name im gelesenen Absender steckt oder deren
+     * Fax-, Telefonnummer, E-Mail- oder KIM-Adresse im Briefkopf steht (weiter unten nur, wenn auch der gelesene Name dazu passt); sonst, was die Praxis bei demselben gelesenen Absender zuletzt eingetragen hat.
+     * null = nichts Eindeutiges, schon übernommen oder von Hand anders eingetragen.
+     * @return array{absender:string,kurz:string,bid:int,woher:string}|null
+     */
+    public static function vorschlag(array $d): ?array {
+        if (!in_array($d['quelle'], self::OHNE_ADRESSE, true) || ($d['absender'] !== '' && $d['absender'] !== ($d['abs_ki'] ?? ''))) return null;
+        $v = null;
+        $g = self::gelernt($d);
+        if ($g && $d['absender'] !== '' && $g['absender'] === $d['absender'] && $g['kurz'] === $d['kurz']) return null;      // jemand hat es genau so gespeichert: nicht weiter fragen
+        $c = self::imText($d);
+        if ($c) $v = ['absender' => mb_substr((string)$c['name'], 0, 120), 'kurz' => mb_substr((string)$c['benennung'], 0, 40), 'bid' => (int)$c['bid'], 'woher' => 'verzeichnis'];
+        elseif ($g) $v = ['absender' => (string)$g['absender'], 'kurz' => (string)$g['kurz'], 'bid' => 0, 'woher' => 'gelernt'];
+        if (!$v || $v['absender'] === '' || ($v['absender'] === $d['absender'] && ($v['kurz'] === '' || $v['kurz'] === $d['kurz']))) return null;
+        return $v;
+    }
+
+    /** So viele Zeichen am Anfang gelten als Briefkopf. */
+    private const BRIEFKOPF = 800;
+
+    private static function imText(array $d): ?array {
+        $wege = Faxen::zentralWege() ?? [];
+        if (!$wege) return null;
+        $abs = ' ' . self::name((string)$d['absender']) . ' ';
+        $text = mb_strtolower(mb_substr((string)$d['text'], 0, 60000));
+        // Nummern und Adressen => steht im Briefkopf? Weiter unten nennt ein Brief auch andere Einrichtungen (Kopie an …, wohnt im …).
+        $da = [];
+        preg_match_all('#(?:\+|\b0)[0-9][0-9 ()/.\-–]{4,24}#u', $text, $m, PREG_OFFSET_CAPTURE);
+        foreach ($m[0] as [$x, $wo]) if (($n = Faxen::nummer($x)) !== '') $da[$n] = ($da[$n] ?? false) || $wo < self::BRIEFKOPF;
+        preg_match_all('/[a-z0-9._%+-]{1,64}@[a-z0-9.-]{3,120}/', $text, $m, PREG_OFFSET_CAPTURE);
+        foreach ($m[0] as [$x, $wo]) $da[rtrim($x, '.-')] = ($da[rtrim($x, '.-')] ?? false) || $wo < self::BRIEFKOPF;
+        $eigen = self::name((string)(dk_modul()->praxis()['name'] ?? ''));
+        $treffer = [];
+        foreach ($wege as $z) {
+            if ($eigen !== '' && self::name((string)$z['name']) === $eigen) continue;         // die eigene Praxis ist der Empfänger
+            $nennt = array_filter([Faxen::nummer((string)($z['fax'] ?? '')), Faxen::nummer((string)($z['telefon'] ?? '')), mb_strtolower((string)($z['email'] ?? '')), mb_strtolower((string)($z['kim'] ?? ''))],
+                static fn(string $x): bool => $x !== '' && isset($da[$x]));
+            $passt = $nennt && (array_filter($nennt, static fn(string $x): bool => $da[$x]) || self::verwandt((string)$d['absender'], $z['name'] . ' ' . ($z['kurz'] ?? '') . ' ' . ($z['bereich'] ?? '')));
+            // Name nur als ganze Wörter und nicht zu allgemein („Praxis“ allein sagt nichts)
+            $n = self::name((string)$z['name']);
+            if (!$passt && (int)($z['pos'] ?? 0) === 0 && mb_strlen($n) >= 8 && str_contains($n, ' ') && str_contains($abs, ' ' . $n . ' ')) $passt = true;
+            if ($passt) $treffer[] = $z;
+        }
+        return Faxen::eindeutig($treffer);
+    }
+
+    /** Vorschlag übernehmen (ein Klick): Absender und Kurzname, sonst nichts. $bid und $absender aus dem Formular müssen noch zum Vorschlag passen. */
+    public static function vorschlagNehmen(int $id, string $absender, string $wer): void {
+        $d = Dokumente::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+        $v = self::vorschlag($d);
+        if (!$v && $absender !== '' && $d['absender'] === $absender) return;                // doppelter Klick oder am anderen PC schon übernommen
+        if (!$v || $v['absender'] !== $absender) throw new \InvalidArgumentException('Der Vorschlag gilt nicht mehr. Bitte den Absender unter „Angaben“ eintragen.');
+        Ki::vorHand($d);
+        $neu = ['absender' => $v['absender']] + ($v['kurz'] !== '' ? ['kurz' => $v['kurz']] : []);
+        $kern = Dokumente::kern($d);
+        if ($kern['sicher']['absender'] !== '') { $kern['sicher']['absender'] = ''; $neu['kern'] = (string)json_encode($kern, JSON_UNESCAPED_UNICODE); }
+        Dokumente::setzen($id, $neu);
+        self::lernen($d, ['art' => '', 'absender' => $neu['absender'], 'kurz' => $neu['kurz'] ?? (string)$d['kurz']]);
+        Dokumente::vermerken($id, $wer, 'Absender übernommen');
+    }
+
+    /** Symbol im Verzeichnis je Dokumentart. */
+    public const SYMBOL = ['facharzt' => 'arztpraxis', 'krankenhaus' => 'krankenhaus', 'pflegeheim' => 'pflegeheim', 'pflegedienst' => 'pflegedienst', 'labor' => 'labor'];
+    public const MELDEN_FRIST = 600;
+
+    /**
+     * Darf der Absender mit einem Klick als Einrichtung ins Verzeichnis? '' = ja; sonst: bekannt | gemeldet (gerade eben) | nein (kein Name, keine Adresse, gehört
+     * einem Patienten, das Dokument ist von ihm selbst oder über die Adresse schreiben verschiedene Absender).
+     */
+    public static function neuerAbsender(array $d): string {
+        $name = trim((string)$d['absender']);
+        $fax = $d['quelle'] === 'fax' ? Faxen::nummer((string)$d['herkunft']) : '';
+        $adr = in_array($d['quelle'], ['email', 'kim', 'mail'], true) ? Faxen::adresse((string)$d['herkunft']) : '';
+        if ($name === '' || ($fax === '' && $adr === '') || Faxen::zentralWege() === null) return 'nein';
+        if (self::einrichtung($d)) return 'bekannt';
+        // Steht die Adresse bei zwei Einrichtungen, ist sie bekannt, nur nicht eindeutig
+        foreach ($adr !== '' ? (Faxen::zentralWege() ?? []) : [] as $z) if (in_array($adr, [mb_strtolower((string)($z['email'] ?? '')), mb_strtolower((string)($z['kim'] ?? ''))], true)) return 'bekannt';
+        if (self::sammelt($d, $fax, $adr)) return 'nein';
+        try {
+            if (self::istPatient($d, $name)) return 'nein';
+            $k = Faxen::$wege ? null : \PraxisherzPatienten::verzeichnis();
+            if ($k && $adr !== '' && $d['quelle'] !== 'kim' && $k::nachEmail($adr, 1)) return 'nein';
+            if ($k && $fax !== '') foreach ($k::alleNachNummer(Faxen::anzeige($fax)) as $p) if ($p['art'] === 'patient') return 'nein';
+        } catch (\Throwable) {
+            return 'nein';
+        }
+        return isset(self::gemeldet()[hash('sha256', $fax . $adr)]) ? 'gemeldet' : '';
+    }
+
+    /**
+     * Über diese Nummer oder Adresse kommen Briefe verschiedener Absender (Faxdienst per E-Mail, Scanner der Praxis, „noreply“, eigenes Postfach)? Eingetragen als
+     * eine Einrichtung, trüge danach jeder dieser Briefe deren Namen.
+     */
+    private static function sammelt(array $d, string $fax, string $adr): bool {
+        if ($adr !== '') {
+            if (preg_match('/^(?:no-?_?reply|do-?not-?reply|(?:e-?)?fax|scan|scanner|kopierer|drucker|mailer-daemon|postmaster)[^@]{0,20}@/', $adr)) return true;
+            foreach (Post::alle() as $p) if (in_array($adr, [mb_strtolower((string)($p['adresse'] ?? '')), mb_strtolower((string)($p['nutzer'] ?? ''))], true)) return true;
+        }
+        $s = Speicher::pdo()->prepare("SELECT absender, herkunft FROM dokumente WHERE id != ? AND quelle = ? AND absender != '' AND herkunft LIKE ? ESCAPE '\\' ORDER BY id DESC LIMIT 50");
+        $s->execute([(int)$d['id'], (string)$d['quelle'], $adr !== '' ? '%' . addcslashes($adr, '%_\\') . '%' : (string)$d['herkunft']]);
+        foreach ($s->fetchAll() as $x) if (self::name((string)$x['absender']) !== self::name((string)$d['absender']) && !self::verwandt((string)$x['absender'], (string)$d['absender'])) return true;
+        return false;
+    }
+
+    /** Gerade gemeldete Absender (Prüfwert => Zeit), bis die Basis sie eingetragen hat. @return array<string,int> */
+    private static function gemeldet(): array {
+        return array_filter((array)json_decode(Speicher::wert('abs_neu', '{}'), true), static fn($z): bool => is_int($z) && $z > time() - self::MELDEN_FRIST);
+    }
+
+    /** Absender als feste Einrichtung an das Verzeichnis der Basis melden (nie doppelt, nie überschreibend: Verzeichnis::festMelden). */
+    public static function insVerzeichnis(int $id, string $wer): void {
+        $d = Dokumente::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+        $stand = self::neuerAbsender($d);
+        if ($stand === 'bekannt' || $stand === 'gemeldet') return;
+        if ($stand !== '') throw new \InvalidArgumentException('Dieser Absender lässt sich nicht als Einrichtung eintragen. Bitte unter „Angaben“ den Namen der Einrichtung eintragen und speichern.');
+        $fax = $d['quelle'] === 'fax' ? Faxen::nummer((string)$d['herkunft']) : '';
+        $adr = $fax === '' ? Faxen::adresse((string)$d['herkunft']) : '';
+        if (!\PraxisherzPatienten::melden(['fest' => ['name' => mb_substr(trim((string)$d['absender']), 0, 80), 'kurz' => mb_substr((string)$d['kurz'], 0, 30), 'symbol' => self::SYMBOL[$d['art']] ?? '']
+            + ($fax !== '' ? ['fax' => Faxen::anzeige($fax)] : ($d['quelle'] === 'kim' ? ['kim' => $adr] : ['email' => $adr]))])) throw new \InvalidArgumentException('Das Verzeichnis ist gerade nicht erreichbar. Bitte später noch einmal versuchen.');
+        Speicher::setzen('abs_neu', (string)json_encode([hash('sha256', $fax . $adr) => time()] + self::gemeldet()));
+        Dokumente::vermerken($id, $wer, 'Absender ins Verzeichnis eingetragen');
     }
 
     public static function gelerntZahl(): int { return (int)Speicher::pdo()->query('SELECT COUNT(*) FROM absender_wissen')->fetchColumn(); }
@@ -121,14 +296,15 @@ final class Wissen {
         if (!$d) return;
         $felder = [];
         $woher = [];
-        $g = self::gelernt($d);
+        // Bei Scans sind Verzeichnis und Gelerntes nur ein Vorschlag am Dokument (vorschlag)
+        $g = in_array($d['quelle'], self::OHNE_ADRESSE, true) ? null : self::gelernt($d);
         if ($g) {
             foreach (['art', 'kurz', 'absender'] as $f) if ($g[$f] !== '') $felder[$f] = $g[$f];
             $woher[] = 'bekannter Absender';
         }
-        // Absender eines Faxes steht im Verzeichnis der Praxis (feste Nummern): Name und Benennung von dort, z. B. „APH Kirchberg WB Zwiesel“
+        // Absender steht im Verzeichnis der Praxis (Faxnummer, E-Mail- oder KIM-Adresse): Name und Benennung von dort, z. B. „APH Kirchberg WB Zwiesel“
         // (Kurzname der Einrichtung + Kurzname des Bereichs; Wunsch des Nutzers 19.12.2026). Geht vor Gelerntem und KI, hinter Regel und eArztbrief.
-        $c = $d['quelle'] === 'fax' ? Faxen::zurFaxnummer((string)$d['herkunft']) : null;
+        $c = self::einrichtung($d);
         if ($c) {
             $felder['absender'] = mb_substr((string)$c['name'], 0, 120);
             if ((string)$c['benennung'] !== '') $felder['kurz'] = mb_substr((string)$c['benennung'], 0, 60);

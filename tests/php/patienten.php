@@ -540,6 +540,16 @@ check(Verzeichnis::melden(['format' => 1, 'fest' => ['name' => 'Praxis Dr. Muste
 check(Verzeichnis::melden(['format' => 1, 'fest' => ['name' => 'Praxis Dr. Muster', 'fax' => '030 1112223']], 'dokumente') === 'gleich', 'gleiche Faxnummer nicht doppelt');
 check(Verzeichnis::melden(['format' => 1, 'fest' => ['name' => 'Praxis Dr. Muster', 'fax' => '030 1112223', 'telefon' => '030 1112220']], 'dokumente') === 'ok' && Verzeichnis::festZurNummer('030 1112223')['telefon'] === '030 1112220'
     && Verzeichnis::festZurNummer('030 1112223')['symbol'] === 'arztpraxis', 'Telefonnummer ergänzt');
+// Absender mit einem Klick aus Dokumente (E-Mail- und KIM-Adresse): nie doppelt, nie überschreibend, nie ein Patient
+$fm = fn(array $f): string => Verzeichnis::melden(['format' => 1, 'fest' => $f], 'dokumente');
+check($fm(['name' => 'Klinikum Beispielstadt', 'kurz' => 'KH Beispiel', 'email' => 'Befund@Klinikum.example.org']) === 'neu' && $fm(['name' => 'Anders geschrieben', 'email' => 'befund@klinikum.example.org']) === 'gleich', 'E-Mail-Adresse nur einmal');
+check($fm(['name' => 'klinikum beispielstadt', 'kim' => 'klinikum@example.org']) === 'ok', 'gleicher Name: fehlende KIM-Adresse ergänzt');
+$kh = array_values(array_filter(Verzeichnis::festWege('Klinikum Beispielstadt'), fn($w) => $w['kim'] === 'klinikum@example.org'));
+check(count($kh) === 1 && $kh[0]['email'] === 'befund@klinikum.example.org' && $kh[0]['kurz'] === 'KH Beispiel', 'im selben Eintrag, Kurzname bleibt');
+check($fm(['name' => 'Klinikum Beispielstadt', 'kim' => 'andere@example.org']) === 'neu' && count(Verzeichnis::festWege('Klinikum Beispielstadt')) === 2, 'andere Adresse: vorhandene wird nie überschrieben');
+$patient = Verzeichnis::speichern(0, ['nachname' => 'Adressprobe', 'vorname' => 'Eva', 'geburt' => '01.02.1950', 'email' => 'eva.adressprobe@example.org', 'tel' => ['030 5556667'], 'tel_art' => ['Privat']], 'patient', 'anna');
+check($fm(['name' => 'Eva Adressprobe', 'email' => 'Eva.Adressprobe@example.org']) === 'patient' && $fm(['name' => 'Eva Adressprobe', 'fax' => '030 5556667']) === 'patient' && Verzeichnis::festWege('Adressprobe') === [], 'Adresse oder Nummer eines Patienten wird nie zur Einrichtung');
+Verzeichnis::entfernen($patient);
 check(Verzeichnis::melden(['format' => 1, 'fest' => ['name' => '', 'fax' => '030 1']], 'dokumente') === 'format' && Verzeichnis::melden(['format' => 1, 'fest' => ['name' => 'Nur Name']], 'dokumente') === 'format', 'unvollständige Meldung');
 // Vorhandene feste Einträge einer älteren Datei (Fassung 5): Nummern werden Wege, „Fax“ in der Art wird die Faxnummer
 $apo = Verzeichnis::speichern(0, ['name' => 'Apotheke Alt', 'telefon' => '030 1234590'], 'fest');

@@ -102,7 +102,8 @@ final class Urlaub {
     // ---- Feiertage und Schließtage der Praxis ---------------------------------------------------------------------------------
 
     /**
-     * Übernimmt Feiertage und ganztägige Schließungen aus dem Paket „zeiten“ der Basis. Vergangene Tage bleiben stehen,
+     * Übernimmt Feiertage und ganztägige Schließungen aus dem Paket „zeiten“ der Basis, dazu für den Dienstplan Sonderöffnungen (Art `sonder`, Name = Uhrzeiten) und
+     * stundenweise Schließungen (Art `teil`, Name = geschlossene Stunden); diese beiden zählen für Urlaub und Stundenkonto nicht. Vergangene Tage bleiben stehen,
      * heutige und künftige werden ersetzt. Schreibt nur, wenn sich das Paket oder der Tag geändert hat.
      */
     public static function abgleich(?array $paket): void {
@@ -114,9 +115,10 @@ final class Urlaub {
         $neu = [];
         foreach ($paket['ereignisse'] as $e) {
             if (!is_array($e) || !is_string($e['von'] ?? null) || !is_string($e['bis'] ?? null) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $e['von']) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $e['bis'])) continue;
-            $art = ($e['art'] ?? '') === 'feiertag' ? 'feiertag' : (($e['art'] ?? '') === 'sonder' || !empty($e['stunden']) ? '' : 'zu');
-            if ($art === '' || ($ganz && $art === 'feiertag')) continue;
-            $name = mb_substr(is_string($e['titel'] ?? null) ? $e['titel'] : '', 0, 80);
+            $art = ($e['art'] ?? '') === 'feiertag' ? 'feiertag' : (($e['art'] ?? '') === 'sonder' ? 'sonder' : (!empty($e['stunden']) ? 'teil' : 'zu'));
+            if ($ganz && $art === 'feiertag') continue;
+            $name = in_array($art, ['sonder', 'teil'], true) ? self::uhrzeiten($e[$art === 'sonder' ? 'zeiten' : 'stunden'] ?? null) : mb_substr(is_string($e['titel'] ?? null) ? $e['titel'] : '', 0, 80);
+            if ($name === '' && $art === 'teil') continue;
             for ($d = max($e['von'], $heute), $n = 0; $d <= $e['bis'] && $n < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $n++) $neu[$art . '|' . $d] = [$d, $art, $name];
         }
         // Wir vertreten andere Praxen (Basis ab 0.22.0-beta.374): Tage mit den Namen der Praxen, im Urlaubs- und Dienstplan blau „V“.
@@ -138,6 +140,13 @@ final class Urlaub {
         $p->commit();
         Speicher::einstellen('praxistage_stand', $stand);
         self::$praxistage = null;
+    }
+
+    /** „9–12, 15–17:30“ aus der Liste der Basis ["09:00-12:00", "15:00-17:30"]; '' = nichts Lesbares. */
+    private static function uhrzeiten(mixed $liste): string {
+        $o = [];
+        foreach (is_array($liste) ? $liste : [] as $f) if (is_string($f) && preg_match('/^([0-2]?\d):([0-5]\d)-([0-2]?\d):([0-5]\d)$/D', $f, $m)) $o[] = (int)$m[1] . ($m[2] === '00' ? '' : ':' . $m[2]) . '–' . (int)$m[3] . ($m[4] === '00' ? '' : ':' . $m[4]);
+        return mb_substr(implode(', ', $o), 0, 80);
     }
 
     /**
@@ -270,10 +279,10 @@ final class Urlaub {
         self::$staende = [];
     }
 
-    /** @return array{feiertag:array<string,string>, zu:array<string,string>} */
+    /** @return array{feiertag:array<string,string>, zu:array<string,string>, vertreten:array<string,string>, sonder:array<string,string>, teil:array<string,string>} */
     public static function praxistage(): array {
         if (self::$praxistage === null) {
-            self::$praxistage = ['feiertag' => [], 'zu' => [], 'vertreten' => []];
+            self::$praxistage = ['feiertag' => [], 'zu' => [], 'vertreten' => [], 'sonder' => [], 'teil' => []];
             foreach (self::pdo()->query('SELECT datum, art, name FROM praxistage') as $z) self::$praxistage[$z['art']][$z['datum']] = (string)$z['name'];
         }
         return self::$praxistage;

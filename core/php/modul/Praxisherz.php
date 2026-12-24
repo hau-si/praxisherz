@@ -107,7 +107,7 @@ final class PraxisherzModul {
 
     /**
      * Personen mit Zugang zu diesem Modul (nur mit `[web] personen = true` in module.toml, core_api 2), z. B. zum Vorlegen an eine Gruppe.
-     * @return list<array{login:string, name:string, gruppen:list<string>, admin:bool, rechte:list<string>, farbe:int, fehlt:bool}> leer, wenn die Basis nichts mitgeliefert hat
+     * @return list<array{login:string, name:string, gruppen:list<string>, admin:bool, rechte:list<string>, farbe:int, fehlt:bool, vertretung:string}> leer, wenn die Basis nichts mitgeliefert hat
      */
     public function personen(): array {
         $d = json_decode(rawurldecode((string)($this->server['PRAXISHERZ_PERSONEN'] ?? '')), true);
@@ -119,7 +119,9 @@ final class PraxisherzModul {
                 'gruppen' => $txt($p['g'] ?? []), 'admin' => ($p['a'] ?? false) === true, 'rechte' => $txt($p['r'] ?? []),
                 'farbe' => is_int($p['f'] ?? null) && $p['f'] >= 1 && $p['f'] <= 20 ? $p['f'] : 0,
                 // heute den ganzen Tag nicht da (aus dem Modul Personal; nie der Grund): Aufgaben dieser Person kann jemand übernehmen
-                'fehlt' => ($p['x'] ?? false) === true];
+                'fehlt' => ($p['x'] ?? false) === true,
+                // ärztliche Vertretung (Einrichtung → Benutzer und Gruppen → Vertretung), Anmeldename oder ''; nur für Dokumente und Telefon. Das Recht prüft das Modul.
+                'vertretung' => is_string($p['v'] ?? null) && $p['v'] !== $p['l'] && preg_match('/^[a-z0-9][a-z0-9._-]{0,63}$/D', $p['v']) ? $p['v'] : ''];
             // Nur mit `personen = "kontakt"`: bestätigte E-Mail-Adresse und Handynummer des Kontos ('' = nicht hinterlegt).
             if (array_key_exists('e', $p) || array_key_exists('m', $p)) {
                 $z['email'] = is_string($p['e'] ?? null) && strlen($p['e']) <= 254 && filter_var($p['e'], FILTER_VALIDATE_EMAIL) ? $p['e'] : '';

@@ -226,7 +226,7 @@ foreach ([14, 14] as $v) {
     $p = null;
     Speicher::zuruecksetzen();
     Ablaeufe::$musterAn = true;
-    check(array_column(Ablaeufe::liste(), 'muster') === ['grippe', 'eu-abkommen'] && (int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 15, 'aktualisiert, neues Muster einmal angelegt');
+    check(array_column(Ablaeufe::liste(), 'muster') === ['grippe', 'eu-abkommen'] && (int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION, 'aktualisiert, neues Muster einmal angelegt');
 }
 $alt = Ablaeufe::ablauf($aid);
 check((float)Ablaeufe::stand($alt, '2026-12-01', '2026-12-11')['schritte'][0]['wert']['wert'] === 190.0 && $alt['start'] === '2026-12-01' && (int)$alt['mit_nummer'] === 0, 'Grippe-Ablauf unverändert');

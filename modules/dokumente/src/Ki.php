@@ -303,6 +303,8 @@ final class Ki {
         if ($d['status'] === 'lesen') $felder['status'] = 'offen';
         // Hat jemand die Zusammenfassung schon selbst geschrieben, bleibt sie; der Text der KI liegt daneben bereit.
         $felder += isset($hand['zusammenfassung']) ? ['zus_ki' => (string)$a['angaben']['zusammenfassung']] : ['zus_ki' => '', 'zus_von' => ''];
+        // Scans: was die KI als Absender gelesen hat, ist der Schlüssel für Korrekturen (Wissen::lernen)
+        $felder['abs_ki'] = in_array($d['quelle'], Wissen::OHNE_ADRESSE, true) ? (string)$a['angaben']['absender'] : '';
         $felder = $hand + $felder;
         Dokumente::setzen($id, $felder);
         Dokumente::vermerken($id, '', 'Von der KI gelesen' . ($a['angaben']['dringend'] ? ' (dringend)' : ''));

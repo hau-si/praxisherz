@@ -114,7 +114,7 @@ final class DienstAnsicht {
         $zu = self::u($q + ['woche' => $montag === Zeiten::montag(Zeiten::heute()) ? '' : $montag]);
         $o = '<div class="pe-dz" id="dp-zeit"><div class="pe-dz-kopf"><h3>Tagesansicht</h3><nav class="pe-dz-tage" aria-label="Tag">';
         foreach ($tage as $d) $o .= '<a href="' . self::h(self::u($q + ['woche' => $montag, 'zeit' => $d])) . '#dp-zeit"' . ($d === $tag ? ' class="on" aria-current="true"' : '') . '>' . self::tagText($d) . '</a>';
-        $o .= '</nav><span class="pe-fuell"></span><a class="ib" href="' . self::h($zu) . '" title="Tagesansicht schließen" aria-label="Tagesansicht schließen">' . Ansicht::ico('schliessen') . '</a></div>'
+        $o .= '</nav><span class="pe-fuell"></span><a class="ib" href="' . self::h($zu) . '" title="Tagesansicht schließen" aria-label="Tagesansicht schließen">' . Ansicht::ico('schliessen') . '</a></div>' . self::zuStreifen($tag)
             . '<div class="pe-breit"><table class="pe-dz-t"><thead><tr><th class="n" scope="col">Name</th><th scope="col"><span class="sr-only">Uhrzeit</span>' . self::achse($r) . '</th></tr></thead><tbody>';
         $amTag = [];
         foreach ($team as $m) {
@@ -169,11 +169,12 @@ final class DienstAnsicht {
         return $link !== '' ? '<a class="' . $kl . '" href="' . self::h($link) . '" title="' . self::h('Dienst ändern: ' . $genau) . '">' . $in . '</a>' : '<span class="' . $kl . '" title="' . self::h($genau) . '">' . $in . '</span>';
     }
 
-    /** Tage der Woche: Montag bis Freitag; Samstag und Sonntag nur, wenn dort jemand arbeitet oder ein Dienst steht. */
+    /** Tage der Woche: Montag bis Freitag; Samstag und Sonntag nur, wenn dort jemand arbeitet, ein Dienst steht oder die Praxis eine Sonderöffnung hat. */
     private static function tage(string $montag, array $team, array $dienste): array {
         $bis = 5;
         for ($i = 5; $i < 7; $i++) {
             $d = Zeiten::plus($montag, $i);
+            if (Dienst::besonders($d)[0] === 'sonder') $bis = $i + 1;
             foreach ($team as $m) if (isset($dienste[(int)$m['id']][$d]) || (Urlaub::stand((int)$m['id'], $d) && Urlaub::tagSoll($m, $d) > 0)) { $bis = $i + 1; break; }
         }
         $out = [];
@@ -487,16 +488,16 @@ final class DienstAnsicht {
         return $o . ($mitte ? '</div>' : '</div></details>');
     }
 
-    /** Feiertag oder Schließung als Streifen unter dem Wochentag. */
+    /** Feiertag, Schließung (auch stundenweise) oder Sonderöffnung als Streifen unter dem Wochentag. */
     private static function zuStreifen(string $d): string {
-        $zu = Dienst::geschlossen($d);
-        return $zu === '' ? '' : '<span class="pe-dp-zu">' . self::h($zu) . '</span>';
+        [$art, $text] = Dienst::besonders($d);
+        return $text === '' ? '' : '<span class="pe-dp-zu' . ($art === 'zu' ? '' : ' ' . $art) . '">' . self::h($text) . '</span>';
     }
 
     /** Was in einem Feld ohne Dienst steht: Feiertag, Abwesenheit, Schließtag oder frei. @return array{0:string,1:string} Klasse, Text */
     private static function leer(array $m, string $d, ?array $a, bool $eigen): array {
         $pt = Urlaub::praxistage();
-        if (isset($pt['feiertag'][$d])) return ['ft', $pt['feiertag'][$d] !== '' ? $pt['feiertag'][$d] : 'Feiertag'];
+        if (isset($pt['feiertag'][$d]) && Dienst::geschlossen($d) !== '') return ['ft', $pt['feiertag'][$d] !== '' ? $pt['feiertag'][$d] : 'Feiertag'];
         if ($a) { [$kl, $text] = UrlaubAnsicht::sicht($a, $eigen); return [$kl, $text]; }
         if (isset($pt['zu'][$d])) return ['zu', 'Praxis geschlossen'];
         if (isset($pt['vertreten'][$d]) && Urlaub::arbeitstag($m, $d)) return ['vt', 'V'];
@@ -587,7 +588,7 @@ final class DienstAnsicht {
                 $zelle = '';
                 foreach ($je[$pid][$d] ?? [] as [$x, $m]) $zelle .= self::kasten($x, $leitung ? self::u($q + ['woche' => $montag, 'ma' => (int)$m['id'], 'tag' => $d]) . '#dp-tag' : '', (string)$m['name']);
                 $tagHatDienste = (bool)array_filter($team, fn($m) => isset($dienste[(int)$m['id']][$d]));
-                if ($zelle === '' && $pid > 0) $zelle = isset($pt['feiertag'][$d]) ? '<span class="pe-frei ft">Feiertag</span>' : ($leitung && isset($fehlt[$pid][$d]) ? '' : ($tagHatDienste && Dienst::geschlossen($d) === '' ? '<span class="pe-minus">nicht besetzt</span>' : ''));
+                if ($zelle === '' && $pid > 0) $zelle = isset($pt['feiertag'][$d]) && Dienst::geschlossen($d) !== '' ? '<span class="pe-frei ft">Feiertag</span>' : ($leitung && isset($fehlt[$pid][$d]) ? '' : ($tagHatDienste && Dienst::geschlossen($d) === '' ? '<span class="pe-minus">nicht besetzt</span>' : ''));
                 if ($leitung && $pid > 0 && isset($fehlt[$pid][$d])) $zelle .= '<a class="pe-dp-fehlt" href="' . self::h(self::u($q + ['woche' => $montag, 'luecke' => $fehlt[$pid][$d]])) . '#dp-tag">fehlt</a>';
                 $o .= '<td' . ($d === $heute ? ' class="heute"' : '') . '>' . $zelle . '</td>';
             }
@@ -700,7 +701,7 @@ final class DienstAnsicht {
         $selbst = self::u($q + ['ma' => (int)$m['id'], 'tag' => $tag]) . '#dp-tag';
         $o = self::kartenKopf($m['name'] . ' · ' . self::tagText($tag), $hier);
         $zu = Dienst::geschlossen($tag);
-        if ($zu !== '') $o .= '<p class="pe-dp-zu">' . self::h($zu) . '</p>';
+        $o .= self::zuStreifen($tag);
         foreach ($warn as $w) $o .= '<p class="pe-dp-warn">' . self::h($w['text']) . '</p>';
         $ganz = $abw && $abw['halb'] === '' && $abw['status'] === 'genehmigt';
         if ($abw) $o .= '<p class="muted">An diesem Tag eingetragen: ' . self::h(UrlaubAnsicht::sicht($abw, false)[1]) . '.</p>';
