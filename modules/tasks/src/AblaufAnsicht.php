@@ -53,6 +53,7 @@ final class AblaufAnsicht {
         $s = $st['schritte'][$st['aktuell']] ?? null;
         if (!$s) return ['Alle ' . $n . ' Schritte erledigt', 'fertig', 'ok'];
         $t = 'Schritt ' . $s['nr'] . ' von ' . $n . ': ' . $s['titel'];
+        if ($st['bereit'] && Praxistage::zu()) return [$t, 'Praxis zu', ''];              // heute ist nichts fällig
         return $st['bereit'] ? [$t, 'fällig', 'warn'] : [$t, 'ab ' . self::d($s['ab']), ''];
     }
 

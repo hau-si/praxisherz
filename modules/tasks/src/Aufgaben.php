@@ -465,10 +465,34 @@ final class Aufgaben {
      * Der Durchgang der Aufgabe, der am Tag $tag ansteht: schluessel (wie zeitraum), von = sichtbar ab, bis = fällig am,
      * ende = letzter Tag, bevor der nächste Durchgang erscheint (bis dahin bleibt ein offener Durchgang als überfällig stehen) – oder null.
      * Mit Vorlauf erscheint ein Durchgang erst so viele Tage vor der Fälligkeit, auch schon im vorigen Zeitraum (z. B. Ende Dezember für den 1. Januar).
-     * @return array{schluessel:string,von:string,bis:string,ende:string}|null
+     * An einem Schließtag Fälliges steht mit bis = nächster Praxistag da; plan = Fälligkeit ohne Schließtage.
+     * @return array{schluessel:string,von:string,bis:string,ende:string,plan?:string}|null
      */
     public static function durchgang(array $a, ?string $tag = null): ?array {
         $tag ??= date('Y-m-d');
+        $z = self::rechnen($a, $tag);
+        if (!Praxistage::bekannt()) return $z;
+        // Praxis zu: Tägliches entfällt. Alles andere, das an einem Schließtag fällig wäre, ist am nächsten Praxistag fällig (Wunsch des Nutzers 23.12.2026).
+        if ($a['intervall'] === 'tag') return Praxistage::zu($tag) ? null : $z;
+        if ($z) {
+            $z['plan'] = $z['bis'];
+            $z['bis'] = Praxistage::naechster($z['bis']);
+            $z['ende'] = max($z['ende'], $z['bis']);
+        }
+        // Am ersten Praxistag nach einer Schließung: Ein Durchgang, der während der Schließung fällig wurde und dessen Nachfolger schon begonnen hat, ist heute
+        // noch dran – außer der neue ist selbst heute fällig (dann genügt einmal) oder er war schon vorher erledigt. Heute abgehakt bleibt er bis morgen stehen.
+        $davor = $z && $z['bis'] === $tag ? [] : Praxistage::davor($tag);
+        foreach ($davor as $d) {
+            $k = self::rechnen($a, $d);
+            if (!$k || ($z && $k['schluessel'] === $z['schluessel']) || $k['bis'] < end($davor) || $k['bis'] >= $tag) continue;
+            $e = self::eins('SELECT zeit FROM erledigt WHERE aufgabe = ? AND periode = ?', [(int)($a['id'] ?? 0), $k['schluessel']]);
+            return $e && date('Y-m-d', (int)$e['zeit']) !== $tag ? $z : ['bis' => $tag, 'ende' => $tag, 'nachgeholt' => true] + $k;
+        }
+        return $z;
+    }
+
+    /** Der Durchgang ohne Rücksicht auf Schließtage der Praxis (Beschreibung bei durchgang). */
+    private static function rechnen(array $a, string $tag): ?array {
         $v = (int)($a['vorlauf'] ?? 0);
         $tagDavor = static fn(string $d, int $n): string => (new \DateTimeImmutable($d))->modify(($n >= 0 ? '+' : '') . $n . ' days')->format('Y-m-d');
         if ($a['intervall'] === 'tag') {
@@ -503,6 +527,13 @@ final class Aufgaben {
         if (!$wahl || $wahl['bis'] < date('Y-m-d', (int)($a['erstellt'] ?? 0))) return null;
         $folgend = $kandidat($wahl['naechster']);
         return ['schluessel' => $wahl['schluessel'], 'von' => $wahl['von'], 'bis' => $wahl['bis'], 'ende' => $folgend ? $tagDavor($folgend['von'], -1) : $wahl['bis']];
+    }
+
+    /** Der Durchgang nach $schluessel (ab Tag $tag gesucht, ohne Schließtage gerechnet). */
+    private static function nachfolger(array $a, string $schluessel, string $tag): ?array {
+        $z = self::rechnen($a, $tag);
+        if ($z && $z['schluessel'] === $schluessel) $z = self::rechnen($a, (new \DateTimeImmutable($z['ende']))->modify('+1 day')->format('Y-m-d'));
+        return $z;
     }
 
     /** Fälligkeit und Vorlauf in Worten (Listen), leer ohne eigene Wahl. */
@@ -543,6 +574,9 @@ final class Aufgaben {
     public static function anstehend(?array $filter = null, ?string $tag = null): array {
         $tag ??= date('Y-m-d');
         self::einmaligeAufraeumen((int)strtotime($tag . ' 00:00:00'));
+        if (Praxistage::zu($tag)) return [];                // Praxis zu: keine Aufgaben
+        // Im Wochenraster auf Schließtage gleich davor Eingeteiltes (außer Täglichem) steht am ersten Praxistag danach da
+        $davor = array_unique(array_map(static fn(string $d): int => (int)date('N', (int)strtotime($d)), Praxistage::davor($tag)));
         $wt = (int)date('N', (int)strtotime($tag));
         $zeilen = Einteilung::zeilen();
         $heuteFenster = array_column(Einteilung::fensterAm($wt), null, 'id');
@@ -571,12 +605,14 @@ final class Aufgaben {
             $a['erledigt'] = $st->fetch() ?: null;
             if ($a['intervall'] === 'einmal' && $a['erledigt'] && date('Y-m-d', (int)$a['erledigt']['zeit']) < $tag) continue;
             $a['ueberfaellig'] = !$a['erledigt'] && $z['bis'] < $tag;
-            if ($reihe !== null && $zeile === null && !$a['ueberfaellig']) continue;
+            $verlegt = !empty($z['nachgeholt']) || ($a['intervall'] !== 'tag' && $reihe !== null && array_intersect($davor, array_keys($reihe)) && (!$a['erledigt'] || date('Y-m-d', (int)$a['erledigt']['zeit']) === $tag));
+            if ($reihe !== null && $zeile === null && !$a['ueberfaellig'] && !$verlegt) continue;
             $a['fenster'] = $fenster;
             $a['epos'] = $zeile ? $zeile['pos'] : PHP_INT_MAX;
             $a['pflicht'] = (int)$a['pflicht'];
-            // Gruppe nach der Fälligkeit: heute (oder überfällig), diese Woche, später; tägliche immer heute
-            $a['gruppe'] = $a['intervall'] === 'tag' || $z['bis'] <= $tag ? 'heute' : ($z['bis'] <= (new \DateTimeImmutable($tag))->modify('sunday this week')->format('Y-m-d') ? 'woche' : 'spaeter');
+            // Gruppe nach der Fälligkeit: heute (oder überfällig), diese Woche, später; tägliche immer heute. „Einmal in der Woche“ bleibt „diese Woche“,
+            // auch wenn wegen des Wochenendes noch der Montag gilt.
+            $a['gruppe'] = $a['intervall'] === 'tag' || $z['bis'] <= $tag ? 'heute' : (($z['plan'] ?? $z['bis']) <= (new \DateTimeImmutable($tag))->modify('sunday this week')->format('Y-m-d') ? 'woche' : 'spaeter');
             $a['rest'] = $z['bis'] < $tag ? 0 : (int)(new \DateTimeImmutable($tag))->diff(new \DateTimeImmutable($z['bis']))->days;
             $out[] = $a;
         }
@@ -590,6 +626,7 @@ final class Aufgaben {
      */
     public static function abhaken(int $id, array $wer, ?int $zeit = null, mixed $wert = null, mixed $notiz = ''): array {
         $zeit ??= time();
+        if (Praxistage::zu(date('Y-m-d', $zeit))) throw new InvalidArgumentException('Die Praxis ist heute zu, es gibt keine Aufgaben.');
         $a = self::aufgabe($id);
         $z = $a ? self::durchgang($a, date('Y-m-d', $zeit)) : null;
         if (!$z) throw new InvalidArgumentException('Diese Aufgabe steht heute nicht an.');
@@ -701,6 +738,9 @@ final class Aufgaben {
                 $gesehen[$z['schluessel']] = true;
                 $st->execute([$a['id'], $z['schluessel']]);
                 $fertig = (bool)$st->fetchColumn();
+                // Lange Schließung: Mehrere Durchgänge waren am selben Praxistag fällig, einer genügte (der neueste)
+                if (!$fertig && Praxistage::bekannt() && $a['intervall'] !== 'einmal' && $a['intervall'] !== 'tag'
+                    && ($f = self::nachfolger($a, $z['schluessel'], date('Y-m-d', (int)strtotime($heute . ' -' . $i . ' days')))) && Praxistage::naechster($f['bis']) === $z['bis']) continue;
                 $k = $a['art'] . ':' . (int)$a['ziel'];
                 $quoten[$k] ??= ['art' => (string)$a['art'], 'ziel' => (int)$a['ziel'], 'faellig' => 0, 'erledigt' => 0];
                 $quoten[$k]['faellig']++;

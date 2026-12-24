@@ -153,6 +153,7 @@ const ROUTEN = [
     '/verwaltung/benutzer/neu' => [['GET', '/verwaltung/benutzer/neu', K_ADMIN]],
     '/verwaltung/gruppen' => [['GET', '/verwaltung/gruppen', K_ADMIN], ['GET', '/verwaltung/gruppen?neu=1', K_ADMIN],
         ['POST', '/verwaltung/gruppen', K_ADMIN, ['post' => ['aktion' => 'speichern', 'name' => 'Eindringlinge', 'modul_admin' => ['kasse'], 'recht' => ['core:zeiten']], 'ausgelassen' => 'ändert Gruppen']]],
+    '/verwaltung/vertretung' => [['GET', '/verwaltung/vertretung', K_ADMIN], ['POST', '/verwaltung/vertretung', K_ADMIN, ['post' => ['v' => []], 'ok' => 303]]],
     '#^/verwaltung/benutzer/(\d{1,9})(/link|/loeschen)?$#D' => [
         ['GET', '/verwaltung/benutzer/{uid}', K_ADMIN],
         ['POST', '/verwaltung/benutzer/{uid}', K_ADMIN, ['post' => ['display' => 'Carla', 'admin' => '1', 'active' => '1'], 'ausgelassen' => 'ändert ein Konto']],

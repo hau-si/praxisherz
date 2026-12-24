@@ -48,6 +48,20 @@ Urlaub::abgleich(['format' => 1, 'ereignisse' => [], 'vertreten' => [['von' => '
     ['von' => '2027-04-06', 'bis' => '2027-04-06', 'praxis' => 'Praxis am Markt'], ['von' => 'kaputt', 'bis' => '2027-04-07']]]);
 $pt = Urlaub::praxistage();
 check($pt['vertreten'] === ['2027-04-05' => 'Praxis Dr. med. Max Beispiel', '2027-04-06' => 'Praxis Dr. med. Max Beispiel, Praxis am Markt'] && $pt['zu'] === [] && Urlaub::soll($anna, '2027-04-05') === 450, 'Wir vertreten übernommen');
+// Sonderöffnung und stundenweise Schließung: nur für die Anzeige im Dienstplan, Urlaubstage und Stundenkonto rechnen wie bisher
+$sollVor = Urlaub::soll($anna, '2027-05-03');
+Urlaub::abgleich(['format' => 1, 'ereignisse' => [
+    ['id' => 'z2', 'art' => 'fortbildung', 'titel' => 'Nachmittag zu', 'von' => '2027-05-03', 'bis' => '2027-05-03', 'stunden' => ['14:00-17:30']],
+    ['id' => 's1', 'art' => 'sonder', 'titel' => 'Samstag offen', 'von' => '2027-05-08', 'bis' => '2027-05-08', 'zeiten' => ['09:00-12:00', '13:00-15:30'], 'stunden' => []],
+    ['id' => 'f3', 'art' => 'feiertag', 'titel' => 'Tag X', 'von' => '2027-05-13', 'bis' => '2027-05-14'],
+    ['id' => 's2', 'art' => 'sonder', 'titel' => 'offen', 'von' => '2027-05-13', 'bis' => '2027-05-13', 'zeiten' => 'kaputt'],
+    ['id' => 'z3', 'art' => 'urlaub', 'titel' => 'Urlaub', 'von' => '2027-05-20', 'bis' => '2027-05-20', 'stunden' => []]]]);
+$pt = Urlaub::praxistage();
+check($pt['teil'] === ['2027-05-03' => '14–17:30'] && $pt['sonder']['2027-05-08'] === '9–12, 13–15:30' && array_keys($pt['zu']) === ['2027-05-20'], 'übernommen: ' . json_encode($pt, JSON_UNESCAPED_UNICODE));
+$bes = PraxisherzPersonal\Dienst::besonders(...);
+check($bes('2027-05-03') === ['teil', 'Praxis zu 14–17:30 Uhr'] && $bes('2027-05-08') === ['sonder', 'Sonderöffnung 9–12, 13–15:30 Uhr'] && $bes('2027-05-20') === ['zu', 'Praxis geschlossen'] && $bes('2027-05-04') === ['', ''], 'Texte im Dienstplan');
+check($bes('2027-05-13') === ['sonder', 'Sonderöffnung'] && PraxisherzPersonal\Dienst::geschlossen('2027-05-13') === '' && $bes('2027-05-14') === ['zu', 'Tag X'], 'Sonderöffnung am Feiertag: offen');
+check(Urlaub::soll($anna, '2027-05-03') === $sollVor && Urlaub::tage($anna, '2027-05-03', '2027-05-07') === 5.0 - (float)(5 - count(array_filter(range(3, 7), fn($i) => Urlaub::arbeitstag($anna, "2027-05-0$i")))), 'Urlaub und Soll unverändert');
 Urlaub::abgleich(['format' => 1, 'ereignisse' => []]);
 check(Urlaub::praxistage()['vertreten'] === [], 'Vertretung entfernt');
 $jetzt('2027-02-01 09:00');

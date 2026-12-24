@@ -100,9 +100,15 @@ Vorgaenge::ruecksprache($carla, $a, 'dra', $personen, 'Darf ich verlängern?');
 check(Rueckfragen::sieht('dra', 'dra') && !Rueckfragen::sieht('drb', 'dra') && Vorgaenge::meine('dra')['ruecksprache'] === 1 && Vorgaenge::meine('drb')['ruecksprache'] === 0, 'Arzt da: nur er');
 $fehlt(['dra']);
 check(Rueckfragen::sieht('drb', 'dra') && Vorgaenge::meine('drb')['ruecksprache'] === 1, 'Arzt fehlt, keine Vertretung: alle');
-wirft(fn() => Rueckfragen::planSpeichern(['dra' => 'anna'], $personen), 'Vertretung ohne Recht');
-wirft(fn() => Rueckfragen::planSpeichern(['dra' => 'dra'], $personen), 'sich selbst');
-Rueckfragen::planSpeichern(['dra' => 'drb'], $personen);
+// Der Plan kommt mit der Personenliste der Basis (Einrichtung → Benutzer und Gruppen → Vertretung)
+$mitPlan = fn(string $v): array => array_map(fn($p) => ['vertretung' => $p['login'] === 'dra' ? $v : ''] + $p, $personen);
+Rueckfragen::personen($mitPlan('anna'));
+check(Rueckfragen::plan() === [] && Rueckfragen::sieht('drb', 'dra'), 'Vertretung ohne das Recht für Rückfragen zählt nicht: alle sehen die Frage');
+Rueckfragen::personen($mitPlan('dra'));
+check(Rueckfragen::plan() === [], 'sich selbst zählt nicht');
+Rueckfragen::personen(array_map(fn($p) => array_diff_key($p, ['vertretung' => 1]), $personen));
+check(Rueckfragen::plan() === [], 'ältere Basis ohne das Feld: kein Plan');
+Rueckfragen::personen($mitPlan('drb'));
 check(Rueckfragen::vertretung('dra') === 'drb', 'Vertretung');
 $v = Vorgaenge::eins($drb, $a);
 $html = Ansicht::start([$v], 'ruecksprache', ['ruecksprache' => 1], $v, ['csrf' => 'tok', 'ich' => 'drb', 'nur_ruecksprache' => true, 'kurz' => Rueckfragen::kurz(), 'abwesend' => Rueckfragen::abwesend(), 'aerzte' => Vorgaenge::aerzte($personen)], null, null);

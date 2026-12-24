@@ -293,6 +293,25 @@
     if (!pkForm.hidden) { var f = pkForm.querySelector('input:not([type=hidden])'); if (f && f.offsetParent === null) f = pkForm.querySelector('[data-dk-phandfelder] input:not([type=hidden])'); if (f) f.focus(); }
   });
 
+  // Absender: beim Tippen Einrichtungen aus dem Verzeichnis der Praxis vorschlagen (nie Patienten). Die Wahl füllt auch den Kurznamen.
+  var absFeld = document.querySelector('input[data-dk-absender]');
+  if (absFeld) {
+    var absListe = null, absDa = document.getElementById(absFeld.getAttribute('list')), absKurz = absFeld.form ? absFeld.form.querySelector('[name="kurz"]') : null;
+    var absLaden = function () {
+      if (absListe) return;
+      absListe = [];
+      fetch(absFeld.dataset.dkAbsender, {credentials: 'same-origin'}).then(function (a) { return a.ok ? a.json() : null; }).then(function (d) {
+        absListe = d && d.absender ? d.absender : [];
+        absListe.forEach(function (x) { var o = document.createElement('option'); o.value = x.name; if (x.kurz && x.kurz !== x.name) o.label = x.kurz; absDa.appendChild(o); });
+      }).catch(function () { absListe = null; });
+    };
+    absFeld.addEventListener('focus', absLaden);
+    absFeld.addEventListener('input', function () {
+      var t = (absListe || []).filter(function (x) { return x.name === absFeld.value; })[0];
+      if (t && t.kurz && absKurz) absKurz.value = t.kurz;
+    });
+  }
+
   // Patient suchen: gemeinsames Suchfeld der Basis (Praxisherz.telefonbuchSuche, Regeln in docs/MODUL-GESTALTUNG.md „Patient wählen“).
   // Ein Treffer füllt das Formular und speichert gleich (danach sucht Dokumente in T2med mit der Patientennummer). Findet es nichts oder gibt
   // es das Modul Telefon nicht, trägt man von Hand ein.

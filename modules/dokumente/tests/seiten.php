@@ -15,7 +15,7 @@ file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['nachrichten'
     ['id' => '0b0b0b0b', 'name' => 'IONOS', 'art' => 'ionos', 'extern' => true, 'modell' => 'meta-llama/Llama-3.3-70B-Instruct', 'modell_ton' => '', 'bereit' => true]]]]));
 const CSRF = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 define('BASEDIR', implode(':', [realpath($dir) . '/', dirname(__DIR__, 3) . '/', '/usr/bin/', '/tmp/']));
-const PERSONEN = [['l' => 'anna', 'n' => 'Anna Muster', 'g' => ['MFA'], 'a' => false, 'r' => ['eingang', 'fax']], ['l' => 'erika', 'n' => 'Dr. med. Erika Beispiel', 'g' => ['Ärzte'], 'a' => false, 'r' => ['vidieren']],
+const PERSONEN = [['l' => 'anna', 'n' => 'Anna Muster', 'g' => ['MFA'], 'a' => false, 'r' => ['eingang', 'fax']], ['l' => 'erika', 'n' => 'Dr. med. Erika Beispiel', 'g' => ['Ärzte'], 'a' => false, 'r' => ['vidieren'], 'v' => 'admin'],
     ['l' => 'admin', 'n' => 'Praxis Admin', 'g' => ['Admins'], 'a' => true, 'r' => []]];
 const NAMEN = ['anna' => 'Anna Muster', 'erika' => 'Dr. med. Erika Beispiel', 'admin' => 'Praxis Admin', 'gast' => 'Gast', 'fred' => 'Fred Faxe'];
 
@@ -492,12 +492,10 @@ check(str_contains($s, 'data-dk-notiz="Patient anrufen"') && str_contains($s, 'd
 aktion($dir, 'erika', ['aktion' => 'vidieren', 'id' => $w2]);
 check(str_contains(aufruf($dir, '/dokumente/vidieren?ansicht=uebersicht', 'erika'), 'Nichts zu vidieren.'), 'Übersicht leer');
 // Einstellungen: Vertretung, von selbst ablegen, nur KI im Praxisnetz
-check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'vertretung', 'v' => ['erika' => 'admin']])), 'fehler='), 'Vertretung nur Admin');
-check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'vertretung', 'v' => ['erika' => 'anna']])), 'fehler=') && str_contains(ort(aktion($dir, 'admin', ['aktion' => 'vertretung', 'v' => ['erika' => 'admin', 'admin' => '']])), 'ok=gespeichert#vertretung'), 'Vertretung gespeichert');
 check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 't2med', 'eintrag' => '1', 'auto_ablage' => '1', 'arzt_ablage' => '1', 'kuerzel' => 'n'])), 'ok=gespeichert'), 'von selbst ablegen eingeschaltet');
 check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'ki', 'anbieter' => '0b0b0b0b', 'nur_lokal' => '1', 'datenschutz' => '1'])), 'fehler=') && str_contains(ort(aktion($dir, 'admin', ['aktion' => 'ki', 'anbieter' => 'a1b2c3d4', 'nur_lokal' => '1'])), 'ok=gespeichert'), 'nur KI im Praxisnetz');
 $s = aufruf($dir, '/dokumente/einstellungen', 'admin');
-check(str_contains($s, 'name="arzt_ablage" value="1" checked') && str_contains($s, 'name="auto_ablage" value="1" checked') && str_contains($s, 'name="nur_lokal" value="1" checked') && str_contains($s, '<option value="admin" selected>') && str_contains($s, 'id="vertretung"') && str_contains($s, 'meldet noch keine Abwesenheiten'), 'Einstellungen zeigen die neuen Schalter');
+check(str_contains($s, 'name="arzt_ablage" value="1" checked') && str_contains($s, 'name="auto_ablage" value="1" checked') && str_contains($s, 'name="nur_lokal" value="1" checked') && str_contains($s, 'id="vertretung"') && str_contains($s, 'Dr. med. Erika Beispiel wird vertreten von ') && !str_contains($s, 'name="v[') && str_contains($s, 'Es hat noch nichts gemeldet'), 'Einstellungen zeigen die neuen Schalter');
 aktion($dir, 'admin', ['aktion' => 't2med', 'eintrag' => '1', 'kuerzel' => 'n']);
 // Medikation nach Art und Aufgabe aus „Zu tun“
 (new PDO('sqlite:' . "$dir/daten/dokumente.db"))->prepare("UPDATE dokumente SET status = 'offen', kern = ? WHERE id = ?")->execute([json_encode(['medikation' => [['art' => 'neu', 'text' => 'Pantoprazol 40 mg 1-0-0'], ['art' => 'abgesetzt', 'text' => 'Metamizol 500 mg']], 'zu_tun' => ['Blutbild in 4 Wochen kontrollieren']]), $w2]);
@@ -828,4 +826,32 @@ check([$anzahl(), count(glob("$dir/austausch/queue/*") ?: [])] === $vorher, 'von
 aktion($dir, 'anna', ['aktion' => 'pp-weg', 'id' => (string)$fe, 'weg' => 'mail']);
 $s = $seite();
 check($zeile()['weg'] === 'mail' && str_contains($s, 'value="pp-senden"') && !str_contains($s, 'Heim des Patienten') && str_contains($s, 'Otto Seemann'), 'E-Mail an den Patienten: kein Heim');
+
+// ---- Absender und Verzeichnis der Praxis: Vorschläge beim Tippen, eine Zeile mit einem Knopf ----
+$j = aufruf($dir, '/dokumente/absender', 'anna');
+check(code($j) === 200 && str_contains($j, '{"name":"Praxis Dr. Muster","kurz":"Praxis Dr. Muster"}') && str_contains($j, 'Taxi Nur Telefon') && !str_contains($j, 'Seemann'), 'Vorschläge: alle Einrichtungen, nie Patienten: ' . substr($j, 0, 300));
+check(code(aufruf($dir, '/dokumente/absender', 'erika')) === 403, 'Vorschläge nur mit dem Recht der Anmeldung');
+$db = new PDO("sqlite:$dir/daten/dokumente.db", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+$vor = $db->query("SELECT * FROM dokumente WHERE status IN ('offen', 'vidiert') AND mail_ordner = 0 ORDER BY id DESC LIMIT 1")->fetch();
+$aid = (int)$vor['id'];
+$setze = function (array $f) use ($db, $aid): void { $db->prepare('UPDATE dokumente SET ' . implode(', ', array_map(fn($x) => "$x = ?", array_keys($f))) . ' WHERE id = ?')->execute([...array_values($f), $aid]); };
+$setze(['quelle' => 'scan', 'herkunft' => '', 'absender' => 'Praxis Dr. Muster Neustadt', 'abs_ki' => 'Praxis Dr. Muster Neustadt', 'kurz' => '', 'text' => 'Befund', 'art' => 'facharzt', 'status' => 'offen']);
+$s = aufruf($dir, "/dokumente/?id=$aid", 'anna');
+check(str_contains($s, 'Absender laut Verzeichnis: <strong>Praxis Dr. Muster</strong>') && str_contains($s, 'value="absender-nehmen"') && str_contains($s, 'data-dk-absender="/dokumente/absender"'), 'Vorschlag bei einem Scan');
+check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'absender-nehmen', 'id' => (string)$aid, 'absender' => 'Praxis Dr. Muster'])), 'fehler='), 'nur mit dem Recht der Anmeldung');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'absender-nehmen', 'id' => (string)$aid, 'absender' => 'Praxis Dr. Muster'])), 'ok=absender') && !str_contains(aufruf($dir, "/dokumente/?id=$aid", 'anna'), 'laut Verzeichnis:'), 'übernommen');
+$setze(['quelle' => 'kim', 'herkunft' => 'post@neuro.example.org', 'absender' => 'Neurologie am Markt', 'abs_ki' => '']);
+$s = aufruf($dir, "/dokumente/?id=$aid", 'anna');
+check(str_contains($s, '<strong>Neurologie am Markt</strong> steht noch nicht im Verzeichnis.') && str_contains($s, 'value="absender-verzeichnis"'), 'unbekannte Einrichtung: ein Knopf');
+$setze(['art' => 'sonstiges']);
+$s = aufruf($dir, "/dokumente/?id=$aid", 'anna');
+check(!str_contains($s, 'steht noch nicht im Verzeichnis') && str_contains($s, 'Als Einrichtung ins Verzeichnis'), 'bei „Sonstiges“ nur unter „Angaben“');
+// „An Arzt“: wer heute fehlt und wer vertritt, nie der Grund
+if (!is_dir("$dir/personal")) mkdir("$dir/personal");
+$heute = date('Y-m-d');
+file_put_contents("$dir/personal/abwesend.json", json_encode(['format' => 1, 'von' => $heute, 'bis' => $heute, 'tage' => [$heute => ['erika']]]));
+$s = aufruf($dir, "/dokumente/?id=$aid", 'anna');
+check(preg_match('#<option value="erika">Dr\. med\. Erika Beispiel – fehlt heute, Vertretung [^<]+</option>#', $s) === 1, '„An Arzt“ nennt die Vertretung');
+unlink("$dir/personal/abwesend.json");
+$setze(array_intersect_key($vor, array_flip(['quelle', 'herkunft', 'absender', 'abs_ki', 'kurz', 'text', 'art', 'status'])));
 echo "dokumente: Seiten ok\n";

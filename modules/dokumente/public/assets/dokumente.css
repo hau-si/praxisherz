@@ -527,6 +527,14 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
 .dk-fehlt > svg { width: 18px; height: 18px; flex: none; }
 .dk-fehlt form { margin: 0; flex: none; }
 .dk .dk-fehlt button { margin: 0; white-space: nowrap; }
+/* Absender laut Verzeichnis bzw. noch nicht im Verzeichnis: eine Zeile mit einem Knopf */
+.dk-absender { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; padding: 8px 12px; border-radius: 10px; background: #e5f3ed; font-size: 14px; line-height: 1.4; }
+.dk-absender > span { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+/* Adresse des Absenders in eigener Zeile */
+.dk-absender small { display: block; color: #5c6e69; font-size: 13px; }
+.dk-absender > svg { width: 18px; height: 18px; flex: none; }
+.dk-absender form { margin: 0; flex: none; }
+.dk .dk-absender button { margin: 0; white-space: nowrap; }
 /* Nicht lesbare Scans */
 .dk-scanfehler { margin: 8px 0 0; padding: 8px 10px; border: 1px solid #ecd28a; background: #fff8e6; border-radius: 10px; font-size: 14px; }
 .dk-scanfehler > summary { display: flex; align-items: center; gap: 6px; font-weight: 600; color: #6b4d00; cursor: pointer; list-style: none; }

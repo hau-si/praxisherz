@@ -38,12 +38,17 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   Dokumente“ zeigt, was zu demselben Patienten schon da ist.
 - **Wiedervorlage, Tagesübersicht, Vertretung:** Dokumente lassen sich mit Datum zurücklegen (Reiter „Später“). Ärztinnen und Ärzte sehen
   unter „Zu vidieren“ auf Wunsch alle Zusammenfassungen auf einer Seite („Neu für Sie“). Ist jemand laut Urlaubsplan (Modul Personal)
-  abwesend, sieht die Vertretung die vorgelegten Dokumente. Auf Wunsch legt Praxisherz eindeutig zugeordnete Dokumente nach dem Vidieren
+  abwesend, sieht die Vertretung die vorgelegten Dokumente; „An Arzt“ zeigt gleich, wer heute fehlt und wer vertritt. Wer wen vertritt, steht einmal für
+  Briefe und Rückfragen unter Einrichtung → Benutzer und Gruppen → Vertretung. Auf Wunsch legt Praxisherz eindeutig zugeordnete Dokumente nach dem Vidieren
   von selbst in die Akte oder schon beim Vorlegen („An Arzt“; der Karteieintrag mit dem Vermerk folgt dann nach dem Vidieren), und die KI lässt sich auf das Praxisnetz beschränken.
 - **Fotografieren mit dem Handy:** Papier Seite für Seite aufnehmen; Praxisherz schneidet zu, dreht gerade, hellt auf und legt die
   Seiten als ein Dokument in den Posteingang. Die Medikation steht in den Kernaussagen getrennt nach neu, abgesetzt und Dosis geändert;
   aus jedem Punkt unter „Zu tun“ wird mit einem Klick eine Aufgabe.
-- **Lernt und folgt Regeln, auch ohne KI:** Korrekturen an Art, Absender und Kurzname merkt sich das Modul je Faxnummer oder Adresse; feste
+- **Kennt die Absender aus dem Verzeichnis der Praxis:** an Faxnummer, E-Mail- oder KIM-Adresse. Bei Scans schlägt Praxisherz den Absender nur vor, wenn genau eine
+  Einrichtung passt (Name, oder Telefon, Fax oder Adresse im Briefkopf) – ein Klick übernimmt ihn. Beim Tippen im Feld „Absender“ erscheinen die Einrichtungen aus dem
+  Verzeichnis; unbekannte kommen mit „Ins Verzeichnis“ hinein, Patienten und Sammeladressen (Faxdienst, „noreply“, Scanner) nie.
+- **Lernt und folgt Regeln, auch ohne KI:** Korrekturen an Art, Absender und Kurzname merkt sich das Modul je Faxnummer oder Adresse, bei Scans Absender und Kurzname je
+  gelesenem Absender (als Vorschlag); feste
   Regeln (Einstellungen → Regeln für Dokumente) legen Art und Absender fest, legen immer vor oder räumen Werbung nach einigen Tagen weg.
   Arztbriefe per KIM bringen Absender, Datum und Patient aus der beiliegenden Datei mit; den Patienten sucht das Modul gleich in T2med.
 - **Hilft beim Abarbeiten:** Sammelscans trennen und Teile zusammenfügen, Doppelte erkennen, Warnung vor der Ablage, wenn der Patient nicht

@@ -104,7 +104,7 @@ fi
 
 if gruppe module; then
 step 'PHP: Basis (tests/php)'
-for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/erste_einrichtung.php tests/php/firewall.php tests/php/updates.php tests/php/lizenz.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php tests/php/bereiche.php tests/php/zeiten.php tests/php/texte.php tests/php/aushang.php tests/php/karten.php tests/php/routen_rollen.php tests/php/fhir.php tests/php/uebergabe.php tests/php/modul_datei.php tests/php/gdt.php tests/php/rueckweg.php tests/php/patienten.php tests/php/recall.php tests/php/ziele.php tests/php/ki_schlange.php tests/php/uebersichten.php tests/php/patientenkarte.php tests/php/t2med_kontakt.php tests/php/heim.php tests/php/daten_pruefen.php tests/php/tempo.php; do echo "-- $t"; php "$t"; done
+for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/erste_einrichtung.php tests/php/firewall.php tests/php/updates.php tests/php/lizenz.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php tests/php/bereiche.php tests/php/zeiten.php tests/php/texte.php tests/php/aushang.php tests/php/karten.php tests/php/routen_rollen.php tests/php/fhir.php tests/php/uebergabe.php tests/php/modul_datei.php tests/php/gdt.php tests/php/rueckweg.php tests/php/patienten.php tests/php/recall.php tests/php/ziele.php tests/php/ki_schlange.php tests/php/uebersichten.php tests/php/patientenkarte.php tests/php/t2med_kontakt.php tests/php/heim.php tests/php/daten_pruefen.php tests/php/tempo.php tests/php/arztvertretung.php; do echo "-- $t"; php "$t"; done
 fi
 
 if gruppe kern; then
@@ -233,6 +233,7 @@ php modules/tasks/tests/vorrat.php
 php modules/tasks/tests/scan.php
 php modules/tasks/tests/ablauf.php
 php modules/tasks/tests/einteilung.php
+php modules/tasks/tests/praxistage.php
 php modules/tasks/tests/seiten.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/tasks/module.toml | head -1)" modules/tasks/VERSION || { echo 'modules/tasks/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/tasks/bin/*; do sh -n "$h"; done
@@ -268,6 +269,7 @@ php modules/dokumente/tests/patientenpost.php
 php modules/dokumente/tests/post.php
 php modules/dokumente/tests/spamordner.php
 php modules/dokumente/tests/uebersicht.php
+php modules/dokumente/tests/absender.php
 python3 -B -W ignore::ResourceWarning modules/dokumente/tests/test_postabruf.py
 for f in modules/dokumente/src/*.php modules/dokumente/lib/*.php modules/dokumente/public/index.php; do php -l "$f" >/dev/null; done
 if command -v node >/dev/null; then for f in dokumente antwort; do node --check modules/dokumente/public/assets/$f.js; done; fi

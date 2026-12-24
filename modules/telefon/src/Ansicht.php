@@ -545,20 +545,16 @@ class Ansicht {
                 . '<button class="primary" type="submit">Speichern</button></form>' . $zugang . '</section>';
         } else {
             $personen = (array)($daten['aerzte'] ?? []);
-            $plan = Rueckfragen::plan();
             $o .= '<section class="card"><h2>Rückfragen an Ärztinnen und Ärzte</h2>' . $kopf('rueckfragen-speichern')
                 . '<label>Kurzantworten, eine je Zeile<textarea name="kurz" rows="6">' . $h($fehler !== null ? (string)($_POST['kurz'] ?? '') : implode("\n", Rueckfragen::kurz())) . '</textarea></label><small class="muted">Stehen unter jeder Rückfrage als Knöpfe; ein Tipp sendet die Antwort ans Team, nie an Patienten. Höchstens '
                 . Rueckfragen::KURZ_MAX . '. Leer = Vorgabe.</small>';
-            if ($admin && count($personen) > 1) {
-                $o .= '<h3>Vertretung ' . self::hilfe('Fehlt die gefragte Person laut Modul Personal heute, sieht die Vertretung die Frage. Ohne Eintrag sehen sie alle, die Rückfragen beantworten dürfen. Der Grund der Abwesenheit steht nirgends.') . '</h3><div class="tf-vertretung">';
-                foreach ($personen as $p) {
-                    $opt = '<option value="">alle</option>';
-                    foreach ($personen as $q) if ($q['login'] !== $p['login']) $opt .= '<option value="' . $h($q['login']) . '"' . (($plan[$p['login']] ?? '') === $q['login'] ? ' selected' : '') . '>' . $h($q['name']) . '</option>';
-                    $o .= '<label>' . $h($p['name']) . ' wird vertreten von<select name="v[' . $h($p['login']) . ']">' . $opt . '</select></label>';
-                }
-                $o .= '</div>';
-            }
             $o .= '<button class="primary" type="submit">Speichern</button></form></section>';
+            // Vertretung nur ansehen: eingetragen wird sie einmal für Briefe und Rückfragen in der Basis
+            $namen = array_column($personen, 'name', 'login');
+            $zeilen = '';
+            foreach (Rueckfragen::plan() as $wer => $v) if (isset($namen[$wer], $namen[$v])) $zeilen .= '<li>' . $h($namen[$wer] . ' wird vertreten von ' . $namen[$v]) . '</li>';
+            $o .= '<section class="card" id="vertretung"><h2>Vertretung</h2><p>Fehlt die gefragte Person heute, sieht die Vertretung die Frage, ohne Eintrag alle, die Rückfragen beantworten dürfen.</p>'
+                . ($zeilen !== '' ? '<ul>' . $zeilen . '</ul>' : '<p class="muted leerstand">Noch keine Vertretung eingetragen.</p>') . '<p>Eingetragen wird sie einmal für Briefe und Rückfragen: ' . (function_exists('tf_modul') ? tf_modul()->ziel('vertretung') : '') . '</p></section>';
         }
         return $o . self::einstZu() . '</div>';
     }

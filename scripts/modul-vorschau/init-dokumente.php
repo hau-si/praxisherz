@@ -34,7 +34,7 @@ $mitCarla = [...$personen, ['login' => 'carla', 'name' => 'Carla Muster', 'grupp
 Dokumente::aufgabeNeu($b, 'Heim zurückrufen', 'carla', date('Y-m-d'), $anna, $mitCarla);
 Dokumente::aufgabeNeu($c, 'Medikationsplan ausdrucken', 'carla', '', $anna, $mitCarla);
 if (!is_dir("$ziel/austausch/dokumente_personal")) mkdir("$ziel/austausch/dokumente_personal", 0755, true);
-file_put_contents("$ziel/austausch/dokumente_personal/abwesend.json", json_encode(['format' => 1, 'von' => date('Y-m-d'), 'bis' => date('Y-m-d', time() + 30 * 86400), 'tage' => [date('Y-m-d') => ['carla']]]));
+file_put_contents("$ziel/austausch/dokumente_personal/abwesend.json", json_encode(['format' => 1, 'von' => date('Y-m-d'), 'bis' => date('Y-m-d', time() + 30 * 86400), 'tage' => [date('Y-m-d') => ['carla', 'drmuster']]]));
 $neu('scan', [DK_BRIEF_WERBUNG], 'scan-0013.pdf', 20000, ['art' => 'werbung', 'absender' => 'Musterversand Praxisbedarf', 'betreff' => 'Angebot', 'zusammenfassung' => 'Werbung für Untersuchungsliegen.']);
 
 // Anfrage eines Pflegeheims mit viel freiem Platz: dafür ist „Antworten“ gedacht (Vorschläge der KI liegen schon bereit, alles erfunden)

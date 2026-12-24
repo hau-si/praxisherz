@@ -1037,8 +1037,9 @@ final class Verzeichnis {
     }
 
     /**
-     * Festen Eintrag aus einem Modul übernehmen (Meldung mit `fest`: name, kurz, symbol, gruppe, notiz, telefon, fax, email, kim): nur neue –
-     * gibt es die Fax- oder Telefonnummer schon, wird höchstens eine fehlende Telefonnummer ergänzt. Für den einmaligen Umzug des Fax-Telefonbuchs.
+     * Festen Eintrag aus einem Modul übernehmen (Meldung mit `fest`: name, kurz, symbol, gruppe, notiz, telefon, fax, email, kim; mindestens ein Weg). Nie doppelt und
+     * nie überschreibend: Steht einer der Wege schon da (Fax, KIM, E-Mail, sonst Telefon) oder gibt es genau einen Eintrag mit demselben Namen, werden dort höchstens
+     * leere Felder gefüllt. Adressen und Nummern von Patienten werden nie zu einer Einrichtung.
      */
     private static function festMelden(array $f, string $modul): string {
         $name = self::text($f['name'] ?? '', 80);
@@ -1048,15 +1049,28 @@ final class Verzeichnis {
         } catch (\InvalidArgumentException) {
             return 'format';
         }
-        if ($w['telefon'] === '' && $w['fax'] === '') return 'format';
-        $da = $w['fax'] !== '' ? self::festZurNummer($w['fax'], 'fax') : self::festZurNummer($w['telefon'], 'telefon');
+        if (implode('', $w) === '') return 'format';
+        if ($w['email'] !== '' && self::nachEmail($w['email'], 1)) return 'patient';
+        foreach (['fax', 'telefon'] as $feld) if ($w[$feld] !== '' && array_filter(self::alleNachNummer($w[$feld]), static fn(array $x): bool => $x['art'] === 'patient')) return 'patient';
+        $wege = self::festWege();
+        $da = $w['fax'] !== '' ? self::festZurNummer($w['fax'], 'fax') : null;
+        foreach (['kim', 'email'] as $feld) if (!$da && $w[$feld] !== '') foreach ($wege as $x) if (mb_strtolower((string)$x[$feld]) === mb_strtolower($w[$feld])) { $da = $x; break; }
+        if (!$da && $w['telefon'] !== '') $da = self::festZurNummer($w['telefon'], 'telefon');
+        // Kein Weg bekannt, aber genau eine Einrichtung mit diesem Namen: fehlende Wege dort ergänzen, wenn keiner einem vorhandenen widerspricht
+        if (!$da) {
+            $rids = [];
+            foreach (self::db()?->query("SELECT rid, nachname FROM patienten WHERE art = 'fest'")->fetchAll() ?? [] as $x) if (mb_strtolower((string)$x['nachname']) === mb_strtolower($name)) $rids[] = (int)$x['rid'];
+            $gleich = count($rids) === 1 ? array_values(array_filter(self::bereicheVon($rids)[$rids[0]] ?? [], static fn(array $x): bool => (int)$x['pos'] === 0)) : [];
+            if (count($gleich) === 1 && !array_filter($w, static fn(string $v, string $feld): bool => $v !== '' && (string)$gleich[0][$feld] !== '', ARRAY_FILTER_USE_BOTH)) $da = $gleich[0];
+        }
         if ($da) {
-            if ($w['telefon'] === '' || $da['telefon'] !== '') return 'gleich';
+            $neu = array_filter($w, static fn(string $v, string $feld): bool => $v !== '' && (string)$da[$feld] === '', ARRAY_FILTER_USE_BOTH);
+            if (!$neu) return 'gleich';
             $db = self::schreiben();
             $db->beginTransaction();
-            $db->prepare('UPDATE bereiche SET telefon = ? WHERE bid = ?')->execute([$w['telefon'], (int)$da['bid']]);
+            foreach ($neu as $feld => $v) $db->prepare("UPDATE bereiche SET $feld = ? WHERE bid = ?")->execute([$v, (int)$da['bid']]);
             self::registerSchreiben($db, (int)$da['rid']);
-            self::vermerk($db, (int)$da['rid'], 'Modul ' . $modul, 'Telefonnummer ergänzt');
+            self::vermerk($db, (int)$da['rid'], 'Modul ' . $modul, implode(', ', array_map(static fn(string $x): string => ['telefon' => 'Telefonnummer', 'fax' => 'Faxnummer', 'email' => 'E-Mail-Adresse', 'kim' => 'KIM-Adresse'][$x], array_keys($neu))) . ' ergänzt');
             $db->commit();
             return 'ok';
         }

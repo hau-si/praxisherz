@@ -25,6 +25,9 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Aus anderen Modulen:** In „Meine Aufgaben“ steht, wie viele Wiedervorlagen im Telefon, Aufgaben zu Dokumenten und Dokumente zum Lesen im QM heute für Sie, Ihren Arbeitsplatz oder alle anstehen – mit Link dorthin; erledigt wird dort (nichts doppelt).
 - **Fälligkeit und Vorlauf je Aufgabe:** wöchentlich, monatlich, je Quartal, Halbjahr oder Jahr mit wählbarem Fälligkeitstag (z. B. 15. im 2. Monat des Quartals);
   „Anzeigen ab … Tagen vor der Fälligkeit“ lässt die Aufgabe erst kurz vorher erscheinen. Nicht Abgehaktes bleibt als überfällig stehen.
+- **Praxis zu, keine Aufgaben:** An Feiertagen, im Praxisurlaub und an Tagen ohne Sprechzeit (Praxis → Öffnungszeiten) gibt es keine Aufgaben, keine Hinweise und nichts
+  Versäumtes. Was wöchentlich, monatlich, einmalig oder in einem Ablauf an so einem Tag fällig wäre, ist am nächsten Praxistag fällig. Eine Sonderöffnung zählt als offen. Ohne
+  eingetragene Sprechzeiten gilt jeder Tag als Praxistag.
 - **Neue Aufgabe** über den Knopf oben rechts auf jeder Seite (mit Recht „Listen“).
 - **Wochenraster je Arbeitsplatz:** Spalten Montag bis Freitag (Samstag/Sonntag, wenn genutzt), Zeilen „Ganztags“ und die Zeitfenster der Praxis (z. B. Vormittag 7:30–12:30, Nachmittag 14:00–18:00, je Wochentag ein- oder ausgeschaltet). Aufgaben per Ziehen einteilen und ordnen (mit Strg kopieren, Tastatur: Alt + Pfeile), je Tag anders; „Auf andere Tage übernehmen“ kopiert einen Tag oder ein Zeitfenster. Jede Aufgabe ist **Pflicht** (P) oder **optional** (o) – optionale zählen nicht zu den offenen und gelten nie als versäumt.
 - **Arbeitsplatz für heute** selbst wählen – für den ganzen Tag oder je Zeitfenster (vormittags Empfang, nachmittags Labor) –, aus dem Dienstplan des Moduls Personal oder aus dem Wochenplan übernehmen (auch dort je Zeitfenster).

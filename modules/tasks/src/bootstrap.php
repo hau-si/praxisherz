@@ -32,7 +32,9 @@ function tk_modul(): PraxisherzModul {
             if (!is_file($helfer)) throw new RuntimeException('Praxisherz-Basis nicht gefunden.');
             require_once $helfer;
         }
-        $k = new PraxisherzModul('tasks');
+        // Nur Tests und Vorschau: Angaben der Basis (Verbindungen, z. B. Schließtage) aus einem anderen Ordner
+        $ordner = (string)getenv('PRAXISHERZ_TASKS_VERBINDUNGEN');
+        $k = PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $ordner) && !str_contains($ordner, '..') ? new PraxisherzModul('tasks', [], $ordner) : new PraxisherzModul('tasks');
     }
     return $k;
 }

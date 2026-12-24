@@ -79,10 +79,13 @@ $_SERVER['PRAXISHERZ_PERSONEN'] = rawurlencode(json_encode([['l' => 'anna', 'n' 
 if ($m[1] === 'telefon') {
     date_default_timezone_set('Europe/Berlin');   // wie im Betrieb (php-fpm der Module)
     $_SERVER['PRAXISHERZ_PERSONEN'] = rawurlencode(json_encode([['l' => 'anna', 'n' => 'Anna Beispiel', 'g' => ['MFA'], 'a' => true, 'r' => ['vorgaenge'], 'f' => 3], ['l' => 'carla', 'n' => 'Carla Muster', 'g' => ['MFA'], 'a' => false, 'r' => ['vorgaenge'], 'f' => 4],
-        ['l' => 'drbeispiel', 'n' => 'Dr. med. Erika Beispiel', 'g' => ['Arzt'], 'a' => false, 'r' => ['ruecksprache'], 'f' => 5], ['l' => 'drmuster', 'n' => 'Dr. med. Tom Muster', 'g' => ['Arzt'], 'a' => false, 'r' => ['ruecksprache'], 'f' => 6]]));
+        ['l' => 'drbeispiel', 'n' => 'Dr. med. Erika Beispiel', 'g' => ['Arzt'], 'a' => false, 'r' => ['ruecksprache'], 'f' => 5], ['l' => 'drmuster', 'n' => 'Dr. med. Tom Muster', 'g' => ['Arzt'], 'a' => false, 'r' => ['ruecksprache'], 'f' => 6, 'v' => 'drbeispiel']]));
     if (($_GET['als'] ?? '') === 'arzt') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'drbeispiel', 'PRAXISHERZ_NAME' => 'Dr.%20med.%20Erika%20Beispiel', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'ruecksprache'];
     if (($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'vorgaenge,patienten,waehlen'];
 }
+// Dokumente: zweiter Arzt, der heute fehlt und eine Vertretung hat („An Arzt“ zeigt das).
+if ($m[1] === 'dokumente') $_SERVER['PRAXISHERZ_PERSONEN'] = rawurlencode(json_encode([['l' => 'anna', 'n' => 'Dr. med. Erika Beispiel', 'g' => ['Arzt'], 'a' => true, 'r' => [], 'f' => 3],
+    ['l' => 'drmuster', 'n' => 'Dr. med. Tom Muster', 'g' => ['Arzt'], 'a' => false, 'r' => ['vidieren'], 'f' => 6, 'v' => 'anna'], ['l' => 'carla', 'n' => 'Carla Muster', 'g' => ['MFA'], 'a' => false, 'r' => ['eingang'], 'f' => 4]]));
 // Aufgaben (tasks): mit ?als=carla als MFA (abhaken und Gerätebuch pflegen), sonst als Admin des Moduls.
 if ($m[1] === 'tasks' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'abhaken,geraete,vorrat'];
 // Personal: mit ?als=carla als MFA (nur der eigene Bereich), sonst als Praxisleitung.

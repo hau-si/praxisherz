@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzTasks\{AblaufAnsicht, Ablaeufe, AndereModule, Ansicht, Aufgaben, Bestellung, Dienstplan, Einteilung, Geraete, Muster, Notizen, Speicher, Uebernahme, Vorrat};
+use PraxisherzTasks\{AblaufAnsicht, Ablaeufe, AndereModule, Ansicht, Aufgaben, Bestellung, Dienstplan, Einteilung, Geraete, Muster, Notizen, Praxistage, Speicher, Uebernahme, Vorrat};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -45,6 +45,8 @@ try {
     Ansicht::$r = $r;
     Ansicht::$csrf = $k->csrf();
     Ansicht::$login = $wer['login'];
+    // Tage, an denen die Praxis zu ist: dort gibt es keine Aufgaben (schreibt nur bei Änderung)
+    Praxistage::abgleich($k->verbindung('zeiten'));
     // PC dieses Browsers (Arbeitsplatz der Basis): ist ihm ein Bereich zugeordnet, gilt er für die angemeldete Person ohne eigene Wahl.
     // Bereiche führt die Basis (Einrichtung → Arbeitsplätze, core_api 14): erst die bisherigen melden (die Basis übernimmt sie einmal), dann ihre Liste
     // übernehmen. Der Bereich des PCs ist nur noch ein Vorschlag auf der Startseite.

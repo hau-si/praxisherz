@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/tasks';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 15;
+    public const VERSION = 16;
 
     /** Gruppen der Bestellartikel und Lagerorte beim ersten Start (frei änderbar). */
     public const ARTIKELGRUPPEN = ['Medikamente', 'Medizinbedarf', 'Büro'];
@@ -239,6 +239,8 @@ final class Speicher {
                 if (!in_array($sp, $da('ablaeufe'), true)) $pdo->exec("ALTER TABLE ablaeufe ADD COLUMN $sp $typ");
             foreach (['nummer', 'login', 'name'] as $sp) if (!in_array($sp, $da('ablauf_laeufe'), true)) $pdo->exec("ALTER TABLE ablauf_laeufe ADD COLUMN $sp TEXT NOT NULL DEFAULT ''");
         }
+        // Tage ohne Sprechzeit (Praxistage): dort gibt es keine Aufgaben
+        if ($v < 16) $pdo->exec('CREATE TABLE IF NOT EXISTS praxis_zu (datum TEXT PRIMARY KEY) WITHOUT ROWID');
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
     }

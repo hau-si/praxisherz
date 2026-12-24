@@ -120,6 +120,7 @@ try {
     // Telefone für Einrichtung → Arbeitsplätze an die Basis melden (schreibt nur bei Änderung).
     Anrufe::telefoneMelden(Anlage::laden());
     Vorgaenge::personenMelden($k->personen());   // wer Anliegen lesen darf, für „Im Telefon beantworten“ in Dokumente
+    Rueckfragen::personen($k->personen());       // wer wen vertritt (Einrichtung → Benutzer und Gruppen → Vertretung)
     // Schreibende Anfragen nur von Seiten dieses Servers (wie in den übrigen Modulen; ohne Kopf Sec-Fetch-Site = Programm oder älterer Browser).
     if (!in_array((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'), ['GET', 'HEAD'], true) && !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true)) { http_response_code(403); echo 'Nicht erlaubt.'; exit; }
     $admin = $k->istAdmin();
@@ -681,7 +682,6 @@ try {
                 $meldung = 'Gespeichert.';
             } elseif ($aktion === 'rueckfragen-speichern') {
                 Rueckfragen::kurzSpeichern((string)($_POST['kurz'] ?? ''));
-                if ($admin && is_array($_POST['v'] ?? null)) Rueckfragen::planSpeichern($_POST['v'], $k->personen());
                 $meldung = 'Gespeichert.';
             } elseif ($aktion === 'anrufen') {
                 $meldung = Anrufe::waehlen($k, $cfg, (string)($_POST['nummer'] ?? ''));

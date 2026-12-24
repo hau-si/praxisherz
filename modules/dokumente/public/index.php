@@ -45,7 +45,7 @@ try {
     Ansicht::$login = $wer['login'];
     try { AufgabenModul::melden(); } catch (Throwable) { /* nur Zahlen für „Mein Tag“ in Aufgaben; nie die Seite stören */ }
     $personen = $k->personen();
-    Vertretung::$aerzte = array_map('strval', array_column(Dokumente::aerzte($personen), 'login'));
+    Vertretung::personen($personen);
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
     $json = static function (array $d, int $code = 200): never {
@@ -81,6 +81,14 @@ try {
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
         if (!$r['fax']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
         $json(['kontakte' => array_map(static fn(array $c): array => ['name' => (string)$c['name'], 'nummer' => Faxen::anzeige((string)$c['nummer'])], Faxen::kontakte())]);
+    }
+    if ($rel === '/absender') {
+        // Vorschläge beim Tippen für den Absender: feste Einrichtungen des Verzeichnisses (nie Patienten), Name und Benennung
+        if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
+        if (!$r['eingang']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        $namen = [];
+        foreach (Faxen::zentralWege() ?? [] as $z) { $c = Faxen::alsAbsender($z); $kurz = mb_substr($c['benennung'], 0, 40); if (($namen[$c['name']]['kurz'] ?? $kurz) !== $kurz) $kurz = ''; $namen[$c['name']] = ['name' => $c['name'], 'kurz' => $kurz]; }   // zwei Einrichtungen gleichen Namens: Kurzname offen lassen
+        $json(['absender' => array_values($namen)]);
     }
     if ($rel === '/antwort/senden' || $rel === '/antwort/ki') {
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
@@ -319,7 +327,7 @@ try {
         $recht = match ($aktion) {
             'vidieren' => 'vidieren',
             'aufgabe-erledigt', 'uebernehmen', 'uebernehmen-zurueck' => '',          // was übernommen werden darf, prüft Uebernahme je Person
-            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung', 'aufbewahrung', 'mail-einst', 'mail-rechnung', 'mail-regel', 'mail-regel-weg' => 'admin',
+            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'aufbewahrung', 'mail-einst', 'mail-rechnung', 'mail-regel', 'mail-regel-weg' => 'admin',
             'antwort-akte', 'antwort-ohne', 'patient-stimmt', 'erinnern', 'erinnern-weg' => $r['eingang'] ? 'eingang' : 'vidieren',
             'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt-favorit', 'fax-frueher', 'kim-senden', 'kim-nochmal', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-senden-zurueck', 'pp-nochmal', 'pp-einwilligung', 'pp-einwilligung-zurueck' => 'fax',
             default => 'eingang',
@@ -336,7 +344,7 @@ try {
         // „Rückgängig“ nach dem Verschicken: So lange bleibt die Nachricht liegen (in der Basis einstellbar, 0 = aus oder ältere Basis)
         $warten = method_exists($k, 'rueckWarten') ? $k->rueckWarten() : 0;
         // Nach dem Speichern steht man wieder am selben Teil der Einstellungen – auch nach einem Fehler
-        $teil = ['aufbereitung' => 'aufbereitung', 'ki' => 'ki', 'benennung' => 'benennung', 't2med' => 't2med', 'ablauf' => 'ablauf', 'vertretung' => 'vertretung', 'aufbewahrung' => 'aufbewahrung', 'fax-einst' => 'fax', 'fax-drucker' => 'faxdrucker',
+        $teil = ['aufbereitung' => 'aufbereitung', 'ki' => 'ki', 'benennung' => 'benennung', 't2med' => 't2med', 'ablauf' => 'ablauf', 'aufbewahrung' => 'aufbewahrung', 'fax-einst' => 'fax', 'fax-drucker' => 'faxdrucker',
             'mail-einst' => 'emails', 'mail-rechnung' => 'rechnungen', 'mail-regel' => 'mail-regeln', 'mail-regel-weg' => 'mail-regeln'][$aktion] ?? '';
         $istMail = static function (int $id): bool { $d = Dokumente::eins($id); return $d !== null && (int)$d['mail_ordner'] > 0; };
         try {
@@ -402,6 +410,12 @@ try {
                 case 'angaben':
                     Dokumente::angabenSpeichern($id, $_POST, $wer['name']);
                     dk_weiter($zurueck, 'gespeichert');
+                case 'absender-nehmen':
+                    Wissen::vorschlagNehmen($id, $text('absender'), $wer['name']);
+                    dk_weiter($zurueck, 'absender');
+                case 'absender-verzeichnis':
+                    Wissen::insVerzeichnis($id, $wer['name']);
+                    dk_weiter($zurueck, 'absender-neu');
                 case 'patient':
                     Dokumente::patientSpeichern($id, $_POST, $wer['name']);
                     $d = Dokumente::eins($id);
@@ -460,9 +474,6 @@ try {
                 case 'wiedervorlage-weg':
                     Dokumente::wiedervorlageWeg($id, $wer['name']);
                     dk_weiter($bleib($base . '/?id=' . $id), 'wiedervorlage-weg');
-                case 'vertretung':
-                    Vertretung::speichern($_POST, $personen);
-                    dk_weiter($base . '/einstellungen#' . $teil, 'gespeichert');
                 case 'erledigen':
                     if ($istMail($id)) Mailarchiv::verschieben($id, 'erledigt', $wer['name']); else Dokumente::erledigen($id, $wer['name']);
                     dk_weiter($heim($base . '/'), 'erledigt');

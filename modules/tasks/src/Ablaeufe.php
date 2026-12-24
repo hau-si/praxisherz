@@ -503,6 +503,8 @@ final class Ablaeufe {
             $ab = $aktuell === null ? self::ab((string)$s['faellig'], $vorige, $schluessel) : '';
             // Feste Daten zeigt der Assistent auch für spätere Schritte schon an.
             if ($ab === '' && str_starts_with((string)$s['faellig'], 'datum:')) $ab = self::ab((string)$s['faellig'], $beginn, $beginn);
+            // Fällig an einem Tag, an dem die Praxis zu ist: am nächsten Praxistag
+            if ($ab !== '' && (string)$s['faellig'] !== '') $ab = Praxistage::naechster($ab);
             if ($w) {
                 $status = 'fertig';
                 $erledigt++;

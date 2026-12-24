@@ -912,6 +912,13 @@ a.benutzer-zeile { display: grid; grid-template-columns: 34px minmax(140px, 1fr)
 a.benutzer-zeile:hover { background: var(--soft); }
 a.benutzer-zeile > span:nth-child(2) { display: grid; }
 a.benutzer-zeile .bz-zugang { font-size: 13px; }
+/* Ärztliche Vertretung: je Person eine Zeile, fehlt der Vertretung ein Recht, steht es darunter */
+.vertretung-liste { display: grid; margin-bottom: 14px; }
+.vertretung-zeile { padding: 10px 0; border-top: 1px solid var(--grau-3); }
+.vertretung-zeile label { display: grid; grid-template-columns: minmax(200px, 320px) minmax(0, 420px); gap: 6px 14px; align-items: center; margin: 0; font-weight: 400; }
+.vertretung-zeile select { margin: 0; width: 100%; }
+.vertretung-fehlt { margin: 8px 0 0; font-size: 14px; }
+@media (max-width: 760px) { .vertretung-zeile label { grid-template-columns: minmax(0, 1fr); } }
 .gruppen-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin-bottom: 12px; }
 a.card.gruppen-kachel { display: grid; gap: 6px; margin: 0; color: inherit; text-decoration: none; font-size: 13px; }
 a.card.gruppen-kachel:hover { border-color: var(--teal); }

@@ -568,9 +568,10 @@ $lang = static function (string $kern, string $mehr = ''): array {
     if ($mehr !== '') $z[] = $mehr;
     return $z;
 };
+PraxisherzDokumente\Speicher::pdo()->exec('DELETE FROM absender_wissen');   // oben an einem Scan Gelerntes
 $f1 = Dokumente::anlegen('fax', dk_text_pdf([$lang('Laborbefund vom Montag')]), '+4930123456');
 Verarbeitung::aufbereiten($f1);
-check(Wissen::schluessel(Dokumente::eins($f1)) === 'fax:+4930123456' && Wissen::schluessel(Dokumente::eins($idNeu)) === '' && Wissen::gelerntZahl() === 0, 'Schlüssel nur für Fax, E-Mail, KIM');
+check(Wissen::schluessel(Dokumente::eins($f1)) === 'fax:+4930123456' && Wissen::schluessel(Dokumente::eins($idNeu)) === '' && Wissen::schluessel(['abs_ki' => 'Labor Beispielstadt'] + Dokumente::eins($idNeu)) === 'scan:labor beispielstadt', 'Schlüssel: Faxnummer bzw. bei Scans der von der KI gelesene Absender');
 Dokumente::angabenSpeichern($f1, ['art' => 'facharzt', 'absender' => 'Labor Beispielstadt', 'kurz' => 'Beispielstadt', 'datum' => '', 'betreff' => 'Blutbild', 'zusammenfassung' => ''], 'Anna Muster');
 check(Wissen::gelerntZahl() === 1, 'Korrektur gelernt');
 $f2 = Dokumente::anlegen('fax', dk_text_pdf([$lang('Laborbefund vom Dienstag', 'Zusatz Differentialblutbild Retikulozyten Blutsenkung Gerinnung Quickwert Urinstatus Sediment Keimzahl Antibiogramm Resistenz Nachforderung Zweitprobe Versandzeit Lagerung Kuehlung Transport Zentrifuge Serumroehrchen Citratblut Kapillarblut')]), '+4930123456');
@@ -749,10 +750,15 @@ check(!in_array($kb, array_column(Dokumente::liste('vidieren', '', 'hans'), 'id'
 $melden(['2027-03-01' => ['erika', 'böse\' OR 1=1'], '2027-03-02' => ['erika'], '2027-03-03' => ['erika'], '2027-03-05' => ['erika']]);
 check(PraxisherzDokumente\Vertretung::bereit() && PraxisherzDokumente\Vertretung::abwesend() === ['erika' => '2027-03-03'], 'abwesend bis zum letzten Tag am Stück; ungültige Namen bleiben weg');
 check(in_array($kb, array_column(Dokumente::liste('vidieren', '', 'hans'), 'id'), true) && in_array($kb, array_column(Dokumente::liste('vidieren', '', 'ida'), 'id'), true), 'ohne Eintrag sehen es alle Ärztinnen und Ärzte');
-wirft(fn() => PraxisherzDokumente\Vertretung::speichern(['v' => ['erika' => 'anna']], $drei), 'Vertretung ohne Recht');
-wirft(fn() => PraxisherzDokumente\Vertretung::speichern(['v' => ['erika' => 'erika']], $drei), 'sich selbst vertreten');
-PraxisherzDokumente\Vertretung::speichern(['v' => ['erika' => 'ida', 'hans' => '']], $drei);
-check(PraxisherzDokumente\Vertretung::plan() === ['erika' => 'ida'], 'Vertretung gespeichert');
+// Der Plan kommt mit der Personenliste der Basis (Einrichtung → Benutzer und Gruppen → Vertretung)
+$mitPlan = fn(string $v): array => array_map(fn($p) => ['vertretung' => $p['login'] === 'erika' ? $v : ''] + $p, $drei);
+PraxisherzDokumente\Vertretung::personen($mitPlan('anna'));
+check(PraxisherzDokumente\Vertretung::plan() === [] && PraxisherzDokumente\Vertretung::sieht('hans', 'erika'), 'Vertretung ohne das Recht für Briefe zählt nicht: alle sehen das Dokument');
+check(PraxisherzDokumente\Vertretung::zusatz('erika', $drei) === ' – fehlt heute, alle sehen das Dokument' && PraxisherzDokumente\Vertretung::zusatz('hans', $drei) === '', '„An Arzt“ ohne Vertretung');
+PraxisherzDokumente\Vertretung::personen($mitPlan('erika'));
+check(PraxisherzDokumente\Vertretung::plan() === [], 'sich selbst zählt nicht');
+PraxisherzDokumente\Vertretung::personen($mitPlan('ida'));
+check(PraxisherzDokumente\Vertretung::plan() === ['erika' => 'ida'] && PraxisherzDokumente\Vertretung::zusatz('erika', $drei) === ' – fehlt heute, Vertretung Dr. med. Ida Beispiel', 'Vertretung aus der Basis, auch in der Auswahl');
 check(!in_array($kb, array_column(Dokumente::liste('vidieren', '', 'hans'), 'id'), true) && in_array($kb, array_column(Dokumente::liste('vidieren', '', 'ida'), 'id'), true), 'nur die eingetragene Vertretung sieht es');
 wirft(fn() => Dokumente::vidieren($kb, '', ['login' => 'hans', 'name' => 'Dr. med. Hans Muster']), 'Hans vertritt nicht');
 $melden(['2027-03-01' => ['erika', 'ida']]);

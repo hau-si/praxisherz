@@ -68,6 +68,11 @@ purpose = "Bisherige Arbeitsplätze an die Basis geben (sie führt die Bereiche)
 required = false
 
 [[connections]]
+id = "zeiten"
+purpose = "Schließtage aus Praxis → Öffnungszeiten: Ist die Praxis zu, gibt es keine Aufgaben"
+required = false
+
+[[connections]]
 id = "nachrichten"
 purpose = "E-Mail an die Praxisleitung, wenn ein Messwert außerhalb des Sollbereichs liegt (ohne Patientendaten)"
 required = false
