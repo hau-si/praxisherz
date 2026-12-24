@@ -462,8 +462,10 @@ class KasseRueckgaengig(unittest.TestCase):
                     pg.wait_for_load_state('networkidle')
                     pg.locator('#vg-body tr', has_text='Überweisung offen').first.wait_for()
                     offen = pg.locator('#vg-body tr', has_text='Überweisung offen')
-                    self.assertEqual(offen.locator('button[title$="stornieren"]').count(), offen.count())
-                    self.assertEqual(pg.locator('#vg-body button[title$="stornieren"]').count(), offen.count())
+                    # Bis die Woche ohne das Recht da ist, steht noch die Liste vom Öffnen der Seite: warten statt sofort zählen
+                    storno = pg.locator('#vg-body tr:has(button[title$="stornieren"])')
+                    expect(storno.filter(has_not_text='Überweisung offen')).to_have_count(0)
+                    expect(storno).to_have_count(offen.count())
                 self.assertEqual(self.fehler, [])
 
     def test_handy_und_reiter(self):
