@@ -614,7 +614,7 @@ $o = aufruf($dir, '/telefon/rueckfragen', 'vorgaenge');
 check(str_contains($o, 'name="kurz"') && str_contains($o, 'href="/verwaltung/texte?weg=sms"') === false && str_contains($o, '#CODE=200') && str_contains(aufruf($dir, '/telefon/rueckfragen', 'statistik'), '#CODE=403'), 'Seite Rückfragen und Recht');
 $o = aufruf($dir, '/telefon/sms', 'vorgaenge');
 check(str_contains($o, 'SMS an Patienten') && str_contains($o, '#CODE=200') && str_contains(aufruf($dir, '/telefon/sms', 'statistik'), '#CODE=403'), 'Seite SMS und Recht: ' . substr($o, -300));
-check(!str_contains($o, 'id="tf-sms-wahl"') && str_contains(aufruf($dir, '/telefon/sms', 'vorgaenge,patienten'), 'id="tf-sms-wahl" class="tf-sms-wahl" data-nr=""'), 'SMS: Patientenwahl nur mit Recht patienten');
+check(!str_contains($o, 'id="tf-sms-wahl"') && str_contains(aufruf($dir, '/telefon/sms', 'vorgaenge,patienten'), 'id="tf-sms-wahl" class="pk-platz tf-sms-wahl" data-nr=""'), 'SMS: Patientenwahl nur mit Recht patienten');
 check(str_contains(aufruf($dir, '/telefon/sms?nr=4711', 'vorgaenge,patienten'), 'data-nr="4711"'), 'SMS: gewählte Patientennummer bleibt (Verzeichnis leer ⇒ keine Nummern)');
 $o = aufruf($dir, '/telefon/rueckfragen?b=akte', 'vorgaenge', 'benutzer', ['aktion' => 'akte-einst', 'praxisherz-csrf' => $csrf, 'kuerzel' => 'WEB']);
 check(str_contains($o, 'Gespeichert.') && json_decode((string)file_get_contents("$dir/daten/antworttexte.json"), true) === ['kuerzel' => 'WEB'], 'Kürzel speichern: ' . substr($o, -300));
@@ -660,8 +660,16 @@ $arzt = ['PRAXISHERZ_BENUTZER' => 'drbeispiel'] + $personen;
 $id = '20261126_091400_000001';
 $o = aufruf($dir, '/telefon/', 'vorgaenge,patienten', 'benutzer', [], 0, $personen);
 check($rc === 0 && str_contains($o, 'Arzt fragen</summary>') && str_contains($o, '<option value="drbeispiel" selected>Dr. med. Erika Beispiel</option>') && preg_match('#<select name="an" required>(.*?)</select>#s', $o, $rsWahl) && !str_contains($rsWahl[1], 'value="mfa2"'), 'Rücksprache: nur Ärzte zur Wahl');
-check(str_contains($o, 'class="tf-patient mit-karte"') && str_contains($o, 'tf-zw-wege') && str_contains($o, 'class="tf-auf tf-mehr"') && str_contains($o, 'class="tf-art tf-art-') && !str_contains($o, '<h2 class="tf-name">Max Mustermann') && !str_contains($o, 'tf-anrufer') && str_contains($o, 'Max Mustermann') && str_contains($o, 'data-pk-nummer="4711"') && str_contains($o, 'pk-marke pk-akte neutral buch') && !str_contains($o, 'Maria Mustermann') && str_contains($o, 'Telefonnummer, Name'), 'Patient über Nummer und Name eindeutig');
-check(!str_contains(aufruf($dir, '/telefon/', 'vorgaenge', 'benutzer', [], 0, $personen), 'class="tf-patient"'), 'Patientenkasten nur mit Recht patienten');
+// Der Patient ist der Kopf der Seite: gleich hinter dem Seitenkopf, vor Live-Leiste und Liste, in jedem Modul an derselben Stelle
+$folge = static fn(string $o): bool => ($a = strpos($o, '</header>')) !== false && ($b = strpos($o, 'class="pk-platz')) !== false && ($d = strpos($o, 'class="tf-leiste-live"')) !== false && ($e = strpos($o, '<aside class="vg-spalte')) !== false
+    && $a < $b && $b < $d && $d < $e && substr_count($o, 'pk-platz') === 1;
+check($folge($o), 'Kopf über Leiste und Liste');
+$leer = aufruf($dir, '/telefon/?bereich=papierkorb', 'vorgaenge,patienten', 'benutzer', [], 0, $personen);
+check($folge($leer) && str_contains($leer, 'Kein Anliegen gewählt'), 'ohne Anliegen die leere Karte an derselben Stelle');
+$hand = aufruf($dir, '/telefon/?bereich=neu&neu=1', 'vorgaenge,patienten', 'benutzer', [], 0, $personen);
+check($folge($hand) && str_contains($hand, 'Kein Patient gewählt') && str_contains($hand, 'data-tf-hand-suche'), 'beim Aufschreiben ebenso');
+check(str_contains($o, 'class="pk-platz tf-patient mit-karte"') && str_contains($o, 'tf-zw-wege') && str_contains($o, 'class="tf-auf tf-mehr"') && str_contains($o, 'class="tf-art tf-art-') && !str_contains($o, '<h2 class="tf-name">Max Mustermann') && !str_contains($o, 'tf-anrufer') && str_contains($o, 'Max Mustermann') && str_contains($o, 'data-pk-nummer="4711"') && str_contains($o, 'pk-marke pk-akte neutral buch') && !str_contains($o, 'Maria Mustermann') && str_contains($o, 'Telefonnummer, Name'), 'Patient über Nummer und Name eindeutig');
+check(!str_contains(aufruf($dir, '/telefon/', 'vorgaenge', 'benutzer', [], 0, $personen), 'pk-platz'), 'Patientenkasten nur mit Recht patienten');
 $o = aufruf($dir, '/telefon/', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-ruecksprache', 'praxisherz-csrf' => $csrf, 'id' => $id, 'an' => 'mfa2', 'frage' => 'x'], 0, $personen);
 check(str_contains($o, 'Bitte auswählen, wen Sie'), 'Rücksprache nur an Ärzte');
 $o = aufruf($dir, '/telefon/?bereich=neu&id=' . $id, 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-ruecksprache', 'praxisherz-csrf' => $csrf, 'id' => $id, 'an' => 'drbeispiel', 'frage' => 'Impfung ohne Termin möglich?'], 0, $personen);

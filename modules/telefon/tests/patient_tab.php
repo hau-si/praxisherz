@@ -56,13 +56,13 @@ $tab = static function (string $html): ?array {
     return json_decode(html_entity_decode($m[1], ENT_QUOTES), true);
 };
 $o = $seite('/telefon/');
-check(str_contains($o, 'Mustermann') && str_contains($o, 'class="tf-patient mit-karte"') && $tab($o) === null, 'beim Öffnen vorgewählt: der Patient des Tabs bleibt, wer er ist');
+check(str_contains($o, 'Mustermann') && str_contains($o, 'class="pk-platz tf-patient mit-karte"') && $tab($o) === null, 'beim Öffnen vorgewählt: der Patient des Tabs bleibt, wer er ist');
 $max = ['quelle' => 'telefonbuch', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-04-01', 'nummer' => '4711'];
 check($tab($seite('/telefon/?bereich=neu&id=' . ERSTES)) === $max, 'angeklickt und sicher zugeordnet: gilt im ganzen Tab: ' . json_encode($tab($seite('/telefon/?bereich=neu&id=' . ERSTES))));
 check($tab($seite('/telefon/?bereich=neu&id=' . ERSTES, [], 'vorgaenge')) === null, 'ohne Recht auf Patienten nicht');
 $o = $seite('/telefon/?bereich=neu&id=' . MAIL);
 check(str_contains($o, 'passt: Name') && $tab($o) === null && !str_contains($o, 'vorgang-email'), 'nur ein Merkmal passt: weder Patient des Tabs noch Adresse anbieten');
-check(preg_match('#name="nummer" value="4812"><button type="submit" class="small secondary mit-icon">.*?Patient stimmt</button>#s', $o) === 1 && str_contains($o, 'data-tf-auf-liste='), 'mit einem Klick bestätigen');
+check(preg_match('#name="nummer" value="4812"><button type="submit" class="secondary mit-icon pk-knopf">.*?Patient stimmt</button>#s', $o) === 1 && str_contains($o, 'data-tf-auf-liste='), 'mit einem Klick bestätigen');
 check(!str_contains($seite('/telefon/?bereich=neu&id=' . ERSTES), 'Patient stimmt'), 'sicher zugeordnet: nichts zu bestätigen');
 check($tab($seite('/telefon/?bereich=neu&id=' . ERSTES, ['aktion' => 'vorgang-kommentar', 'id' => ERSTES, 'text' => 'Notiz'])) === null, 'ein anderer Knopf am Anliegen wählt niemanden');
 $o = $seite('/telefon/?bereich=neu&id=' . ERSTES, ['aktion' => 'vorgang-erledigt', 'id' => ERSTES, 'naechstes' => MAIL2]);

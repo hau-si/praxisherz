@@ -4,8 +4,8 @@ declare(strict_types=1);
 namespace PraxisherzDokumente;
 
 /**
- * Ausgang, Weg „E-Mail an Patienten“ (Entwurf A, Wahl des Nutzers 17.12.2026): der Patient steht wie im Posteingang oben über Dokument und rechter
- * Spalte (oben(), mit Telefonbuch-Suche oder von Hand), rechts E-Mail, Handy, Einwilligung, Passwortweg, Anhang und Senden (rechts()).
+ * Ausgang, Weg „E-Mail an Patienten“ (Entwurf A, Wahl des Nutzers 17.12.2026): der Patient steht wie im Posteingang als Kopf über
+ * Liste und Dokument (oben(), mit Telefonbuch-Suche oder von Hand), rechts E-Mail, Handy, Einwilligung, Passwortweg, Anhang und Senden (rechts()).
  */
 final class PatientenpostAnsicht {
     private static function patientKarte(array $f, string $mehr = ''): string {
@@ -19,16 +19,15 @@ final class PatientenpostAnsicht {
     private static function csrf(): string { return dk_modul()->csrf(); }
 
     /** Patient wählen: Suche im Telefonbuch (dokumente.js, gleiche Bausteine wie im Posteingang), sonst von Hand. */
-    private static function patientForm(array $f, bool $auf): string {
+    private static function patientForm(array $f): string {
         $p = Patientenpost::patient($f);
         $id = (int)$f['id'];
-        return '<section class="card dk-karte dk-pkform" data-dk-pkform' . ($auf ? '' : ' hidden') . '><h3>' . ($p['nachname'] === '' ? 'Patient eintragen' : 'Patient ändern') . '</h3>'
-            . '<div class="dk-psuche" data-dk-psuche hidden><label class="dk-feld"><span>Im Verzeichnis suchen</span><input type="search" data-dk-psuche-feld value="' . dk_h(trim($p['nachname'] . ' ' . $p['vorname'])) . '" maxlength="100" autocomplete="off" placeholder="Name, Geburtsdatum oder Patientennummer"></label>'
-            . '<p class="dk-klein" data-dk-pstand aria-live="polite"></p><button type="button" class="dk-link" data-dk-phand>Von Hand eintragen</button></div>'
-            . Ansicht::form('pp-patient', $id, '<input type="hidden" name="quelle" value="" data-dk-pquelle>' . ($f['weg'] === 'fax' ? '<input type="hidden" name="empf_name" value=""><input type="hidden" name="empf_nummer" value="">' : '') . '<div data-dk-phandfelder><div class="dk-vier">'
+        $formular = Ansicht::form('pp-patient', $id, '<input type="hidden" name="quelle" value="" data-dk-pquelle>' . ($f['weg'] === 'fax' ? '<input type="hidden" name="empf_name" value=""><input type="hidden" name="empf_nummer" value="">' : '') . '<div data-dk-phandfelder><div class="dk-vier">'
                 . Ansicht::feld('Nachname', 'nachname', $p['nachname'], 'maxlength="80" required') . Ansicht::feld('Vorname', 'vorname', $p['vorname'], 'maxlength="80"')
                 . Ansicht::feld('Geburtsdatum', 'geburtsdatum', Dokumente::datumText($p['geburtsdatum']), 'placeholder="TT.MM.JJJJ" maxlength="10" inputmode="numeric"')
-                . Ansicht::feld('Patientennummer', 'nummer', $p['nummer'], 'maxlength="12" inputmode="numeric"') . '</div><button class="button primary">Übernehmen</button></div>') . '</section>';
+                . Ansicht::feld('Patientennummer', 'nummer', $p['nummer'], 'maxlength="12" inputmode="numeric"') . '</div><button class="button primary">Übernehmen</button></div>');
+        if ($p['nachname'] !== '') return Ansicht::patientAendern(trim($p['nachname'] . ' ' . $p['vorname']), $formular);
+        return Ansicht::patientSuche($f['weg'] === 'fax' ? 'Freiwillig. Wohnt der Patient in einem Heim, ist dessen Faxnummer vorgewählt.' : 'Kein Patient gewählt', $formular);
     }
 
     /** Stand der Einwilligung in den Versand per E-Mail und Knopf „Fragebogen zur Einwilligung schicken“. */
@@ -65,15 +64,13 @@ final class PatientenpostAnsicht {
         return $o . '</div>';
     }
 
-    /** Oben über Dokument und rechter Spalte: Patientenkarte, im Entwurf mit „Patient eintragen/ändern“ und dem Formular (ohne Patient offen). */
+    /** Kopf der Seite: Patientenkarte, im Entwurf mit „Patient ändern“ bzw. der Suche; ohne Patient bleibt die Karte leer. */
     public static function oben(array $f): string {
-        $p = Patientenpost::patient($f);
-        if ($f['status'] !== 'entwurf') return self::patientKarte($f);
-        $ohne = $p['nachname'] === '';
-        // Fax ohne Patient: nur ein Knopf, die meisten Faxe brauchen keinen
-        if ($ohne && $f['weg'] === 'fax') return '<p class="dk-pkfax"><button type="button" class="button secondary mit-icon" data-dk-pkauf aria-expanded="false">' . Ansicht::ico('person') . 'Patient wählen</button> <span class="dk-klein">Wohnt er in einem Heim, ist dessen Faxnummer vorgewählt.</span></p>' . self::patientForm($f, false);
-        $mehr = '<button type="button" class="' . ($ohne ? 'button primary mit-icon' : 'ib" title="Patient ändern" aria-label="Patient ändern') . '" data-dk-pkauf aria-expanded="' . ($ohne ? 'true' : 'false') . '">' . Ansicht::ico('bearbeiten') . ($ohne ? 'Patient eintragen' : '') . '</button>';
-        return self::patientKarte($f, $mehr) . self::patientForm($f, $ohne);
+        $ohne = Patientenpost::patient($f)['nachname'] === '';
+        // Per KIM geht das Dokument an eine Praxis oder Klinik: dort wird kein Patient gewählt
+        if ($f['status'] !== 'entwurf' || $f['weg'] === 'kim') return self::patientKarte($f);
+        if ($ohne) return self::patientForm($f);
+        return self::patientKarte($f, '<button type="button" class="ib" title="Patient ändern" aria-label="Patient ändern" data-dk-pkauf aria-expanded="false">' . Ansicht::ico('bearbeiten') . '</button>') . self::patientForm($f);
     }
 
     public static function rechts(array $f, \PraxisherzModul $k): string {

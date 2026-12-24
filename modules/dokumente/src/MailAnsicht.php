@@ -195,7 +195,9 @@ final class MailAnsicht extends Ansicht {
         self::$nachbarn = ['davor' => $nach($stelle - 1), 'danach' => $nach($stelle + 1), 'stelle' => $stelle + 1, 'zahl' => count($liste), 'ohne' => self::u('/emails', $param([]))];
 
         $titel = match ($wo) { 'dringend' => 'Dringend', 'erledigt' => 'Erledigt', 'papierkorb' => 'Papierkorb', default => $namen[(int)$wo] ?? 'Eingang' };
-        $o = '<main class="modul dk dk-weit">' . self::kopfzeile('/emails', $z) . $meldung . '<div class="dk-raster dk-mail ' . ($gewaehlt ? 'dk-mit' : 'dk-nur') . '" data-dk-stand="' . dk_h(Dokumente::stand()) . '" data-dk-standurl="' . dk_h(self::u('/stand')) . '">';
+        $o = '<main class="modul dk dk-weit">' . self::kopfzeile('/emails', $z) . $meldung
+            . ($d === null ? self::leereKarte('Keine E-Mail gewählt', $liste ? 'Links eine E-Mail wählen.' : '') : '<div class="pk-platz dk-pk"' . ($gewaehlt ? self::tabPatient($d) : '') . '>' . self::patientBereich($d, $k) . '</div>')
+            . '<div class="dk-raster dk-mail ' . ($gewaehlt ? 'dk-mit' : 'dk-nur') . '" data-dk-stand="' . dk_h(Dokumente::stand()) . '" data-dk-standurl="' . dk_h(self::u('/stand')) . '">';
         $o .= self::baum($suche !== '' ? '' : $wo, $mz, $alle);
         $o .= '<aside class="vg-spalte"><div class="vg-kopf"><h2>' . dk_h($suche !== '' ? 'Suche' : $titel) . '</h2><span class="vg-kopf-knoepfe">'
             . (self::$r['eingang'] && $liste ? '<button type="button" class="ib" data-dk-mailwahl title="Mehrere E-Mails wählen und in einen Ordner legen" aria-label="Mehrere E-Mails wählen" aria-pressed="false">' . self::ico('checkliste') . '</button>' : '') . self::aktualisieren(self::u('/emails', $param(['id' => $gewaehlt ? (int)$d['id'] : 0]))) . '</span></div>'
@@ -216,12 +218,11 @@ final class MailAnsicht extends Ansicht {
         if (!$liste) $o .= '<p class="leerstand">' . self::ico($suche !== '' ? 'suche' : 'haken') . dk_h($suche !== '' ? 'Nichts gefunden.' : ($wo === (string)$eingang ? 'Der Eingang ist leer.' : 'Hier liegt nichts.')) . '</p>';
         $o .= '</div></aside>';
         if ($d === null) {
-            return $o . '<section class="card dk-leer dk-arbeit"><h2>Keine E-Mail gewählt</h2><p class="muted">Hier erscheinen die E-Mails aus Postfächern mit dem Haken „als Anliegen“. '
+            return $o . '<section class="card dk-leer dk-arbeit"><h2>So kommen E-Mails hierher</h2><p class="muted">Hier erscheinen die E-Mails aus Postfächern mit dem Haken „als Anliegen“. '
                 . 'Anliegen von Patienten stehen zugleich im Telefon und werden dort beantwortet; alles andere sortieren Sie hier in Ordner.' . (self::$r['admin'] ? ' <a href="' . dk_h(self::u('/einstellungen')) . '#post">Postfächer einstellen</a>' : '') . '</p></section></div></main>';
         }
         $m = Mailarchiv::mail($d);
         return $o . '<div class="dk-arbeit">' . self::zurListe()
-            . (in_array($m['art'], self::OHNE_PATIENT, true) && Dokumente::patientName($d) === '' ? '' : '<div class="dk-pk"' . ($gewaehlt ? self::tabPatient($d) : '') . '>' . self::patientBereich($d, $k) . '</div>')
             . self::mailKarte($d, $m, $personen, $k) . '</div></div></main>';
     }
 

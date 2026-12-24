@@ -586,19 +586,21 @@ class Ansicht {
         $b = $h(tf_basis());
         $p = is_array($c['patient'] ?? null) ? $c['patient'] : null;
         $csrf = '<input type="hidden" name="praxisherz-csrf" value="' . $h((string)$c['csrf']) . '">';
-        $o = '<div class="tf">' . self::kopfzeile('/sms') . (is_array($c['senden'] ?? null) && $meldung !== null ? self::sendenZurueck($meldung, $c['senden'], (string)$c['csrf']) . self::meldungen(null, $fehler) : self::meldungen($meldung, $fehler));
-        if ($p !== null) {
-            // Patientenkarte der Basis oben über der Seite (rot mit Herz „T2med“, Klick öffnet die Akte); Mülltonne = diesen Patienten vergessen
-            tf_modul();
-            $geb = (string)$p['geburt'] !== '' ? date('d.m.Y', (int)strtotime((string)$p['geburt'])) : '';
-            $o .= \PraxisherzModul::patientKarte(['nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 't2med' => true, 'nummer' => (string)$p['nummer'], 'modul' => 'telefon',
-                'csrf' => (string)$c['csrf'], 'klasse' => 'tf-sms-pk', 'ohne' => ['sms'], 'info' => implode(' · ', array_filter([$geb !== '' ? 'geb. ' . $geb : '', (string)$p['nummer'] !== '' ? 'Nr. ' . $p['nummer'] : '']))],
-                '<form method="post" action="' . $b . '/sms">' . $csrf . '<input type="hidden" name="aktion" value="sms-vergessen">' . \PraxisherzModul::patientWeg('Patient vergessen', '', 'submit') . '</form>');
-        }
+        $o = '<div class="tf">' . self::kopfzeile('/sms');
+        $rueck = is_array($c['senden'] ?? null) && $meldung !== null ? self::sendenZurueck($meldung, $c['senden'], (string)$c['csrf']) : '';
+        $o .= self::meldungen($rueck === '' ? $meldung : null, $fehler);
         // Ohne Aufruf aus T2med: Patientenwahl der Basis (Verzeichnis oder von Hand, gilt im ganzen Tab); mit Patientennummer lädt die Seite
         // mit ?nr= neu und bietet dessen Handynummern aus dem Verzeichnis an (ohne Akteneintrag).
         $buch = $p === null && is_array($c['buch'] ?? null) ? $c['buch'] : null;
-        if ($p === null && !empty($c['wahl'])) $o .= '<div id="tf-sms-wahl" class="tf-sms-wahl" data-nr="' . $h((string)($c['nr'] ?? '')) . '"></div>';
+        if ($p !== null) {
+            // Patientenkarte der Basis als Kopf der Seite (rot mit Herz „T2med“, Klick öffnet die Akte); Mülltonne = diesen Patienten vergessen
+            tf_modul();
+            $geb = (string)$p['geburt'] !== '' ? date('d.m.Y', (int)strtotime((string)$p['geburt'])) : '';
+            $o .= '<div class="pk-platz">' . \PraxisherzModul::patientKarte(['nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 't2med' => true, 'nummer' => (string)$p['nummer'], 'modul' => 'telefon',
+                'csrf' => (string)$c['csrf'], 'ohne' => ['sms'], 'info' => implode(' · ', array_filter([$geb !== '' ? 'geb. ' . $geb : '', (string)$p['nummer'] !== '' ? 'Nr. ' . $p['nummer'] : '']))],
+                '<form method="post" action="' . $b . '/sms">' . $csrf . '<input type="hidden" name="aktion" value="sms-vergessen">' . \PraxisherzModul::patientWeg('Patient vergessen', '', 'submit') . '</form>') . '</div>';
+        } else $o .= !empty($c['wahl']) ? '<div id="tf-sms-wahl" class="pk-platz tf-sms-wahl" data-nr="' . $h((string)($c['nr'] ?? '')) . '"></div>' : self::leereKarte('Kein Patient gewählt', 'Aus T2med aufrufen oder unten die Nummer eintragen.');
+        $o .= $rueck;
         // Zuerst schreiben, daneben „Zuletzt gesendet“ (nur mit Inhalt)
         $zuletzt = '';
         if ($c['gesendet']) {
@@ -785,7 +787,7 @@ class Ansicht {
     }
 
     /**
-     * Startseite (Entwurf A): oben die Live-Leiste mit Wählen, links die Anliegen (Reiter, Suche, Arten), rechts das gewählte Anliegen
+     * Startseite (Entwurf A): oben der Patient des Anliegens, darunter die Live-Leiste mit Wählen, links die Anliegen (Reiter, Suche, Arten), rechts das gewählte Anliegen
      * mit Zurückrufen, Erledigt, Rücksprache beim Arzt, passenden Patienten aus dem T2med-Telefonverzeichnis, Aufnahmen und Kommentaren.
      * $c: csrf, ich, admin, waehlen, mein, mein_name, sms, status, nur_ruecksprache, aerzte, patienten (null = kein Recht), verzeichnis, suche.
      */
@@ -799,7 +801,18 @@ class Ansicht {
         $ort = $meldung !== null ? (string)($c['meldung_ort'] ?? '') : '';
         $fest = $ort !== '' ? $meldung : null;
         if ($ort !== '') $meldung = null;
-        $o = '<div class="tf"' . ($nur ? '' : ' id="tf-vorgaenge"') . ' data-anzahl="' . $b . '/vorgaenge/anzahl" data-neu="' . (int)($anzahl['neu'] ?? 0) . '">' . self::kopfzeile('/') . self::meldungen($meldung, $fehler) . ($ort === 'oben' ? self::rueckgaengig((string)$fest, $c) : '') . self::bestaetigung((string)($c['hinweis_oben'] ?? ''))
+        // Zuerst das Anliegen bauen: seine Patientenkarte steht als Kopf der Seite über Leiste und Liste (pk-platz)
+        // Nach „Erledigt“ folgt das nächste Anliegen der Liste, am Ende das vorige
+        $ids = array_column($liste, 'id');
+        $i = $auswahl !== null ? array_search($auswahl['id'], $ids, true) : false;
+        self::$naechstes = $i === false || is_array($c['aufschreiben'] ?? null) ? '' : (string)($ids[$i + 1] ?? $ids[$i - 1] ?? '');
+        self::$kopfKarte = '';
+        $detail = is_array($c['aufschreiben'] ?? null) ? self::aufschreiben((array)$c['aufschreiben'], $c)
+            : ($auswahl !== null ? self::anliegen($auswahl, $bereich, $c) : '<section class="card"><p class="muted">' . ($liste ? 'Links ein Anliegen wählen.' : 'Hier erscheint das gewählte Anliegen.') . '</p></section>');
+        // Wer Patienten sieht, hat den Kopf immer an derselben Stelle: ohne Anliegen oder Patient die leere Karte
+        if (self::$kopfKarte === '' && array_key_exists('patienten', $c)) self::$kopfKarte = is_array($c['aufschreiben'] ?? null) ? self::leereKarte('Kein Patient gewählt', 'Den Patienten unten im Formular eintragen.')
+            : ($auswahl !== null ? self::leereKarte('Kein Patient', 'Zu diesem Anliegen gehört kein Patient.') : self::leereKarte('Kein Anliegen gewählt', $liste ? 'Links ein Anliegen wählen.' : ''));
+        $o = '<div class="tf"' . ($nur ? '' : ' id="tf-vorgaenge"') . ' data-anzahl="' . $b . '/vorgaenge/anzahl" data-neu="' . (int)($anzahl['neu'] ?? 0) . '">' . self::kopfzeile('/') . self::meldungen($meldung, $fehler) . self::$kopfKarte . ($ort === 'oben' ? self::rueckgaengig((string)$fest, $c) : '') . self::bestaetigung((string)($c['hinweis_oben'] ?? ''))
             . ($nur ? '' : '<p class="tf-neu-hinweis" hidden role="status"><strong>Neues Anliegen eingegangen.</strong> <a href="' . $b . '/?bereich=neu">Jetzt anzeigen</a></p>' . (($weg = Ki::ausfallText(tf_modul())) !== '' ? '<p class="tf-ki-vor muted" id="tf-ki-aus" role="status">' . self::sym('uhr') . ' ' . $h($weg) . (self::$admin ? ' ' . tf_modul()->ziel('ki', '', 'KI-Verbindung prüfen') : '') . '</p>' : '')) . self::liveLeiste($c) . FertigAnsicht::rueckrufe((array)($c['rueckrufe'] ?? []), (string)$c['csrf'], (bool)($c['waehlen'] ?? false)) . '<div class="tf-arbeit tf-zwei' . ($gewollt && ($auswahl !== null || is_array($c['aufschreiben'] ?? null)) ? ' offen' : '') . '">';
         // Linke Spalte
         $o .= '<aside class="vg-spalte tf-spalte"><div class="vg-kopf"><h2>Anliegen</h2><span class="vg-kopf-knoepfe">' . ($nur ? '' : '<a class="ib haupt" href="' . $b . '/?bereich=neu&amp;neu=1" title="Anliegen selbst aufschreiben" aria-label="Anliegen selbst aufschreiben" data-tasten-neu>' . self::sym('plus') . '</a>') . '<a class="ib" href="' . $b . '/?bereich=' . $h($bereich) . ($gewollt && $auswahl !== null ? '&amp;id=' . $h((string)$auswahl['id']) : '') . '" title="Liste aktualisieren" aria-label="Liste aktualisieren">'
@@ -838,13 +851,7 @@ class Ansicht {
         if ($bereich === 'erledigt') $o .= '<p class="vg-leer">Erledigte Anliegen werden 7 Tage nach dem Erledigen gelöscht.</p>';
         if ($bereich === 'papierkorb') $o .= '<p class="vg-leer">Gelöschte Anliegen bleiben hier 7 Tage und lassen sich wiederherstellen.</p>';
         $o .= '</aside><div class="tf-detail" id="tf-detail"><a class="tf-zurueck" href="' . $b . '/?bereich=' . $h($bereich) . '">' . self::sym('zurueck') . 'Zurück zur Liste</a>' . ($ort === 'danach' ? self::bestaetigung($fest) : '') . self::bestaetigung((string)($c['inzwischen'] ?? ''), ' tf-inzwischen');
-        if (is_array($c['aufschreiben'] ?? null)) return $o . self::aufschreiben((array)$c['aufschreiben'], $c) . '</div></div></div>';
-        // Nach „Erledigt“ folgt das nächste Anliegen der Liste, am Ende das vorige
-        $ids = array_column($liste, 'id');
-        $i = $auswahl !== null ? array_search($auswahl['id'], $ids, true) : false;
-        self::$naechstes = $i === false ? '' : (string)($ids[$i + 1] ?? $ids[$i - 1] ?? '');
-        $o .= $auswahl !== null ? self::anliegen($auswahl, $bereich, $c) : '<section class="card"><p class="muted">' . ($liste ? 'Links ein Anliegen wählen.' : 'Hier erscheint das gewählte Anliegen.') . '</p></section>';
-        return $o . '</div></div>' . self::listeUebrig((array)($c['uebrig'] ?? [])) . '</div>';
+        return $o . $detail . '</div></div>' . (is_array($c['aufschreiben'] ?? null) ? '' : self::listeUebrig((array)($c['uebrig'] ?? []))) . '</div>';
     }
 
     /** Zeilen der Liste links; auch allein für die Aktualisierung ohne Neuladen (/vorgaenge/live). $gewaehlt = offenes Anliegen; $c: ich, namen, gerade, nur_ruecksprache. */
@@ -1047,6 +1054,8 @@ class Ansicht {
 
     /** Nächstes Anliegen der Liste: geht mit jedem Knopf mit, damit es sich nach „Erledigt“ öffnet (app.js setzt das nächste sichtbare). */
     private static string $naechstes = '';
+    /** Patientenkarte des Anliegens (anliegen), die start() als Kopf der Seite zeigt. */
+    private static string $kopfKarte = '';
     protected static function naechstesFeld(): string { return self::$naechstes === '' ? '' : '<input type="hidden" name="naechstes" value="' . tf_h(self::$naechstes) . '">'; }
 
     /** Eben beantwortete Rückfrage: was an wen ging und gleich daneben „Rückgängig“; steht über Liste und Anliegen, also auch am Handy im Bild. */
@@ -1149,12 +1158,13 @@ class Ansicht {
         $anrufer = self::wert($d['id'] ?? '');
         $fehlerfall = isset($v['fehler']) || Vorgaenge::systemfehler($v);
         $istMail = !isset($v['fehler']) && ($d['quelle'] ?? '') === 'email';
-        // Patient oben über dem Anliegen (Patientenkarte der Basis, wie in den anderen Modulen) – der Name steht dann nur dort.
+        // Patient als Kopf der Seite (Patientenkarte der Basis, wie in den anderen Modulen; start() setzt ihn hin) – der Name steht dann nur dort.
         $karte = array_key_exists('patienten', $c) && $c['patienten'] !== null && !Vorgaenge::systemfehler($v) ? self::patientKasten($v, (array)$c['patienten'], (bool)($c['verzeichnis'] ?? false), is_array($c['gewaehlt'] ?? null) ? $c['gewaehlt'] : null,
             (bool)($c['darf_waehlen_patient'] ?? false), $formular, ($c['angeklickt'] ?? false) === true) : '';
         // „Hat aufgelegt“ von einem festen Eintrag (Pflegeheim, Klinik): kein Patient zu suchen
         $fest = ($v['typ'] ?? '') === 'aufgelegt' && !($c['patienten'] ?? []) && !is_array($c['gewaehlt'] ?? null) && ($c['namen'][$id] ?? '') !== '';
         if ($fest) $karte = '';
+        self::$kopfKarte = $karte;
         $hatKarte = str_contains($karte, 'tf-patient mit-karte');
         $gewaehlt = is_array($c['gewaehlt'] ?? null) ? $c['gewaehlt'] : null;
         $zugeordnet = $gewaehlt ?? (is_array($c['zugeordnet'] ?? null) ? $c['zugeordnet'] : null);
@@ -1243,7 +1253,7 @@ class Ansicht {
         // Unter den Hauptknöpfen: der Text, der mit einem Klick hinausgeht, und ruhig die fertigen Antworten
         $unten = ($sofort !== null ? FertigAnsicht::sofortText($sofort) : '') . $termin . ($offen && !$nur && (!$beiMir || $meinRueckruf) && !$fehlerfall && !Vorgaenge::istSpam($id, $st) ? FertigAnsicht::weitere($v, $f, $kannAnrufen, $formular, $c) : '');
         if (!$nur) $ende .= self::mehr($v, $c, $formular, $knopf, $offen, $istMail, $hinweis);
-        $o = $karte . '<section class="card tf-vorgang' . ($st['dringend'] ? ' tf-dringend' : '') . '"><header>' . $kopf . '</header>'
+        $o = '<section class="card tf-vorgang' . ($st['dringend'] ? ' tf-dringend' : '') . '"><header>' . $kopf . '</header>'
             . (isset($v['fehler']) ? '' : FertigAnsicht::kurzWarnung($v)) . ($offen ? FertigAnsicht::gerade($c['gerade'][$id] ?? null) : '') . '<div data-meldung-hier>' . ($knoepfe !== '' || $ende !== '' ? '<div class="tf-aktionen">' . $knoepfe . '<span class="tf-akt-ende">' . $ende . '</span></div>' : '') . $unten
             . ($offen && !$nur ? $formular('vorgang-offen', '<button class="secondary mit-icon" type="submit">' . self::symbol('oeffnen') . 'Wieder öffnen</button>', 'tf-wieder') : '')   // erst sichtbar, wenn es über die Liste erledigt wurde (.tf-zu)
             . ($feld !== '' ? '<div class="tf-schreiben" id="tf-schreiben"' . ($feldAuf ? '' : ' hidden') . '>' . $feld . '</div>' : '') . '</div><div data-meldung-hier>';   // Meldungen gleich unter der Knopfzeile bzw. den kurzen Zeilen
@@ -1837,6 +1847,12 @@ class Ansicht {
         return $o . $formular('vorgang-akte', $text . $knopf, 'tf-form tf-breit') . '</details>';
     }
 
+    /** Leere Karte an der Stelle der Patientenkarte: ein kurzer Titel und ein Satz ($knopf und $anhang = fertiges HTML). */
+    private static function leereKarte(string $titel, string $satz, string $knopf = '', string $anhang = ''): string {
+        tf_modul();
+        return '<section class="pk-platz tf-patient" data-meldung-hier>' . \PraxisherzModul::patientKarte(['name' => $titel, 'info' => $satz], $knopf) . $anhang . '</section>';
+    }
+
     /**
      * Patient in T2med (wie die Middleware Kienzlefon-T2med): Treffer aus dem lokalen Telefonverzeichnis über Rückruf- und Anrufernummer
      * (gemeinsame Nummern: alle) und über Name/Geburtsdatum; „Akte“ öffnet über den Praxisherz-Agent die Akte in T2med.
@@ -1847,8 +1863,7 @@ class Ansicht {
     protected static function patientKasten(array $v, array $treffer, bool $verzeichnis, ?array $gewaehlt = null, bool $darf = false, ?\Closure $formular = null, bool $oeffnet = false): string {
         $h = 'tf_h';
         tf_modul();
-        $o = '<section class="tf-patient" data-meldung-hier><h3>' . self::sym('adressbuch') . ' Patient</h3>';
-        if (!$verzeichnis) return $o . '<p>Das Verzeichnis ist noch leer. ' . tf_modul()->ziel('verzeichnis-einlesen', '', 'Liste aus T2med einlesen') . '</p></section>';
+        if (!$verzeichnis) return self::leereKarte('Kein Patient', 'Das Verzeichnis ist noch leer.', tf_modul()->ziel('verzeichnis-einlesen', '', 'Liste aus T2med einlesen'));
         $darf = $darf && $formular !== null;
         $name = trim(self::wert($v['daten']['vorname'] ?? '') . ' ' . self::wert($v['daten']['nachname'] ?? ''));
         $zeile = static function (array $p, string $info, string $knopf) use ($h): string {
@@ -1889,7 +1904,7 @@ class Ansicht {
         }
         // „Patient ändern“ rechts in der Karte öffnet das Suchfeld darunter (app.js, data-tf-auf)
         $aendern = static fn(string $grund = ''): string => $suche === '' ? '' : '<button type="button" class="ib" title="Patient ändern' . ($grund !== '' ? ' (automatisch zugeordnet, ' . $h($grund) . ')' : '') . '" aria-label="Patient ändern" data-tf-auf="tf-panders" aria-controls="tf-panders" aria-expanded="false">' . self::sym('bearbeiten') . '</button>';
-        $aendernFeld = $suche === '' ? '' : '<div class="tf-panders" id="tf-panders" hidden>' . $suche . '</div>';
+        $aendernFeld = $suche === '' ? '' : '<div class="pk-anhang tf-panders" id="tf-panders" hidden>' . $suche . '</div>';
         // Patientenkarte der Basis (blau, „Verzeichnis“): Klick links oder auf den Namen öffnet die Akte über die Patientennummer
         // Anrufen und SMS stehen am Anliegen selbst; geraten zugeordnet (nur ein Merkmal passt) ⇒ keine Angaben aus anderen Modulen
         $dringend = ($v['stand']['dringend'] ?? false) === true;
@@ -1903,11 +1918,13 @@ class Ansicht {
         $ausk = [];
         foreach (array_unique(array_filter([self::wert($v['daten']['telefon'] ?? ''), self::wert($v['daten']['id'] ?? '')])) as $n) $ausk += array_column(Verzeichnis::auskunft($n, 50, true), null, 'rid');
         $ruft = static fn(array $p): string => isset($ausk[(int)($p['rid'] ?? 0)]) ? '<p class="tf-auskunft">' . self::sym('person') . $h(Verzeichnis::auskunftSatz($ausk[(int)$p['rid']])) . '</p>' : '';
+        // Zeilen zum Patienten: Streifen unten an der Karte
+        $anhang = static fn(string $t): string => $t === '' ? '' : '<div class="pk-anhang tf-pzeilen">' . $t . '</div>';
         if ($gewaehlt !== null) {
             $st = (array)($v['stand']['patient'] ?? []);
             $info = 'gewählt von ' . (string)($st['name'] ?? '') . (isset($st['zeit']) ? ', ' . self::uhr((int)$st['zeit']) : '');
-            $o = '<section class="tf-patient mit-karte" data-meldung-hier' . $tab($gewaehlt, true) . '>' . $karte($gewaehlt, $info, $aendern() . ($darf ? $formular('vorgang-patient', \PraxisherzModul::patientWeg('Wahl aufheben', '', 'submit'), 'tf-inline', ['nummer' => '']) : ''));
-            return $o . $ruft($gewaehlt) . $merken($gewaehlt) . $merkenMail($gewaehlt, true) . $aendernFeld . '</section>';
+            $o = '<section class="pk-platz tf-patient mit-karte" data-meldung-hier' . $tab($gewaehlt, true) . '>' . $karte($gewaehlt, $info, $aendern() . ($darf ? $formular('vorgang-patient', \PraxisherzModul::patientWeg('Wahl aufheben', '', 'submit'), 'tf-inline', ['nummer' => '']) : ''));
+            return $o . $anhang($ruft($gewaehlt) . $merken($gewaehlt) . $merkenMail($gewaehlt, true)) . $aendernFeld . '</section>';
         }
         $z = Verzeichnis::zuordnen($treffer);
         if ($z['p'] !== null) {
@@ -1915,27 +1932,25 @@ class Ansicht {
             // zwei Merkmale passen: kein Zusatz in der Karte; passt nur eines, steht es dort. Der Grund steht immer am Knopf „Patient ändern“
             $passt = 'passt: ' . self::gruende($z['p']['gruende']);
             // Nur vermutet: ein Klick bestätigt ihn, dann gibt es auch Liste, Hausbesuch und alles andere an der Karte
-            $stimmt = $darf && !($z['p']['sicher'] ?? false) && ltrim((string)$z['p']['nummer'], '0') !== '' ? $formular('vorgang-patient', '<button type="submit" class="small secondary mit-icon">' . self::sym('haken') . 'Patient stimmt</button>', 'tf-inline tf-nr-merken', ['nummer' => ltrim((string)$z['p']['nummer'], '0')]) : '';
-            $o = '<section class="tf-patient mit-karte" data-meldung-hier' . $tab($z['p'], ($z['p']['sicher'] ?? false) === true) . '>' . $karte($z['p'], ($z['p']['sicher'] ?? false) ? '' : $passt, $aendern($passt), ($z['p']['sicher'] ?? false) === true) . $ruft($z['p']) . $stimmt . $merken($z['p']) . $merkenMail($z['p'], false);
+            $stimmt = $darf && !($z['p']['sicher'] ?? false) && ltrim((string)$z['p']['nummer'], '0') !== '' ? $formular('vorgang-patient', '<button type="submit" class="secondary mit-icon pk-knopf">' . self::sym('haken') . 'Patient stimmt</button>', 'tf-inline', ['nummer' => ltrim((string)$z['p']['nummer'], '0')]) : '';
+            $o = '<section class="pk-platz tf-patient mit-karte" data-meldung-hier' . $tab($z['p'], ($z['p']['sicher'] ?? false) === true) . '>' . $karte($z['p'], ($z['p']['sicher'] ?? false) ? '' : $passt, $stimmt . $aendern($passt), ($z['p']['sicher'] ?? false) === true) . $anhang($ruft($z['p']) . $merken($z['p']) . $merkenMail($z['p'], false));
             return $o . $aendernFeld . '</section>';
         }
-        if (!$treffer) {
-            $o .= '<p class="muted">Kein passender Patient gefunden.' . ($darf ? ' Bitte im Verzeichnis suchen.' : '') . '</p>';
-        } elseif ($z['zuviele']) {
-            $o .= '<p class="muted">Mehr als ' . Verzeichnis::VORSCHLAEGE . ' Patienten kommen in Frage – ' . ($darf ? 'bitte im Verzeichnis suchen.' : 'bitte die Akte in T2med suchen.') . '</p>';
-        } elseif (count($z['vorschlaege']) === 1) {
-            $o .= '<p class="muted">Bitte prüfen, ob es um diesen Patienten geht' . ($darf ? ', und ihn wählen – oder im Verzeichnis suchen' : '') . '.</p>';
-        } else {
-            $o .= '<p class="muted">Mehrere kommen in Frage – ' . ($darf ? 'bitte den richtigen wählen oder im Verzeichnis suchen.' : 'die Akte des richtigen öffnen.') . '</p>';
-        }
-        if ($z['vorschlaege']) {
-            $o .= '<ul class="tf-kandidaten">';
-            foreach ($z['vorschlaege'] as $p) $o .= $zeile($p, isset($ausk[(int)($p['rid'] ?? 0)]) && !$ausk[(int)$p['rid']]['eigen'] ? Verzeichnis::auskunftSatz($ausk[(int)$p['rid']]) : 'passt: ' . self::gruende($p['gruende']), $waehlenKnopf((string)$p['nummer']));
-            $o .= '</ul>';
-        }
-        if ($suche !== '') $o .= $suche;
-        elseif ($name !== '') $o .= '<button type="button" class="link tf-suchen" data-suche="' . $h($name) . '">Im Verzeichnis suchen</button>';
-        return $o . '</section>';
+        $satz = match (true) {
+            !$treffer => 'Kein passender Patient gefunden.' . ($darf ? ' Bitte im Verzeichnis suchen.' : ''),
+            $z['zuviele'] => 'Mehr als ' . Verzeichnis::VORSCHLAEGE . ' Patienten kommen in Frage – ' . ($darf ? 'bitte im Verzeichnis suchen.' : 'bitte die Akte in T2med suchen.'),
+            count($z['vorschlaege']) === 1 => 'Bitte prüfen, ob es um diesen Patienten geht' . ($darf ? ', und ihn wählen – oder im Verzeichnis suchen' : '') . '.',
+            default => 'Mehrere kommen in Frage – ' . ($darf ? 'bitte den richtigen wählen oder im Verzeichnis suchen.' : 'die Akte des richtigen öffnen.'),
+        };
+        $kandidaten = '';
+        foreach ($z['vorschlaege'] as $p) $kandidaten .= $zeile($p, isset($ausk[(int)($p['rid'] ?? 0)]) && !$ausk[(int)$p['rid']]['eigen'] ? Verzeichnis::auskunftSatz($ausk[(int)$p['rid']]) : 'passt: ' . self::gruende($p['gruende']), $waehlenKnopf((string)$p['nummer']));
+        if ($kandidaten !== '') $kandidaten = $anhang('<ul class="tf-kandidaten">' . $kandidaten . '</ul>');
+        if (!$darf) return self::leereKarte('Kein Patient', $satz, $name !== '' ? '<button type="button" class="secondary pk-knopf tf-suchen" data-suche="' . $h($name) . '">Im Verzeichnis suchen</button>' : '', $kandidaten);
+        // Leere Karte mit Suchfeld, wie Praxisherz.patientWahl; die Treffer erscheinen unter der Karte (app.js, data-tf-ptreffer)
+        return '<section class="pk-platz tf-patient" data-meldung-hier><section class="patient-karte ph-wahl" aria-label="Patient wählen"><div class="pk-marke neutral">' . self::sym('suche') . '<span>Patient</span></div>'
+            . '<div class="pk-text ph-suche" data-tf-psuche>' . self::sym('suche') . '<input type="search" data-tf-psuche-feld value="' . $h($name) . '" maxlength="100" placeholder="Patient suchen: Name, Geburtsdatum oder Patientennummer" aria-label="Patient im Verzeichnis suchen">'
+            . '<span class="muted ph-wahl-hinweis">' . $h($satz) . '</span>' . $formular('vorgang-patient', '<input type="hidden" name="nummer" value="" data-tf-pnummer>', 'tf-inline') . '</div></section>'
+            . '<ul class="ph-treffer" data-tf-ptreffer hidden></ul>' . $kandidaten . '</section>';
     }
 
     /** Grund für „Hausbesuch“ an der Patientenkarte: was die KI zusammengefasst hat, sonst der eigene Text des Anliegens, sonst seine Art. */

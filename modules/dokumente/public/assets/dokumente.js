@@ -318,6 +318,7 @@
   var pkKnopf = document.querySelector('.dk-pk [data-dk-pkauf]'), pkForm = document.querySelector('[data-dk-pkform]');
   // „Patient eintragen“ in der Zeile unter den Knöpfen: öffnet dasselbe Formular oben an der Patientenkarte.
   var pkWeg = document.querySelector('.dk-grund [data-dk-pkauf]');
+  if (pkWeg && !pkKnopf) pkWeg.addEventListener('click', function () { var f = document.querySelector('.dk-pk [data-dk-psuche-feld]'); if (f) { f.scrollIntoView({block: 'center'}); f.focus(); } });      // leere Karte: die Suche steht schon da
   if (pkWeg && pkKnopf && pkForm) pkWeg.addEventListener('click', function () { if (pkForm.hidden) pkKnopf.click(); pkForm.scrollIntoView({block: 'center'}); var f = pkForm.querySelector('input[type="search"]'); if (f && f.offsetParent) f.focus(); });
   if (pkKnopf && pkForm) pkKnopf.addEventListener('click', function () {
     pkForm.hidden = !pkForm.hidden; pkKnopf.setAttribute('aria-expanded', pkForm.hidden ? 'false' : 'true');
@@ -348,17 +349,18 @@
   // es das Modul Telefon nicht, trägt man von Hand ein.
   var ps = document.querySelector('[data-dk-psuche]');
   if (ps && pkForm) {
-    var psFeld = ps.querySelector('[data-dk-psuche-feld]'), psStand = ps.querySelector('[data-dk-pstand]'), psHand = ps.querySelector('[data-dk-phand]');
+    var psFeld = ps.querySelector('[data-dk-psuche-feld]'), psStand = ps.querySelector('[data-dk-pstand]'), psHand = document.querySelector('.dk-pk [data-dk-phand]');
     var hand = pkForm.querySelector('[data-dk-phandfelder]'), quelle = pkForm.querySelector('[data-dk-pquelle]'), pForm = quelle ? quelle.form : null;
     var datum = function (iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? m[3] + '.' + m[2] + '.' + m[1] : ''; };
     var geladen = false;                     // beim Laden nie ein Feld anwählen: am Handy spränge die Seite dorthin
+    var leer = !pkForm.contains(ps);         // leere Karte: Suche in der Karte, „Von Hand“ und der Patient des Tabs im Streifen darunter
     var handZeigen = function (an) {
       hand.hidden = !an; if (quelle) quelle.value = '';
-      psHand.hidden = an;
+      if (leer) { psHand.setAttribute('aria-expanded', an ? 'true' : 'false'); pkForm.hidden = !an && !pkForm.querySelector('.dk-tabpatient'); } else psHand.hidden = an;
       if (an && geladen) { var f = hand.querySelector('input:not([type=hidden])'); if (f) f.focus(); }
     };
     var suche = window.Praxisherz && window.Praxisherz.telefonbuchSuche ? window.Praxisherz.telefonbuchSuche(psFeld, {
-      nach: psFeld.closest('label'),
+      liste: document.querySelector('[data-dk-ptreffer]'), nach: psFeld.closest('label'),
       nichts: 'Nicht im Verzeichnis gefunden. Bitte anders suchen oder von Hand eintragen.',
       leer: 'Das Verzeichnis ist noch leer (Praxis → Verzeichnis → Liste einlesen). Bitte von Hand eintragen.',
       ohne: function () { psHand.hidden = false; },
@@ -389,13 +391,13 @@
           knopf.disabled = true;
           if (pForm.requestSubmit) pForm.requestSubmit(); else pForm.submit();
         });
-        ps.parentNode.insertBefore(knopf, ps);
+        pkForm.insertBefore(knopf, pkForm.firstChild);
       }
     }
     if (suche) {
       ps.hidden = false;
       handZeigen(false);
-      psHand.addEventListener('click', function () { handZeigen(true); });
+      psHand.addEventListener('click', function () { handZeigen(!leer || hand.hidden); });
       if (psFeld.value.trim().length >= 2) suche.suchen();
     }
     geladen = true;

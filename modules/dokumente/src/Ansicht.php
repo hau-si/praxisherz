@@ -237,8 +237,10 @@ class Ansicht {
         self::$antwort = $gewaehlt && ($q['antwort'] ?? '') === '1' && AntwortAnsicht::darfAntworten($d);
         if (self::$antwort) self::$zurueck = self::u($route, $param(['id' => (int)$d['id'], 'antwort' => '1']));
 
+        // Der Patient des gewählten Dokuments ist der Kopf der Seite (pk-platz, in jedem Modul an derselben Stelle), darunter Liste und Dokument
+        $kopf = $d === null ? self::leereKarte('Kein Dokument gewählt', $liste ? 'Links ein Dokument wählen.' : '') : '<div class="pk-platz dk-pk"' . ($gewaehlt ? self::tabPatient($d) : '') . '>' . self::patientBereich($d, $k) . '</div>';
         // Linke Spalte
-        $o = '<main class="modul dk dk-weit">' . self::kopfzeile($route, $z) . $meldung . self::uebrig($q) . ($modus === 'vidieren' ? self::vidierReiter(false) : '') . '<div class="dk-raster ' . ($gewaehlt ? 'dk-mit' : 'dk-nur') . '" data-dk-stand="' . dk_h(Dokumente::stand()) . '" data-dk-standurl="' . dk_h(self::u('/stand')) . '">';
+        $o = '<main class="modul dk dk-weit">' . self::kopfzeile($route, $z) . $meldung . $kopf . self::uebrig($q) . ($modus === 'vidieren' ? self::vidierReiter(false) : '') . '<div class="dk-raster ' . ($gewaehlt ? 'dk-mit' : 'dk-nur') . '" data-dk-stand="' . dk_h(Dokumente::stand()) . '" data-dk-standurl="' . dk_h(self::u('/stand')) . '">';
         $o .= '<aside class="vg-spalte"><div class="vg-kopf"><h2>' . ($modus === 'vidieren' ? 'Zur Ansicht' : 'Dokumente') . '</h2><span class="vg-kopf-knoepfe">';
         if ($modus === 'eingang' && self::$r['eingang']) $o .= '<label class="ib haupt" title="Dokument hochladen (PDF oder Bild)" aria-label="Dokument hochladen">' . self::ico('plus')
             . '<input type="file" class="dk-datei" accept="application/pdf,image/png,image/jpeg" multiple data-dk-hochladen="' . dk_h(self::u('/hochladen')) . '"></label>'
@@ -288,10 +290,10 @@ class Ansicht {
         $o .= '<p class="leerstand" data-dk-keine hidden>' . self::ico('filter') . '<span>Kein Dokument passt zu dieser Auswahl.<span data-dk-enter hidden> Mit Enter wird auch der Text aller Dokumente durchsucht.</span></span></p></div></aside>';
 
         if ($d === null) {
-            return $o . '<section class="card dk-leer dk-arbeit"><h2>Kein Dokument gewählt</h2><p class="muted">Empfangene Faxe und gescannte Post erscheinen von selbst in der Liste links. '
+            return $o . '<section class="card dk-leer dk-arbeit"><h2>So kommt Post hierher</h2><p class="muted">Empfangene Faxe und gescannte Post erscheinen von selbst in der Liste links. '
                 . 'Gescannt wird in den Netzwerkordner „Scaneingang“; einzelne Dateien laden Sie mit dem „+“ über der Liste hoch.' . (self::$r['admin'] ? ' <a href="' . dk_h(self::u('/einstellungen')) . '#eingaenge">Eingänge einrichten</a>' : '') . '</p></section></div></main>';
         }
-        return $o . '<div class="dk-arbeit">' . self::zurListe() . (self::$antwort ? '' : self::lesekopf($d)) . '<div class="dk-pk"' . ($gewaehlt ? self::tabPatient($d) : '') . '>' . self::patientBereich($d, $k) . '</div>' . (self::$antwort ? AntwortAnsicht::seite($d, $k) : self::dokument($d, $personen, $k, $modus)) . '</div></div></main>';
+        return $o . '<div class="dk-arbeit">' . self::zurListe() . (self::$antwort ? '' : self::lesekopf($d)) . (self::$antwort ? AntwortAnsicht::seite($d, $k) : self::dokument($d, $personen, $k, $modus)) . '</div></div></main>';
     }
 
     /** Gruppe einer Zeile unter „Offen“, wie in Dokumente::liste sortiert: oben (dringend, Wiedervorlage fällig, Frist nah) | arzt (mit Auftrag zurück) | rest. */
@@ -412,8 +414,30 @@ class Ansicht {
             . '<button class="button secondary">Anwenden</button></div></details>';
     }
 
+    /** Kopf der Seite ohne Patient: ein kurzer Titel und ein Satz, an derselben Stelle wie sonst die Patientenkarte. */
+    public static function leereKarte(string $titel, string $satz): string {
+        dk_modul();
+        return '<div class="pk-platz dk-pk">' . \PraxisherzModul::patientKarte(['name' => $titel, 'info' => $satz]) . '</div>';
+    }
+
+    /** Leere Karte mit Suche im Verzeichnis (wie Praxisherz.patientWahl), „Von Hand“ öffnet $formular im Streifen darunter (dokumente.js; ohne Skript ist es offen). */
+    public static function patientSuche(string $satz, string $formular): string {
+        return '<section class="patient-karte ph-wahl" aria-label="Patient wählen"><div class="pk-marke neutral">' . self::ico('suche') . '<span>Patient</span></div>'
+            . '<div class="pk-text ph-suche" data-dk-psuche>' . self::ico('suche') . '<input type="search" data-dk-psuche-feld value="" maxlength="100" autocomplete="off" placeholder="Patient suchen: Name, Geburtsdatum oder Patientennummer" aria-label="Patient im Verzeichnis suchen">'
+            . '<span class="muted ph-wahl-hinweis" data-dk-pstand aria-live="polite">' . dk_h($satz) . '</span></div>'
+            . '<div class="pk-knoepfe"><button type="button" class="pk-knopf secondary mit-icon" data-dk-phand aria-expanded="false">' . self::ico('bearbeiten') . 'Von Hand</button></div></section>'
+            . '<ul class="ph-treffer" data-dk-ptreffer hidden></ul><div class="pk-anhang dk-pkform" data-dk-pkform>' . $formular . '</div>';
+    }
+
+    /** „Patient ändern“ im Streifen unter der Karte: Suche im Verzeichnis, sonst $formular von Hand. Ohne Skript bleiben die Felder sichtbar. */
+    public static function patientAendern(string $vorbelegt, string $formular): string {
+        return '<div class="pk-anhang dk-pkform" data-dk-pkform hidden><div class="dk-psuche" data-dk-psuche hidden><label class="dk-feld"><span>Anderen Patienten im Verzeichnis suchen</span><input type="search" data-dk-psuche-feld value="' . dk_h($vorbelegt)
+            . '" maxlength="100" autocomplete="off" placeholder="Name, Geburtsdatum oder Patientennummer"></label><p class="dk-klein" data-dk-pstand aria-live="polite"></p>'
+            . '<button type="button" class="dk-link" data-dk-phand>Von Hand eintragen</button></div>' . $formular . '</div>';
+    }
+
     /**
-     * Patientenkarte der Basis über Dokument und rechter Spalte (gleich in allen Modulen, docs/MODUL-GESTALTUNG.md): rot mit Herz, wenn der Patient
+     * Patientenkarte der Basis über Liste und Dokument (gleich in allen Modulen, docs/MODUL-GESTALTUNG.md): rot mit Herz, wenn der Patient
      * in T2med gefunden ist; blau „Verzeichnis“, wenn er dort gewählt wurde; sonst neutral mit dem Stand als Etikett. Mit Patientennummer öffnet ein
      * Klick auf das linke Feld oder den Namen die Akte. $weg = Mülltonne rechts (Patient vom Dokument nehmen).
      */
@@ -435,7 +459,7 @@ class Ansicht {
             'etikett' => match ($stand) { 'ki' => 'Von der KI', 'mehrdeutig' => 'Mehrere Treffer', 'unbekannt' => 'Nicht in T2med', 'hand' => 'Von Hand', 'telefonbuch' => 'Verzeichnis', default => 'Patient' }], $mehr . $weg);
     }
 
-    /** Oben über Dokument und rechter Spalte: Patientenkarte mit „In T2med suchen“ und „Patient ändern“, darunter Auswahl bei mehreren Treffern und Warnungen. */
+    /** Kopf der Seite: Patientenkarte mit „In T2med suchen“ und „Patient ändern“, darunter Warnungen und die Auswahl bei mehreren Treffern; ohne Patient die Suche. */
     protected static function patientBereich(array $d, \PraxisherzModul $k): string {
         $id = (int)$d['id'];
         $status = (string)$d['status'];
@@ -457,10 +481,17 @@ class Ansicht {
         } elseif ($unklar && (self::$r['eingang'] || self::$r['vidieren'])) {
             $mehr .= self::form('patient-stimmt', $id, $gesehen . '<button class="button primary mit-icon" title="Danach fragt Praxisherz an diesem Dokument nicht mehr.">' . self::ico('haken') . 'Patient stimmt</button>', 'inline');
         }
-        $auf = $name === '' && $d['art'] !== 'werbung' && in_array($status, ['offen', 'vidiert'], true);
-        // Noch kein Patient oder unklar: Knopf mit Text; sonst rund neben Anrufen und SMS (Reihe wie in allen Modulen)
-        $gross = $name === '' ? 'Patient eintragen' : ($unklar || $suchen ? 'Patient ändern' : '');
-        if ($darf) $mehr .= '<button type="button" class="' . ($gross !== '' ? 'button secondary mit-icon' : 'ib" title="Patient ändern" aria-label="Patient ändern') . '" data-dk-pkauf aria-expanded="' . ($auf ? 'true' : 'false') . '">' . self::ico('bearbeiten') . $gross . '</button>';
+        $formular = self::form('patient', $id, '<input type="hidden" name="quelle" value="" data-dk-pquelle><div data-dk-phandfelder><div class="dk-vier">' . self::feld('Nachname', 'nachname', (string)$d['p_nachname'], 'maxlength="80"') . self::feld('Vorname', 'vorname', (string)$d['p_vorname'], 'maxlength="80"')
+                . self::feld('Geburtsdatum', 'geburtsdatum', Dokumente::datumText((string)$d['p_geb']), 'placeholder="TT.MM.JJJJ" maxlength="10" inputmode="numeric"') . self::feld('Patientennummer', 'nummer', (string)$d['p_nummer'], 'maxlength="12" inputmode="numeric"') . '</div>'
+                . '<button class="button secondary">Speichern' . (Akte::an() && $hindernis === '' ? ' und suchen' : '') . '</button></div>');
+        // Noch kein Patient: an derselben Stelle die Suche im Verzeichnis (dokumente.js); Teile, die schon erkannt sind, stehen dabei und im Formular
+        if ($darf && $name === '') {
+            $da = implode(' · ', array_filter([$d['p_geb'] !== '' ? 'geb. ' . Dokumente::datumText((string)$d['p_geb']) : '', $d['p_nummer'] !== '' ? 'Nr. ' . $d['p_nummer'] : '']));
+            return self::patientSuche($da !== '' ? 'Name nicht erkannt, nur ' . $da : 'Kein Patient erkannt', $formular);
+        }
+        // Unklar: Knopf mit Text; sonst rund neben Anrufen und SMS (Reihe wie in allen Modulen)
+        $gross = $unklar || $suchen ? 'Patient ändern' : '';
+        if ($darf) $mehr .= '<button type="button" class="' . ($gross !== '' ? 'button secondary mit-icon' : 'ib" title="Patient ändern" aria-label="Patient ändern') . '" data-dk-pkauf aria-expanded="false">' . self::ico('bearbeiten') . $gross . '</button>';
         // Mülltonne rechts: Patient vom Dokument nehmen (leeres Formular „patient“ = entfernt; danach kann neu gewählt werden)
         $weg = $darf && $name !== '' ? self::form('patient', $id, '<input type="hidden" name="nachname" value=""><input type="hidden" name="vorname" value=""><input type="hidden" name="geburtsdatum" value=""><input type="hidden" name="nummer" value="">'
             . \PraxisherzModul::patientWeg('Patient vom Dokument nehmen', 'data-loeschen="Patient entfernen?"', 'submit'), 'inline') : '';
@@ -468,7 +499,7 @@ class Ansicht {
         // „Anrufen“ steht in der Karte (core.js); ein Anruf dort wird wie bisher als Telefonat am Dokument vermerkt (dokumente.js, ph-angerufen)
         if (isset($k->menue()['apps']['/telefon/']) && $status !== 'papierkorb' && self::patientTelefon($d) !== '')
             $o .= self::form('telefonat', $id, '<input type="hidden" name="an" value="' . dk_h(mb_substr($name, 0, 80)) . '">', 'dk-telefonat');
-        if ($passt !== '') $o .= '<div class="dk-pruefen" role="alert"><p><strong>' . self::ico('warnung') . 'Bitte prüfen</strong> ' . dk_h($passt) . '</p></div>';
+        if ($passt !== '') $o .= '<div class="pk-anhang dk-pruefen" role="alert"><p><strong>' . self::ico('warnung') . 'Bitte prüfen</strong> ' . dk_h($passt) . '</p></div>';
         if (!$darf) return $o;
         if ($d['p_stand'] === 'mehrdeutig') {
             $wahl = '';
@@ -477,18 +508,11 @@ class Ansicht {
                 $wahl .= '<label class="dk-treffer"><input type="radio" name="pid" value="' . dk_h((string)($p['id'] ?? '')) . '" required><span><strong>' . dk_h(trim(($p['nachname'] ?? '') . ', ' . ($p['vorname'] ?? ''), ', ')) . '</strong> · geb. ' . dk_h(Dokumente::datumText((string)($p['geburtsdatum'] ?? '')))
                     . ' · Nr. ' . dk_h((string)($p['nummer'] ?? '')) . ($p['adresse'] ?? '' ? '<br><small>' . dk_h((string)$p['adresse']) . '</small>' : '') . '</span></label>';
             }
-            $o .= '<section class="card dk-karte dk-pkwahl"><h3>Mehrere Treffer in T2med</h3>' . self::form('patient-waehlen', $id, $wahl . '<button class="button primary">Diesen Patienten nehmen</button>') . '</section>';
+            $o .= '<div class="pk-anhang dk-pkwahl"><h3>Mehrere Treffer in T2med</h3>' . self::form('patient-waehlen', $id, $wahl . '<button class="button primary">Diesen Patienten nehmen</button>') . '</div>';
         }
         // Ein Suchfeld über das Telefonbuch des Moduls Telefon (dokumente.js, nur wenn es das Modul gibt); nichts gefunden ⇒ von Hand eintragen.
         // Ohne Skript oder ohne Telefon bleiben die Felder sichtbar.
-        $vorbelegt = trim($d['p_nachname'] . ' ' . $d['p_vorname']);
-        return $o . '<section class="card dk-karte dk-pkform" data-dk-pkform' . ($auf ? '' : ' hidden') . '><h3>' . ($name === '' ? 'Patient eintragen' : 'Patient ändern') . '</h3>'
-            . '<div class="dk-psuche" data-dk-psuche hidden><label class="dk-feld"><span>Im Verzeichnis suchen</span><input type="search" data-dk-psuche-feld value="' . dk_h($vorbelegt) . '" maxlength="100" autocomplete="off" placeholder="Name, Geburtsdatum oder Patientennummer"></label>'
-            . '<p class="dk-klein" data-dk-pstand aria-live="polite"></p>'
-            . '<button type="button" class="dk-link" data-dk-phand>Von Hand eintragen</button></div>'
-            . self::form('patient', $id, '<input type="hidden" name="quelle" value="" data-dk-pquelle><div data-dk-phandfelder><div class="dk-vier">' . self::feld('Nachname', 'nachname', (string)$d['p_nachname'], 'maxlength="80"') . self::feld('Vorname', 'vorname', (string)$d['p_vorname'], 'maxlength="80"')
-                . self::feld('Geburtsdatum', 'geburtsdatum', Dokumente::datumText((string)$d['p_geb']), 'placeholder="TT.MM.JJJJ" maxlength="10" inputmode="numeric"') . self::feld('Patientennummer', 'nummer', (string)$d['p_nummer'], 'maxlength="12" inputmode="numeric"') . '</div>'
-                . '<button class="button secondary">Speichern' . (Akte::an() && $hindernis === '' ? ' und suchen' : '') . '</button></div>') . '</section>';
+        return $o . self::patientAendern(trim($d['p_nachname'] . ' ' . $d['p_vorname']), $formular);
     }
 
     /** Darf die angemeldete Person dieses Dokument jetzt vidieren? */

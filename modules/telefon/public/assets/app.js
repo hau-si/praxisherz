@@ -1044,7 +1044,7 @@ document.addEventListener('click', (e) => {
   const feld = ps.querySelector('[data-tf-psuche-feld]');
   const nummer = ps.querySelector('[data-tf-pnummer]');
   const suche = window.Praxisherz.telefonbuchSuche(feld, {
-    pfad: ps.dataset.pfad, nach: feld.closest('label'),
+    liste: document.querySelector('[data-tf-ptreffer]'), nach: feld.closest('label'),      // leere Karte: Treffer unter der Karte, sonst unter dem Feld
     nichts: 'Nicht im Verzeichnis gefunden. Bitte anders suchen oder die Akte in T2med öffnen.',
     waehlen: (p) => { if (!p.nummer) return; nummer.value = p.nummer; const f = nummer.form; if (f.requestSubmit) f.requestSubmit(); else f.submit(); }
   });

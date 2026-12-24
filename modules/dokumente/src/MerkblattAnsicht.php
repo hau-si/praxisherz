@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace PraxisherzDokumente;
 
-/** Seite „Merkblätter“ (Reiter unter „Ausgang“): Liste mit Suche und Stern, Drucken mit einem Klick, oben die Patientenkarte für E-Mail und SMS, Pflegen für die Anmeldung. */
+/** Seite „Merkblätter“ (Reiter unter „Ausgang“): Liste mit Suche und Stern, Drucken mit einem Klick, oben der Patient für E-Mail und SMS, Pflegen für die Anmeldung. */
 final class MerkblattAnsicht {
     /** Ändern und Hochladen: Posteingang (Anmeldung) oder Admin; ausgeben dürfen alle, die Dokumente nutzen. */
     public static function pflegen(): bool { return Ansicht::$r['eingang'] || Ansicht::$r['admin']; }
@@ -33,10 +33,12 @@ final class MerkblattAnsicht {
         $liste = Merkblatt::alle(Ansicht::$login);
         $offen = is_string($q['m'] ?? null) && ctype_digit($q['m']) ? (int)$q['m'] : 0;
         $druck = Merkblatt::drucker($k) !== '';
-        $o = Ansicht::kopfzeile('/merkblaetter', Dokumente::zahlen(Ansicht::$login)) . Ansicht::ausgangReiter(true) . $meldung;
+        $o = Ansicht::kopfzeile('/merkblaetter', Dokumente::zahlen(Ansicht::$login)) . $meldung;
+        // Kopf der Seite: der Patient dieses Tabs oder die Suche (dokumente.js); ohne Merkblätter gibt es nichts auszugeben
+        if ($liste) $o .= '<div class="pk-platz dk-pk" data-dk-mbpatient></div>';
+        $o .= Ansicht::ausgangReiter(true) . ($liste ? '<p class="dk-klein" data-dk-mbhinweis>Per E-Mail oder SMS: oben den Patienten wählen, dann ' . Ansicht::ico('dokument') . ' „Merkblatt geben“ in seiner Karte. Drucken geht auch ohne.</p>' : '');
         foreach (Merkblatt::gescheitert() as $v) $o .= '<div class="error dk-mbfehler" role="alert"><span><strong>„' . dk_h((string)$v['name']) . '“ ging nicht hinaus</strong> (' . Merkblatt::WEGE[$v['weg']] . ', ' . dk_h(Ansicht::zeit((int)$v['zeit'])) . ', ' . dk_h((string)$v['wer_name']) . '). ' . dk_h((string)$v['meldung']) . '</span>'
             . Ansicht::form('merkblatt-geklaert', (int)$v['id'], '<button class="button secondary small">Erledigt</button>', 'inline') . '</div>';
-        if ($liste) $o .= '<section class="dk-mbpatient" aria-label="Patient"><div data-dk-mbpatient></div><p class="dk-klein" data-dk-mbhinweis>Per E-Mail oder SMS: hier den Patienten wählen, dann ' . Ansicht::ico('dokument') . ' „Merkblatt geben“ in seiner Karte. Drucken geht auch ohne.</p></section>';
         $o .= '<section class="card dk-mbliste"><div class="kartenkopf"><h2>Merkblätter Ihrer Praxis</h2>' . (self::pflegen() ? '<label class="ib haupt" title="Merkblatt hochladen (PDF)" aria-label="Merkblatt hochladen">' . Ansicht::ico('plus') . '<input class="dk-datei" type="file" accept="application/pdf,.pdf" multiple data-dk-hochladen="' . dk_h(Ansicht::u('/merkblaetter/hochladen')) . '" data-dk-danach="mb-neu"></label>' : '') . '</div><p class="dk-klein" data-dk-hochstand role="status" hidden></p>';
         if (!$druck && $liste) $o .= '<p class="dk-klein">Zum Drucken mit einem Klick fehlt der Bürodrucker' . (Ansicht::$r['admin'] ? ' (<a href="/verwaltung/drucker">Einrichtung → Drucker</a>)' : ' (Einrichtung → Drucker, bitte den Admin fragen)') . '. Bis dahin: Namen antippen und im Browser drucken.</p>';
         if (!$liste) return $o . '<p class="leerstand">' . (self::pflegen() ? 'Noch keine Merkblätter. Mit dem Plus laden Sie Ihre eigenen PDF-Dateien hoch, zum Beispiel eine Übungsanleitung.' : 'Noch keine Merkblätter. Die Anmeldung kann welche hochladen.') . '</p></section>';

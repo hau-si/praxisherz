@@ -42,7 +42,9 @@ final class FaxAnsicht {
         $z = Faxen::zahlen();
         $kopf = Dokumente::zahlen(Ansicht::$login) + ['aufgaben' => count(Dokumente::aufgabenOffen(Ansicht::$login)), 'fax_fehler' => $z['fehler']];
         $param = fn(array $mehr) => array_filter(['bereich' => $bereich !== 'offen' ? $bereich : '', 'q' => $suche] + $mehr, fn($x) => $x !== '' && $x !== 0);
-        $o = '<main class="modul dk">' . Ansicht::kopfzeile('/ausgang', $kopf) . Ansicht::ausgangReiter(false) . $meldung;
+        $o = '<main class="modul dk">' . Ansicht::kopfzeile('/ausgang', $kopf) . $meldung;
+        $vor = $o;                      // danach der Patient des gewählten Eintrags (steht erst mit der Liste fest)
+        $o = Ansicht::ausgangReiter(false);
         if (!Faxen::bereit()) $o .= '<p class="error">Zum Faxen fehlt das Modul Telefon. Entwürfe können Sie schon vorbereiten. ' . $k->ziel('modul', 'telefon', 'Telefon installieren') . '</p>';
         $o .= '<div class="dk-raster dk-nur" data-dk-stand="' . dk_h(Faxen::stand()) . '" data-dk-standurl="' . dk_h(Ansicht::u('/ausgang/stand')) . '">';
         $o .= '<aside class="vg-spalte"><div class="vg-kopf"><h2>Ausgang</h2><span class="vg-kopf-knoepfe">';
@@ -57,7 +59,7 @@ final class FaxAnsicht {
             . '<input type="search" name="q" value="' . dk_h($suche) . '" placeholder="' . ($bereich === 'buch' ? 'Name oder Nummer suchen' : 'Name oder Titel suchen') . '" title="' . ($bereich === 'buch' ? 'Sucht nach Name, Gruppe und Nummer' : 'Sucht nach Empfänger, Titel und Nummer') . '" aria-label="' . ($bereich === 'buch' ? 'Verzeichnis durchsuchen' : 'Ausgang durchsuchen') . '"></form>'
             . '<p class="dk-hochstand" data-dk-hochstand hidden></p><div class="vg-liste">';
 
-        if ($bereich === 'buch') return (!empty($q['k']) ? str_replace('class="dk-raster dk-nur"', 'class="dk-raster dk-mit"', $o) : $o) . self::buch($q, $suche, $param);
+        if ($bereich === 'buch') return $vor . (!empty($q['k']) ? str_replace('class="dk-raster dk-nur"', 'class="dk-raster dk-mit"', $o) : $o) . self::buch($q, $suche, $param);
 
         $liste = Faxen::liste($bereich, $suche);
         $id = Ansicht::ausWahl($q, $liste);
@@ -68,14 +70,14 @@ final class FaxAnsicht {
         foreach ($liste as $zeile) $o .= self::zeile($zeile, $f !== null && (int)$zeile['id'] === (int)$f['id'], self::u($param(['id' => (int)$zeile['id']])));
         if (!$liste) $o .= '<p class="leerstand">' . Ansicht::ico($suche !== '' ? 'suche' : 'fax') . ($suche !== '' ? 'Nichts gefunden.' : ($bereich === 'gesendet' ? 'Noch nichts gesendet.' : 'Nichts zu senden.')) . '</p>';
         $o .= '</div></aside>';
+        $o = $vor . ($f === null ? Ansicht::leereKarte('Nichts gewählt', $liste ? 'Links einen Eintrag wählen.' : '') : '<div class="pk-platz dk-pk">' . PatientenpostAnsicht::oben($f) . '</div>') . $o;
         if ($f === null) {
             $drucker = implode(', ', array_map(fn($d) => '„' . $d['name'] . '“', Faxen::drucker()));
-            return $o . '<section class="card dk-leer dk-arbeit"><h2>Nichts gewählt</h2><p class="muted">So kommt ein Dokument hierher: am PC auf den Faxdrucker ' . dk_h($drucker) . ' bzw. für Patienten auf „' . Patientenpost::DRUCKER . '“ drucken, '
+            return $o . '<section class="card dk-leer dk-arbeit"><h2>Dokument senden</h2><p class="muted">So kommt ein Dokument hierher: am PC auf den Faxdrucker ' . dk_h($drucker) . ' bzw. für Patienten auf „' . Patientenpost::DRUCKER . '“ drucken, '
                 . 'mit dem „+“ über der Liste hochladen, in den Netzwerkordner „Fax-Ausgang“ bzw. „Patienten-Ausgang“ legen oder im Posteingang am Dokument unter „Mehr“ → „In den Ausgang legen“ bzw. „An den Patienten schicken“ wählen. '
                 . 'Der Weg (Fax oder E-Mail an Patienten) folgt dem Drucker bzw. Ordner und lässt sich je Entwurf umschalten.</p></section></div></main>';
         }
-        $oben = $f['weg'] === 'mail' || ($f['weg'] === 'fax' && ($f['status'] === 'entwurf' || Patientenpost::patient($f)['nachname'] !== '')) ? '<div class="dk-pk">' . PatientenpostAnsicht::oben($f) . '</div>' : '';
-        return $o . '<div class="dk-arbeit">' . Ansicht::zurListe(self::u($param([]))) . $oben . '<div class="dk-flaeche dk-ausgang">' . self::dokument($f) . self::rechts($f, $k) . '</div></div></div></main>';
+        return $o . '<div class="dk-arbeit">' . Ansicht::zurListe(self::u($param([]))) . '<div class="dk-flaeche dk-ausgang">' . self::dokument($f) . self::rechts($f, $k) . '</div></div></div></main>';
     }
 
     private static function dokument(array $f): string {

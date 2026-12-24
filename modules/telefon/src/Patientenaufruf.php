@@ -89,10 +89,10 @@ final class Patientenaufruf {
     public static function neu(array $p, array $l, string $k, string $csrf, string $fehler = ''): string {
         $geb = preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', (string)$p['geburt'], $m) ? "$m[3].$m[2].$m[1]" : '';
         $karte = \PraxisherzModul::patientKarte(['name' => trim($p['vorname'] . ' ' . $p['nachname']), 't2med' => true, 'info' => 'geb. ' . $geb . ' · Nr. ' . $p['nummer']]);
-        return self::rahmen(($fehler !== '' ? '<p class="error" role="alert">' . tf_h($fehler) . '</p>' : '') . $karte
-            . '<p>Dieser Patient steht noch nicht im Verzeichnis von Praxisherz.</p>' . ($l['hinweis'] !== '' ? '<p class="error">' . tf_h($l['hinweis']) . '</p>' . ($l['eintrag'] > 0 ? self::eintragKnopf($l['eintrag'], 'secondary') : '') : '')
+        return '<div class="tf"><header class="seitenkopf"><div><p class="eyebrow">Telefon</p><h1>Neuer Patient</h1></div></header>' . ($fehler !== '' ? '<p class="error" role="alert">' . tf_h($fehler) . '</p>' : '')
+            . '<div class="pk-platz">' . $karte . '</div><section class="card"><p>Dieser Patient steht noch nicht im Verzeichnis von Praxisherz.</p>' . ($l['hinweis'] !== '' ? '<p class="error">' . tf_h($l['hinweis']) . '</p>' . ($l['eintrag'] > 0 ? self::eintragKnopf($l['eintrag'], 'secondary') : '') : '')
             . '<form method="post" action="' . tf_h(tf_basis()) . '/patient"><input type="hidden" name="praxisherz-csrf" value="' . tf_h($csrf) . '"><input type="hidden" name="k" value="' . tf_h($k) . '">'
-            . '<p class="actions"><button class="primary">Anlegen und Übersicht öffnen</button> <a class="button secondary" href="/">Zur Startseite</a></p></form>', null, 'Neuer Patient');
+            . '<p class="actions"><button class="primary">Anlegen und Übersicht öffnen</button> <a class="button secondary" href="/">Zur Startseite</a></p></form></section></div>';
     }
 
     /** Die Basis übernimmt die Meldung gleich (Dienst praxisherz-patienten): kurz warten, die Seite fragt von selbst nach. */
@@ -100,8 +100,8 @@ final class Patientenaufruf {
 
     private static function eintragKnopf(int $rid, string $art): string { return '<p><a class="button ' . $art . '" href="/verwaltung/patienten?id=' . $rid . '">Eintrag im Verzeichnis ansehen</a></p>'; }
 
-    /** $weg: Knopf „Zur Startseite“ zeigen, erst einmal verstecken (app.js zeigt ihn bei einem Fehler) oder weglassen (null). */
-    private static function rahmen(string $inhalt, ?bool $weg, string $titel = 'Patientenübersicht'): string {
-        return '<div class="tf"><section class="card"><h2>' . $titel . '</h2>' . $inhalt . ($weg === null ? '' : '<p' . ($weg ? '' : ' id="tf-laden-weg" hidden') . '><a class="button secondary" href="/">Zur Startseite</a></p>') . '</section></div>';
+    /** $weg: Knopf „Zur Startseite“ zeigen oder erst einmal verstecken (app.js zeigt ihn bei einem Fehler). */
+    private static function rahmen(string $inhalt, bool $weg): string {
+        return '<div class="tf"><section class="card"><h2>Patientenübersicht</h2>' . $inhalt . '<p' . ($weg ? '' : ' id="tf-laden-weg" hidden') . '><a class="button secondary" href="/">Zur Startseite</a></p></section></div>';
     }
 }

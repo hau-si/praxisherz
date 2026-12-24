@@ -135,10 +135,15 @@ check(code($s) === 200 && str_contains($s, 'Mustermann, Max') && str_contains($s
 // Lesen: Zusammenfassung als eigene Karte oben, Leiste des Lesemodus mit „Gesehen und weiter“ nur für die Ärztin; Angaben der Anmeldung eingeklappt
 check(str_contains($s, 'data-dk-lesekopf') && str_contains($s, 'data-dk-gesehen') && str_contains($s, 'class="dk-zusk"') && str_contains($s, 'data-dk-lesen') && str_contains($s, 'Dokument 1 von 1')
     && str_contains($s, 'name="zurueck" value="/dokumente/vidieren"') && str_contains($s, 'data-dk-angaben') && !str_contains($s, 'name="aktion" value="angaben"'), 'Lesemodus der Ärztin');
-check(str_contains($s, 'class="dk-gesehen"') && str_contains($s, 'name="knopf" value="termin" title="Gesehen, als Aufgabe an die Anmeldung"') && str_contains($s, 'Als PDF herunterladen') && !str_contains($s, 'value="aufgabe"') && !str_contains($s, 'data-dk-titel=') && !str_contains($s, 'data-dk-pkauf') && str_contains($s, 'class="dk-pk"><section class="patient-karte'), 'Ärztin: Patient oben, Zeile „Gesehen“ mit Vermerken, keine Aktionen der Anmeldung');
+check(str_contains($s, 'class="dk-gesehen"') && str_contains($s, 'name="knopf" value="termin" title="Gesehen, als Aufgabe an die Anmeldung"') && str_contains($s, 'Als PDF herunterladen') && !str_contains($s, 'value="aufgabe"') && !str_contains($s, 'data-dk-titel=') && !str_contains($s, 'data-dk-pkauf') && str_contains($s, 'class="pk-platz dk-pk"><section class="patient-karte'), 'Ärztin: Patient oben, Zeile „Gesehen“ mit Vermerken, keine Aktionen der Anmeldung');
 $sa = aufruf($dir, '/dokumente/?id=1', 'anna');
-check(str_contains($sa, 'class="dk-pk"><section class="patient-karte') && str_contains($sa, 'data-dk-pkauf') && str_contains($sa, 'data-dk-pkform') && strpos($sa, 'data-dk-aktionen') < strpos($sa, 'class="dk-seiten') && strpos($sa, 'data-dk-aktionen') > strpos($sa, 'dk-dokkopf')
+check(str_contains($sa, 'class="pk-platz dk-pk"><section class="patient-karte') && str_contains($sa, 'data-dk-pkauf') && str_contains($sa, 'data-dk-pkform') && strpos($sa, 'data-dk-aktionen') < strpos($sa, 'class="dk-seiten') && strpos($sa, 'data-dk-aktionen') > strpos($sa, 'dk-dokkopf')
     && substr_count($sa, '<details class="dk-akt') === 5 && str_contains($sa, 'Mitteilen geht, sobald') && str_contains($sa, 'data-dk-sendefeld') && preg_match('#dk-akt rechts"><summary class="dk-aktknopf" title="Aufgabe" aria-label="Aufgabe">.*?Aufgabe</span></summary>.*?dk-mehr"><summary class="dk-aktknopf">.*?Mehr</summary>.*Später wieder zeigen.*An den Patienten schicken.*Als PDF herunterladen.*In den Papierkorb#s', $sa) === 1 && !str_contains($sa, '<h3>Weiter</h3>') && !str_contains($sa, '<h3>Patient <span') && str_contains($sa, 'dk-unter dk-verlauf') && str_contains($sa, 'class="dk-foldinfo"'), 'Anmeldung: Patient oben, Aktionen über dem Seitenbild, rechts Ausklappzeilen');
+// Der Patient ist der Kopf der Seite: gleich hinter dem Seitenkopf, vor Reitern und Liste, in jedem Modul an derselben Stelle
+$folge = static fn(string $s): bool => ($a = strpos($s, '</header>')) !== false && ($b = strpos($s, 'class="pk-platz')) !== false && $a < $b && substr_count($s, 'class="pk-platz') === 1
+    && $b < min(array_filter([strpos($s, 'class="unter-reiter"'), strpos($s, '<aside class="vg-spalte"'), strpos($s, 'class="dk-ordner"')], 'is_int') ?: [0]);
+foreach (['/dokumente/?id=1', '/dokumente/?bereich=papierkorb', '/dokumente/emails', '/dokumente/ausgang'] as $u) check($folge(aufruf($dir, $u, 'anna')), "Kopf über der Liste: $u");
+check($folge(aufruf($dir, '/dokumente/vidieren', 'erika')) && str_contains(aufruf($dir, '/dokumente/?bereich=papierkorb', 'anna'), 'Kein Dokument gewählt') && str_contains(aufruf($dir, '/dokumente/emails', 'anna'), 'Keine E-Mail gewählt'), 'ohne Dokument die leere Karte an derselben Stelle');
 // Zusammenfassung direkt am Dokument ändern, Text der KI wiederherstellen; „Bearbeitung“ zeigt nur Menschen, das Neueste zuerst.
 $zus = static fn(string $wer, array $j, string $marke = CSRF): string => aufruf($dir, '/dokumente/zusammenfassung', $wer, null, ['HTTP_X_PRAXISHERZ_CSRF' => $marke], (string)json_encode($j));
 $antw = static fn(string $s): array => (array)json_decode(explode("\n#CODE", $s)[0], true);
@@ -356,11 +361,11 @@ check(str_contains($s, 'class="dk-weg"') && str_contains($s, '<span class="dk-we
     && str_contains($s, 'name="empf[0][name]"'), 'Umschalter über dem Fax-Formular, gewählter Weg markiert, nicht ausgegraut');
 // Der sicher zugeordnete Patient des Dokuments steht schon am Fax-Entwurf; für die Schritte ohne Patient wieder leeren
 (new PDO("sqlite:$dir/daten/dokumente.db"))->exec("UPDATE faxe SET patient = '', mail = '' WHERE id = 2");
-check(str_contains(aufruf($dir, '/dokumente/ausgang?id=2', 'anna'), 'Patient wählen</button>'), 'Fax ohne Patient: nur ein Knopf');
+check(str_contains(aufruf($dir, '/dokumente/ausgang?id=2', 'anna'), 'Freiwillig. Wohnt der Patient in einem Heim'), 'Fax ohne Patient: die Suche ist freiwillig');
 check(str_ends_with(ort(aktion($dir, 'anna', ['aktion' => 'pp-weg', 'id' => '2', 'weg' => 'mail'])), '/dokumente/ausgang?id=2'), 'auf E-Mail umgeschaltet');
 $s = aufruf($dir, '/dokumente/ausgang?id=2', 'anna');
 check(str_contains($s, 'value="pp-patient"') && str_contains($s, 'data-dk-psuche') && str_contains($s, 'value="pp-senden"') && str_contains($s, 'name="passwort" value="sms" checked') && str_contains($s, 'name="form" value="zip" checked')
-    && !str_contains($s, 'name="empf[0][name]"') && str_contains($s, 'Bitte oben zuerst den Patienten eintragen') && preg_match('/<div class="dk-pk">.*?Kein Patient.*?data-dk-pkform/s', $s) && !str_contains($s, 'Kasse'), 'E-Mail-Formular ohne Patient, Patient oben in der Leiste');
+    && !str_contains($s, 'name="empf[0][name]"') && str_contains($s, 'Bitte oben zuerst den Patienten eintragen') && preg_match('/<div class="pk-platz dk-pk">.*?data-dk-psuche.*?Kein Patient.*?data-dk-pkform/s', $s) && !str_contains($s, 'Kasse'), 'E-Mail-Formular ohne Patient, Patient oben in der Leiste');
 check(preg_match('/style="|onclick=|<style/i', $s) === 0, 'E-Mail-Formular ohne Inline-Stile');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'pp-senden', 'id' => '2', 'dann' => 'einwilligung', 'email' => 'vorher@example.org'])), 'fehler='), 'Einwilligung ohne Patient: Fehler');
 check(str_contains(aufruf($dir, '/dokumente/ausgang?id=2', 'anna'), 'value="vorher@example.org"'), 'eingetippte E-Mail bleibt stehen');
@@ -737,7 +742,7 @@ check(str_contains(urldecode(ort(aktion($dir, 'anna', ['aktion' => 'uebernehmen-
 // Patient passt nicht zum Text: große Knöpfe in der Karte; einmal bestätigt fragt nichts mehr, auch nicht beim Antworten
 $db->exec("UPDATE dokumente SET text = 'Bericht über eine ganz andere Person ohne passende Angaben, lang genug zum Prüfen.', p_nachname = 'Mustermann', p_vorname = 'Max', p_geb = '1970-04-01', p_nummer = '4711', p_pid = 'gdt', p_stand = 'gefunden', p_bestaetigt = '', dok_ok = 0, abgelegt = 0, status = 'offen', quelle = 'fax' WHERE id = $fx");
 $s = aufruf($dir, "/dokumente/?id=$fx", 'anna');
-check(preg_match('/name="gesehen" value="([^"]+)"/', $s, $mg) === 1 && str_contains($s, 'class="dk-pruefen"') && str_contains($s, 'value="patient-stimmt"') && preg_match('/<button type="button" class="button secondary mit-icon" data-dk-pkauf[^>]*>.*?Patient ändern/s', $s) === 1
+check(preg_match('/name="gesehen" value="([^"]+)"/', $s, $mg) === 1 && str_contains($s, 'class="pk-anhang dk-pruefen"') && str_contains($s, 'value="patient-stimmt"') && preg_match('/<button type="button" class="button secondary mit-icon" data-dk-pkauf[^>]*>.*?Patient ändern/s', $s) === 1
     && !str_contains($s, 'name="trotzdem"'), 'Karte mit „Patient stimmt“ und „Patient ändern“');
 check(str_contains(urldecode(ort(aktion($dir, 'anna', ['aktion' => 'patient-stimmt', 'id' => (string)$fx, 'gesehen' => 'x']))), 'inzwischen geändert'), 'veraltete Anzeige gilt nicht');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'patient-stimmt', 'id' => (string)$fx, 'gesehen' => html_entity_decode($mg[1])])), 'ok=patient-stimmt'), 'bestätigt');

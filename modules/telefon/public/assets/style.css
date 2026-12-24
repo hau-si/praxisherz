@@ -1,6 +1,6 @@
 /* Modul Telefon im Rahmen von Praxisherz: Karten, Knöpfe und Marken kommen aus core.css; hier nur die Teile dieser Seiten. */
 main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }   /* docs/MODUL-GESTALTUNG.md */
-.seitenkopf { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.seitenkopf { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
 .seitenkopf h1 { margin: 6px 0 0; }
 .start-tools { display: flex; gap: 8px; flex-wrap: wrap; }
 .button.mit-icon { display: inline-flex; align-items: center; gap: 8px; }
@@ -156,23 +156,25 @@ a.vg-zeile.aktiv:hover { background: #e5f3ed; }
 .tf-rs-box > div { flex: 1; min-width: 0; }
 .tf-rs-box blockquote { margin: 8px 0; padding: 6px 10px; border-left: 3px solid #2d6aa8; background: #ffffff; border-radius: 6px; color: #1d2b27; }
 .tf-rs-box .tf-form { margin: 6px 0 0; }
-.tf-patient { margin: 14px 0 4px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fbfcfb; }
-.tf-patient h3 { margin: 0 0 4px; font-size: 15px; }
-.tf-patient p { margin: 2px 0 6px; }
 .tf-kandidaten { list-style: none; margin: 0 0 6px; padding: 0; }
-.tf-kandidaten li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.tf-kandidaten li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .tf-kandidaten li:last-child { border-bottom: 0; }
 .tf-kandidaten li > span { display: flex; flex-direction: column; min-width: 0; }
-.tf-kandidaten li > span:first-child { flex: 1 1 auto; }
+.tf-kandidaten li > span:first-child { flex: 1 1 200px; }
 .tf-kandidaten li > span.tf-kand-knoepfe { flex-direction: row; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; flex: none; }
 .tf-kandidaten li > span.tf-kand-knoepfe form { margin: 0; }
 .tf-kandidaten.tf-gewaehlt li { background: #e5f3ed; border-radius: 8px; padding: 6px 10px; }
+/* Kopf der Seite (pk-platz aus core.css): Lage, Breite und Größe der Karte macht die Basis; hier nur die Streifen darunter */
+.tf-pzeilen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 14px; }
+.tf-pzeilen > * { margin: 0; }
+.tf-pzeilen > .tf-kandidaten { flex: 1 1 100%; }
+.tf-auskunft { display: flex; align-items: center; gap: 6px; }
+.tf-auskunft svg { flex: none; width: 16px; height: 16px; color: #8a9b96; }
 .tf-psuche { margin: 6px 0 2px; }
-.tf-psuche .tf-inline { display: none; }   /* nur versteckte Felder, das Skript schickt sie ab */
+[data-tf-psuche] .tf-inline { display: none; }   /* nur versteckte Felder, das Skript schickt sie ab */
 .tf-psuche[hidden] { display: none; }
 .tf-psuche label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; margin: 0; }
 .tf .tf-psuche label input[type="search"] { font-size: 15px; }
-.tf-patient > p.notice.nahe { margin: 6px 0 0; }
 @media (max-width: 1000px) { .tf-arbeit { grid-template-columns: 1fr; } .tf-spalte { position: static; max-height: none; } .tf-leiste-live .tf-waehlfeld { margin-left: 0; flex: 1 1 100%; } }
 .tf button.mit-icon { display: inline-flex; align-items: center; gap: 8px; }
 .tf-spalte .vg-reiter { gap: 12px; }
@@ -285,9 +287,6 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-mein-wahl .tf-mein select { width: 100%; }
 .tf-seite-stand { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; }
 .tf-seite-heute { margin: 0; font-size: 13px; }
-.tf-detail > .tf-patient { background: #ffffff; border: 1px solid #dce5e2; border-radius: 16px; padding: 14px 20px; margin: 0 0 12px; }
-.tf-detail > .tf-patient h3 { margin: 0 0 2px; font-size: 13px; color: #5c6e69; }
-.tf-detail > .tf-patient p { margin: 2px 0; }
 .tf-tabs { margin-top: 14px; }
 .tf-tabnav { display: flex; gap: 16px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
 .tf-tabnav[hidden] { display: none; }
@@ -302,9 +301,6 @@ a.tf-knoten:hover { background: #f1f5f4; }
 @media (max-width: 1560px) { .tf-arbeit.tf-drei { grid-template-columns: 320px minmax(0, 1fr); } .tf-arbeit.tf-drei > .tf-seite { grid-column: 1 / -1; grid-row: 1; position: static; max-height: none; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; } .tf-seite .tf-live { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); } }
 @media (max-width: 1000px) { .tf-arbeit.tf-drei { grid-template-columns: minmax(0, 1fr); } }
 /* Neben Liste und Seitenspalte ist die Mitte schmal: KI-Zusammenfassung dann über den Aufnahmen statt daneben. */
-.tf-detail > .tf-patient h3 { display: flex; align-items: center; gap: 6px; }
-.tf-detail > .tf-patient .tf-kandidaten { margin: 4px 0; }
-.tf-detail > .tf-patient .tf-suchen { font-size: 13px; }
 .tf-drei .vg-reiter { gap: 10px; }
 .tf-seite .tf-zeilen li { flex-wrap: wrap; gap: 2px 8px; }
 .tf-seite .tf-akte { min-height: 0; padding: 2px 8px; font-size: 12px; }
@@ -362,14 +358,6 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-wv-hinweis form { margin: 0; }
 .tf-wv-hinweis[hidden] { display: none; }
 .tf-wv-hinweis.dran { background: #fff8e6; border-color: #ecd28a; color: #6b4d00; }
-/* Patient wie in den anderen Modulen: die Karte der Basis ohne Hülle über dem Anliegen (Wahl des Nutzers 19.12.2026) */
-.tf-detail > .tf-patient.mit-karte { background: none; border: 0; border-radius: 0; padding: 0; margin: 0 0 12px; }
-.tf-patient.mit-karte .patient-karte { margin-bottom: 0; }
-.tf-patient.mit-karte .tf-panders { margin: 8px 0 0; padding: 10px 20px 14px; border: 1px solid #dce5e2; border-radius: 16px; background: #ffffff; font-size: 13px; }
-.tf-patient.mit-karte .tf-panders[hidden] { display: none; }
-.tf-patient .tf-auskunft { display: flex; align-items: center; gap: 6px; margin: 6px 2px 0; font-size: 14px; }
-.tf-patient .tf-auskunft svg { flex: none; width: 16px; height: 16px; color: #8a9b96; }
-.tf-patient.mit-karte .tf-nr-merken { display: block; margin: 6px 2px 0; }
 /* Knopfzeile am Anliegen (Entwurf B): Hauptschritte unter dem Kopf, runde Symbole oben rechts */
 /* Startseite seit 19.12.2026: Liste links, Anliegen breit; Wählen und Zustand als schmale Leiste oben (Rest auf der Seite „Anrufe“) */
 .tf-arbeit.tf-zwei { grid-template-columns: var(--liste, 340px) minmax(0, 1fr); }
@@ -580,8 +568,6 @@ button.tf-haken { display: inline-flex; align-items: center; gap: 6px; min-heigh
   .tf-aktionen > button, .tf-aktionen > form > button:not(.ib), .tf-aktionen .tf-akt-ende > details.tf-auf > summary { padding: 7px 9px !important; gap: 6px !important; }
 }
 @container (max-width: 420px) { .card.tf-vorgang { padding: 20px 16px; } }
-/* in der schmalen Karte bricht der Name um, statt abgeschnitten zu werden */
-.tf-patient .pk-text strong { white-space: normal; overflow-wrap: anywhere; }
 /* „Wieder vorlegen“ klappt an der ganzen Knopfzeile auf, nicht am Knopf: so ragt es in keiner Breite aus der Karte */
 .tf-aktionen .tf-wv { position: static; }
 .tf-aktionen .tf-wv-pop { left: 0; right: auto; width: min(360px, 100%); max-width: 100%; box-sizing: border-box; }
@@ -609,6 +595,7 @@ a.tf-eintrag:hover { background: #f1f5f4; }
 /* Schmal: entweder die Liste oder das Anliegen, mit „Zurück zur Liste“ */
 @media (max-width: 1000px) {
   .tf-arbeit.tf-zwei { grid-template-columns: minmax(0, 1fr); }
+  .tf:has(> .tf-arbeit.tf-zwei:not(.offen)) > .pk-platz { display: none; }      /* nur die Liste: noch niemand gewählt */
   .tf-arbeit.tf-zwei:not(.offen) > .tf-detail, .tf-arbeit.tf-zwei.offen > .tf-spalte { display: none; }
   .tf-detail > .tf-zurueck { display: inline-flex; }
 }
@@ -889,7 +876,7 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
 .tf-sms-nein { display: flex; align-items: center; gap: 6px; margin: 0; color: #b42318; font-weight: 600; }
 .tf-kontakt { display: flex; align-items: flex-start; gap: 6px; margin: 6px 0; color: #5c6e69; font-size: 14px; }
 .tf-kontakt svg { width: 16px; height: 16px; flex: none; margin-top: 2px; }
-.tf-nr-anders { display: flex; gap: 10px; margin: 8px 2px 0; padding: 10px 12px; border-radius: 10px; background: #fff8e6; }
+.tf-nr-anders { display: flex; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #fff8e6; }
 .tf-nr-anders > svg { width: 18px; height: 18px; flex: none; margin-top: 2px; color: #886100; }
 .tf-nr-anders p { margin: 0; }
 .tf-nr-anders small { display: block; margin: 2px 0 8px; font-size: 13px; }
