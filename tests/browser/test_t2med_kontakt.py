@@ -166,7 +166,8 @@ class T2medKontakt(unittest.TestCase):
                 k.locator('.pk-recall li').first.wait_for()
                 k.locator('.pk-pruef').first.wait_for()
                 k.locator('.pk-besuch').first.wait_for()
-                self.assertEqual([k.locator(x).count() for x in ('.pk-heim', '.pk-ausk', '.pk-recall', '.pk-notiz', '.pk-pruef', '.pk-besuch', '.pk-merkknopf', '.pk-t2med')], [1, 1, 1, 1, 1, 1, 1, 2])
+                teile = {'.pk-heim': 1, '.pk-ausk': 1, '.pk-recall': 1, '.pk-notiz': 1, '.pk-pruef': 1, '.pk-besuch': 1, '.pk-merkknopf': 1, '.pk-t2med': 2}
+                self.assertEqual({x: k.locator(x).count() for x in teile}, teile)
                 rand = k.bounding_box()
                 for x in k.locator('button:visible, a:visible').all():
                     b = x.bounding_box()
