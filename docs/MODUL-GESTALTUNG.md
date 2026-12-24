@@ -203,7 +203,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Geräte | `geraet` | `gerät` |
 | Google-Unternehmensprofil | `arztpraxis` | `google`, `praxis und` |
 | Versand | `senden` | `versand` |
-| Verbindung ins Internet, Homepage | `link` | `feste links`, `verbindung`, `briefkasten` |
+| Verbindung ins Internet, Homepage | `link` | `feste links`, `direktlinks`, `verbindung`, `briefkasten` |
 | Fortbildungen | `dokument` | `fortbildung`, `nachweis` |
 | Telefon | `telefon` | `^telefon` |
 | Verbandbuch | `pflaster` | `verbandbuch`, `unfall` |

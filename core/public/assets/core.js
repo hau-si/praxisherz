@@ -2664,7 +2664,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     ['geraet', ['gerät']],
     ['arztpraxis', ['google', 'praxis und']],
     ['senden', ['versand']],
-    ['link', ['feste links', 'verbindung', 'briefkasten']],
+    ['link', ['feste links', 'direktlinks', 'verbindung', 'briefkasten']],
     ['dokument', ['fortbildung', 'nachweis']],
     ['telefon', ['^telefon']],
     ['pflaster', ['verbandbuch', 'unfall']],

@@ -191,6 +191,7 @@ $t = praxisherz_termin_texte(['anlaesse' => [['id' => 3, 'name' => '<b>Fieber</b
 check($t['anlaesse'] === [['id' => 3, 'name' => 'b Fieber /b', 'symbol' => '', 'woerter' => ['heiß']]] && $t['telefon'] === '' && $t['notfall'] === [], 'Texte gesäubert: ' . json_encode($t));
 
 // ---- echte Datenbank ----
+if (!extension_loaded('mysqli')) { echo "PHP ohne mysqli – Prüfungen der Akuttermine mit echter Datenbank übersprungen.\n"; exit(0); }
 $ordner = getenv('PRAXISHERZ_TEST_DB') ?: sys_get_temp_dir() . '/hp-termin-' . bin2hex(random_bytes(4));
 if (!is_dir($ordner)) mkdir($ordner, 0700, true);
 $db = proc_open(['sh', __DIR__ . '/mariadb.sh', $ordner], [], $r);
