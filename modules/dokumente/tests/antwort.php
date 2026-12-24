@@ -482,7 +482,7 @@ check(Faxen::zumDokument($kd) === [], 'von selbst wird nie gesendet');
 $v = $fax(dk_text_pdf([$heim, ['vid']]), '0305550177', ['dringend' => 1, 'kern' => (string)json_encode(Dokumente::kernPruefen(['zu_tun' => ['Hausbesuch planen', 'Labor kontrollieren']]), JSON_UNESCAPED_UNICODE)]);
 Dokumente::anArzt($v, 'erika', '', $anna, $personen);
 check(str_contains(wirft(fn() => Dokumente::vidierenMitAufgaben($v, '', [], true, $erika, $personen), 'Haken ohne Vermerk'), 'Vermerk') && Dokumente::eins($v)['status'] === 'arzt', 'Haken ohne Vermerk: nichts geschieht');
-check(Dokumente::vidierenMitAufgaben($v, 'Angehörige anrufen', ['1', '9', 'x'], true, $erika, $personen) === 2, 'ein Punkt und der Vermerk');
+check(count(Dokumente::vidierenMitAufgaben($v, 'Angehörige anrufen', ['1', '9', 'x'], true, $erika, $personen)) === 2, 'ein Punkt und der Vermerk');
 check(array_column(Dokumente::aufgaben($v), 'text') === ['Labor kontrollieren', 'Angehörige anrufen'] && Dokumente::aufgaben($v)[0]['von'] === 'Dr. med. Erika Beispiel' && Dokumente::eins($v)['status'] === 'vidiert', 'Aufgaben für alle, Dokument bei der Anmeldung');
 $offen = [];
 check(Dokumente::stapel([$v, $kd], 'erledigen', 'Anna Muster', $offen) === 1 && $offen === [$v] && Dokumente::eins($v)['status'] === 'vidiert', 'Mehrere erledigen: offene Aufgabe bleibt liegen');

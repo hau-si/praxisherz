@@ -14,12 +14,15 @@ $spalten = static fn(PDO $p): array => array_column($p->query('PRAGMA table_info
 Speicher::$data = "$dir/neu";
 $soll = $spalten(Speicher::pdo());
 check(count($soll) === count(array_unique($soll)) && !array_diff(['akte_unklar', 'zus_ki', 'zus_von', 'p_bestaetigt', 'abs_ki'], $soll) && Speicher::VERSION >= 22, 'neue Datenbank mit allen Spalten');
+// Was Fassung 24 dazubrachte: „Rückgängig“, Auftraggeber, Frist und Löschmarke an der Aufgabe
+$nach23 = 'DROP TABLE rueck; ALTER TABLE aufgaben DROP COLUMN von_login; ALTER TABLE aufgaben DROP COLUMN bis; ALTER TABLE aufgaben DROP COLUMN weg;';
 foreach ([16 => ['zus_ki', 'zus_von', 'akte_unklar', 'p_bestaetigt', 'abs_ki'], 17 => ['zus_ki', 'zus_von', 'p_bestaetigt', 'abs_ki'], 18 => ['p_bestaetigt', 'abs_ki']] as $alt => $fehlen) {
     mkdir("$dir/v$alt", 0700);
     Speicher::pdo()->exec('VACUUM INTO ' . Speicher::pdo()->quote("$dir/v$alt/dokumente.db"));
     $p = new PDO("sqlite:$dir/v$alt/dokumente.db", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     foreach ($fehlen as $s) $p->exec("ALTER TABLE dokumente DROP COLUMN $s");
     $p->exec('DROP TABLE uebernahmen; DROP TABLE fax_melden; DROP TABLE erinnerungen');
+    $p->exec($nach23);
     $p->exec("CREATE TABLE fax_kontakte (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, nummer TEXT NOT NULL UNIQUE, notiz TEXT NOT NULL DEFAULT '', favorit INTEGER NOT NULL DEFAULT 0, symbol TEXT NOT NULL DEFAULT '', telefon TEXT NOT NULL DEFAULT '', gemeldet INTEGER NOT NULL DEFAULT 0)");
     $p->exec("INSERT INTO fax_kontakte (name, nummer, notiz, favorit, symbol, telefon, gemeldet) VALUES ('Labor Beispiel', '49309876543', 'Befunde', 1, 'labor', '49309876500', 1), ('Heim Beispiel', '49305550100', '', 0, '', '', 0)");
     $p->exec("INSERT INTO dokumente (quelle, datei, eingang, status, zusammenfassung, ki_stand) VALUES ('scan', 'a.pdf', 1, 'offen', 'Echo normal.', 'ok')");
@@ -45,11 +48,24 @@ $sollSchema = $schema(Speicher::pdo());
 mkdir("$dir/v21", 0700);
 Speicher::pdo()->exec('VACUUM INTO ' . Speicher::pdo()->quote("$dir/v21/dokumente.db"));
 $p = new PDO("sqlite:$dir/v21/dokumente.db", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-$p->exec("ALTER TABLE dokumente DROP COLUMN abs_ki; DROP TABLE erinnerungen; PRAGMA user_version = 21");
+$p->exec("ALTER TABLE dokumente DROP COLUMN abs_ki; DROP TABLE erinnerungen; $nach23 PRAGMA user_version = 21");
 $p->exec("INSERT INTO dokumente (quelle, datei, eingang, status, absender) VALUES ('scan', 'a.pdf', 1, 'offen', 'Klinikum Beispielstadt')");
 unset($p);
 Speicher::$data = "$dir/v21";
 $p = Speicher::pdo();
 check((int)$p->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION && $schema($p) === $sollSchema && $spalten($p) === $soll, 'Fassung 21: gleiches Schema wie eine neue Datenbank');
 check([Dokumente::eins(1)['absender'], Dokumente::eins(1)['abs_ki']] === ['Klinikum Beispielstadt', ''] && (int)$p->query('SELECT COUNT(*) FROM erinnerungen')->fetchColumn() === 0, 'Fassung 21: Bestand bleibt, neue Felder leer');
+// Fassung 23 → 24: Aufgaben von früher bleiben, ohne Anmeldenamen des Auftraggebers
+Speicher::$data = "$dir/neu";
+mkdir("$dir/v23", 0700);
+Speicher::pdo()->exec('VACUUM INTO ' . Speicher::pdo()->quote("$dir/v23/dokumente.db"));
+$p = new PDO("sqlite:$dir/v23/dokumente.db", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$p->exec("$nach23 PRAGMA user_version = 23");
+$p->exec("INSERT INTO dokumente (id, quelle, datei, eingang, status) VALUES (77, 'scan', 'a.pdf', 1, 'offen')");
+$p->exec("INSERT INTO aufgaben (dokument, text, erstellt, von) VALUES (77, 'Termin vereinbaren', 5, 'Dr. med. Erika Beispiel')");
+unset($p);
+Speicher::$data = "$dir/v23";
+$p = Speicher::pdo();
+check($schema($p) === $sollSchema && Dokumente::aufgaben(77)[0]['text'] === 'Termin vereinbaren' && [Dokumente::aufgaben(77)[0]['von_login'], Dokumente::aufgaben(77)[0]['bis'], Dokumente::aufgaben(77)[0]['weg']] === ['', '', 0], 'Fassung 23: Aufgabe bleibt');
+check(array_column(Dokumente::aufgabenVergeben('Dr. med. Erika Beispiel', 'erika')['offen'], 'text') === ['Termin vereinbaren'] && Dokumente::aufgabenVergeben('Anna Muster', 'anna')['offen'] === [], 'frühere Aufgabe gehört dem Namen nach zur Ärztin');
 echo "dokumente: Datenbank-Aktualisierung ok\n";

@@ -34,6 +34,12 @@
     if (keine) keine.hidden = sichtbar > 0 || zeilen.length === 0;
     var enter = document.querySelector('[data-dk-enter]');
     if (enter) enter.hidden = text.length === 0;
+    // Überschrift („Vom Arzt zurück“, „Übrige Post“) nur, solange darunter etwas zu sehen ist
+    Array.prototype.forEach.call(document.querySelectorAll('.dk [data-dk-gruppe]'), function (h) {
+      var z = h.nextElementSibling, da = false;
+      while (z && !z.hasAttribute('data-dk-gruppe')) { if (z.matches('.dk-zeile') && !z.hidden) da = true; z = z.nextElementSibling; }
+      h.hidden = !da;
+    });
     if (chips) Array.prototype.forEach.call(chips.querySelectorAll('[data-dk-chip]'), function (c) {
       c.classList.toggle('on', !!wahl[c.dataset.dkChip]);
       c.setAttribute('aria-pressed', wahl[c.dataset.dkChip] ? 'true' : 'false');
@@ -48,6 +54,31 @@
   });
   if (suchfeld) suchfeld.addEventListener('input', filtern);
   if (chips || suchfeld) filtern();
+
+  // „Rückgängig“ nach Gesehen, Erledigt, Papierkorb: Ist die Zeit um, nimmt core.js den Knopf weg; der Satz bleibt an seinem Platz, damit unter dem
+  // Finger nichts verrutscht.
+  var rueck = document.querySelector('[data-dk-rueck]');
+  if (rueck && window.MutationObserver) {
+    var satz = (rueck.querySelector('[role=status]') || {}).textContent || '', hoch = rueck.offsetHeight;
+    new MutationObserver(function (x, beobachter) {
+      if (rueck.querySelector('form')) return;
+      beobachter.disconnect();
+      var p = document.createElement('div');
+      p.className = 'rueck';
+      p.textContent = satz;
+      p.style.minHeight = hoch + 'px';
+      rueck.appendChild(p);
+      rueck.classList.add('vorbei');
+    }).observe(rueck, {childList: true});
+  }
+
+  // Der zweite Teil eines Doppelklicks träfe sonst den nächsten Brief, den noch niemand gelesen hat: „Gesehen“ nimmt erst nach einem Augenblick wieder an
+  if (rueck) {
+    var bereitAb = performance.now() + 500;
+    document.addEventListener('click', function (e) {
+      if (performance.now() < bereitAb && e.target.closest && e.target.closest('.dk-gesehen button, .dk-schnell button, .dk-ueknoepfe form button, [data-dk-gesehen]')) { e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
+  }
 
   // „Liste aktualisieren“ behält das gezeigte Dokument, auch wenn es nur von selbst oben stand. Am Handy bleibt dann die Liste stehen.
   document.addEventListener('click', function (e) {
@@ -197,7 +228,7 @@
     if (e.key === 'ArrowLeft') ziel = lesekopf.querySelector('[data-dk-davor]');
     else if (e.key === 'ArrowRight') ziel = lesekopf.querySelector('[data-dk-danach]');
     else if (e.key === 'Enter' && !(z && /^(BUTTON|A|SUMMARY)$/.test(z.tagName))) ziel = lesekopf.querySelector('[data-dk-gesehen]');
-    if (ziel) { e.preventDefault(); ziel.click(); }
+    if (ziel) { e.preventDefault(); if (!e.repeat || e.key !== 'Enter') ziel.click(); }      // gehalten blättert Enter nicht ungelesen weiter
   });
 
   // Fundstellen im Dokument ein- und ausblenden (je Browser gemerkt).
@@ -618,6 +649,13 @@
       feld.focus();
     }
   });
+  // Einstellungen → Knöpfe beim Vidieren: Reihenfolge ziehen (gespeichert mit „Speichern“)
+  var knoepfe = document.querySelector('[data-dk-knoepfe]'), P = window.Praxisherz;
+  if (knoepfe && P && P.ziehen && P.griff) {
+    Array.prototype.forEach.call(knoepfe.children, function (z) { z.prepend(P.griff()); });
+    P.ziehen(knoepfe, {zeile: '.dk-kzeile', griff: '.zieh-griff', name: function (z) { return z.querySelector('input[name="text[]"]').value || 'leere Zeile'; },
+      fertig: function (e) { knoepfe.insertBefore(e.zeile, e.vor); }});
+  }
   var tel = location.hash === '#dk-telefonat' ? document.querySelector('#dk-telefonat [data-dk-notizfeld]') : null;
   if (tel) tel.focus();
 })();

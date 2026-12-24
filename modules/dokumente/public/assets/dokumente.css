@@ -718,3 +718,82 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
 
 /* Telefonat aus der Patientenkarte: nur Träger für den Vermerk am Dokument (dokumente.js) */
 .dk-telefonat { display: none; }
+
+/* Knöpfe beim Vidieren: ein Tipp = gesehen, Aufgabe oder Vermerk, nächster Brief */
+.dk-schnell { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-basis: 100%; }
+.dk-schnell > .dk-klein { margin: 0; }
+.dk .dk-schnell .button { margin: 0; min-height: 40px; }
+.dk-schnell .button small { font-size: 12px; font-weight: 400; color: #5c6e69; }
+.dk-uezeile .dk-schnell { display: grid; grid-template-columns: 1fr 1fr; }
+.dk-uezeile .dk-schnell > .dk-klein { grid-column: 1 / -1; }
+.dk .dk-uezeile .dk-schnell .button { width: 100%; padding: 8px 10px; justify-content: flex-start; text-align: left; white-space: normal; font-size: 14px; }
+.dk-gesehen.unten { margin: 0; padding: 14px 0 0; border: 0; border-top: 1px solid #dce5e2; }
+.dk-gesehen.unten .dk-schnell { flex: 1 1 320px; }
+.dk-lesekopf > .dk-schnell { grid-column: 1 / -1; justify-content: flex-end; border-top: 1px solid #dce5e2; padding-top: 10px; }
+/* unter 1100 px liegt „Gesehen und weiter“ fest am unteren Rand: die Knöpfe in einer Reihe zum Wischen darüber */
+@media (max-width: 1100px) {
+  html.dk-lesen .dk-lesekopf > .dk-schnell { position: fixed; left: 0; right: 0; bottom: calc(63px + env(safe-area-inset-bottom)); z-index: 3; display: flex; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; padding: 8px 16px 0; background: #ffffff; }
+  .dk-lesekopf > .dk-schnell > .dk-klein { display: none; }
+  .dk .dk-lesekopf > .dk-schnell .button { width: auto; flex: none; white-space: nowrap; }
+  html.dk-lesen .dk-arbeit:has(.dk-lesekopf > .dk-schnell) { padding-bottom: 136px; }
+}
+@media (max-width: 760px) { .dk-lesekopf:has(> .dk-schnell) .dk-lk-vermerk > .dk-aktfeld { bottom: 132px; left: 16px; right: 16px; width: auto; max-width: none; margin: 0; } }
+@media (max-width: 480px) {
+  .dk-lk-knoepfe, .dk-lk-knoepfe form { gap: 6px; }
+  .dk .dk-lk-knoepfe form > .button.primary { padding: 0 12px; white-space: nowrap; }
+  .dk .dk-lk-knoepfe form > .button.primary svg { display: none; }
+  .dk .dk-lk-knoepfe .dk-lk-vermerk > summary { width: 40px; padding: 0; justify-content: center; overflow: hidden; font-size: 0; gap: 0; }
+}
+@media (max-width: 760px) {
+  .dk-schnell { display: grid; grid-template-columns: 1fr 1fr; }
+  .dk-schnell > .dk-klein { grid-column: 1 / -1; }
+  .dk .dk-gesehen .dk-schnell .button { min-height: 48px; width: 100%; justify-content: flex-start; text-align: left; white-space: normal; }
+  .dk-gesehen > .button.primary { width: 100%; min-height: 48px; }
+  .dk-gesehen.unten .dk-schnell { flex-basis: 100%; }
+}
+
+/* Satz mit „Rückgängig“: bleibt beim Rollen sichtbar, solange der Knopf dasteht */
+.dk-rueck { position: sticky; top: 8px; z-index: 5; }
+.dk-rueck.vorbei { position: static; }
+.dk-rueck .rueck > [role=status] { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.dk-rueck .rueck button { margin: 0; }
+.dk-uezeile.ziel-da { outline: 0; box-shadow: none; }
+html.dk-lesen .dk-rueck { position: fixed; left: 16px; right: 16px; top: auto; bottom: 16px; z-index: 950; }
+html.dk-lesen .dk-rueck.vorbei { display: none; }
+/* über den festen Leisten, damit Name und Zusammenfassung des nächsten Briefs zu sehen bleiben */
+@media (max-width: 1100px) { html.dk-lesen .dk-rueck { bottom: calc(76px + env(safe-area-inset-bottom)); } html.dk-lesen .dk:has(.dk-lesekopf > .dk-schnell) .dk-rueck { bottom: calc(132px + env(safe-area-inset-bottom)); } }
+html.dk-lesen .dk-lesekopf p.error { position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 950; margin: 0; }
+@media (max-width: 1100px) { html.dk-lesen .dk-lesekopf p.error { bottom: calc(132px + env(safe-area-inset-bottom)); } }
+.dk-uezeile { scroll-margin-top: 84px; }
+@media (max-width: 760px) { .dk-rueck .rueck { font-size: 14px; gap: 8px; } .dk-uezeile { scroll-margin-top: 140px; } }
+
+/* „Vom Arzt zurück“: Überschriften in der Liste, Auftrag in der Zeile */
+.dk-gruppe { margin: 10px 0 2px; font-size: 13px; font-weight: 700; color: #5c6e69; }
+.dk-gruppe:first-child { margin-top: 0; }
+.dk-auftrag { display: flex; gap: 6px; align-items: flex-start; margin-top: 4px; font-size: 14px; color: #315f53; overflow-wrap: anywhere; }
+.dk-auftrag svg { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+.dk-auftrag > span { min-width: 0; }
+
+/* Aufgaben: links, was ansteht, rechts „Von mir vergeben“ */
+.dk-zweispaltig { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.dk-zweispaltig > * { min-width: 0; }
+@media (max-width: 1000px) { .dk-zweispaltig { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+.dk-vergeben .dk-gruppe { margin: 16px 0 8px; }
+.dk-auf { display: flex; align-items: flex-start; gap: 10px; }
+.dk-auf > .tag { flex: none; }
+.dk-aufzeichen { flex: none; display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; color: #5c6e69; }
+.dk-aufzeichen.ok { color: #12695d; }
+.dk-aufzeichen svg { width: 18px; height: 18px; }
+
+/* Einstellungen: Knöpfe beim Vidieren */
+.dk form:has(> .dk-knoepfliste) { max-width: none; }
+.dk-knoepfliste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dk-kzeile { display: flex; align-items: center; gap: 8px; }
+.dk .dk-kzeile > input[name="text[]"] { flex: 1 1 200px; min-width: 0; margin: 0; }
+.dk .dk-kzeile select { margin: 0; width: auto; flex: none; }
+.dk-kfrist { display: flex; align-items: center; gap: 6px; flex: none; }
+.dk-kfrist .dk-klein { margin: 0; }
+/* ein Vermerk hat keine Frist */
+.dk-kzeile:has(option[value=vermerk]:checked) .dk-kfrist { visibility: hidden; }
+.dk .dk-kfrist input { width: 64px !important; margin: 0; }
+@media (max-width: 760px) { .dk-kzeile { flex-wrap: wrap; padding: 8px 0; border-top: 1px solid #e3ebe8; } .dk .dk-kzeile > input[name="text[]"] { flex-basis: calc(100% - 48px); } }

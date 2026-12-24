@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Akte, Ansicht, Antwort, AufgabenModul, Dokumente, Erinnern, FaxAnsicht, Faxen, Foto, Ki, Kim, MailAnsicht, Mailarchiv, Patientenpost, Post, Speicher, Uebernahme, Verarbeitung, Vertretung, Wissen};
+use PraxisherzDokumente\{Akte, Ansicht, Antwort, AufgabenModul, Dokumente, Erinnern, FaxAnsicht, Faxen, Foto, Ki, Kim, MailAnsicht, Mailarchiv, Patientenpost, Post, Rueck, Speicher, Uebernahme, Verarbeitung, Vertretung, Vidierknoepfe, Wissen};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -67,7 +67,7 @@ try {
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
         // Morgenübersicht der Startseite: offene Arbeit von Personen, die heute fehlen – nur soweit sie die angemeldete Person übernehmen darf
         $fehlt = ($_GET['team'] ?? '') === '1' ? Uebernahme::melden($wer['login'], $r, $personen, $base) : [];
-        $json(['hinweise' => [...Dokumente::hinweise($r, $wer['login'], $base), ...($r['fax'] ? Faxen::hinweise($base) : [])]] + ($fehlt ? ['uebernehmen' => $fehlt] : []));
+        $json(['hinweise' => [...Dokumente::hinweise($r, $wer['login'], $base, $wer['name']), ...($r['fax'] ? Faxen::hinweise($base) : [])]] + ($fehlt ? ['uebernehmen' => $fehlt] : []));
     }
     if ($rel === '/stand') {
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
@@ -319,15 +319,19 @@ try {
     if ($rel === '/aktion') {
         if ($methode !== 'POST') { http_response_code(405); echo 'Nur POST.'; exit; }
         $zurueck = is_string($_POST['zurueck'] ?? null) && preg_match('#^' . preg_quote($base, '#') . '(/[a-z]*)?(\?[A-Za-z0-9=&%_.+-]*)?$#D', $_POST['zurueck']) ? $_POST['zurueck'] : $base . '/';
-        if ($fremd || !$k->csrfGueltig($_POST['csrf'] ?? null)) dk_weiter($zurueck, '', 'Sitzung abgelaufen. Bitte noch einmal versuchen.');
-        $aktion = (string)($_POST['aktion'] ?? '');
-        $id = (int)($_POST['id'] ?? 0);
+        $aktion = is_string($_POST['aktion'] ?? null) ? $_POST['aktion'] : '';
+        $id = is_scalar($_POST['id'] ?? null) ? (int)$_POST['id'] : 0;
+        $mitId = static function (string $ziel) use ($id): string { $ziel = rtrim((string)preg_replace('/(?<=[?&])id=[0-9]*(&|$)/', '', $ziel), '?&'); return $ziel . (str_contains($ziel, '?') ? '&' : '?') . 'id=' . $id; };
+        // „Gesehen“ führt zum nächsten Brief; klappt es nicht, bleibt man an diesem – sonst stünde der Fehler am falschen und der Vermerk wäre weg
+        $dieser = $aktion !== 'vidieren' || $id < 1 ? $zurueck : (str_contains($zurueck, 'ansicht=uebersicht') ? $base . '/vidieren?ansicht=uebersicht#ue-' . $id
+            : $mitId(str_starts_with($zurueck, $base . '/emails') || ($r['eingang'] && !empty($_POST['weiter']) && preg_match('#^' . preg_quote($base, '#') . '/(\?|$)#D', $zurueck)) ? $zurueck : $base . '/vidieren'));
+        if ($fremd || !$k->csrfGueltig($_POST['csrf'] ?? null)) dk_weiter($dieser, '', 'Sitzung abgelaufen. Bitte noch einmal versuchen.');
         $text = static fn(string $n): string => is_string($_POST[$n] ?? null) ? $_POST[$n] : '';
         // Wer darf was: Vidieren nur mit dem Recht „vidieren“, Einstellungen nur Admins, Aufgaben abhaken alle, alles andere die Anmeldung.
         $recht = match ($aktion) {
             'vidieren' => 'vidieren',
-            'aufgabe-erledigt', 'uebernehmen', 'uebernehmen-zurueck' => '',          // was übernommen werden darf, prüft Uebernahme je Person
-            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'aufbewahrung', 'mail-einst', 'mail-rechnung', 'mail-regel', 'mail-regel-weg' => 'admin',
+            'aufgabe-erledigt', 'uebernehmen', 'uebernehmen-zurueck', 'rueck' => '',          // was übernommen werden darf, prüft Uebernahme je Person; zurücknehmen darf nur, wer geklickt hat (Rueck)
+            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'vidierknoepfe', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'aufbewahrung', 'mail-einst', 'mail-rechnung', 'mail-regel', 'mail-regel-weg' => 'admin',
             'antwort-akte', 'antwort-ohne', 'patient-stimmt', 'erinnern', 'erinnern-weg' => $r['eingang'] ? 'eingang' : 'vidieren',
             'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt-favorit', 'fax-frueher', 'kim-senden', 'kim-nochmal', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-senden-zurueck', 'pp-nochmal', 'pp-einwilligung', 'pp-einwilligung-zurueck' => 'fax',
             default => 'eingang',
@@ -344,9 +348,16 @@ try {
         // „Rückgängig“ nach dem Verschicken: So lange bleibt die Nachricht liegen (in der Basis einstellbar, 0 = aus oder ältere Basis)
         $warten = method_exists($k, 'rueckWarten') ? $k->rueckWarten() : 0;
         // Nach dem Speichern steht man wieder am selben Teil der Einstellungen – auch nach einem Fehler
-        $teil = ['aufbereitung' => 'aufbereitung', 'ki' => 'ki', 'benennung' => 'benennung', 't2med' => 't2med', 'ablauf' => 'ablauf', 'aufbewahrung' => 'aufbewahrung', 'fax-einst' => 'fax', 'fax-drucker' => 'faxdrucker',
+        $teil = ['aufbereitung' => 'aufbereitung', 'ki' => 'ki', 'benennung' => 'benennung', 't2med' => 't2med', 'ablauf' => 'ablauf', 'vidierknoepfe' => 'vidierknoepfe', 'aufbewahrung' => 'aufbewahrung', 'fax-einst' => 'fax', 'fax-drucker' => 'faxdrucker',
             'mail-einst' => 'emails', 'mail-rechnung' => 'rechnungen', 'mail-regel' => 'mail-regeln', 'mail-regel-weg' => 'mail-regeln'][$aktion] ?? '';
         $istMail = static function (int $id): bool { $d = Dokumente::eins($id); return $d !== null && (int)$d['mail_ordner'] > 0; };
+        // Nach „Gesehen“, „Erledigt“ und Papierkorb: Seite mit der Nummer des Klicks, dort stehen Satz und „Rückgängig“ (Rueck). In der Adresse nie Namen.
+        $weiterMitRueck = static function (string $ziel, int $rg): never {
+            [$ziel, $anker] = array_pad(explode('#', $ziel, 2), 2, '');
+            $ziel = rtrim((string)preg_replace('/(?<=[?&])(rg|ok|fehler|s)=[^&]*(&|$)/', '', $ziel), '?&');
+            if ($rg > 0) $ziel .= (str_contains($ziel, '?') ? '&' : '?') . 'rg=' . $rg;
+            dk_weiter($ziel . ($anker !== '' ? '#' . $anker : ''));
+        };
         try {
             switch ($aktion) {
                 case 'mail-ordner-neu':
@@ -463,11 +474,20 @@ try {
                     Dokumente::zurueckholen($id, $wer['name']);
                     dk_weiter($bleib($base . '/?id=' . $id), 'zurueck');
                 case 'vidieren':
-                    $neue = Dokumente::vidierenMitAufgaben($id, $text('notiz'), is_array($_POST['tun'] ?? null) ? $_POST['tun'] : [], !empty($_POST['vermerk_aufgabe']), $wer, $personen);
+                    $ziel = !empty($_POST['weiter']) ? $zurueck : $base . '/vidieren';
+                    $uebersicht = str_contains($zurueck, 'ansicht=uebersicht');
+                    if ($uebersicht && preg_match('/^[0-9]{1,9}$/D', $text('danach'))) $ziel .= '#ue-' . $text('danach');
+                    // Doppelter Klick (auch auf zwei Knöpfe): Der erste gilt, die Seite zeigt sein Ergebnis mit „Rückgängig“
+                    [$vorher, $neue] = Rueck::gesperrt(static fn(): array => Rueck::doppelt($id, $wer['login']) ? [null, []] : [Rueck::stand([$id]),
+                        Dokumente::vidierenMitAufgaben($id, $text('notiz'), is_array($_POST['tun'] ?? null) ? $_POST['tun'] : [], !empty($_POST['vermerk_aufgabe']), $wer, $personen, $text('knopf'))]);
+                    if ($vorher === null) $weiterMitRueck($ziel, Rueck::ebenGesehen($id, $wer['login']));
                     // Auf Wunsch der Praxis legt Praxisherz ein vidiertes Dokument gleich in die Akte (nur wenn alles eindeutig ist).
-                    $abgelegt = Akte::nachVidieren($k, $id, !empty($_POST['vermerk_aufgabe']));
+                    $notiz = (string)(Dokumente::eins($id)['vidiert_notiz'] ?? '');
+                    $abgelegt = Akte::nachVidieren($k, $id, $notiz !== '' && in_array($notiz, array_column(Dokumente::aufgaben($id), 'text'), true));
+                    $zusatz = ($neue ? (count($neue) === 1 ? 'Aufgabe' : count($neue) . ' Aufgaben') . ' an die Anmeldung' : ($notiz !== '' ? 'Vermerk' : ''))
+                        . ($notiz !== '' ? ' „' . mb_strimwidth($notiz, 0, 60, '…') . '“' : '') . ($abgelegt ? ($neue || $notiz !== '' ? ', ' : '') . 'in die T2med-Akte gelegt' : '');
                     // „Gesehen und weiter“ und die Tagesübersicht führen zum nächsten Dokument bzw. zurück in die Übersicht.
-                    dk_weiter(!empty($_POST['weiter']) ? $zurueck : $base . '/vidieren', ($abgelegt ? 'vidiert-abgelegt' : 'vidiert') . ($neue > 0 ? '-aufgabe' : ''));
+                    $weiterMitRueck($ziel, Rueck::merken('gesehen', $vorher, $wer, (string)$dieser, $neue, $zusatz));
                 case 'wiedervorlage':
                     Dokumente::wiedervorlage($id, $text('wieder'), $text('wieder_notiz'), $wer['name']);
                     dk_weiter($heim($base . '/'), 'wiedervorlage');
@@ -475,14 +495,19 @@ try {
                     Dokumente::wiedervorlageWeg($id, $wer['name']);
                     dk_weiter($bleib($base . '/?id=' . $id), 'wiedervorlage-weg');
                 case 'erledigen':
+                    $vorher = Rueck::stand([$id]);
                     if ($istMail($id)) Mailarchiv::verschieben($id, 'erledigt', $wer['name']); else Dokumente::erledigen($id, $wer['name']);
-                    dk_weiter($heim($base . '/'), 'erledigt');
+                    $weiterMitRueck($heim($base . '/'), Rueck::merken('erledigt', $vorher, $wer, $zurueck));
                 case 'oeffnen':
                     Dokumente::oeffnen($id, $wer['name']);
                     dk_weiter($bleib($base . '/?id=' . $id), 'geoeffnet');
                 case 'papierkorb':
+                    $vorher = Rueck::stand([$id]);
                     if ($istMail($id)) Mailarchiv::verschieben($id, 'papierkorb', $wer['name']); else Dokumente::inPapierkorb($id, $wer['name']);
-                    dk_weiter($heim($base . '/'), 'papierkorb');
+                    $weiterMitRueck($heim($base . '/'), Rueck::merken('papierkorb', $vorher, $wer, $zurueck));
+                case 'rueck':
+                    $z = Rueck::zurueck($id, $wer);
+                    dk_weiter(str_starts_with($z['ziel'], $base . '/') ? $z['ziel'] : $zurueck, $z['rest'] > 0 ? 'rueck-teil' : 'rueck');
                 case 'wiederherstellen':
                     Dokumente::wiederherstellen($id, $wer['name']);
                     dk_weiter($bleib($base . '/?bereich=papierkorb'), 'wieder');
@@ -503,8 +528,10 @@ try {
                     dk_weiter($zurueck, 'angehaengt');
                 case 'stapel':
                     $offen = [];
-                    $n = Dokumente::stapel(is_array($_POST['ids'] ?? null) ? $_POST['ids'] : [], $text('was'), $wer['name'], $offen);
-                    dk_weiter($base . '/' . ($offen ? '?uebrig=' . implode(',', $offen) : ''), $n > 0 ? 'stapel' : '');
+                    $ids = is_array($_POST['ids'] ?? null) ? array_map('intval', array_filter($_POST['ids'], 'is_scalar')) : [];
+                    $vorher = Rueck::stand($ids);
+                    Dokumente::stapel($ids, $text('was'), $wer['name'], $offen);
+                    $weiterMitRueck($base . '/' . ($offen ? '?uebrig=' . implode(',', $offen) : ''), Rueck::merken($text('was') === 'erledigen' ? 'erledigt' : 'papierkorb', $vorher, $wer, $base . '/'));
                 case 'regel-speichern':
                     Wissen::regelSpeichern($_POST, $personen);
                     dk_weiter($base . '/einstellungen#regeln', 'gespeichert');
@@ -538,7 +565,7 @@ try {
                     Dokumente::aufgabeErledigt((int)($_POST['aufgabe'] ?? 0), !empty($_POST['erledigt']), $wer['name']);
                     dk_weiter($zurueck, 'aufgabe-ok');
                 case 'aufgabe-loeschen':
-                    Dokumente::aufgabeLoeschen((int)($_POST['aufgabe'] ?? 0));
+                    Dokumente::aufgabeLoeschen((int)($_POST['aufgabe'] ?? 0), $wer);
                     dk_weiter($zurueck, 'aufgabe-ok');
                 case 'dok-senden':
                     // Direkt am Dokument faxen: genau ein Empfänger, sofort
@@ -663,6 +690,9 @@ try {
                     Speicher::setzen('dringend_arzt', empty($_POST['dringend_arzt']) ? '' : '1');
                     Speicher::setzen('dringend_stunden', (string)(int)$stunden);
                     dk_weiter($base . '/einstellungen#ablauf', 'gespeichert');
+                case 'vidierknoepfe':
+                    Vidierknoepfe::speichern($_POST);
+                    dk_weiter($base . '/einstellungen#' . $teil, 'knoepfe');
                 case 'aufbewahrung':
                     // Erst alle Fristen prüfen, dann speichern: nie die Hälfte
                     $fristen = [];
@@ -679,7 +709,7 @@ try {
         } catch (InvalidArgumentException | RuntimeException $e) {
             if (in_array($aktion, ['regel-speichern', 'regel-loeschen', 'lernen'], true)) dk_weiter($base . '/einstellungen' . (preg_match('/^(neu|[0-9a-f]{8})$/D', $text('wahl')) ? '?regel=' . $text('wahl') : '') . '#regeln', '', $e->getMessage());
             if (str_starts_with($aktion, 'post-')) dk_weiter($base . '/einstellungen' . (preg_match('/^([0-9a-f]{8})$/D', $text('wahl')) ? '?post=' . $text('wahl') : '') . '#post', '', $e->getMessage());
-            dk_weiter($teil !== '' ? $base . '/einstellungen#' . $teil : $zurueck, '', $e->getMessage());
+            dk_weiter($teil !== '' ? $base . '/einstellungen#' . $teil : (string)$dieser, '', $e->getMessage());
         }
     }
 
@@ -694,6 +724,7 @@ try {
     if ($rel === '/emails' && !$r['eingang']) $k->verweigern();
     if ($rel === '/emails') { try { Mailarchiv::telefonStand(); } catch (Throwable) { /* Stand aus dem Telefon kommt dann mit dem Dienst */ } }
     if (in_array($rel, ['/', '/vidieren', '/emails'], true)) $faxStand();
+    if ($rel === '/' && ($_GET['bereich'] ?? '') === 'arzt') Dokumente::wartenGesehen($wer['login']);
     if ($rel === '/ausgang') { Faxen::abgleichen(); Patientenpost::abgleichen($k); }
 
     header('Cache-Control: no-store');

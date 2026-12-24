@@ -61,9 +61,10 @@ final class Uebersicht {
         if ($meine) foreach (Dokumente::aufgabenOffen($login) as $a) {
             // Kollegen haben sie selbst geschrieben: mit Text, sonst wüsste niemand, was zu tun ist (wie im Telefon)
             if (!isset($meine[(int)$a['dokument']])) continue;
-            $spaet = $a['faellig'] !== '' && $a['faellig'] < $heute;
+            $bis = max($a['faellig'], $a['bis']);
+            $spaet = $bis !== '' && $bis < $heute;
             $offen[] = \PraxisherzKarte::eintrag((int)$meine[(int)$a['dokument']]['eingang'], mb_strimwidth((string)$a['text'], 0, 78, '…'), ['text' => 'Aufgabe zum Dokument' . ($a['fuer_name'] !== '' ? ' · für ' . $a['fuer_name'] : ''),
-                'stand' => $spaet ? 'überfällig' : ($a['faellig'] === $heute ? 'bis heute' : 'noch offen'), 'stufe' => $spaet || $a['faellig'] === $heute ? 'warn' : '', 'symbol' => 'checkliste', 'link' => dk_basis() . ($r['eingang'] ? '/?id=' : '/vidieren?id=') . (int)$a['dokument'], 'bereich' => 'Dokumente']);
+                'stand' => $spaet ? 'überfällig' : ($bis === $heute ? 'bis heute' : 'noch offen'), 'stufe' => $spaet || $bis === $heute ? 'warn' : '', 'symbol' => 'checkliste', 'link' => dk_basis() . ($r['eingang'] ? '/?id=' : '/vidieren?id=') . (int)$a['dokument'], 'bereich' => 'Dokumente']);
         }
         if ($r['fax']) foreach (self::post($patient) as $f) {
             $st = (string)$f['status'];

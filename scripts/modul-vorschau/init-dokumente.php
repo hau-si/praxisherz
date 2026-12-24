@@ -35,6 +35,24 @@ Dokumente::aufgabeNeu($b, 'Heim zurückrufen', 'carla', date('Y-m-d'), $anna, $m
 Dokumente::aufgabeNeu($c, 'Medikationsplan ausdrucken', 'carla', '', $anna, $mitCarla);
 if (!is_dir("$ziel/austausch/dokumente_personal")) mkdir("$ziel/austausch/dokumente_personal", 0755, true);
 file_put_contents("$ziel/austausch/dokumente_personal/abwesend.json", json_encode(['format' => 1, 'von' => date('Y-m-d'), 'bis' => date('Y-m-d', time() + 30 * 86400), 'tage' => [date('Y-m-d') => ['carla', 'drmuster']]]));
+// Beim Arzt seit gestern, vom Arzt zurück mit Auftrag, dazu „Von mir vergeben“: offen und schon erledigt (alles erfunden)
+$erika = ['login' => 'anna', 'name' => 'Dr. med. Erika Beispiel'];
+$gelb = $neu('scan', [['Hausarztpraxis Dr. Muster', '', 'Betrifft: Paul Probst, geb. 19.09.1961', '', 'Bitte um Beurteilung der Schilddrüsenwerte: TSH 6,1 mU/l, fT4 im Normbereich.']], 'scan-0010.pdf', 90000,
+    ['art' => 'labor', 'absender' => 'Labor Beispiel', 'kurz' => 'Labor', 'datum' => '2026-12-04', 'betreff' => 'TSH erhöht', 'zusammenfassung' => 'TSH 6,1 mU/l, fT4 im Normbereich. Kontrolle in sechs Wochen empfohlen.'], ['Probst', 'Paul', '1961-09-19', '907']);
+Dokumente::anArzt($gelb, 'anna', '', $anna, $personen);
+Dokumente::setzen($gelb, ['arzt_zeit' => strtotime('yesterday 15:20')]);
+$auftrag = static function (string $nach, string $vor, string $geb, string $betreff, string $knopf, string $notiz) use ($neu, $anna, $erika, $personen): int {
+    $id = $neu('scan', [['Praxis für Orthopädie Dr. Beispiel', '', "Betrifft: $vor $nach, geb. " . date('d.m.Y', (int)strtotime($geb)), '', $betreff . '.', 'Mit freundlichen Grüßen']], 'scan-0011.pdf', 40000,
+        ['art' => 'facharzt', 'absender' => 'Orthopädie Dr. Beispiel', 'kurz' => 'Orthopädie', 'datum' => '2026-12-03', 'betreff' => $betreff, 'zusammenfassung' => $betreff . '.'], [$nach, $vor, $geb]);
+    Dokumente::anArzt($id, 'anna', '', $anna, $personen);
+    Dokumente::vidierenMitAufgaben($id, $notiz, [], false, $erika, $personen, $knopf);
+    return $id;
+};
+$auftrag('Muster', 'Petra', '1964-06-21', 'MRT Knie links - Meniskusriss', 'termin', 'diese Woche');
+$auftrag('Beispiel', 'Otto', '1949-01-30', 'Gonarthrose - Einlagen verordnet', '', 'Bitte Einlagen-Rezept vorbereiten');
+$fertig = $auftrag('Musterfrau', 'Lena', '1982-11-02', 'Epicondylitis - Physiotherapie empfohlen', 'anrufen', '');
+Dokumente::aufgabeErledigt((int)Dokumente::aufgaben($fertig)[0]['id'], true, 'Carla Muster');
+Dokumente::erledigen($fertig, 'Carla Muster');
 $neu('scan', [DK_BRIEF_WERBUNG], 'scan-0013.pdf', 20000, ['art' => 'werbung', 'absender' => 'Musterversand Praxisbedarf', 'betreff' => 'Angebot', 'zusammenfassung' => 'Werbung für Untersuchungsliegen.']);
 
 // Anfrage eines Pflegeheims mit viel freiem Platz: dafür ist „Antworten“ gedacht (Vorschläge der KI liegen schon bereit, alles erfunden)

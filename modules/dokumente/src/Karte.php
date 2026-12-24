@@ -27,7 +27,7 @@ final class Karte {
         }
         $auf = array_values(array_filter(Dokumente::aufgabenOffen($login), static fn(array $a): bool => isset($meine[(int)$a['dokument']]) && (string)$a['dokument'] !== $vorgang));
         foreach ($auf as $a) $out[] = \PraxisherzKarte::zeile('Aufgabe: ' . mb_strimwidth((string)$a['text'], 0, 60, '…'), dk_basis() . ($r['eingang'] ? '/?id=' : '/vidieren?id=') . (int)$a['dokument'],
-            'checkliste', $a['faellig'] !== '' && $a['faellig'] < $heute ? 'err' : ($a['faellig'] === $heute ? 'warn' : ''), 'Aufgabe');
+            'checkliste', ($bis = max($a['faellig'], $a['bis'])) !== '' && $bis < $heute ? 'err' : ($bis === $heute ? 'warn' : ''), 'Aufgabe');
         usort($out, static fn(array $a, array $b): int => ($b['stufe'] === 'err') <=> ($a['stufe'] === 'err'));
         return $out;
     }

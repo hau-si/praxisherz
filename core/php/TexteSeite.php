@@ -137,7 +137,7 @@ final class TexteSeite {
         foreach (Texte::RUECK as $s => $l) $o .= '<option value="' . $s . '"' . ($this->t->laden()['rueck'] === $s ? ' selected' : '') . '>' . $l . '</option>';
         return '<section class="card" id="rueckgaengig"><h2>' . V::icon('zurueck') . ' Rückgängig nach dem Verschicken</h2>' . $this->form('rueck', $weg, $id,
             '<label>So lange lässt sich eine Nachricht an Patienten zurücknehmen<select name="rueck">' . $o . '</select></label>'
-            . '<p class="muted">Gilt überall für SMS und E-Mails an Patienten und für Rechnungen aus der Kasse. So lange geht die Nachricht noch nicht hinaus.</p><button class="primary">Speichern</button>', ' class="tx-form"') . '</section>';
+            . '<p class="muted">Gilt überall für SMS und E-Mails an Patienten und für Rechnungen aus der Kasse. So lange geht die Nachricht noch nicht hinaus. In Dokumente steht „Rückgängig“ ebenso lange nach „Gesehen“, „Erledigt“ und Papierkorb da.</p><button class="primary">Speichern</button>', ' class="tx-form"') . '</section>';
     }
 
     private function signatur(string $weg, string $id, ?array $eingabe): string {

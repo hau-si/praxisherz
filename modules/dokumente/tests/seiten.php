@@ -135,7 +135,7 @@ check(code($s) === 200 && str_contains($s, 'Mustermann, Max') && str_contains($s
 // Lesen: Zusammenfassung als eigene Karte oben, Leiste des Lesemodus mit „Gesehen und weiter“ nur für die Ärztin; Angaben der Anmeldung eingeklappt
 check(str_contains($s, 'data-dk-lesekopf') && str_contains($s, 'data-dk-gesehen') && str_contains($s, 'class="dk-zusk"') && str_contains($s, 'data-dk-lesen') && str_contains($s, 'Dokument 1 von 1')
     && str_contains($s, 'name="zurueck" value="/dokumente/vidieren"') && str_contains($s, 'data-dk-angaben') && !str_contains($s, 'name="aktion" value="angaben"'), 'Lesemodus der Ärztin');
-check(str_contains($s, 'class="dk-gesehen"') && str_contains($s, 'data-dk-notiz="Termin vereinbaren"') && str_contains($s, 'Als PDF herunterladen') && !str_contains($s, 'value="aufgabe"') && !str_contains($s, 'data-dk-titel=') && !str_contains($s, 'data-dk-pkauf') && str_contains($s, 'class="dk-pk"><section class="patient-karte'), 'Ärztin: Patient oben, Zeile „Gesehen“ mit Vermerken, keine Aktionen der Anmeldung');
+check(str_contains($s, 'class="dk-gesehen"') && str_contains($s, 'name="knopf" value="termin" title="Gesehen, als Aufgabe an die Anmeldung"') && str_contains($s, 'Als PDF herunterladen') && !str_contains($s, 'value="aufgabe"') && !str_contains($s, 'data-dk-titel=') && !str_contains($s, 'data-dk-pkauf') && str_contains($s, 'class="dk-pk"><section class="patient-karte'), 'Ärztin: Patient oben, Zeile „Gesehen“ mit Vermerken, keine Aktionen der Anmeldung');
 $sa = aufruf($dir, '/dokumente/?id=1', 'anna');
 check(str_contains($sa, 'class="dk-pk"><section class="patient-karte') && str_contains($sa, 'data-dk-pkauf') && str_contains($sa, 'data-dk-pkform') && strpos($sa, 'data-dk-aktionen') < strpos($sa, 'class="dk-seiten') && strpos($sa, 'data-dk-aktionen') > strpos($sa, 'dk-dokkopf')
     && substr_count($sa, '<details class="dk-akt') === 4 && str_contains($sa, 'data-dk-sendefeld') && preg_match('#dk-akt rechts"><summary class="dk-aktknopf" title="Aufgabe" aria-label="Aufgabe">.*?Aufgabe</span></summary>.*?dk-mehr"><summary class="dk-aktknopf">.*?Mehr</summary>.*Später wieder zeigen.*An den Patienten schicken.*Als PDF herunterladen.*In den Papierkorb#s', $sa) === 1 && !str_contains($sa, '<h3>Weiter</h3>') && !str_contains($sa, '<h3>Patient <span') && str_contains($sa, 'dk-unter dk-verlauf') && str_contains($sa, 'class="dk-foldinfo"'), 'Anmeldung: Patient oben, Aktionen über dem Seitenbild, rechts Ausklappzeilen');
@@ -185,7 +185,7 @@ $s = aufruf($dir, '/dokumente/?bereich=arzt', 'anna');
 check(str_contains($s, 'Liegt bei Dr. med. Erika Beispiel') && str_contains($s, 'Termin vorziehen?') && str_contains($s, 'value="zurueckholen"') && !str_contains($s, 'value="erledigen"'), 'Anmeldung sieht die Vorlage');
 $s = aufruf($dir, '/dokumente/vidieren', 'erika');
 check(str_contains($s, 'Termin vorziehen?') && str_contains($s, '<span class="zaehler">1</span>'), 'Vorlage bei der Ärztin mit Zähler');
-check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'vidieren', 'id' => '1', 'notiz' => 'Bitte Termin diese Woche'])), 'ok=vidiert'), 'vidieren');
+check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'vidieren', 'id' => '1', 'notiz' => 'Bitte Termin diese Woche'])), '/dokumente/vidieren?rg='), 'vidieren');
 check(str_contains(aufruf($dir, '/dokumente/vidieren', 'erika'), 'Nichts zu vidieren.'), 'danach ist nichts mehr zu vidieren');
 $s = aufruf($dir, '/dokumente/?id=1', 'anna');
 check(str_contains($s, 'Bitte Termin diese Woche') && str_contains($s, 'Vidiert von Dr. med. Erika Beispiel') && str_contains($s, '<strong>Dr. med. Erika Beispiel:</strong> Vidiert') && str_contains($s, 'value="erledigen"'), 'Vermerk bei der Anmeldung');
@@ -199,7 +199,7 @@ check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'aufgabe-erledigt', 'i
 check(str_contains(aufruf($dir, '/dokumente/aufgaben', 'anna'), 'Keine offenen Aufgaben'), 'Aufgabe erledigt');
 
 // --- Erledigen, Papierkorb, Suche ---
-check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'erledigen', 'id' => '1'])), 'ok=erledigt'), 'erledigen');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'erledigen', 'id' => '1'])), '/dokumente/?rg='), 'erledigen');
 check(str_contains(aufruf($dir, '/dokumente/?bereich=erledigt', 'anna'), 'value="oeffnen"'), 'Erledigtes lässt sich wieder öffnen');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'loeschen', 'id' => '1'])), 'fehler='), 'endgültig löschen nur aus dem Papierkorb');
 aktion($dir, 'anna', ['aktion' => 'papierkorb', 'id' => '1']);
@@ -409,7 +409,7 @@ aktion($dir, 'anna', ['aktion' => 'fax-loeschen', 'id' => (string)$pe]);
 // Einstellungen nach Thema: jedes Teil genau einmal, unter seinem Thema und in dieser Reihenfolge; die bisherigen Kennungen bleiben
 $menueE = ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['apps' => ['/dokumente/' => 'Dokumente'], 'ids' => ['/dokumente/' => 'dokumente'], 'admin' => true, 'login' => 'admin']))];
 $s = aufruf($dir, '/dokumente/einstellungen', 'admin', null, $menueE);
-$themen = ['g-eingaenge' => ['eingaenge', 'post'], 'g-erkennen' => ['aufbereitung', 'ki', 'benennung'], 'g-regeln' => ['emails', 'mail-regeln', 'regeln', 'rechnungen'], 'g-arzt' => ['ablauf', 'vertretung', 't2med'],
+$themen = ['g-eingaenge' => ['eingaenge', 'post'], 'g-erkennen' => ['aufbereitung', 'ki', 'benennung'], 'g-regeln' => ['emails', 'mail-regeln', 'regeln', 'rechnungen'], 'g-arzt' => ['vidierknoepfe', 'ablauf', 'vertretung', 't2med'],
     'g-versand' => ['fax', 'faxdrucker', 'antworten', 'patientenpost']];
 preg_match_all('/<(?:section class="einst-thema"|details class="fold") id="([a-z0-9-]+)"/', $s, $ids);
 $soll = [];
@@ -452,7 +452,7 @@ $s = aufruf($dir, '/dokumente/?id=' . $sid, 'anna');
 check(str_contains($s, 'Anderes Dokument anhängen</summary>') && preg_match('/name="anderes" required><option value="">Bitte wählen<\/option>(?:<option value="\d+">[^<]*<\/option>)*<option value="(\d+)">[^<]*1 S\.\)/', $s, $am) === 1, 'Auswahl zum Anhängen');
 check(str_contains(aufruf($dir, '/dokumente/?quelle=upload&tage=7', 'anna'), '<option value="upload" selected>'), 'Filter bleibt gewählt');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'stapel', 'was' => 'weg', 'ids' => [$sid]])), 'fehler=') && str_contains(ort(aktion($dir, 'erika', ['aktion' => 'stapel', 'was' => 'erledigen', 'ids' => [$sid]])), 'fehler='), 'Stapel: Aktion und Recht geprüft');
-check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'stapel', 'was' => 'papierkorb', 'ids' => [$sid, 'x']])), 'ok=stapel') && str_contains(aufruf($dir, '/dokumente/?bereich=papierkorb&id=' . $sid, 'anna'), 'Wiederherstellen'), 'Stapel in den Papierkorb');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'stapel', 'was' => 'papierkorb', 'ids' => [$sid, 'x']])), '?rg=') && str_contains(aufruf($dir, '/dokumente/?bereich=papierkorb&id=' . $sid, 'anna'), 'Wiederherstellen'), 'Stapel in den Papierkorb');
 // Wiedervorlage, Tagesübersicht, Vertretung, Fundstellen, frühere Dokumente
 $brief = dk_text_pdf([['Kardiologische Praxis Dr. Muster', 'Beispielstadt, 05.12.2026', 'Befundbericht zur Wiedervorlage', 'Patientin: Musterfrau, Erika, geb. 12.08.1955', 'Echokardiographie mit normaler Funktion, Kontrolle in einem Jahr empfohlen.']]);
 $w = json_decode(strstr(aufruf($dir, '/dokumente/hochladen', 'anna', null, ['HTTP_X_PRAXISHERZ_CSRF' => CSRF, 'HTTP_X_DOKUMENTE_DATEI' => 'wieder.pdf'], $brief), "\n#CODE", true), true);
@@ -485,10 +485,10 @@ $s = aufruf($dir, '/dokumente/vidieren?ansicht=uebersicht', 'erika');
 check(code($s) === 200 && str_contains($s, 'Neu für Sie') && substr_count($s, 'class="dk-uezeile') === 2 && str_contains($s, 'Kontrolle vorziehen?') && str_contains($s, 'Musterfrau, Erika') && substr_count($s, 'name="weiter" value="1"') === 2, 'Tagesübersicht „Neu für Sie“');
 check(code(aufruf($dir, '/dokumente/vidieren?ansicht=uebersicht', 'anna')) !== 200, 'Übersicht nur mit dem Recht „vidieren“');
 $o = ort(aufruf($dir, '/dokumente/aktion', 'erika', ['aktion' => 'vidieren', 'id' => $wid, 'notiz' => '', 'weiter' => '1', 'csrf' => CSRF, 'zurueck' => '/dokumente/vidieren?ansicht=uebersicht']));
-check(str_contains($o, '/dokumente/vidieren?ansicht=uebersicht') && str_contains($o, 'ok=vidiert'), 'Gesehen führt zurück in die Übersicht: ' . $o);
+check(str_contains($o, '/dokumente/vidieren?ansicht=uebersicht') && str_contains($o, '&rg='), 'Gesehen führt zurück in die Übersicht: ' . $o);
 $s = aufruf($dir, '/dokumente/vidieren?ansicht=uebersicht', 'erika');
 check(substr_count($s, 'class="dk-uezeile') === 1, 'danach noch ein Dokument');
-check(str_contains($s, 'data-dk-notiz="Patient anrufen"') && str_contains($s, 'data-dk-notizfeld'), 'Vermerke zum Anklicken auch in der Übersicht');
+check(str_contains($s, 'name="knopf" value="anrufen"') && str_contains($s, 'data-dk-notizfeld'), 'Knöpfe der Praxis auch in der Übersicht');
 aktion($dir, 'erika', ['aktion' => 'vidieren', 'id' => $w2]);
 check(str_contains(aufruf($dir, '/dokumente/vidieren?ansicht=uebersicht', 'erika'), 'Nichts zu vidieren.'), 'Übersicht leer');
 // Einstellungen: Vertretung, von selbst ablegen, nur KI im Praxisnetz
@@ -558,7 +558,7 @@ check(str_contains(aufruf($dir, '/dokumente/einstellungen', 'admin'), 'Absender 
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'mail-regel', 'absender' => 'x@example.org', 'betreff' => '', 'ordner' => $om[1]])), 'Recht'), 'Regeln in den Einstellungen nur für Admins');
 // Aktionen des Dokuments führen zurück zu den E-Mails
 $s = aktion($dir, 'anna', ['aktion' => 'erledigen', 'id' => (string)$mailId, 'zurueck' => '/dokumente/emails?o=' . $om[1] . '&id=' . $mailId]);
-check(ort($s) === '/dokumente/emails?o=' . $om[1] . '&ok=erledigt', 'Erledigen bleibt bei den E-Mails: ' . ort($s));
+check(preg_match('#^/dokumente/emails\?o=' . $om[1] . '&rg=[0-9]+$#D', ort($s)) === 1, 'Erledigen bleibt bei den E-Mails: ' . ort($s));
 check(str_contains(aufruf($dir, '/dokumente/emails?o=erledigt', 'anna'), 'Rechnung 2026-1187'), 'unter „Erledigt“');
 check(code(aufruf($dir, '/dokumente/emails/anhang/' . $mailId . '/1.pdf', 'anna')) === 404, 'kein Anhang = 404');
 $s = aktion($dir, 'anna', ['aktion' => 'mail-einst', 'sortieren' => 'auto']);
@@ -691,10 +691,10 @@ $db->exec("INSERT OR REPLACE INTO werte (schluessel, wert) VALUES ('dringend_arz
 $vk = $anlegen('scan', '', 'zwei', ", dringend = 1, kern = '{\"zu_tun\":[\"Labor kontrollieren\"]}'");
 foreach (["/dokumente/vidieren?id=$vk", '/dokumente/vidieren?ansicht=uebersicht'] as $u) check(str_contains($s = aufruf($dir, $u, 'erika'), 'name="tun[]" value="0"') && str_contains($s, 'name="vermerk_aufgabe"'), "Aufgabe beim Vidieren: $u");
 check(substr_count(aufruf($dir, "/dokumente/vidieren?id=$vk", 'erika'), 'name="tun[]"') === 2, 'auch im Lesemodus');
-check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'vidieren', 'id' => (string)$vk, 'notiz' => 'Patient anrufen', 'tun' => ['0'], 'vermerk_aufgabe' => '1'])), 'ok=vidiert-aufgabe') && (int)$db->query("SELECT COUNT(*) FROM aufgaben WHERE dokument = $vk")->fetchColumn() === 2, 'mit „vidieren“ allein lassen sich Aufgaben geben');
+check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'vidieren', 'id' => (string)$vk, 'notiz' => 'Patient anrufen', 'tun' => ['0'], 'vermerk_aufgabe' => '1'])), 'rg=') && (int)$db->query("SELECT COUNT(*) FROM aufgaben WHERE dokument = $vk")->fetchColumn() === 2, 'mit „vidieren“ allein lassen sich Aufgaben geben');
 check(str_contains(aufruf($dir, "/dokumente/?id=$vk", 'anna'), 'data-frage="Aufgabe noch offen. Trotzdem?"'), '„Erledigt“ fragt nach');
 $o = ort(aktion($dir, 'anna', ['aktion' => 'stapel', 'was' => 'erledigen', 'ids' => [(string)$vk]]));
-check(str_contains($o, "uebrig=$vk") && !str_contains($o, 'ok=stapel') && str_contains(aufruf($dir, $o, 'anna'), 'Nicht erledigt, weil noch eine Aufgabe offen ist'), 'Mehrere erledigen: offene Aufgabe wird genannt: ' . $o);
+check(str_contains($o, "uebrig=$vk") && !str_contains($o, 'rg=') && str_contains(aufruf($dir, $o, 'anna'), 'Nicht erledigt, weil noch eine Aufgabe offen ist'), 'Mehrere erledigen: offene Aufgabe wird genannt: ' . $o);
 // Dringende, ungesehene E-Mail in den Papierkorb: Rückfrage
 $ml = $anlegen('mail', '', 'drei', ', dringend = 1, vidiert_zeit = 0, mail_ordner = (SELECT id FROM mail_ordner ORDER BY id LIMIT 1)');
 $weg = static fn(array $mehr = []): string => aufruf($dir, '/dokumente/emails/verschieben', 'anna', null, ['HTTP_X_PRAXISHERZ_CSRF' => CSRF], (string)json_encode(['ids' => [$ml], 'ziel' => 'papierkorb'] + $mehr));
@@ -876,4 +876,90 @@ $s = aufruf($dir, "/dokumente/vidieren?id=$aid", 'erika');
 check(str_contains($s, 'Im Recall vorgemerkt') && !str_contains($s, 'value="absender-nehmen"'), 'beim Arzt: Erinnerung ja, Absender nur an der Anmeldung');
 file_put_contents("$dir/verbindungen/dokumente.json", $vbA);
 $setze(array_intersect_key($vor, array_flip(['quelle', 'herkunft', 'absender', 'abs_ki', 'kurz', 'text', 'art', 'status'])));
+// ---- „Rückgängig“, Knöpfe beim Vidieren, „Vom Arzt zurück“, „Von mir vergeben“ (24.12.2026) ----
+$brief = static function (string $titel, string $nach, int $dringend = 0) use ($db): int {
+    $db->prepare("INSERT INTO dokumente (quelle, datei, eingang, status, seiten, art, absender, betreff, p_vorname, p_nachname, p_geb, p_stand, dringend, ki_stand) VALUES ('scan', 'fehlt.pdf', ?, 'offen', 1, 'facharzt', 'Kardiologie Beispiel', ?, 'Rita', ?, '1950-05-05', 'hand', ?, 'ok')")->execute([time(), $titel, $nach, $dringend]);
+    return (int)$db->lastInsertId();
+};
+$zeile = static fn(int $id): array => $db->query("SELECT status, vidiert_von, vidiert_notiz, vidiert_zeit, erledigt FROM dokumente WHERE id = $id")->fetch(PDO::FETCH_ASSOC);
+$rg = static fn(string $ort): string => preg_match('/[?&]rg=(\d+)/', $ort, $m) ? $m[1] : '';
+[$r1, $r2] = [$brief('Echo auffällig', 'Rückweg'), $brief('Kontrolle EKG', 'Rückruf')];
+foreach ([$r1, $r2] as $x) aktion($dir, 'anna', ['aktion' => 'an-arzt', 'id' => (string)$x, 'arzt' => 'erika', 'frage' => '']);
+$s = aufruf($dir, "/dokumente/vidieren?id=$r1", 'erika');
+preg_match('/<form[^>]*id="dk-gesehen">.*?<\/form>/s', $s, $mf);
+check(preg_match_all('/<button(?! type="button")/', $mf[0]) === 5 && strpos($mf[0], 'Gesehen</button>') < strpos($mf[0], 'name="knopf"') && preg_match_all('/name="knopf" value="(\w+)" form="dk-gesehen"/', $s, $mk) === 4 && $mk[1] === ['termin', 'anrufen', 'plan', 'ablegen']
+    && substr_count($s, 'form="dk-gesehen-lesen"') === 4 && strpos($s, 'class="dk-gesehen unten"') > strpos($s, 'class="dk-seite"'), 'vier Knöpfe: im Formular hinter „Gesehen“ (Enter), unter dem Brief und im Lesemodus');
+$o = ort(aktion($dir, 'erika', ['aktion' => 'vidieren', 'id' => (string)$r1, 'knopf' => 'anrufen', 'notiz' => 'bitte heute', 'weiter' => '1', 'zurueck' => "/dokumente/vidieren?id=$r2"]));
+check(str_starts_with($o, "/dokumente/vidieren?id=$r2&rg=") && !preg_match('/R%C3%BCckweg|anrufen|Rita/', $o), 'ein Tipp: nächster Brief, in der Adresse nur Nummern: ' . $o);
+$auf = $db->query("SELECT text, fuer, von_login FROM aufgaben WHERE dokument = $r1")->fetchAll(PDO::FETCH_NUM);
+check($auf === [['Patient anrufen – bitte heute', '', 'erika']] && $zeile($r1)['status'] === 'vidiert', 'Aufgabe an die Anmeldung mit dem getippten Zusatz: ' . json_encode($auf));
+$s = aufruf($dir, $o, 'erika');
+check(str_contains($s, 'Gesehen: Rita Rückweg, ') && str_contains($s, 'Aufgabe an die Anmeldung „Patient anrufen – bitte heute“') && preg_match('/data-rueck="(9|10)"/', $s) === 1 && str_contains($s, 'Rückgängig</button>') && str_contains($s, 'Kontrolle EKG'), 'Satz mit „Rückgängig“ über dem nächsten Brief');
+check(!str_contains(aufruf($dir, '/dokumente/?rg=' . $rg($o), 'anna'), 'data-dk-rueck') && str_contains(ort(aktion($dir, 'anna', ['aktion' => 'rueck', 'id' => $rg($o)])), 'fehler='), 'nur für die Person, die geklickt hat');
+$s = aufruf($dir, '/dokumente/', 'anna');
+check(str_contains($s, 'Vom Arzt zurück</h3>') && str_contains($s, 'Übrige Post</h3>') && preg_match('/data-id="' . $r1 . '".*?class="dk-auftrag">.*?<b>Dr. med. Erika Beispiel:<\/b> Patient anrufen – bitte heute<\/span>/s', $s) === 1, 'Anmeldung: „Vom Arzt zurück“ mit dem Auftrag in der Zeile');
+$z = ort(aktion($dir, 'erika', ['aktion' => 'rueck', 'id' => $rg($o)]));
+check($z === "/dokumente/vidieren?id=$r1&ok=rueck" && $zeile($r1) === ['status' => 'arzt', 'vidiert_von' => '', 'vidiert_notiz' => '', 'vidiert_zeit' => 0, 'erledigt' => 0] && (int)$db->query("SELECT COUNT(*) FROM aufgaben WHERE dokument = $r1")->fetchColumn() === 0, 'zurückgenommen: Gesehen und Aufgabe, wieder beim Brief: ' . $z);
+check(str_contains(urldecode(ort(aktion($dir, 'erika', ['aktion' => 'rueck', 'id' => $rg($o)]))), 'schon rückgängig'), 'zweiter Klick nimmt nichts noch einmal zurück');
+check(str_contains(urldecode(ort(aktion($dir, 'erika', ['aktion' => 'vidieren', 'id' => (string)$r1, 'knopf' => 'gibtsnicht']))), 'Diesen Knopf gibt es nicht mehr') && $zeile($r1)['status'] === 'arzt', 'entfernter Knopf: nichts geschieht');
+// Klappt es nicht (Sitzung abgelaufen, Vermerk zu lang), bleibt man an diesem Brief und landet nicht beim nächsten
+$v1 = ['aktion' => 'vidieren', 'id' => (string)$r1, 'knopf' => 'anrufen', 'weiter' => '1', 'zurueck' => "/dokumente/vidieren?id=$r2"];
+$o = ort(aufruf($dir, '/dokumente/aktion', 'erika', ['csrf' => 'falsch'] + $v1));
+check(str_starts_with($o, "/dokumente/vidieren?id=$r1&fehler=Sitzung") && $zeile($r1)['status'] === 'arzt', 'abgelaufene Sitzung: ' . $o);
+$o = ort(aktion($dir, 'erika', $v1 + ['notiz' => str_repeat('sehr lang ', 25)]));
+check(str_starts_with($o, "/dokumente/vidieren?id=$r1&fehler=") && $zeile($r1)['status'] === 'arzt', 'Vermerk zu lang: ' . $o);
+check(str_starts_with(ort(aktion($dir, 'erika', ['id' => (string)$r1, 'knopf' => 'weg', 'zurueck' => '/dokumente/vidieren?ansicht=uebersicht'] + $v1)), '/dokumente/vidieren?ansicht=uebersicht&fehler='), 'Übersicht: Fehler bleibt in der Übersicht');
+// Doppelter Klick, auch auf zwei verschiedene Knöpfe: der erste gilt, kein Fehler, keine zweite Aufgabe
+$o = ort(aktion($dir, 'erika', $v1));
+check(ort(aktion($dir, 'erika', ['knopf' => 'termin'] + $v1)) === $o && $rg($o) !== '' && $db->query("SELECT text FROM aufgaben WHERE dokument = $r1")->fetchAll(PDO::FETCH_COLUMN) === ['Patient anrufen'], 'doppelter Klick: ' . $o);
+aktion($dir, 'erika', ['aktion' => 'rueck', 'id' => $rg($o)]);
+check($zeile($r1)['status'] === 'arzt' && $rg(ort(aktion($dir, 'erika', $v1))) > $rg($o), 'nach „Rückgängig“ zählt ein neuer Klick gleich wieder');
+aktion($dir, 'erika', ['aktion' => 'rueck', 'id' => (string)$db->query('SELECT MAX(id) FROM rueck')->fetchColumn()]);
+// Schon von jemand anderem gesehen: wer, steht dabei
+aktion($dir, 'admin', ['aktion' => 'an-arzt', 'id' => (string)$r1, 'arzt' => '', 'frage' => '']);
+aktion($dir, 'admin', $v1);
+check(str_contains(urldecode(ort(aktion($dir, 'erika', $v1))), 'hat dieses Dokument schon gesehen'), 'zwei Ärzte: der zweite erfährt, wer es gesehen hat');
+aktion($dir, 'admin', ['aktion' => 'rueck', 'id' => (string)$db->query('SELECT MAX(id) FROM rueck')->fetchColumn()]);
+// Übersicht „Neu für Sie“: weiter beim nächsten, Rückgängig wieder beim selben
+$ue = ['aktion' => 'vidieren', 'id' => (string)$r1, 'knopf' => 'ablegen', 'weiter' => '1', 'danach' => (string)$r2, 'zurueck' => '/dokumente/vidieren?ansicht=uebersicht'];
+$o = ort(aktion($dir, 'erika', $ue));
+check(preg_match('/^\/dokumente\/vidieren\?ansicht=uebersicht&rg=\d+#ue-' . $r2 . '$/D', $o) === 1 && str_contains(aufruf($dir, strtok($o, '#'), 'erika'), 'Vermerk „Nur ablegen“') && ort(aktion($dir, 'erika', ['aktion' => 'rueck', 'id' => $rg($o)])) === "/dokumente/vidieren?ansicht=uebersicht&ok=rueck#ue-$r1", 'Übersicht: ' . $o);
+// Erledigt, Papierkorb, Mehrere erledigen
+$o = ort(aktion($dir, 'erika', ['aktion' => 'vidieren', 'id' => (string)$r1, 'notiz' => 'Bitte EKG']));
+$o = ort(aktion($dir, 'anna', ['aktion' => 'erledigen', 'id' => (string)$r1, 'zurueck' => "/dokumente/?id=$r1"]));
+check(str_contains(aufruf($dir, $o, 'anna'), 'Erledigt: Rita Rückweg, ') && ort(aktion($dir, 'anna', ['aktion' => 'rueck', 'id' => $rg($o)])) === "/dokumente/?id=$r1&ok=rueck" && $zeile($r1)['status'] === 'vidiert' && $zeile($r1)['vidiert_notiz'] === 'Bitte EKG', 'Erledigt zurückgenommen: wieder „vom Arzt zurück“ mit Vermerk');
+$db->exec("UPDATE dokumente SET dok_ok = 1 WHERE id = $r1");
+$o = ort(aktion($dir, 'anna', ['aktion' => 'papierkorb', 'id' => (string)$r1]));
+check(str_contains(aufruf($dir, $o, 'anna'), 'In den Papierkorb gelegt: Rita Rückweg') && str_contains(aufruf($dir, $o, 'anna'), 'In der T2med-Akte bleibt es.'), 'steht dabei, was in T2med bleibt');
+aktion($dir, 'anna', ['aktion' => 'wiederherstellen', 'id' => (string)$r1]);
+check(str_contains(urldecode(ort(aktion($dir, 'anna', ['aktion' => 'rueck', 'id' => $rg($o)]))), 'inzwischen weiter bearbeitet'), 'schon anders bearbeitet: bleibt, wie es ist');
+[$r3, $r4] = [$brief('Werbung A', 'Stapel'), $brief('Werbung B', 'Stapel')];
+$o = ort(aktion($dir, 'anna', ['aktion' => 'stapel', 'was' => 'erledigen', 'ids' => [(string)$r3, (string)$r4]]));
+check(str_contains(aufruf($dir, $o, 'anna'), 'Erledigt: 2 Dokumente.') && str_contains(ort(aktion($dir, 'anna', ['aktion' => 'rueck', 'id' => $rg($o)])), 'ok=rueck') && $zeile($r3)['status'] === 'offen' && $zeile($r4)['status'] === 'offen', 'Mehrere erledigen: alle zurück');
+// Praxis → Texte und Signatur: 0 Sekunden = kein Knopf, der Satz bleibt
+$vbR = (string)file_get_contents("$dir/verbindungen/dokumente.json");
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['texte' => ['rueck' => 0] + (array)(json_decode($vbR, true)['texte'] ?? [])] + json_decode($vbR, true)));
+$o = ort(aktion($dir, 'anna', ['aktion' => 'erledigen', 'id' => (string)$r3]));
+$s = aufruf($dir, $o, 'anna');
+check(str_contains($s, '<div class="notice" role="status">Erledigt: Rita Stapel') && !str_contains($s, 'data-rueck'), 'ausgeschaltet: nur der Satz');
+file_put_contents("$dir/verbindungen/dokumente.json", $vbR);
+// Von mir vergeben: auch für die Ärztin ohne Posteingang, offen aufgeklappt, mit Vermerken ohne Aufgabe
+aktion($dir, 'erika', ['aktion' => 'vidieren', 'id' => (string)$r2, 'knopf' => 'termin']);
+$s = aufruf($dir, '/dokumente/aufgaben', 'erika');
+preg_match('/<section class="card dk-vergeben" id="vergeben">.*?<\/section>/s', $s, $mv);
+check(str_contains($mv[0], 'Termin vereinbaren') && str_contains($mv[0], 'Rita Rückruf · Anmeldung · seit ') && str_contains($mv[0], 'Bitte EKG') && str_contains($mv[0], 'href="/dokumente/vidieren?id=' . $r2 . '"') && !str_contains($mv[0], '<details'), 'Ärztin: was sie angeordnet hat');
+$ta = (string)$db->query("SELECT id FROM aufgaben WHERE dokument = $r2")->fetchColumn();
+aktion($dir, 'anna', ['aktion' => 'aufgabe-erledigt', 'aufgabe' => $ta, 'erledigt' => '1']);
+$s = aufruf($dir, '/dokumente/aufgaben', 'erika');
+check(preg_match('/Erledigt in den letzten 7 Tagen.*?Termin vereinbaren.*?erledigt von Anna Muster, heute/s', $s) === 1, 'Erledigtes mit Name und Zeit');
+// Einstellungen: nur Admin; andere Teile bleiben, wie sie sind
+$kn = ['aktion' => 'vidierknoepfe', 'kennung' => ['termin', '', ''], 'text' => ['Termin vereinbaren', 'Rezept erstellen', ''], 'art' => ['aufgabe', 'aufgabe', 'aufgabe'], 'frist' => ['2', '', ''], 'einheit' => ['wochen', 'tage', 'tage']];
+$db->exec("INSERT INTO werte (schluessel, wert) VALUES ('dringend_stunden', '7') ON CONFLICT(schluessel) DO UPDATE SET wert = '7'");
+check(str_contains(ort(aktion($dir, 'erika', $kn)), 'fehler=') && ort(aktion($dir, 'admin', $kn)) === '/dokumente/einstellungen?ok=knoepfe#vidierknoepfe' && $db->query("SELECT wert FROM werte WHERE schluessel = 'dringend_stunden'")->fetchColumn() === '7', 'Knöpfe speichern: nur Admin, ändert nur die Knöpfe');
+aktion($dir, 'admin', ['aktion' => 'ablauf', 'dringend_arzt' => '1', 'dringend_stunden' => '4']);
+$s = aufruf($dir, '/dokumente/einstellungen', 'admin');
+check(str_contains($s, 'value="Rezept erstellen"') && str_contains($s, 'name="frist[]" inputmode="numeric" maxlength="2" value="2"') && !str_contains($s, 'value="Patient anrufen"'), '„Vidieren und Dringendes“ lässt die Knöpfe stehen');
+aktion($dir, 'anna', ['aktion' => 'an-arzt', 'id' => (string)$r4, 'arzt' => 'erika', 'frage' => '']);
+check(preg_match('/title="Gesehen, als Aufgabe an die Anmeldung, Frist 2 Wochen">.*?Termin vereinbaren <small>2 Wochen<\/small>/s', aufruf($dir, "/dokumente/vidieren?id=$r4", 'erika')) === 1, 'Frist steht am Knopf');
+check(str_contains(urldecode(ort(aktion($dir, 'admin', ['text' => ['A', 'a', '']] + $kn))), 'steht zweimal da'), 'doppelter Text wird abgelehnt');
 echo "dokumente: Seiten ok\n";
