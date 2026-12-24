@@ -354,12 +354,14 @@ Die Zeilen dürfen Links sein (`a.vg-zeile`, Auswahl über `?id=`, so im Telefon
 - Bildschirmfoto mit `scripts/modul-vorschau` (Port 8098) und neben ein anderes Modul legen: gleiche Breite, gleicher Kopf.
 - Tests prüfen die Knopfleiste (Symbol vorhanden, aktuelle Seite `aria-current`, fehlende Rechte = kein Knopf).
 
-## Arbeitsseiten mit Patient (Entwurf B3, gewählt am 27.11.2026)
+## Arbeitsseiten mit Patient (Kopf mit Kachelraster, Entwurf B, gewählt am 24.12.2026)
 
 Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftige):
 
-- **Oben der Patient, links die Vorgänge.** Die linke Spalte zeigt die Vorgänge bzw. Rechnungen des Moduls. Rechts steht oben die
-  Patientenkarte, darunter die Arbeitsfläche.
+- **Oben der Patient über die ganze Breite, darunter links die Vorgänge und rechts die Arbeitsfläche.** Die Patientenkarte ist der Kopf der Seite: direkt
+  unter dem Seitenkopf, **vor** Liste und Arbeitsfläche, in jedem Modul an derselben Stelle und gleich breit. Ohne Patienten steht dort die leere Karte (Patientenwahl).
+  Dafür gibt es genau eine Regel der Basis: `<div class="pk-platz">…Karte…</div>` gleich hinter `.seitenkopf` (Meldungen der Seite dürfen dazwischen stehen). Module geben der Karte
+  weder Breite noch Abstand noch einen Platz in ihrem Raster. Knapp bleibt sie nur im Fenster „Anruf“, im Vollbild des Geri-Assessments und im Lesemodus (Klasse `knapp`).
 - **Patientenkarte** (Bauteil der Basis, Klassen in `core.css`):
   - **Links das Feld der Quelle** (Entwurf A, Wahl des Nutzers 14.12.2026; Basis ab 0.22.0-beta.315), in allen Modulen gleich:
     - **T2med** (per FHIR aus der Akte aufgerufen): rot mit Herz und „T2med“ (`'t2med' => true`).
@@ -371,22 +373,22 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
       aufrufen.“ und rechts „Von Hand“ (`Praxisherz.patientWahl`).
     - Zurück an T2med geht ein Patient aus dem Verzeichnis über den automatischen Abgleich (`PraxisherzFhir::kontextOhneAkte` mit
       Patientennummer und Geburtsdatum), nur, wenn die Basis dem Modul einen Zugang ohne Aufruf gibt.
-  - In der Mitte der Name groß, darunter das Geburtsdatum.
+  - Daneben die Versicherung (H, P, G oder ?) und der Name groß, darunter Geburtsdatum, Alter (ergänzt core.js) und Patientennummer.
   - Rechts die Knöpfe:
     - **„Zum Patienten“** holt ihn zurück, wenn gerade etwas anderes offen ist.
     - **„Zur Kasse“** bzw. ein anderes Modul führt in das Modul, aus dem der Patient kam.
-    - **Entfernen** als Mülltonnen-Symbol (Titel „Patient entfernen“) nimmt ihn heraus.
+    - **Entfernen** steht immer ganz rechts, Mülltonne mit dem Wort darunter (`pk-knopf pk-weg pk-symbol`; das Wort setzt core.css), und nimmt ihn heraus.
   - Ein Klick auf Name oder T2med-Etikett öffnet die Akte in T2med (`POST /arbeitsplatz/akte` mit der Patientennummer, GDT über den
     Praxisherz-Agent), wenn die Patientennummer bekannt ist.
   - Hat ein Modul zwei Arbeitsflächen für den Patienten (Kasse: offene T2med-Rechnung und IGeL-Liste), stehen kompakte Umschalter in der
-    Karte („T2m-Rechnung“ mit Herz, „IGeL“ mit Igel). Die Mitte wechselt, das Bezahl- bzw. Abschlussfeld bleibt rechts an derselben Stelle.
+    obersten Zeile der Karte vor „Entfernen“ (`.pk-tabs`: „T2m-Rechnung“ mit Herz, „IGeL“ mit Igel). Die Mitte wechselt, das Bezahl- bzw. Abschlussfeld bleibt rechts an derselben Stelle.
   - Der Name hat Vorrang: Er wird nicht gekürzt, Knöpfe rücken notfalls in eine zweite Zeile.
   - Ohne Patient darf die Karte das Eingabefeld für den Namen tragen.
   - **Der Patient steht nur in dieser Karte, nie ein zweites Mal als Formular** (Durchsicht vom 19.12.2026). Braucht ein Modul weitere
     Angaben zum Patienten (Fragebogen: Handynummer, E-Mail, fehlendes Geburtsdatum oder Geschlecht), hängen sie als schmaler Streifen unten
-    an der Karte und erscheinen erst, wenn ein Patient gewählt ist. Ohne Patienten meldet die Aktion „Bitte oben einen Patienten wählen.“
-  - **Raster:** links die Spalte mit der Liste des Moduls (`--liste`, 340 bzw. 300 px), rechts oben die Karte, darunter die Arbeitsfläche – auch dort, wo links
-    keine Vorgänge stehen (Scores: links die Liste der Scores).
+    an der Karte (`.pk-anhang` hinter der Karte im selben `pk-platz`) und erscheinen erst, wenn ein Patient gewählt ist. Ohne Patienten meldet die Aktion „Bitte oben einen Patienten wählen.“
+  - **Raster:** oben die Karte über die ganze Breite, darunter links die Spalte mit der Liste des Moduls (`--liste`, 340 bzw. 300 px) und rechts die Arbeitsfläche – auch
+    dort, wo links keine Vorgänge stehen (Scores: links die Liste der Scores).
   - **„Neu“ in der linken Spalte** ist ein rundes grünes „+“ (`.ib.haupt`, mit `title` und `aria-label`) im Spaltenkopf, in
     `span.vg-kopf-knoepfe` vor dem Drehpfeil. Keine breiten Knöpfe und keine gestrichelten Zeilen über der Liste.
   - **Knöpfe an einem Vorgang:** die Hauptschritte mit Symbol und Text in einer Zeile unter dem Kopf des Vorgangs; Nebenaktionen
@@ -451,25 +453,38 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
 **Seit Basis 0.22.0-beta.255 (core_api 5) nicht mehr selbst bauen**, sondern das Bauteil der Basis nehmen:
 `PraxisherzModul::patientKarte(['name' => …, 'info' => 'geb. … · Nr. …', 't2med' => true, 'nummer' => …, 'modul' => '<id>', 'csrf' => $k->csrf()], $knoepfe)`
 mit `PraxisherzModul::patientWeg('Patient entfernen')` (Mülltonne; `$typ = 'submit'` in einem Formular), im Browser `Praxisherz.patientKarte({…, knoepfe: […]})`
-und `Praxisherz.patientWeg()`. Mit Patientennummer, Modul und CSRF öffnet core.js die Akte bei Klick auf Herz oder Name. Die Karte steht oben über der
-ganzen Arbeitsfläche (bei drei Spalten über Mitte und rechter Spalte), nie klein in einer Seitenkarte.
+und `Praxisherz.patientWeg()`. Mit Patientennummer, Modul und CSRF öffnet core.js die Akte bei Klick auf Herz oder Name. Die Karte steht in `pk-platz`
+direkt unter dem Seitenkopf, nie klein in einer Seitenkarte.
 **Anrufen, SMS, Einwilligungen und „Offen für diesen Patienten“ ergänzt die Basis in jeder Karte** (`docs/MODUL-SCHNITTSTELLE.md`, „Patientenkarte“): keine eigenen Knöpfe
-dafür in den Modulen; hat eine Seite sie schon (Anliegen im Telefon), mit `ohne` abwählen. Die Karte bleibt flach (am PC höchstens etwa 60 px mehr als ohne): Anrufen und SMS rund neben
-dem Namen, je Modul ein kurzes Feld, dahinter „Übersicht“ (alles zum Patienten), der neueste Notizzettel als gelbe Zeile, Einwilligungen als kleine Symbole mit ✓ ? ✕ (ein Klick klappt sie auf), vor dem Namen die Versicherung: P blau, H (HZV) orange, G grün oder ?. Farbe nur, wo heute etwas zu tun ist (gelb) oder etwas dringend ist (rot). core.js setzt `.schmal` nach der Breite der
-Karte (unter 600 px), nicht des Fensters. Weitere Knöpfe des Moduls in der Karte rund (`.ib`), „Patient ändern“ mit Stift. Nur die Kasse (Umschalter, Rechnung aus dem Eingang)
+dafür in den Modulen; hat eine Seite sie schon (Anliegen im Telefon), mit `ohne` abwählen.
+
+Aufbau (core.js, überall gleich):
+
+1. **Oberste Zeile:** Quelle | Versicherung und Name | Notizzettel (gelb) | Knöpfe des Moduls (Textknöpfe `.pk-knopf` oder rund `.ib`, „Patient ändern“ mit Stift) | Entfernen.
+2. **Kachelraster** (`.pk-raster`, `button|a.pk-k[data-pk-kachel]`): gleich große Kacheln, Symbol mit ein bis zwei Wörtern, feste Reihenfolge – erst Handlungen (weiß): Anrufen,
+   SMS schreiben, Übersicht, Erinnern, Merkblatt, Auf die Liste, Hausbesuch, Daten prüfen; dann Abfragen (grün ✓, gelb ?, rot ✕, nie Farbe allein): E-Mail, SMS, Erinnerungen, PVS,
+   Datenschutz, Rechnung. Fehlt Recht oder Modul, entfällt die Kachel; fehlt nur die Nummer, bleibt sie grau und führt zum Eintragen. Am PC eine Reihe (ist sie zu eng, zwei
+   gleich lange), auf einer schmalen Karte fünf je Reihe. Eine Nummer: ein Klick wählt; mehrere: die Auswahl klappt auf.
+3. **Ein Aufklappfeld** unter dem Raster (`.pk-feld`), immer nur eines offen; Esc oder ein zweiter Klick schließt. Eine Abfrage öffnet das **Frageband** (`.pk-frage`): kurze Frage, Stand
+   mit seit wann und woher, Antworten als gleich große Knöpfe, rechts „Allem zugestimmt“. Nach einer Antwort springt es zur nächsten offenen Abfrage.
+4. **Offenes** (je Modul ein kurzes Feld), Recall und Hausbesuch als kleine Felder in einer Zeile.
+
+Mit einer Zeile Offenem ist der Kopf über die ganze Breite höchstens 215 px hoch. core.js setzt `.schmal` (unter 600 px) und `.eng` (unter 900 px) nach der Breite der Karte,
+nicht des Fensters; Regeln dazu immer mit `.patient-karte.schmal`. Nur die Kasse (Umschalter, Rechnung aus dem Eingang)
 und Signatur (Namensfeld in der Karte) bauen sie noch selbst, mit denselben Klassen.
 
 ```html
-<div class="patient-karte">
+<header class="seitenkopf">…</header>
+<div class="pk-platz"><section class="patient-karte" aria-label="Patient">
   <div class="pk-marke">            <!-- neutral: class="pk-marke neutral" -->
     <svg class="pk-herz" …>…</svg> <svg class="pk-person" …>…</svg><span>T2med</span>
   </div>
   <div class="pk-text"><strong>Max Mustermann</strong><span>geb. 01.02.1970</span></div>
   <div class="pk-knoepfe">
     <button class="primary pk-knopf">Zum Patienten</button>
-    <button class="pk-knopf pk-weg">Entfernen</button>
+    <button class="pk-knopf pk-weg pk-symbol" title="Patient entfernen" aria-label="Patient entfernen"><svg …>…</svg></button>
   </div>
-</div>
+</section></div>
 ```
 
 Ohne `rahmen()` der Basis (z. B. eingebettete Ansichten in einem `iframe`) steht die Karte auf der umgebenden Seite, nicht doppelt

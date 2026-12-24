@@ -4352,7 +4352,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     if (v && v.erinnerung) arten.push({ fuer: 'erinnerung', wort: 'Erinne\u00adrungen', titel: 'Erinnerungen', frage: 'Dürfen wir erinnern?', d: v.erinnerung, art: 'mail', symbol: 'glocke' });
     if (v && v.abrechnung) arten.push({ fuer: 'abrechnung', wort: 'PVS', titel: 'Abrechnung über PVS', frage: 'Abrechnung über PVS erlaubt?', d: v.abrechnung, art: 'mail', symbol: 'euro' });      // nur bei Privatversicherten
     if (ds) arten.push({ fuer: 'datenschutz', wort: 'Daten\u00adschutz', titel: 'Datenschutz', frage: 'Datenschutz unterschrieben?', d: ds.d, art: 'datenschutz', symbol: 'schloss' });
-    if (v && (v.rechnung.stufe || v.rechnung.zurueck) && k.ohne.indexOf('rechnung') < 0) arten.push({ fuer: 'rechnung', wort: 'Rechnung', titel: 'Rechnungsversand', frage: 'Wie kommt die Rechnung?', d: v.rechnung, art: 'rechnung', symbol: 'rechnung' });
+    if (v && k.ohne.indexOf('rechnung') < 0) arten.push({ fuer: 'rechnung', wort: 'Rechnung', titel: 'Rechnungsversand', frage: 'Wie kommt die Rechnung?', d: v.rechnung, art: 'rechnung', symbol: 'rechnung' });
     RANG.forEach(function (n) { if (n.indexOf('frage-') === 0 && !arten.some(function (a) { return 'frage-' + a.fuer === n; })) kachelWeg(karte, n); });
     if (!arten.length) return;
     var basis = function (aktion, art) { return function () { return schicken('/patienten/karte', { modul: k.von, csrf: k.marke, rid: k.rid, patient: k.wer, aktion: aktion, fuer: art || '' }, '', false); }; };

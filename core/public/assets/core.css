@@ -498,6 +498,10 @@ main.modul { max-width: 1400px; }
 .pk-platz { grid-column: 1 / -1; min-width: 0; margin: 0 0 14px; }
 .pk-platz:empty { display: none; }
 .pk-platz > .patient-karte { margin: 0; }
+/* Eigene Angaben des Moduls zum Patienten (Fragebogen: Handynummer, E-Mail …): Streifen unten an der Karte */
+.pk-platz > .pk-anhang { margin: -1px 0 0; padding: 8px 16px; border: 1px solid var(--grau-5); border-top-color: var(--grau-4); border-radius: 0 0 16px 16px; background: var(--weiss); }
+.pk-platz > .pk-anhang[hidden] { display: none; }
+.pk-platz:has(> .pk-anhang:not([hidden])) .patient-karte { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .patient-karte { display: flex; flex-wrap: wrap; align-items: stretch; min-height: 78px; margin-bottom: 14px; border: 1px solid var(--grau-5); border-radius: 16px; background: var(--weiss); overflow: hidden; }
 .patient-karte [hidden] { display: none !important; }
 .patient-karte[hidden] { display: none; }
@@ -569,7 +573,7 @@ html.ohne-anker { overflow-anchor: none; }
 .pk-k.warn { border-color: var(--gelb-2); background: var(--gelb-2); color: var(--gelb-5); } .pk-k:is(.warn, .faellig) i, .pk-k-bild > b { background: var(--gelb-5); }
 .pk-k.err { border-color: var(--rot-3); background: var(--rot-3); color: var(--rot-9); } .pk-k.err i { background: var(--rot-9); }
 .pk-k[aria-expanded="true"], .patient-karte.schmal .pk-k[aria-expanded="true"], .pk-k-paar:has(> [aria-expanded="true"]) > .pk-k { border: 2px solid var(--gruen-8); padding: 3px 1px; }
-.pk-k.warn[aria-expanded="true"] { border-color: var(--gelb-5); } .pk-k.err[aria-expanded="true"] { border-color: var(--rot-9); }
+.patient-karte .pk-raster .pk-k.warn[aria-expanded="true"] { border-color: var(--gelb-5); } .patient-karte .pk-raster .pk-k.err[aria-expanded="true"] { border-color: var(--rot-9); }
 .pk-k-paar { position: relative; display: block; min-width: 0; }
 .pk-k-paar > button.pk-pfeil { position: absolute; right: 2px; top: 2px; display: grid; place-items: center; width: 26px; height: 26px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--gruen-9); }
 .pk-k-paar > button.pk-pfeil:hover { background: var(--gruen-3); }
@@ -667,8 +671,9 @@ html.ohne-anker { overflow-anchor: none; }
 .patient-karte.schmal .pk-marke { min-width: 84px; padding: 6px 4px; }
 .patient-karte.schmal .pk-text { flex: 1 1 150px; padding: 8px 4px 8px 12px; }
 .patient-karte.schmal .pk-text strong { font-size: 20px; hyphens: auto; hyphenate-limit-chars: 14 5 5; }
-.patient-karte.schmal .pk-knoepfe { flex: 0 1 auto; padding: 6px 4px; }
-.patient-karte.schmal .pk-weg.pk-symbol { min-width: 64px; }
+.patient-karte.schmal .pk-knoepfe { flex: 0 1 auto; gap: 4px; padding: 6px 4px; }
+.patient-karte.schmal .pk-weg.pk-symbol { min-width: 58px; padding: 4px 2px; }
+.patient-karte.schmal .pk-knoepfe :is(button, a).pk-knopf:not(.pk-symbol) { min-height: 40px; padding: 8px; font-size: 13px; }
 .patient-karte.schmal .pk-raster { gap: 5px; padding: 10px 8px; }
 .patient-karte.schmal .pk-k-wort { letter-spacing: -.1px; }
 .patient-karte.schmal .pk-k { height: 64px; padding: 4px 0; }
@@ -767,6 +772,7 @@ html.ohne-anker { overflow-anchor: none; }
 .ph-wahl .ph-suche input { flex: 1; min-width: 200px; font-size: 18px; }
 .ph-wahl .ph-wahl-hinweis { flex: 1 0 100%; font-size: 13px; }
 .ph-wahl .ph-suche input { margin: 0; padding: 6px 12px; min-height: 40px; }
+@media (max-width: 640px) { .ph-wahl .pk-knoepfe { order: 1; width: auto; margin-left: auto; padding: 6px 14px; } .ph-wahl .pk-knopf { min-height: 40px; } .patient-karte.ph-wahl .pk-text { order: 2; flex: 1 0 100%; padding: 8px 14px 10px; } }      /* leere Karte am Handy: „Von Hand“ oben rechts, das Suchfeld darunter */
 @media (min-width: 641px) { .ph-wahl .ph-wahl-hinweis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
 .ph-treffer { list-style: none; margin: -4px 0 10px; padding: 6px; background: var(--weiss); border: 1px solid var(--grau-5); border-radius: 12px; box-shadow: 0 8px 22px #24463d18; max-width: 760px; }
 .ph-treffer[hidden], .ph-hand[hidden] { display: none; }
