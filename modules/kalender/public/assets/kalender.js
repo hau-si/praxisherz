@@ -108,11 +108,11 @@
   // ---- Wunschzeit: Abstand, Tageszeit, Wochentage, Datum oder frei geschrieben. Nur freie Zeiten, nie etwas über andere Patienten.
   var zeile = eins('[data-kal-wunschzeile]');
   if (zeile) (function () {
-    var aus = eins('[data-kal-wunsch-aus]'), text = eins('[data-kal-wtext]'), datum = eins('[data-kal-wdatum]'), satz = eins('[data-kal-verstanden]'), folge = 0, uhr = 0;
+    var aus = eins('[data-kal-wunsch-aus]'), text = eins('[data-kal-wtext]'), datum = eins('[data-kal-wdatum]'), satz = eins('[data-kal-verstanden]'), folge = 0, uhr = 0, sucht = false;      // sucht = die gezeigten Zeiten passen noch nicht zum Wunsch
     function sagen(t, klasse) { satz.textContent = t; satz.className = 'kal-verstanden' + (klasse ? ' ' + klasse : ''); satz.hidden = !t; }
     function chips() { alle('[data-kal-wunsch]').forEach(function (c) { c.checked = c.value === text.value.trim(); }); }
     function bald() {
-      ++folge; wunschDa = false; aus.hidden = true; aus.replaceChildren(); sagen('');
+      ++folge; sucht = false; wunschDa = false; aus.hidden = true; aus.replaceChildren(); sagen('');
       var h = eins('[data-kal-haelfte]:checked').value;
       alle('[data-kal-h]').forEach(function (g) { g.hidden = g.getAttribute('data-kal-h') !== h; });
       if (!eins('[data-kal-zeit]:checked')) { var erste = eins('[data-kal-h="' + h + '"] [data-kal-zeit]'); if (erste) erste.checked = true; }
@@ -123,10 +123,12 @@
       clearTimeout(uhr);
       if (!t && !tage) { bald(); return; }
       var nr = ++folge;
+      sucht = true;
       aus.setAttribute('aria-busy', 'true');
       fetch(zeile.getAttribute('data-ziel') + '?' + new URLSearchParams({ art: zeile.getAttribute('data-art'), ohne: zeile.getAttribute('data-ohne'), text: t, tage: tage, haelfte: eins('[data-kal-haelfte]:checked').value }), { credentials: 'same-origin' })
         .then(function (r) { return r.json(); }).then(function (d) {
           if (nr !== folge) return;
+          sucht = false;
           aus.removeAttribute('aria-busy');
           if (d.fehler || d.error) { sagen(d.fehler || d.error, 'error'); return; }      // nicht verstanden: Die bisherige Auswahl bleibt
           var ein = eins('[data-kal-ein]');
@@ -141,9 +143,17 @@
             k.appendChild(z); aus.appendChild(k);
           });
           aus.hidden = !d.tage.length;
+          // Am Handy zuerst nur die drei nächstliegenden Tage, sonst liegt „Termin vergeben“ viele Bildschirme weiter unten
+          var ab = Math.max(0, Math.min(d.tage.findIndex(function (x) { return x.zeiten.some(function (y) { return y.beginn === d.beste; }); }) - 1, d.tage.length - 3));
+          if (d.tage.length > 4 && window.matchMedia('(max-width: 760px)').matches) {
+            var mehr = neu('button', 'Alle ' + d.tage.length + ' Tage zeigen', 'secondary'); mehr.type = 'button';
+            Array.from(aus.children).forEach(function (k, i) { k.hidden = i < ab || i > ab + 2; });
+            mehr.addEventListener('click', function () { Array.from(aus.children).forEach(function (k) { k.hidden = false; }); mehr.remove(); });
+            aus.appendChild(mehr);
+          }
           sagen(d.beste || !d.hinweis ? d.verstanden.charAt(0).toUpperCase() + d.verstanden.slice(1) + (d.hinweis ? '. ' + d.hinweis : '') : d.hinweis, d.beste ? '' : 'warn');      // passt nichts, nennt der Hinweis den Wunsch schon
           wannZeigen();
-        }).catch(function () { if (nr === folge) { aus.removeAttribute('aria-busy'); sagen('Die freien Zeiten ließen sich nicht laden. Bitte noch einmal versuchen.', 'error'); } });
+        }).catch(function () { if (nr === folge) { sucht = false; aus.removeAttribute('aria-busy'); sagen('Die freien Zeiten ließen sich nicht laden. Bitte noch einmal versuchen.', 'error'); } });
     }
     zeile.addEventListener('change', function (e) {
       if (e.target.hasAttribute('data-kal-wunsch')) { text.value = e.target.value; datum.value = ''; }
@@ -151,7 +161,7 @@
       if (e.target === text) return;
       suchen();
     });
-    text.addEventListener('input', function () { datum.value = ''; chips(); clearTimeout(uhr); uhr = setTimeout(suchen, 450); });
+    text.addEventListener('input', function () { datum.value = ''; chips(); sucht = true; clearTimeout(uhr); uhr = setTimeout(suchen, 450); });
     text.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); suchen(); } });
     // Groß zeigen: nur die freien Zeiten, zum gemeinsamen Ansehen am Tresen
     function gross(an) { document.documentElement.classList.toggle('kal-gross', an); (an ? eins('[data-kal-klein]') : eins('[data-kal-gross]')).focus({ preventScroll: true }); if (an) window.scrollTo(0, 0); }
@@ -161,9 +171,9 @@
     // Ohne Zeit nicht absenden, sondern dorthin führen
     document.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('button.kal-los') : null;
-      if (!b || !b.form || b.form.id !== 'kal-form' || eins('[data-kal-zeit]:checked')) return;
+      if (!b || !b.form || b.form.id !== 'kal-form' || (!sucht && eins('[data-kal-zeit]:checked'))) return;
       e.preventDefault(); e.stopImmediatePropagation();
-      if (PH.meldung) PH.meldung('Bitte zuerst eine Zeit wählen.', false, zeile);
+      if (PH.meldung) PH.meldung(sucht ? 'Die Zeiten werden noch gesucht. Bitte gleich noch einmal klicken.' : 'Bitte zuerst eine Zeit wählen.', false, zeile);
       zeile.scrollIntoView({ block: 'nearest' });
     }, true);
   })();

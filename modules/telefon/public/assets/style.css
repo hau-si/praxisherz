@@ -921,6 +921,12 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
 .tf-tg p { margin: 0 0 8px; font-size: 14px; }
 .tf-tg p:last-of-type { margin-bottom: 0; }
 .tf-tg .tf-tg-stimmt { font-weight: 600; }
+.tf-tg.neu button { pointer-events: none; }
+/* Kein Terminwunsch: ruhig und in einer Zeile, der bisherige Hauptknopf bleibt die Hauptsache */
+.tf-tg:not([data-haupt], [hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; border-color: transparent; }
+.tf-tg:not([data-haupt]) > * { margin: 0; }
+.tf-tg:not([data-haupt]) > p:not([hidden]) { flex: 1 1 100%; font-size: 13px; }
+@media (min-width: 761px) { .tf-tg:not([data-haupt]) .tf-tg-zeiten button { min-height: 38px; font-size: 14px; } }
 .tf-tg-zeiten { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
 .tf-tg-zeiten[hidden] { display: none; }
 .tf-tg-zeiten button { min-height: 44px; margin: 0; padding: 8px 14px; font-size: 15px; }
@@ -932,5 +938,6 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
 .tf-tz blockquote { margin: 8px 0 4px; }
 .tf-tz button { min-height: 38px; }
 @media (max-width: 760px) {
-  .tf-tg-zeiten button:not(.link) { flex: 1 1 130px; justify-content: center; }
+  .tf-tg-zeiten button:not(.link) { flex: 1 1 auto; justify-content: center; min-height: 44px; padding: 8px 10px; white-space: nowrap; }
+  .tf-tg-zeiten button:not(.link) svg { display: none; }
 }

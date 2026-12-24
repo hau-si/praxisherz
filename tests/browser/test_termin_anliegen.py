@@ -175,11 +175,15 @@ class TerminAmAnliegen(unittest.TestCase):
             else:
                 r.continue_()
         s.route('**/kalender/anliegen', sperre)
+        erste = []
+        s.on('request', lambda r: erste.append((r.headers, r.post_data)) if r.url.endswith('/kalender/anliegen') and '"vergeben"' in r.post_data else None)
         self.oeffnen(s, a)
         self.zeiten(s).first.click()
         s.get_by_text('Wird geprüft').wait_for()
         s.get_by_text('Es wurde nichts vergeben. Bitte noch einmal klicken.').wait_for(timeout=20000)
         self.assertEqual((self.ort(a), self.termine(a), self.sms()), ('offen', [], []))
+        spaet = s.request.post(self.url + '/kalender/anliegen', headers={k: v for k, v in erste[0][0].items() if k in ('content-type', 'x-praxisherz-csrf')}, data=erste[0][1])
+        self.assertEqual((spaet.status, self.termine(a)), (422, []))                       # die Anfrage war nur langsam: Die Auskunft bleibt wahr
         self.zeiten(s).first.click()
         s.locator('.notice.tf-rueck').wait_for()
         self.assertEqual((self.ort(a), len(self.termine(a)), len(self.sms())), ('erledigt', 1, 1))
@@ -321,7 +325,7 @@ class TerminAmAnliegen(unittest.TestCase):
                  '"patient" => ["nachname" => "Beispiel", "vorname" => "Ina", "geburtsdatum" => "1988-11-30"]], "Carla Muster");',
                  z.first.get_attribute('data-tg-zeit'))
         z.first.click()
-        s.get_by_text('Diese Zeit ist gerade nicht mehr frei.').wait_for()
+        s.get_by_text('Diese Zeit ist gerade nicht mehr frei (belegt). Es wurde nichts vergeben.').wait_for()
         self.assertNotIn('Beispiel, Ina', s.locator('[data-tf-tg]').inner_text())
         self.assertEqual(self.zeiten(s).first.inner_text().strip(), 'Heute 10:05')          # drei neue Zeiten, ein Klick genügt
         self.assertEqual((self.ort(a), self.termine(a), self.sms()), ('offen', [], []))
@@ -417,6 +421,55 @@ class TerminAmAnliegen(unittest.TestCase):
         self.oeffnen(s, a)
         s.wait_for_load_state('networkidle')
         self.assertFalse(s.locator('[data-tf-tg]').is_visible())
+        self.assertEqual(s.fehler, [])
+
+    def test_i_patient_hat_inzwischen_einen_termin(self):
+        """Zwei Anliegen desselben Patienten: Der Kasten lädt neu, zeigt den Termin und fragt beim nächsten Klick."""
+        a, b = self.anliegen(), self.anliegen(text='Husten')
+        s = self.seite()
+        self.oeffnen(s, a)
+        self.zeiten(s)
+        t = self.seite(als='carla')
+        self.oeffnen(t, b)
+        self.zeiten(t).first.click()
+        t.locator('.notice.tf-rueck').wait_for()
+        self.zeiten(s).nth(1).click()
+        s.get_by_text('Der Patient hat inzwischen einen Termin').wait_for()
+        s.locator('[data-tg-termine]', has_text='10:00 Uhr').wait_for()
+        self.assertEqual(self.termine(a), [])
+        self.zeiten(s).first.click()
+        s.locator('.loeschen-frage', has_text='Zweiter Termin?').wait_for()
+
+    def test_j_am_rezept_klein(self):
+        """Kein Terminwunsch: Der Kasten bleibt klein und ohne grünen Knopf; am Handy stehen die Zeiten in einer Zeile je Knopf, groß genug zum Tippen."""
+        a = self.anliegen(art='rezept', text='Ramipril 5 mg bitte')
+        s = self.seite()
+        self.oeffnen(s, a)
+        z = self.zeiten(s)
+        self.assertNotIn('primary', z.first.get_attribute('class'))
+        self.assertLessEqual(s.locator('[data-tf-tg]').bounding_box()['height'], 130)
+        s = self.seite(390, 844)
+        self.oeffnen(s, a)
+        z = self.zeiten(s)
+        for i in range(3):
+            self.assertTrue(44 <= z.nth(i).bounding_box()['height'] <= 50, z.nth(i).bounding_box())
+
+    def test_k_wunschzeit_am_handy(self):
+        """Zuerst drei Tage um die gewählte Zeit, alle auf Knopfdruck. Solange gesucht wird, vergibt der Knopf nicht noch die alte Zeit."""
+        s = self.seite(390, 844)
+        s.goto(self.url + '/kalender/vergeben')
+        s.locator('.vg-chip', has_text=re.compile('^6 Wochen$')).first.click()
+        tage = s.locator('.kal-wtag:visible')
+        s.locator('.kal-wtag').first.wait_for(state='attached')
+        self.assertEqual(tage.count(), 3)
+        self.assertEqual(s.locator('.kal-wtag:visible [data-kal-zeit]:checked').count(), 1)
+        s.get_by_role('button', name=re.compile('^Alle .* Tage zeigen$')).click()
+        self.assertGreater(tage.count(), 8)
+        s.route('**/kalender/wunsch?*', lambda r: None)
+        s.locator('[data-kal-wtext]').fill('in 3 Monaten')
+        s.locator('button.kal-los').click()
+        s.get_by_text('Die Zeiten werden noch gesucht.').wait_for()
+        self.assertIn('/vergeben', s.url)
         self.assertEqual(s.fehler, [])
 
     def test_h_breiten(self):

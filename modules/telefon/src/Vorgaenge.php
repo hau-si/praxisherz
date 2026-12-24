@@ -2018,7 +2018,7 @@ final class Vorgaenge {
             if ($s['dringend']) $z['dringend'] = true;
             if ($z['wv'] === null) $z['wv'] = $s['wv'];
             if ($z['kurz'] === null) [$z['kurz'], $s['kurz']] = [$s['kurz'], null];      // Kurzfragebogen: Die Antwort findet das Ziel über „selbst“ (kurzAngekommen)
-            if ($z['termin'] === null) [$z['termin'], $s['termin']] = [$s['termin'], null];      // ebenso der Termin (terminAngekommen)
+            if ($s['termin'] !== null && Kalendertermin::gilt($z) === null) [$z['termin'], $s['termin']] = [$s['termin'], null];      // ebenso der Termin (terminAngekommen); ein abgesagter am Ziel verdeckt keinen, der gilt
             // Wer daran arbeitet und eine offene Rückfrage gehen mit; eine laufende Bearbeitung des Ziels bleibt, außer die Frage liegt noch beim Arzt
             if ($s['status'] !== 'neu' && ($z['status'] === 'neu' || $s['status'] === 'ruecksprache')) foreach (['status', 'bearbeiter', 'name', 'seit', 'rs', 'antwort'] as $f) $z[$f] = $s[$f];
             elseif ($z['status'] === 'bearbeitung' && $z['antwort'] === null) $z['antwort'] = $s['antwort'];

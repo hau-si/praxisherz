@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Modul kalender: Termin am Anliegen des Telefons – Übergabe, Vergeben mit einem Klick, SMS-Regeln, Rückgängig, Standdatei und Abbruch nach jedem Schritt.
 require __DIR__ . '/hilfe.php';
 use Praxisherz\Core\Verzeichnis;
-use PraxisherzKalender\{Aktionen, Anliegen, Belegt, Bon, Pflege, Schon, Speicher, Terminarten, Termine, Zeit};
+use PraxisherzKalender\{Aktionen, Anliegen, Belegt, Bon, Nachricht, Pflege, Schon, Speicher, Terminarten, Termine, Zeit};
 
 $dir = einrichten();
 foreach (['patienten', 'meldungen', 'austausch', 'austausch/uebergabe'] as $o) mkdir("$dir/$o", 0700);
@@ -57,6 +57,11 @@ $kennung = (string)Speicher::zeile('SELECT kennung FROM termine WHERE id = ?', [
 $s = Anliegen::stand($k, $kennung, 'carla');
 check($s['termin'] === $r['termin'] && $s['sms'] === 'wartet' && $offen() === 1 && count($auftraege()) === 1 && Anliegen::stand($k, bin2hex(random_bytes(16)), 'carla') === ['stand' => 'unbekannt'], 'Nachfrage nach verlorener Antwort');
 scheitert(fn() => $klick($code, '10:35'), InvalidArgumentException::class, 'derselbe Code ein zweites Mal');
+// „Es wurde nichts vergeben“ bleibt wahr, auch wenn die Anfrage danach doch noch ankommt
+$spaet = $gib(['vorgang' => 'spaet']);
+check(Anliegen::stand($k, bin2hex(random_bytes(16)), 'carla', $spaet) === ['stand' => 'unbekannt'], 'Nachfrage vor der Anfrage');
+scheitert(fn() => $klick($spaet, '10:35', ['zweiter' => 1]), InvalidArgumentException::class, 'die Anfrage kommt nach der Auskunft an');
+check($offen() === 1 && $datei('spaet') === null, 'nichts vergeben');
 // Zwei Personen, zwei Codes: Die zweite erfährt, wer schneller war
 $m = scheitert(fn() => $klick($gib(['login' => 'ben']), '10:40', ['zweiter' => 1], $ben), Schon::class, 'zweiter Termin für dasselbe Anliegen');
 check($m === 'Carla Muster hat für dieses Anliegen schon Di 12.01., 10:30 Uhr vergeben.' && $offen() === 1 && count($auftraege()) === 1, $m);
@@ -148,6 +153,29 @@ $m = scheitert(fn() => $tun(['aktion' => 'vergeben', 'vorgang' => $id, 'terminar
 check(str_contains(Aktionen::zurueck(['aktion' => 'vergeben', 'von_seite' => 'vergeben', 'terminart' => 'akut', 'vorgang' => $id], new Belegt('x')), '&vorgang=' . $id), 'nach einem Fehler bleiben die Angaben');
 Speicher::tun('UPDATE uebergaben SET zeit = ?', [time() - Anliegen::SEITE - 5]);
 scheitert(fn() => $tun(['aktion' => 'vergeben', 'vorgang' => $id, 'terminart' => 'akut', 'beginn' => uhr('2027-01-14', '10:05')]), InvalidArgumentException::class, 'nach zwei Stunden nicht mehr');
+
+// ---- Weiß der Patient Bescheid? Nur, wenn die letzte SMS noch stimmt ----
+$leeren(); $leeren('meldungen');
+$sms = static fn(string $v): string => [Anliegen::abgleichen($k), $datei($v)['sms']][1];
+$t = $klick($gib($nr('w1')), '10:00', ['zweiter' => 1], null, '2027-01-18')['termin'];
+$leeren(); Speicher::tun("UPDATE nachrichten SET stand = 'gesendet' WHERE termin = ?", [$t]);
+check($sms('w1') === 'gesendet', 'SMS mit dem Termin ist hinaus');
+Termine::absagen($k, $t, 'Carla Muster');
+Nachricht::senden($k, $t, 'absage', 'Carla Muster');
+$leeren(); Speicher::tun("UPDATE nachrichten SET stand = 'gesendet' WHERE termin = ?", [$t]);
+check($sms('w1') === 'gesendet' && $datei('w1')['stand'] === 'abgesagt', 'Absage ist hinaus');
+Termine::zurueckholen($k, $t, 'Carla Muster');
+check($sms('w1') === 'keine' && $datei('w1')['stand'] === 'gebucht', 'zurückgeholt: Der Patient kennt nur die Absage');
+$t = $klick($gib($nr('w2')), '10:10', ['zweiter' => 1], null, '2027-01-18')['termin'];
+$leeren(); Speicher::tun("UPDATE nachrichten SET stand = 'gesendet' WHERE termin = ?", [$t]);
+Speicher::tun("INSERT INTO nachrichten(termin, art, fassung, stand, zeit, wer) VALUES(?, 'verlegt', 99, 'zurueck', 1, 'x')", [$t]);
+check($sms('w2') === 'gesendet', 'eine angehaltene SMS zählt nicht, die davor schon');
+// „Nummer stimmt – eintragen“ steht am Knopf: Eingetragen wird auch, wenn gerade keine SMS geht
+$ohne = json_decode((string)file_get_contents("$dir/verb/kalender.json"), true); $ohne['nachrichten']['sms'] = false;
+$mit = (string)file_get_contents("$dir/verb/kalender.json"); file_put_contents("$dir/verb/kalender.json", json_encode($ohne));
+$r = $klick($gib($nr('w3') + ['patient' => $pia, 'handy' => '+491601234567', 'stimmt' => true]), '10:20', ['stimmt' => 1, 'zweiter' => 1], modul($dir), '2027-01-18');
+check($r['sms'] === 'keine' && $r['grund'] === 'SMS ist nicht eingerichtet.' && count(glob("$dir/meldungen/*.json")) === 1 && $auftraege() === [], 'ohne SMS trotzdem eingetragen: ' . json_encode($r));
+file_put_contents("$dir/verb/kalender.json", $mit);
 
 // ---- Zettel ----
 $rolle = ['PRAXISHERZ_DRUCKER' => rawurlencode(json_encode(['bon' => 'Bon', 'bonbreite' => 80])), 'PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. Müller-Beispiel', 'contact' => 'Tel. 08651 000000 · Beispielweg 1']))];

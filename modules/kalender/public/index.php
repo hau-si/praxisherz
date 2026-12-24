@@ -81,13 +81,13 @@ try {
         try {
             $json(match ($in['aktion'] ?? '') {
                 'vergeben' => Anliegen::vergeben($k, $in, $login, $wer),
-                'stand' => Anliegen::stand($k, $in['kennung'] ?? null, $login),
+                'stand' => Anliegen::stand($k, $in['kennung'] ?? null, $login, $in['code'] ?? null),
                 'zurueck' => Anliegen::zurueck($k, $in['termin'] ?? null, $login, $wer),
                 'da' => ['da' => Anliegen::da()],
                 'andere' => ['seite' => $base . '/vergeben?vorgang=' . Anliegen::merken($k, $in['code'] ?? null, $login)],
                 default => throw new InvalidArgumentException('Unbekannter Schritt.'),
             });
-        } catch (Belegt $e) { $json(['error' => 'Diese Zeit ist gerade nicht mehr frei. ' . $e->getMessage(), 'weg' => true], 409); }
+        } catch (Belegt $e) { $json(['error' => str_replace('Diese Zeit ist nicht mehr', 'Diese Zeit ist gerade nicht mehr', $e->getMessage()) . ' Es wurde nichts vergeben.', 'weg' => true], 409); }
         catch (InvalidArgumentException $e) { $json(['error' => $e->getMessage(), 'weg' => $e instanceof PraxisherzKalender\Schon], 422); }
     }
     if ($rel === '/aktion') {

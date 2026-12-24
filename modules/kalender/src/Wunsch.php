@@ -23,9 +23,9 @@ final class Wunsch {
      */
     public static function lesen(string $text): ?array {
         $heute = Zeit::heute();
-        $t = ' ' . mb_strtolower(trim((string)preg_replace('/[\s,;]+/u', ' ', mb_substr($text, 0, 80)))) . ' ';
+        $t = ' ' . mb_strtolower(trim((string)preg_replace('/[\s,;]+/u', ' ', rtrim(mb_substr($text, 0, 80), ' .!?')))) . ' ';
         $o = ['ziel' => '', 'von' => $heute, 'bis' => '', 'text' => 'so bald wie möglich', 'haelfte' => '', 'tage' => []];
-        $t = str_replace(' so bald wie möglich ', ' bald ', $t);
+        $t = (string)preg_replace(['/ so (?:bald|schnell) wie möglich /u', '/ (?:einem )?(?:halbe[ns]?|½|1\/2) jahr /u'], [' bald ', ' 6 monaten '], $t);
         $nimm = static function (string $muster) use (&$t): ?array { if (!preg_match($muster, $t, $m)) return null; $t = (string)preg_replace($muster, ' ', $t, 1); return $m; };
         if ($nimm('/ (?:am )?(?:vormittags?|vorm\.?|vm|morgens|früh) /u')) $o['haelfte'] = 'vm';
         elseif ($nimm('/ (?:am )?(?:nachmittags?|nachm\.?|nm) /u')) $o['haelfte'] = 'nm';

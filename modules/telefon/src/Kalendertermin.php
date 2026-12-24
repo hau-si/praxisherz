@@ -102,6 +102,11 @@ final class Kalendertermin {
         $t = Vorgaenge::freierText($v);
         $ki = Akte::kiKommentar($v, 'ki');
         if (($t === '' || mb_strlen($t) > 200) && $ki !== null) $t = Ki::ohneMarkdown((string)$ki['text']);
+        // Fertige Angaben der Homepage: Mit dem Termin ist das Anliegen erledigt, Überweisung und Rezept dürfen dabei nicht untergehen
+        if (($v['daten']['quelle'] ?? '') === 'homepage') foreach (['medikamente' => 'Rezept', 'fachrichtung' => 'Überweisung'] as $f => $was) {
+            $w = array_column([$v['daten'], ...array_filter((array)($v['daten']['anliegen_liste'] ?? []), 'is_array')], $f);
+            if ($w = array_filter($w, static fn($x): bool => is_string($x) && !in_array(trim($x), ['', 'unbekannt'], true))) $t = $was . ': ' . str_replace("\n", ', ', implode(', ', array_map('trim', $w))) . ($t !== '' ? '. ' . $t : '');
+        }
         $t = trim((string)preg_replace('/\s+/u', ' ', $t));
         return mb_strlen($t) > 200 ? mb_substr($t, 0, 198) . ' …' : $t;
     }

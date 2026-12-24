@@ -214,7 +214,7 @@
   let kal = null; let lage = null; let laeuft = false;
   const zeigen = (n, text) => { const e = teil(n); if (e) { e.textContent = text; e.hidden = !text; } };
   const pause = (ms) => new Promise((ja) => { setTimeout(ja, ms); });
-  const zumKalender = () => { const a = document.createElement('a'); a.href = kal.pfad + '/'; a.textContent = 'Im Kalender nachsehen'; const f = teil('fehler'); f.appendChild(document.createTextNode(' ')); f.appendChild(a); };
+  const link = (href, text) => { const a = document.createElement('a'); a.href = href; a.textContent = text; teil('fehler').append(' ', a); };
   const sperren = (an) => { laeuft = an; kasten.querySelectorAll('button').forEach((b) => { b.disabled = an; }); };
   const gruen = () => {
     // Nie zwei grüne Knöpfe: Die nächste Zeit übernimmt das Grün vom bisherigen Hauptknopf
@@ -246,17 +246,20 @@
     if (lage.zeiten.length) smsText(lage.zeiten[0]); else if (teil('sms')) teil('sms').hidden = true;
     if ('haupt' in kasten.dataset && lage.zeiten.length) gruen();
   };
-  const laden = () => kal.schicken('/patient-karte', {patient: patient, nur: 'angebot'}, {leise: true}).then((d) => { lage = d.angebot || null; if (lage) { zeichnen(); kasten.hidden = false; } });
+  // Der Kasten kommt nach der Seite und schiebt, was darunter steht, nach unten: Ein Klick, der dorthin unterwegs war, vergibt keinen Termin
+  const erscheint = () => { if (!kasten.hidden) return; kasten.classList.add('neu'); kasten.hidden = false; setTimeout(() => kasten.classList.remove('neu'), 700); };
+  const laden = () => kal.schicken('/patient-karte', {patient: patient, nur: 'angebot'}, {leise: true}).then((d) => { lage = d.angebot || null; if (lage) { zeichnen(); erscheint(); } });
   const uebergabe = () => fetch(kasten.dataset.basis + '/termin-uebergabe', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify({id: form.elements.id.value, marke: kasten.dataset.marke})})
-    .then((r) => r.json().then((j) => { if (!r.ok || j.error) throw new Error(j.error || 'Es wurde nichts vergeben. Bitte noch einmal klicken.'); return j; }), () => { throw new Error('Keine Verbindung zum Server. Es wurde nichts vergeben.'); });
+    .then((r) => r.json().then((j) => { if (!r.ok || j.error) throw Object.assign(new Error(j.error || 'Es wurde nichts vergeben. Bitte noch einmal klicken.'), {alt: true}); return j; }), () => { throw new Error('Keine Verbindung zum Server. Es wurde nichts vergeben.'); });
+  const neuLaden = () => link(location.pathname + location.search, 'Anliegen neu laden');      // am Anliegen hat sich etwas geändert: hier steht noch der alte Stand
   const fehler = (text) => { zeigen('lauf', ''); zeigen('fehler', text); sperren(false); };
   // Antwort verloren: mit derselben Kennung nachfragen. Steht der Termin, geht es weiter; vergeben wird dabei nie noch einmal
-  const nachfragen = async (kennung) => {
+  const nachfragen = async (u) => {
     zeigen('lauf', 'Wird geprüft …');
     let klar = false;
     for (let i = 0; i < 4; i++) {
       await pause(i ? 2000 : 800);
-      try { const d = await kal.schicken('/anliegen', {aktion: 'stand', kennung: kennung}, {frist: 8000}); if (d.stand !== 'unbekannt') return d; klar = true; } catch (e) { klar = false; }
+      try { const d = await kal.schicken('/anliegen', {aktion: 'stand', kennung: u.kennung, code: u.code}, {frist: 8000}); if (d.stand !== 'unbekannt') return d; klar = true; } catch (e) { klar = false; }
     }
     throw Object.assign(new Error(klar ? 'Die Antwort des Kalenders kam nicht an. Es wurde nichts vergeben. Bitte noch einmal klicken.' : 'Nicht sicher, ob der Termin steht. Bitte im Kalender nachsehen.'), {link: !klar});
   };
@@ -267,21 +270,21 @@
       const u = await uebergabe();
       let d;
       try { d = await kal.schicken('/anliegen', {aktion: 'vergeben', code: u.code, art: lage.art, beginn: z.beginn, stimmt: weg === 'stimmt', zweiter: lage.termine.length > 0}, {frist: 12000}); }
-      catch (e) { if (!e.unklar) throw e; d = await nachfragen(u.kennung); }
+      catch (e) { if (!e.unklar) throw e; d = await nachfragen(u); }
       if (d.stand === 'zurueck' || d.stand === 'abgesagt') throw new Error('Der Termin wurde gerade wieder zurückgenommen.');
       zeigen('lauf', 'Vergeben: ' + d.wann + '. Das Anliegen wird aktualisiert …');
       form.requestSubmit();
     } catch (e) {
       const neu = e.daten && e.daten.weg;
-      if (neu && e.status === 409) { try { await laden(); } catch (x) { /* die alten Zeiten bleiben stehen, vergeben wird nur, was frei ist */ } }
+      if (e.status === 409 || (e.status === 422 && !neu)) { try { await laden(); } catch (x) { /* die alten Zeiten bleiben stehen, vergeben wird nur, was frei ist */ } }
       fehler(e.message);
-      if (e.link || (neu && e.status !== 409)) zumKalender();
+      if (e.link) link(kal.pfad + '/', 'Im Kalender nachsehen'); else if (e.alt || (neu && e.status !== 409)) neuLaden();
     }
   };
   const andereZeit = async () => {
     if (laeuft) return;
     sperren(true); zeigen('fehler', '');
-    try { const u = await uebergabe(); location.href = lage.seite + '#anliegen=' + u.code; } catch (e) { fehler(e.message); }
+    try { const u = await uebergabe(); location.href = lage.seite + '#anliegen=' + u.code; } catch (e) { fehler(e.message); if (e.alt) neuLaden(); }
   };
   window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });     // „Zurück“ im Browser: den Stand neu holen
   P.modul('kalender', 'telefon', csrf).then((m) => {

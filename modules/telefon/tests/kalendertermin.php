@@ -214,6 +214,23 @@ $melden($auf, ['termin' => 16, 'stand' => 'verlegt', 'sms' => 'gesendet', 'begin
 Vorgaenge::einsammeln();
 check(($eins($ziel)['stand']['termin']['beginn'] ?? 0) === strtotime('+6 days 10:00') && Vorgaenge::ort($ziel) === 'erledigt', 'der Termin wandert beim Zusammenlegen mit');
 
+// Am Ziel war ein Termin zurückgenommen: Er verdeckt den gültigen nicht
+$auf = Vorgaenge::aufgelegtAnlegen($anna, '+491701234567', time(), false);
+$ziel = $neu();
+$melden($ziel, ['termin' => 21, 'stand' => 'zurueck', 'sms' => 'keine']);
+$melden($auf, ['termin' => 22, 'sms' => 'keine']);
+Vorgaenge::einsammeln();
+Vorgaenge::zusammenlegen($auf, $ziel, $anna);
+check((Kalendertermin::gilt($eins($ziel)['stand'])['termin'] ?? 0) === 22 && $kasten($ziel) === null, 'der gültige Termin bleibt sichtbar, kein zweiter wird angeboten');
+
+// Fertige Angaben der Homepage kommen als Grund mit: Sonst wäre die Überweisung mit dem Termin erledigt, ohne dass sie jemand sieht
+$on = date('Ymd_His') . '_web-0a1b2c3d4e60';
+$ablegen->invoke(null, $anna, $on, ['typ' => 'mehrere_anliegen', 'received_at' => date('c'), 'payload' => ['quelle' => 'homepage', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '01.02.1950', 'telefon' => '0170 1234567', 'anliegen_liste' => [
+    ['typ' => 'rezeptbestellung', 'medikamente' => "Ramipril 5 mg\nMetformin 1000 mg"], ['typ' => 'ueb_req', 'fachrichtung' => 'Kardiologie'], ['typ' => 'sonstiges', 'anliegen' => 'Bitte ein Termin']], '_kienzlefon' => ['erstellt_am' => date('c')]]]);
+Vorgaenge::patientWaehlen($anna, $on, '4711');
+$x = $oeffnen(Kalendertermin::uebergabe($anna, $on, $kasten($on)['marke'])['code']);
+check($x['anlass'] === 'Überweisung: Kardiologie. Rezept: Ramipril 5 mg, Metformin 1000 mg. Bitte ein Termin', 'Grund aus der Online-Anfrage: ' . $x['anlass']);
+
 // ---- 8. Unbrauchbares und Abbruch mittendrin ----
 $k = $neu();
 foreach (['{', '[]', json_encode(['format' => 2]), json_encode(['format' => 1, 'vorgang' => 'anderes', 'termin' => 1, 'fassung' => 99999, 'beginn' => 1, 'stand' => 'gebucht'])] as $roh) { $melden($k, [], $roh); Vorgaenge::einsammeln(); }

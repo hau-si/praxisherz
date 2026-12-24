@@ -109,13 +109,15 @@ final class Anliegen {
 
     /**
      * Termin vergeben und dem Anliegen zuordnen, in einem Schritt: Zwei Klicks an zwei PCs ergeben einen Termin. $in wie Termine::vergeben.
+     * $keiner = am Anliegen stand, dass der Patient sonst keinen Termin hat; stimmt das nicht mehr (auch aus einem zweiten Anliegen), geschieht nichts.
      * @return array{id:int, neu:bool, hinweise:list<string>}
      */
-    private static function zuordnen(\PraxisherzModul $k, array $d, array $in, string $wer): array {
-        return Speicher::schreiben(static function () use ($k, $d, $in, $wer): array {
+    private static function zuordnen(\PraxisherzModul $k, array $d, array $in, string $wer, bool $keiner = false): array {
+        return Speicher::schreiben(static function () use ($k, $d, $in, $wer, $keiner): array {
             $da = self::termin($d['vorgang']);
             $selbst = Speicher::zeile('SELECT id FROM termine WHERE kennung = ?', [$in['kennung'] ?? '']);
             if ($da && (!$selbst || (int)$selbst['id'] !== (int)$da['id'])) throw new Schon(self::schonText((int)$da['id'], (int)$da['beginn']));
+            if ($keiner && !$da && ($termine = Termine::fuerPatient($k, $d['patient'], true))) throw new \InvalidArgumentException('Der Patient hat inzwischen einen Termin: ' . self::wann($termine[0]['beginn']) . '. Bitte noch einmal ansehen.');
             $e = Termine::vergeben($k, $in, $wer);
             Speicher::tun('INSERT INTO vorgaenge(vorgang, termin, fuer) VALUES(?, ?, ?) ON CONFLICT(vorgang) DO UPDATE SET termin = excluded.termin, fuer = excluded.fuer', [$d['vorgang'], $e['id'], $d['fuer']]);
             return $e;
@@ -133,9 +135,7 @@ final class Anliegen {
      */
     public static function vergeben(\PraxisherzModul $k, array $in, string $login, string $wer): array {
         $d = self::lesen($in['code'] ?? null, $login);
-        $termine = Termine::fuerPatient($k, $d['patient'], true);
-        if ($termine && empty($in['zweiter']) && !self::termin($d['vorgang'])) throw new \InvalidArgumentException('Der Patient hat inzwischen einen Termin: ' . self::wann($termine[0]['beginn']) . '. Bitte noch einmal ansehen.');
-        $e = self::zuordnen($k, $d, ['terminart' => $in['art'] ?? '', 'beginn' => $in['beginn'] ?? '', 'patient' => $d['patient'], 'handy' => $d['handy'], 'anlass' => $d['anlass'], 'rezept' => $d['rezept'], 'au_fragen' => $d['au'], 'kennung' => $d['kennung'], 'quelle' => 'telefon', 'schon' => 1], $wer);
+        $e = self::zuordnen($k, $d, ['terminart' => $in['art'] ?? '', 'beginn' => $in['beginn'] ?? '', 'patient' => $d['patient'], 'handy' => $d['handy'], 'anlass' => $d['anlass'], 'rezept' => $d['rezept'], 'au_fragen' => $d['au'], 'kennung' => $d['kennung'], 'quelle' => 'telefon', 'schon' => 1], $wer, empty($in['zweiter']));
         if ($e['neu']) {
             [$n, $grund] = self::sms($k, $d, !empty($in['stimmt']), $e['id'], $wer);
             Rueckgaengig::merken($login, 'vergeben', [$e['id']], $n);
@@ -148,8 +148,8 @@ final class Anliegen {
     private static function sms(\PraxisherzModul $k, array $d, bool $stimmt, int $id, string $wer): array {
         if ($d['weg'] !== 'sms') return [[], ''];                                                     // stand so vor dem Klick da: per E-Mail oder anrufen
         try {
+            if ($stimmt && $d['stimmt'] && $d['handy'] !== '') Kontakt::bestaetigen($d['patient'], $d['handy'], $wer);      // zuerst: So stand es am Knopf, auch wenn gerade keine SMS geht
             if (!$k->nachrichtenBereit()['sms']) throw new \InvalidArgumentException('SMS ist nicht eingerichtet.');
-            if ($stimmt && $d['stimmt'] && $d['handy'] !== '') Kontakt::bestaetigen($d['patient'], $d['handy'], $wer);
             return [[Nachricht::senden($k, $id, 'neu', $wer, '', false, true)], ''];
         } catch (\InvalidArgumentException $e) { return [[], $e->getMessage()]; }
     }
@@ -160,10 +160,16 @@ final class Anliegen {
         return self::zuordnen($k, $d, ['patient' => $d['patient'], 'au_fragen' => $d['au']] + $in, $wer);
     }
 
-    /** Stand eines Klicks, dessen Antwort nicht ankam. @return array<string,mixed> stand = unbekannt: Es wurde (noch) nichts vergeben */
-    public static function stand(\PraxisherzModul $k, mixed $kennung, string $login): array {
+    /**
+     * Stand eines Klicks, dessen Antwort nicht ankam. stand = unbekannt: Es wurde nichts vergeben. Damit das so bleibt, gilt der Code danach nicht mehr – sonst vergäbe
+     * eine Anfrage, die noch unterwegs ist, erst nach dieser Auskunft. @return array<string,mixed>
+     */
+    public static function stand(\PraxisherzModul $k, mixed $kennung, string $login, mixed $code = null): array {
         $t = is_string($kennung) && preg_match('/^[0-9a-f]{32}$/D', $kennung) ? Speicher::zeile('SELECT t.id FROM termine t JOIN vorgaenge v ON v.termin = t.id WHERE t.kennung = ?', [$kennung]) : null;
-        if (!$t) return ['stand' => 'unbekannt'];
+        if (!$t) {
+            if (is_string($code) && preg_match('/^[0-9a-f]{32}$/D', $code) && self::ordnerDa()) @unlink(self::$austausch . '/uebergabe/' . self::name($code) . '.json');
+            return ['stand' => 'unbekannt'];
+        }
         self::abgleichen($k);
         return self::ergebnis($k, (int)$t['id'], $login);
     }
@@ -195,12 +201,16 @@ final class Anliegen {
 
     // ---- Stand für das Telefon --------------------------------------------------------------------------------------
 
-    /** Was das Telefon wissen darf, frisch aus der Datenbank. @return list<array<string,mixed>> */
+    /**
+     * Was das Telefon wissen darf, frisch aus der Datenbank. sms = die letzte, die nicht angehalten wurde; nach dem Zurückholen zählt eine Absage nicht: Der Patient
+     * weiß dann nicht, dass sein Termin wieder gilt. @return list<array<string,mixed>>
+     */
     private static function zeilen(string $wo = '', array $w = []): array {
         $letzter = static fn(string $feld): string => "(SELECT $feld FROM verlauf WHERE termin = t.id AND was IN " . self::SCHRITTE . ' ORDER BY id DESC LIMIT 1)';
         $o = [];
         foreach (Speicher::zeilen('SELECT v.vorgang, v.termin, v.fuer, v.fassung, v.gemeldet, t.beginn, t.stand, t.ersetzt, ' . $letzter('was') . ' AS was, ' . $letzter('wer') . ' AS wer, ' . $letzter('zeit') . ' AS zeit,
-            (SELECT stand FROM nachrichten WHERE termin = t.id ORDER BY id DESC LIMIT 1) AS sms FROM vorgaenge v JOIN termine t ON t.id = v.termin ' . $wo, $w) as $z) {
+            ' . "(SELECT CASE WHEN n.art = 'absage' AND t.stand <> 'abgesagt' THEN 'keine' ELSE n.stand END FROM nachrichten n WHERE n.termin = t.id AND n.stand <> 'zurueck' ORDER BY n.id DESC LIMIT 1) AS sms" . '
+            FROM vorgaenge v JOIN termine t ON t.id = v.termin ' . $wo, $w) as $z) {
             $stand = $z['stand'] === 'abgesagt' ? ($z['was'] === 'zurückgenommen' ? 'zurueck' : 'abgesagt') : ($z['ersetzt'] !== null ? 'verlegt' : 'gebucht');
             $o[] = ['vorgang' => (string)$z['vorgang'], 'termin' => (int)$z['termin'], 'beginn' => (int)$z['beginn'], 'stand' => $stand, 'sms' => in_array($z['sms'], ['wartet', 'gesendet', 'fehler'], true) ? $z['sms'] : 'keine',
                 'wer' => (string)$z['wer'], 'zeit' => (int)$z['zeit'], 'fuer' => (string)$z['fuer'], 'fassung' => (int)$z['fassung'], 'gemeldet' => (string)$z['gemeldet']];

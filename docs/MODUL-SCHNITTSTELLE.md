@@ -1020,12 +1020,12 @@ Am Anliegen zeigt das Telefon freie Zeiten; vergeben wird nur nach einem Klick. 
 | `aktion` | dazu | Antwort |
 |---|---|---|
 | `vergeben` | `code`, `art`, `beginn`, `stimmt` (Klick bestätigt die Nummer), `zweiter` (Rückfrage „Zweiter Termin?“ beantwortet) | `{stand, termin, beginn, wann, sms, rueck, link, grund}` |
-| `stand` | `kennung` | dasselbe, `stand: "unbekannt"` = nichts vergeben. Für verlorene Antworten |
+| `stand` | `kennung`, `code` | dasselbe, `stand: "unbekannt"` = nichts vergeben; der `code` gilt danach nicht mehr, eine verspätete Anfrage vergibt also nichts. Für verlorene Antworten |
 | `zurueck` | `termin` | `{stand: "zurueck"}`; nimmt Termin und SMS zusammen zurück oder gar nichts |
 | `andere` | `code` | `{seite}` = „Termin vergeben“ mit übernommenen Angaben; in der Adresse steht nur eine Kennung |
 | `da` | | `{da}` = Terminzeiten eingetragen |
 
-   Fehler `{error, weg}`: 409 = Zeit nicht mehr frei, 422 mit `weg: true` = am Anliegen gibt es schon einen Termin.
+   Fehler `{error, weg}`: 409 = Zeit nicht mehr frei, 422 mit `weg: true` = am Anliegen gibt es schon einen Termin; 422 sonst = es hat sich etwas geändert (Code abgelaufen, der Patient hat inzwischen einen Termin): Angebot neu laden.
    Die Regeln für die SMS setzt der Kalender selbst durch (`PraxisherzPatienten::seine`, `darfNennen`); `weg` und `stimmt` können sie nur enger machen.
 4. **Stand:** Der Kalender schreibt je Anliegen `termine/<Kennung des Anliegens>.json`: `{"format": 1, "fassung", "vorgang", "termin", "beginn", "stand": "gebucht|verlegt|abgesagt|zurueck",
    "sms": "wartet|gesendet|fehler|keine", "wer", "zeit", "fuer"}`, ohne Patient, Terminart und Anlass. Fehlt die Datei oder ist sie veraltet, holt es der nächste Aufruf oder der Pflege-Dienst nach.

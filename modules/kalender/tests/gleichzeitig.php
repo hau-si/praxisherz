@@ -74,17 +74,20 @@ check((string)Speicher::pdo()->query('PRAGMA integrity_check')->fetchColumn() ==
 // Gegenprobe: Der Schlüssel der Kästchen selbst lehnt ab, auch wenn das Programm nicht mehr gefragt würde
 $z = Speicher::zeile("SELECT * FROM zellen WHERE termin IS NOT NULL LIMIT 1");
 scheitert(fn() => Speicher::tun('INSERT INTO zellen(ressource, spur, zelle, art, termin) VALUES(?, ?, ?, ?, ?)', array_values($z)), PDOException::class, 'einmaliger Schlüssel');
-// 3. Alle vergeben am selben Anliegen, jeder eine andere freie Zeit: ein Termin, eine Standdatei
+// 3. und 4. Alle vergeben am selben Anliegen, jeder eine andere freie Zeit: ein Termin, eine Standdatei. Dann hat derselbe Patient zwanzig Anliegen: auch nur ein Termin
 mkdir("$dir/austausch/uebergabe", 0700, true);
+foreach (['20270126_085500_ab', ''] as $vorgang) {
 $codes = [];
+foreach (Speicher::zeilen("SELECT id FROM termine WHERE tag = '2027-01-26' AND stand = 'gebucht'") as $x) Termine::absagen($k, (int)$x['id'], 'x');
 for ($i = 0; $i < PROZESSE; $i++) {
     $codes[] = $c = bin2hex(random_bytes(16));
     $n = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
-    $d = ['zeit' => time(), 'login' => 'carla', 'vorgang' => '20270126_085500_ab', 'kennung' => bin2hex(random_bytes(16)), 'fuer' => '', 'patient' => MAX, 'handy' => '', 'weg' => 'keine', 'stimmt' => false, 'anlass' => '', 'rezept' => false, 'au' => false];
+    $d = ['zeit' => time(), 'login' => 'carla', 'vorgang' => $vorgang ?: '20270126_09' . sprintf('%02d', $i) . '00_ab', 'kennung' => bin2hex(random_bytes(16)), 'fuer' => '', 'patient' => MAX, 'handy' => '', 'weg' => 'keine', 'stimmt' => false, 'anlass' => '', 'rezept' => false, 'au' => false];
     file_put_contents("$dir/austausch/uebergabe/" . Anliegen::name($c) . '.json', json_encode(['v' => 1, 'daten' => base64_encode($n . sodium_crypto_secretbox(json_encode($d), $n, Anliegen::schluessel($c)))]));
 }
 file_put_contents("$dir/codes.json", json_encode($codes));
 $e = $alle('anliegen');
-$s = json_decode((string)file_get_contents("$dir/austausch/termine/20270126_085500_ab.json"), true);
-check(count(array_filter($e)) === 1 && Speicher::zahl("SELECT COUNT(*) FROM termine WHERE tag = '2027-01-26'") === 1 && $s['termin'] === array_merge(...$e)[0], 'ein Anliegen, ein Termin: ' . json_encode($e));
+check(count(array_filter($e)) === 1 && Speicher::zahl("SELECT COUNT(*) FROM termine WHERE tag = '2027-01-26' AND stand = 'gebucht'") === 1, ($vorgang !== '' ? 'ein Anliegen' : 'ein Patient, viele Anliegen') . ', ein Termin: ' . json_encode($e));
+if ($vorgang !== '') check(json_decode((string)file_get_contents("$dir/austausch/termine/$vorgang.json"), true)['termin'] === array_merge(...$e)[0], 'die Standdatei nennt ihn');
+}
 echo 'Kalender: ' . PROZESSE . ' gleichzeitige Prozesse, ' . count($t) . " Termine ohne Überschneidung.\n";
