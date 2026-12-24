@@ -469,7 +469,7 @@ Aufbau (core.js, überall gleich):
 2. **Kachelraster** (`.pk-raster`, `button|a.pk-k[data-pk-kachel]`): gleich große Kacheln, Symbol mit ein bis zwei Wörtern, feste Reihenfolge – erst Handlungen (weiß): Anrufen,
    SMS schreiben, Übersicht, Erinnern, Merkblatt, Auf die Liste, Hausbesuch, Daten prüfen; dann Abfragen (grün ✓, gelb ?, rot ✕, nie Farbe allein): E-Mail, SMS, Erinnerungen, PVS,
    Datenschutz, Rechnung. Fehlt Recht oder Modul, entfällt die Kachel; fehlt nur die Nummer, bleibt sie grau und führt zum Eintragen. Am PC eine Reihe (ist sie zu eng, zwei
-   gleich lange), auf einer schmalen Karte fünf je Reihe. Eine Nummer: ein Klick wählt; mehrere: die Auswahl klappt auf. „Daten prüfen“ startet mit
+   gleich lange), am Handy fünf je Reihe. Eine Nummer: ein Klick wählt; mehrere: die Auswahl klappt auf. „Daten prüfen“ startet mit
    einem Klick am Gerät dieses PCs; „Anderes Gerät“ ist der kleine Pfeil an der Kachel, auf einer schmalen Karte ein Feld in der Zeile darunter.
 3. **Ein Aufklappfeld** unter dem Raster (`.pk-feld`), immer nur eines offen; Esc oder ein zweiter Klick schließt. Eine Abfrage öffnet das **Frageband** (`.pk-frage`): kurze Frage, Stand
    mit seit wann und woher, Antworten als gleich große Knöpfe, rechts „Allem zugestimmt“. Nach einer Antwort springt es zur nächsten offenen Abfrage. Hat jemand
@@ -477,7 +477,20 @@ Aufbau (core.js, überall gleich):
 4. **Offenes** (je Modul ein kurzes Feld), Recall und Hausbesuch als kleine Felder in einer Zeile.
 
 Mit einer Zeile Offenem ist der Kopf über die ganze Breite höchstens 215 px hoch. core.js setzt `.schmal` (unter 600 px) und `.eng` (unter 900 px) nach der Breite der Karte,
-nicht des Fensters; Regeln dazu immer mit `.patient-karte.schmal`. Nur die Kasse (Umschalter, Rechnung aus dem Eingang)
+nicht des Fensters; Regeln dazu immer mit `.patient-karte.schmal`.
+
+**Am Handy** (Fenster bis 760 px, core.js setzt am Kopf der Seite zusätzlich `.handy`) ist der geschlossene Kopf mit zwei Kachelreihen höchstens etwa 330 px hoch, damit die Arbeit
+ohne Rollen beginnt. Versteckt wird nichts:
+
+- Oberste Zeile: Name in 18 px (über 30 Zeichen 16 px, nie gekürzt), darunter die Angaben und die **Notiz in einer Zeile**; Antippen zeigt den ganzen Text mit Name und Datum und den Weg zur
+  Übersicht. „Entfernen“ steht immer oben rechts, „Patient ändern“ darunter; Knöpfe mit Text (Umschalter der Kasse, „Bearbeiten“) bekommen eine eigene Zeile.
+- Kacheln: fünf je Reihe, 54 px hoch (nie unter 44), Beschriftung 12 px.
+- **Offenes in EINER Zeile zum Wischen**, Rotes zuerst, dann Gelbes, Hausbesuch, der Rest. Geht es rechts weiter, liegt ein Pfeil über der angeschnittenen Marke und schiebt weiter; Tastatur und
+  Vorleseprogramm erreichen jede Marke ohne ihn. Neues beim Offenen kommt in diese Zeile (`.pk-reihe`), nie in eine zweite.
+- **Nichts rutscht nach:** Kacheln, Offenes und Notiz haben ihren Platz schon, bevor die Module geantwortet haben (`freihalten`, `--pk-kopf`; die Zahl der Kacheln merkt sich der Browser je Seite).
+  Wer am Handy etwas in den Kopf einbaut, das später kommt, hält ihm den Platz genauso frei. Alles prüft `tests/browser/test_patientenkopf_lage.py` (`test_handy_…`).
+
+Nur die Kasse (Umschalter, Rechnung aus dem Eingang)
 und Signatur (Namensfeld in der Karte) bauen sie noch selbst, mit denselben Klassen.
 
 ```html

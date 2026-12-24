@@ -3911,10 +3911,10 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   }
 
   function leeren(karte) { Array.prototype.forEach.call(karte.querySelectorAll('.pk-mehr, .pk-notiz, .pk-vers, .pk-heim, .pk-ausk, p[data-ph-meldung]'), function (e) { e.remove(); }); clearTimeout(karte.phPruefUhr); karte.phListe = null; karte.classList.remove('mit-mehr'); }
-  /** Wie viele Kacheln diese Art Karte zuletzt hatte (nur eine Zahl je Modul): So viel Platz bleibt frei, bis die Module geantwortet haben. */
+  /** Wie viele Kacheln diese Art Karte zuletzt hatte (nur eine Zahl je Modul, nichts zum Patienten): So viel Platz bleibt frei, bis die Module geantwortet haben. */
   function kachelZahl(k, neu) {
-    var name = 'ph-kacheln:' + k.von + ':' + k.ohne.join('.');
-    try { if (neu !== undefined) sessionStorage.setItem(name, neu); else return parseInt(sessionStorage.getItem(name) || '10', 10); } catch (e) { return 10; }
+    var name = 'ph-kacheln:' + k.von + ':' + k.ohne.join('.'), sonst = k.ohne.indexOf('einwilligung') < 0 ? 10 : 5;
+    try { if (neu !== undefined) localStorage.setItem(name, neu); else return parseInt(localStorage.getItem(name) || sonst, 10); } catch (e) { return sonst; }
   }
   /** Raster und Zeile „Offen“ schon in ihrer Höhe zeigen, bis die Module geantwortet haben. */
   function freihalten(karte, k) {
@@ -3923,24 +3923,52 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     if (n) box.appendChild(raster);
     if (k.ohne.indexOf('offen') < 0) box.appendChild(el('div', 'pk-reihe'));
     if (!box.children.length) return;
-    karte.appendChild(box); karte.classList.add('mit-mehr'); platzieren(karte);
+    karte.appendChild(box); karte.classList.add('mit-mehr');
+    // Am Handy auch der Platz für den Buchstaben der Versicherung: sonst bricht ein langer Name um, sobald er kommt
+    if (amHandy(karte)) { var zeile = namenszeile(karte), leer = el('span', 'pk-vers leer'); leer.setAttribute('aria-hidden', 'true'); if (zeile) zeile.insertBefore(leer, zeile.firstChild); }
+    platzieren(karte);
   }
+  /** Handyform (core.css, .handy): der Kopf einer Seite im Fenster bis 760 px. Die Karte im Fenster „Anruf“, im Vollbild und im Lesemodus (knapp) behält ihre eigene Form. */
+  function amHandy(karte) { return window.innerWidth <= 760 && !karte.classList.contains('knapp') && !!karte.closest('.pk-platz'); }
   /** Kacheln gleich breit: am PC eine Reihe, ist sie zu eng, zwei gleich lange; am Handy (Karte unter 600 px) fünf je Reihe. Entscheidend ist die Breite der Karte, nicht die des Fensters. */
   function platzieren(karte) {
-    var breit = karte.clientWidth, raster = karte.querySelector('.pk-raster'), n, je;
-    karte.classList.toggle('schmal', breit < 600); karte.classList.toggle('eng', breit < 900); karte.phBreite = breit;
+    var breit = karte.clientWidth, handy = amHandy(karte), schmal = handy || breit < 600, raster = karte.querySelector('.pk-raster'), n, je;
+    karte.classList.toggle('schmal', schmal); karte.classList.toggle('handy', handy); karte.classList.toggle('eng', breit < 900); karte.phBreite = breit;
     var name = karte.querySelector('.pk-text strong'); karte.classList.toggle('langer-name', !!name && name.textContent.length > 30);
+    if (handy && name) {      // Höhe der obersten Zeile am Handy (core.css): Name und Angaben, wie sie schon beim Laden dastehen, dazu der Platz für die Notiz
+      var teile = Array.prototype.filter.call(karte.querySelector('.pk-text').children, function (e) { return e.offsetHeight && !e.matches('.pk-heim, .pk-ausk'); });
+      if (teile.length) karte.style.setProperty('--pk-kopf', Math.ceil(teile[teile.length - 1].getBoundingClientRect().bottom - teile[0].getBoundingClientRect().top) + 'px');
+    }
     // Zeile mit dem Offenen: nur mit Inhalt (ein Schritt an der Karte kann ihr etwas geben oder nehmen); beim Laden bleibt sie frei
     var reihe = karte.querySelector('.pk-mehr > .pk-reihe'), paar = karte.querySelector('.pk-k-paar'), pfeil = karte.querySelector('.pk-pfeil');
     // Am Handy ist der kleine Pfeil „anderes Gerät“ an der Ecke der Kachel zu klein zum Tippen: dort steht er als Feld in dieser Zeile
-    if (pfeil && paar && reihe) { var ort = breit < 600 ? reihe : paar; if (pfeil.parentNode !== ort) ort.appendChild(pfeil); }
-    if (reihe && reihe.children.length) reihe.hidden = !Array.prototype.some.call(reihe.children, function (e) { return !e.hidden; });
+    if (pfeil && paar && reihe) { var ort = schmal ? reihe : paar; if (pfeil.parentNode !== ort) ort.appendChild(pfeil); }
+    if (reihe && reihe.querySelector(':scope > :not(.pk-weiter)')) reihe.hidden = !Array.prototype.some.call(reihe.children, function (e) { return !e.hidden && e.className !== 'pk-weiter'; });
+    if (reihe) wischen(reihe);
     if (!raster) return;
     n = Array.prototype.filter.call(raster.children, function (e) { return !e.hidden; }).length; raster.hidden = !n;
     je = breit < 600 ? Math.min(5, n) : n;
     for (var reihen = 2; breit >= 600 && je > 1 && (raster.clientWidth - 28 + 8) / je - 8 < 66; reihen++) je = Math.ceil(n / reihen);
     raster.style.setProperty('--pk-je', Math.max(1, je));
   }
+  /**
+   * Am Handy steht das Offene in einer Zeile zum Wischen (core.css, .handy). Geht es rechts weiter, liegt am Rand ein Pfeil über der angeschnittenen Marke; er schiebt weiter.
+   * Tastatur und Vorleseprogramm erreichen jede Marke ohne ihn, deshalb ist er für sie nicht da.
+   */
+  function wischen(reihe) {
+    var k = reihe.querySelector(':scope > .pk-weiter'), karte = reihe.closest('.patient-karte');
+    if (!reihe.children.length || !karte.matches('.handy:not(.knapp)')) { if (k) k.remove(); return; }
+    if (!k) {
+      k = el('button', 'pk-weiter'); k.type = 'button'; k.tabIndex = -1; k.setAttribute('aria-hidden', 'true'); k.title = 'Weiteres zeigen'; k.appendChild(P.symbol('weiter'));
+      k.addEventListener('click', function () { reihe.scrollBy({ left: reihe.clientWidth * .7, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
+      reihe.appendChild(k);
+      if (!reihe.phWischt) { reihe.phWischt = true; reihe.addEventListener('scroll', function () { rand(reihe); }, { passive: true });
+        // Der Browser schiebt eine angeschnittene Marke beim Weiterspringen mit der Tabulatortaste nicht von selbst ganz ins Bild
+        reihe.addEventListener('focusin', function (e) { if (e.target !== reihe) e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }); }
+    }
+    rand(reihe);
+  }
+  function rand(reihe) { reihe.classList.toggle('mehr-rechts', reihe.scrollWidth - reihe.clientWidth - reihe.scrollLeft > 6); }
   var breite = window.ResizeObserver ? new ResizeObserver(function (alle) { alle.forEach(function (e) { if (e.target.phKarte && e.target.phBreite !== e.target.clientWidth) platzieren(e.target); }); }) : null;
 
   // Feste Reihenfolge der Kacheln, in jedem Modul gleich: zuerst Handlungen (weiß), dann Abfragen (farbig mit Zeichen). Jeder Teil setzt und ersetzt nur seine eigene.
@@ -4472,11 +4500,18 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     });
     reihe.appendChild(liste);
   }
-  /** Notizzettel des Patienten gelb in der obersten Zeile: der neueste ganz, weitere als Zahl; ein Klick führt zur Übersicht. */
-  function notizTeil(karte, stand) {
+  /** Notizzettel des Patienten gelb in der obersten Zeile: der neueste, weitere als Zahl. Am PC führt ein Klick zur Übersicht, am Handy klappt er den ganzen Text auf. */
+  function notizTeil(karte, stand, box) {
     var v = stand.verzeichnis, n = (v && v.notizen) || [];
     if (!n.length) return;
-    var a = el('a', 'pk-notiz'); a.href = v.uebersicht; a.title = n.map(function (x) { return x.text + ' (' + x.wer + ', ' + x.wann + ')'; }).join('\n');
+    var a = el(amHandy(karte) ? 'button' : 'a', 'pk-notiz'); a.title = n.map(function (x) { return x.text + ' (' + x.wer + ', ' + x.wann + ')'; }).join('\n');
+    if (a.tagName === 'A') a.href = v.uebersicht;
+    else {
+      var feld = el('ul', 'pk-feld pk-notizen'), li = el('li'), l = el('a', '', 'Übersicht des Patienten'); a.type = 'button'; feld.hidden = true; feld.setAttribute('aria-label', 'Notizen');
+      n.forEach(function (x) { var z = el('li'); z.appendChild(el('strong', '', x.text)); z.appendChild(el('span', '', x.wer + ', ' + x.wann)); feld.appendChild(z); });
+      if (v.uebersicht) { l.href = v.uebersicht; li.appendChild(l); feld.appendChild(li); }
+      feldRein(box, feld); klappen(karte, a, feld, box);
+    }
     a.appendChild(P.symbol('notiz')); a.appendChild(el('span', '', n[0].text)); if (n.length > 1) a.appendChild(el('small', '', '+ ' + (n.length - 1)));
     karte.insertBefore(a, karte.querySelector(':scope > .pk-tabs, :scope > .pk-knoepfe, :scope > .pk-mehr'));
   }
@@ -4842,7 +4877,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     reihe.appendChild(besuchTeil(karte, k, stand));
     kontaktTeil(karte, k, stand, box);
     reihe.appendChild(recallTeil(karte, k, stand));
-    if (hat('notiz')) notizTeil(karte, stand);
+    if (hat('notiz')) notizTeil(karte, stand, box);
     if (hat('uebersicht') && stand.verzeichnis && stand.verzeichnis.uebersicht) kachel(karte, 'uebersicht', 'verlauf', 'Übersicht', 'Übersicht des Patienten', { href: stand.verzeichnis.uebersicht }).title = 'Übersicht des Patienten: Offenes, Zuletzt, Notizen';
     if (stand.verzeichnis && stand.verzeichnis.recall) kachel(karte, 'erinnern', 'glocke', 'Erinnern', 'Erinnern: für eine Erinnerung vormerken (Recall)', { href: stand.verzeichnis.recall });
     stand.module.forEach(function (x) {
