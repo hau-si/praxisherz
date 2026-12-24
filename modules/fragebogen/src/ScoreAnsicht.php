@@ -37,7 +37,8 @@ final class ScoreAnsicht {
     /** Seite „Scores“: Mappe des Patienten. */
     public static function seite(\PraxisherzModul $k, string $meldung, array $q): string {
         $scores = Scores::alle(true);
-        $o = Ansicht::kopfzeile('/scores', 0, 'Scores') . $meldung;
+        $geri = ($q['geri'] ?? '') === '1';
+        $o = Ansicht::kopfzeile('/scores', 0, $geri ? Geri::TITEL : 'Scores') . $meldung;
         // Das Geri-Assessment steht immer in der Liste; ist sonst kein Score eingeschaltet, sagt sie das.
         $leer = $scores ? '' : 'Noch kein anderer Score eingeschaltet. Die mitgelieferten Scores sind zunächst alle ausgeschaltet: Bitte prüfen und unter Vorlagen → Scores einschalten. Eigene legen Sie dort an oder übernehmen sie als Datei von Kolleginnen und Kollegen'
             . (Ansicht::$r['vorlagen'] ? '.' : ' (Recht „Fragebögen und Scores anlegen“).');
@@ -47,12 +48,12 @@ final class ScoreAnsicht {
                 'verfasser' => $s['daten']['verfasser'], 'felder' => $s['daten']['felder'], 'braucht' => self::braucht($s['daten'])];
         }
         $e = Scores::einstellungen();
-        $daten = ['geri' => Geri::beschreibung(), 'geri_offen' => ($q['geri'] ?? '') === '1', 'rueck' => $k->rueckSekunden(), 'scores' => $liste, 'favoriten' => Scores::favoriten($k->benutzer()), 'angaben' => self::angabenListe(), 'tage' => $e['angaben_tage'], 'loeschen' => Ansicht::$r['loeschen'],
+        $daten = ['geri' => Geri::beschreibung(Geri::drucker($k) !== ''), 'geri_offen' => $geri, 'rueck' => $k->rueckSekunden(), 'scores' => $liste, 'favoriten' => Scores::favoriten($k->benutzer()), 'angaben' => self::angabenListe(), 'tage' => $e['angaben_tage'], 'loeschen' => Ansicht::$r['loeschen'],
             'offen' => (int)($q['id'] ?? 0), 'wer' => $k->name() !== '' ? $k->name() : $k->benutzer(), 'ohneAkte' => $ohne = $k->ohneAufrufBereit() || \PraxisherzGdt::an($k), 'nachlauf' => $ohne ? Start::NACHLAUF : 0];
         return $o . '<script type="application/json" id="sc-daten">' . self::json($daten) . '</script>'
             // Raster wie in allen Modulen mit Patient: links die Liste (Scores), rechts oben die Patientenkarte, darunter die Arbeitsfläche.
             // Listenspalte wie in allen Modulen (Bauteil vg-spalte): Kopf, Suche, Blasen, Liste.
-            . '<div class="sc-zw"><aside class="vg-spalte sc-spalte" id="sc-liste-karte"><div class="vg-kopf"><h2>Scores</h2></div>'
+            . '<div class="sc-zw' . ($geri ? ' geri-auf' : '') . '"><aside class="vg-spalte sc-spalte" id="sc-liste-karte"><div class="vg-kopf"><h2>Scores</h2></div>'
             . '<div class="vg-liste sc-fest" id="sc-geri-zeile"></div><div class="sc-fest" id="sc-liegen" hidden></div>'
             . ($scores ? '<input type="search" id="sc-suche" placeholder="Score suchen" title="Name, Stichwort oder Fachgebiet" aria-label="Score suchen" autocomplete="off">'
                 . '<div class="vg-chips" id="sc-chips" role="group" aria-label="Scores filtern"></div>'

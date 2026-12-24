@@ -182,6 +182,9 @@
     var filter = {text: '', kat: favoriten.length ? '#fav' : ''};
     var lauf = 0, rechenLauf = 0;
     var geriAn = D.geri_offen;        // Geri-Assessment offen (geri.js), fester Eintrag über der Liste
+    var kopfTitel = document.querySelector('.seitenkopf h1'), alleScores = el('button', 'link sc-alle', '‹ Alle Scores');
+    alleScores.type = 'button'; alleScores.addEventListener('click', function () { geriAn = false; geriZeichnen(); listeZeichnen(); });
+    if (kopfTitel) kopfTitel.after(alleScores);
     var geri = window.PraxisherzGeri(document.getElementById('sc-geri'), {D: D.geri, el: el, knopf: knopf, ib: ib, tag: tag, tagDe: tagDe, api: api, patientRef: patientRef, stand: function () { return stand; },
       uebernehmen: uebernehmen, laden: laden, meldung: meldung, rueck: D.rueck, basis: basis, csrf: csrf, zu: function () { geriAn = false; geriZeichnen(); listeZeichnen(); }, auf: geriOeffnen});
 
@@ -403,6 +406,7 @@
       if (letzter) { var m = el('span', 'vg-marken'); m.appendChild(tag('zuletzt ' + tagDe(letzter.zeit))); t.appendChild(m); }
       b.appendChild(t); b.addEventListener('click', function () { geriOeffnen(); }); zeile.appendChild(b); ziel.appendChild(zeile);
       document.querySelector('.sc-zw').classList.toggle('geri-auf', geriAn);
+      if (kopfTitel) kopfTitel.textContent = geriAn ? D.geri.titel : 'Scores';
       if (geriAn) { geri.zeigen(eingaben); history.replaceState(null, '', location.pathname + '?geri=1'); }
       else { geri.schliessen(); if (/[?&]geri=1/.test(location.search)) history.replaceState(null, '', location.pathname); }
     }

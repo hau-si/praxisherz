@@ -603,11 +603,11 @@ class PatientUebersicht(unittest.TestCase):
             self.assertLessEqual(knopf.bounding_box()['x'] + knopf.bounding_box()['width'], breite)
             knopf.click()
             pg.wait_for_url('**/fragebogen/scores?geri=1')
-            pg.locator('.ge-ziffer-kopf').wait_for()
+            pg.locator('.ge-ziffer .ge-regeln').wait_for()
             self.assertIn('Mustermann, Max', pg.locator('main').inner_text())
-            self.assertIn('nicht möglich', pg.locator('.ge-ziffer-kopf').inner_text())     # 56 Jahre
+            self.assertIn('nicht möglich', pg.locator('.ge-ziffer summary').inner_text())     # 56 Jahre
             pg.locator('.pk-weg').first.click()
-            pg.locator('.ge-ziffer-kopf').wait_for(state='detached')
+            pg.locator('.ge-ziffer').wait_for(state='detached')
             self.assertEqual(self.fehler, [])
             pg.close()
 

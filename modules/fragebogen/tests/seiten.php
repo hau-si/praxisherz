@@ -462,10 +462,20 @@ check(str_contains($o, 'Noch kein anderer Score') && !str_contains($o, 'href="/f
 // Geri-Assessment: ohne eingeschalteten Score da, mit ?geri=1 gleich offen; speichern, ablegen, zurücknehmen nur mit Recht und passendem Patienten
 $gd = static fn(string $o): array => (array)json_decode((string)(preg_match('~id="sc-daten">(.*?)</script>~s', $o, $m) ? $m[1] : ''), true);
 check(str_contains($o, 'id="sc-geri-zeile"') && str_contains($o, 'geri.js') && $gd($o)['geri_offen'] === false && $gd($o)['rueck'] === 10 && $gd($o)['geri']['titel'] === 'Geri-Assessment' && count($gd($o)['geri']['alltag']) === 10, 'Geri-Assessment immer in der Liste');
-check($gd(aufruf($dir, '/fragebogen/scores?geri=1', 'scores'))['geri_offen'] === true, 'mit einem Klick offen');
+$gs = aufruf($dir, '/fragebogen/scores?geri=1', 'scores');
+check($gd($gs)['geri_offen'] === true && str_contains($gs, '<h1>Geri-Assessment</h1>') && str_contains($gs, '<div class="sc-zw geri-auf">') && $gd($gs)['geri']['drucker'] === false && !str_contains($gs, ' style="'), 'mit einem Klick offen, Liste der Scores schon beim Laden weg');
 $go = ['name' => 'Otto Beispiel', 'geburtsdatum' => '1938-03-03'];
 $ga = ['alltag' => array_fill_keys(array_column($gd($o)['geri']['alltag'], 'id'), 0), 'tug' => 12.5, 'stuerze' => 0, 'uhr' => 2, 'neu' => ['tug', 'stuerze', 'uhr']];
 check(str_contains($api(['aktion' => 'geri-speichern', 'patient' => $go, 'fuer' => $go, 'zuletzt' => 0, 'antworten' => $ga], 'einladen,lesen'), '#CODE=403'), 'Geri-Assessment nur mit Recht');
+// Vorlage für den Uhrentest: nur mit Recht, nur per Formular mit CSRF-Marke, Patient nie aus der Adresse
+$uhr = static fn(array $d, string $rechte = 'scores', string $marke = CSRF, string $q = ''): string => aufruf($dir, '/fragebogen/scores/uhrentest.pdf' . $q, $rechte, 'mitarbeiter', ['praxisherz-csrf' => $marke, 'auftrag' => (string)json_encode($d)]);
+$o = $uhr(['patient' => $go, 'fuer' => $go]);
+check(str_starts_with($o, '%PDF-') && str_contains($o, '#CODE=200') && str_contains($o, '(Otto Beispiel)') && str_contains($o, '03.03.1938') && !str_contains($o, 'Seite 1') && !str_contains($o, 'Praxis Dr'), 'Vorlage als PDF');
+check(str_contains($uhr(['patient' => $go, 'fuer' => $go], 'einladen,lesen,vorlagen'), '#CODE=403') && str_contains($uhr(['patient' => $go, 'fuer' => $go], 'scores', 'falsch'), '#CODE=403'), 'Vorlage nur mit Recht und Marke');
+$adresse = '?name=Otto%20Beispiel&geburtsdatum=1938-03-03&auftrag=' . rawurlencode((string)json_encode(['patient' => $go]));
+check(str_contains(aufruf($dir, '/fragebogen/scores/uhrentest.pdf' . $adresse, 'scores'), '#CODE=405') && str_contains($uhr([], 'scores', CSRF, $adresse), '#CODE=422'), 'Patient nie aus der Adresse');
+check(str_contains($uhr(['patient' => $go, 'fuer' => ['name' => 'Max Mustermann', 'geburtsdatum' => '1938-03-03']]), 'Patient hat inzwischen gewechselt') && str_contains($uhr(['patient' => ['kontext' => 'gibt-es-nicht'], 'fuer' => $go]), '#CODE=422'), 'Vorlage nie für den falschen Patienten');
+check(str_contains($api(['aktion' => 'geri-vorlage', 'patient' => $go, 'fuer' => $go]), 'kein Praxisdrucker') && str_contains($api(['aktion' => 'geri-vorlage', 'patient' => $go], 'lesen'), '#CODE=403'), 'Drucken ohne Drucker: klare Meldung');
 check(str_contains($api(['aktion' => 'geri-speichern', 'patient' => $go, 'fuer' => ['name' => 'Max Mustermann', 'geburtsdatum' => '1938-03-03'], 'zuletzt' => 0, 'antworten' => $ga]), 'Patient hat inzwischen gewechselt'), 'Patient der Seite passt nicht: nichts gespeichert');
 $gj = $js($api(['aktion' => 'geri-speichern', 'patient' => $go, 'fuer' => $go, 'zuletzt' => 0, 'antworten' => $ga]));
 check($gj['id'] > 0 && count($gj['verlauf']) === 1 && $gj['verlauf'][0]['abgelegt'] === 0 && $gj['geri']['heute']['id'] === $gj['id'], 'gespeichert, nicht abgelegt');

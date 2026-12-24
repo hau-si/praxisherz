@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace PraxisherzFragebogen;
 
 /**
- * Geri-Assessment (Entwurf A am PC, C am Handy; Wahl des Nutzers 24.12.2026): Barthel-Index, Timed Up & Go mit Stürzen seit dem letzten Mal und Uhrentest nach
+ * Geri-Assessment auf einer Seite (vom Nutzer freigegebener Entwurf, 24.12.2026): Barthel-Index in den Spalten geht | mit Hilfe | geht nicht, Timed Up & Go mit Stürzen seit dem letzten Mal und Uhrentest nach
  * Shulman in einem Test. Fester Eintrag der Seite Scores, immer nutzbar. Punkte und Antworttexte kommen aus den mitgelieferten Scores (scores/barthel-index.json,
  * scores/uhrentest-shulman.json), gespeichert wird in der Score-Mappe (score_ergebnisse mit score_id = ID, verschlüsselt); Verlauf, Löschen und Akteneintrag laufen dort.
  * Vorgabe des Nutzers vom 24.12.2026: Alles vom letzten Mal ist vorbelegt, auch die Messungen; ein Klick bestätigt es für heute. Was nur bestätigt und was
@@ -14,23 +14,27 @@ final class Geri {
     /** Kennung in score_ergebnisse (echte Scores beginnen bei 1). */
     public const ID = 0;
     public const TITEL = 'Geri-Assessment';
-    /** Kennung im Barthel-Index → [Titel am PC, Titel am Handy, Antworten am PC, Antworten am Handy], Reihenfolge der Antworten wie im Score. */
+    /** Kennung im Barthel-Index → [Titel in der Akte, Titel auf der Seite, Antworten in der Akte, Kurzform auf der Seite], Reihenfolge der Antworten wie im Score. */
     public const ALLTAG = [
-        'essen' => ['Essen', 'Essen', ['selbständig', 'braucht Hilfe', 'unselbständig'], ['allein', 'Hilfe', 'nein']],
-        'umsetzen' => ['Umsetzen Bett – Stuhl', 'Umsetzen', ['selbständig', 'geringe Hilfe', 'erhebliche Hilfe', 'nein'], ['allein', 'wenig', 'viel', 'nein']],
-        'waschen' => ['Waschen', 'Waschen', ['selbständig', 'braucht Hilfe'], ['allein', 'Hilfe']],
-        'toilette' => ['Toilette', 'Toilette', ['selbständig', 'etwas Hilfe', 'unselbständig'], ['allein', 'etwas', 'nein']],
-        'baden' => ['Baden, Duschen', 'Baden', ['selbständig', 'braucht Hilfe'], ['allein', 'Hilfe']],
-        'gehen' => ['Gehen', 'Gehen', ['50 m allein', 'mit Hilfe, Wagen', 'Rollstuhl', 'nein'], ['50 m', 'Hilfe', 'Rollst.', 'nein']],
-        'treppe' => ['Treppe', 'Treppe', ['selbständig', 'mit Hilfe', 'nein'], ['allein', 'Hilfe', 'nein']],
-        'kleiden' => ['Kleiden', 'Kleiden', ['selbständig', 'braucht Hilfe', 'unselbständig'], ['allein', 'Hilfe', 'nein']],
-        'stuhl' => ['Stuhl', 'Stuhl', ['kontinent', 'gelegentlich', 'inkontinent'], ['kontinent', 'gelegentl.', 'inkont.']],
-        'harn' => ['Harn', 'Harn', ['kontinent', 'gelegentlich', 'inkontinent'], ['kontinent', 'gelegentl.', 'inkont.']],
+        'essen' => ['Essen', 'Essen', ['selbständig', 'braucht Hilfe', 'unselbständig'], ['selbständig', 'braucht Hilfe', 'unselbständig']],
+        'umsetzen' => ['Umsetzen Bett – Stuhl', 'Bett – Stuhl', ['selbständig', 'geringe Hilfe', 'erhebliche Hilfe', 'nein'], ['selbständig', 'wenig Hilfe', 'viel Hilfe', 'nicht möglich']],
+        'waschen' => ['Waschen', 'Waschen', ['selbständig', 'braucht Hilfe'], ['selbständig', 'braucht Hilfe']],
+        'toilette' => ['Toilette', 'Toilette', ['selbständig', 'etwas Hilfe', 'unselbständig'], ['selbständig', 'etwas Hilfe', 'unselbständig']],
+        'baden' => ['Baden, Duschen', 'Baden, Duschen', ['selbständig', 'braucht Hilfe'], ['selbständig', 'braucht Hilfe']],
+        'gehen' => ['Gehen', 'Gehen', ['50 m allein', 'mit Hilfe, Wagen', 'Rollstuhl', 'nein'], ['50 m allein', 'mit Hilfe', 'Rollstuhl', 'nicht möglich']],
+        'treppe' => ['Treppe', 'Treppe', ['selbständig', 'mit Hilfe', 'nein'], ['selbständig', 'mit Hilfe', 'nicht möglich']],
+        'kleiden' => ['Kleiden', 'Kleiden', ['selbständig', 'braucht Hilfe', 'unselbständig'], ['selbständig', 'braucht Hilfe', 'unselbständig']],
+        'stuhl' => ['Stuhl', 'Stuhl', ['kontinent', 'gelegentlich', 'inkontinent'], ['kontinent', 'gelegentlich', 'inkontinent']],
+        'harn' => ['Harn', 'Harn', ['kontinent', 'gelegentlich', 'inkontinent'], ['kontinent', 'gelegentlich', 'inkontinent']],
     ];
-    public const STUERZE = ['keiner', '1', '2 oder mehr'];
+    /** Reihenfolge und Zwischenüberschriften auf der Seite. */
+    public const GRUPPEN = ['Körperpflege und Essen' => ['essen', 'waschen', 'baden', 'kleiden', 'toilette'], 'Bewegung' => ['umsetzen', 'gehen', 'treppe'], 'Blase und Darm' => ['stuhl', 'harn']];
+    /** Spalten der Antworten; die Farbe folgt der Spalte, nie den Punkten (Baden mit Hilfe hat 0 Punkte und ist trotzdem „mit Hilfe“). */
+    public const SPALTEN = ['geht', 'mit Hilfe', 'geht nicht'];
+    public const STUERZE = ['keine', '1', '2 oder mehr'];
     /** Messungen: Kennung → [Titel, Vorschläge für den Grund, wenn sie nicht möglich ist]. */
     public const MESSUNGEN = [
-        'tug' => ['Aufstehen und Gehen', ['bettlägerig', 'Rollstuhl', 'Sturzgefahr', 'möchte nicht']],
+        'tug' => ['Gehzeit', ['bettlägerig', 'Rollstuhl', 'Sturzgefahr', 'möchte nicht']],
         'stuerze' => ['Stürze', ['nicht bekannt', 'keine Auskunft möglich']],
         'uhr' => ['Uhrentest', ['sieht schlecht', 'kann nicht schreiben', 'versteht die Aufgabe nicht', 'möchte nicht']],
     ];
@@ -42,35 +46,94 @@ final class Geri {
     private const BARTHEL_STUFEN = [100 => 'keine oder geringe', 80 => 'leichte', 60 => 'mittlere', 40 => 'mittelschwere', 20 => 'schwere', 0 => 'sehr schwere'];
     /** Timed Up & Go in ganzen Sekunden, Einordnung nach der Anleitung der AGAST. */
     private const TUG_STUFEN = [30 => 'ausgeprägte Mobilitätseinschränkung', 20 => 'Mobilität eingeschränkt', 10 => 'weniger mobil, im Alltag nicht eingeschränkt', 0 => 'Mobilität nicht eingeschränkt'];
-    public const HINWEIS = 'Praxis prüft Grenzwerte. Einordnung des Barthel-Index nach ICD-10-GM U50, der Gehzeit nach der Anleitung der AGAST; für den Uhrentest steht nur der Wortlaut der Stufe. '
-        . 'Barthel: Es zählt, was der Patient im Alltag wirklich tut. Aufstehen und Gehen: vom Stuhl aufstehen, 3 m gehen, umdrehen, zurück, hinsetzen. Uhrentest: Ziffernblatt zeichnen, Zeiger auf 10 nach 11.';
-    public const QUELLEN = 'Mahoney und Barthel 1965; Podsiadlo und Richardson 1991; Shulman 1993';
+    /** Anleitung hinter dem „?“; Punkte, Grenzen und Stufen kommen dazu aus den Scores bzw. TUG_STUFEN (hilfe()). */
+    private const HILFE = [
+        'alltag' => ['titel' => 'Alltag (Barthel-Index)', 'satz' => 'Es zählt, was der Patient im Alltag wirklich tut, nicht, was er könnte.', 'hinweis' => 'Einordnung der Summe nach ICD-10-GM U50. Praxis prüft Grenzwerte.', 'quelle' => 'Mahoney und Barthel 1965'],
+        'tug' => ['titel' => 'Gehzeit (Timed Up & Go)', 'vorbereiten' => ['Stuhl mit Armlehnen, 3 Meter davor eine Linie am Boden', 'Gewohnte Schuhe, gewohnte Gehhilfe', 'Einmal zur Probe gehen lassen'],
+            'sagen' => 'Stehen Sie auf, gehen Sie in Ihrem normalen Tempo bis zur Linie, drehen Sie um, gehen Sie zurück und setzen Sie sich wieder.',
+            'messen' => 'Von „Los“ bis zum Hinsetzen. Nicht stützen, aber zur Sicherheit daneben gehen.', 'hinweis' => 'Einordnung nach der Anleitung der AGAST. Praxis prüft Grenzwerte.', 'quelle' => 'Podsiadlo und Richardson 1991'],
+        'uhr' => ['titel' => 'Uhrentest (Shulman)', 'sagen' => 'Das soll eine Uhr sein. Tragen Sie bitte alle Zahlen ein. Zeichnen Sie dann die Zeiger auf 10 nach 11.',
+            'bild' => 'So sieht 10 nach 11 richtig aus. Nicht zeigen, nicht helfen, keine Uhr im Blickfeld.', 'quelle' => 'Shulman 1993'],
+    ];
     /** Zur 03360 (EBM, Abschnitt 3.2.4), nur zum Nachlesen. */
     public const REGELN = ['Nur mit persönlichem Arzt-Patienten-Kontakt, nicht beim Besuch allein durch MFA oder NäPa.', 'Dazu gehört ein ICD-Kode, der den geriatrischen Versorgungsbedarf belegt.',
-        'Nicht neben 03100, 03370 bis 03373, 30984, 37300, 37302, 37305, 37306, 37711 und 37800.', 'Nicht im selben Quartal wie 01613 und 03242.', 'Aufstehen und Gehen muss dafür heute gemessen sein; nur bestätigt reicht nicht.', 'Gezählt werden nur die hier gespeicherten Assessments, bei denen gemessen wurde.'];
+        'Nicht neben 03100, 03370 bis 03373, 30984, 37300, 37302, 37305, 37306, 37711 und 37800.', 'Nicht im selben Quartal wie 01613 und 03242.', 'Die Gehzeit muss dafür heute gemessen sein; nur bestätigt reicht nicht.', 'Gezählt werden nur die hier gespeicherten Assessments, bei denen gemessen wurde.'];
 
     /** @var array<string, list<array{text:string, punkte:int}>> */
     private static array $score = [];
 
+    private static function datei(string $datei): array { return json_decode((string)file_get_contents(dirname(__DIR__) . '/scores/' . $datei . '.json'), true)['scores'][0]; }
+
     /** Antworten eines Feldes aus dem mitgelieferten Score (Text und Punkte). @return list<array{text:string, punkte:int}> */
     private static function optionen(string $datei, string $feld): array {
         if (!isset(self::$score[$datei . '/' . $feld])) {
-            $d = json_decode((string)file_get_contents(dirname(__DIR__) . '/scores/' . $datei . '.json'), true);
-            foreach ($d['scores'][0]['felder'] as $f) self::$score[$datei . '/' . $f['id']] = array_map(static fn(array $o): array => ['text' => (string)$o['text'], 'punkte' => (int)$o['punkte']], $f['optionen']);
+            foreach (self::datei($datei)['felder'] as $f) self::$score[$datei . '/' . $f['id']] = array_map(static fn(array $o): array => ['text' => (string)$o['text'], 'punkte' => (int)$o['punkte']], $f['optionen']);
         }
         return self::$score[$datei . '/' . $feld];
     }
 
-    /** Beschreibung für die Seite (scores.js/geri.js). */
-    public static function beschreibung(): array {
+    /** Spalte einer Antwort: 0 = geht, 1 = mit Hilfe, 2 = geht nicht (gibt es nur bei mindestens drei Antworten). */
+    public static function spalte(string $id, int $n): int {
+        $letzte = count(self::ALLTAG[$id][2]) - 1;
+        return $n === 0 ? 0 : ($n === $letzte && $letzte > 1 ? 2 : 1);
+    }
+
+    /** Beschreibung für die Seite (scores.js/geri.js). $drucker = „Vorlage drucken“ geht gleich auf Papier (Praxisdrucker zugeordnet). */
+    public static function beschreibung(bool $drucker = false): array {
         $alltag = [];
-        foreach (self::ALLTAG as $id => [$titel, $kurz, $pc, $handy]) {
-            $o = [];
-            foreach (self::optionen('barthel-index', $id) as $n => $x) $o[] = ['text' => $pc[$n], 'kurz' => $handy[$n], 'genau' => $x['text'], 'punkte' => $x['punkte']];
-            $alltag[] = ['id' => $id, 'titel' => $titel, 'kurz' => $kurz, 'optionen' => $o];
+        foreach (self::GRUPPEN as $gruppe => $ids) {
+            foreach ($ids as $id) {
+                $o = [];
+                foreach (self::optionen('barthel-index', $id) as $n => $x) $o[] = ['text' => self::ALLTAG[$id][3][$n], 'genau' => $x['text'], 'punkte' => $x['punkte'], 'spalte' => self::spalte($id, $n)];
+                $alltag[] = ['id' => $id, 'gruppe' => $gruppe, 'titel' => self::ALLTAG[$id][1], 'optionen' => $o];
+            }
         }
-        return ['titel' => self::TITEL, 'alltag' => $alltag, 'stuerze' => self::STUERZE, 'uhr' => array_column(self::optionen('uhrentest-shulman', 'uhr'), 'text'), 'gruende' => array_map(static fn(array $m): array => $m[1], self::MESSUNGEN),
-            'haken' => self::HAKEN, 'hinweis' => self::HINWEIS, 'quellen' => self::QUELLEN, 'regeln' => self::REGELN];
+        return ['titel' => self::TITEL, 'alltag' => $alltag, 'spalten' => self::SPALTEN, 'stuerze' => self::STUERZE, 'uhr' => array_column(self::optionen('uhrentest-shulman', 'uhr'), 'text'),
+            'gruende' => array_map(static fn(array $m): array => $m[1], self::MESSUNGEN), 'haken' => self::HAKEN, 'regeln' => self::REGELN, 'hilfe' => self::hilfe(), 'drucker' => $drucker];
+    }
+
+    /** Anleitungen hinter dem „?“ samt Bewertung: Zeilen [Wert, Wortlaut]; Alltag mit der Frage und allen Antworten im vollen Wortlaut. */
+    public static function hilfe(): array {
+        $o = self::HILFE;
+        foreach (self::GRUPPEN as $ids) foreach ($ids as $id) $o['alltag']['antworten'][] = ['titel' => self::ALLTAG[$id][1], 'optionen' => self::optionen('barthel-index', $id)];
+        $bis = null;
+        foreach (self::BARTHEL_STUFEN as $ab => $text) {      // Punkte gibt es nur in Fünferschritten
+            $o['alltag']['summe'][] = [$bis === null ? (string)$ab : $ab . ' bis ' . ($bis - 5), $text . ' Funktionseinschränkung'];
+            $bis = $ab;
+        }
+        $bis = null;
+        foreach (self::TUG_STUFEN as $ab => $text) {
+            $zeilen[] = [$ab === 0 ? 'unter ' . $bis . ' s' : ($bis === null ? 'ab ' . $ab . ' s' : $ab . ' bis ' . ($bis - 1) . ' s'), $text];
+            $bis = $ab;
+        }
+        $o['tug']['bewerten'] = array_reverse($zeilen);
+        foreach (self::optionen('uhrentest-shulman', 'uhr') as $x) $o['uhr']['bewerten'][] = [(string)$x['punkte'], self::uhrText($x['punkte'])];
+        $auffaellig = array_values(array_filter(self::datei('uhrentest-shulman')['ergebnisse'][0]['stufen'], static fn(array $s): bool => $s['art'] !== 'ok'))[0];
+        $o['uhr']['hinweis'] = 'Ab ' . $auffaellig['ab'] . ': ' . $auffaellig['text'] . '. Praxis prüft Grenzwerte.';
+        return $o;
+    }
+
+    private static function uhrText(int $n): string { return (string)preg_replace('/^\d – /u', '', self::optionen('uhrentest-shulman', 'uhr')[$n - 1]['text']); }
+
+    /** „Vorlage drucken“: Bürodrucker der Praxis ('' = keiner zugeordnet, dann öffnet sich das PDF). */
+    public static function drucker(\PraxisherzModul $k): string {
+        $d = $k->druckerRollen()['buero'];
+        return $d !== '' && in_array($d, array_column($k->drucker(), 'name'), true) ? $d : '';
+    }
+
+    /** Blatt für den Uhrentest (A4): Name, Geburtsdatum, heutiges Datum und ein leerer Kreis – keine Zahlen, keine Lösung, keine Bewertung. $fuer wie bei speichern(). */
+    public static function vorlage(array $p, array $fuer = [], ?int $jetzt = null): string {
+        if ($p['schluessel'] === '') throw new \InvalidArgumentException('Bitte zuerst den Patienten wählen (Name und Geburtsdatum).');
+        self::selber($p, $fuer, 'gedruckt');
+        // „Nachname, Vorname“ nur, wenn T2med beides getrennt liefert; sonst der Name wie eingetragen, statt „von der“ falsch zu trennen
+        $t2 = $p['kontext'] !== '' ? Start::patient($p['kontext'], $jetzt, Start::NACHLAUF) : null;
+        $name = implode(', ', array_filter([(string)($t2['nachname'] ?? ''), (string)($t2['vorname'] ?? '')], static fn(string $x): bool => $x !== ''));
+        return Pdf::uhrentest(($t2['nachname'] ?? '') !== '' ? $name : $p['name'], date('d.m.Y', (int)strtotime($p['geburtsdatum'])), date('d.m.Y', $jetzt ?? time()));
+    }
+
+    /** Die Seite zeigt noch diesen Patienten? */
+    private static function selber(array $p, array $fuer, string $was): void {
+        if ($fuer && (($fuer['name'] ?? '') !== $p['name'] || ($fuer['geburtsdatum'] ?? '') !== $p['geburtsdatum'])) throw new \InvalidArgumentException('Der Patient hat inzwischen gewechselt. Es ist nichts ' . $was . '. Bitte die Seite neu laden.');
     }
 
     /** Antworten des Browsers prüfen; Unbekanntes und Ungültiges fällt weg und bleibt damit offen. */
@@ -114,7 +177,7 @@ final class Geri {
 
     /**
      * Messungen, die heute nur bestätigt sind: Kennung → Tag, an dem der Wert zuletzt wirklich erhoben wurde. Nur bei gleichem Wert wie beim letzten Mal und wenn
-     * der Browser ihn nicht als heute eingegeben meldet. Stürze: „keiner“ ohne neue Angabe heißt „keine neuen Stürze seit dem letzten Mal“.
+     * der Browser ihn nicht als heute eingegeben meldet. Stürze: „keine“ ohne neue Angabe heißt „keine neuen Stürze seit dem letzten Mal“.
      * @return array<string, int>
      */
     private static function bestaetigt(array $a, ?array $letztes): array {
@@ -131,7 +194,7 @@ final class Geri {
 
     private static function zahl(float $w): string { return str_replace('.', ',', (string)round($w, 1)); }
 
-    /** Wert einer Messung als Text: „28 s“, „keiner“, „3“ oder „nicht möglich (Grund)“; '' = offen. */
+    /** Wert einer Messung als Text: „28 s“, „keine“, „3“ oder „nicht möglich (Grund)“; '' = offen. */
     private static function wertText(string $n, array $a): string {
         if (isset($a[$n . '_grund'])) return 'nicht möglich (' . $a[$n . '_grund'] . ')';
         if (!isset($a[$n])) return '';
@@ -188,26 +251,26 @@ final class Geri {
     /**
      * Karte „Ziffer“: Hinweis, ob 03360 (EBM) möglich ist. Es wird nie etwas abgerechnet. Gezählt werden nur die hier gespeicherten Assessments.
      * @param list<int> $tage Zeiten früherer Assessments mit eigener Messung (ohne heute)
-     * @return array{ziffer:string, stand:string, text:string} stand: ja | nein | offen | info
+     * @return array{ziffer:string, stand:string, kurz:string, text:string} stand: ja | nein | offen | info; kurz = für die eine Zeile, text = aufgeklappt
      */
     public static function ziffer(?int $alter, string $versicherung, array $a, array $tage, int $jetzt, bool $nurBestaetigt = false): array {
-        $o = static fn(string $stand, string $text, string $ziffer = '03360'): array => ['ziffer' => $ziffer, 'stand' => $stand, 'text' => $text];
-        if ($versicherung === 'privat') return $o('info', 'Privatpatient: keine EBM-Ziffer.', '');
-        if ($versicherung === 'hzv') return $o('info', 'HZV-Patient: 03240 bzw. 03360 je nach Vertrag. Alter und Häufigkeit stehen dort.', '03240 / 03360');
-        if ($alter === null) return $o('offen', 'Das Geburtsdatum fehlt.');
+        $o = static fn(string $stand, string $kurz, string $text, string $ziffer = '03360'): array => ['ziffer' => $ziffer, 'stand' => $stand, 'kurz' => $kurz, 'text' => $text];
+        if ($versicherung === 'privat') return $o('info', 'Privatpatient', 'Privatpatient: keine EBM-Ziffer.', '');
+        if ($versicherung === 'hzv') return $o('info', 'HZV, je nach Vertrag', 'HZV-Patient: 03240 bzw. 03360 je nach Vertrag. Alter und Häufigkeit stehen dort.', '03240 / 03360');
+        if ($alter === null) return $o('offen', 'Geburtsdatum fehlt', 'Das Geburtsdatum fehlt.');
         $q = self::quartal($jetzt);
         $vorher = array_values(array_unique(array_filter(array_map(self::quartal(...), $tage), static fn(int $x): bool => $x <= $q && $x > $q - 4)));
-        if (in_array($q, $vorher, true)) return $o('nein', 'In diesem Quartal gibt es schon ein Assessment (' . date('d.m.Y', max($tage)) . '). Einmal im Quartal.');
-        if (count($vorher) >= 2) return $o('nein', 'Schon zwei Assessments in den drei Quartalen davor. Höchstens zweimal in vier Quartalen.');
-        if ($alter < 70 && empty($a['diagnose'])) return $o('nein', 'Unter 70 nur mit Demenz- oder Parkinson-Diagnose (F00–F02, G30, G20.1, G20.2).');
-        if ($alter >= 70 && empty($a['pflegegrad']) && empty($a['syndrom']) && empty($a['diagnose'])) return $o('offen', 'Ab 70 nur mit Pflegegrad oder geriatrischem Syndrom. Bitte anhaken, was zutrifft.');
-        if ($versicherung === '') return $o('offen', 'Die Versicherung ist nicht bekannt. Bitte wählen.');
+        if (in_array($q, $vorher, true)) return $o('nein', 'schon in diesem Quartal', 'In diesem Quartal gibt es schon ein Assessment (' . date('d.m.Y', max($tage)) . '). Einmal im Quartal.');
+        if (count($vorher) >= 2) return $o('nein', 'schon 2 in vier Quartalen', 'Schon zwei Assessments in den drei Quartalen davor. Höchstens zweimal in vier Quartalen.');
+        if ($alter < 70 && empty($a['diagnose'])) return $o('nein', 'unter 70 ohne Diagnose', 'Unter 70 nur mit Demenz- oder Parkinson-Diagnose (F00–F02, G30, G20.1, G20.2).');
+        if ($alter >= 70 && empty($a['pflegegrad']) && empty($a['syndrom']) && empty($a['diagnose'])) return $o('offen', 'Pflegegrad oder Syndrom?', 'Ab 70 nur mit Pflegegrad oder geriatrischem Syndrom. Bitte anhaken, was zutrifft.');
+        if ($versicherung === '') return $o('offen', 'Wie versichert?', 'Die Versicherung ist nicht bekannt. Bitte wählen.');
         $offen = self::offen($a);
-        if (in_array('alltag', $offen, true) || in_array('mobil', $offen, true)) return $o('offen', 'Voraussetzungen erfüllt. Es fehlen noch Alltag oder Mobilität.');
-        if ($nurBestaetigt) return $o('offen', 'Voraussetzungen erfüllt, aber Aufstehen und Gehen ist nur bestätigt. Zur 03360 gehören der persönliche Arztkontakt und die heute durchgeführten Tests.');
-        if (isset($a['tug_grund'])) return $o('offen', 'Aufstehen und Gehen war nicht möglich. Ob die Mobilität damit beurteilt ist, entscheidet die Praxis.');
+        if (in_array('alltag', $offen, true) || in_array('mobil', $offen, true)) return $o('offen', 'Test noch nicht fertig', 'Voraussetzungen erfüllt. Es fehlen noch Alltag oder Mobilität.');
+        if ($nurBestaetigt) return $o('offen', 'Gehzeit nur bestätigt', 'Voraussetzungen erfüllt, aber die Gehzeit ist nur bestätigt. Zur 03360 gehören der persönliche Arztkontakt und die heute durchgeführten Tests.');
+        if (isset($a['tug_grund'])) return $o('offen', 'Gehzeit nicht möglich', 'Die Gehzeit war nicht möglich. Ob die Mobilität damit beurteilt ist, entscheidet die Praxis.');
         $warum = $alter >= 70 ? 'Ab 70, ' . (!empty($a['pflegegrad']) ? 'Pflegegrad vorhanden' : (!empty($a['syndrom']) ? 'geriatrisches Syndrom dokumentiert' : 'Diagnose vorhanden')) : 'Demenz- oder Parkinson-Diagnose';
-        return $o('ja', $warum . '. ' . ($vorher ? 'Heute das zweite in vier Quartalen.' : 'Heute das erste in vier Quartalen.') . ' Nur mit persönlichem Arztkontakt.');
+        return $o('ja', ($vorher ? '2.' : '1.') . ' Mal in vier Quartalen', $warum . '. ' . ($vorher ? 'Heute das zweite in vier Quartalen.' : 'Heute das erste in vier Quartalen.') . ' Nur mit persönlichem Arztkontakt.');
     }
 
     /**
@@ -226,14 +289,14 @@ final class Geri {
             return ['name' => $name, 'vorher' => $vorher, 'heute' => $heute, 'diff' => $d, 'schlechter' => $d !== '' && ($diff > 0) !== $mehrIstBesser];
         };
         $diff = static fn(string $n): ?float => isset($a[$n], $alt[$n]) ? (float)$a[$n] - (float)$alt[$n] : null;
-        $zeilen = [$zeile('Alltag (Barthel)', $bAlt === null ? '' : (string)$bAlt, $b === null ? '' : (string)$b, $b !== null && $bAlt !== null ? (float)($b - $bAlt) : null, true),
-            $zeile('Aufstehen, Gehen', self::wertText('tug', $alt), self::wertText('tug', $a), $diff('tug'), false),
+        $zeilen = [$zeile('Alltag', $bAlt === null ? '' : (string)$bAlt, $b === null ? '' : (string)$b, $b !== null && $bAlt !== null ? (float)($b - $bAlt) : null, true),
+            $zeile('Gehzeit', self::wertText('tug', $alt), self::wertText('tug', $a), $diff('tug'), false),
             ['diff' => ''] + $zeile('Stürze', self::wertText('stuerze', $alt), self::wertText('stuerze', $a), $diff('stuerze'), false),
             $zeile('Uhrentest', self::wertText('uhr', $alt), self::wertText('uhr', $a), $diff('uhr'), false)];
         $stufen = [$b === null ? '' : self::stufe(self::BARTHEL_STUFEN, $b) . ' Funktionseinschränkung', isset($a['tug']) ? self::stufe(self::TUG_STUFEN, floor($a['tug'])) : '', '',
-            isset($a['uhr']) ? (string)preg_replace('/^\d – /u', '', self::optionen('uhrentest-shulman', 'uhr')[$a['uhr'] - 1]['text']) : ''];
+            isset($a['uhr']) ? self::uhrText($a['uhr']) : ''];
         foreach (['', 'tug', 'stuerze', 'uhr'] as $i => $n) $zeilen[$i] += ['stufe' => $stufen[$i], 'von' => isset($von[$n]) ? date('d.m.Y', $von[$n]) : ''];
-        // Gezählt für die Ziffer wird nur, wo Aufstehen und Gehen wirklich gemessen (oder heute als nicht möglich beurteilt) wurde
+        // Gezählt für die Ziffer wird nur, wo die Gehzeit wirklich gemessen (oder heute als nicht möglich beurteilt) wurde
         $tage = array_column(array_filter($frueher, static fn(array $z): bool => !isset($z['antworten']['von']['tug'])), 'zeit');
         $o = ['offen' => self::offen($a), 'barthel' => $b, 'zeilen' => $zeilen, 'text' => '', 'kurz' => '', 'seit' => $seit, 'von' => $von, 'gleich' => false,
             'ziffer' => self::ziffer($p['alter'], self::versicherung($p) ?: ($a['versicherung'] ?? ''), $a, $tage, $jetzt, isset($von['tug']))];
@@ -279,7 +342,7 @@ final class Geri {
     public static function speichern(\PraxisherzModul $k, array $p, array $roh, string $wer, int $zuletzt = 0, array $fuer = [], ?int $jetzt = null, bool $akte = false): int {
         $jetzt ??= time();
         if ($p['schluessel'] === '') throw new \InvalidArgumentException('Zum Speichern bitte zuerst den Patienten wählen (Name und Geburtsdatum).');
-        if ($fuer && (($fuer['name'] ?? '') !== $p['name'] || ($fuer['geburtsdatum'] ?? '') !== $p['geburtsdatum'])) throw new \InvalidArgumentException('Der Patient hat inzwischen gewechselt. Es ist nichts gespeichert. Bitte die Seite neu laden.');
+        self::selber($p, $fuer, 'gespeichert');
         if (($fuer['tag'] ?? date('Y-m-d', $jetzt)) !== date('Y-m-d', $jetzt)) throw new \InvalidArgumentException('Die Seite ist noch von gestern. Es ist nichts gespeichert. Bitte die Seite neu laden.');
         return Mappe::gesperrt($p, static function () use ($k, $p, $roh, $wer, $zuletzt, $jetzt, $akte): int {
             $a = self::pruefen($roh);

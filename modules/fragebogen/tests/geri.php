@@ -6,7 +6,7 @@ function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER
 $repo = dirname(__DIR__, 3);
 require $repo . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzFragebogen\{Fhir, Geri, Mappe, Scores, Speicher, Start};
+use PraxisherzFragebogen\{Fhir, Geri, Mappe, Pdf, Scores, Speicher, Start};
 
 $dir = sys_get_temp_dir() . '/fragebogen-geri-' . bin2hex(random_bytes(4));
 foreach (['daten', 'schluessel', 'verbindungen', 'patienten', 'gdt-erg'] as $d) mkdir("$dir/$d", 0700, true);
@@ -62,7 +62,7 @@ $aufruf('c1', $t1);
 $p = Mappe::patient(['kontext' => 'c1'], $t1);
 $s = $stand($p, $t1);
 check($s['zuletzt']['id'] === $id0 && $s['zuletzt']['barthel'] === 85 && $s['vor']['tug'] == 14 && $s['vor']['uhr'] === 3 && $s['vor']['alltag'] == $erste['alltag'], 'alles vorbelegt, auch die Messungen');
-check($s['vor']['stuerze'] === 0 && $s['zuletzt']['antworten']['stuerze'] === 1 && !isset($s['vor']['neu']), 'Stürze: vorbelegt „keiner seit dem letzten Mal“, die alte Zahl nur zum Ansehen');
+check($s['vor']['stuerze'] === 0 && $s['zuletzt']['antworten']['stuerze'] === 1 && !isset($s['vor']['neu']), 'Stürze: vorbelegt „keine seit dem letzten Mal“, die alte Zahl nur zum Ansehen');
 check(count(Mappe::verlauf($k, $p)) === 1, 'ohne Klick ist nichts von heute gespeichert');
 $fhir->anfragen = [];
 $id1 = Geri::speichern($k, $p, $s['vor'], 'Carla', $id0, ['name' => 'Max Mustermann', 'geburtsdatum' => '1945-06-15'], $t1);
@@ -166,5 +166,77 @@ check($zi(80, 'gesetzlich', $erste, [mktime(9, 0, 0, 10, 1, 2027)]) === 'nein' &
 check($zi(80, 'hzv', $erste) === 'info' && $zi(80, 'privat', $erste) === 'info' && $zi(null, 'gesetzlich', $erste) === 'offen', 'HZV und privat nur Hinweis');
 $r = Geri::rechnen(Mappe::patient(['kontext' => 'c2'], $t2), Geri::pruefen($stand($p, $t2)['zuletzt']['antworten'] + ['versicherung' => 'gesetzlich']), Mappe::verlauf($k, $p), $t2);
 check(str_contains(implode(' ', Geri::REGELN), 'persönlichem Arzt-Patienten-Kontakt') && $r['ziffer']['ziffer'] === '03360', 'Hinweis auf Arztkontakt');
+
+// ---- Seite: Spalten, Anleitungen, Vorlage für den Uhrentest ---------------------------------------------------------------------
+$b = Geri::beschreibung();
+$datei = static fn(string $n): array => json_decode((string)file_get_contents(dirname(__DIR__) . "/scores/$n.json"), true)['scores'][0];
+$felder = array_column($datei('barthel-index')['felder'], null, 'id');
+$ids = array_column($b['alltag'], 'id');
+sort($ids); $alle = array_keys(Geri::ALLTAG); sort($alle);
+check($ids === $alle && array_values(array_unique(array_column($b['alltag'], 'gruppe'))) === array_keys(Geri::GRUPPEN), 'alle zehn Fragen genau einmal, nach Gruppen geordnet');
+foreach ($b['alltag'] as $f) {
+    foreach ($f['optionen'] as $n => $o) check($o['punkte'] === $felder[$f['id']]['optionen'][$n]['punkte'] && $o['genau'] === $felder[$f['id']]['optionen'][$n]['text'], "{$f['id']} $n: Punkte und voller Wortlaut aus dem Score");
+    $sp = array_column($f['optionen'], 'spalte');
+    check($sp === (['umsetzen' => [0, 1, 1, 2], 'gehen' => [0, 1, 1, 2], 'waschen' => [0, 1], 'baden' => [0, 1]][$f['id']] ?? [0, 1, 2]), "{$f['id']}: Spalte nach der Bedeutung");
+}
+$baden = array_column($b['alltag'], null, 'id')['baden']['optionen'][1];
+check($baden['punkte'] === 0 && $baden['spalte'] === 1, 'Baden mit Hilfe: 0 Punkte, trotzdem „mit Hilfe“');
+$h = Geri::hilfe();
+$stufen = (new ReflectionClassConstant(Geri::class, 'TUG_STUFEN'))->getValue();
+$grenzen = $h['tug']['bewerten'];
+check(count($grenzen) === count($stufen) && array_reverse(array_column($grenzen, 1)) === array_values($stufen), 'Gehzeit: Stufen aus derselben Tabelle wie die Bewertung');
+foreach ($grenzen as [$wert, $text]) {        // Grenzen der Anleitung und Einordnung im Ergebnis sagen an jeder Stelle dasselbe
+    preg_match_all('/\d+/', $wert, $z);
+    $zahlen = array_map('intval', $z[0]);
+    if (str_starts_with($wert, 'unter')) $zahlen = [$zahlen[0] - 0.1];
+    foreach ($zahlen as $sek) {
+        $r = Geri::rechnen($p, Geri::pruefen(['tug' => $sek, 'neu' => ['tug']] + $erste), [], $t2);
+        check(str_contains(array_column($r['zeilen'], 'stufe', 'name')['Gehzeit'], $text), "Gehzeit $sek s: $text");
+    }
+}
+foreach ($h['alltag']['summe'] as [$wert, $text]) {        // Summe: Grenzen der Anleitung wie im Akteneintrag
+    foreach (array_map('intval', explode(' bis ', $wert)) as $summe) {
+        $alltag = array_fill_keys(array_keys(Geri::ALLTAG), 0);
+        $fehlt = 100 - $summe;
+        foreach (['umsetzen', 'gehen', 'essen', 'toilette', 'treppe', 'kleiden', 'stuhl', 'harn', 'waschen', 'baden'] as $id) while ($fehlt > 0 && isset($felder[$id]['optionen'][$alltag[$id] + 1])) { $alltag[$id]++; $fehlt -= 5; }
+        $r = Geri::rechnen($p, Geri::pruefen(['alltag' => $alltag] + $erste), [], $t2);
+        check($r['barthel'] === $summe && str_contains($r['text'], ' – ' . $text . "\n"), "Barthel $summe: $text");
+    }
+}
+check(count($h['alltag']['summe']) === 6 && $h['alltag']['summe'][5][0] === '0 bis 15', 'Summe: alle sechs Stufen');
+check(array_column($h['uhr']['bewerten'], 0) === ['1', '2', '3', '4', '5', '6'] && str_starts_with($h['uhr']['hinweis'], 'Ab 3: auffällig'), 'Uhrentest: Stufen und Grenze aus dem Score');
+foreach ($h['uhr']['bewerten'] as $n => [, $text]) check(str_ends_with($datei('uhrentest-shulman')['felder'][0]['optionen'][$n]['text'], $text) && !preg_match('/^\d/', $text), "Uhrentest $n: Wortlaut");
+check(count($h['alltag']['antworten']) === 10 && str_contains($h['alltag']['satz'], 'wirklich tut') && str_contains($h['uhr']['sagen'], '10 nach 11') && str_contains($h['tug']['sagen'], 'Stehen Sie auf'), 'Wortlaut der Anleitungen');
+
+$m = Mappe::patient(['name' => 'Anna-Sophie Magdalena von Beispiel-Musterhausen zu Tannenberg', 'geburtsdatum' => '1941-02-03', 'nummer' => '77'], $t2);
+$pdf = Geri::vorlage($m, [], $t2);
+check(str_starts_with($pdf, '%PDF-') && str_contains($pdf, '%%EOF') && preg_match_all('~/Type /Page\b~', $pdf) === 1, 'Vorlage: eine Seite PDF');
+preg_match_all('/stream\n(.*?)\nendstream/s', $pdf, $x);
+$inhalt = implode("\n", array_map(static fn(string $t): string => (string)(@gzuncompress($t) ?: $t), $x[1]));
+check(substr_count($inhalt, ' c') === 4 && preg_match('/RG 1\.6 w ([\d.]+) ([\d.]+) m/', $inhalt, $z) === 1 && abs(($z[1] - 595 / 2) * 2 / 72 * 2.54 - 13) < 0.1, 'ein Kreis mit 13 cm');
+if (trim((string)shell_exec('command -v pdftotext')) !== '') {
+    file_put_contents("$dir/uhr.pdf", $pdf);
+    $text = trim((string)preg_replace('/\s+/u', ' ', (string)shell_exec('pdftotext -layout ' . escapeshellarg("$dir/uhr.pdf") . ' -')));
+    $worte = static function (string $t): array { $w = preg_split('/\s+/u', trim($t)); sort($w); return $w; };
+    check($worte($text) === $worte('Anna-Sophie Magdalena von Beispiel-Musterhausen zu Tannenberg geb. 03.02.1941 23.12.2027'), "nur Name, Geburtsdatum und Datum, Name nicht falsch getrennt: $text");
+    $lesen = static function (string $pdf) use ($dir): string { file_put_contents("$dir/uhr.pdf", $pdf); return trim((string)preg_replace('/\s+/u', ' ', (string)shell_exec('pdftotext -layout ' . escapeshellarg("$dir/uhr.pdf") . ' -'))); };
+    $text = $lesen(Pdf::uhrentest("Nguyễn-Ķēniņš, Žofie O\u{308}zlem (Łu\\cja) d’Été", '01.04.1943', '24.12.2026'));
+    check(!str_contains($text, '?') && str_contains($text, 'Nguyen-Keninš, Žofie Özlem') && str_contains($text, 'd’Été') && str_contains($text, '(Lu\\cja)'), "Sonderzeichen im Namen lesbar, nie „?“: $text");
+    $aufruf('uhr1', $t2);
+    check(str_starts_with($lesen(Geri::vorlage(Mappe::patient(['kontext' => 'uhr1'], $t2), [], $t2)), 'Mustermann, Max '), 'aus T2med: Nachname, Vorname');
+    // Sehr langer Name: bricht um, bleibt neben den Daten und über dem Kreis
+    $lang = Pdf::uhrentest(trim(str_repeat('Wohlgemuth-Beispiel ', 4)), '01.04.1943', '24.12.2026');
+    preg_match_all('/F2 13\.0 Tf 0 0 0 rg ([\d.]+) ([\d.]+) Td/', $lang, $orte);
+    check(count($orte[2]) >= 2 && min(array_map('floatval', $orte[2])) > 842 / 2 + 65 * 72 / 25.4 + 20 && preg_match_all('~/Type /Page\b~', $lang) === 1, 'langer Name läuft nicht in den Kreis');
+}
+check($wirft(static fn() => Geri::vorlage($m, ['name' => 'Max Mustermann', 'geburtsdatum' => '1941-02-03'], $t2), 'nichts gedruckt'), 'Vorlage: Patient der Seite passt nicht mehr');
+check($wirft(static fn() => Geri::vorlage(Mappe::patient(['name' => '']), [], $t2), 'Patienten wählen'), 'Vorlage nur mit Patient');
+file_put_contents("$dir/drucker.json", json_encode(['warteschlangen' => [['name' => 'Buero1', 'description' => 'Anmeldung', 'state' => 'bereit']]]));
+$lp = [];
+$mitDrucker = static function (string $rolle) use ($dir, &$lp): PraxisherzModul { return new PraxisherzModul('fragebogen', ['PRAXISHERZ_DRUCKER' => rawurlencode((string)json_encode(['buero' => $rolle]))], "$dir/verbindungen", "$dir/schluessel", "$dir/drucker.json",
+    static function (array $args, string $daten) use (&$lp): array { $lp[] = [$args, $daten]; return ['code' => 0, 'output' => 'request id is Buero1-3 (1 file(s))']; }); };
+check(Geri::drucker($mitDrucker('Buero1')) === 'Buero1' && Geri::drucker($mitDrucker('')) === '' && Geri::drucker($mitDrucker('Weg')) === '', 'gleich drucken nur mit zugeordnetem und eingerichtetem Drucker');
+$mitDrucker('Buero1')->drucken('Buero1', $pdf, 'Uhrentest', ['media=A4']);
+check($lp[0][1] === $pdf && !str_contains(implode(' ', $lp[0][0]), 'Beispiel'), 'Druckauftrag ohne Patientendaten im Titel');
 
 echo "Fragebogen-Geri-Assessment: OK\n";

@@ -32,11 +32,14 @@ Aus Sicht des Patienten, am Handy und „Stimmen Ihre Daten?“ am Tablet:
   Seite „Bewertung“ mit Durchschnitt, Verlauf, Verteilung je Frage und Anmerkungen; die Fragen sind frei änderbar. Mit dem Modul Homepage auch als Knopf
   auf der Internetseite; die Auswertung zählt Tablet, Aushang, Homepage und Link getrennt.
   Mit dem Modul QM erscheinen die Summen dort unter „Patientenbefragung“ (Quartale, Ziele, Maßnahmen, Nachweis).
-- **Geri-Assessment:** Barthel-Index, Aufstehen und Gehen (Timed Up & Go mit Stoppuhr), Stürze und Uhrentest in einem Test. Ein Klick in T2med (Knopf „Geri-Assessment“)
+- **Geri-Assessment:** Barthel-Index, Gehzeit (Timed Up & Go mit Stoppuhr), Stürze und Uhrentest auf einer Seite, am PC ohne Rollen. Ein Klick in T2med (Knopf „Geri-Assessment“)
   öffnet es mit dem Patienten der Akte, sonst ein Klick in der Übersicht des Patienten oder auf der Seite „Scores“. Alles vom letzten Mal ist vorbelegt, mit Datum;
   „Heute geprüft, alles unverändert“ speichert und schreibt den Akteneintrag, zehn Sekunden lang mit „Rückgängig“. Wer etwas ändert, drückt an derselben Stelle
   „Speichern und in die Akte“. Im Eintrag steht, was heute gemessen und was nur bestätigt ist. Kommt ein Eintrag nicht
-  in T2med an, steht der Patient unter „Noch nicht in der Akte“, dazu ein Hinweis am Menü. Die Karte „Ziffer“ sagt, ob 03360 möglich ist; abgerechnet wird nichts.
+  in T2med an, steht der Patient unter „Noch nicht in der Akte“, dazu ein Hinweis am Menü. Die Zeile „03360“ sagt, ob die Ziffer möglich ist; abgerechnet wird nichts.
+  Der Barthel-Index steht in drei Spalten: geht (grün), mit Hilfe (gelb), geht nicht (rot); heute Geändertes hat einen dunklen Rahmen. Am Handy ist es eine Liste:
+  Zeile antippen, Antwort wählen. Das „?“ öffnet die Anleitung (vorbereiten, was Sie sagen, messen, bewerten). „Vorlage drucken“ beim Uhrentest druckt ein Blatt
+  mit Name, Geburtsdatum, Datum und leerem Kreis; ohne zugeordneten Praxisdrucker öffnet es sich als PDF.
 - **Scores:** Seite für die Sprechstunde: Patient aus T2med (Knopf „Scores“) oder von Hand, Score suchen (Name, Stichwort, Fachgebiet, eigene Favoriten),
   ausfüllen – das Ergebnis rechnet mit. Größe, Gewicht und andere gemeinsame Angaben gibt man je Patient nur einmal ein. Verlauf je Patient, Ablage als ein
   Akteneintrag in T2med oder Text kopieren. **51 Scores sind mitgeliefert, aber alle ausgeschaltet** (ohne Gewähr): Unter Vorlagen → Scores prüft man Formeln,
@@ -86,6 +89,7 @@ Aus Sicht des Patienten, am Handy und „Stimmen Ihre Daten?“ am Tablet:
 - Einen Webspace mit PHP ab 8.1 (`pdo_sqlite`, `mbstring`) und einer Subdomain mit HTTPS für den **Briefkasten** (Ordner [`briefkasten`](../../briefkasten/README.md)).
 - Für SMS und E-Mail die Verbindungen der Basis (Einrichtung → Verbindungen); für die Ablage die T2med-Verbindung (Einrichtung → T2med).
 - Für den QR-Bon einen Bondrucker unter Einrichtung → Drucker („Wofür welcher Drucker?“ → Bondrucker); für die Anzeige am Pad das Modul Signatur mit eingerichtetem Pad.
+- Freiwillig: einen Praxisdrucker unter Einrichtung → Drucker („Wofür welcher Drucker?“), dann geht die Vorlage für den Uhrentest mit einem Klick auf Papier.
 - Freiwillig: „Übersetzung (DeepL)“ für Sprachfassungen und „Übersetzung auf diesem Server“ für Antworten (beides unter Einrichtung → Verbindungen).
 
 ## Einrichten

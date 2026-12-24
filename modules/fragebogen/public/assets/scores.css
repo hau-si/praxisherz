@@ -130,106 +130,216 @@ input.sc-formel, textarea.sc-ausgabe-feld { font-family: ui-monospace, Menlo, Co
 .sc-patient label select { width: auto; min-height: 0; height: 34px; padding: 2px 8px; margin: 0; font-size: 14px; }
 .sc-patient p { margin: 0; flex: 1 1 240px; }
 
-/* Geri-Assessment (Entwurf A am PC, Entwurf C bis 760 px); gezeichnet von geri.js */
+/* Geri-Assessment auf einer Seite (geri.js; Entwurf vom Nutzer freigegeben, 24.12.2026). Farbe nur an der gewählten Antwort und nach der Spalte:
+   geht = grün, mit Hilfe = gelb, geht nicht = rot. Heute Geändertes hat zusätzlich einen dunklen Rahmen (.neu). */
 .sc-spalte > .sc-fest { flex: none; }
 #sc-liegen[hidden] { display: none; }
 #sc-liegen h3 { margin: 4px 0 6px; font-size: 14px; }
 .sc-spalte > .vg-leer { white-space: normal; }
 .sc-spalte > .vg-leer .button { margin-top: 8px; }
-.geri-auf #sc-angaben, .geri-auf #sc-mappe, .geri-auf #sc-verlauf, .geri-auf #sc-patient { display: none; }
-.ge[hidden], .ge [hidden] { display: none; }
+.geri-auf #sc-angaben, .geri-auf #sc-mappe, .geri-auf #sc-verlauf, .geri-auf #sc-patient, .geri-auf .sc-spalte { display: none; }
+.sc-zw.geri-auf { grid-template-columns: minmax(0, 1fr); }
+.geri-auf .sc-rechts { gap: 8px; }
+.geri-auf .patient-karte .pk-mehr .pk-reihe { min-height: 0; }
+/* Schmaler Kopf: Titel und Rückweg in einer Zeile mit der Knopfleiste, Patientenkarte in einer Reihe – so passt alles ohne Rollen auf den Bildschirm */
+button.sc-alle { display: none; width: auto; margin: 0; font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+button.sc-alle:hover { text-decoration: underline; }
+main:has(.geri-auf) button.sc-alle { display: inline-block; }
+@media (min-width: 761px) {
+  main.modul:has(.geri-auf) { padding: 10px 24px 12px; }
+  main:has(.geri-auf) .seitenkopf.seitenkopf { align-items: center; min-height: 38px; margin-bottom: 8px; }
+  main:has(.geri-auf) .seitenkopf > div:first-child { display: flex; align-items: baseline; gap: 14px; }
+  main:has(.geri-auf) .seitenkopf .eyebrow { display: none; }
+  main:has(.geri-auf) .seitenkopf.seitenkopf h1 { margin: 0; font-size: 20px; letter-spacing: -.3px; }
+  .geri-auf .patient-karte { flex-wrap: nowrap; align-items: center; min-height: 0; margin: 0; }
+  .geri-auf .pk-marke { flex-direction: row; gap: 6px; align-self: stretch; min-width: 0; padding: 6px 12px; }
+  .geri-auf .pk-marke svg.ico, .geri-auf .pk-marke svg { width: 20px; height: 20px; }
+  .geri-auf .pk-marke small.pk-akte-text { display: none; }
+  .geri-auf .patient-karte.patient-karte .pk-text { flex: 1 1 auto; padding: 6px 12px; }
+  .geri-auf .pk-text strong { font-size: 16px; }
+  .geri-auf .patient-karte .pk-mehr { flex: 0 1 auto; order: 0; padding: 4px 8px; border-top: 0; }
+  .geri-auf .patient-karte .pk-knoepfe { flex: none; order: 1; flex-wrap: nowrap; width: auto; padding: 6px 12px; }
+}
+.ge[hidden], .ge [hidden] { display: none !important; }
 .ge-handy { display: none !important; }
-.ge-liegt { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; padding: 10px 14px; border: 1px solid #ecd28a; border-radius: 14px; background: #fff0ca; color: #6b4d00; font-weight: 600; }
-.ge-liegt button { flex: none; margin: 0; }
-.ge-titel { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-.ge-titel > div { flex: 1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; }
-.sc-rechts .ge-titel h2 { font-size: 20px; margin: 0; }
-/* Der eine Knopf steht oben und bleibt beim Rollen im Blick */
-.ge-haupt { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 14px; margin-bottom: 14px; padding: 12px 14px; border: 1px solid #bfe0d2; border-radius: 14px; background: #f3faf7; }
-.ge-haupt button { flex: none; margin: 0; min-height: 48px; padding: 10px 18px; font-size: 16px; }
-.ge-haupt p { margin: 0; font-size: 14px; font-weight: 600; }
-.ge-haupt p:empty { display: none; }
-.ge-raster { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 14px; align-items: start; }
-.ge-links, .ge-rechts { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .ge .card { margin: 0; }
-.ge-kopf { display: flex; align-items: center; gap: 10px; min-height: 36px; }
-.sc-rechts .ge-kopf h2 { flex: 1; margin: 0; }
-.ge-kopf .button, .ge-kopf button { margin: 0; }
-.ge-hinweis, .ge-alt { color: #5c6e69; font-size: 13px; }
-.ge-alt { white-space: nowrap; }
-.ge-zeile { display: grid; grid-template-columns: 170px minmax(0, 1fr); align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid #dce5e2; }
-.ge-koerper > .ge-zeile:first-child { margin-top: 8px; }
-.ge-name { font-weight: 600; font-size: 14px; }
-.ge-wahl { display: flex; gap: 8px; }
-.ge-opt { flex: 1 1 0; min-width: 0; min-height: 38px; margin: 0; padding: 6px 8px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; color: #203c43; font-size: 14px; font-weight: 500; line-height: 1.2; cursor: pointer; }
-.ge-opt:hover { background: #f3faf7; }
-.ge-opt.gleich { background: #e5f3ed; font-weight: 600; }
-.ge-opt.gleich { border-color: #12695d; box-shadow: inset 0 0 0 1px #12695d; color: #16503f; }
-.ge-opt.war { border-style: dashed; color: #5c6e69; }
-.ge-opt.an { background: #12695d; border-color: #12695d; color: #ffffff; font-weight: 600; }
-.ge-messen { flex-wrap: wrap; align-items: center; }
-.ge-messen .ge-opt { flex: 0 1 96px; }
-.ge-sechs .ge-opt { flex-basis: 42px; }
-.ge-messen > button.mit-icon, .ge-nm { margin: 0; }
-.ge-stopp { min-width: 148px; justify-content: center; font-variant-numeric: tabular-nums; }
-button.ge-nm { margin-left: auto; font-size: 13px; padding: 6px 10px; min-height: 34px; }
-button.ge-nm.an { background: #fff0ca; border-color: #ecd28a; color: #6b4d00; }
-.ge .ge-sek { display: inline-flex; flex: none; align-items: center; gap: 6px; width: auto; margin: 0; font-size: 14px; }
-.ge .ge-sek input[type=text] { flex: none; width: 72px; margin: 0; text-align: right; font-weight: 600; }
-.ge-sek input.gleich { border-color: #12695d; background: #e5f3ed; color: #16503f; }
-.ge-messen > .ib { flex: none; }
-.ge-sek input.falsch { border-color: #c0392b; }
-.ge-grund { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 12px; align-items: center; padding: 0 0 8px; }
-.ge-grund .vg-chips { margin: 0; align-items: center; }
-.ge-grund input { width: 180px; margin: 0; }
+.ge button:focus-visible { outline: 2px solid #1f4f82; outline-offset: 2px; }
+.ge-liegt { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 8px; padding: 4px 6px 4px 14px; border: 1px solid #ecd28a; border-radius: 12px; background: #fff0ca; color: #6b4d00; font-size: 14px; font-weight: 600; }
+.ge-liegt button { flex: none; margin: 0; min-height: 32px; padding: 4px 12px; font-size: 13px; }
+.ge > p.error, .ge > p.notice { margin: 0 0 8px; }
+/* Der eine Knopf: am PC oben, am Handy fest unten */
+.ge-haupt { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 14px; margin-bottom: 8px; padding: 8px 10px; border: 1px solid #bfe0d2; border-radius: 14px; background: #f3faf7; }
+.ge-haupt button { flex: none; margin: 0; min-height: 42px; padding: 8px 18px; font-size: 16px; }
+.ge-haupt p { margin: 0; font-size: 14px; line-height: 1.35; }
+.ge-raster { position: relative; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+.ge-rechts { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ge-block, .ge-vergleich { padding: 10px 16px; border-radius: 14px; }
+.ge .ge-rechts > .card { padding-left: 13px; padding-right: 13px; }
+.ge-kopf { display: flex; align-items: center; gap: 10px; min-height: 28px; }
+.sc-rechts .ge-kopf h2, .sc-rechts .ge-vergleich h2 { margin: 0; font-size: 16px; }
+.ge-kopf h2 .ge-pc { font-weight: inherit; }
+.ge-fragen { flex: none; width: 22px; height: 22px; }
+.ge-kopf .ib { width: 30px; height: 30px; margin: 0 0 0 auto; }
+/* Alltag: drei feste Spalten, je Zeile eine Antwort */
+.ge-spalten, .ge-zeile { display: grid; grid-template-columns: 112px minmax(0, 1fr) 48px; column-gap: 6px; align-items: center; }
+.ge-b-alltag .ge-wahl { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 10fr) minmax(0, 7fr); gap: 6px; }
+.ge-spalten { font-size: 12px; }
+.ge-spalte { padding: 0 0 2px; border-bottom: 3px solid; font-size: 13px; font-weight: 700; text-align: center; }
+.ge-spalte.geht { border-color: #2e9a6b; color: #16503f; }
+.ge-spalte.mithilfe { border-color: #d99a00; color: #6b4d00; }
+.ge-spalte.nicht { border-color: #c0392b; color: #7f1d1d; }
+.ge-spalten .ge-punkte { color: #5c6e69; font-weight: 400; }
+.sc-rechts .ge-b-alltag h3.ge-gruppe { margin: 5px 0 2px; padding-top: 4px; border-top: 1px solid #dce5e2; color: #5c6e69; font-size: 12px; line-height: 1.3; }
+.sc-rechts .ge-b-alltag .ge-spalten + h3.ge-gruppe { margin: 0 0 2px; padding: 0; border: 0; }
+.ge-zeile { padding: 1.5px 0; }
+.ge-name { display: flex; align-items: center; color: #203c43; font-size: 14px; font-weight: 600; line-height: 1.2; }
+.ge-zelle { display: flex; gap: 4px; min-width: 0; }
+button.ge-opt { flex: 1 1 0; width: auto; min-width: 0; min-height: 25px; margin: 0; padding: 2px; border: 0; border-radius: 8px; background: #f1f5f4; color: #5c6e69; font-size: 13px; font-weight: 500; line-height: 1.2; cursor: pointer; }
+button.ge-opt:hover { background: #e3ebe8; color: #203c43; filter: none; }
+button.ge-opt.an { font-weight: 700; }
+button.geht.an { background: #bfe0d2; color: #16503f; }
+button.mithilfe.an { background: #ecd28a; color: #6b4d00; }
+button.nicht.an { background: #f3c9c3; color: #7f1d1d; }
+.ge .neu { box-shadow: 0 0 0 2px #1d2b27; }
+.ge-punkte { font-size: 14px; font-weight: 700; text-align: right; white-space: nowrap; }
+.ge-punkte span { color: #5c6e69; font-size: 13px; font-weight: 400; }
+.ge-wert { display: none; }
+.ge-summe { margin-left: auto; color: #5c6e69; font-size: 14px; white-space: nowrap; }
+.ge-summe b { color: #203c43; font-size: 18px; }
+.ge-legende { display: flex; align-items: center; gap: 8px; margin: 5px 0 0 3px; color: #5c6e69; font-size: 13px; line-height: 1.2; visibility: hidden; }
+.ge-legende.da { visibility: visible; }
+.ge-legende::before { content: ""; width: 10px; height: 10px; border-radius: 4px; box-shadow: 0 0 0 2px #1d2b27; }
+/* Mobilität und Gedächtnis: je Messung eine Zeile */
+.ge-messen { display: flex; align-items: center; gap: 5px; padding: 4px 0; }
+.ge-messen .ge-name { flex: none; min-width: 84px; max-width: 104px; }
+.ge-messen[data-ge-feld=tug] .ge-name { min-width: 0; }
+.ge-messen .ge-wahl { flex: 1; display: flex; gap: 5px; min-width: 0; }
+.ge-messen button.ge-opt { flex: 1 1 auto; min-height: 32px; padding: 4px 6px; white-space: nowrap; border: 1px solid #cad8d2; background: #ffffff; color: #203c43; }
+.ge-messen button.ge-opt:hover { background: #f3faf7; }
+.ge-messen button.ge-opt.an { border-color: #12695d; background: #e5f3ed; color: #16503f; }
+.ge-messen button.ge-nm { flex: none; margin-left: auto; padding: 4px; }
+.ge-messen button.ge-nm.an { border-color: #ecd28a; background: #fff0ca; color: #6b4d00; }
+.ge-messen .ge-sechs button { flex: 1 1 0; padding: 4px 2px; }
+.ge-messen button.ge-stopp { flex: none; min-height: 32px; margin: 0; padding: 4px 8px; gap: 5px; justify-content: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ge-messen.laeuft .ge-alt, .ge-messen.laeuft .ge-sek { display: none; }
+.ge .ge-sek { position: relative; display: inline-flex; flex: none; align-items: center; width: auto; margin: 0; font-size: 14px; }
+.ge .ge-sek input[type=text] { flex: none; width: 62px; min-height: 32px; margin: 0; padding: 3px 18px 3px 2px; font-size: 16px; font-weight: 700; text-align: right; }
+.ge .ge-sek span { position: absolute; right: 7px; pointer-events: none; }
+.ge .ge-sek input.falsch { border-color: #c0392b; }
+button.ge-alt { flex: 0 1 auto; width: auto; min-width: 0; text-align: left; min-height: 0; margin: 0; padding: 2px 0; border: 0; background: none; color: #5c6e69; font-size: 13px; font-weight: 400; text-decoration: underline; white-space: nowrap; cursor: pointer; }
+button.ge-alt > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+button.ge-alt:disabled { opacity: 1; background: none; color: #5c6e69; text-decoration: none; cursor: default; }
+.ge-grund { padding: 2px 0 4px; }
+.ge-grund .vg-chips { align-items: center; margin: 0; }
+.ge .ge-grund input[type=text] { flex: 1 1 110px; width: auto; min-width: 0; min-height: 30px; margin: 0; padding: 3px 8px; font-size: 13px; }
 .ge-tabelle { width: 100%; border-collapse: collapse; font-size: 14px; }
-.ge-tabelle th { text-align: left; color: #5c6e69; font-size: 13px; font-weight: 600; padding: 2px 4px; }
-.ge-tabelle td { border-top: 1px solid #dce5e2; padding: 7px 4px; vertical-align: top; }
-.ge-tabelle td:last-child { overflow-wrap: anywhere; }
-.ge-tabelle small { display: block; color: #5c6e69; font-size: 12px; line-height: 1.3; }
-.ge-ziffer-kopf { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 16px; }
-.ge-ziffer p { margin: 6px 0; font-size: 14px; }
+.ge-tabelle th { padding: 0 6px 1px 0; border: 0; color: #5c6e69; font-size: 13px; font-weight: 400; text-align: left; }
+.ge-tabelle td { width: 33%; padding: 2px 6px 2px 0; border: 0; white-space: nowrap; }
+.ge-tabelle .tag, .ge-summe .tag { padding-top: 1px; padding-bottom: 1px; }
+details.ge-ziffer { padding: 8px 16px; border-radius: 14px; }
+.ge-ziffer summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; color: #5c6e69; font-size: 14px; list-style: none; cursor: pointer; }
+.ge-ziffer summary::-webkit-details-marker { display: none; }
+.ge-ziffer summary b { color: #203c43; }
+.ge-regeln { color: #12695d; font-weight: 600; }
+.ge-regeln::after { content: " ›"; }
+.ge-ziffer > p { margin: 8px 0; font-size: 14px; }
+.ge-ziffer > ul { margin: 6px 0; padding-left: 18px; font-size: 13px; }
 .ge-haken { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
 .ge-haken .fb-check { margin: 0; font-size: 14px; font-weight: 500; }
-.ge-ziffer .how ul, .ge-koerper .how ul { margin: 6px 0; padding-left: 18px; font-size: 13px; }
-.ge-speichern { display: flex; flex-direction: column; gap: 8px; }
-.ge-speichern button { width: 100%; margin: 0; min-height: 44px; }
-@media (max-width: 1640px) {
+button.ge-nur { align-self: flex-end; width: auto; margin: 0; font-size: 13px; font-weight: 500; }
+button.ge-nur:disabled { opacity: 1; background: none; color: #5c6e69; text-decoration: none; }
+/* Anleitung hinter dem „?“: am PC neben der Karte, zu der sie gehört, damit Stoppuhr und Antworten frei bleiben */
+.ge-hilfe { position: absolute; top: 0; z-index: 4; box-sizing: border-box; overflow-y: auto; padding: 14px 16px; border: 1px solid #cad8d2; border-radius: 14px; background: #ffffff; box-shadow: 0 8px 22px #203c4326; color: #203c43; font-size: 14px; }
+.ge-hilfe:focus { outline: none; }
+.ge-h-alltag { left: calc(58.3% + 2px); right: 0; }
+.ge-h-tug, .ge-h-uhr { right: calc(41.7% + 6px); width: 440px; max-width: calc(58.3% - 6px); }
+.sc-rechts .ge-hilfe .ge-kopf h3 { margin: 0; font-size: 16px; }
+.ge-hilfe h4 { margin: 9px 0 3px; color: #5c6e69; font-size: 13px; }
+.ge-hilfe p { margin: 0 0 6px; } .ge-hilfe ul { margin: 0; padding-left: 20px; } .ge-hilfe li { margin: 2px 0; }
+.ge-hilfe p.ge-sagen { padding: 7px 10px; border-left: 3px solid #2e9a6b; border-radius: 6px; background: #f3faf7; }
+.ge-hilfe table { width: 100%; margin: 0 0 6px; border-collapse: collapse; }
+.ge-hilfe th, .ge-hilfe td { padding: 4px 6px; border: 0; border-top: 1px solid #dce5e2; font-size: 14px; text-align: left; vertical-align: top; }
+.ge-hilfe th { width: 1%; font-weight: 700; white-space: nowrap; }
+.ge-punktzeile { display: flex; justify-content: space-between; gap: 10px; }
+.ge-muster { display: flex; align-items: center; gap: 12px; margin: 4px 0; }
+.ge-muster svg { flex: none; width: 92px; height: 92px; fill: none; stroke: #203c43; stroke-width: 2; stroke-linecap: round; }
+.ge-muster text { fill: #203c43; stroke: none; font-size: 12px; text-anchor: middle; dominant-baseline: central; }
+.ge-hilfe button.primary { margin: 6px 0 8px; }
+@media (min-width: 1201px) { main:has(.geri-auf) .seitenkopf .start-tools a.button { min-height: 34px; padding: 4px 11px; font-size: 13px; } }
+/* Hoher Bildschirm: gleiche Ordnung, etwas mehr Luft */
+@media (min-width: 761px) and (min-height: 860px) {
+  .ge-zeile { padding: 2px 0; } .ge-zeile button.ge-opt { min-height: 28px; }
+  .ge-messen { padding: 5px 0; } .ge-tabelle td { padding: 4px 6px 4px 0; }
+  .ge-block, .ge-vergleich { padding: 12px 16px; }
+  .sc-rechts .ge-b-alltag h3.ge-gruppe { margin-top: 7px; padding-top: 6px; }
+}
+@media (max-width: 1360px) { .ge-messen[data-ge-feld=tug] { flex-wrap: wrap; } }
+@media (max-width: 1260px) {
   .ge-raster { grid-template-columns: minmax(0, 1fr); }
-  .ge-rechts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-  .ge-rechts > .ge-speichern, .ge-rechts > .how { grid-column: 1 / -1; }
+  .ge-h-alltag, .ge-h-tug, .ge-h-uhr { position: static; width: auto; max-width: none; max-height: none; margin: 6px 0; box-shadow: none; }
 }
-@media (max-width: 1300px) {
-  .ge-haupt { flex-wrap: wrap; gap: 8px 14px; }
-  .ge-zeile, .ge-grund { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-}
-@media (max-width: 1080px) { .geri-auf .sc-spalte { display: none; } .sc-zw.geri-auf { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 761px) and (max-width: 1000px) {
+  .ge-spalten, .ge-zeile { grid-template-columns: 106px minmax(0, 1fr) 44px; column-gap: 5px; } .ge-b-alltag .ge-wahl { grid-template-columns: minmax(0, 9fr) minmax(0, 11fr) minmax(0, 10fr); gap: 4px; }
+  .geri-auf .patient-karte { flex-wrap: wrap; } .geri-auf .patient-karte .pk-mehr { order: 9; flex: 1 0 100%; } }
 @media (max-width: 760px) {
-  .ge:has(.ge-leiste) { padding-bottom: 76px; }
-  .ge-haupt { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 12px; }
-  .ge-haupt button { min-height: 52px; justify-content: center; }
-  .ge .ge-handy { display: block !important; }
+  main:has(.geri-auf) .seitenkopf.seitenkopf { display: block; min-height: 0; margin-bottom: 8px; }
+  main:has(.geri-auf) .seitenkopf > div { display: flex; align-items: center; justify-content: space-between; min-height: 40px; }
+  main:has(.geri-auf) .seitenkopf .eyebrow, main:has(.geri-auf) .seitenkopf.seitenkopf > .start-tools { display: none !important; }
+  main:has(.geri-auf) .seitenkopf h1 { margin: 0; font-size: 20px; }
+  main:has(.geri-auf) button.sc-alle { min-height: 40px; }
+  .geri-auf .patient-karte { margin: 0; }
+  .geri-auf .patient-karte.patient-karte .pk-marke { min-width: 0; padding: 8px 12px; }
+  .geri-auf .pk-marke span, .geri-auf .pk-marke small.pk-akte-text { display: none; }
+  .geri-auf .patient-karte.patient-karte .pk-text { flex: 1 1 140px; padding: 8px 10px; }
+  .geri-auf .pk-text strong { font-size: 16px; } .geri-auf .pk-nichts { display: none; }
+  .geri-auf .patient-karte.patient-karte .pk-knoepfe { width: auto; padding: 6px 10px; }
+  .ge { padding-bottom: 104px; }        /* Platz für den festen Knopf */
+  .ge .ge-handy:not([hidden]) { display: inline !important; }
   .ge .ge-pc { display: none !important; }
-  .ge [hidden] { display: none !important; }
-  .ge span.ge-handy { display: inline !important; }
-  .ge .ge-knoepfe { display: flex !important; gap: 8px; }
-  .ge-knoepfe:not(:has(> button:not([hidden]))) { display: none !important; }
-  .ge-knoepfe button { flex: 1 1 0; margin: 0; min-height: 48px; justify-content: center; }
-  .ge-rechts { display: flex; align-items: stretch; }
-  .ge-ergebnis { display: none; }
-  .ge-kurz { margin: 2px 0 10px; color: #5c6e69; font-size: 14px; }
-  .ge-koerper { display: none; margin-top: 8px; }
-  .ge-block.auf .ge-koerper { display: block; }
-  .ge-zeile, .ge-grund { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 0; }
-  .ge-opt { min-height: 48px; padding: 6px 4px; }
-  .ge-messen .ge-opt { flex: 1 1 28%; }
-  .ge-sechs .ge-opt { flex-basis: 13%; }
-  .ge-messen > .ge-stopp { flex: 1 1 100%; min-height: 52px; font-size: 16px; }
-  .ge-alt { flex: 1 0 45%; }
-  .ge-messen > button.ge-nm { min-height: 44px; }
-  .ge-grund .vg-chip { min-height: 40px; }
-  .ge-grund input { width: 100%; }
+  .ge-haupt { position: fixed; top: auto; left: 0; right: 0; bottom: calc(62px + env(safe-area-inset-bottom)); z-index: 5; flex-direction: column; align-items: stretch; gap: 5px; margin: 0; padding: 8px 12px 7px; border-width: 1px 0 0; border-color: #dce5e2; border-radius: 0; background: #ffffff; }
+  .ge-haupt button { min-height: 48px; justify-content: center; }
+  .ge-haupt p { max-height: 36px; overflow-y: auto; color: #4f635e; font-size: 13px; text-align: center; }
+  .ge-block, .ge .ge-rechts > .card { padding: 8px 12px; }
+  .ge-legende:not(.da) { display: none; }
+  .ge-kopf { min-height: 40px; }
+  .ge-fragen { position: relative; }
+  .ge-fragen::after { content: ""; position: absolute; inset: -10px; }       /* Tippfläche 42 px */
+  .ge-kopf .ib { width: 40px; height: 40px; }
+  .ge-spalten { display: none; }
+  .sc-rechts .ge-b-alltag h3.ge-gruppe, .sc-rechts .ge-b-alltag .ge-spalten + h3.ge-gruppe { margin: 6px 0 2px; padding: 0; border: 0; }
+  .ge-zeile { grid-template-columns: minmax(0, 1fr) 142px; row-gap: 4px; padding: 2px 0; }
+  .ge-zeile .ge-punkte { display: none; }
+  .ge-b-alltag .ge-wahl { display: none; grid-column: 1 / -1; }
+  .ge-zeile.auf { padding: 2px 0 8px; }
+  .ge-zeile.auf .ge-wahl { display: flex; gap: 4px; }
+  .ge-zeile.auf .ge-zelle { flex: 1 1 0; }
+  .ge-zeile.auf .ge-zelle:has(button + button) { flex-grow: 2; }
+  .ge-zeile button.ge-opt { min-height: 42px; }
+  button.ge-wert { display: block; width: 100%; min-height: 40px; margin: 0; padding: 4px 6px; border: 0; border-radius: 8px; background: none; color: #6b4d00; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .ge-zeile.auf button.ge-wert { background: none; box-shadow: none; color: #5c6e69; font-weight: 400; text-align: right; }
+  /* Gehzeit, Stürze, Uhrentest als eine Liste ohne eigene Überschriften */
+  .ge-b-mobil > .ge-kopf, .ge-b-uhr > .ge-kopf { display: none; }
+  .ge .ge-rechts > .ge-b-mobil { margin-bottom: -10px; padding: 6px 12px 0; border-bottom: 0; border-radius: 14px 14px 0 0; }
+  .ge .ge-rechts > .ge-b-uhr { padding: 0 12px 6px; border-top: 0; border-radius: 0 0 14px 14px; }
+  .ge-vergleich { display: none; }
+  .ge-messen { flex-wrap: wrap; gap: 2px 5px; padding: 5px 0; }
+  .ge-messen::after { content: ""; order: 1; flex: 1 0 100%; height: 0; }         /* Name und früherer Wert oben, darunter die Antworten */
+  .ge-messen .ge-name { flex: 1 1 auto; max-width: none; min-height: 34px; }
+  .ge-messen button.ge-alt { order: 1; }
+  .ge-messen button.ge-alt:not(:disabled) { min-height: 40px; }
+  .ge-messen .ge-wahl, .ge-messen button.ge-stopp, .ge-messen .ge-sek, .ge-messen button.ge-nm { order: 2; }
+  .ge-messen button.ge-opt, .ge-messen button.ge-stopp { min-height: 42px; }
+  .ge-messen button.ge-stopp { flex: 1 1 116px; }
+  .ge .ge-sek input[type=text] { width: 78px; min-height: 42px; }
+  .ge-messen .ge-wahl { flex: 1 1 100%; }
+  .ge-messen .ge-sechs { flex: 1 1 0; }
+  main .ge .vg-chips .vg-chip:not([hidden]) { min-height: 40px; }
+  main .ge .ge-grund .vg-chips.vg-chips { flex-wrap: wrap; overflow: visible; }       /* alle Gründe und das Feld ohne Wischen sichtbar */
+  .ge .ge-grund input[type=text] { min-height: 40px; }
+  .ge-ziffer summary { min-height: 40px; }
   .ge-haken .fb-check { min-height: 40px; }
-  .ge-leiste { position: fixed; left: 0; right: 0; bottom: calc(62px + env(safe-area-inset-bottom)); z-index: 3; padding: 10px 16px; background: #ffffff; border-top: 1px solid #dce5e2; }
-  .ge-leiste button { width: 100%; margin: 0; min-height: 50px; justify-content: center; font-size: 16px; }
+  button.ge-nur { min-height: 40px; }
+  .ge-hilfe { padding: 10px 12px; }
+  main .ge-hilfe table { display: table; }
+  .ge-hilfe button.primary { width: 100%; min-height: 46px; justify-content: center; }
 }

@@ -413,6 +413,13 @@ try {
                     // Nur speichern: In die Akte geht es danach mit geri-ablegen, sobald die Zeit für „Rückgängig“ vorbei ist (geri.js).
                     $id = Geri::speichern($k, $p, $antworten, $wer, (int)($d['zuletzt'] ?? 0), is_array($d['fuer'] ?? null) ? $d['fuer'] : [], null, ($d['akte'] ?? false) === true);
                     $json(['ok' => true, 'id' => $id] + $stand($p));
+                case 'geri-vorlage':
+                    // Leeres Blatt für den Uhrentest gleich auf den Bürodrucker; ohne Drucker öffnet die Seite das PDF (unten, /scores/uhrentest.pdf).
+                    $drucker = Geri::drucker($k);
+                    if ($drucker === '') throw new InvalidArgumentException('Es ist kein Praxisdrucker zugeordnet (Einrichtung → Drucker → „Wofür welcher Drucker?“).');
+                    $pdf = Geri::vorlage($p, is_array($d['fuer'] ?? null) ? $d['fuer'] : []);
+                    try { $k->drucken($drucker, $pdf, 'Uhrentest', ['media=A4']); } catch (RuntimeException $x) { throw new InvalidArgumentException('Drucken nicht möglich: ' . $x->getMessage()); }
+                    $json(['ok' => true]);
                 case 'geri-ohne-akte':
                     Mappe::ohneAkte($k, (int)($d['id'] ?? 0));
                     $json(['ok' => true] + $stand($p));
@@ -439,6 +446,27 @@ try {
         } catch (InvalidArgumentException $e) {
             $json(['error' => $e->getMessage()], 422);
         }
+    }
+
+    if ($rel === '/scores/uhrentest.pdf') {
+        // Vorlage für den Uhrentest im neuen Tab. Nur per Formular (POST): So steht nie ein Name oder Geburtsdatum in der Adresse; der Patient kommt aus dem Aufruf bzw. der Mappe.
+        if ($methode !== 'POST') { http_response_code(405); echo 'Nur POST.'; exit; }
+        if (!$r['scores'] || $fremd || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) $k->verweigern();
+        $d = json_decode(is_string($_POST['auftrag'] ?? null) ? $_POST['auftrag'] : '', true);
+        try {
+            $pdf = Geri::vorlage(Mappe::patient($d['patient'] ?? null) ?? throw new InvalidArgumentException('Ungültige Anfrage.'), is_array($d['fuer'] ?? null) ? $d['fuer'] : []);
+        } catch (InvalidArgumentException $x) {
+            http_response_code(422);
+            header('Content-Type: text/plain; charset=utf-8');
+            echo $x->getMessage();
+            exit;
+        }
+        header('Content-Type: application/pdf');
+        header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
+        header('Content-Disposition: inline; filename="Uhrentest.pdf"');
+        header('Cache-Control: no-store');
+        echo $pdf;
+        exit;
     }
 
     if ($rel === '/einstellungen') Daten::geraeteMelden($k);       // Auswahl „Daten prüfen an“ (Einrichtung → Arbeitsplätze → PCs)
